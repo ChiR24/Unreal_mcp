@@ -1,0 +1,90 @@
+#!/usr/bin/env node
+// build_environment compile_measured_material and audit_measured_material: a measurement in the MERL database's own
+// format (a synthetic Lambertian one, written here, so the test needs no download) is fitted to a Substrate slab and the
+// engine's sphere is held to it under lights the fit never saw: the diffuse comes back, the drawn frames match the model
+// and the measurement, and the audit of the kept instance passes; a fixed threshold of zero fails it. Where the MERL
+// database is on the editor's machine (MERL_DIR, default /home/user/ue-rootfs/work/merl), measured materials are compiled
+// too and the engine is held to the model drawn per pixel. Bad requests are refused. Needs an editor that renders, with
+// Substrate on. (tests/mcp-tools/core/compile-measured-material.test.mjs)
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { runToolTests } from '../../test-runner.mjs';
+
+const ts = Date.now();
+const R = 'structuredContent.result';
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'merl-'));
+fs.chmodSync(dir, 0o755);
+
+// A MERL file: three int32 sizes (90, 90, 180), then every red, green and blue sample as float64, each stored over its
+// channel's published scale (1, 1.15, 1.66 over 1500). Lambertian: f = albedo / pi everywhere.
+const ALBEDO = [0.6, 0.4, 0.2];
+const SCALE = [1 / 1500, 1.15 / 1500, 1.66 / 1500];
+const samples = 90 * 90 * 180;
+const lambert = path.join(dir, `lambert_${ts}.binary`);
+{
+  const buf = Buffer.alloc(12 + 3 * samples * 8);
+  buf.writeInt32LE(90, 0); buf.writeInt32LE(90, 4); buf.writeInt32LE(180, 8);
+  for (let c = 0; c < 3; c++) {
+    const v = ALBEDO[c] / Math.PI / SCALE[c];
+    for (let i = 0; i < samples; i++) buf.writeDoubleLE(v, 12 + (c * samples + i) * 8);
+  }
+  fs.writeFileSync(lambert, buf);
+}
+const truncated = path.join(dir, `short_${ts}.binary`);
+fs.writeFileSync(truncated, Buffer.alloc(4096));
+const NAME = `Lambert_${ts}`;
+const INSTANCE = `/Game/EngineWire/LookDev/MI_Measured_${NAME}`;
+
+const framesMatch = (prefix, flipModel) => [0, 1, 2, 3].flatMap((i) => [
+  { path: `${prefix}.frames.${i}.flipModel`, lte: flipModel, label: `held-out light ${i}: engine drawn as the model` },
+  { path: `${prefix}.frames.${i}.radianceRatio`, gte: 0.97, lte: 1.03, label: `held-out light ${i}: engine radiance within 3% of the model` },
+]);
+
+const testCases = [
+  { scenario: 'LookDev model and fit unit tests', toolName: 'system_control', arguments: { action: 'run_tests', filter: 'EngineWire.LookDev', maxTests: 20, timeoutSeconds: 300 }, expected: 'success', assertions: [
+    { path: `${R}.tests`, minLength: 2, label: 'model and fit tests ran' },
+  ] },
+  { scenario: 'ERROR: no such measurement', toolName: 'build_environment', arguments: { action: 'compile_measured_material', measurement: path.join(dir, 'missing.binary') }, expected: 'error|MEASUREMENT_NOT_FOUND' },
+  { scenario: 'ERROR: not a MERL file', toolName: 'build_environment', arguments: { action: 'compile_measured_material', measurement: truncated }, expected: 'error|INVALID_MEASUREMENT' },
+  { scenario: 'ERROR: a held-out light the fit trains on', toolName: 'build_environment', arguments: { action: 'compile_measured_material', measurement: lambert, name: NAME, heldOutLightAngles: [25, 40] }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: a bad name', toolName: 'build_environment', arguments: { action: 'compile_measured_material', measurement: lambert, name: 'a b' }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: nothing compiled yet', toolName: 'build_environment', arguments: { action: 'audit_measured_material', measurement: lambert, material: `${INSTANCE}_none` }, expected: 'error|MATERIAL_NOT_FOUND' },
+  { scenario: 'COMPILE: the Lambertian measurement', toolName: 'build_environment', arguments: { action: 'compile_measured_material', measurement: lambert, name: NAME }, expected: 'success', timeoutMs: 900000, assertions: [
+    { path: `${R}.instance`, includes: `MI_Measured_${NAME}`, label: 'instance kept' },
+    ...[0, 1, 2].map((c) => ({ path: `${R}.slab.diffuseAlbedo.${c}`, gte: ALBEDO[c] - 0.03, lte: ALBEDO[c] + 0.03, label: `diffuse channel ${c} recovered` })),
+    { path: `${R}.fit.heldOutError`, lte: 0.05, label: 'held-out residual small' },
+    { path: `${R}.fit.gbuffer`, exists: true, label: 'the renderer path named' },
+    { path: `${R}.proof.heldOutSamples`, gte: 1000, label: 'judged over many light and view pairs' },
+    { path: `${R}.proof.failed`, equals: 0, label: 'every held-out frame within its limit' },
+    ...framesMatch(`${R}.proof`, 0.05),
+    { path: `${R}.undo.undoable`, equals: false, label: 'saved to disk, so not undoable' },
+    { path: `${R}.undo.reasonCode`, equals: 'UNDO_UNAVAILABLE_DURABLE_WRITE', label: 'says why' },
+    { path: `${R}.verdict`, equals: 'pass', label: 'proved under held-out light' },
+  ] },
+  { scenario: 'AUDIT: the kept instance holds', toolName: 'build_environment', arguments: { action: 'audit_measured_material', measurement: lambert, material: INSTANCE }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.frames`, length: 4, label: 'four held-out lights' },
+    ...framesMatch(R, 0.05),
+    { path: `${R}.verdict`, equals: 'pass', label: 'pass' },
+  ] },
+  { scenario: 'AUDIT: a threshold of zero fails', toolName: 'build_environment', arguments: { action: 'audit_measured_material', measurement: lambert, material: INSTANCE, heldOutLightAngles: [20], flipThreshold: 0 }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.failed`, equals: 1, label: 'the frame over its limit' },
+    { path: `${R}.why`, includes: '20', label: 'names the light' },
+    { path: `${R}.verdict`, equals: 'fail', label: 'fail' },
+  ] },
+];
+
+// Measured materials, where the database is on this machine: the engine is held to the model per pixel (the renderer's
+// path followed), and the verdict is whatever the measurement makes of the fit.
+const merlDir = process.env.MERL_DIR || '/home/user/ue-rootfs/work/merl';
+for (const name of ['teflon', 'nickel']) {
+  const file = path.join(merlDir, `${name}.binary`);
+  if (!fs.existsSync(file)) continue;
+  testCases.push({ scenario: `COMPILE: measured ${name}`, toolName: 'build_environment', arguments: { action: 'compile_measured_material', measurement: file, name: `${name}_${ts}` }, expected: 'success', timeoutMs: 900000, assertions: [
+    ...[0, 1, 2, 3].map((i) => ({ path: `${R}.proof.frames.${i}.radianceRatio`, gte: 0.94, lte: 1.06, label: `${name}, held-out light ${i}: engine radiance near the model` })),
+    { path: `${R}.verdict`, exists: true, label: 'judged' },
+  ] });
+}
+
+runToolTests('compile-measured-material', testCases);

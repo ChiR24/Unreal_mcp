@@ -12,6 +12,7 @@
 #include "Domains/Lighting/Volumetric/McpVolumetricLighting.h"
 #include "Domains/Toon/McpToonLook.h"
 #include "Domains/Glass/McpGlass.h"
+#include "Domains/LookDev/McpLookDev.h"
 #include "Upscale/McpUpscale.h"
 #include "Vat/McpVat.h"
 #include "Volume/McpVolume.h"
@@ -64,6 +65,8 @@ private:
 		{TEXT("audit_toon_look"), &McpToonHandlers::HandleToonLook, {}},
 		{TEXT("compile_glass"), &McpGlassHandlers::HandleGlass, {}},
 		{TEXT("audit_glass"), &McpGlassHandlers::HandleGlass, {}},
+		{TEXT("compile_measured_material"), &McpLookDevHandlers::HandleLookDev, {}},
+		{TEXT("audit_measured_material"), &McpLookDevHandlers::HandleLookDev, {}},
 	}};
 };
 

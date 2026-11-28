@@ -33,6 +33,7 @@ import { LIGHTING_MOOD_RECORDS } from './lighting/lighting-mood.data.js';
 import { VOLUMETRIC_LIGHTING_RECORDS } from './lighting/volumetric-lighting.data.js';
 import { TOON_LOOK_RECORDS } from './lighting/toon-look.data.js';
 import { GLASS_RECORDS } from './lighting/glass.data.js';
+import { MEASURED_MATERIAL_RECORDS } from './lighting/measured-material.data.js';
 import { PROCEDURAL_RECORDS } from './procedural.data.js';
 import { RENDER_POSTPROCESS_RECORDS } from './render/postprocess.data.js';
 import { RENDER_RAYTRACE_RECORDS } from './render/raytrace.data.js';
@@ -65,6 +66,7 @@ export const BUILD_ENVIRONMENT_UNFOLDED_SOURCES: readonly CapabilityRecordSource
   ...VOLUMETRIC_LIGHTING_RECORDS,
   ...TOON_LOOK_RECORDS,
   ...GLASS_RECORDS,
+  ...MEASURED_MATERIAL_RECORDS,
   ...RENDER_RAYTRACE_RECORDS,
   ...RENDER_POSTPROCESS_RECORDS,
   ...RENDER_SCREEN_RECORDS,
