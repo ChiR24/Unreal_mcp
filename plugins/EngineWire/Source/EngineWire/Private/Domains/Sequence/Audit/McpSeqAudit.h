@@ -61,6 +61,8 @@ FCutJudgement MeasureCut(const FCutView& Cut, int32 I, McpDatalog::FFactSet& Fac
 // The cut measured and judged by rule set sequence (engine E5); the judgments false, with OutError, when it does not
 // load.
 FCutJudgement JudgeCut(const FCutView& Cut, FString* OutError = nullptr);
+// Many cuts judged in one run of the rule set, in order (each as JudgeCut would).
+TArray<FCutJudgement> JudgeCuts(const TArray<FCutView>& Cuts, FString* OutError = nullptr);
 
 // What the readers found, as facts for rule set sequence (Resources/Rules/sequence.dl), with what the findings name.
 struct FRead

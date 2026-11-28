@@ -8,6 +8,7 @@
 #include "Domains/Sequence/MovieRender/McpSeqMRQ.h"
 #include "Domains/Sequence/Audit/McpSeqAudit.h"
 #include "Domains/Sequence/Planner/McpAutoEdit.h"
+#include "Domains/Sequence/Planner/McpCoverage.h"
 #include "Domains/Sequence/Planner/McpFlyThrough.h"
 #include "Domains/Sequence/Planner/McpFrameShot.h"
 #include "Domains/Sequence/RecordReplay/McpSeqRecordReplay.h"
@@ -142,6 +143,9 @@ bool UEngineWireSubsystem::HandleSequenceAction(
 
   if (EffectiveAction == TEXT("sequence_auto_edit"))
     return McpAutoEdit::Handle(*this, RequestId, LocalPayload, RequestingSocket,
+                               [this](const FString &Name) { return FindActorByName(Name, true); });
+  if (EffectiveAction == TEXT("sequence_compile_coverage"))
+    return McpCoverage::Handle(*this, RequestId, LocalPayload, RequestingSocket,
                                [this](const FString &Name) { return FindActorByName(Name, true); });
   if (EffectiveAction == TEXT("sequence_fly_through"))
     return McpFlyThrough::Handle(*this, RequestId, LocalPayload, RequestingSocket,

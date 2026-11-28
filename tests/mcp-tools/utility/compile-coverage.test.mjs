@@ -1,0 +1,75 @@
+#!/usr/bin/env node
+// manage_sequence compile_coverage: a two-person scene covered beat by beat with camera setups placed for it and cut
+// between them by CP-SAT, never across the line between the two and never a jump cut; proved by the same continuity
+// rules, and again by audit_sequence on the written sequence. Two posts facing each other, a post shut in a box no
+// camera sees, and a twelve-second sequence of this run's own. (tests/mcp-tools/utility/compile-coverage.test.mjs)
+
+import { runToolTests } from '../../test-runner.mjs';
+
+const ts = Date.now();
+const R = 'structuredContent.result';
+const TAG = `MCPCoverTag_${ts}`;
+const HERO = `MCP_CoverHero_${ts}`;
+const RIVAL = `MCP_CoverRival_${ts}`;
+const SHUT = `MCP_CoverShut_${ts}`;
+const BOX = `MCP_CoverBox_${ts}`;
+const FOLDER = '/Game/MCPTest/AuthoringAssets';
+const SEQ_NAME = `SEQ_Cover_${ts}`;
+const SEQ = `${FOLDER}/${SEQ_NAME}`;
+const PREFIX = `MCP_Cover_${ts}`;
+const BEATS = [
+  { start: 0, end: 3 },
+  { start: 3, end: 5, subjects: [RIVAL] },
+  { start: 5, end: 7, subjects: [HERO], size: 'close' },
+  { start: 7, end: 9, subjects: [RIVAL, HERO] },
+  { start: 9, end: 12 },
+];
+const proved = (prefix) => [
+  { path: `${prefix}.proof.beatsCovered`, equals: BEATS.length, label: 'every beat covered' },
+  { path: `${prefix}.proof.crossings`, equals: 0, label: 'no cut across the line' },
+  { path: `${prefix}.proof.jumps`, equals: 0, label: 'no jump cut' },
+  { path: `${prefix}.proof.flips`, equals: 0, label: 'no screen-direction flip' },
+  { path: `${prefix}.verdict`, equals: 'pass', label: 'pass' },
+];
+
+const testCases = [
+  { scenario: 'Coverage set-cover unit test', toolName: 'system_control', arguments: { action: 'run_tests', filter: 'EngineWire.Sequence.Coverage', maxTests: 5, timeoutSeconds: 120 }, expected: 'success', assertions: [
+    { path: `${R}.tests`, minLength: 1, label: 'ran' },
+  ] },
+  { scenario: 'Setup: two posts facing each other, and a post shut in a box', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: '/Engine/BasicShapes/Cylinder', tags: [TAG] }, actors: [
+    { actorName: HERO, location: { x: 70000, y: 69850, z: 100 }, rotation: { pitch: 0, yaw: 90, roll: 0 }, scale: [0.6, 0.6, 1.8] },
+    { actorName: RIVAL, location: { x: 70000, y: 70150, z: 100 }, rotation: { pitch: 0, yaw: -90, roll: 0 }, scale: [0.6, 0.6, 1.8] },
+    { actorName: SHUT, location: { x: 71500, y: 71500, z: 60 }, scale: [0.4, 0.4, 0.8] },
+    { actorName: BOX, classPath: '/Engine/BasicShapes/Cube', location: { x: 71500, y: 71500, z: 160 }, scale: [3, 3, 3] },
+  ] }, expected: 'success' },
+  { scenario: 'Setup: a twelve-second sequence', toolName: 'manage_sequence', arguments: { action: 'create', name: SEQ_NAME, path: FOLDER, frameRate: 24, durationFrames: 288 }, expected: 'success' },
+  { scenario: 'ERROR: a beat past the playback range', toolName: 'manage_sequence', arguments: { action: 'compile_coverage', sequencePath: SEQ, subjects: [HERO, RIVAL], beats: [{ start: 10, end: 14 }] }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: a beat subject not in the scene', toolName: 'manage_sequence', arguments: { action: 'compile_coverage', sequencePath: SEQ, subjects: [HERO, RIVAL], beats: [{ start: 0, end: 2, subjects: [SHUT] }] }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: an unknown subject', toolName: 'manage_sequence', arguments: { action: 'compile_coverage', sequencePath: SEQ, subjects: [HERO, `MCP_NoSuch_${ts}`], beats: [{ start: 0, end: 2 }] }, expected: 'error|ACTOR_NOT_FOUND' },
+  { scenario: 'ERROR: a subject no camera sees', toolName: 'manage_sequence', arguments: { action: 'compile_coverage', sequencePath: SEQ, subjects: [SHUT], beats: [{ start: 0, end: 2 }] }, expected: 'error|NO_COVERAGE' },
+  { scenario: 'READ: dryRun plans and proves without writing', toolName: 'manage_sequence', arguments: { action: 'compile_coverage', sequencePath: SEQ, subjects: [HERO, RIVAL], beats: BEATS, cameraPrefix: PREFIX, dryRun: true }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.dryRun`, equals: true, label: 'nothing written' },
+    { path: `${R}.solver.status`, equals: 'optimal', label: 'CP-SAT proved the edit optimal' },
+    { path: `${R}.setupsConsidered`, gte: 40, label: 'setups spread round the scene' },
+    { path: `${R}.solver.forbiddenCuts`, gte: 1, label: 'cuts the rules forbid were excluded' },
+    { path: `${R}.proof.asWritten`, equals: false, label: 'the plan judged' },
+    ...proved(R),
+  ] },
+  { scenario: 'COMPILE: the coverage is written and proved', toolName: 'manage_sequence', arguments: { action: 'compile_coverage', sequencePath: SEQ, subjects: [HERO, RIVAL], beats: BEATS, cameraPrefix: PREFIX }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.proof.asWritten`, equals: true, label: 'the written cameras judged' },
+    { path: `${R}.setupsUsed`, gte: 2, label: 'more than one setup' },
+    { path: `${R}.setupsUsed`, lte: BEATS.length, label: 'no more setups than beats' },
+    { path: `${R}.shots.0.camera`, includes: PREFIX, label: 'cameras spawned under the prefix' },
+    { path: `${R}.undo.undoable`, equals: true, label: 'one undo step' },
+    ...proved(R),
+  ] },
+  { scenario: 'AUDIT: audit_sequence finds the written cuts clean', toolName: 'manage_sequence', arguments: { action: 'audit_sequence', sequencePath: SEQ, subjects: [HERO, RIVAL], checks: ['continuity'] }, expected: 'success', assertions: [
+    { path: `${R}.verdict`, equals: 'clean', label: 'no continuity defect' },
+    { path: `${R}.cuts`, minLength: 1, label: 'cuts judged' },
+  ] },
+  { scenario: 'Cleanup: delete the sequence', toolName: 'manage_asset', arguments: { action: 'delete', path: SEQ, force: true }, expected: 'success|not found' },
+  { scenario: 'DELETE: the scene by its tag', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: TAG }, expected: 'success' },
+  { scenario: 'DELETE: the coverage cameras', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [1, 2, 3, 4, 5].map((i) => `${PREFIX}_${i}`) }, expected: 'success|not found' },
+];
+
+runToolTests('compile-coverage', testCases, {});

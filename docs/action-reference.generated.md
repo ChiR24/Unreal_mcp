@@ -4,7 +4,7 @@
 
 # Action reference
 
-Catalog revision: `f990313ff76978f8`
+Catalog revision: `90891b6fca5fd8a6`
 
 Both transports expose exactly ONE public MCP tool, `unreal`, with the four
 operations `search` / `describe` / `execute` / `configure`; an app signed in
@@ -15,7 +15,7 @@ never listed by `tools/list` and a direct `tools/call` on one returns a
 `DIRECT_TOOL_CALL_REMOVED` receipt rather than executing
 (`McpNativeGatewayDirectCallMigration.cpp`).
 
-The catalog declares 755 capabilities across
+The catalog declares 756 capabilities across
 23 internal parent tools.
 Every row is derived from the capability record that the gateway actually
 validates against, so `execute` cannot accept an action this table omits.
@@ -61,13 +61,13 @@ validates against, so `execute` cannot accept an action this table omits.
 | `manage_level_structure` | 13 | 4 | 8 | 1 | world |
 | `manage_networking` | 34 | 11 | 20 | 3 | networking |
 | `manage_pcg` | 6 | 1 | 5 | 0 | world |
-| `manage_sequence` | 33 | 6 | 26 | 1 | cinematics, manage sequence, media, movie_render, replay, sequence, take_recorder |
+| `manage_sequence` | 34 | 6 | 27 | 1 | cinematics, manage sequence, media, movie_render, replay, sequence, take_recorder |
 | `manage_tools` | 18 | 9 | 9 | 0 | tools |
 | `system_control` | 75 | 34 | 33 | 8 | audio, build, console, insights, logs, performance, project, python, render, security, system, viewport, widget |
 
 ## Capabilities requiring consent
 
-95 of 755 capabilities require consent.
+95 of 756 capabilities require consent.
 
 | Capability | Tool | Action | Effect | Consent |
 | --- | --- | --- | --- | --- |
@@ -835,6 +835,7 @@ validates against, so `execute` cannot accept an action this table omits.
 | `sequence.mrq.create_render_job` | `manage_sequence` | `create_render_job` | write | write | none | `manage_sequence.create_render_job` `manage_sequence.queue_render` `manage_sequence.start_render` `manage_sequence.remove_render_job` |
 | `sequence.planner.audit_sequence` | `manage_sequence` | `audit_sequence` | read | read | none | `manage_sequence.audit_sequence` |
 | `sequence.planner.auto_edit` | `manage_sequence` | `auto_edit` | write | write | none | `manage_sequence.auto_edit` |
+| `sequence.planner.compile_coverage` | `manage_sequence` | `compile_coverage` | write | write | none | `manage_sequence.compile_coverage` |
 | `sequence.planner.fly_through` | `manage_sequence` | `fly_through` | write | write | none | `manage_sequence.fly_through` |
 | `sequence.planner.frame_shot` | `manage_sequence` | `frame_shot` | write | write | none | `manage_sequence.frame_shot` |
 | `sequence.play` | `manage_sequence` | `play` | write | write | none | `manage_sequence.play` `manage_sequence.pause` `manage_sequence.stop` |

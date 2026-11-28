@@ -91,7 +91,9 @@ void AimCausticLights(const TArray<ADirectionalLight *> &Lights, const FSun &Sun
 
 // The caustic held to the frame: the view drawn in linear scene colour with everything, without the caustic lights,
 // and without the sun as well, at one manual exposure. The sun's own difference calibrates the frame (k per channel: the
-// frame's value of a white Lambertian surface under the sun's irradiance over pi); the caustic lights' difference is
+// frame's value of a white Lambertian surface under the sun's irradiance over pi; with Substrate's rough diffuse on, also
+// the ground's departure from Lambert at the view, which the caustic lights share as they shine from the sun's own
+// direction); the caustic lights' difference is
 // held to what the traced share predicts at each pixel's world point (depth and normal from the frame).
 struct FMeasure {
   int32 Pixels = 0, Footprint = 0, SunPixels = 0, UnderGlass = 0;

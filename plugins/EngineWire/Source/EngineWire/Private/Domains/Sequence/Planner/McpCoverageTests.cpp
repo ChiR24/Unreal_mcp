@@ -1,0 +1,85 @@
+// Copyright (c) 2025 EngineWire Contributors
+
+#include "Domains/Sequence/Planner/McpCoverage.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Foundation/Solvers/CpSat/McpCpSat.h"
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpCoverageSolveTest, "EngineWire.Sequence.Coverage",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// The set cover on small instances with known answers: one setup that covers everything beats a setup per beat when
+// setups cost; the side of the line holds across beats; a cut the rules forbid is never made; an edit that would have to
+// cross is infeasible; a beat no setup covers is named.
+bool FMcpCoverageSolveTest::RunTest(const FString&)
+{
+    using namespace McpCoverage;
+    FString Why;
+    if (!McpCpSat::Available(Why))
+    {
+        AddError(FString::Printf(TEXT("CP-SAT unavailable: %s"), *Why));
+        return false;
+    }
+    const auto Solve = [&](const FCoverModel& Model, FCoverPlan& Plan, FString& Code) { return SolveCover(Model, Plan, Code, Why); };
+    FString Code;
+    {
+        FCoverModel M;
+        M.Beats = 3;
+        M.Setups = 4;
+        M.SetupCost = 1.0;
+        for (int32 B = 0; B < 3; ++B)
+        {
+            M.Covers.Add({B, 0, 0.5, 0});
+            M.Covers.Add({B, B + 1, 0.0, 0});
+        }
+        FCoverPlan Plan;
+        TestTrue(TEXT("set cover solves"), Solve(M, Plan, Code));
+        TestEqual(TEXT("one setup covers all three beats (2.5 against 3)"), Plan.Used.Num(), 1);
+        TestTrue(TEXT("optimal"), Plan.bOptimal && FMath::IsNearlyEqual(Plan.Objective, 2.5, 1e-6));
+        M.SetupCost = 0.2;
+        TestTrue(TEXT("cheap setups solve"), Solve(M, Plan, Code));
+        TestEqual(TEXT("cheap setups: one per beat (0.6 against 1.7)"), Plan.Used.Num(), 3);
+    }
+    {
+        FCoverModel M;
+        M.Beats = 2;
+        M.Setups = 4;
+        M.SetupCost = 0.0;
+        M.Covers = {{0, 0, 0.0, 1}, {0, 1, 0.4, -1}, {1, 2, 0.0, -1}, {1, 3, 0.5, 1}};
+        FCoverPlan Plan;
+        TestTrue(TEXT("sides solve"), Solve(M, Plan, Code));
+        TestTrue(TEXT("one side of the line throughout: setups 1 and 2"), Plan.Setup == TArray<int32>({1, 2}) && Plan.Side == -1);
+    }
+    {
+        FCoverModel M;
+        M.Beats = 2;
+        M.Setups = 3;
+        M.SetupCost = 0.0;
+        M.Covers = {{0, 0, 0.0, 0}, {0, 1, 0.3, 0}, {1, 2, 0.0, 0}};
+        M.CutAllowed = [](int32 B, int32 From, int32 To) { return !(B == 0 && From == 0 && To == 2); };
+        FCoverPlan Plan;
+        TestTrue(TEXT("cuts solve"), Solve(M, Plan, Code));
+        TestTrue(TEXT("the forbidden cut is not made"), Plan.Setup == TArray<int32>({1, 2}) && Plan.ForbiddenCuts == 1);
+    }
+    {
+        FCoverModel M;
+        M.Beats = 2;
+        M.Setups = 2;
+        M.Covers = {{0, 0, 0.0, 1}, {1, 1, 0.0, -1}};
+        FCoverPlan Plan;
+        TestFalse(TEXT("crossing the line is infeasible"), Solve(M, Plan, Code));
+        TestEqual(TEXT("INFEASIBLE"), Code, FString(TEXT("INFEASIBLE")));
+    }
+    {
+        FCoverModel M;
+        M.Beats = 2;
+        M.Setups = 1;
+        M.Covers = {{0, 0, 0.0, 0}};
+        FCoverPlan Plan;
+        TestFalse(TEXT("an uncovered beat"), Solve(M, Plan, Code));
+        TestTrue(TEXT("NO_COVERAGE names beat 1"), Code == TEXT("NO_COVERAGE") && Plan.Uncovered == TArray<int32>({1}));
+    }
+    return true;
+}
+#endif
