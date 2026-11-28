@@ -1,0 +1,212 @@
+// Copyright (c) 2025 EngineWire Contributors
+
+#include "Domains/Audio/Modal/McpModalVoxels.h"
+
+#include "DynamicMesh/DynamicMesh3.h"
+#include "DynamicMesh/DynamicMeshAABBTree3.h"
+#include "Engine/StaticMesh.h"
+#include "MeshDescription.h"
+#include "MeshDescriptionToDynamicMesh.h"
+#include "Spatial/FastWinding.h"
+
+namespace McpModalVoxels
+{
+namespace
+{
+using UE::Geometry::FDynamicMesh3;
+using UE::Geometry::FDynamicMeshAABBTree3;
+using FWindingTree = UE::Geometry::TFastWindingTree<FDynamicMesh3>;
+
+struct FSource
+{
+    FDynamicMesh3 Mesh;
+    TUniquePtr<FDynamicMeshAABBTree3> Tree;
+    TUniquePtr<FWindingTree> Winding;
+    FBox Bounds = FBox(ForceInit);
+};
+
+bool Load(UStaticMesh* Mesh, const FVector& Scale, FSource& Out, FString& OutError)
+{
+    const FMeshDescription* Description = Mesh ? Mesh->GetMeshDescription(0) : nullptr;
+    if (!Description)
+    {
+        OutError = TEXT("The static mesh has no source mesh to voxelize.");
+        return false;
+    }
+    FMeshDescriptionToDynamicMesh Converter;
+    Converter.Convert(Description, Out.Mesh);
+    if (Out.Mesh.TriangleCount() == 0)
+    {
+        OutError = TEXT("The static mesh has no triangles.");
+        return false;
+    }
+    for (const int32 Vid : Out.Mesh.VertexIndicesItr())
+    {
+        const FVector3d At = Out.Mesh.GetVertex(Vid) * FVector3d(Scale);
+        Out.Mesh.SetVertex(Vid, At);
+        Out.Bounds += FVector(At);
+    }
+    if (Scale.X * Scale.Y * Scale.Z < 0.0)
+    {
+        Out.Mesh.ReverseOrientation();
+    }
+    Out.Tree = MakeUnique<FDynamicMeshAABBTree3>(&Out.Mesh, true);
+    Out.Winding = MakeUnique<FWindingTree>(Out.Tree.Get(), true);
+    return true;
+}
+
+// An edge near Edge that fits the bounds' thinnest side a whole number of times: a bar, plate or slab is then exactly
+// so many voxels thick, the one size the shares cannot place within a voxel. Of the two whole counts either side,
+// the one whose voxel count (as the cube of the edge) is nearer the asked one.
+double Snap(const FSource& Source, double Edge)
+{
+    const FVector Size = Source.Bounds.GetSize();
+    const double Thinnest = FMath::Max(FMath::Min3(Size.X, Size.Y, Size.Z), 1e-3);
+    const int32 Fewer = FMath::Max(1, FMath::FloorToInt(Thinnest / Edge)), More = Fewer + 1;
+    const double MissFewer = FMath::Abs(3.0 * FMath::Loge(Edge * Fewer / Thinnest)), MissMore = FMath::Abs(3.0 * FMath::Loge(Edge * More / Thinnest));
+    return Thinnest / (MissMore < MissFewer ? More : Fewer);
+}
+
+// The voxels the mesh's bounds hold at that edge and the share of each inside, then the largest face-connected body.
+void Fill(const FSource& Source, double Edge, FShape& Out)
+{
+    McpModalFem::FVoxels& Voxels = Out.Voxels;
+    const FVector Size = Source.Bounds.GetSize();
+    Voxels.X = FMath::Max(1, FMath::CeilToInt(Size.X / Edge));
+    Voxels.Y = FMath::Max(1, FMath::CeilToInt(Size.Y / Edge));
+    Voxels.Z = FMath::Max(1, FMath::CeilToInt(Size.Z / Edge));
+    Voxels.SizeM = Edge / 100.0;
+    // Centred on the bounds, so a box of whole voxels lands on its own faces.
+    Voxels.Origin = Source.Bounds.GetCenter() - 0.5 * Edge * FVector(Voxels.X, Voxels.Y, Voxels.Z);
+    Voxels.Solid.Init(false, Voxels.X * Voxels.Y * Voxels.Z);
+    Voxels.Fill.Init(0.f, Voxels.X * Voxels.Y * Voxels.Z);
+    // The share inside from 27 points a voxel, so a voxel the surface cuts counts for what of it is solid.
+    for (int32 K = 0; K < Voxels.Z; ++K)
+    {
+        for (int32 J = 0; J < Voxels.Y; ++J)
+        {
+            for (int32 I = 0; I < Voxels.X; ++I)
+            {
+                const FVector3d Corner = FVector3d(Voxels.Origin) + Edge * FVector3d(I, J, K);
+                int32 Inside = 0;
+                for (int32 S = 0; S < 27; ++S)
+                {
+                    const FVector3d At = Corner + Edge / 3.0 * FVector3d(S % 3 + 0.5, (S / 3) % 3 + 0.5, S / 9 + 0.5);
+                    Inside += Source.Winding->FastWindingNumber(At) >= 0.5 ? 1 : 0;
+                }
+                const int32 Index = (K * Voxels.Y + J) * Voxels.X + I;
+                Voxels.Fill[Index] = Inside / 27.f;
+                Voxels.Solid[Index] = Inside > 0;
+            }
+        }
+    }
+    TArray<int32> Body;
+    Body.Init(-1, Voxels.Solid.Num());
+    int32 Best = -1, BestCount = 0, Bodies = 0;
+    TArray<int32> Queue; // breadth first, read from Head: TArray::Pop's shrink flag changed type across 5.x
+    for (int32 Start = 0; Start < Voxels.Solid.Num(); ++Start)
+    {
+        if (!Voxels.Solid[Start] || Body[Start] >= 0)
+        {
+            continue;
+        }
+        int32 Count = 0;
+        Queue.Reset();
+        Queue.Add(Start);
+        Body[Start] = Bodies;
+        for (int32 Head = 0; Head < Queue.Num(); ++Head)
+        {
+            const int32 At = Queue[Head];
+            ++Count;
+            const int32 I = At % Voxels.X, J = (At / Voxels.X) % Voxels.Y, K = At / (Voxels.X * Voxels.Y);
+            const FIntVector Steps[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+            for (const FIntVector& Step : Steps)
+            {
+                if (Voxels.IsSolid(I + Step.X, J + Step.Y, K + Step.Z))
+                {
+                    const int32 Next = ((K + Step.Z) * Voxels.Y + J + Step.Y) * Voxels.X + I + Step.X;
+                    if (Body[Next] < 0)
+                    {
+                        Body[Next] = Bodies;
+                        Queue.Add(Next);
+                    }
+                }
+            }
+        }
+        if (Count > BestCount)
+        {
+            BestCount = Count;
+            Best = Bodies;
+        }
+        ++Bodies;
+    }
+    Out.Dropped = 0;
+    for (int32 Index = 0; Index < Voxels.Solid.Num(); ++Index)
+    {
+        if (Voxels.Solid[Index] && Body[Index] != Best)
+        {
+            Voxels.Solid[Index] = false;
+            Voxels.Fill[Index] = 0.f;
+            ++Out.Dropped;
+        }
+    }
+    Out.Bounds = Source.Bounds;
+    Out.Triangles = Source.Mesh.TriangleCount();
+}
+} // namespace
+
+bool Voxelize(UStaticMesh* Mesh, const FVector& Scale, int32 Budget, FShape& Out, FString& OutError)
+{
+    FSource Source;
+    if (!Load(Mesh, Scale, Source, OutError))
+    {
+        return false;
+    }
+    Budget = FMath::Max(Budget, 8);
+    const FVector Size = Source.Bounds.GetSize();
+    double Edge = FMath::Pow(FMath::Max(Size.X * Size.Y * Size.Z, 1e-6) / Budget, 1.0 / 3.0);
+    // The solid share of the bounds is unknown until counted: rescale the edge by the cube root of the miss.
+    for (int32 Round = 0; Round < 6; ++Round)
+    {
+        Fill(Source, Snap(Source, Edge), Out);
+        const int32 Count = Out.Voxels.Count() + Out.Dropped;
+        if (Count == 0)
+        {
+            Edge *= 0.5;
+            continue;
+        }
+        const double Miss = double(Count) / Budget;
+        if (Miss > 0.8 && Miss <= 1.05)
+        {
+            break;
+        }
+        Edge *= FMath::Pow(Miss, 1.0 / 3.0) * (Miss > 1.05 ? 1.01 : 0.99);
+    }
+    if (Out.Voxels.Count() + Out.Dropped > Budget * 1.3)
+    {
+        Fill(Source, Snap(Source, Edge * FMath::Pow(double(Out.Voxels.Count() + Out.Dropped) / Budget, 1.0 / 3.0) * 1.02), Out);
+    }
+    if (Out.Voxels.Count() == 0)
+    {
+        OutError = TEXT("No voxel is inside the mesh: it is open (no inside to fill).");
+        return false;
+    }
+    return true;
+}
+
+bool VoxelizeAt(UStaticMesh* Mesh, const FVector& Scale, double EdgeCm, FShape& Out, FString& OutError)
+{
+    FSource Source;
+    if (!Load(Mesh, Scale, Source, OutError))
+    {
+        return false;
+    }
+    Fill(Source, Snap(Source, EdgeCm), Out);
+    if (Out.Voxels.Count() == 0)
+    {
+        OutError = TEXT("No voxel is inside the mesh at that voxel size.");
+        return false;
+    }
+    return true;
+}
+} // namespace McpModalVoxels

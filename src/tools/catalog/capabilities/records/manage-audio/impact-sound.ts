@@ -1,0 +1,83 @@
+/**
+ * Impact sound records: what a static mesh made of a material sounds like when struck, from the vibration modes of the
+ * mesh itself, written as a MetaSound and judged from the MetaSound played offline through the engine.
+ * Native Domains/Audio/Modal (McpModalVoxels, McpModalFem, McpModalSynth, McpModalGraph, McpModalMeasure, McpModalHandlers).
+ */
+import type { CapabilityRecordSource } from '../../model.js';
+import { buildCoreRecord } from '../core/builder.js';
+
+const VEC = (description: string) => ({ type: 'object', additionalProperties: false, properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } }, description });
+const INPUTS = {
+  actorName: { type: 'string', description: 'A level actor whose static mesh is struck (its scale applies; strikeAt and strikeDirection are then in the world).' },
+  meshPath: { type: 'string', description: 'A static mesh asset, when no actor is named (strikeAt and strikeDirection are then in the mesh\'s own space).' },
+  scale: VEC('With meshPath: the scale it is used at (default 1).'),
+  material: { type: 'string', description: 'What it is made of: steel (default), aluminium, brass, copper, lead, glass, concrete, brick, wood, plywood, acrylic.' },
+  customMaterial: { type: 'object', additionalProperties: false, description: 'A material of its own instead: name, youngPa (Young\'s modulus), poisson (ratio), densityKgM3, lossFactor (structural damping).', properties: { name: { type: 'string' }, youngPa: { type: 'number' }, poisson: { type: 'number' }, densityKgM3: { type: 'number' }, lossFactor: { type: 'number' } } },
+  strikeAt: VEC('Where it is struck, cm (default the top centre of its bounds); the nearest surface point of the solid is struck.'),
+  strikeDirection: VEC('The hammer\'s motion (default straight down).'),
+  contactMs: { type: 'number', description: 'How long the hammer touches, ms (default 0.5: a hard strike; 2 to 5 for a soft mallet, which leaves the high modes quieter).' },
+  modes: { type: 'number', description: 'Vibration modes solved (default 24, at most 64).' },
+  voxels: { type: 'number', description: 'Solid voxels the mesh is first solved on (default 3000, 200 to 20000; doubled while the estimated error is over 2%): more resolves thin parts and high modes, slower.' },
+  maxSeconds: { type: 'number', description: 'The longest a mode may ring, s (default 4): a slower one is shortened to this and the reply says so.' },
+  assetPath: { type: 'string', description: 'The MetaSound source (default /Game/Audio/Impacts/MS_<source>_<material>); a recompile replaces its graph.' },
+};
+const MODE = {
+  type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true,
+  description: 'One resonator: hz, t60 (s), db (re the loudest), merged (degenerate modes it plays), and heard (hz, t60, db measured from the played MetaSound).',
+};
+const BODY = {
+  type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true,
+  description: 'The solid solved: source, material, voxels, voxelCm, droppedVoxels (outside the largest face-connected body), degreesOfFreedom, massKg, solveSeconds, struckAt, contactMs, seconds (the sound\'s length), decayCapped, modesDropped (above the band pass\'s top frequency or 60 dB below the loudest).',
+};
+const RULES = {
+  type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true,
+  description: 'verdict (pass or fail) and rules, each {rule, pass, detail}: solve, discretization, modes, pitch, decay, balance, headroom.',
+};
+const OUTPUTS = {
+  assetPath: { type: 'string', description: 'The MetaSound source.' },
+  body: BODY,
+  modes: { type: 'array', items: MODE, description: 'The resonators, lowest first.' },
+};
+
+export const IMPACT_SOUND_RECORDS: readonly CapabilityRecordSource[] = [
+  buildCoreRecord({
+    parentTool: 'manage_audio', action: 'compile_impact_sound', dispatchAction: 'manage_audio', domain: 'audio', family: 'authoring',
+    summary: 'Make the sound of a mesh being struck from the mesh itself: its source mesh is voxelized (inside by the generalized winding number, the largest face-connected body kept) and its vibration modes solved by the finite element method (one hexahedron a voxel with incompatible bending modes, lumped mass, the free body\'s generalized eigenproblem by shift-invert Lanczos, the six rigid modes left out; voxels the surface cuts count by the share of them inside, the finite cell method; the voxel budget doubles while a Richardson estimate from two voxel sizes puts the first mode\'s error over 2%) for a material\'s stiffness, density and loss. A short Hertzian contact at the struck surface point drives each mode by its motion along the strike; each mode decays at pi f times the loss factor and radiates by its surface normal velocity over the body\'s surface times a pulsating sphere\'s radiation efficiency. The modes are written as a MetaSound source: On Play fires an envelope pulse into one Biquad Filter band pass a mode (its bandwidth found on the engine\'s own filter for the decay, its gain for the level), summed to the mono output, On Finished when the slowest mode is 60 dB down. The engine\'s MetaSound generator plays it offline, each mode\'s level is corrected from what it plays and the peak set to -3 dBFS. The reply ends with proof: audit_impact_sound on what was written.',
+    topics: ['impact sound from a mesh', 'modal synthesis', 'procedural collision sound', 'what does this object sound like when hit', 'metal clang', 'struck object sound', 'MetaSound from geometry'],
+    whenToUse: [
+      'A prop, weapon, bell, pipe, plate or other solid needs the sound it makes when hit, from its own shape and material.',
+      'Procedural impact sounds that differ by object size, shape and material without recorded samples.',
+    ],
+    whenNotToUse: ['Checking a made impact sound: use audit_impact_sound.', 'Hand-building a MetaSound graph: use edit_metasound.'],
+    inputProps: INPUTS,
+    required: [],
+    effect: 'write',
+    costLatency: 'interactive',
+    exampleInput: { action: 'compile_impact_sound', actorName: 'Bell', material: 'brass' },
+    exampleOutput: {
+      success: true, message: 'Bell (brass): 2980 voxels, 24 modes solved, 17 resonators in /Game/Audio/Impacts/MS_Bell_brass.MS_Bell_brass; proof pass (0 rules missed).',
+      assetPath: '/Game/Audio/Impacts/MS_Bell_brass.MS_Bell_brass',
+      body: { source: 'Bell', material: 'brass', voxels: 2980, voxelCm: 1.2, degreesOfFreedom: 11532, massKg: 6.4, seconds: 4 },
+      modes: [{ hz: 412.3, t60: 4, db: 0, merged: 2, heard: { hz: 412.3, t60: 3.95, db: 0 } }],
+      proof: { verdict: 'pass', rules: [{ rule: 'pitch', pass: true, detail: 'every mode within 0.012% of its frequency' }] },
+    },
+    outputProps: { ...OUTPUTS, proof: RULES, undo: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'What editor undo takes back.' } },
+    outputRequired: ['assetPath', 'modes', 'proof'],
+  }),
+  buildCoreRecord({
+    parentTool: 'manage_audio', action: 'audit_impact_sound', dispatchAction: 'manage_audio', domain: 'audio', family: 'authoring',
+    editorStates: ['edit'],
+    summary: 'Check that a MetaSound sounds like a mesh of a material struck: the mesh\'s modes are solved as compile_impact_sound does, the MetaSound is played offline through the engine\'s generator, and each mode is read from what it plays (frequency from the spectrum\'s peak, decay and level from the envelope of a band around it): solve (the modes satisfy their eigenproblem), discretization (the first mode\'s error under 2%, a Richardson estimate from two voxel sizes), modes (every one within 40 dB of the loudest heard), pitch (within 0.5%), decay (T60 within 10%), balance (levels re the loudest within 1.5 dB), headroom (peak between -12 and -1 dBFS). Reads only.',
+    topics: ['check an impact sound', 'audit modal sound', 'does this MetaSound match the object'],
+    whenToUse: ['Checking a compiled or hand-made impact MetaSound against the object and material it should sound like.'],
+    whenNotToUse: ['Making one: use compile_impact_sound.'],
+    inputProps: INPUTS,
+    required: ['assetPath'],
+    effect: 'read',
+    costLatency: 'interactive',
+    exampleInput: { action: 'audit_impact_sound', actorName: 'Bell', material: 'brass', assetPath: '/Game/Audio/Impacts/MS_Bell_brass' },
+    exampleOutput: { success: true, message: 'MS_Bell_brass played against the modes of Bell (brass): audit pass, 0 rules missed.', modes: [{ hz: 412.3, t60: 4, db: 0 }], audit: { verdict: 'pass', rules: [] } },
+    outputProps: { ...OUTPUTS, audit: RULES },
+    outputRequired: ['modes', 'audit'],
+  }),
+];

@@ -38,7 +38,9 @@ bool UEngineWireSubsystem::HandleAudioAction(
       Lower != TEXT("compile_acoustics") &&
       Lower != TEXT("audit_acoustics") &&
       Lower != TEXT("bake_impulse_response") &&
-      Lower != TEXT("audit_impulse_response"))
+      Lower != TEXT("audit_impulse_response") &&
+      Lower != TEXT("compile_impact_sound") &&
+      Lower != TEXT("audit_impact_sound"))
   {
     return false;
   }
@@ -65,6 +67,7 @@ bool UEngineWireSubsystem::HandleAudioAction(
       &McpAudioHandlers::HandleAcousticsActions,
       &McpAudioHandlers::HandleAcousticCompileActions,
       &McpAudioHandlers::HandleConvolutionActions,
+      &McpAudioHandlers::HandleModalActions,
   };
   for (McpAudioHandlers::FAudioActionHandler Handler : Handlers)
   {

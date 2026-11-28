@@ -95,4 +95,7 @@ bool HandleAcousticCompileActions(UEngineWireSubsystem* Self, const FString& Req
 // bake_impulse_response and audit_impulse_response: each room's impulse response synthesized from its tracing, written
 // as a Convolution Reverb on a submix its Audio Volumes send to, and judged played through the engine's convolution.
 bool HandleConvolutionActions(UEngineWireSubsystem* Self, const FString& RequestId, const FString& Lower, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket);
+// compile_impact_sound and audit_impact_sound: a struck mesh's vibration modes (finite elements on its voxels) as a
+// MetaSound bank of band passes, judged from the MetaSound played offline through the engine (Modal/).
+bool HandleModalActions(UEngineWireSubsystem* Self, const FString& RequestId, const FString& Lower, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket);
 }
