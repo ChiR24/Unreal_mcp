@@ -4,7 +4,7 @@
 
 # Action reference
 
-Catalog revision: `a8634f65a71d776b`
+Catalog revision: `4f3b91ad0ea969d3`
 
 Both transports expose exactly ONE public MCP tool, `unreal`, with the four
 operations `search` / `describe` / `execute` / `configure`; an app signed in
@@ -15,7 +15,7 @@ never listed by `tools/list` and a direct `tools/call` on one returns a
 `DIRECT_TOOL_CALL_REMOVED` receipt rather than executing
 (`McpNativeGatewayDirectCallMigration.cpp`).
 
-The catalog declares 763 capabilities across
+The catalog declares 764 capabilities across
 23 internal parent tools.
 Every row is derived from the capability record that the gateway actually
 validates against, so `execute` cannot accept an action this table omits.
@@ -47,7 +47,7 @@ validates against, so `execute` cannot accept an action this table omits.
 | `control_editor` | 36 | 13 | 20 | 3 | editor |
 | `inspect` | 36 | 29 | 6 | 1 | inspect |
 | `manage_ai` | 41 | 17 | 24 | 0 | manage ai |
-| `manage_asset` | 76 | 23 | 48 | 5 | asset, datatable, enum, material, struct, texture |
+| `manage_asset` | 77 | 24 | 48 | 5 | asset, datatable, enum, material, struct, texture |
 | `manage_audio` | 20 | 5 | 15 | 0 | audio |
 | `manage_blueprint` | 59 | 21 | 30 | 8 | blueprint, widget |
 | `manage_character` | 15 | 4 | 11 | 0 | manage character |
@@ -67,7 +67,7 @@ validates against, so `execute` cannot accept an action this table omits.
 
 ## Capabilities requiring consent
 
-95 of 763 capabilities require consent.
+95 of 764 capabilities require consent.
 
 | Capability | Tool | Action | Effect | Consent |
 | --- | --- | --- | --- | --- |
@@ -287,6 +287,7 @@ validates against, so `execute` cannot accept an action this table omits.
 | `asset.move` | `manage_asset` | `move` | write | write | explicit | `manage_asset.move` `manage_asset.move_asset` |
 | `asset.nanite_rebuild_mesh` | `manage_asset` | `manage_render` | write | write | explicit | `manage_asset.nanite_rebuild_mesh` |
 | `asset.open_usd_stage` | `manage_asset` | `open_usd_stage` | write | write | explicit | `manage_asset.open_usd_stage` |
+| `asset.preflight_submit` | `manage_asset` | `preflight_submit` | read | read | none | `manage_asset.preflight_submit` |
 | `asset.process_asset` | `manage_asset` | `generate_thumbnail` | write | write | explicit | `manage_asset.process_asset` `manage_asset.create_thumbnail` `manage_asset.generate_lods` `manage_asset.set_mesh_materials` `manage_asset.set_mesh_collision` `manage_asset.set_mesh_build_settings` |
 | `asset.query_asset` | `manage_asset` | `exists` | read | read | none | `manage_asset.query_asset` `manage_asset.exists` `manage_asset.search_assets` `manage_asset.find_by_tag` `manage_asset.find_text` `manage_asset.analyze_graph` `manage_asset.get_material_stats` `manage_asset.get_source_control_state` |
 | `asset.query_marketplace` | `manage_asset` | `get_fab_listing_details` | read | read | none | `manage_asset.query_marketplace` `manage_asset.get_fab_listing_details` `manage_asset.list_fab_downloads` `manage_asset.list_fab_library` `manage_asset.search_fab_listings` `manage_asset.list_megascans_library` `manage_asset.get_fab_import_status` |
