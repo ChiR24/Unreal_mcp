@@ -1,0 +1,113 @@
+// Copyright (c) 2025 EngineWire Contributors
+// Glass and its caustics (build_environment compile_glass, audit_glass), from the optics of McpGlassOptics.h.
+//  - The glass: a mesh actor given a thin-translucent instance whose refraction is the glass's index at 532 nm, whose
+//    specular is its normal-incidence reflectance (F0 / 0.08, the engine's specular scale), whose transmittance colour
+//    is Beer-Lambert's over the mesh's mean chord (4 V / S, Cauchy's formula for a convex body), and whose shadow is
+//    cast as masked: the sun does not pass through the glass in the engine, all light through it comes as caustics.
+//  - The caustics: photons from the level's sun over the glass's silhouette, each direction drawn over the sun's disc
+//    (its light source angle), each traced per channel at that channel's index through the glass (McpGlassOptics::Walk)
+//    and from where it leaves through the level's collision to the surface it lands on. Landing points are projected
+//    along the sun onto a plane across it; their density there (k nearest neighbours) over the sun's irradiance is the
+//    share of the sun each point of that plane receives through the glass. That share, along the sun's direction, is
+//    exactly the irradiance ratio on any Lambertian surface it lands on, whatever the surface's slope, so three
+//    directional lights (red, green and blue, each the sun's channel through the atmosphere) on lighting channel 1 carry
+//    it: each a light function sampling its channel of the caustic texture, each cast shadowed. The glass is on
+//    channel 0 alone, so it neither receives nor shadows the caustics; every surface photons land on is put on channels
+//    0 and 1. Specular from the caustic lights is off: light that came through glass arrives from the glass, not the
+//    sun, so only its irradiance (what a diffuse surface shows) is exact.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Domains/Glass/McpGlassOptics.h"
+
+class AActor;
+class ADirectionalLight;
+class UEngineWireSubsystem;
+class FMcpBridgeWebSocket;
+class FJsonObject;
+class UMaterial;
+class UMaterialInstanceConstant;
+class UPrimitiveComponent;
+class UTexture2D;
+class UWorld;
+
+namespace McpGlass {
+inline const TCHAR *const Folder = TEXT("/Game/EngineWire/Glass");
+inline const TCHAR *const CausticTag = TEXT("MCP_GlassCaustic");
+
+struct FSpec {
+  FString Actor, Name, Glass = TEXT("bk7");
+  FLinearColor Tint = FLinearColor::White; // transmittance through ThicknessCm
+  double ThicknessCm = 1;
+  int32 Photons = 400000, Texels = 256, Neighbours = 24;
+};
+bool ReadSpec(const TSharedPtr<FJsonObject> &Payload, FSpec &Out, FString &OutWhy);
+
+// The sun the caustics come from: the level's atmosphere sun, or its brightest directional light.
+struct FSun {
+  ADirectionalLight *Light = nullptr;
+  FVector3d Dir;              // the way its light travels
+  double HalfAngle = 0;       // radians, half its light source angle
+  FLinearColor Irradiance;    // lux per channel arriving on a plane across it (colour, intensity, atmosphere)
+};
+bool FindSun(UWorld &World, FSun &Out, FString &OutWhy);
+
+// The glass's triangles in world space, cm, wound outward (by the sign of the enclosed volume); its volume and area.
+bool GlassTriangles(AActor &Actor, McpGlassOptics::FTriangles &Out, double &OutVolume, double &OutArea, FString &OutWhy);
+
+// The traced caustic: per channel, the share of the sun on a W x H grid over the plane (origin, U, V across the sun),
+// normalised to its maximum (Max).
+struct FCaustic {
+  FVector3d Origin, U, V;
+  double U0 = 0, V0 = 0, Size = 0; // the grid covers [U0, U0 + Size] x [V0, V0 + Size]
+  int32 Texels = 0;
+  TArray<FLinearColor> Share; // Texels^2, each channel over its Max
+  FVector3d Max = FVector3d::ZeroVector;
+  FVector3d Transmitted = FVector3d::ZeroVector; // flux landed over flux onto the glass, per channel
+  FVector3d Outside = FVector3d::ZeroVector;     // of that, landed beyond the grid (left out of the texture)
+  FVector3d Index = FVector3d::ZeroVector;
+  double MeanChordCm = 0; // 4 V / S: the mean path through the glass of light crossing it from every direction
+  int32 Emitted = 0, OnGlass = 0, Landed = 0, Lost = 0;
+  TArray<TWeakObjectPtr<UPrimitiveComponent>> Receivers;
+  double Seconds = 0;
+};
+bool Trace(UWorld &World, AActor &Glass, const FSun &Sun, const FSpec &Spec, FCaustic &Out, FString &OutWhy);
+// The share of the sun at world point P, per channel (not normalised); zero outside the grid.
+FVector3d ShareAt(const FCaustic &C, const FVector3d &P);
+
+// Materials: the shared glass and light-function parents (made or brought up to date), the kept instances and texture.
+UMaterial *GlassParent(FString &OutWhy);
+UMaterial *CausticParent(FString &OutWhy);
+UMaterialInstanceConstant *Instance(const FString &AssetName, UMaterial &Parent, FString &OutWhy);
+UTexture2D *WriteTexture(const FString &Name, const FCaustic &Caustic, FString &OutWhy);
+void WriteGlassParams(UMaterialInstanceConstant &Mi, const FVector3d &Index, const FLinearColor &Transmittance);
+void WriteCausticParams(UMaterialInstanceConstant &Mi, const FCaustic &Caustic, UTexture2D &Texture, int32 Channel);
+
+// The rig: the three caustic lights of a glass (found by tag and name, made when missing), set to the sun.
+bool CausticLights(UWorld &World, const FString &Name, bool bCreate, TArray<ADirectionalLight *> &Out);
+// The caustic as the lights draw it, read back from their light-function instances and the texture they sample.
+bool ReadCaustic(const TArray<ADirectionalLight *> &Lights, FCaustic &Out, FString &OutWhy);
+void AimCausticLights(const TArray<ADirectionalLight *> &Lights, const FSun &Sun, const FCaustic &Caustic, const TArray<UMaterialInstanceConstant *> &Functions);
+
+// The caustic held to the frame: the view drawn in linear scene colour with everything, without the caustic lights,
+// and without the sun as well, at one manual exposure. The sun's own difference calibrates the frame (k per channel: the
+// frame's value of a white Lambertian surface under the sun's irradiance over pi); the caustic lights' difference is
+// held to what the traced share predicts at each pixel's world point (depth and normal from the frame).
+struct FMeasure {
+  int32 Pixels = 0, Footprint = 0, SunPixels = 0, UnderGlass = 0;
+  FVector3d K = FVector3d::ZeroVector, Rendered = FVector3d::ZeroVector, Predicted = FVector3d::ZeroVector;
+  double Correlation = 0;     // Pearson, luminance, over the footprint
+  double ShadowLeft = -1;     // median share of the sun still drawn where the glass stands between it and the surface
+};
+bool Measure(UWorld &World, const FVector &Location, const FRotator &Rotation, float Fov, const FIntPoint &Size, const FSun &Sun, const FCaustic &Caustic,
+             const TArray<ADirectionalLight *> &Lights, const McpGlassOptics::FBvh &Glass, FMeasure &Out, FString &OutWhy);
+
+// The glass actor a spec or payload names (label first, then object name).
+AActor *FindGlass(UWorld &World, const FString &Name);
+FString LookNameFor(const FString &Name);
+TSharedPtr<FJsonObject> Audit(UWorld &World, const TSharedPtr<FJsonObject> &Payload, FString &OutWhy, FString &OutCode);
+} // namespace McpGlass
+
+namespace McpGlassHandlers {
+bool HandleGlass(UEngineWireSubsystem &Bridge, const FString &RequestId, const TSharedPtr<FJsonObject> &Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
+}

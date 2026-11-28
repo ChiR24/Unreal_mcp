@@ -1,0 +1,231 @@
+// Copyright (c) 2025 EngineWire Contributors
+// The glass's two shared materials (thin translucent glass, the caustic light function), their kept instances and the
+// caustic texture (McpGlass.h).
+#include "Domains/Glass/McpGlass.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
+#include "Safety/McpSafeOperationsAssetSave.h"
+
+#include "AssetRegistry/AssetRegistryModule.h"
+#include "Engine/Texture2D.h"
+#include "Materials/Material.h"
+#include "Materials/MaterialExpressionConstant.h"
+#include "Materials/MaterialExpressionCustom.h"
+#include "Materials/MaterialExpressionDotProduct.h"
+#include "Materials/MaterialExpressionScalarParameter.h"
+#include "Materials/MaterialExpressionTextureSampleParameter2D.h"
+#include "Materials/MaterialExpressionThinTranslucentMaterialOutput.h"
+#include "Materials/MaterialExpressionVectorParameter.h"
+#include "Materials/MaterialExpressionWorldPosition.h"
+#include "Materials/MaterialInstanceConstant.h"
+#include "ShaderCompiler.h"
+#include "TextureCompiler.h"
+#include "UObject/Package.h"
+
+using McpSafeOperations::McpSafeAssetSave;
+
+namespace McpGlass {
+namespace {
+// Bumped whenever a graph below changes: a parent saved by another build is rebuilt whole.
+constexpr float GraphVersion = 3;
+
+template <typename T> T *Add(UMaterial &M, int32 X, int32 Y) {
+  T *E = NewObject<T>(&M, NAME_None, RF_Transactional);
+  E->MaterialExpressionEditorX = X;
+  E->MaterialExpressionEditorY = Y;
+  MCP_GET_MATERIAL_EXPRESSIONS(&M).Add(E);
+  return E;
+}
+UMaterialExpressionScalarParameter *Scalar(UMaterial &M, const TCHAR *Name, float Default, int32 Y) {
+  UMaterialExpressionScalarParameter *P = Add<UMaterialExpressionScalarParameter>(M, -600, Y);
+  P->ParameterName = Name;
+  P->DefaultValue = Default;
+  return P;
+}
+UMaterialExpressionVectorParameter *Vector(UMaterial &M, const TCHAR *Name, const FLinearColor &Default, int32 Y) {
+  UMaterialExpressionVectorParameter *P = Add<UMaterialExpressionVectorParameter>(M, -600, Y);
+  P->ParameterName = Name;
+  P->DefaultValue = Default;
+  return P;
+}
+
+// Glass: no diffuse, specular from F0, refraction by the index, the transmittance colour through the thin-translucent
+// output, full coverage (opacity 1: what shows through is the transmittance's), its shadow cast as masked.
+void BuildGlass(UMaterial &M) {
+  M.MaterialDomain = MD_Surface;
+  M.BlendMode = BLEND_Translucent;
+  M.SetShadingModel(MSM_ThinTranslucent);
+  M.TranslucencyLightingMode = TLM_SurfacePerPixelLighting;
+  M.bCastDynamicShadowAsMasked = true;
+  M.TwoSided = false;
+  UMaterialExpressionConstant *Black = Add<UMaterialExpressionConstant>(M, -300, -300);
+  Black->R = 0;
+  MCP_GET_MATERIAL_INPUT(&M, BaseColor).Connect(0, Black);
+  MCP_GET_MATERIAL_INPUT(&M, Metallic).Connect(0, Black);
+  MCP_GET_MATERIAL_INPUT(&M, Specular).Connect(0, Scalar(M, TEXT("Specular"), 0.5f, -200));
+  MCP_GET_MATERIAL_INPUT(&M, Roughness).Connect(0, Scalar(M, TEXT("Roughness"), 0.02f, -100));
+  MCP_GET_MATERIAL_INPUT(&M, Opacity).Connect(0, Scalar(M, TEXT("Coverage"), 1.f, 0));
+  MCP_GET_MATERIAL_INPUT(&M, Refraction).Connect(0, Scalar(M, TEXT("IOR"), 1.5f, 100));
+  UMaterialExpressionThinTranslucentMaterialOutput *Thin = Add<UMaterialExpressionThinTranslucentMaterialOutput>(M, 0, 300);
+  Thin->TransmittanceColor.Connect(0, Vector(M, TEXT("Transmittance"), FLinearColor::White, 300));
+}
+
+// The light function: the world point projected along the sun onto the caustic plane, read from the caustic texture,
+// one channel of it (Mask). The texture's edge texels are zero and it is clamped, so outside the grid there is none.
+void BuildCaustic(UMaterial &M) {
+  M.MaterialDomain = MD_LightFunction;
+  UMaterialExpressionCustom *Uv = Add<UMaterialExpressionCustom>(M, -300, 0);
+  Uv->OutputType = CMOT_Float2;
+  Uv->Description = TEXT("EngineWire caustic plane");
+  Uv->Code = TEXT("float3 D = P - Origin.rgb;\nreturn float2((dot(D, Ux.rgb) - Box.r) / Box.b, (dot(D, Vx.rgb) - Box.g) / Box.b);");
+  Uv->Inputs.Empty();
+  const auto In = [Uv](const TCHAR *Name, UMaterialExpression *From) {
+    FCustomInput I;
+    I.InputName = FName(Name);
+    I.Input.Connect(0, From);
+    Uv->Inputs.Add(I);
+  };
+  In(TEXT("P"), Add<UMaterialExpressionWorldPosition>(M, -600, -100));
+  In(TEXT("Origin"), Vector(M, TEXT("Origin"), FLinearColor::Black, 0));
+  In(TEXT("Ux"), Vector(M, TEXT("Ux"), FLinearColor(1, 0, 0), 100));
+  In(TEXT("Vx"), Vector(M, TEXT("Vx"), FLinearColor(0, 1, 0), 200));
+  In(TEXT("Box"), Vector(M, TEXT("Box"), FLinearColor(0, 0, 1), 300));
+  UMaterialExpressionTextureSampleParameter2D *Tex = Add<UMaterialExpressionTextureSampleParameter2D>(M, -50, 0);
+  Tex->ParameterName = TEXT("Caustic");
+  Tex->Texture = LoadObject<UTexture2D>(nullptr, *(FString(Folder) / TEXT("T_Caustic_None.T_Caustic_None")));
+  Tex->SamplerType = SAMPLERTYPE_LinearColor;
+  Tex->Coordinates.Connect(0, Uv);
+  UMaterialExpressionDotProduct *Pick = Add<UMaterialExpressionDotProduct>(M, 150, 0);
+  Pick->A.Connect(0, Tex); // RGB
+  Pick->B.Connect(0, Vector(M, TEXT("Mask"), FLinearColor(1, 0, 0), 400));
+  MCP_GET_MATERIAL_INPUT(&M, EmissiveColor).Connect(0, Pick);
+}
+
+UMaterial *Parent(const TCHAR *Name, void (*Build)(UMaterial &), FString &OutWhy) {
+  const FString PackageName = FString(Folder) / Name;
+  UMaterial *M = LoadObject<UMaterial>(nullptr, *(PackageName + TEXT(".") + Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
+  float Version = -1;
+  if (M) {
+    for (UMaterialExpression *E : MCP_GET_MATERIAL_EXPRESSIONS(M)) {
+      const UMaterialExpressionScalarParameter *P = Cast<UMaterialExpressionScalarParameter>(E);
+      Version = P && P->ParameterName == TEXT("GraphVersion") ? P->DefaultValue : Version;
+    }
+  } else {
+    FString Code;
+    UPackage *Package = McpCreatePackageForNewAsset(PackageName, OutWhy, Code);
+    if (!Package) {
+      return nullptr;
+    }
+    M = NewObject<UMaterial>(Package, FName(Name), RF_Public | RF_Standalone | RF_Transactional);
+    FAssetRegistryModule::AssetCreated(M);
+  }
+  if (Version != GraphVersion) {
+    M->Modify();
+    MCP_GET_MATERIAL_EXPRESSIONS(M).Empty();
+    Build(*M);
+    Scalar(*M, TEXT("GraphVersion"), GraphVersion, 900); // read back above from the graph, drawn into nothing
+    M->PreEditChange(nullptr);
+    M->PostEditChange();
+    if (!McpSafeAssetSave(M)) {
+      OutWhy = FString::Printf(TEXT("%s could not be saved"), *PackageName);
+      return nullptr;
+    }
+  }
+  if (GShaderCompilingManager) {
+    GShaderCompilingManager->FinishAllCompilation();
+  }
+  const FMaterialResource *Resource = MCP_GET_MATERIAL_RESOURCE(M);
+  if (Resource && Resource->GetCompileErrors().Num() > 0) {
+    OutWhy = FString::Printf(TEXT("%s did not compile: %s"), *PackageName, *Resource->GetCompileErrors()[0]);
+    return nullptr;
+  }
+  return M;
+}
+
+template <typename T> T *Kept(const FString &AssetName, FString &OutWhy, bool &bOutMade) {
+  const FString PackageName = FString(Folder) / AssetName;
+  bOutMade = false;
+  if (T *Found = LoadObject<T>(nullptr, *(PackageName + TEXT(".") + AssetName), nullptr, LOAD_NoWarn | LOAD_Quiet)) {
+    return Found;
+  }
+  FString Code;
+  UPackage *Package = McpCreatePackageForNewAsset(PackageName, OutWhy, Code);
+  T *Made = Package ? NewObject<T>(Package, FName(*AssetName), RF_Public | RF_Standalone | RF_Transactional) : nullptr;
+  bOutMade = Made != nullptr;
+  return Made;
+}
+} // namespace
+
+UMaterial *GlassParent(FString &OutWhy) { return Parent(TEXT("M_Glass"), &BuildGlass, OutWhy); }
+UMaterial *CausticParent(FString &OutWhy) {
+  // The parameter's default must be a linear float texture as the instances' are (the sampler type follows it): a dark
+  // one, so a light function without its own texture draws no caustic.
+  FCaustic None;
+  None.Texels = 4;
+  None.Share.Init(FLinearColor(0, 0, 0, 0), 16);
+  return WriteTexture(TEXT("None"), None, OutWhy) ? Parent(TEXT("M_GlassCaustic"), &BuildCaustic, OutWhy) : nullptr;
+}
+
+UMaterialInstanceConstant *Instance(const FString &AssetName, UMaterial &ParentMaterial, FString &OutWhy) {
+  bool bMade = false;
+  UMaterialInstanceConstant *Mi = Kept<UMaterialInstanceConstant>(AssetName, OutWhy, bMade);
+  if (Mi && (bMade || Mi->Parent != &ParentMaterial)) {
+    Mi->SetParentEditorOnly(&ParentMaterial);
+  }
+  if (bMade) {
+    FAssetRegistryModule::AssetCreated(Mi);
+  }
+  return Mi;
+}
+
+UTexture2D *WriteTexture(const FString &Name, const FCaustic &Caustic, FString &OutWhy) {
+  bool bMade = false;
+  UTexture2D *Tex = Kept<UTexture2D>(TEXT("T_Caustic_") + Name, OutWhy, bMade);
+  if (!Tex) {
+    return nullptr;
+  }
+  Tex->Modify();
+  TArray<FFloat16Color> Texels;
+  Texels.Reserve(Caustic.Share.Num());
+  for (const FLinearColor &S : Caustic.Share) {
+    Texels.Add(FFloat16Color(FLinearColor(S.R, S.G, S.B, 0)));
+  }
+  Tex->Source.Init(Caustic.Texels, Caustic.Texels, 1, 1, TSF_RGBA16F, reinterpret_cast<const uint8 *>(Texels.GetData()));
+  Tex->SRGB = false;
+  Tex->CompressionSettings = TC_HDR;
+  Tex->MipGenSettings = TMGS_NoMipmaps;
+  Tex->AddressX = TA_Clamp;
+  Tex->AddressY = TA_Clamp;
+  Tex->Filter = TF_Bilinear;
+  Tex->LODGroup = TEXTUREGROUP_Pixels2D; // never streamed or biased down: the light function reads every texel
+  Tex->PostEditChange();
+  if (bMade) {
+    FAssetRegistryModule::AssetCreated(Tex);
+  }
+  FTextureCompilingManager::Get().FinishCompilation({Tex});
+  if (!McpSafeAssetSave(Tex)) {
+    OutWhy = FString::Printf(TEXT("%s could not be saved"), *Tex->GetPathName());
+    return nullptr;
+  }
+  return Tex;
+}
+
+void WriteGlassParams(UMaterialInstanceConstant &Mi, const FVector3d &Index, const FLinearColor &Transmittance) {
+  // The engine's refraction is one index for all three channels: green's (532 nm), the middle of the visible.
+  Mi.SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("IOR")), float(Index.Y));
+  Mi.SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("Specular")), float(FMath::Clamp(McpGlassOptics::F0(Index.Y) / 0.08, 0.0, 1.0)));
+  Mi.SetVectorParameterValueEditorOnly(FMaterialParameterInfo(TEXT("Transmittance")), Transmittance);
+}
+
+void WriteCausticParams(UMaterialInstanceConstant &Mi, const FCaustic &C, UTexture2D &Texture, int32 Channel) {
+  const auto Vec = [&Mi](const TCHAR *Name, const FVector3d &V, double W = 0) {
+    Mi.SetVectorParameterValueEditorOnly(FMaterialParameterInfo(Name), FLinearColor(float(V.X), float(V.Y), float(V.Z), float(W)));
+  };
+  Vec(TEXT("Origin"), C.Origin);
+  Vec(TEXT("Ux"), C.U);
+  Vec(TEXT("Vx"), C.V);
+  Vec(TEXT("Box"), FVector3d(C.U0, C.V0, C.Size), C.Texels);
+  Vec(TEXT("Mask"), FVector3d(Channel == 0, Channel == 1, Channel == 2), C.Max[Channel]);
+  Mi.SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("Caustic")), &Texture);
+}
+} // namespace McpGlass

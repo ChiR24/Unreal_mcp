@@ -1,0 +1,84 @@
+#!/usr/bin/env node
+// build_environment compile_glass and audit_glass: an empty level with a floor and a glass ball, lit as noon. A BK7 ball
+// is compiled (Sellmeier indices, photon-traced caustics drawn by three light-function lights) and proved against the
+// frame: the drawn caustic follows the trace in shape and flux, the glass leaves no sun behind it. Kept as a look, it
+// audits clean; the sun turned fails aim; an amber SF11 ball recompiled for the new sun absorbs blue and bends it more;
+// the glass's material swapped by hand fails material. Bad requests are refused. Needs an editor that renders.
+// (tests/mcp-tools/core/compile-glass.test.mjs)
+
+import { runToolTests } from '../../test-runner.mjs';
+
+const ts = Date.now();
+const DIR = `/Game/MCPTest/Glass_${ts}`;
+const R = 'structuredContent.result';
+const BALL = `GlassBall_${ts}`;
+const NAME = `G${ts}`;
+const VIEW = { viewLocation: [-450, 0, 380], viewRotation: [-40, 0, 0], fieldOfView: 70 };
+const rule = (prefix, name, failed) => ({ path: `${prefix}.rules.${name}.failed`, equals: failed, label: `${name} ${failed ? 'fails' : 'holds'}` });
+const drawnAsTraced = (prefix) => [
+  { path: `${prefix}.frame.correlation`, gte: 0.9, label: 'drawn caustic shaped as traced' },
+  ...[0, 1, 2].map((c) => ({ path: `${prefix}.frame.fluxRatio.${c}`, gte: 0.9, lte: 1.1, label: `channel ${c} flux within 10% of the trace` })),
+  { path: `${prefix}.frame.k.1`, gte: 0.9, lte: 1.1, label: 'the frame calibrated by the sun near its own irradiance' },
+  { path: `${prefix}.frame.shadowLeft`, lte: 0.02, label: 'no sun drawn behind the glass' },
+];
+
+const testCases = [
+  { scenario: 'Setup: an empty level', toolName: 'manage_level', arguments: { action: 'create_level', levelName: `Glass_${ts}`, levelPath: DIR, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
+  { scenario: 'Setup: a floor', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Plane', actorName: `GlassFloor_${ts}`, location: { x: 0, y: 0, z: 0 }, scale: [40, 40, 1] }, expected: 'success' },
+  { scenario: 'Setup: a ball', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Sphere', actorName: BALL, location: { x: 0, y: 0, z: 110 }, scale: [1, 1, 1] }, expected: 'success' },
+  { scenario: 'ERROR: no sun yet', toolName: 'build_environment', arguments: { action: 'compile_glass', actor: BALL, name: NAME, photons: 20000, ...VIEW }, expected: 'error|NO_SUN' },
+  { scenario: 'Setup: lit as noon', toolName: 'build_environment', arguments: { action: 'compile_lighting_mood', mood: 'noon', latitude: 40, date: '2026-06-21', ...VIEW }, expected: 'success', timeoutMs: 600000 },
+  { scenario: 'ERROR: no glass compiled yet', toolName: 'build_environment', arguments: { action: 'audit_glass', actor: BALL, name: NAME, ...VIEW }, expected: 'error|GLASS_NOT_FOUND' },
+  { scenario: 'COMPILE: a BK7 ball, kept as a look', toolName: 'build_environment', arguments: { action: 'compile_glass', actor: BALL, name: NAME, glass: 'bk7', photons: 200000, keepLook: true, ...VIEW }, expected: 'success', timeoutMs: 900000, assertions: [
+    { path: `${R}.caustics.indexD`, gte: 1.5167, lte: 1.5169, label: 'N-BK7 n_d 1.5168' },
+    { path: `${R}.caustics.abbe`, gte: 64.0, lte: 64.3, label: 'N-BK7 Abbe 64.17' },
+    { path: `${R}.caustics.transmitted.1`, gte: 0.8, lte: 0.95, label: 'most light through, Fresnel losses at two surfaces' },
+    { path: `${R}.caustics.outsideGrid.1`, lte: 0.05, label: 'nearly all the light on the grid' },
+    { path: `${R}.caustics.peakShare.1`, gte: 3, label: 'the ball focuses the sun' },
+    { path: `${R}.caustics.receivers`, length: 1, label: 'the floor receives the caustic' },
+    { path: `${R}.lights`, length: 3, label: 'three caustic lights' },
+    { path: `${R}.transmittance.2`, equals: 1, label: 'clear glass passes blue' },
+    { path: `${R}.look.kept`, equals: true, label: 'the frame kept' },
+    rule(`${R}.proof`, 'material', false), rule(`${R}.proof`, 'channels', false), rule(`${R}.proof`, 'aim', false),
+    rule(`${R}.proof`, 'shadow', false), rule(`${R}.proof`, 'caustics', false),
+    ...drawnAsTraced(`${R}.proof`),
+    { path: `${R}.verdict`, equals: 'pass', label: 'proved' },
+  ] },
+  { scenario: 'AUDIT: the glass holds and draws as kept', toolName: 'build_environment', arguments: { action: 'audit_glass', actor: BALL, name: NAME, ...VIEW }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.looks.judged`, equals: 1, label: 'its kept frame judged' },
+    rule(R, 'looks', false), rule(R, 'aim', false), rule(R, 'caustics', false),
+    ...drawnAsTraced(R),
+    { path: `${R}.verdict`, equals: 'pass', label: 'pass' },
+  ] },
+  { scenario: 'Setup: the sun turned', toolName: 'control_actor', arguments: { action: 'set_transform', actorName: 'MoodSun', rotation: { pitch: -55, yaw: 150, roll: 0 } }, expected: 'success' },
+  { scenario: 'AUDIT: a turned sun fails aim', toolName: 'build_environment', arguments: { action: 'audit_glass', actor: BALL, name: NAME, looks: false, ...VIEW }, expected: 'success', timeoutMs: 600000, assertions: [
+    rule(R, 'aim', true),
+    { path: `${R}.rules.aim.detail`, includes: 'compile it again', label: 'says to compile again' },
+    { path: `${R}.verdict`, equals: 'fail', label: 'fail' },
+  ] },
+  { scenario: 'COMPILE: an amber SF11 ball for the new sun', toolName: 'build_environment', arguments: { action: 'compile_glass', actor: BALL, name: NAME, glass: 'sf11', tint: [0.95, 0.8, 0.35], thicknessCm: 100, photons: 200000, looks: false, ...VIEW }, expected: 'success', timeoutMs: 900000, assertions: [
+    { path: `${R}.caustics.indexD`, gte: 1.784, lte: 1.786, label: 'N-SF11 n_d 1.7847' },
+    { path: `${R}.caustics.abbe`, gte: 25.5, lte: 25.9, label: 'N-SF11 Abbe 25.68' },
+    { path: `${R}.caustics.indexRgb.2`, gte: 1.795, label: 'blue bends most' },
+    { path: `${R}.transmittance.2`, lte: 0.6, label: 'amber glass absorbs blue' },
+    { path: `${R}.transmittance.0`, gte: 0.9, label: 'and passes red' },
+    rule(`${R}.proof`, 'aim', false), rule(`${R}.proof`, 'caustics', false), rule(`${R}.proof`, 'shadow', false),
+    ...drawnAsTraced(`${R}.proof`),
+    { path: `${R}.verdict`, equals: 'pass', label: 'proved' },
+  ] },
+  { scenario: 'Setup: the glass material swapped by hand', toolName: 'control_actor', arguments: { action: 'set_material', actorName: BALL, materialPath: '/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial' }, expected: 'success' },
+  { scenario: 'AUDIT: a ball no longer glass fails material', toolName: 'build_environment', arguments: { action: 'audit_glass', actor: BALL, name: NAME, looks: false, ...VIEW }, expected: 'success', timeoutMs: 600000, assertions: [
+    rule(R, 'material', true),
+    { path: `${R}.rules.material.detail`, includes: 'BasicShapeMaterial', label: 'names the material' },
+    { path: `${R}.verdict`, equals: 'fail', label: 'fail' },
+  ] },
+  { scenario: 'ERROR: no actor', toolName: 'build_environment', arguments: { action: 'compile_glass', ...VIEW }, expected: 'error|MISSING_REQUIRED_PARAMETER' },
+  { scenario: 'ERROR: an actor not in the level', toolName: 'build_environment', arguments: { action: 'compile_glass', actor: `Nobody_${ts}`, ...VIEW }, expected: 'error|ACTOR_NOT_FOUND' },
+  { scenario: 'ERROR: an unknown glass', toolName: 'build_environment', arguments: { action: 'compile_glass', actor: BALL, glass: 'unobtainium', ...VIEW }, expected: 'error' },
+  { scenario: 'ERROR: too few photons', toolName: 'build_environment', arguments: { action: 'compile_glass', actor: BALL, photons: 10, ...VIEW }, expected: 'error' },
+  { scenario: 'ERROR: a tint above 1', toolName: 'build_environment', arguments: { action: 'compile_glass', actor: BALL, tint: [1.2, 1, 1], ...VIEW }, expected: 'error' },
+  { scenario: 'ERROR: a name with a space', toolName: 'build_environment', arguments: { action: 'compile_glass', actor: BALL, name: 'bad name', ...VIEW }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR, `/Game/EngineWire/Glass/MI_Glass_${NAME}`, `/Game/EngineWire/Glass/T_Caustic_${NAME}`, ...['R', 'G', 'B'].map((c) => `/Game/EngineWire/Glass/MI_GlassCaustic_${NAME}_${c}`)] }, expected: 'success|not found' },
+];
+
+runToolTests('compile-glass', testCases);

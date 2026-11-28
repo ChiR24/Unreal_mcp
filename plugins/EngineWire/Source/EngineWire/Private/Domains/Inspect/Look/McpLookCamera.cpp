@@ -63,6 +63,16 @@ FFrameCamera::FFrameCamera(UWorld &InWorld, const FVector &Location, const FRota
 #else
   Camera->ShowFlagSettings = Flags;
 #endif
+  if (Options.ManualExposureBias.IsSet()) {
+    FPostProcessSettings &Post = Camera->PostProcessSettings;
+    Post.bOverride_AutoExposureMethod = true;
+    Post.AutoExposureMethod = AEM_Manual;
+    Post.bOverride_AutoExposureApplyPhysicalCameraExposure = true;
+    Post.AutoExposureApplyPhysicalCameraExposure = false;
+    Post.bOverride_AutoExposureBias = true;
+    Post.AutoExposureBias = Options.ManualExposureBias.GetValue();
+    Camera->PostProcessBlendWeight = 1.f;
+  }
   Camera->SetWorldLocationAndRotation(Location, Rotation);
   Camera->RegisterComponentWithWorld(&World);
   FlushRenderingCommands();
