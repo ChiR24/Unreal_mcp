@@ -1,0 +1,99 @@
+/**
+ * Soundscape records: a level's ambience placed by a 0-1 program (CP-SAT) over listeners standing on its floors, each
+ * layer held to a band of levels in its zone and under a quiet level elsewhere, under a voice budget, as the engine
+ * hears it (attenuation curve, cull at reach, occlusion trace, Audio Volume interior and exterior volumes).
+ * Native Domains/Audio/Soundscape (McpSoundscape, McpSoundscapeHandlers).
+ */
+import type { CapabilityRecordSource } from '../../model.js';
+import { buildCoreRecord } from '../core/builder.js';
+
+const VECTOR = { type: 'object', additionalProperties: false, properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } }, required: ['x', 'y', 'z'] };
+const LAYER = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    name: { type: 'string', description: 'The layer (wind, hum, water...).' },
+    sound: { type: 'string', description: 'The looping sound its emitters play (Sound Wave, Sound Cue or MetaSound source).' },
+    anchors: { type: 'string', description: 'Emitters stand on and above actors whose label, name, tags or class contain this; left out, anywhere in the air at emitterHeight over the floors.' },
+    zone: { type: 'string', enum: ['all', 'inside', 'outside', 'near'], description: 'Where it should be heard: everywhere (default), in rooms, under open sky, or within near cm of its anchors.' },
+    near: { type: 'number', description: 'With zone near: cm from the anchors\' bounds (default 1000).' },
+    heard: { type: 'object', additionalProperties: false, properties: { minDb: { type: 'number' }, maxDb: { type: 'number' } }, description: 'The band of levels in its zone, dB re one emitter at volume 1 inside its radius (default -12 to 0).' },
+    quietDb: { type: 'number', description: 'The level it should stay under outside its zone (default -30).' },
+    radius: { type: 'number', description: 'The attenuation\'s inner radius, cm (default 200).' },
+    falloff: { type: 'number', description: 'The attenuation\'s falloff distance, cm (default 1500); an emitter is a voice within radius + falloff.' },
+    volumes: { type: 'array', items: { type: 'number' }, description: 'The volume multipliers an emitter may take (default 1, 0.71, 0.5, 0.35, 0.25).' },
+    occlusion: { type: 'boolean', description: 'The engine\'s occlusion trace applies (default true).' },
+    occlusionVolume: { type: 'number', description: 'Volume when occluded (default 0.35).' },
+    occlusionLpf: { type: 'number', description: 'Low-pass when occluded, Hz (default 2000).' },
+    ambientZones: { type: 'boolean', description: 'The Audio Volumes\' interior and exterior volumes apply (default true; a sound class is made when the sound\'s own says otherwise).' },
+    share: { type: 'number', description: 'Share of its zone\'s listeners to hold within the band (default 0.95).' },
+  },
+  required: ['name', 'sound'],
+};
+const INPUT = {
+  center: { ...VECTOR, description: 'The region\'s centre, cm.' },
+  size: { ...VECTOR, description: 'The region\'s size, cm: the level part to fill, with air around it.' },
+  yaw: { type: 'number', description: 'The region\'s yaw, degrees (default the walls\' own).' },
+  cellSize: { type: 'number', description: 'Air cell, cm (default from the region\'s size).' },
+  layers: { type: 'array', items: LAYER, description: 'The ambience layers (up to 16).' },
+  voiceBudget: { type: 'number', description: 'Most emitters within reach of any listener (default 6).' },
+  listenerHeight: { type: 'number', description: 'Ear height over the floor, cm (default 170).' },
+  listenerSpacing: { type: 'number', description: 'Listener lattice, cm (default 200).' },
+  candidateSpacing: { type: 'number', description: 'Candidate emitter lattice, cm (default 400).' },
+  emitterHeight: { type: 'number', description: 'Height of air emitters over the floor, cm (default 250).' },
+  seconds: { type: 'number', description: 'CP-SAT time limit, s (default 20).' },
+  prefix: { type: 'string', description: 'Names and tags this soundscape\'s actors (default Soundscape); a recompile with it replaces them.' },
+};
+const COMPILE_INPUT = { ...INPUT, folder: { type: 'string', description: 'Where the attenuations and sound classes go, under a folder named by the prefix (default /Game/Audio/Soundscape).' } };
+const RULES = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'verdict, listeners, maxVoices, layers [{name, emitters, zoneListeners, covered, leaking, medianDb}], rules [{rule, pass, detail}]: coverage:<layer>, leakage:<layer>, voices, emitters, and on a compile solver and model.' };
+
+export const SOUNDSCAPE_RECORDS: readonly CapabilityRecordSource[] = [
+  buildCoreRecord({
+    parentTool: 'manage_audio', action: 'compile_soundscape', dispatchAction: 'manage_audio', domain: 'audio', family: 'authoring',
+    summary: 'Place a level\'s ambience: listeners stand at ear height over every floor of a region (its air read as rooms and outside, on the navmesh when there is one), and each layer has candidate emitter spots (in the air of its zone, or on its anchor actors) and a few volumes to choose from. What a listener hears of an emitter is what the engine gives it: the attenuation\'s own curve, its cull at the attenuation\'s reach (a voice), its occlusion trace from the sound, and the Audio Volumes\' interior and exterior volumes by the engine\'s rules. Intensities add, so a layer\'s level is linear in which emitters play, and CP-SAT solves the 0-1 program: the most listeners in each layer\'s zone within its band of levels, then the fewest above its quiet level elsewhere, then the fewest emitters, with at most voiceBudget emitters within reach of any listener. Writes Ambient Sounds with an attenuation per layer (and a sound class where the Audio Volumes must apply), then hears the placed actors again for the proof: coverage and leakage per layer, the voice budget, the solver\'s optimum, and the program\'s prediction against what the actors give.',
+    topics: ['place ambient sounds', 'ambience layout', 'soundscape design', 'ambient emitter placement', 'voice budget', 'where to put ambient sound actors'],
+    whenToUse: ['Filling a level or area with ambience layers that should be heard at the right level where players stand, and not elsewhere.'],
+    whenNotToUse: ['One ambient sound at a known spot: use create_ambient_sound.', 'Reverb for rooms: use compile_acoustics.', 'Checking placed ambience: use audit_soundscape.'],
+    inputProps: COMPILE_INPUT,
+    required: ['center', 'size', 'layers'],
+    effect: 'write',
+    costLatency: 'interactive',
+    exampleInput: { action: 'compile_soundscape', center: { x: 0, y: 0, z: 200 }, size: { x: 4000, y: 3000, z: 800 }, layers: [{ name: 'Wind', sound: '/Game/Audio/Wind_Loop', zone: 'outside', heard: { minDb: -18, maxDb: -6 } }, { name: 'Hum', sound: '/Game/Audio/Machine_Hum', anchors: 'Generator', zone: 'near', near: 600, heard: { minDb: -12, maxDb: 0 } }], voiceBudget: 4 },
+    exampleOutput: { success: true, message: 'Placed 7 emitters for 2 layers (proof passes)', listeners: 412, emitters: [{ actor: 'Soundscape_Wind_01', layer: 'Wind', volume: 0.71 }], solver: { status: 'optimal' }, proof: { verdict: 'pass', maxVoices: 4 } },
+    outputProps: {
+      listeners: { type: 'number', description: 'Listeners standing in the region.' },
+      onNavmesh: { type: 'boolean', description: 'Listeners were kept to the navmesh.' },
+      rooms: { type: 'number', description: 'Rooms the air was read as.' },
+      emitters: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'Each placed Ambient Sound: actor, layer, location, volume.' },
+      assets: { type: 'array', items: { type: 'string' }, description: 'The attenuations and sound classes written.' },
+      removed: { type: 'number', description: 'Actors of an earlier compile with this prefix removed.' },
+      solver: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'status (optimal or feasible), objective, bound, seconds, candidates, variables, constraints.' },
+      proof: RULES,
+      verdict: { type: 'string', description: 'pass or fail.' },
+      undo: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'What editor undo takes back.' },
+    },
+    outputRequired: ['emitters', 'proof'],
+  }),
+  buildCoreRecord({
+    parentTool: 'manage_audio', action: 'audit_soundscape', dispatchAction: 'manage_audio', domain: 'audio', family: 'authoring',
+    editorStates: ['edit'],
+    summary: 'Check a level\'s ambience against its layers: listeners stand over the region\'s floors as compile_soundscape stands them, and the Ambient Sounds tagged with the prefix are heard as the engine plays them (each component\'s own attenuation, volume, occlusion and sound class, the Audio Volumes): each layer within its band for its share of its zone, under its quiet level elsewhere, and no listener within reach of more emitters than the voice budget. Reads only.',
+    topics: ['check ambience levels', 'audit ambient sounds', 'ambience coverage', 'too many ambient voices'],
+    whenToUse: ['Checking placed or hand-moved ambience against the levels each layer should be heard at.'],
+    whenNotToUse: ['Placing it: use compile_soundscape.'],
+    inputProps: INPUT,
+    required: ['center', 'size', 'layers'],
+    effect: 'read',
+    costLatency: 'interactive',
+    exampleInput: { action: 'audit_soundscape', center: { x: 0, y: 0, z: 200 }, size: { x: 4000, y: 3000, z: 800 }, layers: [{ name: 'Wind', sound: '/Game/Audio/Wind_Loop', zone: 'outside', heard: { minDb: -18, maxDb: -6 } }] },
+    exampleOutput: { success: true, message: 'Soundscape audit passes (0 rules missed)', audit: { verdict: 'pass' } },
+    outputProps: {
+      listeners: { type: 'number', description: 'Listeners standing in the region.' },
+      onNavmesh: { type: 'boolean', description: 'Listeners were kept to the navmesh.' },
+      rooms: { type: 'number', description: 'Rooms the air was read as.' },
+      audit: RULES,
+      verdict: { type: 'string', description: 'pass or fail.' },
+    },
+    outputRequired: ['audit'],
+  }),
+];

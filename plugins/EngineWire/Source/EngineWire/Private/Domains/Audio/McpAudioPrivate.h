@@ -101,4 +101,7 @@ bool HandleModalActions(UEngineWireSubsystem* Self, const FString& RequestId, co
 // analyze_music, compile_adaptive_music, audit_adaptive_music, play_adaptive_music and set_music_state: stems and states
 // as a looping MetaSound whose state changes land on the bar, model checked, played offline, and run on a Quartz clock (Music/).
 bool HandleMusicActions(UEngineWireSubsystem* Self, const FString& RequestId, const FString& Lower, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket);
+// compile_soundscape and audit_soundscape: ambience placed by CP-SAT over listeners on the level's floors, as the
+// engine hears it (attenuation, occlusion, Audio Volumes), under a voice budget (Soundscape/).
+bool HandleSoundscapeActions(UEngineWireSubsystem* Self, const FString& RequestId, const FString& Lower, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket);
 }

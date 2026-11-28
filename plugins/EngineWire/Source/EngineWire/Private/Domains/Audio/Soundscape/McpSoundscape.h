@@ -1,0 +1,146 @@
+// Copyright (c) 2025 EngineWire Contributors
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Domains/Audio/Acoustics/McpAcousticAnalysis.h"
+#include "Sound/SoundAttenuation.h"
+
+class AActor;
+class UWorld;
+class USoundBase;
+
+// A level's ambience as a placement problem. Listeners stand at ear height over every floor of a region (the air
+// read as in compile_acoustics, so rooms and the outside are known), on the navmesh when there is one. Each layer
+// (wind outside, a hum inside, water at a fountain) has candidate emitter spots and a few volumes to choose from, a
+// band of levels it should be heard at in its zone and a level it should stay under elsewhere. What a listener hears
+// of an emitter is what the engine gives it: the attenuation's own curve (FBaseAttenuationSettings::Evaluate), its
+// cull at the attenuation's reach (a voice), its occlusion trace from the sound to the listener, and the Audio
+// Volumes' interior and exterior volumes by the engine's rules (FActiveSound::HandleInteriorVolumes). Intensities
+// add, so a layer's level at a listener is linear in which emitters play: the choice is a 0-1 program solved by
+// CP-SAT lexicographically (coverage as each layer's share of its zone, then leakage, then fewest emitters, each phase
+// holding the last one's optimum), under a voice budget at every listener.
+namespace McpSoundscape
+{
+enum class EZone : uint8
+{
+    All,
+    Inside,  // in a room
+    Outside, // under open sky or out of the region's rooms
+    Near,    // within NearCm of the layer's anchors, through the air (a wall between is the way round it)
+};
+
+struct FLayer
+{
+    FString Name;
+    USoundBase* Sound = nullptr;
+    FString AnchorMatch;      // empty: emitters may stand anywhere in the air; else on actors whose label, name, tags or class contain it
+    EZone Zone = EZone::All;
+    double NearCm = 1000.0;
+    double MinDb = -12.0, MaxDb = 0.0, QuietDb = -30.0; // re one emitter at volume 1 inside its inner radius
+    double InnerCm = 200.0, FalloffCm = 1500.0;
+    TArray<double> Volumes = {1.0, 0.71, 0.5, 0.35, 0.25};
+    bool bOcclusion = true;
+    double OcclusionVolume = 0.35, OcclusionLpfHz = 2000.0;
+    bool bAmbientZones = true; // the Audio Volumes' interior and exterior volumes apply to it
+    double Share = 0.95;       // of its zone's listeners to hold within the band
+    // The sound's power spectrum (Welch, Hann), for what the engine's low-passes take of it; flat when the sound has no
+    // PCM to read (a MetaSound or a cue).
+    TSharedPtr<const TArray<double>> Spectrum;
+    double SpectrumRate = 48000.0;
+};
+
+struct FOptions
+{
+    McpAcousticAnalysis::FOptions Region;
+    TArray<FLayer> Layers;
+    int32 VoiceBudget = 6;
+    double ListenerHeightCm = 170.0, ListenerSpacingCm = 200.0;
+    double CandidateSpacingCm = 400.0, EmitterHeightCm = 250.0;
+    double Seconds = 20.0;
+    FString Prefix = TEXT("Soundscape");
+};
+
+struct FListener
+{
+    FVector At = FVector::ZeroVector;
+    bool bOutside = false;
+    int32 Room = INDEX_NONE;
+    int32 Cell = INDEX_NONE; // its air cell
+};
+
+/** A playing emitter as the engine sees it. */
+struct FVoice
+{
+    int32 Layer = INDEX_NONE;
+    FVector At = FVector::ZeroVector;
+    FSoundAttenuationSettings Settings;
+    double Volume = 1.0;
+    bool bInterior = false; // the Audio Volumes apply
+    const AActor* Owner = nullptr;
+    TSharedPtr<const TArray<double>> Spectrum; // its layer's
+    double SpectrumRate = 48000.0;
+};
+
+/** The share of a sound's power the mixer's one-pole low-pass at CutoffHz lets through (Audio::FInterpolatedLPF). */
+double LowPassShare(const TArray<double>* Spectrum, double SpectrumRate, double CutoffHz, double MixerRate = 48000.0);
+
+struct FSite
+{
+    TArray<FListener> Listeners;
+    TArray<TArray<bool>> InZone;      // per layer, per listener
+    TArray<TArray<FVector>> Anchors;  // per layer: the anchor actors' bounds centres
+    TArray<TArray<FBox>> AnchorBoxes; // per layer
+    TArray<TArray<float>> Near;       // per layer with zone near: per air cell, cm through the air from its anchors
+    McpAcousticAnalysis::FResult Air;
+    bool bNavmesh = false;
+};
+
+struct FPlacement
+{
+    TArray<FVoice> Voices;
+    FString Status;   // optimal when every phase is
+    FString Phases;   // each phase's status, value and bound
+    double Objective = 0.0, Bound = 0.0, WallSeconds = 0.0;
+    int32 Candidates = 0, Variables = 0, Constraints = 0;
+    TArray<int32> PredictedCovered; // per layer, by the program
+};
+
+struct FLayerHeard
+{
+    int32 ZoneListeners = 0, Covered = 0, Leaking = 0, Emitters = 0;
+    double WorstDb = 0.0; // farthest outside the band, dB
+    FVector WorstAt = FVector::ZeroVector;
+    double MedianDb = -200.0;
+    double LoudestLeakDb = -200.0; // outside its zone
+};
+
+struct FHeard
+{
+    TArray<FLayerHeard> Layers;
+    TArray<TArray<double>> LevelDb; // per layer, per listener
+    TArray<int32> Voices;           // per listener
+    int32 MaxVoices = 0;
+    FVector MaxVoicesAt = FVector::ZeroVector;
+};
+
+/** Reads the layers and options; Sound is loaded by path. */
+bool ReadOptions(const TSharedPtr<FJsonObject>& Payload, FOptions& Out, FString& OutError);
+
+/** The attenuation the layer's emitters use. */
+FSoundAttenuationSettings Attenuation(const FLayer& Layer);
+
+/** The region's air, its listeners and each layer's zone and anchors. */
+bool Survey(UWorld* World, const FOptions& Options, FSite& Out, FString& OutError, FString& OutCode);
+
+/** An emitter's amplitude at a listener by the engine's rules; false when out of its reach (no voice). */
+bool Gain(UWorld* World, const FVoice& Voice, const FVector& Listener, double& OutGain);
+
+/** Candidates, their gains at every listener, and the CP-SAT program. */
+bool Place(UWorld* World, const FOptions& Options, const FSite& Site, FPlacement& Out, FString& OutError, FString& OutCode);
+
+/** What every listener hears of the voices. */
+FHeard Hear(UWorld* World, const FOptions& Options, const FSite& Site, const TArray<FVoice>& Voices);
+
+/** The rules on what is heard: coverage and leakage per layer, the voice budget. */
+TSharedPtr<FJsonObject> Judge(const FOptions& Options, const FHeard& Heard, int32& OutFailed);
+} // namespace McpSoundscape
