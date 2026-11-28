@@ -72,7 +72,7 @@ FString WalkCheck(const TArray<AActor *> &Moved, const TSharedPtr<FJsonObject> &
   // Each piece on the floor (one on another is not asked), moved or standing among the moved ones (a move can shut
   // one in), by the floor a step out from its front: its +X side, Unreal's forward, where it is used from. A front
   // with something between it and that floor (set facing a wall or another piece) is not reached, except two set
-  // front to front (a chair pulled up to a desk): the smaller is walked to at a side, the other through it.
+  // front to front (below).
   TArray<const AActor *> Asked, Facing;
   TArray<TArray<FVector>> Points; // front, back, left, right
   TArray<TArray<bool>> Open;
@@ -114,7 +114,9 @@ FString WalkCheck(const TArray<AActor *> &Moved, const TSharedPtr<FJsonObject> &
     }
     Facing.Add(Ahead);
   }
-  // Front to front: each one's front meets the other.
+  // Front to front (each one's front meets the other, as a chair pulled up to a desk): the smaller is walked to at a
+  // side, the other through it. Geometry alone cannot tell a chair at a table's side from a piece set facing a wall
+  // of shelves, so only this pair is excused; compile_interior takes access: side for the rest.
   TArray<int32> Through, Pulled;
   Through.Init(INDEX_NONE, Asked.Num());
   Pulled.Init(0, Asked.Num());

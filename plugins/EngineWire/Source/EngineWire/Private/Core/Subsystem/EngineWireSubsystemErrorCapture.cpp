@@ -54,6 +54,14 @@ static void AddWarning(UEngineWireSubsystem::FRequestErrorCapture& Capture, cons
     }
 }
 
+// The engine's own line when a world's navigation system starts before any nav mesh is in it (every nav probe world
+// of McpNavProbe, which makes its nav mesh afterwards): the crowd manager looks for one, finds none, and retries when
+// one registers. Nothing about the call; read by models as a nav mesh that failed, so dropped.
+static bool IsEngineNavSetupNoise(const FString& Message)
+{
+    return Message.StartsWith(TEXT("[LogCrowdFollowing] Unable to find RecastNavMesh instance while trying to create UCrowdManager instance"));
+}
+
 FMcpRequestErrorDevice::FMcpRequestErrorDevice(
     UEngineWireSubsystem* InSubsystem)
     : Subsystem(InSubsystem)
@@ -103,7 +111,7 @@ void FMcpRequestErrorDevice::Serialize(
     }
 
     FString Message = FString::Printf(TEXT("[%s] %s"), *Category.ToString(), V);
-    if (IsEngineTestListNoise(Message) || IsHeadlessPlatformNoise(Message))
+    if (IsEngineTestListNoise(Message) || IsHeadlessPlatformNoise(Message) || IsEngineNavSetupNoise(Message))
     {
         return;
     }

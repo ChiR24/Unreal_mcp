@@ -32,6 +32,7 @@ const testCases = [
     { path: 'structuredContent.result.walk.cutOff', includes: n('ShelfA'), label: 'the shelf set facing the other shelf cut off at its front' },
     { path: 'structuredContent.result.walk.reached', equals: 1, label: 'the open shelf reached' },
     { path: 'structuredContent.result.walk.fix', exists: true, label: 'the layout engine named' },
+    { path: 'structuredContent.result.receipt.warnings', notIncludes: '[LogCrowdFollowing] Unable to find RecastNavMesh instance while trying to create UCrowdManager instance', label: 'no nav setup noise in the reply' },
   ] },
   { scenario: 'WALK: laid along the walls with room to pass, nothing cut off', toolName: 'control_actor', arguments: { action: 'set_transform', actors: [at('Plant', 450, 350, 180), at('ShelfA', 42.5, 360), at('ShelfB', 480, 150, 180)] }, expected: 'success', timeoutMs: 60000, assertions: [
     { path: 'structuredContent.result.walk.checked', equals: 3, label: 'three pieces walked to' },
