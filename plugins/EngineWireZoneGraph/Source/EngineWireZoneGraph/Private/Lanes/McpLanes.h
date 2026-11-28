@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// Lane graphs (T023): the level's built ZoneGraph lanes read into a plain graph, the checks run on it, the shapes that
+// Lane graphs: the level's built ZoneGraph lanes read into a plain graph, the checks run on it, the shapes that
 // build one from road splines, and a traffic simulation on it. The graph code is pure, so tests build graphs by hand.
 
 #pragma once

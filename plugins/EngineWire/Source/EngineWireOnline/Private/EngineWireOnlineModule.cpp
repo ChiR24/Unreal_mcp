@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// The Online domain pack (v2 L3 OnlineLiveOps): the Iris replication, lag compensation, online services and LiveOps
+// The Online domain pack: the Iris replication, lag compensation, online services and LiveOps
 // hotfix actions (verify_/configure_iris, verify_/configure_lag_compensation, test_rollback, verify_/configure_online_services,
 // verify_hotfix, make_hotfix) it adds to manage_networking, and the UGC pack actions (verify_ugc_pack, make_ugc_pack)
 // and save system actions (compile_/audit_save_system) it adds to system_control beside the plugin actions. EngineWire's StartupModule loads this module.

@@ -117,4 +117,6 @@ bool HandleMeasureRacingCar(UEngineWireSubsystem& Bridge, const FString& Request
 	TSharedPtr<FMcpBridgeWebSocket> Socket);
 bool HandlePlanRacingLine(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
 	TSharedPtr<FMcpBridgeWebSocket> Socket);
+/** Removes the tickers of measurements still running (the module is shutting down). */
+void StopMeasurements();
 } // namespace McpRacingActions

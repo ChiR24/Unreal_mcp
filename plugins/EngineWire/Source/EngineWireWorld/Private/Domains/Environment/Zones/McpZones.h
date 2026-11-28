@@ -5,7 +5,7 @@
 
 class FJsonObject;
 
-// Zoning by wave function collapse (the plan's E3 for foliage zoning and wear placement): a grid of cells over an area,
+// Zoning by wave function collapse  : a grid of cells over an area,
 // each given one zone so that every cell meets its zone's ground conditions (slope, height, clearance) and no two cells
 // side by side hold zones the rules keep apart. It is the same solver as assemble_modules (McpModuleKit::Solve:
 // minimum-entropy collapse, propagation, a trail, bounded backtracking, fresh seeds), its sockets labels read from rules

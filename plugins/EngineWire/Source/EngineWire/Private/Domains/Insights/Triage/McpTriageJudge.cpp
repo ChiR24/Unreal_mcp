@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// T074's judgments (McpTriage.h) by rule set triage (Resources/Rules/triage.dl): which frames are hitches, which
+// The triage judgments (McpTriage.h) by rule set triage (Resources/Rules/triage.dl): which frames are hitches, which
 // callstack frames are the assert and crash machinery, each crash's signature, the occurrences a crash folder repeats,
 // and the groups.
 

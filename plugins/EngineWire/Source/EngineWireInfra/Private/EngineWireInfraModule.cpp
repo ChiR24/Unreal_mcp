@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// The Infra domain pack (v2 L3 InfraCI): the platform, XR and build distribution actions (verify_platform, verify_xr,
+// The Infra domain pack: the platform, XR and build distribution actions (verify_platform, verify_xr,
 // configure_xr, verify_build_distribution) it adds to system_control beside the budget actions, and the asset lock
 // actions it adds to manage_asset. EngineWire's StartupModule loads this module.
 

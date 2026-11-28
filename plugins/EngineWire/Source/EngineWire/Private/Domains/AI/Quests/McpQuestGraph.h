@@ -6,8 +6,8 @@
 
 // Quest reachability (Domains/AI/Quests): quests over facts (flags the game keeps: met_the_smith, has_red_key, a
 // faction's favour). A quest can be taken and finished when every fact it requires holds and none it forbids does;
-// finishing it grants facts and revokes others, and marks it done (a repeatable quest is never marked). The E7 model
-// checker searches every order of play: each required quest must be finishable in some play (reachable) and in every
+// finishing it grants facts and revokes others, and marks it done (a repeatable quest is never marked). The model
+// checker (McpModelCheck) searches every order of play: each required quest must be finishable in some play (reachable) and in every
 // play (no soft-lock: no reachable state from which it can no longer be finished, such as siding with one faction
 // when the main quest needs the other's favour). Facts are capped at McpModelCheck::MaxBits, quests' done marks included.
 namespace McpQuestGraph

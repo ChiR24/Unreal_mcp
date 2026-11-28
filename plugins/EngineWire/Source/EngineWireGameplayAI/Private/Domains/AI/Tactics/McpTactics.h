@@ -117,7 +117,7 @@ bool ReadTree(const UBehaviorTree &Tree, const UEnvQuery &Query, FSpec &Out, FSt
 // threat or the player; the claims context answers every other soldier's claimed cover.
 TSharedPtr<FJsonObject> SoldierRecipe(const UBehaviorTree &Tree);
 TSharedPtr<FJsonObject> ThreatRecipe();
-TSharedPtr<FJsonObject> ClaimsRecipe(const UClass &Soldier);
+TSharedPtr<FJsonObject> ClaimsRecipe();
 
 // Keys and variable names the parts share.
 inline const TCHAR *const CoverKey = TEXT("TacticsCover");

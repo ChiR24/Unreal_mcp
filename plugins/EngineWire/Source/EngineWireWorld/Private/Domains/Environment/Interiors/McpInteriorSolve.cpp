@@ -21,6 +21,7 @@ FString Describe(const FLayoutSpec& Spec, const FString& Rule)
     if (Rule == TEXT("fit")) return TEXT("no two pieces share floor");
     if (Rule == TEXT("doors")) return FString::Printf(TEXT("%.0f cm kept clear inside each door, and a %.0f cm square to come in on"), Spec.Room.DoorClearCm, Spec.Room.WalkwayCm);
     if (Rule.StartsWith(TEXT("reach(")) && Spec.Items.IsValidIndex(Index)) return FString::Printf(TEXT("a person (%.0f cm walkway) stands %s '%s', walked to from a door"), Spec.Room.WalkwayCm, Spec.Items[Index].bFront ? TEXT("at the front of") : TEXT("beside"), *Spec.Items[Index].Name);
+    if (Rule.StartsWith(TEXT("size(")) && Spec.Items.IsValidIndex(Index)) return FString::Printf(TEXT("'%s' (%.0f x %.0f cm) fits on the floor at some quarter turn"), *Spec.Items[Index].Name, 2.0 * Spec.Items[Index].Half.X, 2.0 * Spec.Items[Index].Half.Y);
     if (Rule.StartsWith(TEXT("place(")) && Spec.Items.IsValidIndex(Index)) return FString::Printf(TEXT("'%s' fits the room where it is asked to stand"), *Spec.Items[Index].Name);
     if (Rule.StartsWith(TEXT("relation(")) && Spec.Relations.IsValidIndex(Index)) return Spec.Relations[Index].Text;
     return Rule;
@@ -71,7 +72,7 @@ FLayout SolveWhole(const FLayoutSpec& Spec, const TArray<FCut>& Cuts, const TArr
         if (!(S.X <= W && S.Y <= D) && !(S.Y <= W && S.X <= D))
         {
             Out.Outcome = EOutcome::Impossible;
-            Out.Conflict = {FString::Printf(TEXT("place(%d)"), I)};
+            Out.Conflict = {FString::Printf(TEXT("size(%d)"), I)};
             Out.bMinimal = true;
             Out.Why = Describe(Spec, Out.Conflict[0]) + TEXT(": it is larger than the room");
             return Out;

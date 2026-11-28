@@ -3,6 +3,7 @@
 // contexts' and BeginPlay's graphs authored, the soldier set to be possessed by an AI controller, and the result proved
 // by the audit when a scenario (squad, threat) is given.
 #include "Domains/AI/Tactics/McpTactics.h"
+#include "Core/Routing/McpConsolidatedActionRouting.h"
 #include "Domains/BlueprintGraph/Behaviour/McpBPBehaviour.h"
 #include "Domains/Play/Tests/McpPlayTests.h"
 #include "EngineWireSubsystem.h"
@@ -21,7 +22,7 @@
 
 namespace McpTactics {
 bool HandleSquadTactics(UEngineWireSubsystem *Bridge, const FString &RequestId, const TSharedPtr<FJsonObject> &Payload, TSharedPtr<FMcpBridgeWebSocket> Socket) {
-  const bool bCompile = GetJsonStringField(Payload, TEXT("subAction")) == TEXT("compile_squad_tactics");
+  const bool bCompile = McpConsolidatedActions::GetPayloadSubAction(Payload) == TEXT("compile_squad_tactics");
   const auto Fail = [&](const FString &Why, const FString &Code) {
     Bridge->SendAutomationError(Socket, RequestId, Why, Code);
     return true;
@@ -58,10 +59,12 @@ bool HandleSquadTactics(UEngineWireSubsystem *Bridge, const FString &RequestId, 
     return Fail(Why, Code);
   }
   TSharedPtr<FJsonObject> Report;
-  // The contexts first: the query names their classes, the soldier's tree names the query.
+  // The contexts first (the query names their classes); their recipes hold nothing of this call, so writing them again
+  // leaves them as every compile does. Then the soldier, which names the tree by path only, and only once it is
+  // authored the Blackboard, query and tree, which carry this call's spec: a soldier that fails leaves them as they were.
   for (UBlueprint *Context : {A.Threat, A.Claims}) {
-    const McpBlueprintBehaviour::FAuthorResult R = McpBlueprintBehaviour::Author(
-        *Bridge, RequestId, Socket, Context->GetPathName(), Context == A.Threat ? ThreatRecipe() : ClaimsRecipe(*Soldier->GeneratedClass.Get()));
+    const McpBlueprintBehaviour::FAuthorResult R =
+        McpBlueprintBehaviour::Author(*Bridge, RequestId, Socket, Context->GetPathName(), Context == A.Threat ? ThreatRecipe() : ClaimsRecipe());
     if (!R.bApplied) {
       Bridge->SendAutomationResponse(Socket, RequestId, false, R.Message, R.Report, R.ErrorCode);
       return true;
@@ -69,6 +72,12 @@ bool HandleSquadTactics(UEngineWireSubsystem *Bridge, const FString &RequestId, 
     if (!Context->GeneratedClass) {
       return Fail(FString::Printf(TEXT("%s was written but did not compile, so the query has no class to name"), *Context->GetName()), TEXT("NOT_COMPILED"));
     }
+  }
+  const McpBlueprintBehaviour::FSnapshot Before = McpBlueprintBehaviour::TakeSnapshot(Soldier);
+  const McpBlueprintBehaviour::FAuthorResult R = McpBlueprintBehaviour::Author(*Bridge, RequestId, Socket, Soldier->GetPathName(), SoldierRecipe(*A.Tree), &Before);
+  if (!R.bApplied) {
+    Bridge->SendAutomationResponse(Socket, RequestId, false, R.Message, R.Report, R.ErrorCode);
+    return true;
   }
   WriteBlackboard(*A.Blackboard);
   WriteQuery(*A.Query, Spec, *A.Threat->GeneratedClass.Get(), *A.Claims->GeneratedClass.Get());
@@ -78,12 +87,6 @@ bool HandleSquadTactics(UEngineWireSubsystem *Bridge, const FString &RequestId, 
   WriteTree(*A.Tree, *A.Blackboard, *A.Query, Spec);
   for (UObject *Asset : TArray<UObject *>{A.Blackboard, A.Query, A.Tree}) {
     McpSafeOperations::McpSafeAssetSave(Asset);
-  }
-  const McpBlueprintBehaviour::FSnapshot Before = McpBlueprintBehaviour::TakeSnapshot(Soldier);
-  const McpBlueprintBehaviour::FAuthorResult R = McpBlueprintBehaviour::Author(*Bridge, RequestId, Socket, Soldier->GetPathName(), SoldierRecipe(*A.Tree), &Before);
-  if (!R.bApplied) {
-    Bridge->SendAutomationResponse(Socket, RequestId, false, R.Message, R.Report, R.ErrorCode);
-    return true;
   }
   // Placed or spawned, an AI controller possesses the soldier and its BeginPlay runs the tree.
   if (APawn *Defaults = Cast<APawn>(Soldier->GeneratedClass->GetDefaultObject())) {

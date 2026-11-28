@@ -139,11 +139,22 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
   if (bScenario && (!PointOrActor(World, Payload, TEXT("start"), Start, OutWhy, OutCode) || !PointOrActor(World, Payload, TEXT("goal"), Goal, OutWhy, OutCode))) {
     return nullptr;
   }
+  // The player's numbers, each finite and within the record's range (a speed of 0 would make the route's time step
+  // endless).
   FPlayer Player;
-  for (const TPair<const TCHAR *, double *> &Each : TArray<TPair<const TCHAR *, double *>>{{TEXT("sneakSpeed"), &Player.SneakSpeed}, {TEXT("walkSpeed"), &Player.WalkSpeed},
-                                                                                       {TEXT("standHeight"), &Player.StandHeight}, {TEXT("crouchHeight"), &Player.CrouchHeight},
-                                                                                       {TEXT("cell"), &Player.Cell}, {TEXT("horizon"), &Player.Horizon}}) {
-    *Each.Value = GetJsonNumberField(Payload, Each.Key, *Each.Value);
+  struct FField {
+    const TCHAR *Name;
+    double *Value, Lo, Hi;
+  };
+  for (const FField &Each : {FField{TEXT("sneakSpeed"), &Player.SneakSpeed, 10, 5000}, FField{TEXT("walkSpeed"), &Player.WalkSpeed, 10, 5000}, FField{TEXT("standHeight"), &Player.StandHeight, 0, 500},
+                             FField{TEXT("crouchHeight"), &Player.CrouchHeight, 0, 500}, FField{TEXT("cell"), &Player.Cell, 10, 1000}, FField{TEXT("horizon"), &Player.Horizon, 1, 600},
+                             FField{TEXT("budgetSeconds"), &Player.BudgetSeconds, 0.1, 120}}) {
+    *Each.Value = GetJsonNumberField(Payload, Each.Name, *Each.Value);
+    if (!FMath::IsFinite(*Each.Value) || *Each.Value < Each.Lo || *Each.Value > Each.Hi) {
+      OutWhy = FString::Printf(TEXT("%s must be a number from %g to %g"), Each.Name, Each.Lo, Each.Hi);
+      OutCode = TEXT("INVALID_ARGUMENT");
+      return nullptr;
+    }
   }
   const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
   FMcpRuleJudge Judge;
@@ -182,10 +193,12 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
       JudgeGuard(World, *Probe, *Target, G, Judge, Checks);
     }
   }
+  bool bRouteUnknown = false;
   if (bScenario && Guards.Num() > 0) {
     const FRouteResult Route = HiddenRoute(World, Guards, Start, Goal, Player);
     const double Bar = Guards[0].Spec.SuspiciousAt;
-    Judge(TEXT("sneak"), Route.bFound, FString::Printf(TEXT("no route from start to goal stays out of the guards' sight: %s"), *Route.Note));
+    bRouteUnknown = Route.bTimedOut;
+    Judge(TEXT("sneak"), Route.bFound || Route.bTimedOut, FString::Printf(TEXT("no route from start to goal stays out of the guards' sight: %s"), *Route.Note));
     if (Route.bFound) {
       Judge(TEXT("sneak"), Route.Peak < Bar, FString::Printf(TEXT("the hidden route, replayed at 10 Hz, raises a guard's alertness to %.1f (suspicious at %.1f): cut the cell"), Route.Peak, Bar));
     }
@@ -194,6 +207,8 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
           FString::Printf(TEXT("walking straight to the goal upright is never caught (highest alertness %.1f): the guards do not guard it"), Walk.Peak));
     const TSharedPtr<FJsonObject> R = MakeShared<FJsonObject>();
     R->SetBoolField(TEXT("found"), Route.bFound);
+    R->SetBoolField(TEXT("timedOut"), Route.bTimedOut);
+    if (!Route.Note.IsEmpty()) R->SetStringField(TEXT("note"), Route.Note);
     R->SetNumberField(TEXT("seconds"), Route.Seconds);
     R->SetNumberField(TEXT("length"), Route.Length);
     R->SetNumberField(TEXT("peakAlertness"), Route.Peak);
@@ -227,7 +242,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
   if (Package) {
     Package->SetDirtyFlag(bWasDirty);
   }
-  Out->SetStringField(TEXT("verdict"), Judge.Failed() > 0 ? TEXT("fail") : Runs == 0 ? TEXT("inconclusive") : TEXT("pass"));
+  Out->SetStringField(TEXT("verdict"), Judge.Failed() > 0 ? TEXT("fail") : Runs == 0 || bRouteUnknown ? TEXT("inconclusive") : TEXT("pass"));
   Out->SetNumberField(TEXT("guards"), Guards.Num());
   Out->SetNumberField(TEXT("runs"), Runs);
   Out->SetNumberField(TEXT("steps"), Steps);

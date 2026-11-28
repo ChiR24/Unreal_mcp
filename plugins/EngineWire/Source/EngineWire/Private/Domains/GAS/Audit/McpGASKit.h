@@ -3,7 +3,7 @@
 
 #include "CoreMinimal.h"
 
-// manage_gas audit_gas (T051): a kit of gameplay abilities checked for abilities that can never activate, costs and
+// manage_gas audit_gas: a kit of gameplay abilities checked for abilities that can never activate, costs and
 // cooldowns that do not do what they mean, and balance: the best sustained rotation's damage per second, found as a
 // linear program (McpSimplex) over activations per second under cooldowns, cast time and resource regeneration, and the
 // time it takes to kill a target. No engine types (McpGASKitHandler.cpp reads the assets). The checks and the outliers

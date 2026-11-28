@@ -29,11 +29,11 @@ struct FSim {
 };
 
 struct FPlayer {
-  double SneakSpeed = 300, WalkSpeed = 600, StandHeight = 88, CrouchHeight = 40, Cell = 50, Horizon = 90;
+  double SneakSpeed = 300, WalkSpeed = 600, StandHeight = 88, CrouchHeight = 40, Cell = 50, Horizon = 90, BudgetSeconds = 10;
 };
 
 struct FRouteResult {
-  bool bFound = false, bStartSeen = false;
+  bool bFound = false, bStartSeen = false, bTimedOut = false; // timed out: the search ran out of BudgetSeconds
   double Seconds = 0, Length = 0, Peak = 0; // the replay's highest alertness of any guard
   int32 Walkable = 0, SeenAtStart = 0, Layers = 0;
   double Cell = 0;

@@ -7,8 +7,8 @@
 class UEngineWireSubsystem;
 class FMcpBridgeWebSocket;
 
-// manage_ai verify_quests (T017): whether every required quest can be finished, in some order of play and in every
-// order (McpQuestGraph over the E7 model checker). Quests come inline (quests[]) or as a Data Table's rows (dataTable),
+// manage_ai verify_quests: whether every required quest can be finished, in some order of play and in every
+// order (McpQuestGraph over the model checker, McpModelCheck). Quests come inline (quests[]) or as a Data Table's rows (dataTable),
 // each with name, requires, forbids, grants and revokes (facts: names, tags or rows) and required / repeatable flags.
 namespace McpQuests
 {

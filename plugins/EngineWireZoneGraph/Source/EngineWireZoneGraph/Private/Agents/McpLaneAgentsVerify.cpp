@@ -26,6 +26,13 @@ namespace McpLaneAgents
 {
 namespace
 {
+// The tickers of the watches started, so module shutdown can remove those still running.
+TArray<FTSTicker::FDelegateHandle>& Watching()
+{
+	static TArray<FTSTicker::FDelegateHandle> Handles;
+	return Handles;
+}
+
 struct FWatch
 {
 	TWeakObjectPtr<UEngineWireSubsystem> Bridge;
@@ -203,8 +210,17 @@ bool HandleVerifyLaneAgents(UEngineWireSubsystem& Bridge, const FString& Request
 			Pinned->bCancelled = true;
 		}
 	});
-	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Watch](float) { return Tick(Watch); }));
+	Watching().Add(FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Watch](float) { return Tick(Watch); })));
 	return true;
+}
+
+void StopWatches()
+{
+	for (const FTSTicker::FDelegateHandle& Handle : Watching())
+	{
+		FTSTicker::GetCoreTicker().RemoveTicker(Handle); // one already finished is a no-op
+	}
+	Watching().Reset();
 }
 } // namespace McpLaneAgents
 

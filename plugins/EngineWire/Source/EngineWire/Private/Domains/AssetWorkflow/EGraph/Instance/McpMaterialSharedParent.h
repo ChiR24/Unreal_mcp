@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// Shared parents (manage_asset share_material_parents; T059, plan engine E4): materials that compute the same thing up
+// Shared parents (manage_asset share_material_parents): materials that compute the same thing up
 // to their constants become one parent material with a material instance each, so they compile one shader map and
 // one set of pipeline states instead of one per material. No shader compiler can do this: each material is compiled
 // on its own, and two materials that differ in one constant are two shader maps, two sets of PSOs to precache.

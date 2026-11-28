@@ -8,7 +8,7 @@
 #include "McpGraphIr.h"
 
 /**
- * Blueprint pure graphs as e-graph terms (plan engine E4, Blueprint graph cleanup), lowered from the graph IR of one
+ * Blueprint pure graphs as e-graph terms (Blueprint graph cleanup), lowered from the graph IR of one
  * Blueprint graph and written back to it as IR ops.
  *
  * What is modelled: calls to KismetMathLibrary's double, integer and boolean operators (plain or promotable call

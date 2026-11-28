@@ -159,6 +159,16 @@ void FRun::Finish()
 
 namespace McpRacingActions
 {
+namespace
+{
+// The tickers of the measurements started, so module shutdown can remove those still running.
+TArray<FTSTicker::FDelegateHandle>& Running()
+{
+	static TArray<FTSTicker::FDelegateHandle> Handles;
+	return Handles;
+}
+} // namespace
+
 bool HandleMeasureRacingCar(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
 	TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
@@ -251,7 +261,16 @@ bool HandleMeasureRacingCar(UEngineWireSubsystem& Bridge, const FString& Request
 	}
 	Run->Place(-(Run->PadHalf - 3000.0), 0.0);
 	Run->Begin(EStage::Accel);
-	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Run](float) { return Run->Tick(); }), 0.f);
+	Running().Add(FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Run](float) { return Run->Tick(); }), 0.f));
 	return true;
+}
+
+void StopMeasurements()
+{
+	for (const FTSTicker::FDelegateHandle& Handle : Running())
+	{
+		FTSTicker::GetCoreTicker().RemoveTicker(Handle); // one already finished is a no-op
+	}
+	Running().Reset();
 }
 } // namespace McpRacingActions

@@ -1,7 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// The engine in the loop (McpInterior.h; the plan's E1, measured on 5.8.3 as the only variant that gets reachability
-// right). The room and its obstacles are built first, and the floor no door reaches on that nav mesh is kept from every
+// The engine in the loop (McpInterior.h; the one way of judging reach that matches the level's pathfinder, so it is
+// kept). The room and its obstacles are built first, and the floor no door reaches on that nav mesh is kept from every
 // piece's walkway: pieces only take floor away, so that floor stays unreached whatever is laid. Then each round CP-SAT
 // lays the room, the floor pieces are stood in a probe world (McpInteriorNav.cpp) with the room's walls cut at its
 // doors, Recast builds the nav mesh for the level's own nav agent and cells, and a path is asked from outside each door

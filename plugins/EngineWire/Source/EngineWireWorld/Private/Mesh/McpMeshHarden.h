@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// External mesh hardening (T038): an imported mesh (USD, FBX, OBJ, glTF, a scan) made sound for the engine, without
+// External mesh hardening: an imported mesh (USD, FBX, OBJ, glTF, a scan) made sound for the engine, without
 // touching what was authored right. Degenerate faces go; faces wound against their neighbours are turned to agree, the
 // neighbours being those that share an edge and those whose corners only lie at the same places (an unwelded seam), by
 // majority of area in each joined piece; then the seams are welded where their faces agree, and a closed piece that

@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// The Rendering domain pack (v2 L3): the sparse volume actions (verify_sparse_volume, make_sparse_volume) and the vertex
+// The Rendering domain pack: the sparse volume actions (verify_sparse_volume, make_sparse_volume) and the vertex
 // animation texture actions (verify_vertex_animation, make_vertex_animation) it adds to manage_effect, and the upscaler
 // actions (verify_upscaler, configure_upscaler) it adds to build_environment. EngineWire's StartupModule loads this
 // module. The rendering compilers live here too, under Private/Domains as they were laid out in core: lighting

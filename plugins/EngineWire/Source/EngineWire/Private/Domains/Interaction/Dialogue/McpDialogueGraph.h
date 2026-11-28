@@ -5,7 +5,7 @@
 
 // Branching dialogue (Domains/Interaction/Dialogue): nodes (a line a speaker says) with choices, each shown only when
 // the flags it requires hold and those it forbids do not, setting and clearing flags, and leading to another node or
-// ending the conversation. The E7 model checker plays every choice from the start node, over every value of the flags
+// ending the conversation. The model checker (McpModelCheck) plays every choice from the start node, over every value of the flags
 // the conversation does not set itself (FreeFlags: whatever the rest of the game may have left them as), and finds:
 // nodes no play reaches, dead ends (a node that is not an end where no choice is shown, so the conversation hangs),
 // loops no play can leave (the player can only go round), and for each ending whether some play reaches it.

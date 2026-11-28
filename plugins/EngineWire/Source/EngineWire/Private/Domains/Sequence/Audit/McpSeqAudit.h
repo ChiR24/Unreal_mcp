@@ -12,7 +12,7 @@ class ULevelSequence;
 class UEngineWireSubsystem;
 class UWorld;
 
-// manage_sequence audit_sequence (T003, T029): a Level Sequence read for what will not play as authored, and its cuts
+// manage_sequence audit_sequence: a Level Sequence read for what will not play as authored, and its cuts
 // for continuity. bindings: possessables that find nothing in the open level, spawnables with no template, camera cuts
 // to a binding the sequence lacks or to something that is no camera, frames of the playback range no camera cut
 // covers, sub-sequences that are missing or play themselves again; empty bindings, empty tracks and sections wholly

@@ -5,7 +5,8 @@
 // and audit_interior proves it. A room split by a wall with one gap is furnished so that the nav mesh reaches every
 // piece through the gap. A wardrobe
 // pushed into the doorway fails the doors rule, furnishing again lays the same pieces rather than doubling them, a room
-// too small for what is asked is proved impossible with the conflicting rule named, and bad requests are refused.
+// too small for what is asked is proved impossible with the conflicting rule named, a vase on a book on a desk named top
+// first stands supported, and bad requests (two items each on the other) are refused.
 // (tests/mcp-tools/world/compile-interior.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -97,12 +98,21 @@ const testCases = [
     { path: 'structuredContent.result.proof.rules.reach.failed', equals: 0, label: 'proved on the nav mesh' },
     { path: 'structuredContent.result.verdict', equals: 'pass', label: 'proved' },
   ] },
-  { scenario: 'IMPOSSIBLE: two 1.8 m pieces in a 2 by 3 m room', toolName: 'build_environment', arguments: { action: 'compile_interior', room: { min: { x: x0 + 2000, y: y0, z: 0 }, max: { x: x0 + 2200, y: y0 + 300, z: 280 } }, items: [
+  { scenario: 'IMPOSSIBLE: two 1.8 m pieces in a 3.5 by 3 m room (each alone fits with room to stand beside it)', toolName: 'build_environment', arguments: { action: 'compile_interior', room: { min: { x: x0 + 2000, y: y0, z: 0 }, max: { x: x0 + 2350, y: y0 + 300, z: 280 } }, doors: [{ at: [x0 + 2000, y0 + 150] }], items: [
     { name: N('BoxA'), mesh: CUBE, size: { x: 180, y: 180, z: 50 }, access: false }, { name: N('BoxB'), mesh: CUBE, size: { x: 180, y: 180, z: 50 }, access: false }] }, expected: 'success', assertions: [
     { path: 'structuredContent.result.outcome', equals: 'impossible', label: 'proved impossible' },
     { path: 'structuredContent.result.conflict', includes: 'no two pieces share floor', label: 'fit named' },
     { path: 'structuredContent.result.verdict', equals: 'not_run', label: 'nothing laid' },
   ] },
+  { scenario: 'COMPILE: a two-level stack named top first (a vase on a book on a desk) stands supported', toolName: 'build_environment', arguments: { action: 'compile_interior', room: { min: { x: x0 + 6000, y: y0, z: 0 }, max: { x: x0 + 6400, y: y0 + 300, z: 280 } },
+    doors: [{ at: [x0 + 6000, y0 + 150] }], items: [
+      { name: N('Vase'), mesh: '/Engine/BasicShapes/Cylinder', size: { x: 15, y: 15, z: 30 }, on: N('Book') }, { name: N('Book'), mesh: CUBE, size: { x: 25, y: 30, z: 6 }, on: N('Table') },
+      { name: N('Table'), mesh: CUBE, size: { x: 80, y: 120, z: 75 }, place: 'wall' }], seed: 4 }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.outcome', equals: 'layout', label: 'a layout' },
+    { path: 'structuredContent.result.proof.rules.supported.failed', equals: 0, label: 'the vase on the book, the book on the table' },
+    { path: 'structuredContent.result.verdict', equals: 'pass', label: 'proved' },
+  ] },
+  { scenario: 'ERROR: two items each on the other', toolName: 'build_environment', arguments: { ...furnish, items: [{ name: N('LoopA'), mesh: CUBE, size: { x: 20, y: 20, z: 20 }, on: N('LoopB') }, { name: N('LoopB'), mesh: CUBE, size: { x: 20, y: 20, z: 20 }, on: N('LoopA') }], relations: [] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: an item with no mesh', toolName: 'build_environment', arguments: { ...furnish, items: [{ name: N('Ghost'), mesh: '/Game/NoSuchMesh' }] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: a relation to no item', toolName: 'build_environment', arguments: { ...furnish, relations: [`${N('Chair')} facing Nobody`] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: no room', toolName: 'build_environment', arguments: { action: 'audit_interior' }, expected: 'error|INVALID_ARGUMENT' },

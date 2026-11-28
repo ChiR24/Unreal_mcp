@@ -9,7 +9,7 @@ class FMcpBridgeWebSocket;
 class UEngineWireSubsystem;
 class UWorld;
 
-// inspect audit_rendering (T001, T059): the project's rendering set up judged where it costs frames or hitches.
+// inspect audit_rendering: the project's rendering set up judged where it costs frames or hitches.
 // lumen: Lumen on without what it traces (mesh distance fields for software tracing, ray tracing for hardware), and
 // meshes built without a distance field; nanite: dense meshes Nanite does not draw, and Nanite meshes with translucent or
 // programmable (masked, world position offset) materials; pso: PSO precaching and a bundled pipeline cache, without

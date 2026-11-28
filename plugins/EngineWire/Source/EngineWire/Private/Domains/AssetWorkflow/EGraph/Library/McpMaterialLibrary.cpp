@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// manage_asset suggest_material_functions (plan engine E4, babble library learning): the subgraphs a set of materials
+// manage_asset suggest_material_functions (babble library learning): the subgraphs a set of materials
 // repeats, as candidate Material Functions. Every material is lowered into one e-graph and saturated under the material
 // rules, so a subgraph written two ways (a * b and b * a, x / 2 and x * 0.5) is one candidate; McpLearnLibrary then
 // anti-unifies its classes and keeps, by beam extraction, the abstractions that make the whole set smallest with each

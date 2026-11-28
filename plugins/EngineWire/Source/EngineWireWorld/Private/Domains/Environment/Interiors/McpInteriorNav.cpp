@@ -137,7 +137,8 @@ bool Reaches(const McpNavProbe::FProbe& Probe, const FRoom& Room, const TSet<uin
 }
 } // namespace
 
-// The room's floor, on a 10 cm grid, that no door reaches on the nav mesh of the room and its obstacles alone, merged
+// The room's floor, on a 10 cm grid, that no door reaches on the nav mesh of the room and its obstacles alone (all of
+// it when no door start lies on that mesh), merged
 // into rectangles (whole cm from the room's corner). A cell counts as reached when reached mesh lies within the standoff
 // of it: the mesh stops up to that far short of every wall.
 TArray<FIntRect> Unreached(const McpNavProbe::FProbe& Probe, const FRoom& Room)
@@ -146,8 +147,7 @@ TArray<FIntRect> Unreached(const McpNavProbe::FProbe& Probe, const FRoom& Room)
     const double R = Standoff(Room), Z = Room.FloorZ + 40.0;
     const TArray<FVector> Starts = DoorStarts(Probe, Room);
     const TSet<uint64> Polys = Probe.Reachable(Starts, StartExtent);
-    TArray<FIntRect> Out;
-    if (Starts.Num() == 0) return Out;
+    TArray<FIntRect> Out; // no door on the mesh: none of the floor is reached, so all of it is out
     const int32 W = FMath::FloorToInt(Room.Max.X - Room.Min.X + 1e-6), D = FMath::FloorToInt(Room.Max.Y - Room.Min.Y + 1e-6);
     TMap<FIntPoint, int32> Open; // a run's x span -> the rectangle it extends
     for (int32 Y = 0; Y < D; Y += Cell)

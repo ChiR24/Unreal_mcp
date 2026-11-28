@@ -10,7 +10,7 @@
 class AActor;
 class UWorld;
 
-// audit_placement re-run on only what a change can have touched (plan E6, incremental re-verification). Each actor's
+// audit_placement re-run on only what a change can have touched (incremental re-verification). Each actor's
 // checks read the actor itself and the other actors in one region: its own bounds widened by the touch margin and the
 // column under it (the ground trace and the fall sweep reach a kilometre down). A cached result stays valid while no
 // actor changed whose old or new bounds meet that region. What changed is found two ways: a hash of every actor's

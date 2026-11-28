@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// manage_ai verify_quests (T017): the quests, inline or a Data Table's rows, read into McpQuestGraph and searched.
+// manage_ai verify_quests: the quests, inline or a Data Table's rows, read into McpQuestGraph and searched.
 
 #include "Domains/AI/Quests/McpQuestHandler.h"
 

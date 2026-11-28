@@ -2,7 +2,7 @@
 // ArchViz views (build_environment compile_archviz_views, audit_archviz_views): presentation cameras for rooms, placed
 // by coverage and judged by the conventions of architectural photography. Each room's floor and walls are sampled; a
 // camera at eye height on a grid inside the room sees the samples in its frustum that a trace reaches. The views are
-// laid by the plan's E1 engine: maximum coverage with no near-duplicate shots solved exactly by CP-SAT over the grid's
+// laid by the layout engine: maximum coverage with no near-duplicate shots solved exactly by CP-SAT over the grid's
 // spots and 16 headings (McpArchVizSelect.cpp), then each pose annealed off the grid against traced coverage
 // (McpArchVizAnneal.cpp). Every camera is
 // level (two-point perspective: verticals stay vertical), clear of the walls, on a moderate lens, focused on what it
@@ -59,7 +59,7 @@ struct FPicks {
   bool bOptimal = false;
   FString Solver, Why; // cp-sat, or greedy with why
 };
-// E1's discrete stage: the views covering most samples, at most MaxViews, each adding at least MinGain, none in conflict.
+// The layout engine's discrete stage: the views covering most samples, at most MaxViews, each adding at least MinGain, none in conflict.
 FPicks PickViews(const TArray<TBitArray<>> &Sets, const TArray<TArray<int32>> &Conflict, int32 MaxViews, int32 MinGain, double Seconds);
 // The shutter time, seconds, giving EV100 at f-number FStop and ISO; and the EV100 of a setting.
 double ShutterFor(double Ev100, double FStop, double Iso);
@@ -80,7 +80,7 @@ TBitArray<> Framed(UWorld &World, const FPose &Pose, const FLens &Lens, const TA
 struct FAnnealed {
   int32 Before = 0, After = 0, Steps = 0, Accepted = 0;
 };
-// E1's continuous stage: simulated annealing of the picked poses off the grid. A step moves one view up to half a grid
+// The layout engine's continuous stage: simulated annealing of the picked poses off the grid. A step moves one view up to half a grid
 // cell and turns it up to half a heading, both shrinking as the temperature falls (geometric, from MinGain samples to a
 // hundredth of it); the step stands if the views together frame more, or by the Metropolis rule; a pose that is not
 // clear, leaves the room's spots, frames under Least samples alone or comes too alike to another is never taken. The

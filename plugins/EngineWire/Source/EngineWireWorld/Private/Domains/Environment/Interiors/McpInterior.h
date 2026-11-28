@@ -13,7 +13,7 @@ class UStaticMesh;
 class UWorld;
 
 // Furnished rooms: build_environment compile_interior and audit_interior. A room is a box with doors in its walls; the
-// pieces stand on its floor or on each other. The layout is the plan's E1 constraint layout engine (after Holodeck, CVPR
+// pieces stand on its floor or on each other. The layout is a constraint layout engine (after Holodeck, CVPR
 // 2024, and Infinigen Indoors, CVPR 2024): the caller sends relations (against a wall, in a corner, facing, near, on,
 // reachable) and the engine solves the places. OR-Tools CP-SAT places the floor pieces (McpInteriorModel.cpp): no two
 // share floor, no door's clearance is covered, a walkway deep clear in front of each, each relation held, the soft goals

@@ -12,15 +12,9 @@
 
 namespace McpSlice {
 namespace {
-// The level's own (mutable) actor behind a spec entry: the director hides and moves what it takes.
-AActor *Own(UWorld &World, const AActor *Actor) {
-  for (TActorIterator<AActor> It(&World); It; ++It) {
-    if (*It == Actor) {
-      return *It;
-    }
-  }
-  return nullptr;
-}
+// The level's own (mutable) actor behind a spec entry: the director hides and moves what it takes. McpLevelLocks reads
+// the level through const pointers to actors of this world, so the const is only that reader's: cast away here.
+AActor *Own(UWorld &World, const AActor *Actor) { return IsValid(Actor) && Actor->GetWorld() == &World ? const_cast<AActor *>(Actor) : nullptr; }
 
 int32 TypeOf(FSpec &Spec, const FString &Key) {
   const int32 Found = Spec.Types.IndexOfByPredicate([&Key](const FString &Type) { return Type.Equals(Key, ESearchCase::IgnoreCase); });

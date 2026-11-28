@@ -7,7 +7,7 @@
 class FMcpBridgeWebSocket;
 class UEngineWireSubsystem;
 
-// T074: what a trace and a crash say, as plain data. analyze_trace reads a .utrace with TraceServices: game frame times
+// What a trace and a crash say, as plain data. analyze_trace reads a .utrace with TraceServices: game frame times
 // (mean, percentiles, worst), hitches (frames over hitchMs, else over twice the median), and the CPU timers on the game
 // thread that spent the time, overall and inside the hitches, by exclusive time (a scope's time less its children's).
 // analyze_crashes reads Saved/Crashes and the project's logs: each critical error and ensure with its message and

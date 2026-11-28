@@ -137,7 +137,7 @@ bool FMcpInteriorTest::RunTest(const FString& Parameters)
 
     Crowded.Items = {{TEXT("Big"), FVector2D(250.0, 250.0), EPlace::Any, true}};
     const FLayout Large = Solve(Crowded);
-    TestTrue(TEXT("a piece larger than the room is named alone"), Large.Outcome == EOutcome::Impossible && Large.Conflict == TArray<FString>{TEXT("place(0)")});
+    TestTrue(TEXT("a piece larger than the room is named alone"), Large.Outcome == EOutcome::Impossible && Large.Conflict == TArray<FString>{TEXT("size(0)")});
     return true;
 }
 #endif

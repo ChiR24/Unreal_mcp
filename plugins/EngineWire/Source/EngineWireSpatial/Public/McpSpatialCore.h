@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// The spatial core (plan engine E12), for the rest of the plugin:
+// The spatial core, for the rest of the plugin:
 // - Booleans through Manifold: closed oriented manifold operands give a closed oriented manifold result, whatever
 //   the overlap (coplanar faces included). Triangle groups (materials) and per-corner attributes (normals, UVs) carry
 //   through; a cut face takes the attributes of the operand that cut it.
@@ -133,6 +133,7 @@ struct FRepairOptions
     bool bUnionShells = true;
     bool bCheckSelfIntersections = true;
     int32 MaxOutputTriangles = 4000000;
+    double BudgetSeconds = -1.0;      // > 0: the remesh refines no further once this much time has passed
 };
 
 struct FShellRepair
@@ -156,6 +157,7 @@ struct FRepairReport
     int32 HolesFilled = 0;
     int32 DroppedShells = 0;
     double RemeshEdgeLength = 0.0;
+    bool bOutOfTime = false;          // BudgetSeconds ran out, so a remesh may be coarser than the tolerance asked
     double SolidifyThickness = 0.0; // the thickness open sheets were given, when any were
     double MaxDeviation = 0.0;  // the result's vertices from the original, and the original's unburied surface from it
     double MeanDeviation = 0.0;

@@ -39,10 +39,12 @@ const FZoneLaneProfile* FindProfile(const FName Name)
 	return GetDefault<UZoneGraphSettings>()->GetLaneProfiles().FindByPredicate([Name](const FZoneLaneProfile& Each) { return Each.Name == Name; });
 }
 
-// The project's lane profile of Lanes lanes of Width each way (one way: all forward), added when it has none. The
-// project's ZoneGraph settings are a config file: that addition is not part of the level's undo step.
-FZoneLaneProfileRef EnsureProfile(int32 Lanes, double Width, bool bOneWay)
+// The project's lane profile of Lanes lanes of Width each way (one way: all forward), added when it has none, and
+// written to the project's ZoneGraph config, which bAdded reports. The settings hear of it as an edit of their lane
+// profiles (so ZoneGraph takes the new profile in); being a config file, the addition is not part of the level's undo step.
+FZoneLaneProfileRef EnsureProfile(int32 Lanes, double Width, bool bOneWay, bool& bAdded)
 {
+	bAdded = false;
 	const FName Name = ProfileName(Lanes, Width, bOneWay);
 	UZoneGraphSettings* Settings = GetMutableDefault<UZoneGraphSettings>();
 	if (const FZoneLaneProfile* Existing = FindProfile(Name))
@@ -65,7 +67,9 @@ FZoneLaneProfileRef EnsureProfile(int32 Lanes, double Width, bool bOneWay)
 	}
 	FScriptArrayHelper Array(Property, Property->ContainerPtrToValuePtr<void>(Settings));
 	*reinterpret_cast<FZoneLaneProfile*>(Array.GetRawPtr(Array.AddValue())) = Profile;
-	Settings->TryUpdateDefaultConfigFile();
+	FPropertyChangedEvent Changed(Property, EPropertyChangeType::ArrayAdd);
+	Settings->PostEditChangeProperty(Changed);
+	bAdded = Settings->TryUpdateDefaultConfigFile();
 	return FZoneLaneProfileRef(Profile);
 }
 
@@ -163,6 +167,11 @@ bool HandleBuildLaneGraph(UEngineWireSubsystem& Bridge, const FString& RequestId
 			Road.Points.Add(Spline->GetLocationAtDistanceAlongSpline(Length * Step / Steps, ESplineCoordinateSpace::World));
 		}
 	}
+	UZoneGraphSubsystem* ZoneGraph = World->GetSubsystem<UZoneGraphSubsystem>();
+	if (!ZoneGraph)
+	{
+		return Refuse(TEXT("ZONEGRAPH_UNAVAILABLE"), TEXT("This world has no ZoneGraph subsystem to build lanes in. Nothing was changed."));
+	}
 	FPlan Plan;
 	PlanRoads(Roads, Join, TrimCm, Plan);
 	if (!Plan.TooShort.IsEmpty())
@@ -207,7 +216,8 @@ bool HandleBuildLaneGraph(UEngineWireSubsystem& Bridge, const FString& RequestId
 	{
 		World->EditorDestroyActor(Each, true);
 	}
-	const FZoneLaneProfileRef Profile = EnsureProfile(Lanes, Width, bOneWay);
+	bool bProfileAdded = false;
+	const FZoneLaneProfileRef Profile = EnsureProfile(Lanes, Width, bOneWay, bProfileAdded);
 	int32 Shapes = 0, Junctions = 0, DeadEnds = 0;
 	TArray<UZoneShapeComponent*> Made;
 	for (int32 Index = 0; Index < Plan.Pieces.Num(); ++Index)
@@ -246,12 +256,9 @@ bool HandleBuildLaneGraph(UEngineWireSubsystem& Bridge, const FString& RequestId
 	}
 	// A shape registers with the builder when placed, before it has points: tell the builder where each now lies, then
 	// let each find the shapes its connectors meet.
-	if (UZoneGraphSubsystem* ZoneGraph = World->GetSubsystem<UZoneGraphSubsystem>())
+	for (UZoneShapeComponent* Comp : Made)
 	{
-		for (UZoneShapeComponent* Comp : Made)
-		{
-			ZoneGraph->GetBuilder().OnZoneShapeComponentChanged(*Comp);
-		}
+		ZoneGraph->GetBuilder().OnZoneShapeComponentChanged(*Comp);
 	}
 	for (UZoneShapeComponent* Comp : Made)
 	{
@@ -270,6 +277,7 @@ bool HandleBuildLaneGraph(UEngineWireSubsystem& Bridge, const FString& RequestId
 	Result->SetNumberField(TEXT("intersections"), Junctions);
 	Result->SetNumberField(TEXT("deadEnds"), DeadEnds);
 	Result->SetStringField(TEXT("laneProfile"), Profile.Name.ToString());
+	Result->SetBoolField(TEXT("laneProfileAdded"), bProfileAdded); // written to the project's DefaultEngine.ini
 	Result->SetStringField(TEXT("prefix"), Prefix);
 	if (bJudged)
 	{

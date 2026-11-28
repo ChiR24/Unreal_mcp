@@ -2,6 +2,8 @@
 
 #include "McpSpatialCore.h"
 
+#include <chrono>
+
 #include "McpSpatialGuard.h"
 
 #include "ManifoldOps.h"
@@ -114,9 +116,12 @@ bool RepairCore(const FMesh& Input, const FRepairOptions& Options, FMesh& Output
     O.checkSelfIntersections = Options.bCheckSelfIntersections;
     O.maxOutputTriangles = static_cast<size_t>(FMath::Max(1, Options.MaxOutputTriangles));
     O.parallelFor = Guard::ParallelFor;
+    if (Options.BudgetSeconds > 0.0)
+        O.deadline = std::chrono::steady_clock::now() + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(Options.BudgetSeconds));
     ewspatial::AttributedMesh Out;
     ewspatial::RepairReport R;
     const bool bOk = ewspatial::RepairToManifold(ToCore(Input), O, Out, R);
+    const bool bOutOfTime = Options.BudgetSeconds > 0.0 && std::chrono::steady_clock::now() >= O.deadline;
     Output = FromCore(Out);
     Report = FRepairReport();
     Report.Before = FromCore(R.before);
@@ -132,6 +137,7 @@ bool RepairCore(const FMesh& Input, const FRepairOptions& Options, FMesh& Output
     Report.HolesFilled = static_cast<int32>(R.holesFilled);
     Report.DroppedShells = static_cast<int32>(R.droppedShells);
     Report.RemeshEdgeLength = R.remeshEdgeLength;
+    Report.bOutOfTime = bOutOfTime;
     Report.SolidifyThickness = R.solidifyThickness;
     Report.MaxDeviation = R.maxDeviation;
     Report.MeanDeviation = R.meanDeviation;

@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// manage_networking audit_input (T061): the mapping contexts and input actions under path, read into McpInputAudit. The
+// manage_networking audit_input: the mapping contexts and input actions under path, read into McpInputAudit. The
 // contexts added together come from activeSets, else from the Blueprints that reference a context: the Add Mapping
 // Context nodes of one Blueprint, each with its Priority pin, make one set. A context added from C++ is not seen there.
 

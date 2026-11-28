@@ -28,6 +28,7 @@
 
 #include "MeshTopology.h"
 
+#include <chrono>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -125,6 +126,8 @@ struct RepairOptions
     bool checkSelfIntersections = true;
     size_t maxOutputTriangles = 4000000;
     ParallelForFn parallelFor = SerialFor;
+    // The remesh refines no further once this has passed (a grid already made is kept); max(): no deadline.
+    std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max();
 };
 
 struct ShellRepair

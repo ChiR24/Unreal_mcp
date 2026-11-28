@@ -49,7 +49,7 @@ blast_actor(X,L) :- changed(X), uses(L,X). blast_actor(X,L) :- blast(X,B), uses(
 #show blast/2. #show blast_actor/2.
 )ASP");
 
-// Chunks (T058): loading a package needs everything it reaches by hard references; a package so reached that ships
+// Chunks: loading a package needs everything it reaches by hard references; a package so reached that ships
 // in none of the referrer's chunks, and not in the base chunk 0 every install has, is missing when only the
 // referrer's chunk is installed. chunk_needs names the chunk pairs that leaves dependent.
 const TCHAR* const Chunks = TEXT(R"ASP(

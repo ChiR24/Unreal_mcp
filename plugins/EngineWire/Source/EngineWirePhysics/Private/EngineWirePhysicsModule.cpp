@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// The Physics domain pack (v2 L3): the destruction and structural collapse actions, the Chaos cache actions (verify,
+// The Physics domain pack: the destruction and structural collapse actions, the Chaos cache actions (verify,
 // record with a baseline compare, compare), the Chaos Flesh and Cloth asset actions (verify, make) and the Dataflow
 // cloth actions (verify, make), it
 // adds to animation_physics.

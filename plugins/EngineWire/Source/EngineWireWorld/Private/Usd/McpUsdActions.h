@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// OpenUSD in the World pack (T038): manage_asset verify_usd checks a USD file, or the stage a USD Stage actor shows, and
+// OpenUSD in the World pack: manage_asset verify_usd checks a USD file, or the stage a USD Stage actor shows, and
 // says whether it holds up (layers, references and assets resolve, composition is clean, units and up axis declared,
 // OpenUSD's own validators pass, meshes sound as the engine imports them; live: a component per mesh where its prim is,
 // each layer in step with its file). open_usd_stage puts a file in the level on a USD Stage actor; sync_usd_stage carries

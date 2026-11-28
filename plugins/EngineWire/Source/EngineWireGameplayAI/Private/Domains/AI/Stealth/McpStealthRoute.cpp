@@ -6,12 +6,14 @@
 // replayed at 10 Hz through each guard's exact model, which says whether the guards stayed unaware.
 #include "Domains/AI/Stealth/McpStealthWorld.h"
 
+#include "HAL/PlatformTime.h"
+
 #include "Engine/World.h"
 #include "NavigationSystem.h"
 
 namespace McpStealth {
 namespace {
-constexpr int32 MaxCells = 40000, MaxStates = 24000000;
+constexpr int32 MaxCells = 40000, MaxStates = 4000000;
 const FIntPoint Moves[5] = {FIntPoint(0, 0), FIntPoint(1, 0), FIntPoint(-1, 0), FIntPoint(0, 1), FIntPoint(0, -1)};
 
 struct FGrid {
@@ -148,9 +150,12 @@ FRouteResult HiddenRoute(UWorld &World, const TArray<FGuard> &Guards, const FVec
   TArray<int32> Now = {From}, Next;
   Came[From] = 1;
   int32 Arrived = INDEX_NONE;
-  for (int32 K = 0; K < Out.Layers && !Out.bStartSeen && Arrived == INDEX_NONE && Now.Num() > 0; ++K) {
+  const double Ends = FPlatformTime::Seconds() + Player.BudgetSeconds;
+  for (int32 K = 0; K < Out.Layers && !Out.bStartSeen && !Out.bTimedOut && Arrived == INDEX_NONE && Now.Num() > 0; ++K) {
     Next.Reset();
-    for (const int32 C : Now) {
+    for (int32 Each = 0; Each < Now.Num() && !Out.bTimedOut; ++Each) {
+      const int32 C = Now[Each];
+      Out.bTimedOut = (Each & 255) == 0 && FPlatformTime::Seconds() > Ends;
       for (int32 M = 0; M < 5; ++M) {
         const int32 N = M == 0 ? C : (Grid.Joined[C] & (1 << M)) ? Grid.Index(C % Grid.NX + Moves[M].X, C / Grid.NX + Moves[M].Y) : INDEX_NONE;
         if (N == INDEX_NONE || Came[(K + 1) * Cells + N] != 0 || !IsHidden(N, K + 1)) {
@@ -164,7 +169,7 @@ FRouteResult HiddenRoute(UWorld &World, const TArray<FGuard> &Guards, const FVec
     Swap(Now, Next);
   }
   if (Arrived == INDEX_NONE) {
-    Out.Note = Out.bStartSeen ? TEXT("a guard sees the start") : TEXT("no hidden route within the horizon");
+    Out.Note = Out.bTimedOut ? FString::Printf(TEXT("the search ran out of its %.1f s budget"), Player.BudgetSeconds) : Out.bStartSeen ? TEXT("a guard sees the start") : TEXT("no hidden route within the horizon");
     return Out;
   }
   TArray<FVector> Path; // one point per step

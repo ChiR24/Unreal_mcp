@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// The Cinematics domain pack (v2 L3): the gameplay camera actions (verify_gameplay_camera, tune_gameplay_camera) it
+// The Cinematics domain pack: the gameplay camera actions (verify_gameplay_camera, tune_gameplay_camera) it
 // adds to manage_character, and the virtual production actions it adds to manage_sequence: DMX libraries
 // (verify_dmx_library, patch_dmx_fixtures), nDisplay cluster configurations (verify_ndisplay_config,
 // make_ndisplay_config), Live Link bindings (verify_live_link, bind_live_link_subject), and replays, killcams and photo

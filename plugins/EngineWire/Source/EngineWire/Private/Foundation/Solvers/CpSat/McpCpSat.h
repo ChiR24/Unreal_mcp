@@ -1,5 +1,5 @@
 // Copyright (c) 2025 EngineWire Contributors
-// Google OR-Tools CP-SAT, the constraint solver of the plan's E1 layout engine, reached through its C API
+// Google OR-Tools CP-SAT, the constraint solver of the layout engines, reached through its C API
 // (ortools/sat/c_api/cp_solver_c.h: SolveCpInterruptible takes a serialized CpModelProto and SatParameters and answers
 // a serialized CpSolverResponse). Only plain bytes cross into the library, so no OR-Tools, protobuf or abseil header is
 // compiled here and the library's own C++ runtime never meets the engine's. The model is built here and written in

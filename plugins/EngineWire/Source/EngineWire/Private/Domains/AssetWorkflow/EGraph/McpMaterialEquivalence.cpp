@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// manage_asset find_equivalent_materials (T059, plan engine E4): fewer shader maps and pipeline states by finding
+// manage_asset find_equivalent_materials: fewer shader maps and pipeline states by finding
 // materials that compute the same thing. Every material given is lowered into ONE e-graph, which is saturated under
 // the material rules; two materials whose every wired output lands in the same e-class compute the same values, and
 // with the same shader-relevant settings they compile to the same shaders, so one can replace the other. A second pass

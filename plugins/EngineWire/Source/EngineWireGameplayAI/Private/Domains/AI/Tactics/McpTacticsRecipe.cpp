@@ -78,11 +78,14 @@ TSharedPtr<FJsonObject> ThreatRecipe() {
   return Out;
 }
 
-TSharedPtr<FJsonObject> ClaimsRecipe(const UClass &Soldier) {
+// Every pawn but the querier whose Blackboard has a cover claimed: the soldiers, found by the key rather than their
+// class, so this context names no soldier class (the soldier names the tree, the tree the query, the query this
+// context: naming the soldier back would close a loop of hard references).
+TSharedPtr<FJsonObject> ClaimsRecipe() {
   using namespace McpRecipeSteps;
   const TSharedPtr<FJsonObject> Out = Shell(TEXT("Squad tactics: every other soldier's claimed cover."), TEXT("SquadTacticsClaims"));
   FWriter W(TEXT("cl"), TEXT("$clf.then"));
-  const FString All = W.Call(TEXT("GetAllActorsOfClass"), StaticsLib, {{TEXT("ActorClass"), Soldier.GetPathName()}});
+  const FString All = W.Call(TEXT("GetAllActorsOfClass"), StaticsLib, {{TEXT("ActorClass"), TEXT("/Script/Engine.Pawn")}});
   W.ForEach(FWriter::PinOf(All, TEXT("OutActors")), [&](const FString &Other) {
     const FString Blackboard = W.Pure(TEXT("GetBlackboard"), Helpers, {{TEXT("Target"), Other}});
     W.If(W.Op(TEXT("BooleanAND"), W.Op(TEXT("NotEqual_ObjectObject"), Other, TEXT("$clf.QuerierActor")), IsValid(W, Blackboard)));

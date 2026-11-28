@@ -11,7 +11,7 @@ class FMcpBridgeWebSocket;
 class UEngineWireSubsystem;
 class UWorld;
 
-// manage_ai verify_lock_and_key (T095): whether the player can finish a level of locked doors and keys in every order
+// manage_ai verify_lock_and_key: whether the player can finish a level of locked doors and keys in every order
 // they might play it. The level is read with the player's own movement (prove_reachable's graph: walks, steps, falls
 // and jumps over the level's collision), so a closed door's collision splits the floor into rooms, a drop is one-way
 // and a door one can jump over is found. Rooms are the walk groups, passages the falls and jumps between them, and each
@@ -86,7 +86,7 @@ FString WriteReply(const FSpec& Spec, const TArray<FDoor>& Doors, const TArray<i
                    const FString& StartName, bool bClipped, const TSharedPtr<FJsonObject>& Result);
 
 /** The whole check on World as the action reads it from Payload: false with OutMessage and OutCode when it is refused
- *  (no pawn class, an actor named that is not there, nothing to stand on at the start), else the reply's result. */
+ *   (no pawn class, an actor named that is not there, nothing to stand on at the start), else the reply's result. */
 ENGINEWIRE_API bool Verify(UWorld* World, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FJsonObject>& OutResult, FString& OutMessage,
             FString& OutCode);
 
