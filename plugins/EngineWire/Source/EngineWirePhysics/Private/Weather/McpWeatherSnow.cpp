@@ -1,0 +1,133 @@
+// Copyright (c) 2025 EngineWire Contributors
+//
+// What falls, laid on the sites (McpWeather.h). Snow: the water equivalent each site catches, at the snow's density;
+// then Fearing's stability, by angle of repose. A site steeper than it holds no snow: its snow slides to the lowest
+// neighbour below it, or falls off the edge straight down onto whatever site lies under it (lost where none does), in
+// one pass from the highest site down since every move goes lower. Then neighbouring snow surfaces steeper than the
+// angle of repose level out, their excess moved downhill, until none is. Rain: a water film filled by what each site
+// catches and emptied by drying, its fill the wetness.
+
+#include "Weather/McpWeather.h"
+
+#include "CollisionQueryParams.h"
+#include "Engine/World.h"
+
+namespace McpWeather
+{
+namespace
+{
+/** The site nearest where snow falling straight down from Site lands, or -1. */
+int32 Below(const UWorld& World, const FGrid& Grid, int32 Site, int32 Channel)
+{
+    const FSite& From = Grid.Sites[Site];
+    FHitResult Hit;
+    const FVector Start = From.Pos + From.Normal * 2.0;
+    if (!World.LineTraceSingleByChannel(Hit, Start, Start - FVector(0.0, 0.0, 1e6), static_cast<ECollisionChannel>(Channel), FCollisionQueryParams(SCENE_QUERY_STAT(McpWeatherFall), true)))
+    {
+        return -1;
+    }
+    int32 Best = -1;
+    double BestD = TNumericLimits<double>::Max();
+    Grid.Near(Hit.ImpactPoint, [&](int32 I) {
+        const double D = FVector::DistSquared(Grid.Sites[I].Pos, Hit.ImpactPoint);
+        if (D < BestD && Grid.Sites[I].Pos.Z < From.Pos.Z && FVector::DotProduct(Grid.Sites[I].Normal, Hit.ImpactNormal) > 0.5)
+        {
+            Best = I, BestD = D;
+        }
+    });
+    return Best;
+}
+} // namespace
+
+void Accumulate(UWorld& World, const FPrecip& Precip, const FSampling& Sampling, FField& Field)
+{
+    TArray<FSite>& Sites = Field.Sites;
+    const double Water = Precip.RateMmH * Precip.Hours; // mm a level open gauge catches
+    if (!Precip.bSnow)
+    {
+        for (FSite& S : Sites)
+        {
+            const double Film = FMath::Clamp((Precip.RateMmH * S.Catch - Precip.DryingMmH) * Precip.Hours, 0.0, Precip.FilmMm);
+            S.Wetness = Precip.FilmMm > 0.0 ? Film / Precip.FilmMm : 0.0;
+        }
+        return;
+    }
+    // mm of water -> cm of snow
+    const double PerMm = 0.1 * 1000.0 / FMath::Max(1.0, Precip.SnowDensity);
+    for (FSite& S : Sites)
+    {
+        S.SnowCm = Water * S.Catch * PerMm;
+        Field.FallenCm3 += S.SnowCm * S.Area;
+    }
+    const double Repose = FMath::DegreesToRadians(Precip.ReposeDeg);
+    const double CosRepose = FMath::Cos(Repose), TanRepose = FMath::Tan(Repose);
+    const FGrid Grid(Sites, 1.25 * Field.Spacing);
+    TArray<TArray<int32>> Near;
+    Near.SetNum(Sites.Num());
+    for (int32 I = 0; I < Sites.Num(); ++I)
+    {
+        Grid.Near(Sites[I].Pos, [&Near, I](int32 J) { if (J != I) { Near[I].Add(J); } });
+    }
+    auto Steep = [&](int32 I) { return Sites[I].Normal.Z < CosRepose; };
+    TArray<int32> Order;
+    for (int32 I = 0; I < Sites.Num(); ++I)
+    {
+        Order.Add(I);
+    }
+    Order.Sort([&Sites](int32 A, int32 B) { return Sites[A].Pos.Z > Sites[B].Pos.Z; });
+    for (const int32 I : Order)
+    {
+        if (!Steep(I) || Sites[I].SnowCm <= 0.0)
+        {
+            continue;
+        }
+        const double Volume = Sites[I].SnowCm * Sites[I].Area;
+        int32 To = -1;
+        for (const int32 J : Near[I])
+        {
+            if (Sites[J].Pos.Z < Sites[I].Pos.Z && (To < 0 || Sites[J].Pos.Z + Sites[J].SnowCm < Sites[To].Pos.Z + Sites[To].SnowCm))
+            {
+                To = J;
+            }
+        }
+        To = To >= 0 ? To : Below(World, Grid, I, Sampling.Channel);
+        Sites[I].SnowCm = 0.0;
+        Field.SlidCm3 += Volume;
+        if (To >= 0)
+        {
+            Sites[To].SnowCm += Volume / Sites[To].Area;
+        }
+        else
+        {
+            Field.LostCm3 += Volume;
+        }
+    }
+    // level the stable snow: a snow surface steeper than the angle of repose between neighbours sheds its excess
+    for (int32 Sweep = 0; Sweep < 200; ++Sweep)
+    {
+        double Moved = 0.0;
+        for (int32 I = 0; I < Sites.Num(); ++I)
+        {
+            for (const int32 J : Near[I])
+            {
+                FSite &A = Sites[I], &B = Sites[J];
+                const double Run = FVector2D(A.Pos.X - B.Pos.X, A.Pos.Y - B.Pos.Y).Size();
+                const double Excess = (A.Pos.Z + A.SnowCm) - (B.Pos.Z + B.SnowCm) - Run * TanRepose;
+                if (Steep(I) || Steep(J) || A.SnowCm <= 0.0 || Run < 1.0 || Excess <= 1e-4)
+                {
+                    continue;
+                }
+                const double Volume = FMath::Min(A.SnowCm * A.Area, Excess * A.Area * B.Area / (A.Area + B.Area));
+                A.SnowCm -= Volume / A.Area;
+                B.SnowCm += Volume / B.Area;
+                Moved += Volume;
+            }
+        }
+        Field.SlidCm3 += Moved;
+        if (Moved <= 1e-6 * FMath::Max(1.0, Field.FallenCm3))
+        {
+            break;
+        }
+    }
+}
+} // namespace McpWeather

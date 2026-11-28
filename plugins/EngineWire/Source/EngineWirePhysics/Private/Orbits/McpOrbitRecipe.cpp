@@ -33,18 +33,6 @@ FString Times(FWriter& W, const FString& V, const FString& K)
     return W.Pure(TEXT("Multiply_VectorFloat"), MathLib, {{TEXT("A"), V}, {TEXT("B"), K}});
 }
 
-/** A ForLoop from First to Last: Body writes the loop body from the index pin; the flow goes on from Completed. */
-void ForRange(FWriter& W, const FString& First, const FString& Last, TFunctionRef<void(const FString& Index)> Body)
-{
-    const FString I = W.Id();
-    W.S.Node(I, TEXT("ForLoop"));
-    W.Feed(I, W.S.Out.Last()->AsObject(), {{TEXT("FirstIndex"), First}, {TEXT("LastIndex"), Last}});
-    W.Join(I, TEXT("execute"));
-    W.Open = {FWriter::PinOf(I, TEXT("LoopBody"))};
-    Body(FWriter::PinOf(I, TEXT("Index")));
-    W.Open = {FWriter::PinOf(I, TEXT("Completed"))};
-}
-
 FSteps StepSteps()
 {
     FWriter W(TEXT("os"), TEXT("$fos.then"));
@@ -52,7 +40,7 @@ FSteps StepSteps()
     const FString Ecc = W.At(Vars::E, Index);
     W.Set(Vars::LocalM, Add(W, W.At(Vars::M0, Index), Mul(W, W.At(Vars::N, Index), TEXT("$fos.Time"))));
     W.Set(Vars::LocalE, Add(W, W.Get(Vars::LocalM), Mul(W, Ecc, Sin(W, W.Get(Vars::LocalM)))));
-    ForRange(W, TEXT("0"), TEXT("7"), [&W, &Index](const FString&) {
+    W.ForRange(TEXT("0"), TEXT("7"), [&W, &Index](const FString&) {
         const FString E = W.Get(Vars::LocalE);
         const FString G = Sub(W, Sub(W, E, Mul(W, W.At(Vars::E, Index), Sin(W, E))), W.Get(Vars::LocalM));
         const FString Slope = Sub(W, TEXT("1.0"), Mul(W, W.At(Vars::E, Index), Cos(W, E)));
@@ -79,7 +67,7 @@ FSteps TickSteps()
     const FString NoCentre = W.If(W.Pure(TEXT("IsValid"), SystemLib, {{TEXT("Object"), W.Get(Vars::Centre)}}));
     W.Set(Vars::CentreAt, W.Pure(TEXT("K2_GetActorLocation"), ActorLib, {{TEXT("self"), W.Get(Vars::Centre)}}));
     W.Open.Add(NoCentre);
-    ForRange(W, TEXT("0"), W.Pure(TEXT("Array_LastIndex"), ArrayLib, {{TEXT("TargetArray"), W.Get(Vars::Bodies)}}), [&W](const FString& Index) {
+    W.ForRange(TEXT("0"), W.Pure(TEXT("Array_LastIndex"), ArrayLib, {{TEXT("TargetArray"), W.Get(Vars::Bodies)}}), [&W](const FString& Index) {
         W.Call(TEXT("OrbitStep"), FString(), {{TEXT("Index"), Index}, {TEXT("Time"), W.Get(Vars::Clock)}});
     });
     return W.S;

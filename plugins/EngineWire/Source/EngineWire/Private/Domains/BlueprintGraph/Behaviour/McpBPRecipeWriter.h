@@ -105,6 +105,15 @@ struct FWriter {
     Body(PinOf(I, TEXT("Array Element")));
     Open = {PinOf(I, TEXT("Completed"))};
   }
+  // A ForLoop from First to Last (inclusive): Body writes the loop body from the index pin; the flow goes on from Completed.
+  void ForRange(const FString &First, const FString &Last, TFunctionRef<void(const FString &Index)> Body) {
+    const FString I = Id();
+    Feed(I, S.Node(I, TEXT("ForLoop")), {{TEXT("FirstIndex"), First}, {TEXT("LastIndex"), Last}});
+    Join(I, TEXT("execute"));
+    Open = {PinOf(I, TEXT("LoopBody"))};
+    Body(PinOf(I, TEXT("Index")));
+    Open = {PinOf(I, TEXT("Completed"))};
+  }
 };
 
 

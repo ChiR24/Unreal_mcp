@@ -1,0 +1,95 @@
+/**
+ * animation_physics weather-on-surfaces records
+ * (plugins/EngineWire/Source/EngineWirePhysics/Private/Weather/): compile_weather_surfaces, audit_weather_surfaces.
+ */
+import type { CapabilityRecordSource, JsonObject } from '../../../../model.js';
+import { PLAY_TEST_IN, PLAY_TEST_OUT } from '../../../shared/play-test-props.js';
+import { buildRecord } from '../../helpers.js';
+
+const T = 'animation_physics';
+const F = 'weather_surfaces';
+const ROWS = (description: string): JsonObject => ({ type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description });
+const OBJ = (description: string): JsonObject => ({ type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description });
+const XYZ = (description: string): JsonObject => ({ type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } }, additionalProperties: false, description });
+
+const WEATHER_IN: Record<string, JsonObject> = {
+  actorNames: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 256, description: 'The actors whose static meshes take the weather, by label or name (default every static mesh in the editor level that blocks visibility traces; instanced meshes are skipped and listed).' },
+  precipitation: { type: 'string', enum: ['snow', 'rain'], description: 'What falls (default snow): snow lies as depth, rain wets as a water film.' },
+  rateMmH: { type: 'number', minimum: 0, description: 'Water equivalent an open level gauge catches, mm per hour (default 2 for snow, 5 for rain).' },
+  hours: { type: 'number', minimum: 0, description: 'How long it falls, hours (default 2).' },
+  windMs: XYZ('Horizontal wind, m/s ({x, y}; z is ignored): it tilts the fall, so lee sides stay clear and windward walls catch some.'),
+  fallSpeedMs: { type: 'number', minimum: 0.1, description: 'The flakes\' or drops\' fall speed, m/s (default 1 for snow, 6.5 for rain); with the wind it sets the fall direction.' },
+  coneDeg: { type: 'number', minimum: 0, maximum: 60, description: 'Flutter: the half-angle of the cone the fall directions fill, degrees (default 15 for snow, 3 for rain).' },
+  snowDensity: { type: 'number', minimum: 20, maximum: 900, description: 'The lying snow\'s density, kg/m^3 (default 100: fresh snow).' },
+  reposeDeg: { type: 'number', minimum: 1, maximum: 89, description: 'Snow\'s angle of repose, degrees (default 50): steeper surfaces shed it, and snow surfaces steeper than it level out.' },
+  filmMm: { type: 'number', minimum: 0.01, description: 'Rain: the water film a surface holds when fully wet, mm (default 0.5).' },
+  dryingMmH: { type: 'number', minimum: 0, description: 'Rain: evaporation, mm per hour (default 0.2): a surface catching less than this stays dry.' },
+  siteCm: { type: 'number', minimum: 2, maximum: 1000, description: 'The largest launch site\'s side, cm (default 50; raised to keep within maxSites).' },
+  minSiteCm: { type: 'number', minimum: 1, description: 'Refinement stops at this side, cm (default 6).' },
+  rays: { type: 'integer', minimum: 16, maximum: 4096, description: 'Particles sent up per sample (default 192).' },
+  refine: { type: 'number', minimum: 0.01, maximum: 1, description: 'A site is cut again where its samples\' exposures differ by more than this (default 0.2).' },
+  maxSites: { type: 'integer', minimum: 100, maximum: 400000, description: 'The most launch sites (default 40000).' },
+  points: { type: 'array', items: XYZ('A world point, cm.'), maxItems: 64, description: 'Points to report: the nearest site\'s exposure, catch and snow or wetness.' },
+};
+
+const WEATHER_OUT: Record<string, JsonObject> = {
+  surfaces: ROWS('Per mesh: actor, component, areaM2, meanExposure (area-weighted), coveredPct (area no particle leaves), maxSnowCm or maxWetness.'),
+  precipitation: { type: 'string', description: 'snow or rain.' },
+  fallDirection: { type: 'array', items: { type: 'number' }, description: 'The unit fall direction, wind included.' },
+  sites: { type: 'integer', description: 'Launch sites built.' },
+  siteCm: { type: 'number', description: 'The base site side used.' },
+  traces: { type: 'integer', description: 'Exposure traces run.' },
+  skyZ: { type: 'number', description: 'The sky plane particles must reach, cm (100 above the highest surface).' },
+  coveredUpwardPct: { type: 'number', description: 'Of the upward-facing area, the percent fully covered (exposure 0): it gets no snow and stays dry.' },
+  snow: OBJ('Snow: fallenM3 (laid before stability), slidM3 (moved by stability), lostM3 (fell off onto nothing laid), openDepthCm (what open level ground gets).'),
+  skipped: { type: 'array', items: { type: 'string' }, description: 'Meshes not laid (no collision against visibility traces, or instanced).' },
+  points: ROWS('Per asked point: actor, distanceCm (to the nearest site), exposure, catch, snowCm or wetness.'),
+};
+
+const SUMMARY_MODEL = 'Each surface is cut into launch sites (each triangle to siteCm, cut again down to minSiteCm where its corners and middle see different exposure: Fearing\'s refinement), and from each site particles are sent up against the fall through the flutter cone (wind-tilted, uniform in solid angle), the share that reaches the sky plane unblocked its exposure (Fearing 2000, "Computer Modelling of Fallen Snow"), so a covered site gets none. A site catches the water of each unblocked direction through its projected area against what an open level gauge catches. Snow: that water at snowDensity; then stability by angle of repose: a site steeper than reposeDeg sheds its snow to the lowest site below it, or off its edge straight down onto whatever lies under it, and neighbouring snow surfaces steeper than reposeDeg level out. Rain: a water film filled by the catch and emptied by drying, the wetness its fill.';
+
+export const WEATHER_SURFACE_RECORDS: readonly CapabilityRecordSource[] = [
+  buildRecord({
+    parentTool: T, id: `${T}.compile_weather_surfaces`, action: 'compile_weather_surfaces', family: F,
+    topics: ['snow on surfaces', 'snow cover', 'wet surfaces', 'rain wetness', 'snow accumulation', 'weather on level', 'covered areas stay dry', 'snow under roofs', 'puddles wet ground'],
+    summary: `Lay snow or rain wetness on a level's static meshes by how much of the precipitation reaches each part of them, and write it where the meshes' materials read it: each mesh's per-instance vertex colours, as Mesh Paint keeps them (R snow depth over depthScaleCm, G wetness 0..1, the other channels kept; every LOD; saved with the level, one undo step). ${SUMMARY_MODEL} With keepPlayTest, probe Actor Blueprints of plain engine nodes are placed on covered and exposed upward patches; in the running game each drops random flakes from the sky plane along random cone directions onto random points of its patch, by the game's own line traces, and a Play test is kept that no flake ever reaches a covered patch and each exposed patch gets the share the compile predicts for that same flight, within four standard deviations of the flakes flown. Refused: ACTOR_NOT_FOUND, NO_SURFACES, NO_PROBES, PIE_ACTIVE, EDITOR_NOT_READY.`,
+    whenToUse: ['Snow should lie, or rain should wet, only where the sky reaches: open ground and roofs, not under shelter, eaves, trees or bridges.', 'A level should be shown after snowfall or rain with a set amount, wind and duration.'],
+    whenNotToUse: ['Only checking where it would fall (audit_weather_surfaces).', 'Falling snow or rain particles (build_environment configure_snow_particles, configure_rain_particles).', 'Landscape layers or heightfields (the surfaces here are static meshes).'],
+    inputProps: {
+      ...WEATHER_IN,
+      depthScaleCm: { type: 'number', minimum: 0.1, description: 'Snow depth that fills the R channel, cm (default 50).' },
+      probesCovered: { type: 'integer', minimum: 0, maximum: 6, description: 'With keepPlayTest: covered probe patches (default 2).' },
+      probesPartial: { type: 'integer', minimum: 0, maximum: 6, description: 'With keepPlayTest: partly exposed probe patches, those nearest half exposed (default 2); one fully open patch is always added.' },
+      probeFlakes: { type: 'integer', minimum: 10, maximum: 1000, description: 'With keepPlayTest: flakes each probe drops per tick (default 100).' },
+      probeBlueprintPath: { type: 'string', description: 'With keepPlayTest: the probe Actor Blueprint (default /Game/Weather/BP_WeatherProbe, made when absent).' },
+      probePrefix: { type: 'string', description: 'With keepPlayTest: the probes\' labels, <prefix>_<n> (default WeatherProbe); probes with that prefix beyond those placed are removed.' },
+      ...PLAY_TEST_IN,
+    },
+    required: [],
+    outputProps: {
+      ...WEATHER_OUT,
+      painted: ROWS('Per mesh written: actor, component, vertices, verticesWithNoSite, maxSnowCm or maxWetness.'),
+      depthScaleCm: { type: 'number', description: 'The depth R = 255 stands for, cm.' },
+      probes: ROWS('With keepPlayTest: probe, on (the actor under it), location, covered, halfCm, siteExposure, predictedShare (of the flakes aimed at it that reach it), tolerance.'),
+      probeFlakesPerTick: { type: 'integer', description: 'Flakes each probe drops per tick.' },
+      ...PLAY_TEST_OUT,
+    },
+    outputRequired: ['sites'],
+    effect: 'write', latency: 'interactive', resources: 'medium', editorStates: ['edit'],
+    exampleInput: { action: 'compile_weather_surfaces', precipitation: 'snow', rateMmH: 3, hours: 4, windMs: { x: 2, y: 0 } },
+    exampleOutput: { success: true, message: 'Weather written to 12 surfaces over 8400 sites.', sites: 8400 },
+  }),
+  buildRecord({
+    parentTool: T, id: `${T}.audit_weather_surfaces`, action: 'audit_weather_surfaces', family: F,
+    topics: ['where snow falls', 'sky exposure', 'sky visibility', 'covered area', 'sheltered from rain', 'snow depth check', 'is this covered'],
+    summary: `Work out, changing nothing, where snow or rain reaches a level's static meshes and how much lies there. ${SUMMARY_MODEL} Reports each mesh's exposure and covered share, the snow volume laid, moved and lost, and the values at the points asked about. Refused: ACTOR_NOT_FOUND, NO_SURFACES, PIE_ACTIVE, EDITOR_NOT_READY.`,
+    whenToUse: ['Checking which surfaces are sheltered from snow or rain, or how deep snow would lie, before writing it.'],
+    whenNotToUse: ['Writing it to the meshes (compile_weather_surfaces).'],
+    inputProps: WEATHER_IN,
+    required: [],
+    outputProps: WEATHER_OUT, outputRequired: ['sites'],
+    effect: 'read', latency: 'interactive', resources: 'medium', editorStates: ['edit'],
+    exampleInput: { action: 'audit_weather_surfaces', precipitation: 'rain', points: [{ x: 0, y: 0, z: 0 }] },
+    exampleOutput: { success: true, message: 'Weather laid on 12 surfaces over 8400 sites (nothing written).', sites: 8400 },
+  }),
+];
