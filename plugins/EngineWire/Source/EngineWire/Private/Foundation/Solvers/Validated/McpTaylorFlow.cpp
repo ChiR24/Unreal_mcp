@@ -72,10 +72,33 @@ bool TryStep(const TArray<FTaylorModel>& Start, FOdeField Field, double H, int32
         }
         if (bInside)
         {
+            // the fixed point lies in the image, so the tighter D is a proved remainder too; and lying in P + D it
+            // lies in the image of that as well: a few more applications tighten D to near the operator's own fixed
+            // point (the remainder a step truly adds), instead of carrying the widened guess into the next step
+            for (int32 Refine = 0; Refine < 4; ++Refine)
+            {
+                TArray<FTaylorModel> Z;
+                for (int32 Index = 0; Index < P.Num(); ++Index)
+                {
+                    Z.Add(AddInterval(P[Index], D[Index]));
+                }
+                const TArray<FTaylorModel> R = Picard(Start, Z, Field, HalfStep, TimeVar, false);
+                bool bTighter = false;
+                for (int32 Index = 0; Index < P.Num(); ++Index)
+                {
+                    const FInterval Next = (R[Index] - P[Index]).Bound();
+                    const FInterval Both(FMath::Max(D[Index].Lo, Next.Lo), FMath::Min(D[Index].Hi, Next.Hi));
+                    bTighter = bTighter || Both.Width() < 0.9 * D[Index].Width();
+                    D[Index] = Both;
+                }
+                if (!bTighter)
+                {
+                    break;
+                }
+            }
             OutModels.Reset();
             for (int32 Index = 0; Index < P.Num(); ++Index)
             {
-                // the fixed point lies in the image, so the tighter D is a proved remainder too
                 OutModels.Add(AddInterval(P[Index], D[Index]));
             }
             return true;
@@ -86,7 +109,12 @@ bool TryStep(const TArray<FTaylorModel>& Start, FOdeField Field, double H, int32
             {
                 return false;
             }
-            J[Index] = Widen(Hull(J[Index], D[Index]), 2.0);
+            // widen only where the image left the guess: widening every state inflates the others' images too, and
+            // the inflated image would be carried on as the step's remainder
+            if (!J[Index].ContainsInterior(D[Index]))
+            {
+                J[Index] = Widen(Hull(J[Index], D[Index]), 2.0);
+            }
         }
     }
     return false;
