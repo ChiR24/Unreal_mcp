@@ -4,7 +4,7 @@
 
 # Action reference
 
-Catalog revision: `9a4aadd1fbbab191`
+Catalog revision: `ed86de1ce4c256a5`
 
 Both transports expose exactly ONE public MCP tool, `unreal`, with the four
 operations `search` / `describe` / `execute` / `configure`; an app signed in
@@ -15,7 +15,7 @@ never listed by `tools/list` and a direct `tools/call` on one returns a
 `DIRECT_TOOL_CALL_REMOVED` receipt rather than executing
 (`McpNativeGatewayDirectCallMigration.cpp`).
 
-The catalog declares 759 capabilities across
+The catalog declares 761 capabilities across
 23 internal parent tools.
 Every row is derived from the capability record that the gateway actually
 validates against, so `execute` cannot accept an action this table omits.
@@ -41,7 +41,7 @@ validates against, so `execute` cannot accept an action this table omits.
 
 | Parent tool | Capabilities | read | write | destructive | Domains |
 | --- | --- | --- | --- | --- | --- |
-| `animation_physics` | 83 | 26 | 54 | 3 | animation physics |
+| `animation_physics` | 85 | 27 | 55 | 3 | animation physics |
 | `build_environment` | 78 | 22 | 53 | 3 | environment |
 | `control_actor` | 38 | 10 | 25 | 3 | actor |
 | `control_editor` | 36 | 13 | 20 | 3 | editor |
@@ -67,7 +67,7 @@ validates against, so `execute` cannot accept an action this table omits.
 
 ## Capabilities requiring consent
 
-95 of 759 capabilities require consent.
+95 of 761 capabilities require consent.
 
 | Capability | Tool | Action | Effect | Consent |
 | --- | --- | --- | --- | --- |
@@ -178,6 +178,7 @@ validates against, so `execute` cannot accept an action this table omits.
 | `animation_physics.audit_flight` | `animation_physics` | `audit_flight` | read | read | none | `animation_physics.audit_flight` |
 | `animation_physics.audit_locomotion` | `animation_physics` | `audit_locomotion` | read | read | none | `animation_physics.audit_locomotion` |
 | `animation_physics.audit_orbits` | `animation_physics` | `audit_orbits` | read | read | none | `animation_physics.audit_orbits` |
+| `animation_physics.audit_physics_puzzle` | `animation_physics` | `audit_physics_puzzle` | read | read | none | `animation_physics.audit_physics_puzzle` |
 | `animation_physics.audit_skin_weights` | `animation_physics` | `audit_skin_weights` | read | read | none | `animation_physics.audit_skin_weights` |
 | `animation_physics.audit_vehicle` | `animation_physics` | `audit_vehicle` | read | read | none | `animation_physics.audit_vehicle` |
 | `animation_physics.audit_weather_surfaces` | `animation_physics` | `audit_weather_surfaces` | read | read | none | `animation_physics.audit_weather_surfaces` |
@@ -193,6 +194,7 @@ validates against, so `execute` cannot accept an action this table omits.
 | `animation_physics.compile_foot_lock` | `animation_physics` | `compile_foot_lock` | write | write | none | `animation_physics.compile_foot_lock` |
 | `animation_physics.compile_orbits` | `animation_physics` | `compile_orbits` | write | write | none | `animation_physics.compile_orbits` |
 | `animation_physics.compile_physics_animation` | `animation_physics` | `compile_physics_animation` | write | write | none | `animation_physics.compile_physics_animation` |
+| `animation_physics.compile_physics_puzzle` | `animation_physics` | `compile_physics_puzzle` | write | write | none | `animation_physics.compile_physics_puzzle` |
 | `animation_physics.compile_ragdoll` | `animation_physics` | `compile_ragdoll` | write | write | none | `animation_physics.compile_ragdoll` |
 | `animation_physics.compile_rig_profile` | `animation_physics` | `compile_rig_profile` | write | write | none | `animation_physics.compile_rig_profile` |
 | `animation_physics.compile_squash_stretch` | `animation_physics` | `compile_squash_stretch` | write | write | none | `animation_physics.compile_squash_stretch` |
