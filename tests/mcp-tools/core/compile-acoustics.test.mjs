@@ -56,6 +56,9 @@ const testCases = [
   { scenario: 'READ: the audit passes on what was placed', toolName: 'manage_audio', arguments: { action: 'audit_acoustics', ...BOX, cellSize: 20 }, expected: 'success', assertions: [
     { path: 'structuredContent.result.audit.verdict', equals: 'limited', label: 'no rule missed beyond the plate\'s reach' },
   ] },
+  { scenario: 'READ: the audit with its air, rays and rooms spelled out', toolName: 'manage_audio', arguments: { action: 'audit_acoustics', ...BOX, cellSize: 20, temperature: 20, humidity: 50, rays: 4000, imageOrder: 2, mergeRatio: 0.6, minRoomVolume: 4 }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.audit.verdict', equals: 'limited', label: 'as with the defaults' },
+  ] },
   { scenario: 'Setup: one room\'s volume taken away', toolName: 'control_actor', arguments: { action: 'delete', actorName: `${PREFIX}_Room1` }, expected: 'success' },
   { scenario: 'READ: the audit finds the uncovered room', toolName: 'manage_audio', arguments: { action: 'audit_acoustics', ...BOX, cellSize: 20 }, expected: 'success', assertions: [
     { path: 'structuredContent.result.audit.verdict', equals: 'fail', label: 'a rule missed' },

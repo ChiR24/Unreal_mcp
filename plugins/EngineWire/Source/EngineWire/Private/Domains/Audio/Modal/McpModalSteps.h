@@ -1,0 +1,73 @@
+// Copyright (c) 2025 EngineWire Contributors
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Dom/JsonObject.h"
+#include "Domains/Audio/Modal/McpModalFem.h"
+#include "Domains/Audio/Modal/McpModalGraph.h"
+#include "Domains/Audio/Modal/McpModalMeasure.h"
+#include "Domains/Audio/Modal/McpModalSynth.h"
+#include "Domains/Audio/Modal/McpModalVoxels.h"
+
+class UStaticMesh;
+class UWorld;
+
+// The steps of compile_impact_sound and audit_impact_sound: the request read, the modes solved and the bank made, the
+// sound judged, the reply.
+namespace McpModalSteps
+{
+constexpr double RenderRate = 48000.0;
+
+struct FInputs
+{
+    UStaticMesh* Mesh = nullptr;
+    FVector Scale = FVector::OneVector;
+    FTransform ToWorld = FTransform::Identity; // the actor's component, for a strike point given in the world
+    FString SourceName;
+    McpModalFem::FMaterial Material;
+    McpModalSynth::FStrike Strike;
+    int32 Modes = 24;
+    int32 Voxels = 3000;
+    double MaxSeconds = 4.0;
+    FString AssetPath;
+};
+
+struct FDerived
+{
+    McpModalVoxels::FShape Shape;
+    McpModalFem::FResult Fem;
+    McpModalSynth::FBank Bank;
+    double FemSeconds = 0.0;
+    double CoarseHz = 0.0;         // the first mode at the coarser voxels
+    double CoarseEdgeCm = 0.0;
+    double DiscretizationError = 1.0; // estimated relative error of the first mode (Richardson, second order); 1 until estimated
+};
+
+struct FJudged
+{
+    TArray<TSharedPtr<FJsonValue>> Rules;
+    int32 Failed = 0;
+    TArray<McpModalMeasure::FHeard> Heard;
+    double PeakDb = 0.0;
+};
+
+/** The request read: the mesh, its material, the strike and the budget. */
+bool ReadInputs(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FInputs& Out, FString& OutError, FString& OutCode);
+
+// The mesh's modes and the bank they make. The first mode is solved again on coarser voxels and the pair's
+// Richardson estimate (second order in the voxel edge) gives the solve's error; while it is over 2% the voxel budget
+// doubles (to 20000, while a solve takes under 15 s), each finer solve paired with the one before it.
+bool Derive(const FInputs& In, FDerived& Out, FString& OutError);
+
+#if MCP_HAS_MODAL_GRAPH
+// The rules: solve (the modes satisfy K phi = lambda M phi to 1e-4), discretization (the first mode's estimated
+// error under 2%, Richardson's estimate from two voxel sizes), modes (every resonator within 40 dB of the loudest is
+// heard), pitch (each within 0.5% of its mode, about a twelfth of a semitone), decay (T60 within 10%), balance (levels
+// re the loudest within 1.5 dB, for the modes within 40 dB of it), fit (the modes explain 99% of the sound's
+// energy after the strike: nothing else rings), headroom (peak between -12 and -1 dBFS).
+FJudged Judge(const FDerived& Derived, const TArray<float>& Samples);
+#endif
+
+/** The reply: what was solved and made, and the verdict when the sound was judged. */
+TSharedPtr<FJsonObject> Report(const FInputs& In, const FDerived& Derived, const FJudged* Judged);
+} // namespace McpModalSteps

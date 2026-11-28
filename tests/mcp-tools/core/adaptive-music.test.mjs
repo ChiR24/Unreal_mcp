@@ -95,6 +95,10 @@ const testCases = [
     { path: 'structuredContent.result.stems.0.loopBars', equals: 8, label: 'eight bars' },
     { path: 'structuredContent.result.stems.0.wholeFile', equals: true, label: 'each stem is whole bars and loops whole' },
   ] },
+  { scenario: 'READ: the tempo given and the bar spelled out', toolName: 'manage_audio', arguments: { action: 'analyze_music', stems: STEMS, bpm: BPM, beatsPerBar: 4 }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.tempo.bpm', gte: 111.99, label: 'the bar the loops keep at the given tempo' },
+    { path: 'structuredContent.result.tempo.bpm', lte: 112.01, label: 'to a hundredth' },
+  ] },
   { scenario: 'WRITE: the score as a MetaSound, model checked and played', toolName: 'manage_audio', arguments: { action: 'compile_adaptive_music', ...SCORE }, expected: 'success', timeoutMs: 180000, assertions: [
     { path: 'structuredContent.result.proof.modelCheck.verdict', equals: 'pass', label: 'every state reachable, every request lands at the next bar, the loops keep the clock' },
     { path: 'structuredContent.result.proof.render.verdict', equals: 'pass', label: 'played: each change on its bar, gains as modelled, the stems explain the output' },
@@ -103,6 +107,12 @@ const testCases = [
   ] },
   { scenario: 'READ: the audit passes for the same score', toolName: 'manage_audio', arguments: { action: 'audit_adaptive_music', ...SCORE }, expected: 'success', timeoutMs: 180000, assertions: [
     { path: 'structuredContent.result.audit.verdict', equals: 'pass', label: 'every rule holds' },
+  ] },
+  { scenario: 'READ: the audit passes with its defaults spelled out', toolName: 'manage_audio', arguments: { action: 'audit_adaptive_music', ...SCORE, initialState: 'Explore', crossfadeBeats: 1, beatsPerBar: 4, quantum: 'bar' }, expected: 'success', timeoutMs: 180000, assertions: [
+    { path: 'structuredContent.result.audit.verdict', equals: 'pass', label: 'the same score' },
+  ] },
+  { scenario: 'READ: the audit fails for two-bar phrases', toolName: 'manage_audio', arguments: { action: 'audit_adaptive_music', ...SCORE, quantum: 'phrase', phraseBars: 2 }, expected: 'success', timeoutMs: 180000, assertions: [
+    { path: 'structuredContent.result.audit.verdict', equals: 'fail', label: 'its clock ticks on every bar' },
   ] },
   { scenario: 'READ: the audit fails for other states', toolName: 'manage_audio', arguments: { action: 'audit_adaptive_music', ...SCORE, states: [STATES[0], STATES[1], { name: 'Combat', gains: [0, 1, 1] }] }, expected: 'success', timeoutMs: 180000, assertions: [
     { path: 'structuredContent.result.audit.modelCheck.verdict', equals: 'fail', label: 'Combat is not the mix it plays' },

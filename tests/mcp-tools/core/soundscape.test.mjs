@@ -89,7 +89,7 @@ const testCases = [
     { path: 'structuredContent.result.removed', gte: 2, label: 'the first compile\'s emitters removed' },
     { path: 'structuredContent.result.proof.verdict', equals: 'pass', label: 'and the proof holds' },
   ] },
-  { scenario: 'READ: the audit passes on what was placed, listeners and spots stood as the compile stood them', toolName: 'manage_audio', arguments: { action: 'audit_soundscape', ...SCAPE, listenerHeight: 170, listenerSpacing: 200, emitterHeight: 250 }, expected: 'success', timeoutMs: 120000, assertions: [
+  { scenario: 'READ: the audit passes on what was placed, listeners and spots stood as the compile stood them', toolName: 'manage_audio', arguments: { action: 'audit_soundscape', ...SCAPE, listenerHeight: 170, listenerSpacing: 200, emitterHeight: 250, mergeRatio: 0.6, minRoomVolume: 4 }, expected: 'success', timeoutMs: 120000, assertions: [
     { path: 'structuredContent.result.audit.verdict', equals: 'pass', label: 'every rule holds' },
   ] },
   { scenario: 'Setup: the hum\'s emitters taken away', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: 'EngineWireSoundscapeLayer:Hum' }, expected: 'success' },

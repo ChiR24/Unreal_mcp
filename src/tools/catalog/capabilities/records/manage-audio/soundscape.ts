@@ -6,6 +6,7 @@
  */
 import type { CapabilityRecordSource } from '../../model.js';
 import { buildCoreRecord } from '../core/builder.js';
+import { REGION_INPUTS } from './room-acoustics.js';
 
 const VECTOR = { type: 'object', additionalProperties: false, properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } }, required: ['x', 'y', 'z'] };
 const LAYER = {
@@ -35,6 +36,8 @@ const INPUT = {
   size: { ...VECTOR, description: 'The region\'s size, cm: the level part to fill, with air around it.' },
   yaw: { type: 'number', description: 'The region\'s yaw, degrees (default the walls\' own).' },
   cellSize: { type: 'number', description: 'Air cell, cm (default from the region\'s size).' },
+  mergeRatio: REGION_INPUTS.mergeRatio,
+  minRoomVolume: REGION_INPUTS.minRoomVolume,
   layers: { type: 'array', items: LAYER, description: 'The ambience layers (up to 16).' },
   voiceBudget: { type: 'number', description: 'Most emitters within reach of any listener (default 6).' },
   listenerHeight: { type: 'number', description: 'Ear height over the floor, cm (default 170).' },

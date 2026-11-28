@@ -27,6 +27,9 @@ const testCases = [
   { scenario: 'READ: the audit passes for the plank as wood', toolName: 'manage_audio', arguments: { action: 'audit_impact_sound', ...STRUCK, assetPath: SOUND }, expected: 'success', assertions: [
     { path: 'structuredContent.result.audit.verdict', equals: 'pass', label: 'every rule holds' },
   ] },
+  { scenario: 'READ: the audit passes with wood given as its own material, a hard strike straight down', toolName: 'manage_audio', arguments: { action: 'audit_impact_sound', actorName: PLANK, strikeAt: STRUCK.strikeAt, modes: STRUCK.modes, customMaterial: { name: 'wood', youngPa: 10e9, poisson: 0.3, densityKgM3: 700, lossFactor: 0.01 }, strikeDirection: { x: 0, y: 0, z: -1 }, contactMs: 0.5, assetPath: SOUND }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.audit.verdict', equals: 'pass', label: 'the same solid, the same strike' },
+  ] },
   { scenario: 'READ: the audit fails for the plank as plywood', toolName: 'manage_audio', arguments: { action: 'audit_impact_sound', ...STRUCK, material: 'plywood', assetPath: SOUND }, expected: 'success', assertions: [
     { path: 'structuredContent.result.audit.verdict', equals: 'fail', label: 'other modes' },
   ] },
