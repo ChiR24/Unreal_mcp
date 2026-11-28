@@ -1,0 +1,107 @@
+#!/usr/bin/env node
+/**
+ * compile_vehicle and audit_vehicle on a Chaos wheeled vehicle built from EngineWire's own tools (the car of vehicle.test.mjs: 1200 kg, a
+ * 260 cm wheelbase, 170 cm track, configure_vehicle's default wheels) on a floor of the engine's default physical
+ * material. In the editor: the car as Chaos would run it (mass, wheel positions, loads from statics summing to its
+ * weight, the ground's friction 0.7), the linear handling and grip limit at each speed, and Chaos's per-step stopping
+ * cap below about 50 km/h at 60 fps, gone at 240 fps. compile_vehicle tunes it to understeer 1.5 deg/g at 80 km/h with
+ * the front reaching its grip first, on tuned child wheel Blueprints read back by the audit and reused by a second compile. With more grip at the rear (so the front reaches its grip first and
+ * the rear stays below its own), the spin proof at 80 km/h (Chaos's speed curve cutting the lock): no held steering input spins it, for all time. In Play, once the car has settled, the
+ * spring forces come from Chaos's own wheel states: less than the weight's share, since Chaos's spring force is its rate
+ * times compression while its PBD suspension constraint carries the rest, so the grip limit drops. A missing actor and an actor that is no vehicle are refused.
+ */
+
+import { runToolTests } from '../../test-runner.mjs';
+
+const ts = Date.now();
+const DIR = `/Game/VehicleAudit_${ts}`;
+const CAR = `AuditCar_${ts}`;
+const BODY = `AuditBody_${ts}`;
+const FLOOR = `AuditFloor_${ts}`;
+const R = 'structuredContent.result';
+const WHEELS = { WheelFL: [130, -85, -10], WheelFR: [130, 85, -10], WheelRL: [-130, -85, -10], WheelRR: [-130, 85, -10] };
+
+const testCases = [
+  { scenario: 'Setup: a floor', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: FLOOR, location: { x: 0, y: 30000, z: -50 }, scale: [40, 40, 1] }, expected: 'success' },
+  { scenario: 'Setup: a box body', toolName: 'manage_geometry', arguments: { action: 'create_primitive', primitive: 'box', name: BODY, location: { x: 0, y: 30000, z: 0 }, dimensions: { x: 400, y: 180, z: 60 } }, expected: 'success' },
+  { scenario: 'Setup: baked to a static mesh', toolName: 'manage_geometry', arguments: { action: 'convert_to_static_mesh', actorName: BODY, outputPath: `${DIR}/SM_Body`, collision: 'box' }, expected: 'success' },
+  { scenario: 'Setup: a skeleton', toolName: 'animation_physics', arguments: { action: 'create_skeleton', path: `${DIR}/SK_Car`, rootBoneName: 'Root' }, expected: 'success' },
+  ...Object.entries(WHEELS).map(([bone, at]) => ({ scenario: `Setup: wheel bone ${bone}`, toolName: 'animation_physics', arguments: { action: 'edit_skeleton', edit: 'add_bone', skeletonPath: `${DIR}/SK_Car`, boneName: bone, parentBoneName: 'Root', location: at }, expected: 'success' })),
+  { scenario: 'Setup: the body skinned to it', toolName: 'animation_physics', arguments: { action: 'skin_mesh_to_skeleton', staticMeshPath: `${DIR}/SM_Body`, skeletonPath: `${DIR}/SK_Car`, outputPath: `${DIR}/SKM_Car` }, expected: 'success' },
+  { scenario: 'Setup: a physics asset', toolName: 'animation_physics', arguments: { action: 'edit_physics_asset', edit: 'create', skeletalMeshPath: `${DIR}/SKM_Car`, outputPath: `${DIR}/PA_Car`, assignToMesh: true, geomType: 'box' }, expected: 'success' },
+  { scenario: 'Setup: its chassis box', toolName: 'animation_physics', arguments: { action: 'edit_physics_asset', edit: 'add_body', physicsAssetPath: `${DIR}/PA_Car`, boneName: 'Root', bodyType: 'box', width: 400, depth: 180, height: 60 }, expected: 'success' },
+  { scenario: 'Setup: a vehicle pawn Blueprint', toolName: 'manage_blueprint', arguments: { action: 'create', name: 'BP_Car', savePath: DIR, parentClass: '/Script/ChaosVehicles.WheeledVehiclePawn' }, expected: 'success' },
+  { scenario: 'Setup: placed', toolName: 'control_actor', arguments: { action: 'spawn', spawnKind: 'blueprint', blueprintPath: `${DIR}/BP_Car`, actorName: CAR, location: { x: 0, y: 30000, z: 100 } }, expected: 'success' },
+  { scenario: 'Setup: with the car mesh', toolName: 'inspect', arguments: { action: 'set_component_property', actorName: CAR, componentName: 'VehicleMesh', properties: { SkeletalMeshAsset: `${DIR}/SKM_Car.SKM_Car` } }, expected: 'success' },
+  { scenario: 'ACTION: a dotted propertyPath alone sets one property', toolName: 'inspect', arguments: { action: 'set_component_property', actorName: CAR, componentName: 'VehicleMesh', propertyPath: 'BodyInstance.bSimulatePhysics', value: true }, expected: 'success' },
+
+  { scenario: 'Setup: four wheels', toolName: 'animation_physics', arguments: { action: 'configure_vehicle', actorName: CAR, mass: 1200, wheelClassPath: `${DIR}/Wheels`, wheels: Object.keys(WHEELS).map(boneName => ({ boneName })) }, expected: 'success' },
+
+  { scenario: 'AUDIT: the car as Chaos runs it, in the editor', toolName: 'animation_physics', arguments: { action: 'audit_vehicle', actorName: CAR, speedsKmh: [30, 80] }, expected: 'success', timeoutMs: 60000, assertions: [
+    { path: `${R}.world`, equals: 'editor', label: 'read in the editor' },
+    { path: `${R}.car.massKg`, equals: 1200, label: 'its mass' },
+    { path: `${R}.car.wheelbaseCm`, approximately: 260, tolerance: 1, label: 'the wheelbase from the wheel bones' },
+    { path: `${R}.car.wheels`, length: 4, label: 'four wheels' },
+    { path: `${R}.car.wheels.0.axle`, equals: 'front', label: 'the front axle' },
+    { path: `${R}.car.wheels.0.maxSteerDeg`, equals: 40, label: 'steering 40 degrees' },
+    { path: `${R}.car.wheels.2.maxSteerDeg`, equals: 0, label: 'the rear does not steer' },
+    { path: `${R}.car.surfaceFriction`, equals: 0.7, label: 'the default physical material under the wheels' },
+    { path: `${R}.car.loads`, equals: 'statics', label: 'loads from statics' },
+    { path: `${R}.speeds`, length: 2, label: 'both speeds judged' },
+    { path: `${R}.speeds.1.stable`, equals: true, label: 'stable at 80 km/h' },
+    { path: `${R}.speeds.1.limitG`, approximately: 1.4, tolerance: 0.01, label: 'the grip limit: friction 0.7 times the tyres\' 2' },
+    { path: `${R}.speeds.1.balance`, equals: 'neutral', label: 'equal tyres, the centre of mass between the axles: neutral' },
+    { path: `${R}.speeds.0.stoppingCapped`, equals: true, label: 'at 30 km/h the stopping cap sets the force' },
+    { path: `${R}.speeds.1.stoppingCapped`, equals: false, label: 'at 80 km/h the tyre does' },
+    { path: `${R}.car.stoppingCapKmh`, approximately: 55, tolerance: 25, label: 'the cap between' },
+    { path: `${R}.notes`, includesObject: { check: 'frame_rate' }, label: 'the frame-rate note' },
+    { path: `${R}.notes`, includesObject: { check: 'loads' }, label: 'statics are an upper estimate of Chaos\'s spring forces' }] },
+  { scenario: 'AUDIT: at 240 fps the cap is below both speeds', toolName: 'animation_physics', arguments: { action: 'audit_vehicle', actorName: CAR, speedsKmh: [30, 80], physicsFps: 240 }, expected: 'success', timeoutMs: 60000, assertions: [
+    { path: `${R}.car.physicsStepSeconds`, approximately: 0.00415, tolerance: 5e-05, label: 'a quarter of the step' },
+    { path: `${R}.speeds.0.stoppingCapped`, equals: false, label: 'no longer capped at 30 km/h' }] },
+  { scenario: 'AUDIT: a given surface friction', toolName: 'animation_physics', arguments: { action: 'audit_vehicle', actorName: CAR, speedsKmh: [80], surfaceFriction: 0.35 }, expected: 'success', timeoutMs: 60000, assertions: [
+    { path: `${R}.car.surfaceFriction`, equals: 0.35, label: 'the friction given' },
+    { path: `${R}.speeds.0.limitG`, approximately: 0.7, tolerance: 0.01, label: 'the grip limit is the surface friction times the tyres\' 2' }] },
+  { scenario: 'COMPILE: tuned to understeer 1.5 deg/g at 80 km/h', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: CAR, understeerDegPerG: 1.5, speedKmh: 80, wheelClassPath: `${DIR}/Tuned` }, expected: 'success', timeoutMs: 60000, assertions: [
+    { path: `${R}.proof.speeds.0.understeerDegPerG`, approximately: 1.5, tolerance: 0.01, label: 'the gradient reached, read back from the wheels written' },
+    { path: `${R}.proof.speeds.0.balance`, equals: 'understeer', label: 'an understeering car' },
+    { path: `${R}.proof.speeds.0.firstToClip`, equals: 'front', label: 'the front reaches its grip first' },
+    { path: `${R}.tuning.rearFrictionScale`, approximately: 1.1, tolerance: 0.001, label: 'the rear grip raised by the margin' },
+    { path: `${R}.tuning.frontStiffnessScale`, lte: 1, label: 'less front stiffness' },
+    { path: `${R}.wheels`, length: 4, label: 'four wheels' },
+    { path: `${R}.wheels.0.wheelClass`, includes: `${DIR}/Tuned/BPW_R32_W20_G2_Steer40_C`, label: 'a tuned child of the steering wheel' },
+    { path: `${R}.wheels.0.wheelClassCreated`, equals: true, label: 'made' },
+    { path: `${R}.wheels.1.wheelClassCreated`, equals: false, label: 'and reused by the other front wheel' }] },
+  { scenario: 'AUDIT: the tuned car reads the same', toolName: 'animation_physics', arguments: { action: 'audit_vehicle', actorName: CAR, speedsKmh: [80] }, expected: 'success', timeoutMs: 60000, assertions: [
+    { path: `${R}.speeds.0.understeerDegPerG`, approximately: 1.5, tolerance: 0.01, label: 'still 1.5 deg/g' },
+    { path: `${R}.car.wheels.0.wheelClass`, includes: `${DIR}/Tuned/`, label: 'on the tuned wheels' }] },
+  { scenario: 'COMPILE: again, to the same target, reuses the tuned wheels', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: CAR, understeerDegPerG: 1.5, speedKmh: 80, rearMarginPct: 0, wheelClassPath: `${DIR}/Tuned` }, expected: 'success', timeoutMs: 60000, assertions: [
+    { path: `${R}.tuning.frontStiffnessScale`, approximately: 1, tolerance: 0.002, label: 'nothing left to change' },
+    { path: `${R}.wheels.0.wheelClassCreated`, equals: false, label: 'the same wheel, not a tuning of a tuning' }] },
+  { scenario: 'ERROR: oversteer past its critical speed cannot be tuned', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: CAR, understeerDegPerG: -5, speedKmh: 80 }, expected: 'error|NO_TUNING' },
+  { scenario: 'Setup: more grip at the rear, so the car understeers at its limit', toolName: 'animation_physics', arguments: { action: 'configure_vehicle', actorName: CAR, wheelClassPath: `${DIR}/Wheels`, wheels: [{ boneName: 'WheelFL', steering: true }, { boneName: 'WheelFR', steering: true }, { boneName: 'WheelRL', friction: 3, drive: true }, { boneName: 'WheelRR', friction: 3, drive: true }] }, expected: 'success' },
+  { scenario: 'PROVE: no held steering input up to a tenth of full lock spins it at 80 km/h', toolName: 'animation_physics', arguments: { action: 'audit_vehicle', actorName: CAR, speedsKmh: [80], proveKmh: 80, steerMax: 0.1, sideSlipMaxDeg: 10, proofSeconds: 900 }, expected: 'success', timeoutMs: 1200000, assertions: [
+    { path: `${R}.spin.verdict`, equals: 'proved', label: 'proved for all time' },
+    { path: `${R}.spin.provedSideSlipDeg`, lte: 10, label: 'inside the bound' },
+    { path: `${R}.spin.unprovedBoxes`, equals: 0, label: 'every input box' }] },
+  { scenario: 'ERROR: no such actor', toolName: 'animation_physics', arguments: { action: 'audit_vehicle', actorName: `NoCar_${ts}` }, expected: 'error|ACTOR_NOT_FOUND' },
+  { scenario: 'ERROR: an actor that is no vehicle', toolName: 'animation_physics', arguments: { action: 'audit_vehicle', actorName: FLOOR }, expected: 'error|NOT_A_VEHICLE' },
+
+  { scenario: 'Setup: start Play', toolName: 'control_editor', arguments: { action: 'play' }, expected: 'success', timeoutMs: 30000 },
+  { scenario: 'AUDIT: in Play, the springs measured once the car settles', toolName: 'animation_physics', arguments: { action: 'audit_vehicle', actorName: CAR, speedsKmh: [80] }, expected: 'success', timeoutMs: 300000, repeatWhile: { path: `${R}.car.loads`, equals: 'statics', pollMs: 3000 }, assertions: [
+    { path: `${R}.world`, equals: 'play', label: 'read in Play' },
+    { path: `${R}.car.loads`, equals: 'measured in Play', label: 'from Chaos\'s wheel states' },
+    { path: `${R}.car.wheels.0.staticLoadN`, gte: 500, label: 'a spring force read' },
+    { path: `${R}.car.wheels.0.staticLoadN`, lte: 2940, label: 'no more than the wheel\'s share of the weight (Chaos\'s PBD suspension carries the rest)' },
+    { path: `${R}.speeds.0.limitG`, lte: 1.39, label: 'so less grip than statics give' },
+    { path: `${R}.speeds.0.stable`, equals: true, label: 'still stable' }] },
+  { scenario: 'ERROR: compiling during Play', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: CAR, understeerDegPerG: 1 }, expected: 'error|EDITOR_STATE_MISMATCH' },
+  { scenario: 'Cleanup: stop Play', toolName: 'control_editor', arguments: { action: 'stop' }, expected: 'success' },
+
+  { scenario: 'Cleanup: the car', toolName: 'control_actor', arguments: { action: 'delete', actorName: CAR }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the body', toolName: 'control_actor', arguments: { action: 'delete', actorName: BODY }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the floor', toolName: 'control_actor', arguments: { action: 'delete', actorName: FLOOR }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', path: DIR, force: true }, expected: 'success|not found' },
+];
+
+await runToolTests('vehicle-audit', testCases, { absentOn: ['FEATURE_UNAVAILABLE'] });

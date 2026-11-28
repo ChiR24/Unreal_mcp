@@ -4,7 +4,7 @@
 
 # Action reference
 
-Catalog revision: `5c643e6e0e2c6503`
+Catalog revision: `50e2691ec0c0fea3`
 
 Both transports expose exactly ONE public MCP tool, `unreal`, with the four
 operations `search` / `describe` / `execute` / `configure`; an app signed in
@@ -15,7 +15,7 @@ never listed by `tools/list` and a direct `tools/call` on one returns a
 `DIRECT_TOOL_CALL_REMOVED` receipt rather than executing
 (`McpNativeGatewayDirectCallMigration.cpp`).
 
-The catalog declares 753 capabilities across
+The catalog declares 755 capabilities across
 23 internal parent tools.
 Every row is derived from the capability record that the gateway actually
 validates against, so `execute` cannot accept an action this table omits.
@@ -41,7 +41,7 @@ validates against, so `execute` cannot accept an action this table omits.
 
 | Parent tool | Capabilities | read | write | destructive | Domains |
 | --- | --- | --- | --- | --- | --- |
-| `animation_physics` | 77 | 23 | 51 | 3 | animation physics |
+| `animation_physics` | 79 | 24 | 52 | 3 | animation physics |
 | `build_environment` | 78 | 22 | 53 | 3 | environment |
 | `control_actor` | 38 | 10 | 25 | 3 | actor |
 | `control_editor` | 36 | 13 | 20 | 3 | editor |
@@ -67,7 +67,7 @@ validates against, so `execute` cannot accept an action this table omits.
 
 ## Capabilities requiring consent
 
-95 of 753 capabilities require consent.
+95 of 755 capabilities require consent.
 
 | Capability | Tool | Action | Effect | Consent |
 | --- | --- | --- | --- | --- |
@@ -178,6 +178,7 @@ validates against, so `execute` cannot accept an action this table omits.
 | `animation_physics.audit_locomotion` | `animation_physics` | `audit_locomotion` | read | read | none | `animation_physics.audit_locomotion` |
 | `animation_physics.audit_orbits` | `animation_physics` | `audit_orbits` | read | read | none | `animation_physics.audit_orbits` |
 | `animation_physics.audit_skin_weights` | `animation_physics` | `audit_skin_weights` | read | read | none | `animation_physics.audit_skin_weights` |
+| `animation_physics.audit_vehicle` | `animation_physics` | `audit_vehicle` | read | read | none | `animation_physics.audit_vehicle` |
 | `animation_physics.auto_blend_space` | `animation_physics` | `auto_blend_space` | write | write | none | `animation_physics.auto_blend_space` |
 | `animation_physics.bake_facial_layers` | `animation_physics` | `bake_facial_layers` | write | write | none | `animation_physics.bake_facial_layers` |
 | `animation_physics.bind_cloth_to_skeletal_mesh` | `animation_physics` | `bind_cloth_to_skeletal_mesh` | write | write | none | `animation_physics.bind_cloth_to_skeletal_mesh` `animation_physics.assign_cloth_asset_to_mesh` |
@@ -193,6 +194,7 @@ validates against, so `execute` cannot accept an action this table omits.
 | `animation_physics.compile_rig_profile` | `animation_physics` | `compile_rig_profile` | write | write | none | `animation_physics.compile_rig_profile` |
 | `animation_physics.compile_squash_stretch` | `animation_physics` | `compile_squash_stretch` | write | write | none | `animation_physics.compile_squash_stretch` |
 | `animation_physics.compile_stylized_rig` | `animation_physics` | `compile_stylized_rig` | write | write | none | `animation_physics.compile_stylized_rig` |
+| `animation_physics.compile_vehicle` | `animation_physics` | `compile_vehicle` | write | write | none | `animation_physics.compile_vehicle` |
 | `animation_physics.configure_anim_graph_node` | `animation_physics` | `add_layered_blend_per_bone` | write | write | none | `animation_physics.configure_anim_graph_node` `animation_physics.add_layered_blend_per_bone` `animation_physics.set_anim_graph_node_value` |
 | `animation_physics.configure_socket` | `animation_physics` | `configure_socket` | write | write | none | `animation_physics.configure_socket` `animation_physics.add_socket` `animation_physics.create_socket` `animation_physics.modify_socket` |
 | `animation_physics.configure_vehicle` | `animation_physics` | `configure_vehicle` | write | write | none | `animation_physics.configure_vehicle` |

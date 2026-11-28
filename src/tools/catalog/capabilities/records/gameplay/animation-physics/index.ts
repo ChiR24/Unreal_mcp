@@ -24,6 +24,7 @@ import { STYLIZED_RIG_RECORDS } from './stylized-rig.data.js';
 import { METAHUMAN_RIG_RECORDS } from './metahuman-rig.data.js';
 import { FLIGHT_RECORDS } from './simulation/flight.data.js';
 import { ORBIT_RECORDS } from './simulation/orbits.data.js';
+import { VEHICLE_RECORDS } from './simulation/vehicle.data.js';
 import { applyFolds } from '../../shared/fold.js';
 import { ANIMATION_PHYSICS_FOLDS } from '../../folds/animation-physics.folds.js';
 
@@ -48,6 +49,7 @@ export const ANIMATION_PHYSICS_UNFOLDED_SOURCES: readonly CapabilityRecordSource
   ...METAHUMAN_RIG_RECORDS,
   ...ORBIT_RECORDS,
   ...FLIGHT_RECORDS,
+  ...VEHICLE_RECORDS,
 ];
 
 export const ANIMATION_PHYSICS_SOURCES: readonly CapabilityRecordSource[] = applyFolds(ANIMATION_PHYSICS_UNFOLDED_SOURCES, ANIMATION_PHYSICS_FOLDS, 'animation_physics');

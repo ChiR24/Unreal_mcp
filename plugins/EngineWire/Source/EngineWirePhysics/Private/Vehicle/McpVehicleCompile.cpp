@@ -1,0 +1,230 @@
+// Copyright (c) 2025 EngineWire Contributors
+//
+// animation_physics compile_vehicle: a placed Chaos wheeled vehicle tuned to an understeer gradient at a speed and a
+// grip limit the front axle reaches first (McpVehicleTune.h). Chaos keeps a wheel's cornering stiffness and friction
+// on its wheel class, which other vehicles may share, so each tuned wheel gets a child Blueprint of its own class
+// (BPW_..._C<stiffness>_F<friction>, every other setting inherited), made once and reused, and the vehicle's wheel
+// setups are pointed at them. The tuned car is then read back from what was written and judged by audit_vehicle's
+// rules, with the spin proof when proveKmh is given.
+
+#include "Vehicle/McpVehicleAudit.h"
+#include "Vehicle/McpVehicleTune.h"
+
+#include "AssetRegistry/AssetRegistryModule.h"
+#include "Editor.h"
+#include "Engine/Blueprint.h"
+#include "EngineWireSubsystem.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
+#include "Foundation/BridgeHelpers/Responses/McpFindings.h"
+#include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
+#include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
+#include "Foundation/McpScopedEditorTransaction.h"
+#include "GameFramework/Actor.h"
+#include "Misc/PackageName.h"
+#include "Safety/McpSafeOperationsAssetSave.h"
+
+namespace McpVehicle
+{
+namespace
+{
+/** A tuned value at the precision its class name carries, so a class reused by name holds exactly the value asked. */
+double NamePrecision(double Value)
+{
+    return McpFindings::Round(Value, Value >= 100.0 ? 1.0 : 0.001);
+}
+
+FString NameNumber(double Value)
+{
+    return FString::SanitizeFloat(NamePrecision(Value), 0).Replace(TEXT("."), TEXT("p"));
+}
+
+void SetNumber(UObject& Object, const TCHAR* Name, double Value)
+{
+    if (const FNumericProperty* Field = CastField<FNumericProperty>(Object.GetClass()->FindPropertyByName(Name)))
+    {
+        Field->SetFloatingPointPropertyValue(Field->ContainerPtrToValuePtr<void>(&Object), Value);
+    }
+}
+
+/** Whether Name ends in a tuning's _C<stiffness>_F<friction>. */
+bool IsTunedName(const FString& Name)
+{
+    const int32 At = Name.Find(TEXT("_C"), ESearchCase::CaseSensitive, ESearchDir::FromEnd);
+    const int32 F = Name.Find(TEXT("_F"), ESearchCase::CaseSensitive, ESearchDir::FromEnd);
+    if (At == INDEX_NONE || F <= At + 2 || F + 2 >= Name.Len())
+    {
+        return false;
+    }
+    for (int32 I = At + 2; I < Name.Len(); ++I)
+    {
+        if (I != F && I != F + 1 && !FChar::IsDigit(Name[I]) && Name[I] != TEXT('p'))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+/** The child of Parent with Stiffness and Friction on its defaults, in Folder: the one already there, else a new one.
+ *  A Parent that is itself a tuned wheel gives way to the class it was tuned from. */
+UClass* TunedWheel(UClass& InParent, const FString& Folder, double Stiffness, double Friction, bool& bOutMade, FString& Why)
+{
+    FString Base = InParent.GetName();
+    Base.RemoveFromEnd(TEXT("_C"));
+    UClass* ParentPtr = &InParent;
+    if (IsTunedName(Base) && InParent.GetSuperClass())
+    {
+        ParentPtr = InParent.GetSuperClass();
+        Base = ParentPtr->GetName();
+        Base.RemoveFromEnd(TEXT("_C"));
+    }
+    UClass& Parent = *ParentPtr;
+    const FString Name = FString::Printf(TEXT("%s_C%s_F%s"), *Base, *NameNumber(Stiffness), *NameNumber(Friction));
+    const FString PackagePath = Folder / Name;
+    UBlueprint* Blueprint = LoadObject<UBlueprint>(nullptr, *(PackagePath + TEXT(".") + Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
+    bOutMade = Blueprint == nullptr;
+    if (!Blueprint)
+    {
+        FString Code;
+        UPackage* Package = McpCreatePackageForNewAsset(PackagePath, Why, Code);
+        Blueprint = Package ? McpNewBlueprint(Package, *Name, &Parent) : nullptr;
+        if (Blueprint)
+        {
+            FAssetRegistryModule::AssetCreated(Blueprint);
+        }
+    }
+    if (!Blueprint || !Blueprint->GeneratedClass || !Blueprint->GeneratedClass->IsChildOf(&Parent))
+    {
+        Why = Why.IsEmpty() ? FString::Printf(TEXT("%s is not a wheel Blueprint made from %s."), *PackagePath, *Parent.GetPathName()) : Why;
+        return nullptr;
+    }
+    UObject* Defaults = Blueprint->GeneratedClass->GetDefaultObject();
+    Defaults->Modify();
+    SetNumber(*Defaults, TEXT("CorneringStiffness"), Stiffness);
+    SetNumber(*Defaults, TEXT("FrictionForceMultiplier"), Friction);
+    Blueprint->MarkPackageDirty();
+    McpSafeOperations::McpSafeAssetSave(Blueprint);
+    return Blueprint->GeneratedClass;
+}
+
+/** Points wheel setup Index of Movement at Class. */
+void SetWheelClass(UActorComponent& Movement, int32 Index, UClass* Class)
+{
+    const FArrayProperty* Setups = CastField<FArrayProperty>(Movement.GetClass()->FindPropertyByName(TEXT("WheelSetups")));
+    const FStructProperty* SetupType = Setups ? CastField<FStructProperty>(Setups->Inner) : nullptr;
+    const FClassProperty* ClassField = SetupType ? CastField<FClassProperty>(SetupType->Struct->FindPropertyByName(TEXT("WheelClass"))) : nullptr;
+    if (!ClassField)
+    {
+        return;
+    }
+    FScriptArrayHelper Wheels(Setups, Setups->ContainerPtrToValuePtr<void>(&Movement));
+    if (Index < Wheels.Num())
+    {
+        ClassField->SetObjectPropertyValue_InContainer(Wheels.GetRawPtr(Index), Class);
+    }
+}
+
+bool ReadPlaced(AActor& Actor, const TSharedPtr<FJsonObject>& Payload, FCar& Car, bool& bAsync, FString& Why, FString& Code)
+{
+    if (!ReadCar(Actor, PhysicsStep(GetJsonNumberField(Payload, TEXT("physicsFps"), 60.0), bAsync), 1.0, Car, Why, Code))
+    {
+        return false;
+    }
+    Car.Model.Surface = Payload->HasTypedField<EJson::Number>(TEXT("surfaceFriction")) ? GetJsonNumberField(Payload, TEXT("surfaceFriction"), 1.0) : GroundFriction(Actor, Car);
+    return true;
+}
+} // namespace
+
+bool HandleCompileVehicle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
+{
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
+    const FString Name = GetJsonStringField(Payload, TEXT("actorName"));
+    if (!World || (GEditor && GEditor->PlayWorld) || Name.IsEmpty() || !Payload->HasTypedField<EJson::Number>(TEXT("understeerDegPerG")))
+    {
+        Bridge.SendAutomationError(Socket, RequestId, !World ? TEXT("No editor world.") : GEditor && GEditor->PlayWorld ? TEXT("compile_vehicle writes wheel Blueprints: stop Play first.") : TEXT("actorName and understeerDegPerG are needed."),
+                                   !World ? TEXT("EDITOR_NOT_READY") : GEditor && GEditor->PlayWorld ? TEXT("PIE_ACTIVE") : TEXT("INVALID_ARGUMENT"));
+        return true;
+    }
+    AActor* Actor = FindActorByNameInWorldForMcp(World, Name, true);
+    FCar Car;
+    bool bAsync = false;
+    FString Why, Code;
+    if (!Actor || !ReadPlaced(*Actor, Payload, Car, bAsync, Why, Code))
+    {
+        Bridge.SendAutomationError(Socket, RequestId, Actor ? Why : FString::Printf(TEXT("No actor %s in the level."), *Name), Actor ? Code : TEXT("ACTOR_NOT_FOUND"));
+        return true;
+    }
+    FTuneTargets Targets;
+    Targets.Speed = FMath::Max(1.0, GetJsonNumberField(Payload, TEXT("speedKmh"), 80.0)) * 100000.0 / 3600.0;
+    Targets.UndersteerDegPerG = GetJsonNumberField(Payload, TEXT("understeerDegPerG"), 1.0);
+    Targets.LimitG = FMath::Max(0.0, GetJsonNumberField(Payload, TEXT("limitG"), 0.0));
+    Targets.RearMargin = FMath::Clamp(GetJsonNumberField(Payload, TEXT("rearMarginPct"), 10.0), 0.0, 100.0) / 100.0;
+    const FTuning Tuning = TuneCar(Car, Targets);
+    if (!Tuning.bOk)
+    {
+        Bridge.SendAutomationError(Socket, RequestId, Tuning.Why, TEXT("NO_TUNING"));
+        return true;
+    }
+    const FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Vehicle")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
+    Car.Movement->Modify();
+    TArray<TSharedPtr<FJsonValue>> Wheels;
+    for (int32 I = 0; I < Car.Model.Wheels.Num(); ++I)
+    {
+        const FWheel& W = Car.Model.Wheels[I];
+        UClass* Parent = LoadObject<UClass>(nullptr, *Car.WheelClasses[I]);
+        const double Stiffness = NamePrecision(W.Stiffness * 1e-4 * (W.Axle == 0 ? Tuning.FrontStiffness : Tuning.RearStiffness));
+        const double Friction = NamePrecision(W.Friction * (W.Axle == 0 ? Tuning.FrontFriction : Tuning.RearFriction));
+        const FString Folder = Payload->HasTypedField<EJson::String>(TEXT("wheelClassPath")) ? Payload->GetStringField(TEXT("wheelClassPath"))
+                                                                                             : FPackageName::GetLongPackagePath(Parent ? Parent->GetOutermost()->GetName() : TEXT("/Game/Vehicles/Wheels"));
+        bool bMade = false;
+        UClass* Class = Parent ? TunedWheel(*Parent, Folder, Stiffness, Friction, bMade, Why) : nullptr;
+        if (!Class)
+        {
+            Bridge.SendAutomationError(Socket, RequestId, Parent ? Why : FString::Printf(TEXT("Wheel %d's class %s did not load."), I, *Car.WheelClasses[I]), TEXT("CREATE_FAILED"));
+            return true;
+        }
+        SetWheelClass(*Car.Movement, I, Class);
+        const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
+        Row->SetStringField(TEXT("bone"), W.Bone.ToString());
+        Row->SetStringField(TEXT("wheelClass"), Class->GetPathName());
+        Row->SetBoolField(TEXT("wheelClassCreated"), bMade);
+        Row->SetNumberField(TEXT("corneringStiffness"), Stiffness);
+        Row->SetNumberField(TEXT("frictionForceMultiplier"), Friction);
+        Wheels.Add(MakeShared<FJsonValueObject>(Row));
+    }
+    Car.Movement->PostEditChange();
+    // judged on what was written: the car read back from its new wheel classes
+    FCar Written;
+    if (!ReadPlaced(*Actor, Payload, Written, bAsync, Why, Code))
+    {
+        Bridge.SendAutomationError(Socket, RequestId, Why, Code);
+        return true;
+    }
+    FAuditOptions Options;
+    Options.bAsyncPhysics = bAsync;
+    Options.SpeedsKmh = {Targets.Speed * 0.036};
+    Options.ProveKmh = FMath::Max(0.0, GetJsonNumberField(Payload, TEXT("proveKmh"), 0.0));
+    Options.ProofSeconds = FMath::Clamp(GetJsonNumberField(Payload, TEXT("proofSeconds"), 300.0), 1.0, 3600.0);
+    Options.SteerMax = FMath::Clamp(GetJsonNumberField(Payload, TEXT("steerMax"), 1.0), 0.01, 1.0);
+    const TSharedPtr<FJsonObject> Report = MakeShared<FJsonObject>();
+    const TSharedPtr<FJsonObject> Proof = AuditCar(Written, Options);
+    const TSharedPtr<FJsonObject> Tuned = MakeShared<FJsonObject>();
+    Tuned->SetNumberField(TEXT("frontStiffnessScale"), McpFindings::Round(Tuning.FrontStiffness, 1e-4));
+    Tuned->SetNumberField(TEXT("rearStiffnessScale"), McpFindings::Round(Tuning.RearStiffness, 1e-4));
+    Tuned->SetNumberField(TEXT("frontFrictionScale"), McpFindings::Round(Tuning.FrontFriction, 1e-4));
+    Tuned->SetNumberField(TEXT("rearFrictionScale"), McpFindings::Round(Tuning.RearFriction, 1e-4));
+    Tuned->SetNumberField(TEXT("frontLimitG"), McpFindings::Round(Tuning.FrontLimitG, 1e-3));
+    Tuned->SetNumberField(TEXT("rearLimitG"), McpFindings::Round(Tuning.RearLimitG, 1e-3));
+    Tuned->SetNumberField(TEXT("iterations"), Tuning.Iterations);
+    Report->SetObjectField(TEXT("tuning"), Tuned);
+    Report->SetArrayField(TEXT("wheels"), Wheels);
+    Report->SetObjectField(TEXT("proof"), Proof);
+    Report->SetStringField(TEXT("verdict"), GetJsonStringField(Proof, TEXT("verdict")));
+    Report->SetStringField(TEXT("actor"), Actor->GetActorLabel());
+    Bridge.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Vehicle compiled: %s tuned to %g deg/g at %.0f km/h; proof %s."), *Actor->GetActorLabel(),
+                                                                          Targets.UndersteerDegPerG, Targets.Speed * 0.036, *GetJsonStringField(Proof, TEXT("verdict"))), Report);
+    return true;
+}
+} // namespace McpVehicle

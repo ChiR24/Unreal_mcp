@@ -4,7 +4,8 @@
 // record with a baseline compare, compare), the Chaos Flesh and Cloth asset actions (verify, make) and the Dataflow
 // cloth actions (verify, make), the orbit actions (compile_orbits, audit_orbits: Kepler orbits, Lambert transfers and
 // validated clearance proofs) and the flight actions (compile_flight, audit_flight: 6-DOF trim, MIL-F-8785C modes and
-// their tuning, and a validated gust proof), each run in game by a director Blueprint of plain engine nodes, it adds
+// their tuning, and a validated gust proof) and compile_vehicle / audit_vehicle (a placed Chaos car tuned by dual-number LM, and its handling read from its own
+// settings: linear modes, grip limit, the per-step stopping cap and a validated spin proof), each run in game by a director Blueprint of plain engine nodes, it adds
 // to animation_physics.
 // Geometry collections are engine modules, so verify_destruction and test_collapse need no plugin; make_destructible
 // makes the collection's asset and actor, which the GeometryCollectionPlugin's editor support goes with.
@@ -17,6 +18,7 @@
 #include "Modules/ModuleManager.h"
 #include "Flight/McpFlight.h"
 #include "Orbits/McpOrbit.h"
+#include "Vehicle/McpVehicleAudit.h"
 
 class FEngineWirePhysicsModule final : public IModuleInterface
 {
@@ -38,6 +40,8 @@ private:
 		{TEXT("audit_orbits"), &McpOrbit::HandleAuditOrbits, {}},
 		{TEXT("compile_flight"), &McpFlight::HandleCompileFlight, {}},
 		{TEXT("audit_flight"), &McpFlight::HandleAuditFlight, {}},
+		{TEXT("compile_vehicle"), &McpVehicle::HandleCompileVehicle, {}},
+		{TEXT("audit_vehicle"), &McpVehicle::HandleAuditVehicle, {}},
 		{TEXT("verify_cloth_asset"), nullptr, {TEXT("ChaosClothAsset")}, TEXT("EngineWireCloth")},
 		{TEXT("make_cloth_asset"), nullptr, {TEXT("ChaosClothAsset")}, TEXT("EngineWireCloth")},
 		{TEXT("verify_cloth_dataflow"), nullptr, {TEXT("ChaosClothAsset")}, TEXT("EngineWireCloth")},

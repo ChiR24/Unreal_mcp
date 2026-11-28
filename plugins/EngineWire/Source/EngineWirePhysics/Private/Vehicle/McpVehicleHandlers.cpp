@@ -1,0 +1,161 @@
+// Copyright (c) 2025 EngineWire Contributors
+//
+// animation_physics audit_vehicle: a placed Chaos wheeled vehicle read into the handling model (McpVehicleRead.h) and
+// judged by the audit's rules (McpVehicleAudit.h). The ground's friction is what Chaos would take: the physical
+// material under each wheel (its trace returns the material, else the engine's default). The physics step is the
+// async step where physics ticks async, else one frame at physicsFps. While Play runs with the car at rest, the
+// springs' forces are measured from Chaos's own wheel states (GetWheelState) instead of taken from statics.
+
+#include "Vehicle/McpVehicleAudit.h"
+
+#include "Editor.h"
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "EngineWireSubsystem.h"
+#include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
+#include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
+#include "GameFramework/Actor.h"
+#include "PhysicalMaterials/PhysicalMaterial.h"
+#include "PhysicsEngine/PhysicsSettings.h"
+#include "Vehicle/McpVehicleReflect.h"
+
+namespace McpVehicle
+{
+namespace
+{
+/** The springs' forces at rest from Chaos's wheel states, where every wheel is in contact. */
+bool MeasureLoads(FCar& Car, FString& Why)
+{
+    UFunction* Get = Car.Movement ? Car.Movement->FindFunction(TEXT("GetWheelState")) : nullptr;
+    const FStructProperty* Result = Get ? CastField<FStructProperty>(Get->GetReturnProperty()) : nullptr;
+    const FNumericProperty* Index = Get ? CastField<FNumericProperty>(Get->FindPropertyByName(TEXT("WheelIndex"))) : nullptr;
+    if (!Result || !Index)
+    {
+        Why = TEXT("the movement component has no GetWheelState");
+        return false;
+    }
+    TArray<double> Springs;
+    for (int32 I = 0; I < Car.Model.Wheels.Num(); ++I)
+    {
+        TArray<uint8> Params;
+        Params.SetNumZeroed(Get->ParmsSize);
+        for (TFieldIterator<FProperty> It(Get); It && It->HasAnyPropertyFlags(CPF_Parm); ++It)
+        {
+            It->InitializeValue_InContainer(Params.GetData());
+        }
+        Index->SetIntPropertyValue(Index->ContainerPtrToValuePtr<void>(Params.GetData()), static_cast<int64>(I));
+        Car.Movement->ProcessEvent(Get, Params.GetData());
+        const void* State = Result->ContainerPtrToValuePtr<void>(Params.GetData());
+        const bool bContact = Reflect::NumberOf(State, Result->Struct, TEXT("bInContact"), 0.0) != 0.0;
+        Springs.Add(Reflect::NumberOf(State, Result->Struct, TEXT("SpringForce"), 0.0));
+        for (TFieldIterator<FProperty> It(Get); It && It->HasAnyPropertyFlags(CPF_Parm); ++It)
+        {
+            It->DestroyValue_InContainer(Params.GetData());
+        }
+        if (!bContact)
+        {
+            Why = FString::Printf(TEXT("wheel %d is off the ground"), I);
+            return false;
+        }
+    }
+    for (int32 I = 0; I < Springs.Num(); ++I)
+    {
+        Car.Model.Wheels[I].Static = Springs[I];
+    }
+    Car.bMeasuredLoads = true;
+    return true;
+}
+
+} // namespace
+
+/** The mean friction of the physical materials under the wheels, as Chaos's suspension traces find them. */
+double GroundFriction(const AActor& Car, const FCar& Read)
+{
+    UWorld* World = Car.GetWorld();
+    const UPhysicalMaterial* Default = GEngine ? GEngine->DefaultPhysMaterial.Get() : nullptr;
+    double Sum = 0.0;
+    int32 Hits = 0;
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(McpVehicleGround), false, &Car);
+    Query.bReturnPhysicalMaterial = true;
+    for (const FVector& Rest : Read.Rest)
+    {
+        const FVector From = Car.GetActorTransform().TransformPosition(Rest + FVector(0.0, 0.0, 50.0));
+        FHitResult Hit;
+        if (World && World->LineTraceSingleByChannel(Hit, From, From - FVector(0.0, 0.0, 1000.0), ECC_WorldDynamic, Query))
+        {
+            const UPhysicalMaterial* Material = Hit.PhysMaterial.IsValid() ? Hit.PhysMaterial.Get() : Default;
+            Sum += Material ? Material->Friction : 1.0, ++Hits;
+        }
+    }
+    return Hits ? Sum / Hits : (Default ? Default->Friction : 1.0);
+}
+
+/** The step Chaos's vehicle simulation takes: the async physics step, else one frame. */
+double PhysicsStep(double Fps, bool& bOutAsync)
+{
+    const UPhysicsSettings* Settings = GetDefault<UPhysicsSettings>();
+    bOutAsync = Reflect::NumberOf(Settings, UPhysicsSettings::StaticClass(), TEXT("bTickPhysicsAsync"), 0.0) != 0.0;
+    const double Async = Reflect::NumberOf(Settings, UPhysicsSettings::StaticClass(), TEXT("AsyncFixedTimeStepSize"), 1.0 / 30.0);
+    return bOutAsync && Async > 0.0 ? Async : 1.0 / FMath::Max(1.0, Fps);
+}
+bool HandleAuditVehicle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
+{
+    const FString Name = GetJsonStringField(Payload, TEXT("actorName"));
+    UWorld* Play = GEditor ? GEditor->PlayWorld.Get() : nullptr;
+    UWorld* World = Play ? Play : McpHandlerUtils::GetEditorWorld();
+    AActor* Actor = World && !Name.IsEmpty() ? FindActorByNameInWorldForMcp(World, Name, true) : nullptr;
+    if (!Actor)
+    {
+        Bridge.SendAutomationError(Socket, RequestId, !World ? TEXT("No editor world.") : Name.IsEmpty() ? TEXT("actorName names the vehicle to audit.") : *FString::Printf(TEXT("No actor %s in the %s world."), *Name, Play ? TEXT("Play") : TEXT("editor")),
+                                   !World ? TEXT("EDITOR_NOT_READY") : Name.IsEmpty() ? TEXT("INVALID_ARGUMENT") : TEXT("ACTOR_NOT_FOUND"));
+        return true;
+    }
+    FAuditOptions Options;
+    const double Dt = PhysicsStep(GetJsonNumberField(Payload, TEXT("physicsFps"), 60.0), Options.bAsyncPhysics);
+    FCar Car;
+    FString Why, Code;
+    if (!ReadCar(*Actor, Dt, 1.0, Car, Why, Code))
+    {
+        Bridge.SendAutomationError(Socket, RequestId, Why, Code);
+        return true;
+    }
+    Car.Model.Surface = Payload->HasTypedField<EJson::Number>(TEXT("surfaceFriction")) ? GetJsonNumberField(Payload, TEXT("surfaceFriction"), 1.0) : GroundFriction(*Actor, Car);
+    FString Measured;
+    if (Play)
+    {
+        const UPrimitiveComponent* Root = Cast<UPrimitiveComponent>(Actor->GetRootComponent());
+        if (Root && Root->GetPhysicsLinearVelocity().Size() < 5.0)
+        {
+            MeasureLoads(Car, Measured);
+        }
+        else
+        {
+            Measured = TEXT("the car is moving");
+        }
+    }
+    const TArray<TSharedPtr<FJsonValue>>* Speeds = nullptr;
+    if (Payload->TryGetArrayField(TEXT("speedsKmh"), Speeds) && Speeds->Num() > 0)
+    {
+        Options.SpeedsKmh.Reset();
+        for (const TSharedPtr<FJsonValue>& Each : *Speeds)
+        {
+            Options.SpeedsKmh.Add(FMath::Max(1.0, Each->AsNumber()));
+        }
+    }
+    Options.ProveKmh = FMath::Max(0.0, GetJsonNumberField(Payload, TEXT("proveKmh"), 0.0));
+    Options.ProofSeconds = FMath::Clamp(GetJsonNumberField(Payload, TEXT("proofSeconds"), 300.0), 1.0, 3600.0);
+    Options.SteerMax = FMath::Clamp(GetJsonNumberField(Payload, TEXT("steerMax"), 1.0), 0.01, 1.0);
+    Options.SideSlipMaxDeg = FMath::Clamp(GetJsonNumberField(Payload, TEXT("sideSlipMaxDeg"), 10.0), 0.5, 60.0);
+    const TSharedPtr<FJsonObject> Audit = AuditCar(Car, Options);
+    Audit->SetStringField(TEXT("actor"), Actor->GetActorLabel());
+    Audit->SetStringField(TEXT("world"), Play ? TEXT("play") : TEXT("editor"));
+    if (!Measured.IsEmpty())
+    {
+        Audit->SetStringField(TEXT("loadsNotMeasured"), Measured);
+    }
+    McpHandlerUtils::MarkNoAssetsChanged(Audit);
+    Bridge.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Vehicle audited: %s."), *GetJsonStringField(Audit, TEXT("verdict"))), Audit);
+    return true;
+}
+} // namespace McpVehicle
