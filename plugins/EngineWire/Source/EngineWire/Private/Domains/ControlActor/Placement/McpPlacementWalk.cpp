@@ -71,10 +71,12 @@ FString WalkCheck(const TArray<AActor *> &Moved, const TSharedPtr<FJsonObject> &
   }
   // Each piece on the floor (one on another is not asked), moved or standing among the moved ones (a move can shut
   // one in), by the floor a step out from its front: its +X side, Unreal's forward, where it is used from. A front
-  // with something between it and that floor (set facing a wall or another piece) is not reached.
-  TArray<const AActor *> Asked;
-  TArray<FVector> Fronts;
-  TArray<bool> Open;
+  // with something between it and that floor (set facing a wall or another piece) is not reached, except two set
+  // front to front (a chair pulled up to a desk): the smaller is walked to at a side, the other through it.
+  TArray<const AActor *> Asked, Facing;
+  TArray<TArray<FVector>> Points; // front, back, left, right
+  TArray<TArray<bool>> Open;
+  TArray<double> Areas;
   const double Step = Agent.Radius + Agent.CellSize + 10.0;
   const FVector Near(Agent.Radius + 10.0, Agent.Radius + 10.0, 150.0);
   const FBox Among = Box.ExpandBy(FVector(Step, Step, 0.0));
@@ -94,17 +96,46 @@ FString WalkCheck(const TArray<AActor *> &Moved, const TSharedPtr<FJsonObject> &
     const FBox Local = DrawnBoundsIn(*A, Frame);
     if (Own.Min.Z > Box.Min.Z + 30.0 || Own.Max.Z < Box.Min.Z + 30.0 || !Local.IsValid) continue;
     const FVector C = Local.GetCenter(), H = Local.GetExtent();
-    FVector Edge = Frame.TransformPosition(FVector(C.X + H.X, C.Y, 0.0)), At = Frame.TransformPosition(FVector(C.X + H.X + Step, C.Y, 0.0));
-    Edge.Z = At.Z = Own.Min.Z + 40.0;
-    FHitResult Hit;
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(McpWalkCheck), false, A);
     Asked.Add(A);
-    Fronts.Add(At);
-    Open.Add(!World->LineTraceSingleByChannel(Hit, Edge, At, ECC_Visibility, FCollisionQueryParams(SCENE_QUERY_STAT(McpWalkCheck), false, A)));
+    Areas.Add(H.X * H.Y);
+    TArray<FVector> &Mine = Points.AddDefaulted_GetRef();
+    TArray<bool> &Clear = Open.AddDefaulted_GetRef();
+    const AActor *Ahead = nullptr;
+    for (const FVector &Dir : {FVector(1, 0, 0), FVector(-1, 0, 0), FVector(0, 1, 0), FVector(0, -1, 0)}) {
+      const double Half = FMath::Abs(Dir.X) * H.X + FMath::Abs(Dir.Y) * H.Y;
+      FVector Edge = Frame.TransformPosition(FVector(C.X, C.Y, 0.0) + Dir * Half), At = Frame.TransformPosition(FVector(C.X, C.Y, 0.0) + Dir * (Half + Step));
+      Edge.Z = At.Z = Own.Min.Z + 40.0;
+      FHitResult Hit;
+      const bool bHit = World->LineTraceSingleByChannel(Hit, Edge, At, ECC_Visibility, Query);
+      if (bHit && Dir.X > 0.0) Ahead = Hit.GetActor();
+      Mine.Add(At);
+      Clear.Add(!bHit);
+    }
+    Facing.Add(Ahead);
   }
+  // Front to front: each one's front meets the other.
+  TArray<int32> Through, Pulled;
+  Through.Init(INDEX_NONE, Asked.Num());
+  Pulled.Init(0, Asked.Num());
+  for (int32 I = 0; I < Asked.Num(); ++I) {
+    const int32 J = Asked.IndexOfByKey(Facing[I]);
+    if (J == INDEX_NONE || J == I || Facing[J] != Asked[I]) continue;
+    const bool bSmaller = Areas[I] < Areas[J] || (Areas[I] == Areas[J] && I < J);
+    Pulled[I] = bSmaller ? 1 : 0;
+    Through[I] = bSmaller ? INDEX_NONE : J;
+  }
+  const auto Reached = [&](int32 I, const TSet<uint64> &Polys) {
+    const int32 K = Through[I] != INDEX_NONE ? Through[I] : I;
+    for (int32 P = Pulled[K] ? 1 : 0; P < (Pulled[K] ? 4 : 1); ++P) {
+      if (Open[K][P] && Probe.Over(Points[K][P], Near, Polys)) return true;
+    }
+    return false;
+  };
   const auto CutBy = [&](const TSet<uint64> &Polys) {
     TArray<FString> Out;
     for (int32 I = 0; I < Asked.Num(); ++I) {
-      if (!Open[I] || !Probe.Over(Fronts[I], Near, Polys)) Out.Add(Asked[I]->GetActorLabel());
+      if (!Reached(I, Polys)) Out.Add(Asked[I]->GetActorLabel());
     }
     return Out;
   };
@@ -115,16 +146,18 @@ FString WalkCheck(const TArray<AActor *> &Moved, const TSharedPtr<FJsonObject> &
     Walk->SetStringField(TEXT("from"), TEXT("the widest floor among them"));
     Walk->SetStringField(TEXT("why"), FString::Printf(TEXT("no floor round them reaches any (a way in narrower than the %.0f cm this agent passes, or none): walked from the widest floor among them"), McpNavProbe::PassableGap(Agent)));
     int32 Most = 0;
-    for (const FVector &At : Fronts) {
-      if (!Probe.OnMesh(At, Near)) continue;
-      const TSet<uint64> Polys = Probe.Reachable({At}, Near);
-      if (Polys.Num() > Most) {
-        Most = Polys.Num();
-        Cut = CutBy(Polys);
+    for (int32 I = 0; I < Asked.Num(); ++I) {
+      for (int32 P = 0; P < 4; ++P) {
+        if (!Open[I][P] || !Probe.OnMesh(Points[I][P], Near)) continue;
+        const TSet<uint64> Polys = Probe.Reachable({Points[I][P]}, Near);
+        if (Polys.Num() > Most) {
+          Most = Polys.Num();
+          Cut = CutBy(Polys);
+        }
       }
     }
   }
-  Walk->SetStringField(TEXT("judged"), TEXT("each floor piece moved or among the moved ones, at its front (+X side)"));
+  Walk->SetStringField(TEXT("judged"), TEXT("each floor piece moved or among the moved ones, at its front (+X side); two front to front (a chair at a desk) at a side of the smaller"));
   const int32 Checked = Asked.Num();
   Walk->SetNumberField(TEXT("checked"), Checked);
   Walk->SetNumberField(TEXT("reached"), Checked - Cut.Num());
