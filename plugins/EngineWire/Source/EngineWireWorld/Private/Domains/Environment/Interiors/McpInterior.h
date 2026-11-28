@@ -40,6 +40,7 @@ struct FRoom
     double DoorClearCm = 90.0; // kept clear inward of each door: its swing and the step through it
     double WalkwayCm = 60.0;   // the narrowest way a person walks: as asked, widened to what the agent's nav mesh walks
     McpNavProbe::FAgent Agent; // the level's nav agent, at least half the walkway asked in radius
+    TArray<FString> Walls;     // roomActor's: the walls standing round its floor that the room was taken inside
 
     McpBoxSat::FFootprint Footprint() const;
     /** The door at Point: put on the nearest wall, facing in. */

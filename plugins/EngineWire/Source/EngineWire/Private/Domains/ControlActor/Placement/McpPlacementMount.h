@@ -14,7 +14,7 @@ namespace McpPlacement {
  * everything inside them, so reporting those as overlaps would bury the real
  * signal under noise. They are no host to mount on either.
  */
-bool IsBoundsOnlyActor(const AActor *Actor);
+ENGINEWIRE_API bool IsBoundsOnlyActor(const AActor *Actor);
 
 /**
  * The box of what the game draws of Actor: its visible primitives. The sprite the

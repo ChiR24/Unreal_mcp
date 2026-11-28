@@ -11,7 +11,7 @@ const XYZ = { type: 'object', additionalProperties: false, required: ['x', 'y', 
 const BOUNDARY = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } as const;
 const ROOM = {
   room: { type: 'object', additionalProperties: false, required: ['min', 'max'], properties: { min: XYZ, max: XYZ }, description: 'The room as a box, world cm: its floor at min\'s z, its height the box\'s (else heightCm).' },
-  roomActor: str('Or the actor the room stands on (a floor): the room is its extent, its floor the actor\'s top.'),
+  roomActor: str('Or the actor the room stands on (a floor): the room is its extent inside the walls standing round it (solids on it at least 150 cm tall, at most 60 cm thin and three times as long, along a side; named in roomInsideWalls), its floor the actor\'s top.'),
   heightCm: num('Room height when the box gives none (default 300).'),
   doors: { type: 'array', maxItems: 16, description: 'The doors: each is put on the wall nearest at and opens inward.', items: { type: 'object', additionalProperties: false, required: ['at'], properties: {
     at: { type: 'array', minItems: 2, maxItems: 3, items: { type: 'number' }, description: '[x, y] (or [x, y, z]) on or near the wall it opens in.' },

@@ -113,6 +113,23 @@ const testCases = [
     { path: 'structuredContent.result.verdict', equals: 'pass', label: 'proved' },
   ] },
   { scenario: 'ERROR: two items each on the other', toolName: 'build_environment', arguments: { ...furnish, items: [{ name: N('LoopA'), mesh: CUBE, size: { x: 20, y: 20, z: 20 }, on: N('LoopB') }, { name: N('LoopB'), mesh: CUBE, size: { x: 20, y: 20, z: 20 }, on: N('LoopA') }], relations: [] }, expected: 'error|INVALID_ARGUMENT' },
+  // A floor wider than its walls (as a level's floor slab runs under them): roomActor takes the room inside the walls.
+  { scenario: 'Setup: a floor slab with walls standing on it, a 1.2 m door in the south wall', toolName: 'control_actor', arguments: { action: 'spawn', spawnKind: 'batch', report: 'failures', actors: [
+    { meshPath: `${CUBE}.Cube`, actorName: N('Slab'), location: [x0 + 8250, y0 + 200, -50], scale: [6, 5, 1], tags: ['mcp.interior'] },
+    { meshPath: `${CUBE}.Cube`, actorName: N('WallN'), location: [x0 + 8250, y0 + 410, 125], scale: [5.4, 0.2, 2.5], tags: ['mcp.interior'] },
+    { meshPath: `${CUBE}.Cube`, actorName: N('WallW'), location: [x0 + 7990, y0 + 200, 125], scale: [0.2, 4, 2.5], tags: ['mcp.interior'] },
+    { meshPath: `${CUBE}.Cube`, actorName: N('WallE'), location: [x0 + 8510, y0 + 200, 125], scale: [0.2, 4, 2.5], tags: ['mcp.interior'] },
+    { meshPath: `${CUBE}.Cube`, actorName: N('WallS1'), location: [x0 + 8090, y0 - 10, 125], scale: [2.2, 0.2, 2.5], tags: ['mcp.interior'] },
+    { meshPath: `${CUBE}.Cube`, actorName: N('WallS2'), location: [x0 + 8415, y0 - 10, 125], scale: [1.9, 0.2, 2.5], tags: ['mcp.interior'] }] }, expected: 'success' },
+  { scenario: 'COMPILE: roomActor lays the pieces inside the walls, not over them', toolName: 'build_environment', arguments: { action: 'compile_interior', roomActor: N('Slab'), doors: [{ at: [x0 + 8260, y0], widthCm: 120 }], items: [
+    { name: N('Table'), mesh: CUBE, size: { x: 80, y: 120, z: 75 }, place: 'wall' }, { name: N('Bench'), mesh: CUBE, size: { x: 40, y: 100, z: 45 }, place: 'wall' }], seed: 3 }, expected: 'success', timeoutMs: 120000, assertions: [
+    { path: 'structuredContent.result.roomInsideWalls', length: 5, label: 'the five walls found' },
+    { path: 'structuredContent.result.verdict', equals: 'pass', label: 'proved' },
+    { path: 'structuredContent.result.placed.0.location.0', gte: x0 + 8040, label: 'the table clear of the west wall' },
+    { path: 'structuredContent.result.placed.0.location.0', lte: x0 + 8460, label: 'and of the east wall' },
+    { path: 'structuredContent.result.placed.1.location.1', gte: y0 + 20, label: 'the bench inside the south wall' },
+    { path: 'structuredContent.result.placed.1.location.1', lte: y0 + 380, label: 'and the north' },
+  ] },
   { scenario: 'ERROR: an item with no mesh', toolName: 'build_environment', arguments: { ...furnish, items: [{ name: N('Ghost'), mesh: '/Game/NoSuchMesh' }] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: a relation to no item', toolName: 'build_environment', arguments: { ...furnish, relations: [`${N('Chair')} facing Nobody`] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: no room', toolName: 'build_environment', arguments: { action: 'audit_interior' }, expected: 'error|INVALID_ARGUMENT' },

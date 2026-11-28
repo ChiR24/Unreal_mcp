@@ -95,6 +95,7 @@ bool HandleCompileInterior(UEngineWireSubsystem& Bridge, const FString& RequestI
     const FLayout Layout = SolveInEngine(Spec, Asked, Obstacles, Rounds, Nav);
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     Result->SetNumberField(TEXT("solveMs"), FMath::RoundToDouble(Layout.Seconds * 1000.0));
+    if (Spec.Room.Walls.Num() > 0) Result->SetArrayField(TEXT("roomInsideWalls"), McpHandlerUtils::ToJsonStringArray(Spec.Room.Walls));
     if (Layout.Outcome == EOutcome::Error) return Fail(TEXT("The layout solver failed: ") + Layout.Why, TEXT("SOLVER_FAILED"));
     if (Layout.Outcome != EOutcome::Layout)
     {
