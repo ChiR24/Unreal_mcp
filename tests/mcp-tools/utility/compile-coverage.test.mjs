@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // manage_sequence compile_coverage: a two-person scene covered beat by beat with camera setups placed for it and cut
 // between them by CP-SAT, never across the line between the two and never a jump cut; proved by the same continuity
-// rules, and again by audit_sequence on the written sequence. Two posts facing each other, a post shut in a box no
-// camera sees, and a twelve-second sequence of this run's own. (tests/mcp-tools/utility/compile-coverage.test.mjs)
+// rules, and again by audit_sequence on the written sequence; then rendered through the Movie Render Graph and read back,
+// each cut's frame matched to its own camera. Two posts facing each other, a post shut in a box no camera sees, and a
+// twelve-second sequence of this run's own. (tests/mcp-tools/utility/compile-coverage.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
 
@@ -17,6 +18,8 @@ const FOLDER = '/Game/MCPTest/AuthoringAssets';
 const SEQ_NAME = `SEQ_Cover_${ts}`;
 const SEQ = `${FOLDER}/${SEQ_NAME}`;
 const PREFIX = `MCP_Cover_${ts}`;
+const JOB = `MCP_CoverRender_${ts}`;
+const FRAMES = `{project_dir}/Saved/MCPTest/CoverRender_${ts}`;
 const BEATS = [
   { start: 0, end: 3 },
   { start: 3, end: 5, subjects: [RIVAL] },
@@ -66,6 +69,26 @@ const testCases = [
   { scenario: 'AUDIT: audit_sequence finds the written cuts clean', toolName: 'manage_sequence', arguments: { action: 'audit_sequence', sequencePath: SEQ, subjects: [HERO, RIVAL], checks: ['continuity'] }, expected: 'success', assertions: [
     { path: `${R}.verdict`, equals: 'clean', label: 'no continuity defect' },
     { path: `${R}.cuts`, minLength: 1, label: 'cuts judged' },
+  ] },
+  { scenario: 'RENDER: a Movie Render Graph job for the sequence', toolName: 'manage_sequence', arguments: { action: 'create_render_job', sequencePath: SEQ, renderJobName: JOB, renderGraph: true, outputDirectory: FRAMES, outputFormat: 'png', width: 512, height: 288 }, expected: 'success', assertions: [
+    { path: `${R}.renderGraph`, includes: '/Game/EngineWire/RenderGraphs/MRG_', label: 'the job renders from a compiled graph' },
+  ] },
+  { scenario: 'RENDER: the sequence rendered through the graph', toolName: 'manage_sequence', arguments: { action: 'start_render', renderJobName: JOB, onlyJob: true, useCurrentLevel: true, renderTimeoutMs: 1500000 }, expected: 'success', awaitTask: true, timeoutMs: 1600000 },
+  { scenario: 'ERROR: the render check without its frames', toolName: 'manage_sequence', arguments: { action: 'audit_sequence', sequencePath: SEQ, checks: ['render'] }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: frames from a folder that is not there', toolName: 'manage_sequence', arguments: { action: 'audit_sequence', sequencePath: SEQ, checks: ['render'], framesDir: `{project_dir}/Saved/MCPTest/NoSuch_${ts}` }, expected: 'error|FRAMES_NOT_FOUND' },
+  { scenario: 'READBACK: each cut renders from its own camera', toolName: 'manage_sequence', arguments: { action: 'audit_sequence', sequencePath: SEQ, checks: ['render'], framesDir: FRAMES }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.verdict`, equals: 'clean', label: 'every cut read back' },
+    { path: 'structuredContent.message', includes: '5 cut(s) read back from the render', label: 'all five cuts compared (the rows page past the first)' },
+    { path: `${R}.defects`, equals: 0, label: 'no cut reads as another camera or differs' },
+    { path: `${R}.renders.0.matched`, equals: true, label: 'the first cut is its own camera' },
+    { path: `${R}.renders.0.frames`, length: 3, label: 'three frames of the cut judged' },
+  ] },
+  { scenario: 'Setup: the first coverage camera turned away after the render', toolName: 'control_actor', arguments: { action: 'set_transform', actorName: `${PREFIX}_1`, rotation: { pitch: 60, yaw: 0, roll: 0 } }, expected: 'success' },
+  { scenario: 'READBACK: a camera moved since the render no longer reads as its cuts', toolName: 'manage_sequence', arguments: { action: 'audit_sequence', sequencePath: SEQ, checks: ['render'], framesDir: FRAMES }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.verdict`, equals: 'issues', label: 'the render no longer matches' },
+  ] },
+  { scenario: 'Cleanup: the render job and its graph', toolName: 'manage_sequence', arguments: { action: 'remove_render_job', renderJobName: JOB }, expected: 'success', assertions: [
+    { path: `${R}.deletedRenderGraphs`, length: 1, label: 'the compiled graph went with the job' },
   ] },
   { scenario: 'Cleanup: delete the sequence', toolName: 'manage_asset', arguments: { action: 'delete', path: SEQ, force: true }, expected: 'success|not found' },
   { scenario: 'DELETE: the scene by its tag', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: TAG }, expected: 'success' },

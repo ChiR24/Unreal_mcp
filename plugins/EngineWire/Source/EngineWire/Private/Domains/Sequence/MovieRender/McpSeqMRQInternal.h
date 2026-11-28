@@ -32,6 +32,15 @@ inline bool TryParseResolution(const FString &Text, FIntPoint &Out) {
   return LexTryParseString(Out.X, *Left) && LexTryParseString(Out.Y, *Right) && Out.X > 0 && Out.Y > 0;
 }
 
+// The id after RenderJobIdPrefix in a job's UserData; empty for a job this plugin did not make.
+FString GetJobId(UMoviePipelineExecutorJob *Job);
+// renderGraph (McpSeqMRQGraph.cpp): the job's settings compiled into a Movie Render Graph asset of its own
+// (/Game/EngineWire/RenderGraphs/MRG_<job id>) that the job then renders from; refused by name for a setting the graph
+// has no node for (MRQ_GRAPH_UNSUPPORTED_SETTING), or on an engine whose graph lacks what it compiles to
+// (MRQ_GRAPH_UNAVAILABLE). IsCompiledGraphJob: the job renders from such a graph, so each queue or start recompiles it.
+bool CompileRenderGraph(UMoviePipelineExecutorJob *Job, FString &OutMessage, FString &OutCode);
+bool IsCompiledGraphJob(UMoviePipelineExecutorJob *Job);
+FString CompiledGraphPath(UMoviePipelineExecutorJob *Job);
 bool LoadRequiredModule(const TCHAR *ModuleName, FString &OutMessage,
                         FString &OutCode);
 UMoviePipelineQueueSubsystem *GetQueueSubsystem(FString &OutMessage,

@@ -12,6 +12,7 @@ import { STATS_RECORDS } from './stats.data.js';
 import { OBJECT_PROPERTY_RECORDS } from './object-property.data.js';
 import { WORLD_GRAPH_RECORDS } from './world-graph.data.js';
 import { LOOK_RECORDS } from './look.data.js';
+import { STORE_SHOT_RECORDS } from './store-shots.data.js';
 import { applyFolds } from '../shared/fold.js';
 import { INSPECT_FOLDS } from '../folds/inspect.folds.js';
 
@@ -30,6 +31,7 @@ export const INSPECT_UNFOLDED_SOURCES: readonly CapabilityRecordSource[] = [
   ...LOGPOINT_RECORDS,
   ...WORLD_GRAPH_RECORDS,
   ...LOOK_RECORDS,
+  ...STORE_SHOT_RECORDS,
   EDITOR_SETTINGS_RECORD,
 ];
 

@@ -18,7 +18,7 @@ class UWorld;
 // covers, sub-sequences that are missing or play themselves again; empty bindings, empty tracks and sections wholly
 // outside the playback range as notes. continuity: at each cut between two cameras, round the main subject, a jump cut
 // (under 30 degrees apart with the shot size within a quarter), the line of action between two subjects crossed, and
-// the main subject's screen direction reversed.
+// the main subject's screen direction reversed. render: a render of it read back, each cut drawn from its own camera.
 namespace McpSeqAudit
 {
 struct FFinding
@@ -51,6 +51,10 @@ struct FCutJudgement
     bool bCrossed = false;
     bool bDirectionFlipped = false;
 };
+
+// render: the mean LDR-FLIP a cut's rendered frame may be from a capture through its own camera (antialiasing, motion
+// blur and the render's own warm-up differ from a capture's).
+constexpr double DefaultRenderFlipThreshold = 0.2;
 
 // Speeds under this (cm/s) have no screen direction.
 constexpr double MinDirectionSpeed = 10.0;
@@ -92,6 +96,14 @@ void ReadBindings(ULevelSequence& Sequence, UWorld* World, FRead& Read);
 
 // McpSeqAuditContinuity.cpp: Subjects empty takes the first two bound actors that are not cameras.
 void ReadContinuity(ULevelSequence& Sequence, UWorld* World, const TArray<AActor*>& Subjects, FRead& Read);
+
+// McpSeqAuditRender.cpp: a render of the sequence read back. framesDir ({project_dir} or relative to the project, and
+// inside it) resolved and checked to exist; then each cut's rendered middle frame drawn again from every camera of the
+// cut track, the transform tracks posed there, and compared by LDR-FLIP: the cut's own camera must be the closest and
+// within Threshold. One row per cut; a finding per cut that fails.
+bool ResolveFramesDir(const FString& Given, FString& OutDir, FString& OutError);
+void ReadRender(ULevelSequence& Sequence, UWorld* World, const FString& FramesDir, double Threshold, TArray<FFinding>& OutFindings,
+                TArray<TSharedPtr<FJsonValue>>& OutRows);
 
 // McpSeqAuditJudge.cpp: the findings, judged by rule set sequence, and one row per cut judged; none, with OutError, when
 // it does not load.

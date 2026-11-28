@@ -15,6 +15,7 @@ struct FFlyCamera
 {
     AActor* Actor = nullptr;
     FString Label;
+    bool bOnlyCut = false; // its camera cut replaces every other on the track (one camera, no cut)
 };
 
 /** The flight sampled for keys: seconds from its start, where the camera is and how it is turned. */

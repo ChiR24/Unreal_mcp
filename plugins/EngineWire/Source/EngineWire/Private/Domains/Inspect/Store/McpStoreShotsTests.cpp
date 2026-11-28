@@ -1,0 +1,100 @@
+// Copyright (c) 2025 EngineWire Contributors
+
+#include "Domains/Inspect/Store/McpStoreShots.h"
+#include "Domains/Inspect/Store/McpStoreSpec.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpStoreShotsTest, "EngineWire.Inspect.StoreShots",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// On random instances the lazy greedy picks what the plain greedy picks while grading fewer frames, is within 1 - 1/e of
+// the exhaustive best, and its bound is never below that best; the exposure grade tells a good frame from a black or
+// flat one.
+bool FMcpStoreShotsTest::RunTest(const FString&)
+{
+    using namespace McpStoreShots;
+    FRandomStream Random(98);
+    double WorstRatio = 1.0, WorstCertified = 1.0;
+    bool bSame = true, bBounded = true, bCertifiedHonest = true;
+    int32 LazyGraded = 0, PlainGraded = 0;
+    for (int32 Trial = 0; Trial < 60; ++Trial)
+    {
+        FProblem Problem;
+        const int32 Views = 12, Subjects = 6;
+        Problem.Count = 1 + Trial % 4;
+        for (int32 I = 0; I < Subjects; ++I)
+        {
+            Problem.Weights.Add(Random.FRandRange(0.2, 3.0));
+        }
+        TArray<FVector2D> Places;
+        TArray<double> Grades;
+        for (int32 V = 0; V < Views; ++V)
+        {
+            TArray<double> Row;
+            for (int32 I = 0; I < Subjects; ++I)
+            {
+                Row.Add(Random.FRand() < 0.4 ? Random.FRand() : 0.0);
+            }
+            Problem.Coverage.Add(Row);
+            Places.Add(FVector2D(Random.FRand(), Random.FRand()));
+            Grades.Add(Random.FRand());
+        }
+        Problem.Similarity.SetNum(Views);
+        for (int32 V = 0; V < Views; ++V)
+        {
+            for (int32 U = 0; U < Views; ++U)
+            {
+                Problem.Similarity[V].Add(FMath::Exp(-FVector2D::DistSquared(Places[V], Places[U]) / 0.08));
+            }
+        }
+        Problem.Grade = [&Grades](int32 V) { return Grades[V]; };
+        if (Trial % 5 == 0)
+        {
+            Problem.Allowed.Init(true, Views);
+            Problem.Allowed[Trial % Views] = false;
+        }
+        const FSelection Lazy = Select(Problem);
+        const FSelection Plain = SelectPlain(Problem);
+        TArray<int32> Best;
+        const double Opt = Optimum(Problem, Best);
+        bSame &= Lazy.Picks.Num() == Plain.Picks.Num() && FMath::IsNearlyEqual(Lazy.Value, Plain.Value, 1e-9);
+        for (int32 K = 0; bSame && K < Lazy.Picks.Num(); ++K)
+        {
+            bSame &= Lazy.Picks[K].View == Plain.Picks[K].View;
+        }
+        for (const FPick& Pick : Lazy.Picks)
+        {
+            bSame &= !Problem.Allowed.IsValidIndex(Pick.View) || Problem.Allowed[Pick.View];
+        }
+        bBounded &= Lazy.Bound + 1e-9 >= Opt;
+        WorstRatio = FMath::Min(WorstRatio, Opt > 0.0 ? Lazy.Value / Opt : 1.0);
+        WorstCertified = FMath::Min(WorstCertified, Lazy.Certified);
+        bCertifiedHonest &= Opt <= 0.0 || Lazy.Certified <= Lazy.Value / Opt + 1e-9;
+        LazyGraded += Lazy.Graded;
+        PlainGraded += Plain.Graded;
+    }
+    TestTrue(TEXT("the lazy greedy picks what the plain greedy picks"), bSame);
+    TestTrue(FString::Printf(TEXT("within 1 - 1/e of the best (worst %.3f)"), WorstRatio), WorstRatio >= 1.0 - FMath::Exp(-1.0));
+    TestTrue(TEXT("the bound is never below the best"), bBounded);
+    // The bound is the instance's own certificate: it may be looser than 1 - 1/e, but never claims more than the truth.
+    TestTrue(FString::Printf(TEXT("the certified ratio never exceeds the true ratio (worst certified %.3f)"), WorstCertified), bCertifiedHonest);
+    TestTrue(FString::Printf(TEXT("frames are drawn only when they reach the top (%d against %d)"), LazyGraded, PlainGraded), LazyGraded < PlainGraded);
+
+    TArray<FLinearColor> Black, Flat, Ramp;
+    for (int32 P = 0; P < 64 * 36; ++P)
+    {
+        Black.Add(FLinearColor::Black);
+        Flat.Add(FLinearColor(0.45f, 0.45f, 0.45f));
+        const float L = float(P % 64) / 63.f;
+        Ramp.Add(FLinearColor(L, L, L));
+    }
+    TestTrue(TEXT("a black frame grades nothing"), ExposureOf(Black).Grade < 1e-6);
+    TestTrue(TEXT("a flat grey frame grades nothing"), ExposureOf(Flat).Grade < 1e-6);
+    TestTrue(FString::Printf(TEXT("a full ramp grades well (%.3f)"), ExposureOf(Ramp).Grade), ExposureOf(Ramp).Grade > 0.85);
+    const TArray<FLinearColor> Half = Shrink(Ramp, FIntPoint(64, 36), FIntPoint(32, 18));
+    TestTrue(TEXT("shrinking keeps the mean"), FMath::IsNearlyEqual(ExposureOf(Half).MeanLuma, ExposureOf(Ramp).MeanLuma, 1e-3));
+    return true;
+}
+#endif

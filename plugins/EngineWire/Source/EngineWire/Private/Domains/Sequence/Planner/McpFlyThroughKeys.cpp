@@ -47,13 +47,26 @@ UMovieScene3DTransformSection* FreshTransformSection(UMovieScene& MovieScene, co
 // The camera cut to the camera over the flight: its own cut when it has one (a flight flown again keeps one cut), else
 // a new one. ponytail: other cameras' cuts stay as they are, so ours may overlap one in an edited sequence; trim them
 // (as Sequencer does when a cut is dropped on another) when cutting into edited sequences matters.
-UMovieSceneCameraCutSection* CutTo(UMovieScene& MovieScene, const FGuid& Binding, FFrameNumber Start, FFrameNumber End)
+UMovieSceneCameraCutSection* CutTo(UMovieScene& MovieScene, const FGuid& Binding, FFrameNumber Start, FFrameNumber End, bool bOnly)
 {
     UMovieSceneCameraCutTrack* Cuts = Cast<UMovieSceneCameraCutTrack>(MovieScene.GetCameraCutTrack());
     Cuts = Cuts ? Cuts : Cast<UMovieSceneCameraCutTrack>(MovieScene.AddCameraCutTrack(UMovieSceneCameraCutTrack::StaticClass()));
     if (!Cuts)
     {
         return nullptr;
+    }
+    if (bOnly)
+    {
+        Cuts->Modify();
+        const TArray<UMovieSceneSection*> Sections = Cuts->GetAllSections();
+        for (UMovieSceneSection* Section : Sections)
+        {
+            const UMovieSceneCameraCutSection* Other = Cast<UMovieSceneCameraCutSection>(Section);
+            if (!Other || Other->GetCameraBindingID().GetGuid() != Binding)
+            {
+                Cuts->RemoveSection(*Section);
+            }
+        }
     }
     UMovieSceneCameraCutSection* Cut = nullptr;
     for (UMovieSceneSection* Section : Cuts->GetAllSections())
@@ -140,7 +153,7 @@ bool WriteFlight(ULevelSequence& Sequence, FFlyCamera& Camera, const FFlightKeys
         return false;
     }
     KeyFlight(*Section, Keys, Ticks, Start);
-    const UMovieSceneCameraCutSection* Cut = CutTo(*MovieScene, Binding, Start, End);
+    const UMovieSceneCameraCutSection* Cut = CutTo(*MovieScene, Binding, Start, End, Camera.bOnlyCut);
     const bool bGrown = MovieScene->GetPlaybackRange().GetUpperBoundValue() < End;
     if (bGrown)
     {

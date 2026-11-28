@@ -4,7 +4,7 @@
 
 # Action reference
 
-Catalog revision: `90891b6fca5fd8a6`
+Catalog revision: `289dcb172e8262a4`
 
 Both transports expose exactly ONE public MCP tool, `unreal`, with the four
 operations `search` / `describe` / `execute` / `configure`; an app signed in
@@ -15,7 +15,7 @@ never listed by `tools/list` and a direct `tools/call` on one returns a
 `DIRECT_TOOL_CALL_REMOVED` receipt rather than executing
 (`McpNativeGatewayDirectCallMigration.cpp`).
 
-The catalog declares 756 capabilities across
+The catalog declares 760 capabilities across
 23 internal parent tools.
 Every row is derived from the capability record that the gateway actually
 validates against, so `execute` cannot accept an action this table omits.
@@ -45,7 +45,7 @@ validates against, so `execute` cannot accept an action this table omits.
 | `build_environment` | 84 | 25 | 56 | 3 | environment |
 | `control_actor` | 38 | 10 | 25 | 3 | actor |
 | `control_editor` | 36 | 13 | 20 | 3 | editor |
-| `inspect` | 36 | 29 | 6 | 1 | inspect |
+| `inspect` | 38 | 30 | 7 | 1 | inspect |
 | `manage_ai` | 41 | 17 | 24 | 0 | manage ai |
 | `manage_asset` | 76 | 23 | 48 | 5 | asset, datatable, enum, material, struct, texture |
 | `manage_audio` | 20 | 5 | 15 | 0 | audio |
@@ -61,13 +61,13 @@ validates against, so `execute` cannot accept an action this table omits.
 | `manage_level_structure` | 13 | 4 | 8 | 1 | world |
 | `manage_networking` | 34 | 11 | 20 | 3 | networking |
 | `manage_pcg` | 6 | 1 | 5 | 0 | world |
-| `manage_sequence` | 34 | 6 | 27 | 1 | cinematics, manage sequence, media, movie_render, replay, sequence, take_recorder |
+| `manage_sequence` | 36 | 7 | 28 | 1 | cinematics, manage sequence, media, movie_render, replay, sequence, take_recorder |
 | `manage_tools` | 18 | 9 | 9 | 0 | tools |
 | `system_control` | 75 | 34 | 33 | 8 | audio, build, console, insights, logs, performance, project, python, render, security, system, viewport, widget |
 
 ## Capabilities requiring consent
 
-95 of 756 capabilities require consent.
+95 of 760 capabilities require consent.
 
 | Capability | Tool | Action | Effect | Consent |
 | --- | --- | --- | --- | --- |
@@ -519,12 +519,14 @@ validates against, so `execute` cannot accept an action this table omits.
 | `inspect.analyze_view` | `inspect` | `analyze_view` | read | read | none | `inspect.analyze_view` |
 | `inspect.audit_materials` | `inspect` | `audit_materials` | read | read | none | `inspect.audit_materials` |
 | `inspect.audit_rendering` | `inspect` | `audit_rendering` | read | read | none | `inspect.audit_rendering` |
+| `inspect.audit_store_shots` | `inspect` | `audit_store_shots` | read | read | none | `inspect.audit_store_shots` |
 | `inspect.audit_style` | `inspect` | `audit_style` | read | read | none | `inspect.audit_style` |
 | `inspect.capture_look` | `inspect` | `capture_look` | write | write | none | `inspect.capture_look` |
 | `inspect.capture_passes` | `inspect` | `capture_passes` | read | read | none | `inspect.capture_passes` |
 | `inspect.changes_since` | `inspect` | `changes_since` | read | read | none | `inspect.changes_since` |
 | `inspect.check_mesh` | `inspect` | `check_mesh` | read | read | none | `inspect.check_mesh` |
 | `inspect.compare_images` | `inspect` | `compare_images` | read | read | none | `inspect.compare_images` |
+| `inspect.compile_store_shots` | `inspect` | `compile_store_shots` | write | write | none | `inspect.compile_store_shots` |
 | `inspect.contact_sheet` | `inspect` | `contact_sheet` | read | read | none | `inspect.contact_sheet` |
 | `inspect.create_snapshot` | `inspect` | `control_actor` | write | write | none | `inspect.create_snapshot` `inspect.restore_snapshot` |
 | `inspect.delete_look` | `inspect` | `delete_look` | write | write | none | `inspect.delete_look` |
@@ -833,8 +835,10 @@ validates against, so `execute` cannot accept an action this table omits.
 | `sequence.mrq.cancel_render` | `manage_sequence` | `cancel_render` | write | write | none | `manage_sequence.cancel_render` |
 | `sequence.mrq.configure_render_job` | `manage_sequence` | `configure_output_settings` | write | write | none | `manage_sequence.configure_render_job` `manage_sequence.configure_output_settings` `manage_sequence.configure_anti_aliasing` `manage_sequence.add_render_pass` `manage_sequence.configure_burn_ins` `manage_sequence.configure_console_variables` `manage_sequence.configure_render_camera` |
 | `sequence.mrq.create_render_job` | `manage_sequence` | `create_render_job` | write | write | none | `manage_sequence.create_render_job` `manage_sequence.queue_render` `manage_sequence.start_render` `manage_sequence.remove_render_job` |
+| `sequence.planner.audit_camera_path` | `manage_sequence` | `audit_camera_path` | read | read | none | `manage_sequence.audit_camera_path` |
 | `sequence.planner.audit_sequence` | `manage_sequence` | `audit_sequence` | read | read | none | `manage_sequence.audit_sequence` |
 | `sequence.planner.auto_edit` | `manage_sequence` | `auto_edit` | write | write | none | `manage_sequence.auto_edit` |
+| `sequence.planner.compile_camera_path` | `manage_sequence` | `compile_camera_path` | write | write | none | `manage_sequence.compile_camera_path` |
 | `sequence.planner.compile_coverage` | `manage_sequence` | `compile_coverage` | write | write | none | `manage_sequence.compile_coverage` |
 | `sequence.planner.fly_through` | `manage_sequence` | `fly_through` | write | write | none | `manage_sequence.fly_through` |
 | `sequence.planner.frame_shot` | `manage_sequence` | `frame_shot` | write | write | none | `manage_sequence.frame_shot` |

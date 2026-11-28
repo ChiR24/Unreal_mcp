@@ -63,6 +63,10 @@ FFrameCamera::FFrameCamera(UWorld &InWorld, const FVector &Location, const FRota
 #else
   Camera->ShowFlagSettings = Flags;
 #endif
+  if (Options.PostProcess.IsSet()) {
+    Camera->PostProcessSettings = Options.PostProcess.GetValue();
+    Camera->PostProcessBlendWeight = 1.f;
+  }
   if (Options.ManualExposureBias.IsSet()) {
     FPostProcessSettings &Post = Camera->PostProcessSettings;
     Post.bOverride_AutoExposureMethod = true;
@@ -113,7 +117,7 @@ TArray<FLinearColor> FFrameCamera::Draw(ESceneCaptureSource Source, int32 Frames
   for (int32 Pass = 0; Pass < 16; ++Pass) {
     DrawFrame();
     FlushRenderingCommands();
-    if (!FinishBuilding(&World) && (!bCut || Pass + 1 >= SceneTextureHistoryFrames)) {
+    if (!FinishBuilding(&World) && (!bFresh || Pass + 1 >= SceneTextureHistoryFrames)) {
       break;
     }
   }
@@ -121,10 +125,17 @@ TArray<FLinearColor> FFrameCamera::Draw(ESceneCaptureSource Source, int32 Frames
     // The first frame the camera keeps is a cut: eye adaptation snaps to its target, as for a look (McpLookView.cpp).
     Camera->bCameraCutThisFrame = bCut;
     bCut = false;
+    bFresh = false;
     DrawFrame();
   }
   TArray<FLinearColor> Pixels;
   Target->GameThread_GetRenderTargetResource()->ReadLinearColorPixels(Pixels);
   return Pixels.Num() == FrameSize.X * FrameSize.Y ? Pixels : TArray<FLinearColor>();
+}
+void FFrameCamera::MoveTo(const FVector &Location, const FRotator &Rotation) {
+  if (Camera.IsValid()) {
+    Camera->SetWorldLocationAndRotation(Location, Rotation);
+    bCut = true;
+  }
 }
 } // namespace McpLook

@@ -10,6 +10,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/EngineTypes.h"
+#include "Engine/Scene.h"
 #include "UObject/StrongObjectPtr.h"
 
 class UWorld;
@@ -26,6 +27,9 @@ struct FCameraOptions {
   // Set: manual exposure at this bias (stops, no physical camera) instead of the scene's, so frames compared across a
   // change of the light keep one exposure.
   TOptional<float> ManualExposureBias;
+  // Set: a camera's own post-process settings (its depth of field, its exposure, its grading) drawn at full weight, as a
+  // render through that camera draws them; ManualExposureBias still wins over its exposure.
+  TOptional<FPostProcessSettings> PostProcess;
 };
 
 class ENGINEWIRE_API FFrameCamera {
@@ -39,6 +43,9 @@ public:
   // Draws Frames frames of Source (after the frames the scene textures and anything still building need) and reads the
   // last, Size().X * Size().Y row major; empty when the editor cannot render.
   TArray<FLinearColor> Draw(ESceneCaptureSource Source, int32 Frames = 2);
+  // Moves the camera for the next Draw, which then starts with a cut (eye adaptation snaps to the new view) but keeps
+  // the scene texture history it has: many views of one size drawn by one camera, without a capture made for each.
+  void MoveTo(const FVector &Location, const FRotator &Rotation);
   FIntPoint Size() const { return FrameSize; }
   static FIntPoint ToTextureSteps(const FIntPoint &Size);
 
@@ -50,5 +57,6 @@ private:
   TStrongObjectPtr<USceneCaptureComponent2D> Camera;
   TStrongObjectPtr<UTextureRenderTarget2D> Target;
   bool bCut = true;
+  bool bFresh = true; // no frame drawn yet: the scene texture history is still to fill
 };
 } // namespace McpLook

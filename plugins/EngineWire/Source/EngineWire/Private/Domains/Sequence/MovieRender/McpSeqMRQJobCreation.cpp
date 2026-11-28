@@ -1,4 +1,5 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
+#include "Dom/JsonValue.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
 
@@ -96,6 +97,10 @@ bool HandleCreateRenderJob(UEngineWireSubsystem *Subsystem,
   }
   // A note when the start frame had to move off the sequence's first frame: said in the receipt, as configure does.
   const FString Note = Message;
+  if (GetJsonBoolField(Payload, TEXT("renderGraph"), false) && !CompileRenderGraph(Job, Message, Code)) {
+    RollBackJob();
+    return SendError(Subsystem, RequestId, Socket, Message, Code), true;
+  }
   if (!ValidateQueueResourceLimits(Queue, Message, Code)) {
     RollBackJob();
     return SendError(Subsystem, RequestId, Socket, Message, Code), true;
@@ -124,19 +129,33 @@ bool HandleRemoveRenderJob(UEngineWireSubsystem *Subsystem,
            true;
   UMoviePipelineQueue *Queue = QueueSubsystem->GetQueue();
   int32 Removed = 0;
+  TArray<FString> Graphs; // a renderGraph job's compiled graph goes with it
+  const auto NoteGraph = [&Graphs](UMoviePipelineExecutorJob *Job) {
+    if (IsCompiledGraphJob(Job))
+      Graphs.Add(CompiledGraphPath(Job));
+  };
   if (Queue && GetJsonBoolField(Payload, TEXT("allJobs"), false)) {
     Removed = Queue->GetJobs().Num();
+    for (UMoviePipelineExecutorJob *Job : Queue->GetJobs())
+      NoteGraph(Job);
     Queue->DeleteAllJobs();
   } else {
     UMoviePipelineExecutorJob *Job = ResolveRequestJob(Subsystem, RequestId, Socket, Payload, Queue);
     if (!Job)
       return true;
+    NoteGraph(Job);
     Queue->DeleteJob(Job);
     Removed = 1;
   }
+  TArray<TSharedPtr<FJsonValue>> DeletedGraphs;
+  for (const FString &Graph : Graphs)
+    if (UEditorAssetLibrary::DeleteAsset(Graph))
+      DeletedGraphs.Add(MakeShared<FJsonValueString>(Graph));
   MCP_SET_MOVIE_PIPELINE_QUEUE_DIRTY(Queue, true);
   TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
   Result->SetNumberField(TEXT("removedCount"), Removed);
+  if (!DeletedGraphs.IsEmpty())
+    Result->SetArrayField(TEXT("deletedRenderGraphs"), DeletedGraphs);
   Result->SetNumberField(TEXT("queueJobCount"), Queue->GetJobs().Num());
   Subsystem->SendAutomationResponse(
       Socket, RequestId, true,
