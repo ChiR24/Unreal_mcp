@@ -13,6 +13,10 @@ using UnrealBuildTool;
  * EngineWireFlesh and EngineWireCloth bridge plugins, each listing its plugin; this pack refuses them with
  * CHAOSCACHE_NOT_BUILT, FLESH_NOT_BUILT and CLOTH_NOT_BUILT while that bridge is off.
  *
+ * Orbital mechanics (compile_orbits, audit_orbits) needs no plugin: Kepler orbits, Lambert transfers and the validated
+ * clearance proofs are EngineWire's own math (Foundation/Solvers/Validated), and the orbits run in the game as a
+ * director Blueprint of plain engine nodes.
+ *
  * Geometry collections are engine modules (GeometryCollectionEngine, Chaos), linked always; the facades that keep a
  * structure's anchors and connection graph are detected from the engine's files (GC_STRUCTURE), and where they are
  * missing the destruction actions are refused with DESTRUCTION_NOT_BUILT. Voronoi cutting runs in the EngineWirePlanarCut
