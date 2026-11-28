@@ -6,7 +6,9 @@
 // validated clearance proofs) and the flight actions (compile_flight, audit_flight: 6-DOF trim, MIL-F-8785C modes and
 // their tuning, and a validated gust proof) and compile_vehicle / audit_vehicle (a placed Chaos car tuned by dual-number LM, and its handling read from its own
 // settings: linear modes, grip limit, the per-step stopping cap and a validated spin proof), compile_weather_surfaces /
-// audit_weather_surfaces (snow and wetness by sky exposure, after Fearing 2000, written to vertex colours), each run in game by a director Blueprint of plain engine nodes, it adds
+// audit_weather_surfaces (snow and wetness by sky exposure, after Fearing 2000, baked to maps shown by an overlay material) and
+// compile_fire_spread / audit_fire_spread (Rothermel surface fire spread over a fuel grid with interval-proven arrival bounds),
+// each run in game by a director Blueprint of plain engine nodes, it adds
 // to animation_physics.
 // Geometry collections are engine modules, so verify_destruction and test_collapse need no plugin; make_destructible
 // makes the collection's asset and actor, which the GeometryCollectionPlugin's editor support goes with.
@@ -15,6 +17,7 @@
 // refuses them while those bridges are off.
 
 #include "Destruction/McpDestruction.h"
+#include "Fire/McpFire.h"
 #include "McpActionPack.h"
 #include "Modules/ModuleManager.h"
 #include "Flight/McpFlight.h"
@@ -46,6 +49,8 @@ private:
 		{TEXT("audit_vehicle"), &McpVehicle::HandleAuditVehicle, {}},
 		{TEXT("compile_weather_surfaces"), &McpWeather::HandleCompileWeather, {}},
 		{TEXT("audit_weather_surfaces"), &McpWeather::HandleAuditWeather, {}},
+		{TEXT("compile_fire_spread"), &McpFire::HandleCompileFire, {}},
+		{TEXT("audit_fire_spread"), &McpFire::HandleAuditFire, {}},
 		{TEXT("verify_cloth_asset"), nullptr, {TEXT("ChaosClothAsset")}, TEXT("EngineWireCloth")},
 		{TEXT("make_cloth_asset"), nullptr, {TEXT("ChaosClothAsset")}, TEXT("EngineWireCloth")},
 		{TEXT("verify_cloth_dataflow"), nullptr, {TEXT("ChaosClothAsset")}, TEXT("EngineWireCloth")},
