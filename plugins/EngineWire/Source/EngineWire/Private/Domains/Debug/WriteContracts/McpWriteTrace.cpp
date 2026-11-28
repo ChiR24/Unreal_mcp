@@ -1,0 +1,193 @@
+// Copyright (c) 2025 EngineWire Contributors
+//
+// Observations on disk (McpWriteContractsTypes.h). An object is stored as the values that differ from its class's
+// default object, and the class's defaults once in classes.jsonl, so a trace keeps the whole state in a few hundred
+// values: a variable the line leaves out reads its class default (or is missing, when listed under "missing").
+
+#include "Domains/Debug/WriteContracts/McpWriteContractsTypes.h"
+
+#include "HAL/FileManager.h"
+#include "HAL/PlatformMisc.h"
+#include "Misc/DateTime.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Policies/CondensedJsonPrintPolicy.h"
+#include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
+#include "UObject/Class.h"
+
+namespace McpWriteContracts
+{
+namespace
+{
+constexpr int64 MaxTraceBytes = 64ll * 1024 * 1024;
+
+struct FClassDefaults
+{
+    FString Key;
+    FFlat Values;
+};
+
+FString Condensed(const TSharedRef<FJsonObject>& Object)
+{
+    FString Out;
+    const TSharedRef<TJsonWriter<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>> Writer = TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Out);
+    FJsonSerializer::Serialize(Object, Writer);
+    return Out;
+}
+
+TSharedRef<FJsonObject> ToObject(const FFlat& Flat)
+{
+    TSharedRef<FJsonObject> Out = MakeShared<FJsonObject>();
+    for (const auto& Pair : Flat)
+    {
+        Out->SetField(Pair.Key, Pair.Value);
+    }
+    return Out;
+}
+
+void Append(const FString& File, const FString& Line)
+{
+    if (IFileManager::Get().FileSize(*File) < MaxTraceBytes)
+    {
+        FFileHelper::SaveStringToFile(Line + TEXT("\n"), *File, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM, &IFileManager::Get(), FILEWRITE_Append);
+    }
+}
+
+// A native class's defaults never change in a session; a Blueprint class's change with each compile, so they are read
+// each time and keyed by their content.
+const FClassDefaults& DefaultsOf(UClass* Class)
+{
+    static TMap<FString, FClassDefaults> Native;
+    static TSet<FString> Written;
+    static FClassDefaults Scratch;
+    const FString Path = Class->GetPathName();
+    const bool bNative = Class->HasAnyClassFlags(CLASS_Native);
+    if (bNative)
+    {
+        if (const FClassDefaults* Known = Native.Find(Path))
+        {
+            return *Known;
+        }
+    }
+    FClassDefaults Defaults;
+    FlattenObject(Class->GetDefaultObject(), Defaults.Values);
+    const FString Body = Condensed(ToObject(Defaults.Values));
+    Defaults.Key = FString::Printf(TEXT("%s#%08x"), *Path, FCrc::StrCrc32(*Body));
+    if (!Written.Contains(Defaults.Key))
+    {
+        Written.Add(Defaults.Key);
+        Append(ContractsDir() / TEXT("Traces") / TEXT("classes.jsonl"),
+               FString::Printf(TEXT("{\"class\":\"%s\",\"vars\":%s}"), *Defaults.Key.ReplaceCharWithEscapedChar(), *Body));
+    }
+    if (bNative)
+    {
+        return Native.Add(Path, MoveTemp(Defaults));
+    }
+    Scratch = MoveTemp(Defaults);
+    return Scratch;
+}
+
+// ENGINEWIRE_WRITE_TRACES_RUN names the run a session's traces go to (Traces/<run>), so a mine can take some runs and
+// leave others out; default.
+FString RunName()
+{
+    FString Run = FPlatformMisc::GetEnvironmentVariable(TEXT("ENGINEWIRE_WRITE_TRACES_RUN"));
+    for (TCHAR& C : Run)
+    {
+        C = FChar::IsAlnum(C) || C == TEXT('-') || C == TEXT('_') ? C : TEXT('_');
+    }
+    return Run.IsEmpty() ? FString(TEXT("default")) : Run;
+}
+
+TSharedRef<FJsonObject> Compressed(const FObjectRead& Read)
+{
+    TSharedRef<FJsonObject> Out = MakeShared<FJsonObject>();
+    UObject* Object = Read.Object.Get();
+    if (!Object)
+    {
+        return Out;
+    }
+    const FClassDefaults& Defaults = DefaultsOf(Object->GetClass());
+    Out->SetStringField(TEXT("class"), Defaults.Key);
+    Out->SetStringField(TEXT("path"), Object->GetPathName());
+    FFlat Set;
+    for (const auto& Pair : Read.Post)
+    {
+        const TSharedPtr<FJsonValue>* Default = Defaults.Values.Find(Pair.Key);
+        if (!Default || !SameValue(*Default, Pair.Value))
+        {
+            Set.Add(Pair.Key, Pair.Value);
+        }
+    }
+    Out->SetObjectField(TEXT("set"), ToObject(Set));
+    TArray<TSharedPtr<FJsonValue>> Missing;
+    for (const auto& Pair : Defaults.Values)
+    {
+        if (!Read.Post.Contains(Pair.Key))
+        {
+            Missing.Add(MakeShared<FJsonValueString>(Pair.Key));
+        }
+    }
+    Out->SetArrayField(TEXT("missing"), Missing);
+    if (Read.Pre.Num() > 0)
+    {
+        FFlat Pre;
+        for (const auto& Pair : Read.Pre)
+        {
+            const TSharedPtr<FJsonValue>* Default = Defaults.Values.Find(Pair.Key);
+            if (!Default || !SameValue(*Default, Pair.Value))
+            {
+                Pre.Add(Pair.Key, Pair.Value);
+            }
+        }
+        Out->SetObjectField(TEXT("pre"), ToObject(Pre)); // numbers only; a number it leaves out read the class default
+    }
+    return Out;
+}
+} // namespace
+
+void SampleOf(const FScopeRead& Scope, FFlat& OutVars)
+{
+    OutVars = Scope.Vars;
+    for (const FObjectRead& Read : Scope.Objects)
+    {
+        for (const auto& Pair : Read.Post)
+        {
+            OutVars.Add(Read.Key + TEXT("/") + Pair.Key, Pair.Value);
+        }
+        for (const auto& Pair : Read.Pre)
+        {
+            OutVars.Add(Read.Key + TEXT("/pre/") + Pair.Key, Pair.Value);
+        }
+    }
+}
+
+void WriteTrace(const FString& Capability, const TArray<FScopeRead>& Scopes)
+{
+    TSharedRef<FJsonObject> Line = MakeShared<FJsonObject>();
+    Line->SetStringField(TEXT("cap"), Capability);
+    Line->SetNumberField(TEXT("t"), static_cast<double>(FDateTime::UtcNow().ToUnixTimestamp()));
+    TArray<TSharedPtr<FJsonValue>> Out;
+    for (const FScopeRead& Scope : Scopes)
+    {
+        TSharedRef<FJsonObject> Row = MakeShared<FJsonObject>();
+        Row->SetStringField(TEXT("path"), Scope.Path);
+        Row->SetObjectField(TEXT("vars"), ToObject(Scope.Vars));
+        TSharedRef<FJsonObject> Objects = MakeShared<FJsonObject>();
+        for (const FObjectRead& Read : Scope.Objects)
+        {
+            Objects->SetObjectField(Read.Key, Compressed(Read));
+        }
+        Row->SetObjectField(TEXT("objects"), Objects);
+        Out.Add(MakeShared<FJsonValueObject>(Row));
+    }
+    Line->SetArrayField(TEXT("scopes"), Out);
+    FString File = Capability;
+    for (TCHAR& C : File)
+    {
+        C = FChar::IsAlnum(C) || C == TEXT('.') || C == TEXT('_') ? C : TEXT('_');
+    }
+    Append(ContractsDir() / TEXT("Traces") / RunName() / (File + TEXT(".jsonl")), Condensed(Line));
+}
+} // namespace McpWriteContracts

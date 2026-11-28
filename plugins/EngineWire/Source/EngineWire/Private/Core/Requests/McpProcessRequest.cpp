@@ -8,6 +8,7 @@
 #include "Core/Security/McpPrequeueGate.h"
 #include "Domains/ControlActor/Placement/Audit/McpChangeWatch.h"
 #include "Domains/Debug/Contracts/McpContracts.h"
+#include "Domains/Debug/WriteContracts/McpWriteContracts.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/McpTelemetryRegistry.h"
 #include "EngineWireSubsystem.h"
@@ -306,6 +307,8 @@ void UEngineWireSubsystem::ProcessAutomationRequest(
     // Check Handler Registry (O(1) dispatch)
     // ---------------------------------------------------------
     McpPrequeueGate::NoteDispatchStarted(RequestId); // from here a failed reply keeps its consent grant spent
+    // A write's named objects are read now, to be read again and judged when it answers (McpWriteContracts.h).
+    McpWriteContracts::Begin(RequestId, Payload);
     if (const FAutomationHandler *Handler = AutomationHandlers.Find(Action)) {
       if ((*Handler)(RequestId, Action, Payload, RequestingSocket)) {
         bDispatchHandled = true;

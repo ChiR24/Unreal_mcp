@@ -241,6 +241,10 @@ FJournalEntry& Touch(int32 Index, uint8 Event)
     {
         NoteCaller(Entry, State.Action);
     }
+    if (By == JournalByMcp && State.RequestDepth > 0)
+    {
+        State.RequestEvents.FindOrAdd(Entry.Path) |= Event;
+    }
     return Entry;
 }
 
@@ -284,27 +288,6 @@ void UnbindObjectEvents()
     {
         GEngine->OnLevelActorAdded().Remove(GActorAddedHandle);
         GEngine->OnLevelActorDeleted().Remove(GActorDeletedHandle);
-    }
-}
-
-void BeginRequest(const FString& RequestId, const FString& Action)
-{
-    FJournalState& State = JournalState();
-    if (State.RequestDepth++ == 0)
-    {
-        State.RequestId = RequestId;
-        State.Action = Action;
-        State.WarnUntil = State.Seq;
-    }
-}
-
-void EndRequest()
-{
-    FJournalState& State = JournalState();
-    if (State.RequestDepth > 0 && --State.RequestDepth == 0)
-    {
-        State.RequestId.Reset();
-        State.Action.Reset();
     }
 }
 } // namespace McpChangeJournal

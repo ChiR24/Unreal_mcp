@@ -1,0 +1,256 @@
+// Copyright (c) 2025 EngineWire Contributors
+//
+// The observer (McpWriteContracts.h): a write call is registered at the gateway, its named objects are read before the
+// handler runs and again in the reply funnel, and the change journal adds what the request itself touched and saved.
+
+#include "Domains/Debug/WriteContracts/McpWriteContracts.h"
+
+#include "Core/Journal/McpChangeJournal.h"
+#include "Domains/Debug/WriteContracts/McpWriteCheck.h"
+#include "Domains/Debug/WriteContracts/McpWriteContractsTypes.h"
+#include "EngineWireWriteContractsSettings.h"
+#include "Engine/Level.h"
+#include "Engine/World.h"
+#include "UObject/Package.h"
+#include "HAL/PlatformMisc.h"
+#include "Misc/ScopeLock.h"
+
+namespace McpWriteContracts
+{
+namespace
+{
+struct FRegistered
+{
+    FString Capability;
+    bool bWrite = false;
+    bool bVerify = true;
+};
+
+struct FPending
+{
+    FString Capability;
+    bool bCheck = false;
+    bool bTrace = false;
+    TSharedPtr<FJsonObject> Payload;
+    TArray<FScope> Scopes;
+};
+
+FCriticalSection GRegisteredLock;
+TMap<FString, FRegistered> GRegistered;
+TMap<FString, FPending> GPending;
+constexpr int32 MaxHeld = 256;
+
+void KeepNumbers(FFlat& Flat)
+{
+    for (auto It = Flat.CreateIterator(); It; ++It)
+    {
+        if (!It.Value().IsValid() || It.Value()->Type != EJson::Number)
+        {
+            It.RemoveCurrent();
+        }
+    }
+}
+
+// The objects a scope's names bind (each key whose value could name one), read before the call when bReadPre.
+void Bind(FScope& Scope, const TArray<UObject*>& Within, bool bReadPre)
+{
+    for (const auto& Pair : Scope.In)
+    {
+        FString Name;
+        if (!Pair.Value.IsValid() || !Pair.Value->TryGetString(Name) || !CouldName(Name) || Scope.Bound.Num() >= 12)
+        {
+            continue;
+        }
+        FBound& Bound = Scope.Bound.AddDefaulted_GetRef();
+        Bound.Key = TEXT("@") + Pair.Key;
+        Bound.Value = Name;
+        UObject* Object = ResolveName(Name, Within);
+        if (Object && (Object->IsA<UWorld>() || Object->IsA<ULevel>() || Object->IsA<UPackage>()))
+        {
+            Object = nullptr; // where the call's objects live, not one of them (ReadAfter)
+        }
+        Bound.Object = Object;
+        Bound.bExisted = Object != nullptr;
+        if (Object && bReadPre)
+        {
+            FlattenObject(Object, Bound.Pre);
+            KeepNumbers(Bound.Pre); // a relation to the state before is a count or an amount (post = pre + k)
+        }
+    }
+}
+
+TArray<UObject*> ObjectsOf(const TArray<FObjectRead>& Reads)
+{
+    TArray<UObject*> Out;
+    for (const FObjectRead& Read : Reads)
+    {
+        if (UObject* Object = Read.Object.Get())
+        {
+            Out.AddUnique(Object);
+        }
+    }
+    return Out;
+}
+
+// One object read after the call under Key, or @exists false when Name now names nothing.
+void ReadAfter(FScopeRead& Read, const FString& Key, const FString& Name, const TArray<UObject*>& Within, const FBound* Before)
+{
+    UObject* Object = ResolveName(Name, Within);
+    Read.Vars.Add(Key + TEXT("/@exists"), MakeShared<FJsonValueBoolean>(Object != nullptr));
+    // An object an earlier name of the scope already read (an asset the request and the reply both name) is read once,
+    // under the first name: its contracts are that name's.
+    // A level or a package is where the call's objects live, not one of them: its actors and assets are read as named.
+    if (!Object || Object->IsA<UWorld>() || Object->IsA<ULevel>() || Object->IsA<UPackage>() ||
+        Read.Objects.ContainsByPredicate([Object](const FObjectRead& R) { return R.Object.Get() == Object; }))
+    {
+        return;
+    }
+    FObjectRead& Out = Read.Objects.AddDefaulted_GetRef();
+    Out.Key = Key;
+    Out.Object = Object;
+    FlattenObject(Object, Out.Post);
+    if (Before && Before->Object.Get() == Object)
+    {
+        Out.Pre = Before->Pre;
+        Out.PreClass = Object->GetClass();
+    }
+}
+
+void ReadScope(const FScope& Scope, const TArray<UObject*>& Within, const TSharedPtr<FJsonObject>& Reply, FScopeRead& Read)
+{
+    Read.Path = Scope.Path;
+    Read.Vars = Scope.In;
+    TArray<TPair<FString, FString>> Names;
+    for (const FBound& Bound : Scope.Bound)
+    {
+        Names.Emplace(Bound.Key, Bound.Value);
+    }
+    if (Reply.IsValid()) // the root: what the reply names too (the asset or actor it made)
+    {
+        FFlat Out;
+        FlattenJson(Reply, TEXT("out."), Out, 200);
+        for (const auto& Pair : Out)
+        {
+            FString Name;
+            if (Names.Num() < 16 && Pair.Value.IsValid() && Pair.Value->TryGetString(Name) && CouldName(Name))
+            {
+                Names.Emplace(TEXT("@") + Pair.Key, Name);
+            }
+        }
+        Read.Vars.Append(Out);
+    }
+    for (const TPair<FString, FString>& Name : Names)
+    {
+        const FBound* Before = Scope.Bound.FindByPredicate([&Name](const FBound& B) { return B.Key == Name.Key; });
+        ReadAfter(Read, Name.Key, Name.Value, Within, Before);
+    }
+}
+} // namespace
+
+bool TracesOn()
+{
+    const FString Env = FPlatformMisc::GetEnvironmentVariable(TEXT("ENGINEWIRE_WRITE_TRACES"));
+    if (!Env.IsEmpty())
+    {
+        return Env == TEXT("1");
+    }
+    const UEngineWireWriteContractsSettings* Settings = GetDefault<UEngineWireWriteContractsSettings>();
+    return Settings && Settings->bRecordWriteTraces;
+}
+
+void Register(const FString& RequestId, const FString& Capability, bool bWrite, bool bVerify)
+{
+    FScopeLock Lock(&GRegisteredLock);
+    if (GRegistered.Num() >= MaxHeld)
+    {
+        GRegistered.Reset(); // calls that never reached the game thread
+    }
+    GRegistered.Add(RequestId, FRegistered{Capability, bWrite, bVerify});
+}
+
+void Begin(const FString& RequestId, const TSharedPtr<FJsonObject>& Payload)
+{
+    FRegistered Registered;
+    {
+        FScopeLock Lock(&GRegisteredLock);
+        if (!GRegistered.RemoveAndCopyValue(RequestId, Registered) || !Registered.bWrite)
+        {
+            return;
+        }
+    }
+    const UEngineWireWriteContractsSettings* Settings = GetDefault<UEngineWireWriteContractsSettings>();
+    FPending Pending;
+    Pending.Capability = Registered.Capability;
+    Pending.bTrace = TracesOn();
+    Pending.bCheck = Registered.bVerify && (!Settings || Settings->bCheckWriteContracts) && HasContracts(Registered.Capability);
+    if (!Pending.bTrace && !Pending.bCheck)
+    {
+        return;
+    }
+    Pending.Payload = Payload;
+    CollectScopes(Payload, Pending.Scopes);
+    const bool bReadPre = Pending.bTrace || NeedsPre(Registered.Capability);
+    Bind(Pending.Scopes[0], {}, bReadPre);
+    TArray<UObject*> Within;
+    for (const FBound& Bound : Pending.Scopes[0].Bound)
+    {
+        if (UObject* Object = Bound.Object.Get())
+        {
+            Within.AddUnique(Object);
+        }
+    }
+    for (int32 Index = 1; Index < Pending.Scopes.Num(); ++Index)
+    {
+        Bind(Pending.Scopes[Index], Within, bReadPre);
+    }
+    if (GPending.Num() >= MaxHeld)
+    {
+        GPending.Reset(); // replies that never came
+    }
+    GPending.Add(RequestId, MoveTemp(Pending));
+}
+
+bool End(const FString& RequestId, TSharedPtr<FJsonObject>& InOutResult, FString& OutMessage)
+{
+    FPending Pending;
+    if (!GPending.RemoveAndCopyValue(RequestId, Pending))
+    {
+        return true;
+    }
+    TArray<McpChangeJournal::FRequestTouch> Touches;
+    McpChangeJournal::TouchedBy(RequestId, Touches);
+    TArray<FScopeRead> Reads;
+    FScopeRead& Root = Reads.AddDefaulted_GetRef();
+    ReadScope(Pending.Scopes[0], {}, InOutResult.IsValid() ? InOutResult : MakeShared<FJsonObject>(), Root);
+    AddTouchCounts(Touches, Pending.Payload, InOutResult, Root);
+    const TArray<UObject*> Within = ObjectsOf(Root.Objects);
+    for (int32 Index = 1; Index < Pending.Scopes.Num(); ++Index)
+    {
+        ReadScope(Pending.Scopes[Index], Within, nullptr, Reads.AddDefaulted_GetRef());
+    }
+    if (Pending.bTrace)
+    {
+        WriteTrace(Pending.Capability, Reads);
+    }
+    if (!Pending.bCheck)
+    {
+        return true;
+    }
+    TArray<TSharedPtr<FJsonValue>> Violations;
+    if (!Judge(Pending.Capability, Reads, Violations, OutMessage))
+    {
+        if (!InOutResult.IsValid())
+        {
+            InOutResult = MakeShared<FJsonObject>();
+        }
+        InOutResult->SetArrayField(TEXT("contractViolations"), Violations);
+        return false;
+    }
+    return true;
+}
+
+void Forget(const FString& RequestId)
+{
+    GPending.Remove(RequestId);
+}
+} // namespace McpWriteContracts

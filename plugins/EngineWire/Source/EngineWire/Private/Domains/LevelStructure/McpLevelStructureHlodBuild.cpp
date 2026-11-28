@@ -155,12 +155,12 @@ bool HandleBuildHlods(UEngineWireSubsystem* Subsystem, const FString& RequestId,
 
     const FString MapPackageName = World->GetPackage()->GetLoadedPath().GetPackageName();
     const FString Stamp = FDateTime::Now().ToString(TEXT("%Y%m%d-%H%M%S"));
-    const FString LogPath = FPaths::ConvertRelativePathToFull(FPaths::ProjectLogDir() / TEXT("WorldPartition") / (TEXT("MCP-HLODs-") + Stamp + TEXT(".log")));
+    const FString RunLogPath = FPaths::ConvertRelativePathToFull(FPaths::ProjectLogDir() / TEXT("WorldPartition") / (TEXT("MCP-HLODs-") + Stamp + TEXT(".log")));
     const FString ProjectPath = FPaths::IsProjectFilePathSet() ? FPaths::ConvertRelativePathToFull(FPaths::GetProjectFilePath()) : FString(FApp::GetProjectName());
     // The arguments FWorldPartitionEditorModule::BuildHLODs and RunCommandletAsExternalProcess pass.
     const FString Params = FString::Printf(TEXT("\"%s\" -BaseDir=\"%s\" -Unattended -RunningFromUnrealEd -AbsLog=\"%s\" %s ")
         TEXT("-run=WorldPartitionBuilderCommandlet -Builder=WorldPartitionHLODsBuilder %s"), *ProjectPath, FPlatformProcess::BaseDir(),
-        *LogPath, *MapPackageName, bDelete ? TEXT("-DeleteHLODs") : *(TEXT("-SetupHLODs -BuildHLODs -AllowCommandletRendering") + RenderingSwitches()));
+        *RunLogPath, *MapPackageName, bDelete ? TEXT("-DeleteHLODs") : *(TEXT("-SetupHLODs -BuildHLODs -AllowCommandletRendering") + RenderingSwitches()));
 
     // The builder writes this level's packages: the editor lets go of them first, as its own build does.
     GEditor->GetEditorSubsystem<UAssetEditorSubsystem>()->CloseAllAssetEditors();
@@ -171,7 +171,7 @@ bool HandleBuildHlods(UEngineWireSubsystem* Subsystem, const FString& RequestId,
     const TWeakObjectPtr<UEngineWireSubsystem> WeakSubsystem(Subsystem);
     FString StartError;
     const TSharedPtr<FMonitoredProcess> Process = McpProcessRun::Start(FPlatformProcess::ExecutablePath(), Params, FString(),
-        [WeakSubsystem, RequestId, Socket, MapPackageName, LogPath, bDelete](const McpProcessRun::FEnded& Ended)
+        [WeakSubsystem, RequestId, Socket, MapPackageName, RunLogPath, bDelete](const McpProcessRun::FEnded& Ended)
         {
             GHlodBuildRunning = false;
             const bool bReopened = ReopenLevel(MapPackageName);
@@ -180,7 +180,7 @@ bool HandleBuildHlods(UEngineWireSubsystem* Subsystem, const FString& RequestId,
             {
                 return;
             }
-            Self->RunLatentReply(RequestId, TEXT("manage_level_structure build_hlods"), [Self, RequestId, Socket, MapPackageName, LogPath, bDelete, bReopened, Ended]()
+            Self->RunLatentReply(RequestId, TEXT("manage_level_structure build_hlods"), [Self, RequestId, Socket, MapPackageName, RunLogPath, bDelete, bReopened, Ended]()
             {
                 TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
                 Resp->SetStringField(TEXT("levelPath"), MapPackageName);
@@ -188,7 +188,7 @@ bool HandleBuildHlods(UEngineWireSubsystem* Subsystem, const FString& RequestId,
                 Resp->SetStringField(TEXT("builderResult"), Ended.Result);
                 Resp->SetNumberField(TEXT("returnCode"), Ended.ReturnCode);
                 Resp->SetNumberField(TEXT("durationSeconds"), Ended.Seconds);
-                Resp->SetStringField(TEXT("logPath"), LogPath);
+                Resp->SetStringField(TEXT("logPath"), RunLogPath);
                 Resp->SetBoolField(TEXT("reopened"), bReopened);
                 const FString Reopen = bReopened ? FString(TEXT("the level is open again"))
                     : FString::Printf(TEXT("the level could not be opened again; open it with manage_level load levelPath %s"), *MapPackageName);
@@ -217,7 +217,7 @@ bool HandleBuildHlods(UEngineWireSubsystem* Subsystem, const FString& RequestId,
     const TWeakPtr<FMonitoredProcess> WeakProcess = Process;
     Subsystem->RegisterAutomationRequestCancellation(RequestId, [WeakProcess]() { McpProcessRun::Cancel(WeakProcess.Pin()); });
     Subsystem->SendProgressUpdate(RequestId, 0.0f, FString::Printf(TEXT("HLOD %s started for %s; the level is closed until it ends. Its log is %s."),
-        bDelete ? TEXT("delete") : TEXT("build"), *MapPackageName, *LogPath), true);
+        bDelete ? TEXT("delete") : TEXT("build"), *MapPackageName, *RunLogPath), true);
     return true;
 }
 }

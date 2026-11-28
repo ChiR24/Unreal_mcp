@@ -1,0 +1,84 @@
+// Copyright (c) 2025 EngineWire Contributors
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Domains/Debug/WriteContracts/McpWriteContractsTypes.h"
+
+// A mined contract and how one is judged (McpWriteContract.cpp), and the contracts a capability has (McpWriteCheck.cpp:
+// the plugin's Resources/WriteContracts/contracts.json, then the project's Saved/MCP/WriteContracts/contracts.json,
+// which replaces the plugin's list for each capability it names).
+namespace McpWriteContracts
+{
+/** The items of a list read one by one ([0] to [15]); a family contract ([*]) reads these. */
+constexpr int32 MaxFamily = 16;
+
+/** One likely invariant of a capability's scope, as Daikon reports one: a relation over its variables that held in
+ *  Samples observed runs, with Chance the probability it held in all of them by coincidence. Kinds:
+ *  equal    Var (a state variable) reads back what the request variable Other sent (McpExecuteVerify::Compare);
+ *  const    Var reads Value (a state variable of an object, never its class's default, or a derived count);
+ *  nonNull  Var names an object;
+ *  allNonNull every element of the family Var (its index written [*]) names an object;
+ *  linear   Var = A * Other + B (counts and amounts: a size, a count of touched rows, a value before the call).
+ *  Guard (a request variable) limits it to calls that send it, or send it as GuardValue (Daikon's splitting). */
+struct FContract
+{
+    FString Scope;
+    FString Kind;
+    FString Var;
+    FString Other;
+    TSharedPtr<FJsonValue> Value;
+    double A = 1.0;
+    double B = 0.0;
+    FString Guard;
+    TSharedPtr<FJsonValue> GuardValue;
+    /** equal: the request variables that read the same as Other in every observed run (Daikon's equality set); any of
+     *  them read back holds, since the runs cannot tell which one the state follows. */
+    TArray<FString> Alternatives;
+    /** The request's categorical fields (a choice of a few values, sent over and over) and the values the observed runs
+     *  sent them with, null for not sent: a call that sends one outside them is outside what was observed, not judged. */
+    TArray<TPair<FString, TArray<TSharedPtr<FJsonValue>>>> Domain;
+    int32 Samples = 0;
+    double Chance = 1.0;
+};
+
+enum class EHolds : uint8
+{
+    Yes,
+    No,
+    NotApplicable, // the guard is false, a variable is missing, or the object is not there to read
+};
+
+/** A sample's variable by name (null when it has none): a whole map, or the miner's view of a stored trace. */
+using FGetVar = TFunctionRef<const TSharedPtr<FJsonValue>*(const FString&)>;
+
+/** Whether the call's request lies in Contract's observed domain (McpWriteDomain.cpp). */
+bool InDomain(const FContract& Contract, FGetVar Vars);
+void DomainToJson(const FContract& Contract, const TSharedPtr<FJsonObject>& Out);
+void DomainFromJson(const TSharedPtr<FJsonObject>& Object, FContract& Out);
+
+/** Whether Contract holds over one sample's variables; OutActual is what Var read (No only). */
+EHolds HoldsWith(const FContract& Contract, FGetVar Vars, TSharedPtr<FJsonValue>* OutActual = nullptr);
+EHolds Holds(const FContract& Contract, const FFlat& Vars, TSharedPtr<FJsonValue>* OutActual = nullptr);
+
+TSharedPtr<FJsonObject> ContractToJson(const FContract& Contract);
+bool ContractFromJson(const TSharedPtr<FJsonObject>& Object, FContract& Out);
+
+/** One sentence saying what Contract states, for a reply and for describe. */
+FString DescribeContract(const FContract& Contract);
+
+/** The contracts Capability has (none: empty). */
+const TArray<FContract>& ContractsOf(const FString& Capability);
+bool HasContracts(const FString& Capability);
+/** Whether a contract of Capability reads the state before the call (@<key>/pre/...). */
+bool NeedsPre(const FString& Capability);
+
+/** Judges Capability's contracts over the scopes of one call: false when one broke, with a row per broken contract
+ *  and OutMessage naming the first. */
+bool Judge(const FString& Capability, const TArray<FScopeRead>& Scopes, TArray<TSharedPtr<FJsonValue>>& OutViolations, FString& OutMessage);
+
+/** Every capability with contracts and how many, from the plugin's file and the project's. */
+void ContractCounts(TMap<FString, int32>& OutCounts);
+
+/** The project's contracts file. */
+FString ProjectContractsFile();
+} // namespace McpWriteContracts

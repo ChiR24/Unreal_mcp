@@ -1,0 +1,47 @@
+// Copyright (c) 2025 EngineWire Contributors
+#pragma once
+
+#include "Domains/Debug/WriteContracts/McpWriteMine.h"
+
+// The pieces the candidate kinds share (McpWriteMineCandidates.cpp, McpWriteMineRelations.cpp).
+namespace McpWriteContracts::Mining
+{
+constexpr int32 MinSamples = 3;
+
+/** A capability's samples by scope path. */
+using FScopes = TMap<FString, TArray<FStoredSample>>;
+
+struct FVars
+{
+    TArray<FString> In;
+    TArray<FString> Derived;
+    TArray<TPair<FString, FString>> State; // object key, variable inside it
+};
+
+/** A value as one comparable text (s:, d:, b:, n:). */
+FString TextOf(const TSharedPtr<FJsonValue>& Value);
+/** The chance of matching by coincidence: the product of each sample's request value frequency. */
+double FrequencyChance(const TArray<FString>& Texts);
+/** False on the first sample the contract breaks; Applicable lists where it held (at least MinSamples). */
+bool HeldEverywhere(const FContract& Contract, const TArray<const FStoredSample*>& Samples, TArray<const FStoredSample*>& Applicable);
+FContract Make(const FString& Scope, const TCHAR* Kind, const FString& Var);
+/** Adds Contract to Out when Chance is below Alpha. */
+void Keep(FContract Contract, int32 Samples, double Chance, double Alpha, TArray<FContract>& Out);
+
+/** State values that read a request value back (McpWriteMineRelations.cpp). */
+void Equalities(const FString& Scope, const TArray<const FStoredSample*>& Samples, const FVars& Vars, double Alpha, TArray<FContract>& Out);
+/** Counts and amounts that follow a request size, a request number or the value before the call. */
+void Linears(const FString& Scope, const TArray<const FStoredSample*>& Samples, const FVars& Vars, double Alpha, TArray<FContract>& Out);
+
+/** The scope's categorical request fields, and a contract's domain over them (McpWriteMineDomain.cpp). */
+TArray<FString> Categorical(const TArray<const FStoredSample*>& Samples);
+void AssignDomain(const TArray<FString>& Fields, const TArray<const FStoredSample*>& Samples, FContract& Contract);
+
+/** The class defaults of classes.jsonl, keyed as the traces name them. */
+void LoadClasses(const FString& File, TMap<FString, FFlat>& Out);
+/** Reads one run's traces into Out by capability and scope (McpWriteMineLoad.cpp). */
+void LoadRun(const FString& Run, const FString& Dir, const TMap<FString, FFlat>& Classes, const FMineOptions& Options,
+             TMap<FString, FScopes>& Out, FMineReport& Report);
+/** Judges the held-out samples with the mined contracts (McpWriteMineEvaluate.cpp). */
+void Evaluate(const TMap<FString, FScopes>& HeldOut, const TMap<FString, TArray<FContract>>& Mined, FEvaluation& Out);
+} // namespace McpWriteContracts::Mining

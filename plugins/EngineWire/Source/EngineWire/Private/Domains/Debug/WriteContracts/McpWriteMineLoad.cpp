@@ -1,0 +1,151 @@
+// Copyright (c) 2025 EngineWire Contributors
+//
+// Reading the trace runs (McpWriteMineParts.h): each line is a traced call, each of its scopes a sample, each object
+// stored as what differs from its class default; a sample reads a variable the way the judge reads a live call.
+
+#include "Domains/Debug/WriteContracts/McpWriteMineParts.h"
+
+#include "HAL/FileManager.h"
+#include "Misc/FileHelper.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+
+namespace McpWriteContracts
+{
+namespace Mining
+{
+void ReadFlat(const TSharedPtr<FJsonObject>& Object, FFlat& Out)
+{
+    if (Object.IsValid())
+    {
+        for (const auto& Pair : Object->Values) Out.Add(FString(*Pair.Key), Pair.Value);
+    }
+}
+
+void LoadClasses(const FString& File, TMap<FString, FFlat>& Out)
+{
+    TArray<FString> Lines;
+    FFileHelper::LoadFileToStringArray(Lines, *File);
+    for (const FString& Line : Lines)
+    {
+        TSharedPtr<FJsonObject> Row;
+        FString Key;
+        const TSharedPtr<FJsonObject>* Vars = nullptr;
+        if (FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Line), Row) && Row.IsValid() &&
+            Row->TryGetStringField(TEXT("class"), Key) && Row->TryGetObjectField(TEXT("vars"), Vars) && Vars)
+        {
+            ReadFlat(*Vars, Out.FindOrAdd(Key));
+        }
+    }
+}
+
+uint32 SignatureOf(const FFlat& Vars)
+{
+    TArray<FString> Parts;
+    for (const auto& Pair : Vars)
+    {
+        FString Text;
+        if (Pair.Key.StartsWith(TEXT("in.")) && Pair.Value.IsValid())
+        {
+            const TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&Text);
+            FJsonSerializer::Serialize(Pair.Value, FString(), Writer);
+            Parts.Add(Pair.Key + TEXT("=") + Text);
+        }
+    }
+    Parts.Sort();
+    return FCrc::StrCrc32(*FString::Join(Parts, TEXT("\n")));
+}
+
+void LoadRun(const FString& Run, const FString& Dir, const TMap<FString, FFlat>& Classes, const FMineOptions& Options,
+             TMap<FString, FScopes>& Out, FMineReport& Report)
+{
+    TArray<FString> Files;
+    IFileManager::Get().FindFiles(Files, *(Dir / TEXT("*.jsonl")), true, false);
+    for (const FString& File : Files)
+    {
+        TArray<FString> Lines;
+        FFileHelper::LoadFileToStringArray(Lines, *(Dir / File));
+        for (const FString& Line : Lines)
+        {
+            TSharedPtr<FJsonObject> Row;
+            FString Capability;
+            const TArray<TSharedPtr<FJsonValue>>* Scopes = nullptr;
+            if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Line), Row) || !Row.IsValid() ||
+                !Row->TryGetStringField(TEXT("cap"), Capability) || !Row->TryGetArrayField(TEXT("scopes"), Scopes) || !Scopes ||
+                (Options.Capabilities.Num() > 0 && !Options.Capabilities.Contains(Capability)))
+            {
+                continue;
+            }
+            ++Report.Lines;
+            uint32 RootSignature = 0;
+            for (const TSharedPtr<FJsonValue>& ScopeValue : *Scopes)
+            {
+                const TSharedPtr<FJsonObject> Scope = ScopeValue.IsValid() ? ScopeValue->AsObject() : nullptr;
+                if (!Scope.IsValid()) continue;
+                FStoredSample Sample;
+                Sample.Run = Run;
+                ReadFlat(Scope->GetObjectField(TEXT("vars")), Sample.Vars);
+                const TSharedPtr<FJsonObject>* Objects = nullptr;
+                if (Scope->TryGetObjectField(TEXT("objects"), Objects) && Objects)
+                {
+                    for (const auto& Pair : (*Objects)->Values)
+                    {
+                        const TSharedPtr<FJsonObject> Stored = Pair.Value.IsValid() ? Pair.Value->AsObject() : nullptr;
+                        if (!Stored.IsValid()) continue;
+                        FStoredObject& Object = Sample.Objects.AddDefaulted_GetRef();
+                        Object.Key = FString(*Pair.Key);
+                        Stored->TryGetStringField(TEXT("path"), Object.Path);
+                        Object.Defaults = Classes.Find(Stored->GetStringField(TEXT("class")));
+                        ReadFlat(Stored->GetObjectField(TEXT("set")), Object.Set);
+                        const TArray<TSharedPtr<FJsonValue>>* Missing = nullptr;
+                        if (Stored->TryGetArrayField(TEXT("missing"), Missing) && Missing)
+                        {
+                            for (const TSharedPtr<FJsonValue>& Name : *Missing) Object.Missing.Add(Name->AsString());
+                        }
+                        const TSharedPtr<FJsonObject>* Pre = nullptr;
+                        Object.bHasPre = Stored->TryGetObjectField(TEXT("pre"), Pre) && Pre;
+                        if (Object.bHasPre) ReadFlat(*Pre, Object.Pre);
+                    }
+                }
+                const FString Path = Scope->GetStringField(TEXT("path"));
+                // An element's call is the request it sits in: same request, same element, same call made again.
+                Sample.Call = Report.Lines;
+                Sample.Signature = Path.IsEmpty() ? (RootSignature = SignatureOf(Sample.Vars)) : HashCombine(RootSignature, SignatureOf(Sample.Vars));
+                Out.FindOrAdd(Capability).FindOrAdd(Path).Add(MoveTemp(Sample));
+                ++Report.Samples;
+            }
+        }
+    }
+}
+} // namespace Mining
+
+const TSharedPtr<FJsonValue>* FStoredSample::Get(const FString& Var) const
+{
+    if (const TSharedPtr<FJsonValue>* Own = Vars.Find(Var))
+    {
+        return Own;
+    }
+    if (!Var.StartsWith(TEXT("@")))
+    {
+        return nullptr;
+    }
+    for (const FStoredObject& Object : Objects)
+    {
+        if (Var.Len() <= Object.Key.Len() + 1 || !Var.StartsWith(Object.Key, ESearchCase::CaseSensitive) || Var[Object.Key.Len()] != TEXT('/'))
+        {
+            continue;
+        }
+        const FString Sub = Var.Mid(Object.Key.Len() + 1);
+        if (Sub.StartsWith(TEXT("pre/")))
+        {
+            const FString Before = Sub.Mid(4);
+            const TSharedPtr<FJsonValue>* Value = Object.bHasPre ? Object.Pre.Find(Before) : nullptr;
+            const TSharedPtr<FJsonValue>* Default = Object.bHasPre && !Value && Object.Defaults ? Object.Defaults->Find(Before) : nullptr;
+            return Value ? Value : Default && Default->IsValid() && (*Default)->Type == EJson::Number ? Default : nullptr;
+        }
+        if (const TSharedPtr<FJsonValue>* Value = Object.Set.Find(Sub)) return Value;
+        return Object.Missing.Contains(Sub) || !Object.Defaults ? nullptr : Object.Defaults->Find(Sub);
+    }
+    return nullptr;
+}
+} // namespace McpWriteContracts

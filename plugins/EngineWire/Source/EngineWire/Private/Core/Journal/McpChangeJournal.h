@@ -4,6 +4,9 @@
 #include "CoreMinimal.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
+#include "UObject/WeakObjectPtr.h"
+
+class AActor;
 
 class FMcpBridgeWebSocket;
 class UEngineWireSubsystem;
@@ -41,6 +44,20 @@ void AddUserChangeWarning(const FString& RequestId, const TSharedPtr<FJsonObject
 
 /** The asset packages the running request RequestId changed so far (made, edited, saved, renamed); none for another. */
 void AssetsChangedBy(const FString& RequestId, TArray<FString>& OutPackages);
+/** One row the running request touched and what that request alone did to it. */
+struct FRequestTouch
+{
+    FString Path; // the asset or level package, or the actor's object path
+    TWeakObjectPtr<AActor> Actor;
+    bool bActor = false;
+    bool bAdded = false;
+    bool bModified = false;
+    bool bDeleted = false;
+    bool bSaved = false;
+    bool bRenamed = false;
+};
+/** The rows the running request RequestId touched so far (none for another request), each once. */
+void TouchedBy(const FString& RequestId, TArray<FRequestTouch>& OutTouches);
 /** Those packages as Result's changedPackages (none: no field), which the receipt adds to its changes and the reply
  *  leaves out: a reply names its asset under fields the receipt cannot all know (sequencePath, attributeSetPath). */
 void AddChangedPackages(const FString& RequestId, const TSharedPtr<FJsonObject>& Result);

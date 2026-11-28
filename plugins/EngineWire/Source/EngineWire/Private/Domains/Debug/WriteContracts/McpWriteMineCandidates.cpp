@@ -1,0 +1,236 @@
+// Copyright (c) 2025 EngineWire Contributors
+//
+// The candidates of one scope (McpWriteMine.h). Each kind of the grammar is instantiated over the scope's variables,
+// falsified by any sample that breaks it, and justified by the probability that it held in every sample by chance:
+// for a relation to a request value, the product over samples of how often that value occurs among them (the chance an
+// unrelated variable happened to read each one); for a constant or a non-null over calls that sent different requests,
+// one half for each distinct request beyond the first. A state variable only takes part where some sample's object holds
+// it away from its class default: a value no call ever moved from the default says nothing about the call.
+
+#include "Domains/Debug/WriteContracts/McpWriteMineParts.h"
+
+
+namespace McpWriteContracts
+{
+namespace Mining
+{
+
+FString TextOf(const TSharedPtr<FJsonValue>& Value)
+{
+    FString Text;
+    double Number = 0;
+    bool bBool = false;
+    if (!Value.IsValid() || Value->Type == EJson::Null) return TEXT("n:");
+    if (Value->TryGetString(Text)) return TEXT("s:") + Text;
+    if (Value->TryGetNumber(Number)) return TEXT("d:") + FString::Printf(TEXT("%.6g"), Number);
+    return Value->TryGetBool(bBool) ? (bBool ? TEXT("b:1") : TEXT("b:0")) : TEXT("?");
+}
+
+// A number or a flag the reply states about what the call did (a count made, existsAfter) is a result, as a return
+// value is in Daikon; the reply's envelope (its ledger, receipt, undo handle and the editor details) is not the call's.
+bool IsReplyResult(const FString& Name, const TSharedPtr<FJsonValue>& Value)
+{
+    static const TCHAR* const Envelope[] = {TEXT("out.success"), TEXT("out.ledger."), TEXT("out.receipt."), TEXT("out.undo."),
+                                            TEXT("out.details."), TEXT("out.task"), TEXT("out.contractViolations")};
+    if (!Name.StartsWith(TEXT("out.")) || !Value.IsValid() || (Value->Type != EJson::Number && Value->Type != EJson::Boolean))
+    {
+        return false;
+    }
+    for (const TCHAR* Prefix : Envelope)
+    {
+        if (Name.StartsWith(Prefix)) return false;
+    }
+    return true;
+}
+
+void Collect(const TArray<const FStoredSample*>& Samples, FVars& Out)
+{
+    TSet<FString> In, Derived;
+    TSet<TPair<FString, FString>> State;
+    for (const FStoredSample* Sample : Samples)
+    {
+        for (const auto& Pair : Sample->Vars)
+        {
+            if (Pair.Key.StartsWith(TEXT("in.")) && Pair.Value.IsValid() && Pair.Value->Type != EJson::Null) In.Add(Pair.Key);
+            else if (Pair.Key.StartsWith(TEXT("@")) || IsReplyResult(Pair.Key, Pair.Value)) Derived.Add(Pair.Key);
+        }
+        for (const FStoredObject& Object : Sample->Objects)
+        {
+            for (const auto& Pair : Object.Set)
+            {
+                State.Add(TPair<FString, FString>(Object.Key, Pair.Key));
+            }
+        }
+    }
+    Out.In = In.Array();
+    Out.Derived = Derived.Array();
+    Out.State = State.Array();
+    Out.In.Sort();
+    Out.Derived.Sort();
+    Out.State.Sort([](const TPair<FString, FString>& A, const TPair<FString, FString>& B) { return A.Key != B.Key ? A.Key < B.Key : A.Value < B.Value; });
+}
+
+const FStoredObject* ObjectOf(const FStoredSample& Sample, const FString& Key)
+{
+    return Sample.Objects.FindByPredicate([&Key](const FStoredObject& O) { return O.Key == Key; });
+}
+
+bool AtDefault(const FStoredSample& Sample, const FString& Key, const FString& Sub, const TSharedPtr<FJsonValue>& Value)
+{
+    const FStoredObject* Object = ObjectOf(Sample, Key);
+    const TSharedPtr<FJsonValue>* Default = Object && Object->Defaults ? Object->Defaults->Find(Sub) : nullptr;
+    return Default && SameValue(*Default, Value);
+}
+
+// The chance of matching by coincidence: the product of each sample's request value frequency.
+double FrequencyChance(const TArray<FString>& Texts)
+{
+    TMap<FString, int32> Counts;
+    for (const FString& Text : Texts) Counts.FindOrAdd(Text)++;
+    double Chance = 1.0;
+    for (const FString& Text : Texts) Chance *= static_cast<double>(Counts[Text]) / Texts.Num();
+    return Counts.Num() < 2 ? 1.0 : Chance;
+}
+
+template <typename T>
+double RepeatChance(const TSet<T>& Distinct)
+{
+    return FMath::Pow(0.5, FMath::Max(0, Distinct.Num() - 1));
+}
+
+// A number some call moved to the value (it read otherwise before, or the object was not there) is the call's doing; a
+// number every call found already there is the object's, a frame condition rather than the write's postcondition.
+bool Established(const TArray<const FStoredSample*>& Applicable, const FString& Key, const FString& Sub, const TSharedPtr<FJsonValue>& Value)
+{
+    if (!Value.IsValid() || Value->Type != EJson::Number) return true;
+    for (const FStoredSample* Sample : Applicable)
+    {
+        const FStoredObject* Object = ObjectOf(*Sample, Key);
+        const TSharedPtr<FJsonValue>* Before = Object && Object->bHasPre ? Sample->Get(Key + TEXT("/pre/") + Sub) : nullptr;
+        if (!Before || !SameValue(*Before, Value)) return true;
+    }
+    return false;
+}
+
+// Tallies a contract over the samples: false on the first sample it breaks; Applicable counts where it held.
+bool HeldEverywhere(const FContract& Contract, const TArray<const FStoredSample*>& Samples, TArray<const FStoredSample*>& Applicable)
+{
+    for (const FStoredSample* Sample : Samples)
+    {
+        const EHolds Verdict = HoldsWith(Contract, [Sample](const FString& Name) { return Sample->Get(Name); });
+        if (Verdict == EHolds::No) return false;
+        if (Verdict == EHolds::Yes) Applicable.Add(Sample);
+    }
+    return Applicable.Num() >= MinSamples;
+}
+
+FContract Make(const FString& Scope, const TCHAR* Kind, const FString& Var)
+{
+    FContract Contract;
+    Contract.Scope = Scope;
+    Contract.Kind = Kind;
+    Contract.Var = Var;
+    return Contract;
+}
+
+void Keep(FContract Contract, int32 Samples, double Chance, double Alpha, TArray<FContract>& Out)
+{
+    if (Chance < Alpha)
+    {
+        Contract.Samples = Samples;
+        Contract.Chance = Chance;
+        Out.Add(MoveTemp(Contract));
+    }
+}
+
+void Constants(const FString& Scope, const TArray<const FStoredSample*>& Samples, const FString& Var, const FString& Key, const FString& Sub, double Alpha, TArray<FContract>& Out)
+{
+    TSharedPtr<FJsonValue> First;
+    bool bAllRefs = true, bVaries = false;
+    for (const FStoredSample* Sample : Samples)
+    {
+        const TSharedPtr<FJsonValue>* Value = Sample->Get(Var);
+        if (!Value || !Value->IsValid()) continue;
+        if (!Key.IsEmpty() && AtDefault(*Sample, Key, Sub, *Value)) return; // the call does not establish it
+        bVaries |= First.IsValid() && !SameValue(First, *Value);
+        First = First.IsValid() ? First : *Value;
+        bAllRefs &= (*Value)->Type == EJson::String && (*Value)->AsString().StartsWith(TEXT("/"));
+    }
+    if (!First.IsValid() || (Var.EndsWith(TEXT("/@exists")) && !First->AsBool()))
+    {
+        return;
+    }
+    FContract Contract = Make(Scope, bVaries ? TEXT("nonNull") : TEXT("const"), Var);
+    if (bVaries && !bAllRefs) return;
+    if (!bVaries) Contract.Value = First;
+    TArray<const FStoredSample*> Applicable;
+    if (!HeldEverywhere(Contract, Samples, Applicable) || (!Key.IsEmpty() && !Established(Applicable, Key, Sub, First))) return;
+    TSet<uint32> Signatures;
+    TSet<FString> Objects;
+    for (const FStoredSample* Sample : Applicable)
+    {
+        Signatures.Add(Sample->Signature);
+        if (const FStoredObject* Object = Key.IsEmpty() ? nullptr : ObjectOf(*Sample, Key)) Objects.Add(Object->Path);
+    }
+    // An object's value repeated over calls on that one object is one observation of it, however the requests differ.
+    Keep(Contract, Applicable.Num(), FMath::Max(RepeatChance(Signatures), Key.IsEmpty() ? 0.0 : RepeatChance(Objects)), Alpha, Out);
+}
+
+void Families(const FString& Scope, const TArray<const FStoredSample*>& Samples, const FVars& Vars, double Alpha, TArray<FContract>& Out)
+{
+    TSet<FString> Seen;
+    for (const TPair<FString, FString>& State : Vars.State)
+    {
+        int32 Open = INDEX_NONE, Close = INDEX_NONE;
+        if (!State.Value.FindChar(TEXT('['), Open) || !State.Value.FindLastChar(TEXT(']'), Close) || Close < Open ||
+            State.Value.Find(TEXT("[")) != State.Value.Find(TEXT("["), ESearchCase::CaseSensitive, ESearchDir::FromEnd))
+        {
+            continue; // one index only
+        }
+        const FString Family = State.Key + TEXT("/") + State.Value.Left(Open) + TEXT("[*]") + State.Value.Mid(Close + 1);
+        if (Seen.Contains(Family)) continue;
+        Seen.Add(Family);
+        FContract Contract = Make(Scope, TEXT("allNonNull"), Family);
+        TArray<const FStoredSample*> Applicable;
+        int32 Elements = 0;
+        bool bRefs = false;
+        for (const FStoredSample* Sample : Samples)
+        {
+            for (int32 Index = 0; Index < MaxFamily; ++Index)
+            {
+                const TSharedPtr<FJsonValue>* Item = Sample->Get(Family.Replace(TEXT("[*]"), *FString::Printf(TEXT("[%d]"), Index)));
+                Elements += Item && Item->IsValid();
+                bRefs |= Item && Item->IsValid() && (*Item)->Type == EJson::String && (*Item)->AsString().StartsWith(TEXT("/"));
+            }
+        }
+        if (!bRefs || Elements < MinSamples || !HeldEverywhere(Contract, Samples, Applicable)) continue;
+        TSet<uint32> Signatures;
+        for (const FStoredSample* Sample : Applicable) Signatures.Add(Sample->Signature);
+        Keep(Contract, Applicable.Num(), RepeatChance(Signatures), Alpha, Out);
+    }
+}
+
+} // namespace Mining
+
+void MineScope(const FString& Scope, const TArray<const FStoredSample*>& Samples, double Alpha, TArray<FContract>& Out)
+{
+    using namespace Mining;
+    if (Samples.Num() < MinSamples)
+    {
+        return;
+    }
+    FVars Vars;
+    Collect(Samples, Vars);
+    for (const FString& Derived : Vars.Derived)
+    {
+        Constants(Scope, Samples, Derived, FString(), FString(), Alpha, Out);
+    }
+    for (const TPair<FString, FString>& State : Vars.State)
+    {
+        Constants(Scope, Samples, State.Key + TEXT("/") + State.Value, State.Key, State.Value, Alpha, Out);
+    }
+    Families(Scope, Samples, Vars, Alpha, Out);
+    Equalities(Scope, Samples, Vars, Alpha, Out);
+    Linears(Scope, Samples, Vars, Alpha, Out);
+}
+} // namespace McpWriteContracts

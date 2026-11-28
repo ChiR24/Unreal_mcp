@@ -1,0 +1,193 @@
+// Copyright (c) 2025 EngineWire Contributors
+//
+// Mining (McpWriteMine.h): read the trace runs, group the samples by capability and scope, mine each scope whole and
+// then split on the request's own conditions (a field sent or not, a flag or a short choice of values), keep a guarded
+// contract only where the unguarded one does not hold, suppress what a stronger contract implies, and rank.
+
+#include "Domains/Debug/WriteContracts/McpWriteMine.h"
+
+#include "Domains/Debug/WriteContracts/McpWriteMineParts.h"
+
+#include "HAL/FileManager.h"
+#include "Misc/EngineVersion.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+
+namespace McpWriteContracts
+{
+namespace
+{
+constexpr int32 MaxGuards = 24;
+constexpr int32 MaxGuardValues = 4;
+
+FString Identity(const FContract& C)
+{
+    FString Value;
+    if (C.Value.IsValid()) { const TSharedRef<TJsonWriter<>> W = TJsonWriterFactory<>::Create(&Value); FJsonSerializer::Serialize(C.Value, FString(), W); }
+    return FString::Printf(TEXT("%s|%s|%s|%s|%s|%g|%g"), *C.Scope, *C.Kind, *C.Var, *C.Other, *Value, C.A, C.B);
+}
+
+// The request's own conditions over a scope's samples: each field some samples send and others do not, and each field
+// with two to four values (a flag, a short choice).
+void Guards(const TArray<const FStoredSample*>& Samples, TArray<TPair<FString, TSharedPtr<FJsonValue>>>& Out)
+{
+    TMap<FString, int32> Present;
+    TMap<FString, TMap<FString, TSharedPtr<FJsonValue>>> Values;
+    for (const FStoredSample* Sample : Samples)
+    {
+        for (const auto& Pair : Sample->Vars)
+        {
+            if (!Pair.Key.StartsWith(TEXT("in.")) || !Pair.Value.IsValid()) continue;
+            Present.FindOrAdd(Pair.Key)++;
+            FString Text;
+            bool bBool = false;
+            if (Pair.Value->TryGetString(Text) || Pair.Value->TryGetBool(bBool))
+            {
+                Values.FindOrAdd(Pair.Key).Add(Text.IsEmpty() ? LexToString(bBool) : Text, Pair.Value);
+            }
+        }
+    }
+    for (const auto& Pair : Present)
+    {
+        if (Pair.Value < Samples.Num() && Out.Num() < MaxGuards) Out.Emplace(Pair.Key, nullptr);
+    }
+    for (const auto& Pair : Values)
+    {
+        if (Pair.Value.Num() < 2 || Pair.Value.Num() > MaxGuardValues) continue;
+        for (const auto& Value : Pair.Value)
+        {
+            if (Out.Num() < MaxGuards) Out.Emplace(Pair.Key, Value.Value);
+        }
+    }
+}
+
+bool Implied(const FContract& C, const TArray<FContract>& All)
+{
+    // A non-null is implied by a constant or a read-back of the same variable.
+    return C.Kind == TEXT("nonNull") && All.ContainsByPredicate([&C](const FContract& O) {
+        return O.Var == C.Var && O.Scope == C.Scope && (O.Kind == TEXT("const") || O.Kind == TEXT("equal")); });
+}
+
+void MineCapability(const Mining::FScopes& Scopes, const FMineOptions& Options, TArray<FContract>& Out)
+{
+    for (const auto& Pair : Scopes)
+    {
+        TArray<const FStoredSample*> Samples;
+        for (const FStoredSample& Sample : Pair.Value) Samples.Add(&Sample);
+        TArray<FContract> Whole;
+        MineScope(Pair.Key, Samples, Options.Alpha, Whole);
+        TSet<FString> Known;
+        for (const FContract& C : Whole) Known.Add(Identity(C));
+        TArray<TPair<FString, TSharedPtr<FJsonValue>>> Conditions;
+        Guards(Samples, Conditions);
+        for (const TPair<FString, TSharedPtr<FJsonValue>>& Condition : Conditions)
+        {
+            TArray<const FStoredSample*> Subset;
+            for (const FStoredSample* Sample : Samples)
+            {
+                const TSharedPtr<FJsonValue>* Value = Sample->Get(Condition.Key);
+                if (Value && (!Condition.Value.IsValid() || SameValue(*Value, Condition.Value))) Subset.Add(Sample);
+            }
+            TArray<FContract> Split;
+            MineScope(Pair.Key, Subset, Options.Alpha, Split);
+            for (FContract& C : Split)
+            {
+                const FString Id = Identity(C);
+                if (!Known.Contains(Id) && C.Var != Condition.Key && C.Other != Condition.Key)
+                {
+                    Known.Add(Id); // the first condition that supports it is the widest: fields first, then values
+                    C.Guard = Condition.Key;
+                    C.GuardValue = Condition.Value;
+                    Whole.Add(MoveTemp(C));
+                }
+            }
+        }
+        for (FContract& C : Whole)
+        {
+            if (!Implied(C, Whole)) Out.Add(MoveTemp(C));
+        }
+    }
+    Out.Sort([](const FContract& A, const FContract& B) { return A.Chance != B.Chance ? A.Chance < B.Chance : A.Samples > B.Samples; });
+    if (Out.Num() > Options.MaxPerCapability) Out.SetNum(Options.MaxPerCapability);
+    TMap<FString, TArray<FString>> Fields;
+    for (FContract& C : Out)
+    {
+        TArray<const FStoredSample*> Samples;
+        for (const FStoredSample& Sample : Scopes[C.Scope]) Samples.Add(&Sample);
+        if (!Fields.Contains(C.Scope)) Fields.Add(C.Scope, Mining::Categorical(Samples));
+        Mining::AssignDomain(Fields[C.Scope], Samples, C);
+    }
+}
+} // namespace
+
+void MineTraces(const FMineOptions& Options, TMap<FString, TArray<FContract>>& Out, FMineReport& Report)
+{
+    const FString Root = ContractsDir() / TEXT("Traces");
+    TMap<FString, FFlat> Classes;
+    Mining::LoadClasses(Root / TEXT("classes.jsonl"), Classes);
+    TArray<FString> Runs;
+    IFileManager::Get().FindFiles(Runs, *(Root / TEXT("*")), false, true);
+    Runs.Sort();
+    TMap<FString, Mining::FScopes> ByCapability;
+    TMap<FString, Mining::FScopes> HeldOut;
+    FMineReport HeldOutRead;
+    for (const FString& Run : Runs)
+    {
+        if (Options.EvaluateRuns.Contains(Run))
+        {
+            Report.Evaluation.Runs.Add(Run);
+            Mining::LoadRun(Run, Root / Run, Classes, Options, HeldOut, HeldOutRead);
+            continue;
+        }
+        if ((Options.Runs.Num() > 0 && !Options.Runs.Contains(Run)) || Options.ExcludeRuns.Contains(Run)) continue;
+        Report.Runs.Add(Run);
+        Mining::LoadRun(Run, Root / Run, Classes, Options, ByCapability, Report);
+    }
+    for (const auto& Pair : ByCapability)
+    {
+        TArray<FContract> Contracts;
+        MineCapability(Pair.Value, Options, Contracts);
+        if (Contracts.Num() == 0) continue;
+        ++Report.Capabilities;
+        Report.Contracts += Contracts.Num();
+        for (const FContract& C : Contracts) Report.ByKind.FindOrAdd(C.Kind)++;
+        Out.Add(Pair.Key, MoveTemp(Contracts));
+    }
+    Mining::Evaluate(HeldOut, Out, Report.Evaluation);
+}
+
+bool WriteContractsFile(const FString& Path, const TMap<FString, TArray<FContract>>& Contracts, const FMineReport& Report, FString& OutError)
+{
+    TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
+    Root->SetNumberField(TEXT("version"), 1);
+    TSharedRef<FJsonObject> Mined = MakeShared<FJsonObject>();
+    Mined->SetNumberField(TEXT("observations"), Report.Lines);
+    Mined->SetNumberField(TEXT("samples"), Report.Samples);
+    TArray<TSharedPtr<FJsonValue>> Runs;
+    for (const FString& Run : Report.Runs) Runs.Add(MakeShared<FJsonValueString>(Run));
+    Mined->SetArrayField(TEXT("runs"), Runs);
+    Mined->SetStringField(TEXT("engine"), FEngineVersion::Current().ToString(EVersionComponent::Patch));
+    Root->SetObjectField(TEXT("minedFrom"), Mined);
+    TSharedRef<FJsonObject> Capabilities = MakeShared<FJsonObject>();
+    TArray<FString> Names;
+    Contracts.GetKeys(Names);
+    Names.Sort();
+    for (const FString& Name : Names)
+    {
+        TArray<TSharedPtr<FJsonValue>> List;
+        for (const FContract& C : Contracts[Name]) List.Add(MakeShared<FJsonValueObject>(ContractToJson(C)));
+        Capabilities->SetArrayField(Name, List);
+    }
+    Root->SetObjectField(TEXT("capabilities"), Capabilities);
+    FString Text;
+    FJsonSerializer::Serialize(Root, TJsonWriterFactory<>::Create(&Text));
+    if (!FFileHelper::SaveStringToFile(Text, *Path, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+    {
+        OutError = FString::Printf(TEXT("Could not write %s."), *Path);
+        return false;
+    }
+    return true;
+}
+} // namespace McpWriteContracts

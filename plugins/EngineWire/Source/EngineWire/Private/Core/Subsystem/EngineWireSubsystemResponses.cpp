@@ -13,6 +13,7 @@
 #include "Core/Subsystem/EngineWireSubsystemResponseEnrichment.h"
 #include "Domains/ControlActor/Placement/Audit/McpChangeWatch.h"
 #include "Domains/Debug/Contracts/McpContracts.h"
+#include "Domains/Debug/WriteContracts/McpWriteContracts.h"
 #include "Core/Journal/McpValidateDelta.h"
 #include "Foundation/Diagnostics/McpDiagnosticsSnapshot.h"
 #include "Foundation/McpTelemetryRegistry.h"
@@ -102,6 +103,15 @@ void UEngineWireSubsystem::SendAutomationResponse(
         { SendAutomationResponse(TargetSocket, RequestId, bSuccess, Message, Result, ErrorCode, Origin); })) { return; }
 
     ClearAutomationRequestCancellation(RequestId);
+
+    // A write whose state breaks a contract mined for its capability answers CONTRACT_VIOLATED (McpWriteContracts.h).
+    TSharedPtr<FJsonObject> Judged;
+    FString Broken;
+    if (McpWriteContracts::SettleReply(RequestId, bSuccess && bProcessingAutomationRequest, Result, Judged, Broken))
+    {
+        SendAutomationResponse(TargetSocket, RequestId, false, Broken, Judged, TEXT("CONTRACT_VIOLATED"), Origin);
+        return;
+    }
 
     // The gate burns the caller's single-use consent grant BEFORE the handler
     // runs, so a handler that refuses -- a misspelled component name, a path
