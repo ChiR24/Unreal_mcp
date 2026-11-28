@@ -69,33 +69,51 @@ FString WalkCheck(const TArray<AActor *> &Moved, const TSharedPtr<FJsonObject> &
       if (Probe.OnMesh(At, Extent)) Starts.Add(At);
     }
   }
-  const TSet<uint64> Polys = Probe.Reachable(Starts, Extent);
-  // A piece on the floor is reached when reached floor lies beside one of its sides; one on another is not asked.
-  TArray<FString> Cut;
-  int32 Checked = 0;
-  const double Beside = Agent.Radius + Agent.CellSize + 10.0;
+  // Each piece on the floor (one on another is not asked) by the floor a step out from each of its sides, so long as
+  // nothing stands between it and the side (a wall behind a piece set against it has floor beyond, no way up to it).
+  TArray<const AActor *> Asked;
+  TArray<TArray<FVector>> Beside;
+  const double Step = Agent.Radius + Agent.CellSize + 10.0;
+  const FVector Near(Agent.Radius + 10.0, Agent.Radius + 10.0, 150.0);
   for (const AActor *A : Pieces) {
     const FBox Own = A->GetComponentsBoundingBox(true);
-    if (Own.Min.Z > Box.Min.Z + 30.0) continue;
     const FTransform Frame(A->GetActorQuat(), A->GetActorLocation());
     const FBox Local = DrawnBoundsIn(*A, Frame);
-    if (!Local.IsValid) continue;
-    ++Checked;
+    if (Own.Min.Z > Box.Min.Z + 30.0 || !Local.IsValid) continue;
+    Asked.Add(A);
+    TArray<FVector> &Points = Beside.AddDefaulted_GetRef();
     const FVector C = Local.GetCenter(), H = Local.GetExtent();
-    bool bReached = false;
-    // Each side's floor a step out, so long as nothing stands between it and the side (a wall behind a piece set
-    // against it has floor beyond it, which is no way up to the piece).
     FCollisionQueryParams Query(SCENE_QUERY_STAT(McpWalkCheck), false, A);
     for (const FVector &Dir : {FVector(1, 0, 0), FVector(-1, 0, 0), FVector(0, 1, 0), FVector(0, -1, 0)}) {
-      const double Half = FMath::Abs(Dir.X) * H.X + FMath::Abs(Dir.Y) * H.Y, Z = Own.Min.Z + 40.0;
-      FVector Edge = Frame.TransformPosition(FVector(C.X, C.Y, 0.0) + Dir * Half), At = Frame.TransformPosition(FVector(C.X, C.Y, 0.0) + Dir * (Half + Beside));
-      Edge.Z = At.Z = Z;
+      const double Half = FMath::Abs(Dir.X) * H.X + FMath::Abs(Dir.Y) * H.Y;
+      FVector Edge = Frame.TransformPosition(FVector(C.X, C.Y, 0.0) + Dir * Half), At = Frame.TransformPosition(FVector(C.X, C.Y, 0.0) + Dir * (Half + Step));
+      Edge.Z = At.Z = Own.Min.Z + 40.0;
       FHitResult Hit;
-      if (World->LineTraceSingleByChannel(Hit, Edge, At, ECC_Visibility, Query)) continue;
-      bReached = bReached || Probe.Over(At, FVector(Agent.Radius + 10.0, Agent.Radius + 10.0, 150.0), Polys);
+      if (!World->LineTraceSingleByChannel(Hit, Edge, At, ECC_Visibility, Query)) Points.Add(At);
     }
-    if (!bReached) Cut.Add(A->GetActorLabel());
   }
+  const auto CutBy = [&](const TSet<uint64> &Polys) {
+    TArray<FString> Out;
+    for (int32 I = 0; I < Asked.Num(); ++I) {
+      if (!Beside[I].ContainsByPredicate([&](const FVector &At) { return Probe.Over(At, Near, Polys); })) Out.Add(Asked[I]->GetActorLabel());
+    }
+    return Out;
+  };
+  TArray<FString> Cut = CutBy(Probe.Reachable(Starts, Extent));
+  // Nothing reached from round them: the way in may be narrower than the agent passes wherever it falls on the cells
+  // (a doorway is the level's), so the pieces are walked from the floor among them that reaches most of them.
+  if (Asked.Num() > 0 && Cut.Num() == Asked.Num()) {
+    Walk->SetStringField(TEXT("from"), TEXT("among them"));
+    Walk->SetStringField(TEXT("why"), FString::Printf(TEXT("no floor round them reaches any (a way in narrower than the %.0f cm this agent passes, or none): walked from the floor among them that reaches most"), McpNavProbe::PassableGap(Agent)));
+    for (const TArray<FVector> &Points : Beside) {
+      for (const FVector &At : Points) {
+        if (!Probe.OnMesh(At, Near)) continue;
+        TArray<FString> Try = CutBy(Probe.Reachable({At}, Near));
+        if (Try.Num() < Cut.Num()) Cut = MoveTemp(Try);
+      }
+    }
+  }
+  const int32 Checked = Asked.Num();
   Walk->SetNumberField(TEXT("checked"), Checked);
   Walk->SetNumberField(TEXT("reached"), Checked - Cut.Num());
   TArray<TSharedPtr<FJsonValue>> Names;
