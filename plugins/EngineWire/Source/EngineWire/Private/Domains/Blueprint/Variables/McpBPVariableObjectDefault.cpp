@@ -25,6 +25,58 @@ void FollowDefault(UObject *CDO, const FProperty *Property, const TArray<UObject
     Follower->PostEditChange();
   }
 }
+
+bool IsReal(const FProperty *Property) { return Property->IsA<FDoubleProperty>() || Property->IsA<FFloatProperty>(); }
+
+// A struct of numbers only (FVector, FRotator, FLinearColor, FVector2D, ...): written field by field below.
+bool IsNumberStruct(const FProperty *Property) {
+  const FStructProperty *Struct = CastField<FStructProperty>(Property);
+  if (!Struct || !Struct->Struct) {
+    return false;
+  }
+  for (TFieldIterator<FProperty> It(Struct->Struct); It; ++It) {
+    if (!It->IsA<FNumericProperty>() || It->ArrayDim != 1) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Value as default text with every real at full precision. The engine exports a float or double with %f, six
+// decimals, and the compile rebuilds the class default from this text, so a mean motion of 0.1118033988 came back
+// 0.111803 and 1e-7 came back 0. Reals, structs of numbers and arrays of either are written here; anything else is the
+// engine's own export (bExact false).
+FString ExactText(const FProperty *Property, void *Value, bool &bExact) {
+  if (const FDoubleProperty *Double = CastField<FDoubleProperty>(Property)) {
+    return McpJsonNumberToString(Double->GetPropertyValue(Value));
+  }
+  if (const FFloatProperty *Float = CastField<FFloatProperty>(Property)) {
+    return McpJsonNumberToString(Float->GetPropertyValue(Value));
+  }
+  if (IsNumberStruct(Property)) {
+    TArray<FString> Fields;
+    for (TFieldIterator<FProperty> It(CastField<FStructProperty>(Property)->Struct); It; ++It) {
+      Fields.Add(It->GetName() + TEXT("=") + ExactText(*It, It->ContainerPtrToValuePtr<void>(Value), bExact));
+    }
+    return TEXT("(") + FString::Join(Fields, TEXT(",")) + TEXT(")");
+  }
+  const FArrayProperty *Array = CastField<FArrayProperty>(Property);
+  if (Array && (IsReal(Array->Inner) || IsNumberStruct(Array->Inner))) {
+    FScriptArrayHelper Helper(Array, Value);
+    TArray<FString> Items;
+    for (int32 Item = 0; Item < Helper.Num(); ++Item) {
+      Items.Add(ExactText(Array->Inner, Helper.GetRawPtr(Item), bExact));
+    }
+    return TEXT("(") + FString::Join(Items, TEXT(",")) + TEXT(")");
+  }
+  if (const FNumericProperty *Numeric = CastField<FNumericProperty>(Property)) {
+    if (!Numeric->IsFloatingPoint() && !Numeric->IsEnum()) {
+      return FString::Printf(TEXT("%lld"), static_cast<long long>(Numeric->GetSignedIntPropertyValue(Value)));
+    }
+  }
+  bExact = false;
+  return FString();
+}
 } // namespace
 
 bool McpApplyVariableDefault(UBlueprint *Blueprint, FName VarName,
@@ -61,10 +113,12 @@ bool McpApplyVariableDefault(UBlueprint *Blueprint, FName VarName,
   if (!ApplyJsonValueToProperty(CDO, Property, Value, OutError)) {
     return false;
   }
-  FString DefaultText;
-  MCP_PROPERTY_EXPORT_TEXT(Property, DefaultText,
-                           Property->ContainerPtrToValuePtr<void>(CDO), nullptr,
-                           nullptr, PPF_None);
+  bool bExact = true;
+  FString DefaultText = ExactText(Property, Property->ContainerPtrToValuePtr<void>(CDO), bExact);
+  if (!bExact) {
+    DefaultText.Reset();
+    MCP_PROPERTY_EXPORT_TEXT(Property, DefaultText, Property->ContainerPtrToValuePtr<void>(CDO), nullptr, nullptr, PPF_None);
+  }
   Blueprint->NewVariables[Index].DefaultValue = DefaultText;
   // Before the compile: it replaces the placed actors, and the followers would be the ones it threw away.
   FollowDefault(CDO, Property, Followers);

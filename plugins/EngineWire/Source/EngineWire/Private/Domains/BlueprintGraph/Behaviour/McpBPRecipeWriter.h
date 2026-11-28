@@ -6,6 +6,7 @@
 #pragma once
 
 #include "Domains/BlueprintGraph/Behaviour/McpBPRecipeSteps.h"
+#include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "UObject/Class.h"
 #include "UObject/UnrealType.h"
 
@@ -123,8 +124,8 @@ inline TSharedPtr<FJsonValue> Reals(const FString &Name, const TArray<double> &V
 inline TSharedPtr<FJsonValue> Strings(const FString &Name, const TArray<FString> &Values, const FString &Category) {
   return List<FString>(Name, TEXT("String"), Values, Category, [](const FString &V) -> TSharedPtr<FJsonValue> { return MakeShared<FJsonValueString>(V); });
 }
-// A literal a pin default takes.
-inline FString Num(double V) { return FString::Printf(TEXT("%.17g"), V); }
+// A literal a pin or variable default takes: full precision, never an exponent (McpJsonNumberToString).
+inline FString Num(double V) { return McpJsonNumberToString(V); }
 
 // Typed access to one object's variables; a missing or mistyped variable reads false.
 struct FVars {
