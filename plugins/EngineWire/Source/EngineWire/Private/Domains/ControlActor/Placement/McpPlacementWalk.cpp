@@ -80,15 +80,19 @@ FString WalkCheck(const TArray<AActor *> &Moved, const TSharedPtr<FJsonObject> &
   const double Step = Agent.Radius + Agent.CellSize + 10.0;
   const FVector Near(Agent.Radius + 10.0, Agent.Radius + 10.0, 150.0);
   const FBox Among = Box.ExpandBy(FVector(Step, Step, 0.0));
-  // A neighbour no wider than the widest moved piece: a wall or floor the pieces stand along is not one.
+  // A neighbour no wider and no taller than the largest moved piece: a wall or floor the pieces stand along (a short
+  // wall end beside a door is narrower than a desk, but stands over it) is not one.
   const auto Side = [](const FBox &B) { return FMath::Max(B.GetSize().X, B.GetSize().Y); };
-  double Widest = 0.0;
-  for (const AActor *A : Pieces) Widest = FMath::Max(Widest, Side(A->GetComponentsBoundingBox(true)));
+  double Widest = 0.0, Tallest = 0.0;
+  for (const AActor *A : Pieces) {
+    Widest = FMath::Max(Widest, Side(A->GetComponentsBoundingBox(true)));
+    Tallest = FMath::Max(Tallest, A->GetComponentsBoundingBox(true).GetSize().Z);
+  }
   TArray<const AActor *> Floor;
   for (const AActor *A : Pieces) Floor.Add(A);
   for (TActorIterator<AActor> It(World); It; ++It) {
     const FBox Own = It->GetComponentsBoundingBox(true);
-    if (!Floor.Contains(*It) && Solid(**It) && Among.IsInsideXY(Own.Min) && Among.IsInsideXY(Own.Max) && Side(Own) <= Widest + 1.0) Floor.Add(*It);
+    if (!Floor.Contains(*It) && Solid(**It) && Among.IsInsideXY(Own.Min) && Among.IsInsideXY(Own.Max) && Side(Own) <= Widest + 1.0 && Own.GetSize().Z <= Tallest + 1.0) Floor.Add(*It);
   }
   for (const AActor *A : Floor) {
     const FBox Own = A->GetComponentsBoundingBox(true);
@@ -143,14 +147,15 @@ FString WalkCheck(const TArray<AActor *> &Moved, const TSharedPtr<FJsonObject> &
   };
   TArray<FString> Cut = CutBy(Probe.Reachable(Starts, Extent));
   // Nothing reached from round them: the way in may be narrower than the agent passes wherever it falls on the cells
-  // (a doorway is the level's), so the pieces are walked from the widest floor among them, the one most of the room is.
+  // (a doorway is the level's), so the pieces are walked from the widest floor among them, the one most of the room is:
+  // a point between them, since one at a piece's back, past a wall, is the floor outside the room.
   if (Asked.Num() > 0 && Cut.Num() == Asked.Num()) {
     Walk->SetStringField(TEXT("from"), TEXT("the widest floor among them"));
     Walk->SetStringField(TEXT("why"), FString::Printf(TEXT("no floor round them reaches any (a way in narrower than the %.0f cm this agent passes, or none): walked from the widest floor among them"), McpNavProbe::PassableGap(Agent)));
     int32 Most = 0;
     for (int32 I = 0; I < Asked.Num(); ++I) {
       for (int32 P = 0; P < 4; ++P) {
-        if (!Open[I][P] || !Probe.OnMesh(Points[I][P], Near)) continue;
+        if (!Open[I][P] || !Box.IsInsideXY(Points[I][P]) || !Probe.OnMesh(Points[I][P], Near)) continue;
         const TSet<uint64> Polys = Probe.Reachable({Points[I][P]}, Near);
         if (Polys.Num() > Most) {
           Most = Polys.Num();

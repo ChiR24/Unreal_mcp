@@ -3,7 +3,8 @@
 // with actors. Laid so a plant is boxed into a corner by two shelves, one set facing the other, the reply names both as cut off from the
 // door on the level's nav agent and points to compile_interior; laid along the walls with room to pass, nothing is cut
 // off; shelves moved in front of a plant left standing name the plant, with the compile_interior call that lays all three;
-// walkCheck false leaves the check out; a chair pulled up to a desk is reached at its side. Each piece is judged at its
+// walkCheck false leaves the check out; a chair pulled up to a desk is reached at its side; a short wall end beside
+// them, taller than any piece, is not asked. Each piece is judged at its
 // front (+X). (tests/mcp-tools/core/set-transform-walk.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -52,6 +53,11 @@ const testCases = [
   ] },
   { scenario: 'WALK: a chair pulled up to a desk, front to front, is walked to at its side', toolName: 'control_actor', arguments: { action: 'set_transform', actors: [at('Desk', 200, 200), at('Chair', 265, 200, 180)] }, expected: 'success', timeoutMs: 60000, assertions: [
     { path: 'structuredContent.result.walk.checked', equals: 2, label: 'desk and chair walked to' },
+    { path: 'structuredContent.result.walk.cutOff', length: 0, label: 'neither cut off' },
+  ] },
+  { scenario: 'Setup: a short wall end beside the desk, narrower than it but taller', toolName: 'control_actor', arguments: { action: 'spawn', spawnKind: 'batch', actors: [box('Stub', 200, 110, 125, 0.8, 0.2, 2.5)], report: 'failures' }, expected: 'success' },
+  { scenario: 'WALK: the wall end is no piece to walk to', toolName: 'control_actor', arguments: { action: 'set_transform', actors: [at('Desk', 200, 200), at('Chair', 265, 200, 180)] }, expected: 'success', timeoutMs: 60000, assertions: [
+    { path: 'structuredContent.result.walk.checked', equals: 2, label: 'desk and chair walked to, the wall end not asked' },
     { path: 'structuredContent.result.walk.cutOff', length: 0, label: 'neither cut off' },
   ] },
   { scenario: 'Cleanup: the room', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: TAG }, expected: 'success' },
