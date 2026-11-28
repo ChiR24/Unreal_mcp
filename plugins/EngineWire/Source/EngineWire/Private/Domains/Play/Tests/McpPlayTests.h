@@ -170,6 +170,11 @@ bool Delete(const FString& Id, FString& OutError);
 TSharedPtr<FJsonObject> SpecToJson(const FSpec& Spec);
 TSharedPtr<FJsonObject> ResultToJson(const FResult& Result);
 
+/** The step a test is run at: Spec.Fps, raised until the physics clock follows the game's. Chaos takes at most
+ *  MaxPhysicsDeltaTime a frame (MaxSubsteps x MaxSubstepDeltaTime when substepping), so a longer step runs physics
+ *  slower than the game times the test states. */
+double SteppedFps(const FSpec& Spec);
+
 /** The package of the level open in the editor (/Game/Maps/Arena; /Temp/Untitled_1 for one never saved). */
 FString OpenLevel();
 
