@@ -4,7 +4,7 @@
 
 # Action reference
 
-Catalog revision: `33f9b1fa9818b710`
+Catalog revision: `252e6f660e7f349c`
 
 Both transports expose exactly ONE public MCP tool, `unreal`, with the four
 operations `search` / `describe` / `execute` / `configure`; an app signed in
@@ -15,7 +15,7 @@ never listed by `tools/list` and a direct `tools/call` on one returns a
 `DIRECT_TOOL_CALL_REMOVED` receipt rather than executing
 (`McpNativeGatewayDirectCallMigration.cpp`).
 
-The catalog declares 749 capabilities across
+The catalog declares 751 capabilities across
 23 internal parent tools.
 Every row is derived from the capability record that the gateway actually
 validates against, so `execute` cannot accept an action this table omits.
@@ -42,7 +42,7 @@ validates against, so `execute` cannot accept an action this table omits.
 | Parent tool | Capabilities | read | write | destructive | Domains |
 | --- | --- | --- | --- | --- | --- |
 | `animation_physics` | 73 | 21 | 49 | 3 | animation physics |
-| `build_environment` | 78 | 22 | 53 | 3 | environment |
+| `build_environment` | 80 | 23 | 54 | 3 | environment |
 | `control_actor` | 38 | 10 | 25 | 3 | actor |
 | `control_editor` | 36 | 13 | 20 | 3 | editor |
 | `inspect` | 36 | 29 | 6 | 1 | inspect |
@@ -67,7 +67,7 @@ validates against, so `execute` cannot accept an action this table omits.
 
 ## Capabilities requiring consent
 
-95 of 749 capabilities require consent.
+95 of 751 capabilities require consent.
 
 | Capability | Tool | Action | Effect | Consent |
 | --- | --- | --- | --- | --- |
@@ -356,6 +356,7 @@ validates against, so `execute` cannot accept an action this table omits.
 | `build_environment.audit_interior` | `build_environment` | `audit_interior` | read | read | none | `build_environment.audit_interior` |
 | `build_environment.audit_lighting_mood` | `build_environment` | `audit_lighting_mood` | read | read | none | `build_environment.audit_lighting_mood` |
 | `build_environment.audit_terrain` | `build_environment` | `audit_terrain` | read | read | none | `build_environment.audit_terrain` |
+| `build_environment.audit_toon_look` | `build_environment` | `audit_toon_look` | read | read | none | `build_environment.audit_toon_look` |
 | `build_environment.audit_vegetation` | `build_environment` | `audit_vegetation` | read | read | none | `build_environment.audit_vegetation` |
 | `build_environment.audit_volumetric_lighting` | `build_environment` | `audit_volumetric_lighting` | read | read | none | `build_environment.audit_volumetric_lighting` |
 | `build_environment.audit_weather_cycle` | `build_environment` | `audit_weather_cycle` | read | read | none | `build_environment.audit_weather_cycle` |
@@ -369,6 +370,7 @@ validates against, so `execute` cannot accept an action this table omits.
 | `build_environment.compile_interior` | `build_environment` | `compile_interior` | write | write | none | `build_environment.compile_interior` |
 | `build_environment.compile_lighting_mood` | `build_environment` | `compile_lighting_mood` | write | write | none | `build_environment.compile_lighting_mood` |
 | `build_environment.compile_terrain` | `build_environment` | `compile_terrain` | write | write | none | `build_environment.compile_terrain` |
+| `build_environment.compile_toon_look` | `build_environment` | `compile_toon_look` | write | write | none | `build_environment.compile_toon_look` |
 | `build_environment.compile_vegetation` | `build_environment` | `compile_vegetation` | write | write | none | `build_environment.compile_vegetation` |
 | `build_environment.compile_volumetric_lighting` | `build_environment` | `compile_volumetric_lighting` | write | write | none | `build_environment.compile_volumetric_lighting` |
 | `build_environment.compile_weather_cycle` | `build_environment` | `compile_weather_cycle` | write | write | none | `build_environment.compile_weather_cycle` |
