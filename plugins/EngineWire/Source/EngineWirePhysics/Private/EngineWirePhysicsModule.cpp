@@ -25,6 +25,7 @@
 #include "Flight/McpFlight.h"
 #include "Orbits/McpOrbit.h"
 #include "Puzzle/McpPuzzle.h"
+#include "Soil/McpSoil.h"
 #include "Vehicle/McpVehicleAudit.h"
 #include "Weather/McpWeather.h"
 
@@ -56,6 +57,8 @@ private:
 		{TEXT("audit_fire_spread"), &McpFire::HandleAuditFire, {}},
 		{TEXT("compile_physics_puzzle"), &McpPuzzle::HandleCompilePuzzle, {}},
 		{TEXT("audit_physics_puzzle"), &McpPuzzle::HandleAuditPuzzle, {}},
+		{TEXT("compile_soil_sinkage"), &McpSoil::HandleCompileSoil, {}},
+		{TEXT("audit_soil_sinkage"), &McpSoil::HandleAuditSoil, {}},
 		{TEXT("verify_cloth_asset"), nullptr, {TEXT("ChaosClothAsset")}, TEXT("EngineWireCloth")},
 		{TEXT("make_cloth_asset"), nullptr, {TEXT("ChaosClothAsset")}, TEXT("EngineWireCloth")},
 		{TEXT("verify_cloth_dataflow"), nullptr, {TEXT("ChaosClothAsset")}, TEXT("EngineWireCloth")},
