@@ -12,6 +12,8 @@
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
+#include "NavigationData.h"
+#include "NavigationSystem.h"
 #include "Navigation/PathFollowingComponent.h" // EPathFollowingRequestResult: AIController.h only declares it from 5.x on
 
 namespace McpPlaytest
@@ -35,8 +37,12 @@ bool ReadGoal(const TSharedPtr<FJsonObject>& Payload, UWorld* World, FVector& Ou
     return Payload->HasField(TEXT("goal"));
 }
 
-// How long a leg waits for the game's nav mesh to hold still before refusing: its own build at Play start, or the
-// rebuild after a door opened, takes a second or two.
+// How long a leg waits for the game's nav mesh to hold still: its own build at Play start, or the rebuild after a door
+// opened, takes a second or two. The nav system builds its tiles a slice per frame, so in a game running under 1 fps
+// (unrendered, off screen or on a software renderer) a few tiles can take minutes: past the wait, the build still
+// running is finished in place. Changed areas still queued after the whole wait are the game changing the mesh every
+// frame (something moving that the nav mesh is built round), not one change to wait for, so the leg walks the mesh as
+// it stands; only tiles that will not finish refuse it.
 constexpr double NavWaitSeconds = 10.0;
 
 // Ends a leg that never started driving.
@@ -67,12 +73,24 @@ bool TryBegin(UEngineWireSubsystem& Bridge, const TSharedPtr<FRun>& Run, const F
     McpNavigationHandlers::FMcpNavPath Path;
     FString Code;
     FString Error;
-    if (!McpNavigationHandlers::FindNavPath(World, Run->Start, Run->Goal, McpNavigationHandlers::McpNavPathExtent, Path, Code, Error))
+    bool bFound = McpNavigationHandlers::FindNavPath(World, Run->Start, Run->Goal, McpNavigationHandlers::McpNavPathExtent, Path, Code, Error);
+    if (!bFound && Code == TEXT("NAV_BUILD_IN_PROGRESS"))
     {
-        if (Code == TEXT("NAV_BUILD_IN_PROGRESS") && !bLastTry)
+        if (!bLastTry)
         {
             return false;
         }
+        UNavigationSystemV1* Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(World);
+        if (ANavigationData* Data = Nav ? Nav->GetDefaultNavDataInstance(FNavigationSystem::DontCreate) : nullptr)
+        {
+            Data->EnsureBuildCompletion();
+            Code.Reset();
+            Error.Reset();
+            bFound = McpNavigationHandlers::FindNavPath(World, Run->Start, Run->Goal, McpNavigationHandlers::McpNavPathExtent, Path, Code, Error, true);
+        }
+    }
+    if (!bFound)
+    {
         Drop(Bridge, *Run, RequestId, Socket, *Code, Error);
         return true;
     }
