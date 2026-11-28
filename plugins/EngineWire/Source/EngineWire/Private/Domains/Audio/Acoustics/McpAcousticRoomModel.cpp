@@ -1,0 +1,181 @@
+// Copyright (c) 2025 EngineWire Contributors
+
+#include "Domains/Audio/Acoustics/McpAcousticAnalysis.h"
+
+#include "Async/ParallelFor.h"
+#include "HAL/PlatformTime.h"
+
+namespace McpAcousticAnalysis
+{
+namespace
+{
+using McpAcoustic::Bands;
+using McpAcoustic::FBands;
+
+// Receivers well inside the room, spread by farthest-point sampling away from the source and from each other.
+TArray<int32> PickReceivers(const FResult& Result, const McpAcousticRooms::FRoom& Room, int32 Count, double MinApartCm)
+{
+    const McpAcousticRooms::FGrid& Grid = Result.Grid;
+    const TArray<float>& Distance = Result.Segmentation.Distance;
+    const double Inside = FMath::Max(1.0, 0.5 * Distance[Room.Peak]);
+    TArray<int32> Picked;
+    TArray<FVector> Taken = {Grid.Centre(Room.Peak)};
+    for (int32 Round = 0; Round < Count; ++Round)
+    {
+        int32 Best = INDEX_NONE;
+        double BestGap = MinApartCm;
+        for (const int32 Cell : Room.Cells)
+        {
+            if (Distance[Cell] < Inside)
+            {
+                continue;
+            }
+            const FVector At = Grid.Centre(Cell);
+            double Gap = TNumericLimits<double>::Max();
+            for (const FVector& Other : Taken)
+            {
+                Gap = FMath::Min(Gap, FVector::Dist(At, Other));
+            }
+            if (Gap > BestGap)
+            {
+                BestGap = Gap;
+                Best = Cell;
+            }
+        }
+        if (Best == INDEX_NONE)
+        {
+            break;
+        }
+        Picked.Add(Best);
+        Taken.Add(Grid.Centre(Best));
+    }
+    return Picked;
+}
+
+double Pair(const FBands& Value, int32 A, int32 B) { return Value[A] + Value[B]; }
+
+// What the engine's reverb is fitted to: the traced responses, the direct sound left to the dry path.
+void BuildTarget(const TArray<McpAcousticTrace::FResponse>& Responses, FRoomResult& Room)
+{
+    const double MixingTime = (20.0 * Room.VolumeM3 / FMath::Max(Room.SurfaceM2, 1e-3) + 12.0) / 1000.0;
+    double Early[Bands] = {}, Late[Bands] = {}, AtMetre = 0.0, FirstDelay = 0.0;
+    int32 Delays = 0;
+    for (const McpAcousticTrace::FResponse& Response : Responses)
+    {
+        for (int32 Bin = 0; Bin < Response.Late.Num(); ++Bin)
+        {
+            const double Since = Bin * Response.BinSeconds - Response.DirectSeconds;
+            for (int32 Band = 0; Band < Bands; ++Band)
+            {
+                (Since < MixingTime ? Early[Band] : Late[Band]) += Response.Late[Bin][Band];
+            }
+        }
+        for (const McpAcousticTrace::FReflection& Image : Response.Images)
+        {
+            for (int32 Band = 0; Band < Bands; ++Band)
+            {
+                (Image.Seconds - Response.DirectSeconds < MixingTime ? Early[Band] : Late[Band]) += Image.Energy[Band];
+            }
+        }
+        AtMetre += Response.DirectAtMetre;
+        if (Response.Images.Num() > 0 && Response.bDirectHeard)
+        {
+            FirstDelay += Response.Images[0].Seconds - Response.DirectSeconds;
+            ++Delays;
+        }
+    }
+    McpAcousticReverb::FTarget& Target = Room.Target;
+    Target.MixingTime = MixingTime;
+    Target.ReflectionsDelay = Delays > 0 ? FirstDelay / Delays : Room.MeanFreePathM / 343.0;
+    Target.T30Mid = 0.5 * (Room.Iso.T30[2] + Room.Iso.T30[3]);
+    Target.T30HighRatio = Target.T30Mid > 0.0 ? 0.5 * (Room.Iso.T30[4] + Room.Iso.T30[5]) / Target.T30Mid : 1.0;
+    const double EarlyMid = Early[2] + Early[3], LateMid = Late[2] + Late[3];
+    Target.EarlyLateDb = EarlyMid > 0.0 && LateMid > 0.0 ? 10.0 * FMath::LogX(10.0, EarlyMid / LateMid) : 0.0;
+    Target.LateHighRatio = LateMid > 0.0 ? (Late[4] + Late[5]) / LateMid : 1.0;
+    Target.EarlyHighRatio = EarlyMid > 0.0 ? (Early[4] + Early[5]) / EarlyMid : 1.0;
+    Target.WetOverDry = AtMetre > 0.0 ? (EarlyMid + LateMid) / (2.0 * AtMetre) : 1.0; // two mid bands of direct sound at 1 m
+}
+
+void Average(McpAcousticTrace::FParameters& Into, const McpAcousticTrace::FParameters& One, double Weight)
+{
+    for (int32 Band = 0; Band < Bands; ++Band)
+    {
+        Into.Edt[Band] += One.Edt[Band] * Weight;
+        Into.T20[Band] += One.T20[Band] * Weight;
+        Into.T30[Band] += One.T30[Band] * Weight;
+        Into.C50[Band] += One.C50[Band] * Weight;
+        Into.C80[Band] += One.C80[Band] * Weight;
+        Into.D50[Band] += One.D50[Band] * Weight;
+        Into.Ts[Band] += One.Ts[Band] * Weight;
+        Into.bT30[Band] = Into.bT30[Band] || One.bT30[Band];
+    }
+}
+} // namespace
+
+bool Analyze(UWorld* World, const FOptions& Options, FResult& Out, FString& OutError, FString& OutCode)
+{
+    const double Start = FPlatformTime::Seconds();
+    McpAcousticTrace::FTrace Trace;
+    if (!Scan(World, Options, Out, Trace, OutError, OutCode))
+    {
+        return false;
+    }
+    Out.Segmentation = McpAcousticRooms::Segment(Out.Grid, Options.MergeRatio, Options.MinRoomM3);
+    for (int32 Index = 0; Index < Out.Segmentation.Rooms.Num(); ++Index)
+    {
+        const McpAcousticRooms::FRoom& Cells = Out.Segmentation.Rooms[Index];
+        FRoomResult& Room = Out.Rooms.AddDefaulted_GetRef();
+        Room.Index = Index;
+        Room.VolumeM3 = Cells.VolumeM3;
+        Room.Source = Out.Grid.Centre(Cells.Peak);
+        McpAcousticTrace::FSettings Settings = Options.Trace;
+        Settings.ReceiverRadius = FMath::Clamp(15.0 * FMath::Pow(Room.VolumeM3, 1.0 / 3.0), 30.0, 100.0);
+        for (const int32 Cell : PickReceivers(Out, Cells, 3, FMath::Max(100.0, 2.0 * Settings.ReceiverRadius)))
+        {
+            Room.Receivers.Add(Out.Grid.Centre(Cell));
+        }
+        const int32 Step = FMath::Max(1, Cells.Cells.Num() / 400);
+        for (int32 I = 0; I < Cells.Cells.Num(); I += Step)
+        {
+            Room.Samples.Add(Out.Grid.Centre(Cells.Cells[I]));
+        }
+        Room.Boxes = McpAcousticRooms::CoverBoxes(Out.Grid, Out.Segmentation, Index, 0.98, 12, Room.Covered);
+        if (Room.Receivers.Num() == 0)
+        {
+            Room.Notes.Add(TEXT("too small for a receiver a metre from its source"));
+            continue;
+        }
+        Room.Responses = McpAcousticTrace::Run(Out.Surfaces, Trace, Room.Source, Room.Receivers, Settings);
+        const TArray<McpAcousticTrace::FResponse>& Responses = Room.Responses;
+        Room.MeanFreePathM = Responses[0].MeanFreePathCm / 100.0;
+        Room.SurfaceM2 = Room.MeanFreePathM > 0.0 ? 4.0 * Room.VolumeM3 / Room.MeanFreePathM : 0.0; // Kac: mean free path 4V/S
+        Room.OpenShare = Responses[0].Escaped.Mid();
+        Room.bOutdoors = Room.OpenShare >= Options.OpenSkip;
+        for (const McpAcousticTrace::FResponse& Response : Responses)
+        {
+            const McpAcousticTrace::FParameters One = McpAcousticTrace::Parameters(McpAcousticTrace::EnergyTime(Response), Response.BinSeconds, Response.DirectSeconds);
+            Average(Room.Iso, One, 1.0 / Responses.Num());
+            Room.Images += Response.Images.Num();
+        }
+        Room.Images /= Responses.Num();
+        Room.bDecayRead = Room.Iso.bT30[2] && Room.Iso.bT30[3];
+        BuildTarget(Responses, Room);
+        Insulate(Out, Trace, Room);
+        if (Room.bOutdoors)
+        {
+            Room.Notes.Add(FString::Printf(TEXT("%.0f%% of its sound energy flies out: outdoors, no room reverb"), 100.0 * Room.OpenShare));
+        }
+    }
+    // Each room's plate reverb fitted on its own thread: every fit runs its own engine reverb instances.
+    ParallelFor(Options.bFitPlate ? Out.Rooms.Num() : 0, [&Out](int32 Index)
+    {
+        FRoomResult& Room = Out.Rooms[Index];
+        if (!Room.bOutdoors && Room.bDecayRead)
+        {
+            Room.Reverb = McpAcousticReverb::Solve(Room.Target, Room.Heard, Room.Notes);
+        }
+    });
+    Out.Seconds = FPlatformTime::Seconds() - Start;
+    return true;
+}
+} // namespace McpAcousticAnalysis

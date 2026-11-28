@@ -89,4 +89,10 @@ bool HandleSpatialActions(UEngineWireSubsystem* Self, const FString& RequestId, 
 bool HandleFadeAndReverbActions(UEngineWireSubsystem* Self, const FString& RequestId, const FString& Lower, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket);
 // analyze_acoustics: a room's size and reverberation time from rays cast where a listener stands (McpAcoustics).
 bool HandleAcousticsActions(UEngineWireSubsystem* Self, const FString& RequestId, const FString& Lower, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket);
+// compile_acoustics and audit_acoustics: a region read as rooms, each traced in octave bands and given an Audio Volume
+// whose reverb is fitted to the engine's own reverb (Acoustics/).
+bool HandleAcousticCompileActions(UEngineWireSubsystem* Self, const FString& RequestId, const FString& Lower, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket);
+// bake_impulse_response and audit_impulse_response: each room's impulse response synthesized from its tracing, written
+// as a Convolution Reverb on a submix its Audio Volumes send to, and judged played through the engine's convolution.
+bool HandleConvolutionActions(UEngineWireSubsystem* Self, const FString& RequestId, const FString& Lower, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket);
 }

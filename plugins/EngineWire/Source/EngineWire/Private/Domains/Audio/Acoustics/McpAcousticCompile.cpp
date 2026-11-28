@@ -1,0 +1,142 @@
+// Copyright (c) 2025 EngineWire Contributors
+
+#include "Domains/Audio/Acoustics/McpAcousticAnalysis.h"
+#include "Domains/Audio/Acoustics/McpAcousticJudge.h"
+#include "Domains/Audio/Acoustics/McpAcousticPlace.h"
+#include "Domains/Audio/McpAudioPrivate.h"
+
+#include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
+#include "Foundation/McpScopedEditorTransaction.h"
+
+namespace McpAudioHandlers
+{
+namespace
+{
+const FName AcousticsTag(TEXT("EngineWireAcoustics"));
+
+FString CompileTag(const FString& Prefix) { return FString::Printf(TEXT("EngineWireAcoustics:%s"), *Prefix); }
+
+void WriteEffect(UReverbEffect& Effect, const McpAcousticReverb::FParams& Params)
+{
+    Effect.DecayTime = Params.DecayTime;
+    Effect.DecayHFRatio = Params.DecayHFRatio;
+    Effect.AirAbsorptionGainHF = Params.AirAbsorptionGainHF;
+    Effect.ReflectionsGain = Params.ReflectionsGain;
+    Effect.GainHF = Params.GainHF;
+    Effect.ReflectionsDelay = Params.ReflectionsDelay;
+    Effect.LateDelay = Params.LateDelay;
+    Effect.Gain = Params.Gain;
+    Effect.LateGain = Params.LateGain;
+    Effect.Density = Params.Density;
+    Effect.Diffusion = Params.Diffusion;
+    Effect.bBypassEarlyReflections = false;
+    Effect.bBypassLateReflections = false;
+    Effect.MarkPackageDirty();
+}
+} // namespace
+
+bool HandleAcousticCompileActions(UEngineWireSubsystem* Self, const FString& RequestId, const FString& Lower, const TSharedPtr<FJsonObject>& Payload,
+                                  TSharedPtr<FMcpBridgeWebSocket> Socket)
+{
+    const bool bCompile = Lower == TEXT("compile_acoustics");
+    if (!bCompile && Lower != TEXT("audit_acoustics"))
+    {
+        return false;
+    }
+    UWorld* World = McpAudioEditorWorldOrReply(Self, Socket, RequestId);
+    if (!World)
+    {
+        return true;
+    }
+    McpAcousticAnalysis::FOptions Options;
+    FString Error, Code = TEXT("INVALID_ARGUMENT");
+    if (!McpAcousticAnalysis::ReadOptions(Payload, Options, Error))
+    {
+        Self->SendAutomationError(Socket, RequestId, Error, Code);
+        return true;
+    }
+    McpAcousticAnalysis::FResult Result;
+    // An audit fits the plate reverb too: what it plays at its best tells a misplaced volume from the plate's reach.
+    if (!McpAcousticAnalysis::Analyze(World, Options, Result, Error, Code))
+    {
+        Self->SendAutomationError(Socket, RequestId, Error, Code);
+        return true;
+    }
+    TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
+    TArray<TSharedPtr<FJsonValue>> Placed, Assets;
+    if (bCompile)
+    {
+        FString Folder = TEXT("/Game/Audio/Acoustics");
+        Payload->TryGetStringField(TEXT("folder"), Folder);
+        FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Acoustics")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
+        Resp->SetNumberField(TEXT("removed"), McpAcousticPlace::RemoveTagged(World, FName(*CompileTag(Options.Prefix))));
+        for (const McpAcousticAnalysis::FRoomResult& Room : Result.Rooms)
+        {
+            if (Room.bOutdoors || !Room.bDecayRead)
+            {
+                continue;
+            }
+            const FString Name = FString::Printf(TEXT("RE_%s_Room%d"), *Options.Prefix, Room.Index);
+            UReverbEffect* Effect = McpAcousticPlace::FindOrCreate<UReverbEffect>(Folder, Name, Error, Code);
+            if (!Effect)
+            {
+                Self->SendAutomationError(Socket, RequestId, Error, Code);
+                return true;
+            }
+            WriteEffect(*Effect, Room.Reverb);
+            SaveLoadedAssetThrottled(Effect, true);
+            Assets.Add(MakeShared<FJsonValueString>(Effect->GetPathName()));
+            for (int32 B = 0; B < Room.Boxes.Num(); ++B)
+            {
+                if (AAudioVolume* Volume = McpAcousticPlace::PlaceVolume(World, Result, Room, Room.Boxes[B], McpAcousticPlace::BoxLabel(Options.Prefix, Room, B),
+                                                                         {AcousticsTag, FName(*CompileTag(Options.Prefix))}))
+                {
+                    FReverbSettings Reverb;
+                    Reverb.bApplyReverb = true;
+                    Reverb.ReverbEffect = Effect;
+                    Reverb.Volume = Room.Reverb.Volume;
+                    Reverb.FadeTime = 0.5f;
+                    Volume->SetReverbSettings(Reverb);
+                    Placed.Add(MakeShared<FJsonValueString>(Volume->GetActorLabel()));
+                }
+            }
+        }
+        Transaction.DescribeInto(Resp);
+        Resp->SetArrayField(TEXT("volumes"), Placed);
+        Resp->SetArrayField(TEXT("reverbEffects"), Assets);
+    }
+    else
+    {
+        McpHandlerUtils::MarkNoAssetsChanged(Resp);
+    }
+    TArray<TSharedPtr<FJsonValue>> Rooms;
+    for (const McpAcousticAnalysis::FRoomResult& Room : Result.Rooms)
+    {
+        Rooms.Add(MakeShared<FJsonValueObject>(McpAcousticAnalysis::RoomJson(Room, Result)));
+    }
+    Resp->SetArrayField(TEXT("rooms"), Rooms);
+    Resp->SetNumberField(TEXT("cellSize"), Result.Grid.Cell);
+    Resp->SetNumberField(TEXT("yaw"), McpRoundTo(Result.Grid.Frame.Rotator().Yaw, 10.0));
+    Resp->SetNumberField(TEXT("portals"), Result.Segmentation.Portals.Num());
+    Resp->SetNumberField(TEXT("seconds"), McpRoundTo(Result.Seconds, 100.0));
+    const McpAcousticJudge::FVerdict Verdict = McpAcousticJudge::Judge(World, Result);
+    TSharedPtr<FJsonObject> Proof = MakeShared<FJsonObject>();
+    Proof->SetStringField(TEXT("verdict"), McpAcousticJudge::VerdictWord(Verdict));
+    Proof->SetNumberField(TEXT("limited"), Verdict.Limited);
+    Proof->SetArrayField(TEXT("rules"), Verdict.Rules);
+    Resp->SetObjectField(bCompile ? TEXT("proof") : TEXT("audit"), Proof);
+    int32 Indoor = 0;
+    for (const McpAcousticAnalysis::FRoomResult& Room : Result.Rooms)
+    {
+        Indoor += Room.bOutdoors ? 0 : 1;
+    }
+    const FString Message = bCompile
+        ? FString::Printf(TEXT("%d rooms read (%d indoors); %d Audio Volumes placed with reverbs fitted to the engine's own reverb; proof %s (%d rules missed, %d at the plate reverb's reach)."),
+                          Result.Rooms.Num(), Indoor, Placed.Num(), McpAcousticJudge::VerdictWord(Verdict), Verdict.Failed, Verdict.Limited)
+        : FString::Printf(TEXT("%d rooms read (%d indoors); audit %s: %d rules missed, %d at the plate reverb's reach."), Result.Rooms.Num(), Indoor,
+                          McpAcousticJudge::VerdictWord(Verdict), Verdict.Failed, Verdict.Limited);
+    Resp->SetStringField(TEXT("message"), Message);
+    Self->SendAutomationResponse(Socket, RequestId, true, Message, Resp);
+    return true;
+}
+} // namespace McpAudioHandlers

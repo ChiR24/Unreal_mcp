@@ -1,0 +1,83 @@
+// Copyright (c) 2025 EngineWire Contributors
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Dom/JsonObject.h"
+#include "Domains/Audio/Acoustics/McpAcousticReverb.h"
+#include "Domains/Audio/Acoustics/McpAcousticRooms.h"
+#include "Domains/Audio/Acoustics/McpAcousticTrace.h"
+
+class UWorld;
+class AActor;
+
+// compile_acoustics and audit_acoustics share this: a region of the level read as rooms (McpAcousticRooms), each
+// room traced in octave bands (McpAcousticTrace), its response turned into the engine's reverb by measurement
+// (McpAcousticReverb), and its sound insulation to the outside from its openings and the mass law of its walls
+// (TL = 20 log10(m f) - 47 dB, field incidence): level difference D = 10 log10(A / (S_open + sum tau S)), A from the
+// room's own decay (Sabine, 0.161 V / T30), fitted to the Audio Volume's exterior volume and one-pole low-pass.
+namespace McpAcousticAnalysis
+{
+struct FOptions
+{
+    FVector Centre = FVector::ZeroVector;
+    FVector Size = FVector::ZeroVector;   // in the grid's frame
+    TOptional<double> YawDeg;             // unset: the walls' own direction
+    double CellCm = 0.0;                  // 0: from the region's size
+    double MergeRatio = 0.6;
+    double MinRoomM3 = 4.0;
+    double OpenSkip = 0.5;                // rooms whose rays escape this much (mid bands) are outdoors: no reverb
+    McpAcousticTrace::FSettings Trace;
+    TArray<TPair<FString, McpAcoustic::FSurface>> Overrides; // a word in a material, physical material, mesh or label
+    FString Prefix = TEXT("Acoustics");
+    bool bFitPlate = true;                // fit the plate reverb (compile and audit acoustics); a convolution bake does not
+};
+
+struct FRoomResult
+{
+    int32 Index = 0;
+    FVector Source = FVector::ZeroVector;
+    TArray<FVector> Receivers;
+    double VolumeM3 = 0.0, SurfaceM2 = 0.0, MeanFreePathM = 0.0, OpenShare = 0.0;
+    McpAcousticTrace::FParameters Iso;    // averaged over the receivers
+    int32 Images = 0;
+    bool bOutdoors = false, bDecayRead = false;
+    McpAcousticReverb::FTarget Target;
+    McpAcousticReverb::FParams Reverb;
+    McpAcousticReverb::FHeard Heard;
+    TArray<FString> Notes;
+    McpAcoustic::FBands LevelDifferenceDb;
+    double OpenAreaM2 = 0.0, WallAreaM2 = 0.0;
+    double ExteriorVolume = 1.0, ExteriorLpfHz = 20000.0;
+    TArray<FBox> Boxes;                   // grid frame
+    double Covered = 0.0;
+    TArray<FVector> Samples;              // up to 400 of its cells' centres, for coverage
+    TArray<McpAcousticTrace::FResponse> Responses; // the traced response at each receiver
+};
+
+struct FResult
+{
+    McpAcousticRooms::FGrid Grid;
+    McpAcousticRooms::FSegmentation Segmentation;
+    TArray<McpAcoustic::FSurface> Surfaces;
+    TArray<FRoomResult> Rooms;
+    double Seconds = 0.0;
+};
+
+/** Reads the shared inputs; false with an INVALID_ARGUMENT message. */
+bool ReadOptions(const TSharedPtr<FJsonObject>& Payload, FOptions& Out, FString& OutError);
+
+/** The level's rooms inside the region, each traced and its plate reverb fitted (compile places it; audit judges against it). */
+bool Analyze(UWorld* World, const FOptions& Options, FResult& Out, FString& OutError, FString& OutCode);
+
+/** Builds the grid and its surfaces and the trace for the world (McpAcousticScan.cpp). */
+bool Scan(UWorld* World, const FOptions& Options, FResult& Out, McpAcousticTrace::FTrace& OutTrace, FString& OutError, FString& OutCode);
+
+/** The room's sound insulation (McpAcousticInsulation.cpp). */
+void Insulate(const FResult& Result, const McpAcousticTrace::FTrace& Trace, FRoomResult& Room);
+
+/** A room as JSON. */
+TSharedPtr<FJsonObject> RoomJson(const FRoomResult& Room, const FResult& Result);
+
+/** A world-space box of a room's grid-frame box: centre, size and yaw. */
+void BoxInWorld(const FResult& Result, const FBox& Box, FVector& OutCentre, FVector& OutSize, double& OutYaw);
+} // namespace McpAcousticAnalysis

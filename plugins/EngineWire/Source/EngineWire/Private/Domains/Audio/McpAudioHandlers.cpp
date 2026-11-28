@@ -34,7 +34,11 @@ bool UEngineWireSubsystem::HandleAudioAction(
       Lower != TEXT("stop_sound") &&
       Lower != TEXT("pause_sound") &&
       Lower != TEXT("resume_sound") &&
-      Lower != TEXT("analyze_acoustics"))
+      Lower != TEXT("analyze_acoustics") &&
+      Lower != TEXT("compile_acoustics") &&
+      Lower != TEXT("audit_acoustics") &&
+      Lower != TEXT("bake_impulse_response") &&
+      Lower != TEXT("audit_impulse_response"))
   {
     return false;
   }
@@ -59,6 +63,8 @@ bool UEngineWireSubsystem::HandleAudioAction(
       &McpAudioHandlers::HandleSpatialActions,
       &McpAudioHandlers::HandleFadeAndReverbActions,
       &McpAudioHandlers::HandleAcousticsActions,
+      &McpAudioHandlers::HandleAcousticCompileActions,
+      &McpAudioHandlers::HandleConvolutionActions,
   };
   for (McpAudioHandlers::FAudioActionHandler Handler : Handlers)
   {
