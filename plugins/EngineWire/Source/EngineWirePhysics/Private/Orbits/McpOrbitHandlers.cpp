@@ -7,6 +7,7 @@
 // three game times, so the running game is checked against the model. The audit reads the system back from the placed
 // director, so it judges what the game will run.
 
+#include "McpPhysicsDirector.h"
 #include "McpPhysicsFindings.h"
 #include "Orbits/McpOrbitAudit.h"
 #include "Orbits/McpOrbitDirector.h"
@@ -14,74 +15,21 @@
 
 #include "Domains/BlueprintGraph/Behaviour/McpBPRecipeWriter.h"
 
-#include "AssetRegistry/AssetRegistryModule.h"
 #include "Domains/BlueprintGraph/Behaviour/McpBPBehaviour.h"
 #include "Domains/Play/Tests/McpPlayTests.h"
 #include "Editor.h"
-#include "EngineUtils.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Actors/McpActorSpawnHelpers.h"
-#include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
-#include "Foundation/BridgeHelpers/Blueprints/McpBPAssetLoad.h"
-#include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "GameFramework/Actor.h"
-#include "Kismet2/BlueprintEditorUtils.h"
-#include "Misc/PackageName.h"
 
 namespace McpOrbit
 {
 namespace
 {
 constexpr const TCHAR* DefaultPath = TEXT("/Game/Orbits/BP_OrbitDirector");
-
-/** The director Blueprint at Path, made (an Actor Blueprint) when nothing is there yet. */
-UBlueprint* DirectorBlueprint(const FString& Path, bool bMake, FString& Why, FString& Code)
-{
-    FString Normalized, Error;
-    if (UBlueprint* Found = LoadBlueprintAsset(Path, Normalized, Error))
-    {
-        if (!FBlueprintEditorUtils::IsActorBased(Found))
-        {
-            Why = FString::Printf(TEXT("%s is not an Actor Blueprint: the orbit director is an actor placed in the level."), *Path);
-            Code = TEXT("NOT_AN_ACTOR_BLUEPRINT");
-            return nullptr;
-        }
-        return Found;
-    }
-    if (!bMake)
-    {
-        Why = Error.IsEmpty() ? FString::Printf(TEXT("No Blueprint at %s."), *Path) : Error;
-        Code = TEXT("BLUEPRINT_NOT_FOUND");
-        return nullptr;
-    }
-    const FString PackagePath = FPackageName::ObjectPathToPackageName(Path);
-    UPackage* Package = McpCreatePackageForNewAsset(PackagePath, Why, Code);
-    UBlueprint* Made = Package ? McpNewBlueprint(Package, *FPackageName::GetShortName(PackagePath), AActor::StaticClass()) : nullptr;
-    if (!Made)
-    {
-        Why = Why.IsEmpty() ? FString::Printf(TEXT("Could not make an Actor Blueprint at %s."), *PackagePath) : Why;
-        Code = Code.IsEmpty() ? TEXT("CREATE_FAILED") : Code;
-        return nullptr;
-    }
-    FAssetRegistryModule::AssetCreated(Made);
-    Made->MarkPackageDirty();
-    return Made;
-}
-
-/** The placed director: the actor named, else the first of the class. */
-AActor* PlacedDirector(UWorld& World, UClass* Class, const FString& Name)
-{
-    if (!Name.IsEmpty())
-    {
-        AActor* Named = FindActorByNameInWorldForMcp(&World, Name, true);
-        return Named && Named->IsA(Class) ? Named : nullptr;
-    }
-    TActorIterator<AActor> It(&World, Class);
-    return It ? *It : nullptr;
-}
 
 void SetActors(AActor& Director, const TArray<AActor*>& Bodies, AActor* Centre)
 {
@@ -158,14 +106,14 @@ bool HandleAuditOrbits(UEngineWireSubsystem& Bridge, const FString& RequestId, c
 {
     UWorld* World = McpHandlerUtils::GetEditorWorld();
     FString Why, Code;
-    UBlueprint* Blueprint = World ? DirectorBlueprint(GetJsonStringField(Payload, TEXT("blueprintPath"), DefaultPath), false, Why, Code) : nullptr;
+    UBlueprint* Blueprint = World ? McpPhysicsDirector::ActorBlueprint(GetJsonStringField(Payload, TEXT("blueprintPath"), DefaultPath), false, TEXT("orbit director"), Why, Code) : nullptr;
     if (!Blueprint)
     {
         Bridge.SendAutomationError(Socket, RequestId, World ? Why : TEXT("No editor world."), World ? Code : TEXT("EDITOR_NOT_READY"));
         return true;
     }
     const FString Name = GetJsonStringField(Payload, TEXT("actorName"));
-    AActor* Director = PlacedDirector(*World, Blueprint->GeneratedClass, Name);
+    AActor* Director = McpPhysicsDirector::Placed(*World, Blueprint->GeneratedClass, Name);
     FSystem System;
     const TSharedPtr<FJsonObject> Audit = Director ? AuditDirector(*Director, Payload, System, Why) : nullptr;
     if (!Audit)
@@ -189,7 +137,7 @@ bool HandleCompileOrbits(UEngineWireSubsystem& Bridge, const FString& RequestId,
         Bridge.SendAutomationError(Socket, RequestId, World ? Why : TEXT("No editor world."), World ? Code : TEXT("EDITOR_NOT_READY"));
         return true;
     }
-    UBlueprint* Blueprint = DirectorBlueprint(GetJsonStringField(Payload, TEXT("blueprintPath"), DefaultPath), true, Why, Code);
+    UBlueprint* Blueprint = McpPhysicsDirector::ActorBlueprint(GetJsonStringField(Payload, TEXT("blueprintPath"), DefaultPath), true, TEXT("orbit director"), Why, Code);
     if (!Blueprint)
     {
         Bridge.SendAutomationError(Socket, RequestId, Why, Code);
@@ -208,7 +156,7 @@ bool HandleCompileOrbits(UEngineWireSubsystem& Bridge, const FString& RequestId,
     }
     const FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Orbits")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
     const FString Name = GetJsonStringField(Payload, TEXT("actorName"));
-    AActor* Director = PlacedDirector(*World, Blueprint->GeneratedClass, Name);
+    AActor* Director = McpPhysicsDirector::Placed(*World, Blueprint->GeneratedClass, Name);
     if (!Director)
     {
         const TV3<double>& C = Spec.System.CentreAt;

@@ -72,6 +72,10 @@ struct FWriter {
     const FString I = Id();
     return Do(S.Call(I, Fn, Class), I, Inputs);
   }
+  // An impure call whose output is read (a BlueprintPure=false getter): it runs in the flow, and Out is its value.
+  FString CallFor(const FString &Fn, const FString &Class, const TArray<TPair<FString, FString>> &Inputs, const FString &Out = TEXT("ReturnValue")) {
+    return PinOf(Call(Fn, Class, Inputs), Out);
+  }
   void Set(const FString &Variable, const FString &Value, const FString &Class = FString(), const FString &Target = FString()) {
     const FString I = Id();
     TArray<TPair<FString, FString>> Inputs = {{Variable, Value}};

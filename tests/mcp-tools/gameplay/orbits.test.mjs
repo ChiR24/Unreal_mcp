@@ -16,6 +16,7 @@ const BP = `${DIR}/BP_Orbits`;
 const BAD = `${DIR}/BP_BadOrbits`;
 const SHIP = `${DIR}/BP_Transfer`;
 const SUN = `Sun_${ts}`, INNER = `Inner_${ts}`, OUTER = `Outer_${ts}`, MOON = `Moon_${ts}`;
+const L1 = `Lone1_${ts}`, L2 = `Lone2_${ts}`;
 const A = `RingA_${ts}`, B = `RingB_${ts}`, COMET = `Comet_${ts}`, CRAFT = `Craft_${ts}`, FROM = `Home_${ts}`, TO = `Goal_${ts}`;
 const MU = 2.7e9; // cm^3/s^2: the inner planet (a = 3000 cm) goes round in about 20 s
 const spawn = (name, x, scale = 1) => ({ scenario: `Setup: ${name}`, toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Sphere', actorName: name, location: { x, y: 0, z: 500 }, scale: { x: scale, y: scale, z: scale } }, expected: 'success' });
@@ -70,13 +71,20 @@ const testCases = [
     { path: 'structuredContent.result.transfers.0.arrivalMissCm', lte: 1, label: 'arrives on the outer planet' },
     { path: 'structuredContent.result.transfers.0.deltaVCmS', gte: 1, label: 'a burn' },
   ] },
+  // A fixed centre point given by its surface gravity, run twice as fast as game time, proved over a span asked for.
+  spawn(L1, 3000), spawn(L2, -6000),
+  { scenario: 'COMPILE: about a fixed point, by surface gravity, at double speed', toolName: 'animation_physics', arguments: { action: 'compile_orbits', blueprintPath: `${DIR}/BP_Fixed`, actorName: `Fixed_${ts}`, centreLocation: { x: 0, y: 20000, z: 500 }, centreRadiusCm: 100, surfaceGravity: MU / 1e4, timeScale: 2, spanSeconds: 10, maxDepth: 14, bodies: [{ actor: L1, semiMajorAxisCm: 3000 }, { actor: L2, semiMajorAxisCm: 6000, trueAnomalyDeg: 180 }] }, expected: 'success', timeoutMs: 240000, assertions: [
+    { path: 'structuredContent.result.verdict', equals: 'ok', label: 'proved' },
+    { path: 'structuredContent.result.proof.spanSeconds', equals: 10, label: 'over the game seconds asked' },
+    { path: 'structuredContent.result.proof.orbitSpanSeconds', equals: 20, label: 'twice as many orbit seconds' },
+  ] },
   { scenario: 'ERROR: a moon of a body not listed', toolName: 'animation_physics', arguments: { action: 'compile_orbits', blueprintPath: BP, centre: SUN, mu: MU, bodies: [{ actor: MOON, parent: `Nobody_${ts}`, altitudeCm: 100 }] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: a body that is no actor', toolName: 'animation_physics', arguments: { action: 'compile_orbits', blueprintPath: BP, centre: SUN, mu: MU, bodies: [{ actor: `Nothing_${ts}`, semiMajorAxisCm: 1000 }] }, expected: 'error|ACTOR_NOT_FOUND' },
   { scenario: 'ERROR: no pull', toolName: 'animation_physics', arguments: { action: 'compile_orbits', blueprintPath: BP, centre: SUN, bodies: [{ actor: INNER, semiMajorAxisCm: 1000 }] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: a hyperbola', toolName: 'animation_physics', arguments: { action: 'compile_orbits', blueprintPath: BP, centre: SUN, mu: MU, bodies: [{ actor: INNER, semiMajorAxisCm: 1000, eccentricity: 1.2 }] }, expected: 'error|OUT_OF_RANGE' },
   { scenario: 'ERROR: a director that is not there', toolName: 'animation_physics', arguments: { action: 'audit_orbits', blueprintPath: BP, actorName: `Nobody_${ts}` }, expected: 'error|ACTOR_NOT_FOUND' },
   { scenario: 'Cleanup: the kept test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:orbitTest}' }, expected: 'success' },
-  { scenario: 'Cleanup: the actors', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [`Orbits_${ts}`, `Bad_${ts}`, `Ship_${ts}`, SUN, INNER, OUTER, MOON, A, B, COMET, CRAFT, FROM, TO] }, expected: 'success' },
+  { scenario: 'Cleanup: the actors', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [`Orbits_${ts}`, `Bad_${ts}`, `Ship_${ts}`, `Fixed_${ts}`, L1, L2, SUN, INNER, OUTER, MOON, A, B, COMET, CRAFT, FROM, TO] }, expected: 'success' },
   { scenario: 'Cleanup: the Blueprints', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR] }, expected: 'success' },
 ];
 

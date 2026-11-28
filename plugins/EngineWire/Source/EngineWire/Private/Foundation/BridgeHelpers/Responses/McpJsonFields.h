@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
+#include "Foundation/BridgeHelpers/Responses/McpJsonNumbers.h"
 
 // A vector-like JSON value: an object carrying the three Keys (FJsonObject field
 // lookup ignores case, so "X" matches "x"; a missing key keeps InOut's value) or
@@ -121,39 +122,6 @@ static inline TArray<FString> McpGetStringListField(const TSharedPtr<FJsonObject
         if (Obj.IsValid() && Obj->TryGetStringField(SingleField, Single) && !Single.IsEmpty())
         {
             Out.Add(Single);
-        }
-    }
-    return Out;
-}
-
-// A JSON number as a literal: whole numbers without a fraction ("150", which int pins and properties need), others as
-// the shortest fixed-point text that reads back as the same double (15 to 17 significant digits). SanitizeFloat kept
-// six decimals, so 0.316227766 became 0.316228 and 1e-7 became 0.0 in every default and pin written from JSON. Never
-// an exponent: a property's text import reads a real as signs, digits and points only, so "1e-16" in an array default
-// ended its item at the "e" and refused the whole default.
-static inline FString McpJsonNumberToString(double Number)
-{
-    const double Rounded = FMath::RoundToDouble(Number);
-    if (Number == Rounded && FMath::Abs(Number) < 1.0e15)
-    {
-        return FString::Printf(TEXT("%lld"), static_cast<long long>(Rounded));
-    }
-    if (!FMath::IsFinite(Number))
-    {
-        return FString::SanitizeFloat(Number);
-    }
-    FString Out;
-    const int32 Magnitude = FMath::FloorToInt32(FMath::LogX(10.0, FMath::Abs(Number)));
-    for (int32 Digits = 15; Digits <= 17; ++Digits)
-    {
-        Out = FString::Printf(TEXT("%.*f"), FMath::Clamp(Digits - 1 - Magnitude, 1, 340), Number);
-        while (Out.EndsWith(TEXT("0")) && !Out.EndsWith(TEXT(".0")))
-        {
-            Out.LeftChopInline(1);
-        }
-        if (FCString::Atod(*Out) == Number)
-        {
-            break;
         }
     }
     return Out;
