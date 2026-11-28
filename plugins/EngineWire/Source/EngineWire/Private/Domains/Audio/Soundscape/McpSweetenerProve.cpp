@@ -1,0 +1,235 @@
+// Copyright (c) 2025 EngineWire Contributors
+
+#include "Domains/Audio/Soundscape/McpSweetenerSteps.h"
+
+#include "Components/AudioComponent.h"
+#include "Domains/Audio/Music/McpMusicGraph.h"
+#include "Domains/Audio/Music/McpMusicSteps.h"
+#include "EngineUtils.h"
+#include "Sound/AmbientSound.h"
+#include "Sound/SoundWave.h"
+
+namespace McpSweetenerSteps
+{
+FName SceneTag(const FString& Prefix) { return FName(*FString::Printf(TEXT("EngineWireSweeteners:%s"), *Prefix)); }
+
+namespace
+{
+bool AddSound(const FString& Path, McpSweeteners::FSpec& Spec, FString& OutError, FString& OutCode)
+{
+    USoundWave* Wave = McpMusicSteps::LoadWave(Path);
+    McpMusicScore::FStem Sound;
+    if (!Wave)
+    {
+        OutError = FString::Printf(TEXT("No Sound Wave at %s."), *Path);
+        OutCode = TEXT("ASSET_NOT_FOUND");
+        return false;
+    }
+    if (!McpMusicScore::LoadStem(Wave, Sound, OutError))
+    {
+        return false;
+    }
+    if (Spec.Sounds.Num() && Sound.SampleRate != Spec.Sounds[0].SampleRate)
+    {
+        OutError = FString::Printf(TEXT("%s is at %.0f Hz and %s at %.0f Hz: the one-shots share one rate."), *Path, Sound.SampleRate, *Spec.Sounds[0].Path, Spec.Sounds[0].SampleRate);
+        return false;
+    }
+    Spec.Sounds.Add(MoveTemp(Sound));
+    return true;
+}
+} // namespace
+
+bool ReadSpec(const TSharedPtr<FJsonObject>& Payload, bool bSounds, McpSweeteners::FSpec& Spec, FString& OutError, FString& OutCode)
+{
+    OutCode = TEXT("INVALID_ARGUMENT");
+    const TArray<TSharedPtr<FJsonValue>>* Sounds = nullptr;
+    if (Payload->TryGetArrayField(TEXT("sounds"), Sounds) && Sounds)
+    {
+        Spec.Sounds.Reset();
+        for (const TSharedPtr<FJsonValue>& Value : *Sounds)
+        {
+            if (!AddSound(Value->AsString(), Spec, OutError, OutCode))
+            {
+                return false;
+            }
+        }
+    }
+    if (bSounds && (Spec.Sounds.Num() == 0 || Spec.Sounds.Num() > 16))
+    {
+        OutError = TEXT("sounds (1 to 16 Sound Wave paths of the one-shots) is required.");
+        return false;
+    }
+    const TArray<TSharedPtr<FJsonValue>>* Weights = nullptr;
+    if (Payload->TryGetArrayField(TEXT("weights"), Weights) && Weights)
+    {
+        Spec.Weights.Reset();
+        for (const TSharedPtr<FJsonValue>& Value : *Weights)
+        {
+            Spec.Weights.Add(float(FMath::Max(0.0, Value->AsNumber())));
+        }
+    }
+    double Number = 0.0;
+    if (Payload->TryGetNumberField(TEXT("noRepeats"), Number))
+    {
+        Spec.NoRepeats = FMath::Clamp(int32(Number), -1, 8);
+    }
+    if (Payload->TryGetNumberField(TEXT("ratePerMinute"), Number))
+    {
+        Spec.RatePerMinute = Number;
+    }
+    if (Payload->TryGetNumberField(TEXT("tickSeconds"), Number))
+    {
+        Spec.PeriodS = Number;
+    }
+    double Bpm = 0.0, Subdivision = 1.0;
+    Payload->TryGetNumberField(TEXT("subdivision"), Subdivision);
+    if (Payload->TryGetNumberField(TEXT("bpm"), Bpm))
+    {
+        if (Bpm < 30.0 || Bpm > 300.0 || Subdivision < 1.0 || Subdivision > 8.0)
+        {
+            OutError = TEXT("bpm is between 30 and 300, subdivision between 1 and 8.");
+            return false;
+        }
+        Spec.PeriodS = 60.0 / Bpm / FMath::RoundToDouble(Subdivision);
+    }
+    if (Spec.PeriodS < 0.02 || Spec.PeriodS > 10.0 || Spec.RatePerMinute <= 0.0 || Spec.RatePerMinute > 600.0)
+    {
+        OutError = TEXT("The tick is 0.02 to 10 s and ratePerMinute above 0 and at most 600.");
+        return false;
+    }
+    if (Spec.Probability() > 0.5)
+    {
+        OutError = FString::Printf(TEXT("%.1f events a minute on a %.3f s tick lets %.0f%% of ticks through: use a shorter tick (tickSeconds or a finer subdivision)."), Spec.RatePerMinute,
+                                   Spec.PeriodS, 100.0 * Spec.Probability());
+        return false;
+    }
+    return true;
+}
+
+bool SoundsFromGraph(const McpSweeteners::FWritten& Written, McpSweeteners::FSpec& Spec, FString& OutError)
+{
+    FString Code;
+    for (const FString& Path : Written.Waves)
+    {
+        if (!AddSound(Path, Spec, OutError, Code))
+        {
+            return false;
+        }
+    }
+    return Spec.Sounds.Num() > 0;
+}
+
+TArray<FEmitter> Emitters(UWorld* World, const FString& Prefix)
+{
+    TArray<FEmitter> Out;
+    const FName Tag = SceneTag(Prefix);
+    for (TActorIterator<AAmbientSound> It(World); It; ++It)
+    {
+        if (!It->Tags.Contains(Tag))
+        {
+            continue;
+        }
+        FEmitter Each;
+        Each.Actor = *It;
+        if (const UAudioComponent* Component = It->GetAudioComponent())
+        {
+            for (const FAudioParameter& Parameter : Component->DefaultParameters)
+            {
+                if (Parameter.ParamName == McpSweeteners::SeedInput)
+                {
+                    Each.Seed = Parameter.IntParam;
+                }
+            }
+        }
+        Out.Add(Each);
+    }
+    return Out;
+}
+
+#if MCP_HAS_SWEETENERS
+bool Prove(UMetaSoundSource& Sound, McpSweeteners::FSpec& Spec, const McpSweeteners::FWritten& Written, const TArray<FEmitter>& Placed, double AuditSeconds, double Hours, FProof& Out,
+           FString& OutError)
+{
+    McpSweeteners::CheckGraph(Written, Spec, Out.Graph);
+    for (McpMusicScore::FStem& Each : Spec.Sounds)
+    {
+        // The one-shot as the Wave Player plays it from its start (codec included), by the engine's generator.
+        Each.StartFrame = 0;
+        Each.LoopFrames = Each.Frames;
+        if (!Each.bAsPlayed && !McpMusicGraph::DecodeAsPlayed(Each, Each.Frames, OutError))
+        {
+            return false;
+        }
+    }
+    const double SR = Spec.Sounds[0].SampleRate;
+    Out.Block = McpMusicGraph::BlockFrames(Sound, SR);
+    TArray<int32> Seeds;
+    TArray<FString> Strays;
+    for (const FEmitter& Each : Placed)
+    {
+        const UAudioComponent* Component = Each.Actor->GetAudioComponent();
+        if (!Component || Component->Sound != &Sound || Each.Seed < 0)
+        {
+            Strays.Add(Each.Actor->GetActorLabel());
+        }
+        if (Each.Seed >= 0)
+        {
+            Seeds.AddUnique(Each.Seed);
+        }
+    }
+    Out.Emitters.Add(TEXT("emitters"), Placed.Num() > 0 && Strays.Num() == 0,
+                     Strays.Num() ? FString::Printf(TEXT("%s play another sound or set no Seed"), *FString::Join(Strays, TEXT(", ")))
+                                  : FString::Printf(TEXT("%d Ambient Sounds play %s, each with its own Seed"), Placed.Num(), *Sound.GetName()));
+    Out.Emitters.Add(TEXT("seeds"), Seeds.Num() == Placed.Num(), FString::Printf(TEXT("%d distinct seeds over %d emitters"), Seeds.Num(), Placed.Num()));
+    if (Seeds.Num() == 0)
+    {
+        Seeds.Add(Written.SeedDefault >= 0 ? Written.SeedDefault : McpSweeteners::Seeds(1, 1)[0]);
+    }
+    const int32 Frames = FMath::Clamp(FMath::RoundToInt(AuditSeconds * SR), Out.Block, FMath::RoundToInt(600.0 * SR));
+    for (int32 I = 0; I < Seeds.Num() && I < 4; ++I)
+    {
+        TArray<float> Left, Right;
+        TArray<FAudioParameter> Parameters;
+        Parameters.Add(FAudioParameter(McpSweeteners::SeedInput, Seeds[I]));
+        if (!McpMusicGraph::Render(Sound, SR, Frames, TArray<McpMusicCheck::FRequest>(), Left, Right, OutError, Parameters))
+        {
+            return false;
+        }
+        Out.Heard.Add(McpSweeteners::Hear(Written, Spec, Seeds[I], Out.Block, Left, Right));
+    }
+    Out.Statistics = McpSweeteners::Statistics(Written, Spec, Seeds, Hours);
+    Out.Failed = Out.Graph.Failed + Out.Statistics.Failed + Out.Emitters.Failed;
+    for (const McpSweeteners::FHeard& Each : Out.Heard)
+    {
+        Out.Failed += Each.Checked.Failed;
+    }
+    return true;
+}
+#endif
+
+TSharedPtr<FJsonObject> ProofJson(const FProof& Proof)
+{
+    TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
+    Out->SetBoolField(TEXT("pass"), Proof.Failed == 0);
+    Out->SetNumberField(TEXT("rulesMissed"), Proof.Failed);
+    Out->SetNumberField(TEXT("blockFrames"), Proof.Block);
+    Out->SetArrayField(TEXT("graph"), McpMusicSteps::RulesJson(Proof.Graph.Rules));
+    TArray<TSharedPtr<FJsonValue>> Heard;
+    for (const McpSweeteners::FHeard& Each : Proof.Heard)
+    {
+        TSharedPtr<FJsonObject> J = MakeShared<FJsonObject>();
+        J->SetNumberField(TEXT("events"), Each.Events);
+        J->SetNumberField(TEXT("identified"), Each.Identified);
+        J->SetNumberField(TEXT("worstOffsetFrames"), Each.WorstOffsetFrames);
+        J->SetNumberField(TEXT("worstGainError"), McpMusicSteps::Round(Each.WorstGainError, 1e-6));
+        J->SetNumberField(TEXT("residualShare"), McpMusicSteps::Round(Each.ResidualShare, 1e-8));
+        J->SetNumberField(TEXT("peakDb"), McpMusicSteps::Round(Each.PeakDb, 0.01));
+        J->SetArrayField(TEXT("rules"), McpMusicSteps::RulesJson(Each.Checked.Rules));
+        Heard.Add(MakeShared<FJsonValueObject>(J));
+    }
+    Out->SetArrayField(TEXT("heard"), Heard);
+    Out->SetArrayField(TEXT("statistics"), McpMusicSteps::RulesJson(Proof.Statistics.Rules));
+    Out->SetArrayField(TEXT("emitters"), McpMusicSteps::RulesJson(Proof.Emitters.Rules));
+    return Out;
+}
+} // namespace McpSweetenerSteps

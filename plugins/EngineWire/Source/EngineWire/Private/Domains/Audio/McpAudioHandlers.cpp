@@ -47,7 +47,10 @@ bool UEngineWireSubsystem::HandleAudioAction(
       Lower != TEXT("play_adaptive_music") &&
       Lower != TEXT("set_music_state") &&
       Lower != TEXT("compile_soundscape") &&
-      Lower != TEXT("audit_soundscape"))
+      Lower != TEXT("audit_soundscape") &&
+      Lower != TEXT("compile_sweeteners") &&
+      Lower != TEXT("audit_sweeteners") &&
+      Lower != TEXT("play_sweeteners"))
   {
     return false;
   }
@@ -77,6 +80,7 @@ bool UEngineWireSubsystem::HandleAudioAction(
       &McpAudioHandlers::HandleModalActions,
       &McpAudioHandlers::HandleMusicActions,
       &McpAudioHandlers::HandleSoundscapeActions,
+      &McpAudioHandlers::HandleSweetenerActions,
   };
   for (McpAudioHandlers::FAudioActionHandler Handler : Handlers)
   {

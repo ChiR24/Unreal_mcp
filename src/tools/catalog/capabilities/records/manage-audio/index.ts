@@ -5,6 +5,7 @@ import { CONVOLUTION_REVERB_RECORDS } from './convolution-reverb.js';
 import { IMPACT_SOUND_RECORDS } from './impact-sound.js';
 import { ADAPTIVE_MUSIC_RECORDS } from './adaptive-music.js';
 import { SOUNDSCAPE_RECORDS } from './soundscape.js';
+import { SWEETENER_RECORDS } from './sweeteners.js';
 import { ROOM_ACOUSTICS_RECORDS } from './room-acoustics.js';
 import { LOUDNESS_RECORDS } from './loudness.js';
 import { SUBTITLE_RECORDS } from './subtitles.js';
@@ -24,6 +25,7 @@ export const MANAGE_AUDIO_UNFOLDED_SOURCES: readonly CapabilityRecordSource[] = 
   ...IMPACT_SOUND_RECORDS,
   ...ADAPTIVE_MUSIC_RECORDS,
   ...SOUNDSCAPE_RECORDS,
+  ...SWEETENER_RECORDS,
 ];
 
 export const MANAGE_AUDIO_SOURCES: readonly CapabilityRecordSource[] = Object.freeze(applyFolds(MANAGE_AUDIO_UNFOLDED_SOURCES, MANAGE_AUDIO_FOLDS, 'manage_audio'));

@@ -104,4 +104,10 @@ bool HandleMusicActions(UEngineWireSubsystem* Self, const FString& RequestId, co
 // compile_soundscape and audit_soundscape: ambience placed by CP-SAT over listeners on the level's floors, as the
 // engine hears it (attenuation, occlusion, Audio Volumes), under a voice budget (Soundscape/).
 bool HandleSoundscapeActions(UEngineWireSubsystem* Self, const FString& RequestId, const FString& Lower, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket);
+// compile_sweeteners, audit_sweeteners, play_sweeteners: a soundscape's one-shots as a seeded Bernoulli process on a
+// clock, replayed exactly and proven by renders at each emitter's seed, played on a Quartz clock (Soundscape/).
+bool HandleSweetenerActions(UEngineWireSubsystem* Self, const FString& RequestId, const FString& Lower, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket);
+/** play_sweeteners: the prefix's emitters started on the next beat of a Quartz clock (the named one when it runs). */
+void PlaySweeteners(UEngineWireSubsystem* Self, const FString& RequestId, UWorld* World, const TSharedPtr<FJsonObject>& Payload, const FString& Prefix, double PeriodS,
+                    TSharedPtr<FMcpBridgeWebSocket> RequestingSocket);
 }

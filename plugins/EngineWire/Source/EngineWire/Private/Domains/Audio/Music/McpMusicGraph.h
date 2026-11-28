@@ -2,6 +2,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "AudioParameter.h"
 #include "Domains/AssetWorkflow/GraphIr/McpGraphIrMetaSound.h"
 #include "Domains/Audio/Music/McpMusicCheck.h"
 
@@ -24,9 +25,10 @@ bool ReadBack(UMetaSoundSource& Sound, McpMusicCheck::FWritten& Out, FString& Ou
 /** The block size the source runs at for this rate. */
 int32 BlockFrames(const UMetaSoundSource& Sound, double SampleRate);
 
-/** Frames of the source from its first block, stereo, with each request's state set before its block runs. */
+/** Frames of the source from its first block, stereo, with each request's state set before its block runs; Parameters
+ * are the instance's defaults (as an audio component's), set before its graph is built. */
 bool Render(UMetaSoundSource& Sound, double SampleRate, int32 Frames, const TArray<McpMusicCheck::FRequest>& Requests, TArray<float>& OutLeft, TArray<float>& OutRight,
-            FString& OutError);
+            FString& OutError, const TArray<FAudioParameter>& Parameters = TArray<FAudioParameter>());
 
 /** The stem as the score's Wave Player plays it, for Frames from the first block: the stem alone through a Wave Player
  * set as the plan sets it (start, loop) in a transient probe source, rendered by the engine's generator (a perceptual

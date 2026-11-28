@@ -1,0 +1,104 @@
+#!/usr/bin/env node
+// manage_audio compile_sweeteners, audit_sweeteners and play_sweeteners: four one-shots (chirps and a click of
+// different pitch and length), written here as 48 kHz stereo WAV files and imported, played as random sweeteners at
+// 40 a minute on a quarter-second tick, picked by weight with a no-repeat order, from three emitters with their own
+// seeds. The compile's proof passes (every event heard as replayed, the statistics hold), the audit passes for the
+// graph's own spec and fails for another rate and other weights, and the emitters start on a Quartz clock's beat.
+// (tests/mcp-tools/core/sweeteners.test.mjs)
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { runToolTests } from '../../test-runner.mjs';
+
+const ts = Date.now();
+const projectPath = process.env.UE_PROJECT_PATH ?? '/data/Game/MCPtest/MCPtest.uproject';
+const projectDir = projectPath.endsWith('.uproject') ? path.dirname(projectPath) : projectPath;
+const SOURCE_DIR = path.join(projectDir, 'Saved', 'MCPTest', `Sweeteners_${ts}`);
+const FOLDER = `/Game/MCPTest_Sweeteners_${ts}`;
+const SOUND = `${FOLDER}/MS_Sweeteners`;
+const PREFIX = `Sweet_${ts}`;
+const CLOCK = `MCP_SweetClock_${ts}`;
+const RATE = 48000;
+
+function writeWav(file, left, right) {
+  const n = left.length, data = Buffer.alloc(44 + n * 4);
+  data.write('RIFF', 0); data.writeUInt32LE(36 + n * 4, 4); data.write('WAVE', 8); data.write('fmt ', 12);
+  data.writeUInt32LE(16, 16); data.writeUInt16LE(1, 20); data.writeUInt16LE(2, 22); data.writeUInt32LE(RATE, 24);
+  data.writeUInt32LE(RATE * 4, 28); data.writeUInt16LE(4, 32); data.writeUInt16LE(16, 34); data.write('data', 36); data.writeUInt32LE(n * 4, 40);
+  const clip = (v) => Math.max(-32767, Math.min(32767, Math.round(v * 32767)));
+  for (let i = 0; i < n; i++) { data.writeInt16LE(clip(left[i]), 44 + i * 4); data.writeInt16LE(clip(right[i]), 46 + i * 4); }
+  fs.writeFileSync(file, data);
+}
+
+// A chirp from f0 to f1 Hz over its length, with a short attack and an exponential decay; the right channel a little
+// quieter, so each one-shot is stereo.
+function chirp(name, seconds, f0, f1, decay) {
+  const n = Math.round(seconds * RATE), left = new Float64Array(n), right = new Float64Array(n);
+  let phase = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / RATE, f = f0 + (f1 - f0) * t / seconds;
+    phase += 2 * Math.PI * f / RATE;
+    const v = 0.5 * Math.min(1, t / 0.003) * Math.exp(-t * decay) * Math.sin(phase);
+    left[i] = v; right[i] = 0.8 * v;
+  }
+  writeWav(path.join(SOURCE_DIR, `${name}.wav`), left, right);
+}
+fs.mkdirSync(SOURCE_DIR, { recursive: true });
+chirp('Chirp_Up', 0.18, 2200, 4200, 12);
+chirp('Chirp_Down', 0.25, 3800, 1800, 10);
+chirp('Warble', 0.4, 900, 1400, 6);
+chirp('Click', 0.06, 6000, 6000, 60);
+
+const rel = (name) => path.relative(projectDir, path.join(SOURCE_DIR, name));
+const SOUNDS = ['Chirp_Up', 'Chirp_Down', 'Warble', 'Click'].map((n) => `${FOLDER}/${n}`);
+const SPEC = { sounds: SOUNDS, weights: [1, 2, 1, 1], noRepeats: 1, ratePerMinute: 40, tickSeconds: 0.25, assetPath: SOUND, prefix: PREFIX };
+const LOCATIONS = [{ x: 0, y: 0, z: 300 }, { x: 800, y: 0, z: 300 }, { x: 0, y: 800, z: 300 }];
+
+const testCases = [
+  ...['Chirp_Up', 'Chirp_Down', 'Warble', 'Click'].map((n) => ({ scenario: `Setup: import ${n}`, toolName: 'manage_asset', arguments: { action: 'import', sourcePath: rel(`${n}.wav`), destinationPath: FOLDER }, expected: 'success' })),
+  { scenario: 'WRITE: the sweeteners as a MetaSound on three emitters, proven', toolName: 'manage_audio', arguments: { action: 'compile_sweeteners', ...SPEC, locations: LOCATIONS, seed: 7 }, expected: 'success', timeoutMs: 300000, assertions: [
+    { path: 'structuredContent.result.emitters.2.actor', equals: `${PREFIX}_03`, label: 'three emitters placed' },
+    { path: 'structuredContent.result.proof.graph.0.pass', equals: true, label: 'a looping stereo source' },
+    { path: 'structuredContent.result.proof.heard.2.identified', gte: 1, label: 'rendered at each emitter\'s seed' },
+    { path: 'structuredContent.result.proof.heard.0.events', gte: 5, label: 'events heard in 30 s' },
+    { path: 'structuredContent.result.proof.heard.0.worstOffsetFrames', equals: 0, label: 'every event on its tick, to the frame' },
+    { path: 'structuredContent.result.proof.heard.0.residualShare', lte: 0.01, label: 'the replay explains the output' },
+    { path: 'structuredContent.result.proof.statistics.0.pass', equals: true, label: 'an hour of each seed keeps the rate' },
+    { path: 'structuredContent.result.proof.statistics.1.pass', equals: true, label: 'the gaps are geometric' },
+    { path: 'structuredContent.result.proof.statistics.2.pass', equals: true, label: 'the picks follow the weights' },
+    { path: 'structuredContent.result.proof.statistics.3.pass', equals: true, label: 'no one-shot twice in a row' },
+    { path: 'structuredContent.result.proof.statistics.4.pass', equals: true, label: 'the emitters are independent' },
+    { path: 'structuredContent.result.proof.pass', equals: true, label: 'proof pass' },
+  ] },
+  { scenario: 'READ: the audit passes for the graph\'s own spec', toolName: 'manage_audio', arguments: { action: 'audit_sweeteners', assetPath: SOUND, prefix: PREFIX }, expected: 'success', timeoutMs: 300000, assertions: [
+    { path: 'structuredContent.result.audit.pass', equals: true, label: 'every rule holds' },
+  ] },
+  { scenario: 'READ: the audit passes with the spec spelled out', toolName: 'manage_audio', arguments: { action: 'audit_sweeteners', ...SPEC, auditSeconds: 20, statsHours: 2 }, expected: 'success', timeoutMs: 300000, assertions: [
+    { path: 'structuredContent.result.audit.pass', equals: true, label: 'the same spec' },
+  ] },
+  { scenario: 'READ: the audit fails for another rate', toolName: 'manage_audio', arguments: { action: 'audit_sweeteners', ...SPEC, ratePerMinute: 20, auditSeconds: 5 }, expected: 'success', timeoutMs: 300000, assertions: [
+    { path: 'structuredContent.result.audit.pass', equals: false, label: 'its coin is for 40 a minute' },
+    { path: 'structuredContent.result.audit.graph.3.pass', equals: false, label: 'the coin rule names it' },
+  ] },
+  { scenario: 'READ: the audit fails for other weights', toolName: 'manage_audio', arguments: { action: 'audit_sweeteners', ...SPEC, weights: [1, 1, 1, 1], auditSeconds: 5 }, expected: 'success', timeoutMs: 300000, assertions: [
+    { path: 'structuredContent.result.audit.pass', equals: false, label: 'its picker holds other weights' },
+    { path: 'structuredContent.result.audit.graph.4.pass', equals: false, label: 'the picker rule names it' },
+  ] },
+  { scenario: 'WRITE: play them on a Quartz clock\'s beat', toolName: 'manage_audio', arguments: { action: 'play_sweeteners', assetPath: SOUND, prefix: PREFIX, clockName: CLOCK, bpm: 120, subdivision: 2 }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.emitters', equals: 3, label: 'three emitters started' },
+    { path: 'structuredContent.result.bpm', equals: 120, label: 'the clock at 120 BPM' },
+    { path: 'structuredContent.result.quartzDriftMsPerHour', lte: 1, label: 'eighth notes keep with the graph\'s tick' },
+  ] },
+  { scenario: 'ERROR: no sounds', toolName: 'manage_audio', arguments: { action: 'compile_sweeteners', locations: LOCATIONS }, expected: 'error|MISSING_REQUIRED_PARAMETER' },
+  { scenario: 'ERROR: a rate the tick cannot carry', toolName: 'manage_audio', arguments: { action: 'compile_sweeteners', ...SPEC, ratePerMinute: 600, locations: LOCATIONS }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: nowhere to place them', toolName: 'manage_audio', arguments: { action: 'compile_sweeteners', ...SPEC, soundscape: { prefix: `None_${ts}`, layer: 'Wind' } }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: no such MetaSound to audit', toolName: 'manage_audio', arguments: { action: 'audit_sweeteners', assetPath: `${FOLDER}/MS_Missing` }, expected: 'error|ASSET_NOT_FOUND' },
+  ...[1, 2, 3].map((i) => ({ scenario: `DELETE: emitter ${i}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: `${PREFIX}_0${i}` }, expected: 'success' })),
+  { scenario: 'Cleanup: the one-shots and the MetaSound', toolName: 'manage_asset', arguments: { action: 'delete', path: FOLDER, force: true }, expected: 'success|not found' },
+];
+
+try {
+  await runToolTests('sweeteners', testCases, {});
+} finally {
+  fs.rmSync(SOURCE_DIR, { recursive: true, force: true });
+}

@@ -4,7 +4,7 @@
 
 # Action reference
 
-Catalog revision: `85a6c6db8f1f1f31`
+Catalog revision: `2b46e82419092403`
 
 Both transports expose exactly ONE public MCP tool, `unreal`, with the four
 operations `search` / `describe` / `execute` / `configure`; an app signed in
@@ -15,7 +15,7 @@ never listed by `tools/list` and a direct `tools/call` on one returns a
 `DIRECT_TOOL_CALL_REMOVED` receipt rather than executing
 (`McpNativeGatewayDirectCallMigration.cpp`).
 
-The catalog declares 762 capabilities across
+The catalog declares 765 capabilities across
 23 internal parent tools.
 Every row is derived from the capability record that the gateway actually
 validates against, so `execute` cannot accept an action this table omits.
@@ -48,7 +48,7 @@ validates against, so `execute` cannot accept an action this table omits.
 | `inspect` | 36 | 29 | 6 | 1 | inspect |
 | `manage_ai` | 41 | 17 | 24 | 0 | manage ai |
 | `manage_asset` | 76 | 23 | 48 | 5 | asset, datatable, enum, material, struct, texture |
-| `manage_audio` | 33 | 11 | 22 | 0 | audio |
+| `manage_audio` | 36 | 12 | 24 | 0 | audio |
 | `manage_blueprint` | 59 | 21 | 30 | 8 | blueprint, widget |
 | `manage_character` | 15 | 4 | 11 | 0 | manage character |
 | `manage_combat` | 12 | 4 | 8 | 0 | manage combat |
@@ -67,7 +67,7 @@ validates against, so `execute` cannot accept an action this table omits.
 
 ## Capabilities requiring consent
 
-95 of 762 capabilities require consent.
+95 of 765 capabilities require consent.
 
 | Capability | Tool | Action | Effect | Consent |
 | --- | --- | --- | --- | --- |
@@ -593,11 +593,13 @@ validates against, so `execute` cannot accept an action this table omits.
 | `manage_audio.audit_impact_sound` | `manage_audio` | `manage_audio` | read | read | none | `manage_audio.audit_impact_sound` |
 | `manage_audio.audit_impulse_response` | `manage_audio` | `manage_audio` | read | read | none | `manage_audio.audit_impulse_response` |
 | `manage_audio.audit_soundscape` | `manage_audio` | `manage_audio` | read | read | none | `manage_audio.audit_soundscape` |
+| `manage_audio.audit_sweeteners` | `manage_audio` | `manage_audio` | read | read | none | `manage_audio.audit_sweeteners` |
 | `manage_audio.bake_impulse_response` | `manage_audio` | `manage_audio` | write | write | none | `manage_audio.bake_impulse_response` |
 | `manage_audio.compile_acoustics` | `manage_audio` | `manage_audio` | write | write | none | `manage_audio.compile_acoustics` |
 | `manage_audio.compile_adaptive_music` | `manage_audio` | `manage_audio` | write | write | none | `manage_audio.compile_adaptive_music` |
 | `manage_audio.compile_impact_sound` | `manage_audio` | `manage_audio` | write | write | none | `manage_audio.compile_impact_sound` |
 | `manage_audio.compile_soundscape` | `manage_audio` | `manage_audio` | write | write | none | `manage_audio.compile_soundscape` |
+| `manage_audio.compile_sweeteners` | `manage_audio` | `manage_audio` | write | write | none | `manage_audio.compile_sweeteners` |
 | `manage_audio.configure_sound_attenuation` | `manage_audio` | `manage_audio` | write | write | none | `manage_audio.configure_sound_attenuation` `manage_audio.configure_distance_attenuation` `manage_audio.configure_spatialization` `manage_audio.configure_occlusion` `manage_audio.configure_reverb_send` `manage_audio.set_audio_occlusion` `manage_audio.set_sound_attenuation` |
 | `manage_audio.configure_sound_class` | `manage_audio` | `manage_audio` | write | write | none | `manage_audio.configure_sound_class` `manage_audio.set_class_parent` `manage_audio.set_class_properties` `manage_audio.add_mix_modifier` `manage_audio.configure_mix_eq` |
 | `manage_audio.control_sound_mix` | `manage_audio` | `manage_audio` | write | write | none | `manage_audio.control_sound_mix` `manage_audio.push_sound_mix` `manage_audio.pop_sound_mix` `manage_audio.set_base_sound_mix` `manage_audio.set_sound_mix_class_override` `manage_audio.clear_sound_mix_class_override` |
@@ -613,6 +615,7 @@ validates against, so `execute` cannot accept an action this table omits.
 | `manage_audio.normalize_loudness` | `manage_audio` | `manage_audio` | write | write | none | `manage_audio.normalize_loudness` |
 | `manage_audio.play_adaptive_music` | `manage_audio` | `manage_audio` | write | write | none | `manage_audio.play_adaptive_music` |
 | `manage_audio.play_sound` | `manage_audio` | `manage_audio` | write | write | none | `manage_audio.play_sound` `manage_audio.play_sound_2d` `manage_audio.play_sound_at_location` `manage_audio.spawn_sound_at_location` `manage_audio.play_sound_attached` `manage_audio.prime_sound` `manage_audio.play_sound_measure` |
+| `manage_audio.play_sweeteners` | `manage_audio` | `manage_audio` | write | write | none | `manage_audio.play_sweeteners` |
 | `manage_audio.set_dialogue_context` | `manage_audio` | `manage_audio` | write | write | none | `manage_audio.set_dialogue_context` |
 | `manage_audio.set_music_state` | `manage_audio` | `manage_audio` | write | write | none | `manage_audio.set_music_state` |
 | `manage_audio.set_sound_looping` | `manage_audio` | `manage_audio` | write | write | none | `manage_audio.set_sound_looping` |

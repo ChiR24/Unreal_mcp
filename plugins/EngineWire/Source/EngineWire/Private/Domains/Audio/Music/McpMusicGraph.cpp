@@ -116,7 +116,8 @@ bool Write(UMetaSoundSource& Sound, const McpMusicScore::FScore& Score, FString&
     return bOk;
 }
 
-bool Render(UMetaSoundSource& Sound, double SampleRate, int32 Frames, const TArray<McpMusicCheck::FRequest>& Requests, TArray<float>& OutLeft, TArray<float>& OutRight, FString& OutError)
+bool Render(UMetaSoundSource& Sound, double SampleRate, int32 Frames, const TArray<McpMusicCheck::FRequest>& Requests, TArray<float>& OutLeft, TArray<float>& OutRight, FString& OutError,
+            const TArray<FAudioParameter>& Parameters)
 {
     OutLeft.Reset();
     OutRight.Reset();
@@ -130,7 +131,7 @@ bool Render(UMetaSoundSource& Sound, double SampleRate, int32 Frames, const TArr
     static uint64 NextInstance = 0x4D75736963000000ull; // ids of our own, apart from the mixer's sound instances
     Params.InstanceID = ++NextInstance;
     Params.GraphName = Sound.GetName();
-    ISoundGeneratorPtr Generator = Sound.CreateSoundGenerator(Params, TArray<FAudioParameter>());
+    ISoundGeneratorPtr Generator = Sound.CreateSoundGenerator(Params, TArray<FAudioParameter>(Parameters));
     if (!Generator.IsValid())
     {
         OutError = TEXT("The MetaSound made no generator.");
