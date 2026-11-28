@@ -67,6 +67,9 @@ struct FDoor
     int32 Sides = 0;      // rooms that touch it; past 2, the two with the most floor beside it are taken
 };
 
+/** What of Lock blocks the player: the bounds of its parts that block pawns (empty when none does). */
+FBox BlockingBox(const AActor* Lock);
+
 /** Each lock's sides in Graph: the rooms (walk groups) with feet within Reach cm of its box, no higher above its
  *  bottom than Rise (the player's feet beside it, not on top of it). */
 TArray<FDoor> DoorSides(const McpReach::FGraph& Graph, const TArray<FBox>& Boxes, double Reach, double Rise);

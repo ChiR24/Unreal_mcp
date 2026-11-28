@@ -17,18 +17,6 @@
 
 namespace McpLevelLocks
 {
-namespace
-{
-// The room the player stands in at Actor (its bounds' bottom, else its top: a platform), else Off.
-int32 RoomAt(const McpReach::FGraph& Graph, const AActor* Actor, double HalfHeight, int32 Off, FVector& OutWhere)
-{
-    FVector Top;
-    McpReachDetail::FeetOf(*Actor, OutWhere, Top);
-    int32 Node = McpReach::NearestNode(Graph, OutWhere, HalfHeight);
-    Node = Node != INDEX_NONE ? Node : McpReach::NearestNode(Graph, Top, HalfHeight);
-    return Node != INDEX_NONE ? Graph.Group[Node] : Off;
-}
-
 // What of Lock blocks the player: the bounds of its parts that block pawns. A door Blueprint's trigger volume only
 // overlaps, so it stays out (its box reaches far past the door, above and below the floor); so does a part with no
 // shape (a mesh component with no mesh has bounds of a point at the actor), which blocks nothing.
@@ -45,6 +33,18 @@ FBox BlockingBox(const AActor* Lock)
         }
     }
     return Box;
+}
+
+namespace
+{
+// The room the player stands in at Actor (its bounds' bottom, else its top: a platform), else Off.
+int32 RoomAt(const McpReach::FGraph& Graph, const AActor* Actor, double HalfHeight, int32 Off, FVector& OutWhere)
+{
+    FVector Top;
+    McpReachDetail::FeetOf(*Actor, OutWhere, Top);
+    int32 Node = McpReach::NearestNode(Graph, OutWhere, HalfHeight);
+    Node = Node != INDEX_NONE ? Node : McpReach::NearestNode(Graph, Top, HalfHeight);
+    return Node != INDEX_NONE ? Graph.Group[Node] : Off;
 }
 
 int32 KeyType(TArray<FString>& Types, const FString& Key)

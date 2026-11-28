@@ -4,6 +4,7 @@
 // compiled to and the level it runs in.
 #include "Domains/Blueprint/McpBPActionContext.h"
 #include "Domains/Blueprint/Slice/McpSlice.h"
+#include "Domains/Blueprint/Slice/McpSlicePlace.h"
 #include "Domains/BlueprintGraph/Behaviour/McpBPBehaviour.h"
 #include "Foundation/BridgeHelpers/Actors/McpActorSpawnHelpers.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPAssetLoad.h"
@@ -83,6 +84,15 @@ bool HandleBlueprintVerticalSlice(const FBlueprintActionContext &Context) {
     Bridge.SendAutomationError(RequestingSocket, RequestId, McpActorNameTakenMessage(DirectorName, *Taken), TEXT("ACTOR_NAME_TAKEN"));
     return true;
   }
+  // With place, the keys, treasures and goals named are first put where CP-SAT lays them (McpSlicePlace.h).
+  TSharedPtr<FJsonObject> Placed;
+  if (LocalPayload->HasField(TEXT("place"))) {
+    const FMcpScopedEditorTransaction Moves(FText::FromString(TEXT("Place Vertical Slice Items")), EMcpMutationDurability::EditorStateOnly, TArray<UObject *>());
+    if (!McpSlice::PlaceItems(*World, Spec, LocalPayload, Placed, Why, Code)) {
+      Bridge.SendAutomationError(RequestingSocket, RequestId, Why, Code);
+      return true;
+    }
+  }
   const McpBlueprintBehaviour::FAuthorResult Result = McpBlueprintBehaviour::Author(Bridge, RequestId, RequestingSocket, Target, McpSlice::Recipe(Spec));
   if (!Result.bApplied) {
     Bridge.SendAutomationResponse(RequestingSocket, RequestId, false, Result.Message, Result.Report, Result.ErrorCode);
@@ -112,6 +122,9 @@ bool HandleBlueprintVerticalSlice(const FBlueprintActionContext &Context) {
     Report->RemoveField(Field);
   }
   Report->SetStringField(TEXT("director"), Director ? Director->GetActorLabel() : FString());
+  if (Placed) {
+    Report->SetObjectField(TEXT("placement"), Placed);
+  }
   Transaction.DescribeInto(Report);
   const TSharedPtr<FJsonObject> Proof = McpSlice::Audit(*World, *Blueprint, Director, LocalPayload, Why, Code);
   const FString Verdict = Proof ? GetJsonStringField(Proof, TEXT("verdict")) : TEXT("inconclusive");
