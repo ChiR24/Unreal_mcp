@@ -129,11 +129,13 @@ void ApplyCustomInputs(UMaterialExpressionCustom* Custom, const TSharedPtr<FJson
 bool ParseMaterialDomain(const FString& Value, EMaterialDomain& Out);
 bool ParseBlendMode(const FString& Value, EBlendMode& Out);
 bool ParseShadingModel(const FString& Value, EMaterialShadingModel& Out);
+bool ParseTranslucencyLightingMode(const FString& Value, ETranslucencyLightingMode& Out);
 // "Surface" for MD_Surface: an enumerator's name after its prefix ("Unknown" when unnamed).
 FString MaterialEnumShortName(const UEnum* Enum, int64 Value);
 FString ValidMaterialDomains();
 FString ValidBlendModes();
 FString ValidShadingModels();
+FString ValidTranslucencyLightingModes();
 UMaterialExpression* FindExpressionByIdOrName(UMaterial* Material, const FString& NodeIdOrName);
 UMaterialExpression* FindExpressionByIdOrNameInFunction(UMaterialFunction* Function, const FString& NodeIdOrName);
 UObject* LoadMaterialOrFunction(const FString& AssetPath, UMaterial*& OutMaterial, UMaterialFunction*& OutFunction);
@@ -158,7 +160,7 @@ bool PrepareNewMaterialAsset(UEngineWireSubsystem* Bridge, const FString& Reques
 // the payload's save is false, and the reply begun carries its verification, saved, and parentFolderCreated when
 // the folder had to be made.
 TSharedPtr<FJsonObject> FinishNewMaterialAsset(UObject* Asset, const TSharedPtr<FJsonObject>& Payload, bool bParentFolderCreated);
-// set_blend_mode / set_material_domain / set_shading_model.
+// set_blend_mode / set_material_domain / set_shading_model / set_translucency_lighting_mode.
 bool HandleSetMaterialEnumProperty(UEngineWireSubsystem* Bridge, const FString& RequestId, const FString& SubAction, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
 bool HandleAddTextureSample(UEngineWireSubsystem* Bridge, const FString& RequestId, const FString& SubAction, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
 bool HandleAddTextureCoordinate(UEngineWireSubsystem* Bridge, const FString& RequestId, const FString& SubAction, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);

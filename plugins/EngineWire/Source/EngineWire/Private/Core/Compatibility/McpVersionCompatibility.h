@@ -255,6 +255,16 @@ uint32 GetTypeHash(const TArray<InElementType, InAllocatorType>& A)
   #define MCP_STATIC_MESH_NANITE_SETTINGS(Mesh) ((Mesh)->NaniteSettings)
 #endif
 
+// A mesh component's overlay material (UMeshComponent::SetOverlayMaterial, a translucent second pass over the mesh's
+// own materials) arrived in 5.1; 5.0 draws a mesh with its own materials only.
+#ifndef MCP_HAS_MESH_OVERLAY_MATERIAL
+  #if ENGINE_MAJOR_VERSION > 5 || (ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 1)
+    #define MCP_HAS_MESH_OVERLAY_MATERIAL 1
+  #else
+    #define MCP_HAS_MESH_OVERLAY_MATERIAL 0
+  #endif
+#endif
+
 // =============================================================================
 // Material API Compatibility (UE 5.0 vs 5.1+)
 // =============================================================================

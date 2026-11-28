@@ -5,7 +5,7 @@ namespace McpMaterialAuthoringHandlers
 {
 namespace
 {
-// set_blend_mode / set_material_domain / set_shading_model: one enum-valued UMaterial
+// set_blend_mode / set_material_domain / set_shading_model / set_translucency_lighting_mode: one enum-valued UMaterial
 // property each, differing only in the payload field, the parser and the setter. A
 // material instance overrides the blend mode and the shading model of its parent, as
 // its Material Property Overrides do; the domain is the parent's alone.
@@ -43,6 +43,16 @@ bool ApplyShadingModel(UMaterial* Material, const FString& Value)
   return true;
 }
 
+// How a translucent material is lit: the per-pixel surface modes give it specular highlights, the volumetric ones
+// (the engine's default) only the light the translucency volume holds.
+bool ApplyTranslucencyLightingMode(UMaterial* Material, const FString& Value)
+{
+  ETranslucencyLightingMode Parsed{};
+  if (!ParseTranslucencyLightingMode(Value, Parsed)) return false;
+  if (Material) Material->TranslucencyLightingMode = Parsed;
+  return true;
+}
+
 bool OverrideBlendMode(UMaterialInstanceConstant* Instance, const FString& Value)
 {
   EBlendMode Parsed{};
@@ -65,6 +75,8 @@ const FMaterialEnumSetter Setters[] = {
   {TEXT("set_blend_mode"), TEXT("blendMode"), TEXT("Blend mode"), &ApplyBlendMode, &ValidBlendModes, &OverrideBlendMode},
   {TEXT("set_material_domain"), TEXT("materialDomain"), TEXT("Material domain"), &ApplyMaterialDomain, &ValidMaterialDomains, nullptr},
   {TEXT("set_shading_model"), TEXT("shadingModel"), TEXT("Shading model"), &ApplyShadingModel, &ValidShadingModels, &OverrideShadingModel},
+  {TEXT("set_translucency_lighting_mode"), TEXT("translucencyLightingMode"), TEXT("Translucency lighting mode"), &ApplyTranslucencyLightingMode,
+   &ValidTranslucencyLightingModes, nullptr},
 };
 
 }

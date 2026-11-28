@@ -4,7 +4,7 @@
 
 # Action reference
 
-Catalog revision: `83ced3dcf088f948`
+Catalog revision: `12fbd341fb0b66a7`
 
 Both transports expose exactly ONE public MCP tool, `unreal`, with the four
 operations `search` / `describe` / `execute` / `configure`; an app signed in
@@ -818,7 +818,7 @@ validates against, so `execute` cannot accept an action this table omits.
 | `material.disconnect_nodes` | `manage_asset` | `disconnect_nodes` | write | write | explicit | `manage_asset.disconnect_nodes` `manage_asset.break_material_connections` |
 | `material.get_material_info` | `manage_asset` | `get_material_info` | read | read | none | `manage_asset.get_material_info` `manage_asset.get_material_function_info` `manage_asset.find_node` `manage_asset.get_node_properties` `manage_asset.get_node_connections` `manage_asset.get_node_chain` `manage_asset.get_connected_subgraph` `manage_asset.get_material_node_details` |
 | `material.set_material_parameter` | `manage_asset` | `set_material_parameter` | write | write | explicit | `manage_asset.set_material_parameter` `manage_asset.set_scalar_parameter_value` `manage_asset.set_vector_parameter_value` `manage_asset.set_texture_parameter_value` `manage_asset.set_static_switch_parameter_value` |
-| `material.set_material_property` | `manage_asset` | `set_blend_mode` | write | write | explicit | `manage_asset.set_material_property` `manage_asset.set_blend_mode` `manage_asset.set_material_domain` `manage_asset.set_shading_model` `manage_asset.set_two_sided` `manage_asset.set_material_usage` |
+| `material.set_material_property` | `manage_asset` | `set_blend_mode` | write | write | explicit | `manage_asset.set_material_property` `manage_asset.set_blend_mode` `manage_asset.set_material_domain` `manage_asset.set_shading_model` `manage_asset.set_translucency_lighting_mode` `manage_asset.set_two_sided` `manage_asset.set_material_usage` |
 | `material.set_node_position` | `manage_asset` | `set_node_position` | write | write | explicit | `manage_asset.set_node_position` |
 | `material.update_custom_expression` | `manage_asset` | `update_custom_expression` | write | write | explicit | `manage_asset.update_custom_expression` |
 | `sequence.cinematic.add_cinematic_track` | `manage_sequence` | `add_camera_cut_track` | write | write | none | `manage_sequence.add_cinematic_track` `manage_sequence.add_camera_cut_track` `manage_sequence.add_camera_shake_track` `manage_sequence.add_transform_track` `manage_sequence.add_property_track` `manage_sequence.add_skeletal_animation_track` `manage_sequence.add_material_parameter_track` `manage_sequence.add_particle_track` `manage_sequence.add_event_track` `manage_sequence.add_fade_track` `manage_sequence.add_level_visibility_track` `manage_sequence.add_shot_track` `manage_sequence.add_subsequence` |

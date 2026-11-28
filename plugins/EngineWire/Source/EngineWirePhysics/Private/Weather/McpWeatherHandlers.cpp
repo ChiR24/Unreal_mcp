@@ -2,8 +2,8 @@
 //
 // animation_physics audit_weather_surfaces and compile_weather_surfaces (McpWeather.h): the precipitation read from the
 // call, the surfaces gathered (the actors named, or every static mesh in the level that blocks traces), the launch
-// sites built and the snow or wetness laid; compile also writes it to the meshes' vertex colours and, with
-// keepPlayTest, places the probes and keeps their Play test.
+// sites built and the snow or wetness laid; compile also bakes it into a map per mesh shown by an overlay
+// material (McpWeatherBake.cpp, McpWeatherLook.cpp) and, with keepPlayTest, places the probes and keeps their Play test.
 
 #include "Weather/McpWeatherProbe.h"
 
@@ -18,7 +18,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 #include "GameFramework/Actor.h"
-#include "ScopedTransaction.h"
+#include "Misc/PackageName.h"
 
 namespace McpWeather
 {
@@ -215,19 +215,24 @@ bool HandleCompileWeather(UEngineWireSubsystem& Bridge, const FString& RequestId
         return true;
     }
     const double DepthScale = FMath::Max(0.1, GetJsonNumberField(Payload, TEXT("depthScaleCm"), 50.0));
-    TArray<TSharedPtr<FJsonValue>> Painted;
+    // the maps and their materials beside the level, unless the call names a folder
+    const FString Folder = GetJsonStringField(Payload, TEXT("weatherFolder"), TEXT("/Game/Weather/") + FPackageName::GetShortName(World->GetOutermost()->GetName()));
+    TArray<FBaked> Baked;
+    TArray<TSharedPtr<FJsonValue>> Looks;
+    if (!Bake(Field, Precip, DepthScale, Folder, Baked, Why) || !ApplyLook(Bridge, RequestId, Baked, DepthScale, Folder, Looks, Why, Code))
     {
-        const FScopedTransaction Transaction(FText::FromString(TEXT("Compile Weather Surfaces")));
-        Paint(Field, Precip, DepthScale, Painted);
+        Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("The weather was laid but not written: %s"), *Why), Code.IsEmpty() ? TEXT("WEATHER_WRITE_FAILED") : *Code);
+        return true;
     }
-    Report->SetArrayField(TEXT("painted"), Painted);
+    Report->SetArrayField(TEXT("written"), Looks);
+    Report->SetStringField(TEXT("weatherFolder"), Folder);
     Report->SetNumberField(TEXT("depthScaleCm"), DepthScale);
     if (!KeepProbeTest(Bridge, RequestId, Socket, Payload, *World, Precip, Sampling, Field, *Report, Why, Code))
     {
         Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("The weather was written, but its Play test was not kept: %s"), *Why), Code);
         return true;
     }
-    Bridge.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Weather written to %d surfaces over %d sites."), Painted.Num(), Field.Sites.Num()), Report);
+    Bridge.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Weather written to %d surfaces over %d sites."), Looks.Num(), Field.Sites.Num()), Report);
     return true;
 }
 } // namespace McpWeather

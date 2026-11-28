@@ -52,12 +52,13 @@ export const WEATHER_SURFACE_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
     parentTool: T, id: `${T}.compile_weather_surfaces`, action: 'compile_weather_surfaces', family: F,
     topics: ['snow on surfaces', 'snow cover', 'wet surfaces', 'rain wetness', 'snow accumulation', 'weather on level', 'covered areas stay dry', 'snow under roofs', 'puddles wet ground'],
-    summary: `Lay snow or rain wetness on a level's static meshes by how much of the precipitation reaches each part of them, and write it where the meshes' materials read it: each mesh's per-instance vertex colours, as Mesh Paint keeps them (R snow depth over depthScaleCm, G wetness 0..1, the other channels kept; every LOD; saved with the level, one undo step). ${SUMMARY_MODEL} With keepPlayTest, probe Actor Blueprints of plain engine nodes are placed on covered and exposed upward patches; in the running game each drops random flakes from the sky plane along random cone directions onto random points of its patch, by the game's own line traces, and a Play test is kept that no flake ever reaches a covered patch and each exposed patch gets the share the compile predicts for that same flight, within four standard deviations of the flakes flown. Refused: ACTOR_NOT_FOUND, NO_SURFACES, NO_PROBES, PIE_ACTIVE, EDITOR_NOT_READY.`,
+    summary: `Lay snow or rain wetness on a level's static meshes by how much of the precipitation reaches each part of them, and make it visible in the level: each mesh's weather baked into a texture over its unique (lightmap) UVs at about a third of the site size (R snow depth over depthScaleCm, G wetness 0..1, the other channel kept from an earlier bake), and shown by an overlay material on the mesh, a translucent pass over its own materials (snow white and matte where the depth reaches FullCoverCm, wetness a dark glossy film), authored once per UV channel through the material tools with an instance per mesh, saved in weatherFolder (one undo step for the overlays; 5.0 has no overlay pass, so there the maps and instances are written and overlay reads false). ${SUMMARY_MODEL} With keepPlayTest, probe Actor Blueprints of plain engine nodes are placed on covered and exposed upward patches; in the running game each drops random flakes from the sky plane along random cone directions onto random points of its patch, by the game's own line traces, and a Play test is kept that no flake ever reaches a covered patch and each exposed patch gets the share the compile predicts for that same flight, within four standard deviations of the flakes flown. Refused: ACTOR_NOT_FOUND, NO_SURFACES, NO_PROBES, PIE_ACTIVE, EDITOR_NOT_READY.`,
     whenToUse: ['Snow should lie, or rain should wet, only where the sky reaches: open ground and roofs, not under shelter, eaves, trees or bridges.', 'A level should be shown after snowfall or rain with a set amount, wind and duration.'],
     whenNotToUse: ['Only checking where it would fall (audit_weather_surfaces).', 'Falling snow or rain particles (build_environment configure_snow_particles, configure_rain_particles).', 'Landscape layers or heightfields (the surfaces here are static meshes).'],
     inputProps: {
       ...WEATHER_IN,
       depthScaleCm: { type: 'number', minimum: 0.1, description: 'Snow depth that fills the R channel, cm (default 50).' },
+      weatherFolder: { type: 'string', description: 'Content folder for the maps and materials (default /Game/Weather/<level name>).' },
       probesCovered: { type: 'integer', minimum: 0, maximum: 6, description: 'With keepPlayTest: covered probe patches (default 2).' },
       probesPartial: { type: 'integer', minimum: 0, maximum: 6, description: 'With keepPlayTest: partly exposed probe patches, those nearest half exposed (default 2); one fully open patch is always added.' },
       probeFlakes: { type: 'integer', minimum: 10, maximum: 1000, description: 'With keepPlayTest: flakes each probe drops per tick (default 100).' },
@@ -68,7 +69,8 @@ export const WEATHER_SURFACE_RECORDS: readonly CapabilityRecordSource[] = [
     required: [],
     outputProps: {
       ...WEATHER_OUT,
-      painted: ROWS('Per mesh written: actor, component, vertices, verticesWithNoSite, maxSnowCm or maxWetness.'),
+      written: ROWS('Per mesh written: actor, component, map, mapSize, uvChannel, material (its overlay instance), maxSnowCm or maxWetness, overlay (set on the mesh).'),
+      weatherFolder: { type: 'string', description: 'Where the maps and materials were saved.' },
       depthScaleCm: { type: 'number', description: 'The depth R = 255 stands for, cm.' },
       probes: ROWS('With keepPlayTest: probe, on (the actor under it), location, covered, halfCm, siteExposure, predictedShare (of the flakes aimed at it that reach it), tolerance.'),
       probeFlakesPerTick: { type: 'integer', description: 'Flakes each probe drops per tick.' },

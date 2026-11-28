@@ -6,8 +6,8 @@
  * none (exposure 0), the open floor, the roof and the box top get the full 4 cm, the 30 degree slab cos 30 of it, and
  * the box's vertical sides shed theirs (steeper than the 50 degree angle of repose). A wind of 0.5 m/s tilts the fall
  * 27 degrees: the windward part under the roof is reached, the leeward part is not. Rain wets the open floor fully and
- * leaves the covered floor dry; a drizzle below the drying rate leaves everything dry. compile writes it to the meshes'
- * vertex colours and keeps a Play test whose probes drop random flakes in the running game: none reach the covered
+ * leaves the covered floor dry; a drizzle below the drying rate leaves everything dry. compile bakes it into a map per
+ * mesh over its lightmap UVs, shows it with an overlay material made through the material tools, and keeps a Play test whose probes drop random flakes in the running game: none reach the covered
  * patches, and the exposed patches get their predicted share. Missing actors and Play are refused.
  */
 
@@ -58,9 +58,12 @@ const testCases = [
     { path: `${R}.points.0.wetness`, equals: 0, label: 'it dries as fast as it falls' }] },
   { scenario: 'ERROR: no such actor', toolName: 'animation_physics', arguments: { action: 'audit_weather_surfaces', actorNames: [`Nothing_${ts}`] }, expected: 'error|ACTOR_NOT_FOUND' },
 
-  { scenario: 'COMPILE: snow written to the meshes, with a Play test', toolName: 'animation_physics', arguments: { action: 'compile_weather_surfaces', actorNames: ALL, precipitation: 'snow', rateMmH: 2, hours: 2, ...SAMPLE, keepPlayTest: true, probeBlueprintPath: `${DIR}/BP_Probe`, probePrefix: `WProbe_${ts}` }, expected: 'success', timeoutMs: 600000, captureResult: { key: 'probeTest', fromField: 'result.playTest.id' }, assertions: [
-    { path: `${R}.painted`, length: 4, label: 'every mesh painted' },
-    { path: `${R}.painted.1.maxSnowCm`, approximately: 4, tolerance: 0.05, label: 'the roof carries the open depth' },
+  { scenario: 'COMPILE: snow written to the meshes, with a Play test', toolName: 'animation_physics', arguments: { action: 'compile_weather_surfaces', actorNames: ALL, precipitation: 'snow', rateMmH: 2, hours: 2, ...SAMPLE, weatherFolder: `${DIR}/Weather`, keepPlayTest: true, probeBlueprintPath: `${DIR}/BP_Probe`, probePrefix: `WProbe_${ts}` }, expected: 'success', timeoutMs: 600000, captureResult: { key: 'probeTest', fromField: 'result.playTest.id' }, assertions: [
+    { path: `${R}.written`, length: 4, label: 'every mesh written' },
+    { path: `${R}.written.1.maxSnowCm`, approximately: 4, tolerance: 0.05, label: 'the roof carries the open depth' },
+    { path: `${R}.written.0.overlay`, equals: true, label: 'the floor shows it' },
+    { path: `${R}.written.0.uvChannel`, equals: 1, label: 'over the lightmap UVs' },
+    { path: `${R}.written.0.material`, includes: 'MI_Weather_', label: 'its own instance' },
     { path: `${R}.depthScaleCm`, equals: 50, label: 'R stands for 50 cm' },
     { path: `${R}.probes`, length: 5, label: 'two covered, two partly exposed and one open probe' },
     { path: `${R}.probes.0.covered`, equals: true, label: 'a covered patch' },
@@ -70,6 +73,11 @@ const testCases = [
     { path: `${R}.playTest.expect`, length: 5, label: 'one assertion per probe' }] },
   { scenario: 'RUN: in the running game, no flake reaches a covered patch and the exposed ones get their share', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:probeTest}'] }, expected: 'success', timeoutMs: 900000, assertions: [
     { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
+  { scenario: 'COMPILE: rain into the same maps and materials', toolName: 'animation_physics', arguments: { action: 'compile_weather_surfaces', actorNames: ALL, precipitation: 'rain', rateMmH: 5, hours: 1, ...SAMPLE, weatherFolder: `${DIR}/Weather` }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.written`, length: 4, label: 'every mesh rewritten' },
+    { path: `${R}.written.0.maxWetness`, equals: 1, label: 'the open floor is wet' },
+    { path: `${R}.written.0.overlay`, equals: true, label: 'still shown' },
+    { path: `${R}.weatherFolder`, equals: `${DIR}/Weather`, label: 'in the folder named' }] },
   { scenario: 'Setup: start Play', toolName: 'control_editor', arguments: { action: 'play' }, expected: 'success' },
   { scenario: 'ERROR: compiling during Play', toolName: 'animation_physics', arguments: { action: 'compile_weather_surfaces', actorNames: ALL }, expected: 'error|EDITOR_STATE_MISMATCH|PIE_ACTIVE' },
   { scenario: 'Cleanup: stop Play', toolName: 'control_editor', arguments: { action: 'stop' }, expected: 'success' },

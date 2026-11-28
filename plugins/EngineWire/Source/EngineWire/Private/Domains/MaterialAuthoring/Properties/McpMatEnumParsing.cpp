@@ -29,7 +29,9 @@ FString MaterialEnumShortName(const UEnum* Enum, int64 Value)
 bool ParseMaterialDomain(const FString& Value, EMaterialDomain& Out) { return McpParseEnum(Value, Out, /*bHidden=*/false); }
 bool ParseBlendMode(const FString& Value, EBlendMode& Out) { return McpParseEnum(Value, Out, /*bHidden=*/false); }
 bool ParseShadingModel(const FString& Value, EMaterialShadingModel& Out) { return McpParseEnum(Value, Out, /*bHidden=*/false); }
+bool ParseTranslucencyLightingMode(const FString& Value, ETranslucencyLightingMode& Out) { return McpParseEnum(Value, Out, /*bHidden=*/false); }
 FString ValidMaterialDomains() { return ValidShortNames(StaticEnum<EMaterialDomain>()); }
 FString ValidBlendModes() { return ValidShortNames(StaticEnum<EBlendMode>()); }
 FString ValidShadingModels() { return ValidShortNames(StaticEnum<EMaterialShadingModel>()); }
+FString ValidTranslucencyLightingModes() { return ValidShortNames(StaticEnum<ETranslucencyLightingMode>()); }
 } // namespace McpMaterialAuthoringHandlers

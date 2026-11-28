@@ -8,7 +8,7 @@ inline const TArray<FString>& MaterialAuthoring()
 {
 	static const TArray<FString> Actions = {
 		TEXT("create_material"), TEXT("set_blend_mode"),
-		TEXT("set_shading_model"), TEXT("set_material_domain"),
+		TEXT("set_shading_model"), TEXT("set_material_domain"), TEXT("set_translucency_lighting_mode"),
 		TEXT("add_texture_sample"), TEXT("add_texture_coordinate"),
 		TEXT("add_scalar_parameter"), TEXT("add_vector_parameter"),
 		TEXT("add_static_switch_parameter"), TEXT("add_math_node"),
