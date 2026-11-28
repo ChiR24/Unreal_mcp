@@ -1,0 +1,141 @@
+/**
+ * Adaptive music records: stems and states analyzed by Ellis's dynamic-programming beat tracker, written as a looping
+ * stereo MetaSound whose state changes wait for the quantum, proven by a model check of the graph read back and a render
+ * with scripted state changes, and played on a Quartz clock started on its bar.
+ * Native Domains/Audio/Music (McpBeatTrack, McpMusicScore, McpMusicGraph, McpMusicCheck, McpMusicHandlers).
+ */
+import type { CapabilityRecordSource } from '../../model.js';
+import { buildCoreRecord } from '../core/builder.js';
+
+const STEMS = { type: 'array', items: { type: 'string' }, description: 'Sound Wave asset paths of one piece\'s stems (up to 16, one sample rate), played together from the first downbeat; each state\'s gains follow this order.' };
+const QUANTUM = {
+  beatsPerBar: { type: 'number', description: 'Beats in a bar (default 4).' },
+  quantum: { type: 'string', enum: ['beat', 'bar', 'phrase'], description: 'What a state change waits for at most: the next beat, bar (default) or phrase.' },
+  phraseBars: { type: 'number', description: 'Bars in a phrase, with quantum phrase (default 4).' },
+};
+const SCORE = {
+  stems: STEMS,
+  states: {
+    type: 'array', description: 'The states: each {name, gains}, gains one linear number per stem (0 silences it, 1 plays it as recorded, up to 4).',
+    items: { type: 'object', additionalProperties: false, properties: { name: { type: 'string' }, gains: { type: 'array', items: { type: 'number' } } } },
+  },
+  initialState: { type: 'string', description: 'The state it starts in, by name (or index; default the first).' },
+  bpm: { type: 'number', description: 'The tempo when known (30 to 300); otherwise it is found, and a piece whose beat the tracker hears at double or half speed can be given its own.' },
+  crossfadeBeats: { type: 'number', description: 'How long a change crossfades, beats (default 1; at most the quantum).' },
+  ...QUANTUM,
+  assetPath: { type: 'string', description: 'The MetaSound source (default /Game/Audio/Music/MS_<first stem>_Adaptive); a recompile replaces its graph.' },
+};
+const TEMPO = {
+  type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true,
+  description: 'bpm (the bar the loops keep, exact), beatsBpm (the least-squares line through the beats), autocorrelationBpm, triple, beatsPerBar, beats, firstBeatS, firstDownbeatS, jitterMs (the beats about the line), downbeatContrast (0..1), barSeconds.',
+};
+const STEM = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'path, seconds, loopStartS (the first downbeat), loopBars, loopFrames, wholeFile, seamCorrelation.' };
+const QUANTUM_OUT = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'beats, seconds (the clock\'s period), crossfadeSeconds.' };
+const PROOF = {
+  type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true,
+  description: 'verdict; modelCheck {verdict, configurations, clockDriftMsPerHour, rules: wiring, reach, response, clock, phase-lock, fade, headroom}; render {verdict, seconds, blockFrames, latencyFrames, worstGainError, worstLandingMs, residualShare, playedBpm, peakDb, seamsCrossed, rules: latency, transitions, gains, residual, tempo, headroom}. Each rule is {rule, pass, detail}; a failed reach or response names its counterexample trace.',
+};
+const PLAN_OUT = { tempo: TEMPO, stems: { type: 'array', items: STEM, description: 'Each stem\'s loop.' }, sampleRate: { type: 'number', description: 'The stems\' sample rate.' }, quantum: QUANTUM_OUT };
+const UNDO = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'What editor undo takes back.' };
+
+export const ADAPTIVE_MUSIC_RECORDS: readonly CapabilityRecordSource[] = [
+  buildCoreRecord({
+    parentTool: 'manage_audio', action: 'analyze_music', dispatchAction: 'manage_audio', domain: 'audio', family: 'authoring',
+    editorStates: ['edit'],
+    summary: 'Find the tempo, beats and bars of music from its Sound Waves, by Ellis\'s dynamic-programming beat tracker (2007): onset strength from a 40-band Mel spectrogram\'s rectified rise, the tempo from its autocorrelation weighted around 120 BPM (duple or triple metre), the beats by dynamic programming between onset strength and a steady period, then the tempo read to a fraction of a sample by least squares through the beats and the grid set on the attacks to a sample; the first beat of the bar by Davies and Plumbley\'s beat-synchronous spectral difference (chords and bass move at the bar line) with the low-frequency accent. Each stem\'s loop is planned as compile_adaptive_music would: a whole number of bars from the first downbeat, a stem that is itself whole bars looping whole, otherwise moved within the tempo\'s uncertainty to where the audio after the end best matches the start. Reads only.',
+    topics: ['find the tempo of music', 'beat tracking', 'BPM detection', 'downbeat', 'bar length', 'loop points for music'],
+    whenToUse: ['The tempo, beats, first downbeat or loop points of a music asset or a set of stems.'],
+    whenNotToUse: ['Making the adaptive score: use compile_adaptive_music.'],
+    inputProps: { stems: STEMS, bpm: SCORE.bpm, ...QUANTUM },
+    required: ['stems'],
+    effect: 'read',
+    costLatency: 'interactive',
+    exampleInput: { action: 'analyze_music', stems: ['/Game/Music/Drums', '/Game/Music/Bass'] },
+    exampleOutput: { success: true, message: '2 stems: 97.300 BPM in 4, first downbeat at 0.137 s, loops of 8 bars.', tempo: { bpm: 97.3, firstDownbeatS: 0.137, jitterMs: 8.4 }, stems: [{ path: '/Game/Music/Drums.Drums', loopBars: 8, wholeFile: false }] },
+    outputProps: PLAN_OUT,
+    outputRequired: ['tempo', 'stems'],
+  }),
+  buildCoreRecord({
+    parentTool: 'manage_audio', action: 'compile_adaptive_music', dispatchAction: 'manage_audio', domain: 'audio', family: 'authoring',
+    summary: 'Make adaptive music from stems and states: the stems\' tempo, bars and loops are found as analyze_music does, and written as a looping stereo MetaSound source with an Int32 input State. A Trigger Repeat clock at the quantum (a beat, a bar or a phrase, exactly the loops\' bar) starts on On Play; per stem a looping Wave Player plays from the first downbeat, an Array Get reads the stem\'s gain for State from its table only on a clock tick (so a change waits for the quantum), and an InterpTo crossfades to it. The reply ends with proof: a model check of the graph read back from the asset (breadth-first search over every configuration of latched gains and requests: every state reachable, every request the whole state\'s mix at the next tick, with a counterexample trace when not; the clock, loop and start frames in the engine\'s own arithmetic, so the loops stay in phase with the clock) and the MetaSound played offline through the engine\'s generator with state changes requested off the quantum, and explained by each stem as its own Wave Player plays it (a probe of the stem alone, so the codec and the loop seams are as heard): each stem\'s gain read window by window by least squares and weighed by its precision, against what the same read gives on the model\'s mix; every change lands on its tick (the block shift that best explains the output), the gains follow the model, the stems explain the output, the beat tracker hears the score\'s tempo on the clock\'s grid, and the peak stays under -1 dBFS. Set State on the playing sound (set_music_state, or an audio component\'s Set Integer Parameter) to change the music.',
+    topics: ['adaptive music', 'interactive music', 'music layers by game state', 'vertical remixing', 'music that changes on the bar', 'combat music transition', 'MetaSound music'],
+    whenToUse: ['Game music made of stems whose mix follows the game\'s state, changing in time with the music.'],
+    whenNotToUse: ['Only the tempo or loop points: use analyze_music.', 'Checking an existing score: use audit_adaptive_music.'],
+    inputProps: SCORE,
+    required: ['stems', 'states'],
+    effect: 'write',
+    costLatency: 'interactive',
+    exampleInput: { action: 'compile_adaptive_music', stems: ['/Game/Music/Pad', '/Game/Music/Drums', '/Game/Music/Lead'], states: [{ name: 'Explore', gains: [1, 0, 0] }, { name: 'Tension', gains: [1, 0.8, 0] }, { name: 'Combat', gains: [0.6, 1, 1] }] },
+    exampleOutput: {
+      success: true, message: '/Game/Audio/Music/MS_Pad_Adaptive.MS_Pad_Adaptive: 3 stems, 3 states, 120.000 BPM, changes on 4-beat quanta; proof pass (0 rules missed).',
+      assetPath: '/Game/Audio/Music/MS_Pad_Adaptive.MS_Pad_Adaptive', stateInput: 'State', tempo: { bpm: 120 }, quantum: { beats: 4, seconds: 2 },
+      proof: { verdict: 'pass', modelCheck: { verdict: 'pass', configurations: 12 }, render: { verdict: 'pass', worstLandingMs: 0 } },
+    },
+    outputProps: { ...PLAN_OUT, assetPath: { type: 'string', description: 'The MetaSound source.' }, stateInput: { type: 'string', description: 'The Int32 input that selects the state, by index in states.' }, proof: PROOF, undo: UNDO },
+    outputRequired: ['assetPath', 'tempo', 'proof'],
+  }),
+  buildCoreRecord({
+    parentTool: 'manage_audio', action: 'audit_adaptive_music', dispatchAction: 'manage_audio', domain: 'audio', family: 'authoring',
+    editorStates: ['edit'],
+    summary: 'Check that a MetaSound plays an adaptive score: the stems and states are planned as compile_adaptive_music does, the graph is read back from the asset and model checked (every state reachable, every request the whole mix at the next tick, with a counterexample trace; clock and loops in phase in the engine\'s arithmetic; crossfade within the quantum; headroom), and the MetaSound is played offline with state changes requested off the quantum and explained by each stem as its own Wave Player plays it, each stem\'s gain read from the output: changes land on the tick, gains follow the model, the stems explain the output, tempo and phase hold, peak under -1 dBFS. Reads only.',
+    topics: ['check adaptive music', 'audit music transitions', 'do music changes land on the bar'],
+    whenToUse: ['Checking a compiled or hand-edited adaptive music MetaSound against the stems and states it should play.'],
+    whenNotToUse: ['Making one: use compile_adaptive_music.'],
+    inputProps: SCORE,
+    required: ['stems', 'states', 'assetPath'],
+    effect: 'read',
+    costLatency: 'interactive',
+    exampleInput: { action: 'audit_adaptive_music', stems: ['/Game/Music/Pad', '/Game/Music/Drums'], states: [{ name: 'Explore', gains: [1, 0] }, { name: 'Combat', gains: [1, 1] }], assetPath: '/Game/Audio/Music/MS_Pad_Adaptive' },
+    exampleOutput: { success: true, message: '/Game/Audio/Music/MS_Pad_Adaptive.MS_Pad_Adaptive: 2 stems, 2 states, 120.000 BPM, changes on 4-beat quanta; audit pass (0 rules missed).', audit: { verdict: 'pass' } },
+    outputProps: { ...PLAN_OUT, assetPath: { type: 'string', description: 'The MetaSound source.' }, stateInput: { type: 'string', description: 'The Int32 input that selects the state.' }, audit: PROOF },
+    outputRequired: ['audit'],
+  }),
+  buildCoreRecord({
+    parentTool: 'manage_audio', action: 'play_adaptive_music', dispatchAction: 'manage_audio', domain: 'audio', family: 'runtime',
+    summary: 'Play an adaptive music MetaSound on a Quartz clock: the clock is made (or reset) at the score\'s tempo, from its own clock\'s period, with its bars, and started; the sound plays on an audio component (an actor named actorName, made when missing) from the clock\'s next bar, so the score\'s quantum falls on Quartz\'s bars and gameplay can follow the music\'s beats and bars from the clock. The reply gives the clock\'s tempo, bar and its drift against the score\'s clock.',
+    topics: ['play adaptive music', 'Quartz clock music', 'beat synced music', 'music clock for gameplay'],
+    whenToUse: ['Starting a compiled adaptive score in the level, in time with a Quartz clock gameplay can follow.'],
+    whenNotToUse: ['Changing the state of playing music: use set_music_state.'],
+    inputProps: {
+      assetPath: { type: 'string', description: 'The adaptive music MetaSound source.' },
+      clockName: { type: 'string', description: 'The Quartz clock (default MCP_Music).' },
+      actorName: { type: 'string', description: 'The actor whose audio component plays it (default MCP_AdaptiveMusic; made when missing).' },
+      state: { type: 'number', description: 'The state to start in, by index (default the score\'s initial state).' },
+      ...QUANTUM,
+    },
+    required: ['assetPath'],
+    effect: 'write',
+    costLatency: 'interactive',
+    exampleInput: { action: 'play_adaptive_music', assetPath: '/Game/Audio/Music/MS_Pad_Adaptive' },
+    exampleOutput: { success: true, message: 'MS_Pad_Adaptive plays on Quartz clock MCP_Music at 120.000 BPM from its next bar; set_music_state changes the score on its quantum.', clockName: 'MCP_Music', bpm: 120, barSeconds: 2, quartzDriftMsPerHour: 0 },
+    outputProps: {
+      clockName: { type: 'string', description: 'The Quartz clock.' }, bpm: { type: 'number', description: 'The clock\'s tempo.' }, beatsPerBar: { type: 'number', description: 'Its bar.' },
+      barSeconds: { type: 'number', description: 'Its bar at that tempo (the clock takes the tempo and starts on the audio renderer\'s next buffer; set_music_state reads them back).' }, quartzDriftMsPerHour: { type: 'number', description: 'How far Quartz\'s bar and the score\'s clock part in an hour.' },
+      actorName: { type: 'string', description: 'The playing actor.' }, startsOn: { type: 'string', description: 'When the sound starts.' },
+    },
+    outputRequired: ['clockName', 'bpm'],
+  }),
+  buildCoreRecord({
+    parentTool: 'manage_audio', action: 'set_music_state', dispatchAction: 'manage_audio', domain: 'audio', family: 'runtime',
+    summary: 'Change the state of adaptive music that play_adaptive_music started: sets its State; the score changes on its next quantum, crossfading as compiled. The reply gives the Quartz clock\'s bar and beat at the request.',
+    topics: ['change music state', 'switch to combat music', 'music transition now'],
+    whenToUse: ['Moving playing adaptive music to another state.'],
+    whenNotToUse: ['Starting it: use play_adaptive_music.'],
+    inputProps: {
+      state: { type: 'number', description: 'The state, by its index in the compiled states.' },
+      actorName: { type: 'string', description: 'The playing actor (default MCP_AdaptiveMusic).' },
+      clockName: { type: 'string', description: 'Its Quartz clock (default MCP_Music).' },
+    },
+    required: ['state'],
+    effect: 'write',
+    costLatency: 'interactive',
+    exampleInput: { action: 'set_music_state', state: 2 },
+    exampleOutput: { success: true, message: 'State 2 requested of MCP_AdaptiveMusic; the score changes on its next quantum.', state: 2, playing: true, clockBar: 12, clockBeat: 3, clockRunning: true, clockBpm: 120 },
+    outputProps: {
+      state: { type: 'number', description: 'The state requested.' }, playing: { type: 'boolean', description: 'Whether the music plays.' },
+      clockBar: { type: 'number', description: 'The clock\'s bar at the request.' }, clockBeat: { type: 'number', description: 'And beat.' }, clockRunSeconds: { type: 'number', description: 'How long the clock has run.' },
+      clockRunning: { type: 'boolean', description: 'Whether the clock runs, as the audio renderer last reported.' }, clockBpm: { type: 'number', description: 'Its tempo.' }, clockBarSeconds: { type: 'number', description: 'Its bar.' },
+    },
+    outputRequired: ['state'],
+  }),
+];

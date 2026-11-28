@@ -31,7 +31,7 @@ const BODY = {
 };
 const RULES = {
   type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true,
-  description: 'verdict (pass or fail) and rules, each {rule, pass, detail}: solve, discretization, modes, pitch, decay, balance, headroom.',
+  description: 'verdict (pass or fail) and rules, each {rule, pass, detail}: solve, discretization, modes, pitch, decay, balance, fit, headroom.',
 };
 const OUTPUTS = {
   assetPath: { type: 'string', description: 'The MetaSound source.' },
@@ -67,7 +67,7 @@ export const IMPACT_SOUND_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
     parentTool: 'manage_audio', action: 'audit_impact_sound', dispatchAction: 'manage_audio', domain: 'audio', family: 'authoring',
     editorStates: ['edit'],
-    summary: 'Check that a MetaSound sounds like a mesh of a material struck: the mesh\'s modes are solved as compile_impact_sound does, the MetaSound is played offline through the engine\'s generator, and each mode is read from what it plays (frequency from the spectrum\'s peak, decay and level from the envelope of a band around it): solve (the modes satisfy their eigenproblem), discretization (the first mode\'s error under 2%, a Richardson estimate from two voxel sizes), modes (every one within 40 dB of the loudest heard), pitch (within 0.5%), decay (T60 within 10%), balance (levels re the loudest within 1.5 dB), headroom (peak between -12 and -1 dBFS). Reads only.',
+    summary: 'Check that a MetaSound sounds like a mesh of a material struck: the mesh\'s modes are solved as compile_impact_sound does, the MetaSound is played offline through the engine\'s generator, and every mode is read from what it plays by one joint least-squares fit of damped sinusoids after the strike (Levenberg-Marquardt over each mode\'s frequency, decay, amplitude and phase, started from the spectrum\'s peaks), which keeps overlapping resonances apart: solve (the modes satisfy their eigenproblem), discretization (the first mode\'s error under 2%, a Richardson estimate from two voxel sizes), modes (every one within 40 dB of the loudest heard), pitch (within 0.5%), decay (T60 within 10%), balance (levels re the loudest within 1.5 dB, for the modes within 40 dB of it), fit (the modes explain 99% of the sound after the strike), headroom (peak between -12 and -1 dBFS). Reads only.',
     topics: ['check an impact sound', 'audit modal sound', 'does this MetaSound match the object'],
     whenToUse: ['Checking a compiled or hand-made impact MetaSound against the object and material it should sound like.'],
     whenNotToUse: ['Making one: use compile_impact_sound.'],

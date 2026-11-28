@@ -40,7 +40,12 @@ bool UEngineWireSubsystem::HandleAudioAction(
       Lower != TEXT("bake_impulse_response") &&
       Lower != TEXT("audit_impulse_response") &&
       Lower != TEXT("compile_impact_sound") &&
-      Lower != TEXT("audit_impact_sound"))
+      Lower != TEXT("audit_impact_sound") &&
+      Lower != TEXT("analyze_music") &&
+      Lower != TEXT("compile_adaptive_music") &&
+      Lower != TEXT("audit_adaptive_music") &&
+      Lower != TEXT("play_adaptive_music") &&
+      Lower != TEXT("set_music_state"))
   {
     return false;
   }
@@ -68,6 +73,7 @@ bool UEngineWireSubsystem::HandleAudioAction(
       &McpAudioHandlers::HandleAcousticCompileActions,
       &McpAudioHandlers::HandleConvolutionActions,
       &McpAudioHandlers::HandleModalActions,
+      &McpAudioHandlers::HandleMusicActions,
   };
   for (McpAudioHandlers::FAudioActionHandler Handler : Handlers)
   {

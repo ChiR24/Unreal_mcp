@@ -3,7 +3,7 @@
 #include "Domains/Audio/Modal/McpModalGraph.h"
 
 #if MCP_HAS_GRAPH_IR_METASOUND
-#include "Domains/AudioAuthoring/McpAudioAuthoringPrivate.h"
+#include "Domains/Audio/McpMetaSoundWriter.h"
 #include "DSP/Filter.h"
 #include "Editor.h"
 #include "HAL/PlatformProcess.h"
@@ -17,66 +17,6 @@ namespace
 const FName OnPlay(TEXT("UE.Source.OnPlay"));
 const FName OnFinished(TEXT("UE.Source.OneShot.OnFinished"));
 const FName MonoOut(TEXT("UE.OutputFormat.Mono.Audio:0"));
-
-struct FWriter
-{
-    FMetaSoundFrontendDocumentBuilder& Builder;
-    FString& Error;
-
-    // A registered class at its highest major version (the Biquad Filter is at 2 where others are at 1).
-    FGuid Add(const TCHAR* Namespace, const TCHAR* Name, const TCHAR* Variant, const FVector2D& At)
-    {
-        const FMetasoundFrontendClassName ClassName{FName(Namespace), FName(Name), FName(Variant)};
-        int32 Major = 1;
-#if MCP_HAS_METASOUND_SEARCH_ENGINE
-        FMetasoundFrontendClass Highest;
-        if (Metasound::Frontend::ISearchEngine::Get().FindClassWithHighestVersion(ClassName, Highest))
-        {
-            Major = Highest.Metadata.GetVersion().Major;
-        }
-#endif
-        const FMetasoundFrontendNode* Node = Builder.AddNodeByClassName(ClassName, Major);
-        if (!Node)
-        {
-            Error = FString::Printf(TEXT("The MetaSound node class %s.%s.%s is not registered."), Namespace, Name, Variant);
-            return FGuid();
-        }
-        Builder.SetNodeLocation(Node->GetID(), At);
-        return Node->GetID();
-    }
-
-    template <typename T>
-    bool Default(const FGuid& Node, const TCHAR* Input, T Value)
-    {
-        const FMetasoundFrontendVertex* Vertex = Builder.FindNodeInput(Node, FName(Input));
-        FMetasoundFrontendLiteral Literal;
-        Literal.Set(Value);
-        if (!Vertex || !Builder.SetNodeInputDefault(Node, Vertex->VertexID, Literal))
-        {
-            Error = FString::Printf(TEXT("Could not set %s."), Input);
-            return false;
-        }
-        return true;
-    }
-
-    bool Connect(const FGuid& From, FName Output, const FGuid& To, FName Input)
-    {
-        const FMetasoundFrontendVertex* Out = Builder.FindNodeOutput(From, Output);
-        const FMetasoundFrontendVertex* In = Builder.FindNodeInput(To, Input);
-        FMetasoundFrontendEdge Edge;
-        Edge.FromNodeID = From;
-        Edge.ToNodeID = To;
-        Edge.FromVertexID = Out ? Out->VertexID : FGuid();
-        Edge.ToVertexID = In ? In->VertexID : FGuid();
-        if (!Out || !In || !Builder.CanAddEdge(Edge))
-        {
-            Error = FString::Printf(TEXT("Could not connect %s to %s."), *Output.ToString(), *Input.ToString());
-            return false;
-        }
-        Builder.AddEdge(MoveTemp(Edge));
-        return true;
-    }
-};
 } // namespace
 
 bool Write(UMetaSoundSource& Sound, const McpModalSynth::FBank& Bank, FString& OutError)
@@ -84,24 +24,9 @@ bool Write(UMetaSoundSource& Sound, const McpModalSynth::FBank& Bank, FString& O
     TScriptInterface<IMetaSoundDocumentInterface> Document(&Sound);
     MCP_METASOUND_BUILDER(Builder, Document);
     Sound.Modify();
+    FMcpMetaSoundWriter W{Builder, OutError};
     // Every node but the interface's goes: a recompile replaces the bank, it does not grow a second one.
-    {
-        const FMetasoundFrontendDocument& Doc = Document->GetConstDocument();
-        TArray<FGuid> Old;
-        for (const FMetasoundFrontendNode& Node : Doc.RootGraph.GetConstDefaultGraph().Nodes)
-        {
-            const FMetasoundFrontendClass* Class = Doc.Dependencies.FindByPredicate([&](const FMetasoundFrontendClass& Each) { return Each.ID == Node.ClassID; });
-            const EMetasoundFrontendClassType Type = Class ? Class->Metadata.GetType() : EMetasoundFrontendClassType::External;
-            if (Type != EMetasoundFrontendClassType::Input && Type != EMetasoundFrontendClassType::Output)
-            {
-                Old.Add(Node.GetID());
-            }
-        }
-        for (const FGuid& Id : Old)
-        {
-            Builder.RemoveNode(Id);
-        }
-    }
+    W.RemoveAuthoredNodes(Document->GetConstDocument());
     const FMetasoundFrontendNode* Play = Builder.FindGraphInputNode(OnPlay);
     const FMetasoundFrontendNode* Finished = Builder.FindGraphOutputNode(OnFinished);
     const FMetasoundFrontendNode* Out = Builder.FindGraphOutputNode(MonoOut);
@@ -113,7 +38,6 @@ bool Write(UMetaSoundSource& Sound, const McpModalSynth::FBank& Bank, FString& O
     }
     const FGuid PlayId = Play->GetID(), FinishedId = Finished->GetID(), OutId = Out->GetID();
     const FName PlayPin = Play->Interface.Outputs[0].Name, FinishedPin = Finished->Interface.Inputs[0].Name, OutPin = Out->Interface.Inputs[0].Name;
-    FWriter W{Builder, OutError};
     bool bOk = true;
     const FGuid Pulse = W.Add(TEXT("AD Envelope"), TEXT("AD Envelope"), TEXT("Audio"), FVector2D(200, 0));
     bOk = Pulse.IsValid() && W.Default(Pulse, TEXT("Attack Time"), float(0.5 * Bank.ContactS)) && W.Default(Pulse, TEXT("Decay Time"), float(0.5 * Bank.ContactS)) &&

@@ -98,4 +98,7 @@ bool HandleConvolutionActions(UEngineWireSubsystem* Self, const FString& Request
 // compile_impact_sound and audit_impact_sound: a struck mesh's vibration modes (finite elements on its voxels) as a
 // MetaSound bank of band passes, judged from the MetaSound played offline through the engine (Modal/).
 bool HandleModalActions(UEngineWireSubsystem* Self, const FString& RequestId, const FString& Lower, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket);
+// analyze_music, compile_adaptive_music, audit_adaptive_music, play_adaptive_music and set_music_state: stems and states
+// as a looping MetaSound whose state changes land on the bar, model checked, played offline, and run on a Quartz clock (Music/).
+bool HandleMusicActions(UEngineWireSubsystem* Self, const FString& RequestId, const FString& Lower, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket);
 }
