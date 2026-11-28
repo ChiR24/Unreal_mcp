@@ -19,6 +19,7 @@ const OFFSET = {
 
 const TRANSFORM_INPUT = {
   actorName: P.pieActorName,
+  walkCheck: { type: 'boolean', description: 'With actors or actorNames: check that a person can still walk up to each moved solid (default true).' },
   location: P.location,
   offset: OFFSET,
   rotation: P.rotation,
@@ -86,6 +87,10 @@ const TRANSFORM_OUTPUT_PROPS = {
     type: 'array', items: { type: 'string' },
     description: 'actors or actorNames: the actors that took their transform, each by name and once; the receipt lists them as changes, with an actor handle each.',
   },
+  walk: {
+    type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true,
+    description: 'actors or actorNames moving two or more solids: whether a person walking in from 6 m round them can still walk up to each, on a nav mesh built apart from the level for its own agent: {checked, reached, cutOff (labels), agentRadius, buildMs, fix, why}.',
+  },
 } as const;
 
 export const TRANSFORM_RECORDS: readonly CapabilityRecordSource[] = [
@@ -97,7 +102,7 @@ export const TRANSFORM_RECORDS: readonly CapabilityRecordSource[] = [
     family: FAMILY_TRANSFORM,
     topics: ['move actor', 'set actor location', 'set position', 'rotate actor', 'set rotation', 'scale actor', 'teleport actor', 'translate'],
     aliases: ['control_actor.move', 'control_actor.move_actor'],
-    summary: 'Move, rotate or scale an actor by setting its world transform (location, rotation, scale) or moving it by an offset, or many actors in one call: actors gives each its own, actorNames gives all the same.',
+    summary: 'Move, rotate or scale an actor by setting its world transform (location, rotation, scale) or moving it by an offset, or many actors in one call: actors gives each its own, actorNames gives all the same. A move of several solids is walk-checked: walk names any a person walking in from round them can no longer walk up to on the level\'s nav agent (walkCheck false skips it); to furnish a room so every piece is walked to, build_environment.compile_interior lays and proves it.',
     whenToUse: ['An actor must be moved, rotated, or rescaled in one call.', 'Several actors each need their own new location, rotation or scale (actors).', 'A group of actors must shift, turn or rescale by the same amount (actorNames with offset, rotation or scale).'],
     whenNotToUse: ['Only the transform needs to be read (use get_transform).'],
     inputProps: TRANSFORM_INPUT,

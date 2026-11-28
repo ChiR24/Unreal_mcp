@@ -1,4 +1,5 @@
 #include "Domains/ControlActor/McpActorSupport.h"
+#include "Domains/ControlActor/Placement/McpPlacementWalk.h"
 #include "Domains/ControlActor/Placement/McpTransformItems.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "Foundation/BridgeHelpers/Actors/McpActorMove.h"
@@ -83,6 +84,15 @@ bool UEngineWireSubsystem::HandleControlActorSetTransform(
     Data->SetArrayField(TEXT("results"), Results);
     Data->SetNumberField(TEXT("movedActors"), Done);
     Data->SetArrayField(TEXT("affectedActors"), McpHandlerUtils::ToJsonStringArray(Affected));
+    // Whether a person can still walk up to each moved actor (McpPlacementWalk.h); walkCheck false skips it.
+    FString Walk;
+    bool bWalk = true;
+    Payload->TryGetBoolField(TEXT("walkCheck"), bWalk);
+    if (bWalk && Failures.Num() == 0) {
+      TArray<AActor *> Moved;
+      Rows.GetKeys(Moved);
+      Walk = McpPlacement::WalkCheck(Moved, Data);
+    }
     if (Failures.Num() > 0) {
       SendAutomationResponse(Socket, RequestId, false,
                              FString::Printf(TEXT("Moved %d of %d actors; %s"), Done, Items.Num(),
@@ -90,7 +100,7 @@ bool UEngineWireSubsystem::HandleControlActorSetTransform(
                              Data, TEXT("TRANSFORM_BATCH_INCOMPLETE"));
     } else {
       SendAutomationResponse(Socket, RequestId, true,
-                             FString::Printf(TEXT("Moved %d actors"), Done), Data);
+                             Walk.IsEmpty() ? FString::Printf(TEXT("Moved %d actors"), Done) : FString::Printf(TEXT("Moved %d actors; %s"), Done, *Walk), Data);
     }
     return true;
   }
