@@ -47,7 +47,7 @@ TSharedPtr<FJsonObject> SpinRow(const FSpinProof& Proof, double Kmh, double Boun
 TArray<double> SteerPerRadian(const FCar& Car, double Speed)
 {
     TArray<double> Delta;
-    SteerAt(Car, Speed, 0.01, Delta);
+    SteerAtShaped(Car, Speed, 0.01, Delta); // the ratios between wheels at a small steer
     double Mean = 0.0;
     int32 Steered = 0;
     for (int32 I = 0; I < Delta.Num(); ++I)
@@ -115,7 +115,7 @@ TSharedPtr<FJsonObject> AuditCar(const FCar& Car, const FAuditOptions& Options)
     double CapKmh = 0.0;
     for (const FWheel& W : V.Wheels)
     {
-        CapKmh = FMath::Max(CapKmh, W.Stiffness * V.Wheels.Num() * V.Dt / (0.4 * V.Mass) / KmhToCms);
+        CapKmh = FMath::Max(CapKmh, InitialStiffness(W) * V.Wheels.Num() * V.Dt / (0.4 * V.Mass) / KmhToCms);
     }
     for (const double Kmh : Options.SpeedsKmh)
     {
@@ -168,7 +168,10 @@ TSharedPtr<FJsonObject> AuditCar(const FCar& Car, const FAuditOptions& Options)
     Finding(Problems, TEXT("steering"), Steered ? 0 : 1, TEXT("No wheel is affected by steering (bAffectedBySteering with a MaxSteerAngle above 0): the car cannot turn."));
     Finding(Notes, TEXT("loads"), Car.bMeasuredLoads ? 0 : 1, TEXT("Loads from statics: Chaos's wheel load mixes its spring force (rate times compression), and its PBD suspension constraint carries part of the weight, so at rest the springs read less than the weight's share and grip is lower than shown. Audit in Play with the car at rest to measure them."));
     bool bUnproved = false;
-    if (Options.ProveKmh > 0.0 && Steered)
+    const bool bMonotone = MonotoneInput(Car.Steering);
+    Finding(Notes, TEXT("spin"), Options.ProveKmh > 0.0 && Steered && !bMonotone ? 1 : 0, TEXT("Not proved: the steering input's custom curve (SteeringInputRate.UserCurve) falls or overshoots somewhere, and the proof bounds each input box by its ends' steers. Give it rising keys with linear interpolation."));
+    bUnproved = Options.ProveKmh > 0.0 && Steered && !bMonotone;
+    if (Options.ProveKmh > 0.0 && Steered && bMonotone)
     {
         const double Speed = Options.ProveKmh * KmhToCms;
         FSpinBox Box;
@@ -176,9 +179,16 @@ TSharedPtr<FJsonObject> AuditCar(const FCar& Car, const FAuditOptions& Options)
         Box.SideSlipMaxDeg = Options.SideSlipMaxDeg;
         Box.MaxDepth = 8;
         Box.MaxSeconds = Options.ProofSeconds;
-        Box.InputMax = Options.SteerMax;
-        Box.bAffine = Car.Steering.Type != 2; // Ackermann's steer is not affine in the input
-        const FSpinProof Proof = ProveSpin(ModelAt(Car, Speed), Box, [&Car, Speed](double Input, TArray<double>& Delta) { SteerAt(Car, Speed, Input, Delta); });
+        // A squared input (the default) maps [-m, m] one to one onto [-m^2, m^2]: the proof runs over the shaped input,
+        // where the steer is affine again, and its worst input maps back. A custom curve's boxes take their hulls.
+        const bool bSquared = Car.Steering.InputFunction == 1;
+        const bool bCurve = Car.Steering.InputFunction == 2 && !Car.Steering.InputCurve.IsEmpty();
+        Box.InputMax = bSquared ? FMath::Square(Options.SteerMax) : Options.SteerMax;
+        Box.bAffine = Car.Steering.Type != 2 && !bCurve; // Ackermann's steer is not affine in the input
+        FSpinProof Proof = ProveSpin(ModelAt(Car, Speed), Box, [&Car, Speed, bSquared](double Input, TArray<double>& Delta) {
+            bSquared ? SteerAtShaped(Car, Speed, Input, Delta) : SteerAt(Car, Speed, Input, Delta);
+        });
+        Proof.WorstInput = bSquared ? FMath::Sign(Proof.WorstInput) * FMath::Sqrt(FMath::Abs(Proof.WorstInput)) : Proof.WorstInput;
         const TSharedPtr<FJsonObject> Spin = SpinRow(Proof, Options.ProveKmh, Options.SideSlipMaxDeg);
         Spin->SetNumberField(TEXT("steerMax"), Options.SteerMax);
         Out->SetObjectField(TEXT("spin"), Spin);
@@ -216,10 +226,22 @@ TSharedPtr<FJsonObject> AuditCar(const FCar& Car, const FAuditOptions& Options)
         Row->SetNumberField(TEXT("restingForceN"), Round(W.Resting * 0.01, 1e-2));
         Row->SetNumberField(TEXT("corneringStiffness"), Round(W.Stiffness * 1e-4, 1e-3));
         Row->SetNumberField(TEXT("frictionForceMultiplier"), Round(W.Friction, 1e-4));
+        // the stiffness Chaos runs at small slip: the graph's first segment where the wheel has one
+        Row->SetNumberField(TEXT("slipStiffnessNPerDeg"), Round(InitialStiffness(W) * 0.01 * UE_DOUBLE_PI / 180.0, 1e-2));
+        Row->SetBoolField(TEXT("lateralSlipGraph"), !W.Graph.IsEmpty());
         Row->SetNumberField(TEXT("maxSteerDeg"), Round(Car.MaxSteerDeg[I], 1e-3));
         Wheels.Add(MakeShared<FJsonValueObject>(Row));
     }
     Body->SetArrayField(TEXT("wheels"), Wheels);
+    // the loads as one list, for compile_vehicle's staticLoadsN once they are measured in Play
+    TArray<TSharedPtr<FJsonValue>> Loads;
+    for (const FWheel& W : V.Wheels)
+    {
+        Loads.Add(MakeShared<FJsonValueNumber>(Round(W.Static * 0.01, 1e-2)));
+    }
+    Body->SetArrayField(TEXT("staticLoadsN"), Loads);
+    static const TCHAR* const InputFunctions[] = {TEXT("linear"), TEXT("squared"), TEXT("customCurve")};
+    Body->SetStringField(TEXT("steeringInputFunction"), InputFunctions[FMath::Min<int32>(Car.Steering.InputFunction, 2)]);
     Out->SetObjectField(TEXT("car"), Body);
     Out->SetArrayField(TEXT("problems"), Problems);
     Out->SetArrayField(TEXT("notes"), Notes);

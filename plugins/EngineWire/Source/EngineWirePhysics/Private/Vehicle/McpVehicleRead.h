@@ -3,6 +3,8 @@
 
 #include "Vehicle/McpVehicle.h"
 
+#include "Curves/RichCurve.h"
+
 class AActor;
 class UActorComponent;
 
@@ -18,6 +20,10 @@ struct FSteering
     double AngleRatio = 0.7;
     double TrackWidth = 0.0, WheelBase = 0.0; // cm, Chaos's wheel layout (twice the largest offsets)
     TArray<FVector2D> SpeedCurve;              // mph -> steering scale, as Chaos samples the SteeringCurve
+    // the input's shaping before it reaches the physics thread, FVehicleInputRateConfig::CalcControlFunction on
+    // SteeringInputRate: EInputFunctionType 0 linear, 1 squared (the movement component's default), 2 the user curve
+    uint8 InputFunction = 1;
+    FRichCurve InputCurve;
 };
 
 struct FCar
@@ -46,6 +52,16 @@ FVehicle ModelAt(const FCar& Car, double Speed);
 /** The steering of the movement component Movement, its wheels at rest at Rest (cm, root body frame). */
 void ReadSteering(const UActorComponent& Movement, const TArray<FVector>& Rest, FSteering& Out);
 
-/** Each wheel's steer (radians, right positive) for a held input in [-1, 1] at Speed (cm/s), by Chaos's own law. */
+/** The steering input Chaos's physics thread receives for a held SetSteeringInput value Input in [-1, 1]. */
+double ShapedInput(const FSteering& Steering, double Input);
+
+/** True where that shaping never falls as the input rises (a box's steer then lies between its ends' steers). */
+bool MonotoneInput(const FSteering& Steering);
+
+/** Each wheel's steer (radians, right positive) for a held input in [-1, 1] at Speed (cm/s), by Chaos's own law
+ *  (the input shaped as the movement component shapes it). */
 void SteerAt(const FCar& Car, double Speed, double Input, TArray<double>& OutDelta);
+
+/** The same for an input already shaped (what the physics thread receives). */
+void SteerAtShaped(const FCar& Car, double Speed, double Shaped, TArray<double>& OutDelta);
 } // namespace McpVehicle

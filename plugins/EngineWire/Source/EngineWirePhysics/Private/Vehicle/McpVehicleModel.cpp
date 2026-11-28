@@ -22,6 +22,11 @@ double FVehicle::Wheelbase() const
     return NumFront > 0 && NumRear > 0 ? Front / NumFront - Rear / NumRear : 0.0;
 }
 
+double InitialStiffness(const FWheel& W)
+{
+    return W.Graph.IsEmpty() ? W.Stiffness : (W.Graph.Y[1] - W.Graph.Y[0]) / W.Graph.Step() * (180.0 / UE_DOUBLE_PI);
+}
+
 namespace
 {
 /** A widened by every gap to B over the box: a model of whichever of A and B the true value is, point by point. */
@@ -73,7 +78,8 @@ FTaylorModel ForceModel(const FVehicle& V, const FWheel& W, const FTaylorModel& 
     {
         // one sign of sideways speed: on magnitudes
         const double Sign = By.Lo > 0.05 ? 1.0 : -1.0;
-        const FTaylorModel Slip = McpValidated::Atan(Vy * Sign / Vx) * W.Stiffness, Stopping = Vy * (Sign * Stop);
+        const FTaylorModel Angle = McpValidated::Atan(Vy * Sign / Vx);
+        const FTaylorModel Slip = W.Graph.IsEmpty() ? Angle * W.Stiffness : GraphModel(W.Graph, Angle * (180.0 / UE_DOUBLE_PI), false), Stopping = Vy * (Sign * Stop);
         const FTaylorModel Force = MinOf(Slip, Stopping);
         FTaylorModel Size = MinOf(Force, Grip);
         if (W.SideSlip != 1.0 && (Force - Grip).Bound().Hi > 0.0)
@@ -89,12 +95,15 @@ FTaylorModel ForceModel(const FVehicle& V, const FWheel& W, const FTaylorModel& 
         // sideways speed of either sign: both forces are odd in vy, one smooth model each through vy = 0; atan(t) / t
         // lies in [1 - t^2 / 3, 1], so the slip force is the smaller in size where the stiffness is below the stopping
         // rate at the slowest vx, the stopping force where it is above it at the fastest
-        const FTaylorModel Slip = -(McpValidated::Atan(Vy / Vx) * W.Stiffness), Stopping = -(Vy * Stop);
+        // (a graph's force is at most its steepest slope times the slip angle where it starts from none)
+        const FTaylorModel Angle = McpValidated::Atan(Vy / Vx);
+        const FTaylorModel Slip = -(W.Graph.IsEmpty() ? Angle * W.Stiffness : GraphModel(W.Graph, Angle * (180.0 / UE_DOUBLE_PI), true)), Stopping = -(Vy * Stop);
         const double T = (Vy / Vx).Bound().Mag();
-        const bool bSlip = W.Stiffness <= Stop * Bx.Lo, bStop = T < 1.0 && W.Stiffness * (1.0 - T * T / 3.0) >= Stop * Bx.Hi;
+        const double Steepest = W.Graph.IsEmpty() ? W.Stiffness : W.Graph.MaxSlopeRad(), Offset = W.Graph.IsEmpty() ? 0.0 : FMath::Abs(W.Graph.Y[0]) + W.Graph.Slack();
+        const bool bSlip = Offset == 0.0 && Steepest <= Stop * Bx.Lo, bStop = W.Graph.IsEmpty() && T < 1.0 && W.Stiffness * (1.0 - T * T / 3.0) >= Stop * Bx.Hi;
         Out = bSlip ? Slip : bStop ? Stopping : Between(Slip, Stopping);
         // Chaos gives no force below 0.05 cm/s of sideways speed: at most the force that speed would make
-        const double Dead = FMath::Min(W.Stiffness * 0.05 / Bx.Lo, Stop * 0.05);
+        const double Dead = FMath::Min(Offset + Steepest * 0.05 / Bx.Lo, Stop * 0.05);
         Out = McpValidated::AddInterval(Out, FInterval(-Dead, Dead));
         if (Out.Bound().Mag() >= Bl.Lo * V.Surface * W.Friction)
         {
@@ -186,7 +195,7 @@ FSteady SteadyTurn(const FVehicle& V, double U, const TArray<double>& Delta, con
         const double Gx = U - X[1] * W.Y, Gy = X[0] + X[1] * W.X, C = FMath::Cos(Delta[I]), S = FMath::Sin(Delta[I]);
         const double Vx = Gx * C + Gy * S, Vy = Gy * C - Gx * S;
         const double Load = W.Resting + (W.Static + X[1] * U * W.Transfer - W.Resting) * W.LoadRatio;
-        const double Slip = W.Stiffness * FMath::Atan(FMath::Abs(Vy) / Vx);
+        const double Slip = SlipForce(W, FMath::Atan(FMath::Abs(Vy) / Vx));
         const double Stop = FMath::Abs(Vy) * 0.4 * V.Mass / V.Wheels.Num() / V.Dt;
         const double Grip = Load * V.Surface * W.Friction;
         Out.Clipped.Add(FMath::Min(Slip, Stop) > Grip);

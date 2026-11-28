@@ -19,10 +19,15 @@ const CAR = `AuditCar_${ts}`;
 const BODY = `AuditBody_${ts}`;
 const FLOOR = `AuditFloor_${ts}`;
 const R = 'structuredContent.result';
+// a tyre test's lateral force curve: the Magic Formula with B 8.5, C 1.4, D 1.05, E 0.6, sampled every 2 degrees
+const MF = { B: 8.5, C: 1.4, D: 1.05, E: 0.6 };
+const mf = (deg) => { const a = Math.abs(deg) * Math.PI / 180, ba = MF.B * a; return Math.sign(deg) * MF.D * Math.sin(MF.C * Math.atan(ba - MF.E * (ba - Math.atan(ba)))); };
+const SAMPLES = Array.from({ length: 21 }, (_, i) => -20 + 2 * i).map(deg => [deg, Number(mf(deg).toFixed(6))]);
 const WHEELS = { WheelFL: [130, -85, -10], WheelFR: [130, 85, -10], WheelRL: [-130, -85, -10], WheelRR: [-130, 85, -10] };
 
 const testCases = [
-  { scenario: 'Setup: a floor', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: FLOOR, location: { x: 0, y: 30000, z: -50 }, scale: [40, 40, 1] }, expected: 'success' },
+  { scenario: 'Setup: a level of its own', toolName: 'manage_level', arguments: { action: 'create_level', levelName: `VehicleAudit_${ts}`, levelPath: DIR, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
+  { scenario: 'Setup: a floor a kilometre across', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: FLOOR, location: { x: 0, y: 30000, z: -50 }, scale: [1000, 1000, 1] }, expected: 'success' },
   { scenario: 'Setup: a box body', toolName: 'manage_geometry', arguments: { action: 'create_primitive', primitive: 'box', name: BODY, location: { x: 0, y: 30000, z: 0 }, dimensions: { x: 400, y: 180, z: 60 } }, expected: 'success' },
   { scenario: 'Setup: baked to a static mesh', toolName: 'manage_geometry', arguments: { action: 'convert_to_static_mesh', actorName: BODY, outputPath: `${DIR}/SM_Body`, collision: 'box' }, expected: 'success' },
   { scenario: 'Setup: a skeleton', toolName: 'animation_physics', arguments: { action: 'create_skeleton', path: `${DIR}/SK_Car`, rootBoneName: 'Root' }, expected: 'success' },
@@ -80,7 +85,7 @@ const testCases = [
     { path: `${R}.wheels.0.wheelClassCreated`, equals: false, label: 'the same wheel, not a tuning of a tuning' }] },
   { scenario: 'ERROR: oversteer past its critical speed cannot be tuned', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: CAR, understeerDegPerG: -5, speedKmh: 80 }, expected: 'error|NO_TUNING' },
   { scenario: 'Setup: more grip at the rear, so the car understeers at its limit', toolName: 'animation_physics', arguments: { action: 'configure_vehicle', actorName: CAR, wheelClassPath: `${DIR}/Wheels`, wheels: [{ boneName: 'WheelFL', steering: true }, { boneName: 'WheelFR', steering: true }, { boneName: 'WheelRL', friction: 3, drive: true }, { boneName: 'WheelRR', friction: 3, drive: true }] }, expected: 'success' },
-  { scenario: 'PROVE: no held steering input up to a tenth of full lock spins it at 80 km/h', toolName: 'animation_physics', arguments: { action: 'audit_vehicle', actorName: CAR, speedsKmh: [80], proveKmh: 80, steerMax: 0.1, sideSlipMaxDeg: 10, proofSeconds: 900 }, expected: 'success', timeoutMs: 1200000, assertions: [
+  { scenario: 'PROVE: no held steering input up to a tenth of the full steering input spins it at 80 km/h', toolName: 'animation_physics', arguments: { action: 'audit_vehicle', actorName: CAR, speedsKmh: [80], proveKmh: 80, steerMax: 0.1, sideSlipMaxDeg: 10, proofSeconds: 900 }, expected: 'success', timeoutMs: 1200000, assertions: [
     { path: `${R}.spin.verdict`, equals: 'proved', label: 'proved for all time' },
     { path: `${R}.spin.provedSideSlipDeg`, lte: 10, label: 'inside the bound' },
     { path: `${R}.spin.unprovedBoxes`, equals: 0, label: 'every input box' }] },
@@ -88,7 +93,7 @@ const testCases = [
   { scenario: 'ERROR: an actor that is no vehicle', toolName: 'animation_physics', arguments: { action: 'audit_vehicle', actorName: FLOOR }, expected: 'error|NOT_A_VEHICLE' },
 
   { scenario: 'Setup: start Play', toolName: 'control_editor', arguments: { action: 'play' }, expected: 'success', timeoutMs: 30000 },
-  { scenario: 'AUDIT: in Play, the springs measured once the car settles', toolName: 'animation_physics', arguments: { action: 'audit_vehicle', actorName: CAR, speedsKmh: [80] }, expected: 'success', timeoutMs: 300000, repeatWhile: { path: `${R}.car.loads`, equals: 'statics', pollMs: 3000 }, assertions: [
+  { scenario: 'AUDIT: in Play, the springs measured once the car settles', toolName: 'animation_physics', arguments: { action: 'audit_vehicle', actorName: CAR, speedsKmh: [80] }, expected: 'success', timeoutMs: 300000, repeatWhile: { path: `${R}.car.loads`, equals: 'statics', pollMs: 3000 }, captureResult: { key: 'loads', fromField: 'result.car.staticLoadsN' }, assertions: [
     { path: `${R}.world`, equals: 'play', label: 'read in Play' },
     { path: `${R}.car.loads`, equals: 'measured in Play', label: 'from Chaos\'s wheel states' },
     { path: `${R}.car.wheels.0.staticLoadN`, gte: 500, label: 'a spring force read' },
@@ -98,6 +103,33 @@ const testCases = [
   { scenario: 'ERROR: compiling during Play', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: CAR, understeerDegPerG: 1 }, expected: 'error|EDITOR_STATE_MISMATCH' },
   { scenario: 'Cleanup: stop Play', toolName: 'control_editor', arguments: { action: 'stop' }, expected: 'success' },
 
+  { scenario: 'COMPILE: a Magic Formula fitted to tyre data, on the loads measured in Play, with a driven Play test', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: CAR, understeerDegPerG: 1.5, speedKmh: 80, tyre: { samples: SAMPLES }, staticLoadsN: '${captured:loads}', wheelClassPath: `${DIR}/Tyred`, keepPlayTest: true, driverBlueprintPath: `${DIR}/BP_Driver` }, expected: 'success', timeoutMs: 300000, captureResult: { key: 'driveTest', fromField: 'result.playTest.id' }, assertions: [
+    { path: `${R}.tyres.front.B`, approximately: MF.B, tolerance: 0.01, label: 'the stiffness factor recovered' },
+    { path: `${R}.tyres.front.C`, approximately: MF.C, tolerance: 0.001, label: 'the shape' },
+    { path: `${R}.tyres.front.D`, approximately: MF.D, tolerance: 0.001, label: 'the peak' },
+    { path: `${R}.tyres.front.E`, approximately: MF.E, tolerance: 0.005, label: 'the curvature' },
+    { path: `${R}.tyres.front.fitRms`, lte: 1e-5, label: 'a fit to the data\'s rounding' },
+    { path: `${R}.tyres.graphPoints`, equals: 21, label: 'Chaos\'s 21 samples' },
+    { path: `${R}.wheels.0.lateralSlipGraph`, equals: true, label: 'written as the wheel\'s LateralSlipGraph' },
+    { path: `${R}.wheels.0.wheelClass`, includes: '_G', label: 'on a wheel class named by its graph' },
+    { path: `${R}.proof.car.wheels.0.lateralSlipGraph`, equals: true, label: 'read back as a graph' },
+    { path: `${R}.proof.car.loads`, equals: 'measured in Play', label: 'on the measured loads' },
+    { path: `${R}.proof.speeds.0.understeerDegPerG`, approximately: 1.5, tolerance: 0.01, label: 'the gradient reached on the graph Chaos runs' },
+    { path: `${R}.proof.speeds.0.firstToClip`, equals: 'front', label: 'the front reaches its grip first' },
+    { path: `${R}.drive.steps`, length: 3, label: 'three held inputs along the handling curve' },
+    { path: `${R}.drive.physicsStepSeconds`, approximately: 0.0333, tolerance: 0.0001, label: 'predicted at the Play test\'s own step' },
+    { path: `${R}.playTest.kept`, equals: true, label: 'Play test kept' },
+    { path: `${R}.playTest.expect`, length: 3, label: 'one window per input' }] },
+  { scenario: 'RUN: driven in the running game, the car follows the handling curve the model predicts', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:driveTest}'] }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
+  { scenario: 'PROVE: the graph tyres, no held input up to a tenth of the full steering input spins it at 80 km/h', toolName: 'animation_physics', arguments: { action: 'audit_vehicle', actorName: CAR, speedsKmh: [80], proveKmh: 80, steerMax: 0.1, proofSeconds: 900 }, expected: 'success', timeoutMs: 1200000, assertions: [
+    { path: `${R}.car.wheels.0.lateralSlipGraph`, equals: true, label: 'the graph modelled' },
+    { path: `${R}.car.wheels.3.lateralSlipGraph`, equals: true, label: 'on every wheel' },
+    { path: `${R}.spin.verdict`, equals: 'proved', label: 'proved for all time' },
+    { path: `${R}.spin.unprovedBoxes`, equals: 0, label: 'every input box' }] },
+
+  { scenario: 'Cleanup: the kept test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:driveTest}' }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the driver', toolName: 'control_actor', arguments: { action: 'delete', actorName: `${CAR}_Driver` }, expected: 'success|not found' },
   { scenario: 'Cleanup: the car', toolName: 'control_actor', arguments: { action: 'delete', actorName: CAR }, expected: 'success|not found' },
   { scenario: 'Cleanup: the body', toolName: 'control_actor', arguments: { action: 'delete', actorName: BODY }, expected: 'success|not found' },
   { scenario: 'Cleanup: the floor', toolName: 'control_actor', arguments: { action: 'delete', actorName: FLOOR }, expected: 'success|not found' },

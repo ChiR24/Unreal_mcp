@@ -12,6 +12,7 @@
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineWireSubsystem.h"
+#include "Foundation/BridgeHelpers/Responses/McpFindings.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
@@ -24,8 +25,9 @@ namespace McpVehicle
 {
 namespace
 {
-/** The springs' forces at rest from Chaos's wheel states, where every wheel is in contact. */
-bool MeasureLoads(FCar& Car, FString& Why)
+/** Each wheel's state as Chaos reports it (GetWheelState) into Rows; with bAtRest the springs' forces become the
+ *  static loads, where every wheel is in contact. */
+bool ReadWheelStates(FCar& Car, bool bAtRest, TArray<TSharedPtr<FJsonValue>>& Rows, FString& Why)
 {
     UFunction* Get = Car.Movement ? Car.Movement->FindFunction(TEXT("GetWheelState")) : nullptr;
     const FStructProperty* Result = Get ? CastField<FStructProperty>(Get->GetReturnProperty()) : nullptr;
@@ -36,6 +38,7 @@ bool MeasureLoads(FCar& Car, FString& Why)
         return false;
     }
     TArray<double> Springs;
+    bool bAllContact = true;
     for (int32 I = 0; I < Car.Model.Wheels.Num(); ++I)
     {
         TArray<uint8> Params;
@@ -47,17 +50,34 @@ bool MeasureLoads(FCar& Car, FString& Why)
         Index->SetIntPropertyValue(Index->ContainerPtrToValuePtr<void>(Params.GetData()), static_cast<int64>(I));
         Car.Movement->ProcessEvent(Get, Params.GetData());
         const void* State = Result->ContainerPtrToValuePtr<void>(Params.GetData());
-        const bool bContact = Reflect::NumberOf(State, Result->Struct, TEXT("bInContact"), 0.0) != 0.0;
-        Springs.Add(Reflect::NumberOf(State, Result->Struct, TEXT("SpringForce"), 0.0));
+        auto Number = [&](const TCHAR* Name) { return Reflect::NumberOf(State, Result->Struct, Name, 0.0); };
+        const bool bContact = Number(TEXT("bInContact")) != 0.0;
+        bAllContact &= bContact;
+        Springs.Add(Number(TEXT("SpringForce")));
+        const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
+        Row->SetBoolField(TEXT("inContact"), bContact);
+        Row->SetNumberField(TEXT("springForceN"), McpFindings::Round(Number(TEXT("SpringForce")) * 0.01, 1e-2));
+        Row->SetNumberField(TEXT("slipAngleDeg"), McpFindings::Round(FMath::RadiansToDegrees(Number(TEXT("SlipAngle"))), 1e-3));
+        Row->SetBoolField(TEXT("slipping"), Number(TEXT("bIsSlipping")) != 0.0);
+        Row->SetNumberField(TEXT("slipMagnitude"), McpFindings::Round(Number(TEXT("SlipMagnitude")), 1e-3));
+        Row->SetBoolField(TEXT("skidding"), Number(TEXT("bIsSkidding")) != 0.0);
+        Row->SetNumberField(TEXT("driveTorque"), McpFindings::Round(Number(TEXT("DriveTorque")), 1e-2));
+        Row->SetNumberField(TEXT("brakeTorque"), McpFindings::Round(Number(TEXT("BrakeTorque")), 1e-2));
+        Rows.Add(MakeShared<FJsonValueObject>(Row));
         for (TFieldIterator<FProperty> It(Get); It && It->HasAnyPropertyFlags(CPF_Parm); ++It)
         {
             It->DestroyValue_InContainer(Params.GetData());
         }
-        if (!bContact)
-        {
-            Why = FString::Printf(TEXT("wheel %d is off the ground"), I);
-            return false;
-        }
+    }
+    if (!bAtRest)
+    {
+        Why = TEXT("the car is moving");
+        return false;
+    }
+    if (!bAllContact)
+    {
+        Why = TEXT("a wheel is off the ground");
+        return false;
     }
     for (int32 I = 0; I < Springs.Num(); ++I)
     {
@@ -122,17 +142,11 @@ bool HandleAuditVehicle(UEngineWireSubsystem& Bridge, const FString& RequestId, 
     }
     Car.Model.Surface = Payload->HasTypedField<EJson::Number>(TEXT("surfaceFriction")) ? GetJsonNumberField(Payload, TEXT("surfaceFriction"), 1.0) : GroundFriction(*Actor, Car);
     FString Measured;
+    TArray<TSharedPtr<FJsonValue>> States;
     if (Play)
     {
         const UPrimitiveComponent* Root = Cast<UPrimitiveComponent>(Actor->GetRootComponent());
-        if (Root && Root->GetPhysicsLinearVelocity().Size() < 5.0)
-        {
-            MeasureLoads(Car, Measured);
-        }
-        else
-        {
-            Measured = TEXT("the car is moving");
-        }
+        ReadWheelStates(Car, Root && Root->GetPhysicsLinearVelocity().Size() < 5.0, States, Measured);
     }
     const TArray<TSharedPtr<FJsonValue>>* Speeds = nullptr;
     if (Payload->TryGetArrayField(TEXT("speedsKmh"), Speeds) && Speeds->Num() > 0)
@@ -150,7 +164,11 @@ bool HandleAuditVehicle(UEngineWireSubsystem& Bridge, const FString& RequestId, 
     const TSharedPtr<FJsonObject> Audit = AuditCar(Car, Options);
     Audit->SetStringField(TEXT("actor"), Actor->GetActorLabel());
     Audit->SetStringField(TEXT("world"), Play ? TEXT("play") : TEXT("editor"));
-    if (!Measured.IsEmpty())
+    if (States.Num() > 0)
+    {
+        Audit->SetArrayField(TEXT("wheelStates"), States);
+    }
+    if (!Measured.IsEmpty() && !Car.bMeasuredLoads)
     {
         Audit->SetStringField(TEXT("loadsNotMeasured"), Measured);
     }

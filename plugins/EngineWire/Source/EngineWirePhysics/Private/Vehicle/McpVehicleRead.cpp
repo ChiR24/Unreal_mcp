@@ -188,7 +188,20 @@ bool ReadCar(AActor& Car, double PhysicsDt, double SurfaceFriction, FCar& Out, F
         if (const FRuntimeFloatCurve* Graph = StructOf<FRuntimeFloatCurve>(Wheel, WheelType, TEXT("LateralSlipGraph"), FRuntimeFloatCurve::StaticStruct());
             Graph && Graph->GetRichCurveConst() && Graph->GetRichCurveConst()->GetNumKeys() > 0)
         {
-            Out.Unmodelled.AddUnique(FString::Printf(TEXT("wheel %d's LateralSlipGraph (the model takes the force as slip x CorneringStiffness)"), I));
+            // as FChaosVehicleWheel::FillWheelSetup samples it: from 0 to the last key's time, times 10000
+            const FRichCurve& Curve = *Graph->GetRichCurveConst();
+            float MinTime = 0.0f, MaxTime = 0.0f;
+            Curve.GetTimeRange(MinTime, MaxTime);
+            FWheel& Last = V.Wheels.Last();
+            Last.Graph.X = ChaosSamplePoints(MaxTime);
+            for (const double X : Last.Graph.X)
+            {
+                Last.Graph.Y.Add(static_cast<double>(Curve.Eval(static_cast<float>(X)) * 10000.0f));
+            }
+            if (Last.Graph.IsEmpty())
+            {
+                Last.Graph = FGraph();
+            }
         }
     }
     if (V.Wheels.Num() < 3)

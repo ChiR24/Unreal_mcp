@@ -16,7 +16,13 @@ void AxleLimits(const FVehicle& V, double& OutFrontG, double& OutRearG)
     for (const FWheel& W : V.Wheels)
     {
         const double Load = W.Resting + (W.Static - W.Resting) * W.LoadRatio;
-        Capacity[W.Axle] += Load * V.Surface * W.Friction;
+        // a graph's force tops out at its highest sample, whatever the grip
+        double Peak = HUGE_VAL;
+        for (const double Y : W.Graph.Y)
+        {
+            Peak = Peak == HUGE_VAL ? Y : FMath::Max(Peak, Y);
+        }
+        Capacity[W.Axle] += FMath::Min(Peak, Load * V.Surface * W.Friction);
         X[W.Axle] += W.X, ++Count[W.Axle];
     }
     OutFrontG = OutRearG = 0.0;
@@ -31,13 +37,39 @@ void AxleLimits(const FVehicle& V, double& OutFrontG, double& OutRearG)
     OutRearG = Capacity[1] / (Weight * A / (A + B));
 }
 
+namespace
+{
+/** One wheel with a tuning's stiffness and friction scales on it. */
+void ScaleTunedWheel(FWheel& W, double Stiffness, double Friction)
+{
+    W.Friction *= Friction;
+    if (W.bTyre)
+    {
+        // a Magic Formula's peak D moves with the friction and its stiffness factor B with the stiffness over it, so
+        // the cornering stiffness B C D moves with the stiffness alone
+        W.Tyre.D *= Friction, W.Tyre.B *= Stiffness / Friction;
+        W.Graph.Y = TyreGraph(W.Tyre, W.TyreLoad, W.Graph.X, 1.0);
+    }
+    else if (!W.Graph.IsEmpty())
+    {
+        for (double& Y : W.Graph.Y)
+        {
+            Y *= Stiffness;
+        }
+    }
+    else
+    {
+        W.Stiffness *= Stiffness;
+    }
+}
+} // namespace
+
 FCar Tuned(const FCar& Car, const FTuning& Tuning)
 {
     FCar Out = Car;
     for (FWheel& W : Out.Model.Wheels)
     {
-        W.Stiffness *= W.Axle == 0 ? Tuning.FrontStiffness : Tuning.RearStiffness;
-        W.Friction *= W.Axle == 0 ? Tuning.FrontFriction : Tuning.RearFriction;
+        ScaleTunedWheel(W, W.Axle == 0 ? Tuning.FrontStiffness : Tuning.RearStiffness, W.Axle == 0 ? Tuning.FrontFriction : Tuning.RearFriction);
     }
     return Out;
 }
@@ -46,9 +78,24 @@ FTuning TuneCar(const FCar& Car, const FTuneTargets& Targets)
 {
     FTuning Out;
     const double U = Targets.Speed;
-    const FVehicle V = ModelAt(Car, U);
+    // the grip first: each axle's limit does not move with the stiffness (FrictionForceMultiplier, a graph's peak)
+    double Front = 0.0, Rear = 0.0;
+    AxleLimits(ModelAt(Car, U), Front, Rear);
+    if (Front <= 0.0 || Rear <= 0.0)
+    {
+        Out.Why = TEXT("the car needs wheels on both axles");
+        return Out;
+    }
+    Out.FrontFriction = Targets.LimitG > 0.0 ? Targets.LimitG / Front : 1.0;
+    const double Needed = (1.0 + Targets.RearMargin) * Front * Out.FrontFriction / Rear;
+    Out.RearFriction = Targets.LimitG > 0.0 ? Needed : FMath::Max(1.0, Needed);
+    FTuning Grip;
+    Grip.FrontFriction = Out.FrontFriction, Grip.RearFriction = Out.RearFriction;
+    const FCar Gripped = Tuned(Car, Grip);
+    AxleLimits(ModelAt(Gripped, U), Out.FrontLimitG, Out.RearLimitG);
+    const FVehicle V = ModelAt(Gripped, U);
     const double L = V.Wheelbase();
-    const TArray<double> Per = SteerPerRadian(Car, U);
+    const TArray<double> Per = SteerPerRadian(Gripped, U);
     const FHandling Now = HandlingAt(V, U, Per);
     if (L <= 0.0 || Now.YawGain <= 0.0)
     {
@@ -96,17 +143,6 @@ FTuning TuneCar(const FCar& Car, const FTuneTargets& Targets)
         return Out;
     }
     Out.FrontStiffness = Fit.Values[0], Out.RearStiffness = Fit.Values[1];
-    double Front = 0.0, Rear = 0.0;
-    AxleLimits(V, Front, Rear);
-    if (Front <= 0.0 || Rear <= 0.0)
-    {
-        Out.Why = TEXT("the car needs wheels on both axles");
-        return Out;
-    }
-    Out.FrontFriction = Targets.LimitG > 0.0 ? Targets.LimitG / Front : 1.0;
-    const double Needed = (1.0 + Targets.RearMargin) * Front * Out.FrontFriction / Rear;
-    Out.RearFriction = Targets.LimitG > 0.0 ? Needed : FMath::Max(1.0, Needed);
-    Out.FrontLimitG = Front * Out.FrontFriction, Out.RearLimitG = Rear * Out.RearFriction;
     Out.bOk = true;
     return Out;
 }

@@ -43,9 +43,66 @@ void ReadSteering(const UActorComponent& Movement, const TArray<FVector>& Rest, 
             }
         }
     }
+    const UScriptStruct* RateType = nullptr;
+    const void* Rate = NestedOf(&Movement, Movement.GetClass(), TEXT("SteeringInputRate"), RateType);
+    Out.InputFunction = static_cast<uint8>(NumberOf(Rate, RateType, TEXT("InputCurveFunction"), 1.0));
+    if (const FRuntimeFloatCurve* Curve = StructOf<FRuntimeFloatCurve>(Rate, RateType, TEXT("UserCurve"), FRuntimeFloatCurve::StaticStruct());
+        Curve && Curve->GetRichCurveConst())
+    {
+        Out.InputCurve = *Curve->GetRichCurveConst();
+    }
+}
+
+// FVehicleInputRateConfig::CalcControlFunction, in float as Chaos runs it
+double ShapedInput(const FSteering& Steering, double Input)
+{
+    const float X = static_cast<float>(Input);
+    switch (Steering.InputFunction)
+    {
+    case 2:
+        if (!Steering.InputCurve.IsEmpty())
+        {
+            const float Out = FMath::Clamp(Steering.InputCurve.Eval(FMath::Abs(X)), 0.f, 1.f);
+            return X < 0.f ? -Out : Out;
+        }
+        return X;
+    case 1:
+        return X < 0.f ? -X * X : X * X;
+    default:
+        return X;
+    }
+}
+
+bool MonotoneInput(const FSteering& Steering)
+{
+    if (Steering.InputFunction != 2 || Steering.InputCurve.IsEmpty())
+    {
+        return true;
+    }
+    const FRichCurve& Curve = Steering.InputCurve;
+    const auto Held = [](ERichCurveExtrapolation E) { return E == RCCE_Constant || E == RCCE_None; };
+    if (!Held(Curve.PreInfinityExtrap) || !Held(Curve.PostInfinityExtrap))
+    {
+        return false;
+    }
+    const TArray<FRichCurveKey>& Keys = Curve.GetConstRefOfKeys();
+    for (int32 I = 0; I < Keys.Num(); ++I)
+    {
+        // a cubic segment can overshoot its keys; a linear or held one runs between them
+        if ((Keys[I].InterpMode == RCIM_Cubic && I + 1 < Keys.Num()) || (I > 0 && Keys[I].Value < Keys[I - 1].Value))
+        {
+            return false;
+        }
+    }
+    return true;
 }
 
 void SteerAt(const FCar& Car, double Speed, double Input, TArray<double>& OutDelta)
+{
+    SteerAtShaped(Car, Speed, ShapedInput(Car.Steering, Input), OutDelta);
+}
+
+void SteerAtShaped(const FCar& Car, double Speed, double Shaped, TArray<double>& OutDelta)
 {
     Chaos::FSimpleSteeringConfig Config;
     Config.SteeringType = static_cast<Chaos::ESteerType>(Car.Steering.Type);
@@ -62,7 +119,7 @@ void SteerAt(const FCar& Car, double Speed, double Input, TArray<double>& OutDel
     for (int32 I = 0; I < Car.Model.Wheels.Num(); ++I)
     {
         OutDelta.Add(Car.Model.Wheels[I].bSteers
-            ? FMath::DegreesToRadians(Steering.GetSteeringAngle(Input * Scale, Car.MaxSteerDeg[I], Car.Side[I])) : 0.0);
+            ? FMath::DegreesToRadians(Steering.GetSteeringAngle(Shaped * Scale, Car.MaxSteerDeg[I], Car.Side[I])) : 0.0);
     }
 }
 } // namespace McpVehicle

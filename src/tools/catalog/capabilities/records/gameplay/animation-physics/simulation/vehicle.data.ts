@@ -3,6 +3,7 @@
  * (plugins/EngineWire/Source/EngineWirePhysics/Private/Vehicle/): compile_vehicle, audit_vehicle.
  */
 import type { CapabilityRecordSource, JsonObject } from '../../../../model.js';
+import { PLAY_TEST_IN, PLAY_TEST_OUT } from '../../../shared/play-test-props.js';
 import { buildRecord } from '../../helpers.js';
 
 const T = 'animation_physics';
@@ -16,13 +17,27 @@ const AUDIT_OUT: Record<string, JsonObject> = {
   notes: ROWS('Each note: check (frame_rate, loads, limit_balance, spin, unmodelled), count, text, at.'),
   speeds: ROWS('Per audited speed: speedKmh, stable, damping and frequencyHz of the yaw and sideslip mode, understeerDegPerG, balance (understeer, oversteer, or neutral within 0.01 deg/g), characteristicKmh (understeer) or criticalKmh (oversteer), yawGain (steady yaw rate per radian of steer), limitG (the largest steady lateral acceleration over held inputs), limitInput, limitSideSlipDeg, firstToClip (front, rear, none: the axle whose wheels pass their grip first), stoppingCapped.'),
   spin: OBJ('With proveKmh: verdict (proved, violated, unproved), speedKmh, sideSlipMaxDeg, steerMax, boxes and unprovedBoxes (input boxes), provedSideSlipDeg (the bound proved for all time), flownSideSlipDeg and worstInput (the worst held input flown), settledBySeconds, why.'),
-  car: OBJ('What was read: massKg, yawInertiaKgM2, comHeightCm, wheelbaseCm, physicsStepSeconds, surfaceFriction, stoppingCapKmh, loads (statics or measured in Play), wheels (bone, wheelClass, axle, xCm and yCm from the centre of mass, staticLoadN, restingForceN, corneringStiffness, frictionForceMultiplier, maxSteerDeg).'),
+  car: OBJ('What was read: massKg, yawInertiaKgM2, comHeightCm, wheelbaseCm, physicsStepSeconds, surfaceFriction, stoppingCapKmh, loads (statics or measured in Play), staticLoadsN (per wheel, for compile_vehicle), steeringInputFunction (linear, squared or customCurve: how SteeringInputRate shapes a held input before it steers; every input here is the SetSteeringInput value), wheels (bone, wheelClass, axle, xCm and yCm from the centre of mass, staticLoadN, restingForceN, corneringStiffness, frictionForceMultiplier, slipStiffnessNPerDeg (what Chaos runs at small slip), lateralSlipGraph, maxSteerDeg).'),
+  wheelStates: ROWS('In Play: each wheel\'s state as Chaos reports it now (GetWheelState): inContact, springForceN, slipAngleDeg, slipping, slipMagnitude, skidding, driveTorque, brakeTorque.'),
   actor: { type: 'string', description: 'The vehicle audited.' },
   world: { type: 'string', enum: ['editor', 'play'], description: 'The world it was read in.' },
   loadsNotMeasured: { type: 'string', description: 'In Play, why the spring forces were taken from statics (the car moving, a wheel off the ground).' },
 };
 
-const STEER_MAX: JsonObject = { type: 'number', minimum: 0.01, maximum: 1, description: 'The spin proof covers held steering inputs up to this fraction of full lock (default 1; a game that limits steering at speed proves its own range).' };
+const STEER_MAX: JsonObject = { type: 'number', minimum: 0.01, maximum: 1, description: 'The spin proof covers held steering inputs (SetSteeringInput values) up to this magnitude (default 1; the car\'s SteeringInputRate shaping, squared by default, applies before they steer; a game that limits steering at speed proves its own range).' };
+
+const TYRE: (description: string) => JsonObject = (description) => ({
+  type: 'object',
+  additionalProperties: false,
+  description,
+  properties: {
+    B: { type: 'number', minimum: 0, description: 'Stiffness factor (default 10; or the fit\'s start).' },
+    C: { type: 'number', minimum: 0, description: 'Shape factor (default 1.3).' },
+    D: { type: 'number', minimum: 0, description: 'Peak Fy / Fz, the friction at the peak (default 1).' },
+    E: { type: 'number', maximum: 1, description: 'Curvature factor, at most 1 (default 0.97).' },
+    samples: { type: 'array', minItems: 4, items: { type: 'array', minItems: 2, maxItems: 2, items: { type: 'number' } }, description: 'Measured [slip angle in degrees, Fy / Fz] pairs (from a tyre test or a target curve): B, C, D and E are fitted to them by Levenberg-Marquardt on dual numbers, from any given.' },
+  },
+});
 
 const SCENE_IN: Record<string, JsonObject> = {
   physicsFps: { type: 'number', minimum: 1, description: 'The frame rate Chaos steps the vehicle at when physics does not tick async (default 60; with async physics its fixed step is used).' },
@@ -33,7 +48,7 @@ export const VEHICLE_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
     parentTool: T, id: `${T}.compile_vehicle`, action: 'compile_vehicle', family: F,
     topics: ['tune car handling', 'vehicle tuning', 'make the car understeer', 'stop the car spinning', 'chaos vehicle setup', 'cornering stiffness', 'car balance', 'tyre grip tuning'],
-    summary: 'Tune a placed Chaos wheeled vehicle to a handling target: an understeer gradient (deg of steer per g) at speedKmh, and a grip limit the front axle reaches first so the car runs wide at its limit rather than spins. The front and rear cornering stiffness are found by Levenberg-Marquardt on dual numbers over Chaos\'s own steady-turn equations (every wheel\'s force exactly as Chaos makes it) with the mean stiffness kept; the friction by each axle\'s lateral capacity (loads x surface x FrictionForceMultiplier) against its share of the weight: the front kept (or set to limitG), the rear raised until its limit is rearMarginPct above. Chaos keeps those settings on wheel classes other vehicles may share, so each tuned wheel gets a child Blueprint of its class (BPW_..._C<stiffness>_F<friction>, everything else inherited, made once and reused; a tuned wheel is re-tuned from the class it came from) and the vehicle\'s wheel setups point at them. The car is then read back from what was written and judged by audit_vehicle\'s rules (proof), with the spin proof when proveKmh is given. One undo step for the vehicle; the wheel Blueprints are saved. Refused: ACTOR_NOT_FOUND, NOT_A_VEHICLE, NO_TUNING (with why: no steering, a gradient past the critical speed, no balance reaching it), PIE_ACTIVE, INVALID_ARGUMENT, CREATE_FAILED.',
+    summary: 'Tune a placed Chaos wheeled vehicle to a handling target: an understeer gradient (deg of steer per g) at speedKmh, and a grip limit the front axle reaches first so the car runs wide at its limit rather than spins. With tyre (or frontTyre, rearTyre) each axle first gets a Pacejka Magic Formula, given or fitted to measured samples by Levenberg-Marquardt on dual-number Jacobians, written as the LateralSlipGraph Chaos runs (the formula at each wheel\'s resting load, at Chaos\'s own sample points to graphMaxDeg) with its peak D as the friction; the tuning then moves the formula\'s B (stiffness) and D (peak). The front and rear cornering stiffness are found by Levenberg-Marquardt on dual numbers over Chaos\'s own steady-turn equations (every wheel\'s force exactly as Chaos makes it) with the mean stiffness kept; the friction by each axle\'s lateral capacity (loads x surface x FrictionForceMultiplier) against its share of the weight: the front kept (or set to limitG), the rear raised until its limit is rearMarginPct above. Chaos keeps those settings on wheel classes other vehicles may share, so each tuned wheel gets a child Blueprint of its class (BPW_..._C<stiffness>_F<friction>, or _G<graph tag>_F<friction> with a graph, everything else inherited, made once and reused; a tuned wheel is re-tuned from the class it came from) and the vehicle\'s wheel setups point at them. The car is then read back from what was written and judged by audit_vehicle\'s rules (proof), with the spin proof when proveKmh is given. With keepPlayTest a driver Actor Blueprint of plain engine nodes is placed that drives the car through its own movement component (speed held by throttle and brake, the steering stepped through held inputs) and records its yaw rate and lateral acceleration, and a Play test is kept that in each step these match the steady turn the model predicts for that input at the Play test\'s own physics step: the fitted car\'s handling curve, checked in the running game. One undo step for the vehicle; the wheel Blueprints are saved. Refused: ACTOR_NOT_FOUND, NOT_A_VEHICLE, NO_TUNING (with why: no steering, a gradient past the critical speed, no balance reaching it), PIE_ACTIVE, INVALID_ARGUMENT, CREATE_FAILED.',
     whenToUse: ['A car or other Chaos wheeled vehicle should understeer by a set amount, keep a set grip, or stop spinning out at its limit.'],
     whenNotToUse: ['Only checking how it handles (audit_vehicle).', 'Setting up wheels, bones, radius or drive in the first place (configure_vehicle).'],
     inputProps: {
@@ -46,13 +61,26 @@ export const VEHICLE_RECORDS: readonly CapabilityRecordSource[] = [
       proveKmh: { type: 'number', minimum: 0, description: 'Prove the spin rule on the tuned car at this speed (default 0: no proof).' },
       proofSeconds: { type: 'number', minimum: 1, maximum: 3600, description: 'The spin proof\'s time budget, seconds (default 300).' },
       steerMax: STEER_MAX,
+      tyre: TYRE('A Magic Formula tyre for both axles, Fy / Fz = D sin(C atan(B a - E (B a - atan(B a)))), a the slip angle in radians: given as B, C, D, E or fitted to samples.'),
+      frontTyre: TYRE('The front axle\'s Magic Formula tyre (in place of tyre).'),
+      rearTyre: TYRE('The rear axle\'s Magic Formula tyre (in place of tyre).'),
+      graphMaxDeg: { type: 'number', minimum: 5, maximum: 90, description: 'The slip angle the written LateralSlipGraph reaches, degrees (default 30; Chaos holds the last value past it and samples 20 steps to it).' },
+      playTestSteer: { type: 'array', items: { type: 'number', minimum: -1, maximum: 1 }, minItems: 1, maxItems: 8, description: 'With keepPlayTest: the held steering inputs the driver steps through, one per 4 s step (default a quarter, a half and three quarters of the input at the grip limit).' },
+      playTestTolerancePct: { type: 'number', minimum: 1, maximum: 100, description: 'With keepPlayTest: how far the measured lateral acceleration and yaw rate may stray from the model\'s steady turn, percent (default 10; at least 0.02 g and 0.5 deg/s).' },
+      driverBlueprintPath: { type: 'string', description: 'With keepPlayTest: the driver Actor Blueprint (default /Game/Vehicles/BP_VehicleDriver, made when absent).' },
+      driverName: { type: 'string', description: 'With keepPlayTest: the placed driver\'s label (default <car>_Driver).' },
+      ...PLAY_TEST_IN,
+      staticLoadsN: { type: 'array', items: { type: 'number', minimum: 0 }, minItems: 3, description: 'Each wheel\'s spring force at rest, N, in wheel order: audit_vehicle\'s car.staticLoadsN read in Play, in place of statics (Chaos\'s suspension carries part of the weight, so statics overstate the grip).' },
       ...SCENE_IN,
     },
     required: ['actorName', 'understeerDegPerG'],
     outputProps: {
       verdict: AUDIT_OUT.verdict,
       tuning: OBJ('frontStiffnessScale, rearStiffnessScale, frontFrictionScale, rearFrictionScale (each axle\'s factor on what it had), frontLimitG, rearLimitG, iterations.'),
-      wheels: ROWS('Per wheel: bone, wheelClass (its tuned Blueprint\'s class), wheelClassCreated, corneringStiffness, frictionForceMultiplier.'),
+      wheels: ROWS('Per wheel: bone, wheelClass (its tuned Blueprint\'s class), wheelClassCreated, corneringStiffness, frictionForceMultiplier, lateralSlipGraph.'),
+      drive: OBJ('With keepPlayTest: driver, blueprintPath, speedKmh, physicsStepSeconds (the Play test\'s step the prediction is made at), steps (input, steady, lateralG, yawRateDegS, sideSlipDeg: the steady turn the model predicts; fromSeconds and toSeconds: the window it is judged in).'),
+      ...PLAY_TEST_OUT,
+      tyres: OBJ('With a tyre: graphMaxDeg, graphPoints, and front and rear: B, C, D, E, corneringStiffnessPerDeg (B C D per degree), and from samples fitRms, fitIterations, samples.'),
       proof: OBJ('audit_vehicle\'s report on the car as written.'),
       actor: { type: 'string', description: 'The vehicle tuned.' },
     },
@@ -64,7 +92,7 @@ export const VEHICLE_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
     parentTool: T, id: `${T}.audit_vehicle`, action: 'audit_vehicle', family: F,
     topics: ['vehicle handling', 'car handling check', 'chaos vehicle tuning', 'understeer oversteer', 'car spins out', 'car stability', 'grip limit', 'wheeled vehicle physics', 'drift', 'tyre forces'],
-    summary: 'Prove how a placed Chaos wheeled vehicle handles, changing nothing. The car is read from its own ChaosWheeledVehicleMovementComponent and wheel classes (mass, yaw inertia with InertiaTensorScale, centre of mass and its override, wheel positions as Chaos locates them, CorneringStiffness, FrictionForceMultiplier, SideSlipModifier, WheelLoadRatio, springs and rollbars, steering with its speed curve, downforce), and each tyre\'s lateral force is exactly Chaos\'s: slip angle times cornering stiffness, capped by the force that stops the wheel sliding in one physics step, clipped to the friction circle of its load times the ground\'s physical material friction, with loads from Chaos\'s sprung masses and roll statics (or, in Play with the car at rest, the spring forces Chaos itself reports: its PBD suspension carries part of the weight, so they read below statics and the grip is lower). Per speed: the yaw and sideslip mode\'s stability, damping and frequency from the exact Jacobian (dual numbers), the understeer gradient with its characteristic or critical speed, and the steady-turn grip limit by Newton continuation over held inputs, with the axle that clips first. frame_rate: the speed below which Chaos\'s per-step stopping cap, not the tyre, sets the handling, so it changes with the frame rate. spin (with proveKmh): every steering input held from straight running keeps the sideslip inside sideSlipMaxDeg for all time, proved per box of inputs by a validated Taylor-model flow and an invariant Lyapunov ellipse whose boundary is shown inward by branch and bound: proved, violated (a flown input spins), or unproved. Not modelled (and listed): a LateralSlipGraph, arcade torque controls, longitudinal slip under drive and braking. Refused: ACTOR_NOT_FOUND, NOT_A_VEHICLE, INVALID_ARGUMENT, EDITOR_NOT_READY.',
+    summary: 'Prove how a placed Chaos wheeled vehicle handles, changing nothing. The car is read from its own ChaosWheeledVehicleMovementComponent and wheel classes (mass, yaw inertia with InertiaTensorScale, centre of mass and its override, wheel positions as Chaos locates them, CorneringStiffness, FrictionForceMultiplier, SideSlipModifier, WheelLoadRatio, springs and rollbars, steering with its speed curve, downforce), and each tyre\'s lateral force is exactly Chaos\'s: slip angle times cornering stiffness, or the wheel\'s LateralSlipGraph as Chaos samples and interpolates it, capped by the force that stops the wheel sliding in one physics step, clipped to the friction circle of its load times the ground\'s physical material friction, with loads from Chaos\'s sprung masses and roll statics (or, in Play with the car at rest, the spring forces Chaos itself reports: its PBD suspension carries part of the weight, so they read below statics and the grip is lower). Per speed: the yaw and sideslip mode\'s stability, damping and frequency from the exact Jacobian (dual numbers), the understeer gradient with its characteristic or critical speed, and the steady-turn grip limit by Newton continuation over held inputs, with the axle that clips first. frame_rate: the speed below which Chaos\'s per-step stopping cap, not the tyre, sets the handling, so it changes with the frame rate. spin (with proveKmh): every steering input held from straight running keeps the sideslip inside sideSlipMaxDeg for all time, proved per box of inputs by a validated Taylor-model flow and an invariant Lyapunov ellipse whose boundary is shown inward by branch and bound: proved, violated (a flown input spins), or unproved. Not modelled (and listed): arcade torque controls, longitudinal slip under drive and braking. Refused: ACTOR_NOT_FOUND, NOT_A_VEHICLE, INVALID_ARGUMENT, EDITOR_NOT_READY.',
     whenToUse: ['A car or other Chaos wheeled vehicle should be checked for stable handling, its grip limit, its balance at the limit, frame-rate dependence or spinning out, before Play or after its wheels or mass were changed.'],
     whenNotToUse: ['It should be tuned to a handling target (compile_vehicle).', 'Its lap or acceleration should be measured in the running game (manage_ai measure_racing_car).', 'An aircraft (audit_flight).'],
     inputProps: {
