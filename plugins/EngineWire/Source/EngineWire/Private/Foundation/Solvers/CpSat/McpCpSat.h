@@ -43,6 +43,8 @@ public:
   void BoolOr(const TArray<int32> &Literals, const TArray<int32> &Enforce = {});
   void AtMostOne(const TArray<int32> &Literals);
   void ExactlyOne(const TArray<int32> &Literals);
+  // Target == A * B (CP-SAT's int_prod), e.g. a rectangle's area from its two sides.
+  void Product(const FExpr &Target, const FExpr &A, const FExpr &B);
   // Literal => all of Then (bool_and with an enforcement literal).
   void Implies(int32 Literal, const TArray<int32> &Then);
   // An interval [Start, Start + Size) present while the Presence literal holds; its index for NoOverlap2D. The size may

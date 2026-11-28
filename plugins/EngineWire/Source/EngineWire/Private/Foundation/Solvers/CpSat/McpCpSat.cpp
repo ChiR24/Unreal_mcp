@@ -1,7 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 // The model's CpModelProto and the call (the library's loading: McpCpSatLibrary.cpp) (field numbers from OR-Tools 9.12's cp_model.proto:
 // CpModelProto variables 2, constraints 3, objective 4, solution_hint 6; IntegerVariableProto name 1, domain 2;
-// ConstraintProto enforcement_literal 2, bool_or 3, bool_and 4, linear 12, interval 19, no_overlap_2d 21,
+// ConstraintProto enforcement_literal 2, bool_or 3, bool_and 4, int_prod 11 (LinearArgumentProto target 1, exprs 2), linear 12, interval 19, no_overlap_2d 21,
 // at_most_one 26, exactly_one 29; LinearConstraintProto vars 1, coeffs 2, domain 3; LinearExpressionProto vars 1,
 // coeffs 2, offset 3; IntervalConstraintProto start 4, end 5, size 6; NoOverlap2DConstraintProto x 1, y 2;
 // CpModelProto assumptions 7; CpObjectiveProto vars 1, offset 2, coeffs 4; PartialVariableAssignment vars 1, values 2;
@@ -69,6 +69,13 @@ void FModel::Linear(const FExpr &Expr, int64 Lo, int64 Hi, const TArray<int32> &
 void FModel::BoolOr(const TArray<int32> &L, const TArray<int32> &Enforce) { Constraints.Add(Constraint(3, Literals(L), Enforce)); }
 void FModel::AtMostOne(const TArray<int32> &L) { Constraints.Add(Constraint(26, Literals(L), {})); }
 void FModel::ExactlyOne(const TArray<int32> &L) { Constraints.Add(Constraint(29, Literals(L), {})); }
+void FModel::Product(const FExpr &Target, const FExpr &A, const FExpr &B) {
+  FWriter W;
+  W.Message(1, ExprBytes(Target));
+  W.Message(2, ExprBytes(A));
+  W.Message(2, ExprBytes(B));
+  Constraints.Add(Constraint(11, W.Bytes, {}));
+}
 void FModel::Implies(int32 Literal, const TArray<int32> &Then) { Constraints.Add(Constraint(4, Literals(Then), {Literal})); }
 
 int32 FModel::Interval(const FExpr &Start, const FExpr &Size, int32 Presence) {

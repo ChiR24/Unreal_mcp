@@ -6,6 +6,7 @@
 // of the level's own agent, and the level's own navigation covering the shell and stacking its layers.
 
 #include "Domains/Environment/FloorPlans/McpFloorPlan.h"
+#include "Domains/Environment/FloorPlans/McpFloorPlanProgram.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Domains/Navigation/McpNavProbe.h"
@@ -55,17 +56,21 @@ bool HandleCompileFloorPlan(UEngineWireSubsystem& Bridge, const FString& Request
     };
     UWorld* World = McpHandlerUtils::GetEditorWorld();
     if (!World) return Fail(TEXT("No level is open to build in."), TEXT("NO_WORLD"));
-    FPlan Plan;
-    FString Why, Code;
-    if (!ReadPlan(Payload, Plan, Why, Code)) return Fail(Why, Code);
-    const FString MeshPath = GetJsonStringField(Payload, TEXT("meshPath"), TEXT("/Engine/BasicShapes/Cube.Cube"));
-    UStaticMesh* Mesh = Cast<UStaticMesh>(McpLoadAsset(MeshPath));
-    if (!Mesh) return Fail(FString::Printf(TEXT("meshPath '%s' is not a static mesh."), *MeshPath), TEXT("MESH_NOT_FOUND"));
     // A door given no width is as wide as the level's agent passes wherever it falls on the nav mesh's cells; a flight
     // also loses a cell at its open side, where Recast drops the ledge. Each room stays joined by that passage.
     const McpNavProbe::FAgent Agent = McpNavProbe::LevelAgent(World);
-    Plan.Passage = McpNavProbe::PassableGap(Agent);
-    const double Door = FMath::CeilToDouble(Plan.Passage / 10.0) * 10.0, Flight = FMath::CeilToDouble((Plan.Passage + 2.0 * Agent.CellSize) / 10.0) * 10.0;
+    const double Passage = McpNavProbe::PassableGap(Agent);
+    const double Door = FMath::CeilToDouble(Passage / 10.0) * 10.0, Flight = FMath::CeilToDouble((Passage + 2.0 * Agent.CellSize) / 10.0) * 10.0;
+    // A room program is first laid by CP-SAT into the rooms, openings and stairs of a plan.
+    FString Why, Code;
+    TSharedPtr<FJsonObject> Stated = Payload, Layout;
+    if (Payload->HasField(TEXT("program")) && !LayProgram(Payload, Door, Flight, Stated, Layout, Why, Code)) return Fail(Why, Code);
+    FPlan Plan;
+    if (!ReadPlan(Stated, Plan, Why, Code)) return Fail(Why, Code);
+    Plan.Passage = Passage;
+    const FString MeshPath = GetJsonStringField(Payload, TEXT("meshPath"), TEXT("/Engine/BasicShapes/Cube.Cube"));
+    UStaticMesh* Mesh = Cast<UStaticMesh>(McpLoadAsset(MeshPath));
+    if (!Mesh) return Fail(FString::Printf(TEXT("meshPath '%s' is not a static mesh."), *MeshPath), TEXT("MESH_NOT_FOUND"));
     for (FOpening& O : Plan.Openings)
     {
         if (O.bAgentWidth) O.Width = FMath::Max(O.Width, Door);
@@ -240,6 +245,14 @@ bool HandleCompileFloorPlan(UEngineWireSubsystem& Bridge, const FString& Request
     Result->SetStringField(TEXT("verdict"), Verdict);
     Result->SetArrayField(TEXT("pieces"), Rows);
     Result->SetArrayField(TEXT("stairs"), Stairs);
+    if (Layout.IsValid())
+    {
+        // The plan the program was laid into, so it can be built again or edited by hand as storeys.
+        const TSharedPtr<FJsonObject> Laid = MakeShared<FJsonObject>();
+        for (const TCHAR* Field : {TEXT("storeys"), TEXT("openings"), TEXT("stairs")}) Laid->SetField(Field, Stated->TryGetField(Field));
+        Layout->SetObjectField(TEXT("plan"), Laid);
+        Result->SetObjectField(TEXT("layout"), Layout);
+    }
     const TSharedPtr<FJsonObject> Count = MakeShared<FJsonObject>();
     for (int32 Kind = 0; Kind < 5; ++Kind) Count->SetNumberField(KindNames[Kind], Counts[Kind]);
     Result->SetObjectField(TEXT("counts"), Count);
