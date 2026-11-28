@@ -80,6 +80,7 @@ ENGINEWIRE_API FTaylorModel Sqrt(const FTaylorModel& A);
 ENGINEWIRE_API FTaylorModel Exp(const FTaylorModel& A);
 ENGINEWIRE_API FTaylorModel Sin(const FTaylorModel& A);
 ENGINEWIRE_API FTaylorModel Cos(const FTaylorModel& A);
+ENGINEWIRE_API FTaylorModel Atan(const FTaylorModel& A);
 inline FTaylorModel operator/(const FTaylorModel& A, const FTaylorModel& B) { return A * Inverse(B); }
 ENGINEWIRE_API FTaylorModel operator/(const FTaylorModel& A, double B);
 inline FTaylorModel operator/(double A, const FTaylorModel& B) { return Inverse(B) * A; }

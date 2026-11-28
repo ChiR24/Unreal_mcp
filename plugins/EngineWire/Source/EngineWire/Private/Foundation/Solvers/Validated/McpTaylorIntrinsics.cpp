@@ -154,4 +154,49 @@ FTaylorModel Cos(const FTaylorModel& A)
     const FInterval Derivative = Next == 0 ? Cos(Range) : Next == 1 ? -Sin(Range) : Next == 2 ? -Cos(Range) : Sin(Range);
     return Compose(A, Coefs, Derivative * Inverse(FInterval(Factorial(A.Order + 1))));
 }
+FTaylorModel Atan(const FTaylorModel& A)
+{
+    const double C = A.ConstantTerm();
+    const FInterval Range = A.Bound();
+    if (!Range.IsFinite())
+    {
+        return Undefined(A);
+    }
+    // atan'(x) = g(x) = 1 / (1 + x^2), and g's Taylor coefficients about x follow from (1 + x^2) g = 1:
+    //   g_0 = 1 / (1 + x^2),  g_1 = -2x g_0 / (1 + x^2),  g_k = -(2x g_(k-1) + g_(k-2)) / (1 + x^2);
+    // atan's are a_0 = atan(x), a_k = g_(k-1) / k. Run in intervals: at the point a for the coefficients (their
+    // rounding swept in below), and over the whole range for the Lagrange term a_(n+1)(xi) = g_n(xi) / (n+1).
+    auto Coefficients = [](const FInterval& X, int32 Count, TArray<FInterval>& G) {
+        const FInterval Q = FInterval(1.0) + Sqr(X);
+        G.SetNum(Count);
+        G[0] = Inverse(Q);
+        if (Count > 1)
+        {
+            G[1] = -(FInterval(2.0) * X * G[0]) / Q;
+        }
+        for (int32 K = 2; K < Count; ++K)
+        {
+            G[K] = -(FInterval(2.0) * X * G[K - 1] + G[K - 2]) / Q;
+        }
+    };
+    const int32 N = A.Order;
+    TArray<FInterval> AtPoint, OverRange;
+    Coefficients(FInterval(C), N, AtPoint);
+    Coefficients(Range, N + 1, OverRange);
+    TArray<double> Coefs = {std::atan(C)};
+    FInterval Spread(-Up(4.0 * 1.1102230246251565e-16 * FMath::Abs(Coefs[0])), Up(4.0 * 1.1102230246251565e-16 * FMath::Abs(Coefs[0])));
+    const double MagH = (A - C).Bound().Mag();
+    double Power = 1.0;
+    for (int32 K = 1; K <= N; ++K)
+    {
+        const FInterval Ak = AtPoint[K - 1] / FInterval(double(K));
+        Coefs.Add(0.5 * (Ak.Lo + Ak.Hi));
+        Power = Up(Power * MagH);
+        const double Half = Up(0.5 * (Ak.Hi - Ak.Lo) * Power);
+        Spread += FInterval(-Half, Half);
+    }
+    FTaylorModel Out = Compose(A, Coefs, OverRange[N] / FInterval(double(N + 1)));
+    Out.Rem += Spread;
+    return Out;
+}
 } // namespace McpValidated

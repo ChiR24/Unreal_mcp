@@ -52,6 +52,19 @@ bool FMcpValidatedTest::RunTest(const FString& Parameters)
     }
     TestTrue(TEXT("exp(sin(x) x) / sqrt(x + 1) is enclosed at 41 points"), bHolds);
     TestTrue(TEXT("and tightly"), F.Rem.Width() < 1e-9);
+    // atan, the tyre slip angle: enclosed on either side of 0 and far from it, where its derivative is small.
+    bool bAtan = true;
+    for (const double Centre : {-3.0, -0.2, 0.0, 0.3, 2.5, 10.0})
+    {
+        const FTaylorModel Slip = Atan(FTaylorModel::Variable(2, 6, 0, Centre, 0.05));
+        bAtan = bAtan && Slip.Rem.Width() < 1e-7;
+        for (int32 Sample = 0; Sample <= 40; ++Sample)
+        {
+            const double U = -1.0 + Sample / 20.0;
+            bAtan = bAtan && At(Slip, {U, 0.0}).Contains(std::atan(Centre + 0.05 * U));
+        }
+    }
+    TestTrue(TEXT("atan(x) is enclosed tightly at 41 points about six centres"), bAtan);
 
     // Validated flow: the harmonic oscillator over one period comes back to its start, for every start in the box.
     const TArray<FTaylorModel> Oscillator = {FTaylorModel::Variable(2, 8, 0, 1.0, 0.01), FTaylorModel::Constant(2, 8, 0.0)};
