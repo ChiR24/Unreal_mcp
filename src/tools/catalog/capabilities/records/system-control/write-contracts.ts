@@ -86,7 +86,7 @@ export const WRITE_CONTRACT_RECORDS: readonly CapabilityRecordSource[] = [
     family: 'audit',
     editorStates: ['edit'],
     topics: ['snapshot asset state', 'did my change survive a restart', 'restart equivalence', 'compare state after restart', 'lost on save'],
-    summary: 'Read the saved state of named assets and level actors (every reflected property that is not transient, their subobjects and components, a Blueprint\'s class defaults) into a snapshot kept under Saved/MCP/WriteContracts/Snapshots, and compare it with an earlier one (compareWith). ' +
+    summary: 'Read the saved state of named assets and level actors (every reflected property that is not transient, their subobjects and components; a Blueprint\'s class defaults are left out, being compiled from it again on load) into a snapshot kept under Saved/MCP/WriteContracts/Snapshots, and compare it with an earlier one (compareWith). ' +
       'Taken after a save and again after the editor restarts, every difference is a change that lasted only until the restart (a skeleton saved without its new bones, a default a compile threw away). An asset not loaded yet is loaded to be read; a level actor needs its level open.',
     whenToUse: ['Proving that edits survive a save and an editor restart.', 'Seeing what changed in an asset between two points.'],
     whenNotToUse: ['One property must be read now: use inspect get_property.', 'What changed recently in the level: use inspect changes_since.'],

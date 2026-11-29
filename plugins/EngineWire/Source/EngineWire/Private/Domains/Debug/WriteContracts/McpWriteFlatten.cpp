@@ -198,10 +198,11 @@ void FlattenObject(UObject* Object, FFlat& Out, int32 MaxValues, bool bPersisten
     FWalk Walk{Out, MaxValues, Object};
     Walk.bPersistentOnly = bPersistentOnly;
     WalkObject(Walk, Object, FString(), 0);
-    // A Blueprint's defaults live on its class's default object, outside the asset object itself.
+    // A Blueprint's defaults live on its class's default object, outside the asset object itself. What persists of them
+    // is the Blueprint: the class and its defaults are compiled from it again on load, so a saved view leaves them out.
     const UBlueprint* Blueprint = Cast<UBlueprint>(Object);
     UObject* Defaults = Blueprint && Blueprint->GeneratedClass ? Blueprint->GeneratedClass->GetDefaultObject(false) : nullptr;
-    if (Defaults && Walk.Left > 0)
+    if (Defaults && Walk.Left > 0 && !bPersistentOnly)
     {
         Walk.Root = Defaults;
         WalkObject(Walk, Defaults, TEXT("CDO."), 1);

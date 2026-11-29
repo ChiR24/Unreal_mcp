@@ -8,6 +8,7 @@
 
 #include "Domains/Debug/WriteContracts/McpWriteMineParts.h"
 
+#include "Async/ParallelFor.h"
 #include "HAL/FileManager.h"
 #include "Misc/EngineVersion.h"
 #include "Misc/FileHelper.h"
@@ -109,7 +110,11 @@ void MineCapability(const Mining::FScopes& Scopes, const FMineOptions& Options, 
             if (!Implied(C, Whole)) Out.Add(MoveTemp(C));
         }
     }
-    Out.Sort([](const FContract& A, const FContract& B) { return A.Chance != B.Chance ? A.Chance < B.Chance : A.Samples > B.Samples; });
+    // A relation to what the request sent says what the call did; a constant over an object's state is the weakest
+    // evidence of the call's own effect. When the list is full, the relations stay first.
+    const auto Tier = [](const FContract& C) { return C.Kind == TEXT("equal") || C.Kind == TEXT("linear") ? 0 : C.Kind == TEXT("const") ? 2 : 1; };
+    Out.Sort([&Tier](const FContract& A, const FContract& B) {
+        return Tier(A) != Tier(B) ? Tier(A) < Tier(B) : A.Chance != B.Chance ? A.Chance < B.Chance : A.Samples > B.Samples; });
     if (Out.Num() > Options.MaxPerCapability) Out.SetNum(Options.MaxPerCapability);
     TMap<FString, TArray<FString>> Fields;
     for (FContract& C : Out)
@@ -145,15 +150,20 @@ void MineTraces(const FMineOptions& Options, TMap<FString, TArray<FContract>>& O
         Report.Runs.Add(Run);
         Mining::LoadRun(Run, Root / Run, Classes, Options, ByCapability, Report);
     }
-    for (const auto& Pair : ByCapability)
+    // Capabilities are mined apart from each other (Daikon's program points are independent), one per worker.
+    TArray<const TPair<FString, Mining::FScopes>*> Work;
+    for (const auto& Pair : ByCapability) Work.Add(&Pair);
+    TArray<TArray<FContract>> Mined;
+    Mined.SetNum(Work.Num());
+    ParallelFor(Work.Num(), [&Work, &Mined, &Options](int32 Index) { MineCapability(Work[Index]->Value, Options, Mined[Index]); });
+    for (int32 Index = 0; Index < Work.Num(); ++Index)
     {
-        TArray<FContract> Contracts;
-        MineCapability(Pair.Value, Options, Contracts);
+        TArray<FContract>& Contracts = Mined[Index];
         if (Contracts.Num() == 0) continue;
         ++Report.Capabilities;
         Report.Contracts += Contracts.Num();
         for (const FContract& C : Contracts) Report.ByKind.FindOrAdd(C.Kind)++;
-        Out.Add(Pair.Key, MoveTemp(Contracts));
+        Out.Add(Work[Index]->Key, MoveTemp(Contracts));
     }
     Mining::Evaluate(HeldOut, Out, Report.Evaluation);
 }
