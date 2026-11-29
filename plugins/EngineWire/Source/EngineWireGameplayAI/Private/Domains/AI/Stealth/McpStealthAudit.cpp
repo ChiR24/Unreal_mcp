@@ -27,9 +27,6 @@
 
 namespace McpStealth {
 namespace {
-TSharedPtr<FJsonValue> Vec(const FVector &V) {
-  return MakeShared<FJsonValueArray>(TArray<TSharedPtr<FJsonValue>>{MakeShared<FJsonValueNumber>(V.X), MakeShared<FJsonValueNumber>(V.Y), MakeShared<FJsonValueNumber>(V.Z)});
-}
 AActor *SpawnAt(UWorld &World, UClass *Class, const FVector &At, double Yaw) {
   FActorSpawnParameters Params;
   Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
@@ -90,6 +87,9 @@ void JudgeGuard(UWorld &World, AActor &Probe, ACharacter &Target, const FGuard &
     double Yaw;
     Pose(Guard.Spec, S.Time, Guard.Base, Guard.BaseYaw, At, Yaw);
     const bool bPosed = CallPose(Probe);
+    if (J == 0) {
+      JudgeLight(World, Probe, AsProbe, Target, Probe.GetActorLocation() - FVector(0, 0, Guard.Spec.GroundOffset), Judge, Checks);
+    }
     const FVector Real = Probe.GetActorLocation();
     const double RealYaw = Probe.GetActorRotation().Yaw;
     ++Checks;
@@ -241,32 +241,8 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
     const FWalkResult Walk = CarelessWalk(World, Guards, Start, Goal, Player);
     Judge(TEXT("challenge"), !Walk.bPath || Walk.bCaught || !GetJsonBoolField(Payload, TEXT("requireChallenge"), true),
           FString::Printf(TEXT("walking straight to the goal upright is never caught (highest alertness %.1f): the guards do not guard it"), Walk.Peak));
-    const TSharedPtr<FJsonObject> R = MakeShared<FJsonObject>();
-    R->SetBoolField(TEXT("found"), Route.bFound);
-    R->SetBoolField(TEXT("timedOut"), Route.bTimedOut);
-    if (!Route.Note.IsEmpty()) R->SetStringField(TEXT("note"), Route.Note);
-    R->SetNumberField(TEXT("seconds"), Route.Seconds);
-    R->SetNumberField(TEXT("length"), Route.Length);
-    R->SetNumberField(TEXT("peakAlertness"), Route.Peak);
-    R->SetNumberField(TEXT("cell"), Route.Cell);
-    R->SetNumberField(TEXT("walkableCells"), Route.Walkable);
-    R->SetNumberField(TEXT("cellsSeenAtStart"), Route.SeenAtStart);
-    TArray<TSharedPtr<FJsonValue>> Points;
-    for (const FVector &P : Route.Points) {
-      Points.Add(Vec(P));
-    }
-    R->SetArrayField(TEXT("points"), Points);
-    Out->SetObjectField(TEXT("hiddenRoute"), R);
-    const TSharedPtr<FJsonObject> C = MakeShared<FJsonObject>();
-    C->SetBoolField(TEXT("path"), Walk.bPath);
-    C->SetBoolField(TEXT("caught"), Walk.bCaught);
-    C->SetNumberField(TEXT("seconds"), Walk.Seconds);
-    C->SetNumberField(TEXT("caughtAt"), Walk.CaughtAt);
-    C->SetNumberField(TEXT("suspectedAt"), Walk.SuspectedAt);
-    C->SetNumberField(TEXT("heardAt"), Walk.HeardAt);
-    C->SetNumberField(TEXT("peakAlertness"), Walk.Peak);
-    C->SetStringField(TEXT("by"), Walk.By);
-    Out->SetObjectField(TEXT("carelessWalk"), C);
+    Out->SetObjectField(TEXT("hiddenRoute"), RouteJson(Route));
+    Out->SetObjectField(TEXT("carelessWalk"), WalkJson(Walk));
   }
   bool bGone = true;
   for (AActor *Each : TArray<AActor *>{Probe, Target}) {

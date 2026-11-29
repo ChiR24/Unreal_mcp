@@ -1,0 +1,85 @@
+// Copyright (c) 2025 EngineWire Contributors
+// The audit's light rule and the replies' route and walk. Light: for each light that reaches the guard's ground (up
+// to 16), the target at three seeded spots inside its reach (a directional light: about the guard), and the probe's
+// compiled StealthLight there held to the model's lux and sight factor; so every kind of light and its shadow is
+// checked even where the seeded sight spots never stand in it.
+#include "Domains/AI/Stealth/McpStealthWorld.h"
+#include "Foundation/BridgeHelpers/Responses/McpRuleJudge.h"
+
+#include "Components/DirectionalLightComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Dom/JsonObject.h"
+#include "GameFramework/Character.h"
+#include "Math/RandomStream.h"
+
+namespace McpStealth {
+namespace {
+TSharedPtr<FJsonValue> Vec(const FVector &V) {
+  return MakeShared<FJsonValueArray>(TArray<TSharedPtr<FJsonValue>>{MakeShared<FJsonValueNumber>(V.X), MakeShared<FJsonValueNumber>(V.Y), MakeShared<FJsonValueNumber>(V.Z)});
+}
+bool Near(double A, double B) { return FMath::Abs(A - B) <= 1e-6 * FMath::Max(1.0, FMath::Abs(B)); }
+} // namespace
+
+void JudgeLight(UWorld &World, AActor &Probe, const FGuard &AsProbe, ACharacter &Target, const FVector &Ground, FMcpRuleJudge &Judge, int32 &Checks) {
+  FRandomStream Random(11);
+  int32 Judged = 0;
+  for (const ULightComponent *Light : AsProbe.Lights) {
+    const UPointLightComponent *Pt = Cast<UPointLightComponent>(Light);
+    if (!IsValid(Light) || Judged >= 16 || !(Pt || Light->IsA<UDirectionalLightComponent>())) {
+      continue;
+    }
+    const FVector Centre = Pt ? FVector(Pt->GetComponentLocation().X, Pt->GetComponentLocation().Y, Ground.Z) : Ground;
+    const double Reach = Pt ? FMath::Sqrt(FMath::Max(0.0, FMath::Square(static_cast<double>(Pt->AttenuationRadius)) - FMath::Square(Pt->GetComponentLocation().Z - Ground.Z - 88.0))) : 1500.0;
+    if (Pt && Reach <= 0.0) {
+      continue; // it does not reach the guard's ground
+    }
+    ++Judged;
+    for (int32 K = 0; K < 3; ++K) {
+      const FVector Spot = Centre + FRotator(0, Random.FRandRange(-180.f, 180.f), 0).Vector() * Random.FRandRange(0.f, 0.9f) * Reach + FVector(0, 0, 88.0);
+      Target.SetActorLocation(Spot, false, nullptr, ETeleportType::TeleportPhysics);
+      const FVector At = Target.GetActorLocation();
+      double Lux = -1, Lit = -1;
+      const bool bLit = CallLight(Probe, At, &Target, Lux, Lit);
+      const double Model = LuxAt(World, &Probe, AsProbe.Lights, AsProbe.Spec, At, &Target);
+      ++Checks;
+      Judge(TEXT("conformance"), bLit && Near(Lux, Model) && Near(Lit, LitFactor(AsProbe.Spec, Model)),
+            FString::Printf(TEXT("%s finds %.6f lux (sight factor %.6f) at %s by %s, the model %.6f (%.6f)"), *AsProbe.Name, Lux, Lit, *At.ToString(), Light->GetOwner() ? *Light->GetOwner()->GetActorLabel() : *Light->GetName(),
+                            Model, LitFactor(AsProbe.Spec, Model)));
+    }
+  }
+}
+
+TSharedPtr<FJsonObject> RouteJson(const FRouteResult &Route) {
+  const TSharedPtr<FJsonObject> R = MakeShared<FJsonObject>();
+  R->SetBoolField(TEXT("found"), Route.bFound);
+  R->SetBoolField(TEXT("timedOut"), Route.bTimedOut);
+  if (!Route.Note.IsEmpty()) {
+    R->SetStringField(TEXT("note"), Route.Note);
+  }
+  R->SetNumberField(TEXT("seconds"), Route.Seconds);
+  R->SetNumberField(TEXT("length"), Route.Length);
+  R->SetNumberField(TEXT("peakAlertness"), Route.Peak);
+  R->SetNumberField(TEXT("cell"), Route.Cell);
+  R->SetNumberField(TEXT("walkableCells"), Route.Walkable);
+  R->SetNumberField(TEXT("cellsSeenAtStart"), Route.SeenAtStart);
+  TArray<TSharedPtr<FJsonValue>> Points;
+  for (const FVector &P : Route.Points) {
+    Points.Add(Vec(P));
+  }
+  R->SetArrayField(TEXT("points"), Points);
+  return R;
+}
+
+TSharedPtr<FJsonObject> WalkJson(const FWalkResult &Walk) {
+  const TSharedPtr<FJsonObject> C = MakeShared<FJsonObject>();
+  C->SetBoolField(TEXT("path"), Walk.bPath);
+  C->SetBoolField(TEXT("caught"), Walk.bCaught);
+  C->SetNumberField(TEXT("seconds"), Walk.Seconds);
+  C->SetNumberField(TEXT("caughtAt"), Walk.CaughtAt);
+  C->SetNumberField(TEXT("suspectedAt"), Walk.SuspectedAt);
+  C->SetNumberField(TEXT("heardAt"), Walk.HeardAt);
+  C->SetNumberField(TEXT("peakAlertness"), Walk.Peak);
+  C->SetStringField(TEXT("by"), Walk.By);
+  return C;
+}
+} // namespace McpStealth

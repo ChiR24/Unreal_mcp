@@ -94,6 +94,8 @@ void WriteState(AActor &Guard, const FState &State);
 bool CallStep(AActor &Guard, double Seen, double Heard);
 bool CallNamed(AActor &Guard, const TCHAR *Function);
 bool CallHear(AActor &Guard, const FVector &At, double Level);
+// StealthLight at At with Watched as the target; its lux and sight factor.
+bool CallLight(AActor &Guard, const FVector &At, AActor *Watched, double &OutLux, double &OutLit);
 bool CallPose(AActor &Guard);
 bool CallSee(AActor &Guard, double &OutSeen);
 void WriteSpec(AActor &Guard, const FSpec &Spec, double BaseYaw);

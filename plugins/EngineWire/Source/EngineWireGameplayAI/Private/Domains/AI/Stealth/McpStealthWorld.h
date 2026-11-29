@@ -7,6 +7,9 @@
 
 class UWorld;
 class ULightComponent;
+class ACharacter;
+class FJsonObject;
+struct FMcpRuleJudge;
 
 namespace McpStealth {
 struct FGuard {
@@ -67,4 +70,11 @@ struct FWalkResult {
 };
 // The player walking upright along the nav path from Start to Goal, the guards ticked as it goes.
 FWalkResult CarelessWalk(UWorld &World, const TArray<FGuard> &Guards, const FVector &Start, const FVector &Goal, const FPlayer &Player);
+
+// The audit's light rule for a probe holding a guard's tuning (McpStealthJudgeLight.cpp): its compiled StealthLight
+// held to the model's lux and factor with the target at spots each light reaches, on the guard's ground.
+void JudgeLight(UWorld &World, AActor &Probe, const FGuard &AsProbe, ACharacter &Target, const FVector &Ground, FMcpRuleJudge &Judge, int32 &Checks);
+// The replies' hiddenRoute and carelessWalk.
+TSharedPtr<FJsonObject> RouteJson(const FRouteResult &Route);
+TSharedPtr<FJsonObject> WalkJson(const FWalkResult &Walk);
 } // namespace McpStealth

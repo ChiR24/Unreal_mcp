@@ -110,4 +110,16 @@ bool CallSee(AActor &Guard, double &OutSeen) {
   const McpRecipeSteps::FVars V(*Guard.GetClass(), &Guard);
   return Call(Guard, TEXT("StealthSee"), [](UFunction &, uint8 *) {}) && V.Scalar(Vars::Seen, OutSeen);
 }
+bool CallLight(AActor &Guard, const FVector &At, AActor *Watched, double &OutLux, double &OutLit) {
+  if (const FObjectProperty *P = CastField<FObjectProperty>(Guard.GetClass()->FindPropertyByName(Vars::Watched))) {
+    P->SetObjectPropertyValue_InContainer(&Guard, Watched);
+  }
+  const McpRecipeSteps::FVars V(*Guard.GetClass(), &Guard);
+  return Call(Guard, TEXT("StealthLight"), [&At](UFunction &Fn, uint8 *Data) {
+           if (const FStructProperty *P = CastField<FStructProperty>(Fn.FindPropertyByName(TEXT("At")))) {
+             *P->ContainerPtrToValuePtr<FVector>(Data) = At;
+           }
+         }) &&
+         V.Scalar(Vars::Lux, OutLux) && V.Scalar(Vars::Lit, OutLit);
+}
 } // namespace McpStealth
