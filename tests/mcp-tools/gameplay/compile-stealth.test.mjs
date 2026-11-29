@@ -3,7 +3,8 @@
 // line across the room and one standing and scanning, with crates for cover. The compiled step, patrol and sight are
 // held to their model; with a start and a goal the audit finds a crouching route out of both guards' sight, replays it
 // at 10 Hz without a guard growing suspicious, and has the upright walk straight across caught. A start in a guard's
-// view cannot be sneaked from, the placed guards kept as a Play test hold in the running game (and a guard moved off its
+// view cannot be sneaked from; with the sun gone the guards see no one in the dark but hear the careless walker and
+// grow suspicious, never alerted, by sound alone; the placed guards kept as a Play test hold in the running game (and a guard moved off its
 // post fails it), a retune through every value still proves, and bad requests are refused.
 // (tests/mcp-tools/gameplay/compile-stealth.test.mjs)
 
@@ -18,6 +19,8 @@ const FRESH = `${DIR}/BP_Fresh`;
 const TAG = `MCP_Stealth_${ts}`;
 const BOUNDS = `MCP_StealthNav_${ts}`;
 const STANDING = `MCP_GuardB_${ts}`;
+const SUN = `MCP_StealthSun_${ts}`;
+const SUN_SPAWN = { scenario: 'Setup: a sun', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Script/Engine.DirectionalLight', actorName: SUN, location: { x: -260000, y: 0, z: 2800 }, rotation: { pitch: -60, yaw: 30, roll: 0 }, tags: [`MCP_Stealth_${ts}`] }, expected: 'success' };
 const O = { x: -260000, y: 0, z: 2000 };
 const at = (dx, dy, dz = 0) => [O.x + dx, O.y + dy, O.z + dz];
 const loc = (dx, dy, dz = 0) => ({ x: O.x + dx, y: O.y + dy, z: O.z + dz });
@@ -38,6 +41,12 @@ const testCases = [
   { scenario: 'Setup: a second guard', toolName: 'manage_blueprint', arguments: { action: 'create', blueprintPath: TUNED, blueprintType: 'Character' }, expected: 'success' },
   { scenario: 'Setup: a guard never compiled', toolName: 'manage_blueprint', arguments: { action: 'create', blueprintPath: FRESH, blueprintType: 'Character' }, expected: 'success' },
   { scenario: 'Setup: an actor that is no pawn', toolName: 'manage_blueprint', arguments: { action: 'create', blueprintPath: PLAIN, blueprintType: 'Actor' }, expected: 'success' },
+  SUN_SPAWN,
+  // A lamp and a spot light in two corners, away from the walks: the light the guards see by takes every kind.
+  { scenario: 'Setup: a lamp and a spot light', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { tags: [TAG] }, actors: [
+    { classPath: '/Script/Engine.PointLight', actorName: `MCP_StealthLamp_${ts}`, location: loc(-2600, 2600, 250) },
+    { classPath: '/Script/Engine.SpotLight', actorName: `MCP_StealthSpot_${ts}`, location: loc(2600, -2600, 400), rotation: { pitch: -90, yaw: 0, roll: 0 } },
+  ] }, expected: 'success' },
   { scenario: 'Setup: a floor and six crates', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: '/Engine/BasicShapes/Cube', tags: [TAG] }, actors: [
     { actorName: `MCP_StealthFloor_${ts}`, location: loc(0, 0, -50), scale: [60, 60, 1] },
     crate(0, -1000, 600, 2, 2), crate(1, -500, -800, 2, 2), crate(2, 800, 500, 2, 2), crate(3, 1200, -600, 2, 2), crate(4, -1500, -200, 1, 3), crate(5, 300, 0, 1, 2),
@@ -72,6 +81,18 @@ const testCases = [
     { path: 'structuredContent.result.verdict', equals: 'pass', label: 'pass' },
     { path: 'structuredContent.result.hiddenRoute.cell', equals: 60, label: 'the cell asked' },
   ] },
+  // Light and sound: in the dark the walker is unseen but heard.
+  { scenario: 'Setup: the sun gone', toolName: 'control_actor', arguments: { action: 'delete', actorName: SUN }, expected: 'success' },
+  { scenario: 'AUDIT: in the dark the careless walk is heard, not seen', toolName: 'manage_ai', arguments: { action: 'audit_stealth', blueprintPath: GUARD, start: START, goal: GOAL }, expected: 'success', timeoutMs: 240000, assertions: [
+    { path: 'structuredContent.result.lights', gte: 2, label: 'the lamp and the spot light' },
+    { path: 'structuredContent.result.rules.conformance.failed', equals: 0, label: 'sight in the dark and hearing agree with the model' },
+    { path: 'structuredContent.result.carelessWalk.caught', equals: false, label: 'never seen in the dark' },
+    { path: 'structuredContent.result.carelessWalk.heardAt', gte: 0, label: 'but heard' },
+    { path: 'structuredContent.result.carelessWalk.suspectedAt', gte: 0, label: 'and suspected' },
+    { path: 'structuredContent.result.carelessWalk.peakAlertness', lte: 70, label: 'by sound alone no further than its cap' },
+    { path: 'structuredContent.result.rules.challenge.failed', equals: 1, label: 'so the section is no challenge in the dark' },
+  ] },
+  SUN_SPAWN,
   // Kept as a Play test: what the model says each placed guard shows in the running game, judged there.
   { scenario: 'COMPILE: again, the placed guards kept as a Play test', toolName: 'manage_ai', arguments: { action: 'compile_stealth', blueprintPath: GUARD, route: [at(0, -1500), at(0, 1500)], farRange: 2500, gain: 80, keepPlayTest: true, playTestHoldSeconds: 5 }, expected: 'success', timeoutMs: 240000, captureResult: { key: 'stealthTest', fromField: 'result.playTest.id' }, assertions: [
     { path: 'structuredContent.result.playTest.kept', equals: true, label: 'kept' },
@@ -89,12 +110,15 @@ const testCases = [
     { path: 'structuredContent.result.results.0.message', includes: STANDING, label: 'on the moved guard' },
   ] },
   { scenario: 'Cleanup: the kept test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:stealthTest}' }, expected: 'success' },
-  { scenario: 'COMPILE: retuned through every value, proved', toolName: 'manage_ai', arguments: { action: 'compile_stealth', blueprintPath: TUNED, eyeHeight: 65, nearRange: 500, farRange: 1800, focusAngle: 25, peripheralAngle: 60, peripheralFactor: 0.4, crouchFactor: 0.6, gain: 50, decay: 10, forgetSeconds: 3, suspiciousAt: 25, alertAt: 90, calmAt: 40, route: [at(-1000, -1000), at(1000, -1000), at(1000, 1000)], patrolSpeed: 120, waitSeconds: 1.5, scanAngle: 30, scanPeriod: 3, phase: 4, start: START, goal: GOAL, sneakSpeed: 280, walkSpeed: 550, standHeight: 88, crouchHeight: 40, cell: 50, horizon: 60, requireChallenge: false }, expected: 'success', timeoutMs: 240000, assertions: [
+  { scenario: 'COMPILE: retuned through every value, proved', toolName: 'manage_ai', arguments: { action: 'compile_stealth', blueprintPath: TUNED, lightAware: true, darkLux: 0.2, litLux: 20, darkFactor: 0.1, ambientLux: 0.05, hearing: true, stepLoudness: 64, stepSpeed: 650, quietSpeed: 20, crouchLoudness: -18, surfaceLoudness: { Default: 4, SurfaceType3: -6 }, hearThreshold: 28, hearSpan: 12, wallLoss: 25, hearGain: 30, hearCap: 60, eyeHeight: 65, nearRange: 500, farRange: 1800, focusAngle: 25, peripheralAngle: 60, peripheralFactor: 0.4, crouchFactor: 0.6, gain: 50, decay: 10, forgetSeconds: 3, suspiciousAt: 25, alertAt: 90, calmAt: 40, route: [at(-1000, -1000), at(1000, -1000), at(1000, 1000)], patrolSpeed: 120, waitSeconds: 1.5, scanAngle: 30, scanPeriod: 3, phase: 4, start: START, goal: GOAL, sneakSpeed: 280, walkSpeed: 550, standHeight: 88, crouchHeight: 40, cell: 50, horizon: 60, requireChallenge: false }, expected: 'success', timeoutMs: 240000, assertions: [
     ...PROVED,
     { path: 'structuredContent.result.routePoints', equals: 3, label: 'a three-point loop' },
   ] },
   { scenario: 'ERROR: an actor that is no pawn', toolName: 'manage_ai', arguments: { action: 'compile_stealth', blueprintPath: PLAIN }, expected: 'error|NOT_A_PAWN_BLUEPRINT' },
   { scenario: 'ERROR: the near range past the far one', toolName: 'manage_ai', arguments: { action: 'compile_stealth', blueprintPath: FRESH, nearRange: 3000, farRange: 1000 }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: sound alone past the alarm', toolName: 'manage_ai', arguments: { action: 'compile_stealth', blueprintPath: FRESH, hearCap: 120 }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: a surface the project has not got', toolName: 'manage_ai', arguments: { action: 'compile_stealth', blueprintPath: FRESH, surfaceLoudness: { NoSuchSurface: 3 } }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: the dark brighter than the lit', toolName: 'manage_ai', arguments: { action: 'compile_stealth', blueprintPath: FRESH, darkLux: 50, litLux: 10 }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: a route leg of no length', toolName: 'manage_ai', arguments: { action: 'compile_stealth', blueprintPath: FRESH, route: [at(0, 0), at(0, 0)] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: a guard never compiled', toolName: 'manage_ai', arguments: { action: 'audit_stealth', blueprintPath: FRESH }, expected: 'error|NOT_COMPILED' },
   { scenario: 'ERROR: a start not in the level', toolName: 'manage_ai', arguments: { action: 'audit_stealth', blueprintPath: GUARD, start: `MCP_NoSuchStart_${ts}`, goal: GOAL }, expected: 'error|ACTOR_NOT_FOUND' },

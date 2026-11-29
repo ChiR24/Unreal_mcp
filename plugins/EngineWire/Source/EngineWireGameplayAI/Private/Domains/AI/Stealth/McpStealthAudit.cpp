@@ -1,13 +1,15 @@
 // Copyright (c) 2025 EngineWire Contributors
 // audit_stealth: the compiled guard judged as it stands and as placed. Rules: data (each guard's tuning: ranges, cones
 // and thresholds in order, a route whose legs have length); wiring (StealthPose, StealthSee, StealthStep, the
-// OnStealthStateChanged dispatcher and the BeginPlay that starts the StealthTick timer); conformance (a probe of the
-// class, out of the level's way, has its compiled StealthStep held to the model after every step over scripted and
-// seeded sight; then, as each placed guard, its StealthPose at times over two patrol cycles held to the model's pose,
-// and its StealthSee of a probe target, standing and crouched, near and far, in and out of its cones and behind
-// the level's geometry, held to the model's sight there); sneak (from start to goal a crouching player has a route out
-// of every guard's sight, and replayed through the guards it leaves them all unaware); challenge (the careless walk,
-// upright along the nav path, is caught: a stealth section is no section if walking straight through works); restored.
+// OnStealthStateChanged dispatcher, the senses' functions and the BeginPlay that starts the StealthTick timer);
+// conformance (a probe of the class, out of the level's way, has its compiled StealthStep held to the model after
+// every step over scripted and seeded sight and sound; then, as each placed guard, its StealthPose at times over two
+// patrol cycles held to the model's pose, and of a probe target standing and crouched, near and far, in and out of its
+// cones, behind the level's geometry and in its light and shadow, its StealthSee held to the model's lit sight, its
+// StealthHearing of the target's footsteps at a seeded speed and its StealthHear of a seeded noise held to the model's
+// hearing there); sneak (from start to goal a crouching player has a route out of every guard's sight and hearing, and
+// replayed through the guards it leaves them all unaware); challenge (the careless walk, upright along the nav path, is
+// caught: a stealth section is no section if walking straight through works); restored.
 #include "Domains/AI/Stealth/McpStealthVars.h"
 #include "Domains/AI/Stealth/McpStealthWorld.h"
 #include "Domains/BlueprintGraph/Behaviour/McpBPBehaviour.h"
@@ -19,6 +21,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Math/RandomStream.h"
 #include "UObject/Package.h"
 
@@ -44,13 +47,15 @@ void JudgeSteps(AActor &Probe, const FSpec &Spec, FMcpRuleJudge &Judge, int32 &R
     bool bSame = true;
     for (int32 K = 0; K < 400 && bSame; ++K) {
       // Run 0: full sight until alerted, then none until it is forgotten; the rest seeded bursts of sight.
-      const double Seen = Run == 0 ? (K < 30 ? 1.0 : 0.0) : (Random.FRand() < 0.35f ? Random.FRandRange(0.05f, 1.0f) : 0.0);
-      bSame = CallStep(Probe, Seen);
-      Step(Spec, Seen, S);
+      // Run 1: sound alone, to its cap and away.
+      const double Seen = Run == 0 ? (K < 30 ? 1.0 : 0.0) : Run == 1 ? 0.0 : (Random.FRand() < 0.35f ? Random.FRandRange(0.05f, 1.0f) : 0.0);
+      const double Heard = Run == 1 ? (K < 60 ? 1.0 : 0.0) : Run == 0 ? 0.0 : (Random.FRand() < 0.3f ? Random.FRandRange(0.05f, 1.0f) : 0.0);
+      bSame = CallStep(Probe, Seen, Heard);
+      Step(Spec, Seen, Heard, S);
       ++Steps;
       FString Why = bSame ? FString() : TEXT("StealthStep did not run");
       bSame = bSame && Same(S, ReadState(Probe), Why);
-      Judge(TEXT("conformance"), bSame, FString::Printf(TEXT("step run %d, step %d (seen %.4f): %s"), Run, K + 1, Seen, *Why));
+      Judge(TEXT("conformance"), bSame, FString::Printf(TEXT("step run %d, step %d (seen %.4f, heard %.4f): %s"), Run, K + 1, Seen, Heard, *Why));
     }
   }
 }
@@ -70,6 +75,13 @@ void JudgeGuard(UWorld &World, AActor &Probe, ACharacter &Target, const FGuard &
   FRandomStream Random(7);
   FGuard AsProbe = Guard;
   AsProbe.Actor = &Probe;
+  CallNamed(Probe, TEXT("StealthGatherLights"));
+  const auto Put = [&Probe](const TCHAR *Name, double Value) {
+    if (const FDoubleProperty *P = CastField<FDoubleProperty>(Probe.GetClass()->FindPropertyByName(Name))) {
+      P->SetPropertyValue_InContainer(&Probe, Value);
+    }
+  };
+  const McpRecipeSteps::FVars Read(*Probe.GetClass(), &Probe);
   for (int32 J = 0; J < 24; ++J) {
     FState S;
     S.Time = 2.0 * Cycle * J / 24.0 + StepSeconds;
@@ -98,10 +110,28 @@ void JudgeGuard(UWorld &World, AActor &Probe, ACharacter &Target, const FGuard &
       Target.SetActorLocation(Spot, false, nullptr, ETeleportType::TeleportPhysics);
       double Seen = -1;
       const bool bSaw = CallSee(Probe, Seen);
-      const double Model = SeenBy(World, AsProbe, Real, RealYaw, Target.GetActorLocation(), bCrouched);
+      const double Model = SeenBy(World, AsProbe, Real, RealYaw, Target.GetActorLocation(), bCrouched, &Target);
       ++Checks;
       Judge(TEXT("conformance"), bSaw && FMath::Abs(Seen - Model) < 1e-6,
             FString::Printf(TEXT("%s sees a %s target at %s as %.6f, the model %.6f"), *Guard.Name, bCrouched ? TEXT("crouched") : TEXT("standing"), *Spot.ToString(), Seen, Model));
+      // Its footsteps at a seeded speed, and a seeded noise near it.
+      Target.GetCharacterMovement()->Velocity = FRotator(0, Random.FRandRange(-180.f, 180.f), 0).Vector() * Random.FRandRange(0.f, 750.f);
+      Put(Vars::Noise, 0.0);
+      double Heard = -1;
+      const bool bHeard = CallNamed(Probe, TEXT("StealthHearing")) && Read.Scalar(Vars::Heard, Heard);
+      const double ModelHeard = HeardBy(World, AsProbe, Real, Target.GetActorLocation(), Target.GetVelocity().Size2D(), bCrouched, &Target);
+      const FVector Noise = Spot + FVector(Random.FRandRange(-300.f, 300.f), Random.FRandRange(-300.f, 300.f), 0);
+      const double Loudness = Random.FRandRange(30.f, 100.f);
+      Put(Vars::Noise, 0.0);
+      double Noted = -1;
+      const bool bNoted = CallHear(Probe, Noise, Loudness) && Read.Scalar(Vars::Noise, Noted);
+      const double ModelNoted = Listen(World, &Probe, Guard.Spec, Real, Noise, Loudness, nullptr);
+      Checks += 2;
+      Judge(TEXT("conformance"), bHeard && FMath::Abs(Heard - ModelHeard) < 1e-6,
+            FString::Printf(TEXT("%s hears a %s target at %s moving %.0f cm/s as %.6f, the model %.6f"), *Guard.Name, bCrouched ? TEXT("crouched") : TEXT("standing"), *Spot.ToString(),
+                            Target.GetVelocity().Size2D(), Heard, ModelHeard));
+      Judge(TEXT("conformance"), bNoted && FMath::Abs(Noted - ModelNoted) < 1e-6,
+            FString::Printf(TEXT("%s hears a %.1f dB noise at %s as %.6f, the model %.6f"), *Guard.Name, Loudness, *Noise.ToString(), Noted, ModelNoted));
     }
   }
 }
@@ -167,11 +197,16 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
     G.BaseYaw = It->GetActorRotation().Yaw;
     Judge(TEXT("data"), ReadObject(*Class, *It, G.Spec), FString::Printf(TEXT("%s does not hold the guard's variables"), *G.Name));
   }
+  const TArray<ULightComponent *> Lights = GatherLights(World);
+  for (FGuard &G : Guards) {
+    G.Lights = Lights;
+  }
   for (const FGuard &G : Guards) {
     FString Why;
     Judge(TEXT("data"), CheckSpec(G.Spec, Why), FString::Printf(TEXT("%s: %s"), *G.Name, *Why));
   }
-  for (const TCHAR *Fn : {TEXT("StealthPose"), TEXT("StealthSee"), TEXT("StealthStep")}) {
+  for (const TCHAR *Fn : {TEXT("StealthPose"), TEXT("StealthSee"), TEXT("StealthStep"), TEXT("StealthGatherLights"), TEXT("StealthLight"), TEXT("StealthListen"),
+                          TEXT("StealthHearing"), TEXT("StealthHear")}) {
     Judge(TEXT("wiring"), Class->FindFunctionByName(Fn) != nullptr, FString::Printf(TEXT("the class has no %s"), Fn));
   }
   Judge(TEXT("wiring"), Class->FindPropertyByName(TEXT("OnStealthStateChanged")) != nullptr, TEXT("the class has no OnStealthStateChanged dispatcher"));
@@ -189,6 +224,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
     Standing.Name = TEXT("a probe of the class");
     Standing.Spec = Defaults;
     Standing.Base = Site + FVector(0, 0, Defaults.GroundOffset);
+    Standing.Lights = Lights;
     for (const FGuard &G : Guards.Num() > 0 ? Guards : TArray<FGuard>{Standing}) {
       JudgeGuard(World, *Probe, *Target, G, Judge, Checks);
     }
@@ -227,6 +263,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
     C->SetNumberField(TEXT("seconds"), Walk.Seconds);
     C->SetNumberField(TEXT("caughtAt"), Walk.CaughtAt);
     C->SetNumberField(TEXT("suspectedAt"), Walk.SuspectedAt);
+    C->SetNumberField(TEXT("heardAt"), Walk.HeardAt);
     C->SetNumberField(TEXT("peakAlertness"), Walk.Peak);
     C->SetStringField(TEXT("by"), Walk.By);
     Out->SetObjectField(TEXT("carelessWalk"), C);
@@ -244,6 +281,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
   }
   Out->SetStringField(TEXT("verdict"), Judge.Failed() > 0 ? TEXT("fail") : Runs == 0 || bRouteUnknown ? TEXT("inconclusive") : TEXT("pass"));
   Out->SetNumberField(TEXT("guards"), Guards.Num());
+  Out->SetNumberField(TEXT("lights"), Lights.Num());
   Out->SetNumberField(TEXT("runs"), Runs);
   Out->SetNumberField(TEXT("steps"), Steps);
   Out->SetNumberField(TEXT("checks"), Checks);

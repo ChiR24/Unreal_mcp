@@ -55,8 +55,20 @@ void WriteSpec(AActor &Guard, const FSpec &S, double BaseYaw) {
            {Vars::EyeHeight, S.EyeHeight}, {Vars::Near, S.Near}, {Vars::Far, S.Far}, {Vars::Focus, S.Focus}, {Vars::Peripheral, S.Peripheral},
            {Vars::PeripheralFactor, S.PeripheralFactor}, {Vars::CrouchFactor, S.CrouchFactor}, {Vars::Gain, S.Gain}, {Vars::Decay, S.Decay},
            {Vars::SuspiciousAt, S.SuspiciousAt}, {Vars::AlertAt, S.AlertAt}, {Vars::CalmAt, S.CalmAt}, {Vars::Speed, S.Speed}, {Vars::Wait, S.Wait},
-           {Vars::ScanAngle, S.ScanAngle}, {Vars::ScanPeriod, S.ScanPeriod}, {Vars::Phase, S.Phase}, {Vars::GroundOffset, S.GroundOffset}, {Vars::BaseYaw, BaseYaw}}) {
+           {Vars::ScanAngle, S.ScanAngle}, {Vars::ScanPeriod, S.ScanPeriod}, {Vars::Phase, S.Phase}, {Vars::GroundOffset, S.GroundOffset}, {Vars::BaseYaw, BaseYaw},
+           {Vars::DarkLux, S.DarkLux}, {Vars::LitLux, S.LitLux}, {Vars::DarkFactor, S.DarkFactor}, {Vars::AmbientLux, S.AmbientLux}, {Vars::StepDb, S.StepDb},
+           {Vars::StepSpeed, S.StepSpeed}, {Vars::QuietSpeed, S.QuietSpeed}, {Vars::CrouchDb, S.CrouchDb}, {Vars::HearAt, S.HearAt}, {Vars::HearSpan, S.HearSpan},
+           {Vars::WallDb, S.WallDb}, {Vars::HearGain, S.HearGain}, {Vars::HearCap, S.HearCap}}) {
     Put<FDoubleProperty>(Guard, Each.Key, Each.Value);
+  }
+  Put<FBoolProperty>(Guard, Vars::LightAware, S.bLight);
+  Put<FBoolProperty>(Guard, Vars::Hear, S.bHear);
+  if (const FArrayProperty *Surfaces = CastField<FArrayProperty>(Guard.GetClass()->FindPropertyByName(Vars::SurfaceDb)); Surfaces && CastField<FDoubleProperty>(Surfaces->Inner)) {
+    FScriptArrayHelper Array(Surfaces, Surfaces->ContainerPtrToValuePtr<void>(&Guard));
+    Array.Resize(S.SurfaceDb.Num());
+    for (int32 I = 0; I < S.SurfaceDb.Num(); ++I) {
+      *reinterpret_cast<double *>(Array.GetRawPtr(I)) = S.SurfaceDb[I];
+    }
   }
   Put<FIntProperty>(Guard, Vars::ForgetSteps, S.ForgetSteps());
   const FArrayProperty *Route = CastField<FArrayProperty>(Guard.GetClass()->FindPropertyByName(Vars::Route));
@@ -69,10 +81,25 @@ void WriteSpec(AActor &Guard, const FSpec &S, double BaseYaw) {
   }
 }
 
-bool CallStep(AActor &Guard, double Seen) {
-  return Call(Guard, TEXT("StealthStep"), [Seen](UFunction &Fn, uint8 *Data) {
-    if (const FDoubleProperty *P = CastField<FDoubleProperty>(Fn.FindPropertyByName(TEXT("Seen")))) {
-      P->SetPropertyValue_InContainer(Data, Seen);
+bool CallStep(AActor &Guard, double Seen, double Heard) {
+  return Call(Guard, TEXT("StealthStep"), [Seen, Heard](UFunction &Fn, uint8 *Data) {
+    for (const TPair<const TCHAR *, double> &In : {TPair<const TCHAR *, double>(TEXT("Seen"), Seen), TPair<const TCHAR *, double>(TEXT("Heard"), Heard)}) {
+      if (const FDoubleProperty *P = CastField<FDoubleProperty>(Fn.FindPropertyByName(In.Key))) {
+        P->SetPropertyValue_InContainer(Data, In.Value);
+      }
+    }
+  });
+}
+
+bool CallNamed(AActor &Guard, const TCHAR *Function) { return Call(Guard, Function, [](UFunction &, uint8 *) {}); }
+
+bool CallHear(AActor &Guard, const FVector &At, double Level) {
+  return Call(Guard, TEXT("StealthHear"), [&At, Level](UFunction &Fn, uint8 *Data) {
+    if (const FStructProperty *P = CastField<FStructProperty>(Fn.FindPropertyByName(TEXT("Location")))) {
+      *P->ContainerPtrToValuePtr<FVector>(Data) = At;
+    }
+    if (const FDoubleProperty *P = CastField<FDoubleProperty>(Fn.FindPropertyByName(TEXT("Loudness")))) {
+      P->SetPropertyValue_InContainer(Data, Level);
     }
   });
 }

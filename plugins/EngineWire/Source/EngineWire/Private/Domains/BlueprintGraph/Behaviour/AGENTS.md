@@ -84,7 +84,7 @@ FString OwnerTag(const FString& Tag, const UEdGraphNode& Node);    // "MCP behav
 // typing it to the first value's own class would refuse a later run with an unrelated one.
 FString ClassVariableType(const UBlueprint* Blueprint, const TCHAR* Name, const UClass* Value, const UClass* Base);
 
-constexpr int32 MaxAuthorSteps = 1000;                            // public build_graph keeps 200
+constexpr int32 MaxAuthorSteps = 4000;                            // public build_graph keeps 200
 constexpr const TCHAR* HubTag = TEXT("MCP event hub");            // shared nodes, never removed
 constexpr const TCHAR* InputContextTag = TEXT("MCP input context");
 ```
@@ -467,7 +467,7 @@ Each member step compiles once (variables, dispatchers, functions), plus the fin
 
 ## LIMITS
 
-- At most 1000 steps per Author (MaxAuthorSteps); the public build_graph keeps 200.
+- At most 4000 steps per Author (MaxAuthorSteps); the public build_graph keeps 200.
 - PIE is refused. One event graph page per recipe. Custom events take no parameters.
 - Not authored here: timelines, macro definitions, interface implementations, function overrides
   with a return value (hooks cover events), Get Class Defaults nodes, AnimGraph logic, widget

@@ -6,6 +6,7 @@
 #include "Domains/AI/Stealth/McpStealth.h"
 
 class UWorld;
+class ULightComponent;
 
 namespace McpStealth {
 struct FGuard {
@@ -14,18 +15,33 @@ struct FGuard {
   FSpec Spec;
   FVector Base = FVector::ZeroVector;
   double BaseYaw = 0;
+  TArray<ULightComponent *> Lights; // the level's lights, as StealthGatherLights finds them
 };
 
-// The guards' sight of a target, in the level (the line traced on Visibility, ignoring the guard as its trace does).
-double SeenBy(UWorld &World, const FGuard &Guard, const FVector &At, double Yaw, const FVector &Target, bool bCrouched);
+// The guards' sight of a target, in the level (the line traced on Visibility, ignoring the guard as its trace does),
+// times the light the target stands in. Watched: the target's actor, if any.
+double SeenBy(UWorld &World, const FGuard &Guard, const FVector &At, double Yaw, const FVector &Target, bool bCrouched, const AActor *Watched = nullptr);
 
-// A guard ticked by the model: posed while unaware, else facing where it last saw the target; it looks, and steps.
+// The senses in the level (McpStealthSenses.cpp), each as its Blueprint function does it.
+// Every light component of every actor, in the order the Blueprint gathers them.
+TArray<ULightComponent *> GatherLights(UWorld &World);
+// Illuminance at At, lux: the ambient plus each visible light (directional, point, spot) its trace to At reaches.
+double LuxAt(UWorld &World, const AActor *Guard, const TArray<ULightComponent *> &Lights, const FSpec &Spec, const FVector &At, const AActor *Watched);
+// The footstep loudness the surface under At adds, dB.
+double SurfaceDbAt(UWorld &World, const AActor *Guard, const FSpec &Spec, const FVector &At, const AActor *Watched);
+// How well a guard at At hears a sound of Level dB (at 1 m) made at Source by From (or nobody), 0..1.
+double Listen(UWorld &World, const AActor *Guard, const FSpec &Spec, const FVector &At, const FVector &Source, double Level, const AActor *From);
+// A guard's hearing of a target's footsteps at Target, moving at Speed.
+double HeardBy(UWorld &World, const FGuard &Guard, const FVector &At, const FVector &Target, double Speed, bool bCrouched, const AActor *Watched = nullptr);
+
+// A guard ticked by the model: posed while unaware, else facing where it last saw or heard the target; it looks,
+// listens, and steps.
 struct FSim {
   FState S;
   FVector At = FVector::ZeroVector, LastKnown = FVector::ZeroVector;
-  double Yaw = 0, Peak = 0;
+  double Yaw = 0, Peak = 0, Heard = 0;
   void Begin(const FGuard &Guard);
-  void Tick(UWorld &World, const FGuard &Guard, const FVector &Target, bool bCrouched);
+  void Tick(UWorld &World, const FGuard &Guard, const FVector &Target, bool bCrouched, double Speed);
 };
 
 struct FPlayer {
@@ -41,12 +57,12 @@ struct FRouteResult {
   FString Note;
 };
 // The earliest route from Start to Goal (on the nav mesh) a crouching player walks in which no guard, its sight cone
-// widened by a margin, sees it at any search step; then replayed at 10 Hz through every guard's exact model.
+// widened by a margin, sees it at any search step or hears a step it takes; then replayed at 10 Hz through every guard's exact model.
 FRouteResult HiddenRoute(UWorld &World, const TArray<FGuard> &Guards, const FVector &Start, const FVector &Goal, const FPlayer &Player);
 
 struct FWalkResult {
   bool bPath = false, bCaught = false;
-  double Seconds = 0, CaughtAt = -1, SuspectedAt = -1, Peak = 0;
+  double Seconds = 0, CaughtAt = -1, SuspectedAt = -1, HeardAt = -1, Peak = 0;
   FString By;
 };
 // The player walking upright along the nav path from Start to Goal, the guards ticked as it goes.

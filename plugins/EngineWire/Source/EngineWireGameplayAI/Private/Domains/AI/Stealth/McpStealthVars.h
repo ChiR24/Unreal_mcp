@@ -13,11 +13,23 @@ inline const TCHAR *const ForgetSteps = TEXT("StealthForgetSteps"), *const Suspi
 inline const TCHAR *const CalmAt = TEXT("StealthCalmAt"), *const Route = TEXT("StealthRoute"), *const Speed = TEXT("StealthSpeed"), *const Wait = TEXT("StealthWait");
 inline const TCHAR *const ScanAngle = TEXT("StealthScanAngle"), *const ScanPeriod = TEXT("StealthScanPeriod"), *const Phase = TEXT("StealthPhase");
 inline const TCHAR *const GroundOffset = TEXT("StealthGroundOffset"), *const Target = TEXT("StealthTarget");
+inline const TCHAR *const LightAware = TEXT("StealthLightAware"), *const DarkLux = TEXT("StealthDarkLux"), *const LitLux = TEXT("StealthLitLux");
+inline const TCHAR *const DarkFactor = TEXT("StealthDarkFactor"), *const AmbientLux = TEXT("StealthAmbientLux"), *const Hear = TEXT("StealthCanHear");
+inline const TCHAR *const StepDb = TEXT("StealthStepLoudness"), *const StepSpeed = TEXT("StealthStepSpeed"), *const QuietSpeed = TEXT("StealthQuietSpeed");
+inline const TCHAR *const CrouchDb = TEXT("StealthCrouchLoudness"), *const HearAt = TEXT("StealthHearThreshold"), *const HearSpan = TEXT("StealthHearSpan");
+inline const TCHAR *const WallDb = TEXT("StealthWallLoss"), *const HearGain = TEXT("StealthHearGain"), *const HearCap = TEXT("StealthHearCap");
+inline const TCHAR *const SurfaceDb = TEXT("StealthSurfaceLoudness");
 // State.
 inline const TCHAR *const Time = TEXT("StealthTime"), *const Alertness = TEXT("StealthAlertness"), *const Unseen = TEXT("StealthUnseen");
 inline const TCHAR *const State = TEXT("StealthState"), *const Changed = TEXT("StealthChanged"), *const Seen = TEXT("StealthSeen");
 inline const TCHAR *const LastKnown = TEXT("StealthLastKnown"), *const Base = TEXT("StealthBase"), *const BaseYaw = TEXT("StealthBaseYaw");
-// Pose's working values.
+inline const TCHAR *const Lights = TEXT("StealthLights"), *const LightsAge = TEXT("StealthLightsAge"), *const Lux = TEXT("StealthLux"), *const Lit = TEXT("StealthLit");
+inline const TCHAR *const Heard = TEXT("StealthHeard"), *const HeardAt = TEXT("StealthHeardAt"), *const HeardNow = TEXT("StealthHeardNow");
+inline const TCHAR *const Noise = TEXT("StealthNoise"), *const NoiseAt = TEXT("StealthNoiseAt"), *const Watched = TEXT("StealthWatched");
+// Pose's and the senses' working values.
 inline const TCHAR *const Cycle = TEXT("StealthCycle"), *const Into = TEXT("StealthInto"), *const Found = TEXT("StealthFound");
 inline const TCHAR *const At = TEXT("StealthAt"), *const Yaw = TEXT("StealthYaw");
+inline const TCHAR *const Part = TEXT("StealthLightPart"), *const ShadowEnd = TEXT("StealthShadowEnd"), *const LightWay = TEXT("StealthLightWay");
+inline const TCHAR *const CosOuter = TEXT("StealthCosOuter"), *const CosInner = TEXT("StealthCosInner"), *const IsSpot = TEXT("StealthIsSpot");
+inline const TCHAR *const HearDb = TEXT("StealthHearDb"), *const Crouching = TEXT("StealthCrouching"), *const SurfaceNow = TEXT("StealthSurfaceNow");
 } // namespace McpStealth::Vars

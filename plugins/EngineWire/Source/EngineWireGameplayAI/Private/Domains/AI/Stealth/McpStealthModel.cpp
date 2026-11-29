@@ -1,5 +1,5 @@
 // Copyright (c) 2025 EngineWire Contributors
-// The guard's model: its patrol pose, its sight and its alertness step, in the operations (and their order) of the
+// The guard's model: its patrol pose, its sight, its light and hearing curves and its alertness step, in the operations (and their order) of the
 // compiled functions, so that the Blueprint and the model agree to rounding.
 #include "Domains/AI/Stealth/McpStealth.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
@@ -71,10 +71,15 @@ double Sight(const FSpec &Spec, const FVector &At, double Yaw, const FVector &Ta
   return Seen > 0.0 && bClear ? Seen : 0.0;
 }
 
-void Step(const FSpec &Spec, double Seen, FState &S) {
+void Step(const FSpec &Spec, double Seen, double Heard, FState &S) {
   const EState Before = S.State;
-  if (Seen > 0.0) {
-    S.Alertness = FMath::Min(Spec.AlertAt, S.Alertness + Spec.Gain * Seen * StepSeconds);
+  if (Seen > 0.0 || Heard > 0.0) {
+    if (Seen > 0.0) {
+      S.Alertness = FMath::Min(Spec.AlertAt, S.Alertness + Spec.Gain * Seen * StepSeconds);
+    }
+    if (Heard > 0.0 && S.Alertness < Spec.HearCap) {
+      S.Alertness = FMath::Min(Spec.HearCap, S.Alertness + Spec.HearGain * Heard * StepSeconds);
+    }
     S.Unseen = 0;
   } else {
     S.Unseen = FMath::Min(S.Unseen + 1, 100000);
@@ -91,6 +96,20 @@ void Step(const FSpec &Spec, double Seen, FState &S) {
   }
   S.bChanged = S.State != Before;
 }
+
+double Log10(double A) { return FMath::Loge(A) / FMath::Loge(10.0); }
+
+double LitFactor(const FSpec &Spec, double Lux) {
+  const double Over = FMath::Clamp(FMath::Loge(FMath::Max(Lux, 1e-9) / Spec.DarkLux) / FMath::Loge(Spec.LitLux / Spec.DarkLux), 0.0, 1.0);
+  return Spec.bLight ? Spec.DarkFactor + (1.0 - Spec.DarkFactor) * Over : 1.0;
+}
+
+double StepLevel(const FSpec &Spec, double Speed, bool bCrouched, double SurfaceDb) {
+  const double Level = Spec.StepDb + 20.0 * Log10(FMath::Max(Speed, Spec.QuietSpeed) / Spec.StepSpeed) + (bCrouched ? Spec.CrouchDb : 0.0) + SurfaceDb;
+  return Speed <= Spec.QuietSpeed ? Silent : Level;
+}
+
+double Hearing(const FSpec &Spec, double Db) { return FMath::Clamp((Db - Spec.HearAt) / Spec.HearSpan, 0.0, 1.0); }
 
 bool Same(const FState &Model, const FState &Real, FString &OutWhy) {
   const auto Off = [&](const TCHAR *What, double A, double B) {

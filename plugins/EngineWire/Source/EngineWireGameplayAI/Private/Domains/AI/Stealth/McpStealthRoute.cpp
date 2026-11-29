@@ -1,7 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 // The hidden route: the nav mesh sampled on a grid of cells, and a breadth-first search over (cell, time step) in
-// which each step a crouching player stays or moves to a neighbouring cell joined to it on the nav mesh, and every
-// state is out of every guard's sight at its time. The guards' cones are widened by a margin for the search, so that
+// which each step a crouching player stays or moves to a neighbouring cell joined to it on the nav mesh, every state
+// is out of every guard's sight at its time (the light it is in counted), and no guard hears a step it moves. The guards' cones are widened by a margin for the search, so that
 // the route keeps clear of their edges between steps; the first route to reach the goal is the earliest. It is then
 // replayed at 10 Hz through each guard's exact model, which says whether the guards stayed unaware.
 #include "Domains/AI/Stealth/McpStealthWorld.h"
@@ -133,6 +133,20 @@ FRouteResult HiddenRoute(UWorld &World, const TArray<FGuard> &Guards, const FVec
     }
     return static_cast<bool>(Hidden[Key]);
   };
+  // Moving into C at layer K (its poses known): no guard hears the crouching step.
+  TBitArray<> Listened(false, Cells * (Out.Layers + 1)), Quiet(false, Cells * (Out.Layers + 1));
+  const auto IsQuiet = [&](int32 C, int32 K) {
+    const int32 Key = K * Cells + C;
+    if (!Listened[Key]) {
+      bool bQuiet = true;
+      for (int32 G = 0; G < Wide.Num() && bQuiet; ++G) {
+        bQuiet = HeardBy(World, Wide[G], Poses[K][G].Key, Grid.Points[C] + FVector(0, 0, Player.CrouchHeight), Player.SneakSpeed, true) <= 0.0;
+      }
+      Listened[Key] = true;
+      Quiet[Key] = bQuiet;
+    }
+    return static_cast<bool>(Quiet[Key]);
+  };
   for (int32 C = 0; C < Cells; ++C) {
     for (int32 G = 0; G < Guards.Num() && Grid.Walkable[C]; ++G) {
       FVector At;
@@ -158,7 +172,7 @@ FRouteResult HiddenRoute(UWorld &World, const TArray<FGuard> &Guards, const FVec
       Out.bTimedOut = (Each & 255) == 0 && FPlatformTime::Seconds() > Ends;
       for (int32 M = 0; M < 5; ++M) {
         const int32 N = M == 0 ? C : (Grid.Joined[C] & (1 << M)) ? Grid.Index(C % Grid.NX + Moves[M].X, C / Grid.NX + Moves[M].Y) : INDEX_NONE;
-        if (N == INDEX_NONE || Came[(K + 1) * Cells + N] != 0 || !IsHidden(N, K + 1)) {
+        if (N == INDEX_NONE || Came[(K + 1) * Cells + N] != 0 || !IsHidden(N, K + 1) || (M != 0 && !IsQuiet(N, K + 1))) {
           continue;
         }
         Came[(K + 1) * Cells + N] = static_cast<uint8>(M + 1);
@@ -193,9 +207,11 @@ FRouteResult HiddenRoute(UWorld &World, const TArray<FGuard> &Guards, const FVec
   for (int32 Tick = 1; Tick * StepSeconds <= Out.Seconds + 1e-9; ++Tick) {
     const double F = Tick * StepSeconds / Dt;
     const int32 I = FMath::Min(FMath::FloorToInt(F), Path.Num() - 1);
-    const FVector At = FMath::Lerp(Path[I], Path[FMath::Min(I + 1, Path.Num() - 1)], F - I);
+    const FVector &Ahead = Path[FMath::Min(I + 1, Path.Num() - 1)];
+    const FVector At = FMath::Lerp(Path[I], Ahead, F - I);
+    const double Speed = Path[I].Equals(Ahead, 0.1) ? 0.0 : Player.SneakSpeed; // a step stayed is silent
     for (int32 G = 0; G < Guards.Num(); ++G) {
-      Sims[G].Tick(World, Guards[G], At + FVector(0, 0, Player.CrouchHeight), true);
+      Sims[G].Tick(World, Guards[G], At + FVector(0, 0, Player.CrouchHeight), true, Speed);
       Out.Peak = FMath::Max(Out.Peak, Sims[G].S.Alertness);
     }
   }

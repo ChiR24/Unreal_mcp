@@ -27,8 +27,9 @@ class USCS_Node;
 // folder; read it before writing a recipe.
 namespace McpBlueprintBehaviour
 {
-/** Steps one Author call may run. The public build_graph keeps its own 200. */
-constexpr int32 MaxAuthorSteps = 1000;
+/** Steps one Author call may run (a compiler writing a whole model, such as the stealth guard with its senses,
+ *  runs about 1,500). The public build_graph keeps its own 200. */
+constexpr int32 MaxAuthorSteps = 4000;
 /** Comment on shared nodes no behaviour owns: event hubs, events a hook created,
  *  shared custom events. A replace never removes them. */
 constexpr const TCHAR* HubTag = TEXT("MCP event hub");

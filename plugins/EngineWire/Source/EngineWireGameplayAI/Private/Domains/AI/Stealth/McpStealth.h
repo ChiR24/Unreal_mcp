@@ -4,10 +4,15 @@
 // scanning to either side, then a walk to the next) while it is unaware, and otherwise stops and faces where it last
 // saw its target. Sight: the target (StealthTarget, else the first player's pawn) is seen in full within the near
 // range and focus cone, less toward the far range, by a factor at the edge of vision, by a factor when crouched, and not
-// at all past the far range, outside the peripheral cone or behind anything a Visibility trace hits. Alertness rises
-// with what is seen, and after a while unseen falls; it sets the state: unaware, suspicious, alerted (at the top, held
-// until it falls to calm) and searching (after an alert, until it is gone). The model below is the Blueprint's step,
-// step for step; the audit holds the compiled functions to it and searches the level for a route past the guards.
+// at all past the far range, outside the peripheral cone or behind anything a Visibility trace hits; and by the light
+// the target stands in (its illuminance in lux from the level's lights, McpStealthSenses.cpp): none in the dark, in full
+// once lit. Hearing: the target's footsteps (louder the faster it goes, quieter crouched, by the surface it walks on)
+// and the noises other Blueprints make (StealthHear), in decibels that fall with distance, lose a wall's worth through
+// anything between and still come round it along the nav mesh. Alertness rises with what is seen and heard (sound alone
+// up to a cap below the alarm), and after a while of neither falls; it sets the state: unaware, suspicious, alerted (at
+// the top, held until it falls to calm) and searching (after an alert, until it is gone). The model below is the
+// Blueprint's step, step for step; the audit holds the compiled functions to it and searches the level for a route past
+// the guards.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -31,6 +36,15 @@ struct FSpec {
   double SuspiciousAt = 30, AlertAt = 100, CalmAt = 50;           // alertness 0..AlertAt
   TArray<FVector> Route;                                          // ground points of a closed loop; fewer than 2: stands
   double Speed = 150, Wait = 2, ScanAngle = 45, ScanPeriod = 4, Phase = 0, GroundOffset = 88;
+  // Light: unseen at DarkLux and below (times DarkFactor), in full from LitLux, between them by the log of the lux.
+  bool bLight = true;
+  double DarkLux = 0.5, LitLux = 10, DarkFactor = 0, AmbientLux = 0;
+  // Hearing (dB at 1 m): footsteps StepDb at StepSpeed, 20 dB less a tenfold slower, none at QuietSpeed or below,
+  // CrouchDb crouched, SurfaceDb[surface type] on that surface; heard from HearAt dB, in full HearSpan above it, a wall
+  // costing WallDb; sound raises alertness HearGain a second at full, up to HearCap.
+  bool bHear = true;
+  double StepDb = 60, StepSpeed = 600, QuietSpeed = 10, CrouchDb = -20, HearAt = 30, HearSpan = 15, WallDb = 20, HearGain = 40, HearCap = 70;
+  TArray<double> SurfaceDb;                                       // by EPhysicalSurface, 64 entries
   int32 ForgetSteps() const { return FMath::RoundToInt(Forget / 0.1); }
 };
 
@@ -51,8 +65,16 @@ double Sight(const FSpec &Spec, const FVector &At, double Yaw, const FVector &Ta
 bool InView(const FSpec &Spec, const FVector &At, double Yaw, const FVector &Target);
 // The yaw from At toward Point.
 double Facing(const FVector &At, const FVector &Point);
-// One step of alertness from what was seen.
-void Step(const FSpec &Spec, double Seen, FState &S);
+// One step of alertness from what was seen and heard.
+void Step(const FSpec &Spec, double Seen, double Heard, FState &S);
+// Light: the sight factor at Lux.
+double LitFactor(const FSpec &Spec, double Lux);
+// Hearing: footsteps' loudness at 1 m (Silent when too slow), and how well a sound of Level dB is heard at Db there.
+constexpr double Silent = -1000.0, FloorProbe = 300.0, SunReach = 200000.0;
+constexpr int32 SurfaceTypes = 64; // EPhysicalSurface: Default and SurfaceType1..62, and its Max
+double StepLevel(const FSpec &Spec, double Speed, bool bCrouched, double SurfaceDb);
+double Hearing(const FSpec &Spec, double Db);
+double Log10(double A);
 bool Same(const FState &Model, const FState &Real, FString &OutWhy);
 
 FSpec Defaults();
@@ -69,7 +91,9 @@ TSharedPtr<FJsonObject> Recipe(const FSpec &Spec);
 // A spawned guard's compiled functions, called from C++.
 FState ReadState(const AActor &Guard);
 void WriteState(AActor &Guard, const FState &State);
-bool CallStep(AActor &Guard, double Seen);
+bool CallStep(AActor &Guard, double Seen, double Heard);
+bool CallNamed(AActor &Guard, const TCHAR *Function);
+bool CallHear(AActor &Guard, const FVector &At, double Level);
 bool CallPose(AActor &Guard);
 bool CallSee(AActor &Guard, double &OutSeen);
 void WriteSpec(AActor &Guard, const FSpec &Spec, double BaseYaw);

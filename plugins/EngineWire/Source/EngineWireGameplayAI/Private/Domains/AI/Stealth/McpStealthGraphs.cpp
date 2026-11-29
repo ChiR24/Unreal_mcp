@@ -1,46 +1,20 @@
 // Copyright (c) 2025 EngineWire Contributors
 // The guard's graphs in plain nodes, each the model's function (McpStealthModel.cpp) operation for operation:
 //   StealthPose: the patrol (or the scan of a standing guard) at StealthTime, set on the actor.
-//   StealthSee: the target's sight into StealthSeen (range, cone, posture, then a Visibility trace), and where it was
-//   seen into StealthLastKnown.
-//   StealthStep(Seen): alertness and state; OnStealthStateChanged(State, Alertness) when the state changes.
-// The event graph: BeginPlay keeps where the guard was placed and starts a 0.1 s looping timer on StealthTick: an
-// unaware guard's patrol clock runs and it is posed, any other stands and faces the last place it saw the target; then
-// it looks, and steps.
-#include "Domains/AI/Stealth/McpStealth.h"
+//   StealthSee: the target's sight into StealthSeen (range, cone, posture, a Visibility trace, then the light it is in),
+//   and where it was seen into StealthLastKnown.
+//   StealthStep(Seen, Heard): alertness and state; OnStealthStateChanged(State, Alertness) when the state changes.
+// The event graph: BeginPlay keeps where the guard was placed, gathers the level's lights and starts a 0.1 s looping
+// timer on StealthTick: an unaware guard's patrol clock runs and it is posed, any other stands and faces the last place
+// it saw or heard the target; once a second it gathers the lights again; then it looks, listens, and steps. The senses'
+// functions are in McpStealthSenseGraphs.cpp, the variables and the recipe in McpStealthRecipe.cpp.
+#include "Domains/AI/Stealth/McpStealthGraphs.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
-#include "Domains/AI/Stealth/McpStealthVars.h"
 
-namespace McpStealth {
-namespace {
-const FString Category = TEXT("Stealth");
-const TCHAR *const PawnLib = TEXT("/Script/Engine.Pawn");
+namespace McpStealth::Graph {
 
-TSharedPtr<FJsonValue> Tunable(const TCHAR *Name, const TCHAR *Type, const FString &Value) { return McpRecipeSteps::Variable(Name, Type, Value, true, Category); }
-TSharedPtr<FJsonValue> State(const TCHAR *Name, const TCHAR *Type, const FString &Value = FString()) { return McpRecipeSteps::Variable(Name, Type, Value, false, Category); }
-FString D(McpRecipeSteps::FWriter &W, const TCHAR *Fn, const FString &A, const FString &B) { return W.Op(Fn, A, B); }
-FString Mul(McpRecipeSteps::FWriter &W, const FString &A, const FString &B) { return D(W, TEXT("Multiply_DoubleDouble"), A, B); }
-FString Add(McpRecipeSteps::FWriter &W, const FString &A, const FString &B) { return D(W, TEXT("Add_DoubleDouble"), A, B); }
-FString Sub(McpRecipeSteps::FWriter &W, const FString &A, const FString &B) { return D(W, TEXT("Subtract_DoubleDouble"), A, B); }
-FString Div(McpRecipeSteps::FWriter &W, const FString &A, const FString &B) { return D(W, TEXT("Divide_DoubleDouble"), A, B); }
-FString Clamp(McpRecipeSteps::FWriter &W, const FString &V, const FString &Min, const FString &Max) {
-  return W.Pure(TEXT("FClamp"), McpRecipeSteps::MathLib, {{TEXT("Value"), V}, {TEXT("Min"), Min}, {TEXT("Max"), Max}});
-}
-FString Part(McpRecipeSteps::FWriter &W, const FString &Vector, const TCHAR *Axis) { return W.Pure(TEXT("BreakVector"), McpRecipeSteps::MathLib, {{TEXT("InVec"), Vector}}, Axis); }
-FString Atan2(McpRecipeSteps::FWriter &W, const FString &From, const FString &To) {
-  return W.Pure(TEXT("DegAtan2"), McpRecipeSteps::MathLib, {{TEXT("Y"), Sub(W, Part(W, To, TEXT("Y")), Part(W, From, TEXT("Y")))}, {TEXT("X"), Sub(W, Part(W, To, TEXT("X")), Part(W, From, TEXT("X")))}});
-}
-FString Sin(McpRecipeSteps::FWriter &W, const FString &A) { return W.Pure(TEXT("Sin"), McpRecipeSteps::MathLib, {{TEXT("A"), A}}); }
-FString Yawed(McpRecipeSteps::FWriter &W, const FString &Yaw) { return W.Pure(TEXT("MakeRotator"), McpRecipeSteps::MathLib, {{TEXT("Yaw"), Yaw}}); }
-FString Distance(McpRecipeSteps::FWriter &W, const FString &A, const FString &B) { return W.Pure(TEXT("Vector_Distance"), McpRecipeSteps::MathLib, {{TEXT("V1"), A}, {TEXT("V2"), B}}); }
-FString Location(McpRecipeSteps::FWriter &W) { return W.Pure(TEXT("K2_GetActorLocation"), McpRecipeSteps::ActorClass, {}); }
-FString IntEq(McpRecipeSteps::FWriter &W, const FString &A, const TCHAR *B) { return W.Op(TEXT("EqualEqual_IntInt"), A, B); }
-// The index pin of a ForEach whose element pin is Element.
-FString IndexOf(const FString &Element) { return Element.Replace(TEXT("Array Element"), TEXT("Array Index")); }
-} // namespace
 
-McpRecipeSteps::FSteps PoseFunction() {
-  using namespace McpRecipeSteps;
+FSteps PoseFunction() {
   FWriter W(TEXT("sp"), TEXT("$fsp.then"));
   const FString Count = W.Pure(TEXT("Array_Length"), ArrayLib, {{TEXT("TargetArray"), W.Get(Vars::Route)}});
   const FString Stands = W.If(W.Op(TEXT("GreaterEqual_IntInt"), Count, TEXT("2")));
@@ -95,8 +69,7 @@ McpRecipeSteps::FSteps PoseFunction() {
   return W.S;
 }
 
-McpRecipeSteps::FSteps SeeFunction() {
-  using namespace McpRecipeSteps;
+FSteps SeeFunction() {
   FWriter W(TEXT("sv"), TEXT("$fsv.then"));
   W.Set(Vars::Seen, TEXT("0.0"));
   const FString Watched = TEXT("StealthWatched");
@@ -133,7 +106,14 @@ McpRecipeSteps::FSteps SeeFunction() {
   const FString Hit = W.Call(TEXT("LineTraceSingle"), SystemLib, {{TEXT("Start"), Eye}, {TEXT("End"), To}, {TEXT("TraceChannel"), TEXT("TraceTypeQuery1")}, {TEXT("bIgnoreSelf"), TEXT("true")}});
   const FString Clear = W.If(FWriter::PinOf(Hit, TEXT("ReturnValue")));
   W.Set(Vars::Seen, TEXT("0.0"));
-  W.Open.Add(Clear);
+  const TArray<FString> Hidden = W.Open;
+  // In the clear: times the light the target stands in.
+  W.Open = {Clear};
+  const FString Lightless = W.If(W.Get(Vars::LightAware));
+  W.Call(TEXT("StealthLight"), FString(), {{TEXT("At"), To}});
+  W.Set(Vars::Seen, Mul(W, W.Get(Vars::Seen), W.Get(Vars::Lit)));
+  W.Open.Append(Hidden);
+  W.Open.Add(Lightless);
   const FString Unseen = W.If(W.Op(TEXT("Greater_DoubleDouble"), W.Get(Vars::Seen), TEXT("0.0")));
   W.Set(Vars::LastKnown, To);
   W.Open.Append({Skip, Unseen});
@@ -141,13 +121,19 @@ McpRecipeSteps::FSteps SeeFunction() {
   return W.S;
 }
 
-McpRecipeSteps::FSteps StepFunction() {
-  using namespace McpRecipeSteps;
+FSteps StepFunction() {
   FWriter W(TEXT("ss"), TEXT("$fss.then"));
   const FString Seen = TEXT("$fss.Seen");
   W.Set(TEXT("StealthWas"), W.Get(Vars::State));
-  const FString Unseen = W.If(W.Op(TEXT("Greater_DoubleDouble"), Seen, TEXT("0.0")));
+  const FString Heard = TEXT("$fss.Heard");
+  const FString Unseen = W.If(Or(W, W.Op(TEXT("Greater_DoubleDouble"), Seen, TEXT("0.0")), W.Op(TEXT("Greater_DoubleDouble"), Heard, TEXT("0.0"))));
+  const FString Unlooked = W.If(W.Op(TEXT("Greater_DoubleDouble"), Seen, TEXT("0.0")));
   W.Set(Vars::Alertness, W.Op(TEXT("FMin"), W.Get(Vars::AlertAt), Add(W, W.Get(Vars::Alertness), Mul(W, Mul(W, W.Get(Vars::Gain), Seen), Num(StepSeconds)))));
+  W.Open.Add(Unlooked);
+  // Sound raises it too, but never past the cap.
+  const FString Unheard = W.If(And(W, W.Op(TEXT("Greater_DoubleDouble"), Heard, TEXT("0.0")), W.Op(TEXT("Less_DoubleDouble"), W.Get(Vars::Alertness), W.Get(Vars::HearCap))));
+  W.Set(Vars::Alertness, W.Op(TEXT("FMin"), W.Get(Vars::HearCap), Add(W, W.Get(Vars::Alertness), Mul(W, Mul(W, W.Get(Vars::HearGain), Heard), Num(StepSeconds)))));
+  W.Open.Add(Unheard);
   W.Set(Vars::Unseen, TEXT("0"));
   const TArray<FString> Rose = W.Open;
   W.Open = {Unseen};
@@ -179,10 +165,10 @@ McpRecipeSteps::FSteps StepFunction() {
 }
 
 TArray<TSharedPtr<FJsonValue>> EventGraph() {
-  using namespace McpRecipeSteps;
   FWriter W(TEXT("sg"), TEXT("$sbBegin.then"));
   W.Set(Vars::Base, Location(W));
   W.Set(Vars::BaseYaw, W.Pure(TEXT("BreakRotator"), MathLib, {{TEXT("InRot"), W.Pure(TEXT("K2_GetActorRotation"), ActorClass, {})}}, TEXT("Yaw")));
+  W.Call(TEXT("StealthGatherLights"), FString(), {});
   const FString Timer = W.Call(TEXT("K2_SetTimerDelegate"), SystemLib, {{TEXT("Time"), Num(StepSeconds)}, {TEXT("bLooping"), TEXT("true")}});
   const TSharedPtr<FJsonObject> Tick = W.S.Node(TEXT("sgTick"), TEXT("CreateDelegate"), TEXT("K2_SetTimerDelegate"), SystemLib);
   Tick->SetStringField(TEXT("pinName"), TEXT("Delegate"));
@@ -197,66 +183,15 @@ TArray<TSharedPtr<FJsonValue>> EventGraph() {
   W.Open = {Aware};
   W.Call(TEXT("K2_SetActorRotation"), ActorClass, {{TEXT("NewRotation"), Yawed(W, Atan2(W, Location(W), W.Get(Vars::LastKnown)))}, {TEXT("bTeleportPhysics"), TEXT("true")}});
   W.Open.Append(Patrolled);
+  // The lights again once a second (ten ticks), for lights turned on, off or moved.
+  W.Set(Vars::LightsAge, W.Op(TEXT("Add_IntInt"), W.Get(Vars::LightsAge), TEXT("1")));
+  const FString Fresh = W.If(W.Op(TEXT("GreaterEqual_IntInt"), W.Get(Vars::LightsAge), TEXT("10")));
+  W.Call(TEXT("StealthGatherLights"), FString(), {});
+  W.Set(Vars::LightsAge, TEXT("0"));
+  W.Open.Add(Fresh);
   W.Call(TEXT("StealthSee"), FString(), {});
-  W.Call(TEXT("StealthStep"), FString(), {{TEXT("Seen"), W.Get(Vars::Seen)}});
+  W.Call(TEXT("StealthHearing"), FString(), {});
+  W.Call(TEXT("StealthStep"), FString(), {{TEXT("Seen"), W.Get(Vars::Seen)}, {TEXT("Heard"), W.Get(Vars::Heard)}});
   return W.S.Out;
 }
-
-namespace {
-TArray<TSharedPtr<FJsonValue>> Variables(const FSpec &S) {
-  using namespace McpRecipeSteps;
-  TArray<TSharedPtr<FJsonValue>> Out;
-  for (const TPair<const TCHAR *, double> &Each : TArray<TPair<const TCHAR *, double>>{
-           {Vars::EyeHeight, S.EyeHeight}, {Vars::Near, S.Near}, {Vars::Far, S.Far}, {Vars::Focus, S.Focus}, {Vars::Peripheral, S.Peripheral},
-           {Vars::PeripheralFactor, S.PeripheralFactor}, {Vars::CrouchFactor, S.CrouchFactor}, {Vars::Gain, S.Gain}, {Vars::Decay, S.Decay},
-           {Vars::SuspiciousAt, S.SuspiciousAt}, {Vars::AlertAt, S.AlertAt}, {Vars::CalmAt, S.CalmAt}, {Vars::Speed, S.Speed}, {Vars::Wait, S.Wait},
-           {Vars::ScanAngle, S.ScanAngle}, {Vars::ScanPeriod, S.ScanPeriod}, {Vars::Phase, S.Phase}, {Vars::GroundOffset, S.GroundOffset}}) {
-    Out.Add(Tunable(Each.Key, TEXT("Double"), Num(Each.Value)));
-  }
-  Out.Add(Tunable(Vars::ForgetSteps, TEXT("Int"), FString::FromInt(S.ForgetSteps())));
-  Out.Add(Tunable(Vars::Target, TEXT("Object:/Script/Engine.Actor"), FString()));
-  Out.Add(List<FVector>(Vars::Route, TEXT("Vector"), S.Route, Category, [](const FVector &P) -> TSharedPtr<FJsonValue> {
-    const TSharedPtr<FJsonObject> V = MakeShared<FJsonObject>();
-    V->SetNumberField(TEXT("x"), P.X);
-    V->SetNumberField(TEXT("y"), P.Y);
-    V->SetNumberField(TEXT("z"), P.Z);
-    return MakeShared<FJsonValueObject>(V);
-  }));
-  for (const TCHAR *Name : {Vars::Time, Vars::Alertness, Vars::Seen, Vars::BaseYaw, Vars::Cycle, Vars::Into, Vars::Yaw}) {
-    Out.Add(State(Name, TEXT("Double")));
-  }
-  for (const TCHAR *Name : {Vars::Unseen, Vars::State, TEXT("StealthWas")}) {
-    Out.Add(State(Name, TEXT("Int")));
-  }
-  for (const TCHAR *Name : {Vars::Changed, Vars::Found}) {
-    Out.Add(State(Name, TEXT("Bool")));
-  }
-  for (const TCHAR *Name : {Vars::LastKnown, Vars::Base, Vars::At}) {
-    Out.Add(State(Name, TEXT("Vector")));
-  }
-  Out.Add(State(TEXT("StealthWatched"), TEXT("Object:/Script/Engine.Actor")));
-  return Out;
-}
-} // namespace
-
-TSharedPtr<FJsonObject> Recipe(const FSpec &Spec) {
-  using namespace McpRecipeSteps;
-  const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
-  Out->SetStringField(TEXT("description"), TEXT("Stealth guard: a patrol, a sight cone with range and posture, and alertness with states."));
-  Out->SetStringField(TEXT("tag"), TEXT("StealthGuard"));
-  Out->SetArrayField(TEXT("variables"), Variables(Spec));
-  const TSharedPtr<FJsonObject> Changed = MakeShared<FJsonObject>();
-  Changed->SetStringField(TEXT("name"), TEXT("OnStealthStateChanged"));
-  Changed->SetArrayField(TEXT("parameters"), {Pin(TEXT("State"), TEXT("Int")), Pin(TEXT("Alertness"), TEXT("Double"))});
-  Out->SetArrayField(TEXT("dispatchers"), {MakeShared<FJsonValueObject>(Changed)});
-  Out->SetArrayField(TEXT("functions"), {Function(TEXT("fsp"), TEXT("StealthPose"), {}, {}, false, PoseFunction()),
-                                         Function(TEXT("fsv"), TEXT("StealthSee"), {}, {}, false, SeeFunction()),
-                                         Function(TEXT("fss"), TEXT("StealthStep"), {Pin(TEXT("Seen"), TEXT("Double"))}, {}, false, StepFunction())});
-  const TSharedPtr<FJsonObject> Hook = MakeShared<FJsonObject>();
-  Hook->SetStringField(TEXT("id"), TEXT("sbBegin"));
-  Hook->SetStringField(TEXT("event"), TEXT("BeginPlay"));
-  Out->SetArrayField(TEXT("hooks"), {MakeShared<FJsonValueObject>(Hook)});
-  Out->SetArrayField(TEXT("eventGraph"), EventGraph());
-  return Out;
-}
-} // namespace McpStealth
+} // namespace McpStealth::Graph
