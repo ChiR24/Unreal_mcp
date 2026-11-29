@@ -103,7 +103,8 @@ bool HandleMine(UEngineWireSubsystem& Subsystem, const FString& RequestId, const
     // cancel ends it between runs and capabilities with nothing written.
     Options.Stop = MakeShared<std::atomic<bool>>(false);
     Subsystem.RegisterAutomationRequestCancellation(RequestId, [Stop = Options.Stop]() { Stop->store(true); });
-    AsyncTask(ENamedThreads::AnyBackgroundThreadNormalTask, [Weak, RequestId, Socket, Options, bDryRun]() {
+    // A thread of its own: the mine can take an hour, and a task-graph worker held that long is one the editor lacks.
+    Async(EAsyncExecution::Thread, [Weak, RequestId, Socket, Options, bDryRun]() {
         TMap<FString, TArray<FContract>> Mined;
         FMineReport Report;
         MineTraces(Options, Mined, Report);

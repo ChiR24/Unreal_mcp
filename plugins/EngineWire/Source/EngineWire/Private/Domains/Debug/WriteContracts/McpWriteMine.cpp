@@ -159,7 +159,7 @@ void MineTraces(const FMineOptions& Options, TMap<FString, TArray<FContract>>& O
     Mined.SetNum(Work.Num());
     ParallelFor(Work.Num(), [&Work, &Mined, &Options, &Stopped](int32 Index) {
         if (!Stopped()) MineCapability(Work[Index]->Value, Options, Mined[Index]);
-    });
+    }, EParallelForFlags::BackgroundPriority); // the editor's own work comes first
     if (Stopped()) return;
     for (int32 Index = 0; Index < Work.Num(); ++Index)
     {

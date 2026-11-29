@@ -44,7 +44,7 @@ int32 FMcpNativeTransport::QueueNotificationEventWrites(
 		}
 		++QueuedCount;
 
-		Async(EAsyncExecution::ThreadPool,
+		RunOnIO(
 			[this, Stream, NotificationJson]()
 		{
 			if (bStopping.load() || !Stream.IsValid() ||

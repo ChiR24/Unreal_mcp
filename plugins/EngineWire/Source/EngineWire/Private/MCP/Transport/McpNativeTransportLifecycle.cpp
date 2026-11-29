@@ -6,6 +6,7 @@
 #include "MCP/Gateway/Search/Dense/McpDenseSearch.h"
 #include "MCP/RemoteAccess/McpRemoteConfig.h"
 #include "MCP/RemoteAccess/McpRemoteDoor.h"
+#include "Misc/QueuedThreadPool.h"
 
 DEFINE_LOG_CATEGORY(LogMcpNativeTransport);
 
@@ -117,6 +118,21 @@ bool FMcpNativeTransport::Start(int32 Port, const FString& PluginDir, bool bLoad
 	BindCompleteEvent = FPlatformProcess::GetSynchEventFromPool(false);
 	bStopping.store(false);
 	bBindSuccess.store(false);
+
+	{
+		// One thread per connection the server admits, and a few more for the writes that answer them.
+		FQueuedThreadPool* Pool = FQueuedThreadPool::Allocate();
+		if (Pool->Create(MaxConcurrentConnections + 4, 1024 * 1024, TPri_Normal, TEXT("McpNativeIO")))
+		{
+			FScopeLock Lock(&IOPoolMutex);
+			IOPool = Pool;
+		}
+		else
+		{
+			delete Pool;
+			UE_LOG(LogMcpNativeTransport, Warning, TEXT("No threads of its own for the MCP server; it shares the engine's worker pool"));
+		}
+	}
 
 	Thread = FRunnableThread::Create(this, TEXT("McpNativeHTTPServer"), 0, TPri_Normal);
 	if (!Thread)
@@ -319,5 +335,28 @@ void FMcpNativeTransport::Shutdown()
 
 	ListenSocket = nullptr;
 
+	// Last: every handler and write has drained above. A write queued after this runs on the shared pool.
+	FQueuedThreadPool* Pool = nullptr;
+	{
+		FScopeLock Lock(&IOPoolMutex);
+		Swap(Pool, IOPool);
+	}
+	if (Pool)
+	{
+		Pool->Destroy();
+		delete Pool;
+	}
+
 	UE_LOG(LogMcpNativeTransport, Log, TEXT("Native MCP server stopped"));
+}
+
+void FMcpNativeTransport::RunOnIO(TUniqueFunction<void()> Work)
+{
+	FScopeLock Lock(&IOPoolMutex);
+	if (IOPool)
+	{
+		AsyncPool(*IOPool, MoveTemp(Work));
+		return;
+	}
+	Async(EAsyncExecution::ThreadPool, MoveTemp(Work));
 }
