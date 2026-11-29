@@ -14,7 +14,6 @@ namespace McpPlacement {
 namespace {
 constexpr int32 MostItems = 24;    // compile_interior's
 constexpr double AtWall = 5.0;     // cm off a wall that is set against it
-constexpr double PulledUp = 30.0;  // cm at most between a piece's front and the larger piece it is pulled up to
 constexpr double SideBySide = 30.0;
 constexpr double LooksAcross = 600.0;
 
@@ -22,7 +21,7 @@ struct FOne {
   const AActor *Actor = nullptr;
   FBox World;                         // its drawn box
   FVector Center, Forward;            // its footprint's middle and its front (+X), flat
-  double HalfDepth = 0.0, Area = 0.0; // along its front; its footprint
+  double HalfDepth = 0.0, Area = 0.0, Top = 0.0; // along its front; its footprint; its height off the floor
 };
 
 // The gaps between two boxes along x and along y, summed: compile_interior's near.
@@ -49,6 +48,7 @@ TSharedPtr<FJsonObject> WalkFixCall(const TArray<const AActor *> &Pieces, const 
     One.Forward = Frame.GetUnitAxis(EAxis::X).GetSafeNormal2D();
     One.HalfDepth = Local.GetExtent().X;
     One.Area = 4.0 * Local.GetExtent().X * Local.GetExtent().Y;
+    One.Top = Local.GetSize().Z;
     Box += One.World;
   }
   if (!Box.IsValid) return nullptr;
@@ -78,11 +78,11 @@ TSharedPtr<FJsonObject> WalkFixCall(const TArray<const AActor *> &Pieces, const 
     Looks.Add(World->LineTraceSingleByChannel(Hit, One.Center, To, ECC_Visibility, Query) ? Ones.IndexOfByPredicate([&](const FOne &Other) { return Other.Actor == Hit.GetActor(); }) : INDEX_NONE);
     Off.Add(Hit.Distance - One.HalfDepth);
   }
-  // Pulled up: two set front to front a step or less apart (a chair at a desk), the smaller walked to at a side, as the
-  // walk check judges them. The larger is not asked to face it back, since its own front is then walked to beside it.
-  const auto Close = [&](int32 I) { return Looks[I] != INDEX_NONE && Off[I] <= PulledUp; };
+  // Pulled up (IsPulledUp): walked to at a side, as the walk check judges it. The piece it is pulled up to is not
+  // asked to face it back, since its own front is then walked to beside it.
+  const auto Close = [&](int32 I) { return Looks[I] != INDEX_NONE && Off[I] <= PulledUpGap; };
   TArray<bool> Side;
-  for (int32 I = 0; I < Ones.Num(); ++I) Side.Add(Close(I) && Close(Looks[I]) && Looks[Looks[I]] == I && Ones[I].Area < Ones[Looks[I]].Area);
+  for (int32 I = 0; I < Ones.Num(); ++I) Side.Add(Looks[I] != INDEX_NONE && IsPulledUp(Off[I], Ones[I].Area, Ones[Looks[I]].Area, Ones[Looks[I]].Top));
   TArray<FString> Relations;
   TSet<TPair<int32, int32>> Paired;
   for (int32 I = 0; I < Ones.Num(); ++I) {

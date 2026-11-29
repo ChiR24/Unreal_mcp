@@ -3,7 +3,7 @@
 // with actors. Laid so a plant is boxed into a corner by two shelves, one set facing the other, the reply names both as cut off from the
 // door on the level's nav agent and points to compile_interior; laid along the walls with room to pass, nothing is cut
 // off; shelves moved in front of a plant left standing name the plant, with the compile_interior call that lays all three;
-// walkCheck false leaves the check out; a chair pulled up to a desk is reached at its side; a short wall end beside
+// walkCheck false leaves the check out; a chair pulled up to a desk, at its front or its long side, is reached at its side, and one set facing a tall shelf is not; a short wall end beside
 // them, taller than any piece, is not asked; the fixCall keeps the layout's wall place and relations, and
 // run as given it lays all three walked to with its door read from the walls; a shelf flush to a wall with its front
 // along it is reached as compile_interior judges it. Each piece is judged at its
@@ -22,10 +22,10 @@ const room = [
   box('Floor', 250, 200, -50, 7, 6, 1),
   box('WallN', 250, 410, 125, 5.4, 0.2, 2.5), box('WallW', -10, 200, 125, 0.2, 4, 2.5), box('WallE', 510, 200, 125, 0.2, 4, 2.5),
   box('WallS1', 95, -10, 125, 2.1, 0.2, 2.5), box('WallS2', 420, -10, 125, 2.0, 0.2, 2.5),
-  box('Plant', 250, -300, 40, 0.6, 0.6, 0.8), box('ShelfA', 400, -300, 40, 0.85, 0.4, 0.8), box('ShelfB', 550, -300, 40, 0.4, 1.2, 0.8),
+  box('Plant', 250, -300, 40, 0.6, 0.6, 0.8), box('ShelfA', 400, -300, 40, 0.85, 0.4, 0.8), box('ShelfB', 550, -300, 90, 0.4, 1.2, 1.8),
   box('Desk', 700, -300, 40, 0.6, 1.2, 0.8), box('Chair', 850, -300, 40, 0.5, 0.5, 0.8),
 ];
-const at = (name, x, y, yaw = 0) => ({ actorName: n(name), location: [O + x, O + y, 40], rotation: [0, yaw, 0] });
+const at = (name, x, y, yaw = 0) => ({ actorName: n(name), location: [O + x, O + y, name === 'ShelfB' ? 90 : 40], rotation: [0, yaw, 0] }); // ShelfB is a tall shelf, the rest 80 cm
 
 const testCases = [
   { scenario: 'Setup: the room and three boxes outside it', toolName: 'control_actor', arguments: { action: 'spawn', spawnKind: 'batch', actors: room, report: 'failures' }, expected: 'success' },
@@ -76,6 +76,14 @@ const testCases = [
   { scenario: 'WALK: a chair pulled up to a desk, front to front, is walked to at its side', toolName: 'control_actor', arguments: { action: 'set_transform', actors: [at('Desk', 200, 200), at('Chair', 265, 200, 180)] }, expected: 'success', timeoutMs: 60000, assertions: [
     { path: 'structuredContent.result.walk.checked', equals: 2, label: 'desk and chair walked to' },
     { path: 'structuredContent.result.walk.cutOff', length: 0, label: 'neither cut off' },
+  ] },
+  { scenario: 'WALK: a chair pulled up to the long side of a desk is walked to at its side', toolName: 'control_actor', arguments: { action: 'set_transform', actors: [at('Desk', 200, 200), at('Chair', 200, 295, 270)] }, expected: 'success', timeoutMs: 60000, assertions: [
+    { path: 'structuredContent.result.walk.checked', equals: 2, label: 'desk and chair walked to' },
+    { path: 'structuredContent.result.walk.cutOff', length: 0, label: 'neither cut off' },
+  ] },
+  { scenario: 'WALK: the chair set as close facing the tall shelf is judged at its front, and cut off', toolName: 'control_actor', arguments: { action: 'set_transform', actors: [at('Desk', 200, 100), at('ShelfB', 450, 200, 180), at('Chair', 405, 200, 0)] }, expected: 'success', timeoutMs: 60000, assertions: [
+    { path: 'structuredContent.result.walk.cutOff', includes: n('Chair'), label: 'the chair cut off' },
+    { path: `structuredContent.result.walk.cutOffWhy.${n('Chair')}`, equals: `${n('ShelfB')} stands at its front`, label: 'the shelf at its front' },
   ] },
   { scenario: 'Setup: a short wall end beside the desk, narrower than it but taller', toolName: 'control_actor', arguments: { action: 'spawn', spawnKind: 'batch', actors: [box('Stub', 200, 110, 125, 0.8, 0.2, 2.5)], report: 'failures' }, expected: 'success' },
   { scenario: 'WALK: the wall end is no piece to walk to', toolName: 'control_actor', arguments: { action: 'set_transform', actors: [at('Desk', 200, 200), at('Chair', 265, 200, 180)] }, expected: 'success', timeoutMs: 60000, assertions: [

@@ -81,7 +81,7 @@ FString WalkCheck(const TArray<AActor *> &Moved, const TSharedPtr<FJsonObject> &
   TArray<double> Areas;
   TArray<FString> Blocker; // what stands at each one's front
   TArray<FVector2D> Centers, Halves; // each one's footprint, turned by its yaw
-  TArray<double> Yaws, Floors;
+  TArray<double> Yaws, Floors, Tops, Gaps;
   const double Step = Agent.Radius + Agent.CellSize + 10.0;
   const FVector Near(Agent.Radius + 10.0, Agent.Radius + 10.0, 150.0);
   const FBox Among = Box.ExpandBy(FVector(Step, Step, 0.0));
@@ -112,35 +112,36 @@ FString WalkCheck(const TArray<AActor *> &Moved, const TSharedPtr<FJsonObject> &
     Halves.Add(FVector2D(H));
     Yaws.Add(FMath::DegreesToRadians(A->GetActorRotation().Yaw));
     Floors.Add(Own.Min.Z);
+    Tops.Add(Own.GetSize().Z);
     TArray<FVector> &Mine = Points.AddDefaulted_GetRef();
     TArray<bool> &Clear = Open.AddDefaulted_GetRef();
     const AActor *Ahead = nullptr;
+    double AheadGap = Step;
     for (const FVector &Dir : {FVector(1, 0, 0), FVector(-1, 0, 0), FVector(0, 1, 0), FVector(0, -1, 0)}) {
       const double Half = FMath::Abs(Dir.X) * H.X + FMath::Abs(Dir.Y) * H.Y;
       FVector Edge = Frame.TransformPosition(FVector(C.X, C.Y, 0.0) + Dir * Half), At = Frame.TransformPosition(FVector(C.X, C.Y, 0.0) + Dir * (Half + Step));
       Edge.Z = At.Z = Own.Min.Z + 40.0;
       FHitResult Hit;
       const bool bHit = World->LineTraceSingleByChannel(Hit, Edge, At, ECC_Visibility, Query);
-      if (bHit && Dir.X > 0.0) Ahead = Hit.GetActor();
+      if (bHit && Dir.X > 0.0) Ahead = Hit.GetActor(), AheadGap = Hit.Distance;
       if (bHit && Dir.X > 0.0) Blocker.Add(Hit.GetActor() ? Hit.GetActor()->GetActorLabel() : TEXT("the level"));
       Mine.Add(At);
       Clear.Add(!bHit);
     }
     Facing.Add(Ahead);
+    Gaps.Add(AheadGap);
     if (Blocker.Num() < Asked.Num()) Blocker.Add(FString());
   }
-  // Front to front (each one's front meets the other, as a chair pulled up to a desk): the smaller is walked to at a
-  // side, the other through it. Geometry alone cannot tell a chair at a table's side from a piece set facing a wall
-  // of shelves, so only this pair is excused; compile_interior takes access: side for the rest.
+  // Pulled up (IsPulledUp: a chair at a table's side or end): walked to at a side. The piece it is pulled up to, when
+  // its own front meets the chair (a chair at a desk), is walked to through it. compile_interior takes access: side.
   TArray<int32> Through, Pulled;
   Through.Init(INDEX_NONE, Asked.Num());
   Pulled.Init(0, Asked.Num());
   for (int32 I = 0; I < Asked.Num(); ++I) {
     const int32 J = Asked.IndexOfByKey(Facing[I]);
-    if (J == INDEX_NONE || J == I || Facing[J] != Asked[I]) continue;
-    const bool bSmaller = Areas[I] < Areas[J] || (Areas[I] == Areas[J] && I < J);
-    Pulled[I] = bSmaller ? 1 : 0;
-    Through[I] = bSmaller ? INDEX_NONE : J;
+    if (J == INDEX_NONE || J == I || !IsPulledUp(Gaps[I], Areas[I], Areas[J], Tops[J])) continue;
+    Pulled[I] = 1;
+    if (Facing[J] == Asked[I]) Through[J] = I;
   }
   const auto Reached = [&](int32 I, const TSet<uint64> &Polys) {
     const int32 K = Through[I] != INDEX_NONE ? Through[I] : I;
@@ -175,7 +176,7 @@ FString WalkCheck(const TArray<AActor *> &Moved, const TSharedPtr<FJsonObject> &
       }
     }
   }
-  Walk->SetStringField(TEXT("judged"), TEXT("each floor piece moved or among the moved ones, at its front (+X side); two front to front (a chair at a desk) at a side of the smaller"));
+  Walk->SetStringField(TEXT("judged"), TEXT("each floor piece moved or among the moved ones, at its front (+X side); one pulled up to a larger piece no taller than a table, its front within 30 cm (a chair at a table), at a side"));
   const int32 Checked = Asked.Num();
   Walk->SetNumberField(TEXT("checked"), Checked);
   Walk->SetNumberField(TEXT("reached"), Checked - Cut.Num());
@@ -200,7 +201,7 @@ FString WalkCheck(const TArray<AActor *> &Moved, const TSharedPtr<FJsonObject> &
   const TSharedPtr<FJsonObject> Call = WalkFixCall(Asked, Moved);
   if (Call) {
     Walk->SetObjectField(TEXT("fixCall"), Call);
-    Walk->SetStringField(TEXT("fix"), TEXT("Run fixCall as it is: build_environment.compile_interior on the room these pieces stand in (its doors read from the gaps in its walls) moves these same actors so every one is walked to at its front on this nav agent, and proves it. It keeps what this layout holds: the pieces at a wall stay at a wall, of two set front to front (a chair at a desk) the smaller faces the other and is walked to at its side, pieces side by side stay near, a piece facing another keeps facing it."));
+    Walk->SetStringField(TEXT("fix"), TEXT("Run fixCall as it is: build_environment.compile_interior on the room these pieces stand in (its doors read from the gaps in its walls) moves these same actors so every one is walked to at its front on this nav agent, and proves it. It keeps what this layout holds: the pieces at a wall stay at a wall, a piece pulled up to a table keeps facing it and is walked to at its side, pieces side by side stay near, a piece facing another keeps facing it."));
   }
   return FString::Printf(TEXT("%d of the %d pieces on the floor round this move cannot be walked up to at their front (+X side) by the level's nav agent (%.0f cm radius): %s. %s"), Cut.Num(), Checked, Agent.Radius, *FString::Join(Cut, TEXT(", ")),
                          Call ? TEXT("Run walk.fixCall as it is: it lays these pieces again in their room with every one walked to and what this layout holds kept, and proves it.") : TEXT("build_environment.compile_interior lays a room's pieces with every one walked to, and proves it."));
