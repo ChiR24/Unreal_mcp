@@ -38,7 +38,24 @@ struct FSpec {
   double Hold = 3.0;        // seconds in cover before choosing again
   double HoldJitter = 1.0;  // random deviation of the hold (and of the first wait), so the squad does not choose at once
   double Accept = 50;       // MoveTo's acceptable radius
+  // The squad's planner (McpTacticsPlan.h) and the advance query it sends a bounding soldier with.
+  bool bPlan = true;
+  int32 Overwatch = 1;      // squadmates in cover suppressing the threat while one advances
+  int32 MaxBounders = 1;    // soldiers advancing at once
+  double Engage = 1500;     // a soldier farther than this from the threat advances
+  double BoundMove = 600;   // farthest straight-line move of one advance (the advance query's reach)
+  double BoundMin = 300;    // and its least: an advance gains ground
+  double AdvanceCone = 0.5; // cosine: an advance heads within 60 degrees of the line to the threat (2D)
+  double AdvanceWeight = 1; // the advance query's pull toward the threat
+  double PlanPeriod = 1;    // seconds between the leader's plans
+  bool bAdvanceQuery = false; // this spec describes the advance query (AdvanceSpec)
 };
+// The advance query's spec: the cover query's, from minBoundMove to boundMove away and toward the threat (within the
+// advance cone), with a score for closing on the threat.
+FSpec AdvanceSpec(const FSpec &Spec);
+// A soldier this near its cover (2D, cm) beyond acceptRadius has reached it: MoveTo stops within the radius plus the
+// agent's own.
+inline constexpr double ArriveSlack = 100;
 
 // One grid point as the tests see it.
 struct FRaw {
@@ -48,6 +65,7 @@ struct FRaw {
   float Move = 0;            // straight-line distance from the soldier
   float Threat = 0;          // from the threat
   float Dot = 0;             // threat's facing against the line to the point, in 2D
+  float Forward = 0;         // the line from the soldier to the point against the line from it to the threat, in 2D
   TArray<float> Claims;      // distance to each squadmate's claim
 };
 
@@ -87,12 +105,12 @@ bool ReadSpec(const TSharedPtr<FJsonObject> &Payload, FSpec &Out, FString &OutWh
 
 // The assets a compile writes beside the soldier Blueprint, by its path (/Game/AI/BP_Soldier).
 struct FNames {
-  FString Folder, Blackboard, Tree, Query, Threat, Claims;
+  FString Folder, Blackboard, Tree, Query, Advance, Threat, Claims;
 };
 FNames NamesFor(const UBlueprint &Soldier);
 
-// The query asset written for Spec (its options and tests replaced), and the spec read back from one; false when the
-// asset is not one this compile wrote.
+// The query asset written for Spec (its options and tests replaced; the advance query for an AdvanceSpec), and the
+// spec read back from one (bAdvanceQuery set for an advance query); false when the asset is not one this compile wrote.
 void WriteQuery(UEnvQuery &Query, const FSpec &Spec, UClass &ThreatContext, UClass &ClaimsContext);
 bool ReadQuery(const UEnvQuery &Query, FSpec &Out, UClass *&OutThreat, UClass *&OutClaims, FString &OutWhy);
 
@@ -101,6 +119,7 @@ struct FAssets {
   UBlackboardData *Blackboard = nullptr;
   UBehaviorTree *Tree = nullptr;
   UEnvQuery *Query = nullptr;
+  UEnvQuery *Advance = nullptr;
   UBlueprint *Threat = nullptr; // EnvQueryContext Blueprints
   UBlueprint *Claims = nullptr;
   TArray<FString> Created;
@@ -108,14 +127,15 @@ struct FAssets {
 // bCreate false: only loads, and fails on a missing one (the audit).
 bool Assets(const UBlueprint &Soldier, bool bCreate, FAssets &Out, FString &OutWhy, FString &OutCode);
 void WriteBlackboard(UBlackboardData &Blackboard);
-void WriteTree(UBehaviorTree &Tree, UBlackboardData &Blackboard, UEnvQuery &Query, const FSpec &Spec);
-// The tree as this compile writes it (wait, ask the query into the cover key, move there, hold), its hold and accept
-// radius into Out; false with OutWhy when it is not.
-bool ReadTree(const UBehaviorTree &Tree, const UEnvQuery &Query, FSpec &Out, FString &OutWhy);
+void WriteTree(UBehaviorTree &Tree, UBlackboardData &Blackboard, UEnvQuery &Query, UEnvQuery &Advance, const FSpec &Spec);
+// The tree as this compile writes it (a selector on the soldier's TacticsOrder: Cover waits a moment, asks the cover
+// query into the cover key, moves there and holds; Advance the same with the advance query; Suppress turns to the
+// threat and holds; else it holds), its hold, jitter and accept radius into Out; false with OutWhy when it is not.
+bool ReadTree(const UBehaviorTree &Tree, const UEnvQuery &Query, const UEnvQuery &Advance, FSpec &Out, FString &OutWhy);
 
 // The recipes: the soldier runs the tree and puts its threat on the Blackboard; the threat context answers that
 // threat or the player; the claims context answers every other soldier's claimed cover.
-TSharedPtr<FJsonObject> SoldierRecipe(const UBehaviorTree &Tree);
+TSharedPtr<FJsonObject> SoldierRecipe(const UBehaviorTree &Tree, const UClass &Soldier, const FSpec &Spec);
 TSharedPtr<FJsonObject> ThreatRecipe();
 TSharedPtr<FJsonObject> ClaimsRecipe();
 

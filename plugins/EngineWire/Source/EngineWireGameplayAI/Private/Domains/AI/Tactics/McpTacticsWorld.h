@@ -8,11 +8,13 @@
 
 class APawn;
 class UBlackboardData;
+struct FMcpRuleJudge;
 
 namespace McpTactics {
 struct FScene {
   UWorld &World;
   UEnvQuery &Query;
+  UEnvQuery *Advance = nullptr; // the advance query, run by Run with bAdvance
   FSpec Spec;
   AActor *Threat = nullptr;
   TArray<APawn *> Members;
@@ -35,10 +37,17 @@ struct FFound {
   FVector At = FVector::ZeroVector;
   float Score = 0;
 };
-// The compiled query run for Member (the grid alone when bBare); empty when it found nothing.
-TArray<FFound> Run(FScene &Scene, int32 Member, EMode Mode, bool bBare);
+// The compiled query run for Member (the grid alone when bBare, the advance query when bAdvance); empty when it found
+// nothing.
+TArray<FFound> Run(FScene &Scene, int32 Member, EMode Mode, bool bBare, bool bAdvance = false);
 // Member's claimed cover on its Blackboard, or none.
 void Claim(FScene &Scene, int32 Member, const FVector *At);
 // The nav path length from Member to To, or -1 when no full path.
 double PathLength(const FScene &Scene, int32 Member, const FVector &To);
+
+// The planner's tunables as the soldier class holds them, into Out; false when it has no planner variables.
+bool ReadPlanner(const UClass &Class, FSpec &Out);
+// The planner rules on the staged squad (McpTacticsPlanAudit.cpp): planner, orders, recover and overwatch, with
+// States seeded squads; the plan and its counts into Out.
+void JudgePlan(FScene &Scene, const FSpec &Spec, int32 States, FMcpRuleJudge &Judge, FJsonObject &Out);
 } // namespace McpTactics

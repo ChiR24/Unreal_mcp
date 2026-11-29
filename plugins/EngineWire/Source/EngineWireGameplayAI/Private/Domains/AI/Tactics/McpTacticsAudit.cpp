@@ -7,7 +7,9 @@
 // computes them over the same points); cover (each pick hidden from the threat's eye at crouch height); spacing (picks
 // apart by the spacing); reach (a full nav path to each pick); capacity (the squad's best assignment, found exactly,
 // covers every soldier, and the squad's own choices cover as many); gap (the squad's total path within maxGap of the
-// best); restored (probes and threat gone, the level's dirty flag as it was).
+// best); restored (probes and threat gone, the level's dirty flag as it was). The advance query is held to its model
+// the same way (conformance), and the planner by McpTacticsPlanAudit.cpp (planner, orders, recover, overwatch).
+#include "Domains/AI/Tactics/McpTacticsPlanGraphs.h"
 #include "Domains/AI/Tactics/McpTacticsWorld.h"
 #include "Domains/BlueprintGraph/Behaviour/McpBPBehaviour.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
@@ -62,13 +64,37 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Soldier, const TSharedP
   FString Why;
   const bool bQuery = ReadQuery(*A.Query, Spec, ThreatContext, ClaimsContext, Why);
   Judge(TEXT("wiring"), bQuery, Why);
-  Judge(TEXT("wiring"), ReadTree(*A.Tree, *A.Query, Spec, Why), Why);
+  FSpec Advance;
+  UClass *AdvanceThreat = nullptr, *AdvanceClaims = nullptr;
+  const bool bAdvance = ReadQuery(*A.Advance, Advance, AdvanceThreat, AdvanceClaims, Why) && Advance.bAdvanceQuery;
+  Judge(TEXT("wiring"), bAdvance, Why.IsEmpty() ? FString::Printf(TEXT("%s has no threat distance score: it is not the advance query"), *A.Advance->GetName()) : Why);
+  if (bQuery && bAdvance) {
+    Spec.BoundMove = Advance.BoundMove;
+    Spec.BoundMin = Advance.BoundMin;
+    Spec.AdvanceCone = Advance.AdvanceCone;
+    Spec.AdvanceWeight = Advance.AdvanceWeight;
+    const FSpec Shared = AdvanceSpec(Spec);
+    const bool bSame = Shared.GridHalf == Advance.GridHalf && Shared.Space == Advance.Space && Shared.MinThreat == Advance.MinThreat &&
+                       Shared.MaxThreat == Advance.MaxThreat && Shared.Spacing == Advance.Spacing && Shared.CrouchHeight == Advance.CrouchHeight &&
+                       Shared.PeekHeight == Advance.PeekHeight && Shared.ThreatEye == Advance.ThreatEye && Shared.MoveWeight == Advance.MoveWeight &&
+                       Shared.FlankWeight == Advance.FlankWeight && Shared.PeekWeight == Advance.PeekWeight && AdvanceThreat == ThreatContext && AdvanceClaims == ClaimsContext;
+    Judge(TEXT("wiring"), bSame, TEXT("the advance query's shared tests differ from the cover query's"));
+  }
+  Judge(TEXT("wiring"), ReadTree(*A.Tree, *A.Query, *A.Advance, Spec, Why), Why);
+  Judge(TEXT("wiring"), A.Blackboard->GetKeyID(OrderKey) != FBlackboard::InvalidKey, FString::Printf(TEXT("the Blackboard has no %s"), OrderKey));
+  FSpec Planner = Spec;
+  const bool bPlanner = ReadPlanner(*Class, Planner);
+  Judge(TEXT("planner"), bPlanner, TEXT("the soldier has no planner variables: compile_squad_tactics writes them"));
+  Judge(TEXT("planner"), !bPlanner || (FMath::IsNearlyEqual(Planner.CrouchHeight, Spec.CrouchHeight, 1e-3) &&
+                                FMath::IsNearlyEqual(Planner.PeekHeight, Spec.PeekHeight, 1e-3) && FMath::IsNearlyEqual(Planner.ThreatEye, Spec.ThreatEye, 1e-3)),
+        TEXT("the soldier's planner measures at other heights than its cover query"));
   JudgeWiring(Soldier, A, ThreatContext, ClaimsContext, Judge);
   UNavigationSystemV1 *Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(&World);
   Judge(TEXT("navigation"), Nav && Nav->GetDefaultNavDataInstance(FNavigationSystem::DontCreate), TEXT("the level has no nav mesh: add a NavMeshBoundsVolume over the squad's ground"));
   UPackage *Package = World.PersistentLevel ? World.PersistentLevel->GetOutermost() : nullptr;
   const bool bWasDirty = Package && Package->IsDirty();
   FScene Scene(World, *A.Query, Spec);
+  Scene.Advance = bAdvance ? A.Advance : nullptr;
   if (bQuery && !Stage(Scene, *Class, *A.Blackboard, Payload, OutWhy, OutCode)) {
     Unstage(Scene);
     return nullptr;
@@ -102,6 +128,17 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Soldier, const TSharedP
       bSame = Mine && Near(Mine->Score, Engine[I].Score);
     }
     Judge(TEXT("conformance"), bSame, FString::Printf(TEXT("soldier %d: the engine passes %d points, the model %d, or their scores differ"), M, Engine.Num(), Model.Num()));
+    if (Scene.Advance) {
+      const TArray<FScored> Ahead = Evaluate(AdvanceSpec(Spec), Raw, EMode::All);
+      const TArray<FFound> Ran = Run(Scene, M, EMode::All, false, true);
+      bool bAhead = Ahead.Num() == Ran.Num();
+      for (int32 I = 0; bAhead && I < Ran.Num(); ++I) {
+        const int32 At = IndexAt(Grid, Ran[I].At);
+        const FScored *Mine = Ahead.FindByPredicate([At](const FScored &S) { return S.Index == At; });
+        bAhead = Mine && Near(Mine->Score, Ran[I].Score);
+      }
+      Judge(TEXT("conformance"), bAhead, FString::Printf(TEXT("soldier %d: the advance query passes %d points, the model %d, or their scores differ"), M, Ran.Num(), Ahead.Num()));
+    }
     const TArray<FScored> Best = Evaluate(Spec, Raw, EMode::Single);
     const TArray<FFound> Pick = Run(Scene, M, EMode::Single, false);
     const int32 PickAt = Pick.Num() == 1 ? IndexAt(Grid, Pick[0].At) : INDEX_NONE;
@@ -163,6 +200,9 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Soldier, const TSharedP
   if (Picks.Num() == Optimum.Covered && Optimum.Covered > 0) {
     Judge(TEXT("gap"), Gap <= MaxGap + 1e-9, FString::Printf(TEXT("the squad moves %.0f cm to cover where %.0f would do (%.2fx, more than %.2fx)"), Taken, Optimum.Total, Gap, MaxGap));
   }
+  if (bQuery && bPlanner && Scene.Members.Num() > 0) {
+    JudgePlan(Scene, Planner, FMath::Clamp(int32(GetJsonNumberField(Payload, TEXT("planStates"), 200.0)), 0, 2000), Judge, *Out);
+  }
   Judge(TEXT("restored"), Unstage(Scene), TEXT("a probe or the threat was left in the level"));
   if (Package) {
     Package->SetDirtyFlag(bWasDirty);
@@ -177,7 +217,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Soldier, const TSharedP
   Out->SetNumberField(TEXT("gap"), Gap);
   Out->SetBoolField(TEXT("bestProved"), Optimum.bProved);
   Judge.WriteInto(Out, {TEXT("wiring"), TEXT("navigation"), TEXT("grid"), TEXT("conformance"), TEXT("cover"), TEXT("spacing"), TEXT("reach"), TEXT("capacity"),
-                        TEXT("gap"), TEXT("restored")});
+                        TEXT("gap"), TEXT("planner"), TEXT("orders"), TEXT("recover"), TEXT("overwatch"), TEXT("restored")});
   return Out;
 }
 } // namespace McpTactics

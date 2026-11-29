@@ -100,6 +100,9 @@ bool Stage(FScene &Scene, UClass &Soldier, UBlackboardData &Blackboard, const TS
   }
 #if USE_EQS_DEBUGGER
   UEnvQueryManager::NotifyAssetUpdate(&Scene.Query);
+  if (Scene.Advance) {
+    UEnvQueryManager::NotifyAssetUpdate(Scene.Advance);
+  }
 #endif
   return true;
 }
@@ -112,6 +115,9 @@ bool Unstage(FScene &Scene) {
   }
 #if USE_EQS_DEBUGGER
   UEnvQueryManager::NotifyAssetUpdate(&Scene.Query); // drops the bare grid's cached instance
+  if (Scene.Advance) {
+    UEnvQueryManager::NotifyAssetUpdate(Scene.Advance);
+  }
 #endif
   return bGone;
 }
@@ -132,6 +138,7 @@ TArray<FRaw> Raws(const FScene &Scene, int32 Member, const TArray<FVector> &Poin
     R.Move = float(FVector::Distance(P, Querier));
     R.Threat = float(FVector::Distance(P, Threat));
     R.Dot = float(Facing.CosineAngle2D((P - Threat).GetSafeNormal()));
+    R.Forward = float((P - Querier).GetSafeNormal().CosineAngle2D((Threat - Querier).GetSafeNormal()));
     for (const FVector &C : Claims) {
       R.Claims.Add(float(FVector::Distance(P, C)));
     }
@@ -139,13 +146,17 @@ TArray<FRaw> Raws(const FScene &Scene, int32 Member, const TArray<FVector> &Poin
   return Out;
 }
 
-TArray<FFound> Run(FScene &Scene, int32 Member, EMode Mode, bool bBare) {
+TArray<FFound> Run(FScene &Scene, int32 Member, EMode Mode, bool bBare, bool bAdvance) {
   TArray<FFound> Out;
   UEnvQueryManager *Manager = UEnvQueryManager::GetCurrent(&Scene.World);
   if (!Manager) {
     return Out;
   }
-  const FEnvQueryRequest Request(bBare ? Scene.Bare : &Scene.Query, Scene.Members[Member]);
+  UEnvQuery *Query = bBare ? Scene.Bare : bAdvance ? Scene.Advance : &Scene.Query;
+  if (!Query) {
+    return Out;
+  }
+  const FEnvQueryRequest Request(Query, Scene.Members[Member]);
   const TSharedPtr<FEnvQueryResult> Result =
       Manager->RunInstantQuery(Request, Mode == EMode::All ? EEnvQueryRunMode::AllMatching : EEnvQueryRunMode::SingleResult);
   // A SingleResult run that keeps EQS debug data swaps its pick to item 0 and leaves the rest in place.

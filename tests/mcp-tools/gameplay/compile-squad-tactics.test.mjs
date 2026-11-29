@@ -2,8 +2,11 @@
 // manage_ai compile_squad_tactics and audit_squad_tactics: four soldiers in the open and a threat beyond a row of
 // walls. The compiled Behavior Tree, EQS cover query, Blackboard and contexts are proved in the engine: each soldier's
 // query passes the points and scores the model gives, and picks its point; every pick is hidden from the threat, the
-// squad keeps apart, reaches its cover and chooses as close as the best assignment. A retune through every value still
-// proves, a spacing too wide for the walls leaves a soldier without cover, and bad requests are refused.
+// squad keeps apart, reaches its cover and chooses as close as the best assignment. The squad planner (an HTN planner
+// in the soldier's graphs) is held to its model on seeded squads and on the staged one: in the open the squad
+// recovers to cover; behind the walls but far off it bounds forward under overwatch, which the running game shows (one
+// soldier advances while the other stays and suppresses). A retune through every value still proves, a spacing too
+// wide for the walls leaves a soldier without cover, and bad requests are refused.
 // (tests/mcp-tools/gameplay/compile-squad-tactics.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -20,6 +23,8 @@ const O = { x: -90000, y: 0, z: 2000 };
 const at = (dx, dy, dz = 0) => [O.x + dx, O.y + dy, O.z + dz];
 const wall = (i, x, y) => ({ actorName: `MCP_SquadWall${i}_${ts}`, location: { x: O.x + x, y: O.y + y, z: O.z + 60 }, scale: [0.4, 3, 1.2] });
 const SQUAD = [at(-800, -1400), at(-800, -1100), at(-800, 1100), at(-800, 1400)];
+// Behind the middle wall and the left one, each hidden at crouch and seeing the threat standing, both beyond engageDistance.
+const BEHIND = [at(300, 0), at(800, -900), at(850, 900)];
 const THREAT = at(2500, 0);
 const PROVED = [
   { path: 'structuredContent.result.verdict', equals: 'pass', label: 'proved' },
@@ -29,6 +34,11 @@ const PROVED = [
   { path: 'structuredContent.result.proof.rules.spacing.failed', equals: 0, label: 'kept apart' },
   { path: 'structuredContent.result.proof.rules.restored.failed', equals: 0, label: 'the level put back' },
   { path: 'structuredContent.result.proof.covered', equals: 4, label: 'all four in cover' },
+  { path: 'structuredContent.result.proof.rules.planner.failed', equals: 0, label: 'the planner gathers the squad as the model' },
+  { path: 'structuredContent.result.proof.rules.orders.failed', equals: 0, label: 'the planner orders as the HTN model' },
+  { path: 'structuredContent.result.proof.rules.recover.failed', equals: 0, label: 'the seen take cover' },
+  { path: 'structuredContent.result.proof.rules.overwatch.failed', equals: 0, label: 'no advance without overwatch' },
+  { path: 'structuredContent.result.proof.planAgreed', equals: 200, label: 'every seeded squad agrees' },
 ];
 
 const testCases = [
@@ -46,7 +56,9 @@ const testCases = [
   { scenario: 'Setup: build the nav mesh', toolName: 'manage_ai', arguments: { action: 'rebuild_navigation' }, expected: 'success', timeoutMs: 120000 },
   { scenario: 'COMPILE: the squad takes cover, proved', toolName: 'manage_ai', arguments: { action: 'compile_squad_tactics', blueprintPath: SOLDIER, squad: SQUAD, threat: THREAT, threatYaw: 180 }, expected: 'success', timeoutMs: 240000, assertions: [
     ...PROVED,
-    { path: 'structuredContent.result.createdAssets', length: 5, label: 'Blackboard, query, tree and two contexts' },
+    { path: 'structuredContent.result.createdAssets', length: 6, label: 'Blackboard, two queries, tree and two contexts' },
+    { path: 'structuredContent.result.proof.plan.methods.1', equals: 'Recover(0)', label: 'in the open the squad recovers to cover' },
+    { path: 'structuredContent.result.proof.plan.orders.0.order', equals: 'cover', label: 'sent to cover' },
     { path: 'structuredContent.result.proof.rules.capacity.failed', equals: 0, label: 'covers as many as the best' },
     { path: 'structuredContent.result.proof.bestProved', equals: true, label: 'the best assignment searched out' },
     { path: 'structuredContent.result.proof.soldiers', length: 4, label: 'a row per soldier' },
@@ -59,13 +71,21 @@ const testCases = [
     { path: 'structuredContent.result.verdict', equals: 'pass', label: 'pass' },
     { path: 'structuredContent.result.rules.conformance.failed', equals: 0, label: 'the engine query agrees with the model' },
   ] },
+  { scenario: 'AUDIT: behind the walls but far off, the squad bounds forward under overwatch', toolName: 'manage_ai', arguments: { action: 'audit_squad_tactics', blueprintPath: SOLDIER, squad: BEHIND, threat: THREAT, threatYaw: 180, maxGap: 100 }, expected: 'success', timeoutMs: 240000, assertions: [
+    { path: 'structuredContent.result.rules.orders.failed', equals: 0, label: 'the planner orders as the HTN model' },
+    { path: 'structuredContent.result.rules.planner.failed', equals: 0, label: 'gathered as the model' },
+    { path: 'structuredContent.result.rules.overwatch.failed', equals: 0, label: 'overwatch kept' },
+    { path: 'structuredContent.result.plan.methods.1', equals: 'Advance(0)', label: 'the advance taken' },
+    { path: 'structuredContent.result.plan.methods.2', equals: 'Watch(1)', label: 'one watches' },
+    { path: 'structuredContent.result.plan.methods.4', equals: 'Bound(1)', label: 'one bounds' },
+  ] },
   // Kept as a Play test: two placed soldiers in the running game take cover from the player, who starts at the threat.
   { scenario: 'Setup: the player starts at the threat', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Script/Engine.PlayerStart', actorName: `MCP_SquadStart_${ts}`, location: { x: THREAT[0], y: THREAT[1], z: THREAT[2] + 100 }, rotation: { pitch: 0, yaw: 180, roll: 0 }, tags: [TAG] }, expected: 'success' },
   { scenario: 'Setup: place two soldiers', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: SOLDIER, tags: [TAG] }, actors: [
     { actorName: `MCP_Soldier1_${ts}`, location: { x: SQUAD[0][0], y: SQUAD[0][1], z: SQUAD[0][2] + 90 } },
     { actorName: `MCP_Soldier2_${ts}`, location: { x: SQUAD[2][0], y: SQUAD[2][1], z: SQUAD[2][2] + 90 } },
   ] }, expected: 'success' },
-  { scenario: 'COMPILE: again, the placed soldiers kept as a Play test', toolName: 'manage_ai', arguments: { action: 'compile_squad_tactics', blueprintPath: SOLDIER, keepPlayTest: true, playTestHoldSeconds: 8 }, expected: 'success', timeoutMs: 240000, captureResult: { key: 'squadTest', fromField: 'result.playTest.id' }, assertions: [
+  { scenario: 'COMPILE: again, the placed soldiers kept as a Play test', toolName: 'manage_ai', arguments: { action: 'compile_squad_tactics', blueprintPath: SOLDIER, boundMove: 900, keepPlayTest: true, playTestHoldSeconds: 8 }, expected: 'success', timeoutMs: 240000, captureResult: { key: 'squadTest', fromField: 'result.playTest.id' }, assertions: [
     { path: 'structuredContent.result.playTest.kept', equals: true, label: 'kept' },
     { path: 'structuredContent.result.playTest.holdSeconds', equals: 8, label: 'held 8 s, as playTestHoldSeconds asks' },
     { path: 'structuredContent.result.playTest.expect', length: 2, label: 'one for each soldier' },
@@ -81,7 +101,20 @@ const testCases = [
   ] },
   { scenario: 'Cleanup: the kept test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:squadTest}' }, expected: 'success' },
   { scenario: 'Cleanup: the placed soldiers', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [`MCP_Soldier1_${ts}`, `MCP_Soldier2_${ts}`] }, expected: 'success' },
-  { scenario: 'COMPILE: retuned through every value, proved', toolName: 'manage_ai', arguments: { action: 'compile_squad_tactics', blueprintPath: TUNED, gridSize: 1500, gridSpacing: 100, maxMove: 2000, minThreatDistance: 600, maxThreatDistance: 3500, spacing: 300, crouchHeight: 50, peekHeight: 140, threatEyeHeight: 70, moveWeight: 1.5, peekWeight: 0.8, flankWeight: 0.2, holdSeconds: 4, holdJitter: 0.5, acceptRadius: 60, squad: SQUAD, threat: THREAT, threatYaw: 180, maxGap: 2 }, expected: 'success', timeoutMs: 300000, assertions: [
+  // Fire and maneuver in the running game: the farther soldier bounds to the walls ahead while the nearer one stays.
+  { scenario: 'Setup: two soldiers behind the walls, far off', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: SOLDIER, tags: [TAG] }, actors: [
+    { actorName: `MCP_Bounder_${ts}`, location: { x: BEHIND[0][0], y: BEHIND[0][1], z: BEHIND[0][2] + 90 }, rotation: { pitch: 0, yaw: 0, roll: 0 } },
+    { actorName: `MCP_Watcher_${ts}`, location: { x: BEHIND[1][0], y: BEHIND[1][1], z: BEHIND[1][2] + 90 }, rotation: { pitch: 0, yaw: 0, roll: 0 } },
+  ] }, expected: 'success' },
+  { scenario: 'RUN: one bounds forward while the other holds and suppresses', toolName: 'control_editor', arguments: { action: 'run_play_tests', assertions: [
+    `eventually 2..16: MCP_Bounder_${ts}.location.x > ${O.x + 700}`,
+    `during 0.5..4: MCP_Watcher_${ts}.location.x < ${O.x + 900}`,
+    `during 0.5..4: MCP_Watcher_${ts}.location.x > ${O.x + 700}`,
+  ], holdSeconds: 16 }, expected: 'success', timeoutMs: 300000, assertions: [
+    { path: 'structuredContent.result.results.0.verdict', equals: 'pass', label: 'pass' },
+  ] },
+  { scenario: 'Cleanup: the two soldiers', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [`MCP_Bounder_${ts}`, `MCP_Watcher_${ts}`] }, expected: 'success' },
+  { scenario: 'COMPILE: retuned through every value, proved', toolName: 'manage_ai', arguments: { action: 'compile_squad_tactics', blueprintPath: TUNED, gridSize: 1500, gridSpacing: 100, maxMove: 2000, minThreatDistance: 600, maxThreatDistance: 3500, spacing: 300, crouchHeight: 50, peekHeight: 140, threatEyeHeight: 70, moveWeight: 1.5, peekWeight: 0.8, flankWeight: 0.2, holdSeconds: 4, holdJitter: 0.5, acceptRadius: 60, planner: true, overwatch: 2, maxBounders: 2, engageDistance: 1200, boundMove: 800, minBoundMove: 200, advanceWeight: 1.5, planPeriod: 0.5, squad: SQUAD, threat: THREAT, threatYaw: 180, maxGap: 2 }, expected: 'success', timeoutMs: 300000, assertions: [
     ...PROVED,
   ] },
   { scenario: 'COMPILE: spacing too wide for the walls leaves a soldier out', toolName: 'manage_ai', arguments: { action: 'compile_squad_tactics', blueprintPath: TUNED, spacing: 2500, squad: SQUAD, threat: THREAT, threatYaw: 180 }, expected: 'success', timeoutMs: 300000, assertions: [
@@ -91,6 +124,9 @@ const testCases = [
   ] },
   { scenario: 'ERROR: an actor that is no pawn', toolName: 'manage_ai', arguments: { action: 'compile_squad_tactics', blueprintPath: PLAIN }, expected: 'error|NOT_A_PAWN_BLUEPRINT' },
   { scenario: 'ERROR: the threat\'s near range past its far one', toolName: 'manage_ai', arguments: { action: 'compile_squad_tactics', blueprintPath: FRESH, minThreatDistance: 3000, maxThreatDistance: 1000 }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: no soldier allowed to advance', toolName: 'manage_ai', arguments: { action: 'compile_squad_tactics', blueprintPath: FRESH, maxBounders: 0 }, expected: 'error|OUT_OF_RANGE' },
+  { scenario: 'ERROR: a part of a soldier on overwatch', toolName: 'manage_ai', arguments: { action: 'compile_squad_tactics', blueprintPath: FRESH, overwatch: 1.5 }, expected: 'error|INVALID_PARAMETER_TYPE' },
+  { scenario: 'ERROR: an advance whose least move passes its farthest', toolName: 'manage_ai', arguments: { action: 'compile_squad_tactics', blueprintPath: FRESH, boundMove: 600, minBoundMove: 900 }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: a squad of none', toolName: 'manage_ai', arguments: { action: 'audit_squad_tactics', blueprintPath: SOLDIER, squad: [], threat: THREAT }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: a threat not in the level', toolName: 'manage_ai', arguments: { action: 'audit_squad_tactics', blueprintPath: SOLDIER, squad: SQUAD, threat: `MCP_NoSuchThreat_${ts}` }, expected: 'error|ACTOR_NOT_FOUND' },
   { scenario: 'ERROR: a soldier never compiled', toolName: 'manage_ai', arguments: { action: 'audit_squad_tactics', blueprintPath: FRESH, squad: SQUAD, threat: THREAT }, expected: 'error|NOT_COMPILED' },

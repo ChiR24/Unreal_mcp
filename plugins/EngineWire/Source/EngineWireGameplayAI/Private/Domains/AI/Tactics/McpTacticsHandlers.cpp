@@ -74,18 +74,20 @@ bool HandleSquadTactics(UEngineWireSubsystem *Bridge, const FString &RequestId, 
     }
   }
   const McpBlueprintBehaviour::FSnapshot Before = McpBlueprintBehaviour::TakeSnapshot(Soldier);
-  const McpBlueprintBehaviour::FAuthorResult R = McpBlueprintBehaviour::Author(*Bridge, RequestId, Socket, Soldier->GetPathName(), SoldierRecipe(*A.Tree), &Before);
+  const McpBlueprintBehaviour::FAuthorResult R = McpBlueprintBehaviour::Author(*Bridge, RequestId, Socket, Soldier->GetPathName(), SoldierRecipe(*A.Tree, *Soldier->GeneratedClass.Get(), Spec), &Before);
   if (!R.bApplied) {
     Bridge->SendAutomationResponse(Socket, RequestId, false, R.Message, R.Report, R.ErrorCode);
     return true;
   }
   WriteBlackboard(*A.Blackboard);
   WriteQuery(*A.Query, Spec, *A.Threat->GeneratedClass.Get(), *A.Claims->GeneratedClass.Get());
+  WriteQuery(*A.Advance, AdvanceSpec(Spec), *A.Threat->GeneratedClass.Get(), *A.Claims->GeneratedClass.Get());
 #if USE_EQS_DEBUGGER
   UEnvQueryManager::NotifyAssetUpdate(A.Query); // a world's cached instance of the old query would run on
+  UEnvQueryManager::NotifyAssetUpdate(A.Advance);
 #endif
-  WriteTree(*A.Tree, *A.Blackboard, *A.Query, Spec);
-  for (UObject *Asset : TArray<UObject *>{A.Blackboard, A.Query, A.Tree}) {
+  WriteTree(*A.Tree, *A.Blackboard, *A.Query, *A.Advance, Spec);
+  for (UObject *Asset : TArray<UObject *>{A.Blackboard, A.Query, A.Advance, A.Tree}) {
     McpSafeOperations::McpSafeAssetSave(Asset);
   }
   // Placed or spawned, an AI controller possesses the soldier and its BeginPlay runs the tree.
@@ -107,6 +109,7 @@ bool HandleSquadTactics(UEngineWireSubsystem *Bridge, const FString &RequestId, 
   Report->SetArrayField(TEXT("createdAssets"), Created);
   Report->SetStringField(TEXT("behaviorTree"), A.Tree->GetPathName());
   Report->SetStringField(TEXT("query"), A.Query->GetPathName());
+  Report->SetStringField(TEXT("advanceQuery"), A.Advance->GetPathName());
   Report->SetStringField(TEXT("blackboard"), A.Blackboard->GetPathName());
   FString Verdict = TEXT("unproved");
   if (bScenario) {

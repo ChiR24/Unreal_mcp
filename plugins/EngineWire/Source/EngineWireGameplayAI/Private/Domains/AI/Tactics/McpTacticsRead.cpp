@@ -21,7 +21,9 @@ bool ReadSpec(const TSharedPtr<FJsonObject> &Payload, FSpec &Out, FString &OutWh
       {TEXT("threatEyeHeight"), &Out.ThreatEye, -200, 500}, {TEXT("moveWeight"), &Out.MoveWeight, 0, 10},
       {TEXT("peekWeight"), &Out.PeekWeight, 0, 10},         {TEXT("flankWeight"), &Out.FlankWeight, 0, 10},
       {TEXT("holdSeconds"), &Out.Hold, 0.1, 60},            {TEXT("holdJitter"), &Out.HoldJitter, 0, 30},
-      {TEXT("acceptRadius"), &Out.Accept, 5, 1000},
+      {TEXT("acceptRadius"), &Out.Accept, 5, 1000},         {TEXT("engageDistance"), &Out.Engage, 0, 100000},
+      {TEXT("boundMove"), &Out.BoundMove, 50, 20000},       {TEXT("minBoundMove"), &Out.BoundMin, 0, 20000},       {TEXT("advanceWeight"), &Out.AdvanceWeight, 0, 10},
+      {TEXT("planPeriod"), &Out.PlanPeriod, 0.1, 30},
   };
   for (const FField &F : Fields) {
     double V = 0;
@@ -34,9 +36,31 @@ bool ReadSpec(const TSharedPtr<FJsonObject> &Payload, FSpec &Out, FString &OutWh
     }
     *F.Value = V;
   }
+  struct FCount {
+    const TCHAR *Name;
+    int32 *Value, Min, Max;
+  };
+  for (const FCount &C : {FCount{TEXT("overwatch"), &Out.Overwatch, 0, 11}, FCount{TEXT("maxBounders"), &Out.MaxBounders, 1, 12}}) {
+    double V = 0;
+    if (!Payload.IsValid() || !Payload->TryGetNumberField(C.Name, V)) {
+      continue;
+    }
+    if (!FMath::IsFinite(V) || V != FMath::RoundToDouble(V) || V < C.Min || V > C.Max) {
+      OutWhy = FString::Printf(TEXT("%s %g must be a whole number from %d to %d"), C.Name, V, C.Min, C.Max);
+      return false;
+    }
+    *C.Value = int32(V);
+  }
+  if (Payload.IsValid()) {
+    Payload->TryGetBoolField(TEXT("planner"), Out.bPlan);
+  }
   const int32 Across = FMath::TruncToInt(Out.GridHalf * 2 / Out.Space) + 1;
   if (Across > 61) {
     OutWhy = FString::Printf(TEXT("gridSize %g at gridSpacing %g makes %d points a side; keep it to 61"), Out.GridHalf, Out.Space, Across);
+    return false;
+  }
+  if (Out.BoundMin >= Out.BoundMove) {
+    OutWhy = FString::Printf(TEXT("minBoundMove %g must be below boundMove %g"), Out.BoundMin, Out.BoundMove);
     return false;
   }
   if (Out.MinThreat >= Out.MaxThreat) {
@@ -59,7 +83,7 @@ FNames NamesFor(const UBlueprint &Soldier) {
   const FString Folder = FPackageName::GetLongPackagePath(Path);
   const FString Name = FPackageName::GetShortName(Path);
   const auto At = [&](const FString &Asset) { return Folder / Asset + TEXT(".") + Asset; };
-  return {Folder, At(TEXT("BB_") + Name), At(TEXT("BT_") + Name), At(TEXT("EQ_") + Name + TEXT("_Cover")),
+  return {Folder, At(TEXT("BB_") + Name), At(TEXT("BT_") + Name), At(TEXT("EQ_") + Name + TEXT("_Cover")), At(TEXT("EQ_") + Name + TEXT("_Advance")),
           At(TEXT("EQC_") + Name + TEXT("_Threat")), At(TEXT("EQC_") + Name + TEXT("_Claims"))};
 }
 } // namespace McpTactics

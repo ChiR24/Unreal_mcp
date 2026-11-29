@@ -41,6 +41,9 @@ bool Cheap(const FSpec &Spec, const FRaw &R, bool bWithClaims) {
   if (!(R.Move <= float(Spec.MaxMove)) || !(R.Threat >= float(Spec.MinThreat) && R.Threat <= float(Spec.MaxThreat))) {
     return false;
   }
+  if (Spec.bAdvanceQuery && (!(R.Move >= float(Spec.BoundMin)) || !(R.Forward >= float(Spec.AdvanceCone)))) {
+    return false;
+  }
   for (const float D : bWithClaims ? R.Claims : TArray<float>()) {
     if (!(D >= float(Spec.Spacing))) {
       return false;
@@ -50,12 +53,19 @@ bool Cheap(const FSpec &Spec, const FRaw &R, bool bWithClaims) {
 }
 } // namespace
 
+FSpec AdvanceSpec(const FSpec &Spec) {
+  FSpec Out = Spec;
+  Out.MaxMove = Spec.BoundMove;
+  Out.bAdvanceQuery = true;
+  return Out;
+}
+
 bool Passes(const FSpec &Spec, const FRaw &Item, bool bWithClaims) { return Cheap(Spec, Item, bWithClaims) && Item.bCovered; }
 
 TArray<FScored> Evaluate(const FSpec &Spec, const TArray<FRaw> &Items, EMode Mode) {
   const int32 N = Items.Num();
   TArray<bool> Valid;
-  TArray<float> Sums, Move, Dot, Peek;
+  TArray<float> Sums, Move, Dot, Peek, Threat;
   Valid.SetNum(N);
   Sums.SetNumZeroed(N);
   for (int32 I = 0; I < N; ++I) {
@@ -63,10 +73,14 @@ TArray<FScored> Evaluate(const FSpec &Spec, const TArray<FRaw> &Items, EMode Mod
     Valid[I] = Cheap(Spec, Items[I], true) && (Mode == EMode::Single || Items[I].bCovered);
     Move.Add(Items[I].Move);
     Dot.Add(Items[I].Dot);
+    Threat.Add(Items[I].Threat);
     Peek.Add(Items[I].bPeek ? 1.f : 0.f);
   }
   Score(Valid, Move, float(Spec.MoveWeight), EEquation::Inverse, Sums);
   Score(Valid, Dot, float(Spec.FlankWeight), EEquation::Inverse, Sums);
+  if (Spec.bAdvanceQuery) {
+    Score(Valid, Threat, float(Spec.AdvanceWeight), EEquation::Inverse, Sums); // a cheap distance test: sorted before the peek trace
+  }
   Score(Valid, Peek, float(Spec.PeekWeight), EEquation::Linear, Sums);
   TArray<FScored> Out;
   for (int32 I = 0; I < N; ++I) {
