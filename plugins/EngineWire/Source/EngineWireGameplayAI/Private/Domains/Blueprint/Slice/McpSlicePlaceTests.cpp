@@ -7,8 +7,8 @@
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpSlicePlaceTest, "EngineWire.Blueprint.VerticalSlice.Place", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
+namespace McpSlice {
 namespace {
-using namespace McpSlice;
 
 // Three rooms in a row, 1000 cm apart, joined by doors 0-1 and 1-2; three spots in each, 300 cm apart.
 Place::FInput Row(int32 FirstType, int32 SecondType, bool bConsumes) {
@@ -35,8 +35,11 @@ Place::FItem Item(const Place::FInput &In, EKindOf Kind, int32 Type, int32 HomeR
   return Out;
 }
 } // namespace
+} // namespace McpSlice
 
 bool FMcpSlicePlaceTest::RunTest(const FString &Parameters) {
+  // Inside the test only: at file scope it would reach every file built in the same unit.
+  using namespace McpSlice;
   // Keys of two types, both asked home in the last room: each must go where its door can still be reached.
   {
     Place::FInput In = Row(0, 1, false);
