@@ -8,7 +8,7 @@
 //   place(i)  its back flush with a wall at its turn, a side flush with another in a corner, a walkway off every wall
 //             in the centre;
 //   reach(i)  a square a walkway across where a person stands to reach it: against its front at the turn it takes (or
-//             a side it picks, for a piece reached at any side), sharing some length of it, present while that pose and
+//             a side it picks, for a piece reached at any side), sharing half its length (half a walkway of a longer one), present while that pose and
 //             reach(i) hold, inside the room, clear of every other item and obstacle (zones may share floor: walkways are shared) and off the floor
 //             the nav mesh found no door reaches;
 //   walk      the cut-sets the walk found (McpInteriorWalk.cpp): a person a walkway wide walks from a door to each
@@ -182,7 +182,7 @@ FBuilt Build(const FLayoutSpec& Spec, const TArray<FCut>& Cuts, const FWalk& Gri
         TArray<int32>& Bounds = B.Zone.AddDefaulted_GetRef();
         for (int32 K = 0; K < 4; ++K) Bounds.Add(M.NewInt(-Walk, FMath::Max(B.W, B.D) + Walk));
         // Where a person stands to reach it: a square a walkway across against side Side (+X, +Y, -X, -Y) of its box as
-        // turned (odd or not), sharing some length of that side; before its front at the turn it takes, or, for a piece
+        // turned (odd or not), sharing half of that side (or half a walkway of it); before its front at the turn it takes, or, for a piece
         // reached at any side, on one side it picks.
         TArray<int32> Sides;
         if (!It.bFront)
@@ -197,8 +197,11 @@ FBuilt Build(const FLayoutSpec& Spec, const TArray<FCut>& Cuts, const FWalk& Gri
             const TArray<int32> When = It.bFront ? TArray<int32>{Q[Side]} : TArray<int32>{bOdd ? B.Odd[I] : McpCpSat::Not(B.Odd[I]), Sides[Side]};
             const FIntPoint Ext = bOdd ? FIntPoint(S.Y, S.X) : S;
             const bool bAcrossX = Side % 2 == 1; // the square slides along x on a +Y or -Y side
+            // Squarely before it: sharing half the side's length, or half a walkway of a side longer than one, so the
+            // person stands in front of the piece and not off past a corner of it.
             const int32 Along = M.NewInt(-Walk, FMath::Max(B.W, B.D) + Walk);
-            M.Linear(FExpr::Var(Along).Add(bAcrossX ? B.X[I] : B.Y[I], -1), 1 - Walk, (bAcrossX ? Ext.X : Ext.Y) - 1, When);
+            const int32 Length = bAcrossX ? Ext.X : Ext.Y, Share = FMath::Max(1, (FMath::Min(Length, Walk) + 1) / 2);
+            M.Linear(FExpr::Var(Along).Add(bAcrossX ? B.X[I] : B.Y[I], -1), Share - Walk, Length - Share, When);
             FExpr StartX = bAcrossX ? FExpr::Var(Along) : X, StartY = bAcrossX ? Y : FExpr::Var(Along);
             const int64 SizeX = Walk, SizeY = Walk;
             if (Side == 0) StartX.Offset += Ext.X;

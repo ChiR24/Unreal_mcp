@@ -4,7 +4,7 @@
 // door on the level's nav agent and points to compile_interior; laid along the walls with room to pass, nothing is cut
 // off; shelves moved in front of a plant left standing name the plant, with the compile_interior call that lays all three;
 // walkCheck false leaves the check out; a chair pulled up to a desk is reached at its side; a short wall end beside
-// them, taller than any piece, is not asked; the fixCall keeps the layout's wall place, side access and relations, and
+// them, taller than any piece, is not asked; the fixCall keeps the layout's wall place and relations, and
 // run as given it lays all three walked to with its door read from the walls; a shelf flush to a wall with its front
 // along it is reached as compile_interior judges it. Each piece is judged at its
 // front (+X). (tests/mcp-tools/core/set-transform-walk.test.mjs)
@@ -53,14 +53,13 @@ const testCases = [
     { path: 'structuredContent.result.walk.fixCall.doors', exists: false, label: 'the doors left to the room, read from its walls' },
     { path: 'structuredContent.result.walk.fixCall.items.1.place', equals: 'wall', label: 'the shelf on the north wall kept at a wall' },
     { path: 'structuredContent.result.walk.fixCall.items.0.place', exists: false, label: 'the shelf in the middle not' },
-    { path: 'structuredContent.result.walk.fixCall.items.2.access', equals: 'side', label: 'the plant pulled up to the shelf walked to at its side' },
+    { path: 'structuredContent.result.walk.fixCall.items.2.access', exists: false, label: 'the plant set against the shelf, which faces away, walked to at its front' },
     { path: 'structuredContent.result.walk.fixCall.relations', includes: `${n('Plant')} facing ${n('ShelfB')}`, label: 'the plant kept facing the shelf' },
-    { path: 'structuredContent.result.walk.fixCall.relations', includes: `${n('Plant')} near ${n('ShelfB')} within 20`, label: 'and near it' },
-    { path: 'structuredContent.result.walk.fixCall.relations', length: 2, label: 'nothing else asked' },
+    { path: 'structuredContent.result.walk.fixCall.relations', length: 1, label: 'not asked to stay against it, nor anything else' },
   ] },
   { scenario: 'FIX: the fixCall run as given lays all three walked to, its door read from the walls', toolName: 'build_environment', arguments: { action: 'compile_interior', roomActor: n('Floor'),
-    items: [{ name: n('ShelfA'), actor: n('ShelfA') }, { name: n('ShelfB'), actor: n('ShelfB'), place: 'wall' }, { name: n('Plant'), actor: n('Plant'), access: 'side' }],
-    relations: [`${n('Plant')} facing ${n('ShelfB')}`, `${n('Plant')} near ${n('ShelfB')} within 20`] }, expected: 'success', timeoutMs: 120000, assertions: [
+    items: [{ name: n('ShelfA'), actor: n('ShelfA') }, { name: n('ShelfB'), actor: n('ShelfB'), place: 'wall' }, { name: n('Plant'), actor: n('Plant') }],
+    relations: [`${n('Plant')} facing ${n('ShelfB')}`] }, expected: 'success', timeoutMs: 120000, assertions: [
     { path: 'structuredContent.result.roomDoorsFromWalls', length: 1, label: 'one door, the gap in the south wall' },
     { path: 'structuredContent.result.roomDoorsFromWalls.0.widthCm', equals: 120, label: 'as wide as the gap' },
     { path: 'structuredContent.result.verdict', equals: 'pass', label: 'proved' },

@@ -78,10 +78,11 @@ TSharedPtr<FJsonObject> WalkFixCall(const TArray<const AActor *> &Pieces, const 
     Looks.Add(World->LineTraceSingleByChannel(Hit, One.Center, To, ECC_Visibility, Query) ? Ones.IndexOfByPredicate([&](const FOne &Other) { return Other.Actor == Hit.GetActor(); }) : INDEX_NONE);
     Off.Add(Hit.Distance - One.HalfDepth);
   }
-  // Pulled up: front at a larger piece a step or less away. The larger one is not asked to face it back, since its own
-  // front is then walked to beside it.
+  // Pulled up: two set front to front a step or less apart (a chair at a desk), the smaller walked to at a side, as the
+  // walk check judges them. The larger is not asked to face it back, since its own front is then walked to beside it.
+  const auto Close = [&](int32 I) { return Looks[I] != INDEX_NONE && Off[I] <= PulledUp; };
   TArray<bool> Side;
-  for (int32 I = 0; I < Ones.Num(); ++I) Side.Add(Looks[I] != INDEX_NONE && Off[I] <= PulledUp && Ones[I].Area < Ones[Looks[I]].Area);
+  for (int32 I = 0; I < Ones.Num(); ++I) Side.Add(Close(I) && Close(Looks[I]) && Looks[Looks[I]] == I && Ones[I].Area < Ones[Looks[I]].Area);
   TArray<FString> Relations;
   TSet<TPair<int32, int32>> Paired;
   for (int32 I = 0; I < Ones.Num(); ++I) {
@@ -89,9 +90,9 @@ TSharedPtr<FJsonObject> WalkFixCall(const TArray<const AActor *> &Pieces, const 
     if (J == INDEX_NONE || (Side[J] && Looks[J] == I)) continue;
     const FString A = Ones[I].Actor->GetActorLabel(), B = Ones[J].Actor->GetActorLabel();
     Relations.Add(A + TEXT(" facing ") + B);
-    if (!Side[I]) continue;
-    Relations.Add(A + TEXT(" near ") + B + TEXT(" within ") + Within(Gap(Ones[I].World, Ones[J].World)));
-    Paired.Add({FMath::Min(I, J), FMath::Max(I, J)});
+    // One set with its front against another it alone faces keeps facing it, not that close: its front is walked to.
+    if (Close(I)) Paired.Add({FMath::Min(I, J), FMath::Max(I, J)});
+    if (Side[I]) Relations.Add(A + TEXT(" near ") + B + TEXT(" within ") + Within(Gap(Ones[I].World, Ones[J].World)));
   }
   for (int32 I = 0; I < Ones.Num(); ++I) {
     for (int32 J = I + 1; J < Ones.Num(); ++J) {

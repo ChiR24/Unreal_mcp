@@ -36,7 +36,9 @@ bool FProbe::AtFace(const FVector2D &Center, const FVector2D &Half, double Yaw, 
   const FVector2D Out = Face == 0 ? Front : Face == 1 ? -Front : Face == 2 ? Side : -Side;
   McpBoxSat::FFootprint Band;
   Band.Center = Center + Out * ((Face < 2 ? Half.X : Half.Y) + 0.5 * Depth);
-  Band.Half = FVector2D(0.5 * Depth, (Face < 2 ? Half.Y : Half.X) + R);
+  // A person's centre (the nav mesh is where centres stand) before the face: along its length, or within a standoff of
+  // its middle when it is narrower than a walkway; not off past a corner of it.
+  Band.Half = FVector2D(0.5 * Depth, FMath::Max(Face < 2 ? Half.Y : Half.X, R));
   Band.Yaw = FMath::Atan2(Out.Y, Out.X);
   const FVector2D Ext(Band.Half.X * FMath::Abs(Out.X) + Band.Half.Y * FMath::Abs(Out.Y), Band.Half.X * FMath::Abs(Out.Y) + Band.Half.Y * FMath::Abs(Out.X));
   TArray<FNavPoly> Found;

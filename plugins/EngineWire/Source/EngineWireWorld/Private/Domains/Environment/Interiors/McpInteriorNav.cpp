@@ -87,9 +87,9 @@ bool Begin(McpNavProbe::FProbe& Probe, const FRoom& Room, FNavCheck& Check)
 namespace
 {
 // Whether a person a door reaches stands at the front of Foot (or at any side): reached nav mesh on the floor, in the
-// room, within a standoff and a cell of that face, along it or up to a standoff past its ends. The nav mesh keeps a
-// standoff from every solid, so that is where a person against the face stands; the layout's walk asks the same, a
-// walkway square sharing some length of the face.
+// room, within a standoff and a cell of that face, along it (or within a standoff of the middle of a narrow one). The
+// nav mesh keeps a standoff from every solid, so that is where a person against the face stands; the layout's walk asks
+// the same, a walkway square sharing half the face (half a walkway of a long one).
 bool Reaches(const McpNavProbe::FProbe& Probe, const FRoom& Room, const TSet<uint64>& Reached, const McpBoxSat::FFootprint& Foot, bool bFront)
 {
     for (int32 Face = 0; Face < (bFront ? 1 : 4); ++Face)

@@ -146,6 +146,25 @@ const testCases = [
     { path: 'structuredContent.result.roomInsideWalls', length: 5, label: 'the sill no wall' },
   ] },
   { scenario: 'Cleanup: the sill', toolName: 'control_actor', arguments: { action: 'delete', actorName: N('Sill') }, expected: 'success' },
+  // A chair set with its front flat against a table wider than it: a person can stand only past its corners, which is
+  // not at its front.
+  { scenario: 'Setup: a chair with its front flat against a table', toolName: 'control_actor', arguments: { action: 'spawn', spawnKind: 'batch', report: 'failures', actors: [
+    { meshPath: `${CUBE}.Cube`, actorName: N('Armchair'), location: [x0 + 8250, y0 + 200, 40], scale: [0.85, 0.85, 0.8], tags: ['mcp.interior'] },
+    { meshPath: `${CUBE}.Cube`, actorName: N('LowTable'), location: [x0 + 8322.5, y0 + 200, 40], scale: [0.6, 1.1, 0.8], tags: ['mcp.interior'] }] }, expected: 'success' },
+  { scenario: 'AUDIT: a front against a table is not reached, though floor lies past its corners', toolName: 'build_environment', arguments: { action: 'audit_interior', roomActor: N('Slab'), actors: [N('Armchair'), N('LowTable')], frontAccess: [N('Armchair')] }, expected: 'success', timeoutMs: 120000, assertions: [
+    { path: 'structuredContent.result.rules.reach.failed', equals: 1, label: 'the chair not reached at its front' },
+    { path: 'structuredContent.result.verdict', equals: 'fail', label: 'failed' },
+  ] },
+  { scenario: 'COMPILE: walked to at its front and within 70 cm of the table it faces cannot both hold', toolName: 'build_environment', arguments: { action: 'compile_interior', roomActor: N('Slab'), dryRun: true, items: [
+    { name: N('Armchair'), actor: N('Armchair') }, { name: N('LowTable'), actor: N('LowTable') }], relations: [`${N('Armchair')} facing ${N('LowTable')}`, `${N('Armchair')} near ${N('LowTable')} within 70`], seed: 3 }, expected: 'success', timeoutMs: 120000, assertions: [
+    { path: 'structuredContent.result.outcome', equals: 'impossible', label: 'no layout: a person stands squarely before its front, not past a corner' },
+    { path: 'structuredContent.result.conflict', exists: true, label: 'the rules named' },
+  ] },
+  { scenario: 'COMPILE: walked to at a side, it is pulled up to the table', toolName: 'build_environment', arguments: { action: 'compile_interior', roomActor: N('Slab'), items: [
+    { name: N('Armchair'), actor: N('Armchair'), access: 'side' }, { name: N('LowTable'), actor: N('LowTable') }], relations: [`${N('Armchair')} facing ${N('LowTable')}`, `${N('Armchair')} near ${N('LowTable')} within 70`], seed: 3 }, expected: 'success', timeoutMs: 120000, assertions: [
+    { path: 'structuredContent.result.outcome', equals: 'layout', label: 'a layout' },
+    { path: 'structuredContent.result.verdict', equals: 'pass', label: 'proved' },
+  ] },
   { scenario: 'ERROR: an item with no mesh', toolName: 'build_environment', arguments: { ...furnish, items: [{ name: N('Ghost'), mesh: '/Game/NoSuchMesh' }] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: a relation to no item', toolName: 'build_environment', arguments: { ...furnish, relations: [`${N('Chair')} facing Nobody`] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: no room', toolName: 'build_environment', arguments: { action: 'audit_interior' }, expected: 'error|INVALID_ARGUMENT' },
