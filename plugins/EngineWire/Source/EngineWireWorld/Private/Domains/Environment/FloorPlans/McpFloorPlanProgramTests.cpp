@@ -14,8 +14,6 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpFloorPlanProgramTest, "EngineWire.Environme
 
 namespace
 {
-using namespace McpFloorPlan;
-
 TSharedPtr<FJsonObject> Parse(const FString& Text)
 {
     TSharedPtr<FJsonObject> Out;
@@ -46,6 +44,8 @@ int32 SharedCells(const FIntRect& P, const FIntRect& Q)
 
 bool FMcpFloorPlanProgramTest::RunTest(const FString& Parameters)
 {
+    // Inside the test only: at file scope it would reach every file built in the same unit.
+    using namespace McpFloorPlan;
     for (const TCHAR* const Text : {Bungalow, House})
     {
         const TSharedPtr<FJsonObject> Payload = Parse(Text);

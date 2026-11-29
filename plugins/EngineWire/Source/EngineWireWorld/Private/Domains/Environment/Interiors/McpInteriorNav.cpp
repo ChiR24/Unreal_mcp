@@ -92,46 +92,9 @@ namespace
 // walkway square sharing some length of the face.
 bool Reaches(const McpNavProbe::FProbe& Probe, const FRoom& Room, const TSet<uint64>& Reached, const McpBoxSat::FFootprint& Foot, bool bFront)
 {
-    const double R = Standoff(Room), Depth = R + Room.Agent.CellSize;
-    const FVector2D Front(FMath::Cos(Foot.Yaw), FMath::Sin(Foot.Yaw)), Side(-Front.Y, Front.X);
     for (int32 Face = 0; Face < (bFront ? 1 : 4); ++Face)
     {
-        const FVector2D Out = Face == 0 ? Front : Face == 1 ? -Front : Face == 2 ? Side : -Side;
-        McpBoxSat::FFootprint Band;
-        Band.Center = Foot.Center + Out * ((Face < 2 ? Foot.Half.X : Foot.Half.Y) + 0.5 * Depth);
-        Band.Half = FVector2D(0.5 * Depth, (Face < 2 ? Foot.Half.Y : Foot.Half.X) + R);
-        Band.Yaw = FMath::Atan2(Out.Y, Out.X);
-        const FVector2D Ext(Band.Half.X * FMath::Abs(Out.X) + Band.Half.Y * FMath::Abs(Out.Y), Band.Half.X * FMath::Abs(Out.Y) + Band.Half.Y * FMath::Abs(Out.X));
-        const FBox Query(FVector(Band.Center - Ext, Room.FloorZ - 50.0), FVector(Band.Center + Ext, Room.FloorZ + Room.Agent.StepHeight + 50.0));
-        for (const TArray<FVector>& Poly : Probe.PolysIn(Query, Reached))
-        {
-            // On the floor (not up on a low piece), and only the part of it inside the room.
-            TArray<FVector2D> Corners;
-            bool bFloor = true;
-            for (const FVector& Vert : Poly)
-            {
-                bFloor &= Vert.Z <= Room.FloorZ + Room.Agent.StepHeight;
-                Corners.Add(FVector2D(Vert));
-            }
-            for (int32 Edge = 0; Edge < 4 && bFloor && Corners.Num() > 0; ++Edge)
-            {
-                const auto Inside = [&](const FVector2D& P) { return Edge == 0 ? P.X >= Room.Min.X : Edge == 1 ? P.X <= Room.Max.X : Edge == 2 ? P.Y >= Room.Min.Y : P.Y <= Room.Max.Y; };
-                const auto Cross = [&](const FVector2D& A, const FVector2D& B) {
-                    const double T = Edge < 2 ? ((Edge == 0 ? Room.Min.X : Room.Max.X) - A.X) / (B.X - A.X) : ((Edge == 2 ? Room.Min.Y : Room.Max.Y) - A.Y) / (B.Y - A.Y);
-                    return A + (B - A) * T;
-                };
-                TArray<FVector2D> Kept;
-                for (int32 V = 0; V < Corners.Num(); ++V)
-                {
-                    const FVector2D& A = Corners[V];
-                    const FVector2D& B = Corners[(V + 1) % Corners.Num()];
-                    if (Inside(A)) Kept.Add(A);
-                    if (Inside(A) != Inside(B)) Kept.Add(Cross(A, B));
-                }
-                Corners = MoveTemp(Kept);
-            }
-            if (bFloor && McpBoxSat::Overlaps(Band, Corners)) return true;
-        }
+        if (Probe.AtFace(Foot.Center, Foot.Half, Foot.Yaw, Face, Room.FloorZ, &Reached, FBox2D(Room.Min, Room.Max))) return true;
     }
     return false;
 }

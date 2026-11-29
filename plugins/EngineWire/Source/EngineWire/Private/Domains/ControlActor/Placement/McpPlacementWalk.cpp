@@ -3,6 +3,7 @@
 #include "Domains/ControlActor/Placement/McpPlacementWalk.h"
 
 #include "Domains/ControlActor/Placement/McpPlacementMount.h"
+#include "Domains/ControlActor/Placement/Room/McpWalkFix.h"
 #include "Domains/Navigation/McpNavProbe.h"
 
 #include "Components/PrimitiveComponent.h"
@@ -70,13 +71,17 @@ FString WalkCheck(const TArray<AActor *> &Moved, const TSharedPtr<FJsonObject> &
     }
   }
   // Each piece on the floor (one on another is not asked), moved or standing among the moved ones (a move can shut
-  // one in), by the floor a step out from its front: its +X side, Unreal's forward, where it is used from. A front
-  // with something between it and that floor (set facing a wall or another piece) is not reached, except two set
-  // front to front (below).
+  // one in), at its front: its +X side, Unreal's forward, where it is used from. It is reached when walked floor lies
+  // where a person against that face stands (FProbe::AtFace, the test compile_interior proves its layouts by). A front
+  // with something a step out from it (set facing a wall or another piece) is not reached, except two set front to
+  // front (below).
   TArray<const AActor *> Asked, Facing;
   TArray<TArray<FVector>> Points; // front, back, left, right
   TArray<TArray<bool>> Open;
   TArray<double> Areas;
+  TArray<FString> Blocker; // what stands at each one's front
+  TArray<FVector2D> Centers, Halves; // each one's footprint, turned by its yaw
+  TArray<double> Yaws, Floors;
   const double Step = Agent.Radius + Agent.CellSize + 10.0;
   const FVector Near(Agent.Radius + 10.0, Agent.Radius + 10.0, 150.0);
   const FBox Among = Box.ExpandBy(FVector(Step, Step, 0.0));
@@ -103,6 +108,10 @@ FString WalkCheck(const TArray<AActor *> &Moved, const TSharedPtr<FJsonObject> &
     FCollisionQueryParams Query(SCENE_QUERY_STAT(McpWalkCheck), false, A);
     Asked.Add(A);
     Areas.Add(H.X * H.Y);
+    Centers.Add(FVector2D(Frame.TransformPosition(FVector(C.X, C.Y, 0.0))));
+    Halves.Add(FVector2D(H));
+    Yaws.Add(FMath::DegreesToRadians(A->GetActorRotation().Yaw));
+    Floors.Add(Own.Min.Z);
     TArray<FVector> &Mine = Points.AddDefaulted_GetRef();
     TArray<bool> &Clear = Open.AddDefaulted_GetRef();
     const AActor *Ahead = nullptr;
@@ -113,10 +122,12 @@ FString WalkCheck(const TArray<AActor *> &Moved, const TSharedPtr<FJsonObject> &
       FHitResult Hit;
       const bool bHit = World->LineTraceSingleByChannel(Hit, Edge, At, ECC_Visibility, Query);
       if (bHit && Dir.X > 0.0) Ahead = Hit.GetActor();
+      if (bHit && Dir.X > 0.0) Blocker.Add(Hit.GetActor() ? Hit.GetActor()->GetActorLabel() : TEXT("the level"));
       Mine.Add(At);
       Clear.Add(!bHit);
     }
     Facing.Add(Ahead);
+    if (Blocker.Num() < Asked.Num()) Blocker.Add(FString());
   }
   // Front to front (each one's front meets the other, as a chair pulled up to a desk): the smaller is walked to at a
   // side, the other through it. Geometry alone cannot tell a chair at a table's side from a piece set facing a wall
@@ -134,7 +145,7 @@ FString WalkCheck(const TArray<AActor *> &Moved, const TSharedPtr<FJsonObject> &
   const auto Reached = [&](int32 I, const TSet<uint64> &Polys) {
     const int32 K = Through[I] != INDEX_NONE ? Through[I] : I;
     for (int32 P = Pulled[K] ? 1 : 0; P < (Pulled[K] ? 4 : 1); ++P) {
-      if (Open[K][P] && Probe.Over(Points[K][P], Near, Polys)) return true;
+      if (Open[K][P] && Probe.AtFace(Centers[K], Halves[K], Yaws[K], P, Floors[K], &Polys, FBox2D(ForceInit))) return true;
     }
     return false;
   };
@@ -171,30 +182,27 @@ FString WalkCheck(const TArray<AActor *> &Moved, const TSharedPtr<FJsonObject> &
   TArray<TSharedPtr<FJsonValue>> Names;
   for (const FString &Name : Cut) Names.Add(MakeShared<FJsonValueString>(Name));
   Walk->SetArrayField(TEXT("cutOff"), Names);
+  // Why each is cut off: something stands at its front, no floor lies a step out from it, or that floor is not walked to.
+  const TSharedPtr<FJsonObject> Whys = MakeShared<FJsonObject>();
+  for (int32 I = 0; I < Asked.Num(); ++I) {
+    const int32 K = Through[I] != INDEX_NONE ? Through[I] : I;
+    if (!Cut.Contains(Asked[I]->GetActorLabel())) continue;
+    const FString At = Pulled[K] ? TEXT("its sides") : TEXT("its front");
+    Whys->SetStringField(Asked[I]->GetActorLabel(), !Pulled[K] && !Open[K][0] ? FString::Printf(TEXT("%s stands at its front"), *Blocker[K])
+                                                    : !Probe.AtFace(Centers[K], Halves[K], Yaws[K], Pulled[K] ? 1 : 0, Floors[K], nullptr, FBox2D(ForceInit)) ? TEXT("no floor this agent stands on a step out from ") + At
+                                                                                                        : TEXT("the floor a step out from ") + At + TEXT(" is not walked to from the way in"));
+  }
+  if (Cut.Num() > 0) Walk->SetObjectField(TEXT("cutOffWhy"), Whys);
   Walk->SetNumberField(TEXT("buildMs"), FMath::RoundToDouble((FPlatformTime::Seconds() - Began) * 1000.0));
   if (Starts.Num() == 0) Walk->SetStringField(TEXT("why"), TEXT("no floor round the moved actors to walk in from"));
   if (Cut.Num() == 0 || Starts.Num() == 0) return FString();
-  Walk->SetStringField(TEXT("fix"), TEXT("build_environment.compile_interior lays these pieces where they are (items: [{name, actor}] moves those in the level) with every one walked to at its front on this nav agent, and proves it: fixCall is that call for them, to add the room's doors and the request's relations and places to"));
-  // The call that lays them: the pieces asked, in the room they stand on when one floor holds them all.
-  const TSharedPtr<FJsonObject> Call = MakeShared<FJsonObject>();
-  Call->SetStringField(TEXT("action"), TEXT("compile_interior"));
-  FHitResult Under;
-  FCollisionQueryParams Down(SCENE_QUERY_STAT(McpWalkFloor), false);
-  Down.AddIgnoredActors(Asked);
-  if (World->LineTraceSingleByChannel(Under, FVector(Box.GetCenter().X, Box.GetCenter().Y, Box.Min.Z + 20.0), FVector(Box.GetCenter().X, Box.GetCenter().Y, Box.Min.Z - 100.0), ECC_Visibility, Down) && Under.GetActor() &&
-      Under.GetActor()->GetComponentsBoundingBox(true).ExpandBy(1.0).IsInsideXY(Box.Min) && Under.GetActor()->GetComponentsBoundingBox(true).ExpandBy(1.0).IsInsideXY(Box.Max)) {
-    Call->SetStringField(TEXT("roomActor"), Under.GetActor()->GetActorLabel());
+  // The call that mends it, run as given: the room they stand in, laid again with what this layout holds kept.
+  const TSharedPtr<FJsonObject> Call = WalkFixCall(Asked, Moved);
+  if (Call) {
+    Walk->SetObjectField(TEXT("fixCall"), Call);
+    Walk->SetStringField(TEXT("fix"), TEXT("Run fixCall as it is: build_environment.compile_interior on the room these pieces stand in (its doors read from the gaps in its walls) moves these same actors so every one is walked to at its front on this nav agent, and proves it. It keeps what this layout holds: the pieces at a wall stay at a wall, a piece pulled up to a larger one (a chair at a table) faces it and is walked to at its side, pieces side by side stay near, a piece facing another keeps facing it."));
   }
-  TArray<TSharedPtr<FJsonValue>> Items;
-  for (const AActor *A : Asked) {
-    const TSharedPtr<FJsonObject> Item = MakeShared<FJsonObject>();
-    Item->SetStringField(TEXT("name"), A->GetActorLabel());
-    Item->SetStringField(TEXT("actor"), A->GetActorLabel());
-    Items.Add(MakeShared<FJsonValueObject>(Item));
-  }
-  Call->SetArrayField(TEXT("items"), Items);
-  Walk->SetObjectField(TEXT("fixCall"), Call);
-  return FString::Printf(TEXT("%d of the %d pieces on the floor round this move cannot be walked up to at their front (+X side) by the level's nav agent (%.0f cm radius): %s. build_environment.compile_interior lays a room's pieces with every one walked to, and proves it."),
-                         Cut.Num(), Checked, Agent.Radius, *FString::Join(Cut, TEXT(", ")));
+  return FString::Printf(TEXT("%d of the %d pieces on the floor round this move cannot be walked up to at their front (+X side) by the level's nav agent (%.0f cm radius): %s. %s"), Cut.Num(), Checked, Agent.Radius, *FString::Join(Cut, TEXT(", ")),
+                         Call ? TEXT("Run walk.fixCall as it is: it lays these pieces again in their room with every one walked to and what this layout holds kept, and proves it.") : TEXT("build_environment.compile_interior lays a room's pieces with every one walked to, and proves it."));
 }
 } // namespace McpPlacement

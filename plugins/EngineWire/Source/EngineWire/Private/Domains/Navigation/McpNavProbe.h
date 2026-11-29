@@ -69,6 +69,11 @@ public:
   bool OnMesh(const FVector &Point, const FVector &Extent) const;
   // Whether the nav mesh within Extent of Point is one of Polys.
   bool Over(const FVector &Point, const FVector &Extent, const TSet<uint64> &Polys) const;
+  // Whether a person stands at a face of a footprint (Center, Half, Yaw in radians; Face 0 its front +X, 1 its back, 2
+  // its +Y side, 3 its -Y side): mesh of Polys (any mesh when null) on the floor at FloorZ, within a standoff (half the
+  // passable gap: where the mesh lies off a solid) and a cell of that face, along it or up to a standoff past its ends,
+  // and only its part inside Clip when Clip is valid (McpNavProbeFace.cpp).
+  bool AtFace(const FVector2D &Center, const FVector2D &Half, double Yaw, int32 Face, double FloorZ, const TSet<uint64> *Polys, const FBox2D &Clip) const;
   double BuildSeconds = 0;
 
 private:

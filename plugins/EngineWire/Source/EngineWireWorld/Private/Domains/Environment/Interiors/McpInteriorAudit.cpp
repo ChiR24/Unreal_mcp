@@ -6,6 +6,7 @@
 #include "Domains/Environment/Interiors/McpInterior.h"
 
 #include "Domains/ControlActor/Placement/McpPlacementMount.h"
+#include "Domains/ControlActor/Placement/Room/McpRoomShape.h"
 #include "Domains/ControlActor/Relations/McpRelations.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -27,35 +28,13 @@ bool ReadPoint(const TSharedPtr<FJsonObject>& Entry, const TCHAR* Field, FVector
     Out = FVector2D((*Values)[0]->AsNumber(), (*Values)[1]->AsNumber());
     return true;
 }
-// A floor's room is inside the walls standing on it: each side of the floor is moved in to the inner face of the walls
-// along it. A wall here is a solid standing on the floor at least 150 cm tall, thin (60 cm at most) and at least three
-// times as long as it is thin, lying along a side with at most 100 cm of floor between it and that side's edge. A
-// wardrobe or shelf set against a wall is not that thin and long, and a pillar is not thin; neither moves a side.
-void InsideWalls(UWorld* World, const AActor& Floor, FRoom& Out)
-{
-    const FVector2D Min = Out.Min, Max = Out.Max;
-    for (TActorIterator<AActor> It(World); It; ++It)
-    {
-        const AActor* Wall = *It;
-        const FBox B = Wall != &Floor && !McpPlacement::IsBoundsOnlyActor(Wall) ? McpPlacement::DrawnBounds(*Wall) : FBox(ForceInit);
-        if (!B.IsValid || FMath::Abs(B.Min.Z - Out.FloorZ) > 5.0 || B.GetSize().Z < 150.0) continue;
-        const bool bAlongX = B.GetSize().X >= B.GetSize().Y; // its long side runs along x: it bounds a y side
-        const double Thin = bAlongX ? B.GetSize().Y : B.GetSize().X, Long = bAlongX ? B.GetSize().X : B.GetSize().Y;
-        if (Thin > 60.0 || Long < 3.0 * Thin || B.Max.X < Min.X || B.Min.X > Max.X || B.Max.Y < Min.Y || B.Min.Y > Max.Y) continue;
-        const double Lo = bAlongX ? Min.Y : Min.X, Hi = bAlongX ? Max.Y : Max.X, From = bAlongX ? B.Min.Y : B.Min.X, To = bAlongX ? B.Max.Y : B.Max.X;
-        const bool bLow = From - Lo <= Hi - To; // nearer the low side than the high one
-        if ((bLow ? From - Lo : Hi - To) > 100.0) continue;
-        double& Edge = bAlongX ? (bLow ? Out.Min.Y : Out.Max.Y) : (bLow ? Out.Min.X : Out.Max.X);
-        Edge = bLow ? FMath::Max(Edge, To) : FMath::Min(Edge, From);
-        Out.Walls.Add(Wall->GetActorLabel());
-    }
-}
 } // namespace
 
 bool ReadRoom(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FRoom& Out, FString& OutWhy)
 {
     const TSharedPtr<FJsonObject>* Box = nullptr;
     const FString RoomActor = GetJsonStringField(Payload, TEXT("roomActor"), TEXT(""));
+    TArray<McpPlacement::FRoomGap> Gaps;
     Out.Height = FMath::Clamp(GetJsonNumberField(Payload, TEXT("heightCm"), 300.0), 50.0, 10000.0);
     if (Payload->TryGetObjectField(TEXT("room"), Box) && Box)
     {
@@ -67,18 +46,19 @@ bool ReadRoom(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FRoom& Out,
     }
     else if (!RoomActor.IsEmpty())
     {
-        // The floor: the room stands on its top, over its extent.
+        // The floor: the room stands on its top, inside the walls standing on it, its doors the gaps left in them.
         const AActor* Floor = FindActorByNameInWorldForMcp(World, RoomActor, true);
-        const FBox Drawn = Floor ? McpPlacement::DrawnBounds(*Floor) : FBox(ForceInit);
-        if (!Drawn.IsValid)
+        McpPlacement::FRoomShape Shape;
+        if (!Floor || !McpPlacement::ReadRoomShape(World, *Floor, Shape))
         {
             OutWhy = FString::Printf(TEXT("roomActor '%s' is no actor that draws a floor."), *RoomActor);
             return false;
         }
-        Out.Min = FVector2D(Drawn.Min);
-        Out.Max = FVector2D(Drawn.Max);
-        Out.FloorZ = Drawn.Max.Z;
-        InsideWalls(World, *Floor, Out);
+        Out.Min = Shape.Min;
+        Out.Max = Shape.Max;
+        Out.FloorZ = Shape.FloorZ;
+        Out.Walls = Shape.Walls;
+        Gaps = Shape.Gaps;
     }
     else
     {
@@ -98,7 +78,13 @@ bool ReadRoom(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FRoom& Out,
     Out.WalkwayCm = FMath::Max(Out.WalkwayCm, McpNavProbe::PassableGap(Out.Agent));
     Out.DoorClearCm = FMath::Clamp(GetJsonNumberField(Payload, TEXT("doorClearanceCm"), 90.0), 0.0, 500.0);
     const TArray<TSharedPtr<FJsonValue>>* Doors = nullptr;
-    if (Payload->TryGetArrayField(TEXT("doors"), Doors) && Doors)
+    if (!Payload->HasField(TEXT("doors")))
+    {
+        // No doors given: a roomActor's are the gaps in its walls (doors: [] says it has none).
+        for (const McpPlacement::FRoomGap& Gap : Gaps) Out.Doors.Add(Out.DoorAt(Gap.Center, FMath::Clamp(Gap.Width, 30.0, 1000.0)));
+        Out.bDoorsFromWalls = Gaps.Num() > 0;
+    }
+    else if (Payload->TryGetArrayField(TEXT("doors"), Doors) && Doors)
     {
         for (int32 Index = 0; Index < Doors->Num(); ++Index)
         {

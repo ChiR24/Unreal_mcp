@@ -11,9 +11,9 @@ const XYZ = { type: 'object', additionalProperties: false, required: ['x', 'y', 
 const BOUNDARY = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } as const;
 const ROOM = {
   room: { type: 'object', additionalProperties: false, required: ['min', 'max'], properties: { min: XYZ, max: XYZ }, description: 'The room as a box, world cm: its floor at min\'s z, its height the box\'s (else heightCm).' },
-  roomActor: str('Or the actor the room stands on (a floor): the room is its extent inside the walls standing round it (solids on it at least 150 cm tall, at most 60 cm thin and three times as long, along a side; named in roomInsideWalls), its floor the actor\'s top.'),
+  roomActor: str('Or the actor the room stands on (a floor): the room is its extent inside the walls standing round it (solids on it at least 150 cm tall, at most 60 cm thin and three times as long, along a side; named in roomInsideWalls), its floor the actor\'s top; with no doors given, its doors are the gaps left in those walls 60 cm wide or more where nothing stands on the floor (roomDoorsFromWalls), and a side with no wall is open.'),
   heightCm: num('Room height when the box gives none (default 300).'),
-  doors: { type: 'array', maxItems: 16, description: 'The doors: each is put on the wall nearest at and opens inward.', items: { type: 'object', additionalProperties: false, required: ['at'], properties: {
+  doors: { type: 'array', maxItems: 16, description: 'The doors: each is put on the wall nearest at and opens inward. Left out with roomActor, they are read from the gaps in its walls; [] says the room has none.', items: { type: 'object', additionalProperties: false, required: ['at'], properties: {
     at: { type: 'array', minItems: 2, maxItems: 3, items: { type: 'number' }, description: '[x, y] (or [x, y, z]) on or near the wall it opens in.' },
     widthCm: { type: 'number', minimum: 30, maximum: 1000, description: 'Door width (default 90).' },
   } } },
@@ -79,6 +79,8 @@ export const INTERIOR_RECORDS: readonly CapabilityRecordSource[] = [
       solveMs: num('Time of the layout kept.'), optimal: bool('Whether CP-SAT proved the soft goals optimal.'), softCostCm: num('The near gaps and facing offsets left, cm.'), walkCuts: int('Layouts the grid walk cut off before the one kept.'),
       navmesh: { ...BOUNDARY, description: '{rounds, agentRadius, cellCm, walkwayCm (as walked: no narrower than that nav mesh passes), narrowDoors (doors narrower than the agent walks through, by index: walked as if that wide, since the doorway is the level\'s), reachedByRound, unreached (name: reason), buildMs, why when the nav mesh could not be built}.' },
       settleSteps: int('Annealing steps for the pieces on others.'),
+      roomInsideWalls: { type: 'array', items: { type: 'string' }, description: 'roomActor\'s walls the room was taken inside.' },
+      roomDoorsFromWalls: { type: 'array', items: { ...BOUNDARY, description: '{at: [x, y], widthCm}.' }, description: 'With roomActor and no doors given: the doors read from the gaps in its walls.' },
       undo: { ...BOUNDARY, description: 'What editor undo takes back: {undoable, transactionScope}.' },
     },
     required: ['items'], effect: 'write', latency: 'interactive', resources: 'high',

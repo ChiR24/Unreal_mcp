@@ -96,6 +96,18 @@ bool HandleCompileInterior(UEngineWireSubsystem& Bridge, const FString& RequestI
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     Result->SetNumberField(TEXT("solveMs"), FMath::RoundToDouble(Layout.Seconds * 1000.0));
     if (Spec.Room.Walls.Num() > 0) Result->SetArrayField(TEXT("roomInsideWalls"), McpHandlerUtils::ToJsonStringArray(Spec.Room.Walls));
+    if (Spec.Room.bDoorsFromWalls)
+    {
+        TArray<TSharedPtr<FJsonValue>> Doors;
+        for (const FDoor& Door : Spec.Room.Doors)
+        {
+            const TSharedPtr<FJsonObject> One = MakeShared<FJsonObject>();
+            One->SetArrayField(TEXT("at"), {MakeShared<FJsonValueNumber>(Door.Center.X), MakeShared<FJsonValueNumber>(Door.Center.Y)});
+            One->SetNumberField(TEXT("widthCm"), Door.Width);
+            Doors.Add(MakeShared<FJsonValueObject>(One));
+        }
+        Result->SetArrayField(TEXT("roomDoorsFromWalls"), Doors);
+    }
     if (Layout.Outcome == EOutcome::Error) return Fail(TEXT("The layout solver failed: ") + Layout.Why, TEXT("SOLVER_FAILED"));
     if (Layout.Outcome != EOutcome::Layout)
     {

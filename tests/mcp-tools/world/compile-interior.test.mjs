@@ -130,6 +130,22 @@ const testCases = [
     { path: 'structuredContent.result.placed.1.location.1', gte: y0 + 20, label: 'the bench inside the south wall' },
     { path: 'structuredContent.result.placed.1.location.1', lte: y0 + 380, label: 'and the north' },
   ] },
+  { scenario: 'COMPILE: roomActor with no doors takes the gap in its walls as the door', toolName: 'build_environment', arguments: { action: 'compile_interior', roomActor: N('Slab'), items: [
+    { name: N('Table'), mesh: CUBE, size: { x: 80, y: 120, z: 75 }, place: 'wall' }, { name: N('Bench'), mesh: CUBE, size: { x: 40, y: 100, z: 45 }, place: 'wall' }], seed: 3 }, expected: 'success', timeoutMs: 120000, assertions: [
+    { path: 'structuredContent.result.roomDoorsFromWalls', length: 1, label: 'one door' },
+    { path: 'structuredContent.result.roomDoorsFromWalls.0.widthCm', equals: 120, label: 'the gap between the south walls' },
+    { path: 'structuredContent.result.roomDoorsFromWalls.0.at.0', equals: x0 + 8260, label: 'at its middle' },
+    { path: 'structuredContent.result.roomDoorsFromWalls.0.at.1', equals: y0, label: 'on the inside of the south wall' },
+    { path: 'structuredContent.result.verdict', equals: 'pass', label: 'proved' },
+  ] },
+  { scenario: 'Setup: a sill standing in the gap (a window, not a door)', toolName: 'control_actor', arguments: { action: 'spawn', spawnKind: 'batch', report: 'failures', actors: [
+    { meshPath: `${CUBE}.Cube`, actorName: N('Sill'), location: [x0 + 8260, y0 - 10, 45], scale: [1.2, 0.2, 0.9], tags: ['mcp.interior'] }] }, expected: 'success' },
+  { scenario: 'COMPILE: the sill closes it: no door read from the walls', toolName: 'build_environment', arguments: { action: 'compile_interior', roomActor: N('Slab'), dryRun: true, items: [
+    { name: N('Table'), mesh: CUBE, size: { x: 80, y: 120, z: 75 }, place: 'wall' }], seed: 3 }, expected: 'success', timeoutMs: 120000, assertions: [
+    { path: 'structuredContent.result.roomDoorsFromWalls', exists: false, label: 'no door' },
+    { path: 'structuredContent.result.roomInsideWalls', length: 5, label: 'the sill no wall' },
+  ] },
+  { scenario: 'Cleanup: the sill', toolName: 'control_actor', arguments: { action: 'delete', actorName: N('Sill') }, expected: 'success' },
   { scenario: 'ERROR: an item with no mesh', toolName: 'build_environment', arguments: { ...furnish, items: [{ name: N('Ghost'), mesh: '/Game/NoSuchMesh' }] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: a relation to no item', toolName: 'build_environment', arguments: { ...furnish, relations: [`${N('Chair')} facing Nobody`] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: no room', toolName: 'build_environment', arguments: { action: 'audit_interior' }, expected: 'error|INVALID_ARGUMENT' },

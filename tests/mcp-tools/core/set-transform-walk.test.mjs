@@ -4,7 +4,9 @@
 // door on the level's nav agent and points to compile_interior; laid along the walls with room to pass, nothing is cut
 // off; shelves moved in front of a plant left standing name the plant, with the compile_interior call that lays all three;
 // walkCheck false leaves the check out; a chair pulled up to a desk is reached at its side; a short wall end beside
-// them, taller than any piece, is not asked. Each piece is judged at its
+// them, taller than any piece, is not asked; the fixCall keeps the layout's wall place, side access and relations, and
+// run as given it lays all three walked to with its door read from the walls; a shelf flush to a wall with its front
+// along it is reached as compile_interior judges it. Each piece is judged at its
 // front (+X). (tests/mcp-tools/core/set-transform-walk.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -33,6 +35,7 @@ const testCases = [
     { path: 'structuredContent.result.walk.cutOff', includes: n('ShelfA'), label: 'the shelf set facing the other shelf cut off at its front' },
     { path: 'structuredContent.result.walk.reached', equals: 1, label: 'the open shelf reached' },
     { path: 'structuredContent.result.walk.fix', exists: true, label: 'the layout engine named' },
+    { path: `structuredContent.result.walk.cutOffWhy.${n('ShelfA')}`, equals: `${n('ShelfB')} stands at its front`, label: 'why the shelf is cut off' },
     { path: 'structuredContent.result.receipt.warnings', notIncludes: '[LogCrowdFollowing] Unable to find RecastNavMesh instance while trying to create UCrowdManager instance', label: 'no nav setup noise in the reply' },
   ] },
   { scenario: 'WALK: laid along the walls with room to pass, nothing cut off', toolName: 'control_actor', arguments: { action: 'set_transform', actors: [at('Plant', 450, 350, 180), at('ShelfA', 42.5, 360), at('ShelfB', 480, 150, 180)] }, expected: 'success', timeoutMs: 60000, assertions: [
@@ -47,6 +50,26 @@ const testCases = [
     { path: 'structuredContent.result.walk.fixCall.action', equals: 'compile_interior', label: 'a compile_interior call' },
     { path: 'structuredContent.result.walk.fixCall.roomActor', equals: n('Floor'), label: 'on the floor they stand on' },
     { path: 'structuredContent.result.walk.fixCall.items', length: 3, label: 'every piece asked' },
+    { path: 'structuredContent.result.walk.fixCall.doors', exists: false, label: 'the doors left to the room, read from its walls' },
+    { path: 'structuredContent.result.walk.fixCall.items.1.place', equals: 'wall', label: 'the shelf on the north wall kept at a wall' },
+    { path: 'structuredContent.result.walk.fixCall.items.0.place', exists: false, label: 'the shelf in the middle not' },
+    { path: 'structuredContent.result.walk.fixCall.items.2.access', equals: 'side', label: 'the plant pulled up to the shelf walked to at its side' },
+    { path: 'structuredContent.result.walk.fixCall.relations', includes: `${n('Plant')} facing ${n('ShelfB')}`, label: 'the plant kept facing the shelf' },
+    { path: 'structuredContent.result.walk.fixCall.relations', includes: `${n('Plant')} near ${n('ShelfB')} within 20`, label: 'and near it' },
+    { path: 'structuredContent.result.walk.fixCall.relations', length: 2, label: 'nothing else asked' },
+  ] },
+  { scenario: 'FIX: the fixCall run as given lays all three walked to, its door read from the walls', toolName: 'build_environment', arguments: { action: 'compile_interior', roomActor: n('Floor'),
+    items: [{ name: n('ShelfA'), actor: n('ShelfA') }, { name: n('ShelfB'), actor: n('ShelfB'), place: 'wall' }, { name: n('Plant'), actor: n('Plant'), access: 'side' }],
+    relations: [`${n('Plant')} facing ${n('ShelfB')}`, `${n('Plant')} near ${n('ShelfB')} within 20`] }, expected: 'success', timeoutMs: 120000, assertions: [
+    { path: 'structuredContent.result.roomDoorsFromWalls', length: 1, label: 'one door, the gap in the south wall' },
+    { path: 'structuredContent.result.roomDoorsFromWalls.0.widthCm', equals: 120, label: 'as wide as the gap' },
+    { path: 'structuredContent.result.verdict', equals: 'pass', label: 'proved' },
+  ] },
+  { scenario: 'WALK: laid by it, nothing is cut off', toolName: 'control_actor', arguments: { action: 'set_transform', actorNames: [n('ShelfA'), n('ShelfB'), n('Plant')], offset: [0, 0, 0] }, expected: 'success', timeoutMs: 60000, assertions: [
+    { path: 'structuredContent.result.walk.cutOff', length: 0, label: 'none cut off' },
+  ] },
+  { scenario: 'WALK: a shelf flush to a wall, its front along it, is walked to as compile_interior judges it', toolName: 'control_actor', arguments: { action: 'set_transform', actors: [at('ShelfA', 20, 187.5, 90), at('ShelfB', 400, 200, 180), at('Plant', 300, 300, 270)] }, expected: 'success', timeoutMs: 60000, assertions: [
+    { path: 'structuredContent.result.walk.cutOff', length: 0, label: 'none cut off' },
   ] },
   { scenario: 'WALK: walkCheck false leaves it out', toolName: 'control_actor', arguments: { action: 'set_transform', walkCheck: false, actors: [at('Plant', 40, 360), at('ShelfA', 42.5, 300), at('ShelfB', 110, 340)] }, expected: 'success', assertions: [
     { path: 'structuredContent.result.walk', exists: false, label: 'not checked' },
