@@ -99,16 +99,27 @@ bool HandleMine(UEngineWireSubsystem& Subsystem, const FString& RequestId, const
     bool bDryRun = false;
     if (Payload.IsValid()) Payload->TryGetBoolField(TEXT("dryRun"), bDryRun);
     TWeakObjectPtr<UEngineWireSubsystem> Weak(&Subsystem);
+    // A mine over every trace can outlast a request's lifetime; a registered stop keeps it answering past it, and a
+    // cancel ends it between runs and capabilities with nothing written.
+    Options.Stop = MakeShared<std::atomic<bool>>(false);
+    Subsystem.RegisterAutomationRequestCancellation(RequestId, [Stop = Options.Stop]() { Stop->store(true); });
     AsyncTask(ENamedThreads::AnyBackgroundThreadNormalTask, [Weak, RequestId, Socket, Options, bDryRun]() {
         TMap<FString, TArray<FContract>> Mined;
         FMineReport Report;
         MineTraces(Options, Mined, Report);
+        const bool bStopped = Options.Stop->load();
         FString Error;
         const FString Path = ProjectContractsFile();
-        const bool bWritten = bDryRun || WriteContractsFile(Path, Mined, Report, Error);
-        AsyncTask(ENamedThreads::GameThread, [Weak, RequestId, Socket, Report, Path, bWritten, bDryRun, Error]() {
+        const bool bWritten = bStopped || bDryRun || WriteContractsFile(Path, Mined, Report, Error);
+        AsyncTask(ENamedThreads::GameThread, [Weak, RequestId, Socket, Report, Path, bWritten, bDryRun, bStopped, Error]() {
             UEngineWireSubsystem* Bridge = Weak.Get();
             if (!Bridge) return;
+            Bridge->ClearAutomationRequestCancellation(RequestId);
+            if (bStopped)
+            {
+                Bridge->SendAutomationError(Socket, RequestId, TEXT("The mine was cancelled; nothing was written."), TEXT("CANCELLED"));
+                return;
+            }
             if (!bWritten)
             {
                 Bridge->SendAutomationError(Socket, RequestId, Error, TEXT("WRITE_FAILED"));

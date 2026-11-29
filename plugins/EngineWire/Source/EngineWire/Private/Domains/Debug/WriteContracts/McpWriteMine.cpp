@@ -138,8 +138,10 @@ void MineTraces(const FMineOptions& Options, TMap<FString, TArray<FContract>>& O
     TMap<FString, Mining::FScopes> ByCapability;
     TMap<FString, Mining::FScopes> HeldOut;
     FMineReport HeldOutRead;
+    const auto Stopped = [&Options]() { return Options.Stop.IsValid() && Options.Stop->load(); };
     for (const FString& Run : Runs)
     {
+        if (Stopped()) return;
         if (Options.EvaluateRuns.Contains(Run))
         {
             Report.Evaluation.Runs.Add(Run);
@@ -155,7 +157,10 @@ void MineTraces(const FMineOptions& Options, TMap<FString, TArray<FContract>>& O
     for (const auto& Pair : ByCapability) Work.Add(&Pair);
     TArray<TArray<FContract>> Mined;
     Mined.SetNum(Work.Num());
-    ParallelFor(Work.Num(), [&Work, &Mined, &Options](int32 Index) { MineCapability(Work[Index]->Value, Options, Mined[Index]); });
+    ParallelFor(Work.Num(), [&Work, &Mined, &Options, &Stopped](int32 Index) {
+        if (!Stopped()) MineCapability(Work[Index]->Value, Options, Mined[Index]);
+    });
+    if (Stopped()) return;
     for (int32 Index = 0; Index < Work.Num(); ++Index)
     {
         TArray<FContract>& Contracts = Mined[Index];

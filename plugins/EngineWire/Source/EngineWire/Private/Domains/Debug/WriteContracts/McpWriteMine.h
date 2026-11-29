@@ -2,6 +2,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include <atomic>
 #include "Domains/Debug/WriteContracts/McpWriteCheck.h"
 
 // Mining write contracts from the observations on disk (McpWriteMine.cpp reads them, McpWriteMineCandidates.cpp
@@ -51,6 +52,7 @@ struct FMineOptions
     TArray<FString> Capabilities; // only these; empty: all
     double Alpha = 0.01;
     int32 MaxPerCapability = 64;
+    TSharedPtr<std::atomic<bool>> Stop; // set by a cancel: no run is read and no capability mined after it
 };
 
 /** What the mined contracts say of held-out runs, judged offline the way the reply funnel judges a live call. */
