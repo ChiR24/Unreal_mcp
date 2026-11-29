@@ -68,15 +68,15 @@ struct FDoor
 };
 
 /** What of Lock blocks the player: the bounds of its parts that block pawns (empty when none does). */
-FBox BlockingBox(const AActor* Lock);
+ENGINEWIRE_API FBox BlockingBox(const AActor* Lock);
 
 /** Each lock's sides in Graph: the rooms (walk groups) with feet within Reach cm of its box, no higher above its
  *  bottom than Rise (the player's feet beside it, not on top of it). */
-TArray<FDoor> DoorSides(const McpReach::FGraph& Graph, const TArray<FBox>& Boxes, double Reach, double Rise);
+ENGINEWIRE_API TArray<FDoor> DoorSides(const McpReach::FGraph& Graph, const TArray<FBox>& Boxes, double Reach, double Rise);
 
 /** The lock-and-key problem Graph and Doors pose: rooms are Graph's groups plus one room off the graph (OffGraph) for a
  *  key or goal the player stands nowhere near, which nothing reaches. OutLockOf maps the problem's locks to Doors. */
-McpLockKey::FProblem Pose(const McpReach::FGraph& Graph, const TArray<FDoor>& Doors, const TArray<int32>& DoorKeys,
+ENGINEWIRE_API McpLockKey::FProblem Pose(const McpReach::FGraph& Graph, const TArray<FDoor>& Doors, const TArray<int32>& DoorKeys,
                           const TArray<bool>& DoorConsumes, TArray<int32>& OutLockOf);
 
 /** Marks a Door whose sides the passages join without it Bypassed. */

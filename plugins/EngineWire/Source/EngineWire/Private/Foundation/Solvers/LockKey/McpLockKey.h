@@ -80,5 +80,5 @@ struct FResult
     TArray<int32> SoftLockMissing; // indices into FProblem::Goals the soft-locked player can no longer reach
 };
 
-FResult Solve(const FProblem& Problem);
+ENGINEWIRE_API FResult Solve(const FProblem& Problem);
 } // namespace McpLockKey
