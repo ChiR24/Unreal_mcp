@@ -3,7 +3,7 @@
 // line across the room and one standing and scanning, with crates for cover. The compiled step, patrol and sight are
 // held to their model; with a start and a goal the audit finds a crouching route out of both guards' sight, replays it
 // at 10 Hz without a guard growing suspicious, and has the upright walk straight across caught. A start in a guard's
-// view cannot be sneaked from; with the sun gone the guards see no one in the dark but hear the careless walker and
+// view cannot be sneaked from; under a roof the guards see no one in the dark but hear the careless walker and
 // grow suspicious, never alerted, by sound alone; the placed guards kept as a Play test hold in the running game (and a guard moved off its
 // post fails it), a retune through every value still proves, and bad requests are refused.
 // (tests/mcp-tools/gameplay/compile-stealth.test.mjs)
@@ -20,6 +20,7 @@ const TAG = `MCP_Stealth_${ts}`;
 const BOUNDS = `MCP_StealthNav_${ts}`;
 const STANDING = `MCP_GuardB_${ts}`;
 const SUN = `MCP_StealthSun_${ts}`;
+const ROOF = `MCP_StealthRoof_${ts}`;
 const SUN_SPAWN = { scenario: 'Setup: a sun', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Script/Engine.DirectionalLight', actorName: SUN, location: { x: -260000, y: 0, z: 2800 }, rotation: { pitch: -60, yaw: 30, roll: 0 }, tags: [`MCP_Stealth_${ts}`] }, expected: 'success' };
 const O = { x: -260000, y: 0, z: 2000 };
 const at = (dx, dy, dz = 0) => [O.x + dx, O.y + dy, O.z + dz];
@@ -82,7 +83,8 @@ const testCases = [
     { path: 'structuredContent.result.hiddenRoute.cell', equals: 60, label: 'the cell asked' },
   ] },
   // Light and sound: in the dark the walker is unseen but heard.
-  { scenario: 'Setup: the sun gone', toolName: 'control_actor', arguments: { action: 'delete', actorName: SUN }, expected: 'success' },
+  // A roof over the room shadows every sun in the level (the level's own included); the lamps stay under it.
+  { scenario: 'Setup: a roof', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: ROOF, location: loc(0, 0, 700), scale: [70, 70, 1], tags: [TAG] }, expected: 'success' },
   { scenario: 'AUDIT: in the dark the careless walk is heard, not seen', toolName: 'manage_ai', arguments: { action: 'audit_stealth', blueprintPath: GUARD, start: START, goal: GOAL }, expected: 'success', timeoutMs: 240000, assertions: [
     { path: 'structuredContent.result.lights', gte: 2, label: 'the lamp and the spot light' },
     { path: 'structuredContent.result.rules.conformance.failed', equals: 0, label: 'sight in the dark and hearing agree with the model' },
@@ -92,7 +94,7 @@ const testCases = [
     { path: 'structuredContent.result.carelessWalk.peakAlertness', lte: 70, label: 'by sound alone no further than its cap' },
     { path: 'structuredContent.result.rules.challenge.failed', equals: 1, label: 'so the section is no challenge in the dark' },
   ] },
-  SUN_SPAWN,
+  { scenario: 'Setup: the roof off', toolName: 'control_actor', arguments: { action: 'delete', actorName: ROOF }, expected: 'success' },
   // Kept as a Play test: what the model says each placed guard shows in the running game, judged there.
   { scenario: 'COMPILE: again, the placed guards kept as a Play test', toolName: 'manage_ai', arguments: { action: 'compile_stealth', blueprintPath: GUARD, route: [at(0, -1500), at(0, 1500)], farRange: 2500, gain: 80, keepPlayTest: true, playTestHoldSeconds: 5 }, expected: 'success', timeoutMs: 240000, captureResult: { key: 'stealthTest', fromField: 'result.playTest.id' }, assertions: [
     { path: 'structuredContent.result.playTest.kept', equals: true, label: 'kept' },
