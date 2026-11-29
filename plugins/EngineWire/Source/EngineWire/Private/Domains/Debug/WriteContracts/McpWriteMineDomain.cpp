@@ -2,7 +2,9 @@
 //
 // Each mined contract's observed domain (McpWriteCheck.h, FContract::Domain). A request field is categorical over a
 // scope when its runs sent a few short values over and over (at most MaxChoices, each about twice on average): a choice
-// of operation, kind or mode rather than a name. The contract keeps the values its own supporting runs sent each one
+// of operation, kind or mode rather than a name. A field that names an object (the observer bound one by it) is a name
+// however often its values repeat, and a field the contract itself relates is what it generalizes over: neither is a
+// choice. The contract keeps the values its own supporting runs sent each one
 // with; a later call that makes another choice is outside what the contract was mined from.
 
 #include "Domains/Debug/WriteContracts/McpWriteMineParts.h"
@@ -30,6 +32,7 @@ TArray<FString> Categorical(const TArray<const FStoredSample*>& Samples)
     TSet<FString> Free;
     for (const FStoredSample* Sample : Samples)
     {
+        for (const FStoredObject& Object : Sample->Objects) Free.Add(Object.Key.Mid(1)); // @in.name binds by in.name
         for (const auto& Pair : Sample->Vars)
         {
             if (!Pair.Key.StartsWith(TEXT("in.")) || !Pair.Value.IsValid() || Pair.Value->Type == EJson::Null) continue;
@@ -61,8 +64,10 @@ void AssignDomain(const TArray<FString>& Fields, const TArray<const FStoredSampl
     {
         if (HoldsWith(Contract, [Sample](const FString& Name) { return Sample->Get(Name); }) == EHolds::Yes) Support.Add(Sample);
     }
+    const FString Key = ObjectKeyOf(Contract.Var);
     for (const FString& Field : Fields)
     {
+        if (Field == Contract.Other || Field == Contract.Guard || Contract.Alternatives.Contains(Field) || (!Key.IsEmpty() && Key.Mid(1) == Field)) continue;
         TArray<TSharedPtr<FJsonValue>> Seen;
         for (const FStoredSample* Sample : Support)
         {

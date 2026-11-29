@@ -21,11 +21,13 @@ void Evaluate(const TMap<FString, FScopes>& HeldOut, const TMap<FString, TArray<
     {
         const TArray<FContract>* Contracts = Mined.Find(Capability.Key);
         TSet<int32> Calls, Flagged;
+        TMap<int32, FString> RunOf;
         for (const auto& Scope : Capability.Value)
         {
             for (const FStoredSample& Sample : Scope.Value)
             {
                 Calls.Add(Sample.Call);
+                RunOf.Add(Sample.Call, Sample.Run);
                 for (int32 Index = 0; Contracts && Index < Contracts->Num(); ++Index)
                 {
                     const FContract& Contract = (*Contracts)[Index];
@@ -58,6 +60,12 @@ void Evaluate(const TMap<FString, FScopes>& HeldOut, const TMap<FString, TArray<
                 }
             }
         }
+        for (const int32 Call : Contracts ? Calls : TSet<int32>())
+        {
+            TPair<int32, int32>& Run = Out.ByRun.FindOrAdd(RunOf[Call]);
+            ++Run.Key;
+            Run.Value += Flagged.Contains(Call) ? 1 : 0;
+        }
         if (!Contracts)
         {
             Out.Unjudged += Calls.Num();
@@ -88,6 +96,15 @@ TSharedRef<FJsonObject> EvaluationToJson(const FEvaluation& Eval)
         By->SetObjectField(Pair.Key, Row);
     }
     Json->SetObjectField(TEXT("byCapability"), By);
+    TSharedRef<FJsonObject> Runs = MakeShared<FJsonObject>();
+    for (const auto& Pair : Eval.ByRun)
+    {
+        TSharedRef<FJsonObject> Row = MakeShared<FJsonObject>();
+        Row->SetNumberField(TEXT("calls"), Pair.Value.Key);
+        Row->SetNumberField(TEXT("flagged"), Pair.Value.Value);
+        Runs->SetObjectField(Pair.Key, Row);
+    }
+    Json->SetObjectField(TEXT("byRun"), Runs);
     TArray<TSharedPtr<FJsonValue>> Fired;
     for (int32 Index = 0; Index < Eval.Fired.Num() && Index < 50; ++Index)
     {

@@ -18,7 +18,9 @@ constexpr int32 MaxFamily = 16;
  *  const    Var reads Value (a state variable of an object, never its class's default, or a derived count);
  *  nonNull  Var names an object;
  *  allNonNull every element of the family Var (its index written [*]) names an object;
- *  linear   Var = A * Other + B (counts and amounts: a size, a count of touched rows, a value before the call).
+ *  linear   Var = A * Other + B (counts and amounts: a size, a count of touched rows, a value before the call);
+ *  shape    the object path Var holds (or @<key>/@path, the bound object's own) has the shape Value, written over the
+ *           request variables in Alternatives (McpWriteShape.cpp).
  *  Guard (a request variable) limits it to calls that send it, or send it as GuardValue (Daikon's splitting). */
 struct FContract
 {
@@ -50,6 +52,11 @@ enum class EHolds : uint8
 
 /** A sample's variable by name (null when it has none): a whole map, or the miner's view of a stored trace. */
 using FGetVar = TFunctionRef<const TSharedPtr<FJsonValue>*(const FString&)>;
+
+/** The request values a shape writes as names: Name's text and, for a path, its own name (Name~). */
+void ShapeParts(const FString& Name, const TSharedPtr<FJsonValue>& Value, TArray<TPair<FString, FString>>& Out);
+/** Path with each part written {name} (longest first) and each run of digits #; OutUsed gets the names it used. */
+FString ShapeOf(const FString& Path, TArray<TPair<FString, FString>> Parts, TSet<FString>* OutUsed = nullptr);
 
 /** Whether the call's request lies in Contract's observed domain (McpWriteDomain.cpp). */
 bool InDomain(const FContract& Contract, FGetVar Vars);

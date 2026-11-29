@@ -78,6 +78,7 @@ void LoadRun(const FString& Run, const FString& Dir, const TMap<FString, FFlat>&
             }
             ++Report.Lines;
             uint32 RootSignature = 0;
+            FFlat RootIn;
             for (const TSharedPtr<FJsonValue>& ScopeValue : *Scopes)
             {
                 const TSharedPtr<FJsonObject> Scope = ScopeValue.IsValid() ? ScopeValue->AsObject() : nullptr;
@@ -108,6 +109,13 @@ void LoadRun(const FString& Run, const FString& Dir, const TMap<FString, FFlat>&
                     }
                 }
                 const FString Path = Scope->GetStringField(TEXT("path"));
+                for (FStoredObject& Object : Sample.Objects) Object.PathValue = MakeShared<FJsonValueString>(Object.Path);
+                if (Path.IsEmpty()) RootIn.Reset();
+                for (const auto& Pair : Path.IsEmpty() ? Sample.Vars : FFlat())
+                {
+                    if (Pair.Key.StartsWith(TEXT("in."))) RootIn.Add(TEXT("root.") + Pair.Key, Pair.Value);
+                }
+                if (!Path.IsEmpty()) Sample.Vars.Append(RootIn);
                 // An element's call is the request it sits in: same request, same element, same call made again.
                 Sample.Call = Report.Lines;
                 Sample.Signature = Path.IsEmpty() ? (RootSignature = SignatureOf(Sample.Vars)) : HashCombine(RootSignature, SignatureOf(Sample.Vars));
@@ -136,6 +144,7 @@ const TSharedPtr<FJsonValue>* FStoredSample::Get(const FString& Var) const
             continue;
         }
         const FString Sub = Var.Mid(Object.Key.Len() + 1);
+        if (Sub == TEXT("@path")) return Object.Path.IsEmpty() ? nullptr : &Object.PathValue;
         if (Sub.StartsWith(TEXT("pre/")))
         {
             const FString Before = Sub.Mid(4);

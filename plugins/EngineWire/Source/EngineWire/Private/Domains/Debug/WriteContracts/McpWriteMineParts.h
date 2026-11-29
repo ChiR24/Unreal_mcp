@@ -33,6 +33,9 @@ void Equalities(const FString& Scope, const TArray<const FStoredSample*>& Sample
 /** Counts and amounts that follow a request size, a request number or the value before the call. */
 void Linears(const FString& Scope, const TArray<const FStoredSample*>& Samples, const FVars& Vars, double Alpha, TArray<FContract>& Out);
 
+/** Object paths whose shape over the request values holds in every sample (McpWriteMineShapes.cpp). */
+void Shapes(const FString& Scope, const TArray<const FStoredSample*>& Samples, const FVars& Vars, double Alpha, TArray<FContract>& Out);
+
 /** The scope's categorical request fields, and a contract's domain over them (McpWriteMineDomain.cpp). */
 TArray<FString> Categorical(const TArray<const FStoredSample*>& Samples);
 void AssignDomain(const TArray<FString>& Fields, const TArray<const FStoredSample*>& Samples, FContract& Contract);

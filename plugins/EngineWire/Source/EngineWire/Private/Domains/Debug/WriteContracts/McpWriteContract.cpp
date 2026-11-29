@@ -138,6 +138,18 @@ EHolds HoldsWith(const FContract& Contract, FGetVar Vars, TSharedPtr<FJsonValue>
         }
         bHolds = Match == McpExecuteVerify::EMatch::Same;
     }
+    else if (Contract.Kind == TEXT("shape"))
+    {
+        TArray<TPair<FString, FString>> Parts;
+        for (const FString& Name : Contract.Alternatives)
+        {
+            const TSharedPtr<FJsonValue>* Part = Find(Vars, Name);
+            if (!Part) return EHolds::NotApplicable; // a request value it is written over was not sent
+            ShapeParts(Name, *Part, Parts);
+        }
+        FString Path;
+        bHolds = (*Value)->TryGetString(Path) && ShapeOf(Path, MoveTemp(Parts)) == Contract.Value->AsString();
+    }
     else if (Contract.Kind == TEXT("linear"))
     {
         const TSharedPtr<FJsonValue>* Other = Find(Vars, Contract.Other);
@@ -197,8 +209,8 @@ bool ContractFromJson(const TSharedPtr<FJsonObject>& Object, FContract& Out)
     Object->TryGetNumberField(TEXT("samples"), Out.Samples);
     Object->TryGetNumberField(TEXT("chance"), Out.Chance);
     DomainFromJson(Object, Out);
-    static const TSet<FString> Kinds = {TEXT("equal"), TEXT("const"), TEXT("nonNull"), TEXT("allNonNull"), TEXT("linear")};
-    return Kinds.Contains(Out.Kind) && (Out.Kind != TEXT("const") || Out.Value.IsValid()) &&
+    static const TSet<FString> Kinds = {TEXT("equal"), TEXT("const"), TEXT("nonNull"), TEXT("allNonNull"), TEXT("linear"), TEXT("shape")};
+    return Kinds.Contains(Out.Kind) && ((Out.Kind != TEXT("const") && Out.Kind != TEXT("shape")) || Out.Value.IsValid()) &&
            ((Out.Kind != TEXT("equal") && Out.Kind != TEXT("linear")) || !Out.Other.IsEmpty());
 }
 
@@ -213,6 +225,7 @@ FString DescribeContract(const FContract& Contract)
     }
     else if (Contract.Kind == TEXT("const")) What = FString::Printf(TEXT("%s reads %s"), *Contract.Var, *Show(Contract.Value));
     else if (Contract.Kind == TEXT("nonNull")) What = FString::Printf(TEXT("%s names an object"), *Contract.Var);
+    else if (Contract.Kind == TEXT("shape")) What = FString::Printf(TEXT("%s has the path shape %s"), *Contract.Var, *Show(Contract.Value));
     else if (Contract.Kind == TEXT("allNonNull")) What = FString::Printf(TEXT("every %s names an object"), *Contract.Var);
     else What = FString::Printf(TEXT("%s = %s * %s + %s"), *Contract.Var, *FString::SanitizeFloat(Contract.A), *Contract.Other, *FString::SanitizeFloat(Contract.B));
     if (!Contract.Guard.IsEmpty())

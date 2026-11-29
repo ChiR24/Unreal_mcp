@@ -152,6 +152,10 @@ void SampleOf(const FScopeRead& Scope, FFlat& OutVars)
     OutVars = Scope.Vars;
     for (const FObjectRead& Read : Scope.Objects)
     {
+        if (const UObject* Object = Read.Object.Get())
+        {
+            OutVars.Add(Read.Key + TEXT("/@path"), MakeShared<FJsonValueString>(Object->GetPathName()));
+        }
         for (const auto& Pair : Read.Post)
         {
             OutVars.Add(Read.Key + TEXT("/") + Pair.Key, Pair.Value);

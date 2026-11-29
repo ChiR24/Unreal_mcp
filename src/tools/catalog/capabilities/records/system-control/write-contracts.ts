@@ -42,7 +42,7 @@ export const WRITE_CONTRACT_RECORDS: readonly CapabilityRecordSource[] = [
       byKind: { type: 'object', additionalProperties: { type: 'integer' }, description: 'Contracts by kind (equal, const, nonNull, allNonNull, linear).' },
       runs: { type: 'array', items: { type: 'string' }, description: 'The runs mined.' },
       path: { type: 'string', description: 'The contracts file written.' },
-      evaluation: { ...ROW, description: 'With evaluateRuns: {runs, calls, flaggedCalls, flaggedRate, unjudgedCalls, byCapability {calls, flagged}, fired [{capability, states, calls, examples}]}.' },
+      evaluation: { ...ROW, description: 'With evaluateRuns: {runs, calls, flaggedCalls, flaggedRate, unjudgedCalls, byCapability {calls, flagged}, byRun {calls, flagged} of each held-out run, fired [{capability, states, calls, examples}]}.' },
     },
     outputRequired: ['observations', 'contracts'],
     effect: 'write',

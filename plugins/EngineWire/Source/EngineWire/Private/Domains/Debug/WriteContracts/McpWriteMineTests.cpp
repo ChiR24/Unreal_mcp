@@ -132,6 +132,34 @@ bool FMcpWriteMineTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("a mode sent over and over is a choice; a fresh name each call is not"), Fields.Contains(TEXT("in.mode")) && !Fields.Contains(TEXT("in.name")));
     }
     {
+        // Where a call puts what it makes: a state graph under its machine node, whatever the names and indices.
+        TArray<TPair<FString, FString>> Parts;
+        ShapeParts(TEXT("root.in.blueprintPath"), S(TEXT("/Game/A/ABP_X")), Parts);
+        ShapeParts(TEXT("root.in.machineName"), S(TEXT("Move")), Parts);
+        ShapeParts(TEXT("in.name"), S(TEXT("Stand")), Parts);
+        TSet<FString> Used;
+        const FString Shape = ShapeOf(TEXT("/Game/A/ABP_X.ABP_X:AnimGraph.StateMachine_12.Move.State_0.Stand"), Parts, &Used);
+        TestEqual(TEXT("a path reads as its request values, the rest kept, digits as #"), Shape,
+                  FString(TEXT("{root.in.blueprintPath}.{root.in.blueprintPath~}:AnimGraph.StateMachine_#.{root.in.machineName}.State_#.{in.name}")));
+        TestEqual(TEXT("three request values make it"), Used.Num(), 3);
+        FContract Where;
+        Where.Kind = TEXT("shape");
+        Where.Var = TEXT("@in.name/@path");
+        Where.Value = S(Shape);
+        Where.Alternatives = Used.Array();
+        FFlat Vars;
+        Vars.Add(TEXT("root.in.blueprintPath"), S(TEXT("/Game/B/ABP_Y")));
+        Vars.Add(TEXT("root.in.machineName"), S(TEXT("Jump")));
+        Vars.Add(TEXT("in.name"), S(TEXT("Air")));
+        Vars.Add(TEXT("@in.name/@exists"), MakeShared<FJsonValueBoolean>(true));
+        Vars.Add(TEXT("@in.name/@path"), S(TEXT("/Game/B/ABP_Y.ABP_Y:AnimGraph.StateMachine_3.Jump.State_2.Air")));
+        TestTrue(TEXT("other names, same place: holds"), Holds(Where, Vars) == EHolds::Yes);
+        Vars.Add(TEXT("@in.name/@path"), S(TEXT("/Game/B/ABP_Y.ABP_Y:Jump.State_2.Air")));
+        TestTrue(TEXT("the graph made under the asset instead of its node: broken"), Holds(Where, Vars) == EHolds::No);
+        FContract RoundTrip;
+        TestTrue(TEXT("a shape survives the file form"), ContractFromJson(ContractToJson(Where), RoundTrip) && Holds(RoundTrip, Vars) == EHolds::No);
+    }
+    {
         FContract Contract;
         Contract.Kind = TEXT("const");
         Contract.Var = TEXT("@touch/added#");

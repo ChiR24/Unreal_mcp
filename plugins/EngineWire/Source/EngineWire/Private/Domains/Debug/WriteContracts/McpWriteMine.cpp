@@ -112,7 +112,7 @@ void MineCapability(const Mining::FScopes& Scopes, const FMineOptions& Options, 
     }
     // A relation to what the request sent says what the call did; a constant over an object's state is the weakest
     // evidence of the call's own effect. When the list is full, the relations stay first.
-    const auto Tier = [](const FContract& C) { return C.Kind == TEXT("equal") || C.Kind == TEXT("linear") ? 0 : C.Kind == TEXT("const") ? 2 : 1; };
+    const auto Tier = [](const FContract& C) { return C.Kind == TEXT("equal") || C.Kind == TEXT("linear") || C.Kind == TEXT("shape") ? 0 : C.Kind == TEXT("const") ? 2 : 1; };
     Out.Sort([&Tier](const FContract& A, const FContract& B) {
         return Tier(A) != Tier(B) ? Tier(A) < Tier(B) : A.Chance != B.Chance ? A.Chance < B.Chance : A.Samples > B.Samples; });
     if (Out.Num() > Options.MaxPerCapability) Out.SetNum(Options.MaxPerCapability);

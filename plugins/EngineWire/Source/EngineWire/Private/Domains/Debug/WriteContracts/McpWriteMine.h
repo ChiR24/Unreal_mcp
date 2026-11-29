@@ -18,6 +18,7 @@ struct FStoredObject
 {
     FString Key;
     FString Path;
+    TSharedPtr<FJsonValue> PathValue; // Path as a value, for @<key>/@path
     const FFlat* Defaults = nullptr;
     FFlat Set;
     TSet<FString> Missing;
@@ -67,6 +68,7 @@ struct FEvaluation
     int32 FlaggedCalls = 0;    // of those, the calls a contract fails
     int32 Unjudged = 0;        // held-out calls of capabilities with no contract
     TMap<FString, TPair<int32, int32>> ByCapability; // calls, flagged
+    TMap<FString, TPair<int32, int32>> ByRun;        // calls, flagged, of each held-out run
     TArray<FFired> Fired;      // most calls first
 };
 
