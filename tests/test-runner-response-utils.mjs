@@ -124,8 +124,11 @@ export function evaluateAssertions(testCase, response) {
 
     if (Object.prototype.hasOwnProperty.call(assertion, 'notIncludes')) {
       const expected = assertion.notIncludes;
+      // A value the reply leaves out holds no needle (a receipt with no warnings has no warnings field).
       const containsExpected =
-        typeof actual === 'string' && typeof expected === 'string'
+        actual === undefined && typeof expected === 'string'
+          ? false
+          : typeof actual === 'string' && typeof expected === 'string'
           ? actual.includes(expected)
           : Array.isArray(actual) && typeof expected === 'string'
             ? actual.includes(expected)
