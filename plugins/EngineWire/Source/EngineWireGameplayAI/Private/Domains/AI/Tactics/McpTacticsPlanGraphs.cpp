@@ -239,14 +239,18 @@ void Start(FWriter &W, const FString &SoldierClass, const FString &CoverQuery) {
   const FString Of = Board(W, W.Self());
   W.If(IsValid(W, Of));
   W.Call(TEXT("SetValueAsInt"), BoardClass, {{TEXT("self"), Of}, {TEXT("KeyName"), OrderKey}, {TEXT("IntValue"), Order(EOrder::Cover)}});
-  // The squad's leader: the first soldier of the class the level lists. It plans, or with planning off only gathers
-  // the squad (each soldier keeps the order it gave itself), and then asks cover for those ordered to it.
+  // The squad's leader: the first soldier of the class the level lists that an AI still runs (its Blackboard there),
+  // so when the leader dies or loses its controller the next one leads from the next period. It plans, or with
+  // planning off only gathers the squad (each soldier keeps the order it gave itself), and then asks cover for those
+  // ordered to it.
   W.Open = {TEXT("$ptTick_event.then")};
   const FString All = W.Call(TEXT("GetAllActorsOfClass"), StaticsLib, {{TEXT("ActorClass"), SoldierClass}});
-  const FString Squad = FWriter::PinOf(All, TEXT("OutActors"));
-  W.If(W.Op(TEXT("Greater_IntInt"), W.Pure(TEXT("Array_Length"), ArrayLib, {{TEXT("TargetArray"), Squad}}), TEXT("0")));
-  const FString First = W.Pure(TEXT("Array_Get"), ArrayLib, {{TEXT("TargetArray"), Squad}, {TEXT("Index"), TEXT("0")}}, TEXT("Item"));
-  W.If(W.Op(TEXT("EqualEqual_ObjectObject"), First, W.Self()));
+  W.Set(Vars::Leader, TEXT(""));
+  W.ForEach(FWriter::PinOf(All, TEXT("OutActors")), [&](const FString &Each) {
+    W.If(And(W, Not(W, IsValid(W, W.Get(Vars::Leader))), IsValid(W, Board(W, Each))));
+    W.Set(Vars::Leader, Each);
+  });
+  W.If(W.Op(TEXT("EqualEqual_ObjectObject"), W.Get(Vars::Leader), W.Self()));
   const FString Alone = W.If(W.Get(Vars::Planning));
   W.Call(Plan, FString(), {});
   const TArray<FString> Planned = W.Open;

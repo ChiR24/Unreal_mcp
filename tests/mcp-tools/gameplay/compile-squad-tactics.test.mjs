@@ -114,6 +114,20 @@ const testCases = [
   ] },
   { scenario: 'Cleanup: the kept test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:squadTest}' }, expected: 'success' },
   { scenario: 'Cleanup: the placed soldiers', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [`MCP_Soldier1_${ts}`, `MCP_Soldier2_${ts}`] }, expected: 'success' },
+  // A soldier no AI runs (listed first) does not lead: the next one does, and takes cover.
+  { scenario: 'Setup: a soldier no AI runs, then one it does', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: SOLDIER, tags: [TAG] }, actors: [
+    { actorName: `MCP_Fallen_${ts}`, location: { x: SQUAD[1][0], y: SQUAD[1][1], z: SQUAD[1][2] + 90 } },
+    { actorName: `MCP_Standing_${ts}`, location: { x: SQUAD[3][0], y: SQUAD[3][1], z: SQUAD[3][2] + 90 } },
+  ] }, expected: 'success' },
+  { scenario: 'Setup: no AI controller for the first', toolName: 'inspect', arguments: { action: 'set_property', actorName: `MCP_Fallen_${ts}`, propertyName: 'AutoPossessAI', value: 'Disabled' }, expected: 'success' },
+  { scenario: 'RUN: the soldier an AI runs leads itself to cover', toolName: 'control_editor', arguments: { action: 'run_play_tests', assertions: [
+    `eventually 1..6: MCP_Standing_${ts}.TacticsCoverSoldiers == 1`,
+    `eventually 2..10: MCP_Standing_${ts}.location.x > ${O.x - 500}`,
+    `during 1..10: MCP_Fallen_${ts}.location.x < ${O.x - 700}`,
+  ], holdSeconds: 10 }, expected: 'success', timeoutMs: 300000, assertions: [
+    { path: 'structuredContent.result.results.0.verdict', equals: 'pass', label: 'pass' },
+  ] },
+  { scenario: 'Cleanup: those two', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [`MCP_Fallen_${ts}`, `MCP_Standing_${ts}`] }, expected: 'success' },
   // Fire and maneuver in the running game: the farther soldier bounds to the walls ahead while the nearer one stays.
   { scenario: 'Setup: two soldiers behind the walls, far off', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: SOLDIER, tags: [TAG] }, actors: [
     { actorName: `MCP_Bounder_${ts}`, location: { x: BEHIND[0][0], y: BEHIND[0][1], z: BEHIND[0][2] + 90 }, rotation: { pitch: 0, yaw: 0, roll: 0 } },

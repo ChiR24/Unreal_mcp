@@ -34,7 +34,7 @@ inline const TCHAR *const CostAt = TEXT("TacticsCoverCostAt"), *const Picking = 
 inline const TCHAR *const BestCost = TEXT("TacticsCoverBestCost"), *const Depth = TEXT("TacticsCoverDepth"), *const Enter = TEXT("TacticsCoverEnter");
 inline const TCHAR *const Clear = TEXT("TacticsCoverClear"), *const Searching = TEXT("TacticsCoverSearching"), *const Nodes = TEXT("TacticsCoverNodes");
 inline const TCHAR *const Work = TEXT("TacticsCoverWork"), *const Solving = TEXT("TacticsCoverSolving"), *const Soldiers = TEXT("TacticsCoverSoldiers");
-inline const TCHAR *const Slot = TEXT("TacticsCoverSlot");
+inline const TCHAR *const Slot = TEXT("TacticsCoverSlot"), *const Leader = TEXT("TacticsLeader");
 } // namespace Vars
 
 // The cover search's node budget (nodes past it end the search with the best found so far, as Assign's budget) and the

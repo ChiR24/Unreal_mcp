@@ -123,6 +123,7 @@ TArray<TSharedPtr<FJsonValue>> Variables(const FSpec &S) {
     Out.Add(Variable(Each.Key, TEXT("Double"), Num(Each.Value), true, Category));
   }
   Out.Add(Variable(Vars::Foe, TEXT("Object:/Script/Engine.Actor"), FString(), false, Category));
+  Out.Add(Variable(Vars::Leader, TEXT("Object:/Script/Engine.Actor"), FString(), false, Category));
   Out.Add(Variable(Vars::Squad, TEXT("Array:Object:/Script/Engine.Pawn"), FString(), false, Category));
   Out.Add(Variable(Vars::Ignore, TEXT("Array:Object:/Script/Engine.Actor"), FString(), false, Category));
   for (const TCHAR *Name : {Vars::Hidden, Vars::Peek, Vars::Moving, Vars::Tasked, Vars::SavedTasked}) {
