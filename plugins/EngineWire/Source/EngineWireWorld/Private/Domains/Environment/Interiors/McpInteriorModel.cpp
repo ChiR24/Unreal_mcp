@@ -8,7 +8,7 @@
 //   place(i)  its back flush with a wall at its turn, a side flush with another in a corner, a walkway off every wall
 //             in the centre;
 //   reach(i)  a square a walkway across where a person stands to reach it: against its front at the turn it takes (or
-//             a side it picks, for a piece reached at any side), over the middle of that side, present while that pose and
+//             a side beside it it picks, left or right of its front, for a piece reached at a side), over the middle of that side, present while that pose and
 //             reach(i) hold, inside the room, clear of every other item and obstacle (zones may share floor: walkways are shared) and off the floor
 //             the nav mesh found no door reaches;
 //   walk      the cut-sets the walk found (McpInteriorWalk.cpp): a person a walkway wide walks from a door to each
@@ -183,17 +183,20 @@ FBuilt Build(const FLayoutSpec& Spec, const TArray<FCut>& Cuts, const FWalk& Gri
         for (int32 K = 0; K < 4; ++K) Bounds.Add(M.NewInt(-Walk, FMath::Max(B.W, B.D) + Walk));
         // Where a person stands to reach it: a square a walkway across against side Side (+X, +Y, -X, -Y) of its box as
         // turned (odd or not), over the middle of that side; before its front at the turn it takes, or, for a piece
-        // reached at any side, on one side it picks.
+        // reached at a side, on one side beside it (left or right of its front) it picks.
         TArray<int32> Sides;
         if (!It.bFront)
         {
             for (int32 Side = 0; Side < 4; ++Side) Sides.Add(M.NewBool());
             M.ExactlyOne(Sides);
+            // Beside it: left or right of its front, so a +X or -X side only at an odd turn (its front along y).
+            for (int32 Side = 0; Side < 4; ++Side) M.Implies(Sides[Side], {Side % 2 == 0 ? B.Odd[I] : Not(B.Odd[I])});
         }
         for (int32 Option = 0; Option < (It.bFront ? 4 : 8); ++Option)
         {
             const int32 Side = Option % 4;
             const bool bOdd = It.bFront ? Side % 2 == 1 : Option >= 4;
+            if (!It.bFront && (Side % 2 == 0) != bOdd) continue; // not beside it at that turn
             const TArray<int32> When = It.bFront ? TArray<int32>{Q[Side]} : TArray<int32>{bOdd ? B.Odd[I] : McpCpSat::Not(B.Odd[I]), Sides[Side]};
             const FIntPoint Ext = bOdd ? FIntPoint(S.Y, S.X) : S;
             const bool bAcrossX = Side % 2 == 1; // the square slides along x on a +Y or -Y side

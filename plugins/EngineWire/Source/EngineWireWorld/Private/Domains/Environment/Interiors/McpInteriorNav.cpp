@@ -1,7 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // The probe world of a room (McpInteriorNav.h): its walls cut at the doors, built for the level's nav agent, and the
-// walks asked on it: from outside each door to a spot along the front (or any side) of each piece, the floor no door
+// walks asked on it: from outside each door to a spot along the front (or a side beside it) of each piece, the floor no door
 // reaches, and audit_interior's reach rule on pieces as they stand.
 
 #include "Domains/Environment/Interiors/McpInteriorNav.h"
@@ -86,13 +86,13 @@ bool Begin(McpNavProbe::FProbe& Probe, const FRoom& Room, FNavCheck& Check)
 
 namespace
 {
-// Whether a person a door reaches stands at the front of Foot (or at any side): reached nav mesh on the floor, in the
+// Whether a person a door reaches stands at the front of Foot (or at a side beside it): reached nav mesh on the floor, in the
 // room, within a standoff and a cell of that face and within a standoff of its middle. The nav mesh keeps a standoff
 // from every solid, so that is where a person against the face stands; the layout's walk asks the same, a walkway
 // square over the middle of the face.
 bool Reaches(const McpNavProbe::FProbe& Probe, const FRoom& Room, const TSet<uint64>& Reached, const McpBoxSat::FFootprint& Foot, bool bFront)
 {
-    for (int32 Face = 0; Face < (bFront ? 1 : 4); ++Face)
+    for (int32 Face = bFront ? 0 : 2; Face < (bFront ? 1 : 4); ++Face) // its front, or a side beside it
     {
         if (Probe.AtFace(Foot.Center, Foot.Half, Foot.Yaw, Face, Room.FloorZ, &Reached, FBox2D(Room.Min, Room.Max))) return true;
     }

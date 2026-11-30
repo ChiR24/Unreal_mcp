@@ -60,7 +60,7 @@ struct FPiece
     McpBoxSat::FFootprint Foot;
     double Bottom = 0.0;
     double Top = 0.0;
-    bool bFront = false;    // reached at its front rather than at any side
+    bool bFront = false;    // reached at its front rather than at a side beside it
     bool bObstacle = false; // part of the room (a pillar): it blocks the way but is not judged
 };
 
