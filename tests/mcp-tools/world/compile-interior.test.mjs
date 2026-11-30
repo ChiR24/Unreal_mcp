@@ -160,7 +160,7 @@ const testCases = [
     { name: N('Armchair'), actor: N('Armchair') }, { name: N('LowTable'), actor: N('LowTable') }], relations: [`${N('Armchair')} facing ${N('LowTable')}`, `${N('Armchair')} near ${N('LowTable')} within 70`], seed: 3 }, expected: 'success', timeoutMs: 120000, assertions: [
     { path: 'structuredContent.result.outcome', equals: 'impossible', label: 'no layout: a person stands squarely before its front, not past a corner' },
     { path: 'structuredContent.result.conflict', exists: true, label: 'the rules named' },
-    { path: 'structuredContent.result.navCells.cellCm', equals: 5, label: 'it holds on 5 cm cells, the chair set off the table\'s middle' },
+    { path: 'structuredContent.result.navCells', exists: false, label: 'nor on finer cells: standing at the middle of its front needs a walkway (72 cm on 1 cm cells) before it' },
   ] },
   // 90 cm before the chair: a 70 cm wide person fits, the agent on the level's 19 cm cells (114 cm) does not.
   { scenario: 'Setup: the level\'s nav mesh over the slab', toolName: 'manage_level_structure', arguments: { action: 'create_volume', volumeClass: 'NavMeshBoundsVolume', volumeName: N('NavBounds'), location: { x: x0 + 8250, y: y0 + 200, z: 0 }, extent: { x: 500, y: 500, z: 300 } }, expected: 'success' },
