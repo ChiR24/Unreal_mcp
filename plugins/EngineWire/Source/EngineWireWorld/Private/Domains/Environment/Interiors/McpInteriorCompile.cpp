@@ -175,7 +175,7 @@ bool HandleCompileInterior(UEngineWireSubsystem& Bridge, const FString& RequestI
     {
         if (One.Floor == INDEX_NONE) continue;
         const FPose& Pose = Layout.Chosen[One.Floor];
-        One.Yaw = 90.0 * Pose.Turn;
+        One.Yaw = FMath::RadiansToDegrees(Pose.Foot.Yaw);
         One.Location = LocationAt(One, Pose, Spec.Room.FloorZ);
     }
     for (FAsked& One : Asked) Bodies.Add(BodyOf(One));

@@ -134,6 +134,7 @@ FLayout SolveWhole(const FLayoutSpec& Spec, const TArray<FCut>& Cuts, const TArr
         Out.bOptimal = bLaid && bCost && First.Status == McpCpSat::EStatus::Optimal;
         Out.Objective = 0.5 * (bLaid ? (bCost ? First.Objective : First.Evaluate(B.Cost)) : WalkedCost);
         Out.Chosen = bLaid ? From : Walked;
+        Aim(Spec, Out.Chosen);
         return Out;
     }
     if (First.Status != McpCpSat::EStatus::Infeasible)

@@ -163,6 +163,10 @@ struct FWalkCut;
     bCost false: the first layout that holds every rule, the soft goals left (as the nav rounds take it). */
 FLayout Solve(const FLayoutSpec& Spec, const TArray<FCut>& Cuts = {}, const TArray<FPose>& Hint = {}, TArray<FWalkCut>* Learned = nullptr,
               bool bCost = true);
+/** Each piece set facing another (and not at a wall), turned from its quarter turn to point straight at the other's
+    centre, when turned it still holds what the layout held (in the room, clear of every piece, obstacle and door, its
+    front's floor and the others' clear, near what it is asked near); else left at its quarter turn. */
+void Aim(const FLayoutSpec& Spec, TArray<FPose>& Chosen);
 /** A rule of the model as the caller reads it: fit, doors, reach(Bed), relation(2) -> "Chair facing Desk". */
 FString Describe(const FLayoutSpec& Spec, const FString& Rule);
 /** The point a person stands at to use an item at Pose: half a walkway in front of its front face. */

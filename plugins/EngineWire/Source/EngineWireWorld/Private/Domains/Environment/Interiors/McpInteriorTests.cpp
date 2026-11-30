@@ -59,6 +59,28 @@ bool FMcpInteriorTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("a shelf floating"), Failed(Bad, TEXT("supported")), 1);
     TestEqual(TEXT("the shelf in the bed"), Failed(Bad, TEXT("overlap")), 1);
 
+    // Aim: a chair set facing a table off its middle is turned to point straight at it; with a crate where the turn
+    // would swing it, it keeps its quarter turn.
+    {
+        FLayoutSpec Aimed;
+        Aimed.Room = Room;
+        Aimed.Items = {{TEXT("Table"), FVector2D(30.0, 55.0), EPlace::Any, true}, {TEXT("Chair"), FVector2D(25.0, 25.0), EPlace::Any, true}};
+        Aimed.Relations = {{1, 0, TEXT("facing"), 100.0, TEXT("Chair facing Table")}};
+        TArray<FPose> Poses;
+        Poses.SetNum(2);
+        Poses[0].Foot = {FVector2D(250.0, 150.0), FVector2D(30.0, 55.0), 0.0};
+        Poses[1].Foot = {FVector2D(100.0, 250.0), FVector2D(25.0, 25.0), 0.0};
+        TArray<FPose> Turned = Poses;
+        Aim(Aimed, Turned);
+        TestTrue(FString::Printf(TEXT("the chair points at the table's middle (%.2f deg)"), FMath::RadiansToDegrees(Turned[1].Foot.Yaw)),
+                 FMath::IsNearlyEqual(Turned[1].Foot.Yaw, FMath::Atan2(-100.0, 150.0), 1e-6));
+        TestTrue(TEXT("the table is not turned"), Turned[0].Foot.Yaw == 0.0);
+        Aimed.Obstacles = {{FVector2D(150.0, 212.0), FVector2D(10.0, 10.0), 0.0}};
+        Turned = Poses;
+        Aim(Aimed, Turned);
+        TestTrue(TEXT("with a crate in the swing of its front, it keeps its quarter turn"), Turned[1].Foot.Yaw == 0.0);
+    }
+
     FLayoutSpec Spec;
     Spec.Room = Room;
     Spec.Items = {{TEXT("Bed"), FVector2D(100.0, 80.0), EPlace::Wall, true}, {TEXT("Desk"), FVector2D(30.0, 60.0), EPlace::Wall, true},
@@ -71,7 +93,7 @@ bool FMcpInteriorTest::RunTest(const FString& Parameters)
         TArray<FPiece> Laid;
         for (int32 Index = 0; Index < 3; ++Index)
         {
-            Laid.Add(Piece(*Spec.Items[Index].Name, Made.Chosen[Index].Foot.Center, Made.Chosen[Index].Foot.Half, 90.0 * Made.Chosen[Index].Turn, 0.0, 80.0));
+            Laid.Add(Piece(*Spec.Items[Index].Name, Made.Chosen[Index].Foot.Center, Made.Chosen[Index].Foot.Half, FMath::RadiansToDegrees(Made.Chosen[Index].Foot.Yaw), 0.0, 80.0));
         }
         Laid[2].bObstacle = true; // pulled out to sit on, it is not walked up to
         const FVerdict Judged = Judge(Room, Laid);
