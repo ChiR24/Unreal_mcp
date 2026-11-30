@@ -36,6 +36,10 @@ ENGINEWIRE_API FAgent LevelAgent(UWorld *World);
 // Recast marks solid each cell a solid touches, then pulls the walkable floor in by the radius rounded up to cells.
 ENGINEWIRE_API double PassableGap(const FAgent &Agent);
 
+// The level's default Recast nav mesh set to CellCm cells and rebuilt, as configure_nav_mesh_settings cellSize sets it
+// (Modify first, so the caller's open transaction takes it back); false with the reason when the level has none.
+ENGINEWIRE_API bool SetLevelCells(UWorld *World, double CellCm, FString &OutWhy);
+
 class ENGINEWIRE_API FProbe {
 public:
   // A world over Bounds (its floor at Bounds.Min.Z, the bounds volume to Bounds.Max.Z) whose nav mesh is built for

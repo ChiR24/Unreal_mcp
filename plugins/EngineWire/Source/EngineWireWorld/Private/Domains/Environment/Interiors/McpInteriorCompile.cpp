@@ -92,7 +92,15 @@ bool HandleCompileInterior(UEngineWireSubsystem& Bridge, const FString& RequestI
     Spec.BudgetSeconds = FMath::Clamp(GetJsonNumberField(Payload, TEXT("budgetSeconds"), 20.0), 0.5, 30.0);
     const int32 Rounds = FMath::Clamp(static_cast<int32>(GetJsonNumberField(Payload, TEXT("navRounds"), 6.0)), 0, 12);
     FNavCheck Nav;
-    const FLayout Layout = SolveInEngine(Spec, Asked, Obstacles, Rounds, Nav);
+    FLayout Layout = SolveInEngine(Spec, Asked, Obstacles, Rounds, Nav);
+    // navCells "fit": a room that holds only on finer nav cells is laid on them, the level's nav mesh set to them.
+    const double AskedWalkway = FMath::Clamp(GetJsonNumberField(Payload, TEXT("walkwayCm"), 60.0), 20.0, 300.0), LevelCell = Spec.Room.Agent.CellSize;
+    double Walkway = 0.0, Cell = 0.0;
+    FString FitWhy;
+    const bool bFit = GetJsonStringField(Payload, TEXT("navCells"), TEXT("keep")) == TEXT("fit") && !GetJsonBoolField(Payload, TEXT("dryRun"), false);
+    if (Layout.Outcome == EOutcome::Impossible) Cell = CellThatHolds(Spec, AskedWalkway, Walkway);
+    const bool bFitted = bFit && Cell > 0.0 && FitCells(Spec, Cell, AskedWalkway, FitWhy);
+    if (bFitted) Layout = SolveInEngine(Spec, Asked, Obstacles, Rounds, Nav);
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     Result->SetNumberField(TEXT("solveMs"), FMath::RoundToDouble(Layout.Seconds * 1000.0));
     if (Spec.Room.Walls.Num() > 0) Result->SetArrayField(TEXT("roomInsideWalls"), McpHandlerUtils::ToJsonStringArray(Spec.Room.Walls));
@@ -123,11 +131,8 @@ bool HandleCompileInterior(UEngineWireSubsystem& Bridge, const FString& RequestI
             Result->SetBoolField(TEXT("minimal"), Layout.bMinimal);
         }
         // Impossible only for the walkway the level's nav cells make: the cell it holds on, and the call that sets it.
-        double Walkway = 0.0;
-        const double AskedWalkway = FMath::Clamp(GetJsonNumberField(Payload, TEXT("walkwayCm"), 60.0), 20.0, 300.0);
-        const double Cell = bImpossible ? CellThatHolds(Spec, AskedWalkway, Walkway) : 0.0;
-        FString Then;
-        if (Cell > 0.0)
+        FString Then = FitWhy.IsEmpty() ? FString() : TEXT(" The level's nav cells could not be set: ") + FitWhy + TEXT(".");
+        if (Cell > 0.0 && !bFitted)
         {
             const TSharedPtr<FJsonObject> Cells = MakeShared<FJsonObject>(), Call = MakeShared<FJsonObject>();
             Cells->SetNumberField(TEXT("levelCellCm"), Spec.Room.Agent.CellSize);
@@ -139,7 +144,7 @@ bool HandleCompileInterior(UEngineWireSubsystem& Bridge, const FString& RequestI
             Call->SetNumberField(TEXT("cellSize"), Cell);
             Cells->SetObjectField(TEXT("fixCall"), Call);
             Result->SetObjectField(TEXT("navCells"), Cells);
-            Then = FString::Printf(TEXT(" The level's nav mesh is built on %.0f cm cells, on which its agent needs a %.0f cm walkway; on %g cm cells it needs %.0f cm and these rules hold: run navCells.fixCall, then this call again."),
+            Then += FString::Printf(TEXT(" The level's nav mesh is built on %.0f cm cells, on which its agent needs a %.0f cm walkway; on %g cm cells it needs %.0f cm and these rules hold: run navCells.fixCall, then this call again (or call with navCells fit)."),
                                    Spec.Room.Agent.CellSize, Spec.Room.WalkwayCm, Cell, Walkway);
         }
         Bridge.SendAutomationResponse(Socket, RequestId, true, bImpossible ? TEXT("No such room exists: ") + Layout.Why + TEXT(".") + Then
@@ -153,6 +158,7 @@ bool HandleCompileInterior(UEngineWireSubsystem& Bridge, const FString& RequestI
     NavOut->SetNumberField(TEXT("rounds"), Nav.Rounds);
     NavOut->SetNumberField(TEXT("agentRadius"), Nav.AgentRadius);
     NavOut->SetNumberField(TEXT("cellCm"), Spec.Room.Agent.CellSize);
+    if (bFitted) NavOut->SetNumberField(TEXT("fittedFromCellCm"), LevelCell); // navCells fit set the level's nav mesh to cellCm
     NavOut->SetNumberField(TEXT("walkwayCm"), FMath::RoundToDouble(Spec.Room.WalkwayCm));
     TArray<TSharedPtr<FJsonValue>> Narrow;
     for (const int32 Door : Nav.NarrowDoors) Narrow.Add(MakeShared<FJsonValueNumber>(Door));

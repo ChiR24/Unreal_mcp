@@ -15,6 +15,8 @@
 #include "Domains/Environment/Interiors/McpInteriorNav.h"
 
 #include "Engine/StaticMesh.h"
+#include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/McpScopedEditorTransaction.h"
 #include "HAL/PlatformTime.h"
 #include "GameFramework/Actor.h"
 
@@ -160,7 +162,7 @@ double CellThatHolds(const FLayoutSpec& Spec, double AskedWalkwayCm, double& Out
         Finer.Room.Agent.CellSize = Cell;
         Finer.Room.WalkwayCm = FMath::Max(AskedWalkwayCm, McpNavProbe::PassableGap(Finer.Room.Agent));
         if (Cell >= Spec.Room.Agent.CellSize || Finer.Room.WalkwayCm >= Spec.Room.WalkwayCm - 0.5) continue;
-        Finer.BudgetSeconds = FMath::Min(Spec.BudgetSeconds, 4.0);
+        Finer.BudgetSeconds = FMath::Min(Spec.BudgetSeconds, 8.0);
         if (Solve(Finer, {}, {}, nullptr, false).Outcome == EOutcome::Layout)
         {
             OutWalkwayCm = Finer.Room.WalkwayCm;
@@ -168,5 +170,15 @@ double CellThatHolds(const FLayoutSpec& Spec, double AskedWalkwayCm, double& Out
         }
     }
     return 0.0;
+}
+bool FitCells(FLayoutSpec& Spec, double CellCm, double AskedWalkwayCm, FString& OutWhy)
+{
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
+    const FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Interior: nav cells")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
+    if (!McpNavProbe::SetLevelCells(World, CellCm, OutWhy)) return false;
+    // The agent as the level now builds for it (the cell as stored, matched to the tile), and its walkway on those cells.
+    Spec.Room.Agent = McpNavProbe::LevelAgent(World);
+    Spec.Room.WalkwayCm = FMath::Max(AskedWalkwayCm, McpNavProbe::PassableGap(Spec.Room.Agent));
+    return true;
 }
 } // namespace McpInterior

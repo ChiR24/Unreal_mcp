@@ -172,6 +172,14 @@ const testCases = [
     { path: 'structuredContent.result.navCells.walkwayCm', equals: 80, label: 'where the agent needs 80 cm' },
     { path: 'structuredContent.result.navCells.fixCall.action', equals: 'configure_nav_mesh_settings', label: 'the call that sets them' },
   ] },
+  { scenario: 'COMPILE: navCells fit lays it on the finer cells itself', toolName: 'build_environment', arguments: { action: 'compile_interior', roomActor: N('Slab'), navCells: 'fit', items: [
+    { name: N('Armchair'), actor: N('Armchair') }, { name: N('LowTable'), actor: N('LowTable') }], relations: [`${N('Armchair')} facing ${N('LowTable')}`, `${N('Armchair')} near ${N('LowTable')} within 90`], seed: 3 }, expected: 'success', timeoutMs: 120000, assertions: [
+    { path: 'structuredContent.result.outcome', equals: 'layout', label: 'a layout' },
+    { path: 'structuredContent.result.navmesh.cellCm', equals: 5, label: 'the level set to 5 cm cells' },
+    { path: 'structuredContent.result.navmesh.fittedFromCellCm', gte: 18, label: 'from its 19 cm cells' },
+    { path: 'structuredContent.result.verdict', equals: 'pass', label: 'proved' },
+  ] },
+  { scenario: 'Setup: the level back on 19 cm cells', toolName: 'manage_ai', arguments: { action: 'configure_nav_mesh_settings', cellSize: 19 }, expected: 'success' },
   { scenario: 'FIX: the level\'s nav mesh on 5 cm cells', toolName: 'manage_ai', arguments: { action: 'configure_nav_mesh_settings', cellSize: 5 }, expected: 'success', assertions: [
     { path: 'structuredContent.result.cellSize', equals: 5, label: 'set' },
   ] },
