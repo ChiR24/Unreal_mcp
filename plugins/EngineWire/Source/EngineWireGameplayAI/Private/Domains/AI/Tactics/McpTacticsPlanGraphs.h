@@ -23,7 +23,24 @@ inline const TCHAR *const Now = TEXT("TacticsNow"), *const Next = TEXT("TacticsN
 inline const TCHAR *const SavedNext = TEXT("TacticsSavedNext"), *const SavedTasked = TEXT("TacticsSavedTasked");
 inline const TCHAR *const Ok = TEXT("TacticsOk"), *const Exposed = TEXT("TacticsExposed"), *const Advancing = TEXT("TacticsAdvancing");
 inline const TCHAR *const Best = TEXT("TacticsBest"), *const BestDist = TEXT("TacticsBestDistance");
+// The squad's cover assignment (McpTacticsCoverGraphs.cpp): the asks in flight, the options found (a point, whose, its
+// path length), the search's state, and its answer.
+inline const TCHAR *const Spacing = TEXT("TacticsSpacing"), *const Budget = TEXT("TacticsCoverBudget"), *const Slice = TEXT("TacticsCoverSlice");
+inline const TCHAR *const For = TEXT("TacticsCoverFor"), *const Asks = TEXT("TacticsCoverAsks"), *const Pending = TEXT("TacticsCoverPending");
+inline const TCHAR *const At = TEXT("TacticsCoverAt"), *const Owner = TEXT("TacticsCoverOwner"), *const Cost = TEXT("TacticsCoverCost");
+inline const TCHAR *const Options = TEXT("TacticsCoverOptions"), *const First = TEXT("TacticsCoverFirst"), *const Count = TEXT("TacticsCoverCount");
+inline const TCHAR *const Order = TEXT("TacticsCoverOrder"), *const Least = TEXT("TacticsCoverLeast"), *const Cursor = TEXT("TacticsCoverCursor");
+inline const TCHAR *const CostAt = TEXT("TacticsCoverCostAt"), *const Picking = TEXT("TacticsCoverPicking"), *const Pick = TEXT("TacticsCoverPick");
+inline const TCHAR *const BestCost = TEXT("TacticsCoverBestCost"), *const Depth = TEXT("TacticsCoverDepth"), *const Enter = TEXT("TacticsCoverEnter");
+inline const TCHAR *const Clear = TEXT("TacticsCoverClear"), *const Searching = TEXT("TacticsCoverSearching"), *const Nodes = TEXT("TacticsCoverNodes");
+inline const TCHAR *const Work = TEXT("TacticsCoverWork"), *const Solving = TEXT("TacticsCoverSolving"), *const Soldiers = TEXT("TacticsCoverSoldiers");
+inline const TCHAR *const Slot = TEXT("TacticsCoverSlot");
 } // namespace Vars
+
+// The cover search's node budget (nodes past it end the search with the best found so far, as Assign's budget) and the
+// steps it takes in one frame.
+inline constexpr int32 CoverBudget = 200000;
+inline constexpr int32 CoverSlice = 4000;
 
 namespace PlanGraph {
 using McpRecipeSteps::ArrayLib;
@@ -36,7 +53,27 @@ using McpRecipeSteps::SystemLib;
 inline const TCHAR *const Gather = TEXT("TacticsGather"), *const Nearest = TEXT("TacticsNearest"), *const Farthest = TEXT("TacticsFarthest");
 inline const TCHAR *const Watch = TEXT("TacticsWatch"), *const Decide = TEXT("TacticsDecide"), *const Command = TEXT("TacticsCommand");
 inline const TCHAR *const Plan = TEXT("TacticsPlan");
+inline const TCHAR *const Fits = TEXT("TacticsCoverFits"), *const Prepare = TEXT("TacticsCoverPrepare"), *const Search = TEXT("TacticsCoverSearch");
+inline const TCHAR *const Found = TEXT("TacticsCoverFound"), *const Solve = TEXT("TacticsCoverSolve");
 inline const TCHAR *const PawnClass = TEXT("/Script/Engine.Pawn");
+
+// Small graph pieces both graph files use.
+inline FString Not(FWriter &W, const FString &A) { return W.Pure(TEXT("Not_PreBool"), MathLib, {{TEXT("A"), A}}); }
+inline FString And(FWriter &W, const FString &A, const FString &B) { return W.Op(TEXT("BooleanAND"), A, B); }
+inline FString Or(FWriter &W, const FString &A, const FString &B) { return W.Op(TEXT("BooleanOR"), A, B); }
+inline FString IsValid(FWriter &W, const FString &Object) { return W.Pure(TEXT("IsValid"), SystemLib, {{TEXT("Object"), Object}}); }
+inline FString IntIs(FWriter &W, const FString &A, const FString &B) { return W.Op(TEXT("EqualEqual_IntInt"), A, B); }
+inline FString IndexOf(const FString &Element) { return Element.Replace(TEXT("Array Element"), TEXT("Array Index")); }
+inline FString Board(FWriter &W, const FString &Of) { return W.Pure(TEXT("GetBlackboard"), Helpers, {{TEXT("Target"), Of}}); }
+// An array function's item pin is a wildcard that takes no literal: a literal goes in through a typed literal node.
+FString Typed(FWriter &W, const FString &Item);
+void Put(FWriter &W, const TCHAR *Array, const FString &Index, const FString &Item);
+void Append(FWriter &W, const TCHAR *Array, const FString &Item);
+void Clear(FWriter &W, const TCHAR *Array);
+// A ForLoop from First to Last: Body writes the body from the index pin; the flow goes on from Completed.
+void For(FWriter &W, const FString &First, const FString &Last, TFunctionRef<void(const FString &Index)> Body);
+// A WhileLoop on Condition (a pure pin, read again before each round): the flow goes on from Completed.
+void While(FWriter &W, const FString &Condition, TFunctionRef<void()> Body);
 
 // A pure Cast of Object to a Pawn; its result pin.
 inline FString CastToPawn(FWriter &W, const FString &Object) {
@@ -55,9 +92,15 @@ FSteps WatchFunction();
 FSteps DecideFunction();
 FSteps CommandFunction();
 FSteps PlanFunction();
-// On BeginPlay: with planning on, the plan timer (the leader plans each period); off, the soldier orders itself to
-// cover for good, so its tree seeks cover on its own.
-void Start(FWriter &W, const FString &SoldierClass);
+// The cover assignment's functions (McpTacticsCoverGraphs.cpp).
+FSteps FitsFunction();
+FSteps PrepareFunction();
+FSteps SearchFunction();
+// On BeginPlay: the plan timer (the leader plans each period); with planning off the soldier orders itself to cover
+// for good and the leader only gathers. Each period the leader then asks cover for the soldiers ordered to it that
+// have none (CoverAsk, in the event graph: the engine query's answers come back as events).
+void Start(FWriter &W, const FString &SoldierClass, const FString &CoverQuery);
+void CoverAsk(FWriter &W, const FString &CoverQuery);
 // The variables and functions the soldier's recipe adds.
 TArray<TSharedPtr<FJsonValue>> Variables(const FSpec &Spec);
 TArray<TSharedPtr<FJsonValue>> Functions(const FString &SoldierClass);
@@ -68,4 +111,7 @@ TArray<TSharedPtr<FJsonValue>> Functions(const FString &SoldierClass);
 bool CallDecide(AActor &Soldier, const FSquadState &State, TArray<int32> &OutOrders);
 // TacticsGather: the squad it measured (its pawns and their state); false when the soldier has no planner.
 bool CallGather(AActor &Soldier, TArray<APawn *> &OutSquad, FSquadState &OutState, AActor *&OutFoe);
+// The soldier's own cover search (TacticsCoverPrepare, then TacticsCoverSearch until it ends) on Squad at Budget
+// nodes; false when the soldier has none or it did not end.
+bool CallAssign(AActor &Soldier, const FSquad &Squad, int32 Budget, FAssignment &Out);
 } // namespace McpTactics

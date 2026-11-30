@@ -160,7 +160,7 @@ FAssignment Assign(const FSquad &Squad, int64 Budget) {
         S.Options[I].Add(P);
       }
     }
-    S.Options[I].Sort([&](int32 A, int32 B) { return Squad.Cost[I][A] < Squad.Cost[I][B]; });
+    S.Options[I].StableSort([&](int32 A, int32 B) { return Squad.Cost[I][A] < Squad.Cost[I][B]; }); // ties in point order, as the soldier's search keeps them
     S.Order.Add(I);
   }
   S.Order.StableSort([&](int32 A, int32 B) { return S.Options[A].Num() < S.Options[B].Num(); });

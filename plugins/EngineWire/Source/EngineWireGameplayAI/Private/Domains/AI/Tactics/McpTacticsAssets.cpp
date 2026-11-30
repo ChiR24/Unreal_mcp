@@ -1,7 +1,8 @@
 // Copyright (c) 2025 EngineWire Contributors
 // The squad's engine assets beside the soldier: its Blackboard (the cover it claimed, the threat, its order), its
-// Behavior Tree (a branch for each order: Cover and Advance wait a moment, ask their query into the cover key, move
-// there and hold; Suppress turns to the threat and holds; else hold) with the editor graph made from it, the cover and
+// Behavior Tree (a branch for each order: Cover, once the leader has put the squad's assignment in the cover key, moves
+// there and holds; Advance waits a moment, asks its query into the cover key, moves there and holds; Suppress turns to
+// the threat and holds; else hold) with the editor graph made from it, the cover and
 // advance queries, and the two EQS context Blueprints. Loaded when they exist, made when not; anything of another kind already
 // at a name is refused.
 #include "Domains/AI/McpAIContext.h"
@@ -131,7 +132,7 @@ void WriteBlackboard(UBlackboardData &Blackboard) {
   Blackboard.MarkPackageDirty();
 }
 
-void WriteTree(UBehaviorTree &Tree, UBlackboardData &Blackboard, UEnvQuery &Query, UEnvQuery &Advance, const FSpec &Spec) {
+void WriteTree(UBehaviorTree &Tree, UBlackboardData &Blackboard, UEnvQuery &Advance, const FSpec &Spec) {
   using namespace Props;
   Tree.Modify();
 #if WITH_EDITORONLY_DATA
@@ -159,10 +160,12 @@ void WriteTree(UBehaviorTree &Tree, UBlackboardData &Blackboard, UEnvQuery &Quer
     if (Order == EOrder::Suppress) {
       Put(*Add(NewObject<UBTTask_RotateToFaceBBEntry>(&Tree)), TEXT("BlackboardKey"), KeyText(ThreatKey));
     } else {
-      Add(Wait(Spec.HoldJitter)); // the squad does not all choose in the same frame
-      UBTTaskNode *Ask = Add(NewObject<UBTTask_RunEQSQuery>(&Tree));
-      Put(*Ask, TEXT("EQSRequest"), FString::Printf(TEXT("(QueryTemplate=\"%s\",RunMode=SingleResult)"), *(Order == EOrder::Cover ? Query : Advance).GetPathName()));
-      Put(*Ask, TEXT("BlackboardKey"), KeyText());
+      if (Order == EOrder::Advance) {
+        Add(Wait(Spec.HoldJitter)); // the squad does not all choose in the same frame
+        UBTTaskNode *Ask = Add(NewObject<UBTTask_RunEQSQuery>(&Tree));
+        Put(*Ask, TEXT("EQSRequest"), FString::Printf(TEXT("(QueryTemplate=\"%s\",RunMode=SingleResult)"), *Advance.GetPathName()));
+        Put(*Ask, TEXT("BlackboardKey"), KeyText());
+      }
       UBTTaskNode *Move = Add(NewObject<UBTTask_MoveTo>(&Tree));
       Put(*Move, TEXT("BlackboardKey"), KeyText());
       PutNumber(*Move, TEXT("AcceptableRadius"), Spec.Accept);
@@ -178,6 +181,15 @@ void WriteTree(UBehaviorTree &Tree, UBlackboardData &Blackboard, UEnvQuery &Quer
     FBTCompositeChild &Child = Root->Children.AddDefaulted_GetRef();
     Child.ChildComposite = Branch;
     Child.Decorators.Add(When);
+    if (Order == EOrder::Cover) {
+      // and its cover is assigned: the leader's assignment starts it, a dropped claim stops it.
+      UBTDecorator_Blackboard *Assigned = NewObject<UBTDecorator_Blackboard>(&Tree);
+      Put(*Assigned, TEXT("BlackboardKey"), KeyText());
+      Put(*Assigned, TEXT("BasicOperation"), TEXT("Set"));
+      Put(*Assigned, TEXT("OperationType"), FString::FromInt(EBasicKeyOperation::Set));
+      Put(*Assigned, TEXT("FlowAbortMode"), TEXT("Both"));
+      Child.Decorators.Add(Assigned);
+    }
   }
   Root->Children.AddDefaulted_GetRef().ChildTask = Wait(Spec.Hold); // Hold
   Tree.RootNode = Root;
@@ -194,7 +206,7 @@ void WriteTree(UBehaviorTree &Tree, UBlackboardData &Blackboard, UEnvQuery &Quer
   Tree.MarkPackageDirty();
 }
 
-bool ReadTree(const UBehaviorTree &Tree, const UEnvQuery &Query, const UEnvQuery &Advance, FSpec &Out, FString &OutWhy) {
+bool ReadTree(const UBehaviorTree &Tree, const UEnvQuery &Advance, FSpec &Out, FString &OutWhy) {
   using namespace Props;
   FString Wrong;
   const auto Check = [&Wrong](bool bHolds, const FString &What) {
@@ -209,39 +221,46 @@ bool ReadTree(const UBehaviorTree &Tree, const UEnvQuery &Query, const UEnvQuery
     for (int32 B = 0; B < UE_ARRAY_COUNT(Branches); ++B) {
       const FBTCompositeChild &Child = Root->Children[B];
       const UBTCompositeNode *Branch = Child.ChildComposite;
-      const UBTDecorator *When = Child.Decorators.Num() == 1 ? Child.Decorators[0] : nullptr;
+      const bool bCover = Branches[B] == EOrder::Cover, bSuppress = Branches[B] == EOrder::Suppress;
+      const UBTDecorator *When = Child.Decorators.Num() == (bCover ? 2 : 1) ? Child.Decorators[0] : nullptr;
+      const UBTDecorator *Assigned = bCover && When ? Child.Decorators[1] : nullptr;
       const FString Name = OrderName(int32(Branches[B]));
       if (!Check(Branch && Branch->IsA<UBTComposite_Sequence>(), Name + TEXT(" is not a sequence")) ||
           !Check(When && When->IsA<UBTDecorator_Blackboard>(), Name + TEXT(" has no Blackboard condition")) ||
           !Check(NameIn(*When, TEXT("BlackboardKey"), TEXT("SelectedKeyName")) == OrderKey, Name + TEXT("'s condition reads another key")) ||
           !Check(Number(*When, TEXT("IntValue")) == double(Branches[B]) && Number(*When, TEXT("OperationType")) == double(EArithmeticKeyOperation::Equal),
                  FString::Printf(TEXT("%s's condition is not %s == %d (it tests %g by operation %g)"), *Name, OrderKey, int32(Branches[B]), Number(*When, TEXT("IntValue")),
-                                 Number(*When, TEXT("OperationType"))))) {
+                                 Number(*When, TEXT("OperationType")))) ||
+          !Check(!bCover || (Assigned && Assigned->IsA<UBTDecorator_Blackboard>() && NameIn(*Assigned, TEXT("BlackboardKey"), TEXT("SelectedKeyName")) == CoverKey &&
+                             Number(*Assigned, TEXT("OperationType")) == double(EBasicKeyOperation::Set)),
+                 FString::Printf(TEXT("%s does not wait for %s to be set"), *Name, CoverKey))) {
         break;
       }
-      const bool bSuppress = Branches[B] == EOrder::Suppress;
-      const UClass *Moves[] = {UBTTask_Wait::StaticClass(), UBTTask_RunEQSQuery::StaticClass(), UBTTask_MoveTo::StaticClass(), UBTTask_Wait::StaticClass()};
+      const UClass *Advances[] = {UBTTask_Wait::StaticClass(), UBTTask_RunEQSQuery::StaticClass(), UBTTask_MoveTo::StaticClass(), UBTTask_Wait::StaticClass()};
+      const UClass *Covers[] = {UBTTask_MoveTo::StaticClass(), UBTTask_Wait::StaticClass()};
       const UClass *Turns[] = {UBTTask_RotateToFaceBBEntry::StaticClass(), UBTTask_Wait::StaticClass()};
-      const int32 Steps = bSuppress ? 2 : 4;
+      const UClass *const *Want = bSuppress ? Turns : bCover ? Covers : Advances;
+      const int32 Steps = bSuppress || bCover ? 2 : 4;
       bool bSteps = Branch->Children.Num() == Steps;
       for (int32 I = 0; bSteps && I < Steps; ++I) {
-        bSteps = Branch->Children[I].ChildTask && Branch->Children[I].ChildTask->GetClass() == (bSuppress ? Turns[I] : Moves[I]) && !Branch->Children[I].ChildComposite;
+        bSteps = Branch->Children[I].ChildTask && Branch->Children[I].ChildTask->GetClass() == Want[I] && !Branch->Children[I].ChildComposite;
       }
-      if (!Check(bSteps, Name + (bSuppress ? TEXT(" does not turn to the threat and hold") : TEXT(" does not wait, ask, move and hold")))) {
+      if (!Check(bSteps, Name + (bSuppress ? TEXT(" does not turn to the threat and hold") : bCover ? TEXT(" does not move and hold") : TEXT(" does not wait, ask, move and hold")))) {
         break;
       }
       if (bSuppress) {
         Check(NameIn(*Branch->Children[0].ChildTask, TEXT("BlackboardKey"), TEXT("SelectedKeyName")) == ThreatKey, Name + TEXT(" does not face the threat"));
         continue;
       }
-      const UBTTaskNode *Ask = Branch->Children[1].ChildTask;
-      const UBTTaskNode *Move = Branch->Children[2].ChildTask;
-      const UEnvQuery &Want = Branches[B] == EOrder::Cover ? Query : Advance;
-      Check(ObjectOf(*Ask, TEXT("QueryTemplate"), TEXT("EQSRequest")) == &Want, FString::Printf(TEXT("%s does not ask %s"), *Name, *Want.GetName()));
-      Check(NameIn(*Ask, TEXT("BlackboardKey"), TEXT("SelectedKeyName")) == CoverKey && NameIn(*Move, TEXT("BlackboardKey"), TEXT("SelectedKeyName")) == CoverKey,
-            FString::Printf(TEXT("%s does not ask into and move to %s"), *Name, CoverKey));
-      Out.HoldJitter = Number(*Branch->Children[0].ChildTask, TEXT("WaitTime"));
+      const UBTTaskNode *Move = Branch->Children[Steps - 2].ChildTask;
+      Check(NameIn(*Move, TEXT("BlackboardKey"), TEXT("SelectedKeyName")) == CoverKey, FString::Printf(TEXT("%s does not move to %s"), *Name, CoverKey));
       Out.Accept = Number(*Move, TEXT("AcceptableRadius"));
+      if (!bCover) {
+        const UBTTaskNode *Ask = Branch->Children[1].ChildTask;
+        Check(ObjectOf(*Ask, TEXT("QueryTemplate"), TEXT("EQSRequest")) == &Advance, FString::Printf(TEXT("%s does not ask %s"), *Name, *Advance.GetName()));
+        Check(NameIn(*Ask, TEXT("BlackboardKey"), TEXT("SelectedKeyName")) == CoverKey, FString::Printf(TEXT("%s does not ask into %s"), *Name, CoverKey));
+        Out.HoldJitter = Number(*Branch->Children[0].ChildTask, TEXT("WaitTime"));
+      }
     }
   }
   if (!Wrong.IsEmpty()) {

@@ -74,7 +74,7 @@ bool HandleSquadTactics(UEngineWireSubsystem *Bridge, const FString &RequestId, 
     }
   }
   const McpBlueprintBehaviour::FSnapshot Before = McpBlueprintBehaviour::TakeSnapshot(Soldier);
-  const McpBlueprintBehaviour::FAuthorResult R = McpBlueprintBehaviour::Author(*Bridge, RequestId, Socket, Soldier->GetPathName(), SoldierRecipe(*A.Tree, *Soldier->GeneratedClass.Get(), Spec), &Before);
+  const McpBlueprintBehaviour::FAuthorResult R = McpBlueprintBehaviour::Author(*Bridge, RequestId, Socket, Soldier->GetPathName(), SoldierRecipe(*A.Tree, *A.Query, *Soldier->GeneratedClass.Get(), Spec), &Before);
   if (!R.bApplied) {
     Bridge->SendAutomationResponse(Socket, RequestId, false, R.Message, R.Report, R.ErrorCode);
     return true;
@@ -86,7 +86,7 @@ bool HandleSquadTactics(UEngineWireSubsystem *Bridge, const FString &RequestId, 
   UEnvQueryManager::NotifyAssetUpdate(A.Query); // a world's cached instance of the old query would run on
   UEnvQueryManager::NotifyAssetUpdate(A.Advance);
 #endif
-  WriteTree(*A.Tree, *A.Blackboard, *A.Query, *A.Advance, Spec);
+  WriteTree(*A.Tree, *A.Blackboard, *A.Advance, Spec);
   for (UObject *Asset : TArray<UObject *>{A.Blackboard, A.Query, A.Advance, A.Tree}) {
     McpSafeOperations::McpSafeAssetSave(Asset);
   }

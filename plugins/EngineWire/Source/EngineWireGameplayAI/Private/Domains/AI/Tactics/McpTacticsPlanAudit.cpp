@@ -154,4 +154,46 @@ void JudgePlan(FScene &Scene, const FSpec &Spec, int32 States, FMcpRuleJudge &Ju
   PlanOut->SetNumberField(TEXT("backtracks"), Model.Backtracks);
   Out.SetObjectField(TEXT("plan"), PlanOut);
 }
+
+void JudgeAssign(APawn &Leader, const FSquad &Squad, const FSpec &Spec, FMcpRuleJudge &Judge, FJsonObject &Out, FAssignment &Own) {
+  const McpRecipeSteps::FVars V(*Leader.GetClass(), Leader.GetClass()->GetDefaultObject());
+  int32 Budget = 0;
+  double Spacing = -1;
+  const bool bVars = V.Scalar(Vars::Budget, Budget) && V.Scalar(Vars::Spacing, Spacing) && Budget > 0;
+  Judge(TEXT("assignment"), bVars && FMath::IsNearlyEqual(Spacing, Spec.Spacing, 1e-3), TEXT("the soldier's cover search keeps another spacing than its cover query"));
+  if (!bVars) {
+    return;
+  }
+  // The same picks after the same number of nodes: the same search, step for step, up to its budget.
+  const auto Same = [&](const FSquad &S, int32 Nodes, FAssignment &Got) {
+    const FAssignment Model = Assign(S, Nodes);
+    return CallAssign(Leader, S, Nodes, Got) && Got.Pick == Model.Pick && Got.Nodes == Model.Nodes;
+  };
+  Judge(TEXT("assignment"), Same(Squad, Budget, Own),
+        FString::Printf(TEXT("the soldier's cover search assigns other points than the model's search (it covers %d for %.0f cm in %lld nodes)"), Own.Covered, Own.Total, Own.Nodes));
+  // Drawn squads: few points, close together, costs often tied, and every other one cut off by a small budget.
+  FRandomStream Rng(7741);
+  const int32 Draws = 100;
+  int32 Agreed = 0;
+  for (int32 J = 0; J < Draws; ++J) {
+    FSquad S;
+    S.Spacing = Rng.FRandRange(0.f, 400.f);
+    const int32 N = 1 + Rng.RandHelper(5), P = 1 + Rng.RandHelper(10);
+    for (int32 I = 0; I < P; ++I) {
+      S.Points.Add(FVector(I * 37.0 + Rng.FRandRange(0.f, 30.f), Rng.FRandRange(-600.f, 600.f), 0));
+    }
+    for (int32 M = 0; M < N; ++M) {
+      TArray<double> &Row = S.Cost.Add_GetRef(TArray<double>());
+      for (int32 I = 0; I < P; ++I) {
+        Row.Add(Rng.FRand() < 0.35f ? -1.0 : Rng.FRand() < 0.5f ? 100.0 * Rng.RandHelper(6) : Rng.FRandRange(0.f, 2000.f));
+      }
+    }
+    FAssignment Got;
+    Agreed += Same(S, J % 2 ? 40 : Budget, Got) ? 1 : 0;
+  }
+  Judge(TEXT("assignment"), Agreed == Draws, FString::Printf(TEXT("the soldier's cover search differs from the model's on %d of %d drawn squads"), Draws - Agreed, Draws));
+  Out.SetNumberField(TEXT("assignAgreed"), Agreed);
+  Out.SetNumberField(TEXT("assignNodes"), double(Own.Nodes));
+  Out.SetBoolField(TEXT("assignProved"), Own.bProved);
+}
 } // namespace McpTactics

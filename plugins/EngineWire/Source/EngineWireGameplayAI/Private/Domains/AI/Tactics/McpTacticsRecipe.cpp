@@ -7,6 +7,7 @@
 #include "Domains/AI/Tactics/McpTacticsPlanGraphs.h"
 
 #include "BehaviorTree/BehaviorTree.h"
+#include "EnvironmentQuery/EnvQuery.h"
 
 namespace McpTactics {
 namespace {
@@ -33,7 +34,7 @@ TSharedPtr<FJsonValue> Override(const FString &Id, const FString &Name, const Mc
 FString IsValid(McpRecipeSteps::FWriter &W, const FString &Object) { return W.Pure(TEXT("IsValid"), McpRecipeSteps::SystemLib, {{TEXT("Object"), Object}}); }
 } // namespace
 
-TSharedPtr<FJsonObject> SoldierRecipe(const UBehaviorTree &Tree, const UClass &Soldier, const FSpec &Spec) {
+TSharedPtr<FJsonObject> SoldierRecipe(const UBehaviorTree &Tree, const UEnvQuery &Query, const UClass &Soldier, const FSpec &Spec) {
   using namespace McpRecipeSteps;
   const TSharedPtr<FJsonObject> Out = Shell(TEXT("Squad tactics: run the tree, tell it the threat, and plan the squad's fire and maneuver."), Tag);
   TArray<TSharedPtr<FJsonValue>> Variables = {Variable(ThreatKey, TEXT("Object:/Script/Engine.Actor"), FString(), true, TEXT("Tactics"))};
@@ -53,7 +54,7 @@ TSharedPtr<FJsonObject> SoldierRecipe(const UBehaviorTree &Tree, const UClass &S
   const FString NoThreat = W.If(W.Op(TEXT("BooleanAND"), IsValid(W, Blackboard), IsValid(W, Threat)));
   W.Call(TEXT("SetValueAsObject"), BoardClass, {{TEXT("self"), Blackboard}, {TEXT("KeyName"), ThreatKey}, {TEXT("ObjectValue"), Threat}});
   W.Open.Add(NoThreat);
-  PlanGraph::Start(W, Soldier.GetPathName());
+  PlanGraph::Start(W, Soldier.GetPathName(), Query.GetPathName());
   Out->SetArrayField(TEXT("eventGraph"), W.S.Out);
   return Out;
 }
@@ -136,6 +137,26 @@ TArray<TSharedPtr<FJsonValue>> Variables(const FSpec &S) {
   Out.Add(Variable(Vars::Advancing, TEXT("Int"), FString(), false, Category));
   Out.Add(Variable(Vars::Best, TEXT("Int"), FString(), false, Category));
   Out.Add(Variable(Vars::BestDist, TEXT("Double"), FString(), false, Category));
+  // The cover assignment: its spacing (the cover query's), its search budget and slice, and its working state.
+  Out.Add(Variable(Vars::Spacing, TEXT("Double"), Num(S.Spacing), true, Category));
+  Out.Add(Variable(Vars::Budget, TEXT("Int"), FString::FromInt(CoverBudget), true, Category));
+  Out.Add(Variable(Vars::Slice, TEXT("Int"), FString::FromInt(CoverSlice), true, Category));
+  Out.Add(Variable(Vars::For, TEXT("Array:Object:/Script/Engine.Pawn"), FString(), false, Category));
+  Out.Add(Variable(Vars::Asks, TEXT("Array:Object:/Script/AIModule.EnvQueryInstanceBlueprintWrapper"), FString(), false, Category));
+  Out.Add(Variable(Vars::At, TEXT("Array:Vector"), FString(), false, Category));
+  for (const TCHAR *Name : {Vars::Owner, Vars::Options, Vars::First, Vars::Count, Vars::Order, Vars::Cursor, Vars::Picking, Vars::Pick}) {
+    Out.Add(Variable(Name, TEXT("Array:Int"), FString(), false, Category));
+  }
+  for (const TCHAR *Name : {Vars::Cost, Vars::Least, Vars::CostAt}) {
+    Out.Add(Variable(Name, TEXT("Array:Double"), FString(), false, Category));
+  }
+  for (const TCHAR *Name : {Vars::Pending, Vars::Depth, Vars::Nodes, Vars::Work, Vars::Soldiers, Vars::Slot}) {
+    Out.Add(Variable(Name, TEXT("Int"), FString(), false, Category));
+  }
+  for (const TCHAR *Name : {Vars::Enter, Vars::Clear, Vars::Searching, Vars::Solving}) {
+    Out.Add(Variable(Name, TEXT("Bool"), FString(), false, Category));
+  }
+  Out.Add(Variable(Vars::BestCost, TEXT("Double"), FString(), false, Category));
   return Out;
 }
 
@@ -146,6 +167,8 @@ TArray<TSharedPtr<FJsonValue>> Functions(const FString &SoldierClass) {
   return {Function(TEXT("pcf"), Nearest, {}, {}, false, NearestFunction()),     Function(TEXT("pff"), Farthest, {}, {}, false, FarthestFunction()),
           Function(TEXT("pwf"), Watch, {}, {}, false, WatchFunction()),         Function(TEXT("pdf"), Decide, {}, {}, false, DecideFunction()),
           Function(TEXT("pgf"), Gather, {}, {}, false, GatherFunction(SoldierClass)), Function(TEXT("pkf"), Command, {}, {}, false, CommandFunction()),
-          Function(TEXT("ppf"), Plan, {}, {}, false, PlanFunction())};
+          Function(TEXT("ppf"), Plan, {}, {}, false, PlanFunction()),
+          Function(TEXT("pqf"), Fits, {McpRecipeSteps::Pin(TEXT("Entry"), TEXT("Int"))}, {}, false, FitsFunction()),
+          Function(TEXT("paf"), Prepare, {}, {}, false, PrepareFunction()),       Function(TEXT("psf"), Search, {}, {}, false, SearchFunction())};
 }
 } // namespace McpTactics::PlanGraph

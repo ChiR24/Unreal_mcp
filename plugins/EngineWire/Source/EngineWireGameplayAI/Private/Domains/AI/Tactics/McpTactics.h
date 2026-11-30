@@ -127,15 +127,16 @@ struct FAssets {
 // bCreate false: only loads, and fails on a missing one (the audit).
 bool Assets(const UBlueprint &Soldier, bool bCreate, FAssets &Out, FString &OutWhy, FString &OutCode);
 void WriteBlackboard(UBlackboardData &Blackboard);
-void WriteTree(UBehaviorTree &Tree, UBlackboardData &Blackboard, UEnvQuery &Query, UEnvQuery &Advance, const FSpec &Spec);
-// The tree as this compile writes it (a selector on the soldier's TacticsOrder: Cover waits a moment, asks the cover
-// query into the cover key, moves there and holds; Advance the same with the advance query; Suppress turns to the
-// threat and holds; else it holds), its hold, jitter and accept radius into Out; false with OutWhy when it is not.
-bool ReadTree(const UBehaviorTree &Tree, const UEnvQuery &Query, const UEnvQuery &Advance, FSpec &Out, FString &OutWhy);
+void WriteTree(UBehaviorTree &Tree, UBlackboardData &Blackboard, UEnvQuery &Advance, const FSpec &Spec);
+// The tree as this compile writes it (a selector on the soldier's TacticsOrder: Cover, while its cover key is set,
+// moves there and holds; Advance waits a moment, asks the advance query into the cover key, moves there and holds;
+// Suppress turns to the threat and holds; else it holds), its hold, jitter and accept radius into Out; false with
+// OutWhy when it is not.
+bool ReadTree(const UBehaviorTree &Tree, const UEnvQuery &Advance, FSpec &Out, FString &OutWhy);
 
 // The recipes: the soldier runs the tree and puts its threat on the Blackboard; the threat context answers that
 // threat or the player; the claims context answers every other soldier's claimed cover.
-TSharedPtr<FJsonObject> SoldierRecipe(const UBehaviorTree &Tree, const UClass &Soldier, const FSpec &Spec);
+TSharedPtr<FJsonObject> SoldierRecipe(const UBehaviorTree &Tree, const UEnvQuery &Query, const UClass &Soldier, const FSpec &Spec);
 TSharedPtr<FJsonObject> ThreatRecipe();
 TSharedPtr<FJsonObject> ClaimsRecipe();
 

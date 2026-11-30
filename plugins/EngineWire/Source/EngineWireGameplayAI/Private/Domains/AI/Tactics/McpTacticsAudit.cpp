@@ -4,9 +4,11 @@
 // point at each other); navigation (a nav mesh under every soldier); grid (the generated points sit on the grid around
 // the soldier); conformance (each soldier in turn, its squadmates' claims on their Blackboards, runs the compiled query
 // in the engine: every item that passes and its score, and the one item a single-result run picks, as the model
-// computes them over the same points); cover (each pick hidden from the threat's eye at crouch height); spacing (picks
-// apart by the spacing); reach (a full nav path to each pick); capacity (the squad's best assignment, found exactly,
-// covers every soldier, and the squad's own choices cover as many); gap (the squad's total path within maxGap of the
+// computes them over the same points); assignment (the leader's own cover search, run on the soldiers' options and
+// their path lengths, picks what the model's search picks at the same budget, here and on drawn squads); cover (each
+// assigned point hidden from the threat's eye at crouch height); spacing (assigned points apart by the spacing); reach
+// (a full nav path to each); capacity (the squad's best assignment, found exactly, covers every soldier, and the
+// leader's covers as many); gap (the squad's total path within maxGap of the
 // best); restored (probes and threat gone, the level's dirty flag as it was). The advance query is held to its model
 // the same way (conformance), and the planner by McpTacticsPlanAudit.cpp (planner, orders, recover, overwatch).
 #include "Domains/AI/Tactics/McpTacticsPlanGraphs.h"
@@ -80,7 +82,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Soldier, const TSharedP
                        Shared.FlankWeight == Advance.FlankWeight && Shared.PeekWeight == Advance.PeekWeight && AdvanceThreat == ThreatContext && AdvanceClaims == ClaimsContext;
     Judge(TEXT("wiring"), bSame, TEXT("the advance query's shared tests differ from the cover query's"));
   }
-  Judge(TEXT("wiring"), ReadTree(*A.Tree, *A.Query, *A.Advance, Spec, Why), Why);
+  Judge(TEXT("wiring"), ReadTree(*A.Tree, *A.Advance, Spec, Why), Why);
   Judge(TEXT("wiring"), A.Blackboard->GetKeyID(OrderKey) != FBlackboard::InvalidKey, FString::Printf(TEXT("the Blackboard has no %s"), OrderKey));
   FSpec Planner = Spec;
   const bool bPlanner = ReadPlanner(*Class, Planner);
@@ -100,8 +102,10 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Soldier, const TSharedP
     return nullptr;
   }
   TArray<TSharedPtr<FJsonValue>> Rows;
-  TArray<FVector> Picks, Pool;
+  TArray<FVector> Claimed, Picks, Pool;
+  TArray<bool> PoolPeek, PoolCovered;
   TArray<int32> Who;
+  TArray<TSharedPtr<FJsonObject>> RowOf;
   TArray<TArray<int32>> Options; // per soldier, its covered points in reach (claims aside), as Pool indices
   int32 Items = 0, Peeks = 0;
   for (int32 M = 0; bQuery && M < Scene.Members.Num(); ++M) {
@@ -118,7 +122,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Soldier, const TSharedP
                        FMath::Abs(Q.X - P.X) <= Spec.GridHalf + 1 && FMath::Abs(Q.Y - P.Y) <= Spec.GridHalf + 1;
       Judge(TEXT("grid"), bOn, FString::Printf(TEXT("soldier %d: %s is off its grid"), M, *P.ToString()));
     }
-    const TArray<FRaw> Raw = Raws(Scene, M, Grid, Picks);
+    const TArray<FRaw> Raw = Raws(Scene, M, Grid, Claimed);
     const TArray<FScored> Model = Evaluate(Spec, Raw, EMode::All);
     const TArray<FFound> Engine = Run(Scene, M, EMode::All, false);
     bool bSame = Model.Num() == Engine.Num();
@@ -149,9 +153,14 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Soldier, const TSharedP
                           PickAt != INDEX_NONE && Passes(Spec, Raw[PickAt], true), Best.Num() ? Best[0].Score : 0.f, Best.Num() ? *Raw[Best[0].Index].At.ToString() : TEXT("-")));
     for (int32 I = 0; I < Raw.Num(); ++I) {
       if (Passes(Spec, Raw[I], false)) {
-        const int32 P = IndexAt(Pool, Raw[I].At);
+        int32 P = IndexAt(Pool, Raw[I].At);
+        if (P == INDEX_NONE) {
+          P = Pool.Add(Raw[I].At);
+          PoolPeek.Add(Raw[I].bPeek);
+          PoolCovered.Add(Raw[I].bCovered);
+        }
         Options.SetNum(M + 1);
-        Options[M].Add(P != INDEX_NONE ? P : Pool.Add(Raw[I].At));
+        Options[M].Add(P);
       }
     }
     Options.SetNum(M + 1);
@@ -159,27 +168,16 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Soldier, const TSharedP
     Row->SetNumberField(TEXT("soldier"), M);
     Row->SetNumberField(TEXT("points"), Grid.Num());
     Row->SetNumberField(TEXT("passing"), Engine.Num());
+    // The query's own pick claims the point for the next soldier's run, as the claims context reads claims.
     if (PickAt != INDEX_NONE) {
       Claim(Scene, M, &Grid[PickAt]);
-      Picks.Add(Grid[PickAt]);
-      Who.Add(M);
-      Peeks += Raw[PickAt].bPeek ? 1 : 0;
-      Judge(TEXT("cover"), Raw[PickAt].bCovered, FString::Printf(TEXT("soldier %d's pick is seen from the threat at crouch height"), M));
-      Row->SetField(TEXT("cover"), Vec(Grid[PickAt]));
-      Row->SetBoolField(TEXT("peek"), Raw[PickAt].bPeek);
+      Claimed.Add(Grid[PickAt]);
     }
     Rows.Add(MakeShared<FJsonValueObject>(Row));
+    RowOf.Add(Row);
   }
-  // The squad's own choices against its best.
-  double Taken = 0;
-  for (int32 I = 0; I < Picks.Num(); ++I) {
-    for (int32 J = I + 1; J < Picks.Num(); ++J) {
-      Judge(TEXT("spacing"), FVector::Dist(Picks[I], Picks[J]) >= Spec.Spacing - 1, FString::Printf(TEXT("soldiers %d and %d take cover %.0f apart"), Who[I], Who[J], FVector::Dist(Picks[I], Picks[J])));
-    }
-    const double Length = PathLength(Scene, Who[I], Picks[I]);
-    Judge(TEXT("reach"), Length >= 0, FString::Printf(TEXT("soldier %d has no full path to its cover"), Who[I]));
-    Taken += FMath::Max(0.0, Length);
-  }
+  // The squad's cover: what the leader's own search assigns over the soldiers' options (their path lengths), held to
+  // the model's search at the same budget, and to the best found exactly.
   FSquad Squad;
   Squad.Points = Pool;
   Squad.Spacing = Spec.Spacing;
@@ -191,6 +189,30 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Soldier, const TSharedP
     }
   }
   const FAssignment Optimum = Assign(Squad, 2000000);
+  FAssignment Own;
+  if (bQuery && bPlanner && Scene.Members.Num() > 0) {
+    JudgeAssign(*Scene.Members[0], Squad, Spec, Judge, *Out, Own);
+  }
+  for (int32 M = 0; M < Own.Pick.Num(); ++M) {
+    const int32 P = Own.Pick[M];
+    if (P != INDEX_NONE) {
+      Picks.Add(Pool[P]);
+      Who.Add(M);
+      Peeks += PoolPeek[P] ? 1 : 0;
+      Judge(TEXT("cover"), PoolCovered[P], FString::Printf(TEXT("soldier %d's cover is seen from the threat at crouch height"), M));
+      RowOf[M]->SetField(TEXT("cover"), Vec(Pool[P]));
+      RowOf[M]->SetBoolField(TEXT("peek"), PoolPeek[P]);
+    }
+  }
+  double Taken = 0;
+  for (int32 I = 0; I < Picks.Num(); ++I) {
+    for (int32 J = I + 1; J < Picks.Num(); ++J) {
+      Judge(TEXT("spacing"), FVector::Dist(Picks[I], Picks[J]) >= Spec.Spacing - 1, FString::Printf(TEXT("soldiers %d and %d take cover %.0f apart"), Who[I], Who[J], FVector::Dist(Picks[I], Picks[J])));
+    }
+    const double Length = PathLength(Scene, Who[I], Picks[I]);
+    Judge(TEXT("reach"), Length >= 0, FString::Printf(TEXT("soldier %d has no full path to its cover"), Who[I]));
+    Taken += FMath::Max(0.0, Length);
+  }
   if (bQuery && Scene.Members.Num() > 0) {
     Judge(TEXT("capacity"), Optimum.Covered == Scene.Members.Num(), FString::Printf(TEXT("only %d of %d soldiers can take cover here at once"), Optimum.Covered, Scene.Members.Num()));
     Judge(TEXT("capacity"), Picks.Num() >= Optimum.Covered, FString::Printf(TEXT("the squad's own choices cover %d soldiers where %d can be"), Picks.Num(), Optimum.Covered));
@@ -216,8 +238,8 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Soldier, const TSharedP
   Out->SetNumberField(TEXT("bestPathTotal"), Optimum.Total);
   Out->SetNumberField(TEXT("gap"), Gap);
   Out->SetBoolField(TEXT("bestProved"), Optimum.bProved);
-  Judge.WriteInto(Out, {TEXT("wiring"), TEXT("navigation"), TEXT("grid"), TEXT("conformance"), TEXT("cover"), TEXT("spacing"), TEXT("reach"), TEXT("capacity"),
-                        TEXT("gap"), TEXT("planner"), TEXT("orders"), TEXT("recover"), TEXT("overwatch"), TEXT("restored")});
+  Judge.WriteInto(Out, {TEXT("wiring"), TEXT("navigation"), TEXT("grid"), TEXT("conformance"), TEXT("cover"), TEXT("spacing"), TEXT("reach"), TEXT("assignment"),
+                        TEXT("capacity"), TEXT("gap"), TEXT("planner"), TEXT("orders"), TEXT("recover"), TEXT("overwatch"), TEXT("restored")});
   return Out;
 }
 } // namespace McpTactics

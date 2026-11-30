@@ -12,17 +12,6 @@
 #include "Domains/AI/Tactics/McpTacticsPlanGraphs.h"
 
 namespace McpTactics::PlanGraph {
-namespace {
-FString Not(FWriter &W, const FString &A) { return W.Pure(TEXT("Not_PreBool"), MathLib, {{TEXT("A"), A}}); }
-FString And(FWriter &W, const FString &A, const FString &B) { return W.Op(TEXT("BooleanAND"), A, B); }
-FString Or(FWriter &W, const FString &A, const FString &B) { return W.Op(TEXT("BooleanOR"), A, B); }
-FString IsValid(FWriter &W, const FString &Object) { return W.Pure(TEXT("IsValid"), SystemLib, {{TEXT("Object"), Object}}); }
-FString IntIs(FWriter &W, const FString &A, const FString &B) { return W.Op(TEXT("EqualEqual_IntInt"), A, B); }
-FString IndexOf(const FString &Element) { return Element.Replace(TEXT("Array Element"), TEXT("Array Index")); }
-FString Up(FWriter &W, const FString &Z) { return W.Pure(TEXT("MakeVector"), MathLib, {{TEXT("Z"), Z}}); }
-FString VAdd(FWriter &W, const FString &A, const FString &B) { return W.Op(TEXT("Add_VectorVector"), A, B); }
-FString Order(const EOrder O) { return FString::FromInt(int32(O)); }
-// An array function's item pin is a wildcard that takes no literal: a literal goes in through a typed literal node.
 FString Typed(FWriter &W, const FString &Item) {
   if (Item.StartsWith(TEXT("$"))) {
     return Item;
@@ -37,8 +26,6 @@ void Append(FWriter &W, const TCHAR *Array, const FString &Item) {
   W.Call(TEXT("Array_Add"), ArrayLib, {{TEXT("TargetArray"), W.Get(Array)}, {TEXT("NewItem"), Typed(W, Item)}});
 }
 void Clear(FWriter &W, const TCHAR *Array) { W.Call(TEXT("Array_Clear"), ArrayLib, {{TEXT("TargetArray"), W.Get(Array)}}); }
-FString Board(FWriter &W, const FString &Of) { return W.Pure(TEXT("GetBlackboard"), Helpers, {{TEXT("Target"), Of}}); }
-// A ForLoop from First to Last: Body writes the body from the index pin; the flow goes on from Completed.
 void For(FWriter &W, const FString &First, const FString &Last, TFunctionRef<void(const FString &Index)> Body) {
   const FString I = W.Id();
   W.Feed(I, W.S.Node(I, TEXT("ForLoop")), {{TEXT("FirstIndex"), First}, {TEXT("LastIndex"), Last}});
@@ -47,6 +34,20 @@ void For(FWriter &W, const FString &First, const FString &Last, TFunctionRef<voi
   Body(FWriter::PinOf(I, TEXT("Index")));
   W.Open = {FWriter::PinOf(I, TEXT("Completed"))};
 }
+void While(FWriter &W, const FString &Condition, TFunctionRef<void()> Body) {
+  const FString I = W.Id();
+  W.S.Node(I, TEXT("WhileLoop"));
+  W.S.Link(Condition, FWriter::PinOf(I, TEXT("Condition")));
+  W.Join(I);
+  W.Open = {FWriter::PinOf(I, TEXT("LoopBody"))};
+  Body();
+  W.Open = {FWriter::PinOf(I, TEXT("Completed"))};
+}
+
+namespace {
+FString Up(FWriter &W, const FString &Z) { return W.Pure(TEXT("MakeVector"), MathLib, {{TEXT("Z"), Z}}); }
+FString VAdd(FWriter &W, const FString &A, const FString &B) { return W.Op(TEXT("Add_VectorVector"), A, B); }
+FString Order(const EOrder O) { return FString::FromInt(int32(O)); }
 // The soldier at Index is not on its way and no task has ordered it.
 FString Free(FWriter &W, const FString &Index) { return And(W, Not(W, W.At(Vars::Moving, Index)), Not(W, W.At(Vars::Tasked, Index))); }
 FString Advancing(FWriter &W, const FString &Index) {
@@ -228,25 +229,32 @@ FSteps PlanFunction() {
   return W.S;
 }
 
-void Start(FWriter &W, const FString &SoldierClass) {
-  const FString Alone = W.If(W.Get(Vars::Planning));
+void Start(FWriter &W, const FString &SoldierClass, const FString &CoverQuery) {
   const FString Timer = W.Call(TEXT("K2_SetTimerDelegate"), SystemLib, {{TEXT("Time"), W.Get(Vars::PlanPeriod)}, {TEXT("bLooping"), TEXT("true")}});
   const TSharedPtr<FJsonObject> Tick = W.S.Node(TEXT("ptTick"), TEXT("CreateDelegate"), TEXT("K2_SetTimerDelegate"), SystemLib);
   Tick->SetStringField(TEXT("pinName"), TEXT("Delegate"));
   Tick->SetStringField(TEXT("eventName"), TEXT("TacticsTick"));
   W.S.Link(TEXT("$ptTick.OutputDelegate"), FWriter::PinOf(Timer, TEXT("Delegate")));
-  W.Open = {Alone};
+  W.If(Not(W, W.Get(Vars::Planning)));
   const FString Of = Board(W, W.Self());
   W.If(IsValid(W, Of));
   W.Call(TEXT("SetValueAsInt"), BoardClass, {{TEXT("self"), Of}, {TEXT("KeyName"), OrderKey}, {TEXT("IntValue"), Order(EOrder::Cover)}});
-  // The squad's leader: the first soldier of the class the level lists.
+  // The squad's leader: the first soldier of the class the level lists. It plans, or with planning off only gathers
+  // the squad (each soldier keeps the order it gave itself), and then asks cover for those ordered to it.
   W.Open = {TEXT("$ptTick_event.then")};
   const FString All = W.Call(TEXT("GetAllActorsOfClass"), StaticsLib, {{TEXT("ActorClass"), SoldierClass}});
   const FString Squad = FWriter::PinOf(All, TEXT("OutActors"));
   W.If(W.Op(TEXT("Greater_IntInt"), W.Pure(TEXT("Array_Length"), ArrayLib, {{TEXT("TargetArray"), Squad}}), TEXT("0")));
   const FString First = W.Pure(TEXT("Array_Get"), ArrayLib, {{TEXT("TargetArray"), Squad}, {TEXT("Index"), TEXT("0")}}, TEXT("Item"));
   W.If(W.Op(TEXT("EqualEqual_ObjectObject"), First, W.Self()));
+  const FString Alone = W.If(W.Get(Vars::Planning));
   W.Call(Plan, FString(), {});
+  const TArray<FString> Planned = W.Open;
+  W.Open = {Alone};
+  W.Call(Gather, FString(), {});
+  W.Set(Vars::Next, W.Get(Vars::Now));
+  W.Open.Append(Planned);
+  CoverAsk(W, CoverQuery);
 }
 
 } // namespace McpTactics::PlanGraph

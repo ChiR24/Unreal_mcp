@@ -39,6 +39,8 @@ const PROVED = [
   { path: 'structuredContent.result.proof.rules.recover.failed', equals: 0, label: 'the seen take cover' },
   { path: 'structuredContent.result.proof.rules.overwatch.failed', equals: 0, label: 'no advance without overwatch' },
   { path: 'structuredContent.result.proof.planAgreed', equals: 200, label: 'every seeded squad agrees' },
+  { path: 'structuredContent.result.proof.rules.assignment.failed', equals: 0, label: 'the leader assigns cover as the model searches' },
+  { path: 'structuredContent.result.proof.assignAgreed', equals: 100, label: 'every drawn squad assigned alike' },
 ];
 
 const testCases = [
@@ -61,6 +63,8 @@ const testCases = [
     { path: 'structuredContent.result.proof.plan.orders.0.order', equals: 'cover', label: 'sent to cover' },
     { path: 'structuredContent.result.proof.rules.capacity.failed', equals: 0, label: 'covers as many as the best' },
     { path: 'structuredContent.result.proof.bestProved', equals: true, label: 'the best assignment searched out' },
+    { path: 'structuredContent.result.proof.assignProved', equals: true, label: 'the leader\'s own search finishes' },
+    { path: 'structuredContent.result.proof.gap', lte: 1.000001, label: 'the leader\'s cover is the best' },
     { path: 'structuredContent.result.proof.soldiers', length: 4, label: 'a row per soldier' },
   ] },
   { scenario: 'COMPILE: unproved without a scenario', toolName: 'manage_ai', arguments: { action: 'compile_squad_tactics', blueprintPath: SOLDIER }, expected: 'success', timeoutMs: 240000, assertions: [
@@ -92,6 +96,15 @@ const testCases = [
     { path: 'structuredContent.result.playTest.expect.0', includes: 'near player within', label: 'within the fighting range of the player' },
   ] },
   { scenario: 'RUN: the soldiers keep to their fighting range in the running game', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:squadTest}'], holdSeconds: 6 }, expected: 'success', timeoutMs: 300000, assertions: [
+    { path: 'structuredContent.result.results.0.verdict', equals: 'pass', label: 'pass' },
+  ] },
+  // The leader (whichever the level lists first) assigns both their cover in one search; both leave the open for it.
+  { scenario: 'RUN: the leader assigns both their cover and they walk to it', toolName: 'control_editor', arguments: { action: 'run_play_tests', assertions: [
+    `eventually 1..6: (MCP_Soldier1_${ts}.TacticsCoverSoldiers == 2 or MCP_Soldier2_${ts}.TacticsCoverSoldiers == 2)`,
+    `eventually 1..6: (MCP_Soldier1_${ts}.TacticsCoverNodes > 0 or MCP_Soldier2_${ts}.TacticsCoverNodes > 0)`,
+    `eventually 2..10: MCP_Soldier1_${ts}.location.x > ${O.x - 500}`,
+    `eventually 2..10: MCP_Soldier2_${ts}.location.x > ${O.x - 500}`,
+  ], holdSeconds: 10 }, expected: 'success', timeoutMs: 300000, assertions: [
     { path: 'structuredContent.result.results.0.verdict', equals: 'pass', label: 'pass' },
   ] },
   { scenario: 'Setup: a soldier sent far off the field', toolName: 'control_actor', arguments: { action: 'set_transform', actorName: `MCP_Soldier2_${ts}`, location: { x: O.x - 6000, y: O.y, z: O.z + 90 } }, expected: 'success' },
