@@ -31,6 +31,7 @@ struct FStoredObject
 struct FStoredSample
 {
     FFlat Vars;
+    TSharedPtr<FJsonValue> SentValue; // @sent: the top-level request fields this sample sent
     TArray<FStoredObject> Objects;
     /** The request values of the sample, as one text: samples with the same one are the same call made again. */
     uint32 Signature = 0;

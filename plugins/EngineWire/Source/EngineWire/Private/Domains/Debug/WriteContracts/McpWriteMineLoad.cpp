@@ -116,6 +116,7 @@ void LoadRun(const FString& Run, const FString& Dir, const TMap<FString, FFlat>&
                     if (Pair.Key.StartsWith(TEXT("in."))) RootIn.Add(TEXT("root.") + Pair.Key, Pair.Value);
                 }
                 if (!Path.IsEmpty()) Sample.Vars.Append(RootIn);
+                Sample.SentValue = SentOf(Sample.Vars);
                 // An element's call is the request it sits in: same request, same element, same call made again.
                 Sample.Call = Report.Lines;
                 Sample.Signature = Path.IsEmpty() ? (RootSignature = SignatureOf(Sample.Vars)) : HashCombine(RootSignature, SignatureOf(Sample.Vars));
@@ -136,6 +137,10 @@ const TSharedPtr<FJsonValue>* FStoredSample::Get(const FString& Var) const
     if (!Var.StartsWith(TEXT("@")))
     {
         return nullptr;
+    }
+    if (Var == SentVar)
+    {
+        return SentValue.IsValid() ? &SentValue : nullptr;
     }
     for (const FStoredObject& Object : Objects)
     {

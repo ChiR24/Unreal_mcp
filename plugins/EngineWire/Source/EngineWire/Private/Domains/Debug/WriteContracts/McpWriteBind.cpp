@@ -104,6 +104,21 @@ bool CouldName(const FString& Name)
     return true;
 }
 
+namespace
+{
+// A Blueprint compile leaves transient copies of its graphs under the asset (the consolidated ExecuteUbergraph_ graph
+// holds a copy of every anim graph node, state machines and states included). A name bound to one of those reads the
+// compiler's scratch, not what the call wrote, so a name never binds inside a transient object.
+bool InsideTransient(const UObject* Inner, const UObject* Owner)
+{
+    for (const UObject* Walk = Inner; Walk && Walk != Owner; Walk = Walk->GetOuter())
+    {
+        if (Walk->HasAnyFlags(RF_Transient)) return true;
+    }
+    return false;
+}
+} // namespace
+
 UObject* ResolveName(const FString& Name, const TArray<UObject*>& Within)
 {
     if (Name.StartsWith(TEXT("/")))
@@ -127,8 +142,9 @@ UObject* ResolveName(const FString& Name, const TArray<UObject*>& Within)
         UObject* Found = nullptr;
         if (Owner)
         {
-            ForEachObjectWithOuter(Owner, [&Found, &Name](UObject* Inner) {
-                if (!Found && Inner->GetName().Equals(Name, ESearchCase::IgnoreCase) && !Inner->HasAnyFlags(RF_ClassDefaultObject))
+            ForEachObjectWithOuter(Owner, [&Found, &Name, Owner](UObject* Inner) {
+                if (!Found && Inner->GetName().Equals(Name, ESearchCase::IgnoreCase) && !Inner->HasAnyFlags(RF_ClassDefaultObject) &&
+                    !InsideTransient(Inner, Owner))
                 {
                     Found = Inner;
                 }

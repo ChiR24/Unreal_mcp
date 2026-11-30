@@ -5,7 +5,8 @@
 // of operation, kind or mode rather than a name. A field that names an object (the observer bound one by it) is a name
 // however often its values repeat, and a field the contract itself relates is what it generalizes over: neither is a
 // choice. The contract keeps the values its own supporting runs sent each one
-// with; a later call that makes another choice is outside what the contract was mined from.
+// with; a later call that makes another choice is outside what the contract was mined from. A constant also keeps the
+// top-level request fields its support sent: a call that sends a field none of them did is a new request shape.
 
 #include "Domains/Debug/WriteContracts/McpWriteMineParts.h"
 
@@ -77,5 +78,19 @@ void AssignDomain(const TArray<FString>& Fields, const TArray<const FStoredSampl
         }
         if (Seen.Num() > 0) Contract.Domain.Emplace(Field, MoveTemp(Seen));
     }
+    // The request shape the support was observed on, for a claim that relates nothing to the request.
+    Contract.bSent = Support.Num() > 0;
+    TSet<FString> Sent;
+    for (const FStoredSample* Sample : Support)
+    {
+        const TSharedPtr<FJsonValue>* Names = Sample->Get(SentVar);
+        const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
+        if (Names && Names->IsValid() && (*Names)->TryGetArray(List) && List)
+        {
+            for (const TSharedPtr<FJsonValue>& Name : *List) Sent.Add(Name->AsString());
+        }
+    }
+    Contract.Sent = Sent.Array();
+    Contract.Sent.Sort();
 }
 } // namespace McpWriteContracts::Mining

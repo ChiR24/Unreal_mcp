@@ -8,8 +8,35 @@
 
 namespace McpWriteContracts
 {
+TSharedRef<FJsonValue> SentOf(const TMap<FString, TSharedPtr<FJsonValue>>& Vars)
+{
+    TSet<FString> Names;
+    for (const auto& Pair : Vars)
+    {
+        const bool bRoot = Pair.Key.StartsWith(TEXT("root.in."));
+        if ((!bRoot && !Pair.Key.StartsWith(TEXT("in."))) || !Pair.Value.IsValid() || Pair.Value->Type == EJson::Null) continue;
+        const int32 Start = bRoot ? 8 : 3;
+        int32 End = Start;
+        while (End < Pair.Key.Len() && Pair.Key[End] != TEXT('.') && Pair.Key[End] != TEXT('[') && Pair.Key[End] != TEXT('#')) ++End;
+        Names.Add(Pair.Key.Left(End));
+    }
+    TArray<FString> Sorted = Names.Array();
+    Sorted.Sort();
+    TArray<TSharedPtr<FJsonValue>> Out;
+    for (const FString& Name : Sorted) Out.Add(MakeShared<FJsonValueString>(Name));
+    return MakeShared<FJsonValueArray>(Out);
+}
+
 bool InDomain(const FContract& Contract, FGetVar Vars)
 {
+    const bool bRelation = Contract.Kind == TEXT("equal") || Contract.Kind == TEXT("linear") || Contract.Kind == TEXT("shape");
+    const TSharedPtr<FJsonValue>* Shape = Contract.bSent && !bRelation ? Vars(SentVar) : nullptr;
+    const TArray<TSharedPtr<FJsonValue>>* Names = nullptr;
+    if (Shape && Shape->IsValid() && (*Shape)->TryGetArray(Names) && Names &&
+        Names->ContainsByPredicate([&Contract](const TSharedPtr<FJsonValue>& Name) { return !Contract.Sent.Contains(Name->AsString()); }))
+    {
+        return false;
+    }
     for (const TPair<FString, TArray<TSharedPtr<FJsonValue>>>& Field : Contract.Domain)
     {
         const TSharedPtr<FJsonValue>* Sent = Vars(Field.Key);
@@ -36,6 +63,12 @@ void DomainToJson(const FContract& Contract, const TSharedPtr<FJsonObject>& Out)
         for (const TPair<FString, TArray<TSharedPtr<FJsonValue>>>& Field : Contract.Domain) Domain->SetArrayField(Field.Key, Field.Value);
         Out->SetObjectField(TEXT("domain"), Domain);
     }
+    if (Contract.bSent)
+    {
+        TArray<TSharedPtr<FJsonValue>> Names;
+        for (const FString& Name : Contract.Sent) Names.Add(MakeShared<FJsonValueString>(Name));
+        Out->SetArrayField(TEXT("sent"), Names);
+    }
 }
 
 void DomainFromJson(const TSharedPtr<FJsonObject>& Object, FContract& Out)
@@ -54,5 +87,8 @@ void DomainFromJson(const TSharedPtr<FJsonObject>& Object, FContract& Out)
             if (Pair.Value.IsValid() && Pair.Value->TryGetArray(Values) && Values) Out.Domain.Emplace(FString(*Pair.Key), *Values);
         }
     }
+    const TArray<TSharedPtr<FJsonValue>>* Sent = nullptr;
+    Out.bSent = Object->TryGetArrayField(TEXT("sent"), Sent) && Sent;
+    for (const TSharedPtr<FJsonValue>& Name : Out.bSent ? *Sent : TArray<TSharedPtr<FJsonValue>>()) Out.Sent.Add(Name->AsString());
 }
 } // namespace McpWriteContracts

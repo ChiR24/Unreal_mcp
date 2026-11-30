@@ -39,6 +39,11 @@ struct FContract
     /** The request's categorical fields (a choice of a few values, sent over and over) and the values the observed runs
      *  sent them with, null for not sent: a call that sends one outside them is outside what was observed, not judged. */
     TArray<TPair<FString, TArray<TSharedPtr<FJsonValue>>>> Domain;
+    /** A claim that is no relation (const, nonNull, allNonNull) holds of the request fields its runs sent: bSent says
+     *  Sent was mined, Sent names each top-level field (in.x, root.in.x) some supporting run sent. A call that sends
+     *  another field is a request of a shape never observed, and a constant says nothing of it. */
+    bool bSent = false;
+    TArray<FString> Sent;
     int32 Samples = 0;
     double Chance = 1.0;
 };
@@ -57,6 +62,10 @@ using FGetVar = TFunctionRef<const TSharedPtr<FJsonValue>*(const FString&)>;
 void ShapeParts(const FString& Name, const TSharedPtr<FJsonValue>& Value, TArray<TPair<FString, FString>>& Out);
 /** Path with each part written {name} (longest first) and each run of digits #; OutUsed gets the names it used. */
 FString ShapeOf(const FString& Path, TArray<TPair<FString, FString>> Parts, TSet<FString>* OutUsed = nullptr);
+
+/** The top-level request fields a sample's variables sent, as the @sent variable: in.x and root.in.x names, sorted. */
+TSharedRef<FJsonValue> SentOf(const TMap<FString, TSharedPtr<FJsonValue>>& Vars);
+inline constexpr const TCHAR* SentVar = TEXT("@sent");
 
 /** Whether the call's request lies in Contract's observed domain (McpWriteDomain.cpp). */
 bool InDomain(const FContract& Contract, FGetVar Vars);

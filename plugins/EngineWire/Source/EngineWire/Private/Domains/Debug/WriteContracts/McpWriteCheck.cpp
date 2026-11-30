@@ -145,6 +145,7 @@ bool Judge(const FString& Capability, const TArray<FScopeRead>& Scopes, TArray<T
         {
             if (Pair.Key.StartsWith(TEXT("in."))) Samples[Index].Add(TEXT("root.") + Pair.Key, Pair.Value); // what an element's shape may name
         }
+        Samples[Index].Add(SentVar, SentOf(Samples[Index]));
     }
     for (const FContract& Contract : Contracts)
     {
