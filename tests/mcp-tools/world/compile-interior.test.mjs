@@ -6,7 +6,8 @@
 // piece through the gap. A wardrobe
 // pushed into the doorway fails the doors rule, furnishing again lays the same pieces rather than doubling them, a room
 // too small for what is asked is proved impossible with the conflicting rule named, a vase on a book on a desk named top
-// first stands supported, and bad requests (two items each on the other) are refused.
+// first stands supported, a chair 90 cm before a table that holds only on finer nav cells names them and is laid on
+// them, and bad requests (two items each on the other) are refused.
 // (tests/mcp-tools/world/compile-interior.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -159,7 +160,29 @@ const testCases = [
     { name: N('Armchair'), actor: N('Armchair') }, { name: N('LowTable'), actor: N('LowTable') }], relations: [`${N('Armchair')} facing ${N('LowTable')}`, `${N('Armchair')} near ${N('LowTable')} within 70`], seed: 3 }, expected: 'success', timeoutMs: 120000, assertions: [
     { path: 'structuredContent.result.outcome', equals: 'impossible', label: 'no layout: a person stands squarely before its front, not past a corner' },
     { path: 'structuredContent.result.conflict', exists: true, label: 'the rules named' },
+    { path: 'structuredContent.result.navCells.cellCm', equals: 5, label: 'it holds on 5 cm cells, the chair set off the table\'s middle' },
   ] },
+  // 90 cm before the chair: a 70 cm wide person fits, the agent on the level's 19 cm cells (114 cm) does not.
+  { scenario: 'Setup: the level\'s nav mesh over the slab', toolName: 'manage_level_structure', arguments: { action: 'create_volume', volumeClass: 'NavMeshBoundsVolume', volumeName: N('NavBounds'), location: { x: x0 + 8250, y: y0 + 200, z: 0 }, extent: { x: 500, y: 500, z: 300 } }, expected: 'success' },
+  { scenario: 'COMPILE: within 90 cm holds only on finer nav cells, and says which', toolName: 'build_environment', arguments: { action: 'compile_interior', roomActor: N('Slab'), dryRun: true, items: [
+    { name: N('Armchair'), actor: N('Armchair') }, { name: N('LowTable'), actor: N('LowTable') }], relations: [`${N('Armchair')} facing ${N('LowTable')}`, `${N('Armchair')} near ${N('LowTable')} within 90`], seed: 3 }, expected: 'success', timeoutMs: 120000, assertions: [
+    { path: 'structuredContent.result.outcome', equals: 'impossible', label: 'none on 19 cm cells' },
+    { path: 'structuredContent.result.navCells.levelWalkwayCm', gte: 110, label: 'the agent needs about 114 cm there' },
+    { path: 'structuredContent.result.navCells.cellCm', equals: 5, label: 'it holds on 5 cm cells (10 cm cells need 100 cm)' },
+    { path: 'structuredContent.result.navCells.walkwayCm', equals: 80, label: 'where the agent needs 80 cm' },
+    { path: 'structuredContent.result.navCells.fixCall.action', equals: 'configure_nav_mesh_settings', label: 'the call that sets them' },
+  ] },
+  { scenario: 'FIX: the level\'s nav mesh on 5 cm cells', toolName: 'manage_ai', arguments: { action: 'configure_nav_mesh_settings', cellSize: 5 }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.cellSize', equals: 5, label: 'set' },
+  ] },
+  { scenario: 'COMPILE: on them the chair is laid within 90 cm, walked to at its front, and proved', toolName: 'build_environment', arguments: { action: 'compile_interior', roomActor: N('Slab'), items: [
+    { name: N('Armchair'), actor: N('Armchair') }, { name: N('LowTable'), actor: N('LowTable') }], relations: [`${N('Armchair')} facing ${N('LowTable')}`, `${N('Armchair')} near ${N('LowTable')} within 90`], seed: 3 }, expected: 'success', timeoutMs: 120000, assertions: [
+    { path: 'structuredContent.result.outcome', equals: 'layout', label: 'a layout' },
+    { path: 'structuredContent.result.navmesh.cellCm', equals: 5, label: 'walked on the level\'s new cells' },
+    { path: 'structuredContent.result.verdict', equals: 'pass', label: 'proved' },
+  ] },
+  { scenario: 'Cleanup: the level\'s nav cells back to 19 cm', toolName: 'manage_ai', arguments: { action: 'configure_nav_mesh_settings', cellSize: 19 }, expected: 'success' },
+  { scenario: 'Cleanup: the nav bounds', toolName: 'control_actor', arguments: { action: 'delete', actorName: N('NavBounds') }, expected: 'success' },
   { scenario: 'COMPILE: walked to at a side, it is pulled up to the table', toolName: 'build_environment', arguments: { action: 'compile_interior', roomActor: N('Slab'), items: [
     { name: N('Armchair'), actor: N('Armchair'), access: 'side' }, { name: N('LowTable'), actor: N('LowTable') }], relations: [`${N('Armchair')} facing ${N('LowTable')}`, `${N('Armchair')} near ${N('LowTable')} within 70`], seed: 3 }, expected: 'success', timeoutMs: 120000, assertions: [
     { path: 'structuredContent.result.outcome', equals: 'layout', label: 'a layout' },

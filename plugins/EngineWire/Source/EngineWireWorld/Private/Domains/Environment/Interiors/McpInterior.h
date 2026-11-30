@@ -201,6 +201,10 @@ FVector LocationAt(const FAsked& Asked, const FPose& Pose, double FloorZ);
 /** Solve, then build what was laid in a probe world and walk to every piece from the doors on its nav mesh, cutting
     what is cut off and solving again for at most Rounds rounds; the layout reaching the most pieces is kept. */
 FLayout SolveInEngine(const FLayoutSpec& Spec, const TArray<FAsked>& Asked, const TArray<AActor*>& Obstacles, int32 Rounds, FNavCheck& OutCheck);
+/** For a room no layout holds on the level's nav cells: the coarsest finer cell (cm) on whose nav mesh the agent's
+    walkway narrows enough for one to hold (OutWalkwayCm, that walkway), or 0 when none does. The rules alone are solved,
+    without the nav rounds, so the room is laid and walked once the level's nav mesh is built on that cell. */
+double CellThatHolds(const FLayoutSpec& Spec, double AskedWalkwayCm, double& OutWalkwayCm);
 /** The nav mesh's verdict on pieces as they stand in the level: per piece, whether a person reaches it from a door. */
 FNavCheck NavReach(const FRoom& Room, const TArray<AActor*>& Actors, const TArray<AActor*>& Obstacles, const TSet<AActor*>& FrontAccess);
 

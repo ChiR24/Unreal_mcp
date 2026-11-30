@@ -122,7 +122,27 @@ bool HandleCompileInterior(UEngineWireSubsystem& Bridge, const FString& RequestI
             Result->SetArrayField(TEXT("conflict"), McpHandlerUtils::ToJsonStringArray(Said));
             Result->SetBoolField(TEXT("minimal"), Layout.bMinimal);
         }
-        Bridge.SendAutomationResponse(Socket, RequestId, true, bImpossible ? TEXT("No such room exists: ") + Layout.Why + TEXT(".")
+        // Impossible only for the walkway the level's nav cells make: the cell it holds on, and the call that sets it.
+        double Walkway = 0.0;
+        const double AskedWalkway = FMath::Clamp(GetJsonNumberField(Payload, TEXT("walkwayCm"), 60.0), 20.0, 300.0);
+        const double Cell = bImpossible ? CellThatHolds(Spec, AskedWalkway, Walkway) : 0.0;
+        FString Then;
+        if (Cell > 0.0)
+        {
+            const TSharedPtr<FJsonObject> Cells = MakeShared<FJsonObject>(), Call = MakeShared<FJsonObject>();
+            Cells->SetNumberField(TEXT("levelCellCm"), Spec.Room.Agent.CellSize);
+            Cells->SetNumberField(TEXT("levelWalkwayCm"), FMath::RoundToDouble(Spec.Room.WalkwayCm));
+            Cells->SetNumberField(TEXT("cellCm"), Cell);
+            Cells->SetNumberField(TEXT("walkwayCm"), FMath::RoundToDouble(Walkway));
+            Call->SetStringField(TEXT("tool"), TEXT("manage_ai"));
+            Call->SetStringField(TEXT("action"), TEXT("configure_nav_mesh_settings"));
+            Call->SetNumberField(TEXT("cellSize"), Cell);
+            Cells->SetObjectField(TEXT("fixCall"), Call);
+            Result->SetObjectField(TEXT("navCells"), Cells);
+            Then = FString::Printf(TEXT(" The level's nav mesh is built on %.0f cm cells, on which its agent needs a %.0f cm walkway; on %g cm cells it needs %.0f cm and these rules hold: run navCells.fixCall, then this call again."),
+                                   Spec.Room.Agent.CellSize, Spec.Room.WalkwayCm, Cell, Walkway);
+        }
+        Bridge.SendAutomationResponse(Socket, RequestId, true, bImpossible ? TEXT("No such room exists: ") + Layout.Why + TEXT(".") + Then
             : TEXT("No layout found in the budget, and none proved impossible: give a larger budgetSeconds or fewer rules."), Result);
         return true;
     }

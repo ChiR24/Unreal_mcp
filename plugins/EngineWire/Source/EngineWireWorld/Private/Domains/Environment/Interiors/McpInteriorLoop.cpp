@@ -149,4 +149,24 @@ FLayout SolveInEngine(const FLayoutSpec& Asks, const TArray<FAsked>& Asked, cons
     Check.BuildSeconds = Seconds;
     return Best;
 }
+double CellThatHolds(const FLayoutSpec& Spec, double AskedWalkwayCm, double& OutWalkwayCm)
+{
+    // Recast marks solid every cell a solid touches and pulls the floor in by the radius rounded up to cells, so on the
+    // level's cells the agent may need far more than its own width (a 35 cm radius walks 114 cm on 19 cm cells, 80 cm
+    // on 5 cm ones). Each finer cell that narrows the walkway is tried, coarsest first, since a finer nav mesh costs more.
+    for (const double Cell : {10.0, 5.0, 2.5, 1.0})
+    {
+        FLayoutSpec Finer = Spec;
+        Finer.Room.Agent.CellSize = Cell;
+        Finer.Room.WalkwayCm = FMath::Max(AskedWalkwayCm, McpNavProbe::PassableGap(Finer.Room.Agent));
+        if (Cell >= Spec.Room.Agent.CellSize || Finer.Room.WalkwayCm >= Spec.Room.WalkwayCm - 0.5) continue;
+        Finer.BudgetSeconds = FMath::Min(Spec.BudgetSeconds, 4.0);
+        if (Solve(Finer, {}, {}, nullptr, false).Outcome == EOutcome::Layout)
+        {
+            OutWalkwayCm = Finer.Room.WalkwayCm;
+            return Cell;
+        }
+    }
+    return 0.0;
+}
 } // namespace McpInterior

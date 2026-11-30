@@ -75,6 +75,7 @@ export const INTERIOR_RECORDS: readonly CapabilityRecordSource[] = [
       placed: { type: 'array', items: { ...BOUNDARY, description: '{name, location, yaw, on}.' }, description: 'Each piece.' },
       conflict: { type: 'array', items: { type: 'string' }, description: 'On impossible: the rules that cannot all hold.' },
       minimal: bool('Whether the conflict was shrunk to the rules it needs.'), why: str('Why there is no layout.'),
+      navCells: { ...BOUNDARY, description: 'On impossible only for the walkway the level\'s nav cells make (Recast needs far more than the agent\'s width on coarse cells: a 35 cm radius walks 114 cm on 19 cm cells): {levelCellCm, levelWalkwayCm, cellCm, walkwayCm (the coarsest finer cell on which the rules hold, and its walkway), fixCall (manage_ai configure_nav_mesh_settings with that cellSize; run it, then compile_interior again)}.' },
       proof: { ...BOUNDARY, description: 'audit_interior on what stands.' },
       solveMs: num('Time of the layout kept.'), optimal: bool('Whether CP-SAT proved the soft goals optimal.'), softCostCm: num('The near gaps and facing offsets left, cm.'), walkCuts: int('Layouts the grid walk cut off before the one kept.'),
       navmesh: { ...BOUNDARY, description: '{rounds, agentRadius, cellCm, walkwayCm (as walked: no narrower than that nav mesh passes), narrowDoors (doors narrower than the agent walks through, by index: walked as if that wide, since the doorway is the level\'s), reachedByRound, unreached (name: reason), buildMs, why when the nav mesh could not be built}.' },
