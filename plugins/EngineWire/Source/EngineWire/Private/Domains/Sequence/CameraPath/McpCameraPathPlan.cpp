@@ -6,7 +6,7 @@
 // cell to the cells of the next layer within the turn limit. Each cell is judged by the world at that time (a camera
 // that clips, loses a subject or rolls past the limit stands nowhere), costs its distance from the preferred view, and
 // each step costs its turn squared, so the cheapest route is the calmest one that stays safe. Exact over the grid.
-#include "Domains/Sequence/Planner/McpCameraPath.h"
+#include "Domains/Sequence/CameraPath/McpCameraPath.h"
 
 namespace McpCameraPath
 {

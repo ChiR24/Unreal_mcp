@@ -2,41 +2,10 @@
 //
 // The storefront objective and its lazy greedy maximisation (McpStoreShots.h).
 #include "Domains/Inspect/Store/McpStoreShots.h"
+#include "Domains/Inspect/Store/McpStoreShotsObjective.h"
 
-namespace McpStoreShots
+namespace McpStoreShots::Objective
 {
-namespace
-{
-// What the chosen set already gives: each subject's uncovered share and each candidate's best likeness to a pick.
-struct FState
-{
-    TArray<double> Uncovered;
-    TArray<double> Best;
-    double TotalWeight = 0.0;
-
-    explicit FState(const FProblem& Problem)
-    {
-        Uncovered.Init(1.0, Problem.Weights.Num());
-        Best.Init(0.0, Problem.Similarity.Num());
-        for (const double W : Problem.Weights)
-        {
-            TotalWeight += FMath::Max(W, 0.0);
-        }
-    }
-
-    void Add(const FProblem& Problem, int32 View)
-    {
-        for (int32 I = 0; I < Uncovered.Num(); ++I)
-        {
-            Uncovered[I] *= 1.0 - FMath::Clamp(Problem.Coverage[View][I], 0.0, 1.0);
-        }
-        for (int32 U = 0; U < Best.Num(); ++U)
-        {
-            Best[U] = FMath::Max(Best[U], Problem.Similarity[View][U]);
-        }
-    }
-};
-
 bool May(const FProblem& Problem, int32 View)
 {
     return !Problem.Allowed.IsValidIndex(View) || Problem.Allowed[View];
@@ -98,10 +67,13 @@ void Certify(const FProblem& Problem, const FState& State, const TSet<int32>& Ch
         Out.Covered.Add(1.0 - U);
     }
 }
-} // namespace
+} // namespace McpStoreShots::Objective
 
+namespace McpStoreShots
+{
 double Value(const FProblem& Problem, const TArray<int32>& Set, const TMap<int32, double>& Grades)
 {
+    using namespace McpStoreShots::Objective;
     FState State(Problem);
     double Out = 0.0;
     for (const int32 View : Set)
@@ -114,6 +86,7 @@ double Value(const FProblem& Problem, const TArray<int32>& Set, const TMap<int32
 
 FSelection Select(const FProblem& Problem)
 {
+    using namespace McpStoreShots::Objective;
     FSelection Out;
     FState State(Problem);
     TMap<int32, double> Grades;
@@ -166,106 +139,5 @@ FSelection Select(const FProblem& Problem)
     }
     Certify(Problem, State, Chosen, Grades, Out);
     return Out;
-}
-
-FSelection SelectPlain(const FProblem& Problem)
-{
-    FSelection Out;
-    FState State(Problem);
-    TMap<int32, double> Grades;
-    TSet<int32> Chosen;
-    for (int32 V = 0; V < Problem.Coverage.Num(); ++V)
-    {
-        if (Problem.Grade && Problem.Quality > 0.0 && May(Problem, V))
-        {
-            Grades.Add(V, FMath::Clamp(Problem.Grade(V), 0.0, 1.0));
-            ++Out.Graded;
-        }
-    }
-    for (int32 Round = 0; Round < Problem.Count; ++Round)
-    {
-        int32 BestView = INDEX_NONE;
-        double BestGain = -1.0;
-        for (int32 V = 0; V < Problem.Coverage.Num(); ++V)
-        {
-            if (Chosen.Contains(V) || !May(Problem, V))
-            {
-                continue;
-            }
-            const double G = Gain(Problem, State, V, KnownGrade(Grades, V));
-            ++Out.Evaluations;
-            if (G > BestGain)
-            {
-                BestGain = G;
-                BestView = V;
-            }
-        }
-        if (BestView == INDEX_NONE)
-        {
-            break;
-        }
-        FPick Pick;
-        Pick.View = BestView;
-        Pick.Gain = BestGain;
-        Out.Picks.Add(Pick);
-        Out.Value += BestGain;
-        State.Add(Problem, BestView);
-        Chosen.Add(BestView);
-    }
-    Certify(Problem, State, Chosen, Grades, Out);
-    return Out;
-}
-
-double Optimum(const FProblem& Problem, TArray<int32>& OutSet)
-{
-    TMap<int32, double> Grades;
-    TArray<int32> Views;
-    for (int32 V = 0; V < Problem.Coverage.Num(); ++V)
-    {
-        if (May(Problem, V))
-        {
-            Views.Add(V);
-            if (Problem.Grade && Problem.Quality > 0.0)
-            {
-                Grades.Add(V, FMath::Clamp(Problem.Grade(V), 0.0, 1.0));
-            }
-        }
-    }
-    const int32 K = FMath::Min(Problem.Count, Views.Num());
-    double Best = -1.0;
-    TArray<int32> Index;
-    for (int32 I = 0; I < K; ++I)
-    {
-        Index.Add(I);
-    }
-    while (true)
-    {
-        TArray<int32> Set;
-        for (const int32 I : Index)
-        {
-            Set.Add(Views[I]);
-        }
-        const double F = Value(Problem, Set, Grades);
-        if (F > Best)
-        {
-            Best = F;
-            OutSet = Set;
-        }
-        int32 J = K - 1;
-        while (J >= 0 && Index[J] == Views.Num() - K + J)
-        {
-            --J;
-        }
-        if (J < 0)
-        {
-            break;
-        }
-        ++Index[J];
-        for (int32 L = J + 1; L < K; ++L)
-        {
-            Index[L] = Index[L - 1] + 1;
-        }
-    }
-    return Best;
 }
 } // namespace McpStoreShots

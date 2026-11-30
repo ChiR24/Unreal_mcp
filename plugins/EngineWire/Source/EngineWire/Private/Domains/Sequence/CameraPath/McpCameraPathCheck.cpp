@@ -4,7 +4,7 @@
 // state's location is its frame and its first bits hold the drift plus Drift; the last frame is where a play may stop.
 // The one goal is an unsafe state, so the goal's witness is the shortest play into one. Each (frame, drift) is judged
 // once, however many plays reach it.
-#include "Domains/Sequence/Planner/McpCameraPath.h"
+#include "Domains/Sequence/CameraPath/McpCameraPath.h"
 
 #include "Foundation/Solvers/ModelCheck/McpModelCheck.h"
 

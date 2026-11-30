@@ -1,7 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // The camera path's level (McpCameraPathScene.h).
-#include "Domains/Sequence/Planner/McpCameraPathScene.h"
+#include "Domains/Sequence/CameraPath/McpCameraPathScene.h"
 
 #include "CineCameraComponent.h"
 #include "Components/StaticMeshComponent.h"

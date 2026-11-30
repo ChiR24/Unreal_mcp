@@ -5,7 +5,7 @@
 #include "CollisionQueryParams.h"
 #include "Domains/Sequence/Audit/McpSeqAudit.h"
 #include "Domains/Sequence/Planner/McpAutoEditPose.h"
-#include "Domains/Sequence/Planner/McpCoverage.h"
+#include "Domains/Sequence/Coverage/McpCoverage.h"
 
 class ULevelSequence;
 class UWorld;

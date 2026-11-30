@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 
-#include "Domains/Sequence/Planner/McpCoverage.h"
+#include "Domains/Sequence/Coverage/McpCoverage.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Foundation/Solvers/CpSat/McpCpSat.h"

@@ -1,7 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // Toric space (McpToric.h).
-#include "Domains/Sequence/Planner/McpToric.h"
+#include "Domains/Sequence/CameraPath/McpToric.h"
 
 namespace McpToric
 {

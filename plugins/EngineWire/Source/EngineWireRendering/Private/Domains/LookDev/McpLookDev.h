@@ -26,6 +26,7 @@
 #include "CoreMinimal.h"
 
 class FJsonObject;
+class FJsonValue;
 class UEngineWireSubsystem;
 class FMcpBridgeWebSocket;
 class UMaterial;
@@ -122,6 +123,20 @@ struct FFrameJudge {
 bool Judge(UMaterialInstanceConstant &Mi, const FMerl &Merl, const FSlab &Slab, const FShading &Sh, double Angle, double ExposureTolerance, int32 Size, const FString &FramesDir, FFrameJudge &Out, FString &OutWhy);
 
 TSharedPtr<FJsonObject> Audit(const TSharedPtr<FJsonObject> &Payload, FString &OutWhy, FString &OutCode);
+
+// McpLookDevRequest.cpp: what both actions read and report.
+namespace Request {
+TSharedPtr<FJsonValue> Json3(const FVector3d &V);
+TSharedPtr<FJsonObject> DescribeSlab(const FSlab &S);
+// The renderer's path the model follows.
+void DescribeShading(FJsonObject &O, const FShading &Sh);
+// Field's light elevations in degrees (1 to 160), Out kept when it is absent.
+bool ReadAngles(const TSharedPtr<FJsonObject> &Payload, const TCHAR *Field, TArray<double> &Out, FString &OutWhy);
+// 1 to 64 letters, digits, '_' and '-'.
+bool ValidName(const FString &Name);
+// The MERL file named by measurement; OutCode says what is wrong with it.
+bool LoadMeasurement(const TSharedPtr<FJsonObject> &Payload, FMerl &Out, FString &OutWhy, FString &OutCode);
+} // namespace Request
 } // namespace McpLookDev
 
 namespace McpLookDevHandlers {

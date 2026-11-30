@@ -97,10 +97,10 @@ void ReadBindings(ULevelSequence& Sequence, UWorld* World, FRead& Read);
 // McpSeqAuditContinuity.cpp: Subjects empty takes the first two bound actors that are not cameras.
 void ReadContinuity(ULevelSequence& Sequence, UWorld* World, const TArray<AActor*>& Subjects, FRead& Read);
 
-// McpSeqAuditRender.cpp: a render of the sequence read back. framesDir ({project_dir} or relative to the project, and
-// inside it) resolved and checked to exist; then each cut's rendered middle frame drawn again from every camera of the
-// cut track, the transform tracks posed there, and compared by LDR-FLIP: the cut's own camera must be the closest and
-// within Threshold. One row per cut; a finding per cut that fails.
+// McpSeqAuditReadback.cpp: framesDir ({project_dir} or relative to the project, and inside it) resolved and checked to
+// exist. McpSeqAuditRender.cpp: a render of the sequence read back; three rendered frames of each cut drawn again from
+// every camera of the cut track, the transform tracks posed there, and compared by LDR-FLIP: at the cut's median frame its
+// own camera must be the closest and within Threshold. One row per cut; a finding per cut that fails.
 bool ResolveFramesDir(const FString& Given, FString& OutDir, FString& OutError);
 void ReadRender(ULevelSequence& Sequence, UWorld* World, const FString& FramesDir, double Threshold, TArray<FFinding>& OutFindings,
                 TArray<TSharedPtr<FJsonValue>>& OutRows);

@@ -40,7 +40,7 @@ export const STORE_SHOT_RECORDS: readonly CapabilityRecordSource[] = [
     inputProps: {
       name: { type: 'string', maxLength: 64, description: 'The set\'s name, the stem of its files: letters, digits, _ and -.' },
       subjects: { type: 'array', maxItems: 32, items: { type: 'string' }, description: 'What the shots should show: actor labels or names.' },
-      weights: { type: 'array', maxItems: 32, items: { type: 'number', exclusiveMinimum: 0, maximum: 100 }, description: 'How much each of subjects matters, in its order (default 1 each).' },
+      weights: { type: 'array', maxItems: 32, items: { type: 'number', minimum: 0.001, maximum: 100 }, description: 'How much each of subjects matters, in its order (default 1 each).' },
       tag: { type: 'string', description: 'Every actor with this tag is a subject too (weight 1).' },
       count: { type: 'number', minimum: 1, maximum: 20, description: 'Shots to choose (default 5).' },
       width: { type: 'number', minimum: 320, maximum: 3840, description: 'Shot width in pixels, a multiple of 8 (default 1920).' },
@@ -57,6 +57,7 @@ export const STORE_SHOT_RECORDS: readonly CapabilityRecordSource[] = [
     },
     required: ['name'],
     effect: 'write',
+    behavior: { longRunning: true },
     costLatency: 'long-running',
     exampleInput: { action: 'compile_store_shots', name: 'Arena_Store', tag: 'Hero', count: 5 },
     exampleOutput: { success: true, message: 'Drew 5 storefront shots of 4 subjects from 312 views: objective 1.104, at least 93% of the best 5 (bound 1.187); store spec met.', name: 'Arena_Store', shots: [{ index: 1, file: 'X:/Games/MyGame/Saved/EngineWire/StoreShots/Arena_Store/Arena_Store_01.png', aimedAt: 'the group', gain: 0.41, grade: 0.82, shows: [{ subject: 'Hero', q: 0.73 }] }], solver: { value: 1.104, bound: 1.187, certifiedRatio: 0.93, guarantee: 0.632, candidates: 312, evaluations: 61, graded: 9 }, audit: { verdict: 'pass', count: 5, findings: [] } },

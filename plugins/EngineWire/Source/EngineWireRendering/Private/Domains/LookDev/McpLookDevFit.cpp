@@ -4,6 +4,7 @@
 // The samples are the training frames' pixels (Samples below). The residual per sample and channel is
 // log(1 + f cos(theta_i) / Tau) of the model less that of the measurement, weighted by the pixels it stands for.
 #include "Domains/LookDev/McpLookDev.h"
+#include "Domains/LookDev/McpLookDevCholesky.h"
 
 #include "Async/ParallelFor.h"
 #include "HAL/PlatformTime.h"
@@ -116,42 +117,6 @@ double Residuals(const TArray<FSample> &S, const FSlab &Slab, double Tau, const 
   return 0.5 * Cost;
 }
 
-// Solves A x = b for a symmetric positive definite A by Cholesky; false if A is not positive definite.
-bool Solve(TStaticArray<double, Params * Params> A, FParams B, FParams &X) {
-  for (int32 J = 0; J < Params; ++J) {
-    double D = A[J * Params + J];
-    for (int32 K = 0; K < J; ++K) {
-      D -= A[J * Params + K] * A[J * Params + K];
-    }
-    if (D <= 0) {
-      return false;
-    }
-    D = FMath::Sqrt(D);
-    A[J * Params + J] = D;
-    for (int32 I = J + 1; I < Params; ++I) {
-      double V = A[I * Params + J];
-      for (int32 K = 0; K < J; ++K) {
-        V -= A[I * Params + K] * A[J * Params + K];
-      }
-      A[I * Params + J] = V / D;
-    }
-  }
-  for (int32 I = 0; I < Params; ++I) { // forward
-    for (int32 K = 0; K < I; ++K) {
-      B[I] -= A[I * Params + K] * B[K];
-    }
-    B[I] /= A[I * Params + I];
-  }
-  for (int32 I = Params - 1; I >= 0; --I) { // back
-    for (int32 K = I + 1; K < Params; ++K) {
-      B[I] -= A[K * Params + I] * B[K];
-    }
-    B[I] /= A[I * Params + I];
-  }
-  X = B;
-  return true;
-}
-
 struct FRun {
   FParams X;
   double Cost = TNumericLimits<double>::Max();
@@ -200,7 +165,7 @@ FRun Marquardt(const TArray<FSample> &S, FParams X, double Tau, const FShading &
         A[P * Params + P] += Lambda * FMath::Max(JtJ[P * Params + P], 1e-9); // Marquardt's scaling
       }
       FParams Step;
-      if (Solve(A, Jtr, Step)) {
+      if (CholeskySolve<Params>(A, Jtr, Step)) {
         FParams Xn = X;
         for (int32 P = 0; P < Params; ++P) {
           Xn[P] = FMath::Clamp(Xn[P] + Step[P], -14.0, 14.0);

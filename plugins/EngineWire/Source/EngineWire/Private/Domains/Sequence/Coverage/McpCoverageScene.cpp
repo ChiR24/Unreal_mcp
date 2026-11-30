@@ -2,7 +2,7 @@
 //
 // compile_coverage's scene (McpCoverageScene.h): subjects posed as the sequence plays them, setups placed by frame_shot's
 // solver per shot of the grammar and sector, and each setup's cover of each beat.
-#include "Domains/Sequence/Planner/McpCoverageScene.h"
+#include "Domains/Sequence/Coverage/McpCoverageScene.h"
 
 #include "Domains/ControlActor/Placement/McpPlacementMount.h"
 #include "Domains/Sequence/Planner/McpFrameShotCamera.h"

@@ -3,11 +3,11 @@
 // manage_sequence compile_coverage (McpCoverage.h): the beats read, setups placed and judged against every beat, the
 // continuity of every possible cut judged by the sequence rule set, the set cover solved by CP-SAT, the cameras and
 // cuts written as one undo step and proved.
-#include "Domains/Sequence/Planner/McpCoverage.h"
+#include "Domains/Sequence/Coverage/McpCoverage.h"
 
 #include "Domains/Sequence/Cinematics/McpSeqCine.h"
-#include "Domains/Sequence/Planner/McpCoverageScene.h"
-#include "Domains/Sequence/Planner/McpCoverageWrite.h"
+#include "Domains/Sequence/Coverage/McpCoverageScene.h"
+#include "Domains/Sequence/Coverage/McpCoverageWrite.h"
 #include "Editor.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Responses/McpResponses.h"

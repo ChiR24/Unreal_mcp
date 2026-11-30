@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 
-#include "Domains/Sequence/Planner/McpCameraPath.h"
+#include "Domains/Sequence/CameraPath/McpCameraPath.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"

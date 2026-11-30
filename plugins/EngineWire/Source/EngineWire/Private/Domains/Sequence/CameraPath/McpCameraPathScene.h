@@ -2,9 +2,9 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Domains/Sequence/Planner/McpCameraPath.h"
+#include "Domains/Sequence/CameraPath/McpCameraPath.h"
 #include "Domains/Geometry/McpGeometryHandlers.h"
-#include "Domains/Sequence/Planner/McpCoverageScene.h"
+#include "Domains/Sequence/Coverage/McpCoverageScene.h"
 
 #if MCP_HAS_FULL_GEOMETRY_SCRIPT
 class FMcpContainment;

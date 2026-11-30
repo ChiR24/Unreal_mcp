@@ -1,7 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 #pragma once
 
-#include "Domains/Sequence/Planner/McpCoverageScene.h"
+#include "Domains/Sequence/Coverage/McpCoverageScene.h"
 
 class ULevelSequence;
 

@@ -4,7 +4,7 @@
 #include "CoreMinimal.h"
 #include "Dom/JsonObject.h"
 #include "Domains/Sequence/Planner/McpFrameShot.h"
-#include "Domains/Sequence/Planner/McpToric.h"
+#include "Domains/Sequence/CameraPath/McpToric.h"
 
 class AActor;
 class FMcpBridgeWebSocket;

@@ -1,7 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // compile_coverage's write and proof (McpCoverageWrite.h).
-#include "Domains/Sequence/Planner/McpCoverageWrite.h"
+#include "Domains/Sequence/Coverage/McpCoverageWrite.h"
 
 #include "Camera/CameraComponent.h"
 #include "CineCameraActor.h"

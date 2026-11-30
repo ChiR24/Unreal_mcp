@@ -13,9 +13,6 @@
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Misc/ScopeExit.h"
 #include "MoviePipelineExecutor.h"
-#include "MoviePipelineEditorBlueprintLibrary.h"
-#include "MoviePipelineInProcessExecutor.h"
-#include "MoviePipelinePIEExecutor.h"
 #include "MoviePipelineQueue.h"
 #include "MoviePipelineQueueSubsystem.h"
 
@@ -154,37 +151,9 @@ bool HandleStartRender(UEngineWireSubsystem *Subsystem,
                      TEXT("Movie Render Queue failed to allocate executor."),
                      TEXT("MRQ_START_FAILED")),
            true;
-  if (bUseCurrentLevel) {
-    if (UMoviePipelineInProcessExecutor *InProcessExecutor =
-            Cast<UMoviePipelineInProcessExecutor>(Executor)) {
-      InProcessExecutor->bUseCurrentLevel = true;
-    }
-  }
-  // Play In Editor plays the editor's level as it is. A job whose map was never saved (a /Temp level) is one it quietly
-  // finishes without starting unless it is allowed: allowed when the caller asked for the current level, else refused.
-  if (UMoviePipelinePIEExecutor *Pie = Cast<UMoviePipelinePIEExecutor>(Executor)) {
-    TArray<UMoviePipelineExecutorJob *> Enabled;
-    for (UMoviePipelineExecutorJob *QueuedJob : Queue->GetJobs())
-      if (QueuedJob && QueuedJob->IsEnabled())
-        Enabled.Add(QueuedJob);
-    if (!UMoviePipelineEditorBlueprintLibrary::IsMapValidForRemoteRender(Enabled)) {
-#if MCP_HAS_MRQ_PIE_ALLOW_UNSAVED_LEVELS
-      if (bUseCurrentLevel) {
-        Pie->SetAllowUsingUnsavedLevels(true);
-      } else
-#endif
-      {
-        Executor->MarkAsGarbage();
-        return SendError(Subsystem, RequestId, Socket,
-                         TEXT("A job's map has never been saved, and Play In Editor renders only a saved map")
-#if MCP_HAS_MRQ_PIE_ALLOW_UNSAVED_LEVELS
-                         TEXT(" unless useCurrentLevel is true (the level open now, unsaved as it is)")
-#endif
-                         TEXT(": save the level (manage_level save_as) and point the job at it."),
-                         TEXT("MRQ_MAP_UNSAVED")),
-               true;
-      }
-    }
+  if (!PrepareExecutor(Executor, Queue, bUseCurrentLevel, Message, Code)) {
+    Executor->MarkAsGarbage();
+    return SendError(Subsystem, RequestId, Socket, Message, Code), true;
   }
   TWeakObjectPtr<UEngineWireSubsystem> WeakSubsystem(Subsystem);
   TWeakObjectPtr<UMoviePipelineExecutorBase> WeakExecutor(Executor);

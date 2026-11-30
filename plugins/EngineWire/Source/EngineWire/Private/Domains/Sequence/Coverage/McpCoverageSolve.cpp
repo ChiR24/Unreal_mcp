@@ -1,7 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // compile_coverage's set cover (McpCoverage.h) as a CP-SAT model.
-#include "Domains/Sequence/Planner/McpCoverage.h"
+#include "Domains/Sequence/Coverage/McpCoverage.h"
 
 #include "Foundation/Solvers/CpSat/McpCpSat.h"
 
