@@ -36,6 +36,8 @@ public class EngineWireRendering : ModuleRules
         PrivateDefinitions.Add(bHasVolume ? "MCP_HAS_SPARSE_VOLUME=1" : "MCP_HAS_SPARSE_VOLUME=0");
         PrivateDefinitions.Add(Detect(EngineDir, "ANIM_POSE_ON_MESH") ? "MCP_HAS_ANIM_POSE_MESH=1" : "MCP_HAS_ANIM_POSE_MESH=0");
         PrivateDefinitions.Add(Detect(EngineDir, "SUBSTRATE_SLAB_HAZE") ? "MCP_HAS_SUBSTRATE_SLAB_HAZE=1" : "MCP_HAS_SUBSTRATE_SLAB_HAZE=0");
+        PrivateDefinitions.Add(Detect(EngineDir, "SUBSTRATE_COLORED_TRANSMITTANCE") ? "MCP_HAS_SUBSTRATE_COLORED_TRANSMITTANCE=1" : "MCP_HAS_SUBSTRATE_COLORED_TRANSMITTANCE=0");
+        PrivateDefinitions.Add(Detect(EngineDir, "THIN_TRANSLUCENT_SURFACE_COVERAGE") ? "MCP_HAS_THIN_TRANSLUCENT_SURFACE_COVERAGE=1" : "MCP_HAS_THIN_TRANSLUCENT_SURFACE_COVERAGE=0");
         Console.WriteLine("EngineWireRendering: sparse volumes " + (bHasVolume ? "built" : "absent (sparse volume actions refused)"));
     }
 

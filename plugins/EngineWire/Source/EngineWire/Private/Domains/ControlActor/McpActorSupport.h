@@ -193,15 +193,17 @@ inline void McpSendNoActorNamesFound(UEngineWireSubsystem *Bridge,
                             Details);
 }
 
-// set_visibility, one actor: its own flags, then every primitive component's. True when the actor
-// reads back as asked.
+// set_visibility, one actor: its own flags, then every scene component's. Not only the primitive
+// ones: a light is a scene component, and the editor's world (its viewports and scene captures)
+// draws what is hidden in game, so a light hidden by its actor's flag alone still lit the level.
+// True when the actor reads back as asked.
 inline bool McpApplyActorVisibility(AActor *Actor, bool bVisible) {
   Actor->SetActorHiddenInGame(!bVisible);
   Actor->SetActorEnableCollision(bVisible);
   for (UActorComponent *Comp : Actor->GetComponents()) {
-    if (UPrimitiveComponent *Prim = Cast<UPrimitiveComponent>(Comp)) {
-      Prim->SetVisibility(bVisible, true);
-      Prim->SetHiddenInGame(!bVisible);
+    if (USceneComponent *Scene = Cast<USceneComponent>(Comp)) {
+      Scene->SetVisibility(bVisible, false);
+      Scene->SetHiddenInGame(!bVisible);
     }
   }
   Actor->MarkComponentsRenderStateDirty();
@@ -210,7 +212,7 @@ inline bool McpApplyActorVisibility(AActor *Actor, bool bVisible) {
 }
 
 // What a change to an actor and its primitive components mutates, for the undo transaction of
-// set_visibility and set_actor_collision: the actor and each primitive component (only the actor
+// set_visibility and set_actor_collision: the actor and each scene component (only the actor
 // would let undo restore half the change), each flagged RF_Transactional when it is not. A
 // component the engine made without the flag (a Blueprint actor's BillboardComponent) never
 // reaches the undo buffer, so the transaction gate refused the whole set and the receipt said
@@ -225,8 +227,8 @@ inline void McpAddActorUndoSet(AActor *Actor, TArray<UObject *> &Undoable) {
   };
   Add(Actor);
   for (UActorComponent *Comp : Actor->GetComponents()) {
-    if (UPrimitiveComponent *Prim = Cast<UPrimitiveComponent>(Comp)) {
-      Add(Prim);
+    if (USceneComponent *Scene = Cast<USceneComponent>(Comp)) {
+      Add(Scene);
     }
   }
 }

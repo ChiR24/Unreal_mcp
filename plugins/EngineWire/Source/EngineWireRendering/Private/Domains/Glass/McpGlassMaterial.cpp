@@ -18,16 +18,19 @@
 #include "Materials/MaterialExpressionVectorParameter.h"
 #include "Materials/MaterialExpressionWorldPosition.h"
 #include "Materials/MaterialInstanceConstant.h"
+#include "RenderUtils.h"
 #include "ShaderCompiler.h"
 #include "TextureCompiler.h"
 #include "UObject/Package.h"
+#include "UObject/SoftObjectPath.h"
+#include "UObject/UnrealType.h"
 
 using McpSafeOperations::McpSafeAssetSave;
 
 namespace McpGlass {
 namespace {
 // Bumped whenever a graph below changes: a parent saved by another build is rebuilt whole.
-constexpr float GraphVersion = 3;
+constexpr float GraphVersion = 5;
 
 template <typename T> T *Add(UMaterial &M, int32 X, int32 Y) {
   T *E = NewObject<T>(&M, NAME_None, RF_Transactional);
@@ -49,11 +52,44 @@ UMaterialExpressionVectorParameter *Vector(UMaterial &M, const TCHAR *Name, cons
   return P;
 }
 
+// 1 in the shadow pass and 0 elsewhere. The switch's class is not exported from the engine module: made by its path,
+// its two inputs set by reflection.
+UMaterialExpression *ShadowOnly(UMaterial &M, UMaterialExpression &Zero) {
+  UClass *Switch = FSoftClassPath(TEXT("/Script/Engine.MaterialExpressionShadowReplace")).ResolveClass();
+  UMaterialExpressionConstant *One = Add<UMaterialExpressionConstant>(M, -300, -400);
+  One->R = 1;
+  UMaterialExpression *E = Switch ? NewObject<UMaterialExpression>(&M, Switch, NAME_None, RF_Transactional) : nullptr;
+  FStructProperty *Default = Switch ? FindFProperty<FStructProperty>(Switch, TEXT("Default")) : nullptr;
+  FStructProperty *Shadow = Switch ? FindFProperty<FStructProperty>(Switch, TEXT("Shadow")) : nullptr;
+  // FExpressionInput is reflected by a mirror (MaterialExpression.h): its struct is named ExpressionInput.
+  const FName Input(TEXT("ExpressionInput"));
+  if (!E || !Default || !Shadow || Default->Struct->GetFName() != Input || Shadow->Struct->GetFName() != Input) {
+    return &Zero; // no shadow from the glass, which the audit's shadow check reports
+  }
+  E->MaterialExpressionEditorX = -150;
+  E->MaterialExpressionEditorY = -350;
+  MCP_GET_MATERIAL_EXPRESSIONS(&M).Add(E);
+  Default->ContainerPtrToValuePtr<FExpressionInput>(E)->Connect(0, &Zero);
+  Shadow->ContainerPtrToValuePtr<FExpressionInput>(E)->Connect(0, One);
+  return E;
+}
+
 // Glass: no diffuse, specular from F0, refraction by the index, the transmittance colour through the thin-translucent
-// output, full coverage (opacity 1: what shows through is the transmittance's), its shadow cast as masked.
+// output, its shadow cast as masked. Opacity is 0 when drawn: for thin translucency it is the coverage of an opaque layer
+// laid over the glass (Substrate's conversion and the legacy blend both fade the transmittance to black as it rises), so
+// at 1 the ball drew black wherever it stood. In the shadow pass it is 1 (ShadowPassSwitch): a masked shadow clips on
+// opacity, and the sun is to be stopped whole by the glass, the light through it coming as the caustic lights alone.
+// The glass's own coverage goes to the output's SurfaceCoverage where the engine has it, and is whole otherwise.
 void BuildGlass(UMaterial &M) {
   M.MaterialDomain = MD_Surface;
   M.BlendMode = BLEND_Translucent;
+#if MCP_HAS_SUBSTRATE_COLORED_TRANSMITTANCE
+  // Under Substrate the plain translucent blend lets through a grey transmittance (the colour's average): only the
+  // coloured one tints the background as the glass does (the engine's dual-source blending follows this blend there).
+  if (Substrate::IsSubstrateEnabled()) {
+    M.BlendMode = BLEND_TranslucentColoredTransmittance;
+  }
+#endif
   M.SetShadingModel(MSM_ThinTranslucent);
   M.TranslucencyLightingMode = TLM_SurfacePerPixelLighting;
   M.bCastDynamicShadowAsMasked = true;
@@ -64,10 +100,13 @@ void BuildGlass(UMaterial &M) {
   MCP_GET_MATERIAL_INPUT(&M, Metallic).Connect(0, Black);
   MCP_GET_MATERIAL_INPUT(&M, Specular).Connect(0, Scalar(M, TEXT("Specular"), 0.5f, -200));
   MCP_GET_MATERIAL_INPUT(&M, Roughness).Connect(0, Scalar(M, TEXT("Roughness"), 0.02f, -100));
-  MCP_GET_MATERIAL_INPUT(&M, Opacity).Connect(0, Scalar(M, TEXT("Coverage"), 1.f, 0));
+  MCP_GET_MATERIAL_INPUT(&M, Opacity).Connect(0, ShadowOnly(M, *Black));
   MCP_GET_MATERIAL_INPUT(&M, Refraction).Connect(0, Scalar(M, TEXT("IOR"), 1.5f, 100));
   UMaterialExpressionThinTranslucentMaterialOutput *Thin = Add<UMaterialExpressionThinTranslucentMaterialOutput>(M, 0, 300);
   Thin->TransmittanceColor.Connect(0, Vector(M, TEXT("Transmittance"), FLinearColor::White, 300));
+#if MCP_HAS_THIN_TRANSLUCENT_SURFACE_COVERAGE
+  Thin->SurfaceCoverage.Connect(0, Scalar(M, TEXT("Coverage"), 1.f, 0));
+#endif
 }
 
 // The light function: the world point projected along the sun onto the caustic plane, read from the caustic texture,
