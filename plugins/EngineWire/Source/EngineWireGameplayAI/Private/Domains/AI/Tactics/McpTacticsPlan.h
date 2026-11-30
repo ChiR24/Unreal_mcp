@@ -20,6 +20,9 @@
 // keeps its order, except that Recall turns advancers back to cover. K is overwatch, B is maxBounders less the soldiers
 // already advancing. So a soldier advances only while K squadmates in cover suppress the threat, and when they no longer
 // can, the advance is called off.
+// Bindings are not backtracked, and need not be: watchers must fire (hidden, seeing the threat standing) and bounders
+// must be beyond engageDistance, so a watcher nearer than engageDistance is never a bounder and binding watchers
+// nearest-first leaves the most soldiers to bound. The planner test holds this against every binding.
 #pragma once
 
 #include "Domains/AI/Tactics/McpTactics.h"

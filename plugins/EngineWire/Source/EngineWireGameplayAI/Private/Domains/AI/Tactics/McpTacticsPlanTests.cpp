@@ -36,9 +36,9 @@ TArray<int32> Of(std::initializer_list<EOrder> Orders) {
 } // namespace
 } // namespace McpTactics
 
-// The fire-and-maneuver domain's known answers, and its two properties over many drawn squads: every free soldier
-// seen is sent to cover, and a soldier is sent to advance only with enough squadmates suppressing, never more at once
-// than maxBounders.
+// The fire-and-maneuver domain's known answers, and its properties over many drawn squads: every free soldier seen is
+// sent to cover, a soldier is sent to advance only with enough squadmates suppressing, never more at once than
+// maxBounders, and as many advance as the best of every binding of watchers and bounders allows.
 bool FMcpTacticsPlanTest::RunTest(const FString &Parameters) {
   using namespace McpTactics;
   (void)Parameters;
@@ -92,6 +92,39 @@ bool FMcpTacticsPlanTest::RunTest(const FString &Parameters) {
       Sent += !Q.Moving[I] && P.Orders[I] == int32(E::Advance) ? 1 : 0;
       Advancing += Q.Moving[I] && Q.Now[I] == int32(E::Advance) && P.Orders[I] == int32(E::Advance) ? 1 : 0;
       Watching += !Q.Moving[I] && P.Orders[I] == int32(E::Suppress) && Q.Hidden[I] && Q.Peek[I] ? 1 : 0;
+    }
+    // Bindings: the planner binds watchers nearest-first and bounders farthest-first, backtracking over methods only.
+    // Against every binding (each set of Overwatch watchers among the free soldiers that can fire, the rest beyond
+    // engage free to bound) it sends as many to advance as any binding could, so no binding backtracking is lost.
+    bool bSeen = false;
+    int32 Already = 0;
+    TArray<int32> Free;
+    for (int32 I = 0; I < Q.Num(); ++I) {
+      bSeen = bSeen || (!Q.Moving[I] && !Q.Hidden[I]);
+      Already += Q.Moving[I] && Q.Now[I] == int32(E::Advance) ? 1 : 0;
+      if (!Q.Moving[I]) {
+        Free.Add(I);
+      }
+    }
+    int32 Best = 0;
+    for (int32 Mask = 0; !bSeen && Mask < (1 << Free.Num()); ++Mask) {
+      int32 Watchers = 0, Bounders = 0;
+      bool bValid = true;
+      for (int32 F = 0; F < Free.Num(); ++F) {
+        const int32 I = Free[F];
+        if (Mask & (1 << F)) {
+          bValid = bValid && Q.Hidden[I] && Q.Peek[I];
+          ++Watchers;
+        } else {
+          Bounders += Q.Dist[I] > S.Engage ? 1 : 0;
+        }
+      }
+      if (bValid && Watchers == S.Overwatch) {
+        Best = FMath::Max(Best, FMath::Min(Bounders, S.MaxBounders - Already));
+      }
+    }
+    if (!bSeen && Sent != Best) {
+      AddError(FString::Printf(TEXT("squad %d: %d sent to advance where the best binding sends %d"), J, Sent, Best));
     }
     if (Sent > 0 && (Watching < S.Overwatch || Sent + Advancing > S.MaxBounders)) {
       AddError(FString::Printf(TEXT("squad %d: %d sent to advance (%d already) with %d suppressing"), J, Sent, Advancing, Watching));
