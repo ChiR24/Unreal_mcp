@@ -172,8 +172,7 @@ FSteps GatherFunction(const FString &SoldierClass) {
   W.Set(Vars::Foe, W.Pure(TEXT("GetPlayerPawn"), StaticsLib, {{TEXT("PlayerIndex"), TEXT("0")}}));
   W.Open.Add(Known);
   W.If(IsValid(W, W.Get(Vars::Foe)));
-  const FString All = W.Call(TEXT("GetAllActorsOfClass"), StaticsLib, {{TEXT("ActorClass"), SoldierClass}});
-  W.ForEach(FWriter::PinOf(All, TEXT("OutActors")), [&](const FString &Each) {
+  W.ForEach(ListSquad(W, SoldierClass), [&](const FString &Each) {
     const FString Pawn = CastToPawn(W, Each);
     const FString Of = Board(W, Each);
     W.If(And(W, IsValid(W, Pawn), IsValid(W, Of)));
@@ -230,6 +229,7 @@ FSteps PlanFunction() {
 }
 
 void Start(FWriter &W, const FString &SoldierClass, const FString &CoverQuery) {
+  W.Call(TEXT("Array_AddUnique"), ArrayLib, {{TEXT("TargetArray"), W.Get(TEXT("Tags"))}, {TEXT("NewItem"), W.Get(Vars::SquadName)}});
   const FString Timer = W.Call(TEXT("K2_SetTimerDelegate"), SystemLib, {{TEXT("Time"), W.Get(Vars::PlanPeriod)}, {TEXT("bLooping"), TEXT("true")}});
   const TSharedPtr<FJsonObject> Tick = W.S.Node(TEXT("ptTick"), TEXT("CreateDelegate"), TEXT("K2_SetTimerDelegate"), SystemLib);
   Tick->SetStringField(TEXT("pinName"), TEXT("Delegate"));
@@ -239,14 +239,13 @@ void Start(FWriter &W, const FString &SoldierClass, const FString &CoverQuery) {
   const FString Of = Board(W, W.Self());
   W.If(IsValid(W, Of));
   W.Call(TEXT("SetValueAsInt"), BoardClass, {{TEXT("self"), Of}, {TEXT("KeyName"), OrderKey}, {TEXT("IntValue"), Order(EOrder::Cover)}});
-  // The squad's leader: the first soldier of the class the level lists that an AI still runs (its Blackboard there),
+  // The squad's leader: the first soldier of its squad the level lists that an AI still runs (its Blackboard there),
   // so when the leader dies or loses its controller the next one leads from the next period. It plans, or with
   // planning off only gathers the squad (each soldier keeps the order it gave itself), and then asks cover for those
   // ordered to it.
   W.Open = {TEXT("$ptTick_event.then")};
-  const FString All = W.Call(TEXT("GetAllActorsOfClass"), StaticsLib, {{TEXT("ActorClass"), SoldierClass}});
   W.Set(Vars::Leader, TEXT(""));
-  W.ForEach(FWriter::PinOf(All, TEXT("OutActors")), [&](const FString &Each) {
+  W.ForEach(ListSquad(W, SoldierClass), [&](const FString &Each) {
     W.If(And(W, Not(W, IsValid(W, W.Get(Vars::Leader))), IsValid(W, Board(W, Each))));
     W.Set(Vars::Leader, Each);
   });

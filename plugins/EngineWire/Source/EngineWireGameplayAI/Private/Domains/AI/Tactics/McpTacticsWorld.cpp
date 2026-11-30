@@ -4,6 +4,7 @@
 // (EnvQueryTest_Trace, RunLineTraceTo); a distance test takes the 3D distance in float; the flank test the 2D cosine of
 // the threat's facing and the line from the threat to the point (EnvQueryTest_Dot, Dot2D).
 #include "Domains/AI/Tactics/McpTacticsWorld.h"
+#include "Domains/AI/Tactics/McpTacticsPlanGraphs.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 
 #include "BehaviorTree/BlackboardComponent.h"
@@ -89,6 +90,10 @@ bool Stage(FScene &Scene, UClass &Soldier, UBlackboardData &Blackboard, const TS
     }
     Scene.Spawned.Add(Probe);
     Scene.Members.Add(Probe);
+    // Its squad's tag, as BeginPlay gives a soldier in play: the squad's graphs list their squadmates by it.
+    if (const FNameProperty *SquadName = CastField<FNameProperty>(Soldier.FindPropertyByName(Vars::SquadName))) {
+      Probe->Tags.AddUnique(SquadName->GetPropertyValue_InContainer(Probe));
+    }
     UBlackboardComponent *Board = NewObject<UBlackboardComponent>(Probe, NAME_None, RF_Transient);
     Board->RegisterComponent();
     Board->InitializeBlackboard(Blackboard);

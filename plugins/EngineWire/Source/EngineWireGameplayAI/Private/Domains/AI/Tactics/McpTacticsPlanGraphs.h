@@ -35,12 +35,16 @@ inline const TCHAR *const BestCost = TEXT("TacticsCoverBestCost"), *const Depth 
 inline const TCHAR *const Clear = TEXT("TacticsCoverClear"), *const Searching = TEXT("TacticsCoverSearching"), *const Nodes = TEXT("TacticsCoverNodes");
 inline const TCHAR *const Work = TEXT("TacticsCoverWork"), *const Solving = TEXT("TacticsCoverSolving"), *const Soldiers = TEXT("TacticsCoverSoldiers");
 inline const TCHAR *const Slot = TEXT("TacticsCoverSlot"), *const Leader = TEXT("TacticsLeader");
+// The squad a soldier belongs to (instance-editable): an actor tag it takes at BeginPlay, which its squadmates list by.
+inline const TCHAR *const SquadName = TEXT("TacticsSquadName");
 } // namespace Vars
 
 // The cover search's node budget (nodes past it end the search with the best found so far, as Assign's budget) and the
 // steps it takes in one frame.
 inline constexpr int32 CoverBudget = 200000;
 inline constexpr int32 CoverSlice = 4000;
+// The squad a soldier is in unless its TacticsSquadName names another.
+inline const TCHAR *const DefaultSquad = TEXT("Squad");
 
 namespace PlanGraph {
 using McpRecipeSteps::ArrayLib;
@@ -56,6 +60,12 @@ inline const TCHAR *const Plan = TEXT("TacticsPlan");
 inline const TCHAR *const Fits = TEXT("TacticsCoverFits"), *const Prepare = TEXT("TacticsCoverPrepare"), *const Search = TEXT("TacticsCoverSearch");
 inline const TCHAR *const Found = TEXT("TacticsCoverFound"), *const Solve = TEXT("TacticsCoverSolve");
 inline const TCHAR *const PawnClass = TEXT("/Script/Engine.Pawn");
+
+// The soldiers of Class in this soldier's squad: those tagged with its squad name. Returns the actors pin.
+inline FString ListSquad(FWriter &W, const FString &SoldierClass) {
+  const FString All = W.Call(TEXT("GetAllActorsOfClassWithTag"), StaticsLib, {{TEXT("ActorClass"), SoldierClass}, {TEXT("Tag"), W.Get(Vars::SquadName)}});
+  return FWriter::PinOf(All, TEXT("OutActors"));
+}
 
 // Small graph pieces both graph files use.
 inline FString Not(FWriter &W, const FString &A) { return W.Pure(TEXT("Not_PreBool"), MathLib, {{TEXT("A"), A}}); }

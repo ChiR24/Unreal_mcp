@@ -114,6 +114,7 @@ TArray<TSharedPtr<FJsonValue>> Variables(const FSpec &S) {
   using McpRecipeSteps::Variable;
   const TCHAR *const Category = TEXT("Tactics");
   TArray<TSharedPtr<FJsonValue>> Out;
+  Out.Add(Variable(Vars::SquadName, TEXT("Name"), DefaultSquad, true, Category));
   Out.Add(Variable(Vars::Planning, TEXT("Bool"), S.bPlan ? TEXT("true") : TEXT("false"), true, Category));
   Out.Add(Variable(Vars::Overwatch, TEXT("Int"), FString::FromInt(S.Overwatch), true, Category));
   Out.Add(Variable(Vars::MaxBounders, TEXT("Int"), FString::FromInt(S.MaxBounders), true, Category));

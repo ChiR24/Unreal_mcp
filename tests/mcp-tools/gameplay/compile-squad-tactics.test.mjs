@@ -128,6 +128,25 @@ const testCases = [
     { path: 'structuredContent.result.results.0.verdict', equals: 'pass', label: 'pass' },
   ] },
   { scenario: 'Cleanup: those two', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [`MCP_Fallen_${ts}`, `MCP_Standing_${ts}`] }, expected: 'success' },
+  // Two squads of one class: each soldier's squad name picks its squad, and each squad has its own leader and cover.
+  { scenario: 'Setup: four soldiers, two squads', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: SOLDIER, tags: [TAG] }, actors: [
+    { actorName: `MCP_Red1_${ts}`, location: { x: SQUAD[0][0], y: SQUAD[0][1], z: SQUAD[0][2] + 90 } },
+    { actorName: `MCP_Red2_${ts}`, location: { x: SQUAD[1][0], y: SQUAD[1][1], z: SQUAD[1][2] + 90 } },
+    { actorName: `MCP_Blue1_${ts}`, location: { x: SQUAD[2][0], y: SQUAD[2][1], z: SQUAD[2][2] + 90 } },
+    { actorName: `MCP_Blue2_${ts}`, location: { x: SQUAD[3][0], y: SQUAD[3][1], z: SQUAD[3][2] + 90 } },
+  ] }, expected: 'success' },
+  { scenario: 'Setup: Red1 in squad Red', toolName: 'inspect', arguments: { action: 'set_property', actorName: `MCP_Red1_${ts}`, propertyName: 'TacticsSquadName', value: 'Red' }, expected: 'success' },
+  { scenario: 'Setup: Red2 in squad Red', toolName: 'inspect', arguments: { action: 'set_property', actorName: `MCP_Red2_${ts}`, propertyName: 'TacticsSquadName', value: 'Red' }, expected: 'success' },
+  { scenario: 'Setup: Blue1 in squad Blue', toolName: 'inspect', arguments: { action: 'set_property', actorName: `MCP_Blue1_${ts}`, propertyName: 'TacticsSquadName', value: 'Blue' }, expected: 'success' },
+  { scenario: 'Setup: Blue2 in squad Blue', toolName: 'inspect', arguments: { action: 'set_property', actorName: `MCP_Blue2_${ts}`, propertyName: 'TacticsSquadName', value: 'Blue' }, expected: 'success' },
+  { scenario: 'RUN: each squad\'s leader assigns its own two their cover', toolName: 'control_editor', arguments: { action: 'run_play_tests', assertions: [
+    `eventually 1..6: (MCP_Red1_${ts}.TacticsCoverSoldiers == 2 or MCP_Red2_${ts}.TacticsCoverSoldiers == 2)`,
+    `eventually 1..6: (MCP_Blue1_${ts}.TacticsCoverSoldiers == 2 or MCP_Blue2_${ts}.TacticsCoverSoldiers == 2)`,
+    `during 1..10: (MCP_Red1_${ts}.TacticsCoverSoldiers < 3 and MCP_Blue1_${ts}.TacticsCoverSoldiers < 3)`,
+  ], holdSeconds: 10 }, expected: 'success', timeoutMs: 300000, assertions: [
+    { path: 'structuredContent.result.results.0.verdict', equals: 'pass', label: 'pass' },
+  ] },
+  { scenario: 'Cleanup: the two squads', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [`MCP_Red1_${ts}`, `MCP_Red2_${ts}`, `MCP_Blue1_${ts}`, `MCP_Blue2_${ts}`] }, expected: 'success' },
   // Fire and maneuver in the running game: the farther soldier bounds to the walls ahead while the nearer one stays.
   { scenario: 'Setup: two soldiers behind the walls, far off', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: SOLDIER, tags: [TAG] }, actors: [
     { actorName: `MCP_Bounder_${ts}`, location: { x: BEHIND[0][0], y: BEHIND[0][1], z: BEHIND[0][2] + 90 }, rotation: { pitch: 0, yaw: 0, roll: 0 } },
