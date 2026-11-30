@@ -7,7 +7,7 @@
 #include "MCP/Tasks/McpTaskStore.h"
 #include "Async/Future.h"
 #include <atomic>
-#include "Templates/Function.h"
+#include "MCP/Transport/McpNativeTransportIOPool.h"
 #include "MCP/Transport/McpNativeTransportConnectionTypes.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/McpLiveStateRevisions.h"
@@ -18,7 +18,6 @@ struct FMcpJsonRpcRequest;
 class UEngineWireSubsystem;
 class FMcpRemoteDoor;
 class FSocket;
-class FQueuedThreadPool;
 class FRunnableThread;
 class FEvent;
 class ISocketSubsystem;
@@ -318,12 +317,7 @@ private:
 	FSocket* ListenSocket = nullptr;
 	FRunnableThread* Thread = nullptr;
 	TFuture<void> KeepaliveLoopFuture;  // background keepalive thread (joined in Shutdown)
-	// Connection handlers and socket writes run on threads of their own, never on the engine's shared worker pool: a
-	// long ParallelFor or background job there (a contract mine, a bake) took every worker, so a poll sat unanswered
-	// for ten minutes and the client gave up. Taken and dropped under IOPoolMutex; null before Start and after Shutdown.
-	FQueuedThreadPool* IOPool = nullptr;
-	FCriticalSection IOPoolMutex;
-	void RunOnIO(TUniqueFunction<void()> Work);
+	FMcpNativeTransportIOPool IOPool; // connection handlers and socket writes (McpNativeTransportIOPool.h)
 	FEvent* StopEvent = nullptr;
 	FEvent* BindCompleteEvent = nullptr;
 	std::atomic<bool> bStopping{false};

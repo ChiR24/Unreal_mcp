@@ -96,6 +96,8 @@ bool HandleMine(UEngineWireSubsystem& Subsystem, const FString& RequestId, const
     Options.Capabilities = Strings(Payload, TEXT("capabilities"));
     Options.EvaluateRuns = Strings(Payload, TEXT("evaluateRuns"));
     if (Payload.IsValid()) Payload->TryGetNumberField(TEXT("alpha"), Options.Alpha);
+    if (Payload.IsValid()) Payload->TryGetNumberField(TEXT("maxPerCapability"), Options.MaxPerCapability);
+    Options.MaxPerCapability = FMath::Clamp(Options.MaxPerCapability, 1, 4096);
     bool bDryRun = false;
     if (Payload.IsValid()) Payload->TryGetBoolField(TEXT("dryRun"), bDryRun);
     TWeakObjectPtr<UEngineWireSubsystem> Weak(&Subsystem);
