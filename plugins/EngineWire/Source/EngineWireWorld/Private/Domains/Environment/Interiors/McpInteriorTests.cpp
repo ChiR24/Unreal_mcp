@@ -103,6 +103,7 @@ bool FMcpInteriorTest::RunTest(const FString& Parameters)
         }
         double Off = 0.0;
         TestTrue(TEXT("the chair faces the desk"), McpBoxSat::Faces(Laid[2].Foot, Laid[1].Foot, FMath::DegreesToRadians(20.0), Off));
+        TestTrue(FString::Printf(TEXT("the desk's centre within 45 degrees of the chair's front (%.1f)"), FMath::RadiansToDegrees(Off)), Off <= FMath::DegreesToRadians(45.0) + 1e-6);
         TestTrue(TEXT("the chair is near the desk"), McpBoxSat::Separation(Laid[2].Foot, Laid[1].Foot) <= 30.0);
         TestTrue(TEXT("the bed's back is to a wall"), McpBoxSat::Outside(Laid[0].Foot, Room.Footprint()) <= 0.5);
     }

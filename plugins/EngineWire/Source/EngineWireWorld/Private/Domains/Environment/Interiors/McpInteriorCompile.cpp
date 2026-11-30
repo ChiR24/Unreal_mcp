@@ -89,7 +89,7 @@ bool HandleCompileInterior(UEngineWireSubsystem& Bridge, const FString& RequestI
         }
     }
     Spec.Seed = static_cast<int32>(GetJsonNumberField(Payload, TEXT("seed"), 1.0));
-    Spec.BudgetSeconds = FMath::Clamp(GetJsonNumberField(Payload, TEXT("budgetSeconds"), 8.0), 0.5, 30.0);
+    Spec.BudgetSeconds = FMath::Clamp(GetJsonNumberField(Payload, TEXT("budgetSeconds"), 20.0), 0.5, 30.0);
     const int32 Rounds = FMath::Clamp(static_cast<int32>(GetJsonNumberField(Payload, TEXT("navRounds"), 6.0)), 0, 12);
     FNavCheck Nav;
     const FLayout Layout = SolveInEngine(Spec, Asked, Obstacles, Rounds, Nav);
