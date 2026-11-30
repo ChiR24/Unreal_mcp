@@ -155,21 +155,31 @@ double CellThatHolds(const FLayoutSpec& Spec, double AskedWalkwayCm, double& Out
 {
     // Recast marks solid every cell a solid touches and pulls the floor in by the radius rounded up to cells, so on the
     // level's cells the agent may need far more than its own width (a 35 cm radius walks 114 cm on 19 cm cells, 80 cm
-    // on 5 cm ones). Each finer cell that narrows the walkway is tried, coarsest first, since a finer nav mesh costs more.
+    // on 5 cm ones). The finer cells that narrow the walkway, coarsest first, since a finer nav mesh costs more.
+    TArray<FLayoutSpec> Finer;
     for (const double Cell : {10.0, 5.0, 2.5, 1.0})
     {
-        FLayoutSpec Finer = Spec;
-        Finer.Room.Agent.CellSize = Cell;
-        Finer.Room.WalkwayCm = FMath::Max(AskedWalkwayCm, McpNavProbe::PassableGap(Finer.Room.Agent));
-        if (Cell >= Spec.Room.Agent.CellSize || Finer.Room.WalkwayCm >= Spec.Room.WalkwayCm - 0.5) continue;
-        Finer.BudgetSeconds = FMath::Min(Spec.BudgetSeconds, 8.0);
-        if (Solve(Finer, {}, {}, nullptr, false).Outcome == EOutcome::Layout)
+        FLayoutSpec One = Spec;
+        One.Room.Agent.CellSize = Cell;
+        One.Room.WalkwayCm = FMath::Max(AskedWalkwayCm, McpNavProbe::PassableGap(One.Room.Agent));
+        One.BudgetSeconds = Spec.BudgetSeconds;
+        if (Cell < Spec.Room.Agent.CellSize && One.Room.WalkwayCm < Spec.Room.WalkwayCm - 0.5) Finer.Add(MoveTemp(One));
+    }
+    // A narrower walkway only loosens the rules, so the finest cell is asked first: when no layout holds there, none
+    // holds on a coarser one, and the answer comes in one solve. Then the coarser ones, coarsest first.
+    const auto Holds = [](const FLayoutSpec& One) { return Solve(One, {}, {}, nullptr, false).Outcome == EOutcome::Layout; };
+    if (Finer.Num() == 0 || !Holds(Finer.Last())) return 0.0;
+    int32 Kept = Finer.Num() - 1;
+    for (int32 Index = 0; Index < Kept; ++Index)
+    {
+        if (Holds(Finer[Index]))
         {
-            OutWalkwayCm = Finer.Room.WalkwayCm;
-            return Cell;
+            Kept = Index;
+            break;
         }
     }
-    return 0.0;
+    OutWalkwayCm = Finer[Kept].Room.WalkwayCm;
+    return Finer[Kept].Room.Agent.CellSize;
 }
 bool FitCells(FLayoutSpec& Spec, double CellCm, double AskedWalkwayCm, FString& OutWhy)
 {
