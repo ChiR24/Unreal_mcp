@@ -40,6 +40,11 @@ void Shapes(const FString& Scope, const TArray<const FStoredSample*>& Samples, c
 TArray<FString> Categorical(const TArray<const FStoredSample*>& Samples);
 void AssignDomain(const TArray<FString>& Fields, const TArray<const FStoredSample*>& Samples, FContract& Contract);
 
+/** Whether a class's value at Sub lies under a transient property, by the live class layout (McpWriteTransient.cpp). */
+bool IsTransientState(const FString& ClassKey, const FString& Sub);
+/** Removes Values' transient entries. */
+void DropTransient(const FString& ClassKey, FFlat& Values);
+
 /** The class defaults of classes.jsonl, keyed as the traces name them. */
 void LoadClasses(const FString& File, TMap<FString, FFlat>& Out);
 /** Reads one run's traces into Out by capability and scope (McpWriteMineLoad.cpp). */

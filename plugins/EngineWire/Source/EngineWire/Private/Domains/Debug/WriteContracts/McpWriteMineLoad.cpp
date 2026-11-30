@@ -34,7 +34,9 @@ void LoadClasses(const FString& File, TMap<FString, FFlat>& Out)
         if (FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Line), Row) && Row.IsValid() &&
             Row->TryGetStringField(TEXT("class"), Key) && Row->TryGetObjectField(TEXT("vars"), Vars) && Vars)
         {
-            ReadFlat(*Vars, Out.FindOrAdd(Key));
+            FFlat& Defaults = Out.FindOrAdd(Key);
+            ReadFlat(*Vars, Defaults);
+            DropTransient(Key, Defaults); // a transient value is the editor's, not a write's
         }
     }
 }
@@ -96,8 +98,10 @@ void LoadRun(const FString& Run, const FString& Dir, const TMap<FString, FFlat>&
                         FStoredObject& Object = Sample.Objects.AddDefaulted_GetRef();
                         Object.Key = FString(*Pair.Key);
                         Stored->TryGetStringField(TEXT("path"), Object.Path);
-                        Object.Defaults = Classes.Find(Stored->GetStringField(TEXT("class")));
+                        const FString Class = Stored->GetStringField(TEXT("class"));
+                        Object.Defaults = Classes.Find(Class);
                         ReadFlat(Stored->GetObjectField(TEXT("set")), Object.Set);
+                        DropTransient(Class, Object.Set);
                         const TArray<TSharedPtr<FJsonValue>>* Missing = nullptr;
                         if (Stored->TryGetArrayField(TEXT("missing"), Missing) && Missing)
                         {
@@ -106,6 +110,7 @@ void LoadRun(const FString& Run, const FString& Dir, const TMap<FString, FFlat>&
                         const TSharedPtr<FJsonObject>* Pre = nullptr;
                         Object.bHasPre = Stored->TryGetObjectField(TEXT("pre"), Pre) && Pre;
                         if (Object.bHasPre) ReadFlat(*Pre, Object.Pre);
+                        if (Object.bHasPre) DropTransient(Class, Object.Pre);
                     }
                 }
                 const FString Path = Scope->GetStringField(TEXT("path"));

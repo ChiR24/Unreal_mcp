@@ -112,6 +112,25 @@ bool Established(const TArray<const FStoredSample*>& Applicable, const FString& 
     return false;
 }
 
+// An element read by its position (Nodes[3]) is the same element over calls only when its list held the same number
+// in each of them: a graph that gained a node puts another node at [3]. A claim about it is kept only then (Daikon
+// compares sequence elements by index only over sequences of one length).
+bool FixedPositions(const TArray<const FStoredSample*>& Applicable, const FString& Key, const FString& Sub)
+{
+    for (int32 Open = Sub.Find(TEXT("[")); Open != INDEX_NONE; Open = Sub.Find(TEXT("["), ESearchCase::CaseSensitive, ESearchDir::FromStart, Open + 1))
+    {
+        const FString Count = Key + TEXT("/") + Sub.Left(Open) + TEXT("#");
+        const TSharedPtr<FJsonValue>* First = nullptr;
+        for (const FStoredSample* Sample : Applicable)
+        {
+            const TSharedPtr<FJsonValue>* Value = Sample->Get(Count);
+            if (!Value || !Value->IsValid() || (First && !SameValue(*First, *Value))) return false;
+            First = First ? First : Value;
+        }
+    }
+    return true;
+}
+
 // Tallies a contract over the samples: false on the first sample it breaks; Applicable counts where it held.
 bool HeldEverywhere(const FContract& Contract, const TArray<const FStoredSample*>& Samples, TArray<const FStoredSample*>& Applicable)
 {
@@ -160,11 +179,14 @@ void Constants(const FString& Scope, const TArray<const FStoredSample*>& Samples
     {
         return;
     }
+    // A reply's own constant (warningCount 0, compiled false) is what the call said, not what it left in the editor: a
+    // call that honestly reports a warning has not failed to write. Replies are held to the request by relations.
+    if (!bVaries && Key.IsEmpty() && Var.StartsWith(TEXT("out."))) return;
     FContract Contract = Make(Scope, bVaries ? TEXT("nonNull") : TEXT("const"), Var);
     if (bVaries && !bAllRefs) return;
     if (!bVaries) Contract.Value = First;
     TArray<const FStoredSample*> Applicable;
-    if (!HeldEverywhere(Contract, Samples, Applicable) || (!Key.IsEmpty() && !Established(Applicable, Key, Sub, First))) return;
+    if (!HeldEverywhere(Contract, Samples, Applicable) || (!Key.IsEmpty() && (!Established(Applicable, Key, Sub, First) || !FixedPositions(Applicable, Key, Sub)))) return;
     TSet<uint32> Signatures;
     TSet<FString> Objects;
     for (const FStoredSample* Sample : Applicable)
