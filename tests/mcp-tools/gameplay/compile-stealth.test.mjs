@@ -43,11 +43,16 @@ const testCases = [
   { scenario: 'Setup: a guard never compiled', toolName: 'manage_blueprint', arguments: { action: 'create', blueprintPath: FRESH, blueprintType: 'Character' }, expected: 'success' },
   { scenario: 'Setup: an actor that is no pawn', toolName: 'manage_blueprint', arguments: { action: 'create', blueprintPath: PLAIN, blueprintType: 'Actor' }, expected: 'success' },
   SUN_SPAWN,
-  // A lamp and a spot light in two corners, away from the walks: the light the guards see by takes every kind.
-  { scenario: 'Setup: a lamp and a spot light', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { tags: [TAG] }, actors: [
+  // A lamp, a spot light and two rect lights in the four corners, away from the walks: the light the guards see by takes every kind.
+  { scenario: 'Setup: a lamp, a spot light and two panels', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { tags: [TAG] }, actors: [
     { classPath: '/Script/Engine.PointLight', actorName: `MCP_StealthLamp_${ts}`, location: loc(-2600, 2600, 250) },
     { classPath: '/Script/Engine.SpotLight', actorName: `MCP_StealthSpot_${ts}`, location: loc(2600, -2600, 400), rotation: { pitch: -90, yaw: 0, roll: 0 } },
+    { classPath: '/Script/Engine.RectLight', actorName: `MCP_StealthPanel_${ts}`, location: loc(-2600, -2600, 300), rotation: { pitch: -50, yaw: 45, roll: 0 } },
+    { classPath: '/Script/Engine.RectLight', actorName: `MCP_StealthDoors_${ts}`, location: loc(2600, 2600, 300), rotation: { pitch: -40, yaw: -135, roll: 0 } },
   ] }, expected: 'success' },
+  // One panel wide in candelas, the other in its default units behind barn doors half shut: both of the rect's sums.
+  { scenario: 'Setup: a wide panel in candelas', toolName: 'control_actor', arguments: { action: 'set_component_properties', actorName: `MCP_StealthPanel_${ts}`, componentName: 'LightComponent0', properties: { SourceWidth: 240, SourceHeight: 90, IntensityUnits: 'Candelas', Intensity: 400, AttenuationRadius: 1600 } }, expected: 'success' },
+  { scenario: 'Setup: barn doors on the other', toolName: 'control_actor', arguments: { action: 'set_component_properties', actorName: `MCP_StealthDoors_${ts}`, componentName: 'LightComponent0', properties: { BarnDoorAngle: 40, BarnDoorLength: 35, SourceWidth: 120, SourceHeight: 120, AttenuationRadius: 1400 } }, expected: 'success' },
   { scenario: 'Setup: a floor and six crates', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: '/Engine/BasicShapes/Cube', tags: [TAG] }, actors: [
     { actorName: `MCP_StealthFloor_${ts}`, location: loc(0, 0, -50), scale: [60, 60, 1] },
     crate(0, -1000, 600, 2, 2), crate(1, -500, -800, 2, 2), crate(2, 800, 500, 2, 2), crate(3, 1200, -600, 2, 2), crate(4, -1500, -200, 1, 3), crate(5, 300, 0, 1, 2),
@@ -86,7 +91,7 @@ const testCases = [
   // A roof over the room shadows every sun in the level (the level's own included); the lamps stay under it.
   { scenario: 'Setup: a roof', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: ROOF, location: loc(0, 0, 700), scale: [70, 70, 1], tags: [TAG] }, expected: 'success' },
   { scenario: 'AUDIT: in the dark the careless walk is heard, not seen', toolName: 'manage_ai', arguments: { action: 'audit_stealth', blueprintPath: GUARD, start: START, goal: GOAL }, expected: 'success', timeoutMs: 240000, assertions: [
-    { path: 'structuredContent.result.lights', gte: 2, label: 'the lamp and the spot light' },
+    { path: 'structuredContent.result.lights', gte: 4, label: 'the lamp, the spot light and the panels' },
     { path: 'structuredContent.result.rules.conformance.failed', equals: 0, label: 'sight in the dark and hearing agree with the model' },
     { path: 'structuredContent.result.carelessWalk.caught', equals: false, label: 'never seen in the dark' },
     { path: 'structuredContent.result.carelessWalk.heardAt', gte: 0, label: 'but heard' },

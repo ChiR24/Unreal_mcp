@@ -83,6 +83,7 @@ FSteps PoseFunction();
 FSteps SeeFunction();
 FSteps StepFunction();
 FSteps LightFunction();
+FSteps RectFunction();
 FSteps GatherFunction();
 FSteps ListenFunction();
 FSteps HearingFunction();

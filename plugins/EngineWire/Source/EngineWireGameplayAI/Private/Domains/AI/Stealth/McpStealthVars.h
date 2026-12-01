@@ -31,5 +31,8 @@ inline const TCHAR *const Cycle = TEXT("StealthCycle"), *const Into = TEXT("Stea
 inline const TCHAR *const At = TEXT("StealthAt"), *const Yaw = TEXT("StealthYaw");
 inline const TCHAR *const Part = TEXT("StealthLightPart"), *const ShadowEnd = TEXT("StealthShadowEnd"), *const LightWay = TEXT("StealthLightWay");
 inline const TCHAR *const CosOuter = TEXT("StealthCosOuter"), *const CosInner = TEXT("StealthCosInner"), *const IsSpot = TEXT("StealthIsSpot");
+inline const TCHAR *const RectWay = TEXT("StealthRectWay"), *const RectMin = TEXT("StealthRectMin"), *const RectMax = TEXT("StealthRectMax");
+inline const TCHAR *const RectOrigin = TEXT("StealthRectOrigin"), *const RectNormal = TEXT("StealthRectNormal"), *const RectSum = TEXT("StealthRectSum");
+inline const TCHAR *const RectCorners = TEXT("StealthRectCorners"), *const RectClipped = TEXT("StealthRectClipped");
 inline const TCHAR *const HearDb = TEXT("StealthHearDb"), *const Crouching = TEXT("StealthCrouching"), *const SurfaceNow = TEXT("StealthSurfaceNow");
 } // namespace McpStealth::Vars

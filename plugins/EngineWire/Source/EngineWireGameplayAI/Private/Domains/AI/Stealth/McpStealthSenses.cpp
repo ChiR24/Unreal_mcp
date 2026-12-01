@@ -5,7 +5,11 @@
 //   a trace toward it from the target is blocked; a point or spot light gives its luminous intensity (candela, from its
 //   units as the engine converts them) over the distance squared, inside the engine's window to its attenuation radius
 //   (or the legacy exponent falloff), a spot also its cone's smooth edge, unless the trace to it is blocked. Anything the
-//   light's own actor or the target is made of does not shadow. The sum plus an ambient is the lux.
+//   light's own actor or the target is made of does not shadow. A rect light lights only what is in front of it: its
+//   luminance (its brightness as the engine converts its units, over its area) times the cosine-weighted solid angle
+//   of the part of the rect its barn doors leave visible (Lambert's polygon formula, clipped to the hemisphere of a
+//   target facing that part's centre), inside the same window, unless the trace to its centre is blocked. The sum plus
+//   an ambient (which stands for sky light) is the lux.
 //   Hearing: a sound of L dB at 1 m is L - 20 log10(d / 1 m) at the guard's ears (spherical spreading); with anything
 //   between, it is the louder of that less a wall and of the sound come round along the nav path (spreading over the
 //   path's length).
@@ -14,6 +18,7 @@
 #include "CollisionQueryParams.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/RectLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -71,6 +76,72 @@ bool PointLux(const UPointLightComponent &Pt, const FVector &At, double &OutE, F
   OutEnd = P;
   return true;
 }
+
+// A rect light's lux at At, before its shadow; false when At is outside its radius or behind it. The visible rect is
+// GetRect's in RectLight.ush, in its axes (x the light's left, y its up, z toward the target's side of the light).
+bool RectLux(const URectLightComponent &Rc, const FVector &At, double &OutE, FVector &OutEnd) {
+  const FVector P = Rc.GetComponentLocation();
+  const FVector ToLight = P - At;
+  const double Dsq = ToLight.SizeSquared();
+  const double R = Rc.AttenuationRadius;
+  const double RR = R * R;
+  const FVector Ax1 = Rc.GetUpVector(), Ax2 = -Rc.GetForwardVector();
+  const FVector Ax0 = FVector::CrossProduct(Ax1, Ax2);
+  const double Sz = FVector::DotProduct(Ax2, ToLight);
+  if (!(Dsq < RR) || Sz <= 0.0) {
+    return false;
+  }
+  const double W = FMath::Max(1.0, static_cast<double>(Rc.SourceWidth)), H = FMath::Max(1.0, static_cast<double>(Rc.SourceHeight));
+  double MinX = -0.5 * W, MaxX = 0.5 * W, MinY = -0.5 * H, MaxY = 0.5 * H;
+  const double CosT = FMath::Cos(FMath::Clamp(static_cast<double>(Rc.BarnDoorAngle), 0.0, 88.0) * (UE_DOUBLE_PI / 180.0));
+  if (CosT > 0.035) {
+    const double Len = FMath::Max(0.1, static_cast<double>(Rc.BarnDoorLength));
+    const double Depth = FMath::Min(Sz, CosT * Len);
+    const double Db = FMath::Sqrt(1.0 - CosT * CosT) * Len * (Depth / FMath::Max(0.0001, CosT * Len));
+    const double CosEta = FMath::Max(Sz - Depth, 0.001);
+    const auto Side = [&](double S, double Ext, double &Min, double &Max) {
+      const double Sign = FMath::Sign(S);
+      const double Clamped = Sign * FMath::Max(FMath::Abs(S), Ext + Db);
+      const double Ds = Depth * (FMath::Abs(Clamped - Sign * (Ext + Db)) / CosEta);
+      Min = FMath::Clamp(-Ext + (Ds - Db) * FMath::Max(0.0, -Sign), -Ext, Ext);
+      Max = FMath::Clamp(Ext - (Ds - Db) * FMath::Max(0.0, Sign), -Ext, Ext);
+    };
+    Side(FVector::DotProduct(Ax0, ToLight), 0.5 * W, MinX, MaxX);
+    Side(FVector::DotProduct(Ax1, ToLight), 0.5 * H, MinY, MaxY);
+  }
+  if (MaxX - MinX <= 0.0 || MaxY - MinY <= 0.0) {
+    return false; // the barn doors hide it
+  }
+  const FVector Origin = ToLight - Ax0 * (0.5 * (MinX + MaxX)) - Ax1 * (0.5 * (MinY + MaxY));
+  const double Ex = 0.5 * (MaxX - MinX), Ey = 0.5 * (MaxY - MinY);
+  const FVector Corners[4] = {Origin - Ax0 * Ex - Ax1 * Ey, Origin + Ax0 * Ex - Ax1 * Ey, Origin + Ax0 * Ex + Ax1 * Ey, Origin - Ax0 * Ex + Ax1 * Ey};
+  const FVector N = Origin.GetSafeNormal(1.e-8f);
+  TArray<FVector, TInlineAllocator<8>> Clipped;
+  for (int32 I = 0; I < 4; ++I) {
+    const FVector &A = Corners[I], &B = Corners[(I + 1) % 4];
+    const double Da = FVector::DotProduct(A, N), Dn = FVector::DotProduct(B, N);
+    if (Da >= 0.0) {
+      Clipped.Add(A);
+    }
+    if ((Da >= 0.0) != (Dn >= 0.0)) {
+      Clipped.Add(A + (B - A) * (Da / (Da - Dn)));
+    }
+  }
+  double Sum = 0.0;
+  for (int32 I = 0; I < Clipped.Num(); ++I) {
+    const FVector &A = Clipped[I], &B = Clipped[(I + 1) % Clipped.Num()];
+    const double Cos = FMath::Clamp(FVector::DotProduct(A.GetSafeNormal(1.e-8f), B.GetSafeNormal(1.e-8f)), -1.0, 1.0);
+    Sum = Sum + FMath::Acos(Cos) * FVector::DotProduct(FVector::CrossProduct(A, B).GetSafeNormal(1.e-8f), N);
+  }
+  // Its brightness as URectLightComponent::ComputeLightBrightness gives it (cd per m2 times cm2), over its area.
+  const double I = Rc.Intensity;
+  const uint8 Units = static_cast<uint8>(Rc.IntensityUnits); // 3 EV, 4 nits (later engines)
+  const double Raw = static_cast<double>(Rc.SourceWidth) * static_cast<double>(Rc.SourceHeight);
+  const double Bright = Units == 1 ? I * 10000.0 : Units == 2 ? I * (10000.0 / UE_DOUBLE_PI) : Units == 3 ? FMath::Pow(2.0, I) * 10000.0 : Units == 4 ? I * Raw : I * 16.0;
+  OutE = Bright / (W * H) * (0.5 * FMath::Abs(Sum)) * FMath::Square(FMath::Clamp(1.0 - FMath::Square(Dsq / RR), 0.0, 1.0));
+  OutEnd = P;
+  return true;
+}
 } // namespace
 
 TArray<ULightComponent *> GatherLights(UWorld &World) {
@@ -98,8 +169,12 @@ double LuxAt(UWorld &World, const AActor *Guard, const TArray<ULightComponent *>
       if (!PointLux(*Pt, At, E, End)) {
         continue;
       }
+    } else if (const URectLightComponent *Rc = Cast<URectLightComponent>(C)) {
+      if (!RectLux(*Rc, At, E, End)) {
+        continue;
+      }
     } else {
-      continue; // rect and sky lights: the ambient stands for them
+      continue; // a sky light: the ambient stands for it
     }
     FHitResult Hit;
     if (E > 0.0 && C->CastShadows && Trace(World, Guard, At, End, Hit) && !Exempt(Hit, C->GetOwner(), Watched)) {

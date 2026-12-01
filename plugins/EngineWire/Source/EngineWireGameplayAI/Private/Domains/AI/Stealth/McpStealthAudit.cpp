@@ -205,7 +205,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
     FString Why;
     Judge(TEXT("data"), CheckSpec(G.Spec, Why), FString::Printf(TEXT("%s: %s"), *G.Name, *Why));
   }
-  for (const TCHAR *Fn : {TEXT("StealthPose"), TEXT("StealthSee"), TEXT("StealthStep"), TEXT("StealthGatherLights"), TEXT("StealthLight"), TEXT("StealthListen"),
+  for (const TCHAR *Fn : {TEXT("StealthPose"), TEXT("StealthSee"), TEXT("StealthStep"), TEXT("StealthGatherLights"), TEXT("StealthLight"), TEXT("StealthRectLight"), TEXT("StealthListen"),
                           TEXT("StealthHearing"), TEXT("StealthHear")}) {
     Judge(TEXT("wiring"), Class->FindFunctionByName(Fn) != nullptr, FString::Printf(TEXT("the class has no %s"), Fn));
   }

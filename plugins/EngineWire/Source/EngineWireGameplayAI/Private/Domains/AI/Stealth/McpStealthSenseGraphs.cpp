@@ -1,7 +1,8 @@
 // Copyright (c) 2025 EngineWire Contributors
 // The guard's senses in plain nodes, each its model (McpStealthSenses.cpp, McpStealthModel.cpp) operation for operation:
 //   StealthGatherLights: every light component of every actor into StealthLights (BeginPlay, then once a second).
-//   StealthLight(At): the lux at At into StealthLux, and the sight factor it gives into StealthLit.
+//   StealthLight(At): the lux at At into StealthLux, and the sight factor it gives into StealthLit (a rect light's
+//   part by StealthRectLight, McpStealthRectGraphs.cpp).
 //   StealthListen(Source, Level, From): how well the guard hears Level dB made at Source (by From) into StealthHeardNow.
 //   StealthHearing: the target's footsteps (speed, crouch, the surface under it) into StealthHeard and StealthHeardAt,
 //   or the louder noise heard since the last step; a guard that saw nothing turns to what it heard.
@@ -10,6 +11,7 @@
 
 #include "Components/DirectionalLightComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/RectLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "GameFramework/Character.h"
 
@@ -72,7 +74,7 @@ FSteps LightFunction() {
     // A point or spot light: candela over the distance squared, in its window; a spot's cone.
     W.Open = {NotSun};
     const FString Pt = CastTo(W, *UPointLightComponent::StaticClass(), Each);
-    W.If(IsValid(W, Pt));
+    const FString NotPt = W.If(IsValid(W, Pt));
     const FString P = W.Pure(TEXT("K2_GetComponentLocation"), Scene, {{TEXT("self"), Pt}});
     W.Set(Vars::LightWay, VSub(W, At, P));
     const FString Dsq = W.Pure(TEXT("VSizeSquared"), MathLib, {{TEXT("A"), W.Get(Vars::LightWay)}});
@@ -106,6 +108,13 @@ FSteps LightFunction() {
     W.Set(Vars::Part, Mul(W, W.Get(Vars::Part), Square(W, Unit(W, Div(W, Sub(W, Along, W.Get(Vars::CosOuter)), Sub(W, W.Get(Vars::CosInner), W.Get(Vars::CosOuter)))))));
     W.Open.Add(Round);
     W.Set(Vars::ShadowEnd, P);
+    // A rect light: StealthRectLight.
+    const TArray<FString> Pointed = W.Open;
+    W.Open = {NotPt};
+    const FString Rc = CastTo(W, *URectLightComponent::StaticClass(), Each);
+    W.If(IsValid(W, Rc));
+    W.Call(TEXT("StealthRectLight"), FString(), {{TEXT("Light"), Rc}, {TEXT("At"), At}});
+    W.Open.Append(Pointed);
     W.Open.Append(Sunlit);
     // Its shadow: anything but the light's own actor or the target between them.
     const FString Unlit = W.If(And(W, Greater(W, W.Get(Vars::Part), TEXT("0.0")), Member(W, Each, TEXT("CastShadows"), LightBase)));

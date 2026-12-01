@@ -37,7 +37,7 @@ TArray<TSharedPtr<FJsonValue>> Variables(const FSpec &S) {
     return MakeShared<FJsonValueObject>(V);
   }));
   for (const TCHAR *Name : {Vars::Time, Vars::Alertness, Vars::Seen, Vars::BaseYaw, Vars::Cycle, Vars::Into, Vars::Yaw, Vars::Lux, Vars::Lit, Vars::Heard,
-                            Vars::HeardNow, Vars::Noise, Vars::Part, Vars::CosOuter, Vars::CosInner, Vars::HearDb, Vars::SurfaceNow}) {
+                            Vars::HeardNow, Vars::Noise, Vars::Part, Vars::CosOuter, Vars::CosInner, Vars::HearDb, Vars::SurfaceNow, Vars::RectSum}) {
     Out.Add(State(Name, TEXT("Double")));
   }
   for (const TCHAR *Name : {Vars::Unseen, Vars::State, TEXT("StealthWas"), Vars::LightsAge}) {
@@ -46,8 +46,12 @@ TArray<TSharedPtr<FJsonValue>> Variables(const FSpec &S) {
   for (const TCHAR *Name : {Vars::Changed, Vars::Found, Vars::IsSpot, Vars::Crouching}) {
     Out.Add(State(Name, TEXT("Bool")));
   }
-  for (const TCHAR *Name : {Vars::LastKnown, Vars::Base, Vars::At, Vars::HeardAt, Vars::NoiseAt, Vars::ShadowEnd, Vars::LightWay}) {
+  for (const TCHAR *Name : {Vars::LastKnown, Vars::Base, Vars::At, Vars::HeardAt, Vars::NoiseAt, Vars::ShadowEnd, Vars::LightWay, Vars::RectWay, Vars::RectMin, Vars::RectMax,
+                            Vars::RectOrigin, Vars::RectNormal}) {
     Out.Add(State(Name, TEXT("Vector")));
+  }
+  for (const TCHAR *Name : {Vars::RectCorners, Vars::RectClipped}) {
+    Out.Add(State(Name, TEXT("Array:Vector")));
   }
   Out.Add(State(Vars::Watched, TEXT("Object:/Script/Engine.Actor")));
   Out.Add(State(Vars::Lights, TEXT("Array:Object:/Script/Engine.LightComponent")));
@@ -68,6 +72,8 @@ TSharedPtr<FJsonObject> Recipe(const FSpec &Spec) {
   // Called before they are defined: the senses first, so that StealthSee and the tick can call them.
   Out->SetArrayField(TEXT("functions"),
                      {Function(TEXT("fsgl"), TEXT("StealthGatherLights"), {}, {}, false, GatherFunction()),
+                      Function(TEXT("fsr"), TEXT("StealthRectLight"), {Pin(TEXT("Light"), TEXT("Object:/Script/Engine.RectLightComponent")), Pin(TEXT("At"), TEXT("Vector"))}, {}, false,
+                               RectFunction()),
                       Function(TEXT("fsl"), TEXT("StealthLight"), {Pin(TEXT("At"), TEXT("Vector"))}, {}, false, LightFunction()),
                       Function(TEXT("fsh"), TEXT("StealthListen"), {Pin(TEXT("Source"), TEXT("Vector")), Pin(TEXT("Level"), TEXT("Double")), Pin(TEXT("From"), TEXT("Object:/Script/Engine.Actor"))}, {},
                                false, ListenFunction()),

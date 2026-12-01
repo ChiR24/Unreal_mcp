@@ -1,13 +1,14 @@
 // Copyright (c) 2025 EngineWire Contributors
 // The audit's light rule and the replies' route and walk. Light: for each light that reaches the guard's ground (up
-// to 16), the target at three seeded spots inside its reach (a directional light: about the guard), and the probe's
-// compiled StealthLight there held to the model's lux and sight factor; so every kind of light and its shadow is
-// checked even where the seeded sight spots never stand in it.
+// to 16), the target at three seeded spots inside its reach (a directional light: about the guard; a rect light: ahead
+// of it), and the probe's compiled StealthLight there held to the model's lux and sight factor; so every kind of light
+// and its shadow is checked even where the seeded sight spots never stand in it.
 #include "Domains/AI/Stealth/McpStealthWorld.h"
 #include "Foundation/BridgeHelpers/Responses/McpRuleJudge.h"
 
 #include "Components/DirectionalLightComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/RectLightComponent.h"
 #include "Dom/JsonObject.h"
 #include "GameFramework/Character.h"
 #include "Math/RandomStream.h"
@@ -24,15 +25,17 @@ void JudgeLight(UWorld &World, AActor &Probe, const FGuard &AsProbe, ACharacter 
   FRandomStream Random(11);
   int32 Judged = 0;
   for (const ULightComponent *Light : AsProbe.Lights) {
-    const UPointLightComponent *Pt = Cast<UPointLightComponent>(Light);
-    if (!IsValid(Light) || Judged >= 16 || !(Pt || Light->IsA<UDirectionalLightComponent>())) {
+    const ULocalLightComponent *Pt = Cast<ULocalLightComponent>(Light);
+    if (!IsValid(Light) || Judged >= 16 || !((Pt && (Pt->IsA<UPointLightComponent>() || Pt->IsA<URectLightComponent>())) || Light->IsA<UDirectionalLightComponent>())) {
       continue;
     }
-    const FVector Centre = Pt ? FVector(Pt->GetComponentLocation().X, Pt->GetComponentLocation().Y, Ground.Z) : Ground;
     const double Reach = Pt ? FMath::Sqrt(FMath::Max(0.0, FMath::Square(static_cast<double>(Pt->AttenuationRadius)) - FMath::Square(Pt->GetComponentLocation().Z - Ground.Z - 88.0))) : 1500.0;
     if (Pt && Reach <= 0.0) {
       continue; // it does not reach the guard's ground
     }
+    // A rect light lights only its front: its spots are about the ground half its reach ahead of it.
+    const FVector Ahead = Pt && Pt->IsA<URectLightComponent>() ? Pt->GetForwardVector().GetSafeNormal2D() * (0.5 * Reach) : FVector::ZeroVector;
+    const FVector Centre = Pt ? FVector(Pt->GetComponentLocation().X, Pt->GetComponentLocation().Y, Ground.Z) + Ahead : Ground;
     ++Judged;
     for (int32 K = 0; K < 3; ++K) {
       const FVector Spot = Centre + FRotator(0, Random.FRandRange(-180.f, 180.f), 0).Vector() * Random.FRandRange(0.f, 0.9f) * Reach + FVector(0, 0, 88.0);
