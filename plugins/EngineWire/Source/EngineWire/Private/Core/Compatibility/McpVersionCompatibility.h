@@ -138,8 +138,10 @@
 
 #if MCP_HAS_GET_OBJECTS_FLAGS
   #define MCP_GET_OBJECTS_NO_NESTED EGetObjectsFlags::None
+  #define MCP_GET_OBJECTS_NESTED EGetObjectsFlags::IncludeNestedObjects
 #else
   #define MCP_GET_OBJECTS_NO_NESTED false
+  #define MCP_GET_OBJECTS_NESTED true
 #endif
 
 // ControlRigBlueprintFactory availability
@@ -480,4 +482,27 @@
 #define MCP_SKELETON_COMPATIBLE(Skeleton, Other) (Skeleton)->IsCompatibleForEditor(Other)
 #else
 #define MCP_SKELETON_COMPATIBLE(Skeleton, Other) (Skeleton)->IsCompatible(Other)
+#endif
+
+// A property made at run time (new FIntProperty(Owner, Name MCP_PROPERTY_CTOR_FLAGS(RF_Transient))): engines before 5.8 take
+// its object flags after the name, 5.8 constructs it from owner and name alone (FeatureDetection.json PROPERTY_CTOR_NO_FLAGS).
+#if MCP_HAS_PROPERTY_CTOR_NO_FLAGS
+  #define MCP_PROPERTY_CTOR_FLAGS(Flags)
+#else
+  #define MCP_PROPERTY_CTOR_FLAGS(Flags) , Flags
+#endif
+
+// Whether a landscape edits through layers: every one does once 5.7 deprecates non-edit-layer landscapes.
+#if MCP_HAS_LANDSCAPE_EDIT_LAYERS_ONLY
+#define MCP_LANDSCAPE_HAS_LAYERS_CONTENT(Landscape) true
+#else
+#define MCP_LANDSCAPE_HAS_LAYERS_CONTENT(Landscape) (Landscape)->HasLayersContent()
+#endif
+
+// FMath::CountBits64 counts a 64-bit word's set bits; 5.8 deprecates CountBits for 64-bit values in its favour, and engines
+// before it count a uint64 with CountBits (FeatureDetection.json COUNT_BITS64).
+#if MCP_HAS_COUNT_BITS64
+  #define MCP_COUNT_BITS64(Bits) FMath::CountBits64(Bits)
+#else
+  #define MCP_COUNT_BITS64(Bits) FMath::CountBits(Bits)
 #endif

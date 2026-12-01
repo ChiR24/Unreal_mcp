@@ -1,11 +1,43 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Domains/AudioAuthoring/McpAudioAuthoringPrivate.h"
 
+#if MCP_HAS_METASOUND && MCP_HAS_METASOUND_FRONTEND && MCP_HAS_METASOUND_SEARCH_ENGINE && MCP_HAS_METASOUND_CLASS_INFO_SEARCH
+#include "MetasoundFrontendNodeClassRegistry.h"
+#include "MetasoundFrontendQuery.h"
+#endif
+
 #if MCP_HAS_METASOUND && MCP_HAS_METASOUND_FRONTEND && MCP_HAS_METASOUND_SEARCH_ENGINE
 namespace McpAudioAuthoring
 {
 namespace
 {
+// The registry's node classes, highest version of each. Where the search engine lists class infos (FeatureDetection.json
+// METASOUND_CLASS_INFO_SEARCH; it deprecates the list of whole classes), a class is matched by its info and the whole
+// class is looked up in the node class registry only where its metadata or pins are read.
+#if MCP_HAS_METASOUND_CLASS_INFO_SEARCH
+using FListedClass = Metasound::Frontend::FMetaSoundClassInfo;
+TArray<FListedClass> ListedClasses()
+{
+	return Metasound::Frontend::ISearchEngine::Get().FindAllClasses(Metasound::Frontend::ISearchEngine::EResultVersion::Highest);
+}
+bool IsExternal(const FListedClass& Listed) { return Listed.ClassType == EMetasoundFrontendClassType::External; }
+const FMetasoundFrontendClassName& ListedName(const FListedClass& Listed) { return Listed.ClassName; }
+bool WholeClass(const FListedClass& Listed, FMetasoundFrontendClass& OutClass)
+{
+	return Metasound::Frontend::INodeClassRegistry::GetChecked().FindFrontendClassFromRegistered(Listed.ToRegistryKey(), OutClass);
+}
+#else
+using FListedClass = FMetasoundFrontendClass;
+TArray<FListedClass> ListedClasses() { return Metasound::Frontend::ISearchEngine::Get().FindAllClasses(false); }
+bool IsExternal(const FListedClass& Listed) { return Listed.Metadata.GetType() == EMetasoundFrontendClassType::External; }
+const FMetasoundFrontendClassName& ListedName(const FListedClass& Listed) { return Listed.Metadata.GetClassName(); }
+bool WholeClass(const FListedClass& Listed, FMetasoundFrontendClass& OutClass)
+{
+	OutClass = Listed;
+	return true;
+}
+#endif
+
 FString DottedName(const FMetasoundFrontendClassName& ClassName)
 {
 	const FString Namespace = ClassName.Namespace.ToString();
@@ -40,15 +72,14 @@ bool ResolveMetaSoundNodeClassName(
 	const FString WantedName = McpPlainKey(Name);
 	TArray<FMetasoundFrontendClassName> Matches;
 	TArray<FString> SeenNames;
-	const TArray<FMetasoundFrontendClass> Classes =
-		Metasound::Frontend::ISearchEngine::Get().FindAllClasses(false);
-	for (const FMetasoundFrontendClass& Class : Classes)
+	const TArray<FListedClass> Classes = ListedClasses();
+	for (const FListedClass& Class : Classes)
 	{
-		if (Class.Metadata.GetType() != EMetasoundFrontendClassType::External)
+		if (!IsExternal(Class))
 		{
 			continue;
 		}
-		const FMetasoundFrontendClassName& ClassName = Class.Metadata.GetClassName();
+		const FMetasoundFrontendClassName& ClassName = ListedName(Class);
 		if (!McpPlainKey(ClassName.Name.ToString()).Equals(WantedName, ESearchCase::IgnoreCase))
 		{
 			continue;
@@ -77,11 +108,11 @@ bool ResolveMetaSoundNodeClassName(
 		// "AD Envelope.AD Envelope.Audio", ...) so the caller can pick a spelling.
 		// Standard nodes do not share one namespace ("AD Envelope", "UE", ...), so
 		// guessing "UE." is the usual miss.
-		for (const FMetasoundFrontendClass& Class : Classes)
+		for (const FListedClass& Class : Classes)
 		{
-			const FMetasoundFrontendClassName& ClassName = Class.Metadata.GetClassName();
+			const FMetasoundFrontendClassName& ClassName = ListedName(Class);
 			const FString Dotted = DottedName(ClassName);
-			if (Class.Metadata.GetType() == EMetasoundFrontendClassType::External &&
+			if (IsExternal(Class) &&
 				McpPlainKey(ClassName.Name.ToString()).Contains(WantedName, ESearchCase::IgnoreCase) &&
 				!SeenNames.Contains(Dotted) && OutCandidates.Num() < 12)
 			{
@@ -135,9 +166,10 @@ void ClassPins(const FMetasoundFrontendClass& Class, TArray<FString>& OutInputs,
 
 void FindMetaSoundClassPins(const FMetasoundFrontendClassName& ClassName, TArray<FString>& OutInputs, TArray<FString>& OutOutputs)
 {
-	for (const FMetasoundFrontendClass& Class : Metasound::Frontend::ISearchEngine::Get().FindAllClasses(false))
+	for (const FListedClass& Listed : ListedClasses())
 	{
-		if (Class.Metadata.GetType() == EMetasoundFrontendClassType::External && Class.Metadata.GetClassName() == ClassName)
+		FMetasoundFrontendClass Class;
+		if (IsExternal(Listed) && ListedName(Listed) == ClassName && WholeClass(Listed, Class))
 		{
 			ClassPins(Class, OutInputs, OutOutputs);
 			return;
@@ -160,8 +192,13 @@ TSharedPtr<FJsonObject> ListMetaSoundNodeClasses(const TSharedPtr<FJsonObject>& 
 	TMap<FString, TSharedPtr<FJsonObject>> ByName;
 	// Where the filter hits, best first: "Trigger" listed 100 classes led by enum conversions, sorted by name alone.
 	TMap<FString, int32> Rank;
-	for (const FMetasoundFrontendClass& Class : Metasound::Frontend::ISearchEngine::Get().FindAllClasses(false))
+	for (const FListedClass& Listed : ListedClasses())
 	{
+		FMetasoundFrontendClass Class;
+		if (!IsExternal(Listed) || !WholeClass(Listed, Class))
+		{
+			continue;
+		}
 		const FMetasoundFrontendClassMetadata& Meta = Class.Metadata;
 		const FString Dotted = DottedName(Meta.GetClassName());
 		TArray<FString> Parts;

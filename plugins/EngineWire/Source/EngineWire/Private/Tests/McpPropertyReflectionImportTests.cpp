@@ -1,3 +1,4 @@
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Foundation/Reflection/McpPropertyReflectionPrivate.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -36,10 +37,10 @@ UEnum *CreateEnumImportTestEnum()
 FEnumProperty *CreateIntEnumProperty(UEnum *Enum)
 {
     FEnumProperty *Property =
-        new FEnumProperty(Enum, TEXT("McpEnumValue"), RF_Transient);
+        new FEnumProperty(Enum, TEXT("McpEnumValue") MCP_PROPERTY_CTOR_FLAGS(RF_Transient));
     Property->SetEnum(Enum);
     Property->AddCppProperty(
-        new FIntProperty(Property, TEXT("UnderlyingType"), RF_Transient));
+        new FIntProperty(Property, TEXT("UnderlyingType") MCP_PROPERTY_CTOR_FLAGS(RF_Transient)));
     return Property;
 }
 }

@@ -41,11 +41,18 @@ static void DescribeWidgetAnimation(UWidgetAnimation* Anim, const TSharedPtr<FJs
     Out->SetNumberField(TEXT("endFrame"), End.Value);
     // A widget animation keeps its tracks on the widgets it binds; counting only unbound tracks answered 0.
     int32 TrackCount = MCP_GET_MOVIESCENE_TRACKS(MovieScene).Num();
-    for (const FMovieSceneBinding& Binding : MovieScene->GetBindings())
+    for (const FMovieSceneBinding& Binding : AsConst(*MovieScene).GetBindings())
     {
         TrackCount += Binding.GetTracks().Num();
     }
     Out->SetNumberField(TEXT("trackCount"), TrackCount);
+}
+
+// A widget animation binds possessables only; one with no possessable is named by its id.
+static FString PossessableName(UMovieScene& Scene, const FGuid& Guid)
+{
+    const FMovieScenePossessable* Possessable = Scene.FindPossessable(Guid);
+    return Possessable ? Possessable->GetName() : Guid.ToString();
 }
 
 namespace
@@ -118,7 +125,7 @@ TArray<TSharedPtr<FJsonValue>> McpDescribeAnimatedWidgets(UWidgetAnimation* Anim
 {
     TArray<TSharedPtr<FJsonValue>> Widgets;
     const FFrameRate Resolution = Anim->MovieScene->GetTickResolution();
-    for (const FMovieSceneBinding& Binding : Anim->MovieScene->GetBindings())
+    for (const FMovieSceneBinding& Binding : AsConst(*Anim->MovieScene).GetBindings())
     {
         const FWidgetAnimationBinding* Bound = Anim->AnimationBindings.FindByPredicate(
             [&Binding](const FWidgetAnimationBinding& Candidate) { return Candidate.AnimationGuid == Binding.GetObjectGuid(); });
@@ -131,7 +138,7 @@ TArray<TSharedPtr<FJsonValue>> McpDescribeAnimatedWidgets(UWidgetAnimation* Anim
             }
         }
         const TSharedPtr<FJsonObject> Widget = MakeShared<FJsonObject>();
-        Widget->SetStringField(TEXT("widget"), Bound ? Bound->WidgetName.ToString() : Binding.GetName());
+        Widget->SetStringField(TEXT("widget"), Bound ? Bound->WidgetName.ToString() : PossessableName(*Anim->MovieScene, Binding.GetObjectGuid()));
         Widget->SetArrayField(TEXT("tracks"), Tracks);
         Widgets.Add(MakeShared<FJsonValueObject>(Widget));
     }

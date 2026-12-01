@@ -87,7 +87,7 @@ static bool InitializeInstanceAs(FStructProperty* Prop, void* Value, UScriptStru
 // be deleted by the caller once the reflection call completes.
 static FStructProperty* MakeInnerStructProperty(UScriptStruct* InnerStruct)
 {
-    FStructProperty* TempProp = new FStructProperty(nullptr, FName(TEXT("InstancedValue")), RF_NoFlags);
+    FStructProperty* TempProp = new FStructProperty(nullptr, FName(TEXT("InstancedValue")) MCP_PROPERTY_CTOR_FLAGS(RF_NoFlags));
     TempProp->Struct = InnerStruct;
     return TempProp;
 }

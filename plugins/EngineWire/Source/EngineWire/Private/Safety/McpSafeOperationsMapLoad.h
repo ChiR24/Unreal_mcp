@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Subsystems/AssetEditorSubsystem.h"
 #include "Safety/McpSafeOperationsLog.h"
 #include "PackageTools.h"
@@ -186,7 +187,7 @@ inline bool McpSafeLoadMap(const FString& MapPath, bool bForceCleanup = true)
                 {
                     Object->ClearFlags(RF_Standalone);
                     return true;
-                }, true);
+                }, MCP_GET_OBJECTS_NESTED);
                 TWeakObjectPtr<UPackage> WeakExistingPackage = ExistingPackage;
 
                 FText UnloadError;

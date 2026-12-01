@@ -4,6 +4,7 @@
 // from just outside, and whether two faces fit together.
 
 #include "Domains/Environment/Modules/McpModuleKit.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 
 namespace McpModuleKit
 {
@@ -23,8 +24,8 @@ bool Matches(const FModuleFace& A, const FModuleFace& B)
     int32 Both = 0, Either = 0;
     for (int32 Word = 0; Word < 4; ++Word)
     {
-        Both += FMath::CountBits(A.Bits[Word] & B.Bits[Word]);
-        Either += FMath::CountBits(A.Bits[Word] | B.Bits[Word]);
+        Both += MCP_COUNT_BITS64(A.Bits[Word] & B.Bits[Word]);
+        Either += MCP_COUNT_BITS64(A.Bits[Word] | B.Bits[Word]);
     }
     // Both air, or IoU of at least 0.9: a corridor 0.3 of the face wide never meets one 0.4 wide.
     return Either == 0 || 10 * Both >= 9 * Either;

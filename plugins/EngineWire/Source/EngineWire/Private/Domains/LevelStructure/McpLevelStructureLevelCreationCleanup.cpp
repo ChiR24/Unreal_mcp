@@ -1,4 +1,5 @@
 #include "Domains/LevelStructure/McpLevelStructureActions.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -116,7 +117,7 @@ void CleanupCreatedLevelWorldAfterSave(UWorld* NewWorld, UPackage* Package, cons
         {
             Object->ClearFlags(RF_Standalone | RF_Transactional);
             return true;
-        }, /*bIncludeNestedObjects=*/true);
+        }, MCP_GET_OBJECTS_NESTED);
         Package->ClearFlags(RF_Standalone);
         Package->SetFlags(RF_Transient);
     }
