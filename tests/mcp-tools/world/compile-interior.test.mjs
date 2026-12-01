@@ -146,7 +146,27 @@ const testCases = [
     { path: 'structuredContent.result.roomDoorsFromWalls', exists: false, label: 'no door' },
     { path: 'structuredContent.result.roomInsideWalls', length: 5, label: 'the sill no wall' },
   ] },
+  // Declared use over shape: a low partition declared a wall is one; a tall thin locker is read as a wall by its shape
+  // until declared a piece walked to at its front.
+  { scenario: 'Setup: the sill declared a wall (a low partition)', toolName: 'control_actor', arguments: { action: 'set_transform', actorNames: [N('Sill')], offset: [0, 0, 0], access: { [N('Sill')]: 'wall' } }, expected: 'success' },
+  { scenario: 'COMPILE: the declared sill is a wall of the room', toolName: 'build_environment', arguments: { action: 'compile_interior', roomActor: N('Slab'), dryRun: true, items: [
+    { name: N('Table'), mesh: CUBE, size: { x: 80, y: 120, z: 75 }, place: 'wall' }], seed: 3 }, expected: 'success', timeoutMs: 120000, assertions: [
+    { path: 'structuredContent.result.roomInsideWalls', includes: N('Sill'), label: 'the sill a wall' },
+    { path: 'structuredContent.result.roomInsideWalls', length: 6, label: 'six walls' },
+  ] },
   { scenario: 'Cleanup: the sill', toolName: 'control_actor', arguments: { action: 'delete', actorName: N('Sill') }, expected: 'success' },
+  { scenario: 'Setup: a tall thin locker against the north wall', toolName: 'control_actor', arguments: { action: 'spawn', spawnKind: 'batch', report: 'failures', actors: [
+    { meshPath: `${CUBE}.Cube`, actorName: N('Locker'), location: [x0 + 8250, y0 + 380, 100], scale: [1.6, 0.4, 2], tags: ['mcp.interior'] }] }, expected: 'success' },
+  { scenario: 'COMPILE: by its shape the locker reads as a wall', toolName: 'build_environment', arguments: { action: 'compile_interior', roomActor: N('Slab'), dryRun: true, items: [
+    { name: N('Table'), mesh: CUBE, size: { x: 80, y: 120, z: 75 }, place: 'wall' }], seed: 3 }, expected: 'success', timeoutMs: 120000, assertions: [
+    { path: 'structuredContent.result.roomInsideWalls', includes: N('Locker'), label: 'taken for a wall' },
+  ] },
+  { scenario: 'Setup: the locker declared walked to at its front', toolName: 'control_actor', arguments: { action: 'set_transform', actorNames: [N('Locker')], offset: [0, 0, 0], access: { [N('Locker')]: 'front' } }, expected: 'success' },
+  { scenario: 'COMPILE: declared a piece, the locker is no wall', toolName: 'build_environment', arguments: { action: 'compile_interior', roomActor: N('Slab'), dryRun: true, items: [
+    { name: N('Table'), mesh: CUBE, size: { x: 80, y: 120, z: 75 }, place: 'wall' }], seed: 3 }, expected: 'success', timeoutMs: 120000, assertions: [
+    { path: 'structuredContent.result.roomInsideWalls', length: 5, label: 'the five walls only' },
+  ] },
+  { scenario: 'Cleanup: the locker', toolName: 'control_actor', arguments: { action: 'delete', actorName: N('Locker') }, expected: 'success' },
   // A chair set with its front flat against a table wider than it: a person can stand only past its corners, which is
   // not at its front.
   { scenario: 'Setup: a chair with its front flat against a table', toolName: 'control_actor', arguments: { action: 'spawn', spawnKind: 'batch', report: 'failures', actors: [

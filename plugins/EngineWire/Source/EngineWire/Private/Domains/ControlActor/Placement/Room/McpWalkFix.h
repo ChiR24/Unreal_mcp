@@ -19,20 +19,25 @@ constexpr double PulledUpGap = 30.0;  // cm at most from its front to the piece
 constexpr double PulledUpTop = 110.0; // cm at most from the floor to that piece's top
 inline bool IsPulledUp(double Gap, double Area, double OtherArea, double OtherTop) { return Gap <= PulledUpGap && Area < OtherArea && OtherTop <= PulledUpTop; }
 /**
- * How a piece is used, declared on it as an actor tag: walked to at its front, or at a side (a stool at a tall bar
- * table). compile_interior declares each floor piece it lays (its access), and set_transform's access declares or
- * clears it; a declared piece is judged as declared, whatever its shape, and one with none by shape (IsPulledUp).
+ * How a piece is used, declared on it as an actor tag: walked to at its front, at a side (a stool at a tall bar table),
+ * or a wall (it bounds a room and is walked to never). compile_interior declares each floor piece it lays (its access),
+ * build_environment's dungeon its walls, and set_transform's access declares or clears it. A declared piece is judged
+ * as declared, whatever its shape: walked to as declared, and a wall of its room (ReadRoomShape) only when declared
+ * one. One with none is judged by shape (IsPulledUp here, the wall shape in McpRoomShape.h).
  */
-enum class EAccess : uint8 { Shape, Front, Side };
-inline const TCHAR *const AccessFrontTag = TEXT("EngineWire.Access.Front");
-inline const TCHAR *const AccessSideTag = TEXT("EngineWire.Access.Side");
+enum class EAccess : uint8 { Shape, Front, Side, Wall };
+inline const TCHAR *const AccessFrontTag = TEXT("EngineWire.Use.Front");
+inline const TCHAR *const AccessSideTag = TEXT("EngineWire.Use.Side");
+inline const TCHAR *const AccessWallTag = TEXT("EngineWire.Use.Wall");
 inline EAccess DeclaredAccess(const AActor &Actor) {
-  return Actor.Tags.Contains(FName(AccessSideTag)) ? EAccess::Side : Actor.Tags.Contains(FName(AccessFrontTag)) ? EAccess::Front : EAccess::Shape;
+  return Actor.Tags.Contains(FName(AccessWallTag)) ? EAccess::Wall
+         : Actor.Tags.Contains(FName(AccessSideTag)) ? EAccess::Side
+         : Actor.Tags.Contains(FName(AccessFrontTag)) ? EAccess::Front
+                                                       : EAccess::Shape;
 }
 inline void DeclareAccess(AActor &Actor, EAccess Access) {
-  Actor.Tags.Remove(FName(AccessFrontTag));
-  Actor.Tags.Remove(FName(AccessSideTag));
-  if (Access != EAccess::Shape) Actor.Tags.Add(FName(Access == EAccess::Side ? AccessSideTag : AccessFrontTag));
+  for (const TCHAR *Tag : {AccessFrontTag, AccessSideTag, AccessWallTag}) Actor.Tags.Remove(FName(Tag));
+  if (Access != EAccess::Shape) Actor.Tags.Add(FName(Access == EAccess::Side ? AccessSideTag : Access == EAccess::Wall ? AccessWallTag : AccessFrontTag));
 }
 // Walked to at a side: declared so, or declaring nothing and pulled up by shape to the piece it looks at.
 inline bool AtSide(const AActor &Actor, bool bLooks, double Gap, double Area, double OtherArea, double OtherTop) {

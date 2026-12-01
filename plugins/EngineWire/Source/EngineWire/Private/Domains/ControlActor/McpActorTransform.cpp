@@ -25,9 +25,9 @@ bool UEngineWireSubsystem::HandleControlActorSetTransform(
     if (Payload->TryGetObjectField(TEXT("access"), Ways)) {
       for (const auto &Each : (*Ways)->Values) {
         const FString Way = Each.Value.IsValid() && Each.Value->Type == EJson::String ? Each.Value->AsString() : FString();
-        if (Way != TEXT("front") && Way != TEXT("side") && Way != TEXT("shape")) {
+        if (Way != TEXT("front") && Way != TEXT("side") && Way != TEXT("wall") && Way != TEXT("shape")) {
           SendStandardErrorResponse(this, Socket, RequestId, TEXT("INVALID_ARGUMENT"),
-                                    FString::Printf(TEXT("access of '%s' is '%s': front, side or shape"), *FString(*Each.Key), *Way), nullptr);
+                                    FString::Printf(TEXT("access of '%s' is '%s': front, side, wall or shape"), *FString(*Each.Key), *Way), nullptr);
           return true;
         }
       }
@@ -101,7 +101,7 @@ bool UEngineWireSubsystem::HandleControlActorSetTransform(
     FString Walk;
     bool bWalk = true;
     Payload->TryGetBoolField(TEXT("walkCheck"), bWalk);
-    // access: how pieces are used (front, side, or shape to clear it), declared on them for this and later walk checks.
+    // access: how pieces are used (front, side, wall, or shape to clear it), declared on them for this and later walk checks.
     TArray<AActor *> Moved;
     Rows.GetKeys(Moved);
     const TSharedPtr<FJsonObject> *Access = nullptr;
@@ -116,7 +116,10 @@ bool UEngineWireSubsystem::HandleControlActorSetTransform(
           Unmoved.Add(MakeShared<FJsonValueString>(Name));
           continue;
         }
-        McpPlacement::DeclareAccess(**Piece, Way == TEXT("side") ? McpPlacement::EAccess::Side : Way == TEXT("front") ? McpPlacement::EAccess::Front : McpPlacement::EAccess::Shape);
+        McpPlacement::DeclareAccess(**Piece, Way == TEXT("side")    ? McpPlacement::EAccess::Side
+                                             : Way == TEXT("front") ? McpPlacement::EAccess::Front
+                                             : Way == TEXT("wall")  ? McpPlacement::EAccess::Wall
+                                                                    : McpPlacement::EAccess::Shape);
       }
       if (Unmoved.Num() > 0) Data->SetArrayField(TEXT("accessNotMoved"), Unmoved);
     }

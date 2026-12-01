@@ -3,6 +3,7 @@
 #include "Domains/ControlActor/Placement/Room/McpRoomShape.h"
 
 #include "Domains/ControlActor/Placement/McpPlacementMount.h"
+#include "Domains/ControlActor/Placement/Room/McpWalkFix.h"
 
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -42,7 +43,10 @@ bool ReadRoomShape(UWorld *World, const AActor &Floor, FRoomShape &Out) {
     Standing.Add(B);
     const bool bAlongX = B.GetSize().X >= B.GetSize().Y; // its long side runs along x: it bounds a y side
     const double Thin = bAlongX ? B.GetSize().Y : B.GetSize().X, Long = bAlongX ? B.GetSize().X : B.GetSize().Y;
-    if (B.GetSize().Z < WallTall || Thin > WallThin || Long < 3.0 * Thin) continue;
+    // A wall as declared (McpWalkFix.h): a declared wall whatever its shape, a declared piece never; else by shape.
+    const EAccess Use = DeclaredAccess(*Wall);
+    const bool bShaped = B.GetSize().Z >= WallTall && Thin <= WallThin && Long >= 3.0 * Thin;
+    if (Use == EAccess::Wall ? false : Use != EAccess::Shape || !bShaped) continue;
     const double Lo = bAlongX ? Min.Y : Min.X, Hi = bAlongX ? Max.Y : Max.X, From = bAlongX ? B.Min.Y : B.Min.X, To = bAlongX ? B.Max.Y : B.Max.X;
     const bool bLow = From - Lo <= Hi - To; // nearer the low side than the high one
     if ((bLow ? From - Lo : Hi - To) > WallOff) continue;

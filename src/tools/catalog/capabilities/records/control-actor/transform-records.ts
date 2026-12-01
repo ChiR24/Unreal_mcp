@@ -21,8 +21,8 @@ const TRANSFORM_INPUT = {
   actorName: P.pieActorName,
   walkCheck: { type: 'boolean', description: 'With actors or actorNames: check that a person can still walk up to each moved solid (default true).' },
   access: {
-    type: 'object', additionalProperties: { type: 'string', enum: ['front', 'side', 'shape'] },
-    description: 'With actors or actorNames: how moved pieces are used, by label: front (walked up to at its front, +X), side (at a side beside it, as a stool at a bar table or a chair at a desk), or shape (clears it). Declared on the actor, so this and later walk checks judge it so; compile_interior declares each piece it lays. A piece with none is judged by its shape.',
+    type: 'object', additionalProperties: { type: 'string', enum: ['front', 'side', 'wall', 'shape'] },
+    description: 'With actors or actorNames: how moved pieces are used, by label: front (walked up to at its front, +X), side (at a side beside it, as a stool at a bar table or a chair at a desk), wall (a wall of the room it stands in, walked to never, as a low partition), or shape (clears it). Declared on the actor, so this and later walk checks, and compile_interior and audit_interior reading a roomActor\'s walls, judge it so: a piece declared front or side is never taken for a wall, one declared wall always is. compile_interior declares each piece it lays, the dungeon builder its walls. A piece with none is judged by its shape.',
   },
   location: P.location,
   offset: OFFSET,

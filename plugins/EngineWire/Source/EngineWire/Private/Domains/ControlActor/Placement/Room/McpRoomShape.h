@@ -26,12 +26,15 @@ struct FRoomShape {
 
 /**
  * The room on Floor. Each side of the floor is moved in to the inner face of the walls along it: a wall is a solid
- * standing on the floor at least 150 cm tall, thin (60 cm at most) and at least three times as long as it is thin,
- * lying along a side with at most 100 cm of floor between it and that side's edge (a wardrobe set against a wall is not
- * that thin and long, a pillar not thin; neither is a wall). A doorway is a span of a walled side, 60 cm wide or more,
- * where nothing at all stands on the floor across the wall line (a sill under a window, a low wall end or a piece set
- * in the gap closes it; a lintel over a door does not stand on the floor): measured on the room's inside edge. A side
- * with no wall on it, in a room walled on another, is open: a doorway its whole length. False when Floor draws nothing.
+ * standing on the floor and lying along a side with at most 100 cm of floor between it and that side's edge, that is
+ * declared a wall (McpWalkFix.h: set_transform's access wall, a dungeon's walls) or, declaring nothing, has a wall's
+ * shape: at least 150 cm tall, thin (60 cm at most) and at least three times as long as it is thin (a wardrobe set
+ * against a wall is not that thin and long, a pillar not thin; neither is a wall). A piece declared walked to (front or
+ * side, as compile_interior declares the pieces it lays) is never a wall, though it be shaped like one. A doorway is
+ * a span of a walled side, 60 cm wide or more, where nothing at all stands on the floor across the wall line (a sill
+ * under a window, a low wall end or a piece set in the gap closes it; a lintel over a door does not stand on the
+ * floor): measured on the room's inside edge. A side with no wall on it, in a room walled on another, is open: a
+ * doorway its whole length. False when Floor draws nothing.
  */
 ENGINEWIRE_API bool ReadRoomShape(UWorld *World, const AActor &Floor, FRoomShape &Out);
 } // namespace McpPlacement

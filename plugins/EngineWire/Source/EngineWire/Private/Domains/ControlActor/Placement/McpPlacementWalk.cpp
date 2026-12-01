@@ -37,7 +37,8 @@ bool Solid(const AActor &Actor) {
 } // namespace
 
 FString WalkCheck(const TArray<AActor *> &Moved, const TSharedPtr<FJsonObject> &Out) {
-  TArray<AActor *> Pieces = Moved.FilterByPredicate([](const AActor *A) { return A && Solid(*A); });
+  // Declared walls (McpWalkFix.h) are walked along, not up to.
+  TArray<AActor *> Pieces = Moved.FilterByPredicate([](const AActor *A) { return A && Solid(*A) && DeclaredAccess(*A) != EAccess::Wall; });
   if (Pieces.Num() < 2) return FString();
   UWorld *World = Pieces[0]->GetWorld();
   FBox Box(ForceInit);
@@ -97,7 +98,7 @@ FString WalkCheck(const TArray<AActor *> &Moved, const TSharedPtr<FJsonObject> &
   for (const AActor *A : Pieces) Floor.Add(A);
   for (TActorIterator<AActor> It(World); It; ++It) {
     const FBox Own = It->GetComponentsBoundingBox(true);
-    if (!Floor.Contains(*It) && Solid(**It) && Among.IsInsideXY(Own.Min) && Among.IsInsideXY(Own.Max) && Side(Own) <= Widest + 1.0 && Own.GetSize().Z <= Tallest + 1.0) Floor.Add(*It);
+    if (!Floor.Contains(*It) && Solid(**It) && DeclaredAccess(**It) != EAccess::Wall && Among.IsInsideXY(Own.Min) && Among.IsInsideXY(Own.Max) && Side(Own) <= Widest + 1.0 && Own.GetSize().Z <= Tallest + 1.0) Floor.Add(*It);
   }
   for (const AActor *A : Floor) {
     const FBox Own = A->GetComponentsBoundingBox(true);
