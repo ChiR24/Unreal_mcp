@@ -20,6 +20,7 @@ inline const TCHAR *const StepDb = TEXT("StealthStepLoudness"), *const StepSpeed
 inline const TCHAR *const CrouchDb = TEXT("StealthCrouchLoudness"), *const HearAt = TEXT("StealthHearThreshold"), *const HearSpan = TEXT("StealthHearSpan");
 inline const TCHAR *const WallDb = TEXT("StealthWallLoss"), *const HearGain = TEXT("StealthHearGain"), *const HearCap = TEXT("StealthHearCap");
 inline const TCHAR *const SurfaceDb = TEXT("StealthSurfaceLoudness");
+inline const TCHAR *const LightSamples = TEXT("StealthLightSamples"), *const BodySpan = TEXT("StealthBodySpan");
 // State.
 inline const TCHAR *const Time = TEXT("StealthTime"), *const Alertness = TEXT("StealthAlertness"), *const Unseen = TEXT("StealthUnseen");
 inline const TCHAR *const State = TEXT("StealthState"), *const Changed = TEXT("StealthChanged"), *const Seen = TEXT("StealthSeen");
@@ -39,5 +40,7 @@ inline const TCHAR *const Walked = TEXT("StealthWalked"), *const HeardFor = TEXT
 inline const TCHAR *const Through = TEXT("StealthThrough"), *const Walls = TEXT("StealthWalls"), *const Counting = TEXT("StealthCounting");
 // StealthCrossings (McpStealthWallGraphs.cpp): the walls of one actor, the point traced on from, and whether to go on.
 inline const TCHAR *const Crossed = TEXT("StealthCrossed"), *const CrossFrom = TEXT("StealthCrossFrom"), *const Crossing = TEXT("StealthCrossing");
+// StealthBodyLight (McpStealthBodyGraphs.cpp): the target's half height and the lux summed over its body.
+inline const TCHAR *const BodyHalf = TEXT("StealthBodyHalf"), *const BodySum = TEXT("StealthBodySum");
 inline const TCHAR *const HearDb = TEXT("StealthHearDb"), *const Crouching = TEXT("StealthCrouching"), *const SurfaceNow = TEXT("StealthSurfaceNow");
 } // namespace McpStealth::Vars

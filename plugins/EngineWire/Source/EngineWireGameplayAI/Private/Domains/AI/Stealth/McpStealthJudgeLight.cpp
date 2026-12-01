@@ -2,11 +2,13 @@
 // The audit's light rule and the replies' route and walk. Light: for each light that reaches the guard's ground (up
 // to 16), the target at three seeded spots inside its reach (a directional light: about the guard; a rect light: ahead
 // of it), and the probe's compiled StealthLight there held to the model's lux and sight factor; so every kind of light
-// and its shadow is checked even where the seeded sight spots never stand in it. Walls: see McpStealthWorld.h.
+// and its shadow is checked even where the seeded sight spots never stand in it; and its StealthBodyLight on the target
+// there held to the model's mean over the body, so each sample point of it is checked against that light. Walls: see McpStealthWorld.h.
 #include "Domains/AI/Stealth/McpStealthVars.h"
 #include "Domains/AI/Stealth/McpStealthWorld.h"
 #include "Foundation/BridgeHelpers/Responses/McpRuleJudge.h"
 
+#include "Components/CapsuleComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/RectLightComponent.h"
@@ -49,6 +51,14 @@ void JudgeLight(UWorld &World, AActor &Probe, const FGuard &AsProbe, ACharacter 
       Judge(TEXT("conformance"), bLit && Near(Lux, Model) && Near(Lit, LitFactor(AsProbe.Spec, Model)),
             FString::Printf(TEXT("%s finds %.6f lux (sight factor %.6f) at %s by %s, the model %.6f (%.6f)"), *AsProbe.Name, Lux, Lit, *At.ToString(), Light->GetOwner() ? *Light->GetOwner()->GetActorLabel() : *Light->GetName(),
                             Model, LitFactor(AsProbe.Spec, Model)));
+      const double Half = Target.GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+      double Body = -1, BodyLit = -1;
+      const bool bBody = CallBodyLight(Probe, At, Half, &Target, Body, BodyLit);
+      const double Mean = BodyLux(World, &Probe, AsProbe.Lights, AsProbe.Spec, At, Half, &Target);
+      ++Checks;
+      Judge(TEXT("conformance"), bBody && Near(Body, Mean) && Near(BodyLit, LitFactor(AsProbe.Spec, Mean)),
+            FString::Printf(TEXT("%s finds %.6f lux on the body (sight factor %.6f) at %s by %s, the model %.6f (%.6f)"), *AsProbe.Name, Body, BodyLit, *At.ToString(),
+                            Light->GetOwner() ? *Light->GetOwner()->GetActorLabel() : *Light->GetName(), Mean, LitFactor(AsProbe.Spec, Mean)));
     }
   }
 }

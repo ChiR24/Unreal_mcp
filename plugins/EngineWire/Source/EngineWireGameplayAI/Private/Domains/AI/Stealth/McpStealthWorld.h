@@ -23,13 +23,15 @@ struct FGuard {
 
 // The guards' sight of a target, in the level (the line traced on Visibility, ignoring the guard as its trace does),
 // times the light the target stands in. Watched: the target's actor, if any.
-double SeenBy(UWorld &World, const FGuard &Guard, const FVector &At, double Yaw, const FVector &Target, bool bCrouched, const AActor *Watched = nullptr);
+double SeenBy(UWorld &World, const FGuard &Guard, const FVector &At, double Yaw, const FVector &Target, double HalfHeight, bool bCrouched, const AActor *Watched = nullptr);
 
 // The senses in the level (McpStealthSenses.cpp), each as its Blueprint function does it.
 // Every light component of every actor, in the order the Blueprint gathers them.
 TArray<ULightComponent *> GatherLights(UWorld &World);
 // Illuminance at At, lux: the ambient plus each visible light (directional, point, spot) its trace to At reaches.
 double LuxAt(UWorld &World, const AActor *Guard, const TArray<ULightComponent *> &Lights, const FSpec &Spec, const FVector &At, const AActor *Watched);
+// The mean lux over the body of a target centred at Centre with HalfHeight (its LightSamples points, BodyPoint).
+double BodyLux(UWorld &World, const AActor *Guard, const TArray<ULightComponent *> &Lights, const FSpec &Spec, const FVector &Centre, double HalfHeight, const AActor *Watched);
 // The footstep loudness the surface under At adds, dB.
 double SurfaceDbAt(UWorld &World, const AActor *Guard, const FSpec &Spec, const FVector &At, const AActor *Watched);
 // How well a guard at At hears a sound of Level dB (at 1 m) made at Source by From (or nobody), 0..1.
@@ -44,7 +46,7 @@ struct FSim {
   FVector At = FVector::ZeroVector, LastKnown = FVector::ZeroVector;
   double Yaw = 0, Peak = 0, Heard = 0;
   void Begin(const FGuard &Guard);
-  void Tick(UWorld &World, const FGuard &Guard, const FVector &Target, bool bCrouched, double Speed);
+  void Tick(UWorld &World, const FGuard &Guard, const FVector &Target, double HalfHeight, bool bCrouched, double Speed);
 };
 
 struct FPlayer {

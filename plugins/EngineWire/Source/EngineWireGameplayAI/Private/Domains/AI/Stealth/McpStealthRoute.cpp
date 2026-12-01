@@ -126,7 +126,7 @@ FRouteResult HiddenRoute(UWorld &World, const TArray<FGuard> &Guards, const FVec
       }
       bool bHidden = true;
       for (int32 G = 0; G < Wide.Num() && bHidden; ++G) {
-        bHidden = SeenBy(World, Wide[G], Poses[K][G].Key, Poses[K][G].Value, Grid.Points[C] + FVector(0, 0, Player.CrouchHeight), true) <= 0.0;
+        bHidden = SeenBy(World, Wide[G], Poses[K][G].Key, Poses[K][G].Value, Grid.Points[C] + FVector(0, 0, Player.CrouchHeight), Player.CrouchHeight, true) <= 0.0;
       }
       Known[Key] = true;
       Hidden[Key] = bHidden;
@@ -152,7 +152,7 @@ FRouteResult HiddenRoute(UWorld &World, const TArray<FGuard> &Guards, const FVec
       FVector At;
       double Yaw;
       Pose(Guards[G].Spec, 0.0, Guards[G].Base, Guards[G].BaseYaw, At, Yaw);
-      if (SeenBy(World, Guards[G], At, Yaw, Grid.Points[C] + FVector(0, 0, Player.StandHeight), false) > 0.0) {
+      if (SeenBy(World, Guards[G], At, Yaw, Grid.Points[C] + FVector(0, 0, Player.StandHeight), Player.StandHeight, false) > 0.0) {
         ++Out.SeenAtStart;
         break;
       }
@@ -211,7 +211,7 @@ FRouteResult HiddenRoute(UWorld &World, const TArray<FGuard> &Guards, const FVec
     const FVector At = FMath::Lerp(Path[I], Ahead, F - I);
     const double Speed = Path[I].Equals(Ahead, 0.1) ? 0.0 : Player.SneakSpeed; // a step stayed is silent
     for (int32 G = 0; G < Guards.Num(); ++G) {
-      Sims[G].Tick(World, Guards[G], At + FVector(0, 0, Player.CrouchHeight), true, Speed);
+      Sims[G].Tick(World, Guards[G], At + FVector(0, 0, Player.CrouchHeight), Player.CrouchHeight, true, Speed);
       Out.Peak = FMath::Max(Out.Peak, Sims[G].S.Alertness);
     }
   }

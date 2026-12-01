@@ -5,8 +5,8 @@
 // saw its target. Sight: the target (StealthTarget, else the first player's pawn) is seen in full within the near
 // range and focus cone, less toward the far range, by a factor at the edge of vision, by a factor when crouched, and not
 // at all past the far range, outside the peripheral cone or behind anything a Visibility trace hits; and by the light
-// the target stands in (its illuminance in lux from the level's lights, McpStealthSenses.cpp): none in the dark, in full
-// once lit. Hearing: the target's footsteps (louder the faster it goes, quieter crouched, by the surface it walks on)
+// on the target's body (its illuminance in lux from the level's lights, averaged over points up it, McpStealthSenses.cpp):
+// none in the dark, in full once lit. Hearing: the target's footsteps (louder the faster it goes, quieter crouched, by the surface it walks on)
 // and the noises other Blueprints make (StealthHear), in decibels that fall with distance, lose a wall's worth through
 // anything between and still come round it along the nav mesh. Alertness rises with what is seen and heard (sound alone
 // up to a cap below the alarm), and after a while of neither falls; it sets the state: unaware, suspicious, alerted (at
@@ -39,6 +39,10 @@ struct FSpec {
   // Light: unseen at DarkLux and below (times DarkFactor), in full from LitLux, between them by the log of the lux.
   bool bLight = true;
   double DarkLux = 0.5, LitLux = 10, DarkFactor = 0, AmbientLux = 0;
+  // The light on the target's body: the mean lux at LightSamples points spaced evenly up it, from BodySpan of its half
+  // height below its centre to as far above (one point: its centre alone), each with its own distances and shadows.
+  int32 LightSamples = 3;
+  double BodySpan = 0.8;
   // Hearing (dB at 1 m): footsteps StepDb at StepSpeed, 20 dB less a tenfold slower, none at QuietSpeed or below,
   // CrouchDb crouched, SurfaceDb[surface type] on that surface, one footfall each Stride cm walked; heard from HearAt
   // dB, in full HearSpan above it, a wall costing WallDb; sound raises alertness HearGain a second at full (a footfall
@@ -76,6 +80,8 @@ void Step(const FSpec &Spec, double Seen, double Heard, double HeardFor, FState 
 int32 Footfalls(const FSpec &Spec, double Speed, FState &S, double &OutFor);
 // Light: the sight factor at Lux.
 double LitFactor(const FSpec &Spec, double Lux);
+// The body's light sample K (0..LightSamples-1) on a target centred at Centre with HalfHeight (0: not a Character).
+FVector BodyPoint(const FSpec &Spec, const FVector &Centre, double HalfHeight, int32 K);
 // Hearing: footsteps' loudness at 1 m (Silent when too slow), and how well a sound of Level dB is heard at Db there.
 constexpr double Silent = -1000.0, FloorProbe = 300.0, SunReach = 200000.0;
 // A sound through walls loses wallLoss for each thing in its way, counted up to MaxWalls.
@@ -108,6 +114,8 @@ bool CallNamed(AActor &Guard, const TCHAR *Function);
 bool CallHear(AActor &Guard, const FVector &At, double Level);
 // StealthLight at At with Watched as the target; its lux and sight factor.
 bool CallLight(AActor &Guard, const FVector &At, AActor *Watched, double &OutLux, double &OutLit);
+// StealthBodyLight on a target centred at At with HalfHeight; the body's mean lux and its sight factor.
+bool CallBodyLight(AActor &Guard, const FVector &At, double HalfHeight, AActor *Watched, double &OutLux, double &OutLit);
 bool CallPose(AActor &Guard);
 bool CallSee(AActor &Guard, double &OutSeen);
 void WriteSpec(AActor &Guard, const FSpec &Spec, double BaseYaw);

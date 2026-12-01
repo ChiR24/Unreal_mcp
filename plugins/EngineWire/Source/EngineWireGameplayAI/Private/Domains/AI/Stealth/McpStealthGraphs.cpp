@@ -94,7 +94,10 @@ FSteps SeeFunction() {
   CastStep->SetBoolField(TEXT("pure"), true);
   W.S.Link(W.Get(Watched), FWriter::PinOf(Cast, TEXT("Object")));
   const FString AsCharacter = FWriter::PinOf(Cast, TEXT("AsCharacter"));
+  W.Set(Vars::BodyHalf, TEXT("0.0"));
   Skip = W.If(W.Pure(TEXT("IsValid"), SystemLib, {{TEXT("Object"), AsCharacter}}));
+  // Its body, for the light on it: the capsule's half height.
+  W.Set(Vars::BodyHalf, W.Pure(TEXT("GetScaledCapsuleHalfHeight"), TEXT("/Script/Engine.CapsuleComponent"), {{TEXT("self"), Member(W, AsCharacter, TEXT("CapsuleComponent"), TEXT("/Script/Engine.Character"))}}));
   const FString Crouch = W.Id();
   W.S.Node(Crouch, TEXT("VariableGet"), TEXT("bIsCrouched"), TEXT("/Script/Engine.Character"));
   W.S.Link(AsCharacter, FWriter::PinOf(Crouch, TEXT("self")));
@@ -107,10 +110,10 @@ FSteps SeeFunction() {
   const FString Clear = W.If(FWriter::PinOf(Hit, TEXT("ReturnValue")));
   W.Set(Vars::Seen, TEXT("0.0"));
   const TArray<FString> Hidden = W.Open;
-  // In the clear: times the light the target stands in.
+  // In the clear: times the light on the target's body.
   W.Open = {Clear};
   const FString Lightless = W.If(W.Get(Vars::LightAware));
-  W.Call(TEXT("StealthLight"), FString(), {{TEXT("At"), To}});
+  W.Call(TEXT("StealthBodyLight"), FString(), {{TEXT("At"), To}, {TEXT("HalfHeight"), W.Get(Vars::BodyHalf)}});
   W.Set(Vars::Seen, Mul(W, W.Get(Vars::Seen), W.Get(Vars::Lit)));
   W.Open.Append(Hidden);
   W.Open.Add(Lightless);

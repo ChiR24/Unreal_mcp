@@ -16,6 +16,7 @@
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/BridgeHelpers/Responses/McpRuleJudge.h"
 
+#include "Components/CapsuleComponent.h"
 #include "Engine/Blueprint.h"
 #include "Engine/Level.h"
 #include "Engine/World.h"
@@ -113,7 +114,7 @@ void JudgeGuard(UWorld &World, AActor &Probe, ACharacter &Target, const FGuard &
       Target.SetActorLocation(Spot, false, nullptr, ETeleportType::TeleportPhysics);
       double Seen = -1;
       const bool bSaw = CallSee(Probe, Seen);
-      const double Model = SeenBy(World, AsProbe, Real, RealYaw, Target.GetActorLocation(), bCrouched, &Target);
+      const double Model = SeenBy(World, AsProbe, Real, RealYaw, Target.GetActorLocation(), Target.GetCapsuleComponent()->GetScaledCapsuleHalfHeight(), bCrouched, &Target);
       ++Checks;
       Judge(TEXT("conformance"), bSaw && FMath::Abs(Seen - Model) < 1e-6,
             FString::Printf(TEXT("%s sees a %s target at %s as %.6f, the model %.6f"), *Guard.Name, bCrouched ? TEXT("crouched") : TEXT("standing"), *Spot.ToString(), Seen, Model));
@@ -213,7 +214,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
     FString Why;
     Judge(TEXT("data"), CheckSpec(G.Spec, Why), FString::Printf(TEXT("%s: %s"), *G.Name, *Why));
   }
-  for (const TCHAR *Fn : {TEXT("StealthPose"), TEXT("StealthSee"), TEXT("StealthStep"), TEXT("StealthGatherLights"), TEXT("StealthLight"), TEXT("StealthRectLight"), TEXT("StealthListen"),
+  for (const TCHAR *Fn : {TEXT("StealthPose"), TEXT("StealthSee"), TEXT("StealthStep"), TEXT("StealthGatherLights"), TEXT("StealthLight"), TEXT("StealthBodyLight"), TEXT("StealthRectLight"), TEXT("StealthListen"),
                           TEXT("StealthHearing"), TEXT("StealthHear")}) {
     Judge(TEXT("wiring"), Class->FindFunctionByName(Fn) != nullptr, FString::Printf(TEXT("the class has no %s"), Fn));
   }

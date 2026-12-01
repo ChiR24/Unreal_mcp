@@ -83,6 +83,9 @@ FSteps PoseFunction();
 FSteps SeeFunction();
 FSteps StepFunction();
 FSteps LightFunction();
+// StealthLux's sight factor into StealthLit (LitFactor), from where W is.
+void SetLit(FWriter &W);
+FSteps BodyLightFunction();
 FSteps RectFunction();
 FSteps GatherFunction();
 // StealthCrossings(Of, Ears, Source): Crossings in McpStealthSenses.cpp into StealthCrossed (McpStealthWallGraphs.cpp).

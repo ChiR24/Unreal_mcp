@@ -68,6 +68,15 @@ bool FMcpStealthTest::RunTest(const FString &) {
   FSpec Blind = Spec;
   Blind.bLight = false;
   TestEqual(TEXT("not light-aware: always in full"), LitFactor(Blind, 0.0), 1.0);
+  // The body's light points: evenly from BodySpan of the half height below the centre to as far above; one: the centre.
+  const FVector Centre(10, 20, 88);
+  TestTrue(TEXT("body: lowest point"), BodyPoint(Spec, Centre, 88, 0).Equals(FVector(10, 20, 88 - 0.8 * 88), 1e-9));
+  TestTrue(TEXT("body: middle point is the centre"), BodyPoint(Spec, Centre, 88, 1).Equals(Centre, 1e-9));
+  TestTrue(TEXT("body: highest point"), BodyPoint(Spec, Centre, 88, 2).Equals(FVector(10, 20, 88 + 0.8 * 88), 1e-9));
+  TestTrue(TEXT("body: not a Character, every point the centre"), BodyPoint(Spec, Centre, 0, 2).Equals(Centre, 1e-9));
+  FSpec One = Spec;
+  One.LightSamples = 1;
+  TestTrue(TEXT("body: one point is the centre"), BodyPoint(One, Centre, 88, 0).Equals(Centre, 1e-9));
 
   // Hearing: running at stepSpeed is stepLoudness; half as fast 6 dB less; crouched less again; standing still silent.
   TestEqual(TEXT("run"), StepLevel(Spec, Spec.StepSpeed, false, 0.0), Spec.StepDb);

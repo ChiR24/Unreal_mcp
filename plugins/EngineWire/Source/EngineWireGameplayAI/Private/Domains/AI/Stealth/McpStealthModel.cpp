@@ -116,6 +116,11 @@ double LitFactor(const FSpec &Spec, double Lux) {
   return Spec.bLight ? Spec.DarkFactor + (1.0 - Spec.DarkFactor) * Over : 1.0;
 }
 
+FVector BodyPoint(const FSpec &Spec, const FVector &Centre, double HalfHeight, int32 K) {
+  const double Share = 2.0 * (static_cast<double>(K) / static_cast<double>(FMath::Max(Spec.LightSamples - 1, 1))) - 1.0;
+  return Centre + FVector(0.0, 0.0, Spec.LightSamples > 1 ? HalfHeight * Spec.BodySpan * Share : 0.0);
+}
+
 double StepLevel(const FSpec &Spec, double Speed, bool bCrouched, double SurfaceDb) {
   const double Level = Spec.StepDb + 20.0 * Log10(FMath::Max(Speed, Spec.QuietSpeed) / Spec.StepSpeed) + (bCrouched ? Spec.CrouchDb : 0.0) + SurfaceDb;
   return Speed <= Spec.QuietSpeed ? Silent : Level;

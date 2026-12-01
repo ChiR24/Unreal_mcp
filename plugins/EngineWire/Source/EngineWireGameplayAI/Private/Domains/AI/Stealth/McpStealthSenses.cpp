@@ -9,7 +9,8 @@
 //   luminance (its brightness as the engine converts its units, over its area) times the cosine-weighted solid angle
 //   of the part of the rect its barn doors leave visible (Lambert's polygon formula, clipped to the hemisphere of a
 //   target facing that part's centre), inside the same window, unless the trace to its centre is blocked. The sum plus
-//   an ambient (which stands for sky light) is the lux.
+//   an ambient (which stands for sky light) is the lux at a point; the light on the target's body is the mean of the lux
+//   at points spaced evenly up it (BodyPoint), so a body half in shadow is half lit.
 //   Hearing: a sound of L dB at 1 m is L - 20 log10(d / 1 m) at the guard's ears (spherical spreading); with anything
 //   between, it is the louder of that less a wall's loss for each thing in the way and of the sound come round along
 //   the nav path (spreading over the path's length).
@@ -229,6 +230,14 @@ double LuxAt(UWorld &World, const AActor *Guard, const TArray<ULightComponent *>
     Lux = Lux + E;
   }
   return Lux;
+}
+
+double BodyLux(UWorld &World, const AActor *Guard, const TArray<ULightComponent *> &Lights, const FSpec &Spec, const FVector &Centre, double HalfHeight, const AActor *Watched) {
+  double Sum = 0.0;
+  for (int32 K = 0; K <= Spec.LightSamples - 1; ++K) {
+    Sum = Sum + LuxAt(World, Guard, Lights, Spec, BodyPoint(Spec, Centre, HalfHeight, K), Watched);
+  }
+  return Sum / static_cast<double>(Spec.LightSamples);
 }
 
 double SurfaceDbAt(UWorld &World, const AActor *Guard, const FSpec &Spec, const FVector &At, const AActor *Watched) {

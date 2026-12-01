@@ -60,9 +60,10 @@ void WriteSpec(AActor &Guard, const FSpec &S, double BaseYaw) {
            {Vars::ScanAngle, S.ScanAngle}, {Vars::ScanPeriod, S.ScanPeriod}, {Vars::Phase, S.Phase}, {Vars::GroundOffset, S.GroundOffset}, {Vars::BaseYaw, BaseYaw},
            {Vars::DarkLux, S.DarkLux}, {Vars::LitLux, S.LitLux}, {Vars::DarkFactor, S.DarkFactor}, {Vars::AmbientLux, S.AmbientLux}, {Vars::StepDb, S.StepDb},
            {Vars::StepSpeed, S.StepSpeed}, {Vars::QuietSpeed, S.QuietSpeed}, {Vars::CrouchDb, S.CrouchDb}, {Vars::HearAt, S.HearAt}, {Vars::HearSpan, S.HearSpan},
-           {Vars::WallDb, S.WallDb}, {Vars::HearGain, S.HearGain}, {Vars::HearCap, S.HearCap}, {Vars::Stride, S.Stride}}) {
+           {Vars::WallDb, S.WallDb}, {Vars::HearGain, S.HearGain}, {Vars::HearCap, S.HearCap}, {Vars::Stride, S.Stride}, {Vars::BodySpan, S.BodySpan}}) {
     Put<FDoubleProperty>(Guard, Each.Key, Each.Value);
   }
+  Put<FIntProperty>(Guard, Vars::LightSamples, S.LightSamples);
   Put<FBoolProperty>(Guard, Vars::LightAware, S.bLight);
   Put<FBoolProperty>(Guard, Vars::Hear, S.bHear);
   if (const FArrayProperty *Surfaces = CastField<FArrayProperty>(Guard.GetClass()->FindPropertyByName(Vars::SurfaceDb)); Surfaces && CastField<FDoubleProperty>(Surfaces->Inner)) {
@@ -121,6 +122,21 @@ bool CallLight(AActor &Guard, const FVector &At, AActor *Watched, double &OutLux
   return Call(Guard, TEXT("StealthLight"), [&At](UFunction &Fn, uint8 *Data) {
            if (const FStructProperty *P = CastField<FStructProperty>(Fn.FindPropertyByName(TEXT("At")))) {
              *P->ContainerPtrToValuePtr<FVector>(Data) = At;
+           }
+         }) &&
+         V.Scalar(Vars::Lux, OutLux) && V.Scalar(Vars::Lit, OutLit);
+}
+bool CallBodyLight(AActor &Guard, const FVector &At, double HalfHeight, AActor *Watched, double &OutLux, double &OutLit) {
+  if (const FObjectProperty *P = CastField<FObjectProperty>(Guard.GetClass()->FindPropertyByName(Vars::Watched))) {
+    P->SetObjectPropertyValue_InContainer(&Guard, Watched);
+  }
+  const McpRecipeSteps::FVars V(*Guard.GetClass(), &Guard);
+  return Call(Guard, TEXT("StealthBodyLight"), [&At, HalfHeight](UFunction &Fn, uint8 *Data) {
+           if (const FStructProperty *P = CastField<FStructProperty>(Fn.FindPropertyByName(TEXT("At")))) {
+             *P->ContainerPtrToValuePtr<FVector>(Data) = At;
+           }
+           if (const FDoubleProperty *P = CastField<FDoubleProperty>(Fn.FindPropertyByName(TEXT("HalfHeight")))) {
+             P->SetPropertyValue_InContainer(Data, HalfHeight);
            }
          }) &&
          V.Scalar(Vars::Lux, OutLux) && V.Scalar(Vars::Lit, OutLit);

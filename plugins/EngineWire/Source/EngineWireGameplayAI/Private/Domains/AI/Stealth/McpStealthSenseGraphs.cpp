@@ -125,11 +125,15 @@ FSteps LightFunction() {
     W.Open.Append({Clear, Unlit});
     W.Set(Vars::Lux, Add(W, W.Get(Vars::Lux), W.Get(Vars::Part)));
   });
+  SetLit(W);
+  return W.S;
+}
+
+void SetLit(FWriter &W) {
   const FString DarkLux = W.Get(Vars::DarkLux);
   const FString Over = Unit(W, Div(W, Loge(W, Div(W, W.Op(TEXT("FMax"), W.Get(Vars::Lux), TEXT("0.000000001")), DarkLux)), Loge(W, Div(W, W.Get(Vars::LitLux), W.Get(Vars::DarkLux)))));
   const FString Dark = W.Get(Vars::DarkFactor);
   W.Set(Vars::Lit, Select(W, Add(W, Dark, Mul(W, Sub(W, TEXT("1.0"), W.Get(Vars::DarkFactor)), Over)), TEXT("1.0"), W.Get(Vars::LightAware)));
-  return W.S;
 }
 
 FSteps ListenFunction() {

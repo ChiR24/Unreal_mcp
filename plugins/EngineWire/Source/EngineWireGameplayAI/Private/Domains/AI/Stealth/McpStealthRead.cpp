@@ -68,6 +68,7 @@ bool ReadSpec(const TSharedPtr<FJsonObject> &Payload, FSpec &Out, FString &OutWh
       {TEXT("quietSpeed"), &Out.QuietSpeed, 1, 5000},   {TEXT("crouchLoudness"), &Out.CrouchDb, -120, 60}, {TEXT("hearThreshold"), &Out.HearAt, -60, 200},
       {TEXT("hearSpan"), &Out.HearSpan, 0.1, 200},      {TEXT("wallLoss"), &Out.WallDb, 0, 200},        {TEXT("hearGain"), &Out.HearGain, 0, 10000},
       {TEXT("hearCap"), &Out.HearCap, 0, 1000},         {TEXT("strideLength"), &Out.Stride, 1, 1000},
+      {TEXT("bodySpan"), &Out.BodySpan, 0, 1},
   };
   for (const FField &F : Fields) {
     double V = 0;
@@ -79,6 +80,14 @@ bool ReadSpec(const TSharedPtr<FJsonObject> &Payload, FSpec &Out, FString &OutWh
       return false;
     }
     *F.Value = V;
+  }
+  double Samples = 0;
+  if (Payload.IsValid() && Payload->TryGetNumberField(TEXT("lightSamples"), Samples)) {
+    if (!(Samples >= 1 && Samples <= 9 && Samples == FMath::RoundToDouble(Samples))) {
+      OutWhy = FString::Printf(TEXT("lightSamples %g must be a whole number from 1 to 9"), Samples);
+      return false;
+    }
+    Out.LightSamples = static_cast<int32>(Samples);
   }
   Out.bLight = GetJsonBoolField(Payload, TEXT("lightAware"), Out.bLight);
   Out.bHear = GetJsonBoolField(Payload, TEXT("hearing"), Out.bHear);
@@ -150,9 +159,10 @@ bool ReadObject(const UClass &Class, const void *Object, FSpec &Out) {
            {Vars::DarkLux, &Out.DarkLux}, {Vars::LitLux, &Out.LitLux}, {Vars::DarkFactor, &Out.DarkFactor}, {Vars::AmbientLux, &Out.AmbientLux},
            {Vars::StepDb, &Out.StepDb}, {Vars::StepSpeed, &Out.StepSpeed}, {Vars::QuietSpeed, &Out.QuietSpeed}, {Vars::CrouchDb, &Out.CrouchDb},
            {Vars::HearAt, &Out.HearAt}, {Vars::HearSpan, &Out.HearSpan}, {Vars::WallDb, &Out.WallDb}, {Vars::HearGain, &Out.HearGain}, {Vars::HearCap, &Out.HearCap},
-           {Vars::Stride, &Out.Stride}}) {
+           {Vars::Stride, &Out.Stride}, {Vars::BodySpan, &Out.BodySpan}}) {
     bAll = V.Scalar(Each.Key, *Each.Value) && bAll;
   }
+  bAll = V.Scalar(Vars::LightSamples, Out.LightSamples) && Out.LightSamples >= 1 && bAll;
   bAll = V.Scalar(Vars::LightAware, Out.bLight) && V.Scalar(Vars::Hear, Out.bHear) && V.ArrayOf<FDoubleProperty>(Vars::SurfaceDb, Out.SurfaceDb) && bAll;
   const FArrayProperty *Route = CastField<FArrayProperty>(Class.FindPropertyByName(Vars::Route));
   const FStructProperty *Inner = Route ? CastField<FStructProperty>(Route->Inner) : nullptr;
