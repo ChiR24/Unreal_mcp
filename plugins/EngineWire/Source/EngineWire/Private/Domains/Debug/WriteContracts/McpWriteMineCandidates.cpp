@@ -259,6 +259,7 @@ void MineScope(const FString& Scope, const TArray<const FStoredSample*>& Samples
     }
     Families(Scope, Samples, Vars, Alpha, Out);
     Equalities(Scope, Samples, Vars, Alpha, Out);
+    Carries(Scope, Samples, Vars, Alpha, Out);
     Linears(Scope, Samples, Vars, Alpha, Out);
     Shapes(Scope, Samples, Vars, Alpha, Out);
 }

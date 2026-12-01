@@ -110,4 +110,71 @@ void Linears(const FString& Scope, const TArray<const FStoredSample*>& Samples, 
         }
     }
 }
+// An object the call writes that holds what another object the call names holds (a converted mesh's material slots
+// are the actor's materials): equal over two objects' references, judged like a read-back of a request value, by how
+// often the other object's value occurs among the samples. Only references: an object named in two places is the
+// write carrying it over; two numbers that agree are more often coincidence than a relation.
+void Carries(const FString& Scope, const TArray<const FStoredSample*>& Samples, const FVars& Vars, double Alpha, TArray<FContract>& Out)
+{
+    const auto RefOf = [](const FStoredSample* S, const FString& Var) {
+        const TSharedPtr<FJsonValue>* V = S->Get(Var);
+        FString Text;
+        return V && V->IsValid() && (*V)->TryGetString(Text) && Text.StartsWith(TEXT("/")) ? Text : FString();
+    };
+    TArray<FString> Refs;
+    for (const TPair<FString, FString>& State : Vars.State)
+    {
+        const FString Var = State.Key + TEXT("/") + State.Value;
+        if (Samples.ContainsByPredicate([&](const FStoredSample* S) { return !RefOf(S, Var).IsEmpty(); })) Refs.Add(Var);
+    }
+    for (const FString& Var : Refs)
+    {
+        const FString Key = ObjectKeyOf(Var);
+        TArray<FString> Others;
+        // Objects of one package (a widget and its Blueprint) name each other by structure; a relation is across two.
+        const FStoredSample* const* Both = Samples.FindByPredicate([&](const FStoredSample* S) { return !RefOf(S, Var).IsEmpty(); });
+        for (const FString& Other : Refs)
+        {
+            if (ObjectKeyOf(Other) != Key && Both && !OnePackage(**Both, Key, ObjectKeyOf(Other))) Others.Add(Other);
+        }
+        // The other object's references that read the same wherever both are there, in at least MinSamples calls.
+        TMap<FString, int32> Agree;
+        for (const FStoredSample* Sample : Samples)
+        {
+            const FString Mine = RefOf(Sample, Var);
+            if (Mine.IsEmpty()) continue;
+            for (int32 Index = Others.Num() - 1; Index >= 0; --Index)
+            {
+                const FString Theirs = RefOf(Sample, Others[Index]);
+                if (Theirs.IsEmpty()) continue;
+                if (Theirs != Mine) Others.RemoveAt(Index);
+                else Agree.FindOrAdd(Others[Index])++;
+            }
+        }
+        Others.RemoveAll([&Agree](const FString& O) { return Agree.FindRef(O) < MinSamples; });
+        if (Others.Num() == 0) continue;
+        Others.Sort([](const FString& A, const FString& B) { return A.Len() != B.Len() ? A.Len() < B.Len() : A < B; });
+        FContract Contract = Make(Scope, TEXT("equal"), Var);
+        Contract.Other = Others[0];
+        Contract.Alternatives = TArray<FString>(Others.GetData() + 1, Others.Num() - 1);
+        TArray<const FStoredSample*> Applicable;
+        if (!HeldEverywhere(Contract, Samples, Applicable)) continue;
+        // The side the call left as it found it (the actor, where traces kept every value before) is the source; the
+        // relation is stated once, on the side the call wrote.
+        const FString Sub = Var.Mid(Key.Len() + 1);
+        int32 Known = 0, Kept = 0;
+        for (const FStoredSample* Sample : Applicable)
+        {
+            const FStoredObject* Object = Sample->Objects.FindByPredicate([&Key](const FStoredObject& O) { return O.Key == Key; });
+            if (!Object || !Object->bPreAll) continue;
+            ++Known;
+            const TSharedPtr<FJsonValue>* Before = Object->bHasPre ? Sample->Get(Key + TEXT("/pre/") + Sub) : nullptr;
+            Kept += Before && TextOf(*Before) == TextOf(*Sample->Get(Var));
+        }
+        if (Known >= MinSamples && Kept == Known) continue;
+        TArray<FString> Texts;
+        for (const FStoredSample* Sample : Applicable) Texts.Add(RefOf(Sample, Var));
+        Keep(Contract, Applicable.Num(), FrequencyChance(Texts), Alpha, Out);
+    }
+}
 } // namespace McpWriteContracts::Mining

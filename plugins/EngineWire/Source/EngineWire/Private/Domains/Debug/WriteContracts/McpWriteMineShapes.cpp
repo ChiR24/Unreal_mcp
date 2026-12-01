@@ -7,8 +7,11 @@
 //
 // An object reached on two paths (a widget's Slot.Content is the widget; its parent's Slots[1].Parent is the parent) is
 // one variable, as Daikon's equality sets make it: the simplest path leads, and the others' claims are the leader's.
+// Only inside one package: two packages naming one object is a relation between them, mined as such.
 
 #include "Domains/Debug/WriteContracts/McpWriteMineParts.h"
+
+#include "Foundation/BridgeHelpers/Security/McpAssetPathCanonical.h"
 
 namespace McpWriteContracts::Mining
 {
@@ -45,6 +48,23 @@ bool Literal(const FString& Shape)
     return false;
 }
 
+FString PackagePart(const FString& Path)
+{
+    int32 Dot = INDEX_NONE;
+    return Path.FindChar(TEXT('.'), Dot) ? Path.Left(Dot) : Path;
+}
+
+bool OnlyPackage(const FStoredSample& Sample, const FString& Path, const TSet<FString>& Used)
+{
+    for (const FString& Name : Used)
+    {
+        const TSharedPtr<FJsonValue>* Value = Sample.Get(Name);
+        FString Text;
+        if (!Value || !(*Value)->TryGetString(Text) || PackagePart(McpRootedContentPath(Text)) != PackagePart(Path)) return false;
+    }
+    return true;
+}
+
 void Parts(const FStoredSample& Sample, TArray<TPair<FString, FString>>& Out)
 {
     for (const auto& Pair : Sample.Vars)
@@ -71,6 +91,9 @@ void Shapes(const FString& Scope, const TArray<const FStoredSample*>& Samples, c
         // actor) the path holds what the editor chose, the open level and its naming policy (BP_C_0 or BP_C_UAID_...),
         // not what the call did: only a path inside an asset the request names has a shape of the call's.
         if (Used.Num() == 0 || !Literal(Shape) || Shape.StartsWith(TEXT("{outer}"))) continue;
+        // Only the asset it lives in from the request, the rest fixed text: a neighbour's name in the fixture that made
+        // the samples (a sibling widget's Card#), which says no more of the call than a constant name would.
+        if (OnlyPackage(**First, (*(*First)->Get(Var))->AsString(), Used)) continue;
         FContract Contract = Make(Scope, TEXT("shape"), Var);
         Contract.Value = MakeShared<FJsonValueString>(Shape);
         Contract.Alternatives = Used.Array();
@@ -92,6 +115,18 @@ bool Simpler(const FString& A, const FString& B)
     return Steps(A) != Steps(B) ? Steps(A) < Steps(B) : A.Len() != B.Len() ? A.Len() < B.Len() : A < B;
 }
 } // namespace
+
+bool OnePackage(const FStoredSample& Sample, const FString& KeyA, const FString& KeyB)
+{
+    if (KeyA == KeyB) return true;
+    const auto PackageOf = [&Sample](const FString& Key) {
+        const FStoredObject* Object = Sample.Objects.FindByPredicate([&Key](const FStoredObject& O) { return O.Key == Key; });
+        int32 Dot = INDEX_NONE;
+        return Object && Object->Path.FindChar(TEXT('.'), Dot) ? Object->Path.Left(Dot) : FString();
+    };
+    const FString A = PackageOf(KeyA);
+    return !A.IsEmpty() && A == PackageOf(KeyB);
+}
 
 TSet<FString> Aliases(const TArray<const FStoredSample*>& Samples)
 {
@@ -120,7 +155,13 @@ TSet<FString> Aliases(const TArray<const FStoredSample*>& Samples)
         TSet<FString> Leaders;
         for (const auto& Value : ByValue[Where[0]])
         {
-            if (Value.Value.Contains(Pair.Key)) for (const FString& Var : Value.Value) if (Simpler(Var, Pair.Key)) Leaders.Add(Var);
+            if (!Value.Value.Contains(Pair.Key)) continue;
+            for (const FString& Var : Value.Value)
+            {
+                // Within one asset or level an object named twice is one object; across two (a mesh made from an
+                // actor holds the actor's material) it is a relation between them (Carries), not an alias.
+                if (Simpler(Var, Pair.Key) && OnePackage(*Samples[Where[0]], ObjectKeyOf(Var), ObjectKeyOf(Pair.Key))) Leaders.Add(Var);
+            }
         }
         for (int32 I = 1; I < Where.Num() && Leaders.Num() > 0; ++I)
         {

@@ -30,12 +30,16 @@ void Keep(FContract Contract, int32 Samples, double Chance, double Alpha, TArray
 
 /** State values that read a request value back (McpWriteMineRelations.cpp). */
 void Equalities(const FString& Scope, const TArray<const FStoredSample*>& Samples, const FVars& Vars, double Alpha, TArray<FContract>& Out);
+/** A reference an object holds that another object the call names holds too (McpWriteMineRelations.cpp). */
+void Carries(const FString& Scope, const TArray<const FStoredSample*>& Samples, const FVars& Vars, double Alpha, TArray<FContract>& Out);
 /** Counts and amounts that follow a request size, a request number or the value before the call. */
 void Linears(const FString& Scope, const TArray<const FStoredSample*>& Samples, const FVars& Vars, double Alpha, TArray<FContract>& Out);
 
 /** Object paths whose shape over the request values holds in every sample (McpWriteMineShapes.cpp). */
 void Shapes(const FString& Scope, const TArray<const FStoredSample*>& Samples, const FVars& Vars, double Alpha, TArray<FContract>& Out);
 
+/** Whether two bound objects lie in one package (an asset and its subobjects, a level and its actors) in Sample. */
+bool OnePackage(const FStoredSample& Sample, const FString& KeyA, const FString& KeyB);
 /** The object variables another, simpler variable names the same object as in every sample they name one. */
 TSet<FString> Aliases(const TArray<const FStoredSample*>& Samples);
 
