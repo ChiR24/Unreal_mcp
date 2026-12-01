@@ -1,0 +1,219 @@
+// Copyright (c) 2025 EngineWire Contributors
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Domains/Navigation/McpNavProbe.h"
+#include "Foundation/Solvers/McpBoxSat.h"
+
+class AActor;
+class FJsonObject;
+class FMcpBridgeWebSocket;
+class UEngineWireSubsystem;
+class UStaticMesh;
+class UWorld;
+
+// Furnished rooms: build_environment compile_interior and audit_interior. A room is a box with doors in its walls; the
+// pieces stand on its floor or on each other. The layout is the plan's E1 constraint layout engine (after Holodeck, CVPR
+// 2024, and Infinigen Indoors, CVPR 2024): the caller sends relations (against a wall, in a corner, facing, near, on,
+// reachable) and the engine solves the places. OR-Tools CP-SAT places the floor pieces (McpInteriorModel.cpp): no two
+// share floor, no door's clearance is covered, a walkway deep clear in front of each, each relation held, the soft goals
+// minimised; then Unreal's own nav mesh, built for a person a walkway wide in a world of its own, says which pieces a
+// person walking in at a door cannot reach, and those poses are cut and the model solved again (McpInteriorLoop.cpp).
+// What stands on another is annealed onto it (McpArrange). When no layout exists, the rules that conflict are named.
+// The proof is audit_interior, which reads what stands and judges it on a grid and on the nav mesh.
+namespace McpInterior
+{
+struct FDoor
+{
+    FVector2D Center = FVector2D::ZeroVector; // on the wall
+    FVector2D Inward = FVector2D(1.0, 0.0);   // the wall's normal, into the room
+    double Width = 90.0;
+};
+
+struct FRoom
+{
+    FVector2D Min = FVector2D::ZeroVector;
+    FVector2D Max = FVector2D::ZeroVector;
+    double FloorZ = 0.0;
+    double Height = 300.0;
+    TArray<FDoor> Doors;
+    double DoorClearCm = 90.0; // kept clear inward of each door: its swing and the step through it
+    double WalkwayCm = 60.0;   // the narrowest way a person walks: as asked, widened to what the agent's nav mesh walks
+    McpNavProbe::FAgent Agent; // the level's nav agent, at least half the walkway asked in radius
+
+    McpBoxSat::FFootprint Footprint() const;
+    /** The door at Point: put on the nearest wall, facing in. */
+    FDoor DoorAt(const FVector2D& Point, double Width) const;
+    /** The floor kept clear in front of a door. */
+    McpBoxSat::FFootprint DoorZone(const FDoor& Door) const;
+    /** Where a person comes in at a door: a walkway deep, as wide as the door and at least a walkway, along the wall
+        from the door's middle but kept in the room. A door narrower than a walkway is walked as that wide. */
+    McpBoxSat::FFootprint Landing(const FDoor& Door) const;
+};
+
+// A piece as it stands: its footprint (its front is its +X) and its bottom and top.
+struct FPiece
+{
+    FString Name;
+    McpBoxSat::FFootprint Foot;
+    double Bottom = 0.0;
+    double Top = 0.0;
+    bool bFront = false;    // reached at its front rather than at any side
+    bool bObstacle = false; // part of the room (a pillar): it blocks the way but is not judged
+};
+
+/** Whether Point lies in the footprint, grown by Grow cm on every side. */
+bool Contains(const McpBoxSat::FFootprint& Foot, const FVector2D& Point, double Grow = 0.0);
+
+struct FVerdict
+{
+    TMap<FString, FIntPoint> Tally; // rule: checked, failed
+    TArray<TPair<FString, FString>> Violations;
+    double WalkableShare = 0.0; // of the free floor, the share a person reaches from a door
+    void Note(const FString& Rule, bool bHolds, const FString& Where);
+};
+
+/** audit_interior's rules on pieces in a room (McpInteriorJudge.cpp): inside, overlap, supported and doors. Pure. */
+FVerdict Judge(const FRoom& Room, const TArray<FPiece>& Pieces);
+
+// compile_interior's layout (McpInteriorModel.cpp): a CP-SAT model over the floor in whole centimetres.
+enum class EPlace : uint8
+{
+    Any,
+    Wall,   // its back against a wall
+    Corner, // its back against a wall and a side against another
+    Center, // a walkway clear of every wall
+};
+
+struct FItem
+{
+    FString Name;
+    FVector2D Half = FVector2D::ZeroVector; // its footprint at no turn: X is its depth (front to back), Y its width
+    EPlace Place = EPlace::Any;
+    bool bFront = true; // a walkway reaches its front (+X), else any one side
+    FString Look;       // what it stands as (its mesh, or the actor moved): two items alike in all else are interchangeable
+};
+
+// Where an item stands: its footprint in the world, its quarter turns, and the corner of its box from the room's
+// corner in whole centimetres (the solver's own coordinates).
+struct FPose
+{
+    McpBoxSat::FFootprint Foot;
+    int32 Turn = 0;
+    FIntPoint Corner = FIntPoint::ZeroValue;
+};
+
+struct FRelation
+{
+    int32 Subject = INDEX_NONE;
+    int32 Object = INDEX_NONE;
+    FString Kind; // near or facing
+    double Within = 100.0;
+    FString Text;
+};
+
+// A no-good the engine found: these items, each within Slack cm of the corner it had at the turn it had, left an item
+// unreachable on the nav mesh, so they are not to stand so again together.
+struct FCut
+{
+    TArray<TPair<int32, FPose>> Poses;
+    int32 Slack = 0;
+};
+
+struct FLayoutSpec
+{
+    FRoom Room;
+    TArray<FItem> Items;
+    TArray<FRelation> Relations;
+    TArray<McpBoxSat::FFootprint> Obstacles;
+    // Floor a person cannot reach from any door, the room and its obstacles alone (from the nav mesh, in whole cm from
+    // the room's corner): no piece's walkway may lie on it.
+    TArray<FIntRect> Unreached;
+    int32 Seed = 1;
+    double BudgetSeconds = 10.0;
+};
+
+enum class EOutcome : uint8
+{
+    Layout,
+    Impossible, // proved: Conflict names the rules that cannot all hold
+    Timeout,
+    Error,
+};
+
+struct FLayout
+{
+    EOutcome Outcome = EOutcome::Error;
+    TArray<FPose> Chosen; // per item
+    TArray<FString> Conflict;
+    bool bMinimal = false;
+    bool bOptimal = false;   // the soft goals' optimum was proved
+    double Objective = 0.0;  // cm of near gaps and facing offsets left
+    int32 WalkCuts = 0;      // layouts the walk cut off before this one
+    FString Why;
+    double Seconds = 0.0;
+};
+
+struct FWalkCut;
+/** One pose per item by CP-SAT, the soft goals (near pieces close, facing pieces square on) minimised, the cuts kept;
+    on no layout the rules that conflict, shrunk while the budget lasts. Hint: poses to start the search from. Learned:
+    the walk's cut-sets, kept from call to call for the same room (each holds in every layout of it), and added to.
+    bCost false: the first layout that holds every rule, the soft goals left (as the nav rounds take it). */
+FLayout Solve(const FLayoutSpec& Spec, const TArray<FCut>& Cuts = {}, const TArray<FPose>& Hint = {}, TArray<FWalkCut>* Learned = nullptr,
+              bool bCost = true);
+/** A rule of the model as the caller reads it: fit, doors, reach(Bed), relation(2) -> "Chair facing Desk". */
+FString Describe(const FLayoutSpec& Spec, const FString& Rule);
+/** The point a person stands at to use an item at Pose: half a walkway in front of its front face. */
+FVector2D FrontSpot(const FLayoutSpec& Spec, const FPose& Pose);
+
+// An item as compile_interior was asked for it, and where it ends.
+struct FAsked
+{
+    FString Name;
+    UStaticMesh* Mesh = nullptr;
+    AActor* Actor = nullptr;     // an actor already in the level, moved
+    FVector Scale = FVector::OneVector;
+    FBox Local = FBox(ForceInit); // what it draws in its own turned frame, about its pivot
+    FString On;                   // the item it stands on
+    int32 Floor = INDEX_NONE;     // its index among the floor items
+    FVector Location = FVector::ZeroVector;
+    double Yaw = 0.0;             // degrees
+};
+
+// The engine in the loop (McpInteriorLoop.cpp): what a round of nav mesh checks found.
+struct FNavCheck
+{
+    TArray<bool> Reached;           // per floor item with access (true for one without)
+    TArray<FString> Reasons;        // why not, per item
+    TArray<int32> ReachedByRound;
+    int32 Rounds = 0;
+    double AgentRadius = 0.0;
+    TArray<int32> NarrowDoors;      // doors narrower than the gap the agent walks through, cut that wide in the probe
+    double BuildSeconds = 0.0;
+    double WalkableShare = 0.0; // of the free floor, the share on the nav mesh a door reaches
+    FString Why; // why the nav mesh could not answer
+};
+
+/** Where an item's actor stands for its footprint to be at Pose on a floor at FloorZ. */
+FVector LocationAt(const FAsked& Asked, const FPose& Pose, double FloorZ);
+/** Solve, then build what was laid in a probe world and walk to every piece from the doors on its nav mesh, cutting
+    what is cut off and solving again for at most Rounds rounds; the layout reaching the most pieces is kept. */
+FLayout SolveInEngine(const FLayoutSpec& Spec, const TArray<FAsked>& Asked, const TArray<AActor*>& Obstacles, int32 Rounds, FNavCheck& OutCheck);
+/** The nav mesh's verdict on pieces as they stand in the level: per piece, whether a person reaches it from a door. */
+FNavCheck NavReach(const FRoom& Room, const TArray<AActor*>& Actors, const TArray<AActor*>& Obstacles, const TSet<AActor*>& FrontAccess);
+
+/** compile_interior's items read (McpInteriorItems.cpp): each a mesh sized as asked or an actor in the level; the floor ones
+    also as layout items. False with the refusal. */
+bool ReadItems(UWorld* World, const TSharedPtr<FJsonObject>& Payload, TArray<FAsked>& Out, TArray<FItem>& Floor, FString& Why);
+
+/** The room asked (room {min, max} or roomActor, doors, walkwayCm, doorClearanceCm); false with the refusal. */
+bool ReadRoom(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FRoom& Out, FString& OutWhy);
+/** An actor as a piece: what it draws, turned with it. */
+FPiece PieceOf(const AActor& Actor);
+/** audit_interior on actors in the room, relations judged as expect judges them. */
+TSharedPtr<FJsonObject> Audit(UWorld* World, const FRoom& Room, const TArray<AActor*>& Actors, const TArray<AActor*>& Obstacles,
+                              const TArray<FString>& Relations, const TSet<AActor*>& FrontAccess);
+
+bool HandleAuditInterior(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
+bool HandleCompileInterior(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
+} // namespace McpInterior

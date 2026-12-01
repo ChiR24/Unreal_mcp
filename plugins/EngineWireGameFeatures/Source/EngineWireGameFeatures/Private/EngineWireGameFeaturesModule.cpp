@@ -1,9 +1,10 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // The GameFeatures side of IMcpGameFeaturesProvider: game feature plugins listed with their subsystem state, activated
-// and deactivated, and a just-made content-only plugin given what the Game Feature template gives one. Loaded by
-// EngineWire's StartupModule only where the GameFeatures module exists (the project enables that plugin); the state
-// enum is public from 5.1 (GameFeatureTypes.h), so on 5.0 the module registers nothing.
+// and deactivated, and a just-made content-only plugin given what the Game Feature template gives one. A bridge plugin
+// of its own beside EngineWire, listing GameFeatures, so EngineWire never names GameFeatures and a project that never
+// enables it never gets it (enable_plugin GameFeatures turns both on). The state enum is public from 5.1
+// (GameFeatureTypes.h), so on 5.0 the module registers nothing.
 
 #include "McpGameFeaturesProvider.h"
 
