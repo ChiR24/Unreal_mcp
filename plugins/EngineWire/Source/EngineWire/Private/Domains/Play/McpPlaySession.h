@@ -4,6 +4,7 @@
 
 class APawn;
 class FJsonObject;
+class UPackage;
 class UWorld;
 namespace McpPratt
 {
@@ -17,9 +18,38 @@ namespace McpPlaySession
 {
 // Ask for a Play In Editor session in the first level viewport, as control_editor play does. It begins on a later
 // editor tick: wait for GEditor->PlayWorld to have begun play.
-void RequestPlay();
-void NoteStarted(UWorld* PlayWorld);
-bool StartedByMcp(const UWorld* PlayWorld);
+ENGINEWIRE_API void RequestPlay();
+// RequestPlay, or with WindowSize ("WxH", 64 to 7680 a side) in a window of its own at that size: a game drawn and
+// pictured at the resolution it ships at rather than the level viewport's. False with OutError for a malformed size.
+bool RequestPlayInWindow(const FString& WindowSize, FString& OutError);
+// RequestPlay networked in this process: NetMode "listen_server" (the editor's world serves and plays) or "client" (a
+// dedicated server runs behind the clients), with Clients players. The editor's own Play settings are left as they are.
+// bSeparateProcesses: each other player is a game process of its own, joined over the network (listen_server).
+ENGINEWIRE_API void RequestNetworkedPlay(const FString& NetMode, int32 Clients, bool bSeparateProcesses = false);
+// What a play session with other processes needs saved first, as they load it from disk: unsavedPackages (at most
+// 20) and unsavedCount, or null when everything is saved. Engine content is not listed: it is never saved.
+TSharedPtr<FJsonObject> UnsavedForSeparateProcesses();
+// Dirty packages of engine content (McpSafeOperations::IsEngineContentPackage), which save_all never writes.
+TArray<UPackage*> DirtyEngineContent();
+// The names of DirtyEngineContent, which RequestNetworkedPlay leaves out of the save before another process starts.
+TArray<FString> DirtyEngineContentNames();
+// Names those packages on a play answer (engineContentNotSaved) with a warning that the other processes load them as
+// they are on disk; nothing when Names is empty.
+void NoteEngineContentNotSaved(const TSharedPtr<FJsonObject>& Answer, const TArray<FString>& Names);
+// Warns on a play answer when the editor window is minimized: the game then runs at about 3 fps and paints no widget.
+void NoteMinimizedEditor(const TSharedPtr<FJsonObject>& Answer);
+// Players on Server joined from elsewhere (another process) that have a pawn.
+ENGINEWIRE_API int32 RemotePlayers(const UWorld& Server);
+// The running session's worlds that are network clients, and whether every one has begun play with a player.
+ENGINEWIRE_API TArray<UWorld*> ClientWorlds();
+ENGINEWIRE_API void NoteStarted(UWorld* PlayWorld);
+/** Notes, from now on, when each Play session begins (FEditorDelegates::PreBeginPIE); UnwatchSessions stops. */
+void WatchSessions();
+void UnwatchSessions();
+/** The log clock (FMcpLogHistory::Now) when the running Play session began, before any of its actors began play; a
+ *  negative number when no Play session began since WatchSessions. */
+double PlayLogSince();
+ENGINEWIRE_API bool StartedByMcp(const UWorld* PlayWorld);
 // The pawn Name names in World (label, name or path), else the first player's pawn; null when there is none.
 APawn* ResolvePawn(UWorld* World, const FString& Name);
 // The NO_PAWN refusal of what drives a pawn: ResolvePawn found none, or one no controller drives.

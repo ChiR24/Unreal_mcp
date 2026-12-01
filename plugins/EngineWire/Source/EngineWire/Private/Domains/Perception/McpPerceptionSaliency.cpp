@@ -2,7 +2,9 @@
 //
 // Boolean Map Saliency (Zhang and Sclaroff, TPAMI 2016; written from the paper): each OKLab channel is thresholded at
 // evenly spaced levels into boolean maps and their complements; in each, the regions that do not touch the frame's
-// border are "surrounded" and draw the eye (figure against ground); each such attention map is divided by its L2 norm, so
+// border are "surrounded" and draw the eye (figure against ground). Each boolean map is first opened (eroded, then
+// dilated; our step, the usual removal of noise before a connectivity test), so thin structure such as a strip of
+// distant ground at the horizon cannot make a surrounded region of its own. Each attention map is divided by its L2 norm, so
 // a small surrounded region weighs more than a large one, and their mean, blurred, is the saliency. It was the
 // strongest non-learned model in the MIT benchmark comparison (Bylinskii et al., ECCV 2016).
 
@@ -64,6 +66,40 @@ void AddSurrounded(const TArray<bool>& Map, int32 Width, int32 Height, TArray<do
     }
 }
 
+// A morphological pass over a boolean map with a square window of the radius, rows then columns: erosion keeps a cell
+// set only when every cell of its window in the frame is set, dilation sets it when any is.
+void Morph(TArray<bool>& Map, int32 Width, int32 Height, int32 Radius, bool bErode)
+{
+    TArray<bool> Line;
+    for (int32 Pass = 0; Pass < 2; ++Pass)
+    {
+        const bool bRows = Pass == 0;
+        const int32 Lines = bRows ? Height : Width;
+        const int32 Length = bRows ? Width : Height;
+        Line.SetNumUninitialized(Length);
+        for (int32 L = 0; L < Lines; ++L)
+        {
+            const auto At = [&](int32 I) -> bool& { return Map[bRows ? L * Width + I : I * Width + L]; };
+            int32 Set = 0; // set cells in the window [I - Radius, I + Radius], clipped to the frame
+            for (int32 J = 0; J < FMath::Min(Radius, Length); ++J)
+            {
+                Set += At(J) ? 1 : 0;
+            }
+            for (int32 I = 0; I < Length; ++I)
+            {
+                Set += I + Radius < Length && At(I + Radius) ? 1 : 0;
+                Set -= I - Radius - 1 >= 0 && At(I - Radius - 1) ? 1 : 0;
+                const int32 Window = FMath::Min(Length - 1, I + Radius) - FMath::Max(0, I - Radius) + 1;
+                Line[I] = bErode ? Set == Window : Set > 0;
+            }
+            for (int32 I = 0; I < Length; ++I)
+            {
+                At(I) = Line[I];
+            }
+        }
+    }
+}
+
 // A box blur run twice, rows then columns, which is close to a Gaussian of about the radius. Outside the frame counts as
 // zero, so a cell at the edge reads lower, as the eye favours the middle of a picture.
 void Blur(TArray<double>& Values, int32 Width, int32 Height, int32 Radius)
@@ -95,13 +131,14 @@ void Blur(TArray<double>& Values, int32 Width, int32 Height, int32 Radius)
 }
 } // namespace
 
-TSharedPtr<FJsonObject> Saliency(const FFrame& Frame, const AActor* Subject)
+TArray<double> SaliencyMap(const FFrame& Frame)
 {
     const int32 Count = Frame.Width * Frame.Height;
     TArray<double> Sum;
     Sum.Init(0.0, Count);
     TArray<bool> Map;
     Map.SetNumUninitialized(Count);
+    const int32 Opening = FMath::Max(1, Frame.Width / 100); // the opening's window radius: 2 cells across 200
     for (int32 Channel = 0; Channel < 3; ++Channel)
     {
         float Low = TNumericLimits<float>::Max(), High = -TNumericLimits<float>::Max();
@@ -119,11 +156,20 @@ TSharedPtr<FJsonObject> Saliency(const FFrame& Frame, const AActor* Subject)
                 {
                     Map[Index] = (Frame.Lab[Index][Channel] > Threshold) == bAbove;
                 }
+                Morph(Map, Frame.Width, Frame.Height, Opening, true);
+                Morph(Map, Frame.Width, Frame.Height, Opening, false);
                 AddSurrounded(Map, Frame.Width, Frame.Height, Sum);
             }
         }
     }
     Blur(Sum, Frame.Width, Frame.Height, FMath::Max(1, Frame.Width / 40));
+    return Sum;
+}
+
+TSharedPtr<FJsonObject> Saliency(const FFrame& Frame, const AActor* Subject)
+{
+    const int32 Count = Frame.Width * Frame.Height;
+    const TArray<double> Sum = SaliencyMap(Frame);
     // Each actor by its density, its mean saliency per cell against the frame's mean. Not by its share of the whole (a
     // large wall holds much of the saliency without being what the eye goes to), nor by its peak (the blur spreads a
     // small subject's saliency, and the frame's peak sat on the wall beside it).

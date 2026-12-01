@@ -38,7 +38,7 @@ void SendNullRhiValidatedResponse(
   Resp->SetBoolField(TEXT("heightmapEditSkipped"), true);
   Resp->SetStringField(
       TEXT("skipReason"),
-      TEXT("Landscape heightmap extent/edit operations are unsafe under NullRHI; landscape identity was validated."));
+      TEXT("Landscape heightmap edits are unsafe under NullRHI; the landscape, region and heightData were validated."));
   McpHandlerUtils::AddVerification(Resp, Landscape);
   Subsystem.SendAutomationResponse(
       RequestingSocket, RequestId, true,

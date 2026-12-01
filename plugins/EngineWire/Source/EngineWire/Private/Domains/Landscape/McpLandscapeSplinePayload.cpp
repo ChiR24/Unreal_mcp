@@ -1,3 +1,4 @@
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Domains/Landscape/McpLandscapeShared.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
@@ -39,7 +40,7 @@ static TArray<TObjectPtr<ULandscapeSplineSegment>> *McpGetLandscapeSplineSegment
         return nullptr;
     }
 
-#if ENGINE_MAJOR_VERSION > 5 || (ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 3)
+#if MCP_HAS_LANDSCAPE_SPLINE_ACCESSORS
     return &SplinesComponent->GetSegments();
 #else
     FArrayProperty *SegmentsProperty = FindFProperty<FArrayProperty>(SplinesComponent->GetClass(), TEXT("Segments"));
@@ -55,7 +56,7 @@ TArray<TObjectPtr<ULandscapeSplineControlPoint>> *McpGetLandscapeSplineControlPo
         return nullptr;
     }
 
-#if ENGINE_MAJOR_VERSION > 5 || (ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 3)
+#if MCP_HAS_LANDSCAPE_SPLINE_ACCESSORS
     return &SplinesComponent->GetControlPoints();
 #else
     FArrayProperty *ControlPointsProperty = FindFProperty<FArrayProperty>(SplinesComponent->GetClass(), TEXT("ControlPoints"));
@@ -140,6 +141,35 @@ ULandscapeSplineSegment *McpAddLandscapeSplineSegment(ULandscapeSplinesComponent
     return Segment;
 }
 
+#if !MCP_HAS_LANDSCAPE_EDIT_LAYERS_ONLY
+// The landscape vertices the splines' bounds cover (in the landscape's own grid, clipped to it), as ApplySplines finds
+// where each control point and segment can write; false when they cover none.
+bool McpLandscapeSplinesRegion(ALandscape &Landscape, ULandscapeInfo &Info, int32 &MinX, int32 &MinY, int32 &MaxX, int32 &MaxY)
+{
+    ULandscapeSplinesComponent *Splines = Landscape.GetSplinesComponent();
+    int32 LandscapeMinX, LandscapeMinY, LandscapeMaxX, LandscapeMaxY;
+    if (!Splines || !Info.GetLandscapeExtent(LandscapeMinX, LandscapeMinY, LandscapeMaxX, LandscapeMaxY))
+    {
+        return false;
+    }
+    const FMatrix ToLandscape = Splines->GetComponentTransform().GetRelativeTransform(Landscape.LandscapeActorToWorld()).ToMatrixWithScale();
+    FBox Bounds(ForceInit);
+    for (const ULandscapeSplineControlPoint *Point : *McpGetLandscapeSplineControlPoints(Splines))
+    {
+        Bounds += Point ? Point->GetBounds().TransformBy(ToLandscape) : FBox(ForceInit);
+    }
+    for (const ULandscapeSplineSegment *Segment : *McpGetLandscapeSplineSegments(Splines))
+    {
+        Bounds += Segment ? Segment->GetBounds().TransformBy(ToLandscape) : FBox(ForceInit);
+    }
+    MinX = FMath::Max(FMath::FloorToInt(Bounds.Min.X), LandscapeMinX);
+    MinY = FMath::Max(FMath::FloorToInt(Bounds.Min.Y), LandscapeMinY);
+    MaxX = FMath::Min(FMath::CeilToInt(Bounds.Max.X), LandscapeMaxX);
+    MaxY = FMath::Min(FMath::CeilToInt(Bounds.Max.Y), LandscapeMaxY);
+    return Bounds.IsValid && MinX <= MaxX && MinY <= MaxY;
+}
+#endif
+
 namespace {
 // The edit layer reserved for landscape splines: the layer of the splines class from 5.5, the reserved guid before.
 const FLandscapeLayer *McpFindLandscapeSplinesLayer(ALandscape *Landscape)
@@ -166,12 +196,38 @@ bool McpApplyLandscapeSplinesToTerrain(ALandscape *Landscape, const TSharedPtr<F
 #if !MCP_HAS_LANDSCAPE_EDIT_LAYERS_ONLY
     if (!Landscape->HasLayersContent())
     {
-        TSet<TObjectPtr<ULandscapeComponent>> Shaped;
-        const bool bApplied = Info && Info->ApplySplines(false, &Shaped) && Shaped.Num() > 0;
-        Resp->SetStringField(TEXT("terrainNote"), bApplied
+        // ApplySplines lists the components it changed only for a landscape with edit layers, so without them that list
+        // was always empty and every spline read as crossing none of the landscape: the heights under the splines are
+        // compared before and after instead.
+        int32 MinX = 0, MinY = 0, MaxX = -1, MaxY = -1;
+        const bool bCrosses = Info && McpLandscapeSplinesRegion(*Landscape, *Info, MinX, MinY, MaxX, MaxY);
+        TArray<uint16> Before, After;
+        const auto Read = [&](TArray<uint16> &Out) {
+            Out.SetNumZeroed((MaxX - MinX + 1) * (MaxY - MinY + 1));
+            int32 X0 = MinX, Y0 = MinY, X1 = MaxX, Y1 = MaxY;
+            FLandscapeEditDataInterface(Info).GetHeightData(X0, Y0, X1, Y1, Out.GetData(), 0);
+        };
+        if (bCrosses)
+        {
+            Read(Before);
+        }
+        TSet<TObjectPtr<ULandscapeComponent>> Unused;
+        const bool bRan = Info && Info->ApplySplines(false, &Unused);
+        int32 Moved = 0;
+        if (bCrosses && bRan)
+        {
+            Read(After);
+            for (int32 Index = 0; Index < Before.Num(); ++Index)
+            {
+                Moved += Before[Index] != After[Index] ? 1 : 0;
+            }
+        }
+        Resp->SetNumberField(TEXT("verticesMoved"), Moved);
+        Resp->SetStringField(TEXT("terrainNote"), Moved > 0
             ? TEXT("The landscape has no edit layers, so the splines were written into its heights: a later call does not take them back (undo does).")
-            : TEXT("The splines cross none of the landscape."));
-        return bApplied;
+            : bCrosses ? TEXT("The splines cross the landscape where it already lies at their height, so no height moved (raise or lower the points, or allow lowerTerrain).")
+                       : TEXT("The splines cross none of the landscape."));
+        return Moved > 0;
     }
 #endif
     const FLandscapeLayer *Layer = McpFindLandscapeSplinesLayer(Landscape);

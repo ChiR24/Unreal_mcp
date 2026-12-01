@@ -1,12 +1,13 @@
 // control_editor explore_level, the rounds (see McpExplore.h). A round chooses a cell of the archive (the one the caller
 // asked for, else by visits: 1/sqrt(chosen + 1)), walks the pawn back to it along the nav mesh (teleporting when no full
-// path exists or the walk takes too long), then explores for RoundFrames frames with sticky random moves. Every cell the
+// path exists or the walk takes too long), then explores for RoundSeconds of game time with sticky random moves. Every cell the
 // pawn enters for the first time is kept with the moves since the round began.
 #include "Domains/Play/McpExplore.h"
 
 #include "AIController.h"
 #include "Blueprint/AIBlueprintHelperLibrary.h"
 #include "Domains/Debug/Contracts/McpContracts.h"
+#include "Domains/Inspect/Look/McpLook.h"
 #include "Domains/Navigation/McpNavPath.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
@@ -18,9 +19,11 @@ namespace McpExplore
 {
 namespace ExploreRunParts
 {
-constexpr int32 RoundFrames = 120;       // frames explored from a cell: 2 s at 60 fps
+// Rounds and moves are measured in game time, not frames: counted in frames, a round lasted 2 s at 60 fps but 1 s in an
+// editor running at 120, and the walker on a 4 m platform never reached its edge.
+constexpr double RoundSeconds = 2.0;     // game time explored from a cell
 constexpr double ReturnSeconds = 8.0;    // a walk back that takes longer ends in a teleport
-constexpr int32 RepeatOutOf = 20;        // sticky moves: a new one 1 time in 20, the last repeated with p = 0.95
+constexpr double RepeatPerTick = 0.95;   // sticky moves: the last repeated with p = 0.95 per 1/60 s, else a new one
 constexpr int32 JumpOutOf = 5;           // a new move jumps 1 time in 5
 constexpr int32 FlagEvery = 10;          // frames between evaluations of the tracked flags
 constexpr double FindingBelowKillZ = 100.0;
@@ -94,7 +97,7 @@ int32 Choose(FSession& S)
 void BeginExplore(FSession& S)
 {
     S.Stage = EStage::Explore;
-    S.ExploreLeft = RoundFrames;
+    S.ExploreLeft = RoundSeconds, S.ExploreFrames = 0;
     S.Trail.Reset();
     S.Move = FMove();
 }
@@ -212,7 +215,9 @@ bool Step(FSession& S, UWorld* World, double Until, FString& OutStop)
         return true;
     }
     // Explore: the last move again with p = 0.95, else a new one (a jump 1 time in 5).
-    if (--S.ExploreLeft <= 0)
+    const double Delta = FMath::Max<double>(World->GetDeltaSeconds(), 0.0);
+    const int32 Frame = S.ExploreFrames++;
+    if ((S.ExploreLeft -= Delta) <= 0.0)
     {
         FCell& From = S.Cells[S.From];
         if (From.Chosen >= 3 && From.Leads == 0)
@@ -231,7 +236,8 @@ bool Step(FSession& S, UWorld* World, double Until, FString& OutStop)
         S.Stage = EStage::Choose;
         return true;
     }
-    if (S.Trail.Num() == 0 || Next(S) % RepeatOutOf == 0)
+    // A new move with the chance that the last one would have ended over this frame's game time (60 ticks a second).
+    if (S.Trail.Num() == 0 || Next(S) / 4294967296.0 < 1.0 - FMath::Pow(RepeatPerTick, Delta * 60.0))
     {
         S.Move.Dir = static_cast<uint8>(Next(S) % 9);
         S.Move.bJump = Next(S) % JumpOutOf == 0;
@@ -244,6 +250,8 @@ bool Step(FSession& S, UWorld* World, double Until, FString& OutStop)
     }
     ++S.Trail.Last().Frames;
     Pawn->AddMovementInput(DirOf(S.Move.Dir), 1.0f);
+    // The next frame may judge the flags: it captures the sky their looks are lit by.
+    McpLook::RequestFrameSky(S.bLooks && (S.bFlagsDue || (Frame + 1) % FlagEvery == 0));
     // Cells are places the pawn can stand: a fall filed every band it passed through, and rounds began in mid-air.
     const UPawnMovementComponent* Movement = Pawn->GetMovementComponent();
     if (Movement && Movement->IsFalling())
@@ -251,9 +259,10 @@ bool Step(FSession& S, UWorld* World, double Until, FString& OutStop)
         return true;
     }
     // The cell it stands in: the tracked flags are judged every FlagEvery frames, the last ones standing between.
-    if (S.ExploreLeft % FlagEvery == 0)
+    if (S.bFlagsDue || Frame % FlagEvery == 0)
     {
-        S.LastFlags = FlagsNow(S, World);
+        S.bFlagsDue = S.bLooks && !McpLook::LookFrameReady();
+        S.LastFlags = S.bFlagsDue ? S.LastFlags : FlagsNow(S, World);
     }
     // Banded by the feet, which rest just above the floor: the origin of a pawn on a floor at z 10 hovered at about 100,
     // a band edge, and one spot was filed twice.

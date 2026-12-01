@@ -47,11 +47,11 @@ inline TArray<AInstancedFoliageActor*> AllFoliageActors(UWorld* World)
 
 // The foliage type at InOutPath or, for a StaticMesh path, the /Game/Foliage/Auto_<mesh> type made from it (made
 // once, then reused). Replies ASSET_NOT_FOUND and returns null when neither loads; InOutPath becomes the type's path.
-UFoliageType* ResolveFoliageTypeOrMesh(UEngineWireSubsystem& Bridge, const FString& RequestId,
+ENGINEWIRE_API UFoliageType* ResolveFoliageTypeOrMesh(UEngineWireSubsystem& Bridge, const FString& RequestId,
                                        TSharedPtr<FMcpBridgeWebSocket> Socket, FString& InOutPath);
 
 // The editor world's foliage actor, created when missing; replies and returns null without one.
-AInstancedFoliageActor* RequireFoliageActor(UEngineWireSubsystem& Bridge, const FString& RequestId,
+ENGINEWIRE_API AInstancedFoliageActor* RequireFoliageActor(UEngineWireSubsystem& Bridge, const FString& RequestId,
                                             TSharedPtr<FMcpBridgeWebSocket> Socket);
 
 // Adds Instance of Type to IFA, registering the type on the actor first when it does not carry it yet.

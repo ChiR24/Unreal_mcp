@@ -26,11 +26,19 @@ FMulticastDelegateProperty* FindBehaviourDispatcher(UBlueprint* Blueprint, const
 /** BindEvent, AddDelegate or K2Node_AddDelegate. */
 bool IsBindEventKind(const FString& NodeType);
 
+/** CreateDelegate, CreateEvent or K2Node_CreateDelegate: a Create Event node for memberName, a function or custom
+ *  event of this Blueprint (McpBPBehaviourDelegateNodes.cpp). Wire "$id.OutputDelegate" to a delegate input. */
+bool IsCreateDelegateKind(const FString& NodeType);
+bool CreateDelegateNode(FActionContext& Context, float X, float Y);
+FString PrecheckCreateDelegate(const FActionContext& Context, const FString& Member, const FString& MemberClass, const FString& PinName,
+                               const TSet<FName>& Declared, FString& OutCode);
+
 /** The BindEvent kind (McpBPBehaviourBindNodes.cpp); answers the call itself. */
 bool CreateBindEventNode(FActionContext& Context, float X, float Y);
 
 /** build_graph pre-check for those kinds: empty when the step resolves, else why, with
- *  OutCode set. Declared holds the names earlier steps of the batch declare. */
+ *  OutCode set. Declared holds the names earlier steps of the batch declare; PinName is a CreateDelegate step's. */
 FString PrecheckBehaviourNode(const FActionContext& Context, const FString& NodeType, const FString& Member,
-                              const FString& MemberClass, const TSet<FName>& Declared, FString& OutCode);
+                              const FString& MemberClass, const TSet<FName>& Declared, FString& OutCode,
+                              const FString& PinName = FString());
 } // namespace McpBlueprintGraphHandlers

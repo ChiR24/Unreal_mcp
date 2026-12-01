@@ -50,12 +50,68 @@ bool HandleCreatePlane(UEngineWireSubsystem* Self, const FString& RequestId,
         nullptr
     );
 
+    // fitTexture: UVs run 0-1 along both sides, so one texture covers the face exactly (a sign, poster or screen).
+    // By default the rectangle's UVs keep its aspect (square texels for a tiling material): the shorter side spans
+    // less than the whole texture.
+    const bool bFitTexture = GetJsonBoolField(Payload, TEXT("fitTexture"), false);
+    if (bFitTexture)
+    {
+        DynMesh->EditMesh([](FDynamicMesh3& Mesh)
+        {
+            UE::Geometry::FDynamicMeshUVOverlay* UVs = Mesh.HasAttributes() ? Mesh.Attributes()->PrimaryUV() : nullptr;
+            if (!UVs || UVs->ElementCount() == 0) return;
+            FVector2f Min(TNumericLimits<float>::Max()), Max(TNumericLimits<float>::Lowest());
+            for (const int32 E : UVs->ElementIndicesItr()) { Min = FVector2f::Min(Min, UVs->GetElement(E)); Max = FVector2f::Max(Max, UVs->GetElement(E)); }
+            const FVector2f Span(FMath::Max(Max.X - Min.X, KINDA_SMALL_NUMBER), FMath::Max(Max.Y - Min.Y, KINDA_SMALL_NUMBER));
+            for (const int32 E : UVs->ElementIndicesItr()) { UVs->SetElement(E, (UVs->GetElement(E) - Min) / Span); }
+        }, EDynamicMeshChangeType::AttributeEdit, EDynamicMeshAttributeChangeFlags::UVs);
+    }
+
+    // facing: stand the plane up with its front (the drawn side) toward this direction and its texture upright
+    // (the top edge up, read left to right from the front), in place of rotation. A floor or ceiling facing straight
+    // up or down keeps the texture's top toward +X.
+    TSharedPtr<FJsonObject> SpawnPayload = Payload;
+    const TSharedPtr<FJsonObject>* FacingObj = nullptr;
+    if (Payload->TryGetObjectField(TEXT("facing"), FacingObj) && FacingObj && FacingObj->IsValid())
+    {
+        const FVector Normal = ExtractVectorField(Payload, TEXT("facing"), FVector::ZeroVector).GetSafeNormal();
+        if (Normal.IsNearlyZero())
+        {
+            DynMesh->MarkAsGarbage();
+            Self->SendAutomationError(Socket, RequestId, TEXT("facing must be a direction {x, y, z} that is not zero."), TEXT("INVALID_ARGUMENT"));
+            return true;
+        }
+        FVector Down = -FVector::UpVector - FVector::DotProduct(-FVector::UpVector, Normal) * Normal;
+        if (Down.SizeSquared() < 1e-6) Down = -FVector::ForwardVector - FVector::DotProduct(-FVector::ForwardVector, Normal) * Normal;
+        Down.Normalize();
+        // Local +Y is the texture's down (V grows down the image), local +Z the front; X = Y x Z keeps the frame proper.
+        const FVector Across = FVector::CrossProduct(Down, Normal);
+        const FRotator Facing = FMatrix(Across, Down, Normal, FVector::ZeroVector).Rotator();
+        SpawnPayload = MakeShared<FJsonObject>(*Payload);
+        TSharedPtr<FJsonObject> Rot = MakeShared<FJsonObject>();
+        Rot->SetNumberField(TEXT("pitch"), Facing.Pitch);
+        Rot->SetNumberField(TEXT("yaw"), Facing.Yaw);
+        Rot->SetNumberField(TEXT("roll"), Facing.Roll);
+        SpawnPayload->SetObjectField(TEXT("rotation"), Rot);
+    }
+
     TSharedPtr<FJsonObject> Result;
-    AActor* NewActor = SpawnPrimitiveOrReply(Self, RequestId, Socket, Payload, TEXT("GeneratedPlane"), DynMesh, Result);
+    AActor* NewActor = SpawnPrimitiveOrReply(Self, RequestId, Socket, SpawnPayload, TEXT("GeneratedPlane"), DynMesh, Result);
     if (!NewActor)
     {
         return true;
     }
+    if (SpawnPayload != Payload)
+    {
+        const FRotator Applied = NewActor->GetActorRotation();
+        TSharedPtr<FJsonObject> Rot = MakeShared<FJsonObject>();
+        Rot->SetNumberField(TEXT("pitch"), Applied.Pitch);
+        Rot->SetNumberField(TEXT("yaw"), Applied.Yaw);
+        Rot->SetNumberField(TEXT("roll"), Applied.Roll);
+        Result->SetObjectField(TEXT("rotation"), Rot);
+        Result->SetArrayField(TEXT("facing"), McpHandlerUtils::RoundedVectorToJsonArray(NewActor->GetActorUpVector(), 1000.0));
+    }
+    Result->SetBoolField(TEXT("fitTexture"), bFitTexture);
     Result->SetNumberField(TEXT("width"), Width);
     Result->SetNumberField(TEXT("depth"), Height);
     Result->SetNumberField(TEXT("widthSegments"), WidthSubdivisions);

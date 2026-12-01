@@ -26,14 +26,17 @@ const SEQUENCE_PATH = `${TEST_FOLDER}/${SEQUENCE_NAME}`;
 const JOB_NAME = `MRQ_Job_${ts}`;
 const JOB_NAME_2 = `MRQ_JobB_${ts}`;
 const MAP_PATH = '/Game/Maps/MCPMovieRenderMap';
-const OUT_DIR = '/tmp/mcp_mrq_output';
+// Render output is confined to the project's Saved folder.
+const OUT_DIR = '{project_dir}/Saved/MCPTest/MovieRender';
 const MAT_PATH = '/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial';
 const EXECUTOR_CLASS = '/Script/MovieRenderPipelineCore.MoviePipelineInProcessExecutor';
+const PIE_EXECUTOR_CLASS = '/Script/MovieRenderPipelineEditor.MoviePipelinePIEExecutor';
 const BURN_IN_CLASS = '/MovieRenderPipeline/Blueprints/DefaultBurnIn.DefaultBurnIn_C';
 
 const testCases = [
   // === SETUP (realistic dependencies) ===
   { scenario: 'MRQ Setup: create test folder', toolName: 'manage_asset', arguments: { action: 'create_folder', path: TEST_FOLDER }, expected: 'success|already exists' },
+  { scenario: 'MRQ Setup: create the map the jobs render', toolName: 'manage_level_structure', arguments: { action: 'create_level', levelName: 'MCPMovieRenderMap', levelPath: 'Game/Maps', bCreateWorldPartition: false, loadAfterCreate: false, save: true }, expected: 'success|already exists' },
   { scenario: 'MRQ Setup: create Level Sequence for render job', toolName: 'manage_sequence', arguments: { action: 'create', name: SEQUENCE_NAME, path: TEST_FOLDER_ALIAS }, expected: 'success|already exists' },
 
   // === create_render_job ===
@@ -43,13 +46,15 @@ const testCases = [
   { scenario: 'MRQ: create_render_job with width and height', toolName: 'manage_sequence', arguments: { action: 'create_render_job', sequencePath: SEQUENCE_PATH, renderJobName: `${JOB_NAME}_Size`, width: 640, height: 360 }, expected: 'success' },
 
   // === configure_output_settings ===
-  { scenario: 'MRQ: configure_output_settings', toolName: 'manage_sequence', arguments: { action: 'configure_output_settings', renderJobName: JOB_NAME, outputDirectory: OUT_DIR, fileNameFormat: 'Frame_{frame}' }, expected: 'success' },
+  { scenario: 'MRQ: configure_output_settings', toolName: 'manage_sequence', arguments: { action: 'configure_output_settings', renderJobName: JOB_NAME, outputDirectory: OUT_DIR, fileNameFormat: 'Frame_{frame_number}' }, expected: 'success' },
   { scenario: 'MRQ: configure_output_settings optional', toolName: 'manage_sequence', arguments: { action: 'configure_output_settings', renderJobName: JOB_NAME, width: 1920, height: 1080, settings: { handleFrameCount: 4, zeroPadFrameNumbers: 5 } }, expected: 'success' },
   { scenario: 'MRQ: configure_output_settings audio on', toolName: 'manage_sequence', arguments: { action: 'configure_output_settings', renderJobName: JOB_NAME, audioOutput: true }, expected: 'success', assertions: [{ path: 'structuredContent.result.audioOutput', equals: true, label: 'the job now writes a .wav' }] },
   { scenario: 'MRQ: configure_output_settings plays the level game mode', toolName: 'manage_sequence', arguments: { action: 'configure_output_settings', renderJobName: JOB_NAME, gameModeOverride: 'level' }, expected: 'success', assertions: [{ path: 'structuredContent.result.gameModeOverride', equals: 'level', label: 'gameplay renders with the level\'s own pawn and HUD' }] },
   { scenario: 'MRQ: configure_output_settings refuses a non-game-mode class', toolName: 'manage_sequence', arguments: { action: 'configure_output_settings', renderJobName: JOB_NAME, gameModeOverride: '/Script/Engine.StaticMeshActor' }, expected: 'error|INVALID_GAME_MODE' },
   { scenario: 'MRQ: configure_output_settings audio off', toolName: 'manage_sequence', arguments: { action: 'configure_output_settings', renderJobName: JOB_NAME, audioOutput: false }, expected: 'success', assertions: [{ path: 'structuredContent.result.audioOutput', equals: undefined, label: 'and false takes it off again' }] },
 
+  { scenario: 'MRQ: configure_output_settings writes jpg frames', toolName: 'manage_sequence', arguments: { action: 'configure_output_settings', renderJobName: JOB_NAME, outputFormat: 'jpg' }, expected: 'success', assertions: [{ path: 'structuredContent.result.outputFormats', length: 1, label: 'one frame output' }, { path: 'structuredContent.result.outputFormats.0', equals: 'MoviePipelineImageSequenceOutput_JPG', label: 'jpg replaced the png output' }] },
+  { scenario: 'MRQ: configure_output_settings back to png frames', toolName: 'manage_sequence', arguments: { action: 'configure_output_settings', renderJobName: JOB_NAME, outputFormat: 'png' }, expected: 'success', assertions: [{ path: 'structuredContent.result.outputFormats', length: 1, label: 'one frame output again' }, { path: 'structuredContent.result.outputFormats.0', equals: 'MoviePipelineImageSequenceOutput_PNG', label: 'png is back' }] },
   // === add_render_pass ===
   { scenario: 'MRQ: add_render_pass', toolName: 'manage_sequence', arguments: { action: 'add_render_pass', renderJobName: JOB_NAME, renderPass: 'DeferredRendering' }, expected: 'success' },
   { scenario: 'MRQ: add_render_pass optional', toolName: 'manage_sequence', arguments: { action: 'add_render_pass', renderJobName: JOB_NAME, renderPasses: ['DeferredRendering', 'FinalImage'], materialPath: MAT_PATH, includeTranslucentObjects: true }, expected: 'success' },
@@ -67,7 +72,8 @@ const testCases = [
 
   // === configure_console_variables ===
   { scenario: 'MRQ: configure_console_variables', toolName: 'manage_sequence', arguments: { action: 'configure_console_variables', renderJobName: JOB_NAME, consoleVariables: { r: { MotionBlurQuality: 2 } } }, expected: 'success' },
-  { scenario: 'MRQ: configure_console_variables optional', toolName: 'manage_sequence', arguments: { action: 'configure_console_variables', renderJobName: JOB_NAME, consoleVariables: { r: { AmbientOcclusionLevels: 1, Shadow: { Quality: 3 } }, sg: { PostProcessQuality: 2 } } }, expected: 'success' },
+  { scenario: 'MRQ: configure_console_variables optional', toolName: 'manage_sequence', arguments: { action: 'configure_console_variables', renderJobName: JOB_NAME, consoleVariables: { r: { MotionBlurQuality: 3, DepthOfFieldQuality: 2 } } }, expected: 'success' },
+  { scenario: 'MRQ: configure_console_variables refuses one off the allowlist', toolName: 'manage_sequence', arguments: { action: 'configure_console_variables', renderJobName: JOB_NAME, consoleVariables: { r: { Shadow: { Quality: 3 } } } }, expected: 'error|MRQ_CONSOLE_VARIABLE_NOT_ALLOWED' },
 
   // === configure_burn_ins ===
   { scenario: 'MRQ: configure_burn_ins', toolName: 'manage_sequence', arguments: { action: 'configure_burn_ins', renderJobName: JOB_NAME, burnIn: { enabled: true } }, expected: 'success' },
@@ -78,8 +84,9 @@ const testCases = [
   { scenario: 'MRQ: queue_render optional', toolName: 'manage_sequence', arguments: { action: 'queue_render', renderJobName: JOB_NAME, renderJobId: `mcp.renderJobId=${JOB_NAME}`, onlyJob: true, useCurrentLevel: true }, expected: 'success' },
 
   // === start_render ===
-  { scenario: 'MRQ: start_render', toolName: 'manage_sequence', arguments: { action: 'start_render', renderJobName: JOB_NAME }, expected: 'success' },
-  { scenario: 'MRQ: start_render optional', toolName: 'manage_sequence', arguments: { action: 'start_render', renderJobName: JOB_NAME, jobId: `mcp.renderJobId=${JOB_NAME}`, executorClass: EXECUTOR_CLASS, useCurrentLevel: false, onlyJob: true, renderTimeoutMs: 55000 }, expected: 'success', timeoutMs: 60000 },
+  { scenario: 'MRQ: start_render', toolName: 'manage_sequence', arguments: { action: 'start_render', renderJobName: `${JOB_NAME}_Out`, onlyJob: true }, expected: 'success|NO_RENDERER', timeoutMs: 900000 },
+  { scenario: 'MRQ: start_render optional', toolName: 'manage_sequence', arguments: { action: 'start_render', renderJobName: `${JOB_NAME}_Out`, jobId: `mcp.renderJobId=${JOB_NAME}_Out`, executorClass: PIE_EXECUTOR_CLASS, useCurrentLevel: false, onlyJob: true, renderTimeoutMs: 600000 }, expected: 'success|NO_RENDERER', timeoutMs: 900000 },
+  { scenario: 'MRQ: start_render refuses the in-process executor in the editor', toolName: 'manage_sequence', arguments: { action: 'start_render', renderJobName: `${JOB_NAME}_Out`, executorClass: EXECUTOR_CLASS, onlyJob: true }, expected: 'error|MRQ_EXECUTOR_NEEDS_GAME|NO_RENDERER' },
 
   // === remove_render_job ===
   { scenario: 'MRQ: remove_render_job by name', toolName: 'manage_sequence', arguments: { action: 'remove_render_job', renderJobName: `${JOB_NAME}_Size` }, expected: 'success', assertions: [{ path: 'structuredContent.result.removedCount', equals: 1, label: 'the named job leaves the queue' }] },
@@ -91,4 +98,6 @@ const testCases = [
   { scenario: 'MRQ Cleanup: delete test folder', toolName: 'manage_asset', arguments: { action: 'delete', path: TEST_FOLDER, force: true }, expected: 'success|not found' },
 ];
 
-runToolTests('manage-sequence-movie-render', testCases);
+// The allowlisted burn-in is MRQ's own DefaultBurnIn Blueprint, plugin content an engine install can leave out: there
+// configure_burn_ins with it is refused BURN_IN_CONTENT_MISSING and the case is skipped.
+runToolTests('manage-sequence-movie-render', testCases, { absentOn: ['BURN_IN_CONTENT_MISSING'] });

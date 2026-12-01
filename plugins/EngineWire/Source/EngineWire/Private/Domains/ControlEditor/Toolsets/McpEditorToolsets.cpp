@@ -4,6 +4,7 @@
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/Reflection/McpReflectedInvoke.h"
+#include "McpEpicMcpProvider.h"
 
 #include "Dom/JsonValue.h"
 #include "Serialization/JsonReader.h"
@@ -74,6 +75,12 @@ EToolClass ClassifyTool(const FString& FullToolName, const TSharedPtr<FJsonObjec
     // ConfigSettingsToolset reads and writes any settings section, this plugin's own included: its capability token
     // and its token and loopback switches. Project settings go through system_control, which refuses that section.
     if (Lower.StartsWith(TEXT("configsettingstoolset.")))
+    {
+        return EToolClass::Blocked;
+    }
+    // EngineWire's own toolset (EngineWireEpicMcp registers it for Epic's server) runs its calls back through this
+    // plugin's /mcp under its profile's token: called from here it would trade the caller's scopes for that profile's.
+    if (Toolset.Equals(IMcpEpicMcpProvider::ToolsetName(), ESearchCase::IgnoreCase))
     {
         return EToolClass::Blocked;
     }
@@ -161,6 +168,10 @@ TSharedPtr<FJsonObject> FindTool(const TArray<TSharedPtr<FJsonValue>>& Toolsets,
 bool HandleListToolsets(UEngineWireSubsystem* Self, const FString& RequestId,
                         const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
+    if (RefuseWhileOff(Self, RequestId, Socket))
+    {
+        return true;
+    }
     TArray<TSharedPtr<FJsonValue>> Toolsets;
     FString Error;
     if (!ReadToolsets(Toolsets, Error))

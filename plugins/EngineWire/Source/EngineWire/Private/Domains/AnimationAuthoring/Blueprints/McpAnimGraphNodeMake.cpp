@@ -1,40 +1,36 @@
 #include "Domains/AnimationAuthoring/McpAnimSupport.h"
 
 #include "AnimGraphNode_SequencePlayer.h"
+#include "Kismet2/Kismet2NameValidators.h"
 
 // The Anim Blueprint graph nodes more than one action makes: a state machine with its inner graph (add_state_machine,
 // and create_state_machine in the animation tool) and a sequence player (set_state_animation, create_blend_tree).
 namespace McpAnimationAuthoring
 {
-UAnimGraphNode_StateMachine* CreateStateMachineNode(UAnimBlueprint* AnimBP, UEdGraph& AnimGraph, const FString& Name,
-                                                    int32 X, int32 Y, FString& OutError, FString& OutCode)
+UAnimGraphNode_StateMachine* CreateStateMachineNode(UEdGraph& AnimGraph, const FString& Name, int32 X, int32 Y,
+                                                    FString& OutError, FString& OutCode)
 {
     FGraphNodeCreator<UAnimGraphNode_StateMachine> NodeCreator(AnimGraph);
     UAnimGraphNode_StateMachine* SMNode = NodeCreator.CreateNode();
     SMNode->NodePosX = X;
     SMNode->NodePosY = Y;
+    // Finalize runs PostPlacedNewNode, which makes the machine's inner graph (named "New State Machine", with
+    // its entry node) and lists it under the AnimGraph's sub-graphs, as placing the node in the editor does.
+    // Making a second graph here and pointing the node at it left that one orphaned: states added to it never
+    // compiled or reached disk, and the graph the Blueprint lists stayed empty under the default name.
     NodeCreator.Finalize();
-
-    UAnimationStateMachineGraph* InnerGraph = Cast<UAnimationStateMachineGraph>(FBlueprintEditorUtils::CreateNewGraph(
-        AnimBP, FName(*Name), UAnimationStateMachineGraph::StaticClass(), UAnimationStateMachineSchema::StaticClass()));
+    UAnimationStateMachineGraph* InnerGraph = SMNode->EditorStateMachineGraph;
     if (!InnerGraph)
     {
-        OutError = TEXT("Failed to create animation state machine graph");
+        OutError = TEXT("The state machine node made no inner graph");
         OutCode = TEXT("CREATE_GRAPH_FAILED");
         return nullptr;
     }
-    SMNode->EditorStateMachineGraph = InnerGraph;
-    InnerGraph->OwnerAnimGraphNode = SMNode;
-
-    // The entry node every state machine needs.
-    const UAnimationStateMachineSchema* Schema = Cast<UAnimationStateMachineSchema>(InnerGraph->GetSchema());
-    if (!Schema)
+    if (!Name.IsEmpty())
     {
-        OutError = TEXT("Animation state machine graph has an invalid schema");
-        OutCode = TEXT("INVALID_SCHEMA");
-        return nullptr;
+        TSharedPtr<INameValidatorInterface> Validator = FNameValidatorFactory::MakeValidator(SMNode);
+        FBlueprintEditorUtils::RenameGraphWithSuggestion(InnerGraph, Validator, Name);
     }
-    Schema->CreateDefaultNodesForGraph(*InnerGraph);
     return SMNode;
 }
 

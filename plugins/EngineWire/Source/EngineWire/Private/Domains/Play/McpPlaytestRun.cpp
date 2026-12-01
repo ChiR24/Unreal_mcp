@@ -5,7 +5,7 @@
 #include "Domains/Log/McpScriptErrors.h"
 #include "Editor.h"
 #include "Engine/World.h"
-#include "Foundation/Solvers/McpPratt.h"
+#include "Foundation/Solvers/Pratt/McpPratt.h"
 #include "GameFramework/Pawn.h"
 
 namespace McpPlaytest
@@ -15,6 +15,34 @@ namespace PlaytestRunParts
 constexpr int32 MaxTimeline = 50;
 constexpr double ProgressCm = 10.0;  // nearer by less than this is no progress
 constexpr double ReachHeight = 250.0; // the goal counts within this height too (a pawn's half height and a step)
+
+// The way left to the goal along Route from the point of it nearest Here, looked for from the segment the pawn is on.
+double WayLeft(FRun& Run, const FVector& Here)
+{
+    if (Run.Route.Num() < 2)
+    {
+        return FVector::Dist2D(Here, Run.Goal);
+    }
+    double Nearest = TNumericLimits<double>::Max();
+    double Left = 0.0;
+    double After = 0.0; // the length of the route past segment Index
+    int32 On = Run.RouteAt;
+    for (int32 Index = Run.Route.Num() - 2; Index >= Run.RouteAt; --Index)
+    {
+        const FVector A(Run.Route[Index].X, Run.Route[Index].Y, 0.0), B(Run.Route[Index + 1].X, Run.Route[Index + 1].Y, 0.0);
+        const FVector OnIt = FMath::ClosestPointOnSegment(FVector(Here.X, Here.Y, 0.0), A, B);
+        const double Off = FVector::Dist(OnIt, FVector(Here.X, Here.Y, 0.0));
+        if (Off <= Nearest)
+        {
+            Nearest = Off;
+            Left = FVector::Dist(OnIt, B) + After;
+            On = Index;
+        }
+        After += FVector::Dist(A, B);
+    }
+    Run.RouteAt = On;
+    return Left + FVector::Dist2D(Run.Route.Last(), Run.Goal);
+}
 } // namespace PlaytestRunParts
 
 FString Advance(FRun& Run)
@@ -57,9 +85,11 @@ FString Advance(FRun& Run)
     {
         return TEXT("fell");
     }
-    if (Distance < Run.BestDistance - ProgressCm)
+    Run.BestDistance = FMath::Min(Run.BestDistance, Distance);
+    const double Left = WayLeft(Run, Here);
+    if (Left < Run.BestLeft - ProgressCm)
     {
-        Run.BestDistance = Distance;
+        Run.BestLeft = Left;
         Run.LastProgressGame = Now;
     }
     else if (Now - Run.LastProgressGame > Run.StuckSeconds)

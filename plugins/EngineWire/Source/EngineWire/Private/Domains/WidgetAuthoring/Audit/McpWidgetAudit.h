@@ -4,12 +4,13 @@
 
 class FJsonValue;
 class UUserWidget;
+class UWidgetBlueprint;
 
 // manage_blueprint audit_widget: a Widget Blueprint laid out offscreen at several screen sizes (the preview's draw) and
 // checked the way a UI reviewer would: what leaves the screen or the safe area, text cut off by its box, widgets on top
 // of each other, buttons too small to touch, text that does not stand out from what is behind it, and edges that
-// almost line up. Reads only. Collecting is McpWidgetAuditCollect.cpp, the checks McpWidgetAuditChecks.cpp and
-// McpWidgetAuditContrast.cpp.
+// almost line up. Reads only. Collecting is McpWidgetAuditCollect.cpp; the checks are rule set widget, fed and
+// rendered by McpWidgetAuditChecks.cpp, McpWidgetAuditContrast.cpp and McpWidgetAuditViewModel.cpp.
 namespace McpWidgetAudit
 {
 enum class EKind : uint8
@@ -37,11 +38,16 @@ struct FItem
     bool bBold = false;
     bool bColorSet = false; // Color is the text's own (not inherited from its parent)
     FLinearColor Color = FLinearColor::White;
+    bool bFocusable = false; // takes keyboard and gamepad focus (and is enabled)
+    // Navigation per direction (left, right, up, down): escape (empty), explicit, wrap, stop or custom, and for explicit
+    // the name of the widget it goes to.
+    FString Nav[4];
+    FString NavTo[4];
 };
 
 struct FFinding
 {
-    FString Kind; // off_screen, clipped_text, overlap, unsafe, small_target, low_contrast, misaligned
+    FString Kind; // off_screen, clipped_text, overlap, unsafe, small_target, low_contrast, misaligned, unreachable_focus, focus_trap, mvvm_*
     int32 Severity = 0;
     FString Widget;
     FString Other;
@@ -60,11 +66,22 @@ struct FOptions
  *  name of the top widget of each part that was not drawn (hidden, collapsed or fully transparent). */
 TArray<FItem> Collect(UUserWidget& Widget, TArray<FString>* OutHidden = nullptr);
 
-/** Layout findings for Items on a screen of Size pixels. */
-void CheckLayout(const TArray<FItem>& Items, FIntPoint Size, const FOptions& Options, TArray<FFinding>& Out);
+/** Layout and contrast findings for Items on a screen of Size pixels, judged by rule set widget (Resources/Rules/
+ *  widget.dl): off_screen, clipped_text, unsafe, small_target, overlap, misaligned, and low_contrast for each text
+ *  against the pixels around it (Pixels raw, alpha 0 where nothing drew; none: contrast is not checked). False with
+ *  OutError when the rule set did not load or refused a fact. */
+bool CheckScreen(const TArray<FItem>& Items, const TArray<FColor>& Pixels, FIntPoint Size, const FOptions& Options, TArray<FFinding>& Out,
+                 FString* OutError = nullptr);
 
-/** low_contrast findings: each text against the pixels around it (Pixels raw, alpha 0 where nothing drew). */
-void CheckContrast(const TArray<FItem>& Items, const TArray<FColor>& Pixels, FIntPoint Size, TArray<FFinding>& Out);
+/** unreachable_focus and focus_trap findings (McpWidgetAuditFocus.cpp): gamepad and arrow-key navigation from the first
+ *  focusable widget, searched with McpModelCheck. False when a custom navigation rule leaves it unmodelled, or the model
+ *  checker's rule set did not load. */
+bool CheckFocus(const TArray<FItem>& Items, FIntPoint Size, TArray<FFinding>& Out);
+
+// McpWidgetAuditViewModel.cpp: the Widget Blueprint's MVVM bindings (mvvm_broken_path, mvvm_type_mismatch,
+// mvvm_not_notifying, mvvm_disabled_binding, mvvm_unused_viewmodel), judged by rule set widget; false when it has no
+// view, or with OutError when the rule set did not load.
+bool CheckViewModels(UWidgetBlueprint& Widget, TArray<FFinding>& Out, FString* OutError = nullptr);
 
 /** WCAG 2.x contrast ratio of two sRGB colours, 1 to 21. */
 double ContrastRatio(const FColor& A, const FColor& B);

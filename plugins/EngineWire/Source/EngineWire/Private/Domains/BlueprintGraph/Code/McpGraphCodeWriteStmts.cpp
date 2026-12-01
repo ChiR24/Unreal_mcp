@@ -175,6 +175,7 @@ bool FTranspiler::Bind(const FSExpr& Statement, FBindings& Bindings, FFlow& Flow
         return Node != nullptr;
     }
     UEdGraphPin* Out = nullptr;
+    BoundValue = &Value;
     if (!Expr(Value, Bindings, Flow, Out))
     {
         return false;

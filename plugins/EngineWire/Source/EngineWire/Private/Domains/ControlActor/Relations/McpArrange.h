@@ -38,10 +38,10 @@ struct FGoal
 };
 
 /** The body's footprint as it stands. */
-McpBoxSat::FFootprint Footprint(const FBody& Body);
+ENGINEWIRE_API McpBoxSat::FFootprint Footprint(const FBody& Body);
 
 /** Its bottom and top. */
-FVector2D Heights(const FBody& Body);
+ENGINEWIRE_API FVector2D Heights(const FBody& Body);
 
 /** How far a goal misses at the bodies' poses, squared, in square metres (radians squared for a turn): 0 when it holds.
  *  With bMargins, what stands on a support also keeps off its edges where the top has room. */
@@ -85,5 +85,5 @@ struct FSolve
 
 /** Moves the movers until the goals hold as nearly as they can without overlaps: annealed for at most Steps or
  *  DeadlineSeconds, the best poses kept, then contacts snapped. Deterministic for a seed. */
-FSolve Solve(TArray<FBody>& Bodies, const TArray<FGoal>& Goals, int32 Seed, int32 Steps, double DeadlineSeconds);
+ENGINEWIRE_API FSolve Solve(TArray<FBody>& Bodies, const TArray<FGoal>& Goals, int32 Seed, int32 Steps, double DeadlineSeconds);
 } // namespace McpArrange

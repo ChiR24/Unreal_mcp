@@ -10,9 +10,10 @@ namespace McpTerrainErosion
 {
 namespace
 {
-// Douglas-Peucker on the plan, without recursion (a river can run thousands of cells): the points that stand more than
-// Tolerance cells off the line between their kept neighbours.
-TArray<int32> RiverKeep(const TArray<FVector>& Points, double Tolerance)
+// Douglas-Peucker without recursion (a river can run thousands of cells): the points that stand more than Tolerance cells
+// off the line between their kept neighbours in plan, or, with VerticalCm above 0, more than Tolerance x VerticalCm off
+// the height that line gives them there (so a water surface drawn through the kept points stays on the course's).
+TArray<int32> RiverKeep(const TArray<FVector>& Points, double Tolerance, double VerticalCm)
 {
     TArray<bool> Keep;
     Keep.Init(false, Points.Num());
@@ -27,7 +28,15 @@ TArray<int32> RiverKeep(const TArray<FVector>& Points, double Tolerance)
         int32 At = INDEX_NONE;
         for (int32 Index = Span.Key + 1; Index < Span.Value; ++Index)
         {
-            const double Off = FMath::Abs(FVector2D::CrossProduct(B - A, FVector2D(Points[Index]) - A)) / Length;
+            const FVector2D P(Points[Index]);
+            double Off = FMath::Abs(FVector2D::CrossProduct(B - A, P - A)) / Length;
+            if (VerticalCm > 0.0)
+            {
+                // Measured in tolerances, so a point too high or low counts like one too far aside.
+                const double T = FMath::Clamp(FVector2D::DotProduct(P - A, B - A) / (Length * Length), 0.0, 1.0);
+                const double Z = FMath::Lerp(Points[Span.Key].Z, Points[Span.Value].Z, T);
+                Off = FMath::Max(Off, FMath::Abs(Points[Index].Z - Z) / VerticalCm);
+            }
             if (Off > Worst)
             {
                 Worst = Off;
@@ -53,7 +62,7 @@ TArray<int32> RiverKeep(const TArray<FVector>& Points, double Tolerance)
 }
 } // namespace
 
-TArray<FRiver> Rivers(const FGrid& Grid, const FFlow& Flow, double AreaCm2, int32 Max)
+TArray<FRiver> Rivers(const FGrid& Grid, const FFlow& Flow, double AreaCm2, int32 Max, double VerticalCm)
 {
     struct FRun
     {
@@ -133,7 +142,7 @@ TArray<FRiver> Rivers(const FGrid& Grid, const FFlow& Flow, double AreaCm2, int3
         double Tolerance = 1.0;
         do
         {
-            Kept = RiverKeep(Points, Tolerance);
+            Kept = RiverKeep(Points, Tolerance, VerticalCm);
             Tolerance *= 2.0;
         } while (Kept.Num() > 64);
         for (const int32 Index : Kept)

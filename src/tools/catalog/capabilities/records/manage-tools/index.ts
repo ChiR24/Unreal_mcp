@@ -274,33 +274,66 @@ const SPECS: readonly Omit<CoreRecordSpec, 'parentTool' | 'domain'>[] = [
     },
   },
   // A call still open at 27 s answers "still running" with task.taskId; its result went only to the editor log, so a
-  // client that gave up at its own timeout, or sent no idempotencyKey, could not read it.
+  // client that gave up at its own timeout, or sent no idempotencyKey, could not read it. Tasks are kept on disk, so
+  // one the editor was running when it closed reads as lost after the restart instead of unknown.
   {
     action: 'get_task_result',
     family: 'tool-status',
-    topics: ['task result', 'still running result', 'long call result', 'read finished call', 'task state'],
-    summary: 'Read a call that answered "still running": whether it is queued, running or done, and once done the reply it would have given.',
+    topics: ['task result', 'still running result', 'long call result', 'read finished call', 'task state', 'task lost after restart'],
+    summary: 'Read a call that answered "still running": whether it is queued, running, done, cancelled or lost (the editor closed while it ran), and once done the reply it would have given.',
     whenToUse: ['A call answered task.state running or queued, and its result is wanted without sending the call again.'],
     whenNotToUse: ['The call answered with its result.'],
     inputProps: {
-      taskId: { type: 'string', description: 'The task.taskId the still-running answer gave. Only the last 32 such calls of this server or editor session are kept.' },
+      taskId: { type: 'string', description: 'The task.taskId the still-running answer gave. Every such call still working, and up to 32 in all for each caller, are kept across editor restarts.' },
     },
     required: ['taskId'],
     outputProps: {
       taskId: { type: 'string', description: 'The task read.' },
-      state: { type: 'string', enum: ['queued', 'running', 'done', 'cancelled'], description: 'queued (waiting for the editor), running, done, or cancelled (cancelled by the client before it ran).' },
+      capability: { type: 'string', description: 'The capability the call ran.' },
+      state: { type: 'string', enum: ['queued', 'running', 'done', 'cancelled', 'lost'], description: 'queued (waiting for the editor), running, done, cancelled (by cancel_task or a client\'s tasks/cancel), or lost (the editor closed while it ran, so it did not finish and its result is gone).' },
       progress: { type: 'number', description: 'While running, the share done (0-1) when the call reports progress.' },
-      outcome: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'Once done: the call\'s own reply as it would have answered (success, message, errorCode, data, and its receipt with what changed).' },
+      cancelRequested: { type: 'boolean', description: 'While running: a cancel was asked for, but the step running cannot be interrupted, so it runs to the end.' },
+      outcome: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'Once its work ended: the call\'s own reply as it would have answered (success, message, errorCode, data, and its receipt with what changed). A cancelled task keeps what its stopped work answered.' },
     },
     outputRequired: ['taskId', 'state'],
     effect: 'read',
-    exampleInput: { action: 'get_task_result', taskId: 'num:12' },
+    exampleInput: { action: 'get_task_result', taskId: '8F0C2B7E4D1A4C3B9E6F0A1B2C3D4E5F' },
     exampleOutput: {
       success: true,
-      message: 'Task num:12 is done.',
-      taskId: 'num:12',
+      message: 'Task 8F0C2B7E4D1A4C3B9E6F0A1B2C3D4E5F is done.',
+      taskId: '8F0C2B7E4D1A4C3B9E6F0A1B2C3D4E5F',
       state: 'done',
       outcome: { success: true, message: 'Render finished' },
+    },
+  },
+  // Answering "still running" never stopped anything, and nothing could: a package, a lighting build or a shader
+  // compile started by mistake ran to its end.
+  {
+    action: 'cancel_task',
+    family: 'tool-status',
+    topics: ['cancel task', 'stop long call', 'abort package', 'cancel lighting build', 'stop build', 'cancel running call'],
+    summary: 'Stop a call that answered "still running": a queued call is dropped before it runs; a package, cook, lighting build, shader compile or UBT run is stopped; a step that cannot be interrupted is said to run to the end, never reported stopped.',
+    whenToUse: ['A long call that answered task.state running or queued must not finish.'],
+    whenNotToUse: ['The call already answered with its result (nothing is running).'],
+    inputProps: {
+      taskId: { type: 'string', description: 'The task.taskId the still-running answer gave.' },
+    },
+    required: ['taskId'],
+    outputProps: {
+      taskId: { type: 'string', description: 'The task.' },
+      capability: { type: 'string', description: 'The capability the call ran.' },
+      state: { type: 'string', enum: ['queued', 'running', 'done', 'cancelled', 'lost'], description: 'cancelled when it was stopped; running with cancelRequested true when the step running cannot be interrupted; done or lost when it had already ended.' },
+      cancelRequested: { type: 'boolean', description: 'The step running cannot be interrupted, so it runs to the end; get_task_result reads its result.' },
+      outcome: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'What the work answered, once it ended.' },
+    },
+    outputRequired: ['taskId', 'state'],
+    effect: 'write',
+    exampleInput: { action: 'cancel_task', taskId: '8F0C2B7E4D1A4C3B9E6F0A1B2C3D4E5F' },
+    exampleOutput: {
+      success: true,
+      message: 'Task 8F0C2B7E4D1A4C3B9E6F0A1B2C3D4E5F: Cancelled: system_control.package_project was stopped.',
+      taskId: '8F0C2B7E4D1A4C3B9E6F0A1B2C3D4E5F',
+      state: 'cancelled',
     },
   },
   // Extension providers (IEngineWireCapabilityProvider.h): other plugins' capabilities, joined only when trusted.

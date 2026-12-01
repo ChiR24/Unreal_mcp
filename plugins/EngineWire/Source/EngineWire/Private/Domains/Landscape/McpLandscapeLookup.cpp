@@ -130,8 +130,8 @@ ALandscape *McpFindLandscape(const TSharedPtr<FJsonObject> &Payload) {
   const FString LandscapeName = GetJsonStringField(Payload, TEXT("landscapeName"));
   FString LandscapePath = McpGetFirstStringField(Payload, {TEXT("landscapePath"), TEXT("landscapeActorPath")});
   LandscapePath.TrimStartAndEndInline();
-  if (!LandscapePath.IsEmpty() && !LandscapePath.StartsWith(TEXT("/"))) {
-    LandscapePath = TEXT("/") + LandscapePath;
+  if (!LandscapePath.IsEmpty()) {
+    LandscapePath = McpRootedContentPath(LandscapePath);
   }
   return FindLandscapeBy(LandscapeName, LandscapePath);
 }

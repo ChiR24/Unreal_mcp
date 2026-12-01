@@ -1,6 +1,6 @@
 /**
  * Cinematic planner records: cameras placed from what the shot must show rather than from coordinates.
- * Native Domains/Sequence/Planner (McpFrameShot*).
+ * Native Domains/Sequence/Planner (McpFrameShot*), and Domains/Sequence/Audit for audit_sequence.
  */
 import type { CapabilityRecordSource } from '../../model.js';
 import { buildRecord, SEQ_PLUGINS } from './helpers.js';
@@ -158,5 +158,30 @@ export const PLANNER_RECORDS: readonly CapabilityRecordSource[] = [
     effect: 'write', latency: 'interactive', resources: 'medium', plugins: SEQ_PLUGINS,
     exampleInput: { action: 'auto_edit', sequencePath: '/Game/Cinematics/SEQ_Talk', cameras: ['CamWide', 'CamOverA', 'CamOverB'], subjects: ['Hero', 'Rival'] },
     exampleOutput: { success: true, message: 'Cut 4 shot(s) from 3 of 3 camera(s) over 12.0 s (shots 1.5 to 8.0 s); no cut crosses the line.', shots: [{ camera: 'CamWide', startFrame: 0, endFrame: 72 }], cuts: 3, crossings: 0, segments: 24, dryRun: false },
+  }),
+  buildRecord({
+    id: 'sequence.planner.audit_sequence', action: 'audit_sequence', family: F, domain: D,
+    topics: ['audit sequence', 'broken bindings', 'unbound possessable', 'camera cut gaps', 'jump cut', '180 degree rule', 'crossing the line', 'screen direction', 'cinematic qa', 'sequencer errors'],
+    summary: 'Check a Level Sequence for what plays wrong, as one list of findings each with its check, kind, subject, detail and whether it is a defect. bindings: a possessable bound to no actor in the open level (unbound_possessable), a spawnable with no template (spawnable_no_template), a binding or track with nothing in it (empty_binding, empty_track: notes), a section outside the playback range (section_outside_range: a note), a camera cut to no binding or to a binding that is no camera (camera_cut_missing_binding, camera_cut_not_camera), a stretch of the range no cut covers (camera_gap), and a sub-sequence that is missing or plays itself (sub_sequence_missing, sub_sequence_cycle). continuity: each cut between two cameras, both posed as the sequence plays them (the outgoing camera on the frame before the cut), judged with the subjects: a jump cut (under 30 degrees apart round the main subject with its size on screen within 1.25 times), crossing the line between the first two subjects, and the main subject\'s screen direction flipping while it moves. cuts lists every cut judged. Read only.',
+    whenToUse: ['Before rendering or review: bindings that lost their actor, gaps in the camera cuts, or cuts that break continuity.', 'After auto_edit or a hand edit: check the cuts against the 180-degree rule and for jump cuts.'],
+    whenNotToUse: ['Making the cuts: use auto_edit.', 'Listing the bindings: use get_bindings.'],
+    inputProps: {
+      sequencePath: { type: 'string', description: 'The Level Sequence to check.' },
+      checks: { type: 'array', items: { type: 'string', enum: ['bindings', 'continuity'] }, description: 'Which checks (default both). Another name is INVALID_ARGUMENT.' },
+      subjects: { type: 'array', maxItems: 4, items: { type: 'string' }, description: 'The actors continuity judges, most important first: the first is the main subject, the line runs between the first two. Without them, the first two non-camera actors the sequence binds are taken. A name not in the open level is ACTOR_NOT_FOUND.' },
+    },
+    required: ['sequencePath'],
+    outputProps: {
+      verdict: { type: 'string', description: 'issues when a finding is a defect, else clean.' },
+      sequence: { type: 'string', description: 'The sequence checked.' },
+      findings: { type: 'array', description: 'Findings: {check, kind, defect, subject, detail}.', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } },
+      defects: { type: 'number', description: 'Findings that are defects (the rest are notes).' },
+      cuts: { type: 'array', description: 'Each cut continuity judged: {frame, from, to, angleDegrees, sizeRatio, findings}.', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } },
+      bindings: { type: 'number', description: 'Bindings in the sequence.' },
+    },
+    outputRequired: [],
+    effect: 'read', latency: 'interactive', resources: 'medium', plugins: SEQ_PLUGINS,
+    exampleInput: { action: 'audit_sequence', sequencePath: '/Game/Cinematics/SEQ_Talk', subjects: ['Hero', 'Rival'] },
+    exampleOutput: { success: true, message: '1 defect(s) and 0 note(s) in SEQ_Talk, 3 cut(s) judged.', verdict: 'issues', defects: 1, findings: [{ check: 'continuity', kind: 'line_crossed', defect: true, subject: 'CamOverA -> CamOverB', detail: 'the cut crosses the line of action between Hero and Rival: they swap sides of the frame' }] },
   }),
 ];

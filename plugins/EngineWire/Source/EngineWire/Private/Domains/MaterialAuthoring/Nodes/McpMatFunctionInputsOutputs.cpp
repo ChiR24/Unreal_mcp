@@ -48,7 +48,7 @@ bool HandleFunctionInputsOutputs(UEngineWireSubsystem* Bridge, const FString& Re
       const UMaterialExpressionFunctionOutput *Out = Cast<UMaterialExpressionFunctionOutput>(Existing);
       if ((bInput && In && In->InputName == FName(*InputName)) || (!bInput && Out && Out->OutputName == FName(*InputName))) {
         Bridge->SendAutomationError(Socket, RequestId,
-            FString::Printf(TEXT("The function already has an %s named '%s'."), bInput ? TEXT("input") : TEXT("output"), *InputName),
+            FString::Printf(TEXT("An %s named '%s' already exists on the function."), bInput ? TEXT("input") : TEXT("output"), *InputName),
             TEXT("NAME_TAKEN"));
         return true;
       }

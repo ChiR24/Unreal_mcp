@@ -1,0 +1,63 @@
+{
+  "description": "A racing line an actor carries for drivers to follow: its RacingSpline component runs the line round the track (closed, in driving order) and RacingSpeeds holds the speed in cm/s a car can hold at each spline point, RacingPedals the pedal the speed profile asks at each point for the car it was planned for (throttle share +, brake share -), RacingLapSeconds the lap those speeds make. manage_ai plan_racing_line fills them. RacingTargetAt(Location, LookaheadSeconds) finds the line nearest a location and gives the point a driver there should steer for (LookaheadSeconds at the line's speed ahead, at least 3 m) the speed to hold and the pedal there.",
+  "tag": "RacingLine",
+  "variables": [
+    { "variableName": "RacingSpeeds", "variableType": "Array:Float", "category": "Racing Line" },
+    { "variableName": "RacingPedals", "variableType": "Array:Float", "category": "Racing Line" },
+    { "variableName": "RacingLapSeconds", "variableType": "Float", "defaultValue": 0, "category": "Racing Line" }
+  ],
+  "functions": [
+    {
+      "id": "rlAt",
+      "functionName": "RacingTargetAt",
+      "pure": true,
+      "inputs": [{ "name": "Location", "type": "Vector" }, { "name": "LookaheadSeconds", "type": "Float" }],
+      "outputs": [{ "name": "Target", "type": "Vector" }, { "name": "Speed", "type": "Float" }, { "name": "Pedal", "type": "Float" }],
+      "operations": [
+        { "edit": "create_node", "id": "rlSpline", "nodeType": "VariableGet", "memberName": "RacingSpline" },
+        { "edit": "create_node", "id": "rlKey", "nodeType": "CallFunction", "memberName": "FindInputKeyClosestToWorldLocation", "memberClass": "/Script/Engine.SplineComponent" },
+        { "edit": "create_node", "id": "rlDist", "nodeType": "CallFunction", "memberName": "GetDistanceAlongSplineAtSplineInputKey", "memberClass": "/Script/Engine.SplineComponent" },
+        { "edit": "create_node", "id": "rlSpeeds", "nodeType": "VariableGet", "memberName": "RacingSpeeds" },
+        { "edit": "create_node", "id": "rlCount", "nodeType": "CallFunction", "memberName": "Array_Length", "memberClass": "/Script/Engine.KismetArrayLibrary" },
+        { "edit": "create_node", "id": "rlRound", "nodeType": "CallFunction", "memberName": "Round", "memberClass": "/Script/Engine.KismetMathLibrary" },
+        { "edit": "create_node", "id": "rlAtLeastOne", "nodeType": "CallFunction", "memberName": "Max", "memberClass": "/Script/Engine.KismetMathLibrary", "pinDefaults": { "B": 1 } },
+        { "edit": "create_node", "id": "rlIndex", "nodeType": "CallFunction", "memberName": "Percent_IntInt", "memberClass": "/Script/Engine.KismetMathLibrary" },
+        { "edit": "create_node", "id": "rlSpeed", "nodeType": "CallFunction", "memberName": "Array_Get", "memberClass": "/Script/Engine.KismetArrayLibrary" },
+        { "edit": "create_node", "id": "rlAhead", "nodeType": "CallFunction", "memberName": "Multiply_DoubleDouble", "memberClass": "/Script/Engine.KismetMathLibrary" },
+        { "edit": "create_node", "id": "rlAheadMin", "nodeType": "CallFunction", "memberName": "FMax", "memberClass": "/Script/Engine.KismetMathLibrary", "pinDefaults": { "B": 300 } },
+        { "edit": "create_node", "id": "rlFar", "nodeType": "CallFunction", "memberName": "Add_DoubleDouble", "memberClass": "/Script/Engine.KismetMathLibrary" },
+        { "edit": "create_node", "id": "rlLength", "nodeType": "CallFunction", "memberName": "GetSplineLength", "memberClass": "/Script/Engine.SplineComponent" },
+        { "edit": "create_node", "id": "rlWrap", "nodeType": "CallFunction", "memberName": "Percent_FloatFloat", "memberClass": "/Script/Engine.KismetMathLibrary" },
+        { "edit": "create_node", "id": "rlTarget", "nodeType": "CallFunction", "memberName": "GetLocationAtDistanceAlongSpline", "memberClass": "/Script/Engine.SplineComponent", "pinDefaults": { "CoordinateSpace": "World" } },
+        { "edit": "create_node", "id": "rlPedals", "nodeType": "VariableGet", "memberName": "RacingPedals" },
+        { "edit": "create_node", "id": "rlPedal", "nodeType": "CallFunction", "memberName": "Array_Get", "memberClass": "/Script/Engine.KismetArrayLibrary" },
+        { "edit": "connect_pins", "from": "$rlSpline.RacingSpline", "to": "$rlKey.self" },
+        { "edit": "connect_pins", "from": "$rlAt.Location", "to": "$rlKey.WorldLocation" },
+        { "edit": "connect_pins", "from": "$rlSpline.RacingSpline", "to": "$rlDist.self" },
+        { "edit": "connect_pins", "from": "$rlKey.ReturnValue", "to": "$rlDist.InKey" },
+        { "edit": "connect_pins", "from": "$rlSpeeds.RacingSpeeds", "to": "$rlCount.TargetArray" },
+        { "edit": "connect_pins", "from": "$rlKey.ReturnValue", "to": "$rlRound.A" },
+        { "edit": "connect_pins", "from": "$rlCount.ReturnValue", "to": "$rlAtLeastOne.A" },
+        { "edit": "connect_pins", "from": "$rlRound.ReturnValue", "to": "$rlIndex.A" },
+        { "edit": "connect_pins", "from": "$rlAtLeastOne.ReturnValue", "to": "$rlIndex.B" },
+        { "edit": "connect_pins", "from": "$rlSpeeds.RacingSpeeds", "to": "$rlSpeed.TargetArray" },
+        { "edit": "connect_pins", "from": "$rlIndex.ReturnValue", "to": "$rlSpeed.Index" },
+        { "edit": "connect_pins", "from": "$rlSpeed.Item", "to": "$rlAhead.A" },
+        { "edit": "connect_pins", "from": "$rlAt.LookaheadSeconds", "to": "$rlAhead.B" },
+        { "edit": "connect_pins", "from": "$rlAhead.ReturnValue", "to": "$rlAheadMin.A" },
+        { "edit": "connect_pins", "from": "$rlDist.ReturnValue", "to": "$rlFar.A" },
+        { "edit": "connect_pins", "from": "$rlAheadMin.ReturnValue", "to": "$rlFar.B" },
+        { "edit": "connect_pins", "from": "$rlSpline.RacingSpline", "to": "$rlLength.self" },
+        { "edit": "connect_pins", "from": "$rlFar.ReturnValue", "to": "$rlWrap.A" },
+        { "edit": "connect_pins", "from": "$rlLength.ReturnValue", "to": "$rlWrap.B" },
+        { "edit": "connect_pins", "from": "$rlSpline.RacingSpline", "to": "$rlTarget.self" },
+        { "edit": "connect_pins", "from": "$rlWrap.ReturnValue", "to": "$rlTarget.Distance" },
+        { "edit": "connect_pins", "from": "$rlTarget.ReturnValue", "to": "$rlAt_return.Target" },
+        { "edit": "connect_pins", "from": "$rlSpeed.Item", "to": "$rlAt_return.Speed" },
+        { "edit": "connect_pins", "from": "$rlPedals.RacingPedals", "to": "$rlPedal.TargetArray" },
+        { "edit": "connect_pins", "from": "$rlIndex.ReturnValue", "to": "$rlPedal.Index" },
+        { "edit": "connect_pins", "from": "$rlPedal.Item", "to": "$rlAt_return.Pedal" }
+      ]
+    }
+  ]
+}

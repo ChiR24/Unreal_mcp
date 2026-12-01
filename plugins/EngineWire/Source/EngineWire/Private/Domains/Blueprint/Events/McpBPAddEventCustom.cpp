@@ -1,4 +1,5 @@
 #include "Domains/Blueprint/McpBPActionContext.h"
+#include "Foundation/GraphLayout/McpGraphOverlap.h"
 #include "K2Node_CustomEvent.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
@@ -13,7 +14,7 @@ bool McpBlueprintAddEventCustom(
     const FBlueprintActionContext &Context, UBlueprint *BP, UEdGraph *EventGraph,
     int32 EventPosX, int32 EventPosY, const FString &RegistryKey,
     const FString &FinalType, const FString &CustomName,
-    const TArray<TSharedPtr<FJsonValue>> &Params) {
+    const TArray<TSharedPtr<FJsonValue>> &Params, bool bAutoPlace) {
   UEngineWireSubsystem &Bridge = Context.Bridge;
   const FString &RequestId = Context.RequestId;
   TSharedPtr<FMcpBridgeWebSocket> RequestingSocket = Context.RequestingSocket;
@@ -51,6 +52,9 @@ bool McpBlueprintAddEventCustom(
     // them — the custom event ended up with two OutputDelegate/then pins.
     // Finalize is enough.
     NodeCreator.Finalize();
+    if (bAutoPlace) {
+      McpGraphLayout::MoveToFreeSlot(EventGraph, CustomEventNode);
+    }
   }
 
   // Handle parameters for custom events. A parameter the node already has is skipped: an event

@@ -1,0 +1,149 @@
+// analyze_view's composition (McpPerception.h): the four things a cinematographer checks in a frame. What the cell grid
+// shows is measured in C++ (each actor's share of the frame and its saliency per cell, the subject's centre and its
+// distances to the thirds' power points, to the centre and to the border, how much it fills, the saliency's lean, each
+// cell's scene depth and the subject's depth band, the OKLab difference across each step of its outline and their
+// median, the hue template fit); every judgment is a rule: which actor the eye goes to, whether a named subject is
+// missed, where the subject sits, which depth layer each cell falls in and how many layers the frame holds, whether
+// the outline merges, each aspect's score, the notes, and the overall score. It runs in three passes: the eye's
+// subject, then whether it shows, then the measures of the cells judged.
+
+.decl frame(cells: number)
+.decl named()                                   // a subject was named
+.decl candidate(k: number, cells: number, density: float) // an actor in the frame, k in the order its cells appear
+.decl subject_cells(n: number)                  // second pass: the cells the judged subject draws
+.decl centre(x: float, y: float)                // third pass: the measures of the cells judged
+.decl thirds(d: float)
+.decl middle(d: float)
+.decl border(d: float)                          // the centre's distance to the nearest edge of the frame
+.decl fill(f: float)
+.decl lean(x: float, y: float)
+.decl has_depth()
+.decl subject_band(at: float, near: float, far: float) // the subject's median depth and its band, as float32 computed
+.decl cells_deep(n: number)                     // the cells with a scene depth
+.decl rank(t: float, below: number, upto: number) // at each band edge and the sky: the cells nearer than t, and no farther
+.decl outline(d: float, n: number)              // n steps across the subject's outline with this OKLab difference
+.decl outline_median(m: float)
+.decl harmony(off: float)
+.decl setting(name: symbol, v: float)
+
+.decl eye(k: number)
+.decl missing()
+.decl fallback()
+.decl placement(p: symbol)
+.decl part(slot: number, s: float)
+.decl layer_counts(front: number, plane: number, back: number, layers: number)
+.decl merged(n: number, of: number)
+.decl reads(r: symbol)
+.decl note(order: number, kind: symbol)
+.decl score(v: float)
+.output eye, missing, fallback, placement, part, layer_counts, merged, reads, note, score
+
+// The actor the eye goes to: of those filling at least 0.5% of the frame, the one with the most saliency per cell,
+// the first to appear on a tie.
+.decl dense(k: number, d: float)
+dense(k, d) :- frame(n), candidate(k, c, d), c >= n / 200, d > 0.0.
+.decl densest(d: float)
+densest(m) :- dense(_, _), m = max d : { dense(_, d) }.
+eye(f) :- densest(m), f = min k : { dense(k, m) }.
+.decl judged()
+judged() :- named().
+judged() :- eye(_).
+missing() :- named(), subject_cells(0).
+fallback() :- !named(), subject_cells(0).
+note(0, "missing") :- missing().
+note(1, "no_standout") :- fallback().
+
+// Proportion: the subject's place, its fill and the balance of the visual weight.
+.decl edge()
+edge() :- border(d), setting("edge_band", e), d < e.
+.decl on_thirds()
+on_thirds() :- thirds(d), setting("near_point", p), d <= p.
+.decl on_centre()
+on_centre() :- middle(d), setting("near_point", p), d <= p.
+placement("edge") :- edge().
+placement("thirds") :- !edge(), on_thirds().
+placement("centre") :- !edge(), !on_thirds(), on_centre().
+placement("off") :- centre(_, _), !edge(), !on_thirds(), !on_centre().
+.decl place_score(s: float)
+place_score(0.2) :- edge().
+place_score(1.0) :- !edge(), on_thirds().
+place_score(0.8) :- !edge(), !on_thirds(), on_centre().
+place_score(1.0 - min(max((d - p) / 0.25, 0.0), 0.7)) :- placement("off"), thirds(d), setting("near_point", p).
+.decl fill_score(s: float)
+fill_score(0.4) :- fill(f), f < 0.01.
+fill_score(0.6) :- fill(f), f > 0.6.
+fill_score(1.0) :- fill(f), f >= 0.01, f <= 0.6.
+.decl imbalance(i: float)
+imbalance(max(max(x, -x), max(y, -y))) :- lean(x, y).
+part(0, (s + f + (1.0 - min(max((i - 0.2) / 0.8, 0.0), 1.0))) / 3.0) :- !missing(), place_score(s), fill_score(f), imbalance(i).
+part(0, 0.0) :- missing().
+note(2, "edge") :- !missing(), edge().
+note(3, "off_point") :- !missing(), placement("off").
+note(4, "small") :- !missing(), fill(f), f < 0.01.
+note(5, "large") :- !missing(), fill(f), f > 0.6.
+.decl lean_side(s: symbol)
+lean_side("right") :- lean(x, y), max(x, -x) >= max(y, -y), x > 0.0.
+lean_side("left") :- lean(x, y), max(x, -x) >= max(y, -y), x <= 0.0.
+lean_side("bottom") :- lean(x, y), max(x, -x) < max(y, -y), y > 0.0.
+lean_side("top") :- lean(x, y), max(x, -x) < max(y, -y), y <= 0.0.
+note(6, cat("lean_", s)) :- !missing(), imbalance(i), i > 0.4, lean_side(s).
+
+// Depth: each cell in front of, within or behind the subject's band (with no subject: near under 10 m, middle to
+// 50 m, far beyond), the sky and what draws nothing behind everything; a layer holding 5% of the frame is one. The
+// cells enter as their ranks at the band's edges and the sky's depth: in front is nearer than the band's near edge;
+// within is no farther than its far edge (or nearer than the sky, when that comes first) and not in front; the rest is
+// behind.
+.decl band(near: float, far: float)
+.decl banded()
+banded() :- judged(), !missing(), subject_band(a, _, _), a > 0.0.
+band(n, f) :- banded(), subject_band(_, n, f).
+band(1000.0, 5000.0) :- has_depth(), !banded().
+.decl within_edge(w: number)                    // the cells no farther than the far edge and nearer than the sky
+within_edge(u) :- band(_, f), setting("sky", s), f < s, rank(f, _, u).
+within_edge(b) :- band(_, f), setting("sky", s), f >= s, rank(s, b, _).
+.decl total(t: float)
+total(to_float(max(n, 1))) :- has_depth(), cells_deep(n).
+.decl counts(f: number, p: number, b: number)
+counts(f, max(0, w - f), n - f - max(0, w - f)) :- band(near, _), rank(near, f, _), within_edge(w), cells_deep(n).
+.decl layer(k: number)
+layer(0) :- counts(f, _, _), total(t), setting("layer_share", l), to_float(f) / t >= l.
+layer(1) :- counts(_, p, _), total(t), setting("layer_share", l), to_float(p) / t >= l.
+layer(2) :- counts(_, _, b), total(t), setting("layer_share", l), to_float(b) / t >= l.
+layer_counts(f, p, b, n) :- counts(f, p, b), n = count : { layer(_) }.
+part(1, 1.0) :- layer_counts(_, _, _, n), n >= 3.
+part(1, 0.7) :- layer_counts(_, _, _, 2).
+part(1, 0.3) :- layer_counts(_, _, _, n), n < 2.
+note(7, "depth_front") :- layer_counts(_, _, _, n), n < 3, !layer(0).
+note(7, "depth_back") :- layer_counts(_, _, _, n), n < 3, layer(0).
+
+// Silhouette: the outline merges where it is the colour of what stands behind it; an outline with no step scores 0.
+.decl silhouette()
+silhouette() :- judged(), !missing().
+merged(m, n) :- silhouette(), outline_median(_), n = sum k : { outline(_, k) }, setting("weak_edge", w), m = sum k : { outline(d, k), d < w }.
+reads("clearly") :- silhouette(), outline_median(m), setting("clear_edge", c), m >= c.
+reads("softly") :- silhouette(), outline_median(m), setting("clear_edge", c), setting("weak_edge", w), m < c, m >= w.
+reads("merges") :- silhouette(), outline_median(m), setting("weak_edge", w), m < w.
+part(2, min(max(m / c, 0.0), 1.0)) :- silhouette(), outline_median(m), setting("clear_edge", c).
+part(2, 0.0) :- silhouette(), !outline_median(_).
+note(8, "merges") :- reads("merges").
+note(8, "merges") :- merged(m, n), to_float(m) / to_float(n) > 0.5.
+
+// Harmony: the hue template fit.
+part(3, 1.0) :- harmony(o), o <= 3.0.
+part(3, 0.7) :- harmony(o), o > 3.0, o <= 10.0.
+part(3, 0.4) :- harmony(o), o > 10.0.
+note(9, "harmony") :- harmony(o), o > 10.0.
+
+// The mean of the aspects judged as a percentage, summed in their order (an aspect not judged adds nothing); a missed
+// subject scores 0.
+.decl slot(k: number, s: float)
+slot(k, s) :- part(k, s).
+.decl aspect(k: number)
+aspect(1).
+aspect(2).
+aspect(3).
+slot(k, 0.0) :- frame(_), aspect(k), !part(k, _).
+.decl judged_parts(n: number)
+judged_parts(n) :- frame(_), n = count : { part(_, _) }.
+score(0.0) :- missing().
+score(100.0 * (((s0 + s1) + s2) + s3) / to_float(n)) :- !missing(), slot(0, s0), slot(1, s1), slot(2, s2), slot(3, s3), judged_parts(n).

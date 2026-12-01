@@ -213,7 +213,7 @@ export const TRANSFORM_RECORDS: readonly CapabilityRecordSource[] = [
       editorStates: ANY_EDITOR_STATE,
       domain: DOMAIN,
       family: FAMILY_TRANSFORM,
-      topics: ['sample motion', 'record trajectory', 'track actor over time', 'watch actor move', 'jump height', 'foot sliding', 'bone position over time', 'watch spawned actor', 'track projectile'],
+      topics: ['sample motion', 'record trajectory', 'track actor over time', 'watch actor move', 'jump height', 'foot sliding', 'bone position over time', 'watch spawned actor', 'track projectile', 'what touched or overlapped an actor in play'],
       summary: 'Watch an actor over game time in Play-In-Editor and return its location, velocity, rotation and chosen properties at every interval, plus start/end and min/max extents, in one call; it can also follow points on the actor (bones, sockets, components) with their height over the ground, press keys at exact game times (inputs), wait for another actor\'s property to change before it starts (startWhen), and judge the run by clauses (judge: always, ever, at a time, at the end, after an event), each ok, failed or unknown. The warnings say what the game logged while it ran, and a Blueprint runtime error names the node, graph and Blueprint that raised it.',
       whenToUse: [
         'A jump, spring launch, moving platform, enemy patrol or fall must be proven in PIE without a sleep-and-poll loop.',
@@ -397,7 +397,7 @@ export const TRANSFORM_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
     parentTool: 'control_actor',
     action: 'apply_force',
-    topics: ['push actor', 'apply impulse', 'add impulse'],
+    topics: ['push actor', 'apply impulse', 'add impulse', 'kick a physics object in play'],
     editorStates: ['pie', 'simulate'],
     domain: DOMAIN,
     family: FAMILY_PHYSICS,

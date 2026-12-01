@@ -55,12 +55,12 @@ export const MEDIA_RECORDS: readonly CapabilityRecordSource[] = [
   }),
   buildRecord({
     id: 'sequence.media.create_media_source', action: 'create_media_source', family: F, domain: D,
-    summary: 'Create a media source asset and save it: sourceType file (default) points at filePath, a video file under the project\'s Content or Saved folder that must exist (MEDIA_PATH_NOT_ALLOWED, MEDIA_FILE_NOT_FOUND; precacheFile loads it into memory on open); platform maps platformSources to source assets with defaultSourcePath as the fallback. Network streams are refused. A taken name is MEDIA_ASSET_ALREADY_EXISTS.',
+    summary: 'Create a media source asset and save it: sourceType file (default) points at filePath, a video file under the project\'s Content or Saved folder that must exist (MEDIA_PATH_NOT_ALLOWED, MEDIA_FILE_NOT_FOUND; precacheFile loads it into memory on open); image_sequence points at a folder of numbered exr, png, jpg or bmp frames (filePath names the folder or one frame), played by the ImgMedia plugin on every platform, including where the engine has no video decoder (Linux); platform maps platformSources to source assets with defaultSourcePath as the fallback. Network streams are refused. A taken name is MEDIA_ASSET_ALREADY_EXISTS.',
     whenToUse: ['A media source asset must be created for a media file.'],
     whenNotToUse: ['An existing media source should be reused.'],
     inputProps: {
       name: P.name, path: FOLDER, assetPath: P.assetPath,
-      sourceType: P.sourceType, filePath: P.filePath, precacheFile: P.precacheFile,
+      sourceType: { type: 'string', enum: ['file', 'image_sequence', 'platform'], description: 'file (default): a video file; image_sequence: a folder of numbered frames, needs the ImgMedia plugin; platform: per-platform sources.' }, filePath: P.filePath, precacheFile: P.precacheFile,
       defaultSourcePath: P.defaultSourcePath, platformSources: P.platformSources,
       mediaPath: A.mediaPath,
     },

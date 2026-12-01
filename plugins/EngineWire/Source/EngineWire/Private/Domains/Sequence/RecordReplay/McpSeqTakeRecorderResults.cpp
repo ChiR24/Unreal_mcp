@@ -3,6 +3,7 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Foundation/BridgeHelpers/Reflection/McpEnumName.h"
 #include "Containers/Ticker.h"
+#include "Engine/World.h"
 #if MCP_HAS_MOVIE_SCENE_SHOT_METADATA
 #include "MetaData/MovieSceneShotMetaData.h"
 #endif
@@ -134,7 +135,7 @@ void SendStartRecordingResult(
     TWeakObjectPtr<UTakeRecorder> WeakRecorder,
     const FString& RequestId,
     TSharedPtr<FMcpBridgeWebSocket> Socket,
-    double DeadlineSeconds,
+    double WaitSeconds,
     TSharedRef<FTakeRecorderStartRollbackState> RollbackState)
 {
     UEngineWireSubsystem* Subsystem = WeakSubsystem.Get();
@@ -152,8 +153,11 @@ void SendStartRecordingResult(
     }
     WaitState->TickerHandle = FTSTicker::GetCoreTicker().AddTicker(
         FTickerDelegate::CreateLambda(
-            [WaitState, WeakSubsystem, WeakRecorder, RequestId, Socket,
-             DeadlineSeconds](float)
+            // The wait runs on the recorder's own clock, its world's time, which its countdown ticks down by: the world
+            // clamps a frame to its MaxUndilatedFrameTime, so on a slow editor the countdown runs far behind the wall
+            // clock, and a wall-clock wait gave up with most of it left. A world that stops ticking ends it at 120 s.
+            [WaitState, WeakSubsystem, WeakRecorder, RequestId, Socket, WaitSeconds,
+             Started = -1.0, WallLimit = FPlatformTime::Seconds() + 120.0](float) mutable
             {
                 if (WaitState->bCompleted) return false;
                 UEngineWireSubsystem* Subsystem = WeakSubsystem.Get();
@@ -195,23 +199,27 @@ void SendStartRecordingResult(
                     });
                     return false;
                 }
-                if (FPlatformTime::Seconds() >= DeadlineSeconds)
+                const UWorld* World = static_cast<const UObject*>(Recorder)->GetWorld(); // its own GetWorld is private
+                const double Now = World ? World->GetUnpausedTimeSeconds() : 0.0;
+                Started = Started < 0.0 ? Now : Started;
+                if (Now - Started >= WaitSeconds || FPlatformTime::Seconds() >= WallLimit)
                 {
                     WaitState->bCompleted = true;
+                    const FString Stuck = FString::Printf(TEXT("Timed out waiting for Take Recorder to start: it was %s with %.1f s of countdown left"),
+                        *GetRecorderStateName(Recorder), Recorder->GetCountdownSeconds());
                     if (UTakeRecorderBlueprintLibrary::GetActiveRecorder() == Recorder)
                         UTakeRecorderBlueprintLibrary::CancelRecording();
                     Subsystem->RunLatentReply(RequestId, TEXT("manage_sequence start_recording"), [&]() {
                         SendTakeRecorderStartFailure(
                             Subsystem,
                             Socket, RequestId,
-                            TEXT("Timed out waiting for Take Recorder to start"),
+                            Stuck,
                             TEXT("RECORDING_START_TIMEOUT"), WaitState);
                     });
                     return false;
                 }
                 return true;
-            }),
-        0.05f);
+            }));
 }
 
 TSharedPtr<FJsonObject> MakeStoppedRecordingResult(

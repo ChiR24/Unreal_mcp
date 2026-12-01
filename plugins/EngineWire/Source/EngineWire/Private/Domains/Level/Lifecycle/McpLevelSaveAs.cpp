@@ -7,8 +7,6 @@
 
 #include "Safety/McpSafeOperationsLevelSave.h"
 
-using McpSafeOperations::McpSafeLevelSave;
-
 namespace McpLevelHandlers {
 bool HandleSaveLevelAsAction(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket) {
     // Force cleanup to prevent potential deadlocks with HLODs/WorldPartition
@@ -76,7 +74,7 @@ bool HandleSaveLevelAsAction(UEngineWireSubsystem& Subsystem, const FString& Req
       }
       // Use McpSafeLevelSave to prevent Intel GPU driver crashes
       // Explicitly use 5 retries for Intel GPU resilience (max 7.75s total retry time)
-      bSaved = McpSafeLevelSave(World->PersistentLevel, SavePath);
+      bSaved = McpSafeOperations::McpSafeLevelSave(World->PersistentLevel, SavePath);
     }
     if (bSaved) {
       // The registry hears of the saved level at once, so rename and duplicate find it.

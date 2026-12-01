@@ -154,6 +154,26 @@ bool HandleConfigureAntiAliasing(UEngineWireSubsystem *Subsystem,
   return true;
 }
 
+// consoleVariables as flat names ("r.MotionBlurQuality": 2) or nested by their dotted parts
+// ({"r": {"Shadow": {"Quality": 3}}}): each leaf number is one variable, named by its path joined with dots.
+static bool CollectConsoleVariables(const TSharedPtr<FJsonObject> &Object, const FString &Prefix, int32 Depth,
+                             TMap<FString, float> &Out, FString &OutBadName) {
+  for (const auto &Entry : Object->Values) {
+    const FString Name = Prefix.IsEmpty() ? FString(*Entry.Key).TrimStartAndEnd() : Prefix + TEXT(".") + Entry.Key;
+    const TSharedPtr<FJsonObject> *Nested = nullptr;
+    if (Depth < 8 && Entry.Value.IsValid() && Entry.Value->TryGetObject(Nested) && Nested && Nested->IsValid()) {
+      if (!CollectConsoleVariables(*Nested, Name, Depth + 1, Out, OutBadName))
+        return false;
+      continue;
+    }
+    float Value = 0.0f;
+    if (FString(*Entry.Key).TrimStartAndEnd().IsEmpty() || !JsonToFloat(Entry.Value, Value) || !FMath::IsFinite(Value))
+      return OutBadName = Name, false;
+    Out.Add(Name, Value);
+  }
+  return true;
+}
+
 bool HandleConfigureConsoleVariables(UEngineWireSubsystem *Subsystem,
                                      const FString &RequestId,
                                      const TSharedPtr<FJsonObject> &Payload,
@@ -180,17 +200,12 @@ bool HandleConfigureConsoleVariables(UEngineWireSubsystem *Subsystem,
               UMoviePipelineConsoleVariableSetting::StaticClass(), true));
   if (!ReadAllowedConsoleVariables(ExistingCVars, ParsedValues, Message, Code))
     return SendError(Subsystem, RequestId, Socket, Message, Code), true;
-  for (const auto& Entry : (*Object)->Values) {
-    float Value = 0.0f;
-    if (FString(*Entry.Key).TrimStartAndEnd().IsEmpty() ||
-        !JsonToFloat(Entry.Value, Value) || !FMath::IsFinite(Value))
-      return SendError(Subsystem, RequestId, Socket,
-                       FString::Printf(TEXT("Invalid CVar value for %s."),
-                                       *Entry.Key),
-                       TEXT("INVALID_CONSOLE_VARIABLE")),
-             true;
-    ParsedValues.Add(FString(*Entry.Key), Value);
-  }
+  FString BadName;
+  if (!CollectConsoleVariables(*Object, FString(), 0, ParsedValues, BadName))
+    return SendError(Subsystem, RequestId, Socket,
+                     FString::Printf(TEXT("Invalid CVar value for %s."), *BadName),
+                     TEXT("INVALID_CONSOLE_VARIABLE")),
+           true;
   if (!ValidateConsoleVariableResourceLimits(ParsedValues, Message, Code))
     return SendError(Subsystem, RequestId, Socket, Message, Code), true;
   // One undo step for the edit: Modify ran with no transaction open, so undo reverted the edit before this one.

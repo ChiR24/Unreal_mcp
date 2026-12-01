@@ -130,6 +130,18 @@ bool HandleConfigureRuntimeHashSetGrid(
     void* Row = ArrayHelper.GetRawPtr(Index);
     FObjectPropertyBase* LayerProp = CastField<FObjectPropertyBase>(PartitionStruct->FindPropertyByName(TEXT("MainLayer")));
     UObject* MainLayer = LayerProp ? LayerProp->GetObjectPropertyValue_InContainer(Row) : nullptr;
+    // A row made here gets the grid layer the editor gives a new partition (World Settings' default row is an
+    // RuntimePartitionLHGrid named like it): without one it holds no cell size or range, and nothing streams by it.
+    UClass* GridClass = FindObject<UClass>(nullptr, TEXT("/Script/Engine.RuntimePartitionLHGrid"));
+    if (bCreated && !MainLayer && LayerProp && GridClass && GridClass->IsChildOf(LayerProp->PropertyClass))
+    {
+        MainLayer = NewObject<UObject>(HashSet, GridClass, NAME_None, RF_Transactional);
+        if (FNameProperty* LayerName = CastField<FNameProperty>(GridClass->FindPropertyByName(TEXT("Name"))))
+        {
+            LayerName->SetPropertyValue_InContainer(MainLayer, TargetPartitionName);
+        }
+        LayerProp->SetObjectPropertyValue_InContainer(Row, MainLayer);
+    }
     if (MainLayer)
     {
         // The hash set makes a row's layer without RF_Transactional; given it, undo restores the layer's values too.

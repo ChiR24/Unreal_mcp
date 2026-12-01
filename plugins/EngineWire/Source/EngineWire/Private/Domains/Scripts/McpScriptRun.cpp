@@ -1,14 +1,9 @@
 #include "Domains/Scripts/McpScript.h"
 
-#include "Domains/Debug/Contracts/McpContracts.h"
-#include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
-#include "Foundation/Solvers/McpPratt.h"
 #include "HAL/PlatformTime.h"
 
 namespace McpScript
 {
-using McpGraphCode::FSExpr;
-
 namespace ScriptRunParts
 {
 constexpr int32 MaxRange = 1000;
@@ -104,26 +99,7 @@ bool FRunner::Stmt(const McpGraphCode::FSExpr& Form, FNames& Names)
     }
     if (HeadIs(Form, TEXT("expect")))
     {
-        // Judged now, in execute's expect language; anything but ok stops the script, which then rolls back.
-        TSharedPtr<McpPratt::FNode> Root;
-        FString Why;
-        if (!Eval(Form.Items[1], Names, Value))
-        {
-            return false;
-        }
-        const FString Assertion = Value.IsValid() && Value->Type == EJson::String ? Value->AsString() : FString();
-        if (Assertion.IsEmpty() || !McpPratt::Parse(Assertion, Root, Why))
-        {
-            return Fail(Form.Line, TEXT("SCRIPT_INVALID"), Assertion.IsEmpty() ? FString(TEXT("(expect ...) takes assertion text.")) : FString::Printf(TEXT("'%s': %s"), *Assertion, *Why));
-        }
-        TSharedPtr<FJsonValue> Held; // judged when first met: in a pass after a wait, later steps may have changed what it read
-        if (Recall(Held))
-        {
-            return true;
-        }
-        const McpContracts::FVerdict Verdict = McpContracts::Judge(Root, McpHandlerUtils::GetPlayOrEditorWorld(), nullptr);
-        return Verdict.Verdict == TEXT("ok") ? Remember(nullptr) :
-               Fail(Form.Line, TEXT("EXPECTATION_FAILED"), FString::Printf(TEXT("expected '%s': %s (%s)."), *Assertion, *Verdict.Verdict, *Verdict.Actual));
+        return Expect(Form, Names);
     }
     if (HeadIs(Form, TEXT("return")))
     {
@@ -141,6 +117,7 @@ bool FRunner::Stmt(const McpGraphCode::FSExpr& Form, FNames& Names)
 bool FRunner::Eval(const McpGraphCode::FSExpr& Expr, const FNames& Names, TSharedPtr<FJsonValue>& Out)
 {
     using namespace ScriptRunParts;
+    using McpGraphCode::FSExpr;
     if (Expr.Type != FSExpr::EType::List)
     {
         FString Why;

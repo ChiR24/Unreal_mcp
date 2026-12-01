@@ -37,6 +37,34 @@ FTransform BoneKeyBase(const UAnimSequence* Sequence, FName Bone, int32 Frame)
     const int32 Index = Skeleton ? Skeleton->GetReferenceSkeleton().FindBoneIndex(Bone) : INDEX_NONE;
     return Index != INDEX_NONE ? Skeleton->GetReferenceSkeleton().GetRefBonePose()[Index] : FTransform::Identity;
 }
+
+#if !MCP_HAS_ANIM_DATA_FRAME_COUNT
+struct FTrackKeys
+{
+    TArray<FVector> Pos;
+    TArray<FQuat> Rot;
+    TArray<FVector> Scale;
+};
+
+// The bone's track as one key per frame of the sequence with Key at Frame: a constant (one key) track spreads over every
+// frame, frames past the track's last key hold that key, and a bone with no keys holds its reference pose.
+FTrackKeys TrackKeysWith(const UAnimSequence* Sequence, FName Bone, int32 Frame, const FTransform& Key)
+{
+    const int32 NumKeys = FMath::Max(Sequence->GetDataModel()->GetNumberOfKeys(), Frame + 1);
+    FTrackKeys Keys;
+    Keys.Pos.Reserve(NumKeys);
+    Keys.Rot.Reserve(NumKeys);
+    Keys.Scale.Reserve(NumKeys);
+    for (int32 Index = 0; Index < NumKeys; ++Index)
+    {
+        const FTransform At = Index == Frame ? Key : BoneKeyBase(Sequence, Bone, Index);
+        Keys.Pos.Add(At.GetLocation());
+        Keys.Rot.Add(At.GetRotation());
+        Keys.Scale.Add(At.GetScale3D());
+    }
+    return Keys;
+}
+#endif
 } // namespace
 
 TSharedPtr<FJsonObject> HandleSequenceTrackActions(const FString& SubAction, const TSharedPtr<FJsonObject>& Params, TSharedPtr<FJsonObject> Response)
@@ -174,7 +202,9 @@ TSharedPtr<FJsonObject> HandleSequenceTrackActions(const FString& SubAction, con
                 TEXT("BONE_TRACK_ADD_FAILED")
             );
         }
-#if ENGINE_MINOR_VERSION >= 1
+        // Adding the track started a compression; the key and the winding are one edit after it.
+        McpAnimationHandlers::FMcpAnimModelEdit Edit(*Sequence, TEXT("Set Bone Key"));
+#if MCP_HAS_ANIM_DATA_FRAME_COUNT
         // UpdateBoneTrackKeys preserves other frames; SetBoneTrackKeys would replace the entire track
         FInt32Range KeyRange(Frame, Frame + 1);
         if (!Controller.UpdateBoneTrackKeys(BoneFName, KeyRange, {Location}, {Rotation}, {Scale}))
@@ -184,10 +214,19 @@ TSharedPtr<FJsonObject> HandleSequenceTrackActions(const FString& SubAction, con
                 TEXT("BONE_KEY_SET_FAILED")
             );
         }
+        // Stored as Euler angles, the key turns the long way to its neighbours across +-180 degrees unless wound on.
+        McpWindBoneRotationKeys(*Sequence, BoneFName);
 #else
-        // UE 5.0: SetBoneTrackKeys replaces the entire track. UpdateBoneTrackKeys exists on 5.0 but writes only inside
-        // the keys a track already holds, and a track AddNewRawTrack just made holds none.
-        Controller.SetBoneTrackKeys(BoneFName, {Location}, {Rotation}, {Scale});
+        // 5.0 and 5.1: UpdateBoneTrackKeys writes only inside the keys a track already holds, and a constant track holds
+        // one, so a key past frame 0 was refused. Write the whole track: one key per frame, the others kept.
+        const FTrackKeys Keys = TrackKeysWith(Sequence, BoneFName, Frame, FTransform(Rotation, Location, Scale));
+        if (!Controller.SetBoneTrackKeys(BoneFName, Keys.Pos, Keys.Rot, Keys.Scale))
+        {
+            ANIM_ERROR_RESPONSE(
+                FString::Printf(TEXT("Failed to set bone key at frame %d"), Frame),
+                TEXT("BONE_KEY_SET_FAILED")
+            );
+        }
 #endif
 
         SaveAnimAsset(Sequence, bSave);

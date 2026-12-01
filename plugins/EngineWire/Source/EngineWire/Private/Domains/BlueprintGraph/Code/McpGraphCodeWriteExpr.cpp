@@ -215,12 +215,17 @@ UEdGraphNode* FTranspiler::CallNode(const FSExpr& Call, const FBindings& Binding
             return nullptr;
         }
     }
-    const FArg* Lead = Args.Num() > 0 && Args[0].Pin.IsEmpty() ? &Args[0] : nullptr;
+    // The object a call acts on picks among entries sharing its id: the first positional argument, or the one named
+    // :self (Widget|GetText of a text box and of a text block are one id; the named target chose the text block's).
+    const FArg* Lead = Args.Num() > 0 && Args[0].Pin.IsEmpty()
+                         ? &Args[0]
+                         : Args.FindByPredicate([](const FArg& Arg) { return Arg.Pin.Equals(TEXT("self"), ESearchCase::IgnoreCase); });
     UEdGraphNode* Node = Create(TypeId, bValue, Lead ? (Lead->Pre ? Lead->Pre : Bindings.FindRef(Lead->Value->Text)) : nullptr);
     if (!Node)
     {
         return nullptr;
     }
+    PureCastAsValue(Node, bValue && &Call != BoundValue);
     const bool bWired = WireExec(Node, Flow);
     // Left unwired in a pure function, a call that runs as a step was pruned by the compiler and its value read as the
     // default, with only a warning.

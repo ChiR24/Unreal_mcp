@@ -129,7 +129,7 @@ void SendStartRecordingResult(
     TWeakObjectPtr<UTakeRecorder> WeakRecorder,
     const FString& RequestId,
     TSharedPtr<FMcpBridgeWebSocket> Socket,
-    double DeadlineSeconds,
+    double WaitSeconds,
     TSharedRef<FTakeRecorderStartRollbackState> RollbackState);
 TSharedPtr<FJsonObject> MakeStoppedRecordingResult(
     UTakeRecorder* Recorder,

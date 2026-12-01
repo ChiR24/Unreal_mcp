@@ -13,6 +13,8 @@ import type { CapabilityRecordSource } from '../../model.js';
 
 import { PCG_GRAPH_RECORDS } from './manage-pcg.graph.data.js';
 import { PCG_ASYNC_RECORDS } from './manage-pcg.async.data.js';
+import { PCG_BIOME_RECORDS } from './manage-pcg.biome.data.js';
+import { PCG_DECOMPILE_RECORDS } from './manage-pcg.decompile.data.js';
 import { applyFolds } from '../shared/fold.js';
 import { MANAGE_PCG_FOLDS } from '../folds/manage-pcg.folds.js';
 
@@ -24,6 +26,8 @@ import { MANAGE_PCG_FOLDS } from '../folds/manage-pcg.folds.js';
 export const MANAGE_PCG_UNFOLDED_SOURCES: readonly CapabilityRecordSource[] = [
   ...PCG_GRAPH_RECORDS,
   ...PCG_ASYNC_RECORDS,
+  ...PCG_BIOME_RECORDS,
+  ...PCG_DECOMPILE_RECORDS,
 ];
 
 export const MANAGE_PCG_SOURCES: readonly CapabilityRecordSource[] = applyFolds(MANAGE_PCG_UNFOLDED_SOURCES, MANAGE_PCG_FOLDS, 'manage_pcg');

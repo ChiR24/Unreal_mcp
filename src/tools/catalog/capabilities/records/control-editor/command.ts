@@ -105,7 +105,7 @@ export const COMMAND_RECORDS: readonly CapabilityRecordSource[] = [
     parentTool: 'control_editor', action: 'list_editor_toolsets', dispatchAction: 'control_editor',
     domain: D, family: F,
     topics: ['epic toolsets', 'toolset registry', 'epic mcp tools', 'state tree', 'control rig', 'pcg', 'gameplay abilities', 'niagara toolset', 'mvvm'],
-    summary: 'List the tools of Epic\'s editor toolsets (the Toolset Registry that ships with Unreal Engine 5.8: StateTree, PCG, GAS, Niagara, UMG, MVVM, physics and more, as their plugins are enabled), each with a description and an effect (read, write, destructive): the access mode its registry states (UE 5.9: execute reads as destructive), else judged from its name; query narrows them, and toolName returns one tool\'s input schema for call_editor_tool.',
+    summary: 'List the tools of Epic\'s editor toolsets (the Toolset Registry that ships with Unreal Engine 5.8: StateTree, PCG, GAS, Niagara, UMG, MVVM, physics and more, as their plugins are enabled), each with a description and an effect (read, write, destructive): the access mode its registry states (UE 5.9: execute reads as destructive), else judged from its name; query narrows them, and toolName returns one tool\'s input schema for call_editor_tool. Part of the Epic MCP integration, off until the user turns on Use Epic\'s Unreal MCP (or starts the editor with ENGINEWIRE_EPIC_MCP=1).',
     whenToUse: [
       'No native capability covers the work and Epic ships a toolset for it on Unreal Engine 5.8.',
       'The input schema of an Epic toolset tool is needed before call_editor_tool.',
@@ -130,9 +130,37 @@ export const COMMAND_RECORDS: readonly CapabilityRecordSource[] = [
     required: [],
     effect: 'read',
     plugins: ['ToolsetRegistry'],
+    switches: ['EpicMcp'],
     costLatency: 'interactive',
     exampleInput: { action: 'list_editor_toolsets', query: 'selected actors' },
     exampleOutput: { success: true, matchedTools: 1 },
+  }),
+  buildCoreRecord({
+    parentTool: 'control_editor', action: 'epic_mcp_status', dispatchAction: 'control_editor',
+    domain: D, family: F,
+    topics: ['epic mcp server', 'unreal mcp plugin', 'model context protocol plugin', 'epic mcp port', 'both mcp servers'],
+    summary: 'Report Epic\'s own MCP server (the Unreal MCP plugin, ModelContextProtocol, Experimental from Unreal Engine 5.8) beside EngineWire: whether the plugin and its Toolset Registry are installed and on, whether the server is started and listening, its port, URL path, start and tool-search settings, whether its port collides with one EngineWire listens on, whether EngineWire\'s own toolset is registered for it (under the Scoped Tokens profile set as EngineWire Toolset Profile, and why not when it is not), and whether EngineWire\'s Epic MCP integration is on (Use Epic\'s Unreal MCP, off by default, or ENGINEWIRE_EPIC_MCP in the editor\'s environment) and which of the two decided.',
+    whenToUse: [
+      'A client is to be pointed at Epic\'s MCP server too, or the user asks whether it runs and where.',
+      'An MCP server fails to start on its port and the other server may hold it.',
+      'Epic\'s server should reach EngineWire through the EngineWire toolset and that is to be checked.',
+    ],
+    whenNotToUse: ['The tools of Epic\'s toolsets are wanted: use list_editor_toolsets.'],
+    inputProps: {},
+    outputProps: {
+      epicMcpPlugin: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'The ModelContextProtocol plugin: plugin, installed (in this engine), enabled (in this project).' },
+      toolsetRegistryPlugin: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'The ToolsetRegistry plugin: plugin, installed, enabled.' },
+      engineWirePort: { type: 'integer', description: 'The port EngineWire\'s own /mcp listens on; 0 when it is not listening.' },
+      epicMcpServer: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'With the plugin on: started (Epic\'s server was started), listening (started, and its port not held by an EngineWire listener, which would leave it unbound), port (0 when not started), configuredPort (-ModelContextProtocolPort= else its preference), urlPath, url, autoStart, toolSearch.' },
+      portConflict: { type: 'boolean', description: 'True when Epic\'s server listens on, or is set to start on, a port EngineWire uses (its /mcp or a WebSocket port).' },
+      integration: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'EngineWire\'s Epic MCP integration: enabled (Epic\'s toolsets in EngineWire\'s catalog and EngineWire\'s toolset in Epic\'s registry), source (setting or environment), setting (bEnableEpicMcp) and environmentVariable (ENGINEWIRE_EPIC_MCP).' },
+      engineWireToolset: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'EngineWire\'s toolset in the Toolset Registry: name, registered, profile, and reason when it is not registered.' },
+    },
+    required: [],
+    effect: 'read',
+    costLatency: 'interactive',
+    exampleInput: { action: 'epic_mcp_status' },
+    exampleOutput: { success: true, portConflict: false, epicMcpServer: { started: true, listening: true, port: 8000, urlPath: '/mcp', url: 'http://127.0.0.1:8000/mcp' } },
   }),
   buildCoreRecord({
     parentTool: 'control_editor', action: 'call_editor_tool', dispatchAction: 'control_editor',
@@ -156,6 +184,7 @@ export const COMMAND_RECORDS: readonly CapabilityRecordSource[] = [
     required: ['toolName'],
     effect: 'write',
     plugins: ['ToolsetRegistry'],
+    switches: ['EpicMcp'],
     costLatency: 'interactive',
     exampleInput: { action: 'call_editor_tool', toolName: 'EditorToolset.EditorAppToolset.GetSelectedActors' },
     exampleOutput: { success: true, toolName: 'EditorToolset.EditorAppToolset.GetSelectedActors' },
@@ -180,6 +209,7 @@ export const COMMAND_RECORDS: readonly CapabilityRecordSource[] = [
     effect: 'destructive',
     policyOverride: { consent: 'elevated' },
     plugins: ['ToolsetRegistry'],
+    switches: ['EpicMcp'],
     costLatency: 'interactive',
     exampleInput: { action: 'call_editor_tool_destructive', toolName: 'GameplayTagsToolset.GameplayTagsToolset.RemoveTag', input: { TagName: 'Character.State.Dead' } },
     exampleOutput: { success: true, toolName: 'GameplayTagsToolset.GameplayTagsToolset.RemoveTag' },
@@ -250,7 +280,8 @@ export const COMMAND_RECORDS: readonly CapabilityRecordSource[] = [
     editorStates: ANY_EDITOR_STATE,
     summary: 'Restore or minimize the main editor window without giving it focus. Restoring also stops the editor throttling itself '
       + 'while in the background (a minimized editor runs Play In Editor at about 3 fps, which makes every timed test lie); '
-      + 'minimize puts the window away and turns the throttle back on, so an editor kept out of the way costs the machine next to nothing.',
+      + 'minimize puts the window away and turns the throttle back on, so an editor kept out of the way costs the machine next to nothing. '
+      + 'A window that stays on screen (no desktop window under -RenderOffScreen, or a window system that will not minimize it without focus) is refused with WINDOW_NOT_MINIMIZED.',
     whenToUse: [
       'Play In Editor crawls (about 3 fps) because the editor window is minimized or in the background.',
       'The editor should stay out of the way while automation runs that needs no frames on screen: minimize it, and restore it for a timed run.',

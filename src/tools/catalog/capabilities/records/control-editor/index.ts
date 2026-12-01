@@ -37,6 +37,7 @@ import { FUZZ_RECORDS } from './fuzz.js';
 import { HISTORY_RECORDS } from './history.js';
 import { INPUT_RECORDS } from './input.js';
 import { PLAYTEST_RECORDS } from './playtest.js';
+import { PLAY_TEST_RECORDS } from './play-tests.js';
 import { RECORDING_RECORDS } from './recording.js';
 import { SCREENSHOT_RECORDS } from './screenshot.js';
 import { SESSION_RECORDS } from './session.js';
@@ -59,6 +60,7 @@ export const CONTROL_EDITOR_UNFOLDED_SOURCES: readonly CapabilityRecordSource[] 
   ...INPUT_RECORDS,
   ...HISTORY_RECORDS,
   ...PLAYTEST_RECORDS,
+  ...PLAY_TEST_RECORDS,
   ...EXPLORE_RECORDS,
   ...FUZZ_RECORDS,
   ...EDITOR_UI_RECORDS,

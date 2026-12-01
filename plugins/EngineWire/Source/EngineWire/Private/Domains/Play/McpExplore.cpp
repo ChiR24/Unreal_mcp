@@ -5,6 +5,7 @@
 #include "Domains/Play/McpExplore.h"
 
 #include "Containers/Ticker.h"
+#include "Domains/Debug/Contracts/McpContracts.h"
 #include "Domains/Log/McpLogHistory.h"
 #include "Domains/Log/McpScriptErrors.h"
 #include "Domains/Play/McpPlaySession.h"
@@ -106,6 +107,7 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
         {
             return Refuse(TEXT("INVALID_ARGUMENT"), TrackError);
         }
+        Fresh->bLooks = McpContracts::JudgesLook(Fresh->Track);
         Fresh->Game = World->GetGameInstance();
         Fresh->Pawn = Pawn;
         Fresh->CellCm = FMath::Clamp(GetJsonNumberField(Payload, TEXT("cellCm"), 200.0), 50.0, 2000.0);

@@ -59,7 +59,7 @@ static FString GetRunBehaviorDynamicInjectionTag(UBTTask_RunBehaviorDynamic* Dyn
         return FString();
     }
 
-#if ENGINE_MAJOR_VERSION > 5 || (ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 3)
+#if MCP_HAS_BT_RUN_DYNAMIC_INJECTION_TAG_GETTER
     return DynBT->GetInjectionTag().ToString();
 #else
     FStructProperty* InjectionTagProperty = FindFProperty<FStructProperty>(DynBT->GetClass(), TEXT("InjectionTag"));

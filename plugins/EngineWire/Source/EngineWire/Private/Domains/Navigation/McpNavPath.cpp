@@ -61,7 +61,9 @@ bool FindNavPath(UWorld* World, const FVector& From, const FVector& To, const FV
                           "(manage_ai configure_navigation).");
         return false;
     }
-    if (NavSys->IsNavigationBuildInProgress())
+    // A change waiting for its rebuild counts too: a door destroyed this frame queues its area, and a path read before the
+    // nav system takes it in still ran into the door.
+    if (NavSys->IsNavigationBuildInProgress() || NavSys->HasDirtyAreasQueued())
     {
         OutCode = TEXT("NAV_BUILD_IN_PROGRESS");
         OutMessage = TEXT("The nav mesh is still building, so a path read now could be stale: ask again once it is built.");

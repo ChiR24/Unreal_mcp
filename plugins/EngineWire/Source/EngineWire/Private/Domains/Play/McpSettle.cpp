@@ -65,6 +65,7 @@ bool Step(UEngineWireSubsystem& Bridge, FRun& Run, const FString& RequestId, con
     const double Elapsed = FPlatformTime::Seconds() - Run.StartReal;
     if (Run.Phase == EPhase::Starting && World && World->HasBegunPlay())
     {
+        StreamIn(Run, *World);
         StartBodies(Run);
         Run.Phase = EPhase::Settling;
         Run.SettleStart = Run.SettleEnd = FPlatformTime::Seconds();

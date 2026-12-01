@@ -6,10 +6,9 @@
 
 #include "Dom/JsonObject.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
-#include "Misc/EngineVersionComparison.h"
 
 // UE 5.0 deprecation warning suppression - BlendSpaceBase.h is deprecated but transitively included by engine headers
-#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION == 0
+#if MCP_BLEND_SPACE_BASE_HEADER_DEPRECATED
 #pragma warning(push)
 #pragma warning(disable : 4996)
 #endif
@@ -23,7 +22,7 @@
 #include "Animation/AimOffsetBlendSpace.h"
 #include "Animation/AnimNotifies/AnimNotify.h"
 #include "Animation/AnimNotifies/AnimNotifyState.h"
-#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION == 0
+#if MCP_BLEND_SPACE_BASE_HEADER_DEPRECATED
 #pragma warning(pop)
 #endif
 #include "Engine/SkeletalMesh.h"
@@ -72,7 +71,7 @@
 // Control Rig Factory (for creating Control Rig assets)
 // Note: ControlRigBlueprintFactory header is Public only in UE 5.5+
 // For UE 5.1-5.4 we use a fallback implementation
-#if MCP_HAS_CONTROLRIG_FACTORY && ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 5
+#if MCP_HAS_CONTROLRIG_FACTORY && MCP_HAS_PUBLIC_CONTROLRIG_FACTORY
   #include "ControlRigBlueprintFactory.h"
 #endif
 
@@ -237,6 +236,11 @@ UAnimSequence* LoadAnimSequenceOrFail(const FString& Path, const TSharedPtr<FJso
 // The Animation Blueprint at Path, the one in memory first (an earlier call may have left it unsaved), or null once
 // Response holds ANIM_BP_NOT_FOUND. With OutAnimGraph, its AnimGraph too, or null once Response holds GRAPH_NOT_FOUND.
 UAnimBlueprint* LoadAnimBlueprintOrFail(const FString& Path, const TSharedPtr<FJsonObject>& Response, UEdGraph** OutAnimGraph = nullptr);
+// Where the engine keeps a bone track as Euler curves (the sequencer data model), each key's angles as they wind on
+// from the key before, so the frames between two keys turn the short way; a key on either side of +-180 degrees, or a
+// near-gimbal rotation read back with its yaw and roll flipped, otherwise spins the bone a full turn between keys. Each
+// key keeps its rotation. The keys rewound; 0 where the engine keeps quaternions, which interpolate the short way.
+int32 McpWindBoneRotationKeys(UAnimSequence& Sequence, FName Bone);
 // An asset's sampling rate in frames a second: 30 for one that is no sequence, or a sequence that reports none (it has
 // no sampled frames yet).
 inline double AnimSamplingRate(UAnimSequenceBase* Asset)
@@ -305,10 +309,10 @@ UAnimStateTransitionNode* FindTransitionNode(UAnimationStateMachineGraph* SMGrap
 // Fills a state's BoundGraph with sequence players and wires the first to the
 // state Result, writing animationsApplied / animationsFailed into Response.
 void ApplyStateAnimations(UAnimStateNode* StateNode, const TArray<FString>& AnimPaths, TSharedPtr<FJsonObject> Response);
-// A state machine node at X, Y in AnimGraph with its inner graph named Name and that graph's entry node; null with
-// OutError and OutCode when the graph or its schema could not be made (Blueprints/McpAnimGraphNodeMake.cpp).
-UAnimGraphNode_StateMachine* CreateStateMachineNode(UAnimBlueprint* AnimBP, UEdGraph& AnimGraph, const FString& Name,
-                                                    int32 X, int32 Y, FString& OutError, FString& OutCode);
+// A state machine node at X, Y in AnimGraph with its inner graph (a subgraph of AnimGraph) named Name and that graph's
+// entry node; null with OutError and OutCode when the node made no graph (Blueprints/McpAnimGraphNodeMake.cpp).
+UAnimGraphNode_StateMachine* CreateStateMachineNode(UEdGraph& AnimGraph, const FString& Name, int32 X, int32 Y,
+                                                    FString& OutError, FString& OutCode);
 // A sequence player node at X, Y in Graph playing Sequence (Blueprints/McpAnimGraphNodeMake.cpp).
 UAnimGraphNode_SequencePlayer* CreateSequencePlayer(UEdGraph& Graph, UAnimSequenceBase* Sequence, int32 X, int32 Y);
 // set_anim_graph_node_value (Blueprints/McpAnimGraphNodeLookup.cpp). FindAnimGraphNode looks in the

@@ -78,7 +78,7 @@ void ReplyTrackMiss(UEngineWireSubsystem *Subsystem, const FString &RequestId, T
 // the factory is unavailable or AssetTools refuses.
 // A new level sequence through the editor's factory; null on failure, with OutNameError set when the name or folder
 // failed the engine's own tests (which CreateAsset would answer with a dialog at the user).
-ULevelSequence *CreateSequenceAsset(const FString &Name, const FString &Folder, FString &OutNameError);
+ENGINEWIRE_API ULevelSequence *CreateSequenceAsset(const FString &Name, const FString &Folder, FString &OutNameError);
 }
 
 // Display name of a possessable or spawnable binding; empty when the guid is unknown.

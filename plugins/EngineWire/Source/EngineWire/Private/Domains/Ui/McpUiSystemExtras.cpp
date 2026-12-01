@@ -10,6 +10,7 @@
 #include "Engine/Engine.h"
 #include "Framework/Notifications/NotificationManager.h"
 #include "Widgets/Notifications/SNotificationList.h"
+#include "HAL/IConsoleManager.h"
 
 namespace McpUiHandlers {
 
@@ -102,6 +103,14 @@ bool HandleSystemExtrasAction(UEngineWireSubsystem &Bridge,
     }
     if (Name.IsEmpty()) {
       Bridge.SendAutomationError(Socket, RequestId, TEXT("name (or cvar, key or command) is required"), TEXT("INVALID_ARGUMENT"));
+      return true;
+    }
+    // A value is set on a console variable: one this engine does not have (each version adds and drops some) is refused
+    // by name, so a caller can tell it apart from a console command that failed.
+    if (!Value.IsEmpty() && !IConsoleManager::Get().FindConsoleVariable(*Name)) {
+      Bridge.SendAutomationError(Socket, RequestId,
+                                 FString::Printf(TEXT("This engine has no console variable %s, so it cannot be set."), *Name),
+                                 TEXT("CVAR_NOT_FOUND"));
       return true;
     }
     return RunConsole(Bridge, RequestId, Value.IsEmpty() ? Name : Name + TEXT(" ") + Value, Socket);

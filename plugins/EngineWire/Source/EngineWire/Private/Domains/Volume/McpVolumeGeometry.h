@@ -12,7 +12,7 @@
 
 namespace VolumeHelpers
 {
-bool CreateBoxBrushForVolume(ABrush* Volume, const FVector& Extent);
+ENGINEWIRE_API bool CreateBoxBrushForVolume(ABrush* Volume, const FVector& Extent);
 void SetVolumeExtentGeometry(AActor* VolumeActor, const FVector& Extent);
 
 template<typename TVolumeClass>

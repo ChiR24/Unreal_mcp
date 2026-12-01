@@ -103,6 +103,19 @@ FString McpValidateWidgetTreeSpec(const TSharedPtr<FJsonObject>& Node, const FSt
         return FString::Printf(TEXT("%s slot has an unknown field '%s'; a slot takes %s"), *Where, *SlotUnknown,
                                *FString::Join(WidgetTreeSlotKeys(), TEXT(", ")));
     }
+    // A margin UMG cannot read would otherwise fail inside the build as a JSON type error, after widgets were added.
+    FMargin Margin;
+    for (const TCHAR* Field : {TEXT("padding"), TEXT("slotPadding")})
+    {
+        if (Node->HasField(Field) && !McpSpecMargin(Node->TryGetField(Field), Margin))
+        {
+            return FString::Printf(TEXT("%s %s is not a number, [all], [horizontal, vertical] or [left, top, right, bottom]"), *Where, Field);
+        }
+    }
+    if (SlotSpec && (*SlotSpec)->HasField(TEXT("padding")) && !McpSpecMargin((*SlotSpec)->TryGetField(TEXT("padding")), Margin))
+    {
+        return FString::Printf(TEXT("%s slot padding is not a number, [all], [horizontal, vertical] or [left, top, right, bottom]"), *Where);
+    }
     const FString Texture = GetJsonStringField(Node, TEXT("texture"));
     if (!Texture.IsEmpty() && !McpLoadSpecTexture(Texture))
     {
@@ -148,8 +161,8 @@ FString McpCheckSpecPlacement(UWidgetBlueprint* WidgetBP, const TSharedPtr<FJson
         if (Tree->FindWidget(FName(*Name)))
         {
             OutCode = TEXT("SLOT_EXISTS");
-            return FString::Printf(TEXT("'%s' already holds a widget named '%s'. Pick another slotName, or remove_widget the old "
-                                        "one first."), *WidgetBP->GetName(), *Name);
+            return FString::Printf(TEXT("A widget named '%s' already exists in '%s'. Pick another slotName, or remove_widget the "
+                                        "old one first."), *Name, *WidgetBP->GetName());
         }
     }
     const FString ParentSlot = ResolveParentSlotName(Payload);

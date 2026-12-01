@@ -1,0 +1,256 @@
+{
+  "description": "A parkour course as build_parkour_course proved it: hop I leaves CourseTakeoff[I] (the feet on the take-off floor) with CourseVelocity[I] and lands at CourseLanding[I]. The pure HopAt(Index) gives the capsule's centre at take-off (the feet raised CourseLiftCm), the velocity and the landing, and Found false past the last hop. Written by build_parkour_course; verify_traversal with course judges it against the level.",
+  "tag": "ParkourCourse",
+  "variables": [
+    {
+      "variableName": "CourseTakeoff",
+      "variableType": "Array:Vector",
+      "category": "Parkour Course"
+    },
+    {
+      "variableName": "CourseVelocity",
+      "variableType": "Array:Vector",
+      "category": "Parkour Course"
+    },
+    {
+      "variableName": "CourseLanding",
+      "variableType": "Array:Vector",
+      "category": "Parkour Course"
+    },
+    {
+      "variableName": "CourseHops",
+      "variableType": "Int",
+      "defaultValue": 0,
+      "category": "Parkour Course"
+    },
+    {
+      "variableName": "CourseLiftCm",
+      "variableType": "Float",
+      "defaultValue": 90,
+      "category": "Parkour Course"
+    }
+  ],
+  "functions": [
+    {
+      "id": "pcAt",
+      "functionName": "HopAt",
+      "pure": true,
+      "inputs": [
+        {
+          "name": "Index",
+          "type": "Int"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Start",
+          "type": "Vector"
+        },
+        {
+          "name": "Velocity",
+          "type": "Vector"
+        },
+        {
+          "name": "Landing",
+          "type": "Vector"
+        },
+        {
+          "name": "Found",
+          "type": "Bool"
+        }
+      ],
+      "operations": [
+        {
+          "edit": "create_node",
+          "id": "paHops",
+          "nodeType": "VariableGet",
+          "memberName": "CourseHops"
+        },
+        {
+          "edit": "create_node",
+          "id": "paIn",
+          "nodeType": "CallFunction",
+          "memberName": "InRange_IntInt",
+          "memberClass": "/Script/Engine.KismetMathLibrary",
+          "pinDefaults": {
+            "Min": 0,
+            "InclusiveMin": true,
+            "InclusiveMax": false
+          }
+        },
+        {
+          "edit": "create_node",
+          "id": "paBranch",
+          "nodeType": "Branch"
+        },
+        {
+          "edit": "create_node",
+          "id": "paTakeoffs",
+          "nodeType": "VariableGet",
+          "memberName": "CourseTakeoff"
+        },
+        {
+          "edit": "create_node",
+          "id": "paTakeoff",
+          "nodeType": "CallFunction",
+          "memberName": "Array_Get",
+          "memberClass": "/Script/Engine.KismetArrayLibrary"
+        },
+        {
+          "edit": "create_node",
+          "id": "paVelocities",
+          "nodeType": "VariableGet",
+          "memberName": "CourseVelocity"
+        },
+        {
+          "edit": "create_node",
+          "id": "paVelocity",
+          "nodeType": "CallFunction",
+          "memberName": "Array_Get",
+          "memberClass": "/Script/Engine.KismetArrayLibrary"
+        },
+        {
+          "edit": "create_node",
+          "id": "paLandings",
+          "nodeType": "VariableGet",
+          "memberName": "CourseLanding"
+        },
+        {
+          "edit": "create_node",
+          "id": "paLanding",
+          "nodeType": "CallFunction",
+          "memberName": "Array_Get",
+          "memberClass": "/Script/Engine.KismetArrayLibrary"
+        },
+        {
+          "edit": "create_node",
+          "id": "paLift",
+          "nodeType": "VariableGet",
+          "memberName": "CourseLiftCm"
+        },
+        {
+          "edit": "create_node",
+          "id": "paUp",
+          "nodeType": "CallFunction",
+          "memberName": "MakeVector",
+          "memberClass": "/Script/Engine.KismetMathLibrary",
+          "pinDefaults": {
+            "X": 0,
+            "Y": 0
+          }
+        },
+        {
+          "edit": "create_node",
+          "id": "paStart",
+          "nodeType": "CallFunction",
+          "memberName": "Add_VectorVector",
+          "memberClass": "/Script/Engine.KismetMathLibrary"
+        },
+        {
+          "edit": "create_node",
+          "id": "paNone",
+          "nodeType": "FunctionResult",
+          "pinDefaults": {
+            "Found": false
+          }
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$pcAt.Index",
+          "to": "$paIn.Value"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$paHops.CourseHops",
+          "to": "$paIn.Max"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$pcAt.then",
+          "to": "$paBranch.execute"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$paIn.ReturnValue",
+          "to": "$paBranch.Condition"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$paTakeoffs.CourseTakeoff",
+          "to": "$paTakeoff.TargetArray"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$pcAt.Index",
+          "to": "$paTakeoff.Index"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$paVelocities.CourseVelocity",
+          "to": "$paVelocity.TargetArray"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$pcAt.Index",
+          "to": "$paVelocity.Index"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$paLandings.CourseLanding",
+          "to": "$paLanding.TargetArray"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$pcAt.Index",
+          "to": "$paLanding.Index"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$paLift.CourseLiftCm",
+          "to": "$paUp.Z"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$paTakeoff.Item",
+          "to": "$paStart.A"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$paUp.ReturnValue",
+          "to": "$paStart.B"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$paBranch.then",
+          "to": "$pcAt_return.execute"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$paStart.ReturnValue",
+          "to": "$pcAt_return.Start"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$paVelocity.Item",
+          "to": "$pcAt_return.Velocity"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$paLanding.Item",
+          "to": "$pcAt_return.Landing"
+        },
+        {
+          "edit": "set_pin_default_value",
+          "nodeId": "$pcAt_return",
+          "pinName": "Found",
+          "propertyValue": true
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$paBranch.else",
+          "to": "$paNone.execute"
+        }
+      ]
+    }
+  ]
+}

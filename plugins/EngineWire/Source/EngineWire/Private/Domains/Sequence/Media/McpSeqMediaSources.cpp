@@ -2,6 +2,7 @@
 #include "Domains/Sequence/McpSeqPathSecurity.h"
 
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/HandlerUtils/McpOptionalModule.h"
 #include "FileMediaSource.h"
 #include "HAL/FileManager.h"
 #include "MediaSource.h"
@@ -20,6 +21,55 @@ struct FMediaSourceConfig {
   UObject *DefaultSource = nullptr;
   TArray<TPair<FString, UObject *>> PlatformSources;
 };
+
+// A folder of numbered frames (exr, png, jpg, bmp), played by the ImgMedia plugin on every platform, so a picture
+// plays where no video decoder exists (the Linux engine's libav has no codecs). filePath names the folder or a frame.
+bool ResolveImageSequence(const TSharedPtr<FJsonObject> &Payload, FMediaSourceConfig &OutConfig,
+                          FString &OutClassName, FString &OutCode, FString &OutError) {
+  OutClassName = TEXT("ImgMediaSource");
+  const FString Given = GetStringAny(Payload, {TEXT("filePath"), TEXT("mediaPath")});
+  if (Given.IsEmpty()) {
+    OutCode = TEXT("INVALID_ARGUMENT");
+    OutError = TEXT("filePath (the frames' folder or one frame) is required for an image_sequence source");
+    return false;
+  }
+  if (!McpSequencePathSecurity::ValidateLocalPath(Given, McpSequencePathSecurity::ELocalPathUse::MediaInput,
+                                                  OutConfig.FilePath, OutError)) {
+    OutCode = TEXT("MEDIA_PATH_NOT_ALLOWED");
+    return false;
+  }
+  if (!IFileManager::Get().DirectoryExists(*OutConfig.FilePath))
+    OutConfig.FilePath = FPaths::GetPath(OutConfig.FilePath);
+  TArray<FString> Frames;
+  for (const TCHAR *Extension : {TEXT("*.exr"), TEXT("*.png"), TEXT("*.jpg"), TEXT("*.jpeg"), TEXT("*.bmp")})
+    IFileManager::Get().FindFiles(Frames, *(OutConfig.FilePath / Extension), true, false);
+  if (Frames.Num() == 0) {
+    OutCode = TEXT("MEDIA_FILE_NOT_FOUND");
+    OutError = FString::Printf(TEXT("No exr, png, jpg or bmp frames in %s"), *OutConfig.FilePath);
+    return false;
+  }
+  return true;
+}
+
+// The ImgMedia plugin's source class, or null with the reason when the plugin is off.
+UClass *ResolveImgMediaSourceClass(FString &OutError) {
+  UClass *Class = McpLoadOptionalModule(TEXT("ImgMedia")) ? LoadObject<UClass>(nullptr, TEXT("/Script/ImgMedia.ImgMediaSource")) : nullptr;
+  if (!Class)
+    OutError = TEXT("An image_sequence source needs the ImgMedia plugin (system_control enable_plugin ImgMedia).");
+  return Class;
+}
+
+// ImgMediaSource::SetSequencePath through reflection: the plugin is optional, so its header is not on the include path.
+bool SetImageSequencePath(UObject *Source, const FString &Folder, FString &OutError) {
+  UFunction *Setter = Source ? Source->FindFunction(TEXT("SetSequencePath")) : nullptr;
+  if (!Setter) {
+    OutError = TEXT("ImgMediaSource has no SetSequencePath on this engine");
+    return false;
+  }
+  struct { FString Path; } Params{Folder};
+  Source->ProcessEvent(Setter, &Params);
+  return true;
+}
 
 bool ResolveSourceConfig(const TSharedPtr<FJsonObject> &Payload,
                          FMediaSourceConfig &OutConfig, FString &OutClassName,
@@ -66,9 +116,11 @@ bool ResolveSourceConfig(const TSharedPtr<FJsonObject> &Payload,
     }
     return true;
   }
+  if (OutConfig.SourceType == TEXT("image_sequence"))
+    return ResolveImageSequence(Payload, OutConfig, OutClassName, OutCode, OutError);
   if (OutConfig.SourceType != TEXT("platform")) {
     OutCode = TEXT("INVALID_ARGUMENT");
-    OutError = TEXT("sourceType must be file, stream, or platform");
+    OutError = TEXT("sourceType must be file, image_sequence, stream, or platform");
     return false;
   }
   OutClassName = TEXT("PlatformMediaSource");
@@ -127,6 +179,10 @@ bool ApplySourceConfig(UObject *Source, const FMediaSourceConfig &Config,
   }
   if (Config.SourceType == TEXT("stream"))
     return SetStringProperty(Source, TEXT("StreamUrl"), Config.StreamUrl);
+  if (Config.SourceType == TEXT("image_sequence"))
+    return McpSequencePathSecurity::RevalidateResolvedLocalPath(
+               Config.FilePath, McpSequencePathSecurity::ELocalPathUse::MediaInput, OutError) &&
+           SetImageSequencePath(Source, Config.FilePath, OutError);
   if (!SetObjectProperty(Source, TEXT("MediaSource"), Config.DefaultSource))
     return false;
   for (const TPair<FString, UObject *> &Entry : Config.PlatformSources)
@@ -148,7 +204,8 @@ bool HandleCreateMediaSource(UEngineWireSubsystem *Subsystem,
     SendMediaError(Subsystem, Socket, RequestId, Code, Error);
     return true;
   }
-  UClass *AssetClass = ResolveMediaClass(ClassName, Error);
+  UClass *AssetClass = Config.SourceType == TEXT("image_sequence") ? ResolveImgMediaSourceClass(Error)
+                                                                   : ResolveMediaClass(ClassName, Error);
   FString PackageName, AssetName, ObjectPath;
   if (!AssetClass ||
       !ResolveMediaAssetIdentity(Payload, TEXT("/Game/Media/Sources"), FString(),

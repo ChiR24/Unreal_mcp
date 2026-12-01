@@ -44,12 +44,24 @@ bool UEngineWireSubsystem::HandleControlActorSpawnBlueprint(
     return true;
   }
 
+  if (const FString Refusal = McpSpawnRefusal(ResolvedClass); !Refusal.IsEmpty()) {
+    SendStandardErrorResponse(this, Socket, RequestId, TEXT("CLASS_NOT_SPAWNABLE"), Refusal);
+    return true;
+  }
+
   AActor *Spawned = nullptr;
   UWorld *TargetWorld = McpHandlerUtils::GetPlayOrEditorWorld();
 
   if (!TargetWorld) {
     SendStandardErrorResponse(this, Socket, RequestId, TEXT("WORLD_NOT_FOUND"),
                               TEXT("Editor world not available"), nullptr);
+    return true;
+  }
+
+  if (const AActor *Taken = McpActorAnsweringTo(TargetWorld, ActorName)) {
+    SendStandardErrorResponse(this, Socket, RequestId, TEXT("ACTOR_NAME_TAKEN"),
+        FString::Printf(TEXT("An actor named '%s' already exists (%s): delete or rename it, or pick another actorName"),
+                        *ActorName, *Taken->GetPathName()), nullptr);
     return true;
   }
 

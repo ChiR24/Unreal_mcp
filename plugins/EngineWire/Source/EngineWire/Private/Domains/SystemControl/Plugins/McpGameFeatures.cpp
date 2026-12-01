@@ -10,6 +10,7 @@
 #include "EngineWireSubsystem.h"
 #include "Features/IModularFeatures.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Interfaces/IPluginManager.h"
 #include "McpGameFeaturesProvider.h"
 #include "Modules/ModuleManager.h"
 #include "Core/Compatibility/McpCompiledFeatures.h"
@@ -56,14 +57,19 @@ void SendGameFeaturesMissing(UEngineWireSubsystem* Self, const FString& RequestI
 	Self->SendAutomationError(RequestingSocket, RequestId, FString(TEXT("Game feature plugins are reached from UE 5.1 on: "
 		"this engine keeps their state private.")) + Tail, TEXT("ENGINE_VERSION_UNSUPPORTED"));
 #else
-	if (!FModuleManager::Get().ModuleExists(TEXT("EngineWireGameFeatures")))
+	// Reached through EngineWire's EngineWireGameFeatures bridge plugin beside it, which links GameFeatures and is off
+	// until enable_plugin GameFeatures turns both on.
+	const TSharedPtr<IPlugin> Bridge = IPluginManager::Get().FindPlugin(TEXT("EngineWireGameFeatures"));
+	if (!Bridge.IsValid())
 	{
-		Self->SendAutomationError(RequestingSocket, RequestId, FString(TEXT("This build of EngineWire leaves game feature "
-			"plugins out: its EngineWireGameFeatures module is not installed.")) + Tail, TEXT("GAME_FEATURES_UNAVAILABLE"));
+		Self->SendAutomationError(RequestingSocket, RequestId, FString(TEXT("Game feature plugins are reached through "
+			"EngineWire's EngineWireGameFeatures plugin, which is not installed: copy its folder (plugins/EngineWireGameFeatures) "
+			"next to EngineWire's.")) + Tail, TEXT("GAME_FEATURES_UNAVAILABLE"));
 		return;
 	}
-	Self->SendAutomationError(RequestingSocket, RequestId, FString(TEXT("Game feature plugins need the GameFeatures plugin, "
-		"which this project leaves off: enable_plugin GameFeatures, then restart the editor.")) + Tail, TEXT("GAME_FEATURES_DISABLED"));
+	Self->SendAutomationError(RequestingSocket, RequestId, FString(TEXT("Game feature plugins need the GameFeatures plugin "
+		"and EngineWire's EngineWireGameFeatures plugin, which links it; this project leaves them off: enable_plugin "
+		"GameFeatures turns on both, then restart the editor.")) + Tail, TEXT("GAME_FEATURES_DISABLED"));
 #endif
 }
 

@@ -1,5 +1,8 @@
 #include "Domains/LevelStructure/McpLevelStructureActions.h"
 #include "Core/Routing/McpConsolidatedActionRouting.h"
+#include "Domains/LevelStructure/Audit/McpWorldPartitionAudit.h"
+#include "Domains/LevelStructure/Dungeon/McpDungeon.h"
+#include "Domains/LevelStructure/Scenario/McpScenario.h"
 
 DEFINE_LOG_CATEGORY(LogMcpLevelStructureHandlers);
 
@@ -29,6 +32,7 @@ bool UEngineWireSubsystem::HandleManageLevelStructureAction(
         {TEXT("create_data_layer"), &HandleCreateDataLayer},
         {TEXT("assign_actor_to_data_layer"), &HandleAssignActorToDataLayer},
         {TEXT("configure_hlod_layer"), &HandleConfigureHlodLayer},
+        {TEXT("build_hlods"), &HandleBuildHlods},
         {TEXT("create_level_instance"), &HandleCreateLevelInstance},
         {TEXT("create_packed_level_actor"), &HandleCreatePackedLevelActor},
         {TEXT("create_minimap_volume"), &HandleCreateMinimapVolume},
@@ -38,6 +42,9 @@ bool UEngineWireSubsystem::HandleManageLevelStructureAction(
         {TEXT("connect_level_blueprint_nodes"), &HandleConnectLevelBlueprintNodes},
         {TEXT("set_level_blueprint_pin_default"), &HandleSetLevelBlueprintPinDefault},
         {TEXT("get_level_structure_info"), &HandleGetLevelStructureInfo},
+        {TEXT("generate_dungeon"), &McpDungeon::HandleGenerateDungeon},
+        {TEXT("generate_scenario"), &McpScenario::HandleGenerateScenario},
+        {TEXT("audit_world_partition"), &McpWorldPartitionAudit::Handle},
     };
     if (const FHandler* Handler = Handlers.Find(SubAction))
     {

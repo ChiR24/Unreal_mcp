@@ -87,8 +87,11 @@ bool HandleCreateLightingEnabledLevel(
         return true;
     }
     // The new level is opened below, which replaces the open level and dropped its unsaved changes without a word.
+    bool bDiscardUnsaved = false;
+    Payload->TryGetBoolField(TEXT("discardUnsaved"), bDiscardUnsaved);
     TSharedPtr<FJsonObject> LossDetails;
-    const FString Loss = McpSafeOperations::McpRefuseLoadOverUnsavedLevels(Path, TEXT("Save them with manage_level save first."), LossDetails);
+    const FString Loss = bDiscardUnsaved ? FString() : McpSafeOperations::McpRefuseLoadOverUnsavedLevels(
+        Path, TEXT("Save them with manage_level save first, or pass discardUnsaved true to drop them."), LossDetails);
     if (!Loss.IsEmpty())
     {
         Subsystem.SendAutomationResponse(RequestingSocket, RequestId, false, Loss, LossDetails, TEXT("DIRTY_PACKAGES"));

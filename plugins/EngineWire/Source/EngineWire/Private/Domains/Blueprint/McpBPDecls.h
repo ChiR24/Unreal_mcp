@@ -6,13 +6,13 @@
 class UK2Node_EditablePinBase;
 
 namespace McpBlueprintHandlers {
-FBlueprintActionContext BuildBlueprintActionContext(
+ENGINEWIRE_API FBlueprintActionContext BuildBlueprintActionContext(
     UEngineWireSubsystem &Bridge, const FString &RequestId,
     const FString &Action, const TSharedPtr<FJsonObject> &Payload,
     TSharedPtr<FMcpBridgeWebSocket> RequestingSocket);
-bool ActionMatchesPattern(const FBlueprintActionContext &Context,
+ENGINEWIRE_API bool ActionMatchesPattern(const FBlueprintActionContext &Context,
                           const TCHAR *Pattern);
-FString ResolveBlueprintRequestedPath(
+ENGINEWIRE_API FString ResolveBlueprintRequestedPath(
     const TSharedPtr<FJsonObject> &LocalPayload);
 // The request's Blueprint path, or empty after refusing "<Action> requires a blueprint path." (INVALID_BLUEPRINT_PATH).
 FString RequireBlueprintPath(const FBlueprintActionContext &Context, const TCHAR *Action);
@@ -105,7 +105,7 @@ void SendBlueprintAddNodeResult(
     const FString &RegistryKey, UEdGraph *TargetGraph, UEdGraphNode *NewNode,
     float PosX, float PosY, bool bSaved,
     const FString &NodeName, const FString &FunctionName,
-    const FString &VariableName);
+    const FString &VariableName, const FString &MovedNote = FString());
 void SendBlueprintAddEventResult(
     UEngineWireSubsystem &Bridge, const FString &RequestId,
     TSharedPtr<FMcpBridgeWebSocket> RequestingSocket, UBlueprint *BP,
@@ -120,16 +120,18 @@ bool McpBlueprintAddEventComponentBound(
     const FBlueprintActionContext &Context, UBlueprint *BP, UEdGraph *EventGraph,
     int32 EventPosX, int32 EventPosY, const FString &RegistryKey,
     const FString &ComponentName, const FString &DelegateEventName,
-    const FString &FinalType, const TArray<TSharedPtr<FJsonValue>> &Params);
+    const FString &FinalType, const TArray<TSharedPtr<FJsonValue>> &Params,
+    bool bAutoPlace = false);
 bool McpBlueprintAddEventCustom(
     const FBlueprintActionContext &Context, UBlueprint *BP, UEdGraph *EventGraph,
     int32 EventPosX, int32 EventPosY, const FString &RegistryKey,
     const FString &FinalType, const FString &CustomName,
-    const TArray<TSharedPtr<FJsonValue>> &Params);
+    const TArray<TSharedPtr<FJsonValue>> &Params, bool bAutoPlace = false);
 bool McpBlueprintAddEventStandard(
     const FBlueprintActionContext &Context, UBlueprint *BP, UEdGraph *EventGraph,
     int32 EventPosX, int32 EventPosY, const FString &RegistryKey,
-    const FString &FinalType, const TArray<TSharedPtr<FJsonValue>> &Params);
+    const FString &FinalType, const TArray<TSharedPtr<FJsonValue>> &Params,
+    bool bAutoPlace = false);
 // EntryNodeGuid goes out as nodeGuid, ResultNodeGuid (when the function has a
 // return node) as resultNodeGuid: build_graph aliases them "$id" and "$id_return".
 // OverrideClass names the parent function the new one overrides, as overrides.
@@ -159,6 +161,8 @@ bool HandleBlueprintAddConstructionScript(const FBlueprintActionContext &Context
 bool HandleBlueprintAddVariable(const FBlueprintActionContext &Context);
 bool HandleBlueprintSetDefaultLiteral(const FBlueprintActionContext &Context);
 bool HandleBlueprintRemoveRenameVariable(const FBlueprintActionContext &Context);
+bool HandleBlueprintRetypeReparent(const FBlueprintActionContext &Context);
+bool HandleBlueprintVariableFlags(const FBlueprintActionContext &Context);
 bool HandleBlueprintAddEvent(const FBlueprintActionContext &Context);
 bool HandleBlueprintRemoveEvent(const FBlueprintActionContext &Context);
 bool HandleBlueprintAddFunction(const FBlueprintActionContext &Context);
@@ -168,12 +172,20 @@ bool HandleBlueprintRemoveFunction(const FBlueprintActionContext &Context);
 bool HandleBlueprintImplementInterface(const FBlueprintActionContext &Context);
 bool HandleBlueprintEditTimeline(const FBlueprintActionContext &Context);
 bool HandleBlueprintAddBehaviour(const FBlueprintActionContext &Context);
-bool HandleBlueprintAddControls(const FBlueprintActionContext &Context);
+ENGINEWIRE_API bool HandleBlueprintAddControls(const FBlueprintActionContext &Context);
 bool HandleBlueprintAddRespawn(const FBlueprintActionContext &Context);
 bool HandleBlueprintAddHealthHud(const FBlueprintActionContext &Context);
 bool HandleBlueprintAddCounterHud(const FBlueprintActionContext &Context);
 bool HandleBlueprintAddGameOver(const FBlueprintActionContext &Context);
 bool HandleBlueprintAddHint(const FBlueprintActionContext &Context);
+// compile_wanted_system and audit_wanted_system: the Wanted recipe and its model checker (the GameplayAI pack's
+// Domains/Blueprint/Gameplay/Wanted, which registers them).
+bool HandleBlueprintWantedSystem(const FBlueprintActionContext &Context);
+// compile_digital_twin and audit_digital_twin: MQTT data driving level actors through a written Blueprint (Twin).
+bool HandleBlueprintDigitalTwin(const FBlueprintActionContext &Context);
+// compile_vertical_slice and audit_vertical_slice: a keys-doors-goals level made into a game by a director (the
+// GameplayAI pack's Domains/Blueprint/Slice, which registers them).
+bool HandleBlueprintVerticalSlice(const FBlueprintActionContext &Context);
 bool HandleBlueprintCompile(const FBlueprintActionContext &Context);
 // compile with folder: every Blueprint under it, answered with the ones the compiler or the graph checks flag.
 void McpCompileBlueprintFolder(const FBlueprintActionContext &Context, const FString &Folder);

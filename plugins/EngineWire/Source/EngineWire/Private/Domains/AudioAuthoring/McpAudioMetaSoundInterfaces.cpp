@@ -1,6 +1,10 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Domains/AudioAuthoring/McpAudioAuthoringPrivate.h"
 
+#if MCP_HAS_METASOUND_CLASS_INPUT_PAGE_DEFAULTS
+#include "MetasoundFrontendDataTypeRegistry.h"
+#endif
+
 namespace McpAudioAuthoring
 {
 // add_metasound_input / add_metasound_output: one graph vertex of that direction.
@@ -39,6 +43,13 @@ static TSharedPtr<FJsonObject> AddMetaSoundGraphVertex(const TSharedPtr<FJsonObj
 	{
 		FMetasoundFrontendClassInput ClassInput;
 		Describe(ClassInput);
+#if MCP_HAS_METASOUND_CLASS_INPUT_PAGE_DEFAULTS
+		// The input needs a default for the default page before the builder adds it (it asserts otherwise): the data
+		// type's own default, as the engine's MetaSound builder gives one; defaultValue below replaces it.
+		FMetasoundFrontendLiteral TypeDefault;
+		TypeDefault.SetFromLiteral(Metasound::Frontend::IDataTypeRegistry::Get().CreateDefaultLiteral(ClassInput.TypeName));
+		ClassInput.InitDefault(MoveTemp(TypeDefault));
+#endif
 		Node = Builder.AddGraphInput(ClassInput);
 		// The contract declares defaultValue for inputs; it used to be dropped.
 		if (Node && Params->HasField(TEXT("defaultValue")))

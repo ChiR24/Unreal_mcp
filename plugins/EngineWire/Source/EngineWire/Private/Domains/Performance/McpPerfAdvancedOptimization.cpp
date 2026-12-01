@@ -111,33 +111,7 @@ bool HandleAdvancedOptimizationAction(const FPerformanceActionContext& Context)
 
     if (Context.Lower == TEXT("optimize_shaders"))
     {
-        FString Mode = TEXT("changed");
-        Context.Payload->TryGetStringField(TEXT("mode"), Mode);
-        bool bForceRecompile = false;
-        Context.Payload->TryGetBoolField(TEXT("forceRecompile"), bForceRecompile);
-        // "recompileshaders material" needs a material name and recompiled nothing without one, and any other mode
-        // ran changed under the name it was given.
-        if (!bForceRecompile && !Mode.Equals(TEXT("changed"), ESearchCase::IgnoreCase) && !Mode.Equals(TEXT("global"), ESearchCase::IgnoreCase))
-        {
-            Context.Bridge.SendAutomationError(Context.RequestingSocket, Context.RequestId, FString::Printf(TEXT("mode must "
-                "be changed or global, got '%s'; forceRecompile true recompiles every shader. One material recompiles "
-                "with manage_asset compile_material. Nothing was run."), *Mode), TEXT("INVALID_ARGUMENT"));
-            return true;
-        }
-        const FString Command = bForceRecompile ? FString(TEXT("recompileshaders all")) : TEXT("recompileshaders ") + Mode.ToLower();
-        if (!GEngine->Exec(GEditor->GetEditorWorldContext().World(), *Command))
-        {
-            Context.Bridge.SendAutomationError(Context.RequestingSocket, Context.RequestId,
-                FString::Printf(TEXT("The engine did not run '%s'"), *Command), TEXT("EXEC_FAILED"));
-            return true;
-        }
-        TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
-        Resp->SetStringField(TEXT("mode"), bForceRecompile ? FString(TEXT("all")) : Mode.ToLower());
-        Resp->SetBoolField(TEXT("forceRecompile"), bForceRecompile);
-        Resp->SetStringField(TEXT("command"), Command);
-        Context.Bridge.SendAutomationResponse(Context.RequestingSocket, Context.RequestId, true,
-            FString::Printf(TEXT("Ran %s"), *Command), Resp);
-        return true;
+        return HandleOptimizeShaders(Context);
     }
 
     if (Context.Lower != TEXT("configure_world_partition"))

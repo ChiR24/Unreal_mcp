@@ -2,10 +2,10 @@
 
 #include "Domains/Log/McpLogHistory.h"
 #include "Domains/Play/McpPlaySession.h"
-#include "Framework/Docking/TabManager.h"
 #include "GameFramework/PlayerState.h"
 #include "GameFramework/WorldSettings.h"
 #include "Kismet/GameplayStatics.h"
+#include "Algo/Count.h"
 
 bool UEngineWireSubsystem::HandleControlEditorPlay(
     const FString &RequestId, const TSharedPtr<FJsonObject> &Payload,
@@ -13,20 +13,58 @@ bool UEngineWireSubsystem::HandleControlEditorPlay(
   if (GEditor->PlayWorld) {
     TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
     Resp->SetBoolField(TEXT("alreadyPlaying"), true);
-    SendAutomationResponse(Socket, RequestId, true,
-                           TEXT("Play session already active"), Resp,
-                           FString());
+    SendAutomationResponse(Socket, RequestId, true, TEXT("Play session already active"), Resp, FString());
     return true;
   }
 
-  McpPlaySession::RequestPlay();
+  // Networked Play in this process: a listen server (the editor's world serves and plays) or clients of a dedicated
+  // server; the editor's own Play settings stay as they are.
+  FString NetMode = TEXT("standalone");
+  Payload->TryGetStringField(TEXT("netMode"), NetMode);
+  const int32 Players = FMath::Clamp(static_cast<int32>(GetJsonNumberField(Payload, TEXT("clients"), NetMode == TEXT("listen_server") ? 2 : 1)), 1, 4);
+  if (NetMode != TEXT("standalone") && NetMode != TEXT("listen_server") && NetMode != TEXT("client")) {
+    SendAutomationError(Socket, RequestId, TEXT("netMode is standalone, listen_server or client."), TEXT("INVALID_ARGUMENT"));
+    return true;
+  }
+  // Other players in game processes of their own, joined over the network (a listen server only: the editor serves).
+  const bool bSeparate = GetJsonBoolField(Payload, TEXT("separateProcesses"), false);
+  if (bSeparate && NetMode != TEXT("listen_server")) {
+    SendAutomationError(Socket, RequestId, TEXT("separateProcesses needs netMode listen_server: the editor serves, the other players run in processes of their own."), TEXT("INVALID_ARGUMENT"));
+    return true;
+  }
+  // The engine asks in a dialog to save them first; unanswered here, Play was cancelled after a 180 s wait.
+  if (const TSharedPtr<FJsonObject> Unsaved = bSeparate ? McpPlaySession::UnsavedForSeparateProcesses() : nullptr) {
+    SendAutomationResponse(Socket, RequestId, false, TEXT("Players in processes of their own load the level and content from disk: save the unsaved packages first (manage_level save, control_editor save_all), then play."), Unsaved, TEXT("UNSAVED_CHANGES"));
+    return true;
+  }
+  const int32 ClientsWanted = NetMode == TEXT("client") ? Players : (NetMode == TEXT("listen_server") ? Players - 1 : 0);
+  const FString WindowSize = GetJsonStringField(Payload, TEXT("windowSize"));
+  // Engine content changed in memory stays out of the engine's save before launch (it is never saved): named on the answer.
+  const TArray<FString> EngineContentNotSaved = bSeparate ? McpPlaySession::DirtyEngineContentNames() : TArray<FString>();
+  if (NetMode == TEXT("standalone")) {
+    FString PlayError;
+    if (!McpPlaySession::RequestPlayInWindow(WindowSize, PlayError)) {
+      SendStandardErrorResponse(this, Socket, RequestId, TEXT("INVALID_ARGUMENT"), PlayError, nullptr);
+      return true;
+    }
+  } else if (!WindowSize.IsEmpty()) {
+    SendAutomationError(Socket, RequestId, TEXT("windowSize plays one standalone session in a window of its own; networked Play (netMode) runs in the level viewport. Pass one or the other."), TEXT("INVALID_ARGUMENT"));
+    return true;
+  } else {
+    McpPlaySession::RequestNetworkedPlay(NetMode, Players, bSeparate);
+  }
   // The session only starts on a later editor tick, so answering here let the very next call
-  // (set_game_speed, simulate_input) find no play world. Reply once it has begun play.
+  // (set_game_speed, simulate_input) find no play world. Reply once it has begun play, and every client has joined.
   TWeakObjectPtr<UEngineWireSubsystem> WeakThis(this);
-  const double Deadline = FPlatformTime::Seconds() + 20.0;
-  FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([WeakThis, Socket, RequestId, Deadline](float) {
+  // A game process of its own starts the engine before it joins: give it longer.
+  const double WaitSeconds = bSeparate ? 180.0 : 30.0;
+  const double Deadline = FPlatformTime::Seconds() + WaitSeconds;
+  FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([WeakThis, Socket, RequestId, Deadline, WaitSeconds, ClientsWanted, NetMode, bSeparate, EngineContentNotSaved](float) {
     UWorld *World = GEditor ? GEditor->PlayWorld.Get() : nullptr;
-    const bool bStarted = World && World->HasBegunPlay();
+    const TArray<UWorld *> Clients = McpPlaySession::ClientWorlds();
+    const int32 Joined = bSeparate ? (World ? McpPlaySession::RemotePlayers(*World) : 0)
+                                   : Algo::CountIf(Clients, [](const UWorld *Client) { return Client->HasBegunPlay() && Client->GetFirstPlayerController(); });
+    const bool bStarted = World && World->HasBegunPlay() && Joined >= ClientsWanted;
     if (!WeakThis.IsValid() || (!bStarted && FPlatformTime::Seconds() < Deadline)) {
       return WeakThis.IsValid();
     }
@@ -35,19 +73,13 @@ bool UEngineWireSubsystem::HandleControlEditorPlay(
     TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
     Resp->SetBoolField(TEXT("success"), bStarted);
     if (World) { Resp->SetStringField(TEXT("pieWorld"), World->GetOutermost()->GetName()); }
-    // A minimized editor paints no widget, so a title screen that clears itself on a timer stood still and
-    // the game it paused looked hung. Physics steps at most MaxPhysicsDeltaTime (1/30 s) a frame, so at 3 fps it
-    // runs a tenth as fast as the game clock: a crate fell off the platform that moved out from under it.
-    const TSharedPtr<SWindow> Root = FGlobalTabmanager::Get()->GetRootWindow();
-    if (bStarted && Root.IsValid() && Root->IsWindowMinimized()) {
-      McpHandlerUtils::AppendWarning(Resp, TEXT(
-          "The editor window is minimized: the game runs at about 3 fps, physics at a tenth of the game clock (a body "
-          "falls off a platform that moves out from under it) and no widget is painted, so a title screen that clears "
-          "itself on a timer stands still and a game it paused stays paused. Restore it (control_editor "
-          "configure_editor setting window) before testing physics or timing, or lift such a pause with resume unpauseGame."));
-    }
+    Resp->SetStringField(TEXT("netMode"), NetMode);
+    Resp->SetNumberField(TEXT("clientsJoined"), Joined);
+    Resp->SetBoolField(TEXT("separateProcesses"), bSeparate);
+    McpPlaySession::NoteEngineContentNotSaved(Resp, EngineContentNotSaved);
+    if (bStarted) { McpPlaySession::NoteMinimizedEditor(Resp); }
     WeakThis->SendAutomationResponse(Socket, RequestId, bStarted,
-        bStarted ? TEXT("Play in Editor started") : TEXT("Play in Editor was requested but no play world began within 20 s"),
+        bStarted ? TEXT("Play in Editor started") : FString::Printf(TEXT("Play in Editor was requested but within %.0f s %s"), WaitSeconds, World && World->HasBegunPlay() ? *FString::Printf(TEXT("only %d of %d clients joined"), Joined, ClientsWanted) : TEXT("no play world began")),
         Resp, bStarted ? FString() : TEXT("PIE_START_TIMEOUT"));
     return false;
   }), 0.0f);

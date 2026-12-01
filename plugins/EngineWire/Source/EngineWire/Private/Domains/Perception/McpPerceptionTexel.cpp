@@ -2,10 +2,12 @@
 //
 // audit_materials' texel_density and instancing checks. Texel density as the texture streamer reckons it: a texture's
 // size times the material's sampling scale for it (its UV tiling) over the mesh's UV density for that material slot and
-// UV channel (world cm per UV unit) times the component's largest scale; each slot in view against the view's median.
+// UV channel (world cm per UV unit) times the component's largest scale; each slot against the project's target texel
+// density (its budget manifest) or, without one, the median of the slots judged.
 // Instancing: static mesh actors of the level that draw one mesh with one set of materials, the groups worth instancing.
 
 #include "Domains/Perception/McpPerception.h"
+#include "Foundation/Budget/McpBudgetManifest.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/BridgeHelpers/Responses/McpResponseVerify.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsTransforms.h"
@@ -27,7 +29,6 @@ namespace McpPerception
 {
 namespace
 {
-constexpr double TexelOutlier = 4.0; // this many times the view's median, or this many times under it
 constexpr int32 TexelMaxRows = 40;
 constexpr int32 InstancingMinCopies = 8;
 constexpr int32 InstancingMaxGroups = 20;
@@ -43,17 +44,6 @@ struct FTexelSlot
     bool bApproximate = true; // the material has no streaming data for the texture: UV 0, untiled, assumed
 };
 
-TArray<UTexture*> TexelTexturesOf(const UMaterialInterface* Material)
-{
-    TArray<UTexture*> Textures;
-#if MCP_HAS_MATERIAL_USED_TEXTURES_QUALITY_OPTION
-    Material->GetUsedTextures(Textures); // the five-argument form is a deprecated empty body beside this one: it finds none
-#else
-    Material->GetUsedTextures(Textures, EMaterialQualityLevel::Num, true, ERHIFeatureLevel::Num, true);
-#endif
-    return Textures;
-}
-
 // Each material slot of the actor's static meshes, at the density of its sharpest 2D texture.
 void TexelSlotsOf(const AActor* Actor, TArray<FTexelSlot>& Out)
 {
@@ -67,7 +57,7 @@ void TexelSlotsOf(const AActor* Actor, TArray<FTexelSlot>& Out)
             const FMeshUVChannelInfo* Uv = Mesh->GetUVChannelData(Slot);
             const UMaterialInterface* Material = Component->GetMaterial(Slot);
             FTexelSlot Best;
-            for (const UTexture* Texture : Uv && Uv->bInitialized && Material ? TexelTexturesOf(Material) : TArray<UTexture*>())
+            for (const UTexture* Texture : Uv && Uv->bInitialized && Material ? UsedTexturesOf(Material) : TArray<UTexture*>())
             {
                 const UTexture2D* Texture2D = Cast<UTexture2D>(Texture);
                 double Sampling = 1.0;
@@ -100,21 +90,43 @@ void TexelSlotsOf(const AActor* Actor, TArray<FTexelSlot>& Out)
 }
 } // namespace
 
-int32 TexelVerdict(double Ratio)
+TArray<UTexture*> UsedTexturesOf(const UMaterialInterface* Material)
 {
-    return Ratio >= TexelOutlier ? 1 : Ratio <= 1.0 / TexelOutlier ? -1 : 0;
+    TArray<UTexture*> Textures;
+#if MCP_HAS_MATERIAL_USED_TEXTURES_QUALITY_OPTION
+    Material->GetUsedTextures(Textures); // the five-argument form is a deprecated empty body beside this one: it finds none
+#else
+    Material->GetUsedTextures(Textures, EMaterialQualityLevel::Num, true, ERHIFeatureLevel::Num, true);
+#endif
+    return Textures;
 }
 
-TSharedPtr<FJsonObject> TexelDensity(const FFrame& Frame)
+int32 TexelVerdict(double Ratio, double Tolerance)
+{
+    return Ratio >= Tolerance ? 1 : Ratio <= 1.0 / Tolerance ? -1 : 0;
+}
+
+FTexelReference TexelReferenceOf(const McpBudgetManifest::FResolved& Budgets)
+{
+    FTexelReference Reference;
+    Reference.Platform = Budgets.Platform;
+    if (const McpBudgetManifest::FValue* Tolerance = Budgets.Find(TEXT("texelTolerance")))
+    {
+        Reference.Tolerance = Tolerance->Value;
+    }
+    if (const McpBudgetManifest::FValue* Target = Budgets.Find(TEXT("texelsPerMetre")))
+    {
+        Reference.TargetPerMetre = Target->Value;
+        Reference.Source = Target->Source;
+    }
+    return Reference;
+}
+
+TSharedPtr<FJsonObject> TexelDensity(const TSet<const AActor*>& Actors, const FTexelReference& Reference)
 {
     TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
-    TSet<const AActor*> InView;
-    for (const AActor* Actor : Frame.Actor)
-    {
-        InView.Add(Actor);
-    }
     TArray<FTexelSlot> Slots;
-    for (const AActor* Actor : InView)
+    for (const AActor* Actor : Actors)
     {
         if (Actor)
         {
@@ -123,7 +135,7 @@ TSharedPtr<FJsonObject> TexelDensity(const FFrame& Frame)
     }
     if (Slots.Num() == 0)
     {
-        Out->SetStringField(TEXT("note"), TEXT("no static mesh in view draws a 2D texture through UV data the mesh holds"));
+        Out->SetStringField(TEXT("note"), TEXT("no static mesh here draws a 2D texture through UV data the mesh holds"));
         return Out;
     }
     // Only a slot whose material says how it samples the texture is judged, and the median is theirs when there are any:
@@ -137,12 +149,14 @@ TSharedPtr<FJsonObject> TexelDensity(const FFrame& Frame)
     TArray<double>& Basis = Judged.Num() > 0 ? Judged : All;
     Basis.Sort();
     const double Median = Basis[Basis.Num() / 2];
-    Slots.StableSort([Median](const FTexelSlot& L, const FTexelSlot& R) { return FMath::Abs(FMath::Loge(L.PerMetre / Median)) > FMath::Abs(FMath::Loge(R.PerMetre / Median)); });
+    // The project's target when its manifest sets one: a scene whose every slot is twice too sharp has a fine median.
+    const double Against = Reference.TargetPerMetre > 0.0 ? Reference.TargetPerMetre : Median;
+    Slots.StableSort([Against](const FTexelSlot& L, const FTexelSlot& R) { return FMath::Abs(FMath::Loge(L.PerMetre / Against)) > FMath::Abs(FMath::Loge(R.PerMetre / Against)); });
     TArray<TSharedPtr<FJsonValue>> Rows;
     int32 Outliers = 0;
     for (const FTexelSlot& Slot : Slots)
     {
-        const int32 Verdict = Slot.bApproximate ? 0 : TexelVerdict(Slot.PerMetre / Median);
+        const int32 Verdict = Slot.bApproximate ? 0 : TexelVerdict(Slot.PerMetre / Against, Reference.Tolerance);
         Outliers += Verdict != 0 ? 1 : 0;
         if (Rows.Num() >= TexelMaxRows)
         {
@@ -153,8 +167,8 @@ TSharedPtr<FJsonObject> TexelDensity(const FFrame& Frame)
         Row->SetNumberField(TEXT("slot"), Slot.Slot);
         Row->SetStringField(TEXT("material"), Slot.Material->GetPathName());
         Row->SetStringField(TEXT("texture"), Slot.Texture->GetPathName());
-        Row->SetNumberField(TEXT("texelsPerMetre"), FMath::RoundToDouble(Slot.PerMetre));
-        Row->SetNumberField(TEXT("ratio"), McpRoundTo(Slot.PerMetre / Median, 100.0));
+        Row->SetNumberField(TEXT("texelsPerMetre"), McpRoundTo(Slot.PerMetre, 100.0));
+        Row->SetNumberField(TEXT("ratio"), McpRoundTo(Slot.PerMetre / Against, 100.0));
         if (Verdict != 0)
         {
             Row->SetStringField(TEXT("finding"), Verdict > 0 ? TEXT("too_sharp") : TEXT("too_blurry"));
@@ -165,7 +179,18 @@ TSharedPtr<FJsonObject> TexelDensity(const FFrame& Frame)
         }
         Rows.Add(MakeShared<FJsonValueObject>(Row));
     }
-    Out->SetNumberField(TEXT("medianTexelsPerMetre"), FMath::RoundToDouble(Median));
+    Out->SetStringField(TEXT("reference"), Reference.TargetPerMetre > 0.0 ? TEXT("target") : TEXT("median"));
+    if (Reference.TargetPerMetre > 0.0)
+    {
+        Out->SetNumberField(TEXT("targetTexelsPerMetre"), Reference.TargetPerMetre);
+        Out->SetStringField(TEXT("source"), Reference.Source);
+    }
+    if (!Reference.Platform.IsEmpty())
+    {
+        Out->SetStringField(TEXT("platform"), Reference.Platform);
+    }
+    Out->SetNumberField(TEXT("tolerance"), Reference.Tolerance);
+    Out->SetNumberField(TEXT("medianTexelsPerMetre"), McpRoundTo(Median, 100.0));
     Out->SetNumberField(TEXT("slots"), Slots.Num());
     Out->SetNumberField(TEXT("judged"), Judged.Num());
     Out->SetNumberField(TEXT("outliers"), Outliers);

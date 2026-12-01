@@ -41,6 +41,8 @@ bool AddStructMembersFromArray(
     }
 
     const int32 Applied = ApplyParsedStructMembers(S, Parsed, Failures);
+    // The placeholder create_struct left goes once real members hold the struct, as for one member added.
+    const bool bPlaceholderReplaced = DropSeededMember(S);
     const bool bSave = GetJsonBoolField(Payload, TEXT("save"), true);
     const bool bSaved = FinishStructEdit(S, bSave);
 
@@ -48,6 +50,10 @@ bool AddStructMembersFromArray(
     Data->SetStringField(TEXT("structPath"), StructPath);
     Data->SetNumberField(TEXT("addedCount"), Applied);
     Data->SetBoolField(TEXT("saved"), bSaved);
+    if (bPlaceholderReplaced)
+    {
+        Data->SetBoolField(TEXT("placeholderReplaced"), true);
+    }
     if (!bSave && Applied > 0)
     {
         // A UserDefinedStruct left dirty is a silent time bomb: the members are

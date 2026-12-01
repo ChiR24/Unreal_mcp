@@ -10,6 +10,7 @@
 #include "Domains/WidgetAuthoring/Audit/McpWidgetAudit.h"
 #include "Domains/WidgetAuthoring/McpWidgetActions.h"
 #include "Domains/WidgetAuthoring/Support/McpWidgetBPLoading.h"
+#include "Misc/App.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
@@ -145,6 +146,11 @@ bool HandleWidgetAuthoringArrange(UEngineWireSubsystem& Subsystem, const FString
         }
         Canvas = Cast<UCanvasPanel>(Slot->Parent);
         Slots.Add(Slot);
+    }
+    // The boxes are measured where the widget is drawn; an editor started with -nullrhi lays out desired sizes only.
+    if (!FApp::CanEverRender())
+    {
+        return Refuse(TEXT("This editor does not render (-nullrhi): arrange_widgets measures the widgets where they are drawn. Run it in an editor that renders."), TEXT("NO_RENDERER"));
     }
     TArray<McpWidgetArrange::FArrangeBox> Current;
     TArray<FVector2D> MinSize;

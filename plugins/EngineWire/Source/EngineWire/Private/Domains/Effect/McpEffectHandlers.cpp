@@ -2,6 +2,7 @@
 #include "Core/Routing/McpConsolidatedActionRouting.h"
 
 #include "Domains/Effect/McpEffectPrivate.h"
+#include "Domains/NiagaraAuthoring/Audit/McpNiagaraAudit.h"
 
 bool UEngineWireSubsystem::HandleEffectAction(
     const FString& RequestId,
@@ -32,6 +33,11 @@ bool UEngineWireSubsystem::HandleEffectAction(
         }
         return HandleManageNiagaraAuthoringAction(
             RequestId, TEXT("manage_niagara_authoring"), LocalPayload, RequestingSocket);
+    }
+
+    if (SubAction == TEXT("audit_niagara"))
+    {
+        return McpNiagaraAudit::Handle(*this, RequestId, LocalPayload, RequestingSocket);
     }
 
     if (McpEffectHandlers::IsNiagaraAuthoringSubAction(SubAction))

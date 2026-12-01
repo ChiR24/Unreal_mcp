@@ -111,6 +111,8 @@ bool UEngineWireSubsystem::HandleCreateProceduralFoliage(
   FObjectProperty *ObjProp = FindFProperty<FObjectProperty>(TypeStruct, TEXT("FoliageTypeObject"));
   FBoolProperty *BoolProp = FindFProperty<FBoolProperty>(TypeStruct, TEXT("bIsAsset"));
   int32 TypeIndex = 0;
+  // The room one grown instance claims: no other lands within it, so a volume not much wider holds few or none.
+  double ClaimRadius = 0.0;
   for (const TPair<UStaticMesh *, double> &Type : Types) {
     // The next free <spawner>_FT_<n>: an asset left under that name was rebuilt over before.
     FString FTName;
@@ -132,6 +134,7 @@ bool UEngineWireSubsystem::HandleCreateProceduralFoliage(
     FT->ReapplyDensity = true;
     // The simulation seeds from InitialSeedDensity (its square per 10 m x 10 m), never the painting Density this set alone.
     FT->InitialSeedDensity = static_cast<float>(FMath::Sqrt(FMath::Max(0.0, Type.Value)));
+    ClaimRadius = FMath::Max(ClaimRadius, static_cast<double>(FT->CollisionRadius * FT->ProceduralScale.Max));
     FTPackage->MarkPackageDirty();
     FAssetRegistryModule::AssetCreated(FT);
     McpSafeAssetSave(FT);
@@ -184,6 +187,7 @@ bool UEngineWireSubsystem::HandleCreateProceduralFoliage(
   Resp->SetStringField(TEXT("spawner_path"), Spawner->GetPathName());
   Resp->SetNumberField(TEXT("foliage_types_count"), Types.Num());
   Resp->SetBoolField(TEXT("resimulated"), bResimulated);
+  Resp->SetNumberField(TEXT("claimRadius"), ClaimRadius);
   Resp->SetBoolField(TEXT("proceduralComponentConfigured"), true);
 
   McpHandlerUtils::AddVerification(Resp, Volume);
@@ -193,9 +197,12 @@ bool UEngineWireSubsystem::HandleCreateProceduralFoliage(
   // A simulation that failed placed nothing; it used to be reported as a success.
   SendAutomationResponse(RequestingSocket, RequestId, bResimulated,
                          bResimulated ? FString(TEXT("Procedural foliage created"))
-                                      : FString(TEXT("The volume and spawner were created but the simulation placed nothing: the instances "
-                                                     "land on landscape, static mesh and BSP surfaces inside the volume, so it needs one "
-                                                     "there (check bounds and the foliage density)")),
+                                      : FString::Printf(TEXT("The volume and spawner were created but the simulation placed nothing: the "
+                                                             "instances land on landscape, static mesh and BSP surfaces inside the volume, "
+                                                             "so it needs one there, and each grown instance claims a %.0f cm radius (the "
+                                                             "foliage type's collision radius at its largest procedural scale) that no "
+                                                             "other may share, so a volume of %.0f x %.0f cm may hold none: widen bounds."),
+                                                        ClaimRadius, Size.X, Size.Y),
                          Resp, bResimulated ? FString() : FString(TEXT("NOTHING_SPAWNED")));
   return true;
 }

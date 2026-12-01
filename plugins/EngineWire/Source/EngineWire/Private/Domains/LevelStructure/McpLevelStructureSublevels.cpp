@@ -67,7 +67,7 @@ bool HandleCreateSublevel(
         return true;
     }
 
-    UWorld* World = GetEditorWorld();
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
     if (!World)
     {
         Subsystem->SendAutomationError(Socket, RequestId,

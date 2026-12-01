@@ -92,8 +92,11 @@ bool ValidateRenderOutputDirectory(const FString &OutputDirectory,
                                    FString &OutResolvedDirectory,
                                    FString &OutValidationError) {
   FString Expanded = OutputDirectory;
-  Expanded.ReplaceInline(TEXT("{project_dir}"), *FPaths::ProjectDir(),
-                         ESearchCase::IgnoreCase);
+  // The full path: ProjectDir() is relative to the engine binaries ("../../../Project/"), and the traversal check
+  // refused every "{project_dir}/Saved/..." for its "..".
+  FString ProjectDir = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir());
+  FPaths::NormalizeDirectoryName(ProjectDir); // no trailing slash: "{project_dir}/Saved" gave ".../Project//Saved"
+  Expanded.ReplaceInline(TEXT("{project_dir}"), *ProjectDir, ESearchCase::IgnoreCase);
   if (Expanded.Contains(TEXT("{")) || Expanded.Contains(TEXT("}"))) {
     OutValidationError =
         TEXT("outputDirectory contains an unsupported format token.");

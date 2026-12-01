@@ -17,8 +17,6 @@ class UWorld;
 
 namespace LevelStructureHelpers
 {
-using McpHandlerUtils::GetEditorWorld;
-
 // Replies success with Message and Result, first saving Level when the payload's `save` is true (default
 // bSaveByDefault).
 // A save request on an unsaved /Temp/ level, or a failed save, replies SAVE_FAILED instead; the edit itself stays

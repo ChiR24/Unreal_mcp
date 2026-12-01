@@ -1,0 +1,142 @@
+// audit_widget (McpWidgetAudit.h): a Widget Blueprint's layout at one screen size, the contrast of its texts, and its
+// MVVM bindings, judged. The widgets as drawn enter as facts (their boxes in screen pixels, how far each pokes out of
+// the screen and of the title-safe area, the size its text asks for against its box); so does each text's contrast
+// ratio, which k-means clustering of the pixels behind it measures in C++. Which widgets leave the screen, cut their
+// text, sit on one another or almost line up, and which texts read too faint, are rules. Two orders come from C++ in a
+// second pass the engine keeps up incrementally: the sweep along x the overlap check walks (sweep, from the candidates
+// derived here) and the closest near misses kept (kept, from the misses derived here), each sorted the way the C++
+// audit sorted them, so ties fall the same way. A binding's end is walked field by field in C++; whether its types
+// convert, whether its head class notifies, and which viewmodels no binding uses are rules.
+
+// Widgets: kind 1 text, 2 image, 3 interactive, 0 a panel or other; scrolled 1 inside a scroll box.
+.decl item(i: number, kind: number, scrolled: number)
+.decl rect(i: number, x0: float, y0: float, x1: float, y1: float)
+.decl outside(i: number, screen: float, safe: float) // px past the screen and the safe area, on the worst side
+.decl local(i: number, x: float, y: float)           // its box, Slate units
+.decl desired(i: number, x: float, y: float)         // what its content asks for
+.decl wraps(i: number)
+.decl ancestor(i: number, a: number)
+.decl setting(name: symbol, value: float)            // safe_zone, min_target, near_miss
+.decl contrast(i: number, ratio: float, font: float, bold: number)
+.decl sweep(p: number, i: number)
+.decl kept(rank: number, a: number, b: number)
+
+// Bindings: mode one_way, two_way, to_source or one_time; end 0 the source, 1 the destination.
+.decl binding(b: number, enabled: number, conversion: number, mode: symbol)
+.decl gone(b: number, e: number)
+.decl end_type(b: number, e: number, p: symbol)      // the last field's type, when the path has fields
+.decl same_type(b: number)
+.decl numeric(p: symbol)
+.decl byte(p: symbol)
+.decl object_of(p: symbol, c: symbol)
+.decl is_a(c: symbol, a: symbol)                     // class c is a or derives from it
+.decl head(b: number, c: symbol)                     // the source's head, when it is a class
+.decl notifies(c: symbol)
+.decl uses(b: number, context: symbol)
+.decl model(m: number, context: symbol)
+
+.decl finding(section: number, i: number, j: number, kind: symbol, severity: number)
+.decl candidate(i: number)
+.decl miss(a: number, b: number, line: number, by: float)
+.decl overlap(p: number, q: number, share: float)
+.decl need(i: number, n: float)
+.output finding, candidate, miss, overlap, need
+
+// What is judged: a text, an image or something to press, with a box of more than a pixel.
+.decl leaf(i: number, kind: number, scrolled: number)
+leaf(i, k, s) :- item(i, k, s), k > 0, rect(i, x0, y0, x1, y1), (x1 - x0) * (y1 - y0) > 1.0.
+.decl plain(i: number)
+plain(i) :- leaf(i, _, 0).
+.decl nested(a: number, b: number)
+nested(a, b) :- ancestor(a, b).
+nested(a, b) :- ancestor(b, a).
+
+// Section 0, per widget in tree order: off the screen, text cut off, outside the safe area, too small to touch.
+.decl screen_off(i: number, off: float)
+screen_off(i, 0.0) :- leaf(i, _, 1).
+screen_off(i, o) :- leaf(i, _, 0), outside(i, o, _).
+finding(0, i, 0, "off_screen", 3) :- screen_off(i, o), o > 0.5.
+// Over a unit: a text measures a unit wider or narrower at another DPI scale (font hinting).
+finding(0, i, 1, "clipped_text", 3) :- leaf(i, 1, _), !wraps(i), desired(i, dx, _), local(i, lx, _), dx > lx + 1.0.
+finding(0, i, 1, "clipped_text", 3) :- leaf(i, 1, _), desired(i, _, dy), local(i, _, ly), dy > ly + 1.0.
+finding(0, i, 2, "unsafe", 1) :- leaf(i, k, 0), k != 2, setting("safe_zone", z), z < 1.0, outside(i, o, u), u > 0.5, o <= 0.5.
+finding(0, i, 3, "small_target", 1) :- leaf(i, 3, _), setting("min_target", m), m > 0.0, local(i, x, y), min(x, y) < m.
+
+// Section 1: two widgets on top of each other, a tenth of the smaller one or more. Images are backdrops and frames by
+// design and are not judged. The sweep walks the candidates by left edge; a later one starting at or past the earlier
+// one's right edge ends its run. Later in the sweep means starting at or past its left edge (bx0 >= ax0), so with each
+// place's box beside it the join walks only the places whose left edge falls in [ax0, ax1).
+candidate(i) :- plain(i), leaf(i, k, _), k != 2.
+.decl placed(p: number, i: number, x0: float, y0: float, x1: float, y1: float)
+placed(p, i, x0, y0, x1, y1) :- sweep(p, i), rect(i, x0, y0, x1, y1).
+overlap(p, q, s) :- placed(p, a, ax0, ay0, ax1, ay1), placed(q, b, bx0, by0, bx1, by1), bx0 >= ax0, bx0 < ax1, p < q,
+                    ax0 <= bx1, bx0 <= ax1, ay0 <= by1, by0 <= ay1, !nested(a, b),
+                    s = ((min(ax1, bx1) - max(ax0, bx0)) * (min(ay1, by1) - max(ay0, by0))) /
+                        max(1.0, min((ax1 - ax0) * (ay1 - ay0), (bx1 - bx0) * (by1 - by0))),
+                    s >= 0.1.
+finding(1, p, q, "overlap", 2) :- overlap(p, q, _).
+
+// Section 2: edges of neighbours that miss each other by a pixel or few. Stacked (within twice the taller one, sharing
+// columns) their vertical lines matter, side by side their horizontal ones; lined up exactly on one line of an axis,
+// they are not out of line on its others. Of a pair's lines the first that misses counts.
+// The gaps are judged in the bodies, not kept: of the n^2/2 pairs only the neighbours go on. b's edges are compared
+// column by column, so the join walks only the boxes in range of a's.
+.decl box(i: number, x0: float, y0: float, x1: float, y1: float)
+box(i, x0, y0, x1, y1) :- plain(i), rect(i, x0, y0, x1, y1).
+.decl stacked(a: number, b: number)
+stacked(a, b) :- box(a, ax0, ay0, ax1, ay1), box(b, bx0, by0, bx1, by1), b > a, bx1 > ax0, bx0 < ax1,
+                 max(ay0 - by1, by0 - ay1) <= 2.0 * max(ay1 - ay0, by1 - by0), !nested(a, b).
+.decl beside(a: number, b: number)
+beside(a, b) :- box(a, ax0, ay0, ax1, ay1), box(b, bx0, by0, bx1, by1), b > a, by1 > ay0, by0 < ay1,
+                max(ax0 - bx1, bx0 - ax1) <= 2.0 * max(ax1 - ax0, bx1 - bx0), !nested(a, b).
+.decl near(a: number, b: number)
+near(a, b) :- stacked(a, b).
+near(a, b) :- beside(a, b).
+.decl line(a: number, b: number, k: number, by: float) // 0 left, 1 right, 2 centre, 3 top, 4 bottom, 5 middle
+line(a, b, 0, max(ax0 - bx0, bx0 - ax0)) :- near(a, b), rect(a, ax0, _, _, _), rect(b, bx0, _, _, _).
+line(a, b, 1, max(ax1 - bx1, bx1 - ax1)) :- near(a, b), rect(a, _, _, ax1, _), rect(b, _, _, bx1, _).
+line(a, b, 2, max(d, 0.0 - d)) :- near(a, b), rect(a, ax0, _, ax1, _), rect(b, bx0, _, bx1, _), d = (ax0 + ax1) * 0.5 - (bx0 + bx1) * 0.5.
+line(a, b, 3, max(ay0 - by0, by0 - ay0)) :- near(a, b), rect(a, _, ay0, _, _), rect(b, _, by0, _, _).
+line(a, b, 4, max(ay1 - by1, by1 - ay1)) :- near(a, b), rect(a, _, _, _, ay1), rect(b, _, _, _, by1).
+line(a, b, 5, max(d, 0.0 - d)) :- near(a, b), rect(a, _, ay0, _, ay1), rect(b, _, by0, _, by1), d = (ay0 + ay1) * 0.5 - (by0 + by1) * 0.5.
+.decl aligned_x(a: number, b: number)
+aligned_x(a, b) :- line(a, b, k, d), k < 3, d <= 0.5.
+.decl aligned_y(a: number, b: number)
+aligned_y(a, b) :- line(a, b, k, d), k >= 3, d <= 0.5.
+.decl off_line(a: number, b: number, k: number, by: float)
+off_line(a, b, k, d) :- stacked(a, b), !aligned_x(a, b), line(a, b, k, d), k < 3, d > 0.5, setting("near_miss", n), d <= n.
+off_line(a, b, k, d) :- beside(a, b), !aligned_y(a, b), line(a, b, k, d), k >= 3, d > 0.5, setting("near_miss", n), d <= n.
+miss(a, b, k, d) :- off_line(a, b, k, d), k = min k2 : { off_line(a, b, k2, _) }.
+finding(2, r, 0, "misaligned", 0) :- kept(r, _, _).
+
+// Section 3: text that does not stand out from what is behind it. WCAG 2.x asks 3:1 of large text (18 pt, or 14 pt
+// bold) and 4.5:1 of the rest.
+.decl large(i: number)
+large(i) :- contrast(i, _, f, _), f >= 18.0.
+large(i) :- contrast(i, _, f, 1), f >= 14.0.
+need(i, 3.0) :- large(i).
+need(i, 4.5) :- contrast(i, _, _, _), !large(i).
+finding(3, i, 0, "low_contrast", 2) :- contrast(i, r, _, _), need(i, n), r < n.
+
+// Section 4, per binding: a disabled one is only noted; a path whose head or a field is gone fails to compile; ends of
+// types that do not convert need a conversion function (a to_source binding converts the other way); a one-way or
+// two-way binding from a class that sends no field notifications copies once. Section 5: viewmodels no binding uses.
+.decl live(b: number)
+live(b) :- binding(b, 1, _, _).
+finding(4, b, 0, "mvvm_disabled_binding", 1) :- binding(b, 0, _, _).
+finding(4, b, 1, "mvvm_broken_path", 3) :- live(b), gone(b, _).
+.decl whole(b: number)
+whole(b) :- live(b), !gone(b, 0), !gone(b, 1).
+.decl from_to(b: number, from: symbol, to: symbol)
+from_to(b, f, t) :- whole(b), binding(b, _, 0, m), m != "to_source", end_type(b, 0, f), end_type(b, 1, t).
+from_to(b, f, t) :- whole(b), binding(b, _, 0, "to_source"), end_type(b, 1, f), end_type(b, 0, t).
+.decl converts(b: number)
+converts(b) :- from_to(b, _, _), same_type(b).
+converts(b) :- from_to(b, f, t), numeric(f), numeric(t), !byte(f).
+converts(b) :- from_to(b, f, t), object_of(f, c), object_of(t, d), is_a(c, d).
+finding(4, b, 2, "mvvm_type_mismatch", 3) :- from_to(b, _, _), !converts(b).
+finding(4, b, 3, "mvvm_not_notifying", 2) :- whole(b), binding(b, _, _, "one_way"), head(b, c), !notifies(c).
+finding(4, b, 3, "mvvm_not_notifying", 2) :- whole(b), binding(b, _, _, "two_way"), head(b, c), !notifies(c).
+.decl used(context: symbol)
+used(c) :- uses(_, c).
+finding(5, m, 0, "mvvm_unused_viewmodel", 1) :- model(m, c), !used(c).

@@ -201,6 +201,8 @@ bool HandleWidgetAuthoringPropertyBindings(
             *WidgetBP->GetName(), *Source.ToString()), TEXT("SOURCE_NOT_FOUND"));
         return true;
     }
+    // A Widget Blueprint that already failed its last compile fails with the binding too, for its own reason.
+    const bool bWasBroken = WidgetBP->Status == BS_Error;
     Widget->bIsVariable = true;
     FDelegateEditorBinding Binding;
     Binding.ObjectName = Widget->GetName();
@@ -220,8 +222,11 @@ bool HandleWidgetAuthoringPropertyBindings(
             FBlueprintEditorUtils::RemoveGraph(WidgetBP, Generated);
         }
         McpSafeCompileBlueprint(WidgetBP);
-        Subsystem.SendAutomationError(RequestingSocket, RequestId, FString::Printf(
-            TEXT("The binding did not compile and was removed: %s"), *Error), TEXT("BINDING_INVALID"));
+        Subsystem.SendAutomationError(RequestingSocket, RequestId, bWasBroken
+            ? FString::Printf(TEXT("%s did not compile before this binding either (%s), so the binding could not be checked "
+                                   "and was removed. Fix that first, then bind again."), *WidgetBP->GetName(), *Error)
+            : FString::Printf(TEXT("The binding did not compile and was removed: %s"), *Error),
+            bWasBroken ? TEXT("BLUEPRINT_DOES_NOT_COMPILE") : TEXT("BINDING_INVALID"));
         return true;
     }
     ResultJson->SetStringField(TEXT("widgetPath"), WidgetBlueprintPackagePath(WidgetBP));

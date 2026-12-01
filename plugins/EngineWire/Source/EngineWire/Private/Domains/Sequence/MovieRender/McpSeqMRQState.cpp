@@ -214,6 +214,7 @@ TSharedPtr<FJsonObject> BuildJobResult(UMoviePipelineExecutorJob *Job,
   if (Queue)
     Result->SetNumberField(TEXT("queueJobCount"), Queue->GetJobs().Num());
   if (MCP_MOVIE_PIPELINE_CONFIG_CLASS *Config = Job->GetConfiguration()) {
+    Result->SetArrayField(TEXT("outputFormats"), DescribeOutputFormats(Config));
     if (UMoviePipelineOutputSetting *Output = Cast<UMoviePipelineOutputSetting>(
             Config->FindSettingByClass(UMoviePipelineOutputSetting::StaticClass(),
                                        true))) {

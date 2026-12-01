@@ -19,6 +19,10 @@ TSharedPtr<FJsonObject> UEngineWireSubsystem::HandleManageTextureAction(const TS
     {
         return McpTextureHandlers::HandleCreateTextTexture(Params);
     }
+    if (SubAction == TEXT("create_vector_texture"))
+    {
+        return McpTextureHandlers::HandleCreateVectorTexture(Params);
+    }
     if (SubAction == TEXT("create_ao_from_mesh"))
     {
         return McpTextureHandlers::HandleCreateAoFromMesh(Params);
@@ -64,6 +68,14 @@ TSharedPtr<FJsonObject> UEngineWireSubsystem::HandleManageTextureAction(const TS
     if (SubAction == TEXT("channel_extract"))
     {
         return McpTextureHandlers::HandleChannelExtract(Params);
+    }
+    if (SubAction == TEXT("create_texture_from_render_target"))
+    {
+        return McpTextureHandlers::HandleCreateTextureFromRenderTarget(Params);
+    }
+    if (SubAction == TEXT("export_texture"))
+    {
+        return McpTextureHandlers::HandleExportTexture(Params);
     }
     if (SubAction == TEXT("create_render_target"))
     {

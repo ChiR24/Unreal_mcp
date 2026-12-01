@@ -1,6 +1,6 @@
 #include "Domains/ControlActor/McpActorSupport.h"
 #include "Core/Requests/McpResponseCaptureRegistry.h"
-#include "Domains/ControlActor/Placement/McpCoplanarFaces.h"
+#include "Domains/ControlActor/Placement/Coplanar/McpCoplanarFaces.h"
 #include "Domains/ControlActor/Placement/McpSpawnRepeat.h"
 #include "Physics/Experimental/PhysInterface_Chaos.h"
 
@@ -21,7 +21,7 @@ bool IsSpawnItemKey(const FString &Key) {
       TEXT("classPath"), TEXT("actorClass"), TEXT("blueprintPath"), TEXT("meshPath"), TEXT("actorName"),
       TEXT("location"), TEXT("rotation"), TEXT("scale"), TEXT("variables"), TEXT("materialPath"),
       TEXT("componentName"), TEXT("materialSlot"), TEXT("allComponents"), TEXT("folder"), TEXT("tags"),
-      TEXT("spawnKind"), TEXT("properties")};
+      TEXT("spawnKind"), TEXT("properties"), TEXT("attachTo")};
   return Keys.Contains(Key);
 }
 
@@ -39,23 +39,6 @@ TSharedPtr<FJsonObject> MergeSpawnItem(const TSharedPtr<FJsonObject> &Defaults,
 }
 } // namespace
 
-// Outliner folder and tags need no handler of their own.
-void McpApplySpawnOrganisation(AActor *Actor, const TSharedPtr<FJsonObject> &Payload) {
-  FString Folder;
-  if (Actor && Payload->TryGetStringField(TEXT("folder"), Folder) && !Folder.IsEmpty()) {
-    Actor->SetFolderPath(FName(*Folder));
-  }
-  const TArray<TSharedPtr<FJsonValue>> *Tags = nullptr;
-  if (Actor && Payload->TryGetArrayField(TEXT("tags"), Tags)) {
-    for (const TSharedPtr<FJsonValue> &Tag : *Tags) {
-      const FString TagName = Tag.IsValid() ? Tag->AsString() : FString();
-      if (!TagName.IsEmpty()) {
-        Actor->Tags.AddUnique(FName(*TagName));
-      }
-    }
-  }
-}
-
 bool UEngineWireSubsystem::HandleControlActorSpawnBatch(
     const FString &RequestId, const TSharedPtr<FJsonObject> &Payload,
     TSharedPtr<FMcpBridgeWebSocket> Socket) {
@@ -67,7 +50,7 @@ bool UEngineWireSubsystem::HandleControlActorSpawnBatch(
         FString::Printf(TEXT("spawn_batch needs an `actors` array of 1-%d items, each "
                              "a spawn payload ({classPath|blueprintPath|meshPath, "
                              "actorName, location, rotation, scale, materialPath, "
-                             "folder, tags, repeat})."),
+                             "folder, tags, attachTo, repeat})."),
                         MaxSpawnBatchItems),
         nullptr);
     return true;
@@ -229,6 +212,24 @@ bool UEngineWireSubsystem::HandleControlActorSpawnBatch(
       Failures.Add(FString::Printf(TEXT("#%d properties: %s"), Index, *PropertiesError));
     }
 
+    // A part of a larger whole (a room's floor tiles and walls, a street's houses) rides its parent: the actor
+    // attachTo names, which may be one this batch spawned earlier. Same handler as attach, keeping where it stands.
+    FString AttachTo;
+    if (Actor && Item->TryGetStringField(TEXT("attachTo"), AttachTo) && !AttachTo.IsEmpty()) {
+      TSharedPtr<FJsonObject> AttachPayload = MakeShared<FJsonObject>();
+      AttachPayload->SetStringField(TEXT("childActor"), ActorPath);
+      AttachPayload->SetStringField(TEXT("parentActor"), AttachTo);
+      const FString AttachId = SpawnId + TEXT("#attach");
+      const FMcpCapturedResponse AttachReply = McpCaptureResponse(AttachId, [&] {
+        HandleControlActorAttach(AttachId, AttachPayload, Socket);
+      });
+      Entry->SetBoolField(TEXT("attached"), AttachReply.bSuccess);
+      if (!AttachReply.bSuccess) {
+        Entry->SetStringField(TEXT("attachError"), AttachReply.Message);
+        Failures.Add(FString::Printf(TEXT("#%d attachTo %s: %s"), Index, *AttachTo, *AttachReply.Message));
+      }
+    }
+
     if (Actor) {
       Placed.Emplace(Actor, Entry);
     }
@@ -264,7 +265,7 @@ bool UEngineWireSubsystem::HandleControlActorSpawnBatch(
     Results.RemoveAll([](const TSharedPtr<FJsonValue> &Value) {
       const TSharedPtr<FJsonObject> Entry = Value->AsObject();
       return Entry->GetBoolField(TEXT("success")) && !Entry->HasField(TEXT("materialError")) &&
-             !Entry->HasField(TEXT("variablesError")) && !Entry->HasField(TEXT("propertiesError")) &&
+             !Entry->HasField(TEXT("variablesError")) && !Entry->HasField(TEXT("propertiesError")) && !Entry->HasField(TEXT("attachError")) &&
              !Entry->HasField(TEXT("placementWarning")) && !Entry->HasField(TEXT("ignoredKeys"));
     });
     Data->SetStringField(TEXT("report"), Report);

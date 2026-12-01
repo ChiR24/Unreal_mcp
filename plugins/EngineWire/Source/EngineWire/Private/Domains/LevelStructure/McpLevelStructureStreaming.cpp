@@ -39,7 +39,7 @@ bool HandleConfigureLevelStreaming(
     bool bShouldBlockOnLoad = GetJsonBoolField(Payload, TEXT("bShouldBlockOnLoad"), false);
     bool bDisableDistanceStreaming = GetJsonBoolField(Payload, TEXT("bDisableDistanceStreaming"), false);
 
-    UWorld* World = GetEditorWorld();
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
     if (!World)
     {
         Subsystem->SendAutomationError(Socket, RequestId,

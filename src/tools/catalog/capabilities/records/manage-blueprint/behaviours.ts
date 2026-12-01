@@ -619,7 +619,7 @@ export const BEHAVIOURS_RECORDS: readonly CapabilityRecordSource[] = [
     action: 'add_counter_hud',
     family: FAMILY,
     domain: DOMAIN,
-    topics: ['coin counter', 'score counter', 'show score on screen', 'show coins on screen', 'score hud', 'coin hud', 'display the score', 'show the score', 'count coins', 'how many coins', 'add a score for each enemy killed or coin collected', 'show the wave number or a count on screen', 'add a lives counter or a lap counter'],
+    topics: ['coin counter', 'score counter', 'show score on screen', 'show coins on screen', 'score hud', 'coin hud', 'display the score', 'show the score', 'count coins', 'how many coins', 'add a score for each enemy killed or coin collected', 'show the wave number on screen', 'show a count on screen', 'add a lives counter or a lap counter'],
     summary: 'Show a number of a pawn on screen (Coins, Score): while a local player controls it, a text at the top right reads label: value, the variable rounded to a whole number and refreshed every 0.1 seconds, taken off when the pawn loses that player or is destroyed. With no widgetPath it makes UI/WBP_<variable>Counter next to the Blueprint; each further counter sits a row lower.',
     whenToUse: ['The player must see a count: coins collected, score, keys, kills.'],
     whenNotToUse: ['Health as a bar (behaviour health_hud).'],

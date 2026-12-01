@@ -35,10 +35,10 @@ export const MANAGE_AUDIO_FOLDS: readonly FoldSpec[] = [
   },
   {
     primary: 'create_audio_asset', selector: 'kind',
-    summary: 'Create an audio asset named name in path, chosen by kind: sound_cue (playing wavePath when given), sound_class, sound_mix, attenuation_settings, reverb_effect, dialogue_voice, dialogue_wave, source_effect_chain or submix_effect. An asset already at that path is refused (ASSET_ALREADY_EXISTS) rather than rebuilt over, and a reference that does not load is refused before anything is made. Saved unless save is false.',
-    topics: ['sound cue', 'sound class', 'sound mix', 'attenuation settings', 'reverb effect', 'dialogue wave', 'submix effect', 'make sound'],
+    summary: 'Create an audio asset named name in path, chosen by kind: sound_cue (playing wavePath when given), sound_class, sound_mix, attenuation_settings, concurrency_settings (maxCount voices at once; the concurrencyPath other actions take), reverb_effect, dialogue_voice, dialogue_wave, source_effect_chain or submix_effect. An asset already at that path is refused (ASSET_ALREADY_EXISTS) rather than rebuilt over, and a reference that does not load is refused before anything is made. Saved unless save is false.',
+    topics: ['sound cue', 'sound class', 'sound mix', 'attenuation settings', 'sound concurrency', 'reverb effect', 'dialogue wave', 'submix effect', 'make sound'],
     members: {
-      sound_cue: 'create_sound_cue', sound_class: 'create_sound_class', sound_mix: 'create_sound_mix', attenuation_settings: 'create_attenuation_settings',
+      sound_cue: 'create_sound_cue', sound_class: 'create_sound_class', sound_mix: 'create_sound_mix', attenuation_settings: 'create_attenuation_settings', concurrency_settings: 'create_sound_concurrency',
       reverb_effect: 'create_reverb_effect', dialogue_voice: 'create_dialogue_voice', dialogue_wave: 'create_dialogue_wave',
       source_effect_chain: 'create_source_effect_chain', submix_effect: 'create_submix_effect',
     },

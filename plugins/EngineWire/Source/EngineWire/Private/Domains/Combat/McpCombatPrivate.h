@@ -100,5 +100,10 @@ struct FCombatActionContext
     bool HandleWeaponEquipment() const;
     bool HandleInfoActions() const;
     bool HandleRuntimeDamage() const;
+    // Defined and registered by the GameplayAI pack (its Domains/Combat): compile/audit_combat_feel (Feel),
+    // compile/audit_weapon_handling (Weapon), compile/audit_boss_encounter (Boss).
+    bool HandleCombatFeel() const;
+    bool HandleWeaponHandling() const;
+    bool HandleBossEncounter() const;
 };
 }

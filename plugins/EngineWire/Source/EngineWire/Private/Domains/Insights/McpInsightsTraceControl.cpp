@@ -132,6 +132,19 @@ bool HandleStartSession(
     {
         TSharedPtr<FJsonObject> Result =
             McpHandlerUtils::CreateResultObject();
+        // A capture into a file the running trace is not writing would leave that file never written while the reply
+        // read as success: refuse it, naming the running trace, so the caller stops it first.
+        const FString Running = RunningTraceDestination();
+        const bool bNamedFile = Request.Mode == ETraceStartMode::File && !GetJsonStringField(Payload, TEXT("traceFile")).TrimStartAndEnd().IsEmpty();
+        if (bNamedFile && !Running.Equals(FPaths::ConvertRelativePathToFull(Request.OutputPath), ESearchCase::IgnoreCase))
+        {
+            Result->SetStringField(TEXT("status"), TEXT("other_trace_active"));
+            AddTraceStatus(Result);
+            Bridge->SendAutomationResponse(RequestingSocket, RequestId, false,
+                FString::Printf(TEXT("Another trace is running (writing to %s), so %s would never be written: stop_session first."), *Running, *Request.OutputPath),
+                Result, TEXT("TRACE_ALREADY_ACTIVE"));
+            return true;
+        }
         Result->SetStringField(TEXT("status"), TEXT("already_started"));
         // The running trace's own destination and channels: the request's (a generated file name nothing writes to)
         // stood beside them.

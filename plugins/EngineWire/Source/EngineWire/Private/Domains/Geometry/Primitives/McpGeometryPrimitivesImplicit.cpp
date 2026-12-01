@@ -15,13 +15,11 @@ namespace McpGeometryHandlers
 {
 namespace
 {
-using McpGeometrySdf::EOp;
-using McpGeometrySdf::EShape;
-using McpGeometrySdf::FShape;
-
 // Reads shapes[]; returns the refusal text, empty when every shape is usable.
-FString ReadShapes(const TSharedPtr<FJsonObject>& Payload, TArray<FShape>& Out)
+FString ReadShapes(const TSharedPtr<FJsonObject>& Payload, TArray<McpGeometrySdf::FShape>& Out)
 {
+    using McpGeometrySdf::EShape;
+    using McpGeometrySdf::EOp;
     static const TMap<FString, EShape> Types = {{TEXT("sphere"), EShape::Sphere}, {TEXT("ellipsoid"), EShape::Ellipsoid},
         {TEXT("box"), EShape::Box}, {TEXT("capsule"), EShape::Capsule}, {TEXT("cylinder"), EShape::Cylinder},
         {TEXT("torus"), EShape::Torus}, {TEXT("cone"), EShape::Cone}};
@@ -32,9 +30,12 @@ FString ReadShapes(const TSharedPtr<FJsonObject>& Payload, TArray<FShape>& Out)
         {TEXT("capsule"), TEXT("radius, length")}, {TEXT("cylinder"), TEXT("radius, length, rounding")}, {TEXT("torus"), TEXT("radius, thickness")}, {TEXT("cone"), TEXT("radius, topRadius, length")}};
     static const TArray<FString> Sizes = {TEXT("radius"), TEXT("radii"), TEXT("extent"), TEXT("rounding"), TEXT("length"), TEXT("topRadius"), TEXT("thickness")};
     const TArray<TSharedPtr<FJsonValue>>* Items = nullptr;
-    if (!Payload->TryGetArrayField(TEXT("shapes"), Items) || !Items || Items->Num() == 0 || Items->Num() > 64)
+    // The field skips every shape whose blend cannot reach a sample point, so cost follows the shapes near the
+    // surface rather than how many are listed; a sculpted figure (hands with fingers, hair in clumps, cloth
+    // folds) needs well over 64. The bound that matters is the 1024 shapes after mirror and repeat, below.
+    if (!Payload->TryGetArrayField(TEXT("shapes"), Items) || !Items || Items->Num() == 0 || Items->Num() > 256)
     {
-        return TEXT("shapes must list 1 to 64 shapes, each {type: sphere|ellipsoid|box|capsule|cylinder|torus|cone, ...}.");
+        return TEXT("shapes must list 1 to 256 shapes, each {type: sphere|ellipsoid|box|capsule|cylinder|torus|cone, ...}.");
     }
     TArray<FTransform> Authored;
     for (int32 Index = 0; Index < Items->Num(); ++Index)
@@ -61,7 +62,7 @@ FString ReadShapes(const TSharedPtr<FJsonObject>& Payload, TArray<FShape>& Out)
         {
             return TEXT("shapes[0] is the base the others apply to, so its operation must be union.");
         }
-        FShape S;
+        McpGeometrySdf::FShape S;
         S.Type = *Type;
         S.Op = *Op;
         S.Frame = FTransform(ExtractRotatorField(*Obj, TEXT("rotation"), FRotator::ZeroRotator).Quaternion(),
@@ -95,7 +96,7 @@ FString ReadShapes(const TSharedPtr<FJsonObject>& Payload, TArray<FShape>& Out)
 }
 
 // Which shapes[] entry decides the surface at Pt: copies count as the shape that made them.
-int32 SourceOwner(const TArray<FShape>& Shapes, const FVector3d& Pt)
+int32 SourceOwner(const TArray<McpGeometrySdf::FShape>& Shapes, const FVector3d& Pt)
 {
     return Shapes[McpGeometrySdf::FieldOwner(Shapes, Pt)].Source;
 }
@@ -103,7 +104,7 @@ int32 SourceOwner(const TArray<FShape>& Shapes, const FVector3d& Pt)
 // Splits every edge whose ends belong to different shapes at the point where ownership
 // changes (bisection along the edge), so the part boundary runs through those points as a
 // smooth line instead of stepping from whole triangle to whole triangle.
-void SplitAtPartBoundaries(UE::Geometry::FDynamicMesh3& Mesh, const TArray<FShape>& Shapes)
+void SplitAtPartBoundaries(UE::Geometry::FDynamicMesh3& Mesh, const TArray<McpGeometrySdf::FShape>& Shapes)
 {
     TArray<int32> Crossing;
     for (const int32 Eid : Mesh.EdgeIndicesItr())
@@ -133,7 +134,7 @@ void SplitAtPartBoundaries(UE::Geometry::FDynamicMesh3& Mesh, const TArray<FShap
 // Each triangle belongs to the shapes[] entry that decides the surface at its centre (a copy
 // counts as its author): polygroup index+1 and that shape's materialId, so a later edit or a
 // material slot can pick out a part.
-void AssignParts(UE::Geometry::FDynamicMesh3& Mesh, const TArray<FShape>& Shapes, int32 Authored, TArray<int32>& OutTriangles)
+void AssignParts(UE::Geometry::FDynamicMesh3& Mesh, const TArray<McpGeometrySdf::FShape>& Shapes, int32 Authored, TArray<int32>& OutTriangles)
 {
     SplitAtPartBoundaries(Mesh, Shapes);
     Mesh.EnableTriangleGroups();
@@ -143,7 +144,7 @@ void AssignParts(UE::Geometry::FDynamicMesh3& Mesh, const TArray<FShape>& Shapes
     OutTriangles.SetNumZeroed(Authored);
     for (const int32 Tid : Mesh.TriangleIndicesItr())
     {
-        const FShape& Owner = Shapes[McpGeometrySdf::FieldOwner(Shapes, Mesh.GetTriCentroid(Tid))];
+        const McpGeometrySdf::FShape& Owner = Shapes[McpGeometrySdf::FieldOwner(Shapes, Mesh.GetTriCentroid(Tid))];
         Mesh.SetTriangleGroup(Tid, Owner.Source + 1);
         MaterialIds->SetValue(Tid, Owner.MaterialId);
         ++OutTriangles[Owner.Source];
@@ -154,6 +155,8 @@ void AssignParts(UE::Geometry::FDynamicMesh3& Mesh, const TArray<FShape>& Shapes
 bool HandleCreateSdf(UEngineWireSubsystem* Self, const FString& RequestId,
                      const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
+    using McpGeometrySdf::FShape;
+    using McpGeometrySdf::EOp;
     TArray<FShape> Shapes;
     const FString ShapeError = ReadShapes(Payload, Shapes);
     if (!ShapeError.IsEmpty())
@@ -200,7 +203,23 @@ bool HandleCreateSdf(UEngineWireSubsystem* Self, const FString& RequestId,
     Cubes.Implicit = nullptr;
     if (Mesh.TriangleCount() == 0)
     {
-        Self->SendAutomationError(Socket, RequestId, TEXT("The shapes enclose no volume: a subtract or intersect removed everything."), TEXT("SDF_EMPTY"));
+        // Nothing meshed. Either every union is thinner than the grid samples (a cord, a flag, a wire on a wide
+        // span), or subtract and intersect shapes removed it all; blaming a subtract when there was none left the
+        // caller nothing to change.
+        double Thickest = 0.0;
+        bool bHasCut = false;
+        for (const FShape& S : Shapes)
+        {
+            if (S.Op == EOp::Union) Thickest = FMath::Max(Thickest, McpGeometrySdf::ThinnestSize(S));
+            else bHasCut = true;
+        }
+        const FString Why = Thickest < 2.0 * Cubes.CubeSize
+            ? FString::Printf(TEXT("The shapes mesh to nothing: the thickest is %.1f cm across, under two %.1f cm grid cells (a %.0f cm span at "
+                                   "resolution %d), so the surface falls between the samples. Thicken the parts, raise resolution (at most 256) or "
+                                   "build a long, thin piece from a shorter span."), Thickest, Cubes.CubeSize, Bounds.MaxDim(), Resolution)
+            : FString(bHasCut ? TEXT("The shapes enclose no volume: the subtract and intersect shapes removed everything.")
+                              : TEXT("The shapes enclose no volume."));
+        Self->SendAutomationError(Socket, RequestId, Why, TEXT("SDF_EMPTY"));
         return true;
     }
     if (!GuardMeshBudget(Self, RequestId, Socket, Mesh.TriangleCount(), TEXT("SDF meshing at this resolution"))) return true;

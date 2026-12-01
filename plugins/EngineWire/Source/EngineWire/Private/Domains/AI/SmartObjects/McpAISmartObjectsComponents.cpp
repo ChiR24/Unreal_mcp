@@ -106,7 +106,7 @@ bool HandleConfigureSmartObjectSlotBehavior(UEngineWireSubsystem* Self, const FS
         if (UnknownTags.Num() > 0)
         {
             Self->SendAutomationError(RequestingSocket, RequestId,
-                FString::Printf(TEXT("Gameplay tag(s) not registered in this project: %s. Register them in the project's GameplayTags settings first, then retry. Nothing was changed."), *FString::Join(UnknownTags, TEXT(", "))),
+                FString::Printf(TEXT("Gameplay tag(s) not registered in this project: %s. Register them with manage_gas register_gameplay_tags first, then retry. Nothing was changed."), *FString::Join(UnknownTags, TEXT(", "))),
                 TEXT("GAMEPLAY_TAG_NOT_REGISTERED"));
             return true;
         }

@@ -1,7 +1,8 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// manage_audio measure_loudness: each Sound Wave's programme loudness (EBU R128, McpLoudness) from its own samples and
-// the loudness it plays at through its Volume; normalize_loudness sets the Volume that brings each to targetLufs, in one
+// manage_audio measure_loudness: each Sound Wave's programme loudness (EBU R128, McpLoudness), loudness range, true peak
+// and clipped runs from its own samples, the loudness it plays at through its Volume, and what fails the -1 dBTP ceiling
+// (maxTruePeakDb), clipping and, when targetLufs is given, the loudness target; normalize_loudness sets the Volume that brings each to targetLufs, in one
 // undo step.
 
 #include "Core/Compatibility/McpVersionCompatibility.h"
@@ -9,24 +10,19 @@
 #include "Safety/McpSafeOperationsAssetClassification.h"
 #include "Domains/AudioAuthoring/McpAudioAuthoringPrivate.h"
 #include "Domains/AudioAuthoring/McpLoudness.h"
+#include "Domains/AudioAuthoring/McpLoudnessReport.h"
 #include "Foundation/McpScopedEditorTransaction.h"
+#include "AssetRegistry/AssetRegistryModule.h"
 
 namespace McpAudioAuthoring
 {
-namespace
-{
-struct FLoudnessRow
-{
-    USoundWave* Wave = nullptr;
-    TOptional<double> Lufs;
-    double PeakDb = -120.0;
-};
-
 double LoudnessDb(double Linear)
 {
     return Linear > 1e-6 ? 20.0 * FMath::LogX(10.0, Linear) : -120.0;
 }
 
+namespace
+{
 // The wave's samples (16-bit PCM as imported) to programme loudness and sample peak.
 FLoudnessRow LoudnessOfWave(USoundWave* Wave)
 {
@@ -50,70 +46,32 @@ FLoudnessRow LoudnessOfWave(USoundWave* Wave)
     }
     Row.Lufs = McpLoudness::Integrated(Interleaved, Channels, int32(SampleRate));
     Row.PeakDb = LoudnessDb(Peak);
+    Row.TruePeakDb = LoudnessDb(McpLoudness::TruePeak(Interleaved, Channels, int32(SampleRate)));
+    Row.RangeLu = McpLoudness::Range(Interleaved, Channels, int32(SampleRate));
+    Row.ClippedRuns = McpLoudness::ClippedRuns(Interleaved, Channels);
     return Row;
 }
-// set_sound_volume: a Sound Wave's Volume (a MetaSound's too) or a Sound Cue's Volume Multiplier, set to volume or
-// changed by changeDb, every sound checked first, in one undo step.
-TSharedPtr<FJsonObject> SetSoundVolume(const TSharedPtr<FJsonObject>& Params, TSharedPtr<FJsonObject> Response)
+
+// soundPaths, else every Sound Wave under path (at most 500).
+TArray<FString> WavesToMeasure(const TSharedPtr<FJsonObject>& Params)
 {
-    double Volume = 0.0, ChangeDb = 0.0;
-    const bool bSet = Params->TryGetNumberField(TEXT("volume"), Volume);
-    if (bSet == Params->TryGetNumberField(TEXT("changeDb"), ChangeDb))
+    TArray<FString> Paths = McpHandlerUtils::GetStringArrayField(Params, TEXT("soundPaths"));
+    const FString Folder = GetJsonStringField(Params, TEXT("path"));
+    if (Paths.Num() > 0 || Folder.IsEmpty())
     {
-        return McpHandlerUtils::BuildErrorResponse(TEXT("INVALID_ARGUMENT"), TEXT("Give volume (the multiplier to set, 1 as recorded) or changeDb "
-            "(how many dB louder; negative is quieter), one of them."));
+        return Paths;
     }
-    TArray<UObject*> Sounds;
-    for (const FString& Path : McpHandlerUtils::GetStringArrayField(Params, TEXT("soundPaths")))
+    FARFilter Filter;
+    Filter.PackagePaths.Add(FName(*Folder));
+    Filter.bRecursivePaths = true;
+    MCP_AR_FILTER_ADD_CLASS(Filter, USoundWave::StaticClass());
+    TArray<FAssetData> Assets;
+    FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get().GetAssets(Filter, Assets);
+    for (int32 Index = 0; Index < Assets.Num() && Index < 500; ++Index)
     {
-        UObject* Sound = LoadAudioAsset<USoundBase>(Path);
-        if (!Cast<USoundWave>(Sound) && !Cast<USoundCue>(Sound))
-        {
-            return McpHandlerUtils::BuildErrorResponse(TEXT("ASSET_NOT_FOUND"), FString::Printf(TEXT("%s is not a Sound Wave, MetaSound or Sound Cue. "
-                "Nothing was changed."), *Path));
-        }
-        if (McpSafeOperations::IsEngineContentPackage(Sound->GetOutermost()->GetName()))
-        {
-            return McpHandlerUtils::BuildErrorResponse(TEXT("ENGINE_CONTENT"), FString::Printf(TEXT("%s is engine content, which is never changed: "
-                "duplicate it into /Game first. Nothing was changed."), *Sound->GetPathName()));
-        }
-        Sounds.AddUnique(Sound);
+        Paths.Add(Assets[Index].PackageName.ToString());
     }
-    if (Sounds.Num() == 0)
-    {
-        return McpHandlerUtils::BuildErrorResponse(TEXT("INVALID_ARGUMENT"), TEXT("soundPaths names the sounds to change (1-64)."));
-    }
-    TArray<float> Before;
-    {
-        const FMcpScopedEditorTransaction Transaction(NSLOCTEXT("McpLoudness", "Volume", "Set Sound Volume"), EMcpMutationDurability::EditorStateOnly, Sounds);
-        for (UObject* Sound : Sounds)
-        {
-            USoundWave* Wave = Cast<USoundWave>(Sound);
-            float& Field = Wave ? Wave->Volume : CastChecked<USoundCue>(Sound)->VolumeMultiplier;
-            Before.Add(Field);
-            Sound->Modify();
-            Field = float(FMath::Max(0.0, bSet ? Volume : Field * FMath::Pow(10.0, ChangeDb / 20.0)));
-            Sound->PostEditChange();
-        }
-        Transaction.DescribeInto(Response);
-    }
-    const bool bSave = GetJsonBoolField(Params, TEXT("save"), true);
-    TArray<TSharedPtr<FJsonValue>> Rows;
-    for (int32 Index = 0; Index < Sounds.Num(); ++Index)
-    {
-        USoundWave* Wave = Cast<USoundWave>(Sounds[Index]);
-        const float Now = Wave ? Wave->Volume : CastChecked<USoundCue>(Sounds[Index])->VolumeMultiplier;
-        TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
-        Row->SetStringField(TEXT("soundPath"), Sounds[Index]->GetPathName());
-        Row->SetNumberField(TEXT("previousVolume"), McpRoundTo(Before[Index], 1000.0));
-        Row->SetNumberField(TEXT("volume"), McpRoundTo(Now, 1000.0));
-        Row->SetBoolField(TEXT("saved"), SaveAudioAsset(Sounds[Index], bSave) && bSave);
-        Rows.Add(MakeShared<FJsonValueObject>(Row));
-    }
-    Response->SetArrayField(TEXT("sounds"), Rows);
-    Response->SetStringField(TEXT("message"), FString::Printf(TEXT("Set the volume of %d sound(s)."), Rows.Num()));
-    Response->SetBoolField(TEXT("success"), true);
-    return Response;
+    return Paths;
 }
 } // namespace
 
@@ -121,7 +79,7 @@ TSharedPtr<FJsonObject> HandleLoudnessActions(const FString& SubAction, const TS
 {
     if (SubAction == TEXT("set_sound_volume"))
     {
-        return SetSoundVolume(Params, Response);
+        return SetSoundVolume(Params, Response); // McpAudioVolume.cpp
     }
     const bool bNormalize = SubAction == TEXT("normalize_loudness");
     if (!bNormalize && SubAction != TEXT("measure_loudness"))
@@ -134,7 +92,7 @@ TSharedPtr<FJsonObject> HandleLoudnessActions(const FString& SubAction, const TS
         return McpHandlerUtils::BuildErrorResponse(TEXT("INVALID_ARGUMENT"), TEXT("targetLufs is the loudness each wave should play at (-23 is broadcast, -14 to -16 streaming and games)."));
     }
     TArray<FLoudnessRow> Rows;
-    for (const FString& Path : McpHandlerUtils::GetStringArrayField(Params, TEXT("soundPaths")))
+    for (const FString& Path : WavesToMeasure(Params))
     {
         USoundWave* Wave = LoadAudioAsset<USoundWave>(Path);
         if (!Wave)
@@ -151,7 +109,7 @@ TSharedPtr<FJsonObject> HandleLoudnessActions(const FString& SubAction, const TS
     }
     if (Rows.Num() == 0)
     {
-        return McpHandlerUtils::BuildErrorResponse(TEXT("INVALID_ARGUMENT"), TEXT("soundPaths names the Sound Waves to measure (1-64)."));
+        return McpHandlerUtils::BuildErrorResponse(TEXT("INVALID_ARGUMENT"), TEXT("soundPaths names the Sound Waves to measure (1-64), or path a folder of them."));
     }
     if (bNormalize)
     {
@@ -174,48 +132,20 @@ TSharedPtr<FJsonObject> HandleLoudnessActions(const FString& SubAction, const TS
         }
         Transaction.DescribeInto(Response);
     }
-    const bool bSave = GetJsonBoolField(Params, TEXT("save"), true);
-    TArray<TSharedPtr<FJsonValue>> Sounds;
-    int32 Measured = 0;
-    double Lowest = TNumericLimits<double>::Max(), Highest = TNumericLimits<double>::Lowest();
-    for (const FLoudnessRow& Row : Rows)
+    // What a measurement is judged against: EBU R128's -1 dBTP ceiling unless maxTruePeakDb says otherwise, and on
+    // measure_loudness the loudness targetLufs gives, within toleranceLu.
+    FLoudnessLimits Limits;
+    Limits.bSave = GetJsonBoolField(Params, TEXT("save"), true);
+    Limits.bNormalize = bNormalize;
+    Params->TryGetNumberField(TEXT("maxTruePeakDb"), Limits.MaxTruePeakDb);
+    Params->TryGetNumberField(TEXT("toleranceLu"), Limits.ToleranceLu);
+    Limits.bTarget = !bNormalize && Params->TryGetNumberField(TEXT("targetLufs"), Target);
+    Limits.TargetLufs = Target;
+    FString Error;
+    if (!ReportLoudness(Rows, Limits, Response, Error))
     {
-        TSharedPtr<FJsonObject> Sound = MakeShared<FJsonObject>();
-        Sound->SetStringField(TEXT("soundPath"), Row.Wave->GetPathName());
-        Sound->SetNumberField(TEXT("peakDb"), McpRoundTo(Row.PeakDb, 10.0));
-        Sound->SetNumberField(TEXT("volume"), McpRoundTo(Row.Wave->Volume, 1000.0));
-        if (Row.Lufs.IsSet())
-        {
-            const double PlaysAt = Row.Lufs.GetValue() + LoudnessDb(Row.Wave->Volume);
-            Sound->SetNumberField(TEXT("lufs"), McpRoundTo(Row.Lufs.GetValue(), 10.0));
-            Sound->SetNumberField(TEXT("playsAtLufs"), McpRoundTo(PlaysAt, 10.0));
-            Sound->SetNumberField(TEXT("peakAtVolumeDb"), McpRoundTo(Row.PeakDb + LoudnessDb(Row.Wave->Volume), 10.0));
-            ++Measured;
-            Lowest = FMath::Min(Lowest, PlaysAt);
-            Highest = FMath::Max(Highest, PlaysAt);
-        }
-        else
-        {
-            Sound->SetStringField(TEXT("note"), TEXT("silent, or under 400 ms of sound: no loudness, so its Volume is left as it was"));
-        }
-        if (bNormalize && Row.Lufs.IsSet())
-        {
-            Sound->SetBoolField(TEXT("saved"), SaveAudioAsset(Row.Wave, bSave) && bSave);
-        }
-        Sounds.Add(MakeShared<FJsonValueObject>(Sound));
+        return McpHandlerUtils::BuildErrorResponse(TEXT("INTERNAL_ERROR"), Error);
     }
-    Response->SetArrayField(TEXT("sounds"), Sounds);
-    if (Highest >= Lowest)
-    {
-        Response->SetNumberField(TEXT("spreadLu"), McpRoundTo(Highest - Lowest, 10.0));
-    }
-    if (!bNormalize)
-    {
-        McpHandlerUtils::MarkNoAssetsChanged(Response);
-    }
-    Response->SetStringField(TEXT("message"), bNormalize
-        ? FString::Printf(TEXT("Set the Volume of %d of %d Sound Wave(s) to play at %.1f LUFS."), Measured, Sounds.Num(), Target)
-        : FString::Printf(TEXT("Measured %d Sound Wave(s); they play %.1f LU apart."), Sounds.Num(), Highest >= Lowest ? Highest - Lowest : 0.0));
     Response->SetBoolField(TEXT("success"), true);
     return Response;
 }

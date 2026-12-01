@@ -110,7 +110,7 @@ bool UEngineWireSubsystem::HandleManageVolumesAction(
         !FMcpResponseCaptureRegistry::Get().IsBatchStep(RequestId))
     {
         TArray<UObject*> Undoable;
-        if (AActor* Target = bEdit ? VolumeHelpers::FindVolumeByName(VolumeHelpers::GetEditorWorld(), GetJsonStringField(Payload, TEXT("volumeName"), TEXT(""))) : nullptr)
+        if (AActor* Target = bEdit ? VolumeHelpers::FindVolumeByName(McpHandlerUtils::GetEditorWorld(), GetJsonStringField(Payload, TEXT("volumeName"), TEXT(""))) : nullptr)
         {
             Undoable.Add(Target);
             for (UActorComponent* Component : Target->GetComponents()) { Undoable.Add(Component); }

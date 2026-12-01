@@ -21,7 +21,7 @@ namespace McpPerception
 namespace
 {
 constexpr int32 GridWidth = 240; // cells across: fine enough for a figure, coarse enough to keep every aspect quick
-const TCHAR* const AllAspects[] = {TEXT("saliency"), TEXT("palette"), TEXT("light"), TEXT("cost")};
+const TCHAR* const AllAspects[] = {TEXT("saliency"), TEXT("palette"), TEXT("light"), TEXT("cost"), TEXT("composition")};
 } // namespace
 
 FLinearColor BlockMean(const McpInspectHandlers::FMcpViewCapture& View, int32 X, int32 Y, int32 Block)
@@ -92,7 +92,7 @@ bool HandleAnalyzeView(UEngineWireSubsystem& Bridge, const FString& RequestId, c
         const TCHAR* const* Known = Algo::FindByPredicate(AllAspects, [&Asked](const TCHAR* Name) { return Asked.Equals(Name, ESearchCase::IgnoreCase); });
         if (!Known)
         {
-            Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("aspects takes saliency, palette, light and cost; "
+            Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("aspects takes saliency, palette, light, cost and composition; "
                 "'%s' is none of them."), *Asked), TEXT("INVALID_ARGUMENT"));
             return true;
         }
@@ -124,9 +124,30 @@ bool HandleAnalyzeView(UEngineWireSubsystem& Bridge, const FString& RequestId, c
     {
         Result->SetObjectField(TEXT("saliency"), Saliency(Frame, Subject));
     }
+    const TSharedPtr<FJsonObject> Colors = Aspects.Contains(TEXT("palette")) || Aspects.Contains(TEXT("composition")) ? Palette(Frame) : nullptr;
     if (Aspects.Contains(TEXT("palette")))
     {
-        Result->SetObjectField(TEXT("palette"), Palette(Frame));
+        Result->SetObjectField(TEXT("palette"), Colors);
+    }
+    if (Aspects.Contains(TEXT("composition")))
+    {
+        // The scene depth from the same camera, one value per cell; a renderer that cannot draw it leaves depth out.
+        TArray<float> DepthCm;
+        for (const FLinearColor& Depth : McpInspectHandlers::McpCapturePass(View.Client->GetWorld(), View.Client->GetViewLocation(),
+                 View.Client->GetViewRotation(), View.Client->ViewFOV, FIntPoint(Frame.Width, Frame.Height), SCS_SceneDepth))
+        {
+            DepthCm.Add(Depth.R);
+        }
+        const TSharedPtr<FJsonObject>* Harmony = nullptr;
+        Colors->TryGetObjectField(TEXT("harmony"), Harmony);
+        FString CompositionError;
+        const TSharedPtr<FJsonObject> Composed = Composition(Frame, SaliencyMap(Frame), DepthCm, Subject, Harmony ? *Harmony : nullptr, &CompositionError);
+        if (!Composed.IsValid())
+        {
+            Bridge.SendAutomationError(Socket, RequestId, CompositionError, TEXT("INTERNAL_ERROR"));
+            return true;
+        }
+        Result->SetObjectField(TEXT("composition"), Composed);
     }
     if (Aspects.Contains(TEXT("light")))
     {

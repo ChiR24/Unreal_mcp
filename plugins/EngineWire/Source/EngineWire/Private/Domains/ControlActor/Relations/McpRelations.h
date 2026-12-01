@@ -68,8 +68,9 @@ inline double FlatGap(const FBox& A, const FBox& B)
     return FMath::Sqrt(X * X + Y * Y);
 }
 
-/** The scene judged (McpRelations.cpp): every visible actor with bounds, within Radius of Center when bArea, at most
- *  MaxActors (the Named first, then the nearest the centre, else the largest). OutInScope counts them before the cap. */
+/** The scene judged (McpRelationsCollect.cpp): every visible actor with bounds, within Radius of Center when bArea, at
+ *  most MaxActors (the Named first, then the nearest the centre or, with no area, the nearest the Named; with neither,
+ *  the largest). OutInScope counts them before the cap (with Named and no area: the level's actors). */
 TArray<FItem> CollectItems(UWorld* World, const TSet<AActor*>& Named, bool bArea, const FVector& Center, double Radius,
                            int32 MaxActors, int32& OutInScope);
 
@@ -94,7 +95,7 @@ McpBoxSat::FFootprint DrawnFootprint(const AActor& Actor);
 /** One relation between two actors for an assertion (McpRelationsJudge.cpp): Kind is on, inside, nextTo, against,
  *  facing or near (within Within cm, the default when negative). OutActual says what was found; OutNextCall is the fixing
  *  call, if any. */
-bool JudgePair(UWorld* World, AActor* A, const FString& Kind, AActor* B, double Within, FString& OutActual,
+ENGINEWIRE_API bool JudgePair(UWorld* World, AActor* A, const FString& Kind, AActor* B, double Within, FString& OutActual,
                TSharedPtr<FJsonObject>& OutNextCall);
 
 /** control_actor arrange_by_relations (McpArrange.cpp). */

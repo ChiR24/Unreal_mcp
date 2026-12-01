@@ -76,6 +76,10 @@ AActor* SpawnDynamicMeshActorWithMesh(
             DMComp->SetActive(true);
         }
         DMComp->SetMobility(EComponentMobility::Movable);
+        // Registered and active is not colliding: the component's collision defaults to none (CTF_UseDefault with no
+        // simple shapes and complex collision off), so a floor made here let the player fall through and every trace
+        // (decals, placement, line of sight) passed it by. Its own triangles are its collision, as a static mesh's are.
+        DMComp->EnableComplexAsSimpleCollision();
         DMComp->MarkRenderStateDirty();
     }
 

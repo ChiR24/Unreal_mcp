@@ -2,6 +2,7 @@
 
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Core/Security/McpPrequeueGate.h"
+#include "Domains/Inspect/Look/McpLook.h"
 #include "EngineWireSubsystem.h"
 #include "HAL/PlatformTime.h"
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
@@ -11,8 +12,6 @@
 
 namespace McpScript
 {
-using McpGraphCode::FSExpr;
-
 bool FRunner::Recall(TSharedPtr<FJsonValue>& Out)
 {
     if (Next >= Memo.Num())
@@ -30,7 +29,7 @@ bool FRunner::Remember(const TSharedPtr<FJsonValue>& Out)
     return true;
 }
 
-bool FRunner::Pairs(const FSExpr& Form, const FNames& Names, TSharedPtr<FJsonObject>& Out)
+bool FRunner::Pairs(const McpGraphCode::FSExpr& Form, const FNames& Names, TSharedPtr<FJsonObject>& Out)
 {
     Out = MakeShared<FJsonObject>();
     for (int32 At = 1; At + 1 < Form.Items.Num(); At += 2)
@@ -48,7 +47,7 @@ bool FRunner::Pairs(const FSExpr& Form, const FNames& Names, TSharedPtr<FJsonObj
 // A step as a direct execute would be: (capability.id :param value ...) becomes {capability, params}, held to the
 // gateway's own validation (capability, exact schema, folding, disabled tool groups) and to the gate for the caller's
 // principal (scope, project, paths, console policy, quota); consent is this run's grant, for what it listed.
-bool FRunner::Call(const FSExpr& Form, const FNames& Names, TSharedPtr<FJsonValue>& Out)
+bool FRunner::Call(const McpGraphCode::FSExpr& Form, const FNames& Names, TSharedPtr<FJsonValue>& Out)
 {
     // Its values first: a pass after a wait meets the calls inside them again, in the order the first pass met them.
     TSharedPtr<FJsonObject> Params;
@@ -93,6 +92,13 @@ bool FRunner::Call(const FSExpr& Form, const FNames& Names, TSharedPtr<FJsonValu
         return Fail(Form.Line, Step.ErrorCode, FString::Printf(TEXT("%s: %s"), *Step.Capability, *Step.Message));
     }
     Step.Capability = Plan.CapabilityId;
+    // A step that draws a look runs in an engine frame that captured the sky it is lit by: else the run waits for the
+    // next frame, whose pass meets this step again (nothing of it has run).
+    if ((McpLook::DrawsLook(Plan.LegacyAction, nullptr) || McpLook::DrawsLook(Plan.DispatchAction, Plan.Arguments)) && !McpLook::LookFrameReady())
+    {
+        Steps.Pop();
+        return AwaitFrame(Form.Line);
+    }
     // The check read the name it was given; held again to what the gateway resolved it to.
     FString Code;
     const FString Why = StepRefusal(Plan.CapabilityId, Allowed, Code);
@@ -169,6 +175,22 @@ bool FRunner::Resume(const FMcpCapturedResponse& Reply)
     }
     return FPlatformTime::Seconds() <= Limits.DeadlineSeconds ||
            Fail(Step.Line, TEXT("SCRIPT_DEADLINE"), FString::Printf(TEXT("the script ran past its deadline (deadlineMs) while %s worked; nothing further ran."), *Step.Capability));
+}
+
+bool FRunner::AwaitFrame(int32 Line)
+{
+    Waiting = RequestId + TEXT("#frame");
+    bWaitingFrame = true;
+    FrameLine = Line;
+    return false;
+}
+
+bool FRunner::ResumeFrame(bool bCame)
+{
+    Waiting.Reset();
+    bWaitingFrame = false;
+    return bCame || Fail(FrameLine, TEXT("SCRIPT_DEADLINE"),
+                         TEXT("the script ran past its deadline (deadlineMs) waiting for an engine frame to draw a look in; nothing further ran."));
 }
 
 // A step's reply, at once or later: an error the engine logged turns a success into ENGINE_ERROR, as it would for a direct

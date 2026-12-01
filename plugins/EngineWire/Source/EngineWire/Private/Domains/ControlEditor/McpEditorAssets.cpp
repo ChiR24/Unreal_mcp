@@ -2,7 +2,15 @@
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
 #include "Foundation/McpCompensationReceipt.h"
 #include "Misc/PackageName.h"
+#include "Safety/McpSafeOperationsAssetClassification.h"
 #include "Safety/McpSafeOperationsRenderGuard.h"
+
+namespace {
+// A headless editor (-nullrhi) opens no editor window: open_asset there only loads the asset. What it "opened" is kept
+// here so close_asset answers as it does with windows: the asset open_asset named closes once, anything else is
+// EDITOR_NOT_OPEN.
+TSet<FString> GMcpHeadlessOpenAssets;
+} // namespace
 
 bool UEngineWireSubsystem::HandleControlEditorOpenAsset(
     const FString &RequestId, const TSharedPtr<FJsonObject> &Payload,
@@ -47,6 +55,7 @@ bool UEngineWireSubsystem::HandleControlEditorOpenAsset(
     Resp->SetBoolField(TEXT("loaded"), true);
     Resp->SetBoolField(TEXT("editorOpened"), false);
     Resp->SetBoolField(TEXT("headlessSafe"), true);
+    GMcpHeadlessOpenAssets.Add(AssetPath);
     SendAutomationResponse(Socket, RequestId, true,
                            TEXT("Asset loaded; editor window skipped under NullRHI"), Resp,
                            FString());
@@ -91,24 +100,17 @@ bool UEngineWireSubsystem::HandleControlEditorCloseAsset(
     return true;
   }
 
-  // Headless runs open no editor windows (open_asset skips them the same way).
-  if (FParse::Param(FCommandLine::Get(), TEXT("NullRHI"))) {
-    TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
-    Resp->SetStringField(TEXT("assetPath"), AssetPath);
-    Resp->SetBoolField(TEXT("editorClosed"), false);
-    Resp->SetBoolField(TEXT("headlessSafe"), true);
-    SendAutomationResponse(Socket, RequestId, true,
-                           TEXT("No editor windows exist under NullRHI; nothing to close"), Resp, FString());
-    return true;
-  }
-
   // Only an asset already in memory can have an editor open, so it is found,
   // never loaded: loading it just to close it cost a full load for nothing.
+  // A headless editor (-nullrhi) closes what open_asset opened there, once: it used to answer success ("nothing to
+  // close") for any asset, open or not, where the record says EDITOR_NOT_OPEN.
   const FString ObjectPath = McpToObjectPath(AssetPath);
   UObject* Asset = FindObject<UObject>(nullptr, *ObjectPath);
+  const bool bHeadless = FParse::Param(FCommandLine::Get(), TEXT("NullRHI"));
   // CloseAllEditorsForAsset returns how many it closed; "Asset editor closed"
   // used to come back whether or not one was open.
-  const int32 Closed = Asset ? AssetEditorSS->CloseAllEditorsForAsset(Asset) : 0;
+  const int32 Closed = bHeadless ? GMcpHeadlessOpenAssets.Remove(AssetPath)
+                                 : (Asset ? AssetEditorSS->CloseAllEditorsForAsset(Asset) : 0);
   if (Closed == 0) {
     SendStandardErrorResponse(this, Socket, RequestId, TEXT("EDITOR_NOT_OPEN"),
                               FString::Printf(TEXT("No editor is open for %s; nothing was closed"), *AssetPath),
@@ -119,6 +121,7 @@ bool UEngineWireSubsystem::HandleControlEditorCloseAsset(
   TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
   Resp->SetStringField(TEXT("assetPath"), AssetPath);
   Resp->SetNumberField(TEXT("editorsClosed"), Closed);
+  if (bHeadless) Resp->SetBoolField(TEXT("headlessSafe"), true);
   SendAutomationResponse(Socket, RequestId, true, TEXT("Asset editor closed"), Resp, FString());
   return true;
 }
@@ -184,6 +187,14 @@ bool UEngineWireSubsystem::HandleControlEditorSaveAll(
                           TEXT("transient or temporary package"));
       UE_LOG(LogEngineWireSubsystem, Verbose,
              TEXT("HandleControlEditorSaveAll: Skipping transient/temp package: %s"), *PackagePath);
+      return;
+    }
+    // Engine content is never written (McpSafeAssetSave refuses it): a usage flag the engine sets on its own material
+    // or mesh dirties it, and counting it as a failure failed every save_all for the rest of the session.
+    if (McpSafeOperations::IsEngineContentPackage(Package->GetName())) {
+      SkippedCount++;
+      SkippedPackages.Add(PackagePath);
+      Receipt.NoteSkipped(FString::Printf(TEXT("save:%s"), *PackagePath), TEXT("engine content, which is never saved"));
       return;
     }
 

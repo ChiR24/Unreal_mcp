@@ -1,0 +1,62 @@
+// audit_rendering (T001, T059, McpRenderingAudit.h): the project's rendering set up judged where it costs frames or
+// hitches. The readers export console variables, the level's meshes and their material slots, the bundled pipeline
+// caches, and each material's compiled statistics and static switch combinations; every judgment is a rule. A check
+// not asked for exports nothing.
+
+.functor lower(s: symbol): symbol
+
+.decl cvar(name: symbol, value: number)      // -1: this engine has no such variable
+.decl lumen_asked()
+.decl world()
+.decl lumen_mesh(m: number, own: number, scale: float) // a level mesh with a source model: its own Generate Mesh Distance Field, its build's resolution scale
+.decl pso_asked()
+.decl caches(n: number)                      // pipeline caches bundled under Build/
+.decl ships(platform: symbol, rhi: number, both: number) // a platform shipped on, an RHI it draws with (0 Vulkan, 1 OpenGL, 2 Metal), file cache kept beside precaching
+.decl mesh(n: number, nanite: number, triangles: number)
+.decl slot(n: number, k: number, blend: symbol, wpo: number) // a Nanite mesh's material slot: opaque, masked or translucent; WPO connected
+.decl material(i: number, pixel: number, vertex: number)
+.decl parent(j: number, flags: number)       // a parent material of instances under the root, and its usage flags (at least 1)
+.decl instance_key(j: number, key: symbol)   // the static switch combination of one of its instances
+.decl setting(name: symbol, value: number)   // candidate_triangles, max_instructions, max_permutations
+
+// A finding, in the order the audit lists them: lumen, pso, nanite (by mesh, then slot), shader complexity (by
+// material), permutations (by parent).
+.decl finding(section: number, i: number, k: number, kind: symbol)
+.decl permutations(j: number, statics: number, maps: number)
+.output finding, permutations
+
+.decl on(name: symbol)
+on(n) :- cvar(n, 1).
+.decl lumen()
+lumen() :- lumen_asked(), on("r.DynamicGlobalIlluminationMethod").
+lumen() :- lumen_asked(), on("r.ReflectionMethod").
+.decl hardware()
+hardware() :- on("r.Lumen.HardwareRayTracing"), on("r.RayTracing").
+finding(0, 0, 0, "lumen_no_distance_fields") :- lumen(), !hardware(), !on("r.GenerateMeshDistanceFields").
+finding(0, 0, 1, "static_lighting_with_lumen") :- lumen(), on("r.AllowStaticLighting").
+// A mesh gets a field when the project generates them for all (else its own flag is set) and its build's distance
+// field resolution scale is above zero.
+.decl wanted(m: number)
+wanted(m) :- lumen_mesh(m, _, _), on("r.GenerateMeshDistanceFields").
+wanted(m) :- lumen_mesh(m, 1, _).
+finding(0, 1, m, "mesh_without_distance_field") :- lumen(), !hardware(), world(), lumen_mesh(m, _, _), !wanted(m).
+finding(0, 1, m, "mesh_without_distance_field") :- lumen(), !hardware(), world(), lumen_mesh(m, _, s), wanted(m), s <= 0.0.
+
+finding(1, 0, 0, "pso_hitches") :- pso_asked(), !on("r.PSOPrecaching"), caches(0).
+finding(1, 0, 1, "pipeline_cache_off") :- pso_asked(), caches(n), n > 0, cvar("r.ShaderPipelineCache.Enabled", 0).
+// Vulkan, OpenGL and Metal drop the file cache while precaching runs, unless the platform keeps both: a bundled cache
+// unused on each platform the project ships on with one of them.
+finding(1, 1, i, "pipeline_cache_ignored") :- pso_asked(), caches(n), n > 0, on("r.PSOPrecaching"), !cvar("r.ShaderPipelineCache.Enabled", 0), ships(_, i, 0).
+
+finding(2, n, -1, "nanite_candidate") :- mesh(n, 0, t), setting("candidate_triangles", c), t > c.
+finding(2, n, k, "nanite_translucent") :- slot(n, k, "translucent", _).
+finding(2, n, k, "nanite_programmable") :- slot(n, k, "masked", _).
+finding(2, n, k, "nanite_programmable") :- slot(n, k, "opaque", 1).
+
+finding(3, i, 0, "shader_over_budget") :- material(i, p, v), setting("max_instructions", x), p > x, max(p, v) > 0. // measured: it has a shader map to count
+
+// Combinations differing only in case are one: switch names are Unreal names.
+.decl combination(j: number, key: symbol)
+combination(j, @lower(k)) :- instance_key(j, k).
+permutations(j, s, s * f) :- parent(j, f), s = count : { combination(j, _) }.
+finding(4, j, 0, "permutation_explosion") :- permutations(j, _, m), setting("max_permutations", x), m > x.

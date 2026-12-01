@@ -27,6 +27,7 @@ struct FCheckpoint
     FGuid Marker; // the live step on top at begin; invalid when the stack was empty
     TArray<FString> Added, Removed, Saved;
     TArray<FString> AddedByMcp; // of Added, those a request through this server made
+    TArray<FString> AddedByRun; // of those, the ones the script's own request (Run) made, none another call made meanwhile
     FDelegateHandle AddedHandle, RemovedHandle, SavedHandle;
 };
 FCheckpoint GPoint;
@@ -60,6 +61,10 @@ void Bind()
         if (McpChangeJournal::InRequest())
         {
             Note(GPoint.AddedByMcp, Asset.PackageName.ToString());
+            if (!GPoint.Run.IsEmpty() && McpChangeJournal::CurrentRequest() == GPoint.Run)
+            {
+                Note(GPoint.AddedByRun, Asset.PackageName.ToString());
+            }
         }
     });
     GPoint.RemovedHandle = Registry.OnAssetRemoved().AddLambda([](const FAssetData& Asset) {
@@ -241,6 +246,12 @@ bool Handle(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedP
         Params->SetBoolField(TEXT("fixupRedirectors"), false);
         TSharedPtr<FJsonObject> Cleanup = McpHandlerUtils::MakeExecuteCall(TEXT("manage_asset"), TEXT("bulk_delete"), Params);
         Result->SetObjectField(TEXT("cleanupCall"), Cleanup);
+    }
+    // A script's own point: which of those its own steps made (a recipe's trial run deletes exactly these).
+    if (!GPoint.Run.IsEmpty())
+    {
+        Result->SetArrayField(TEXT("assetsCreatedByRun"), McpHandlerUtils::ToJsonStringArray(
+            GPoint.AddedByRun.FilterByPredicate([](const FString& Path) { return !GPoint.Removed.Contains(Path); })));
     }
     if (Op == TEXT("rollback"))
     {

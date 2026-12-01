@@ -233,3 +233,20 @@ bool UEngineWireSubsystem::HandleControlActorSetFolder(
                          Data);
   return true;
 }
+
+// Outliner folder and tags need no handler of their own.
+void McpApplySpawnOrganisation(AActor *Actor, const TSharedPtr<FJsonObject> &Payload) {
+  FString Folder;
+  if (Actor && Payload->TryGetStringField(TEXT("folder"), Folder) && !Folder.IsEmpty()) {
+    Actor->SetFolderPath(FName(*Folder));
+  }
+  const TArray<TSharedPtr<FJsonValue>> *Tags = nullptr;
+  if (Actor && Payload->TryGetArrayField(TEXT("tags"), Tags)) {
+    for (const TSharedPtr<FJsonValue> &Tag : *Tags) {
+      const FString TagName = Tag.IsValid() ? Tag->AsString() : FString();
+      if (!TagName.IsEmpty()) {
+        Actor->Tags.AddUnique(FName(*TagName));
+      }
+    }
+  }
+}

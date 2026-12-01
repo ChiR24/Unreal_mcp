@@ -65,7 +65,9 @@ bool UEngineWireSubsystem::HandleManageWidgetAuthoringAction(
         HandleWidgetAuthoringTreeBuild,
         HandleWidgetAuthoringScreens,
         HandleWidgetAuthoringPropertyBindings,
-        HandleWidgetAuthoringViewModels
+        HandleWidgetAuthoringViewModels,
+        HandleWidgetAuthoringTheme,
+        HandleWidgetAuthoringDiegetic
     };
 
     for (FWidgetAuthoringActionHandler Handler : Handlers)

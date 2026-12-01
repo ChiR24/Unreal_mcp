@@ -64,7 +64,7 @@ bool HandleAnimationCreateStateMachineAction(FActionContext &Context,
 
   FString SMError, SMCode;
   UAnimGraphNode_StateMachine* SMNode =
-    McpAnimationAuthoring::CreateStateMachineNode(AnimBP, *AnimGraph, MachineName, 0, 0, SMError, SMCode);
+    McpAnimationAuthoring::CreateStateMachineNode(*AnimGraph, MachineName, 0, 0, SMError, SMCode);
   if (!SMNode) {
     Context.Bridge.SendAutomationError(RequestingSocket, RequestId, SMError, SMCode);
     return true;

@@ -1,3 +1,4 @@
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Domains/Skeleton/Assets/McpSkeletonAssetLoading.h"
 #include "Domains/Skeleton/Assets/McpSkeletonPayload.h"
 #include "Domains/Skeleton/SkinWeights/McpSkeletonSkinWeightSource.h"
@@ -7,16 +8,18 @@
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Rendering/SkeletalMeshLODModel.h"
 #include "Rendering/SkeletalMeshModel.h"
+#include "Safety/McpSafeOperationsAssetClassification.h"
 // Smooth binding comes from GeometryScripting; the calls below all exist from
 // UE 5.5 on (the same gate skin_mesh_to_skeleton uses).
 #if __has_include("GeometryScript/MeshAssetFunctions.h") && \
     __has_include("GeometryScript/MeshBoneWeightFunctions.h") && \
-    ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 5
+    MCP_HAS_GEOMETRY_SCRIPT_SKIN_BINDING_API
 #define MCP_AUTO_SKIN_HAS_GEOMETRY_SCRIPT 1
 #include "Domains/Geometry/McpGeometryScriptGuard.h"
 #include "GeometryScript/MeshAssetFunctions.h"
 #include "GeometryScript/MeshBoneWeightFunctions.h"
 #include "UDynamicMesh.h"
+#include "Domains/Skeleton/SkinWeights/McpSmoothBindingOptions.h"
 #else
 #define MCP_AUTO_SKIN_HAS_GEOMETRY_SCRIPT 0
 #endif
@@ -41,6 +44,15 @@ bool HandleAutoSkinWeightsAction(UEngineWireSubsystem* Subsystem, const FString&
             Subsystem->SendAutomationError(RequestingSocket, RequestId, Error, TEXT("MESH_NOT_FOUND"));
             return true;
         }
+        // The engine refuses to rewrite its own meshes ("Cannot modify built-in engine asset"), after the whole
+        // smooth binding has run; refused here first, with the step that works.
+        if (McpSafeOperations::IsEngineContentPackage(Mesh->GetOutermost()->GetName()))
+        {
+            Subsystem->SendAutomationError(RequestingSocket, RequestId, FString::Printf(TEXT("%s is engine content, which is "
+                "never changed: duplicate it into /Game first and skin the copy. Nothing was changed."), *Mesh->GetPathName()),
+                TEXT("ENGINE_CONTENT"));
+            return true;
+        }
 
         // Mesh->Build() only rebuilds render data from the weights the mesh
         // already has, yet this used to answer "recalculated skin weights".
@@ -54,6 +66,13 @@ bool HandleAutoSkinWeightsAction(UEngineWireSubsystem* Subsystem, const FString&
         if (!McpGeometryScriptReady())
         {
             Subsystem->SendAutomationError(RequestingSocket, RequestId, McpGeometryScriptMissing, McpGeometryScriptMissingCode);
+            return true;
+        }
+        FGeometryScriptSmoothBoneWeightsOptions BindingOptions;
+        FString BindingError;
+        if (!McpReadSmoothBindingOptions(Payload, BindingOptions, BindingError))
+        {
+            Subsystem->SendAutomationError(RequestingSocket, RequestId, BindingError, TEXT("INVALID_ARGUMENT"));
             return true;
         }
         USkeleton* Skeleton = Mesh->GetSkeleton();
@@ -76,7 +95,7 @@ bool HandleAutoSkinWeightsAction(UEngineWireSubsystem* Subsystem, const FString&
                 Subsystem->SendAutomationError(RequestingSocket, RequestId, Error, TEXT("RENDER_ONLY_MORPHS"));
                 return true;
             }
-#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION < 7
+#if MCP_SMOOTH_BINDING_DROPS_MORPH_TARGETS
             TArray<FString> MorphNames;
             for (const TPair<FName, TArray<FVector3f>>& Morph : Source.Morphs)
             {
@@ -102,7 +121,7 @@ bool HandleAutoSkinWeightsAction(UEngineWireSubsystem* Subsystem, const FString&
             return true;
         }
         UGeometryScriptLibrary_MeshBoneWeightFunctions::ComputeSmoothBoneWeights(
-            Working, Skeleton, FGeometryScriptSmoothBoneWeightsOptions());
+            Working, Skeleton, BindingOptions);
         // Keep the source normals, tangents and vertex order: recomputing them
         // or reordering vertices breaks the UV correspondence.
         FGeometryScriptCopyMeshToAssetOptions WriteOptions;
@@ -137,6 +156,7 @@ bool HandleAutoSkinWeightsAction(UEngineWireSubsystem* Subsystem, const FString&
         }
         Result->SetNumberField(TEXT("boneCount"), Mesh->GetRefSkeleton().GetNum());
         Result->SetStringField(TEXT("weights"), TEXT("smooth"));
+        Result->SetStringField(TEXT("binding"), McpSmoothBindingLabel(BindingOptions));
         Result->SetNumberField(TEXT("lodIndex"), 0);
 
         SaveAndReport(Mesh, Payload, Result);

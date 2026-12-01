@@ -99,8 +99,10 @@ bool HandleMutePlayer(
     ResponseJson->SetBoolField(TEXT("systemWide"), bSystemWide);
     ResponseJson->SetStringField(TEXT("status"), StatusMessage);
 
-    FString Message = FString::Printf(TEXT("Player '%s' %s: %s"),
-        *TargetIdentifier, bMuted ? TEXT("muted") : TEXT("unmuted"), *StatusMessage);
+    // A refusal said "Player 'X' muted: ... mute was not applied", naming as done what was not.
+    FString Message = bSuccess
+        ? FString::Printf(TEXT("Player '%s' %s: %s"), *TargetIdentifier, bMuted ? TEXT("muted") : TEXT("unmuted"), *StatusMessage)
+        : FString::Printf(TEXT("Player '%s' was not %s: %s"), *TargetIdentifier, bMuted ? TEXT("muted") : TEXT("unmuted"), *StatusMessage);
     Subsystem->SendAutomationResponse(Socket, RequestId, bSuccess, Message, ResponseJson, bSuccess ? FString() : TEXT("NOT_SUPPORTED"));
     return true;
 }

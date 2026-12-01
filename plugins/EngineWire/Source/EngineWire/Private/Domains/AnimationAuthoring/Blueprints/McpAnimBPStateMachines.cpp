@@ -39,7 +39,7 @@ TSharedPtr<FJsonObject> HandleBlueprintStateMachineActions(const FString& SubAct
         }
 
         FString SMError, SMCode;
-        if (!CreateStateMachineNode(AnimBP, *AnimGraph, StateMachineName, NodePosX, NodePosY, SMError, SMCode))
+        if (!CreateStateMachineNode(*AnimGraph, StateMachineName, NodePosX, NodePosY, SMError, SMCode))
         {
             ANIM_ERROR_RESPONSE(SMError, SMCode);
         }

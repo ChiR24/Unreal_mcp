@@ -1,4 +1,5 @@
 #include "Domains/NiagaraAuthoring/McpNiagaraContext.h"
+#include "Domains/NiagaraAuthoring/Assets/McpNiagaraNewSystem.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonNumbers.h"
 
 namespace McpNiagaraAuthoringHandlers
@@ -201,7 +202,7 @@ static bool SetParameterValueList(FActionContext& Context, UNiagaraSystem* Syste
     }
     if (bWroteModuleInput)
     {
-        System->RequestCompile(false);
+        McpCompileNiagaraSystem(*System);
     }
     const int32 Applied = Results.Num() - Failed.Num();
     if (Applied > 0)
@@ -258,7 +259,7 @@ bool SetParameterValue(FActionContext& Context)
     }
     if (Write.InputCopies > 0)
     {
-        System->RequestCompile(false);
+        McpCompileNiagaraSystem(*System);
         Context.Result->SetNumberField(TEXT("moduleInputCopiesWritten"), Write.InputCopies);
     }
     MarkDirtyAndVerify(Context, System);

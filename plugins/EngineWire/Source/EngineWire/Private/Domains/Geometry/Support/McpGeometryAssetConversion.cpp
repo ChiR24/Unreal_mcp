@@ -4,6 +4,9 @@
 #if MCP_HAS_FULL_GEOMETRY_SCRIPT
 
 #include "Domains/ControlActor/Placement/McpPartPlacement.h"
+#include "Components/DynamicMeshComponent.h"
+#include MCP_MATERIAL_DOMAIN_HEADER
+#include "Materials/Material.h"
 #include "Materials/MaterialInterface.h"
 #include "PackageTools.h"
 
@@ -86,6 +89,13 @@ bool HandleConvertToStaticMesh(UEngineWireSubsystem* Self, const FString& Reques
     {
         Self->SendAutomationError(Socket, RequestId, MaterialError, TEXT("INVALID_MATERIALS"));
         return true;
+    }
+    // With no `materials`, the asset takes what the actor shows in each slot: baked with empty slots, a figure painted
+    // with set_material came out grey wherever the mesh was placed.
+    for (int32 Slot = 0; !Payload->HasField(TEXT("materials")) && Target->Component && Slot < SlotCount; ++Slot)
+    {
+        UMaterialInterface* Shown = Target->Component->GetMaterial(Slot);
+        Materials.Add(Shown && Shown != UMaterial::GetDefaultMaterial(MD_Surface) ? Shown : nullptr);
     }
 
     FGeometryScriptCreateNewStaticMeshAssetOptions CreateOptions;

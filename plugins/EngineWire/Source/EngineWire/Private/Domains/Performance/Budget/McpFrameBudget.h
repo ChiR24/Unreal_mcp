@@ -59,6 +59,8 @@ struct FRun
     bool bDryRun = false;
     bool bNoDynamicShadows = false; // shadow quality 0: the renderer draws no dynamic shadows, so lights are not tried
     double BudgetMs = 0.0;
+    FString BudgetSource; // request, or where the project's budget came from: manifest, platform or default
+    FString Platform;     // the manifest platform it was read for, when one applied
     double Started = 0.0;
     TArray<FKnob> Knobs;
     EStep Step = EStep::OpenBase;
@@ -77,6 +79,7 @@ struct FRun
     bool bReachable = true;
     double ChosenMs = -1.0;
     TSharedPtr<FJsonObject> Change; // what the picked knobs change in the picture
+    bool bCancelled = false;        // the request was cancelled: the run stops at its next frame, changing nothing
 
     /** The median of the measures with every knob off. */
     double BaselineMs() const;

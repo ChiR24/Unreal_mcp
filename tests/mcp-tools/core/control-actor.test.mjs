@@ -87,6 +87,9 @@ const actorArgs = (action, extra = {}) => ({ action, actorName: MAIN_ACTOR, ...e
 
 const testCases = [
   // === SETUP ===
+  // A blank level of the suite's own, so nothing the editor had open (the Open World template's streamed landscape, sky
+  // dome and World Partition actors, or what an earlier suite left) stands in the scenes below.
+  { scenario: 'Setup: a blank level of its own', toolName: 'manage_level', arguments: { action: 'create_level', levelName: `ControlActor_${ts}`, levelPath: '/Game/MCPTest/Levels', useWorldPartition: false, discardUnsaved: true }, expected: 'success' },
   { scenario: 'Setup: create actor blueprint', toolName: 'manage_blueprint', arguments: { action: 'create', name: BP_NAME, savePath: TEST_FOLDER, parentClass: 'Actor' }, expected: 'success|already exists' },
   // A billboard is a primitive component a Blueprint actor makes without RF_Transactional: set_visibility below must still be undoable.
   { scenario: 'Setup: give the actor blueprint a billboard component', toolName: 'manage_blueprint', arguments: { action: 'add_scs_component', blueprintPath: BP_PATH, componentClass: 'BillboardComponent', componentName: `MCPBillboard_${ts}` }, expected: 'success|already exists' },
@@ -104,6 +107,16 @@ const testCases = [
   // === SPAWN / DELETE ===
   { scenario: 'ACTION: spawn', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Sphere', actorName: `MCP_SpawnSphere_${ts}`, location: { x: 0, y: 160, z: 120 } }, expected: 'success|already exists' },
   { scenario: 'ACTION: spawn a mesh actor from a mesh path alone', toolName: 'control_actor', arguments: { action: 'spawn', meshPath: '/Engine/BasicShapes/Cone', actorName: `MCP_SpawnCone_${ts}`, location: { x: 0, y: 320, z: 120 } }, expected: 'success' },
+  // A name an actor already answers to is refused: a second actor under it would leave later calls by that name
+  // picking one of the two. A batch item that repeats it fails alone and the rest spawn.
+  { scenario: 'ERROR: spawn under a name an actor already has', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: `MCP_SpawnCone_${ts}`, location: { x: 0, y: 480, z: 120 } }, expected: 'error|ACTOR_NAME_TAKEN' },
+  { scenario: 'ERROR: a spawn batch item repeating a taken name fails alone', toolName: 'control_actor', arguments: { action: 'spawn', defaults: { classPath: '/Engine/BasicShapes/Cube' }, actors: [
+    { actorName: `MCP_SpawnCone_${ts}`, location: { x: 0, y: 640, z: 120 } },
+    { actorName: `MCP_SpawnFresh_${ts}`, location: { x: 0, y: 800, z: 120 } },
+  ] }, expected: 'error|already exists' },
+  { scenario: 'INFO: the taken name still finds one actor', toolName: 'control_actor', arguments: { action: 'find_by_name', name: `MCP_SpawnCone_${ts}` }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.actors', length: 1, label: 'one actor answers to the name' },
+  ] },
   { scenario: 'CREATE: spawn_actor', toolName: 'control_actor', arguments: { action: 'spawn_actor', classPath: '/Engine/BasicShapes/Cylinder', actorName: `MCP_SpawnCylinder_${ts}`, location: { x: 120, y: 160, z: 120 } }, expected: 'success|already exists' },
   { scenario: 'CREATE: spawn_actor with meshPath', toolName: 'control_actor', arguments: { action: 'spawn_actor', classPath: '/Script/Engine.StaticMeshActor', meshPath: '/Engine/BasicShapes/Cube.Cube', actorName: MESH_ACTOR, location: { x: 360, y: 160, z: 120 } }, expected: 'success|already exists' },
   { scenario: 'Setup: give the actor blueprint an array of actors', toolName: 'manage_blueprint', arguments: { action: 'add_variable', blueprintPath: BP_PATH, variableName: 'Targets', variableType: 'Array<Actor>', isPublic: true }, expected: 'success|already exists' },
@@ -146,9 +159,10 @@ const testCases = [
   // they overlap, which only audit_placement used to find.
   { scenario: 'CREATE: a spawn flush with a wall face names the shared plane', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: PLACEMENT_FLUSH, location: { x: 9000, y: 9900, z: 600 } }, expected: 'success', assertions: [{ path: 'structuredContent.result.placementWarning', includes: 'same plane', label: 'the reply says a face flickers against the wall' }, { path: 'structuredContent.result.coplanarFaces', length: 1, label: 'one row per actor it shares a plane with' }, { path: 'structuredContent.result.coplanarFaces.0.otherActor', equals: PLACEMENT_WALL, label: 'against the wall' }] },
   { scenario: 'UPDATE: set_transform moving it clear of the wall reports no shared plane', toolName: 'control_actor', arguments: { action: 'set_transform', actorName: PLACEMENT_FLUSH, location: { x: 9600, y: 9500, z: 60 } }, expected: 'success', assertions: [{ path: 'structuredContent.result.coplanarFaces', equals: undefined, label: 'nothing shares a plane with it now' }] },
-  // fix_placement moves what the audit flags, by the audit's own numbers: the hovering box drops 285 onto the floor (dryRun),
+  // fix_placement moves what the audit flags, by the audit's own numbers: the hovering box drops 245 onto the cube sunk
+  // half into the floor beneath it (MCP_PlaceFailSunk, top at z 50; dryRun),
   // the sunk cube rises 60, two cubes 40 into each other part along X, and the floor itself is never moved.
-  { scenario: 'FIX: fix_placement previews dropping the floating box onto the floor', toolName: 'control_actor', arguments: { action: 'fix_placement', kinds: ['floating'], actorNames: [PLACEMENT_HOVER], dryRun: true }, expected: 'success', assertions: [{ path: 'structuredContent.result.moved.0.actorName', equals: PLACEMENT_HOVER, label: 'the floating box would move' }, { path: 'structuredContent.result.moved.0.offset.z', approximately: -285, tolerance: 2, label: 'down by its clearance' }, { path: 'structuredContent.result.actorsMoved', equals: 0, label: 'and nothing moved' }] },
+  { scenario: 'FIX: fix_placement previews dropping the floating box onto the floor', toolName: 'control_actor', arguments: { action: 'fix_placement', kinds: ['floating'], actorNames: [PLACEMENT_HOVER], dryRun: true }, expected: 'success', assertions: [{ path: 'structuredContent.result.moved.0.actorName', equals: PLACEMENT_HOVER, label: 'the floating box would move' }, { path: 'structuredContent.result.moved.0.offset.z', approximately: -245, tolerance: 2, label: 'down by its clearance to the cube under it' }, { path: 'structuredContent.result.actorsMoved', equals: 0, label: 'and nothing moved' }] },
   { scenario: 'FIX: fix_placement rests the sunk cube on the floor', toolName: 'control_actor', arguments: { action: 'fix_placement', kinds: ['sunk'], actorNames: [PLACEMENT_SUNK] }, expected: 'success', assertions: [{ path: 'structuredContent.result.moved.0.offset.z', approximately: 60, tolerance: 1, label: 'up by its depth' }, { path: 'structuredContent.result.actorsMoved', equals: 1, label: 'one actor moved' }, { path: 'structuredContent.result.remaining', equals: 0, label: 'and it is no longer sunk' }] },
   { scenario: 'FIX: fix_placement never moves the floor', toolName: 'control_actor', arguments: { action: 'fix_placement', kinds: ['overlapping'], actorNames: [PLACEMENT_FLOOR], dryRun: true }, expected: 'success', assertions: [{ path: 'structuredContent.result.skipped.0.actorName', equals: PLACEMENT_FLOOR, label: 'the floor is listed as skipped' }, { path: 'structuredContent.result.moved', length: 0, label: 'and nothing would move' }] },
   { scenario: 'Setup: two cubes 40 units into each other on the floor', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: '/Engine/BasicShapes/Cube', folder: 'MCPTest/Placement', tags: [PLACEMENT_TAG] }, actors: [{ actorName: `MCP_FixPair_${ts}_A`, location: { x: 9300, y: 9600, z: 60 } }, { actorName: `MCP_FixPair_${ts}_B`, location: { x: 9360, y: 9600, z: 60 } }] }, expected: 'success' },
@@ -269,6 +283,12 @@ const testCases = [
   { scenario: 'ERROR: repeat alongSpline names no actor', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: '/Engine/BasicShapes/Cube' }, actors: [{ actorName: `MCP_Stray_${ts}`, repeat: { alongSpline: `MCP_NoSuchPath_${ts}`, count: 3 } }] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: repeat alongSpline with count and spacingCm both', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: '/Engine/BasicShapes/Cube' }, actors: [{ actorName: `MCP_Stray_${ts}`, repeat: { alongSpline: PATH_SPLINE, count: 3, spacingCm: 100 } }] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'DELETE: the posts and lamps placed along the path', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: PATH_TAG }, expected: 'success', assertions: [{ path: 'structuredContent.result.details.deletedCount', equals: 6, label: 'three posts and three lamps' }] },
+  // Closed Loop is a flag the spline turns into a closing span only when it rebuilds: written raw, it read back true while
+  // the curve still ended at its last point.
+  { scenario: 'CONFIG: closing the path through set_component_property rebuilds its curve', toolName: 'control_actor', arguments: { action: 'set_component_property', actorName: PATH_SPLINE, componentName: 'SplineComponent', propertyName: 'bClosedLoop', value: true }, expected: 'success' },
+  { scenario: 'READ: the closed path runs back to its start', toolName: 'build_environment', arguments: { action: 'get_splines_info', actorName: PATH_SPLINE }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.splines.0.closedLoop', equals: true, label: 'closed' },
+    { path: 'structuredContent.result.splines.0.splineLength', gte: 2000, label: 'the closing span counted: 10 m out and at least 10 m back' }] },
   { scenario: 'DELETE: the path', toolName: 'control_actor', arguments: { action: 'delete', actorName: PATH_SPLINE }, expected: 'success|not found' },
   { scenario: 'CONFIG: set_transform', toolName: 'control_actor', arguments: actorArgs('set_transform', { location: { x: 10, y: 20, z: 130 }, rotation: { x: 0, y: 0, z: 15 }, scale: { x: 1.1, y: 1.1, z: 1.1 } }), expected: 'success' },
   { scenario: 'QUERY: list summary counts the level instead of listing it', toolName: 'control_actor', arguments: { action: 'list', summary: true }, expected: 'success', assertions: [{ path: 'structuredContent.result.count', equals: 0, label: 'no per-actor rows in a summary' }] },
@@ -300,7 +320,7 @@ const testCases = [
   { scenario: 'ERROR: sample_motion watching a second actor refuses the editor world', toolName: 'control_actor', arguments: actorArgs('sample_motion', { durationSeconds: 0.2, watch: [{ actorName: MAIN_ACTOR, propertyNames: ['bHidden'] }] }), expected: 'error|NOT_SIMULATING' },
   // calls carry call_actor_function's elevated consent: without a grant the call is refused before anything runs.
   { scenario: 'ERROR: sample_motion with calls needs an elevated consent grant', toolName: 'control_actor', arguments: actorArgs('sample_motion', { durationSeconds: 0.2, calls: [{ atSeconds: 0, actorName: MAIN_ACTOR, componentName: 'StaticMeshComponent0', functionName: 'GetMass', arguments: {} }] }), expected: 'error|CONSENT_REQUIRED' },
-  { scenario: 'ERROR: sample_motion judge with an unknown when', toolName: 'control_actor', arguments: actorArgs('sample_motion', { durationSeconds: 0.2, judge: [{ expect: 'location.z > 0', when: 'sometimes' }] }), expected: 'error|INVALID_PARAMS' },
+  { scenario: 'ERROR: sample_motion judge with an unknown when', toolName: 'control_actor', arguments: actorArgs('sample_motion', { durationSeconds: 0.2, judge: [{ expect: 'location.z > 0', when: 'sometimes' }] }), expected: 'error|INVALID_PARAMETER_VALUE' },
   { scenario: 'ERROR: sample_motion spawnOf refuses the editor world', toolName: 'control_actor', arguments: { action: 'sample_motion', spawnOf: 'StaticMeshActor', spawnWaitSeconds: 1, durationSeconds: 0.2 }, expected: 'error|NOT_SIMULATING' },
   { scenario: 'ERROR: sample_motion with a fixed step still needs Play', toolName: 'control_actor', arguments: { action: 'sample_motion', spawnOf: 'StaticMeshActor', spawnWaitSeconds: 1, durationSeconds: 0.2, fps: 60 }, expected: 'error|NOT_SIMULATING' },
   // startPlay: the call plays, samples and stops by itself, leaving no Play running for the next case.
@@ -365,6 +385,27 @@ const testCases = [
   { scenario: 'DELETE: remove the mesh component', toolName: 'control_actor', arguments: actorArgs('remove_component', { componentName: MESH_COMPONENT }), expected: 'success|not found' },
   { scenario: 'ERROR: remove_component refuses the actor root from its class', toolName: 'control_actor', arguments: actorArgs('remove_component', { componentName: 'StaticMeshComponent0' }), expected: 'error|COMPONENT_NOT_REMOVABLE' },
   { scenario: 'AUDIT: audit_placement sweeps the level', toolName: 'control_actor', arguments: { action: 'audit_placement' }, expected: 'success' },
+  // A sweep after the first reuses each actor's checks while nothing they read has changed: two cubes 40 units into
+  // each other far from the rest, swept twice, then one moved clear, then swept in full to compare.
+  { scenario: 'Setup: a floor for the pair, apart from the level', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: `MCP_IncFloor_${ts}`, location: { x: 42200, y: -42000, z: 0 }, scale: [10, 10, 0.2], tags: [`MCPIncremental_${ts}`] }, expected: 'success' },
+  { scenario: 'Setup: two cubes 40 units into each other, apart from the level', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: '/Engine/BasicShapes/Cube', folder: 'MCPTest/Placement', tags: [`MCPIncremental_${ts}`] }, actors: [{ actorName: `MCP_IncA_${ts}`, location: { x: 42000, y: -42000, z: 60 } }, { actorName: `MCP_IncB_${ts}`, location: { x: 42060, y: -42000, z: 60 } }] }, expected: 'success' },
+  { scenario: 'AUDIT: audit_placement sees the pair overlapping', toolName: 'control_actor', arguments: { action: 'audit_placement', kinds: ['overlapping'], nameFilter: `MCP_Inc` }, expected: 'success', assertions: [{ path: 'structuredContent.result.flagged', equals: 2, label: 'both cubes overlap' }] },
+  { scenario: 'AUDIT: a second sweep reuses what nothing changed under', toolName: 'control_actor', arguments: { action: 'audit_placement', kinds: ['overlapping'], nameFilter: `MCP_Inc` }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.incremental.mode', equals: 'incremental', label: 'incremental' },
+    { path: 'structuredContent.result.incremental.reused', gte: 2, label: 'both cubes reused' },
+    { path: 'structuredContent.result.flagged', equals: 2, label: 'the same findings' },
+  ] },
+  { scenario: 'UPDATE: one cube moved clear of the other', toolName: 'control_actor', arguments: { action: 'set_transform', actorName: `MCP_IncB_${ts}`, location: { x: 42400, y: -42000, z: 60 } }, expected: 'success' },
+  { scenario: 'AUDIT: the sweep after the move re-checks the pair', toolName: 'control_actor', arguments: { action: 'audit_placement', kinds: ['overlapping'], nameFilter: `MCP_Inc` }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.incremental.changed', gte: 1, label: 'the move is seen' },
+    { path: 'structuredContent.result.incremental.recomputed', gte: 2, label: 'the moved cube and the one it left are checked again' },
+    { path: 'structuredContent.result.flagged', equals: 0, label: 'no overlap now' },
+  ] },
+  { scenario: 'AUDIT: a full sweep agrees', toolName: 'control_actor', arguments: { action: 'audit_placement', kinds: ['overlapping'], nameFilter: `MCP_Inc`, full: true }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.incremental.mode', equals: 'full', label: 'every actor checked' },
+    { path: 'structuredContent.result.flagged', equals: 0, label: 'the same findings' },
+  ] },
+  { scenario: 'DELETE: the incremental pair', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: `MCPIncremental_${ts}` }, expected: 'success' },
   { scenario: 'AUDIT: audit_placement filtered and capped', toolName: 'control_actor', arguments: { action: 'audit_placement', nameFilter: 'MCP', limit: 5 }, expected: 'success' },
   { scenario: 'AUDIT: audit_placement drops findings below a severity floor', toolName: 'control_actor', arguments: { action: 'audit_placement', minSeverity: 50, limit: 5 }, expected: 'success' },
   { scenario: 'FIX: fix_coplanar previews its moves', toolName: 'control_actor', arguments: { action: 'fix_coplanar', dryRun: true }, expected: 'success' },

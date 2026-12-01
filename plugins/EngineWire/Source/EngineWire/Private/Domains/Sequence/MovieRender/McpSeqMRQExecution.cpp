@@ -7,6 +7,7 @@
 #include "Domains/Sequence/MovieRender/McpSeqMRQCompletion.h"
 #include "Domains/Sequence/MovieRender/McpSeqMRQExecutor.h"
 #include "Domains/Sequence/MovieRender/McpSeqMRQInternal.h"
+#include "Misc/App.h"
 #include "Domains/Sequence/MovieRender/McpSeqMRQResourceLimits.h"
 
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
@@ -83,6 +84,13 @@ bool HandleStartRender(UEngineWireSubsystem *Subsystem,
     return SendError(Subsystem, RequestId, Socket,
                      TEXT("Movie Render Queue is already rendering."),
                      TEXT("MRQ_ALREADY_RENDERING")),
+           true;
+  // Without a renderer (-nullrhi) MRQ starts Play, fails its own FApp::CanEverRender ensure and the call waited out
+  // its timeout while the queue stayed locked; refused before anything starts.
+  if (!FApp::CanEverRender())
+    return SendError(Subsystem, RequestId, Socket,
+                     TEXT("This editor has no renderer (-nullrhi): render from an editor that renders. Nothing was started."),
+                     TEXT("NO_RENDERER")),
            true;
   UMoviePipelineQueue *Queue = QueueSubsystem->GetQueue();
   if (!Queue || Queue->GetJobs().Num() == 0)

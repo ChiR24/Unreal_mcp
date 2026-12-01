@@ -6,6 +6,7 @@
 #include "UObject/UnrealType.h"
 #include "EditorModeManager.h"
 #include "EngineWireSettings.h"
+#include "Foundation/BridgeHelpers/Security/McpExternalCommandSettings.h"
 
 namespace {
 // Editor Preferences and Project Settings live on config-backed UObject CDOs
@@ -65,6 +66,11 @@ bool ApplySettingsPropertyForMcp(UObject *Settings, const FString &Name,
         return false;
       }
       Text = LexToString(NumVal);
+    }
+    // The encoder settings that become a launched process take only what McpExternalCommandSettings allows.
+    FString Why;
+    if (!McpExternalCommandSettings::PermitsWrite(Settings->GetClass()->GetPathName(), Name, Text, Why)) {
+      return false;
     }
     if (MCP_PROPERTY_IMPORT_TEXT(Prop, *Text, Address, Settings, PPF_None) == nullptr) {
       return false;

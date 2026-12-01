@@ -29,6 +29,8 @@ struct FTraceStartRequest
 FString NormalizeSubAction(const TSharedPtr<FJsonObject>& Payload);
 // Whether a trace consumer is connected (always false before 5.3, which cannot tell).
 bool HasActiveTrace();
+/** The file or host the running trace writes to, full and normalized; empty where the engine does not say. */
+FString RunningTraceDestination();
 void AddTraceStatus(TSharedPtr<FJsonObject>& Result);
 FString StartModeToString(ETraceStartMode Mode);
 bool TryReadChannels(

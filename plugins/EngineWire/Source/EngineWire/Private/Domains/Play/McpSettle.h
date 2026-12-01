@@ -58,6 +58,13 @@ struct FRun
 void Skip(FRun& Run, const FString& Name, const FString& Why);
 /** Whether the actor's root is a body whose collision takes part in physics. */
 bool HasPhysicsBody(const AActor* Actor);
+/**
+ * In a World Partition level, the cells holding the bodies streamed into the simulated world before they wake. Simulate
+ * streams only around the level viewport's camera, and over the first frames of play: a body away from the camera had
+ * no copy, and one whose cell was still being made visible had no physics state yet, so it hung in the air and read as
+ * resting. A streaming source at each body, then the streaming finished, loads every cell a body or its floor is in.
+ */
+void StreamIn(const FRun& Run, UWorld& World);
 /** Each body's copy in the simulated world, its root set simulating and woken; one physics refuses is skipped. */
 void StartBodies(FRun& Run);
 /** One frame: every body's pose, speed and sleep. True once all rest, the time asked for is up, or the reply is due. */

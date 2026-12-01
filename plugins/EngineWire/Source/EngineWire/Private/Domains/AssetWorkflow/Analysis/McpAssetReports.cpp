@@ -1,5 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 
+#include "Domains/AssetWorkflow/Analysis/McpAssetConfigRefs.h"
 #include "Foundation/BridgeHelpers/Security/McpAssetPathCanonical.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectFileWrite.h"
 #include "EngineWireSubsystem.h"
@@ -20,53 +21,6 @@
 
 namespace
 {
-// What ends a package name in config text: a character no package name holds ('.' starts the object name, ':' a
-// subobject, a quote or a comma closes the value) and the brackets, '=' and ';' that config syntax puts around one.
-const TCHAR *const ReportConfigPathEnd = TEXT("\\:*?\"<>|' ,.&!~\r\n\t@#()[]{};=");
-
-/**
- * The /Game packages the project's config files name, each with the project-relative files that name it: the .ini
- * files in Config and Saved/Config, one folder down included (a platform's settings; the editor's per-user ones,
- * where an importer keeps the parent materials it copies from). The asset registry never sees these references. The
- * text is only searched for /Game/: a config file can hold a token, so nothing else in it is kept, logged or reported.
- */
-TMap<FString, TArray<FString>> ReportConfigNamedPackages() {
-  TMap<FString, TArray<FString>> Named; // FString keys compare without case, as package names do
-  const FString Project = McpProjectRootDir();
-  for (const TCHAR *Root : {TEXT("Config"), TEXT("Saved/Config")}) {
-    TArray<FString> Subfolders;
-    IFileManager::Get().FindFiles(Subfolders, *(Project / Root / TEXT("*")), false, true);
-    Subfolders.Sort();
-    TArray<FString> Folders;
-    Folders.Add(FString(Root));
-    for (const FString &Subfolder : Subfolders) {
-      Folders.Add(FString(Root) / Subfolder);
-    }
-    for (const FString &Folder : Folders) {
-      TArray<FString> Inis;
-      IFileManager::Get().FindFiles(Inis, *(Project / Folder / TEXT("*.ini")), true, false);
-      Inis.Sort();
-      for (const FString &Ini : Inis) {
-        const FString Relative = Folder / Ini;
-        FString File, PathError, Text;
-        // The shared resolver keeps the read inside the project, with no link on the way.
-        if (!McpResolveProjectFilePath(Relative, File, PathError) || !FFileHelper::LoadFileToString(Text, *File)) {
-          continue;
-        }
-        for (int32 At = Text.Find(TEXT("/Game/")); At != INDEX_NONE;) {
-          int32 End = At + 6;
-          while (End < Text.Len() && !FCString::Strchr(ReportConfigPathEnd, Text[End])) {
-            ++End;
-          }
-          Named.FindOrAdd(Text.Mid(At, End - At)).AddUnique(Relative);
-          At = Text.Find(TEXT("/Game/"), ESearchCase::IgnoreCase, ESearchDir::FromStart, End);
-        }
-      }
-    }
-  }
-  return Named;
-}
-
 /** One report row: the asset's name, object path and class. */
 TSharedPtr<FJsonObject> ReportAssetRow(const FAssetData &Asset) {
   TSharedPtr<FJsonObject> Row = McpHandlerUtils::CreateResultObject();
@@ -131,7 +85,7 @@ bool UEngineWireSubsystem::HandleGenerateReport(
     // Nor one a config file names (a default map or game mode, the parent materials an importer copies from): the
     // registry never sees that reference, and deleting such an asset breaks the setting. It is listed apart, with the
     // files that name it, so a cleanup never takes it for unused.
-    const TMap<FString, TArray<FString>> Named = ReportConfigNamedPackages();
+    const TMap<FString, TArray<FString>> Named = McpConfigNamedPackages();
     AssetList.RemoveAll([&Named, &ConfigRows](const FAssetData &Asset) {
       const TArray<FString> *Files = Named.Find(Asset.PackageName.ToString());
       if (Files != nullptr) {

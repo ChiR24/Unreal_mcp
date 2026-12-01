@@ -1,0 +1,82 @@
+// audit_placement's content kinds (T037, McpAuditFinding.h): what a level shows unfinished or broken once it plays.
+// Reading an actor is C++ (its drawn parts, each slot's material, a text's words, how a body simulates and collides,
+// what drives a skeletal mesh, the share of a mesh's triangles whose UVs turn against their stored binormal sign, the
+// sweep under a body and the push out of what it starts inside); every judgment is a rule: which material draws the
+// grid and why, which part reads the default text, which body falls through or out of the world or starts inside
+// blocking geometry, which skeletal mesh nothing animates, which mesh's UVs are inverted, and which actor is a copy of
+// another. The sweeps are costly, so they run in a second pass, only for the bodies the rules say need one.
+
+.decl part(a: number, p: number)                      // a drawn part (McpPlacement::IsDrawnPart), p in component order
+.decl landscape(a: number, m: number)                 // a landscape and the material it draws
+.decl slot(a: number, p: number, s: number, m: number) // a mesh part's slots; a static mesh part with no mesh has none
+.decl no_material(m: number)                          // no material, or one with no base material
+.decl grid_base(m: number)                            // made from the engine's default surface material
+.decl domain(m: number, d: symbol)
+.decl compiled(m: number, errors: number, shader_map: number) // compilation finished
+.decl text(a: number, p: number, t: symbol)
+.decl usage(a: number, k: number, unsaved: number)    // a usage flag the mesh needs and the material lacks on disk
+.decl simulates(a: number, p: number, collision: symbol) // bSimulatePhysics, in a world
+.decl swept(a: number, p: number, ground: number)     // second pass: a blocking hit within the fall distance
+.decl push(a: number, p: number, k: number, blocking: number, distance: float) // second pass: overlap k, -1 unpenetrated
+.decl skin(a: number, p: number, mode: symbol, leader: number, anim_class: number, anim: number, simulating: number)
+.decl uv(a: number, p: number, share: float)          // -1: no CPU copy of the vertices, or too large to read
+.decl drawn_key(a: number, key: symbol)               // what an actor draws and where, a in level order
+.decl setting(name: symbol, v: float)                 // flipped 0.01, penetration 1.0 (cm)
+.functor lower(s: symbol): symbol
+
+.decl finding(a: number, section: number, p: number, sub: number, kind: symbol, cause: symbol)
+.decl sweep(a: number, p: number)
+.decl first_push(a: number, p: number, k: number)
+.decl duplicate(a: number, original: number)
+.output finding, sweep, first_push, duplicate
+
+// Only surface, decal and volume materials take a mesh usage; the mesh's usage check fails for the rest.
+.decl mesh_domain(d: symbol)
+mesh_domain("MD_Surface").
+mesh_domain("MD_DeferredDecal").
+mesh_domain("MD_Volume").
+.decl grid(m: number, cause: symbol)
+grid(m, "no_material") :- no_material(m).
+grid(m, "grid_material") :- grid_base(m), !no_material(m).
+grid(m, "wrong_domain") :- domain(m, d), !mesh_domain(d), !no_material(m), !grid_base(m).
+.decl fails(m: number)
+fails(m) :- compiled(m, e, _), e > 0.
+fails(m) :- compiled(m, _, 0).
+grid(m, "compile_failed") :- fails(m), domain(m, d), mesh_domain(d), !no_material(m), !grid_base(m).
+
+// Section 0: the landscape; 1: each part's first slot drawing the grid, or its default text; 2: usage flags;
+// 3: each part's body and pose, in the order no_collision (then nothing else of physics), falls_forever, penetration,
+// t_pose, uv_inversion.
+finding(a, 0, -1, 0, "default_material", c) :- landscape(a, m), grid(m, c).
+.decl grid_slot(a: number, p: number, s: number)
+grid_slot(a, p, s) :- part(a, p), slot(a, p, s, m), grid(m, _).
+finding(a, 1, p, f, "default_material", c) :- grid_slot(a, p, _), f = min s : { grid_slot(a, p, s) }, slot(a, p, f, m), grid(m, c).
+// The check always compared as FString does, blind to case: "text" reads as the default too.
+finding(a, 1, p, 0, "placeholder_text", "") :- part(a, p), text(a, p, t), @lower(t) = "text".
+finding(a, 2, k, 0, "default_material", "usage_unsaved") :- usage(a, k, 1).
+finding(a, 2, k, 0, "default_material", "usage_missing") :- usage(a, k, 0).
+
+.decl physics_collision(c: symbol)
+physics_collision("QueryAndPhysics").
+physics_collision("PhysicsOnly").
+finding(a, 3, p, 0, "physics_no_collision", "") :- part(a, p), simulates(a, p, c), !physics_collision(c).
+sweep(a, p) :- part(a, p), simulates(a, p, c), physics_collision(c).
+finding(a, 3, p, 1, "physics_falls_forever", "") :- sweep(a, p), swept(a, p, 0).
+.decl pushed(a: number, p: number, k: number)
+pushed(a, p, k) :- sweep(a, p), push(a, p, k, 1, d), setting("penetration", t), d > t.
+first_push(a, p, f) :- pushed(a, p, _), f = min k : { pushed(a, p, k) }.
+finding(a, 3, p, 2, "physics_start_penetration", "") :- first_push(a, p, _).
+
+// A skeletal mesh moves when a leader pose drives it, when physics does, or when its mode's source is set: the Anim
+// Blueprint's class, or the single node's animation. A custom mode is driven from code.
+.decl animated(a: number, p: number)
+animated(a, p) :- skin(a, p, m, _, _, _, _), m != "AnimationBlueprint", m != "AnimationSingleNode".
+animated(a, p) :- skin(a, p, _, 1, _, _, _).
+animated(a, p) :- skin(a, p, _, _, _, _, 1).
+animated(a, p) :- skin(a, p, "AnimationBlueprint", _, 1, _, _).
+animated(a, p) :- skin(a, p, "AnimationSingleNode", _, _, 1, _).
+finding(a, 3, p, 3, "t_pose", "") :- part(a, p), skin(a, p, _, _, _, _, _), !animated(a, p).
+finding(a, 3, p, 4, "uv_inversion", "") :- part(a, p), uv(a, p, s), setting("flipped", t), s > t.
+
+// A copy pasted onto its original: the first actor in level order drawing the same is the original.
+duplicate(a, o) :- drawn_key(a, k), o = min b : { drawn_key(b, k) }, o < a.

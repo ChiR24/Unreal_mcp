@@ -24,6 +24,21 @@ const testCases = [
   { scenario: 'READ: measured again, within 1 LU', toolName: 'manage_audio', arguments: { action: 'measure_loudness', soundPaths: [SUCCESS, FAILED] }, expected: 'success', assertions: [
     { path: 'structuredContent.result.spreadLu', approximately: 0, tolerance: 1, label: 'within one loudness unit' },
   ] },
+  { scenario: 'READ: the folder judged against a target and a true-peak ceiling', toolName: 'manage_audio', arguments: { action: 'measure_loudness', path: FOLDER, targetLufs: -20, toleranceLu: 1, maxTruePeakDb: 0 }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.sounds', length: 2, label: 'both waves in the folder' },
+    { path: 'structuredContent.result.sounds.0.truePeakDb', gte: -200, label: 'a true peak' },
+    { path: 'structuredContent.result.sounds.0.clippedRuns', gte: 0, label: 'clipped runs counted' },
+    { path: 'structuredContent.result.verdict', exists: true, label: 'a verdict' },
+  ] },
+  { scenario: 'READ: a target 30 LU off fails every wave', toolName: 'manage_audio', arguments: { action: 'measure_loudness', soundPaths: [SUCCESS, FAILED], targetLufs: -50 }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.verdict', equals: 'fail', label: 'fail' },
+    { path: 'structuredContent.result.failing', equals: 2, label: 'both too loud' },
+  ] },
+  { scenario: 'UPDATE: the folder normalized under a -3 dBTP ceiling, not saved', toolName: 'manage_audio', arguments: { action: 'normalize_loudness', path: FOLDER, targetLufs: -20, maxTruePeakDb: -3, save: false }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.sounds', length: 2, label: 'both waves' },
+    { path: 'structuredContent.result.failing', gte: 0, label: 'judged at the new volume' },
+  ] },
+  { scenario: 'ERROR: a folder with no Sound Wave', toolName: 'manage_audio', arguments: { action: 'measure_loudness', path: `${FOLDER}_Empty` }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'UPDATE: one copy set to half volume', toolName: 'manage_audio', arguments: { action: 'set_sound_volume', soundPaths: [FAILED], volume: 0.5, save: false }, expected: 'success', assertions: [
     { path: 'structuredContent.result.sounds.0.volume', approximately: 0.5, tolerance: 0.001, label: 'the volume read back' },
   ] },

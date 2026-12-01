@@ -77,7 +77,8 @@ TSharedPtr<FJsonObject> HandleSequenceAssetActions(const FString& SubAction, con
         // The rate stays what the sequence has unless frameRate is sent; it
         // used to reset to 30 whenever only the length changed. `length` is in
         // seconds and was declared but never read.
-        const int32 CurrentRate = FMath::Max(1, FMath::RoundToInt(Sequence->GetSamplingFrameRate().AsDecimal()));
+        // The clip's own rate: on 5.0 a new sequence's sampling (target) rate is an unset FFrameRate, 60000 fps.
+        const int32 CurrentRate = FMath::Max(1, FMath::RoundToInt(Sequence->GetDataModel()->GetFrameRate().AsDecimal()));
         const int32 FrameRate = static_cast<int32>(GetJsonNumberField(Params, TEXT("frameRate"), CurrentRate));
         if (FrameRate <= 0)
         {

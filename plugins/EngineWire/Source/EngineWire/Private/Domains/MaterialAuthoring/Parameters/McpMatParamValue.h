@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Domains/MaterialAuthoring/McpMatPrivate.h"
 
 namespace McpMaterialAuthoringHandlers
@@ -10,7 +11,7 @@ namespace McpMaterialAuthoringHandlers
 inline FStaticParameterSet McpInstanceStaticParameters(UMaterialInstance* Instance)
 {
   FStaticParameterSet StaticParams;
-#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 1
+#if MCP_HAS_GET_STATIC_PARAMETER_VALUES
   Instance->GetStaticParameterValues(StaticParams);
 #else
   StaticParams = Instance->GetStaticParameters();
@@ -19,7 +20,7 @@ inline FStaticParameterSet McpInstanceStaticParameters(UMaterialInstance* Instan
 }
 inline TArray<FStaticSwitchParameter>& McpStaticSwitches(FStaticParameterSet& StaticParams)
 {
-#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION == 1
+#if MCP_STATIC_SWITCHES_IN_EDITOR_ONLY_DATA
   return StaticParams.EditorOnly.StaticSwitchParameters;
 #else
   return StaticParams.StaticSwitchParameters;

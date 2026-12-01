@@ -57,7 +57,11 @@ bool HandleInspectStructAction(
     }
     if (!Struct)
     {
-        Bridge.SendAutomationError(RequestingSocket, RequestId, FString::Printf(TEXT("No struct or enum named %s"), *StructPath), TEXT("ASSET_NOT_FOUND"));
+        // A /Script path in the wrong module (FVector and FTransform are CoreUObject's, not Engine's): name where it is.
+        const FString Short = StructPath.StartsWith(TEXT("/Script/")) ? FPackageName::ObjectPathToObjectName(StructPath) : FString();
+        const UScriptStruct* Named = Short.IsEmpty() ? nullptr : McpResolveStructByName(Short);
+        const FString Hint = Named ? FString::Printf(TEXT(" A struct of that name is %s."), *Named->GetPathName()) : FString();
+        Bridge.SendAutomationError(RequestingSocket, RequestId, FString::Printf(TEXT("No struct or enum named %s.%s"), *StructPath, *Hint), TEXT("ASSET_NOT_FOUND"));
         return true;
     }
     UUserDefinedStruct* UserStruct = Cast<UUserDefinedStruct>(Struct);

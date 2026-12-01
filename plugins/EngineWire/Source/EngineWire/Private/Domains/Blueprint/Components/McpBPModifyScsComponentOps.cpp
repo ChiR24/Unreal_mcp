@@ -188,6 +188,7 @@ if (!ComponentClass) {
       OpSummary->TryGetStringField(TEXT("renamedTo"), AddedName);
       McpScsParent::AttachAndReport(LocalBP, LocalBP->SimpleConstructionScript,
                                     AddedName, AttachToName, OpSummary);
+      const FString AttachFailure = OpSummary->GetBoolField(TEXT("success")) ? FString() : OpSummary->GetStringField(TEXT("warning"));
       if (AttachToName.TrimStartAndEnd().IsEmpty()) {
         McpScsParent::ReportParent(LocalBP->SimpleConstructionScript, AddedName, OpSummary);
       }
@@ -202,6 +203,11 @@ if (!ComponentClass) {
         Applied->SetStringField(TEXT("componentName"), AddedName);
         ApplyModifyScsModifyComponent(LocalBP, LocalBP->SimpleConstructionScript, Applied, OpSummary);
       }
+      // The edits after a failed attach answered success over it: a part left on the root read as placed.
+      if (!AttachFailure.IsEmpty()) {
+        OpSummary->SetBoolField(TEXT("success"), false);
+        OpSummary->SetStringField(TEXT("warning"), AttachFailure);
+      }
     } else {
       USCS_Node *NewNode =
           LocalSCS->CreateNode(ComponentClass, *ComponentName);
@@ -211,12 +217,17 @@ if (!ComponentClass) {
         OpSummary->SetStringField(TEXT("componentName"), ComponentName);
         McpScsParent::AttachAndReport(LocalBP, LocalSCS, ComponentName,
                                       AttachToName, OpSummary);
+        const FString AttachFailure = OpSummary->GetBoolField(TEXT("success")) ? FString() : OpSummary->GetStringField(TEXT("warning"));
         if (AttachToName.TrimStartAndEnd().IsEmpty()) {
           McpScsParent::ReportParent(LocalSCS, ComponentName, OpSummary);
         }
         // The subsystem route above places and configures what it added; this one dropped both.
         if (ScsOpHasEdits(Op)) {
           ApplyModifyScsModifyComponent(LocalBP, LocalSCS, Op, OpSummary);
+        }
+        if (!AttachFailure.IsEmpty()) {
+          OpSummary->SetBoolField(TEXT("success"), false);
+          OpSummary->SetStringField(TEXT("warning"), AttachFailure);
         }
       } else {
         OpSummary->SetBoolField(TEXT("success"), false);

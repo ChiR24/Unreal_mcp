@@ -16,7 +16,7 @@ export const RECIPE_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
     parentTool: 'system_control', action: 'save_recipe', domain: D, family: F, editorStates: ANY_EDITOR_STATE,
     topics: ['save a recipe', 'save this workflow', 'reusable script', 'remember how to do this'],
-    summary: 'Keep a run_script script in the project as a named recipe with parameters, so a later call (or another agent) runs it as one checked call with run_recipe. The script is checked as run_script checks one, its parameters bound by name (each a variable the script reads); nothing runs at save time. destructive lists the destructive capabilities it calls, as run_script takes them, and run_recipe\'s consent covers exactly those. A taken name is refused (RECIPE_EXISTS) unless overwrite is true. Stored under Saved/EngineWire/Recipes/<name>.json.',
+    summary: 'Keep a run_script script in the project as a named recipe with parameters, so a later call (or another agent) runs it as one checked call with run_recipe. The script is checked as run_script checks one, its parameters bound by name (each a variable the script reads). It is kept only once it passes its tests: each test runs the script with its args as run_recipe would, judges its expect (execute\'s expect language) on the editor the run left, and is then undone whatever the outcome (the restore point rolled back, the assets its own steps created deleted). A failed test saves nothing (RECIPE_TEST_FAILED) and its tests[] row says what to change: the step or expectation that stopped the run, or each assertion\'s verdict with what was found and, when known, the call that fixes it. No tests, or a test stating nothing that must hold, is RECIPE_UNTESTED. destructive lists the destructive capabilities it calls, as run_script takes them, and both this call\'s and run_recipe\'s consent cover exactly those (a destructive step a test runs may delete what undo cannot bring back). A taken name is refused (RECIPE_EXISTS) unless overwrite is true. Stored under Saved/EngineWire/Recipes/<name>.json with its tests and verified.',
     whenToUse: [
       'A sequence of calls worked and will be needed again with other values: save it, then run_recipe.',
       'Search lists a saved recipe beside the capabilities (its recipes field, for a caller that may read the project) when its name and summary name the words of the request: write the summary as a caller would ask for the task.',
@@ -28,6 +28,17 @@ export const RECIPE_RECORDS: readonly CapabilityRecordSource[] = [
       script: { type: 'string', maxLength: CODE_MAX_LENGTH, description: 'The script, in run_script\'s language; it reads each of paramNames as a variable. Its strings take only \\" and \\\\ as escapes, as there: \\n stays a backslash and an n, and a line break inside the quotes is a line break.' },
       paramNames: { type: 'array', items: { type: 'string' }, description: 'The parameter names (at most 16), each bound by run_recipe\'s args before the script runs.' },
       destructive: { type: 'array', items: { type: 'string' }, description: 'The destructive capabilities the script calls, as run_script takes them.' },
+      tests: {
+        type: 'array', minItems: 1, maxItems: 8,
+        items: {
+          type: 'object', additionalProperties: false, required: ['args'],
+          properties: {
+            args: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'A value for every parameter, as run_recipe\'s args.' },
+            expect: { type: 'array', maxItems: 16, items: { type: 'string' }, description: 'What must hold after the run, in execute\'s expect language (e.g. "Crate_1.location.z >= 50"); may be empty only when the script has (expect ...) forms.' },
+          },
+        },
+        description: 'The runs the recipe must pass before it is kept (1-8): each is run, judged and undone in turn, stopping at the first that fails.',
+      },
       overwrite: { type: 'boolean', description: 'Replace a recipe of the same name (default false).' },
       remove: { type: 'boolean', description: 'Delete the recipe named instead of saving one (script is then not needed); RECIPE_NOT_FOUND when there is none.' },
     },
@@ -36,10 +47,17 @@ export const RECIPE_RECORDS: readonly CapabilityRecordSource[] = [
       name: { type: 'string', description: 'The recipe saved or removed.' },
       path: { type: 'string', description: 'Its file, when saved.' },
       removed: { type: 'boolean', description: 'Present and true when remove deleted it.' },
+      tests: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'One row per test run: {test, passed, steps, verdicts ({assertion, verdict, actual, nextCall?}), error?, errorCode?, restored, rollback, assetsLeft?}.' },
+      restored: { type: 'boolean', description: 'Whether every test run was undone, its created assets deleted.' },
+      verified: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'When saved: {engine, at, tests}.' },
     },
     outputRequired: [],
     effect: 'write',
-    exampleInput: { action: 'save_recipe', name: 'raise_crates', summary: 'Lift every crate under a height onto the floor.', paramNames: ['minZ'], script: '(let crates (control_actor.list :filter "Crate"))\n(for c crates.actors\n  (if (< c.location.z minZ)\n    (control_actor.set_transform :actorName c.name :location (obj :x c.location.x :y c.location.y :z minZ))))' },
+    // The tests run the script: a destructive step it lists may delete what undo cannot bring back, so listing one
+    // asks for run_recipe's elevated consent.
+    policyOverride: { consentRaisedBy: { destructive: 'elevated' } },
+    costLatency: 'interactive',
+    exampleInput: { action: 'save_recipe', name: 'raise_crates', summary: 'Lift every crate under a height onto the floor.', paramNames: ['minZ'], script: '(let crates (control_actor.list :filter "Crate"))\n(for c crates.actors\n  (if (< c.location.z minZ)\n    (control_actor.set_transform :actorName c.name :location (obj :x c.location.x :y c.location.y :z minZ))))', tests: [{ args: { minZ: 50 }, expect: ['Crate_1.location.z >= 50'] }] },
   }),
   buildCoreRecord({
     parentTool: 'system_control', action: 'run_recipe', domain: D, family: F, editorStates: ANY_EDITOR_STATE,

@@ -14,11 +14,6 @@
 
 namespace McpReachDetail
 {
-const ACharacter* PawnDefaults(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FString& OutName);
-McpReach::FMover MoverOf(const ACharacter& Pawn, const UWorld& World);
-bool PointOf(UWorld* World, const TSharedPtr<FJsonValue>& Value, FVector& OutPoint, FString& OutName, FVector* OutTop = nullptr);
-TArray<TSharedPtr<FJsonValue>> Vec(const FVector& V);
-
 // What a jump from Near toward Goal lacks: height above the apex, else the gap past its reach; empty when neither.
 FString Lacks(const McpReach::FMover& Mover, const FVector& Near, const FVector& Goal)
 {
@@ -90,31 +85,57 @@ bool HandleProveReachable(UEngineWireSubsystem* Bridge, const FString& RequestId
     const double Deadline = FPlatformTime::Seconds() + FMath::Clamp(GetJsonIntField(Payload, TEXT("budgetMs"), 8000), 500, 20000) / 1000.0;
     TArray<const AActor*> Ignore;
     for (TActorIterator<APawn> It(World); It; ++It) Ignore.Add(*It); // placed pawns are not floors
-    const FGraph Graph = Build(World, Mover, Bounds, FMath::Clamp(GetJsonIntField(Payload, TEXT("maxCells"), 20000), 100, 100000), Deadline, Ignore);
-    const int32 StartNode = NearestNode(Graph, Start, Mover.HalfHeight);
-    if (StartNode == INDEX_NONE)
-    {
-        Bridge->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("Nothing the pawn can stand on is found at the start (%s)."), *StartName), TEXT("NO_START_SURFACE"));
-        return true;
-    }
-    // Breadth-first over groups, keeping the move that first reached each.
+    const int32 MaxCells = FMath::Clamp(GetJsonIntField(Payload, TEXT("maxCells"), 20000), 100, 100000);
+    FGraph Graph;
     TArray<FJump> Via;
-    Via.Init(FJump(), Graph.GroupCount);
     TArray<bool> Seen;
-    Seen.Init(false, Graph.GroupCount);
-    TArray<int32> Open{Graph.Group[StartNode]};
-    Seen[Graph.Group[StartNode]] = true;
-    for (int32 Head = 0; Head < Open.Num(); ++Head)
+    int32 StartNode = INDEX_NONE;
+    const auto GoalNodeOf = [&](int32 Index)
     {
-        for (const TPair<int32, FJump>& Edge : Graph.Out[Open[Head]])
+        const int32 Node = NearestNode(Graph, Goals[Index], Mover.HalfHeight);
+        return Node != INDEX_NONE ? Node : NearestNode(Graph, Tops[Index], Mover.HalfHeight);
+    };
+    // A goal unreached while the floor reached runs on past the area sampled is tried again over a wider area: the way
+    // round to it may lie past the rim.
+    bool bClipped = false;
+    for (int32 Try = 0; Try < 4; ++Try)
+    {
+        Graph = Build(World, Mover, Bounds, MaxCells, Deadline, Ignore);
+        StartNode = NearestNode(Graph, Start, Mover.HalfHeight);
+        if (StartNode == INDEX_NONE)
         {
-            if (!Seen[Edge.Key])
+            Bridge->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("Nothing the pawn can stand on is found at the start (%s)."), *StartName), TEXT("NO_START_SURFACE"));
+            return true;
+        }
+        // Breadth-first over groups, keeping the move that first reached each.
+        Via.Init(FJump(), Graph.GroupCount);
+        Seen.Init(false, Graph.GroupCount);
+        TArray<int32> Open{Graph.Group[StartNode]};
+        Seen[Graph.Group[StartNode]] = true;
+        for (int32 Head = 0; Head < Open.Num(); ++Head)
+        {
+            for (const TPair<int32, FJump>& Edge : Graph.Out[Open[Head]])
             {
-                Seen[Edge.Key] = true;
-                Via[Edge.Key] = Edge.Value;
-                Open.Add(Edge.Key);
+                if (!Seen[Edge.Key])
+                {
+                    Seen[Edge.Key] = true;
+                    Via[Edge.Key] = Edge.Value;
+                    Open.Add(Edge.Key);
+                }
             }
         }
+        bool bAll = true;
+        for (int32 Index = 0; Index < Goals.Num(); ++Index)
+        {
+            const int32 Node = GoalNodeOf(Index);
+            bAll &= Node != INDEX_NONE && Seen[Graph.Group[Node]];
+        }
+        bClipped = !bAll && ReachesRim(Graph, Seen);
+        if (!bClipped || FPlatformTime::Seconds() > Deadline)
+        {
+            break;
+        }
+        Bounds = Widen(Bounds, Margin * FMath::Pow(2.0, Try));
     }
     TArray<TSharedPtr<FJsonValue>> Rows;
     int32 Reached = 0;
@@ -122,8 +143,7 @@ bool HandleProveReachable(UEngineWireSubsystem* Bridge, const FString& RequestId
     {
         TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
         Row->SetStringField(TEXT("goal"), GoalNames[Index]);
-        int32 GoalNode = NearestNode(Graph, Goals[Index], Mover.HalfHeight);
-        GoalNode = GoalNode != INDEX_NONE ? GoalNode : NearestNode(Graph, Tops[Index], Mover.HalfHeight);
+        const int32 GoalNode = GoalNodeOf(Index);
         const bool bReached = GoalNode != INDEX_NONE && Seen[Graph.Group[GoalNode]];
         Row->SetBoolField(TEXT("reachable"), bReached);
         Reached += bReached ? 1 : 0;
@@ -171,8 +191,14 @@ bool HandleProveReachable(UEngineWireSubsystem* Bridge, const FString& RequestId
     {
         Result->SetBoolField(TEXT("budgetExhausted"), true);
     }
-    Bridge->SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("%d of %d goal(s) reachable from %s%s"), Reached, Goals.Num(), *StartName,
-        Graph.bBudget ? TEXT(" (the time ran out before every jump was tried: an unreachable answer may be a missed jump)") : TEXT("")), Result);
+    if (bClipped)
+    {
+        Result->SetBoolField(TEXT("areaClipped"), true);
+    }
+    Bridge->SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("%d of %d goal(s) reachable from %s%s%s"), Reached, Goals.Num(), *StartName,
+        Graph.bBudget ? TEXT(" (the time ran out before every jump was tried: an unreachable answer may be a missed jump)") : TEXT(""),
+        bClipped ? TEXT(" (the floor reached runs on past the widest area searched, so a way round to an unreachable goal may lie "
+                        "there)") : TEXT("")), Result);
     return true;
 }
 } // namespace McpReach

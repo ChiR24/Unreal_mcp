@@ -71,15 +71,16 @@ const testCases = [
   { scenario: 'INFO: describe_view labels returns the frame with the listed actors numbered', toolName: 'inspect', arguments: { action: 'describe_view', location: { x: 0, y: 0, z: 400 }, rotation: { pitch: -60, yaw: 0, roll: 0 }, limit: 3, labels: true }, expected: 'success', assertions: [{ path: 'structuredContent.result.mimeType', equals: 'image/png', label: 'the labelled frame came back as a PNG' }] },
   { scenario: 'INFO: the field of view describe_view set stays', toolName: 'inspect', arguments: { action: 'capture_passes', passes: ['depth'], width: 64, outputPath: 'Saved/MCPTest/Captures', name: 'FovCase' }, expected: 'success', assertions: [{ path: 'structuredContent.result.fov', equals: 70, label: '70 degrees across, as describe_view left it' }] },
   { scenario: 'INFO: capture_passes writes the id, depth and normal passes', toolName: 'inspect', arguments: { action: 'capture_passes', location: { x: 0, y: 0, z: 400 }, rotation: { pitch: -60, yaw: 0, roll: 0 }, fov: 90, passes: ['id', 'depth', 'normal'], width: 320, outputPath: 'Saved/MCPTest/Captures', name: 'PassesCase' }, expected: 'success', assertions: [{ path: 'structuredContent.result.width', equals: 320, label: 'the passes are as wide as asked' }, { path: 'structuredContent.result.fov', equals: 90, label: 'the field of view given in the call' }] },
-  { scenario: 'ERROR: capture_passes refuses an unknown pass', toolName: 'inspect', arguments: { action: 'capture_passes', passes: ['albedo'] }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: capture_passes refuses an unknown pass', toolName: 'inspect', arguments: { action: 'capture_passes', passes: ['albedo'] }, expected: 'error|INVALID_PARAMETER_VALUE' },
   { scenario: 'INFO: raycast_world lands on the cube top and a line ending above it hits nothing', toolName: 'inspect', arguments: { action: 'raycast_world', channel: 'Visibility', traceComplex: false, rays: [{ start: { x: 0, y: 0, z: 400 }, end: { x: 0, y: 0, z: 0 } }, { start: { x: 0, y: 0, z: 400 }, end: { x: 0, y: 0, z: 300 } }] }, expected: 'success', assertions: [{ path: 'structuredContent.result.hits.0.actorName', equals: ACTOR, label: 'the line lands on the cube' }, { path: 'structuredContent.result.hits.0.location.z', approximately: 170, tolerance: 0.5, label: 'its top is at z 170' }, { path: 'structuredContent.result.hits.1.hit', equals: false, label: 'the short line hits nothing' }] },
-  { scenario: 'INFO: raycast_world passes through an ignored actor to the one behind it', toolName: 'inspect', arguments: { action: 'raycast_world', channel: 'Camera', traceComplex: true, ignoreActors: [ACTOR], rays: [{ start: { x: -300, y: 0, z: 120 }, end: { x: 400, y: 0, z: 120 } }] }, expected: 'success', assertions: [{ path: 'structuredContent.result.hits.0.actorName', equals: DELETE_ACTOR, label: 'the sphere behind the ignored cube' }] },
+  // The runner's own fixtures stand at the origin too (tests/test-runner.mjs), so they are ignored with the cube.
+  { scenario: 'INFO: raycast_world passes through ignored actors to the one behind them', toolName: 'inspect', arguments: { action: 'raycast_world', channel: 'Camera', traceComplex: true, ignoreActors: [ACTOR, 'TestActor', 'ParentActor', 'ChildActor', 'NavTestActor'], rays: [{ start: { x: -300, y: 0, z: 120 }, end: { x: 400, y: 0, z: 120 } }] }, expected: 'success', assertions: [{ path: 'structuredContent.result.hits.0.actorName', equals: DELETE_ACTOR, label: 'the sphere behind the ignored cube' }] },
   { scenario: 'ERROR: raycast_world refuses an unknown channel', toolName: 'inspect', arguments: { action: 'raycast_world', channel: `NoSuchChannel_${ts}`, rays: [{ start: { x: 0, y: 0, z: 400 }, end: { x: 0, y: 0, z: 0 } }] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: get_mesh_details refuses a texture', toolName: 'inspect', arguments: { action: 'get_mesh_details', objectPath: ENGINE_DEFAULT_TEXTURE }, expected: 'error|TYPE_MISMATCH' },
   { scenario: 'INFO: get_component_details', toolName: 'inspect', arguments: { action: 'get_component_details', actorName: ACTOR, componentName: COMPONENT }, expected: 'success' },
   // Property values come back only when asked for: every one a Niagara component declares was most of a 30 KB reply.
   { scenario: 'INFO: get_component_details reads the properties named', toolName: 'inspect', arguments: { action: 'get_component_details', actorName: ACTOR, componentName: COMPONENT, propertyNames: ['Intensity'] }, expected: 'success', assertions: [{ path: 'structuredContent.result.propertyCount', equals: 1, label: 'only the property asked for' }] },
-  { scenario: 'INFO: get_component_details detailed reads every property', toolName: 'inspect', arguments: { action: 'get_component_details', actorName: ACTOR, componentName: COMPONENT, detailed: true }, expected: 'success', assertions: [{ path: 'structuredContent.result.totalPropertyCount', label: 'the full property list came back' }] },
+  { scenario: 'INFO: get_component_details detailed reads every property', toolName: 'inspect', arguments: { action: 'get_component_details', actorName: ACTOR, componentName: COMPONENT, detailed: true }, expected: 'success', assertions: [{ path: 'structuredContent.result.totalPropertyCount', gte: 1, label: 'the full property list came back' }] },
 
   // === PROPERTIES / COMPONENTS ===
   { scenario: 'CONFIG: set_property', toolName: 'inspect', arguments: inspectActor('set_property', { propertyName: 'InitialLifeSpan', value: 0 }), expected: 'success' },
@@ -114,13 +115,13 @@ const testCases = [
   { scenario: 'Setup: add an Int variable to the inspect blueprint', toolName: 'manage_blueprint', arguments: { action: 'add_variable', blueprintPath: BP_PATH, variableName: 'CdoCount', variableType: 'Int' }, expected: 'success|already exists' },
   { scenario: 'CONFIG: set_property on a Blueprint variable through blueprintPath', toolName: 'inspect', arguments: { action: 'set_property', blueprintPath: BP_PATH, propertyName: 'CdoCount', value: 3 }, expected: 'success', assertions: [
     { path: 'structuredContent.result.blueprintCompiled', equals: true, label: 'the Blueprint was recompiled' },
-    { path: 'structuredContent.result.actorClass', equals: `${BP_NAME}_C`, label: 'the reply names the current class, not a REINST_ copy' },
+    { path: 'structuredContent.result.assetClass', equals: `${BP_NAME}_C`, label: 'the reply names the current class, not a REINST_ copy' },
     { path: 'structuredContent.result.saved', equals: true, label: 'the Blueprint package is saved: the write reached the live default object' },
     { path: 'structuredContent.result.value', equals: 3, label: 'the value is read back off the recompiled default object' },
   ] },
   { scenario: 'VERIFY: the variable default kept the write through the compile', toolName: 'inspect', arguments: { action: 'get_property', blueprintPath: BP_PATH, propertyName: 'CdoCount' }, expected: 'success', assertions: [{ path: 'structuredContent.result.value', equals: 3, label: 'a Blueprint variable default survives the compile set_property ran' }] },
   { scenario: 'CONFIG: a second set_property through the Default__ path lands on the new default object too', toolName: 'inspect', arguments: { action: 'set_property', objectPath: `${BP_PATH}.Default__${BP_NAME}_C`, propertyName: 'CdoCount', value: 4 }, expected: 'success', assertions: [
-    { path: 'structuredContent.result.actorClass', equals: `${BP_NAME}_C`, label: 'the second write names the live class as well' },
+    { path: 'structuredContent.result.assetClass', equals: `${BP_NAME}_C`, label: 'the second write names the live class as well' },
     { path: 'structuredContent.result.value', equals: 4, label: 'the second write is read back' },
   ] },
   { scenario: 'VERIFY: get_property through the Default__ path reads the second write', toolName: 'inspect', arguments: { action: 'get_property', objectPath: `${BP_PATH}.Default__${BP_NAME}_C`, propertyName: 'CdoCount' }, expected: 'success', assertions: [{ path: 'structuredContent.result.value', equals: 4, label: 'the default object a spawn gets holds the second write' }] },
@@ -128,6 +129,13 @@ const testCases = [
   { scenario: 'VERIFY: get_property on the Blueprint asset path reads its class defaults', toolName: 'inspect', arguments: { action: 'get_property', objectPath: BP_PATH, propertyName: 'CdoCount' }, expected: 'success', assertions: [{ path: 'structuredContent.result.value', equals: 5, label: 'the asset path reaches the default object, not the UBlueprint' }] },
   // The generated class's path (.BP_X_C) is the class object, not its defaults: a read there found nothing.
   { scenario: 'VERIFY: get_property on the generated class path reads its class defaults', toolName: 'inspect', arguments: { action: 'get_property', objectPath: `${BP_PATH}.${BP_NAME}_C`, propertyName: 'CdoCount' }, expected: 'success', assertions: [{ path: 'structuredContent.result.value', equals: 5, label: 'the class path reaches the default object' }] },
+  // Each row of a batch is a diff: the value a write replaced (before), or unchanged when the target already held it.
+  { scenario: 'CONFIG: set_property properties reports each write as a diff', toolName: 'inspect', arguments: { action: 'set_property', blueprintPath: BP_PATH, properties: { CdoCount: 6, InitialLifeSpan: 12 } }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.properties.0.before', equals: 5, label: 'the changed write names the value it replaced' },
+    { path: 'structuredContent.result.properties.0.value', equals: 6, label: 'and the value it left' },
+    { path: 'structuredContent.result.properties.1.unchanged', equals: true, label: 'a write of the value already held says so' },
+    { path: 'structuredContent.result.properties.1.before', exists: false, label: 'and has no before' },
+  ] },
   { scenario: 'INFO: get_property propertyNames reads several defaults in one call', toolName: 'inspect', arguments: { action: 'get_property', blueprintPath: BP_PATH, propertyNames: ['CdoCount', 'InitialLifeSpan', 'NoSuchProperty'] }, expected: 'success', assertions: [
     { path: 'structuredContent.result.properties', length: 2, label: 'both real properties answer' },
     { path: 'structuredContent.result.missingProperties.0', includes: 'NoSuchProperty', label: 'the miss is named, not dropped' },
@@ -225,10 +233,26 @@ const testCases = [
   { scenario: 'EXPLAIN: why a cube is silent', toolName: 'inspect', arguments: { action: 'explain_audible', actorName: ACTOR }, expected: 'success', assertions: [{ path: 'structuredContent.result.cause.code', equals: 'NO_AUDIO_COMPONENT', label: 'no audio component is the cause' }] },
   { scenario: 'ERROR: explain_lit on an actor that is not a light', toolName: 'inspect', arguments: { action: 'explain_lit', actorName: DELETE_ACTOR, targetActor: ACTOR }, expected: 'error|LIGHT_NOT_FOUND' },
 
+  // === RENDERING ===
+  { scenario: 'AUDIT: audit_rendering judges the project\'s rendering setup', toolName: 'inspect', arguments: { action: 'audit_rendering', checks: ['lumen', 'nanite', 'pso', 'shader_complexity', 'permutations'], path: TEST_FOLDER, naniteCandidateTriangles: 50000, maxInstructions: 512, maxPermutations: 64 }, expected: 'success', assertions: [{ path: 'structuredContent.result.checks', length: 5, label: 'every check runs' }, { path: 'structuredContent.result.facts', exists: true, label: 'the settings read are listed' }] },
+  { scenario: 'AUDIT: audit_rendering says when it measured only part of the materials', toolName: 'inspect', arguments: { action: 'audit_rendering', checks: ['shader_complexity'], path: '/Engine/EngineMaterials', materialLimit: 1 }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.facts.materialsConsidered', equals: 1, label: 'one measured, as asked' },
+    { path: 'structuredContent.result.facts.materialsTotal', gte: 2, label: 'of the many there are' },
+    { path: 'structuredContent.result.facts.materialsTruncated', equals: true, label: 'said to be part' },
+    { path: 'structuredContent.result.findings', includesObject: { kind: 'materials_truncated', defect: false }, label: 'with a note saying where the next page starts' },
+  ] },
+  { scenario: 'AUDIT: audit_rendering measures the next page of materials', toolName: 'inspect', arguments: { action: 'audit_rendering', checks: ['permutations'], path: '/Engine/EngineMaterials', materialLimit: 1, materialOffset: 1 }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.facts.materialsOffset', equals: 1, label: 'from the second' },
+    { path: 'structuredContent.result.facts.materialsConsidered', equals: 1, label: 'one more' },
+  ] },
+  { scenario: 'ERROR: audit_rendering refuses a check it does not have', toolName: 'inspect', arguments: { action: 'audit_rendering', checks: ['raytracing_everywhere'] }, expected: 'error|INVALID_PARAMETER_VALUE' },
+
   // === DESTRUCTIVE / CLEANUP ===
   { scenario: 'DELETE: delete_object', toolName: 'inspect', arguments: { action: 'delete_object', actorNames: [DELETE_ACTOR] }, expected: 'success|not found' },
   { scenario: 'Cleanup: delete inspect actor', toolName: 'control_actor', arguments: { action: 'delete', actorName: ACTOR }, expected: 'success|not found' },
   { scenario: 'Cleanup: delete inspect blueprint', toolName: 'manage_asset', arguments: { action: 'delete_asset', assetPath: BP_PATH, force: true }, expected: 'success|not found' },
 ];
 
-runToolTests('inspect', testCases, { folder: TEST_FOLDER });
+// describe_view and capture_passes read the drawn level viewport: an editor started with -nullrhi refuses them
+// NO_RENDERER, counted skipped.
+runToolTests('inspect', testCases, { folder: TEST_FOLDER, absentOn: ['NO_RENDERER'] });

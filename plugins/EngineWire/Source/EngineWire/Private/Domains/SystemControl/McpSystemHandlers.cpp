@@ -1,10 +1,16 @@
 #include "Domains/SystemControl/McpSystemPrivate.h"
+#include "Domains/SystemControl/Ledger/McpLedgerHandlers.h"
+#include "Domains/SystemControl/Reprove/McpReprove.h"
+#include "Domains/SystemControl/Reload/McpReloadOracle.h"
+#include "Core/Swarm/McpSwarm.h"
 
 #include "Dom/JsonObject.h"
 #include "Domains/Scripts/McpRecipeInduce.h"
 #include "Domains/Scripts/McpRecipes.h"
 #include "Domains/Scripts/McpScript.h"
 #include "EngineWireSubsystem.h"
+#include "Domains/SystemControl/SaveGames/McpSaveGameAudit.h"
+#include "Domains/SystemControl/Python/McpPythonCoverage.h"
 
 bool UEngineWireSubsystem::HandleSystemControlAction(
     const FString &RequestId, const FString &Action,
@@ -35,7 +41,8 @@ bool UEngineWireSubsystem::HandleSystemControlAction(
       Lower == TEXT("stop_session") ||
       Lower == TEXT("write_snapshot") ||
       Lower == TEXT("send_snapshot") ||
-      Lower == TEXT("analyze_trace");
+      Lower == TEXT("analyze_trace") ||
+      Lower == TEXT("analyze_crashes");
   const bool bLogSubscriptionAction =
       Lower == TEXT("subscribe") || Lower == TEXT("unsubscribe") ||
       Lower == TEXT("read_log");
@@ -94,6 +101,9 @@ bool UEngineWireSubsystem::HandleSystemControlAction(
     return McpSystemControlHandlers::HandleListSaveGames(this, RequestId, Payload,
                                                          RequestingSocket);
   }
+  if (Lower == TEXT("audit_save_games")) {
+    return McpSaveGameAudit::Handle(this, RequestId, Payload, RequestingSocket);
+  }
   if (Lower == TEXT("edit_save_game")) {
     return McpSystemControlHandlers::HandleEditSaveGame(this, RequestId, Payload,
                                                         RequestingSocket);
@@ -105,6 +115,9 @@ bool UEngineWireSubsystem::HandleSystemControlAction(
   if (Lower == TEXT("create_cpp_class")) {
     return McpSystemControlHandlers::HandleCreateCppClass(this, RequestId, Payload,
                                                           RequestingSocket);
+  }
+  if (Lower == TEXT("edit_cpp_class")) {
+    return McpSystemControlHandlers::HandleEditCppClass(this, RequestId, Payload, RequestingSocket);
   }
   if (Lower == TEXT("remove_cpp_class")) {
     return McpSystemControlHandlers::HandleRemoveCppClass(this, RequestId, Payload,
@@ -122,9 +135,15 @@ bool UEngineWireSubsystem::HandleSystemControlAction(
     return McpSystemControlHandlers::HandlePackageStatus(
         this, RequestId, Payload, RequestingSocket);
   }
+  if (Lower == TEXT("remove_build_output")) {
+    return McpSystemControlHandlers::HandleRemoveBuildOutput(this, RequestId, Payload, RequestingSocket);
+  }
   if (Lower == TEXT("launch_build")) {
     return McpSystemControlHandlers::HandleLaunchBuild(
         this, RequestId, Payload, RequestingSocket);
+  }
+  if (Lower == TEXT("bundle_pipeline_cache")) {
+    return McpSystemControlHandlers::HandleBundlePipelineCache(this, RequestId, Payload, RequestingSocket);
   }
   if (Lower == TEXT("run_tests")) {
     return McpSystemControlHandlers::HandleRunTests(this, RequestId, Payload,
@@ -133,6 +152,9 @@ bool UEngineWireSubsystem::HandleSystemControlAction(
   if (Lower == TEXT("execute_python")) {
     return McpSystemControlHandlers::HandleExecutePython(
         this, RequestId, Payload, RequestingSocket);
+  }
+  if (Lower == TEXT("list_capability_gaps")) {
+    return McpPythonCoverage::HandleListGaps(*this, RequestId, Payload, RequestingSocket);
   }
   if (Lower == TEXT("run_script")) {
     return McpScript::HandleRunScript(*this, RequestId, Payload, RequestingSocket);
@@ -145,6 +167,33 @@ bool UEngineWireSubsystem::HandleSystemControlAction(
   }
   if (Lower == TEXT("list_recipes")) {
     return McpRecipes::HandleList(*this, RequestId, Payload, RequestingSocket);
+  }
+  if (Lower == TEXT("lease")) {
+    return McpSwarm::HandleLease(*this, RequestId, Payload, RequestingSocket);
+  }
+  if (Lower == TEXT("agent_changes")) {
+    return McpSwarm::HandleAgents(*this, RequestId, Payload, RequestingSocket);
+  }
+  if (Lower == TEXT("rollback_agent")) {
+    return McpSwarm::HandleRollback(*this, RequestId, Payload, RequestingSocket);
+  }
+  if (Lower == TEXT("branch")) {
+    return McpSwarm::HandleBranch(*this, RequestId, Payload, RequestingSocket);
+  }
+  if (Lower == TEXT("check_reload")) {
+    return McpReloadOracle::Handle(*this, RequestId, Payload, RequestingSocket);
+  }
+  if (Lower == TEXT("reprove")) {
+    return McpReprove::Handle(*this, RequestId, Payload, RequestingSocket);
+  }
+  if (Lower == TEXT("verify_ledger")) {
+    return McpLedgerHandlers::HandleVerify(*this, RequestId, Payload, RequestingSocket);
+  }
+  if (Lower == TEXT("prove_ledger")) {
+    return McpLedgerHandlers::HandleProve(*this, RequestId, Payload, RequestingSocket);
+  }
+  if (Lower == TEXT("read_ledger")) {
+    return McpLedgerHandlers::HandleRead(*this, RequestId, Payload, RequestingSocket);
   }
   if (Lower == TEXT("propose_recipe")) {
     return McpRecipeInduce::HandlePropose(*this, RequestId, Payload, RequestingSocket);

@@ -1,0 +1,77 @@
+// audit_sequence (T003, T029, McpSeqAudit.h): a Level Sequence read for what will not play as authored, and its cuts for
+// continuity. bindings: the reader exports each sequence the root reaches (its bindings and what each finds in the
+// open level, tracks, sections, camera cuts and sub-sections; frame ranges as [lo, hi), an open end at the value open/2
+// gives); the rules walk the sub-sequences from the root as playback nests them (a sequence already on the path is a
+// cycle, depth at most 16) and judge each. continuity: the geometry of each cut is measured in C++ (the angle round the
+// main subject, the change of shot size, which side of the line of action each camera stands, the screen direction of
+// the main subject's motion); the rules judge it.
+
+.decl root(q: number)
+.decl name(q: number, n: symbol)
+.decl playback(q: number, lo: number, hi: number)
+// A binding: whether it finds an object (or a spawnable's template), is made at play time, is a spawnable, a
+// possessable, and how many tracks it has.
+.decl binding(q: number, b: number, found: number, made: number, spawnable: number, possessable: number, tracks: number)
+.decl track(q: number, b: number, t: number, sections: number)  // b: its binding, -1 a track of the sequence's own
+.decl section(q: number, b: number, t: number, s: number, lo: number, hi: number, bounded: number) // bounded: both ends, not empty
+.decl cut_track(q: number)                                       // a camera cut track with sections
+// A camera cut: active, in this sequence (not another's), whether the sequence has that binding, and what it finds.
+.decl cut(q: number, c: number, active: number, local: number, has_binding: number, found: number, camera: number, lo: number, hi: number)
+.decl open(lo: number, hi: number)                              // the values that stand for an open lower and upper end
+.decl sub(q: number, k: number, pad: symbol, child: number, played: number, level: number) // played: -1 none
+
+// One cut between two cameras: degrees apart round the main subject, how much larger the subject is after, the product
+// of the cameras' sides of the line of action (none without a second subject), the screen direction before and after.
+.decl cut_view(i: number, angle: float, ratio: float, sides: float, second: number, before: number, after: number)
+
+// A finding: its path in the walk (sorted by text), then order within it, then what it names.
+.decl finding(path: symbol, phase: number, a: number, b: number, c: number, kind: symbol, q: number, depth: number)
+.decl continuity(i: number, rank: number, kind: symbol)
+.output finding, continuity
+
+// The walk: each sequence as it plays, its path ("", then "4kkkk/" per nested sub-section), depth and the sequences
+// above it ("|0|3|").
+.decl at(path: symbol, q: number, depth: number, stack: symbol)
+at("", q, 1, cat("|", to_string(q), "|")) :- root(q).
+at(cat(p, "4", pad, "/"), q2, d + 1, cat(st, to_string(q2), "|")) :-
+    at(p, q, d, st), sub(q, _, pad, 1, q2, 1), !contains(cat("|", to_string(q2), "|"), st), d < 16.
+
+finding(p, 0, b, 0, 0, "spawnable_no_template", q, d) :- at(p, q, d, _), binding(q, b, 0, 1, 1, _, _).
+finding(p, 0, b, 0, 0, "unbound_possessable", q, d) :- at(p, q, d, _), binding(q, b, 0, 0, _, 1, _).
+finding(p, 0, b, 1, 0, "empty_binding", q, d) :- at(p, q, d, _), binding(q, b, _, _, _, _, 0).
+// Tracks of a binding sort with it (phase 0), the sequence's own after the bindings (phase 1).
+.decl track_at(path: symbol, phase: number, a: number, j: number, q: number, d: number, b: number, t: number)
+track_at(p, 0, b, 2 + t, q, d, b, t) :- at(p, q, d, _), track(q, b, t, _), b >= 0.
+track_at(p, 1, t, 0, q, d, -1, t) :- at(p, q, d, _), track(q, -1, t, _).
+finding(p, ph, a, j, 0, "empty_track", q, d) :- track_at(p, ph, a, j, q, d, b, t), track(q, b, t, 0).
+finding(p, ph, a, j, 1 + s, "section_outside_range", q, d) :- track_at(p, ph, a, j, q, d, b, t), section(q, b, t, s, _, hi, 1),
+    playback(q, plo, _), hi <= plo.
+finding(p, ph, a, j, 1 + s, "section_outside_range", q, d) :- track_at(p, ph, a, j, q, d, b, t), section(q, b, t, s, lo, _, 1),
+    playback(q, _, phi), lo >= phi.
+
+finding(p, 2, c, 0, 0, "camera_cut_missing_binding", q, d) :- at(p, q, d, _), cut(q, c, 1, 1, 0, _, _, _, _).
+finding(p, 2, c, 0, 0, "camera_cut_not_camera", q, d) :- at(p, q, d, _), cut(q, c, 1, 1, 1, 1, 0, _, _).
+
+// Frames of the playback range no active cut covers: from the range's start or a cut's end not inside another cut, to
+// the next cut's start or the range's end.
+.decl covered(q: number, x: number)
+.decl start(q: number, x: number)
+start(q, lo) :- cut_track(q), playback(q, lo, _).
+start(q, hi) :- cut_track(q), cut(q, _, 1, _, _, _, _, _, hi), playback(q, plo, phi), hi >= plo, hi < phi.
+covered(q, x) :- start(q, x), cut(q, _, 1, _, _, _, _, lo, hi), lo <= x, x < hi.
+.decl gap(q: number, lo: number, hi: number)
+gap(q, x, e) :- start(q, x), !covered(q, x), playback(q, _, phi), x < phi,
+    e = min y : { cut(q, _, 1, _, _, _, _, y, _), y > x }, e < phi.
+gap(q, x, phi) :- start(q, x), !covered(q, x), playback(q, _, phi), x < phi, !later(q, x).
+.decl later(q: number, x: number)
+later(q, x) :- start(q, x), cut(q, _, 1, _, _, _, _, y, _), y > x, playback(q, _, phi), y < phi.
+finding(p, 3, lo, hi, 0, "camera_gap", q, d) :- at(p, q, d, _), gap(q, lo, hi), open(n, m), lo > n, hi < m, lo < hi.
+
+// A sub-section's own finding sorts where its nested walk would.
+finding(cat(p, "4", pad), 0, k, -1, 0, "sub_sequence_missing", q, d) :- at(p, q, d, _), sub(q, k, pad, 1, -1, _).
+finding(cat(p, "4", pad), 0, k, q2, 0, "sub_sequence_cycle", q, d) :- at(p, q, d, st), sub(q, k, pad, _, q2, _), q2 >= 0,
+    contains(cat("|", to_string(q2), "|"), st).
+
+continuity(i, 0, "jump_cut") :- cut_view(i, a, r, _, _, _, _), a < 30.0, r < 1.25, r > 1.0 / 1.25.
+continuity(i, 1, "line_crossed") :- cut_view(i, _, _, s, 1, _, _), s < 0.0.
+continuity(i, 2, "screen_direction_flip") :- cut_view(i, _, _, _, _, b, a), b != 0, a != 0, b != a.

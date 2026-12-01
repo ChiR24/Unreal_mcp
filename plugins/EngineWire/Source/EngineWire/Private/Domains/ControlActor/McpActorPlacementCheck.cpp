@@ -1,9 +1,11 @@
 // Copyright (c) 2025 EngineWire Contributors
 
 #include "Domains/ControlActor/McpActorSupport.h"
-#include "Domains/ControlActor/Placement/McpChangeWatch.h"
+#include "Domains/ControlActor/Placement/Audit/McpChangeWatch.h"
+#include "Domains/ControlActor/Placement/McpPlacementBuried.h"
 #include "Domains/ControlActor/Placement/McpPlacementMount.h"
 #include "Domains/ControlActor/Placement/McpPlacementShapes.h"
+#include "Domains/Inspect/World/McpWorldGraph.h"
 
 #include "Components/CapsuleComponent.h"
 #include "Engine/NavigationObjectBase.h"
@@ -197,9 +199,7 @@ void DescribePlacement(AActor *Actor, const TSharedPtr<FJsonObject> &Data, FMcpP
     return;
   }
   UWorld *World = Actor->GetWorld();
-  if (!World) {
-    return;
-  }
+  if (!World) return;
   // The same actors that make useless overlap TARGETS make useless subjects: a
   // level-spanning debug-draw proxy reported itself as sunk into the geometry it
   // was drawn over, and led the list every time. An actor of overlap bodies alone
@@ -233,8 +233,11 @@ void DescribePlacement(AActor *Actor, const TSharedPtr<FJsonObject> &Data, FMcpP
   double WorstDepth = 0.0;
   FString WorstName;
 
-  for (TActorIterator<AActor> It(World); It; ++It) {
-    AActor *Other = *It;
+  // Only what the world graph's grid files over this box can overlap it: walking the level for each actor made a
+  // whole-level audit quadratic (minutes on 20,000 actors).
+  McpWorldGraph::FGraph &Graph = McpWorldGraph::FGraph::Current(World);
+  for (const int32 Index : Graph.Within(SelfBox.ExpandBy(1.0), [](const McpWorldGraph::FObject &) { return true; })) {
+    AActor *Other = Graph.Objects[Index].Actor.Get();
     if (!Other || Other == Actor || Other->IsHidden() ||
         IsBoundsOnlyActor(Other) || McpPlacementAccepted(Other) || McpIsWaterBody(Other)) {
       continue;
@@ -251,8 +254,7 @@ void DescribePlacement(AActor *Actor, const TSharedPtr<FJsonObject> &Data, FMcpP
       continue;
     }
 
-    FVector OtherOrigin = FVector::ZeroVector;
-    FVector OtherExtent = FVector::ZeroVector;
+    FVector OtherOrigin = FVector::ZeroVector, OtherExtent = FVector::ZeroVector;
     Other->GetActorBounds(true, OtherOrigin, OtherExtent);
     if (!McpHasUsableBounds(OtherExtent)) {
       continue;
@@ -261,17 +263,18 @@ void DescribePlacement(AActor *Actor, const TSharedPtr<FJsonObject> &Data, FMcpP
     const FBox OtherBox = FBox::BuildAABB(OtherOrigin, OtherExtent);
     // Inside a room built as one mesh, the boxes say only that the actor is in the room: the shapes give the depth.
     const double Shell = McpShellDepth(Actor, Other, SelfBox, OtherBox);
-    const double Depth = Shell >= 0.0 ? Shell : McpPenetrationDepth(SelfBox, OtherBox);
-    if (Depth <= IgnoreBelow) {
-      continue;
-    }
+    double Depth = Shell >= 0.0 ? Shell : McpPenetrationDepth(SelfBox, OtherBox);
+    // Apart by collision, or by the shapes inside a shell, is still buried when what Other draws encloses half of what
+    // Actor draws: a prop inside a rock that collides by its own triangles (none of which it touches), or one with a
+    // box round a boulder (winding numbers on the render triangles, McpPlacementBuried).
+    const bool bApart = Depth <= IgnoreBelow || McpShapesApart(Actor, Other);
+    const double Buried = bApart ? McpBuriedShare(Actor, Other, SelfBox, OtherBox) : -1.0;
+    if (bApart && Buried < McpBuriedShareThreshold) continue;
+    if (bApart) Depth = FMath::Max(Depth, McpPenetrationDepth(SelfBox, OtherBox));
     // Two slabs bedded into each other is how a tiered floor is built. Only
     // call it a fault once one has swallowed the other's whole thickness.
     if (bSelfSlab && McpIsSlab(OtherExtent) &&
         Depth <= 2.0 * FMath::Min(Extent.Z, OtherExtent.Z)) {
-      continue;
-    }
-    if (McpShapesApart(Actor, Other)) {
       continue;
     }
 
@@ -280,6 +283,7 @@ void DescribePlacement(AActor *Actor, const TSharedPtr<FJsonObject> &Data, FMcpP
       Entry->SetStringField(TEXT("actorName"), McpActorRef(Other));
       Entry->SetStringField(TEXT("actorClass"), Other->GetClass()->GetName());
       Entry->SetNumberField(TEXT("penetrationDepth"), FMath::RoundToDouble(Depth));
+      if (Buried >= 0.0) Entry->SetNumberField(TEXT("insideShare"), FMath::RoundToDouble(Buried * 100.0) / 100.0);
       Overlaps.Add(MakeShared<FJsonValueObject>(Entry));
     }
     if (Depth > WorstDepth) {

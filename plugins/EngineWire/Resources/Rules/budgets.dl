@@ -1,0 +1,53 @@
+// audit_budgets (T060, McpPerfBudgets.h): the loaded level judged against the project's budgets. What the level holds
+// is measured in C++ (frame time, texture and mesh memory, triangles, draw calls, lights, foliage, the rendering
+// features in use) and enters as facts with each budget that applies; every verdict is a rule: a row is over when what
+// it measured passes its limit, when a feature a platform does not allow is on, when foliage that is never culled
+// meets a cull limit, or when texel density has outliers; within when judged and not over; not_measured when the
+// editor could not read it; not_budgeted otherwise. The offenders each list keeps are rules too, and so is which meshes
+// the triangle cap counts: a Nanite mesh draws its own clusters, so the cap counts it only where Nanite is not drawn.
+
+.decl row(c: symbol)
+.decl limit(c: symbol, v: float)           // a numeric budget
+.decl allowed(c: symbol, a: number)        // a feature budget: 1 allowed, 0 not
+.decl measured(c: symbol, v: float)
+.decl used(c: symbol, u: number)           // a feature: 1 in use
+.decl unmeasured(c: symbol)
+.decl never_culled(c: symbol, n: number)
+.decl outliers(c: symbol, n: number)
+.decl item(c: symbol, k: number, v: float, nanite: number) // an offender candidate, k in listing order
+.decl nanite_drawn()
+.decl capped(c: symbol)                    // a row whose measure is the largest counted item
+
+.decl status(c: symbol, s: symbol)
+.decl offender(c: symbol, k: number)
+.decl largest(c: symbol, v: float)
+.decl counted_items(c: symbol, n: number, skipped: number)
+.output status, offender, largest, counted_items
+
+.decl counted(c: symbol, k: number, v: float)
+counted(c, k, v) :- item(c, k, v, 0).
+counted(c, k, v) :- item(c, k, v, 1), !nanite_drawn().
+counted_items(c, n, s) :- capped(c), n = count : { counted(c, _, _) }, t = count : { item(c, _, _, _) }, s = t - n.
+largest(c, m) :- capped(c), counted(c, _, _), m = max v : { counted(c, _, v) }.
+offender(c, k) :- counted(c, k, v), limit(c, l), v > l.
+
+.decl value(c: symbol, v: float)
+value(c, v) :- measured(c, v).
+value(c, v) :- largest(c, v).
+.decl lost(c: symbol)
+lost(c) :- unmeasured(c).
+lost(c) :- capped(c), !largest(c, _).
+
+.decl over(c: symbol)
+over(c) :- value(c, m), limit(c, l), m > l.
+over(c) :- never_culled(c, n), n > 0, limit(c, _).
+over(c) :- used(c, 1), allowed(c, 0).
+over(c) :- outliers(c, n), n > 0.
+.decl judged(c: symbol)
+judged(c) :- value(c, _), limit(c, _).
+judged(c) :- used(c, _), allowed(c, _).
+judged(c) :- outliers(c, _).
+status(c, "not_measured") :- row(c), lost(c).
+status(c, "over") :- row(c), over(c), !lost(c).
+status(c, "within") :- row(c), judged(c), !over(c), !lost(c).
+status(c, "not_budgeted") :- row(c), !judged(c), !lost(c).

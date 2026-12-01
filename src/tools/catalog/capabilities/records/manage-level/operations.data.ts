@@ -30,7 +30,7 @@ export const OPERATIONS_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
     parentTool: 'manage_level', action: 'get_current_level', dispatchAction: 'get_current_level',
     domain: D, family: 'query',
-    topics: ['current level', 'current map', 'which level is open', 'active level', 'level name', 'is the level saved', 'list unsaved changes'],
+    topics: ['current level', 'current map', 'which level is open', 'active level', 'level name', 'is the level saved', 'list unsaved changes', 'how many actors are in the level'],
     summary: 'Return the path of the level currently loaded in the editor.',
     whenToUse: ['The active level path must be inspected.'],
     whenNotToUse: ['All levels must be enumerated; use list_levels.'],

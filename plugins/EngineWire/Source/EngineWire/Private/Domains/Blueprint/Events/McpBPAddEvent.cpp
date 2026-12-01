@@ -1,4 +1,5 @@
 #include "Domains/Blueprint/McpBPActionContext.h"
+#include "Foundation/GraphLayout/McpGraphOverlap.h"
 #include "EdGraphSchema_K2.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPActorBinding.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPAssetLoad.h"
@@ -125,6 +126,8 @@ bool HandleBlueprintAddEvent(const FBlueprintActionContext &Context) {
     }
     const int32 EventPosX = static_cast<int32>(PX);
     const int32 EventPosY = static_cast<int32>(PY);
+    // No position named: the event goes to the first free slot, not onto whatever already sits at (0, 0).
+    const bool bAutoPlace = McpGraphLayout::NamesNoPosition(Payload) && !Payload->HasField(TEXT("location"));
 
     const FString FinalType = EventType.IsEmpty() ? TEXT("custom") : EventType;
     const bool bIsCustomEvent =
@@ -163,7 +166,7 @@ bool HandleBlueprintAddEvent(const FBlueprintActionContext &Context) {
     if (bIsComponentBoundRequest) {
       return McpBlueprintAddEventComponentBound(
           Context, BP, EventGraph, EventPosX, EventPosY, RegistryKey,
-          ComponentName, DelegateEventName, FinalType, Params);
+          ComponentName, DelegateEventName, FinalType, Params, bAutoPlace);
     }
     // A name an implemented interface or the parent class already declares as an event is that event: a custom
     // event under it collided with it, and the Blueprint stopped compiling ("more than one function").
@@ -171,11 +174,11 @@ bool HandleBlueprintAddEvent(const FBlueprintActionContext &Context) {
     if (bIsCustomEvent && !bInheritedEvent) {
       return McpBlueprintAddEventCustom(Context, BP, EventGraph, EventPosX,
                                         EventPosY, RegistryKey, FinalType,
-                                        CustomName, Params);
+                                        CustomName, Params, bAutoPlace);
     }
     return McpBlueprintAddEventStandard(Context, BP, EventGraph, EventPosX,
                                         EventPosY, RegistryKey,
-                                        bInheritedEvent ? CustomName : FinalType, Params);
+                                        bInheritedEvent ? CustomName : FinalType, Params, bAutoPlace);
   }
 
   return false;

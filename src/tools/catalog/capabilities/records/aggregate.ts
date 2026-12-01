@@ -6,6 +6,7 @@
 
 import type { CapabilityRecord, CapabilityRecordSource } from '../model.js';
 import { createCapabilityRecord, parseCapabilityCatalog } from '../parser.js';
+import { validateComposes } from './composes.js';
 import { BUILD_ENVIRONMENT_SOURCES } from './build-environment/index.js';
 import { CONTROL_ACTOR_SOURCES } from './control-actor/index.js';
 import { CONTROL_EDITOR_SOURCES } from './control-editor/index.js';
@@ -30,7 +31,7 @@ import { MANAGE_GEOMETRY_SOURCES } from './world/manage-geometry.index.js';
 import { MANAGE_LEVEL_STRUCTURE_SOURCES } from './world/manage-level-structure.index.js';
 import { MANAGE_PCG_SOURCES } from './world/manage-pcg.index.js';
 
-export const ALL_CAPABILITY_RECORD_COUNT = 512 as const;
+export const ALL_CAPABILITY_RECORD_COUNT = 721 as const;
 
 const ALL_SOURCES: readonly CapabilityRecordSource[] = [
   // world
@@ -71,5 +72,6 @@ export const ALL_CAPABILITY_RECORDS: readonly CapabilityRecord[] = (() => {
       + `records and unique IDs; received ${parsed.length} records and ${uniqueIdCount} unique IDs`,
     );
   }
+  validateComposes(parsed);
   return Object.freeze(parsed);
 })();

@@ -10,7 +10,6 @@ class UWorld;
 
 namespace VolumeHelpers
 {
-using McpHandlerUtils::GetEditorWorld;
 AActor* FindVolumeByName(UWorld* World, const FString& VolumeName);
 bool ResolveEditorWorld(UEngineWireSubsystem* Subsystem, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, UWorld*& OutWorld);
 }

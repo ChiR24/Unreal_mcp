@@ -3,8 +3,9 @@
 #include "Domains/ControlActor/McpActorSupport.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/BridgeHelpers/Responses/McpResponseVerify.h"
-#include "Domains/ControlActor/Placement/McpAuditFinding.h"
-#include "Domains/ControlActor/Placement/McpCoplanarFaces.h"
+#include "Domains/ControlActor/Placement/Audit/McpAuditCache.h"
+#include "Domains/ControlActor/Placement/Audit/McpAuditFinding.h"
+#include "Domains/ControlActor/Placement/Coplanar/McpCoplanarFaces.h"
 #include "Domains/ControlActor/Placement/McpPartPlacement.h"
 #include "Domains/ControlActor/Placement/McpPlacementTilt.h"
 
@@ -49,9 +50,10 @@ double McpPlacementSeverity(const TSharedPtr<FJsonObject> &Entry) {
  */
 void McpMergeCoplanar(UWorld *World, const FString &NameFilter,
                       TArray<FMcpPlacementFinding> &Findings,
-                      const TMap<const AActor *, int32> &FindingIndex) {
+                      const TMap<const AActor *, int32> &FindingIndex,
+                      FString &OutNote) {
   for (McpCoplanar::FMcpCoplanarReport &Report :
-       McpCoplanar::ReportCoplanarFaces(World, NameFilter)) {
+       McpCoplanar::ReportCoplanarFaces(World, NameFilter, &OutNote)) {
     const int32 *Existing = FindingIndex.Find(Report.Actor);
     FMcpPlacementFinding &Finding =
         Existing ? Findings[*Existing] : Findings.AddDefaulted_GetRef();
@@ -139,6 +141,19 @@ bool UEngineWireSubsystem::HandleControlActorAuditPlacement(
   TArray<FMcpPlacementFinding> Findings;
   TMap<const AActor *, int32> FindingIndex;
   int32 Examined = 0;
+  // Each actor's checks are reused from the last call unless something they read has changed since (full: every one
+  // runs again).
+  bool bFull = false;
+  Payload->TryGetBoolField(TEXT("full"), bFull);
+  McpAuditCache::FSession Cache(World, bFull);
+  // The content checks of every actor not cached run as one pass of their rule set.
+  TArray<AActor *> Audited;
+  for (TActorIterator<AActor> It(World); It; ++It) {
+    if (*It && !It->IsHidden() && McpCapabilityPrincipal::ActiveRequestPermitsObject(*It) && McpActorNameContains(*It, NameFilter)) {
+      Audited.Add(*It);
+    }
+  }
+  Cache.Batch(Audited);
 
   for (TActorIterator<AActor> It(World); It; ++It) {
     AActor *Actor = *It;
@@ -150,17 +165,14 @@ bool UEngineWireSubsystem::HandleControlActorAuditPlacement(
     }
     ++Examined;
 
-    double TiltDegrees = 0.0;
-    double TiltUnits = 0.0;
-    const bool bTilted =
-        !McpPlacement::McpPlacementAccepted(Actor) &&
-        McpPlacementTilt::OffVertical(Actor, TiltDegrees, TiltUnits) && TiltDegrees > MaxTilt;
+    const TSharedRef<const McpAuditCache::FActorAudit> Audit = Cache.Of(Actor);
+    const double TiltDegrees = Audit->TiltDegrees;
+    const double TiltUnits = Audit->TiltUnits;
+    const bool bTilted = !McpPlacement::McpPlacementAccepted(Actor) && Audit->bTilt && TiltDegrees > MaxTilt;
 
-    TSharedPtr<FJsonObject> Entry = MakeShared<FJsonObject>();
+    const TSharedPtr<FJsonObject> Entry = Audit->Entry;
     // The bucket comes from the check itself: read out of the warning's words, an actor labelled FloatingCrate or
     // SunkenShip that only overlapped something was counted as floating or sunk.
-    McpPlacement::FMcpPlacementVerdict Verdict;
-    McpPlacement::DescribePlacement(Actor, Entry, &Verdict);
     FString Warning;
     const bool bHasWarning = Entry->TryGetStringField(TEXT("placementWarning"), Warning);
     if (!bHasWarning && !bTilted) {
@@ -170,7 +182,7 @@ bool UEngineWireSubsystem::HandleControlActorAuditPlacement(
     FMcpPlacementFinding Finding;
     Finding.ActorName = McpActorRef(Actor);
     if (bHasWarning) {
-      Finding.Kind = Verdict.Kind;
+      Finding.Kind = Audit->VerdictKind;
       Finding.Issue = Warning;
       Finding.Severity = McpPlacementSeverity(Entry);
       const TSharedPtr<FJsonObject> *Suggested = nullptr;
@@ -201,8 +213,13 @@ bool UEngineWireSubsystem::HandleControlActorAuditPlacement(
 
     FindingIndex.Add(Actor, Findings.Add(MoveTemp(Finding)));
   }
-  McpContentAudit::MergeContent(World, NameFilter, Findings, FindingIndex);
-  McpMergeCoplanar(World, NameFilter, Findings, FindingIndex);
+  FString ContentError;
+  if (!McpContentAudit::MergeContent(World, NameFilter, Findings, FindingIndex, Cache, ContentError)) {
+    SendAutomationError(Socket, RequestId, ContentError, TEXT("INTERNAL_ERROR"));
+    return true;
+  }
+  FString CoplanarNote;
+  McpMergeCoplanar(World, NameFilter, Findings, FindingIndex, CoplanarNote);
 
   // Count only what survives minSeverity, so byKind and flagged describe the
   // same set rather than two different ones.
@@ -260,6 +277,10 @@ bool UEngineWireSubsystem::HandleControlActorAuditPlacement(
   Data->SetObjectField(TEXT("byKind"), Kinds);
   Data->SetArrayField(TEXT("problems"), Problems);
   Data->SetStringField(TEXT("worldName"), World->GetName());
+  Data->SetObjectField(TEXT("incremental"), Cache.Describe());
+  if (!CoplanarNote.IsEmpty()) {
+    Data->SetStringField(TEXT("coplanarNote"), CoplanarNote);
+  }
   if (Problems.Num() < Flagged) {
     Data->SetStringField(
         TEXT("truncationNote"),

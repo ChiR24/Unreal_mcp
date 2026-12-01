@@ -22,7 +22,7 @@ export const INPUT_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: [
       'Synthetic input must be injected into the editor or PIE.',
       'A game has to be played: key_tap taps a key, key_down with holdSeconds holds it for that many game seconds, and inputAction injects an Enhanced Input action directly when no key is mapped to it.',
-      'A game UI must be operated in PIE: widget_list names every live widget, and widget_click presses a Button, toggles a CheckBox or sets a Slider (value) by name without touching the OS cursor, so it works while the editor window is in the background.',
+      'A game UI must be operated in PIE: widget_list names every live widget, and widget_click presses a Button, toggles a CheckBox, sets a Slider (value) or types into a text field (typedText) by name without touching the OS cursor, so it works while the editor window is in the background.',
     ],
     whenNotToUse: ['Real hardware input is available.'],
     inputProps: {
@@ -37,6 +37,7 @@ export const INPUT_RECORDS: readonly CapabilityRecordSource[] = [
       z: P.z,
       button: P.button,
       widget: P.widget,
+      typedText: P.typedText,
     },
     required: [],
     // The handler already computes all three of these
@@ -54,10 +55,10 @@ export const INPUT_RECORDS: readonly CapabilityRecordSource[] = [
       widgets: {
         type: 'array',
         items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true },
-        description: 'widget_list: each live user widget (userWidget, object, inViewport) with its Button/CheckBox/Slider children (name, type, enabled, visible, focused, and text, value or checked), texts (what its other visible text blocks read, at most 20) and, for one made at runtime and added to another widget\'s panel such as a list row, in (Owner.Panel).',
+        description: 'widget_list: each live user widget (userWidget, object, inViewport) with its Button/CheckBox/Slider/text field children (name, type, enabled, visible (it and every panel holding it), focused, and text, value or checked), texts (what its other visible text blocks read, at most 20) and, for one made at runtime and added to another widget\'s panel such as a list row, in (Owner.Panel), or for one a widget component shows (a health bar, a menu on the screen or on a surface), in (Actor.Component (on screen) or (in the world)).',
       },
       widget: { type: 'string', description: 'widget_click: the widget that was driven, as Owner.Name.' },
-      widgetType: { type: 'string', description: 'widget_click: the driven widget\'s class (Button, CheckBox, Slider).' },
+      widgetType: { type: 'string', description: 'widget_click: the driven widget\'s class (Button, CheckBox, Slider, EditableTextBox ...).' },
       pawn: { type: 'string', description: 'In PIE, the pawn the player controls, by the name actor calls take: read it (control_actor get_transform) once a hold is over to see what the input did.' },
     },
     effect: 'write',

@@ -1,7 +1,7 @@
 /**
- * System operations records (21): run_ubt, package_project, package_status,
- * launch_build, run_tests, subscribe, unsubscribe, read_log, list_output_files,
- * delete_output_file, list_save_games, edit_save_game, spawn_category, execute_python,
+ * System operations records (25): run_ubt, package_project, package_status, remove_build_output,
+ * launch_build, bundle_pipeline_cache, run_tests, subscribe, unsubscribe, read_log, list_output_files,
+ * delete_output_file, list_save_games, edit_save_game, audit_save_games, spawn_category, execute_python, list_capability_gaps,
  * set_project_setting, set_project_thumbnail, get_project_settings, validate_assets, lumen_update_scene,
  * create_cpp_class, remove_cpp_class.
  */
@@ -19,10 +19,10 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     domain: 'build',
     family: 'build',
     // No "add code to project": it took "add file to project" from asset import on the TS door.
-    topics: ['create c++ class', 'new c++ class', 'add c++ class', 'create cpp file', 'c++ source file', 'c++ header file', 'native class', 'c++ actor class', 'c++ component', 'c++ code', 'write c++ code', 'write code in c++'],
-    summary: 'Create a new C++ class in a project module, as the editor\'s New C++ Class does: a header and a .cpp from a parent class (Actor, Character, ActorComponent, Object ..., or None for a plain class), then the editor\'s own compile.',
+    topics: ['create c++ class', 'new c++ class', 'add c++ class', 'create cpp file', 'new native class', 'c++ actor class', 'c++ component class', 'native class file pair'],
+    summary: 'Create a new C++ class in a project module, as the editor\'s New C++ Class does: a header and a .cpp from a parent class (Actor, Character, ActorComponent, Object ..., or None for a plain class), then the editor\'s own compile. The files hold only the wizard\'s skeleton: write the class\'s code (properties, functions, logic) with edit_cpp_class, which the reply names as nextCall.',
     whenToUse: ['Gameplay logic or a base class belongs in C++: a new class file pair must be added to the project source.'],
-    whenNotToUse: ['A Blueprint class is enough (use manage_blueprint create).', 'Existing C++ only needs compiling (use run_ubt, or console_command LiveCoding.Compile).'],
+    whenNotToUse: ['Writing or changing the code of a C++ class that exists, including one just created (use edit_cpp_class).', 'A Blueprint class is enough (use manage_blueprint create).', 'Existing C++ only needs compiling (use run_ubt, or console_command LiveCoding.Compile).'],
     inputProps: {
       className: { type: 'string', description: 'The class name without its prefix: MyActor makes AMyActor (an Actor parent), MyThing makes UMyThing (an Object parent). Letters, digits and _.' },
       parentClass: { type: 'string', description: 'The C++ class to derive from, by name or path (Actor, Character, Pawn, ActorComponent, SceneComponent, Object, BlueprintFunctionLibrary, /Script/Engine.GameModeBase), or None for a plain C++ class. A Blueprint class is refused: derive from its C++ parent.' },
@@ -39,6 +39,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       classPath: { type: 'string', description: 'The class\'s path once compiled (/Script/<Module>.<Name>), for a class with a UObject parent.' },
       compiled: { type: 'boolean', description: 'Whether the editor compiled the module after adding the files (Live Coding or hot reload, as its settings say); a Live Coding compile has only started when this answers, and read_log category LogLiveCoding says whether it succeeded.' },
       note: { type: 'string', description: 'What the class needs before it can be used: a build, a restart, or nothing.' },
+      nextCall: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'The call that writes the class\'s code: system_control edit_cpp_class with its className.' },
     },
     outputRequired: [],
     effect: 'write',
@@ -46,7 +47,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     costLatency: 'long-running',
     costResources: 'high',
     exampleInput: { action: 'create_cpp_class', className: 'PickupBase', parentClass: 'Actor', subfolder: 'Gameplay' },
-    exampleOutput: { success: true, message: 'Created APickupBase in MyGame', className: 'APickupBase', moduleName: 'MyGame', headerPath: 'C:/Projects/MyGame/Source/MyGame/Public/Gameplay/PickupBase.h', cppPath: 'C:/Projects/MyGame/Source/MyGame/Private/Gameplay/PickupBase.cpp', classPath: '/Script/MyGame.PickupBase', compiled: true },
+    exampleOutput: { success: true, message: 'Created APickupBase in MyGame. Its files hold a skeleton: write the class\'s code with system_control edit_cpp_class.', className: 'APickupBase', moduleName: 'MyGame', headerPath: 'C:/Projects/MyGame/Source/MyGame/Public/Gameplay/PickupBase.h', cppPath: 'C:/Projects/MyGame/Source/MyGame/Private/Gameplay/PickupBase.cpp', classPath: '/Script/MyGame.PickupBase', compiled: true },
   }),
   // A class create_cpp_class added could leave the project only through a shell reaching into Source, so a class made
   // to try something stayed under C++ Classes for good.
@@ -82,6 +83,62 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     exampleInput: { action: 'remove_cpp_class', className: 'AProbeActor' },
     exampleOutput: { success: true, message: 'Removed AProbeActor from MyGame: deleted C:/Projects/MyGame/Source/MyGame/ProbeActor.h, C:/Projects/MyGame/Source/MyGame/ProbeActor.cpp.', className: 'AProbeActor', moduleName: 'MyGame', classPath: '/Script/MyGame.ProbeActor', deleted: ['C:/Projects/MyGame/Source/MyGame/ProbeActor.h', 'C:/Projects/MyGame/Source/MyGame/ProbeActor.cpp'] },
   }),
+  // A class create_cpp_class made could change only through a shell writing into Source and a console command to reload it.
+  buildCoreRecord({
+    parentTool: PT,
+    action: 'edit_cpp_class',
+    domain: 'build',
+    family: 'build',
+    topics: ['write c++ code', 'write code in c++', 'c++ code', 'c++ actor code', 'c++ component code', 'write source file', 'write code to a file', 'write a .cpp file', 'write a header file', 'c++ source file', 'c++ header file', 'implement a c++ class', 'fill in a c++ class', 'add a function to a c++ class', 'gameplay logic in c++', 'edit c++ class', 'change c++ code', 'add a uproperty', 'add a ufunction', 'edit header', 'edit source file', 'live coding compile', 'recompile module', 'change native class'],
+    summary: 'Write or edit a C++ class in a project module and compile it in the editor: header and source give a file\'s whole new text (a class create_cpp_class made gets its body this way), and each edit replaces one exact piece of text in its header or .cpp (<Name>.h, <Name>.cpp, as create_cpp_class names them), which must stand there exactly once (TEXT_NOT_FOUND, TEXT_NOT_UNIQUE); every edit is checked before a file is written, so a refused one changes nothing. Then the module compiles as the editor compiles it: Live Coding where the session has it, else the engine\'s hot reload (recompile, reload, re-instance what used the old class). compile false only writes the files, for a build outside the editor (run_ubt). A failed compile (COMPILE_FAILED) leaves the edits written and lists the compiler\'s error lines under errors.',
+    whenToUse: ['A project C++ class needs its body written, a new property or function, or other code changes, and the editor must pick it up.', 'A class create_cpp_class just made must get its real header and .cpp.'],
+    whenNotToUse: [
+      'A new class is wanted (use create_cpp_class).',
+      'An engine or plugin class: only the project\'s own Source modules are searched (CLASS_NOT_FOUND).',
+      'A Blueprint must change (use the blueprint tools).',
+    ],
+    inputProps: {
+      className: { type: 'string', description: 'The class: its name with or without the prefix (MyActor or AMyActor), or /Script/<Module>.MyActor.' },
+      moduleName: { type: 'string', description: 'The project module that holds it; default every project module.' },
+      edits: {
+        type: 'array', minItems: 1,
+        items: {
+          type: 'object',
+          properties: {
+            file: { type: 'string', enum: ['header', 'source'], description: 'header (<Name>.h) or source (<Name>.cpp).' },
+            find: { type: 'string', description: 'Non-empty text that stands exactly once in that file, as the edits before this one left it.' },
+            replace: { type: 'string', description: 'Its replacement; empty removes it.' },
+          },
+          required: ['file', 'find', 'replace'],
+          additionalProperties: false,
+        },
+        description: 'The edits, applied in order.',
+      },
+      header: { type: 'string', description: 'The header\'s whole new text (<Name>.h), written before any edits: the way to give a new class its body.' },
+      source: { type: 'string', description: 'The .cpp\'s whole new text (<Name>.cpp), written before any edits.' },
+      compile: { type: 'boolean', description: 'Compile the module in the editor after the edits (default true).' },
+    },
+    required: ['className'],
+    outputProps: {
+      moduleName: { type: 'string', description: 'The module that holds the class.' },
+      written: { type: 'array', items: { type: 'string' }, description: 'The files written, absolute paths.' },
+      editsApplied: { type: 'number', description: 'Edits applied.' },
+      headerPath: { type: 'string', description: 'The header, absolute path.' },
+      cppPath: { type: 'string', description: 'The .cpp, absolute path.' },
+      compiled: { type: 'boolean', description: 'The compile ran and succeeded.' },
+      errors: { type: 'array', items: { type: 'string' }, description: 'The compiler\'s error lines during the compile (file(line): error ...), up to 40.' },
+      compileMethod: { type: 'string', description: 'live_coding, hot_reload, or none (this editor can do neither).' },
+      compileResult: { type: 'string', description: 'success, no_changes or failure (Live Coding adds its other results).' },
+      classPath: { type: 'string', description: 'The class\'s path (/Script/<Module>.<Name>) after the compile.' },
+    },
+    outputRequired: [],
+    effect: 'write',
+    behavior: { longRunning: true },
+    costLatency: 'long-running',
+    costResources: 'high',
+    exampleInput: { action: 'edit_cpp_class', className: 'APickupBase', edits: [{ file: 'header', find: 'GENERATED_BODY()', replace: 'GENERATED_BODY()\n\tUPROPERTY(EditAnywhere, Category = "Pickup")\n\tint32 Value = 10;' }] },
+    exampleOutput: { success: true, message: 'Edited PickupBase and compiled it (hot_reload, success).', moduleName: 'MyGame', written: ['/Projects/MyGame/Source/MyGame/PickupBase.h'], editsApplied: 1, compiled: true, compileMethod: 'hot_reload', compileResult: 'success', classPath: '/Script/MyGame.PickupBase' },
+  }),
   buildCoreRecord({
     parentTool: PT,
     action: 'run_ubt',
@@ -92,11 +149,19 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['Only a console command or CVar is needed.'],
     inputProps: {
       target: { type: 'string', description: 'UBT target name (required).' },
-      platform: { type: 'string', description: 'Platform (default Win64).' },
+      platform: { type: 'string', description: 'Platform (default this editor\'s own: Win64, Mac or Linux).' },
       configuration: { type: 'string', description: 'Build configuration (default Development).' },
       arguments: { type: 'string', description: 'Extra UBT arguments (validated).' },
+      timeoutSeconds: { type: 'number', minimum: 60, maximum: 14400, description: 'How long the build may run before it is stopped and TIMEOUT answered (default 3600). A build stopped part way leaves some modules rebuilt: check_reload reports them.' },
     },
     required: ['target'],
+    outputProps: {
+      output: { type: 'string', description: 'The last 120 lines of UBT\'s output.' },
+      outputLines: { type: 'integer', description: 'How many lines the whole output had.' },
+      errors: { type: 'array', items: { type: 'string' }, description: 'Compiler and UBT error lines, up to 40.' },
+      returnCode: { type: 'integer' },
+      timedOut: { type: 'boolean' },
+    },
     effect: 'write',
     behavior: { longRunning: true },
     costLatency: 'long-running',
@@ -106,10 +171,10 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
   }),
   // Packaging was the one build step with no capability at all, so a caller who
   // wanted a shippable build had to leave the tool and run RunUAT from a shell.
-  // The native handler drives the same IUATHelperModule::CreateUatTask the
-  // editor's Package Project menu uses. It cannot answer with the result the way
-  // run_ubt does — a cook alone outlives any request timeout — so it hands back
-  // a jobId and package_status reports on it.
+  // The native handler runs the BuildCookRun command line the editor's Package
+  // Project menu runs, as a process it owns, and answers when UAT ends: past the
+  // client's time limit the call answers as a task, and cancelling that task stops
+  // UAT and its cook. It used to hand back a jobId at once, and nothing could stop it.
   buildCoreRecord({
     parentTool: PT,
     action: 'package_project',
@@ -118,24 +183,34 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     // "maps to cook packaging settings" found nothing here: "packaging" folds to "packag", which
     // never matches "package", and cooking had no name of its own.
     aliases: ['system_control.cook_maps'],
-    topics: ['package project', 'packaging the game', 'build game', 'maps to cook', 'shipping build', 'package for windows', 'cook content', 'name the game executable', 'exe name', 'make an exe'],
-    summary: 'Start a project package (cook, stage, pak, archive), optionally under its own executable name, and return a jobId to poll; the build runs asynchronously in the editor.',
-    whenToUse: ['A cooked, staged, archived build of the project is needed.'],
+    topics: ['package project', 'packaging the game', 'build game', 'maps to cook', 'shipping build', 'package for windows', 'cook content', 'name the game executable', 'exe name', 'make an exe', 'cook dlc', 'dlc pack', 'release version'],
+    summary: 'Package the project (cook, stage, pak, archive), or with cookOnly just cook its content, optionally under its own executable name, as a named release (releaseVersion), or as a DLC pack of one plugin on a release (dlcName with basedOnReleaseVersion); answers when UAT ends, as a task past the client\'s time limit (manage_tools get_task_result reads it, cancel_task stops UAT and its cook).',
+    whenToUse: ['A cooked, staged, archived build of the project is needed.', 'Content must be cooked for a platform without packaging it (cookOnly).'],
     whenNotToUse: ['Only a code target must be compiled (use run_ubt).', 'The result of an already-started package is wanted (use package_status).'],
     inputProps: {
       platform: { type: 'string', description: 'Target platform (default Win64): Win64, Mac, Linux, LinuxArm64, Android, IOS.' },
       configuration: { type: 'string', description: 'Client configuration (default Development): Debug, DebugGame, Development, Test, Shipping.' },
-      archiveDirectory: { type: 'string', description: 'Where the archived build lands (default <Project>/Packaged).' },
+      archiveDirectory: { type: 'string', description: 'Where the archived build lands (default <Project>/Packaged; a relative path is under the project).' },
       maps: { type: 'array', items: { type: 'string', description: 'A /Game map package path.' }, description: 'Maps to cook. Pass these when a map is reached by NAME at runtime (OpenLevel) rather than by reference, or the cooker will not find it.' },
       pak: { type: 'boolean', description: 'Pak the staged content (default true).' },
       build: { type: 'boolean', description: 'Compile the game target first (default true).' },
+      cookOnly: { type: 'boolean', description: 'Cook the content for the platform and stop there: no stage, pak, package or archive (default false). The cooked content lands in <Project>/Saved/Cooked/<platform>.' },
+      releaseVersion: { type: 'string', description: 'Make this package a release of that name (-createreleaseversion): what a later DLC or patch is cooked against.' },
+      dlcName: { type: 'string', description: 'Cook only this project plugin, as DLC on basedOnReleaseVersion (-dlcname): the pak holds what the release does not (make_ugc_pack and verify_ugc_pack get a pack ready). PLUGIN_NOT_FOUND when it is not a project plugin.' },
+      basedOnReleaseVersion: { type: 'string', description: 'With dlcName: the release the DLC is cooked against.' },
       executableName: { type: 'string', description: 'Name the packaged game takes instead of the project name (no .exe): the Win64 launcher becomes <name>.exe, and the game binaries and an Android package are named after it too. It is the game target built; a project with C++ code gets one of that name (Source/<name>.Target.cs, a copy of its own game target) when it has none. Letters, digits and underscores, starting with a letter.' },
     },
     outputProps: {
-      jobId: { type: 'string', description: 'Pass to package_status. Jobs live in the editor session and do not survive a restart.' },
-      status: { type: 'string', description: 'Always "running" here: the call returns as soon as UAT is launched.' },
-      archiveDirectory: { type: 'string', description: 'Resolved absolute archive directory.' },
+      jobId: { type: 'string', description: 'This job in package_status, which lists the editor session\'s jobs.' },
+      status: { type: 'string', description: 'succeeded, or failed (a failure or a cancel answers as an error with this result).' },
+      uatResult: { type: 'string', description: "UAT's own result word: Completed, Failed or Canceled." },
+      returnCode: { type: 'number', description: 'UAT\'s exit code.' },
+      durationSeconds: { type: 'number', description: 'How long UAT ran.' },
+      cookOnly: { type: 'boolean', description: 'Whether only the cook ran.' },
+      archiveDirectory: { type: 'string', description: 'Resolved absolute archive directory (not with cookOnly).' },
       commandLine: { type: 'string', description: 'The exact UAT command line that was launched.' },
+      logPath: { type: 'string', description: 'UAT\'s whole log for this job.' },
+      logTail: { type: 'array', items: { type: 'string' }, description: 'On a failure or a cancel: the last lines UAT wrote.' },
       platform: { type: 'string', description: 'Resolved target platform.' },
       configuration: { type: 'string', description: 'Resolved client configuration.' },
       executableName: { type: 'string', description: 'With executableName: the game target that is built and names the package.' },
@@ -149,7 +224,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     costResources: 'high',
     dispatchAction: 'system_control',
     exampleInput: { action: 'package_project', platform: 'Win64', configuration: 'Development', maps: ['/Game/Maps/L_Hub'] },
-    exampleOutput: { success: true, jobId: '0F1E2D3C-4B5A-6978-8796-A5B4C3D2E1F0', status: 'running', archiveDirectory: 'D:/Proj/Packaged', commandLine: '-ScriptsForProject=... BuildCookRun ...', platform: 'Win64', configuration: 'Development' },
+    exampleOutput: { success: true, jobId: '0F1E2D3C-4B5A-6978-8796-A5B4C3D2E1F0', status: 'succeeded', uatResult: 'Completed', returnCode: 0, durationSeconds: 1240, archiveDirectory: 'D:/Proj/Packaged', commandLine: '-ScriptsForProject=... BuildCookRun ...', platform: 'Win64', configuration: 'Development' },
   }),
   buildCoreRecord({
     parentTool: PT,
@@ -171,7 +246,11 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       elapsedSeconds: { type: 'number', description: 'Seconds so far while running, total runtime once finished.' },
       archiveDirectory: { type: 'string', description: 'Where the archived build lands.' },
       commandLine: { type: 'string', description: 'The UAT command line this job launched.' },
-      logDirectory: { type: 'string', description: 'Where to read the failure: a failed pack leaves nothing in the archive directory.' },
+      logDirectory: { type: 'string', description: 'Where UAT logs (its Log.txt and the cook\'s): the engine\'s AutomationTool/Saved/Logs on Windows, ~/Library/Logs/Unreal Engine/LocalBuildLogs on Mac and Linux.' },
+      uatLog: { type: 'string', description: 'The UAT log of this job, when it is the newest there.' },
+      failure: { type: 'string', description: 'A failed job: the line of the UAT log that says why (its exception, else its first error).' },
+      containers: { type: 'array', items: { type: 'object', properties: { path: { type: 'string' }, bytes: { type: 'number' } }, additionalProperties: false }, description: 'A finished job: the pak, utoc and ucas files it wrote under archiveDirectory (path relative to it), up to 200.' },
+      logPath: { type: 'string', description: 'A package_project job: UAT\'s whole log.' },
       platform: { type: 'string', description: 'Target platform of the job.' },
       configuration: { type: 'string', description: 'Client configuration of the job; for launch_build, read from the game executable name.' },
       gameLogPath: { type: 'string', description: 'launch_build only: where the packaged game wrote its log.' },
@@ -180,20 +259,47 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       errorCount: { type: 'number', description: 'launch_build only: log lines reporting an Error or a fatal error. Absent, with a warning, when the game wrote no log (a Shipping build logs nothing).' },
       logTail: { type: 'array', items: { type: 'string' }, description: 'launch_build only: the last 30 lines of the game log, when it wrote one.' },
       mapsLoaded: { type: 'array', items: { type: 'string' }, description: 'launch_build only: every map the game logged a LoadMap for, in order; empty means it never reached a level. Absent when the game wrote no log.' },
+      psoRecordings: { type: 'array', items: { type: 'string' }, description: 'launch_build logPso only: the pipeline state recordings (*.rec.upipelinecache) the game has saved under the archive so far; bundle_pipeline_cache takes them.' },
     },
     required: [],
     effect: 'read',
     dispatchAction: 'system_control',
     exampleInput: { action: 'package_status', jobId: '0F1E2D3C-4B5A-6978-8796-A5B4C3D2E1F0' },
-    exampleOutput: { success: true, jobId: '0F1E2D3C-4B5A-6978-8796-A5B4C3D2E1F0', status: 'succeeded', uatResult: 'Completed', elapsedSeconds: 401.2, archiveDirectory: 'D:/Proj/Packaged', commandLine: '-ScriptsForProject=... BuildCookRun ...', logDirectory: 'D:/Proj/Saved/Logs', platform: 'Win64', configuration: 'Development' },
+    exampleOutput: { success: true, jobId: '0F1E2D3C-4B5A-6978-8796-A5B4C3D2E1F0', status: 'succeeded', uatResult: 'Completed', elapsedSeconds: 401.2, archiveDirectory: 'D:/Proj/Packaged', commandLine: '-ScriptsForProject=... BuildCookRun ...', logDirectory: 'D:/UE/Engine/Programs/AutomationTool/Saved/Logs', platform: 'Win64', configuration: 'Development' },
+  }),
+  // Packaging and cooking leave gigabytes under Saved (the archive, StagedBuilds, Cooked) that no tool could take away:
+  // repeated package runs filled the disk.
+  buildCoreRecord({
+    parentTool: PT,
+    action: 'remove_build_output',
+    domain: 'build',
+    family: 'build',
+    topics: ['remove packaged build', 'delete package output', 'clean staged build', 'delete cooked content', 'free disk after packaging', 'clean build folder'],
+    summary: 'Delete one folder of build output in the project, with everything in it: a package_project archive, the staged build and cooked content UAT leaves (Saved/StagedBuilds, Saved/Cooked), a folder of profiling traces (Saved/Profiling). Only a folder inside the project\'s Saved folder or its Packaged folder (package_project\'s default archive) is taken, never Saved itself nor the editor\'s own state in it (Saved/Autosaves, Config, SaveGames, Logs, Crashes, MCP): NOT_BUILD_OUTPUT. A folder a running packaging job writes into is refused (JOB_RUNNING). A folder that is not there succeeds with removed false. No undo.',
+    whenToUse: ['A packaged or cooked build is no longer needed and its disk space should be freed.', 'A test run that packaged or cooked the project should leave no build behind.'],
+    whenNotToUse: ['Single files the MCP wrote should go (use delete_output_file).', 'Assets in the project should be deleted (use manage_asset delete).'],
+    inputProps: {
+      directory: { type: 'string', description: 'The folder to remove: project-relative (Saved/StagedBuilds, Saved/MCPTests/Run1/Packaged, Packaged) or absolute inside the project; the archiveDirectory package_project took.' },
+    },
+    outputProps: {
+      directory: { type: 'string', description: 'The resolved absolute folder.' },
+      removed: { type: 'boolean', description: 'True when the folder was there and is gone; false when it was not there.' },
+      files: { type: 'number', description: 'How many files it held.' },
+      bytes: { type: 'number', description: 'How many bytes they took.' },
+    },
+    required: ['directory'],
+    effect: 'destructive',
+    dispatchAction: 'system_control',
+    exampleInput: { action: 'remove_build_output', directory: 'Saved/StagedBuilds' },
+    exampleOutput: { success: true, message: 'Removed D:/Proj/Saved/StagedBuilds: 812 file(s), 1203.4 MB.', directory: 'D:/Proj/Saved/StagedBuilds', removed: true, files: 812, bytes: 1261862502 },
   }),
   buildCoreRecord({
     parentTool: PT,
     action: 'launch_build',
     domain: 'build',
     family: 'build',
-    topics: ['run packaged game', 'launch build', 'smoke test build', 'test packaged build', 'does the build run', 'test each level packaged'],
-    summary: 'Start the packaged Win64 game of this project for a short smoke run (offscreen by default), on its default map or a given level, close it after the run, and return a jobId to poll with package_status.',
+    topics: ['run packaged game', 'launch build', 'smoke test build', 'test packaged build', 'does the build run', 'test each level packaged', 'record pso', 'log pipeline states', 'collect psos'],
+    summary: 'Start the packaged game of this project (Win64 on a Windows editor, Linux on a Linux one) for a short smoke run (offscreen by default), on its default map or a given level, ask it to quit after the run (the job ends once it has shut down, at most 60 s later), and return a jobId to poll with package_status. logPso records every pipeline state the game creates, for bundle_pipeline_cache.',
     whenToUse: ['A packaged build must be shown to start and keep running, not just to have packaged.', 'Each level of a packaged build must be shown to load (map, one run per level).'],
     whenNotToUse: ['No build has been packaged yet (use package_project first).', 'The game should be tested inside the editor (use control_editor.play).'],
     inputProps: {
@@ -201,6 +307,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       map: { type: 'string', description: 'Level to open in place of the game\'s default map: a path (/Game/Maps/L_Main) or a name (L_Main). It must be one of the packaged maps; package_status warns when the game never loaded it.' },
       seconds: { type: 'number', description: 'How long the game runs before it is closed (default 20, 5-120). Quitting or crashing sooner fails the run.' },
       windowed: { type: 'boolean', description: 'Show a 1280x720 window instead of rendering offscreen (default false: no window, no focus taken).' },
+      logPso: { type: 'boolean', description: 'Record every pipeline state (PSO) the game creates while it plays (-logPSO), saved when the game shuts down at the end of the run, under the archive\'s Saved/CollectedPSOs; package_status lists the recordings, bundle_pipeline_cache turns them into the bundled cache. Default false.' },
     },
     outputProps: {
       jobId: { type: 'string', description: 'Pass to package_status.' },
@@ -209,6 +316,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       gameLogPath: { type: 'string', description: 'Where the game writes its log. A Shipping build writes none, so its run shows only that it started and stayed up.' },
       map: { type: 'string', description: 'The level the game was asked to open, when map was given.' },
       seconds: { type: 'number', description: 'Length of the run in seconds.' },
+      logPso: { type: 'boolean', description: 'Whether the run records its pipeline states.' },
     },
     required: [],
     effect: 'write',
@@ -217,6 +325,34 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     dispatchAction: 'system_control',
     exampleInput: { action: 'launch_build', seconds: 20 },
     exampleOutput: { success: true, jobId: '1A2B3C4D-5E6F-7081-92A3-B4C5D6E7F809', status: 'running', executable: 'D:/Proj/Packaged/Windows/Proj/Binaries/Win64/Proj.exe', gameLogPath: 'D:/Proj/Saved/Logs/McpBuildRun.log', seconds: 20 },
+  }),
+  // A bundled pipeline cache had no route through the tool: the engine records pipeline states only in a cooked game, and
+  // turning a recording into the cache the next package ships was ShaderPipelineCacheTools by hand.
+  buildCoreRecord({
+    parentTool: PT,
+    action: 'bundle_pipeline_cache',
+    domain: 'build',
+    family: 'build',
+    topics: ['bundled pipeline cache', 'pso cache', 'shader pipeline cache', 'stable pso cache', 'spc file', 'first draw hitches', 'pso hitches packaged', 'upipelinecache'],
+    summary: 'Make the bundled pipeline (PSO) cache from what a packaged game recorded: expands the launch_build logPso recordings against the cook\'s stable shader keys with the engine\'s ShaderPipelineCacheTools, one cache per shader format, into Build/<Platform>/PipelineCaches/<Project>_<Format>.spc. The next package_project ships it, and the game compiles those pipelines at startup instead of hitching on first draw. Refuses with NOT_FOUND when there are no recordings yet, or no stable shader keys from the cook (the project must set [DevOptions.Shaders] NeedsShaderStableKeys=True before packaging).',
+    whenToUse: ['A packaged game hitches on first draws and PSO precaching does not cover it: bundle the pipeline states a play run recorded.', 'audit_rendering reports pso_hitches and a bundled cache is wanted.'],
+    whenNotToUse: ['No packaged game has been run with launch_build logPso yet.', 'Only precaching is wanted (set r.PSOPrecaching with set_cvar).'],
+    inputProps: {
+      platform: { type: 'string', description: 'The packaged platform: Linux or Windows (Win64); default the editor\'s own.' },
+      archiveDirectory: { type: 'string', description: 'Archive directory package_project wrote and launch_build ran (default <Project>/Packaged). Must be inside the project.' },
+    },
+    outputProps: {
+      caches: { type: 'array', items: { type: 'object', additionalProperties: false, properties: { path: { type: 'string' }, shaderFormat: { type: 'string' }, recordedPsos: { type: 'number', description: 'Pipeline states the recordings of this format held.' }, bytes: { type: 'number' } } }, description: 'Each cache written.' },
+      recordings: { type: 'array', items: { type: 'string' }, description: 'The recordings read.' },
+      stableKeyFiles: { type: 'array', items: { type: 'string' }, description: 'The cook\'s stable shader key files read.' },
+      warnings: { type: 'array', items: { type: 'string' }, description: 'Shader formats recorded that got no cache, and why.' },
+    },
+    required: [],
+    effect: 'write',
+    costLatency: 'interactive',
+    dispatchAction: 'system_control',
+    exampleInput: { action: 'bundle_pipeline_cache', platform: 'Linux' },
+    exampleOutput: { success: true, caches: [{ path: '/Proj/Build/Linux/PipelineCaches/Proj_SF_VULKAN_SM5.spc', shaderFormat: 'SF_VULKAN_SM5', recordedPsos: 412, bytes: 98304 }] },
   }),
   buildCoreRecord({
     parentTool: PT,
@@ -464,6 +600,31 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
   }),
   buildCoreRecord({
     parentTool: PT,
+    action: 'audit_save_games',
+    domain: 'project',
+    family: 'save-games',
+    topics: ['save game audit', 'save compatibility', 'broken save', 'save game references', 'old saves', 'savegame class'],
+    summary: 'Check that saves keep loading, as one list of findings each with its check, kind, subject, detail and whether it is a defect. classes: every SaveGame class of the project\'s own modules and Blueprints under path, for fields that do not survive a save: an actor reference (actor_reference: it saves a path into a level, nothing once the level reloads), an instanced object (instanced_object: the object itself is not saved), a delegate (delegate_field: a note), and no version field to migrate old saves by (no_version_field: a note); transient fields are skipped. files: every slot in Saved/SaveGames read as LoadGameFromSlot reads it: a header that does not read (unreadable_save), no SAVG tag (untagged_save, a note), saved by a newer engine (saved_by_newer_engine, a note), a SaveGame class that no longer exists (save_class_missing), and object or soft references that resolve to nothing now (broken_reference). Read only.',
+    whenToUse: ['Before changing a SaveGame class or shipping an update: will players\' existing saves still load, and does the class save what it means to.'],
+    whenNotToUse: ['Reading one slot\'s values (use list_save_games with slotName).', 'Changing a slot (use edit_save_game).'],
+    inputProps: {
+      path: { type: 'string', description: 'Content folder of the SaveGame Blueprints classes reads (default /Game); the project\'s C++ SaveGame classes are read too.' },
+      checks: { type: 'array', items: { type: 'string', enum: ['classes', 'files'] }, description: 'Which checks (default both). Another name is INVALID_ARGUMENT.' },
+    },
+    required: [],
+    outputProps: {
+      verdict: { type: 'string', description: 'issues when a finding is a defect, else clean.' },
+      findings: { type: 'array', description: 'Findings: {check, kind, defect, subject, detail}.', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } },
+      defects: { type: 'number', description: 'Findings that are defects (the rest are notes).' },
+      classes: { type: 'array', items: { type: 'string' }, description: 'The SaveGame classes checked.' },
+      files: { type: 'array', description: 'Each slot read: {slot, class, engine, brokenReferences}.', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } },
+    },
+    effect: 'read',
+    exampleInput: { action: 'audit_save_games' },
+    exampleOutput: { success: true, message: '1 defect(s) and 1 note(s) over 1 SaveGame class(es) and 2 save file(s).', verdict: 'issues', defects: 1 },
+  }),
+  buildCoreRecord({
+    parentTool: PT,
     action: 'spawn_category',
     domain: 'logs',
     family: 'logs',
@@ -481,7 +642,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     exampleInput: { action: 'spawn_category', categoryName: 'AI', enabled: true },
   }),
   // execute_python XOR contract: the native handler
-  // (plugins/EngineWire/.../Private/Domains/SystemControl/McpSystemPython.cpp)
+  // (plugins/EngineWire/.../Private/Domains/SystemControl/Python/McpSystemPython.cpp)
   // rejects supplying BOTH code and file ("Provide either 'code' or 'file', not both").
   // The schema keyword is at-least-one, the handler is XOR, so a both-supplied
   // request passes gateway validation and fails at the handler with INVALID_ARGUMENT.
@@ -490,13 +651,24 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     action: 'execute_python',
     domain: 'python',
     family: 'python',
-    topics: ['python', 'run python', 'python script', 'execute script', 'py code'],
-    summary: 'Run Python in the editor: inline code (1 MB at most) or a .py file inside the project (a path outside it, or reached through a symlink, is SECURITY_VIOLATION). Needs the Python Editor Script Plugin (PYTHON_NOT_AVAILABLE otherwise) and an explicit consent grant; dialogs answer their default. The reply gives what the script printed (output) and, when it raised, the traceback (error).',
-    whenToUse: ['Editor-side Python automation must run inline or from a script file.'],
-    whenNotToUse: ['Untrusted code without review; runs arbitrary editor-side code.'],
+    topics: ['python', 'run python', 'python script', 'py code', 'editor python'],
+    // The capabilities do the editor's work with what Python cannot give a caller: a receipt naming each actor and
+    // asset changed, one undo step, placement and data checks, expectations and the ledger. Python is for what no
+    // capability does yet, and each run says which capabilities cover the calls it made.
+    summary: 'Run Python in the editor, for what no capability does: inline code (1 MB at most) or a .py file inside the project (a path outside it, or reached through a symlink, is SECURITY_VIOLATION). Needs the Python Editor Script Plugin (PYTHON_NOT_AVAILABLE otherwise) and an explicit consent grant; dialogs answer their default. The reply gives what the script printed (output), the traceback when it raised (error), and coveredBy: the capabilities that do what each of its editor calls did, which answer with receipts, undo and checks a script does not get.',
+    whenToUse: [
+      'No capability does the editor work (search found none that fits): the run is kept as a capability gap (list_capability_gaps) so one can be built.',
+    ],
+    whenNotToUse: [
+      'Placing, moving, labelling, parenting or deleting actors, including a whole structure of many parts: use control_actor spawn_batch (attachTo, repeat), set_transform, attach (childActors), delete.',
+      'Many capability calls in a row, loops or branches over their results: use run_script, whose steps are capabilities with their own receipts.',
+      'Reading the level or assets (actor lists, bounds, properties, mesh sizes): use the inspect and find capabilities.',
+      'Untrusted code without review; runs arbitrary editor-side code.',
+    ],
     inputProps: {
       code: { type: 'string', description: 'Python code to execute inline (1 MB max).', maxLength: 1048576 },
       file: { type: 'string', description: 'Path to a .py file to execute.', maxLength: 4096 },
+      purpose: { type: 'string', maxLength: 500, description: 'What the script does, in plain words (build three rooms of floor tiles; read every mesh\'s bounds). Kept with the run in the capability gaps, where it says what a missing capability should do.' },
     },
     // The handler already returns stdout and the interpreter traceback, but the
     // default {success, message} output schema is closed, so both were stripped
@@ -508,6 +680,8 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       error: { type: 'string', description: 'Captured stderr and the interpreter traceback when the script raises.' },
       executionId: { type: 'string', description: 'Correlates the run with the temp wrapper under Saved/Temp/MCP_Python.' },
       codeSha256: { type: 'string', description: 'SHA-256 of the executed code, as logged.' },
+      coveredBy: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'For each editor call the script makes (unreal.X.method), the capability that does the same work, as {call, capability, does}; a call no capability matched is listed in uncovered and kept as a capability gap.' },
+      uncovered: { type: 'array', items: { type: 'string' }, description: 'The script\'s editor calls no capability matched.' },
     },
     required: [],
     requiredOneOf: ['code', 'file'],
@@ -524,12 +698,41 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     dispatchAction: 'system_control',
     exampleInput: { action: 'execute_python', code: 'print("hello")' },
   }),
+  // Each execute_python run is kept with the editor calls no capability covers, so what pushes callers to Python is
+  // known and can be built as a capability.
+  buildCoreRecord({
+    parentTool: PT,
+    action: 'list_capability_gaps',
+    domain: 'python',
+    family: 'python',
+    topics: ['capability gaps', 'what python was used for', 'missing capabilities', 'python runs'],
+    summary: 'The capability gaps Python runs showed: every execute_python run is kept with its purpose, the editor calls no capability covers (uncovered, most frequent first, with the purposes they served) and the capabilities that do what a script did instead (passedBy), read back from Saved/EngineWire/CapabilityGaps.jsonl.',
+    whenToUse: ['What Python is used for in this project must be known: which editor work has no capability yet, and which capabilities scripts passed by.'],
+    whenNotToUse: ['The receipts of capability calls must be read (use read_ledger).'],
+    inputProps: {
+      recent: { type: 'integer', minimum: 0, maximum: 100, description: 'How many of the latest runs to list in full (default 10).' },
+    },
+    outputProps: {
+      runs: { type: 'integer', description: 'Python runs kept.' },
+      runsWithGaps: { type: 'integer', description: 'Runs with an editor call no capability covers.' },
+      uncovered: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'Each uncovered editor call as {call, runs, purposes}, most runs first.' },
+      passedBy: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'Each capability that did what a script did as {capability, runs}, most runs first.' },
+      recent: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'The latest runs as {time, purpose, codeSha256, succeeded, coveredBy, uncovered}.' },
+      logPath: { type: 'string', description: 'The log file.' },
+    },
+    outputRequired: [],
+    effect: 'read',
+    costLatency: 'interactive',
+    costResources: 'low',
+    exampleInput: { action: 'list_capability_gaps', recent: 2 },
+    exampleOutput: { success: true, message: '3 Python run(s), 1 with editor calls no capability covers (1 distinct)', runs: 3, runsWithGaps: 1, uncovered: [{ call: 'get_bounding_box', runs: 1, purposes: ['read every mesh\'s bounds'] }], passedBy: [{ capability: 'control_actor.spawn', runs: 2 }], recent: [], logPath: 'C:/Projects/MyGame/Saved/EngineWire/CapabilityGaps.jsonl' },
+  }),
   buildCoreRecord({
     parentTool: PT,
     action: 'set_project_setting',
     domain: 'project',
     family: 'project',
-    summary: 'Set one setting (section and key): applied to the live settings object and saved where the editor itself saves that class, the project Default<Config>.ini for a project setting, the user Saved config for a per-user one (EditorPerProjectUserSettings). configFile names the file written.',
+    summary: 'Set one setting (section and key): applied to the live settings object and saved where the editor itself saves that class, the project Default<Config>.ini for a project setting, the user Saved config for a per-user one (EditorPerProjectUserSettings). A key no settings object holds (a raw ini section) is written to Default<Config>.ini and set in the running editor\'s config (appliedToLiveConfig), so engine code reading it sees it without a restart. configFile names the file written.',
     topics: ['set start level', 'change default map', 'startup map', 'change project settings', 'change the game name', 'make the main menu the first level'],
     whenToUse: [
       'A single project setting value must be written.',

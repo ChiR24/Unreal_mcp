@@ -1,0 +1,63 @@
+// audit_world_partition (T005, McpWorldPartitionAudit.h): a World Partition level's streaming grids judged. Where the
+// spatial hash places each actor (its grid level and cell) and what a viewer's loading range touches (the cells loaded
+// at worst, their area against the range's disk, the time a cell has to stream) are measured in C++ and enter as
+// facts; the counts and every judgment are rules. Grid names compare case aside, as Unreal's do.
+
+.functor lower(s: symbol): symbol
+
+.decl grid(g: number)
+.decl placed(a: number, g: number, level: number, x: number, y: number) // a spatially loaded actor on grid g
+.decl hlod(a: number, relevant: number, layer: number)
+.decl stray(a: number, name: symbol)                                    // spatial, on a grid the level does not have
+.decl not_spatial(a: number)
+.decl measured(g: number, loaded_cells: number, area_ratio: float, seconds_to_reach: float)
+.decl setting(name: symbol, value: float) // hotspot_factor, hotspot_min, max_always_loaded, stream_seconds, hlod_actors
+
+.decl actors(g: number, n: number)
+.decl cell(g: number, x: number, y: number, n: number, first: number) // a first-level cell: its actors, the first placed
+.decl occupied(g: number, n: number)
+.decl first_actors(g: number, n: number)
+.decl max_cell(g: number, n: number)
+.decl hot(g: number, x: number, y: number)
+.decl mean(g: number, v: float)
+.decl promoted(g: number, n: number)
+.decl hlod_relevant(g: number, n: number)
+.decl without_hlod(g: number, n: number)
+.decl always_loaded(n: number)
+.decl unknown(first: number, n: number) // a missing grid, by its first actor: the actors naming it
+.decl issue(section: number, i: number, rank: number, kind: symbol)
+.output actors, occupied, max_cell, hot, mean, promoted, hlod_relevant, without_hlod, always_loaded, unknown, issue
+
+actors(g, n) :- grid(g), n = count : { placed(_, g, _, _, _) }.
+cell(g, x, y, n, f) :- placed(_, g, 0, x, y), n = count : { placed(_, g, 0, x, y) }, f = min a : { placed(a, g, 0, x, y) }.
+occupied(g, n) :- grid(g), n = count : { cell(g, _, _, _, _) }.
+first_actors(g, n) :- grid(g), n = count : { placed(_, g, 0, _, _) }.
+max_cell(g, m) :- grid(g), occupied(g, o), o > 0, m = max n : { cell(g, _, _, n, _) }.
+// The fullest cell; of several, the one placed first.
+hot(g, x, y) :- max_cell(g, m), cell(g, x, y, m, f), f = min f2 : { cell(g, _, _, m, f2) }.
+mean(g, to_float(s) / to_float(o)) :- occupied(g, o), o > 0, first_actors(g, s).
+mean(g, 0.0) :- occupied(g, 0).
+promoted(g, n) :- grid(g), n = count : { placed(_, g, l, _, _), l > 0 }.
+hlod_relevant(g, n) :- grid(g), n = count : { placed(a, g, _, _, _), hlod(a, 1, _) }.
+without_hlod(g, n) :- grid(g), n = count : { placed(a, g, _, _, _), hlod(a, 1, 0) }.
+always_loaded(n) :- n = count : { not_spatial(_) }.
+.decl stray_key(a: number, key: symbol)
+stray_key(a, @lower(name)) :- stray(a, name).
+unknown(f, n) :- stray_key(_, k), f = min a : { stray_key(a, k) }, n = count : { stray_key(_, k) }.
+
+// Per grid that holds actors, in the order the audit lists them.
+.decl judged(g: number)
+judged(g) :- actors(g, n), n > 0.
+issue(0, g, 0, "cell_hotspot") :- judged(g), max_cell(g, m), mean(g, v), setting("hotspot_min", lo), setting("hotspot_factor", f),
+                                  m >= lo, m > f * v.
+issue(0, g, 1, "coarse_cells") :- judged(g), measured(g, _, r, _), r > 4.0.
+issue(0, g, 2, "fine_cells") :- judged(g), measured(g, c, _, _), c > 400.
+issue(0, g, 3, "promoted_actors") :- judged(g), promoted(g, n), n > 0.
+issue(0, g, 4, "grid_without_hlod") :- judged(g), hlod_relevant(g, n), n > 0, without_hlod(g, n).
+issue(0, g, 4, "actors_without_hlod") :- judged(g), hlod_relevant(g, n), without_hlod(g, w), w > 0, w != n.
+issue(0, g, 5, "outruns_streaming") :- judged(g), measured(g, _, _, t), setting("stream_seconds", s), s > 0.0, t > 0.0, t < s.
+issue(1, f, 0, "unknown_grid") :- unknown(f, _).
+.decl layered()
+layered() :- placed(a, _, _, _, _), hlod(a, 1, 1).
+issue(2, 0, 0, "hlod_not_built") :- layered(), setting("hlod_actors", 0.0).
+issue(3, 0, 0, "always_loaded") :- always_loaded(n), setting("max_always_loaded", m), n > m.

@@ -1,3 +1,4 @@
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Domains/Geometry/McpGeometryHandlers.h"
 
 #if MCP_HAS_FULL_GEOMETRY_SCRIPT
@@ -69,7 +70,7 @@ int32 DeformVertices(UDynamicMesh* Mesh, TFunctionRef<FVector(const FVector&)> M
 
 void RecomputeMeshNormals(UDynamicMesh* Mesh, const FGeometryScriptCalculateNormalsOptions& Options)
 {
-#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 3
+#if MCP_RECOMPUTE_NORMALS_TAKES_DEFER_NOTIFICATIONS
     UGeometryScriptLibrary_MeshNormalsFunctions::RecomputeNormals(Mesh, Options, false, nullptr);
 #else
     UGeometryScriptLibrary_MeshNormalsFunctions::RecomputeNormals(Mesh, Options, nullptr);

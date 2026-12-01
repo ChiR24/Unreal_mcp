@@ -17,7 +17,7 @@ export const MANAGE_INVENTORY_FOLDS: readonly FoldSpec[] = [
   {
     primary: 'configure_loot', selector: 'setting',
     summary: 'Edit a loot table made by create_inventory_asset, chosen by setting. add_entry adds itemPath (an existing item) with lootWeight (default 1) and a quantity range (default 1 to 1) as LootEntry_<n>, returning n as entryIndex. remove_entry drops the entry with that entryIndex, or every entry for itemPath (removedCount; no match is NOT_FOUND). quality_tiers replaces the tiers with tiers ({name, dropWeight}) or the five defaults. Data only: the game reads the table, and nothing rolls loot by itself. Saved unless save is false (saved).',
-    topics: ['loot entry', 'loot quality', 'loot drop rate'],
+    topics: ['loot entry', 'loot quality', 'loot drop rate', 'add an item to a loot table'],
     members: { add_entry: 'add_loot_entry', remove_entry: 'remove_loot_entry', quality_tiers: 'set_loot_quality_tiers' },
   },
   {

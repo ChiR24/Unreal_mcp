@@ -54,6 +54,8 @@ bool HandleReadCsvProfile(const FPerformanceActionContext& Context);
 bool HandleRenderingSettingsAction(const FPerformanceActionContext& Context);
 bool HandleActorMergeAction(const FPerformanceActionContext& Context);
 bool HandleAdvancedOptimizationAction(const FPerformanceActionContext& Context);
+// optimize_shaders: recompiles, then answers once the shader compile queue has drained (McpPerfShaderCompile.cpp).
+bool HandleOptimizeShaders(const FPerformanceActionContext& Context);
 void CollectMergeComponents(
     const TArray<AActor*>& ActorsToMerge,
     TArray<UPrimitiveComponent*>& ComponentsToMerge);

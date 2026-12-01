@@ -1,5 +1,50 @@
 #include "Domains/ControlActor/McpActorSupport.h"
+#include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Foundation/McpScopedEditorTransaction.h"
+
+namespace {
+constexpr int32 MaxAttachChildren = 1000;
+}
+
+// childActors: many children onto one parent in one call and one undo step (a street's houses under Buildings, a
+// room's tiles under the room), each through the single attach below, so each behaves as one attach does.
+static bool AttachMany(UEngineWireSubsystem &Self, const FString &RequestId, const TSharedPtr<FJsonObject> &Payload,
+                       const TArray<TSharedPtr<FJsonValue>> &Children, TSharedPtr<FMcpBridgeWebSocket> Socket,
+                       TFunctionRef<void(const FString &, const TSharedPtr<FJsonObject> &)> AttachOne) {
+  FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Attach Actors")), EMcpMutationDurability::EditorStateOnly,
+                                          {});
+  TArray<FString> Attached;
+  TArray<TSharedPtr<FJsonValue>> Failed;
+  for (int32 Index = 0; Index < Children.Num(); ++Index) {
+    const FString Child = Children[Index].IsValid() ? Children[Index]->AsString() : FString();
+    TSharedPtr<FJsonObject> One = MakeShared<FJsonObject>();
+    One->Values = Payload->Values;
+    One->RemoveField(TEXT("childActors"));
+    One->SetStringField(TEXT("childActor"), Child);
+    const FString OneId = FString::Printf(TEXT("%s#attach%d"), *RequestId, Index);
+    const FMcpCapturedResponse Reply = McpCaptureResponse(OneId, [&] { AttachOne(OneId, One); });
+    if (Reply.bSuccess) {
+      Attached.Add(Child);
+      continue;
+    }
+    TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
+    Row->SetStringField(TEXT("childActor"), Child);
+    Row->SetStringField(TEXT("errorCode"), Reply.ErrorCode);
+    Row->SetStringField(TEXT("error"), Reply.Message);
+    Failed.Add(MakeShared<FJsonValueObject>(Row));
+  }
+  TSharedPtr<FJsonObject> Data = McpHandlerUtils::CreateResultObject();
+  Data->SetStringField(TEXT("parent"), Payload->GetStringField(TEXT("parentActor")));
+  Data->SetArrayField(TEXT("attachedActors"), McpHandlerUtils::ToJsonStringArray(Attached));
+  Data->SetArrayField(TEXT("failed"), Failed);
+  Data->SetArrayField(TEXT("affectedActors"), McpHandlerUtils::ToJsonStringArray(Attached));
+  Transaction.DescribeInto(Data);
+  const FString Message = FString::Printf(TEXT("Attached %d of %d actor(s) to %s"), Attached.Num(), Children.Num(),
+                                          *Payload->GetStringField(TEXT("parentActor")));
+  Self.SendAutomationResponse(Socket, RequestId, Failed.Num() == 0, Message, Data,
+                              Failed.Num() == 0 ? FString() : FString(TEXT("ATTACH_INCOMPLETE")));
+  return true;
+}
 
 bool UEngineWireSubsystem::HandleControlActorAttach(
     const FString &RequestId, const TSharedPtr<FJsonObject> &Payload,
@@ -8,9 +53,28 @@ bool UEngineWireSubsystem::HandleControlActorAttach(
   Payload->TryGetStringField(TEXT("childActor"), ChildName);
   FString ParentName;
   Payload->TryGetStringField(TEXT("parentActor"), ParentName);
+  const TArray<TSharedPtr<FJsonValue>> *Children = nullptr;
+  const bool bMany = Payload->TryGetArrayField(TEXT("childActors"), Children);
+  if (bMany && !ChildName.IsEmpty()) {
+    SendStandardErrorResponse(this, Socket, RequestId, TEXT("INVALID_ARGUMENT"),
+                              TEXT("Send childActor or childActors, not both"), nullptr);
+    return true;
+  }
+  if (bMany && (Children->Num() == 0 || Children->Num() > MaxAttachChildren || ParentName.IsEmpty())) {
+    SendStandardErrorResponse(this, Socket, RequestId, TEXT("INVALID_ARGUMENT"),
+                              FString::Printf(TEXT("childActors takes 1-%d names, with parentActor"), MaxAttachChildren),
+                              nullptr);
+    return true;
+  }
+  if (bMany) {
+    return AttachMany(*this, RequestId, Payload, *Children, Socket,
+                      [this, &Socket](const FString &OneId, const TSharedPtr<FJsonObject> &One) {
+                        HandleControlActorAttach(OneId, One, Socket);
+                      });
+  }
   if (ChildName.IsEmpty() || ParentName.IsEmpty()) {
     SendStandardErrorResponse(this, Socket, RequestId, TEXT("INVALID_ARGUMENT"),
-                              TEXT("childActor and parentActor required"), nullptr);
+                              TEXT("childActor (or childActors) and parentActor required"), nullptr);
     return true;
   }
 
@@ -18,7 +82,7 @@ bool UEngineWireSubsystem::HandleControlActorAttach(
   AActor *Parent = FindActorByName(ParentName);
   if (!Child || !Parent) {
     SendStandardErrorResponse(this, Socket, RequestId, TEXT("ACTOR_NOT_FOUND"),
-                              TEXT("Child or parent actor not found"), nullptr);
+                              FString::Printf(TEXT("No actor named %s"), Child ? *ParentName : *ChildName), nullptr);
     return true;
   }
 

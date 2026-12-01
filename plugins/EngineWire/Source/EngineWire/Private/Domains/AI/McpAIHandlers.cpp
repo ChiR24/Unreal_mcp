@@ -1,5 +1,7 @@
 #include "Domains/AI/McpAIContext.h"
 #include "Core/Routing/McpConsolidatedActionRouting.h"
+#include "Domains/AI/LockKey/McpLevelLocks.h"
+#include "Domains/AI/Quests/McpQuestHandler.h"
 #include "Domains/AI/Reach/McpReach.h"
 
 DEFINE_LOG_CATEGORY(LogMcpAIHandlers);
@@ -59,6 +61,7 @@ bool UEngineWireSubsystem::HandleManageAIAction(
         {TEXT("add_state_tree_transition"),      &McpAIHandlers::HandleAddStateTreeTransition},
         {TEXT("configure_state_tree_task"),      &McpAIHandlers::HandleConfigureStateTreeTask},
         {TEXT("add_state_tree_node"),            &McpAIHandlers::HandleAddStateTreeNode},
+        {TEXT("verify_state_tree"),              &McpAIHandlers::HandleVerifyStateTree},
         {TEXT("create_smart_object_definition"), &McpAIHandlers::HandleCreateSmartObjectDefinition},
         {TEXT("add_smart_object_slot"),          &McpAIHandlers::HandleAddSmartObjectSlot},
         {TEXT("configure_slot_behavior"),        &McpAIHandlers::HandleConfigureSmartObjectSlotBehavior},
@@ -69,6 +72,8 @@ bool UEngineWireSubsystem::HandleManageAIAction(
         {TEXT("get_ai_info"),                    &McpAIHandlers::HandleGetAIInfo},
         {TEXT("get_live_ai_state"),              &McpAIHandlers::HandleGetLiveAIState},
         {TEXT("prove_reachable"),                &McpReach::HandleProveReachable},
+        {TEXT("verify_lock_and_key"),            &McpLevelLocks::HandleVerifyLockAndKey},
+        {TEXT("verify_quests"),                  &McpQuests::HandleVerifyQuests},
         {TEXT("set_ai_perception"),              &McpAIHandlers::HandleSetAIPerception},
         {TEXT("create_nav_modifier"),            &McpAIHandlers::HandleCreateNavModifier},
         {TEXT("set_ai_movement"),                &McpAIHandlers::HandleSetAIMovement},

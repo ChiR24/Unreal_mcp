@@ -1,4 +1,5 @@
 #include "Domains/Property/McpPropActorAccess.h"
+#include "Domains/Property/McpPropWriteDiff.h"
 
 #include "Core/Compatibility/McpVersionCompatibility.h"
 
@@ -27,11 +28,12 @@ namespace McpPropertyActorAccess
 {
 namespace
 {
-// The reply every actor shortcut sends: the property, the value that landed,
-// and saved:false - a level actor reaches disk only with its level.
+// The reply every actor shortcut sends: the property, the value that landed, the diff from the one it replaced
+// (McpPropertyDiff::AddWriteDiff), and saved:false - a level actor reaches disk only with its level.
 bool SendActorWrite(UEngineWireSubsystem& Subsystem, const FString& RequestId,
                     TSharedPtr<FMcpBridgeWebSocket> Socket, const FString& PropertyName, AActor* Actor,
-                    const TSharedPtr<FJsonValue>& Value, const TCHAR* Message)
+                    const TSharedPtr<FJsonValue>& Value, const TSharedPtr<FJsonValue>& Before, bool bChanged,
+                    const TCHAR* Message)
 {
     TSharedPtr<FJsonObject> ResultPayload = McpHandlerUtils::CreateResultObject();
     ResultPayload->SetStringField(TEXT("propertyName"), PropertyName);
@@ -41,6 +43,7 @@ bool SendActorWrite(UEngineWireSubsystem& Subsystem, const FString& RequestId,
         ? TEXT("a running-game actor has nothing to save; the change lasts until PIE stops")
         : TEXT("level content is saved with its level"));
     ResultPayload->SetField(TEXT("value"), Value);
+    McpPropertyDiff::AddWriteDiff(*ResultPayload, Before, bChanged);
     McpHandlerUtils::AddVerification(ResultPayload, Actor);
     Subsystem.SendAutomationResponse(Socket, RequestId, true, Message, ResultPayload);
     return true;
@@ -95,35 +98,44 @@ bool TryHandleSetActorProperty(
     if (PropertyName.Equals(TEXT("ActorLocation"), ESearchCase::IgnoreCase))
     {
         const FVector NewLoc = ReadJsonVector(ValueField, FVector::ZeroVector);
+        const FVector OldLoc = Actor->GetActorLocation();
 
         Actor->SetActorLocation(NewLoc);
         McpFinishEditorMove(Actor);
 
         return SendActorWrite(Subsystem, RequestId, RequestingSocket, PropertyName, Actor,
-                              MakeShared<FJsonValueObject>(McpHandlerUtils::VectorToJson(NewLoc)), TEXT("Actor location updated."));
+                              MakeShared<FJsonValueObject>(McpHandlerUtils::VectorToJson(NewLoc)),
+                              MakeShared<FJsonValueObject>(McpHandlerUtils::VectorToJson(OldLoc)), !OldLoc.Equals(NewLoc),
+                              TEXT("Actor location updated."));
     }
 
     if (PropertyName.Equals(TEXT("ActorRotation"), ESearchCase::IgnoreCase))
     {
         const FRotator NewRot = ReadJsonRotator(ValueField, FRotator::ZeroRotator);
+        const FRotator OldRot = Actor->GetActorRotation();
 
         Actor->SetActorRotation(NewRot);
         McpFinishEditorMove(Actor);
 
         return SendActorWrite(Subsystem, RequestId, RequestingSocket, PropertyName, Actor,
-                              MakeShared<FJsonValueObject>(McpHandlerUtils::RotatorToJson(NewRot)), TEXT("Actor rotation updated."));
+                              MakeShared<FJsonValueObject>(McpHandlerUtils::RotatorToJson(NewRot)),
+                              MakeShared<FJsonValueObject>(McpHandlerUtils::RotatorToJson(OldRot)), !OldRot.Equals(NewRot),
+                              TEXT("Actor rotation updated."));
     }
 
     if (PropertyName.Equals(TEXT("ActorScale"), ESearchCase::IgnoreCase) ||
         PropertyName.Equals(TEXT("ActorScale3D"), ESearchCase::IgnoreCase))
     {
         const FVector NewScale = ReadJsonVector(ValueField, FVector::OneVector);
+        const FVector OldScale = Actor->GetActorScale3D();
 
         Actor->SetActorScale3D(NewScale);
         McpFinishEditorMove(Actor);
 
         return SendActorWrite(Subsystem, RequestId, RequestingSocket, PropertyName, Actor,
-                              MakeShared<FJsonValueObject>(McpHandlerUtils::VectorToJson(NewScale)), TEXT("Actor scale updated."));
+                              MakeShared<FJsonValueObject>(McpHandlerUtils::VectorToJson(NewScale)),
+                              MakeShared<FJsonValueObject>(McpHandlerUtils::VectorToJson(OldScale)), !OldScale.Equals(NewScale),
+                              TEXT("Actor scale updated."));
     }
 
     if (!bIsClassDefaultObject && PropertyName.Equals(TEXT("bHidden"), ESearchCase::IgnoreCase))
@@ -141,10 +153,12 @@ bool TryHandleSetActorProperty(
         // As the transform shortcuts: one undo step, and the change watch sees the actor change.
         const FMcpScopedEditorTransaction HideStep(FText::FromString(TEXT("Set Actor Hidden")), EMcpMutationDurability::EditorStateOnly,
                                                   TArray<UObject*>{Actor});
+        const bool bWasHidden = Actor->IsHidden();
         Actor->SetActorHiddenInGame(bHidden);
 
         return SendActorWrite(Subsystem, RequestId, RequestingSocket, PropertyName, Actor,
-                              MakeShared<FJsonValueBoolean>(bHidden), TEXT("Actor visibility updated."));
+                              MakeShared<FJsonValueBoolean>(bHidden),
+                              MakeShared<FJsonValueBoolean>(bWasHidden), bWasHidden != bHidden, TEXT("Actor visibility updated."));
     }
 
     return false;

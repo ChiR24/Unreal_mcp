@@ -9,6 +9,7 @@
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/UserInterfaceSettings.h"
 #include "ImageUtils.h"
+#include "Misc/App.h"
 #include "Misc/Base64.h"
 #include "RenderingThread.h"
 #include "Slate/WidgetRenderer.h"
@@ -53,13 +54,25 @@ bool McpDrawWidget(UWidgetBlueprint* WidgetBP, FIntPoint Size, TArray<FColor>& O
             }
         });
     }
+    const float Scale = GetDefault<UUserInterfaceSettings>()->GetDPIScaleBasedOnSize(Size);
+    if (!FApp::CanEverRender())
+    {
+        // An editor that does not render (-nullrhi) draws nothing, and the widget renderer never lays the widget out
+        // either: a Slate prepass (twice, as the drawing does) still gives the layout's desired sizes to Inspect, so
+        // a caller that needs only the layout (a diegetic panel's size) is answered; the pixels are not.
+        Slate->SlatePrepass(Scale);
+        Slate->SlatePrepass(Scale);
+        Inspect(*Widget, Scale);
+        Widget->MarkAsGarbage();
+        OutError = TEXT("This editor does not render (-nullrhi): the widget was laid out but not drawn.");
+        return false;
+    }
     UTextureRenderTarget2D* Target = NewObject<UTextureRenderTarget2D>();
     Target->ClearColor = FLinearColor::Transparent;
     Target->SRGB = true;
     Target->InitCustomFormat(Size.X, Size.Y, PF_B8G8R8A8, false);
     Target->UpdateResourceImmediate(true);
     FWidgetRenderer* Renderer = new FWidgetRenderer(false);
-    const float Scale = GetDefault<UUserInterfaceSettings>()->GetDPIScaleBasedOnSize(Size);
     // Twice: a wrapping text sizes itself from the width its first arrangement gave it, as in the game's second frame.
     Renderer->DrawWidget(Target, Slate, Scale, FVector2D(Size.X, Size.Y), 0.f);
     Renderer->DrawWidget(Target, Slate, Scale, FVector2D(Size.X, Size.Y), 0.f);
@@ -115,6 +128,12 @@ bool HandleWidgetAuthoringPreview(
         return true;
     }
     const FIntPoint Size = Sizes[0];
+    // The preview is the drawn picture, which an editor started with -nullrhi never draws.
+    if (!FApp::CanEverRender())
+    {
+        Subsystem.SendAutomationError(RequestingSocket, RequestId, TEXT("This editor does not render (-nullrhi): preview_widget draws the widget into a picture. Run it in an editor that renders."), TEXT("NO_RENDERER"));
+        return true;
+    }
     TArray<FColor> Pixels;
     TArray64<uint8> Png;
     if (!McpDrawWidget(WidgetBP, Size, Pixels, Error, [](UUserWidget&, float) {}))

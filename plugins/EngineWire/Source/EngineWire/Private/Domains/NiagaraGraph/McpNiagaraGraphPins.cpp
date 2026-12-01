@@ -21,7 +21,7 @@ bool TryAutoConnectPins(
         TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
         if (!bAlreadyConnected)
         {
-            SaveNiagaraGraphEdit(System, Payload, Result);
+            McpNiagaraAuthoringHandlers::SaveNiagaraGraphEdit(System, Payload, Result);
         }
         McpHandlerUtils::AddVerification(Result, System);
         Result->SetStringField(TEXT("fromNode"), FromNode->NodeGuid.ToString());
@@ -167,7 +167,7 @@ bool HandleConnectPins(
     }
 
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
-    SaveNiagaraGraphEdit(System, Payload, Result);
+    McpNiagaraAuthoringHandlers::SaveNiagaraGraphEdit(System, Payload, Result);
     McpHandlerUtils::AddVerification(Result, System);
     Result->SetStringField(TEXT("fromNode"), FromNode->NodeGuid.ToString());
     Result->SetStringField(TEXT("fromPin"), FromPin->PinName.ToString());

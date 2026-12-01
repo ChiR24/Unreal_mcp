@@ -1,3 +1,4 @@
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Domains/GAS/McpGASAbilityReflect.h"
 #include "Domains/GAS/McpGASPayloadFields.h"
 #include "Domains/GAS/McpGASRequestContext.h"
@@ -8,6 +9,11 @@
 #include "Engine/Blueprint.h"
 #include "GameplayEffect.h"
 #include "Kismet2/BlueprintEditorUtils.h"
+#if MCP_HAS_GE_GRANTED_TAGS
+#include "GameplayEffectComponents/ImmunityGameplayEffectComponent.h"
+#include "GameplayEffectComponents/TargetTagRequirementsGameplayEffectComponent.h"
+#include "GameplayEffectComponents/TargetTagsGameplayEffectComponent.h"
+#endif
 
 namespace McpGASHandlers
 {
@@ -119,38 +125,74 @@ bool HandleGASEffectsStackingTags(const FGASRequestContext& Context, const FStri
         if (Unresolved.Num() > 0)
         {
             Bridge->SendAutomationError(RequestingSocket, RequestId,
-                FString::Printf(TEXT("Gameplay tag(s) not registered in this project: %s. Register them in the project's GameplayTags settings (e.g. DefaultGameplayTags.ini) first, then retry. Nothing was changed."),
+                FString::Printf(TEXT("Gameplay tag(s) not registered in this project: %s. Register them with manage_gas register_gameplay_tags first, then retry. Nothing was changed."),
                     *FString::Join(Unresolved, TEXT(", "))),
                 TEXT("GAMEPLAY_TAG_NOT_REGISTERED"));
             return true;
         }
 
-        // Each tag array into its container (grantedTags are echoed back as tagsAdded). These GameplayEffect
-        // fields are deprecated (5.5+) in favour of effect components but are still the ones the effect reads.
-        const auto AddTags = [&Payload](const TCHAR* Field, TFunctionRef<void(const FGameplayTag&)> Add)
+        // An instant effect grants nothing (it is never active), and from 5.3 its compile fails on granted tags.
+        const TArray<TSharedPtr<FJsonValue>>* Granted = nullptr;
+        if (Payload->TryGetArrayField(TEXT("grantedTags"), Granted) && Granted && !Granted->IsEmpty()
+            && EffectCDO->DurationPolicy == EGameplayEffectDurationType::Instant)
+        {
+            Bridge->SendAutomationError(RequestingSocket, RequestId, TEXT("The effect is Instant, and an instant effect grants no "
+                "tags (it is never active on the target): make it HasDuration or Infinite with set_effect_duration first. "
+                "Nothing was changed."), TEXT("INSTANT_EFFECT_GRANTS_NO_TAGS"));
+            return true;
+        }
+
+        // Each tag array into where the effect reads it (grantedTags are echoed back as tagsAdded).
+        const auto AddTags = [&Payload](const TCHAR* Field, TFunctionRef<void(const FGameplayTagContainer&)> Add)
         {
             TArray<FString> Added;
+            FGameplayTagContainer Tags;
             const TArray<TSharedPtr<FJsonValue>>* Values = nullptr;
             if (Payload->TryGetArrayField(Field, Values) && Values)
             {
                 for (const TSharedPtr<FJsonValue>& Value : *Values)
                 {
-                    Add(GetOrRequestTag(Value->AsString()));
+                    Tags.AddTag(GetOrRequestTag(Value->AsString()));
                     Added.Add(Value->AsString());
                 }
             }
+            if (!Tags.IsEmpty())
+            {
+                Add(Tags);
+            }
             return Added;
         };
-        PRAGMA_DISABLE_DEPRECATION_WARNINGS
+#if MCP_HAS_GE_GRANTED_TAGS
+        // From 5.3 an effect reads its tags from its components. The old fields are only the upgrade path for effects
+        // saved before, cleared on save, so tags written there were lost. Written as the effect editor writes them.
+        const TArray<FString> TagsAdded = AddTags(TEXT("grantedTags"), [EffectCDO](const FGameplayTagContainer& Tags)
+        {
+            UTargetTagsGameplayEffectComponent& Granted = EffectCDO->FindOrAddComponent<UTargetTagsGameplayEffectComponent>();
+            FInheritedTagContainer Changes = Granted.GetConfiguredTargetTagChanges();
+            for (const FGameplayTag& Tag : Tags) { Changes.AddTag(Tag); }
+            Granted.SetAndApplyTargetTagChanges(Changes);
+        });
+        AddTags(TEXT("applicationRequiredTags"), [EffectCDO](const FGameplayTagContainer& Tags)
+            { EffectCDO->FindOrAddComponent<UTargetTagRequirementsGameplayEffectComponent>().ApplicationTagRequirements.RequireTags.AppendTags(Tags); });
+        AddTags(TEXT("removalTags"), [EffectCDO](const FGameplayTagContainer& Tags)
+            { EffectCDO->FindOrAddComponent<UTargetTagRequirementsGameplayEffectComponent>().RemovalTagRequirements.RequireTags.AppendTags(Tags); });
+        // Immune to effects whose source has all of them, as the old GrantedApplicationImmunityTags.RequireTags meant.
+        AddTags(TEXT("immunityTags"), [EffectCDO](const FGameplayTagContainer& Tags)
+        {
+            FGameplayEffectQuery Query;
+            Query.SourceTagQuery = FGameplayTagQuery::MakeQuery_MatchAllTags(Tags);
+            EffectCDO->FindOrAddComponent<UImmunityGameplayEffectComponent>().ImmunityQueries.Add(MoveTemp(Query));
+        });
+#else
         const TArray<FString> TagsAdded = AddTags(TEXT("grantedTags"),
-            [EffectCDO](const FGameplayTag& Tag) { EffectCDO->InheritableOwnedTagsContainer.AddTag(Tag); });
+            [EffectCDO](const FGameplayTagContainer& Tags) { for (const FGameplayTag& Tag : Tags) { EffectCDO->InheritableOwnedTagsContainer.AddTag(Tag); } });
         AddTags(TEXT("applicationRequiredTags"),
-            [EffectCDO](const FGameplayTag& Tag) { EffectCDO->ApplicationTagRequirements.RequireTags.AddTag(Tag); });
+            [EffectCDO](const FGameplayTagContainer& Tags) { EffectCDO->ApplicationTagRequirements.RequireTags.AppendTags(Tags); });
         AddTags(TEXT("removalTags"),
-            [EffectCDO](const FGameplayTag& Tag) { EffectCDO->RemovalTagRequirements.RequireTags.AddTag(Tag); });
+            [EffectCDO](const FGameplayTagContainer& Tags) { EffectCDO->RemovalTagRequirements.RequireTags.AppendTags(Tags); });
         AddTags(TEXT("immunityTags"),
-            [EffectCDO](const FGameplayTag& Tag) { EffectCDO->GrantedApplicationImmunityTags.RequireTags.AddTag(Tag); });
-        PRAGMA_ENABLE_DEPRECATION_WARNINGS
+            [EffectCDO](const FGameplayTagContainer& Tags) { EffectCDO->GrantedApplicationImmunityTags.RequireTags.AppendTags(Tags); });
+#endif
 
         if (!CommitGASBlueprintEdit(Context, Blueprint, TEXT("Effect tags")))
         {

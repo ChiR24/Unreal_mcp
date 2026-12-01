@@ -1,11 +1,18 @@
 import type { CapabilityRecordSource } from '../../model.js';
 import { utilityRecord, withTopics } from '../utility/utility-record-builders.js';
+import { buildCoreRecord } from '../core/builder.js';
 
 const T = 'manage_networking' as const;
 const ENHANCED = ['EnhancedInput'] as const;
+// The actions folded into configure_input share one availability, and enable_input_mapping works only on the local
+// player of a running Play session: the fold runs outside Play and during it (input assets can be edited while
+// playing, and the native handler refuses enable_input_mapping with PIE_NOT_RUNNING outside Play). Only edit made the
+// gateway refuse every enable_input_mapping call before it reached the editor.
+const CONFIGURE_INPUT: ReadonlySet<string> = new Set(['create_input_action', 'create_input_mapping_context', 'add_mapping', 'map_input_action',
+  'set_input_trigger', 'set_input_modifier', 'enable_input_mapping']);
 const i = (action: string, summary: string, params: readonly string[], required: readonly string[], outputs: readonly string[] = [], outputRequired: readonly string[] = [], enhanced = true, effect: 'read' | 'write' | 'destructive' = 'write'): CapabilityRecordSource => utilityRecord({
   tool: T, action, family: 'input', summary, params, required,
-  outputs, outputRequired, plugins: enhanced ? ENHANCED : [], effect,
+  outputs, outputRequired, plugins: enhanced ? ENHANCED : [], effect, ...(CONFIGURE_INPUT.has(action) ? { states: ['edit', 'pie'] as const } : {}),
   safeToRetry: effect === 'read', dispatchAction: 'manage_input',
 });
 
@@ -29,4 +36,31 @@ export const NETWORKING_INPUT_RECORDS: readonly CapabilityRecordSource[] = [
   withTopics(i('get_input_info', 'Read an input asset: every key mapping of an Input Mapping Context (details.mappings: key, action, triggers, modifiers) or an Input Action\'s value type and consume flag.', ['assetPath'], ['assetPath'],
     ['assetPath', 'assetClass', 'assetName', 'existsAfter', 'type', 'valueType', 'consumeInput', 'mappingCount'],
     ['assetPath', 'assetClass', 'assetName', 'existsAfter'], true, 'read'), ['key bindings', 'input mappings', 'which keys', 'game controls', 'mapping context keys', 'keys bound']),
+  buildCoreRecord({
+    parentTool: T, action: 'audit_input', dispatchAction: 'manage_input', domain: 'networking', family: 'input',
+    summary: 'Sweep Enhanced Input for key conflicts the way the runtime resolves them: the mapping contexts and input actions under path, and the sets of contexts added together (activeSets, else read from each Blueprint\'s Add Mapping Context nodes with their Priority pins; a context added from C++ is not seen). Within a context, one key on two actions fires both (clash), unless a chord or different triggers (tap and hold) split them (trigger_split, a note); a chord whose chord action has no key never fires (broken_chord). Across a set, the higher priority\'s consuming action takes the key from the lower (shadowed), and at equal priority the winner is unspecified (tie). Also input actions no context maps (unmappedActions), two actions of one name (duplicate_name) and contexts with no gamepad key (no_gamepad, a note). Read-only.',
+    topics: ['key conflict', 'input clash', 'same key two actions', 'shadowed input', 'mapping context priority', 'unmapped input action', 'check gamepad support'],
+    whenToUse: ['Key bindings must be checked for two actions on one key, contexts that hide each other\'s keys, or actions no key reaches.'],
+    whenNotToUse: ['One context\'s mappings must be read (use get_input_info) or changed (configure_input).'],
+    inputProps: {
+      path: { type: 'string', description: 'Content folder of the mapping contexts and input actions (default /Game).' },
+      activeSets: {
+        type: 'array', description: 'The sets of contexts the game adds together, each a list of {context (path or name), priority}; given, Blueprints are not read.',
+        items: { type: 'array', items: { type: 'object', additionalProperties: false, properties: { context: { type: 'string' }, priority: { type: 'number' } } } },
+      },
+    },
+    required: [],
+    effect: 'read', costLatency: 'interactive', costResources: 'medium', plugins: ENHANCED,
+    outputProps: {
+      verdict: { type: 'string', description: 'conflicts when a finding is a defect, else clean.' },
+      issues: { type: 'array', description: 'Findings: {kind, defect, key, actions[], contexts[], detail}.', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } },
+      defects: { type: 'number', description: 'Findings that are defects (the rest are notes).' },
+      unmappedActions: { type: 'array', items: { type: 'string' }, description: 'Input actions no context maps.' },
+      contextSets: { type: 'number', description: 'Sets of contexts added together that were judged.' },
+      setSources: { type: 'array', items: { type: 'string' }, description: 'Where each set came from: activeSets or the Blueprint that adds it.' },
+      contexts: { type: 'number', description: 'Mapping contexts read.' }, mappings: { type: 'number', description: 'Mappings read.' },
+    },
+    exampleInput: { action: 'audit_input', path: '/Game/Input' },
+    exampleOutput: { success: true, message: '1 conflict(s) and 0 note(s) over 2 mapping context(s) and 1 set(s) added together.', verdict: 'conflicts', defects: 1 },
+  }),
 ];

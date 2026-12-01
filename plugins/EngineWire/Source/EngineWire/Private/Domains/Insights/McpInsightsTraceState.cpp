@@ -34,7 +34,7 @@ bool HandlePauseSession(
 {
     TSharedPtr<FJsonObject> Result =
         McpHandlerUtils::CreateResultObject();
-#if ENGINE_MAJOR_VERSION > 5 || (ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 5)
+#if MCP_HAS_TRACE_PAUSE
     if (!HasActiveTrace())
     {
         Result->SetStringField(TEXT("status"), TEXT("not_active"));
@@ -73,7 +73,7 @@ bool HandleResumeSession(
 {
     TSharedPtr<FJsonObject> Result =
         McpHandlerUtils::CreateResultObject();
-#if ENGINE_MAJOR_VERSION > 5 || (ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 5)
+#if MCP_HAS_TRACE_PAUSE
     if (!HasActiveTrace())
     {
         Result->SetStringField(TEXT("status"), TEXT("not_active"));

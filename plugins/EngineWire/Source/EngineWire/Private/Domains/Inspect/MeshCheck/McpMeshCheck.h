@@ -6,6 +6,7 @@
 
 class FJsonObject;
 class UObject;
+struct FMeshDescription;
 
 // Whether a mesh's geometry is sound, read from its source triangles: inspect check_mesh reports it, and the import and
 // reimport replies warn with it. Corners at one place (to 0.01 cm) are welded, and each part (faces joined by welded
@@ -36,13 +37,19 @@ struct FReport
 };
 
 /** Corners holds three indices into Positions per triangle, in the order Unreal draws a face's front. */
-FReport Analyze(const TArray<FVector3f>& Positions, const TArray<int32>& Corners);
+ENGINEWIRE_API FReport Analyze(const TArray<FVector3f>& Positions, const TArray<int32>& Corners);
+
+/** A mesh description's triangles, one position per vertex (its polygons as the description triangulated them). */
+ENGINEWIRE_API void ReadDescriptionTriangles(const FMeshDescription& Description, TArray<FVector3f>& OutPositions, TArray<int32>& OutCorners);
 
 /** LOD 0's source triangles: a static mesh's mesh description, or a skeletal mesh's imported model in its reference
  *  pose with one corner per point of the source (render vertices split at UV seams are joined again). False for any
  *  other object, for one without source geometry, and for one of more than MaxTriangles. */
-bool ReadSourceTriangles(const UObject* Mesh, TArray<FVector3f>& OutPositions, TArray<int32>& OutCorners,
+ENGINEWIRE_API bool ReadSourceTriangles(const UObject* Mesh, TArray<FVector3f>& OutPositions, TArray<int32>& OutCorners,
                          int32 MaxTriangles = MAX_int32);
+
+/** The report as JSON, as check_mesh answers it. */
+ENGINEWIRE_API TSharedPtr<FJsonObject> ToJson(const FReport& Report);
 
 /** Appends to Result's warnings one line per static or skeletal mesh among Assets that has inside-out parts. */
 void AppendInsideOutWarnings(const TArray<UObject*>& Assets, const TSharedPtr<FJsonObject>& Result);

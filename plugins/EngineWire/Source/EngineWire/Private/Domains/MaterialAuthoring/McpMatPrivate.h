@@ -204,6 +204,13 @@ bool ApplyMaterialParameterList(UEngineWireSubsystem* Bridge, const FString& Req
 // own manage_material_authoring entry) with its reply captured, then compiles and saves once.
 bool HandleBuildMaterialGraph(UEngineWireSubsystem* Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket, TFunctionRef<void(const FString&, const TSharedPtr<FJsonObject>&)> RunStep);
 bool HandleSetTwoSided(UEngineWireSubsystem* Bridge, const FString& RequestId, const FString& SubAction, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
+bool HandleSetMaterialUsage(UEngineWireSubsystem* Bridge, const FString& RequestId, const FString& SubAction, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
+// The material or material instance at assetPath that a property setter edits; refuses (and answers) a missing one,
+// a material function and engine content, returning null.
+UMaterialInterface* LoadPropertyTarget(UEngineWireSubsystem* Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
+                                       TSharedPtr<FMcpBridgeWebSocket> Socket, FString& OutPath);
+// Recompile, save unless save is false, and start the reply with saved and instanceOverride.
+TSharedPtr<FJsonObject> FinishPropertyEdit(const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, UMaterialInterface* Target);
 }
 
 // The caller's path through SanitizeProjectRelativePath, in place; false after refusing it (McpPathRefusalMessage

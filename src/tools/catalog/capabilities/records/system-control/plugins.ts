@@ -112,7 +112,7 @@ export const PLUGIN_RECORDS: readonly CapabilityRecordSource[] = [
     domain: 'project',
     family: 'plugin',
     topics: ['new plugin', 'make a plugin', 'content plugin', 'content only plugin', 'modular content', 'new game feature plugin'],
-    summary: 'Make a content-only plugin in this project\'s Plugins folder (the Plugins browser\'s Content Only template: a descriptor, a Content folder and the template icon), mount it and enable it in the project at once, so assets can go under its mountedContentPath (/Name/) straight away. template game_feature makes a game feature plugin instead (the Game Feature (Content Only) template): under Plugins/GameFeatures, loaded by the Game Features subsystem rather than at startup, with its GameFeatureData asset made and saved (gameFeatureData), and activated at once (list_game_features shows when it gets there); it needs the GameFeatures plugin (GAME_FEATURES_DISABLED; GAME_FEATURES_UNAVAILABLE in a build of EngineWire without its game features module, such as the Fab one; ENGINE_VERSION_UNSUPPORTED on UE 5.0). A plugin with code is not made (it needs a build). A name taken by any installed plugin, or by a folder, is PLUGIN_EXISTS; a name that is no valid identifier is INVALID_ARGUMENT; nothing is created then.',
+    summary: 'Make a content-only plugin in this project\'s Plugins folder (the Plugins browser\'s Content Only template: a descriptor, a Content folder and the template icon), mount it and enable it in the project at once, so assets can go under its mountedContentPath (/Name/) straight away. template game_feature makes a game feature plugin instead (the Game Feature (Content Only) template): under Plugins/GameFeatures, loaded by the Game Features subsystem rather than at startup, with its GameFeatureData asset made and saved (gameFeatureData), and activated at once (list_game_features shows when it gets there); it needs the GameFeatures plugin (GAME_FEATURES_DISABLED; GAME_FEATURES_UNAVAILABLE where its EngineWireGameFeatures bridge plugin is not installed, as from Fab; ENGINE_VERSION_UNSUPPORTED on UE 5.0). A plugin with code is not made (it needs a build). A name taken by any installed plugin, or by a folder, is PLUGIN_EXISTS; a name that is no valid identifier is INVALID_ARGUMENT; nothing is created then.',
     whenToUse: [
       'Content should live in its own plugin (to share between projects, to ship separately, or to keep a feature\'s assets apart).',
     ],
@@ -174,10 +174,11 @@ export const PLUGIN_RECORDS: readonly CapabilityRecordSource[] = [
     action: 'enable_plugin',
     domain: 'project',
     family: 'plugin',
-    summary: 'Enable a plugin for this project by writing it into the .uproject, or limit it to some build targets (targets ["Editor"] keeps an editor-only plugin out of a packaged game). A plugin on only because another plugin needs it is written into the project file. A plugin the editor has not loaded yet needs a restart, so the response reports restartRequired.',
+    summary: 'Enable a plugin for this project by writing it into the .uproject, or limit it to some build targets (targets ["Editor"] keeps an editor-only plugin out of a packaged game). A plugin on only because another plugin needs it is written into the project file. A plugin the editor has not loaded yet needs a restart, so the response reports restartRequired. A plugin already on whose project file reference lacks its platforms (the editor\'s "Project file is out of date" prompt at every start) has that reference brought up to date (referenceUpdated). EngineWire\'s bridge plugin for it (EngineWireDMX for DMXEngine, EngineWireLiveLink, EngineWireNDisplay, EngineWireMutable, EngineWireGroom for HairStrands, EngineWireFlesh for ChaosFlesh, EngineWireChaosCache for ChaosCaching, EngineWireCloth for ChaosClothAsset, EngineWireGameFeatures, EngineWirePlanarCut, EngineWireZoneGraph for ZoneGraph, EngineWireUSD for USDCore, EngineWireUSDStage for USDImporter, EngineWireEpicMcp for ModelContextProtocol), which runs the actions that link it, is enabled with it (bridgePlugins).',
     whenToUse: [
       'Migrated content depends on a plugin that is installed but disabled (for example ChaosVehicles for the advanced vehicle template).',
       'A plugin used only in the editor should stay out of the packaged game (targets ["Editor"]), or one the game uses must stay on when the plugin that brought it in is limited to the editor.',
+      'The editor asks at every start to update the project file because a plugin reference was written by hand: enabling that plugin again writes the reference as the editor would.',
     ],
     whenNotToUse: [
       'The plugin is not installed at all — list_plugins returns NOT_FOUND and this cannot download it.',
@@ -196,7 +197,9 @@ export const PLUGIN_RECORDS: readonly CapabilityRecordSource[] = [
       enabled: { type: 'boolean', description: 'Enabled state now recorded in the .uproject.' },
       targets: { type: 'array', items: { type: 'string' }, description: 'The build targets the plugin is now limited to; absent when it is enabled for every target.' },
       changed: { type: 'boolean', description: 'False when the plugin was already in the requested state and nothing was written.' },
+      referenceUpdated: { type: 'boolean', description: 'True when the plugin was on already and only its project file reference was brought up to date (its platforms or marketplace link).' },
       restartRequired: { type: 'boolean', description: 'True when this editor loads or drops the plugin only at its next start; a packaged game takes the project file as it is when it builds.' },
+      bridgePlugins: { type: 'array', items: { type: 'string' }, description: 'EngineWire\'s bridge plugins enabled with it (the ones whose actions link this plugin); absent when none was switched.' },
     },
     required: ['pluginName'],
     effect: 'write',
@@ -211,7 +214,7 @@ export const PLUGIN_RECORDS: readonly CapabilityRecordSource[] = [
     domain: 'project',
     family: 'plugin',
     topics: ['turn off a plugin', 'stop a plugin loading'],
-    summary: 'Disable a plugin for this project by removing it from the .uproject. Assets that depend on it fail to load after the restart, so confirm dependents first (get_plugin_info lists the plugins that need it).',
+    summary: 'Disable a plugin for this project by removing it from the .uproject. Assets that depend on it fail to load after the restart, so confirm dependents first (get_plugin_info lists the plugins that need it). EngineWire\'s bridge plugins that need it are disabled with it (bridgePlugins), since an enabled bridge would turn it back on.',
     whenToUse: ['A plugin enabled for a since-removed experiment should no longer load.'],
     whenNotToUse: ['Project content still references the plugin\'s classes or assets.'],
     inputProps: {
@@ -222,6 +225,7 @@ export const PLUGIN_RECORDS: readonly CapabilityRecordSource[] = [
       enabled: { type: 'boolean', description: 'Enabled state now recorded in the .uproject.' },
       changed: { type: 'boolean', description: 'False when the plugin was already disabled and nothing was written.' },
       restartRequired: { type: 'boolean', description: 'True whenever the project file changed.' },
+      bridgePlugins: { type: 'array', items: { type: 'string' }, description: 'EngineWire\'s bridge plugins disabled with it; absent when none was switched.' },
     },
     required: ['pluginName'],
     effect: 'write',

@@ -9,10 +9,11 @@ const RECORDS = ALL_UNFOLDED_CAPABILITY_RECORDS.filter((record) => record.routin
 const effectOf = (action: string) => RECORDS.find((record) => record.legacyIds[0].action === action)?.behavior.effect;
 
 describe('system_control security and long-running semantics', () => {
-	it('flags run_ubt, run_tests, run_benchmark, package_project, execute_python, create_cpp_class and fit_frame_budget as long-running', () => {
+	it('flags run_ubt, run_tests, run_benchmark, package_project, execute_python, create_cpp_class, edit_cpp_class, fit_frame_budget, allocate_budgets, optimize_shaders and verify_platform as long-running', () => {
 		const longRunning = new Set(RECORDS.filter((r) => r.behavior.longRunning).map((r) => r.legacyIds[0].action));
-		// create_cpp_class runs the editor's compile of the module it added to; fit_frame_budget measures frame after frame.
-		expect(longRunning).toEqual(new Set(['run_ubt', 'run_tests', 'run_benchmark', 'package_project', 'execute_python', 'create_cpp_class', 'fit_frame_budget']));
+		// create_cpp_class and edit_cpp_class run the editor's compile of the module; fit_frame_budget measures frame after frame;
+		// allocate_budgets renders the views it judges; optimize_shaders waits for the shader compile queue to drain; verify_platform compiles materials for other shader platforms.
+		expect(longRunning).toEqual(new Set(['run_ubt', 'run_tests', 'run_benchmark', 'package_project', 'execute_python', 'create_cpp_class', 'edit_cpp_class', 'fit_frame_budget', 'allocate_budgets', 'optimize_shaders', 'verify_platform']));
 	});
 
 	it('validate_assets and export-adjacent records are read-only validations', () => {

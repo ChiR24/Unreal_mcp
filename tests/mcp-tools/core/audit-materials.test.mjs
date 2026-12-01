@@ -42,7 +42,8 @@ const testCases = [
     { actorName: GREY, location: [80000, 80400, 60], materialPath: PARENT },
     { actorName: UNLIT, location: [80000, 80600, 60], materialPath: `${FOLDER}/M_AuditUnlit` },
     { actorName: `MCP_AuditGrid_${ts}`, location: [80400, 80000, 60], materialPath: GRID, repeat: { count: 5, offset: [0, 150, 0] } },
-    { actorName: SMALL, location: [80400, 80800, 15], scale: [0.1, 0.1, 0.1], materialPath: GRID },
+    // In front of the unlit cube's line of sight: at [80400, 80800] the unlit cube hid it from the camera.
+    { actorName: SMALL, location: [80200, 80850, 15], scale: [0.1, 0.1, 0.1], materialPath: GRID },
     { actorName: `MCP_AuditBall_${ts}`, classPath: '/Engine/BasicShapes/Sphere', location: [78000, 80000, 60], repeat: { count: 10, offset: [0, 150, 0] } },
   ] }, expected: 'success' },
   { scenario: 'READ: physically based values as the G-buffer holds them', toolName: 'inspect', arguments: { action: 'audit_materials', checks: ['pbr'], ...CAMERA, fov: 90 }, expected: 'success', assertions: [
@@ -60,4 +61,5 @@ const testCases = [
   { scenario: 'Cleanup: delete the materials', toolName: 'manage_asset', arguments: { action: 'delete', paths: [`${FOLDER}/MI_AuditBlack`, `${FOLDER}/MI_AuditHalfMetal`, PARENT, `${FOLDER}/M_AuditUnlit`], force: true }, expected: 'success|not found' },
 ];
 
-runToolTests('audit-materials', testCases, {});
+// pbr and texel density read the drawn G-buffer: an editor started with -nullrhi refuses them NO_RENDERER, counted skipped.
+runToolTests('audit-materials', testCases, { absentOn: ['NO_RENDERER'] });

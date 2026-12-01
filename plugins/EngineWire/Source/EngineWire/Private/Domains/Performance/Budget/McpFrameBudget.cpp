@@ -6,7 +6,9 @@
 #include "Editor.h"
 #include "EditorViewportClient.h"
 #include "EngineWireSubsystem.h"
+#include "Foundation/Budget/McpBudgetManifest.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Misc/App.h"
 
 namespace McpFrameBudget
 {
@@ -56,8 +58,27 @@ bool Handle(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedP
         Self->SendAutomationError(Socket, RequestId, Message, Code);
         return true;
     };
+    // The budget asked, else the project's frame time (its budget manifest for the platform, else the engine's default).
     double Budget = 0.0;
-    if (!Payload->TryGetNumberField(TEXT("budgetMs"), Budget) || Budget < 2.0 || Budget > 100.0)
+    FString BudgetSource = TEXT("request");
+    McpBudgetManifest::FResolved Budgets;
+    if (!Payload->HasField(TEXT("budgetMs")))
+    {
+        FString Code, Message;
+        if (!McpBudgetManifest::ResolveForRequest(Payload, Budgets, Code, Message))
+        {
+            return Refuse(*Code, Message);
+        }
+        const McpBudgetManifest::FValue* FrameTime = Budgets.Find(TEXT("frameTimeMs"));
+        Budget = FrameTime ? FrameTime->Value : 0.0;
+        BudgetSource = FrameTime ? FrameTime->Source : FString();
+        if (Budget < 2.0 || Budget > 100.0)
+        {
+            return Refuse(TEXT("INVALID_ARGUMENT"), FString::Printf(TEXT("The project's frame time budget is %.2f ms, outside the 2 to 100 ms this can "
+                                                                         "fit: pass budgetMs."), Budget));
+        }
+    }
+    else if (!Payload->TryGetNumberField(TEXT("budgetMs"), Budget) || Budget < 2.0 || Budget > 100.0)
     {
         return Refuse(TEXT("INVALID_ARGUMENT"), TEXT("budgetMs is the GPU frame time to fit, 2 to 100 milliseconds (16.7 is 60 frames a second)."));
     }
@@ -71,6 +92,11 @@ bool Handle(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedP
     if (GEditor->PlayWorld)
     {
         return Refuse(TEXT("PIE_ACTIVE"), TEXT("fit_frame_budget measures the level viewport, which Play covers: stop Play first."));
+    }
+    // The GPU time of a frame: an editor started with -nullrhi draws none, which no open viewport changes.
+    if (!FApp::CanEverRender())
+    {
+        return Refuse(TEXT("NO_RENDERER"), TEXT("fit_frame_budget times the frames the GPU draws, and this editor does not render (it was started with -nullrhi). Run it in an editor that renders."));
     }
     FEditorViewportClient* Client = GetActiveEditorViewportClientForMcp();
     if (!Client || !Client->Viewport || Client->Viewport->GetSizeXY().X <= 0 || Client->Viewport->GetSizeXY().Y <= 0)
@@ -87,6 +113,8 @@ bool Handle(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedP
     Run->Socket = Socket;
     Run->Client = Client;
     Run->BudgetMs = Budget;
+    Run->BudgetSource = BudgetSource;
+    Run->Platform = Budgets.Platform;
     Payload->TryGetBoolField(TEXT("dryRun"), Run->bDryRun);
     FindKnobs(*Run, bShadows, bDistance);
     if (Run->Knobs.Num() == 0)
@@ -112,6 +140,13 @@ bool Handle(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedP
     Client->AddRealtimeOverride(true, BudgetOverrideText());
     Client->Invalidate();
     Run->Started = FPlatformTime::Seconds();
+    // A cancel only marks the run: its next frame puts every knob back and answers CANCELLED.
+    Self->RegisterAutomationRequestCancellation(RequestId, [Weak = TWeakPtr<FRun>(Run)]() {
+        if (const TSharedPtr<FRun> Pinned = Weak.Pin())
+        {
+            Pinned->bCancelled = true;
+        }
+    });
     FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Run](float) { return Tick(Run); }));
     return true;
 }

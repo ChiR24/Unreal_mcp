@@ -68,6 +68,7 @@ TSharedPtr<FJsonObject> HandleCreateNoiseTexture(const TSharedPtr<FJsonObject>& 
 TSharedPtr<FJsonObject> HandleCreateGradientTexture(const TSharedPtr<FJsonObject>& Params);
 TSharedPtr<FJsonObject> HandleCreatePatternTexture(const TSharedPtr<FJsonObject>& Params);
 TSharedPtr<FJsonObject> HandleCreateTextTexture(const TSharedPtr<FJsonObject>& Params);
+TSharedPtr<FJsonObject> HandleCreateVectorTexture(const TSharedPtr<FJsonObject>& Params);
 TSharedPtr<FJsonObject> HandleCreateNormalFromHeight(const TSharedPtr<FJsonObject>& Params);
 TSharedPtr<FJsonObject> HandleCreateAoFromMesh(const TSharedPtr<FJsonObject>& Params);
 TSharedPtr<FJsonObject> HandleTextureSettingsAction(const FString& SubAction, const TSharedPtr<FJsonObject>& Params);
@@ -80,5 +81,7 @@ TSharedPtr<FJsonObject> HandleCombineTextures(const TSharedPtr<FJsonObject>& Par
 TSharedPtr<FJsonObject> HandleAdjustCurves(const TSharedPtr<FJsonObject>& Params);
 TSharedPtr<FJsonObject> HandleChannelExtract(const TSharedPtr<FJsonObject>& Params);
 TSharedPtr<FJsonObject> HandleCreateRenderTarget(const TSharedPtr<FJsonObject>& Params);
+TSharedPtr<FJsonObject> HandleCreateTextureFromRenderTarget(const TSharedPtr<FJsonObject>& Params);
+TSharedPtr<FJsonObject> HandleExportTexture(const TSharedPtr<FJsonObject>& Params);
 }
 

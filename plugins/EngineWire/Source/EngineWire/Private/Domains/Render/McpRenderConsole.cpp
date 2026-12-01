@@ -216,6 +216,14 @@ bool HandleRenderConsoleAction(
     // An unknown name makes the renderer use whichever denoiser it has, so only one a loaded plugin registers is taken.
     const TArray<FString> Denoisers = RenderLoadedDenoisers();
     FString DenoiserName;
+    if (bPathTracing && Settings.IsValid() && Settings->TryGetStringField(TEXT("DenoiserName"), DenoiserName) && Denoisers.Num() == 0)
+    {
+        // No plugin registers a denoiser here (the NNE Denoiser plugin is not enabled, or this engine has none).
+        Subsystem->SendAutomationError(RequestingSocket, RequestId, FString::Printf(TEXT("DenoiserName '%s': a path tracing "
+            "denoiser is not available in this editor, since no loaded plugin registers one (such as NNEDenoiser). Nothing "
+            "was changed."), *DenoiserName), TEXT("FEATURE_UNAVAILABLE"));
+        return true;
+    }
     if (bPathTracing && Settings.IsValid() && Settings->TryGetStringField(TEXT("DenoiserName"), DenoiserName) && !Denoisers.Contains(DenoiserName))
     {
         Subsystem->SendAutomationError(RequestingSocket, RequestId, FString::Printf(TEXT("DenoiserName '%s' is not a denoiser this editor "

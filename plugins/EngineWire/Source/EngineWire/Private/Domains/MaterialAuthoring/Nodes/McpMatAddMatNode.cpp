@@ -1,4 +1,5 @@
 #include "Domains/MaterialAuthoring/McpMatPrivate.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonNumbers.h"
 #include "Materials/MaterialExpressionCollectionParameter.h"
@@ -6,6 +7,45 @@
 
 namespace McpMaterialAuthoringHandlers
 {
+namespace
+{
+// properties: {Name: value} set on the new node by its editable properties (a SceneTexture's SceneTextureId, a
+// ComponentMask's R/G/B/A, a Custom node's options...), each value as the editor's text for that property (a number,
+// true/false, an enum name such as PPI_PostProcessInput0). Inputs are wired, not set. Every entry is tried on a
+// scratch node first, so a name the node lacks or a value that does not parse adds nothing and lists what it takes.
+bool ApplyNodeProperties(UMaterialExpression* Expr, const TSharedPtr<FJsonObject>& Properties, FString& OutError)
+{
+  for (const auto& Entry : Properties->Values) {
+    FProperty* Prop = Expr->GetClass()->FindPropertyByName(FName(*Entry.Key));
+    const bool bInput = Prop && CastField<FStructProperty>(Prop) && CastField<FStructProperty>(Prop)->Struct->GetFName() == TEXT("ExpressionInput");
+    if (!Prop || !Prop->HasAnyPropertyFlags(CPF_Edit) || bInput) {
+      TArray<FString> Names;
+      for (TFieldIterator<FProperty> It(Expr->GetClass()); It; ++It) {
+        const FStructProperty* Struct = CastField<FStructProperty>(*It);
+        if (It->HasAnyPropertyFlags(CPF_Edit) && It->GetOwnerClass() != UMaterialExpression::StaticClass() &&
+            !(Struct && Struct->Struct->GetName().Contains(TEXT("ExpressionInput")))) { Names.Add(It->GetName()); }
+      }
+      OutError = FString::Printf(TEXT("properties: a %s node has no editable property '%s'%s; it takes: %s."),
+          *Expr->GetClass()->GetName().RightChop(18), *Entry.Key, bInput ? TEXT(" (an input: wire it with connect_nodes)") : TEXT(""),
+          Names.Num() ? *FString::Join(Names, TEXT(", ")) : TEXT("none"));
+      return false;
+    }
+    FString Text;
+    bool bBool = false;
+    double Number = 0.0;
+    if (Entry.Value->TryGetString(Text)) {}
+    else if (Entry.Value->TryGetBool(bBool)) { Text = bBool ? TEXT("True") : TEXT("False"); }
+    else if (Entry.Value->TryGetNumber(Number)) { Text = FString::SanitizeFloat(Number); }
+    else { OutError = FString::Printf(TEXT("properties.%s takes a string, number or boolean."), *Entry.Key); return false; }
+    if (!MCP_PROPERTY_IMPORT_TEXT_IN_CONTAINER(Prop, *Text, Expr, Expr, PPF_None)) {
+      OutError = FString::Printf(TEXT("properties.%s: '%s' is not a value of %s."), *Entry.Key, *Text, *Prop->GetCPPType());
+      return false;
+    }
+  }
+  return true;
+}
+}
+
 bool HandleAddMaterialNode(UEngineWireSubsystem* Bridge, const FString& RequestId, const FString& SubAction, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
   if (SubAction == TEXT("add_material_node")) {
@@ -105,6 +145,15 @@ bool HandleAddMaterialNode(UEngineWireSubsystem* Bridge, const FString& RequestI
       return true;
     }
 
+    const TSharedPtr<FJsonObject>* NodeProperties = nullptr;
+    if (Payload->TryGetObjectField(TEXT("properties"), NodeProperties)) {
+      FString PropertyError;
+      if (!ApplyNodeProperties(NewObject<UMaterialExpression>(GetTransientPackage(), ExpressionClass), *NodeProperties, PropertyError)) {
+        Bridge->SendAutomationError(Socket, RequestId, PropertyError + TEXT(" No node was added."), TEXT("INVALID_ARGUMENT"));
+        return true;
+      }
+    }
+
     UMaterialExpression *NewExpr = NewObject<UMaterialExpression>(
         HostOuter, ExpressionClass, NAME_None, RF_Transactional);
     if (!NewExpr) {
@@ -151,6 +200,12 @@ bool HandleAddMaterialNode(UEngineWireSubsystem* Bridge, const FString& RequestI
         ConstScalar->R = static_cast<float>(ScalarDefault);
         ConstScalar->PostEditChange();
       }
+    }
+
+    if (NodeProperties) {
+      FString PropertyError;
+      ApplyNodeProperties(NewExpr, *NodeProperties, PropertyError);
+      NewExpr->PostEditChange();
     }
 
     McpFinishMaterialEdit(RequestId, HostOuter);

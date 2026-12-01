@@ -13,7 +13,7 @@ namespace McpLandscapeHandlers {
 // The landscape the payload names by landscapeName (actor label), landscapePath (package) or landscapeActorPath
 // (object path), else the first landscape in the level the caller may touch. Replies and returns null when the path
 // is unsafe, nothing matches, or OutInfo is requested and the landscape has no LandscapeInfo.
-ALandscape *ResolveLandscapeOrReply(UEngineWireSubsystem &Bridge,
+ENGINEWIRE_API ALandscape *ResolveLandscapeOrReply(UEngineWireSubsystem &Bridge,
                                     const FString &RequestId,
                                     const TSharedPtr<FJsonObject> &Payload,
                                     TSharedPtr<FMcpBridgeWebSocket> RequestingSocket,
@@ -31,9 +31,9 @@ ALandscape *McpFindLandscape(const TSharedPtr<FJsonObject> &Payload);
 // (on a later editor tick with bDeferMerge). Construct it before the FLandscapeEditDataInterface: the interface then
 // reads and writes that layer, and is flushed before the merge.
 // The edit layer an edit writes: the one being edited, else the first (an invalid guid without edit layers).
-FGuid LandscapeWriteLayer(const ALandscape *Landscape);
+ENGINEWIRE_API FGuid LandscapeWriteLayer(const ALandscape *Landscape);
 
-class FMcpLandscapeEditScope {
+class ENGINEWIRE_API FMcpLandscapeEditScope {
 public:
   FMcpLandscapeEditScope(ALandscape *InLandscape, const TCHAR *Title, bool bInDeferMerge);
   ~FMcpLandscapeEditScope();

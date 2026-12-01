@@ -25,14 +25,6 @@ namespace {
 constexpr int32 MaxUsersListed = 20;
 constexpr int32 MaxPackagesSearched = 50;
 
-// The class's files in a module: <Name>.h and <Name>.cpp anywhere under its source folder, as full paths.
-void ClassFiles(const FModuleContextInfo& Module, const FString& Name, TArray<FString>& OutHeaders, TArray<FString>& OutCpps) {
-  IFileManager::Get().FindFilesRecursive(OutHeaders, *Module.ModuleSourcePath, *(Name + TEXT(".h")), true, false);
-  IFileManager::Get().FindFilesRecursive(OutCpps, *Module.ModuleSourcePath, *(Name + TEXT(".cpp")), true, false);
-  for (FString& File : OutHeaders) File = FPaths::ConvertRelativePathToFull(File);
-  for (FString& File : OutCpps) File = FPaths::ConvertRelativePathToFull(File);
-}
-
 int32 CountOf(const FString& Text, const TCHAR* Needle) {
   int32 Count = 0;
   for (int32 At = Text.Find(Needle); At != INDEX_NONE; At = Text.Find(Needle, ESearchCase::CaseSensitive, ESearchDir::FromStart, At + 1)) {
@@ -141,66 +133,22 @@ void SourceUsers(const FString& Name, const FString& Prefixed, const TArray<FStr
 
 bool HandleRemoveCppClass(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
                           FSystemControlSocket Socket) {
-  FString Name, ModuleName;
-  Payload->TryGetStringField(TEXT("className"), Name);
-  Payload->TryGetStringField(TEXT("moduleName"), ModuleName);
   const auto Refuse = [Self, &Socket, &RequestId](const FString& Message, const TCHAR* Code) {
     Self->SendAutomationError(Socket, RequestId, Message, Code);
     return true;
   };
-  // /Script/<Module>.<Name> names both.
-  FString PathModule, PathName;
-  if (Name.StartsWith(TEXT("/Script/")) && Name.Mid(8).Split(TEXT("."), &PathModule, &PathName)) {
-    ModuleName = ModuleName.IsEmpty() ? PathModule : ModuleName;
-    Name = PathName;
+  FMcpClassFiles Found;
+  FString Error, ErrorCode;
+  if (!McpFindClassFiles(Payload, Found, Error, ErrorCode)) {
+    return Refuse(Error, *ErrorCode);
   }
-  if (!McpIsCppIdentifier(Name)) {
-    return Refuse(FString::Printf(TEXT("className '%s' is not a C++ class name (MyActor, AMyActor or /Script/<Module>.MyActor)."), *Name),
-                  TEXT("INVALID_ARGUMENT"));
-  }
-  TArray<FModuleContextInfo> Modules;
-  if (!ModuleName.IsEmpty()) {
-    const FModuleContextInfo* Found = McpFindProjectModule(ModuleName);
-    if (!Found) {
-      return Refuse(FString::Printf(TEXT("The project has no module '%s'. Its modules: %s."), *ModuleName, *McpProjectModuleNames()),
-                    TEXT("MODULE_NOT_FOUND"));
-    }
-    Modules.Add(*Found);
-  } else {
-    Modules = GameProjectUtils::GetCurrentProjectModules();
-  }
-  // Its files are named without the prefix (AMyActor lives in MyActor.h): try the name as given, then without one.
-  TArray<FString> Candidates = {Name};
-  if (Name.Len() > 2 && FChar::IsUpper(Name[0]) && FChar::IsUpper(Name[1]) && FString(TEXT("AUFIES")).Contains(Name.Left(1))) {
-    Candidates.Add(Name.Mid(1));
-  }
-  const FModuleContextInfo* Module = nullptr;
-  FString BaseName;
-  TArray<FString> Headers, Cpps;
-  for (const FString& Candidate : Candidates) {
-    for (const FModuleContextInfo& Each : Modules) {
-      TArray<FString> FoundHeaders, FoundCpps;
-      ClassFiles(Each, Candidate, FoundHeaders, FoundCpps);
-      if (FoundHeaders.Num() + FoundCpps.Num() == 0) continue;
-      if (Module) {
-        return Refuse(FString::Printf(TEXT("Modules %s and %s both have files named %s: name the module with moduleName."),
-                                      *Module->ModuleName, *Each.ModuleName, *Candidate), TEXT("AMBIGUOUS_CLASS"));
-      }
-      Module = &Each;
-      BaseName = Candidate;
-      Headers = FoundHeaders;
-      Cpps = FoundCpps;
-    }
-    if (Module) break;
-  }
-  if (!Module) {
-    return Refuse(FString::Printf(TEXT("No project module (%s) has a file named %s.h or .cpp. Only classes in the project's "
-                                       "own Source can be removed here, not engine or plugin classes."),
-                                  *McpProjectModuleNames(), *FString::Join(Candidates, TEXT(".h or .cpp, or "))), TEXT("CLASS_NOT_FOUND"));
-  }
+  const FString& ModuleName = Found.ModuleName;
+  const FString& BaseName = Found.BaseName;
+  const TArray<FString>& Headers = Found.Headers;
+  const TArray<FString>& Cpps = Found.Cpps;
   if (Headers.Num() > 1 || Cpps.Num() > 1) {
     return Refuse(FString::Printf(TEXT("Module %s has more than one file named %s (%s): which belongs to the class is not "
-                                       "clear, so nothing was removed."), *Module->ModuleName, *BaseName,
+                                       "clear, so nothing was removed."), *ModuleName, *BaseName,
                                   *FString::Join(Headers.Num() > 1 ? Headers : Cpps, TEXT(", "))), TEXT("AMBIGUOUS_CLASS"));
   }
   // A header holding other types too would take them with it.
@@ -215,21 +163,21 @@ bool HandleRemoveCppClass(UEngineWireSubsystem* Self, const FString& RequestId, 
   }
   TArray<FString> Own = Headers;
   Own.Append(Cpps);
-  UClass* Class = FindObject<UClass>(nullptr, *FString::Printf(TEXT("/Script/%s.%s"), *Module->ModuleName, *BaseName));
+  UClass* Class = FindObject<UClass>(nullptr, *FString::Printf(TEXT("/Script/%s.%s"), *ModuleName, *BaseName));
   const FString Prefixed = Class ? FString(Class->GetPrefixCPP()) + BaseName : BaseName;
   TArray<FString> Users;
   if (Class) {
     IAssetRegistry& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
     EngineUsers(Class, Registry, Users);
     FString TooMany;
-    if (!PackageUsers(Class, Module->ModuleName, Registry, Users, TooMany)) {
+    if (!PackageUsers(Class, ModuleName, Registry, Users, TooMany)) {
       return Refuse(TooMany, TEXT("TOO_MANY_PACKAGES"));
     }
   }
   SourceUsers(BaseName, Prefixed, Own, Users);
   TSharedPtr<FJsonObject> Data = MakeShared<FJsonObject>();
   Data->SetStringField(TEXT("className"), Prefixed);
-  Data->SetStringField(TEXT("moduleName"), Module->ModuleName);
+  Data->SetStringField(TEXT("moduleName"), ModuleName);
   if (Class) Data->SetStringField(TEXT("classPath"), Class->GetPathName());
   if (Users.Num() > 0) {
     Data->SetArrayField(TEXT("users"), McpHandlerUtils::ToJsonStringArray(TArray<FString>(Users.GetData(), FMath::Min(Users.Num(), MaxUsersListed))));
@@ -257,7 +205,7 @@ bool HandleRemoveCppClass(UEngineWireSubsystem* Self, const FString& RequestId, 
     return true;
   }
   Self->SendAutomationResponse(Socket, RequestId, true,
-                               FString::Printf(TEXT("Removed %s from %s: deleted %s."), *Prefixed, *Module->ModuleName,
+                               FString::Printf(TEXT("Removed %s from %s: deleted %s."), *Prefixed, *ModuleName,
                                                *FString::Join(Deleted, TEXT(", "))),
                                Data, FString());
   return true;

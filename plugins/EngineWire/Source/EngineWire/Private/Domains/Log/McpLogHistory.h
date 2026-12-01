@@ -31,6 +31,9 @@ public:
     // call ran it (a light that cannot move, an Accessed None).
     static double Now();
     TArray<FString> WarningsSince(double SinceSeconds, int32 MaxDistinct) const;
+    // How many times a line holding Contains (case-sensitive, as logged) was logged since a reading of the clock, its
+    // repeats counted; OutEvicted is true when the ring no longer reaches back that far (the count may then be short).
+    int32 CountSince(double SinceSeconds, const FString& Contains, bool& bOutEvicted) const;
 
     // The same tail read over a log FILE some other process writes (the Live
     // Coding console's), opened shared because that process still holds it.

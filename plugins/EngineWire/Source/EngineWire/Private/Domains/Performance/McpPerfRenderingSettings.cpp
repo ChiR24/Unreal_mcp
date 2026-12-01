@@ -4,6 +4,7 @@
 #include "Domains/Performance/McpPerfPrivate.h"
 
 #include "CoreGlobals.h"
+#include "RHI.h"
 #include "Scalability.h"
 
 namespace McpPerformanceHandlers
@@ -167,7 +168,13 @@ bool HandleRenderingSettingsAction(const FPerformanceActionContext& Context)
                 TEXT("poolSize is megabytes, at least 1, or -1 for the engine's default pool. Nothing was changed."), TEXT("INVALID_ARGUMENT"));
             return true;
         }
-        if (bHasEnabled)
+        // Without RHI support (a null RHI, a dedicated server) the engine holds r.TextureStreaming at 0 and sets it
+        // again every frame; a console 1 outranks that, so each frame logged a warning and nothing streamed.
+        if (bHasEnabled && bEnabled && (!GRHISupportsTextureStreaming || IsRunningDedicatedServer()))
+        {
+            NotSet.Add(TEXT("r.TextureStreaming (this RHI cannot stream textures)"));
+        }
+        else if (bHasEnabled)
         {
             McpSetConsoleVariableNamed(TEXT("r.TextureStreaming"), bEnabled ? TEXT("1") : TEXT("0"), Applied, NotSet);
         }

@@ -1,0 +1,54 @@
+{
+  "description": "A pawn that follows a flow field: every tick it reads the field's cell under it (FlowAt) and moves along its direction with AddMovementInput, until it is within FlowStopCm of a goal (by the field's arrival) or off the field. FlowField is the field actor to follow (instance editable, so each unit in a level can follow its own); BeginPlay takes the level's first actor of the field's class when it is not set. The pawn needs a movement component that takes input (a Character's CharacterMovement, a FloatingPawnMovement) and a controller, as an AI controller placed or spawned with it gives.",
+  "tag": "FollowFlowField",
+  "placeholders": {
+    "FieldType": "The FlowField variable's type: Object:<the field Blueprint's generated class path>.",
+    "FieldClass": "The field Blueprint's generated class path (/Game/.../BP_FlowField.BP_FlowField_C).",
+    "StopCm": "How near a goal, in cm times the ground's cost, the pawn stops."
+  },
+  "variables": [
+    { "variableName": "FlowField", "variableType": "{{FieldType}}", "category": "Flow Field", "instanceEditable": true },
+    { "variableName": "FlowStopCm", "variableType": "Float", "defaultValue": "{{StopCm}}", "category": "Flow Field", "instanceEditable": true }
+  ],
+  "hooks": [
+    { "id": "ffBegin", "event": "BeginPlay" },
+    { "id": "ffTick", "event": "Tick" }
+  ],
+  "eventGraph": [
+    { "edit": "create_node", "id": "ffHas", "nodeType": "VariableGet", "memberName": "FlowField" },
+    { "edit": "create_node", "id": "ffHasValid", "nodeType": "CallFunction", "memberName": "IsValid", "memberClass": "/Script/Engine.KismetSystemLibrary" },
+    { "edit": "create_node", "id": "ffHasBranch", "nodeType": "Branch" },
+    { "edit": "create_node", "id": "ffFind", "nodeType": "CallFunction", "memberName": "GetActorOfClass", "memberClass": "/Script/Engine.GameplayStatics", "pinDefaults": { "ActorClass": "{{FieldClass}}" } },
+    { "edit": "create_node", "id": "ffKeep", "nodeType": "VariableSet", "memberName": "FlowField" },
+    { "edit": "connect_pins", "from": "$ffHas.FlowField", "to": "$ffHasValid.Object" },
+    { "edit": "connect_pins", "from": "$ffHasValid.ReturnValue", "to": "$ffHasBranch.Condition" },
+    { "edit": "connect_pins", "from": "$ffBegin.then", "to": "$ffHasBranch.execute" },
+    { "edit": "connect_pins", "from": "$ffHasBranch.else", "to": "$ffFind.execute" },
+    { "edit": "connect_pins", "from": "$ffFind.then", "to": "$ffKeep.execute" },
+    { "edit": "connect_pins", "from": "$ffFind.ReturnValue", "to": "$ffKeep.FlowField" },
+
+    { "edit": "create_node", "id": "ffField", "nodeType": "VariableGet", "memberName": "FlowField" },
+    { "edit": "create_node", "id": "ffValid", "nodeType": "CallFunction", "memberName": "IsValid", "memberClass": "/Script/Engine.KismetSystemLibrary" },
+    { "edit": "create_node", "id": "ffValidBranch", "nodeType": "Branch" },
+    { "edit": "create_node", "id": "ffHere", "nodeType": "CallFunction", "memberName": "K2_GetActorLocation", "memberClass": "/Script/Engine.Actor" },
+    { "edit": "create_node", "id": "ffAt", "nodeType": "CallFunction", "memberName": "FlowAt", "memberClass": "{{FieldClass}}" },
+    { "edit": "create_node", "id": "ffStop", "nodeType": "VariableGet", "memberName": "FlowStopCm" },
+    { "edit": "create_node", "id": "ffFar", "nodeType": "CallFunction", "memberName": "Greater_DoubleDouble", "memberClass": "/Script/Engine.KismetMathLibrary" },
+    { "edit": "create_node", "id": "ffGo", "nodeType": "CallFunction", "memberName": "BooleanAND", "memberClass": "/Script/Engine.KismetMathLibrary" },
+    { "edit": "create_node", "id": "ffGoBranch", "nodeType": "Branch" },
+    { "edit": "create_node", "id": "ffMove", "nodeType": "CallFunction", "memberName": "AddMovementInput", "memberClass": "/Script/Engine.Pawn", "pinDefaults": { "ScaleValue": 1, "bForce": false } },
+    { "edit": "connect_pins", "from": "$ffField.FlowField", "to": "$ffValid.Object" },
+    { "edit": "connect_pins", "from": "$ffValid.ReturnValue", "to": "$ffValidBranch.Condition" },
+    { "edit": "connect_pins", "from": "$ffTick.then", "to": "$ffValidBranch.execute" },
+    { "edit": "connect_pins", "from": "$ffField.FlowField", "to": "$ffAt.self" },
+    { "edit": "connect_pins", "from": "$ffHere.ReturnValue", "to": "$ffAt.Location" },
+    { "edit": "connect_pins", "from": "$ffAt.Arrival", "to": "$ffFar.A" },
+    { "edit": "connect_pins", "from": "$ffStop.FlowStopCm", "to": "$ffFar.B" },
+    { "edit": "connect_pins", "from": "$ffAt.Found", "to": "$ffGo.A" },
+    { "edit": "connect_pins", "from": "$ffFar.ReturnValue", "to": "$ffGo.B" },
+    { "edit": "connect_pins", "from": "$ffValidBranch.then", "to": "$ffGoBranch.execute" },
+    { "edit": "connect_pins", "from": "$ffGo.ReturnValue", "to": "$ffGoBranch.Condition" },
+    { "edit": "connect_pins", "from": "$ffGoBranch.then", "to": "$ffMove.execute" },
+    { "edit": "connect_pins", "from": "$ffAt.Direction", "to": "$ffMove.WorldDirection" }
+  ]
+}

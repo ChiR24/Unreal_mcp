@@ -84,6 +84,38 @@ FRenderFileSnapshot SnapshotFile(const FString &File) {
   return Snapshot;
 }
 
+// The file name format as a wildcard, each {token} a *; false when a brace is left open.
+bool FormatWildcard(const FString &Format, FString &OutPattern, bool &bOutHasToken) {
+  int32 Cursor = 0;
+  while (Cursor < Format.Len()) {
+    const int32 Open = Format.Find(TEXT("{"), ESearchCase::CaseSensitive,
+                                   ESearchDir::FromStart, Cursor);
+    if (Open == INDEX_NONE) {
+      OutPattern += Format.Mid(Cursor);
+      break;
+    }
+    OutPattern += Format.Mid(Cursor, Open - Cursor);
+    const int32 Close = Format.Find(TEXT("}"), ESearchCase::CaseSensitive,
+                                    ESearchDir::FromStart, Open + 1);
+    if (Close == INDEX_NONE)
+      return false;
+    OutPattern += TEXT("*");
+    bOutHasToken = true;
+    Cursor = Close + 1;
+  }
+  return true;
+}
+
+// A video the command-line encoder made is named by the format with its frame number tokens (and the . or _ before
+// them) taken out, as the engine's RemoveFrameNumberFormatStrings does.
+FString WithoutFrameNumbers(FString Format) {
+  for (const TCHAR *Token : {TEXT("{frame_number_shot_rel}"), TEXT("{frame_number_rel}"), TEXT("{frame_number_shot}"),
+                             TEXT("{frame_number}")})
+    for (const TCHAR *Lead : {TEXT("."), TEXT("_"), TEXT("")})
+      Format.ReplaceInline(*(FString(Lead) + Token), TEXT(""), ESearchCase::IgnoreCase);
+  return Format;
+}
+
 bool MatchesExpectedFormat(const FString &File, const FRenderWaitState &State) {
   FString Format = FPaths::GetCleanFilename(State.ExpectedFileNameFormat);
   Format.ReplaceInline(
@@ -92,28 +124,17 @@ bool MatchesExpectedFormat(const FString &File, const FRenderWaitState &State) {
       ESearchCase::IgnoreCase);
   Format.ReplaceInline(TEXT("{job_name}"), *State.ExpectedJobName,
                        ESearchCase::IgnoreCase);
-  FString WildcardPattern;
-  int32 Cursor = 0;
-  bool bHasToken = false;
-  while (Cursor < Format.Len()) {
-    const int32 Open = Format.Find(TEXT("{"), ESearchCase::CaseSensitive,
-                                   ESearchDir::FromStart, Cursor);
-    if (Open == INDEX_NONE) {
-      WildcardPattern += Format.Mid(Cursor);
-      break;
-    }
-    WildcardPattern += Format.Mid(Cursor, Open - Cursor);
-    const int32 Close = Format.Find(TEXT("}"), ESearchCase::CaseSensitive,
-                                    ESearchDir::FromStart, Open + 1);
-    if (Close == INDEX_NONE)
-      return false;
-    WildcardPattern += TEXT("*");
-    bHasToken = true;
-    Cursor = Close + 1;
-  }
   const FString BaseName = FPaths::GetBaseFilename(File);
-  return !BaseName.IsEmpty() && (bHasToken || !WildcardPattern.IsEmpty()) &&
-         BaseName.MatchesWildcard(WildcardPattern, ESearchCase::CaseSensitive);
+  if (BaseName.IsEmpty())
+    return false;
+  for (const FString &Candidate : {Format, WithoutFrameNumbers(Format)}) {
+    FString WildcardPattern;
+    bool bHasToken = false;
+    if (FormatWildcard(Candidate, WildcardPattern, bHasToken) && (bHasToken || !WildcardPattern.IsEmpty()) &&
+        BaseName.MatchesWildcard(WildcardPattern, ESearchCase::CaseSensitive))
+      return true;
+  }
+  return false;
 }
 
 FString MakeOutputFileAlias(const FString &File) {
@@ -177,10 +198,12 @@ int32 AppendRenderOutputProof(UMoviePipelineExecutorJob *Job,
                               const FRenderWaitState &State,
                               TSharedPtr<FJsonObject> Result) {
   TArray<FString> Files;
-  if (State.ReportedOutputFiles.Num() > 0) {
-    for (const FString &File : State.ReportedOutputFiles)
-      if (IFileManager::Get().FileExists(*File))
-        Files.Add(File);
+  for (const FString &File : State.ReportedOutputFiles)
+    if (IFileManager::Get().FileExists(*File))
+      Files.Add(File);
+  // The executor names the frames it wrote; a job whose encoder made a video from them and deleted them leaves none
+  // of those, so the video is found on disk like any unreported output.
+  if (Files.Num() > 0) {
     Result->SetStringField(TEXT("outputProof"), TEXT("executor_output_data"));
   } else {
     FString ScanError;

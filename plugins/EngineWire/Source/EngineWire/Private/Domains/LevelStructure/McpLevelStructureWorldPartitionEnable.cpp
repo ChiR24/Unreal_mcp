@@ -22,7 +22,7 @@ bool HandleEnableWorldPartition(
 
     bool bEnable = GetJsonBoolField(Payload, TEXT("bEnableWorldPartition"), true);
 
-    UWorld* World = GetEditorWorld();
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
     if (!World)
     {
         Subsystem->SendAutomationResponse(Socket, RequestId, false,

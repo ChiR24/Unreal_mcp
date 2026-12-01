@@ -101,11 +101,14 @@ struct FSession
     int32 From = INDEX_NONE;
     int32 Wanted = INDEX_NONE; // the cell the caller asked to explore from next
     FMove Move;
-    int32 ExploreLeft = 0;
+    double ExploreLeft = 0.0; // game seconds of the round left
+    int32 ExploreFrames = 0;  // frames into the round
     TArray<FMove> Trail;
     double ReturnSince = 0.0;
     uint32 Seed = 0;
     uint32 LastFlags = 0; // the tracked flags as last judged
+    bool bLooks = false;    // a tracked assertion judges a look: judged in a frame that captured its sky
+    bool bFlagsDue = false; // the flags were due in a frame that had not: judged in the next
 };
 
 /** The session of the running game; null when none was started or the game it explored has ended. */

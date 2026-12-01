@@ -11,6 +11,7 @@ class UTexture2D;
 class UWidget;
 class UWidgetAnimation;
 class UWidgetBlueprint;
+struct FMargin;
 
 // A widget subtree written as data, so the HUD elements and screen templates are
 // layouts rather than 60-line ConstructWidget ladders. A node is
@@ -18,7 +19,7 @@ class UWidgetBlueprint;
 // type:     UMG class short name (TextBlock, Border, HorizontalBox, ...).
 // name:     widget name; "{slot}" becomes the caller's slotName.
 // props:    text, fontSize, color [r,g,b,a], justify (left|center|right), autoWrap,
-//           percent, visibility, opacity, padding (number or [l,t,r,b]), radius,
+//           percent, visibility, opacity, padding (number, [all], [horizontal, vertical] or [l,t,r,b]), radius,
 //           imageSize [w,h], value, checked, width, height, maxHeight, options [strings],
 //           selected, foreground [r,g,b,a] (combo text), slotPadding and minSlotSize [w,h] (grids),
 //           texture, material (an Image's or Border's brush: a UI material or instance draws
@@ -39,6 +40,10 @@ void McpBindSpecSlot(const TSharedPtr<FJsonObject>& Spec, const FString& SlotNam
 
 // Every name the spec would create; used to refuse a collision before anything is built.
 void McpCollectSpecNames(const TSharedPtr<FJsonObject>& Spec, const FString& SlotName, TArray<FString>& OutNames);
+
+// A margin written as a number or as [all], [horizontal, vertical] or [left, top, right, bottom], as UMG reads one.
+// False for anything else (a string, three numbers), leaving Out unchanged.
+bool McpSpecMargin(const TSharedPtr<FJsonValue>& Value, FMargin& Out);
 
 // The concrete /Script/UMG widget class a node's type names, or null.
 UClass* McpSpecWidgetClass(const FString& Type);

@@ -26,7 +26,7 @@ const INNER_RADIUS = cm('In cm, per variant. Disc and ring: the centred hole (di
   'Torus and arch: the TUBE radius, its round cross-section, not a hole (default 20 torus, 25 arch); the opening under an arch is radius - innerRadius. Spiral stairs: the radius of the central well.');
 const SWEEP = cm('Sweep in degrees: torus default 360 (less leaves an open segment), arch default 180, a half ring. Both lie flat in the local XY plane, starting on local +X and turning toward +Y; give a rotation to stand an arch up.');
 const SDF_SHAPES: JsonObject = {
-  type: 'array', minItems: 1, maxItems: 64,
+  type: 'array', minItems: 1, maxItems: 256,
   description: 'Shapes combined in order onto shapes[0] (which must be a union) as one signed distance field, then meshed. ' +
     'Sizes are cm in the mesh\'s local space. Each joined shape takes a blend: the radius of the soft fillet where it meets what came before. ' +
     'An entry with mirror or repeat stands for all its copies (at most 1024 shapes in all), applied in its place in the order.',
@@ -36,7 +36,7 @@ const SDF_SHAPES: JsonObject = {
       type: { type: 'string', enum: ['sphere', 'ellipsoid', 'box', 'capsule', 'cylinder', 'torus', 'cone'], description: 'sphere (radius), ellipsoid (radii), box (extent = half size, rounding), capsule (radius, length of the straight part, along local Z), cylinder (radius, length, rounding, along local Z), torus (radius to the tube centre, thickness = tube radius, in local XY), cone (radius at the bottom, topRadius, length, along local Z, rounded ends). radius also sets an ellipsoid\'s radii and a box\'s extent when those are left out; any other size a type does not read is refused.' },
       operation: { type: 'string', enum: ['union', 'subtract', 'intersect'], description: 'union adds the shape (default), subtract carves it out of what came before (a recess, socket or groove), intersect keeps only the overlap.' },
       center: vec('Shape centre in the mesh\'s local space, cm (default 0,0,0); with relativeTo, in that shape\'s frame.'),
-      relativeTo: { type: 'integer', minimum: 0, maximum: 63, description: 'Index of an earlier shapes[] entry to place this one on: center, rotation, repeat and mirror are then measured from that shape\'s centre along its own turned axes (not scaled by its size), so the eyes, mouth or buttons of a leaning or turned part stay on it without working out the rotation. mirror then reflects across that shape\'s own planes.' },
+      relativeTo: { type: 'integer', minimum: 0, maximum: 255, description: 'Index of an earlier shapes[] entry to place this one on: center, rotation, repeat and mirror are then measured from that shape\'s centre along its own turned axes (not scaled by its size), so the eyes, mouth or buttons of a leaning or turned part stay on it without working out the rotation. mirror then reflects across that shape\'s own planes.' },
       rotation: { type: 'object', description: 'Shape rotation {pitch, yaw, roll} in degrees; turns the shape\'s local Z axis for capsule, cylinder, cone and torus.', properties: { pitch: cm('Pitch'), yaw: cm('Yaw'), roll: cm('Roll') }, additionalProperties: false },
       radius: cm('Radius in cm (sphere, capsule, cylinder, cone base; torus: distance to the tube centre). Default 50.'),
       radii: vec('Ellipsoid radii along local X, Y, Z in cm.'),
@@ -108,9 +108,12 @@ export const GEOMETRY_PRIMITIVES_RECORDS: readonly CapabilityRecordSource[] = [
   }),
   buildWorldRecord({
     parentTool: 'manage_geometry', action: 'create_plane', plugins: PLUGIN,
-    family: F, summary: 'Create a plane dynamic mesh actor: flat in XY, centred on its origin, facing +Z.', whenToUse: ['A flat plane primitive must be created.', 'A sign, banner or flag needs a subdivided sheet: stand the plane up with a 90 degree roll on the component that draws it.'], whenNotToUse: ['A box is needed; use create_box.'],
-    inputProps: { ...IDENT, ...XFORM, width: P.width, depth: P.depth, widthSegments: P.widthSegments, heightSegments: P.heightSegments }, required: [], effect: 'write', costLatency: 'interactive', costResources: 'low',
-    exampleInput: { action: 'create_plane', width: 500, depth: 500 },
+    family: F, summary: 'Create a plane dynamic mesh actor: flat in XY, centred on its origin, facing +Z (width along X, depth along Y). facing stands it up instead, its front toward a direction with its texture upright and readable from the front; fitTexture stretches its UVs 0-1 along both sides so one texture covers it exactly (by default the UVs keep the plane\'s aspect for tiling). Together they make a sign, poster, banner or screen from a text or image texture in one call.', whenToUse: ['A flat plane primitive must be created.', 'A sign, poster, banner or screen: facing toward where it is read from, fitTexture so the whole image shows.'], whenNotToUse: ['A box is needed; use create_box.'],
+    inputProps: { ...IDENT, ...XFORM, width: P.width, depth: P.depth, widthSegments: P.widthSegments, heightSegments: P.heightSegments,
+      facing: { type: 'object', properties: { x: { type: 'number', description: 'X' }, y: { type: 'number', description: 'Y' }, z: { type: 'number', description: 'Z' } }, additionalProperties: false, description: 'Stand the plane so its front (the drawn side) faces this world direction, its texture upright: width runs across, depth runs down, and the top edge is up. In place of rotation. Straight up or down keeps the texture\'s top toward +X. The reply gives the rotation it used.' },
+      fitTexture: { type: 'boolean', description: 'UVs run 0-1 along width and depth, so one texture covers the face exactly whatever the plane\'s shape (default false: the UVs keep the plane\'s aspect, square texels for a tiling material).' } },
+    required: [], effect: 'write', costLatency: 'interactive', costResources: 'low',
+    exampleInput: { action: 'create_plane', width: 1400, depth: 700, facing: { x: -1, y: 0, z: 0 }, fitTexture: true },
   }),
   buildWorldRecord({
     parentTool: 'manage_geometry', action: 'create_disc', plugins: PLUGIN,

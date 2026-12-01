@@ -1,0 +1,106 @@
+#!/usr/bin/env node
+// manage_combat compile_combat_feel and audit_combat_feel: a Character with a camera gets the default four-move string
+// (Jab, Cross, Hook on light, Heavy on heavy) and the proof holds the compiled CombatStep to its model frame by frame,
+// with every move landing and the camera found for the shake. A custom two-move set (a slash that chains into a spin)
+// on one key passes too; a buffer past twelve frames fails the buffer rule while the Blueprint still matches its model.
+// Bad requests are refused.
+// (tests/mcp-tools/gameplay/compile-combat-feel.test.mjs)
+
+import { runToolTests } from '../../test-runner.mjs';
+
+const ts = Date.now();
+const DIR = `/Game/MCPTest/Feel_${ts}`;
+const HERO = `${DIR}/BP_Hero`;
+const CUSTOM = `${DIR}/BP_Blade`;
+const PLAIN = `${DIR}/BP_Plain`;
+const BARE = `${DIR}/BP_Bare`;
+const MOVES = [
+  { name: 'Slash', startup: 6, active: 4, recovery: 14, damage: 20, range: 200, arc: 120, height: 150, knockback: 400, lift: 100, shake: 0.3, chain: [{ input: 0, to: 'Spin' }] },
+  { name: 'Spin', startup: 10, active: 6, recovery: 20, cancelFrom: 18, cancelTo: 30, damage: 35, range: 220, arc: 360, height: 150, knockback: 900, lift: 300, hitstop: 12, shake: 0.5 },
+];
+const PROVED = (moves) => [
+  { path: 'structuredContent.result.verdict', equals: 'pass', label: 'proved' },
+  { path: 'structuredContent.result.compiled', equals: true, label: 'compiled' },
+  { path: 'structuredContent.result.proof.moves', equals: moves, label: 'every move' },
+  { path: 'structuredContent.result.proof.rules.reach.failed', equals: 0, label: 'every move lands' },
+  { path: 'structuredContent.result.proof.rules.conformance.failed', equals: 0, label: 'the Blueprint agrees with its model' },
+  { path: 'structuredContent.result.proof.rules.restored.failed', equals: 0, label: 'the level put back' },
+  { path: 'structuredContent.result.proof.runs', gte: 40, label: 'combos, every press timing, mashing and random play' },
+];
+
+const testCases = [
+  // A level of its own, saved and without World Partition: a kept Play test opens it again, and all of it is in play.
+  { scenario: 'Setup: a level of its own', toolName: 'manage_level', arguments: { action: 'create_level', discardUnsaved: true, levelName: `Feel_${ts}`, levelPath: DIR, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
+  { scenario: 'Setup: the hero', toolName: 'manage_blueprint', arguments: { action: 'create', blueprintPath: HERO, blueprintType: 'Character' }, expected: 'success' },
+  { scenario: 'Setup: its camera boom', toolName: 'manage_blueprint', arguments: { action: 'add_component', blueprintPath: HERO, componentClass: 'SpringArmComponent', componentName: 'CameraBoom' }, expected: 'success' },
+  { scenario: 'Setup: its camera', toolName: 'manage_blueprint', arguments: { action: 'add_component', blueprintPath: HERO, componentClass: 'CameraComponent', componentName: 'FollowCamera', attachTo: 'CameraBoom' }, expected: 'success' },
+  { scenario: 'Setup: a blade fighter', toolName: 'manage_blueprint', arguments: { action: 'create', blueprintPath: CUSTOM, blueprintType: 'Character' }, expected: 'success' },
+  { scenario: 'Setup: an actor that is no character', toolName: 'manage_blueprint', arguments: { action: 'create', blueprintPath: PLAIN, blueprintType: 'Actor' }, expected: 'success' },
+  { scenario: 'Setup: a character with no combat feel', toolName: 'manage_blueprint', arguments: { action: 'create', blueprintPath: BARE, blueprintType: 'Character' }, expected: 'success' },
+  { scenario: 'COMPILE: the default string on the hero, proved', toolName: 'manage_combat', arguments: { action: 'compile_combat_feel', blueprintPath: HERO }, expected: 'success', timeoutMs: 240000, assertions: [
+    ...PROVED(4),
+    { path: 'structuredContent.result.camera', equals: 'FollowCamera', label: 'the camera found for the shake' },
+    { path: 'structuredContent.result.proof.inputs', equals: 2, label: 'light and heavy' },
+  ] },
+  { scenario: 'COMPILE: a slash that chains into a spin, on one key', toolName: 'manage_combat', arguments: { action: 'compile_combat_feel', blueprintPath: CUSTOM, moves: MOVES, inputs: [{ key: 'F', starts: 'Slash' }], buffer: 6, shakeAngle: 3, shakeDecay: 2, freezeDilation: 0.1, targetClass: '/Script/Engine.Character' }, expected: 'success', timeoutMs: 240000, assertions: [
+    ...PROVED(2),
+    { path: 'structuredContent.result.camera', equals: '', label: 'no camera, no shake' },
+  ] },
+  { scenario: 'COMPILE: a buffer past twelve frames fails the buffer rule', toolName: 'manage_combat', arguments: { action: 'compile_combat_feel', blueprintPath: CUSTOM, moves: MOVES, inputs: [{ key: 'F', starts: 'Slash' }], buffer: 20 }, expected: 'success', timeoutMs: 240000, assertions: [
+    { path: 'structuredContent.result.verdict', equals: 'fail', label: 'fail' },
+    { path: 'structuredContent.result.proof.rules.buffer.failed', equals: 1, label: 'the buffer rule' },
+    { path: 'structuredContent.result.proof.rules.conformance.failed', equals: 0, label: 'the Blueprint still agrees with its model' },
+  ] },
+  { scenario: 'AUDIT: the hero as it stands passes', toolName: 'manage_combat', arguments: { action: 'audit_combat_feel', blueprintPath: HERO }, expected: 'success', timeoutMs: 180000, assertions: [
+    { path: 'structuredContent.result.verdict', equals: 'pass', label: 'pass' },
+    { path: 'structuredContent.result.rules.wiring.failed', equals: 0, label: 'wired' },
+  ] },
+  // Kept as a Play test: the placed hero in the running game, whatever is pressed, as its model allows.
+  { scenario: 'Setup: place the hero', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: HERO }, actors: [{ actorName: `MCP_Hero_${ts}`, location: { x: 0, y: 0, z: 200 } }] }, expected: 'success' },
+  // The player plays the placed hero, and any default pawn begins far out of its reach.
+  { scenario: 'Setup: player 0 possesses the hero', toolName: 'inspect', arguments: { action: 'set_property', actorName: `MCP_Hero_${ts}`, propertyName: 'AutoPossessPlayer', value: 'Player0' }, expected: 'success' },
+  { scenario: 'Setup: the Player Start far away', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Script/Engine.PlayerStart', actorName: `MCP_FeelStart_${ts}`, location: { x: 6000, y: 0, z: 200 } }, expected: 'success' },
+  { scenario: 'COMPILE: again, the placed hero kept as a Play test', toolName: 'manage_combat', arguments: { action: 'compile_combat_feel', blueprintPath: HERO, keepPlayTest: true, playTestHoldSeconds: 4 }, expected: 'success', timeoutMs: 240000, captureResult: { key: 'heroTest', fromField: 'result.playTest.id' }, assertions: [
+    { path: 'structuredContent.result.playTest.kept', equals: true, label: 'kept' },
+    { path: 'structuredContent.result.playTest.holdSeconds', equals: 4, label: 'held 4 s, as playTestHoldSeconds asks' },
+    { path: 'structuredContent.result.playTest.expect.4', includes: 'FeelTrauma in 0..1', label: 'trauma within 0..1' },
+    { path: 'structuredContent.result.playTest.input.0.at', equals: 1, label: 'the test presses the first input at 1 s' },
+    { path: 'structuredContent.result.playTest.expect.5', includes: 'FeelMove == -1', label: 'idle before the press' },
+    { path: 'structuredContent.result.playTest.expect.6', includes: 'FeelMove == 0', label: 'then the jab' },
+    { path: 'structuredContent.result.playTest.expect.7', includes: 'FeelFrame in floor((t - 1) * 60)', label: 'its frame against the clock' },
+    { path: 'structuredContent.result.playTest.expect.8', includes: 'FeelMove == -1', label: 'idle once it ends' },
+  ] },
+  { scenario: 'RUN: the hero plays its model frame by frame in the running game', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:heroTest}'] }, expected: 'success', timeoutMs: 240000, assertions: [
+    { path: 'structuredContent.result.results.0.verdict', equals: 'pass', label: 'pass' },
+    { path: 'structuredContent.result.results.0.assertions.6.samples', gte: 3, label: 'the jab judged at several frames' },
+  ] },
+  // The jab made four times as long: the press still starts it, but it is still swinging when the kept model says idle.
+  // Without the press (the test idle) nothing could tell the two movesets apart.
+  { scenario: 'BREAK: the jab retimed', toolName: 'manage_combat', arguments: { action: 'compile_combat_feel', blueprintPath: HERO, moves: [{ name: 'Jab', startup: 16, active: 12, recovery: 48 }], inputs: [{ key: 'LeftMouseButton', starts: 'Jab' }] }, expected: 'success', timeoutMs: 240000 },
+  { scenario: 'RUN: the retimed jab fails its kept trajectory', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:heroTest}'] }, expected: 'success', timeoutMs: 240000, assertions: [
+    { path: 'structuredContent.result.results.0.verdict', equals: 'fail', label: 'fail' },
+    { path: 'structuredContent.result.results.0.message', includes: 'FeelMove', label: 'on the move it is in' },
+    { path: 'structuredContent.result.results.0.assertions.8.verdict', equals: 'failed', label: 'the jab outlasts the trajectory the model stated' },
+  ] },
+  { scenario: 'Cleanup: the kept test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:heroTest}' }, expected: 'success' },
+  // A target in reach: the swing may land, and what follows a hit (the pause, the knockback) turns on where the target is
+  // then, so the kept trajectory stops at the move's first striking frame, which no target changes.
+  { scenario: 'Setup: a target in the hero\'s reach', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Script/Engine.DefaultPawn', actorName: `MCP_FeelTarget_${ts}`, location: { x: 100, y: 0, z: 200 } }, expected: 'success' },
+  { scenario: 'COMPILE: kept with a target near, the trajectory up to the first strike', toolName: 'manage_combat', arguments: { action: 'compile_combat_feel', blueprintPath: HERO, moves: [{ name: 'Jab', startup: 16, active: 12, recovery: 48 }], inputs: [{ key: 'LeftMouseButton', starts: 'Jab' }], keepPlayTest: true }, expected: 'success', timeoutMs: 240000, captureResult: { key: 'nearTest', fromField: 'result.playTest.id' }, assertions: [
+    { path: 'structuredContent.result.playTest.expect.5', includes: 'FeelMove == -1', label: 'idle before the press' },
+    { path: 'structuredContent.result.playTest.expect.6', includes: 'FeelMove == 0', label: 'then the jab, up to its first striking frame' },
+    { path: 'structuredContent.result.playTest.expect', length: 8, label: 'nothing stated past the strike' },
+  ] },
+  { scenario: 'RUN: the hero holds its model up to the strike', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:nearTest}'] }, expected: 'success', timeoutMs: 240000, assertions: [
+    { path: 'structuredContent.result.results.0.verdict', equals: 'pass', label: 'pass' },
+  ] },
+  { scenario: 'Cleanup: the target-near test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:nearTest}' }, expected: 'success' },
+  { scenario: 'ERROR: an actor that is no character', toolName: 'manage_combat', arguments: { action: 'compile_combat_feel', blueprintPath: PLAIN }, expected: 'error|NOT_A_CHARACTER_BLUEPRINT' },
+  { scenario: 'ERROR: a chain to a move that does not exist', toolName: 'manage_combat', arguments: { action: 'compile_combat_feel', blueprintPath: BARE, moves: [{ name: 'Poke', chain: [{ input: 0, to: 'Nothing' }] }] }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: targets that are no pawns', toolName: 'manage_combat', arguments: { action: 'compile_combat_feel', blueprintPath: BARE, targetClass: '/Script/Engine.StaticMeshActor' }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: a camera that is not there', toolName: 'manage_combat', arguments: { action: 'compile_combat_feel', blueprintPath: BARE, camera: 'NoSuchCamera' }, expected: 'error|COMPONENT_NOT_FOUND' },
+  { scenario: 'ERROR: a character with no combat feel', toolName: 'manage_combat', arguments: { action: 'audit_combat_feel', blueprintPath: BARE }, expected: 'error|NOT_A_COMBAT_FEEL' },
+  { scenario: 'Cleanup: the Blueprints and their inputs', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR] }, expected: 'success' },
+];
+
+runToolTests('compile-combat-feel', testCases);

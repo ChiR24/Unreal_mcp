@@ -97,8 +97,7 @@ bool TryCreateConstructObjectNode(
     {
         FString OverlapMessage;
         TSharedPtr<FJsonObject> OverlapDetails;
-        if (McpGraphLayout::RefuseOverlappingNode(Context.TargetGraph, NewNode, X, Y, OverlapMessage, OverlapDetails,
-                                                  McpGraphLayout::NamesNoPosition(Context.Payload)))
+        if (McpGraphLayout::RefuseOverlappingNode(Context.TargetGraph, NewNode, X, Y, OverlapMessage, OverlapDetails, true))
         {
             Context.SendErrorWithDetails(OverlapMessage, TEXT("NODE_OVERLAP"), OverlapDetails);
             return true;
@@ -122,7 +121,7 @@ bool TryCreateConstructObjectNode(
     // Where the node landed and how big it is, as every other create gives, so consecutive creates do not stack.
     McpGraphLayout::AddNodePlacementFields(Result, *NewNode);
     McpHandlerUtils::AddVerification(Result, Context.Blueprint);
-    Context.SendResponse(TEXT("Node created."), Result);
+    Context.SendResponse(TEXT("Node created.") + McpGraphLayout::MovedNote(Context.Payload, *NewNode, X), Result);
     return true;
 }
 }

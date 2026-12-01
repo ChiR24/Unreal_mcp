@@ -70,15 +70,19 @@ bool HandleSetMeshMaterials(UEngineWireSubsystem* Bridge, const FString& Request
     FString AssetPath;
     Payload->TryGetStringField(TEXT("assetPath"), AssetPath);
     const TArray<TSharedPtr<FJsonValue>>* Entries = nullptr;
+    static const TArray<TSharedPtr<FJsonValue>> None;
+    const bool bStructure = Payload->HasField(TEXT("addSlots")) || Payload->HasField(TEXT("lodSections"));
     if (!Payload->TryGetArrayField(TEXT("materials"), Entries) || Entries == nullptr || Entries->Num() == 0)
     {
-        return Fail(TEXT("materials required: [{slot, materialPath}, ...]"), TEXT("INVALID_ARGUMENT"));
+        if (!bStructure) return Fail(TEXT("materials, addSlots or lodSections required: materials [{slot, materialPath}, ...]"), TEXT("INVALID_ARGUMENT"));
+        Entries = &None;
     }
     bool bSave = true;
     Payload->TryGetBoolField(TEXT("save"), bSave);
     const TArray<TSharedPtr<FJsonValue>>* Paths = nullptr;
     if (AssetPath.IsEmpty() && Payload->TryGetArrayField(TEXT("assetPaths"), Paths) && Paths && Paths->Num() > 0)
     {
+        if (bStructure) return Fail(TEXT("addSlots and lodSections change one mesh: send assetPath"), TEXT("INVALID_ARGUMENT"));
         return SetOnManyMeshes(Bridge, RequestId, Socket, *Paths, *Entries, bSave);
     }
     if (AssetPath.IsEmpty()) return Fail(TEXT("assetPath or assetPaths required"), TEXT("INVALID_ARGUMENT"));
@@ -96,10 +100,12 @@ bool HandleSetMeshMaterials(UEngineWireSubsystem* Bridge, const FString& Request
                     TEXT("TYPE_MISMATCH"));
     }
 
-    // Check every entry before anything changes.
+    // New slots and LOD sections first, so materials can name a new slot; then every material entry before it changes.
     TArray<FAssignment> Assignments;
     TArray<TSharedPtr<FJsonValue>> Refused;
     TArray<FString> RefusalLines;
+    const int32 SlotsBefore = Slots.Num();
+    const bool bStructureChanged = ApplySlotStructure(Slots, Payload, Refused, RefusalLines);
     for (int32 Position = 0; Position < Entries->Num(); ++Position)
     {
         const TSharedPtr<FJsonObject>* EntryPtr = nullptr;
@@ -130,6 +136,7 @@ bool HandleSetMeshMaterials(UEngineWireSubsystem* Bridge, const FString& Request
             continue;
         }
         TSharedPtr<FJsonObject> Entry = McpHandlerUtils::CreateResultObject();
+        Entry->SetStringField(TEXT("list"), TEXT("materials"));
         Entry->SetNumberField(TEXT("index"), Position);
         if (SlotValue.IsValid()) Entry->SetField(TEXT("slot"), SlotValue);
         Entry->SetStringField(TEXT("materialPath"), MaterialText);
@@ -140,7 +147,7 @@ bool HandleSetMeshMaterials(UEngineWireSubsystem* Bridge, const FString& Request
     }
 
     TArray<UMaterialInterface*> Before;
-    for (int32 Index = 0; Index < Slots.Num(); ++Index) Before.Add(Slots.Material(Index));
+    for (int32 Index = 0; Index < Slots.Num(); ++Index) Before.Add(Index < SlotsBefore ? Slots.Material(Index) : nullptr);
     bool bAnyChange = false;
     for (const FAssignment& Assignment : Assignments)
     {
@@ -166,6 +173,8 @@ bool HandleSetMeshMaterials(UEngineWireSubsystem* Bridge, const FString& Request
     Resp->SetStringField(TEXT("assetPath"), SafePath);
     Resp->SetStringField(TEXT("assetType"), Slots.Static ? TEXT("StaticMesh") : TEXT("SkeletalMesh"));
     Resp->SetArrayField(TEXT("materialSlots"), Slots.Table(Changed));
+    if (Slots.Static && bStructure) Resp->SetArrayField(TEXT("lodSections"), LodSectionTable(*Slots.Static));
+    Resp->SetBoolField(TEXT("structureChanged"), bStructureChanged);
     Resp->SetNumberField(TEXT("applied"), Assignments.Num());
     Resp->SetNumberField(TEXT("changed"), Changed.Num());
     Resp->SetArrayField(TEXT("refused"), Refused);
@@ -178,7 +187,7 @@ bool HandleSetMeshMaterials(UEngineWireSubsystem* Bridge, const FString& Request
         Bridge->SendAutomationResponse(Socket, RequestId, false,
                                        FString::Printf(TEXT("Set %d of %d material slot(s) on %s; refused %s"), Assignments.Num(),
                                                        Entries->Num(), *SafePath, *JoinCapped(RefusalLines, TEXT(" (see refused)"))),
-                                       Resp, Assignments.Num() > 0 ? TEXT("MATERIAL_SLOTS_PARTIAL") : TEXT("MATERIAL_SLOTS_REFUSED"));
+                                       Resp, Assignments.Num() > 0 || bStructureChanged ? TEXT("MATERIAL_SLOTS_PARTIAL") : TEXT("MATERIAL_SLOTS_REFUSED"));
         return true;
     }
     if (SaveSkippedReason.IsEmpty() && !bSaved)
@@ -189,7 +198,8 @@ bool HandleSetMeshMaterials(UEngineWireSubsystem* Bridge, const FString& Request
         return true;
     }
     Bridge->SendAutomationResponse(Socket, RequestId, true,
-                                   Changed.Num() > 0 ? FString::Printf(TEXT("Set %d material slot(s) on %s"), Changed.Num(), *SafePath)
+                                   bStructureChanged ? FString::Printf(TEXT("Changed the slots or LOD sections of %s (%d slot material(s) set)"), *SafePath, Changed.Num())
+                                   : Changed.Num() > 0 ? FString::Printf(TEXT("Set %d material slot(s) on %s"), Changed.Num(), *SafePath)
                                                      : FString::Printf(TEXT("Every requested slot of %s already held its material"), *SafePath),
                                    Resp);
     return true;

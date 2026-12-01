@@ -140,14 +140,20 @@ function createRenderingHappyCases(ctx) {
       settings: { SamplesPerPixel: 1 }
     }, {
       expected: successExpected('unsupported', 'not available'),
-      assertions: [{ path: 'structuredContent.result.subAction', equals: 'configure_ray_traced_shadows', label: 'ray traced shadows response names subAction' }]
+      assertions: [
+        { path: 'structuredContent.result.appliedCVars', includes: 'r.RayTracing.Shadows', label: 'ray traced shadows switched on' },
+        { path: 'structuredContent.result.appliedCVars', includes: 'r.RayTracing.Shadows.SamplesPerPixel', label: 'their samples set' }
+      ]
     }),
     createNamedActionCase('RT: configure ray traced GI', 'configure_ray_traced_gi', {
       enabled: true,
       settings: { MaxBounces: 1, SamplesPerPixel: 1 }
     }, {
       expected: successExpected('unsupported', 'not available'),
-      assertions: [{ path: 'structuredContent.result.subAction', equals: 'configure_ray_traced_gi', label: 'ray traced GI response names subAction' }]
+      assertions: [
+        { path: 'structuredContent.result.appliedCVars', includes: 'r.RayTracing.GlobalIllumination', label: 'ray traced GI switched on' },
+        { path: 'structuredContent.result.appliedCVars', includes: 'r.RayTracing.GlobalIllumination.MaxBounces', label: 'its bounces set' }
+      ]
     }),
     createNamedActionCase('RT: configure ray traced reflections', 'configure_ray_traced_reflections', {
       enabled: true,
@@ -222,13 +228,13 @@ function createRenderingHappyCases(ctx) {
       actorName: ctx.lightActor,
       channel: 1,
       enabled: true
-    }, { assertions: [{ path: 'structuredContent.result.subAction', equals: 'set_light_channel', label: 'light channel response names subAction' }] }),
+    }, { assertions: [{ path: 'structuredContent.result.channels', length: 1, label: 'the light is on the one channel' }, { path: 'structuredContent.result.channels.0', equals: 1, label: 'channel 1' }] }),
     createNamedActionCase('Light Channels: set actor light channel', 'set_actor_light_channel', {
       targetActor: ctx.targetActor,
       channel: 1,
       channels: [0, 1],
       enabled: true
-    }, { assertions: [{ path: 'structuredContent.result.subAction', equals: 'set_actor_light_channel', label: 'actor light channel response names subAction' }] }),
+    }, { assertions: [{ path: 'structuredContent.result.channels', length: 2, label: 'the actor is on both channels named' }, { path: 'structuredContent.result.componentCount', gte: 1, label: 'its primitive components set' }] }),
 
     createNamedActionCase('Lightmass: configure lightmass settings', 'configure_lightmass_settings', {
       settings: { StaticLightingLevelScale: 0.5, NumIndirectLightingBounces: 2 }
@@ -351,7 +357,7 @@ function createRenderingHappyCases(ctx) {
       infiniteUnbound: true,
       blendWeight: 0.9,
       enabled: true
-    }, { assertions: [{ path: 'structuredContent.result.subAction', equals: 'configure_pp_blend', label: 'PP blend response names subAction' }] }),
+    }, { assertions: [{ path: 'structuredContent.result.blendWeight', approximately: 0.9, tolerance: 1e-6, label: 'the blend weight set' }, { path: 'structuredContent.result.infiniteUnbound', equals: true, label: 'unbound' }] }),
     createNamedActionCase('Post Process: set white balance', 'set_pp_white_balance', {
       actorName: ctx.postProcessVolume,
       settings: { WhiteTemp: 6500, WhiteTint: 0.2 }
@@ -703,7 +709,7 @@ function createRenderingAdversarialCases(ctx) {
     }, { expected: errorExpected('invalid') }),
     createNamedActionCase('Adversarial: reject a capture source call with no source', 'configure_capture_source', {
       actorName: ctx.sceneCapture2d
-    }, { expected: errorExpected('invalid') }),
+    }, { expected: errorExpected('MISSING_REQUIRED_PARAMETER') }),
     createNamedActionCase('Adversarial: reject a post-process call that sets nothing', 'set_bloom_threshold', {
       actorName: ctx.postProcessVolume
     }, { expected: errorExpected('missing required parameter') }),
@@ -858,9 +864,11 @@ function createRenderingCleanupCases(ctx) {
 }
 
 const context = createRenderingContext();
+// An engine without a console variable an action sets refuses it with CVAR_UNAVAILABLE (5.8 has no ray traced GI or
+// reflections), and an editor started with -nullrhi refuses a lighting build with NO_RENDERER: both are skipped there.
 runToolTests('rendering', [
   ...createRenderingSetupCases(context),
   ...createRenderingHappyCases(context),
   ...createRenderingAdversarialCases(context),
   ...createRenderingCleanupCases(context),
-]);
+], { absentOn: ['CVAR_UNAVAILABLE', 'NO_RENDERER'] });

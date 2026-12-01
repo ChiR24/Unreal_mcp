@@ -47,7 +47,7 @@ export const SPAWN_RECORDS: readonly CapabilityRecordSource[] = [
     inputProps: {
       classPath: P.classPath,
       actorClass: P.actorClass,
-      actorName: P.actorName,
+      actorName: { ...P.actorName, description: 'Label for the new actor. A name an actor in the level already answers to (its label or object name, ignoring case) is refused (ACTOR_NAME_TAKEN), so later calls by it find one actor.' },
       meshPath: P.meshPath,
       location: P.location,
       rotation: P.rotation,
@@ -92,7 +92,7 @@ export const SPAWN_RECORDS: readonly CapabilityRecordSource[] = [
     // second set_transform round-trip while `spawn` accepted scale directly.
     inputProps: {
       blueprintPath: P.blueprintPath,
-      actorName: P.actorName,
+      actorName: { ...P.actorName, description: 'Label for the new actor. A name an actor in the level already answers to (its label or object name, ignoring case) is refused (ACTOR_NAME_TAKEN), so later calls by it find one actor.' },
       location: P.location,
       rotation: P.rotation,
       scale: P.scale,
@@ -126,12 +126,13 @@ export const SPAWN_RECORDS: readonly CapabilityRecordSource[] = [
     domain: DOMAIN,
     family: FAMILY_SPAWN,
     topics: ['spawn many actors', 'batch spawn', 'place many actors', 'lay out level', 'build level layout',
-      'row of actors', 'grid of actors'],
+      'row of actors', 'grid of actors', 'build rooms from parts', 'build a house from meshes', 'spawn children under a parent'],
     summary:
       'Spawn many actors in one call; each item is a spawn payload, optionally with a material, Blueprint variables, outliner folder and tags.',
     whenToUse: [
       'More than a couple of actors must be placed, such as laying out a level.',
       'A row or grid of the same actor must be placed (an item\'s repeat).',
+      'A structure is built from parts (rooms of floor tiles, walls, doors and furniture; a house; a street of buildings): every part in one call, each under its parent (attachTo), with labels, meshes and transforms.',
     ],
     whenNotToUse: ['A single actor is needed (use spawn).'],
     // Each item runs through the single-spawn handler in-process (native
@@ -143,7 +144,9 @@ export const SPAWN_RECORDS: readonly CapabilityRecordSource[] = [
         'x-unreal-reflection-boundary': true,
         description: 'Actors to spawn, 1-500. Each is a spawn payload: classPath, blueprintPath or meshPath, plus '
           + 'actorName, location, rotation, scale ([x, y, z] arrays). Optional per item: materialPath (applied like '
-          + 'set_material; componentName/materialSlot/allComponents narrow it), variables ({name: value} Blueprint '
+          + 'set_material; componentName/materialSlot/allComponents narrow it), attachTo (the actor this one rides, as attach '
+          + 'does keeping where it stands: an actor already placed or an actorName earlier in this batch, so a room\'s '
+          + 'parent comes first and its floor, walls and props after it), variables ({name: value} Blueprint '
           + 'variables set on the new instance, like set_blueprint_variables; in a running game they are set before its '
           + 'BeginPlay, so it starts with them), properties ({name: value} set on the root component, or on componentName\'s, '
           + 'as edit_component sets them: a light\'s Intensity, LightColor and AttenuationRadius), folder (outliner folder path), tags '
@@ -253,7 +256,7 @@ export const SPAWN_RECORDS: readonly CapabilityRecordSource[] = [
     action: 'rename',
     domain: DOMAIN,
     family: FAMILY_LIFECYCLE,
-    topics: ['rename actor', 'actor label', 'label actor', 'relabel actor', 'outliner name', 'actor object name', 'give actor a new name', 'change actor name',
+    topics: ['rename actor', 'actor label', 'set actor label', 'label actor', 'relabel actor', 'outliner name', 'actor object name', 'give actor a new name', 'change actor name',
       'rename several actors', 'number the actors', 'batch rename', 'rename the cube or the wall', 'rename all the trees or the lights'],
     // No prop names here: with "change" in 'change actor name', 'rename the crates' made "change the crate" a rename.
     summary: 'Rename an actor: its label (the name the Outliner and every other call use), and with renameObject its object name too, which is the name a cooked level ships. actorNames relabels several actors in one undo step, numbered in the order given by a {n} in newName (Crate_{n} -> Crate_01, Crate_02, ...).',

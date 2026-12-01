@@ -2,6 +2,8 @@
 
 #include "Domains/ControlActor/Placement/McpPlacementMount.h"
 #include "Domains/ControlActor/Placement/McpPlacementShapes.h"
+#include "Domains/Inspect/World/McpWorldGraph.h"
+#include "Domains/Inspect/View/McpInspectViewIds.h"
 
 #include "Components/PrimitiveComponent.h"
 #include "Engine/World.h"
@@ -9,8 +11,30 @@
 #include "GameFramework/Actor.h"
 
 namespace McpPlacement {
+namespace {
+// A sky dome: every part it draws is drawn as sky (McpDrawsSky), behind everything. Its bounds hold the whole level, so
+// it read as the box every actor was inside and every placement overlapped.
+bool DrawsOnlySky(const AActor &Actor) {
+  TInlineComponentArray<UPrimitiveComponent *> Parts(&Actor);
+  int32 Drawn = 0;
+  for (const UPrimitiveComponent *Part : Parts) {
+    if (!IsDrawnPart(Part)) {
+      continue;
+    }
+    if (!McpInspectHandlers::McpDrawsSky(*Part)) {
+      return false;
+    }
+    ++Drawn;
+  }
+  return Drawn > 0;
+}
+} // namespace
+
 bool IsBoundsOnlyActor(const AActor *Actor) {
   if (!Actor) {
+    return true;
+  }
+  if (DrawsOnlySky(*Actor)) {
     return true;
   }
   // The first native class up the chain: a Blueprint's own asset name (BP_Lighthouse) said nothing of what it is.
@@ -35,7 +59,9 @@ bool IsBoundsOnlyActor(const AActor *Actor) {
          // "intersects GameplayDebuggerCategoryReplicator0 by 64 units".
          ClassName.Contains(TEXT("GameplayDebugger")) ||
          // An editor group (Ctrl+G) draws nothing and its bounds are its members': a new group read "nothing below it".
-         ClassName == TEXT("GroupActor");
+         ClassName == TEXT("GroupActor") ||
+         // A World Partition HLOD stands in, far off, for actors already counted; it is no thing of its own.
+         ClassName.Contains(TEXT("HLOD"));
 }
 
 bool IsDrawnPart(const UPrimitiveComponent *Part) {
@@ -77,8 +103,9 @@ bool HangsOn(const FBox &ActorBox, const FBox &OtherBox, const double Touch) {
 }
 
 AActor *FindMount(UWorld *World, AActor *Actor, const FBox &ActorBox, const double Touch) {
-  for (TActorIterator<AActor> It(World); It; ++It) {
-    AActor *Other = *It;
+  McpWorldGraph::FGraph &Graph = McpWorldGraph::FGraph::Current(World);
+  for (const int32 Index : Graph.Within(ActorBox.ExpandBy(Touch + 1.0), [](const McpWorldGraph::FObject &) { return true; })) {
+    AActor *Other = Graph.Objects[Index].Actor.Get();
     if (!Other || Other == Actor || Other->IsHidden() || IsBoundsOnlyActor(Other)) {
       continue;
     }
@@ -93,8 +120,9 @@ AActor *FindMount(UWorld *World, AActor *Actor, const FBox &ActorBox, const doub
 }
 
 AActor *FindBodilessSupport(UWorld *World, AActor *Actor, const FBox &ActorBox, const double Touch) {
-  for (TActorIterator<AActor> It(World); It; ++It) {
-    AActor *Other = *It;
+  McpWorldGraph::FGraph &Graph = McpWorldGraph::FGraph::Current(World);
+  for (const int32 Index : Graph.Within(ActorBox.ExpandBy(Touch + 1.0), [](const McpWorldGraph::FObject &) { return true; })) {
+    AActor *Other = Graph.Objects[Index].Actor.Get();
     if (!Other || Other == Actor || Other->IsHidden() || IsBoundsOnlyActor(Other)) {
       continue;
     }

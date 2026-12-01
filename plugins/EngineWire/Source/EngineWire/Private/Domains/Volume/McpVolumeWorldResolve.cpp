@@ -16,7 +16,7 @@ AActor* FindVolumeByName(UWorld* World, const FString& VolumeName)
 
 bool ResolveEditorWorld(UEngineWireSubsystem* Subsystem, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, UWorld*& OutWorld)
 {
-    OutWorld = GetEditorWorld();
+    OutWorld = McpHandlerUtils::GetEditorWorld();
     if (OutWorld)
     {
         return true;

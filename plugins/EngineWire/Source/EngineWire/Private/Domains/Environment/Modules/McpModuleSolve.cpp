@@ -88,9 +88,9 @@ FModuleLayout Solve(const FModuleProblem& In)
     return Result;
 }
 
-int32 OpenFaces(const FModuleProblem& In, const TArray<int32>& Placed)
+TArray<FFaceIssue> FaceIssues(const FModuleProblem& In, const TArray<int32>& Placed)
 {
-    int32 Open = 0;
+    TArray<FFaceIssue> Out;
     for (int32 Z = 0; Z < In.Size.Z; ++Z)
     {
         for (int32 Y = 0; Y < In.Size.Y; ++Y)
@@ -98,18 +98,61 @@ int32 OpenFaces(const FModuleProblem& In, const TArray<int32>& Placed)
             for (int32 X = 0; X < In.Size.X; ++X)
             {
                 const FModuleVariant& Here = In.Variants[Placed[(Z * In.Size.Y + Y) * In.Size.X + X]];
-                for (int32 Side = 0; Side < 6; ++Side)
+                // An empty cell's faces are air: what does not fit against one is the piece's face, listed from the piece.
+                for (int32 Side = 0; Side < 6 && Here.Module != INDEX_NONE; ++Side)
                 {
                     const FIntVector N = FIntVector(X, Y, Z) + ModuleStep(Side);
-                    const bool bOut = N.X < 0 || N.Y < 0 || N.Z < 0 || N.X >= In.Size.X || N.Y >= In.Size.Y || N.Z >= In.Size.Z;
-                    const bool bFits = bOut ? In.OpenSide[Side] || Here.Faces[Side].IsAir()
-                                            : Matches(Here.Faces[Side], In.Variants[Placed[(N.Z * In.Size.Y + N.Y) * In.Size.X + N.X]].Faces[Side ^ 1]);
-                    Open += bFits ? 0 : 1;
+                    const bool bOut = IsBeyond(In, N);
+                    const FModuleVariant* There = bOut ? nullptr : &In.Variants[Placed[(N.Z * In.Size.Y + N.Y) * In.Size.X + N.X]];
+                    const int32 HereVariant = Placed[(Z * In.Size.Y + Y) * In.Size.X + X];
+                    const bool bFits = bOut ? In.OpenSide[Side] || (!In.HasRules() && Here.Faces[Side].IsAir())
+                                            : In.Fits(HereVariant, Side, Placed[(N.Z * In.Size.Y + N.Y) * In.Size.X + N.X]);
+                    // A mismatch between two pieces is found from both sides: it is listed once, by the cell it is the + face of.
+                    if (!bFits && (bOut || There->Module == INDEX_NONE || Side % 2 == 0))
+                    {
+                        const bool bGap = bOut || There->Module == INDEX_NONE;
+                        Out.Add({FIntVector(X, Y, Z), Side, bGap});
+                    }
                 }
             }
         }
     }
+    return Out;
+}
+
+int32 OpenFaces(const FModuleProblem& In, const TArray<int32>& Placed)
+{
+    // Every face that does not fit, a piece-to-piece mismatch counted from both of its cells, a piece against an empty
+    // cell from both too (the empty cell's air face does not match it either), as the count always was.
+    int32 Open = 0;
+    for (const FFaceIssue& Issue : FaceIssues(In, Placed))
+    {
+        const FIntVector N = Issue.Cell + ModuleStep(Issue.Side);
+        Open += IsBeyond(In, N) ? 1 : 2;
+    }
     return Open;
+}
+
+void MarkEmptyColumns(FModuleProblem& In, const TArray<int32>& Placed)
+{
+    In.Outside.Init(0, In.Size.X * In.Size.Y * In.Size.Z);
+    for (int32 Column = 0; Column < In.Size.X * In.Size.Y; ++Column)
+    {
+        bool bEmpty = true;
+        for (int32 Z = 0; Z < In.Size.Z && bEmpty; ++Z)
+        {
+            bEmpty = In.Variants[Placed[Z * In.Size.X * In.Size.Y + Column]].Module == INDEX_NONE;
+        }
+        for (int32 Z = 0; Z < In.Size.Z && bEmpty; ++Z)
+        {
+            In.Outside[Z * In.Size.X * In.Size.Y + Column] = 1;
+        }
+    }
+}
+
+bool FModuleProblem::Fits(int32 A, int32 Side, int32 B) const
+{
+    return HasRules() ? Adjacency[(Side * Variants.Num() + A) * Variants.Num() + B] != 0 : Matches(Variants[A].Faces[Side], Variants[B].Faces[Side ^ 1]);
 }
 
 TArray<FIntPoint> UnmatchedFaces(const FModuleProblem& In)
@@ -120,10 +163,14 @@ TArray<FIntPoint> UnmatchedFaces(const FModuleProblem& In)
         for (int32 Side = 0; Side < 6; ++Side)
         {
             const FModuleFace& Face = In.Variants[A].Faces[Side];
-            const bool bOutsideTakes = In.OpenSide[Side] || Face.IsAir();
+            const bool bOutsideTakes = In.OpenSide[Side] || (!In.HasRules() && Face.IsAir());
             // A grid one cell thick on this axis puts every face on it against the outside: a partner cannot help.
             const int32 Along = Side < 2 ? In.Size.X : Side < 4 ? In.Size.Y : In.Size.Z;
-            const bool bPartner = Along > 1 && In.Variants.ContainsByPredicate([&](const FModuleVariant& B) { return Matches(Face, B.Faces[Side ^ 1]); });
+            bool bPartner = false;
+            for (int32 B = 0; B < In.Variants.Num() && Along > 1 && !bPartner; ++B)
+            {
+                bPartner = In.Fits(A, Side, B);
+            }
             if (!bOutsideTakes && !bPartner)
             {
                 Out.Emplace(A, Side);

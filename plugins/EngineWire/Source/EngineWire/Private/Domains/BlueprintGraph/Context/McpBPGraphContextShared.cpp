@@ -126,7 +126,6 @@ void FActionContext::FinishCreatedNode(UEdGraphNode* NewNode, float X, float Y, 
         SendErrorWithDetails(OverlapMessage, TEXT("NODE_OVERLAP"), OverlapDetails);
         return;
     }
-    const bool bMoved = !McpGraphLayout::NamesNoPosition(Payload) && !FMath::IsNearlyEqual(static_cast<float>(NewNode->NodePosX), X);
     FBlueprintEditorUtils::MarkBlueprintAsModified(Blueprint);
     SaveLoadedAssetThrottled(Blueprint);
 
@@ -147,8 +146,7 @@ void FActionContext::FinishCreatedNode(UEdGraphNode* NewNode, float X, float Y, 
     // Where the node landed and how big it is, so consecutive creates do not stack.
     const FString PlacementWarning = McpGraphLayout::AddNodePlacementFields(Result, *NewNode);
     McpHandlerUtils::AddVerification(Result, Blueprint);
-    const FString Moved = bMoved ? FString::Printf(TEXT(" The position given overlapped another node, so it was placed at (%d, %d)."),
-                                                   NewNode->NodePosX, NewNode->NodePosY) : FString();
+    const FString Moved = McpGraphLayout::MovedNote(Payload, *NewNode, X);
     SendResponse((PlacementWarning.IsEmpty() ? FString(TEXT("Node created.")) : FString::Printf(TEXT("Node created. %s"), *PlacementWarning)) + Moved,
                  Result);
 }

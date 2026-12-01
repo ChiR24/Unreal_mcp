@@ -97,11 +97,8 @@ bool ResolveMediaAssetIdentity(const TSharedPtr<FJsonObject> &Payload,
   }
   Folder.ReplaceInline(TEXT("\\"), TEXT("/"));
   McpAssetPathCanonical::MapContentRootInline(Folder);
-  if (Folder.Equals(TEXT("Game")) ||
-      Folder.StartsWith(TEXT("Game/"))) {
-    Folder = TEXT("/") + Folder;
-  } else if (!Folder.StartsWith(TEXT("/"))) {
-    Folder = TEXT("/Game/") + Folder.TrimChar(TEXT('/'));
+  if (!Folder.StartsWith(TEXT("/"))) {
+    Folder = McpRootedContentPath(Folder.TrimChar(TEXT('/')));
   }
   Name = Name.TrimStartAndEnd();
   if (Name.IsEmpty() || Name.Contains(TEXT("/")) || Name.Contains(TEXT("."))) {

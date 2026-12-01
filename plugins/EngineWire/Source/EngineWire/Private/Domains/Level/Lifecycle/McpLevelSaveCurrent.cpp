@@ -8,8 +8,6 @@
 #include "Foundation/BridgeHelpers/Responses/McpResponseVerify.h"
 #include "Safety/McpSafeOperationsLevelSave.h"
 
-using McpSafeOperations::McpSafeLevelSave;
-
 namespace McpLevelHandlers {
 bool HandleSaveCurrentLevelAction(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket) {
     // "Save, optionally to a target path": a savePath is a save-as. It used to
@@ -55,7 +53,7 @@ bool HandleSaveCurrentLevelAction(UEngineWireSubsystem& Subsystem, const FString
     // Use McpSafeLevelSave to prevent Intel GPU driver crashes during save
     // FlushRenderingCommands prevents MONZA DdiThreadingContext exceptions
     // Explicitly use 5 retries for Intel GPU resilience (max 7.75s total retry time)
-    bool bSaved = McpSafeLevelSave(World->PersistentLevel, PackageName);
+    bool bSaved = McpSafeOperations::McpSafeLevelSave(World->PersistentLevel, PackageName);
     if (bSaved) {
       TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
       FString LevelPath = World->GetOutermost()->GetName();

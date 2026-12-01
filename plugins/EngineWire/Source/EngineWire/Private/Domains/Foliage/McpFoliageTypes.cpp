@@ -60,17 +60,16 @@ bool UEngineWireSubsystem::HandleAddFoliageType(
   int32 CullDistance = 0;
   Payload->TryGetNumberField(TEXT("cullDistance"), CullDistance);
 
-  // An object or package path, else one relative to /Game ("Meshes/Rock" or "Meshes/Rock.Rock").
-  UStaticMesh *StaticMesh = LoadObject<UStaticMesh>(nullptr, *MeshPath);
-  if (!StaticMesh && !MeshPath.StartsWith(TEXT("/"))) {
-    StaticMesh = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/%s"), *MeshPath));
-    if (!StaticMesh) {
-      StaticMesh = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/%s.%s"), *MeshPath, *FPaths::GetBaseFilename(MeshPath)));
-    }
+  // An object or package path, rooted as every handler roots one ("Engine/BasicShapes/Sphere", "Meshes/Rock" under
+  // /Game), as a package or as its object.
+  const FString RootedMesh = McpRootedContentPath(MeshPath);
+  UStaticMesh *StaticMesh = LoadObject<UStaticMesh>(nullptr, *RootedMesh);
+  if (!StaticMesh && !RootedMesh.Contains(TEXT("."))) {
+    StaticMesh = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("%s.%s"), *RootedMesh, *FPaths::GetBaseFilename(RootedMesh)));
   }
 
   if (!StaticMesh) {
-    if (!FPackageName::IsValidLongPackageName(MeshPath)) {
+    if (!FPackageName::IsValidLongPackageName(FPackageName::ObjectPathToPackageName(RootedMesh))) {
       SendAutomationError(
           RequestingSocket, RequestId,
           FString::Printf(TEXT("Invalid package path: %s"), *MeshPath),

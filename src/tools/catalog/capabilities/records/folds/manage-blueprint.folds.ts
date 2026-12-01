@@ -26,9 +26,9 @@ export const MANAGE_BLUEPRINT_FOLDS: readonly FoldSpec[] = [
   },
   {
     primary: 'edit_variable', selector: 'edit',
-    summary: 'Change a Blueprint\'s variables, chosen by edit. add_variable adds variableName of variableType with defaultValue, category and the isPublic, isReplicated, exposeOnSpawn and exposeToCinematics flags (a taken name is VARIABLE_NAME_CONFLICT, a type that resolves to nothing TYPE_RESOLUTION_FAILED, a default the type refuses DEFAULT_NOT_APPLIED; nothing is added then); rename_variable renames a variable or a component and its graph nodes follow; set_variable_metadata sets a variable\'s tooltip, category or replication; set_metadata sets metadata pairs on the class or one variable; set_default writes a class default value, an inherited property included.',
+    summary: 'Change a Blueprint\'s variables, chosen by edit. add_variable adds variableName of variableType with defaultValue, category and the isPublic, isReplicated, exposeOnSpawn and exposeToCinematics flags (a taken name is VARIABLE_NAME_CONFLICT, a type that resolves to nothing TYPE_RESOLUTION_FAILED, a default the type refuses DEFAULT_NOT_APPLIED; nothing is added then); rename_variable renames a variable or a component and its graph nodes follow; set_variable_metadata sets a variable\'s tooltip, category or replication; set_metadata sets metadata pairs on the class or one variable; set_default writes a class default value, an inherited property included; set_type changes a variable\'s type (variableType), its nodes following; flags sets its transient, saveGame, config, advancedDisplay and deprecated checkboxes.',
     topics: ['add variable', 'blueprint variable', 'rename variable', 'default value', 'variable metadata', 'class defaults', 'expose on spawn', 'make variable public'],
-    members: byName(['add_variable', 'rename_variable', 'set_variable_metadata', 'set_metadata', 'set_default']),
+    members: { ...byName(['add_variable', 'rename_variable', 'set_variable_metadata', 'set_metadata', 'set_default']), set_type: 'set_variable_type', flags: 'set_variable_flags' },
   },
   {
     primary: 'edit_graph', selector: 'edit',
@@ -88,7 +88,7 @@ export const MANAGE_BLUEPRINT_FOLDS: readonly FoldSpec[] = [
   {
     primary: 'add_content_widget', selector: 'widgetKind',
     summary: 'Add a content widget to a Widget Blueprint: text, rich text, image, button, check box, combo box, slider, spin box, progress bar, text input, list/tree view, or any widget class.',
-    topics: ['text block', 'button', 'restart button', 'quit button', 'image', 'progress bar', 'slider', 'check box', 'combo box', 'umg widget', 'checkbox', 'dropdown', 'icon'],
+    topics: ['text block', 'button', 'restart button', 'quit button', 'image', 'progress bar', 'slider', 'check box', 'combo box', 'umg widget', 'text label', 'checkbox', 'dropdown', 'icon'],
     members: {
       ...byTarget('add_', ['add_text_block', 'add_rich_text_block', 'add_image', 'add_button', 'add_check_box', 'add_combo_box', 'add_slider',
         'add_spin_box', 'add_progress_bar', 'add_text_input', 'add_list_view', 'add_tree_view']),

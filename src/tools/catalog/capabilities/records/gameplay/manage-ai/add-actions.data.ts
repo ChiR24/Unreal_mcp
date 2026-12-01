@@ -1,5 +1,5 @@
 /**
- * manage_ai records, shard 1 of 4: the 16 `add_*` actions.
+ * manage_ai records, shard 1 of 5: the 16 `add_*` actions.
  */
 import type { CapabilityRecordSource } from '../../../model.js';
 import { BT, EQS, MASS_AI, SMART_OBJECTS, STATE_TREE, aiRecord } from './builder.js';

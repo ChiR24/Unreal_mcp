@@ -56,10 +56,12 @@ int32 McpSetMaterialOnActor(AActor *Actor, const TSharedPtr<FJsonObject> &Payloa
     {
         return 0;
     }
-    UMaterialInterface *Material = LoadObject<UMaterialInterface>(nullptr, *MaterialPath);
+    // The same loader every other material input takes, so a path without its leading slash names the same asset.
+    FString Resolved, LoadError;
+    UMaterialInterface *Material = LoadMaterialForMcp(MaterialPath, Resolved, LoadError);
     if (!Material)
     {
-        Resp->SetStringField(TEXT("materialError"), FString::Printf(TEXT("Material not found: %s"), *MaterialPath));
+        Resp->SetStringField(TEXT("materialError"), LoadError);
         return 0;
     }
 

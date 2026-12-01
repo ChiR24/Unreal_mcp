@@ -159,7 +159,9 @@ TArray<int32> LayoutLabels(const FGraph& Graph, const TArray<int32>& Height, con
     return Label;
 }
 
-// A space of fewer than LayoutMinSpace samples joins the neighbouring space it shares the most edges with.
+// A space of fewer than LayoutMinSpace samples, or one made only of rim samples (snapped onto the mesh's edge along a
+// wall, no cell centre on it: the border of the walkable area, not a place to stand), joins the neighbouring space it
+// shares the most edges with.
 void LayoutAbsorbFragments(const FGraph& Graph, TArray<int32>& Label, int32 Count)
 {
     TArray<TArray<int32>> Members;
@@ -170,7 +172,8 @@ void LayoutAbsorbFragments(const FGraph& Graph, TArray<int32>& Label, int32 Coun
     }
     for (int32 Space = 0; Space < Count; ++Space)
     {
-        if (Members[Space].Num() == 0 || Members[Space].Num() >= LayoutMinSpace)
+        const bool bRimOnly = !Members[Space].ContainsByPredicate([&Graph](int32 Node) { return Graph.Floor[Node] >= 1.0; });
+        if (Members[Space].Num() == 0 || (Members[Space].Num() >= LayoutMinSpace && !bRimOnly))
         {
             continue;
         }

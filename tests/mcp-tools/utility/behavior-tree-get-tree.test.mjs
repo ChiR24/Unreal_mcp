@@ -58,8 +58,9 @@ const testCases = [
                  blackboardPath: '${captured:bbPath}' },
     expected: 'success',
     assertions: [
-      { path: 'structuredContent.result.saved', equals: true, label: 'BT blackboard binding saved' },
-      { path: 'structuredContent.result.undo.undoable', equals: true, label: 'one undo step' }
+      // A new tree's root takes a project Blackboard as it is placed (engine default), often this one, so whether
+      // this call changes anything (and keeps an undo step) depends on the project; get_tree checks the binding.
+      { path: 'structuredContent.result.saved', equals: true, label: 'BT blackboard binding saved' }
     ] },
 
   // === Build: Root -> Selector -> Sequence -> Wait ===
@@ -186,6 +187,7 @@ const testCases = [
     arguments: { action: 'get_tree', assetPath: '${captured:btPath}' },
     expected: 'success',
     assertions: [
+      { path: 'structuredContent.result.tree.blackboardAsset', includes: bbName, label: 'the tree is bound to the test Blackboard' },
       { path: 'structuredContent.result.tree.hasRootNode', equals: true,
         label: 'hasRootNode true' },
       { path: 'structuredContent.result.tree.rootNode.nodeClass', equals: 'BTComposite_Selector',

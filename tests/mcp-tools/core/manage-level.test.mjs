@@ -31,7 +31,7 @@ const MAIN_PERSISTENT_LEVEL = `${MAIN_LEVEL}.LevelMain_${ts}:PersistentLevel`;
 
 const testCases = [
   // === CREATE / SAVE / LOAD ===
-  { scenario: 'CREATE: create_level', toolName: 'manage_level', arguments: { action: 'create_level', levelName: `LevelMain_${ts}`, levelPath: TEST_FOLDER, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success|already exists' },
+  { scenario: 'CREATE: create_level', toolName: 'manage_level', arguments: { action: 'create_level', discardUnsaved: true, levelName: `LevelMain_${ts}`, levelPath: TEST_FOLDER, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success|already exists' },
   { scenario: 'ACTION: save', toolName: 'manage_level', arguments: { action: 'save' }, expected: 'success' },
   { scenario: 'ACTION: save_level alias (levelPath pins the open level)', toolName: 'manage_level', arguments: { action: 'save_level', levelPath: MAIN_LEVEL }, expected: 'success' },
   { scenario: 'ERROR: save refuses a levelPath that is not open', toolName: 'manage_level', arguments: { action: 'save', levelPath: SUB_LEVEL }, expected: 'error|LEVEL_NOT_LOADED' },
@@ -123,7 +123,7 @@ const testCases = [
   { scenario: 'Cleanup: delete the twin\'s Level Instance', toolName: 'control_actor', arguments: { action: 'delete', actorName: LEVEL_INSTANCE }, expected: 'success|not found' },
   { scenario: 'ERROR: set_current_level refuses a level that is not a sublevel', toolName: 'manage_level', arguments: { action: 'set_current_level', levelPath: `${TEST_FOLDER}/NoSuchSub_${ts}` }, expected: 'error|SUBLEVEL_NOT_FOUND' },
   { scenario: 'Setup: start Play', toolName: 'control_editor', arguments: { action: 'play' }, expected: 'success', timeoutMs: 30000 },
-  { scenario: 'ERROR: set_current_level refuses while Play runs', toolName: 'manage_level', arguments: { action: 'set_current_level', levelPath: SUB_LEVEL }, expected: 'error|PIE_ACTIVE' },
+  { scenario: 'ERROR: set_current_level refuses while Play runs', toolName: 'manage_level', arguments: { action: 'set_current_level', levelPath: SUB_LEVEL }, expected: 'error|EDITOR_STATE_MISMATCH' },
   { scenario: 'Cleanup: stop Play', toolName: 'control_editor', arguments: { action: 'stop' }, expected: 'success', timeoutMs: 30000 },
 
   // === REMOVE ===
@@ -142,11 +142,12 @@ const testCases = [
   // === LIGHTING ===
   { scenario: 'CREATE: create_light', toolName: 'manage_level', arguments: { action: 'create_light', lightType: 'Point', name: `LevelLight_${ts}`, location: { x: 150, y: 0, z: 250 }, rotation: { pitch: -20, yaw: 0, roll: 0 }, intensity: 1500, color: [1, 0.85, 0.6, 1] }, expected: 'success|already exists' },
   { scenario: 'CREATE: create_light by class with properties', toolName: 'manage_level', arguments: { action: 'create_light', lightClass: 'SpotLight', name: `LevelSpot_${ts}`, location: { x: -150, y: 0, z: 250 }, properties: { castShadows: false, attenuationRadius: 800, outerConeAngle: 30 } }, expected: 'success|already exists' },
-  { scenario: 'CREATE: build_lighting', toolName: 'manage_level', arguments: { action: 'build_lighting', quality: 'Preview' }, expected: 'success|already exists' },
+  { scenario: 'CREATE: build_lighting through the manage_level alias of build_environment build_lighting', toolName: 'manage_level', arguments: { action: 'build_lighting', quality: 'Preview' }, expected: 'success|already exists|NO_RENDERER' },
 
   // === METADATA ===
   { scenario: 'CONFIG: set_metadata', toolName: 'manage_level', arguments: { action: 'set_metadata', levelPath: MAIN_LEVEL, metadata: { suite: 'manage_level', timestamp: ts } }, expected: 'success' },
-  { scenario: 'CONFIG: set_world_settings', toolName: 'manage_level', arguments: { action: 'set_world_settings', gameMode: '/Game/Maps/BP_RaceGameMode', killZ: -100000, gravityZ: -980, timeDilation: 1, enableWorldBoundsChecks: true }, expected: 'success' },
+  { scenario: 'Setup: a game mode for the world settings', toolName: 'manage_networking', arguments: { action: 'create_game_mode', name: `GM_World_${ts}`, path: TEST_FOLDER, parentClass: '/Script/Engine.GameModeBase', save: true }, expected: 'success' },
+  { scenario: 'CONFIG: set_world_settings', toolName: 'manage_level', arguments: { action: 'set_world_settings', gameMode: `${TEST_FOLDER}/GM_World_${ts}`, killZ: -100000, gravityZ: -980, timeDilation: 1, enableWorldBoundsChecks: true }, expected: 'success' },
 
   // === IMPORT / EXPORT / INFO ===
   { scenario: 'ACTION: export_level', toolName: 'manage_level', arguments: { action: 'export_level', levelPath: MAIN_LEVEL, exportPath: EXPORTED_LEVEL }, expected: 'success', timeoutMs: 45000 },
@@ -173,4 +174,5 @@ const testCases = [
   { scenario: 'Cleanup: delete test actor', toolName: 'control_actor', arguments: { action: 'delete', actorName: TEST_ACTOR }, expected: 'success|not found' },
 ];
 
-runToolTests('manage-level', testCases, { folder: TEST_FOLDER });
+// A lighting build needs the renderer: an editor started with -nullrhi refuses it NO_RENDERER, counted skipped.
+runToolTests('manage-level', testCases, { folder: TEST_FOLDER, absentOn: ['NO_RENDERER'] });

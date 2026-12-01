@@ -1,4 +1,5 @@
 #include "Domains/Blueprint/McpBPActionContext.h"
+#include "Foundation/GraphLayout/McpGraphOverlap.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPActorBinding.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
@@ -16,7 +17,7 @@ bool McpBlueprintAddEventComponentBound(
     const FBlueprintActionContext &Context, UBlueprint *BP, UEdGraph *EventGraph,
     int32 EventPosX, int32 EventPosY, const FString &RegistryKey,
     const FString &ComponentName, const FString &DelegateEventName,
-    const FString &FinalType, const TArray<TSharedPtr<FJsonValue>> &Params) {
+    const FString &FinalType, const TArray<TSharedPtr<FJsonValue>> &Params, bool bAutoPlace) {
   UEngineWireSubsystem &Bridge = Context.Bridge;
   const FString &RequestId = Context.RequestId;
   TSharedPtr<FMcpBridgeWebSocket> RequestingSocket = Context.RequestingSocket;
@@ -119,6 +120,9 @@ bool McpBlueprintAddEventComponentBound(
     NewNode->NodePosX = EventPosX;
     NewNode->NodePosY = EventPosY;
     NodeCreator.Finalize();
+    if (bAutoPlace) {
+      McpGraphLayout::MoveToFreeSlot(EventGraph, NewNode);
+    }
     BoundEventNode = NewNode;
   }
 

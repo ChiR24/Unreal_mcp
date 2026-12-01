@@ -42,7 +42,7 @@ static bool DrawShape(
     float Thickness,
     const FColor& Color)
 {
-    UWorld* World = GetEditorWorld();
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
     if (!World)
     {
         TSharedPtr<FJsonObject> Response = McpHandlerUtils::CreateResultObject();
@@ -164,7 +164,7 @@ bool HandleEffectDiscoveryAction(const FEffectActionContext& Context)
         int32 Meshes = 0;
         TArray<TSharedPtr<FJsonValue>> Batchers;
         bool bWorldAvailable = false;
-        if (UWorld* World = GetEditorWorld())
+        if (UWorld* World = McpHandlerUtils::GetEditorWorld())
         {
             bWorldAvailable = true;
 #if MCP_HAS_WORLD_LINE_BATCHER_TYPE
@@ -192,9 +192,9 @@ bool HandleEffectDiscoveryAction(const FEffectActionContext& Context)
         return false;
     }
 
-    if (GEditor && GetEditorWorld())
+    if (GEditor && McpHandlerUtils::GetEditorWorld())
     {
-        FlushPersistentDebugLines(GetEditorWorld());
+        FlushPersistentDebugLines(McpHandlerUtils::GetEditorWorld());
         TSharedPtr<FJsonObject> Response = McpHandlerUtils::CreateResultObject();
         Context.Bridge.SendAutomationResponse(
             Context.Socket, Context.RequestId, true,

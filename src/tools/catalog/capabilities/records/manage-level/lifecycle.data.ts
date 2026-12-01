@@ -13,7 +13,7 @@ const D = 'level';
 // load under the editor's name and declares them too.
 export const LOAD_LEVEL_INPUTS = {
   saveDirtyPackages: { ...P.saveDirtyPackages, description: 'Save every dirty level and asset package first, in every mode (an interactive editor used to ignore it); the load fails DIRTY_PACKAGES when one cannot be saved, and a headless run refuses to load over dirty packages unless this is true. Done even when the level is already open and nothing is loaded.' },
-  discardUnsaved: { type: 'boolean', description: 'Load even though open levels have unsaved changes, dropping them. Without this or saveDirtyPackages, a load that would drop unsaved level changes is refused with DIRTY_PACKAGES, which lists them (the editor loaded over them without a word).' },
+  discardUnsaved: { type: 'boolean', description: 'Load even though open levels have unsaved changes, dropping them. Without this or saveDirtyPackages, a load that would drop unsaved level changes is refused with DIRTY_PACKAGES, which lists them (the editor loaded over them without a word). An untitled level counts once something was changed in it (untitledLevel names it): saveDirtyPackages cannot save it, manage_level save_as with a savePath keeps it.' },
 };
 export const LOAD_LEVEL_OUT = {
   alreadyLoaded: { type: 'boolean', description: 'True when levelPath was already the open level: nothing was loaded or reloaded, its unsaved changes were kept and a running Play In Editor session was left alone.' },
@@ -86,7 +86,7 @@ export const LIFECYCLE_RECORDS: readonly CapabilityRecordSource[] = [
     parentTool: 'manage_level', action: 'create_level', dispatchAction: 'manage_level_structure',
     domain: D, family: F,
     topics: ['new level', 'new map', 'create map', 'empty level', 'make a new map', 'add a second level or another map'],
-    summary: 'Create a new empty level map, save it and open it in the editor in place of the open one: levelName in the levelPath folder (default /Game/Maps). A level already at that path is opened instead, not replaced (alreadyExists). Open levels with unsaved changes refuse the call (DIRTY_PACKAGES, listed in unsavedPackages; nothing is created) unless saveDirtyPackages saves them. The new level has no light, sky or floor, so it renders black until some are added. useWorldPartition makes it a World Partition level (default off); when that fails the reply warns and worldPartitionEnabled is false.',
+    summary: 'Create a new empty level map, save it and open it in the editor in place of the open one: levelName in the levelPath folder (default /Game/Maps). A level already at that path is opened instead, not replaced (alreadyExists). Open levels with unsaved changes refuse the call (DIRTY_PACKAGES, listed in unsavedPackages; nothing is created) unless saveDirtyPackages saves them or discardUnsaved drops them (both: saved where they can be, the rest, such as an untitled level, dropped); a package that will not save (the unsaved Open World template under /Temp has nowhere to go) is named in failedPackages. The new level has no light, sky or floor, so it renders black until some are added. useWorldPartition makes it a World Partition level (default off); when that fails the reply warns and worldPartitionEnabled is false.',
     whenToUse: ['A brand-new level must be created and opened.'],
     whenNotToUse: ['An existing level should be loaded instead.', 'A copy of an existing level is wanted; use duplicate_level.'],
     inputProps: {
@@ -97,6 +97,7 @@ export const LIFECYCLE_RECORDS: readonly CapabilityRecordSource[] = [
       savePath: { ...P.savePath, description: 'Alias of levelPath.' },
       useWorldPartition: P.useWorldPartition,
       saveDirtyPackages: { ...P.saveDirtyPackages, description: 'Save every dirty level and asset package first: the new level replaces the open one. Without it, open levels with unsaved changes refuse the call with DIRTY_PACKAGES (listing them in unsavedPackages) and nothing is created.' },
+      discardUnsaved: { type: 'boolean', description: 'Create and open the level even though open levels have unsaved changes, dropping them (ignored when saveDirtyPackages is true).' },
     },
     required: ['levelName'],
     outputProps: {
@@ -115,7 +116,7 @@ export const LIFECYCLE_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
     parentTool: 'manage_level', action: 'delete', dispatchAction: 'delete_level', domain: D, family: F,
     topics: ['delete level', 'delete map', 'remove level', 'delete sublevel', 'delete map file'],
-    summary: 'Delete a level asset from disk, with its built data and external actors; one level per call.',
+    summary: 'Delete a level asset from disk, with its built data and external actors; one level per call. Every project level that streams it loses that streaming level and is saved again (cleanedReferencingLevels), so no saved level points at a file that is gone; a level with unsaved edits from before the delete keeps the removal unsaved (unsavedReferencingLevels), and one whose save fails is listed in failedReferencingLevels.',
     whenToUse: ['A level asset must be permanently removed.'],
     whenNotToUse: ['The level should be unloaded rather than deleted.', 'The level is the one open in the editor: open another first (LEVEL_LOADED).'],
     inputProps: { levelPath: P.levelPath },
@@ -123,7 +124,7 @@ export const LIFECYCLE_RECORDS: readonly CapabilityRecordSource[] = [
     effect: 'destructive', costLatency: 'interactive', costResources: 'medium',
     exampleInput: { action: 'delete', levelPath: '/Game/Maps/OldDemo' },
     exampleOutput: { success: true, message: 'Level file deleted: /Game/Maps/OldDemo', deleted: true },
-    outputProps: { deleted: { type: 'boolean', description: 'True once the map file and its built data and external actor files are gone.' } },
+    outputProps: { deleted: { type: 'boolean', description: 'True once the map file and its built data and external actor files are gone.' }, cleanedReferencingLevels: { type: 'array', items: { type: 'string' }, description: 'Levels that streamed the deleted one, cleaned and saved.' }, unsavedReferencingLevels: { type: 'array', items: { type: 'string' }, description: 'Levels that streamed it and had unsaved edits: cleaned in memory, left for the user to save.' }, failedReferencingLevels: { type: 'array', items: { type: 'string' }, description: 'Levels that streamed it whose save failed.' } },
   }),
   buildCoreRecord({
     parentTool: 'manage_level', action: 'delete_level', dispatchAction: 'delete_level', domain: D, family: F,

@@ -1,4 +1,5 @@
 #include "Domains/Blueprint/McpBPActionContext.h"
+#include "Foundation/GraphLayout/McpGraphOverlap.h"
 #include "K2Node_Event.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPActorBinding.h"
@@ -12,7 +13,7 @@ namespace McpBlueprintHandlers {
 bool McpBlueprintAddEventStandard(
     const FBlueprintActionContext &Context, UBlueprint *BP, UEdGraph *EventGraph,
     int32 EventPosX, int32 EventPosY, const FString &RegistryKey,
-    const FString &FinalType, const TArray<TSharedPtr<FJsonValue>> &Params) {
+    const FString &FinalType, const TArray<TSharedPtr<FJsonValue>> &Params, bool bAutoPlace) {
   UEngineWireSubsystem &Bridge = Context.Bridge;
   const FString &RequestId = Context.RequestId;
   TSharedPtr<FMcpBridgeWebSocket> RequestingSocket = Context.RequestingSocket;
@@ -53,6 +54,9 @@ bool McpBlueprintAddEventStandard(
     EventNode->NodePosX = EventPosX;
     EventNode->NodePosY = EventPosY;
     NodeCreator.Finalize();
+    if (bAutoPlace) {
+      McpGraphLayout::MoveToFreeSlot(EventGraph, EventNode);
+    }
   } else {
     UE_LOG(LogEngineWireSubsystem, Log,
            TEXT("Event %s already exists, skipping creation (idempotent "

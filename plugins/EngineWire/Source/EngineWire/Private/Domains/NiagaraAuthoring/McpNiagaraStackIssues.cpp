@@ -1,9 +1,12 @@
 #include "Domains/NiagaraAuthoring/McpNiagaraContext.h"
 
 #include "ViewModels/NiagaraSystemViewModel.h"
+#include "NiagaraSystemEditorData.h"
 #include "ViewModels/NiagaraEmitterHandleViewModel.h"
 #include "ViewModels/Stack/NiagaraStackViewModel.h"
 #include "ViewModels/Stack/NiagaraStackEntry.h"
+#include "NiagaraDataInterface.h"
+#include "UObject/UObjectHash.h"
 
 namespace McpNiagaraAuthoringHandlers
 {
@@ -53,6 +56,35 @@ static void CollectStackIssues(UNiagaraStackEntry* Entry, TArray<TSharedPtr<FJso
     }
 }
 
+// On engines whose data interface feedback walks the system with Equals (MCP_HAS_NIAGARA_DI_FEEDBACK_EQUALS_WALK), the
+// Equals of these classes CastChecks the other data interface and asserts when it is of another class, which the stack
+// refresh below reaches through the feedback of any other data interface. Returns those that would, named.
+static TArray<FString> FeedbackWalkAsserts(UNiagaraSystem& System)
+{
+    TArray<FString> Named;
+#if MCP_HAS_NIAGARA_DI_FEEDBACK_EQUALS_WALK
+    TArray<UObject*> Objects;
+    GetObjectsWithOuter(&System, Objects, MCP_GET_OBJECTS_NESTED);
+    TSet<const UClass*> Classes;
+    for (const UObject* Each : Objects)
+    {
+        if (Each->IsA<UNiagaraDataInterface>() && !Each->HasAnyFlags(RF_ClassDefaultObject))
+        {
+            Classes.Add(Each->GetClass());
+        }
+    }
+    for (const UClass* Each : Classes)
+    {
+        const FName Name = Each->GetFName();
+        if (Classes.Num() > 1 && (Name == TEXT("NiagaraDataInterfaceAudioSpectrum") || Name == TEXT("NiagaraDataInterfaceAudioSubmix") || Name == TEXT("NiagaraDataInterfaceWater")))
+        {
+            Named.Add(Each->GetName());
+        }
+    }
+#endif
+    return Named;
+}
+
 // Shared by validate_niagara_system and the add_*_module responses, so an add
 // call reports the very same "The module has unmet dependencies" the validator would.
 //
@@ -81,6 +113,12 @@ void CollectNiagaraSystemStackIssues(
 {
     if (!System)
     {
+        return;
+    }
+    const TArray<FString> Asserting = FeedbackWalkAsserts(*System);
+    if (Asserting.Num() > 0)
+    {
+        OutWarnings.Add(MakeShared<FJsonValueString>(FString::Printf(TEXT("Stack issues were not collected: this engine's data interface feedback compares every data interface of the system with Equals, and %s's Equals asserts on a data interface of another class (engine bug, fixed in later engines). The system itself is unchanged; open it in the Niagara editor only after removing that data interface or the others, or on a later engine."), *FString::Join(Asserting, TEXT(", ")))));
         return;
     }
     TSharedRef<FNiagaraSystemViewModel> SystemViewModel = MakeShared<FNiagaraSystemViewModel>();
@@ -125,5 +163,19 @@ void CollectNiagaraSystemStackIssues(
     {
         RefreshAndCollect(EmitterHandleViewModel->GetEmitterStackViewModel());
     }
+#if MCP_HAS_NIAGARA_USER_PARAMETERS_HIERARCHY
+    // The view model's destructor finalizes its user parameters hierarchy only while the view model can still be
+    // pinned, which it no longer can there: the hierarchy's handlers stayed on the system, and the next user parameter
+    // added called into a dead view model (checkf, "System view model destroyed before user parameters hierarchy view
+    // model"). They are removed here while the view model is alive.
+    if (const void* Hierarchy = SystemViewModel->GetUserParametersHierarchyViewModel())
+    {
+        System->GetExposedParameters().RemoveAllOnChangedHandlers(Hierarchy);
+        if (UNiagaraSystemEditorData* EditorData = Cast<UNiagaraSystemEditorData>(System->GetEditorData()))
+        {
+            EditorData->OnUserParameterScriptVariablesSynced().RemoveAll(Hierarchy);
+        }
+    }
+#endif
 }
 }

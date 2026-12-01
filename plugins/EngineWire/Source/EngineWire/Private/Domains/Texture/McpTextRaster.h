@@ -12,4 +12,7 @@ namespace McpTextureHandlers
  *  not be read back. create_text_texture's text and contact_sheet's labels (McpTextureText.cpp). */
 bool McpRasterizeText(const FString& Text, const FSlateFontInfo& Font, ETextJustify::Type Justify, FIntPoint Size,
                       TArray<FColor>& OutPixels);
+// Squared distance in pixels from each pixel of a W x H coverage image to the nearest pixel at least half covered
+// (exact Euclidean distance transform), for outlines grown round drawn text.
+void McpDistanceToInk(const TArray<FColor>& Coverage, int32 W, int32 H, TArray<float>& OutDist2);
 } // namespace McpTextureHandlers

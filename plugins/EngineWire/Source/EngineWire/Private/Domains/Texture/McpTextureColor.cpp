@@ -1,4 +1,65 @@
 #include "Domains/Texture/McpTextureShared.h"
+#include "Domains/Texture/McpVectorShapes.h"
+
+namespace McpVectorShapes
+{
+bool ReadColorValue(const TSharedPtr<FJsonValue>& Value, FLinearColor& Out)
+{
+    if (!Value.IsValid() || Value->Type == EJson::Null) return false;
+    FString Hex;
+    if (Value->TryGetString(Hex))
+    {
+        Hex.TrimStartAndEndInline();
+        if (Hex.Equals(TEXT("none"), ESearchCase::IgnoreCase)) return false;
+        if (Hex.StartsWith(TEXT("#"))) Hex.RightChopInline(1);
+        if (Hex.Len() != 6 && Hex.Len() != 8) return false;
+        for (const TCHAR C : Hex) { if (!FChar::IsHexDigit(C)) return false; }
+        const FColor C = FColor::FromHex(Hex.Len() == 6 ? Hex + TEXT("FF") : Hex);
+        // The colour as displayed, as every texture kind takes colours (0-1 channels written straight to 8 bits).
+        Out = FLinearColor(C.R / 255.f, C.G / 255.f, C.B / 255.f, C.A / 255.f);
+        return true;
+    }
+    TSharedPtr<FJsonObject> Holder = MakeShared<FJsonObject>();
+    Holder->SetField(TEXT("c"), Value);
+    const FLinearColor Sentinel(-1.f, -1.f, -1.f, -1.f);
+    const FLinearColor Read = ExtractLinearColorField(Holder, TEXT("c"), Sentinel);
+    if (Read.Equals(Sentinel)) return false;
+    Out = Read;
+    return true;
+}
+
+bool ReadColorField(const TSharedPtr<FJsonObject>& Params, const TCHAR* Field, FLinearColor& InOut, FString& OutError)
+{
+    const TSharedPtr<FJsonValue> Value = Params.IsValid() ? Params->TryGetField(Field) : nullptr;
+    if (!Value.IsValid() || Value->Type == EJson::Null) return true;
+    // Every channel a JSON number: a numeric string ("0.5") is refused, as the schema refuses it, not parsed.
+    TArray<TSharedPtr<FJsonValue>> Channels;
+    const TSharedPtr<FJsonObject>* Obj = nullptr;
+    const TArray<TSharedPtr<FJsonValue>>* Arr = nullptr;
+    bool bShape = Value->Type == EJson::String;
+    if (Value->TryGetObject(Obj) && Obj && Obj->IsValid())
+    {
+        bShape = (*Obj)->Values.Num() >= 3;
+        for (const TCHAR* Key : {TEXT("r"), TEXT("g"), TEXT("b"), TEXT("a")})
+        {
+            if (const TSharedPtr<FJsonValue>* Channel = (*Obj)->Values.Find(Key)) Channels.Add(*Channel);
+            else bShape &= FCString::Strcmp(Key, TEXT("a")) == 0;
+        }
+        bShape &= Channels.Num() == (*Obj)->Values.Num();
+    }
+    else if (Value->TryGetArray(Arr) && Arr)
+    {
+        Channels = *Arr;
+        bShape = Arr->Num() == 3 || Arr->Num() == 4;
+    }
+    for (const TSharedPtr<FJsonValue>& Channel : Channels) bShape &= Channel.IsValid() && Channel->Type == EJson::Number;
+    FString Word;
+    if (Value->TryGetString(Word) && Word.TrimStartAndEnd().Equals(TEXT("none"), ESearchCase::IgnoreCase)) { InOut = FLinearColor(0, 0, 0, 0); return true; }
+    if (bShape && ReadColorValue(Value, InOut)) return true;
+    OutError = FString::Printf(TEXT("%s is not a colour: give {r, g, b, a} or [r, g, b(, a)] as numbers in 0-1, \"#rrggbb\" or \"#rrggbbaa\"."), Field);
+    return false;
+}
+}
 
 namespace McpTextureHandlers
 {

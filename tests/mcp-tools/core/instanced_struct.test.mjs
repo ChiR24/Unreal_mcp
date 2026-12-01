@@ -55,7 +55,7 @@ const testCases = [
     },
     expected: 'error',
     assertions: [
-      { path: 'structuredContent.data.result.error', includes: 'INVALID_OPERATION', label: 'non-instanced property rejected' },
+      { path: 'structuredContent.errorCode', includes: 'INVALID_OPERATION', label: 'non-instanced property rejected' },
     ],
   },
   {
@@ -68,7 +68,7 @@ const testCases = [
     },
     expected: 'error',
     assertions: [
-      { path: 'structuredContent.data.result.error', includes: 'ASSET_NOT_FOUND', label: 'missing asset reported' },
+      { path: 'structuredContent.errorCode', includes: 'ASSET_NOT_FOUND', label: 'missing asset reported' },
     ],
   },
 
@@ -86,7 +86,7 @@ const testCases = [
     },
     expected: 'error',
     assertions: [
-      { path: 'structuredContent.data.result.error', includes: 'INVALID_OPERATION', label: 'non-instanced property rejected on set' },
+      { path: 'structuredContent.errorCode', includes: 'INVALID_OPERATION', label: 'non-instanced property rejected on set' },
     ],
   },
   {
@@ -101,7 +101,7 @@ const testCases = [
     },
     expected: 'error',
     assertions: [
-      { path: 'structuredContent.data.result.error', includes: 'ASSET_NOT_FOUND', label: 'missing asset reported on set' },
+      { path: 'structuredContent.errorCode', includes: 'ASSET_NOT_FOUND', label: 'missing asset reported on set' },
     ],
   },
 ];

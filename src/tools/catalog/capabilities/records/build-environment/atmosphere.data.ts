@@ -45,9 +45,10 @@ const CURVE_KEYS = {
 export const ATMOSPHERE_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
     id: 'build_environment.create_sky_sphere', action: 'create_sky_sphere', family: F,
-    summary: 'Create the sky lighting rig in the level being edited: a Sky Atmosphere, a sun (Directional Light) and a Sky Light, labelled <name>_Atmosphere, <name>_Sun and <name>_SkyLight (SkyAtmosphere, DirectionalLight and SkyLight without a name). An actor already carrying one of those labels is reused and set up rather than doubled, but a sun or atmosphere labelled otherwise is not found, so the level gets a second one. No sky sphere mesh, clouds or fog: add those with configure_volumetric_cloud and create_fog_volume. Replies createdActorCount (0 when all three existed) and the three actor names.',
+    summary: 'Create the sky lighting rig in the level being edited: a Sky Atmosphere, a sun (Directional Light) and a Sky Light, labelled <name>_Atmosphere, <name>_Sun and <name>_SkyLight (SkyAtmosphere, DirectionalLight and SkyLight without a name). An actor already carrying one of those labels is reused and set up rather than doubled, but a sun or atmosphere labelled otherwise is not found, so the level gets a second one. No sky sphere mesh, clouds or fog: add those with configure_volumetric_cloud and create_fog_volume. A new sun and sky light are Movable where the scene is lit dynamically (Lumen global illumination, or static lighting off), so no shadow waits on a lighting build and reads "Preview"; lightMobility sets it. Replies createdActorCount (0 when all three existed), the three actor names, and sunMobility and skyLightMobility when it set them.',
     whenToUse: WU, whenNotToUse: ['A sky atmosphere or sun is already present under another label: configure it (configure_sky_atmosphere, configure_directional_light_atmosphere) instead of adding a second.'],
-    inputProps: { name: P.name, location: P.location },
+    inputProps: { name: P.name, location: P.location,
+      lightMobility: { type: 'string', enum: ['movable', 'stationary', 'static'], description: 'Mobility of the sun and sky light. Default: movable in a dynamically lit scene (Lumen GI or no static lighting), else stationary; given, it also applies to a rig that already existed.' } },
     required: [], effect: 'write', latency: 'interactive', resources: 'low',
     exampleInput: { action: 'create_sky_sphere', name: 'SkySphere_1' },
   }),

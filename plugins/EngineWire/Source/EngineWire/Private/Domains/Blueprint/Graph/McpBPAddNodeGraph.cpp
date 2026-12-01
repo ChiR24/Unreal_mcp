@@ -75,12 +75,8 @@ UEdGraphNode *CreateBlueprintGraphNode(
   // never fire. Refuse, and name the door that does bind it.
   if (NodeTypeLower.Contains(TEXT("inputaction"))) {
     OutErrorResult = McpHandlerUtils::CreateResultObject();
-    OutErrorResult->SetStringField(
-        TEXT("error"),
-        TEXT("Input-action nodes bind their action when they are created. Use "
-             "create_node with inputActionPath (e.g. nodeType "
-             "'EnhancedInputAction', inputActionPath '/Game/Input/IA_Jump'); "
-             "add_node cannot bind it and would leave a node that never fires."));
+    OutErrorResult->SetStringField(TEXT("error"), TEXT("Input-action nodes bind their action when they are created. Use create_node "
+        "with inputActionPath (e.g. nodeType 'EnhancedInputAction', inputActionPath '/Game/Input/IA_Jump'); add_node cannot bind it and would leave a node that never fires."));
     OutErrorMessage = TEXT("Input action node requires create_node");
     OutErrorCode = TEXT("NODE_TYPE_NOT_SUPPORTED");
     return nullptr;
@@ -313,10 +309,14 @@ UEdGraphNode *CreateBlueprintGraphNode(
     return nullptr;
   }
 
+  // A node type naming a stock function (PrintString, Delay), as create_node takes it: add_node refused it.
+  if (UFunction *Common = McpBlueprintGraphHandlers::FindCommonFunction(NodeType)) {
+    UK2Node_CallFunction *FuncNode = NewObject<UK2Node_CallFunction>(TargetGraph, NAME_None, RF_Transactional);
+    FuncNode->SetFromFunction(Common);
+    return FuncNode;
+  }
   OutErrorResult = McpHandlerUtils::CreateResultObject();
-  OutErrorResult->SetStringField(
-      TEXT("error"),
-      FString::Printf(TEXT("Unsupported nodeType: %s"), *NodeType));
+  OutErrorResult->SetStringField(TEXT("error"), FString::Printf(TEXT("Unsupported nodeType: %s"), *NodeType));
   OutErrorMessage = TEXT("Unsupported node type (and class lookup failed)");
   OutErrorCode = TEXT("UNSUPPORTED_NODE");
   return nullptr;

@@ -47,7 +47,8 @@ const testCases = [
   ] },
   { scenario: 'PLAN: on named ground', toolName: 'build_environment', arguments: { action: 'plan_road', ...across(48000), groundActors: [LANDSCAPE] }, expected: 'success' },
   { scenario: 'ERROR: an end on the box', toolName: 'build_environment', arguments: { action: 'plan_road', from: across(45000).from, to: { x: at.x + 25000, y: at.y + 45000 } }, expected: 'error|POINT_BLOCKED' },
-  { scenario: 'ERROR: 1% cannot climb the hill', toolName: 'build_environment', arguments: { action: 'plan_road', from: { x: at.x + 2000, y: at.y + 25000 }, to: top, maxGradePercent: 1 }, expected: 'error|NO_ROUTE' },
+  // The road laid above ends on the top: it is ground here, so the refusal is the grade's, not an end on an obstacle.
+  { scenario: 'ERROR: 1% cannot climb the hill', toolName: 'build_environment', arguments: { action: 'plan_road', from: { x: at.x + 2000, y: at.y + 25000 }, to: top, maxGradePercent: 1, groundActors: [LANDSCAPE, ROAD] }, expected: 'error|NO_ROUTE' },
   { scenario: 'ERROR: unknown ground', toolName: 'build_environment', arguments: { action: 'plan_road', ...across(48000), groundActors: [`NoSuchFloor_${ts}`] }, expected: 'error|ACTOR_NOT_FOUND' },
   { scenario: 'Cleanup: road, box and landscape', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [ROAD, BOX, LANDSCAPE] }, expected: 'success' },
 ];

@@ -9,6 +9,7 @@
 #include "IImageWrapper.h"
 #include "IImageWrapperModule.h"
 #include "ImageUtils.h"
+#include "Misc/App.h"
 #include "Misc/FileHelper.h"
 #include "TextureResource.h"
 
@@ -27,9 +28,18 @@ TArray<FLinearColor> McpCapturePass(UWorld *World, const FVector &Location, cons
                                     const FIntPoint &Size, ESceneCaptureSource Source, float OrthoWidth,
                                     const TArray<AActor *> *ShowOnly)
 {
+    // An editor that never renders (-nullrhi) has no texture behind the target, and reading it back faults (UE 5.0): no
+    // pixels, which every caller answers as a capture that failed.
+    if (!FApp::CanEverRender())
+    {
+        return {};
+    }
     UTextureRenderTarget2D *Target = NewObject<UTextureRenderTarget2D>(GetTransientPackage());
     Target->ClearColor = FLinearColor::Black;
-    Target->InitCustomFormat(Size.X, Size.Y, PF_A32B32G32R32F, true);
+    // 32-bit float through the render target format: InitCustomFormat accepts PF_A32B32G32R32F only from UE 5.2 (it
+    // asserts before), and half floats would round depth to tens of cm.
+    Target->RenderTargetFormat = RTF_RGBA32f;
+    Target->InitAutoFormat(Size.X, Size.Y);
     Target->UpdateResourceImmediate(true);
     USceneCaptureComponent2D *Capture = NewObject<USceneCaptureComponent2D>(GetTransientPackage());
     Capture->bCaptureEveryFrame = false;
@@ -50,6 +60,9 @@ TArray<FLinearColor> McpCapturePass(UWorld *World, const FVector &Location, cons
     TArray<FLinearColor> Pixels;
     Target->GameThread_GetRenderTargetResource()->ReadLinearColorPixels(Pixels);
     Capture->DestroyComponent();
+    // Free the target's resource now: a run capturing every frame would otherwise hold one per capture until garbage
+    // collection (a few hundred 1080p float targets ran a software renderer's memory out).
+    Target->ReleaseResource();
     return Pixels;
 }
 
@@ -93,10 +106,7 @@ bool HandleInspectCapturePassesAction(
             Passes.Add(Pass);
         }
     }
-    if (Passes.Num() == 0)
-    {
-        Passes = {TEXT("id"), TEXT("depth"), TEXT("normal")};
-    }
+    if (Passes.Num() == 0) Passes = {TEXT("id"), TEXT("depth"), TEXT("normal")};
     if (BringLevelEditorTabToFrontForMcp())
     {
         return Fail(TEXT("The level viewport was under another tab and has been brought forward; call again to capture it."), TEXT("VIEWPORT_NOT_READY"));
@@ -106,7 +116,10 @@ bool HandleInspectCapturePassesAction(
     const FIntPoint ViewSize = Viewport ? Viewport->GetSizeXY() : FIntPoint::ZeroValue;
     if (ViewSize.X <= 0 || ViewSize.Y <= 0 || !Client->GetWorld())
     {
-        return Fail(TEXT("No level viewport with a size is open."), TEXT("VIEWPORT_NOT_AVAILABLE"));
+        // An editor started with -nullrhi gives its viewports no size, since it has no renderer to draw the passes.
+        return FApp::CanEverRender() ? Fail(TEXT("No level viewport with a size is open."), TEXT("VIEWPORT_NOT_AVAILABLE"))
+            : Fail(TEXT("capture_passes draws the level viewport's id, depth and normal passes, and this editor does not render "
+                        "(it was started with -nullrhi). Run it in an editor that renders."), TEXT("NO_RENDERER"));
     }
     FString Name = GetJsonStringField(Payload, TEXT("name"));
     if (Name.IsEmpty())

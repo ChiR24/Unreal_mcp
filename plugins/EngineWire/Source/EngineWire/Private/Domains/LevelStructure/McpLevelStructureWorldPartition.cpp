@@ -34,7 +34,7 @@ bool HandleConfigureGridSize(
     const bool bHasValue = Payload->HasField(TEXT("gridCellSize")) || Payload->HasField(TEXT("loadingRange")) ||
                            Payload->HasField(TEXT("bBlockOnSlowStreaming")) || Payload->HasField(TEXT("priority"));
 
-    UWorld* World = GetEditorWorld();
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
     if (!World)
     {
         Subsystem->SendAutomationError(Socket, RequestId,
@@ -93,7 +93,7 @@ bool HandleConfigureGridSize(
             Subsystem, RequestId, Socket, Payload, World, HashSet, GridName,
             GridCellSize, LoadingRange, bCreateIfMissing);
     }
-#endif // ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 3
+#endif // MCP_HAS_WP_RUNTIME_HASH_SET
 
     // Access the editor-only Grids array via reflection since it's protected
     // The Grids property is TArray<FSpatialHashRuntimeGrid> which holds the editable grid configuration

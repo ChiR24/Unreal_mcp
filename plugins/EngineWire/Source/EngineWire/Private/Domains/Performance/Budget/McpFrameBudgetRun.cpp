@@ -25,8 +25,6 @@ constexpr int32 OffWarmFrames = 16;
 // Before the first measure: a GPU woken from idle clocks up over the first second, and the exposure adapts once the view
 // draws every frame; measured at once, the two opening baselines differed by 0.8 ms.
 constexpr double SettleSeconds = 1.5;
-// No knob is begun past this many seconds, leaving time for the chosen set's measure inside the client's 30 s limit.
-constexpr double KnobsUntilSeconds = 14.0;
 
 // The lower quartile of a measure's frames: a frame's GPU time grows when the editor's own work leaves the GPU waiting,
 // never shrinks, so the low end follows what the frame costs. Medians of 8 frames swung 0.4 ms between two runs.
@@ -40,6 +38,7 @@ void Answer(FRun& Run, const TFunctionRef<void(UEngineWireSubsystem&)> Send)
 {
     if (UEngineWireSubsystem* Self = Run.Self.Get())
     {
+        Self->ClearAutomationRequestCancellation(Run.RequestId);
         Self->RunLatentReply(Run.RequestId, TEXT("system_control fit_frame_budget"), [&]() { Send(*Self); });
     }
 }
@@ -69,6 +68,16 @@ void Finish(FRun& Run)
         const TSharedPtr<FJsonObject> Result = Reply(Run, Kept, Message);
         Self.SendAutomationResponse(Run.Socket, Run.RequestId, true, Message, Result);
     });
+}
+
+// What the run is measuring now, as the task's progress (tasks/get, and the answer of a call still running) shows it.
+void Report(const FRun& Run, const FString& Doing)
+{
+    if (UEngineWireSubsystem* Self = Run.Self.Get())
+    {
+        const float Percent = 100.f * float(Run.Step == EStep::Chosen ? Run.Knobs.Num() + 1 : Run.Knob + 1) / float(Run.Knobs.Num() + 2);
+        Self->SendProgressUpdate(Run.RequestId, Percent, Doing);
+    }
 }
 
 void Begin(FRun& Run, EStep Step)
@@ -104,14 +113,16 @@ bool Capture(FRun& Run, McpPerception::Diff::FViewMeasure& OutFrame, FString& Ou
     return true;
 }
 
-// The next knob on, or, once they are done or time is short, the pick and the chosen knobs on together. False once
-// the run has answered.
+// The next knob on, or, once every knob is measured, the pick and the chosen knobs on together. A slow editor takes
+// longer, never fewer knobs: a call still running past the transport's answer window is answered with its task, and
+// the result is kept for it. False once the run has answered.
 bool NextKnob(FRun& Run)
 {
-    if (Run.Knob < Run.Knobs.Num() && FPlatformTime::Seconds() - Run.Started < KnobsUntilSeconds)
+    if (Run.Knob < Run.Knobs.Num())
     {
         SetKnob(Run.Knobs[Run.Knob], true);
         Begin(Run, EStep::Knob);
+        Report(Run, FString::Printf(TEXT("measuring knob %d of %d: %s"), Run.Knob + 1, Run.Knobs.Num(), *Run.Knobs[Run.Knob].What));
         return true;
     }
     Pick(Run);
@@ -125,6 +136,7 @@ bool NextKnob(FRun& Run)
         SetKnob(Run.Knobs[Index], true);
     }
     Begin(Run, EStep::Chosen);
+    Report(Run, FString::Printf(TEXT("measuring the %d chosen knob(s) together"), Run.Chosen.Num()));
     return true;
 }
 } // namespace
@@ -135,6 +147,12 @@ bool Tick(const TSharedRef<FRun>& RunRef)
     if (!Run.Self.IsValid())
     {
         RestoreView(Run);
+        return false;
+    }
+    if (Run.bCancelled)
+    {
+        const int32 Measured = Run.Step == EStep::Chosen ? Run.Knobs.Num() : Run.Knob;
+        Fail(Run, TEXT("CANCELLED"), FString::Printf(TEXT("Cancelled with %d of %d knob(s) measured; nothing was changed."), Measured, Run.Knobs.Num()));
         return false;
     }
     if (!ClientAlive(Run) || GEditor->PlayWorld)
@@ -176,14 +194,13 @@ bool Tick(const TSharedRef<FRun>& RunRef)
         return true;
     case EStep::NoiseBase:
         Run.Bases.Add(Ms);
-        McpPerception::Diff::BlockChange(Run.Baseline.Frame, Frame, Run.Baseline.NoiseLoss, Run.Baseline.NoiseColour);
+        McpPerception::Diff::PixelFlip(Run.Baseline.Frame, Frame, Run.Baseline.NoiseFlip);
         if (Run.BaselineMs() <= Run.BudgetMs)
         {
             Finish(Run); // within the budget already: nothing to try
             return false;
         }
-        Run.Pair.NoiseLoss = Run.Baseline.NoiseLoss;
-        Run.Pair.NoiseColour = Run.Baseline.NoiseColour;
+        Run.Pair.NoiseFlip = Run.Baseline.NoiseFlip;
         Run.Pair.Frame = MoveTemp(Frame); // every knob off, just taken: the first knob's pair
         Run.Knob = 0;
         return NextKnob(Run);

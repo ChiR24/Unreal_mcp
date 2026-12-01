@@ -121,6 +121,13 @@ bool HandlePropose(UEngineWireSubsystem& Bridge, const FString& RequestId, const
     {
         SaveParams->SetField(Field, Result->TryGetField(Field));
     }
+    // save_recipe keeps a recipe only once it passed a test: one with this run's args, its expect left to the caller
+    // (what must hold after the run is theirs to state; a name these calls already made may need another value).
+    TSharedPtr<FJsonObject> Test = MakeShared<FJsonObject>();
+    const TSharedPtr<FJsonObject>* Args = nullptr;
+    Test->SetObjectField(TEXT("args"), Result->TryGetObjectField(TEXT("args"), Args) && Args ? *Args : MakeShared<FJsonObject>());
+    Test->SetArrayField(TEXT("expect"), TArray<TSharedPtr<FJsonValue>>());
+    SaveParams->SetArrayField(TEXT("tests"), {MakeShared<FJsonValueObject>(Test)});
     TSharedPtr<FJsonObject> SaveCall = MakeShared<FJsonObject>();
     SaveCall->SetStringField(TEXT("operation"), TEXT("execute"));
     SaveCall->SetStringField(TEXT("tool"), TEXT("system_control"));
@@ -128,7 +135,7 @@ bool HandlePropose(UEngineWireSubsystem& Bridge, const FString& RequestId, const
     SaveCall->SetObjectField(TEXT("params"), SaveParams);
     Result->SetObjectField(TEXT("saveCall"), SaveCall);
     Bridge.SendAutomationResponse(Socket, RequestId, true, FString::Printf(
-        TEXT("Proposed a %d-step recipe with %d parameter(s) from your last %d call(s). Nothing is saved: read the script, then send saveCall (with a summary a caller would search for) to keep it."),
+        TEXT("Proposed a %d-step recipe with %d parameter(s) from your last %d call(s). Nothing is saved: read the script, put in saveCall's tests[0].expect what must hold after it runs (and args that do not collide with what these calls made), then send saveCall with a summary a caller would search for; save_recipe runs that test and keeps the recipe only if it passes."),
         int32(Result->GetNumberField(TEXT("stepCount"))), Result->GetArrayField(TEXT("paramNames")).Num(), Calls.Num()), Result);
     return true;
 }

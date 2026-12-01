@@ -17,7 +17,7 @@ namespace CatalogParts
 {
 // A spawner still naming a member of a class a recompile replaced: the filter ensures on one (an editor stall of many
 // seconds) and the node it makes would call the old class.
-bool IsStale(FBlueprintActionInfo& Info)
+bool IsStale(FBlueprintActionInfo Info)
 {
     const UFunction* Function = Info.GetAssociatedFunction();
     const FProperty* Property = Function ? nullptr : Info.GetAssociatedProperty();
@@ -69,7 +69,9 @@ TArray<FMenuEntry> MenuCandidates(const TSet<FString>& Titles, bool bPrefix)
         UObject* Owner = It->Key.ResolveObjectPtr();
         for (const UBlueprintNodeSpawner* Spawner : It->Value)
         {
-            if (!Owner || !Spawner)
+            // A member of a class a recompile replaced is skipped: priming its title spawns a template node on the dead
+            // class, and the engine dies there (UE 5.1: GetAuthoritativeClass, ClassGeneratedBy is null).
+            if (!Owner || !Spawner || CatalogParts::IsStale(FBlueprintActionInfo(Owner, Spawner)))
             {
                 continue;
             }

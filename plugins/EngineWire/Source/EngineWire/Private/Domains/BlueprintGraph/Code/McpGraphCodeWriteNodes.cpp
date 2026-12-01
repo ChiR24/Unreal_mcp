@@ -9,6 +9,7 @@
 #include "EdGraphSchema_K2.h"
 #include "Engine/Blueprint.h"
 #include "K2Node_CustomEvent.h"
+#include "K2Node_DynamicCast.h"
 #include "K2Node_MacroInstance.h"
 #include "K2Node_MathExpression.h"
 #include "UObject/UnrealType.h"
@@ -143,7 +144,8 @@ UEdGraphNode* FTranspiler::Create(const FString& TypeId, bool bValue, const UEdG
     }
     else
     {
-        const FMenuEntry* Found = ByFirstArgument(Menu, FindMenuEntry(Menu, TypeId, bValue), First);
+        const FMenuEntry* Found = ByFirstArgument(Menu, FindMenuEntry(Menu, TypeId, bValue), First,
+                                                 Blueprint->SkeletonGeneratedClass ? Blueprint->SkeletonGeneratedClass : Blueprint->GeneratedClass);
         if (Found)
         {
             const FBlueprintActionInfo Info(Found->Owner, Found->Spawner);
@@ -168,6 +170,18 @@ UEdGraphNode* FTranspiler::Create(const FString& TypeId, bool bValue, const UEdG
     }
     Made.Add(Node, Line);
     return Node;
+}
+
+// A cast inside an expression is a value: made as a step, it ran in the flow and stopped it when the cast failed, so
+// (if (IsValid (CastToGM_Brawl ...)) ...) never ran its false side and nothing after it ran either. The value a
+// statement binds a name to stays a step, as read_graph_as_code prints a cast node that runs in the flow.
+void PureCastAsValue(UEdGraphNode* Node, bool bValue)
+{
+    UK2Node_DynamicCast* CastNode = bValue ? Cast<UK2Node_DynamicCast>(Node) : nullptr;
+    if (CastNode && !CastNode->IsNodePure())
+    {
+        CastNode->SetPurity(true);
+    }
 }
 
 bool FTranspiler::Connect(UEdGraphPin* Out, UEdGraphPin* In)

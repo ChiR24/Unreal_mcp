@@ -2,6 +2,7 @@
 
 #include "Domains/AssetWorkflow/Rename/McpAssetRenameGuard.h"
 #include "Safety/McpSafeOperationsAssetSave.h"
+#include "Safety/McpSafeOperationsDeleteCompilation.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "AssetToolsModule.h"
@@ -196,6 +197,7 @@ void FixupRedirectorsIn(const FString& Folder, int32& OutFound, int32& OutFixed,
     }
     if (ToDelete.Num() > 0)
     {
+        McpSafeOperations::McpReleaseLoaderPins();
         ObjectTools::DeleteObjects(ToDelete, false);
     }
 

@@ -18,6 +18,7 @@
 #include "Sound/SoundBase.h"
 #include "Styling/SlateBrush.h"
 #include "Styling/SlateColor.h"
+#include "Domains/WidgetAuthoring/Styling/McpWidgetStyleButton.h"
 #include "Domains/WidgetAuthoring/Styling/McpWidgetStyleText.h"
 
 // `colorAndOpacity` on set_style used to be honoured for UTextBlock only. On any
@@ -35,7 +36,7 @@ inline bool McpApplyWidgetStyleColor(UWidget *Widget, const FLinearColor &Color,
     return true;
   }
   if (UButton *Button = Cast<UButton>(Widget)) {
-    if (bWrite) { Button->SetBackgroundColor(Color); }
+    if (bWrite) { McpSetButtonFaceColor(Button, Color); }
     OutPropertyName = TEXT("BackgroundColor");
     return true;
   }
@@ -141,34 +142,6 @@ inline bool McpApplyWidgetBrushTexture(UWidget *Widget, UObject *Texture,
     return true;
   }
   return false;
-}
-
-// A button's hover and press sounds live in its style, and nothing on the
-// published surface reached them: a menu got click sounds only by wiring every
-// button's OnHovered/OnClicked to PlaySound2D. An empty path clears the sound.
-inline bool McpApplyButtonSound(UWidget *Widget, const TCHAR *Field, const FString &SoundPath,
-                                FString &OutError, bool bWrite = true) {
-  UButton *Button = Cast<UButton>(Widget);
-  if (!Button) {
-    OutError = FString::Printf(TEXT("%s has no `%s`; only Button carries hover and press sounds."),
-                               *Widget->GetClass()->GetName(), Field);
-    return false;
-  }
-  // Through the shared canonicalizer and the strict loader, as every other asset path a request names.
-  const FString SafeSoundPath = SanitizeProjectRelativePath(SoundPath);
-  FString ResolvedSoundPath;
-  UObject *Sound = SafeSoundPath.IsEmpty() ? nullptr : McpLoadCanonicalAsset<USoundBase>(SafeSoundPath, ResolvedSoundPath);
-  if (!SoundPath.IsEmpty() && !Sound) {
-    OutError = FString::Printf(TEXT("`%s` %s is not a sound asset; pass a SoundCue, SoundWave or ")
-                               TEXT("MetaSound path such as /Game/Audio/SC_Click."), Field, *SoundPath);
-    return false;
-  }
-  FButtonStyle Style = MCP_UBUTTON_GET_STYLE(Button);
-  (FCString::Strcmp(Field, TEXT("hoverSoundPath")) == 0 ? Style.HoveredSlateSound
-                                                         : Style.PressedSlateSound)
-      .SetResourceObject(Sound);
-  if (bWrite) { Button->SetStyle(Style); }
-  return true;
 }
 
 // The whole convenience surface of set_style (fontSize, text, texturePath,

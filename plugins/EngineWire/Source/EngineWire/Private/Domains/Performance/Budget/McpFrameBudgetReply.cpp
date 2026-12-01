@@ -41,11 +41,6 @@ TSharedPtr<FJsonObject> KnobRow(const FKnob& Knob, bool bChosen)
         AddName(Mesh.Get());
     }
     Row->SetArrayField(TEXT("actors"), Names);
-    if (Knob.Ms < 0.0)
-    {
-        Row->SetBoolField(TEXT("measured"), false); // out of time before its turn
-        return Row;
-    }
     Row->SetNumberField(TEXT("gainMs"), McpRoundTo(Knob.GainMs, 100.0));
     Row->SetNumberField(TEXT("changed"), Knob.Changed);
     Row->SetBoolField(TEXT("chosen"), bChosen);
@@ -74,10 +69,6 @@ void Pick(FRun& Run)
     for (int32 Index = 0; Index < Run.Knobs.Num(); ++Index)
     {
         FKnob& Knob = Run.Knobs[Index];
-        if (Knob.Ms < 0.0 || Knob.OffMs < 0.0)
-        {
-            continue;
-        }
         // Off less on, measured a moment apart: drift over the run (the GPU warming, clocks changing) cancels.
         Knob.GainMs = Knob.OffMs - Knob.Ms;
         if (Knob.GainMs >= Floor)
@@ -118,6 +109,11 @@ TSharedPtr<FJsonObject> Reply(const FRun& Run, int32 Kept, FString& OutMessage)
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     const double Baseline = Run.BaselineMs();
     Result->SetNumberField(TEXT("budgetMs"), McpRoundTo(Run.BudgetMs, 100.0));
+    Result->SetStringField(TEXT("budgetSource"), Run.BudgetSource);
+    if (!Run.Platform.IsEmpty())
+    {
+        Result->SetStringField(TEXT("platform"), Run.Platform);
+    }
     Result->SetNumberField(TEXT("baselineMs"), McpRoundTo(Baseline, 100.0));
     const double Fps = Run.FramesDrawn / FMath::Max(FPlatformTime::Seconds() - Run.Started, 0.001);
     Result->SetNumberField(TEXT("fps"), FMath::RoundToDouble(Fps));

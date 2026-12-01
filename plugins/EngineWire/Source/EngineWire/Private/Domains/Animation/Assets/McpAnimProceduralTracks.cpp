@@ -5,6 +5,9 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 
 #include "Animation/AnimSequence.h"
+#if MCP_HAS_ANIM_SEQUENCE_FINISH_ASYNC_TASKS
+#include "AssetCompilingManager.h"
+#endif
 #include "Animation/Skeleton.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "EditorAssetLibrary.h"
@@ -47,7 +50,6 @@ UObject *CreateOrReuseAnimAsset(UClass *AssetClass, UFactory *Factory, const FSt
   return NewAsset;
 }
 
-#if ENGINE_MINOR_VERSION >= 1
 namespace {
 // The engine refuses a rate that is neither a multiple nor a factor of the current one once the model holds data,
 // and a new sequence starts at 30 fps: 24 was refused and the clip silently stayed at 30. A common multiple of the
@@ -64,22 +66,44 @@ void SetFrameRateVia(UAnimSequence *Sequence, int32 FrameRate) {
     Sequence->GetController().SetFrameRate(FFrameRate(FMath::LeastCommonMultiplier(Current.Numerator, FrameRate), 1));
   }
   Sequence->GetController().SetFrameRate(Target);
+  // The sequence samples (and compresses) at its target rate, which a new sequence takes from the project default
+  // (30; on 5.0 an unset FFrameRate, 60000 fps) and a rate change leaves alone: 60 fps over an odd frame count then fell
+  // between its samples, an ensure and then an assertion in compression that took the editor down, and on 5.0 a 2 s clip
+  // sampled 120001 keys (a pose library made one pose per key). A populated model sets the target to its own rate.
+  Sequence->GetController().NotifyPopulated();
 }
 } // namespace
+
+namespace {
+void McpFinishAnimCompression(UAnimSequence *Sequence) {
+#if MCP_HAS_ANIM_SEQUENCE_FINISH_ASYNC_TASKS
+  // A new or edited sequence compresses in the background. Each model change clears its cached data and drops the
+  // running compression task, and on UE 5.2 that drop waited forever on the task (the game thread hung): finish it.
+  if (Sequence) {
+    UObject *const Objects[] = {Sequence};
+    FAssetCompilingManager::Get().FinishCompilationForObjects(Objects);
+  }
 #endif
+}
+} // namespace
+
+FMcpAnimModelEdit::FMcpAnimModelEdit(UAnimSequence &Sequence, const TCHAR *What)
+    : Controller((McpFinishAnimCompression(&Sequence), Sequence.GetController())) {
+  Controller.OpenBracket(FText::FromString(What));
+}
+
+FMcpAnimModelEdit::~FMcpAnimModelEdit() { Controller.CloseBracket(); }
 
 void SetAnimSequenceFrames(UAnimSequence *Sequence, int32 NumFrames, int32 FrameRate) {
+  // Up to four model changes (frames, two rates, populated): each one unbracketed started a compression the next waited on.
+  FMcpAnimModelEdit Edit(*Sequence, TEXT("Set Sequence Length"));
+  SetFrameRateVia(Sequence, FrameRate);
 #if MCP_HAS_ANIM_DATA_FRAME_COUNT
-  SetFrameRateVia(Sequence, FrameRate);
   Sequence->GetController().SetNumberOfFrames(FFrameNumber(NumFrames));
-#elif ENGINE_MINOR_VERSION == 1
-  SetFrameRateVia(Sequence, FrameRate);
-  Sequence->GetController().SetPlayLength(static_cast<float>(NumFrames) / static_cast<float>(FrameRate));
 #else
-  // SequenceLength is deprecated in UE 5.1+ but is the only length on 5.0.
-  PRAGMA_DISABLE_DEPRECATION_WARNINGS
-  Sequence->SequenceLength = static_cast<float>(NumFrames) / static_cast<float>(FrameRate);
-  PRAGMA_ENABLE_DEPRECATION_WARNINGS
+  // Through the controller on 5.0 too: SequenceLength alone left the data model at no keys, and compressing a track in
+  // a sequence of no keys indexed key 0 of nothing (the editor asserted).
+  Sequence->GetController().SetPlayLength(static_cast<float>(NumFrames) / static_cast<float>(FrameRate));
 #endif
 }
 
@@ -109,6 +133,7 @@ void FillBetweenKeys(TArray<T> &Keys, TArray<int32> Keyed, BlendFn Blend) {
 } // namespace
 
 bool McpEnsureBoneTrack(UAnimSequence *Sequence, FName Bone, bool &bOutHad) {
+  McpFinishAnimCompression(Sequence);
   IAnimationDataController &Controller = Sequence->GetController();
 #if MCP_HAS_ANIM_DATA_FRAME_COUNT
   const auto Has = [&Controller, Bone] { return Controller.GetModel()->IsValidBoneTrackName(Bone); };
@@ -119,13 +144,18 @@ bool McpEnsureBoneTrack(UAnimSequence *Sequence, FName Bone, bool &bOutHad) {
   if (!bOutHad) {
 #if MCP_HAS_ANIM_DATA_FRAME_COUNT
     Controller.AddBoneCurve(Bone);
-#elif ENGINE_MINOR_VERSION == 1
-    Controller.AddBoneTrack(Bone);
 #else
-    PRAGMA_DISABLE_DEPRECATION_WARNINGS
-    FRawAnimSequenceTrack NewTrack;
-    Sequence->AddNewRawTrack(Bone, &NewTrack);
-    PRAGMA_ENABLE_DEPRECATION_WARNINGS
+    // Before 5.2 a new track holds no keys, and the sequence recompresses when the change is notified: compressing an
+    // empty track indexes key 0 of nothing (the editor asserts on its DDC thread). One bracket adds the track with one
+    // key, the bone's reference pose, a constant track, so the notify comes once it has its key.
+    const USkeleton *Skeleton = Sequence->GetSkeleton();
+    const int32 Index = Skeleton ? Skeleton->GetReferenceSkeleton().FindBoneIndex(Bone) : INDEX_NONE;
+    const FTransform Pose = Index != INDEX_NONE ? Skeleton->GetReferenceSkeleton().GetRefBonePose()[Index] : FTransform::Identity;
+    IAnimationDataController::FScopedBracket Bracket(Controller, FText::FromString(TEXT("Add Bone Track")));
+    if (Controller.AddBoneTrack(Bone) != INDEX_NONE) {
+      Controller.SetBoneTrackKeys(Bone, TArray<FVector>{Pose.GetLocation()}, TArray<FQuat>{Pose.GetRotation()},
+                                  TArray<FVector>{Pose.GetScale3D()});
+    }
 #endif
   }
   return Has();
@@ -142,6 +172,8 @@ int32 ApplyProceduralBoneTracks(UAnimSequence *NewSequence,
   // and the engine drew the reference pose instead of the authored one.
   const int32 NumKeys = NumFrames + 1;
 
+  // Every track's add and keys in one edit: compressing after each, the next change waited on it.
+  const FMcpAnimModelEdit Edit(*NewSequence, TEXT("Apply Bone Tracks"));
   IAnimationDataController &Controller = NewSequence->GetController();
   int32 AppliedTrackCount = 0;
   for (const TSharedPtr<FJsonValue> &TrackValue : Tracks) {

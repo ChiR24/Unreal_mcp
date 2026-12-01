@@ -13,8 +13,6 @@
 
 namespace McpBPSliceDetail
 {
-using McpBPLint::IsExecPin;
-
 struct FEntry
 {
     const UBlueprint* Blueprint = nullptr;
@@ -60,7 +58,7 @@ TArray<const UEdGraphNode*> EntriesOf(const UEdGraphNode* Node)
         }
         for (const UEdGraphPin* Pin : At->Pins)
         {
-            if (!IsExecPin(Pin) || Pin->Direction != EGPD_Input)
+            if (!McpBPLint::IsExecPin(Pin) || Pin->Direction != EGPD_Input)
             {
                 continue;
             }
@@ -110,7 +108,7 @@ bool Reaches(const UEdGraphPin* Exit, const UEdGraphNode* Target)
             }
             for (const UEdGraphPin* Pin : Next->Pins)
             {
-                if (IsExecPin(Pin) && Pin->Direction == EGPD_Output)
+                if (McpBPLint::IsExecPin(Pin) && Pin->Direction == EGPD_Output)
                 {
                     Stack.Add(Pin);
                 }

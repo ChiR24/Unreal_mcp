@@ -17,16 +17,29 @@
 #include "Tracks/MovieSceneSubTrack.h"
 
 namespace McpSequenceCinematics {
-// Whether playing Inner inside Outer would make Outer play itself: Inner is Outer, or its own sub track or shot track
-// already holds Outer. The engine compiles each sub section into its sequence with no test for one it is already
-// inside, so such a sequence recurses until the stack is gone when it is next compiled; Sequencer refuses both before
-// it adds (FSubTrackEditorUtil::CanAddSubSequence). The engine's check, and so this one, looks two levels down.
+// Whether playing Inner inside Outer would make Outer play itself: Inner is Outer, or Inner plays Outer at any depth
+// through its sub and shot tracks. The engine compiles each sub section into its sequence with no test for one it is
+// already inside, so such a sequence recurses until the stack is gone when it is next compiled. Sequencer's own check
+// (FSubTrackEditorUtil::CanAddSubSequence) looks two levels down, so a longer loop (A plays B plays C, then C is given
+// A) got in: this follows every path, each sequence once.
 static bool WouldPlayItself(ULevelSequence *Outer, ULevelSequence *Inner) {
-  if (Outer == Inner) return true;
-  UMovieScene *InnerScene = Inner->GetMovieScene();
-  const UMovieSceneSubTrack *Subs = InnerScene ? MCP_FIND_MOVIESCENE_TRACK(InnerScene, UMovieSceneSubTrack) : nullptr;
-  const UMovieSceneSubTrack *Shots = InnerScene ? MCP_FIND_MOVIESCENE_TRACK(InnerScene, UMovieSceneCinematicShotTrack) : nullptr;
-  return (Subs && Subs->ContainsSequence(*Outer, true)) || (Shots && Shots->ContainsSequence(*Outer, true));
+  TArray<const UMovieSceneSequence *> Pending{Inner};
+  TSet<const UMovieSceneSequence *> Seen;
+  while (Pending.Num() > 0) {
+    const UMovieSceneSequence *At = Pending.Pop();
+    if (At == Outer) return true;
+    if (!At || Seen.Contains(At)) continue;
+    Seen.Add(At);
+    const UMovieScene *Scene = At->GetMovieScene();
+    if (!Scene) continue;
+    for (const UMovieSceneTrack *Track : MCP_GET_MOVIESCENE_TRACKS(Scene)) {
+      if (!Track || !Track->IsA<UMovieSceneSubTrack>()) continue; // a shot track is a sub track too
+      for (const UMovieSceneSection *Section : Track->GetAllSections()) {
+        if (const UMovieSceneSubSection *Sub = Cast<UMovieSceneSubSection>(Section)) Pending.Add(Sub->GetSequence());
+      }
+    }
+  }
+  return false;
 }
 
 bool HandleAddSubsequence(const TSharedPtr<FJsonObject> &Params,

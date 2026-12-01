@@ -1,6 +1,7 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 
 #include "Domains/Sequence/RecordReplay/McpSeqReplayInternal.h"
+#include "Domains/Sequence/RecordReplay/McpReplayStall.h"
 
 #include "Engine/DemoNetDriver.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
@@ -62,11 +63,17 @@ bool PlayDemo(UEngineWireSubsystem* Subsystem, const FString& RequestId, const T
         Subsystem->SendAutomationError(Socket, RequestId, TEXT("Stop demo recording before starting playback"), TEXT("ALREADY_RECORDING"));
         return true;
     }
+    if (const FString Hazard = McpReplayPlaybackHazard(*World); !Hazard.IsEmpty())
+    {
+        Subsystem->SendAutomationError(Socket, RequestId, Hazard, TEXT("PLAYBACK_UNSAFE_ON_ENGINE"));
+        return true;
+    }
     if (!Replay->PlayReplay(Name, World, GetReplayOptions(Payload)))
     {
         Subsystem->SendAutomationError(Socket, RequestId, TEXT("Replay subsystem failed to start demo playback"), TEXT("PLAYBACK_FAILED"));
         return true;
     }
+    McpWatchReplayStart(World->GetGameInstance());
     World->GetWorldSettings()->DemoPlayTimeDilation = GMcpReplaySettings.PlaybackSpeed;
     Subsystem->SendAutomationResponse(Socket, RequestId, true, TEXT("Demo playback started"), MakeReplayState(World, Replay));
     return true;
@@ -75,12 +82,18 @@ bool PlayDemo(UEngineWireSubsystem* Subsystem, const FString& RequestId, const T
 bool EnsureKillcamReplay(UEngineWireSubsystem* Subsystem, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket, UWorld* World, UReplaySubsystem* Replay)
 {
     if (Replay->IsPlaying()) return true;
+    if (const FString Hazard = McpReplayPlaybackHazard(*World); !Hazard.IsEmpty())
+    {
+        Subsystem->SendAutomationError(Socket, RequestId, Hazard, TEXT("PLAYBACK_UNSAFE_ON_ENGINE"));
+        return false;
+    }
     const FString Name = GetReplayName(Payload);
     if (Name.IsEmpty() || !Replay->PlayReplay(Name, World, GetReplayOptions(Payload)))
     {
         Subsystem->SendAutomationError(Socket, RequestId, TEXT("Killcam requires an active replay or a playable replayName"), TEXT("NOT_AVAILABLE"));
         return false;
     }
+    McpWatchReplayStart(World->GetGameInstance());
     return true;
 }
 

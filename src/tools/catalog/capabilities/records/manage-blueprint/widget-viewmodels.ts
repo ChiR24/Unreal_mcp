@@ -111,7 +111,7 @@ export const WIDGET_VIEWMODEL_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
     id: 'blueprint.bind_widget_viewmodel', action: 'bind_widget_viewmodel', family: FAMILY, domain: DOMAIN,
     topics: ['bind widget to viewmodel', 'mvvm binding', 'viewmodel binding', 'show viewmodel value in widget', 'bind health bar'],
-    summary: `Bind a widget property to a viewmodel field (MVVM), as the View Bindings panel does: source and destination are paths, ${PATH} mode one_way (the destination follows the source whenever it changes, default), two_way, one_time or to_source (the source follows the destination: a slider writing a viewmodel). The Widget Blueprint is compiled with the binding and saved; a binding the MVVM compiler rejects (types that do not match without a conversion function, a source field that is not FieldNotify) is taken out again, leaving no undo step, and answers BINDING_INVALID with the compiler's message. A path naming nothing that is there is PATH_NOT_FOUND (with the viewmodels and widgets that are), a widget that does not compile beforehand WIDGET_DOES_NOT_COMPILE; refusals change nothing. Conversion functions are not made here.`,
+    summary: `Bind a widget property to a viewmodel field (MVVM), as the View Bindings panel does: source and destination are paths, ${PATH} mode one_way (the destination follows the source whenever it changes, default), two_way, one_time or to_source (the source follows the destination: a slider writing a viewmodel); enabled false adds it disabled. The Widget Blueprint is compiled with the binding and saved; a binding the MVVM compiler rejects (types that do not match without a conversion function, a source field that is not FieldNotify) is taken out again, leaving no undo step, and answers BINDING_INVALID with the compiler's message. A path naming nothing that is there is PATH_NOT_FOUND (with the viewmodels and widgets that are), a widget that does not compile beforehand WIDGET_DOES_NOT_COMPILE; refusals change nothing. Conversion functions are not made here.`,
     whenToUse: ['A widget must show a viewmodel field (a health bar\'s Percent from the viewmodel\'s Health), or write one back.'],
     whenNotToUse: ['A plain property binding to a Blueprint function is wanted (bind_text, bind_percent and the like).'],
     inputProps: {
@@ -119,6 +119,7 @@ export const WIDGET_VIEWMODEL_RECORDS: readonly CapabilityRecordSource[] = [
       source: { type: 'string', description: `The value bound from, usually the viewmodel side: ${PATH}` },
       destination: { type: 'string', description: 'The value bound to, usually a widget property (HealthBar.Percent).' },
       mode: { type: 'string', enum: ['one_way', 'two_way', 'one_time', 'to_source'], description: 'Default one_way.' },
+      enabled: { type: 'boolean', description: 'false adds the binding disabled, as the panel\'s checkbox leaves it: kept in the view with its paths, compiled out until enabled (default true).' },
     },
     required: ['widgetPath', 'source', 'destination'],
     outputProps: { widgetPath: P.widgetPath, binding: BINDING_ROW, ...WRITTEN },

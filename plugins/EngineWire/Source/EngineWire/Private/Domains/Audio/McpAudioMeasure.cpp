@@ -8,16 +8,22 @@
 // follower) reports while it plays, so a caller that cannot hear tells a working sound from a silent one.
 // au.DumpActiveSounds only proves a sound started (a 0.2 s click is over before it lists anything), and a
 // MetaSound whose audio output is never fed starts, lists and finishes like any other.
+// Time is the audio device's own clock (the audio it has rendered), not the wall clock: under the non-realtime
+// renderer (-DeterministicAudio) the device renders one frame's worth of audio per editor frame, so on a slow editor
+// a 0.2 s click takes many wall seconds to play out, and a wall-clock window would cut every sound short.
 namespace
 {
 constexpr double McpSoundSilentDb = -60.0;
 constexpr int32 McpSoundMeasureSteps = 100;
+// The wall-clock bound on a measure whose audio clock stops advancing (a stalled or suspended device).
+constexpr double McpSoundMeasureWallSeconds = 120.0;
 
 struct FMcpSoundMeasure
 {
   TWeakObjectPtr<UAudioComponent> Component;
   TWeakObjectPtr<const USoundWave> Wave;
-  double StartReal = 0.0, MaxSeconds = 5.0, Step = 0.05, Peak = 0.0, Sum = 0.0;
+  FAudioDeviceHandle Device;
+  double StartAudio = 0.0, StartReal = 0.0, MaxSeconds = 5.0, Step = 0.05, Peak = 0.0, Sum = 0.0;
   int32 Updates = 0;
   TArray<double> Timeline; // the loudest reading in each step, -1 for a step no reading landed in
   bool bFinished = false;
@@ -29,9 +35,14 @@ double McpSoundLevelDb(double Linear)
   return Linear > 1e-6 ? FMath::RoundToDouble(200.0 * FMath::LogX(10.0, Linear)) / 10.0 : -120.0;
 }
 
+double McpSoundMeasureElapsed(const FMcpSoundMeasure &Run)
+{
+  return Run.Device.IsValid() ? Run.Device->GetAudioClock() - Run.StartAudio : 0.0;
+}
+
 void McpSoundMeasureReading(FMcpSoundMeasure &Run, float Value)
 {
-  const double Elapsed = FPlatformTime::Seconds() - Run.StartReal;
+  const double Elapsed = McpSoundMeasureElapsed(Run);
   const int32 Index = FMath::Clamp(static_cast<int32>(Elapsed / Run.Step), 0, McpSoundMeasureSteps - 1);
   while (Run.Timeline.Num() <= Index)
   {
@@ -43,9 +54,13 @@ void McpSoundMeasureReading(FMcpSoundMeasure &Run, float Value)
   ++Run.Updates;
 }
 
-TSharedPtr<FJsonObject> McpSoundMeasureResult(const FMcpSoundMeasure &Run, const FString &Ended)
+TSharedPtr<FJsonObject> McpSoundMeasureResult(const FMcpSoundMeasure &Run, const FString &Ended, double AudioSeconds,
+                                              double WallSeconds)
 {
   TSharedPtr<FJsonObject> Data = McpHandlerUtils::CreateResultObject();
+  Data->SetNumberField(TEXT("audioSeconds"), FMath::RoundToDouble(100.0 * AudioSeconds) / 100.0);
+  Data->SetNumberField(TEXT("wallSeconds"), FMath::RoundToDouble(100.0 * WallSeconds) / 100.0);
+  Data->SetBoolField(TEXT("nonRealtimeAudio"), Run.Device.IsValid() && Run.Device->IsNonRealtime());
   Data->SetNumberField(TEXT("peakDb"), McpSoundLevelDb(Run.Peak));
   Data->SetNumberField(TEXT("averageDb"), McpSoundLevelDb(Run.Updates > 0 ? Run.Sum / Run.Updates : 0.0));
   Data->SetBoolField(TEXT("silent"), McpSoundLevelDb(Run.Peak) < McpSoundSilentDb);
@@ -92,6 +107,14 @@ void McpAddWaveLevels(const USoundWave *Wave, const TSharedPtr<FJsonObject> &Dat
   Data->SetNumberField(TEXT("wavePeakDb"), McpSoundLevelDb(Peak));
   Data->SetNumberField(TEXT("waveRmsDb"), McpSoundLevelDb(Count > 0 ? FMath::Sqrt(SumSquares / Count) : 0.0));
   Data->SetNumberField(TEXT("waveSeconds"), FMath::RoundToDouble(100.0 * Count / Channels / SampleRate) / 100.0);
+}
+
+FString McpStalledSoundWarning(double AudioSeconds)
+{
+  return FString::Printf(TEXT("In %.0f s of wall time the audio device rendered only %.2f s of audio, short of "
+                              "maxSeconds: the device is stalled or suspended, or its non-realtime renderer renders one "
+                              "frame of audio per editor frame and the editor runs too slowly."),
+                         McpSoundMeasureWallSeconds, AudioSeconds);
 }
 
 FString McpSilentSoundWarning(const FMcpSoundMeasure &Run, bool bDeviceMuted)
@@ -149,6 +172,7 @@ bool HandleMeasureActions(UEngineWireSubsystem *Self, const FString &RequestId, 
   TSharedRef<FMcpSoundMeasure> Run = MakeShared<FMcpSoundMeasure>();
   Run->Component = Comp;
   Run->Wave = Cast<USoundWave>(Sound);
+  Run->Device = Device;
   Run->MaxSeconds = FMath::Clamp(MaxSeconds, 0.2, 20.0);
   // Looping sounds and every MetaSound report about 10000 s, so only maxSeconds bounds them.
   const double Duration = Sound->GetDuration();
@@ -158,6 +182,9 @@ bool HandleMeasureActions(UEngineWireSubsystem *Self, const FString &RequestId, 
   // Off the editor's master volume, which drops to the unfocused level (0 by default) whenever the editor is in
   // the background: the meter reads a sound after its volume, so every sound would read silent.
   Comp->bIsPreviewSound = true;
+  // And as a UI sound, as the editor's own preview is: outside Play the audio device runs a paused update, which holds
+  // every other sound's wave instances still, so a one-shot stopped part way through and never reported finished.
+  Comp->bIsUISound = true;
   // Bound before Play: the active sound turns its envelope follower on only when one of these is bound then.
   Comp->OnAudioSingleEnvelopeValueNative.AddLambda(
       [Run](const UAudioComponent *, const USoundWave *, const float Value) { McpSoundMeasureReading(*Run, Value); });
@@ -166,19 +193,26 @@ bool HandleMeasureActions(UEngineWireSubsystem *Self, const FString &RequestId, 
   // click would fall between two readings. A screenshot's restore (no focus taken) and the throttle off, undone below.
   Run->Hold = BeginEditorRunForMcp();
   Run->StartReal = FPlatformTime::Seconds();
+  Run->StartAudio = Device->GetAudioClock();
   Comp->Play();
 
   TWeakObjectPtr<UEngineWireSubsystem> WeakSelf(Self);
   FTSTicker::GetCoreTicker().AddTicker(
       FTickerDelegate::CreateLambda([WeakSelf, Run, RequestId, RequestingSocket, SoundPath, bDeviceMuted](float) -> bool {
         UAudioComponent *Playing = Run->Component.Get();
-        const double Elapsed = FPlatformTime::Seconds() - Run->StartReal;
-        if (!Run->bFinished && Playing && Elapsed < Run->MaxSeconds)
+        const double Elapsed = McpSoundMeasureElapsed(*Run);
+        const double Wall = FPlatformTime::Seconds() - Run->StartReal;
+        const bool bStalled = Wall >= McpSoundMeasureWallSeconds;
+        if (!Run->bFinished && Playing && Elapsed < Run->MaxSeconds && !bStalled)
         {
           return true;
         }
-        // finished on its own, cut at maxSeconds, or gone (stopped, or its PIE world ended).
-        const FString Ended = Run->bFinished ? TEXT("finished") : Playing ? TEXT("maxSeconds") : TEXT("stopped");
+        // finished on its own, cut at maxSeconds of audio, gone (stopped, or its PIE world ended), or the device
+        // rendered too little audio to reach maxSeconds within the wall-clock bound.
+        const FString Ended = Run->bFinished               ? TEXT("finished")
+                              : !Playing                   ? TEXT("stopped")
+                              : Elapsed >= Run->MaxSeconds ? TEXT("maxSeconds")
+                                                           : TEXT("audioStalled");
         if (Playing && !Run->bFinished)
         {
           Playing->Stop();
@@ -189,7 +223,7 @@ bool HandleMeasureActions(UEngineWireSubsystem *Self, const FString &RequestId, 
         {
           return false;
         }
-        const TSharedPtr<FJsonObject> Data = McpSoundMeasureResult(*Run, Ended);
+        const TSharedPtr<FJsonObject> Data = McpSoundMeasureResult(*Run, Ended, Elapsed, Wall);
         McpAddWaveLevels(Run->Wave.Get(), Data);
         const bool bSilent = Data->GetBoolField(TEXT("silent"));
         const FString Message =
@@ -197,7 +231,11 @@ bool HandleMeasureActions(UEngineWireSubsystem *Self, const FString &RequestId, 
                             *SoundPath, Data->GetNumberField(TEXT("peakDb")), Data->GetNumberField(TEXT("averageDb")),
                             Elapsed, *Ended);
         TArray<FString> Warnings;
-        if (bSilent)
+        if (Ended == TEXT("audioStalled"))
+        {
+          Warnings.Add(McpStalledSoundWarning(Elapsed));
+        }
+        else if (bSilent)
         {
           Warnings.Add(McpSilentSoundWarning(*Run, bDeviceMuted));
         }

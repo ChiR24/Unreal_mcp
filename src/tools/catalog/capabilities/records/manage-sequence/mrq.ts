@@ -39,6 +39,7 @@ const OUTPUT_SETTINGS = {
   startFrame: P.startFrame,
   endFrame: { type: 'integer', minimum: 1, description: 'Custom playback range end frame, EXCLUSIVE: must be strictly greater than startFrame. 0..1 renders exactly one frame; 0..0 renders nothing and is refused as INVALID_FRAME_RANGE.' },
   audioOutput: { type: 'boolean', description: 'true also writes a .wav of everything the world played during the render (music, effects, gameplay sounds) beside the frames; false removes it. MRQ records audio only when the editor runs with -DeterministicAudio, and the reply warns when it does not.' },
+  outputFormat: { type: 'string', enum: ['png', 'jpg', 'bmp', 'exr', 'video'], description: 'What the job writes, replacing its current frame or video output: a png (the default), jpg, bmp or exr image per frame, or one video file. video uses the engine\'s MP4 writer on Windows; elsewhere the engine\'s command-line encoder makes the video from the frames (and the .wav when audioOutput is on) after the render and deletes them (a file name format with no {frame_number} gets .{frame_number} added for the frames; the video takes the name without it), and it needs ExecutablePath (an ffmpeg), VideoCodec, AudioCodec and OutputFileExtension set in Project Settings > Movie Pipeline CLI Encoder, else ENCODER_NOT_CONFIGURED. The reply lists the job\'s outputs in outputFormats.' },
   gameModeOverride: { type: 'string', description: 'The game mode the render plays. Unset, MRQ uses its cinematic game mode, which spawns no player pawn and no HUD: right for a cinematic, empty for gameplay. "level" plays the level\'s own game mode (its pawn, HUD and rules); a class path (/Game/X/BP_Mode or /Script/Module.Class) plays that one.' },
 };
 
@@ -140,7 +141,7 @@ export const MRQ_RECORDS: readonly CapabilityRecordSource[] = [
     summary: 'Set console variables for an MRQ job render.',
     whenToUse: ['CVars must be set for render-specific behavior.'],
     whenNotToUse: ['Default CVars are acceptable.'],
-    inputProps: { jobId: P.jobId, renderJobName: P.renderJobName, consoleVariables: { type: 'object', description: 'CVar name-value pairs.', additionalProperties: true, 'x-unreal-reflection-boundary': true } },
+    inputProps: { jobId: P.jobId, renderJobName: P.renderJobName, consoleVariables: { type: 'object', description: 'CVar name-value pairs, flat ("r.MotionBlurQuality": 2) or nested by the name\'s dotted parts ({"r": {"Shadow": {"Quality": 3}}}); every value a number.', additionalProperties: true, 'x-unreal-reflection-boundary': true } },
     required: ['consoleVariables'],
     requiredOneOf: JOB_SELECTOR,
     effect: 'write', behavior: { idempotency: 'idempotent' }, latency: 'instant', resources: 'low', plugins: MRQ_PLUGINS,
@@ -148,7 +149,7 @@ export const MRQ_RECORDS: readonly CapabilityRecordSource[] = [
   }),
   buildRecord({
     id: 'sequence.mrq.configure_burn_ins', action: 'configure_burn_ins', family: F, domain: D,
-    summary: 'Configure burn-in overlay settings for an MRQ job.',
+    summary: 'Configure burn-in overlay settings for an MRQ job. classPath must be on the plugin setting MovieRenderBurnInClassAllowlist (else BURN_IN_CLASS_NOT_ALLOWED) and load as a burn-in widget class (else INVALID_BURN_IN_CLASS); an engine plugin\'s burn-in Blueprint that the engine install lacks (its plugin content left out) is BURN_IN_CONTENT_MISSING.',
     whenToUse: ['Burn-in overlays must be composited onto rendered frames.'],
     whenNotToUse: ['Burn-ins are not needed for the render.'],
     inputProps: { jobId: P.jobId, renderJobName: P.renderJobName, burnIn: { type: 'object', description: 'Burn-in settings.', additionalProperties: false, properties: { enabled: { type: 'boolean', description: 'Whether burn-ins are enabled.' }, compositeOntoFinalImage: { type: 'boolean', description: 'Whether to composite onto the final image.' }, classPath: P.burnInClassPath }, required: ['enabled'] } },
@@ -170,7 +171,7 @@ export const MRQ_RECORDS: readonly CapabilityRecordSource[] = [
   }),
   buildRecord({
     id: 'sequence.mrq.start_render', action: 'start_render', family: F, domain: D,
-    summary: 'Start MRQ render execution. Blocks until completion, fatal error, or timeout. Supports advisory cancellation. renderTimeoutMs (how long the render may run before it is cancelled) defaults to 300000 (5 minutes) and may be as long as the plugin\'s MaxMovieRenderTimeoutMs (one hour by default); the native transport waits that long plus the cancellation wait for the reply.',
+    summary: 'Start MRQ render execution. Blocks until completion, fatal error, or timeout. Supports advisory cancellation. renderTimeoutMs (how long the render may run before it is cancelled) defaults to 300000 (5 minutes) and may be as long as the plugin\'s MaxMovieRenderTimeoutMs (one hour by default); the native transport waits that long plus the cancellation wait for the reply. Refused NO_RENDERER in an editor run without a renderer (-nullrhi), and MRQ_EXECUTOR_NEEDS_GAME for the in-process executor in the editor, before anything starts.',
     whenToUse: ['The MRQ queue must be executed to produce rendered output files.'],
     whenNotToUse: ['A render is already in progress (MRQ_ALREADY_RENDERING).'],
     // ExecuteStartRender (Execution.cpp) selects the job by jobId or
@@ -192,14 +193,16 @@ export const MRQ_RECORDS: readonly CapabilityRecordSource[] = [
   }),
   buildRecord({
     id: 'sequence.mrq.cancel_render', action: 'cancel_render', family: F, domain: D,
-    summary: 'Stop the Movie Render Queue render that is running, as the queue window\'s Stop does: every job is cancelled, frames already written stay on disk, and the sequence gets back the state the render held it in.',
+    summary: 'Stop the Movie Render Queue render that is running, as the queue window\'s Stop does: every job is cancelled, frames already written stay on disk, and the sequence gets back the state the render held it in. Runs while the render\'s Play session does.',
+    topics: ['cancel render', 'stop render', 'stop the movie render'],
     whenToUse: ['A render runs with the wrong settings or range and should stop now.', 'save_all or restart_editor answered RENDER_IN_PROGRESS and cannot wait for the render.'],
     whenNotToUse: ['No render is running (MRQ_NOT_RENDERING).'],
     // HandleCancelRender (JobCreation.cpp) reads no parameters: it cancels the active executor's jobs.
     inputProps: {},
     outputProps: { cancelRequested: { type: 'boolean', description: 'The executor was told to cancel its jobs.' } },
     outputRequired: [],
-    effect: 'write', latency: 'instant', resources: 'low', plugins: MRQ_PLUGINS,
+    // The editor renders inside Play In Editor (the PIE executor), so a render to stop is running while Play is.
+    effect: 'write', latency: 'instant', resources: 'low', plugins: MRQ_PLUGINS, editorStates: ['edit', 'pie'],
     exampleInput: { action: 'cancel_render' },
     exampleOutput: { success: true, cancelRequested: true },
   }),

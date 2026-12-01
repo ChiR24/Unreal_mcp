@@ -49,6 +49,13 @@ FMcpGeometryUndoScope::~FMcpGeometryUndoScope()
     });
     if (!After.IsValid())
     {
+        // The mesh is as it was: a request that only read it and wrote an asset (convert_to_static_mesh, export) has no
+        // undo step here, so the step it opened is dropped instead of closing as an undoable step that a file write
+        // broke, which logged a warning on every bake.
+        if (Transaction && Transaction->GetState() == EMcpTransactionState::BrokenByDurableWrite)
+        {
+            Transaction->Cancel();
+        }
         return;
     }
     // The change holds both meshes, so it is stored after the edit, in the step opened before it; undo applies Before

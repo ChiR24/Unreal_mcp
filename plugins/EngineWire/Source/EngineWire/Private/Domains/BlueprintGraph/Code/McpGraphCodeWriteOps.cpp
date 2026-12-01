@@ -49,11 +49,27 @@ const UClass* FirstTaken(const UFunction* Function)
 // Several entries can share one id (Rendering|Material|SetVectorParameterValue: a Material Instance Dynamic's own, and
 // the Kismet Material Library's for a parameter collection), and the first by owner path was taken whatever the code
 // passed. An object first argument decides: the entry whose node takes that object's class.
-const FMenuEntry* ByFirstArgument(const TArray<FMenuEntry>& Menu, const FMenuEntry* Found, const UEdGraphPin* First)
+// With no object given, the call is on the Blueprint itself: Pawn|GetControlRotation is both the pawn's and the
+// controller's, and the controller's (first by owner path) left a pawn's node with a Target no one could wire.
+const FMenuEntry* ByFirstArgument(const TArray<FMenuEntry>& Menu, const FMenuEntry* Found, const UEdGraphPin* First, const UClass* Self)
 {
     using namespace WriteOpsParts;
     const UClass* Given = First && First->PinType.PinCategory == UEdGraphSchema_K2::PC_Object
                               ? Cast<UClass>(First->PinType.PinSubCategoryObject.Get()) : nullptr;
+    const auto MemberOf = [](const FMenuEntry& Entry) -> const UClass*
+    {
+        const UFunction* Function = FBlueprintActionInfo(Entry.Owner, Entry.Spawner).GetAssociatedFunction();
+        return Function && !Function->HasAnyFunctionFlags(FUNC_Static) ? Function->GetOwnerClass() : nullptr;
+    };
+    const UClass* FoundMember = Found && !Given ? MemberOf(*Found) : nullptr;
+    for (int32 At = 0; FoundMember && Self && !Self->IsChildOf(FoundMember) && At < Menu.Num(); ++At)
+    {
+        const UClass* Member = MemberOf(Menu[At]);
+        if (Menu[At].Id.Equals(Found->Id, ESearchCase::CaseSensitive) && Member && Self->IsChildOf(Member))
+        {
+            return &Menu[At];
+        }
+    }
     if (!Found || !Given)
     {
         return Found;
@@ -64,6 +80,21 @@ const FMenuEntry* ByFirstArgument(const TArray<FMenuEntry>& Menu, const FMenuEnt
         if (Entry.Id.Equals(Found->Id, ESearchCase::CaseSensitive) && Takes && Given->IsChildOf(Takes))
         {
             return &Entry;
+        }
+    }
+    // A class's own variant is often titled apart: an editable text box's GetText reads Widget|GetText(TextBox) beside the
+    // text block's Widget|GetText, so the plain id gave a node the box could not be wired to. The variant whose title
+    // is the id plus a parenthesised qualifier and whose node takes the given object stands in.
+    const UClass* FoundTakes = FirstTaken(FBlueprintActionInfo(Found->Owner, Found->Spawner).GetAssociatedFunction());
+    if (FoundTakes && !Given->IsChildOf(FoundTakes))
+    {
+        for (const FMenuEntry& Entry : Menu)
+        {
+            const UClass* Takes = FirstTaken(FBlueprintActionInfo(Entry.Owner, Entry.Spawner).GetAssociatedFunction());
+            if (Entry.Id.StartsWith(Found->Id + TEXT("("), ESearchCase::CaseSensitive) && Takes && Given->IsChildOf(Takes))
+            {
+                return &Entry;
+            }
         }
     }
     return Found;

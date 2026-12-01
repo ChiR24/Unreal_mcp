@@ -4,6 +4,7 @@
 #include "Dom/JsonObject.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "EngineWireSubsystem.h"
+#include "Domains/Insights/Triage/McpTriage.h"
 
 bool UEngineWireSubsystem::HandleInsightsAction(
     const FString& RequestId,
@@ -52,6 +53,11 @@ bool UEngineWireSubsystem::HandleInsightsAction(
     {
         return McpInsights::HandleAnalyzeTrace(this, RequestId, Payload,
             RequestingSocket);
+    }
+
+    if (SubAction == TEXT("analyze_crashes"))
+    {
+        return McpTriage::HandleAnalyzeCrashes(this, RequestId, Payload, RequestingSocket);
     }
 
     SendAutomationError(RequestingSocket, RequestId, TEXT("Unknown subAction."),

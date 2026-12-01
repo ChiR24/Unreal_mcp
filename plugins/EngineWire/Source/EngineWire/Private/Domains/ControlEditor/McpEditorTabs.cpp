@@ -189,11 +189,18 @@ bool UEngineWireSubsystem::HandleControlEditorRestoreWindow(
   Data->SetBoolField(TEXT("minimized"), bMinimizedNow);
   Data->SetBoolField(TEXT("restored"), !bMinimizedNow);
   Data->SetBoolField(TEXT("throttleOff"), Performance && !Performance->bThrottleCPUWhenNotForeground);
+  // Asked to go away and still on screen is a failure, not a success with minimized false beside it.
+  if (bMinimize && !bMinimizedNow) {
+    SendStandardErrorResponse(this, RequestingSocket, RequestId, TEXT("WINDOW_NOT_MINIMIZED"),
+        FParse::Param(FCommandLine::Get(), TEXT("RenderOffScreen"))
+            ? TEXT("The editor runs with -RenderOffScreen, so it has no desktop window to minimize. The throttle is set.")
+            : TEXT("The window system kept the editor window on screen (it could not be minimized without taking "
+                   "focus). The throttle is set."), Data);
+    return true;
+  }
   const TCHAR *Message = TEXT("Editor window was already on screen");
   if (bMinimize) {
-    Message = !bMinimizedNow ? TEXT("Editor window could not be minimized without taking focus")
-              : bWasMinimized ? TEXT("Editor window was already minimized")
-                              : TEXT("Editor window minimized without taking focus");
+    Message = bWasMinimized ? TEXT("Editor window was already minimized") : TEXT("Editor window minimized without taking focus");
   } else if (bWasMinimized) {
     Message = TEXT("Editor window restored without taking focus");
   }

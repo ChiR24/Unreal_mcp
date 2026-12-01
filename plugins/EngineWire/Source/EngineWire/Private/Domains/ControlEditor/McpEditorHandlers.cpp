@@ -9,6 +9,7 @@
 #include "Domains/Play/McpExplore.h"
 #include "Domains/Play/McpFuzz.h"
 #include "Domains/Play/McpPlaytest.h"
+#include "Domains/Play/Tests/McpPlayTests.h"
 
 bool UEngineWireSubsystem::HandleControlEditorAction(
     const FString &RequestId, const FString &Action,
@@ -29,6 +30,12 @@ bool UEngineWireSubsystem::HandleControlEditorAction(
     return HandleControlEditorStop(RequestId, Payload, RequestingSocket);
   if (LowerSub == TEXT("playtest"))
     return McpPlaytest::Handle(*this, RequestId, Payload, RequestingSocket);
+  if (LowerSub == TEXT("run_play_tests"))
+    return McpPlayTests::HandleRun(*this, RequestId, Payload, RequestingSocket);
+  if (LowerSub == TEXT("list_play_tests"))
+    return McpPlayTests::HandleList(*this, RequestId, Payload, RequestingSocket);
+  if (LowerSub == TEXT("delete_play_test"))
+    return McpPlayTests::HandleDelete(*this, RequestId, Payload, RequestingSocket);
   if (LowerSub == TEXT("explore_level"))
     return McpExplore::Handle(*this, RequestId, Payload, RequestingSocket);
   if (LowerSub == TEXT("fuzz_blueprint"))
@@ -72,6 +79,8 @@ bool UEngineWireSubsystem::HandleControlEditorAction(
     return HandleInvokeReflectedFunction(RequestId, Payload, RequestingSocket);
   if (LowerSub == TEXT("list_editor_toolsets"))
     return McpEditorToolsets::HandleListToolsets(this, RequestId, Payload, RequestingSocket);
+  if (LowerSub == TEXT("epic_mcp_status"))
+    return McpEditorToolsets::HandleEpicMcpStatus(this, RequestId, Payload, RequestingSocket);
   if (LowerSub == TEXT("call_editor_tool") || LowerSub == TEXT("call_editor_tool_destructive"))
     return McpEditorToolsets::HandleCallTool(this, RequestId, Payload, RequestingSocket,
                                              LowerSub == TEXT("call_editor_tool_destructive"));
@@ -83,6 +92,9 @@ bool UEngineWireSubsystem::HandleControlEditorAction(
     return HandleControlEditorStartRecording(RequestId, Payload, RequestingSocket);
   if (LowerSub == TEXT("stop_recording"))
     return HandleControlEditorStopRecording(RequestId, Payload, RequestingSocket);
+  if (LowerSub == TEXT("start_video_capture") || LowerSub == TEXT("stop_video_capture") ||
+      LowerSub == TEXT("video_capture_status"))
+    return HandleVideoCaptureForMcp(this, LowerSub, RequestId, Payload, RequestingSocket);
   if (LowerSub == TEXT("create_bookmark"))
     return HandleControlEditorCreateBookmark(RequestId, Payload, RequestingSocket);
   if (LowerSub == TEXT("jump_to_bookmark"))

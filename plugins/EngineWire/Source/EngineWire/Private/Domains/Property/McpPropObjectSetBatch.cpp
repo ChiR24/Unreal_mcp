@@ -46,10 +46,14 @@ void RunProperties(const FString& RequestId, const TSharedPtr<FJsonObject>& Payl
     // assetPath names the Blueprint or material a class-default or expression write saved: without it a batch on
     // a Blueprint's class defaults recompiled and saved the Blueprint while its receipt listed no change. Every row
     // saves the same package, so the last row's saved/saveSkippedReason is what reached disk.
-    for (const TCHAR *Field : {TEXT("value"), TEXT("actorName"), TEXT("actorPath"), TEXT("packagePath"), TEXT("blueprintCompiled"),
-                               TEXT("assetPath"), TEXT("materialRebuilt"), TEXT("saved"), TEXT("saveSkippedReason")}) {
+    // The row is the write's diff: the value it left, and the one it replaced (before) or unchanged.
+    for (const TCHAR *Field : {TEXT("value"), TEXT("before"), TEXT("unchanged"), TEXT("actorName"), TEXT("actorPath"),
+                               TEXT("packagePath"), TEXT("blueprintCompiled"), TEXT("assetPath"), TEXT("materialRebuilt"),
+                               TEXT("saved"), TEXT("saveSkippedReason")}) {
       const TSharedPtr<FJsonValue> Value = Reply.Result.IsValid() ? Reply.Result->TryGetField(Field) : nullptr;
-      if (Value.IsValid()) (FCString::Strcmp(Field, TEXT("value")) == 0 ? Row : Data)->SetField(Field, Value);
+      const bool bRowField = FCString::Strcmp(Field, TEXT("value")) == 0 || FCString::Strcmp(Field, TEXT("before")) == 0 ||
+                             FCString::Strcmp(Field, TEXT("unchanged")) == 0;
+      if (Value.IsValid()) (bRowField ? Row : Data)->SetField(Field, Value);
     }
     double Updated = 0.0;
     // The same placed copies follow every write of the batch, so the count is the most any one write moved, not a sum.
@@ -85,7 +89,8 @@ void RunTargets(const FString& RequestId, const TSharedPtr<FJsonObject>& Payload
     if (!Reply.bSuccess) Failed.Add(FString::Printf(TEXT("%s: %s"), *Path, *Reply.Message));
     FString Entity;
     if (Reply.bSuccess && Reply.Result.IsValid() && (Reply.Result->TryGetStringField(TEXT("actorPath"), Entity) || Reply.Result->TryGetStringField(TEXT("assetPath"), Entity))) Changed.AddUnique(Entity);
-    for (const TCHAR *Field : {TEXT("value"), TEXT("properties"), TEXT("actorPath"), TEXT("instancesUpdated"), TEXT("saved"), TEXT("saveSkippedReason")}) {
+    for (const TCHAR *Field : {TEXT("value"), TEXT("before"), TEXT("unchanged"), TEXT("properties"), TEXT("actorPath"),
+                               TEXT("instancesUpdated"), TEXT("saved"), TEXT("saveSkippedReason")}) {
       const TSharedPtr<FJsonValue> Value = Reply.Result.IsValid() ? Reply.Result->TryGetField(Field) : nullptr;
       if (Value.IsValid()) Row->SetField(Field, Value);
     }

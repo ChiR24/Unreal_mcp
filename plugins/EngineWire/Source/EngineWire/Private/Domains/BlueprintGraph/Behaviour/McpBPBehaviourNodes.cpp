@@ -137,8 +137,7 @@ bool CreateAsyncTaskNode(FActionContext& Context, float X, float Y)
     }
     FString OverlapMessage;
     TSharedPtr<FJsonObject> OverlapDetails;
-    if (McpGraphLayout::RefuseOverlappingNode(Context.TargetGraph, Node, X, Y, OverlapMessage, OverlapDetails,
-                                              McpGraphLayout::NamesNoPosition(Context.Payload)))
+    if (McpGraphLayout::RefuseOverlappingNode(Context.TargetGraph, Node, X, Y, OverlapMessage, OverlapDetails, true))
     {
         Context.SendErrorWithDetails(OverlapMessage, TEXT("NODE_OVERLAP"), OverlapDetails);
         return true;
@@ -152,7 +151,7 @@ bool CreateAsyncTaskNode(FActionContext& Context, float X, float Y)
     Result->SetStringField(TEXT("nodeClass"), Node->GetClass()->GetName());
     McpGraphLayout::AddNodePlacementFields(Result, *Node);
     McpHandlerUtils::AddVerification(Result, Context.Blueprint);
-    Context.SendResponse(TEXT("Async task node created."), Result);
+    Context.SendResponse(TEXT("Async task node created.") + McpGraphLayout::MovedNote(Context.Payload, *Node, X), Result);
     return true;
 }
 } // namespace
@@ -166,6 +165,10 @@ bool TryCreateBehaviourNode(FActionContext& Context, const FString& NodeType, fl
     if (IsBindEventKind(NodeType))
     {
         return CreateBindEventNode(Context, X, Y);
+    }
+    if (IsCreateDelegateKind(NodeType))
+    {
+        return CreateDelegateNode(Context, X, Y);
     }
     const FString Member = GetJsonStringField(Context.Payload, TEXT("memberName"));
     const FString MemberClass = McpGetFirstStringField(Context.Payload, {TEXT("memberClass"), TEXT("targetClass")});
@@ -208,8 +211,13 @@ bool TryCreateBehaviourNode(FActionContext& Context, const FString& NodeType, fl
 }
 
 FString PrecheckBehaviourNode(const FActionContext& Context, const FString& NodeType, const FString& Member,
-                              const FString& MemberClass, const TSet<FName>& Declared, FString& OutCode)
+                              const FString& MemberClass, const TSet<FName>& Declared, FString& OutCode,
+                              const FString& PinName)
 {
+    if (IsCreateDelegateKind(NodeType))
+    {
+        return PrecheckCreateDelegate(Context, Member, MemberClass, PinName, Declared, OutCode);
+    }
     if (IsCallDelegateKind(NodeType) || IsBindEventKind(NodeType))
     {
         UClass* Owner = MemberClass.IsEmpty() ? nullptr : ResolveClassByName(MemberClass);

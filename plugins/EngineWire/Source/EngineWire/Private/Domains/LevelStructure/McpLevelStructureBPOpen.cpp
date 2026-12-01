@@ -23,7 +23,7 @@ bool HandleOpenLevelBlueprint(
 {
     using namespace LevelStructureHelpers;
 
-    UWorld* World = GetEditorWorld();
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
     if (!World)
     {
         Subsystem->SendAutomationError(Socket, RequestId, TEXT("No editor world available"), TEXT("NO_WORLD"));

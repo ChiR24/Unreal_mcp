@@ -70,6 +70,7 @@ export const GRAPH_CODE_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: [
       'An event\'s or function\'s logic should be written or rewritten in one call instead of node by node.',
       'A graph read with read_graph_as_code should be changed: edit the text and write it back.',
+      'Logic should work in the game: write it, then send the reply\'s checkInPlay.nextCall (control_editor.run_play_tests) to see it run.',
     ],
     whenNotToUse: [
       'One node, link or pin default should change and the rest stay exactly as it is (node GUIDs included): create_node, connect_pins, set_pin_default_value.',
@@ -98,6 +99,7 @@ export const GRAPH_CODE_RECORDS: readonly CapabilityRecordSource[] = [
       compilerStatus: { type: 'string', description: 'Blueprint status after the compile.' },
       diagnostics: { type: 'array', items: ROW, 'x-unreal-reflection-boundary': true, description: 'Compile messages: { severity, message }.' },
       saved: { type: 'boolean', description: 'Whether the Blueprint was saved.' },
+      checkInPlay: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'When it compiles and an event prints a literal: why and nextCall, a control_editor.run_play_tests call ready to send that plays the open level and judges each printed text (logged "..." >= 1), so the events are seen to run, not only to compile. With no instance of an actor Blueprint in the level, the call also spawns one into the Play world only (spawn), so it needs no level edit and changes nothing on disk.' },
     },
     outputRequired: ['code'],
     effect: 'destructive',

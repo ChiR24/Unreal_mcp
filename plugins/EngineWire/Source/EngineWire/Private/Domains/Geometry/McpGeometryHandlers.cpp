@@ -91,6 +91,10 @@ bool UEngineWireSubsystem::HandleGeometryAction(
     if (SubAction == TEXT("boolean_intersection")) return HandleBooleanIntersection(this, RequestId, Payload, RequestingSocket);
     if (SubAction == TEXT("boolean_trim")) return HandleBooleanTrim(this, RequestId, Payload, RequestingSocket);
     if (SubAction == TEXT("self_union")) return HandleSelfUnion(this, RequestId, Payload, RequestingSocket);
+    if (SubAction == TEXT("check_manifold")) return HandleCheckManifold(this, RequestId, Payload, RequestingSocket);
+    if (SubAction == TEXT("repair_manifold")) return HandleRepairManifold(this, RequestId, Payload, RequestingSocket);
+    if (SubAction == TEXT("mesh_boolean")) return HandleMeshBoolean(this, RequestId, Payload, RequestingSocket);
+    if (SubAction == TEXT("winding_number")) return HandleWindingNumber(this, RequestId, Payload, RequestingSocket);
 
     // Mesh Utils
     if (SubAction == TEXT("get_mesh_info")) return HandleGetMeshInfo(this, RequestId, Payload, RequestingSocket);

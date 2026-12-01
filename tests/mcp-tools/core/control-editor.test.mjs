@@ -10,6 +10,11 @@ const PIE_PAWN = `MCP_EditorPawn_${ts}`;
 const BP_NAME = `BP_ControlEditor_${ts}`;
 const BP_PATH = `${TEST_FOLDER}/${BP_NAME}`;
 const SCREENSHOT_NAME = `MCP_ControlEditor_${ts}`;
+const IA_JUMP = `${TEST_FOLDER}/IA_CEJump_${ts}`;
+const IA_MOVE = `${TEST_FOLDER}/IA_CEMove_${ts}`;
+const WBP_MENU = `${TEST_FOLDER}/WBP_CEMenu_${ts}`;
+const BP_MENU = `${TEST_FOLDER}/BP_CEMenu_${ts}`;
+const MENU_ACTOR = `MCP_EditorMenu_${ts}`;
 
 const cameraLocation = { x: 250, y: -350, z: 260 };
 const cameraRotation = { pitch: -20, yaw: 35, roll: 0 };
@@ -19,6 +24,18 @@ const testCases = [
   { scenario: 'Setup: create focus actor', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: FOCUS_ACTOR, location: { x: 0, y: 0, z: 120 } }, expected: 'success|already exists' },
   { scenario: 'Setup: create PIE pawn', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Script/Engine.DefaultPawn', actorName: PIE_PAWN, location: { x: 180, y: 0, z: 140 } }, expected: 'success|already exists' },
   { scenario: 'Setup: create asset for editor open/close', toolName: 'manage_blueprint', arguments: { action: 'create', name: BP_NAME, savePath: TEST_FOLDER, parentClass: 'Actor' }, expected: 'success|already exists' },
+
+  // Enhanced Input actions to inject (InputAction is a data asset), and a menu with a PlayButton shown on screen in Play by a
+  // screen-space widget component on a placed actor.
+  { scenario: 'Setup: a jump input action', toolName: 'manage_asset', arguments: { action: 'create_data_asset', assetPath: IA_JUMP, dataAssetClass: '/Script/EnhancedInput.InputAction' }, expected: 'success' },
+  { scenario: 'Setup: a move input action', toolName: 'manage_asset', arguments: { action: 'create_data_asset', assetPath: IA_MOVE, dataAssetClass: '/Script/EnhancedInput.InputAction' }, expected: 'success', captureResult: { key: 'moveAction', fromField: 'result.objectPath' } },
+  { scenario: 'Setup: the move action takes three axes', toolName: 'inspect', arguments: { action: 'set_property', objectPath: '${captured:moveAction}', propertyName: 'ValueType', value: 'Axis3D' }, expected: 'success' },
+  { scenario: 'Setup: a menu widget', toolName: 'manage_blueprint', arguments: { action: 'create_widget_blueprint', name: `WBP_CEMenu_${ts}`, path: TEST_FOLDER, parentClass: 'UserWidget' }, expected: 'success' },
+  { scenario: 'Setup: its root canvas', toolName: 'manage_blueprint', arguments: { action: 'add_canvas_panel', widgetPath: WBP_MENU, slotName: 'RootCanvas' }, expected: 'success', foldTwin: false },
+  { scenario: 'Setup: its play button', toolName: 'manage_blueprint', arguments: { action: 'add_button', widgetPath: WBP_MENU, slotName: 'PlayButton', parentSlot: 'RootCanvas', text: 'Play' }, expected: 'success', foldTwin: false },
+  { scenario: 'Setup: an actor that shows the menu', toolName: 'manage_blueprint', arguments: { action: 'create', name: `BP_CEMenu_${ts}`, savePath: TEST_FOLDER, parentClass: 'Actor' }, expected: 'success' },
+  { scenario: 'Setup: on screen through a widget component', toolName: 'manage_blueprint', arguments: { action: 'add_scs_component', blueprintPath: BP_MENU, componentClass: 'WidgetComponent', componentName: 'Menu', properties: { Space: 'Screen', WidgetClass: `${WBP_MENU}.WBP_CEMenu_${ts}_C` } }, expected: 'success' },
+  { scenario: 'Setup: the menu actor placed', toolName: 'control_actor', arguments: { action: 'spawn_blueprint', blueprintPath: BP_MENU, actorName: MENU_ACTOR, location: { x: 0, y: 200, z: 100 } }, expected: 'success', foldTwin: false },
 
   // === PLAYBACK / PIE STATE ===
   { scenario: 'PLAYBACK: play', toolName: 'control_editor', arguments: { action: 'play' }, expected: 'success' },
@@ -46,10 +63,10 @@ const testCases = [
   { scenario: 'ERROR: possess with no pawn while the player is not ejected', toolName: 'control_editor', arguments: { action: 'possess' }, expected: 'error|INVALID_ARGUMENT' },
   // Replays record the running game, so they are exercised while PIE runs.
   { scenario: 'ACTION: start_recording', toolName: 'control_editor', arguments: { action: 'start_recording', name: `Recording_${ts}` }, expected: 'success' },
-  { scenario: 'PLAYBACK: stop_recording', toolName: 'control_editor', arguments: { action: 'stop_recording' }, expected: 'success' },
+  { scenario: 'PLAYBACK: stop_recording', toolName: 'control_editor', arguments: { action: 'stop_recording' }, expected: 'success', foldTwin: false },
   { scenario: 'OPTIONAL: start_recording with durationSeconds and frameRate', toolName: 'control_editor', arguments: { action: 'start_recording', name: `Recording_Opt_${ts}`, durationSeconds: 1, frameRate: 30 }, expected: 'success' },
   // durationSeconds 1 may already have stopped it, and stop_recording then says nothing records.
-  { scenario: 'PLAYBACK: stop_recording after optional capture', toolName: 'control_editor', arguments: { action: 'stop_recording' }, expected: 'success|no replay is recording' },
+  { scenario: 'PLAYBACK: stop_recording after optional capture', toolName: 'control_editor', arguments: { action: 'stop_recording' }, expected: 'success|no replay is recording', foldTwin: false },
   { scenario: 'PLAYBACK: pause', toolName: 'control_editor', arguments: { action: 'pause' }, expected: 'success' },
   // A pawn teleported into a paused game floats where it was put; the reply and its receipt say why.
   { scenario: 'VERIFY: a world edit while paused says nothing will move', toolName: 'control_actor', arguments: { action: 'set_transform', actorName: PIE_PAWN, location: { x: 180, y: 0, z: 400 } }, expected: 'success', assertions: [{ path: 'structuredContent.result.details.gamePaused', equals: true, label: 'the reply flags the paused play world' }, { path: 'structuredContent.receipt.warnings.1', includes: 'The game is paused', label: 'and the receipt says nothing will move' }] },
@@ -61,6 +78,10 @@ const testCases = [
   { scenario: 'CONFIG: set_fixed_delta_time', toolName: 'control_editor', arguments: { action: 'set_fixed_delta_time', deltaTime: 0.01667 }, expected: 'success' },
   { scenario: 'CONFIG: set_fixed_delta_time off', toolName: 'control_editor', arguments: { action: 'set_fixed_delta_time', deltaTime: 0 }, expected: 'success' },
   { scenario: 'CONFIG: set_game_speed back to normal', toolName: 'control_editor', arguments: { action: 'set_game_speed', speed: 1 }, expected: 'success' },
+  { scenario: 'ACTION: simulate_input injects an Enhanced Input action', toolName: 'control_editor', arguments: { action: 'simulate_input', inputAction: IA_JUMP, value: 1, holdSeconds: 0.1 }, expected: 'success', foldTwin: false, assertions: [{ path: 'structuredContent.result.injectedAction', includes: 'IA_CEJump_', label: 'the action injected' }] },
+  { scenario: 'ACTION: simulate_input injects an Axis3D action value', toolName: 'control_editor', arguments: { action: 'simulate_input', inputAction: IA_MOVE, x: 1, y: 0, z: 0.5 }, expected: 'success', foldTwin: false, assertions: [{ path: 'structuredContent.result.injectedAction', includes: 'IA_CEMove_', label: 'the action injected' }] },
+  { scenario: 'INFO: simulate_input widget_list finds the menu button', toolName: 'control_editor', arguments: { action: 'simulate_input', type: 'widget_list' }, expected: 'success', foldTwin: false, assertions: [{ path: 'structuredContent.result.widgets', minLength: 1, label: 'a live widget' }] },
+  { scenario: 'ACTION: simulate_input widget click presses the play button', toolName: 'control_editor', arguments: { action: 'simulate_input', type: 'widget_click', widget: 'PlayButton' }, expected: 'success', foldTwin: false },
   { scenario: 'ACTION: step_frame', toolName: 'control_editor', arguments: { action: 'step_frame', steps: 1 }, expected: 'success' },
   { scenario: 'ACTION: single_frame_step', toolName: 'control_editor', arguments: { action: 'single_frame_step', steps: 1 }, expected: 'success' },
   // Ejecting is the editor's own Eject button: the player leaves its pawn and the view is a free camera, which set_camera
@@ -72,6 +93,12 @@ const testCases = [
   { scenario: 'ACTION: possess brings the ejected player back', toolName: 'control_editor', arguments: { action: 'possess' }, expected: 'success', assertions: [{ path: 'structuredContent.result.returnedFromEject', equals: true, label: 'the player came back from eject' }, { path: 'structuredContent.result.view', equals: 'pie_game', label: 'the game draws the pawn camera again' }] },
   { scenario: 'PLAYBACK: stop', toolName: 'control_editor', arguments: { action: 'stop' }, expected: 'success' },
   { scenario: 'PLAYBACK: stop_pie', toolName: 'control_editor', arguments: { action: 'stop_pie' }, expected: 'success' },
+  // A window of its own: the settings it is asked with are copied by the session as it starts, so each request stands alone.
+  { scenario: 'PLAYBACK: play in a window of its own size', toolName: 'control_editor', arguments: { action: 'play', windowSize: '640x360' }, expected: 'success' },
+  { scenario: 'PLAYBACK: stop the windowed session', toolName: 'control_editor', arguments: { action: 'stop' }, expected: 'success' },
+  { scenario: 'PLAYBACK: play in a window of another size', toolName: 'control_editor', arguments: { action: 'play', windowSize: '800x600' }, expected: 'success' },
+  { scenario: 'PLAYBACK: stop it too', toolName: 'control_editor', arguments: { action: 'stop' }, expected: 'success' },
+  { scenario: 'ERROR: a window size that is no size', toolName: 'control_editor', arguments: { action: 'play', windowSize: '12x' }, expected: 'error' },
 
   // === CAMERA / VIEWPORT ===
   { scenario: 'CONFIG: set_camera', toolName: 'control_editor', arguments: { action: 'set_camera', location: cameraLocation, rotation: cameraRotation }, expected: 'success' },
@@ -88,7 +115,8 @@ const testCases = [
 
   // === COMMANDS / CAPTURE / RECORDING ===
   { scenario: 'ACTION: console_command', toolName: 'control_editor', arguments: { action: 'console_command', command: 'stat fps' }, expected: 'success' },
-  { scenario: 'ACTION: console_command filter', toolName: 'control_editor', arguments: { action: 'console_command', command: 'au.DumpActiveSounds', filter: 'Active Sound' }, expected: 'success', assertions: [{ path: 'structuredContent.result.details.log', includes: 'Active Sound Count', label: 'the matching line is kept' }] },
+  // log list prints one line a log category in any editor (au.DumpActiveSounds prints its count only with an audio device).
+  { scenario: 'ACTION: console_command filter', toolName: 'control_editor', arguments: { action: 'console_command', command: 'log list', filter: 'LogTemp' }, expected: 'success', assertions: [{ path: 'structuredContent.result.details.output', includes: 'LogTemp', label: 'the matching line is kept' }, { path: 'structuredContent.result.details.output', includes: 'lines without "LogTemp" left out', label: 'the other lines are counted' }] },
   { scenario: 'ACTION: execute_command', toolName: 'control_editor', arguments: { action: 'execute_command', command: 'stat unit' }, expected: 'success' },
   { scenario: 'ACTION: screenshot', toolName: 'control_editor', arguments: { action: 'screenshot', filename: SCREENSHOT_NAME, resolution: '640x360', mode: 'editor_viewport', fov: 90, returnBase64: false, includeMetadata: true, metadata: { source: 'control-editor-suite' } }, expected: 'success' },
   { scenario: 'ACTION: take_screenshot', toolName: 'control_editor', arguments: { action: 'take_screenshot', filename: `${SCREENSHOT_NAME}_Alias`, resolution: '640x360' }, expected: 'success' },
@@ -109,9 +137,9 @@ const testCases = [
   { scenario: 'OPTIONAL: screenshot from a camera placed in the same call', toolName: 'control_editor', arguments: { action: 'screenshot', mode: 'editor_viewport', resolution: '320x180', location: { x: 0, y: -600, z: 300 }, rotation: { pitch: -15, yaw: 90, roll: 0 } }, expected: 'success', assertions: [{ path: 'structuredContent.result.cameraLocation.y', approximately: -600, tolerance: 1, label: 'the picture was taken from the given place' }] },
   { scenario: 'OPTIONAL: keepFile false with returnBase64 false is refused', toolName: 'control_editor', arguments: { action: 'screenshot', mode: 'editor_viewport', keepFile: false, returnBase64: false }, expected: 'error|INVALID_ARGUMENT' },
   // The whole-window capture restored the window and captured before it refused the pair.
-  { scenario: 'ERROR: a whole-window capture that goes nowhere is refused before it captures', toolName: 'control_editor', arguments: { action: 'screenshot', mode: 'full_editor_window', keepFile: false, returnBase64: false }, expected: 'error|INVALID_ARGUMENT', assertions: [{ path: 'structuredContent.error', includes: 'Nothing was captured', label: 'refused before the capture' }] },
+  { scenario: 'ERROR: a whole-window capture that goes nowhere is refused before it captures', toolName: 'control_editor', arguments: { action: 'screenshot', mode: 'full_editor_window', keepFile: false, returnBase64: false }, expected: 'error|INVALID_ARGUMENT', assertions: [{ path: 'structuredContent.message', includes: 'Nothing was captured', label: 'refused before the capture' }] },
   // renderSize draws the view off-screen at that size, whatever shape the viewport has on screen.
-  { scenario: 'ACTION: screenshot drawn at a size of its own', toolName: 'control_editor', arguments: { action: 'screenshot', mode: 'editor_viewport', renderSize: '640x360', keepFile: false }, expected: 'success', assertions: [{ path: 'structuredContent.result.width', equals: 640, label: 'as wide as asked' }, { path: 'structuredContent.result.height', equals: 360, label: 'as tall as asked' }] },
+  { scenario: 'ACTION: screenshot drawn at a size of its own', toolName: 'control_editor', arguments: { action: 'screenshot', mode: 'editor_viewport', renderSize: '640x360', keepFile: false }, expected: 'success', timeoutMs: 600000, assertions: [{ path: 'structuredContent.result.width', equals: 640, label: 'as wide as asked' }, { path: 'structuredContent.result.height', equals: 360, label: 'as tall as asked' }] },
   { scenario: 'ERROR: screenshot renderSize of a window', toolName: 'control_editor', arguments: { action: 'screenshot', mode: 'full_editor_window', renderSize: '640x360' }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: screenshot renderSize too small', toolName: 'control_editor', arguments: { action: 'screenshot', mode: 'editor_viewport', renderSize: '32x18' }, expected: 'error|INVALID_ARGUMENT' },
   // A replay records the running game, so outside PIE there is nothing to record.
@@ -137,10 +165,9 @@ const testCases = [
   { scenario: 'ACTION: simulate_input mouse click', toolName: 'control_editor', arguments: { action: 'simulate_input', type: 'mouse_click', x: 320, y: 180, button: 'left' }, expected: 'success' },
   // Enhanced Input: a raw key never reaches an InputAction, so an action path
   // is injected instead. Without PIE running there is nothing to inject into.
-  { scenario: 'ACTION: simulate_input enhanced input action', toolName: 'control_editor', arguments: { action: 'simulate_input', inputAction: '/Game/Input/IA_Jump', value: 1, holdSeconds: 0.1 }, expected: 'success|not found|NO_PIE' },
-  { scenario: 'ACTION: simulate_input Axis3D action value', toolName: 'control_editor', arguments: { action: 'simulate_input', inputAction: '/Game/Input/IA_Move', x: 1, y: 0, z: 0.5 }, expected: 'success|not found|NO_PIE' },
+  { scenario: 'ERROR: simulate_input with an input action that does not exist', toolName: 'control_editor', arguments: { action: 'simulate_input', inputAction: `${TEST_FOLDER}/IA_NoSuch_${ts}`, value: 1 }, expected: { condition: 'error', errorPattern: 'INPUT_ACTION_NOT_FOUND' } },
   // Live UMG is driven by reflection, not the cursor; outside PIE nothing is on screen.
-  { scenario: 'ACTION: simulate_input widget click', toolName: 'control_editor', arguments: { action: 'simulate_input', type: 'widget_click', widget: 'PlayButton' }, expected: 'success|No live widget' },
+  { scenario: 'ERROR: simulate_input widget click with no game running', toolName: 'control_editor', arguments: { action: 'simulate_input', type: 'widget_click', widget: 'PlayButton' }, expected: { condition: 'error', errorPattern: 'WIDGET_INPUT_FAILED' } },
   { scenario: 'ACTION: focus_actor', toolName: 'control_editor', arguments: { action: 'focus_actor', actorName: FOCUS_ACTOR }, expected: 'success' },
   // set_selected_actors: focus_actor left the focus actor selected.
   { scenario: 'ACTION: set_selected_actors replaces the selection', toolName: 'control_editor', arguments: { action: 'set_selected_actors', actorNames: [PIE_PAWN] }, expected: 'success', assertions: [
@@ -182,7 +209,7 @@ const testCases = [
   { scenario: 'CONFIG: set_immersive_mode', toolName: 'control_editor', arguments: { action: 'set_immersive_mode', enabled: false }, expected: 'success' },
   { scenario: 'CONFIG: set_game_view', toolName: 'control_editor', arguments: { action: 'set_game_view', enabled: false }, expected: 'success' },
   { scenario: 'ACTION: undo', toolName: 'control_editor', arguments: { action: 'undo' }, expected: 'success' },
-  { scenario: 'ACTION: redo', toolName: 'control_editor', arguments: { action: 'redo' }, expected: 'success' },
+  { scenario: 'ACTION: redo', toolName: 'control_editor', arguments: { action: 'redo' }, expected: 'success', foldTwin: false }, // a twin would find nothing left to redo
   { scenario: 'ERROR: restore point rollback with none open', toolName: 'control_editor', arguments: { action: 'restore_point', op: 'rollback' }, expected: 'error|NO_RESTORE_POINT' },
   { scenario: 'ACTION: restore point begin', toolName: 'control_editor', arguments: { action: 'restore_point', op: 'begin', label: 'integration' }, expected: 'success' },
   { scenario: 'ERROR: a second restore point while one is open', toolName: 'control_editor', arguments: { action: 'restore_point', op: 'begin' }, expected: 'error|RESTORE_POINT_OPEN' },
@@ -200,13 +227,16 @@ const testCases = [
   { scenario: 'ERROR: read_editor_ui from a ref no read handed out', toolName: 'control_editor', arguments: { action: 'read_editor_ui', from: 'e99999999' }, expected: 'error|WIDGET_NOT_FOUND' },
 
   // === CLEANUP ===
-  { scenario: 'Cleanup: delete spawned actors', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [FOCUS_ACTOR, PIE_PAWN] }, expected: 'success|not found' },
-  // open_level refuses to drop unsaved level changes (DIRTY_PACKAGES), and the delete above made some.
-  { scenario: 'Setup: save the cleanup before leaving the level', toolName: 'control_editor', arguments: { action: 'save_all' }, expected: 'success' },
-  { scenario: 'ACTION: open_level', toolName: 'control_editor', arguments: { action: 'open_level', levelPath: '/Game/MCPTest/MainLevel' }, expected: 'success' },
+  { scenario: 'Cleanup: delete spawned actors', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [FOCUS_ACTOR, PIE_PAWN, MENU_ACTOR] }, expected: 'success|not found' },
+  // open_level refuses to drop unsaved level changes (DIRTY_PACKAGES), and the delete above made some; the level this
+  // suite ran in may be an untitled one that save_all cannot keep, so they are dropped.
+  { scenario: 'ERROR: open_level refuses to drop the cleanup unasked', toolName: 'control_editor', arguments: { action: 'open_level', levelPath: '/Game/MCPTest/MainLevel' }, expected: 'error|DIRTY_PACKAGES' },
+  { scenario: 'ACTION: open_level', toolName: 'control_editor', arguments: { action: 'open_level', levelPath: '/Game/MCPTest/MainLevel', discardUnsaved: true }, expected: 'success' },
   // A path without its slash that no mounted root takes is read under /Game; the level open already is not loaded again.
   { scenario: 'ACTION: open_level of the open level by a path without its slash', toolName: 'control_editor', arguments: { action: 'open_level', levelPath: 'MCPTest/MainLevel', saveDirtyPackages: false }, expected: 'success', assertions: [{ path: 'structuredContent.result.alreadyLoaded', equals: true, label: 'MCPTest/MainLevel read as /Game/MCPTest/MainLevel, already open' }] },
   { scenario: 'ERROR: open_level refuses a level outside /Game and /Engine', toolName: 'control_editor', arguments: { action: 'open_level', levelPath: '/Script/Engine.World' }, expected: 'error|SECURITY_VIOLATION' },
 ];
 
-runToolTests('control-editor', testCases, { folder: TEST_FOLDER });
+// Path tracing needs ray tracing hardware; a renderer without it (software Vulkan) refuses PATH_TRACING_UNAVAILABLE.
+// A viewport screenshot needs a renderer: an editor started with -nullrhi refuses it NO_RENDERER, counted skipped.
+runToolTests('control-editor', testCases, { folder: TEST_FOLDER, absentOn: ['PATH_TRACING_UNAVAILABLE', 'WINDOW_NOT_MINIMIZED', 'NO_RENDERER'] });

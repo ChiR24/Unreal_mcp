@@ -26,7 +26,7 @@ const testCases = [
     toolName: 'manage_blueprint',
     arguments: { action: 'create', name: blueprintName, savePath: TEST_FOLDER, parentClass: 'Actor' },
     expected: 'success',
-    captureResult: { key: 'blueprintPath', fromField: 'result.assetPath' }
+    captureResult: { key: 'blueprintPath', fromField: 'result.blueprintPath' }
   },
 
   // === COMPONENTS / ATTRIBUTES ===
@@ -57,7 +57,7 @@ const testCases = [
   // Previously the same call answered success while silently writing nothing (the tag strings below
   // are Date.now()-suffixed, so they are never registered) -- the old expectation was asserting the
   // silent-failure bug. This case now asserts the refusal contract instead.
-  { scenario: 'CONFIG: set_ability_tags refuses unregistered tags before writing', toolName: 'manage_gas', arguments: { action: 'set_ability_tags', abilityPath: '${captured:abilityPath}', abilityTags: [abilityTag], cancelAbilitiesWithTag: [`Ability.Cancel.${ts}`], blockAbilitiesWithTag: [`Ability.Block.${ts}`], activationRequiredTags: [`Ability.Required.${ts}`], activationBlockedTags: [`Ability.Blocked.${ts}`] }, expected: 'error', assertions: [{ path: 'structuredContent.error', includes: 'GAMEPLAY_TAG_NOT_REGISTERED', label: 'unregistered tags refused, nothing written' }] },
+  { scenario: 'CONFIG: set_ability_tags refuses unregistered tags before writing', toolName: 'manage_gas', arguments: { action: 'set_ability_tags', abilityPath: '${captured:abilityPath}', abilityTags: [abilityTag], cancelAbilitiesWithTag: [`Ability.Cancel.${ts}`], blockAbilitiesWithTag: [`Ability.Block.${ts}`], activationRequiredTags: [`Ability.Required.${ts}`], activationBlockedTags: [`Ability.Blocked.${ts}`] }, expected: 'error', assertions: [{ path: 'structuredContent.errorCode', includes: 'GAMEPLAY_TAG_NOT_REGISTERED', label: 'unregistered tags refused, nothing written' }] },
   { scenario: 'CONFIG: set_activation_policy', toolName: 'manage_gas', arguments: { action: 'set_activation_policy', abilityPath: '${captured:abilityPath}', activationPolicy: 'ServerOnly' }, expected: 'success' },
   { scenario: 'CONFIG: set_instancing_policy', toolName: 'manage_gas', arguments: { action: 'set_instancing_policy', abilityPath: '${captured:abilityPath}', instancingPolicy: 'InstancedPerExecution' }, expected: 'success' },
 
@@ -75,6 +75,14 @@ const testCases = [
   { scenario: 'CREATE: create_gameplay_effect from a duration alone', toolName: 'manage_gas', arguments: { action: 'create_gameplay_effect', name: `BP_TestDurationOnly_${ts}`, path: TEST_FOLDER, duration: 3 }, expected: 'success', assertions: [{ path: 'structuredContent.result.durationType', equals: 'HasDuration', label: 'a duration alone makes a timed effect' }] },
   { scenario: 'ERROR: create_gameplay_effect refuses an unknown duration policy', toolName: 'manage_gas', arguments: { action: 'create_gameplay_effect', name: `BP_TestBadPolicy_${ts}`, path: TEST_FOLDER, durationType: 'Forever' }, expected: 'error|not an allowed value' },
   { scenario: 'CONFIG: set_ability_costs', toolName: 'manage_gas', arguments: { action: 'set_ability_costs', abilityPath: '${captured:abilityPath}', costEffectPath: '${captured:effectPath}' }, expected: 'success', assertions: [{ path: 'structuredContent.result.costEffectAssigned', equals: true, label: 'cost effect class assigned' }] },
+  // The engine refuses a cooldown effect that grants no tags (the cooldown is the tag), so the call does before writing.
+  { scenario: 'ERROR: set_ability_cooldown refuses an effect that grants no tags', toolName: 'manage_gas', arguments: { action: 'set_ability_cooldown', abilityPath: '${captured:abilityPath}', cooldownEffectPath: '${captured:effectPath}' }, expected: { condition: 'error', errorPattern: 'COOLDOWN_GRANTS_NO_TAGS' } },
+  { scenario: 'CONFIG: register_gameplay_tags registers the cooldown tag', toolName: 'manage_gas', arguments: { action: 'register_gameplay_tags', tags: [`Cooldown.Test.${ts}`], comment: 'MCP test cooldown' }, expected: 'success', assertions: [{ path: 'structuredContent.result.registered', includes: `Cooldown.Test.${ts}`, label: 'the tag registered' }] },
+  { scenario: 'CONFIG: register_gameplay_tags again leaves it as it is', toolName: 'manage_gas', arguments: { action: 'register_gameplay_tags', tags: [`Cooldown.Test.${ts}`] }, expected: 'success', assertions: [{ path: 'structuredContent.result.alreadyRegistered', includes: `Cooldown.Test.${ts}`, label: 'already registered' }, { path: 'structuredContent.result.registered', length: 0, label: 'none added' }] },
+  { scenario: 'ERROR: register_gameplay_tags refuses an invalid tag and registers none', toolName: 'manage_gas', arguments: { action: 'register_gameplay_tags', tags: [`Cooldown.Other.${ts}`, 'Bad Tag, Here'] }, expected: { condition: 'error', errorPattern: 'INVALID_ARGUMENT' } },
+  { scenario: 'ERROR: an instant effect is refused granted tags', toolName: 'manage_gas', arguments: { action: 'set_effect_tags', effectPath: '${captured:effectPath}', grantedTags: [`Cooldown.Test.${ts}`] }, expected: { condition: 'error', errorPattern: 'INSTANT_EFFECT_GRANTS_NO_TAGS' }, foldTwin: false },
+  { scenario: 'CONFIG: the effect lasts, as a cooldown does', toolName: 'manage_gas', arguments: { action: 'set_effect_duration', effectPath: '${captured:effectPath}', durationType: 'HasDuration', duration: 2 }, expected: 'success' },
+  { scenario: 'CONFIG: the effect grants the registered tag', toolName: 'manage_gas', arguments: { action: 'set_effect_tags', effectPath: '${captured:effectPath}', grantedTags: [`Cooldown.Test.${ts}`] }, expected: 'success' },
   { scenario: 'CONFIG: set_ability_cooldown', toolName: 'manage_gas', arguments: { action: 'set_ability_cooldown', abilityPath: '${captured:abilityPath}', cooldownEffectPath: '${captured:effectPath}' }, expected: 'success', assertions: [{ path: 'structuredContent.result.cooldownEffectAssigned', equals: true, label: 'cooldown effect class assigned' }] },
   { scenario: 'CONFIG: set_effect_duration', toolName: 'manage_gas', arguments: { action: 'set_effect_duration', effectPath: '${captured:effectPath}', durationType: 'HasDuration', duration: 5, period: 1 }, expected: 'success' },
   { scenario: 'ADD: add_effect_modifier', toolName: 'manage_gas', arguments: { action: 'add_effect_modifier', effectPath: '${captured:effectPath}', attributeName, modifierOperation: 'Add', modifierMagnitude: 25, targetAttribute: attributeName }, expected: 'success' },
@@ -83,10 +91,10 @@ const testCases = [
   { scenario: 'CONFIG: set_modifier_magnitude', toolName: 'manage_gas', arguments: { action: 'set_modifier_magnitude', effectPath: '${captured:effectPath}', modifierIndex: 0, magnitudeCalculationType: 'SetByCaller', modifierMagnitude: 50, setByCallerTag: `Data.Damage.${ts}` }, expected: 'success' },
   { scenario: 'ADD: add_effect_execution_calculation', toolName: 'manage_gas', arguments: { action: 'add_effect_execution_calculation', effectPath: '${captured:effectPath}', calculationClass: '/Script/GameplayAbilities.GameplayEffectExecutionCalculation' }, expected: 'success' },
   // cueTag is Date.now()-suffixed and never registered: the cue is refused instead of the old silent no-op success.
-  { scenario: 'ADD: add_effect_cue refuses an unregistered cue tag', toolName: 'manage_gas', arguments: { action: 'add_effect_cue', effectPath: '${captured:effectPath}', cueTag }, expected: 'error', assertions: [{ path: 'structuredContent.error', includes: 'GAMEPLAY_TAG_NOT_REGISTERED', label: 'unregistered cue tag refused, nothing written' }] },
+  { scenario: 'ADD: add_effect_cue refuses an unregistered cue tag', toolName: 'manage_gas', arguments: { action: 'add_effect_cue', effectPath: '${captured:effectPath}', cueTag }, expected: 'error', assertions: [{ path: 'structuredContent.errorCode', includes: 'GAMEPLAY_TAG_NOT_REGISTERED', label: 'unregistered cue tag refused, nothing written' }] },
   { scenario: 'CONFIG: set_effect_stacking', toolName: 'manage_gas', arguments: { action: 'set_effect_stacking', effectPath: '${captured:effectPath}', stackingType: 'AggregateByTarget', stackLimitCount: 3, stackDurationRefreshPolicy: 'RefreshOnSuccessfulApplication', stackPeriodResetPolicy: 'ResetOnSuccessfulApplication', stackExpirationPolicy: 'RemoveSingleStackAndRefreshDuration' }, expected: 'success' },
   // The tags are Date.now()-suffixed and never registered, so the call is refused before anything is written.
-  { scenario: 'CONFIG: set_effect_tags refuses unregistered tags before writing', toolName: 'manage_gas', arguments: { action: 'set_effect_tags', effectPath: '${captured:effectPath}', grantedTags: [effectTag], applicationRequiredTags: [`Effect.Required.${ts}`], removalTags: [`Effect.Remove.${ts}`], immunityTags: [`Effect.Immune.${ts}`] }, expected: 'error', assertions: [{ path: 'structuredContent.error', includes: 'GAMEPLAY_TAG_NOT_REGISTERED', label: 'unregistered effect tags refused, nothing written' }] },
+  { scenario: 'CONFIG: set_effect_tags refuses unregistered tags before writing', toolName: 'manage_gas', arguments: { action: 'set_effect_tags', effectPath: '${captured:effectPath}', grantedTags: [effectTag], applicationRequiredTags: [`Effect.Required.${ts}`], removalTags: [`Effect.Remove.${ts}`], immunityTags: [`Effect.Immune.${ts}`] }, expected: 'error', assertions: [{ path: 'structuredContent.errorCode', includes: 'GAMEPLAY_TAG_NOT_REGISTERED', label: 'unregistered effect tags refused, nothing written' }] },
 
   // === GAMEPLAY CUES / UTILITY ===
   {
@@ -105,6 +113,10 @@ const testCases = [
   // under `params`, which is merged with top-level arguments before routing.
   // get_gas_info requires assetPath, so a success proves the merge reached the handler.
   { scenario: 'INFO: get_gas_info via params envelope', toolName: 'manage_gas', arguments: { action: 'get_gas_info', params: { assetPath: '${captured:abilityPath}' } }, expected: 'success' },
+
+  // === AUDIT ===
+  { scenario: 'AUDIT: audit_gas judges the abilities made above', toolName: 'manage_gas', arguments: { action: 'audit_gas', path: TEST_FOLDER, startTags: ['State.Alive'], castTimes: {}, regen: { Mana: 5 }, pools: { Mana: 100, Health: 500 }, fightSeconds: 60, globalCooldown: 1, targetHealth: 500, healthAttribute: 'Health', damageAttribute: 'Damage' }, expected: 'success', assertions: [{ path: 'structuredContent.result.abilities', minLength: 1, label: 'the abilities are read' }, { path: 'structuredContent.result.truncated', equals: false, label: 'every Blueprint under the folder is read' }] },
+  { scenario: 'ERROR: audit_gas on a folder with no ability', toolName: 'manage_gas', arguments: { action: 'audit_gas', path: `${TEST_FOLDER}/Empty` }, expected: 'error|NOT_FOUND' },
 
   // === CLEANUP ===
   { scenario: 'Cleanup: delete test folder', toolName: 'manage_asset', arguments: { action: 'delete', path: TEST_FOLDER, force: true }, expected: 'success|not found' }

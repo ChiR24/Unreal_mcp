@@ -1,0 +1,113 @@
+#!/usr/bin/env node
+// build_environment compile_interior and audit_interior: a 5 m x 4 m bedroom with a door is furnished with a bed and a
+// wardrobe against the walls, a desk with a chair facing it and a lamp on it, and a plant already in the level put in a
+// corner; CP-SAT keeps the door clear and a walkway before every piece, Unreal's nav mesh walks to each from the door,
+// and audit_interior proves it. A room split by a wall with one gap is furnished so that the nav mesh reaches every
+// piece through the gap. A wardrobe
+// pushed into the doorway fails the doors rule, furnishing again lays the same pieces rather than doubling them, a room
+// too small for what is asked is proved impossible with the conflicting rule named, and bad requests are refused.
+// (tests/mcp-tools/world/compile-interior.test.mjs)
+
+import { runToolTests } from '../../test-runner.mjs';
+
+const ts = Date.now();
+const x0 = 500000, y0 = 500000;
+const N = (name) => `${name}_${ts}`;
+const CUBE = '/Engine/BasicShapes/Cube';
+const room = { min: { x: x0, y: y0, z: 0 }, max: { x: x0 + 500, y: y0 + 400, z: 280 } };
+const doors = [{ at: [x0, y0 + 200], widthCm: 90 }];
+const items = [
+  { name: N('Bed'), mesh: CUBE, size: { x: 200, y: 160, z: 50 }, place: 'wall' },
+  { name: N('Wardrobe'), mesh: CUBE, size: { x: 60, y: 120, z: 200 }, place: 'wall' },
+  { name: N('Desk'), mesh: CUBE, size: { x: 60, y: 120, z: 75 }, place: 'wall' },
+  { name: N('Chair'), mesh: CUBE, size: { x: 50, y: 50, z: 45 }, access: false },
+  { name: N('Lamp'), mesh: '/Engine/BasicShapes/Cylinder', size: { x: 20, y: 20, z: 40 }, on: N('Desk') },
+  { name: N('Plant'), actor: N('Plant'), place: 'corner', access: false },
+];
+const relations = [`${N('Chair')} facing ${N('Desk')}`, `${N('Chair')} near ${N('Desk')} within 30`];
+const furnish = { action: 'compile_interior', room, doors, items, relations, seed: 2 };
+
+const testCases = [
+  { scenario: 'Setup: a plant already in the level, outside the room', toolName: 'control_actor', arguments: { action: 'spawn', classPath: CUBE, actorName: N('Plant'), location: { x: x0 - 1000, y: y0, z: 50 }, scale: { x: 0.4, y: 0.4, z: 1 } }, expected: 'success' },
+  { scenario: 'DRY RUN: a layout, nothing laid', toolName: 'build_environment', arguments: { ...furnish, dryRun: true }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.outcome', equals: 'layout', label: 'a layout' },
+    { path: 'structuredContent.result.verdict', equals: 'not_run', label: 'nothing to prove' },
+    { path: 'structuredContent.result.placed', length: 6, label: 'every piece planned' },
+  ] },
+  { scenario: 'COMPILE: the room furnished and proved', toolName: 'build_environment', arguments: furnish, expected: 'success', assertions: [
+    { path: 'structuredContent.result.verdict', equals: 'pass', label: 'proved' },
+    { path: 'structuredContent.result.proof.rules.doors.failed', equals: 0, label: 'the door is clear' },
+    { path: 'structuredContent.result.proof.rules.reach.failed', equals: 0, label: 'every piece walked to from the door on the nav mesh' },
+    { path: 'structuredContent.result.proof.rules.reach.checked', gte: 4, label: 'every floor piece checked' },
+    { path: 'structuredContent.result.proof.navmesh.walkwayCm', gte: 110, label: 'the walkway the default nav agent walks through (six nav cells: 114 cm on 19 cm cells, 113 on the 18.87 cm cells of 5.8.4)' },
+    { path: 'structuredContent.result.navmesh.rounds', gte: 1, label: 'the nav mesh was in the loop' },
+    { path: 'structuredContent.result.navmesh.unreached', length: 0, label: 'nothing left cut off' },
+    { path: 'structuredContent.result.proof.rules.overlap.failed', equals: 0, label: 'nothing overlaps' },
+    { path: 'structuredContent.result.proof.rules.supported.failed', equals: 0, label: 'the lamp stands on the desk' },
+    { path: 'structuredContent.result.proof.rules.relations.failed', equals: 0, label: 'the chair faces the desk, near it' },
+    { path: 'structuredContent.result.proof.walkableShare', gte: 0.5, label: 'most of the floor walked' },
+    { path: 'structuredContent.result.placed.4.location.2', approximately: 95, tolerance: 2, label: 'the lamp on the desk top (its pivot mid-height, 75 + 20)' },
+    { path: 'structuredContent.result.undo.undoable', equals: true, label: 'one undo step' },
+  ] },
+  { scenario: 'AUDIT: the room as it stands passes', toolName: 'build_environment', arguments: { action: 'audit_interior', room, doors, relations: [`${N('Lamp')} on ${N('Desk')}`, ...relations] }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.verdict', equals: 'pass', label: 'pass' },
+    { path: 'structuredContent.result.pieces', equals: 6, label: 'every piece laid' },
+    { path: 'structuredContent.result.rules.relations.checked', equals: 3, label: 'each relation judged' },
+  ] },
+  { scenario: 'Setup: the wardrobe pushed into the doorway', toolName: 'control_actor', arguments: { action: 'set_actor_location', actorName: N('Wardrobe'), location: { x: x0 + 40, y: y0 + 200, z: 0 } }, expected: 'success' },
+  { scenario: 'AUDIT: the door is blocked', toolName: 'build_environment', arguments: { action: 'audit_interior', room, doors }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.verdict', equals: 'fail', label: 'fail' },
+    { path: 'structuredContent.result.rules.doors.failed', gte: 1, label: 'on doors' },
+    { path: 'structuredContent.result.rules.reach.failed', gte: 1, label: 'and the nav mesh finds the room shut' },
+  ] },
+  { scenario: 'COMPILE: furnished again, the same pieces', toolName: 'build_environment', arguments: furnish, expected: 'success', assertions: [
+    { path: 'structuredContent.result.verdict', equals: 'pass', label: 'proved again' },
+  ] },
+  { scenario: 'AUDIT: no piece doubled', toolName: 'build_environment', arguments: { action: 'audit_interior', room, doors }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.pieces', equals: 6, label: 'still six' },
+    { path: 'structuredContent.result.verdict', equals: 'pass', label: 'pass' },
+  ] },
+  { scenario: 'AUDIT: judged with a 2 m walkway, a shallower door clearance and the desk reached at its front', toolName: 'build_environment', arguments: { action: 'audit_interior', room, doors, walkwayCm: 200, doorClearanceCm: 60, frontAccess: [N('Desk')] }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.navmesh.walkwayCm', gte: 200, label: 'walked no narrower than asked' },
+    { path: 'structuredContent.result.pieces', equals: 6, label: 'the same six judged' },
+    { path: 'structuredContent.result.rules.doors.checked', gte: 1, label: 'the door judged' },
+  ] },
+  { scenario: 'ERROR: frontAccess names no actor', toolName: 'build_environment', arguments: { action: 'audit_interior', room, doors, frontAccess: [N('NoSuchPiece')] }, expected: 'error|ACTOR_NOT_FOUND' },
+  { scenario: 'Setup: a floor slab for a room of its own (6 m x 5 m, its top at 0)', toolName: 'control_actor', arguments: { action: 'spawn', classPath: CUBE, actorName: N('Floor'), location: { x: x0 + 7300, y: y0 + 250, z: -10 }, scale: { x: 6, y: 5, z: 0.2 } }, expected: 'success' },
+  { scenario: 'DRY RUN: the room on the slab, 2.6 m high, a 1.5 m walkway, 1.2 m kept clear at the door, no nav rounds, a 4 s budget', toolName: 'build_environment', arguments: { action: 'compile_interior', roomActor: N('Floor'), heightCm: 260, walkwayCm: 150, doorClearanceCm: 120, navRounds: 0, budgetSeconds: 4,
+    doors: [{ at: [x0 + 7000, y0 + 250], widthCm: 100 }], items: [
+      { name: N('SlabShelf'), mesh: CUBE, size: { x: 40, y: 120, z: 180 }, place: 'wall' }, { name: N('SlabCabinet'), mesh: CUBE, size: { x: 50, y: 100, z: 90 }, place: 'wall' }], dryRun: true }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.outcome', equals: 'layout', label: 'a layout' },
+    { path: 'structuredContent.result.navmesh.rounds', equals: 0, label: 'the nav mesh skipped' },
+    { path: 'structuredContent.result.navmesh.walkwayCm', gte: 150, label: 'the walkway as asked or wider' },
+    { path: 'structuredContent.result.placed', length: 2, label: 'both planned' },
+  ] },
+  { scenario: 'AUDIT: the slab room, nothing laid on it', toolName: 'build_environment', arguments: { action: 'audit_interior', roomActor: N('Floor'), heightCm: 260 }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.pieces', equals: 0, label: 'no piece on it' },
+    { path: 'structuredContent.result.verdict', equals: 'inconclusive', label: 'nothing to judge' },
+  ] },
+  { scenario: 'ERROR: a roomActor the level has not', toolName: 'build_environment', arguments: { action: 'audit_interior', roomActor: N('NoFloor') }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'Setup: a wall across a second room, a 1.3 m gap at one end (the default nav agent walks through 1.14 m)', toolName: 'control_actor', arguments: { action: 'spawn', classPath: CUBE, actorName: N('Split'), location: { x: x0 + 4300, y: y0 + 135, z: 100 }, scale: { x: 0.2, y: 2.7, z: 2 } }, expected: 'success' },
+  { scenario: 'COMPILE: the split room, every piece walked to through the gap', toolName: 'build_environment', arguments: { action: 'compile_interior', room: { min: { x: x0 + 4000, y: y0, z: 0 }, max: { x: x0 + 4600, y: y0 + 400, z: 280 } },
+    doors: [{ at: [x0 + 4000, y0 + 100] }], obstacles: [N('Split')], items: [
+      { name: N('Sofa'), mesh: CUBE, size: { x: 90, y: 200, z: 80 }, place: 'wall' }, { name: N('Shelf'), mesh: CUBE, size: { x: 40, y: 120, z: 180 }, place: 'wall' },
+      { name: N('Cabinet'), mesh: CUBE, size: { x: 50, y: 100, z: 90 }, place: 'corner' }], seed: 3 }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.outcome', equals: 'layout', label: 'a layout' },
+    { path: 'structuredContent.result.navmesh.unreached', length: 0, label: 'the nav mesh reaches every piece' },
+    { path: 'structuredContent.result.proof.rules.reach.failed', equals: 0, label: 'proved on the nav mesh' },
+    { path: 'structuredContent.result.verdict', equals: 'pass', label: 'proved' },
+  ] },
+  { scenario: 'IMPOSSIBLE: two 1.8 m pieces in a 2 by 3 m room', toolName: 'build_environment', arguments: { action: 'compile_interior', room: { min: { x: x0 + 2000, y: y0, z: 0 }, max: { x: x0 + 2200, y: y0 + 300, z: 280 } }, items: [
+    { name: N('BoxA'), mesh: CUBE, size: { x: 180, y: 180, z: 50 }, access: false }, { name: N('BoxB'), mesh: CUBE, size: { x: 180, y: 180, z: 50 }, access: false }] }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.outcome', equals: 'impossible', label: 'proved impossible' },
+    { path: 'structuredContent.result.conflict', includes: 'no two pieces share floor', label: 'fit named' },
+    { path: 'structuredContent.result.verdict', equals: 'not_run', label: 'nothing laid' },
+  ] },
+  { scenario: 'ERROR: an item with no mesh', toolName: 'build_environment', arguments: { ...furnish, items: [{ name: N('Ghost'), mesh: '/Game/NoSuchMesh' }] }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: a relation to no item', toolName: 'build_environment', arguments: { ...furnish, relations: [`${N('Chair')} facing Nobody`] }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: no room', toolName: 'build_environment', arguments: { action: 'audit_interior' }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'Cleanup: the wall and the slab', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [N('Split'), N('Floor')] }, expected: 'success' },
+  { scenario: 'Cleanup: the furniture', toolName: 'control_actor', arguments: { action: 'delete', deleteScope: 'by_tag', tag: 'mcp.interior' }, expected: 'success' },
+];
+
+runToolTests('compile-interior', testCases, {});

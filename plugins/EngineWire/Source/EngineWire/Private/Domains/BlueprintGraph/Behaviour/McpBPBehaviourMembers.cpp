@@ -28,7 +28,9 @@ bool MemberTypesResolve(const TSharedPtr<FJsonObject>& Owner, const TCHAR* Field
     for (int32 Index = 0; Index < Params.Num(); ++Index)
     {
         const FString At = FString::Printf(TEXT("%s.%s[%d]"), *Where, Field, Index);
-        if (!CheckKeys(Params[Index], {TEXT("name"), TEXT("type")}, At, OutError))
+        const bool bLocal = FCString::Strcmp(Field, TEXT("localVariables")) == 0;
+        if (!(bLocal ? CheckKeys(Params[Index], {TEXT("name"), TEXT("type"), TEXT("defaultValue")}, At, OutError)
+                     : CheckKeys(Params[Index], {TEXT("name"), TEXT("type")}, At, OutError)))
         {
             return false;
         }
@@ -172,12 +174,18 @@ bool PlanMembers(UBlueprint* Blueprint, const TSharedPtr<FJsonObject>& Recipe, F
         const FString Where = FString::Printf(TEXT("functions[%d]"), Index);
         const FString Name = GetJsonStringField(Function, TEXT("functionName"));
         const UEdGraph* Existing = McpBlueprintUtils::FindGraphNamed(Blueprint->FunctionGraphs, Name);
+        // A parent function the Blueprint overrides as a graph (an EQS context's ProvideSingleActor) is the parent's
+        // name on purpose: add_function makes the override, with the parent's signature.
+        UFunction* Parent = nullptr;
+        const bool bOverride = FBlueprintEditorUtils::GetOverrideFunctionClass(Blueprint, FName(*Name), &Parent) && Parent &&
+                               UEdGraphSchema_K2::CanKismetOverrideFunction(Parent) && !UEdGraphSchema_K2::FunctionCanBePlacedAsEvent(Parent);
         TArray<TSharedPtr<FJsonObject>> Body;
         if (!CheckKeys(Function, {TEXT("id"), TEXT("functionName"), TEXT("inputs"), TEXT("outputs"), TEXT("pure"),
-                                  TEXT("isPublic"), TEXT("operations")}, Where, OutError) ||
-            !Claim(Name, Where, Existing == nullptr) || !ObjectsIn(Function, TEXT("operations"), Body, OutError) ||
+                                  TEXT("isPublic"), TEXT("localVariables"), TEXT("operations")}, Where, OutError) ||
+            !Claim(Name, Where, Existing == nullptr && !bOverride) || !ObjectsIn(Function, TEXT("operations"), Body, OutError) ||
             !MemberTypesResolve(Function, TEXT("inputs"), Where, OutError, OutCode) ||
-            !MemberTypesResolve(Function, TEXT("outputs"), Where, OutError, OutCode))
+            !MemberTypesResolve(Function, TEXT("outputs"), Where, OutError, OutCode) ||
+            !MemberTypesResolve(Function, TEXT("localVariables"), Where, OutError, OutCode))
         {
             return false;
         }
@@ -187,7 +195,7 @@ bool PlanMembers(UBlueprint* Blueprint, const TSharedPtr<FJsonObject>& Recipe, F
                                                                       "behaviour's to replace."), *Where, *Name));
         }
         AddOp(Plan, MemberStep(TEXT("add_function"), Function, {TEXT("id"), TEXT("functionName"), TEXT("inputs"),
-                                                                TEXT("outputs"), TEXT("pure"), TEXT("isPublic")}),
+                                                                TEXT("outputs"), TEXT("pure"), TEXT("isPublic"), TEXT("localVariables")}),
               Where + TEXT(" ") + Name);
         for (int32 Step = 0; Step < Body.Num(); ++Step)
         {

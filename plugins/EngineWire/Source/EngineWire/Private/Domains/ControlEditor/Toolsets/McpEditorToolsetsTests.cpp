@@ -31,6 +31,8 @@ bool FMcpEditorToolsetsClassifyTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("execute is destructive"), ClassifyTool(TEXT("AssetToolset.GetThing"), Schema(TEXT("execute")), true) == EToolClass::Destructive);
     TestTrue(TEXT("unstated in a registry that states modes is execute"), ClassifyTool(TEXT("AssetToolset.GetThing"), MakeShared<FJsonObject>(), true) == EToolClass::Destructive);
     TestTrue(TEXT("a Python tool stays blocked whatever it states"), ClassifyTool(TEXT("PythonToolset.RunCode"), Schema(TEXT("read")), true) == EToolClass::Blocked);
+    TestTrue(TEXT("EngineWire's own toolset is never called back"), ClassifyTool(TEXT("EngineWire.unreal")) == EToolClass::Blocked);
+    TestTrue(TEXT("a toolset whose name only starts with EngineWire is not"), ClassifyTool(TEXT("EngineWireExtras.GetThing")) == EToolClass::Read);
     TestTrue(TEXT("the settings toolset stays blocked"), ClassifyTool(TEXT("ConfigSettingsToolset.GetValue"), Schema(TEXT("read")), true) == EToolClass::Blocked);
 
     TArray<TSharedPtr<FJsonValue>> Plain, Stated;

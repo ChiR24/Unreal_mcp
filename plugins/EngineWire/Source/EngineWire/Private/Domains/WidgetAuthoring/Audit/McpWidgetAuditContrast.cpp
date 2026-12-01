@@ -1,16 +1,17 @@
-// low_contrast findings of audit_widget (see McpWidgetAudit.h): the WCAG 2.x contrast of each text against what is
-// drawn behind it.
-#include "Domains/WidgetAuthoring/Audit/McpWidgetAudit.h"
+// Copyright (c) 2025 EngineWire Contributors
+//
+// audit_widget's contrast measure (McpWidgetAuditRead.h): the WCAG 2.x contrast of each text against what is drawn
+// behind it, found by k-means clustering of the pixels of its box. Whether it is too low is rule set widget's call.
+#include "Domains/WidgetAuthoring/Audit/McpWidgetAuditRead.h"
 #include "Domains/WidgetAuthoring/Support/McpWidgetBPLoading.h"
 
+#include "Foundation/Datalog/McpDatalog.h"
 #include "Foundation/Solvers/McpKMeans.h"
 
 namespace McpWidgetAudit
 {
 namespace
 {
-constexpr double AuditLargeText = 18.0;     // points: from here (14 when bold) WCAG asks 3:1, below that 4.5:1
-constexpr double AuditLargeBoldText = 14.0;
 constexpr int32 AuditMaxSamples = 4096;     // pixels clustered per text
 
 double AuditLuminance(const FColor& Color)
@@ -32,11 +33,12 @@ FColor AuditColor(const FVector3f& Center)
                   FMath::Clamp(FMath::RoundToInt(Center.Z), 0, 255), 255);
 }
 
-FString AuditHex(const FColor& Color)
+} // namespace
+
+FString Hex(const FColor& Color)
 {
     return FString::Printf(TEXT("#%02X%02X%02X"), Color.R, Color.G, Color.B);
 }
-} // namespace
 
 double ContrastRatio(const FColor& A, const FColor& B)
 {
@@ -45,10 +47,13 @@ double ContrastRatio(const FColor& A, const FColor& B)
     return (FMath::Max(LA, LB) + 0.05) / (FMath::Min(LA, LB) + 0.05);
 }
 
-void CheckContrast(const TArray<FItem>& Items, const TArray<FColor>& Pixels, FIntPoint Size, TArray<FFinding>& Out)
+void ReadContrast(const TArray<FItem>& Items, const TArray<FColor>& Pixels, FIntPoint Size, McpDatalog::FFactSet& Facts,
+                  TMap<int32, FContrast>& Out)
 {
-    for (const FItem& Item : Items)
+    using McpDatalog::FValue;
+    for (int32 Index = 0; Index < Items.Num(); ++Index)
     {
+        const FItem& Item = Items[Index];
         const int32 X0 = FMath::Clamp(FMath::FloorToInt(Item.Rect.Min.X), 0, Size.X);
         const int32 Y0 = FMath::Clamp(FMath::FloorToInt(Item.Rect.Min.Y), 0, Size.Y);
         const int32 X1 = FMath::Clamp(FMath::CeilToInt(Item.Rect.Max.X), 0, Size.X);
@@ -79,20 +84,8 @@ void CheckContrast(const TArray<FItem>& Items, const TArray<FColor>& Pixels, FIn
         const FColor Back = AuditColor(Clusters[0].Center);
         const FColor Fore = Item.bColorSet ? AuditOver(Item.Color.ToFColor(true), Back)
                                            : (Clusters.Num() > 1 ? AuditColor(Clusters[1].Center) : Back);
-        const double Ratio = ContrastRatio(Fore, Back);
-        const bool bLarge = Item.FontSize >= AuditLargeText || (Item.bBold && Item.FontSize >= AuditLargeBoldText);
-        const double Need = bLarge ? 3.0 : 4.5;
-        if (Ratio < Need)
-        {
-            FFinding Finding;
-            Finding.Kind = TEXT("low_contrast");
-            Finding.Severity = 2;
-            Finding.Widget = Item.Name;
-            Finding.Rect = Item.Rect;
-            Finding.Detail = FString::Printf(TEXT("%.1f:1 (%s on %s), under the %.1f:1 %s text needs"), Ratio, *AuditHex(Fore),
-                                             *AuditHex(Back), Need, bLarge ? TEXT("large") : TEXT("normal"));
-            Out.Add(Finding);
-        }
+        Out.Add(Index, {ContrastRatio(Fore, Back), Fore, Back});
+        Facts.Add(TEXT("contrast"), {FValue::Number(Index), FValue::Float(Out[Index].Ratio), FValue::Float(double(Item.FontSize)), FValue::Number(Item.bBold ? 1 : 0)});
     }
 }
 } // namespace McpWidgetAudit

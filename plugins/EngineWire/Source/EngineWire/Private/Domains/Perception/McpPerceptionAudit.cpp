@@ -2,12 +2,16 @@
 //
 // inspect audit_materials (McpPerception.h): the level viewport read as analyze_view reads it, then the checks asked:
 // pbr (McpPerceptionPbr: base colour, metallic and roughness as the G-buffer holds them, per actor in view),
-// texel_density and instancing (McpPerceptionTexel). The camera moves only when location or rotation is given.
+// texel_density (against the project's budget manifest, else the view's median), instancing (McpPerceptionTexel) and
+// asset_ranges (the materials under path judged from the assets, McpPerceptionAssetRanges) and looks (the looks kept
+// for the level judged again, McpLookRegressions). The camera moves only when location or rotation is given.
 
 #include "Domains/Perception/McpPerception.h"
 
 #include "Algo/Find.h"
+#include "Domains/Inspect/Look/McpLook.h"
 #include "Domains/Inspect/View/McpInspectViewIds.h"
+#include "Foundation/Budget/McpBudgetManifest.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "EngineWireSubsystem.h"
@@ -19,7 +23,7 @@ namespace McpPerception
 {
 namespace
 {
-const TCHAR* const AuditChecks[] = {TEXT("pbr"), TEXT("texel_density"), TEXT("instancing")};
+const TCHAR* const AuditChecks[] = {TEXT("pbr"), TEXT("texel_density"), TEXT("instancing"), TEXT("asset_ranges"), TEXT("looks")};
 
 int32 AuditCount(const TSharedPtr<FJsonObject>& Part, const TCHAR* Field)
 {
@@ -37,15 +41,36 @@ bool HandleAuditMaterials(UEngineWireSubsystem& Bridge, const FString& RequestId
         const TCHAR* const* Known = Algo::FindByPredicate(AuditChecks, [&Asked](const TCHAR* Name) { return Asked.Equals(Name, ESearchCase::IgnoreCase); });
         if (!Known)
         {
-            Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("checks takes pbr, texel_density and instancing; '%s' is "
+            Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("checks takes pbr, texel_density, instancing, asset_ranges and looks; '%s' is "
                 "none of them."), *Asked), TEXT("INVALID_ARGUMENT"));
             return true;
         }
         Checks.Add(*Known);
     }
+    const FString Folder = GetJsonStringField(Payload, TEXT("path"));
     if (Checks.Num() == 0)
     {
         Checks = {TEXT("pbr"), TEXT("texel_density"), TEXT("instancing")};
+        if (!Folder.IsEmpty())
+        {
+            Checks.Add(TEXT("asset_ranges")); // a folder asks for the assets themselves too
+        }
+    }
+    if (Checks.Contains(TEXT("asset_ranges")) && Folder.IsEmpty())
+    {
+        Bridge.SendAutomationError(Socket, RequestId, TEXT("asset_ranges judges the materials under path: give the folder (such as /Game/Materials)."), TEXT("INVALID_ARGUMENT"));
+        return true;
+    }
+    // Texel density is judged against the project's budgets: a manifest that does not read judges nothing.
+    McpBudgetManifest::FResolved Budgets;
+    if (Checks.Contains(TEXT("texel_density")))
+    {
+        FString Code, Message;
+        if (!McpBudgetManifest::ResolveForRequest(Payload, Budgets, Code, Message))
+        {
+            Bridge.SendAutomationError(Socket, RequestId, Message, Code);
+            return true;
+        }
     }
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     TArray<FString> Said;
@@ -61,18 +86,43 @@ bool HandleAuditMaterials(UEngineWireSubsystem& Bridge, const FString& RequestId
         const FFrame Frame = BuildFrame(View);
         if (Checks.Contains(TEXT("pbr")))
         {
-            const TSharedPtr<FJsonObject> Pbr = PbrAsRendered(*View.Client, Frame);
+            const TSharedPtr<FJsonObject> Pbr = PbrAsRendered(*View.Client, Frame, Error);
+            if (!Pbr.IsValid())
+            {
+                Bridge.SendAutomationError(Socket, RequestId, Error, TEXT("INTERNAL_ERROR"));
+                return true;
+            }
             Result->SetObjectField(TEXT("pbr"), Pbr);
             Said.Add(FString::Printf(TEXT("%d of %d actor(s) in view off physically based ranges"), AuditCount(Pbr, TEXT("flagged")), AuditCount(Pbr, TEXT("judged"))));
         }
         if (Checks.Contains(TEXT("texel_density")))
         {
-            const TSharedPtr<FJsonObject> Texel = TexelDensity(Frame);
+            TSet<const AActor*> InView;
+            for (const AActor* Actor : Frame.Actor)
+            {
+                InView.Add(Actor);
+            }
+            const FTexelReference Reference = TexelReferenceOf(Budgets);
+            const TSharedPtr<FJsonObject> Texel = TexelDensity(InView, Reference);
             Result->SetObjectField(TEXT("texelDensity"), Texel);
-            Said.Add(FString::Printf(TEXT("%d of %d material slot(s) 4x off the view's texel density"), AuditCount(Texel, TEXT("outliers")), AuditCount(Texel, TEXT("slots"))));
+            Said.Add(FString::Printf(TEXT("%d of %d material slot(s) %gx off %s"), AuditCount(Texel, TEXT("outliers")), AuditCount(Texel, TEXT("slots")),
+                                     Reference.Tolerance, Reference.TargetPerMetre > 0.0 ? *FString::Printf(TEXT("the project's %g texels a metre"), Reference.TargetPerMetre)
+                                                                                         : TEXT("the view's texel density")));
         }
         Result->SetObjectField(TEXT("cameraLocation"), McpHandlerUtils::VectorToJson(View.Client->GetViewLocation()));
         Result->SetObjectField(TEXT("cameraRotation"), McpHandlerUtils::RotatorToJson(View.Client->GetViewRotation()));
+    }
+    if (Checks.Contains(TEXT("asset_ranges")))
+    {
+        FString Error;
+        const TSharedPtr<FJsonObject> Ranges = AssetRanges(Folder, Error);
+        if (!Ranges.IsValid())
+        {
+            Bridge.SendAutomationError(Socket, RequestId, Error, TEXT("INTERNAL_ERROR"));
+            return true;
+        }
+        Result->SetObjectField(TEXT("assetRanges"), Ranges);
+        Said.Add(FString::Printf(TEXT("%d of %d material asset(s) off physically based ranges"), AuditCount(Ranges, TEXT("flagged")), AuditCount(Ranges, TEXT("judged"))));
     }
     if (Checks.Contains(TEXT("instancing")))
     {
@@ -80,6 +130,14 @@ bool HandleAuditMaterials(UEngineWireSubsystem& Bridge, const FString& RequestId
         Result->SetObjectField(TEXT("instancing"), Instancing);
         const TArray<TSharedPtr<FJsonValue>>* Groups = nullptr;
         Said.Add(FString::Printf(TEXT("%d group(s) of repeated meshes to instance"), Instancing->TryGetArrayField(TEXT("groups"), Groups) ? Groups->Num() : 0));
+    }
+    if (Checks.Contains(TEXT("looks")))
+    {
+        // Visual regressions: each look kept for this level drawn again and judged with FLIP, so a material change that
+        // alters what a player sees is caught where it shows.
+        TArray<McpLook::FKeptVerdict> Changed;
+        Result->SetObjectField(TEXT("looks"), McpLook::KeptLooksBlock(McpHandlerUtils::GetEditorWorld(), Payload, Changed));
+        Said.Add(FString::Printf(TEXT("%d kept look(s) changed%s"), Changed.Num(), Changed.Num() > 0 ? *(TEXT(", first '") + Changed[0].Name + TEXT("'")) : TEXT("")));
     }
     // Until a material's shaders finish compiling it draws as the engine's stand-in, and its buffers read the stand-in's.
     McpWarnFrameStillBuilding(Result);

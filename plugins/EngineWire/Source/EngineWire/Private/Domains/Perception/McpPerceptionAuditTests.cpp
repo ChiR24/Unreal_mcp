@@ -52,6 +52,17 @@ bool FMcpPerceptionAuditTest::RunTest(const FString& Parameters)
     }
     TestTrue(TEXT("a quarter is"), McpPerception::PbrFindings(Bases, Metals, Roughs).Contains(TEXT("too_dark")));
 
+    // renders_black: a grey base colour drawn black in a lit frame is the actor; in a dark frame it is the light.
+    TArray<FLinearColor> Shown;
+    Shown.Init(FLinearColor(0.005f, 0.005f, 0.005f), 40);
+    TestTrue(TEXT("grey drawn black"), McpPerception::RendersBlack(Shown, Bases, 0.05));
+    TestFalse(TEXT("a dark scene is not the actor"), McpPerception::RendersBlack(Shown, Bases, 0.6));
+    TArray<FColor> Coal;
+    Coal.Init(FColor(5, 5, 5), 40);
+    TestFalse(TEXT("a black base colour drawn black is too_dark, not this"), McpPerception::RendersBlack(Shown, Coal, 0.05));
+    Shown.Init(FLinearColor(0.4f, 0.4f, 0.4f), 40);
+    TestFalse(TEXT("lit grey"), McpPerception::RendersBlack(Shown, Bases, 0.05));
+
     TestEqual(TEXT("ten times sharper"), McpPerception::TexelVerdict(10.0), 1);
     TestEqual(TEXT("four times blurrier"), McpPerception::TexelVerdict(0.25), -1);
     TestEqual(TEXT("twice is within"), McpPerception::TexelVerdict(2.0), 0);

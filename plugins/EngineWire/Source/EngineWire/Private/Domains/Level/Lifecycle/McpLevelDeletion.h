@@ -31,6 +31,35 @@ struct FLevelFileDeletion {
   }
 };
 
+// The saved levels whose files streamed a deleted level: cleaned (the streaming level removed and the level saved),
+// unsaved (dirty with edits of the user's before the delete, so the removal stays in memory for them to save), or
+// failed (the save failed).
+struct FMcpStreamingReferenceCleanup {
+  TArray<FString> CleanedLevels;
+  TArray<FString> UnsavedLevels;
+  TArray<FString> FailedLevels;
+};
+
+// Removes LongPackageName's streaming level from every project level whose saved file streams it (from the asset
+// registry), loading a level that is not loaded and unloading it again, and saves each one that was not dirty already.
+void RemoveSavedStreamingReferences(const FString& LongPackageName, const FString& ObjectPath, bool bEditorWorldWasDirty,
+                                    FMcpStreamingReferenceCleanup& Out);
+
+// What McpDeleteLevelPackage did to one level.
+struct FMcpLevelDeleteOutcome {
+  FLevelFileDeletion Files;
+  FMcpStreamingReferenceCleanup References;
+  bool bCurrentWorldMatchesTarget = false;
+  bool bWasLoaded = false;
+  bool bPackageStillLoaded = false;
+  bool bNowhere = false; // on disk, in the registry and in memory, the level was nowhere
+  bool bDeleted = false; // its map file is gone (or it was nowhere)
+  int32 RemovedStreamingRefs = 0;
+};
+
+// Deletes the level LongPackageName (a valid, writable game map path): see McpLevelDeleteCore.cpp.
+void McpDeleteLevelPackage(const FString& LongPackageName, FMcpLevelDeleteOutcome& Out);
+
 // Finds PackagePath's map file and _BuiltData package; with bDelete, removes them and, once the map
 // file is gone, its __ExternalActors__/__ExternalObjects__ directories.
 void DeleteLevelFiles(const FString& PackagePath, bool bDelete, FLevelFileDeletion& Out);

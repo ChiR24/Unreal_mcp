@@ -1,6 +1,7 @@
 #include "Domains/WidgetAuthoring/Templates/McpWidgetSpec.h"
 
 #include "Components/Border.h"
+#include "Components/Button.h"
 #include "Components/CheckBox.h"
 #include "Components/ComboBoxString.h"
 #include "Components/Image.h"
@@ -25,12 +26,9 @@ namespace
 {
 FMargin PropMargin(const TSharedPtr<FJsonValue>& Value)
 {
-    const TArray<TSharedPtr<FJsonValue>>* Parts = nullptr;
-    if (Value.IsValid() && Value->TryGetArray(Parts) && Parts->Num() == 4)
-    {
-        return FMargin((*Parts)[0]->AsNumber(), (*Parts)[1]->AsNumber(), (*Parts)[2]->AsNumber(), (*Parts)[3]->AsNumber());
-    }
-    return FMargin(Value.IsValid() ? static_cast<float>(Value->AsNumber()) : 0.0f);
+    FMargin Margin(0.0f);
+    McpSpecMargin(Value, Margin);
+    return Margin;
 }
 
 bool PropPair(const TSharedPtr<FJsonObject>& Node, const TCHAR* Field, FVector2D& Out)
@@ -98,6 +96,14 @@ void ApplyPanelProps(UWidget* Widget, const TSharedPtr<FJsonObject>& Node)
     if (Node->HasField(TEXT("padding")))
     {
         if (UBorder* Border = Cast<UBorder>(Widget)) { Border->SetPadding(PropMargin(Node->TryGetField(TEXT("padding")))); }
+        // A button keeps its content inset in its style, at rest and pressed alike, so the label does not jump.
+        if (UButton* Button = Cast<UButton>(Widget))
+        {
+            FButtonStyle Style = MCP_UBUTTON_GET_STYLE(Button);
+            Style.NormalPadding = PropMargin(Node->TryGetField(TEXT("padding")));
+            Style.PressedPadding = Style.NormalPadding;
+            Button->SetStyle(Style);
+        }
     }
     UUniformGridPanel* Grid = Cast<UUniformGridPanel>(Widget);
     if (Grid && Node->HasField(TEXT("slotPadding")))
@@ -143,6 +149,32 @@ void ApplyInputProps(UWidget* Widget, const TSharedPtr<FJsonObject>& Node)
         *Foreground->ContainerPtrToValuePtr<FSlateColor>(Combo) = FSlateColor(ExtractLinearColorField(Node, TEXT("foreground"), FLinearColor::Black));
     }
 }
+}
+
+bool McpSpecMargin(const TSharedPtr<FJsonValue>& Value, FMargin& Out)
+{
+    double Number = 0.0;
+    if (Value.IsValid() && Value->TryGetNumber(Number))
+    {
+        Out = FMargin(static_cast<float>(Number));
+        return true;
+    }
+    const TArray<TSharedPtr<FJsonValue>>* Parts = nullptr;
+    if (!Value.IsValid() || !Value->TryGetArray(Parts) || (Parts->Num() != 1 && Parts->Num() != 2 && Parts->Num() != 4))
+    {
+        return false;
+    }
+    TArray<float> V;
+    for (const TSharedPtr<FJsonValue>& Part : *Parts)
+    {
+        if (!Part.IsValid() || !Part->TryGetNumber(Number))
+        {
+            return false;
+        }
+        V.Add(static_cast<float>(Number));
+    }
+    Out = V.Num() == 1 ? FMargin(V[0]) : V.Num() == 2 ? FMargin(V[0], V[1]) : FMargin(V[0], V[1], V[2], V[3]);
+    return true;
 }
 
 FString McpApplySpecWidgetProps(UWidget* Widget, const TSharedPtr<FJsonObject>& Node)

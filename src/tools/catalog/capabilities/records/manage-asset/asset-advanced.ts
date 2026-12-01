@@ -10,6 +10,9 @@ import { schema } from '../shared/record-presets.js';
 
 const ASSET_PATH = str('Canonical /Game asset path.');
 const OK = schema({ success: bool('Operation succeeded.'), details: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'Operation details.' } }, ['success']);
+// source_control_enable names the provider it leaves selected; undeclared, it was folded into details.
+const SC_ENABLE_OUT = schema({ success: bool('Operation succeeded.'), provider: str('The provider selected after the call: None when revision control is off.'), connected: bool('With no provider named: whether the provider in use can answer.'), previousProvider: str('With provider None: the provider that was on before.'), providerRestored: bool('On SOURCE_CONTROL_ENABLE_FAILED: whether the provider in use before is selected again.'), details: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'Operation details.' } }, ['success']);
+const EXISTS_OK = schema({ success: bool('Operation succeeded.'), exists: bool('Whether the asset exists; with assetPaths, whether every one does.'), assetPath: str('The path checked, normalized.'), existsByPath: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'With assetPaths: each path given mapped to true or false.' }, details: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'Operation details.' } }, ['success', 'exists']);
 
 const BULK_DELETE_OUT = schema({
   success: bool('False when nothing was deleted: every asset is used by others (ASSETS_REFERENCED), none of the paths exists (NO_VALID_ASSETS), or something loaded still holds them (BULK_DELETE_FAILED).'),
@@ -17,6 +20,8 @@ const BULK_DELETE_OUT = schema({
   requested: num('Assets found to delete, the kept ones included.'),
   remaining: arr('Paths the engine left on disk although they were not referenced.'),
   referenced: arrObj('Assets kept because others use them, each {path, referencedBy: the packages that use it}.'),
+  orphanExternalPackagesDeleted: num('With folderPath: World Partition actor and object packages under the folder whose level was already gone, deleted.'),
+  held: arrObj('Assets kept because something loaded still holds them (a loaded level, an open editor), each {path, heldBy: the objects or packages holding it}.'),
   details: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'Operation details.' },
 }, ['success']);
 
@@ -41,7 +46,9 @@ const MESH_MATERIALS_OUT = schema({
   materialSlots: arrObj('Every slot of the mesh after the call, each {slotIndex, slotName, material (the asset path the slot holds, empty for none), changed (true when this call changed it)}.'),
   applied: num('Entries that were valid and applied.'),
   changed: num('Slots whose material this call changed; an entry that names the material a slot already holds changes nothing.'),
-  refused: arrObj('Entries that were refused, each {index (its position in materials), slot (as given), materialPath, code, reason}: a slot index out of range, an unknown slot name, a material that does not load. A refused entry changes nothing, the call fails (MATERIAL_SLOTS_PARTIAL, or MATERIAL_SLOTS_REFUSED when no entry was valid) and the valid entries stay applied.'),
+  lodSections: arrObj('With addSlots or lodSections: every LOD of the static mesh after the call, each {lod, sectionSlots (the slot index each of its sections draws, in section order)}.'),
+  structureChanged: bool('addSlots or lodSections changed the mesh.'),
+  refused: arrObj('Entries that were refused, each {list (materials, addSlots or lodSections), index (its position in that list), slot (as given), materialPath, code, reason}: a slot index out of range, an unknown slot name, a material that does not load. A refused entry changes nothing, the call fails (MATERIAL_SLOTS_PARTIAL, or MATERIAL_SLOTS_REFUSED when no entry was valid) and the valid entries stay applied.'),
   saved: bool('Whether the mesh was saved.'),
   saveSkippedReason: str('Why nothing was saved: save was false, or the mesh is engine content, which is never written.'),
   details: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'Operation details.' },
@@ -86,7 +93,7 @@ export const ASSET_ADVANCED_RECORDS: readonly RecordSpec[] = [
       ],
       examples: [ex('Generate four LODs for a prop', { assetPath: '/Game/Meshes/SM_Crate', lodCount: 4 }, { success: true })] }
   ),
-  r('set_mesh_materials', 'asset', 'Set the materials in the slots of a static or skeletal mesh asset, by slot index or slot name, so every placement of the mesh shows them.',
+  r('set_mesh_materials', 'asset', 'Set the materials in the slots of a static or skeletal mesh asset, by slot index or slot name, so every placement of the mesh shows them; on a static mesh also add slots (addSlots) and choose which slot each section of each LOD draws (lodSections), as the Static Mesh Editor\'s LOD section material does.',
     schema({
       assetPath: ASSET_PATH,
       assetPaths: ASSET_PATHS,
@@ -94,14 +101,25 @@ export const ASSET_ADVANCED_RECORDS: readonly RecordSpec[] = [
         type: 'array', minItems: 1, items: MESH_MATERIAL_ENTRY,
         description: 'The slots to set, one entry per slot: [{slot, materialPath}]. slot is a 0-based index or a slot name (inspect_object objectKind=mesh lists both under materialSlots). Every entry is checked first. One that is refused (index out of range, unknown slot name, a material that does not load) is named under refused and fails the call, while the valid entries are applied together in a single rebuild of the mesh.',
       },
+      addSlots: {
+        type: 'array', minItems: 1,
+        items: { type: 'object', properties: { slotName: str('Name of the new slot; a name the mesh already has is refused (SLOT_EXISTS).'), materialPath: str('Material or material instance the new slot holds; it must load.') }, required: ['slotName', 'materialPath'], additionalProperties: false },
+        description: 'Static mesh, with assetPath: slots to append, [{slotName, materialPath}], added before lodSections and materials are read, so both can name a new slot.',
+      },
+      lodSections: {
+        type: 'array', minItems: 1,
+        items: { type: 'object', properties: { lod: { type: 'integer', minimum: 0, description: 'LOD index (0 the first); past the mesh\'s LODs is refused (INVALID_LOD_INDEX).' }, section: { type: 'integer', minimum: 0, description: 'Section of that LOD; omit for every section of it. Past its sections is refused (INVALID_SECTION_INDEX).' }, slot: { type: ['integer', 'string'], description: 'The slot the section draws: index or slot name, a slot added by addSlots included.' } }, required: ['lod', 'slot'], additionalProperties: false },
+        description: 'Static mesh, with assetPath: which material slot each section of a LOD draws, [{lod, section?, slot}], e.g. a coarse LOD drawing one cheaper material for all its parts. Applied with addSlots in one rebuild; the reply lists every LOD\'s section slots under lodSections.',
+      },
       save: bool('Save the mesh after the change. Defaults to true.'),
-    }, ['materials'], ['assetPath', 'assetPaths']),
+    }, [], ['assetPath', 'assetPaths']),
     MESH_MATERIALS_OUT, WRITE, WRITE_POLICY, MEDIUM,
-    { topics: ['set mesh materials', 'assign materials to a static mesh', 'mesh material slots', 'skeletal mesh materials', 'imported mesh grid material', 'materials on a mesh asset'],
+    { topics: ['set mesh materials', 'lod material', 'lod section material', 'add material slot', 'assign materials to a static mesh', 'mesh material slots', 'skeletal mesh materials', 'imported mesh grid material', 'materials on a mesh asset'],
       whenToUse: [
         'An imported mesh came in with every slot on the default grid material and each slot needs its own material, once for every placement of the mesh.',
         'Several slots of a static or skeletal mesh asset get their materials in one call, by index or by slot name.',
         'Every mesh of an imported pack needs the same slot-name to material map (base, Material_0 ...): assetPaths with the slot names.',
+        'A static mesh\'s coarse LODs must draw another material than its first LOD (one shared or cheaper material for distant views): addSlots for the new material, lodSections for the LODs.',
       ],
       whenNotToUse: [
         'Only one placed actor must look different from its mesh (use control_actor.set_material, which overrides a component and leaves the asset alone).',
@@ -137,6 +155,38 @@ export const ASSET_ADVANCED_RECORDS: readonly RecordSpec[] = [
         'It must be checked whether a placed mesh blocks at all (use inspect.raycast_world).',
       ],
       examples: [ex('Make an imported rock standable with one box', { assetPath: '/Game/Meshes/SM_Rock', collisionType: 'box' }, { success: true, assetPath: '/Game/Meshes/SM_Rock', collisionType: 'box', shapeCount: 1, componentsRefreshed: 3, saved: true })] }
+  ),
+  r('set_mesh_build_settings', 'asset', 'Set the build settings of one LOD of a static mesh asset (distance field resolution scale, normals and tangents, lightmap UVs, build scale: any FMeshBuildSettings property, by its name or display name, b prefix optional) and the mesh\'s own distance field switch, then rebuild and save it. Every value is checked before any is written; the reply reads every setting back from the rebuilt mesh.',
+    schema({
+      assetPath: str('Static mesh asset path under /Game; engine meshes are refused (duplicate one into /Game first).'),
+      buildSettings: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'Build setting names to values, e.g. {"DistanceFieldResolutionScale": 0, "bRecomputeNormals": true, "bGenerateLightmapUVs": false, "MinLightmapResolution": 64}. An unknown name is refused with INVALID_ARGUMENT, listing the names.' },
+      generateDistanceField: bool('The mesh\'s own distance field switch (bGenerateMeshDistanceField), beside the project\'s meshDistanceFields setting.'),
+      lodIndex: num('Source LOD whose build settings change (default 0).'),
+      save: bool('Save the mesh after the rebuild. Defaults to true.'),
+    }, ['assetPath'], ['buildSettings', 'generateDistanceField']),
+    schema({
+      success: bool('Operation succeeded.'),
+      assetPath: ASSET_PATH,
+      lodIndex: num('The LOD changed.'),
+      changed: arr('The settings written, by their property names.'),
+      buildSettings: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'Every build setting of that LOD, read back after the rebuild.' },
+      generateDistanceField: bool('The mesh\'s own distance field switch after the call.'),
+      rebuilt: bool('The render data was rebuilt from the settings.'),
+      saved: bool('Whether the mesh was saved.'),
+      details: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'Operation details.' },
+    }, ['success']),
+    WRITE, WRITE_POLICY, MEDIUM,
+    { topics: ['mesh build settings', 'distance field resolution', 'mesh distance field', 'recompute normals', 'recompute tangents', 'lightmap uvs', 'build scale', 'lumen mesh card', 'static mesh build'],
+      whenToUse: [
+        'A mesh is missing from Lumen or distance field shadows because its distance field resolution scale is 0, or one needs a finer field.',
+        'Imported normals or tangents are wrong and the engine should compute its own, or lightmap UVs must be generated.',
+      ],
+      whenNotToUse: [
+        'Nanite must be turned on or off (use asset.nanite_rebuild_mesh).',
+        'LOD levels must be generated or tuned (use process_asset process=lods or manage_geometry.configure_mesh_lods).',
+        'The whole project\'s distance fields are off (use system_control.configure_rendering meshDistanceFields).',
+      ],
+      examples: [ex('Give a rock a finer distance field', { assetPath: '/Game/Meshes/SM_Rock', buildSettings: { DistanceFieldResolutionScale: 2 } }, { success: true, assetPath: '/Game/Meshes/SM_Rock', lodIndex: 0, changed: ['DistanceFieldResolutionScale'], rebuilt: true, saved: true })] }
   ),
   // A mesh could not leave the editor: a DCC tool, a web viewer or a mesh checker outside Unreal had nothing to open.
   r('export_mesh', 'asset', 'Export a static or skeletal mesh asset (or an animation sequence, on its preview mesh) to a file through the editor\'s own exporters: glb (default: one self-contained glTF binary), gltf (JSON with its buffers and textures beside it), fbx or obj. It is written under Saved/Exports unless outputPath says otherwise; the reply gives the path, the size, the files written beside it and any exporter warnings.',
@@ -213,11 +263,11 @@ export const ASSET_ADVANCED_RECORDS: readonly RecordSpec[] = [
   ),
   r('exists', 'asset', 'Check whether an asset exists at a given path, or which of several do.',
     schema({ assetPath: ASSET_PATH, assetPaths: arr('Several asset paths checked in one call; the reply maps each to true or false under existsByPath.') }, [], ['assetPath', 'assetPaths']),
-    OK, READ, READ_POLICY, LOW,
+    EXISTS_OK, READ, READ_POLICY, LOW,
     { topics: ['asset exists', 'does asset exist', 'check asset', 'path exists'], dispatchAction: 'exists',
       whenToUse: ['A path must be tested for an asset, or several paths at once, before creating, importing or referencing one.'],
       whenNotToUse: ['A folder\'s contents must be browsed rather than one path tested (use asset.list).'],
-      examples: [ex('Probe for an asset before creating it', { assetPath: '/Game/Meshes/SM_Crate' }, { success: true })] }
+      examples: [ex('Probe for an asset before creating it', { assetPath: '/Game/Meshes/SM_Crate' }, { success: true, exists: false, assetPath: '/Game/Meshes/SM_Crate' })] }
   ),
   r('get_material_stats', 'asset', 'Retrieve rendering statistics for a material.',
     schema({ assetPath: str('Material asset path.') }, ['assetPath']),
@@ -226,8 +276,8 @@ export const ASSET_ADVANCED_RECORDS: readonly RecordSpec[] = [
       whenNotToUse: ['The individual nodes of a material and their connections are needed (use material.get_material_info).'],
       examples: [ex('Read instruction counts for a material', { assetPath: '/Game/Materials/M_Base' }, { success: true })] }
   ),
-  r('nanite_rebuild_mesh', 'asset', 'Turn Nanite on for a static mesh asset, or several in one call (assetPaths), and set the share of its triangles Nanite keeps; each mesh is rebuilt and saved, and the reply reads naniteEnabled and trianglePercent back from it.',
-    schema({ assetPath: str('Static mesh asset path.'), assetPaths: arr('Several static meshes, each turned on, rebuilt and saved in this one call (a whole imported pack, or every heavy mesh get_stats statsKind=frame lists); one mesh that fails does not stop the others.'), trianglePercent: num('Percent of the source triangles Nanite keeps, 0-100 (default 100).') }, [], ['assetPath', 'assetPaths']),
+  r('nanite_rebuild_mesh', 'asset', 'Turn Nanite on (or off, enabled false) for a static mesh asset, or several in one call (assetPaths), and set the share of its triangles Nanite keeps; each mesh is rebuilt and saved, and the reply reads naniteEnabled and trianglePercent back from it.',
+    schema({ assetPath: str('Static mesh asset path.'), assetPaths: arr('Several static meshes, each turned on, rebuilt and saved in this one call (a whole imported pack, or every heavy mesh get_stats statsKind=frame lists); one mesh that fails does not stop the others.'), trianglePercent: num('Percent of the source triangles Nanite keeps, 0-100 (default 100); left as it was when enabled is false.'), enabled: bool('false turns Nanite off, so the mesh draws its LODs again (default true).') }, [], ['assetPath', 'assetPaths']),
     NANITE_OUT, { ...WRITE, longRunning: true }, WRITE_POLICY, HIGH,
     { dispatchAction: 'manage_render',
       whenToUse: ['A static mesh needs Nanite enabled, or the percentage of triangles Nanite keeps changed.', 'Several meshes need Nanite: assetPaths does them all under one consent.'],
@@ -256,7 +306,7 @@ export const ASSET_ADVANCED_RECORDS: readonly RecordSpec[] = [
       whenNotToUse: ['One asset or one folder gets a new name (use asset.rename).'],
       examples: [ex('Re-prefix every mesh in a folder', { folderPath: '/Game/Meshes', searchText: 'Mesh_', replaceText: 'SM_', checkoutFiles: true }, { success: true })] }
   ),
-  r('bulk_delete', 'asset', 'Delete every asset under folderPath (subfolders included; the folders stay) or the listed assetPaths, then resolve old redirectors there. An asset something outside the delete still uses is kept and listed in referenced with what uses it; deleted lists the paths actually gone.',
+  r('bulk_delete', 'asset', 'Delete every asset under folderPath (subfolders included; the folders stay) or the listed assetPaths, then resolve old redirectors there. An asset something outside the delete still uses is kept and listed in referenced with what uses it, and one something loaded still holds is kept and listed in held with what holds it; deleted lists the paths actually gone.',
     schema({ folderPath: str('Folder whose assets are deleted, subfolders included; the folders themselves stay. Used when assetPaths is absent; only assets the registry has already indexed are found.'), assetPaths: arr('Assets to delete (/Game paths); one that does not exist is skipped.'), fixupRedirectors: bool('Default true. After a delete that removed something, resolve the redirectors that already exist in the folders the assets were deleted from, subfolders included: their referencers are re-pointed and re-saved, then the redirectors nothing points at any more are removed. Deleting creates no redirectors, so this only cleans older ones.') }, [], ['assetPaths', 'folderPath']),
     BULK_DELETE_OUT, DESTRUCTIVE, DESTRUCTIVE_POLICY, HIGH,
     { dispatchAction: 'bulk_delete',
@@ -293,13 +343,13 @@ export const ASSET_ADVANCED_RECORDS: readonly RecordSpec[] = [
   // handlers were written, but no record ever published it, so the only way to
   // put a project under revision control was the editor's own login dialog --
   // the one thing an automation caller cannot reach.
-  r('source_control_enable', 'asset', 'Turn revision control on with the provider named (Git, Perforce or Subversion, as the editor registers it), switching from another provider that is on; with that provider already on, or none named while one is on, it reports the current provider. A provider whose plugin is off or that cannot connect (Git needs a repository at the project root: sourceControlOp=init) is SOURCE_CONTROL_ENABLE_FAILED.',
-    schema({ provider: str('Provider name as the editor registers it, e.g. Git or Perforce. Omit to report the current provider without changing it.') }, []),
-    OK, WRITE, WRITE_POLICY, MEDIUM,
+  r('source_control_enable', 'asset', 'Turn revision control on with the provider named (Git, Perforce or Subversion, as the editor registers it), switching from another provider that is on; with that provider already on it reports it. Provider None turns revision control off (previousProvider gives the one that was on). With no provider named it changes nothing and reports the provider in use (None when off) and connected. A provider whose plugin is off or that cannot connect (Subversion needs the project inside a working copy, Perforce a server and workspace, Git a repository at the project root: sourceControlOp=init) is SOURCE_CONTROL_ENABLE_FAILED, and the provider in use before stays selected (provider, providerRestored), so a failed switch is not saved to the settings later editors start with.',
+    schema({ provider: str('Provider name as the editor registers it, e.g. Git or Perforce; None turns revision control off. Omit to report the current provider without changing it.') }, []),
+    SC_ENABLE_OUT, WRITE, WRITE_POLICY, MEDIUM,
     { dispatchAction: 'source_control_enable',
       whenToUse: ['A revision-control provider such as Git or Perforce must be selected before checkout or submit can work.'],
       whenNotToUse: ['Only the state of particular assets is wanted (use asset.query_asset for source control state).'],
-      examples: [ex('Point the editor at the Git provider', { provider: 'Git' }, { success: true, provider: 'Git' })] }
+      examples: [ex('Point the editor at the Git provider', { provider: 'Git' }, { success: true, provider: 'Git' }), ex('Turn revision control off again', { provider: 'None' }, { success: true, provider: 'None' })] }
   ),
   r('source_control_init', 'asset', 'Put the project under Git: create a repository at the project root when there is none, write an Unreal .gitignore when there is none (Binaries, Intermediate, Saved, DerivedDataCache), stage everything, make the first commit (description, default "Initial commit") and turn the Git provider on. userName and userEmail go to the repository config only and cannot hold quotes or control characters. The reply gives committed, commit (short hash), provider and steps (each git command with its exit code and output); a failing step answers GIT_INIT_FAILED, GIT_ADD_FAILED or GIT_COMMIT_FAILED.',
     schema({ description: str('First commit message. Defaults to "Initial commit".'), userName: str('Commit author name, written to the repository config only.'), userEmail: str('Commit author email, written to the repository config only.') }, []),

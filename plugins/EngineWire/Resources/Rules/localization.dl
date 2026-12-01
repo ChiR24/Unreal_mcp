@@ -1,0 +1,52 @@
+// audit_localization (McpLocalizationCheck.h): what breaks a game in another language. Each place the audit reads is a
+// site, numbered in the order it reads them: a target, a culture of it, or a gathered text in that culture. Whether
+// files load, a text's letters and its format markers (as McpLocalizationCheck::Markers reads them) are measured in
+// C++; every judgment is a rule. Markers and translations compare case aside, as Unreal's strings do; a copy of the
+// source is judged letter for letter.
+
+.functor lower(s: symbol): symbol
+
+.decl target(o: number, native: number, manifest: number)
+.decl culture(o: number, archive: number, locres: number) // locres: 0 none, 1 older than the archive, 2 current
+// A text: its native source, the translation made for it ("" none), what the compiled game shows, and whether its
+// context is optional.
+.decl text(o: number, source: symbol, made: symbol, shown: symbol, optional: number)
+.decl letters(o: number)                                   // the source has a letter to translate
+.decl marker(o: number, side: number, k: number, m: symbol) // side 0: the source's, 1: the shown text's
+.decl setting(name: symbol, value: float)                  // max_expansion, max_chars
+
+.decl finding(o: number, rank: number, kind: symbol)
+.decl lost(o: number, key: symbol, n: number)  // markers of the source the translation lacks, by key
+.decl extra(o: number, key: symbol, n: number) // markers the translation adds
+.output finding, lost, extra
+
+finding(o, 0, "no_native_culture") :- target(o, 0, _).
+finding(o, 0, "not_gathered") :- target(o, 1, 0).
+finding(o, 0, "no_archive") :- culture(o, 0, _).
+finding(o, 0, "not_compiled") :- culture(o, 1, 0).
+finding(o, 0, "locres_stale") :- culture(o, 1, 1).
+
+finding(o, 0, "missing") :- text(o, s, "", _, 0), s != "".
+// The compiled game drops a translation made against an older source and shows the source.
+finding(o, 0, "stale") :- text(o, _, m, t, _), m != "", @lower(t) != @lower(m).
+.decl shown(o: number, source: symbol, t: symbol)
+shown(o, s, t) :- text(o, s, m, t, _), m != "", @lower(t) = @lower(m).
+
+finding(o, 0, "untranslated") :- shown(o, s, t), s = t, letters(o).
+
+.decl count(o: number, side: number, key: symbol, n: number)
+.decl keyed(o: number, side: number, k: number, key: symbol)
+keyed(o, side, k, @lower(m)) :- marker(o, side, k, m).
+count(o, side, key, n) :- keyed(o, side, _, key), n = count : { keyed(o, side, _, key) }.
+lost(o, key, a) :- shown(o, _, _), count(o, 0, key, a), !count(o, 1, key, _).
+lost(o, key, a - b) :- shown(o, _, _), count(o, 0, key, a), count(o, 1, key, b), a > b.
+extra(o, key, b) :- shown(o, _, _), count(o, 1, key, b), !count(o, 0, key, _).
+extra(o, key, b - a) :- shown(o, _, _), count(o, 1, key, b), count(o, 0, key, a), b > a.
+finding(o, 1, "arguments") :- lost(o, _, _).
+finding(o, 1, "arguments") :- extra(o, _, _).
+
+// Too long: over a fixed cap when one is set, else past the expansion the source's box allows.
+.decl over_cap(o: number)
+over_cap(o) :- shown(o, _, t), setting("max_chars", c), c > 0.0, strlen(t) > c.
+finding(o, 2, "too_long") :- over_cap(o).
+finding(o, 3, "too_long") :- shown(o, s, t), !over_cap(o), setting("max_expansion", x), strlen(s) > 8, strlen(t) > strlen(s) * x.

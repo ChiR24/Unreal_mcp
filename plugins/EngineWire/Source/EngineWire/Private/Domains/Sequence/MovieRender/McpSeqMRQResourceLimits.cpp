@@ -1,6 +1,6 @@
 #include "Domains/Sequence/MovieRender/McpSeqMRQResourceLimits.h"
 
-#include "Core/Compatibility/McpVersionCompatibility.h"
+#include "Core/Compatibility/McpMoviePipelineCompat.h"
 
 #if MCP_HAS_MOVIE_RENDER_PIPELINE
 

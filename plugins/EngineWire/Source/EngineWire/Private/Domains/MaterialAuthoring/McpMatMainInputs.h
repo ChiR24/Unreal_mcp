@@ -173,5 +173,9 @@ inline FExpressionInput* FindMaterialInputByNameOrLabel(UMaterialExpression* Exp
     }
     OutAvailable += FString::Printf(TEXT("%s%s"), OutAvailable.IsEmpty() ? TEXT("") : TEXT(", "), *Label);
   }
+  // No pin named and only one to choose (OneMinus, Saturate, Abs, Frac...): that input is the only reading.
+  if (Name.IsEmpty() && McpCountMaterialInputs(Expression) == 1 && Expression->GetInput(0)) {
+    return Expression->GetInput(0);
+  }
   return nullptr;
 }

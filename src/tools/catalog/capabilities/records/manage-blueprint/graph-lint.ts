@@ -68,7 +68,7 @@ export const GRAPH_LINT_RECORDS: readonly CapabilityRecordSource[] = [
     action: 'slice_variable',
     family: 'slice',
     domain: 'blueprint',
-    topics: ['why is this variable never set', 'who sets this variable', 'where is a variable read', 'variable never read', 'dead variable', 'why did this not happen', 'find every set of a variable'],
+    topics: ['why is this variable never set', 'who sets this variable', 'where is a variable read', 'variable never read', 'dead variable', 'why did this not happen', 'find every set of a variable', 'every place that sets a variable'],
     summary: 'Find every node in the project\'s Blueprints that sets or reads one member variable: its own Blueprint\'s graphs, a child Blueprint\'s, and other Blueprints\' gets and sets on an object of its class. Each writer lists the events and functions that reach it (entries), each Branch every path to it passes with the value its condition must have (conditions: condition, mustBe), and, for a function or custom event, the calls to it (calledFrom). A variable set but read in no graph is a dead write (deadWrite). Answers "why is X never true": its writers and what must hold for each to run. Nothing compiles or changes.',
     whenToUse: [
       'A variable never takes the value it should, and the places that set it, and what must hold for them to run, are wanted.',

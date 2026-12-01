@@ -1,0 +1,83 @@
+// audit_gas (McpGASKit.h): an ability kit's tags, costs and cooldowns judged, the abilities the damage rotation may
+// use, and the outliers against the rotation. Tags match by hierarchy, case aside (A.B counts as A); names compare
+// case aside, as Unreal's do. The rotation is a linear program (McpSimplex) the C++ solves over usable/1; once it has,
+// rotation() is added to the facts and the outliers follow by an incremental update.
+
+.functor lower(s: symbol): symbol
+
+.decl ability(a: number)
+.decl required_at(a: number, k: number, tag: symbol) // the k-th ActivationRequiredTag, from 0
+.decl blocked_at(a: number, k: number, tag: symbol)
+.decl owned(a: number, tag: symbol)                  // granted while it runs
+.decl granted(tag: symbol)                           // granted by an effect, or held from the start
+.decl attribute(name: symbol)
+.decl cost_at(a: number, k: number, attr: symbol, amount: float, known: number)
+.decl cooldown(a: number, policy: symbol, seconds: float, known: number, tags: number)
+.decl damage(a: number, amount: float, known: number)
+.decl cast_time(a: number, seconds: float)
+.decl setting(name: symbol, value: float)            // fight_seconds, global_cooldown, outlier_factor
+.decl rotation()                                     // the rotation's program solved
+
+// An issue, in the order the audit lists them: by ability, then tags (each required tag's blocked matches, then
+// whether it is granted), costs, the cooldown, the damage. The outliers come after them all.
+.decl issue(a: number, section: number, k: number, sub: number, j: number, kind: symbol)
+.decl usable(a: number)
+.decl alone(a: number, dps: float)
+.decl median(v: float)
+.decl outlier(a: number, dps: float)
+.output issue, usable, median, outlier
+
+.decl tag(t: symbol)
+.decl matches(owned: symbol, wanted: symbol)
+tag(t) :- required_at(_, _, t).
+tag(t) :- blocked_at(_, _, t).
+tag(t) :- owned(_, t).
+tag(t) :- granted(t).
+matches(o, w) :- tag(o), tag(w), @lower(o) = @lower(w).
+matches(o, w) :- tag(o), tag(w), strlen(o) > strlen(w), substr(@lower(o), 0, strlen(w) + 1) = cat(@lower(w), ".").
+
+.decl provided(a: number, k: number)
+issue(a, 0, k, 0, j, "never_activatable") :- required_at(a, k, r), blocked_at(a, j, b), matches(r, b).
+provided(a, k) :- required_at(a, k, r), granted(t), matches(t, r).
+provided(a, k) :- required_at(a, k, r), owned(b, t), b != a, matches(t, r).
+issue(a, 0, k, 1, 0, "required_never_granted") :- required_at(a, k, _), !provided(a, k).
+
+.decl known_attribute(x: symbol)
+known_attribute(x) :- cost_at(_, _, x, _, _), attribute(y), @lower(x) = @lower(y).
+issue(a, 1, k, 0, 0, "cost_unknown_attribute") :- cost_at(a, k, x, _, _), !known_attribute(x).
+issue(a, 1, k, 0, 0, "cost_gains") :- cost_at(a, k, x, amount, 1), known_attribute(x), amount < 0.0.
+
+.decl policy(a: number, p: symbol)
+policy(a, @lower(p)) :- cooldown(a, p, _, _, _), p != "".
+issue(a, 2, 0, 0, 0, "cooldown_instant") :- policy(a, "instant").
+issue(a, 2, 0, 0, 0, "cooldown_infinite") :- policy(a, "infinite").
+issue(a, 2, 0, 0, 0, "cooldown_no_tags") :- policy(a, p), p != "instant", p != "infinite", cooldown(a, _, _, _, 0).
+issue(a, 2, 0, 0, 0, "cooldown_unknown") :- policy(a, p), p != "instant", p != "infinite", cooldown(a, _, _, 0, 1).
+issue(a, 3, 0, 0, 0, "damage_unknown") :- damage(a, _, 0).
+
+.decl broken(a: number)
+broken(a) :- issue(a, 0, _, _, _, "never_activatable").
+broken(a) :- issue(a, 0, _, _, _, "required_never_granted").
+usable(a) :- ability(a), !broken(a), damage(a, d, _), d > 0.0.
+
+// The seconds between activations its cooldown enforces (0: none, or one that grants no tag to block with), and the
+// time an activation occupies: its cast time, else the global cooldown.
+.decl period(a: number, seconds: float)
+period(a, max(f, 0.001)) :- policy(a, "infinite"), cooldown(a, _, _, _, 1), setting("fight_seconds", f).
+period(a, max(s, 0.0)) :- policy(a, "duration"), cooldown(a, _, s, 1, 1).
+.decl has_period(a: number)
+has_period(a) :- period(a, _).
+.decl busy(a: number, seconds: float)
+busy(a, max(c, 0.001)) :- usable(a), cast_time(a, c), c > 0.0.
+busy(a, max(g, 0.001)) :- usable(a), cast_time(a, c), c <= 0.0, setting("global_cooldown", g).
+
+// Each usable ability alone, as fast as its cooldown and cast time allow, against the kit's median of them (the value
+// at index n / 2 once sorted).
+alone(a, d / max(b, p)) :- rotation(), busy(a, b), damage(a, d, _), period(a, p).
+alone(a, d / b) :- rotation(), busy(a, b), damage(a, d, _), !has_period(a).
+.decl alone_count(n: number)
+alone_count(n) :- n = count : { alone(_, _) }, n > 0.
+median(v) :- alone_count(n), alone(_, v), below = count : { alone(_, d), d < v }, upto = count : { alone(_, d), d <= v },
+             below <= n / 2, n / 2 < upto.
+outlier(a, d) :- alone_count(n), n >= 3, median(m), m > 0.0, setting("outlier_factor", f),
+                                    alone(a, d), d > f * m.

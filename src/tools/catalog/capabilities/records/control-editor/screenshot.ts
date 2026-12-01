@@ -30,7 +30,13 @@ const SCREENSHOT_PROPS = {
   mode: {
     type: 'string',
     enum: ['editor_viewport', 'game_viewport', 'full_editor_window'],
-    description: 'Screenshot source: editor_viewport (default, the level viewport), game_viewport (the running game frame WITHOUT any UMG widgets) or full_editor_window (the editor window as displayed: the only mode that shows game UI and asset editors). While Play In Editor runs with the player ejected (control_editor play control=eject), the game is drawn by the editor viewport, so editor_viewport and game_viewport are then the same picture: the ejected view.'
+    description: 'Screenshot source: editor_viewport (default, the level viewport), game_viewport (the running game frame; its UMG widgets only with includeUI) or full_editor_window (the editor window as displayed, editor panels included: the mode for asset editors). While Play In Editor runs with the player ejected (control_editor play control=eject), the game is drawn by the editor viewport, so editor_viewport and game_viewport are then the same picture: the ejected view.'
+  },
+  // The player's picture with its HUD had no capture: game_viewport dropped every UMG widget and full_editor_window
+  // framed it in editor panels.
+  includeUI: {
+    type: 'boolean',
+    description: 'game_viewport while the player plays: the play viewport as the player sees it, the UMG widgets added to the viewport (HUD, menus) composited over the scene, and nothing of the editor around it; read from the window the play viewport is drawn in, at that viewport\'s size (resolution scales it). CAPTURE_FAILED when the play viewport is not on screen. Default false: the scene render target alone.'
   },
   // An asset editor (Widget Blueprint designer, material graph) is its own
   // window, so full_editor_window on the main frame alone could never show it.
@@ -53,7 +59,7 @@ const SCREENSHOT_PROPS = {
   // material (black foliage, grey ground) and nothing in it says so.
   waitForShaders: {
     type: 'boolean',
-    description: 'true: when shaders are still compiling (after a scalability or material change), wait for the queue to drain before capturing, polling without blocking the game thread, for at most 25 seconds; shaderWait in the reply says how long it waited and how many jobs were left. Default false: capture now and report shadersCompiling.'
+    description: 'true: when shaders are still compiling (after a scalability or material change) or textures and meshes are still building (a level just loaded, an asset just changed), wait for both to finish before capturing, polling without blocking the game thread, for at most 25 seconds; shaderWait in the reply says how long it waited and how many jobs were left. Default false: capture now and report shadersCompiling.'
   },
   includeMetadata: P.includeMetadata,
   metadata: P.metadata,
@@ -69,7 +75,7 @@ const SCREENSHOT_PROPS = {
 
 const SCREENSHOT_OUTPUT = {
   shadersCompiling: { type: 'number', description: 'Shader compile jobs still outstanding when the picture was taken. Above 0, the surfaces they cover are drawn with the engine default material (black foliage, grey ground) and a warning says so; pass waitForShaders to capture after they finish.' },
-  shaderWait: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'With waitForShaders while shaders compiled: waitedSeconds, jobsLeft (still outstanding when the wait ended) and timedOut (true when jobs were left after the 25 second cap).' },
+  shaderWait: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'With waitForShaders while shaders compiled or textures and meshes built: waitedSeconds, jobsLeft (shader jobs still outstanding when the wait ended), assetsLeft (asset builds still running) and timedOut (true when either was left after the 25 second cap).' },
   imageBase64: { type: 'string', description: 'Base64-encoded PNG image data.' },
   mimeType: { type: 'string', description: 'Image MIME type.' },
   width: { type: 'number', description: 'Width in pixels of the PNG actually returned.' },

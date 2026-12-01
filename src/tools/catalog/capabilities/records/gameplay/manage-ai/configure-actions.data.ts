@@ -1,5 +1,5 @@
 /**
- * manage_ai records, shard 2 of 4: assign / break / clear / configure / connect.
+ * manage_ai records, shard 2 of 5: assign / break / clear / configure / connect.
  *
  * Exact per-action properties only. The `configure_nav_*` and
  * `configure_smart_link_behavior` records carry no required field beyond

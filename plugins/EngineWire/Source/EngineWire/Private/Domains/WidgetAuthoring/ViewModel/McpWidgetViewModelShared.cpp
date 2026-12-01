@@ -217,7 +217,8 @@ int32 FindViewModel(UObject* View, const FString& Name)
 
 bool Notifies(const UClass* Class)
 {
-	const UClass* Interface = FindObject<UClass>(nullptr, TEXT("/Script/FieldNotification.NotifyFieldValueChanged"));
+	// The role, not a fixed path: the interface is in UMG on 5.1 and 5.2 and in FieldNotification from 5.3.
+	const UClass* Interface = Cast<UClass>(McpEngineRoles::TypeOf(TEXT("FieldNotify.Interface")));
 	return Class && Interface && Class->ImplementsInterface(Interface);
 }
 

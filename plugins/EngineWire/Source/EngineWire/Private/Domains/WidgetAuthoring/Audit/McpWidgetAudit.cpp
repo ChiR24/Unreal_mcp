@@ -10,6 +10,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/McpScreenshotResample.h"
 #include "ImageUtils.h"
+#include "Misc/App.h"
 #include "Misc/Base64.h"
 #include "WidgetBlueprint.h"
 
@@ -128,6 +129,12 @@ bool HandleWidgetAuthoringAudit(UEngineWireSubsystem& Subsystem, const FString& 
                                       WidgetBP ? TEXT("INVALID_ARGUMENT") : TEXT("NOT_FOUND"));
         return true;
     }
+    // The checks read the drawn pixels, which an editor started with -nullrhi never draws.
+    if (!FApp::CanEverRender())
+    {
+        Subsystem.SendAutomationError(Socket, RequestId, TEXT("This editor does not render (-nullrhi): audit_widget judges the drawn widget. Run it in an editor that renders."), TEXT("NO_RENDERER"));
+        return true;
+    }
     McpWidgetAudit::FOptions Options;
     Options.SafeZone = FMath::Clamp(GetJsonNumberField(Payload, TEXT("safeZone"), 0.9), 0.5, 1.0);
     Options.MinTarget = GetJsonBoolField(Payload, TEXT("touch"), false) ? 44.0 : 0.0;
@@ -136,6 +143,7 @@ bool HandleWidgetAuthoringAudit(UEngineWireSubsystem& Subsystem, const FString& 
     TArray<McpWidgetAudit::FFinding> FirstFindings;
     TArray<FString> Hidden; // at the first size
     int32 Checked = 0;
+    bool bFocusModelled = true; // false when a custom navigation rule leaves focus unmodelled
     for (const FIntPoint& Size : Sizes)
     {
         TArray<McpWidgetAudit::FItem> Items;
@@ -147,8 +155,12 @@ bool HandleWidgetAuthoringAudit(UEngineWireSubsystem& Subsystem, const FString& 
             return true;
         }
         TArray<McpWidgetAudit::FFinding> Findings;
-        McpWidgetAudit::CheckLayout(Items, Size, Options, Findings);
-        McpWidgetAudit::CheckContrast(Items, Pixels, Size, Findings);
+        if (!McpWidgetAudit::CheckScreen(Items, Pixels, Size, Options, Findings, &Error))
+        {
+            Subsystem.SendAutomationError(Socket, RequestId, Error, TEXT("INTERNAL_ERROR"));
+            return true;
+        }
+        bFocusModelled &= McpWidgetAudit::CheckFocus(Items, Size, Findings);
         const FString Label = FString::Printf(TEXT("%dx%d"), Size.X, Size.Y);
         for (const McpWidgetAudit::FFinding& Finding : Findings)
         {
@@ -177,6 +189,19 @@ bool HandleWidgetAuthoringAudit(UEngineWireSubsystem& Subsystem, const FString& 
     {
         return true;
     }
+    // The viewmodel bindings belong to the asset, not to a screen size.
+    TArray<McpWidgetAudit::FFinding> Bound;
+    FString RuleError;
+    const bool bHasView = McpWidgetAudit::CheckViewModels(*WidgetBP, Bound, &RuleError);
+    if (!RuleError.IsEmpty())
+    {
+        Subsystem.SendAutomationError(Socket, RequestId, RuleError, TEXT("INTERNAL_ERROR"));
+        return true;
+    }
+    for (const McpWidgetAudit::FFinding& Finding : Bound)
+    {
+        Rows.Add({Finding, {}});
+    }
     Rows.StableSort([](const FAuditRow& L, const FAuditRow& R) { return L.Finding.Severity > R.Finding.Severity; });
     TMap<FString, int32> Counts;
     TArray<TSharedPtr<FJsonValue>> RowsJson;
@@ -199,6 +224,8 @@ bool HandleWidgetAuthoringAudit(UEngineWireSubsystem& Subsystem, const FString& 
     ResultJson->SetArrayField(TEXT("findings"), RowsJson);
     ResultJson->SetObjectField(TEXT("counts"), CountsJson);
     ResultJson->SetNumberField(TEXT("widgetsChecked"), Checked);
+    ResultJson->SetStringField(TEXT("viewModels"), bHasView ? TEXT("checked") : TEXT("no viewmodel view"));
+    ResultJson->SetStringField(TEXT("focusNavigation"), bFocusModelled ? TEXT("checked") : TEXT("custom rules: not checked"));
     // A hidden part was skipped without a word, so a menu whose panels show only at runtime read "no findings".
     if (Hidden.Num() > 0)
     {

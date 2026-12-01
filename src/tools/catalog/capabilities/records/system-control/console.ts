@@ -111,7 +111,7 @@ export const CONSOLE_RECORDS: readonly CapabilityRecordSource[] = [
     domain: 'console',
     family: 'console',
     topics: ['console variable', 'cvar', 'set console variable', 'engine setting', 'rendering setting'],
-    summary: 'Set a console variable value, derived from name/cvar/key/command plus value.',
+    summary: 'Set a console variable value, derived from name/cvar/key/command plus value. A read-only variable (one read at startup, such as r.AllowStaticLighting) is refused with CVAR_READ_ONLY: set its project setting and restart the editor instead. Refused with CVAR_NOT_FOUND when this engine has no console variable of that name (versions add and drop some).',
     whenToUse: ['A single CVar must be set to a value.'],
     whenNotToUse: ['The target is a scalability group (use set_quality) or a full command (use execute_command).'],
     inputProps: {

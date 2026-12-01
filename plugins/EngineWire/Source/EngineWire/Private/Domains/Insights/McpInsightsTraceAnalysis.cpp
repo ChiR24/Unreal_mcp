@@ -1,6 +1,7 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 
 #include "Domains/Insights/McpInsightsRequests.h"
+#include "Domains/Insights/Triage/McpTriage.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsResponses.h"
 
 #include "Dom/JsonObject.h"
@@ -37,8 +38,14 @@ bool HandleAnalyzeTrace(
     TSharedPtr<FJsonObject> Result =
         McpHandlerUtils::CreateResultObject();
     Result->SetStringField(TEXT("status"), TEXT("analyzed"));
-    Result->SetStringField(TEXT("analysisScope"),
-        TEXT("local_file_metadata"));
+    // The trace's frames and game thread timers (McpTriage); the file's metadata alone when TraceServices cannot read it.
+    FString AnalysisError;
+    const bool bAnalyzed = McpTriage::AnalyzeTrace(Path, Payload, Result, AnalysisError);
+    Result->SetStringField(TEXT("analysisScope"), bAnalyzed ? TEXT("trace_analysis") : TEXT("local_file_metadata"));
+    if (!bAnalyzed)
+    {
+        Result->SetStringField(TEXT("analysisError"), AnalysisError);
+    }
     Result->SetStringField(TEXT("path"), Path);
     Result->SetBoolField(TEXT("exists"), Stat.bIsValid);
     Result->SetNumberField(TEXT("sizeBytes"), static_cast<double>(Stat.FileSize));
@@ -46,7 +53,7 @@ bool HandleAnalyzeTrace(
         Stat.ModificationTime.ToString(TEXT("%Y-%m-%dT%H:%M:%SZ")));
 
     Bridge->SendAutomationResponse(RequestingSocket, RequestId, true,
-        TEXT("Trace file metadata analyzed."), Result);
+        bAnalyzed ? TEXT("Trace analyzed: game frames, hitches and game thread timers.") : TEXT("Trace file metadata read; the trace itself could not be analysed."), Result);
     return true;
 }
 }

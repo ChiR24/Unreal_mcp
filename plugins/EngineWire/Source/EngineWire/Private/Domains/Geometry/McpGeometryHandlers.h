@@ -7,6 +7,7 @@
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "EngineWireSubsystem.h"
 #include "Misc/EngineVersionComparison.h"
+#include "McpSpatialCore.h"
 
 
 #include "Components/DynamicMeshComponent.h"
@@ -121,6 +122,9 @@ bool ReadTriangleSelection(UEngineWireSubsystem* Self, const FString& RequestId,
 bool ResolveRegionTriangles(UDynamicMesh* Mesh, const TSharedPtr<FJsonObject>& Region, TArray<int32>& OutTriangles, FString& OutError, FString& OutCode);
 // What a face operator will touch, for its reply: the selected triangles, else every triangle of the mesh.
 int32 SelectedTriangleCount(UDynamicMesh* Mesh, const FGeometryScriptMeshSelection& Selection, bool bHasSelection);
+// Whether the selected triangles (else the whole mesh) have an edge on their outline: an open edge, or one shared
+// with a triangle left out. A closed selection has no outline for an inset or outset to work from.
+bool SelectionHasBoundary(UDynamicMesh* Mesh, const FGeometryScriptMeshSelection& Selection, bool bHasSelection);
 // append_polygons input once validated: the new points, each face's corner indices, the optional per-face polygroup
 // and material ids (empty when not given), and the triangles the faces came to with the face each one belongs to.
 struct FAppendPolygonsInput
@@ -239,7 +243,7 @@ FVector AxisVectorFromPayload(const TSharedPtr<FJsonObject>& Payload, const FVec
 int32 AxisIndexFromPayload(const TSharedPtr<FJsonObject>& Payload, int32 Default = 2);
 // Scales a mesh about the origin (per-vertex fallback before UE 5.4).
 void ScaleMesh(UDynamicMesh* Mesh, const FVector& Scale);
-bool HandleBooleanOperation(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket, EGeometryScriptBooleanOperation BoolOp, const FString& OpName);
+bool HandleBooleanOperation(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket, McpSpatial::EBoolOp BoolOp, const FString& OpName);
 bool HandleInsetOutset(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket, bool bInset);
 bool HandleCreateBox(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
 bool HandleCreateSphere(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
@@ -299,6 +303,10 @@ bool HandleDisplaceByTexture(UEngineWireSubsystem* Self, const FString& RequestI
 bool HandleTransformUVs(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
 bool HandleBooleanTrim(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
 bool HandleSelfUnion(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
+bool HandleCheckManifold(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
+bool HandleRepairManifold(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
+bool HandleMeshBoolean(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
+bool HandleWindingNumber(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
 bool HandleBridge(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
 bool HandleSegmentedSweep(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
 bool HandleSweep(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);

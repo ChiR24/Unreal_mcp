@@ -67,7 +67,7 @@ export const WIDGET_LIFECYCLE_RECORDS: readonly CapabilityRecordSource[] = [
     topics: ['preview widget', 'render widget', 'see widget', 'widget screenshot', 'widget image', 'preview ui'],
     summary: 'Look at a Widget Blueprint without running the game: it is drawn offscreen for a screen size and returned as a PNG image, as the game creates it: Construct graphs do not run, so texts are the designer defaults, and widgets set Collapsed or Hidden stay hidden.',
     whenToUse: ['A Widget Blueprint must be seen after an edit (layout, colours, fonts) without running PIE.'],
-    whenNotToUse: ['What the running game shows is needed, runtime texts included (play, then control_editor screenshot mode full_editor_window).'],
+    whenNotToUse: ['What the running game shows is needed, runtime texts included (play, then control_editor screenshot mode game_viewport with includeUI).'],
     inputProps: {
       widgetPath: P.widgetPath,
       resolution: { type: 'string', description: 'Screen size the widget is drawn for, "WxH" (default "1280x720"); the project DPI scaling for that size applies, as in the game.' },
@@ -87,7 +87,7 @@ export const WIDGET_LIFECYCLE_RECORDS: readonly CapabilityRecordSource[] = [
       sizeBytes: { type: 'number', description: 'PNG size in bytes.' },
       editorOpened: { type: 'boolean', description: 'Whether the Widget Blueprint editor was opened (openEditor).' },
       shadersCompiling: { type: 'number', description: 'Shader compile jobs still outstanding when the widget was drawn. Above 0, images and borders that use a material may be drawn blank and a warning says so; pass waitForShaders to draw after they finish.' },
-      shaderWait: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'With waitForShaders while shaders compiled: waitedSeconds, jobsLeft (still outstanding when the wait ended) and timedOut (true when jobs were left after the 25 second cap).' },
+      shaderWait: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'With waitForShaders while shaders compiled or textures and meshes built: waitedSeconds, jobsLeft (shader jobs still outstanding when the wait ended), assetsLeft (asset builds still running) and timedOut (true when either was left after the 25 second cap).' },
     },
     outputRequired: ['widgetPath'],
     // Read, and its own record: the widget and render target are transient, and
@@ -106,7 +106,7 @@ export const WIDGET_LIFECYCLE_RECORDS: readonly CapabilityRecordSource[] = [
     family: FAMILY,
     domain: DOMAIN,
     topics: ['audit widget', 'check ui layout', 'ui review', 'text cut off', 'overlapping buttons', 'buttons overlap', 'text contrast', 'readable text', 'safe zone', 'ui accessibility', 'hud layout', 'menu layout', 'ui problems'],
-    summary: 'Check a Widget Blueprint the way a UI reviewer would, at several screen sizes: it is laid out offscreen as the game creates it (as preview_widget draws it) at each of resolutions, and every visible widget is judged, those inside a nested User Widget too. Findings: off_screen (part or all of a widget past the screen edge), clipped_text (a text needing more room than its box gives, without wrapping), overlap (buttons on buttons, text on text, text across a button it is not part of; images are backdrops and not judged), unsafe (text or a button inside the margin outside the title-safe area, safeZone), small_target (with touch: a button, check box, slider or text box under 44 Slate units on its short side), low_contrast (the WCAG 2.x ratio of a text\'s colour to what is drawn behind it, under 4.5:1, or 3:1 for text of 18 pt or 14 pt bold; where nothing is drawn behind it, the preview\'s dark backdrop stands in for the game), misaligned (two neighbouring widgets whose edges miss each other by 1-4 px, unless another edge or the centre of that direction lines them up exactly). Each finding names its widget (and the other one), the sizes it shows at, its rect at the first of them and what is wrong; the most severe come first, 100 at most. Reads only.',
+    summary: 'Check a Widget Blueprint the way a UI reviewer would, at several screen sizes: it is laid out offscreen as the game creates it (as preview_widget draws it) at each of resolutions, and every visible widget is judged, those inside a nested User Widget too. Findings: off_screen (part or all of a widget past the screen edge), clipped_text (a text needing more room than its box gives, without wrapping), overlap (buttons on buttons, text on text, text across a button it is not part of; images are backdrops and not judged), unsafe (text or a button inside the margin outside the title-safe area, safeZone), small_target (with touch: a button, check box, slider or text box under 44 Slate units on its short side), low_contrast (the WCAG 2.x ratio of a text\'s colour to what is drawn behind it, under 4.5:1, or 3:1 for text of 18 pt or 14 pt bold; where nothing is drawn behind it, the preview\'s dark backdrop stands in for the game), misaligned (two neighbouring widgets whose edges miss each other by 1-4 px, unless another edge or the centre of that direction lines them up exactly), unreachable_focus (a focusable widget gamepad or arrow-key navigation never reaches from the first focusable one, navigation followed as Slate runs it: each widget\'s rule for the direction or its nearest ancestor\'s, Explicit, Wrap, Stop or Escape, then the nearest focusable widget ahead in its band) and focus_trap (focus can enter a widget it can never leave; a Custom rule leaves focus unchecked: focusNavigation says so). The Blueprint\'s viewmodel bindings are checked once, not per size: mvvm_broken_path (a binding path that no longer resolves), mvvm_type_mismatch (source and destination types that do not convert), mvvm_not_notifying (a one-way binding from a property that never broadcasts a change, so it never updates), mvvm_disabled_binding and mvvm_unused_viewmodel. Each finding names its widget (and the other one), the sizes it shows at, its rect at the first of them and what is wrong; the most severe come first, 100 at most. Reads only.',
     whenToUse: ['After building or changing a menu or HUD: is anything cut off, on top of something else, off the screen at another size, hard to read or out of line?'],
     whenNotToUse: ['Only the picture is wanted (use preview_widget).', 'The running game\'s screen, runtime texts included, must be judged (play, then inspect analyze_view).'],
     inputProps: {
@@ -121,7 +121,7 @@ export const WIDGET_LIFECYCLE_RECORDS: readonly CapabilityRecordSource[] = [
     outputProps: {
       widgetPath: P.widgetPath,
       findings: { type: 'array', description: 'Most severe first, 100 at most.', items: { type: 'object', additionalProperties: false, properties: {
-        kind: { type: 'string', enum: ['off_screen', 'clipped_text', 'overlap', 'unsafe', 'small_target', 'low_contrast', 'misaligned'] },
+        kind: { type: 'string', enum: ['off_screen', 'clipped_text', 'overlap', 'unsafe', 'small_target', 'low_contrast', 'misaligned', 'unreachable_focus', 'focus_trap', 'mvvm_broken_path', 'mvvm_type_mismatch', 'mvvm_not_notifying', 'mvvm_disabled_binding', 'mvvm_unused_viewmodel'] },
         widget: { type: 'string', description: 'The widget, by its name in the tree; one inside a nested User Widget as Outer.Inner.' },
         other: { type: 'string', description: 'overlap and misaligned: the other widget.' },
         resolutions: { type: 'array', items: { type: 'string' }, description: 'The sizes it shows at.' },
@@ -130,12 +130,14 @@ export const WIDGET_LIFECYCLE_RECORDS: readonly CapabilityRecordSource[] = [
       } } },
       counts: { type: 'object', additionalProperties: { type: 'number' }, description: 'Findings per kind.' },
       widgetsChecked: { type: 'number', description: 'Visible widgets laid out at the first size.' },
+      focusNavigation: { type: 'string', description: 'checked, or custom rules: not checked (a Custom navigation rule runs code the audit cannot follow).' },
+      viewModels: { type: 'string', description: 'checked, or no viewmodel view (the Blueprint has no MVVM bindings).' },
       hiddenWidgets: { type: 'array', items: { type: 'string' }, description: 'The top widget of each part not drawn at the first size (hidden, collapsed or fully transparent), at most 20: nothing in it was judged. Show one (set_widget_layout visibility) to audit it.' },
       hiddenCount: { type: 'number', description: 'How many parts were not drawn; present with hiddenWidgets.' },
       imageBase64: { type: 'string', description: 'With image: the first size\'s picture with the findings outlined, PNG, base64.' },
       mimeType: { type: 'string', description: 'image/png.' },
       shadersCompiling: { type: 'number', description: 'Shader compile jobs outstanding when it was drawn: above 0, a material may have drawn blank (contrast then reads wrong); pass waitForShaders.' },
-      shaderWait: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'With waitForShaders while shaders compiled: waitedSeconds, jobsLeft and timedOut.' },
+      shaderWait: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'With waitForShaders while shaders compiled or textures and meshes built: waitedSeconds, jobsLeft, assetsLeft and timedOut.' },
     },
     outputRequired: ['widgetPath'],
     effect: 'read',

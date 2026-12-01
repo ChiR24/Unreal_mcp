@@ -65,7 +65,10 @@ bool UsesSymbol(const TArray<FSExpr>& Forms, const TCHAR* Name)
 UEdGraphNode* FTranspiler::Entry(const FSExpr& Form, UEdGraphNode* Existing)
 {
     Line = Form.Line;
-    UEdGraphNode* Node = Existing ? Existing : Create(TEXT("AddEvent|") + FormName(Form));
+    // An event the menu files outside Add Event (an Enhanced Input action's) is named by its own menu id.
+    const FString Name = FormName(Form);
+    const bool bOwnId = Name.Contains(TEXT("|")) && !FindMenuEntry(Menu, TEXT("AddEvent|") + Name, false) && FindMenuEntry(Menu, Name, false);
+    UEdGraphNode* Node = Existing ? Existing : Create(bOwnId ? Name : TEXT("AddEvent|") + Name);
     // An event the Blueprint has on another page comes back from its spawner instead of a new one.
     if (Node && Node->GetGraph() != Graph)
     {

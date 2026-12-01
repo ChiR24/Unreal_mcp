@@ -46,15 +46,14 @@ static void DescribeWidgetAnimation(UWidgetAnimation* Anim, const TSharedPtr<FJs
     Out->SetNumberField(TEXT("trackCount"), TrackCount);
 }
 
+namespace
+{
 // A widget animation binds possessables only; one with no possessable is named by its id.
-static FString PossessableName(UMovieScene& Scene, const FGuid& Guid)
+FString PossessableName(UMovieScene& Scene, const FGuid& Guid)
 {
     const FMovieScenePossessable* Possessable = Scene.FindPossessable(Guid);
     return Possessable ? Possessable->GetName() : Guid.ToString();
 }
-
-namespace
-{
 constexpr int32 McpMaxKeysPerChannel = 100;
 
 // Channel names as add_animation_keyframe takes them: a transform's translation, angle, scale and shear, a colour's

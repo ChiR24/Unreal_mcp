@@ -57,4 +57,10 @@ bool HandleGetInputInfo(
     const FString& RequestId,
     const TSharedPtr<FJsonObject>& Payload,
     TSharedPtr<FMcpBridgeWebSocket> RequestingSocket);
+// audit_input (Audit/McpInputAuditHandler.cpp): the key-conflict sweep over the mapping contexts under path.
+bool HandleAuditInput(
+    UEngineWireSubsystem& Bridge,
+    const FString& RequestId,
+    const TSharedPtr<FJsonObject>& Payload,
+    TSharedPtr<FMcpBridgeWebSocket> RequestingSocket);
 }

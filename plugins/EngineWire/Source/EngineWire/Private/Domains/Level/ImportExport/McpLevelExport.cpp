@@ -7,8 +7,6 @@
 
 #include "Safety/McpSafeOperationsLevelSave.h"
 
-using McpSafeOperations::McpSafeLevelSave;
-
 namespace McpLevelHandlers {
 bool HandleExportLevelAction(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket) {
     FString LevelPath = GetJsonStringField(Payload, TEXT("levelPath"));
@@ -120,7 +118,7 @@ bool HandleExportLevelAction(UEngineWireSubsystem& Subsystem, const FString& Req
     // FEditorFileUtils::SaveLevel duplicates a level saved before into the copy and leaves it open, but renames one never
     // saved to the copy, so the editor is left on it, as after save_as (SaveWorld, 5.0 to 5.8).
     const bool bWasSaved = !McpSafeOperations::McpIsUnsavedLevelPath(WorldToExport->GetOutermost()->GetName());
-    if (!McpSafeLevelSave(WorldToExport->PersistentLevel, SafeExportPath)) {
+    if (!McpSafeOperations::McpSafeLevelSave(WorldToExport->PersistentLevel, SafeExportPath)) {
       Subsystem.SendAutomationError(RequestingSocket, RequestId,
                              FString::Printf(TEXT("Failed to export the level to %s; the Output Log says why"), *SafeExportPath),
                              TEXT("EXPORT_FAILED"));

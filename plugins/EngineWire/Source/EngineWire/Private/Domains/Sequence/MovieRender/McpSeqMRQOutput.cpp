@@ -228,6 +228,10 @@ UMoviePipelineOutputSetting *ApplyOutputSettings(
     Snapshot.Restore(Output);
     return nullptr;
   }
+  if (!ApplyOutputFormat(Config, Output, Payload, OutMessage, OutCode)) {
+    Snapshot.Restore(Output);
+    return nullptr;
+  }
   // A .wav of what the world played during the render, beside the frames.
   bool bAudio = false;
   if (Payload->TryGetBoolField(TEXT("audioOutput"), bAudio)) {

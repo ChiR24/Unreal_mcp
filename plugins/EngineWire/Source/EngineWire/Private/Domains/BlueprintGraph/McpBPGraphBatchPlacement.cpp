@@ -202,12 +202,16 @@ FMcpCapturedResponse RunPlacedStep(const FActionContext& Parent, FBatchState& St
     {
         State.AutoPlacedGuids.Add(CreatedGuid);
     }
-    if (Moves > 0 && !bAuto && Reply.bSuccess && Reply.Result.IsValid())
+    // The create handler itself moves a node off a taken spot now, so the step succeeds where it landed: read that.
+    double PlacedX = RequestedX;
+    double PlacedY = RequestedY;
+    const TSharedPtr<FJsonObject> Placed = Reply.bSuccess && Reply.Result.IsValid() ? Reply.Result : Payload;
+    Placed->TryGetNumberField(TEXT("posX"), PlacedX);
+    Placed->TryGetNumberField(TEXT("posY"), PlacedY);
+    if (bCreates && !bAuto && Reply.bSuccess && Reply.Result.IsValid() &&
+        (Moves > 0 || !FMath::IsNearlyEqual(PlacedX, RequestedX) || !FMath::IsNearlyEqual(PlacedY, RequestedY)))
     {
-        double PlacedX = RequestedX;
-        double PlacedY = RequestedY;
-        Payload->TryGetNumberField(TEXT("posX"), PlacedX);
-        Payload->TryGetNumberField(TEXT("posY"), PlacedY);
+        Overlapped = Overlapped.IsEmpty() ? FString(TEXT("an existing node")) : Overlapped;
         FString Warning = FString::Printf(
             TEXT("Requested position (%d, %d) overlaps %s; the node was placed at (%d, %d) instead."),
             FMath::RoundToInt32(RequestedX), FMath::RoundToInt32(RequestedY), *Overlapped,

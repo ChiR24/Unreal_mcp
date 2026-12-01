@@ -103,6 +103,9 @@ bool ApplyPlan(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSh
                                    FirstError.IsEmpty() ? TEXT("no compiler message") : *FirstError);
         return false;
     }
+    OutCode = TEXT("BEHAVIOUR_STEP_NEVER_RUNS");
+    OutError = Detail::NeverRuns(Blueprint, Before);
+    if (!OutError.IsEmpty()) return false;
     Report->SetBoolField(TEXT("preExistingErrors"), !bCompiled);
     TMap<FGuid, FString> SharedTags = Wiring.SharedTags;
     const TSharedPtr<FJsonObject>* NodeIds = nullptr;

@@ -8,7 +8,7 @@
 
 #include "Modules/ModuleManager.h"
 
-#if ENGINE_MINOR_VERSION >= 3
+#if MCP_HAS_STATE_TREE_ENGINE_SUPPORT
 #define MCP_HAS_STATE_TREE 1
 #if __has_include("StateTree.h")
 #include "StateTree.h"

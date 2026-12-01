@@ -108,6 +108,9 @@ public:
     /** McpScriptCall.cpp: the reply of the step the run waited on (none, bCaptured false, when the deadline came first),
      *  taken as a step answering at once is; false when the run ends there. Run goes on from the first form. */
     bool Resume(const FMcpCapturedResponse& Reply);
+    /** McpScriptCall.cpp: the end of a wait for an engine frame to draw a look in (bCame false when the deadline came
+     *  first); false when the run ends there. Run goes on from the first form. */
+    bool ResumeFrame(bool bCame);
     double Deadline() const { return Limits.DeadlineSeconds; }
 
     TArray<FStep> Steps;
@@ -116,6 +119,7 @@ public:
     FString Error;
     FString ErrorCode;
     FString Waiting;        // while the run waits: the captured id of the step that answers later
+    bool bWaitingFrame = false; // what it waits for is an engine frame that captured the sky a look is lit by
     bool bDeferred = false; // that step still ran at the deadline: what it does is past any rollback
     bool bOutside = false;  // a step answered later outside any request's brackets: undo may not reach what it made
 
@@ -139,8 +143,11 @@ private:
     bool Remember(const TSharedPtr<FJsonValue>& Out); // a new outcome; true
 
     bool Fail(int32 Line, const FString& Code, const FString& Message);
+    int32 FrameLine = 0;
+    bool AwaitFrame(int32 Line); // false: the run waits for the next engine frame (McpLook::LookFrameReady)
     bool Stmts(const TArray<McpGraphCode::FSExpr>& Body, int32 From, FNames Names);
     bool Stmt(const McpGraphCode::FSExpr& Form, FNames& Names);
+    bool Expect(const McpGraphCode::FSExpr& Form, FNames& Names); // McpScriptExpect.cpp
     bool Eval(const McpGraphCode::FSExpr& Expr, const FNames& Names, TSharedPtr<FJsonValue>& Out);
     // McpScriptCall.cpp: one capability call, its :param value pairs evaluated, validated, authorized and run in-process.
     bool Pairs(const McpGraphCode::FSExpr& Form, const FNames& Names, TSharedPtr<FJsonObject>& Out);
@@ -148,6 +155,28 @@ private:
     bool Dispatch(int32 Line, const FMcpGatewayExecutePlan& Plan, const FString& StepId, TSharedPtr<FJsonValue>& Out);
     bool Settle(const FMcpCapturedResponse& Reply, int32 NewErrors, const TArray<FString>& Logged,
                 const TSharedPtr<FJsonObject>& OutputSchema, TSharedPtr<FJsonValue>& Out);
+};
+
+// A trial run (save_recipe's tests, McpRecipes.cpp): the script runs as run_script runs it, then Expect is judged on the
+// editor it left, and then everything is taken back whatever the outcome: the restore point rolls back and the assets
+// the script's own steps created are deleted. No reply is sent; OnEnd hears the outcome.
+struct FTrialOutcome
+{
+    bool bRan = false;                            // the script ran to its end, every step and (expect ...) holding
+    bool bPassed = false;                         // it ran and every assertion of Expect is ok
+    FString Error;                                // the step or expectation that stopped it, by line
+    FString ErrorCode;
+    TArray<FString> Steps;                        // as run_script's reply: one line per call
+    TArray<TSharedPtr<FJsonValue>> Verdicts;      // each of Expect: {assertion, verdict, actual, nextCall?}
+    bool bRestored = false;                       // the editor is as before the trial: undone, and its assets deleted
+    FString Rollback;                             // what undoing it did
+    TArray<FString> AssetsLeft;                   // assets the trial created that could not be deleted
+};
+
+struct FTrial
+{
+    TArray<FString> Expect;                       // execute's expect language, judged after the script's last form
+    TFunction<void(const FTrialOutcome&)> OnEnd;
 };
 
 // A run from its first pass to its reply; kept between ticks while it waits on a step (McpScriptAwait.cpp).
@@ -163,12 +192,17 @@ struct FScriptRun
     TSharedPtr<FMcpBridgeWebSocket> Socket;
     FString Label;                 // the call as the change journal names it, in a later bracket too
     TFunction<void(bool)> OnDone;  // told at the end whether the script ran to its end (run_recipe)
+    TSharedPtr<FTrial> Trial;      // a trial run: judged, always taken back, and no reply (save_recipe's tests)
+    double LogSince = 0.0;         // the log clock when the run began: what an expectation's logged reads over
 };
 
 // McpScriptHandler.cpp. OnDone (run_recipe): told, once the script has ended (now, or on a later tick after a step that
 // answers later), whether it ran to its end, every step and expectation holding.
+// Trial: a trial run instead (FTrial). A refusal before anything runs (no principal, no restore point) is still the
+// request's reply, and OnEnd is then not called.
 bool HandleRunScript(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
-                     const TSharedPtr<FMcpBridgeWebSocket>& Socket, TFunction<void(bool)> OnDone = nullptr);
+                     const TSharedPtr<FMcpBridgeWebSocket>& Socket, TFunction<void(bool)> OnDone = nullptr,
+                     TSharedPtr<FTrial> Trial = nullptr);
 /** One pass of the run, inside the request's brackets: it ends the run (Finish), or waits on a step (Wait). */
 void Pass(UEngineWireSubsystem& Subsystem, const TSharedRef<FScriptRun>& Run);
 /** The end of the run: the restore point ended or rolled back, the reply, then OnDone. */

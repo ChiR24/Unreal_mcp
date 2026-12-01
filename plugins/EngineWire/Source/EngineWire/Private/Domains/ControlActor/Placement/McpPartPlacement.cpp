@@ -18,9 +18,7 @@ namespace McpPartPlacement
 {
 namespace
 {
-using UE::Geometry::FDynamicMesh3;
-using UE::Geometry::FDynamicMeshAABBTree3;
-using FWindingTree = UE::Geometry::TFastWindingTree<FDynamicMesh3>;
+using FWindingTree = UE::Geometry::TFastWindingTree<UE::Geometry::FDynamicMesh3>;
 
 const FName AcceptedTag(TEXT("mcp.placement.ok"));
 // mcp.placement.ok:<part> accepts one embed only (a neck in its collar, a hand round a handle), so the part is still
@@ -35,8 +33,8 @@ constexpr int32 MaxSamples = 3000;
 // the open or self-touching meshes a sculpting pass leaves behind.
 struct FPartShape
 {
-    FDynamicMesh3 Mesh;
-    TUniquePtr<FDynamicMeshAABBTree3> Tree;
+    UE::Geometry::FDynamicMesh3 Mesh;
+    TUniquePtr<UE::Geometry::FDynamicMeshAABBTree3> Tree;
     TUniquePtr<FWindingTree> Winding;
 };
 
@@ -68,7 +66,7 @@ TSharedPtr<FPartShape> BuildShape(UStaticMesh* Mesh, const FVector& Scale)
         Shape->Mesh.SetVertex(Vid, Shape->Mesh.GetVertex(Vid) * FVector3d(Scale));
     }
     if (Scale.X * Scale.Y * Scale.Z < 0.0) Shape->Mesh.ReverseOrientation();
-    Shape->Tree = MakeUnique<FDynamicMeshAABBTree3>(&Shape->Mesh, true);
+    Shape->Tree = MakeUnique<UE::Geometry::FDynamicMeshAABBTree3>(&Shape->Mesh, true);
     Shape->Winding = MakeUnique<FWindingTree>(Shape->Tree.Get(), true);
     return Shape;
 }

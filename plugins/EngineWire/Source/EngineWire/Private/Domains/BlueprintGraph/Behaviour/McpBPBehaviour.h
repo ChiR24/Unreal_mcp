@@ -71,7 +71,7 @@ struct FSnapshot
  *  Unknown, to learn whether it compiled before the call. A domain that adds SCS
  *  components takes this BEFORE its edits and passes it to Author, so one rollback
  *  also removes those components. */
-FSnapshot TakeSnapshot(UBlueprint* Blueprint);
+ENGINEWIRE_API FSnapshot TakeSnapshot(UBlueprint* Blueprint);
 
 /** Puts a Blueprint back after a build_graph batch failed (Before taken before step 0), and saves it when its package
  *  was clean before, so the disk matches too. Results holds a row per step up to the failed one, which it cuts to that
@@ -100,21 +100,21 @@ TSharedPtr<FJsonObject> ParseRecipe(const FString& RecipeJson, const TMap<FStrin
 
 /** ParseRecipe on this plugin's Resources/Recipes/<Domain>/<Name>.json (file text cached
  *  for the editor session). Domain and Name are letters, digits and underscores. */
-TSharedPtr<FJsonObject> LoadRecipe(const FString& Domain, const FString& Name,
+ENGINEWIRE_API TSharedPtr<FJsonObject> LoadRecipe(const FString& Domain, const FString& Name,
                                    const TMap<FString, TSharedPtr<FJsonValue>>& Values, FString& OutError);
 
 /** Builds Recipe into the Blueprint at BlueprintPath, all or nothing. Refused during PIE.
  *  Game thread only; the caller sends the reply:
  *  SendAutomationResponse(Socket, RequestId, R.bApplied, R.Message, R.Report, R.ErrorCode).
  *  Before: a TakeSnapshot the caller made before its own edits; any failure undoes them too. */
-FAuthorResult Author(UEngineWireSubsystem& Bridge, const FString& RequestId,
+ENGINEWIRE_API FAuthorResult Author(UEngineWireSubsystem& Bridge, const FString& RequestId,
                      const TSharedPtr<FMcpBridgeWebSocket>& Socket, const FString& BlueprintPath,
                      const TSharedPtr<FJsonObject>& Recipe, const FSnapshot* Before = nullptr);
 
 /** LoadRecipe + Author for a handler whose own reply carries the behaviour as one part (a created door that also
  *  opens): on failure it sends the refusal (INVALID_RECIPE, or Author's reply) and returns false; on success it sets
  *  compiled on Result and returns true, and the caller sends its reply. */
-bool AuthorRecipeFile(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FMcpBridgeWebSocket>& Socket,
+ENGINEWIRE_API bool AuthorRecipeFile(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FMcpBridgeWebSocket>& Socket,
                       UBlueprint* Blueprint, const FString& Domain, const FString& Name,
                       const TMap<FString, TSharedPtr<FJsonValue>>& Values, const TSharedPtr<FJsonObject>& Result);
 
@@ -128,7 +128,7 @@ FString ClassVariableType(const UBlueprint* Blueprint, const TCHAR* Name, const 
 FString OwnerTag(const FString& Tag, const UEdGraphNode& Node);
 
 /** Every node the behaviour Tag owns; FindOwned(BP, Tag).Num() > 0 means it is installed. */
-TArray<UEdGraphNode*> FindOwned(const UBlueprint* Blueprint, const FString& Tag);
+ENGINEWIRE_API TArray<UEdGraphNode*> FindOwned(const UBlueprint* Blueprint, const FString& Tag);
 
 // ---- Internal: shared by the .cpp files of this folder, not for domain handlers. ----
 namespace Detail
@@ -228,5 +228,7 @@ FString CheckRemovable(UBlueprint* Blueprint, const FString& Tag, const TSet<FNa
 int32 RemoveOwned(UBlueprint* Blueprint, const FString& Tag);
 void Restore(UBlueprint* Blueprint, const FSnapshot& Before, const TSharedPtr<FJsonObject>& Report);
 void TagNew(UBlueprint* Blueprint, const FSnapshot& Before, const FString& Tag, const TMap<FGuid, FString>& SharedTags);
+/** The first node added since Before with an exec input nothing is wired to (one the compiler prunes), or empty. */
+FString NeverRuns(UBlueprint* Blueprint, const FSnapshot& Before);
 } // namespace Detail
 } // namespace McpBlueprintBehaviour

@@ -136,6 +136,8 @@ const testCases = [
     toolName: 'control_editor',
     arguments: { action: 'redo' },
     expected: 'success',
+    // A twin would redo a second time with nothing left to redo.
+    foldTwin: false,
     assertions: [{ path: 'structuredContent.result.transaction', equals: 'Rename Enum Value', label: 'the rename is redone' }],
   },
   {
@@ -231,6 +233,8 @@ const testCases = [
     toolName: 'control_editor',
     arguments: { action: 'redo' },
     expected: 'success',
+    // A twin would redo a second time with nothing left to redo.
+    foldTwin: false,
     assertions: [{ path: 'structuredContent.result.transaction', equals: 'Reorder Enum Values', label: 'the reorder is redone' }],
   },
   {
@@ -274,6 +278,8 @@ const testCases = [
     toolName: 'control_editor',
     arguments: { action: 'redo' },
     expected: 'success',
+    // A twin would redo a second time with nothing left to redo.
+    foldTwin: false,
     assertions: [{ path: 'structuredContent.result.transaction', equals: 'Remove Enum Value', label: 'the remove is redone' }],
   },
   {
@@ -319,7 +325,7 @@ const testCases = [
     },
     expected: 'error',
     assertions: [
-      { path: 'structuredContent.error', includes: 'MISSING_PARAMETER', label: 'missing name reported' },
+      { path: 'structuredContent.errorCode', includes: 'MISSING_REQUIRED_ONEOF', label: 'missing name or enumPath reported' },
     ],
   },
   {
@@ -331,7 +337,7 @@ const testCases = [
     },
     expected: 'error',
     assertions: [
-      { path: 'structuredContent.error', includes: 'MISSING_PARAMETER', label: 'missing value name reported' },
+      { path: 'structuredContent.errorCode', includes: 'MISSING_REQUIRED_PARAMETER', label: 'missing value name reported' },
     ],
   },
   {
@@ -343,7 +349,7 @@ const testCases = [
     },
     expected: 'error',
     assertions: [
-      { path: 'structuredContent.error', includes: 'ASSET_NOT_FOUND', label: 'missing enum reported as a failure' },
+      { path: 'structuredContent.errorCode', includes: 'ASSET_NOT_FOUND', label: 'missing enum reported as a failure' },
     ],
   },
 

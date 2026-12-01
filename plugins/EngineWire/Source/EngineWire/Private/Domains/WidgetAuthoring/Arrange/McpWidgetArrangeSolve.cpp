@@ -8,11 +8,9 @@ namespace McpWidgetArrange
 {
 namespace
 {
-using McpCassowary::ERelation;
-
 constexpr double ArrangeKeepSize = 100.0 * McpCassowary::Weak; // still far under a medium relation
 
-void ArrangeAdd(McpCassowary::FSolver& Solver, TArray<TPair<int32, double>> Terms, double Constant, ERelation Relation, double Strength)
+void ArrangeAdd(McpCassowary::FSolver& Solver, TArray<TPair<int32, double>> Terms, double Constant, McpCassowary::ERelation Relation, double Strength)
 {
     McpCassowary::FConstraint C;
     C.Terms = MoveTemp(Terms);
@@ -26,6 +24,7 @@ void ArrangeAdd(McpCassowary::FSolver& Solver, TArray<TPair<int32, double>> Term
 bool Solve(const TArray<FRelation>& Relations, const TArray<FArrangeBox>& Current, const TArray<FVector2D>& MinSize, const FVector2D& Panel,
            TArray<FArrangeBox>& Out, int32& OutFailed)
 {
+    using McpCassowary::ERelation;
     McpCassowary::FSolver Solver;
     for (int32 Index = 0; Index < Current.Num() * 4; ++Index)
     {

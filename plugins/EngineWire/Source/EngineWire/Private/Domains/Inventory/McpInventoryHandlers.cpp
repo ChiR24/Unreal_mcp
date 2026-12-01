@@ -40,6 +40,10 @@ bool UEngineWireSubsystem::HandleManageInventoryAction(
     return true;
   }
 
+  if (HandleInventoryEconomyActions(*this, RequestId, SubAction, Payload, RequestingSocket)) {
+    return true;
+  }
+
   if (HandleInventoryInfoActions(*this, RequestId, SubAction, Payload, RequestingSocket)) {
     return true;
   }

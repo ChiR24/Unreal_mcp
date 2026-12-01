@@ -3,6 +3,7 @@
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Domains/ConsoleCommand/McpConsolePrivate.h"
+#include "Domains/ConsoleCommand/McpConsoleReadOnly.h"
 #include "Core/Subsystem/EngineWireSubsystemResponseSanitization.h"
 #include "Dom/JsonObject.h"
 
@@ -250,6 +251,10 @@ bool UEngineWireSubsystem::HandleConsoleCommandAction(
             return true;
         }
 
+        if (const FString ReadOnly = McpReadOnlyCvarRefusal(Command); !ReadOnly.IsEmpty())
+        {
+            SendAutomationResponse(RequestingSocket, RequestId, false, ReadOnly, nullptr, TEXT("CVAR_READ_ONLY")); return true;
+        }
         UWorld* World = nullptr;
         if (GEditor)
         {

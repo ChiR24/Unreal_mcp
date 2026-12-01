@@ -56,6 +56,12 @@ bool HandleBlueprintAddFunction(const FBlueprintActionContext &Context) {
     // A type no pin takes became a wildcard pin, a nameless entry was skipped, and the function answered success.
     FString BadParam = McpBlueprintUtils::DescribeInvalidParam(Inputs, TEXT("inputs"));
     BadParam = BadParam.IsEmpty() ? McpBlueprintUtils::DescribeInvalidParam(Outputs, TEXT("outputs")) : BadParam;
+    // Local variables, the My Blueprint panel's: {name, type, defaultValue}. A const override (an EQS context's
+    // ProvideLocationsSet) can build its answer only in one, as it may not write the Blueprint's own variables.
+    const TArray<TSharedPtr<FJsonValue>> *LocalsField = nullptr;
+    LocalPayload->TryGetArrayField(TEXT("localVariables"), LocalsField);
+    const TArray<TSharedPtr<FJsonValue>> Locals = LocalsField ? *LocalsField : TArray<TSharedPtr<FJsonValue>>();
+    BadParam = BadParam.IsEmpty() ? McpBlueprintUtils::DescribeInvalidParam(Locals, TEXT("localVariables")) : BadParam;
     if (!BadParam.IsEmpty()) {
       Bridge.SendAutomationError(RequestingSocket, RequestId, BadParam, TEXT("TYPE_RESOLUTION_FAILED"));
       return true;
@@ -198,6 +204,12 @@ bool HandleBlueprintAddFunction(const FBlueprintActionContext &Context) {
       EntryNode->AddExtraFlags(FUNC_BlueprintPure);
     }
 
+    for (const TSharedPtr<FJsonValue> &Local : Locals) {
+      const TSharedPtr<FJsonObject> L = Local->AsObject();
+      FBlueprintEditorUtils::AddLocalVariable(Blueprint, NewGraph, FName(*GetJsonStringField(L, TEXT("name"))),
+                                              McpBlueprintUtils::ResolvePinType(GetJsonStringField(L, TEXT("type"))).PinType,
+                                              GetJsonStringField(L, TEXT("defaultValue")));
+    }
     FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
     McpSafeCompileBlueprint(Blueprint);
     // Throttled, so a build_graph batch's save deferral holds for this step too.

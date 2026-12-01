@@ -233,11 +233,16 @@ bool UEngineWireSubsystem::HandleControlEditorSimulateInput(
 
   FString ActionPath;
   Payload->TryGetStringField(TEXT("inputAction"), ActionPath);
-  // Only an inputAction that names a real asset takes this path; the field has
-  // long doubled as an alias for `type`, and those spellings must keep working.
-  UInputAction *Action =
-      ActionPath.IsEmpty() ? nullptr
-                           : LoadObject<UInputAction>(nullptr, *ActionPath);
+  // Only an inputAction that names a real asset takes this path; the field has long doubled as an alias for `type`
+  // ("pressed"), which is no object path and is not looked up as one (that logged a failed find on every key).
+  UInputAction *Action = ActionPath.StartsWith(TEXT("/"))
+      ? LoadObject<UInputAction>(nullptr, *ActionPath, nullptr, LOAD_NoWarn | LOAD_Quiet) : nullptr;
+  // An asset path that loads no InputAction was sent down the key path as an input type ("Unknown input type").
+  if (!Action && ActionPath.StartsWith(TEXT("/"))) {
+    SendStandardErrorResponse(this, Socket, RequestId, TEXT("INPUT_ACTION_NOT_FOUND"),
+        FString::Printf(TEXT("inputAction '%s' names no InputAction asset (not found). Nothing was sent."), *ActionPath), nullptr);
+    return true;
+  }
   if (Action != nullptr) {
     InjectedAction = Action->GetPathName();
     InjectActionForMcp(Payload, InputType, ActionPath, Action, bSuccess,

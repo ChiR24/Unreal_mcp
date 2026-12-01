@@ -13,9 +13,9 @@ describe('asset.process_asset mesh_materials', () => {
     expect(pair?.folded).toEqual({ process: 'mesh_materials' });
   });
 
-  it('is the only variant that declares materials, so sending materials selects it; save it shares with mesh_collision', () => {
+  it('is the only variant that declares materials, so sending materials selects it; save it shares with mesh_collision and mesh_build', () => {
     expect(record?.routing.dispatchBy?.declaredBy?.materials).toEqual(['mesh_materials']);
-    expect(record?.routing.dispatchBy?.declaredBy?.save).toEqual(['mesh_materials', 'mesh_collision']);
+    expect(record?.routing.dispatchBy?.declaredBy?.save).toEqual(['mesh_materials', 'mesh_collision', 'mesh_build']);
     expect(record?.routing.dispatchBy?.declaredBy?.collisionType).toEqual(['mesh_collision']);
   });
 
@@ -29,5 +29,14 @@ describe('asset.process_asset mesh_materials', () => {
     const items = (properties.materials as { items?: { properties?: Record<string, { type?: unknown }>; required?: string[] } } | undefined)?.items;
     expect(items?.properties?.slot?.type).toEqual(['integer', 'string']);
     expect(items?.required).toEqual(['slot', 'materialPath']);
+  });
+
+  // A LOD that draws another material than the first (a shared or cheaper one) was only reachable by editor scripting.
+  it('adds slots and sets the slot each LOD section draws, on one mesh', () => {
+    const lodSections = properties.lodSections as { items?: { required?: string[]; properties?: Record<string, { type?: unknown }> } } | undefined;
+    expect(lodSections?.items?.required).toEqual(['lod', 'slot']);
+    expect(lodSections?.items?.properties?.slot?.type).toEqual(['integer', 'string']);
+    expect((properties.addSlots as { items?: { required?: string[] } } | undefined)?.items?.required).toEqual(['slotName', 'materialPath']);
+    expect(record?.routing.dispatchBy?.declaredBy?.lodSections).toEqual(['mesh_materials']);
   });
 });

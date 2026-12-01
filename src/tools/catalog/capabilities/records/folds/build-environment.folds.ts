@@ -26,7 +26,7 @@ export const BUILD_ENVIRONMENT_FOLDS: readonly FoldSpec[] = [
   },
   {
     primary: 'create_landscape_asset', selector: 'kind',
-    summary: 'Create a landscape asset, chosen by kind. layer_info makes a landscape layer info asset (the layer a landscape material paints) named layerName or name in path (default /Game/Landscape), with hardness, physicalMaterialPath (refused when it does not load) and noWeightBlend; an asset already at that path is refused (ASSET_ALREADY_EXISTS). streaming_proxy places a World Partition streaming proxy linked to the landscape, at location and rotation (default the landscape\'s), reusing a proxy already labelled actorName.',
+    summary: 'Create a landscape asset, chosen by kind. layer_info makes a landscape layer info asset (the layer a landscape material paints) in path, named name (the asset) and layerName (the layer; either alone names both) (default /Game/Landscape), with hardness, physicalMaterialPath (refused when it does not load) and noWeightBlend; an asset already at that path is refused (ASSET_ALREADY_EXISTS). streaming_proxy places a World Partition streaming proxy linked to the landscape, at location and rotation (default the landscape\'s), reusing a proxy already labelled actorName.',
     members: { layer_info: 'create_landscape_layer_info', streaming_proxy: 'create_landscape_streaming_proxy' },
   },
   // foliage

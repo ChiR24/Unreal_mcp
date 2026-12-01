@@ -145,6 +145,16 @@ bool FMcpScriptTest::RunTest(const FString& Parameters)
         }
     }
 
+    // A condition on what the script holds is judged as it stands, true or false: a recipe's test of a call's own reply.
+    TArray<FSExpr> Held;
+    if (TestTrue(TEXT("parses a condition"), McpGraphCode::ParseSExpr(TEXT("(let r (obj :verdict \"pass\" :failed 0))\n(expect (== r.verdict \"pass\"))\n(expect (== r.failed 1))"), Held, Error)))
+    {
+        FRunner Cond(*Subsystem, TEXT("script-test-condition"), nullptr, FMcpCapabilityPrincipal(), None, Limits);
+        TestFalse(TEXT("the false condition stops it"), Cond.Run(Held));
+        TestEqual(TEXT("with EXPECTATION_FAILED"), Cond.ErrorCode, FString(TEXT("EXPECTATION_FAILED")));
+        TestTrue(TEXT("on the line of the false one"), Cond.Error.Contains(TEXT("Line 3")));
+    }
+
     // A deadline already past stops at the first statement, call or not.
     Limits.DeadlineSeconds = FPlatformTime::Seconds() - 1.0;
     FRunner Late(*Subsystem, TEXT("script-test-late"), nullptr, FMcpCapabilityPrincipal(), None, Limits);

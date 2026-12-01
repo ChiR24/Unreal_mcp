@@ -5,6 +5,7 @@
 // as in a hall: a 50 cm overlap costs 0.25, a 10 cm miss 0.01.
 
 #include "Domains/ControlActor/Relations/McpArrange.h"
+#include "Domains/ControlActor/Relations/McpRelations.h"
 
 namespace McpArrange
 {
@@ -12,7 +13,6 @@ namespace
 {
 constexpr double SideShare = 10.0;      // cm two sides must share to stand side by side
 constexpr double HeightGrace = 1.0;     // cm of height two boxes may share without overlapping (one rests on the other)
-using McpRelations::FacingGrace;
 constexpr double HairGap = 0.5;         // cm a snapped contact keeps: touching shapes read as intersecting
 constexpr double EdgeMargin = 10.0;     // cm from a support's edges a subject keeps where the top has room (a lamp on a table)
 constexpr double FlushWeight = 0.1;     // per radian squared two sides that touch stand off square: furniture stands flush
@@ -44,7 +44,7 @@ McpBoxSat::FFootprint Top(const McpBoxSat::FFootprint& Self, const McpBoxSat::FF
 double TurnMiss(double Yaw, const FVector2D& Want)
 {
     const double Off = FMath::Abs(FMath::FindDeltaAngleRadians(Yaw, FMath::Atan2(Want.Y, Want.X)));
-    return FMath::Max(0.0, Off - FacingGrace);
+    return FMath::Max(0.0, Off - McpRelations::FacingGrace);
 }
 } // namespace
 
@@ -87,7 +87,7 @@ double Miss(const TArray<FBody>& Bodies, const FGoal& Goal, bool bMargins)
     if (Goal.Kind == TEXT("facing"))
     {
         double Off = 0.0;
-        return McpBoxSat::Faces(FA, FB, FacingGrace, Off) ? 0.0 : FMath::Square(Off - FacingGrace);
+        return McpBoxSat::Faces(FA, FB, McpRelations::FacingGrace, Off) ? 0.0 : FMath::Square(Off - McpRelations::FacingGrace);
     }
     // nextTo and against: the boxes touch across one axis and share a side along the other, at a shared height.
     FVector2D Axis = FVector2D::ZeroVector;

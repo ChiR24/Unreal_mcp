@@ -52,41 +52,16 @@ bool HandleDeleteLevelAction(UEngineWireSubsystem& Subsystem, const FString& Req
       return true;
     }
 
-    const FString ObjectPath = McpToObjectPath(LongPackageName);
-    FLevelFileDeletion Deletion;
-    DeleteLevelFiles(LongPackageName, false, Deletion);
-    ScanLevelPackagePath(LongPackageName, Deletion.MapFilename);
-
-    bool bCurrentWorldMatchesTarget = false;
-    const int32 RemovedStreamingRefs = RemoveStreamingReferencesForLevelDelete(
-        LongPackageName, ObjectPath, bCurrentWorldMatchesTarget);
-
-    UPackage* LoadedPackage = FindPackage(nullptr, *LongPackageName);
-    const bool bWasLoaded = LoadedPackage != nullptr;
-    bool bPackageUnloadAttempted = false;
-    bool bPackageUnloadSucceeded = false;
-    TryUnloadLoadedLevelPackageForDelete(LongPackageName, bCurrentWorldMatchesTarget,
-                                         LoadedPackage, bPackageUnloadAttempted,
-                                         bPackageUnloadSucceeded);
-    const bool bPackageStillLoaded = LoadedPackage != nullptr;
-    const bool bPackageExisted = FPackageName::DoesPackageExist(LongPackageName);
-
-    if (!bCurrentWorldMatchesTarget && !bPackageStillLoaded) {
-      UE_LOG(LogEngineWireSubsystem, Log,
-             TEXT("delete_level: Deleting level files directly after registry/editor cleanup: %s"),
-             *Deletion.MapFilename);
-      DeleteLevelFiles(LongPackageName, true, Deletion);
-    }
-
-    ScanLevelPackagePath(LongPackageName, Deletion.MapFilename);
-
-    const bool bMapFileStillExists = !Deletion.MapFilename.IsEmpty() &&
-                                     IFileManager::Get().FileExists(*Deletion.MapFilename);
-    // A level that is nowhere (on disk, in the registry, in memory) stays a success, as a cleanup may repeat, and says
-    // nothing was deleted.
-    const bool bNowhere = !Deletion.bMapExisted && !bPackageExisted && !bPackageStillLoaded;
-    const bool bDeleted = (Deletion.bDeletedMap && !bMapFileStillExists) || bNowhere;
-    const bool bDeletedWithSidecars = bDeleted && Deletion.SidecarsRemoved();
+    FMcpLevelDeleteOutcome Outcome;
+    McpDeleteLevelPackage(LongPackageName, Outcome);
+    const FLevelFileDeletion& Deletion = Outcome.Files;
+    const FMcpStreamingReferenceCleanup& References = Outcome.References;
+    const bool bCurrentWorldMatchesTarget = Outcome.bCurrentWorldMatchesTarget;
+    const bool bPackageStillLoaded = Outcome.bPackageStillLoaded;
+    const bool bWasLoaded = Outcome.bWasLoaded;
+    const int32 RemovedStreamingRefs = Outcome.RemovedStreamingRefs;
+    const bool bNowhere = Outcome.bNowhere;
+    const bool bDeletedWithSidecars = Outcome.bDeleted && Deletion.SidecarsRemoved();
     const bool bExternalSidecarDeleteFailed = !Deletion.SidecarErrorMessage.IsEmpty();
 
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
@@ -107,6 +82,9 @@ bool HandleDeleteLevelAction(UEngineWireSubsystem& Subsystem, const FString& Req
     Result->SetBoolField(TEXT("packageStillLoaded"), bPackageStillLoaded);
     Result->SetBoolField(TEXT("currentWorldMatchesTarget"), bCurrentWorldMatchesTarget);
     Result->SetNumberField(TEXT("removedStreamingRefs"), RemovedStreamingRefs);
+    Result->SetArrayField(TEXT("cleanedReferencingLevels"), McpHandlerUtils::ToJsonStringArray(References.CleanedLevels));
+    Result->SetArrayField(TEXT("unsavedReferencingLevels"), McpHandlerUtils::ToJsonStringArray(References.UnsavedLevels));
+    Result->SetArrayField(TEXT("failedReferencingLevels"), McpHandlerUtils::ToJsonStringArray(References.FailedLevels));
 
     if (bExternalSidecarDeleteFailed) {
       Subsystem.SendAutomationResponse(RequestingSocket, RequestId, false,

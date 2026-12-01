@@ -1,0 +1,33 @@
+// audit_materials (T014, McpPerception.h): surfaces judged against physically based ranges, from the asset (its
+// constants, parameters and sampled textures on a grid) or as the G-buffer drew it in view. Reading the cells is C++;
+// the cells enter grouped, each distinct look once with how many cells show it, and every judgment is a rule: a cell's
+// class (a metal, a dielectric too dark or too bright, partly metallic, mirror smooth, drawn black over a lit base
+// colour) and the share of a surface that makes a finding. Thresholds the C++ audit compared as 32-bit floats enter
+// as settings holding those floats, so a value on a threshold falls the same way.
+
+.decl subject(s: number, cells: number, shown_cells: number, others_black: float) // shown_cells 0: no lit view read
+.decl cell(s: number, most: number, least: number, metal: float, rough: float, shown: float, n: number) // shown -1: not read
+.decl setting(name: symbol, v: float) // metal 0.9, partial 0.1, mirror 0.05, black 0.02 (as floats)
+
+.decl finding(s: number, rank: number, kind: symbol)
+.output finding
+
+.decl counts(s: number, dark: number, bright: number, metals: number, dark_metals: number, between: number, mirror: number, black: number)
+counts(s, d, b, m, dm, bw, mr, bl) :- subject(s, _, _, _), setting("metal", t), setting("partial", p), setting("mirror", r), setting("black", k),
+    d = sum n : { cell(s, most, _, x, _, _, n), x < t, most < 30 },
+    b = sum n : { cell(s, _, least, x, _, _, n), x < t, least > 240 }, // silver is near 250
+    m = sum n : { cell(s, _, _, x, _, _, n), x >= t },
+    dm = sum n : { cell(s, most, _, x, _, _, n), x >= t, most < 155 }, // a metal's base colour is its reflectance: never under charcoal
+    bw = sum n : { cell(s, _, _, x, _, _, n), x > p, x < t },
+    mr = sum n : { cell(s, _, _, _, y, _, n), y < r },
+    bl = sum n : { cell(s, most, _, _, _, v, n), v >= 0.0, v < k, most >= 30 }.
+
+// A quarter of the cells shows it (half for a mirror); a dark metal is a quarter of the metal cells.
+finding(s, 0, "too_dark") :- subject(s, c, _, _), counts(s, d, _, _, _, _, _, _), d > 0, d * 4 >= c.
+finding(s, 1, "too_bright") :- subject(s, c, _, _), counts(s, _, b, _, _, _, _, _), b > 0, b * 4 >= c.
+finding(s, 2, "dark_metal") :- counts(s, _, _, m, dm, _, _, _), dm > 0, dm * 4 >= m.
+finding(s, 3, "partial_metallic") :- subject(s, c, _, _), counts(s, _, _, _, _, bw, _, _), bw > 0, bw * 4 >= c.
+finding(s, 4, "mirror_roughness") :- subject(s, c, _, _), counts(s, _, _, _, _, _, mr, _), mr > 0, mr * 2 >= c.
+// Half the cells drawn black where the base colour is lit, while under a quarter of the rest of the view is that dark:
+// the surface, not the scene's light.
+finding(s, 5, "renders_black") :- subject(s, _, sc, o), counts(s, _, _, _, _, _, _, bl), bl > 0, bl * 2 >= sc, o < 0.25.

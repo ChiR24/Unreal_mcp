@@ -81,17 +81,20 @@ int32 CountPackedBlueprintInstances(const UBlueprint* BP, int32& OutIsmComponent
     return Instances;
 }
 
-// Packs the level into a throwaway /Temp Blueprint and counts what it holds, so an existing Blueprint is only
+// Packs the level into a throwaway Blueprint and counts what it holds, so an existing Blueprint is only
 // rewritten when the pack will really fill it (the builder empties and saves the target before it knows).
-int32 ProbePackedInstanceCount(FPackedLevelActorBuilder& Builder, const TSoftObjectPtr<UWorld>& WorldAsset)
+// The throwaway Blueprint goes beside the target: asset creation refuses /Temp ("Path does not start with a valid root",
+// shown as a modal dialog), so a probe there always counted 0 and every repack of an existing Blueprint was refused.
+int32 ProbePackedInstanceCount(FPackedLevelActorBuilder& Builder, const TSoftObjectPtr<UWorld>& WorldAsset, const FString& Folder)
 {
     const FString ProbeName = TEXT("McpPackProbe_") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
-    const FString ProbePath = TEXT("/Temp/McpPackProbe/") + ProbeName + TEXT(".") + ProbeName;
+    const FString ProbePath = Folder / ProbeName + TEXT(".") + ProbeName;
     const TSoftObjectPtr<UBlueprint> Probe{FSoftObjectPath(ProbePath)};
     UBlueprint* ProbeBP = FPackedLevelActorBuilder::CreatePackedLevelActorBlueprint(Probe, WorldAsset, false);
     int32 IsmComponents = 0;
+    // Counted on the Blueprint the update leaves (read back as the real call does), not the pointer taken before it.
     const int32 Instances = ProbeBP && Builder.CreateOrUpdateBlueprint(WorldAsset, Probe, false, false)
-        ? CountPackedBlueprintInstances(ProbeBP, IsmComponents) : 0;
+        ? CountPackedBlueprintInstances(Probe.LoadSynchronous(), IsmComponents) : 0;
     if (ProbeBP)
     {
         McpSafeOperations::McpDeleteAssetAndFile(ProbePath);
@@ -103,7 +106,7 @@ int32 ProbePackedInstanceCount(FPackedLevelActorBuilder& Builder, const TSoftObj
 
 bool HandleCreateLevelInstance(UEngineWireSubsystem* Subsystem, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
-    UWorld* World = LevelStructureHelpers::GetEditorWorld();
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
     FString Package;
     TSoftObjectPtr<UWorld> WorldAsset;
     if (!World)
@@ -174,7 +177,7 @@ bool HandleCreateLevelInstance(UEngineWireSubsystem* Subsystem, const FString& R
 bool HandleCreatePackedLevelActor(UEngineWireSubsystem* Subsystem, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
 #if MCP_HAS_PACKED_LEVEL_BUILDER
-    UWorld* World = LevelStructureHelpers::GetEditorWorld();
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
     FString Package;
     TSoftObjectPtr<UWorld> WorldAsset;
     if (!World || !ResolveInstancedLevel(Subsystem, RequestId, Socket, Payload, World, Package, WorldAsset))
@@ -207,7 +210,7 @@ bool HandleCreatePackedLevelActor(UEngineWireSubsystem* Subsystem, const FString
         return true;
     }
     const TSharedPtr<FPackedLevelActorBuilder> Builder = FPackedLevelActorBuilder::CreateDefaultBuilder();
-    if (bExisted && ProbePackedInstanceCount(*Builder, WorldAsset) == 0)
+    if (bExisted && ProbePackedInstanceCount(*Builder, WorldAsset, FPackageName::GetLongPackagePath(BPPackage)) == 0)
     {
         Subsystem->SendAutomationError(Socket, RequestId, FString::Printf(
             TEXT("%s has nothing to pack (no static meshes would reach the Blueprint), so the existing Blueprint '%s' was left unchanged."),

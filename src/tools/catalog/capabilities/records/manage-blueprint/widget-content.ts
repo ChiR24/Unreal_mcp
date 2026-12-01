@@ -14,6 +14,10 @@ const FAMILY = 'widget-content';
 const DOMAIN = 'widget';
 const SLOT_OUT = { slotName: P.slotName, index: { type: 'integer', description: 'Where it sits among the children of its parent, 0 first.' } };
 
+// A list with no entry class leaves its Widget Blueprint unable to compile, so the class is required.
+const LIST_ENTRY = { type: 'string', description: 'The Widget Blueprint (/Game/UI/WBP_Row) or UserWidget class each entry is drawn with.' };
+const LIST_ENTRY_NOTE = 'A Widget Blueprint that is not yet a list entry is given the User Object List Entry interface and compiled (entryInterfaceAdded); a native class without it, or a path that loads no widget class, is refused and nothing is added.';
+
 function content(action: string, id: string, summary: string, extraProps: Record<string, unknown> = {}, extraRequired: readonly string[] = []): CapabilityRecordSource {
   return buildRecord({
     id,
@@ -47,8 +51,8 @@ export const WIDGET_CONTENT_RECORDS: readonly CapabilityRecordSource[] = [
   content('add_text_input', 'blueprint.add_text_input', 'Add a Text Input (editable text) widget for user text entry.', { inputType: P.inputType, hintText: P.hintText, isEnabled: P.isEnabled }),
   content('add_combo_box', 'blueprint.add_combo_box', 'Add a Combo Box (dropdown) widget for option selection.', { options: P.options, selectedOption: P.selectedOption, isEnabled: P.isEnabled }),
   content('add_spin_box', 'blueprint.add_spin_box', 'Add a Spin Box widget for numeric increment/decrement.', { minValue: P.minValue, maxValue: P.maxValue, delta: P.delta, value: P.value, isEnabled: P.isEnabled }),
-  content('add_list_view', 'blueprint.add_list_view', 'Add a List View widget for scrollable entry lists.', { orientation: P.orientation, isEnabled: P.isEnabled }),
-  content('add_tree_view', 'blueprint.add_tree_view', 'Add a Tree View widget for hierarchical entry display.', { orientation: P.orientation, isEnabled: P.isEnabled }),
+  content('add_list_view', 'blueprint.add_list_view', `Add a List View widget for scrollable entry lists, each entry drawn with entryWidgetClass. ${LIST_ENTRY_NOTE}`, { orientation: P.orientation, isEnabled: P.isEnabled, entryWidgetClass: LIST_ENTRY }, ['entryWidgetClass']),
+  content('add_tree_view', 'blueprint.add_tree_view', `Add a Tree View widget for hierarchical entry display, each entry drawn with entryWidgetClass. ${LIST_ENTRY_NOTE}`, { orientation: P.orientation, isEnabled: P.isEnabled, entryWidgetClass: LIST_ENTRY }, ['entryWidgetClass']),
   buildRecord({
     id: 'blueprint.add_widget_component',
     action: 'add_widget_component',
@@ -67,6 +71,7 @@ export const WIDGET_CONTENT_RECORDS: readonly CapabilityRecordSource[] = [
       sizeX: P.sizeX,
       sizeY: P.sizeY,
       text: P.text,
+      entryWidgetClass: { ...LIST_ENTRY, description: `For a ListView, TileView or TreeView (required for them): ${LIST_ENTRY.description} ${LIST_ENTRY_NOTE}` },
     },
     required: ['widgetPath', 'componentType'],
     outputProps: {

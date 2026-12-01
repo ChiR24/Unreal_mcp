@@ -1,0 +1,547 @@
+{
+  "description": "A character that runs a parkour course: once it stands still on a floor it records where it landed in ParkourLanded, then takes the next hop from its ParkourCourse (HopAt): it is set at the hop's take-off and launched with the hop's velocity (LaunchCharacter, both parts replaced), and the engine's own movement flies the jump. ParkourDone turns true after the last hop. ParkourCourse is instance editable; BeginPlay takes the level's first course when it is not set. The character needs a controller (Auto Possess AI) for its movement to run.",
+  "tag": "RunParkourCourse",
+  "placeholders": {
+    "CourseType": "The ParkourCourse variable's type: Object:<the course Blueprint's generated class path>.",
+    "CourseClass": "The course Blueprint's generated class path."
+  },
+  "variables": [
+    {
+      "variableName": "ParkourCourse",
+      "variableType": "{{CourseType}}",
+      "category": "Parkour",
+      "instanceEditable": true
+    },
+    {
+      "variableName": "ParkourHop",
+      "variableType": "Int",
+      "defaultValue": 0,
+      "category": "Parkour"
+    },
+    {
+      "variableName": "ParkourNextAt",
+      "variableType": "Float",
+      "defaultValue": 0,
+      "category": "Parkour"
+    },
+    {
+      "variableName": "ParkourLanded",
+      "variableType": "Array:Vector",
+      "category": "Parkour"
+    },
+    {
+      "variableName": "ParkourDone",
+      "variableType": "Bool",
+      "defaultValue": false,
+      "category": "Parkour"
+    }
+  ],
+  "hooks": [
+    {
+      "id": "rpBegin",
+      "event": "BeginPlay"
+    },
+    {
+      "id": "rpTick",
+      "event": "Tick"
+    }
+  ],
+  "eventGraph": [
+    {
+      "edit": "create_node",
+      "id": "rpHas",
+      "nodeType": "VariableGet",
+      "memberName": "ParkourCourse"
+    },
+    {
+      "edit": "create_node",
+      "id": "rpHasValid",
+      "nodeType": "CallFunction",
+      "memberName": "IsValid",
+      "memberClass": "/Script/Engine.KismetSystemLibrary"
+    },
+    {
+      "edit": "create_node",
+      "id": "rpHasBranch",
+      "nodeType": "Branch"
+    },
+    {
+      "edit": "create_node",
+      "id": "rpFind",
+      "nodeType": "CallFunction",
+      "memberName": "GetActorOfClass",
+      "memberClass": "/Script/Engine.GameplayStatics",
+      "pinDefaults": {
+        "ActorClass": "{{CourseClass}}"
+      }
+    },
+    {
+      "edit": "create_node",
+      "id": "rpKeep",
+      "nodeType": "VariableSet",
+      "memberName": "ParkourCourse"
+    },
+    {
+      "edit": "create_node",
+      "id": "rpBeginTime",
+      "nodeType": "CallFunction",
+      "memberName": "GetGameTimeInSeconds",
+      "memberClass": "/Script/Engine.GameplayStatics"
+    },
+    {
+      "edit": "create_node",
+      "id": "rpSettle",
+      "nodeType": "CallFunction",
+      "memberName": "Add_DoubleDouble",
+      "memberClass": "/Script/Engine.KismetMathLibrary",
+      "pinDefaults": {
+        "B": 1.0
+      }
+    },
+    {
+      "edit": "create_node",
+      "id": "rpFirst",
+      "nodeType": "VariableSet",
+      "memberName": "ParkourNextAt"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpHas.ParkourCourse",
+      "to": "$rpHasValid.Object"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpHasValid.ReturnValue",
+      "to": "$rpHasBranch.Condition"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpBegin.then",
+      "to": "$rpHasBranch.execute"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpHasBranch.else",
+      "to": "$rpFind.execute"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpFind.then",
+      "to": "$rpKeep.execute"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpFind.ReturnValue",
+      "to": "$rpKeep.ParkourCourse"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpHasBranch.then",
+      "to": "$rpFirst.execute"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpKeep.then",
+      "to": "$rpFirst.execute"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpBeginTime.ReturnValue",
+      "to": "$rpSettle.A"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpSettle.ReturnValue",
+      "to": "$rpFirst.ParkourNextAt"
+    },
+    {
+      "edit": "create_node",
+      "id": "rpCourse",
+      "nodeType": "VariableGet",
+      "memberName": "ParkourCourse"
+    },
+    {
+      "edit": "create_node",
+      "id": "rpValid",
+      "nodeType": "CallFunction",
+      "memberName": "IsValid",
+      "memberClass": "/Script/Engine.KismetSystemLibrary"
+    },
+    {
+      "edit": "create_node",
+      "id": "rpDone",
+      "nodeType": "VariableGet",
+      "memberName": "ParkourDone"
+    },
+    {
+      "edit": "create_node",
+      "id": "rpNotDone",
+      "nodeType": "CallFunction",
+      "memberName": "Not_PreBool",
+      "memberClass": "/Script/Engine.KismetMathLibrary"
+    },
+    {
+      "edit": "create_node",
+      "id": "rpMovement",
+      "nodeType": "VariableGet",
+      "memberName": "CharacterMovement",
+      "memberClass": "/Script/Engine.Character"
+    },
+    {
+      "edit": "create_node",
+      "id": "rpFalling",
+      "nodeType": "CallFunction",
+      "memberName": "IsFalling",
+      "memberClass": "/Script/Engine.NavMovementComponent"
+    },
+    {
+      "edit": "create_node",
+      "id": "rpGrounded",
+      "nodeType": "CallFunction",
+      "memberName": "Not_PreBool",
+      "memberClass": "/Script/Engine.KismetMathLibrary"
+    },
+    {
+      "edit": "create_node",
+      "id": "rpTime",
+      "nodeType": "CallFunction",
+      "memberName": "GetGameTimeInSeconds",
+      "memberClass": "/Script/Engine.GameplayStatics"
+    },
+    {
+      "edit": "create_node",
+      "id": "rpNext",
+      "nodeType": "VariableGet",
+      "memberName": "ParkourNextAt"
+    },
+    {
+      "edit": "create_node",
+      "id": "rpDue",
+      "nodeType": "CallFunction",
+      "memberName": "GreaterEqual_DoubleDouble",
+      "memberClass": "/Script/Engine.KismetMathLibrary"
+    },
+    {
+      "edit": "create_node",
+      "id": "rpAnd1",
+      "nodeType": "CallFunction",
+      "memberName": "BooleanAND",
+      "memberClass": "/Script/Engine.KismetMathLibrary"
+    },
+    {
+      "edit": "create_node",
+      "id": "rpAnd2",
+      "nodeType": "CallFunction",
+      "memberName": "BooleanAND",
+      "memberClass": "/Script/Engine.KismetMathLibrary"
+    },
+    {
+      "edit": "create_node",
+      "id": "rpAnd3",
+      "nodeType": "CallFunction",
+      "memberName": "BooleanAND",
+      "memberClass": "/Script/Engine.KismetMathLibrary"
+    },
+    {
+      "edit": "create_node",
+      "id": "rpReady",
+      "nodeType": "Branch"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpCourse.ParkourCourse",
+      "to": "$rpValid.Object"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpDone.ParkourDone",
+      "to": "$rpNotDone.A"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpMovement.CharacterMovement",
+      "to": "$rpFalling.self"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpFalling.ReturnValue",
+      "to": "$rpGrounded.A"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpTime.ReturnValue",
+      "to": "$rpDue.A"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpNext.ParkourNextAt",
+      "to": "$rpDue.B"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpValid.ReturnValue",
+      "to": "$rpAnd1.A"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpNotDone.ReturnValue",
+      "to": "$rpAnd1.B"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpGrounded.ReturnValue",
+      "to": "$rpAnd2.A"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpDue.ReturnValue",
+      "to": "$rpAnd2.B"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpAnd1.ReturnValue",
+      "to": "$rpAnd3.A"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpAnd2.ReturnValue",
+      "to": "$rpAnd3.B"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpTick.then",
+      "to": "$rpReady.execute"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpAnd3.ReturnValue",
+      "to": "$rpReady.Condition"
+    },
+    {
+      "edit": "create_node",
+      "id": "rpHop",
+      "nodeType": "VariableGet",
+      "memberName": "ParkourHop"
+    },
+    {
+      "edit": "create_node",
+      "id": "rpAfter",
+      "nodeType": "CallFunction",
+      "memberName": "Greater_IntInt",
+      "memberClass": "/Script/Engine.KismetMathLibrary",
+      "pinDefaults": {
+        "B": 0
+      }
+    },
+    {
+      "edit": "create_node",
+      "id": "rpAfterBranch",
+      "nodeType": "Branch"
+    },
+    {
+      "edit": "create_node",
+      "id": "rpLanded",
+      "nodeType": "VariableGet",
+      "memberName": "ParkourLanded"
+    },
+    {
+      "edit": "create_node",
+      "id": "rpHere",
+      "nodeType": "CallFunction",
+      "memberName": "K2_GetActorLocation",
+      "memberClass": "/Script/Engine.Actor"
+    },
+    {
+      "edit": "create_node",
+      "id": "rpRecord",
+      "nodeType": "CallFunction",
+      "memberName": "Array_Add",
+      "memberClass": "/Script/Engine.KismetArrayLibrary"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpReady.then",
+      "to": "$rpAfterBranch.execute"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpHop.ParkourHop",
+      "to": "$rpAfter.A"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpAfter.ReturnValue",
+      "to": "$rpAfterBranch.Condition"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpAfterBranch.then",
+      "to": "$rpRecord.execute"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpLanded.ParkourLanded",
+      "to": "$rpRecord.TargetArray"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpHere.ReturnValue",
+      "to": "$rpRecord.NewItem"
+    },
+    {
+      "edit": "create_node",
+      "id": "rpAt",
+      "nodeType": "CallFunction",
+      "memberName": "HopAt",
+      "memberClass": "{{CourseClass}}"
+    },
+    {
+      "edit": "create_node",
+      "id": "rpFound",
+      "nodeType": "Branch"
+    },
+    {
+      "edit": "create_node",
+      "id": "rpPlace",
+      "nodeType": "CallFunction",
+      "memberName": "K2_SetActorLocation",
+      "memberClass": "/Script/Engine.Actor",
+      "pinDefaults": {
+        "bSweep": false,
+        "bTeleport": true
+      }
+    },
+    {
+      "edit": "create_node",
+      "id": "rpLaunch",
+      "nodeType": "CallFunction",
+      "memberName": "LaunchCharacter",
+      "memberClass": "/Script/Engine.Character",
+      "pinDefaults": {
+        "bXYOverride": true,
+        "bZOverride": true
+      }
+    },
+    {
+      "edit": "create_node",
+      "id": "rpPlus",
+      "nodeType": "CallFunction",
+      "memberName": "Add_IntInt",
+      "memberClass": "/Script/Engine.KismetMathLibrary",
+      "pinDefaults": {
+        "B": 1
+      }
+    },
+    {
+      "edit": "create_node",
+      "id": "rpCount",
+      "nodeType": "VariableSet",
+      "memberName": "ParkourHop"
+    },
+    {
+      "edit": "create_node",
+      "id": "rpLater",
+      "nodeType": "CallFunction",
+      "memberName": "Add_DoubleDouble",
+      "memberClass": "/Script/Engine.KismetMathLibrary",
+      "pinDefaults": {
+        "B": 0.15
+      }
+    },
+    {
+      "edit": "create_node",
+      "id": "rpWait",
+      "nodeType": "VariableSet",
+      "memberName": "ParkourNextAt"
+    },
+    {
+      "edit": "create_node",
+      "id": "rpFinish",
+      "nodeType": "VariableSet",
+      "memberName": "ParkourDone",
+      "pinDefaults": {
+        "ParkourDone": true
+      }
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpCourse.ParkourCourse",
+      "to": "$rpAt.self"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpHop.ParkourHop",
+      "to": "$rpAt.Index"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpRecord.then",
+      "to": "$rpFound.execute"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpAfterBranch.else",
+      "to": "$rpFound.execute"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpAt.Found",
+      "to": "$rpFound.Condition"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpFound.then",
+      "to": "$rpPlace.execute"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpAt.Start",
+      "to": "$rpPlace.NewLocation"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpPlace.then",
+      "to": "$rpLaunch.execute"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpAt.Velocity",
+      "to": "$rpLaunch.LaunchVelocity"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpLaunch.then",
+      "to": "$rpCount.execute"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpHop.ParkourHop",
+      "to": "$rpPlus.A"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpPlus.ReturnValue",
+      "to": "$rpCount.ParkourHop"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpCount.then",
+      "to": "$rpWait.execute"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpTime.ReturnValue",
+      "to": "$rpLater.A"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpLater.ReturnValue",
+      "to": "$rpWait.ParkourNextAt"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpFound.else",
+      "to": "$rpFinish.execute"
+    }
+  ]
+}

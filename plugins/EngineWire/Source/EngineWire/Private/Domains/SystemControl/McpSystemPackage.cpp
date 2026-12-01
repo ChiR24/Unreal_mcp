@@ -1,5 +1,6 @@
 #include "Domains/SystemControl/McpSystemPrivate.h"
 #include "Domains/SystemControl/McpSystemPackageJobs.h"
+#include "Domains/SystemControl/McpSystemPackageCommand.h"
 
 #include "Dom/JsonObject.h"
 #include "Foundation/BridgeHelpers/Security/McpCommandValidate.h"
@@ -7,61 +8,20 @@
 #include "EngineWireSubsystem.h"
 #include "Misc/Guid.h"
 #include "Misc/Paths.h"
+#include "Interfaces/IPluginManager.h"
 #include "HAL/PlatformTime.h"
 
-#include "IUATHelperModule.h"
-#include "Styling/AppStyle.h"
+#include "Domains/SystemControl/McpSystemProcessRun.h"
+#include "Misc/MonitoredProcess.h"
 
 namespace McpSystemControlHandlers {
 namespace {
 
-// Packaging is the one build step that had no capability at all, so callers had
-// to leave the tool and run RunUAT from a shell. This drives the same
-// IUATHelperModule::CreateUatTask the editor's own Package Project menu item
-// uses, so the progress notification and log routing are the engine's.
-// A /Game map path may arrive as a package path or an object path; UAT wants the
-// package path only, and refuses a quoted list with spaces in it.
-bool CollectMaps(const TSharedPtr<FJsonObject>& Payload, FString& OutMaps, FString& OutError)
+TArray<TSharedPtr<FJsonValue>> TailOf(const TArray<FString>& Lines)
 {
-	const TArray<TSharedPtr<FJsonValue>>* Values = nullptr;
-	if (!Payload->TryGetArrayField(TEXT("maps"), Values) || Values == nullptr) { return true; }
-	TArray<FString> Packages;
-	for (const TSharedPtr<FJsonValue>& Value : *Values)
-	{
-		FString Path;
-		if (!Value.IsValid() || !Value->TryGetString(Path)) { continue; }
-		Path.TrimStartAndEndInline();
-		if (Path.IsEmpty()) { continue; }
-		int32 Dot = INDEX_NONE;
-		if (Path.FindChar(TEXT('.'), Dot)) { Path.LeftInline(Dot); }
-		if (!Path.StartsWith(TEXT("/Game/")))
-		{
-			OutError = FString::Printf(TEXT("maps entry '%s' is not under /Game."), *Path);
-			return false;
-		}
-		if (Path.Contains(TEXT(" ")) || Path.Contains(TEXT("\"")))
-		{
-			OutError = FString::Printf(TEXT("maps entry '%s' contains a space or quote, which UAT cannot take."), *Path);
-			return false;
-		}
-		Packages.Add(Path);
-	}
-	OutMaps = FString::Join(Packages, TEXT("+"));
-	return true;
-}
-
-FString BuildCommandLine(const FString& ProjectPath, const FString& Platform, const FString& Configuration,
-                         const FString& ArchiveDir, const FString& Maps, const FString& Target, bool bPak, bool bBuild)
-{
-	FString Line = FString::Printf(
-		TEXT("-ScriptsForProject=\"%s\" BuildCookRun -project=\"%s\" -noP4 -utf8output -nocompileeditor "
-		     "-cook -stage -archive -archivedirectory=\"%s\" -package -targetplatform=%s -clientconfig=%s"),
-		*ProjectPath, *ProjectPath, *ArchiveDir, *Platform, *Configuration);
-	if (!Target.IsEmpty()) { Line += FString::Printf(TEXT(" -target=%s"), *Target); }
-	if (bBuild) { Line += TEXT(" -build"); }
-	if (bPak) { Line += TEXT(" -pak"); }
-	if (!Maps.IsEmpty()) { Line += FString::Printf(TEXT(" -map=%s"), *Maps); }
-	return Line;
+	TArray<TSharedPtr<FJsonValue>> Out;
+	for (const FString& Line : Lines) { Out.Add(MakeShared<FJsonValueString>(Line)); }
+	return Out;
 }
 }
 
@@ -105,7 +65,8 @@ bool HandlePackageProject(UEngineWireSubsystem* Self, const FString& RequestId,
 	{
 		ArchiveDir = FPaths::Combine(FPaths::ProjectDir(), TEXT("Packaged"));
 	}
-	ArchiveDir = FPaths::ConvertRelativePathToFull(ArchiveDir);
+	// A relative archive directory is the project's, not the editor binary's working directory.
+	ArchiveDir = FPaths::ConvertRelativePathToFull(FPaths::IsRelative(ArchiveDir) ? FPaths::Combine(FPaths::ProjectDir(), ArchiveDir) : ArchiveDir);
 	if (ArchiveDir.Contains(TEXT("\"")))
 	{
 		Self->SendAutomationError(RequestingSocket, RequestId,
@@ -115,7 +76,7 @@ bool HandlePackageProject(UEngineWireSubsystem* Self, const FString& RequestId,
 
 	FString Maps;
 	FString MapError;
-	if (!CollectMaps(Payload, Maps, MapError))
+	if (!McpPackageCommand::CollectMaps(Payload, Maps, MapError))
 	{
 		Self->SendAutomationError(RequestingSocket, RequestId, MapError, TEXT("INVALID_ARGUMENT"));
 		return true;
@@ -125,6 +86,8 @@ bool HandlePackageProject(UEngineWireSubsystem* Self, const FString& RequestId,
 	Payload->TryGetBoolField(TEXT("pak"), bPak);
 	bool bBuild = true;
 	Payload->TryGetBoolField(TEXT("build"), bBuild);
+	bool bCookOnly = false;
+	Payload->TryGetBoolField(TEXT("cookOnly"), bCookOnly);
 
 	// The launcher, the binaries and an Android package take the game target's name, not the project's.
 	FString Target, TargetFile, TargetError, TargetCode;
@@ -137,9 +100,90 @@ bool HandlePackageProject(UEngineWireSubsystem* Self, const FString& RequestId,
 		return true;
 	}
 
+	McpPackageCommand::FRelease Release;
+	Payload->TryGetStringField(TEXT("releaseVersion"), Release.Create);
+	Payload->TryGetStringField(TEXT("dlcName"), Release.Dlc);
+	Payload->TryGetStringField(TEXT("basedOnReleaseVersion"), Release.BasedOn);
+	const TCHAR* ReleaseError = (!Release.Create.IsEmpty() && !McpPackageCommand::IsPlainName(Release.Create)) || (!Release.BasedOn.IsEmpty() && !McpPackageCommand::IsPlainName(Release.BasedOn))
+		? TEXT("releaseVersion and basedOnReleaseVersion take a version name: letters, digits, '.', '_' or '-'.")
+		: !Release.Dlc.IsEmpty() && !McpPackageCommand::IsPlainName(Release.Dlc) ? TEXT("dlcName is the name of a plugin of the project.")
+		: Release.Dlc.IsEmpty() != Release.BasedOn.IsEmpty() ? TEXT("dlcName and basedOnReleaseVersion go together: the DLC is cooked against that release.")
+		: !Release.Dlc.IsEmpty() && !Release.Create.IsEmpty() ? TEXT("A DLC cook makes no release: cook the release first (releaseVersion), then the DLC on it.") : nullptr;
+	if (ReleaseError)
+	{
+		Self->SendAutomationError(RequestingSocket, RequestId, ReleaseError, TEXT("INVALID_ARGUMENT"));
+		return true;
+	}
+	const TSharedPtr<IPlugin> Pack = Release.Dlc.IsEmpty() ? nullptr : IPluginManager::Get().FindPlugin(Release.Dlc);
+	if (!Release.Dlc.IsEmpty() && !(Pack.IsValid() && Pack->GetLoadedFrom() == EPluginLoadedFrom::Project))
+	{
+		Self->SendAutomationError(RequestingSocket, RequestId, FString::Printf(TEXT("dlcName '%s' is not a plugin in the project's Plugins folder."), *Release.Dlc), TEXT("PLUGIN_NOT_FOUND"));
+		return true;
+	}
 	const FString CommandLine =
-		BuildCommandLine(ProjectPath, Platform, Configuration, ArchiveDir, Maps, Target, bPak, bBuild);
+		McpPackageCommand::BuildCommandLine(ProjectPath, Platform, Configuration, ArchiveDir, Maps, Target, bPak, bBuild, bCookOnly, Release);
 	const FString JobId = FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphens);
+	const FString LogPath = FPaths::ConvertRelativePathToFull(
+		FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Logs"), FString::Printf(TEXT("McpPackage-%s.log"), *JobId)));
+
+	// The reply waits for UAT to end, so the call itself reports what packaging did: past the client's time limit it
+	// answers as a task (manage_tools get_task_result, tasks/get), and a cancel of that task stops UAT and its cook.
+	TSharedPtr<FJsonObject> Started = McpHandlerUtils::CreateResultObject();
+	Started->SetStringField(TEXT("jobId"), JobId);
+	Started->SetStringField(TEXT("platform"), Platform);
+	Started->SetStringField(TEXT("configuration"), Configuration);
+	if (!bCookOnly) { Started->SetStringField(TEXT("archiveDirectory"), ArchiveDir); }
+	Started->SetBoolField(TEXT("cookOnly"), bCookOnly);
+	Started->SetStringField(TEXT("commandLine"), CommandLine);
+	Started->SetStringField(TEXT("logPath"), LogPath);
+	if (!Target.IsEmpty())
+	{
+		Started->SetStringField(TEXT("executableName"), Target);
+		Started->SetStringField(TEXT("targetFile"), TargetFile);
+		Started->SetBoolField(TEXT("targetCreated"), bTargetCreated);
+	}
+	const TWeakObjectPtr<UEngineWireSubsystem> WeakSelf(Self);
+	FString StartError;
+	const TSharedPtr<FMonitoredProcess> Process = McpProcessRun::StartUat(CommandLine, LogPath,
+		[WeakSelf, JobId, RequestId, RequestingSocket, Started, bCookOnly](const McpProcessRun::FEnded& Ended)
+		{
+			McpPackageJobs::FJob* Tracked = McpPackageJobs::Registry().Find(JobId);
+			if (Tracked)
+			{
+				Tracked->Result = Ended.Result;
+				Tracked->DurationSeconds = Ended.Seconds;
+				Tracked->Uat.Reset();
+			}
+			UEngineWireSubsystem* Subsystem = WeakSelf.Get();
+			if (!Subsystem) { return; }
+			Subsystem->RunLatentReply(RequestId, TEXT("system_control package_project"), [&]()
+			{
+				TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>(*Started);
+				Result->SetStringField(TEXT("status"), Tracked ? McpPackageJobs::StatusOf(*Tracked) : TEXT("failed"));
+				Result->SetStringField(TEXT("uatResult"), Ended.Result);
+				Result->SetNumberField(TEXT("returnCode"), Ended.ReturnCode);
+				Result->SetNumberField(TEXT("durationSeconds"), Ended.Seconds);
+				const TCHAR* What = bCookOnly ? TEXT("Cook") : TEXT("Packaging");
+				if (Ended.Result == TEXT("Completed"))
+				{
+					Subsystem->SendAutomationResponse(RequestingSocket, RequestId, true,
+						FString::Printf(TEXT("%s completed in %.0f s."), What, Ended.Seconds), Result);
+					return;
+				}
+				Result->SetArrayField(TEXT("logTail"), TailOf(Ended.Tail));
+				if (Tracked) { McpPackageJobs::AppendOutputs(*Tracked, TEXT("failed"), Result); } // failure: the first line saying why
+				const bool bCancelled = Ended.Result == TEXT("Canceled");
+				Subsystem->SendAutomationResponse(RequestingSocket, RequestId, false, bCancelled
+					? FString::Printf(TEXT("%s cancelled after %.0f s: UAT and the cook it started were stopped. Anything already written to the archive or cooked folders stays."), What, Ended.Seconds)
+					: FString::Printf(TEXT("%s failed (UAT exit code %d). failure has the first line that says why, logTail the last lines, logPath the whole log."), What, Ended.ReturnCode),
+					Result, bCancelled ? TEXT("CANCELLED") : TEXT("PACKAGE_FAILED"));
+			});
+		}, StartError);
+	if (!Process.IsValid())
+	{
+		Self->SendAutomationError(RequestingSocket, RequestId, StartError, TEXT("PROCESS_LAUNCH_FAILED"));
+		return true;
+	}
 
 	McpPackageJobs::FJob Job;
 	Job.CommandLine = CommandLine;
@@ -147,40 +191,14 @@ bool HandlePackageProject(UEngineWireSubsystem* Self, const FString& RequestId,
 	Job.Platform = Platform;
 	Job.Configuration = Configuration;
 	Job.StartedAtSeconds = FPlatformTime::Seconds();
+	Job.Uat = Process;
+	Job.LogPath = LogPath;
 	McpPackageJobs::Registry().Add(JobId, Job);
-
-	IUATHelperModule::Get().CreateUatTask(
-		CommandLine, FText::FromString(Platform), FText::FromString(TEXT("Packaging project")),
-		FText::FromString(TEXT("Package")), FAppStyle::Get().GetBrush(TEXT("MainFrame.PackageProject")),
-#if MCP_HAS_UAT_TASK_ANALYTICS_ATTRIBUTES
-		nullptr, // analytics attributes
-#endif
-		[JobId](FString ResultType, double RuntimeSeconds)
-		{
-			if (McpPackageJobs::FJob* Tracked = McpPackageJobs::Registry().Find(JobId))
-			{
-				Tracked->Result = ResultType;
-				Tracked->DurationSeconds = RuntimeSeconds;
-			}
-		},
-		ArchiveDir);
-
-	TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
-	Result->SetStringField(TEXT("jobId"), JobId);
-	Result->SetStringField(TEXT("status"), TEXT("running"));
-	Result->SetStringField(TEXT("platform"), Platform);
-	Result->SetStringField(TEXT("configuration"), Configuration);
-	Result->SetStringField(TEXT("archiveDirectory"), ArchiveDir);
-	Result->SetStringField(TEXT("commandLine"), CommandLine);
-	if (!Target.IsEmpty())
-	{
-		Result->SetStringField(TEXT("executableName"), Target);
-		Result->SetStringField(TEXT("targetFile"), TargetFile);
-		Result->SetBoolField(TEXT("targetCreated"), bTargetCreated);
-	}
-	Self->SendAutomationResponse(RequestingSocket, RequestId, true,
-		TEXT("Packaging started. It runs for many minutes; poll package_status with this jobId."),
-		Result);
+	const TWeakPtr<FMonitoredProcess> WeakProcess = Process;
+	Self->RegisterAutomationRequestCancellation(RequestId, [WeakProcess]() { McpProcessRun::Cancel(WeakProcess.Pin()); });
+	Self->SendProgressUpdate(RequestId, 0.0f,
+		FString::Printf(TEXT("%s started (job %s); its log is %s."), bCookOnly ? TEXT("Cook") : TEXT("Packaging"), *JobId, *LogPath),
+		true);
 	return true;
 }
 
@@ -224,10 +242,9 @@ bool HandlePackageStatus(UEngineWireSubsystem* Self, const FString& RequestId,
 	Result->SetNumberField(TEXT("elapsedSeconds"),
 		Status == TEXT("running") ? FPlatformTime::Seconds() - Job->StartedAtSeconds : Job->DurationSeconds);
 	if (!Job->Result.IsEmpty()) { Result->SetStringField(TEXT("uatResult"), Job->Result); }
-	// A failed pack leaves nothing to point at, so say where the log is rather
-	// than letting the caller assume the archive directory holds an answer.
-	Result->SetStringField(TEXT("logDirectory"),
-		FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectDir(), TEXT("Saved/Logs"))));
+	// A failed pack leaves nothing to point at, so say where UAT logged and why it stopped.
+	McpPackageJobs::AppendOutputs(*Job, Status, Result);
+	if (!Job->LogPath.IsEmpty()) { Result->SetStringField(TEXT("logPath"), Job->LogPath); }
 	if (Job->bLaunch)
 	{
 		AppendLaunchStatus(*Job, Result);

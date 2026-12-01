@@ -11,7 +11,6 @@ namespace
 constexpr double LayoutFloorStepCm = 300.0; // columns are probed from this many cm apart, so stacked floors each land
 constexpr double LayoutSameFloorCm = 100.0; // two hits in one column closer than this are one sample
 constexpr double LayoutStepCm = 60.0;       // a rise any walker takes between neighbouring cells, on top of a 45-degree slope
-constexpr double LayoutMaxProbes = 250000.0; // nav mesh projections per call (columns times heights)
 constexpr int32 LayoutMaxLevels = 200;       // heights probed per column: 600 m of floors
 
 constexpr int32 LayoutMinIsland = 4;        // a part of the graph with fewer samples is a speck (a crate's top, a ledge)
@@ -115,7 +114,7 @@ bool Sample(UWorld* World, const FSampleSpec& Spec, FGraph& Out, FString& OutCod
         return false;
     }
     double Cell = FMath::Max(Spec.CellCm, 10.0);
-    while ((LayoutColumns(Size, Cell) > Spec.MaxNodes || LayoutColumns(Size, Cell) * Levels > LayoutMaxProbes) &&
+    while ((LayoutColumns(Size, Cell) > Spec.MaxNodes || LayoutColumns(Size, Cell) * Levels > Spec.MaxProbes) &&
            LayoutColumns(Size, Cell) > 1.0)
     {
         Cell = FMath::CeilToDouble(Cell * 1.25);
@@ -179,8 +178,15 @@ bool Sample(UWorld* World, const FSampleSpec& Spec, FGraph& Out, FString& OutCod
                 const FVector& B = Out.Points[Next];
                 FVector Blocked;
                 // A ray starting on the mesh's very rim (where a sample snapped to it) reads as blocked at once, so a
-                // pair is joined when either way along it is open.
+                // pair is joined when either way along it is open; and only when the mesh halfway between them lies
+                // between their heights, so a sample on a roof is not joined to the floor below it however coarse the
+                // cells (the rise allowed grows with their distance).
+                FNavLocation Mid;
                 if (FMath::Abs(A.Z - B.Z) <= LayoutStepCm + FVector::Dist2D(A, B) &&
+                    (FMath::Abs(A.Z - B.Z) <= LayoutStepCm ||
+                     (Nav->ProjectPointToNavigation((A + B) * 0.5, Mid, FVector(Cell * 0.25, Cell * 0.25, FMath::Abs(A.Z - B.Z) * 0.5 + LayoutStepCm), Data) &&
+                      Mid.Location.Z >= FMath::Min(A.Z, B.Z) - LayoutStepCm && Mid.Location.Z <= FMath::Max(A.Z, B.Z) + LayoutStepCm &&
+                      FMath::Abs(Mid.Location.Z - (A.Z + B.Z) * 0.5) <= FMath::Abs(A.Z - B.Z) * 0.5 + LayoutStepCm * 0.5)) &&
                     (!UNavigationSystemV1::NavigationRaycast(World, A, B, Blocked) ||
                      !UNavigationSystemV1::NavigationRaycast(World, B, A, Blocked)))
                 {

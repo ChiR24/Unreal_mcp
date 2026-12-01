@@ -165,8 +165,16 @@ bool UEngineWireSubsystem::HandleDeleteAssets(
     if (!Safe.IsEmpty()) { DeleteSet.Add(FPackageName::ObjectPathToPackageName(Safe)); }
   }
   TMap<FString, TArray<FString>> Kept;
+  // A forced delete still breaks what referenced the asset (the editor clears those references to None): the
+  // reply names each such referencer, so the caller knows which Blueprints and levels to fix or write again.
+  TMap<FString, TArray<FString>> Broken;
   if (!bForce) {
     McpKeepOutsideReferenced(DeleteSet, [&](int32 Index, TArray<FString> &&Users) { Kept.Add(DeleteSet[Index], MoveTemp(Users)); });
+  } else {
+    for (const FString &Package : DeleteSet) {
+      TArray<FString> Users = McpOutsideReferencers(Package, DeleteSet);
+      if (Users.Num() > 0) { Broken.Add(Package, MoveTemp(Users)); }
+    }
   }
 
   int32 PathIndex = -1;
@@ -244,6 +252,17 @@ bool UEngineWireSubsystem::HandleDeleteAssets(
   if (ReferencedPaths.Num() > 0) {
     Resp->SetArrayField(TEXT("referencedPaths"), McpHandlerUtils::ToJsonStringArray(ReferencedPaths));
     Resp->SetStringField(TEXT("referencedHint"), TEXT("Still-referenced assets were kept; pass force:true to delete them anyway (their referencers break)."));
+  }
+
+  TArray<FString> BrokenReferences;
+  for (const TPair<FString, TArray<FString>> &Each : Broken) {
+    if (DeletedPaths.ContainsByPredicate([&Each](const FString &D) { return Each.Key == D || Each.Key.StartsWith(D + TEXT("/")); })) {
+      BrokenReferences.Add(FString::Printf(TEXT("%s (its references in %s are now None)"), *Each.Key, *FString::Join(Each.Value, TEXT(", "))));
+    }
+  }
+  if (BrokenReferences.Num() > 0) {
+    Resp->SetArrayField(TEXT("brokenReferences"), McpHandlerUtils::ToJsonStringArray(BrokenReferences));
+    Resp->SetStringField(TEXT("brokenHint"), TEXT("force deleted assets that these packages still used; set those references again (a recreated asset at the same path is not picked up)."));
   }
 
   if (FailedToDeletePaths.Num() > 0) {

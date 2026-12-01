@@ -1,0 +1,91 @@
+/**
+ * Stealth records (2 actions): compile_stealth writes a stealth guard onto a Pawn Blueprint (a patrol, a sight cone
+ * with range and posture, alertness with states, run at 10 Hz) and proves it with audit_stealth, which holds the
+ * compiled functions to their model and searches the level for a hidden route past the placed guards.
+ */
+import type { CapabilityRecordSource } from '../../../model.js';
+import { buildRecord } from '../helpers.js';
+import { P } from '../properties.js';
+import { PLAY_TEST_IN, PLAY_TEST_OUT } from '../../shared/play-test-props.js';
+
+const T = 'manage_ai';
+const F = 'ai';
+const BOUNDARY = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } as const;
+const POINT = { 'x-unreal-reflection-boundary': true } as const;
+const SCENARIO = {
+  start: { ...POINT, description: 'Where the player starts: a point [x, y, z] on the ground, or an actor\'s name or label.' },
+  goal: { ...POINT, description: 'Where the player must reach: a point [x, y, z] on the ground, or an actor\'s name or label.' },
+  sneakSpeed: { type: 'number', minimum: 10, maximum: 5000, description: 'The crouching player\'s speed for the hidden route, cm/s (default 300).' },
+  walkSpeed: { type: 'number', minimum: 10, maximum: 5000, description: 'The upright player\'s speed for the careless walk, cm/s (default 600).' },
+  standHeight: { type: 'number', minimum: 0, maximum: 500, description: 'Height above the ground of the standing player\'s location, which the guards look at, cm (default 88).' },
+  crouchHeight: { type: 'number', minimum: 0, maximum: 500, description: 'The same crouched, cm (default 40).' },
+  cell: { type: 'number', minimum: 10, maximum: 1000, description: 'Grid cell of the route search, cm (default 50; grown to keep the grid within 40,000 cells).' },
+  horizon: { type: 'number', minimum: 1, maximum: 600, description: 'Longest hidden route searched, seconds (default 90).' },
+  requireChallenge: { type: 'boolean', description: 'Fail when walking straight to the goal upright is never caught (default true).' },
+} as const;
+const RULES = 'data (each guard\'s ranges, cones and thresholds in order, and a route whose legs have length), wiring (StealthPose, StealthSee, StealthStep, OnStealthStateChanged and the BeginPlay that starts the 10 Hz StealthTick), conformance (a probe of the class: its compiled StealthStep against the model after every step of scripted and seeded sight; then, as each placed guard, its StealthPose at times over two patrol cycles and its StealthSee of a standing or crouched target near and far, in and out of its cones and behind the level\'s geometry), sneak (with start and goal: a crouching player has a route out of every guard\'s sight, found by searching space and time with the cones widened by a margin, and replayed at 10 Hz through the guards it leaves them all unaware), challenge (walking straight to the goal upright along the nav path is caught) and restored';
+
+export const AI_STEALTH_RECORDS: readonly CapabilityRecordSource[] = [
+  buildRecord({ parentTool: T, id: `${T}.compile_stealth`, action: 'compile_stealth', family: F,
+    topics: ['stealth', 'guard ai', 'patrol route', 'sight cone', 'vision cone', 'detection meter', 'alertness', 'sneak past guards', 'enemy awareness', 'crouch to hide'],
+    summary: 'Write a stealth guard onto a Pawn or Character Blueprint, run by a 10 Hz StealthTick timer started at BeginPlay. While unaware it walks its patrol (route: a closed loop of ground points; at each it waits waitSeconds scanning scanAngle to either side, then walks to the next at patrolSpeed; phase staggers guards) or, with no route, stands and scans about where it was placed; once alerted in any way it stops and faces where it last saw its target. Sight of the target (StealthTarget, else the first player\'s pawn) from its eye (eyeHeight): full within nearRange, falling to none at farRange; full inside focusAngle, peripheralFactor out to peripheralAngle, none beyond; times crouchFactor when the target crouches; none when a Visibility trace hits anything between. Alertness rises by gain a second at full sight to alertAt, and after forgetSeconds unseen falls by decay a second; the state (StealthState: 0 unaware, 1 suspicious from suspiciousAt, 2 alerted at alertAt and held until alertness falls to calmAt, 3 searching until it is gone) is broadcast by OnStealthStateChanged(State, Alertness) when it changes. Every value is an instance-editable variable, so placed guards take their own route and tuning. Run again to retune. The reply carries audit_stealth\'s proof. With keepPlayTest each placed guard is also kept as a Play test of the level: in the running game its StealthTick timer runs, its alertness stays in 0..alertAt, its state is one of the four and it keeps to its patrol\'s bounds. Refused: NOT_A_PAWN_BLUEPRINT, BLUEPRINT_NOT_FOUND, INVALID_ARGUMENT.',
+    whenToUse: ['Guards should patrol, see the player by distance, angle, cover and posture, grow suspicious before they raise the alarm, and calm down after; and a level designer wants to know the section can be sneaked through and cannot be walked through.'],
+    whenNotToUse: ['Checking guards already placed: audit_stealth.', 'Taking cover in a fight: compile_squad_tactics.', 'The engine\'s perception component: add_ai_perception_component and setup_perception.'],
+    inputProps: {
+      blueprintPath: P.blueprintPath,
+      eyeHeight: { type: 'number', minimum: -200, maximum: 500, description: 'The eye above the guard\'s location, cm (default 70).' },
+      nearRange: { type: 'number', minimum: 0, maximum: 50000, description: 'Seen in full within it, cm (default 600).' },
+      farRange: { type: 'number', minimum: 10, maximum: 100000, description: 'Not seen past it, cm (default 2000).' },
+      focusAngle: { type: 'number', minimum: 0, maximum: 180, description: 'Half-angle seen in full, degrees (default 30).' },
+      peripheralAngle: { type: 'number', minimum: 0, maximum: 180, description: 'Half-angle seen at all, degrees (default 70).' },
+      peripheralFactor: { type: 'number', minimum: 0, maximum: 1, description: 'Sight between the two angles (default 0.35).' },
+      crouchFactor: { type: 'number', minimum: 0, maximum: 1, description: 'Sight of a crouching target (default 0.5).' },
+      gain: { type: 'number', minimum: 0.1, maximum: 10000, description: 'Alertness a second at full sight (default 60).' },
+      decay: { type: 'number', minimum: 0, maximum: 10000, description: 'Alertness lost a second once forgotten (default 15).' },
+      forgetSeconds: { type: 'number', minimum: 0, maximum: 600, description: 'Unseen this long before alertness falls (default 2).' },
+      suspiciousAt: { type: 'number', minimum: 0.1, maximum: 1000, description: 'Suspicious from this alertness (default 30).' },
+      alertAt: { type: 'number', minimum: 1, maximum: 1000, description: 'Alerted at this alertness, its top (default 100).' },
+      calmAt: { type: 'number', minimum: 0, maximum: 1000, description: 'An alert ends once alertness falls to it (default 50).' },
+      route: { type: 'array', items: POINT, description: 'Ground points of the patrol loop, up to 64 ([x, y, z] or {x, y, z}); none: the guard stands.' },
+      patrolSpeed: { type: 'number', minimum: 1, maximum: 5000, description: 'Walking speed on the route, cm/s (default 150).' },
+      waitSeconds: { type: 'number', minimum: 0, maximum: 600, description: 'Wait at each route point, scanning (default 2).' },
+      scanAngle: { type: 'number', minimum: 0, maximum: 180, description: 'How far it looks to either side while waiting or standing, degrees (default 45).' },
+      scanPeriod: { type: 'number', minimum: 0.1, maximum: 600, description: 'A standing guard\'s scan, seconds a sweep (default 4).' },
+      phase: { type: 'number', minimum: 0, maximum: 100000, description: 'Seconds into its patrol the guard starts (default 0).' },
+      ...SCENARIO,
+      ...PLAY_TEST_IN,
+    },
+    required: ['blueprintPath'],
+    effect: 'write', behavior: { idempotency: 'idempotent', longRunning: true }, latency: 'long-running', resources: 'medium',
+    outputProps: {
+      verdict: { type: 'string', description: 'The proof\'s verdict: pass, fail or inconclusive.' },
+      proof: { ...BOUNDARY, description: 'audit_stealth on the guards placed from the class (start and goal for the route rules).' },
+      groundOffset: { type: 'number', description: 'Height of the guard\'s location above its route (a Character\'s capsule half height).' },
+      routePoints: { type: 'integer', description: 'Points of the default route.' },
+      compiled: { type: 'boolean', description: 'The Blueprint compiled with it.' },
+      saved: { type: 'boolean', description: 'The Blueprint was saved.' },
+      variables: { type: 'array', items: { ...BOUNDARY }, description: 'The variables it uses: {name, status}.' },
+      ...PLAY_TEST_OUT,
+    },
+    exampleInput: { action: 'compile_stealth', blueprintPath: '/Game/AI/BP_Guard', route: [[0, 0, 0], [1500, 0, 0]], farRange: 2500 } }),
+  buildRecord({ parentTool: T, id: `${T}.audit_stealth`, action: 'audit_stealth', family: F,
+    topics: ['check stealth', 'can the player sneak past', 'guards see too much', 'stealth section too easy', 'detection check'],
+    summary: `Prove a compiled stealth guard as its class and its placed guards stand now (instance routes and tuning included), leaving the level as it was. Rules: ${RULES}. The reply gives the hidden route (found, seconds, length, its turns, the replay's highest alertness, walkable cells and those seen at the start) and the careless walk (caught, when, by which guard). Refused: NOT_COMPILED, INVALID_ARGUMENT, ACTOR_NOT_FOUND, NOT_A_PAWN_BLUEPRINT.`,
+    whenToUse: ['A stealth section should be checked where it stands: can it be sneaked through, does walking through get caught, and do the guards do what their tuning says.'],
+    whenNotToUse: ['Making one: compile_stealth.'],
+    inputProps: { blueprintPath: P.blueprintPath, ...SCENARIO }, required: ['blueprintPath'],
+    effect: 'read', behavior: { longRunning: true }, latency: 'long-running', resources: 'medium',
+    outputProps: {
+      verdict: { type: 'string', description: 'pass, fail, or inconclusive when nothing was checked.' },
+      failed: { type: 'integer', description: 'Checks broken.' },
+      guards: { type: 'integer', description: 'Guards placed from the class.' },
+      runs: { type: 'integer', description: 'Step runs held to the model.' },
+      steps: { type: 'integer', description: 'Steps held to the model.' },
+      checks: { type: 'integer', description: 'Poses and sightings held to the model.' },
+      hiddenRoute: { ...BOUNDARY, description: '{found, seconds, length, peakAlertness, cell, walkableCells, cellsSeenAtStart, points}.' },
+      carelessWalk: { ...BOUNDARY, description: '{path, caught, seconds, caughtAt, suspectedAt, peakAlertness, by}.' },
+      rules: { ...BOUNDARY, description: 'data, wiring, conformance, sneak, challenge and restored, each {checked, failed}.' },
+      violations: { type: 'array', items: { ...BOUNDARY, description: '{rule, where}.' }, description: 'At most 50.' },
+    },
+    exampleInput: { action: 'audit_stealth', blueprintPath: '/Game/AI/BP_Guard', start: 'PlayerStart', goal: [3000, 0, 0] } }),
+];

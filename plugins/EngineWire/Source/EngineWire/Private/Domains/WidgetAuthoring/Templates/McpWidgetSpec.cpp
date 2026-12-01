@@ -49,7 +49,7 @@ UWidget* BuildNode(UWidgetBlueprint* WidgetBP, const TSharedPtr<FJsonObject>& No
     const FString NameConflict = McpWidgetNameConflict(WidgetBP, FName(*Name));
     if (!NameConflict.IsEmpty())
     {
-        OutError = NameConflict;
+        OutError = NameConflict.Left(1).ToUpper() + NameConflict.Mid(1);
         return nullptr;
     }
     UWidget* Widget = WidgetBP->WidgetTree->ConstructWidget<UWidget>(Class, FName(*Name));

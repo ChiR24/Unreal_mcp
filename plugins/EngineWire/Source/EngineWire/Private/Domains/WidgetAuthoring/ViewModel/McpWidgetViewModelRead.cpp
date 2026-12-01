@@ -15,6 +15,7 @@
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "Foundation/Reflect/McpEngineRoles.h"
 #include "Misc/PackageName.h"
 #include "UObject/UObjectIterator.h"
 #include "WidgetBlueprint.h"
@@ -37,7 +38,7 @@ TArray<TSharedPtr<FJsonValue>> NotifyFields(const UClass* Class)
 #if MCP_HAS_FIELD_NOTIFICATION_HEADER
 	// The interface found by path and reached through its address: UNotifyFieldValueChanged::StaticClass() would link
 	// the FieldNotification module, which EngineWire only sees through UMG's headers.
-	UClass* Interface = FindObject<UClass>(nullptr, TEXT("/Script/FieldNotification.NotifyFieldValueChanged"));
+	UClass* Interface = Cast<UClass>(McpEngineRoles::TypeOf(TEXT("FieldNotify.Interface")));
 	UObject* Default = Class->GetDefaultObject(false);
 	if (const INotifyFieldValueChanged* Notifier = static_cast<const INotifyFieldValueChanged*>(Default && Interface ? Default->GetInterfaceAddress(Interface) : nullptr))
 	{

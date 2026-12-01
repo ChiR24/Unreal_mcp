@@ -9,7 +9,7 @@
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Core/Requests/McpResponseCaptureRegistry.h"
-#include "Domains/ControlActor/Placement/McpCoplanarFaces.h"
+#include "Domains/ControlActor/Placement/Coplanar/McpCoplanarFaces.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "Foundation/BridgeHelpers/Actors/McpActorSpawnHelpers.h"
 #include "Foundation/BridgeHelpers/Security/McpSafeReflectionTarget.h"
@@ -17,6 +17,7 @@
 #include "Misc/Paths.h"
 
 #include "Animation/SkeletalMeshActor.h"
+#include "LandscapeProxy.h"
 #include "Components/ActorComponent.h"
 #include "Components/LightComponent.h"
 #include "Components/PrimitiveComponent.h"
@@ -243,6 +244,19 @@ inline AActor *McpSpawnActorNoting(UWorld *World, UClass *Class, const FVector &
   return Spawned;
 }
 
+// Why a class may not be spawned bare, or empty when it may. A landscape actor is made only by the engine's New
+// Landscape flow (build_environment.create_landscape): spawned on its own it has no guid, the landscape subsystem
+// registers it anyway (ALandscapeProxy::PostRegisterAllComponents) but unregisters only one with a guid, so deleting
+// it leaves a dead entry the subsystem's next tick reads, and the editor crashes.
+inline FString McpSpawnRefusal(const UClass *Class) {
+  return Class && Class->IsChildOf(ALandscapeProxy::StaticClass())
+             ? FString::Printf(TEXT("%s is a landscape actor: create it with build_environment.create_landscape, which "
+                                    "builds its components and registers it; spawned bare it is an empty shell whose "
+                                    "deletion crashes the landscape subsystem."),
+                               *Class->GetName())
+             : FString();
+}
+
 inline FString McpSpawnFailureCode(bool bStarted) {
   return bStarted ? TEXT("SPAWNED_THEN_DESTROYED") : TEXT("SPAWN_FAILED");
 }
@@ -310,6 +324,11 @@ bool McpIsGroundLike(const AActor *Actor);
 // A spawn's outliner folder and actor tags (folder, tags), for a single spawn and a spawn_batch item alike; applied before
 // the placement is judged, so a tag of mcp.placement.ok counts.
 void McpApplySpawnOrganisation(AActor *Actor, const TSharedPtr<FJsonObject> &Payload);
+
+// The actor in World that a later call naming Name would find (lookups match a label or an object name, ignoring case),
+// or null. A spawn given actorName refuses a name one already answers to: a second actor under it would leave every
+// later call by that name picking one of the two.
+AActor *McpActorAnsweringTo(UWorld *World, const FString &Name);
 
 // A spawn or a move answers where the actor ended up, and which faces of it share a plane with another (z-fighting). Run
 // as an item of spawn_batch or of set_transform's actors, or as a step of run_script (captured: no client reads that
