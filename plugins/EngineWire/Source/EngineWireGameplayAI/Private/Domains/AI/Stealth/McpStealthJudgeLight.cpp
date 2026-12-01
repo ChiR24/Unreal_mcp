@@ -2,7 +2,8 @@
 // The audit's light rule and the replies' route and walk. Light: for each light that reaches the guard's ground (up
 // to 16), the target at three seeded spots inside its reach (a directional light: about the guard; a rect light: ahead
 // of it), and the probe's compiled StealthLight there held to the model's lux and sight factor; so every kind of light
-// and its shadow is checked even where the seeded sight spots never stand in it.
+// and its shadow is checked even where the seeded sight spots never stand in it. Walls: see McpStealthWorld.h.
+#include "Domains/AI/Stealth/McpStealthVars.h"
 #include "Domains/AI/Stealth/McpStealthWorld.h"
 #include "Foundation/BridgeHelpers/Responses/McpRuleJudge.h"
 
@@ -50,6 +51,33 @@ void JudgeLight(UWorld &World, AActor &Probe, const FGuard &AsProbe, ACharacter 
                             Model, LitFactor(AsProbe.Spec, Model)));
     }
   }
+}
+
+int32 JudgeWalls(UWorld &World, AActor &Probe, const FSpec &Spec, FMcpRuleJudge &Judge, int32 &Checks) {
+  const FVector At = Probe.GetActorLocation();
+  const FVector Ears = At + FVector(0, 0, Spec.EyeHeight);
+  FVector Best = At + FVector(0, 0, 300.0);
+  int32 Most = -1;
+  for (int32 I = 0; I < 48; ++I) {
+    const FVector Spot = At + FRotator(0, 22.5 * (I % 16), 0).Vector() * (1000.0 * (1 + I / 16)) + FVector(0, 0, 300.0);
+    const int32 Walls = WallsBetween(World, &Probe, Ears, Spot, nullptr);
+    if (Walls > Most) {
+      Most = Walls;
+      Best = Spot;
+    }
+  }
+  // Loud enough to be heard half way through its walls, so a wall more or less moves it.
+  const double Level = Spec.HearAt + 0.5 * Spec.HearSpan + 20.0 * FMath::LogX(10.0, FMath::Max(FVector::Distance(Ears, Best), 100.0) / 100.0) + Spec.WallDb * Most;
+  if (const FDoubleProperty *P = CastField<FDoubleProperty>(Probe.GetClass()->FindPropertyByName(Vars::Noise))) {
+    P->SetPropertyValue_InContainer(&Probe, 0.0);
+  }
+  double Noted = -1;
+  const bool bNoted = CallHear(Probe, Best, Level) && McpRecipeSteps::FVars(*Probe.GetClass(), &Probe).Scalar(Vars::Noise, Noted);
+  const double Model = Listen(World, &Probe, Spec, At, Best, Level, nullptr);
+  ++Checks;
+  Judge(TEXT("conformance"), bNoted && FMath::Abs(Noted - Model) < 1e-6,
+        FString::Printf(TEXT("a %.1f dB noise at %s through %d walls is heard as %.6f, the model %.6f"), Level, *Best.ToString(), Most, Noted, Model));
+  return Most;
 }
 
 TSharedPtr<FJsonObject> RouteJson(const FRouteResult &Route) {

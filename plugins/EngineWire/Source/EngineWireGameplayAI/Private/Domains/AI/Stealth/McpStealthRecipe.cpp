@@ -40,10 +40,10 @@ TArray<TSharedPtr<FJsonValue>> Variables(const FSpec &S) {
                             Vars::HeardNow, Vars::Noise, Vars::Part, Vars::CosOuter, Vars::CosInner, Vars::HearDb, Vars::SurfaceNow, Vars::RectSum}) {
     Out.Add(State(Name, TEXT("Double")));
   }
-  for (const TCHAR *Name : {Vars::Unseen, Vars::State, TEXT("StealthWas"), Vars::LightsAge}) {
+  for (const TCHAR *Name : {Vars::Unseen, Vars::State, TEXT("StealthWas"), Vars::LightsAge, Vars::Walls}) {
     Out.Add(State(Name, TEXT("Int")));
   }
-  for (const TCHAR *Name : {Vars::Changed, Vars::Found, Vars::IsSpot, Vars::Crouching}) {
+  for (const TCHAR *Name : {Vars::Changed, Vars::Found, Vars::IsSpot, Vars::Crouching, Vars::Counting}) {
     Out.Add(State(Name, TEXT("Bool")));
   }
   for (const TCHAR *Name : {Vars::LastKnown, Vars::Base, Vars::At, Vars::HeardAt, Vars::NoiseAt, Vars::ShadowEnd, Vars::LightWay, Vars::RectWay, Vars::RectMin, Vars::RectMax,
@@ -54,6 +54,7 @@ TArray<TSharedPtr<FJsonValue>> Variables(const FSpec &S) {
     Out.Add(State(Name, TEXT("Array:Vector")));
   }
   Out.Add(State(Vars::Watched, TEXT("Object:/Script/Engine.Actor")));
+  Out.Add(State(Vars::Through, TEXT("Array:Object:/Script/Engine.Actor")));
   Out.Add(State(Vars::Lights, TEXT("Array:Object:/Script/Engine.LightComponent")));
   return Out;
 }

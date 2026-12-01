@@ -71,6 +71,8 @@ void Step(const FSpec &Spec, double Seen, double Heard, FState &S);
 double LitFactor(const FSpec &Spec, double Lux);
 // Hearing: footsteps' loudness at 1 m (Silent when too slow), and how well a sound of Level dB is heard at Db there.
 constexpr double Silent = -1000.0, FloorProbe = 300.0, SunReach = 200000.0;
+// A sound through walls loses wallLoss for each thing in its way, counted up to MaxWalls.
+constexpr int32 MaxWalls = 8;
 constexpr int32 SurfaceTypes = 64; // EPhysicalSurface: Default and SurfaceType1..62, and its Max
 double StepLevel(const FSpec &Spec, double Speed, bool bCrouched, double SurfaceDb);
 double Hearing(const FSpec &Spec, double Db);

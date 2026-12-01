@@ -57,6 +57,11 @@ const testCases = [
     { actorName: `MCP_StealthFloor_${ts}`, location: loc(0, 0, -50), scale: [60, 60, 1] },
     crate(0, -1000, 600, 2, 2), crate(1, -500, -800, 2, 2), crate(2, 800, 500, 2, 2), crate(3, 1200, -600, 2, 2), crate(4, -1500, -200, 1, 3), crate(5, 300, 0, 1, 2),
   ] }, expected: 'success' },
+  // Three baffles south of the patrol, taller than a raised noise: a sound behind them comes through each.
+  { scenario: 'Setup: three baffles', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: '/Engine/BasicShapes/Cube', tags: [TAG] }, actors: [
+    { actorName: `MCP_StealthBaffle0_${ts}`, location: loc(0, -1900, 250), scale: [8, 0.2, 5] }, { actorName: `MCP_StealthBaffle1_${ts}`, location: loc(0, -2100, 250), scale: [8, 0.2, 5] },
+    { actorName: `MCP_StealthBaffle2_${ts}`, location: loc(0, -2300, 250), scale: [8, 0.2, 5] },
+  ] }, expected: 'success' },
   { scenario: 'Setup: nav mesh bounds over the floor', toolName: 'manage_level_structure', arguments: { action: 'create_nav_mesh_bounds_volume', volumeName: BOUNDS, location: loc(0, 0), extent: { x: 3200, y: 3200, z: 600 } }, expected: 'success' },
   { scenario: 'Setup: build the nav mesh', toolName: 'manage_ai', arguments: { action: 'rebuild_navigation' }, expected: 'success', timeoutMs: 120000 },
   { scenario: 'COMPILE: a patrolling guard, proved on a probe', toolName: 'manage_ai', arguments: { action: 'compile_stealth', blueprintPath: GUARD, route: [at(0, -1500), at(0, 1500)], farRange: 2500, gain: 80 }, expected: 'success', timeoutMs: 240000, assertions: [
@@ -92,6 +97,7 @@ const testCases = [
   { scenario: 'Setup: a roof', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: ROOF, location: loc(0, 0, 700), scale: [70, 70, 1], tags: [TAG] }, expected: 'success' },
   { scenario: 'AUDIT: in the dark the careless walk is heard, not seen', toolName: 'manage_ai', arguments: { action: 'audit_stealth', blueprintPath: GUARD, start: START, goal: GOAL }, expected: 'success', timeoutMs: 240000, assertions: [
     { path: 'structuredContent.result.lights', gte: 4, label: 'the lamp, the spot light and the panels' },
+    { path: 'structuredContent.result.wallsHeardThrough', gte: 3, label: 'a noise judged through all three baffles' },
     { path: 'structuredContent.result.rules.conformance.failed', equals: 0, label: 'sight in the dark and hearing agree with the model' },
     { path: 'structuredContent.result.carelessWalk.caught', equals: false, label: 'never seen in the dark' },
     { path: 'structuredContent.result.carelessWalk.heardAt', gte: 0, label: 'but heard' },

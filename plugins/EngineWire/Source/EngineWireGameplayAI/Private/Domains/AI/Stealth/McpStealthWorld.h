@@ -74,6 +74,13 @@ FWalkResult CarelessWalk(UWorld &World, const TArray<FGuard> &Guards, const FVec
 // The audit's light rule for a probe holding a guard's tuning (McpStealthJudgeLight.cpp): its compiled StealthLight
 // held to the model's lux and factor with the target at spots each light reaches, on the guard's ground.
 void JudgeLight(UWorld &World, AActor &Probe, const FGuard &AsProbe, ACharacter &Target, const FVector &Ground, FMcpRuleJudge &Judge, int32 &Checks);
+// The things a sound from Source to Ears passes through: each blocking actor once (the guard and From never), at most
+// MaxWalls (McpStealthSenses.cpp).
+int32 WallsBetween(UWorld &World, const AActor *Guard, const FVector &Ears, const FVector &Source, const AActor *From);
+// The hearing rule through walls (McpStealthJudgeLight.cpp): from where the probe stands, the raised spot (off the nav
+// mesh, so no way round) behind the most walls of 16 bearings at three ranges, and the probe's StealthHear of a noise
+// there that is heard only part way, held to the model; returns how many walls that noise came through.
+int32 JudgeWalls(UWorld &World, AActor &Probe, const FSpec &Spec, FMcpRuleJudge &Judge, int32 &Checks);
 // The replies' hiddenRoute and carelessWalk.
 TSharedPtr<FJsonObject> RouteJson(const FRouteResult &Route);
 TSharedPtr<FJsonObject> WalkJson(const FWalkResult &Walk);

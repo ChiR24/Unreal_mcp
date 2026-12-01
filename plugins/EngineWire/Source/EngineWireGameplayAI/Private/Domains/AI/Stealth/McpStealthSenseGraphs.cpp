@@ -140,9 +140,30 @@ FSteps ListenFunction() {
   const FString D = W.Op(TEXT("FMax"), Distance(W, Ears, Source), TEXT("100.0"));
   W.Set(Vars::HearDb, Sub(W, Level, Mul(W, TEXT("20.0"), Log10(W, Div(W, D, TEXT("100.0"))))));
   W.If(Greater(W, W.Get(Vars::HearDb), W.Get(Vars::HearAt))); // too faint even in the open
-  const FString Ray = Trace(W, Ears, Source);
-  const FString Clear = W.If(BlockedBy(W, Ray, From));
-  W.Set(Vars::HearDb, Sub(W, W.Get(Vars::HearDb), W.Get(Vars::WallDb)));
+  // The things in the way, nearest first: each blocking actor once (the guard and From never), at most MaxWalls.
+  W.Call(TEXT("Array_Clear"), ArrayLib, {{TEXT("TargetArray"), W.Get(Vars::Through)}});
+  const FString Alone = W.If(IsValid(W, From));
+  W.Call(TEXT("Array_Add"), ArrayLib, {{TEXT("TargetArray"), W.Get(Vars::Through)}, {TEXT("NewItem"), From}});
+  W.Open.Add(Alone);
+  W.Set(Vars::Walls, TEXT("0"));
+  W.Set(Vars::Counting, TEXT("true"));
+  const FString Loop = W.Id();
+  W.Feed(Loop, W.S.Node(Loop, TEXT("ForLoop")), {{TEXT("FirstIndex"), TEXT("1")}, {TEXT("LastIndex"), FString::FromInt(MaxWalls)}});
+  W.Join(Loop);
+  W.Open = {FWriter::PinOf(Loop, TEXT("LoopBody"))};
+  W.If(W.Get(Vars::Counting));
+  const FString Ray = W.Call(TEXT("LineTraceSingle"), SystemLib, {{TEXT("Start"), Ears}, {TEXT("End"), Source}, {TEXT("TraceChannel"), TEXT("TraceTypeQuery1")},
+                                                                  {TEXT("ActorsToIgnore"), W.Get(Vars::Through)}, {TEXT("bIgnoreSelf"), TEXT("true")}});
+  const FString Open = W.If(FWriter::PinOf(Ray, TEXT("ReturnValue")));
+  W.Add(Vars::Walls, TEXT("1"));
+  const FString By = W.Pure(TEXT("BreakHitResult"), StaticsLib, {{TEXT("Hit"), FWriter::PinOf(Ray, TEXT("OutHit"))}}, TEXT("HitActor"));
+  const FString Nothing = W.If(IsValid(W, By));
+  W.Call(TEXT("Array_Add"), ArrayLib, {{TEXT("TargetArray"), W.Get(Vars::Through)}, {TEXT("NewItem"), By}});
+  W.Open = {Open, Nothing};
+  W.Set(Vars::Counting, TEXT("false"));
+  W.Open = {FWriter::PinOf(Loop, TEXT("Completed"))};
+  const FString Clear = W.If(W.Op(TEXT("Greater_IntInt"), W.Get(Vars::Walls), TEXT("0")));
+  W.Set(Vars::HearDb, Sub(W, W.Get(Vars::HearDb), Mul(W, W.Get(Vars::WallDb), W.Pure(TEXT("Conv_IntToDouble"), MathLib, {{TEXT("InInt"), W.Get(Vars::Walls)}}))));
   // Or round the wall along the nav mesh, if that is louder.
   const FString Way = W.Call(TEXT("FindPathToLocationSynchronously"), NavLib, {{TEXT("PathStart"), Location(W)}, {TEXT("PathEnd"), Source}});
   const FString Path = FWriter::PinOf(Way, TEXT("ReturnValue"));

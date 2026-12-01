@@ -11,8 +11,8 @@
 //   target facing that part's centre), inside the same window, unless the trace to its centre is blocked. The sum plus
 //   an ambient (which stands for sky light) is the lux.
 //   Hearing: a sound of L dB at 1 m is L - 20 log10(d / 1 m) at the guard's ears (spherical spreading); with anything
-//   between, it is the louder of that less a wall and of the sound come round along the nav path (spreading over the
-//   path's length).
+//   between, it is the louder of that less a wall's loss for each thing in the way and of the sound come round along
+//   the nav path (spreading over the path's length).
 #include "Domains/AI/Stealth/McpStealthWorld.h"
 
 #include "CollisionQueryParams.h"
@@ -144,6 +144,28 @@ bool RectLux(const URectLightComponent &Rc, const FVector &At, double &OutE, FVe
 }
 } // namespace
 
+// The things between Ears and Source, nearest first: each blocking actor once (the guard and From never), so many
+// LineTraceSingles each ignoring those found before, at most MaxWalls; a hit on no actor ends the count.
+int32 WallsBetween(UWorld &World, const AActor *Guard, const FVector &Ears, const FVector &Source, const AActor *From) {
+  FCollisionQueryParams Params(SCENE_QUERY_STAT(StealthSense), false);
+  Params.bReturnPhysicalMaterial = true;
+  for (const AActor *Ignored : {Guard, From}) {
+    if (Ignored) {
+      Params.AddIgnoredActor(Ignored);
+    }
+  }
+  int32 Walls = 0;
+  bool bMore = true;
+  FHitResult Hit;
+  while (bMore && Walls < MaxWalls && World.LineTraceSingleByChannel(Hit, Ears, Source, ECC_Visibility, Params)) {
+    ++Walls;
+    bMore = Hit.GetActor() != nullptr;
+    if (bMore) {
+      Params.AddIgnoredActor(Hit.GetActor());
+    }
+  }
+  return Walls;
+}
 TArray<ULightComponent *> GatherLights(UWorld &World) {
   TArray<ULightComponent *> Out;
   for (TActorIterator<AActor> It(&World); It; ++It) {
@@ -204,9 +226,9 @@ double Listen(UWorld &World, const AActor *Guard, const FSpec &Spec, const FVect
   if (!(Db > Spec.HearAt)) {
     return 0.0;
   }
-  FHitResult Hit;
-  if (Trace(World, Guard, Ears, Source, Hit) && !Exempt(Hit, From)) {
-    Db = Db - Spec.WallDb;
+  const int32 Walls = WallsBetween(World, Guard, Ears, Source, From);
+  if (Walls > 0) {
+    Db = Db - Spec.WallDb * Walls;
     const UNavigationPath *Path = UNavigationSystemV1::FindPathToLocationSynchronously(&World, At, Source);
     if (Path && Path->IsValid() && !Path->IsPartial()) {
       Db = FMath::Max(Db, Level - 20.0 * Log10(FMath::Max(Path->GetPathLength(), 100.0) / 100.0));

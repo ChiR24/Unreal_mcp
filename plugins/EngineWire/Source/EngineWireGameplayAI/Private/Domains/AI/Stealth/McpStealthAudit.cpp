@@ -58,7 +58,7 @@ void JudgeSteps(AActor &Probe, const FSpec &Spec, FMcpRuleJudge &Judge, int32 &R
 }
 
 // A placed guard's pose and sight against the model, through a probe that holds its tuning.
-void JudgeGuard(UWorld &World, AActor &Probe, ACharacter &Target, const FGuard &Guard, FMcpRuleJudge &Judge, int32 &Checks) {
+void JudgeGuard(UWorld &World, AActor &Probe, ACharacter &Target, const FGuard &Guard, FMcpRuleJudge &Judge, int32 &Checks, int32 &Walls) {
   WriteSpec(Probe, Guard.Spec, Guard.BaseYaw);
   Probe.SetActorLocationAndRotation(Guard.Base, FRotator(0, Guard.BaseYaw, 0), false, nullptr, ETeleportType::TeleportPhysics);
   if (const FObjectProperty *P = CastField<FObjectProperty>(Probe.GetClass()->FindPropertyByName(Vars::Target))) {
@@ -89,6 +89,7 @@ void JudgeGuard(UWorld &World, AActor &Probe, ACharacter &Target, const FGuard &
     const bool bPosed = CallPose(Probe);
     if (J == 0) {
       JudgeLight(World, Probe, AsProbe, Target, Probe.GetActorLocation() - FVector(0, 0, Guard.Spec.GroundOffset), Judge, Checks);
+      Walls = FMath::Max(Walls, JudgeWalls(World, Probe, Guard.Spec, Judge, Checks));
     }
     const FVector Real = Probe.GetActorLocation();
     const double RealYaw = Probe.GetActorRotation().Yaw;
@@ -217,7 +218,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
   const FVector Site(0, 0, 200000.0);
   AActor *Probe = SpawnAt(World, Class, Site, 0);
   ACharacter *Target = Cast<ACharacter>(SpawnAt(World, ACharacter::StaticClass(), Site + FVector(500, 0, 0), 0));
-  int32 Runs = 0, Steps = 0, Checks = 0;
+  int32 Runs = 0, Steps = 0, Checks = 0, Walls = 0;
   if (Probe && Target) {
     JudgeSteps(*Probe, Defaults, Judge, Runs, Steps);
     FGuard Standing;
@@ -226,7 +227,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
     Standing.Base = Site + FVector(0, 0, Defaults.GroundOffset);
     Standing.Lights = Lights;
     for (const FGuard &G : Guards.Num() > 0 ? Guards : TArray<FGuard>{Standing}) {
-      JudgeGuard(World, *Probe, *Target, G, Judge, Checks);
+      JudgeGuard(World, *Probe, *Target, G, Judge, Checks, Walls);
     }
   }
   bool bRouteUnknown = false;
@@ -261,6 +262,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
   Out->SetNumberField(TEXT("runs"), Runs);
   Out->SetNumberField(TEXT("steps"), Steps);
   Out->SetNumberField(TEXT("checks"), Checks);
+  Out->SetNumberField(TEXT("wallsHeardThrough"), Walls);
   Judge.WriteInto(Out, {TEXT("data"), TEXT("wiring"), TEXT("conformance"), TEXT("sneak"), TEXT("challenge"), TEXT("restored")});
   return Out;
 }
