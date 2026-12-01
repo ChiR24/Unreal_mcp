@@ -4,7 +4,8 @@
 //   StealthLight(At): the lux at At into StealthLux, and the sight factor it gives into StealthLit (a rect light's
 //   part by StealthRectLight, McpStealthRectGraphs.cpp).
 //   StealthListen(Source, Level, From): how well the guard hears Level dB made at Source (by From) into StealthHeardNow.
-//   StealthHearing: the target's footsteps (speed, crouch, the surface under it) into StealthHeard and StealthHeardAt,
+//   StealthHearing: the target's footfalls this step (one each stride walked faster than quietly; speed, crouch, the
+//   surface under it) into StealthHeard, StealthHeardFor (the seconds of walking they stand for) and StealthHeardAt,
 //   or the louder noise heard since the last step; a guard that saw nothing turns to what it heard.
 //   StealthHear(Location, Loudness): a noise for game code to make (a thrown bottle, a door), heard at the next step.
 #include "Domains/AI/Stealth/McpStealthGraphs.h"
@@ -179,9 +180,18 @@ FSteps ListenFunction() {
 FSteps HearingFunction() {
   FWriter W(TEXT("sn"), TEXT("$fsn.then"));
   W.Set(Vars::Heard, TEXT("0.0"));
+  W.Set(Vars::HeardFor, TEXT("0.0"));
   const FString Nobody = W.If(IsValid(W, W.Get(Vars::Watched)));
   const FString To = W.Pure(TEXT("K2_GetActorLocation"), ActorClass, {{TEXT("self"), W.Get(Vars::Watched)}});
   const FString Speed = W.Pure(TEXT("VSizeXY"), MathLib, {{TEXT("A"), W.Pure(TEXT("GetVelocity"), ActorClass, {{TEXT("self"), W.Get(Vars::Watched)}})}});
+  // Its footfalls this step: one each stride walked, the rest of a stride carried over; none when it goes quietly.
+  const FString Still = W.If(Greater(W, Speed, W.Get(Vars::QuietSpeed)));
+  W.Set(Vars::Walked, Add(W, W.Get(Vars::Walked), Mul(W, Speed, Num(StepSeconds))));
+  W.Set(Vars::Falls, W.Pure(TEXT("FFloor"), MathLib, {{TEXT("A"), Div(W, W.Get(Vars::Walked), W.Get(Vars::Stride))}}));
+  const FString Falls = W.Pure(TEXT("Conv_IntToDouble"), MathLib, {{TEXT("InInt"), W.Get(Vars::Falls)}});
+  W.Set(Vars::Walked, Sub(W, W.Get(Vars::Walked), Mul(W, Falls, W.Get(Vars::Stride))));
+  const FString NoFall = W.If(W.Op(TEXT("Greater_IntInt"), W.Get(Vars::Falls), TEXT("0")));
+  W.Set(Vars::HeardFor, Div(W, Mul(W, Falls, W.Get(Vars::Stride)), Speed));
   W.Set(Vars::Crouching, TEXT("false"));
   const FString AsCharacter = CastTo(W, *ACharacter::StaticClass(), W.Get(Vars::Watched));
   const FString NotCharacter = W.If(IsValid(W, AsCharacter));
@@ -203,10 +213,11 @@ FSteps HearingFunction() {
   W.Call(TEXT("StealthListen"), FString(), {{TEXT("Source"), To}, {TEXT("Level"), Level}, {TEXT("From"), W.Get(Vars::Watched)}});
   W.Set(Vars::Heard, W.Get(Vars::HeardNow));
   W.Set(Vars::HeardAt, To);
-  W.Open.Add(Nobody);
+  W.Open.Append({Nobody, Still, NoFall});
   // A louder noise since the last step.
   const FString Softer = W.If(Greater(W, W.Get(Vars::Noise), W.Get(Vars::Heard)));
   W.Set(Vars::Heard, W.Get(Vars::Noise));
+  W.Set(Vars::HeardFor, Num(StepSeconds));
   W.Set(Vars::HeardAt, W.Get(Vars::NoiseAt));
   W.Open.Add(Softer);
   W.Set(Vars::Noise, TEXT("0.0"));

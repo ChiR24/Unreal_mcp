@@ -35,6 +35,7 @@ FState ReadState(const AActor &Guard) {
   int32 State = 0;
   V.Scalar(Vars::Time, S.Time);
   V.Scalar(Vars::Alertness, S.Alertness);
+  V.Scalar(Vars::Walked, S.Walked);
   V.Scalar(Vars::Unseen, S.Unseen);
   V.Scalar(Vars::State, State);
   V.Scalar(Vars::Changed, S.bChanged);
@@ -45,6 +46,7 @@ FState ReadState(const AActor &Guard) {
 void WriteState(AActor &Guard, const FState &S) {
   Put<FDoubleProperty>(Guard, Vars::Time, S.Time);
   Put<FDoubleProperty>(Guard, Vars::Alertness, S.Alertness);
+  Put<FDoubleProperty>(Guard, Vars::Walked, S.Walked);
   Put<FIntProperty>(Guard, Vars::Unseen, S.Unseen);
   Put<FIntProperty>(Guard, Vars::State, static_cast<int32>(S.State));
   Put<FBoolProperty>(Guard, Vars::Changed, S.bChanged);
@@ -58,7 +60,7 @@ void WriteSpec(AActor &Guard, const FSpec &S, double BaseYaw) {
            {Vars::ScanAngle, S.ScanAngle}, {Vars::ScanPeriod, S.ScanPeriod}, {Vars::Phase, S.Phase}, {Vars::GroundOffset, S.GroundOffset}, {Vars::BaseYaw, BaseYaw},
            {Vars::DarkLux, S.DarkLux}, {Vars::LitLux, S.LitLux}, {Vars::DarkFactor, S.DarkFactor}, {Vars::AmbientLux, S.AmbientLux}, {Vars::StepDb, S.StepDb},
            {Vars::StepSpeed, S.StepSpeed}, {Vars::QuietSpeed, S.QuietSpeed}, {Vars::CrouchDb, S.CrouchDb}, {Vars::HearAt, S.HearAt}, {Vars::HearSpan, S.HearSpan},
-           {Vars::WallDb, S.WallDb}, {Vars::HearGain, S.HearGain}, {Vars::HearCap, S.HearCap}}) {
+           {Vars::WallDb, S.WallDb}, {Vars::HearGain, S.HearGain}, {Vars::HearCap, S.HearCap}, {Vars::Stride, S.Stride}}) {
     Put<FDoubleProperty>(Guard, Each.Key, Each.Value);
   }
   Put<FBoolProperty>(Guard, Vars::LightAware, S.bLight);
@@ -81,9 +83,10 @@ void WriteSpec(AActor &Guard, const FSpec &S, double BaseYaw) {
   }
 }
 
-bool CallStep(AActor &Guard, double Seen, double Heard) {
-  return Call(Guard, TEXT("StealthStep"), [Seen, Heard](UFunction &Fn, uint8 *Data) {
-    for (const TPair<const TCHAR *, double> &In : {TPair<const TCHAR *, double>(TEXT("Seen"), Seen), TPair<const TCHAR *, double>(TEXT("Heard"), Heard)}) {
+bool CallStep(AActor &Guard, double Seen, double Heard, double HeardFor) {
+  return Call(Guard, TEXT("StealthStep"), [Seen, Heard, HeardFor](UFunction &Fn, uint8 *Data) {
+    for (const TPair<const TCHAR *, double> &In :
+         {TPair<const TCHAR *, double>(TEXT("Seen"), Seen), TPair<const TCHAR *, double>(TEXT("Heard"), Heard), TPair<const TCHAR *, double>(TEXT("For"), HeardFor)}) {
       if (const FDoubleProperty *P = CastField<FDoubleProperty>(Fn.FindPropertyByName(In.Key))) {
         P->SetPropertyValue_InContainer(Data, In.Value);
       }

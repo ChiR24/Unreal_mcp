@@ -28,37 +28,37 @@ bool FMcpStealthTest::RunTest(const FString &) {
   FState S;
   int32 Steps = 0;
   while (S.State != EState::Alerted && Steps < 1000) {
-    Step(Spec, 1.0, 0.0, S);
+    Step(Spec, 1.0, 0.0, StepSeconds, S);
     ++Steps;
   }
   TestEqual(TEXT("alerted after AlertAt / Gain"), Steps, static_cast<int32>(FMath::CeilToInt(Spec.AlertAt / Spec.Gain / StepSeconds - 1e-9)));
   for (int32 K = 0; K < Spec.ForgetSteps(); ++K) {
-    Step(Spec, 0.0, 0.0, S);
+    Step(Spec, 0.0, 0.0, StepSeconds, S);
   }
   TestEqual(TEXT("held while remembered"), S.Alertness, Spec.AlertAt);
   int32 Searching = 0;
   while (S.State != EState::Unaware && Searching < 10000) {
-    Step(Spec, 0.0, 0.0, S);
+    Step(Spec, 0.0, 0.0, StepSeconds, S);
     Searching += S.State == EState::Searching ? 1 : 0;
   }
   TestTrue(TEXT("searched before forgetting"), Searching > 0);
   TestEqual(TEXT("forgotten"), S.Alertness, 0.0);
   FState Glimpse;
-  Step(Spec, 0.6, 0.0, Glimpse);
+  Step(Spec, 0.6, 0.0, StepSeconds, Glimpse);
   TestEqual(TEXT("a glimpse is not yet suspicion"), Glimpse.State, EState::Unaware);
   for (int32 K = 0; K < 8; ++K) {
-    Step(Spec, 0.6, 0.0, Glimpse);
+    Step(Spec, 0.6, 0.0, StepSeconds, Glimpse);
   }
   TestEqual(TEXT("a look is"), Glimpse.State, EState::Suspicious);
 
   // Sound alone: alertness up to the cap and no further, suspicious but never alerted.
   FState Ear;
   for (int32 K = 0; K < 1000; ++K) {
-    Step(Spec, 0.0, 1.0, Ear);
+    Step(Spec, 0.0, 1.0, StepSeconds, Ear);
   }
   TestEqual(TEXT("sound stops at its cap"), Ear.Alertness, Spec.HearCap);
   TestEqual(TEXT("heard, not seen: suspicious"), Ear.State, EState::Suspicious);
-  Step(Spec, 1.0, 1.0, Ear);
+  Step(Spec, 1.0, 1.0, StepSeconds, Ear);
   TestTrue(TEXT("sight takes it on past the cap"), Ear.Alertness > Spec.HearCap);
 
   // Light: none at or below darkLux (darkFactor), in full from litLux, the log between.
@@ -74,6 +74,18 @@ bool FMcpStealthTest::RunTest(const FString &) {
   TestTrue(TEXT("half speed"), FMath::IsNearlyEqual(StepLevel(Spec, Spec.StepSpeed / 2, false, 0.0), Spec.StepDb - 20.0 * Log10(2.0), 1e-9));
   TestTrue(TEXT("crouched, on a loud floor"), FMath::IsNearlyEqual(StepLevel(Spec, Spec.StepSpeed, true, 6.0), Spec.StepDb + Spec.CrouchDb + 6.0, 1e-9));
   TestEqual(TEXT("still"), StepLevel(Spec, 0.0, false, 0.0), Silent);
+  // Footfalls: one each stride walked, the rest carried over, standing in all for the time walked; none going quietly.
+  FState Walk;
+  int32 Falls = 0;
+  double For = 0.0, Total = 0.0;
+  for (int32 K = 0; K < 10; ++K) {
+    Falls += Footfalls(Spec, 600.0, Walk, For);
+    Total += For;
+  }
+  TestEqual(TEXT("a second at 600 cm/s with a 75 cm stride: 8 footfalls"), Falls, 8);
+  TestTrue(TEXT("standing for that second"), FMath::IsNearlyEqual(Total, 1.0, 1e-9));
+  TestEqual(TEXT("quiet: none"), Footfalls(Spec, Spec.QuietSpeed, Walk, For), 0);
+  TestEqual(TEXT("quiet: the stride kept"), Walk.Walked, 0.0);
   TestEqual(TEXT("at the threshold: nothing"), Hearing(Spec, Spec.HearAt), 0.0);
   TestEqual(TEXT("a span above: in full"), Hearing(Spec, Spec.HearAt + Spec.HearSpan), 1.0);
 

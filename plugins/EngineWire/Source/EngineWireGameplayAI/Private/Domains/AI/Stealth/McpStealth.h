@@ -40,9 +40,11 @@ struct FSpec {
   bool bLight = true;
   double DarkLux = 0.5, LitLux = 10, DarkFactor = 0, AmbientLux = 0;
   // Hearing (dB at 1 m): footsteps StepDb at StepSpeed, 20 dB less a tenfold slower, none at QuietSpeed or below,
-  // CrouchDb crouched, SurfaceDb[surface type] on that surface; heard from HearAt dB, in full HearSpan above it, a wall
-  // costing WallDb; sound raises alertness HearGain a second at full, up to HearCap.
+  // CrouchDb crouched, SurfaceDb[surface type] on that surface, one footfall each Stride cm walked; heard from HearAt
+  // dB, in full HearSpan above it, a wall costing WallDb; sound raises alertness HearGain a second at full (a footfall
+  // by the seconds of walking it stands for), up to HearCap.
   bool bHear = true;
+  double Stride = 75;
   double StepDb = 60, StepSpeed = 600, QuietSpeed = 10, CrouchDb = -20, HearAt = 30, HearSpan = 15, WallDb = 20, HearGain = 40, HearCap = 70;
   TArray<double> SurfaceDb;                                       // by EPhysicalSurface, 64 entries
   int32 ForgetSteps() const { return FMath::RoundToInt(Forget / 0.1); }
@@ -50,6 +52,7 @@ struct FSpec {
 
 struct FState {
   double Time = 0, Alertness = 0;
+  double Walked = 0; // cm the target has walked since its last footfall
   int32 Unseen = 0;
   EState State = EState::Unaware;
   bool bChanged = false;
@@ -66,7 +69,11 @@ bool InView(const FSpec &Spec, const FVector &At, double Yaw, const FVector &Tar
 // The yaw from At toward Point.
 double Facing(const FVector &At, const FVector &Point);
 // One step of alertness from what was seen and heard.
-void Step(const FSpec &Spec, double Seen, double Heard, FState &S);
+// Heard stands for HeardFor seconds of sound (a footfall: the walking it stands for; StepSeconds otherwise).
+void Step(const FSpec &Spec, double Seen, double Heard, double HeardFor, FState &S);
+// The target's footfalls in one step at Speed: how many land (S.Walked carries the rest of a stride over; none at
+// QuietSpeed or below), and in OutFor the seconds of walking they stand for.
+int32 Footfalls(const FSpec &Spec, double Speed, FState &S, double &OutFor);
 // Light: the sight factor at Lux.
 double LitFactor(const FSpec &Spec, double Lux);
 // Hearing: footsteps' loudness at 1 m (Silent when too slow), and how well a sound of Level dB is heard at Db there.
@@ -93,7 +100,7 @@ TSharedPtr<FJsonObject> Recipe(const FSpec &Spec);
 // A spawned guard's compiled functions, called from C++.
 FState ReadState(const AActor &Guard);
 void WriteState(AActor &Guard, const FState &State);
-bool CallStep(AActor &Guard, double Seen, double Heard);
+bool CallStep(AActor &Guard, double Seen, double Heard, double HeardFor);
 bool CallNamed(AActor &Guard, const TCHAR *Function);
 bool CallHear(AActor &Guard, const FVector &At, double Level);
 // StealthLight at At with Watched as the target; its lux and sight factor.

@@ -38,9 +38,10 @@ void FSim::Tick(UWorld &World, const FGuard &Guard, const FVector &Target, bool 
   }
   const double Seen = SeenBy(World, Guard, At, Yaw, Target, bCrouched);
   LastKnown = Seen > 0.0 ? Target : LastKnown;
-  Heard = HeardBy(World, Guard, At, Target, Speed, bCrouched);
+  double HeardFor = 0.0;
+  Heard = Footfalls(Guard.Spec, Speed, S, HeardFor) > 0 ? HeardBy(World, Guard, At, Target, Speed, bCrouched) : 0.0;
   LastKnown = Seen <= 0.0 && Heard > 0.0 ? Target : LastKnown;
-  Step(Guard.Spec, Seen, Heard, S);
+  Step(Guard.Spec, Seen, Heard, HeardFor, S);
   Peak = FMath::Max(Peak, S.Alertness);
 }
 

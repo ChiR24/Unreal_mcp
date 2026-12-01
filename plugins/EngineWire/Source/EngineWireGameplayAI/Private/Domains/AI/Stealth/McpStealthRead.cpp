@@ -67,7 +67,7 @@ bool ReadSpec(const TSharedPtr<FJsonObject> &Payload, FSpec &Out, FString &OutWh
       {TEXT("ambientLux"), &Out.AmbientLux, 0, 1000000}, {TEXT("stepLoudness"), &Out.StepDb, -60, 200},  {TEXT("stepSpeed"), &Out.StepSpeed, 1, 5000},
       {TEXT("quietSpeed"), &Out.QuietSpeed, 1, 5000},   {TEXT("crouchLoudness"), &Out.CrouchDb, -120, 60}, {TEXT("hearThreshold"), &Out.HearAt, -60, 200},
       {TEXT("hearSpan"), &Out.HearSpan, 0.1, 200},      {TEXT("wallLoss"), &Out.WallDb, 0, 200},        {TEXT("hearGain"), &Out.HearGain, 0, 10000},
-      {TEXT("hearCap"), &Out.HearCap, 0, 1000},
+      {TEXT("hearCap"), &Out.HearCap, 0, 1000},         {TEXT("strideLength"), &Out.Stride, 1, 1000},
   };
   for (const FField &F : Fields) {
     double V = 0;
@@ -149,7 +149,8 @@ bool ReadObject(const UClass &Class, const void *Object, FSpec &Out) {
            {Vars::ScanAngle, &Out.ScanAngle}, {Vars::ScanPeriod, &Out.ScanPeriod}, {Vars::Phase, &Out.Phase}, {Vars::GroundOffset, &Out.GroundOffset},
            {Vars::DarkLux, &Out.DarkLux}, {Vars::LitLux, &Out.LitLux}, {Vars::DarkFactor, &Out.DarkFactor}, {Vars::AmbientLux, &Out.AmbientLux},
            {Vars::StepDb, &Out.StepDb}, {Vars::StepSpeed, &Out.StepSpeed}, {Vars::QuietSpeed, &Out.QuietSpeed}, {Vars::CrouchDb, &Out.CrouchDb},
-           {Vars::HearAt, &Out.HearAt}, {Vars::HearSpan, &Out.HearSpan}, {Vars::WallDb, &Out.WallDb}, {Vars::HearGain, &Out.HearGain}, {Vars::HearCap, &Out.HearCap}}) {
+           {Vars::HearAt, &Out.HearAt}, {Vars::HearSpan, &Out.HearSpan}, {Vars::WallDb, &Out.WallDb}, {Vars::HearGain, &Out.HearGain}, {Vars::HearCap, &Out.HearCap},
+           {Vars::Stride, &Out.Stride}}) {
     bAll = V.Scalar(Each.Key, *Each.Value) && bAll;
   }
   bAll = V.Scalar(Vars::LightAware, Out.bLight) && V.Scalar(Vars::Hear, Out.bHear) && V.ArrayOf<FDoubleProperty>(Vars::SurfaceDb, Out.SurfaceDb) && bAll;

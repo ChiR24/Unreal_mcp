@@ -71,14 +71,26 @@ double Sight(const FSpec &Spec, const FVector &At, double Yaw, const FVector &Ta
   return Seen > 0.0 && bClear ? Seen : 0.0;
 }
 
-void Step(const FSpec &Spec, double Seen, double Heard, FState &S) {
+int32 Footfalls(const FSpec &Spec, double Speed, FState &S, double &OutFor) {
+  OutFor = 0.0;
+  if (!(Speed > Spec.QuietSpeed)) {
+    return 0;
+  }
+  S.Walked = S.Walked + Speed * StepSeconds;
+  const int32 Falls = FMath::FloorToInt(S.Walked / Spec.Stride);
+  S.Walked = S.Walked - Falls * Spec.Stride;
+  OutFor = Falls * Spec.Stride / Speed;
+  return Falls;
+}
+
+void Step(const FSpec &Spec, double Seen, double Heard, double HeardFor, FState &S) {
   const EState Before = S.State;
   if (Seen > 0.0 || Heard > 0.0) {
     if (Seen > 0.0) {
       S.Alertness = FMath::Min(Spec.AlertAt, S.Alertness + Spec.Gain * Seen * StepSeconds);
     }
     if (Heard > 0.0 && S.Alertness < Spec.HearCap) {
-      S.Alertness = FMath::Min(Spec.HearCap, S.Alertness + Spec.HearGain * Heard * StepSeconds);
+      S.Alertness = FMath::Min(Spec.HearCap, S.Alertness + Spec.HearGain * Heard * HeardFor);
     }
     S.Unseen = 0;
   } else {

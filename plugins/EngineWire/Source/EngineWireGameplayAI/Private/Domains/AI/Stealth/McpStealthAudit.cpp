@@ -47,12 +47,14 @@ void JudgeSteps(AActor &Probe, const FSpec &Spec, FMcpRuleJudge &Judge, int32 &R
       // Run 1: sound alone, to its cap and away.
       const double Seen = Run == 0 ? (K < 30 ? 1.0 : 0.0) : Run == 1 ? 0.0 : (Random.FRand() < 0.35f ? Random.FRandRange(0.05f, 1.0f) : 0.0);
       const double Heard = Run == 1 ? (K < 60 ? 1.0 : 0.0) : Run == 0 ? 0.0 : (Random.FRand() < 0.3f ? Random.FRandRange(0.05f, 1.0f) : 0.0);
-      bSame = CallStep(Probe, Seen, Heard);
-      Step(Spec, Seen, Heard, S);
+      // A sound stands for a step's time, or (seeded) for the walking of the footfalls it was.
+      const double For = Run == 1 ? StepSeconds : Random.FRandRange(0.05f, 0.4f);
+      bSame = CallStep(Probe, Seen, Heard, For);
+      Step(Spec, Seen, Heard, For, S);
       ++Steps;
       FString Why = bSame ? FString() : TEXT("StealthStep did not run");
       bSame = bSame && Same(S, ReadState(Probe), Why);
-      Judge(TEXT("conformance"), bSame, FString::Printf(TEXT("step run %d, step %d (seen %.4f, heard %.4f): %s"), Run, K + 1, Seen, Heard, *Why));
+      Judge(TEXT("conformance"), bSame, FString::Printf(TEXT("step run %d, step %d (seen %.4f, heard %.4f for %.4f s): %s"), Run, K + 1, Seen, Heard, For, *Why));
     }
   }
 }
@@ -118,9 +120,14 @@ void JudgeGuard(UWorld &World, AActor &Probe, ACharacter &Target, const FGuard &
       // Its footsteps at a seeded speed, and a seeded noise near it.
       Target.GetCharacterMovement()->Velocity = FRotator(0, Random.FRandRange(-180.f, 180.f), 0).Vector() * Random.FRandRange(0.f, 750.f);
       Put(Vars::Noise, 0.0);
-      double Heard = -1;
-      const bool bHeard = CallNamed(Probe, TEXT("StealthHearing")) && Read.Scalar(Vars::Heard, Heard);
-      const double ModelHeard = HeardBy(World, AsProbe, Real, Target.GetActorLocation(), Target.GetVelocity().Size2D(), bCrouched, &Target);
+      FState Feet;
+      Feet.Walked = Random.FRandRange(0.f, static_cast<float>(Guard.Spec.Stride));
+      Put(Vars::Walked, Feet.Walked);
+      double Heard = -1, HeardFor = -1, Walked = -1;
+      const bool bHeard = CallNamed(Probe, TEXT("StealthHearing")) && Read.Scalar(Vars::Heard, Heard) && Read.Scalar(Vars::HeardFor, HeardFor) && Read.Scalar(Vars::Walked, Walked);
+      double ModelFor = 0.0;
+      const double Speed = Target.GetVelocity().Size2D();
+      const double ModelHeard = Footfalls(Guard.Spec, Speed, Feet, ModelFor) > 0 ? HeardBy(World, AsProbe, Real, Target.GetActorLocation(), Speed, bCrouched, &Target) : 0.0;
       const FVector Noise = Spot + FVector(Random.FRandRange(-300.f, 300.f), Random.FRandRange(-300.f, 300.f), 0);
       const double Loudness = Random.FRandRange(30.f, 100.f);
       Put(Vars::Noise, 0.0);
@@ -128,9 +135,9 @@ void JudgeGuard(UWorld &World, AActor &Probe, ACharacter &Target, const FGuard &
       const bool bNoted = CallHear(Probe, Noise, Loudness) && Read.Scalar(Vars::Noise, Noted);
       const double ModelNoted = Listen(World, &Probe, Guard.Spec, Real, Noise, Loudness, nullptr);
       Checks += 2;
-      Judge(TEXT("conformance"), bHeard && FMath::Abs(Heard - ModelHeard) < 1e-6,
-            FString::Printf(TEXT("%s hears a %s target at %s moving %.0f cm/s as %.6f, the model %.6f"), *Guard.Name, bCrouched ? TEXT("crouched") : TEXT("standing"), *Spot.ToString(),
-                            Target.GetVelocity().Size2D(), Heard, ModelHeard));
+      Judge(TEXT("conformance"), bHeard && FMath::Abs(Heard - ModelHeard) < 1e-6 && FMath::Abs(HeardFor - ModelFor) < 1e-9 && FMath::Abs(Walked - Feet.Walked) < 1e-6,
+            FString::Printf(TEXT("%s hears a %s target at %s moving %.0f cm/s as %.6f for %.4f s (%.3f cm into its stride), the model %.6f for %.4f s (%.3f cm)"), *Guard.Name,
+                            bCrouched ? TEXT("crouched") : TEXT("standing"), *Spot.ToString(), Speed, Heard, HeardFor, Walked, ModelHeard, ModelFor, Feet.Walked));
       Judge(TEXT("conformance"), bNoted && FMath::Abs(Noted - ModelNoted) < 1e-6,
             FString::Printf(TEXT("%s hears a %.1f dB noise at %s as %.6f, the model %.6f"), *Guard.Name, Loudness, *Noise.ToString(), Noted, ModelNoted));
     }

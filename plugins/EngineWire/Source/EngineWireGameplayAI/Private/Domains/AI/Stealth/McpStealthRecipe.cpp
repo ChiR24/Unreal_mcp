@@ -21,7 +21,7 @@ TArray<TSharedPtr<FJsonValue>> Variables(const FSpec &S) {
            {Vars::ScanAngle, S.ScanAngle}, {Vars::ScanPeriod, S.ScanPeriod}, {Vars::Phase, S.Phase}, {Vars::GroundOffset, S.GroundOffset},
            {Vars::DarkLux, S.DarkLux}, {Vars::LitLux, S.LitLux}, {Vars::DarkFactor, S.DarkFactor}, {Vars::AmbientLux, S.AmbientLux}, {Vars::StepDb, S.StepDb},
            {Vars::StepSpeed, S.StepSpeed}, {Vars::QuietSpeed, S.QuietSpeed}, {Vars::CrouchDb, S.CrouchDb}, {Vars::HearAt, S.HearAt}, {Vars::HearSpan, S.HearSpan},
-           {Vars::WallDb, S.WallDb}, {Vars::HearGain, S.HearGain}, {Vars::HearCap, S.HearCap}}) {
+           {Vars::WallDb, S.WallDb}, {Vars::HearGain, S.HearGain}, {Vars::HearCap, S.HearCap}, {Vars::Stride, S.Stride}}) {
     Out.Add(Tunable(Each.Key, TEXT("Double"), Num(Each.Value)));
   }
   Out.Add(Tunable(Vars::ForgetSteps, TEXT("Int"), FString::FromInt(S.ForgetSteps())));
@@ -37,10 +37,10 @@ TArray<TSharedPtr<FJsonValue>> Variables(const FSpec &S) {
     return MakeShared<FJsonValueObject>(V);
   }));
   for (const TCHAR *Name : {Vars::Time, Vars::Alertness, Vars::Seen, Vars::BaseYaw, Vars::Cycle, Vars::Into, Vars::Yaw, Vars::Lux, Vars::Lit, Vars::Heard,
-                            Vars::HeardNow, Vars::Noise, Vars::Part, Vars::CosOuter, Vars::CosInner, Vars::HearDb, Vars::SurfaceNow, Vars::RectSum}) {
+                            Vars::HeardNow, Vars::Noise, Vars::Part, Vars::CosOuter, Vars::CosInner, Vars::HearDb, Vars::SurfaceNow, Vars::RectSum, Vars::Walked, Vars::HeardFor}) {
     Out.Add(State(Name, TEXT("Double")));
   }
-  for (const TCHAR *Name : {Vars::Unseen, Vars::State, TEXT("StealthWas"), Vars::LightsAge, Vars::Walls}) {
+  for (const TCHAR *Name : {Vars::Unseen, Vars::State, TEXT("StealthWas"), Vars::LightsAge, Vars::Walls, Vars::Falls}) {
     Out.Add(State(Name, TEXT("Int")));
   }
   for (const TCHAR *Name : {Vars::Changed, Vars::Found, Vars::IsSpot, Vars::Crouching, Vars::Counting}) {
@@ -81,7 +81,7 @@ TSharedPtr<FJsonObject> Recipe(const FSpec &Spec) {
                       Function(TEXT("fsn"), TEXT("StealthHearing"), {}, {}, false, HearingFunction()),
                       Function(TEXT("fse"), TEXT("StealthHear"), {Pin(TEXT("Location"), TEXT("Vector")), Pin(TEXT("Loudness"), TEXT("Double"))}, {}, false, HearFunction()),
                       Function(TEXT("fsp"), TEXT("StealthPose"), {}, {}, false, PoseFunction()), Function(TEXT("fsv"), TEXT("StealthSee"), {}, {}, false, SeeFunction()),
-                      Function(TEXT("fss"), TEXT("StealthStep"), {Pin(TEXT("Seen"), TEXT("Double")), Pin(TEXT("Heard"), TEXT("Double"))}, {}, false, StepFunction())});
+                      Function(TEXT("fss"), TEXT("StealthStep"), {Pin(TEXT("Seen"), TEXT("Double")), Pin(TEXT("Heard"), TEXT("Double")), Pin(TEXT("For"), TEXT("Double"))}, {}, false, StepFunction())});
   const TSharedPtr<FJsonObject> Hook = MakeShared<FJsonObject>();
   Hook->SetStringField(TEXT("id"), TEXT("sbBegin"));
   Hook->SetStringField(TEXT("event"), TEXT("BeginPlay"));

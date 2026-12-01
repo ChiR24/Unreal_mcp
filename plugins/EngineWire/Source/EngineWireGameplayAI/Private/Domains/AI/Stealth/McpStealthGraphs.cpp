@@ -3,7 +3,7 @@
 //   StealthPose: the patrol (or the scan of a standing guard) at StealthTime, set on the actor.
 //   StealthSee: the target's sight into StealthSeen (range, cone, posture, a Visibility trace, then the light it is in),
 //   and where it was seen into StealthLastKnown.
-//   StealthStep(Seen, Heard): alertness and state; OnStealthStateChanged(State, Alertness) when the state changes.
+//   StealthStep(Seen, Heard, For): alertness and state (Heard standing for For seconds of sound); OnStealthStateChanged(State, Alertness) when the state changes.
 // The event graph: BeginPlay keeps where the guard was placed, gathers the level's lights and starts a 0.1 s looping
 // timer on StealthTick: an unaware guard's patrol clock runs and it is posed, any other stands and faces the last place
 // it saw or heard the target; once a second it gathers the lights again; then it looks, listens, and steps. The senses'
@@ -132,7 +132,7 @@ FSteps StepFunction() {
   W.Open.Add(Unlooked);
   // Sound raises it too, but never past the cap.
   const FString Unheard = W.If(And(W, W.Op(TEXT("Greater_DoubleDouble"), Heard, TEXT("0.0")), W.Op(TEXT("Less_DoubleDouble"), W.Get(Vars::Alertness), W.Get(Vars::HearCap))));
-  W.Set(Vars::Alertness, W.Op(TEXT("FMin"), W.Get(Vars::HearCap), Add(W, W.Get(Vars::Alertness), Mul(W, Mul(W, W.Get(Vars::HearGain), Heard), Num(StepSeconds)))));
+  W.Set(Vars::Alertness, W.Op(TEXT("FMin"), W.Get(Vars::HearCap), Add(W, W.Get(Vars::Alertness), Mul(W, Mul(W, W.Get(Vars::HearGain), Heard), TEXT("$fss.For")))));
   W.Open.Add(Unheard);
   W.Set(Vars::Unseen, TEXT("0"));
   const TArray<FString> Rose = W.Open;
@@ -191,7 +191,7 @@ TArray<TSharedPtr<FJsonValue>> EventGraph() {
   W.Open.Add(Fresh);
   W.Call(TEXT("StealthSee"), FString(), {});
   W.Call(TEXT("StealthHearing"), FString(), {});
-  W.Call(TEXT("StealthStep"), FString(), {{TEXT("Seen"), W.Get(Vars::Seen)}, {TEXT("Heard"), W.Get(Vars::Heard)}});
+  W.Call(TEXT("StealthStep"), FString(), {{TEXT("Seen"), W.Get(Vars::Seen)}, {TEXT("Heard"), W.Get(Vars::Heard)}, {TEXT("For"), W.Get(Vars::HeardFor)}});
   return W.S.Out;
 }
 } // namespace McpStealth::Graph
