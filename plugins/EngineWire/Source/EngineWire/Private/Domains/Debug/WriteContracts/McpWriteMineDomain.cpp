@@ -10,6 +10,9 @@
 
 #include "Domains/Debug/WriteContracts/McpWriteMineParts.h"
 
+#include "Algo/AllOf.h"
+#include "Algo/NoneOf.h"
+
 namespace McpWriteContracts::Mining
 {
 namespace
@@ -55,6 +58,55 @@ TArray<FString> Categorical(const TArray<const FStoredSample*>& Samples)
     TArray<FString> Out;
     for (int32 Index = 0; Index < Ranked.Num() && Index < MaxCategorical; ++Index) Out.Add(Ranked[Index].Value);
     return Out;
+}
+
+// An element read by its position (Nodes[3]) is the same element over calls only when its list held the same number
+// in each of them: a graph that gained a node puts another node at [3]. A claim about it is kept only then (Daikon
+// compares sequence elements by index only over sequences of one length).
+bool FixedPositions(const TArray<const FStoredSample*>& Applicable, const FString& Key, const FString& Sub)
+{
+    for (int32 Open = Sub.Find(TEXT("[")); Open != INDEX_NONE; Open = Sub.Find(TEXT("["), ESearchCase::CaseSensitive, ESearchDir::FromStart, Open + 1))
+    {
+        const FString Count = Key + TEXT("/") + Sub.Left(Open) + TEXT("#");
+        const TSharedPtr<FJsonValue>* First = nullptr;
+        for (const FStoredSample* Sample : Applicable)
+        {
+            const TSharedPtr<FJsonValue>* Value = Sample->Get(Count);
+            if (!Value || !Value->IsValid() || (First && !SameValue(*First, *Value))) return false;
+            First = First ? First : Value;
+        }
+    }
+    return true;
+}
+
+// A constant that a few calls break may still hold of the calls that sent some field: a button's hover tint is the
+// colour code's only when a colour is sent. When exactly the breaking calls leave out a field every holding call sent
+// (the first such field by name), the constant is kept guarded by it: Daikon's conditional invariant, its condition
+// found from the exceptions instead of from a fixed list of splits.
+bool Explain(FContract& Contract, const TArray<const FStoredSample*>& Samples, TArray<const FStoredSample*>& Applicable)
+{
+    TArray<const FStoredSample*> Held, Broken;
+    for (const FStoredSample* Sample : Samples)
+    {
+        const EHolds Verdict = HoldsWith(Contract, [Sample](const FString& Name) { return Sample->Get(Name); });
+        (Verdict == EHolds::Yes ? Held : Verdict == EHolds::No ? Broken : Applicable).Add(Sample);
+    }
+    Applicable.Reset();
+    if (Broken.Num() == 0 || Broken.Num() * 4 > Held.Num()) return false; // a rule with few exceptions, not a split
+    TArray<FString> Fields;
+    for (const auto& Pair : Held[0]->Vars)
+    {
+        if (Pair.Key.StartsWith(TEXT("in.")) && Pair.Value.IsValid() && Pair.Value->Type != EJson::Null &&
+            Algo::AllOf(Held, [&Pair](const FStoredSample* S) { const TSharedPtr<FJsonValue>* V = S->Vars.Find(Pair.Key); return V && V->IsValid() && (*V)->Type != EJson::Null; }) &&
+            Algo::NoneOf(Broken, [&Pair](const FStoredSample* S) { const TSharedPtr<FJsonValue>* V = S->Vars.Find(Pair.Key); return V && V->IsValid() && (*V)->Type != EJson::Null; }))
+        {
+            Fields.Add(Pair.Key);
+        }
+    }
+    if (Fields.Num() == 0) return false;
+    Fields.Sort();
+    Contract.Guard = Fields[0];
+    return HeldEverywhere(Contract, Samples, Applicable);
 }
 
 void AssignDomain(const TArray<FString>& Fields, const TArray<const FStoredSample*>& Samples, FContract& Contract)

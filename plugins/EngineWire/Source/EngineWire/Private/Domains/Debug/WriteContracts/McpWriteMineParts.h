@@ -39,6 +39,10 @@ void Shapes(const FString& Scope, const TArray<const FStoredSample*>& Samples, c
 /** The scope's categorical request fields, and a contract's domain over them (McpWriteMineDomain.cpp). */
 TArray<FString> Categorical(const TArray<const FStoredSample*>& Samples);
 void AssignDomain(const TArray<FString>& Fields, const TArray<const FStoredSample*>& Samples, FContract& Contract);
+/** Whether every list Sub reads by position held one number of elements over the samples. */
+bool FixedPositions(const TArray<const FStoredSample*>& Applicable, const FString& Key, const FString& Sub);
+/** Guards a constant some samples break by the field exactly those left out; Applicable gets where it then holds. */
+bool Explain(FContract& Contract, const TArray<const FStoredSample*>& Samples, TArray<const FStoredSample*>& Applicable);
 
 /** Whether a class's value at Sub lies under a transient property, by the live class layout (McpWriteTransient.cpp). */
 bool IsTransientState(const FString& ClassKey, const FString& Sub);

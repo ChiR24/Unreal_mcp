@@ -58,6 +58,21 @@ bool FMcpWritePositionTest::RunTest(const FString& Parameters)
         TestEqual(bSameLength ? TEXT("lists of one length: the element at [1] is kept") : TEXT("lists of other lengths: the element at [1] is not"),
                   HasConst(Mined, TEXT("@in.blueprintPath/Nodes[1].EnabledState")), bSameLength);
     }
+    {
+        // A hover tint that only calls sending a colour set: kept, guarded by the field the one exception left out.
+        TArray<FStoredSample> Buttons = Graphs(true);
+        for (int32 I = 0; I < Buttons.Num(); ++I)
+        {
+            if (I > 0) Buttons[I].Vars.Add(TEXT("in.color#"), MakeShared<FJsonValueNumber>(4));
+            Buttons[I].Objects[0].Set.Add(TEXT("Hovered.Tint"), MakeShared<FJsonValueNumber>(I > 0 ? 1.25 : 0.72));
+        }
+        TArray<const FStoredSample*> Pointers;
+        for (const FStoredSample& Sample : Buttons) Pointers.Add(&Sample);
+        TArray<FContract> Mined;
+        MineScope(FString(), Pointers, 0.01, Mined);
+        const FContract* Tint = Mined.FindByPredicate([](const FContract& C) { return C.Kind == TEXT("const") && C.Var == TEXT("@in.blueprintPath/Hovered.Tint"); });
+        TestTrue(TEXT("the tint is kept when a colour is sent"), Tint && Tint->Guard == TEXT("in.color#"));
+    }
     // A transient property is the editor's state, never a write's: a Blueprint's compile status is left out, what a
     // call writes into a mesh's collision is kept.
     TestTrue(TEXT("a Blueprint's Status is transient"), Mining::IsTransientState(TEXT("/Script/Engine.Blueprint#1"), TEXT("Status")));
