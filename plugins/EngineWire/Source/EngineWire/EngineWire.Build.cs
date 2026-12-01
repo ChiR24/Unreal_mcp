@@ -33,6 +33,21 @@ public class EngineWire : ModuleRules {
         PrivateDependencyModuleNames.AddRange(new string[] { "ApplicationCore", "Slate", "SlateCore", "Projects", "InputCore", "DeveloperSettings", "Settings", "EngineSettings", "Sockets", "Networking", "HTTP", "EditorSubsystem", "EditorScriptingUtilities", "BlueprintGraph", "SSL", "Kismet", "KismetCompiler", "AssetRegistry", "AssetTools", "SourceControl", "AudioEditor", "AudioMixer", "PythonScriptPlugin", "GraphEditor", "UATHelper", "GameProjectGeneration" });
 
         AddEngineThirdPartyPrivateStaticDependencies(Target, "OpenSSL");
+        // The answer set solver behind the rule audits and the exact e-graph extraction (McpAsp.h over clingo, which EngineWireClingo builds).
+        PrivateDependencyModuleNames.Add("EngineWireASP");
+        // OR-Tools CP-SAT (Apache-2.0), the layout engine's solver, is loaded at run time through its C API
+        // (Private/Foundation/Solvers/CpSat/McpCpSat.cpp), so nothing links against it; the libraries that
+        // scripts/fetch-ortools.mjs placed for this platform are staged with the plugin.
+        string OrTools = Path.Combine(PluginDirectory, "Source", "ThirdParty", "ortools");
+        string[] OrToolsFolders = Target.Platform == UnrealTargetPlatform.Win64 ? new string[] { "Win64-x64" }
+            : Target.Platform == UnrealTargetPlatform.Mac ? new string[] { "Mac-arm64", "Mac-x64" }
+            : Target.Platform.ToString().Contains("Arm") ? new string[] { "Linux-arm64" } : new string[] { "Linux-x64" };
+        foreach (string Folder in OrToolsFolders.Select(F => Path.Combine(OrTools, F)).Where(Directory.Exists)) {
+            foreach (string File in Directory.GetFiles(Folder, "*", SearchOption.AllDirectories)) {
+                RuntimeDependencies.Add(File);
+            }
+        }
+        PrivateDependencyModuleNames.Add("EngineWireSpatial");
 
         PrivateDependencyModuleNames.AddRange(new string[] { "LandscapeEditor", "LandscapeEditorUtilities", "Foliage", "FoliageEdit", "AnimGraph", "AnimationBlueprintLibrary", "Persona", "ToolMenus", "EditorWidgets", "PropertyEditor", "LevelEditor", "RigVM", "RigVMDeveloper", "UMG", "UMGEditor", "MergeActors", "RenderCore", "RHI", "ImageWrapper", "AutomationController", "GameplayDebugger", "TraceLog", "TraceAnalysis", "AIGraph", "MeshUtilities", "MeshMergeUtilities", "MaterialUtilities", "PhysicsCore", "ClothingSystemRuntimeCommon", "ClothingSystemRuntimeInterface", "PhysicsUtilities", "GeometryCore", "GeometryFramework", "DynamicMesh", "MeshDescription", "StaticMeshDescription", "SkeletalMeshDescription", "NavigationSystem", "MeshConversion", "AnimationCore", "BSPUtils", "MessageLog", "CinematicCamera", "MediaAssets", "TypedElementFramework" });
 

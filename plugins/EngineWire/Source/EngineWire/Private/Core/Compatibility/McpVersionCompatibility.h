@@ -41,6 +41,23 @@
 #define MCP_DISALLOW_SHRINKING false
 #endif
 
+// A TArray hashes as its elements combined (GetTypeHash(const TArray&)) from the engine that declares it
+// (MCP_HAS_ARRAY_TYPE_HASH); before, a map keyed by an array has no hash, so the same one is given here.
+#if !MCP_HAS_ARRAY_TYPE_HASH
+#include "Containers/Array.h"
+template <typename InElementType, typename InAllocatorType>
+uint32 GetTypeHash(const TArray<InElementType, InAllocatorType>& A)
+{
+	uint32 Hash = 0;
+	for (const InElementType& Each : A)
+	{
+		Hash = HashCombineFast(Hash, GetTypeHash(Each));
+	}
+	return Hash;
+}
+#endif
+
+
 // =============================================================================
 // StructUtils header relocation (UE 5.0-5.4 vs 5.5+)
 // =============================================================================
@@ -505,4 +522,25 @@
   #define MCP_COUNT_BITS64(Bits) FMath::CountBits64(Bits)
 #else
   #define MCP_COUNT_BITS64(Bits) FMath::CountBits(Bits)
+#endif
+
+// =============================================================================
+// APIs UE 5.0 lacks (each feature probed in FeatureDetection.json)
+// =============================================================================
+// The UE_-prefixed math constants (UE_PI, UE_SMALL_NUMBER, ...) replace PI, SMALL_NUMBER and the rest from 5.1; where
+// the engine defines only the old names they are given here.
+#include "Math/UnrealMathUtility.h"
+#ifndef UE_PI
+#define UE_PI PI
+#define UE_TWO_PI (2.0f * PI)
+#define UE_HALF_PI HALF_PI
+#define UE_DOUBLE_PI DOUBLE_PI
+#define UE_DOUBLE_TWO_PI (2.0 * DOUBLE_PI)
+#define UE_DOUBLE_HALF_PI DOUBLE_HALF_PI
+#define UE_SMALL_NUMBER SMALL_NUMBER
+#define UE_KINDA_SMALL_NUMBER KINDA_SMALL_NUMBER
+#define UE_BIG_NUMBER BIG_NUMBER
+#define UE_DOUBLE_SMALL_NUMBER DOUBLE_SMALL_NUMBER
+#define UE_DOUBLE_KINDA_SMALL_NUMBER DOUBLE_KINDA_SMALL_NUMBER
+#define UE_DOUBLE_BIG_NUMBER DOUBLE_BIG_NUMBER
 #endif

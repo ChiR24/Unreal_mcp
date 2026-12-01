@@ -97,3 +97,6 @@ compile_commands_56.json
 compile_commands_57.json
 compile_commands.json
 opencode.json
+
+# OR-Tools native libraries, fetched by scripts/fetch-ortools.mjs
+plugins/EngineWire/Source/ThirdParty/ortools/

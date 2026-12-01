@@ -1,0 +1,121 @@
+// Copyright (c) 2025 EngineWire Contributors
+
+#include "McpSpatialCore.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "McpSpatialGuard.h"
+#include "Misc/AutomationTest.h"
+
+#include <new>
+#include <stdexcept>
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpSpatialCoreTest, "EngineWire.Spatial.Core", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+namespace
+{
+// A 100 cm cube on 8 shared corners (corner C at x = C & 1, y = C & 2, z = C & 4), each face two triangles wound
+// counter-clockwise seen from outside.
+McpSpatial::FMesh Cube()
+{
+    static const int32 Faces[6][4] = {{0, 2, 3, 1}, {4, 5, 7, 6}, {0, 1, 5, 4}, {2, 6, 7, 3}, {0, 4, 6, 2}, {1, 3, 7, 5}};
+    McpSpatial::FMesh Mesh;
+    for (int32 C = 0; C < 8; ++C) Mesh.Positions.Add(FVector3d((C & 1) ? 100.0 : 0.0, (C & 2) ? 100.0 : 0.0, (C & 4) ? 100.0 : 0.0));
+    for (const auto& Face : Faces) Mesh.Indices.Append({Face[0], Face[1], Face[2], Face[0], Face[2], Face[3]});
+    return Mesh;
+}
+
+bool Refused(const McpSpatial::FResult& Result)
+{
+    return !Result.bOk && Result.ErrorCode == TEXT("INVALID_ARGUMENT") && !Result.Error.IsEmpty();
+}
+} // namespace
+
+// A malformed mesh is refused at every entry point before the core indexes it; what the core throws (a failed
+// allocation, or anything thrown on a worker thread) comes back as an error code on the calling thread.
+bool FMcpSpatialCoreTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    const McpSpatial::FMesh Sound = Cube();
+    const McpSpatial::FResult Valid = McpSpatial::Validate(Sound);
+    TestTrue(TEXT("the cube is a manifold"), Valid.bOk);
+    TestEqual(TEXT("of 1e6 cubic cm"), Valid.Volume, 1.0e6, 1.0);
+    const McpSpatial::FTopology Measured = McpSpatial::Analyze(Sound, 1e-6, true);
+    TestTrue(TEXT("measured as a closed manifold, with no error"), Measured.bManifold && Measured.ErrorCode.IsEmpty());
+
+    McpSpatial::FMesh Stray = Cube();
+    Stray.Indices[7] = 8; // one past the last position
+    TestTrue(TEXT("an index past the positions: Validate refuses"), Refused(McpSpatial::Validate(Stray)));
+    TestTrue(TEXT("SelfUnion refuses"), Refused(McpSpatial::SelfUnion(Stray)));
+    const McpSpatial::FBoolOperand Operands[] = {{&Sound, McpSpatial::EBoolOp::Union}, {&Stray, McpSpatial::EBoolOp::Difference}};
+    const McpSpatial::FResult Cut = McpSpatial::Boolean(Operands);
+    TestTrue(TEXT("Boolean refuses, naming the operand"), Refused(Cut) && Cut.FailedOperand == 1);
+    McpSpatial::FMesh Repaired;
+    McpSpatial::FRepairReport Report;
+    TestFalse(TEXT("Repair refuses"), McpSpatial::Repair(Stray, McpSpatial::FRepairOptions(), Repaired, Report));
+    TestTrue(TEXT("with INVALID_ARGUMENT and an empty output"), Report.ErrorCode == TEXT("INVALID_ARGUMENT") && Repaired.Indices.Num() == 0);
+    TestEqual(TEXT("Analyze refuses"), McpSpatial::Analyze(Stray, 1e-6, false).ErrorCode, FString(TEXT("INVALID_ARGUMENT")));
+    McpSpatial::FWindingNumber Tree;
+    TestFalse(TEXT("the winding numbers are not built over it"), Tree.Build(Stray.Positions, Stray.Indices));
+    TestTrue(TEXT("and the tree stays empty"), Tree.IsEmpty());
+    TestTrue(TEXT("over the sound cube they are"), Tree.Build(Sound.Positions, Sound.Indices) && FMath::IsNearlyEqual(Tree.Query(FVector3d(50.0)), 1.0, 1e-6));
+
+    McpSpatial::FMesh Partial = Cube();
+    Partial.Indices.Pop();
+    TestTrue(TEXT("indices that are not whole triangles: refused"), Refused(McpSpatial::Validate(Partial)));
+
+    McpSpatial::FMesh Short = Cube();
+    Short.NumCornerProps = 3; // and no CornerProps
+    TestTrue(TEXT("corner attributes short of 3 per corner: refused"), Refused(McpSpatial::Validate(Short)));
+    TestTrue(TEXT("Analyze reads only positions and triangles"), McpSpatial::Analyze(Short, 1e-6, false).ErrorCode.IsEmpty());
+    McpSpatial::FMesh Groups = Cube();
+    Groups.TriGroups = {0, 1};
+    TestTrue(TEXT("groups that are not one per triangle: refused"), Refused(McpSpatial::Validate(Groups)));
+    McpSpatial::FMesh Normal = Cube();
+    Normal.NormalProp = 0; // with no corner attributes to hold it
+    TestTrue(TEXT("a normal outside the corner attributes: refused"), Refused(McpSpatial::Validate(Normal)));
+
+    // A worker's exception is rethrown on the calling thread, after ParallelFor returns.
+    bool bCaught = false;
+    try
+    {
+        McpSpatial::Guard::ParallelFor(4096, [](size_t I) {
+            if (I == 3000) throw std::runtime_error("worker 3000");
+        });
+    }
+    catch (const std::runtime_error& Error)
+    {
+        bCaught = FString(UTF8_TO_TCHAR(Error.what())) == TEXT("worker 3000");
+    }
+    TestTrue(TEXT("a worker's exception reaches the caller"), bCaught);
+
+    FString Code, Text;
+    try
+    {
+        throw std::bad_alloc();
+    }
+    catch (...)
+    {
+        McpSpatial::Guard::DescribeCurrentException(Code, Text);
+    }
+    TestEqual(TEXT("a failed allocation is OUT_OF_MEMORY"), Code, FString(TEXT("OUT_OF_MEMORY")));
+    try
+    {
+        throw std::length_error("too long");
+    }
+    catch (...)
+    {
+        McpSpatial::Guard::DescribeCurrentException(Code, Text);
+    }
+    TestTrue(TEXT("any other std::exception is EXCEPTION with its text"), Code == TEXT("EXCEPTION") && Text == TEXT("too long"));
+    try
+    {
+        throw 7;
+    }
+    catch (...)
+    {
+        McpSpatial::Guard::DescribeCurrentException(Code, Text);
+    }
+    TestEqual(TEXT("and so is anything else thrown"), Code, FString(TEXT("EXCEPTION")));
+    return true;
+}
+#endif // WITH_DEV_AUTOMATION_TESTS
