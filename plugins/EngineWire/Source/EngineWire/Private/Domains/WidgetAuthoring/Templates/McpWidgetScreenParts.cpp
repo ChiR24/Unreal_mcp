@@ -13,8 +13,6 @@
 
 namespace WidgetAuthoringScreens
 {
-using namespace WidgetAuthoringHelpers;
-
 TSharedPtr<FJsonObject> Node(const TCHAR* Type, const FString& Name, const FString& Text)
 {
     TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
@@ -42,7 +40,7 @@ TSharedPtr<FJsonObject> Append(const TSharedPtr<FJsonObject>& Parent, const TSha
 
 TSharedPtr<FJsonObject> SetSlot(const TSharedPtr<FJsonObject>& Target, const TCHAR* Json)
 {
-    Target->SetObjectField(TEXT("slot"), McpParseWidgetSpec(Json));
+    Target->SetObjectField(TEXT("slot"), WidgetAuthoringHelpers::McpParseWidgetSpec(Json));
     return Target;
 }
 
@@ -99,8 +97,6 @@ TSharedPtr<FJsonObject> RootWithBackdrop(double Alpha)
 
 namespace WidgetAuthoringHandlers
 {
-using namespace WidgetAuthoringHelpers;
-
 // create_widget_template: a NEW Widget Blueprint holding a ready-made screen. The spec is
 // built before the asset exists, so a bad knob refuses without leaving an empty asset.
 bool HandleWidgetAuthoringScreens(
@@ -111,6 +107,7 @@ bool HandleWidgetAuthoringScreens(
     TSharedPtr<FMcpBridgeWebSocket> RequestingSocket,
     TSharedPtr<FJsonObject> ResultJson)
 {
+    using namespace WidgetAuthoringHelpers;
     using namespace WidgetAuthoringScreens;
     const FScreenTemplate* Screen = MenuScreens().FindByPredicate([&SubAction](const FScreenTemplate& Candidate)
         { return SubAction.Equals(Candidate.Action, ESearchCase::IgnoreCase); });

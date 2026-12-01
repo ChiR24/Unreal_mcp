@@ -14,8 +14,6 @@
 
 namespace WidgetAuthoringHandlers
 {
-using namespace WidgetAuthoringHelpers;
-
 bool HandleWidgetAuthoringInfo(
     UEngineWireSubsystem& Subsystem,
     const FString& RequestId,
@@ -33,7 +31,7 @@ bool HandleWidgetAuthoringInfo(
             return true;
         }
 
-        UWidgetBlueprint* WidgetBP = LoadWidgetBlueprintOrReply(Subsystem, RequestId, RequestingSocket, WidgetPath);
+        UWidgetBlueprint* WidgetBP = WidgetAuthoringHelpers::LoadWidgetBlueprintOrReply(Subsystem, RequestId, RequestingSocket, WidgetPath);
         if (!WidgetBP)
         {
             return true;

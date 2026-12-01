@@ -98,12 +98,11 @@ FString MenuTitleOf(const UK2Node* Node)
 }
 } // namespace SnapshotParts
 
-using namespace SnapshotParts;
-
 // Epic's _get_node_type_id: menu category and list title, whitespace removed; a custom event is AddEvent|Custom|Name, and
 // a node whose menu entry is titled otherwise takes that entry's title (MenuTitleOf).
 FString TypeIdOf(const UK2Node* Node)
 {
+    using namespace SnapshotParts;
     const FString Title = WithoutWhitespace(MenuTitleOf(Node));
     return Node->IsA<UK2Node_CustomEvent>() ? TEXT("AddEvent|Custom|") + Title
                                             : WithoutWhitespace(InvariantCategory(Node->GetMenuCategory(), MemberCategoryOf(Node))) + TEXT("|") + Title;
@@ -191,7 +190,7 @@ FGraph Snapshot(UEdGraph* Graph)
         Row.Id = TEXT("n") + Row.Guid.ToLower();
         Row.Y = Node->NodePosY;
         Row.TypeId = TypeIdOf(Node);
-        Row.Kind = KindOf(Node);
+        Row.Kind = SnapshotParts::KindOf(Node);
         for (const UEdGraphPin* Pin : Node->Pins)
         {
             if (!Pin || Pin->bHidden)

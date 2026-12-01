@@ -98,10 +98,9 @@ TArray<bool> Kept(const TArray<McpRecipeInduce::FCall>& Calls)
 
 namespace McpRecipeInduce
 {
-using namespace McpRecipeInduceDetail;
-
 TSharedPtr<FJsonObject> Induce(const TArray<FCall>& Calls)
 {
+    using namespace McpRecipeInduceDetail;
     const TArray<bool> Keep = Kept(Calls);
     TMap<FString, FString> Produced;     // text an earlier kept call returned -> the script path that reads it
     TMap<FString, FString> ParamOfValue; // a value as script text -> the parameter that carries it

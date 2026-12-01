@@ -15,8 +15,6 @@ constexpr int32 MaxRange = 1000;
 constexpr int32 MaxValueNodes = 1000000;
 } // namespace ScriptRunParts
 
-using namespace ScriptRunParts;
-
 bool FRunner::Fail(int32 Line, const FString& Code, const FString& Message)
 {
     ErrorCode = Code;
@@ -24,7 +22,7 @@ bool FRunner::Fail(int32 Line, const FString& Code, const FString& Message)
     return false;
 }
 
-bool FRunner::Run(const TArray<FSExpr>& Forms)
+bool FRunner::Run(const TArray<McpGraphCode::FSExpr>& Forms)
 {
     // A pass after a wait starts again from the first form: its values are made again, and Memo answers what it met.
     Next = 0;
@@ -34,7 +32,7 @@ bool FRunner::Run(const TArray<FSExpr>& Forms)
     return Stmts(Forms, 0, FNames());
 }
 
-bool FRunner::Stmts(const TArray<FSExpr>& Body, int32 From, FNames Names)
+bool FRunner::Stmts(const TArray<McpGraphCode::FSExpr>& Body, int32 From, FNames Names)
 {
     for (int32 At = From; At < Body.Num() && !bReturned; ++At)
     {
@@ -54,7 +52,7 @@ bool FRunner::Stmts(const TArray<FSExpr>& Body, int32 From, FNames Names)
 }
 
 // The forms McpScriptCheck.cpp accepted: their shapes are not checked again here.
-bool FRunner::Stmt(const FSExpr& Form, FNames& Names)
+bool FRunner::Stmt(const McpGraphCode::FSExpr& Form, FNames& Names)
 {
     TSharedPtr<FJsonValue> Value;
     if (HeadIs(Form, TEXT("let")))
@@ -100,7 +98,7 @@ bool FRunner::Stmt(const FSExpr& Form, FNames& Names)
         const bool bElse = Form.Items.Num() > 3 && HeadIs(Form.Items.Last(), TEXT("else"));
         if (IsTrue(Value))
         {
-            return Stmts(TArray<FSExpr>(Form.Items.GetData(), Form.Items.Num() - (bElse ? 1 : 0)), 2, Names);
+            return Stmts(TArray<McpGraphCode::FSExpr>(Form.Items.GetData(), Form.Items.Num() - (bElse ? 1 : 0)), 2, Names);
         }
         return !bElse || Stmts(Form.Items.Last().Items, 1, Names);
     }
@@ -140,8 +138,9 @@ bool FRunner::Stmt(const FSExpr& Form, FNames& Names)
     return Eval(Form, Names, Value);
 }
 
-bool FRunner::Eval(const FSExpr& Expr, const FNames& Names, TSharedPtr<FJsonValue>& Out)
+bool FRunner::Eval(const McpGraphCode::FSExpr& Expr, const FNames& Names, TSharedPtr<FJsonValue>& Out)
 {
+    using namespace ScriptRunParts;
     if (Expr.Type != FSExpr::EType::List)
     {
         FString Why;

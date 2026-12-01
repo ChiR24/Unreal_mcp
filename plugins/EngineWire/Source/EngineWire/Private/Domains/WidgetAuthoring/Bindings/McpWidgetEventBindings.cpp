@@ -25,8 +25,6 @@
 // so the event's payload arrives in it. Repeat calls reuse the node and the call.
 namespace WidgetAuthoringHandlers
 {
-using namespace WidgetAuthoringHelpers;
-
 namespace
 {
 struct FEventBinding
@@ -177,7 +175,7 @@ bool HandleWidgetAuthoringEventBindings(
         return true;
     }
     UWidgetBlueprint* WidgetBP = nullptr;
-    UWidget* Widget = ResolveWidgetTarget(Subsystem, RequestId, RequestingSocket, Payload, WidgetBP);
+    UWidget* Widget = WidgetAuthoringHelpers::ResolveWidgetTarget(Subsystem, RequestId, RequestingSocket, Payload, WidgetBP);
     if (!Widget)
     {
         return true;

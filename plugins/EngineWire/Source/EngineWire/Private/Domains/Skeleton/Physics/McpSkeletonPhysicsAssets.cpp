@@ -15,8 +15,6 @@
 // dependency of UnrealEd); earlier versions ship it in UnrealEd itself.
 #include "PhysicsAssetUtils.h"
 
-using namespace McpSkeletonHandlers;
-
 namespace
 {
 // Optional overrides on top of the editor's "Create Physics Asset" defaults. False for a geomType it does not know,
@@ -88,7 +86,7 @@ bool UEngineWireSubsystem::HandleCreatePhysicsAsset(
     }
 
     FString Error;
-    USkeletalMesh* SkeletalMesh = LoadSkeletalMeshFromPathSkel(SkeletalMeshPath, Error);
+    USkeletalMesh* SkeletalMesh = McpSkeletonHandlers::LoadSkeletalMeshFromPathSkel(SkeletalMeshPath, Error);
     if (!SkeletalMesh)
     {
         SendAutomationError(RequestingSocket, RequestId, Error, TEXT("MESH_NOT_FOUND"));
@@ -177,7 +175,7 @@ bool UEngineWireSubsystem::HandleCreatePhysicsAsset(
     FAssetRegistryModule::AssetCreated(PhysicsAsset);
     Package->MarkPackageDirty();
     // The mesh it was assigned to is saved too, and says so beside the asset's own saved.
-    const bool bMeshSaved = bAssignToMesh && GetJsonBoolField(Payload, TEXT("save"), true) && SaveIfRequested(SkeletalMesh, Payload);
+    const bool bMeshSaved = bAssignToMesh && GetJsonBoolField(Payload, TEXT("save"), true) && McpSkeletonHandlers::SaveIfRequested(SkeletalMesh, Payload);
 
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     Result->SetStringField(TEXT("physicsAssetPath"), PhysicsAsset->GetPathName());
@@ -192,7 +190,7 @@ bool UEngineWireSubsystem::HandleCreatePhysicsAsset(
     {
         Result->SetBoolField(TEXT("meshSaved"), bMeshSaved);
     }
-    SaveAndReport(PhysicsAsset, Payload, Result);
+    McpSkeletonHandlers::SaveAndReport(PhysicsAsset, Payload, Result);
 
     SendAutomationResponse(RequestingSocket, RequestId, true,
         FString::Printf(TEXT("Physics asset created with %d bodies and %d constraints"),
@@ -220,7 +218,7 @@ bool UEngineWireSubsystem::HandleSetPhysicsAsset(
     }
 
     FString Error;
-    USkeletalMesh* Mesh = LoadSkeletalMeshFromPathSkel(SkeletalMeshPath, Error);
+    USkeletalMesh* Mesh = McpSkeletonHandlers::LoadSkeletalMeshFromPathSkel(SkeletalMeshPath, Error);
     if (!Mesh)
     {
         SendAutomationError(RequestingSocket, RequestId, Error, TEXT("MESH_NOT_FOUND"));
@@ -228,7 +226,7 @@ bool UEngineWireSubsystem::HandleSetPhysicsAsset(
     }
 
     // LoadPhysicsAssetFromPath sanitizes the path (this loaded the raw input before).
-    UPhysicsAsset* PhysAsset = LoadPhysicsAssetFromPath(PhysicsAssetPath, Error);
+    UPhysicsAsset* PhysAsset = McpSkeletonHandlers::LoadPhysicsAssetFromPath(PhysicsAssetPath, Error);
     if (!PhysAsset)
     {
         SendAutomationError(RequestingSocket, RequestId, Error, TEXT("PHYSICS_ASSET_NOT_FOUND"));
@@ -244,7 +242,7 @@ bool UEngineWireSubsystem::HandleSetPhysicsAsset(
     Result->SetStringField(TEXT("skeletalMeshPath"), SkeletalMeshPath);
     Result->SetStringField(TEXT("physicsAssetPath"), PhysicsAssetPath);
     Result->SetStringField(TEXT("physicsAssetName"), PhysAsset->GetName());
-    SaveAndReport(Mesh, Payload, Result);
+    McpSkeletonHandlers::SaveAndReport(Mesh, Payload, Result);
 
     SendAutomationResponse(RequestingSocket, RequestId, true,
         FString::Printf(TEXT("Physics asset '%s' assigned to skeletal mesh"), *PhysAsset->GetName()), Result);

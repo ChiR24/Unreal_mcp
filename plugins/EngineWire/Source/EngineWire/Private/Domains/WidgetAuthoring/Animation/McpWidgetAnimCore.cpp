@@ -19,8 +19,6 @@
 
 namespace WidgetAuthoringHandlers
 {
-using namespace WidgetAuthoringHelpers;
-
 bool HandleWidgetAuthoringAnimationCore(
     UEngineWireSubsystem& Subsystem,
     const FString& RequestId,
@@ -29,6 +27,7 @@ bool HandleWidgetAuthoringAnimationCore(
     TSharedPtr<FMcpBridgeWebSocket> RequestingSocket,
     TSharedPtr<FJsonObject> ResultJson)
 {
+    using namespace WidgetAuthoringHelpers;
     if (SubAction.Equals(TEXT("create_widget_animation"), ESearchCase::IgnoreCase))
     {
         FString WidgetPath = GetJsonStringField(Payload, TEXT("widgetPath"));

@@ -15,8 +15,6 @@
 #include "Misc/Paths.h"
 #include "Async/Async.h"
 
-using namespace EngineWireSubsystemResponse;
-
 /**
  * Custom output device that captures all log output and streams it via WebSocket.
  * Thread-safe implementation using AsyncTask for game thread dispatch.
@@ -81,7 +79,7 @@ public:
         // Runs inline on whichever thread logged, which can be the one holding the engine's mount lock (a failed
         // dismount logs under it), so it never asks the engine which content mounts are registered.
         const FString Message =
-            SanitizeEngineErrorForResponse(FString(V), /*bNameMounts=*/false).Left(2048);
+            EngineWireSubsystemResponse::SanitizeEngineErrorForResponse(FString(V), /*bNameMounts=*/false).Left(2048);
         AsyncTask(ENamedThreads::GameThread,
             [WeakSubsystem = Subsystem, CategoryStr, VerbosityString, Message]()
         {

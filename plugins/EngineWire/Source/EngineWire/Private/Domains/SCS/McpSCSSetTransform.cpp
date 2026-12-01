@@ -13,14 +13,12 @@
 #include "Engine/SCS_Node.h"
 #include "Engine/SimpleConstructionScript.h"
 
-using namespace McpSCSHandlers;
-
 TSharedPtr<FJsonObject> FSCSHandlers::SetSCSComponentTransform(
     const FString &BlueprintPath, const FString &ComponentName,
     const TSharedPtr<FJsonObject> &TransformData) {
   TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
 
-  UBlueprint *Blueprint = LoadScsBlueprint(BlueprintPath, Result);
+  UBlueprint *Blueprint = McpSCSHandlers::LoadScsBlueprint(BlueprintPath, Result);
   if (!Blueprint) {
     return Result;
   }
@@ -41,7 +39,7 @@ TSharedPtr<FJsonObject> FSCSHandlers::SetSCSComponentTransform(
       &bFoundComponent);
 
   if (!ComponentTemplate) {
-    return SCSFail(Result, bFoundComponent ? FString::Printf( TEXT("Component '%s' is inherited and cannot be overridden on " "this Blueprint. Set the transform on the owning parent " "Blueprint instead."), *ComponentName) : FString::Printf(TEXT("Component or template not found: %s"), *ComponentName), TEXT("SCS_COMPONENT_TEMPLATE_NOT_FOUND"));
+    return McpSCSHandlers::SCSFail(Result, bFoundComponent ? FString::Printf( TEXT("Component '%s' is inherited and cannot be overridden on " "this Blueprint. Set the transform on the owning parent " "Blueprint instead."), *ComponentName) : FString::Printf(TEXT("Component or template not found: %s"), *ComponentName), TEXT("SCS_COMPONENT_TEMPLATE_NOT_FOUND"));
   }
 
   USceneComponent *SceneComp = Cast<USceneComponent>(ComponentTemplate);
@@ -49,7 +47,7 @@ TSharedPtr<FJsonObject> FSCSHandlers::SetSCSComponentTransform(
     // Undo the override the resolver may have just created, so a component that
     // has no transform does not leave a stray ICH entry behind.
     CreatedOverride.Rollback();
-    return SCSFail(Result, TEXT("Component is not a SceneComponent (no transform)"), TEXT("SCS_NOT_SCENE_COMPONENT"));
+    return McpSCSHandlers::SCSFail(Result, TEXT("Component is not a SceneComponent (no transform)"), TEXT("SCS_NOT_SCENE_COMPONENT"));
   }
 
   // Read-modify-write: start from the template's CURRENT values so a partial
@@ -69,7 +67,7 @@ TSharedPtr<FJsonObject> FSCSHandlers::SetSCSComponentTransform(
   if (!bHasLocation && !bHasRotation && !bHasScale) {
     // The override the resolver may have made goes too: it stayed, and the child stopped following the parent.
     CreatedOverride.Rollback();
-    return SCSFail(Result, TEXT("No transform fields provided — pass at least one of location/" "rotation/scale as a [x,y,z] array (or {x,y,z}/{pitch,yaw,roll} object)."), TEXT("INVALID_ARGUMENT"));
+    return McpSCSHandlers::SCSFail(Result, TEXT("No transform fields provided — pass at least one of location/" "rotation/scale as a [x,y,z] array (or {x,y,z}/{pitch,yaw,roll} object)."), TEXT("INVALID_ARGUMENT"));
   }
 
   const FTransform NewTransform(FRotator(Rotation[0], Rotation[1], Rotation[2]),
@@ -101,13 +99,13 @@ TSharedPtr<FJsonObject> FSCSHandlers::SetSCSComponentTransform(
         ComponentName, /*bCreateInheritedOverride=*/false));
     if (!VerifiedSceneComp ||
         !VerifiedSceneComp->GetRelativeTransform().Equals(NewTransform)) {
-      SCSFail(Result,
+      McpSCSHandlers::SCSFail(Result,
               FString::Printf(TEXT("Verification failed: Transform did not stick for component '%s'"), *ComponentName),
               TEXT("SCS_TRANSFORM_VERIFICATION_FAILED"));
       Result->SetBoolField(TEXT("compiled"), bCompiled);
       Result->SetBoolField(TEXT("saved"), bSaved);
       if (VerifiedNode) {
-        AddSCSNodeVerification(Result, SCS, VerifiedNode);
+        McpSCSHandlers::AddSCSNodeVerification(Result, SCS, VerifiedNode);
       }
       return Result;
     }
@@ -120,7 +118,7 @@ TSharedPtr<FJsonObject> FSCSHandlers::SetSCSComponentTransform(
     Result->SetBoolField(TEXT("compiled"), bCompiled);
     Result->SetBoolField(TEXT("saved"), bSaved);
     if (VerifiedNode) {
-      AddSCSNodeVerification(Result, SCS, VerifiedNode);
+      McpSCSHandlers::AddSCSNodeVerification(Result, SCS, VerifiedNode);
     }
     McpHandlerUtils::AddVerification(Result, Blueprint);
   }

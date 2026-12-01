@@ -50,8 +50,6 @@ TArray<FVector> Arc(const FMover& Mover, const FVector& From, const FVector& To,
 
 namespace McpReachDetail
 {
-using namespace McpReach;
-
 // The pawn class: pawnClass, else the class of a placed actorName, else the level's game mode's default pawn.
 const ACharacter* PawnDefaults(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FString& OutName)
 {
@@ -71,9 +69,9 @@ const ACharacter* PawnDefaults(UWorld* World, const TSharedPtr<FJsonObject>& Pay
     return Class ? Cast<ACharacter>(Class->GetDefaultObject()) : nullptr;
 }
 
-FMover MoverOf(const ACharacter& Pawn, const UWorld& World)
+McpReach::FMover MoverOf(const ACharacter& Pawn, const UWorld& World)
 {
-    FMover Mover;
+    McpReach::FMover Mover;
     const UCharacterMovementComponent* Move = Pawn.GetCharacterMovement();
     const UCapsuleComponent* Capsule = Pawn.GetCapsuleComponent();
     Mover.Radius = Capsule ? Capsule->GetScaledCapsuleRadius() : Mover.Radius;

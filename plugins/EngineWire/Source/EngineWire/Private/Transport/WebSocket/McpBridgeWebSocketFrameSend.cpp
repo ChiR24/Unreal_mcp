@@ -10,8 +10,6 @@
 #include "Misc/Timespan.h"
 #include "Sockets.h"
 
-using namespace McpBridgeWebSocket;
-
 namespace {
 // FIN + OpCode, the payload length (7-bit, 16-bit or 64-bit form), then the payload.
 // Server-to-client frames are never masked (RFC 6455 5.1).
@@ -74,7 +72,7 @@ bool FMcpBridgeWebSocket::SendFrame(const TArray<uint8> &Frame) {
 }
 bool FMcpBridgeWebSocket::SendTextFrame(const void *Data, SIZE_T Length) {
   const TArray<uint8> Frame =
-      BuildServerFrame(OpCodeText, static_cast<const uint8 *>(Data), Length);
+      BuildServerFrame(McpBridgeWebSocket::OpCodeText, static_cast<const uint8 *>(Data), Length);
   FScopeLock Guard(&SendMutex);
   return SendFrame(Frame);
 }
@@ -102,5 +100,5 @@ void FMcpBridgeWebSocket::SendCloseFrame(int32 StatusCode, const FString &Reason
   TArray<uint8> Payload(reinterpret_cast<const uint8 *>(&Code), sizeof(Code));
   const FTCHARToUTF8 ReasonUtf8(*Reason);
   Payload.Append(reinterpret_cast<const uint8 *>(ReasonUtf8.Get()), FMath::Min(ReasonUtf8.Length(), 123));
-  SendControlFrame(OpCodeClose, Payload);
+  SendControlFrame(McpBridgeWebSocket::OpCodeClose, Payload);
 }

@@ -255,10 +255,9 @@ TSharedPtr<FJsonObject> Fuzz(FFuzzRun& Run, const FPlan& Plan)
 }
 } // namespace FuzzRunParts
 
-using namespace FuzzRunParts;
-
 TSharedPtr<FJsonObject> CallAll(const TArray<FPlan>& Plans, UWorld* World, AActor* Target, int32 MaxCalls)
 {
+    using namespace FuzzRunParts;
     const double Started = FPlatformTime::Seconds();
     FFuzzRun Run;
     Run.World = World;

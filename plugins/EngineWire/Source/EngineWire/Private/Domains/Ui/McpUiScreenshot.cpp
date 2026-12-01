@@ -138,7 +138,8 @@ bool HandleScreenshotAction(
       if (APlayerCameraManager *CameraManager =
               PlayerController->PlayerCameraManager) {
         CameraManager->UpdateCamera(0.0f);
-#if ENGINE_MAJOR_VERSION > 5 || (ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 3)
+        // GetCameraCacheView (by reference) arrives in 5.1, where GetCameraCachePOV turns deprecated.
+#if ENGINE_MAJOR_VERSION > 5 || (ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 1)
         const FMinimalViewInfo &CameraView = CameraManager->GetCameraCacheView();
 #else
         const FMinimalViewInfo CameraView = CameraManager->GetCameraCachePOV();

@@ -43,10 +43,9 @@ bool IsRecipeCall(const FString& Capability)
 
 namespace McpRecipeInduce
 {
-using namespace McpRecipeInduceDetail;
-
 void Note(const TSharedPtr<FMcpPageOwner>& Owner, bool bSuccess, const TSharedPtr<FJsonObject>& Receipt)
 {
+    using namespace McpRecipeInduceDetail;
     const TSharedPtr<FJsonObject>* Params = nullptr;
     if (!bSuccess || !Owner.IsValid() || !Owner->Call.IsValid() || IsRecipeCall(Owner->CapabilityId))
     {
@@ -72,6 +71,7 @@ void Note(const TSharedPtr<FMcpPageOwner>& Owner, bool bSuccess, const TSharedPt
 
 TArray<FCall> Recent(const FString& Principal)
 {
+    using namespace McpRecipeInduceDetail;
     FScopeLock Lock(&GMutex);
     const TArray<FCall>* List = GKept.Find(Principal);
     return List ? *List : TArray<FCall>();
@@ -98,7 +98,7 @@ bool HandlePropose(UEngineWireSubsystem& Bridge, const FString& RequestId, const
         }
         return bRefused;
     });
-    const int32 Steps = FMath::Clamp(GetJsonIntField(Payload, TEXT("steps"), Calls.Num()), 1, MaxKept);
+    const int32 Steps = FMath::Clamp(GetJsonIntField(Payload, TEXT("steps"), Calls.Num()), 1, McpRecipeInduceDetail::MaxKept);
     if (Calls.Num() > Steps)
     {
         Calls.RemoveAt(0, Calls.Num() - Steps);

@@ -4,8 +4,6 @@
 #include "Core/Subsystem/EngineWireSubsystemResponseSanitization.h"
 #include "Core/Subsystem/McpRequestErrorDevice.h"
 
-using namespace EngineWireSubsystemResponse;
-
 static constexpr int32 MaxCapturedRequestMessages = 32;
 static constexpr int32 MaxCapturedRequestMessageChars = 1024;
 
@@ -13,7 +11,7 @@ static void AppendSanitized(TArray<FString>& Out, const TArray<FString>& Message
 {
     for (const FString& Message : Messages)
     {
-        Out.Add(SanitizeEngineErrorForResponse(Message));
+        Out.Add(EngineWireSubsystemResponse::SanitizeEngineErrorForResponse(Message));
     }
 }
 

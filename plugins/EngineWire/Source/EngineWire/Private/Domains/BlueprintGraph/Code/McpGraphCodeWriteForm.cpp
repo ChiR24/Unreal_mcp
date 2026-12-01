@@ -62,8 +62,6 @@ bool UsesSymbol(const TArray<FSExpr>& Forms, const TCHAR* Name)
 }
 } // namespace WriteFormParts
 
-using namespace WriteFormParts;
-
 UEdGraphNode* FTranspiler::Entry(const FSExpr& Form, UEdGraphNode* Existing)
 {
     Line = Form.Line;
@@ -104,7 +102,7 @@ bool FTranspiler::Body(const FSExpr& Form, UEdGraphNode* InEntry)
                                     *FString::Join(Missing, TEXT(", "))));
     }
     const TArray<FSExpr> Statements(Form.Items.GetData() + Start, Form.Items.Num() - Start);
-    if (!Bindings.Contains(TEXT("self")) && UsesSymbol(Statements, TEXT("self")))
+    if (!Bindings.Contains(TEXT("self")) && WriteFormParts::UsesSymbol(Statements, TEXT("self")))
     {
         const TArray<UEdGraphPin*> Self = DataPins(Create(TEXT("Variables|Getareferencetoself")), false);
         if (Self.Num() == 0)
@@ -196,6 +194,7 @@ bool FTranspiler::ResolveGotos()
 bool BuildForms(UBlueprint* Blueprint, const TArray<FSExpr>& Forms, TArray<FMenuEntry>& Candidates, const TSet<FString>& Titles,
                 FGraphPlan& Plan, TMap<UEdGraphNode*, int32>& Made, TArray<TSharedPtr<FJsonValue>>& FormRows, FString& OutError)
 {
+    using namespace WriteFormParts;
     FTranspiler Transpiler(Blueprint, Plan.Graph, MenuEntries(Blueprint, Plan.Graph, Candidates, Titles));
     Transpiler.Reusable.Append(Plan.Old);
     FVector2D Spot = FreeSpot(Plan.Graph);

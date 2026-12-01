@@ -67,8 +67,6 @@ FString Quote(const FString& Value)
 }
 } // namespace FormatTables
 
-using namespace FormatTables;
-
 bool SameText(const FString& A, const TCHAR* B)
 {
     return A.Equals(B, ESearchCase::CaseSensitive);
@@ -76,6 +74,7 @@ bool SameText(const FString& A, const TCHAR* B)
 
 const TCHAR* OperatorFor(const FString& TypeId)
 {
+    using namespace FormatTables;
     for (const FOp& Entry : Ops)
     {
         if (SameText(TypeId, Entry.TypeId))
@@ -88,7 +87,7 @@ const TCHAR* OperatorFor(const FString& TypeId)
 
 bool IsMakeLiteral(const FString& TypeId)
 {
-    for (const TCHAR* Literal : Literals)
+    for (const TCHAR* Literal : FormatTables::Literals)
     {
         if (SameText(TypeId, Literal))
         {
@@ -100,6 +99,7 @@ bool IsMakeLiteral(const FString& TypeId)
 
 const TCHAR* ComponentFor(const FString& TypeId, const FString& PinName)
 {
+    using namespace FormatTables;
     for (const FComponent& Entry : Components)
     {
         if (SameText(TypeId, Entry.TypeId) && SameText(PinName, Entry.Pin))
@@ -112,6 +112,7 @@ const TCHAR* ComponentFor(const FString& TypeId, const FString& PinName)
 
 FString FormatDefault(const FPin& Pin)
 {
+    using namespace FormatTables;
     if (Pin.bBool)
     {
         return Pin.Value.Equals(TEXT("true"), ESearchCase::IgnoreCase) ? TEXT("true") : TEXT("false");
@@ -130,7 +131,7 @@ FString FormatPinName(const FString& Name)
         int32 Unused = 0;
         if (Name.FindChar(Special, Unused))
         {
-            return Quote(Name);
+            return FormatTables::Quote(Name);
         }
     }
     return Name;

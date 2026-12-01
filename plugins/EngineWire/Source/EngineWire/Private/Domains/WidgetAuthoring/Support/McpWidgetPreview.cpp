@@ -79,8 +79,6 @@ bool McpDrawWidget(UWidgetBlueprint* WidgetBP, FIntPoint Size, TArray<FColor>& O
 
 namespace WidgetAuthoringHandlers
 {
-using namespace WidgetAuthoringHelpers;
-
 bool HandleWidgetAuthoringPreview(
     UEngineWireSubsystem& Subsystem,
     const FString& RequestId,
@@ -89,6 +87,7 @@ bool HandleWidgetAuthoringPreview(
     TSharedPtr<FMcpBridgeWebSocket> RequestingSocket,
     TSharedPtr<FJsonObject> ResultJson)
 {
+    using namespace WidgetAuthoringHelpers;
     if (!SubAction.Equals(TEXT("preview_widget"), ESearchCase::IgnoreCase))
     {
         return false;

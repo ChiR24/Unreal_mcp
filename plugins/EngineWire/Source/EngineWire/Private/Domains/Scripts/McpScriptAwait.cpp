@@ -44,11 +44,9 @@ void KeepWhatWasSaid(UEngineWireSubsystem& Subsystem, FRunner& Runner, const FSt
 }
 } // namespace ScriptAwaitParts
 
-using namespace ScriptAwaitParts;
-
 void Wait(UEngineWireSubsystem& Subsystem, const TSharedRef<FScriptRun>& Run)
 {
-    KeepWhatWasSaid(Subsystem, Run->Runner, Run->RequestId);
+    ScriptAwaitParts::KeepWhatWasSaid(Subsystem, Run->Runner, Run->RequestId);
     McpUndoLedger::Park(Run->RequestId); // the reply's undo block counts the steps of every pass
     const TWeakObjectPtr<UEngineWireSubsystem> Weak(&Subsystem);
     FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Weak, Run](float) {

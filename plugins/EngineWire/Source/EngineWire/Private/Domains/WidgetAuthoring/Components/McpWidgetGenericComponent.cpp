@@ -15,8 +15,6 @@
 
 namespace WidgetAuthoringHandlers
 {
-using namespace WidgetAuthoringHelpers;
-
 bool HandleWidgetAuthoringGenericComponent(
     UEngineWireSubsystem& Subsystem,
     const FString& RequestId,
@@ -25,6 +23,7 @@ bool HandleWidgetAuthoringGenericComponent(
     TSharedPtr<FMcpBridgeWebSocket> RequestingSocket,
     TSharedPtr<FJsonObject> ResultJson)
 {
+    using namespace WidgetAuthoringHelpers;
     // add_widget_component - Generic action to add any UWidget-derived component
     if (SubAction.Equals(TEXT("add_widget_component"), ESearchCase::IgnoreCase))
     {

@@ -30,8 +30,6 @@ bool IsFloat(FName Category)
 }
 } // namespace WriteValueParts
 
-using namespace WriteValueParts;
-
 FString LiteralText(const FSExpr& Value)
 {
     return Value.Type == FSExpr::EType::Bool ? FString(Value.bTrue ? TEXT("true") : TEXT("false")) : Value.Text;
@@ -53,6 +51,7 @@ FName OperandCategory(const FSExpr& Value, UEdGraphPin* Pre, const FBindings& Bi
 
 FString TypedOperator(const FString& Op, FName A, FName B)
 {
+    using namespace WriteValueParts;
     if (Op == TEXT("%"))
     {
         return IsFloat(A) || IsFloat(B) ? TEXT("Math|Float|%(Float)")
@@ -196,7 +195,7 @@ bool FTranspiler::Fill(UEdGraphNode* Node, const FString& TypeId, TArray<FArg> A
 
 UEdGraphPin* FTranspiler::MakeLiteral(const FSExpr& Value)
 {
-    UEdGraphNode* Node = Create(LiteralNode(Value.Type));
+    UEdGraphNode* Node = Create(WriteValueParts::LiteralNode(Value.Type));
     const TArray<UEdGraphPin*> Ins = DataPins(Node, true);
     const TArray<UEdGraphPin*> Outs = DataPins(Node, false);
     if (Ins.Num() > 0 && !SetValue(Ins[0], LiteralText(Value)))

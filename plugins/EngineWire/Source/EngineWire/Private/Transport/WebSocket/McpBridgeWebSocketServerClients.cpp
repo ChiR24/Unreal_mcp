@@ -8,8 +8,6 @@
 #include "SocketSubsystem.h"
 #include "Sockets.h"
 
-using namespace McpBridgeWebSocket;
-
 void FMcpBridgeWebSocket::HandleAcceptedClient(FSocket* ClientSocket) {
   ISocketSubsystem* SocketSubsystem = ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM);
   TSharedRef<FInternetAddr> PeerAddr = SocketSubsystem->CreateInternetAddr();

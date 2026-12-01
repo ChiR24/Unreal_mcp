@@ -15,8 +15,6 @@
 
 namespace WidgetAuthoringHandlers
 {
-using namespace WidgetAuthoringHelpers;
-
 namespace
 {
 // One entry of keys: the call's own fields with the entry's on top, so an entry names only what
@@ -39,6 +37,7 @@ TSharedPtr<FJsonObject> MergeKey(const TSharedPtr<FJsonObject>& Payload, const T
 // Why the key's track, value or time would be refused, read as McpAuthorWidgetAnimationKey reads them.
 FString KeyRefusal(const UMovieScene* MovieScene, const TSharedPtr<FJsonObject>& Key)
 {
+    using namespace WidgetAuthoringHelpers;
     const FString TrackType = McpWidgetKeyTrackType(Key);
     FString Refusal = KeyValueError(TrackType.ToLower(), TrackType, ReadValueField(Key));
     FFrameNumber Frame;
@@ -55,6 +54,7 @@ bool HandleWidgetAuthoringAnimationKeyframe(UEngineWireSubsystem& Subsystem, con
                                             TSharedPtr<FMcpBridgeWebSocket> RequestingSocket,
                                             TSharedPtr<FJsonObject> ResultJson)
 {
+    using namespace WidgetAuthoringHelpers;
     const FString AnimationName = GetJsonStringField(Payload, TEXT("animationName"));
     UWidgetBlueprint* WidgetBP = nullptr;
     UWidgetAnimation* Animation = ResolveWidgetAnimation(Subsystem, RequestId, RequestingSocket, Payload, WidgetBP);

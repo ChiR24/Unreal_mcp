@@ -161,11 +161,10 @@ FString Summary(const FJsonObject& Result, int32 Functions)
 }
 } // namespace FuzzParts
 
-using namespace FuzzParts;
-
 bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
             TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
+    using namespace FuzzParts;
     auto Refuse = [&](const TCHAR* Code, const FString& Message)
     {
         Bridge.SendAutomationError(Socket, RequestId, Message, Code);

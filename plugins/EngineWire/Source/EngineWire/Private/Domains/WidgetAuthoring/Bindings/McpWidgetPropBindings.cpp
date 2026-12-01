@@ -21,8 +21,6 @@
 // same thing the Designer's "Bind" dropdown writes.
 namespace WidgetAuthoringHandlers
 {
-using namespace WidgetAuthoringHelpers;
-
 namespace
 {
 // The widget property each action binds; bind_color takes whichever tint the widget has.
@@ -126,6 +124,7 @@ bool HandleWidgetAuthoringPropertyBindings(
     TSharedPtr<FMcpBridgeWebSocket> RequestingSocket,
     TSharedPtr<FJsonObject> ResultJson)
 {
+    using namespace WidgetAuthoringHelpers;
     const TArray<FName> Candidates = BindableProperties(SubAction);
     if (Candidates.Num() == 0)
     {

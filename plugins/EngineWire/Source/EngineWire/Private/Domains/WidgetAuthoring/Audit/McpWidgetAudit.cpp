@@ -48,8 +48,6 @@ bool ParseSizes(const TArray<TSharedPtr<FJsonValue>>* Values, const TCHAR* Field
 
 namespace WidgetAuthoringHandlers
 {
-using namespace WidgetAuthoringHelpers;
-
 namespace
 {
 constexpr int32 AuditMaxFindings = 100;
@@ -86,7 +84,7 @@ void AuditPicture(TArray<FColor>& Pixels, FIntPoint Size, const TArray<McpWidget
 {
     for (FColor& Pixel : Pixels)
     {
-        Pixel = McpOverPreviewBackdrop(Pixel);
+        Pixel = WidgetAuthoringHelpers::McpOverPreviewBackdrop(Pixel);
     }
     static const FColor Marks[4] = {FColor(160, 160, 160), FColor(255, 220, 0), FColor(255, 140, 0), FColor(255, 40, 40)};
     for (const McpWidgetAudit::FFinding& Finding : Findings)
@@ -113,6 +111,7 @@ bool HandleWidgetAuthoringAudit(UEngineWireSubsystem& Subsystem, const FString& 
                                 const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket,
                                 TSharedPtr<FJsonObject> ResultJson)
 {
+    using namespace WidgetAuthoringHelpers;
     if (!SubAction.Equals(TEXT("audit_widget"), ESearchCase::IgnoreCase))
     {
         return false;

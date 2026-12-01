@@ -106,8 +106,6 @@ void AddTitles(const FSExpr& Item, TSet<FString>& Titles)
 
 } // namespace WritePlanParts
 
-using namespace WritePlanParts;
-
 FString CheckForm(const FSExpr& Form)
 {
     const bool bList = Form.Type == FSExpr::EType::List && Form.Items.Num() >= 2 && Form.Items[1].Type == FSExpr::EType::Symbol;
@@ -132,7 +130,7 @@ FString FormName(const FSExpr& Form)
 int32 BodyStart(const FSExpr& Form)
 {
     const bool bFunction = Form.Items[0].Text == TEXT("fn");
-    return bFunction || (Form.Items.Num() > 2 && IsParamList(Form.Items[2])) ? 3 : 2;
+    return bFunction || (Form.Items.Num() > 2 && WritePlanParts::IsParamList(Form.Items[2])) ? 3 : 2;
 }
 
 UEdGraph* FindFunction(UBlueprint* Blueprint, const FString& Name)
@@ -161,6 +159,7 @@ UEdGraph* FindFunction(UBlueprint* Blueprint, const FString& Name)
 
 TSet<FString> CodeTitles(const TArray<FSExpr>& Forms)
 {
+    using namespace WritePlanParts;
     TSet<FString> Titles;
     for (const TCHAR* Id : Builtins)
     {

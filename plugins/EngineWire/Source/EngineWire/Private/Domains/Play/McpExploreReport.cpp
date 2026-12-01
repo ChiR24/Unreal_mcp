@@ -26,10 +26,9 @@ TSharedPtr<FJsonObject> Row(const FFinding& F)
 }
 } // namespace ExploreReportParts
 
-using namespace ExploreReportParts;
-
 TSharedPtr<FJsonObject> Report(const FSession& S, bool bDetail)
 {
+    using namespace ExploreReportParts;
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     // On the floor plan: a nav point lies at the floor and the pawn's origin a capsule's half height above it, so their
     // height bands rarely agree (coverage read 0.08 on a platform the pawn had crossed).

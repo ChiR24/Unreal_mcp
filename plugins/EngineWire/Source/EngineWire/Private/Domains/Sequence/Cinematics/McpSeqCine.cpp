@@ -220,6 +220,8 @@ void LocateBindingObjects(
       BindingGuid, UE::UniversalObjectLocator::FResolveParams(Context),
       MovieSceneHelpers::CreateTransientSharedPlaybackState(Context, Sequence),
       OutObjects);
+#elif MCP_HAS_SEQUENCE_LOCATE_BY_RESOLVE_PARAMS
+  Sequence->LocateBoundObjects(BindingGuid, UE::UniversalObjectLocator::FResolveParams(Context), OutObjects);
 #else
   Sequence->LocateBoundObjects(BindingGuid, Context, OutObjects);
 #endif

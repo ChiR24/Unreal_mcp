@@ -18,8 +18,6 @@
 
 namespace WidgetAuthoringHandlers
 {
-using namespace WidgetAuthoringHelpers;
-
 namespace
 {
 constexpr int32 ArrangeMaxRelations = 64;
@@ -33,7 +31,7 @@ bool ArrangeMeasure(UWidgetBlueprint* WidgetBP, FIntPoint Size, const FString& P
     TArray<McpWidgetAudit::FItem> Items;
     float Scale = 1.f;
     TArray<FColor> Pixels;
-    if (!McpDrawWidget(WidgetBP, Size, Pixels, OutError, [&Items, &Scale](UUserWidget& Widget, float InScale)
+    if (!WidgetAuthoringHelpers::McpDrawWidget(WidgetBP, Size, Pixels, OutError, [&Items, &Scale](UUserWidget& Widget, float InScale)
                        { Items = McpWidgetAudit::Collect(Widget); Scale = InScale; }))
     {
         return false;
@@ -95,6 +93,7 @@ bool HandleWidgetAuthoringArrange(UEngineWireSubsystem& Subsystem, const FString
                                   const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket,
                                   TSharedPtr<FJsonObject> ResultJson)
 {
+    using namespace WidgetAuthoringHelpers;
     if (!SubAction.Equals(TEXT("arrange_widgets"), ESearchCase::IgnoreCase))
     {
         return false;

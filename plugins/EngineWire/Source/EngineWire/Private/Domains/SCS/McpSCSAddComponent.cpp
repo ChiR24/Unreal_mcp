@@ -23,8 +23,6 @@
 #include "UObject/UnrealType.h"
 #include "Materials/MaterialInterface.h"
 
-using namespace McpSCSHandlers;
-
 namespace {
 // An SCS node can legally parent to an inherited native component -- that is what
 // USCS_Node::SetParent(const USceneComponent*) is for -- but parent resolution only
@@ -44,13 +42,13 @@ FString DescribeParentCandidates(UBlueprint *BP, USimpleConstructionScript *SCS)
   if (SCS) {
     for (USCS_Node *Node : SCS->GetAllNodes()) {
       if (Node) {
-        Names.Add(GetSCSNodeName(Node));
+        Names.Add(McpSCSHandlers::GetSCSNodeName(Node));
       }
     }
   }
   McpPropertyCdoComponents::ForEachScsNode(BP, [&Names](USCS_Node *Node, bool bInherited) {
     if (bInherited && Node->ComponentTemplate && Node->ComponentTemplate->IsA<USceneComponent>()) {
-      Names.AddUnique(GetSCSNodeName(Node) + TEXT(" (inherited)"));
+      Names.AddUnique(McpSCSHandlers::GetSCSNodeName(Node) + TEXT(" (inherited)"));
     }
     return true;
   });
@@ -72,7 +70,7 @@ TSharedPtr<FJsonObject> FSCSHandlers::AddSCSComponent(
     const FString &MeshPath, const FString &MaterialPath) {
   TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
 
-  UBlueprint *Blueprint = LoadScsBlueprint(BlueprintPath, Result, false);
+  UBlueprint *Blueprint = McpSCSHandlers::LoadScsBlueprint(BlueprintPath, Result, false);
   if (!Blueprint) {
     return Result;
   }
@@ -86,20 +84,20 @@ TSharedPtr<FJsonObject> FSCSHandlers::AddSCSComponent(
   // Each refusal carries its code: these five set only `error`, so the caller saw a generic engine error.
   UClass *CompClass = ResolveClassByName(ComponentClass);
   if (!CompClass) {
-    return SCSFail(Result, FString::Printf(TEXT("Component class not found: %s"), *ComponentClass), TEXT("CLASS_NOT_FOUND"));
+    return McpSCSHandlers::SCSFail(Result, FString::Printf(TEXT("Component class not found: %s"), *ComponentClass), TEXT("CLASS_NOT_FOUND"));
   }
 
   if (const FString Refusal = McpScsComponentClassRefusal(CompClass, ComponentClass); !Refusal.IsEmpty()) {
-    return SCSFail(Result, Refusal, TEXT("INVALID_ARGUMENT"));
+    return McpSCSHandlers::SCSFail(Result, Refusal, TEXT("INVALID_ARGUMENT"));
   }
 
   USCS_Node *ParentNode = nullptr;
   USceneComponent *NativeParent = nullptr;
   USCS_Node *InheritedParent = nullptr;
   if (!ParentComponentName.IsEmpty()) {
-    if (IsSCSRootAlias(SCS, ParentComponentName)) {
+    if (McpSCSHandlers::IsSCSRootAlias(SCS, ParentComponentName)) {
       // The engine's root; null when native or a parent Blueprint's, whose children sit at the top of the SCS.
-      ParentNode = SCSRootAliasNode(SCS);
+      ParentNode = McpSCSHandlers::SCSRootAliasNode(SCS);
     } else {
       ParentNode = FindScsNodeByName(SCS, ParentComponentName);
       // A parent Blueprint's part, as edit_scs attachTo takes it (this path refused it).
@@ -108,11 +106,11 @@ TSharedPtr<FJsonObject> FSCSHandlers::AddSCSComponent(
         NativeParent = FindNativeSceneComponent(Blueprint, ParentComponentName);
       }
       if (!ParentNode && !NativeParent && !InheritedParent) {
-        return SCSFail(Result, FString::Printf(TEXT("Parent component not found: %s. Available: %s"), *ParentComponentName,
+        return McpSCSHandlers::SCSFail(Result, FString::Printf(TEXT("Parent component not found: %s. Available: %s"), *ParentComponentName,
                                                *DescribeParentCandidates(Blueprint, SCS)), TEXT("SCS_PARENT_NOT_FOUND"));
       }
       if ((NativeParent || InheritedParent) && !CompClass->IsChildOf(USceneComponent::StaticClass())) {
-        return SCSFail(Result, FString::Printf(TEXT("'%s' is a non-scene component and cannot attach to '%s'"), *ComponentName,
+        return McpSCSHandlers::SCSFail(Result, FString::Printf(TEXT("'%s' is a non-scene component and cannot attach to '%s'"), *ComponentName,
                                                *ParentComponentName), TEXT("INVALID_ARGUMENT"));
       }
     }
@@ -122,7 +120,7 @@ TSharedPtr<FJsonObject> FSCSHandlers::AddSCSComponent(
   // forced the taken one back, two members of one name.
   if (FindScsNodeByName(SCS, ComponentName) ||
       SCS->GenerateNewComponentName(CompClass, FName(*ComponentName)) != FName(*ComponentName)) {
-    return SCSFail(Result, FString::Printf(TEXT("Component with name '%s' already exists"), *ComponentName), TEXT("NAME_TAKEN"));
+    return McpSCSHandlers::SCSFail(Result, FString::Printf(TEXT("Component with name '%s' already exists"), *ComponentName), TEXT("NAME_TAKEN"));
   }
   // A meshPath or materialPath that did not load, or a class that cannot show it, still added the component and
   // answered success with meshApplied false: an empty component the caller took for a mesh. Both refuse first.
@@ -139,7 +137,7 @@ TSharedPtr<FJsonObject> FSCSHandlers::AddSCSComponent(
   if ((!MeshPath.IsEmpty() && !MeshAsset) || (!MaterialPath.IsEmpty() && !MaterialAsset)) {
     const bool bMesh = !MeshPath.IsEmpty() && !MeshAsset;
     const bool bCanHold = bMesh ? (bStaticMeshClass || bSkeletalMeshClass) : CompClass->IsChildOf(UPrimitiveComponent::StaticClass());
-    return SCSFail(Result, bCanHold
+    return McpSCSHandlers::SCSFail(Result, bCanHold
         ? FString::Printf(TEXT("%s %s does not load as a %s; nothing was added."), bMesh ? TEXT("meshPath") : TEXT("materialPath"),
               bMesh ? *MeshPath : *MaterialPath, bMesh ? (bStaticMeshClass ? TEXT("static mesh") : TEXT("skeletal mesh")) : TEXT("material"))
         : FString::Printf(TEXT("%s shows no %s; send %s only for a %s. Nothing was added."), *CompClass->GetName(),
@@ -189,16 +187,16 @@ TSharedPtr<FJsonObject> FSCSHandlers::AddSCSComponent(
   USCS_Node *VerifiedNode = FindScsNodeByName(SCS, ComponentName);
   const bool bVerified = VerifiedNode != nullptr;
   const bool bParentVerified =
-      bVerified && SCSParentMatches(SCS, VerifiedNode, ParentComponentName);
+      bVerified && McpSCSHandlers::SCSParentMatches(SCS, VerifiedNode, ParentComponentName);
 
   if (!bVerified || !bParentVerified) {
-    SCSFail(Result,
+    McpSCSHandlers::SCSFail(Result,
             bVerified ? FString::Printf(TEXT("Verification failed: Component '%s' parent did not match requested parent '%s'"),
                                         *ComponentName, *ParentComponentName)
                       : FString::Printf(TEXT("Verification failed: Component '%s' not found in SCS after add"), *ComponentName),
             TEXT("SCS_VERIFICATION_FAILED"));
     if (VerifiedNode) {
-      AddSCSNodeVerification(Result, SCS, VerifiedNode);
+      McpSCSHandlers::AddSCSNodeVerification(Result, SCS, VerifiedNode);
     }
     return Result;
   }
@@ -224,7 +222,7 @@ TSharedPtr<FJsonObject> FSCSHandlers::AddSCSComponent(
   Result->SetStringField(TEXT("variableName"), VerifiedNode->GetVariableName().ToString());
   Result->SetBoolField(TEXT("compiled"), bCompiled);
   Result->SetBoolField(TEXT("saved"), bSaved);
-  AddSCSNodeVerification(Result, SCS, VerifiedNode);
+  McpSCSHandlers::AddSCSNodeVerification(Result, SCS, VerifiedNode);
   Result->SetBoolField(TEXT("meshApplied"), bMeshApplied);
   Result->SetBoolField(TEXT("materialApplied"), bMaterialApplied);
   McpHandlerUtils::AddVerification(Result, Blueprint);

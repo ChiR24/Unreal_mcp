@@ -13,8 +13,6 @@
 // add_game_widget: one ready-made HUD piece added to an existing Widget Blueprint.
 namespace WidgetAuthoringHandlers
 {
-using namespace WidgetAuthoringHelpers;
-
 bool HandleWidgetAuthoringHudElements(
     UEngineWireSubsystem& Subsystem,
     const FString& RequestId,
@@ -23,6 +21,7 @@ bool HandleWidgetAuthoringHudElements(
     TSharedPtr<FMcpBridgeWebSocket> RequestingSocket,
     TSharedPtr<FJsonObject> ResultJson)
 {
+    using namespace WidgetAuthoringHelpers;
     TSharedPtr<FJsonObject> Spec;
     FString DefaultSlot;
     FString Label;

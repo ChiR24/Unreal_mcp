@@ -22,8 +22,6 @@
 
 namespace WidgetAuthoringHandlers
 {
-using namespace WidgetAuthoringHelpers;
-
 // Timing and track count of one animation, shared by the list and the single-animation reply.
 static void DescribeWidgetAnimation(UWidgetAnimation* Anim, const TSharedPtr<FJsonObject>& Out)
 {
@@ -154,6 +152,7 @@ bool HandleWidgetAuthoringAnimationQueries(
     TSharedPtr<FMcpBridgeWebSocket> RequestingSocket,
     TSharedPtr<FJsonObject> ResultJson)
 {
+    using namespace WidgetAuthoringHelpers;
     if (SubAction.Equals(TEXT("get_widget_animation"), ESearchCase::IgnoreCase) || SubAction.Equals(TEXT("get_animation_info"), ESearchCase::IgnoreCase))
     {
         FString WidgetPath = GetJsonStringField(Payload, TEXT("widgetPath"));

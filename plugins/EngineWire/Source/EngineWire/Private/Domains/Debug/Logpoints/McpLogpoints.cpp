@@ -146,11 +146,10 @@ bool Set(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPt
 }
 } // namespace LogpointParts
 
-using namespace LogpointParts;
-
 bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const FString& LowerSubAction,
             const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
+    using namespace LogpointParts;
     if (LowerSubAction == TEXT("set_logpoints"))
     {
         return Set(Bridge, RequestId, Payload, Socket);

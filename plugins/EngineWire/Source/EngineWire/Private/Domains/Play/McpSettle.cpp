@@ -160,11 +160,10 @@ bool ReadBodies(const TArray<FString>& Names, TFunctionRef<AActor*(const FString
 }
 } // namespace SettleParts
 
-using namespace SettleParts;
-
 bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
             TSharedPtr<FMcpBridgeWebSocket> Socket, TFunctionRef<AActor*(const FString&)> Find)
 {
+    using namespace SettleParts;
     const auto Refuse = [&](const TCHAR* Code, const FString& Message, const TSharedPtr<FJsonObject>& Detail = nullptr) {
         if (Detail.IsValid())
         {

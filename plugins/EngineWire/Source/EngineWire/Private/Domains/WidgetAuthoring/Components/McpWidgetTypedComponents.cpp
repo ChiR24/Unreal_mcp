@@ -29,8 +29,6 @@
 
 namespace WidgetAuthoringHandlers
 {
-using namespace WidgetAuthoringHelpers;
-
 // The typed leaf widgets: each is AddConfiguredWidget plus its own setters.
 bool HandleWidgetAuthoringTypedComponents(
     UEngineWireSubsystem& Subsystem,
@@ -40,6 +38,7 @@ bool HandleWidgetAuthoringTypedComponents(
     TSharedPtr<FMcpBridgeWebSocket> RequestingSocket,
     TSharedPtr<FJsonObject> ResultJson)
 {
+    using namespace WidgetAuthoringHelpers;
     // isEnabled is declared for most typed adds; it is applied here once instead of per widget.
     const auto Add = [&](UClass* Class, const TCHAR* DefaultSlot, const TCHAR* Label, TFunctionRef<void(UWidget*)> Configure)
     {

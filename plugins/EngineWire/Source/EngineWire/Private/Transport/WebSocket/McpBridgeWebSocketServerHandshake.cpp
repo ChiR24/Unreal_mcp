@@ -8,8 +8,6 @@
 #include "Misc/ScopeLock.h"
 #include "Misc/SecureHash.h"
 
-using namespace McpBridgeWebSocket;
-
 bool FMcpBridgeWebSocket::PerformServerHandshake() {
   TArray<uint8> RequestBuffer;
   RequestBuffer.Reserve(1024);
@@ -80,7 +78,7 @@ bool FMcpBridgeWebSocket::PerformServerHandshake() {
 
   TArray<uint8> RequestHeaderBytes;
   RequestHeaderBytes.Append(RequestBuffer.GetData(), HeaderEndIndex);
-  FString RequestString = Utf8BytesToString(RequestHeaderBytes);
+  FString RequestString = McpBridgeWebSocket::Utf8BytesToString(RequestHeaderBytes);
   TArray<FString> RequestLines;
   RequestString.ParseIntoArrayLines(RequestLines, false);
 
@@ -173,7 +171,7 @@ bool FMcpBridgeWebSocket::PerformServerHandshake() {
 
   FString AcceptKey;
   {
-    FTCHARToUTF8 AcceptUtf8(*(ClientKey + WebSocketGuid));
+    FTCHARToUTF8 AcceptUtf8(*(ClientKey + McpBridgeWebSocket::WebSocketGuid));
     FSHA1 Hash;
     Hash.Update(reinterpret_cast<const uint8 *>(AcceptUtf8.Get()),
                 AcceptUtf8.Length());

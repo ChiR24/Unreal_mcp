@@ -11,8 +11,6 @@
 #include "SocketSubsystem.h"
 #include "Sockets.h"
 
-using namespace McpBridgeWebSocket;
-
 uint32 FMcpBridgeWebSocket::RunServer() {
   const bool bIsIpv6Host = ListenHost.Contains(TEXT(":"));
 
@@ -24,9 +22,9 @@ uint32 FMcpBridgeWebSocket::RunServer() {
 
   // Logs What with the socket error and tells the game thread; RunServer then returns 0.
   const auto Fail = [this, SocketSubsystem](const TCHAR *What) -> uint32 {
-    const FString ErrorMessage = DescribeSocketError(SocketSubsystem, What);
+    const FString ErrorMessage = McpBridgeWebSocket::DescribeSocketError(SocketSubsystem, What);
     UE_LOG(LogEngineWireSubsystem, Error, TEXT("%s"), *ErrorMessage);
-    DispatchOnGameThread([WeakThis = AsWeak(), ErrorMessage] {
+    McpBridgeWebSocket::DispatchOnGameThread([WeakThis = AsWeak(), ErrorMessage] {
       if (TSharedPtr<FMcpBridgeWebSocket> Pinned = WeakThis.Pin()) {
         Pinned->ConnectionErrorDelegate.Broadcast(ErrorMessage);
       }
@@ -194,7 +192,7 @@ uint32 FMcpBridgeWebSocket::RunServer() {
   const FString BoundAddress = ListenAddr->ToString(false);
   UE_LOG(LogEngineWireSubsystem, Log,
          TEXT("EngineWire listening on %s"), *BoundAddress);
-  DispatchOnGameThread([WeakThis = AsWeak()] {
+  McpBridgeWebSocket::DispatchOnGameThread([WeakThis = AsWeak()] {
     if (TSharedPtr<FMcpBridgeWebSocket> Pinned = WeakThis.Pin()) {
       Pinned->ConnectedDelegate.Broadcast(Pinned);
     }
@@ -219,7 +217,7 @@ uint32 FMcpBridgeWebSocket::RunServer() {
     }
     // Each client takes a worker thread and a receive buffer before it authenticates (bridge_hello comes later), so
     // a flood of idle connections took them without bound.
-    if (ClientSocket && Clients >= MaxWebSocketClients) {
+    if (ClientSocket && Clients >= McpBridgeWebSocket::MaxWebSocketClients) {
       UE_LOG(LogEngineWireSubsystem, Warning, TEXT("Refusing an automation client: %d are connected already."), Clients);
       ClientSocket->Close();
       SocketSubsystem->DestroySocket(ClientSocket);

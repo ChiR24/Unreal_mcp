@@ -6,8 +6,6 @@
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 
-using namespace McpSkeletonHandlers;
-
 bool UEngineWireSubsystem::HandleCreateVirtualBone(
     const FString& RequestId,
     const TSharedPtr<FJsonObject>& Payload,
@@ -31,7 +29,7 @@ bool UEngineWireSubsystem::HandleCreateVirtualBone(
     }
 
     FString Error;
-    USkeleton* Skeleton = LoadSkeletonFromPathSkel(SkeletonPath, Error);
+    USkeleton* Skeleton = McpSkeletonHandlers::LoadSkeletonFromPathSkel(SkeletonPath, Error);
     if (!Skeleton)
     {
         SendAutomationError(RequestingSocket, RequestId, Error, TEXT("SKELETON_NOT_FOUND"));
@@ -94,7 +92,7 @@ bool UEngineWireSubsystem::HandleCreateVirtualBone(
     Result->SetStringField(TEXT("sourceBone"), SourceBone);
     Result->SetStringField(TEXT("targetBone"), TargetBone);
     Result->SetStringField(TEXT("skeletonPath"), Skeleton->GetPathName());
-    SaveAndReport(Skeleton, Payload, Result);
+    McpSkeletonHandlers::SaveAndReport(Skeleton, Payload, Result);
 
     SendAutomationResponse(RequestingSocket, RequestId, true,
         FString::Printf(TEXT("Virtual bone '%s' created"), *NewVirtualBoneName.ToString()), Result);
@@ -118,7 +116,7 @@ bool UEngineWireSubsystem::HandleRenameBone(
     }
 
     FString Error;
-    USkeleton* Skeleton = LoadSkeletonFromPathSkel(SkeletonPath, Error);
+    USkeleton* Skeleton = McpSkeletonHandlers::LoadSkeletonFromPathSkel(SkeletonPath, Error);
     if (!Skeleton)
     {
         SendAutomationError(RequestingSocket, RequestId, Error, TEXT("SKELETON_NOT_FOUND"));
@@ -145,7 +143,7 @@ bool UEngineWireSubsystem::HandleRenameBone(
         Result->SetStringField(TEXT("oldName"), BoneName);
         Result->SetStringField(TEXT("newName"), NewVirtualName);
         Result->SetBoolField(TEXT("isVirtualBone"), true);
-        SaveAndReport(Skeleton, Payload, Result);
+        McpSkeletonHandlers::SaveAndReport(Skeleton, Payload, Result);
 
         SendAutomationResponse(RequestingSocket, RequestId, true,
             FString::Printf(TEXT("Virtual bone renamed from '%s' to '%s'"), *BoneName, *NewVirtualName), Result);
@@ -175,7 +173,7 @@ bool UEngineWireSubsystem::HandleListVirtualBones(
         return true;
     }
     FString Error;
-    USkeleton* Skeleton = LoadSkeletonOrMeshSkeleton(SkeletonPath.IsEmpty() ? SkeletalMeshPath : SkeletonPath, Error);
+    USkeleton* Skeleton = McpSkeletonHandlers::LoadSkeletonOrMeshSkeleton(SkeletonPath.IsEmpty() ? SkeletalMeshPath : SkeletonPath, Error);
     if (!Skeleton)
     {
         SendAutomationError(RequestingSocket, RequestId, Error, TEXT("SKELETON_NOT_FOUND"));
@@ -218,7 +216,7 @@ bool UEngineWireSubsystem::HandleDeleteVirtualBone(
     }
 
     FString Error;
-    USkeleton* Skeleton = LoadSkeletonFromPathSkel(SkeletonPath, Error);
+    USkeleton* Skeleton = McpSkeletonHandlers::LoadSkeletonFromPathSkel(SkeletonPath, Error);
     if (!Skeleton)
     {
         SendAutomationError(RequestingSocket, RequestId, Error, TEXT("SKELETON_NOT_FOUND"));
@@ -242,7 +240,7 @@ bool UEngineWireSubsystem::HandleDeleteVirtualBone(
     Result->SetStringField(TEXT("skeletonPath"), SkeletonPath);
     Result->SetStringField(TEXT("virtualBoneName"), VirtualBoneName);
     Result->SetNumberField(TEXT("remainingVirtualBones"), Skeleton->GetVirtualBones().Num());
-    SaveAndReport(Skeleton, Payload, Result);
+    McpSkeletonHandlers::SaveAndReport(Skeleton, Payload, Result);
 
     SendAutomationResponse(RequestingSocket, RequestId, true,
         FString::Printf(TEXT("Virtual bone '%s' deleted"), *VirtualBoneName), Result);

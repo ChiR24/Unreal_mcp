@@ -111,10 +111,9 @@ FString Bound(const TArray<FString>& Params, const TSharedPtr<FJsonObject>& Args
 }
 } // namespace RecipeParts
 
-using namespace RecipeParts;
-
 TSharedPtr<FJsonObject> Load(const FString& Name)
 {
+    using namespace RecipeParts;
     FString Text;
     TSharedPtr<FJsonObject> Recipe;
     if (ValidName(Name) && FFileHelper::LoadFileToString(Text, *PathOf(Name)))
@@ -127,6 +126,7 @@ TSharedPtr<FJsonObject> Load(const FString& Name)
 bool HandleSave(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
                 const TSharedPtr<FMcpBridgeWebSocket>& Socket)
 {
+    using namespace RecipeParts;
     auto Refuse = [&](const TCHAR* Code, const FString& Message)
     {
         Bridge.SendAutomationError(Socket, RequestId, Message, Code);
@@ -197,6 +197,7 @@ bool HandleSave(UEngineWireSubsystem& Bridge, const FString& RequestId, const TS
 bool HandleRun(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
                const TSharedPtr<FMcpBridgeWebSocket>& Socket)
 {
+    using namespace RecipeParts;
     const FString Name = GetJsonStringField(Payload, TEXT("name"));
     const TSharedPtr<FJsonObject> Recipe = Load(Name);
     if (!Recipe.IsValid())

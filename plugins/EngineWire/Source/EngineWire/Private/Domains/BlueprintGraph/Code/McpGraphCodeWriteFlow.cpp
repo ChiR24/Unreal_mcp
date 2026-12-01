@@ -32,8 +32,6 @@ FSExpr Literal(FSExpr::EType Type, const FString& Text, int32 Line)
 }
 } // namespace WriteFlowParts
 
-using namespace WriteFlowParts;
-
 // Epic's _process_if: the Branch's two sides, an (elif ...) or (else ...) last in the body as its false side; the flow
 // goes on from every side that did not end.
 bool FTranspiler::If(const FSExpr& Statement, const FBindings& Bindings, FFlow& Flow)
@@ -93,6 +91,7 @@ bool FTranspiler::If(const FSExpr& Statement, const FBindings& Bindings, FFlow& 
 
 bool FTranspiler::For(const FSExpr& Statement, const FBindings& Bindings, FFlow& Flow)
 {
+    using namespace WriteFlowParts;
     if (Statement.Items.Num() < 3)
     {
         return Fail(TEXT("(for) needs a variable and what it goes over: (for i (range n) ...) or (for item array ...)."));
@@ -165,7 +164,7 @@ bool FTranspiler::LoopBody(UEdGraphNode* Loop, const FString& Var, UEdGraphPin* 
     }
     UEdGraphPin* Body = ExecPin(Loop, false, TEXT("LoopBody"));
     UEdGraphPin* Done = ExecPin(Loop, false, TEXT("Completed"));
-    UEdGraphPin* Break = HasBreak(Statement.Items, BodyFrom) ? ExecPin(Loop, true, TEXT("Break")) : nullptr;
+    UEdGraphPin* Break = WriteFlowParts::HasBreak(Statement.Items, BodyFrom) ? ExecPin(Loop, true, TEXT("Break")) : nullptr;
     FFlow Inside{{Body}, Break ? Break : Flow.BreakPin};
     if (Body && !Stmts(Statement.Items, BodyFrom, Inner, Inside))
     {

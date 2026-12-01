@@ -17,10 +17,9 @@ constexpr double ProgressCm = 10.0;  // nearer by less than this is no progress
 constexpr double ReachHeight = 250.0; // the goal counts within this height too (a pawn's half height and a step)
 } // namespace PlaytestRunParts
 
-using namespace PlaytestRunParts;
-
 FString Advance(FRun& Run)
 {
+    using namespace PlaytestRunParts;
     UWorld* World = Run.World.Get();
     if (!World || GEditor->PlayWorld.Get() != World)
     {

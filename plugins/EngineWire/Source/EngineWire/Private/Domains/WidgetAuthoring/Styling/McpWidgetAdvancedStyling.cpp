@@ -47,8 +47,6 @@ FProperty* FindWidgetStyleProperty(const UClass* WidgetClass)
 
 namespace WidgetAuthoringHandlers
 {
-using namespace WidgetAuthoringHelpers;
-
 bool HandleWidgetAuthoringAdvancedStyling(
     UEngineWireSubsystem& Subsystem,
     const FString& RequestId,
@@ -57,6 +55,7 @@ bool HandleWidgetAuthoringAdvancedStyling(
     TSharedPtr<FMcpBridgeWebSocket> RequestingSocket,
     TSharedPtr<FJsonObject> ResultJson)
 {
+    using namespace WidgetAuthoringHelpers;
     if (SubAction.Equals(TEXT("set_font"), ESearchCase::IgnoreCase))
     {
         FString WidgetPath = GetJsonStringField(Payload, TEXT("widgetPath"));

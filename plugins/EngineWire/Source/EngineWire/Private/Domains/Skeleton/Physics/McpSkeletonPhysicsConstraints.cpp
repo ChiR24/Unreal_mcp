@@ -9,8 +9,6 @@
 #include "PhysicsEngine/PhysicsAsset.h"
 #include "PhysicsEngine/PhysicsConstraintTemplate.h"
 
-using namespace McpSkeletonHandlers;
-
 namespace
 {
 // A missing angle and motion leave that axis alone; an angle without a motion
@@ -98,7 +96,7 @@ bool UEngineWireSubsystem::HandleAddPhysicsConstraint(
     }
 
     FString Error;
-    UPhysicsAsset* PhysicsAsset = LoadPhysicsAssetFromPath(PhysicsAssetPath, Error);
+    UPhysicsAsset* PhysicsAsset = McpSkeletonHandlers::LoadPhysicsAssetFromPath(PhysicsAssetPath, Error);
     if (!PhysicsAsset)
     {
         SendAutomationError(RequestingSocket, RequestId, Error, TEXT("PHYSICS_ASSET_NOT_FOUND"));
@@ -202,7 +200,7 @@ bool UEngineWireSubsystem::HandleAddPhysicsConstraint(
     Result->SetStringField(TEXT("bodyB"), BodyB);
     Result->SetNumberField(TEXT("constraintIndex"), PhysicsAsset->ConstraintSetup.IndexOfByKey(Constraint));
     Result->SetBoolField(TEXT("created"), bCreated);
-    SaveAndReport(PhysicsAsset, Payload, Result);
+    McpSkeletonHandlers::SaveAndReport(PhysicsAsset, Payload, Result);
 
     SendAutomationResponse(RequestingSocket, RequestId, true,
         FString::Printf(TEXT("Constraint %s between '%s' and '%s'"), bCreated ? TEXT("created") : TEXT("updated"), *BodyA, *BodyB), Result);
@@ -231,7 +229,7 @@ bool UEngineWireSubsystem::HandleConfigureConstraintLimits(
     }
 
     FString Error;
-    UPhysicsAsset* PhysicsAsset = LoadPhysicsAssetFromPath(PhysicsAssetPath, Error);
+    UPhysicsAsset* PhysicsAsset = McpSkeletonHandlers::LoadPhysicsAssetFromPath(PhysicsAssetPath, Error);
     if (!PhysicsAsset)
     {
         SendAutomationError(RequestingSocket, RequestId, Error, TEXT("PHYSICS_ASSET_NOT_FOUND"));
@@ -259,7 +257,7 @@ bool UEngineWireSubsystem::HandleConfigureConstraintLimits(
     }
     Result->SetStringField(TEXT("bodyA"), BodyA);
     Result->SetStringField(TEXT("bodyB"), BodyB);
-    SaveAndReport(PhysicsAsset, Payload, Result);
+    McpSkeletonHandlers::SaveAndReport(PhysicsAsset, Payload, Result);
 
     SendAutomationResponse(RequestingSocket, RequestId, true, TEXT("Constraint limits configured"), Result);
     return true;

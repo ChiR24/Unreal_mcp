@@ -127,8 +127,6 @@ void BeginReturn(FSession& S, APawn* Pawn, UWorld* World)
 }
 } // namespace ExploreRunParts
 
-using namespace ExploreRunParts;
-
 FIntPoint FloorCell(const FSession& S, const FVector& At)
 {
     return FIntPoint(FMath::FloorToInt32(At.X / S.CellCm), FMath::FloorToInt32(At.Y / S.CellCm));
@@ -156,6 +154,7 @@ uint32 FlagsNow(const FSession& S, UWorld* World)
 
 bool Step(FSession& S, UWorld* World, double Until, FString& OutStop)
 {
+    using namespace ExploreRunParts;
     APawn* Pawn = S.Pawn.Get();
     if (!Pawn || !World)
     {
@@ -279,7 +278,7 @@ void Park(FSession& S)
     APawn* Pawn = S.Pawn.Get();
     if (Pawn && S.Cells.IsValidIndex(S.From))
     {
-        Teleport(Pawn, S.Cells[S.From].Where);
+        ExploreRunParts::Teleport(Pawn, S.Cells[S.From].Where);
     }
     S.Stage = EStage::Choose;
 }

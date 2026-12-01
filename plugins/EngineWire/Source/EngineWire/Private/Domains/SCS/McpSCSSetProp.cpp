@@ -13,14 +13,12 @@
 #include "Engine/SimpleConstructionScript.h"
 #include "Kismet2/BlueprintEditorUtils.h"
 
-using namespace McpSCSHandlers;
-
 TSharedPtr<FJsonObject> FSCSHandlers::SetSCSComponentProperty(
     const FString &BlueprintPath, const FString &ComponentName,
     const FString &PropertyName, const TSharedPtr<FJsonValue> &PropertyValue) {
   TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
 
-  UBlueprint *Blueprint = LoadScsBlueprint(BlueprintPath, Result);
+  UBlueprint *Blueprint = McpSCSHandlers::LoadScsBlueprint(BlueprintPath, Result);
   if (!Blueprint) {
     return Result;
   }
@@ -52,7 +50,7 @@ TSharedPtr<FJsonObject> FSCSHandlers::SetSCSComponentProperty(
   if (!ComponentTemplate) {
     if (bFoundComponent) {
       // Exists, but this Blueprint may not legally override it.
-      return SCSFail(Result,
+      return McpSCSHandlers::SCSFail(Result,
           FString::Printf(
               TEXT("Component '%s' is inherited and cannot be overridden on "
                    "this Blueprint. Set the property on the owning parent "
@@ -62,7 +60,7 @@ TSharedPtr<FJsonObject> FSCSHandlers::SetSCSComponentProperty(
     }
     const TArray<FString> Available =
         McpPropertyCdoComponents::CollectResolvableComponentNames(Blueprint, CDO);
-    SCSFail(Result,
+    McpSCSHandlers::SCSFail(Result,
         FString::Printf(
             TEXT("Component or template not found: %s. Available components: %s"),
             *ComponentName,
@@ -82,7 +80,7 @@ TSharedPtr<FJsonObject> FSCSHandlers::SetSCSComponentProperty(
     // Collision goes through the setters, as control_actor and modify_scs do.
     FString CollisionError;
     if (!McpApplyCollisionSetterKey(TemplateComponent, PropertyName, PropertyValue, CollisionError)) {
-      SCSFail(Result, CollisionError, TEXT("SCS_PROPERTY_APPLY_FAILED"));
+      McpSCSHandlers::SCSFail(Result, CollisionError, TEXT("SCS_PROPERTY_APPLY_FAILED"));
       CreatedOverride.Rollback();
       return Result;
     }
@@ -97,7 +95,7 @@ TSharedPtr<FJsonObject> FSCSHandlers::SetSCSComponentProperty(
         ComponentTemplate, PropertyName, ContainerPtr, ResolvedPath, ResolveError);
 
     if (!TargetProp || !ContainerPtr) {
-      SCSFail(Result,
+      McpSCSHandlers::SCSFail(Result,
               ResolveError.IsEmpty() ? FString::Printf(TEXT("Property not found: %s"), *PropertyName) : ResolveError,
               TEXT("SCS_PROPERTY_NOT_FOUND"));
       CreatedOverride.Rollback();
@@ -107,13 +105,13 @@ TSharedPtr<FJsonObject> FSCSHandlers::SetSCSComponentProperty(
     Defaults.Capture(ResolvedPath);
     if (!ApplyJsonValueToProperty(ContainerPtr, TargetProp, PropertyValue,
                                   FailureMessage)) {
-      SCSFail(Result, FailureMessage.IsEmpty() ? TEXT("Failed to apply property value") : FailureMessage,
+      McpSCSHandlers::SCSFail(Result, FailureMessage.IsEmpty() ? TEXT("Failed to apply property value") : FailureMessage,
               TEXT("SCS_PROPERTY_APPLY_FAILED"));
       CreatedOverride.Rollback();
       return Result;
     }
   } else {
-    SCSFail(Result, TEXT("Property value is invalid"), TEXT("SCS_PROPERTY_INVALID_VALUE"));
+    McpSCSHandlers::SCSFail(Result, TEXT("Property value is invalid"), TEXT("SCS_PROPERTY_INVALID_VALUE"));
     CreatedOverride.Rollback();
     return Result;
   }
@@ -133,7 +131,7 @@ TSharedPtr<FJsonObject> FSCSHandlers::SetSCSComponentProperty(
                                 : nullptr,
       ComponentName, /*bCreateInheritedOverride=*/false);
   if (!VerifiedTemplate) {
-    SCSFail(Result,
+    McpSCSHandlers::SCSFail(Result,
             FString::Printf(TEXT("Verification failed: Component '%s' missing after property set"), *ComponentName),
             TEXT("SCS_PROPERTY_VERIFICATION_FAILED"));
     Result->SetBoolField(TEXT("compiled"), bCompiled);
@@ -148,14 +146,14 @@ TSharedPtr<FJsonObject> FSCSHandlers::SetSCSComponentProperty(
       VerifiedTemplate, PropertyName, VerifiedContainerPtr, VerifiedPath,
       VerifiedResolveError);
   if (!VerifiedProp || !VerifiedContainerPtr) {
-    SCSFail(Result,
+    McpSCSHandlers::SCSFail(Result,
             VerifiedResolveError.IsEmpty()
                 ? FString::Printf(TEXT("Verification failed: Property not found after set: %s"), *PropertyName)
                 : VerifiedResolveError,
             TEXT("SCS_PROPERTY_VERIFICATION_FAILED"));
     Result->SetBoolField(TEXT("compiled"), bCompiled);
     Result->SetBoolField(TEXT("saved"), bSaved);
-    AddSCSNodeVerification(Result, SCS, VerifiedNode);
+    McpSCSHandlers::AddSCSNodeVerification(Result, SCS, VerifiedNode);
     return Result;
   }
 
@@ -169,7 +167,7 @@ TSharedPtr<FJsonObject> FSCSHandlers::SetSCSComponentProperty(
                       *PropertyName, *ComponentName));
   Result->SetBoolField(TEXT("compiled"), bCompiled);
   Result->SetBoolField(TEXT("saved"), bSaved);
-  AddSCSNodeVerification(Result, SCS, VerifiedNode);
+  McpSCSHandlers::AddSCSNodeVerification(Result, SCS, VerifiedNode);
   if (VerifiedValue.IsValid()) {
     Result->SetField(TEXT("verifiedValue"), VerifiedValue);
   }

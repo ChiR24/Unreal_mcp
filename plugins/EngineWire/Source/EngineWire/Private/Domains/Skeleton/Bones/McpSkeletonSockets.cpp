@@ -7,14 +7,12 @@
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 
-using namespace McpSkeletonHandlers;
-
 bool UEngineWireSubsystem::HandleListSockets(
     const FString& RequestId,
     const TSharedPtr<FJsonObject>& Payload,
     TSharedPtr<FMcpBridgeWebSocket> RequestingSocket)
 {
-    USkeleton* Skeleton = LoadPayloadSkeletonOrReply(*this, RequestId, RequestingSocket, Payload);
+    USkeleton* Skeleton = McpSkeletonHandlers::LoadPayloadSkeletonOrReply(*this, RequestId, RequestingSocket, Payload);
     if (!Skeleton)
     {
         return true;
@@ -68,7 +66,7 @@ bool UEngineWireSubsystem::HandleCreateSocket(
         return true;
     }
 
-    USkeleton* Skeleton = LoadPayloadSkeletonOrReply(*this, RequestId, RequestingSocket, Payload);
+    USkeleton* Skeleton = McpSkeletonHandlers::LoadPayloadSkeletonOrReply(*this, RequestId, RequestingSocket, Payload);
     if (!Skeleton)
     {
         return true;
@@ -112,7 +110,7 @@ bool UEngineWireSubsystem::HandleCreateSocket(
     Result->SetStringField(TEXT("boneName"), BoneName);
     Result->SetStringField(TEXT("skeletonPath"), Skeleton->GetPathName());
 
-    SaveAndReport(Skeleton, Payload, Result);
+    McpSkeletonHandlers::SaveAndReport(Skeleton, Payload, Result);
     SendAutomationResponse(RequestingSocket, RequestId, true,
         FString::Printf(TEXT("Socket '%s' created on bone '%s'"), *SocketName, *BoneName), Result);
     return true;
@@ -139,7 +137,7 @@ bool UEngineWireSubsystem::HandleConfigureSocket(
         return true;
     }
 
-    USkeleton* Skeleton = LoadPayloadSkeletonOrReply(*this, RequestId, RequestingSocket, Payload);
+    USkeleton* Skeleton = McpSkeletonHandlers::LoadPayloadSkeletonOrReply(*this, RequestId, RequestingSocket, Payload);
     if (!Skeleton)
     {
         return true;
@@ -192,7 +190,7 @@ bool UEngineWireSubsystem::HandleConfigureSocket(
     Result->SetStringField(TEXT("socketName"), SocketName);
     Result->SetStringField(TEXT("skeletonPath"), Skeleton->GetPathName());
 
-    SaveAndReport(Skeleton, Payload, Result);
+    McpSkeletonHandlers::SaveAndReport(Skeleton, Payload, Result);
     SendAutomationResponse(RequestingSocket, RequestId, true,
         FString::Printf(TEXT("Socket '%s' configured"), *SocketName), Result);
     return true;
@@ -210,7 +208,7 @@ bool UEngineWireSubsystem::HandleDeleteSocket(
         return true;
     }
 
-    USkeleton* Skeleton = LoadPayloadSkeletonOrReply(*this, RequestId, RequestingSocket, Payload);
+    USkeleton* Skeleton = McpSkeletonHandlers::LoadPayloadSkeletonOrReply(*this, RequestId, RequestingSocket, Payload);
     if (!Skeleton)
     {
         return true;
@@ -231,7 +229,7 @@ bool UEngineWireSubsystem::HandleDeleteSocket(
     Result->SetStringField(TEXT("socketName"), SocketName);
     Result->SetStringField(TEXT("skeletonPath"), Skeleton->GetPathName());
     Result->SetNumberField(TEXT("remainingSockets"), Skeleton->Sockets.Num());
-    SaveAndReport(Skeleton, Payload, Result);
+    McpSkeletonHandlers::SaveAndReport(Skeleton, Payload, Result);
 
     SendAutomationResponse(RequestingSocket, RequestId, true,
         FString::Printf(TEXT("Socket '%s' deleted"), *SocketName), Result);

@@ -21,8 +21,6 @@
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
 
-using namespace EngineWireSubsystemResponse;
-
 namespace
 {
 // An error CODE is a SCREAMING_SNAKE token. Anything else in that slot is a
@@ -82,6 +80,7 @@ void UEngineWireSubsystem::SendAutomationResponse(
     const FString& ErrorCode,
     ERequestOrigin Origin)
 {
+    using namespace EngineWireSubsystemResponse;
     // A batch running this handler in-process wants the reply as data, not on a wire. A script awaiting a step that
     // answers later also learns whether it came inside a request's brackets (what made it was attributed) and the errors
     // the engine logged in them.
@@ -266,7 +265,7 @@ void UEngineWireSubsystem::SendAutomationError(
     if (!FMcpResponseCaptureRegistry::Get().IsCapturing(RequestId))
     {
         UE_LOG(LogEngineWireSubsystem, Warning, TEXT("Automation request failed (%s): %s"),
-               *ResolvedError, *SanitizeForLog(Message));
+               *ResolvedError, *EngineWireSubsystemResponse::SanitizeForLog(Message));
     }
     SendAutomationResponse(TargetSocket, RequestId, false, Message, nullptr, ResolvedError);
 }

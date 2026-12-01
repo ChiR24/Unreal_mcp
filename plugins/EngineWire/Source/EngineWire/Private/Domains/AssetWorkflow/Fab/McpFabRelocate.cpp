@@ -20,8 +20,6 @@
 
 namespace McpFabRelocate
 {
-using namespace McpFabRelocateRules;
-
 namespace
 {
 /** One asset the import created, with where it is and where it is going. */
@@ -32,16 +30,17 @@ struct FMove
 	FString OldName;
 	FString NewFolder;
 	FString NewName;
-	ERole Role = ERole::Other;
+	McpFabRelocateRules::ERole Role = McpFabRelocateRules::ERole::Other;
 
 	FString OldPackage() const { return OldFolder / OldName; }
 	FString NewPackage() const { return NewFolder / NewName; }
-	bool IsMesh() const { return Role == ERole::StaticMesh || Role == ERole::SkeletalMesh; }
+	bool IsMesh() const { return Role == McpFabRelocateRules::ERole::StaticMesh || Role == McpFabRelocateRules::ERole::SkeletalMesh; }
 };
 
 /** The assets of the import that sit in its own folders, loaded. Everything else is left alone. */
 void Gather(const TArray<FString>& ImportedPaths, TArray<FMove>& OutMoves)
 {
+	using namespace McpFabRelocateRules;
 	for (const FString& ObjectPath : ImportedPaths)
 	{
 		const FString Package = FPackageName::ObjectPathToPackageName(ObjectPath);
@@ -70,6 +69,7 @@ void Gather(const TArray<FString>& ImportedPaths, TArray<FMove>& OutMoves)
 /** The asset the name belongs to: the import's one mesh, or for a surface its one material instance. */
 const FMove* FindAnchor(const TArray<FMove>& Moves, int32& OutMeshes, int32& OutInstances)
 {
+	using namespace McpFabRelocateRules;
 	OutMeshes = 0;
 	OutInstances = 0;
 	for (const FMove& Move : Moves)
@@ -91,6 +91,7 @@ const FMove* FindAnchor(const TArray<FMove>& Moves, int32& OutMeshes, int32& Out
 bool Plan(const FString& Destination, const FString& AssetName, const FString& OldRoot, TArray<FMove>& Moves,
 	FString& Note)
 {
+	using namespace McpFabRelocateRules;
 	int32 Meshes = 0;
 	int32 Instances = 0;
 	const FMove* Anchor = FindAnchor(Moves, Meshes, Instances);
@@ -138,7 +139,7 @@ bool Plan(const FString& Destination, const FString& AssetName, const FString& O
 void PruneEmptyFolders(const FString& Folder, const TSet<FString>& Moved)
 {
 	IAssetRegistry& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
-	for (FString Current = Folder; IsListingFolder(Current); Current = FPaths::GetPath(Current))
+	for (FString Current = Folder; McpFabRelocateRules::IsListingFolder(Current); Current = FPaths::GetPath(Current))
 	{
 		TArray<FAssetData> Left;
 		Registry.GetAssetsByPath(FName(*Current), Left, /*bRecursive=*/true);
@@ -199,7 +200,7 @@ void Apply(const FString& Destination, const FString& AssetName, FMcpFabAddResul
 	{
 		Folders.Add(Move.OldFolder);
 	}
-	const FString OldRoot = CommonFolder(Folders);
+	const FString OldRoot = McpFabRelocateRules::CommonFolder(Folders);
 	FString Note;
 	if (!Plan(Destination, AssetName, OldRoot, Moves, Note))
 	{

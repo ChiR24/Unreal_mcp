@@ -7,8 +7,6 @@
 #include "Domains/Perception/McpPerception.h"
 #include "Foundation/Reflect/McpEngineRoles.h"
 
-using namespace McpInspectHandlers;
-
 bool UEngineWireSubsystem::HandleInspectAction(
     const FString &RequestId, const FString &Action,
     const TSharedPtr<FJsonObject> &Payload,
@@ -56,7 +54,7 @@ bool UEngineWireSubsystem::HandleInspectAction(
     // generic object path (each lives in its own Inspection/*.cpp).
     if (LowerSubAction.Equals(TEXT("get_level_details")))
     {
-        return HandleInspectLevelDetailsAction(*this, RequestId, RequestingSocket);
+        return McpInspectHandlers::HandleInspectLevelDetailsAction(*this, RequestId, RequestingSocket);
     }
     if (LowerSubAction.Equals(TEXT("describe_engine_roles")))
     {
@@ -76,27 +74,27 @@ bool UEngineWireSubsystem::HandleInspectAction(
     }
     if (LowerSubAction.Equals(TEXT("get_blueprint_details")))
     {
-        return HandleInspectBlueprintDetailsAction(*this, RequestId, Payload, RequestingSocket);
+        return McpInspectHandlers::HandleInspectBlueprintDetailsAction(*this, RequestId, Payload, RequestingSocket);
     }
     if (LowerSubAction.Equals(TEXT("get_component_details")))
     {
-        return HandleInspectComponentDetailsAction(*this, RequestId, Payload, RequestingSocket);
+        return McpInspectHandlers::HandleInspectComponentDetailsAction(*this, RequestId, Payload, RequestingSocket);
     }
     if (LowerSubAction.Equals(TEXT("raycast_mesh")))
     {
-        return HandleInspectRaycastMeshAction(*this, RequestId, Payload, RequestingSocket);
+        return McpInspectHandlers::HandleInspectRaycastMeshAction(*this, RequestId, Payload, RequestingSocket);
     }
     if (LowerSubAction.Equals(TEXT("raycast_world")))
     {
-        return HandleInspectRaycastWorldAction(*this, RequestId, Payload, RequestingSocket);
+        return McpInspectHandlers::HandleInspectRaycastWorldAction(*this, RequestId, Payload, RequestingSocket);
     }
     if (LowerSubAction.Equals(TEXT("check_mesh")))
     {
-        return HandleInspectMeshCheckAction(*this, RequestId, Payload, RequestingSocket);
+        return McpInspectHandlers::HandleInspectMeshCheckAction(*this, RequestId, Payload, RequestingSocket);
     }
     if (LowerSubAction.Equals(TEXT("describe_view")))
     {
-        return HandleInspectViewContentsAction(*this, RequestId, Payload, RequestingSocket);
+        return McpInspectHandlers::HandleInspectViewContentsAction(*this, RequestId, Payload, RequestingSocket);
     }
     if (LowerSubAction.Equals(TEXT("analyze_view")))
     {
@@ -112,11 +110,11 @@ bool UEngineWireSubsystem::HandleInspectAction(
     }
     if (LowerSubAction.Equals(TEXT("get_editor_focus")))
     {
-        return HandleInspectEditorFocusAction(*this, RequestId, RequestingSocket);
+        return McpInspectHandlers::HandleInspectEditorFocusAction(*this, RequestId, RequestingSocket);
     }
     if (LowerSubAction.Equals(TEXT("get_frame_cost")))
     {
-        return HandleInspectFrameCostAction(*this, RequestId, RequestingSocket);
+        return McpInspectHandlers::HandleInspectFrameCostAction(*this, RequestId, RequestingSocket);
     }
     if (LowerSubAction.Equals(TEXT("get_console_variables")))
     {
@@ -136,7 +134,7 @@ bool UEngineWireSubsystem::HandleInspectAction(
     }
     if (LowerSubAction.Equals(TEXT("capture_passes")))
     {
-        return HandleInspectCapturePassesAction(*this, RequestId, Payload, RequestingSocket);
+        return McpInspectHandlers::HandleInspectCapturePassesAction(*this, RequestId, Payload, RequestingSocket);
     }
     // control_actor's list (which takes list_objects as a name), find_by_class and find_by_tag: one implementation, and
     // its replies. inspect answered its own, with other rows and without list's filters.
@@ -149,7 +147,7 @@ bool UEngineWireSubsystem::HandleInspectAction(
         LowerSubAction.Equals(TEXT("get_metadata")) ||
         LowerSubAction.Equals(TEXT("export")))
     {
-        return HandleInspectActorQueryAction(*this, RequestId, LowerSubAction, Payload, RequestingSocket);
+        return McpInspectHandlers::HandleInspectActorQueryAction(*this, RequestId, LowerSubAction, Payload, RequestingSocket);
     }
     if (LowerSubAction.Equals(TEXT("get_components")))
     {
@@ -167,7 +165,7 @@ bool UEngineWireSubsystem::HandleInspectAction(
         }
         if (!BlueprintPath.IsEmpty())
         {
-            return HandleInspectBlueprintComponentsAction(*this, RequestId, BlueprintPath, Payload, RequestingSocket);
+            return McpInspectHandlers::HandleInspectBlueprintComponentsAction(*this, RequestId, BlueprintPath, Payload, RequestingSocket);
         }
     }
 
@@ -217,7 +215,7 @@ bool UEngineWireSubsystem::HandleInspectAction(
 
     if (LowerSubAction.Equals(TEXT("inspect_struct")))
     {
-        return HandleInspectStructAction(*this, RequestId, Payload, RequestingSocket);
+        return McpInspectHandlers::HandleInspectStructAction(*this, RequestId, Payload, RequestingSocket);
     }
 
     if (bIsGlobalAction)

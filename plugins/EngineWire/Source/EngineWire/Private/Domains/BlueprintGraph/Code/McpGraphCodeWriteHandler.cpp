@@ -120,10 +120,9 @@ bool RouteForms(const McpBlueprintGraphHandlers::FActionContext& Context, const 
 }
 } // namespace WriteHandlerParts
 
-using namespace WriteHandlerParts;
-
 bool HandleWriteGraphFromCode(const McpBlueprintGraphHandlers::FActionContext& Context)
 {
+    using namespace WriteHandlerParts;
     using namespace Write;
     if (Context.SubAction != TEXT("write_graph_from_code"))
     {

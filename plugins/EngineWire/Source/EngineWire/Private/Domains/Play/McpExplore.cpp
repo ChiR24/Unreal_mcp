@@ -47,10 +47,9 @@ void SampleNav(FSession& S, UWorld* World)
 }
 } // namespace ExploreParts
 
-using namespace ExploreParts;
-
 FSession* Current(const UWorld* PlayWorld)
 {
+    using namespace ExploreParts;
     const bool bSame = GSession.IsValid() && PlayWorld && GSession->Game.Get() == PlayWorld->GetGameInstance();
     return bSame ? GSession.Get() : nullptr;
 }
@@ -58,6 +57,7 @@ FSession* Current(const UWorld* PlayWorld)
 bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
             TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
+    using namespace ExploreParts;
     auto Refuse = [&](const TCHAR* Code, const FString& Message)
     {
         Bridge.SendAutomationError(Socket, RequestId, Message, Code);

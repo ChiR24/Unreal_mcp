@@ -6,8 +6,6 @@
 // The panel screens of create_widget_template: dialog, inventory, radial menu, credits, shop.
 namespace WidgetAuthoringScreens
 {
-using namespace WidgetAuthoringHelpers;
-
 namespace
 {
 bool ReadCount(const TSharedPtr<FJsonObject>& Payload, const TCHAR* Field, int32 Default, int32 Min, int32 Max,
@@ -140,7 +138,7 @@ TSharedPtr<FJsonObject> BuildRadial(const TSharedPtr<FJsonObject>& Payload, FStr
         const double Angle = 2.0 * PI * Index / Segments;
         TSharedPtr<FJsonObject> Segment = Append(Canvas, Button(FString::Printf(TEXT("Segment_%d"), Index), FString::FromInt(Index + 1), 20));
         Segment->SetNumberField(TEXT("radius"), 38);
-        TSharedPtr<FJsonObject> Slot = McpParseWidgetSpec(TEXT(R"({"anchors":[0.5,0.5,0.5,0.5],"alignment":[0.5,0.5],"size":[76,76]})"));
+        TSharedPtr<FJsonObject> Slot = WidgetAuthoringHelpers::McpParseWidgetSpec(TEXT(R"({"anchors":[0.5,0.5,0.5,0.5],"alignment":[0.5,0.5],"size":[76,76]})"));
         Segment->SetObjectField(TEXT("slot"), Numbers(Slot, TEXT("position"), { 165.0 * FMath::Sin(Angle), -165.0 * FMath::Cos(Angle) }));
     }
     SetSlot(AddText(Ring, TEXT("SelectionLabel"), TEXT("Select"), 22), TEXT(R"({"hAlign":"center","vAlign":"center"})"));

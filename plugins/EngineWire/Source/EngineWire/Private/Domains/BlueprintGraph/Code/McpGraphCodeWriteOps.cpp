@@ -46,13 +46,12 @@ const UClass* FirstTaken(const UFunction* Function)
 }
 } // namespace WriteOpsParts
 
-using namespace WriteOpsParts;
-
 // Several entries can share one id (Rendering|Material|SetVectorParameterValue: a Material Instance Dynamic's own, and
 // the Kismet Material Library's for a parameter collection), and the first by owner path was taken whatever the code
 // passed. An object first argument decides: the entry whose node takes that object's class.
 const FMenuEntry* ByFirstArgument(const TArray<FMenuEntry>& Menu, const FMenuEntry* Found, const UEdGraphPin* First)
 {
+    using namespace WriteOpsParts;
     const UClass* Given = First && First->PinType.PinCategory == UEdGraphSchema_K2::PC_Object
                               ? Cast<UClass>(First->PinType.PinSubCategoryObject.Get()) : nullptr;
     if (!Found || !Given)
@@ -73,6 +72,7 @@ const FMenuEntry* ByFirstArgument(const TArray<FMenuEntry>& Menu, const FMenuEnt
 // Epic's _eval_binop and _eval_not: (op a b), (not a); a + with a quoted string is an Append, since Add takes numbers.
 bool FTranspiler::BinOp(const FSExpr& Call, const FBindings& Bindings, FFlow& Flow, UEdGraphPin*& Out)
 {
+    using namespace WriteOpsParts;
     const FString& Op = Call.Items[0].Text;
     const bool bNot = Op == TEXT("not");
     if (Op == TEXT("-") && Call.Items.Num() == 2)
@@ -111,6 +111,7 @@ bool FTranspiler::BinOp(const FSExpr& Call, const FBindings& Bindings, FFlow& Fl
 
 bool FTranspiler::Component(const FSExpr& Call, const FBindings& Bindings, FFlow& Flow, UEdGraphPin*& Out)
 {
+    using namespace WriteOpsParts;
     const FString Attr = Call.Items[0].Text.Mid(1);
     const TCHAR* const* Found = nullptr;
     for (const auto& Entry : Components)

@@ -12,8 +12,6 @@
 #include "Rendering/SkeletalMeshModel.h"
 #include "UObject/Package.h"
 
-using namespace McpSkeletonHandlers;
-
 // create_morph_target and set_morph_target_deltas write the morph into the mesh's source data, so the rebuild that
 // follows makes it and every later rebuild keeps it. A morph registered from render data alone is dropped by the next
 // rebuild from the source data, and from UE 5.4 RegisterMorphTarget rebuilds at once: the reply said created while
@@ -95,7 +93,7 @@ bool RegisterRenderMorph(USkeletalMesh* Mesh, int32 LOD, FName Name, const TArra
     const bool bCreated = Morph == nullptr;
     UMorphTarget* Checked = NewObject<UMorphTarget>(GetTransientPackage());
     Checked->BaseSkelMesh = Mesh;
-    Checked->PopulateDeltas(Deltas, LOD, GetMorphTargetLodSections(Mesh, LOD), false, false);
+    Checked->PopulateDeltas(Deltas, LOD, McpSkeletonHandlers::GetMorphTargetLodSections(Mesh, LOD), false, false);
     const bool bValid = Checked->HasValidData();
     Checked->MarkAsGarbage();
     if (!bValid)
@@ -112,7 +110,7 @@ bool RegisterRenderMorph(USkeletalMesh* Mesh, int32 LOD, FName Name, const TArra
         Morph = NewObject<UMorphTarget>(Mesh, Name);
         Morph->BaseSkelMesh = Mesh;
     }
-    Morph->PopulateDeltas(Deltas, LOD, GetMorphTargetLodSections(Mesh, LOD), false, false);
+    Morph->PopulateDeltas(Deltas, LOD, McpSkeletonHandlers::GetMorphTargetLodSections(Mesh, LOD), false, false);
     Mesh->RegisterMorphTarget(Morph);
     Mesh->MarkPackageDirty();
     if (!Mesh->FindMorphTarget(Name))
@@ -160,7 +158,7 @@ void EditMorph(UEngineWireSubsystem* Bridge, const FString& RequestId, const TSh
         return;
     }
     FString Error;
-    USkeletalMesh* Mesh = LoadSkeletalMeshFromPathSkel(SkeletalMeshPath, Error);
+    USkeletalMesh* Mesh = McpSkeletonHandlers::LoadSkeletalMeshFromPathSkel(SkeletalMeshPath, Error);
     if (!Mesh)
     {
         Bridge->SendAutomationError(Socket, RequestId, Error, TEXT("MESH_NOT_FOUND"));
@@ -179,7 +177,7 @@ void EditMorph(UEngineWireSubsystem* Bridge, const FString& RequestId, const TSh
     }
     TArray<FMorphTargetDelta> Deltas;
     FString DeltaCode;
-    if (!ParseMorphTargetDeltas(Payload, Deltas, Error, DeltaCode))
+    if (!McpSkeletonHandlers::ParseMorphTargetDeltas(Payload, Deltas, Error, DeltaCode))
     {
         // A missing array keeps the historical EMPTY_MORPH_TARGET code for a create.
         Bridge->SendAutomationError(Socket, RequestId, Error, bCreate && DeltaCode == TEXT("MISSING_PARAMETER") ? FString(TEXT("EMPTY_MORPH_TARGET")) : DeltaCode);
@@ -195,7 +193,7 @@ void EditMorph(UEngineWireSubsystem* Bridge, const FString& RequestId, const TSh
     Result->SetNumberField(TEXT("deltasApplied"), Deltas.Num());
     Result->SetNumberField(TEXT("lodIndex"), LODIndex);
     Result->SetBoolField(TEXT("created"), !bExisted);
-    SaveAndReport(Mesh, Payload, Result);
+    McpSkeletonHandlers::SaveAndReport(Mesh, Payload, Result);
     Bridge->SendAutomationResponse(Socket, RequestId, true, bCreate
         ? FString::Printf(TEXT("Morph target '%s' created with %d deltas"), *MorphTargetName, Deltas.Num())
         : FString::Printf(TEXT("Set %d deltas on morph target '%s'"), Deltas.Num(), *MorphTargetName), Result);

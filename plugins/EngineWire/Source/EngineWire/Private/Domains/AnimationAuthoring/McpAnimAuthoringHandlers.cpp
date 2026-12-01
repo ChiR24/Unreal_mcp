@@ -4,10 +4,9 @@
 #include "Core/Subsystem/EngineWireSubsystemResponseSanitization.h"
 
 
-using namespace McpAnimationAuthoring;
-
 static TSharedPtr<FJsonObject> HandleAnimationAuthoringRequest(const TSharedPtr<FJsonObject>& Params)
 {
+    using namespace McpAnimationAuthoring;
     TSharedPtr<FJsonObject> Response = McpHandlerUtils::CreateResultObject();
     FString SubAction = GetJsonStringField(Params, TEXT("subAction"), TEXT(""));
     // Every authoring record advertises a typed alias (animationPath,

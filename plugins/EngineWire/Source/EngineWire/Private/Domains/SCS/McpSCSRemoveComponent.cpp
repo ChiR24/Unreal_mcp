@@ -11,8 +11,6 @@
 #include "Engine/SCS_Node.h"
 #include "Engine/SimpleConstructionScript.h"
 
-using namespace McpSCSHandlers;
-
 namespace {
 // Actor components (no transform) are SCS root nodes too, and so is a scene component hung on an
 // inherited parent: only a scene node with no parent is the actor's root.
@@ -27,7 +25,7 @@ FSCSHandlers::RemoveSCSComponent(const FString &BlueprintPath,
                                  const FString &ComponentName) {
   TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
 
-  UBlueprint *Blueprint = LoadScsBlueprint(BlueprintPath, Result);
+  UBlueprint *Blueprint = McpSCSHandlers::LoadScsBlueprint(BlueprintPath, Result);
   if (!Blueprint) {
     return Result;
   }
@@ -37,7 +35,7 @@ FSCSHandlers::RemoveSCSComponent(const FString &BlueprintPath,
   USCS_Node *NodeToRemove = FindScsNodeByName(SCS, ComponentName);
 
   if (!NodeToRemove) {
-    return SCSFail(Result, FString::Printf(TEXT("Component not found: %s"), *ComponentName), TEXT("SCS_COMPONENT_NOT_FOUND"));
+    return McpSCSHandlers::SCSFail(Result, FString::Printf(TEXT("Component not found: %s"), *ComponentName), TEXT("SCS_COMPONENT_NOT_FOUND"));
   }
 
   // The default root with no child to take its place comes straight back on compile: removing it
@@ -45,7 +43,7 @@ FSCSHandlers::RemoveSCSComponent(const FString &BlueprintPath,
   const bool bDefaultRoot = NodeToRemove == SCS->GetDefaultSceneRootNode();
   const bool bWasRoot = IsSceneRootNode(NodeToRemove) && SCS->GetRootNodes().Contains(NodeToRemove);
   if (bDefaultRoot && NodeToRemove->GetChildNodes().Num() == 0) {
-    return SCSFail(Result, TEXT("DefaultSceneRoot is the only scene root and the engine re-creates it; add a scene component "
+    return McpSCSHandlers::SCSFail(Result, TEXT("DefaultSceneRoot is the only scene root and the engine re-creates it; add a scene component "
                                 "first, then remove DefaultSceneRoot and that component takes its place."),
                    TEXT("SCS_ROOT_REQUIRED"));
   }
@@ -61,7 +59,7 @@ FSCSHandlers::RemoveSCSComponent(const FString &BlueprintPath,
   bool bSaved = false;
   FinalizeBlueprintSCSChange(Blueprint, bCompiled, bSaved);
   if (FindScsNodeByName(SCS, ComponentName)) {
-    return SCSFail(Result, FString::Printf(TEXT("Component '%s' is still in the Blueprint after the compile"), *ComponentName),
+    return McpSCSHandlers::SCSFail(Result, FString::Printf(TEXT("Component '%s' is still in the Blueprint after the compile"), *ComponentName),
                    TEXT("SCS_REMOVE_REVERTED"));
   }
 
@@ -89,7 +87,7 @@ TSharedPtr<FJsonObject>
 FSCSHandlers::RemoveSCSComponents(const FString &BlueprintPath,
                                   const TArray<FString> &ComponentNames) {
   TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
-  UBlueprint *Blueprint = LoadScsBlueprint(BlueprintPath, Result);
+  UBlueprint *Blueprint = McpSCSHandlers::LoadScsBlueprint(BlueprintPath, Result);
   if (!Blueprint) {
     return Result;
   }
