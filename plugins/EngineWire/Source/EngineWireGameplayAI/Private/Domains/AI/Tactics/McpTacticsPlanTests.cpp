@@ -60,6 +60,11 @@ bool FMcpTacticsPlanTest::RunTest(const FString &Parameters) {
   // Overwatch kept while one advances: the bound goes on, no second one.
   P = Plan(Spec, Squad({{true, true, false, 1200, E::Hold}, {false, false, true, 2500, E::Advance}, {true, false, false, 3000, E::Hold}}));
   TestTrue(TEXT("guard"), P.Orders == Of({E::Suppress, E::Advance, E::Hold}));
+  // Seen while one advances: the seen one hides, and the advance is still guarded, or else recalled.
+  P = Plan(Spec, Squad({{false, false, false, 1000, E::Hold}, {true, true, false, 1200, E::Hold}, {false, false, true, 2500, E::Advance}}));
+  TestTrue(TEXT("recover, guarded"), P.Orders == Of({E::Cover, E::Suppress, E::Advance}));
+  P = Plan(Spec, Squad({{false, false, false, 1000, E::Hold}, {true, false, false, 1200, E::Hold}, {false, false, true, 2500, E::Advance}}));
+  TestTrue(TEXT("recover, recalled"), P.Orders == Of({E::Cover, E::Hold, E::Cover}));
   // Two to watch: the only far soldier that could fire is needed to watch, so nobody bounds.
   FSpec Two = Spec;
   Two.Overwatch = 2;
@@ -129,14 +134,8 @@ bool FMcpTacticsPlanTest::RunTest(const FString &Parameters) {
     if (Sent > 0 && (Watching < S.Overwatch || Sent + Advancing > S.MaxBounders)) {
       AddError(FString::Printf(TEXT("squad %d: %d sent to advance (%d already) with %d suppressing"), J, Sent, Advancing, Watching));
     }
-    if (Advancing > 0 && Watching < S.Overwatch && Sent == 0) {
-      bool bRecover = false;
-      for (int32 I = 0; I < Q.Num(); ++I) {
-        bRecover = bRecover || (!Q.Moving[I] && !Q.Hidden[I]);
-      }
-      if (!bRecover) {
-        AddError(FString::Printf(TEXT("squad %d: soldiers advance with %d suppressing and were not recalled"), J, Watching));
-      }
+    if (Advancing > 0 && Watching < S.Overwatch) {
+      AddError(FString::Printf(TEXT("squad %d: soldiers advance with %d suppressing and were not recalled"), J, Watching));
     }
   }
   return true;

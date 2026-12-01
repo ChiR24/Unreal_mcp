@@ -5,10 +5,11 @@
 //
 // Domain, methods in the order they are tried:
 //   Engage          -> [Moves, Rest]
-//   Moves  Recover  (a free soldier is seen at crouch height)        -> [TakeCover]          every free exposed soldier hides
+//   Moves  Recover  (a free soldier is seen at crouch height)        -> [TakeCover, Escort]  every free exposed soldier hides
 //          Advance  (a free soldier is farther than engageDistance,
 //                    and fewer than maxBounders are advancing)       -> [Overwatch(K), Bound(B)]
-//          Guard    (a soldier is advancing)                         -> [Overwatch(K)]
+//          Hold                                                      -> [Escort]
+//   Escort Guard    (a soldier is advancing)                         -> [Overwatch(K)]
 //          Recall   (a soldier is advancing)                         -> [Recall]             advancers go back to cover
 //          Steady                                                    -> []
 //   Overwatch(k)    k = 0 -> [] ; else the free, unordered, hidden soldier nearest the threat that sees it standing

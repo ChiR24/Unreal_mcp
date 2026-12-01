@@ -66,7 +66,7 @@ bool Seek(const FDomain &D, TArray<FTask> Agenda, FWorking &State, FPlan &Out) {
 }
 } // namespace Htn
 
-enum EKind : int32 { Engage, Moves, Overwatch, Bound, More, TakeCover, Suppress, Advance, Recall, Rest, Kinds };
+enum EKind : int32 { Engage, Moves, Escort, Overwatch, Bound, More, TakeCover, Suppress, Advance, Recall, Rest, Kinds };
 
 bool Free(const FWorking &W, int32 I) { return !W.Squad->Moving[I] && !W.Tasked[I]; }
 bool Exposed(const FWorking &W, int32 I) { return !W.Squad->Moving[I] && !W.Squad->Hidden[I]; }
@@ -117,10 +117,14 @@ Htn::FDomain SquadDomain(const FSpec &S) {
   const double Far = S.Engage;
   D.Methods[EKind::Engage] = {{TEXT("Engage"), Always, [](const FWorking &, int32) { return TArray<FTask>{{Moves, 0}, {Rest, 0}}; }}};
   D.Methods[EKind::Moves] = {
-      {TEXT("Recover"), [](const FWorking &W, int32) { return CountOf(W, Exposed) > 0; }, [](const FWorking &, int32) { return TArray<FTask>{{TakeCover, 0}}; }},
+      {TEXT("Recover"), [](const FWorking &W, int32) { return CountOf(W, Exposed) > 0; }, [](const FWorking &, int32) { return TArray<FTask>{{TakeCover, 0}, {Escort, 0}}; }},
       {TEXT("Advance"),
        [&S, Far](const FWorking &W, int32) { return S.MaxBounders - CountOf(W, Advancing) >= 1 && Farthest(W, Far) != INDEX_NONE; },
        [&S, K](const FWorking &W, int32) { return TArray<FTask>{{Overwatch, K}, {Bound, S.MaxBounders - CountOf(W, Advancing)}}; }},
+      {TEXT("Hold"), Always, [](const FWorking &, int32) { return TArray<FTask>{{Escort, 0}}; }},
+  };
+  // Those already advancing: guarded by K watchers, else recalled (after a Recover too, so no bound goes on unwatched).
+  D.Methods[EKind::Escort] = {
       {TEXT("Guard"), [](const FWorking &W, int32) { return CountOf(W, Advancing) > 0; }, [K](const FWorking &, int32) { return TArray<FTask>{{Overwatch, K}}; }},
       {TEXT("Recall"), [](const FWorking &W, int32) { return CountOf(W, Advancing) > 0; }, [](const FWorking &, int32) { return TArray<FTask>{{Recall, 0}}; }},
       {TEXT("Steady"), Always, [](const FWorking &, int32) { return TArray<FTask>{}; }},

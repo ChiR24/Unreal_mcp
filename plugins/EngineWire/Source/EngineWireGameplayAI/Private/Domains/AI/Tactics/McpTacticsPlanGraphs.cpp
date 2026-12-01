@@ -138,8 +138,8 @@ FSteps DecideFunction() {
   // Advance's decomposition failed: back to the state before it.
   W.Open = {Failed};
   Restore(W);
-  W.Open.Add(NoAdvance);
-  // Guard: [Overwatch(K)] while soldiers advance; Recall when it fails.
+  W.Open.Append({NoAdvance, Recovered});
+  // Escort (after Recover too): Guard, [Overwatch(K)] while soldiers advance; Recall when it fails.
   const FString NoGuard = W.If(W.Op(TEXT("Greater_IntInt"), W.Get(Vars::Advancing), TEXT("0")));
   Save(W);
   W.Call(Watch, FString(), {});
@@ -152,7 +152,7 @@ FSteps DecideFunction() {
   });
   // Rest: every free soldier suppresses when it can, else holds.
   W.Open.Append(Advanced);
-  W.Open.Append({Recovered, NoGuard, Guarded});
+  W.Open.Append({NoGuard, Guarded});
   W.ForEach(W.Get(Vars::Hidden), [&](const FString &Hidden) {
     const FString Index = IndexOf(Hidden);
     W.If(Free(W, Index));
