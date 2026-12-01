@@ -1,8 +1,9 @@
 # Performance and evidence
 
-Every number on this page is copied from a recorded evidence file under
-`.omo/evidence/`. Where no evidence exists, the gap is named rather than
-filled.
+Every number on this page was copied from a recorded evidence file under
+`.omo/evidence/`, except the engine matrix, which states how and at which
+commit it was run. Those evidence files are not part of this repository.
+Where no evidence exists, the gap is named rather than filled.
 
 **How to read this page.** A figure with an evidence path behind it was
 measured. A row marked **BLOCKED** was *not* measured — it is not a pending
@@ -120,96 +121,59 @@ flat.
 
 ## Engine support and certification
 
-Sources: `.omo/evidence/task-62-pure-unreal-mcp-implementation.json` (the
-per-minor aggregate) and `.omo/evidence/task-63-pure-unreal-mcp-implementation.json`
-(the claim decision).
+This matrix was recorded in commit `d4c6e0453` (2026-11-22) and describes the
+plugin as it was at that commit. No evidence file was kept for it, and it has
+not been re-run since: the plugin source has changed a great deal after that
+commit, so the table does not show that the current tree builds or passes its
+automation tests on any engine. Run it again on the current tree before relying
+on it.
 
-**Decided readiness status: `BLOCKED_EXTERNAL`** (rule `FALLBACK-1`; gating
-requirements R1, R2, R4 and R5 unmet; R7 and R8 additionally unmet for the
-stronger best-in-class claim). 15 blockers are carried, classified by who can
-clear them.
+Measured on 2026-11-22 on Linux, one engine at a time, from Epic's
+`ghcr.io/epicgames/unreal-engine:dev-slim-<version>` images. Each run built a
+host project's `HostProjectEditor` target with EngineWire (`Build.sh
+HostProjectEditor Linux Development`), then ran `Automation RunTests
+EngineWire` in a headless editor (`UnrealEditor-Cmd -nullrhi -unattended`).
+The host project also enables ModelViewViewModel, Chooser and PoseSearch as
+optional plugins, so `EngineWire.Foundation.EngineRoles` checks their roles on
+every engine that ships them. Engine identity is read from
+`Engine/Build/Build.version`.
 
-> **One of the nine advertised minors has a passing live record, and that
-> record does not cover the current tree.** Everything else below is inventory,
-> a compile result, or an explicit blocker. None of it is certification and
-> none of it may be quoted as one.
+| Engine | Plugin build | Build time (4 cores) | EngineWire automation tests | Roles checked |
+| --- | --- | --- | --- | --- |
+| 5.8.3 | succeeded | 408 s | 179 of 179 pass | 43 |
+| 5.7.4 | succeeded | 450 s | 179 of 179 pass | 43 |
+| 5.6.1 | succeeded | 432 s | 179 of 179 pass | 43 |
+| 5.5.4 | succeeded | 418 s | 179 of 179 pass | 43 |
+| 5.4.4 | succeeded | 413 s | 179 of 179 pass | 43 |
+| 5.3.2 | succeeded | 417 s | 179 of 179 pass | 43 |
+| 5.2.1 | succeeded | 361 s | 179 of 179 pass | 43 |
+| 5.1.1 | succeeded | 406 s | 179 of 179 pass | 43 |
+| 5.0.3 | succeeded | 444 s | 176 of 176 pass | 4 |
 
-### The nine advertised minors
+"Pass" includes tests that passed with warnings. Those warnings are the
+refusals the tests drive on purpose (a full request queue, a cancel of an
+unknown request), the 5.8 editor's start-up SDL line, and on 5.2 the engine's
+`DoesPackageExist` notice for a path that can never exist. 5.0 registers fewer
+tests than later engines because some are compiled only where their engine
+feature exists.
 
-Engine identity is read from `Engine/Build/Build.version` (hashed in the
-record), never inferred from a folder name — the aggregate even captures a
-folder label that contradicts its contents (`…-preview-1` containing
-`5.8.0-release`).
+On 5.8.3 the running editor also answered `/mcp` calls: an
+`inspect.set_property` of an unregistered gameplay tag on a Gameplay Ability's
+`ActivationOwnedTags` was refused naming the tag, with nothing set and no
+engine error logged. On 5.2.1, `inspect.describe_engine_roles` resolved
+`FieldNotify.Interface` to `/Script/UMG.NotifyFieldValueChanged` (stage
+`moved`).
 
-| Minor | Identity | Root present | Editor built | State | Certified | Next step is owned by |
-| --- | --- | --- | --- | --- | --- | --- |
-| 5.0 | 5.0.3 | yes | no | `BLOCKED_EXTERNAL` / root-unbuilt | no | operator — compile the editor target for the installed root |
-| 5.1 | — | no | no | `BLOCKED_EXTERNAL` / root-absent | no | operator — install the engine, then build its editor target |
-| 5.2 | — | no | no | `BLOCKED_EXTERNAL` / root-absent | no | operator — install the engine, then build its editor target |
-| 5.3 | 5.3.2 | yes | no | `BLOCKED_EXTERNAL` / root-unbuilt | no | operator — compile the editor target for the installed root |
-| 5.4 | — | no | no | `BLOCKED_EXTERNAL` / root-absent | no | operator — install the engine, then build its editor target |
-| 5.5 | 5.5.4 | yes | no | `BLOCKED_EXTERNAL` / root-unbuilt | no | operator — compile the editor target for the installed root |
-| 5.6 | — | no | no | `BLOCKED_EXTERNAL` / root-absent | no | operator — install the engine, then build its editor target |
-| 5.7 | 5.7.4 | yes | yes | `PASS`, but the pass is stale | no | us — re-certify against the current tree |
-| 5.8 | 5.8.0-preview-1 | yes | yes | `FAIL` — our plugin does not compile | no | us — this is our defect, nothing external is missing |
+### What these runs do not cover
 
-**The two blocked subclasses are not the same problem and must not be merged.**
-`root-unbuilt` means the engine is installed but its `UnrealEditor-Cmd` was
-never compiled, so the remediation is a build on an existing root.
-`root-absent` means the engine is not on the host at all, so the remediation is
-an install first. In both cases compatibility is **UNKNOWN**: seven of the nine
-minors have no plugin compile result of any kind, and "we could not try" is
-never "it is broken" — nor is it "it works".
-
-### 5.7.4 — a passing run whose certification is stale
-
-Two independent runs recorded **20 of 20 stages PASSED, 0 FAILED, 0 NOT_REACHED**
-(Tasks 52 and 59), with 84 automation requests started and 84 completed, and a
-23-pass / 0-fail / 0-blocked driver subset over 24 cases on both the native and
-stdio transports.
-
-That certification **predates the current tree**: 139 plugin source files are
-newer than the certified binary, and the record's own tree snapshot covers the
-harness rather than plugin source
-(`certificationDrift.recordedTreeCoversPluginSource = false`).
-
-The plugin at `HEAD` **compiles clean** against 5.7.4 — RunUAT `Result:
-Succeeded`, 0 errors, 0 warnings, an empty sync-fidelity diff, 278 files on the
-current `GetJsonStringField` accessor and 0 on the retired macros.
-
-> **A clean compile is not a certification.** The compile says the current
-> source builds; it says nothing about whether the 20 live stages still pass.
-> Re-running those stages end-to-end at `HEAD` is separate, owned work and has
-> **not** been done. Do not read the compile result as a re-certification.
-
-### 5.8 Preview 1 — our plugin does not compile
-
-This is not an external blocker. The engine is installed and its editor is
-built, so nothing is missing from the host; the defect is ours.
-
-RunUAT exits **6** (`UnrealBuildTool: Failed (OtherCompilationError)`) with
-**35 compiler errors** across 20 files. Two upstream API breaks account for all
-of them:
-
-| Break | Errors | Opt-out |
-| --- | --- | --- |
-| `FJsonObject::Values` key type changed from `FString` to `UE::TSharedString<char16_t>` | 29 | Epic ships one, documented as "will be removed" |
-| `UUserDefinedEnum::SetEnums` grew from 2 parameters to 5 | 6 | none |
-
-Because 5.8 is advertised and does not build, this is an **open decision for a
-human**, not a defect to be quietly absorbed. The options and their measured
-costs are recorded in `.omo/evidence/task-64-pure-unreal-mcp-implementation.json`.
-
-### What no engine record covers
-
-- Seven of nine minors have **no plugin compile result at all**.
-- The 5.7.4 pass carries live stage evidence, but the aggregate's own
-  `clients`/`transcripts`/`claims` arrays for the earlier Task 52 run are
-  empty; that run proves certification *orchestration* — package, launch,
-  observe, clean up — not corpus coverage.
-- No engine, editor, plugin build or RunUAT invocation was performed while
-  producing this page. Every engine figure here is re-read from the recorded
-  Tasks 56–62 evidence.
+- The plugin after commit `d4c6e0453`.
+- Windows and macOS builds, and packaged (cooked) games. Every run above is a
+  Linux editor build.
+- The integration suite (`npm test`), which needs a live editor and an MCP
+  client. It was not run as part of this matrix.
+- UE 5.9, which was not run.
+- One run per engine. A test that fails intermittently would need more runs to
+  show.
 
 ## Catalog determinism
 

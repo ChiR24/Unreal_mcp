@@ -1,0 +1,45 @@
+{
+  "FileVersion": 3,
+  "Version": 1,
+  "VersionName": "1.0",
+  "FriendlyName": "EngineWire Chaos Caching",
+  "Description": "EngineWire's bridge to the ChaosCaching plugin: Chaos simulation caches (animation_physics verify_sim_cache, record_sim_cache, compare_sim_cache). Off by default: enable_plugin ChaosCaching turns it on together with ChaosCaching, so a project that never uses Chaos caches never links them.",
+  "Category": "Editor|Automation|AI",
+  "CreatedBy": "ChiR24",
+  "CreatedByURL": "https://github.com/ChiR24/Unreal_mcp",
+  "DocsURL": "https://github.com/ChiR24/Unreal_mcp#readme",
+  "MarketplaceURL": "",
+  "SupportURL": "https://github.com/ChiR24/Unreal_mcp/discussions",
+  "CanContainContent": false,
+  "IsBetaVersion": true,
+  "IsExperimentalVersion": true,
+  "EnabledByDefault": false,
+  "SupportsUEBuildSystem": true,
+  "SupportedTargetPlatforms": [
+    "Win64",
+    "Mac",
+    "Linux"
+  ],
+  "Modules": [
+    {
+      "Name": "EngineWireChaosCache",
+      "Type": "Editor",
+      "LoadingPhase": "Default",
+      "PlatformAllowList": [
+        "Win64",
+        "Mac",
+        "Linux"
+      ]
+    }
+  ],
+  "Plugins": [
+    {
+      "Name": "EngineWire",
+      "Enabled": true
+    },
+    {
+      "Name": "ChaosCaching",
+      "Enabled": true
+    }
+  ]
+}

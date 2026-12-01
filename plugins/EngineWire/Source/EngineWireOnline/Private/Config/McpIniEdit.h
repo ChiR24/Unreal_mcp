@@ -1,0 +1,27 @@
+// Copyright (c) 2025 EngineWire Contributors
+#pragma once
+
+// Raw sections of the project's config (online services, EOS artifacts, LiveOps hotfix rows) that no settings object
+// owns: a key is written in place in DefaultEngine.ini (its other lines and comments kept as they are) and in the
+// loaded config, so what is read back is what the next start of the editor or the game reads.
+
+#include "CoreMinimal.h"
+
+namespace McpIniEdit
+{
+/** The project's Default<Name>.ini (Engine, Game). */
+FString DefaultFile(const TCHAR* Name);
+
+/**
+ * Sets Key in Section of File and of the loaded config Branch (GEngineIni, GGameIni): one value as Key=Value, several (or
+ * bArray) as an array that replaces the inherited one (!Key=ClearArray, then +Key=Value each). No values removes the
+ * key's lines from the file and the key from the loaded config. False when the file cannot be written.
+ */
+bool Write(const FString& File, const FString& Branch, const FString& Section, const FString& Key, const TArray<FString>& Values, bool bArray = false);
+
+/** The string fields of a config struct value: (Name="A",Id=B) as Name -> A, Id -> B. */
+TMap<FString, FString> ParseStruct(const FString& Value);
+
+/** A struct value from its fields, quoted, in the given order. */
+FString FormatStruct(const TArray<TPair<FString, FString>>& Fields);
+} // namespace McpIniEdit

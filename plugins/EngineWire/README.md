@@ -257,6 +257,8 @@ Tools & Plugins
 
 MIT License - See [LICENSE](LICENSE) for details.
 
+The EngineWireClingo module builds clingo 5.8.3 (Potassco, MIT) from its sources in `Source/EngineWireClingo/ThirdParty/clingo`, and the EngineWireManifold module builds Manifold v3.5.5 (Apache-2.0) from its sources in `Source/EngineWireManifold/ThirdParty/manifold`, each with its license files and the changes made to it listed in its README.
+
 ---
 
 ## Contributing

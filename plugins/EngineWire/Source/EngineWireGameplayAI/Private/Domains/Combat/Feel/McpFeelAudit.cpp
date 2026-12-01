@@ -1,0 +1,235 @@
+// Copyright (c) 2025 EngineWire Contributors
+// audit_combat_feel: a compiled moveset judged as it stands. The moveset comes from the class's variables (so edited
+// defaults are what is judged). Rules: frames, chains, hitstop, buffer, shake (McpFeelRules.cpp); wiring (CombatStep,
+// its helpers, the CombatTick timer and every input's binding are compiled); reach (each move, played from idle along
+// its shortest combo, strikes a target in front of it at half its range); conformance (a probe of the class, placed
+// out of the level's way with targets round it, has its compiled CombatStep held to McpFeel::Step after every frame:
+// state, who the swing hit, and every time dilation of the hit pause; along each move's combo, each input pressed at
+// every frame of each move's window and around it, mashing, and seeded random play); restored (the probe and its
+// targets gone, every other target's time dilation and the level's dirty flag as they were).
+#include "Domains/BlueprintGraph/Behaviour/McpBPBehaviour.h"
+#include "Domains/Combat/Feel/McpFeelRules.h"
+#include "Domains/Combat/Feel/McpFeelVars.h"
+
+#include "Engine/Blueprint.h"
+#include "Engine/Level.h"
+#include "Engine/LevelBounds.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/Pawn.h"
+#include "Math/RandomStream.h"
+#include "UObject/Package.h"
+
+namespace McpFeel {
+namespace {
+struct FHarness {
+  const FSpec &Spec;
+  AActor &Pawn;
+  TArray<AActor *> Targets;
+  TArray<TArray<int32>> Shapes; // per move, the targets in its arc
+  FMcpRuleJudge &Judge;
+  float Slow = 1.0f;
+  int32 Runs = 0, Steps = 0;
+
+  // One run from idle: Policy gives each frame's input from the model's state before it; false at the first frame the
+  // compiled CombatStep leaves the model. After sees the model after each frame.
+  bool Run(const FString &Label, int32 Frames, TFunctionRef<int32(int32, const FState &)> Policy, TFunctionRef<void(const FState &)> After) {
+    FState S;
+    WriteState(Pawn, S, Targets);
+    ++Runs;
+    for (int32 F = 0; F < Frames; ++F) {
+      const int32 Input = Policy(F, S);
+      const bool bDriven = Drive(Pawn, Input);
+      Step(Spec, Input, [this](int32 Move) { return Shapes[Move]; }, S);
+      ++Steps;
+      FString Why = bDriven ? FString() : TEXT("CombatStep did not run");
+      bool bSame = bDriven && Same(S, ReadState(Pawn, Targets), Why);
+      for (int32 T = -1; bSame && T < Targets.Num(); ++T) {
+        const bool bSlowed = T < 0 ? S.Freeze > 0 : S.Frozen.Contains(T);
+        const float Is = (T < 0 ? &Pawn : Targets[T])->CustomTimeDilation;
+        bSame = Is == (bSlowed ? Slow : 1.0f);
+        Why = bSame ? Why : FString::Printf(TEXT("%s runs at time dilation %g, the model says %g"), T < 0 ? TEXT("the pawn") : *Targets[T]->GetName(), Is, bSlowed ? Slow : 1.0f);
+      }
+      if (!bSame) {
+        Judge(TEXT("conformance"), false, FString::Printf(TEXT("%s, frame %d (input %d): %s"), *Label, F + 1, Input, *Why));
+        return false;
+      }
+      After(S);
+    }
+    Judge(TEXT("conformance"), true, FString());
+    return true;
+  }
+};
+
+// The presses of Way, then (once Move is under way) Input at Offset frames into it.
+int32 Press(const FSpec &Spec, const FPath &Way, int32 Frame, const FState &S, int32 &Hop, int32 &Began, int32 Move, int32 Input, int32 Offset) {
+  if (Frame == 0) {
+    return Way.Start;
+  }
+  if (Way.Hops.IsValidIndex(Hop) && S.Move == Way.Hops[Hop].Key && S.Frame + 1 >= Spec.Moves[S.Move].CancelFrom) {
+    return Way.Hops[Hop++].Value;
+  }
+  Began = Began == INDEX_NONE && S.Move == Move ? Frame : Began;
+  return Began != INDEX_NONE && Input != INDEX_NONE && Frame == Began + Offset ? Input : INDEX_NONE;
+}
+
+int32 Length(const FSpec &Spec) {
+  int32 N = 0;
+  for (const FMove &M : Spec.Moves) {
+    N += M.Total() + M.Hitstop;
+  }
+  return N + Spec.Buffer + 30;
+}
+
+AActor *SpawnAt(UWorld &World, UClass *Class, const FVector &At) {
+  FActorSpawnParameters Params;
+  Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+  Params.ObjectFlags |= RF_Transient;
+  return World.SpawnActor<AActor>(Class, At, FRotator::ZeroRotator, Params);
+}
+} // namespace
+
+TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TSharedPtr<FJsonObject> &Payload, FString &OutWhy, FString &OutCode) {
+  (void)Payload;
+  UClass *Class = Blueprint.GeneratedClass;
+  FSpec Spec;
+  if (!Class || !ReadClass(*Class, Spec)) {
+    OutCode = TEXT("NOT_A_COMBAT_FEEL");
+    OutWhy = FString::Printf(TEXT("%s holds no combat feel: compile_combat_feel writes one"), *Blueprint.GetName());
+    return nullptr;
+  }
+  FMcpRuleJudge Judge;
+  const TArray<FPath> Ways = Paths(Spec);
+  JudgeData(Spec, Ways, Judge);
+  for (const TCHAR *Fn : {TEXT("CombatStep"), TEXT("FeelStart"), TEXT("FeelStrike"), TEXT("FeelUnfreeze"), TEXT("FeelInArc"), TEXT("CombatTick")}) {
+    Judge(TEXT("wiring"), Class->FindFunctionByName(Fn) != nullptr, FString::Printf(TEXT("%s is not compiled"), Fn));
+  }
+  for (int32 I = 0; I < Spec.Keys.Num(); ++I) {
+    Judge(TEXT("wiring"), McpBlueprintBehaviour::FindOwned(&Blueprint, FString::Printf(TEXT("CombatFeelInput%d"), I)).Num() > 0,
+          FString::Printf(TEXT("input %d (%s) has no binding"), I, *Spec.Keys[I]));
+  }
+  const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
+  const TPair<int32, int32> *Chains = Judge.Rules.Find(TEXT("chains"));
+  int32 Runs = 0, Steps = 0;
+  if (Chains && Chains->Value == 0 && Class->IsChildOf(APawn::StaticClass())) {
+    UPackage *Package = World.PersistentLevel ? World.PersistentLevel->GetOutermost() : nullptr;
+    const bool bWasDirty = Package && Package->IsDirty();
+    const FBox Bounds = World.PersistentLevel ? ALevelBounds::CalculateLevelBounds(World.PersistentLevel) : FBox(ForceInit);
+    const FVector Site = Bounds.IsValid ? FVector(Bounds.GetCenter().X, Bounds.GetCenter().Y, Bounds.Max.Z + 20000.0) : FVector(0, 0, 20000.0);
+    const FClassProperty *TargetProp = CastField<FClassProperty>(Class->FindPropertyByName(Vars::TargetClass));
+    UClass *TargetClass = TargetProp ? Cast<UClass>(TargetProp->GetObjectPropertyValue_InContainer(Class->GetDefaultObject())) : nullptr;
+    TargetClass = TargetClass ? TargetClass : APawn::StaticClass();
+    // Dummies are Characters where the targets include them, else the target class itself.
+    UClass *DummyClass = ACharacter::StaticClass()->IsChildOf(TargetClass) ? ACharacter::StaticClass() : TargetClass;
+    AActor *Pawn = SpawnAt(World, Class, Site);
+    TArray<AActor *> Spawned, Inside;
+    for (const FMove &M : Spec.Moves) {
+      // Straight ahead at half range, just inside the arc's edge, just outside it, past the range, and above.
+      const double Edge = FMath::DegreesToRadians(M.Arc / 2.0);
+      const FVector Probes[] = {{M.Range * 0.5, 0, 0}, FVector(FMath::Cos(Edge - 0.035), FMath::Sin(Edge - 0.035), 0) * (M.Range - 2.0),
+                                FVector(FMath::Cos(Edge + 0.035), FMath::Sin(Edge + 0.035), 0) * (M.Range * 0.5), {M.Range + 5.0, 0, 0},
+                                {M.Range * 0.5, 0, M.Height + 5.0}};
+      Inside.Add(nullptr);
+      for (int32 P = 0; Pawn && P < UE_ARRAY_COUNT(Probes); ++P) {
+        if (AActor *Dummy = SpawnAt(World, DummyClass, Site + Probes[P])) {
+          Spawned.Add(Dummy);
+          Inside.Last() = P == 0 ? Dummy : Inside.Last();
+        }
+      }
+    }
+    if (Pawn) {
+      FHarness H{Spec, *Pawn, {}, {}, Judge};
+      for (TActorIterator<AActor> It(&World, TargetClass); It; ++It) {
+        if (*It != Pawn) {
+          H.Targets.Add(*It);
+        }
+      }
+      TArray<float> Before;
+      for (AActor *T : H.Targets) {
+        Before.Add(T->CustomTimeDilation);
+      }
+      double Slow = 1.0;
+      McpRecipeSteps::FVars(*Class, Class->GetDefaultObject()).Scalar(Vars::FreezeDilation, Slow);
+      H.Slow = static_cast<float>(Slow);
+      for (const FMove &M : Spec.Moves) {
+        TArray<int32> &Shape = H.Shapes.AddDefaulted_GetRef();
+        for (int32 T = 0; T < H.Targets.Num(); ++T) {
+          if (InArc(M, Pawn->GetActorForwardVector(), H.Targets[T]->GetActorLocation() - Pawn->GetActorLocation())) {
+            Shape.Add(T);
+          }
+        }
+      }
+      const int32 Frames = Length(Spec);
+      for (int32 M = 0; M < Spec.Moves.Num(); ++M) {
+        const int32 Probe = Inside[M] ? H.Targets.IndexOfByKey(Inside[M]) : INDEX_NONE;
+        bool bStruck = false;
+        int32 Hop = 0, Began = INDEX_NONE;
+        // A run the compiled step leaves early says nothing of reach: conformance has the failure.
+        const bool bRan = H.Run(FString::Printf(TEXT("%s from idle"), *Spec.Moves[M].Name), Frames,
+                                [&](int32 F, const FState &S) { return Press(Spec, Ways[M], F, S, Hop, Began, M, INDEX_NONE, 0); },
+                                [&](const FState &S) { bStruck = bStruck || (S.Move == M && S.HitThisSwing.Contains(Probe)); });
+        if (bRan) {
+          H.Judge(TEXT("reach"), bStruck, FString::Printf(TEXT("%s, played from idle, does not strike a target %.0f cm in front"), *Spec.Moves[M].Name, Spec.Moves[M].Range * 0.5));
+        }
+        for (int32 Input = 0; Input < Spec.Keys.Num(); ++Input) {
+          for (int32 Offset = 0; Offset <= Spec.Moves[M].Total() + Spec.Buffer + 2; ++Offset) {
+            int32 Hop2 = 0, Began2 = INDEX_NONE;
+            if (!H.Run(FString::Printf(TEXT("%s, input %d pressed %d frames in"), *Spec.Moves[M].Name, Input, Offset), Frames,
+                       [&](int32 F, const FState &S) { return Press(Spec, Ways[M], F, S, Hop2, Began2, M, Input, Offset); }, [](const FState &) {})) {
+              break;
+            }
+          }
+        }
+      }
+      for (int32 Input = 0; Input < Spec.Keys.Num(); ++Input) {
+        H.Run(FString::Printf(TEXT("input %d mashed"), Input), 150, [Input](int32, const FState &) { return Input; }, [](const FState &) {});
+      }
+      H.Run(TEXT("inputs mashed in turn"), 150, [&Spec](int32 F, const FState &) { return F % Spec.Keys.Num(); }, [](const FState &) {});
+      FRandomStream Random(20261123);
+      for (int32 R = 0; R < 16; ++R) {
+        H.Run(FString::Printf(TEXT("random play %d"), R + 1), 300,
+              [&](int32, const FState &) { return Random.FRand() < 0.15f ? Random.RandRange(0, Spec.Keys.Num() - 1) : INDEX_NONE; }, [](const FState &) {});
+      }
+      Runs = H.Runs;
+      Steps = H.Steps;
+      bool bBack = true;
+      for (int32 T = 0; T < H.Targets.Num(); ++T) {
+        if (!Spawned.Contains(H.Targets[T])) {
+          H.Targets[T]->CustomTimeDilation = Before[T];
+        }
+      }
+      for (AActor *Actor : Spawned) {
+        World.DestroyActor(Actor);
+      }
+      World.DestroyActor(Pawn);
+      for (int32 T = 0; T < H.Targets.Num(); ++T) {
+        bBack = bBack && (Spawned.Contains(H.Targets[T]) ? !IsValid(H.Targets[T]) : H.Targets[T]->CustomTimeDilation == Before[T]);
+      }
+      Judge(TEXT("restored"), bBack && !IsValid(Pawn), TEXT("a probe was left in the level, or a target's time dilation was not put back"));
+    }
+    if (Package) {
+      Package->SetDirtyFlag(bWasDirty);
+    }
+  }
+  Out->SetStringField(TEXT("verdict"), Judge.Failed() > 0 ? TEXT("fail") : Runs == 0 ? TEXT("inconclusive") : TEXT("pass"));
+  Out->SetNumberField(TEXT("moves"), Spec.Moves.Num());
+  Out->SetNumberField(TEXT("inputs"), Spec.Keys.Num());
+  Out->SetNumberField(TEXT("runs"), Runs);
+  Out->SetNumberField(TEXT("frames"), Steps);
+  TArray<TSharedPtr<FJsonValue>> Rows;
+  for (int32 I = 0; I < Spec.Moves.Num(); ++I) {
+    const FMove &M = Spec.Moves[I];
+    const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
+    Row->SetStringField(TEXT("name"), M.Name);
+    Row->SetStringField(TEXT("frames"), FString::Printf(TEXT("%d/%d/%d"), M.Startup, M.Active, M.Recovery));
+    Row->SetNumberField(TEXT("hitstop"), M.Hitstop);
+    Row->SetNumberField(TEXT("damage"), M.Damage);
+    Row->SetNumberField(TEXT("comboDepth"), Ways[I].bReachable ? Ways[I].Hops.Num() + 1 : 0);
+    Rows.Add(MakeShared<FJsonValueObject>(Row));
+  }
+  Out->SetArrayField(TEXT("moveset"), Rows);
+  Judge.WriteInto(Out, {TEXT("frames"), TEXT("chains"), TEXT("hitstop"), TEXT("buffer"), TEXT("shake"), TEXT("wiring"), TEXT("reach"), TEXT("conformance"), TEXT("restored")});
+  return Out;
+}
+} // namespace McpFeel

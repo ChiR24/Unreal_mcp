@@ -92,7 +92,87 @@
       ]
     },
     {
-      "Name": "EngineWireGameFeatures",
+      "Name": "EngineWirePCG",
+      "Type": "Editor",
+      "LoadingPhase": "None",
+      "PlatformAllowList": [
+        "Win64",
+        "Mac",
+        "Linux"
+      ]
+    },
+    {
+      "Name": "EngineWireWorld",
+      "Type": "Editor",
+      "LoadingPhase": "None",
+      "PlatformAllowList": [
+        "Win64",
+        "Mac",
+        "Linux"
+      ]
+    },
+    {
+      "Name": "EngineWirePhysics",
+      "Type": "Editor",
+      "LoadingPhase": "None",
+      "PlatformAllowList": [
+        "Win64",
+        "Mac",
+        "Linux"
+      ]
+    },
+    {
+      "Name": "EngineWireGameplayAI",
+      "Type": "Editor",
+      "LoadingPhase": "None",
+      "PlatformAllowList": [
+        "Win64",
+        "Mac",
+        "Linux"
+      ]
+    },
+    {
+      "Name": "EngineWireCinematics",
+      "Type": "Editor",
+      "LoadingPhase": "None",
+      "PlatformAllowList": [
+        "Win64",
+        "Mac",
+        "Linux"
+      ]
+    },
+    {
+      "Name": "EngineWireCharacter",
+      "Type": "Editor",
+      "LoadingPhase": "None",
+      "PlatformAllowList": [
+        "Win64",
+        "Mac",
+        "Linux"
+      ]
+    },
+    {
+      "Name": "EngineWireRendering",
+      "Type": "Editor",
+      "LoadingPhase": "None",
+      "PlatformAllowList": [
+        "Win64",
+        "Mac",
+        "Linux"
+      ]
+    },
+    {
+      "Name": "EngineWireOnline",
+      "Type": "Editor",
+      "LoadingPhase": "None",
+      "PlatformAllowList": [
+        "Win64",
+        "Mac",
+        "Linux"
+      ]
+    },
+    {
+      "Name": "EngineWireInfra",
       "Type": "Editor",
       "LoadingPhase": "None",
       "PlatformAllowList": [
@@ -270,7 +350,12 @@
       "Optional": true
     },
     {
-      "Name": "StructUtils",
+      "Name": "VPxDecoderElectra",
+      "Enabled": true,
+      "Optional": true
+    },
+    {
+      "Name": "OpusDecoderElectra",
       "Enabled": true,
       "Optional": true
     },
@@ -282,11 +367,6 @@
     {
       "Name": "Bridge",
       "Enabled": true,
-      "Optional": true
-    },
-    {
-      "Name": "GameFeatures",
-      "Enabled": false,
       "Optional": true
     }
   ]

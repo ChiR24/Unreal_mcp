@@ -1,0 +1,172 @@
+// Copyright (c) 2025 EngineWire Contributors
+// audit_vertical_slice: a compiled director judged as it stands. Its spec comes from the class (SliceSpec). Rules:
+// slots (the placed director holds each actor the spec names), wiring (DirectorStep and the SliceTick timer event are
+// compiled), level (verify_lock_and_key: every goal and treasure reached in every order of play), reach (along the
+// level's witness, each key is taken and each door opened from where the player stands), wins (the witness ends in the
+// win), conformance (the compiled DirectorStep holds McpSlice::Step's state after every touch: the witness, each door
+// tried before its key, and seeded random orders) and restored (every actor and the director put back).
+#include "Domains/Blueprint/Slice/McpSlice.h"
+#include "Foundation/BridgeHelpers/McpHelpers.h"
+#include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
+#include "Foundation/BridgeHelpers/Responses/McpRuleJudge.h"
+
+#include "Dom/JsonObject.h"
+#include "Dom/JsonValue.h"
+#include "Engine/Blueprint.h"
+#include "Engine/Level.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/Actor.h"
+#include "K2Node_CallFunction.h"
+#include "Math/RandomStream.h"
+#include "UObject/Package.h"
+#include "UObject/UnrealType.h"
+
+namespace McpSlice {
+namespace {
+using FJudge = FMcpRuleJudge;
+
+// The actors the spec names: from the director's slots when it is placed (each held to the actor of that name).
+void Resolve(UWorld &World, FSpec &Spec, const AActor *Director, FJudge &Judge) {
+  const TPair<EKindOf, TArray<FEntity> *> Kinds[] = {{EKindOf::Key, &Spec.Keys}, {EKindOf::Lock, &Spec.Locks}, {EKindOf::Goal, &Spec.Goals}, {EKindOf::Treasure, &Spec.Treasures}};
+  for (const TPair<EKindOf, TArray<FEntity> *> &Kind : Kinds) {
+    for (int32 I = 0; I < Kind.Value->Num(); ++I) {
+      FEntity &E = (*Kind.Value)[I];
+      AActor *ByName = FindActorByNameInWorldForMcp(&World, E.Name, true);
+      const FString Name = Slot(Kind.Key, I);
+      const FObjectProperty *Held = Director ? CastField<FObjectProperty>(Director->GetClass()->FindPropertyByName(*Name)) : nullptr;
+      AActor *InSlot = Held ? Cast<AActor>(Held->GetObjectPropertyValue_InContainer(Director)) : nullptr;
+      if (Director) {
+        Judge(TEXT("slots"), InSlot && InSlot == ByName, FString::Printf(TEXT("%s on the director is %s, not %s"), *Name, *GetNameSafe(InSlot), *E.Name));
+      }
+      E.Actor = InSlot ? InSlot : ByName;
+    }
+  }
+}
+
+int32 Named(const TArray<FEntity> &Entities, const FString &Name) {
+  return Entities.IndexOfByPredicate([&Name](const FEntity &E) { return E.Name == Name; });
+}
+} // namespace
+
+TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, AActor *Director, const TSharedPtr<FJsonObject> &Payload, FString &OutWhy,
+                              FString &OutCode) {
+  UClass *Class = Blueprint.GeneratedClass;
+  const FStrProperty *Stored = Class ? CastField<FStrProperty>(Class->FindPropertyByName(TEXT("SliceSpec"))) : nullptr;
+  FSpec Spec;
+  if (!Stored || !Parse(Stored->GetPropertyValue_InContainer(Class->GetDefaultObject()), Spec, OutWhy)) {
+    OutCode = TEXT("NOT_A_SLICE");
+    OutWhy = Stored ? OutWhy : FString::Printf(TEXT("%s is no vertical slice director: compile_vertical_slice writes one"), *Blueprint.GetName());
+    return nullptr;
+  }
+  for (TActorIterator<AActor> It(&World, Class); It && !Director; ++It) {
+    Director = *It;
+  }
+  FJudge Judge;
+  Resolve(World, Spec, Director, Judge);
+  bool bTimer = false;
+  for (const UEdGraph *Graph : Blueprint.UbergraphPages) {
+    for (const UEdGraphNode *Node : Graph ? Graph->Nodes : TArray<UEdGraphNode *>()) {
+      const UK2Node_CallFunction *Call = Cast<UK2Node_CallFunction>(Node);
+      bTimer = bTimer || (Call && Call->GetFunctionName() == TEXT("K2_SetTimerDelegate"));
+    }
+  }
+  Judge(TEXT("wiring"), bTimer && Class->FindFunctionByName(TEXT("DirectorStep")) && Class->FindFunctionByName(TEXT("SliceTick")),
+        TEXT("DirectorStep, the SliceTick event or the timer that runs it is missing"));
+  TArray<FMove> Play;
+  FString Level;
+  const TSharedPtr<FJsonObject> LevelRow = LevelProof(World, Spec, Payload, Play, Level);
+  Judge(TEXT("level"), Level != TEXT("fail"), FString::Printf(TEXT("the level: %s"), *GetJsonStringField(LevelRow, TEXT("message"))));
+
+  int32 Runs = 0, Touches = 0;
+  if (Director) {
+    UPackage *Package = World.PersistentLevel ? World.PersistentLevel->GetOutermost() : nullptr;
+    const bool bWasDirty = Package && Package->IsDirty();
+    const FState Before = ReadState(Spec, *Director);
+    const FSnapshot Snapshot = Snap(Spec);
+    // One order of touches from the start: the director held to the model after each.
+    auto Run = [&](const FString &Label, const TArray<FVector> &Points, TFunctionRef<void(int32, const FState &)> After) {
+      Restore(Snapshot);
+      WriteState(Spec, Initial(Spec), *Director);
+      FState Model = Initial(Spec);
+      ++Runs;
+      for (int32 I = 0; I < Points.Num(); ++I) {
+        const bool bDriven = Drive(*Director, Points[I]);
+        Step(Spec, TouchAt(Spec, Points[I]), Model);
+        FString Why;
+        ++Touches;
+        const bool bSame = bDriven && Same(Spec, Model, ReadState(Spec, *Director), Why);
+        Judge(TEXT("conformance"), bSame, FString::Printf(TEXT("%s, touch %d: %s"), *Label, I + 1, bDriven ? *Why : TEXT("DirectorStep did not run")));
+        After(I, Model);
+        if (!bSame) {
+          return;
+        }
+      }
+    };
+    if (Level != TEXT("inconclusive")) {
+      TArray<FVector> Points;
+      for (const FMove &Move : Play) {
+        Points.Add(Move.At);
+      }
+      // The level proves every goal and treasure reached on the way: the play ends by touching each.
+      for (const TArray<FEntity> *Ends : {&Spec.Treasures, &Spec.Goals}) {
+        for (const FEntity &E : *Ends) {
+          Points.Add(CentreOf(E.Actor));
+        }
+      }
+      bool bWon = false;
+      Run(TEXT("the level's play"), Points, [&](int32 I, const FState &Model) {
+        const FMove *Move = Play.IsValidIndex(I) ? &Play[I] : nullptr;
+        const int32 Key = Move && Move->Do == TEXT("take") ? Named(Spec.Keys, Move->Actor) : INDEX_NONE;
+        const int32 Lock = Move && Move->Do == TEXT("open") ? Named(Spec.Locks, Move->Actor) : INDEX_NONE;
+        if (Key != INDEX_NONE || Lock != INDEX_NONE) {
+          Judge(TEXT("reach"), Key != INDEX_NONE ? Model.Taken[Key] : Model.Opened[Lock],
+                FString::Printf(TEXT("%s is out of reach (%.0f cm) from where the player stands to %s it"), *Move->Actor, Spec.Reach, *Move->Do));
+        }
+        bWon = Model.bWon;
+      });
+      Judge(TEXT("wins"), Level != TEXT("pass") || bWon, TEXT("the level's play reaches every goal but the director does not win"));
+    }
+    for (int32 I = 0; I < Spec.Locks.Num(); ++I) {
+      Run(FString::Printf(TEXT("%s before its key"), *Spec.Locks[I].Name), {CentreOf(Spec.Locks[I].Actor)}, [](int32, const FState &) {});
+    }
+    TArray<FVector> All;
+    for (const TArray<FEntity> *Entities : {&Spec.Keys, &Spec.Treasures, &Spec.Locks, &Spec.Goals}) {
+      for (const FEntity &E : *Entities) {
+        All.Add(CentreOf(E.Actor));
+      }
+    }
+    FRandomStream Random(20261123);
+    for (int32 R = 0; R < 12; ++R) {
+      for (int32 I = All.Num() - 1; I > 0; --I) {
+        All.Swap(I, Random.RandRange(0, I));
+      }
+      Run(FString::Printf(TEXT("random order %d"), R + 1), All, [](int32, const FState &) {});
+    }
+    Restore(Snapshot);
+    WriteState(Spec, Before, *Director);
+    bool bBack = true;
+    for (int32 I = 0; I < Snapshot.Actors.Num(); ++I) {
+      bBack = bBack && Snapshot.Actors[I]->IsHidden() == Snapshot.Hidden[I] && Snapshot.Actors[I]->GetActorEnableCollision() == Snapshot.Colliding[I];
+    }
+    FString Why;
+    Judge(TEXT("restored"), bBack && Same(Spec, Before, ReadState(Spec, *Director), Why), Why.IsEmpty() ? TEXT("an actor was left hidden or without collision") : Why);
+    if (Package) {
+      Package->SetDirtyFlag(bWasDirty);
+    }
+  }
+  const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
+  const FString Verdict = Judge.Failed() > 0 ? TEXT("fail") : (!Director || Level == TEXT("inconclusive")) ? TEXT("inconclusive") : TEXT("pass");
+  Out->SetStringField(TEXT("verdict"), Verdict);
+  Out->SetStringField(TEXT("director"), Director ? Director->GetActorLabel() : FString());
+  Out->SetNumberField(TEXT("keys"), Spec.Keys.Num());
+  Out->SetNumberField(TEXT("doors"), Spec.Locks.Num());
+  Out->SetNumberField(TEXT("goals"), Spec.Goals.Num());
+  Out->SetNumberField(TEXT("treasures"), Spec.Treasures.Num());
+  Out->SetNumberField(TEXT("runs"), Runs);
+  Out->SetNumberField(TEXT("touches"), Touches);
+  Judge.WriteInto(Out, {TEXT("slots"), TEXT("wiring"), TEXT("level"), TEXT("reach"), TEXT("wins"), TEXT("conformance"), TEXT("restored")});
+  Out->SetObjectField(TEXT("level"), LevelRow);
+  return Out;
+}
+} // namespace McpSlice

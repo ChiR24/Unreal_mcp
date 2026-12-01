@@ -1,0 +1,98 @@
+// Copyright (c) 2025 EngineWire Contributors
+// The Blueprint graphs of the squad, as recipes for McpBlueprintBehaviour::Author (plain engine nodes):
+// - the soldier: on BeginPlay its AI controller runs the tree, and the Blackboard gets TacticsThreat when one is set;
+// - the threat context (ProvideSingleActor): the querier's Blackboard TacticsThreat, else the first player's pawn;
+// - the claims context (ProvideLocationsSet): every other soldier's TacticsCover that is set, gathered in a local.
+#include "Domains/AI/Tactics/McpTactics.h"
+#include "Domains/BlueprintGraph/Behaviour/McpBPRecipeWriter.h"
+
+#include "BehaviorTree/BehaviorTree.h"
+
+namespace McpTactics {
+namespace {
+const TCHAR *const Helpers = TEXT("/Script/AIModule.AIBlueprintHelperLibrary");
+const TCHAR *const BoardClass = TEXT("/Script/AIModule.BlackboardComponent");
+
+TSharedPtr<FJsonObject> Shell(const TCHAR *Description, const TCHAR *RecipeTag) {
+  const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
+  Out->SetStringField(TEXT("description"), Description);
+  Out->SetStringField(TEXT("tag"), RecipeTag);
+  return Out;
+}
+// An override of the parent's function: no signature of its own, so the parent's.
+TSharedPtr<FJsonValue> Override(const FString &Id, const FString &Name, const McpRecipeSteps::FSteps &Steps, TArray<TSharedPtr<FJsonValue>> Locals = {}) {
+  const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
+  Out->SetStringField(TEXT("id"), Id);
+  Out->SetStringField(TEXT("functionName"), Name);
+  if (Locals.Num() > 0) {
+    Out->SetArrayField(TEXT("localVariables"), Locals);
+  }
+  Out->SetArrayField(TEXT("operations"), Steps.Out);
+  return MakeShared<FJsonValueObject>(Out);
+}
+FString IsValid(McpRecipeSteps::FWriter &W, const FString &Object) { return W.Pure(TEXT("IsValid"), McpRecipeSteps::SystemLib, {{TEXT("Object"), Object}}); }
+} // namespace
+
+TSharedPtr<FJsonObject> SoldierRecipe(const UBehaviorTree &Tree) {
+  using namespace McpRecipeSteps;
+  const TSharedPtr<FJsonObject> Out = Shell(TEXT("Squad tactics: run the cover tree and tell it the threat."), Tag);
+  Out->SetArrayField(TEXT("variables"), {Variable(ThreatKey, TEXT("Object:/Script/Engine.Actor"), FString(), true, TEXT("Tactics"))});
+  const TSharedPtr<FJsonObject> Hook = MakeShared<FJsonObject>();
+  Hook->SetStringField(TEXT("id"), TEXT("stBegin"));
+  Hook->SetStringField(TEXT("event"), TEXT("BeginPlay"));
+  Out->SetArrayField(TEXT("hooks"), {MakeShared<FJsonValueObject>(Hook)});
+  FWriter W(TEXT("st"), TEXT("$stBegin.then"));
+  const FString Controller = W.Pure(TEXT("GetAIController"), Helpers, {{TEXT("ControlledActor"), W.Self()}});
+  W.If(IsValid(W, Controller));
+  W.Call(TEXT("RunBehaviorTree"), TEXT("/Script/AIModule.AIController"), {{TEXT("self"), Controller}, {TEXT("BTAsset"), Tree.GetPathName()}});
+  const FString Blackboard = W.Pure(TEXT("GetBlackboard"), Helpers, {{TEXT("Target"), W.Self()}});
+  const FString Threat = W.Get(ThreatKey);
+  W.If(W.Op(TEXT("BooleanAND"), IsValid(W, Blackboard), IsValid(W, Threat)));
+  W.Call(TEXT("SetValueAsObject"), BoardClass, {{TEXT("self"), Blackboard}, {TEXT("KeyName"), ThreatKey}, {TEXT("ObjectValue"), Threat}});
+  Out->SetArrayField(TEXT("eventGraph"), W.S.Out);
+  return Out;
+}
+
+TSharedPtr<FJsonObject> ThreatRecipe() {
+  using namespace McpRecipeSteps;
+  const TSharedPtr<FJsonObject> Out = Shell(TEXT("Squad tactics: the threat the querier's Blackboard names, else the player."), TEXT("SquadTacticsThreat"));
+  FWriter W(TEXT("tq"), TEXT("$tqf.then"));
+  const FString Blackboard = W.Pure(TEXT("GetBlackboard"), Helpers, {{TEXT("Target"), TEXT("$tqf.QuerierActor")}});
+  const FString NoBoard = W.If(IsValid(W, Blackboard));
+  const FString Object = W.Pure(TEXT("GetValueAsObject"), BoardClass, {{TEXT("self"), Blackboard}, {TEXT("KeyName"), ThreatKey}});
+  const FString Cast = W.Id();
+  const TSharedPtr<FJsonObject> Step = W.S.Node(Cast, TEXT("Cast"));
+  Step->SetStringField(TEXT("targetClass"), TEXT("/Script/Engine.Actor"));
+  Step->SetBoolField(TEXT("pure"), true);
+  W.S.Link(Object, FWriter::PinOf(Cast, TEXT("Object")));
+  const FString Actor = FWriter::PinOf(Cast, TEXT("AsActor"));
+  const FString NoThreat = W.If(IsValid(W, Actor));
+  W.Join(TEXT("tqf_return"));
+  W.S.Link(Actor, TEXT("$tqf_return.ResultingActor"));
+  const FString Player = W.Pure(TEXT("GetPlayerPawn"), StaticsLib, {{TEXT("PlayerIndex"), TEXT("0")}});
+  W.S.Node(TEXT("tqElse"), TEXT("FunctionResult"));
+  W.S.Link(NoBoard, TEXT("$tqElse.execute"));
+  W.S.Link(NoThreat, TEXT("$tqElse.execute"));
+  W.S.Link(Player, TEXT("$tqElse.ResultingActor"));
+  Out->SetArrayField(TEXT("functions"), {Override(TEXT("tqf"), TEXT("ProvideSingleActor"), W.S)});
+  return Out;
+}
+
+TSharedPtr<FJsonObject> ClaimsRecipe(const UClass &Soldier) {
+  using namespace McpRecipeSteps;
+  const TSharedPtr<FJsonObject> Out = Shell(TEXT("Squad tactics: every other soldier's claimed cover."), TEXT("SquadTacticsClaims"));
+  FWriter W(TEXT("cl"), TEXT("$clf.then"));
+  const FString All = W.Call(TEXT("GetAllActorsOfClass"), StaticsLib, {{TEXT("ActorClass"), Soldier.GetPathName()}});
+  W.ForEach(FWriter::PinOf(All, TEXT("OutActors")), [&](const FString &Other) {
+    const FString Blackboard = W.Pure(TEXT("GetBlackboard"), Helpers, {{TEXT("Target"), Other}});
+    W.If(W.Op(TEXT("BooleanAND"), W.Op(TEXT("NotEqual_ObjectObject"), Other, TEXT("$clf.QuerierActor")), IsValid(W, Blackboard)));
+    W.If(W.Pure(TEXT("IsVectorValueSet"), BoardClass, {{TEXT("self"), Blackboard}, {TEXT("KeyName"), CoverKey}}));
+    W.Call(TEXT("Array_Add"), ArrayLib, {{TEXT("TargetArray"), W.Get(TEXT("Found"))},
+                                         {TEXT("NewItem"), W.Pure(TEXT("GetValueAsVector"), BoardClass, {{TEXT("self"), Blackboard}, {TEXT("KeyName"), CoverKey}})}});
+  });
+  W.Join(TEXT("clf_return"));
+  W.S.Link(W.Get(TEXT("Found")), TEXT("$clf_return.ResultingLocationSet"));
+  Out->SetArrayField(TEXT("functions"), {Override(TEXT("clf"), TEXT("ProvideLocationsSet"), W.S, {Pin(TEXT("Found"), TEXT("Array:Vector"))})});
+  return Out;
+}
+} // namespace McpTactics

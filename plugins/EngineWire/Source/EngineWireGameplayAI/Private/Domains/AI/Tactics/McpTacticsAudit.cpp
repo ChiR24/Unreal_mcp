@@ -1,0 +1,183 @@
+// Copyright (c) 2025 EngineWire Contributors
+// audit_squad_tactics: the compiled squad judged as it stands, on a scenario (where the squad stands, the threat).
+// Rules: wiring (the query, tree, Blackboard, contexts and the soldier's BeginPlay are the ones the compile writes and
+// point at each other); navigation (a nav mesh under every soldier); grid (the generated points sit on the grid around
+// the soldier); conformance (each soldier in turn, its squadmates' claims on their Blackboards, runs the compiled query
+// in the engine: every item that passes and its score, and the one item a single-result run picks, as the model
+// computes them over the same points); cover (each pick hidden from the threat's eye at crouch height); spacing (picks
+// apart by the spacing); reach (a full nav path to each pick); capacity (the squad's best assignment, found exactly,
+// covers every soldier, and the squad's own choices cover as many); gap (the squad's total path within maxGap of the
+// best); restored (probes and threat gone, the level's dirty flag as it was).
+#include "Domains/AI/Tactics/McpTacticsWorld.h"
+#include "Domains/BlueprintGraph/Behaviour/McpBPBehaviour.h"
+#include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
+#include "Foundation/BridgeHelpers/Responses/McpRuleJudge.h"
+
+#include "BehaviorTree/BehaviorTree.h"
+#include "BehaviorTree/BlackboardData.h"
+#include "Engine/Blueprint.h"
+#include "Engine/Level.h"
+#include "Engine/World.h"
+#include "EnvironmentQuery/EnvQuery.h"
+#include "GameFramework/Pawn.h"
+#include "NavigationSystem.h"
+
+namespace McpTactics {
+namespace {
+TSharedPtr<FJsonValue> Vec(const FVector &V) {
+  return MakeShared<FJsonValueArray>(TArray<TSharedPtr<FJsonValue>>{MakeShared<FJsonValueNumber>(V.X), MakeShared<FJsonValueNumber>(V.Y), MakeShared<FJsonValueNumber>(V.Z)});
+}
+int32 IndexAt(const TArray<FVector> &Points, const FVector &At) {
+  return Points.IndexOfByPredicate([&](const FVector &P) { return FVector::Dist(P, At) < 1.0; });
+}
+bool Near(float A, float B) { return FMath::Abs(A - B) <= 1e-3f * FMath::Max(1.f, FMath::Abs(A)); }
+
+void JudgeWiring(const UBlueprint &Soldier, const FAssets &A, const UClass *Threat, const UClass *Claims, FMcpRuleJudge &Judge) {
+  Judge(TEXT("wiring"), Threat && Threat == A.Threat->GeneratedClass, TEXT("the query's threat context is not the squad's threat context"));
+  Judge(TEXT("wiring"), Claims && Claims == A.Claims->GeneratedClass, TEXT("the query's claims context is not the squad's claims context"));
+  for (const TPair<const UBlueprint *, const TCHAR *> &Each : {TPair<const UBlueprint *, const TCHAR *>(A.Threat, TEXT("ProvideSingleActor")),
+                                                               TPair<const UBlueprint *, const TCHAR *>(A.Claims, TEXT("ProvideLocationsSet"))}) {
+    const UFunction *Fn = Each.Key->GeneratedClass ? Each.Key->GeneratedClass->FindFunctionByName(Each.Value) : nullptr;
+    Judge(TEXT("wiring"), Fn && Fn->GetOuter() == Each.Key->GeneratedClass, FString::Printf(TEXT("%s does not implement %s"), *Each.Key->GetName(), Each.Value));
+  }
+  Judge(TEXT("wiring"), A.Tree->BlackboardAsset == A.Blackboard, TEXT("the tree does not use the squad's Blackboard"));
+  for (const TCHAR *Key : {CoverKey, ThreatKey}) {
+    Judge(TEXT("wiring"), A.Blackboard->GetKeyID(Key) != FBlackboard::InvalidKey, FString::Printf(TEXT("the Blackboard has no %s"), Key));
+  }
+  Judge(TEXT("wiring"), McpBlueprintBehaviour::FindOwned(&Soldier, Tag).Num() > 0, TEXT("the soldier's BeginPlay does not run the tree"));
+}
+} // namespace
+
+TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Soldier, const TSharedPtr<FJsonObject> &Payload, FString &OutWhy, FString &OutCode) {
+  FAssets A;
+  UClass *Class = Soldier.GeneratedClass;
+  if (!Class || !Assets(Soldier, false, A, OutWhy, OutCode)) {
+    OutWhy = Class ? OutWhy : TEXT("The soldier Blueprint has no compiled class");
+    return nullptr;
+  }
+  const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
+  FMcpRuleJudge Judge;
+  FSpec Spec;
+  UClass *ThreatContext = nullptr, *ClaimsContext = nullptr;
+  FString Why;
+  const bool bQuery = ReadQuery(*A.Query, Spec, ThreatContext, ClaimsContext, Why);
+  Judge(TEXT("wiring"), bQuery, Why);
+  Judge(TEXT("wiring"), ReadTree(*A.Tree, *A.Query, Spec, Why), Why);
+  JudgeWiring(Soldier, A, ThreatContext, ClaimsContext, Judge);
+  UNavigationSystemV1 *Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(&World);
+  Judge(TEXT("navigation"), Nav && Nav->GetDefaultNavDataInstance(FNavigationSystem::DontCreate), TEXT("the level has no nav mesh: add a NavMeshBoundsVolume over the squad's ground"));
+  UPackage *Package = World.PersistentLevel ? World.PersistentLevel->GetOutermost() : nullptr;
+  const bool bWasDirty = Package && Package->IsDirty();
+  FScene Scene(World, *A.Query, Spec);
+  if (bQuery && !Stage(Scene, *Class, *A.Blackboard, Payload, OutWhy, OutCode)) {
+    Unstage(Scene);
+    return nullptr;
+  }
+  TArray<TSharedPtr<FJsonValue>> Rows;
+  TArray<FVector> Picks, Pool;
+  TArray<int32> Who;
+  TArray<TArray<int32>> Options; // per soldier, its covered points in reach (claims aside), as Pool indices
+  int32 Items = 0, Peeks = 0;
+  for (int32 M = 0; bQuery && M < Scene.Members.Num(); ++M) {
+    TArray<FVector> Grid;
+    for (const FFound &F : Run(Scene, M, EMode::All, true)) {
+      Grid.Add(F.At);
+    }
+    Items += Grid.Num();
+    Judge(TEXT("navigation"), Grid.Num() > 0, FString::Printf(TEXT("soldier %d stands off the nav mesh: its grid has no points"), M));
+    const FVector Q = Scene.Members[M]->GetActorLocation();
+    for (const FVector &P : Grid) {
+      const FVector2D Steps = FVector2D(Q - P) / Spec.Space;
+      const bool bOn = FMath::Abs(Steps.X - FMath::RoundToDouble(Steps.X)) * Spec.Space < 1 && FMath::Abs(Steps.Y - FMath::RoundToDouble(Steps.Y)) * Spec.Space < 1 &&
+                       FMath::Abs(Q.X - P.X) <= Spec.GridHalf + 1 && FMath::Abs(Q.Y - P.Y) <= Spec.GridHalf + 1;
+      Judge(TEXT("grid"), bOn, FString::Printf(TEXT("soldier %d: %s is off its grid"), M, *P.ToString()));
+    }
+    const TArray<FRaw> Raw = Raws(Scene, M, Grid, Picks);
+    const TArray<FScored> Model = Evaluate(Spec, Raw, EMode::All);
+    const TArray<FFound> Engine = Run(Scene, M, EMode::All, false);
+    bool bSame = Model.Num() == Engine.Num();
+    for (int32 I = 0; bSame && I < Engine.Num(); ++I) {
+      const int32 At = IndexAt(Grid, Engine[I].At);
+      const FScored *Mine = Model.FindByPredicate([At](const FScored &S) { return S.Index == At; });
+      bSame = Mine && Near(Mine->Score, Engine[I].Score);
+    }
+    Judge(TEXT("conformance"), bSame, FString::Printf(TEXT("soldier %d: the engine passes %d points, the model %d, or their scores differ"), M, Engine.Num(), Model.Num()));
+    const TArray<FScored> Best = Evaluate(Spec, Raw, EMode::Single);
+    const TArray<FFound> Pick = Run(Scene, M, EMode::Single, false);
+    const int32 PickAt = Pick.Num() == 1 ? IndexAt(Grid, Pick[0].At) : INDEX_NONE;
+    const bool bPickSame = Best.Num() == Pick.Num() && (Pick.Num() == 0 || (PickAt != INDEX_NONE && Passes(Spec, Raw[PickAt], true) && Near(Best[0].Score, Pick[0].Score)));
+    Judge(TEXT("conformance"), bPickSame,
+          FString::Printf(TEXT("soldier %d: the engine picks %s (score %g, grid index %d, passes %d), the model's best scores %g at %s"), M,
+                          Pick.Num() ? *Pick[0].At.ToString() : TEXT("nothing"), Pick.Num() ? Pick[0].Score : 0.f, PickAt,
+                          PickAt != INDEX_NONE && Passes(Spec, Raw[PickAt], true), Best.Num() ? Best[0].Score : 0.f, Best.Num() ? *Raw[Best[0].Index].At.ToString() : TEXT("-")));
+    for (int32 I = 0; I < Raw.Num(); ++I) {
+      if (Passes(Spec, Raw[I], false)) {
+        const int32 P = IndexAt(Pool, Raw[I].At);
+        Options.SetNum(M + 1);
+        Options[M].Add(P != INDEX_NONE ? P : Pool.Add(Raw[I].At));
+      }
+    }
+    Options.SetNum(M + 1);
+    const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
+    Row->SetNumberField(TEXT("soldier"), M);
+    Row->SetNumberField(TEXT("points"), Grid.Num());
+    Row->SetNumberField(TEXT("passing"), Engine.Num());
+    if (PickAt != INDEX_NONE) {
+      Claim(Scene, M, &Grid[PickAt]);
+      Picks.Add(Grid[PickAt]);
+      Who.Add(M);
+      Peeks += Raw[PickAt].bPeek ? 1 : 0;
+      Judge(TEXT("cover"), Raw[PickAt].bCovered, FString::Printf(TEXT("soldier %d's pick is seen from the threat at crouch height"), M));
+      Row->SetField(TEXT("cover"), Vec(Grid[PickAt]));
+      Row->SetBoolField(TEXT("peek"), Raw[PickAt].bPeek);
+    }
+    Rows.Add(MakeShared<FJsonValueObject>(Row));
+  }
+  // The squad's own choices against its best.
+  double Taken = 0;
+  for (int32 I = 0; I < Picks.Num(); ++I) {
+    for (int32 J = I + 1; J < Picks.Num(); ++J) {
+      Judge(TEXT("spacing"), FVector::Dist(Picks[I], Picks[J]) >= Spec.Spacing - 1, FString::Printf(TEXT("soldiers %d and %d take cover %.0f apart"), Who[I], Who[J], FVector::Dist(Picks[I], Picks[J])));
+    }
+    const double Length = PathLength(Scene, Who[I], Picks[I]);
+    Judge(TEXT("reach"), Length >= 0, FString::Printf(TEXT("soldier %d has no full path to its cover"), Who[I]));
+    Taken += FMath::Max(0.0, Length);
+  }
+  FSquad Squad;
+  Squad.Points = Pool;
+  Squad.Spacing = Spec.Spacing;
+  for (int32 M = 0; M < Scene.Members.Num(); ++M) {
+    TArray<double> &Row = Squad.Cost.Add_GetRef(TArray<double>());
+    Row.Init(-1.0, Pool.Num());
+    for (const int32 P : Options.IsValidIndex(M) ? Options[M] : TArray<int32>()) {
+      Row[P] = PathLength(Scene, M, Pool[P]);
+    }
+  }
+  const FAssignment Optimum = Assign(Squad, 2000000);
+  if (bQuery && Scene.Members.Num() > 0) {
+    Judge(TEXT("capacity"), Optimum.Covered == Scene.Members.Num(), FString::Printf(TEXT("only %d of %d soldiers can take cover here at once"), Optimum.Covered, Scene.Members.Num()));
+    Judge(TEXT("capacity"), Picks.Num() >= Optimum.Covered, FString::Printf(TEXT("the squad's own choices cover %d soldiers where %d can be"), Picks.Num(), Optimum.Covered));
+  }
+  const double MaxGap = GetJsonNumberField(Payload, TEXT("maxGap"), 1.5);
+  const double Gap = Optimum.Total > 0 ? Taken / Optimum.Total : 1.0;
+  if (Picks.Num() == Optimum.Covered && Optimum.Covered > 0) {
+    Judge(TEXT("gap"), Gap <= MaxGap + 1e-9, FString::Printf(TEXT("the squad moves %.0f cm to cover where %.0f would do (%.2fx, more than %.2fx)"), Taken, Optimum.Total, Gap, MaxGap));
+  }
+  Judge(TEXT("restored"), Unstage(Scene), TEXT("a probe or the threat was left in the level"));
+  if (Package) {
+    Package->SetDirtyFlag(bWasDirty);
+  }
+  Out->SetStringField(TEXT("verdict"), Judge.Failed() > 0 ? TEXT("fail") : Picks.Num() == 0 ? TEXT("inconclusive") : TEXT("pass"));
+  Out->SetArrayField(TEXT("soldiers"), Rows);
+  Out->SetNumberField(TEXT("points"), Items);
+  Out->SetNumberField(TEXT("covered"), Picks.Num());
+  Out->SetNumberField(TEXT("peeking"), Peeks);
+  Out->SetNumberField(TEXT("pathTotal"), Taken);
+  Out->SetNumberField(TEXT("bestPathTotal"), Optimum.Total);
+  Out->SetNumberField(TEXT("gap"), Gap);
+  Out->SetBoolField(TEXT("bestProved"), Optimum.bProved);
+  Judge.WriteInto(Out, {TEXT("wiring"), TEXT("navigation"), TEXT("grid"), TEXT("conformance"), TEXT("cover"), TEXT("spacing"), TEXT("reach"), TEXT("capacity"),
+                        TEXT("gap"), TEXT("restored")});
+  return Out;
+}
+} // namespace McpTactics

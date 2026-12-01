@@ -112,16 +112,15 @@ transport refuses to bind non-loopback without it. See [`security-and-receipts.m
 
 ### Which engine you can actually run this against
 
-The plugin's build scope spans nine UE minors, but that scope is a build
-target, not a test result. Of the nine, **one** has a passing live record
-(5.7.4) and that record is stale against the current tree; one (5.8 Preview 1)
-does **not** compile today; and the remaining seven could not be tried on the
-recording host, so their compatibility is unknown rather than broken.
+The plugin targets every UE minor from 5.0 to 5.8. A build and automation-test
+matrix across those minors (Linux editor builds, one run each) was recorded at
+commit `d4c6e0453` and has not been re-run on the current tree, so it shows
+what that commit did, not what this one does. Windows, macOS and packaged games
+were not covered by those runs.
 
-Read the per-minor table in
-[`performance-and-evidence.md`](performance-and-evidence.md#the-nine-advertised-minors)
-before you pick an engine. Do not infer support for a minor from the badge
-range.
+Read the per-engine table and its limits in
+[`performance-and-evidence.md`](performance-and-evidence.md#engine-support-and-certification)
+before you pick an engine.
 
 ## Protocol version negotiation
 
@@ -162,7 +161,8 @@ error as `typedError`, and `maxBytes` counts the result rows.
 
 | Call | Returns |
 | --- | --- |
-| `describe {}` | the domain list |
+| `describe {}` | the 12 intent families, then the domain list |
+| `describe { intent }` | the capabilities of that intent family, with a count per domain |
 | `describe { domain }` | that domain's families |
 | `describe { domain?, family }` | the capabilities in the family |
 | `describe { capability }` | one exact contract |
@@ -180,9 +180,59 @@ that action's exact contract: `inputSchema` lists only the parameters the action
 declares, never the parent tool's union. Only the `{ tool }` summary is still a
 legacy view, which is why it also carries `browse`.
 
+### Intent families: 12 verbs first
+
+Every capability carries one of 12 intent families as `intent`: `world.query`,
+`world.compile`, `asset.compile`, `rig.compile`, `sim.compile`,
+`render.compile`, `audio.compile`, `logic.compile`, `verify.prove`,
+`patch.apply`, `job.poll` and `session.commit`
+(`Private/MCP/Gateway/Search/McpSearchIntentFamilies.cpp`). They are derived
+from what each record does by `src/tools/catalog/capabilities/records/intents.ts`
+(a read that audits, verifies or proves is `verify.prove` under any parent
+tool), so a caller can choose among 12 verbs before choosing among the actions.
+
+- `search` takes `intent` as a filter, and the first page of an unfiltered query
+  carries `intents`: each family its ranking reached, in the order of its best
+  row, with `count`, `best`, `bestRank` and the `nextCall` that runs the same
+  query inside that family.
+- `describe {}` lists the 12 with what each covers and how many capabilities it
+  holds; `describe { intent }` lists that family's capabilities.
+
+### Ranking reads words and meaning
+
+Search ranks by the words a request shares with each record (BM25 and the match
+rules) and by what it means: every record is encoded once by a small sentence
+encoder shipped with the plugin (bge-small-en-v1.5, int8,
+`plugins/EngineWire/Resources/Search/`), the request is encoded at search time,
+and their cosine and rank are features of the same learned reranker
+(`Private/MCP/Gateway/Search/McpSearchRerank.cpp`). The records are encoded on
+a background thread when the MCP server starts (a minute or two on first start) and
+cached under `Saved/EngineWire/Search`, keyed by the encoder and each record's
+text; until they are ready, search ranks by words alone. Each search reply says which
+in `ranking` (`hybrid` or `lexical`, with `rankingDetail` when the encoder is
+still warming or failed to load).
+A request of five words or more is then read once more: a small cross-encoder
+(ms-marco-MiniLM-L-6-v2 tuned for this catalogue, int8, in the same folder)
+reads the request beside each of the hybrid ranking's first ten records and its
+score is fused with theirs, which tells apart records that share the request's
+words but not what it asks for.
+
+### Planners: the engine behind a step
+
+Some capabilities are engines that plan a whole job and then apply it through
+the effect of lower-level steps: `compile_interior` solves a room's layout and
+spawns and moves every piece, `arrange_by_relations` moves actors until stated
+relations hold. Each declares the steps it composes (`composes` in describe,
+from `src/tools/catalog/capabilities/records/composes.ts`). A request phrased as
+the step a caller would take by hand ("set actor transform") gets that step's
+row with `planners`: every engine that composes it, each with what it does
+(only past twelve would the rest be ids under `morePlanners`). An engine already listed above
+the row is left out. `describe` of a step lists all its planners. When the
+request is the whole job, describe and execute the planner instead.
+
 ### A clear first hit can skip describe
 
-When search's first row is clear (the runner-up scores at most 90% of it) and
+When search's first row is clear (the runner-up scores at most 30% of it) and
 needs no consent, it also carries `signature` and `executeCall`. `signature`
 holds the `required` parameters' types (or values), an `oneOf` group, a
 family's `selector` (`name`, `values`, `default`) and one `example`;
@@ -293,10 +343,23 @@ placement checks; `control_actor audit_placement` sweeps the whole level.
 against the editor itself: relations (`Lamp on Table`, `A inside B`,
 `A nextTo B`, `A against B` (its back to B), `A facing B`, `A near B within 50`), comparisons
 (`Cube.location.z in 0..10`, `Lamp.LightComponent.Intensity > 1000`),
-predicates (`A exists`, `A hidden`, `A visible`, `/Game/BP_Door compiles`) and
-`noWarnings`, combined with `not`, `and`, `or` and parentheses. The receipt's
-`expectations[]` gives each one's verdict (`ok`, `failed`, or `unknown` when it
-cannot be observed yet), what was found, and for a failure the call that fixes
+predicates (`A exists`, `A hidden`, `A visible`, `/Game/BP_Door compiles`),
+`logged "text"` (lines holding the text logged during the call, or since Play
+began in the running game; `logged "Ready" == 1` compares the count) and
+`noWarnings`, combined with `not`, `and`, `or` and parentheses. `inPlay A` is
+about the running game alone: the editor leaves it `deferred`, and the Play
+test the call keeps judges it at every sample (`inPlay logged "Door opened"`).
+A comparison's sides and a range's ends are terms: `+ - * /` (spaces round `-`
+and `/`, which names may hold) over numbers, reads, `abs floor ceil round min
+max`, and in a Play test the clock `t`, the game seconds since Play began
+(`Guard.Timer in t - 0.6 .. t + 0.1`, `Rifle.Ammo == Rifle.Magazine - 1`). A
+Play test judges windows over its time: `at 1.2: A` at the first sample from
+1.2 s, `during 1..2: A` at every sample in it, `eventually 1..2: A` at some
+sample in it; outside a test they are `deferred`. In the running game a read or
+`visible`/`hidden` may name a widget the game shows, by its User Widget class
+(`WBP_Hud.Title.Font.Size == 24`, `WBP_Menu.Play visible`).
+The receipt's `expectations[]` gives each one's verdict (`ok`, `failed`,
+`deferred`, or `unknown` when it cannot be observed yet), what was found, and for a failure the call that fixes
 it; a failure also adds a warning. An expectation never fails the call it
 judges: the change was made, and answering failure would make a retry repeat
 it.
@@ -347,6 +410,17 @@ too large for one message is still paged, and each page is trimmed alike. Both
 are part of the idempotency fingerprint. An element index (`actors[2]`) is
 refused with `INVALID_OPTIONS`.
 
+### Long lists come in pages by default
+
+A call that sets no `maxReplyChars` gets a result whose size is one top-level
+list in pages of about 5,000 characters, the p99 of successful execute replies
+measured over the plugin's live suites, so 99 replies in 100 go out whole and a
+small model's context still holds the rest. The reply's `page` block (`field`,
+`offset`, `returned`, `total`, and `cursor` with `nextCall` while rows remain)
+reads on; `options.maxReplyChars` up to 100000 takes larger pages. A result that
+cannot be paged (no such list, an image) is sent whole up to the 100k safety
+limit.
+
 ### A ceiling on one reply: `maxReplyChars`
 
 `options.maxReplyChars` (1000 to 100000) keeps a reply under that many
@@ -370,9 +444,26 @@ field matches what was sent, or `verified: false` with `mismatches` (each
 `field`, what was `sent`, what was read back). Numbers match within a small
 tolerance, a list of numbers matches an object of `X`/`Y`/`Z`, `R`/`G`/`B` or
 `Pitch`/`Yaw`/`Roll`, and a string matches another spelling of the same value
-(an enum's scope, an object path's repeated name, a `Class'...'` wrapper). A
-field that cannot be compared gives no verdict. `options.verify: false` skips
+(an enum's scope, an object path's repeated name, a `Class'...'` wrapper).
+Strings compare with their case, except an object path or a scoped enum value,
+which the engine matches in any case; a bare identifier that differs only in
+case (a name or enum value matches, a string property does not) gives no
+verdict. A field that cannot be compared gives no verdict. `options.verify: false` skips
 it.
+
+### What each write changed: `before` and `unchanged`
+
+`inspect` `set_property` and the component property writes on one actor
+(`inspect` `set_component_property`, `control_actor` `edit_component`
+`set_properties`, whose rows are under `properties`) answer each write as a
+diff. Beside the `value` read back, a write that changed the value carries
+`before`, the value it replaced, and a write of the value the target already
+held carries `unchanged: true` instead. With `properties` (several writes on
+one target) every row of `properties` is such a diff, `{propertyName, applied,
+value, before | unchanged}`, and with `objectPaths` every row of `targets` is,
+so one call both makes several writes and says which of them did anything,
+with no read before it. A value that cannot be compared (an instanced object,
+which reads back under a new name each time) has neither.
 
 ### Many calls in one: `run_script`
 
@@ -429,7 +520,7 @@ wrapper flattened (top-level keys win) and the control fields `action`,
 | `UNKNOWN_CAPABILITY`, `UNKNOWN_TOOL`, `UNKNOWN_ACTION` | selector lookup |
 | `UNDECLARED_PARAMETER`, `MISSING_REQUIRED_PARAMETER`, `INVALID_PARAMETER_VALUE` | schema validation |
 | `NOT_CONNECTED` | the editor is unreachable |
-| `UNREAL_EXECUTION_ERROR` (or the handler's own code), `OUTPUT_SCHEMA_VIOLATION`, `RESULT_TOO_LARGE` | dispatch and output validation; a result over 100k chars whose size is one top-level list comes in pages instead, each reply's `page.nextCall` reading the next |
+| `UNREAL_EXECUTION_ERROR` (or the handler's own code), `OUTPUT_SCHEMA_VIOLATION`, `RESULT_TOO_LARGE` | dispatch and output validation; a result over 100k chars whose size is one top-level list comes in pages instead (over about 5,000 when the call sets no `maxReplyChars`), each reply's `page.nextCall` reading the next |
 | `PAGE_CURSOR_EXPIRED`, `PAGE_CURSOR_MISMATCH` | `options.pageCursor` unread for 5 minutes or never issued; or sent with another capability or params |
 | `DIRECT_TOOL_CALL_REMOVED` | a `tools/call` on a non-`unreal` name |
 

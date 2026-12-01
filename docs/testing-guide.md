@@ -25,7 +25,7 @@ The public surface is the single `unreal` gateway tool. Integration cases still 
 
 ### Prerequisites
 
-1. An Unreal Editor (5.0 to 5.8) running with the EngineWire plugin loaded and **Enable Native MCP Server** on (the default). The runner waits for `/mcp` at `UNREAL_MCP_URL` (default `http://127.0.0.1:3000/mcp`).
+1. An Unreal Editor (5.0 to 5.8) running with the EngineWire plugin loaded and **Enable Native MCP Server** on (the default). The runner waits for `/mcp` at `UNREAL_MCP_URL` (default `http://127.0.0.1:3000/mcp`). A plugin used from a clone needs the OR-Tools CP-SAT libraries fetched once (`npm run ortools:fetch`), or calls that use the layout engine's solver answer that OR-Tools is not installed.
 2. `UE_PROJECT_PATH` set to that project's folder or `.uproject`. The runner launches the stdio proxy with its own environment, and the proxy needs the path to read the capability token (on by default). Alternatively, set `MCP_AUTOMATION_CAPABILITY_TOKEN`.
 3. A built server. The runner runs `npm run build` itself when `dist/cli.js` is missing or older than the source; `UNREAL_MCP_NO_AUTO_BUILD=1` turns that off.
 
@@ -76,7 +76,7 @@ A capability that needs consent carries it on the case, not in `arguments`:
 }
 ```
 
-Optional fields: `assertions` (checks on response paths such as `structuredContent.result.assetPath`, with the operators `equals`, `approximately`, `includes`, `notIncludes`, `length`, `minLength`, `includesObject` and `gte`), `captureResult` (save a value for later cases as `${captured:key}`), and `timeoutMs`. Use unique names and clean up what a suite creates. Suites end with `runToolTests('<suite-name>', cases)`.
+Optional fields: `assertions` (checks on response paths such as `structuredContent.result.assetPath`, with the operators `equals`, `approximately`, `includes`, `notIncludes`, `length`, `minLength`, `includesObject` and `gte`), `captureResult` (save a value for later cases as `${captured:key}`; with `optional: true` a field the reply lacks leaves out any argument that is just that placeholder), and `timeoutMs`. Use unique names and clean up what a suite creates. Suites end with `runToolTests('<suite-name>', cases)`.
 
 ### Expectations
 
