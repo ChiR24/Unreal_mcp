@@ -14,7 +14,43 @@
 
 namespace McpInterior
 {
-bool ReadItems(UWorld* World, const TSharedPtr<FJsonObject>& Payload, TArray<FAsked>& Out, TArray<FItem>& Floor, FString& Why)
+namespace
+{
+// layoutHint: a pose for every floor item ({name, turn 0-3, corner [x, y] in whole cm from the room's corner}), as a
+// correction's call carries the layout its search laid, so the room is laid from it again.
+bool ReadHint(const TSharedPtr<FJsonObject>& Payload, const TArray<FItem>& Floor, TArray<FPose>& Hint, FString& Why)
+{
+    const TArray<TSharedPtr<FJsonValue>>* Given = nullptr;
+    if (!Payload->TryGetArrayField(TEXT("layoutHint"), Given) || !Given) return true;
+    Hint.SetNum(Floor.Num());
+    TArray<bool> Seen;
+    Seen.Init(false, Floor.Num());
+    for (const TSharedPtr<FJsonValue>& Value : *Given)
+    {
+        const TSharedPtr<FJsonObject> Entry = Value.IsValid() ? Value->AsObject() : nullptr;
+        const FString Name = Entry ? GetJsonStringField(Entry, TEXT("name"), TEXT("")) : FString();
+        const int32 I = Floor.IndexOfByPredicate([&](const FItem& Item) { return Item.Name == Name; });
+        const TArray<TSharedPtr<FJsonValue>>* Corner = nullptr;
+        const int32 Turn = Entry ? static_cast<int32>(GetJsonNumberField(Entry, TEXT("turn"), -1.0)) : -1;
+        if (I == INDEX_NONE || Seen[I] || Turn < 0 || Turn > 3 || !Entry->TryGetArrayField(TEXT("corner"), Corner) || !Corner || Corner->Num() != 2)
+        {
+            Why = FString::Printf(TEXT("layoutHint's entry for '%s' is no {name of a floor item, turn 0-3, corner [x, y]} (each floor item once)."), *Name);
+            return false;
+        }
+        Seen[I] = true;
+        Hint[I].Turn = Turn;
+        Hint[I].Corner = FIntPoint(FMath::RoundToInt((*Corner)[0]->AsNumber()), FMath::RoundToInt((*Corner)[1]->AsNumber()));
+    }
+    if (Seen.Contains(false))
+    {
+        Why = TEXT("layoutHint gives a pose for every floor item or none.");
+        return false;
+    }
+    return true;
+}
+} // namespace
+
+bool ReadItems(UWorld* World, const TSharedPtr<FJsonObject>& Payload, TArray<FAsked>& Out, TArray<FItem>& Floor, TArray<FPose>& Hint, FString& Why)
 {
     const TArray<TSharedPtr<FJsonValue>>* Items = nullptr;
     if (!Payload->TryGetArrayField(TEXT("items"), Items) || !Items || Items->Num() < 1 || Items->Num() > 24)
@@ -86,6 +122,7 @@ bool ReadItems(UWorld* World, const TSharedPtr<FJsonObject>& Payload, TArray<FAs
             return false;
         }
     }
+    if (!ReadHint(Payload, Floor, Hint, Why)) return false;
     // Every stack must come down to a floor piece: a ring of 'on' (a on b, b on a) stands on nothing.
     for (const FAsked& Asked : Out)
     {

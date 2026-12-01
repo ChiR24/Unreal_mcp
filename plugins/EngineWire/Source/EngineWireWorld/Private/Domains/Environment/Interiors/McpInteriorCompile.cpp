@@ -53,7 +53,7 @@ bool HandleCompileInterior(UEngineWireSubsystem& Bridge, const FString& RequestI
     FLayoutSpec Spec;
     TArray<FAsked> Asked;
     FString Why;
-    if (!ReadRoom(World, Payload, Spec.Room, Why) || !ReadItems(World, Payload, Asked, Spec.Items, Why)) return Fail(Why, TEXT("INVALID_ARGUMENT"));
+    if (!ReadRoom(World, Payload, Spec.Room, Why) || !ReadItems(World, Payload, Asked, Spec.Items, Spec.Hint, Why)) return Fail(Why, TEXT("INVALID_ARGUMENT"));
     TArray<AActor*> Obstacles;
     for (const FString& Name : McpGetStringListField(Payload, TEXT("obstacles"), TEXT("")))
     {

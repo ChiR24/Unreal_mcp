@@ -45,7 +45,7 @@ FLayout SolveInEngine(const FLayoutSpec& Asks, const TArray<FAsked>& Asked, cons
     // nav mesh judges it, until each piece is reached; only then are the soft goals minimised, from that layout and with
     // every cut kept, in the budget left. Minimising first spent the whole budget before the nav mesh was asked once.
     const bool bNav = bProbe && Check.Why.IsEmpty();
-    FLayout Best = Solve(Spec, {}, {}, &Learned, !bNav);
+    FLayout Best = Solve(Spec, {}, Spec.Hint, &Learned, !bNav);
     if (Best.Outcome != EOutcome::Layout || !bNav) return Best;
     // A solid per floor piece: its mesh, or a box of what the actor draws.
     TArray<int32> Solid;

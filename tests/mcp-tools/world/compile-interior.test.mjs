@@ -179,8 +179,8 @@ const testCases = [
     { path: 'structuredContent.result.rules.reach.failed', equals: 1, label: 'the chair not reached at its front' },
     { path: 'structuredContent.result.verdict', equals: 'fail', label: 'failed' },
   ] },
-  { scenario: 'COMPILE: walked to at its front and within 70 cm of the table it faces cannot both hold', toolName: 'build_environment', arguments: { action: 'compile_interior', roomActor: N('Slab'), dryRun: true, items: [
-    { name: N('Armchair'), actor: N('Armchair') }, { name: N('LowTable'), actor: N('LowTable') }], relations: [`${N('Armchair')} facing ${N('LowTable')}`, `${N('Armchair')} near ${N('LowTable')} within 70`], correctionSeconds: 40, seed: 3 }, expected: 'success', timeoutMs: 120000, assertions: [
+  { scenario: 'COMPILE: walked to at its front and within 70 cm of the table it faces cannot both hold', toolName: 'build_environment', arguments: { action: 'compile_interior', roomActor: N('Slab'), items: [
+    { name: N('Armchair'), actor: N('Armchair') }, { name: N('LowTable'), actor: N('LowTable') }], relations: [`${N('Armchair')} facing ${N('LowTable')}`, `${N('Armchair')} near ${N('LowTable')} within 70`], correctionSeconds: 40, seed: 3 }, expected: 'success', timeoutMs: 120000, captureResult: [0, 1].flatMap((k) => ['items', 'relations', 'layoutHint'].map((f) => ({ key: `c${k}${f}`, fromField: `result.corrections.${k}.call.${f}` }))), assertions: [
     { path: 'structuredContent.result.outcome', equals: 'impossible', label: 'no layout: a person stands squarely before its front, not past a corner' },
     { path: 'structuredContent.result.conflict', exists: true, label: 'the rules named' },
     { path: 'structuredContent.result.navCells', exists: false, label: 'nor on finer cells: standing at the middle of its front needs a walkway (72 cm on 1 cm cells) before it' },
@@ -194,14 +194,19 @@ const testCases = [
     { path: 'structuredContent.result.corrections.1.changes.0', includes: 'walked to beside it', label: 'next: walked to at a side' },
     { path: 'structuredContent.result.corrections.1.call.items.0.access', equals: 'side', label: 'its call asks access side' },
     { path: 'structuredContent.result.corrections.0.call.subAction', exists: false, label: 'the call as the caller writes it' },
+    { path: 'structuredContent.result.corrections.0.call.layoutHint', length: 2, label: 'carrying the layout it laid and walked' },
     { path: 'structuredContent.result.correctionsTried.0', includes: 'no layout', label: 'the cheaper changes tried first held no layout' },
   ] },
-  { scenario: 'COMPILE: the cheapest correction as its call asks it is laid and proved', toolName: 'build_environment', arguments: { action: 'compile_interior', roomActor: N('Slab'), items: [
-    { name: N('Armchair'), actor: N('Armchair'), place: 'any', access: 'front' }, { name: N('LowTable'), actor: N('LowTable'), place: 'any', access: 'front' }],
-    relations: [`${N('Armchair')} facing ${N('LowTable')}`, `${N('Armchair')} near ${N('LowTable')} within 184`], corrections: 0, seed: 3 }, expected: 'success', timeoutMs: 120000, assertions: [
-    { path: 'structuredContent.result.outcome', equals: 'layout', label: 'a layout' },
+  { scenario: 'COMPILE: the cheapest correction\'s call, run as given, lays the room and proves it', toolName: 'build_environment', arguments: { action: 'compile_interior', roomActor: N('Slab'), items: '${captured:c0items}', relations: '${captured:c0relations}', layoutHint: '${captured:c0layoutHint}', corrections: 0, seed: 3 }, expected: 'success', timeoutMs: 120000, assertions: [
+    { path: 'structuredContent.result.outcome', equals: 'layout', label: 'a layout, in its own budget' },
     { path: 'structuredContent.result.verdict', equals: 'pass', label: 'proved' },
   ] },
+  { scenario: 'COMPILE: the next correction\'s call, run as given, lays the room and proves it', toolName: 'build_environment', arguments: { action: 'compile_interior', roomActor: N('Slab'), items: '${captured:c1items}', relations: '${captured:c1relations}', layoutHint: '${captured:c1layoutHint}', corrections: 0, seed: 3 }, expected: 'success', timeoutMs: 120000, assertions: [
+    { path: 'structuredContent.result.outcome', equals: 'layout', label: 'a layout, in its own budget' },
+    { path: 'structuredContent.result.verdict', equals: 'pass', label: 'proved' },
+  ] },
+  { scenario: 'ERROR: a layoutHint that leaves a floor item out', toolName: 'build_environment', arguments: { action: 'compile_interior', roomActor: N('Slab'), dryRun: true, items: [
+    { name: N('Armchair'), actor: N('Armchair') }, { name: N('LowTable'), actor: N('LowTable') }], layoutHint: [{ name: N('Armchair'), turn: 0, corner: [0, 0] }] }, expected: 'error|INVALID_ARGUMENT' },
   // 90 cm before the chair: a 70 cm wide person fits, the agent on the level's 19 cm cells (114 cm) does not.
   { scenario: 'Setup: the level\'s nav mesh over the slab', toolName: 'manage_level_structure', arguments: { action: 'create_volume', volumeClass: 'NavMeshBoundsVolume', volumeName: N('NavBounds'), location: { x: x0 + 8250, y: y0 + 200, z: 0 }, extent: { x: 500, y: 500, z: 300 } }, expected: 'success' },
   { scenario: 'COMPILE: within 90 cm holds only on finer nav cells, and says which', toolName: 'build_environment', arguments: { action: 'compile_interior', roomActor: N('Slab'), dryRun: true, items: [

@@ -144,6 +144,7 @@ struct FLayoutSpec
     TArray<FIntRect> Unreached;
     int32 Seed = 1;
     double BudgetSeconds = 10.0;
+    TArray<FPose> Hint; // per item, or none: a layout to start the search from (a correction's, layoutHint)
 };
 
 enum class EOutcome : uint8
@@ -255,8 +256,8 @@ void CorrectionsReply(FJsonObject& Result, const TArray<FCorrection>& Found, con
 FString DescribeChange(const FLayoutSpec& Spec, const FString& Rule, EChange Change);
 
 /** compile_interior's items read (McpInteriorItems.cpp): each a mesh sized as asked or an actor in the level; the floor ones
-    also as layout items. False with the refusal. */
-bool ReadItems(UWorld* World, const TSharedPtr<FJsonObject>& Payload, TArray<FAsked>& Out, TArray<FItem>& Floor, FString& Why);
+    also as layout items, and layoutHint (a pose {name, turn, corner} per floor item) as Hint. False with the refusal. */
+bool ReadItems(UWorld* World, const TSharedPtr<FJsonObject>& Payload, TArray<FAsked>& Out, TArray<FItem>& Floor, TArray<FPose>& Hint, FString& Why);
 
 /** The room asked (room {min, max} or roomActor, doors, walkwayCm, doorClearanceCm); false with the refusal. */
 bool ReadRoom(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FRoom& Out, FString& OutWhy);

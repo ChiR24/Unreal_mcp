@@ -60,6 +60,17 @@ TSharedPtr<FJsonObject> CallFor(const FCorrection& One, const TArray<FAsked>& As
     }
     Call->SetArrayField(TEXT("relations"), McpHandlerUtils::ToJsonStringArray(Relations));
     Call->SetNumberField(TEXT("corrections"), 0);
+    // The layout the search laid and the nav mesh walked, for the solve to start from: laid again first.
+    TArray<TSharedPtr<FJsonValue>> Hint;
+    for (int32 I = 0; I < One.Layout.Chosen.Num() && I < One.Spec.Items.Num(); ++I)
+    {
+        const TSharedPtr<FJsonObject> Pose = MakeShared<FJsonObject>();
+        Pose->SetStringField(TEXT("name"), One.Spec.Items[I].Name);
+        Pose->SetNumberField(TEXT("turn"), One.Layout.Chosen[I].Turn);
+        Pose->SetArrayField(TEXT("corner"), {MakeShared<FJsonValueNumber>(One.Layout.Chosen[I].Corner.X), MakeShared<FJsonValueNumber>(One.Layout.Chosen[I].Corner.Y)});
+        Hint.Add(MakeShared<FJsonValueObject>(Pose));
+    }
+    Call->SetArrayField(TEXT("layoutHint"), Hint);
     Call->RemoveField(TEXT("subAction")); // the gateway's routing, not the caller's
     return Call;
 }

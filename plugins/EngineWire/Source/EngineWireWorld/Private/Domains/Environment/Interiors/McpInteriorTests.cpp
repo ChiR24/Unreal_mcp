@@ -179,6 +179,9 @@ bool FMcpInteriorTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("the next walks to it at a side"), Fixes[1].Changes.Num() == 1 && Fixes[1].Changes.FindRef(TEXT("reach(1)")) == EChange::Loosened && Fixes[1].Cost == 3);
         TestTrue(TEXT("corrected, near is a walkway further"), Fixes[0].Spec.Relations[1].Within == 100.0 && Fixes[0].Relations[1] == TEXT("Armchair near Table within 100"));
         TestTrue(TEXT("each holds as corrected"), Solve(Fixes[0].Spec).Outcome == EOutcome::Layout && Solve(Fixes[1].Spec).Outcome == EOutcome::Layout);
+        // Started from the layout its search found (the call's layoutHint), the corrected room lays that layout again.
+        const FLayout Again = Solve(Fixes[0].Spec, {}, Fixes[0].Layout.Chosen, nullptr, false);
+        TestTrue(TEXT("laid again from its hint"), Again.Outcome == EOutcome::Layout && Again.Chosen.Num() == 2 && Again.Chosen[0].Corner == Fixes[0].Layout.Chosen[0].Corner && Again.Chosen[1].Turn == Fixes[0].Layout.Chosen[1].Turn);
     }
     return true;
 }
