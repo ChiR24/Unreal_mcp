@@ -5,6 +5,8 @@
 #include "Foundation/Reflection/McpReflectedInvoke.h"
 
 #include "GameFramework/Actor.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "UObject/Script.h"
 
 namespace McpTactics {
@@ -185,5 +187,11 @@ bool CallFireAt(AActor &Soldier, double Now, bool &bOutFiring, bool &bOutTrigger
   bOutTrigger = false;
   bOutArmed = Scalar<FBoolProperty>(Soldier, WeaponTrigger, bOutTrigger, false);
   return Scalar<FBoolProperty>(Soldier, Vars::Firing, bOutFiring, false);
+}
+
+bool ReadCrouch(AActor &Soldier, bool &bOutCrouching, bool &bOutWants) {
+  const ACharacter *Character = Cast<ACharacter>(&Soldier);
+  bOutWants = Character && Character->GetCharacterMovement() && Character->GetCharacterMovement()->bWantsToCrouch;
+  return Scalar<FBoolProperty>(Soldier, Vars::Crouching, bOutCrouching, false);
 }
 } // namespace McpTactics

@@ -60,6 +60,7 @@ const testCases = [
   { scenario: 'Setup: nav mesh bounds over the floor', toolName: 'manage_level_structure', arguments: { action: 'create_nav_mesh_bounds_volume', volumeName: BOUNDS, location: O, extent: { x: 3200, y: 3200, z: 600 } }, expected: 'success' },
   { scenario: 'Setup: build the nav mesh', toolName: 'manage_ai', arguments: { action: 'rebuild_navigation' }, expected: 'success', timeoutMs: 120000 },
   { scenario: 'Setup: the soldier carries a rifle', toolName: 'manage_combat', arguments: { action: 'compile_weapon_handling', blueprintPath: SOLDIER }, expected: 'success', timeoutMs: 240000 },
+  { scenario: 'Setup: the soldier can crouch', toolName: 'manage_character', arguments: { action: 'configure_crouch', blueprintPath: SOLDIER, canCrouch: true }, expected: 'success' },
   { scenario: 'COMPILE: the squad takes cover, proved', toolName: 'manage_ai', arguments: { action: 'compile_squad_tactics', blueprintPath: SOLDIER, squad: SQUAD, threat: THREAT, threatYaw: 180 }, expected: 'success', timeoutMs: 240000, assertions: [
     ...PROVED,
     { path: 'structuredContent.result.createdAssets', length: 6, label: 'Blackboard, two queries, tree and two contexts' },
@@ -72,6 +73,8 @@ const testCases = [
     { path: 'structuredContent.result.proof.soldiers', length: 4, label: 'a row per soldier' },
     { path: 'structuredContent.result.proof.armed', equals: true, label: 'the soldier holds its rifle\'s trigger' },
     { path: 'structuredContent.result.proof.fireFiring', gte: 1, label: 'the drawn frames fire' },
+    { path: 'structuredContent.result.proof.canCrouch', equals: true, label: 'the soldier can crouch' },
+    { path: 'structuredContent.result.proof.crouchFrames', gte: 1, label: 'the drawn frames crouch behind cover' },
   ] },
   { scenario: 'COMPILE: unproved without a scenario', toolName: 'manage_ai', arguments: { action: 'compile_squad_tactics', blueprintPath: SOLDIER }, expected: 'success', timeoutMs: 240000, assertions: [
     { path: 'structuredContent.result.verdict', equals: 'unproved', label: 'unproved' },
@@ -164,11 +167,12 @@ const testCases = [
     `during 0.5..4: MCP_Watcher_${ts}.location.x > ${O.x + 700}`,
     `eventually 1..16: MCP_Watcher_${ts}.TacticsFiring == true`,
     `eventually 1..16: MCP_Watcher_${ts}.WeaponShots > 0`,
+    `eventually 1..16: MCP_Watcher_${ts}.bIsCrouched == true`,
   ], holdSeconds: 16 }, expected: 'success', timeoutMs: 300000, assertions: [
     { path: 'structuredContent.result.results.0.verdict', equals: 'pass', label: 'pass' },
   ] },
   { scenario: 'Cleanup: the two soldiers', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [`MCP_Bounder_${ts}`, `MCP_Watcher_${ts}`] }, expected: 'success' },
-  { scenario: 'COMPILE: retuned through every value, proved', toolName: 'manage_ai', arguments: { action: 'compile_squad_tactics', blueprintPath: TUNED, gridSize: 1500, gridSpacing: 100, maxMove: 2000, minThreatDistance: 600, maxThreatDistance: 3500, spacing: 300, crouchHeight: 50, peekHeight: 140, threatEyeHeight: 70, moveWeight: 1.5, peekWeight: 0.8, flankWeight: 0.2, holdSeconds: 4, holdJitter: 0.5, acceptRadius: 60, planner: true, overwatch: 2, maxBounders: 2, engageDistance: 1200, boundMove: 800, minBoundMove: 200, advanceWeight: 1.5, planPeriod: 0.5, suppressBurst: 0.4, suppressPause: 1.2, squad: SQUAD, threat: THREAT, threatYaw: 180, maxGap: 2 }, expected: 'success', timeoutMs: 300000, assertions: [
+  { scenario: 'COMPILE: retuned through every value, proved', toolName: 'manage_ai', arguments: { action: 'compile_squad_tactics', blueprintPath: TUNED, gridSize: 1500, gridSpacing: 100, maxMove: 2000, minThreatDistance: 600, maxThreatDistance: 3500, spacing: 300, crouchHeight: 50, peekHeight: 140, threatEyeHeight: 70, moveWeight: 1.5, peekWeight: 0.8, flankWeight: 0.2, holdSeconds: 4, holdJitter: 0.5, acceptRadius: 60, planner: true, overwatch: 2, maxBounders: 2, engageDistance: 1200, boundMove: 800, minBoundMove: 200, advanceWeight: 1.5, planPeriod: 0.5, suppressBurst: 0.4, suppressPause: 1.2, crouchInCover: false, restSpeed: 30, squad: SQUAD, threat: THREAT, threatYaw: 180, maxGap: 2 }, expected: 'success', timeoutMs: 300000, assertions: [
     ...PROVED,
   ] },
   { scenario: 'COMPILE: spacing too wide for the walls leaves a soldier out', toolName: 'manage_ai', arguments: { action: 'compile_squad_tactics', blueprintPath: TUNED, spacing: 2500, squad: SQUAD, threat: THREAT, threatYaw: 180 }, expected: 'success', timeoutMs: 300000, assertions: [

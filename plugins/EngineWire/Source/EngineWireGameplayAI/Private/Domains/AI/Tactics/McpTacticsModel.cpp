@@ -71,6 +71,10 @@ void FireStep(const FSpec &Spec, bool bSuppress, double Now, FFire &State) {
   State.bFiring = bSuppress && (Cycle != 0.0 ? FMath::Fmod(Now - State.Since, Cycle) : 0.0) < Spec.SuppressBurst;
 }
 
+bool CrouchStep(const FSpec &Spec, int32 Order, double Speed, bool bFiring) {
+  return Spec.bCrouchInCover && Order > 0 && Speed < Spec.RestSpeed && !bFiring;
+}
+
 TArray<FScored> Evaluate(const FSpec &Spec, const TArray<FRaw> &Items, EMode Mode) {
   const int32 N = Items.Num();
   TArray<bool> Valid;

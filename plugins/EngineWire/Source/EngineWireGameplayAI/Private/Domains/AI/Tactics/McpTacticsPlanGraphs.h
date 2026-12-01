@@ -41,6 +41,10 @@ inline const TCHAR *const SquadName = TEXT("TacticsSquadName");
 inline const TCHAR *const Burst = TEXT("TacticsSuppressBurst"), *const Pause = TEXT("TacticsSuppressPause");
 inline const TCHAR *const Suppressing = TEXT("TacticsSuppressing"), *const WasSuppressing = TEXT("TacticsWasSuppressing");
 inline const TCHAR *const FireSince = TEXT("TacticsFireSince"), *const Firing = TEXT("TacticsFiring");
+// The pose (McpTacticsFireGraphs.cpp): crouching behind cover, standing to fire (instance-editable), the order this
+// frame and whether the soldier crouches.
+inline const TCHAR *const CrouchInCover = TEXT("TacticsCrouchInCover"), *const RestSpeed = TEXT("TacticsRestSpeed");
+inline const TCHAR *const OrderNow = TEXT("TacticsOrderNow"), *const Crouching = TEXT("TacticsCrouching");
 } // namespace Vars
 // The weapon's trigger (compile_weapon_handling's WeaponFireDown), held by a suppressing soldier that has one.
 inline const TCHAR *const WeaponTrigger = TEXT("WeaponFireDown");
@@ -121,11 +125,12 @@ void CoverAsk(FWriter &W, const FString &CoverQuery);
 // Suppressive fire (McpTacticsFireGraphs.cpp). TacticsFireAt(Now): FireStep on the soldier's own order, onto
 // TacticsFiring and, when the soldier is armed (it has the weapon's trigger), the trigger. FireTimer: on BeginPlay, a
 // looping timer at the weapon's step that runs it at the game's time.
-FSteps FireAtFunction(bool bArmed);
+// A Character soldier (bCharacter) also crouches or stands by CrouchStep: Crouch and UnCrouch, onto TacticsCrouching.
+FSteps FireAtFunction(bool bArmed, bool bCharacter);
 void FireTimer(FWriter &W);
 // The variables and functions the soldier's recipe adds (bArmed: the soldier has the weapon's trigger).
 TArray<TSharedPtr<FJsonValue>> Variables(const FSpec &Spec);
-TArray<TSharedPtr<FJsonValue>> Functions(const FString &SoldierClass, bool bArmed);
+TArray<TSharedPtr<FJsonValue>> Functions(const FString &SoldierClass, bool bArmed, bool bCharacter);
 } // namespace PlanGraph
 
 // The audit's drive of a soldier's planner graphs (on a probe in the editor world).
@@ -139,4 +144,6 @@ bool CallAssign(AActor &Soldier, const FSquad &Squad, int32 Budget, FAssignment 
 // TacticsFireAt at Now: TacticsFiring and the trigger it leaves (bTrigger false when the soldier has none); false when
 // the soldier has no TacticsFireAt.
 bool CallFireAt(AActor &Soldier, double Now, bool &bOutFiring, bool &bOutTrigger, bool &bOutArmed);
+// After CallFireAt: TacticsCrouching, and whether the Character's movement wants to crouch (false for a Pawn).
+bool ReadCrouch(AActor &Soldier, bool &bOutCrouching, bool &bOutWants);
 } // namespace McpTactics

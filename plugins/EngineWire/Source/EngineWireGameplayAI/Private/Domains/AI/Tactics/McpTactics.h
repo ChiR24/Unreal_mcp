@@ -52,6 +52,10 @@ struct FSpec {
   // the order comes (the soldier's weapon, when it has one, takes the trigger; McpTacticsFireGraphs.cpp).
   double SuppressBurst = 0.6;
   double SuppressPause = 0.9;
+  // A Character soldier at rest under an order (cover, advance, suppress) crouches behind its cover, and stands to fire:
+  // it peeks over the cover for each burst and drops back for the pause (CrouchStep). At rest: slower than RestSpeed.
+  bool bCrouchInCover = true;
+  double RestSpeed = 20;
   bool bAdvanceQuery = false; // this spec describes the advance query (AdvanceSpec)
 };
 // The advance query's spec: the cover query's, from minBoundMove to boundMove away and toward the threat (within the
@@ -112,6 +116,8 @@ struct FFire {
   bool bFiring = false;
 };
 void FireStep(const FSpec &Spec, bool bSuppress, double Now, FFire &State);
+// Whether a Character soldier under Order (EOrder), moving at Speed (cm/s), with its trigger down or not, crouches.
+bool CrouchStep(const FSpec &Spec, int32 Order, double Speed, bool bFiring);
 
 // Reads a spec from a compile request; false with OutWhy on a bad value.
 bool ReadSpec(const TSharedPtr<FJsonObject> &Payload, FSpec &Out, FString &OutWhy);

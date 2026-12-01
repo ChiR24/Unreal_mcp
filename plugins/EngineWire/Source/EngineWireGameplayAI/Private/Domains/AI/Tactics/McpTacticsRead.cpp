@@ -24,6 +24,7 @@ bool ReadSpec(const TSharedPtr<FJsonObject> &Payload, FSpec &Out, FString &OutWh
       {TEXT("acceptRadius"), &Out.Accept, 5, 1000},         {TEXT("engageDistance"), &Out.Engage, 0, 100000},
       {TEXT("boundMove"), &Out.BoundMove, 50, 20000},       {TEXT("minBoundMove"), &Out.BoundMin, 0, 20000},       {TEXT("advanceWeight"), &Out.AdvanceWeight, 0, 10},
       {TEXT("planPeriod"), &Out.PlanPeriod, 0.1, 30},       {TEXT("suppressBurst"), &Out.SuppressBurst, 0.05, 30}, {TEXT("suppressPause"), &Out.SuppressPause, 0, 30},
+      {TEXT("restSpeed"), &Out.RestSpeed, 0.1, 1000},
   };
   for (const FField &F : Fields) {
     double V = 0;
@@ -53,6 +54,7 @@ bool ReadSpec(const TSharedPtr<FJsonObject> &Payload, FSpec &Out, FString &OutWh
   }
   if (Payload.IsValid()) {
     Payload->TryGetBoolField(TEXT("planner"), Out.bPlan);
+    Payload->TryGetBoolField(TEXT("crouchInCover"), Out.bCrouchInCover);
   }
   const int32 Across = FMath::TruncToInt(Out.GridHalf * 2 / Out.Space) + 1;
   if (Across > 61) {

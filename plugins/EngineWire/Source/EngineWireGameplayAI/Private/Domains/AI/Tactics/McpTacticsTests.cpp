@@ -1,6 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
 #include "Domains/AI/Tactics/McpTactics.h"
+#include "Domains/AI/Tactics/McpTacticsPlan.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Math/RandomStream.h"
@@ -123,6 +124,15 @@ bool FMcpTacticsTest::RunTest(const FString &Parameters) {
   TestTrue(TEXT("the next burst comes 1.5 s after the first"), At(true, 11.51) && F.Since == 10.0);
   TestFalse(TEXT("a new order stops it"), At(false, 11.6));
   TestTrue(TEXT("suppressing again starts a burst at once"), At(true, 12.2) && F.Since == 12.2);
+  // The pose: crouched at rest under an order, standing to fire, to move, or with no order.
+  TestTrue(TEXT("in cover at rest: crouched"), CrouchStep(Fire, int32(EOrder::Cover), 5.0, false));
+  TestFalse(TEXT("firing: up over the cover"), CrouchStep(Fire, int32(EOrder::Suppress), 0.0, true));
+  TestTrue(TEXT("in the pause: back down"), CrouchStep(Fire, int32(EOrder::Suppress), 0.0, false));
+  TestFalse(TEXT("on the move: standing"), CrouchStep(Fire, int32(EOrder::Advance), 300.0, false));
+  TestFalse(TEXT("no order: standing"), CrouchStep(Fire, int32(EOrder::Hold), 0.0, false));
+  FSpec Upright = Fire;
+  Upright.bCrouchInCover = false;
+  TestFalse(TEXT("crouching off: standing"), CrouchStep(Upright, int32(EOrder::Cover), 0.0, false));
   return true;
 }
 #endif
