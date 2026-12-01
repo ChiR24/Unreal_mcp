@@ -66,22 +66,36 @@ bool IsTransientState(const FString& ClassKey, const FString& Sub)
 
 namespace
 {
-// A native class's default object, by the short name the walk records at @class. A Blueprint class has none here: its
-// default object is itself what the calls write (a widget Blueprint's CDO), and it changes with each compile.
+// A class by the short name the walk records at @class (the runtime class, which a property's declared class may be a
+// base of: a material's EditorOnlyData is declared as the interface's and is a UMaterialEditorOnlyData).
+FString ClassPathNamed(const FString& ClassName)
+{
+    static FCriticalSection Mutex;
+    static TMap<FString, FString> Paths;
+    FScopeLock Lock(&Mutex);
+    if (const FString* Found = Paths.Find(ClassName)) return *Found;
+    FGCScopeGuard NoCollection;
+#if MCP_HAS_FIND_FIRST_OBJECT
+    const UClass* Class = FindFirstObject<UClass>(*ClassName, EFindFirstObjectOptions::NativeFirst);
+#else
+    const UClass* Class = FindObject<UClass>(ANY_PACKAGE, *ClassName);
+#endif
+    return Paths.Add(ClassName, Class ? Class->GetPathName() : FString());
+}
+
+// A native class's default object, by its short name. A Blueprint class has none here: its default object is itself
+// what the calls write (a widget Blueprint's CDO), and it changes with each compile.
 const TSharedPtr<FJsonValue>* NativeDefault(const FString& ClassName, const FString& Sub)
 {
     static FCriticalSection Mutex;
     static TMap<FString, FFlat> Defaults;
+    const FString Path = ClassPathNamed(ClassName);
     FScopeLock Lock(&Mutex);
     const FFlat* Found = Defaults.Find(ClassName);
     if (!Found)
     {
         FGCScopeGuard NoCollection;
-#if MCP_HAS_FIND_FIRST_OBJECT
-        const UClass* Class = FindFirstObject<UClass>(*ClassName, EFindFirstObjectOptions::NativeFirst);
-#else
-        const UClass* Class = FindObject<UClass>(ANY_PACKAGE, *ClassName);
-#endif
+        const UClass* Class = Path.IsEmpty() ? nullptr : FindObject<UClass>(nullptr, *Path);
         UObject* Default = Class && Class->HasAnyClassFlags(CLASS_Native) ? Class->GetDefaultObject(false) : nullptr;
         FFlat Flat;
         FlattenObject(Default, Flat);
@@ -102,11 +116,41 @@ const TSharedPtr<FJsonValue>* InnerDefault(const FStoredSample& Sample, const FS
     return nullptr;
 }
 
-void DropTransient(const FString& ClassKey, FFlat& Values)
+// A value is transient by the root's layout, or by the runtime class of any object on its path (Values records each at
+// <prefix>.@class): a GUID under a material input's expression is found only through the expression's own class.
+void DropTransient(const FString& ClassKey, FFlat& Values, const FFlat* Defaults)
 {
+    TMap<FString, FString> Inner; // object prefix -> its class path; a trace leaves a class at its default out of Values
+    for (const FFlat* Flat : {Defaults, static_cast<const FFlat*>(&Values)})
+    {
+        if (!Flat) continue;
+        for (const auto& Pair : *Flat)
+        {
+            FString Name;
+            if (Pair.Key.EndsWith(TEXT(".@class")) && Pair.Value.IsValid() && Pair.Value->TryGetString(Name))
+            {
+                Inner.Add(Pair.Key.LeftChop(7), ClassPathNamed(Name));
+            }
+        }
+    }
+    // A Blueprint's generated class may be gone by the time of a mine (a test deletes its asset); its default object
+    // (CDO, read by the observer) still has the layout of the class it derives from, which the Blueprint names.
+    FString* Generated = Inner.Find(TEXT("CDO"));
+    for (const FFlat* Flat : {static_cast<const FFlat*>(&Values), Defaults})
+    {
+        const TSharedPtr<FJsonValue>* Parent = Flat ? Flat->Find(TEXT("ParentClass")) : nullptr;
+        FString Path;
+        if (Generated && Generated->IsEmpty() && Parent && Parent->IsValid() && (*Parent)->TryGetString(Path)) *Generated = Path;
+    }
     for (auto It = Values.CreateIterator(); It; ++It)
     {
-        if (IsTransientState(ClassKey, It.Key())) It.RemoveCurrent();
+        bool bTransient = IsTransientState(ClassKey, It.Key());
+        for (int32 Dot = It.Key().Len() - 1; Dot > 0 && !bTransient && Inner.Num() > 0; --Dot)
+        {
+            const FString* Class = It.Key()[Dot] == TEXT('.') ? Inner.Find(It.Key().Left(Dot)) : nullptr;
+            bTransient = Class && !Class->IsEmpty() && IsTransientState(*Class, It.Key().Mid(Dot + 1));
+        }
+        if (bTransient) It.RemoveCurrent();
     }
 }
 } // namespace McpWriteContracts::Mining

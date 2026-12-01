@@ -100,18 +100,23 @@ double RepeatChance(const TSet<T>& Distinct)
     return FMath::Pow(0.5, FMath::Max(0, Distinct.Num() - 1));
 }
 
-// A number some call moved to the value (it read otherwise before, or the object was not there) is the call's doing; a
-// number every call found already there is the object's, a frame condition rather than the write's postcondition.
+// A value some call moved (it read otherwise before, or the object was not there) is the call's doing; a value every
+// call found already there is the object's, a frame condition rather than the write's postcondition. Numbers were
+// always read before; other values only in traces that kept every value, and are judged over those calls alone.
 bool Established(const TArray<const FStoredSample*>& Applicable, const FString& Key, const FString& Sub, const TSharedPtr<FJsonValue>& Value)
 {
-    if (!Value.IsValid() || Value->Type != EJson::Number) return true;
+    if (!Value.IsValid()) return true;
+    const bool bNumber = Value->Type == EJson::Number;
+    int32 Known = 0;
     for (const FStoredSample* Sample : Applicable)
     {
         const FStoredObject* Object = ObjectOf(*Sample, Key);
+        if (!bNumber && !(Object && Object->bPreAll)) continue;
+        ++Known;
         const TSharedPtr<FJsonValue>* Before = Object && Object->bHasPre ? Sample->Get(Key + TEXT("/pre/") + Sub) : nullptr;
         if (!Before || !SameValue(*Before, Value)) return true;
     }
-    return false;
+    return Known < MinSamples;
 }
 
 // Tallies a contract over the samples: false on the first sample it breaks; Applicable counts where it held.

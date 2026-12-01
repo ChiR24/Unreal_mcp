@@ -51,8 +51,10 @@ void KeepNumbers(FFlat& Flat)
     }
 }
 
-// The objects a scope's names bind (each key whose value could name one), read before the call when bReadPre.
-void Bind(FScope& Scope, const TArray<UObject*>& Within, bool bReadPre)
+// The objects a scope's names bind (each key whose value could name one), read before the call when bReadPre. A traced
+// call keeps every value before (a value every call found already there is the object's, not the write's); a checked
+// one keeps the numbers its relations read.
+void Bind(FScope& Scope, const TArray<UObject*>& Within, bool bReadPre, bool bAllPre)
 {
     for (const auto& Pair : Scope.In)
     {
@@ -74,7 +76,7 @@ void Bind(FScope& Scope, const TArray<UObject*>& Within, bool bReadPre)
         if (Object && bReadPre)
         {
             FlattenObject(Object, Bound.Pre);
-            KeepNumbers(Bound.Pre); // a relation to the state before is a count or an amount (post = pre + k)
+            if (!bAllPre) KeepNumbers(Bound.Pre); // a relation to the state before is a count or an amount (post = pre + k)
         }
     }
 }
@@ -190,7 +192,7 @@ void Begin(const FString& RequestId, const TSharedPtr<FJsonObject>& Payload)
     Pending.Payload = Payload;
     CollectScopes(Payload, Pending.Scopes);
     const bool bReadPre = Pending.bTrace || NeedsPre(Registered.Capability);
-    Bind(Pending.Scopes[0], {}, bReadPre);
+    Bind(Pending.Scopes[0], {}, bReadPre, Pending.bTrace);
     TArray<UObject*> Within;
     for (const FBound& Bound : Pending.Scopes[0].Bound)
     {
@@ -201,7 +203,7 @@ void Begin(const FString& RequestId, const TSharedPtr<FJsonObject>& Payload)
     }
     for (int32 Index = 1; Index < Pending.Scopes.Num(); ++Index)
     {
-        Bind(Pending.Scopes[Index], Within, bReadPre);
+        Bind(Pending.Scopes[Index], Within, bReadPre, Pending.bTrace);
     }
     if (GPending.Num() >= MaxHeld)
     {

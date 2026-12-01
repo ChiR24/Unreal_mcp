@@ -112,6 +112,27 @@ bool FMcpWritePositionTest::RunTest(const FString& Parameters)
         TestFalse(TEXT("the widget's own path stays"), Aliases.Contains(TEXT("@in.blueprintPath/@path")));
         TestFalse(TEXT("a material is no alias"), Aliases.Contains(TEXT("@in.blueprintPath/Material")));
     }
+    {
+        // Traces that keep every value before: a mode every call found already set is the object's (a frame), not the
+        // write's; on calls that made the object it is the write's.
+        for (const bool bExisted : {true, false})
+        {
+            TArray<FStoredSample> Edits = Graphs(true);
+            for (FStoredSample& Sample : Edits)
+            {
+                FStoredObject& Object = Sample.Objects[0];
+                Object.bPreAll = true;
+                Object.bHasPre = bExisted;
+                if (bExisted) Object.Pre.Add(TEXT("Mode"), MakeShared<FJsonValueString>(TEXT("Complex")));
+            }
+            TArray<const FStoredSample*> Pointers;
+            for (const FStoredSample& Sample : Edits) Pointers.Add(&Sample);
+            TArray<FContract> Mined;
+            MineScope(FString(), Pointers, 0.01, Mined);
+            TestEqual(bExisted ? TEXT("a mode found already set is a frame") : TEXT("a mode set on a new object is the write's"),
+                      HasConst(Mined, TEXT("@in.blueprintPath/Mode")), !bExisted);
+        }
+    }
     // A transient property is the editor's state, never a write's: a Blueprint's compile status is left out, what a
     // call writes into a mesh's collision is kept.
     TestTrue(TEXT("a Blueprint's Status is transient"), Mining::IsTransientState(TEXT("/Script/Engine.Blueprint#1"), TEXT("Status")));
@@ -119,6 +140,29 @@ bool FMcpWritePositionTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("its parent class is not"), Mining::IsTransientState(TEXT("/Script/Engine.Blueprint#1"), TEXT("ParentClass")));
     TestFalse(TEXT("collision under an instanced body setup is not"), Mining::IsTransientState(
         TEXT("/Script/GeometryFramework.DynamicMeshActor#1"), TEXT("DynamicMeshComponent.MeshBodySetup.CollisionTraceFlag")));
+    {
+        // A GUID is found under the runtime class of each object on the path (a material's EditorOnlyData is declared
+        // as the interface's); the colour the expression holds is kept.
+        FFlat Material;
+        Material.Add(TEXT("EditorOnlyData.@class"), MakeShared<FJsonValueString>(TEXT("MaterialEditorOnlyData")));
+        Material.Add(TEXT("EditorOnlyData.EmissiveColor.Expression.@class"), MakeShared<FJsonValueString>(TEXT("MaterialExpressionConstant3Vector")));
+        Material.Add(TEXT("EditorOnlyData.EmissiveColor.Expression.MaterialExpressionGuid.A"), MakeShared<FJsonValueNumber>(27402732));
+        Material.Add(TEXT("EditorOnlyData.EmissiveColor.Expression.Constant.R"), MakeShared<FJsonValueNumber>(0.5));
+        Mining::DropTransient(TEXT("/Script/Engine.Material#1"), Material);
+        TestFalse(TEXT("the expression's GUID is left out"), Material.Contains(TEXT("EditorOnlyData.EmissiveColor.Expression.MaterialExpressionGuid.A")));
+        TestTrue(TEXT("its colour is kept"), Material.Contains(TEXT("EditorOnlyData.EmissiveColor.Expression.Constant.R")));
+    }
+    {
+        // A deleted Blueprint's default object keeps the layout of the class it derives from: its actor GUID goes.
+        FFlat Blueprint;
+        Blueprint.Add(TEXT("ParentClass"), MakeShared<FJsonValueString>(TEXT("/Script/Engine.Actor")));
+        Blueprint.Add(TEXT("CDO.@class"), MakeShared<FJsonValueString>(TEXT("BP_WCRGoneForGood_C")));
+        Blueprint.Add(TEXT("CDO.ActorGuid.A"), MakeShared<FJsonValueNumber>(12345));
+        Blueprint.Add(TEXT("CDO.bHidden"), MakeShared<FJsonValueBoolean>(true));
+        Mining::DropTransient(TEXT("/Script/Engine.Blueprint#1"), Blueprint);
+        TestFalse(TEXT("its default object's GUID is left out"), Blueprint.Contains(TEXT("CDO.ActorGuid.A")));
+        TestTrue(TEXT("what it sets is kept"), Blueprint.Contains(TEXT("CDO.bHidden")));
+    }
     // A content path sent without its leading slash binds the asset the handler wrote, as the handlers root it.
     UObject* Cube = LoadObject<UObject>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
     TestTrue(TEXT("Engine/BasicShapes/Cube binds the engine's cube"), Cube && ResolveName(TEXT("Engine/BasicShapes/Cube"), {}) == Cube);

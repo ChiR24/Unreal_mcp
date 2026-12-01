@@ -101,7 +101,7 @@ void LoadRun(const FString& Run, const FString& Dir, const TMap<FString, FFlat>&
                         const FString Class = Stored->GetStringField(TEXT("class"));
                         Object.Defaults = Classes.Find(Class);
                         ReadFlat(Stored->GetObjectField(TEXT("set")), Object.Set);
-                        DropTransient(Class, Object.Set);
+                        DropTransient(Class, Object.Set, Object.Defaults);
                         const TArray<TSharedPtr<FJsonValue>>* Missing = nullptr;
                         if (Stored->TryGetArrayField(TEXT("missing"), Missing) && Missing)
                         {
@@ -110,7 +110,8 @@ void LoadRun(const FString& Run, const FString& Dir, const TMap<FString, FFlat>&
                         const TSharedPtr<FJsonObject>* Pre = nullptr;
                         Object.bHasPre = Stored->TryGetObjectField(TEXT("pre"), Pre) && Pre;
                         if (Object.bHasPre) ReadFlat(*Pre, Object.Pre);
-                        if (Object.bHasPre) DropTransient(Class, Object.Pre);
+                        if (Object.bHasPre) DropTransient(Class, Object.Pre, Object.Defaults);
+                        Object.bPreAll = Stored->HasTypedField<EJson::Boolean>(TEXT("preAll")) && Stored->GetBoolField(TEXT("preAll"));
                     }
                 }
                 const FString Path = Scope->GetStringField(TEXT("path"));
@@ -160,7 +161,7 @@ const TSharedPtr<FJsonValue>* FStoredSample::Get(const FString& Var) const
             const FString Before = Sub.Mid(4);
             const TSharedPtr<FJsonValue>* Value = Object.bHasPre ? Object.Pre.Find(Before) : nullptr;
             const TSharedPtr<FJsonValue>* Default = Object.bHasPre && !Value && Object.Defaults ? Object.Defaults->Find(Before) : nullptr;
-            return Value ? Value : Default && Default->IsValid() && (*Default)->Type == EJson::Number ? Default : nullptr;
+            return Value ? Value : Default && Default->IsValid() && (Object.bPreAll || (*Default)->Type == EJson::Number) ? Default : nullptr;
         }
         if (const TSharedPtr<FJsonValue>* Value = Object.Set.Find(Sub)) return Value;
         return Object.Missing.Contains(Sub) || !Object.Defaults ? nullptr : Object.Defaults->Find(Sub);

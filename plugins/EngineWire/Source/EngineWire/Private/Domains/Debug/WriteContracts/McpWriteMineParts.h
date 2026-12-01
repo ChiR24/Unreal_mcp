@@ -52,7 +52,7 @@ bool IsTransientState(const FString& ClassKey, const FString& Sub);
 /** The default of Sub inside the innermost object the walk reached on its way (its native class's), if any. */
 const TSharedPtr<FJsonValue>* InnerDefault(const FStoredSample& Sample, const FString& Key, const FString& Sub);
 /** Removes Values' transient entries. */
-void DropTransient(const FString& ClassKey, FFlat& Values);
+void DropTransient(const FString& ClassKey, FFlat& Values, const FFlat* Defaults = nullptr);
 
 /** The class defaults of classes.jsonl, keyed as the traces name them. */
 void LoadClasses(const FString& File, TMap<FString, FFlat>& Out);

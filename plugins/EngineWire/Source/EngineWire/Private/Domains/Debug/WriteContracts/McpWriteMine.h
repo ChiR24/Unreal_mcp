@@ -25,6 +25,7 @@ struct FStoredObject
     TSet<FString> Missing;
     FFlat Pre;
     bool bHasPre = false;
+    bool bPreAll = false; // Pre holds every value (older traces kept the numbers only); no Pre then: the object was new
 };
 
 /** One stored scope sample: its own variables and its objects, read the way the judge reads a live call. */

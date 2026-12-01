@@ -141,8 +141,10 @@ TSharedRef<FJsonObject> Compressed(const FObjectRead& Read)
                 Pre.Add(Pair.Key, Pair.Value);
             }
         }
-        Out->SetObjectField(TEXT("pre"), ToObject(Pre)); // numbers only; a number it leaves out read the class default
+        Out->SetObjectField(TEXT("pre"), ToObject(Pre)); // a value it leaves out read the class default
     }
+    // Every value before is kept (traces before this kept the numbers only); with no "pre", the object was not there.
+    Out->SetBoolField(TEXT("preAll"), true);
     return Out;
 }
 } // namespace
