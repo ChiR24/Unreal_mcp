@@ -7,7 +7,9 @@
 // pushed into the doorway fails the doors rule, furnishing again lays the same pieces rather than doubling them, a room
 // too small for what is asked is proved impossible with the conflicting rule named, a vase on a book on a desk named top
 // first stands supported, a chair 90 cm before a table that holds only on finer nav cells names them and is laid on
-// them, and bad requests (two items each on the other) are refused.
+// them, and bad requests (two items each on the other) are refused. An armchair walked to at its front within 70 cm of
+// the table it faces comes back impossible with its nearest rooms (corrections): near loosened by a walkway, then walked
+// to at a side, each laid and walked on the nav mesh, and the first laid as its call asks.
 // (tests/mcp-tools/world/compile-interior.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -103,6 +105,7 @@ const testCases = [
     { name: N('BoxA'), mesh: CUBE, size: { x: 180, y: 180, z: 50 }, access: false }, { name: N('BoxB'), mesh: CUBE, size: { x: 180, y: 180, z: 50 }, access: false }] }, expected: 'success', assertions: [
     { path: 'structuredContent.result.outcome', equals: 'impossible', label: 'proved impossible' },
     { path: 'structuredContent.result.conflict', includes: 'no two pieces share floor', label: 'fit named' },
+    { path: 'structuredContent.result.corrections', length: 0, label: 'no correction: fit is never loosened' },
     { path: 'structuredContent.result.verdict', equals: 'not_run', label: 'nothing laid' },
   ] },
   { scenario: 'COMPILE: a two-level stack named top first (a vase on a book on a desk) stands supported', toolName: 'build_environment', arguments: { action: 'compile_interior', room: { min: { x: x0 + 6000, y: y0, z: 0 }, max: { x: x0 + 6400, y: y0 + 300, z: 280 } },
@@ -177,10 +180,27 @@ const testCases = [
     { path: 'structuredContent.result.verdict', equals: 'fail', label: 'failed' },
   ] },
   { scenario: 'COMPILE: walked to at its front and within 70 cm of the table it faces cannot both hold', toolName: 'build_environment', arguments: { action: 'compile_interior', roomActor: N('Slab'), dryRun: true, items: [
-    { name: N('Armchair'), actor: N('Armchair') }, { name: N('LowTable'), actor: N('LowTable') }], relations: [`${N('Armchair')} facing ${N('LowTable')}`, `${N('Armchair')} near ${N('LowTable')} within 70`], seed: 3 }, expected: 'success', timeoutMs: 120000, assertions: [
+    { name: N('Armchair'), actor: N('Armchair') }, { name: N('LowTable'), actor: N('LowTable') }], relations: [`${N('Armchair')} facing ${N('LowTable')}`, `${N('Armchair')} near ${N('LowTable')} within 70`], correctionSeconds: 40, seed: 3 }, expected: 'success', timeoutMs: 120000, assertions: [
     { path: 'structuredContent.result.outcome', equals: 'impossible', label: 'no layout: a person stands squarely before its front, not past a corner' },
     { path: 'structuredContent.result.conflict', exists: true, label: 'the rules named' },
     { path: 'structuredContent.result.navCells', exists: false, label: 'nor on finer cells: standing at the middle of its front needs a walkway (72 cm on 1 cm cells) before it' },
+    { path: 'structuredContent.result.corrections.0.changes', length: 1, label: 'the nearest room loosens one rule' },
+    { path: 'structuredContent.result.corrections.0.changes.0', includes: 'a 114 cm walkway further', label: 'near, by the walkway the level\'s agent needs' },
+    { path: 'structuredContent.result.corrections.0.cost', equals: 2, label: 'the cheapest' },
+    { path: 'structuredContent.result.corrections.0.cheapest', equals: true, label: 'proved cheapest' },
+    { path: 'structuredContent.result.corrections.0.minimal', equals: true, label: 'proved minimal' },
+    { path: 'structuredContent.result.corrections.0.reached', equals: 2, label: 'the nav mesh walks to both' },
+    { path: 'structuredContent.result.corrections.0.call.relations.1', includes: 'within 184', label: 'the call asks near within 184' },
+    { path: 'structuredContent.result.corrections.1.changes.0', includes: 'walked to beside it', label: 'next: walked to at a side' },
+    { path: 'structuredContent.result.corrections.1.call.items.0.access', equals: 'side', label: 'its call asks access side' },
+    { path: 'structuredContent.result.corrections.0.call.subAction', exists: false, label: 'the call as the caller writes it' },
+    { path: 'structuredContent.result.correctionsTried.0', includes: 'no layout', label: 'the cheaper changes tried first held no layout' },
+  ] },
+  { scenario: 'COMPILE: the cheapest correction as its call asks it is laid and proved', toolName: 'build_environment', arguments: { action: 'compile_interior', roomActor: N('Slab'), items: [
+    { name: N('Armchair'), actor: N('Armchair'), place: 'any', access: 'front' }, { name: N('LowTable'), actor: N('LowTable'), place: 'any', access: 'front' }],
+    relations: [`${N('Armchair')} facing ${N('LowTable')}`, `${N('Armchair')} near ${N('LowTable')} within 184`], corrections: 0, seed: 3 }, expected: 'success', timeoutMs: 120000, assertions: [
+    { path: 'structuredContent.result.outcome', equals: 'layout', label: 'a layout' },
+    { path: 'structuredContent.result.verdict', equals: 'pass', label: 'proved' },
   ] },
   // 90 cm before the chair: a 70 cm wide person fits, the agent on the level's 19 cm cells (114 cm) does not.
   { scenario: 'Setup: the level\'s nav mesh over the slab', toolName: 'manage_level_structure', arguments: { action: 'create_volume', volumeClass: 'NavMeshBoundsVolume', volumeName: N('NavBounds'), location: { x: x0 + 8250, y: y0 + 200, z: 0 }, extent: { x: 500, y: 500, z: 300 } }, expected: 'success' },
@@ -217,6 +237,7 @@ const testCases = [
     { path: 'structuredContent.result.verdict', equals: 'pass', label: 'proved' },
   ] },
   { scenario: 'ERROR: an item with no mesh', toolName: 'build_environment', arguments: { ...furnish, items: [{ name: N('Ghost'), mesh: '/Game/NoSuchMesh' }] }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: facing within more than 90 degrees', toolName: 'build_environment', arguments: { ...furnish, relations: [`${N('Chair')} facing ${N('Desk')} within 120`] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: a relation to no item', toolName: 'build_environment', arguments: { ...furnish, relations: [`${N('Chair')} facing Nobody`] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: no room', toolName: 'build_environment', arguments: { action: 'audit_interior' }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'Cleanup: the wall and the slab', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [N('Split'), N('Floor')] }, expected: 'success' },

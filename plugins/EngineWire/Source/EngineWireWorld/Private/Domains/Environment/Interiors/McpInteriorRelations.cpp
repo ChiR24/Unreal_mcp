@@ -3,7 +3,8 @@
 // relation(k) in compile_interior's CP-SAT model (McpInteriorModelPrivate.h), each a literal assumed true:
 //   near    the gaps along x and y, whose sum bounds the Euclidean gap, within N; their sum is a soft cost;
 //   facing  the line ahead of its centre meets the other's box a centimetre inside its edges, and the other's centre
-//           lies within 45 degrees of its front (it points at the other, not past a corner of it), as linear rows at
+//           lies within its Degrees of its front, 45 unless asked (it points at the other, not past a corner of it; 90:
+//           anywhere its line ahead meets it), as linear rows at
 //           each turn, in doubled cm so the centres are whole; how far that line runs off the other's centre is a soft
 //           cost (Aim then turns it to point straight at it).
 // And the symmetry of interchangeable items broken: each class laid in one order of its corners.
@@ -74,8 +75,14 @@ void AddRelations(FBuilt& B, const FLayoutSpec& Spec)
             // Within 45 degrees: O's centre no further off A's centre line than it is ahead of A's centre.
             FExpr Fore = Q < 2 ? Scaled(FExpr::Var(AheadO, 2).Add(AheadA, -2), SAhead, 1) : Scaled(FExpr::Var(AheadA, 2).Add(AheadO, -2), SAhead, -1);
             Fore.Offset += Q < 2 ? -Depth : Depth;
-            M.Linear(Scaled(Fore, Mid, -1), 0, MAX_int32, When);
-            M.Linear(Scaled(Fore, Mid, 1), 0, MAX_int32, When);
+            if (Rel.Degrees < 90.0)
+            {
+                // Within Degrees: O's centre no further off A's centre line than tan(Degrees) times as far ahead, in 64ths.
+                const int64 Tan = FMath::Max<int64>(1, FMath::RoundToInt64(64.0 * FMath::Tan(FMath::DegreesToRadians(FMath::Max(1.0, Rel.Degrees)))));
+                const FExpr Ahead64 = Scaled(FExpr(), Fore, Tan);
+                M.Linear(Scaled(Ahead64, Mid, -64), 0, MAX_int32, When);
+                M.Linear(Scaled(Ahead64, Mid, 64), 0, MAX_int32, When);
+            }
             M.Linear(Scaled(FExpr::Var(Off), Mid, -1), 0, MAX_int32, When);
             M.Linear(Scaled(FExpr::Var(Off), Mid, 1), 0, MAX_int32, When);
         }

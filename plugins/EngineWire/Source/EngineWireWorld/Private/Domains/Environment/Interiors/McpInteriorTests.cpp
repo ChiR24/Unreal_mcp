@@ -65,7 +65,7 @@ bool FMcpInteriorTest::RunTest(const FString& Parameters)
         FLayoutSpec Aimed;
         Aimed.Room = Room;
         Aimed.Items = {{TEXT("Table"), FVector2D(30.0, 55.0), EPlace::Any, true}, {TEXT("Chair"), FVector2D(25.0, 25.0), EPlace::Any, true}};
-        Aimed.Relations = {{1, 0, TEXT("facing"), 100.0, TEXT("Chair facing Table")}};
+        Aimed.Relations = {{1, 0, TEXT("facing"), 100.0, 45.0, TEXT("Chair facing Table")}};
         TArray<FPose> Poses;
         Poses.SetNum(2);
         Poses[0].Foot = {FVector2D(250.0, 150.0), FVector2D(30.0, 55.0), 0.0};
@@ -85,7 +85,7 @@ bool FMcpInteriorTest::RunTest(const FString& Parameters)
     Spec.Room = Room;
     Spec.Items = {{TEXT("Bed"), FVector2D(100.0, 80.0), EPlace::Wall, true}, {TEXT("Desk"), FVector2D(30.0, 60.0), EPlace::Wall, true},
                   {TEXT("Chair"), FVector2D(25.0, 25.0), EPlace::Any, false}};
-    Spec.Relations = {{2, 1, TEXT("facing"), 100.0, TEXT("Chair facing Desk")}, {2, 1, TEXT("near"), 30.0, TEXT("Chair near Desk within 30")}};
+    Spec.Relations = {{2, 1, TEXT("facing"), 100.0, 45.0, TEXT("Chair facing Desk")}, {2, 1, TEXT("near"), 30.0, 45.0, TEXT("Chair near Desk within 30")}};
     const FLayout Made = Solve(Spec);
     TestTrue(FString::Printf(TEXT("a layout (%s)"), *Made.Why), Made.Outcome == EOutcome::Layout && Made.Chosen.Num() == 3);
     if (Made.Outcome == EOutcome::Layout)
@@ -161,6 +161,25 @@ bool FMcpInteriorTest::RunTest(const FString& Parameters)
     Crowded.Items = {{TEXT("Big"), FVector2D(250.0, 250.0), EPlace::Any, true}};
     const FLayout Large = Solve(Crowded);
     TestTrue(TEXT("a piece larger than the room is named alone"), Large.Outcome == EOutcome::Impossible && Large.Conflict == TArray<FString>{TEXT("size(0)")});
+    TestEqual(TEXT("fit and size are never loosened: no correction"), Correct(Crowded, {}, {}, 0, 3, 5.0).Num(), 0);
+
+    // Corrections: an armchair walked to at its front, facing a table and within 40 cm of it, holds no layout (a 60 cm
+    // walkway before it). The cheapest correction loosens near alone (a walkway further); blocked, the next walks to it
+    // at a side; each is a room that holds as corrected.
+    FLayoutSpec Lounge;
+    Lounge.Room = Room;
+    Lounge.Items = {{TEXT("Table"), FVector2D(30.0, 55.0), EPlace::Any, true}, {TEXT("Armchair"), FVector2D(40.0, 40.0), EPlace::Any, true}};
+    Lounge.Relations = {{1, 0, TEXT("facing"), 100.0, 45.0, TEXT("Armchair facing Table")}, {1, 0, TEXT("near"), 40.0, 45.0, TEXT("Armchair near Table within 40")}};
+    TestTrue(TEXT("the lounge as asked holds no layout"), Solve(Lounge).Outcome == EOutcome::Impossible);
+    const TArray<FCorrection> Fixes = Correct(Lounge, {}, {}, 0, 2, 10.0);
+    TestEqual(TEXT("two corrections"), Fixes.Num(), 2);
+    if (Fixes.Num() == 2)
+    {
+        TestTrue(TEXT("the cheapest loosens near alone"), Fixes[0].Changes.Num() == 1 && Fixes[0].Changes.FindRef(TEXT("relation(1)")) == EChange::Loosened && Fixes[0].Cost == 2 && Fixes[0].bCheapest);
+        TestTrue(TEXT("the next walks to it at a side"), Fixes[1].Changes.Num() == 1 && Fixes[1].Changes.FindRef(TEXT("reach(1)")) == EChange::Loosened && Fixes[1].Cost == 3);
+        TestTrue(TEXT("corrected, near is a walkway further"), Fixes[0].Spec.Relations[1].Within == 100.0 && Fixes[0].Relations[1] == TEXT("Armchair near Table within 100"));
+        TestTrue(TEXT("each holds as corrected"), Solve(Fixes[0].Spec).Outcome == EOutcome::Layout && Solve(Fixes[1].Spec).Outcome == EOutcome::Layout);
+    }
     return true;
 }
 #endif

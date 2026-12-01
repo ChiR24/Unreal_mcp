@@ -73,12 +73,13 @@ bool HandleCompileInterior(UEngineWireSubsystem& Bridge, const FString& RequestI
         Text.ParseIntoArrayWS(Words);
         const int32 A = Words.Num() >= 3 ? IndexOf(Words[0]) : INDEX_NONE, B = Words.Num() >= 3 ? IndexOf(Words[2]) : INDEX_NONE;
         const FString Kind = Words.Num() >= 3 ? Words[1] : FString();
-        if (A == INDEX_NONE || B == INDEX_NONE || A == B || (Kind != TEXT("near") && Kind != TEXT("facing")))
+        const bool bWithin = Words.Num() >= 5 && Words[3] == TEXT("within");
+        const double Within = bWithin ? FCString::Atod(*Words[4]) : 100.0; // facing: degrees off its front, 45 unless given
+        if (A == INDEX_NONE || B == INDEX_NONE || A == B || (Kind != TEXT("near") && Kind != TEXT("facing")) || (Kind == TEXT("facing") && bWithin && !(Within >= 1.0 && Within <= 90.0)))
         {
-            return Fail(FString::Printf(TEXT("relations '%s' is no relation between two items: write A facing B or A near B within 80 (a piece on another takes on in its item)."), *Text), TEXT("INVALID_ARGUMENT"));
+            return Fail(FString::Printf(TEXT("relations '%s' is no relation between two items: write A facing B (within 1-90 degrees, 45 unless given) or A near B within 80 (a piece on another takes on in its item)."), *Text), TEXT("INVALID_ARGUMENT"));
         }
-        const double Within = Words.Num() >= 5 && Words[3] == TEXT("within") ? FCString::Atod(*Words[4]) : 100.0;
-        if (Asked[A].Floor != INDEX_NONE && Asked[B].Floor != INDEX_NONE) Spec.Relations.Add({Asked[A].Floor, Asked[B].Floor, Kind, Within, Text});
+        if (Asked[A].Floor != INDEX_NONE && Asked[B].Floor != INDEX_NONE) Spec.Relations.Add({Asked[A].Floor, Asked[B].Floor, Kind, Within, Kind == TEXT("facing") && bWithin ? Within : 45.0, Text});
         else Goals.Add({A, B, Kind, Within});
     }
     for (int32 Index = 0; Index < Asked.Num(); ++Index)
@@ -124,15 +125,22 @@ bool HandleCompileInterior(UEngineWireSubsystem& Bridge, const FString& RequestI
         Result->SetStringField(TEXT("outcome"), bImpossible ? TEXT("impossible") : TEXT("timeout"));
         Result->SetStringField(TEXT("verdict"), TEXT("not_run"));
         Result->SetStringField(TEXT("why"), Layout.Why);
+        FString Then = FitWhy.IsEmpty() ? FString() : TEXT(" The level's nav cells could not be set: ") + FitWhy + TEXT(".");
         if (bImpossible)
         {
             TArray<FString> Said;
             for (const FString& Rule : Layout.Conflict) Said.Add(Describe(Spec, Rule));
             Result->SetArrayField(TEXT("conflict"), McpHandlerUtils::ToJsonStringArray(Said));
             Result->SetBoolField(TEXT("minimal"), Layout.bMinimal);
+            // The nearest rooms that hold: the cheapest minimal loosenings, each laid and walked on the nav mesh.
+            const int32 Count = FMath::Clamp(static_cast<int32>(GetJsonNumberField(Payload, TEXT("corrections"), 3.0)), 0, 5);
+            const double Seconds = FMath::Clamp(GetJsonNumberField(Payload, TEXT("correctionSeconds"), FMath::Min(60.0, 3.0 * Spec.BudgetSeconds)), 1.0, 120.0);
+            TArray<FString> Tried;
+            const TArray<FCorrection> Found = Count > 0 ? Correct(Spec, Asked, Obstacles, Rounds, Count, Seconds, &Tried) : TArray<FCorrection>();
+            if (Count > 0) CorrectionsReply(*Result, Found, Tried, Asked, Payload);
+            if (Found.Num() > 0) Then += FString::Printf(TEXT(" %d correction(s) hold, each laid and walked on the nav mesh; the cheapest: %s. Run its corrections[0].call to lay it."), Found.Num(), *FString::Join(Found[0].Said, TEXT("; ")));
         }
         // Impossible only for the walkway the level's nav cells make: the cell it holds on, and the call that sets it.
-        FString Then = FitWhy.IsEmpty() ? FString() : TEXT(" The level's nav cells could not be set: ") + FitWhy + TEXT(".");
         if (Cell > 0.0 && !bFitted)
         {
             const TSharedPtr<FJsonObject> Cells = MakeShared<FJsonObject>(), Call = MakeShared<FJsonObject>();

@@ -7,6 +7,7 @@
 
 class AActor;
 class FJsonObject;
+class FJsonValue;
 class FMcpBridgeWebSocket;
 class UEngineWireSubsystem;
 class UStaticMesh;
@@ -111,7 +112,17 @@ struct FRelation
     int32 Object = INDEX_NONE;
     FString Kind; // near or facing
     double Within = 100.0;
+    double Degrees = 45.0; // facing: how far off its front the other's centre may lie (90: anywhere its line ahead meets)
     FString Text;
+};
+
+// How a correction (McpInteriorCorrect.cpp) changes a rule: kept as asked, loosened (near: a walkway further; facing:
+// the other's centre anywhere its line ahead meets; corner: a wall; a front reached: reached at a side), or dropped.
+enum class EChange : uint8
+{
+    Kept,
+    Loosened,
+    Dropped,
 };
 
 // A no-good the engine found: these items, each within Slack cm of the corner it had at the turn it had, left an item
@@ -214,6 +225,34 @@ double CellThatHolds(const FLayoutSpec& Spec, double AskedWalkwayCm, double& Out
 bool FitCells(FLayoutSpec& Spec, double CellCm, double AskedWalkwayCm, FString& OutWhy);
 /** The nav mesh's verdict on pieces as they stand in the level: per piece, whether a person reaches it from a door. */
 FNavCheck NavReach(const FRoom& Room, const TArray<AActor*>& Actors, const TArray<AActor*>& Obstacles, const TSet<AActor*>& FrontAccess);
+
+/** A correction of a room no layout holds: the rules it loosens or drops (minimal: keeping any one of them as asked
+    leaves no layout), their cost, the room asked so, and its layout as the nav mesh walked it. */
+struct FCorrection
+{
+    TMap<FString, EChange> Changes;
+    TArray<FString> Said; // each change as the caller reads it
+    TArray<FString> Relations; // per relation of the room: as the correction asks it, empty when dropped
+    int32 Cost = 0;
+    bool bCheapest = false; // proved the cheapest of those not found before it
+    bool bMinimal = false;  // proved minimal: keeping any one of its rules stricter leaves no layout
+    FLayoutSpec Spec;
+    FLayout Layout;
+    FNavCheck Nav;
+};
+/** The cheapest minimal corrections in cost order (minimal correction sets, as MARCO, Liffiton et al. 2016, enumerates
+    them, each the cheapest hitting set of the room's unsatisfiable cores by implicit hitting sets, MaxHS), at most Count,
+    each laid and walked on the nav mesh (SolveInEngine) and kept only when every piece is reached, within Seconds. */
+TArray<FCorrection> Correct(const FLayoutSpec& Spec, const TArray<FAsked>& Asked, const TArray<AActor*>& Obstacles, int32 Rounds, int32 Count, double Seconds,
+                            TArray<FString>* OutTried = nullptr);
+/** Spec with Changes made: the room the caller would ask for (OutRelations: each relation's text so, empty if dropped;
+    OutKept: the index asked of each relation kept). */
+FLayoutSpec Corrected(const FLayoutSpec& Spec, const TMap<FString, EChange>& Changes, TArray<FString>* OutRelations = nullptr, TArray<int32>* OutKept = nullptr);
+/** compile_interior's corrections reply (McpInteriorCorrectReply.cpp) into Result: corrections, each with the call (Payload
+    so changed) that lays it, and correctionsTried. */
+void CorrectionsReply(FJsonObject& Result, const TArray<FCorrection>& Found, const TArray<FString>& Tried, const TArray<FAsked>& Asked, const TSharedPtr<FJsonObject>& Payload);
+/** What a change does to a rule, as the caller reads it. */
+FString DescribeChange(const FLayoutSpec& Spec, const FString& Rule, EChange Change);
 
 /** compile_interior's items read (McpInteriorItems.cpp): each a mesh sized as asked or an actor in the level; the floor ones
     also as layout items. False with the refusal. */
