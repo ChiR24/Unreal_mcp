@@ -1,7 +1,9 @@
 // create_physical_material: the surface a body's contacts use. Friction, bounce (restitution) and density, and how two
 // touching surfaces combine them, could only be read off the engine's defaults: nothing made a ball bouncy or a floor
-// slippery. A material already at the path is tuned in place, so one call adjusts it.
+// slippery. Its surface type names what the surface is to game code (footsteps' loudness, impact effects), which reads
+// it from a hit. A material already at the path is tuned in place, so one call adjusts it.
 #include "Domains/Animation/McpAnimActionContext.h"
+#include "Domains/Animation/Physics/McpSurfaceType.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
@@ -99,6 +101,17 @@ bool HandleAnimationCreatePhysicalMaterialAction(FActionContext &Context, const 
     TEnumAsByte<EFrictionCombineMode::Type> BounceMode = Source->RestitutionCombineMode;
     bool bFrictionOverride = Source->bOverrideFrictionCombineMode;
     bool bBounceOverride = Source->bOverrideRestitutionCombineMode;
+    int32 Surface = static_cast<int32>(Source->SurfaceType.GetValue());
+    FString SurfaceKey;
+    if (Payload->TryGetStringField(TEXT("surfaceType"), SurfaceKey))
+    {
+        Surface = McpSurfaceTypes::Index(SurfaceKey);
+        if (Surface == INDEX_NONE)
+        {
+            Context.Fail(TEXT("INVALID_ARGUMENT"), FString::Printf(TEXT("surfaceType '%s' is not a surface type: use Default, SurfaceType1..62, its index or the project's name for it. Nothing was changed."), *SurfaceKey));
+            return false;
+        }
+    }
     if (!ReadNumber(Payload, TEXT("friction"), Friction, 0.0, 100.0, Error) ||
         !ReadNumber(Payload, TEXT("staticFriction"), StaticFriction, 0.0, 100.0, Error) ||
         !ReadNumber(Payload, TEXT("restitution"), Restitution, 0.0, 1.0, Error) ||
@@ -133,6 +146,7 @@ bool HandleAnimationCreatePhysicalMaterialAction(FActionContext &Context, const 
     Material->bOverrideFrictionCombineMode = bFrictionOverride;
     Material->RestitutionCombineMode = BounceMode;
     Material->bOverrideRestitutionCombineMode = bBounceOverride;
+    Material->SurfaceType = static_cast<EPhysicalSurface>(Surface);
     // Bodies already using it take the new values from the physics scene's copy, which this refreshes.
     Material->PostEditChange();
     Material->MarkPackageDirty();
@@ -145,6 +159,7 @@ bool HandleAnimationCreatePhysicalMaterialAction(FActionContext &Context, const 
     Resp->SetNumberField(TEXT("staticFriction"), Material->StaticFriction);
     Resp->SetNumberField(TEXT("restitution"), Material->Restitution);
     Resp->SetNumberField(TEXT("density"), Material->Density);
+    Resp->SetStringField(TEXT("surfaceType"), McpSurfaceTypes::Name(static_cast<int32>(Material->SurfaceType.GetValue())));
     if (Material->bOverrideFrictionCombineMode)
     {
         Resp->SetStringField(TEXT("frictionCombineMode"), CombineModeName(Material->FrictionCombineMode));

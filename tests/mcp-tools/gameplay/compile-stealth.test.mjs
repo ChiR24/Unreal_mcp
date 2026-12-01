@@ -57,6 +57,11 @@ const testCases = [
     { actorName: `MCP_StealthFloor_${ts}`, location: loc(0, 0, -50), scale: [60, 60, 1] },
     crate(0, -1000, 600, 2, 2), crate(1, -500, -800, 2, 2), crate(2, 800, 500, 2, 2), crate(3, 1200, -600, 2, 2), crate(4, -1500, -200, 1, 3), crate(5, 300, 0, 1, 2),
   ] }, expected: 'success' },
+  // The floor is gravel to game code: a physical material of surface type 3, which the footsteps on it are judged by.
+  { scenario: 'Setup: a gravel physical material', toolName: 'animation_physics', arguments: { action: 'create_physical_material', name: `PM_Gravel_${ts}`, path: DIR, surfaceType: 'SurfaceType3' }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.surfaceType', equals: 'SurfaceType3', label: 'of surface type 3' }] },
+  { scenario: 'ERROR: a surface type the engine has not got', toolName: 'animation_physics', arguments: { action: 'create_physical_material', name: `PM_Gravel_${ts}`, path: DIR, surfaceType: 'SurfaceType63' }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'Setup: the floor made of it', toolName: 'control_actor', arguments: { action: 'edit_component', edit: 'set_properties', actorName: `MCP_StealthFloor_${ts}`, componentName: 'StaticMeshComponent0', properties: { PhysMaterialOverride: `${DIR}/PM_Gravel_${ts}` } }, expected: 'success' },
   // Three baffles south of the patrol, taller than a raised noise: a sound behind them comes through each.
   { scenario: 'Setup: three baffles', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: '/Engine/BasicShapes/Cube', tags: [TAG] }, actors: [
     { actorName: `MCP_StealthBaffle0_${ts}`, location: loc(0, -1900, 250), scale: [8, 0.2, 5] }, { actorName: `MCP_StealthBaffle1_${ts}`, location: loc(0, -2100, 250), scale: [8, 0.2, 5] },
@@ -66,7 +71,7 @@ const testCases = [
   { scenario: 'Setup: a second slab on the last baffle', toolName: 'control_actor', arguments: { action: 'add_component', actorName: `MCP_StealthBaffle2_${ts}`, componentType: 'StaticMeshComponent', componentName: 'Slab', meshPath: '/Engine/BasicShapes/Cube.Cube', properties: { RelativeLocation: { x: 0, y: -1000, z: 0 } } }, expected: 'success' },
   { scenario: 'Setup: nav mesh bounds over the floor', toolName: 'manage_level_structure', arguments: { action: 'create_nav_mesh_bounds_volume', volumeName: BOUNDS, location: loc(0, 0), extent: { x: 3200, y: 3200, z: 600 } }, expected: 'success' },
   { scenario: 'Setup: build the nav mesh', toolName: 'manage_ai', arguments: { action: 'rebuild_navigation' }, expected: 'success', timeoutMs: 120000 },
-  { scenario: 'COMPILE: a patrolling guard, proved on a probe', toolName: 'manage_ai', arguments: { action: 'compile_stealth', blueprintPath: GUARD, route: [at(0, -1500), at(0, 1500)], farRange: 2500, gain: 80 }, expected: 'success', timeoutMs: 240000, assertions: [
+  { scenario: 'COMPILE: a patrolling guard, proved on a probe', toolName: 'manage_ai', arguments: { action: 'compile_stealth', blueprintPath: GUARD, route: [at(0, -1500), at(0, 1500)], farRange: 2500, gain: 80, surfaceLoudness: { SurfaceType3: 9 } }, expected: 'success', timeoutMs: 240000, assertions: [
     ...PROVED,
     { path: 'structuredContent.result.verdict', equals: 'pass', label: 'pass' },
     { path: 'structuredContent.result.routePoints', equals: 2, label: 'its route' },
@@ -99,6 +104,7 @@ const testCases = [
   { scenario: 'Setup: a roof', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: ROOF, location: loc(0, 0, 700), scale: [70, 70, 1], tags: [TAG] }, expected: 'success' },
   { scenario: 'AUDIT: in the dark the careless walk is heard, not seen', toolName: 'manage_ai', arguments: { action: 'audit_stealth', blueprintPath: GUARD, start: START, goal: GOAL }, expected: 'success', timeoutMs: 240000, assertions: [
     { path: 'structuredContent.result.lights', gte: 4, label: 'the lamp, the spot light and the panels' },
+    { path: 'structuredContent.result.footstepSurfaces', includes: 'SurfaceType3', label: 'footsteps judged on the gravel floor' },
     { path: 'structuredContent.result.wallsHeardThrough', gte: 4, label: 'a noise judged through all three baffles, the last one crossed twice' },
     { path: 'structuredContent.result.rules.conformance.failed', equals: 0, label: 'sight in the dark and hearing agree with the model' },
     { path: 'structuredContent.result.carelessWalk.caught', equals: false, label: 'never seen in the dark' },
@@ -109,7 +115,7 @@ const testCases = [
   ] },
   { scenario: 'Setup: the roof off', toolName: 'control_actor', arguments: { action: 'delete', actorName: ROOF }, expected: 'success' },
   // Kept as a Play test: what the model says each placed guard shows in the running game, judged there.
-  { scenario: 'COMPILE: again, the placed guards kept as a Play test', toolName: 'manage_ai', arguments: { action: 'compile_stealth', blueprintPath: GUARD, route: [at(0, -1500), at(0, 1500)], farRange: 2500, gain: 80, keepPlayTest: true, playTestHoldSeconds: 5 }, expected: 'success', timeoutMs: 240000, captureResult: { key: 'stealthTest', fromField: 'result.playTest.id' }, assertions: [
+  { scenario: 'COMPILE: again, the placed guards kept as a Play test', toolName: 'manage_ai', arguments: { action: 'compile_stealth', blueprintPath: GUARD, route: [at(0, -1500), at(0, 1500)], farRange: 2500, gain: 80, surfaceLoudness: { SurfaceType3: 9 }, keepPlayTest: true, playTestHoldSeconds: 5 }, expected: 'success', timeoutMs: 240000, captureResult: { key: 'stealthTest', fromField: 'result.playTest.id' }, assertions: [
     { path: 'structuredContent.result.playTest.kept', equals: true, label: 'kept' },
     { path: 'structuredContent.result.playTest.holdSeconds', equals: 5, label: 'held 5 s, as playTestHoldSeconds asks' },
     { path: 'structuredContent.result.playTest.expect', length: 12, label: 'six facts of each guard' },

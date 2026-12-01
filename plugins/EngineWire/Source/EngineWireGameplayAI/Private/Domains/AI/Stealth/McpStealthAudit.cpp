@@ -12,6 +12,7 @@
 // caught: a stealth section is no section if walking straight through works); restored.
 #include "Domains/AI/Stealth/McpStealthVars.h"
 #include "Domains/AI/Stealth/McpStealthWorld.h"
+#include "Domains/Animation/Physics/McpSurfaceType.h"
 #include "Domains/BlueprintGraph/Behaviour/McpBPBehaviour.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/BridgeHelpers/Responses/McpRuleJudge.h"
@@ -61,7 +62,7 @@ void JudgeSteps(AActor &Probe, const FSpec &Spec, FMcpRuleJudge &Judge, int32 &R
 }
 
 // A placed guard's pose and sight against the model, through a probe that holds its tuning.
-void JudgeGuard(UWorld &World, AActor &Probe, ACharacter &Target, const FGuard &Guard, FMcpRuleJudge &Judge, int32 &Checks, int32 &Walls) {
+void JudgeGuard(UWorld &World, AActor &Probe, ACharacter &Target, const FGuard &Guard, FMcpRuleJudge &Judge, int32 &Checks, int32 &Walls, TSet<int32> &Surfaces) {
   WriteSpec(Probe, Guard.Spec, Guard.BaseYaw);
   Probe.SetActorLocationAndRotation(Guard.Base, FRotator(0, Guard.BaseYaw, 0), false, nullptr, ETeleportType::TeleportPhysics);
   if (const FObjectProperty *P = CastField<FObjectProperty>(Probe.GetClass()->FindPropertyByName(Vars::Target))) {
@@ -128,6 +129,7 @@ void JudgeGuard(UWorld &World, AActor &Probe, ACharacter &Target, const FGuard &
       const bool bHeard = CallNamed(Probe, TEXT("StealthHearing")) && Read.Scalar(Vars::Heard, Heard) && Read.Scalar(Vars::HeardFor, HeardFor) && Read.Scalar(Vars::Walked, Walked);
       double ModelFor = 0.0;
       const double Speed = Target.GetVelocity().Size2D();
+      Surfaces.Add(SurfaceTypeAt(World, &Probe, Target.GetActorLocation(), &Target));
       const double ModelHeard = Footfalls(Guard.Spec, Speed, Feet, ModelFor) > 0 ? HeardBy(World, AsProbe, Real, Target.GetActorLocation(), Speed, bCrouched, &Target) : 0.0;
       const FVector Noise = Spot + FVector(Random.FRandRange(-300.f, 300.f), Random.FRandRange(-300.f, 300.f), 0);
       const double Loudness = Random.FRandRange(30.f, 100.f);
@@ -227,6 +229,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
   AActor *Probe = SpawnAt(World, Class, Site, 0);
   ACharacter *Target = Cast<ACharacter>(SpawnAt(World, ACharacter::StaticClass(), Site + FVector(500, 0, 0), 0));
   int32 Runs = 0, Steps = 0, Checks = 0, Walls = 0;
+  TSet<int32> Surfaces;
   if (Probe && Target) {
     JudgeSteps(*Probe, Defaults, Judge, Runs, Steps);
     FGuard Standing;
@@ -235,7 +238,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
     Standing.Base = Site + FVector(0, 0, Defaults.GroundOffset);
     Standing.Lights = Lights;
     for (const FGuard &G : Guards.Num() > 0 ? Guards : TArray<FGuard>{Standing}) {
-      JudgeGuard(World, *Probe, *Target, G, Judge, Checks, Walls);
+      JudgeGuard(World, *Probe, *Target, G, Judge, Checks, Walls, Surfaces);
     }
   }
   bool bRouteUnknown = false;
@@ -271,6 +274,12 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
   Out->SetNumberField(TEXT("steps"), Steps);
   Out->SetNumberField(TEXT("checks"), Checks);
   Out->SetNumberField(TEXT("wallsHeardThrough"), Walls);
+  // The floors the judged footsteps stood on, by their surface type's name.
+  TArray<TSharedPtr<FJsonValue>> Floors;
+  for (const int32 Type : Surfaces) {
+    Floors.Add(MakeShared<FJsonValueString>(Type == INDEX_NONE ? FString(TEXT("none")) : McpSurfaceTypes::Name(Type)));
+  }
+  Out->SetArrayField(TEXT("footstepSurfaces"), Floors);
   Judge.WriteInto(Out, {TEXT("data"), TEXT("wiring"), TEXT("conformance"), TEXT("sneak"), TEXT("challenge"), TEXT("restored")});
   return Out;
 }

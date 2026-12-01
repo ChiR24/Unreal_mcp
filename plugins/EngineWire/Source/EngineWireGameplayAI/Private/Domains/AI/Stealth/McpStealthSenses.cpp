@@ -240,12 +240,16 @@ double BodyLux(UWorld &World, const AActor *Guard, const TArray<ULightComponent 
   return Sum / static_cast<double>(Spec.LightSamples);
 }
 
-double SurfaceDbAt(UWorld &World, const AActor *Guard, const FSpec &Spec, const FVector &At, const AActor *Watched) {
+int32 SurfaceTypeAt(UWorld &World, const AActor *Guard, const FVector &At, const AActor *Watched) {
   FHitResult Hit;
   if (!Trace(World, Guard, At, At - FVector(0, 0, FloorProbe), Hit) || Exempt(Hit, Watched)) {
-    return 0.0;
+    return INDEX_NONE;
   }
-  const int32 Type = static_cast<int32>(UGameplayStatics::GetSurfaceType(Hit));
+  return static_cast<int32>(UGameplayStatics::GetSurfaceType(Hit));
+}
+
+double SurfaceDbAt(UWorld &World, const AActor *Guard, const FSpec &Spec, const FVector &At, const AActor *Watched) {
+  const int32 Type = SurfaceTypeAt(World, Guard, At, Watched);
   return Spec.SurfaceDb.IsValidIndex(Type) ? Spec.SurfaceDb[Type] : 0.0;
 }
 

@@ -104,6 +104,7 @@ export const AI_STEALTH_RECORDS: readonly CapabilityRecordSource[] = [
       checks: { type: 'integer', description: 'Poses, sightings and hearings held to the model.' },
       lights: { type: 'integer', description: 'Light components in the level the guards\' light is summed over.' },
       wallsHeardThrough: { type: 'integer', description: 'Most walls a noise the conformance rule judged came through.' },
+      footstepSurfaces: { type: 'array', items: { type: 'string' }, description: 'The surface types (by the project\'s name, else SurfaceTypeN or Default; none over no floor) the floors under the judged footsteps carry, from their physical materials (create_physical_material surfaceType).' },
       hiddenRoute: { ...BOUNDARY, description: '{found, seconds, length, peakAlertness, cell, walkableCells, cellsSeenAtStart, points}.' },
       carelessWalk: { ...BOUNDARY, description: '{path, caught, seconds, caughtAt, suspectedAt, heardAt, peakAlertness, by}.' },
       rules: { ...BOUNDARY, description: 'data, wiring, conformance, sneak, challenge and restored, each {checked, failed}.' },

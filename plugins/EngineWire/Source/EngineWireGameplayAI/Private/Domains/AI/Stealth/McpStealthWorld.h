@@ -34,6 +34,8 @@ double LuxAt(UWorld &World, const AActor *Guard, const TArray<ULightComponent *>
 double BodyLux(UWorld &World, const AActor *Guard, const TArray<ULightComponent *> &Lights, const FSpec &Spec, const FVector &Centre, double HalfHeight, const AActor *Watched);
 // The footstep loudness the surface under At adds, dB.
 double SurfaceDbAt(UWorld &World, const AActor *Guard, const FSpec &Spec, const FVector &At, const AActor *Watched);
+// The physical surface type under At (FloorProbe down), INDEX_NONE over no floor.
+int32 SurfaceTypeAt(UWorld &World, const AActor *Guard, const FVector &At, const AActor *Watched);
 // How well a guard at At hears a sound of Level dB (at 1 m) made at Source by From (or nobody), 0..1.
 double Listen(UWorld &World, const AActor *Guard, const FSpec &Spec, const FVector &At, const FVector &Source, double Level, const AActor *From);
 // A guard's hearing of a target's footsteps at Target, moving at Speed.

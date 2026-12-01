@@ -2,9 +2,8 @@
 // A compile request's guard, checked, and the guard a compiled class or a placed guard holds.
 #include "Domains/AI/Stealth/McpStealth.h"
 #include "Domains/AI/Stealth/McpStealthVars.h"
+#include "Domains/Animation/Physics/McpSurfaceType.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
-
-#include "PhysicsEngine/PhysicsSettings.h"
 
 namespace McpStealth {
 namespace {
@@ -20,26 +19,6 @@ bool PointOf(const TSharedPtr<FJsonValue> &Value, FVector &Out) {
     return true;
   }
   return false;
-}
-
-// A surface type by its index, SurfaceTypeN, Default, or the name the project gives it; INDEX_NONE when none.
-int32 SurfaceIndex(const FString &Key) {
-  if (Key.IsNumeric()) {
-    const int32 N = FCString::Atoi(*Key);
-    return N >= 0 && N < SurfaceTypes ? N : INDEX_NONE;
-  }
-  if (Key == TEXT("Default") || Key == TEXT("SurfaceType_Default")) {
-    return 0;
-  }
-  if (Key.StartsWith(TEXT("SurfaceType")) && Key.Mid(11).IsNumeric()) {
-    return SurfaceIndex(Key.Mid(11));
-  }
-  for (const FPhysicalSurfaceName &Named : GetDefault<UPhysicsSettings>()->PhysicalSurfaces) {
-    if (Named.Name.ToString() == Key) {
-      return static_cast<int32>(Named.Type.GetValue());
-    }
-  }
-  return INDEX_NONE;
 }
 } // namespace
 
@@ -95,7 +74,7 @@ bool ReadSpec(const TSharedPtr<FJsonObject> &Payload, FSpec &Out, FString &OutWh
   if (Payload.IsValid() && Payload->TryGetObjectField(TEXT("surfaceLoudness"), Surfaces)) {
     for (const auto &Each : (*Surfaces)->Values) {
       const FString Key(*Each.Key);
-      const int32 Index = SurfaceIndex(Key);
+      const int32 Index = McpSurfaceTypes::Index(Key);
       double Db = 0;
       if (Index == INDEX_NONE || !Each.Value.IsValid() || !Each.Value->TryGetNumber(Db) || !FMath::IsFinite(Db) || Db < -60 || Db > 60) {
         OutWhy = FString::Printf(TEXT("surfaceLoudness: '%s' must name a surface type (Default, SurfaceType1..62, its index or the project's name for it) and give it dB from -60 to 60"), *Key);
