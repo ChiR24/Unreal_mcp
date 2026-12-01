@@ -4,6 +4,7 @@
 #pragma once
 
 #include "Domains/AI/Stealth/McpStealth.h"
+#include "Dom/JsonValue.h"
 
 class UWorld;
 class ULightComponent;
@@ -77,6 +78,10 @@ FWalkResult CarelessWalk(UWorld &World, const TArray<FGuard> &Guards, const FVec
 
 // The audit's light rule for a probe holding a guard's tuning (McpStealthJudgeLight.cpp): its compiled StealthLight
 // held to the model's lux and factor with the target at spots each light reaches, on the guard's ground.
+// The lights whose brightness a Blueprint cannot read, so the guard (and its model, which is the guard's) leaves it out:
+// an IES profile (its brightness, multiplier and directional shape are not Blueprint readable), a rect light's source
+// texture, and a rect light kept on the engine's legacy EV formula (bLightRequiresBrokenEVMath). Each: {light, why}.
+TArray<TSharedPtr<FJsonValue>> UnreadLights(const TArray<ULightComponent *> &Lights);
 void JudgeLight(UWorld &World, AActor &Probe, const FGuard &AsProbe, ACharacter &Target, const FVector &Ground, FMcpRuleJudge &Judge, int32 &Checks);
 // The walls a sound from Source to Ears passes through: each blocking actor met (the guard and From never) by its
 // Crossings, at least one, at most MaxWalls in all (McpStealthSenses.cpp).

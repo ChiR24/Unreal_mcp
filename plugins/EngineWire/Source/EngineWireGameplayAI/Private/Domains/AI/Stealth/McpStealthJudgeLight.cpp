@@ -63,6 +63,35 @@ void JudgeLight(UWorld &World, AActor &Probe, const FGuard &AsProbe, ACharacter 
   }
 }
 
+TArray<TSharedPtr<FJsonValue>> UnreadLights(const TArray<ULightComponent *> &Lights) {
+  TArray<TSharedPtr<FJsonValue>> Out;
+  for (const ULightComponent *Light : Lights) {
+    if (!IsValid(Light)) {
+      continue;
+    }
+    TArray<FString> Why;
+    if (Light->IESTexture) {
+      Why.Add(TEXT("an IES profile: its brightness and shape by direction are not Blueprint readable, so the guard takes the light's own intensity in every direction"));
+    }
+    if (const URectLightComponent *Rect = Cast<URectLightComponent>(Light)) {
+      if (Rect->SourceTexture) {
+        Why.Add(TEXT("a source texture: the guard takes the rect as evenly bright"));
+      }
+      const FBoolProperty *Legacy = CastField<FBoolProperty>(URectLightComponent::StaticClass()->FindPropertyByName(TEXT("bLightRequiresBrokenEVMath")));
+      if (Legacy && Legacy->GetPropertyValue_InContainer(Rect) && static_cast<uint8>(Rect->IntensityUnits) == 3) {
+        Why.Add(TEXT("the engine's legacy EV formula for old content: the guard takes the corrected EV brightness"));
+      }
+    }
+    if (Why.Num() > 0) {
+      const TSharedPtr<FJsonObject> Each = MakeShared<FJsonObject>();
+      Each->SetStringField(TEXT("light"), Light->GetOwner() ? Light->GetOwner()->GetActorLabel() : Light->GetName());
+      Each->SetStringField(TEXT("why"), FString::Join(Why, TEXT("; ")));
+      Out.Add(MakeShared<FJsonValueObject>(Each));
+    }
+  }
+  return Out;
+}
+
 int32 JudgeWalls(UWorld &World, AActor &Probe, const FSpec &Spec, FMcpRuleJudge &Judge, int32 &Checks) {
   const FVector At = Probe.GetActorLocation();
   const FVector Ears = At + FVector(0, 0, Spec.EyeHeight);

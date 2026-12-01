@@ -102,8 +102,13 @@ const testCases = [
   // Light and sound: in the dark the walker is unseen but heard.
   // A roof over the room shadows every sun in the level (the level's own included); the lamps stay under it.
   { scenario: 'Setup: a roof', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: ROOF, location: loc(0, 0, 700), scale: [70, 70, 1], tags: [TAG] }, expected: 'success' },
+  // Two lights a Blueprint cannot read all of: the lamp shaped by an IES profile, the panel by a source texture.
+  { scenario: 'Setup: an IES profile on the lamp', toolName: 'control_actor', arguments: { action: 'set_component_properties', actorName: `MCP_StealthLamp_${ts}`, componentName: 'LightComponent0', properties: { IESTexture: '/Engine/EngineLightProfiles/90Degree_IES.90Degree_IES' } }, expected: 'success' },
+  { scenario: 'Setup: a source texture on the panel', toolName: 'control_actor', arguments: { action: 'set_component_properties', actorName: `MCP_StealthPanel_${ts}`, componentName: 'LightComponent0', properties: { SourceTexture: '/Engine/EngineResources/DefaultTexture.DefaultTexture' } }, expected: 'success' },
   { scenario: 'AUDIT: in the dark the careless walk is heard, not seen', toolName: 'manage_ai', arguments: { action: 'audit_stealth', blueprintPath: GUARD, start: START, goal: GOAL }, expected: 'success', timeoutMs: 240000, assertions: [
     { path: 'structuredContent.result.lights', gte: 4, label: 'the lamp, the spot light and the panels' },
+    { path: 'structuredContent.result.unreadLights', length: 2, label: 'the IES lamp and the textured panel named as unread' },
+    { path: 'structuredContent.result.unreadLights.0.why', includes: 'IES', label: 'the lamp for its profile' },
     { path: 'structuredContent.result.footstepSurfaces', includes: 'SurfaceType3', label: 'footsteps judged on the gravel floor' },
     { path: 'structuredContent.result.wallsHeardThrough', gte: 4, label: 'a noise judged through all three baffles, the last one crossed twice' },
     { path: 'structuredContent.result.rules.conformance.failed', equals: 0, label: 'sight in the dark and hearing agree with the model' },

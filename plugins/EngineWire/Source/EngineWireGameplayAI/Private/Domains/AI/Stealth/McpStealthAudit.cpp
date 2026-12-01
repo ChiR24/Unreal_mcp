@@ -270,6 +270,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
   Out->SetStringField(TEXT("verdict"), Judge.Failed() > 0 ? TEXT("fail") : Runs == 0 || bRouteUnknown ? TEXT("inconclusive") : TEXT("pass"));
   Out->SetNumberField(TEXT("guards"), Guards.Num());
   Out->SetNumberField(TEXT("lights"), Lights.Num());
+  Out->SetArrayField(TEXT("unreadLights"), UnreadLights(Lights));
   Out->SetNumberField(TEXT("runs"), Runs);
   Out->SetNumberField(TEXT("steps"), Steps);
   Out->SetNumberField(TEXT("checks"), Checks);
