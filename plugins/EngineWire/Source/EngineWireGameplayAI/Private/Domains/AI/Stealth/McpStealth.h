@@ -80,6 +80,9 @@ double LitFactor(const FSpec &Spec, double Lux);
 constexpr double Silent = -1000.0, FloorProbe = 300.0, SunReach = 200000.0;
 // A sound through walls loses wallLoss for each thing in its way, counted up to MaxWalls.
 constexpr int32 MaxWalls = 8;
+// An actor in the way counts each wall of it the sound crosses: each surface it enters along the line, its blocking
+// parts traced on their complex collision (front faces) one entry on from the last, CrossStep cm past it.
+constexpr double CrossStep = 1.0;
 constexpr int32 SurfaceTypes = 64; // EPhysicalSurface: Default and SurfaceType1..62, and its Max
 double StepLevel(const FSpec &Spec, double Speed, bool bCrouched, double SurfaceDb);
 double Hearing(const FSpec &Spec, double Db);

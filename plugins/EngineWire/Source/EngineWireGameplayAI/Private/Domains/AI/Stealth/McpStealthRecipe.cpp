@@ -40,14 +40,14 @@ TArray<TSharedPtr<FJsonValue>> Variables(const FSpec &S) {
                             Vars::HeardNow, Vars::Noise, Vars::Part, Vars::CosOuter, Vars::CosInner, Vars::HearDb, Vars::SurfaceNow, Vars::RectSum, Vars::Walked, Vars::HeardFor}) {
     Out.Add(State(Name, TEXT("Double")));
   }
-  for (const TCHAR *Name : {Vars::Unseen, Vars::State, TEXT("StealthWas"), Vars::LightsAge, Vars::Walls, Vars::Falls}) {
+  for (const TCHAR *Name : {Vars::Unseen, Vars::State, TEXT("StealthWas"), Vars::LightsAge, Vars::Walls, Vars::Falls, Vars::Crossed}) {
     Out.Add(State(Name, TEXT("Int")));
   }
-  for (const TCHAR *Name : {Vars::Changed, Vars::Found, Vars::IsSpot, Vars::Crouching, Vars::Counting}) {
+  for (const TCHAR *Name : {Vars::Changed, Vars::Found, Vars::IsSpot, Vars::Crouching, Vars::Counting, Vars::Crossing}) {
     Out.Add(State(Name, TEXT("Bool")));
   }
   for (const TCHAR *Name : {Vars::LastKnown, Vars::Base, Vars::At, Vars::HeardAt, Vars::NoiseAt, Vars::ShadowEnd, Vars::LightWay, Vars::RectWay, Vars::RectMin, Vars::RectMax,
-                            Vars::RectOrigin, Vars::RectNormal}) {
+                            Vars::RectOrigin, Vars::RectNormal, Vars::CrossFrom}) {
     Out.Add(State(Name, TEXT("Vector")));
   }
   for (const TCHAR *Name : {Vars::RectCorners, Vars::RectClipped}) {
@@ -76,6 +76,8 @@ TSharedPtr<FJsonObject> Recipe(const FSpec &Spec) {
                       Function(TEXT("fsr"), TEXT("StealthRectLight"), {Pin(TEXT("Light"), TEXT("Object:/Script/Engine.RectLightComponent")), Pin(TEXT("At"), TEXT("Vector"))}, {}, false,
                                RectFunction()),
                       Function(TEXT("fsl"), TEXT("StealthLight"), {Pin(TEXT("At"), TEXT("Vector"))}, {}, false, LightFunction()),
+                      Function(TEXT("fsx"), TEXT("StealthCrossings"), {Pin(TEXT("Of"), TEXT("Object:/Script/Engine.Actor")), Pin(TEXT("Ears"), TEXT("Vector")), Pin(TEXT("Source"), TEXT("Vector"))},
+                               {}, false, CrossingsFunction()),
                       Function(TEXT("fsh"), TEXT("StealthListen"), {Pin(TEXT("Source"), TEXT("Vector")), Pin(TEXT("Level"), TEXT("Double")), Pin(TEXT("From"), TEXT("Object:/Script/Engine.Actor"))}, {},
                                false, ListenFunction()),
                       Function(TEXT("fsn"), TEXT("StealthHearing"), {}, {}, false, HearingFunction()),

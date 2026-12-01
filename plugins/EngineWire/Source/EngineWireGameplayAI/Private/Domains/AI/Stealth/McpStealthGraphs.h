@@ -85,6 +85,8 @@ FSteps StepFunction();
 FSteps LightFunction();
 FSteps RectFunction();
 FSteps GatherFunction();
+// StealthCrossings(Of, Ears, Source): Crossings in McpStealthSenses.cpp into StealthCrossed (McpStealthWallGraphs.cpp).
+FSteps CrossingsFunction();
 FSteps ListenFunction();
 FSteps HearingFunction();
 FSteps HearFunction();

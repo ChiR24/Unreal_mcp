@@ -37,5 +37,7 @@ inline const TCHAR *const RectOrigin = TEXT("StealthRectOrigin"), *const RectNor
 inline const TCHAR *const RectCorners = TEXT("StealthRectCorners"), *const RectClipped = TEXT("StealthRectClipped");
 inline const TCHAR *const Walked = TEXT("StealthWalked"), *const HeardFor = TEXT("StealthHeardFor"), *const Falls = TEXT("StealthFalls");
 inline const TCHAR *const Through = TEXT("StealthThrough"), *const Walls = TEXT("StealthWalls"), *const Counting = TEXT("StealthCounting");
+// StealthCrossings (McpStealthWallGraphs.cpp): the walls of one actor, the point traced on from, and whether to go on.
+inline const TCHAR *const Crossed = TEXT("StealthCrossed"), *const CrossFrom = TEXT("StealthCrossFrom"), *const Crossing = TEXT("StealthCrossing");
 inline const TCHAR *const HearDb = TEXT("StealthHearDb"), *const Crouching = TEXT("StealthCrouching"), *const SurfaceNow = TEXT("StealthSurfaceNow");
 } // namespace McpStealth::Vars

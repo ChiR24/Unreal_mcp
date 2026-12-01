@@ -18,6 +18,7 @@
 #include "CollisionQueryParams.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/PrimitiveComponent.h"
 #include "Components/RectLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Engine/World.h"
@@ -146,6 +147,29 @@ bool RectLux(const URectLightComponent &Rc, const FVector &At, double &OutE, FVe
 
 // The things between Ears and Source, nearest first: each blocking actor once (the guard and From never), so many
 // LineTraceSingles each ignoring those found before, at most MaxWalls; a hit on no actor ends the count.
+int32 Crossings(const AActor &Actor, const FVector &Ears, const FVector &Source) {
+  const FVector Dir = (Source - Ears).GetSafeNormal();
+  int32 Count = 0;
+  for (UActorComponent *Each : Actor.K2_GetComponentsByClass(UPrimitiveComponent::StaticClass())) {
+    UPrimitiveComponent *Part = Cast<UPrimitiveComponent>(Each);
+    if (!Part || !Part->K2_IsQueryCollisionEnabled() || Part->GetCollisionResponseToChannel(ECC_Visibility) != ECR_Block) {
+      continue;
+    }
+    FVector From = Ears;
+    for (int32 K = 0; K < MaxWalls; ++K) {
+      FVector At, Normal;
+      FName Bone;
+      FHitResult Hit;
+      if (!Part->K2_LineTraceComponent(From, Source, true, false, false, At, Normal, Bone, Hit) || Hit.bStartPenetrating) {
+        break;
+      }
+      ++Count;
+      From = At + Dir * CrossStep;
+    }
+  }
+  return Count;
+}
+
 int32 WallsBetween(UWorld &World, const AActor *Guard, const FVector &Ears, const FVector &Source, const AActor *From) {
   FCollisionQueryParams Params(SCENE_QUERY_STAT(StealthSense), false);
   Params.bReturnPhysicalMaterial = true;
@@ -158,13 +182,13 @@ int32 WallsBetween(UWorld &World, const AActor *Guard, const FVector &Ears, cons
   bool bMore = true;
   FHitResult Hit;
   while (bMore && Walls < MaxWalls && World.LineTraceSingleByChannel(Hit, Ears, Source, ECC_Visibility, Params)) {
-    ++Walls;
     bMore = Hit.GetActor() != nullptr;
+    Walls += bMore ? FMath::Max(1, Crossings(*Hit.GetActor(), Ears, Source)) : 1;
     if (bMore) {
       Params.AddIgnoredActor(Hit.GetActor());
     }
   }
-  return Walls;
+  return FMath::Min(Walls, MaxWalls);
 }
 TArray<ULightComponent *> GatherLights(UWorld &World) {
   TArray<ULightComponent *> Out;
