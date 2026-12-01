@@ -11,7 +11,8 @@ class UStruct;
 
 namespace McpEngineRolesMatch
 {
-/** A class or struct role: the object at its path, then the engine's rename of that path (McpEngineRolesResolve.cpp). */
+/** A class or struct role: the object at its path, then the engine's rename of that path, then the one native type of
+ *  that name in another module (McpEngineRolesResolve.cpp). */
 McpEngineRoles::FRoleHit ResolveType(const TSharedPtr<FJsonObject>& Row, bool bClass);
 
 /** A property or function role of its owner role: its name, the engine's rename of it, the one member whose type fits,

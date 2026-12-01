@@ -79,7 +79,7 @@ inline const TArray<FString>& AudioAuthoring()
 		TEXT("list_metasound_nodes"),
 		TEXT("set_class_properties"), TEXT("set_class_parent"),
 		TEXT("add_mix_modifier"), TEXT("configure_mix_eq"),
-		TEXT("create_attenuation_settings"),
+		TEXT("create_attenuation_settings"), TEXT("create_sound_concurrency"),
 		TEXT("configure_distance_attenuation"),
 		TEXT("configure_spatialization"), TEXT("configure_occlusion"),
 		TEXT("configure_reverb_send"), TEXT("create_dialogue_voice"),
@@ -103,7 +103,9 @@ inline const TArray<FString>& Performance()
 		TEXT("apply_baseline_settings"), TEXT("optimize_draw_calls"),
 		TEXT("merge_actors"), TEXT("configure_occlusion_culling"),
 		TEXT("optimize_shaders"), TEXT("configure_nanite"),
-		TEXT("configure_world_partition"), TEXT("fit_frame_budget")
+		TEXT("configure_world_partition"), TEXT("fit_frame_budget"),
+		TEXT("get_budgets"), TEXT("set_budgets"), TEXT("audit_budgets"),
+		TEXT("allocate_budgets"), TEXT("audit_ship_readiness"), TEXT("texture_residency")
 	};
 	return Actions;
 }

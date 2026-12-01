@@ -1,22 +1,31 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-// Detect, don't hardcode: engine version comparisons live only in Core/Compatibility/. Code that predates the rule is
-// listed in version-allowlist.json, which may only shrink: a new comparison fails, and so does an entry whose code
-// was migrated (lower or remove it). The caps below hold the list itself to today's size.
+// Detect, don't hardcode: the engine version macros are read only in Core/Compatibility/. Code elsewhere reads a
+// detected feature (MCP_HAS_* from FeatureDetection.json) or a named boundary the compatibility layer defines.
+// version-allowlist.json may only shrink: a new use fails, and so does an entry whose code was migrated (lower or
+// remove it). The caps below hold the list itself to today's size.
 const sourceRoot = resolve(process.cwd(), 'plugins/EngineWire/Source');
+// EngineWire's bridge plugins beside it (plugins/EngineWire<Name>/Source), held to the same rules; their files are
+// keyed relative to sourceRoot (../../EngineWireDMX/Source/...).
+const pluginsRoot = resolve(process.cwd(), 'plugins');
+const bridgeSourceRoots = readdirSync(pluginsRoot, { withFileTypes: true })
+  .filter((entry) => entry.isDirectory() && entry.name.startsWith('EngineWire') && entry.name !== 'EngineWire')
+  .map((entry) => join(pluginsRoot, entry.name, 'Source'))
+  .filter((dir) => existsSync(dir));
 const registryPath = resolve(process.cwd(), 'src/tools/catalog/capabilities/generated/canonical-registry.generated.json');
 const allow = JSON.parse(readFileSync(resolve(process.cwd(), 'tests/unit/plugin/version-allowlist.json'), 'utf8')) as {
   cpp: Record<string, number>;
   buildCs: Record<string, number>;
   minEngineVersionRecords: string[];
 };
-const VERSION_TEST = /(#\s*(el)?if|\bif\s*\()[^\n]*\b(ENGINE_(MAJOR|MINOR)_VERSION|UE_VERSION_(NEWER|OLDER)_THAN)\b/;
+// Any use, not only a comparison: a version printed from the macros is read the same way (FEngineVersion::Current()).
+const VERSION_TEST = /\b(ENGINE_(MAJOR|MINOR|PATCH)_VERSION|UE_VERSION_(NEWER|OLDER)_THAN)\b/;
 const BUILD_CS_TEST = /Target\.Version\.(Major|Minor)Version\s*(==|!=|>=|<=|>|<)/g;
 // buildCsLines: ApplyMsvcCompatibility's test, the one named build quirk (FeatureDetection.json buildQuirks).
 // records: the MVVM family, reflection-only, waits for the engine adapter's roles; the rest moved to availability.compiled.
-const CAPS = { cppFiles: 21, cppLines: 29, buildCsLines: 2, records: 0 };
+const CAPS = { cppFiles: 0, cppLines: 0, buildCsLines: 2, records: 0 };
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -27,16 +36,23 @@ function walk(dir: string, out: string[] = []): string[] {
   return out;
 }
 
+/** Every source file of EngineWire and its bridge plugins, relative to sourceRoot. */
+function allSources(): string[] {
+  return bridgeSourceRoots.reduce((out, root) => walk(root, out), walk(sourceRoot));
+}
+
 function countVersionTests(): { cpp: Record<string, number>; buildCs: Record<string, number> } {
   const cpp: Record<string, number> = {};
   const buildCs: Record<string, number> = {};
-  for (const file of walk(sourceRoot)) {
+  for (const file of allSources()) {
     const text = readFileSync(join(sourceRoot, file), 'utf8');
     if (file.endsWith('.Build.cs')) {
       const n = (text.match(BUILD_CS_TEST) ?? []).length;
       if (n) buildCs[file] = n;
     } else if (/\.(h|cpp|inl)$/.test(file) && !file.includes('/Core/Compatibility/')) {
-      const n = text.split(/\r?\n/).filter((line) => VERSION_TEST.test(line)).length;
+      // Comments may name a macro; code may not.
+      const code = text.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, '');
+      const n = code.split(/\r?\n/).filter((line) => VERSION_TEST.test(line)).length;
       if (n) cpp[file] = n;
     }
   }
@@ -54,7 +70,7 @@ const sum = (o: Record<string, number>): number => Object.values(o).reduce((a, b
 describe('no engine version comparisons outside Core/Compatibility/', () => {
   const actual = countVersionTests();
 
-  it('C++ adds none and the allowlist only shrinks', () => {
+  it('C++ reads no version macro and the allowlist only shrinks', () => {
     const { grown, stale } = grownAndStale(actual.cpp, allow.cpp);
     expect(grown, 'detect the feature (an MCP_HAS_* macro) or move the difference into a Core/Compatibility/ shim').toEqual([]);
     expect(stale, 'migrated: lower or remove these entries in version-allowlist.json').toEqual([]);
@@ -78,7 +94,14 @@ describe('no engine version comparisons outside Core/Compatibility/', () => {
     expect(buildCs).toContain('DefineDetectedFeatures(EngineDir);');
     // The table is a UBT input: an edited row re-runs Build.cs instead of compiling against the cached macros.
     expect(buildCs).toContain('ExternalDependencies.Add(Table);');
-    const called = [...buildCs.matchAll(/Detect\(EngineDir, "([A-Z0-9_]+)"\)/g)].map((m) => m[1])
+    // Every module's Build.cs reads the one table (EngineWirePCG detects PCG_API from it).
+    const allBuildCs = [sourceRoot, ...bridgeSourceRoots]
+      .flatMap((root) => readdirSync(root, { withFileTypes: true }).filter((entry) => entry.isDirectory())
+        .map((entry) => join(root, entry.name, `${entry.name}.Build.cs`)))
+      .filter((file) => existsSync(file))
+      .map((file) => readFileSync(file, 'utf8'))
+      .join('\n');
+    const called = [...allBuildCs.matchAll(/Detect\(EngineDir, "([A-Z0-9_]+)"\)/g)].map((m) => m[1])
       .concat(table.features.filter((row) => row.define).map((row) => row.name)).sort();
     const rows = table.features.map((row) => row.name).sort();
     expect(rows.filter((name, i) => rows.indexOf(name) !== i), 'duplicate rows').toEqual([]);
@@ -92,7 +115,7 @@ describe('no engine version comparisons outside Core/Compatibility/', () => {
     };
     const defined = new Set(table.features.filter((row) => row.define).map((row) => `MCP_HAS_${row.name}`));
     const used: string[] = [];
-    for (const file of walk(sourceRoot)) {
+    for (const file of allSources()) {
       const text = readFileSync(join(sourceRoot, file), 'utf8');
       for (const m of text.matchAll(/"(MCP_HAS_[A-Z0-9_]+)=|#\s*define\s+(MCP_HAS_[A-Z0-9_]+)/g)) defined.add(m[1] ?? m[2] ?? '');
       for (const line of text.split(/\r?\n/).filter((l) => /^\s*#\s*(if|elif)\b/.test(l))) {

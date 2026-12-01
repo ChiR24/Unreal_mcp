@@ -19,9 +19,11 @@ describe('an undo step that holds an enum is refused from UE 5.7', () => {
   it('the check reads the step\'s objects, only where the engine asserts', () => {
     const support = read('McpEditorSupport.h');
     const body = support.slice(support.indexOf('inline bool McpStepRestoresEnum(const FTransaction *Step)'));
-    expect(body).toMatch(/^inline bool McpStepRestoresEnum[\s\S]*?#if ENGINE_MAJOR_VERSION > 5 \|\| \(ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 7\)/u);
+    expect(body).toMatch(/^inline bool McpStepRestoresEnum[\s\S]*?#if MCP_UNDO_ENUM_RESTORE_CRASHES/u);
     expect(body).toContain('Step->GetTransactionObjects(Objects);');
     expect(body).toContain('Object->IsA<UEnum>()');
+    const compat = readFileSync(join('plugins', 'EngineWire', 'Source', 'EngineWire', 'Private', 'Core', 'Compatibility', 'McpVersionCompatibility.h'), 'utf8');
+    expect(compat).toContain('#define MCP_UNDO_ENUM_RESTORE_CRASHES MCP_ENGINE_AT_LEAST(5, 7)');
   });
 
   it('a step whose enums this server recorded as a change passes', () => {

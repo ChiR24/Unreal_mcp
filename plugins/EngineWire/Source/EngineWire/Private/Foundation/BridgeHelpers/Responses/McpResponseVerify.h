@@ -17,15 +17,11 @@
 // its label, unless another actor in the world shares it (every unnamed spawn is
 // labelled "Cube", and the resolver takes the first match), then its unique
 // object name. Replies that said "Cube" x200 left nothing to address.
+// Whether another actor in Actor's world has its label, in any case (McpActorLabels.cpp).
+ENGINEWIRE_API bool McpActorLabelShared(const AActor *Actor);
+
 inline FString McpActorRef(const AActor *Actor) {
-  const FString &Label = Actor->GetActorLabel();
-  if (UWorld *World = Actor->GetWorld()) {
-    for (TActorIterator<AActor> It(World); It; ++It) {
-      if (*It != Actor && It->GetActorLabel().Equals(Label, ESearchCase::IgnoreCase))
-        return Actor->GetName();
-    }
-  }
-  return Label;
+  return McpActorLabelShared(Actor) ? Actor->GetName() : Actor->GetActorLabel();
 }
 
 // Whether a nameFilter keeps Actor: its label or its object name holds Filter, in any case; an empty filter keeps

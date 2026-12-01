@@ -1,4 +1,5 @@
 #include "MCP/Primitives/McpCompletions.h"
+#include "MCP/Gateway/Availability/McpCapabilitySwitches.h"
 #include "MCP/Primitives/McpPromptCatalog.h"
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
 #include "MCP/Resources/McpResourceUri.h"
@@ -28,7 +29,7 @@ namespace McpCompletionsInternal
 		TArray<FString> Out;
 		for (const FMcpCapabilityRecord& Record : FMcpCapabilityStore::Get().GetRecords())
 		{
-			if (!IsParentEnabled(Record.Parent)) continue;
+			if (!IsParentEnabled(Record.Parent) || !McpIsListed(Record)) continue;
 			Out.AddUnique(Record.Id);
 			for (const FString& Alias : Record.Aliases) Out.AddUnique(Alias);
 			for (const FMcpLegacyPair& Pair : Record.LegacyPairs) Out.AddUnique(Pair.Tool + TEXT(".") + Pair.Action);

@@ -25,6 +25,9 @@ ENGINEWIRE_API TSharedPtr<FJsonObject> ExportPropertiesToJson(UObject* Object, c
 static constexpr int32 McpMaxBoundedExportProperties = 200;
 ENGINEWIRE_API TSharedPtr<FJsonObject> ExportObjectToJsonBounded(UObject* Object, bool bIncludeTransient = false, int32 MaxProperties = McpMaxBoundedExportProperties);
 ENGINEWIRE_API bool ApplyJsonValueToProperty(void* TargetContainer, FProperty* Property, const TSharedPtr<FJsonValue>& ValueField, FString& OutError);
+// The writer edit_component and set_property use, for a module outside the core: ApplyJsonValueToProperty's scalars
+// and structs, plus object, soft object and class references (an asset path), arrays, maps and sets.
+ENGINEWIRE_API bool ApplyJsonValueToAnyProperty(void* TargetContainer, FProperty* Property, const TSharedPtr<FJsonValue>& ValueField, FString& OutError);
 ENGINEWIRE_API FString GetPropertyTypeName(FProperty* Property);
 ENGINEWIRE_API FString GetPropertyValueAsString(UObject* Object, FProperty* Property);
 ENGINEWIRE_API TArray<TSharedPtr<FJsonValue>> ExportArrayToJson(void* Container, FArrayProperty* ArrayProp);

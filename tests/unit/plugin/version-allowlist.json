@@ -1,27 +1,5 @@
 {
-  "cpp": {
-    "EngineWire/Private/Domains/AI/StateTree/McpAIStateTreeFeature.h": 1,
-    "EngineWire/Private/Domains/Animation/Assets/McpAnimProceduralTracks.cpp": 3,
-    "EngineWire/Private/Domains/AnimationAuthoring/McpAnimControlRig.cpp": 1,
-    "EngineWire/Private/Domains/AnimationAuthoring/McpAnimSequenceTracks.cpp": 1,
-    "EngineWire/Private/Domains/AnimationAuthoring/McpAnimSupport.h": 3,
-    "EngineWire/Private/Domains/BehaviorTree/McpBTSerializers.cpp": 1,
-    "EngineWire/Private/Domains/ControlEditor/McpEditorSupport.h": 1,
-    "EngineWire/Private/Domains/Geometry/Support/McpGeometrySafetySupport.cpp": 1,
-    "EngineWire/Private/Domains/Geometry/Topology/McpGeometryTopologyEdges.cpp": 1,
-    "EngineWire/Private/Domains/Insights/McpInsightsTraceState.cpp": 2,
-    "EngineWire/Private/Domains/Landscape/McpLandscapeCreationTask.cpp": 2,
-    "EngineWire/Private/Domains/Landscape/McpLandscapeSplinePayload.cpp": 2,
-    "EngineWire/Private/Domains/Lighting/McpLightingBuild.cpp": 1,
-    "EngineWire/Private/Domains/MaterialAuthoring/Parameters/McpMatParamValue.h": 2,
-    "EngineWire/Private/Domains/NiagaraAuthoring/McpNiagaraEmitterName.h": 1,
-    "EngineWire/Private/Domains/PCG/McpPCGSpawnerSettings.cpp": 1,
-    "EngineWire/Private/Domains/Skeleton/SkinWeights/McpSkeletonAutoSkinWeights.cpp": 1,
-    "EngineWire/Private/Domains/Skeleton/SkinWeights/McpSkeletonSkinWeightSource.h": 1,
-    "EngineWire/Private/Domains/Ui/McpUiScreenshot.cpp": 1,
-    "EngineWire/Private/Foundation/BridgeHelpers/Security/McpProjectPaths.h": 1,
-    "EngineWire/Private/Foundation/Render/McpConsoleVariableWrite.h": 1
-  },
+  "cpp": {},
   "buildCs": {
     "EngineWire/EngineWire.Build.cs": 2
   },

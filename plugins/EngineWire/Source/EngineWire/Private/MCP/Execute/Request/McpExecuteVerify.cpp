@@ -1,25 +1,70 @@
 // McpExecuteVerify.cpp — see header.
 #include "MCP/Execute/Request/McpExecuteVerify.h"
 
+#include "Algo/AllOf.h"
 #include "Dom/JsonValue.h"
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
 
 namespace
 {
-using McpExecuteVerify::EMatch;
-
-EMatch Fold(EMatch Total, EMatch One)
+McpExecuteVerify::EMatch Fold(McpExecuteVerify::EMatch Total, McpExecuteVerify::EMatch One)
 {
+    using McpExecuteVerify::EMatch;
     return Total == EMatch::Differs || One == EMatch::Differs ? EMatch::Differs
          : Total == EMatch::Unknown || One == EMatch::Unknown ? EMatch::Unknown
                                                              : EMatch::Same;
 }
 
 // One spelling of an engine value: no Class'...' wrapper, no enum scope (EComponentMobility::Movable), an object path
-// without its repeated name (/Game/A/SM_A.SM_A), case aside. A read-back names a value its own way, not wrongly.
-FString Spelling(FString Text)
+// without its repeated name (/Game/A/SM_A.SM_A). A read-back names a value its own way, not wrongly.
+// Class'/Path.Name' wrappers inside struct or array text ((Array=((Weight=1,Object="/Script/Engine.Material'/Game/M.M'")))):
+// the read-back names every object reference with its class, which a caller sends without. Each becomes /Path.Name.
+FString UnwrapObjectReferences(const FString& Text)
 {
+    FString Out;
+    Out.Reserve(Text.Len());
+    int32 Copied = 0;
+    for (int32 At = 1; At < Text.Len() - 1; ++At)
+    {
+        if (Text[At] != TEXT('\'') || Text[At + 1] != TEXT('/'))
+        {
+            continue;
+        }
+        int32 Start = At;
+        while (Start > Copied && (FChar::IsAlnum(Text[Start - 1]) || Text[Start - 1] == TEXT('_') || Text[Start - 1] == TEXT('/') ||
+                                  Text[Start - 1] == TEXT('.') || Text[Start - 1] == TEXT(':')))
+        {
+            --Start;
+        }
+        const int32 Close = Text.Find(TEXT("'"), ESearchCase::CaseSensitive, ESearchDir::FromStart, At + 1);
+        if (Start == At || Close == INDEX_NONE)
+        {
+            continue;
+        }
+        Out += Text.Mid(Copied, Start - Copied);
+        Out += Text.Mid(At + 1, Close - At - 1);
+        Copied = Close + 1;
+        At = Close;
+    }
+    return Copied == 0 ? Text : Out + Text.Mid(Copied);
+}
+
+// One engine value as Spelling reads it. bEngineName: an object path or a scoped enum value, both of which the engine
+// matches whatever their case, so a read-back may give them in its own case.
+struct FSpelling
+{
+    FString Text;
+    bool bEngineName = false;
+};
+
+FSpelling Spelling(FString Text)
+{
+    FSpelling Out;
     Text.TrimStartAndEndInline();
+    if (Text.StartsWith(TEXT("(")))
+    {
+        Text = UnwrapObjectReferences(Text);
+    }
     int32 Quote = INDEX_NONE;
     if (Text.EndsWith(TEXT("'")) && Text.FindChar(TEXT('\''), Quote) && Quote < Text.Len() - 1)
     {
@@ -29,20 +74,56 @@ FString Spelling(FString Text)
     if (!Text.StartsWith(TEXT("/")) && (Scope = Text.Find(TEXT("::"), ESearchCase::CaseSensitive, ESearchDir::FromEnd)) != INDEX_NONE)
     {
         Text.RightChopInline(Scope + 2);
+        Out.bEngineName = true;
     }
     int32 Dot = INDEX_NONE;
     int32 Slash = INDEX_NONE;
-    if (Text.StartsWith(TEXT("/")) && Text.FindLastChar(TEXT('.'), Dot) && Text.FindLastChar(TEXT('/'), Slash) && Dot > Slash &&
-        Text.Mid(Slash + 1, Dot - Slash - 1) == Text.Mid(Dot + 1))
+    if (Text.StartsWith(TEXT("/")))
     {
-        Text.LeftInline(Dot);
+        Out.bEngineName = true;
+        if (Text.FindLastChar(TEXT('.'), Dot) && Text.FindLastChar(TEXT('/'), Slash) && Dot > Slash &&
+            Text.Mid(Slash + 1, Dot - Slash - 1).Equals(Text.Mid(Dot + 1), ESearchCase::IgnoreCase))
+        {
+            Text.LeftInline(Dot);
+        }
     }
-    return Text.ToLower();
+    Out.Text = MoveTemp(Text);
+    return Out;
+}
+
+// Letters, digits and underscores only: an unscoped enum value or a name, which the engine matches whatever its case,
+// or plain text, which it keeps as sent.
+bool IsBareIdentifier(const FString& Text)
+{
+    return !Text.IsEmpty() && Algo::AllOf(Text, [](TCHAR C) { return FChar::IsAlnum(C) || C == TEXT('_'); });
+}
+
+// Text matches exactly. A difference only of case matches for an object path or scoped enum value, cannot be judged
+// for a bare identifier (a name or enum value matches either way, a string property does not), and differs otherwise.
+McpExecuteVerify::EMatch CompareText(const FString& SentText, const FString& ReadBackText)
+{
+    using McpExecuteVerify::EMatch;
+    const FSpelling Sent = Spelling(SentText);
+    const FSpelling Back = Spelling(ReadBackText);
+    if (Sent.Text.Equals(Back.Text, ESearchCase::CaseSensitive))
+    {
+        return EMatch::Same;
+    }
+    if (!Sent.Text.Equals(Back.Text, ESearchCase::IgnoreCase))
+    {
+        return EMatch::Differs;
+    }
+    if (Sent.bEngineName || Back.bEngineName)
+    {
+        return EMatch::Same;
+    }
+    return IsBareIdentifier(Sent.Text) ? EMatch::Unknown : EMatch::Differs;
 }
 
 // A list of numbers against an object holding them under one of the engine's component orders.
-EMatch NumbersAgainstObject(const TArray<TSharedPtr<FJsonValue>>& Numbers, const TSharedPtr<FJsonObject>& Object)
+McpExecuteVerify::EMatch NumbersAgainstObject(const TArray<TSharedPtr<FJsonValue>>& Numbers, const TSharedPtr<FJsonObject>& Object)
 {
+    using McpExecuteVerify::EMatch;
     static const TArray<TArray<FString>> Orders = {
         {TEXT("X"), TEXT("Y"), TEXT("Z"), TEXT("W")}, {TEXT("R"), TEXT("G"), TEXT("B"), TEXT("A")}, {TEXT("Pitch"), TEXT("Yaw"), TEXT("Roll")}};
     for (const TArray<FString>& Order : Orders)
@@ -102,7 +183,7 @@ EMatch Compare(const TSharedPtr<FJsonValue>& Sent, const TSharedPtr<FJsonValue>&
     }
     if (Sent->Type == EJson::String && ReadBack->Type == EJson::String)
     {
-        return Spelling(Sent->AsString()) == Spelling(ReadBack->AsString()) ? EMatch::Same : EMatch::Differs;
+        return CompareText(Sent->AsString(), ReadBack->AsString());
     }
     if (Sent->Type == EJson::Array && ReadBack->Type == EJson::Object)
     {
@@ -148,7 +229,11 @@ void Stamp(const TSharedPtr<FJsonObject>& Behavior, const TSharedPtr<FJsonObject
     for (const auto& Pair : (*CompareMap)->Values)
     {
         const FString Field(*Pair.Key);
-        const FString Input = Pair.Value.IsValid() ? Pair.Value->AsString().RightChop(8) : FString(); // "$params."
+        FString Input;
+        if (!Pair.Value.IsValid() || !Pair.Value->TryGetString(Input) || !Input.RemoveFromStart(TEXT("$params."), ESearchCase::CaseSensitive))
+        {
+            continue; // the record schema allows only "$params.<input>"
+        }
         const TSharedPtr<FJsonValue> Sent = Params->TryGetField(Input);
         // A field the output contract does not declare is under details, where the reply's projection put it.
         TSharedPtr<FJsonValue> Back = Data->TryGetField(Field);

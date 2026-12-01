@@ -1,10 +1,19 @@
+#include "Domains/AssetWorkflow/GraphIr/McpGraphIrCore.h"
 #include "EngineWireSettings.h"
+#include "Core/Swarm/McpSwarm.h"
+#include "Domains/Inspect/World/McpWorldGraph.h"
+#include "Domains/SystemControl/Reload/McpReloadOracle.h"
+#include "MCP/Gateway/Search/Dense/McpDenseSearch.h"
+#include "Domains/AssetWorkflow/GraphIr/McpGraphIrCore.h"
 #include "Foundation/HandlerUtils/McpOptionalModule.h"
 
 #include "CoreMinimal.h"
+#include "Misc/CoreDelegates.h"
 #include "Modules/ModuleManager.h"
+#include "Engine/Engine.h"
 #include "ToolMenus.h"
 #include "UI/SMcpStatusBarWidget.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 
 // Save current LOCTEXT_NAMESPACE if defined, then set our own
 #pragma push_macro("LOCTEXT_NAMESPACE")
@@ -35,6 +44,21 @@ public:
         UToolMenus::RegisterStartupCallback(FSimpleMulticastDelegate::FDelegate::CreateRaw(
             this, &FEngineWireModule::RegisterStatusBarWidget));
 
+        // The graph IR's own families (Blueprint, Niagara, Material, Control Rig, MetaSound), before any pack adds one.
+        McpGraphIr::RegisterCoreAdapters();
+
+        // Who modifies what, for agents sharing this editor (Core/Swarm); the actor events need the engine up.
+        if (GEngine)
+        {
+            McpSwarm::Start();
+        }
+        else
+        {
+            MCP_ON_POST_ENGINE_INIT().AddLambda([] { McpSwarm::Start(); });
+        }
+        // What a code reload leaves stale, judged as each reload completes (Domains/SystemControl/Reload).
+        McpReloadOracle::Start();
+
         // The lint validator's module imports DataValidation, a plugin a project may turn off (whose module then does
         // not exist), so the .uplugin never loads it (LoadingPhase None). It is loaded here, before the editor's
         // validator subsystem gathers validator classes, only where DataValidation is on.
@@ -42,11 +66,21 @@ public:
         {
             FModuleManager::Get().LoadModule(TEXT("EngineWireValidation"));
         }
-        // The same for the game feature adapter: the .uplugin names GameFeatures without turning it on, so its module
-        // exists only in a project that enables that plugin itself. A build of this plugin may leave the adapter out.
-        if (FModuleManager::Get().ModuleExists(TEXT("EngineWireGameFeatures")) && McpLoadOptionalModule(TEXT("GameFeatures")))
+        // Domain packs (Public/McpDomainPack.h) link an optional engine plugin, so each loads only where that plugin's module
+        // does; a build of this plugin may leave a pack out.
+        if (FModuleManager::Get().ModuleExists(TEXT("EngineWirePCG")) && McpLoadOptionalModule(TEXT("PCG")))
         {
-            FModuleManager::Get().LoadModule(TEXT("EngineWireGameFeatures"));
+            FModuleManager::Get().LoadModule(TEXT("EngineWirePCG"));
+        }
+        // The L3 domain packs reach their engine plugins by reflection, so each loads in every project and refuses an
+        // action whose plugin is off (Public/McpActionPack.h); actions whose code links a plugin (ZoneGraph, OpenUSD, DMX...)
+        // live in bridge plugins beside EngineWire, which load themselves where they are on.
+        for (const TCHAR* Pack : {TEXT("EngineWireWorld"), TEXT("EngineWireGameplayAI"), TEXT("EngineWirePhysics"), TEXT("EngineWireCinematics"), TEXT("EngineWireCharacter"), TEXT("EngineWireRendering"), TEXT("EngineWireOnline"), TEXT("EngineWireInfra")})
+        {
+            if (FModuleManager::Get().ModuleExists(Pack))
+            {
+                FModuleManager::Get().LoadModule(Pack);
+            }
         }
     }
 
@@ -59,6 +93,11 @@ public:
     virtual void ShutdownModule() override
     {
         UE_LOG(LogEngineWire, Log, TEXT("EngineWire module shut down."));
+        McpGraphIr::UnregisterCoreAdapters();
+        McpSwarm::Stop();
+        McpDenseSearch::Shutdown();
+        McpReloadOracle::Stop();
+        McpWorldGraph::FGraph::StopFollowing();
 
         UToolMenus::UnRegisterStartupCallback(this);
         UToolMenus::UnregisterOwner(this);

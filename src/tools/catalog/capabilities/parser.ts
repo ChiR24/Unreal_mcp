@@ -5,6 +5,10 @@ import { computeCapabilityHashes } from './hashing.js';
 import type { CapabilityCatalog, CapabilityRecord } from './model.js';
 import { CapabilityRecordSourceSchema } from './record-schema.js';
 import { COMPENSATION } from './records/compensation.js';
+import { withComposes } from './records/composes.js';
+import { withObservedExamples } from './records/examples/observed.js';
+import { withIntent } from './records/intents.js';
+import { withUserTopics } from './records/user-topics.js';
 
 function escapeToken(segment: PropertyKey): string {
   return String(segment).replace(/~/g, '~0').replace(/\//g, '~1');
@@ -30,9 +34,10 @@ export function capabilityErrorPointers(error: unknown): readonly string[] {
   return [...pointers];
 }
 
-// Compensation is attached here, before hashing, so the hashes cover it.
+// User topics (records/user-topics.ts), compensation, the intent family (one the source leaves out is derived) and worked examples observed on a live editor
+// are attached here, before hashing, so the hashes cover them.
 export function createCapabilityRecord(source: unknown): CapabilityRecord {
-  const validated = CapabilityRecordSourceSchema.parse(source);
+  const validated = withObservedExamples(withComposes(withIntent(withUserTopics(CapabilityRecordSourceSchema.parse(source)))));
   const compensation = COMPENSATION.get(validated.id);
   const enriched = compensation === undefined
     ? validated

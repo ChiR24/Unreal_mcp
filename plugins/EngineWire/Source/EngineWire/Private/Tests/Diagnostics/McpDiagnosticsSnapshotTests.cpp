@@ -110,6 +110,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FMcpDiagnosticsCorruptAndOversizedIgnoredTest::RunTest(const FString& Parameters)
 {
+	AddExpectedError(TEXT("ignored corrupt diagnostics snapshot"), EAutomationExpectedErrorFlags::Contains, 0); // the corrupt snapshot this test writes is reported
 	(void)Parameters;
 	FMcpDiagnosticsTestStore Fixture(3000.0);
 	FMcpDiagnosticsSnapshot& Store = Fixture.Store;

@@ -42,6 +42,12 @@ TSharedPtr<FJsonValue> ExportPropertyToJsonValue(void* TargetContainer, FPropert
     {
         return MakeShared<FJsonValueNumber>(static_cast<double>(Int64Prop->GetPropertyValue_InContainer(TargetContainer)));
     }
+    // The other integer widths (int8, int16, uint16, uint32, uint64); a byte is read below, with its enum.
+    if (FNumericProperty* Numeric = CastField<FNumericProperty>(Property); Numeric && Numeric->IsInteger() && !Numeric->IsEnum() && !Property->IsA<FByteProperty>())
+    {
+        const void* Value = Numeric->ContainerPtrToValuePtr<void>(TargetContainer);
+        return MakeShared<FJsonValueNumber>(Property->IsA<FUInt64Property>() ? static_cast<double>(Numeric->GetUnsignedIntPropertyValue(Value)) : static_cast<double>(Numeric->GetSignedIntPropertyValue(Value)));
+    }
 
     if (FByteProperty* ByteProp = CastField<FByteProperty>(Property))
     {

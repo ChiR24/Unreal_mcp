@@ -67,6 +67,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 bool FMcpCancelScopeTest::RunTest(const FString &Parameters) {
+  AddExpectedError(TEXT("cancel_request received before bridge_hello handshake"), EAutomationExpectedErrorFlags::Contains, 0); // the cancel before the handshake is logged
+  AddExpectedError(TEXT("cancel_request rejected"), EAutomationExpectedErrorFlags::Contains, 0); // each refused cancel is logged
   (void)Parameters;
   FMcpConnectionManager Manager;
 
@@ -148,6 +150,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 bool FMcpAutomationSaturationRecoveryTest::RunTest(const FString &Parameters) {
+  AddExpectedError(TEXT("Session automation queue is full"), EAutomationExpectedErrorFlags::Contains, 0); // the refusal at saturation is logged
   (void)Parameters;
   using namespace McpAutomationSaturationTestUtils;
   UEngineWireSubsystem *Subsystem =

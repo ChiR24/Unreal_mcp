@@ -29,7 +29,7 @@
     "lint:fix": "eslint . --fix",
     "lint:cpp": "echo \"Running C/C++ lint (cpplint)\" && (python -m cpplint --recursive plugins || echo 'cpplint not found; skipping C/C++ lint')",
     "clean": "node -e \"for (const p of ['dist','tsconfig.tsbuildinfo']) require('fs').rmSync(p,{recursive:true,force:true})\"",
-    "prepare": "node -e \"require('fs').existsSync('dist/cli.js')||require('child_process').execSync('npm run build',{stdio:'inherit'})\"",
+    "prepare": "npm run -s generate && node -e \"require('fs').existsSync('dist/cli.js')||require('child_process').execSync('npm run build',{stdio:'inherit'})\"",
     "automation:sync": "node scripts/sync-mcp-plugin.js",
     "clean:tmp": "node -e \"require('fs').rmSync('tmp',{recursive:true,force:true})\"",
     "test": "node tests/integration.mjs",
@@ -48,9 +48,12 @@
     "manifest:check": "node --loader ts-node/esm scripts/generate-gateway-manifest.ts --check",
     "headers:generate": "node --loader ts-node/esm scripts/generate-native-headers.ts",
     "headers:check": "node --loader ts-node/esm scripts/generate-native-headers.ts --check",
+    "tiers:check": "node scripts/check-module-tiers.mjs",
     "eval:check": "vitest run --config tests/eval/vitest.eval.config.ts",
     "version:check": "vitest run tests/unit/version-consistency.test.ts",
-    "native:check": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/native-gates.ps1"
+    "native:check": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/native-gates.ps1",
+    "manifest:generate": "node --loader ts-node/esm scripts/generate-gateway-manifest.ts",
+    "generate": "npm run -s registry:generate && npm run -s manifest:generate"
   },
   "engines": {
     "node": ">=20.19.0"

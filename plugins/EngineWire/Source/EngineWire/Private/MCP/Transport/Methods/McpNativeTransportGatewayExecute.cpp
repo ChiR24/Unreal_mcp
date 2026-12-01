@@ -12,6 +12,8 @@
 #include "MCP/Execute/Request/McpExecuteAggregate.h"
 #include "MCP/Execute/Request/McpExecuteSelect.h"
 #include "MCP/Execute/Request/McpExecuteContractOptions.h"
+#include "MCP/Execute/McpNativeGatewayCanonicalRecords.h"
+#include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
 #include "Domains/Debug/Contracts/McpContracts.h"
 #include "MCP/Gateway/McpNativeGatewayGuidance.h"
 #include "MCP/Gateway/McpNativeGatewayExecuteReceiptBuild.h"
@@ -19,6 +21,7 @@
 #include "Core/Security/McpConsentWindows.h"
 #include "Core/Security/McpPrequeueGate.h"
 #include "Foundation/McpIdempotencyLedger.h"
+#include "MCP/Ledger/McpReceiptLedger.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/App.h"
 #include "Serialization/JsonReader.h"
@@ -141,7 +144,12 @@ void FMcpNativeTransport::HandleGatewayExecute(
 				Context, Guidance));
 			return;
 		}
-		const TSharedPtr<FJsonObject> Receipt = McpBuildGatewayExecuteReceipt(Plan.CapabilityId, Plan.OutputSchema, Context, true,
+		// The slice is the page: the receipt does not page it again. Under options.select a page is sized on the selected
+		// rows of the first page, and a later page whose rows select less of could be cut once more, its tail lost
+		// behind a page block that still counted it.
+		FMcpReceiptContext PageContext = Context;
+		PageContext.PageOwner.Reset();
+		const TSharedPtr<FJsonObject> Receipt = McpBuildGatewayExecuteReceipt(Plan.CapabilityId, Plan.OutputSchema, PageContext, true,
 			FString(), Page.Result, FString());
 		Receipt->SetObjectField(TEXT("page"), Page.Page);
 		SendReceipt(Receipt);
@@ -217,8 +225,10 @@ void FMcpNativeTransport::HandleGatewayExecute(
 			TSharedPtr<FJsonObject> Guidance = MakeShared<FJsonObject>();
 			Guidance->SetObjectField(TEXT("nextCall"), GatewayBuildNextCall(TEXT("describe"), Plan.ParentTool, Plan.LegacyAction,
 				Decision.ErrorCode == McpAuthorizationCodes::ConsentRequired ? McpPrequeueGate::ResolveDemand(AuthRequest).ConsentRaisedBy : FString()));
-			SendReceipt(McpBuildErrorReceipt(Plan.CapabilityId, McpAuthorizationSemanticError(Decision), Context,
-				Asked.Declined.IsEmpty() ? Guidance : TSharedPtr<FJsonObject>()));
+			const TSharedPtr<FJsonObject> Refusal = McpBuildErrorReceipt(Plan.CapabilityId, McpAuthorizationSemanticError(Decision), Context,
+				Asked.Declined.IsEmpty() ? Guidance : TSharedPtr<FJsonObject>());
+			McpLedgerRecord(Plan.CapabilityId, GetSessionPrincipal(SessionId).Identity, Plan.Arguments, TEXT("refused"), Refusal);
+			SendReceipt(Refusal);
 			return;
 		}
 		// The receipt names the window that let this call run without a grant, and what it has left.
@@ -307,8 +317,18 @@ void FMcpNativeTransport::HandleGatewayExecute(
 	}
 
 	// Judged on the game thread: the requirements before the handler runs, the expectations when it answers.
+	McpContracts::FOrigin Origin;
+	Origin.Capability = Plan.CapabilityId;
+	Origin.Tool = Plan.ParentTool;
+	Origin.Action = Plan.LegacyAction;
+	if (const FMcpCapabilityRecord* Record = FMcpCanonicalRecordIndex::Get().FindById(Plan.CapabilityId))
+	{
+		Origin.bChangesLevel = Record->Effect == TEXT("write") || Record->Effect == TEXT("destructive");
+	}
+	bool bGenerateTest = true;
+	Origin.bGenerateTest = !(ExecOptions.IsValid() && ExecOptions->TryGetBoolField(TEXT("generateTest"), bGenerateTest)) || bGenerateTest;
 	McpContracts::Register(Context.QueueRequestId, McpExecuteContracts::Read(ExecOptions, TEXT("expect")),
-		McpExecuteContracts::Read(ExecOptions, TEXT("require")));
+		McpExecuteContracts::Read(ExecOptions, TEXT("require")), Origin);
 	StreamToolCall(
 		Plan.ParentTool, Plan.DispatchAction, Plan.Arguments, Id, ClientSocket,
 		SessionId, CorsOrigin, ProgressToken, Plan.CapabilityId, Plan.OutputSchema,

@@ -235,7 +235,9 @@ void FMcpNativeTransport::CloseSessionConnections(const FString& SessionId)
 		for (auto It = SSEConnections.CreateIterator(); It; ++It)
 		{
 			const TSharedPtr<FSSEConnection>& Connection = It.Value();
-			if (Connection.IsValid() && Connection->SessionId == SessionId)
+			// A call already answered as a task outlives its session: its client was handed a taskId to read later
+			// (manage_tools get_task_result), so the work goes on and its outcome is kept, ended only by its lifetime.
+			if (Connection.IsValid() && Connection->SessionId == SessionId && !Connection->bAnsweredRunning.load())
 			{
 				PendingCallsToClose.Emplace(It.Key(), Connection);
 				It.RemoveCurrent();

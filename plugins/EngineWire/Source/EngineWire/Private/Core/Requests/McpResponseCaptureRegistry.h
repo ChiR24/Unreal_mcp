@@ -22,9 +22,11 @@ struct FMcpCapturedResponse
 	bool bInRequest = false;
 	/** The errors the engine logged in those brackets before it was sent (a step that answers later is judged by them). */
 	TArray<FString> LoggedErrors;
+	/** When it arrived (FPlatformTime::Seconds): a step that answers later took until then, not until it was collected. */
+	double CapturedSeconds = 0.0;
 };
 
-class FMcpResponseCaptureRegistry
+class ENGINEWIRE_API FMcpResponseCaptureRegistry
 {
 public:
 	static FMcpResponseCaptureRegistry& Get();

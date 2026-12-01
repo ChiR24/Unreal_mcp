@@ -36,8 +36,11 @@ void FMcpNativeTransport::CleanupStaleRequests()
 	// keepalive thread (SweepRequestProgress), whose written pings refresh
 	// LastProgressTime, so the idle budget only runs out for a client that
 	// stopped reading. A call already answered as still running has no client
-	// left to feed; only its lifetime ends it, so its completion still lands.
+	// left to feed; only its lifetime ends it, so its completion still lands. Work that registered a way to stop (a
+	// package, a lighting build: UEngineWireSubsystem::RegisterAutomationRequestCancellation) owns its own end and
+	// always answers, so past its answer the lifetime does not cut it off: an hour-long package was killed at 60 min.
 	TMap<FString, double> Expired;
+	TMap<FString, double> Overdue;
 	{
 		FScopeLock Lock(&SSEConnectionsMutex);
 		for (const auto& [RequestId, Conn] : SSEConnections)
@@ -48,12 +51,24 @@ void FMcpNativeTransport::CleanupStaleRequests()
 			}
 			const double LastSeen = Conn->LastProgressTime > 0.0
 				? Conn->LastProgressTime : Conn->StartTime;
-			if (Now - Conn->StartTime > Conn->MaxLifetimeSeconds
+			if (Now - Conn->StartTime > Conn->MaxLifetimeSeconds && Conn->bAnsweredRunning.load())
+			{
+				Overdue.Add(RequestId, Conn->MaxLifetimeSeconds);
+			}
+			else if (Now - Conn->StartTime > Conn->MaxLifetimeSeconds
 				|| (!Conn->bAnsweredRunning.load()
 					&& (Now - LastSeen > Conn->TimeoutSeconds || Conn->bMarkedForRemoval.load())))
 			{
 				Expired.Add(RequestId, Conn->TimeoutSeconds);
 			}
+		}
+	}
+	// Asked outside the connection lock: the subsystem's queue lock is never taken inside it.
+	for (const TPair<FString, double>& Entry : Overdue)
+	{
+		if (!Subsystem || !Subsystem->HasAutomationRequestCancellation(Entry.Key))
+		{
+			Expired.Add(Entry.Key, Entry.Value);
 		}
 	}
 

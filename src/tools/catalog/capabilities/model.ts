@@ -4,6 +4,7 @@ import type {
   DATA_ACCESS_CLASSES,
   EDITOR_STATES,
   HASH_ALGORITHM,
+  IntentFamily,
   IDEMPOTENCY_CLASSES,
   LATENCY_CLASSES,
   POLICY_SCOPES,
@@ -62,10 +63,14 @@ export type LegacyCapabilityId = {
 export type CapabilityDiscovery = {
   readonly domain: string;
   readonly family: string;
+  /** The intent family (records/intents.ts). Derived when the source leaves it out; always set on a final record. */
+  readonly intent?: IntentFamily;
   readonly topics: readonly string[];
   readonly summary: string;
   readonly whenToUse: readonly string[];
   readonly whenNotToUse: readonly string[];
+  /** The lower-level capabilities this one plans and applies as one job (records/composes.ts). */
+  readonly composes?: readonly string[];
 };
 
 export type CapabilitySchemas = {
@@ -95,6 +100,14 @@ export type CapabilityAvailability = {
    * without it) reads the capability unavailable in search and describe, and execute refuses it FEATURE_UNAVAILABLE.
    */
   readonly compiled?: readonly string[];
+  /**
+   * Opt-in integrations the capability belongs to, by the switch names the plugin knows
+   * (MCP/Gateway/Availability/McpCapabilitySwitches.cpp; EpicMcp is Epic's Unreal MCP). A person turns a switch on in
+   * project settings or the editor's environment, never automation. While one is off the capability is not in the
+   * catalog: search and describe listings leave it out, an exact describe says how to turn it on, and execute refuses it
+   * SWITCHED_OFF.
+   */
+  readonly switches?: readonly string[];
 };
 
 /** How to reverse a successful call: an inverse capability, or a manual cleanup note. */

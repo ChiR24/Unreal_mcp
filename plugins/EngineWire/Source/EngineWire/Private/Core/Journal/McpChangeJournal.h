@@ -25,6 +25,10 @@ void Stop();
 /** Whether a request through this server is running now (game thread): what changes now is this server's doing. */
 bool InRequest();
 
+/** The request through this server running now (game thread), the outermost when one runs inside another; empty
+ *  between requests. */
+FString CurrentRequest();
+
 /** A request through this server starts (game thread, before its handler); Action names it in the rows it changes. */
 void BeginRequest(const FString& RequestId, const FString& Action);
 /** The request ended: what changes from now is not its doing. */

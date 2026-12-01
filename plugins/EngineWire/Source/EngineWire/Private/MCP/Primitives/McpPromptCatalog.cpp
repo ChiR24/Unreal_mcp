@@ -28,7 +28,7 @@ const TArray<FMcpWorkflowPrompt>& McpWorkflowPrompts()
 			{ {TEXT("levelPath"), true, TEXT("Content path for the level")} },
 			{ {TEXT("Read the current level."), TEXT("manage_level.get_current_level"), TEXT("manage_level"), TEXT("get_current_level"), TEXT("ue://editor"), TEXT("Confirm which level is active before creating or building anything.")},
 			  {TEXT("Create the working level."), TEXT("manage_level.create_level"), TEXT("manage_level"), TEXT("create_level"), TEXT("ue://editor"), TEXT("Creating a level does not save it; the file is written only when you save.")},
-			  {TEXT("Build lighting for the level."), TEXT("manage_level.build_lighting"), TEXT("manage_level"), TEXT("build_lighting"), TEXT(""), TEXT("Lighting builds can be slow; start the build yourself when the scene is ready.")},
+			  {TEXT("Build lighting for the level."), TEXT("build_environment.build_lighting"), TEXT("build_environment"), TEXT("build_lighting"), TEXT(""), TEXT("Lighting builds can be slow; start the build yourself when the scene is ready.")},
 			  {TEXT("Save the level."), TEXT("manage_level.save"), TEXT("manage_level"), TEXT("save"), TEXT(""), TEXT("Saving routes through the safe save wrapper; review the scene before you save.")} } },
 		FMcpWorkflowPrompt{ TEXT("blueprint-edit"), TEXT("Edit a Blueprint"),
 			TEXT("Read a Blueprint, add a variable and an SCS component, then compile it."),

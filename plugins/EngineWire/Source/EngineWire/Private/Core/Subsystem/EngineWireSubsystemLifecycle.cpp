@@ -10,6 +10,7 @@
 #include "Core/Requests/McpInflightLedger.h"
 #include "Core/Journal/McpChangeJournal.h"
 #include "Foundation/Diagnostics/McpDiagnosticsSnapshot.h"
+#include "Domains/Play/McpPlaySession.h"
 #include "Foundation/Diagnostics/McpWorldTickTimer.h"
 #include "Domains/ControlEditor/Checkpoint/McpEditorCheckpoint.h"
 #include "Domains/ControlEditor/McpEditorSupport.h"
@@ -44,6 +45,7 @@ void UEngineWireSubsystem::Initialize(FSubsystemCollectionBase& Collection)
     FMcpDiagnosticsSnapshot::Get().RotateOnStartup();
     FMcpLogHistory::Get().Register();
     FMcpScriptErrors::Get().Watch(true);
+    McpPlaySession::WatchSessions(); // when each Play session began: what logged assertions read in the game
     McpChangeJournal::Start();
     McpSystemControlHandlers::McpWatchMaterialUsage(true);
 
@@ -182,6 +184,7 @@ void UEngineWireSubsystem::Deinitialize()
     }
 
     FMcpDiagnosticsSnapshot::Get().PersistCurrent();
+    McpPlaySession::UnwatchSessions();
     FMcpLogHistory::Get().Unregister();
     FMcpScriptErrors::Get().Watch(false);
     McpChangeJournal::Stop();
@@ -191,7 +194,7 @@ void UEngineWireSubsystem::Deinitialize()
 }
 bool UEngineWireSubsystem::Tick(float DeltaTime)
 {
-    if (!UE::IsSavingPackage() && !IsGarbageCollecting() && !IsAsyncLoading())
+    if (!UE::IsSavingPackage() && !IsGarbageCollecting() && !IsAsyncLoading() && !WaitForLookFrame())
     {
         ProcessPendingAutomationRequests();
     }

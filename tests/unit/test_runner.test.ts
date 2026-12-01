@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { evaluateAssertions } from '../test-runner-response-utils.mjs';
+import { ABSENT_CAPTURE, evaluateAssertions, selectCaptureValues } from '../test-runner-response-utils.mjs';
 import { evaluateExpectation, resolveCapturedValues, summarizeResponseForReport } from '../test-runner.mjs';
 
 describe('test runner response evaluation', () => {
@@ -228,6 +228,14 @@ describe('test runner response evaluation', () => {
     expect(missing.reason).toContain('Error pattern not matched');
   });
 
+  it('takes any one of the codes an errorPattern separates with |', () => {
+    const answer = (error: string) => evaluateExpectation(
+      { expected: { successPattern: 'PCG', errorPattern: 'PCG_PLUGIN|FEATURE_UNAVAILABLE' } },
+      { isError: true, structuredContent: { success: false, error, message: 'refused' } }
+    ).passed;
+    expect([answer('FEATURE_UNAVAILABLE'), answer('PCG_PLUGIN_NOT_AVAILABLE'), answer('CLASS_NOT_FOUND')]).toEqual([true, true, false]);
+  });
+
   it('allows success-primary object expectations to fall back only to matching errorPattern', () => {
     const success = evaluateExpectation(
       { expected: { condition: 'success', errorPattern: 'SC_DISABLED' } },
@@ -267,6 +275,20 @@ describe('test runner response evaluation', () => {
     expect(resolved).toEqual({ bloom: true, label: 'bloom is true', samples: 30, method: 'tsr' });
   });
 
+  it('leaves out an argument whose optional capture the reply did not have', () => {
+    const captured = Object.fromEntries(selectCaptureValues({ result: { settings: { bloom: true } } }, [
+      { key: 'bloom', fromField: 'result.settings.bloom' },
+      { key: 'megaLights', fromField: 'result.settings.megaLights', optional: true },
+      { key: 'missing', fromField: 'result.settings.missing' }
+    ]).map(({ key, value }) => [key, value]));
+    expect(captured).toEqual({ bloom: true, megaLights: ABSENT_CAPTURE });
+    const missingKeys: string[] = [];
+    const resolved = resolveCapturedValues({ bloom: '${captured:bloom}', megaLights: '${captured:megaLights}', list: ['${captured:megaLights}', 1],
+      label: 'ml ${captured:megaLights}' }, captured, (key: string) => missingKeys.push(key));
+    expect(resolved).toEqual({ bloom: true, list: [1], label: 'ml ${captured:megaLights}' });
+    expect(missingKeys).toEqual(['megaLights']);
+  });
+
   it('resolves captured placeholders recursively through nested argument arrays', () => {
     const missingKeys: string[] = [];
     const resolved = resolveCapturedValues(
@@ -303,6 +325,17 @@ describe('test runner response evaluation', () => {
 
 
 describe('test runner response assertions', () => {
+  it('holds lte to an upper bound on a number', () => {
+    const response = { structuredContent: { result: { deviation: 0.002 } } };
+    const under = evaluateAssertions({ assertions: [{ path: 'structuredContent.result.deviation', lte: 0.005 }] }, response);
+    const over = evaluateAssertions({ assertions: [{ path: 'structuredContent.result.deviation', lte: 0.001 }] }, response);
+    const missing = evaluateAssertions({ assertions: [{ path: 'structuredContent.result.other', lte: 1 }] }, response);
+
+    expect(under.passed).toBe(true);
+    expect(over.passed).toBe(false);
+    expect(missing.passed).toBe(false);
+  });
+
   it('passes notIncludes assertions when an array omits the forbidden value', () => {
     const result = evaluateAssertions(
       {

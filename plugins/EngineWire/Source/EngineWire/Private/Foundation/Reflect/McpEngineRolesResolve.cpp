@@ -4,19 +4,19 @@
 
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "UObject/Class.h"
+#include "Misc/PackageName.h"
 #include "UObject/CoreRedirects.h"
 #include "UObject/Package.h"
+#include "UObject/UObjectHash.h"
 #include "UObject/UnrealType.h"
-
-using McpEngineRoles::FRoleHit;
 
 namespace
 {
 constexpr float WordMargin = 0.15f;
 
-FRoleHit Found(const FString& Stage, FString Evidence)
+McpEngineRoles::FRoleHit Found(const FString& Stage, FString Evidence)
 {
-    FRoleHit Hit;
+    McpEngineRoles::FRoleHit Hit;
     Hit.Stage = Stage;
     Hit.Evidence = MoveTemp(Evidence);
     return Hit;
@@ -36,14 +36,14 @@ TArray<FString> WantedWords(const TSharedPtr<FJsonObject>& Row, const FString& N
     return Want.Num() > 0 ? Want : McpEngineRolesMatch::Words(Name);
 }
 
-FRoleHit ResolveFunction(UStruct* OwnerType, const FString& Name, FName Renamed)
+McpEngineRoles::FRoleHit ResolveFunction(UStruct* OwnerType, const FString& Name, FName Renamed)
 {
     UClass* Class = Cast<UClass>(OwnerType);
     for (const FName Candidate : {FName(*Name), Renamed})
     {
         if (UFunction* Function = Class ? Class->FindFunctionByName(Candidate) : nullptr)
         {
-            FRoleHit Hit = Found(Candidate == FName(*Name) ? TEXT("exact") : TEXT("redirect"), Candidate.ToString());
+            McpEngineRoles::FRoleHit Hit = Found(Candidate == FName(*Name) ? TEXT("exact") : TEXT("redirect"), Candidate.ToString());
             Hit.Function = Function;
             return Hit;
         }
@@ -54,8 +54,9 @@ FRoleHit ResolveFunction(UStruct* OwnerType, const FString& Name, FName Renamed)
 
 namespace McpEngineRolesMatch
 {
-FRoleHit ResolveType(const TSharedPtr<FJsonObject>& Row, bool bClass)
+McpEngineRoles::FRoleHit ResolveType(const TSharedPtr<FJsonObject>& Row, bool bClass)
 {
+    using McpEngineRoles::FRoleHit;
     const FString Path = GetJsonStringField(Row, TEXT("path"), TEXT(""));
     auto Fits = [bClass](UStruct* Type) { return Type && (bClass ? Type->IsA<UClass>() : Type->IsA<UScriptStruct>()); };
     UStruct* Type = Path.IsEmpty() ? nullptr : FindObject<UStruct>(nullptr, *Path);
@@ -75,12 +76,43 @@ FRoleHit ResolveType(const TSharedPtr<FJsonObject>& Row, bool bClass)
         Hit.Type = Type;
         return Hit;
     }
-    return Found(FString(), FString::Printf(TEXT("no %s at %s (its plugin may be off) and no rename of it"),
-                                            bClass ? TEXT("class") : TEXT("struct"), *Path));
+    // The same native name in another module: the type moved between modules without a redirect on the engine that
+    // still has it at its old home (UNotifyFieldValueChanged is in UMG on 5.1 and 5.2, in FieldNotification from 5.3).
+    // The header check finds a type by its C++ name in any module, so this stage matches it.
+    const FString Name = FPackageName::ObjectPathToObjectName(Path);
+    TArray<UStruct*> Moved;
+    if (!Name.IsEmpty())
+    {
+        ForEachObjectOfClass(UPackage::StaticClass(), [&](UObject* Package)
+        {
+            UStruct* Same = Package->GetName().StartsWith(TEXT("/Script/")) ? FindObject<UStruct>(Package, *Name) : nullptr;
+            if (Fits(Same))
+            {
+                Moved.Add(Same);
+            }
+        }, false);
+    }
+    if (Moved.Num() == 1)
+    {
+        FRoleHit Hit = Found(TEXT("moved"), FString::Printf(TEXT("%s, the same name as %s in another module"), *Moved[0]->GetPathName(), *Path));
+        Hit.Type = Moved[0];
+        return Hit;
+    }
+    TArray<FString> Paths;
+    for (const UStruct* Each : Moved)
+    {
+        Paths.Add(Each->GetPathName());
+    }
+    return Found(FString(), Moved.Num() > 1
+        ? FString::Printf(TEXT("no %s at %s and no rename of it; AMBIGUOUS: %s all have its name"),
+                          bClass ? TEXT("class") : TEXT("struct"), *Path, *FString::Join(Paths, TEXT(", ")))
+        : FString::Printf(TEXT("no %s at %s (its plugin may be off) and no rename of it"),
+                          bClass ? TEXT("class") : TEXT("struct"), *Path));
 }
 
-FRoleHit ResolveMember(const TSharedPtr<FJsonObject>& Row, const FString& Kind)
+McpEngineRoles::FRoleHit ResolveMember(const TSharedPtr<FJsonObject>& Row, const FString& Kind)
 {
+    using McpEngineRoles::FRoleHit;
     const FString OwnerId = GetJsonStringField(Row, TEXT("owner"), TEXT(""));
     const FString Name = GetJsonStringField(Row, TEXT("name"), TEXT(""));
     const FRoleHit Owner = McpEngineRoles::Resolve(FName(*OwnerId));

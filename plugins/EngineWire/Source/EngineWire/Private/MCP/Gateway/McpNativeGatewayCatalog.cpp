@@ -5,6 +5,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Foundation/Reflect/McpEngineRoles.h"
 #include "Editor.h"
+#include "MCP/Gateway/Availability/McpCapabilitySwitches.h"
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
 #include "MCP/Gateway/McpNativeGatewayGuidance.h"
 #include "MCP/Gateway/McpNativeGatewaySearch.h"
@@ -74,11 +75,21 @@ FString McpMissingCompiledFeature(const FMcpCapabilityRecord& Record)
 
 bool McpRunsOnThisEngine(const FMcpCapabilityRecord& Record)
 {
+	if (!McpSwitchedOff(Record).IsEmpty()) return false;
 	return McpMissingCompiledFeature(Record).IsEmpty() && McpMissingEngineRole(Record).IsEmpty();
 }
 
 bool McpCheckAvailabilityGate(const FMcpCapabilityRecord& Record, FString& OutCode, FString& OutMessage)
 {
+	// An opt-in integration a person has not turned on is not part of EngineWire.
+	const FString Off = McpSwitchedOff(Record);
+	if (!Off.IsEmpty())
+	{
+		OutCode = TEXT("SWITCHED_OFF");
+		OutMessage = FString::Printf(TEXT("'%s' belongs to the %s integration, which is off in this project. %s"),
+			*Record.Id, *Off, *McpCapabilitySwitches::HowToTurnOn(Off));
+		return false;
+	}
 	// A handler compiled out of this build would only answer that it cannot run here.
 	const FString Missing = McpMissingCompiledFeature(Record);
 	if (!Missing.IsEmpty())
@@ -147,10 +158,18 @@ TSharedPtr<FJsonObject> McpCapabilityAvailabilityView(const FMcpCapabilityRecord
 	const FString Missing = McpMissingCompiledFeature(Record);
 	FString RoleWhy;
 	const FString Role = McpMissingEngineRole(Record, &RoleWhy);
+	const FString Off = McpSwitchedOff(Record);
 	const bool bRunsHere = Missing.IsEmpty() && Role.IsEmpty();
-	View->SetStringField(TEXT("status"), !bEnabled ? TEXT("disabled") : bRunsHere ? TEXT("available") : TEXT("unavailable"));
+	View->SetStringField(TEXT("status"), !bEnabled ? TEXT("disabled") : !Off.IsEmpty() ? TEXT("switched_off")
+		: bRunsHere ? TEXT("available") : TEXT("unavailable"));
 	TArray<FString> Reasons;
 	if (!bEnabled) Reasons.Add(TEXT("parent_tool_disabled"));
+	if (!Off.IsEmpty())
+	{
+		Reasons.Add(TEXT("switched_off"));
+		View->SetStringField(TEXT("switchedOff"), Off);
+		View->SetStringField(TEXT("howToTurnOn"), McpCapabilitySwitches::HowToTurnOn(Off));
+	}
 	if (!Missing.IsEmpty()) Reasons.Add(TEXT("not_compiled"));
 	else if (!Role.IsEmpty()) Reasons.Add(TEXT("engine_role"));
 	View->SetArrayField(TEXT("reasons"), McpHandlerUtils::ToJsonStringArray(Reasons));
@@ -161,7 +180,7 @@ TSharedPtr<FJsonObject> McpCapabilityAvailabilityView(const FMcpCapabilityRecord
 		View->SetStringField(TEXT("missingRoleWhy"), RoleWhy);
 	}
 	// Declared requirements are data, not decided here: discovery has no live editor state to probe.
-	const TCHAR* const Declared[] = {TEXT("requiredPlugins"), TEXT("editorStates"), TEXT("compiled"), TEXT("roles")};
+	const TCHAR* const Declared[] = {TEXT("requiredPlugins"), TEXT("editorStates"), TEXT("compiled"), TEXT("roles"), TEXT("switches")};
 	for (const TCHAR* Field : Declared)
 	{
 		TArray<FString> Values;
@@ -175,7 +194,8 @@ TSharedPtr<FJsonObject> McpCapabilityAvailabilityView(const FMcpCapabilityRecord
 		}
 		Values.Sort([](const FString& L, const FString& R) { return L.Compare(R, ESearchCase::CaseSensitive) < 0; });
 		// Most records need no compiled feature and no engine role: an empty list there was bytes on every search row.
-		const bool bOptional = FCString::Strcmp(Field, TEXT("compiled")) == 0 || FCString::Strcmp(Field, TEXT("roles")) == 0;
+		const bool bOptional = FCString::Strcmp(Field, TEXT("compiled")) == 0 || FCString::Strcmp(Field, TEXT("roles")) == 0 ||
+			FCString::Strcmp(Field, TEXT("switches")) == 0;
 		if (Values.Num() > 0 || !bOptional) View->SetArrayField(Field, McpHandlerUtils::ToJsonStringArray(Values));
 	}
 	return View;
@@ -204,6 +224,7 @@ TSharedPtr<FJsonObject> McpSearchRow(const FMcpCapabilityRecord& Record, bool bE
 	Row->SetStringField(TEXT("action"), McpCapabilityPublicAction(Record));
 	Row->SetStringField(TEXT("domain"), Record.Domain);
 	Row->SetStringField(TEXT("family"), Record.Family);
+	Row->SetStringField(TEXT("intent"), Record.Intent);
 	Row->SetStringField(TEXT("summary"), McpOneLineSummary(Record.Summary));
 	Row->SetStringField(TEXT("effect"), Record.Effect);
 	const bool bRunnable = bEnabled && McpRunsOnThisEngine(Record);
@@ -246,5 +267,6 @@ TSharedPtr<FJsonObject> McpSearchFilters(const FMcpDiscoveryQuery& Input)
 	if (Input.bHasAction) Filters->SetStringField(TEXT("action"), Input.Action);
 	if (Input.bHasCapability) Filters->SetStringField(TEXT("capability"), Input.Capability);
 	if (Input.bHasEffect) Filters->SetStringField(TEXT("effect"), Input.Effect);
+	if (Input.bHasIntent) Filters->SetStringField(TEXT("intent"), Input.Intent);
 	return Filters;
 }

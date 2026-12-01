@@ -268,6 +268,24 @@ public:
                 MultiLine = "true"))
     FString NativeMCPInstructions;
 
+    // ── Epic's Unreal MCP ───────────────────────────────────────────────
+
+    /** Work with Epic's own Unreal MCP (the ModelContextProtocol and Toolset Registry plugins, Experimental from UE 5.8):
+     *  list and call Epic's editor toolsets through EngineWire (list_editor_toolsets, call_editor_tool), and register
+     *  the EngineWire toolset in Epic's Toolset Registry so Epic's server reaches EngineWire. Off by default: EngineWire's
+     *  catalog then has none of Epic's tools and Epic's server has none of EngineWire's, whatever plugins are on. Takes
+     *  effect at once, no restart. The editor's ENGINEWIRE_EPIC_MCP environment variable (1 or 0) overrides it. */
+    UPROPERTY(config, EditAnywhere, Category = "Epic MCP", meta = (DisplayName = "Use Epic's Unreal MCP"))
+    bool bEnableEpicMcp = false;
+
+    /** The Scoped Tokens profile whose token and scopes the EngineWire toolset runs under. Where Epic's Unreal MCP plugin
+     *  (and its Toolset Registry) is on, EngineWire registers a toolset named EngineWire there, so a client of Epic's
+     *  server reaches EngineWire's search, describe and execute through it; each call comes back into this plugin's
+     *  /mcp with that profile's token, so its scopes, path and project limits and consent apply as for any client.
+     *  Empty, or a profile with no token, registers no toolset; so does Use Epic's Unreal MCP off. */
+    UPROPERTY(config, EditAnywhere, Category = "Epic MCP", meta = (DisplayName = "EngineWire Toolset Profile", EditCondition = "bEnableEpicMcp"))
+    FString EpicMcpToolsetProfile;
+
 private:
     static volatile int32& EditGenerationCounter()
     {

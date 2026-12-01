@@ -152,4 +152,30 @@ describe('plugin source structure contracts', () => {
     // Then
     expect(missingIncludes).toEqual([]);
   }, 60_000);
+
+  it('logs domain and foundation code through the plugin\'s own categories', () => {
+    // LogTemp hides a line among every module's scratch output and cannot be raised or silenced on its own.
+    const roots = ['Domains', 'Foundation'].map((part) => resolve(pluginSourceRoot, 'EngineWire', 'Private', part));
+    const tempLogs = roots
+      .flatMap((root) => listFiles(root))
+      .filter((file) => sourceExtensionPattern.test(file) && !/Tests\.cpp$/u.test(file))
+      .filter((file) => /UE_LOG\(\s*LogTemp\b/u.test(readFileSync(file, 'utf8')))
+      .map((file) => basename(file));
+
+    expect(tempLogs).toEqual([]);
+  });
+
+  it('gives every ship_readiness check its own sentence', () => {
+    // A check the rule set derives but the handler has no sentence for is told in the fallback's words, not its own.
+    const rules = readFileSync(resolve(pluginSourceRoot, '..', 'Resources', 'Rules', 'ship_readiness.dl'), 'utf8');
+    const handler = readFileSync(
+      resolve(pluginSourceRoot, 'EngineWire', 'Private', 'Domains', 'Performance', 'ShipReadiness', 'McpShipReadiness.cpp'),
+      'utf8',
+    );
+    const checks = new Set([...rules.matchAll(/^finding\("[^"]+",\s*"([^"]+)"/gmu)].map((match) => match[1] ?? ''));
+    const unsaid = [...checks].filter((check) => !handler.includes(`Check == TEXT("${check}")`));
+
+    expect(checks.size).toBeGreaterThan(0);
+    expect(unsaid).toEqual([]);
+  });
 });

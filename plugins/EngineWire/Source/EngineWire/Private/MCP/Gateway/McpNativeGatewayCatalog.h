@@ -20,14 +20,16 @@ FString McpMissingCompiledFeature(const FMcpCapabilityRecord& Record);
  *  refresh (McpEngineRoles), else empty; OutWhy says what was searched. Any thread. */
 FString McpMissingEngineRole(const FMcpCapabilityRecord& Record, FString* OutWhy = nullptr);
 
-/** Whether this editor has the capability: this build compiled every feature it lists, and every role it lists resolves. */
+/** Whether this editor has the capability: every switch it names is on (McpCapabilitySwitches.h), this build compiled
+ *  every feature it lists, and every role it lists resolves. */
 bool McpRunsOnThisEngine(const FMcpCapabilityRecord& Record);
 
 /**
  * availability as search and describe report it: status (available, disabled when the parent tool is off,
- * unavailable when this build left out a feature the record needs or nothing here plays one of its engine roles)
- * and the reasons (not_compiled with missingFeature; engine_role with missingRole and missingRoleWhy), then the
- * record's declared plugins, editor states, compiled features and roles.
+ * switched_off when an opt-in integration it belongs to is off, unavailable when this build left out a feature the
+ * record needs or nothing here plays one of its engine roles) and the reasons (switched_off with switchedOff and
+ * howToTurnOn; not_compiled with missingFeature; engine_role with missingRole and missingRoleWhy), then the record's
+ * declared plugins, editor states, compiled features, roles and switches.
  */
 TSharedPtr<FJsonObject> McpCapabilityAvailabilityView(const FMcpCapabilityRecord& Record, bool bEnabled);
 
@@ -46,11 +48,11 @@ void McpSearchEmptyAdvice(FJsonObject& Out, const FString& Query);
 /** The filters a search applied, as sent. */
 TSharedPtr<FJsonObject> McpSearchFilters(const FMcpDiscoveryQuery& Input);
 
-// Refuses (OutCode and OutMessage set) a capability whose feature this build left out or one of whose engine roles
-// nothing plays here (FEATURE_UNAVAILABLE, naming it), one that
-// is not a read while a Live Coding compile runs (LIVE_CODING_ACTIVE: the engine marks nothing unsaved then), or one
-// whose editorStates exclude "edit" while no Play-In-Editor world runs (EDITOR_STATE_MISMATCH). Returns true when
-// the call may proceed. Lives here so the execute validation file stays under the pure-line ceiling.
+// Refuses (OutCode and OutMessage set) a capability whose opt-in integration is off (SWITCHED_OFF, with how to turn
+// it on), one whose feature this build left out or one of whose engine roles nothing plays here (FEATURE_UNAVAILABLE,
+// naming it), one that is not a read while a Live Coding compile runs (LIVE_CODING_ACTIVE: the engine marks nothing
+// unsaved then), or one whose editorStates exclude "edit" while no Play-In-Editor world runs (EDITOR_STATE_MISMATCH).
+// Returns true when the call may proceed. Lives here so the execute validation file stays under the pure-line ceiling.
 bool McpCheckAvailabilityGate(const FMcpCapabilityRecord& Record, FString& OutCode, FString& OutMessage);
 
 // Discovery (search/describe) is sourced from the generated capability store;

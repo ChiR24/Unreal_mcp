@@ -18,7 +18,7 @@ void FMcpDiagnosticsSnapshot::RotateOnStartup()
 	RemoveSurvivingTemps();
 
 	FString Content;
-	FMcpDiagnosticsSnapshotState Loaded;
+	McpDiagnosticsSchema::FMcpDiagnosticsSnapshotState Loaded;
 	const bool bCurrentValid = LoadAndValidateFile(McpDiagnosticsSnapshotFileNames::CurrentFileName(), Content, Loaded);
 	if (bCurrentValid && McpDiagnosticsSchema::HasRecordedEvents(Loaded))
 	{
@@ -26,7 +26,7 @@ void FMcpDiagnosticsSnapshot::RotateOnStartup()
 	}
 
 	FString PreviousContent;
-	FMcpDiagnosticsSnapshotState PreviousFileState;
+	McpDiagnosticsSchema::FMcpDiagnosticsSnapshotState PreviousFileState;
 	bHasPrevious = LoadAndValidateFile(McpDiagnosticsSnapshotFileNames::PreviousFileName(), PreviousContent, PreviousFileState);
 	if (bHasPrevious)
 	{
@@ -46,7 +46,7 @@ void FMcpDiagnosticsSnapshot::RecoverTempFor(const FString& TargetName, const FS
 		return;
 	}
 	FString Content;
-	FMcpDiagnosticsSnapshotState Loaded;
+	McpDiagnosticsSchema::FMcpDiagnosticsSnapshotState Loaded;
 	const bool bTempValid = LoadAndValidateFile(TempName, Content, Loaded);
 	const bool bTargetValid = PlatformFile.FileExists(*TargetPath)
 		&& LoadAndValidateFile(TargetName, Content, Loaded);

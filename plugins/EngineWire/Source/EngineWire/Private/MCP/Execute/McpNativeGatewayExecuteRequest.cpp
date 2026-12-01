@@ -17,7 +17,7 @@ const TArray<FString>& McpExecutionOptionKeys()
 {
 	static const TArray<FString> Keys = {TEXT("idempotencyKey"), TEXT("expectedCatalogRevision"), TEXT("expectedRevisions"), TEXT("timeoutMs"),
 		TEXT("pageCursor"), TEXT("expect"), TEXT("require"), TEXT("aggregate"), TEXT("select"),
-		TEXT("omit"), TEXT("maxReplyChars"), TEXT("verify")};
+		TEXT("omit"), TEXT("maxReplyChars"), TEXT("verify"), TEXT("generateTest")};
 	return Keys;
 }
 

@@ -3,7 +3,9 @@
 #include "MCP/Gateway/McpNativeGatewaySearchMatch.h"
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
 #include "MCP/Gateway/McpNativeGatewaySearch.h"
+#include "MCP/Gateway/Search/McpSearchCamelCase.h"
 #include "MCP/Gateway/Search/McpSearchIntent.h"
+#include "MCP/Gateway/Search/McpSearchWordCache.h"
 
 namespace
 {
@@ -85,9 +87,7 @@ FString SpacedRun(const TArray<FString>& Words)
 
 bool ContainsWord(const FString& Text, const FString& Word)
 {
-	TArray<FString> Words;
-	McpSearchWords(Text, Words);
-	for (const FString& Candidate : Words)
+	for (const FString& Candidate : McpSearchWordsOf(Text).Words)
 	{
 		if (Candidate.Equals(Word, ESearchCase::CaseSensitive)) return true;
 	}
@@ -97,9 +97,7 @@ bool ContainsWord(const FString& Text, const FString& Word)
 /** The folded action key of an id or alias: "blueprint.list_blueprint_variables" -> "list_blueprint_variable". */
 FString ActionKey(const FString& Id)
 {
-	TArray<FString> Words;
-	McpSearchWords(McpLastDottedSegment(Id), Words);
-	return FString::Join(Words, TEXT("_"));
+	return FString::Join(McpSearchWordsOf(McpLastDottedSegment(Id)).Words, TEXT("_"));
 }
 
 bool ActionEquals(const FMcpCapabilityRecord& Record, const FString& Key)
@@ -133,11 +131,11 @@ bool AnyTopicContainsPhrase(const TArray<FString>& Topics, const FString& Query)
 	return false;
 }
 
-bool AnyTopicContainsWord(const TArray<FString>& Topics, const FString& Word)
+bool AnyTopicHolds(const TArray<FString>& Topics, const FString& Word, const TArray<FMcpJoinedSpan>& Spans)
 {
 	for (const FString& Topic : Topics)
 	{
-		if (ContainsWord(Topic, Word)) return true;
+		if (McpSearchFieldHolds(Topic, Word, Spans, false)) return true;
 	}
 	return false;
 }
@@ -164,6 +162,11 @@ void McpSearchWords(const FString& Text, TArray<FString>& OutWords)
 	if (!Current.IsEmpty()) OutWords.Add(FoldSynonym(FoldInflection(Current)));
 }
 
+bool McpSearchIsFunctionWord(const FString& Word)
+{
+	return IsFunctionWord(Word);
+}
+
 void McpSearchContentWords(const TArray<FString>& AllWords, TArray<FString>& OutContent)
 {
 	// A set beside the ordered list: scanning the list for each word was quadratic in a long query. Words arrive
@@ -181,6 +184,15 @@ bool McpSearchScoreRecord(
 	const FMcpCapabilityRecord& Record, const FString& Query,
 	const TArray<FString>& AllWords, const TArray<FString>& ContentWords, bool bLeadIsAction,
 	const TSet<FString>& GenericWords, FMcpSearchMatch& Out)
+{
+	return McpSearchScoreRecord(Record, Query, AllWords, ContentWords, bLeadIsAction, GenericWords,
+		McpSearchJoinedSpans(Query, ContentWords), Out);
+}
+
+bool McpSearchScoreRecord(
+	const FMcpCapabilityRecord& Record, const FString& Query,
+	const TArray<FString>& AllWords, const TArray<FString>& ContentWords, bool bLeadIsAction,
+	const TSet<FString>& GenericWords, const TArray<FMcpJoinedSpan>& Spans, FMcpSearchMatch& Out)
 {
 	bool Fired[RuleCount] = {};
 	int32 Score = 0;
@@ -226,8 +238,8 @@ bool McpSearchScoreRecord(
 		Hits[RuleId] = ScoredWords.Contains(Word);
 		Hits[RuleFamily] = ContainsWord(Record.Family, Word);
 		Hits[RuleDomain] = ContainsWord(Record.Domain, Word);
-		Hits[RuleTopic] = AnyTopicContainsWord(Record.Topics, Word);
-		Hits[RuleSummary] = ContainsWord(Record.Summary, Word);
+		Hits[RuleTopic] = AnyTopicHolds(Record.Topics, Word, Spans);
+		Hits[RuleSummary] = McpSearchFieldHolds(Record.Summary, Word, Spans, true);
 		Hits[RuleParent] = ContainsWord(Record.Parent, Word);
 		bool bAny = false;
 		for (int32 Rule = 0; Rule < RuleCount; ++Rule)
@@ -254,8 +266,7 @@ bool McpSearchScoreRecord(
 	{
 		Score += McpSearchFullCoverageBonus;
 	}
-	TArray<FString> OwnAction;
-	McpSearchWords(McpLastDottedSegment(Record.Id), OwnAction);
+	const TArray<FString>& OwnAction = McpSearchWordsOf(McpLastDottedSegment(Record.Id)).Words;
 	bool bOwnCovered = OwnAction.Num() >= 2;
 	for (const FString& Word : OwnAction)
 	{
@@ -267,8 +278,7 @@ bool McpSearchScoreRecord(
 	bool bAliasRun = false;
 	for (const FString& Alias : Record.Aliases)
 	{
-		TArray<FString> AliasWords;
-		McpSearchWords(McpLastDottedSegment(Alias), AliasWords);
+		const TArray<FString>& AliasWords = McpSearchWordsOf(McpLastDottedSegment(Alias)).Words;
 		bAliasRun = bAliasRun || (AliasWords.Num() >= 2 && QueryRun.Contains(SpacedRun(AliasWords), ESearchCase::CaseSensitive));
 	}
 	if (Matched == ContentWords.Num() && (bOwnCovered || bAliasRun)) Score += McpSearchActionCoveredBonus;

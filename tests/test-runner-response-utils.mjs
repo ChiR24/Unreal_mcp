@@ -20,8 +20,20 @@ export function resolveResponsePath(source, pathExpression) {
   const direct = getValueAtPath(source, pathExpression);
   if (direct !== undefined || typeof pathExpression !== 'string') return direct;
   const parts = pathExpression.split('.');
+  // A reply drops an `error` that only repeated its message (the reply compaction), so the message is what it said.
+  if (parts.length > 1 && parts[parts.length - 1] === 'error') {
+    const message = getValueAtPath(source, [...parts.slice(0, -1), 'message'].join('.'));
+    if (typeof message === 'string') return message;
+  }
   const at = parts.indexOf('result');
-  if (at < 0) return undefined;
+  // A capture names a bare field of the reply (fromField 'nodeId'), which the projection moved under data too.
+  if (at < 0) {
+    for (const candidate of [['data', ...parts], ['data', 'details', ...parts]]) {
+      const value = getValueAtPath(source, candidate.join('.'));
+      if (value !== undefined) return value;
+    }
+    return undefined;
+  }
   const owner = at === 0 ? source : getValueAtPath(source, parts.slice(0, at).join('.'));
   if (!owner || typeof owner !== 'object' || Object.prototype.hasOwnProperty.call(owner, 'result')) return undefined;
   const rest = parts.slice(at + 1);
@@ -48,7 +60,7 @@ function matchesObjectSubset(candidate, expectedSubset) {
 /** Operators evaluateAssertions actually honours. Anything else is a typo. */
 const ASSERTION_OPERATORS = new Set([
   'equals', 'approximately', 'includes', 'notIncludes',
-  'length', 'minLength', 'includesObject', 'gte', 'exists'
+  'length', 'minLength', 'includesObject', 'gte', 'lte', 'exists'
 ]);
 
 export function evaluateAssertions(testCase, response) {
@@ -152,6 +164,14 @@ export function evaluateAssertions(testCase, response) {
       }
     }
 
+    // lte: the numeric bound from above, as gte bounds from below.
+    if (Object.prototype.hasOwnProperty.call(assertion, 'lte')) {
+      if (typeof actual !== 'number' || !Number.isFinite(actual) || actual > assertion.lte) {
+        return { passed: false, reason: `${label}: expected a number <= ${assertion.lte}, got ${JSON.stringify(actual)}` };
+      }
+    }
+
+    // lte is the upper bound that matches gte: an error or a deviation that must stay under a limit.
     // exists: true holds when the path resolves to a value, exists: false when it resolves to nothing.
     if (Object.prototype.hasOwnProperty.call(assertion, 'exists') && (actual !== undefined) !== assertion.exists) {
       return { passed: false, reason: `${label}: expected the path ${assertion.exists ? 'to hold a value' : 'to be absent'}, got ${JSON.stringify(actual)}` };
@@ -188,6 +208,10 @@ export function selectCaptureValue(structuredContent, captureResult) {
   return selectField ? getValueAtPath(value, selectField) : value;
 }
 
+// What an `optional: true` capture holds when the reply has no such field (a setting this engine does not have): an
+// argument that is exactly its placeholder is then left out of the call instead of failing the case.
+export const ABSENT_CAPTURE = Symbol('absent capture');
+
 export function selectCaptureValues(structuredContent, captureResult) {
   const captures = Array.isArray(captureResult)
     ? captureResult
@@ -200,6 +224,8 @@ export function selectCaptureValues(structuredContent, captureResult) {
     const value = selectCaptureValue(structuredContent, capture);
     if (value !== undefined) {
       values.push({ key, value });
+    } else if (capture.optional === true) {
+      values.push({ key, value: ABSENT_CAPTURE });
     }
   }
 

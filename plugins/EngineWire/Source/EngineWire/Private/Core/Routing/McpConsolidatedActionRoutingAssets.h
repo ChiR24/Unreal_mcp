@@ -33,7 +33,7 @@ inline const TArray<FString>& MaterialAuthoring()
 		TEXT("get_connected_subgraph"), TEXT("add_material_node"),
 		TEXT("rebuild_material"), TEXT("set_material_parameter"),
 		TEXT("get_material_node_details"), TEXT("remove_material_node"),
-		TEXT("set_two_sided"), TEXT("set_node_position"),
+		TEXT("set_two_sided"), TEXT("set_material_usage"), TEXT("set_node_position"),
 		TEXT("build_material_graph"), TEXT("create_parameter_collection")
 	};
 	return Actions;
@@ -43,11 +43,11 @@ inline const TArray<FString>& Texture()
 {
 	static const TArray<FString> Actions = {
 		TEXT("create_noise_texture"), TEXT("create_gradient_texture"),
-		TEXT("create_pattern_texture"), TEXT("create_text_texture"), TEXT("create_normal_from_height"),
+		TEXT("create_pattern_texture"), TEXT("create_text_texture"), TEXT("create_vector_texture"), TEXT("create_normal_from_height"),
 		TEXT("resize_texture"), TEXT("create_ao_from_mesh"),
 		TEXT("adjust_levels"), TEXT("adjust_curves"), TEXT("blur"),
 		TEXT("sharpen"), TEXT("invert"), TEXT("desaturate"),
-		TEXT("channel_pack"), TEXT("channel_extract"), TEXT("combine_textures"),
+		TEXT("channel_pack"), TEXT("channel_extract"), TEXT("combine_textures"), TEXT("create_texture_from_render_target"), TEXT("export_texture"),
 		TEXT("set_compression_settings"), TEXT("set_texture_group"),
 		TEXT("set_lod_bias"), TEXT("configure_virtual_texture"),
 		TEXT("set_streaming_priority"), TEXT("get_texture_info")

@@ -1,4 +1,5 @@
 #include "Foundation/Reflection/McpPropertyReflectionPrivate.h"
+#include "Foundation/BridgeHelpers/Properties/McpPropApply.h"
 
 namespace McpPropertyReflection
 {
@@ -45,5 +46,10 @@ FString GetPropertyValueAsString(UObject* Object, FProperty* Property)
     const void* Value = Property->ContainerPtrToValuePtr<void>(Object);
     MCP_PROPERTY_EXPORT_TEXT(Property, Result, Value, Value, nullptr, PPF_None);
     return Result;
+}
+
+bool ApplyJsonValueToAnyProperty(void* TargetContainer, FProperty* Property, const TSharedPtr<FJsonValue>& ValueField, FString& OutError)
+{
+    return ::ApplyJsonValueToProperty(TargetContainer, Property, ValueField, OutError);
 }
 }

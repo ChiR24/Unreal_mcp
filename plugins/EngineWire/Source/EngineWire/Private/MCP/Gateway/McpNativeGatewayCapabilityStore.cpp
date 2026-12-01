@@ -4,6 +4,8 @@
 
 #include "MCP/Extensions/McpExtensions.h"
 #include "MCP/Gateway/McpNativeGatewayFolding.h"
+#include "MCP/Gateway/Search/McpSearchIntentFamilies.h"
+#include "MCP/Gateway/Search/McpSearchPlanners.h"
 #include "MCP/Generated/McpGeneratedCapabilityShards.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -79,11 +81,18 @@ bool ParseRecord(const TSharedPtr<FJsonObject>& Entry, FMcpCapabilityRecord& Out
 
 	Discovery->TryGetStringField(TEXT("domain"), Out.Domain);
 	Discovery->TryGetStringField(TEXT("family"), Out.Family);
+	const bool bNamesIntent = Discovery->TryGetStringField(TEXT("intent"), Out.Intent);
+	if (bNamesIntent && !McpFindIntentFamily(Out.Intent))
+	{
+		OutError = FString::Printf(TEXT("record '%s' names '%s', which is none of the 12 intent families"), *Out.Id, *Out.Intent);
+		return false;
+	}
 	Discovery->TryGetStringField(TEXT("summary"), Out.Summary);
 	Out.Topics = ReadStringArray(Discovery, TEXT("topics"));
 	Out.Aliases = ReadStringArray(Record, TEXT("aliases"));
 	Out.WhenToUse = ReadStringArray(Discovery, TEXT("whenToUse"));
 	Out.WhenNotToUse = ReadStringArray(Discovery, TEXT("whenNotToUse"));
+	Out.Composes = ReadStringArray(Discovery, TEXT("composes"));
 
 	Out.Availability = McpHandlerUtils::GetObjectFieldOrNull(Record, TEXT("availability"));
 	Out.Behavior = McpHandlerUtils::GetObjectFieldOrNull(Record, TEXT("behavior"));
@@ -91,6 +100,9 @@ bool ParseRecord(const TSharedPtr<FJsonObject>& Entry, FMcpCapabilityRecord& Out
 	Out.Cost = McpHandlerUtils::GetObjectFieldOrNull(Record, TEXT("cost"));
 	Out.Hashes = Hashes;
 	if (Out.Behavior.IsValid()) Out.Behavior->TryGetStringField(TEXT("effect"), Out.Effect);
+	// Every generated record names its family. An extension provider's record written before discovery.intent existed
+	// is placed by its effect: a read inspects the world, anything else changes it as a patch does.
+	if (!bNamesIntent) Out.Intent = Out.Effect == TEXT("read") ? TEXT("world.query") : TEXT("patch.apply");
 
 	const TArray<TSharedPtr<FJsonValue>>* Examples = nullptr;
 	if (Record->TryGetArrayField(TEXT("examples"), Examples) && Examples)
@@ -190,6 +202,7 @@ FMcpCapabilityStore FMcpCapabilityStore::FromShards()
 	Store.ExtensionCount = Extensions.Records.Num();
 	Loaded.Sort([](const FMcpCapabilityRecord& L, const FMcpCapabilityRecord& R)
 		{ return L.Id.Compare(R.Id, ESearchCase::CaseSensitive) < 0; });
+	McpSearchPlanners::Link(Loaded);
 	Store.Records = MoveTemp(Loaded);
 	Store.CatalogRevision = McpGeneratedCapabilityShards::CatalogRevision();
 	Store.Status = EMcpCapabilityStoreStatus::Ready;

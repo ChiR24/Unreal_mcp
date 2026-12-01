@@ -4,6 +4,12 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Dom/JsonValue.h"
 #include "Misc/ScopeExit.h"
+// FStringOutputDevice has its own header from 5.7; before, Containers/UnrealString.h declares it.
+#if __has_include("Misc/StringOutputDevice.h")
+#include "Misc/StringOutputDevice.h"
+#else
+#include "Containers/UnrealString.h"
+#endif
 #include "UObject/UnrealType.h"
 
 // Writing a property from UE export text without a half-written value on refusal, and a struct that holds one list
@@ -11,7 +17,7 @@
 
 /**
  * Fill a scratch value of Property and copy it over ValuePtr only when Fill returns true, so a refused write leaves
- * the property as it was. The scratch honours the property's REQUIRED alignment: TArray<uint8> only guarantees the
+ * the property as it was (a null ValuePtr only tries the fill). The scratch honours the property's REQUIRED alignment: TArray<uint8> only guarantees the
  * default allocator alignment, and FProperty::GetMinAlignment() exists because that is not always enough.
  * FTransform/FQuat/FVector4/FMatrix are alignas(16), and InitializeValue/ImportText on an under-aligned buffer for an
  * SSE type is undefined behaviour that UE's binned allocator would only surface as a rare crash.
@@ -30,7 +36,9 @@ static inline bool McpWriteThroughScratch(void *ValuePtr, FProperty *Property, F
   if (!Fill(Scratch)) {
     return false;
   }
-  Property->CopyCompleteValue(ValuePtr, Scratch);
+  if (ValuePtr) {
+    Property->CopyCompleteValue(ValuePtr, Scratch);
+  }
   return true;
 }
 
@@ -48,7 +56,7 @@ static inline bool McpWriteThroughScratch(void *ValuePtr, FProperty *Property, F
  * @param ValuePtr Pointer to the property's value (NOT the container).
  */
 static inline bool ImportExportTextIntoValue(void *ValuePtr, FProperty *Property,
-                                             const FString &Text) {
+                                             const FString &Text, FOutputDevice *Errors = (FOutputDevice *)GWarn) {
   if (!ValuePtr || !Property || Text.IsEmpty()) {
     return false;
   }
@@ -57,9 +65,10 @@ static inline bool ImportExportTextIntoValue(void *ValuePtr, FProperty *Property
   // malformed input it returns nullptr having ALREADY written whatever it managed to read:
   // "(Offsets=(Left=10,Top=NOTANUMBER))" would leave Left=10 on the real object while the caller is told the
   // conversion failed.
-  return McpWriteThroughScratch(ValuePtr, Property, [Property, &Text](void *Scratch) {
-    // The error device stays GWarn: a null one crashed the editor on text an enum or struct import refused.
-    return MCP_PROPERTY_IMPORT_TEXT(Property, *Text, Scratch, nullptr, PPF_None) != nullptr;
+  return McpWriteThroughScratch(ValuePtr, Property, [Property, &Text, Errors](void *Scratch) {
+    // The error device is never null (GWarn unless the caller captures): a null one crashed the editor on text an enum
+    // or struct import refused.
+    return MCP_PROPERTY_IMPORT_TEXT_TO(Property, *Text, Scratch, nullptr, PPF_None, Errors ? Errors : (FOutputDevice *)GWarn) != nullptr;
   });
 }
 
@@ -90,16 +99,35 @@ static inline int32 ImportStructAsItsOnlyList(FStructProperty *SP, void *Value, 
   if (Lists != 1 || Texts.Num() != Items.Num()) {
     return 0;
   }
-  // An element its type refuses fails the whole import (an unregistered gameplay tag does), so that counts as none kept.
-  const bool bTaken =
-      ImportExportTextIntoValue(Value, SP, FString::Printf(TEXT("(%s=(%s))"), *Only->GetName(), *FString::Join(Texts, TEXT(","))));
+  // Each value is tried alone first, into a scratch element, with the engine's import errors captured: the caller
+  // learns which values were refused, and a refusal it is already told about is not logged as an editor error too.
+  TArray<FString> Refused;
+  for (int32 At = 0; At < Texts.Num(); ++At) {
+    FStringOutputDevice ElementErrors;
+    const bool bElementTaken = McpWriteThroughScratch(nullptr, Only->Inner, [&](void *Scratch) {
+      return MCP_PROPERTY_IMPORT_TEXT_TO(Only->Inner, *Texts[At], Scratch, nullptr, PPF_None, &ElementErrors) != nullptr &&
+             ElementErrors.IsEmpty();
+    });
+    if (!bElementTaken) {
+      Refused.Add(Items[At]->AsString());
+    }
+  }
+  FStringOutputDevice ListErrors;
+  const bool bTaken = Refused.Num() == 0 &&
+      ImportExportTextIntoValue(Value, SP, FString::Printf(TEXT("(%s=(%s))"), *Only->GetName(), *FString::Join(Texts, TEXT(","))),
+                                &ListErrors);
   const int32 Kept = bTaken ? FScriptArrayHelper(Only, Only->ContainerPtrToValuePtr<void>(Value)).Num() : 0;
   if (bTaken && Kept == Items.Num()) {
     return 1;
   }
-  OutError = FString::Printf(TEXT("%s took %d of the %d values given for its %s; the others are not valid there (a gameplay "
-                                  "tag must be registered in the project's tag list first). %s"),
-                             *SP->Struct->GetName(), Kept, Items.Num(), *Only->GetName(),
-                             bTaken ? TEXT("It now holds only those.") : TEXT("Nothing was set."));
+  // The struct may also drop values it took (a gameplay tag container strips empty tags).
+  const FString Which = Refused.Num() > 0 ? FString::Printf(TEXT(": %s %s not valid there"), *FString::Join(Refused, TEXT(", ")),
+                                                            Refused.Num() == 1 ? TEXT("is") : TEXT("are"))
+                                          : FString(TEXT("; the others are not valid there"));
+  OutError = FString::Printf(TEXT("%s took %d of the %d values given for its %s%s (a gameplay tag must be registered in the "
+                                  "project's tag list first). %s%s"),
+                             *SP->Struct->GetName(), Kept, Items.Num(), *Only->GetName(), *Which,
+                             bTaken ? TEXT("It now holds only those.") : TEXT("Nothing was set."),
+                             ListErrors.IsEmpty() ? TEXT("") : *(TEXT(" ") + ListErrors.TrimStartAndEnd()));
   return -1;
 }

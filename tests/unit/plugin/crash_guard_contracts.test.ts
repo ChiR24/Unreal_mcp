@@ -6,6 +6,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
+import { sliceBetween } from './plugin-contract-fixtures.js';
 
 const PRIVATE = join('plugins', 'EngineWire', 'Source', 'EngineWire', 'Private');
 
@@ -155,6 +156,17 @@ describe('a value the engine answers with a fatal error is refused first', () =>
     expect(create).not.toContain('static_cast<int32>(Value)');
   });
 
+  it('a landscape actor is never spawned bare, whose deletion leaves the landscape subsystem a dead entry', () => {
+    expect(code('Domains', 'ControlActor', 'McpActorSupport.h')).toContain('Class->IsChildOf(ALandscapeProxy::StaticClass())');
+    for (const file of ['McpActorSpawn.cpp', 'McpActorBPSpawn.cpp']) {
+      const source = code('Domains', 'ControlActor', file);
+      const refused = source.indexOf('McpSpawnRefusal(ResolvedClass)');
+      expect(refused, file).toBeGreaterThan(-1);
+      expect(source.slice(refused, refused + 200), file).toMatch(/TEXT\("CLASS_NOT_SPAWNABLE"\), Refusal\);\s*return true;/u);
+      expect(refused, file).toBeLessThan(source.indexOf('McpSpawnActorNoting('));
+    }
+  });
+
   it('landscape paint and sculpt refuse a landscape with no extent before they size a region from the request', () => {
     for (const [file, sized] of [['McpLandscapeLayerPaint.cpp', 'RegionSizeX * RegionSizeY'], ['McpLandscapeSculpt.cpp', 'HeightData.SetNumZeroed(']] as const) {
       const source = code('Domains', 'Landscape', file);
@@ -267,8 +279,12 @@ describe('a value the engine answers with a fatal error is refused first', () =>
 
   it('a sequence is not added to a track of a sequence it already plays', () => {
     const assets = code('Domains', 'Sequence', 'Cinematics', 'McpSeqCineAssets.cpp');
-    expect(assets).toContain('Subs->ContainsSequence(*Outer, true)');
-    expect(assets).toContain('Shots->ContainsSequence(*Outer, true)');
+    // Every path through sub and shot tracks (a shot track is a sub track), each sequence once: Sequencer's own
+    // two-level check let a longer loop in.
+    const guard = sliceBetween(assets, 'static bool WouldPlayItself', 'bool HandleAddSubsequence');
+    expect(guard).toContain('TSet<const UMovieSceneSequence *> Seen;');
+    expect(guard).toContain('Track->IsA<UMovieSceneSubTrack>()');
+    expect(guard).toContain('Pending.Add(Sub->GetSequence());');
     for (const [guard, add] of [['WouldPlayItself(Master, Sub)', 'Sub, GetFrame('], ['WouldPlayItself(Master, ShotSeq)', 'ShotSeq,']] as const) {
       const at = assets.indexOf(guard);
       expect(at, guard).toBeGreaterThan(-1);
@@ -297,7 +313,11 @@ describe('a value the engine answers with a fatal error is refused first', () =>
 
   it('the package and world of a new level are made in one place', () => {
     const made = filesNaming('UWorld::CreateWorld(').filter((entry) => code(entry).includes('UWorld::CreateWorld(')).map((entry) => entry.split('\\').join('/'));
-    expect(made).toEqual(['Domains/LevelStructure/McpLevelStructureLevelCreationCleanup.cpp']);
+    // The nav probe's world is the one other: no level, made in the transient package and never saved.
+    expect(made.filter((file) => file !== 'Domains/Navigation/McpNavProbe.cpp')).toEqual(['Domains/LevelStructure/McpLevelStructureLevelCreationCleanup.cpp']);
+    const probe = code('Domains', 'Navigation', 'McpNavProbe.cpp');
+    expect(probe).toContain('MakeUniqueObjectName(GetTransientPackage()');
+    expect(probe).not.toMatch(/Save(Level|Package|Asset)/u);
     for (const file of ['McpLevelStructureLevelCreation.cpp', 'McpLevelStructureSublevels.cpp']) {
       const source = code('Domains', 'LevelStructure', file);
       expect(source, file).toContain('CreateLevelWorld(');

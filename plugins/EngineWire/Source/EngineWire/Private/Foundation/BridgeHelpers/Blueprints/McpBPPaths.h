@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Misc/PackageName.h"
+#include "Foundation/BridgeHelpers/Security/McpAssetPathCanonical.h"
 
 #include "AssetRegistry/AssetData.h"
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -70,7 +71,7 @@ static inline FString McpBlueprintCheckPath(const FString &Req) {
     } else if (CheckPath.StartsWith(TEXT("/"))) {
       CheckPath = TEXT("/Game") + CheckPath;
     } else {
-      CheckPath = TEXT("/Game/") + CheckPath;
+      CheckPath = McpRootedContentPath(CheckPath);
     }
   }
   return CheckPath;

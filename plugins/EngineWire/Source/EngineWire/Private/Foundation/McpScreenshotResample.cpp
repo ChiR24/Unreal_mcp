@@ -208,9 +208,12 @@ void McpWarnFrameStillBuilding(const TSharedPtr<FJsonObject> &Resp) {
 }
 
 // Jobs done compiling still have to be applied to their shader maps on a later tick: until then the material
-// draws as before, so a wait that ended on the job count alone resumed a frame too early.
+// draws as before, so a wait that ended on the job count alone resumed a frame too early. Textures and meshes still
+// building (a level just loaded, an asset just changed) draw as the default checker or not at all, so they are waited
+// for too: a shot taken while only they built showed every surface as the engine's grid.
 static bool McpShadersCompiling() {
-  return GShaderCompilingManager && GShaderCompilingManager->IsCompiling();
+  return (GShaderCompilingManager && GShaderCompilingManager->IsCompiling()) ||
+         FAssetCompilingManager::Get().GetNumRemainingAssets() > 0;
 }
 
 bool McpDeferForShaderCompile(const TSharedPtr<FJsonObject> &Payload,
@@ -231,6 +234,7 @@ bool McpDeferForShaderCompile(const TSharedPtr<FJsonObject> &Payload,
         TSharedPtr<FJsonObject> Wait = MakeShared<FJsonObject>();
         Wait->SetNumberField(TEXT("waitedSeconds"), McpRoundTo(Waited, 10.0));
         Wait->SetNumberField(TEXT("jobsLeft"), McpShaderJobsRemaining());
+        Wait->SetNumberField(TEXT("assetsLeft"), FAssetCompilingManager::Get().GetNumRemainingAssets());
         Wait->SetBoolField(TEXT("timedOut"), bCompiling);
         Payload->SetObjectField(TEXT("shaderWait"), Wait);
         Resume(Payload);

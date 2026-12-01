@@ -93,12 +93,11 @@ static inline FString ResolveAssetPath(const FString &InputPath) {
     return InputPath;
   }
 
-  // 2. Exact match with /Game/ prepended if it looks like a relative path but
-  // missing root
+  // 2. A relative path, rooted as every handler roots one
   if (!InputPath.StartsWith(TEXT("/"))) {
-    FString GamePath = TEXT("/Game/") + InputPath;
-    if (McpAssetExists(GamePath)) {
-      return GamePath;
+    const FString RootedPath = McpRootedContentPath(InputPath);
+    if (McpAssetExists(RootedPath)) {
+      return RootedPath;
     }
   }
 

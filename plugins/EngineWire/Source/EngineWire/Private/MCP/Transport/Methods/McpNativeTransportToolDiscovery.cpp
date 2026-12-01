@@ -212,6 +212,21 @@ FString FMcpNativeTransport::HandleInitialize(
 	Result->SetStringField(TEXT("protocolVersion"), NegotiatedVersion);
 
 	Result->SetObjectField(TEXT("serverInfo"), DescribeServer(Result));
+	// 2025-11-25 tasks (McpNativeTransportTasks.cpp): a tools/call may ask for one, tasks/list lists the caller's own
+	// tasks only, and tasks/cancel stops work that can stop. The 2026-07-28 extension is advertised by server/discover.
+	if (NegotiatedVersion == TEXT("2025-11-25"))
+	{
+		const TSharedPtr<FJsonObject> Call = MakeShared<FJsonObject>();
+		const TSharedPtr<FJsonObject> Tools = MakeShared<FJsonObject>();
+		Tools->SetObjectField(TEXT("call"), MakeShared<FJsonObject>());
+		const TSharedPtr<FJsonObject> Requests = MakeShared<FJsonObject>();
+		Requests->SetObjectField(TEXT("tools"), Tools);
+		const TSharedPtr<FJsonObject> Tasks = MakeShared<FJsonObject>();
+		Tasks->SetObjectField(TEXT("list"), MakeShared<FJsonObject>());
+		Tasks->SetObjectField(TEXT("cancel"), MakeShared<FJsonObject>());
+		Tasks->SetObjectField(TEXT("requests"), Requests);
+		Result->GetObjectField(TEXT("capabilities"))->SetObjectField(TEXT("tasks"), Tasks);
+	}
 
 	UE_LOG(LogMcpNativeTransport, Log,
 		TEXT("MCP session initialized (active sessions: %d)"),
@@ -291,7 +306,15 @@ FString FMcpNativeTransport::HandleToolsList(
 	// the canonical 23 tools stay registered and reachable through it.
 	auto Result = MakeShared<FJsonObject>();
 	TArray<TSharedPtr<FJsonValue>> Tools;
-	Tools.Add(MakeShared<FJsonValueObject>(BuildUnrealGatewayToolDefinition()));
+	const TSharedPtr<FJsonObject> Gateway = BuildUnrealGatewayToolDefinition();
+	if (!McpModern::Current().bActive)
+	{
+		// Any call may run as a 2025-11-25 task; a long one (a package, a lighting build) is best run as one.
+		const TSharedPtr<FJsonObject> Execution = MakeShared<FJsonObject>();
+		Execution->SetStringField(TEXT("taskSupport"), TEXT("optional"));
+		Gateway->SetObjectField(TEXT("execution"), Execution);
+	}
+	Tools.Add(MakeShared<FJsonValueObject>(Gateway));
 	Result->SetArrayField(TEXT("tools"), Tools);
 	return FMcpJsonRpc::BuildResponse(Id, Result);
 }

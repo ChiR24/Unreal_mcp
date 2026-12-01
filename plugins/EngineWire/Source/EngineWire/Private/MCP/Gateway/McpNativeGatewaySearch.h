@@ -1,7 +1,10 @@
 // McpNativeGatewaySearch.h — deterministic capability search for the unreal gateway
 //
-// An integer rule ranking with a total order: the same query gives the same
-// rows in the same order.
+// The match rules (McpNativeGatewaySearchMatch.h) and field-weighted BM25 (Search/McpSearchBm25.h) find the records a
+// request can mean, and the reranker (Search/McpSearchRerank.h) orders them with a total order. Within one ranking mode
+// the same query gives the same rows in the same order; the mode is the reply's ranking field, lexical while the dense
+// encoder warms after the server starts (or when it failed to load) and hybrid once it is ready, and the two can order
+// the same query differently.
 //
 // Reads only the generated capability store. There is no alternate catalog: an
 // unavailable store yields a typed error, never substituted metadata.
@@ -23,6 +26,8 @@ constexpr int32 McpSearchMaxLimit = 25;
 struct FMcpDiscoveryQuery
 {
 	FString Query;
+	/** search: the whole task in the caller's words, ranked as well into forGoal (Search/McpSearchGoal.h). */
+	FString Goal;
 	FString Domain;
 	FString Family;
 	FString Tool;
@@ -30,6 +35,12 @@ struct FMcpDiscoveryQuery
 	FString Capability;
 	FString Param;
 	FString Effect;
+	/** One of the 12 intent families (Search/McpSearchIntentFamilies.h): search filters by it, describe lists it. */
+	FString Intent;
+	bool bHasIntent = false;
+	/** describe: "gbnf" or "json-schema", the decoding grammar of the capability's execute call (Grammar/McpGatewayGrammar.h). */
+	FString Grammar;
+	bool bHasGrammar = false;
 	bool bHasDomain = false; // search filters by it; describe browses it
 	bool bHasFamily = false;
 	bool bHasTool = false;
@@ -93,12 +104,22 @@ constexpr int32 McpSearchReadIntentBonus = 40;
 constexpr int32 McpSearchDeleteIntentBonus = 40;
 /**
  * A first hit whose runner-up scores at most this percentage of it, and that needs no consent, carries its signature
- * and execute call so a caller can skip describe (measured by
- * tests/eval/confident-hit.test.ts).
+ * and execute call so a caller can skip describe. Scores are reranker probabilities (Search/McpSearchRerank.h), so
+ * this is the runner-up's probability against the first's; held to 95% precision by tests/eval/confident-hit.test.ts on the
+ * lexical ranking.
  */
-constexpr int32 McpSearchConfidentRatioPercent = 90;
-// A first page stops at the first row scoring under this share of the top one (after 3 rows); the rest pages on.
-constexpr int32 McpSearchKeepRatioPercent = 50;
+constexpr int32 McpSearchConfidentRatioPercent = 30;
+/**
+ * The same ratio once the dense half and the cross-encoder rank too (hybrid). Their fused probabilities sit closer
+ * together for a right first hit and a wrong one, so the lexical 30% let 883 per 1,000 confident rows be right on
+ * requests nothing was fitted on. Chosen on the training requests (8,875, written by another model than the probes):
+ * the largest ratio whose confident rows are right at least 95% of the time there, 2% (954 per 1,000, a quarter of
+ * them confident). Held on the held-out requests by EngineWire.Gateway.SearchHeldOut.
+ */
+constexpr int32 McpSearchHybridConfidentRatioPercent = 2;
+// A first page stops at the first row scoring under this share of the top one (after 3 rows); the rest pages on. As a
+// probability ratio, 1% keeps the rows a request can still mean and drops the long tail (tests/eval/wording-probe.test.ts).
+constexpr int32 McpSearchKeepRatioPercent = 1;
 /** A describe page's ceiling, and a browse level's page when no limit is sent (MAX_DESCRIBE_LIMIT, DEFAULT_BROWSE_LIMIT). */
 constexpr int32 McpDescribeMaxLimit = 50;
 // Search result byte budget (24 KB); a page that would pass it is cut short and

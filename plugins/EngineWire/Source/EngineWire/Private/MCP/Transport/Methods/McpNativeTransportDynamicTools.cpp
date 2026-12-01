@@ -27,11 +27,12 @@ bool FMcpNativeTransport::TryHandleLocalToolCall(
 	// is bounded: a session-closing teardown will not affect a completed
 	// manage_tools response.
 	TSharedPtr<FJsonObject> Result;
-	if (Action == TEXT("get_task_result"))
+	FString CancelId;
+	if (Action == TEXT("get_task_result") || Action == TEXT("cancel_task"))
 	{
 		FString TaskId;
 		Arguments->TryGetStringField(TEXT("taskId"), TaskId);
-		Result = DescribeTask(TaskId, SessionId);
+		Result = DescribeTask(TaskId, SessionId, Action == TEXT("cancel_task") ? &CancelId : nullptr);
 	}
 	else
 	{
@@ -55,35 +56,55 @@ bool FMcpNativeTransport::TryHandleLocalToolCall(
 	const FString Body = FMcpJsonRpc::BuildResponse(Id, ToolResult);
 	SendAndClose(
 		ClientSocket, 200, TEXT("application/json"), Body, {}, CorsOrigin);
+	// Only after the answer: cancelling waits on the request queue's execution barrier, then runs the work's stop.
+	if (!CancelId.IsEmpty() && Subsystem)
+	{
+		Subsystem->CancelAutomationRequest(CancelId);
+	}
 	return true;
 }
 
-TSharedPtr<FJsonObject> FMcpNativeTransport::DescribeTask(const FString& TaskId, const FString& SessionId)
+TSharedPtr<FJsonObject> FMcpNativeTransport::DescribeTask(const FString& TaskId, const FString& SessionId, FString* OutCancelId)
 {
 	TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
-	FMcpTaskResults::FTask Task;
-	if (!TaskResults.Find(TaskId, GetSessionPrincipal(SessionId).Identity, Task))
+	const FString Principal = GetSessionPrincipal(SessionId).Identity;
+	FMcpTaskStore::FTask Task;
+	if (!TaskResults.Find(TaskId, Principal, Task))
 	{
 		Out->SetBoolField(TEXT("success"), false);
 		Out->SetStringField(TEXT("errorCode"), TEXT("TASK_NOT_FOUND"));
 		Out->SetStringField(TEXT("error"), FString::Printf(
-			TEXT("No task %s: only a call that answered \"still running\" since the editor started is kept, the last %d of them."),
-			*TaskId, FMcpTaskResults::MaxKept));
+			TEXT("No task %s: only a call that answered with a task is kept, across editor restarts: every one still working, and up to %d in all for each caller."),
+			*TaskId, FMcpTaskStore::MaxKept));
 		return Out;
+	}
+	// cancel_task: stops what can stop and says plainly when the running step cannot be interrupted.
+	FString Said;
+	if (OutCancelId)
+	{
+		const EMcpTaskCancel Cancel = CancelTask(TaskId, Principal, false, *OutCancelId);
+		Said = Cancel == EMcpTaskCancel::Ended ? FString::Printf(TEXT("Task %s had already ended; nothing was cancelled."), *TaskId)
+			: Cancel == EMcpTaskCancel::Requested ? FString::Printf(TEXT("Task %s cannot be stopped now: the step it is running cannot be interrupted, so it runs to the end. Read its result with get_task_result."), *TaskId)
+			: FString();
+		TaskResults.Find(TaskId, Principal, Task);
 	}
 	Out->SetBoolField(TEXT("success"), true);
 	Out->SetStringField(TEXT("taskId"), TaskId);
+	if (!Task.Label.IsEmpty())
+	{
+		Out->SetStringField(TEXT("capability"), Task.Label);
+	}
 	if (Task.Outcome.IsValid())
 	{
-		Out->SetStringField(TEXT("state"), TEXT("done"));
 		Out->SetObjectField(TEXT("outcome"), Task.Outcome);
-		Out->SetStringField(TEXT("message"), FString::Printf(TEXT("Task %s is done."), *TaskId));
-		return Out;
 	}
-	if (Task.bCancelled)
+	if (Task.IsTerminal())
 	{
-		Out->SetStringField(TEXT("state"), TEXT("cancelled"));
-		Out->SetStringField(TEXT("message"), FString::Printf(TEXT("Task %s was cancelled before it ran."), *TaskId));
+		const TCHAR* State = Task.Status == EMcpTaskStatus::Cancelled ? TEXT("cancelled")
+			: Task.Status == EMcpTaskStatus::Failed ? TEXT("lost") : TEXT("done");
+		Out->SetStringField(TEXT("state"), State);
+		Out->SetStringField(TEXT("message"), !Said.IsEmpty() ? Said : !Task.StatusMessage.IsEmpty()
+			? FString::Printf(TEXT("Task %s: %s"), *TaskId, *Task.StatusMessage) : FString::Printf(TEXT("Task %s is done."), *TaskId));
 		return Out;
 	}
 	float Percent = 0.0f;
@@ -101,6 +122,9 @@ TSharedPtr<FJsonObject> FMcpNativeTransport::DescribeTask(const FString& TaskId,
 	{
 		Out->SetNumberField(TEXT("progress"), FMath::Min(Percent, 100.0f) / 100.0f);
 	}
-	Out->SetStringField(TEXT("message"), FString::Printf(TEXT("Task %s is %s."), *TaskId, bWaiting ? TEXT("queued") : TEXT("still running")));
+	Out->SetBoolField(TEXT("cancelRequested"), Task.bCancelRequested);
+	const FString Work = LiveTaskMessage(TaskId);
+	Out->SetStringField(TEXT("message"), !Said.IsEmpty() ? Said : FString::Printf(TEXT("Task %s is %s%s%s."), *TaskId,
+		bWaiting ? TEXT("queued") : TEXT("still running"), Work.IsEmpty() ? TEXT("") : TEXT(": "), *Work));
 	return Out;
 }

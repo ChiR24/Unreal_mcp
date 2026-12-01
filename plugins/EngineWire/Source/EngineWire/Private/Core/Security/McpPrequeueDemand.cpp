@@ -118,6 +118,7 @@ void RaiseForPayload(const FMcpCapabilityRecord& Record, const TSharedPtr<FJsonO
 
 // A parameter the record lists under policy.consentRaisedBy raises the consent the call needs: sample_motion's calls
 // run functions as call_actor_function does, so they need its elevated grant. An entry that is no mode demands elevated.
+// A parameter sent empty (null, an empty list or object) asks for nothing: save_recipe's destructive [] lists no step.
 void RaiseConsentForPayload(const FMcpCapabilityRecord& Record, const TSharedPtr<FJsonObject>& Payload, FString& InOutConsent,
                             FString& OutRaisedBy)
 {
@@ -126,7 +127,10 @@ void RaiseConsentForPayload(const FMcpCapabilityRecord& Record, const TSharedPtr
 	for (const auto& Pair : (*RaisedBy)->Values)
 	{
 		FString Mode;
-		if (!Payload->HasField(FString(*Pair.Key))) continue;
+		const TSharedPtr<FJsonValue> Sent = Payload->TryGetField(FString(*Pair.Key));
+		if (!Sent.IsValid() || Sent->Type == EJson::Null) continue;
+		if (Sent->Type == EJson::Array && Sent->AsArray().Num() == 0) continue;
+		if (Sent->Type == EJson::Object && Sent->AsObject()->Values.Num() == 0) continue;
 		if (!Pair.Value.IsValid() || Pair.Value->Type != EJson::String || !Pair.Value->TryGetString(Mode)) Mode = TEXT("elevated");
 		if (ConsentStrictness(Mode) > ConsentStrictness(InOutConsent)) { InOutConsent = Mode; OutRaisedBy = FString(*Pair.Key); }
 	}

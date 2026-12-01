@@ -4,7 +4,6 @@
 #include "Containers/StringConv.h"
 #include "MCP/Protocol/McpJsonRpc.h"
 #include "Misc/Base64.h"
-#include "Misc/DateTime.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 
@@ -154,29 +153,6 @@ FString StampResponseBody(const FString& Body, const FString& Method)
     }
     StampResult(Method, *Result);
     return FMcpJsonRpc::JsonToString(Root);
-}
-
-TSharedPtr<FJsonObject> TaskObject(const FString& TaskId, const FString& Status, const FString& StatusMessage,
-                                   const FDateTime& CreatedAt, const FDateTime& UpdatedAt, const TCHAR* ResultType)
-{
-    TSharedPtr<FJsonObject> Task = MakeShared<FJsonObject>();
-    Task->SetStringField(TEXT("resultType"), ResultType);
-    Task->SetStringField(TEXT("taskId"), TaskId);
-    Task->SetStringField(TEXT("status"), Status);
-    if (!StatusMessage.IsEmpty())
-    {
-        Task->SetStringField(TEXT("statusMessage"), StatusMessage);
-    }
-    Task->SetStringField(TEXT("createdAt"), CreatedAt.ToIso8601());
-    Task->SetStringField(TEXT("lastUpdatedAt"), UpdatedAt.ToIso8601());
-    // ponytail: tasks are kept by count (FMcpTaskResults::MaxKept), not by time, so no ttl is promised; give
-    // them a lifetime and report it here if a client needs one.
-    Task->SetField(TEXT("ttlMs"), MakeShared<FJsonValueNull>());
-    if (Status == TEXT("working"))
-    {
-        Task->SetNumberField(TEXT("pollIntervalMs"), 2000);
-    }
-    return Task;
 }
 
 namespace

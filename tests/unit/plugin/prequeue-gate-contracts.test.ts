@@ -304,7 +304,7 @@ describe('Task 40 Blocker 8 — a truncated payload scan fails closed', () => {
   });
 
   it('the console-command scan gets the same fail-closed treatment', () => {
-    const source = gateOrder();
+    const source = privateSource('Core', 'Security', 'McpPrequeueCommands.cpp');
     expect(source).toMatch(/State\.bTruncated = true/u);
     expect(source).toMatch(/if\s*\(\s*State\.bTruncated\s*\)/u);
   });
@@ -342,10 +342,11 @@ describe('Task 40 Blocker 9 — a confined write must prove an in-prefix target'
 
 describe('Task 40 — describe advertises the grant execute demands', () => {
   it('the native capability contract emits consentGrant', () => {
-    const source = privateSource('MCP', 'Gateway', 'McpNativeGatewayDescribe.cpp');
-    expect(source, 'native describe must emit the field its own tool description names').toContain(
+    expect(privateSource('MCP', 'Gateway', 'McpNativeGatewayDescribe.cpp'), 'native describe must emit the field its own tool description names').toContain(
       'SetObjectField(TEXT("consentGrant")'
     );
+    // The grant itself is built in one place, for the contract, a parameter and a grammar alike.
+    const source = privateSource('MCP', 'Gateway', 'Describe', 'McpNativeGatewayDescribeConsent.cpp');
     // "none" must stay absent rather than emit an empty grant, or a client would
     // send a consent sibling the gate never asked for.
     expect(source).toMatch(/TEXT\("none"\)[^)]*\)\)\s*return nullptr;/u);
@@ -400,7 +401,7 @@ describe('consent nonces are minted by the server and required on native /mcp', 
     expect(gate).toContain('McpAuthorizationCodes::ConsentNotIssued');
   });
   it('describe and the consent ask mint their nonces in the ledger, never as a bare GUID', () => {
-    const describeSource = privateSource('MCP', 'Gateway', 'McpNativeGatewayDescribe.cpp');
+    const describeSource = privateSource('MCP', 'Gateway', 'Describe', 'McpNativeGatewayDescribeConsent.cpp');
     expect(describeSource).toContain('FMcpConsentLedger::Get().Mint(Record.Id)');
     const ask = privateSource('MCP', 'Protocol', 'McpModernConsent.cpp');
     expect(ask).toContain('FMcpConsentLedger::Get().Mint(CapabilityId)');

@@ -42,7 +42,7 @@ inline const TArray<FString>& WidgetAuthoring()
 		TEXT("bind_on_value_changed"), TEXT("create_widget_animation"),
 		TEXT("add_animation_track"), TEXT("add_animation_keyframe"),
 		TEXT("get_widget_info"),
-		TEXT("preview_widget"), TEXT("audit_widget"), TEXT("arrange_widgets"), TEXT("add_safe_zone"), TEXT("add_spacer"),
+		TEXT("preview_widget"), TEXT("audit_widget"), TEXT("compile_ui_theme"), TEXT("audit_ui_theme"), TEXT("compile_diegetic_hud"), TEXT("audit_diegetic_hud"), TEXT("arrange_widgets"), TEXT("add_safe_zone"), TEXT("add_spacer"),
 		TEXT("add_widget_component"), TEXT("add_widget_switcher"), TEXT("add_widget_tree"),
 		TEXT("bind_localized_text"),
 		TEXT("delete_animation"), TEXT("get_widget_animation"), TEXT("get_widget_slot_info"),

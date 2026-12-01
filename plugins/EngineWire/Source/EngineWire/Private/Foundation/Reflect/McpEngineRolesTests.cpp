@@ -1,6 +1,7 @@
 // McpEngineRolesTests.cpp — on the running engine every role resolves to what the static role check found in this
 // engine's header tree (Resources/EngineRoles/resolved.generated.json), and a role that check found absent or
-// ambiguous does not resolve. A role whose plugin this project leaves off is skipped.
+// ambiguous does not resolve. A role whose plugin this project leaves off is skipped, and a project that leaves every
+// role plugin off fails, naming the plugins to enable.
 #include "Foundation/Reflect/McpEngineRoles.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -36,6 +37,7 @@ bool FMcpEngineRolesTest::RunTest(const FString& Parameters)
     }
     const FString Engine = FEngineVersion::Current().ToString(EVersionComponent::Minor);
     int32 Checked = 0;
+    TArray<FString> Disabled; // role plugins this engine ships and this project leaves off
     // Held: a range-for over a member of the temporary Describe returns would read it after it is freed.
     const TSharedRef<FJsonObject> Described = McpEngineRoles::Describe(FString());
     for (const TSharedPtr<FJsonValue>& Value : Described->GetArrayField(TEXT("roles")))
@@ -46,6 +48,10 @@ bool FMcpEngineRolesTest::RunTest(const FString& Parameters)
         const TSharedPtr<IPlugin> Plugin = PluginName.IsEmpty() ? nullptr : IPluginManager::Get().FindPlugin(PluginName);
         if (!PluginName.IsEmpty() && !(Plugin.IsValid() && Plugin->IsEnabled()))
         {
+            if (Plugin.IsValid())
+            {
+                Disabled.AddUnique(PluginName);
+            }
             continue;
         }
         const TSharedPtr<FJsonObject>* Columns = nullptr;
@@ -75,7 +81,14 @@ bool FMcpEngineRolesTest::RunTest(const FString& Parameters)
         }
     }
     AddInfo(FString::Printf(TEXT("%d roles checked on %s"), Checked, *Engine));
-    TestTrue(TEXT("at least one role is checked"), Checked > 0);
+    if (Checked == 0)
+    {
+        // Nothing was compared: the check proves nothing on this project until a role plugin is enabled.
+        AddError(Disabled.Num() > 0
+                     ? FString::Printf(TEXT("no role was checked: enable %s in the project to check their roles on %s"),
+                                       *FString::Join(Disabled, TEXT(", ")), *Engine)
+                     : FString::Printf(TEXT("no role was checked: this engine ships none of the role plugins (%s)"), *Engine));
+    }
 
     // Words and type names, the matching rules shared with the header check.
     TestTrue(TEXT("a bool's b prefix is not a word"),

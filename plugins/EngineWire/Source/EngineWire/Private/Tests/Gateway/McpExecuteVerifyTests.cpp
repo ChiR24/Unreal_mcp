@@ -39,7 +39,16 @@ bool FMcpExecuteVerifyTest::RunTest(const FString& Parameters)
     Is(TEXT("an object path with its name"), TEXT("\"/Game/A/SM_Crate\""), TEXT("\"/Game/A/SM_Crate.SM_Crate\""), EMatch::Same);
     Is(TEXT("a wrapped object path"), TEXT("\"/Game/A/SM_Crate\""), TEXT("\"StaticMesh'/Game/A/SM_Crate.SM_Crate'\""), EMatch::Same);
     Is(TEXT("another asset"), TEXT("\"/Game/A/SM_Crate\""), TEXT("\"/Game/A/SM_Barrel.SM_Barrel\""), EMatch::Differs);
+    Is(TEXT("object references inside struct text"), TEXT("\"(Array=((Weight=1.000000,Object=\\\"/Game/M/MI_A.MI_A\\\")))\""),
+       TEXT("\"(Array=((Weight=1.000000,Object=\\\"/Script/Engine.MaterialInstanceConstant'/Game/M/MI_A.MI_A'\\\")))\""), EMatch::Same);
+    Is(TEXT("another object inside struct text"), TEXT("\"(Array=((Weight=1.000000,Object=\\\"/Game/M/MI_A.MI_A\\\")))\""),
+       TEXT("\"(Array=((Weight=1.000000,Object=\\\"/Script/Engine.MaterialInstanceConstant'/Game/M/MI_B.MI_B'\\\")))\""), EMatch::Differs);
     Is(TEXT("a string against a number cannot be judged"), TEXT("\"1\""), TEXT("1"), EMatch::Unknown);
+    Is(TEXT("text changed only in case differs"), TEXT("\"Hello there\""), TEXT("\"hello there\""), EMatch::Differs);
+    Is(TEXT("text read back as sent"), TEXT("\"Hello there\""), TEXT("\"Hello there\""), EMatch::Same);
+    Is(TEXT("an object path in another case is the same object"), TEXT("\"/game/a/sm_crate\""), TEXT("\"/Game/A/SM_Crate.SM_Crate\""), EMatch::Same);
+    Is(TEXT("a scoped enum value in another case"), TEXT("\"EComponentMobility::movable\""), TEXT("\"Movable\""), EMatch::Same);
+    Is(TEXT("a bare identifier only in another case cannot be judged"), TEXT("\"movable\""), TEXT("\"Movable\""), EMatch::Unknown);
 
     const TSharedPtr<FJsonObject> Behavior = Json(TEXT("{\"readBack\":{\"compare\":{\"value\":\"$params.value\"}}}"))->AsObject();
     const TSharedPtr<FJsonObject> Params = Json(TEXT("{\"propertyName\":\"Intensity\",\"value\":5000}"))->AsObject();
@@ -58,6 +67,12 @@ bool FMcpExecuteVerifyTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("verify false skips it"), Receipt->HasField(TEXT("receipt")));
     McpExecuteVerify::Stamp(Behavior, nullptr, Params, Json(TEXT("{\"applied\":2}"))->AsObject(), Receipt);
     TestFalse(TEXT("a reply without the field says nothing"), Receipt->HasField(TEXT("receipt")));
+
+    // A compare entry that does not name "$params.<input>" is not read past its first characters as one.
+    Receipt = MakeShared<FJsonObject>();
+    McpExecuteVerify::Stamp(Json(TEXT("{\"readBack\":{\"compare\":{\"value\":\"$other..value\"}}}"))->AsObject(), nullptr,
+        Json(TEXT("{\"value\":5000}"))->AsObject(), Json(TEXT("{\"value\":1000}"))->AsObject(), Receipt);
+    TestFalse(TEXT("a compare entry without the $params. prefix compares nothing"), Receipt->HasField(TEXT("receipt")));
 
     // set_property's real reply: the value read back is undeclared output, so the projection put it under details.
     McpExecuteVerify::Stamp(Behavior, nullptr, Params, Json(TEXT("{\"saved\":true,\"details\":{\"value\":5000}}"))->AsObject(), Receipt);

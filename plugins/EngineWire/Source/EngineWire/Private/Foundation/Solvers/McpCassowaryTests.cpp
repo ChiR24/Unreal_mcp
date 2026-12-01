@@ -7,9 +7,7 @@
 
 namespace
 {
-using McpCassowary::ERelation;
-
-McpCassowary::FConstraint CassowaryTest(TArray<TPair<int32, double>> Terms, double Constant, ERelation Relation, double Strength)
+McpCassowary::FConstraint CassowaryTest(TArray<TPair<int32, double>> Terms, double Constant, McpCassowary::ERelation Relation, double Strength)
 {
     McpCassowary::FConstraint C;
     C.Terms = MoveTemp(Terms);
@@ -28,6 +26,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpCassowaryTest, "EngineWire.Foundation.Solve
 // a row of two boxes, the first 300 wide at the left, the second 20 after it up to 1000, makes the second 680 wide.
 bool FMcpCassowaryTest::RunTest(const FString& Parameters)
 {
+    using McpCassowary::ERelation;
     (void)Parameters;
     using namespace McpCassowary;
     {

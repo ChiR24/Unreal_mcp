@@ -10,7 +10,7 @@
 #include "Core/Requests/McpUndoLedger.h"
 #include "Core/Security/McpPrequeueGate.h"
 #include "Core/Subsystem/EngineWireSubsystemResponseEnrichment.h"
-#include "Domains/ControlActor/Placement/McpChangeWatch.h"
+#include "Domains/ControlActor/Placement/Audit/McpChangeWatch.h"
 #include "Domains/Debug/Contracts/McpContracts.h"
 #include "Core/Journal/McpValidateDelta.h"
 #include "Foundation/Diagnostics/McpDiagnosticsSnapshot.h"

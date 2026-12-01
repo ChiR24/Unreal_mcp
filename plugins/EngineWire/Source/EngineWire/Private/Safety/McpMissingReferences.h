@@ -14,4 +14,4 @@ enum class EMcpMissingReferenceCheck : uint8
     Save,    // that, and a reference into a package with no file on disk (made this session and never saved)
 };
 
-void McpWarnMissingReferences(UObject* Asset, EMcpMissingReferenceCheck Check);
+ENGINEWIRE_API void McpWarnMissingReferences(UObject* Asset, EMcpMissingReferenceCheck Check);

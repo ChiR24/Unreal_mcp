@@ -2,6 +2,8 @@
 #include "MCP/Execute/McpNativeGatewayAuthorization.h"
 #include "Core/Module/McpOwnPlugin.h"
 #include "MCP/Extensions/McpExtensions.h"
+#include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
+#include "MCP/Gateway/Search/Dense/McpDenseSearch.h"
 
 DEFINE_LOG_CATEGORY(LogMcpNativeTransport);
 
@@ -105,6 +107,9 @@ bool FMcpNativeTransport::Start(int32 Port, const FString& PluginDir, bool bLoad
 		ToolManager.Initialize(Registry, bLoadAllTools);
 	}
 
+	// Tasks are kept on disk, so one this editor run did not finish answers as lost, never unknown, after a restart.
+	TaskResults.SetDirectory(FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("MCP"), TEXT("Tasks")));
+
 	// Create stop event and launch accept thread
 	StopEvent = FPlatformProcess::GetSynchEventFromPool(true);
 	BindCompleteEvent = FPlatformProcess::GetSynchEventFromPool(false);
@@ -149,6 +154,8 @@ bool FMcpNativeTransport::Start(int32 Port, const FString& PluginDir, bool bLoad
 	LastGameThreadHeartbeat.store(FPlatformTime::Seconds());
 	UE_LOG(LogMcpNativeTransport, Log,
 		TEXT("Native MCP server started on http://%s:%d/mcp"), *ListenHost, Port);
+	// Search's encoder starts encoding the catalog now, in the background, so the first search is not the one to wait.
+	McpDenseSearch::Warm(FMcpCapabilityStore::Get());
 	return true;
 }
 
@@ -265,6 +272,7 @@ void FMcpNativeTransport::Shutdown()
 		}
 		SSEConnections.Empty();
 		}
+	SweepTaskWaiters(true); // each held tasks/result hears the editor is going; the task itself stays on disk
 	// Drop any cancellation markers; the connections they referenced are gone,
 	// so leaving them would only be harmless-but-stale state across a restart.
 	{

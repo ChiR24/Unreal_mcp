@@ -9,7 +9,7 @@ const pluginSourceRoot = resolve(
 );
 const pythonHandlerPath = resolve(
   pluginSourceRoot,
-  'Private/Domains/SystemControl/McpSystemPython.cpp',
+  'Private/Domains/SystemControl/Python/McpSystemPython.cpp',
 );
 const messagesPath = resolve(
   pluginSourceRoot,

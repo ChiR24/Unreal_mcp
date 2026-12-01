@@ -5,6 +5,7 @@
 #include "MCP/Execute/Request/McpExecuteAggregate.h"
 #include "MCP/Execute/Request/McpExecuteBudget.h"
 #include "MCP/Execute/Request/McpExecuteSelect.h"
+#include "MCP/Execute/Request/McpExecuteSelectPage.h"
 #include "MCP/Execute/Request/McpExecuteVerify.h"
 #include "MCP/Execute/McpNativeGatewayValidation.h"
 #include "MCP/Execute/McpNativeReceiptRedaction.h"
@@ -137,13 +138,26 @@ TSharedPtr<FJsonObject> McpBuildGatewayExecuteReceipt(
 		ResultCharBudget = Budget;
 		Published = McpExecuteBudget::DropExtras(Published, OutputSchema, Budget, Cuts);
 	}
-	if (McpSerializedResultExceeds(Published, ResultCharBudget, &SerializedChars))
+	// A payload reporting a failure is never paged.
+	bool bPayloadOk = true;
+	if (Result.IsValid()) Result->TryGetBoolField(TEXT("success"), bPayloadOk);
+	// With no options.maxReplyChars, a result past McpReplyPageChars pages its largest list at that size; one that
+	// cannot page (no such list, an image) goes on to the safety limit below whole. Under options.select / omit the size
+	// is what the caller reads, so a page of a few fields per row holds as many rows as that many characters do.
+	const int32 PageChars = Budget == 0 ? McpExecuteSelect::PageCharsFor(Context.Shape, Published, McpReplyPageChars) : McpReplyPageChars;
+	if (Budget == 0 && ImageBase64.IsEmpty() && bPayloadOk && Context.PageOwner.IsValid() && McpSerializedResultExceeds(Published, PageChars))
 	{
-		// One top-level array that carries the size goes out a page at a time instead (McpNativeResultPages.cpp); a
-		// payload reporting a failure is never paged. Under options.maxReplyChars, when an item alone is too large to
-		// page, long strings are cut and the cut result is paged.
-		bool bPayloadOk = true;
-		Result->TryGetBoolField(TEXT("success"), bPayloadOk);
+		FMcpResultPage Paged;
+		if (McpFirstResultPage(Published, PageChars, *Context.PageOwner, Paged))
+		{
+			Published = Paged.Result;
+			PageBlock = Paged.Page;
+		}
+	}
+	if (!PageBlock.IsValid() && McpSerializedResultExceeds(Published, ResultCharBudget, &SerializedChars))
+	{
+		// One top-level array that carries the size goes out a page at a time instead (McpNativeResultPages.cpp). Under
+		// options.maxReplyChars, when an item alone is too large to page, long strings are cut and the cut result is paged.
 		const auto Page = [&]()
 		{
 			FMcpResultPage Paged;

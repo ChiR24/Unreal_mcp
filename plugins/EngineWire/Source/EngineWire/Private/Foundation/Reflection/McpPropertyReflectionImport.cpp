@@ -224,6 +224,21 @@ bool ApplyJsonValueToProperty(void* TargetContainer, FProperty* Property, const 
         ByteProp->SetPropertyValue_InContainer(TargetContainer, static_cast<uint8>(IntValue));
         return true;
     }
+    // The other integer widths (int8, int16, uint16, uint32, uint64), checked against the property's own range.
+    FNumericProperty* Numeric = CastField<FNumericProperty>(Property);
+    if (Numeric && Numeric->IsInteger() && !Numeric->IsEnum())
+    {
+        int64 Min = 0, Max = MAX_int64;
+        if (Property->IsA<FInt8Property>()) { Min = MIN_int8; Max = MAX_int8; }
+        else if (Property->IsA<FInt16Property>()) { Min = MIN_int16; Max = MAX_int16; }
+        else if (Property->IsA<FUInt16Property>()) { Max = MAX_uint16; }
+        else if (Property->IsA<FUInt32Property>()) { Max = MAX_uint32; }
+        if (!JsonNumberOrStringToInt64(ValueField, IntValue) || IntValue < Min || IntValue > Max)
+        { OutError = FString::Printf(TEXT("%s requires an integer from %lld to %lld"), *Property->GetClass()->GetName(), Min, Max); return false; }
+        Min < 0 ? Numeric->SetIntPropertyValue(Numeric->ContainerPtrToValuePtr<void>(TargetContainer), IntValue)
+                : Numeric->SetIntPropertyValue(Numeric->ContainerPtrToValuePtr<void>(TargetContainer), static_cast<uint64>(IntValue));
+        return true;
+    }
     if (FEnumProperty* EnumProp = CastField<FEnumProperty>(Property))
     {
         FNumericProperty* UnderlyingProperty = EnumProp->GetUnderlyingProperty();

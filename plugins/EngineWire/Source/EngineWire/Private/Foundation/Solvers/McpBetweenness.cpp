@@ -33,20 +33,18 @@ FResult Compute(int32 NumNodes, const TArray<FEdge>& Edges, const TArray<double>
         TArray<int32> Settled;
         Dist[Source] = 0.0;
         Sigma[Source] = 1.0;
-        for (;;)
+        // Dijkstra on a binary heap (Brandes 2001): entries left behind by a shorter distance are skipped when popped.
+        TArray<TPair<double, int32>> Heap;
+        const auto Nearer = [](const TPair<double, int32>& L, const TPair<double, int32>& R) { return L.Key != R.Key ? L.Key < R.Key : L.Value < R.Value; };
+        Heap.HeapPush({0.0, Source}, Nearer);
+        while (Heap.Num() > 0)
         {
-            int32 Node = INDEX_NONE;
-            for (int32 Candidate = 0; Candidate < NumNodes; ++Candidate)
+            TPair<double, int32> Top;
+            Heap.HeapPop(Top, Nearer);
+            const int32 Node = Top.Value;
+            if (Done[Node] || Top.Key > Dist[Node])
             {
-                if (!Done[Candidate] && Dist[Candidate] < TNumericLimits<double>::Max() &&
-                    (Node == INDEX_NONE || Dist[Candidate] < Dist[Node]))
-                {
-                    Node = Candidate;
-                }
-            }
-            if (Node == INDEX_NONE)
-            {
-                break;
+                continue;
             }
             Done[Node] = true;
             Settled.Add(Node);
@@ -59,6 +57,7 @@ FResult Compute(int32 NumNodes, const TArray<FEdge>& Edges, const TArray<double>
                     Dist[Next.Key] = Via;
                     Sigma[Next.Key] = Sigma[Node];
                     Before[Next.Key] = {{Node, Next.Value}};
+                    Heap.HeapPush({Via, Next.Key}, Nearer);
                 }
                 else if (FMath::Abs(Via - Dist[Next.Key]) <= Tolerance && !Done[Next.Key])
                 {

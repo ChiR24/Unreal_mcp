@@ -94,4 +94,28 @@ bool Faces(const FFootprint& From, const FFootprint& To, double Grace, double& O
     double Distance = 0.0;
     return OutOff <= Grace || RayHits(To, From.Center, Front, Distance);
 }
+bool Overlaps(const FFootprint& Box, const TArray<FVector2D>& Corners, double Grace)
+{
+    if (Corners.Num() < 3) return false;
+    const FVector2D X(FMath::Cos(Box.Yaw), FMath::Sin(Box.Yaw)), Y(-X.Y, X.X);
+    TArray<FVector2D> Axes{X, Y};
+    for (int32 I = 0; I < Corners.Num(); ++I)
+    {
+        const FVector2D Edge = Corners[(I + 1) % Corners.Num()] - Corners[I];
+        if (!Edge.IsNearlyZero()) Axes.Add(FVector2D(-Edge.Y, Edge.X).GetSafeNormal());
+    }
+    for (const FVector2D& Axis : Axes)
+    {
+        const double Mid = FVector2D::DotProduct(Box.Center, Axis);
+        const double Reach = Box.Half.X * FMath::Abs(FVector2D::DotProduct(X, Axis)) + Box.Half.Y * FMath::Abs(FVector2D::DotProduct(Y, Axis));
+        double Lo = TNumericLimits<double>::Max(), Hi = -TNumericLimits<double>::Max();
+        for (const FVector2D& Corner : Corners)
+        {
+            Lo = FMath::Min(Lo, FVector2D::DotProduct(Corner, Axis));
+            Hi = FMath::Max(Hi, FVector2D::DotProduct(Corner, Axis));
+        }
+        if (FMath::Min(Hi, Mid + Reach) - FMath::Max(Lo, Mid - Reach) <= Grace) return false;
+    }
+    return true;
+}
 } // namespace McpBoxSat

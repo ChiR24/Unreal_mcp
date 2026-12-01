@@ -19,6 +19,17 @@ describe('result paths on a reply that carries only its projection', () => {
     expect(selectCaptureValue(success.structuredContent, { fromField: 'result.details.worldName' })).toBe('/Game/Maps/Demo');
   });
 
+  it('captures a bare field the projection moved under data', () => {
+    expect(selectCaptureValue(success.structuredContent, { fromField: 'movedActors' })).toBe(2);
+    expect(selectCaptureValue(success.structuredContent, { fromField: 'worldName' })).toBe('/Game/Maps/Demo');
+    expect(selectCaptureValue(success.structuredContent, { fromField: 'message' })).toBe('Moved.');
+  });
+
+  it('reads an error the reply folded into its message', () => {
+    const refusal = { structuredContent: { success: false, message: 'No Math|Trig|Sin; it offers Sin(Radians).', errorCode: 'CODE_INVALID' } };
+    expect(resolveResponsePath(refusal, 'structuredContent.error')).toBe('No Math|Trig|Sin; it offers Sin(Radians).');
+  });
+
   it('keeps a failure on its own result', () => {
     const failure = { structuredContent: { success: false, result: { code: 'X' }, data: { code: 'Y' } } };
     expect(resolveResponsePath(failure, 'structuredContent.result.code')).toBe('X');

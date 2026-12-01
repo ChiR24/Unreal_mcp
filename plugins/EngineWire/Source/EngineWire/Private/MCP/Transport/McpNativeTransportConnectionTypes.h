@@ -52,8 +52,12 @@ struct FSSEConnection
 	// Highest progress reported so far, so heartbeats and late writers can
 	// never send a lower value than the client has already seen.
 	float LastProgressPercent = 0.0f;
+	// The last progress message, kept once the handler has returned and its work goes on (a cook, a lighting build):
+	// nothing is in flight then, so this is what a poll of the task says it is doing. Guarded by SSEConnectionsMutex.
+	FString LastProgressMessage;
 	FString ToolName;
 	FString SessionId;  // for touching ActiveSessions during long-running calls
+	FString Principal;  // the session's principal when the call came in: a call answered as a task may outlive the session
 	FCriticalSection WriteMutex;  // protects socket writes from GameThread
 	std::atomic<bool> bMarkedForRemoval{false};  // set by failed writes, checked by CleanupStaleRequests
 	// Set by HandleCancelledNotification UNDER SSEConnectionsMutex when the

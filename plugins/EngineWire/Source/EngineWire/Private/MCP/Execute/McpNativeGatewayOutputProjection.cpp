@@ -52,14 +52,18 @@ TSharedPtr<FJsonObject> McpProjectCanonicalOutput(
 				Details = *ExistingObject;
 			}
 		}
-		// The receipt carries the message, the expectations and the changed packages (in changes) at its top: folded here
+		// The receipt carries the message, the expectations, the Play test they became and the changed packages (in changes)
+		// at its top: folded here
 		// as well, a reply printed them twice.
+		// requestId, liveRevisions and type "automation_response" are the bridge frame's own fields. Any other type is the
+		// handler's (set_struct_member_type answers the member's new type in it) and is kept.
 		auto Fold = [&Properties, &Details](const TSharedPtr<FJsonObject>& Source)
 		{
 			for (const auto& Entry : Source->Values)
 			{
-				if (Entry.Key == TEXT("data") || Entry.Key == TEXT("requestId") || Entry.Key == TEXT("type") ||
-					Entry.Key == TEXT("liveRevisions") || Entry.Key == TEXT("message") || Entry.Key == TEXT("expectations") ||
+				const bool bFrameField = Entry.Key == TEXT("requestId") || Entry.Key == TEXT("liveRevisions") ||
+					(Entry.Key == TEXT("type") && Entry.Value.IsValid() && Entry.Value->Type == EJson::String && Entry.Value->AsString() == TEXT("automation_response"));
+				if (Entry.Key == TEXT("data") || bFrameField || Entry.Key == TEXT("message") || Entry.Key == TEXT("expectations") || Entry.Key == TEXT("playTest") ||
 					Entry.Key == TEXT("changedPackages") || (*Properties)->HasField(Entry.Key))
 				{
 					continue;

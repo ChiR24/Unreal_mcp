@@ -20,10 +20,12 @@ bool FMcpMissingReferencesTest::RunTest(const FString& Parameters)
 	UPackage* Package = CreatePackage(TEXT("/Game/McpMissingRefsTest"));
 	UGameMapsSettings* Holder = NewObject<UGameMapsSettings>(Package, TEXT("Holder"), RF_Transient);
 	Holder->EditorStartupMap = FSoftObjectPath(TEXT("/Game/McpNoSuchFolder/NoSuchMap.NoSuchMap"));
-	// 0: at least once (the holder's other settings come from the project's config and are not this test's). The
-	// patterns are regular expressions on every engine, so they carry no parentheses.
-	AddExpectedError(TEXT("McpNoSuchFolder/NoSuchMap.NoSuchMap, which is not an asset in this project"), EAutomationExpectedErrorFlags::Contains, 0);
-	AddExpectedError(TEXT("held by Holder.EditorStartupMap"), EAutomationExpectedErrorFlags::Contains, 0);
+	// 0: at least once (the holder's other settings come from the project's config and are not this test's). One
+	// pattern for the path and its holder: a log line counts toward the first expected message it matches only, so a
+	// second pattern on the same line never sees it. The patterns are regular expressions on every engine, so the
+	// parenthesis before "held by" is matched by a dot.
+	AddExpectedError(TEXT("McpNoSuchFolder/NoSuchMap.NoSuchMap, which is not an asset in this project .held by Holder.EditorStartupMap"),
+	                 EAutomationExpectedErrorFlags::Contains, 0);
 	McpWarnMissingReferences(Holder, EMcpMissingReferenceCheck::Compile);
 	// An engine asset that exists: nothing to say about it.
 	Holder->EditorStartupMap = FSoftObjectPath(TEXT("/Engine/BasicShapes/Cube.Cube"));

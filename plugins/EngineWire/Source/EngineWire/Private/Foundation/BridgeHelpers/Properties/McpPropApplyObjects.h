@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Misc/ScopeExit.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -36,13 +37,24 @@ static inline UStaticMeshComponent *McpStaticMeshOwner(const FProperty *Property
  */
 static inline USkeletalMeshComponent *McpSkeletalMeshOwner(const FProperty *Property, void *Container) {
   const UClass *Owner = Property ? Cast<UClass>(Property->GetOwnerUField()) : nullptr;
-  const FObjectProperty *Object = CastField<FObjectProperty>(Property);
+  const FObjectPropertyBase *Object = CastField<FObjectPropertyBase>(Property);
   return Owner && Object && Object->PropertyClass && Owner->IsChildOf(USkinnedMeshComponent::StaticClass()) &&
                  Object->PropertyClass->IsChildOf(USkeletalMesh::StaticClass())
              ? Cast<USkeletalMeshComponent>(static_cast<UObject *>(Container))
              : nullptr;
 }
 
+/**
+ * The skinned component whose LeaderPoseComponent (a weak reference) this property is, or null. The leader goes through
+ * SetLeaderPoseComponent, which registers the component as its leader's follower and sizes its bone buffers to the
+ * leader's: a raw write left the leader not driving it.
+ */
+static inline USkinnedMeshComponent *McpLeaderPoseOwner(const FProperty *Property, void *Container) {
+  const UClass *Owner = Property ? Cast<UClass>(Property->GetOwnerUField()) : nullptr;
+  return Owner && Owner->IsChildOf(USkinnedMeshComponent::StaticClass()) && Property->GetFName() == FName(TEXT("LeaderPoseComponent"))
+             ? static_cast<USkinnedMeshComponent *>(Container)
+             : nullptr;
+}
 
 static inline bool ApplyJsonObjectValueToProperty(void *TargetContainer, FProperty *Property,
                                                   const TSharedPtr<FJsonValue> &ValueField,
@@ -54,13 +66,24 @@ static inline bool ApplyJsonObjectValueToProperty(void *TargetContainer, FProper
        (ValueField->AsString().IsEmpty() ||
         ValueField->AsString().Equals(TEXT("None"), ESearchCase::IgnoreCase)));
 
-  // Object reference (a class reference is one too)
-  if (FObjectProperty *OP = CastField<FObjectProperty>(Property)) {
+  // Object reference (a class reference is one too), held strongly, weakly (a skinned mesh's LeaderPoseComponent) or
+  // lazily; a soft reference is the branch below.
+  FObjectPropertyBase *OP = CastField<FObjectPropertyBase>(Property);
+  if (OP && !Property->IsA<FSoftObjectProperty>()) {
     UStaticMeshComponent *MeshOwner = McpStaticMeshOwner(OP, TargetContainer);
     USkeletalMeshComponent *SkeletalOwner = McpSkeletalMeshOwner(OP, TargetContainer);
-    const auto Assign = [OP, TargetContainer, MeshOwner, SkeletalOwner, &OutError](UObject *Value) {
+    USkinnedMeshComponent *FollowerOwner = McpLeaderPoseOwner(OP, TargetContainer);
+    const auto Assign = [OP, TargetContainer, MeshOwner, SkeletalOwner, FollowerOwner, &OutError](UObject *Value) {
       if (SkeletalOwner) {
         SkeletalOwner->SetSkeletalMesh(Cast<USkeletalMesh>(Value), true);
+        return true;
+      }
+      if (FollowerOwner) {
+        if (Value == FollowerOwner) {
+          OutError = TEXT("A skinned mesh component cannot be its own leader");
+          return false;
+        }
+        MCP_SET_LEADER_POSE_COMPONENT(FollowerOwner, Cast<USkinnedMeshComponent>(Value));
         return true;
       }
       if (!MeshOwner) {
@@ -176,7 +199,7 @@ static inline bool ApplyJsonObjectValueToProperty(void *TargetContainer, FProper
 				// The string was not JSON. Fall back to UE's own textual import,
 				// which accepts the export-text form `get_property` emits. The
 				// engine-revision differences that previously kept this out are
-				// handled by the same ENGINE_MINOR_VERSION guard already used by
+				// handled in Core/Compatibility (MCP_PROPERTY_IMPORT_TEXT), as for
 				// McpPropertyReflectionUtilities and the widget/AI handlers.
 				if (ImportExportTextIntoValue(
 						SP->ContainerPtrToValuePtr<void>(TargetContainer), SP, Txt)) {

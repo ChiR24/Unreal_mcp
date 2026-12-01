@@ -1,0 +1,19 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Dom/JsonObject.h"
+
+// A call refused while an asset path it was given (any argument named ...Path, or asset) names no asset answered only
+// with the handler's own words, so a model that guessed a path, or a user's name for an asset, had to search the
+// content browser next. The refusal now names the path that is missing and the assets whose names come nearest.
+namespace McpAssetNotFoundGuidance
+{
+/** The long package names among Arguments' path values that name no package on disk or in memory. */
+TArray<FString> MissingPaths(const TSharedPtr<FJsonObject>& Arguments);
+/** Up to Max asset object paths whose asset names come nearest Wanted's last path segment (case, separators and the
+ *  usual prefixes such as WBP_ or SM_ ignored), nearest first; those holding it, or held by it, before edit distance. */
+TArray<FString> Nearest(const FString& Wanted, int32 Max = 5);
+/** On a Receipt refused as not found (an errorCode holding NOT_FOUND or LOAD_FAILED, or INVALID_ASSET), for each missing
+ *  path: a suggestion naming it and its nearest assets, under similarAssets. */
+void Add(const TSharedPtr<FJsonObject>& Receipt, const TSharedPtr<FJsonObject>& Arguments);
+} // namespace McpAssetNotFoundGuidance

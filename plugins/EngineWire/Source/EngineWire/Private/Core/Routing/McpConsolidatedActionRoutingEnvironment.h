@@ -14,7 +14,9 @@ inline const TArray<FString>& Lighting()
 		TEXT("setup_global_illumination"), TEXT("configure_shadows"),
 		TEXT("set_exposure"), TEXT("set_ambient_occlusion"),
 		TEXT("setup_volumetric_fog"), TEXT("build_lighting"),
-		TEXT("list_light_types")
+		TEXT("list_light_types"), TEXT("compile_lighting_mood"),
+		TEXT("audit_lighting_mood"), TEXT("compile_volumetric_lighting"),
+		TEXT("audit_volumetric_lighting")
 	};
 	return Actions;
 }

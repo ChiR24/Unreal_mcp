@@ -1,5 +1,9 @@
 #pragma once
 
+#include "CoreMinimal.h"
+#include "Dom/JsonObject.h"
+#include "Dom/JsonValue.h"
+
 // A vector-like JSON value: an object carrying the three Keys (FJsonObject field
 // lookup ignores case, so "X" matches "x"; a missing key keeps InOut's value) or
 // an array of at least three numbers. False, InOut untouched, for anything else.

@@ -16,10 +16,16 @@ const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const PLUGIN = 'plugins/EngineWire/Source/EngineWire/Private';
 const read = (relativePath: string): string => readFileSync(resolve(REPO_ROOT, relativePath), 'utf8');
 
-describe('the details fold leaves the message, the expectations and the changed packages to the receipt', () => {
-  it('skips liveRevisions, the message, the expectations, changedPackages and every declared field', () => {
+describe('the details fold leaves the message, the expectations, the Play test and the changed packages to the receipt', () => {
+  it('skips the message, the expectations, playTest, changedPackages and every declared field', () => {
     expect(read(`${PLUGIN}/MCP/Execute/McpNativeGatewayOutputProjection.cpp`).replace(/\s+/gu, ' '))
-      .toContain('Entry.Key == TEXT("liveRevisions") || Entry.Key == TEXT("message") || Entry.Key == TEXT("expectations") || Entry.Key == TEXT("changedPackages") || (*Properties)->HasField(Entry.Key)');
+      .toContain('Entry.Key == TEXT("message") || Entry.Key == TEXT("expectations") || Entry.Key == TEXT("playTest") || Entry.Key == TEXT("changedPackages") || (*Properties)->HasField(Entry.Key)');
+  });
+  it('skips the frame\'s requestId, liveRevisions and automation_response type, so a handler\'s own type field survives', () => {
+    const source = read(`${PLUGIN}/MCP/Execute/McpNativeGatewayOutputProjection.cpp`).replace(/\s+/gu, ' ');
+    expect(source).toContain('const bool bFrameField = Entry.Key == TEXT("requestId") || Entry.Key == TEXT("liveRevisions") ||');
+    expect(source).toContain('Entry.Value->AsString() == TEXT("automation_response")');
+    expect(source).not.toContain('Entry.Key == TEXT("type") ||');
   });
 });
 

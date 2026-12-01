@@ -9,7 +9,7 @@
 #include "UObject/Package.h"
 #include "UObject/UObjectHash.h"
 #include "Domains/NiagaraAuthoring/McpNiagaraContext.h"
-#include "Domains/NiagaraAuthoring/McpNiagaraEmitterName.h"
+#include "Domains/NiagaraAuthoring/Assets/McpNiagaraEmitterName.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FMcpNiagaraEmitterNameTest,

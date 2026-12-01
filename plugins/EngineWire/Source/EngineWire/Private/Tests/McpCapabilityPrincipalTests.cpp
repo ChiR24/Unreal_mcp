@@ -12,6 +12,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FMcpCapabilityPrincipalResolveTest::RunTest(const FString& Parameters)
 {
+	AddExpectedError(TEXT("Ignoring scoped capability token"), EAutomationExpectedErrorFlags::Contains, 0); // the refused admin token is logged
 	(void)Parameters;
 	UEngineWireSettings* Settings = NewObject<UEngineWireSettings>();
 	// This is a config=Game class, so a fresh instance inherits whatever the

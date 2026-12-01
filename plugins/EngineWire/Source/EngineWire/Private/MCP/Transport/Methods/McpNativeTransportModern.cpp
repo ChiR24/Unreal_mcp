@@ -86,15 +86,8 @@ void FMcpNativeTransport::HandleModernRequest(
 		HandleSubscriptionsListen(ClientSocket, HttpReq, Rpc, SessionId);
 		return;
 	}
-	if (Rpc.Method == TEXT("tasks/get") || Rpc.Method == TEXT("tasks/cancel") || Rpc.Method == TEXT("tasks/update"))
+	if (HandleTaskRequest(Rpc.Method, Rpc.Params, Rpc.Id, ClientSocket, SessionId, HttpReq.Origin, false))
 	{
-		FString CancelId;
-		Reply(200, HandleTaskMethod(Rpc.Method, Rpc.Params, Rpc.Id, SessionId, CancelId));
-		// Only after the answer: cancelling waits on the request queue's execution barrier.
-		if (!CancelId.IsEmpty() && Subsystem)
-		{
-			Subsystem->CancelAutomationRequest(CancelId);
-		}
 		return;
 	}
 	if (HandlePrimitiveMethod(Rpc.Method, Rpc.Params, Rpc.Id, ClientSocket, SessionId, HttpReq.Origin))
@@ -128,73 +121,4 @@ FString FMcpNativeTransport::EnsureModernSession(const FString& PresentedToken)
 	// with, so a profile narrowed in the settings kept its old scopes here.
 	SessionPrincipals.Add(SessionId, Principal);
 	return SessionId;
-}
-
-FString FMcpNativeTransport::HandleTaskMethod(const FString& Method, const TSharedPtr<FJsonObject>& Params,
-	const TSharedPtr<FJsonValue>& Id, const FString& SessionId, FString& OutCancelId)
-{
-	FString TaskId;
-	Params->TryGetStringField(TEXT("taskId"), TaskId);
-	FMcpTaskResults::FTask Task;
-	if (!TaskResults.Find(TaskId, GetSessionPrincipal(SessionId).Identity, Task))
-	{
-		return FMcpJsonRpc::BuildError(Id, FMcpJsonRpc::ErrorInvalidParams, FString::Printf(
-			TEXT("No task %s: only a call that answered with a task since the editor started is kept, the last %d of them."),
-			*TaskId, FMcpTaskResults::MaxKept));
-	}
-	if (Method == TEXT("tasks/update"))
-	{
-		return FMcpJsonRpc::BuildError(Id, FMcpJsonRpc::ErrorInvalidParams,
-			FString::Printf(TEXT("Task %s is not waiting for input."), *TaskId));
-	}
-	if (Method == TEXT("tasks/cancel"))
-	{
-		// Only a call still waiting in the queue can be stopped: one already running finishes the step it is in, and
-		// tasks/get then reports its real result rather than a cancel that did not happen.
-		// ponytail: a call that starts between this check and the cancel is cancelled after it ran, as with
-		// notifications/cancelled; close the gap in the queue if it ever matters.
-		if (!Task.Outcome.IsValid() && !Task.bCancelled && Subsystem && Subsystem->IsAutomationRequestWaiting(TaskId))
-		{
-			FScopeLock Lock(&SSEConnectionsMutex);
-			const TSharedPtr<FSSEConnection>* Found = SSEConnections.Find(TaskId);
-			if (Found && Found->IsValid())
-			{
-				(*Found)->bCancelled.store(true);
-				(*Found)->bMarkedForRemoval.store(true);
-				OutCancelId = TaskId;
-			}
-		}
-		if (!OutCancelId.IsEmpty())
-		{
-			TaskResults.NoteCancelled(TaskId);
-		}
-		TSharedPtr<FJsonObject> Ack = MakeShared<FJsonObject>();
-		Ack->SetStringField(TEXT("resultType"), TEXT("complete"));
-		return FMcpJsonRpc::BuildResponse(Id, Ack);
-	}
-
-	FString Status = TEXT("working");
-	FString Message;
-	if (Task.Outcome.IsValid())
-	{
-		Status = TEXT("completed");
-	}
-	else if (Task.bCancelled)
-	{
-		Status = TEXT("cancelled");
-	}
-	else
-	{
-		const FString Work = EngineWire::DescribeEditorWork(TaskId);
-		Message = Subsystem && Subsystem->IsAutomationRequestWaiting(TaskId)
-			? FString::Printf(TEXT("Queued: Unreal is %s"), Work.IsEmpty() ? TEXT("busy") : *Work)
-			: Work;
-	}
-	TSharedPtr<FJsonObject> Result = McpModern::TaskObject(
-		TaskId, Status, Message, Task.CreatedAt, Task.UpdatedAt, TEXT("complete"));
-	if (Task.Outcome.IsValid() && Task.ToolResult.IsValid())
-	{
-		Result->SetObjectField(TEXT("result"), Task.ToolResult);
-	}
-	return FMcpJsonRpc::BuildResponse(Id, Result);
 }

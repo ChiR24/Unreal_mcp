@@ -77,7 +77,7 @@ bool ReadOptionalObject(const TSharedPtr<FJsonObject>& Root, const TCHAR* Key, T
 
 // Strict allowlist loader: only the schema fields are read back; unknown on-disk
 // fields are structurally ignored, and a wrong type fails the whole snapshot.
-bool ReadStateFromJson(const TSharedPtr<FJsonObject>& Root, FMcpDiagnosticsSnapshotState& Out)
+bool ReadStateFromJson(const TSharedPtr<FJsonObject>& Root, McpDiagnosticsSchema::FMcpDiagnosticsSnapshotState& Out)
 {
 	double Version = 0.0;
 	if (!Root.IsValid() || !GetNumber(Root, TEXT("schemaVersion"), Version)
@@ -178,10 +178,10 @@ bool ReadStateFromJson(const TSharedPtr<FJsonObject>& Root, FMcpDiagnosticsSnaps
 }
 } // namespace
 
-bool FMcpDiagnosticsSnapshot::LoadAndValidateFile(const FString& FileName, FString& OutContent, FMcpDiagnosticsSnapshotState& OutState) const
+bool FMcpDiagnosticsSnapshot::LoadAndValidateFile(const FString& FileName, FString& OutContent, McpDiagnosticsSchema::FMcpDiagnosticsSnapshotState& OutState) const
 {
 	OutContent.Reset();
-	OutState = FMcpDiagnosticsSnapshotState();
+	OutState = McpDiagnosticsSchema::FMcpDiagnosticsSnapshotState();
 	const FString Root = DiagnosticsRoot();
 	if (Root.IsEmpty())
 	{
@@ -223,7 +223,7 @@ void FMcpDiagnosticsSnapshot::WarnOnce(const FString& FileName, const TCHAR* Rea
 
 void FMcpDiagnosticsSnapshot::InitializeFreshCurrent()
 {
-	State = FMcpDiagnosticsSnapshotState();
+	State = McpDiagnosticsSchema::FMcpDiagnosticsSnapshotState();
 	EnsureInstanceAttributionLocked();
 	WriteFileAtomic(McpDiagnosticsSnapshotFileNames::CurrentFileName(), McpDiagnosticsSnapshotFileNames::CurrentTempName(), McpDiagnosticsSchema::SerializeState(State));
 }

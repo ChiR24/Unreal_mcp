@@ -18,8 +18,6 @@
 #include "UObject/UnrealType.h"
 #include <atomic>
 
-using McpEngineRoles::FRoleHit;
-
 namespace
 {
 struct FRoleState
@@ -27,7 +25,7 @@ struct FRoleState
     TMap<FName, TSharedPtr<FJsonObject>> Rows;
     TMap<FName, FString> DomainOf;
     TMap<FName, FString> PluginOf;
-    TMap<FName, FRoleHit> Hits;
+    TMap<FName, McpEngineRoles::FRoleHit> Hits;
     TSet<FName> InProgress;
     bool bLoaded = false;
 };
@@ -94,7 +92,7 @@ void LoadTables()
     });
 }
 
-FString FoundName(const FRoleHit& Hit)
+FString FoundName(const McpEngineRoles::FRoleHit& Hit)
 {
     return Hit.Type ? Hit.Type->GetPathName() : Hit.Property ? Hit.Property->GetName() : Hit.Function ? Hit.Function->GetName() : FString();
 }

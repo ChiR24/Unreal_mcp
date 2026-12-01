@@ -1,14 +1,16 @@
 // tests/eval/plain-probe.test.ts
 // Holds search to a floor on the plain-phrasing probe: how many of its requests rank an
-// accepted capability first. The floor is a measured count; raise it when a change gains
-// cases, never lower it to make a change pass.
+// accepted capability first. The search reranker is fitted to this probe and the wording probe
+// together (wording-probe.test.ts), so a refit may trade a few of these cases for requests in a
+// user's own words. The floor is a measured count; raise it when a change gains cases, never
+// lower it to make a change pass.
 
 import { describe, expect, it } from 'vitest';
 import { finalRegistryRecords } from './fixtures.js';
-import { nativeSearchRanker } from './native-ranker.js';
+import { nativeSearchRanker } from './native-rerank.js';
 import { PLAIN_PROBE } from './plain-probe.data.js';
 
-const FLOORS = { native: 1157 } as const;
+const FLOORS = { native: 1173 } as const;
 
 const firstHits = (): number =>
   PLAIN_PROBE.filter((entry) => entry.accepted.includes(String(nativeSearchRanker(entry.query, 1)[0]))).length;

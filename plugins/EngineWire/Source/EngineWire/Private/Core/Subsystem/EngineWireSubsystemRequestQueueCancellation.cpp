@@ -128,6 +128,29 @@ bool UEngineWireSubsystem::CancelAutomationRequests(
         !CancellationCallbacks.IsEmpty();
 }
 
+bool UEngineWireSubsystem::TryCancelWaitingAutomationRequest(
+    const FString& RequestId)
+{
+    FScopeLock Lock(&PendingAutomationRequestsMutex);
+    if (PendingAutomationRequests.RemoveAll(
+            [&RequestId](const FPendingAutomationRequest& Request)
+            {
+                return Request.RequestId == RequestId;
+            }) > 0)
+    {
+        return true;
+    }
+    // Taken into a batch but not started: the drain checks this marker under
+    // the same lock before it marks the request active, so it skips it.
+    if (InFlightAutomationRequestIds.Contains(RequestId) &&
+        !ActiveAutomationRequestIds.Contains(RequestId))
+    {
+        CanceledAutomationRequestIds.Add(RequestId);
+        return true;
+    }
+    return false;
+}
+
 bool UEngineWireSubsystem::CancelAllAutomationRequests()
 {
     TArray<FString> RequestIds;

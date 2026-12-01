@@ -74,6 +74,8 @@ public:
 
 	// Request tracking helpers
 	int32 GetActiveSocketCount() const;
+	// The ports the bridge's server sockets are listening on now (a port another server holds is not among them).
+	TArray<int32> GetListeningPorts() const;
 	void RegisterRequestSocket(const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket);
 
 	/**

@@ -94,6 +94,8 @@ TSharedPtr<FJsonObject> ReceiptOutcome(const TSharedPtr<FJsonObject>& Receipt, c
 		if (List && List->Num() > 0) Out->SetArrayField(Field, *List);
 	}
 	if (const TSharedPtr<FJsonObject> Task = McpHandlerUtils::GetObjectFieldOrNull(Receipt, TEXT("task"))) Out->SetObjectField(TEXT("task"), Task);
+	// The Play test the call's expectations became, or why none was kept (McpContracts).
+	if (const TSharedPtr<FJsonObject> PlayTest = McpHandlerUtils::GetObjectFieldOrNull(Receipt, TEXT("playTest"))) Out->SetObjectField(TEXT("playTest"), PlayTest);
 	// Whether a write took (Request/McpExecuteVerify.h): the verdict, and what differed when it did not.
 	bool bVerified = false;
 	if (Receipt->TryGetBoolField(TEXT("verified"), bVerified)) Out->SetBoolField(TEXT("verified"), bVerified);

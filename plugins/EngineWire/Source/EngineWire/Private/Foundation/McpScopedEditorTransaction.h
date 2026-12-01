@@ -78,7 +78,7 @@ enum class EMcpTransactionState : uint8
  * objects whose state is about to change; check IsRecordingUndo() if the caller
  * needs to branch; call DescribeInto() on the result payload either way.
  */
-class FMcpScopedEditorTransaction
+class ENGINEWIRE_API FMcpScopedEditorTransaction
 {
 public:
 	FMcpScopedEditorTransaction(

@@ -27,8 +27,9 @@ bool FMcpNativeTransport::SendHttpResponse(FSocket* Socket, int32 StatusCode,
 
 	// Every JSON answer to a 2026-07-28 request carries the result fields that revision requires.
 	const McpModern::FCall& Modern = McpModern::Current();
-	const FString Sent = Modern.bActive && ContentType == TEXT("application/json")
-		? McpModern::StampResponseBody(Body, Modern.Method) : Body;
+	const bool bJson = ContentType == TEXT("application/json");
+	const FString Sent = Modern.bActive && bJson ? McpModern::StampResponseBody(Body, Modern.Method)
+		: Modern.bCreateTask && bJson ? AnswerAsTask(Body) : Body;
 	FTCHARToUTF8 BodyUtf8(*Sent);
 	const int32 BodyLength = BodyUtf8.Length();
 
