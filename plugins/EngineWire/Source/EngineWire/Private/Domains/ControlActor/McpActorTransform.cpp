@@ -1,5 +1,6 @@
 #include "Domains/ControlActor/McpActorSupport.h"
 #include "Domains/ControlActor/Placement/McpPlacementWalk.h"
+#include "Domains/ControlActor/Placement/Room/McpWalkFix.h"
 #include "Domains/ControlActor/Placement/McpTransformItems.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "Foundation/BridgeHelpers/Actors/McpActorMove.h"
@@ -18,6 +19,18 @@ bool UEngineWireSubsystem::HandleControlActorSetTransform(
       SendStandardErrorResponse(this, Socket, RequestId, TEXT("INVALID_ARGUMENT"),
                                 TEXT("set_transform moves at most 500 actors per call"), nullptr);
       return true;
+    }
+    // access: each a way of use, checked before anything moves.
+    const TSharedPtr<FJsonObject> *Ways = nullptr;
+    if (Payload->TryGetObjectField(TEXT("access"), Ways)) {
+      for (const auto &Each : (*Ways)->Values) {
+        const FString Way = Each.Value.IsValid() && Each.Value->Type == EJson::String ? Each.Value->AsString() : FString();
+        if (Way != TEXT("front") && Way != TEXT("side") && Way != TEXT("shape")) {
+          SendStandardErrorResponse(this, Socket, RequestId, TEXT("INVALID_ARGUMENT"),
+                                    FString::Printf(TEXT("access of '%s' is '%s': front, side or shape"), *FString(*Each.Key), *Way), nullptr);
+          return true;
+        }
+      }
     }
     TArray<TSharedPtr<FJsonValue>> Results;
     TArray<FString> Failures;
@@ -88,9 +101,26 @@ bool UEngineWireSubsystem::HandleControlActorSetTransform(
     FString Walk;
     bool bWalk = true;
     Payload->TryGetBoolField(TEXT("walkCheck"), bWalk);
+    // access: how pieces are used (front, side, or shape to clear it), declared on them for this and later walk checks.
+    TArray<AActor *> Moved;
+    Rows.GetKeys(Moved);
+    const TSharedPtr<FJsonObject> *Access = nullptr;
+    if (Payload->TryGetObjectField(TEXT("access"), Access)) {
+      FMcpScopedEditorTransaction Declaring(FText::FromString(TEXT("Declare Access")), EMcpMutationDurability::EditorStateOnly, TArray<UObject *>(Moved));
+      TArray<TSharedPtr<FJsonValue>> Unmoved;
+      for (const auto &Each : (*Access)->Values) {
+        const FString Name(*Each.Key);
+        const FString Way = Each.Value.IsValid() ? Each.Value->AsString() : FString();
+        AActor **Piece = Moved.FindByPredicate([&](const AActor *A) { return A->GetActorLabel() == Name || A->GetName() == Name; });
+        if (!Piece) {
+          Unmoved.Add(MakeShared<FJsonValueString>(Name));
+          continue;
+        }
+        McpPlacement::DeclareAccess(**Piece, Way == TEXT("side") ? McpPlacement::EAccess::Side : Way == TEXT("front") ? McpPlacement::EAccess::Front : McpPlacement::EAccess::Shape);
+      }
+      if (Unmoved.Num() > 0) Data->SetArrayField(TEXT("accessNotMoved"), Unmoved);
+    }
     if (bWalk && Failures.Num() == 0) {
-      TArray<AActor *> Moved;
-      Rows.GetKeys(Moved);
       Walk = McpPlacement::WalkCheck(Moved, Data);
     }
     if (Failures.Num() > 0) {

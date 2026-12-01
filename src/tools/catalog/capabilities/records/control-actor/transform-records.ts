@@ -20,6 +20,10 @@ const OFFSET = {
 const TRANSFORM_INPUT = {
   actorName: P.pieActorName,
   walkCheck: { type: 'boolean', description: 'With actors or actorNames: check that a person can still walk up to each moved solid (default true).' },
+  access: {
+    type: 'object', additionalProperties: { type: 'string', enum: ['front', 'side', 'shape'] },
+    description: 'With actors or actorNames: how moved pieces are used, by label: front (walked up to at its front, +X), side (at a side beside it, as a stool at a bar table or a chair at a desk), or shape (clears it). Declared on the actor, so this and later walk checks judge it so; compile_interior declares each piece it lays. A piece with none is judged by its shape.',
+  },
   location: P.location,
   offset: OFFSET,
   rotation: P.rotation,
@@ -87,9 +91,13 @@ const TRANSFORM_OUTPUT_PROPS = {
     type: 'array', items: { type: 'string' },
     description: 'actors or actorNames: the actors that took their transform, each by name and once; the receipt lists them as changes, with an actor handle each.',
   },
+  accessNotMoved: {
+    type: 'array', items: { type: 'string' },
+    description: 'Labels in access that name no actor this call moved; nothing was declared on them.',
+  },
   walk: {
     type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true,
-    description: 'actors or actorNames moving two or more solids: whether a person walking in from 6 m round them can still walk up to the middle of the front (+X) of each floor piece moved or standing among them (a piece pulled up to a larger one no taller than 110 cm, its front within 30 cm, as a chair at a table, at a side), on a nav mesh built apart from the level for its own agent: {checked, reached, cutOff (labels), agentRadius, buildMs, judged, from, why, cutOffWhy (label: why), fix, fixCall (the build_environment.compile_interior call, to run as it is, that lays those pieces again in the room under them with every one walked to and what the layout holds kept: place wall for a piece at a wall, access side and facing and near for a piece pulled up to another (a chair at a table), facing for a piece whose front looks at another, near for pieces 30 cm or less apart, on for one standing on another; its doors read from the gaps in the walls)}.',
+    description: 'actors or actorNames moving two or more solids: whether a person walking in from 6 m round them can still walk up to the middle of the front (+X) of each floor piece moved or standing among them (a piece whose access is declared side, or, declaring none, one pulled up to a larger one no taller than 110 cm, its front within 30 cm, as a chair at a table, at a side), on a nav mesh built apart from the level for its own agent: {checked, reached, declared (pieces judged by their declared access, not their shape), cutOff (labels), agentRadius, buildMs, judged, from, why, cutOffWhy (label: why), fix, fixCall (the build_environment.compile_interior call, to run as it is, that lays those pieces again in the room under them with every one walked to and what the layout holds kept: place wall for a piece at a wall, access side and facing and near for a piece pulled up to another (a chair at a table), facing for a piece whose front looks at another, near for pieces 30 cm or less apart, on for one standing on another; its doors read from the gaps in the walls)}.',
   },
 } as const;
 

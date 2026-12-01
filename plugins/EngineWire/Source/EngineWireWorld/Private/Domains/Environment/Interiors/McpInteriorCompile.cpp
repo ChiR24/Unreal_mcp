@@ -10,6 +10,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Domains/ControlActor/Placement/McpPlacementMount.h"
 #include "Domains/ControlActor/Relations/McpArrange.h"
+#include "Domains/ControlActor/Placement/Room/McpWalkFix.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
@@ -247,6 +248,9 @@ bool HandleCompileInterior(UEngineWireSubsystem& Bridge, const FString& RequestI
                 Actor->MarkPackageDirty();
                 Placed.Add(Actor);
                 if (One.Floor != INDEX_NONE && Spec.Items[One.Floor].bFront) Front.Add(Actor);
+                // How it is used, declared on it so a later move's walk check judges it as laid (McpWalkFix.h).
+                McpPlacement::DeclareAccess(*Actor, One.Floor == INDEX_NONE ? McpPlacement::EAccess::Shape
+                                                    : Spec.Items[One.Floor].bFront ? McpPlacement::EAccess::Front : McpPlacement::EAccess::Side);
             }
             const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
             Row->SetStringField(TEXT("name"), One.Name);

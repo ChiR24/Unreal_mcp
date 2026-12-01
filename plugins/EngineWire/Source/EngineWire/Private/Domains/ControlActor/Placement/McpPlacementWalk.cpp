@@ -132,16 +132,18 @@ FString WalkCheck(const TArray<AActor *> &Moved, const TSharedPtr<FJsonObject> &
     Gaps.Add(AheadGap);
     if (Blocker.Num() < Asked.Num()) Blocker.Add(FString());
   }
-  // Pulled up (IsPulledUp: a chair at a table's side or end): walked to at a side. The piece it is pulled up to, when
-  // its own front meets the chair (a chair at a desk), is walked to through it. compile_interior takes access: side.
+  // Walked to at a side (AtSide: declared so, or a chair pulled up by shape to a table's side or end). The piece it is
+  // pulled up to, when its own front meets the chair (a chair at a desk), is walked to through it. compile_interior
+  // takes access: side.
   TArray<int32> Through, Pulled;
   Through.Init(INDEX_NONE, Asked.Num());
   Pulled.Init(0, Asked.Num());
   for (int32 I = 0; I < Asked.Num(); ++I) {
     const int32 J = Asked.IndexOfByKey(Facing[I]);
-    if (J == INDEX_NONE || J == I || !IsPulledUp(Gaps[I], Areas[I], Areas[J], Tops[J])) continue;
+    const bool bLooks = J != INDEX_NONE && J != I;
+    if (!AtSide(*Asked[I], bLooks, Gaps[I], Areas[I], bLooks ? Areas[J] : 0.0, bLooks ? Tops[J] : 0.0)) continue;
     Pulled[I] = 1;
-    if (Facing[J] == Asked[I]) Through[J] = I;
+    if (bLooks && Facing[J] == Asked[I]) Through[J] = I;
   }
   const auto Reached = [&](int32 I, const TSet<uint64> &Polys) {
     const int32 K = Through[I] != INDEX_NONE ? Through[I] : I;
@@ -176,7 +178,10 @@ FString WalkCheck(const TArray<AActor *> &Moved, const TSharedPtr<FJsonObject> &
       }
     }
   }
-  Walk->SetStringField(TEXT("judged"), TEXT("each floor piece moved or among the moved ones, at its front (+X side); one pulled up to a larger piece no taller than a table, its front within 30 cm (a chair at a table), at a side"));
+  Walk->SetStringField(TEXT("judged"), TEXT("each floor piece moved or among the moved ones as its access declares (front or side), else by shape: at its front (+X side), or, pulled up to a larger piece no taller than a table with its front within 30 cm (a chair at a table), at a side"));
+  int32 Declared = 0;
+  for (const AActor *A : Asked) Declared += DeclaredAccess(*A) != EAccess::Shape ? 1 : 0;
+  Walk->SetNumberField(TEXT("declared"), Declared);
   const int32 Checked = Asked.Num();
   Walk->SetNumberField(TEXT("checked"), Checked);
   Walk->SetNumberField(TEXT("reached"), Checked - Cut.Num());

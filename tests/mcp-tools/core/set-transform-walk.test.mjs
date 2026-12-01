@@ -7,7 +7,9 @@
 // them, taller than any piece, is not asked; the fixCall keeps the layout's wall place and relations, and
 // run as given it lays all three walked to with its door read from the walls; a shelf flush to a wall with its front
 // along it is reached as compile_interior judges it. Each piece is judged at its
-// front (+X). (tests/mcp-tools/core/set-transform-walk.test.mjs)
+// front (+X), unless its access is declared: a stool declared used at its side is walked to there at a tall shelf, the
+// declaration stays for the next move, a chair declared used at its front is cut off at the desk, and cleared it is
+// judged by shape again. (tests/mcp-tools/core/set-transform-walk.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
 
@@ -66,6 +68,7 @@ const testCases = [
   ] },
   { scenario: 'WALK: laid by it, nothing is cut off', toolName: 'control_actor', arguments: { action: 'set_transform', actorNames: [n('ShelfA'), n('ShelfB'), n('Plant')], offset: [0, 0, 0] }, expected: 'success', timeoutMs: 60000, assertions: [
     { path: 'structuredContent.result.walk.cutOff', length: 0, label: 'none cut off' },
+    { path: 'structuredContent.result.walk.declared', equals: 3, label: 'each piece carries the access it was laid with' },
   ] },
   { scenario: 'WALK: a shelf flush to a wall, its front along it, is walked to as compile_interior judges it', toolName: 'control_actor', arguments: { action: 'set_transform', actors: [at('ShelfA', 20, 187.5, 90), at('ShelfB', 400, 200, 180), at('Plant', 300, 300, 270)] }, expected: 'success', timeoutMs: 60000, assertions: [
     { path: 'structuredContent.result.walk.cutOff', length: 0, label: 'none cut off' },
@@ -90,6 +93,27 @@ const testCases = [
     { path: 'structuredContent.result.walk.checked', equals: 2, label: 'desk and chair walked to, the wall end not asked' },
     { path: 'structuredContent.result.walk.cutOff', length: 0, label: 'neither cut off' },
   ] },
+  // Declared access: how a piece is used wins over its shape, on this move and the next (the desk kept clear of the wall end).
+  { scenario: 'WALK: a stool declared used at its side, at the tall shelf as at a bar table, is walked to at its side', toolName: 'control_actor', arguments: { action: 'set_transform', access: { [n('Chair')]: 'side' }, actors: [at('Desk', 150, 300), at('ShelfB', 450, 200, 180), at('Chair', 405, 200, 0)] }, expected: 'success', timeoutMs: 60000, assertions: [
+    { path: 'structuredContent.result.walk.declared', equals: 2, label: 'the stool and the shelf compile_interior laid judged as declared' },
+    { path: 'structuredContent.result.walk.cutOff', length: 0, label: 'none cut off' },
+    { path: 'structuredContent.result.accessNotMoved', exists: false, label: 'declared on a moved piece' },
+  ] },
+  { scenario: 'WALK: the declaration stays on it for the next move', toolName: 'control_actor', arguments: { action: 'set_transform', actors: [at('Desk', 150, 300), at('ShelfB', 450, 200, 180), at('Chair', 405, 200, 0)] }, expected: 'success', timeoutMs: 60000, assertions: [
+    { path: 'structuredContent.result.walk.declared', equals: 2, label: 'still declared' },
+    { path: 'structuredContent.result.walk.cutOff', length: 0, label: 'none cut off' },
+  ] },
+  { scenario: 'WALK: a chair declared used at its front, set front to front with the desk, is cut off', toolName: 'control_actor', arguments: { action: 'set_transform', access: { [n('Chair')]: 'front', [n('Plant')]: 'side' }, actors: [at('Desk', 200, 200), at('Chair', 265, 200, 180)] }, expected: 'success', timeoutMs: 60000, assertions: [
+    { path: 'structuredContent.result.walk.cutOff', includes: n('Chair'), label: 'the chair cut off' },
+    { path: `structuredContent.result.walk.cutOffWhy.${n('Chair')}`, equals: `${n('Desk')} stands at its front`, label: 'the desk at its front' },
+    { path: 'structuredContent.result.accessNotMoved', includes: n('Plant'), label: 'a piece not moved named, not declared' },
+    { path: 'structuredContent.result.walk.fixCall.items.1.access', exists: false, label: 'the fix keeps it walked to at its front' },
+  ] },
+  { scenario: 'WALK: cleared, it is judged by shape again: pulled up to the desk, at its side', toolName: 'control_actor', arguments: { action: 'set_transform', access: { [n('Chair')]: 'shape' }, actors: [at('Desk', 200, 200), at('Chair', 265, 200, 180)] }, expected: 'success', timeoutMs: 60000, assertions: [
+    { path: 'structuredContent.result.walk.declared', equals: 0, label: 'nothing declared' },
+    { path: 'structuredContent.result.walk.cutOff', length: 0, label: 'neither cut off' },
+  ] },
+  { scenario: 'ERROR: an access that is no way of use', toolName: 'control_actor', arguments: { action: 'set_transform', access: { [n('Chair')]: 'top' }, actors: [at('Chair', 265, 200, 180)] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'Cleanup: the room', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: TAG }, expected: 'success' },
 ];
 

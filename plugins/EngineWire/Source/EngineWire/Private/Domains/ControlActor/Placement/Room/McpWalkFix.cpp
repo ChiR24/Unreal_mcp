@@ -78,11 +78,14 @@ TSharedPtr<FJsonObject> WalkFixCall(const TArray<const AActor *> &Pieces, const 
     Looks.Add(World->LineTraceSingleByChannel(Hit, One.Center, To, ECC_Visibility, Query) ? Ones.IndexOfByPredicate([&](const FOne &Other) { return Other.Actor == Hit.GetActor(); }) : INDEX_NONE);
     Off.Add(Hit.Distance - One.HalfDepth);
   }
-  // Pulled up (IsPulledUp): walked to at a side, as the walk check judges it. The piece it is pulled up to is not
+  // Walked to at a side (AtSide: declared, or pulled up by shape), as the walk check judges it. The piece it is pulled up to is not
   // asked to face it back, since its own front is then walked to beside it.
   const auto Close = [&](int32 I) { return Looks[I] != INDEX_NONE && Off[I] <= PulledUpGap; };
   TArray<bool> Side;
-  for (int32 I = 0; I < Ones.Num(); ++I) Side.Add(Looks[I] != INDEX_NONE && IsPulledUp(Off[I], Ones[I].Area, Ones[Looks[I]].Area, Ones[Looks[I]].Top));
+  for (int32 I = 0; I < Ones.Num(); ++I) {
+    const int32 J = Looks[I];
+    Side.Add(AtSide(*Ones[I].Actor, J != INDEX_NONE, Off[I], Ones[I].Area, J != INDEX_NONE ? Ones[J].Area : 0.0, J != INDEX_NONE ? Ones[J].Top : 0.0));
+  }
   TArray<FString> Relations;
   TSet<TPair<int32, int32>> Paired;
   for (int32 I = 0; I < Ones.Num(); ++I) {
