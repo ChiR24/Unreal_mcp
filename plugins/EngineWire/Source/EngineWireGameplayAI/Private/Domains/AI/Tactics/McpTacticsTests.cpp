@@ -108,6 +108,21 @@ bool FMcpTacticsTest::RunTest(const FString &Parameters) {
     Agreed += Got.bProved && Got.Covered == BestCovered && FMath::IsNearlyEqual(Got.Total, BestTotal, 1e-6) ? 1 : 0;
   }
   TestEqual(TEXT("the search finds the best of every assignment in 60 random squads"), Agreed, 60);
+
+  // Suppressive fire: 0.6 s on, 0.9 s off, from the frame the order turns to suppress.
+  FSpec Fire;
+  FFire F;
+  const auto At = [&](bool bSuppress, double Now) {
+    FireStep(Fire, bSuppress, Now, F);
+    return F.bFiring;
+  };
+  TestFalse(TEXT("no fire without the order"), At(false, 5.0));
+  TestTrue(TEXT("the burst starts with the order"), At(true, 10.0) && F.Since == 10.0);
+  TestTrue(TEXT("and runs its 0.6 s"), At(true, 10.59));
+  TestFalse(TEXT("then pauses"), At(true, 10.61) || At(true, 11.49));
+  TestTrue(TEXT("the next burst comes 1.5 s after the first"), At(true, 11.51) && F.Since == 10.0);
+  TestFalse(TEXT("a new order stops it"), At(false, 11.6));
+  TestTrue(TEXT("suppressing again starts a burst at once"), At(true, 12.2) && F.Since == 12.2);
   return true;
 }
 #endif

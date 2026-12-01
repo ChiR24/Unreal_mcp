@@ -48,6 +48,10 @@ struct FSpec {
   double AdvanceCone = 0.5; // cosine: an advance heads within 60 degrees of the line to the threat (2D)
   double AdvanceWeight = 1; // the advance query's pull toward the threat
   double PlanPeriod = 1;    // seconds between the leader's plans
+  // A soldier ordered to suppress fires at the threat in bursts: Burst seconds on the trigger, Pause off, from the moment
+  // the order comes (the soldier's weapon, when it has one, takes the trigger; McpTacticsFireGraphs.cpp).
+  double SuppressBurst = 0.6;
+  double SuppressPause = 0.9;
   bool bAdvanceQuery = false; // this spec describes the advance query (AdvanceSpec)
 };
 // The advance query's spec: the cover query's, from minBoundMove to boundMove away and toward the threat (within the
@@ -100,6 +104,15 @@ struct FAssignment {
 };
 FAssignment Assign(const FSquad &Squad, int64 Budget);
 
+// A suppressing soldier's trigger, as its TacticsFireAt runs it each frame: the order's start is kept from the frame the
+// order turns to suppress; the trigger is down Burst seconds of every Burst + Pause from then (Percent_FloatFloat).
+struct FFire {
+  bool bWas = false;   // the order was suppress last frame
+  double Since = 0;    // when it turned to suppress
+  bool bFiring = false;
+};
+void FireStep(const FSpec &Spec, bool bSuppress, double Now, FFire &State);
+
 // Reads a spec from a compile request; false with OutWhy on a bad value.
 bool ReadSpec(const TSharedPtr<FJsonObject> &Payload, FSpec &Out, FString &OutWhy);
 
@@ -130,7 +143,7 @@ void WriteBlackboard(UBlackboardData &Blackboard);
 void WriteTree(UBehaviorTree &Tree, UBlackboardData &Blackboard, UEnvQuery &Advance, const FSpec &Spec);
 // The tree as this compile writes it (a selector on the soldier's TacticsOrder: Cover, while its cover key is set,
 // moves there and holds; Advance waits a moment, asks the advance query into the cover key, moves there and holds;
-// Suppress turns to the threat and holds; else it holds), its hold, jitter and accept radius into Out; false with
+// Suppress, its focus kept on the threat, turns to it and holds; else it holds), its hold, jitter and accept radius into Out; false with
 // OutWhy when it is not.
 bool ReadTree(const UBehaviorTree &Tree, const UEnvQuery &Advance, FSpec &Out, FString &OutWhy);
 

@@ -37,7 +37,13 @@ inline const TCHAR *const Work = TEXT("TacticsCoverWork"), *const Solving = TEXT
 inline const TCHAR *const Slot = TEXT("TacticsCoverSlot"), *const Leader = TEXT("TacticsLeader");
 // The squad a soldier belongs to (instance-editable): an actor tag it takes at BeginPlay, which its squadmates list by.
 inline const TCHAR *const SquadName = TEXT("TacticsSquadName");
+// Suppressive fire (McpTacticsFireGraphs.cpp): the burst and pause (instance-editable), and the trigger's state.
+inline const TCHAR *const Burst = TEXT("TacticsSuppressBurst"), *const Pause = TEXT("TacticsSuppressPause");
+inline const TCHAR *const Suppressing = TEXT("TacticsSuppressing"), *const WasSuppressing = TEXT("TacticsWasSuppressing");
+inline const TCHAR *const FireSince = TEXT("TacticsFireSince"), *const Firing = TEXT("TacticsFiring");
 } // namespace Vars
+// The weapon's trigger (compile_weapon_handling's WeaponFireDown), held by a suppressing soldier that has one.
+inline const TCHAR *const WeaponTrigger = TEXT("WeaponFireDown");
 
 // The cover search's node budget (nodes past it end the search with the best found so far, as Assign's budget) and the
 // steps it takes in one frame.
@@ -57,6 +63,7 @@ using McpRecipeSteps::SystemLib;
 inline const TCHAR *const Gather = TEXT("TacticsGather"), *const Nearest = TEXT("TacticsNearest"), *const Farthest = TEXT("TacticsFarthest");
 inline const TCHAR *const Watch = TEXT("TacticsWatch"), *const Decide = TEXT("TacticsDecide"), *const Command = TEXT("TacticsCommand");
 inline const TCHAR *const Plan = TEXT("TacticsPlan");
+inline const TCHAR *const FireAt = TEXT("TacticsFireAt");
 inline const TCHAR *const Fits = TEXT("TacticsCoverFits"), *const Prepare = TEXT("TacticsCoverPrepare"), *const Search = TEXT("TacticsCoverSearch");
 inline const TCHAR *const Found = TEXT("TacticsCoverFound"), *const Solve = TEXT("TacticsCoverSolve");
 inline const TCHAR *const PawnClass = TEXT("/Script/Engine.Pawn");
@@ -111,9 +118,14 @@ FSteps SearchFunction();
 // have none (CoverAsk, in the event graph: the engine query's answers come back as events).
 void Start(FWriter &W, const FString &SoldierClass, const FString &CoverQuery);
 void CoverAsk(FWriter &W, const FString &CoverQuery);
-// The variables and functions the soldier's recipe adds.
+// Suppressive fire (McpTacticsFireGraphs.cpp). TacticsFireAt(Now): FireStep on the soldier's own order, onto
+// TacticsFiring and, when the soldier is armed (it has the weapon's trigger), the trigger. FireTimer: on BeginPlay, a
+// looping timer at the weapon's step that runs it at the game's time.
+FSteps FireAtFunction(bool bArmed);
+void FireTimer(FWriter &W);
+// The variables and functions the soldier's recipe adds (bArmed: the soldier has the weapon's trigger).
 TArray<TSharedPtr<FJsonValue>> Variables(const FSpec &Spec);
-TArray<TSharedPtr<FJsonValue>> Functions(const FString &SoldierClass);
+TArray<TSharedPtr<FJsonValue>> Functions(const FString &SoldierClass, bool bArmed);
 } // namespace PlanGraph
 
 // The audit's drive of a soldier's planner graphs (on a probe in the editor world).
@@ -124,4 +136,7 @@ bool CallGather(AActor &Soldier, TArray<APawn *> &OutSquad, FSquadState &OutStat
 // The soldier's own cover search (TacticsCoverPrepare, then TacticsCoverSearch until it ends) on Squad at Budget
 // nodes; false when the soldier has none or it did not end.
 bool CallAssign(AActor &Soldier, const FSquad &Squad, int32 Budget, FAssignment &Out);
+// TacticsFireAt at Now: TacticsFiring and the trigger it leaves (bTrigger false when the soldier has none); false when
+// the soldier has no TacticsFireAt.
+bool CallFireAt(AActor &Soldier, double Now, bool &bOutFiring, bool &bOutTrigger, bool &bOutArmed);
 } // namespace McpTactics

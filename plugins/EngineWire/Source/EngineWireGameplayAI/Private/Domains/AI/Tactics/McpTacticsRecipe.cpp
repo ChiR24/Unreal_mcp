@@ -40,7 +40,8 @@ TSharedPtr<FJsonObject> SoldierRecipe(const UBehaviorTree &Tree, const UEnvQuery
   TArray<TSharedPtr<FJsonValue>> Variables = {Variable(ThreatKey, TEXT("Object:/Script/Engine.Actor"), FString(), true, TEXT("Tactics"))};
   Variables.Append(PlanGraph::Variables(Spec));
   Out->SetArrayField(TEXT("variables"), Variables);
-  Out->SetArrayField(TEXT("functions"), PlanGraph::Functions(Soldier.GetPathName()));
+  const bool bArmed = CastField<FBoolProperty>(Soldier.FindPropertyByName(WeaponTrigger)) != nullptr;
+  Out->SetArrayField(TEXT("functions"), PlanGraph::Functions(Soldier.GetPathName(), bArmed));
   const TSharedPtr<FJsonObject> Hook = MakeShared<FJsonObject>();
   Hook->SetStringField(TEXT("id"), TEXT("stBegin"));
   Hook->SetStringField(TEXT("event"), TEXT("BeginPlay"));
@@ -54,6 +55,7 @@ TSharedPtr<FJsonObject> SoldierRecipe(const UBehaviorTree &Tree, const UEnvQuery
   const FString NoThreat = W.If(W.Op(TEXT("BooleanAND"), IsValid(W, Blackboard), IsValid(W, Threat)));
   W.Call(TEXT("SetValueAsObject"), BoardClass, {{TEXT("self"), Blackboard}, {TEXT("KeyName"), ThreatKey}, {TEXT("ObjectValue"), Threat}});
   W.Open.Add(NoThreat);
+  PlanGraph::FireTimer(W);
   PlanGraph::Start(W, Soldier.GetPathName(), Query.GetPathName());
   Out->SetArrayField(TEXT("eventGraph"), W.S.Out);
   return Out;
@@ -159,11 +161,18 @@ TArray<TSharedPtr<FJsonValue>> Variables(const FSpec &S) {
     Out.Add(Variable(Name, TEXT("Bool"), FString(), false, Category));
   }
   Out.Add(Variable(Vars::BestCost, TEXT("Double"), FString(), false, Category));
+  // Suppressive fire.
+  Out.Add(Variable(Vars::Burst, TEXT("Double"), Num(S.SuppressBurst), true, Category));
+  Out.Add(Variable(Vars::Pause, TEXT("Double"), Num(S.SuppressPause), true, Category));
+  for (const TCHAR *Name : {Vars::Suppressing, Vars::WasSuppressing, Vars::Firing}) {
+    Out.Add(Variable(Name, TEXT("Bool"), FString(), false, Category));
+  }
+  Out.Add(Variable(Vars::FireSince, TEXT("Double"), FString(), false, Category));
   return Out;
 }
 
 // Called before they are defined: the choices first, so that Watch and Decide can call them.
-TArray<TSharedPtr<FJsonValue>> Functions(const FString &SoldierClass) {
+TArray<TSharedPtr<FJsonValue>> Functions(const FString &SoldierClass, bool bArmed) {
   using namespace McpRecipeSteps;
   using McpRecipeSteps::Function;
   return {Function(TEXT("pcf"), Nearest, {}, {}, false, NearestFunction()),     Function(TEXT("pff"), Farthest, {}, {}, false, FarthestFunction()),
@@ -171,6 +180,7 @@ TArray<TSharedPtr<FJsonValue>> Functions(const FString &SoldierClass) {
           Function(TEXT("pgf"), Gather, {}, {}, false, GatherFunction(SoldierClass)), Function(TEXT("pkf"), Command, {}, {}, false, CommandFunction()),
           Function(TEXT("ppf"), Plan, {}, {}, false, PlanFunction()),
           Function(TEXT("pqf"), Fits, {McpRecipeSteps::Pin(TEXT("Entry"), TEXT("Int"))}, {}, false, FitsFunction()),
-          Function(TEXT("paf"), Prepare, {}, {}, false, PrepareFunction()),       Function(TEXT("psf"), Search, {}, {}, false, SearchFunction())};
+          Function(TEXT("paf"), Prepare, {}, {}, false, PrepareFunction()),       Function(TEXT("psf"), Search, {}, {}, false, SearchFunction()),
+          Function(TEXT("pzf"), FireAt, {McpRecipeSteps::Pin(TEXT("Now"), TEXT("Double"))}, {}, false, FireAtFunction(bArmed))};
 }
 } // namespace McpTactics::PlanGraph

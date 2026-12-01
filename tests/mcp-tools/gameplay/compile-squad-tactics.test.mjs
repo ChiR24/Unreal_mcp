@@ -5,8 +5,9 @@
 // squad keeps apart, reaches its cover and chooses as close as the best assignment. The squad planner (an HTN planner
 // in the soldier's graphs) is held to its model on seeded squads and on the staged one: in the open the squad
 // recovers to cover; behind the walls but far off it bounds forward under overwatch, which the running game shows (one
-// soldier advances while the other stays and suppresses). A retune through every value still proves, a spacing too
-// wide for the walls leaves a soldier without cover, and bad requests are refused.
+// soldier advances while the other stays and suppresses, firing its rifle at the threat in bursts). A retune through
+// every value still proves, a spacing too wide for the walls leaves a soldier without cover, and bad requests are
+// refused.
 // (tests/mcp-tools/gameplay/compile-squad-tactics.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -41,6 +42,8 @@ const PROVED = [
   { path: 'structuredContent.result.proof.planAgreed', equals: 200, label: 'every seeded squad agrees' },
   { path: 'structuredContent.result.proof.rules.assignment.failed', equals: 0, label: 'the leader assigns cover as the model searches' },
   { path: 'structuredContent.result.proof.assignAgreed', equals: 100, label: 'every drawn squad assigned alike' },
+  { path: 'structuredContent.result.proof.rules.fire.failed', equals: 0, label: 'the suppressing soldier fires as the model' },
+  { path: 'structuredContent.result.proof.fireAgreed', equals: 600, label: 'every drawn frame alike' },
 ];
 
 const testCases = [
@@ -56,6 +59,7 @@ const testCases = [
   ] }, expected: 'success' },
   { scenario: 'Setup: nav mesh bounds over the floor', toolName: 'manage_level_structure', arguments: { action: 'create_nav_mesh_bounds_volume', volumeName: BOUNDS, location: O, extent: { x: 3200, y: 3200, z: 600 } }, expected: 'success' },
   { scenario: 'Setup: build the nav mesh', toolName: 'manage_ai', arguments: { action: 'rebuild_navigation' }, expected: 'success', timeoutMs: 120000 },
+  { scenario: 'Setup: the soldier carries a rifle', toolName: 'manage_combat', arguments: { action: 'compile_weapon_handling', blueprintPath: SOLDIER }, expected: 'success', timeoutMs: 240000 },
   { scenario: 'COMPILE: the squad takes cover, proved', toolName: 'manage_ai', arguments: { action: 'compile_squad_tactics', blueprintPath: SOLDIER, squad: SQUAD, threat: THREAT, threatYaw: 180 }, expected: 'success', timeoutMs: 240000, assertions: [
     ...PROVED,
     { path: 'structuredContent.result.createdAssets', length: 6, label: 'Blackboard, two queries, tree and two contexts' },
@@ -66,6 +70,8 @@ const testCases = [
     { path: 'structuredContent.result.proof.assignProved', equals: true, label: 'the leader\'s own search finishes' },
     { path: 'structuredContent.result.proof.gap', lte: 1.000001, label: 'the leader\'s cover is the best' },
     { path: 'structuredContent.result.proof.soldiers', length: 4, label: 'a row per soldier' },
+    { path: 'structuredContent.result.proof.armed', equals: true, label: 'the soldier holds its rifle\'s trigger' },
+    { path: 'structuredContent.result.proof.fireFiring', gte: 1, label: 'the drawn frames fire' },
   ] },
   { scenario: 'COMPILE: unproved without a scenario', toolName: 'manage_ai', arguments: { action: 'compile_squad_tactics', blueprintPath: SOLDIER }, expected: 'success', timeoutMs: 240000, assertions: [
     { path: 'structuredContent.result.verdict', equals: 'unproved', label: 'unproved' },
@@ -156,11 +162,13 @@ const testCases = [
     `eventually 2..16: MCP_Bounder_${ts}.location.x > ${O.x + 700}`,
     `during 0.5..4: MCP_Watcher_${ts}.location.x < ${O.x + 900}`,
     `during 0.5..4: MCP_Watcher_${ts}.location.x > ${O.x + 700}`,
+    `eventually 1..16: MCP_Watcher_${ts}.TacticsFiring == true`,
+    `eventually 1..16: MCP_Watcher_${ts}.WeaponShots > 0`,
   ], holdSeconds: 16 }, expected: 'success', timeoutMs: 300000, assertions: [
     { path: 'structuredContent.result.results.0.verdict', equals: 'pass', label: 'pass' },
   ] },
   { scenario: 'Cleanup: the two soldiers', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [`MCP_Bounder_${ts}`, `MCP_Watcher_${ts}`] }, expected: 'success' },
-  { scenario: 'COMPILE: retuned through every value, proved', toolName: 'manage_ai', arguments: { action: 'compile_squad_tactics', blueprintPath: TUNED, gridSize: 1500, gridSpacing: 100, maxMove: 2000, minThreatDistance: 600, maxThreatDistance: 3500, spacing: 300, crouchHeight: 50, peekHeight: 140, threatEyeHeight: 70, moveWeight: 1.5, peekWeight: 0.8, flankWeight: 0.2, holdSeconds: 4, holdJitter: 0.5, acceptRadius: 60, planner: true, overwatch: 2, maxBounders: 2, engageDistance: 1200, boundMove: 800, minBoundMove: 200, advanceWeight: 1.5, planPeriod: 0.5, squad: SQUAD, threat: THREAT, threatYaw: 180, maxGap: 2 }, expected: 'success', timeoutMs: 300000, assertions: [
+  { scenario: 'COMPILE: retuned through every value, proved', toolName: 'manage_ai', arguments: { action: 'compile_squad_tactics', blueprintPath: TUNED, gridSize: 1500, gridSpacing: 100, maxMove: 2000, minThreatDistance: 600, maxThreatDistance: 3500, spacing: 300, crouchHeight: 50, peekHeight: 140, threatEyeHeight: 70, moveWeight: 1.5, peekWeight: 0.8, flankWeight: 0.2, holdSeconds: 4, holdJitter: 0.5, acceptRadius: 60, planner: true, overwatch: 2, maxBounders: 2, engageDistance: 1200, boundMove: 800, minBoundMove: 200, advanceWeight: 1.5, planPeriod: 0.5, suppressBurst: 0.4, suppressPause: 1.2, squad: SQUAD, threat: THREAT, threatYaw: 180, maxGap: 2 }, expected: 'success', timeoutMs: 300000, assertions: [
     ...PROVED,
   ] },
   { scenario: 'COMPILE: spacing too wide for the walls leaves a soldier out', toolName: 'manage_ai', arguments: { action: 'compile_squad_tactics', blueprintPath: TUNED, spacing: 2500, squad: SQUAD, threat: THREAT, threatYaw: 180 }, expected: 'success', timeoutMs: 300000, assertions: [

@@ -69,7 +69,8 @@ bool ReadPlanner(const UClass &Class, FSpec &Out) {
   double Arrive = 0;
   const bool bRead = V.Scalar(Vars::Planning, Out.bPlan) && V.Scalar(Vars::Overwatch, Out.Overwatch) && V.Scalar(Vars::MaxBounders, Out.MaxBounders) &&
                      V.Scalar(Vars::Engage, Out.Engage) && V.Scalar(Vars::PlanPeriod, Out.PlanPeriod) && V.Scalar(Vars::Arrive, Arrive) &&
-                     V.Scalar(Vars::Crouch, Out.CrouchHeight) && V.Scalar(Vars::PeekHeight, Out.PeekHeight) && V.Scalar(Vars::ThreatEye, Out.ThreatEye);
+                     V.Scalar(Vars::Crouch, Out.CrouchHeight) && V.Scalar(Vars::PeekHeight, Out.PeekHeight) && V.Scalar(Vars::ThreatEye, Out.ThreatEye) &&
+                     V.Scalar(Vars::Burst, Out.SuppressBurst) && V.Scalar(Vars::Pause, Out.SuppressPause);
   Out.Accept = Arrive - ArriveSlack;
   return bRead;
 }

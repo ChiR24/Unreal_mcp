@@ -50,6 +50,8 @@ bool ReadPlanner(const UClass &Class, FSpec &Out);
 // The planner rules on the staged squad (McpTacticsPlanAudit.cpp): planner, orders, recover and overwatch, with
 // States seeded squads; the plan and its counts into Out.
 void JudgePlan(FScene &Scene, const FSpec &Spec, int32 States, FMcpRuleJudge &Judge, FJsonObject &Out);
+// The fire rule (McpTacticsFireAudit.cpp): the first probe's TacticsFireAt against FireStep over Frames drawn frames.
+void JudgeFire(FScene &Scene, const FSpec &Spec, int32 Frames, FMcpRuleJudge &Judge, FJsonObject &Out);
 // The leader's cover search (its graphs) against Assign at the soldier's budget, on the staged squad (its answer into
 // Own) and on drawn squads; rule assignment.
 void JudgeAssign(APawn &Leader, const FSquad &Squad, const FSpec &Spec, FMcpRuleJudge &Judge, FJsonObject &Out, FAssignment &Own);

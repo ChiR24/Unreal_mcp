@@ -10,7 +10,8 @@
 // (a full nav path to each); capacity (the squad's best assignment, found exactly, covers every soldier, and the
 // leader's covers as many); gap (the squad's total path within maxGap of the
 // best); restored (probes and threat gone, the level's dirty flag as it was). The advance query is held to its model
-// the same way (conformance), and the planner by McpTacticsPlanAudit.cpp (planner, orders, recover, overwatch).
+// the same way (conformance), the planner by McpTacticsPlanAudit.cpp (planner, orders, recover, overwatch), and the
+// suppressing soldier's trigger by McpTacticsFireAudit.cpp (fire).
 #include "Domains/AI/Tactics/McpTacticsPlanGraphs.h"
 #include "Domains/AI/Tactics/McpTacticsWorld.h"
 #include "Domains/BlueprintGraph/Behaviour/McpBPBehaviour.h"
@@ -224,6 +225,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Soldier, const TSharedP
   }
   if (bQuery && bPlanner && Scene.Members.Num() > 0) {
     JudgePlan(Scene, Planner, FMath::Clamp(int32(GetJsonNumberField(Payload, TEXT("planStates"), 200.0)), 0, 2000), Judge, *Out);
+    JudgeFire(Scene, Planner, FMath::Clamp(int32(GetJsonNumberField(Payload, TEXT("fireFrames"), 600.0)), 0, 20000), Judge, *Out);
   }
   Judge(TEXT("restored"), Unstage(Scene), TEXT("a probe or the threat was left in the level"));
   if (Package) {
@@ -239,7 +241,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Soldier, const TSharedP
   Out->SetNumberField(TEXT("gap"), Gap);
   Out->SetBoolField(TEXT("bestProved"), Optimum.bProved);
   Judge.WriteInto(Out, {TEXT("wiring"), TEXT("navigation"), TEXT("grid"), TEXT("conformance"), TEXT("cover"), TEXT("spacing"), TEXT("reach"), TEXT("assignment"),
-                        TEXT("capacity"), TEXT("gap"), TEXT("planner"), TEXT("orders"), TEXT("recover"), TEXT("overwatch"), TEXT("restored")});
+                        TEXT("capacity"), TEXT("gap"), TEXT("planner"), TEXT("orders"), TEXT("recover"), TEXT("overwatch"), TEXT("fire"), TEXT("restored")});
   return Out;
 }
 } // namespace McpTactics

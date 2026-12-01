@@ -169,4 +169,21 @@ bool CallGather(AActor &Soldier, TArray<APawn *> &OutSquad, FSquadState &OutStat
   return Inner && ReadBools(Soldier, Vars::Hidden, OutState.Hidden) && ReadBools(Soldier, Vars::Peek, OutState.Peek) &&
          ReadBools(Soldier, Vars::Moving, OutState.Moving) && ReadReals(Soldier, Vars::Dist, OutState.Dist) && ReadInts(Soldier, Vars::Now, OutState.Now);
 }
+
+bool CallFireAt(AActor &Soldier, double Now, bool &bOutFiring, bool &bOutTrigger, bool &bOutArmed) {
+  UFunction *Fn = Soldier.FindFunction(PlanGraph::FireAt);
+  const FDoubleProperty *At = Fn ? CastField<FDoubleProperty>(Fn->FindPropertyByName(TEXT("Now"))) : nullptr;
+  if (!At) {
+    return false;
+  }
+  FMcpScopedParamBlock Params(Fn);
+  At->SetPropertyValue_InContainer(Params.Data(), Now);
+  {
+    FEditorScriptExecutionGuard Guarded;
+    Soldier.ProcessEvent(Fn, Params.Data());
+  }
+  bOutTrigger = false;
+  bOutArmed = Scalar<FBoolProperty>(Soldier, WeaponTrigger, bOutTrigger, false);
+  return Scalar<FBoolProperty>(Soldier, Vars::Firing, bOutFiring, false);
+}
 } // namespace McpTactics

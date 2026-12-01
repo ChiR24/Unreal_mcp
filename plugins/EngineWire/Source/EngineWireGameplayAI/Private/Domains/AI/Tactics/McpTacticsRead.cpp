@@ -23,7 +23,7 @@ bool ReadSpec(const TSharedPtr<FJsonObject> &Payload, FSpec &Out, FString &OutWh
       {TEXT("holdSeconds"), &Out.Hold, 0.1, 60},            {TEXT("holdJitter"), &Out.HoldJitter, 0, 30},
       {TEXT("acceptRadius"), &Out.Accept, 5, 1000},         {TEXT("engageDistance"), &Out.Engage, 0, 100000},
       {TEXT("boundMove"), &Out.BoundMove, 50, 20000},       {TEXT("minBoundMove"), &Out.BoundMin, 0, 20000},       {TEXT("advanceWeight"), &Out.AdvanceWeight, 0, 10},
-      {TEXT("planPeriod"), &Out.PlanPeriod, 0.1, 30},
+      {TEXT("planPeriod"), &Out.PlanPeriod, 0.1, 30},       {TEXT("suppressBurst"), &Out.SuppressBurst, 0.05, 30}, {TEXT("suppressPause"), &Out.SuppressPause, 0, 30},
   };
   for (const FField &F : Fields) {
     double V = 0;

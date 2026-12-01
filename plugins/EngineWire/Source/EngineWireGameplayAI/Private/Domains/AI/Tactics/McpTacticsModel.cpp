@@ -62,6 +62,15 @@ FSpec AdvanceSpec(const FSpec &Spec) {
 
 bool Passes(const FSpec &Spec, const FRaw &Item, bool bWithClaims) { return Cheap(Spec, Item, bWithClaims) && Item.bCovered; }
 
+void FireStep(const FSpec &Spec, bool bSuppress, double Now, FFire &State) {
+  if (bSuppress && !State.bWas) {
+    State.Since = Now;
+  }
+  State.bWas = bSuppress;
+  const double Cycle = Spec.SuppressBurst + Spec.SuppressPause;
+  State.bFiring = bSuppress && (Cycle != 0.0 ? FMath::Fmod(Now - State.Since, Cycle) : 0.0) < Spec.SuppressBurst;
+}
+
 TArray<FScored> Evaluate(const FSpec &Spec, const TArray<FRaw> &Items, EMode Mode) {
   const int32 N = Items.Num();
   TArray<bool> Valid;

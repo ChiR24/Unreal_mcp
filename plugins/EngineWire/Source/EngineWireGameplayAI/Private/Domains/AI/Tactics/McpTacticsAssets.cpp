@@ -19,6 +19,7 @@
 #include "BehaviorTree/Composites/BTComposite_Selector.h"
 #include "BehaviorTree/Composites/BTComposite_Sequence.h"
 #include "BehaviorTree/Decorators/BTDecorator_Blackboard.h"
+#include "BehaviorTree/Services/BTService_DefaultFocus.h"
 #include "BehaviorTree/Tasks/BTTask_MoveTo.h"
 #include "BehaviorTree/Tasks/BTTask_RotateToFaceBBEntry.h"
 #include "BehaviorTree/Tasks/BTTask_RunEQSQuery.h"
@@ -158,6 +159,10 @@ void WriteTree(UBehaviorTree &Tree, UBlackboardData &Blackboard, UEnvQuery &Adva
       return Task;
     };
     if (Order == EOrder::Suppress) {
+      // The controller's focus stays on the threat while the branch runs: its aim (the control rotation) tracks it.
+      UBTService_DefaultFocus *Aim = NewObject<UBTService_DefaultFocus>(&Tree);
+      Put(*Aim, TEXT("BlackboardKey"), KeyText(ThreatKey));
+      Branch->Services.Add(Aim);
       Put(*Add(NewObject<UBTTask_RotateToFaceBBEntry>(&Tree)), TEXT("BlackboardKey"), KeyText(ThreatKey));
     } else {
       if (Order == EOrder::Advance) {
@@ -250,6 +255,9 @@ bool ReadTree(const UBehaviorTree &Tree, const UEnvQuery &Advance, FSpec &Out, F
       }
       if (bSuppress) {
         Check(NameIn(*Branch->Children[0].ChildTask, TEXT("BlackboardKey"), TEXT("SelectedKeyName")) == ThreatKey, Name + TEXT(" does not face the threat"));
+        const UBTService *Aim = Branch->Services.Num() == 1 ? Branch->Services[0].Get() : nullptr;
+        Check(Aim && Aim->GetClass() == UBTService_DefaultFocus::StaticClass() && NameIn(*Aim, TEXT("BlackboardKey"), TEXT("SelectedKeyName")) == ThreatKey,
+              Name + TEXT(" does not keep its focus on the threat"));
         continue;
       }
       const UBTTaskNode *Move = Branch->Children[Steps - 2].ChildTask;
