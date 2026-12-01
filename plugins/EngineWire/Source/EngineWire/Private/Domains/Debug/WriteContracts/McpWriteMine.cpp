@@ -2,7 +2,8 @@
 //
 // Mining (McpWriteMine.h): read the trace runs, group the samples by capability and scope, mine each scope whole and
 // then split on the request's own conditions (a field sent or not, a flag or a short choice of values), keep a guarded
-// contract only where the unguarded one does not hold, suppress what a stronger contract implies, and rank.
+// contract only where the unguarded one does not hold, suppress what a stronger contract implies or a simpler path to
+// the same object already states, and rank.
 
 #include "Domains/Debug/WriteContracts/McpWriteMine.h"
 
@@ -105,9 +106,10 @@ void MineCapability(const Mining::FScopes& Scopes, const FMineOptions& Options, 
                 }
             }
         }
+        const TSet<FString> Aliases = Mining::Aliases(Samples);
         for (FContract& C : Whole)
         {
-            if (!Implied(C, Whole)) Out.Add(MoveTemp(C));
+            if (!Implied(C, Whole) && !Aliases.Contains(C.Var)) Out.Add(MoveTemp(C));
         }
     }
     // A relation to what the request sent says what the call did; a constant over an object's state is the weakest

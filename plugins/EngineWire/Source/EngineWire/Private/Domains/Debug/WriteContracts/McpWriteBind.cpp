@@ -9,6 +9,7 @@
 
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Engine/World.h"
+#include "Foundation/BridgeHelpers/Security/McpAssetPathCanonical.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 #include "GameFramework/Actor.h"
 #include "Misc/PackageName.h"
@@ -121,14 +122,17 @@ bool InsideTransient(const UObject* Inner, const UObject* Owner)
 
 UObject* ResolveName(const FString& Name, const TArray<UObject*>& Within)
 {
-    if (Name.StartsWith(TEXT("/")))
+    // A content path without its leading slash (Game/Meshes/SM_A) is rooted the way every handler roots one
+    // (McpRootedContentPath), so the object bound is the one the call wrote.
+    if (Name.StartsWith(TEXT("/")) || (Name.Contains(TEXT("/")) && !Name.Contains(TEXT(" "))))
     {
-        FString Path = Name;
+        FString Path = McpRootedContentPath(Name);
         if (!FPaths::GetCleanFilename(Path).Contains(TEXT(".")))
         {
             Path += TEXT(".") + FPaths::GetCleanFilename(Path); // /Game/A/BP_A names /Game/A/BP_A.BP_A
         }
-        return FPackageName::IsValidObjectPath(Path) ? StaticFindObject(UObject::StaticClass(), nullptr, *Path) : nullptr;
+        UObject* Found = FPackageName::IsValidObjectPath(Path) ? StaticFindObject(UObject::StaticClass(), nullptr, *Path) : nullptr;
+        if (Found || Name.StartsWith(TEXT("/"))) return Found;
     }
     if (UWorld* World = McpHandlerUtils::GetEditorWorld())
     {

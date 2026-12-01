@@ -5,6 +5,10 @@
 // BS_UpToDate into BS_UpToDateWithWarnings). The miner leaves such values out of what it reads, whatever run recorded
 // them, by asking the live class layout: a value is transient when any property on its path is. An identity (a GUID such
 // as ActorGuid) is left out the same way: it is minted, not written, and its parts tick with the clock.
+//
+// The live classes also give the default of a value inside an object the walk reached through a reference (a widget's
+// parent panel, its child text, a graph's node): a trace stores the named object's class defaults only, and a value of
+// the parent panel read against the widget's own class default object is never at its default, though no call moved it.
 
 #include "Domains/Debug/WriteContracts/McpWriteMineParts.h"
 
@@ -58,6 +62,44 @@ bool IsTransientState(const FString& ClassKey, const FString& Sub)
         Class = &Classes.Add(ClassKey, Cast<UStruct>(StaticFindObject(UStruct::StaticClass(), nullptr, *Path)));
     }
     return Known.Add(Id, Walk(Class->Get(), Sub));
+}
+
+namespace
+{
+// A native class's default object, by the short name the walk records at @class. A Blueprint class has none here: its
+// default object is itself what the calls write (a widget Blueprint's CDO), and it changes with each compile.
+const TSharedPtr<FJsonValue>* NativeDefault(const FString& ClassName, const FString& Sub)
+{
+    static FCriticalSection Mutex;
+    static TMap<FString, FFlat> Defaults;
+    FScopeLock Lock(&Mutex);
+    const FFlat* Found = Defaults.Find(ClassName);
+    if (!Found)
+    {
+        FGCScopeGuard NoCollection;
+#if MCP_HAS_FIND_FIRST_OBJECT
+        const UClass* Class = FindFirstObject<UClass>(*ClassName, EFindFirstObjectOptions::NativeFirst);
+#else
+        const UClass* Class = FindObject<UClass>(ANY_PACKAGE, *ClassName);
+#endif
+        UObject* Default = Class && Class->HasAnyClassFlags(CLASS_Native) ? Class->GetDefaultObject(false) : nullptr;
+        FFlat Flat;
+        FlattenObject(Default, Flat);
+        Found = &Defaults.Add(ClassName, MoveTemp(Flat));
+    }
+    return Found->Find(Sub);
+}
+} // namespace
+
+const TSharedPtr<FJsonValue>* InnerDefault(const FStoredSample& Sample, const FString& Key, const FString& Sub)
+{
+    for (int32 Dot = Sub.Len() - 1; Dot > 0; --Dot)
+    {
+        if (Sub[Dot] != TEXT('.')) continue;
+        const TSharedPtr<FJsonValue>* Class = Sample.Get(Key + TEXT("/") + Sub.Left(Dot) + TEXT(".@class"));
+        if (Class && Class->IsValid() && (*Class)->Type == EJson::String) return NativeDefault((*Class)->AsString(), Sub.Mid(Dot + 1));
+    }
+    return nullptr;
 }
 
 void DropTransient(const FString& ClassKey, FFlat& Values)

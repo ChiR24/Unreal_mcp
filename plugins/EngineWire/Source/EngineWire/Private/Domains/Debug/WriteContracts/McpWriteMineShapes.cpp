@@ -4,6 +4,9 @@
 // that names a subobject, or the bound object's own path), the shape its first sample gives over the request values;
 // kept when every sample has that one shape while the paths themselves differ, justified as a constant over the
 // distinct paths it held for.
+//
+// An object reached on two paths (a widget's Slot.Content is the widget; its parent's Slots[1].Parent is the parent) is
+// one variable, as Daikon's equality sets make it: the simplest path leads, and the others' claims are the leader's.
 
 #include "Domains/Debug/WriteContracts/McpWriteMineParts.h"
 
@@ -79,5 +82,54 @@ void Shapes(const FString& Scope, const TArray<const FStoredSample*>& Samples, c
         if (Distinct.Num() < 2) continue; // one path over and over: what const says
         Keep(Contract, Applicable.Num(), FMath::Pow(0.5, Distinct.Num() - 1), Alpha, Out);
     }
+}
+namespace
+{
+// Simpler first: fewer steps through objects and lists, then the shorter text, then by name.
+bool Simpler(const FString& A, const FString& B)
+{
+    const auto Steps = [](const FString& V) { int32 N = 0; for (const TCHAR C : V) N += C == TEXT('.') || C == TEXT('['); return N; };
+    return Steps(A) != Steps(B) ? Steps(A) < Steps(B) : A.Len() != B.Len() ? A.Len() < B.Len() : A < B;
+}
+} // namespace
+
+TSet<FString> Aliases(const TArray<const FStoredSample*>& Samples)
+{
+    // Per sample, the variables naming each object: a reference in a stored object's state, or its own path.
+    TArray<TMap<FString, TArray<FString>>> ByValue;
+    TMap<FString, TArray<int32>> Present;
+    for (int32 Index = 0; Index < Samples.Num(); ++Index)
+    {
+        TMap<FString, TArray<FString>>& Named = ByValue.AddDefaulted_GetRef();
+        for (const FStoredObject& Object : Samples[Index]->Objects)
+        {
+            const auto Add = [&](const FString& Var, const FString& Path) { Named.FindOrAdd(Path).Add(Var); Present.FindOrAdd(Var).Add(Index); };
+            if (!Object.Path.IsEmpty()) Add(Object.Key + TEXT("/@path"), Object.Path);
+            for (const auto& Pair : Object.Set)
+            {
+                FString Text;
+                if (Pair.Value.IsValid() && Pair.Value->TryGetString(Text) && Text.StartsWith(TEXT("/"))) Add(Object.Key + TEXT("/") + Pair.Key, Text);
+            }
+        }
+    }
+    // B is A's alias when A names the same object wherever B names one; B goes when A is the simpler.
+    TSet<FString> Out;
+    for (const auto& Pair : Present)
+    {
+        const TArray<int32>& Where = Pair.Value;
+        TSet<FString> Leaders;
+        for (const auto& Value : ByValue[Where[0]])
+        {
+            if (Value.Value.Contains(Pair.Key)) for (const FString& Var : Value.Value) if (Simpler(Var, Pair.Key)) Leaders.Add(Var);
+        }
+        for (int32 I = 1; I < Where.Num() && Leaders.Num() > 0; ++I)
+        {
+            TSet<FString> Same;
+            for (const auto& Value : ByValue[Where[I]]) if (Value.Value.Contains(Pair.Key)) Same.Append(Value.Value);
+            Leaders = Leaders.Intersect(Same);
+        }
+        if (Leaders.Num() > 0) Out.Add(Pair.Key);
+    }
+    return Out;
 }
 } // namespace McpWriteContracts::Mining

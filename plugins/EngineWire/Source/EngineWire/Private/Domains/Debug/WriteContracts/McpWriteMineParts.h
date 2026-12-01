@@ -36,6 +36,9 @@ void Linears(const FString& Scope, const TArray<const FStoredSample*>& Samples, 
 /** Object paths whose shape over the request values holds in every sample (McpWriteMineShapes.cpp). */
 void Shapes(const FString& Scope, const TArray<const FStoredSample*>& Samples, const FVars& Vars, double Alpha, TArray<FContract>& Out);
 
+/** The object variables another, simpler variable names the same object as in every sample they name one. */
+TSet<FString> Aliases(const TArray<const FStoredSample*>& Samples);
+
 /** The scope's categorical request fields, and a contract's domain over them (McpWriteMineDomain.cpp). */
 TArray<FString> Categorical(const TArray<const FStoredSample*>& Samples);
 void AssignDomain(const TArray<FString>& Fields, const TArray<const FStoredSample*>& Samples, FContract& Contract);
@@ -46,6 +49,8 @@ bool Explain(FContract& Contract, const TArray<const FStoredSample*>& Samples, T
 
 /** Whether a class's value at Sub lies under a transient property, by the live class layout (McpWriteTransient.cpp). */
 bool IsTransientState(const FString& ClassKey, const FString& Sub);
+/** The default of Sub inside the innermost object the walk reached on its way (its native class's), if any. */
+const TSharedPtr<FJsonValue>* InnerDefault(const FStoredSample& Sample, const FString& Key, const FString& Sub);
 /** Removes Values' transient entries. */
 void DropTransient(const FString& ClassKey, FFlat& Values);
 

@@ -80,6 +80,7 @@ bool AtDefault(const FStoredSample& Sample, const FString& Key, const FString& S
 {
     const FStoredObject* Object = ObjectOf(Sample, Key);
     const TSharedPtr<FJsonValue>* Default = Object && Object->Defaults ? Object->Defaults->Find(Sub) : nullptr;
+    Default = Default ? Default : InnerDefault(Sample, Key, Sub);
     return Default && SameValue(*Default, Value);
 }
 

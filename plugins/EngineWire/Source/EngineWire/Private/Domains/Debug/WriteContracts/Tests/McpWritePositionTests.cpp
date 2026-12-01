@@ -2,7 +2,8 @@
 //
 // Known answers for claims about a list element read by position (McpWriteMineCandidates.cpp, FixedPositions): over
 // calls whose list held different numbers, Nodes[1] is a different element each time and no constant is kept for it;
-// over lists of one length it is. A reply's own constant is not kept at all, nor a transient property's value.
+// over lists of one length it is. A reply's own constant is not kept at all, nor a transient property's value, nor a
+// value an object reached through a reference holds at its own class's default. A second path to one object is an alias.
 
 #include "Domains/Debug/WriteContracts/McpWriteMine.h"
 #include "Domains/Debug/WriteContracts/McpWriteMineParts.h"
@@ -73,6 +74,44 @@ bool FMcpWritePositionTest::RunTest(const FString& Parameters)
         const FContract* Tint = Mined.FindByPredicate([](const FContract& C) { return C.Kind == TEXT("const") && C.Var == TEXT("@in.blueprintPath/Hovered.Tint"); });
         TestTrue(TEXT("the tint is kept when a colour is sent"), Tint && Tint->Guard == TEXT("in.color#"));
     }
+    {
+        // A parent panel the walk reached through a widget's slot: its opacity 1 is the panel class's own default, so no
+        // call established it; its 0.5 visibility opacity is not.
+        TArray<FStoredSample> Children = Graphs(true);
+        for (FStoredSample& Sample : Children)
+        {
+            Sample.Objects[0].Set.Add(TEXT("Slot.Parent.@class"), MakeShared<FJsonValueString>(TEXT("CanvasPanel")));
+            Sample.Objects[0].Set.Add(TEXT("Slot.Parent.RenderOpacity"), MakeShared<FJsonValueNumber>(1));
+            Sample.Objects[0].Set.Add(TEXT("Slot.Parent.bIsEnabled"), MakeShared<FJsonValueBoolean>(false));
+        }
+        TArray<const FStoredSample*> Pointers;
+        for (const FStoredSample& Sample : Children) Pointers.Add(&Sample);
+        TArray<FContract> Mined;
+        MineScope(FString(), Pointers, 0.01, Mined);
+        TestFalse(TEXT("a parent's value at its own class default is not the call's"), HasConst(Mined, TEXT("@in.blueprintPath/Slot.Parent.RenderOpacity")));
+        TestTrue(TEXT("a parent's value away from it is kept"), HasConst(Mined, TEXT("@in.blueprintPath/Slot.Parent.bIsEnabled")));
+    }
+    {
+        // A widget's Slot.Content is the widget again, and its parent's Slots[1].Parent is the parent: aliases. Its
+        // material, a reference two different calls set, is not anyone's alias.
+        TArray<FStoredSample> Widgets = Graphs(true);
+        for (int32 I = 0; I < Widgets.Num(); ++I)
+        {
+            FStoredObject& Object = Widgets[I].Objects[0];
+            Object.Set.Add(TEXT("Slot.Content"), MakeShared<FJsonValueString>(Object.Path));
+            Object.Set.Add(TEXT("Slot.Parent.Slot.Content"), MakeShared<FJsonValueString>(Object.Path + TEXT(":Panel")));
+            Object.Set.Add(TEXT("Slot.Parent.Slots[1].Parent"), MakeShared<FJsonValueString>(Object.Path + TEXT(":Panel")));
+            Object.Set.Add(TEXT("Material"), MakeShared<FJsonValueString>(I % 2 ? TEXT("/Game/M_A.M_A") : TEXT("/Game/M_B.M_B")));
+        }
+        TArray<const FStoredSample*> Pointers;
+        for (const FStoredSample& Sample : Widgets) Pointers.Add(&Sample);
+        const TSet<FString> Aliases = Mining::Aliases(Pointers);
+        TestTrue(TEXT("Slot.Content is the widget's own path"), Aliases.Contains(TEXT("@in.blueprintPath/Slot.Content")));
+        TestTrue(TEXT("the longer path to the parent goes"), Aliases.Contains(TEXT("@in.blueprintPath/Slot.Parent.Slots[1].Parent")));
+        TestFalse(TEXT("the simpler path to the parent stays"), Aliases.Contains(TEXT("@in.blueprintPath/Slot.Parent.Slot.Content")));
+        TestFalse(TEXT("the widget's own path stays"), Aliases.Contains(TEXT("@in.blueprintPath/@path")));
+        TestFalse(TEXT("a material is no alias"), Aliases.Contains(TEXT("@in.blueprintPath/Material")));
+    }
     // A transient property is the editor's state, never a write's: a Blueprint's compile status is left out, what a
     // call writes into a mesh's collision is kept.
     TestTrue(TEXT("a Blueprint's Status is transient"), Mining::IsTransientState(TEXT("/Script/Engine.Blueprint#1"), TEXT("Status")));
@@ -80,6 +119,9 @@ bool FMcpWritePositionTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("its parent class is not"), Mining::IsTransientState(TEXT("/Script/Engine.Blueprint#1"), TEXT("ParentClass")));
     TestFalse(TEXT("collision under an instanced body setup is not"), Mining::IsTransientState(
         TEXT("/Script/GeometryFramework.DynamicMeshActor#1"), TEXT("DynamicMeshComponent.MeshBodySetup.CollisionTraceFlag")));
+    // A content path sent without its leading slash binds the asset the handler wrote, as the handlers root it.
+    UObject* Cube = LoadObject<UObject>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+    TestTrue(TEXT("Engine/BasicShapes/Cube binds the engine's cube"), Cube && ResolveName(TEXT("Engine/BasicShapes/Cube"), {}) == Cube);
     return true;
 }
 #endif
