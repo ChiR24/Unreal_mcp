@@ -168,11 +168,22 @@ bool UEngineWireSubsystem::HandleDeleteAssets(
   // A forced delete still breaks what referenced the asset (the editor clears those references to None): the
   // reply names each such referencer, so the caller knows which Blueprints and levels to fix or write again.
   TMap<FString, TArray<FString>> Broken;
+  // Deleting the folder or map of the level that is open closes it, and the editor opens a new untitled one in its place.
+  const UWorld *OpenBefore = McpHandlerUtils::GetEditorWorld();
+  const FString OpenLevelBefore = OpenBefore ? OpenBefore->GetOutermost()->GetName() : FString();
   if (!bForce) {
     McpKeepOutsideReferenced(DeleteSet, [&](int32 Index, TArray<FString> &&Users) { Kept.Add(DeleteSet[Index], MoveTemp(Users)); });
   } else {
     for (const FString &Package : DeleteSet) {
       TArray<FString> Users = McpOutsideReferencers(Package, DeleteSet);
+      if (Users.Num() > 0) { Broken.Add(Package, MoveTemp(Users)); }
+    }
+  }
+  // A folder is deleted whole, forced or not: what outside it used its assets (an actor placed in the open level from
+  // one of its Blueprints) breaks, and the reply names it.
+  for (const FString &Package : DeleteSet) {
+    if (!Broken.Contains(Package) && UEditorAssetLibrary::DoesDirectoryExist(Package)) {
+      TArray<FString> Users = McpOutsideReferencersOfFolder(Package, DeleteSet);
       if (Users.Num() > 0) { Broken.Add(Package, MoveTemp(Users)); }
     }
   }
@@ -262,7 +273,14 @@ bool UEngineWireSubsystem::HandleDeleteAssets(
   }
   if (BrokenReferences.Num() > 0) {
     Resp->SetArrayField(TEXT("brokenReferences"), McpHandlerUtils::ToJsonStringArray(BrokenReferences));
-    Resp->SetStringField(TEXT("brokenHint"), TEXT("force deleted assets that these packages still used; set those references again (a recreated asset at the same path is not picked up)."));
+    Resp->SetStringField(TEXT("brokenHint"), TEXT("deleted assets that these packages still used; set those references again (a recreated asset at the same path is not picked up)."));
+  }
+
+  const UWorld *OpenAfter = McpHandlerUtils::GetEditorWorld();
+  const FString OpenLevelAfter = OpenAfter ? OpenAfter->GetOutermost()->GetName() : FString();
+  if (!OpenLevelBefore.IsEmpty() && OpenLevelAfter != OpenLevelBefore) {
+    Resp->SetStringField(TEXT("closedLevel"), OpenLevelBefore);
+    Resp->SetStringField(TEXT("openLevel"), OpenLevelAfter);
   }
 
   if (FailedToDeletePaths.Num() > 0) {

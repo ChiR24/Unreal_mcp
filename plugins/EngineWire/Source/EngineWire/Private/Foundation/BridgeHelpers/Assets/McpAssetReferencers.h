@@ -3,8 +3,12 @@
 #include "CoreMinimal.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
+#include "Engine/Blueprint.h"
+#include "Engine/Level.h"
+#include "GameFramework/Actor.h"
 #include "ObjectTools.h"
 #include "UObject/Package.h"
+#include "UObject/ReferencerFinder.h"
 #include "Misc/PackageName.h"
 
 // Whether Package is a referencer the delete would break: a content package outside the delete, not the asset's own.
@@ -13,6 +17,16 @@ inline bool McpReferencerOutside(const FString& RefPackage, const FString& Packa
     const bool bDeletedToo = DeleteSet.ContainsByPredicate([&RefPackage](const FString& D)
         { return RefPackage == D || RefPackage.StartsWith(D + TEXT("/")); });
     return !RefPackage.IsEmpty() && RefPackage != PackageName && !bDeletedToo;
+}
+
+// The package a memory referencer breaks: its own, except an actor's, which is its level's map (an actor saved in its own
+// external package, /Temp/__ExternalActors__/..., is still placed in and saved with that level).
+inline const UPackage* McpReferencerPackage(const UObject* Referencer)
+{
+    const AActor* Actor = Cast<AActor>(Referencer);
+    Actor = Actor ? Actor : (Referencer ? Referencer->GetTypedOuter<AActor>() : nullptr);
+    const ULevel* Level = Actor ? Actor->GetLevel() : nullptr;
+    return Level ? Level->GetOutermost() : Referencer ? Referencer->GetOutermost() : nullptr;
 }
 
 // The packages that reference PackageName and are not themselves being deleted: DeleteSet holds the
@@ -43,13 +57,61 @@ inline TArray<FString> McpOutsideReferencers(const FString& PackageName, const T
         for (const FReferencerInformation& Info : Memory.ExternalReferences)
         {
             // A referencer already deleted and waiting for garbage collection breaks nothing.
-            const UPackage* RefPackage = IsValid(Info.Referencer) ? Info.Referencer->GetOutermost() : nullptr;
+            const UPackage* RefPackage = IsValid(Info.Referencer) ? McpReferencerPackage(Info.Referencer) : nullptr;
             if (!RefPackage || RefPackage == GetTransientPackage() || RefPackage->HasAnyFlags(RF_Transient)) continue;
             const FString RefName = RefPackage->GetName();
-            if (RefName.StartsWith(TEXT("/Temp/")) || RefName.StartsWith(TEXT("/Engine/Transient"))) continue;
+            if (RefName.StartsWith(TEXT("/Engine/Transient"))) continue;
             if (McpReferencerOutside(RefName, PackageName, DeleteSet)) Outside.AddUnique(RefName);
         }
     }
+    return Outside;
+}
+
+// The packages outside DeleteSet that reference any asset under Folder, which a folder delete removes whole: each
+// asset's registry referencers, and the memory referencers of the loaded ones in one search (an actor placed in the open
+// level from a Blueprint in the folder, a material instance made over one of its materials).
+inline TArray<FString> McpOutsideReferencersOfFolder(const FString& Folder, const TArray<FString>& DeleteSet)
+{
+    TArray<FAssetData> Assets;
+    FAssetRegistryModule::GetRegistry().GetAssetsByPath(FName(*Folder), Assets, /*bRecursive=*/true);
+    TArray<FString> Outside;
+    TArray<UObject*> Loaded;
+    for (const FAssetData& Asset : Assets)
+    {
+        const FString Package = Asset.PackageName.ToString();
+        TArray<FAssetIdentifier> Refs;
+        FAssetRegistryModule::GetRegistry().GetReferencers(FAssetIdentifier(Asset.PackageName), Refs, UE::AssetRegistry::EDependencyCategory::Package);
+        for (const FAssetIdentifier& Ref : Refs)
+        {
+            const FString RefPackage = Ref.PackageName.ToString();
+            if (McpReferencerOutside(RefPackage, Package, DeleteSet)) Outside.AddUnique(RefPackage);
+        }
+        if (UPackage* Found = FindPackage(nullptr, *Package))
+        {
+            if (UObject* Object = FindObject<UObject>(Found, *FPackageName::GetShortName(Package)); IsValid(Object)) Loaded.Add(Object);
+        }
+    }
+    if (Loaded.Num() == 0) return Outside;
+    const auto AddOutside = [&Outside, &Folder, &DeleteSet](const UObject* Referencer) {
+        const UPackage* RefPackage = IsValid(Referencer) ? McpReferencerPackage(Referencer) : nullptr;
+        if (!RefPackage || RefPackage == GetTransientPackage() || RefPackage->HasAnyFlags(RF_Transient)) return;
+        const FString RefName = RefPackage->GetName();
+        if (!RefName.StartsWith(TEXT("/Engine/Transient")) && McpReferencerOutside(RefName, Folder, DeleteSet)) Outside.AddUnique(RefName);
+    };
+    // A Blueprint is used through the class it generates: an actor placed from it is an instance of that class, which
+    // no property of the actor names, and a variable typed with it references the class, not the Blueprint.
+    TArray<UObject*> Classes;
+    for (UObject* Object : Loaded)
+    {
+        const UBlueprint* Blueprint = Cast<UBlueprint>(Object);
+        if (!Blueprint || !IsValid(Blueprint->GeneratedClass)) continue;
+        Classes.Add(Blueprint->GeneratedClass);
+        TArray<UObject*> Instances;
+        GetObjectsOfClass(Blueprint->GeneratedClass, Instances, /*bIncludeDerivedClasses=*/true, RF_ClassDefaultObject | RF_ArchetypeObject);
+        for (const UObject* Instance : Instances) AddOutside(Instance);
+    }
+    Loaded.Append(Classes);
+    for (UObject* Referencer : FReferencerFinder::GetAllReferencers(Loaded, nullptr)) AddOutside(Referencer);
     return Outside;
 }
 

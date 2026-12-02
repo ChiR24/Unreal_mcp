@@ -40,6 +40,23 @@ for (let i = 0; i < COUNT; i++) {
     assertions: [{ path: 'structuredContent.result.deletedCount', gte: 2, label: 'the assets inside are deleted' }],
   });
 }
+// A folder is deleted whole: an actor placed from one of its Blueprints is named as broken, and a folder holding the
+// open level closes it and names the untitled level the editor opened in its place.
+testCases.push(
+  { scenario: 'Setup: a Blueprint in its own folder', toolName: 'manage_blueprint', arguments: { action: 'create', blueprintPath: `${DIR}/Placed/BP_Placed`, blueprintType: 'Actor' }, expected: 'success' },
+  { scenario: 'Setup: place it in the open level', toolName: 'control_actor', arguments: { action: 'spawn_blueprint', blueprintPath: `${DIR}/Placed/BP_Placed`, actorName: `DeleteRefPlaced_${ts}`, location: { x: 0, y: 0, z: 200 } }, expected: 'success' },
+  {
+    scenario: 'FOLDER: the folder of a placed Blueprint names the level it breaks', toolName: 'manage_asset',
+    arguments: { action: 'delete', path: `${DIR}/Placed` }, expected: 'success',
+    assertions: [{ path: 'structuredContent.result.brokenReferences', minLength: 1, label: 'the open level is named' }],
+  },
+  { scenario: 'Setup: a level in its own folder, opened', toolName: 'manage_level_structure', arguments: { action: 'create_level', levelName: `L_DeleteRef_${ts}`, levelPath: `${DIR}/Level`, bCreateWorldPartition: false, bUseExternalActors: false, loadAfterCreate: true, save: true }, expected: 'success' },
+  {
+    scenario: 'FOLDER: deleting the open level\'s folder closes it', toolName: 'manage_asset',
+    arguments: { action: 'delete', path: `${DIR}/Level` }, expected: 'success',
+    assertions: [{ path: 'structuredContent.result.closedLevel', exists: true, label: 'the closed level is named' }],
+  },
+);
 testCases.push({ scenario: 'Cleanup: the test folder', toolName: 'manage_asset', arguments: { action: 'delete', path: DIR, force: true }, expected: 'success|not found' });
 
 runToolTests('asset-delete-referenced', testCases);
