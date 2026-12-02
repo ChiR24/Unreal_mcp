@@ -10,8 +10,6 @@
 
 #include "Domains/Debug/WriteContracts/McpWriteMineParts.h"
 
-#include "Algo/AllOf.h"
-#include "Algo/NoneOf.h"
 
 namespace McpWriteContracts::Mining
 {
@@ -20,12 +18,32 @@ namespace
 constexpr int32 MaxChoices = 4;
 constexpr int32 MaxCategorical = 8;
 constexpr int32 MaxChoiceLen = 64;
+constexpr int32 MaxGuards = 24;
+constexpr int32 MaxGuardValues = 4;
+constexpr int32 MaxEmptyGuards = 8;
 
 bool IsChoice(const TSharedPtr<FJsonValue>& Value)
 {
     FString Text;
     return Value.IsValid() && (Value->Type == EJson::Boolean ||
            (Value->TryGetString(Text) && Text.Len() <= MaxChoiceLen && !Text.StartsWith(TEXT("/")) && !Text.Contains(TEXT(" "))));
+}
+// Every list count the samples read before the call. A list under an inner object that was not there before held
+// nothing (ConditionHolds), so the names are gathered over every sample first: a tree with no root yet counts as empty
+// for the root's slots.
+TSet<FString> ListsBefore(const TArray<const FStoredSample*>& Samples)
+{
+    TSet<FString> Lists;
+    for (const FStoredSample* Sample : Samples)
+    {
+        for (const FStoredObject& Object : Sample->Objects)
+        {
+            if (!Object.bHasPre) continue;
+            for (const auto& Pair : Object.Pre) if (Pair.Key.EndsWith(TEXT("#"))) Lists.Add(Object.Key + TEXT("/pre/") + Pair.Key);
+            if (Object.Defaults) for (const auto& Pair : *Object.Defaults) if (Pair.Key.EndsWith(TEXT("#"))) Lists.Add(Object.Key + TEXT("/pre/") + Pair.Key);
+        }
+    }
+    return Lists;
 }
 } // namespace
 
@@ -79,36 +97,6 @@ bool FixedPositions(const TArray<const FStoredSample*>& Applicable, const FStrin
     return true;
 }
 
-// A constant that a few calls break may still hold of the calls that sent some field: a button's hover tint is the
-// colour code's only when a colour is sent. When exactly the breaking calls leave out a field every holding call sent
-// (the first such field by name), the constant is kept guarded by it: Daikon's conditional invariant, its condition
-// found from the exceptions instead of from a fixed list of splits.
-bool Explain(FContract& Contract, const TArray<const FStoredSample*>& Samples, TArray<const FStoredSample*>& Applicable)
-{
-    TArray<const FStoredSample*> Held, Broken;
-    for (const FStoredSample* Sample : Samples)
-    {
-        const EHolds Verdict = HoldsWith(Contract, [Sample](const FString& Name) { return Sample->Get(Name); });
-        (Verdict == EHolds::Yes ? Held : Verdict == EHolds::No ? Broken : Applicable).Add(Sample);
-    }
-    Applicable.Reset();
-    if (Broken.Num() == 0 || Broken.Num() * 4 > Held.Num()) return false; // a rule with few exceptions, not a split
-    TArray<FString> Fields;
-    for (const auto& Pair : Held[0]->Vars)
-    {
-        if (Pair.Key.StartsWith(TEXT("in.")) && Pair.Value.IsValid() && Pair.Value->Type != EJson::Null &&
-            Algo::AllOf(Held, [&Pair](const FStoredSample* S) { const TSharedPtr<FJsonValue>* V = S->Vars.Find(Pair.Key); return V && V->IsValid() && (*V)->Type != EJson::Null; }) &&
-            Algo::NoneOf(Broken, [&Pair](const FStoredSample* S) { const TSharedPtr<FJsonValue>* V = S->Vars.Find(Pair.Key); return V && V->IsValid() && (*V)->Type != EJson::Null; }))
-        {
-            Fields.Add(Pair.Key);
-        }
-    }
-    if (Fields.Num() == 0) return false;
-    Fields.Sort();
-    Contract.Guard = Fields[0];
-    return HeldEverywhere(Contract, Samples, Applicable);
-}
-
 void AssignDomain(const TArray<FString>& Fields, const TArray<const FStoredSample*>& Samples, FContract& Contract)
 {
     Contract.Domain.Reset();
@@ -120,7 +108,7 @@ void AssignDomain(const TArray<FString>& Fields, const TArray<const FStoredSampl
     const FString Key = ObjectKeyOf(Contract.Var);
     for (const FString& Field : Fields)
     {
-        if (Field == Contract.Other || Field == Contract.Guard || Contract.Alternatives.Contains(Field) || (!Key.IsEmpty() && Key.Mid(1) == Field)) continue;
+        if (Field == Contract.Other || GuardNames(Contract.Guard).Contains(Field) || GuardNames(Contract.AndGuard).Contains(Field) || Contract.Alternatives.Contains(Field) || (!Key.IsEmpty() && Key.Mid(1) == Field)) continue;
         TArray<TSharedPtr<FJsonValue>> Seen;
         for (const FStoredSample* Sample : Support)
         {
@@ -144,5 +132,64 @@ void AssignDomain(const TArray<FString>& Fields, const TArray<const FStoredSampl
     }
     Contract.Sent = Sent.Array();
     Contract.Sent.Sort();
+}
+// The request's own conditions over a scope's samples, both branches of each (Daikon splits on a condition and its
+// negation): each field some samples send and others do not; each field with two to four values (a flag, a short choice).
+void Guards(const TArray<const FStoredSample*>& Samples, TArray<TPair<FString, TSharedPtr<FJsonValue>>>& Out)
+{
+    TMap<FString, int32> Present;
+    TMap<FString, TMap<FString, TSharedPtr<FJsonValue>>> Values;
+    for (const FStoredSample* Sample : Samples)
+    {
+        for (const auto& Pair : Sample->Vars)
+        {
+            if (!Pair.Key.StartsWith(TEXT("in.")) || !Pair.Value.IsValid()) continue;
+            Present.FindOrAdd(Pair.Key)++;
+            FString Text;
+            bool bBool = false;
+            if (Pair.Value->TryGetString(Text) || Pair.Value->TryGetBool(bBool))
+            {
+                Values.FindOrAdd(Pair.Key).Add(Text.IsEmpty() ? LexToString(bBool) : Text, Pair.Value);
+            }
+        }
+    }
+    for (const auto& Pair : Present)
+    {
+        if (Pair.Value < Samples.Num() && Out.Num() < MaxGuards) Out.Emplace(Pair.Key, nullptr);
+    }
+    for (const auto& Pair : Values)
+    {
+        if (Pair.Value.Num() < 2 || Pair.Value.Num() > MaxGuardValues) continue;
+        for (const auto& Value : Pair.Value)
+        {
+            if (Out.Num() < MaxGuards) Out.Emplace(Pair.Key, Value.Value);
+        }
+    }
+    // And the state before, as Daikon splits on orig(): a list a named object held empty before the call in some samples
+    // and not in others (a widget tree's root with no children yet takes the panel added to it whole).
+    const TSet<FString> Lists = ListsBefore(Samples);
+    const TSharedPtr<FJsonValue> Zero = MakeShared<FJsonValueNumber>(0);
+    TMap<FString, TPair<int32, int32>> EmptyOrNot;
+    for (const FStoredSample* Sample : Samples)
+    {
+        const auto Get = [Sample](const FString& Name) { return Sample->Get(Name); };
+        for (const FString& Var : Lists)
+        {
+            const TSharedPtr<FJsonValue>* Value = Sample->Get(Var);
+            double Count = 0;
+            if (ConditionHolds(Var, Zero, Get)) EmptyOrNot.FindOrAdd(Var).Key++;
+            else if (Value && Value->IsValid() && (*Value)->TryGetNumber(Count)) EmptyOrNot.FindOrAdd(Var).Value++;
+        }
+    }
+    TArray<TPair<FString, int32>> Balanced; // the most even splits first
+    for (const auto& Pair : EmptyOrNot)
+    {
+        if (Pair.Value.Key > 0 && Pair.Value.Value > 0) Balanced.Emplace(Pair.Key, FMath::Min(Pair.Value.Key, Pair.Value.Value));
+    }
+    Balanced.Sort([](const TPair<FString, int32>& A, const TPair<FString, int32>& B) { return A.Value != B.Value ? A.Value > B.Value : A.Key < B.Key; });
+    for (int32 Index = 0; Index < Balanced.Num() && Index < MaxEmptyGuards; ++Index)
+    {
+        Out.Emplace(Balanced[Index].Key, MakeShared<FJsonValueNumber>(0));
+    }
 }
 } // namespace McpWriteContracts::Mining

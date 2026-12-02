@@ -21,7 +21,8 @@ constexpr int32 MaxFamily = 16;
  *  linear   Var = A * Other + B (counts and amounts: a size, a count of touched rows, a value before the call);
  *  shape    the object path Var holds (or @<key>/@path, the bound object's own) has the shape Value, written over the
  *           request variables in Alternatives (McpWriteShape.cpp).
- *  Guard (a request variable) limits it to calls that send it, or send it as GuardValue (Daikon's splitting). */
+ *  Guard (a request variable) limits it to calls that send it, send it as GuardValue, or (GuardValue null) do not send
+ *  it (Daikon's splitting, both branches); AndGuard, read the same way, narrows it to calls that meet both. */
 struct FContract
 {
     FString Scope;
@@ -33,6 +34,8 @@ struct FContract
     double B = 0.0;
     FString Guard;
     TSharedPtr<FJsonValue> GuardValue;
+    FString AndGuard;
+    TSharedPtr<FJsonValue> AndGuardValue;
     /** equal: the request variables that read the same as Other in every observed run (Daikon's equality set); any of
      *  them read back holds, since the runs cannot tell which one the state follows. */
     TArray<FString> Alternatives;
@@ -71,6 +74,14 @@ inline constexpr const TCHAR* SentVar = TEXT("@sent");
 bool InDomain(const FContract& Contract, FGetVar Vars);
 void DomainToJson(const FContract& Contract, const TSharedPtr<FJsonObject>& Out);
 void DomainFromJson(const TSharedPtr<FJsonObject>& Object, FContract& Out);
+
+/** Whether a call meets one condition of a guard: Var sent (Value invalid), sent as Value, or not sent (Value null). A
+ *  list's count before the call (<key>/pre/<path>#) reads 0 too where the reference that would hold the list read None
+ *  before (a widget tree with no root yet holds no slots). */
+bool ConditionHolds(const FString& Var, const TSharedPtr<FJsonValue>& Value, FGetVar Vars);
+/** A not-sent condition may name several fields (Var joined with GuardSeparator): it holds where none is sent. */
+inline constexpr const TCHAR* GuardSeparator = TEXT(", ");
+TArray<FString> GuardNames(const FString& Var);
 
 /** Whether Contract holds over one sample's variables; OutActual is what Var read (No only). */
 EHolds HoldsWith(const FContract& Contract, FGetVar Vars, TSharedPtr<FJsonValue>* OutActual = nullptr);

@@ -161,6 +161,11 @@ void WalkObject(FWalk& Walk, UObject* Object, const FString& Prefix, int32 Depth
 {
     Walk.Visited.Add(Object);
     Walk.Put(Prefix + TEXT("@class"), Text(Object->GetClass()->GetName()));
+    if (!Prefix.IsEmpty())
+    {
+        // Which object an inlined prefix is: the miner tells one object read under two names from two alike objects.
+        Walk.Put(Prefix + TEXT("@id"), Text(Object->GetPathName()));
+    }
     for (TFieldIterator<FProperty> It(Object->GetClass()); It && Walk.Left > 0; ++It)
     {
         if (It->IsA<FDelegateProperty>() || It->IsA<FMulticastDelegateProperty>() || (Walk.bPersistentOnly && It->HasAnyPropertyFlags(CPF_Transient)))

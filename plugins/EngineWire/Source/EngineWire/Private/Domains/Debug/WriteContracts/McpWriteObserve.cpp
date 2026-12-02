@@ -44,7 +44,8 @@ void KeepNumbers(FFlat& Flat)
 {
     for (auto It = Flat.CreateIterator(); It; ++It)
     {
-        if (!It.Value().IsValid() || It.Value()->Type != EJson::Number)
+        // Counts and amounts, and the references that were None: a list under one held nothing (ConditionHolds).
+        if (!It.Value().IsValid() || (It.Value()->Type != EJson::Number && It.Value()->Type != EJson::Null))
         {
             It.RemoveCurrent();
         }
@@ -141,10 +142,20 @@ void ReadScope(const FScope& Scope, const TArray<UObject*>& Within, const TShare
         }
         Read.Vars.Append(Out);
     }
+    // The root's names that name no asset or actor are looked for inside the ones that do (a widget tree's own name,
+    // inside the widget the request names), as an element's names are.
+    TArray<UObject*> Inside = Within;
+    for (const TPair<FString, FString>& Name : Within.Num() == 0 ? Names : TArray<TPair<FString, FString>>())
+    {
+        if (UObject* Object = ResolveName(Name.Value, {}); Object && !Object->IsA<UWorld>() && !Object->IsA<ULevel>() && !Object->IsA<UPackage>())
+        {
+            Inside.AddUnique(Object);
+        }
+    }
     for (const TPair<FString, FString>& Name : Names)
     {
         const FBound* Before = Scope.Bound.FindByPredicate([&Name](const FBound& B) { return B.Key == Name.Key; });
-        ReadAfter(Read, Name.Key, Name.Value, Within, Before);
+        ReadAfter(Read, Name.Key, Name.Value, Inside, Before);
     }
 }
 } // namespace
@@ -199,6 +210,19 @@ void Begin(const FString& RequestId, const TSharedPtr<FJsonObject>& Payload)
         if (UObject* Object = Bound.Object.Get())
         {
             Within.AddUnique(Object);
+        }
+    }
+    // A root name no asset or actor answers to is looked for inside those that do (ReadScope reads it the same way).
+    for (FBound& Bound : Pending.Scopes[0].Bound)
+    {
+        UObject* Object = Bound.Object.Get() ? nullptr : ResolveName(Bound.Value, Within);
+        if (!Object || Object->IsA<UWorld>() || Object->IsA<ULevel>() || Object->IsA<UPackage>()) continue;
+        Bound.Object = Object;
+        Bound.bExisted = true;
+        if (bReadPre)
+        {
+            FlattenObject(Object, Bound.Pre);
+            if (!Pending.bTrace) KeepNumbers(Bound.Pre);
         }
     }
     for (int32 Index = 1; Index < Pending.Scopes.Num(); ++Index)

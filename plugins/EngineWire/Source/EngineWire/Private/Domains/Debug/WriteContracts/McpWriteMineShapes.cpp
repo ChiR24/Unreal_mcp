@@ -12,6 +12,8 @@
 #include "Domains/Debug/WriteContracts/McpWriteMineParts.h"
 
 #include "Foundation/BridgeHelpers/Security/McpAssetPathCanonical.h"
+#include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
 
 namespace McpWriteContracts::Mining
 {
@@ -172,5 +174,83 @@ TSet<FString> Aliases(const TArray<const FStoredSample*>& Samples)
         if (Leaders.Num() > 0) Out.Add(Pair.Key);
     }
     return Out;
+}
+
+bool SamePackageReference(const FContract& Contract, const TArray<const FStoredSample*>& Samples)
+{
+    // Two variables of objects in one asset reading the same object (a widget's Slot.Content and the tree's
+    // AllWidgets[1]) say how the asset's own objects point at each other, which holds of any such asset, not what the
+    // call did. Variables of objects in two packages (a mesh's slot holding an actor's material) relate what the call
+    // made to what it read (Carries).
+    if (Contract.Kind != TEXT("equal") || !Contract.Other.StartsWith(TEXT("@"))) return false;
+    const FString KeyA = ObjectKeyOf(Contract.Var), KeyB = ObjectKeyOf(Contract.Other);
+    for (const FStoredSample* Sample : Samples)
+    {
+        const TSharedPtr<FJsonValue>* A = Sample->Get(Contract.Var);
+        const TSharedPtr<FJsonValue>* B = Sample->Get(Contract.Other);
+        FString Text;
+        if (A && B && A->IsValid() && (*A)->TryGetString(Text) && Text.StartsWith(TEXT("/")) && !KeyA.IsEmpty() && !KeyB.IsEmpty())
+        {
+            return OnePackage(*Sample, KeyA, KeyB); // the objects the two variables belong to, not the one they name
+        }
+    }
+    return false;
+}
+
+TBitArray<> SameObjectTwice(const TArray<FContract>& Contracts, const TArray<const FStoredSample*>& Samples)
+{
+    // One property of one object read under two names (a tree's root panel as @in.tree.name and as the widget's
+    // WidgetTree.RootWidget.Slots[0].Content) is one Daikon variable read twice: the same claim over both is kept on the
+    // simpler name. The object is the one the walk inlined under the longest prefix it records (<prefix>.@id), or the
+    // bound object itself; two names are one where they reach the same object and property in every sample reading both.
+    const auto Owner = [](const FStoredSample& Sample, const FString& Var, FString& OutLeaf) {
+        const FString Key = ObjectKeyOf(Var);
+        const FStoredObject* Object = Sample.Objects.FindByPredicate([&Key](const FStoredObject& O) { return O.Key == Key; });
+        if (!Object) return FString();
+        const FString Sub = Var.Mid(Key.Len() + 1);
+        for (int32 Dot = Sub.Len() - 1; Dot > 0; --Dot)
+        {
+            if (Sub[Dot] != TEXT('.')) continue;
+            if (const FString* Id = Object->Ids.Find(Sub.Left(Dot + 1))) { OutLeaf = Sub.Mid(Dot + 1); return *Id; }
+        }
+        OutLeaf = Sub;
+        return Object->Path;
+    };
+    TMap<FString, TArray<int32>> Groups;
+    for (int32 Index = 0; Index < Contracts.Num(); ++Index)
+    {
+        const FContract& C = Contracts[Index];
+        if (ObjectKeyOf(C.Var).IsEmpty()) continue;
+        FString Value;
+        if (C.Value.IsValid()) { const TSharedRef<TJsonWriter<>> W = TJsonWriterFactory<>::Create(&Value); FJsonSerializer::Serialize(C.Value, FString(), W); }
+        Groups.FindOrAdd(FString::Join(TArray<FString>{C.Scope, C.Kind, C.Other, Value, C.Guard, C.AndGuard}, TEXT("|"))).Add(Index);
+    }
+    TBitArray<> Drop(false, Contracts.Num());
+    for (const auto& Group : Groups)
+    {
+        for (int32 I = 0; I < Group.Value.Num(); ++I)
+        {
+            for (int32 J = I + 1; J < Group.Value.Num(); ++J)
+            {
+                const FContract& A = Contracts[Group.Value[I]];
+                const FContract& B = Contracts[Group.Value[J]];
+                if (A.Var == B.Var || !SameValue(A.GuardValue, B.GuardValue) || !SameValue(A.AndGuardValue, B.AndGuardValue)) continue;
+                int32 Both = 0;
+                bool bSame = true;
+                for (const FStoredSample* Sample : Samples)
+                {
+                    if (!Sample->bIds) continue; // an older line names no inlined object: unknown, not a difference
+                    FString LeafA, LeafB;
+                    const FString IdA = Owner(*Sample, A.Var, LeafA);
+                    const FString IdB = Owner(*Sample, B.Var, LeafB);
+                    if (IdA.IsEmpty() || IdB.IsEmpty() || !Sample->Get(A.Var) || !Sample->Get(B.Var)) continue;
+                    if (IdA != IdB || LeafA != LeafB) { bSame = false; break; }
+                    ++Both;
+                }
+                if (bSame && Both >= 2) Drop[Simpler(A.Var, B.Var) ? Group.Value[J] : Group.Value[I]] = true;
+            }
+        }
+    }
+    return Drop;
 }
 } // namespace McpWriteContracts::Mining

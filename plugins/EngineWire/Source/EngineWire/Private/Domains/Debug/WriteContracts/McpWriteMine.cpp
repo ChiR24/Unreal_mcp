@@ -21,48 +21,11 @@ namespace McpWriteContracts
 {
 namespace
 {
-constexpr int32 MaxGuards = 24;
-constexpr int32 MaxGuardValues = 4;
-
 FString Identity(const FContract& C)
 {
     FString Value;
     if (C.Value.IsValid()) { const TSharedRef<TJsonWriter<>> W = TJsonWriterFactory<>::Create(&Value); FJsonSerializer::Serialize(C.Value, FString(), W); }
     return FString::Printf(TEXT("%s|%s|%s|%s|%s|%g|%g"), *C.Scope, *C.Kind, *C.Var, *C.Other, *Value, C.A, C.B);
-}
-
-// The request's own conditions over a scope's samples: each field some samples send and others do not, and each field
-// with two to four values (a flag, a short choice).
-void Guards(const TArray<const FStoredSample*>& Samples, TArray<TPair<FString, TSharedPtr<FJsonValue>>>& Out)
-{
-    TMap<FString, int32> Present;
-    TMap<FString, TMap<FString, TSharedPtr<FJsonValue>>> Values;
-    for (const FStoredSample* Sample : Samples)
-    {
-        for (const auto& Pair : Sample->Vars)
-        {
-            if (!Pair.Key.StartsWith(TEXT("in.")) || !Pair.Value.IsValid()) continue;
-            Present.FindOrAdd(Pair.Key)++;
-            FString Text;
-            bool bBool = false;
-            if (Pair.Value->TryGetString(Text) || Pair.Value->TryGetBool(bBool))
-            {
-                Values.FindOrAdd(Pair.Key).Add(Text.IsEmpty() ? LexToString(bBool) : Text, Pair.Value);
-            }
-        }
-    }
-    for (const auto& Pair : Present)
-    {
-        if (Pair.Value < Samples.Num() && Out.Num() < MaxGuards) Out.Emplace(Pair.Key, nullptr);
-    }
-    for (const auto& Pair : Values)
-    {
-        if (Pair.Value.Num() < 2 || Pair.Value.Num() > MaxGuardValues) continue;
-        for (const auto& Value : Pair.Value)
-        {
-            if (Out.Num() < MaxGuards) Out.Emplace(Pair.Key, Value.Value);
-        }
-    }
 }
 
 bool Implied(const FContract& C, const TArray<FContract>& All)
@@ -99,14 +62,13 @@ void MineCapability(const Mining::FScopes& Scopes, const FMineOptions& Options, 
         TSet<FString> Known;
         for (const FContract& C : Whole) Known.Add(Identity(C));
         TArray<TPair<FString, TSharedPtr<FJsonValue>>> Conditions;
-        Guards(Samples, Conditions);
+        Mining::Guards(Samples, Conditions);
         for (const TPair<FString, TSharedPtr<FJsonValue>>& Condition : Conditions)
         {
             TArray<const FStoredSample*> Subset;
             for (const FStoredSample* Sample : Samples)
             {
-                const TSharedPtr<FJsonValue>* Value = Sample->Get(Condition.Key);
-                if (Value && (!Condition.Value.IsValid() || SameValue(*Value, Condition.Value))) Subset.Add(Sample);
+                if (ConditionHolds(Condition.Key, Condition.Value, [Sample](const FString& Name) { return Sample->Get(Name); })) Subset.Add(Sample);
             }
             TArray<FContract> Split;
             MineScope(Pair.Key, Subset, Options.Alpha, Split);
@@ -116,6 +78,9 @@ void MineCapability(const Mining::FScopes& Scopes, const FMineOptions& Options, 
                 if (!Known.Contains(Id) && C.Var != Condition.Key && C.Other != Condition.Key)
                 {
                     Known.Add(Id); // the first condition that supports it is the widest: fields first, then values
+                    // A claim the slice itself guarded (a constant with exceptions, Explain) holds where both do.
+                    C.AndGuard = C.Guard;
+                    C.AndGuardValue = C.GuardValue;
                     C.Guard = Condition.Key;
                     C.GuardValue = Condition.Value;
                     Whole.Add(MoveTemp(C));
@@ -123,18 +88,24 @@ void MineCapability(const Mining::FScopes& Scopes, const FMineOptions& Options, 
             }
         }
         const TSet<FString> Aliases = Mining::Aliases(Samples);
+        const TBitArray<> Twice = Mining::SameObjectTwice(Whole, Samples);
         TBitArray<> Keep(false, Whole.Num()); // decided over the whole list before any is moved out of it
-        for (int32 Index = 0; Index < Whole.Num(); ++Index) Keep[Index] = !Implied(Whole[Index], Whole) && !Aliases.Contains(Whole[Index].Var);
+        for (int32 Index = 0; Index < Whole.Num(); ++Index)
+        {
+            Keep[Index] = !Twice[Index] && !Implied(Whole[Index], Whole) && !Aliases.Contains(Whole[Index].Var) && !Mining::SamePackageReference(Whole[Index], Samples);
+        }
         for (int32 Index = 0; Index < Whole.Num(); ++Index)
         {
             if (Keep[Index]) Out.Add(MoveTemp(Whole[Index]));
         }
     }
-    // A relation to what the request sent says what the call did; a constant over an object's state is the weakest
-    // evidence of the call's own effect. When the list is full, the relations stay first.
+    // When the list is full the claims least likely to hold by coincidence stay, whatever their kind: every kind's
+    // chance is the same test (the probability its samples agree at random), so a guarded constant over many calls
+    // outranks a read-back two fixtures happen to share. Between equal chances a relation to what the request sent says
+    // more of what the call did than a constant over an object's state.
     const auto Tier = [](const FContract& C) { return C.Kind == TEXT("equal") || C.Kind == TEXT("linear") || C.Kind == TEXT("shape") ? 0 : C.Kind == TEXT("const") ? 2 : 1; };
     Out.Sort([&Tier](const FContract& A, const FContract& B) {
-        return Tier(A) != Tier(B) ? Tier(A) < Tier(B) : A.Chance != B.Chance ? A.Chance < B.Chance : A.Samples > B.Samples; });
+        return A.Chance != B.Chance ? A.Chance < B.Chance : Tier(A) != Tier(B) ? Tier(A) < Tier(B) : A.Samples > B.Samples; });
     if (Out.Num() > Options.MaxPerCapability) Out.SetNum(Options.MaxPerCapability);
     TMap<FString, TArray<FString>> Fields;
     for (FContract& C : Out)
@@ -172,7 +143,7 @@ void MineTraces(const FMineOptions& Options, TMap<FString, TArray<FContract>>& O
         Report.Runs.Add(Run);
         Mining::LoadRun(Run, Root / Run, Classes, Options, ByCapability, Report);
     }
-    Mining::DropCensoredFrames(ByCapability);
+    Mining::DropCensored(ByCapability);
     // Capabilities are mined apart from each other (Daikon's program points are independent), one per worker.
     TArray<const TPair<FString, Mining::FScopes>*> Work;
     for (const auto& Pair : ByCapability) Work.Add(&Pair);

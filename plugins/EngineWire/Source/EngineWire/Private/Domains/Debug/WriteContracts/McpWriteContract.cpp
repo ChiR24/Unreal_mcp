@@ -20,12 +20,7 @@ const TSharedPtr<FJsonValue>* Find(FGetVar Vars, const FString& Name)
 
 bool GuardHolds(const FContract& Contract, FGetVar Vars)
 {
-    if (Contract.Guard.IsEmpty())
-    {
-        return true;
-    }
-    const TSharedPtr<FJsonValue>* Value = Find(Vars, Contract.Guard);
-    return Value && (!Contract.GuardValue.IsValid() || SameValue(*Value, Contract.GuardValue));
+    return ConditionHolds(Contract.Guard, Contract.GuardValue, Vars) && ConditionHolds(Contract.AndGuard, Contract.AndGuardValue, Vars);
 }
 
 // The object a variable belongs to is there to read (its @exists is true), or the variable is the @exists itself.
@@ -62,6 +57,7 @@ FString Show(const TSharedPtr<FJsonValue>& Value)
     return Value->TryGetNumber(Number) ? FString::SanitizeFloat(Number) : Value->TryGetBool(bBool) ? LexToString(bBool) : TEXT("?");
 }
 } // namespace
+
 
 bool SameValue(const TSharedPtr<FJsonValue>& A, const TSharedPtr<FJsonValue>& B)
 {
@@ -187,6 +183,8 @@ TSharedPtr<FJsonObject> ContractToJson(const FContract& Contract)
     }
     if (!Contract.Guard.IsEmpty()) Out->SetStringField(TEXT("guard"), Contract.Guard);
     if (Contract.GuardValue.IsValid()) Out->SetField(TEXT("guardValue"), Contract.GuardValue);
+    if (!Contract.AndGuard.IsEmpty()) Out->SetStringField(TEXT("andGuard"), Contract.AndGuard);
+    if (Contract.AndGuardValue.IsValid()) Out->SetField(TEXT("andGuardValue"), Contract.AndGuardValue);
     DomainToJson(Contract, Out);
     Out->SetNumberField(TEXT("samples"), Contract.Samples);
     Out->SetNumberField(TEXT("chance"), Contract.Chance);
@@ -204,6 +202,8 @@ bool ContractFromJson(const TSharedPtr<FJsonObject>& Object, FContract& Out)
     Object->TryGetStringField(TEXT("guard"), Out.Guard);
     Out.Value = Object->TryGetField(TEXT("value"));
     Out.GuardValue = Object->TryGetField(TEXT("guardValue"));
+    Object->TryGetStringField(TEXT("andGuard"), Out.AndGuard);
+    Out.AndGuardValue = Object->TryGetField(TEXT("andGuardValue"));
     Object->TryGetNumberField(TEXT("a"), Out.A);
     Object->TryGetNumberField(TEXT("b"), Out.B);
     Object->TryGetNumberField(TEXT("samples"), Out.Samples);
@@ -228,11 +228,13 @@ FString DescribeContract(const FContract& Contract)
     else if (Contract.Kind == TEXT("shape")) What = FString::Printf(TEXT("%s has the path shape %s"), *Contract.Var, *Show(Contract.Value));
     else if (Contract.Kind == TEXT("allNonNull")) What = FString::Printf(TEXT("every %s names an object"), *Contract.Var);
     else What = FString::Printf(TEXT("%s = %s * %s + %s"), *Contract.Var, *FString::SanitizeFloat(Contract.A), *Contract.Other, *FString::SanitizeFloat(Contract.B));
-    if (!Contract.Guard.IsEmpty())
-    {
-        What += Contract.GuardValue.IsValid() ? FString::Printf(TEXT(" when %s is %s"), *Contract.Guard, *Show(Contract.GuardValue))
-                                              : FString::Printf(TEXT(" when %s is sent"), *Contract.Guard);
-    }
+    const auto When = [](const FString& Var, const TSharedPtr<FJsonValue>& Value) {
+        return !Value.IsValid() ? FString::Printf(TEXT("%s is sent"), *Var)
+             : Value->Type == EJson::Null ? (Var.Contains(GuardSeparator) ? FString::Printf(TEXT("none of %s is sent"), *Var) : FString::Printf(TEXT("%s is not sent"), *Var))
+             : FString::Printf(TEXT("%s is %s"), *Var, *Show(Value));
+    };
+    if (!Contract.Guard.IsEmpty()) What += TEXT(" when ") + When(Contract.Guard, Contract.GuardValue);
+    if (!Contract.AndGuard.IsEmpty()) What += TEXT(" and ") + When(Contract.AndGuard, Contract.AndGuardValue);
     if (!Contract.Scope.IsEmpty())
     {
         What += FString::Printf(TEXT(", for each %s"), *Contract.Scope);

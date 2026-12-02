@@ -10,6 +10,10 @@
 #include "Domains/Debug/WriteContracts/McpWriteContractsTypes.h"
 
 #include "Core/Journal/McpChangeJournal.h"
+#include "EdGraph/EdGraph.h"
+#include "EdGraph/EdGraphNode.h"
+#include "EdGraph/EdGraphPin.h"
+#include "Engine/Blueprint.h"
 #include "GameFramework/Actor.h"
 #include "UObject/Package.h"
 
@@ -17,15 +21,22 @@ namespace McpWriteContracts
 {
 namespace
 {
-// /Game/A/B.B and /Game/A/B are the same package; names compare without case, as the engine finds them.
+// /Game/A/B.B, /Game/A/B and /Game/A/B.B:PersistentLevel.Light are in one package: the package ends at the first dot of
+// the last path part (an actor's own dotted name, or a world named apart from its package, /Temp/Untitled_2.Untitled,
+// follows it). Names compare without case, as the engine finds them.
 FString PackageOf(const FString& Text)
 {
-    int32 Dot = INDEX_NONE;
-    FString Out = Text.StartsWith(TEXT("/")) && Text.FindLastChar(TEXT('.'), Dot) ? Text.Left(Dot) : Text;
+    FString Out = Text;
     int32 Colon = INDEX_NONE;
     if (Out.FindChar(TEXT(':'), Colon))
     {
         Out.LeftInline(Colon);
+    }
+    int32 Slash = INDEX_NONE;
+    const int32 Dot = Out.StartsWith(TEXT("/")) && Out.FindLastChar(TEXT('/'), Slash) ? Out.Find(TEXT("."), ESearchCase::CaseSensitive, ESearchDir::FromStart, Slash) : INDEX_NONE;
+    if (Dot != INDEX_NONE)
+    {
+        Out.LeftInline(Dot);
     }
     return Out.ToLower();
 }
@@ -120,6 +131,8 @@ void AddTouchCounts(const TArray<McpChangeJournal::FRequestTouch>& Touches, cons
         {
             Names.Add(Object->GetPathName().ToLower());
             Names.Add(PackageOf(Object->GetPathName()));
+            // A derived count of the call's own effect, not a property: no class default stands in for it.
+            if (const UBlueprint* Blueprint = Cast<UBlueprint>(Object)) Root.Vars.Add(Read.Key + TEXT("/@unreached#"), MakeShared<FJsonValueNumber>(UnreachedNodes(*Blueprint)));
         }
     }
     int32 Added = 0, AddedAssets = 0, Modified = 0, Deleted = 0, Saved = 0, Unnamed = 0, Unsaved = 0;
@@ -155,5 +168,31 @@ void AddTouchCounts(const TArray<McpChangeJournal::FRequestTouch>& Touches, cons
             }
         }
     }
+}
+
+// Nodes of a Blueprint's graphs that can never run: an exec input no wire reaches (an impure cast the code used as a
+// value, a call left out of the flow). Wires are not reflected properties, so the walk does not see them otherwise.
+int32 UnreachedNodes(const UBlueprint& Blueprint)
+{
+    TArray<UEdGraph*> Graphs;
+    Blueprint.GetAllGraphs(Graphs);
+    int32 Count = 0;
+    for (const UEdGraph* Graph : Graphs)
+    {
+        if (!Graph) continue;
+        for (const auto& Node : Graph->Nodes)
+        {
+            if (!Node || !Node->IsNodeEnabled()) continue;
+            bool bExecIn = false, bReached = false;
+            for (const UEdGraphPin* Pin : Node->Pins)
+            {
+                if (!Pin || Pin->Direction != EGPD_Input || Pin->PinType.PinCategory != TEXT("exec")) continue;
+                bExecIn = true;
+                bReached |= Pin->LinkedTo.Num() > 0;
+            }
+            Count += bExecIn && !bReached ? 1 : 0;
+        }
+    }
+    return Count;
 }
 } // namespace McpWriteContracts

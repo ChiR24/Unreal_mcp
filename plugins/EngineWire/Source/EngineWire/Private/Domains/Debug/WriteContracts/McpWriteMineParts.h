@@ -41,14 +41,24 @@ void Shapes(const FString& Scope, const TArray<const FStoredSample*>& Samples, c
 /** Whether two bound objects lie in one package (an asset and its subobjects, a level and its actors) in Sample. */
 bool OnePackage(const FStoredSample& Sample, const FString& KeyA, const FString& KeyB);
 /** The object variables another, simpler variable names the same object as in every sample they name one. */
+/** An equality between two references to objects of one package: the asset's own structure, not a postcondition. */
+bool SamePackageReference(const FContract& Contract, const TArray<const FStoredSample*>& Samples);
+
+/** The contracts that restate another's claim over one property of one object reached from a longer name. */
+TBitArray<> SameObjectTwice(const TArray<FContract>& Contracts, const TArray<const FStoredSample*>& Samples);
+
 TSet<FString> Aliases(const TArray<const FStoredSample*>& Samples);
 
 /** The scope's categorical request fields, and a contract's domain over them (McpWriteMineDomain.cpp). */
 TArray<FString> Categorical(const TArray<const FStoredSample*>& Samples);
+/** The conditions a scope's samples are split on (McpWriteMineDomain.cpp): a field sent, sent as a value, or a list
+ *  empty before the call. */
+void Guards(const TArray<const FStoredSample*>& Samples, TArray<TPair<FString, TSharedPtr<FJsonValue>>>& Out);
 void AssignDomain(const TArray<FString>& Fields, const TArray<const FStoredSample*>& Samples, FContract& Contract);
 /** Whether every list Sub reads by position held one number of elements over the samples. */
 bool FixedPositions(const TArray<const FStoredSample*>& Applicable, const FString& Key, const FString& Sub);
-/** Guards a constant some samples break by the field exactly those left out; Applicable gets where it then holds. */
+/** Guards a constant some samples break by the field exactly those left out (McpWriteMineRelations.cpp); Applicable
+ *  gets where it then holds. */
 bool Explain(FContract& Contract, const TArray<const FStoredSample*>& Samples, TArray<const FStoredSample*>& Applicable);
 
 /** Whether a class's value at Sub lies under a transient property, by the live class layout (McpWriteTransient.cpp). */
@@ -65,8 +75,8 @@ void LoadClasses(const FString& File, TMap<FString, FFlat>& Out);
 /** Reads one run's traces into Out by capability and scope (McpWriteMineLoad.cpp). */
 void LoadRun(const FString& Run, const FString& Dir, const TMap<FString, FFlat>& Classes, const FMineOptions& Options,
              TMap<FString, FScopes>& Out, FMineReport& Report);
-/** Sets aside the older frame rule's zeros of each capability where that rule's other counts were set aside. */
-void DropCensoredFrames(TMap<FString, FScopes>& ByCapability);
+/** Sets aside an older rule's readings of a variable in each capability where any of them was set aside. */
+void DropCensored(TMap<FString, FScopes>& ByCapability);
 /** Judges the held-out samples with the mined contracts (McpWriteMineEvaluate.cpp). */
 void Evaluate(const TMap<FString, FScopes>& HeldOut, const TMap<FString, TArray<FContract>>& Mined, FEvaluation& Out);
 } // namespace McpWriteContracts::Mining

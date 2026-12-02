@@ -23,6 +23,10 @@ using FFlat = TMap<FString, TSharedPtr<FJsonValue>>;
  *  values. bPersistentOnly leaves out transient properties: what a save keeps, for a read across a restart. */
 void FlattenObject(UObject* Object, FFlat& Out, int32 MaxValues = 2500, bool bPersistentOnly = false);
 
+/** How many nodes of the Blueprint's graphs can never run (an exec input no wire reaches): the root scope's
+ *  @<key>/@unreached# for each Blueprint it names (McpWriteTouches.cpp). */
+int32 UnreachedNodes(const class UBlueprint& Blueprint);
+
 /** A request or reply as variables: scalars by path, a list of scalars item by item and its size (path#). A list of
  *  objects gives only its size: each element is a scope of its own. */
 void FlattenJson(const TSharedPtr<FJsonObject>& Object, const FString& Prefix, FFlat& Out, int32 MaxValues = 400);
@@ -88,9 +92,17 @@ void WriteTrace(const FString& Capability, const TArray<FScopeRead>& Scopes);
 
 /** The root scope's derived variables from what the request touched (McpWriteTouches.cpp): @touch/added#,
  *  addedAssets#, modified#, deleted#, saved#, @frame/unnamed# and, when it saved anything, @save/unsaved#. */
-/** The rule @frame/unnamed# is counted by, stored on each trace line: a line from an older rule (which counted the
- *  assets inside a named folder as unnamed) keeps only a count of 0 when mined. */
-constexpr int32 FrameRule = 2;
+/** The rule @frame/unnamed# is counted by, stored on each trace line. Each rule names more than the one before (2: a
+ *  named folder names the assets inside it; 3: an actor's row is in its level's package even where the world is named
+ *  apart from it, /Temp/Untitled_2.Untitled:PersistentLevel.X), so an older line's 0 holds under it and only that is
+ *  kept when mined. */
+constexpr int32 FrameRule = 3;
+/** The rule the root scope's names were bound by: 2 looks for a name no asset or actor answers to inside the ones that
+ *  do. An older line's @exists false is unknown under it. */
+constexpr int32 BindRule = 2;
+/** The rule inlined objects are named by: 1 records each one's path at <prefix>.@id. A line without it cannot tell one
+ *  object read under two names from two alike objects. */
+constexpr int32 IdRule = 1;
 
 void AddTouchCounts(const TArray<McpChangeJournal::FRequestTouch>& Touches, const TSharedPtr<FJsonObject>& Payload,
                     const TSharedPtr<FJsonObject>& Reply, FScopeRead& Root);

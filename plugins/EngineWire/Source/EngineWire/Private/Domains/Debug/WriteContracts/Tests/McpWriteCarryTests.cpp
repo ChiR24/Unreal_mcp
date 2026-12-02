@@ -65,7 +65,41 @@ bool FMcpWriteCarryTest::RunTest(const FString& Parameters)
         Call.Add(TEXT("@in.outputPath/StaticMaterials[0].MaterialInterface"),
                  MakeShared<FJsonValueString>(TEXT("/Engine/EngineMaterials/WorldGridMaterial.WorldGridMaterial")));
         TestTrue(TEXT("a mesh that lost the material breaks it"), Holds(*Carry, Call) == EHolds::No);
+    TestFalse(TEXT("the carry is a relation the call made, not the asset's own structure"), Mining::SamePackageReference(*Carry, Pointers));
     }
+
+    // One panel slot read as @in.tree.name/Slot and as the widget's RootWidget.Slots[0]: one claim, kept on the simpler.
+    TArray<FStoredSample> Widgets;
+    for (int32 I = 0; I < 4; ++I)
+    {
+        FStoredSample& Sample = Widgets.AddDefaulted_GetRef();
+        Sample.bIds = true;
+        const FString Asset = FString::Printf(TEXT("/Game/UI/WBP_%d.WBP_%d"), I, I);
+        const FString Slot = Asset + TEXT(":WidgetTree.CanvasPanel_0.CanvasPanelSlot_0");
+        FStoredObject& Widget = Bound(Sample, TEXT("@in.widgetPath"), Asset);
+        Widget.Set.Add(TEXT("WidgetTree.RootWidget.Slots[0].LayoutData.Anchors.Maximum.X"), MakeShared<FJsonValueNumber>(I * 0.25));
+        Widget.Ids.Add(TEXT("WidgetTree.RootWidget.Slots[0]."), Slot);
+        // Another slot of the same widget read with the same values is a different object: no claim is dropped for it.
+        Widget.Set.Add(TEXT("WidgetTree.RootWidget.Slots[1].LayoutData.Anchors.Maximum.X"), MakeShared<FJsonValueNumber>(I * 0.25));
+        Widget.Ids.Add(TEXT("WidgetTree.RootWidget.Slots[1]."), Asset + TEXT(":WidgetTree.CanvasPanel_0.CanvasPanelSlot_1"));
+        FStoredObject& Tree = Bound(Sample, TEXT("@in.tree.name"), Asset + TEXT(":WidgetTree.Layout"));
+        Tree.Set.Add(TEXT("Slot.LayoutData.Anchors.Maximum.X"), MakeShared<FJsonValueNumber>(I * 0.25));
+        Tree.Ids.Add(TEXT("Slot."), Slot);
+    }
+    TArray<const FStoredSample*> WidgetPointers;
+    for (const FStoredSample& Sample : Widgets) WidgetPointers.Add(&Sample);
+    TArray<FContract> Twice;
+    for (const TCHAR* Var : {TEXT("@in.widgetPath/WidgetTree.RootWidget.Slots[0].LayoutData.Anchors.Maximum.X"), TEXT("@in.tree.name/Slot.LayoutData.Anchors.Maximum.X"),
+                             TEXT("@in.widgetPath/WidgetTree.RootWidget.Slots[1].LayoutData.Anchors.Maximum.X")})
+    {
+        FContract& C = Twice.AddDefaulted_GetRef();
+        C.Kind = TEXT("equal");
+        C.Var = Var;
+        C.Other = TEXT("in.tree.slot.anchors[2]");
+    }
+    const TBitArray<> Drop = Mining::SameObjectTwice(Twice, WidgetPointers);
+    TestTrue(TEXT("the longer name's claim goes, the simpler stays"), Drop[0] && !Drop[1]);
+    TestFalse(TEXT("a sibling slot with equal values is another object"), Drop[2]);
     return true;
 }
 #endif

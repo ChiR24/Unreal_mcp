@@ -26,6 +26,7 @@ struct FStoredObject
     FFlat Pre;
     bool bHasPre = false;
     bool bPreAll = false; // Pre holds every value (older traces kept the numbers only); no Pre then: the object was new
+    TMap<FString, FString> Ids; // each inlined object's path by its prefix ("Slot." -> the slot), not a variable
 };
 
 /** One stored scope sample: its own variables and its objects, read the way the judge reads a live call. */
@@ -41,8 +42,12 @@ struct FStoredSample
     int32 Call = 0;
     /** Its line counted @frame/unnamed# by an older frame rule (McpWriteContractsTypes.h FrameRule). */
     bool bOlderFrame = false;
-    /** That rule's count was not 0, so it was set aside (unknown under this rule). */
-    bool bFrameSetAside = false;
+    /** Its line bound the root's names by an older rule (McpWriteContractsTypes.h BindRule). */
+    bool bOlderBind = false;
+    /** Its objects record which object each inlined prefix is (McpWriteContractsTypes.h IdRule). */
+    bool bIds = false;
+    /** Variables an older rule read that this one might read otherwise, set aside as unknown. */
+    TSet<FString> SetAside;
 
     const TSharedPtr<FJsonValue>* Get(const FString& Var) const;
 };

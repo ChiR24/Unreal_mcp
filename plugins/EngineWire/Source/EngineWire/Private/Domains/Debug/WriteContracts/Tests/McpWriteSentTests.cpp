@@ -2,7 +2,7 @@
 //
 // Known answers for the request shape a constant was observed on (FContract::Sent): the support's top-level fields are
 // kept, a call that sends one more field is not judged by the constant, the same call without it is, and a relation is
-// judged whatever was sent.
+// judged whatever was sent; and a guard's two branches (sent, not sent) and two conditions at once.
 
 #include "Domains/Debug/WriteContracts/McpWriteMine.h"
 #include "Domains/Debug/WriteContracts/McpWriteMineParts.h"
@@ -71,6 +71,35 @@ bool FMcpWriteSentTest::RunTest(const FString& Parameters)
 
     FContract RoundTrip;
     TestTrue(TEXT("the shape survives the file form"), ContractFromJson(ContractToJson(Constant), RoundTrip) && RoundTrip.bSent && RoundTrip.Sent == Names);
+
+    // Both branches of a split, and two conditions at once: a panel fills the canvas only with no slot sent and the
+    // canvas empty before, where a tree with no root yet counts as empty (its root's slots were not there to count).
+    FContract Fill;
+    Fill.Kind = TEXT("const");
+    Fill.Var = TEXT("@in.tree.name/Slot.LayoutData.Anchors.Maximum.X");
+    Fill.Value = Num(1);
+    Fill.Guard = TEXT("@in.widgetPath/pre/WidgetTree.RootWidget.Slots#");
+    Fill.GuardValue = Num(0);
+    Fill.AndGuard = TEXT("in.tree.slot.size#");
+    Fill.AndGuardValue = MakeShared<FJsonValueNull>();
+    FFlat Fresh;
+    Fresh.Add(TEXT("@in.tree.name/@exists"), MakeShared<FJsonValueBoolean>(true));
+    Fresh.Add(TEXT("@in.tree.name/Slot.LayoutData.Anchors.Maximum.X"), Num(0));
+    Fresh.Add(TEXT("@in.widgetPath/pre/WidgetTree.RootWidget"), MakeShared<FJsonValueNull>());
+    TestTrue(TEXT("no root before (None): its slots count 0, and the unfilled panel breaks the claim"), Holds(Fill, Fresh) == EHolds::No);
+    FFlat Slotted = Fresh;
+    Slotted.Add(TEXT("in.tree.slot.size#"), Num(2));
+    TestTrue(TEXT("a slot sent: the other branch, not judged"), Holds(Fill, Slotted) == EHolds::NotApplicable);
+    FFlat Unread = Fresh;
+    Unread.Remove(TEXT("@in.widgetPath/pre/WidgetTree.RootWidget"));
+    TestTrue(TEXT("a state before never read says nothing of what was empty"), Holds(Fill, Unread) == EHolds::NotApplicable);
+    FFlat Holding = Fresh;
+    Holding.Add(TEXT("@in.widgetPath/pre/WidgetTree.RootWidget"), MakeShared<FJsonValueString>(TEXT("/Game/UI/W.W:WidgetTree.Root")));
+    Holding.Add(TEXT("@in.widgetPath/pre/WidgetTree.RootWidget.Slots#"), Num(2));
+    TestTrue(TEXT("a root that held panels before: not judged"), Holds(Fill, Holding) == EHolds::NotApplicable);
+    FContract FillBack;
+    TestTrue(TEXT("both conditions survive the file form"), ContractFromJson(ContractToJson(Fill), FillBack) && FillBack.AndGuard == Fill.AndGuard &&
+             FillBack.AndGuardValue.IsValid() && FillBack.AndGuardValue->Type == EJson::Null);
     return true;
 }
 #endif

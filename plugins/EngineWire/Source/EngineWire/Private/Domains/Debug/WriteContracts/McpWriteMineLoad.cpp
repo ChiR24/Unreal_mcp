@@ -88,13 +88,20 @@ void LoadRun(const FString& Run, const FString& Dir, const TMap<FString, FFlat>&
                 FStoredSample Sample;
                 Sample.Run = Run;
                 ReadFlat(Scope->GetObjectField(TEXT("vars")), Sample.Vars);
-                // The older frame rule only counted more rows unnamed: its 0 holds under this rule, any other count is
-                // unknown (DropCensoredFrames then sets the capability's older zeros aside too).
-                int32 Frame = 0;
+                // An older rule's reading is kept where this rule would read the same (a frame count of 0, a root name
+                // that was found) and set aside where it might not (DropCensored then sets aside the rest of it too).
+                int32 Frame = 0, Bind = 0, Ids = 0;
+                Sample.bIds = Row->TryGetNumberField(TEXT("ids"), Ids) && Ids >= IdRule;
                 Sample.bOlderFrame = !Row->TryGetNumberField(TEXT("frame"), Frame) || Frame < FrameRule;
+                Sample.bOlderBind = !Row->TryGetNumberField(TEXT("bind"), Bind) || Bind < BindRule;
                 const TSharedPtr<FJsonValue>* Unnamed = Sample.Vars.Find(TEXT("@frame/unnamed#"));
-                Sample.bFrameSetAside = Sample.bOlderFrame && Unnamed && (*Unnamed)->AsNumber() != 0;
-                if (Sample.bFrameSetAside) Sample.Vars.Remove(TEXT("@frame/unnamed#"));
+                if (Sample.bOlderFrame && Unnamed && (*Unnamed)->AsNumber() != 0) Sample.SetAside.Add(TEXT("@frame/unnamed#"));
+                bool bExists = true;
+                for (const auto& Pair : Sample.bOlderBind && Scope->GetStringField(TEXT("path")).IsEmpty() ? Sample.Vars : FFlat())
+                {
+                    if (Pair.Key.EndsWith(TEXT("/@exists")) && Pair.Value.IsValid() && Pair.Value->TryGetBool(bExists) && !bExists) Sample.SetAside.Add(Pair.Key);
+                }
+                for (const FString& Var : Sample.SetAside) Sample.Vars.Remove(Var);
                 const TSharedPtr<FJsonObject>* Objects = nullptr;
                 if (Scope->TryGetObjectField(TEXT("objects"), Objects) && Objects)
                 {
@@ -108,6 +115,13 @@ void LoadRun(const FString& Run, const FString& Dir, const TMap<FString, FFlat>&
                         const FString Class = Stored->GetStringField(TEXT("class"));
                         Object.Defaults = Classes.Find(Class);
                         ReadFlat(Stored->GetObjectField(TEXT("set")), Object.Set);
+                        for (auto It = Object.Set.CreateIterator(); It; ++It)
+                        {
+                            if (!It.Key().EndsWith(TEXT(".@id"))) continue;
+                            FString Path;
+                            if (It.Value().IsValid() && It.Value()->TryGetString(Path)) Object.Ids.Add(It.Key().LeftChop(3), Path);
+                            It.RemoveCurrent();
+                        }
                         DropTransient(Class, Object.Set, Object.Defaults);
                         const TArray<TSharedPtr<FJsonValue>>* Missing = nullptr;
                         if (Stored->TryGetArrayField(TEXT("missing"), Missing) && Missing)
@@ -117,6 +131,7 @@ void LoadRun(const FString& Run, const FString& Dir, const TMap<FString, FFlat>&
                         const TSharedPtr<FJsonObject>* Pre = nullptr;
                         Object.bHasPre = Stored->TryGetObjectField(TEXT("pre"), Pre) && Pre;
                         if (Object.bHasPre) ReadFlat(*Pre, Object.Pre);
+                        for (auto It = Object.Pre.CreateIterator(); It; ++It) if (It.Key().EndsWith(TEXT(".@id"))) It.RemoveCurrent();
                         if (Object.bHasPre) DropTransient(Class, Object.Pre, Object.Defaults);
                         Object.bPreAll = Stored->HasTypedField<EJson::Boolean>(TEXT("preAll")) && Stored->GetBoolField(TEXT("preAll"));
                     }
@@ -140,20 +155,22 @@ void LoadRun(const FString& Run, const FString& Dir, const TMap<FString, FFlat>&
     }
 }
 
-void DropCensoredFrames(TMap<FString, FScopes>& ByCapability)
+void DropCensored(TMap<FString, FScopes>& ByCapability)
 {
-    // An older line's count was kept only when it read 0, so where any was set aside the zeros left are the runs
-    // selected by their outcome: "always 0" would be read off them. The capability then has no older counts at all.
+    // An older reading kept only where it read one way leaves the runs selected by their outcome ("always 0", "always
+    // there" would be read off them): wherever any was set aside, the capability keeps none of that rule's readings of it.
     for (TPair<FString, FScopes>& Capability : ByCapability)
     {
         TArray<FStoredSample>* Roots = Capability.Value.Find(FString());
-        if (!Roots || !Roots->ContainsByPredicate([](const FStoredSample& S) { return S.bFrameSetAside; }))
-        {
-            continue;
-        }
+        if (!Roots) continue;
+        TSet<FString> Censored;
+        for (const FStoredSample& Sample : *Roots) Censored.Append(Sample.SetAside);
         for (FStoredSample& Sample : *Roots)
         {
-            if (Sample.bOlderFrame) Sample.Vars.Remove(TEXT("@frame/unnamed#"));
+            for (const FString& Var : Censored)
+            {
+                if (Var == TEXT("@frame/unnamed#") ? Sample.bOlderFrame : Sample.bOlderBind) Sample.Vars.Remove(Var);
+            }
         }
     }
 }

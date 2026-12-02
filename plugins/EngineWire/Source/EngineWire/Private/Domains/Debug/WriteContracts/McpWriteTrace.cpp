@@ -176,6 +176,8 @@ void WriteTrace(const FString& Capability, const TArray<FScopeRead>& Scopes)
     Line->SetNumberField(TEXT("t"), static_cast<double>(FDateTime::UtcNow().ToUnixTimestamp()));
     // The frame rule this line's @frame/unnamed# was counted by: 2 counts what is in a named folder as named.
     Line->SetNumberField(TEXT("frame"), FrameRule);
+    Line->SetNumberField(TEXT("bind"), BindRule);
+    Line->SetNumberField(TEXT("ids"), IdRule);
     TArray<TSharedPtr<FJsonValue>> Out;
     for (const FScopeRead& Scope : Scopes)
     {

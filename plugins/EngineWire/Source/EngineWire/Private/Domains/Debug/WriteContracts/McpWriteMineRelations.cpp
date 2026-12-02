@@ -2,9 +2,13 @@
 //
 // The relation kinds of the grammar (McpWriteMineParts.h): equal, a state value that reads a request value back, and
 // linear, a count or amount y = a*x + b over a request size or number or the value before the call. Each is falsified by
-// any sample that breaks it and justified by the frequency of the request values it relates.
+// any sample that breaks it and justified by the frequency of the request values it relates. A constant with a few
+// exceptions is related to the condition that tells them apart (Explain).
 
 #include "Domains/Debug/WriteContracts/McpWriteMineParts.h"
+
+#include "Algo/AllOf.h"
+#include "Algo/NoneOf.h"
 
 namespace McpWriteContracts::Mining
 {
@@ -177,4 +181,71 @@ void Carries(const FString& Scope, const TArray<const FStoredSample*>& Samples, 
         Keep(Contract, Applicable.Num(), FrequencyChance(Texts), Alpha, Out);
     }
 }
+
+// A constant that a few calls break may still hold of the calls that sent some field: a button's hover tint is the
+// colour code's only when a colour is sent. When exactly the breaking calls leave out a field every holding call sent
+// (the first such field by name), the constant is kept guarded by it: Daikon's conditional invariant, its condition
+// found from the exceptions instead of from a fixed list of splits.
+namespace
+{
+
+bool SentField(const FStoredSample& Sample, const FString& Field)
+{
+    const TSharedPtr<FJsonValue>* V = Sample.Vars.Find(Field);
+    return V && V->IsValid() && (*V)->Type != EJson::Null;
+}
+
+} // namespace
+
+bool Explain(FContract& Contract, const TArray<const FStoredSample*>& Samples, TArray<const FStoredSample*>& Applicable)
+{
+    TArray<const FStoredSample*> Held, Broken;
+    for (const FStoredSample* Sample : Samples)
+    {
+        const EHolds Verdict = HoldsWith(Contract, [Sample](const FString& Name) { return Sample->Get(Name); });
+        (Verdict == EHolds::Yes ? Held : Verdict == EHolds::No ? Broken : Applicable).Add(Sample);
+    }
+    Applicable.Reset();
+    if (Broken.Num() == 0 || Broken.Num() * 4 > Held.Num()) return false; // a rule with few exceptions, not a split
+    TArray<FString> Fields;
+    for (const auto& Pair : Held[0]->Vars)
+    {
+        if (Pair.Key.StartsWith(TEXT("in.")) && Pair.Value.IsValid() && Pair.Value->Type != EJson::Null &&
+            Algo::AllOf(Held, [&Pair](const FStoredSample* S) { const TSharedPtr<FJsonValue>* V = S->Vars.Find(Pair.Key); return V && V->IsValid() && (*V)->Type != EJson::Null; }) &&
+            Algo::NoneOf(Broken, [&Pair](const FStoredSample* S) { const TSharedPtr<FJsonValue>* V = S->Vars.Find(Pair.Key); return V && V->IsValid() && (*V)->Type != EJson::Null; }))
+        {
+            Fields.Add(Pair.Key);
+        }
+    }
+    // Or the other branch: a field every exception sent and no holding call did (a slot given, where the panel fills
+    // the canvas only without one). One exception sends many fields no other call does, so it takes a few that agree.
+    TArray<FString> Unsent;
+    for (const auto& Pair : Broken.Num() >= MinSamples ? Broken[0]->Vars : FFlat())
+    {
+        if (Pair.Key.StartsWith(TEXT("in.")) && Algo::AllOf(Broken, [&Pair](const FStoredSample* S) { return SentField(*S, Pair.Key); }) &&
+            Algo::NoneOf(Held, [&Pair](const FStoredSample* S) { return SentField(*S, Pair.Key); }))
+        {
+            Unsent.Add(Pair.Key);
+        }
+    }
+    if (Fields.Num() == 0 && Unsent.Num() == 0) return false;
+    Fields.Sort();
+    Unsent.Sort();
+    // The exceptions agree on several fields (a slot and a colour, both given only to the badge): which one the rule
+    // turns on the runs cannot tell, so it holds where none of them is sent, one field of each request object.
+    TMap<FString, FString> ByObject;
+    for (const FString& Field : Unsent)
+    {
+        int32 Dot = INDEX_NONE;
+        const FString Object = Field.FindLastChar(TEXT('.'), Dot) ? Field.Left(Dot) : Field;
+        if (!ByObject.Contains(Object)) ByObject.Add(Object, Field);
+    }
+    TArray<FString> NoneOf;
+    ByObject.GenerateValueArray(NoneOf);
+    NoneOf.Sort();
+    Contract.Guard = Fields.Num() > 0 ? Fields[0] : FString::Join(NoneOf, GuardSeparator);
+    Contract.GuardValue = Fields.Num() > 0 ? TSharedPtr<FJsonValue>() : TSharedPtr<FJsonValue>(MakeShared<FJsonValueNull>());
+    return HeldEverywhere(Contract, Samples, Applicable);
+}
+
 } // namespace McpWriteContracts::Mining

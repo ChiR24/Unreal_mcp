@@ -119,7 +119,7 @@ bool HasContracts(const FString& Capability)
 bool NeedsPre(const FString& Capability)
 {
     return ContractsOf(Capability).ContainsByPredicate(
-        [](const FContract& C) { return C.Var.Contains(TEXT("/pre/")) || C.Other.Contains(TEXT("/pre/")); });
+        [](const FContract& C) { return C.Var.Contains(TEXT("/pre/")) || C.Other.Contains(TEXT("/pre/")) || C.Guard.Contains(TEXT("/pre/")) || C.AndGuard.Contains(TEXT("/pre/")); });
 }
 
 void ContractCounts(TMap<FString, int32>& OutCounts)

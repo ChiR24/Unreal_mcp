@@ -1,8 +1,8 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // Known answers for the frame count (McpWriteTouches.cpp): a folder the request names names the assets inside it, a
-// sibling folder that only shares its name's start does not, and a row nothing names is counted; and for the older
-// rule's counts when mined (McpWriteMineLoad.cpp DropCensoredFrames).
+// sibling folder that only shares its name's start does not, an actor's row is in its level's package, and a row
+// nothing names is counted; and for the older rule's counts when mined (McpWriteMineLoad.cpp DropCensored).
 
 #include "Domains/Debug/WriteContracts/McpWriteMine.h"
 #include "Domains/Debug/WriteContracts/McpWriteMineParts.h"
@@ -45,20 +45,25 @@ bool FMcpWriteFrameTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("the folder sent with a trailing slash names it too"), UnnamedAfter(Inside, TEXT("/Game/Kit/Chain0/")), 0);
     TestEqual(TEXT("a sibling sharing the name's start is not inside it"), UnnamedAfter({TEXT("/Game/Kit/Chain01/M_X")}, TEXT("/Game/Kit/Chain0")), 1);
     TestEqual(TEXT("an asset path names no other asset"), UnnamedAfter({TEXT("/Game/Kit/Chain0/MI_Child0")}, TEXT("/Game/Kit/Chain0/MI_Parent0")), 1);
+    TestEqual(TEXT("an actor of a level is in the level's package"),
+              UnnamedAfter({TEXT("/Game/Maps/L_Hub.L_Hub:PersistentLevel.Light_1")}, TEXT("/Game/Maps/L_Hub")), 0);
+    TestEqual(TEXT("even where the world is named apart from its package"),
+              UnnamedAfter({TEXT("/Temp/Untitled_2.Untitled:PersistentLevel.WorldSettings")}, TEXT("/Temp/Untitled_2")), 0);
+    TestEqual(TEXT("and not in another level's"), UnnamedAfter({TEXT("/Temp/Untitled_2.Untitled:PersistentLevel.WorldSettings")}, TEXT("/Temp/Untitled_1")), 1);
 
     // An older rule's zeros are kept only where none of its counts was set aside: the rest are selected by outcome.
     TMap<FString, Mining::FScopes> ByCapability;
     const auto Add = [&ByCapability](const TCHAR* Capability, bool bOlder, bool bSetAside) {
         FStoredSample& Sample = ByCapability.FindOrAdd(Capability).FindOrAdd(FString()).AddDefaulted_GetRef();
         Sample.bOlderFrame = bOlder;
-        Sample.bFrameSetAside = bSetAside;
-        if (!bSetAside) Sample.Vars.Add(TEXT("@frame/unnamed#"), MakeShared<FJsonValueNumber>(0));
+        if (bSetAside) Sample.SetAside.Add(TEXT("@frame/unnamed#"));
+        else Sample.Vars.Add(TEXT("@frame/unnamed#"), MakeShared<FJsonValueNumber>(0));
     };
     Add(TEXT("asset.delete"), true, true);
     Add(TEXT("asset.delete"), true, false);
     Add(TEXT("asset.delete"), false, false);
     Add(TEXT("asset.rename"), true, false);
-    Mining::DropCensoredFrames(ByCapability);
+    Mining::DropCensored(ByCapability);
     const TArray<FStoredSample>& Deletes = ByCapability[TEXT("asset.delete")][FString()];
     TestTrue(TEXT("a censored capability's older zero is set aside"), !Deletes[1].Vars.Contains(TEXT("@frame/unnamed#")));
     TestTrue(TEXT("its current-rule count stays"), Deletes[2].Vars.Contains(TEXT("@frame/unnamed#")));
