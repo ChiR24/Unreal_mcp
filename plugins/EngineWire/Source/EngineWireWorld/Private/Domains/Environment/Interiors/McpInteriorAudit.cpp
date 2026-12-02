@@ -3,7 +3,7 @@
 // audit_interior (McpInterior.h): the room read, the pieces read as they stand, judged by McpInteriorJudge.cpp and reach on a
 // nav mesh (McpInteriorLoop.cpp), and the relations asked judged as expect judges them. Read only.
 
-#include "Domains/Environment/Interiors/McpInterior.h"
+#include "Domains/Environment/Interiors/McpInteriorBrief.h"
 
 #include "Domains/ControlActor/Placement/McpPlacementMount.h"
 #include "Domains/ControlActor/Placement/Room/McpRoomShape.h"
@@ -124,7 +124,7 @@ FPiece PieceOf(const AActor& Actor)
 }
 
 TSharedPtr<FJsonObject> Audit(UWorld* World, const FRoom& Room, const TArray<AActor*>& Actors, const TArray<AActor*>& Obstacles,
-                              const TArray<FString>& Relations, const TSet<AActor*>& FrontAccess)
+                              const TArray<FString>& Relations, const TSet<AActor*>& FrontAccess, TArray<FBriefCheck>* Brief)
 {
     TArray<FPiece> Pieces;
     for (AActor* Actor : Actors)
@@ -158,6 +158,7 @@ TSharedPtr<FJsonObject> Audit(UWorld* World, const FRoom& Room, const TArray<AAc
         const bool bHolds = A && B && McpRelations::JudgePair(World, A, Words[1], B, Within, Actual, NextCall);
         Verdict.Note(TEXT("relations"), bHolds, Text + TEXT(": ") + Actual);
     }
+    if (Brief && Brief->Num() > 0) JudgeBrief(World, Room, Actors, Obstacles, *Brief, Verdict);
     int32 Failed = 0;
     const TSharedPtr<FJsonObject> Rules = MakeShared<FJsonObject>();
     for (const TPair<FString, FIntPoint>& Rule : Verdict.Tally)
@@ -233,9 +234,18 @@ bool HandleAuditInterior(UEngineWireSubsystem& Bridge, const FString& RequestId,
             Actors.Add(*It);
         }
     }
-    const TSharedPtr<FJsonObject> Result = Audit(World, Room, Actors, Obstacles, McpGetStringListField(Payload, TEXT("relations"), TEXT("")), Front);
-    Bridge.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Audited %d piece(s): %s (%d rule(s) broken)."), Actors.Num(),
-                                  *Result->GetStringField(TEXT("verdict")), static_cast<int32>(Result->GetNumberField(TEXT("failed")))), Result);
+    // The user's brief (pinned for the room), each rule entailed by what this audit checks or named, and judged as it stands.
+    TArray<FBriefRule> Given;
+    if (!ReadBrief(Payload, Given, Why))
+    {
+        Bridge.SendAutomationError(Socket, RequestId, Why, TEXT("INVALID_ARGUMENT"));
+        return true;
+    }
+    TArray<FBriefCheck> Checks = Entail(PinBrief(World, Room, Payload, Given), RulesOf(Payload, &Actors, &Front), nullptr, nullptr);
+    const TSharedPtr<FJsonObject> Result = Audit(World, Room, Actors, Obstacles, McpGetStringListField(Payload, TEXT("relations"), TEXT("")), Front, &Checks);
+    const FString Loose = BriefReply(*Result, Checks);
+    Bridge.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Audited %d piece(s): %s (%d rule(s) broken).%s"), Actors.Num(),
+                                  *Result->GetStringField(TEXT("verdict")), static_cast<int32>(Result->GetNumberField(TEXT("failed"))), *Loose), Result);
     return true;
 }
 } // namespace McpInterior

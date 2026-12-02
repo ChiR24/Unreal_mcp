@@ -197,7 +197,7 @@ FLayout Solve(const FLayoutSpec& Spec, const TArray<FCut>& Cuts, const TArray<FP
 {
     TArray<FWalkCut> Own;
     TArray<FWalkCut>& WalkCuts = Learned ? *Learned : Own;
-    if (Cuts.Num() > 0 || Hint.Num() > 0) return SolveWhole(Spec, Cuts, Hint, bCost, WalkCuts);
+    if (Cuts.Num() > 0 || Hint.Num() > 0 || Spec.Break.IsSet()) return SolveWhole(Spec, Cuts, Hint, bCost, WalkCuts);
     // First parts of the room on their own. Each part relaxes the whole (fewer items, the same room and rules), so a part with no layout proves the room has none, and its conflict, shrunk on a model
     // of one or two items, comes in milliseconds where the whole model can take far longer to prove it.
     const double Began = FPlatformTime::Seconds();

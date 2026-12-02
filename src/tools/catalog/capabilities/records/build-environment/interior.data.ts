@@ -21,12 +21,28 @@ const ROOM = {
   doorClearanceCm: { type: 'number', minimum: 0, maximum: 500, description: 'Floor kept clear inward of each door (default 90).' },
   obstacles: { type: 'array', items: { type: 'string' }, description: 'Actors that are part of the room (a pillar, a fireplace): kept clear of and walked round, not judged.' },
 };
+const BRIEF = {
+  brief: { type: 'object', additionalProperties: false, description: 'The user\'s own rules, as they asked them, apart from the rules this call checks (which may loosen them): pinned for the room (its roomActor, else its box, in this level) for the editor session, joined with any brief given before. Before a pass, each is entailed by the rules checked (on the rule lattice: near within M entails within N for M <= N, facing within D entails within E for D <= E, a corner entails a wall; else proved on CP-SAT with the rule\'s negation added to the laid room\'s model) or named in brief.loosened, and each is judged on what stands (a broken one fails the verdict).', properties: {
+    items: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['name'], properties: {
+      name: str('The piece.'), place: { type: 'string', enum: ['any', 'wall', 'corner', 'center'] }, access: { type: ['string', 'boolean'], enum: ['front', 'side', true, false] }, on: str('The piece it stands on.'),
+    } } },
+    relations: { type: 'array', items: { type: 'string' }, description: '"A near B within 80", "A facing B" (within 45 degrees unless given), "A on B".' },
+  } },
+  briefReset: bool('Unpin the room\'s brief before this one (default false): the user changed their mind.'),
+};
+const BRIEF_OUT = {
+  brief: { type: 'object', additionalProperties: false, required: ['rules', 'entailed', 'loosened'], properties: {
+    rules: int('The brief\'s rules.'), entailed: int('Entailed by the rules checked.'),
+    loosened: { type: 'array', items: { ...BOUNDARY, description: '{rule, asChecked (the rule checked in its place, or dropped), decided (lattice, model or undecided), holds (on what stands)}.' }, description: 'Each brief rule the rules checked do not entail.' },
+  }, description: 'With a brief: how the rules checked stand to it.' },
+};
 const AUDIT_OUT = {
   verdict: str('pass, fail or inconclusive (no piece).'), pieces: int('Pieces judged.'), failed: int('Rules broken.'),
   walkableShare: num('Of the free floor, the share a person reaches from a door.'),
   rules: { ...BOUNDARY, description: 'inside, overlap, supported, doors, reach (on the nav mesh) and relations, each {checked, failed}.' },
   navmesh: { ...BOUNDARY, description: 'The nav mesh check: {agentRadius, cellCm, walkwayCm (as walked), narrowDoors (doors narrower than the agent walks through, by index: walked as if that wide, since the doorway is the level\'s), buildMs, why when it could not be built}.' },
   violations: { type: 'array', items: { ...BOUNDARY, description: '{rule, where}.' }, description: 'At most 50.' },
+  ...BRIEF_OUT,
 };
 
 export const INTERIOR_RECORDS: readonly CapabilityRecordSource[] = [
@@ -41,6 +57,7 @@ export const INTERIOR_RECORDS: readonly CapabilityRecordSource[] = [
       actors: { type: 'array', items: { type: 'string' }, description: 'The pieces (labels or names); default every piece compile_interior laid in the room.' },
       frontAccess: { type: 'array', items: { type: 'string' }, description: 'Pieces reached at their front (+X) rather than any side.' },
       relations: { type: 'array', items: { type: 'string' }, description: 'Relations to judge: "Lamp on Desk", "Chair facing Desk", "Sofa near TV within 300".' },
+      ...BRIEF,
     },
     outputProps: AUDIT_OUT,
     required: [], effect: 'read', latency: 'interactive', resources: 'medium',
@@ -66,6 +83,7 @@ export const INTERIOR_RECORDS: readonly CapabilityRecordSource[] = [
       relations: { type: 'array', maxItems: 32, items: { type: 'string' }, description: 'Between items: "Chair facing Desk" (B\'s centre within 45 degrees of A\'s front; "Chair facing Desk within 60" for another angle, 1-90), "Bed near Window within 100".' },
       corrections: { type: 'integer', minimum: 0, maximum: 5, description: 'On impossible, how many corrections to find (default 3; 0 none).' },
       correctionSeconds: { type: 'number', minimum: 1, maximum: 120, description: 'Time for the corrections, each room tried given budgetSeconds of it (default three budgets, at most 60).' },
+      ...BRIEF,
       layoutHint: { type: 'array', maxItems: 24, description: 'A layout for the solve to try first, a pose per floor item (every one, else none): a correction\'s call carries the layout its search laid and the nav mesh walked, so it lays again in its own time. Still checked as any layout is.', items: { type: 'object', additionalProperties: false, required: ['name', 'turn', 'corner'], properties: {
         name: str('The floor item.'),
         turn: { type: 'integer', minimum: 0, maximum: 3, description: 'Quarter turns of its front from +X.' },
@@ -83,6 +101,7 @@ export const INTERIOR_RECORDS: readonly CapabilityRecordSource[] = [
       placed: { type: 'array', items: { ...BOUNDARY, description: '{name, location, yaw, on}.' }, description: 'Each piece.' },
       conflict: { type: 'array', items: { type: 'string' }, description: 'On impossible: the rules that cannot all hold.' },
       minimal: bool('Whether the conflict was shrunk to the rules it needs.'), why: str('Why there is no layout.'),
+      ...BRIEF_OUT,
       corrections: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['changes', 'cost', 'cheapest', 'minimal', 'reached', 'navRounds', 'layout', 'call'], properties: {
         changes: { type: 'array', items: { type: 'string' }, description: 'Each rule loosened or dropped.' },
         cost: { type: 'integer', description: 'Its cost: a distance, angle or corner loosened 2, a front reached at a side 3, a place dropped 4, a relation dropped 5.' },

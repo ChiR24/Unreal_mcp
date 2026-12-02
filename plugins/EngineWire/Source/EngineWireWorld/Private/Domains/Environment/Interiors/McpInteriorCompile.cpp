@@ -5,7 +5,7 @@
 // the relations it takes part in (McpArrange), all spawned or moved in one undo step, and the proof: audit_interior on
 // what stands. A piece is a static mesh sized as asked or an actor already in the level; its front is its +X.
 
-#include "Domains/Environment/Interiors/McpInterior.h"
+#include "Domains/Environment/Interiors/McpInteriorBrief.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Domains/ControlActor/Placement/McpPlacementMount.h"
@@ -53,7 +53,9 @@ bool HandleCompileInterior(UEngineWireSubsystem& Bridge, const FString& RequestI
     FLayoutSpec Spec;
     TArray<FAsked> Asked;
     FString Why;
-    if (!ReadRoom(World, Payload, Spec.Room, Why) || !ReadItems(World, Payload, Asked, Spec.Items, Spec.Hint, Why)) return Fail(Why, TEXT("INVALID_ARGUMENT"));
+    TArray<FBriefRule> Brief;
+    if (!ReadRoom(World, Payload, Spec.Room, Why) || !ReadItems(World, Payload, Asked, Spec.Items, Spec.Hint, Why) || !ReadBrief(Payload, Brief, Why)) return Fail(Why, TEXT("INVALID_ARGUMENT"));
+    Brief = PinBrief(World, Spec.Room, Payload, Brief); // the user's, apart from the rules checked
     TArray<AActor*> Obstacles;
     for (const FString& Name : McpGetStringListField(Payload, TEXT("obstacles"), TEXT("")))
     {
@@ -119,6 +121,8 @@ bool HandleCompileInterior(UEngineWireSubsystem& Bridge, const FString& RequestI
         Result->SetArrayField(TEXT("roomDoorsFromWalls"), Doors);
     }
     if (Layout.Outcome == EOutcome::Error) return Fail(TEXT("The layout solver failed: ") + Layout.Why, TEXT("SOLVER_FAILED"));
+    // Each brief rule entailed by the rules this call checks (on the model of the room laid, when there is one), or named.
+    TArray<FBriefCheck> Checks = Entail(Brief, RulesOf(Payload), Layout.Outcome == EOutcome::Layout ? &Spec : nullptr, &Asked);
     if (Layout.Outcome != EOutcome::Layout)
     {
         const bool bImpossible = Layout.Outcome == EOutcome::Impossible;
@@ -156,6 +160,7 @@ bool HandleCompileInterior(UEngineWireSubsystem& Bridge, const FString& RequestI
             Then += FString::Printf(TEXT(" The level's nav mesh is built on %.0f cm cells, on which its agent needs a %.0f cm walkway; on %g cm cells it needs %.0f cm and these rules hold: run navCells.fixCall, then this call again (or call with navCells fit)."),
                                    Spec.Room.Agent.CellSize, Spec.Room.WalkwayCm, Cell, Walkway);
         }
+        Then += BriefReply(*Result, Checks);
         Bridge.SendAutomationResponse(Socket, RequestId, true, bImpossible ? TEXT("No such room exists: ") + Layout.Why + TEXT(".") + Then
             : TEXT("No layout found in the budget, and none proved impossible: give a larger budgetSeconds or fewer rules."), Result);
         return true;
@@ -163,27 +168,7 @@ bool HandleCompileInterior(UEngineWireSubsystem& Bridge, const FString& RequestI
     Result->SetBoolField(TEXT("optimal"), Layout.bOptimal);
     Result->SetNumberField(TEXT("softCostCm"), FMath::RoundToDouble(Layout.Objective));
     Result->SetNumberField(TEXT("walkCuts"), Layout.WalkCuts);
-    const TSharedPtr<FJsonObject> NavOut = MakeShared<FJsonObject>();
-    NavOut->SetNumberField(TEXT("rounds"), Nav.Rounds);
-    NavOut->SetNumberField(TEXT("agentRadius"), Nav.AgentRadius);
-    NavOut->SetNumberField(TEXT("cellCm"), Spec.Room.Agent.CellSize);
-    if (bFitted) NavOut->SetNumberField(TEXT("fittedFromCellCm"), LevelCell); // navCells fit set the level's nav mesh to cellCm
-    NavOut->SetNumberField(TEXT("walkwayCm"), FMath::RoundToDouble(Spec.Room.WalkwayCm));
-    TArray<TSharedPtr<FJsonValue>> Narrow;
-    for (const int32 Door : Nav.NarrowDoors) Narrow.Add(MakeShared<FJsonValueNumber>(Door));
-    NavOut->SetArrayField(TEXT("narrowDoors"), Narrow);
-    TArray<TSharedPtr<FJsonValue>> ByRound;
-    for (const int32 N : Nav.ReachedByRound) ByRound.Add(MakeShared<FJsonValueNumber>(N));
-    NavOut->SetArrayField(TEXT("reachedByRound"), ByRound);
-    NavOut->SetNumberField(TEXT("buildMs"), FMath::RoundToDouble(Nav.BuildSeconds * 1000.0));
-    TArray<FString> Cut;
-    for (int32 I = 0; I < Nav.Reached.Num(); ++I)
-    {
-        if (!Nav.Reached[I]) Cut.Add(Spec.Items[I].Name + TEXT(": ") + Nav.Reasons[I]);
-    }
-    NavOut->SetArrayField(TEXT("unreached"), McpHandlerUtils::ToJsonStringArray(Cut));
-    if (!Nav.Why.IsEmpty()) NavOut->SetStringField(TEXT("why"), Nav.Why);
-    Result->SetObjectField(TEXT("navmesh"), NavOut);
+    Result->SetObjectField(TEXT("navmesh"), NavReply(Nav, Spec, bFitted ? LevelCell : 0.0));
     // Floor pieces where the layout put them; the rest annealed onto what they stand on.
     TArray<McpArrange::FBody> Bodies;
     for (FAsked& One : Asked)
@@ -276,12 +261,12 @@ bool HandleCompileInterior(UEngineWireSubsystem& Bridge, const FString& RequestI
     for (const AActor* Actor : Placed) Names.Add(Actor->GetActorLabel());
     if (!bDry) Result->SetArrayField(TEXT("affectedActors"), McpHandlerUtils::ToJsonStringArray(Names));
     // The proof: audit_interior on what stands (a dry run has nothing standing to judge).
-    const TSharedPtr<FJsonObject> Proof = bDry ? nullptr : Audit(World, Spec.Room, Placed, Obstacles, Texts, Front);
+    const TSharedPtr<FJsonObject> Proof = bDry ? nullptr : Audit(World, Spec.Room, Placed, Obstacles, Texts, Front, &Checks);
     if (Proof) Result->SetObjectField(TEXT("proof"), Proof);
     const FString Verdict = Proof ? Proof->GetStringField(TEXT("verdict")) : FString(TEXT("not_run"));
     Result->SetStringField(TEXT("verdict"), Verdict);
-    Bridge.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("%s %d piece(s) in the room; proof %s."), bDry ? TEXT("Planned") : TEXT("Laid"),
-                                  Rows.Num(), *Verdict), Result);
+    Bridge.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("%s %d piece(s) in the room; proof %s.%s"), bDry ? TEXT("Planned") : TEXT("Laid"),
+                                  Rows.Num(), *Verdict, *BriefReply(*Result, Checks)), Result);
     return true;
 }
 } // namespace McpInterior

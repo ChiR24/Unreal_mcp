@@ -207,6 +207,38 @@ const testCases = [
   ] },
   { scenario: 'ERROR: a layoutHint that leaves a floor item out', toolName: 'build_environment', arguments: { action: 'compile_interior', roomActor: N('Slab'), dryRun: true, items: [
     { name: N('Armchair'), actor: N('Armchair') }, { name: N('LowTable'), actor: N('LowTable') }], layoutHint: [{ name: N('Armchair'), turn: 0, corner: [0, 0] }] }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'COMPILE: the brief asks the armchair walked to at its front within 70 cm; the call relabels it side and asks 184', toolName: 'build_environment', arguments: { action: 'compile_interior', roomActor: N('Slab'), items: [
+    { name: N('Armchair'), actor: N('Armchair'), access: 'side' }, { name: N('LowTable'), actor: N('LowTable') }], relations: [`${N('Armchair')} facing ${N('LowTable')}`, `${N('Armchair')} near ${N('LowTable')} within 184`],
+    brief: { items: [{ name: N('Armchair'), access: 'front' }], relations: [`${N('Armchair')} near ${N('LowTable')} within 70`] }, briefReset: true, corrections: 0, seed: 3 }, expected: 'success', timeoutMs: 120000, assertions: [
+    { path: 'structuredContent.result.outcome', equals: 'layout', label: 'laid as the call asks' },
+    { path: 'structuredContent.result.brief.rules', equals: 2, label: 'the brief\'s two rules' },
+    { path: 'structuredContent.result.brief.entailed', equals: 0, label: 'neither entailed by the rules checked' },
+    { path: 'structuredContent.result.brief.loosened.0.asChecked', includes: 'at a side', label: 'front access relabelled side, named' },
+    { path: 'structuredContent.result.brief.loosened.1.asChecked', includes: 'within 184', label: 'near loosened to 184, named' },
+    { path: 'structuredContent.result.brief.loosened.1.decided', equals: 'model', label: 'decided on the model: a room holding every rule checked breaks it' },
+    { path: 'structuredContent.result.brief.loosened.0.holds', equals: false, label: 'its front not reached as laid' },
+    { path: 'structuredContent.result.brief.loosened.1.holds', equals: true, label: 'near 70 holds as laid, yet is named: nothing checked guarantees it' },
+    { path: 'structuredContent.result.proof.rules.brief.failed', gte: 1, label: 'judged on what stands' },
+    { path: 'structuredContent.result.verdict', equals: 'fail', label: 'no pass: the room breaks the user\'s brief' },
+  ] },
+  { scenario: 'AUDIT: a later audit of the room, given no brief, is judged against the one pinned', toolName: 'build_environment', arguments: { action: 'audit_interior', roomActor: N('Slab'), actors: [N('Armchair'), N('LowTable')] }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.brief.rules', equals: 2, label: 'the pinned brief' },
+    { path: 'structuredContent.result.brief.loosened.0.asChecked', includes: 'at a side', label: 'this audit checks a side, named' },
+    { path: 'structuredContent.result.verdict', equals: 'fail', label: 'no pass' },
+  ] },
+  { scenario: 'COMPILE: a call that keeps the brief is passed with nothing named', toolName: 'build_environment', arguments: { action: 'compile_interior', roomActor: N('Slab'), items: [
+    { name: N('Armchair'), actor: N('Armchair') }, { name: N('LowTable'), actor: N('LowTable') }], relations: [`${N('Armchair')} facing ${N('LowTable')}`, `${N('Armchair')} near ${N('LowTable')} within 184`],
+    brief: { items: [{ name: N('Armchair'), access: 'front' }], relations: [`${N('Armchair')} facing ${N('LowTable')}`, `${N('Armchair')} near ${N('LowTable')} within 200`] }, briefReset: true, corrections: 0, seed: 3 }, expected: 'success', timeoutMs: 120000, assertions: [
+    { path: 'structuredContent.result.brief.rules', equals: 3, label: 'three rules' },
+    { path: 'structuredContent.result.brief.entailed', equals: 3, label: 'all entailed' },
+    { path: 'structuredContent.result.brief.loosened', length: 0, label: 'none loosened' },
+    { path: 'structuredContent.result.verdict', equals: 'pass', label: 'proved' },
+  ] },
+  { scenario: 'AUDIT: briefReset with no brief unpins the room', toolName: 'build_environment', arguments: { action: 'audit_interior', roomActor: N('Slab'), actors: [N('Armchair'), N('LowTable')], briefReset: true }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.brief', exists: false, label: 'no brief left to judge' },
+  ] },
+  { scenario: 'ERROR: a brief relation that is no rule', toolName: 'build_environment', arguments: { action: 'compile_interior', roomActor: N('Slab'), dryRun: true, items: [
+    { name: N('Armchair'), actor: N('Armchair') }], brief: { relations: [`${N('Armchair')} beside ${N('LowTable')}`] } }, expected: 'error|INVALID_ARGUMENT' },
   // 90 cm before the chair: a 70 cm wide person fits, the agent on the level's 19 cm cells (114 cm) does not.
   { scenario: 'Setup: the level\'s nav mesh over the slab', toolName: 'manage_level_structure', arguments: { action: 'create_volume', volumeClass: 'NavMeshBoundsVolume', volumeName: N('NavBounds'), location: { x: x0 + 8250, y: y0 + 200, z: 0 }, extent: { x: 500, y: 500, z: 300 } }, expected: 'success' },
   { scenario: 'COMPILE: within 90 cm holds only on finer nav cells, and says which', toolName: 'build_environment', arguments: { action: 'compile_interior', roomActor: N('Slab'), dryRun: true, items: [

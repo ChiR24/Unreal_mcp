@@ -13,6 +13,11 @@ class UEngineWireSubsystem;
 class UStaticMesh;
 class UWorld;
 
+namespace McpInterior
+{
+struct FBriefCheck; // McpInteriorBrief.h
+}
+
 // Furnished rooms: build_environment compile_interior and audit_interior. A room is a box with doors in its walls; the
 // pieces stand on its floor or on each other. The layout is a constraint layout engine (after Holodeck, CVPR
 // 2024, and Infinigen Indoors, CVPR 2024): the caller sends relations (against a wall, in a corner, facing, near, on,
@@ -116,6 +121,16 @@ struct FRelation
     FString Text;
 };
 
+// A rule a layout must break (McpInteriorEntail.cpp): a layout that holds every rule asked and breaks this one shows the
+// rules asked do not entail it. A relation (near or facing), or an item's place (wall, corner or center).
+struct FBreak
+{
+    FRelation Relation;
+    int32 Item = INDEX_NONE;
+    EPlace Place = EPlace::Any;
+    bool IsSet() const { return Relation.Subject != INDEX_NONE || Item != INDEX_NONE; }
+};
+
 // How a correction (McpInteriorCorrect.cpp) changes a rule: kept as asked, loosened (near: a walkway further; facing:
 // the other's centre anywhere its line ahead meets; corner: a wall; a front reached: reached at a side), or dropped.
 enum class EChange : uint8
@@ -145,6 +160,7 @@ struct FLayoutSpec
     int32 Seed = 1;
     double BudgetSeconds = 10.0;
     TArray<FPose> Hint; // per item, or none: a layout to start the search from (a correction's, layoutHint)
+    FBreak Break;       // set: a layout must break this rule too (entailment, McpInteriorEntail.cpp)
 };
 
 enum class EOutcome : uint8
@@ -249,11 +265,14 @@ TArray<FCorrection> Correct(const FLayoutSpec& Spec, const TArray<FAsked>& Asked
 /** Spec with Changes made: the room the caller would ask for (OutRelations: each relation's text so, empty if dropped;
     OutKept: the index asked of each relation kept). */
 FLayoutSpec Corrected(const FLayoutSpec& Spec, const TMap<FString, EChange>& Changes, TArray<FString>* OutRelations = nullptr, TArray<int32>* OutKept = nullptr);
+/** compile_interior's navmesh reply: the nav mesh rounds and what they reached (FittedFromCell > 0: navCells fit). */
+TSharedPtr<FJsonObject> NavReply(const FNavCheck& Nav, const FLayoutSpec& Spec, double FittedFromCell);
 /** compile_interior's corrections reply (McpInteriorCorrectReply.cpp) into Result: corrections, each with the call (Payload
     so changed) that lays it, and correctionsTried. */
 void CorrectionsReply(FJsonObject& Result, const TArray<FCorrection>& Found, const TArray<FString>& Tried, const TArray<FAsked>& Asked, const TSharedPtr<FJsonObject>& Payload);
 /** What a change does to a rule, as the caller reads it. */
 FString DescribeChange(const FLayoutSpec& Spec, const FString& Rule, EChange Change);
+
 
 /** compile_interior's items read (McpInteriorItems.cpp): each a mesh sized as asked or an actor in the level; the floor ones
     also as layout items, and layoutHint (a pose {name, turn, corner} per floor item) as Hint. False with the refusal. */
@@ -263,9 +282,9 @@ bool ReadItems(UWorld* World, const TSharedPtr<FJsonObject>& Payload, TArray<FAs
 bool ReadRoom(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FRoom& Out, FString& OutWhy);
 /** An actor as a piece: what it draws, turned with it. */
 FPiece PieceOf(const AActor& Actor);
-/** audit_interior on actors in the room, relations judged as expect judges them. */
+/** audit_interior on actors in the room, relations judged as expect judges them, and Brief's rules on what stands. */
 TSharedPtr<FJsonObject> Audit(UWorld* World, const FRoom& Room, const TArray<AActor*>& Actors, const TArray<AActor*>& Obstacles,
-                              const TArray<FString>& Relations, const TSet<AActor*>& FrontAccess);
+                              const TArray<FString>& Relations, const TSet<AActor*>& FrontAccess, TArray<FBriefCheck>* Brief = nullptr);
 
 bool HandleAuditInterior(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
 bool HandleCompileInterior(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);

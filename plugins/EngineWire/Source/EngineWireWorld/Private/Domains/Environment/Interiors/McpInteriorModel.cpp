@@ -40,13 +40,6 @@ McpCpSat::FExpr FBuilt::Sy(int32 I) const
 
 namespace
 {
-McpCpSat::FExpr Plus(McpCpSat::FExpr A, const McpCpSat::FExpr& B, int64 Scale = 1)
-{
-    for (int32 K = 0; K < B.Vars.Num(); ++K) A.Add(B.Vars[K], B.Coeffs[K] * Scale);
-    A.Offset += B.Offset * Scale;
-    return A;
-}
-
 int32 Rule(FBuilt& B, const FString& Name)
 {
     const int32 Literal = B.M.NewBool(Name);
@@ -240,6 +233,7 @@ FBuilt Build(const FLayoutSpec& Spec, const TArray<FCut>& Cuts, const FWalk& Gri
     }
     AddWalkCuts(B, Grid, WalkCuts);
     AddRelations(B, Spec);
+    AddBreak(B, Spec);
     BreakSymmetry(B, Spec);
     for (const FCut& Cut : Cuts)
     {

@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 
-#include "Domains/Environment/Interiors/McpInterior.h"
+#include "Domains/Environment/Interiors/McpInteriorBrief.h"
 #include "Domains/Environment/Interiors/McpInteriorModelPrivate.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -183,6 +183,29 @@ bool FMcpInteriorTest::RunTest(const FString& Parameters)
         const FLayout Again = Solve(Fixes[0].Spec, {}, Fixes[0].Layout.Chosen, nullptr, false);
         TestTrue(TEXT("laid again from its hint"), Again.Outcome == EOutcome::Layout && Again.Chosen.Num() == 2 && Again.Chosen[0].Corner == Fixes[0].Layout.Chosen[0].Corner && Again.Chosen[1].Turn == Fixes[0].Layout.Chosen[1].Turn);
     }
+
+    // The brief: each user rule entailed by the rules checked, on the lattice or proved on the model, or named.
+    FLayoutSpec Facing = Lounge;
+    Facing.Relations = {Lounge.Relations[0]};
+    TArray<FAsked> Names;
+    for (int32 I = 0; I < 2; ++I)
+    {
+        Names.AddDefaulted_GetRef().Name = Facing.Items[I].Name;
+        Names.Last().Floor = I;
+    }
+    const auto Rule = [](const TCHAR* Kind, double Within, EPlace Place = EPlace::Any) {
+        FBriefRule R{Kind, FString(Kind) == TEXT("place") ? TEXT("Table") : TEXT("Armchair"), FString(Kind) == TEXT("place") ? FString() : FString(TEXT("Table")), Place};
+        R.Within = Within;
+        R.Text = FString::Printf(TEXT("%s %g"), Kind, Within);
+        return R;
+    };
+    const TArray<FBriefRule> Checked{Rule(TEXT("facing"), 45.0), Rule(TEXT("near"), 100.0), Rule(TEXT("place"), 0.0, EPlace::Corner)};
+    const TArray<FBriefCheck> Brief = Entail({Rule(TEXT("near"), 150.0), Rule(TEXT("near"), 40.0), Rule(TEXT("place"), 0.0, EPlace::Wall)}, Checked, &Facing, &Names);
+    const TArray<FBriefCheck> Wide = Entail({Rule(TEXT("near"), 700.0)}, {Checked[0]}, &Facing, &Names);
+    TestTrue(TEXT("near within 100 entails within 150 on the lattice"), Brief[0].bEntailed && Brief[0].Decided == TEXT("lattice"));
+    TestTrue(TEXT("but not within 40: a room holding the rules checked breaks it"), !Brief[1].bEntailed && Brief[1].Decided == TEXT("model") && Brief[1].AsChecked == TEXT("near 100"));
+    TestTrue(TEXT("a corner entails a wall"), Brief[2].bEntailed && Brief[2].Decided == TEXT("lattice"));
+    TestTrue(TEXT("near within 700, checked by no rule, is proved on the model: the room holds no gap so wide"), Wide[0].bEntailed && Wide[0].Decided == TEXT("model") && Wide[0].AsChecked == TEXT("dropped"));
     return true;
 }
 #endif

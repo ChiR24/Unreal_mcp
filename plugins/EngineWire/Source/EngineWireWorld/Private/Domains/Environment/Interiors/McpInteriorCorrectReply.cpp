@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// compile_interior's corrections as the caller reads them (McpInterior.h): for each, what it loosens or drops, its
+// compile_interior's replies (McpInterior.h): its nav mesh check, and its corrections as the caller reads them: for each, what it loosens or drops, its
 // cost, the layout the nav mesh walked, and the call that lays it: this call with the items' place and access and the
 // relations as the correction asks them, so the caller picks a finished room instead of editing one by hand.
 #include "Domains/Environment/Interiors/McpInterior.h"
@@ -75,6 +75,31 @@ TSharedPtr<FJsonObject> CallFor(const FCorrection& One, const TArray<FAsked>& As
     return Call;
 }
 } // namespace
+
+TSharedPtr<FJsonObject> NavReply(const FNavCheck& Nav, const FLayoutSpec& Spec, double FittedFromCell)
+{
+    const TSharedPtr<FJsonObject> NavOut = MakeShared<FJsonObject>();
+    NavOut->SetNumberField(TEXT("rounds"), Nav.Rounds);
+    NavOut->SetNumberField(TEXT("agentRadius"), Nav.AgentRadius);
+    NavOut->SetNumberField(TEXT("cellCm"), Spec.Room.Agent.CellSize);
+    if (FittedFromCell > 0.0) NavOut->SetNumberField(TEXT("fittedFromCellCm"), FittedFromCell); // navCells fit set the level's nav mesh to cellCm
+    NavOut->SetNumberField(TEXT("walkwayCm"), FMath::RoundToDouble(Spec.Room.WalkwayCm));
+    TArray<TSharedPtr<FJsonValue>> Narrow;
+    for (const int32 Door : Nav.NarrowDoors) Narrow.Add(MakeShared<FJsonValueNumber>(Door));
+    NavOut->SetArrayField(TEXT("narrowDoors"), Narrow);
+    TArray<TSharedPtr<FJsonValue>> ByRound;
+    for (const int32 N : Nav.ReachedByRound) ByRound.Add(MakeShared<FJsonValueNumber>(N));
+    NavOut->SetArrayField(TEXT("reachedByRound"), ByRound);
+    NavOut->SetNumberField(TEXT("buildMs"), FMath::RoundToDouble(Nav.BuildSeconds * 1000.0));
+    TArray<FString> Cut;
+    for (int32 I = 0; I < Nav.Reached.Num(); ++I)
+    {
+        if (!Nav.Reached[I]) Cut.Add(Spec.Items[I].Name + TEXT(": ") + Nav.Reasons[I]);
+    }
+    NavOut->SetArrayField(TEXT("unreached"), McpHandlerUtils::ToJsonStringArray(Cut));
+    if (!Nav.Why.IsEmpty()) NavOut->SetStringField(TEXT("why"), Nav.Why);
+    return NavOut;
+}
 
 void CorrectionsReply(FJsonObject& Result, const TArray<FCorrection>& Found, const TArray<FString>& Tried, const TArray<FAsked>& Asked, const TSharedPtr<FJsonObject>& Payload)
 {

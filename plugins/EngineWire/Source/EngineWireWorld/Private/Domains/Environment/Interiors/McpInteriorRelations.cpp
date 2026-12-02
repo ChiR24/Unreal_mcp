@@ -12,6 +12,44 @@
 
 namespace McpInterior
 {
+using McpCpSat::FExpr;
+
+TArray<TPair<FExpr, int64>> FacingRows(const FBuilt& B, const FRelation& Rel, int32 Q, FExpr& OutMid)
+{
+    // Across A's front its extent is its width b, along it its depth a; the rows are in doubled cm so the centres are whole.
+    const int32 A = Rel.Subject, O = Rel.Object;
+    const int32 Depth = B.Size[A].X, Width = B.Size[A].Y;
+    const bool bOdd = Q % 2 == 1;
+    const int32 LatA = bOdd ? B.X[A] : B.Y[A], LatO = bOdd ? B.X[O] : B.Y[O];
+    const int32 AheadA = bOdd ? B.Y[A] : B.X[A], AheadO = bOdd ? B.Y[O] : B.X[O];
+    const FExpr SLat = bOdd ? B.Sx(O) : B.Sy(O), SAhead = bOdd ? B.Sy(O) : B.Sx(O);
+    TArray<TPair<FExpr, int64>> Rows;
+    // A centimetre inside its edges: a line along an edge only grazes it, and reads as not facing it.
+    FExpr Low = FExpr::Var(LatA, 2).Add(LatO, -2);
+    Low.Offset = Width;
+    Rows.Emplace(Low, 2); // 2 lat_O + 2 <= 2 lat_A + b
+    FExpr High = Plus(FExpr::Var(LatO, 2).Add(LatA, -2), SLat, 2);
+    High.Offset -= Width;
+    Rows.Emplace(High, 2); // 2 lat_A + b <= 2 lat_O + 2 s_O - 2
+    FExpr Ahead = Q < 2 ? Plus(FExpr::Var(AheadO, 2).Add(AheadA, -2), SAhead, 2) : FExpr::Var(AheadA, 2).Add(AheadO, -2);
+    Ahead.Offset += Q < 2 ? -Depth : Depth;
+    Rows.Emplace(Ahead, 1); // O lies ahead of A's centre
+    // Mid: how far A's centre line is from O's centre, doubled.
+    OutMid = Plus(FExpr::Var(LatA, 2).Add(LatO, -2), SLat, -1);
+    OutMid.Offset += Width;
+    if (Rel.Degrees < 90.0)
+    {
+        // Within Degrees: O's centre no further off A's centre line than tan(Degrees) times as far ahead, in 64ths.
+        FExpr Fore = Q < 2 ? Plus(FExpr::Var(AheadO, 2).Add(AheadA, -2), SAhead, 1) : Plus(FExpr::Var(AheadA, 2).Add(AheadO, -2), SAhead, -1);
+        Fore.Offset += Q < 2 ? -Depth : Depth;
+        const int64 Tan = FMath::Max<int64>(1, FMath::RoundToInt64(64.0 * FMath::Tan(FMath::DegreesToRadians(FMath::Max(1.0, Rel.Degrees)))));
+        const FExpr Ahead64 = Plus(FExpr(), Fore, Tan);
+        Rows.Emplace(Plus(Ahead64, OutMid, -64), 0);
+        Rows.Emplace(Plus(Ahead64, OutMid, 64), 0);
+    }
+    return Rows;
+}
+
 void AddRelations(FBuilt& B, const FLayoutSpec& Spec)
 {
     using McpCpSat::FExpr;
@@ -43,48 +81,16 @@ void AddRelations(FBuilt& B, const FLayoutSpec& Spec)
             B.Cost.Add(Gx, 2).Add(Gy, 2);
             continue;
         }
-        // facing: at turn q the line ahead of A's centre meets O's box. Across A's front its extent is its width b,
-        // along it its depth a; the rows are in doubled cm so the centres are whole.
+        // facing: at turn q the line ahead of A's centre meets O's box (FacingRows); how far that line runs off O's
+        // centre is its soft side.
         const int32 Off = M.NewInt(0, Span);
-        const int32 Depth = B.Size[A].X, Width = B.Size[A].Y;
         for (int32 Q = 0; Q < 4; ++Q)
         {
-            const bool bOdd = Q % 2 == 1;
-            const int32 LatA = bOdd ? B.X[A] : B.Y[A], LatO = bOdd ? B.X[O] : B.Y[O];
-            const int32 AheadA = bOdd ? B.Y[A] : B.X[A], AheadO = bOdd ? B.Y[O] : B.X[O];
-            const FExpr SLat = bOdd ? B.Sx(O) : B.Sy(O), SAhead = bOdd ? B.Sy(O) : B.Sx(O);
-            const auto Scaled = [](FExpr E, const FExpr& S, int64 By) {
-                for (int32 V = 0; V < S.Vars.Num(); ++V) E.Add(S.Vars[V], S.Coeffs[V] * By);
-                E.Offset += S.Offset * By;
-                return E;
-            };
+            FExpr Mid;
             const TArray<int32> When{B.R[A][Q], L};
-            // A centimetre inside its edges: a line along an edge only grazes it, and reads as not facing it.
-            FExpr Low = FExpr::Var(LatA, 2).Add(LatO, -2);
-            Low.Offset = Width;
-            M.Linear(Low, 2, MAX_int32, When); // 2 lat_O + 2 <= 2 lat_A + b
-            FExpr High = Scaled(FExpr::Var(LatO, 2).Add(LatA, -2), SLat, 2);
-            High.Offset -= Width;
-            M.Linear(High, 2, MAX_int32, When); // 2 lat_A + b <= 2 lat_O + 2 s_O - 2
-            FExpr Ahead = Q < 2 ? Scaled(FExpr::Var(AheadO, 2).Add(AheadA, -2), SAhead, 2) : FExpr::Var(AheadA, 2).Add(AheadO, -2);
-            Ahead.Offset += Q < 2 ? -Depth : Depth;
-            M.Linear(Ahead, 1, MAX_int32, When); // O lies ahead of A's centre
-            // Off: how far A's centre line is from O's, the soft side of facing.
-            FExpr Mid = Scaled(FExpr::Var(LatA, 2).Add(LatO, -2), SLat, -1);
-            Mid.Offset += Width;
-            // Within 45 degrees: O's centre no further off A's centre line than it is ahead of A's centre.
-            FExpr Fore = Q < 2 ? Scaled(FExpr::Var(AheadO, 2).Add(AheadA, -2), SAhead, 1) : Scaled(FExpr::Var(AheadA, 2).Add(AheadO, -2), SAhead, -1);
-            Fore.Offset += Q < 2 ? -Depth : Depth;
-            if (Rel.Degrees < 90.0)
-            {
-                // Within Degrees: O's centre no further off A's centre line than tan(Degrees) times as far ahead, in 64ths.
-                const int64 Tan = FMath::Max<int64>(1, FMath::RoundToInt64(64.0 * FMath::Tan(FMath::DegreesToRadians(FMath::Max(1.0, Rel.Degrees)))));
-                const FExpr Ahead64 = Scaled(FExpr(), Fore, Tan);
-                M.Linear(Scaled(Ahead64, Mid, -64), 0, MAX_int32, When);
-                M.Linear(Scaled(Ahead64, Mid, 64), 0, MAX_int32, When);
-            }
-            M.Linear(Scaled(FExpr::Var(Off), Mid, -1), 0, MAX_int32, When);
-            M.Linear(Scaled(FExpr::Var(Off), Mid, 1), 0, MAX_int32, When);
+            for (const TPair<FExpr, int64>& Row : FacingRows(B, Rel, Q, Mid)) M.Linear(Row.Key, Row.Value, MAX_int32, When);
+            M.Linear(Plus(FExpr::Var(Off), Mid, -1), 0, MAX_int32, When);
+            M.Linear(Plus(FExpr::Var(Off), Mid, 1), 0, MAX_int32, When);
         }
         B.Cost.Add(Off, 1);
     }
@@ -121,7 +127,8 @@ void BreakSymmetry(FBuilt& B, const FLayoutSpec& Spec)
         for (int32 I = 0; I < J && Class[J] == INDEX_NONE; ++I)
         {
             const FItem& Other = Spec.Items[I];
-            if (Class[I] == I && Other.Half.Equals(Item.Half, 0.01) && Other.Place == Item.Place && Other.bFront == Item.bFront && Other.Look == Item.Look && !Item.Look.IsEmpty() && SwapKeeps(Spec, I, J))
+            const auto Broken = [&](int32 K) { return Spec.Break.Item == K || Spec.Break.Relation.Subject == K || Spec.Break.Relation.Object == K; };
+            if (Class[I] == I && !Broken(I) && !Broken(J) && Other.Half.Equals(Item.Half, 0.01) && Other.Place == Item.Place && Other.bFront == Item.bFront && Other.Look == Item.Look && !Item.Look.IsEmpty() && SwapKeeps(Spec, I, J))
             {
                 Class[J] = I;
             }
