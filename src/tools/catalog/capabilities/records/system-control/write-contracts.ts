@@ -31,7 +31,7 @@ export const WRITE_CONTRACT_RECORDS: readonly CapabilityRecordSource[] = [
       evaluateRuns: { ...NAMES, description: 'Trace runs held out of the mining and judged with what was mined, as the reply funnel judges a live call: a clean run measures false alarms, a run of a broken build what the contracts catch. Use with dryRun to keep the contracts in use.' },
       capabilities: { type: 'array', items: { type: 'string', maxLength: 128 }, maxItems: 256, description: 'Only these capabilities; default all traced.' },
       alpha: { type: 'number', minimum: 1e-9, maximum: 0.1, description: 'Largest chance of coincidence a kept contract may have (default 0.01).' },
-      maxPerCapability: { type: 'integer', minimum: 1, maximum: 4096, description: 'Most contracts kept for one capability, relations first (default 64).' },
+      maxPerCapability: { type: 'integer', minimum: 1, maximum: 4096, description: 'Most contracts kept for one capability, relations first (default 128).' },
       dryRun: { type: 'boolean', description: 'Report what would be mined without writing or loading it.' },
     },
     required: [],

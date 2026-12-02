@@ -1,0 +1,68 @@
+// Copyright (c) 2025 EngineWire Contributors
+//
+// Known answers for the frame count (McpWriteTouches.cpp): a folder the request names names the assets inside it, a
+// sibling folder that only shares its name's start does not, and a row nothing names is counted; and for the older
+// rule's counts when mined (McpWriteMineLoad.cpp DropCensoredFrames).
+
+#include "Domains/Debug/WriteContracts/McpWriteMine.h"
+#include "Domains/Debug/WriteContracts/McpWriteMineParts.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Core/Journal/McpChangeJournal.h"
+#include "Misc/AutomationTest.h"
+
+namespace
+{
+using namespace McpWriteContracts;
+
+int32 UnnamedAfter(const TArray<FString>& Paths, const FString& Sent)
+{
+    TArray<McpChangeJournal::FRequestTouch> Touches;
+    for (const FString& Path : Paths)
+    {
+        McpChangeJournal::FRequestTouch& Touch = Touches.AddDefaulted_GetRef();
+        Touch.Path = Path;
+        Touch.bDeleted = true;
+    }
+    TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
+    Payload->SetStringField(TEXT("path"), Sent);
+    FScopeRead Root;
+    AddTouchCounts(Touches, Payload, MakeShared<FJsonObject>(), Root);
+    const TSharedPtr<FJsonValue>* Unnamed = Root.Vars.Find(TEXT("@frame/unnamed#"));
+    return Unnamed ? static_cast<int32>((*Unnamed)->AsNumber()) : -1;
+}
+} // namespace
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpWriteFrameTest, "EngineWire.Debug.WriteContracts.Frame",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpWriteFrameTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    const TArray<FString> Inside = {TEXT("/Game/Kit/Chain0/M_Base0.M_Base0"), TEXT("/Game/Kit/Chain0/Sub/MI_Child0"),
+                                    TEXT("/Game/Kit/Chain0/L_Map.L_Map:PersistentLevel.Light_1")};
+    TestEqual(TEXT("a named folder names what is in it, however deep"), UnnamedAfter(Inside, TEXT("/Game/Kit/Chain0")), 0);
+    TestEqual(TEXT("the folder sent with a trailing slash names it too"), UnnamedAfter(Inside, TEXT("/Game/Kit/Chain0/")), 0);
+    TestEqual(TEXT("a sibling sharing the name's start is not inside it"), UnnamedAfter({TEXT("/Game/Kit/Chain01/M_X")}, TEXT("/Game/Kit/Chain0")), 1);
+    TestEqual(TEXT("an asset path names no other asset"), UnnamedAfter({TEXT("/Game/Kit/Chain0/MI_Child0")}, TEXT("/Game/Kit/Chain0/MI_Parent0")), 1);
+
+    // An older rule's zeros are kept only where none of its counts was set aside: the rest are selected by outcome.
+    TMap<FString, Mining::FScopes> ByCapability;
+    const auto Add = [&ByCapability](const TCHAR* Capability, bool bOlder, bool bSetAside) {
+        FStoredSample& Sample = ByCapability.FindOrAdd(Capability).FindOrAdd(FString()).AddDefaulted_GetRef();
+        Sample.bOlderFrame = bOlder;
+        Sample.bFrameSetAside = bSetAside;
+        if (!bSetAside) Sample.Vars.Add(TEXT("@frame/unnamed#"), MakeShared<FJsonValueNumber>(0));
+    };
+    Add(TEXT("asset.delete"), true, true);
+    Add(TEXT("asset.delete"), true, false);
+    Add(TEXT("asset.delete"), false, false);
+    Add(TEXT("asset.rename"), true, false);
+    Mining::DropCensoredFrames(ByCapability);
+    const TArray<FStoredSample>& Deletes = ByCapability[TEXT("asset.delete")][FString()];
+    TestTrue(TEXT("a censored capability's older zero is set aside"), !Deletes[1].Vars.Contains(TEXT("@frame/unnamed#")));
+    TestTrue(TEXT("its current-rule count stays"), Deletes[2].Vars.Contains(TEXT("@frame/unnamed#")));
+    TestTrue(TEXT("an uncensored capability keeps its older zeros"), ByCapability[TEXT("asset.rename")][FString()][0].Vars.Contains(TEXT("@frame/unnamed#")));
+    return true;
+}
+#endif

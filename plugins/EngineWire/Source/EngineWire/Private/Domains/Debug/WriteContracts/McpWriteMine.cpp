@@ -67,9 +67,25 @@ void Guards(const TArray<const FStoredSample*>& Samples, TArray<TPair<FString, T
 
 bool Implied(const FContract& C, const TArray<FContract>& All)
 {
+    const auto Same = [&C](const FContract& O) { return &O != &C && O.Var == C.Var && O.Scope == C.Scope; };
     // A non-null is implied by a constant or a read-back of the same variable.
-    return C.Kind == TEXT("nonNull") && All.ContainsByPredicate([&C](const FContract& O) {
-        return O.Var == C.Var && O.Scope == C.Scope && (O.Kind == TEXT("const") || O.Kind == TEXT("equal")); });
+    if (C.Kind == TEXT("nonNull"))
+    {
+        return All.ContainsByPredicate([&](const FContract& O) { return Same(O) && (O.Kind == TEXT("const") || O.Kind == TEXT("equal")); });
+    }
+    // y = 1 * x + 0 is the read-back y = x.
+    if (C.Kind == TEXT("linear") && C.A == 1 && C.B == 0)
+    {
+        return All.ContainsByPredicate([&](const FContract& O) { return Same(O) && O.Kind == TEXT("equal") && O.Other == C.Other && O.Guard == C.Guard; });
+    }
+    // A constant over a value that reads a request value back (unguarded) is that request value's constancy over the
+    // calls that held it (every coloured button sent one child), not something the call keeps: the relation says it.
+    if (C.Kind == TEXT("const"))
+    {
+        return All.ContainsByPredicate([&](const FContract& O) {
+            return Same(O) && O.Guard.IsEmpty() && (O.Kind == TEXT("equal") || O.Kind == TEXT("linear")) && O.Other.StartsWith(TEXT("in.")); });
+    }
+    return false;
 }
 
 void MineCapability(const Mining::FScopes& Scopes, const FMineOptions& Options, TArray<FContract>& Out)
@@ -107,9 +123,11 @@ void MineCapability(const Mining::FScopes& Scopes, const FMineOptions& Options, 
             }
         }
         const TSet<FString> Aliases = Mining::Aliases(Samples);
-        for (FContract& C : Whole)
+        TBitArray<> Keep(false, Whole.Num()); // decided over the whole list before any is moved out of it
+        for (int32 Index = 0; Index < Whole.Num(); ++Index) Keep[Index] = !Implied(Whole[Index], Whole) && !Aliases.Contains(Whole[Index].Var);
+        for (int32 Index = 0; Index < Whole.Num(); ++Index)
         {
-            if (!Implied(C, Whole) && !Aliases.Contains(C.Var)) Out.Add(MoveTemp(C));
+            if (Keep[Index]) Out.Add(MoveTemp(Whole[Index]));
         }
     }
     // A relation to what the request sent says what the call did; a constant over an object's state is the weakest
@@ -154,6 +172,7 @@ void MineTraces(const FMineOptions& Options, TMap<FString, TArray<FContract>>& O
         Report.Runs.Add(Run);
         Mining::LoadRun(Run, Root / Run, Classes, Options, ByCapability, Report);
     }
+    Mining::DropCensoredFrames(ByCapability);
     // Capabilities are mined apart from each other (Daikon's program points are independent), one per worker.
     TArray<const TPair<FString, Mining::FScopes>*> Work;
     for (const auto& Pair : ByCapability) Work.Add(&Pair);

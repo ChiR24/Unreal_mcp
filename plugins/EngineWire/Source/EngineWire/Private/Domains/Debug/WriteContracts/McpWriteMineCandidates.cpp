@@ -171,6 +171,9 @@ void Constants(const FString& Scope, const TArray<const FStoredSample*>& Samples
     {
         return;
     }
+    // How many elements another object's list holds (a parent panel's slots) is how many siblings the fixture built,
+    // not what the call did to the object it names; a count of its own is related to the request sizes instead.
+    if (Sub.EndsWith(TEXT("#")) && Samples.ContainsByPredicate([&](const FStoredSample* S) { return S->Get(Var) && InsideInner(*S, Key, Sub); })) return;
     // A reply's own constant (warningCount 0, compiled false) is what the call said, not what it left in the editor: a
     // call that honestly reports a warning has not failed to write. Replies are held to the request by relations.
     if (!bVaries && Key.IsEmpty() && Var.StartsWith(TEXT("out."))) return;

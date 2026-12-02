@@ -39,6 +39,10 @@ struct FStoredSample
     FString Run;
     /** The traced call the sample is a scope of (its line among the observations read). */
     int32 Call = 0;
+    /** Its line counted @frame/unnamed# by an older frame rule (McpWriteContractsTypes.h FrameRule). */
+    bool bOlderFrame = false;
+    /** That rule's count was not 0, so it was set aside (unknown under this rule). */
+    bool bFrameSetAside = false;
 
     const TSharedPtr<FJsonValue>* Get(const FString& Var) const;
 };
@@ -53,7 +57,7 @@ struct FMineOptions
     TArray<FString> EvaluateRuns; // runs held out of the mining and judged with what was mined
     TArray<FString> Capabilities; // only these; empty: all
     double Alpha = 0.01;
-    int32 MaxPerCapability = 64;
+    int32 MaxPerCapability = 128;
     TSharedPtr<std::atomic<bool>> Stop; // set by a cancel: no run is read and no capability mined after it
 };
 

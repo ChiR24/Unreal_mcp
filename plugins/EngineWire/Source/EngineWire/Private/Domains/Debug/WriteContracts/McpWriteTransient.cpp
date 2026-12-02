@@ -105,6 +105,15 @@ const TSharedPtr<FJsonValue>* NativeDefault(const FString& ClassName, const FStr
 }
 } // namespace
 
+bool InsideInner(const FStoredSample& Sample, const FString& Key, const FString& Sub)
+{
+    for (int32 Dot = Sub.Len() - 1; Dot > 0; --Dot)
+    {
+        if (Sub[Dot] == TEXT('.') && Sample.Get(Key + TEXT("/") + Sub.Left(Dot) + TEXT(".@class"))) return true;
+    }
+    return false;
+}
+
 const TSharedPtr<FJsonValue>* InnerDefault(const FStoredSample& Sample, const FString& Key, const FString& Sub)
 {
     for (int32 Dot = Sub.Len() - 1; Dot > 0; --Dot)

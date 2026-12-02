@@ -88,6 +88,13 @@ void LoadRun(const FString& Run, const FString& Dir, const TMap<FString, FFlat>&
                 FStoredSample Sample;
                 Sample.Run = Run;
                 ReadFlat(Scope->GetObjectField(TEXT("vars")), Sample.Vars);
+                // The older frame rule only counted more rows unnamed: its 0 holds under this rule, any other count is
+                // unknown (DropCensoredFrames then sets the capability's older zeros aside too).
+                int32 Frame = 0;
+                Sample.bOlderFrame = !Row->TryGetNumberField(TEXT("frame"), Frame) || Frame < FrameRule;
+                const TSharedPtr<FJsonValue>* Unnamed = Sample.Vars.Find(TEXT("@frame/unnamed#"));
+                Sample.bFrameSetAside = Sample.bOlderFrame && Unnamed && (*Unnamed)->AsNumber() != 0;
+                if (Sample.bFrameSetAside) Sample.Vars.Remove(TEXT("@frame/unnamed#"));
                 const TSharedPtr<FJsonObject>* Objects = nullptr;
                 if (Scope->TryGetObjectField(TEXT("objects"), Objects) && Objects)
                 {
@@ -129,6 +136,24 @@ void LoadRun(const FString& Run, const FString& Dir, const TMap<FString, FFlat>&
                 Out.FindOrAdd(Capability).FindOrAdd(Path).Add(MoveTemp(Sample));
                 ++Report.Samples;
             }
+        }
+    }
+}
+
+void DropCensoredFrames(TMap<FString, FScopes>& ByCapability)
+{
+    // An older line's count was kept only when it read 0, so where any was set aside the zeros left are the runs
+    // selected by their outcome: "always 0" would be read off them. The capability then has no older counts at all.
+    for (TPair<FString, FScopes>& Capability : ByCapability)
+    {
+        TArray<FStoredSample>* Roots = Capability.Value.Find(FString());
+        if (!Roots || !Roots->ContainsByPredicate([](const FStoredSample& S) { return S.bFrameSetAside; }))
+        {
+            continue;
+        }
+        for (FStoredSample& Sample : *Roots)
+        {
+            if (Sample.bOlderFrame) Sample.Vars.Remove(TEXT("@frame/unnamed#"));
         }
     }
 }

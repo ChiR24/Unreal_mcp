@@ -79,9 +79,21 @@ void Strings(const TSharedPtr<FJsonValue>& Value, TSet<FString>& Out, int32 Dept
 
 bool Named(const McpChangeJournal::FRequestTouch& Touch, const TSet<FString>& Names)
 {
-    if (Names.Contains(Touch.Path.ToLower()) || Names.Contains(PackageOf(Touch.Path)))
+    const FString Package = PackageOf(Touch.Path);
+    if (Names.Contains(Touch.Path.ToLower()) || Names.Contains(Package))
     {
         return true;
+    }
+    // A folder the request or reply names names what is in it (a folder delete changes every asset under it).
+    FString Folder = Package;
+    int32 Slash = INDEX_NONE;
+    while (Folder.FindLastChar(TEXT('/'), Slash) && Slash > 0)
+    {
+        Folder.LeftInline(Slash);
+        if (Names.Contains(Folder) || Names.Contains(Folder + TEXT("/")))
+        {
+            return true;
+        }
     }
     const AActor* Actor = Touch.Actor.Get();
     return Actor && (Names.Contains(Actor->GetActorLabel().ToLower()) || Names.Contains(Actor->GetName().ToLower()));

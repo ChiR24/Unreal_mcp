@@ -88,6 +88,10 @@ void WriteTrace(const FString& Capability, const TArray<FScopeRead>& Scopes);
 
 /** The root scope's derived variables from what the request touched (McpWriteTouches.cpp): @touch/added#,
  *  addedAssets#, modified#, deleted#, saved#, @frame/unnamed# and, when it saved anything, @save/unsaved#. */
+/** The rule @frame/unnamed# is counted by, stored on each trace line: a line from an older rule (which counted the
+ *  assets inside a named folder as unnamed) keeps only a count of 0 when mined. */
+constexpr int32 FrameRule = 2;
+
 void AddTouchCounts(const TArray<McpChangeJournal::FRequestTouch>& Touches, const TSharedPtr<FJsonObject>& Payload,
                     const TSharedPtr<FJsonObject>& Reply, FScopeRead& Root);
 

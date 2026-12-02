@@ -53,6 +53,8 @@ bool Explain(FContract& Contract, const TArray<const FStoredSample*>& Samples, T
 
 /** Whether a class's value at Sub lies under a transient property, by the live class layout (McpWriteTransient.cpp). */
 bool IsTransientState(const FString& ClassKey, const FString& Sub);
+/** Whether Sub lies inside another object the walk reached from Key's (a parent panel, a child widget). */
+bool InsideInner(const FStoredSample& Sample, const FString& Key, const FString& Sub);
 /** The default of Sub inside the innermost object the walk reached on its way (its native class's), if any. */
 const TSharedPtr<FJsonValue>* InnerDefault(const FStoredSample& Sample, const FString& Key, const FString& Sub);
 /** Removes Values' transient entries. */
@@ -63,6 +65,8 @@ void LoadClasses(const FString& File, TMap<FString, FFlat>& Out);
 /** Reads one run's traces into Out by capability and scope (McpWriteMineLoad.cpp). */
 void LoadRun(const FString& Run, const FString& Dir, const TMap<FString, FFlat>& Classes, const FMineOptions& Options,
              TMap<FString, FScopes>& Out, FMineReport& Report);
+/** Sets aside the older frame rule's zeros of each capability where that rule's other counts were set aside. */
+void DropCensoredFrames(TMap<FString, FScopes>& ByCapability);
 /** Judges the held-out samples with the mined contracts (McpWriteMineEvaluate.cpp). */
 void Evaluate(const TMap<FString, FScopes>& HeldOut, const TMap<FString, TArray<FContract>>& Mined, FEvaluation& Out);
 } // namespace McpWriteContracts::Mining

@@ -174,6 +174,8 @@ void WriteTrace(const FString& Capability, const TArray<FScopeRead>& Scopes)
     TSharedRef<FJsonObject> Line = MakeShared<FJsonObject>();
     Line->SetStringField(TEXT("cap"), Capability);
     Line->SetNumberField(TEXT("t"), static_cast<double>(FDateTime::UtcNow().ToUnixTimestamp()));
+    // The frame rule this line's @frame/unnamed# was counted by: 2 counts what is in a named folder as named.
+    Line->SetNumberField(TEXT("frame"), FrameRule);
     TArray<TSharedPtr<FJsonValue>> Out;
     for (const FScopeRead& Scope : Scopes)
     {
