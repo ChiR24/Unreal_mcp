@@ -78,7 +78,7 @@
     "eslint": "9.39.5",
     "eslint-plugin-n": "^18.2.2",
     "ts-node": "^10.9.2",
-    "typescript": "5.9.3",
+    "typescript": "7.0.2",
     "vitest": "^4.1.12",
     "zod": "^4.6.7"
   }
