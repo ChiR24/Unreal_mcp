@@ -2,7 +2,7 @@
 //
 // Objects and JSON read as variables (McpWriteContractsTypes.h). Every reflected property counts, transient ones too:
 // a Blueprint's compile Status is transient and is what a write that broke the graph leaves behind. Delegates and field
-// paths are left out (no value to compare), and so is any value past the budget.
+// paths are left out (no value to compare), and so is any value past the budget. A GUID reads as assigned or not.
 
 #include "Domains/Debug/WriteContracts/McpWriteContractsTypes.h"
 
@@ -121,6 +121,13 @@ void WalkValue(FWalk& Walk, FProperty* Property, const void* Value, const FStrin
     }
     else if (const FStructProperty* StructProp = CastField<FStructProperty>(Property))
     {
+        if (StructProp->Struct == TBaseStructure<FGuid>::Get())
+        {
+            // A GUID names its object, a fresh one per object or per session: whether one is assigned is state, its
+            // digits are not (a new light's LightGuid read one number in one session and another in the next).
+            Walk.Put(Name + TEXT(".@valid"), MakeShared<FJsonValueBoolean>(static_cast<const FGuid*>(Value)->IsValid()));
+            return;
+        }
         if (StructDepth >= MaxStructDepth)
         {
             return;
@@ -166,16 +173,27 @@ void WalkObject(FWalk& Walk, UObject* Object, const FString& Prefix, int32 Depth
         // Which object an inlined prefix is: the miner tells one object read under two names from two alike objects.
         Walk.Put(Prefix + TEXT("@id"), Text(Object->GetPathName()));
     }
-    for (TFieldIterator<FProperty> It(Object->GetClass()); It && Walk.Left > 0; ++It)
+    // The object's own values first, every class of it, then what it holds (structs, lists, other objects): read in
+    // declaration order, a light's struct and list settings spent the budget before its base class's Mobility was read.
+    for (const bool bHeld : {false, true})
     {
-        if (It->IsA<FDelegateProperty>() || It->IsA<FMulticastDelegateProperty>() || (Walk.bPersistentOnly && It->HasAnyPropertyFlags(CPF_Transient)))
+        for (TFieldIterator<FProperty> It(Object->GetClass()); It && Walk.Left > 0; ++It)
         {
-            continue;
-        }
-        for (int32 Index = 0; Index < It->ArrayDim && Index < MaxItems; ++Index)
-        {
-            const FString Name = It->ArrayDim > 1 ? FString::Printf(TEXT("%s%s[%d]"), *Prefix, *It->GetName(), Index) : Prefix + It->GetName();
-            WalkValue(Walk, *It, It->ContainerPtrToValuePtr<void>(Object, Index), Name, 0, Depth);
+            if (It->IsA<FDelegateProperty>() || It->IsA<FMulticastDelegateProperty>() || (Walk.bPersistentOnly && It->HasAnyPropertyFlags(CPF_Transient)))
+            {
+                continue;
+            }
+            const bool bHolds = It->IsA<FStructProperty>() || It->IsA<FArrayProperty>() || It->IsA<FSetProperty>() || It->IsA<FMapProperty>() ||
+                                (It->IsA<FObjectPropertyBase>() && !It->IsA<FSoftObjectProperty>());
+            if (bHolds != bHeld)
+            {
+                continue;
+            }
+            for (int32 Index = 0; Index < It->ArrayDim && Index < MaxItems; ++Index)
+            {
+                const FString Name = It->ArrayDim > 1 ? FString::Printf(TEXT("%s%s[%d]"), *Prefix, *It->GetName(), Index) : Prefix + It->GetName();
+                WalkValue(Walk, *It, It->ContainerPtrToValuePtr<void>(Object, Index), Name, 0, Depth);
+            }
         }
     }
     // Components no property holds (added in the editor or by a tool) are the actor's state too.

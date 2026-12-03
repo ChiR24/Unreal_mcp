@@ -15,6 +15,7 @@
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
 #include "UObject/Class.h"
+#include "UObject/Package.h"
 
 namespace McpWriteContracts
 {
@@ -54,15 +55,17 @@ void Append(const FString& File, const FString& Line)
     }
 }
 
-// A native class's defaults never change in a session; a Blueprint class's change with each compile, so they are read
-// each time and keyed by their content.
-const FClassDefaults& DefaultsOf(UClass* Class)
+// What an object holds before any call writes it: its archetype, the class default object or, for a component an actor
+// class makes, that class default's own component (a directional light's is Stationary where the component class says
+// Movable). A native one never changes in a session; a Blueprint's changes with each compile, so it is read each time
+// and keyed by its content.
+const FClassDefaults& DefaultsOf(UObject* Archetype)
 {
     static TMap<FString, FClassDefaults> Native;
     static TSet<FString> Written;
     static FClassDefaults Scratch;
-    const FString Path = Class->GetPathName();
-    const bool bNative = Class->HasAnyClassFlags(CLASS_Native);
+    const FString Path = Archetype->GetPathName();
+    const bool bNative = Archetype->GetOutermost()->HasAnyPackageFlags(PKG_CompiledIn);
     if (bNative)
     {
         if (const FClassDefaults* Known = Native.Find(Path))
@@ -71,7 +74,7 @@ const FClassDefaults& DefaultsOf(UClass* Class)
         }
     }
     FClassDefaults Defaults;
-    FlattenObject(Class->GetDefaultObject(), Defaults.Values);
+    FlattenObject(Archetype, Defaults.Values);
     const FString Body = Condensed(ToObject(Defaults.Values));
     Defaults.Key = FString::Printf(TEXT("%s#%08x"), *Path, FCrc::StrCrc32(*Body));
     if (!Written.Contains(Defaults.Key))
@@ -108,7 +111,8 @@ TSharedRef<FJsonObject> Compressed(const FObjectRead& Read)
     {
         return Out;
     }
-    const FClassDefaults& Defaults = DefaultsOf(Object->GetClass());
+    UObject* Archetype = Object->GetArchetype();
+    const FClassDefaults& Defaults = DefaultsOf(Archetype ? Archetype : Object->GetClass()->GetDefaultObject());
     Out->SetStringField(TEXT("class"), Defaults.Key);
     Out->SetStringField(TEXT("path"), Object->GetPathName());
     FFlat Set;
@@ -141,7 +145,7 @@ TSharedRef<FJsonObject> Compressed(const FObjectRead& Read)
                 Pre.Add(Pair.Key, Pair.Value);
             }
         }
-        Out->SetObjectField(TEXT("pre"), ToObject(Pre)); // a value it leaves out read the class default
+        Out->SetObjectField(TEXT("pre"), ToObject(Pre)); // a value it leaves out read the archetype's
     }
     // Every value before is kept (traces before this kept the numbers only); with no "pre", the object was not there.
     Out->SetBoolField(TEXT("preAll"), true);
