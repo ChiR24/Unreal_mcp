@@ -7,6 +7,7 @@
 #include "CollisionQueryParams.h"
 #include "Components/PrimitiveComponent.h"
 #include "Engine/World.h"
+#include "Foundation/Solvers/Anytime/McpWorldWatch.h"
 #include "HAL/PlatformTime.h"
 
 namespace McpReachGraphDetail
@@ -64,7 +65,7 @@ bool WalkClear(UWorld* World, const McpReach::FMover& Mover, const FVector& A, c
 namespace McpReach
 {
 FGraph Build(UWorld* World, const FMover& Mover, const FBox& Bounds, int32 MaxCells, double DeadlineSeconds,
-             const TArray<const AActor*>& Ignore)
+             const TArray<const AActor*>& Ignore, McpAnytime::FWorldWatch* Watch)
 {
     using namespace McpReachGraphDetail;
     FGraph Graph;
@@ -86,10 +87,17 @@ FGraph Build(UWorld* World, const FMover& Mover, const FBox& Bounds, int32 MaxCe
     constexpr int32 MaxHits = 12;
     TArray<TArray<int32, TInlineAllocator<2>>> At;
     At.SetNum(Nx * Ny);
-    for (int32 Y = 0; Y < Ny; ++Y)
+    for (int32 Y = 0; Y < Ny && !Graph.bBudget; ++Y)
     {
-        for (int32 X = 0; X < Nx; ++X)
+        for (int32 X = 0; X < Nx && !Graph.bBudget; ++X)
         {
+            TOptional<McpAnytime::FWorldWatch::FUse> Use;
+            if (Watch) Use.Emplace(*Watch);
+            if (Use.IsSet() && !*Use)
+            {
+                Graph.bBudget = true; // the world is gone
+                break;
+            }
             const FVector Column(Bounds.Min.X + (X + 0.5) * Graph.Cell, Bounds.Min.Y + (Y + 0.5) * Graph.Cell, 0.0);
             TArray<TWeakObjectPtr<UPrimitiveComponent>, TInlineAllocator<4>> Above;
             const double Sky = Bounds.Max.Z + 100000.0, Lid = Bounds.Max.Z + 1.0;
@@ -199,7 +207,9 @@ FGraph Build(UWorld* World, const FMover& Mover, const FBox& Bounds, int32 MaxCe
     const int32 Span = FMath::CeilToInt(Radius / Graph.Cell);
     for (const int32 A : Ledges)
     {
-        if (FPlatformTime::Seconds() > DeadlineSeconds)
+        TOptional<McpAnytime::FWorldWatch::FUse> Use;
+        if (Watch) Use.Emplace(*Watch);
+        if (FPlatformTime::Seconds() > DeadlineSeconds || (Use.IsSet() && !*Use))
         {
             Graph.bBudget = true;
             break;

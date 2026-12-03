@@ -11,6 +11,11 @@ class UWorld;
 struct FCollisionQueryParams;
 
 // The surfaces a pawn stands on and the moves between them (McpReachGraph.cpp), for prove_reachable.
+namespace McpAnytime
+{
+class FWorldWatch;
+}
+
 namespace McpReach
 {
 struct FJump
@@ -36,9 +41,11 @@ bool ReachesRim(const FGraph& Graph, const TArray<bool>& Reached);
 /** Bounds with Grow more on each side in X and Y, for another try when an answer may lie past the area sampled. */
 ENGINEWIRE_API FBox Widen(const FBox& Bounds, double Grow);
 
-/** Samples Bounds on a grid (cells at most MaxCells) and links what walks, falls and jumps between its surfaces. */
+/** Samples Bounds on a grid (cells at most MaxCells) and links what walks, falls and jumps between its surfaces. Off the
+    game thread, Watch (watching Bounds) holds each column's and each ledge's queries as one use of the world, and the
+    build stops, as when out of time, once the world is gone. */
 ENGINEWIRE_API FGraph Build(UWorld* World, const FMover& Mover, const FBox& Bounds, int32 MaxCells, double DeadlineSeconds,
-             const TArray<const AActor*>& Ignore);
+             const TArray<const AActor*>& Ignore, McpAnytime::FWorldWatch* Watch = nullptr);
 
 /** The node nearest Point that stands within a cell and a capsule height of it; INDEX_NONE when none does. */
 ENGINEWIRE_API int32 NearestNode(const FGraph& Graph, const FVector& Point, double HalfHeight);

@@ -32,14 +32,6 @@ FVector FeetOf(const AActor *Actor) {
   return Bottom;
 }
 
-// What one item asks of where it goes.
-struct FAsked {
-  FEntity *Entity = nullptr;
-  EKindOf Kind = EKindOf::Key;
-  AActor *Near = nullptr, *FarFrom = nullptr, *In = nullptr, *Faces = nullptr;
-  bool bFarFromStart = false, bWall = false, bFar = false;
-  double Within = 300.0, AtLeast = 1000.0;
-};
 
 bool ReadAsked(UWorld &World, FSpec &Spec, const TSharedPtr<FJsonObject> &Place, TArray<FAsked> &Out, FString &Why) {
   const auto Actor = [&](const TSharedPtr<FJsonObject> &Row, const TCHAR *Field, AActor *&Into) {
@@ -95,10 +87,12 @@ bool ReadAsked(UWorld &World, FSpec &Spec, const TSharedPtr<FJsonObject> &Place,
 FIntVector Whole(const FVector &V) { return FIntVector(FMath::RoundToInt(V.X), FMath::RoundToInt(V.Y), FMath::RoundToInt(V.Z)); }
 } // namespace
 
-bool PlaceItems(UWorld &World, FSpec &Spec, const TSharedPtr<FJsonObject> &Payload, TSharedPtr<FJsonObject> &OutReport, FString &Why, FString &Code) {
+bool ReadPlace(UWorld &World, FPlaceJob &Job, FString &Why, FString &Code) {
   Code = TEXT("INVALID_ARGUMENT");
+  FSpec &Spec = Job.Spec;
+  const TSharedPtr<FJsonObject> &Payload = Job.Payload;
   const TSharedPtr<FJsonObject> *Place = nullptr;
-  TArray<FAsked> Asked;
+  TArray<FAsked> &Asked = Job.Asked;
   if (!Payload->TryGetObjectField(TEXT("place"), Place) || !ReadAsked(World, Spec, *Place, Asked, Why)) return false;
   FString PawnName;
   const ACharacter *Pawn = McpReachDetail::PawnDefaults(&World, Payload, PawnName);
@@ -107,58 +101,76 @@ bool PlaceItems(UWorld &World, FSpec &Spec, const TSharedPtr<FJsonObject> &Paylo
     Why = FString::Printf(TEXT("'%s' is no Character class: the level is read with a Character's movement (pass pawnClass)."), *PawnName);
     return false;
   }
-  const McpReach::FMover Mover = McpReachDetail::MoverOf(*Pawn, World);
+  const McpReach::FMover Mover = Job.Mover = McpReachDetail::MoverOf(*Pawn, World);
   TSharedPtr<FJsonValue> From = Payload->TryGetField(TEXT("startActor"));
   TActorIterator<APlayerStart> FirstStart(&World);
   if (!From.IsValid() && FirstStart) From = MakeShared<FJsonValueString>(FirstStart->GetActorLabel());
-  FVector Start;
-  FString StartName;
-  if (!McpReachDetail::PointOf(&World, From, Start, StartName)) {
+  if (!McpReachDetail::PointOf(&World, From, Job.Start, Job.StartName)) {
     Why = TEXT("place needs the start: give startActor, or a PlayerStart in the level.");
     return false;
   }
   // The level read round the start, the slice's actors and the actors the relations name.
-  const double Began = FPlatformTime::Seconds();
-  FBox Bounds(Start, Start);
-  TArray<const AActor *> Ignore;
+  FBox Bounds(Job.Start, Job.Start);
   for (const TArray<FEntity> *Kind : {&Spec.Keys, &Spec.Locks, &Spec.Goals, &Spec.Treasures}) {
     for (const FEntity &E : *Kind) {
       Bounds += E.Actor->GetComponentsBoundingBox(true);
-      if (Kind != &Spec.Locks) Ignore.Add(E.Actor); // walked into, not stood on
+      if (Kind != &Spec.Locks) Job.Ignore.Add(E.Actor); // walked into, not stood on
     }
   }
-  for (const FAsked &A : Asked) {
+  for (FAsked &A : Asked) {
     for (const AActor *Named : {A.Near, A.FarFrom, A.In}) {
       if (Named) Bounds += Named->GetComponentsBoundingBox(true);
     }
+    A.NearBox = A.Near ? A.Near->GetComponentsBoundingBox(true) : FBox(ForceInit);
+    A.FarBox = A.FarFrom ? A.FarFrom->GetComponentsBoundingBox(true) : FBox(Job.Start, Job.Start);
+    A.InBox = A.In ? A.In->GetComponentsBoundingBox(true) : FBox(ForceInit);
+    A.Home = FeetOf(A.Entity->Actor);
   }
-  for (TActorIterator<APawn> It(&World); It; ++It) Ignore.Add(*It);
-  const double Margin = McpReach::Reach(Mover, 0.0) + 500.0;
-  Bounds = FBox(Bounds.Min - FVector(Margin, Margin, 2000.0), Bounds.Max + FVector(Margin, Margin, McpReach::Apex(Mover) + Mover.HalfHeight * 2.0 + 500.0));
-  const int32 MaxCells = FMath::Clamp(static_cast<int32>(NumberOr(Payload, TEXT("maxCells"), 20000.0)), 100, 100000);
-  const McpReach::FGraph Graph = McpReach::Build(&World, Mover, Bounds, MaxCells, Began + 8.0, Ignore);
+  for (TActorIterator<APawn> It(&World); It; ++It) Job.Ignore.Add(*It);
+  Job.Margin = McpReach::Reach(Mover, 0.0) + 500.0;
+  const double Margin = Job.Margin;
+  Job.Bounds = FBox(Bounds.Min - FVector(Margin, Margin, 2000.0), Bounds.Max + FVector(Margin, Margin, McpReach::Apex(Mover) + Mover.HalfHeight * 2.0 + 500.0));
+  Job.MaxCells = FMath::Clamp(static_cast<int32>(NumberOr(Payload, TEXT("maxCells"), 20000.0)), 100, 100000);
+  for (const FEntity &Lock : Spec.Locks) {
+    Job.Boxes.Add(McpLevelLocks::BlockingBox(Lock.Actor));
+    Job.DoorKeys.Add(Lock.Type);
+    Job.DoorConsumes.Add(Lock.bConsumes);
+  }
+  // What stays put, where it stands.
+  for (const TArray<FEntity> *Kind : {&Spec.Keys, &Spec.Goals, &Spec.Treasures}) {
+    for (const FEntity &E : *Kind) {
+      if (Asked.ContainsByPredicate([&](const FAsked &A) { return A.Entity == &E; })) continue;
+      Job.Stays.Add({FeetOf(E.Actor), Kind == &Spec.Keys ? E.Type : INDEX_NONE});
+    }
+  }
+  Job.Spacing = NumberOr(*Place, TEXT("spacingCm"), 200.0);
+  Job.Budget = FMath::Clamp(NumberOr(*Place, TEXT("budgetSeconds"), 8.0), 0.5, 60.0);
+  Job.Seed = static_cast<int32>(NumberOr(*Place, TEXT("seed"), 1.0));
+  return true;
+}
+
+void SolvePlace(FPlaceJob &Job, McpAnytime::FWorldWatch *Watch) {
+  const auto Fail = [&Job](const TCHAR *Code, const FString &Why) {
+    Job.Code = Code;
+    Job.Why = Why;
+  };
+  const McpReach::FMover &Mover = Job.Mover;
+  const FVector &Start = Job.Start;
+  const TArray<FBox> &Boxes = Job.Boxes;
+  const McpReach::FGraph Graph = McpReach::Build(Job.World, Mover, Job.Bounds, Job.MaxCells, Job.Began + 8.0, Job.Ignore, Watch);
   const int32 StartNode = McpReach::NearestNode(Graph, Start, Mover.HalfHeight);
   if (StartNode == INDEX_NONE) {
-    Code = TEXT("NO_START_SURFACE");
-    Why = FString::Printf(TEXT("Nothing the pawn can stand on is found at the start (%s)."), *StartName);
-    return false;
+    return Fail(TEXT("NO_START_SURFACE"), FString::Printf(TEXT("Nothing the pawn can stand on is found at the start (%s)."), *Job.StartName));
   }
-  TArray<FBox> Boxes;
-  TArray<int32> DoorKeys, LockOf;
-  TArray<bool> DoorConsumes;
-  for (const FEntity &Lock : Spec.Locks) {
-    Boxes.Add(McpLevelLocks::BlockingBox(Lock.Actor));
-    DoorKeys.Add(Lock.Type);
-    DoorConsumes.Add(Lock.bConsumes);
-  }
+  TArray<int32> LockOf;
   const TArray<McpLevelLocks::FDoor> Doors = McpLevelLocks::DoorSides(Graph, Boxes, Mover.Radius + Graph.Cell * 1.5, Mover.HalfHeight);
-  Place::FInput In;
-  In.Level = McpLevelLocks::Pose(Graph, Doors, DoorKeys, DoorConsumes, LockOf);
+  Place::FInput &In = Job.In;
+  In.Level = McpLevelLocks::Pose(Graph, Doors, Job.DoorKeys, Job.DoorConsumes, LockOf);
   In.Level.Start = Graph.Group[StartNode];
   In.Start = Whole(Start);
-  In.Spacing = NumberOr(*Place, TEXT("spacingCm"), 200.0);
-  In.Budget = FMath::Clamp(NumberOr(*Place, TEXT("budgetSeconds"), 8.0), 0.5, 60.0);
-  In.Seed = static_cast<int32>(NumberOr(*Place, TEXT("seed"), 1.0));
+  In.Spacing = Job.Spacing;
+  In.Budget = Job.Budget;
+  In.Seed = Job.Seed;
   // The spots: one per grid square of each room the player reaches with every door open, clear of doors and start.
   const TArray<bool> Open = Place::Reachable(In.Level, -1);
   TMap<FIntPoint, TArray<int32>> ByCell;
@@ -185,48 +197,44 @@ bool PlaceItems(UWorld &World, FSpec &Spec, const TSharedPtr<FJsonObject> &Paylo
       Wall.Add(Walled(N));
     }
     if (In.Spots.Num() == 0) {
-      Code = TEXT("NO_LAYOUT");
-      Why = TEXT("the player stands nowhere clear of the doors and the start to place an item.");
-      return false;
+      return Fail(TEXT("NO_LAYOUT"), TEXT("the player stands nowhere clear of the doors and the start to place an item."));
     }
   }
   // Each item's spots: those its relations keep.
-  for (const FAsked &A : Asked) {
+  for (const FAsked &A : Job.Asked) {
     Place::FItem &Item = In.Items.AddDefaulted_GetRef();
     Item.Kind = A.Kind;
     Item.KeyType = A.Kind == EKindOf::Key ? A.Entity->Type : INDEX_NONE;
-    Item.Home = Whole(FeetOf(A.Entity->Actor));
+    Item.Home = Whole(A.Home);
     Item.bFar = A.bFar;
-    const FBox NearBox = A.Near ? A.Near->GetComponentsBoundingBox(true) : FBox(ForceInit), FarBox = A.FarFrom ? A.FarFrom->GetComponentsBoundingBox(true) : FBox(Start, Start);
-    const FBox InBox = A.In ? A.In->GetComponentsBoundingBox(true) : FBox(ForceInit);
     for (int32 S = 0; S < In.Spots.Num(); ++S) {
       const FVector At(In.Spots[S].At);
-      if ((A.Near && NearBox.ComputeSquaredDistanceToPoint(At) > FMath::Square(A.Within)) || ((A.FarFrom || A.bFarFromStart) && FarBox.ComputeSquaredDistanceToPoint(At) < FMath::Square(A.AtLeast))
-          || (A.In && !InBox.ExpandBy(FVector(0, 0, Mover.HalfHeight)).IsInside(At)) || (A.bWall && !Wall[S])) continue;
+      if ((A.Near && A.NearBox.ComputeSquaredDistanceToPoint(At) > FMath::Square(A.Within)) || ((A.FarFrom || A.bFarFromStart) && A.FarBox.ComputeSquaredDistanceToPoint(At) < FMath::Square(A.AtLeast))
+          || (A.In && !A.InBox.ExpandBy(FVector(0, 0, Mover.HalfHeight)).IsInside(At)) || (A.bWall && !Wall[S])) continue;
       Item.Domain.Add(S);
     }
     if (Item.Domain.Num() == 0) {
-      Code = TEXT("NO_LAYOUT");
-      Why = FString::Printf(TEXT("no place the player stands keeps every relation asked of %s"), *A.Entity->Name);
-      return false;
+      return Fail(TEXT("NO_LAYOUT"), FString::Printf(TEXT("no place the player stands keeps every relation asked of %s"), *A.Entity->Name));
     }
   }
   // What stays put, in the room it stands in.
   const int32 Off = Graph.GroupCount;
-  for (const TArray<FEntity> *Kind : {&Spec.Keys, &Spec.Goals, &Spec.Treasures}) {
-    for (const FEntity &E : *Kind) {
-      if (Asked.ContainsByPredicate([&](const FAsked &A) { return A.Entity == &E; })) continue;
-      const int32 Node = McpReach::NearestNode(Graph, FeetOf(E.Actor), Mover.HalfHeight);
-      In.Fixed.Add({Node != INDEX_NONE ? Graph.Group[Node] : Off, Kind == &Spec.Keys ? E.Type : INDEX_NONE, Whole(FeetOf(E.Actor))});
-    }
+  for (const TPair<FVector, int32> &Stay : Job.Stays) {
+    const int32 Node = McpReach::NearestNode(Graph, Stay.Key, Mover.HalfHeight);
+    In.Fixed.Add({Node != INDEX_NONE ? Graph.Group[Node] : Off, Stay.Value, Whole(Stay.Key)});
   }
-  const Place::FOutput Laid = Place::Solve(In);
-  if (!Laid.bPlaced) {
-    Code = TEXT("NO_LAYOUT");
-    Why = FString::Printf(TEXT("The slice's items could not be placed: %s"), *Laid.Why);
+  Job.Laid = Place::Solve(In);
+  if (!Job.Laid.bPlaced) {
+    FString Why = FString::Printf(TEXT("The slice's items could not be placed: %s"), *Job.Laid.Why);
     Why += Why.EndsWith(TEXT(".")) ? TEXT("") : TEXT(".");
-    return false;
+    return Fail(TEXT("NO_LAYOUT"), Why);
   }
+}
+
+TSharedPtr<FJsonObject> ApplyPlace(FPlaceJob &Job) {
+  const TArray<FAsked> &Asked = Job.Asked;
+  const Place::FInput &In = Job.In;
+  const Place::FOutput &Laid = Job.Laid;
   TArray<TSharedPtr<FJsonValue>> Rows;
   for (int32 I = 0; I < Asked.Num(); ++I) {
     AActor *Actor = Asked[I].Entity->Actor;
@@ -246,7 +254,7 @@ bool PlaceItems(UWorld &World, FSpec &Spec, const TSharedPtr<FJsonObject> &Paylo
     Row->SetNumberField(TEXT("spots"), In.Items[I].Domain.Num());
     Rows.Add(MakeShared<FJsonValueObject>(Row));
   }
-  OutReport = MakeShared<FJsonObject>();
+  const TSharedPtr<FJsonObject> OutReport = MakeShared<FJsonObject>();
   OutReport->SetStringField(TEXT("solver"), TEXT("cp-sat"));
   OutReport->SetBoolField(TEXT("optimal"), Laid.bOptimal);
   OutReport->SetNumberField(TEXT("cuts"), Laid.Cuts);
@@ -255,6 +263,6 @@ bool PlaceItems(UWorld &World, FSpec &Spec, const TSharedPtr<FJsonObject> &Paylo
   OutReport->SetNumberField(TEXT("spots"), In.Spots.Num());
   OutReport->SetNumberField(TEXT("playStates"), Laid.Play.States);
   OutReport->SetArrayField(TEXT("items"), Rows);
-  return true;
+  return OutReport;
 }
 } // namespace McpSlice

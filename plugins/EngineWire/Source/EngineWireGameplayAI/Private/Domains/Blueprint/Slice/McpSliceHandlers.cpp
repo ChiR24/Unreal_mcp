@@ -44,59 +44,21 @@ AActor *PlacedDirector(UWorld &World, UClass *Class, const FString &Name) {
   TActorIterator<AActor> It(&World, Class);
   return It ? *It : nullptr;
 }
-} // namespace
 
-bool HandleBlueprintVerticalSlice(const FBlueprintActionContext &Context) {
-  MCP_BLUEPRINT_ACTION_LOCALS(Context);
-  const bool bCompile = ActionMatchesPattern(TEXT("compile_vertical_slice"));
-  if (!bCompile && !ActionMatchesPattern(TEXT("audit_vertical_slice"))) {
-    return false;
-  }
+// The director written from the slice (its items placed already when place asked it), placed with its actors set, and
+// proved; the reply once the proof's level check is back.
+void WriteSlice(UEngineWireSubsystem &Bridge, const FString &RequestId, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket, const FString &Target, UBlueprint *Blueprint,
+                const FString &DirectorName, const TSharedPtr<FJsonObject> &LocalPayload, const McpSlice::FSpec &Spec, const TSharedPtr<FJsonObject> &Placed) {
   UWorld *World = McpHandlerUtils::GetEditorWorld();
-  if (!World) {
-    Bridge.SendAutomationError(RequestingSocket, RequestId, TEXT("No editor world"), TEXT("EDITOR_NOT_READY"));
-    return true;
-  }
-  FString Target, Why, Code;
-  UBlueprint *Blueprint = SliceBlueprint(Context, Target);
-  if (!Blueprint) {
-    return true;
-  }
-  const FString DirectorName = GetJsonStringField(LocalPayload, TEXT("actorName"), TEXT(""));
-  if (!bCompile) {
-    AActor *Director = PlacedDirector(*World, Blueprint->GeneratedClass, DirectorName);
-    if (!Director && !DirectorName.IsEmpty()) {
-      Bridge.SendAutomationError(RequestingSocket, RequestId, FString::Printf(TEXT("No %s named %s in the level"), *Blueprint->GetName(), *DirectorName), TEXT("ACTOR_NOT_FOUND"));
-      return true;
-    }
-    const TSharedPtr<FJsonObject> Audit = McpSlice::Audit(*World, *Blueprint, Director, LocalPayload, Why, Code);
-    Bridge.SendAutomationResponse(RequestingSocket, RequestId, Audit.IsValid(),
-                                  Audit ? FString::Printf(TEXT("Vertical slice audited: %s"), *GetJsonStringField(Audit, TEXT("verdict"))) : Why, Audit, Audit ? FString() : Code);
-    return true;
-  }
-  McpSlice::FSpec Spec;
-  if (!McpSlice::ReadSpec(*World, LocalPayload, Spec, Why, Code)) {
-    Bridge.SendAutomationError(RequestingSocket, RequestId, Why, Code);
-    return true;
-  }
-  // A name another kind of actor answers to is refused before anything is written: the director placed under it made two.
-  if (const AActor *Taken = McpActorAnsweringTo(World, DirectorName); Taken && !(Blueprint->GeneratedClass && Taken->IsA(Blueprint->GeneratedClass))) {
-    Bridge.SendAutomationError(RequestingSocket, RequestId, McpActorNameTakenMessage(DirectorName, *Taken), TEXT("ACTOR_NAME_TAKEN"));
-    return true;
-  }
-  // With place, the keys, treasures and goals named are first put where CP-SAT lays them (McpSlicePlace.h).
-  TSharedPtr<FJsonObject> Placed;
-  if (LocalPayload->HasField(TEXT("place"))) {
-    const FMcpScopedEditorTransaction Moves(FText::FromString(TEXT("Place Vertical Slice Items")), EMcpMutationDurability::EditorStateOnly, TArray<UObject *>());
-    if (!McpSlice::PlaceItems(*World, Spec, LocalPayload, Placed, Why, Code)) {
-      Bridge.SendAutomationError(RequestingSocket, RequestId, Why, Code);
-      return true;
-    }
+  if (!World || !Blueprint) {
+    Bridge.SendAutomationError(RequestingSocket, RequestId, World ? TEXT("The director Blueprint went while the items were placed") : TEXT("No editor world"),
+                               World ? TEXT("BLUEPRINT_NOT_FOUND") : TEXT("EDITOR_NOT_READY"));
+    return;
   }
   const McpBlueprintBehaviour::FAuthorResult Result = McpBlueprintBehaviour::Author(Bridge, RequestId, RequestingSocket, Target, McpSlice::Recipe(Spec));
   if (!Result.bApplied) {
     Bridge.SendAutomationResponse(RequestingSocket, RequestId, false, Result.Message, Result.Report, Result.ErrorCode);
-    return true;
+    return;
   }
   const FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Place Vertical Slice")), EMcpMutationDurability::EditorStateOnly, TArray<UObject *>());
   AActor *Director = PlacedDirector(*World, Blueprint->GeneratedClass, DirectorName);
@@ -126,16 +88,84 @@ bool HandleBlueprintVerticalSlice(const FBlueprintActionContext &Context) {
     Report->SetObjectField(TEXT("placement"), Placed);
   }
   Transaction.DescribeInto(Report);
-  const TSharedPtr<FJsonObject> Proof = McpSlice::Audit(*World, *Blueprint, Director, LocalPayload, Why, Code);
-  const FString Verdict = Proof ? GetJsonStringField(Proof, TEXT("verdict")) : TEXT("inconclusive");
-  Report->SetStringField(TEXT("verdict"), Verdict);
-  if (Proof) {
-    Report->SetObjectField(TEXT("proof"), Proof);
+  const TWeakObjectPtr<UEngineWireSubsystem> WeakBridge(&Bridge);
+  const int32 Counts[] = {Spec.Keys.Num(), Spec.Locks.Num(), Spec.Goals.Num(), Spec.Treasures.Num()};
+  McpSlice::AuditLater(*World, *Blueprint, Director, LocalPayload, [WeakBridge, RequestingSocket, RequestId, Report, Counts](const TSharedPtr<FJsonObject> &Proof, const FString &, const FString &) {
+    UEngineWireSubsystem *Owner = WeakBridge.Get();
+    if (!Owner) {
+      return;
+    }
+    const FString Verdict = Proof ? GetJsonStringField(Proof, TEXT("verdict")) : TEXT("inconclusive");
+    Report->SetStringField(TEXT("verdict"), Verdict);
+    if (Proof) {
+      Report->SetObjectField(TEXT("proof"), Proof);
+    }
+    Owner->SendAutomationResponse(RequestingSocket, RequestId, true,
+                                  FString::Printf(TEXT("Vertical slice written: %d key(s), %d door(s), %d goal(s), %d treasure(s); proof %s. Press Play to run it."),
+                                                  Counts[0], Counts[1], Counts[2], Counts[3], *Verdict),
+                                  Report, FString());
+  });
+}
+} // namespace
+
+bool HandleBlueprintVerticalSlice(const FBlueprintActionContext &Context) {
+  MCP_BLUEPRINT_ACTION_LOCALS(Context);
+  const bool bCompile = ActionMatchesPattern(TEXT("compile_vertical_slice"));
+  if (!bCompile && !ActionMatchesPattern(TEXT("audit_vertical_slice"))) {
+    return false;
   }
-  Bridge.SendAutomationResponse(RequestingSocket, RequestId, true,
-                                FString::Printf(TEXT("Vertical slice written: %d key(s), %d door(s), %d goal(s), %d treasure(s); proof %s. Press Play to run it."),
-                                                Spec.Keys.Num(), Spec.Locks.Num(), Spec.Goals.Num(), Spec.Treasures.Num(), *Verdict),
-                                Report, FString());
+  UWorld *World = McpHandlerUtils::GetEditorWorld();
+  if (!World) {
+    Bridge.SendAutomationError(RequestingSocket, RequestId, TEXT("No editor world"), TEXT("EDITOR_NOT_READY"));
+    return true;
+  }
+  FString Target, Why, Code;
+  UBlueprint *Blueprint = SliceBlueprint(Context, Target);
+  if (!Blueprint) {
+    return true;
+  }
+  const FString DirectorName = GetJsonStringField(LocalPayload, TEXT("actorName"), TEXT(""));
+  if (!bCompile) {
+    AActor *Director = PlacedDirector(*World, Blueprint->GeneratedClass, DirectorName);
+    if (!Director && !DirectorName.IsEmpty()) {
+      Bridge.SendAutomationError(RequestingSocket, RequestId, FString::Printf(TEXT("No %s named %s in the level"), *Blueprint->GetName(), *DirectorName), TEXT("ACTOR_NOT_FOUND"));
+      return true;
+    }
+    const TWeakObjectPtr<UEngineWireSubsystem> WeakBridge(&Bridge);
+    McpSlice::AuditLater(*World, *Blueprint, Director, LocalPayload, [WeakBridge, RequestingSocket, RequestId](const TSharedPtr<FJsonObject> &Audit, const FString &AuditWhy, const FString &AuditCode) {
+      if (UEngineWireSubsystem *Owner = WeakBridge.Get()) {
+        Owner->SendAutomationResponse(RequestingSocket, RequestId, Audit.IsValid(),
+                                      Audit ? FString::Printf(TEXT("Vertical slice audited: %s"), *GetJsonStringField(Audit, TEXT("verdict"))) : AuditWhy, Audit, Audit ? FString() : AuditCode);
+      }
+    });
+    return true;
+  }
+  // A name another kind of actor answers to is refused before anything is written: the director placed under it made two.
+  if (const AActor *Taken = McpActorAnsweringTo(World, DirectorName); Taken && !(Blueprint->GeneratedClass && Taken->IsA(Blueprint->GeneratedClass))) {
+    Bridge.SendAutomationError(RequestingSocket, RequestId, McpActorNameTakenMessage(DirectorName, *Taken), TEXT("ACTOR_NAME_TAKEN"));
+    return true;
+  }
+  // With place, the keys, treasures and goals named are first put where CP-SAT lays them, solved off the game thread
+  // (McpSlicePlace.h).
+  if (LocalPayload->HasField(TEXT("place"))) {
+    const TWeakObjectPtr<UEngineWireSubsystem> WeakBridge(&Bridge);
+    const TWeakObjectPtr<UBlueprint> WeakBlueprint(Blueprint);
+    McpSlice::PlaceLater(LocalPayload, [WeakBridge, WeakBlueprint, RequestingSocket, RequestId, Target, DirectorName, LocalPayload](McpSlice::FSpec &Spec, const TSharedPtr<FJsonObject> &Placed, const FString &PlaceWhy, const FString &PlaceCode) {
+      UEngineWireSubsystem *Owner = WeakBridge.Get();
+      if (Owner && !Placed) {
+        Owner->SendAutomationError(RequestingSocket, RequestId, PlaceWhy, PlaceCode);
+      } else if (Owner) {
+        WriteSlice(*Owner, RequestId, RequestingSocket, Target, WeakBlueprint.Get(), DirectorName, LocalPayload, Spec, Placed);
+      }
+    });
+    return true;
+  }
+  McpSlice::FSpec Spec;
+  if (!McpSlice::ReadSpec(*World, LocalPayload, Spec, Why, Code)) {
+    Bridge.SendAutomationError(RequestingSocket, RequestId, Why, Code);
+    return true;
+  }
+  WriteSlice(Bridge, RequestId, RequestingSocket, Target, Blueprint, DirectorName, LocalPayload, Spec, nullptr);
   return true;
 }
 } // namespace McpBlueprintHandlers

@@ -543,6 +543,14 @@ const testCases = [
       { path: 'structuredContent.result.witness.2.do', equals: 'through', label: 'it ends through the door' },
       { path: 'structuredContent.result.locks.0.status', equals: 'door', label: 'door B stands between two rooms' },
       { path: 'structuredContent.result.locks', length: 1, label: 'only the named lock, not the tagged door of another layout' },
+      { path: 'structuredContent.result.timing.redone', equals: 0, label: 'checked off the game thread, the level still' },
+      { path: 'structuredContent.result.timing.seconds', lte: 8.5, label: 'answered within its budget' },
+      { path: 'structuredContent.result.timing.gameThread.readMs', lte: 200, label: 'the game thread only reads the level' },
+    ] },
+    { scenario: 'READ: prove_reachable walks from the hall to the key off the game thread', toolName: 'manage_ai', arguments: { action: 'prove_reachable', pawnClass: '/Script/Engine.Character', from: locksName('Start'), goals: [locksName('Key')], budgetMs: 8000, maxCells: 20000 }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.goals.0.reachable', equals: true, label: 'the key lies on the hall floor' },
+      { path: 'structuredContent.result.timing.redone', equals: 0, label: 'searched off the game thread, the level still' },
+      { path: 'structuredContent.result.timing.gameThread.readMs', lte: 200, label: 'the game thread only reads the level' },
     ] },
     { scenario: 'READ: verify_lock_and_key finds the soft-lock of one small key and two doors', toolName: 'manage_ai', arguments: { ...LOCKS_CALL, locks: [{ actor: locksName('DoorA'), key: 'red', consumesKey: true }, { actor: locksName('DoorB'), key: 'red', consumesKey: true }], keys: [{ actor: locksName('Key'), key: 'red' }] }, expected: 'success', assertions: [
       { path: 'structuredContent.result.verdict', equals: 'soft_lock', label: 'spending the key on the dead end strands the player' },

@@ -38,6 +38,7 @@ const testCases = [
     { path: 'structuredContent.result.proof.doors', equals: 2, label: 'two doors' },
     { path: 'structuredContent.result.proof.treasures', equals: 1, label: 'the treasure' },
     { path: 'structuredContent.result.proof.level.verdict', equals: 'playable', label: 'the level playable' },
+    { path: 'structuredContent.result.proof.level.timing.redone', equals: 0, label: 'the level checked off the game thread' },
     { path: 'structuredContent.result.proof.rules.reach.failed', equals: 0, label: 'every key and door within reach' },
     { path: 'structuredContent.result.proof.rules.wins.failed', equals: 0, label: 'the play wins' },
     { path: 'structuredContent.result.proof.rules.conformance.failed', equals: 0, label: 'the director agrees with its model' },
@@ -51,6 +52,7 @@ const testCases = [
   { scenario: 'PLACE: CP-SAT puts the keys and the treasure by their relations, the play checks every layout', toolName: 'manage_blueprint', arguments: { action: 'compile_vertical_slice', blueprintPath: PLACED, treasures: [`${DUNGEON}_Treasure1`], requireTreasures: true, actorName: `Placed_${ts}`, place: { items: [{ actor: `${DUNGEON}_Key1`, againstWall: true }, { actor: `${DUNGEON}_Key2`, farFrom: 'start', atLeastCm: 800 }, { actor: `${DUNGEON}_Treasure1`, far: true }], spacingCm: 300 }, ...LEVEL }, expected: 'success', timeoutMs: 300000, assertions: [
     { path: 'structuredContent.result.verdict', equals: 'pass', label: 'proved after placing' },
     { path: 'structuredContent.result.placement.solver', equals: 'cp-sat', label: 'placed by CP-SAT' },
+    { path: 'structuredContent.result.placement.timing.redone', equals: 0, label: 'placed off the game thread, the level still' },
     { path: 'structuredContent.result.placement.items', length: 3, label: 'three items placed' },
     { path: 'structuredContent.result.placement.rooms', gte: 3, label: 'the doors cut the floor into rooms' },
     { path: 'structuredContent.result.proof.level.verdict', equals: 'playable', label: 'the level still playable' },

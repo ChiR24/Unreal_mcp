@@ -61,7 +61,7 @@ FRows Steps(const FSpec& Spec, const TArray<int32>& LockOf, const McpLockKey::FP
             Row->SetStringField(TEXT("actor"), Spec.Keys[Step.Index].Name);
             Text = FString::Printf(TEXT("take %s (%s)"), *Spec.Keys[Step.Index].Name, *Spec.Keys[Step.Index].Key);
             // To the floor nearest the key: a pickup that blocks carves the nav mesh under itself.
-            Row->SetObjectField(TEXT("playtest"), Leg(NearestIn(Graph, Room, Spec.Keys[Step.Index].Actor->GetActorLocation()), 40.0));
+            Row->SetObjectField(TEXT("playtest"), Leg(NearestIn(Graph, Room, Spec.Keys[Step.Index].Location), 40.0));
             break;
         case McpLockKey::EStep::Open:
         case McpLockKey::EStep::Through:
@@ -76,7 +76,7 @@ FRows Steps(const FSpec& Spec, const TArray<int32>& LockOf, const McpLockKey::FP
             // The door blocks its own middle: open walks to the floor beside it on this side, through to the floor just
             // past it on the other. Through is reached only past the door: within half the way back to this side's floor
             // (a 100 cm radius around a point 1 m past a thin door took in the pawn still waiting in front of it).
-            const FVector Door = Lock.Actor->GetActorLocation();
+            const FVector Door = Lock.Location;
             const FVector Goal = NearestIn(Graph, bOpen ? Room : Step.Room, Door);
             const double Past = FMath::Clamp(FVector::Dist2D(Goal, NearestIn(Graph, Room, Goal)) * 0.5, 10.0, 100.0);
             Row->SetObjectField(TEXT("playtest"), Leg(Goal, bOpen ? 40.0 : Past));

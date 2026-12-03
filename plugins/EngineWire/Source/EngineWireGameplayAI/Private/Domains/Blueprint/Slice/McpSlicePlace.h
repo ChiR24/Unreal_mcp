@@ -11,6 +11,7 @@
 
 #include "CoreMinimal.h"
 #include "Domains/Blueprint/Slice/McpSlice.h"
+#include "Domains/AI/Reach/McpReachGraph.h"
 #include "Foundation/Solvers/LockKey/McpLockKey.h"
 
 namespace McpSlice {
@@ -61,8 +62,53 @@ TArray<bool> Reachable(const McpLockKey::FProblem &Level, int32 ShutType);
 FOutput Solve(const FInput &Input);
 } // namespace Place
 
-/** The slice's items placed as Payload's place asks, the actors moved; OutReport says where each went and what the
-    solver did. False with why and code (INVALID_ARGUMENT, NOT_A_CHARACTER, NO_START_SURFACE, NO_LAYOUT). */
-bool PlaceItems(UWorld &World, FSpec &Spec, const TSharedPtr<FJsonObject> &Payload, TSharedPtr<FJsonObject> &OutReport, FString &OutWhy,
-                FString &OutCode);
+// What one item asks of where it goes, with the boxes and feet it names as read on the game thread.
+struct FAsked {
+  FEntity *Entity = nullptr;
+  EKindOf Kind = EKindOf::Key;
+  AActor *Near = nullptr, *FarFrom = nullptr, *In = nullptr, *Faces = nullptr;
+  bool bFarFromStart = false, bWall = false, bFar = false;
+  double Within = 300.0, AtLeast = 1000.0;
+  FBox NearBox = FBox(ForceInit), FarBox = FBox(ForceInit), InBox = FBox(ForceInit);
+  FVector Home = FVector::ZeroVector; // its feet
+};
+
+/** One place (McpSlicePlaceJob.cpp): read on the game thread, the level's graph built and the layout solved on a worker
+    under a watch on the area read, the actors moved on the game thread. */
+struct FPlaceJob {
+  // As read on the game thread (ReadPlace).
+  FSpec Spec;
+  TSharedPtr<FJsonObject> Payload;
+  UWorld *World = nullptr; // used only inside the watch's uses
+  TArray<FAsked> Asked;    // its entities point into Spec
+  McpReach::FMover Mover;
+  FVector Start = FVector::ZeroVector;
+  FString StartName;
+  FBox Bounds = FBox(ForceInit);
+  double Margin = 0.0, Began = 0.0, Spacing = 200.0, Budget = 8.0;
+  int32 MaxCells = 0, Seed = 1;
+  TArray<const AActor *> Ignore;
+  TArray<FBox> Boxes; // per lock: what of it blocks the player
+  TArray<int32> DoorKeys;
+  TArray<bool> DoorConsumes;
+  TArray<TPair<FVector, int32>> Stays; // what stays put: its feet, and its key type (INDEX_NONE: a goal or treasure)
+  // As solved on the worker (SolvePlace): Code and Why when refused.
+  Place::FInput In;
+  Place::FOutput Laid;
+  FString Why, Code;
+};
+/** Game thread: what the job's Payload asks to place, and the level round it; false with why and code (INVALID_ARGUMENT,
+    NOT_A_CHARACTER). */
+bool ReadPlace(UWorld &World, FPlaceJob &Job, FString &OutWhy, FString &OutCode);
+/** Any thread (Watch, watching the area, holds the queries off the game thread): the layout, or the job's Code
+    (NO_START_SURFACE, NO_LAYOUT) and Why. */
+void SolvePlace(FPlaceJob &Job, McpAnytime::FWorldWatch *Watch);
+/** Game thread: the actors moved where the layout puts them; the report of where each went and what the solver did. */
+TSharedPtr<FJsonObject> ApplyPlace(FPlaceJob &Job);
+
+/** The slice read from Payload (ReadSpec) and its items placed as Payload's place asks, off the game thread; Done gets
+    the spec and the report on the game thread, or null with why and code (as ReadSpec and ReadPlace refuse,
+    NO_START_SURFACE, NO_LAYOUT, CONFLICT when the level kept changing in the area read). */
+using FPlaced = TFunction<void(FSpec &Spec, const TSharedPtr<FJsonObject> &Report, const FString &Why, const FString &Code)>;
+void PlaceLater(const TSharedPtr<FJsonObject> &Payload, FPlaced Done, int32 Redone = 0);
 } // namespace McpSlice

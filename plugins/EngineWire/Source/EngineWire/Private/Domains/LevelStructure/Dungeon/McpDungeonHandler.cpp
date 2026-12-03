@@ -50,9 +50,10 @@ bool Within(const TSharedPtr<FJsonObject>& Payload, const TCHAR* Field, int32 De
     return true;
 }
 
-// verify_lock_and_key on the built dungeon: the same playability, now on the level's collision and the pawn's movement.
-TSharedPtr<FJsonObject> Prove(UWorld* World, const TSharedPtr<FJsonObject>& Payload, const FString& Start, const FString& Goal,
-                              const TArray<FString>& Keys, const TArray<FString>& Doors, FString& OutMessage)
+// verify_lock_and_key's ask on the built dungeon: the same playability, now on the level's collision and the pawn's
+// movement.
+TSharedPtr<FJsonObject> ProofAsk(const TSharedPtr<FJsonObject>& Payload, const FString& Start, const FString& Goal,
+                                 const TArray<FString>& Keys, const TArray<FString>& Doors)
 {
     TSharedPtr<FJsonObject> Ask = MakeShared<FJsonObject>();
     Ask->SetStringField(TEXT("startActor"), Start);
@@ -73,16 +74,7 @@ TSharedPtr<FJsonObject> Prove(UWorld* World, const TSharedPtr<FJsonObject>& Payl
     Ask->SetArrayField(TEXT("keys"), Pickups);
     FString PawnClass;
     if (Payload->TryGetStringField(TEXT("pawnClass"), PawnClass)) Ask->SetStringField(TEXT("pawnClass"), PawnClass);
-    TSharedPtr<FJsonObject> Result;
-    FString Code;
-    if (!McpLevelLocks::Verify(World, Ask, Result, OutMessage, Code))
-    {
-        Result = MakeShared<FJsonObject>();
-        Result->SetStringField(TEXT("verdict"), TEXT("not_run"));
-        Result->SetStringField(TEXT("errorCode"), Code);
-    }
-    Result->SetStringField(TEXT("message"), OutMessage);
-    return Result;
+    return Ask;
 }
 
 // Whether actors in World already carry Tag.
@@ -174,16 +166,30 @@ void Reply(UEngineWireSubsystem* Bridge, const FString& RequestId, const TShared
         {
             return Refuse(TakenMessage(Where.Name, GroupTag), TEXT("NAME_TAKEN"));
         }
-        FString Start, Goal, Proof;
+        FString Start, Goal;
         TArray<FString> Keys, Doors;
         int32 Spawned = 0;
         TSharedPtr<FJsonObject> Built = Build(World, Layout, Spec, Where, Start, Goal, Keys, Doors, Spawned);
         Built->SetNumberField(TEXT("spawned"), Spawned);
         Result->SetObjectField(TEXT("built"), Built);
-        TSharedPtr<FJsonObject> Proved = Prove(World, Payload, Start, Goal, Keys, Doors, Proof);
-        Result->SetObjectField(TEXT("proof"), Proved);
-        Message += FString::Printf(TEXT(" Built: %d actors in %s, the level left unsaved. In the level: %s"), Spawned,
-                                   *Built->GetStringField(TEXT("folder")), *Proof);
+        Message += FString::Printf(TEXT(" Built: %d actors in %s, the level left unsaved. In the level: "), Spawned, *Built->GetStringField(TEXT("folder")));
+        // The level as built, checked off the game thread; the reply waits for it.
+        const TWeakObjectPtr<UEngineWireSubsystem> WeakBridge(Bridge);
+        McpLevelLocks::VerifyLater(ProofAsk(Payload, Start, Goal, Keys, Doors), [WeakBridge, RequestId, Socket, Result, Message](McpLevelLocks::FVerified& Out) {
+            UEngineWireSubsystem* Owner = WeakBridge.Get();
+            if (!Owner) return;
+            TSharedPtr<FJsonObject> Proved = Out.Result;
+            if (!Out.bOk || !Proved)
+            {
+                Proved = MakeShared<FJsonObject>();
+                Proved->SetStringField(TEXT("verdict"), TEXT("not_run"));
+                Proved->SetStringField(TEXT("errorCode"), Out.Code);
+            }
+            Proved->SetStringField(TEXT("message"), Out.Message);
+            Result->SetObjectField(TEXT("proof"), Proved);
+            Owner->SendAutomationResponse(Socket, RequestId, true, Message + Out.Message, Result);
+        });
+        return;
     }
     Bridge->SendAutomationResponse(Socket, RequestId, true, Message, Result);
 }

@@ -1,41 +1,68 @@
-// prove_reachable's handler (McpReach.h): the search over the graph's walk groups and the reply.
+// Copyright (c) 2025 EngineWire Contributors
+//
+// prove_reachable's handler (McpReach.h): the search over the graph's walk groups and the reply. The level is read on
+// the game thread; the graph's traces and the search run on a worker under a watch on the area searched
+// (McpWorldWatch.h), and the answer is sent back on the game thread, or computed again when the area changed meanwhile.
 
 #include "Domains/AI/Reach/McpReach.h"
 
 #include "Domains/AI/Reach/McpReachGraph.h"
+#include "Domains/AI/Reach/McpReachJob.h"
 #include "Editor.h"
 #include "EngineUtils.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "Foundation/Solvers/Anytime/McpWorldWatch.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/PlayerStart.h"
 #include "HAL/PlatformTime.h"
-
-namespace McpReachDetail
-{
-// What a jump from Near toward Goal lacks: height above the apex, else the gap past its reach; empty when neither.
-FString Lacks(const McpReach::FMover& Mover, const FVector& Near, const FVector& Goal)
-{
-    const double Rise = Goal.Z - Near.Z;
-    const double Gap = FVector::Dist2D(Near, Goal);
-    if (Rise > McpReach::Apex(Mover))
-    {
-        return FString::Printf(TEXT("a jump rises %.0f cm; this needs %.0f cm more height (a higher jump, or a step within reach)"), McpReach::Apex(Mover), Rise - McpReach::Apex(Mover));
-    }
-    const double Reach = McpReach::Reach(Mover, Rise);
-    return Gap > Reach
-        ? FString::Printf(TEXT("a jump at this rise clears %.0f cm; the gap is %.0f cm, %.0f cm too wide (a ledge within reach, or more speed)"), Reach, Gap, Gap - Reach)
-        : FString(TEXT("within a jump's height and reach, but something blocks the arc (a ceiling or wall on the way)"));
-}
-} // namespace McpReachDetail
+#include "UObject/StrongObjectPtr.h"
 
 namespace McpReach
 {
-bool HandleProveReachable(UEngineWireSubsystem* Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
-                          TSharedPtr<FMcpBridgeWebSocket> Socket)
+namespace
+{
+// Times the area may change under a call before it is refused.
+constexpr int32 MaxRedone = 2;
+
+bool StartReach(UEngineWireSubsystem* Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket, int32 Redone);
+
+void CommitReach(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, FReachJob& Job)
+{
+    const double Committing = FPlatformTime::Seconds();
+    if (Job.Watch->Changed())
+    {
+        if (Job.Redone < MaxRedone && !Job.Watch->Gone())
+        {
+            StartReach(&Bridge, RequestId, Job.Payload, Socket, Job.Redone + 1);
+            return;
+        }
+        Bridge.SendAutomationError(Socket, RequestId, Job.Watch->Gone() ? FString(TEXT("The level was closed while it was searched."))
+            : FString::Printf(TEXT("The level changed in the area searched while it was searched, %d times running: call again once the level is still."), Job.Redone + 1), TEXT("CONFLICT"));
+        return;
+    }
+    if (!Job.Code.IsEmpty())
+    {
+        Bridge.SendAutomationError(Socket, RequestId, Job.Message, Job.Code);
+        return;
+    }
+    const auto Round = [](double Value) { return FMath::RoundToDouble(Value * 10.0) / 10.0; };
+    const TSharedPtr<FJsonObject> Timing = MakeShared<FJsonObject>(), Game = MakeShared<FJsonObject>();
+    Timing->SetNumberField(TEXT("solveSeconds"), Round(Job.SolvedAt - Job.Began));
+    Timing->SetNumberField(TEXT("seconds"), Round(FPlatformTime::Seconds() - Job.Began));
+    Timing->SetNumberField(TEXT("redone"), Job.Redone);
+    Game->SetNumberField(TEXT("readMs"), Round(Job.ReadMs));
+    Game->SetNumberField(TEXT("commitMs"), Round((FPlatformTime::Seconds() - Committing) * 1000.0));
+    Timing->SetObjectField(TEXT("gameThread"), Game);
+    Job.Result->SetObjectField(TEXT("timing"), Timing);
+    Bridge.SendAutomationResponse(Socket, RequestId, true, Job.Message, Job.Result);
+}
+
+bool StartReach(UEngineWireSubsystem* Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket, int32 Redone)
 {
     using namespace McpReachDetail;
+    const double Began = FPlatformTime::Seconds();
     UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
     FString PawnName;
     const ACharacter* Pawn = World ? PawnDefaults(World, Payload, PawnName) : nullptr;
@@ -87,123 +114,46 @@ bool HandleProveReachable(UEngineWireSubsystem* Bridge, const FString& RequestId
     }
     const double Margin = Reach(Mover, 0.0) + 500.0;
     Bounds = FBox(Bounds.Min - FVector(Margin, Margin, 2000.0), Bounds.Max + FVector(Margin, Margin, Apex(Mover) + Mover.HalfHeight * 2.0 + 500.0));
-    const double Deadline = FPlatformTime::Seconds() + FMath::Clamp(GetJsonIntField(Payload, TEXT("budgetMs"), 8000), 500, 20000) / 1000.0;
-    TArray<const AActor*> Ignore;
-    for (TActorIterator<APawn> It(World); It; ++It) Ignore.Add(*It); // placed pawns are not floors
-    const int32 MaxCells = FMath::Clamp(GetJsonIntField(Payload, TEXT("maxCells"), 20000), 100, 100000);
-    FGraph Graph;
-    TArray<FJump> Via;
-    TArray<bool> Seen;
-    int32 StartNode = INDEX_NONE;
-    const auto GoalNodeOf = [&](int32 Index)
+    const TSharedRef<FReachJob, ESPMode::ThreadSafe> Job = MakeShared<FReachJob, ESPMode::ThreadSafe>();
+    Job->Payload = Payload;
+    Job->World = World;
+    Job->PawnName = PawnName;
+    Job->StartName = StartName;
+    Job->Mover = Mover;
+    Job->Start = Start;
+    Job->Goals = MoveTemp(Goals);
+    Job->Tops = MoveTemp(Tops);
+    Job->GoalNames = MoveTemp(GoalNames);
+    Job->Bounds = Bounds;
+    Job->Margin = Margin;
+    Job->Began = Began;
+    Job->Redone = Redone;
+    Job->Deadline = Began + FMath::Clamp(GetJsonIntField(Payload, TEXT("budgetMs"), 8000), 500, 20000) / 1000.0;
+    Job->MaxCells = FMath::Clamp(GetJsonIntField(Payload, TEXT("maxCells"), 20000), 100, 100000);
+    Job->Keep = MakeUnique<TArray<TStrongObjectPtr<UObject>>>();
+    for (TActorIterator<APawn> It(World); It; ++It) // placed pawns are not floors
     {
-        const int32 Node = NearestNode(Graph, Goals[Index], Mover.HalfHeight);
-        return Node != INDEX_NONE ? Node : NearestNode(Graph, Tops[Index], Mover.HalfHeight);
-    };
-    // A goal unreached while the floor reached runs on past the area sampled is tried again over a wider area: the way
-    // round to it may lie past the rim.
-    bool bClipped = false;
-    for (int32 Try = 0; Try < 4; ++Try)
-    {
-        Graph = Build(World, Mover, Bounds, MaxCells, Deadline, Ignore);
-        StartNode = NearestNode(Graph, Start, Mover.HalfHeight);
-        if (StartNode == INDEX_NONE)
-        {
-            Bridge->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("Nothing the pawn can stand on is found at the start (%s)."), *StartName), TEXT("NO_START_SURFACE"));
-            return true;
-        }
-        // Breadth-first over groups, keeping the move that first reached each.
-        Via.Init(FJump(), Graph.GroupCount);
-        Seen.Init(false, Graph.GroupCount);
-        TArray<int32> Open{Graph.Group[StartNode]};
-        Seen[Graph.Group[StartNode]] = true;
-        for (int32 Head = 0; Head < Open.Num(); ++Head)
-        {
-            for (const TPair<int32, FJump>& Edge : Graph.Out[Open[Head]])
-            {
-                if (!Seen[Edge.Key])
-                {
-                    Seen[Edge.Key] = true;
-                    Via[Edge.Key] = Edge.Value;
-                    Open.Add(Edge.Key);
-                }
-            }
-        }
-        bool bAll = true;
-        for (int32 Index = 0; Index < Goals.Num(); ++Index)
-        {
-            const int32 Node = GoalNodeOf(Index);
-            bAll &= Node != INDEX_NONE && Seen[Graph.Group[Node]];
-        }
-        bClipped = !bAll && ReachesRim(Graph, Seen);
-        if (!bClipped || FPlatformTime::Seconds() > Deadline)
-        {
-            break;
-        }
-        Bounds = Widen(Bounds, Margin * FMath::Pow(2.0, Try));
+        Job->Ignore.Add(*It);
+        Job->Keep->Emplace(*It);
     }
-    TArray<TSharedPtr<FJsonValue>> Rows;
-    int32 Reached = 0;
-    for (int32 Index = 0; Index < Goals.Num(); ++Index)
-    {
-        TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
-        Row->SetStringField(TEXT("goal"), GoalNames[Index]);
-        const int32 GoalNode = GoalNodeOf(Index);
-        const bool bReached = GoalNode != INDEX_NONE && Seen[Graph.Group[GoalNode]];
-        Row->SetBoolField(TEXT("reachable"), bReached);
-        Reached += bReached ? 1 : 0;
-        if (bReached)
-        {
-            TArray<TSharedPtr<FJsonValue>> Jumps;
-            for (int32 Group = Graph.Group[GoalNode]; Via[Group].From != INDEX_NONE; Group = Graph.Group[Via[Group].From])
-            {
-                TSharedPtr<FJsonObject> Jump = MakeShared<FJsonObject>();
-                Jump->SetArrayField(TEXT("takeOff"), Vec(Graph.Feet[Via[Group].From]));
-                Jump->SetArrayField(TEXT("landing"), Vec(Graph.Feet[Via[Group].To]));
-                Jump->SetNumberField(TEXT("rise"), FMath::RoundToDouble(Graph.Feet[Via[Group].To].Z - Graph.Feet[Via[Group].From].Z));
-                Jumps.Insert(MakeShared<FJsonValueObject>(Jump), 0);
-            }
-            Row->SetArrayField(TEXT("jumps"), Jumps);
-        }
-        else
-        {
-            // The nearest point the pawn gets to, and what a jump from it toward the goal lacks.
-            int32 Near = INDEX_NONE;
-            for (int32 Node = 0; Node < Graph.Feet.Num(); ++Node)
-            {
-                if (Seen[Graph.Group[Node]] && (Near == INDEX_NONE || FVector::Dist(Graph.Feet[Node], Goals[Index]) < FVector::Dist(Graph.Feet[Near], Goals[Index])))
-                {
-                    Near = Node;
-                }
-            }
-            Row->SetArrayField(TEXT("nearestReached"), Vec(Graph.Feet[Near]));
-            Row->SetStringField(TEXT("missing"), GoalNode == INDEX_NONE ? FString(TEXT("there is nothing the pawn can stand on at the goal"))
-                                                                         : Lacks(Mover, Graph.Feet[Near], Graph.Feet[GoalNode]));
-        }
-        Rows.Add(MakeShared<FJsonValueObject>(Row));
-    }
-    TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
-    Result->SetArrayField(TEXT("goals"), Rows);
-    TSharedPtr<FJsonObject> Moves = MakeShared<FJsonObject>();
-    Moves->SetStringField(TEXT("pawn"), PawnName);
-    Moves->SetNumberField(TEXT("jumpHeight"), FMath::RoundToDouble(Apex(Mover)));
-    Moves->SetNumberField(TEXT("jumpReach"), FMath::RoundToDouble(Reach(Mover, 0.0)));
-    Moves->SetNumberField(TEXT("stepHeight"), Mover.Step);
-    Result->SetObjectField(TEXT("pawnMoves"), Moves);
-    Result->SetNumberField(TEXT("surfaces"), Graph.Feet.Num());
-    Result->SetNumberField(TEXT("cellSize"), FMath::RoundToDouble(Graph.Cell));
-    if (Graph.bBudget)
-    {
-        Result->SetBoolField(TEXT("budgetExhausted"), true);
-    }
-    if (bClipped)
-    {
-        Result->SetBoolField(TEXT("areaClipped"), true);
-    }
-    Bridge->SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("%d of %d goal(s) reachable from %s%s%s"), Reached, Goals.Num(), *StartName,
-        Graph.bBudget ? TEXT(" (the time ran out before every jump was tried: an unreachable answer may be a missed jump)") : TEXT(""),
-        bClipped ? TEXT(" (the floor reached runs on past the widest area searched, so a way round to an unreachable goal may lie "
-                        "there)") : TEXT("")), Result);
+    // The widest area the search may take (three widenings), watched while it runs.
+    Job->Watch = MakeUnique<McpAnytime::FWorldWatch>(World, Widen(Bounds, 7.0 * Margin));
+    Job->ReadMs = (FPlatformTime::Seconds() - Began) * 1000.0;
+    const TWeakObjectPtr<UEngineWireSubsystem> WeakBridge(Bridge);
+    McpAnytime::Launch(
+        Job->Meter, [Job]() { Search(*Job); Job->SolvedAt = FPlatformTime::Seconds(); },
+        [Job, WeakBridge, RequestId, Socket]() {
+            if (UEngineWireSubsystem* Owner = WeakBridge.Get()) CommitReach(*Owner, RequestId, Socket, *Job);
+            Job->Watch.Reset();
+            Job->Keep.Reset();
+        });
     return true;
+}
+} // namespace
+
+bool HandleProveReachable(UEngineWireSubsystem* Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
+                          TSharedPtr<FMcpBridgeWebSocket> Socket)
+{
+    return StartReach(Bridge, RequestId, Payload, Socket, 0);
 }
 } // namespace McpReach

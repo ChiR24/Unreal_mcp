@@ -1,13 +1,11 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// verify_lock_and_key's handler (McpLevelLocks.h): the pawn, the level's locks, keys and goals, its movement graph, the
-// problem they pose and the search (McpLockKey).
+// verify_lock_and_key (McpLevelLocks.h), read on the game thread (ReadVerify) and solved anywhere (SolveVerify): the
+// pawn, the level's locks, keys and goals, its movement graph, the problem they pose and the search (McpLockKey).
 
 #include "Domains/AI/LockKey/McpLevelLocks.h"
 
-#include "Editor.h"
 #include "EngineUtils.h"
-#include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Components/PrimitiveComponent.h"
@@ -37,12 +35,10 @@ FBox BlockingBox(const AActor* Lock)
 
 namespace
 {
-// The room the player stands in at Actor (its bounds' bottom, else its top: a platform), else Off.
-int32 RoomAt(const McpReach::FGraph& Graph, const AActor* Actor, double HalfHeight, int32 Off, FVector& OutWhere)
+// The room the player stands in at an actor (its bounds' Bottom, else its Top: a platform), else Off.
+int32 RoomAt(const McpReach::FGraph& Graph, const FVector& Bottom, const FVector& Top, double HalfHeight, int32 Off)
 {
-    FVector Top;
-    McpReachDetail::FeetOf(*Actor, OutWhere, Top);
-    int32 Node = McpReach::NearestNode(Graph, OutWhere, HalfHeight);
+    int32 Node = McpReach::NearestNode(Graph, Bottom, HalfHeight);
     Node = Node != INDEX_NONE ? Node : McpReach::NearestNode(Graph, Top, HalfHeight);
     return Node != INDEX_NONE ? Graph.Group[Node] : Off;
 }
@@ -54,8 +50,7 @@ int32 KeyType(TArray<FString>& Types, const FString& Key)
 }
 } // namespace
 
-bool Verify(UWorld* World, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FJsonObject>& OutResult, FString& OutMessage,
-            FString& OutCode)
+bool ReadVerify(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FVerifyRead& Out, FString& OutMessage, FString& OutCode)
 {
     const auto Refuse = [&](const FString& Message, const TCHAR* Code)
     {
@@ -63,7 +58,7 @@ bool Verify(UWorld* World, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FJ
         OutCode = Code;
         return false;
     };
-    FString PawnName;
+    FString& PawnName = Out.PawnName;
     const ACharacter* Pawn = McpReachDetail::PawnDefaults(World, Payload, PawnName);
     if (!Pawn)
     {
@@ -71,12 +66,13 @@ bool Verify(UWorld* World, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FJ
                                            "pawnClass, or give the level a game mode whose default pawn is one)."), *PawnName),
                       TEXT("NOT_A_CHARACTER"));
     }
-    const McpReach::FMover Mover = McpReachDetail::MoverOf(*Pawn, *World);
+    Out.Mover = McpReachDetail::MoverOf(*Pawn, *World);
+    const McpReach::FMover& Mover = Out.Mover;
     if (Mover.Gravity <= 0.0)
     {
         return Refuse(FString::Printf(TEXT("'%s' falls with no gravity (world gravity times its gravity scale is 0): no jump of it lands, so reach is not modelled."), *PawnName), TEXT("NO_GRAVITY"));
     }
-    FSpec Spec;
+    FSpec& Spec = Out.Spec;
     FString Error;
     if (!ReadSpec(World, Payload, Spec, Error))
     {
@@ -88,8 +84,8 @@ bool Verify(UWorld* World, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FJ
     {
         From = MakeShared<FJsonValueString>(FirstStart->GetActorLabel());
     }
-    FVector Start;
-    FString StartName;
+    FVector& Start = Out.Start;
+    FString& StartName = Out.StartName;
     if (!McpReachDetail::PointOf(World, From, Start, StartName))
     {
         return Refuse(From.IsValid() ? FString::Printf(TEXT("startActor '%s' names no actor in the level."), *StartName)
@@ -97,8 +93,9 @@ bool Verify(UWorld* World, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FJ
                       From.IsValid() ? TEXT("ACTOR_NOT_FOUND") : TEXT("INVALID_ARGUMENT"));
     }
     // The graph covers the start and every lock, key and goal, with room around them for a jump and a fall.
-    FBox Bounds(Start, Start);
-    TArray<const AActor*> Ignore;
+    FBox& Bounds = Out.Bounds;
+    Bounds = FBox(Start, Start);
+    TArray<const AActor*>& Ignore = Out.Ignore;
     const auto Cover = [&Bounds](const AActor* Actor)
     {
         FVector Bottom, Top;
@@ -114,22 +111,43 @@ bool Verify(UWorld* World, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FJ
         Ignore.Add(Key.Actor); // a pickup is walked into, not stood on
     }
     for (TActorIterator<APawn> It(World); It; ++It) Ignore.Add(*It);
-    const double Margin = McpReach::Reach(Mover, 0.0) + 500.0;
+    Out.Margin = McpReach::Reach(Mover, 0.0) + 500.0;
+    const double Margin = Out.Margin;
     Bounds = FBox(Bounds.Min - FVector(Margin, Margin, 2000.0),
                   Bounds.Max + FVector(Margin, Margin, McpReach::Apex(Mover) + Mover.HalfHeight * 2.0 + 500.0));
-    const double Began = FPlatformTime::Seconds();
-    const double Deadline = Began + FMath::Clamp(GetJsonIntField(Payload, TEXT("budgetMs"), 8000), 500, 20000) / 1000.0;
-    const int32 MaxCells = FMath::Clamp(GetJsonIntField(Payload, TEXT("maxCells"), 20000), 100, 100000);
-    TArray<FString> Types;
-    TArray<int32> DoorKeys;
-    TArray<bool> DoorConsumes;
-    TArray<FBox> Boxes;
+    Out.BudgetSeconds = FMath::Clamp(GetJsonIntField(Payload, TEXT("budgetMs"), 8000), 500, 20000) / 1000.0;
+    Out.MaxCells = FMath::Clamp(GetJsonIntField(Payload, TEXT("maxCells"), 20000), 100, 100000);
+    Out.MaxStates = FMath::Clamp(GetJsonIntField(Payload, TEXT("maxStates"), 1000000), 1000, 4000000);
     for (const FLockSpec& Lock : Spec.Locks)
     {
-        Boxes.Add(BlockingBox(Lock.Actor)); // an empty box when nothing of it blocks the player
-        DoorKeys.Add(KeyType(Types, Lock.Key));
-        DoorConsumes.Add(Lock.bConsumesKey);
+        Out.Boxes.Add(BlockingBox(Lock.Actor)); // an empty box when nothing of it blocks the player
+        Out.DoorKeys.Add(KeyType(Out.Types, Lock.Key));
+        Out.DoorConsumes.Add(Lock.bConsumesKey);
     }
+    return true;
+}
+
+bool SolveVerify(UWorld* World, FVerifyRead& Read, double Began, TSharedPtr<FJsonObject>& OutResult, FString& OutMessage,
+                 FString& OutCode, McpAnytime::FWorldWatch* Watch)
+{
+    const auto Refuse = [&](const FString& Message, const TCHAR* Code)
+    {
+        OutMessage = Message;
+        OutCode = Code;
+        return false;
+    };
+    const FSpec& Spec = Read.Spec;
+    const McpReach::FMover& Mover = Read.Mover;
+    const FString& StartName = Read.StartName;
+    const FVector& Start = Read.Start;
+    const TArray<const AActor*>& Ignore = Read.Ignore;
+    const TArray<FBox>& Boxes = Read.Boxes;
+    const TArray<int32>& DoorKeys = Read.DoorKeys;
+    const TArray<bool>& DoorConsumes = Read.DoorConsumes;
+    TArray<FString>& Types = Read.Types;
+    const double Margin = Read.Margin, Deadline = Began + Read.BudgetSeconds;
+    const int32 MaxCells = Read.MaxCells;
+    FBox Bounds = Read.Bounds;
     McpReach::FGraph Graph;
     TArray<FDoor> Doors;
     TArray<int32> LockOf;
@@ -141,26 +159,25 @@ bool Verify(UWorld* World, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FJ
     bool bClipped = false;
     for (int32 Try = 0; Try < 4; ++Try)
     {
-        Graph = McpReach::Build(World, Mover, Bounds, MaxCells, Deadline, Ignore);
+        Graph = McpReach::Build(World, Mover, Bounds, MaxCells, Deadline, Ignore, Watch);
         const int32 StartRoom = McpReach::NearestNode(Graph, Start, Mover.HalfHeight);
         if (StartRoom == INDEX_NONE)
         {
             return Refuse(FString::Printf(TEXT("Nothing the pawn can stand on is found at the start (%s)."), *StartName), TEXT("NO_START_SURFACE"));
         }
         const int32 Off = Graph.GroupCount;
-        FVector Where;
         Doors = DoorSides(Graph, Boxes, Mover.Radius + Graph.Cell * 1.5, Mover.HalfHeight);
         Problem = Pose(Graph, Doors, DoorKeys, DoorConsumes, LockOf);
         Problem.Start = Graph.Group[StartRoom];
         for (const FKeySpec& Key : Spec.Keys)
         {
-            Problem.Keys.Add({RoomAt(Graph, Key.Actor, Mover.HalfHeight, Off, Where), KeyType(Types, Key.Key)});
+            Problem.Keys.Add({RoomAt(Graph, Key.Bottom, Key.Top, Mover.HalfHeight, Off), KeyType(Types, Key.Key)});
         }
         for (const FGoalSpec& Goal : Spec.Goals)
         {
-            Problem.Goals.Add(RoomAt(Graph, Goal.Actor, Mover.HalfHeight, Off, Where));
+            Problem.Goals.Add(RoomAt(Graph, Goal.Bottom, Goal.Top, Mover.HalfHeight, Off));
         }
-        Problem.MaxStates = FMath::Clamp(GetJsonIntField(Payload, TEXT("maxStates"), 1000000), 1000, 4000000);
+        Problem.MaxStates = Read.MaxStates;
         MarkBypassed(Problem, LockOf, Doors);
         Solved = McpLockKey::Solve(Problem);
         if (!Solved.Error.IsEmpty())
@@ -177,22 +194,6 @@ bool Verify(UWorld* World, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FJ
     OutResult = McpHandlerUtils::CreateResultObject();
     OutMessage = WriteReply(Spec, Doors, LockOf, Problem, Solved, Graph, Types, StartName, bClipped, OutResult);
     OutResult->SetNumberField(TEXT("ms"), FMath::RoundToDouble((FPlatformTime::Seconds() - Began) * 1000.0));
-    return true;
-}
-
-bool HandleVerifyLockAndKey(UEngineWireSubsystem* Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
-                            TSharedPtr<FMcpBridgeWebSocket> Socket)
-{
-    UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
-    TSharedPtr<FJsonObject> Result;
-    FString Message;
-    FString Code = TEXT("NO_WORLD");
-    if (!World || !Verify(World, Payload, Result, Message, Code))
-    {
-        Bridge->SendAutomationError(Socket, RequestId, World ? Message : FString(TEXT("No editor level is open.")), Code);
-        return true;
-    }
-    Bridge->SendAutomationResponse(Socket, RequestId, true, Message, Result);
     return true;
 }
 } // namespace McpLevelLocks

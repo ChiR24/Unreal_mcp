@@ -28,7 +28,7 @@ const AUDIT_OUTPUT = {
   runs: { type: 'integer', description: 'Orders of play driven through the compiled director.' },
   touches: { type: 'integer', description: 'DirectorStep calls held to the model.' },
   rules: { ...BOUNDARY, description: 'slots, wiring, level, reach, wins, conformance and restored, each {checked, failed}.' },
-  level: { ...BOUNDARY, description: 'The level check: verdict (playable, goal_unreachable, soft_lock, inconclusive, or not_run with errorCode), message, states, rooms, play (the witness in words) and softLock when one is found.' },
+  level: { ...BOUNDARY, description: 'The level check: verdict (playable, goal_unreachable, soft_lock, inconclusive, or not_run with errorCode), message, states, rooms, play (the witness in words), timing (checked off the editor\'s game thread, as verify_lock_and_key\'s) and softLock when one is found.' },
   violations: { type: 'array', items: { ...BOUNDARY, description: '{rule, where}.' }, description: 'At most 50.' },
 } as const;
 
@@ -95,7 +95,7 @@ export const SLICE_RECORDS: readonly CapabilityRecordSource[] = [
     required: ['blueprintPath'],
     outputProps: {
       verdict: { type: 'string', description: 'The proof\'s verdict: pass, fail or inconclusive.' },
-      placement: { ...BOUNDARY, description: 'With place: solver cp-sat, optimal, cuts (layouts the play refused), seconds, rooms, spots, playStates, items [{actor, kind, at, room, movedCm, spots}].' },
+      placement: { ...BOUNDARY, description: 'With place: solver cp-sat, optimal, cuts (layouts the play refused), seconds, rooms, spots, playStates, items [{actor, kind, at, room, movedCm, spots}], timing (the level traced and the layout solved off the editor\'s game thread: {solveSeconds, seconds, redone: times the level changed in the area read meanwhile, so it was read and solved again; a third time is refused with CONFLICT, gameThread {readMs, commitMs}}).' },
       proof: { ...BOUNDARY, description: 'audit_vertical_slice on the placed director.' },
       director: { type: 'string', description: 'The placed director.' },
       compiled: { type: 'boolean', description: 'The Blueprint compiled with it.' },

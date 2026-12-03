@@ -1,5 +1,5 @@
 // Copyright (c) 2025 EngineWire Contributors
-// The slice's level checked by verify_lock_and_key: every goal and treasure reached in every order of play, with the
+// The slice's level checked by verify_lock_and_key (off the game thread, McpLevelLocks::VerifyLater): every goal and treasure reached in every order of play, with the
 // player's own movement over the level's collision, and the shortest play that does it.
 #include "Domains/AI/LockKey/McpLevelLocks.h"
 #include "Domains/AI/Reach/McpReachGraph.h"
@@ -19,8 +19,7 @@ FVector CentreOf(const AActor *Actor) {
   return Origin;
 }
 
-TSharedPtr<FJsonObject> LevelProof(UWorld &World, const FSpec &Spec, const TSharedPtr<FJsonObject> &Payload, TArray<FMove> &OutPlay,
-                                   FString &OutVerdict) {
+TSharedPtr<FJsonObject> LevelAsk(const FSpec &Spec, const TSharedPtr<FJsonObject> &Payload) {
   const TSharedPtr<FJsonObject> Ask = MakeShared<FJsonObject>();
   TArray<TSharedPtr<FJsonValue>> Locks, Keys, Goals;
   for (const FEntity &E : Spec.Locks) {
@@ -49,13 +48,21 @@ TSharedPtr<FJsonObject> LevelProof(UWorld &World, const FSpec &Spec, const TShar
       Ask->SetField(Field, Value);
     }
   }
+  return Ask;
+}
+
+TSharedPtr<FJsonObject> LevelRow(UWorld &World, const TSharedPtr<FJsonObject> &Payload, const McpLevelLocks::FVerified &Checked,
+                                 TArray<FMove> &OutPlay, FString &OutVerdict) {
   const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
-  TSharedPtr<FJsonObject> Result;
-  FString Message, Code;
-  if (!McpLevelLocks::Verify(&World, Ask, Result, Message, Code) || !Result) {
+  const TSharedPtr<FJsonObject> &Result = Checked.Result;
+  const FString &Message = Checked.Message;
+  if (Checked.Timing) {
+    Row->SetObjectField(TEXT("timing"), Checked.Timing);
+  }
+  if (!Checked.bOk || !Result) {
     OutVerdict = TEXT("inconclusive");
     Row->SetStringField(TEXT("verdict"), TEXT("not_run"));
-    Row->SetStringField(TEXT("errorCode"), Code);
+    Row->SetStringField(TEXT("errorCode"), Checked.Code);
     Row->SetStringField(TEXT("message"), Message);
     return Row;
   }
