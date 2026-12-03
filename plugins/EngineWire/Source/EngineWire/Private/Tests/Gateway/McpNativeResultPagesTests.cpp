@@ -2,6 +2,7 @@
 
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
 #include "MCP/Execute/McpNativeReceiptRedaction.h"
+#include "MCP/Execute/Results/McpResultTables.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
@@ -62,6 +63,11 @@ bool FMcpNativeResultPagesReadThroughTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("the page names the cut array"), Page.Page->GetStringField(TEXT("field")), FString(TEXT("assets")));
 	TestEqual(TEXT("the total is every item"), PagesTestNumber(Page.Page, TEXT("total")), 60);
 	TestTrue(TEXT("the rest of the result is kept"), Page.Result->HasField(TEXT("message")));
+	// The whole list is kept as a typed table behind the page's handle, for query_result.
+	FString Code;
+	const TSharedPtr<const McpResultTables::FTable> Table = McpResultTables::Find(Page.Page->GetStringField(TEXT("handle")), Owner.Principal, Code);
+	TestTrue(TEXT("the handle finds every item"), Table.IsValid() && Table->Rows.Num() == 60);
+	TestEqual(TEXT("the schema names both columns"), Page.Page->GetArrayField(TEXT("schema")).Num(), 2);
 	const FString Cursor = Page.Page->GetStringField(TEXT("cursor"));
 	TestTrue(TEXT("a cursor names the next page"), !Cursor.IsEmpty() && Page.Page->HasField(TEXT("nextCall")));
 	TestEqual(TEXT("the next call repeats the call's own routing"),
@@ -196,6 +202,19 @@ bool FMcpNativeResultPagesSeveralListsTest::RunTest(const FString& Parameters)
 		return false;
 	}
 	TestEqual(TEXT("the page names the first list it has rows of"), Page.Page->GetStringField(TEXT("field")), FString(Fields[0]));
+	// Each list is kept whole as its own typed table, behind the handle in its row; the page's handle is the first's.
+	TSet<FString> Handles;
+	for (const TSharedPtr<FJsonValue>& ListRow : Page.Page->GetArrayField(TEXT("lists")))
+	{
+		FString Code;
+		const FString Handle = ListRow->AsObject()->GetStringField(TEXT("handle"));
+		const TSharedPtr<const McpResultTables::FTable> Table = McpResultTables::Find(Handle, Owner.Principal, Code);
+		TestTrue(TEXT("each list's handle finds its every row"), Table.IsValid() && Table->Rows.Num() == 20);
+		TestTrue(TEXT("each list's row names its columns"), ListRow->AsObject()->HasField(TEXT("schema")));
+		Handles.Add(Handle);
+	}
+	TestEqual(TEXT("each list has a handle of its own"), Handles.Num(), 3);
+	TestTrue(TEXT("the page's handle is its first list's"), Handles.Contains(Page.Page->GetStringField(TEXT("handle"))));
 	TMap<FString, int32> Read;
 	for (int32 Pages = 1; Pages <= 40; ++Pages)
 	{

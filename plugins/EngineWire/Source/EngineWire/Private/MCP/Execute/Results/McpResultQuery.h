@@ -1,0 +1,78 @@
+// Copyright (c) 2025 EngineWire Contributors
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Dom/JsonObject.h"
+#include "MCP/Execute/Results/McpResultTables.h"
+
+namespace McpDatalog
+{
+struct FFactSet;
+}
+
+// A query on a kept result table (McpResultTables.h), run on the Datalog engine (Foundation/Datalog, Soufflé syntax).
+// The table goes in as facts, one row each in row(r), every scalar as text in t(r, field, value), every number and
+// bool also in n(r, field, value) (a bool as 0 or 1), and every element of a list in e(r, field, element); a field one
+// object down is named field.inner. The where conditions and a caller's own rules (rule: Soufflé rules over row, t, n
+// and e deriving pick(r)) become one rule for keep(r); groupBy and the aggregates become Soufflé aggregates over
+// keep; a diff against a second table becomes added, removed and changed relations over the rows' key. Sorting,
+// paging and the fields shown are applied to the kept rows afterwards.
+namespace McpResultQuery
+{
+struct FCondition
+{
+    FString Field;
+    FString Op; // eq ne lt le gt ge contains matches in exists missing
+    TSharedPtr<FJsonValue> Value;
+};
+
+struct FAggregate
+{
+    FString Op; // count sum min max mean
+    FString Field; // needed by all but count
+};
+
+struct FOrder
+{
+    FString Field;
+    bool bDescending = false;
+};
+
+struct FQuery
+{
+    TArray<FCondition> Where;
+    FString Rule;
+    FString GroupBy;
+    TArray<FAggregate> Aggregates;
+    TArray<FOrder> OrderBy;
+    TArray<FString> Select;
+    int32 Offset = 0;
+    int32 Limit = 50;
+    FString DiffKey; // with a second table: the field that names a row in both
+};
+
+constexpr int32 MaxLimit = 500;
+constexpr int32 MaxConditions = 32;
+constexpr int32 MaxRuleChars = 8000;
+
+/** Reads the query from Payload (where, rule, groupBy, aggregates, orderBy, select, offset, limit, diff.key); false
+ *  with OutError for a malformed one. */
+bool Parse(const TSharedPtr<FJsonObject>& Payload, FQuery& Out, FString& OutError);
+
+/** Table's rows as facts: row, t, n and e, each name followed by Suffix ("2" for the table a diff compares with).
+ *  (McpResultQueryProgram.cpp) */
+void AddFacts(const McpResultTables::FTable& Table, const FString& Suffix, McpDatalog::FFactSet& Out);
+
+/** The Soufflé program the query runs over Table (and Against, for a diff); empty with OutError when a condition names
+ *  an operation its column's type cannot take. (McpResultQueryProgram.cpp) */
+FString Program(const FQuery& Query, const McpResultTables::FTable& Table, const McpResultTables::FTable* Against, FString& OutError);
+
+/** Runs Query on Table (and Against) and writes the answer into Out: matched (rows kept), rows (sorted, paged, the
+ *  fields selected), groups with their aggregates, or added, removed and changed for a diff. False with OutError and
+ *  OutCode (INVALID_QUERY, QUERY_FAILED) when it cannot run. */
+bool Run(const FQuery& Query, const McpResultTables::FTable& Table, const McpResultTables::FTable* Against,
+         const TSharedPtr<FJsonObject>& Out, FString& OutError, FString& OutCode);
+
+/** The value of Field (dotted: one object down) in Row; null when the row has none. */
+TSharedPtr<FJsonValue> FieldOf(const TSharedPtr<FJsonValue>& Row, const FString& Field);
+} // namespace McpResultQuery

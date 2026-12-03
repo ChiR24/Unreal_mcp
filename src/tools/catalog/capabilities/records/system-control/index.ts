@@ -11,6 +11,7 @@ import { INSIGHTS_RECORDS } from './insights.js';
 import { LEDGER_RECORDS } from './ledger.js';
 import { RELOAD_RECORDS } from './reload.js';
 import { RESIDENCY_RECORDS } from './residency.js';
+import { RESULT_RECORDS } from './results.js';
 import { REPROVE_RECORDS } from './reprove.js';
 import { SWARM_RECORDS } from './swarm.js';
 import { PERFORMANCE_RECORDS } from './performance.js';
@@ -42,6 +43,7 @@ export const SYSTEM_CONTROL_UNFOLDED_SOURCES: readonly CapabilityRecordSource[] 
   ...RECIPE_RECORDS,
   ...INSIGHTS_RECORDS,
   ...LEDGER_RECORDS,
+  ...RESULT_RECORDS,
   ...RELOAD_RECORDS,
   ...REPROVE_RECORDS,
   ...SWARM_RECORDS,

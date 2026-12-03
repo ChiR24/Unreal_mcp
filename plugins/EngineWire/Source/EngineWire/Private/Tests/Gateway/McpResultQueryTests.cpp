@@ -1,0 +1,160 @@
+// McpResultQueryTests.cpp — big results kept as typed tables and queried on the Datalog engine (MCP/Execute/Results).
+
+#include "MCP/Execute/Results/McpResultQuery.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+
+namespace
+{
+TSharedPtr<FJsonValue> QueryTestRow(const FString& Name, const FString& Class, double Z, const TArray<FString>& Tags, bool bHidden)
+{
+    TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
+    Row->SetStringField(TEXT("name"), Name);
+    Row->SetStringField(TEXT("class"), Class);
+    TSharedPtr<FJsonObject> Location = MakeShared<FJsonObject>();
+    Location->SetNumberField(TEXT("x"), 0.0);
+    Location->SetNumberField(TEXT("z"), Z);
+    Row->SetObjectField(TEXT("location"), Location);
+    TArray<TSharedPtr<FJsonValue>> TagValues;
+    for (const FString& Tag : Tags) TagValues.Add(MakeShared<FJsonValueString>(Tag));
+    Row->SetArrayField(TEXT("tags"), TagValues);
+    if (bHidden) Row->SetBoolField(TEXT("hidden"), true);
+    return MakeShared<FJsonValueObject>(Row);
+}
+
+McpResultTables::FTable QueryTestTable(bool bAfter)
+{
+    McpResultTables::FTable Table;
+    Table.Rows = {QueryTestRow(TEXT("Lamp1"), TEXT("PointLight"), 300.0, {TEXT("Hall")}, false),
+                  QueryTestRow(TEXT("Lamp2"), TEXT("PointLight"), bAfter ? 900.0 : 500.0, {TEXT("Hall"), TEXT("Upper")}, false),
+                  QueryTestRow(TEXT("Sun"), TEXT("DirectionalLight"), 1000.0, {}, false),
+                  QueryTestRow(TEXT("Crate"), TEXT("StaticMeshActor"), 50.0, {TEXT("Props")}, true)};
+    if (bAfter)
+    {
+        Table.Rows.RemoveAt(3);
+        Table.Rows.Add(QueryTestRow(TEXT("Barrel"), TEXT("StaticMeshActor"), 40.0, {TEXT("Props")}, false));
+    }
+    Table.Columns = McpResultTables::SchemaOf(Table.Rows);
+    return Table;
+}
+
+TSharedPtr<FJsonObject> QueryTestRun(FAutomationTestBase& Test, const TCHAR* QueryJson, const McpResultTables::FTable& Table,
+                                     const McpResultTables::FTable* Against = nullptr, FString* OutCode = nullptr)
+{
+    TSharedPtr<FJsonObject> Payload;
+    FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(QueryJson), Payload);
+    McpResultQuery::FQuery Query;
+    FString Error, Code;
+    TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
+    if (!McpResultQuery::Parse(Payload, Query, Error) || !McpResultQuery::Run(Query, Table, Against, Out, Error, Code))
+    {
+        if (OutCode) *OutCode = Code.IsEmpty() ? FString(TEXT("INVALID_QUERY")) : Code;
+        else Test.AddError(FString::Printf(TEXT("%s: %s"), QueryJson, *Error));
+        return nullptr;
+    }
+    return Out;
+}
+
+int32 QueryTestMatched(const TSharedPtr<FJsonObject>& Out)
+{
+    return Out.IsValid() ? int32(Out->GetNumberField(TEXT("matched"))) : -1;
+}
+} // namespace
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpResultQueryFilterTest, "EngineWire.Gateway.ResultQuery.Filter",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpResultQueryFilterTest::RunTest(const FString& Parameters)
+{
+    const McpResultTables::FTable Table = QueryTestTable(false);
+    const auto Type = [&Table](const TCHAR* Name) {
+        const McpResultTables::FColumn* Column = Table.Columns.FindByPredicate([Name](const McpResultTables::FColumn& C) { return C.Name == Name; });
+        return Column ? int32(Column->Type) : -1;
+    };
+    TestEqual(TEXT("location.z is a number column"), Type(TEXT("location.z")), int32(McpResultTables::EColumnType::Number));
+    TestEqual(TEXT("tags is a list column"), Type(TEXT("tags")), int32(McpResultTables::EColumnType::List));
+    TestEqual(TEXT("eq on text"), QueryTestMatched(QueryTestRun(*this, TEXT(R"({"where":[{"field":"class","value":"PointLight"}]})"), Table)), 2);
+    TestEqual(TEXT("gt on a dotted number"), QueryTestMatched(QueryTestRun(*this, TEXT(R"({"where":[{"field":"location.z","op":"gt","value":400}]})"), Table)), 2);
+    TestEqual(TEXT("contains is case-blind"), QueryTestMatched(QueryTestRun(*this, TEXT(R"({"where":[{"field":"class","op":"contains","value":"light"}]})"), Table)), 3);
+    TestEqual(TEXT("in"), QueryTestMatched(QueryTestRun(*this, TEXT(R"({"where":[{"field":"name","op":"in","value":["Sun","Crate","Nope"]}]})"), Table)), 2);
+    TestEqual(TEXT("a list holds an element"), QueryTestMatched(QueryTestRun(*this, TEXT(R"({"where":[{"field":"tags","op":"contains","value":"Upper"}]})"), Table)), 1);
+    TestEqual(TEXT("missing"), QueryTestMatched(QueryTestRun(*this, TEXT(R"({"where":[{"field":"hidden","op":"missing"}]})"), Table)), 3);
+    TestEqual(TEXT("ne on a bool"), QueryTestMatched(QueryTestRun(*this, TEXT(R"({"where":[{"field":"hidden","op":"ne","value":true}]})"), Table)), 3);
+    TestEqual(TEXT("a rule of the caller's"), QueryTestMatched(QueryTestRun(*this,
+        TEXT(R"({"rule":"pick(r) :- t(r, \"class\", c), contains(\"Light\", c), n(r, \"location.z\", z), z < 600.0."})"), Table)), 2);
+
+    const TSharedPtr<FJsonObject> Sorted = QueryTestRun(*this, TEXT(R"({"orderBy":[{"field":"location.z","descending":true}],"limit":2,"fields":["name"]})"), Table);
+    if (Sorted.IsValid())
+    {
+        const TArray<TSharedPtr<FJsonValue>> Rows = Sorted->GetArrayField(TEXT("rows"));
+        TestEqual(TEXT("two rows"), Rows.Num(), 2);
+        TestEqual(TEXT("highest first"), Rows.Num() > 0 ? Rows[0]->AsObject()->GetStringField(TEXT("name")) : FString(), FString(TEXT("Sun")));
+        TestEqual(TEXT("only the field selected"), Rows.Num() > 0 ? Rows[0]->AsObject()->Values.Num() : 0, 1);
+        TestTrue(TEXT("more match than were returned"), Sorted->GetBoolField(TEXT("truncated")));
+    }
+    FString Code;
+    TestFalse(TEXT("lt on text is refused"), QueryTestRun(*this, TEXT(R"({"where":[{"field":"class","op":"lt","value":"B"}]})"), Table, nullptr, &Code).IsValid());
+    TestEqual(TEXT("as an invalid query"), Code, FString(TEXT("INVALID_QUERY")));
+    TestFalse(TEXT("a rule that does not load is refused"), QueryTestRun(*this, TEXT(R"({"rule":"pick(r) :- nosuch(r)."})"), Table, nullptr, &Code).IsValid());
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpResultQueryGroupDiffTest, "EngineWire.Gateway.ResultQuery.GroupAndDiff",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpResultQueryGroupDiffTest::RunTest(const FString& Parameters)
+{
+    const McpResultTables::FTable Before = QueryTestTable(false), After = QueryTestTable(true);
+    const TSharedPtr<FJsonObject> Grouped = QueryTestRun(*this, TEXT(R"({"groupBy":"class","aggregates":[{"op":"count"},{"op":"max","field":"location.z"}]})"), Before);
+    if (Grouped.IsValid())
+    {
+        const TArray<TSharedPtr<FJsonValue>> Groups = Grouped->GetArrayField(TEXT("groups"));
+        TestEqual(TEXT("three classes"), int32(Grouped->GetNumberField(TEXT("groupCount"))), 3);
+        const TSharedPtr<FJsonObject> First = Groups.Num() > 0 ? Groups[0]->AsObject() : MakeShared<FJsonObject>();
+        TestEqual(TEXT("most rows first"), First->GetStringField(TEXT("value")), FString(TEXT("PointLight")));
+        TestEqual(TEXT("its count"), int32(First->GetNumberField(TEXT("count"))), 2);
+        TestEqual(TEXT("its max"), First->GetNumberField(TEXT("max(location.z)")), 500.0);
+    }
+    const TSharedPtr<FJsonObject> Total = QueryTestRun(*this, TEXT(R"({"where":[{"field":"class","op":"contains","value":"Light"}],"aggregates":[{"op":"sum","field":"location.z"},{"op":"mean","field":"location.z"}]})"), Before);
+    if (Total.IsValid())
+    {
+        TestEqual(TEXT("sum over the matching rows"), Total->GetObjectField(TEXT("aggregates"))->GetNumberField(TEXT("sum(location.z)")), 1800.0);
+        TestEqual(TEXT("mean"), Total->GetObjectField(TEXT("aggregates"))->GetNumberField(TEXT("mean(location.z)")), 600.0);
+    }
+    const TSharedPtr<FJsonObject> Diffed = QueryTestRun(*this, TEXT(R"({"diff":{"against":"before","key":"name"}})"), After, &Before);
+    if (Diffed.IsValid())
+    {
+        const TSharedPtr<FJsonObject> Diff = Diffed->GetObjectField(TEXT("diff"));
+        TestEqual(TEXT("one added"), Diff->GetArrayField(TEXT("added"))[0]->AsString(), FString(TEXT("Barrel")));
+        TestEqual(TEXT("one removed"), Diff->GetArrayField(TEXT("removed"))[0]->AsString(), FString(TEXT("Crate")));
+        const TArray<TSharedPtr<FJsonValue>> Changed = Diff->GetArrayField(TEXT("changed"));
+        TestEqual(TEXT("one changed"), Changed.Num(), 1);
+        if (Changed.Num() == 1)
+        {
+            TestEqual(TEXT("the lamp moved"), Changed[0]->AsObject()->GetStringField(TEXT("name")), FString(TEXT("Lamp2")));
+            TArray<FString> Fields;
+            Changed[0]->AsObject()->TryGetStringArrayField(TEXT("fields"), Fields);
+            TestTrue(TEXT("its height is named"), Fields.Contains(TEXT("location.z")));
+        }
+    }
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpResultTablesKeepTest, "EngineWire.Gateway.ResultQuery.Keep",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpResultTablesKeepTest::RunTest(const FString& Parameters)
+{
+    McpResultTables::Reset();
+    const McpResultTables::FTable Table = QueryTestTable(false);
+    McpResultTables::Keep(TEXT("h1"), TEXT("alice"), TEXT("control_actor.list"), TEXT("actors"), nullptr, Table.Rows, 400);
+    FString Code;
+    TestTrue(TEXT("the caller that made it finds it"), McpResultTables::Find(TEXT("h1"), TEXT("alice"), Code).IsValid());
+    TestFalse(TEXT("another caller does not"), McpResultTables::Find(TEXT("h1"), TEXT("bob"), Code).IsValid());
+    TestEqual(TEXT("as forbidden"), Code, FString(TEXT("RESULT_HANDLE_FORBIDDEN")));
+    TestFalse(TEXT("an unknown handle"), McpResultTables::Find(TEXT("h2"), TEXT("alice"), Code).IsValid());
+    TestEqual(TEXT("as expired"), Code, FString(TEXT("RESULT_HANDLE_EXPIRED")));
+    McpResultTables::Reset();
+    return true;
+}
+#endif
