@@ -20,6 +20,7 @@ FMcpRewrite::FSearcher ClassesOf(FName Op)
 	{
 		for (FMcpEClassId Class : Graph.ClassesWithOp(Op))
 		{
+			// mcp-cap: bound (the runner's match limit (McpEGraphPattern.cpp))
 			if (Out.Num() >= Limit)
 			{
 				return;

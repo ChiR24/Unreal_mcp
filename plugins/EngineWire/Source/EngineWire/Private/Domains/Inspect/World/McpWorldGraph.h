@@ -73,7 +73,8 @@ public:
     bool EnsureSpaces(FString& OutCode, FString& OutMessage);
 
     /** Objects whose boxes come within Radius of Point (any distance when Radius < 0), nearest first, at most Limit. */
-    TArray<TPair<int32, double>> Near(const FVector& Point, double Radius, int32 Limit, TFunctionRef<bool(const FObject&)> Keep) const;
+    TArray<TPair<int32, double>> Near(const FVector& Point, double Radius, int32 Limit, TFunctionRef<bool(const FObject&)> Keep,
+                                      int32* OutFound = nullptr) const;
     /** Objects whose boxes overlap Box. */
     TArray<int32> Within(const FBox& Box, TFunctionRef<bool(const FObject&)> Keep) const;
     /** Objects resting on Index's top (Supported) and the one it rests on (its support), from the boxes. */

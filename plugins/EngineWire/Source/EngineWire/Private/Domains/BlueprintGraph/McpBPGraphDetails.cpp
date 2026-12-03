@@ -10,8 +10,10 @@ namespace McpBlueprintGraphHandlers
 // followExec: the nodes the exec wires leaving Start reach, depth-first (a Branch's
 // then side before its else), each with its inputs as a value or "<- Title.Pin".
 // Reading what an event does took one pin call per hop before.
-static TArray<TSharedPtr<FJsonValue>> McpExecChain(UEdGraphNode* Start, int32 Limit)
+// bOutTruncated: a node the walk reached was left out at Limit.
+static TArray<TSharedPtr<FJsonValue>> McpExecChain(UEdGraphNode* Start, int32 Limit, bool& bOutTruncated)
 {
+    bOutTruncated = false;
     TArray<TSharedPtr<FJsonValue>> Chain;
     TSet<UEdGraphNode*> Seen = {Start};
     TFunction<void(UEdGraphNode*)> Walk = [&](UEdGraphNode* From)
@@ -25,8 +27,13 @@ static TArray<TSharedPtr<FJsonValue>> McpExecChain(UEdGraphNode* Start, int32 Li
             for (UEdGraphPin* Link : Out->LinkedTo)
             {
                 UEdGraphNode* Next = Link ? Link->GetOwningNode() : nullptr;
-                if (!Next || Chain.Num() >= Limit || Seen.Contains(Next))
+                if (!Next || Seen.Contains(Next))
                 {
+                    continue;
+                }
+                if (Chain.Num() >= Limit)
+                {
+                    bOutTruncated = true;
                     continue;
                 }
                 Seen.Add(Next);
@@ -138,7 +145,9 @@ static bool GetNodeDetails(FActionContext& Context)
     double FollowExec = 0.0;
     if (Context.Payload->TryGetNumberField(TEXT("followExec"), FollowExec) && FollowExec >= 1.0)
     {
-        Result->SetArrayField(TEXT("chain"), McpExecChain(TargetNode, FMath::Min(static_cast<int32>(FollowExec), 50)));
+        bool bChainTruncated = false;
+        Result->SetArrayField(TEXT("chain"), McpExecChain(TargetNode, FMath::Min(static_cast<int32>(FollowExec), 50), bChainTruncated));
+        Result->SetBoolField(TEXT("chainTruncated"), bChainTruncated);
     }
     McpHandlerUtils::AddVerification(Result, Context.Blueprint);
     Context.SendResponse(TEXT("Node details retrieved."), Result);

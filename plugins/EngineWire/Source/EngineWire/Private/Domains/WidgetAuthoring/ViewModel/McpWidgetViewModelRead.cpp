@@ -127,12 +127,18 @@ bool HandleList(UEngineWireSubsystem& Bridge, const FString& RequestId, const TS
 	TArray<FAssetData> Assets;
 	FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get().GetAssets(Filter, Assets);
 	TArray<TSharedPtr<FJsonValue>> Blueprints;
+	int32 Omitted = 0; // viewmodels past the first MaxViewModels, counted from their tags without loading them
 	for (const FAssetData& Asset : Assets)
 	{
 		FString NativeParent;
 		Asset.GetTagValue(FName(TEXT("NativeParentClass")), NativeParent);
-		if (Blueprints.Num() >= MaxViewModels || !NativeBases.Contains(FPackageName::ExportTextPathToObjectPath(NativeParent)))
+		if (!NativeBases.Contains(FPackageName::ExportTextPathToObjectPath(NativeParent)))
 		{
+			continue;
+		}
+		if (Blueprints.Num() >= MaxViewModels)
+		{
+			++Omitted;
 			continue;
 		}
 		const UBlueprint* Blueprint = Cast<UBlueprint>(Asset.GetAsset());
@@ -144,8 +150,13 @@ bool HandleList(UEngineWireSubsystem& Bridge, const FString& RequestId, const TS
 	TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
 	Result->SetArrayField(TEXT("blueprints"), Blueprints);
 	Result->SetArrayField(TEXT("native"), Native);
+	if (Omitted > 0)
+	{
+		Result->SetBoolField(TEXT("truncated"), true);
+		Result->SetNumberField(TEXT("blueprintsOmitted"), Omitted);
+	}
 	Bridge.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("%d Blueprint viewmodel(s) under %s and %d native one(s)%s."),
-		Blueprints.Num(), *Folder.Path, Native.Num(), Blueprints.Num() >= MaxViewModels ? TEXT(" (the first 200: name a folder)") : TEXT("")), Result);
+		Blueprints.Num(), *Folder.Path, Native.Num(), Omitted > 0 ? *FString::Printf(TEXT(" (the first 200; %d more: name a folder)"), Omitted) : TEXT("")), Result);
 	return true;
 }
 

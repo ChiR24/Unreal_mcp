@@ -186,6 +186,7 @@ FString FSouffleLowering::Run()
 	}
 	for (const Souffle::FDecl& Decl : Ast.Decls)
 	{
+		// mcp-cap: input (refused with an error naming the limit)
 		if (Decl.Columns.Num() > MaxArity)
 		{
 			return FString::Printf(TEXT("line %d: %s has %d columns; at most %d"), Decl.Line, *Decl.Name, Decl.Columns.Num(), MaxArity);

@@ -61,7 +61,8 @@ bool HandleSuggestFunctions(UEngineWireSubsystem* Bridge, const FString& Request
 {
 	TArray<UMaterial*> Materials;
 	FString Error;
-	if (!Collect(Payload, Materials, Error))
+	int32 NotRead = 0;
+	if (!Collect(Payload, Materials, Error, NotRead))
 	{
 		Bridge->SendAutomationError(Socket, RequestId, Error, TEXT("INVALID_ARGUMENT"));
 		return true;
@@ -107,6 +108,7 @@ bool HandleSuggestFunctions(UEngineWireSubsystem* Bridge, const FString& Request
 	}
 	TSharedPtr<FJsonObject> Out = McpHandlerUtils::CreateResultObject();
 	Out->SetNumberField(TEXT("materialsRead"), Reads.Num());
+	ReportNotRead(Out, NotRead);
 	Out->SetArrayField(TEXT("skipped"), McpHandlerUtils::ToJsonStringArray(Skipped));
 	Out->SetArrayField(TEXT("functions"), Functions);
 	Out->SetNumberField(TEXT("nodesBefore"), Learned.CostBefore);

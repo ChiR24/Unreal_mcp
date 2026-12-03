@@ -92,7 +92,7 @@ struct FMcpExecStep
 };
 }
 
-void McpAddWaitRereadWarnings(const UBlueprint* Blueprint, TArray<TSharedPtr<FJsonValue>>& Diagnostics, int32 MaxDiagnostics)
+void McpAddWaitRereadWarnings(const UBlueprint* Blueprint, TArray<TSharedPtr<FJsonValue>>& Diagnostics)
 {
   if (!Blueprint) return;
   TArray<UEdGraph*> Graphs;
@@ -114,7 +114,7 @@ void McpAddWaitRereadWarnings(const UBlueprint* Blueprint, TArray<TSharedPtr<FJs
       TArray<FMcpExecStep> Queue;
       Queue.Add({Event, nullptr});
       TSet<const UEdGraphNode*> Seen{Event};
-      while (Queue.Num() > 0 && Seen.Num() < 512 && Diagnostics.Num() < MaxDiagnostics)
+      while (Queue.Num() > 0 && Seen.Num() < 512)
       {
         const FMcpExecStep Item = Queue.Pop();
         for (const UEdGraphPin* Out : Item.Node->Pins)
@@ -133,7 +133,7 @@ void McpAddWaitRereadWarnings(const UBlueprint* Blueprint, TArray<TSharedPtr<FJs
               if (!In || In->Direction != EGPD_Input || McpIsExecPin(In)) continue;
               FString What;
               const UEdGraphNode* Writer = McpEveryRunWriter(In, Prefix, What);
-              if (!Writer || Diagnostics.Num() >= MaxDiagnostics) continue;
+              if (!Writer) continue;
               McpAddCheckWarning(Diagnostics, FString::Printf(
                   TEXT("%s in %s reads %s after the wait at %s, and %s writes it on every run of %s. A run that comes "
                        "while the chain waits writes it again (a failed cast leaves None), so the read gets that run's "

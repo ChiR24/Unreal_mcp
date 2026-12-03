@@ -149,8 +149,12 @@ bool HandleWidgetAuthoringTheme(UEngineWireSubsystem &Bridge, const FString &Req
   Proof->RemoveField(TEXT("theme"));
   ResultJson->SetObjectField(TEXT("proof"), Proof);
   TArray<McpPlayTests::FSpawn> Screens;
-  const TArray<FString> Facts = PlayFacts(Widgets, Screens);
+  int32 FactsOmitted = 0;
+  const TArray<FString> Facts = PlayFacts(Widgets, Screens, FactsOmitted);
   McpPlayTests::KeepCompiledInto(*ResultJson, Payload, TEXT("manage_blueprint.compile_ui_theme"), Facts, 2.0, Screens);
+  if (FactsOmitted > 0) {
+    ResultJson->SetNumberField(TEXT("playTestFactsOmitted"), FactsOmitted);
+  }
   Bridge.SendAutomationResponse(Socket, RequestId, true,
                                 FString::Printf(TEXT("UI theme %s %s (%s, text %s on %s), applied to %d Widget Blueprint(s); proof %s."), *Asset->GetName(),
                                                 bReused ? TEXT("reused") : TEXT("solved"), Spec.bDark ? TEXT("dark") : TEXT("light"), *Hex(Theme[ERole::Text]),

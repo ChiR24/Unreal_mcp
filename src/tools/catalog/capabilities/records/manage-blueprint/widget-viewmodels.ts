@@ -66,7 +66,9 @@ export const WIDGET_VIEWMODEL_RECORDS: readonly CapabilityRecordSource[] = [
     inputProps: { folder: { type: 'string', description: 'Where to look for Blueprint viewmodels (default /Game).' } },
     required: [],
     outputProps: {
-      blueprints: { type: 'array', items: CLASS_ROW, description: 'Blueprint viewmodels under folder.' },
+      blueprints: { type: 'array', items: CLASS_ROW, description: 'Blueprint viewmodels under folder, at most 200.' },
+      truncated: { type: 'boolean', description: 'Present and true when more than 200 Blueprint viewmodels are under folder (blueprintsOmitted more): name a narrower folder.' },
+      blueprintsOmitted: { type: 'integer', description: 'With truncated: the Blueprint viewmodels not listed.' },
       native: { type: 'array', items: CLASS_ROW, description: 'Native viewmodel classes, any module.' },
     },
     effect: 'read', latency: 'interactive', resources: 'low', plugins: PLUGINS, roles: ROLES,

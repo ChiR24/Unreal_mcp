@@ -12,8 +12,8 @@
 /** Mask secrets then truncate to the receipt free-text bound. */
 FString McpRedactText(const FString& Value);
 
-/** Cap a receipt array to the shared max entry count. */
-TArray<TSharedPtr<FJsonValue>> McpBoundJsonArray(TArray<TSharedPtr<FJsonValue>> Values);
+/** Set Field on Receipt to Values, the first 200 of them; past that, <Field>Omitted counts the rest. */
+void McpSetBoundJsonArray(FJsonObject& Receipt, const FString& Field, TArray<TSharedPtr<FJsonValue>> Values);
 
 /** True when the condensed JSON serialization of Result exceeds MaxChars, the
  *  serialized result-size limit. */

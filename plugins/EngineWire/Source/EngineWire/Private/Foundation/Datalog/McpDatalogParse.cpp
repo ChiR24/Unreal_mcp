@@ -84,6 +84,7 @@ FString FEngine::Load(const FString& Program)
 					return FString::Printf(TEXT("%s: expected ) (comparisons, intervals and functions need the full solver)."), *Name);
 				}
 			}
+			// mcp-cap: input (refused with an error naming the limit)
 			if (Args.Num() > MaxArity)
 			{
 				return FString::Printf(TEXT("%s has %d arguments; at most %d here."), *Name, Args.Num(), MaxArity);

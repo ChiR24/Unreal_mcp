@@ -95,6 +95,7 @@ int32 FEngine::Intern(const FString& Text)
 bool FEngine::ToTuple(const FAtomText& Atom, int32& OutRel, FTuple& OutTuple)
 {
 	OutRel = RelOf(Atom.Name, Atom.Args.Num(), true);
+	// mcp-cap: input (no fact is that wide: text is refused by the parser and the Souffle lowering, and facts built in code have fixed arity under it)
 	if (Atom.Args.Num() > MaxArity || Rels[OutRel].Stratum != INDEX_NONE)
 	{
 		return false; // a derived relation's facts come from its rules

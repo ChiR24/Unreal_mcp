@@ -64,6 +64,8 @@ struct FJournalEntry
     uint8 By = 0;
     TArray<FName> Properties;
     TArray<FJournalValue> Values;
+    /** Properties changed past the values kept per entry: named, their values not kept (the reply says so). */
+    TArray<FName> ValuesOmitted;
     TArray<FString> Actions;
     /** An actor's transform when the journal first saw it, compared with where it is when the entry is listed. */
     FTransform Start;

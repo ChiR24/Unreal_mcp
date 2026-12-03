@@ -31,7 +31,7 @@ const UK2Node_CallFunction* McpFirstLatentReached(const UEdGraphPin* Pin)
 }
 }
 
-void McpAddLoopLatentWarnings(const UBlueprint* Blueprint, TArray<TSharedPtr<FJsonValue>>& Diagnostics, int32 MaxDiagnostics)
+void McpAddLoopLatentWarnings(const UBlueprint* Blueprint, TArray<TSharedPtr<FJsonValue>>& Diagnostics)
 {
   if (!Blueprint) return;
   TArray<UEdGraph*> Graphs;
@@ -46,7 +46,7 @@ void McpAddLoopLatentWarnings(const UBlueprint* Blueprint, TArray<TSharedPtr<FJs
       const UEdGraphPin* Body = Loop ? Loop->FindPin(TEXT("LoopBody"), EGPD_Output) : nullptr;
       if (!Body && Loop) Body = Loop->FindPin(TEXT("Loop Body"), EGPD_Output);
       const UK2Node_CallFunction* Latent = Body ? McpFirstLatentReached(Body) : nullptr;
-      if (!Latent || Reported.Contains(Latent) || Diagnostics.Num() >= MaxDiagnostics) continue;
+      if (!Latent || Reported.Contains(Latent)) continue;
       Reported.Add(Latent);
       McpAddCheckWarning(Diagnostics, FString::Printf(
           TEXT("%s in %s waits inside the loop body of %s: the loop runs every pass at once and the node holds one wait "

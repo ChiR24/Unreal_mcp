@@ -64,6 +64,7 @@ FString McpAdvanceMotionRun(FMcpMotionRun &Run) {
   if (Now >= Run.EndGame) {
     return TEXT("duration");
   }
+  // mcp-cap: reported (endedBecause sampleCap: the run stops there and says why)
   if (Run.Samples.Num() >= McpMotionSampleCap(McpMaxMotionSamples, Run.Points)) {
     return TEXT("sampleCap");
   }

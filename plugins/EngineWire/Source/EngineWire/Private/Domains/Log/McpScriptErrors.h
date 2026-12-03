@@ -27,6 +27,9 @@ public:
     // the object's Blueprint variables at the first hit.
     TArray<TSharedPtr<FJsonValue>> ToJson() const;
 
+    // Distinct errors of the session past the ones kept (MaxErrors), counted but not described.
+    int32 Unkept() const { return UnkeptAt.Num(); }
+
 private:
     struct FError
     {
@@ -50,6 +53,7 @@ private:
 
     TArray<FError> Errors;
     TMap<TPair<FObjectKey, int32>, int32> ByCodeLocation;
+    TSet<TPair<FObjectKey, int32>> UnkeptAt;
     FDelegateHandle ExceptionHandle;
     FDelegateHandle BeginPieHandle;
 };

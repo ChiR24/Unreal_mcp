@@ -27,6 +27,7 @@ constexpr int32 MaxRows = 50;
 TSharedPtr<FJsonObject> Add(TArray<TSharedPtr<FJsonValue>>& Rows, int32& Count, const FVector& At, int32 Lane, const TCHAR* Key = nullptr, double Value = 0.0)
 {
 	++Count;
+	// mcp-cap: reported (each problem's count counts every finding, at lists the first 50)
 	if (Rows.Num() >= MaxRows)
 	{
 		return nullptr;

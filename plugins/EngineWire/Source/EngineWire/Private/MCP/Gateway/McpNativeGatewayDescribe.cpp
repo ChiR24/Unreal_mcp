@@ -143,7 +143,7 @@ TSharedPtr<FJsonObject> CapabilityContract(
 	// The steps this engine plans and applies as one job, and the engines that plan this step (Search/McpSearchPlanners.h).
 	if (Record.Composes.Num() > 0) Out->SetArrayField(TEXT("composes"), McpHandlerUtils::ToJsonStringArray(Record.Composes));
 	const TArray<TSharedPtr<FJsonValue>> Planners =
-		McpSearchPlanners::Rows(Record, FMcpCapabilityStore::Get(), FString(), 0, TSet<FString>());
+		McpSearchPlanners::Rows(Record, FMcpCapabilityStore::Get(), FString(), TSet<FString>());
 	if (Planners.Num() > 0) Out->SetArrayField(TEXT("planners"), Planners);
 	SetObjectOrEmpty(Out, TEXT("hashes"), Record.Hashes);
 	SetObjectOrEmpty(Out, TEXT("inputSchema"), McpStripActionFromInputSchema(Record.InputSchema));

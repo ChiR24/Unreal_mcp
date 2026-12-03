@@ -53,7 +53,8 @@
     "version:check": "vitest run tests/unit/version-consistency.test.ts",
     "native:check": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/native-gates.ps1",
     "manifest:generate": "node --loader ts-node/esm scripts/generate-gateway-manifest.ts",
-    "generate": "npm run -s registry:generate && npm run -s manifest:generate"
+    "generate": "npm run -s registry:generate && npm run -s manifest:generate",
+    "caps:check": "node scripts/check-silent-caps.mjs"
   },
   "engines": {
     "node": ">=20.19.0"

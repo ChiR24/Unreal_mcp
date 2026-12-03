@@ -138,7 +138,8 @@ TSharedPtr<FJsonObject> Report(const McpFlip::FResult& Result, UWorld* World, co
         Out->SetNumberField(TEXT("exposures"), Result.NumExposures);
     }
     TArray<TSharedPtr<FJsonValue>> Rows;
-    for (const McpFlip::FRegion& Region : McpFlip::Regions(Result.Error, Result.Size, RegionThreshold))
+    int32 RegionsFound = 0;
+    for (const McpFlip::FRegion& Region : McpFlip::Regions(Result.Error, Result.Size, RegionThreshold, 8, 4, &RegionsFound))
     {
         TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
         TSharedPtr<FJsonObject> Box = MakeShared<FJsonObject>();
@@ -168,6 +169,11 @@ TSharedPtr<FJsonObject> Report(const McpFlip::FResult& Result, UWorld* World, co
     }
     Out->SetNumberField(TEXT("regionThreshold"), RegionThreshold);
     Out->SetArrayField(TEXT("regions"), Rows);
+    if (RegionsFound > Rows.Num())
+    {
+        Out->SetNumberField(TEXT("regionCount"), RegionsFound);
+        Out->SetBoolField(TEXT("regionsTruncated"), true); // the 8 with the most error are listed
+    }
     return Out;
 }
 

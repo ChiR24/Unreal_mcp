@@ -81,15 +81,25 @@ bool Handle(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TSh
         }
         const double Radius = GetJsonNumberField(Payload, TEXT("radius"), -1.0);
         TArray<TSharedPtr<FJsonValue>> Rows;
+        int32 Found = 0;
+        bool bSelfFound = false;
         for (const TPair<int32, double>& Hit : Graph.Near(Point, Radius, Limit + (Self != INDEX_NONE ? 1 : 0),
-                                                          [&Q](const FObject& O) { return Q.Keep(O); }))
+                                                          [&Q](const FObject& O) { return Q.Keep(O); }, &Found))
         {
+            bSelfFound |= Hit.Key == Self;
             if (Hit.Key != Self && Rows.Num() < Limit)
             {
                 Rows.Add(MakeShared<FJsonValueObject>(Q.Row(Hit.Key, Hit.Value)));
             }
         }
         Out->SetArrayField(TEXT("objects"), Rows);
+        if (Radius >= 0.0)
+        {
+            // Within a radius every object is an answer: say how many there are when limit lists fewer.
+            const int32 Matched = Found - (bSelfFound ? 1 : 0);
+            Out->SetNumberField(TEXT("matched"), Matched);
+            Out->SetBoolField(TEXT("truncated"), Rows.Num() < Matched);
+        }
         Message = FString::Printf(TEXT("%d nearest object(s)%s."), Rows.Num(), Radius >= 0.0 ? *FString::Printf(TEXT(" within %.0f cm"), Radius) : TEXT(""));
     }
     else if (Kind == TEXT("within"))
@@ -102,6 +112,7 @@ bool Handle(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TSh
         TArray<int32> Hits = Graph.Within(FBox::BuildAABB(ExtractVectorField(Payload, TEXT("point"), FVector::ZeroVector), Extent),
                                           [&Q](const FObject& O) { return Q.Keep(O); });
         Out->SetNumberField(TEXT("matched"), Hits.Num());
+        Out->SetBoolField(TEXT("truncated"), Hits.Num() > Limit);
         Hits.SetNum(FMath::Min(Hits.Num(), Limit));
         Out->SetArrayField(TEXT("objects"), Q.Rows(Hits));
         Message = FString::Printf(TEXT("%d object(s) overlap the box."), static_cast<int32>(Out->GetNumberField(TEXT("matched"))));

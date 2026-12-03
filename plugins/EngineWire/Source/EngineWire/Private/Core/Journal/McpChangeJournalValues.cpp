@@ -99,9 +99,14 @@ void NoteValue(int32 Index, UObject* Object, const FProperty* Member, bool bBefo
     TArray<FJournalValue>& Values = JournalState().Entries[Index].Values;
     const FName Name = Member->GetFName();
     FJournalValue* Value = Values.FindByPredicate([&Name](const FJournalValue& Known) { return Known.Property == Name; });
-    if ((!Value && Values.Num() >= MaxJournalValues) || (bBefore && Value && (Value->bFrom || Value->bTo)))
+    if (!Value && Values.Num() >= MaxJournalValues)
     {
-        return; // full, or the first old value is kept already
+        JournalState().Entries[Index].ValuesOmitted.AddUnique(Name); // full: the reply names it under valuesOmitted
+        return;
+    }
+    if (bBefore && Value && (Value->bFrom || Value->bTo))
+    {
+        return; // the first old value is kept already
     }
     FString Text;
     if (!ValueText(Object, Member, Text))

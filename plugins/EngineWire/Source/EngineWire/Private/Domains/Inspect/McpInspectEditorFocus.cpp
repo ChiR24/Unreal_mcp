@@ -133,6 +133,7 @@ bool HandleInspectEditorFocusAction(UEngineWireSubsystem &Bridge, const FString 
     Result->SetArrayField(TEXT("selectedActors"), Actors);
     Result->SetArrayField(TEXT("recentWarnings"), Warnings);
     Result->SetArrayField(TEXT("scriptErrors"), FMcpScriptErrors::Get().ToJson());
+    Result->SetNumberField(TEXT("scriptErrorsUnkept"), FMcpScriptErrors::Get().Unkept());
     // Every editor-state read carries the shader count, as the other variants of the family do.
     McpAddShaderCompileState(Result, nullptr);
     McpHandlerUtils::MarkNoAssetsChanged(Result);

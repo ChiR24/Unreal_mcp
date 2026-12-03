@@ -42,6 +42,8 @@ struct FArrangeJob
     TArray<McpArrange::FBody> Bodies;
     TArray<McpArrange::FGoal> Goals;
     uint32 Snapshot = 0;
+    int32 InScope = 0;    // actors within reach of the job's actors
+    int32 Considered = 0; // of them, the nearest the plan kept clear of (at most 400)
     /** The actors the bodies stand for, held from collection while the worker anneals; made and released on the game
         thread only. */
     TUniquePtr<TArray<TStrongObjectPtr<UObject>>> Keep;
@@ -54,7 +56,7 @@ struct FArrangeJob
 
 /** The scene around the job's actors, collected (OutItems) and hashed where each stands and what it draws; 0 when an
     actor is gone or Play In Editor runs. Game thread. */
-uint32 SceneOf(const FArrangeJob& Job, TArray<FItem>* OutItems);
+uint32 SceneOf(const FArrangeJob& Job, TArray<FItem>* OutItems, int32* OutInScope = nullptr);
 /** Collects the scene around the job's actors into its bodies and goals and anneals them on a worker; false (with the
     error sent) when an actor is gone or draws nothing. */
 bool StartArrange(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, const TSharedRef<FArrangeJob, ESPMode::ThreadSafe>& Job);

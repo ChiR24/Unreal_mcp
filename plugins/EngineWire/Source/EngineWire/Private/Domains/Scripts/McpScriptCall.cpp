@@ -61,6 +61,7 @@ bool FRunner::Call(const McpGraphCode::FSExpr& Form, const FNames& Names, TShare
     {
         return true;
     }
+    // mcp-cap: input (refused with an error that names the limit)
     if (Steps.Num() >= Limits.MaxSteps)
     {
         return Fail(Form.Line, TEXT("SCRIPT_BUDGET"), FString::Printf(TEXT("the script reached its %d-step budget (maxSteps)."), Limits.MaxSteps));

@@ -131,6 +131,12 @@ TSharedPtr<FJsonObject> JournalRow(const FJournalEntry& Entry, uint64 After)
     {
         Row->SetArrayField(TEXT("values"), Values);
     }
+    if (Entry.ValuesOmitted.Num() > 0)
+    {
+        TArray<FString> Omitted;
+        for (const FName& Property : Entry.ValuesOmitted) Omitted.Add(Property.ToString());
+        Row->SetArrayField(TEXT("valuesOmitted"), McpHandlerUtils::ToJsonStringArray(Omitted));
+    }
     const AActor* Actor = Entry.Actor.Get();
     if (Actor && Entry.bStart)
     {

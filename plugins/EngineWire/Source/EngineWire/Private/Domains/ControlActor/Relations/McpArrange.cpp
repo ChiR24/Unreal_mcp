@@ -95,7 +95,7 @@ McpArrange::FBody BodyOf(const FItem& Item, bool bMover)
 }
 } // namespace
 
-uint32 SceneOf(const FArrangeJob& Job, TArray<FItem>* OutItems)
+uint32 SceneOf(const FArrangeJob& Job, TArray<FItem>* OutItems, int32* OutInScope)
 {
     UWorld* World = McpHandlerUtils::GetEditorWorld();
     for (const AActor* Actor : Job.Involved)
@@ -105,7 +105,9 @@ uint32 SceneOf(const FArrangeJob& Job, TArray<FItem>* OutItems)
     FBox Around(ForceInit);
     for (AActor* Actor : Job.Involved) Around += McpPlacement::DrawnBounds(*Actor);
     int32 InScope = 0;
+    // The nearest 400 within reach; the commit reply says when more were there (sceneTruncated).
     TArray<FItem> Items = CollectItems(World, Job.Involved, true, Around.GetCenter(), Around.GetExtent().Size() + ArrangeReach, 400, InScope);
+    if (OutInScope) *OutInScope = InScope;
     // Each item where it stands and what it draws, to the millimetre.
     uint32 Out = 1;
     for (const FItem& Item : Items)
@@ -125,7 +127,8 @@ bool StartArrange(UEngineWireSubsystem& Bridge, const FString& RequestId, TShare
 {
     const double Read = FPlatformTime::Seconds();
     TArray<FItem> Items;
-    Job->Snapshot = SceneOf(*Job, &Items);
+    Job->Snapshot = SceneOf(*Job, &Items, &Job->InScope);
+    Job->Considered = Items.Num();
     if (Job->Snapshot == 0)
     {
         Bridge.SendAutomationError(Socket, RequestId, TEXT("An actor a relation names was deleted, or Play In Editor started, before the plan was made."), TEXT("ACTOR_NOT_FOUND"));

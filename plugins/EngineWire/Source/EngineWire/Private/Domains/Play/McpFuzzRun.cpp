@@ -216,6 +216,7 @@ TSharedPtr<FJsonObject> Fuzz(FFuzzRun& Run, const FPlan& Plan)
     for (const TPair<int32, int32>& Call : Calls)
     {
         Run.Stopped = StopReason(Run);
+        // mcp-cap: reported (each function's row gives planned and calls; the inputs after its third failure are not tried)
         if (!Run.Stopped.IsEmpty() || Failed.Num() >= MaxFailedShown)
         {
             break;

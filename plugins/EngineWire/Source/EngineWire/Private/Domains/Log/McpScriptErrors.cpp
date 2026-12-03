@@ -93,6 +93,7 @@ void FMcpScriptErrors::Watch(bool bOn)
         {
             Errors.Reset();
             ByCodeLocation.Reset();
+            UnkeptAt.Reset();
         });
     }
     else if (!bOn && ExceptionHandle.IsValid())
@@ -129,7 +130,8 @@ void FMcpScriptErrors::OnScriptException(
     }
     if (Errors.Num() >= MaxErrors)
     {
-        return; // ponytail: a session keeps its first 64 distinct errors; raise MaxErrors if a game ever needs more
+        UnkeptAt.Add(Key); // a session describes its first 64 distinct errors and counts the rest (Unkept)
+        return;
     }
     ByCodeLocation.Add(Key, Errors.Num());
     FError& Error = Errors.AddDefaulted_GetRef();
@@ -197,6 +199,10 @@ TArray<FString> FMcpScriptErrors::LinesSince(double SinceSeconds, TArray<FString
         const FString Why = Error.Cause.IsValid() ? TEXT(". ") + Error.Cause->GetStringField(TEXT("detail")) : FString();
         Lines.Add(FString::Printf(TEXT("Blueprint runtime error%s: %s, %s, on %s%s"), *Times, *Error.Message, *Where,
             *FString::Join(Error.Objects, TEXT(", ")), *Why));
+    }
+    if (UnkeptAt.Num() > 0)
+    {
+        Lines.Add(FString::Printf(TEXT("%d more distinct Blueprint runtime error(s) this session, past the first %d described."), UnkeptAt.Num(), MaxErrors));
     }
     return Lines;
 }

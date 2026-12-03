@@ -72,6 +72,7 @@ export const WIDGET_THEME_RECORDS: readonly CapabilityRecordSource[] = [
     },
     outputProps: {
       ...PLAY_TEST_OUT,
+      playTestFactsOmitted: { type: 'integer', description: 'With keepPlayTest: the style values left out of the kept test, which checks the first 160 (text colour and size, button tints, border colours, widget by widget).' },
       themePath: { type: 'string', description: 'The theme Blueprint.' },
       reused: { type: 'boolean', description: 'The tokens came from the theme Blueprint, not a new solve.' },
       theme: THEME_OUTPUT,

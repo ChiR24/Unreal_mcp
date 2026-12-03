@@ -195,6 +195,7 @@ bool HandleInspectViewContentsAction(
     Result->SetObjectField(TEXT("cameraRotation"), McpHandlerUtils::RotatorToJson(Client->GetViewRotation()));
     Result->SetNumberField(TEXT("visibleActors"), Rows.Num());
     Result->SetArrayField(TEXT("actors"), Listed);
+    Result->SetBoolField(TEXT("truncated"), !Requested && Listed.Num() < Rows.Num());
     Result->SetNumberField(TEXT("background"), Percent(Background));
     Result->SetNumberField(TEXT("other"), Percent(Other));
     Result->SetObjectField(TEXT("brightness"), Brightness);

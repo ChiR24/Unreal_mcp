@@ -41,7 +41,7 @@ bool IsStale(const UClass* Class);
 UClass* NewerOf(const UClass* Stale);
 
 /** Everything stale now. */
-TArray<FFinding> Check();
+TArray<FFinding> Check(bool* OutTruncated = nullptr);
 /** Modules whose binary changed on disk since the editor loaded them. */
 void RebuiltModules(TArray<FFinding>& Out);
 /** Re-instances stale objects and actors with their newer classes, re-parents and compiles Blueprints; what it did. */

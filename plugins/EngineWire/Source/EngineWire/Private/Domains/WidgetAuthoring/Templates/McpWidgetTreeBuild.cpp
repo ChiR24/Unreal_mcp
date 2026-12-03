@@ -63,6 +63,7 @@ FString McpValidateWidgetTreeSpec(const TSharedPtr<FJsonObject>& Node, const FSt
     {
         return FString::Printf(TEXT("%s is not an object {type, name, children[], slot{}, ...}"), *Where);
     }
+    // mcp-cap: input (refused with an error that names the limit)
     if (++InOutCount > MaxWidgetTreeNodes)
     {
         return FString::Printf(TEXT("the tree holds more than %d widgets; build it in parts (parentSlot)"), MaxWidgetTreeNodes);

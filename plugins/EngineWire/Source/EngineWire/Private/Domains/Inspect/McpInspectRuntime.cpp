@@ -159,6 +159,10 @@ bool HandleInspectRuntimeReportAction(
             {
                 Report->SetArrayField(TEXT("scriptErrors"), ScriptErrors);
             }
+            if (FMcpScriptErrors::Get().Unkept() > 0)
+            {
+                Report->SetNumberField(TEXT("scriptErrorsUnkept"), FMcpScriptErrors::Get().Unkept());
+            }
 
             Bridge.SendAutomationResponse(RequestingSocket, RequestId, true,
                                    bListActors ? TEXT("Runtime inspection report generated")

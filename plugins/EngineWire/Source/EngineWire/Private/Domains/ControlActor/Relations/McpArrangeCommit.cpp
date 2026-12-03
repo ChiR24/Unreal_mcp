@@ -122,6 +122,13 @@ void CommitArrange(UEngineWireSubsystem& Bridge, const FString& RequestId, TShar
     Result->SetNumberField(TEXT("unmet"), Unmet);
     Result->SetNumberField(TEXT("steps"), Solve.Steps);
     TimingReply(*Result, *Job, Committing);
+    if (Job->InScope > Job->Considered)
+    {
+        // Only the nearest were kept clear of: the rest stood within reach but were not looked at.
+        Result->SetBoolField(TEXT("sceneTruncated"), true);
+        Result->SetNumberField(TEXT("sceneInReach"), Job->InScope);
+        Result->SetNumberField(TEXT("sceneConsidered"), Job->Considered);
+    }
     if (Skipped.Num() > 0)
     {
         Result->SetArrayField(TEXT("skipped"), Skipped);

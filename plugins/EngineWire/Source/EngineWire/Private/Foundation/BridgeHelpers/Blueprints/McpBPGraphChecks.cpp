@@ -161,7 +161,7 @@ FName McpWrittenVariable(const UEdGraphNode* Node, const UEdGraphPin*& OutWriteP
 }
 }
 
-void McpAddStaleReadWarnings(const UBlueprint* Blueprint, TArray<TSharedPtr<FJsonValue>>& Diagnostics, int32 MaxDiagnostics)
+void McpAddStaleReadWarnings(const UBlueprint* Blueprint, TArray<TSharedPtr<FJsonValue>>& Diagnostics)
 {
   if (!Blueprint) return;
   TArray<UEdGraph*> Graphs;
@@ -184,7 +184,7 @@ void McpAddStaleReadWarnings(const UBlueprint* Blueprint, TArray<TSharedPtr<FJso
           if (!McpIsPureNode(Source) || Reported.Contains(Source) || !McpPureReadsVariable(Source, Variable, 0)) continue;
           if (Reach.Num() == 0) McpCollectExecReach(Writer, Reach);
           const UEdGraphNode* Late = McpFindLateReader(Source, Writer, Reach);
-          if (!Late || Diagnostics.Num() >= MaxDiagnostics) continue;
+          if (!Late) continue;
           Reported.Add(Source);
           const FString Name = Variable.ToString();
           const FString Into = WritePin ? FString::Printf(TEXT("%s, which changes %s in place,"), *McpNodeLabel(Writer), *Name)
@@ -202,7 +202,7 @@ void McpAddStaleReadWarnings(const UBlueprint* Blueprint, TArray<TSharedPtr<FJso
   }
 }
 
-void McpAddRandomReadWarnings(const UBlueprint* Blueprint, TArray<TSharedPtr<FJsonValue>>& Diagnostics, int32 MaxDiagnostics)
+void McpAddRandomReadWarnings(const UBlueprint* Blueprint, TArray<TSharedPtr<FJsonValue>>& Diagnostics)
 {
   if (!Blueprint) return;
   TArray<UEdGraph*> Graphs;
@@ -217,7 +217,7 @@ void McpAddRandomReadWarnings(const UBlueprint* Blueprint, TArray<TSharedPtr<FJs
       if (!Function || !Function->GetName().Contains(TEXT("Random"))) continue;
       TSet<const UEdGraphNode*> Readers;
       McpCollectImpureReaders(Call, Readers, 0);
-      if (Readers.Num() < 2 || Diagnostics.Num() >= MaxDiagnostics) continue;
+      if (Readers.Num() < 2) continue;
       TArray<FString> Labels;
       for (const UEdGraphNode* Reader : Readers)
       {
@@ -233,7 +233,7 @@ void McpAddRandomReadWarnings(const UBlueprint* Blueprint, TArray<TSharedPtr<FJs
   }
 }
 
-void McpAddTimerNameWarnings(const UBlueprint* Blueprint, TArray<TSharedPtr<FJsonValue>>& Diagnostics, int32 MaxDiagnostics)
+void McpAddTimerNameWarnings(const UBlueprint* Blueprint, TArray<TSharedPtr<FJsonValue>>& Diagnostics)
 {
   const UClass* Class = Blueprint ? Blueprint->GeneratedClass.Get() : nullptr;
   if (!Class) return;
@@ -252,7 +252,7 @@ void McpAddTimerNameWarnings(const UBlueprint* Blueprint, TArray<TSharedPtr<FJso
       // An unwired Object is the Blueprint itself; another object's functions are not this check's to judge.
       if (!ObjectPin || NamePin->LinkedTo.Num() > 0 || ObjectPin->LinkedTo.Num() > 0 || ObjectPin->DefaultObject) continue;
       const FString Name = NamePin->DefaultValue.TrimStartAndEnd();
-      if (Name.IsEmpty() || Class->FindFunctionByName(FName(*Name)) || Diagnostics.Num() >= MaxDiagnostics) continue;
+      if (Name.IsEmpty() || Class->FindFunctionByName(FName(*Name))) continue;
       TArray<FString> Own;
       for (TFieldIterator<UFunction> It(Class, EFieldIteratorFlags::ExcludeSuper); It && Own.Num() < 8; ++It)
       {

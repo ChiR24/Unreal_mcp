@@ -224,6 +224,7 @@ FString DescribeAllowedValues(const TArray<TSharedPtr<FJsonValue>>& Allowed, int
 	for (const TSharedPtr<FJsonValue>& Candidate : Allowed)
 	{
 		Names.Add(McpHandlerUtils::JsonValueToString(Candidate));
+		// mcp-cap: reported (the text ends with '... (N more)')
 		if (Names.Num() >= MaxNames)
 		{
 			break;
