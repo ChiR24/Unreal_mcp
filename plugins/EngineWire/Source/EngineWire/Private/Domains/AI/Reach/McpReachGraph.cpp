@@ -10,8 +10,6 @@
 
 namespace McpReachGraphDetail
 {
-using namespace McpReach;
-
 int32 Root(TArray<int32>& Parent, int32 At)
 {
     while (Parent[At] != At)
@@ -33,12 +31,12 @@ FCollisionQueryParams Params(const TArray<const AActor*>& Ignore)
 }
 
 // Whether the capsule flies the arc from A to B (feet) without hitting anything before it lands.
-bool ArcClear(UWorld* World, const FMover& Mover, const FVector& A, const FVector& B, const FCollisionQueryParams& Query)
+bool ArcClear(UWorld* World, const McpReach::FMover& Mover, const FVector& A, const FVector& B, const FCollisionQueryParams& Query)
 {
     const FCollisionShape Capsule = FCollisionShape::MakeCapsule(Mover.Radius * 0.9, Mover.HalfHeight * 0.9);
     const FVector Up(0.0, 0.0, Mover.HalfHeight + 2.0);
     FVector Last = A + Up;
-    const TArray<FVector> Points = Arc(Mover, A, B, 8);
+    const TArray<FVector> Points = McpReach::Arc(Mover, A, B, 8);
     for (int32 Index = 0; Index < Points.Num(); ++Index)
     {
         // The last leg ends on the landing, where the capsule touches the floor: it stops short of it.
@@ -55,11 +53,10 @@ bool ArcClear(UWorld* World, const FMover& Mover, const FVector& A, const FVecto
 
 namespace McpReach
 {
-using namespace McpReachGraphDetail;
-
 FGraph Build(UWorld* World, const FMover& Mover, const FBox& Bounds, int32 MaxCells, double DeadlineSeconds,
              const TArray<const AActor*>& Ignore)
 {
+    using namespace McpReachGraphDetail;
     FGraph Graph;
     const FVector Size = Bounds.GetSize();
     Graph.Cell = FMath::Max(Mover.Radius * 1.5, FMath::Sqrt(Size.X * Size.Y / FMath::Max(MaxCells, 1)));

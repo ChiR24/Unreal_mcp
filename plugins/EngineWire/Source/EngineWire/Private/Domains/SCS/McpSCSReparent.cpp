@@ -12,8 +12,6 @@
 #include "Engine/SimpleConstructionScript.h"
 #include "Kismet2/BlueprintEditorUtils.h"
 
-using namespace McpSCSHandlers;
-
 TSharedPtr<FJsonObject>
 FSCSHandlers::ReparentSCSComponent(const FString &BlueprintPath,
                                    const FString &ComponentName,
@@ -23,7 +21,7 @@ FSCSHandlers::ReparentSCSComponent(const FString &BlueprintPath,
   // SCS, and the reply said SCS_PARENT_NOT_FOUND after the node had moved.
   const FString NewParentName = NewParentNameAsSent.TrimStartAndEnd();
 
-  UBlueprint *Blueprint = LoadScsBlueprint(BlueprintPath, Result);
+  UBlueprint *Blueprint = McpSCSHandlers::LoadScsBlueprint(BlueprintPath, Result);
   if (!Blueprint) {
     return Result;
   }
@@ -33,14 +31,14 @@ FSCSHandlers::ReparentSCSComponent(const FString &BlueprintPath,
   USCS_Node *ComponentNode = FindScsNodeByName(SCS, ComponentName);
 
   if (!ComponentNode) {
-    return SCSFail(Result, FString::Printf(TEXT("Component not found: %s"), *ComponentName), TEXT("SCS_COMPONENT_NOT_FOUND"));
+    return McpSCSHandlers::SCSFail(Result, FString::Printf(TEXT("Component not found: %s"), *ComponentName), TEXT("SCS_COMPONENT_NOT_FOUND"));
   }
 
   USCS_Node *NewParentNode = nullptr;
-  if (IsSCSRootAlias(SCS, NewParentName)) {
+  if (McpSCSHandlers::IsSCSRootAlias(SCS, NewParentName)) {
     // The engine's root: null when native or a parent Blueprint's, whose children sit at the top of the SCS, and the
     // top too when the component is that root.
-    NewParentNode = SCSRootAliasNode(SCS);
+    NewParentNode = McpSCSHandlers::SCSRootAliasNode(SCS);
     NewParentNode = NewParentNode == ComponentNode ? nullptr : NewParentNode;
   } else if (!NewParentName.IsEmpty()) {
     NewParentNode = FindScsNodeByName(SCS, NewParentName);
@@ -70,23 +68,23 @@ FSCSHandlers::ReparentSCSComponent(const FString &BlueprintPath,
         Result->SetStringField(TEXT("parentKind"), TEXT("inherited"));
         Result->SetBoolField(TEXT("compiled"), bInheritedCompiled);
         Result->SetBoolField(TEXT("saved"), bInheritedSaved);
-        AddSCSNodeVerification(Result, SCS, ComponentNode);
+        McpSCSHandlers::AddSCSNodeVerification(Result, SCS, ComponentNode);
         return Result;
       }
-      SCSFail(Result, AttachError, TEXT("SCS_PARENT_NOT_FOUND"));
-      AddSCSNodeVerification(Result, SCS, ComponentNode);
+      McpSCSHandlers::SCSFail(Result, AttachError, TEXT("SCS_PARENT_NOT_FOUND"));
+      McpSCSHandlers::AddSCSNodeVerification(Result, SCS, ComponentNode);
       return Result;
     }
   }
 
   if (NewParentNode == ComponentNode) {
-    SCSFail(Result, TEXT("Cannot reparent a component to itself"), TEXT("SCS_SELF_REPARENT"));
-    AddSCSNodeVerification(Result, SCS, ComponentNode);
+    McpSCSHandlers::SCSFail(Result, TEXT("Cannot reparent a component to itself"), TEXT("SCS_SELF_REPARENT"));
+    McpSCSHandlers::AddSCSNodeVerification(Result, SCS, ComponentNode);
     return Result;
   }
 
   const FString ExpectedParentName =
-      NewParentNode ? GetSCSNodeName(NewParentNode) : FString();
+      NewParentNode ? McpSCSHandlers::GetSCSNodeName(NewParentNode) : FString();
   const FString ParentDisplayName =
       ExpectedParentName.IsEmpty() ? FString(TEXT("(root)")) : ExpectedParentName;
 
@@ -95,19 +93,19 @@ FSCSHandlers::ReparentSCSComponent(const FString &BlueprintPath,
   // A node hanging on an inherited part is in the root set too, its parent recorded on the node: sent to the root it
   // answered no change and stayed on that part.
   if ((NewParentNode == nullptr && OldParent == nullptr &&
-       IsSCSRootNode(SCS, ComponentNode) && ComponentNode->ParentComponentOrVariableName.IsNone()) ||
+       McpSCSHandlers::IsSCSRootNode(SCS, ComponentNode) && ComponentNode->ParentComponentOrVariableName.IsNone()) ||
       (OldParent != nullptr && NewParentNode == OldParent)) {
     Result->SetBoolField(TEXT("success"), true);
     Result->SetStringField(
         TEXT("message"),
         TEXT("Component already under requested parent; no changes made"));
-    AddSCSNodeVerification(Result, SCS, ComponentNode);
+    McpSCSHandlers::AddSCSNodeVerification(Result, SCS, ComponentNode);
     McpHandlerUtils::AddVerification(Result, Blueprint);
     return Result;
   }
 
   if (NewParentNode && NewParentNode->IsChildOf(ComponentNode)) {
-    return SCSFail(Result, TEXT("Cannot create circular parent-child relationship"), TEXT("CYCLIC_PARENT"));
+    return McpSCSHandlers::SCSFail(Result, TEXT("Cannot create circular parent-child relationship"), TEXT("CYCLIC_PARENT"));
   }
 
   if (OldParent) {
@@ -130,13 +128,13 @@ FSCSHandlers::ReparentSCSComponent(const FString &BlueprintPath,
 
   USCS_Node *VerifiedNode = FindScsNodeByName(SCS, ComponentName);
   if (!VerifiedNode ||
-      !SCSParentMatches(SCS, VerifiedNode, ExpectedParentName)) {
-    SCSFail(Result,
+      !McpSCSHandlers::SCSParentMatches(SCS, VerifiedNode, ExpectedParentName)) {
+    McpSCSHandlers::SCSFail(Result,
             FString::Printf(TEXT("Verification failed: Component '%s' was not reparented to '%s'"),
                             *ComponentName, *ParentDisplayName),
             TEXT("SCS_REPARENT_VERIFICATION_FAILED"));
     if (VerifiedNode) {
-      AddSCSNodeVerification(Result, SCS, VerifiedNode);
+      McpSCSHandlers::AddSCSNodeVerification(Result, SCS, VerifiedNode);
     }
     Result->SetBoolField(TEXT("compiled"), bCompiled);
     Result->SetBoolField(TEXT("saved"), bSaved);
@@ -150,7 +148,7 @@ FSCSHandlers::ReparentSCSComponent(const FString &BlueprintPath,
                       *ParentDisplayName));
   Result->SetBoolField(TEXT("compiled"), bCompiled);
   Result->SetBoolField(TEXT("saved"), bSaved);
-  AddSCSNodeVerification(Result, SCS, VerifiedNode);
+  McpSCSHandlers::AddSCSNodeVerification(Result, SCS, VerifiedNode);
   McpHandlerUtils::AddVerification(Result, Blueprint);
 
   return Result;

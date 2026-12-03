@@ -18,8 +18,6 @@
 
 namespace McpModuleAssembly
 {
-using namespace McpModuleKit;
-
 namespace
 {
 constexpr int32 ModuleMaxCells = 4096;
@@ -27,6 +25,7 @@ constexpr int32 ModuleMaxCells = 4096;
 
 bool ReadRequest(const TSharedPtr<FJsonObject>& Payload, FModuleRequest& Out, FString& Why, FString& Code)
 {
+    using namespace McpModuleKit;
     Code = TEXT("INVALID_ARGUMENT");
     Out.Cell = ExtractVectorField(Payload, TEXT("cellSize"), FVector::ZeroVector);
     const FVector Size = ExtractVectorField(Payload, TEXT("size"), FVector::ZeroVector);
@@ -91,6 +90,7 @@ bool ReadRequest(const TSharedPtr<FJsonObject>& Payload, FModuleRequest& Out, FS
 
 bool BuildVariants(FModuleRequest& Request, double Deadline, FString& OutWhy)
 {
+    using namespace McpModuleKit;
     const FVector& Cell = Request.Cell;
     const TArray<int32> Turns = !Request.bTurn ? TArray<int32>{0} : FMath::IsNearlyEqual(Cell.X, Cell.Y) ? TArray<int32>{0, 1, 2, 3} : TArray<int32>{0, 2};
     // The meshes stay where they are while their faces are read: each tree points at its mesh.

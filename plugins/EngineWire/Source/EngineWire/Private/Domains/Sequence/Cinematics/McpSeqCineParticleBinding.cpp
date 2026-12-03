@@ -1,4 +1,5 @@
 #include "Domains/Sequence/Cinematics/McpSeqCine.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 
 #include "Domains/Sequence/McpSeqEditorSupport.h"
 
@@ -16,7 +17,7 @@ namespace {
 UFXSystemComponent *FindFxComponentOnTemplate(UObject *Template) {
   if (!Cast<AActor>(Template)) return nullptr;
   TArray<UObject *> Subobjects;
-  GetObjectsWithOuter(Template, Subobjects, false);
+  GetObjectsWithOuter(Template, Subobjects, MCP_GET_OBJECTS_NO_NESTED);
   for (UObject *Subobject : Subobjects) {
     if (UFXSystemComponent *Fx = Cast<UFXSystemComponent>(Subobject)) return Fx;
   }

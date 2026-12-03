@@ -9,14 +9,12 @@
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "ReferenceSkeleton.h"
 
-using namespace McpSkeletonHandlers;
-
 bool UEngineWireSubsystem::HandleGetSkeletonInfo(
     const FString& RequestId,
     const TSharedPtr<FJsonObject>& Payload,
     TSharedPtr<FMcpBridgeWebSocket> RequestingSocket)
 {
-    USkeleton* Skeleton = LoadPayloadSkeletonOrReply(*this, RequestId, RequestingSocket, Payload);
+    USkeleton* Skeleton = McpSkeletonHandlers::LoadPayloadSkeletonOrReply(*this, RequestId, RequestingSocket, Payload);
     if (!Skeleton)
     {
         return true;
@@ -41,7 +39,7 @@ bool UEngineWireSubsystem::HandleListBones(
     const TSharedPtr<FJsonObject>& Payload,
     TSharedPtr<FMcpBridgeWebSocket> RequestingSocket)
 {
-    USkeleton* Skeleton = LoadPayloadSkeletonOrReply(*this, RequestId, RequestingSocket, Payload);
+    USkeleton* Skeleton = McpSkeletonHandlers::LoadPayloadSkeletonOrReply(*this, RequestId, RequestingSocket, Payload);
     if (!Skeleton)
     {
         return true;
@@ -93,7 +91,7 @@ bool UEngineWireSubsystem::HandleGetBoneTransform(
     // Same resolution as set_bone_transform, so a get/set pair reads and
     // writes one reference skeleton: the mesh's when a mesh is addressed or
     // reachable from the skeleton, else the skeleton's own reference pose.
-    const FSkeletonMeshTarget Target = ResolveSkeletonMeshTarget(Payload);
+    const McpSkeletonHandlers::FSkeletonMeshTarget Target = McpSkeletonHandlers::ResolveSkeletonMeshTarget(Payload);
     if (!Target.IsValid())
     {
         SendAutomationError(RequestingSocket, RequestId, Target.Error, Target.ErrorCode);
@@ -128,7 +126,7 @@ bool UEngineWireSubsystem::HandleGetBoneTransform(
     {
         Result->SetStringField(TEXT("skeletonPath"), Target.Skeleton->GetPathName());
     }
-    WriteTransformToJson(RefSkeleton->GetRefBonePose()[BoneIndex], Result);
+    McpSkeletonHandlers::WriteTransformToJson(RefSkeleton->GetRefBonePose()[BoneIndex], Result);
 
     SendAutomationResponse(RequestingSocket, RequestId, true,
         FString::Printf(TEXT("Retrieved transform for bone '%s'"), *BoneName), Result);

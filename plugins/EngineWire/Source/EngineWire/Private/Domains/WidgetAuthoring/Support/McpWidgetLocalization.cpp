@@ -14,8 +14,6 @@
 
 namespace WidgetAuthoringHandlers
 {
-using namespace WidgetAuthoringHelpers;
-
 bool HandleWidgetAuthoringLocalization(
     UEngineWireSubsystem& Subsystem,
     const FString& RequestId,
@@ -24,6 +22,7 @@ bool HandleWidgetAuthoringLocalization(
     TSharedPtr<FMcpBridgeWebSocket> RequestingSocket,
     TSharedPtr<FJsonObject> ResultJson)
 {
+    using namespace WidgetAuthoringHelpers;
     if (SubAction.Equals(TEXT("set_localization_key"), ESearchCase::IgnoreCase))
     {
         FString WidgetPath = GetJsonStringField(Payload, TEXT("widgetPath"));

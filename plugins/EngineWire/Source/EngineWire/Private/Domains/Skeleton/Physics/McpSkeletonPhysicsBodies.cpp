@@ -13,8 +13,6 @@
 #include "PhysicsEngine/SkeletalBodySetup.h"
 #endif
 
-using namespace McpSkeletonHandlers;
-
 bool UEngineWireSubsystem::HandleAddPhysicsBody(
     const FString& RequestId,
     const TSharedPtr<FJsonObject>& Payload,
@@ -45,7 +43,7 @@ bool UEngineWireSubsystem::HandleAddPhysicsBody(
     }
 
     FString Error;
-    UPhysicsAsset* PhysicsAsset = LoadPhysicsAssetFromPath(PhysicsAssetPath, Error);
+    UPhysicsAsset* PhysicsAsset = McpSkeletonHandlers::LoadPhysicsAssetFromPath(PhysicsAssetPath, Error);
     if (!PhysicsAsset)
     {
         SendAutomationError(RequestingSocket, RequestId, Error, TEXT("PHYSICS_ASSET_NOT_FOUND"));
@@ -143,7 +141,7 @@ bool UEngineWireSubsystem::HandleAddPhysicsBody(
     Result->SetStringField(TEXT("bodyType"), BodyType);
     Result->SetNumberField(TEXT("bodyIndex"), BodyIndex);
     Result->SetBoolField(TEXT("created"), bCreated);
-    SaveAndReport(PhysicsAsset, Payload, Result);
+    McpSkeletonHandlers::SaveAndReport(PhysicsAsset, Payload, Result);
 
     SendAutomationResponse(RequestingSocket, RequestId, true,
         FString::Printf(TEXT("Physics body %s for bone '%s'"), bCreated ? TEXT("created") : TEXT("modified"), *BoneName), Result);
@@ -171,7 +169,7 @@ bool UEngineWireSubsystem::HandleConfigurePhysicsBody(
     }
 
     FString Error;
-    UPhysicsAsset* PhysicsAsset = LoadPhysicsAssetFromPath(PhysicsAssetPath, Error);
+    UPhysicsAsset* PhysicsAsset = McpSkeletonHandlers::LoadPhysicsAssetFromPath(PhysicsAssetPath, Error);
     if (!PhysicsAsset)
     {
         SendAutomationError(RequestingSocket, RequestId, Error, TEXT("PHYSICS_ASSET_NOT_FOUND"));
@@ -241,7 +239,7 @@ bool UEngineWireSubsystem::HandleConfigurePhysicsBody(
             BodySetup->PhysicsType = bSimulatePhysics ? EPhysicsType::PhysType_Default : EPhysicsType::PhysType_Kinematic;
         }
     }
-    SaveAndReport(PhysicsAsset, Payload, Result);
+    McpSkeletonHandlers::SaveAndReport(PhysicsAsset, Payload, Result);
     Result->SetStringField(TEXT("boneName"), BoneName);
     Result->SetNumberField(TEXT("bodyIndex"), BodyIndex);
     if (BodySetup->DefaultInstance.bOverrideMass)

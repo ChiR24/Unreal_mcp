@@ -26,8 +26,6 @@ FMargin* FindSlotPadding(UPanelSlot* Slot)
 // widget's layout read back after the write.
 namespace WidgetAuthoringHandlers
 {
-using namespace WidgetAuthoringHelpers;
-
 bool HandleWidgetAuthoringSlotAppearance(
     UEngineWireSubsystem& Subsystem,
     const FString& RequestId,
@@ -36,6 +34,7 @@ bool HandleWidgetAuthoringSlotAppearance(
     TSharedPtr<FMcpBridgeWebSocket> RequestingSocket,
     TSharedPtr<FJsonObject> ResultJson)
 {
+    using namespace WidgetAuthoringHelpers;
     const bool bPadding = SubAction.Equals(TEXT("set_padding"), ESearchCase::IgnoreCase);
     const bool bZOrder = SubAction.Equals(TEXT("set_z_order"), ESearchCase::IgnoreCase);
     const bool bTransform = SubAction.Equals(TEXT("set_render_transform"), ESearchCase::IgnoreCase);

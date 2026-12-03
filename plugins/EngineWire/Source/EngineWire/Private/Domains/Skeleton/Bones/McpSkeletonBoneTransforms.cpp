@@ -8,8 +8,6 @@
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "ReferenceSkeleton.h"
 
-using namespace McpSkeletonHandlers;
-
 bool UEngineWireSubsystem::HandleSetBoneTransform(
     const FString& RequestId,
     const TSharedPtr<FJsonObject>& Payload,
@@ -26,7 +24,7 @@ bool UEngineWireSubsystem::HandleSetBoneTransform(
     // Resolve the mesh whose reference skeleton get_bone_transform reads, so a
     // get/set pair always addresses one set of data. skeletonPath resolves to
     // the skeleton's preview or compatible mesh.
-    const FSkeletonMeshTarget Target = ResolveSkeletonMeshTarget(Payload);
+    const McpSkeletonHandlers::FSkeletonMeshTarget Target = McpSkeletonHandlers::ResolveSkeletonMeshTarget(Payload);
     if (!Target.IsValid())
     {
         SendAutomationError(RequestingSocket, RequestId, Target.Error, Target.ErrorCode);
@@ -59,7 +57,7 @@ bool UEngineWireSubsystem::HandleSetBoneTransform(
     // the caller supplied; a fresh transform reset every unmentioned component
     // to identity (silent ref-pose corruption).
     FTransform NewTransform = RefSkeleton.GetRefBonePose()[BoneIndex];
-    const int32 AppliedComponents = ApplyTransformFieldsFromJson(Payload, NewTransform);
+    const int32 AppliedComponents = McpSkeletonHandlers::ApplyTransformFieldsFromJson(Payload, NewTransform);
     if (AppliedComponents == 0)
     {
         SendAutomationError(RequestingSocket, RequestId,
@@ -90,8 +88,8 @@ bool UEngineWireSubsystem::HandleSetBoneTransform(
     }
     Result->SetNumberField(TEXT("appliedComponents"), AppliedComponents);
     // Echo what the reference skeleton now holds, not what was requested.
-    WriteTransformToJson(Mesh->GetRefSkeleton().GetRefBonePose()[BoneIndex], Result);
-    SaveAndReport(Mesh, Payload, Result);
+    McpSkeletonHandlers::WriteTransformToJson(Mesh->GetRefSkeleton().GetRefBonePose()[BoneIndex], Result);
+    McpSkeletonHandlers::SaveAndReport(Mesh, Payload, Result);
 
     SendAutomationResponse(RequestingSocket, RequestId, true,
         FString::Printf(TEXT("Bone '%s' reference transform updated on %s"), *BoneName, *Mesh->GetName()), Result);

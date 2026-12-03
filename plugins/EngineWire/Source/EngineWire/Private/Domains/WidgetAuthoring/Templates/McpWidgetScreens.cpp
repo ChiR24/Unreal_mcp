@@ -12,8 +12,6 @@
 
 namespace WidgetAuthoringScreens
 {
-using namespace WidgetAuthoringHelpers;
-
 namespace
 {
 // Title + a column of buttons centred on a backdrop: the main and pause menus.
@@ -69,7 +67,7 @@ void FinishLoadingScreen(UWidgetBlueprint* WidgetBP, const TSharedPtr<FJsonObjec
     {
         return;
     }
-    if (McpAddOpacityAnimation(WidgetBP, TEXT("FadeIn"), WidgetBP->WidgetTree->RootWidget,
+    if (WidgetAuthoringHelpers::McpAddOpacityAnimation(WidgetBP, TEXT("FadeIn"), WidgetBP->WidgetTree->RootWidget,
                                { FVector2D(0.0, 0.0), FVector2D(Fade, 1.0) }))
     {
         Result->SetStringField(TEXT("animationName"), TEXT("FadeIn"));
@@ -165,6 +163,7 @@ const TArray<FString>& DefaultHudElements()
 // default slot name so a later add_game_widget call can sit beside it.
 TSharedPtr<FJsonObject> BuildHud(const TSharedPtr<FJsonObject>& Payload, FString& OutError)
 {
+    using namespace WidgetAuthoringHelpers;
     TSharedPtr<FJsonObject> Root = Node(TEXT("CanvasPanel"), TEXT("RootCanvas"));
     const bool bListed = Payload->HasField(TEXT("elements"));
     const TArray<FString> Elements = bListed ? McpGetStringListField(Payload, TEXT("elements"), TEXT("elements")) : DefaultHudElements();
@@ -187,6 +186,7 @@ TSharedPtr<FJsonObject> BuildHud(const TSharedPtr<FJsonObject>& Payload, FString
 
 void FinishHud(UWidgetBlueprint* WidgetBP, const TSharedPtr<FJsonObject>& Payload, const TSharedPtr<FJsonObject>& Result)
 {
+    using namespace WidgetAuthoringHelpers;
     const bool bListed = Payload->HasField(TEXT("elements"));
     for (const FString& Kind : bListed ? McpGetStringListField(Payload, TEXT("elements"), TEXT("elements")) : DefaultHudElements())
     {

@@ -191,7 +191,7 @@ void UEngineWireSubsystem::Deinitialize()
 }
 bool UEngineWireSubsystem::Tick(float DeltaTime)
 {
-    if (!GIsSavingPackage && !IsGarbageCollecting() && !IsAsyncLoading())
+    if (!UE::IsSavingPackage() && !IsGarbageCollecting() && !IsAsyncLoading())
     {
         ProcessPendingAutomationRequests();
     }

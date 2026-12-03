@@ -14,14 +14,14 @@ const TCHAR* const Expressions = TEXT("a call (capability.id :param value ...), 
                                       "a comparison (== a b) or (< a b), arithmetic (+ a b), (range n), (list ...), (map item list value), "
                                       "(obj :key value ...), a literal or a name");
 
-bool IsKey(const FSExpr& Item)
+bool IsKey(const McpGraphCode::FSExpr& Item)
 {
-    return Item.Type == FSExpr::EType::Symbol && Item.Text.StartsWith(TEXT(":")) && Item.Text.Len() > 1;
+    return Item.Type == McpGraphCode::FSExpr::EType::Symbol && Item.Text.StartsWith(TEXT(":")) && Item.Text.Len() > 1;
 }
 
-bool IsPlainName(const FSExpr& Item)
+bool IsPlainName(const McpGraphCode::FSExpr& Item)
 {
-    return Item.Type == FSExpr::EType::Symbol && !Item.Text.IsEmpty() && !Item.Text.Contains(TEXT(".")) &&
+    return Item.Type == McpGraphCode::FSExpr::EType::Symbol && !Item.Text.IsEmpty() && !Item.Text.Contains(TEXT(".")) &&
            !Item.Text.StartsWith(TEXT(":")) && Item.Text != TEXT("null");
 }
 
@@ -38,7 +38,7 @@ struct FChecker
         return false;
     }
 
-    bool Stmts(const TArray<FSExpr>& Body, int32 From, TSet<FString> Bound)
+    bool Stmts(const TArray<McpGraphCode::FSExpr>& Body, int32 From, TSet<FString> Bound)
     {
         for (int32 At = From; At < Body.Num(); ++At)
         {
@@ -50,7 +50,7 @@ struct FChecker
         return true;
     }
 
-    bool Name(const FSExpr& Symbol, const TSet<FString>& Bound)
+    bool Name(const McpGraphCode::FSExpr& Symbol, const TSet<FString>& Bound)
     {
         FString Root = Symbol.Text;
         Symbol.Text.Split(TEXT("."), &Root, nullptr);
@@ -69,12 +69,12 @@ struct FChecker
                     Known.Num() > 0 ? *FString::Join(Known, TEXT(", ")) : TEXT("nothing yet")));
     }
 
-    bool CallForm(const FSExpr& Form, const TSet<FString>& Bound);
-    bool Expr(const FSExpr& Form, const TSet<FString>& Bound);
-    bool Stmt(const FSExpr& Form, TSet<FString>& Bound);
+    bool CallForm(const McpGraphCode::FSExpr& Form, const TSet<FString>& Bound);
+    bool Expr(const McpGraphCode::FSExpr& Form, const TSet<FString>& Bound);
+    bool Stmt(const McpGraphCode::FSExpr& Form, TSet<FString>& Bound);
 };
 
-bool FChecker::CallForm(const FSExpr& Form, const TSet<FString>& Bound)
+bool FChecker::CallForm(const McpGraphCode::FSExpr& Form, const TSet<FString>& Bound)
 {
     const FString& Head = Form.Items[0].Text;
     const FString Id = ResolveCapability(Head);
@@ -97,7 +97,7 @@ bool FChecker::CallForm(const FSExpr& Form, const TSet<FString>& Bound)
     TSet<FString> Sent;
     for (int32 At = 1; At < Form.Items.Num(); At += 2)
     {
-        const FSExpr& Key = Form.Items[At];
+        const McpGraphCode::FSExpr& Key = Form.Items[At];
         const FString Param = Key.Text.Mid(1);
         if (!IsKey(Key) || At + 1 >= Form.Items.Num())
         {
@@ -135,7 +135,7 @@ bool FChecker::CallForm(const FSExpr& Form, const TSet<FString>& Bound)
     return true;
 }
 
-bool FChecker::Expr(const FSExpr& Form, const TSet<FString>& Bound)
+bool FChecker::Expr(const McpGraphCode::FSExpr& Form, const TSet<FString>& Bound)
 {
     if (Form.Type == FSExpr::EType::Symbol)
     {
@@ -189,7 +189,7 @@ bool FChecker::Expr(const FSExpr& Form, const TSet<FString>& Bound)
     return true;
 }
 
-bool FChecker::Stmt(const FSExpr& Form, TSet<FString>& Bound)
+bool FChecker::Stmt(const McpGraphCode::FSExpr& Form, TSet<FString>& Bound)
 {
     if (HeadIs(Form, TEXT("let")))
     {
@@ -253,11 +253,9 @@ bool FChecker::Stmt(const FSExpr& Form, TSet<FString>& Bound)
 }
 } // namespace ScriptCheckParts
 
-using namespace ScriptCheckParts;
-
-bool Check(const TArray<FSExpr>& Forms, const TSet<FString>& Allowed, FString& OutError, FString& OutCode)
+bool Check(const TArray<McpGraphCode::FSExpr>& Forms, const TSet<FString>& Allowed, FString& OutError, FString& OutCode)
 {
-    FChecker Checker{Allowed, OutError, OutCode};
+    ScriptCheckParts::FChecker Checker{Allowed, OutError, OutCode};
     return Checker.Stmts(Forms, 0, TSet<FString>());
 }
 } // namespace McpScript

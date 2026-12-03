@@ -12,8 +12,6 @@ FString Lhs(const TArray<FString>& Names)
 }
 } // namespace LoopForms
 
-using namespace LoopForms;
-
 FPinRef FDecompiler::ForStmt(int32 Index, FState& State, int32 BreakNode)
 {
     const FNode& Node = Graph.Nodes[Index];
@@ -87,7 +85,7 @@ void FDecompiler::MultiExec(int32 Index, FState& State)
     const FString Inner = CallInner(Index, State.Bindings);
     const TArray<FString> Names = Targets(Index, State);
     TArray<FForm> Branches = Continuations(Index, State);
-    const FString Head = Names.Num() > 0 ? FString::Printf(TEXT("%s(bind %s (%s)"), *State.Pad(), *Lhs(Names), *Inner) : State.Pad() + TEXT("(") + Inner;
+    const FString Head = Names.Num() > 0 ? FString::Printf(TEXT("%s(bind %s (%s)"), *State.Pad(), *LoopForms::Lhs(Names), *Inner) : State.Pad() + TEXT("(") + Inner;
     State.Lines.Add(FForm{Head, Graph.Nodes[Index].Id, MoveTemp(Branches), 1});
 }
 
@@ -95,7 +93,7 @@ FPinRef FDecompiler::CallStmt(int32 Index, FState& State)
 {
     const FString Inner = CallInner(Index, State.Bindings);
     const TArray<FString> Names = Targets(Index, State);
-    State.Lines.Add(Names.Num() > 0 ? FForm{FString::Printf(TEXT("%s(bind %s (%s"), *State.Pad(), *Lhs(Names), *Inner), Graph.Nodes[Index].Id, {}, 2}
+    State.Lines.Add(Names.Num() > 0 ? FForm{FString::Printf(TEXT("%s(bind %s (%s"), *State.Pad(), *LoopForms::Lhs(Names), *Inner), Graph.Nodes[Index].Id, {}, 2}
                                     : FForm{State.Pad() + TEXT("(") + Inner, Graph.Nodes[Index].Id, {}, 1});
     return FollowExec(Graph.Nodes[Index], TEXT("then"));
 }

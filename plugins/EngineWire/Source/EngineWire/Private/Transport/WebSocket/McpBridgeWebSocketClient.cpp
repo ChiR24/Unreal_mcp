@@ -7,8 +7,6 @@
 #include "HAL/PlatformProcess.h"
 #include "Misc/Timespan.h"
 
-using namespace McpBridgeWebSocket;
-
 uint32 FMcpBridgeWebSocket::RunClient() {
   if (!PerformServerHandshake()) {
     return 0;
@@ -16,7 +14,7 @@ uint32 FMcpBridgeWebSocket::RunClient() {
 
   bConnected = true;
   UE_LOG(LogEngineWireSubsystem, Log, TEXT("FMcpBridgeWebSocket connection established."));
-  DispatchOnGameThread([WeakThis = AsWeak()] {
+  McpBridgeWebSocket::DispatchOnGameThread([WeakThis = AsWeak()] {
     if (TSharedPtr<FMcpBridgeWebSocket> Pinned = WeakThis.Pin()) {
       Pinned->ConnectedDelegate.Broadcast(Pinned);
     }

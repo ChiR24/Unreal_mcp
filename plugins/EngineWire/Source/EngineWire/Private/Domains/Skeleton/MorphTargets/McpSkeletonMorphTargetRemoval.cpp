@@ -14,8 +14,6 @@
 #include "Rendering/SkeletalMeshLODImporterData.h"
 #endif
 
-using namespace McpSkeletonHandlers;
-
 // delete_morph_target. A morph lives in the mesh's source data (every imported one, and every one create, set_deltas and
 // import write) and the render morph is built from it: UnregisterMorphTarget alone dropped the render morph and its own
 // rebuild made it again, so the reply said deleted while the mesh kept it. The morph leaves the source data of every LOD
@@ -68,7 +66,7 @@ bool UEngineWireSubsystem::HandleDeleteMorphTarget(
     }
 
     FString Error;
-    USkeletalMesh* Mesh = LoadSkeletalMeshFromPathSkel(SkeletalMeshPath, Error);
+    USkeletalMesh* Mesh = McpSkeletonHandlers::LoadSkeletalMeshFromPathSkel(SkeletalMeshPath, Error);
     if (!Mesh)
     {
         SendAutomationError(RequestingSocket, RequestId, Error, TEXT("MESH_NOT_FOUND"));
@@ -133,7 +131,7 @@ bool UEngineWireSubsystem::HandleDeleteMorphTarget(
     {
         Result->SetArrayField(TEXT("morphTargetsDropped"), Dropped);
     }
-    SaveAndReport(Mesh, Payload, Result);
+    McpSkeletonHandlers::SaveAndReport(Mesh, Payload, Result);
     SendAutomationResponse(RequestingSocket, RequestId, true,
         FString::Printf(TEXT("Morph target '%s' deleted"), *MorphTargetName), Result);
     return true;

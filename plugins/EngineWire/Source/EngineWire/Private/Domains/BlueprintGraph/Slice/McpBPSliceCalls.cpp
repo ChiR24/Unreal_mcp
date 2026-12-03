@@ -15,10 +15,9 @@
 
 namespace McpBPSlice
 {
-using namespace McpBPSliceDetail;
-
 FCallSlice SliceCalls(UBlueprint* Owner, FName Function, const TArray<UBlueprint*>& Scope)
 {
+    using namespace McpBPSliceDetail;
     FCallSlice Out;
     const UClass* Class = Owner->SkeletonGeneratedClass ? Owner->SkeletonGeneratedClass : Owner->GeneratedClass;
     // An event dispatcher by its name: its Calls (broadcasts) are the callers, its Binds and Assigns the binders.

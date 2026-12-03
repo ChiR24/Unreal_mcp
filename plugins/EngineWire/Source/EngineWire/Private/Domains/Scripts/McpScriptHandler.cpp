@@ -72,11 +72,10 @@ bool ReadAllowed(const TSharedPtr<FJsonObject>& Payload, TSet<FString>& OutAllow
     return true;
 }
 
-using namespace ScriptHandlerParts;
-
 bool HandleRunScript(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
                      const TSharedPtr<FMcpBridgeWebSocket>& Socket, TFunction<void(bool)> OnDone)
 {
+    using namespace ScriptHandlerParts;
     auto Refuse = [&](const FString& Code, const FString& Message)
     {
         Subsystem.SendAutomationError(Socket, RequestId, Sentence(Message) + TEXT(" Nothing ran."), Code);
@@ -144,6 +143,7 @@ void Pass(UEngineWireSubsystem& Subsystem, const TSharedRef<FScriptRun>& Run)
 
 void Finish(UEngineWireSubsystem& Subsystem, FScriptRun& Run, const bool bRan)
 {
+    using namespace ScriptHandlerParts;
     const FRunner& Runner = Run.Runner;
     const FString& RequestId = Run.RequestId;
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();

@@ -122,15 +122,13 @@ TSharedPtr<FJsonValue> ReadPath(const FString& Path, const FNames& Names, FStrin
 }
 } // namespace ScriptValueParts
 
-using namespace ScriptValueParts;
-
-bool HeadIs(const FSExpr& Form, const TCHAR* Word)
+bool HeadIs(const McpGraphCode::FSExpr& Form, const TCHAR* Word)
 {
     return Form.Type == FSExpr::EType::List && Form.Items.Num() > 0 && Form.Items[0].Type == FSExpr::EType::Symbol &&
            Form.Items[0].Text.Equals(Word, ESearchCase::CaseSensitive);
 }
 
-bool IsCall(const FSExpr& Form)
+bool IsCall(const McpGraphCode::FSExpr& Form)
 {
     if (Form.Type != FSExpr::EType::List || Form.Items.Num() == 0 || Form.Items[0].Type != FSExpr::EType::Symbol)
     {
@@ -140,9 +138,9 @@ bool IsCall(const FSExpr& Form)
     return Head.Contains(TEXT(".")) && !Head.StartsWith(TEXT(".")) && !Head.StartsWith(TEXT(":")) && !Head.Contains(TEXT("|"));
 }
 
-bool IsOperator(const FSExpr& Form)
+bool IsOperator(const McpGraphCode::FSExpr& Form)
 {
-    for (const TCHAR* Op : Operators)
+    for (const TCHAR* Op : ScriptValueParts::Operators)
     {
         if (HeadIs(Form, Op))
         {
@@ -152,7 +150,7 @@ bool IsOperator(const FSExpr& Form)
     return false;
 }
 
-bool EvalAtom(const FSExpr& Expr, const FNames& Names, TSharedPtr<FJsonValue>& Out, FString& OutError)
+bool EvalAtom(const McpGraphCode::FSExpr& Expr, const FNames& Names, TSharedPtr<FJsonValue>& Out, FString& OutError)
 {
     switch (Expr.Type)
     {
@@ -166,7 +164,7 @@ bool EvalAtom(const FSExpr& Expr, const FNames& Names, TSharedPtr<FJsonValue>& O
             Out = MakeShared<FJsonValueNull>();
             return true;
         }
-        Out = ReadPath(Expr.Text, Names, OutError);
+        Out = ScriptValueParts::ReadPath(Expr.Text, Names, OutError);
         return Out.IsValid();
     default:
         OutError = TEXT("a value is a literal, null, a name or a path into one.");
@@ -176,6 +174,7 @@ bool EvalAtom(const FSExpr& Expr, const FNames& Names, TSharedPtr<FJsonValue>& O
 
 TSharedPtr<FJsonValue> Apply(const FString& Op, const TSharedPtr<FJsonValue>& A, const TSharedPtr<FJsonValue>& B)
 {
+    using namespace ScriptValueParts;
     if (Op == TEXT("==") || Op == TEXT("!="))
     {
         return MakeShared<FJsonValueBoolean>(Same(A, B) == (Op == TEXT("==")));

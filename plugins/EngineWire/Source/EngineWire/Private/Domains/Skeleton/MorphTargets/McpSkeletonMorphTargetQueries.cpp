@@ -10,7 +10,6 @@
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 
-using namespace McpSkeletonHandlers;
 bool UEngineWireSubsystem::HandleSetMorphTargetValue(
     const FString& RequestId,
     const TSharedPtr<FJsonObject>& Payload,
@@ -105,7 +104,7 @@ bool UEngineWireSubsystem::HandleListMorphTargets(
     }
 
     FString Error;
-    USkeletalMesh* Mesh = LoadSkeletalMeshFromPathSkel(SkeletalMeshPath, Error);
+    USkeletalMesh* Mesh = McpSkeletonHandlers::LoadSkeletalMeshFromPathSkel(SkeletalMeshPath, Error);
     if (!Mesh)
     {
         SendAutomationError(RequestingSocket, RequestId, Error, TEXT("MESH_NOT_FOUND"));

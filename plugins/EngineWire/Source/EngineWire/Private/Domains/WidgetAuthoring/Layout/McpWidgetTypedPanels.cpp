@@ -21,8 +21,6 @@
 
 namespace WidgetAuthoringHandlers
 {
-using namespace WidgetAuthoringHelpers;
-
 namespace
 {
 FMargin ReadMargin(const TSharedPtr<FJsonObject>& Object)

@@ -12,8 +12,6 @@
 #include "Rendering/SkeletalMeshLODModel.h"
 #include "Rendering/SkeletalMeshModel.h"
 
-using namespace McpSkeletonHandlers;
-
 namespace
 {
 struct FClothBindOutcome
@@ -117,7 +115,7 @@ FClothBindOutcome RunClothBinding(const TSharedPtr<FJsonObject>& Payload, bool b
     }
 
     FString Error;
-    USkeletalMesh* Mesh = LoadSkeletalMeshFromPathSkel(SkeletalMeshPath, Error);
+    USkeletalMesh* Mesh = McpSkeletonHandlers::LoadSkeletalMeshFromPathSkel(SkeletalMeshPath, Error);
     if (!Mesh)
     {
         Outcome.Message = Error;
@@ -188,7 +186,7 @@ FClothBindOutcome RunClothBinding(const TSharedPtr<FJsonObject>& Payload, bool b
     Outcome.Result->SetNumberField(TEXT("sectionIndex"), SectionIndex);
     Outcome.Result->SetNumberField(TEXT("assetLodIndex"), AssetLodIndex);
     Outcome.Result->SetBoolField(TEXT("bound"), true);
-    SaveAndReport(Mesh, Payload, Outcome.Result);
+    McpSkeletonHandlers::SaveAndReport(Mesh, Payload, Outcome.Result);
     Outcome.Message = FString::Printf(TEXT("Cloth asset '%s' bound to %s LOD %d section %d"),
         *ClothAsset->GetName(), *Mesh->GetName(), MeshLodIndex, SectionIndex);
     return Outcome;

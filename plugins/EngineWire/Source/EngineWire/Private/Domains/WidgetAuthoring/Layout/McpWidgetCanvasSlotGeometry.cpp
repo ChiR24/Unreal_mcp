@@ -19,8 +19,6 @@
 // sets a HorizontalBox or VerticalBox child's rule: sizeRule Auto or Fill, and fillValue.
 namespace WidgetAuthoringHandlers
 {
-using namespace WidgetAuthoringHelpers;
-
 namespace
 {
 struct FAnchorPreset
@@ -117,6 +115,7 @@ bool HandleWidgetAuthoringCanvasSlotGeometry(
     TSharedPtr<FMcpBridgeWebSocket> RequestingSocket,
     TSharedPtr<FJsonObject> ResultJson)
 {
+    using namespace WidgetAuthoringHelpers;
     const bool bAnchor = SubAction.Equals(TEXT("set_anchor"), ESearchCase::IgnoreCase);
     const bool bAlignment = SubAction.Equals(TEXT("set_alignment"), ESearchCase::IgnoreCase);
     const bool bPosition = SubAction.Equals(TEXT("set_position"), ESearchCase::IgnoreCase);

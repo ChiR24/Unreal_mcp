@@ -70,11 +70,9 @@ UEdGraphPin* EventDelegate(UEdGraph* Graph, const FString& TypeId)
 }
 } // namespace WriteExprParts
 
-using namespace WriteExprParts;
-
 const TCHAR* OperatorTypeId(const FString& Symbol)
 {
-    for (const FOperator& Entry : Operators)
+    for (const WriteExprParts::FOperator& Entry : WriteExprParts::Operators)
     {
         if (Symbol.Equals(Entry.Symbol, ESearchCase::CaseSensitive))
         {
@@ -122,6 +120,7 @@ UEdGraphPin* GrownExecPin(UEdGraphNode* Node, const FString& Name)
 
 bool FTranspiler::Expr(const FSExpr& Value, const FBindings& Bindings, FFlow& Flow, UEdGraphPin*& Out)
 {
+    using namespace WriteExprParts;
     Out = nullptr;
     if (Value.Type == FSExpr::EType::Symbol)
     {
@@ -184,7 +183,7 @@ UEdGraphNode* FTranspiler::CallNode(const FSExpr& Call, const FBindings& Binding
         const FSExpr& Arg = Call.Items[At];
         const bool bKeyword = Arg.Type == FSExpr::EType::Symbol && Arg.Text.StartsWith(TEXT(":"));
         const FString Name = bKeyword ? Arg.Text.Mid(1) : FString();
-        if (IsContinuation(Arg))
+        if (WriteExprParts::IsContinuation(Arg))
         {
             Continuations.Add(&Arg);
         }
@@ -225,7 +224,7 @@ UEdGraphNode* FTranspiler::CallNode(const FSExpr& Call, const FBindings& Binding
     const bool bWired = WireExec(Node, Flow);
     // Left unwired in a pure function, a call that runs as a step was pruned by the compiler and its value read as the
     // default, with only a warning.
-    if (!bWired && ExecPin(Node, true, FString()) && IsPureFunctionGraph(Graph))
+    if (!bWired && ExecPin(Node, true, FString()) && WriteExprParts::IsPureFunctionGraph(Graph))
     {
         Fail(FString::Printf(TEXT("%s runs as a step (it has exec pins), and a pure function runs no steps: it would never run and its value "
                                   "would read as the default. Use a pure function in its place, or make this function impure."), *TypeId));

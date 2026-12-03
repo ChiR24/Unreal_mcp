@@ -77,10 +77,9 @@ TSharedPtr<FJsonValue> ShowVector(double Each, bool bThree)
 }
 } // namespace FuzzValueParts
 
-using namespace FuzzValueParts;
-
 TArray<FValue> ValuesFor(const FProperty* Property, UWorld* World, AActor* Target)
 {
+    using namespace FuzzValueParts;
     TArray<FValue> Out;
     const auto Numbers = [&Out](std::initializer_list<double> List)
     {

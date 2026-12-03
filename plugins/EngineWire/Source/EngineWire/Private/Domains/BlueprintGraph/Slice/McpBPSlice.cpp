@@ -50,14 +50,12 @@ TArray<UBlueprint*> ScopeBlueprints(UBlueprint* Owner, const FString& Folder, in
 
 namespace McpBPSlice
 {
-using namespace McpBPSliceDetail;
-
 bool Touches(const UEdGraphNode* Node, const UBlueprint* Owner, FName Variable, bool& bOutSet)
 {
     const UK2Node_Variable* Var = Cast<UK2Node_Variable>(Node);
     bOutSet = Cast<UK2Node_VariableSet>(Node) != nullptr;
     return Var && (bOutSet || Cast<UK2Node_VariableGet>(Node)) && Var->GetVarName() == Variable
-        && SameBlueprintChain(Var->GetVariableSourceClass(), Owner);
+        && McpBPSliceDetail::SameBlueprintChain(Var->GetVariableSourceClass(), Owner);
 }
 
 bool HandleSlice(const McpBlueprintGraphHandlers::FActionContext& Context)
@@ -96,7 +94,7 @@ bool HandleSlice(const McpBlueprintGraphHandlers::FActionContext& Context)
     }
     const int32 Cap = FMath::Clamp(GetJsonIntField(Context.Payload, TEXT("maxBlueprints"), 200), 1, 1000);
     int32 Skipped = 0;
-    const TArray<UBlueprint*> Scope = ScopeBlueprints(Owner, Folder.Path, Cap, Skipped);
+    const TArray<UBlueprint*> Scope = McpBPSliceDetail::ScopeBlueprints(Owner, Folder.Path, Cap, Skipped);
     TSharedPtr<FJsonObject> Result = Slice(Owner, Variable, Scope);
     Result->SetStringField(TEXT("scope"), Folder.Path);
     Result->SetNumberField(TEXT("blueprintsRead"), Scope.Num());
@@ -115,11 +113,12 @@ bool HandleSlice(const McpBlueprintGraphHandlers::FActionContext& Context)
 
 TArray<UBlueprint*> ScopeFor(UBlueprint* Owner, const FString& Folder, int32 Cap, int32& OutSkipped)
 {
-    return ScopeBlueprints(Owner, Folder, Cap, OutSkipped);
+    return McpBPSliceDetail::ScopeBlueprints(Owner, Folder, Cap, OutSkipped);
 }
 
 TSharedPtr<FJsonObject> Slice(const UBlueprint* Owner, FName Variable, const TArray<UBlueprint*>& Scope)
 {
+    using namespace McpBPSliceDetail;
     TArray<TSharedPtr<FJsonValue>> Writers, Readers;
     int32 WriterCount = 0, ReaderCount = 0;
     TMap<const UEdGraph*, McpBPLint::FFlow> Flows;

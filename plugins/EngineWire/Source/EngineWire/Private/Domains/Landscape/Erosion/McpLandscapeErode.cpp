@@ -28,7 +28,7 @@ constexpr double ErodeDropletSeconds = 15.0;  // a guard only: the default dropl
 
 int32 ErodeLayerCount(const ALandscape* Landscape)
 {
-    if (!Landscape->HasLayersContent())
+    if (!MCP_LANDSCAPE_HAS_LAYERS_CONTENT(Landscape))
     {
         return 0;
     }
@@ -137,7 +137,7 @@ bool HandleErodeLandscape(UEngineWireSubsystem& Bridge, const FString& RequestId
     // the interface reads the merged surface, and a dryRun would answer for heights the edit never touches.
     TArray<uint16> Raw;
     Raw.SetNumZeroed(W * H);
-    const bool bLayered = Landscape->HasLayersContent();
+    const bool bLayered = MCP_LANDSCAPE_HAS_LAYERS_CONTENT(Landscape);
     const FGuid Selected = Landscape->GetEditingLayer();
     if (bLayered)
     {

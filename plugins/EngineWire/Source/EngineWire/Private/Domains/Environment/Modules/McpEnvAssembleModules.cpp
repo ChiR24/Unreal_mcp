@@ -22,14 +22,13 @@
 
 namespace McpModuleAssembly
 {
-using namespace McpModuleKit;
-
 namespace
 {
 // The layout as one actor: a root at the grid's corner and an instanced component per piece, every instance placed by
 // the same transform its faces were read through.
 AActor* SpawnLayout(UWorld* World, const FString& Name, const FVector& Location, const FModuleRequest& Request, const TArray<int32>& Placed)
 {
+    using namespace McpModuleKit;
     FActorSpawnParameters Params;
     Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
     AActor* Actor = World->SpawnActor<AActor>(AActor::StaticClass(), FTransform(Location), Params);
@@ -80,6 +79,7 @@ AActor* SpawnLayout(UWorld* World, const FString& Name, const FVector& Location,
 bool HandleAssembleModules(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
                            TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
+    using namespace McpModuleKit;
     const double Start = FPlatformTime::Seconds();
     FModuleRequest Request;
     FString Why, Code;

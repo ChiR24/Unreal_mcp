@@ -11,8 +11,6 @@
 #include "PhysicsEngine/SkeletalBodySetup.h"
 #endif
 
-using namespace McpSkeletonHandlers;
-
 namespace
 {
 const TCHAR* PhysicsTypeToString(const USkeletalBodySetup* BodySetup)
@@ -80,7 +78,7 @@ UPhysicsAsset* ResolvePhysicsAssetOrReply(UEngineWireSubsystem& Subsystem, const
     const FString MeshPath = GetJsonStringField(Payload, TEXT("skeletalMeshPath"));
     if (!PhysicsAssetPath.IsEmpty())
     {
-        UPhysicsAsset* PhysicsAsset = LoadPhysicsAssetFromPath(PhysicsAssetPath, Error);
+        UPhysicsAsset* PhysicsAsset = McpSkeletonHandlers::LoadPhysicsAssetFromPath(PhysicsAssetPath, Error);
         if (!PhysicsAsset)
         {
             Subsystem.SendAutomationError(Socket, RequestId, Error, TEXT("PHYSICS_ASSET_NOT_FOUND"));
@@ -92,7 +90,7 @@ UPhysicsAsset* ResolvePhysicsAssetOrReply(UEngineWireSubsystem& Subsystem, const
         Subsystem.SendAutomationError(Socket, RequestId, TEXT("physicsAssetPath or skeletalMeshPath is required"), TEXT("MISSING_PARAMETER"));
         return nullptr;
     }
-    USkeletalMesh* Mesh = LoadSkeletalMeshFromPathSkel(MeshPath, Error);
+    USkeletalMesh* Mesh = McpSkeletonHandlers::LoadSkeletalMeshFromPathSkel(MeshPath, Error);
     if (!Mesh)
     {
         Subsystem.SendAutomationError(Socket, RequestId, Error, TEXT("MESH_NOT_FOUND"));

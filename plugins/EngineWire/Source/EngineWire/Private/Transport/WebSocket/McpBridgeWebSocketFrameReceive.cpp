@@ -12,11 +12,9 @@
 #include "Misc/Timespan.h"
 #include "Sockets.h"
 
-using namespace McpBridgeWebSocket;
-
 void FMcpBridgeWebSocket::HandleTextPayload(const TArray<uint8> &Payload) {
-  const FString Message = Utf8BytesToString(Payload);
-  DispatchOnGameThread([WeakThis = AsWeak(), Message] {
+  const FString Message = McpBridgeWebSocket::Utf8BytesToString(Payload);
+  McpBridgeWebSocket::DispatchOnGameThread([WeakThis = AsWeak(), Message] {
     if (TSharedPtr<FMcpBridgeWebSocket> Pinned = WeakThis.Pin()) {
       Pinned->MessageDelegate.Broadcast(Pinned, Message);
     }
@@ -65,7 +63,7 @@ bool FMcpBridgeWebSocket::ReceiveFrame() {
     PayloadLength = NETWORK_ORDER64(LongVal);
   }
 
-  if (PayloadLength > MaxWebSocketFramePayloadBytes) {
+  if (PayloadLength > McpBridgeWebSocket::MaxWebSocketFramePayloadBytes) {
     TearDown(TEXT("WebSocket message too large."), false,
              McpWsClose::MessageTooBig);
     return false;
@@ -83,7 +81,7 @@ bool FMcpBridgeWebSocket::ReceiveFrame() {
   if (PayloadLength > 0) {
     // Grown as bytes arrive: reserving the declared length up front let a bare header hold 5 MiB per connection.
     while (static_cast<uint64>(Payload.Num()) < PayloadLength) {
-      const int32 Chunk = static_cast<int32>(FMath::Min<uint64>(PayloadLength - Payload.Num(), WebSocketReceiveChunkBytes));
+      const int32 Chunk = static_cast<int32>(FMath::Min<uint64>(PayloadLength - Payload.Num(), McpBridgeWebSocket::WebSocketReceiveChunkBytes));
       const int32 At = Payload.AddUninitialized(Chunk);
       if (!ReceiveExact(Payload.GetData() + At, Chunk)) {
         TearDown(TEXT("Failed to read WebSocket payload."), false, McpWsClose::ReadFailed);
@@ -97,7 +95,7 @@ bool FMcpBridgeWebSocket::ReceiveFrame() {
     }
   }
 
-  if (OpCode == OpCodeClose) {
+  if (OpCode == McpBridgeWebSocket::OpCodeClose) {
     TearDown(TEXT("WebSocket closed by peer."), true, McpWsClose::Normal);
     return false;
   }
@@ -108,12 +106,12 @@ bool FMcpBridgeWebSocket::ReceiveFrame() {
       return false;
     }
 
-    if (OpCode == OpCodePing) {
-      SendControlFrame(OpCodePong, Payload);
+    if (OpCode == McpBridgeWebSocket::OpCodePing) {
+      SendControlFrame(McpBridgeWebSocket::OpCodePong, Payload);
       return true;
     }
 
-    if (OpCode == OpCodePong) {
+    if (OpCode == McpBridgeWebSocket::OpCodePong) {
       // Marshalled like every other delegate in this class. ReceiveFrame runs
       // on the socket worker thread, and the game thread binds this delegate in
       // HandleClientConnected and unbinds it in Stop/HandleConnectionError, so
@@ -121,7 +119,7 @@ bool FMcpBridgeWebSocket::ReceiveFrame() {
       // (FMcpConnectionManager::HandleHeartbeat) also writes
       // LastHeartbeatBySocket, which Tick() reads on the game thread --
       // unsynchronized from here, ordinary from there.
-      DispatchOnGameThread([WeakThis = AsWeak()] {
+      McpBridgeWebSocket::DispatchOnGameThread([WeakThis = AsWeak()] {
         if (TSharedPtr<FMcpBridgeWebSocket> Pinned = WeakThis.Pin()) {
           Pinned->HeartbeatDelegate.Broadcast(Pinned);
         }
@@ -131,7 +129,7 @@ bool FMcpBridgeWebSocket::ReceiveFrame() {
     return true;
   }
 
-  if (OpCode == OpCodeContinuation) {
+  if (OpCode == McpBridgeWebSocket::OpCodeContinuation) {
     if (!bFragmentMessageActive) {
       TearDown(TEXT("Unexpected continuation frame."), false, McpWsClose::FramingViolation);
       return false;
@@ -139,7 +137,7 @@ bool FMcpBridgeWebSocket::ReceiveFrame() {
 
     const uint64 NewSize = static_cast<uint64>(FragmentAccumulator.Num()) +
                            static_cast<uint64>(Payload.Num());
-    if (NewSize > MaxWebSocketMessageBytes) {
+    if (NewSize > McpBridgeWebSocket::MaxWebSocketMessageBytes) {
       TearDown(TEXT("WebSocket message too large."), false,
                McpWsClose::MessageTooBig);
       return false;
@@ -160,11 +158,11 @@ bool FMcpBridgeWebSocket::ReceiveFrame() {
     return false;
   }
 
-  if (OpCode == OpCodeText) {
+  if (OpCode == McpBridgeWebSocket::OpCodeText) {
     if (bFinalFrame) {
       HandleTextPayload(Payload);
     } else {
-      if (static_cast<uint64>(Payload.Num()) > MaxWebSocketMessageBytes) {
+      if (static_cast<uint64>(Payload.Num()) > McpBridgeWebSocket::MaxWebSocketMessageBytes) {
         TearDown(TEXT("WebSocket message too large."), false,
                  McpWsClose::MessageTooBig);
         return false;
@@ -175,7 +173,7 @@ bool FMcpBridgeWebSocket::ReceiveFrame() {
     return true;
   }
 
-  if (OpCode == OpCodeBinary) {
+  if (OpCode == McpBridgeWebSocket::OpCodeBinary) {
     TearDown(TEXT("Binary frames are not supported."), false, McpWsClose::UnsupportedData);
     return false;
   }

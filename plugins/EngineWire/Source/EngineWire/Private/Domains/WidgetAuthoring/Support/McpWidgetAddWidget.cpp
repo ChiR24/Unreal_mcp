@@ -12,8 +12,6 @@
 
 namespace WidgetAuthoringHandlers
 {
-using namespace WidgetAuthoringHelpers;
-
 bool AddConfiguredWidget(
     UEngineWireSubsystem& Subsystem,
     const FString& RequestId,
@@ -25,6 +23,7 @@ bool AddConfiguredWidget(
     const TCHAR* Label,
     TFunctionRef<void(UWidget*)> Configure)
 {
+    using namespace WidgetAuthoringHelpers;
     const FString WidgetPath = GetJsonStringField(Payload, TEXT("widgetPath"));
     if (WidgetPath.IsEmpty())
     {

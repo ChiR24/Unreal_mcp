@@ -165,12 +165,11 @@ FString McpCheckSpecPlacement(UWidgetBlueprint* WidgetBP, const TSharedPtr<FJson
 
 namespace WidgetAuthoringHandlers
 {
-using namespace WidgetAuthoringHelpers;
-
 bool HandleWidgetAuthoringTreeBuild(UEngineWireSubsystem& Subsystem, const FString& RequestId,
                                     const FString& SubAction, const TSharedPtr<FJsonObject>& Payload,
                                     TSharedPtr<FMcpBridgeWebSocket> Socket, TSharedPtr<FJsonObject> ResultJson)
 {
+    using namespace WidgetAuthoringHelpers;
     if (!SubAction.Equals(TEXT("add_widget_tree"), ESearchCase::IgnoreCase))
     {
         return false;

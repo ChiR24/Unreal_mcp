@@ -18,8 +18,6 @@
 
 namespace WidgetAuthoringHelpers
 {
-using namespace WidgetAnimationKeys;
-
 namespace
 {
 FGuid FindOrCreateBinding(UMovieScene* MovieScene, UWidgetAnimation* Animation, UWidget* Target, bool& bOutCreated)
@@ -66,6 +64,7 @@ bool IsTransformKind(const FString& Kind)
 // behind (a scale key without an {x,y} pair created both on CoinBox, then answered INVALID_ARGUMENT).
 FString KeyValueError(const FString& Kind, const FString& TrackType, const TSharedPtr<FJsonValue>& Value)
 {
+    using namespace WidgetAnimationKeys;
     double A = 0.0;
     double B = 0.0;
     const TSharedPtr<FJsonObject>* Object = nullptr;
@@ -133,6 +132,7 @@ bool McpAuthorWidgetAnimationKey(UWidgetBlueprint* WidgetBP, UWidgetAnimation* A
                                  const TSharedPtr<FJsonObject>& Payload, FMcpWidgetKeyResult& Out,
                                  FString& OutError, FString& OutErrorCode)
 {
+    using namespace WidgetAnimationKeys;
     UMovieScene* MovieScene = Animation ? Animation->GetMovieScene() : nullptr;
     if (!WidgetBP || !MovieScene || !Target || !Payload.IsValid())
     {
@@ -228,6 +228,7 @@ bool McpAuthorWidgetAnimationKey(UWidgetBlueprint* WidgetBP, UWidgetAnimation* A
 bool McpAddWidgetAnimationTrack(UWidgetAnimation* Animation, UWidget* Target, const FString& TrackType,
                                 FMcpWidgetKeyResult& Out, FString& OutError)
 {
+    using namespace WidgetAnimationKeys;
     UMovieScene* MovieScene = Animation ? Animation->GetMovieScene() : nullptr;
     if (!MovieScene || !Target)
     {

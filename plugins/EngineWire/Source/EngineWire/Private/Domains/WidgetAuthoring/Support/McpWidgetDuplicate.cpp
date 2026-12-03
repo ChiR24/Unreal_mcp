@@ -18,8 +18,6 @@
 
 namespace WidgetAuthoringHandlers
 {
-using namespace WidgetAuthoringHelpers;
-
 namespace
 {
 // Past the tree's widgets and objects, and past a name a member of the Blueprint holds (a variable, a function,
@@ -27,7 +25,7 @@ namespace
 FName McpFreeCopyName(UWidgetBlueprint* WidgetBP, const FString& Wanted)
 {
     FName Name(*Wanted);
-    for (int32 Suffix = 1; StaticFindObjectFast(nullptr, WidgetBP->WidgetTree, Name) || !McpWidgetNameConflict(WidgetBP, Name).IsEmpty();
+    for (int32 Suffix = 1; StaticFindObjectFast(nullptr, WidgetBP->WidgetTree, Name) || !WidgetAuthoringHelpers::McpWidgetNameConflict(WidgetBP, Name).IsEmpty();
          ++Suffix)
     {
         Name = FName(*FString::Printf(TEXT("%s_%d"), *Wanted, Suffix));
@@ -89,6 +87,7 @@ bool HandleWidgetAuthoringDuplicate(
     TSharedPtr<FMcpBridgeWebSocket> RequestingSocket,
     TSharedPtr<FJsonObject> ResultJson)
 {
+    using namespace WidgetAuthoringHelpers;
     if (!SubAction.Equals(TEXT("duplicate_widget"), ESearchCase::IgnoreCase))
     {
         return false;

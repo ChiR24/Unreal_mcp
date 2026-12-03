@@ -69,8 +69,6 @@ UEdGraphNode* StandardMacro(UEdGraph* Graph, const FString& TitleKey)
 }
 } // namespace WriteNodeParts
 
-using namespace WriteNodeParts;
-
 TArray<UEdGraphPin*> DataPins(UEdGraphNode* Node, bool bInputs)
 {
     TArray<UEdGraphPin*> Pins;
@@ -128,6 +126,7 @@ bool FTranspiler::Fail(const FString& Message)
 // a value-giving function first for a value), else a StandardMacros graph of that title.
 UEdGraphNode* FTranspiler::Create(const FString& TypeId, bool bValue, const UEdGraphPin* First)
 {
+    using namespace WriteNodeParts;
     if (UEdGraphNode* Reused = Reuse(TypeId))
     {
         return Reused;

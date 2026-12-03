@@ -16,8 +16,6 @@
 
 namespace WidgetAuthoringHandlers
 {
-using namespace WidgetAuthoringHelpers;
-
 bool HandleWidgetAuthoringCreation(
     UEngineWireSubsystem& Subsystem,
     const FString& RequestId,
@@ -26,6 +24,7 @@ bool HandleWidgetAuthoringCreation(
     TSharedPtr<FMcpBridgeWebSocket> RequestingSocket,
     TSharedPtr<FJsonObject> ResultJson)
 {
+    using namespace WidgetAuthoringHelpers;
     // Accept both 'create_widget_blueprint' and 'create_widget' for flexibility
     if (SubAction.Equals(TEXT("create_widget_blueprint"), ESearchCase::IgnoreCase) ||
         SubAction.Equals(TEXT("create_widget"), ESearchCase::IgnoreCase))

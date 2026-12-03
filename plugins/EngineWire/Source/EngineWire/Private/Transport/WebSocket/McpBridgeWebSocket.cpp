@@ -13,8 +13,6 @@
 #include "SocketSubsystem.h"
 #include "Sockets.h"
 
-using namespace McpBridgeWebSocket;
-
 FMcpBridgeWebSocket::FMcpBridgeWebSocket(int32 InPort, const FString &InHost,
                                          int32 InListenBacklog,
                                          float InAcceptSleepSeconds,
@@ -105,7 +103,7 @@ void FMcpBridgeWebSocket::Connect() {
   Thread = FRunnableThread::Create(this, TEXT("FMcpBridgeWebSocketWorker"), 0,
                                    TPri_Normal);
   if (!Thread) {
-    DispatchOnGameThread([WeakThis = AsWeak()] {
+    McpBridgeWebSocket::DispatchOnGameThread([WeakThis = AsWeak()] {
       if (TSharedPtr<FMcpBridgeWebSocket> Pinned = WeakThis.Pin()) {
         Pinned->ConnectionErrorDelegate.Broadcast(
             TEXT("Failed to create WebSocket worker thread."));
@@ -129,7 +127,7 @@ void FMcpBridgeWebSocket::Listen() {
   if (!Thread) {
     UE_LOG(LogEngineWireSubsystem, Error,
            TEXT("Failed to create server thread for MCP automation bridge."));
-    DispatchOnGameThread([WeakThis = AsWeak()] {
+    McpBridgeWebSocket::DispatchOnGameThread([WeakThis = AsWeak()] {
       if (TSharedPtr<FMcpBridgeWebSocket> Pinned = WeakThis.Pin()) {
         Pinned->ConnectionErrorDelegate.Broadcast(
             TEXT("Failed to create WebSocket server worker thread."));
@@ -237,7 +235,7 @@ void FMcpBridgeWebSocket::TearDown(const FString &Reason, bool bWasClean,
   bConnected = false;
   ResetFragmentState();
 
-  DispatchOnGameThread([WeakThis = AsWeak(), Reason, bWasClean, StatusCode,
+  McpBridgeWebSocket::DispatchOnGameThread([WeakThis = AsWeak(), Reason, bWasClean, StatusCode,
                         bWasConnected] {
     if (TSharedPtr<FMcpBridgeWebSocket> Pinned = WeakThis.Pin()) {
       if (!bWasConnected) {

@@ -3,8 +3,6 @@
 
 #include "Domains/ControlActor/Motion/McpMotionJudgeTerms.h"
 
-using namespace McpMotionJudgeTerms;
-
 namespace
 {
 struct FTimeline
@@ -14,8 +12,9 @@ struct FTimeline
     TArray<double> Times;
 };
 
-ETri All(const TArray<FTerm>& Terms, const FTimeline& Line, int32 At, const TSharedPtr<FJsonObject>& OutRead)
+McpMotionJudgeTerms::ETri AllTermsHold(const TArray<McpMotionJudgeTerms::FTerm>& Terms, const FTimeline& Line, int32 At, const TSharedPtr<FJsonObject>& OutRead)
 {
+    using namespace McpMotionJudgeTerms;
     ETri Total = ETri::True;
     for (const FTerm& Term : Terms)
     {
@@ -38,11 +37,12 @@ TSharedPtr<FJsonValue> Verdict(int32 Clause, const TCHAR* Word, double At, const
     return MakeShared<FJsonValueObject>(Out);
 }
 
-const TCHAR* Word(ETri Result) { return Result == ETri::True ? TEXT("ok") : Result == ETri::False ? TEXT("failed") : TEXT("unknown"); }
+const TCHAR* Word(McpMotionJudgeTerms::ETri Result) { return Result == McpMotionJudgeTerms::ETri::True ? TEXT("ok") : Result == McpMotionJudgeTerms::ETri::False ? TEXT("failed") : TEXT("unknown"); }
 
 // One clause, judged over the samples of Line.
 TSharedPtr<FJsonValue> JudgeClause(int32 Index, const TSharedPtr<FJsonObject>& Clause, const FTimeline& Line, bool bFull, const FString& Short)
 {
+    using namespace McpMotionJudgeTerms;
     TArray<FTerm> Terms;
     FString Error;
     ParseTerms(Clause->GetStringField(TEXT("expect")), Terms, Error);
@@ -59,7 +59,7 @@ TSharedPtr<FJsonValue> JudgeClause(int32 Index, const TSharedPtr<FJsonObject>& C
         First = INDEX_NONE;
         for (int32 At = 0; At < Line.Samples.Num() && First == INDEX_NONE; ++At)
         {
-            First = All(AfterTerms, Line, At, nullptr) == ETri::True ? At : INDEX_NONE;
+            First = AllTermsHold(AfterTerms, Line, At, nullptr) == ETri::True ? At : INDEX_NONE;
         }
         if (First == INDEX_NONE)
         {
@@ -97,7 +97,7 @@ TSharedPtr<FJsonValue> JudgeClause(int32 Index, const TSharedPtr<FJsonObject>& C
             return Verdict(Index, TEXT("unknown"), -1.0, nullptr, Short);
         }
         const TSharedPtr<FJsonObject> Seen = MakeShared<FJsonObject>();
-        const ETri Result = All(Terms, Line, At, Seen);
+        const ETri Result = AllTermsHold(Terms, Line, At, Seen);
         return Verdict(Index, Word(Result), Line.Times[At], Seen, Result == ETri::Unknown ? TEXT("a value it names is in no sample") : FString());
     }
     // always: the first sample that breaks it decides; ever: the first that meets it. A run cut short decides only what
@@ -107,7 +107,7 @@ TSharedPtr<FJsonValue> JudgeClause(int32 Index, const TSharedPtr<FJsonObject>& C
     for (int32 At = First; At <= Last; ++At)
     {
         const TSharedPtr<FJsonObject> Seen = MakeShared<FJsonObject>();
-        const ETri Result = All(Terms, Line, At, Seen);
+        const ETri Result = AllTermsHold(Terms, Line, At, Seen);
         bUnknown |= Result == ETri::Unknown;
         if ((bEver && Result == ETri::True) || (!bEver && Result == ETri::False))
         {
@@ -124,6 +124,7 @@ namespace McpMotionJudge
 {
 bool Validate(const TSharedPtr<FJsonObject>& Payload, FString& OutError, FString& OutPointer)
 {
+    using namespace McpMotionJudgeTerms;
     const TArray<TSharedPtr<FJsonValue>>* Clauses = nullptr;
     if (!Payload.IsValid() || !Payload->HasField(TEXT("judge")))
     {

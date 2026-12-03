@@ -1,4 +1,5 @@
 #include "Domains/Landscape/McpLandscapeLookup.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 
 #include "EngineUtils.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
@@ -37,7 +38,7 @@ FMcpLandscapeEditScope::FMcpLandscapeEditScope(ALandscape *InLandscape, const TC
                                                           TArray<UObject *>{InLandscape})),
       Landscape(InLandscape), bDeferMerge(bInDeferMerge) {
   Landscape->Modify();
-  bLayered = Landscape->HasLayersContent();
+  bLayered = MCP_LANDSCAPE_HAS_LAYERS_CONTENT(Landscape);
   if (bLayered) {
     PreviousLayer = Landscape->GetEditingLayer();
     Landscape->SetEditingLayer(LandscapeWriteLayer(Landscape));

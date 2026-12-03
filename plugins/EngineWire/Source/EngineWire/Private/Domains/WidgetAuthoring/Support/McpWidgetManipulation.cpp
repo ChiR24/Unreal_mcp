@@ -16,8 +16,6 @@
 
 namespace WidgetAuthoringHandlers
 {
-using namespace WidgetAuthoringHelpers;
-
 bool HandleWidgetAuthoringManipulation(
     UEngineWireSubsystem& Subsystem,
     const FString& RequestId,
@@ -26,6 +24,7 @@ bool HandleWidgetAuthoringManipulation(
     TSharedPtr<FMcpBridgeWebSocket> RequestingSocket,
     TSharedPtr<FJsonObject> ResultJson)
 {
+    using namespace WidgetAuthoringHelpers;
     if (SubAction.Equals(TEXT("remove_widget"), ESearchCase::IgnoreCase))
     {
         FString WidgetPath = GetJsonStringField(Payload, TEXT("widgetPath"));

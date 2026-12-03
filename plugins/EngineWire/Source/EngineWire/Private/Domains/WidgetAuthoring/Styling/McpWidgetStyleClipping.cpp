@@ -17,8 +17,6 @@
 
 namespace WidgetAuthoringHandlers
 {
-using namespace WidgetAuthoringHelpers;
-
 bool HandleWidgetAuthoringStyleClipping(
     UEngineWireSubsystem& Subsystem,
     const FString& RequestId,
@@ -27,6 +25,7 @@ bool HandleWidgetAuthoringStyleClipping(
     TSharedPtr<FMcpBridgeWebSocket> RequestingSocket,
     TSharedPtr<FJsonObject> ResultJson)
 {
+    using namespace WidgetAuthoringHelpers;
     if (SubAction.Equals(TEXT("set_style"), ESearchCase::IgnoreCase) ||
         SubAction.Equals(TEXT("set_clipping"), ESearchCase::IgnoreCase))
     {

@@ -34,11 +34,10 @@ bool ReadGoal(const TSharedPtr<FJsonObject>& Payload, UWorld* World, FVector& Ou
 }
 } // namespace PlaytestParts
 
-using namespace PlaytestParts;
-
 bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
             TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
+    using namespace PlaytestParts;
     auto Refuse = [&](const TCHAR* Code, const FString& Message)
     {
         Bridge.SendAutomationError(Socket, RequestId, Message, Code);

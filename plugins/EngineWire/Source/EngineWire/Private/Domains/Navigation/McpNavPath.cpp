@@ -28,8 +28,6 @@ bool ReadEnd(const TSharedPtr<FJsonObject>& Payload, const TCHAR* PointField, co
 }
 } // namespace NavPathParts
 
-using namespace NavPathParts;
-
 bool McpReadNavEnd(UWorld* World, const TSharedPtr<FJsonObject>& Payload, const TCHAR* ActorField, const TCHAR* PointField,
                    FVector& Out, FString& OutName, FString& OutError)
 {
@@ -97,6 +95,7 @@ bool FindNavPath(UWorld* World, const FVector& From, const FVector& To, const FV
 bool HandleGetNavigationPath(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
                              TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
+    using namespace NavPathParts;
     UWorld* World = McpHandlerUtils::GetEditorWorld();
     FVector From = FVector::ZeroVector;
     FVector To = FVector::ZeroVector;

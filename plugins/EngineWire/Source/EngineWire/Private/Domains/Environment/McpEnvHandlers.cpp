@@ -7,8 +7,6 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogMcpEnvironmentHandlers, Log, All);
 
-using namespace McpEnvironmentHandlers;
-
 bool UEngineWireSubsystem::HandleBuildEnvironmentAction(
     const FString &RequestId, const FString &Action,
     const TSharedPtr<FJsonObject> &Payload,

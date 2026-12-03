@@ -12,8 +12,6 @@
 #include "PhysicsEngine/SkeletalBodySetup.h"
 #endif
 
-using namespace McpSkeletonHandlers;
-
 bool UEngineWireSubsystem::HandleRemovePhysicsBody(
     const FString& RequestId,
     const TSharedPtr<FJsonObject>& Payload,
@@ -31,7 +29,7 @@ bool UEngineWireSubsystem::HandleRemovePhysicsBody(
 
     // LoadPhysicsAssetFromPath sanitizes the path (this loaded the raw input before).
     FString Error;
-    UPhysicsAsset* PhysAsset = LoadPhysicsAssetFromPath(PhysicsAssetPath, Error);
+    UPhysicsAsset* PhysAsset = McpSkeletonHandlers::LoadPhysicsAssetFromPath(PhysicsAssetPath, Error);
     if (!PhysAsset)
     {
         SendAutomationError(RequestingSocket, RequestId, Error, TEXT("PHYSICS_ASSET_NOT_FOUND"));
@@ -60,7 +58,7 @@ bool UEngineWireSubsystem::HandleRemovePhysicsBody(
     Result->SetStringField(TEXT("physicsAssetPath"), PhysicsAssetPath);
     Result->SetStringField(TEXT("boneName"), BoneName);
     Result->SetNumberField(TEXT("remainingBodies"), PhysAsset->SkeletalBodySetups.Num());
-    SaveAndReport(PhysAsset, Payload, Result);
+    McpSkeletonHandlers::SaveAndReport(PhysAsset, Payload, Result);
 
     SendAutomationResponse(RequestingSocket, RequestId, true,
         FString::Printf(TEXT("Physics body for bone '%s' removed"), *BoneName), Result);

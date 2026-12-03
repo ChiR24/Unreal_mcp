@@ -6,13 +6,12 @@
 
 namespace WidgetAuthoringHelpers
 {
-using namespace WidgetAnimationKeys;
-
 bool McpAuthorTransformKeys(UMovieScene* MovieScene, const FGuid& Guid, FFrameNumber Frame, const FString& Kind,
                             const FString& TrackType, const FString& Interp, const TSharedPtr<FJsonValue>& ValueField,
                             FMcpWidgetKeyResult& Out, UMovieSceneSection*& OutSection, FString& OutError,
                             FString& OutErrorCode)
 {
+    using namespace WidgetAnimationKeys;
     // UMovieScene2DTransformSection channels: Translation.X/Y (0,1), Angle (2), Scale.X/Y (3,4), Shear.X/Y (5,6).
     UMovieScene2DTransformTrack* Track =
         FindOrAddPropertyTrack<UMovieScene2DTransformTrack>(MovieScene, Guid, TEXT("RenderTransform"), Out.bCreatedTrack);

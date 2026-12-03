@@ -1,4 +1,5 @@
 #include "CoreMinimal.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 
 #if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
 #include "Misc/AutomationTest.h"
@@ -33,7 +34,7 @@ bool FMcpNiagaraEmitterNameTest::RunTest(const FString& Parameters)
 
 		TestEqual(FString::Printf(TEXT("'%s' keeps its object name"), Name), Emitter->GetName(), FString(Name));
 		TArray<UObject*> InPackage;
-		GetObjectsWithOuter(Package, InPackage, false);
+		GetObjectsWithOuter(Package, InPackage, MCP_GET_OBJECTS_NO_NESTED);
 		int32 Redirectors = 0;
 		for (const UObject* Object : InPackage)
 		{
