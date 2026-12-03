@@ -74,7 +74,7 @@
     "@types/node": "^26.0.1",
     "@typescript-eslint/eslint-plugin": "8.74.0",
     "@typescript-eslint/parser": "8.74.0",
-    "@vitest/coverage-v8": "^4.1.12",
+    "@vitest/coverage-v8": "^5.1.2",
     "eslint": "10.16.0",
     "eslint-plugin-n": "^18.2.2",
     "ts-node": "^10.9.2",
