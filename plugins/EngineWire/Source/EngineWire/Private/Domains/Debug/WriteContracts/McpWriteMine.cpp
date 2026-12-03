@@ -51,6 +51,8 @@ bool Implied(const FContract& C, const TArray<FContract>& All)
     return false;
 }
 
+} // namespace
+
 void MineCapability(const Mining::FScopes& Scopes, const FMineOptions& Options, TArray<FContract>& Out)
 {
     for (const auto& Pair : Scopes)
@@ -106,7 +108,25 @@ void MineCapability(const Mining::FScopes& Scopes, const FMineOptions& Options, 
     const auto Tier = [](const FContract& C) { return C.Kind == TEXT("equal") || C.Kind == TEXT("linear") || C.Kind == TEXT("shape") ? 0 : C.Kind == TEXT("const") ? 2 : 1; };
     Out.Sort([&Tier](const FContract& A, const FContract& B) {
         return A.Chance != B.Chance ? A.Chance < B.Chance : Tier(A) != Tier(B) ? Tier(A) < Tier(B) : A.Samples > B.Samples; });
-    if (Out.Num() > Options.MaxPerCapability) Out.SetNum(Options.MaxPerCapability);
+    // Each scope is a program point of its own (the request, each child of a tree): the list is shared among them in
+    // turn, so one scope's many restatements per child do not crowd out another's claims.
+    if (Out.Num() > Options.MaxPerCapability)
+    {
+        TMap<FString, TArray<int32>> ByScope;
+        for (int32 Index = 0; Index < Out.Num(); ++Index) ByScope.FindOrAdd(Out[Index].Scope).Add(Index);
+        ByScope.KeySort(TLess<FString>());
+        TBitArray<> Taken(false, Out.Num());
+        for (int32 Rank = 0, Count = 0; Count < Options.MaxPerCapability; ++Rank)
+        {
+            for (const TPair<FString, TArray<int32>>& Scope : ByScope)
+            {
+                if (Rank < Scope.Value.Num() && Count < Options.MaxPerCapability) { Taken[Scope.Value[Rank]] = true; ++Count; }
+            }
+        }
+        TArray<FContract> Kept;
+        for (int32 Index = 0; Index < Out.Num(); ++Index) if (Taken[Index]) Kept.Add(MoveTemp(Out[Index]));
+        Out = MoveTemp(Kept);
+    }
     TMap<FString, TArray<FString>> Fields;
     for (FContract& C : Out)
     {
@@ -116,7 +136,6 @@ void MineCapability(const Mining::FScopes& Scopes, const FMineOptions& Options, 
         Mining::AssignDomain(Fields[C.Scope], Samples, C);
     }
 }
-} // namespace
 
 void MineTraces(const FMineOptions& Options, TMap<FString, TArray<FContract>>& Out, FMineReport& Report)
 {

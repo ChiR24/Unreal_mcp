@@ -80,3 +80,10 @@ void DropCensored(TMap<FString, FScopes>& ByCapability);
 /** Judges the held-out samples with the mined contracts (McpWriteMineEvaluate.cpp). */
 void Evaluate(const TMap<FString, FScopes>& HeldOut, const TMap<FString, TArray<FContract>>& Mined, FEvaluation& Out);
 } // namespace McpWriteContracts::Mining
+
+namespace McpWriteContracts
+{
+/** Mines one capability's scopes (McpWriteMine.cpp), split on each condition of Mining::Guards, keeping at most
+ *  Options.MaxPerCapability claims shared among the scopes in turn. */
+void MineCapability(const Mining::FScopes& Scopes, const FMineOptions& Options, TArray<FContract>& Out);
+} // namespace McpWriteContracts

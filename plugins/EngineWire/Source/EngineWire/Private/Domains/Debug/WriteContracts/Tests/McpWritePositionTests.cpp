@@ -4,6 +4,7 @@
 // calls whose list held different numbers, Nodes[1] is a different element each time and no constant is kept for it;
 // over lists of one length it is. A reply's own constant is not kept at all, nor a transient property's value, nor a
 // value an object reached through a reference holds at its own class's default. A second path to one object is an alias.
+// A full list is shared among a capability's scopes in turn.
 
 #include "Domains/Debug/WriteContracts/McpWriteMine.h"
 #include "Domains/Debug/WriteContracts/McpWriteMineParts.h"
@@ -73,6 +74,24 @@ bool FMcpWritePositionTest::RunTest(const FString& Parameters)
         MineScope(FString(), Pointers, 0.01, Mined);
         const FContract* Tint = Mined.FindByPredicate([](const FContract& C) { return C.Kind == TEXT("const") && C.Var == TEXT("@in.blueprintPath/Hovered.Tint"); });
         TestTrue(TEXT("the tint is kept when a colour is sent"), Tint && Tint->Guard == TEXT("in.color#"));
+    }
+    {
+        // A full list is shared among the scopes in turn: twenty claims about each child do not crowd out the request's.
+        TArray<FStoredSample> Root = Graphs(true);
+        TArray<FStoredSample> Children = Graphs(true);
+        for (FStoredSample& Child : Children)
+        {
+            for (int32 K = 0; K < 20; ++K) Child.Objects[0].Set.Add(FString::Printf(TEXT("Child%d"), K), MakeShared<FJsonValueString>(TEXT("Same")));
+        }
+        Mining::FScopes Scopes;
+        Scopes.Add(FString(), Root);
+        Scopes.Add(TEXT("children[]"), Children);
+        FMineOptions Options;
+        Options.MaxPerCapability = 6;
+        TArray<FContract> Mined;
+        MineCapability(Scopes, Options, Mined);
+        TestEqual(TEXT("the list is full"), Mined.Num(), 6);
+        TestEqual(TEXT("the request keeps its share"), Mined.FilterByPredicate([](const FContract& C) { return C.Scope.IsEmpty(); }).Num(), 3);
     }
     {
         // A parent panel the walk reached through a widget's slot: its opacity 1 is the panel class's own default, so no
