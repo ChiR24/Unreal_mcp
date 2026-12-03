@@ -32,6 +32,7 @@ constexpr int32 MaxChoiceLen = 64;
 constexpr int32 MaxGuards = 24;
 constexpr int32 MaxGuardValues = 4;
 constexpr int32 MaxEmptyGuards = 8;
+constexpr int32 MaxSettingGuards = 8;
 
 // A flag, a short word, or a whole number sent on its own (a level, a mode). A list's size and an element of a list of
 // numbers (a colour's alpha, a position) are amounts: a call that sends another is the same request shape.
@@ -241,6 +242,36 @@ void Guards(const TArray<const FStoredSample*>& Samples, TArray<TPair<FString, T
     for (int32 Index = 0; Index < Balanced.Num() && Index < MaxEmptyGuards; ++Index)
     {
         Out.Emplace(Balanced[Index].Key, MakeShared<FJsonValueNumber>(0));
+    }
+    // And the settings the call met, as Daikon splits on a global: one some calls met at a value and others met at
+    // another or left to the engine (dynamic global illumination on for some). Only calls that read settings count:
+    // one recorded before they were read says nothing of them.
+    TMap<FString, TMap<FString, TSharedPtr<FJsonValue>>> Settings;
+    TMap<FString, int32> Met;
+    int32 Read = 0;
+    for (const FStoredSample* Sample : Samples)
+    {
+        if (!Sample->Vars.Contains(EnvRead)) continue;
+        ++Read;
+        for (const auto& Pair : Sample->Vars)
+        {
+            if (Pair.Key == EnvRead || !Pair.Key.StartsWith(EnvPrefix) || !Pair.Value.IsValid()) continue;
+            Met.FindOrAdd(Pair.Key)++;
+            Settings.FindOrAdd(Pair.Key).Add(TextOf(Pair.Value), Pair.Value);
+        }
+    }
+    TArray<FString> Names;
+    Settings.GetKeys(Names);
+    Names.Sort();
+    int32 Added = 0;
+    for (const FString& Name : Names)
+    {
+        const TMap<FString, TSharedPtr<FJsonValue>>& Seen = Settings[Name];
+        if ((Met[Name] == Read && Seen.Num() < 2) || Seen.Num() > MaxGuardValues) continue;
+        for (const auto& Value : Seen)
+        {
+            if (Added++ < MaxSettingGuards) Out.Emplace(Name, Value.Value);
+        }
     }
 }
 

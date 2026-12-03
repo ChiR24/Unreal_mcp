@@ -47,7 +47,7 @@ uint32 SignatureOf(const FFlat& Vars)
     for (const auto& Pair : Vars)
     {
         FString Text;
-        if (Pair.Key.StartsWith(TEXT("in.")) && Pair.Value.IsValid())
+        if ((Pair.Key.StartsWith(TEXT("in.")) || Pair.Key.StartsWith(EnvPrefix)) && Pair.Value.IsValid()) // the same request under other settings is another call
         {
             const TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&Text);
             FJsonSerializer::Serialize(Pair.Value, FString(), Writer);

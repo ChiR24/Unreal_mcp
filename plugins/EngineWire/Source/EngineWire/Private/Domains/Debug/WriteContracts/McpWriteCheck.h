@@ -69,6 +69,11 @@ FString ShapeOf(const FString& Path, TArray<TPair<FString, FString>> Parts, TSet
 /** The top-level request fields a sample's variables sent, as the @sent variable: in.x and root.in.x names, sorted. */
 TSharedRef<FJsonValue> SentOf(const TMap<FString, TSharedPtr<FJsonValue>>& Vars);
 inline constexpr const TCHAR* SentVar = TEXT("@sent");
+/** The editor settings a call met, one console variable each (@env/<name>), as the project, its ini files, the command
+ *  line or the console set them: read before the call, a condition of a rule and never a rule of their own. */
+inline constexpr const TCHAR* EnvPrefix = TEXT("@env/");
+/** How many settings a call's @env read holds; a call without it was recorded before settings were read. */
+inline constexpr const TCHAR* EnvRead = TEXT("@env/#");
 
 /** Whether the call's request lies in Contract's observed domain (McpWriteDomain.cpp). */
 bool InDomain(const FContract& Contract, FGetVar Vars);

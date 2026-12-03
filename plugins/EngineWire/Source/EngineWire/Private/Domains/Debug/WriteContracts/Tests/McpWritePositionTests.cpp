@@ -5,7 +5,7 @@
 // over lists of one length it is. A reply's own constant is not kept at all, nor a transient property's value, nor a
 // value an object reached through a reference holds at its own class's default. A second path to one object is an alias.
 // A full list is shared among a capability's scopes in turn. A constant whose exceptions split on the state the call met
-// and then on request fields keeps both conditions.
+// and then on request fields keeps both conditions. A claim splits on the editor's settings the call met.
 
 #include "Domains/Debug/WriteContracts/McpWriteMine.h"
 #include "Domains/Debug/WriteContracts/McpWriteMineParts.h"
@@ -123,6 +123,32 @@ bool FMcpWritePositionTest::RunTest(const FString& Parameters)
         const TArray<FString> Request = Fill ? GuardNames(Fill->AndGuard) : TArray<FString>();
         TestTrue(TEXT("and no slot or parent slot was sent"), Request.Contains(TEXT("in.parentSlot")) && Request.Contains(TEXT("in.slot.size#")));
         TestFalse(TEXT("a slot field a filling call sent is not one of them"), Request.Contains(TEXT("in.slot.zOrder")));
+    }
+    {
+        // A light is made movable where dynamic global illumination is on, as the editor's settings had it when the call
+        // ran: a setting is a condition of a claim, never a claim, and a call recorded before settings were read says
+        // nothing of them (some of those met Lumen too).
+        TArray<FStoredSample> Rigs = Graphs(true, 24);
+        for (int32 I = 0; I < Rigs.Num(); ++I)
+        {
+            const bool bRead = I >= 6, bLumen = bRead ? I % 2 == 0 : I < 2;
+            if (bRead)
+            {
+                Rigs[I].Vars.Add(EnvRead, MakeShared<FJsonValueNumber>(bLumen ? 2 : 1));
+                Rigs[I].Vars.Add(TEXT("@env/r.Editor.Theme"), MakeShared<FJsonValueString>(TEXT("Dark")));
+                if (bLumen) Rigs[I].Vars.Add(TEXT("@env/r.DynamicGlobalIlluminationMethod"), MakeShared<FJsonValueString>(TEXT("1")));
+            }
+            Rigs[I].Objects[0].Set.Add(TEXT("Mobility"), MakeShared<FJsonValueString>(bLumen ? TEXT("Movable") : TEXT("Stationary")));
+        }
+        Mining::FScopes Scopes;
+        Scopes.Add(FString(), Rigs);
+        FMineOptions Options;
+        TArray<FContract> Mined;
+        MineCapability(Scopes, Options, Mined);
+        const FContract* Movable = Mined.FindByPredicate([](const FContract& C) { return C.Kind == TEXT("const") && C.Var == TEXT("@in.blueprintPath/Mobility") && C.Value.IsValid() && C.Value->AsString() == TEXT("Movable"); });
+        TestTrue(TEXT("the light is movable where the call met dynamic global illumination"), Movable && Movable->Guard == TEXT("@env/r.DynamicGlobalIlluminationMethod"));
+        TestFalse(TEXT("a setting is no claim"), Mined.ContainsByPredicate([](const FContract& C) { return C.Var.StartsWith(EnvPrefix) || C.Other.StartsWith(EnvPrefix); }));
+        TestFalse(TEXT("a setting every call that read settings met the same way splits nothing"), Mined.ContainsByPredicate([](const FContract& C) { return C.Guard == TEXT("@env/r.Editor.Theme"); }));
     }
     {
         // A parent panel the walk reached through a widget's slot: its opacity 1 is the panel class's own default, so no

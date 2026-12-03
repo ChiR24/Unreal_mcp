@@ -53,7 +53,7 @@ void Collect(const TArray<const FStoredSample*>& Samples, FVars& Out)
         for (const auto& Pair : Sample->Vars)
         {
             if (Pair.Key.StartsWith(TEXT("in.")) && Pair.Value.IsValid() && Pair.Value->Type != EJson::Null) In.Add(Pair.Key);
-            else if (Pair.Key.StartsWith(TEXT("@")) || IsReplyResult(Pair.Key, Pair.Value)) Derived.Add(Pair.Key);
+            else if ((Pair.Key.StartsWith(TEXT("@")) && !Pair.Key.StartsWith(EnvPrefix)) || IsReplyResult(Pair.Key, Pair.Value)) Derived.Add(Pair.Key);
         }
         for (const FStoredObject& Object : Sample->Objects)
         {
