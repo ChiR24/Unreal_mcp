@@ -29,6 +29,11 @@ const listFiles = (directory: string): readonly string[] => {
 
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     const entryPath = resolve(directory, entry.name);
+    // ThirdParty holds vendored upstream sources (clingo in EngineWireClingo, Manifold in EngineWireManifold), built in
+    // modules of their own with upstream's warning settings; these contracts are for the plugin's handwritten code.
+    if (entry.isDirectory() && entry.name === 'ThirdParty') {
+      continue;
+    }
     if (entry.isDirectory()) {
       files.push(...listFiles(entryPath));
     } else {
