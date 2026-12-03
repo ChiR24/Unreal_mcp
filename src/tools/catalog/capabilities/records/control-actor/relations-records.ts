@@ -90,6 +90,7 @@ export const RELATIONS_RECORDS: readonly CapabilityRecordSource[] = [
       relations: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'Each relation as {relation, verdict (ok or failed), actual}: judged by the engine after the move as expect judges it (actual says what was found: "touching its -Y side, its back to it", "it rests on \'Book\' instead"); under dryRun judged on the plan.' },
       unmet: { type: 'number', description: 'How many relations do not hold: 0 when every one does. Relations that contradict each other or leave no free place stay unmet.' },
       steps: { type: 'number', description: 'Annealing steps run (it stops at a fixed count or after 8 seconds).' },
+      timing: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'The anneal runs off the editor\'s game thread, which keeps drawing and answering: {solveSeconds, seconds (to the reply), redone (times the actors or the scene around them changed while it annealed, so it was collected and annealed again; a third time is refused with CONFLICT), gameThread {readMs, commitMs}}.' },
       skipped: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'Actors that would move but never do, as {actorName, reason}.' },
       dryRun: { type: 'boolean', description: 'Present and true when nothing moved because dryRun was set.' },
     },

@@ -5,9 +5,11 @@
 // Shelf against Wall, Chair nextTo Table, Rug inside Room, Lamp near Sofa within 50). The movers are actorNames, else
 // every relation's subject; the rest of the scene around them stays put and is kept clear of. The plan starts from
 // where the actors stand (McpArrange.h), so a caller's rough placement is kept wherever it already fits; the engine
-// then judges each relation as expect does.
+// then judges each relation as expect does. The anneal runs off the game thread (McpArrangeJob.h).
 
 #include "Domains/ControlActor/Relations/McpArrange.h"
+
+#include "Domains/ControlActor/Relations/McpArrangeJob.h"
 
 #include "Algo/Find.h"
 #include "Domains/ControlActor/McpActorSupport.h"
@@ -16,8 +18,8 @@
 #include "Domains/ControlActor/Relations/McpRelations.h"
 #include "Foundation/BridgeHelpers/Actors/McpActorMove.h"
 #include "Foundation/Solvers/Pratt/McpPratt.h"
+#include "HAL/PlatformTime.h"
 #include "Misc/Crc.h"
-#include "ScopedTransaction.h"
 
 namespace McpRelations
 {
@@ -28,17 +30,8 @@ constexpr double ArrangeSeconds = 8.0; // of annealing: the reply comes well ins
 constexpr double ArrangeReach = 400.0; // cm around the named actors whose scene is kept clear of
 const TCHAR* const ArrangeKinds[] = {TEXT("on"), TEXT("inside"), TEXT("nextTo"), TEXT("against"), TEXT("facing"), TEXT("near")};
 
-struct FAsked
-{
-    FString Text;
-    FString Kind;
-    AActor* Subject = nullptr;
-    AActor* Object = nullptr;
-    double Within = 100.0;
-};
-
 // Each relation parsed and its two actors found; OutError names the first that is no relation between two actors.
-bool ReadAsked(const TArray<FString>& Texts, TFunctionRef<AActor*(const FString&)> Find, TArray<FAsked>& Out,
+bool ReadAsked(const TArray<FString>& Texts, TFunctionRef<AActor*(const FString&)> Find, TArray<FArrangeAsked>& Out,
                TArray<FString>& OutMissing, FString& OutError)
 {
     for (int32 Index = 0; Index < Texts.Num(); ++Index)
@@ -56,7 +49,7 @@ bool ReadAsked(const TArray<FString>& Texts, TFunctionRef<AActor*(const FString&
             OutError = FString::Printf(TEXT("relations[%d] '%s' %s"), Index, *Texts[Index], *What);
             return false;
         }
-        FAsked& Asked = Out.AddDefaulted_GetRef();
+        FArrangeAsked& Asked = Out.AddDefaulted_GetRef();
         Asked.Text = Texts[Index];
         Asked.Kind = Root->Op;
         Asked.Subject = Find(Root->Args[0]->Path[0]);
@@ -102,6 +95,80 @@ McpArrange::FBody BodyOf(const FItem& Item, bool bMover)
 }
 } // namespace
 
+uint32 SceneOf(const FArrangeJob& Job, TArray<FItem>* OutItems)
+{
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
+    for (const AActor* Actor : Job.Involved)
+    {
+        if (!World || GEditor->PlayWorld || !IsValid(Actor)) return 0;
+    }
+    FBox Around(ForceInit);
+    for (AActor* Actor : Job.Involved) Around += McpPlacement::DrawnBounds(*Actor);
+    int32 InScope = 0;
+    TArray<FItem> Items = CollectItems(World, Job.Involved, true, Around.GetCenter(), Around.GetExtent().Size() + ArrangeReach, 400, InScope);
+    // Each item where it stands and what it draws, to the millimetre.
+    uint32 Out = 1;
+    for (const FItem& Item : Items)
+    {
+        Out = HashCombine(Out, GetTypeHash(Item.Actor));
+        const FTransform Transform = Item.Actor->GetActorTransform();
+        for (const FVector& V : {Transform.GetLocation(), Transform.GetRotation().Euler(), Item.Box.Min, Item.Box.Max})
+        {
+            for (const double Value : {V.X, V.Y, V.Z}) Out = HashCombine(Out, GetTypeHash(FMath::RoundToInt64(Value * 10.0)));
+        }
+    }
+    if (OutItems) *OutItems = MoveTemp(Items);
+    return Out;
+}
+
+bool StartArrange(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, const TSharedRef<FArrangeJob, ESPMode::ThreadSafe>& Job)
+{
+    const double Read = FPlatformTime::Seconds();
+    TArray<FItem> Items;
+    Job->Snapshot = SceneOf(*Job, &Items);
+    if (Job->Snapshot == 0)
+    {
+        Bridge.SendAutomationError(Socket, RequestId, TEXT("An actor a relation names was deleted, or Play In Editor started, before the plan was made."), TEXT("ACTOR_NOT_FOUND"));
+        return false;
+    }
+    Job->Bodies.Reset();
+    Job->Goals.Reset();
+    TMap<AActor*, int32> IndexOf;
+    for (const FItem& Item : Items)
+    {
+        if (!Item.bGround || Job->Involved.Contains(Item.Actor)) // the ground is under everything: only a named one is a body
+        {
+            IndexOf.Add(Item.Actor, Job->Bodies.Add(BodyOf(Item, Job->Movers.Contains(Item.Actor))));
+        }
+    }
+    for (AActor* Actor : Job->Involved)
+    {
+        if (!IndexOf.Contains(Actor))
+        {
+            Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("'%s' draws nothing here (hidden, a light or a "
+                "volume), so nothing can stand on, beside or in it."), *McpActorRef(Actor)), TEXT("INVALID_ARGUMENT"));
+            return false;
+        }
+    }
+    for (const FArrangeAsked& One : Job->Asked) Job->Goals.Add({IndexOf[One.Subject], IndexOf[One.Object], One.Kind, One.Within});
+    Job->Keep = MakeUnique<TArray<TStrongObjectPtr<UObject>>>();
+    for (const McpArrange::FBody& Body : Job->Bodies) Job->Keep->Emplace(Body.Actor);
+    Job->ReadMs += (FPlatformTime::Seconds() - Read) * 1000.0;
+    const int32 Steps = FMath::Clamp(4000 * Job->Movers.Num(), 4000, 60000);
+    const TWeakObjectPtr<UEngineWireSubsystem> WeakBridge(&Bridge);
+    McpAnytime::Launch(
+        Job->Meter,
+        [Job, Steps]() {
+            Job->Solve = McpArrange::Solve(Job->Bodies, Job->Goals, Job->Seed, Steps, ArrangeSeconds);
+            Job->SolvedAt = FPlatformTime::Seconds();
+        },
+        [Job, WeakBridge, RequestId, Socket]() {
+            if (UEngineWireSubsystem* Owner = WeakBridge.Get()) CommitArrange(*Owner, RequestId, Socket, Job);
+            Job->Keep.Reset();
+        });
+    return true;
+}
+
 bool HandleArrangeByRelations(UEngineWireSubsystem* Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
                               TSharedPtr<FMcpBridgeWebSocket> Socket, TFunctionRef<AActor*(const FString&)> Find)
 {
@@ -112,7 +179,7 @@ bool HandleArrangeByRelations(UEngineWireSubsystem* Bridge, const FString& Reque
         return true;
     }
     const TArray<FString> Texts = McpHandlerUtils::GetStringArrayField(Payload, TEXT("relations"));
-    TArray<FAsked> Asked;
+    TArray<FArrangeAsked> Asked;
     TArray<FString> Missing;
     FString Error = Texts.Num() == 0 || Texts.Num() > ArrangeMaxGoals
         ? FString::Printf(TEXT("relations lists 1 to %d relations, such as [\"Lamp on Table\", \"Chair facing Table\"]."), ArrangeMaxGoals)
@@ -134,7 +201,7 @@ bool HandleArrangeByRelations(UEngineWireSubsystem* Bridge, const FString& Reque
     }
     TSet<AActor*> Involved(Named);
     TArray<AActor*> Candidates = Named;
-    for (const FAsked& One : Asked)
+    for (const FArrangeAsked& One : Asked)
     {
         Involved.Add(One.Subject);
         Involved.Add(One.Object);
@@ -158,31 +225,6 @@ bool HandleArrangeByRelations(UEngineWireSubsystem* Bridge, const FString& Reque
         Row->SetStringField(TEXT("reason"), Why);
         Skipped.Add(MakeShared<FJsonValueObject>(Row));
     }
-    FBox Around(ForceInit);
-    for (AActor* Actor : Involved)
-    {
-        Around += McpPlacement::DrawnBounds(*Actor);
-    }
-    int32 InScope = 0;
-    const TArray<FItem> Items = CollectItems(World, Involved, true, Around.GetCenter(), Around.GetExtent().Size() + ArrangeReach, 400, InScope);
-    TArray<McpArrange::FBody> Bodies;
-    TMap<AActor*, int32> IndexOf;
-    for (const FItem& Item : Items)
-    {
-        if (!Item.bGround || Involved.Contains(Item.Actor)) // the ground is under everything: only a named one is a body
-        {
-            IndexOf.Add(Item.Actor, Bodies.Add(BodyOf(Item, Movers.Contains(Item.Actor))));
-        }
-    }
-    for (AActor* Actor : Involved)
-    {
-        if (!IndexOf.Contains(Actor))
-        {
-            Bridge->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("'%s' draws nothing here (hidden, a light or a "
-                "volume), so nothing can stand on, beside or in it."), *McpActorRef(Actor)), TEXT("INVALID_ARGUMENT"));
-            return true;
-        }
-    }
     if (Movers.Num() == 0)
     {
         TSharedPtr<FJsonObject> Details = McpHandlerUtils::CreateResultObject();
@@ -191,84 +233,16 @@ bool HandleArrangeByRelations(UEngineWireSubsystem* Bridge, const FString& Reque
             TEXT("Every actor that would move is pinned (skipped says why); nothing moved."), Details);
         return true;
     }
-    TArray<McpArrange::FGoal> Goals;
-    for (const FAsked& One : Asked)
-    {
-        Goals.Add({IndexOf[One.Subject], IndexOf[One.Object], One.Kind, One.Within});
-    }
-    bool bDryRun = false;
-    Payload->TryGetBoolField(TEXT("dryRun"), bDryRun);
-    const int32 Seed = int32(FCrc::StrCrc32(*FString::Join(Texts, TEXT("|"))) & 0x7fffffff);
-    const McpArrange::FSolve Solve = McpArrange::Solve(Bodies, Goals, Seed, FMath::Clamp(4000 * Movers.Num(), 4000, 60000), ArrangeSeconds);
-    TArray<TSharedPtr<FJsonValue>> Moved;
-    TArray<UObject*> Changed;
-    {
-        const FScopedTransaction Transaction(NSLOCTEXT("McpRelations", "ArrangeByRelations", "Arrange By Relations"), !bDryRun);
-        for (const McpArrange::FBody& Body : Bodies)
-        {
-            const double Turn = FMath::RadiansToDegrees(FMath::FindDeltaAngleRadians(Body.SeedYaw, Body.Yaw));
-            if (!Body.bMover || (FVector::Dist(Body.Location, Body.Seed) < 0.5 && FMath::Abs(Turn) < 0.5))
-            {
-                continue;
-            }
-            TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
-            Row->SetStringField(TEXT("actorName"), McpActorRef(Body.Actor));
-            Row->SetArrayField(TEXT("from"), McpHandlerUtils::VectorToJsonArray(Body.Seed));
-            Row->SetArrayField(TEXT("to"), McpHandlerUtils::VectorToJsonArray(Body.Location));
-            Row->SetNumberField(TEXT("turned"), FMath::RoundToDouble(Turn));
-            Moved.Add(MakeShared<FJsonValueObject>(Row));
-            if (!bDryRun)
-            {
-                Changed.Add(Body.Actor);
-                FRotator Rotation = Body.Actor->GetActorRotation();
-                Rotation.Yaw = FMath::RadiansToDegrees(Body.Yaw);
-                Body.Actor->Modify();
-                Body.Actor->SetActorLocationAndRotation(Body.Location, Rotation, false, nullptr, ETeleportType::TeleportPhysics);
-                McpFinishEditorMove(Body.Actor);
-                Body.Actor->MarkPackageDirty();
-            }
-        }
-    }
-    TArray<TSharedPtr<FJsonValue>> Judged;
-    int32 Unmet = 0;
-    for (int32 Index = 0; Index < Asked.Num(); ++Index)
-    {
-        FString Actual;
-        TSharedPtr<FJsonObject> NextCall;
-        const double Miss = McpArrange::Miss(Bodies, Goals[Index], false);
-        const bool bHolds = bDryRun ? Miss < 1e-4
-            : JudgePair(World, Asked[Index].Subject, Asked[Index].Kind, Asked[Index].Object, Asked[Index].Within, Actual, NextCall);
-        Unmet += bHolds ? 0 : 1;
-        if (bDryRun)
-        {
-            Actual = bHolds ? FString(TEXT("the plan meets it")) : FString::Printf(TEXT("the plan misses it by about %.0f cm"), 100.0 * FMath::Sqrt(Miss));
-        }
-        TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
-        Row->SetStringField(TEXT("relation"), Asked[Index].Text);
-        Row->SetStringField(TEXT("verdict"), bHolds ? TEXT("ok") : TEXT("failed"));
-        Row->SetStringField(TEXT("actual"), Actual);
-        Judged.Add(MakeShared<FJsonValueObject>(Row));
-    }
-    TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
-    Result->SetArrayField(TEXT("moved"), Moved);
-    Result->SetArrayField(TEXT("relations"), Judged);
-    Result->SetNumberField(TEXT("unmet"), Unmet);
-    Result->SetNumberField(TEXT("steps"), Solve.Steps);
-    if (Skipped.Num() > 0)
-    {
-        Result->SetArrayField(TEXT("skipped"), Skipped);
-    }
-    if (bDryRun)
-    {
-        Result->SetBoolField(TEXT("dryRun"), true);
-    }
-    else
-    {
-        McpSetAffectedActors(Result, Changed);
-    }
-    Bridge->SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("%s %d actor(s): %d of %d relations %s."),
-        bDryRun ? TEXT("Would move") : TEXT("Moved"), Moved.Num(), Asked.Num() - Unmet, Asked.Num(),
-        bDryRun ? TEXT("met by the plan") : TEXT("hold")), Result, FString());
+    const TSharedRef<FArrangeJob, ESPMode::ThreadSafe> Job = MakeShared<FArrangeJob, ESPMode::ThreadSafe>();
+    Job->Start = FPlatformTime::Seconds();
+    Job->Texts = Texts;
+    Job->Asked = MoveTemp(Asked);
+    Job->Involved = MoveTemp(Involved);
+    Job->Movers = MoveTemp(Movers);
+    Job->Skipped = MoveTemp(Skipped);
+    Payload->TryGetBoolField(TEXT("dryRun"), Job->bDryRun);
+    Job->Seed = int32(FCrc::StrCrc32(*FString::Join(Texts, TEXT("|"))) & 0x7fffffff);
+    StartArrange(*Bridge, RequestId, Socket, Job);
     return true;
 }
 } // namespace McpRelations

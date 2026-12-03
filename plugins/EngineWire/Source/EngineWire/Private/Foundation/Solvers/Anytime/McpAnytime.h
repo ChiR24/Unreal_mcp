@@ -43,4 +43,7 @@ ENGINEWIRE_API double WaitedSeconds();
     given back, so a solve's budget is solving time whatever the editor's frame rate, though never past the meter's
     HardEnd. */
 ENGINEWIRE_API double SolveLeft(double Ends, double WaitedAt);
+/** Work on a worker thread, timed into Meter (which outlives both), then Commit on the game thread, always: Commit
+    releases what the game thread made for the work, whether or not there is still anyone to reply to. */
+ENGINEWIRE_API void Launch(FMeter& Meter, TUniqueFunction<void()> Work, TUniqueFunction<void()> Commit);
 } // namespace McpAnytime

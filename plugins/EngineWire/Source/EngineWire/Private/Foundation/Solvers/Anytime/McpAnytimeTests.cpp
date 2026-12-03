@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 
-#include "Foundation/Solvers/McpAnytime.h"
+#include "Foundation/Solvers/Anytime/McpAnytime.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Async/Async.h"
@@ -29,7 +29,7 @@ void PumpUntil(const TFunctionRef<bool()> Done, double Seconds)
 
 // Known answers: on the game thread a hop runs at once and is metered; from a worker it runs on the game thread when that
 // thread takes it, metered into the worker's scope; and a hop the game thread does not take in time is abandoned and
-// never runs, even once the game thread gets to it.
+// never runs, even once the game thread gets to it; Launch works on a worker and commits on the game thread.
 bool FMcpAnytimeTest::RunTest(const FString& Parameters)
 {
     (void)Parameters;
@@ -62,6 +62,15 @@ bool FMcpAnytimeTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("a hop not taken in time is abandoned"), Left.Get());
     PumpUntil([]() { return false; }, 0.2);
     TestFalse(TEXT("and never runs"), bLate->load());
+
+    // Launch: the work on a worker, the commit back on the game thread, both under the meter.
+    McpAnytime::FMeter Launched;
+    TSharedRef<std::atomic<int32>, ESPMode::ThreadSafe> Where = MakeShared<std::atomic<int32>, ESPMode::ThreadSafe>(0);
+    McpAnytime::Launch(Launched, [Where]() { *Where = IsInGameThread() ? -1 : 1; McpAnytime::OnGameThread([]() {}); },
+                       [Where]() { *Where = IsInGameThread() && Where->load() == 1 ? 2 : -2; });
+    PumpUntil([Where]() { return Where->load() == 2 || Where->load() < 0; }, 10.0);
+    TestEqual(TEXT("launched work runs on a worker and commits on the game thread"), Where->load(), 2);
+    TestEqual(TEXT("its hops metered"), Launched.Hops, 1);
     return true;
 }
 #endif

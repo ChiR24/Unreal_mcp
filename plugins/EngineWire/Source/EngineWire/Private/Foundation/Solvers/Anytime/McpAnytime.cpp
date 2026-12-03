@@ -2,7 +2,7 @@
 //
 // McpAnytime.h. A hop is posted to the game thread and the worker waits on an event; if the wait times out the hop is
 // abandoned by one atomic exchange, so a hop that starts late never runs against a worker that has left.
-#include "Foundation/Solvers/McpAnytime.h"
+#include "Foundation/Solvers/Anytime/McpAnytime.h"
 
 #include "Async/Async.h"
 #include "HAL/Event.h"
@@ -84,5 +84,17 @@ bool OnGameThread(TFunctionRef<void()> Fn, double TimeoutSeconds)
     if (Hop->State.compare_exchange_strong(Posted, 2)) return false;
     Hop->Done->Wait(); // it started just as the wait ran out: it finishes against this worker
     return true;
+}
+
+void Launch(FMeter& Meter, TUniqueFunction<void()> Work, TUniqueFunction<void()> Commit)
+{
+    FMeter* Metered = &Meter;
+    Async(EAsyncExecution::Thread, [Metered, Work = MoveTemp(Work), Commit = MoveTemp(Commit)]() mutable {
+        {
+            const FMeterScope Scope(*Metered);
+            Work();
+        }
+        AsyncTask(ENamedThreads::GameThread, [Commit = MoveTemp(Commit)]() mutable { Commit(); });
+    });
 }
 } // namespace McpAnytime

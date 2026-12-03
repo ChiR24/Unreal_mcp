@@ -8,7 +8,6 @@
 
 #include "Domains/Environment/Interiors/McpInteriorJob.h"
 
-#include "Async/Async.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineWireSubsystem.h"
@@ -159,20 +158,18 @@ bool StartCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, const 
     Job->Snapshot = SnapshotOf(*Job);
     Job->PrepareMs = (FPlatformTime::Seconds() - Job->Start) * 1000.0;
     const TWeakObjectPtr<UEngineWireSubsystem> WeakBridge(&Bridge);
-    Async(EAsyncExecution::Thread, [Job, WeakBridge, RequestId, Socket]() {
-        SolveJob(*Job);
-        AsyncTask(ENamedThreads::GameThread, [Job, WeakBridge, RequestId, Socket]() {
+    Job->Meter.HardEnd = Job->Deadline;
+    McpAnytime::Launch(
+        Job->Meter, [Job]() { SolveJob(*Job); },
+        [Job, WeakBridge, RequestId, Socket]() {
             if (UEngineWireSubsystem* Owner = WeakBridge.Get()) CommitJob(*Owner, RequestId, Socket, *Job);
             Job->Keep.Reset();
         });
-    });
     return true;
 }
 
 void SolveJob(FCompileJob& Job)
 {
-    Job.Meter.HardEnd = Job.Deadline;
-    const McpAnytime::FMeterScope Metered(Job.Meter);
     const auto Left = [&Job](double Cap) { return FMath::Max(0.0, FMath::Min(Cap, Job.Deadline - FPlatformTime::Seconds())); };
     FLayoutSpec& Spec = Job.Spec;
     const double B = Spec.BudgetSeconds;

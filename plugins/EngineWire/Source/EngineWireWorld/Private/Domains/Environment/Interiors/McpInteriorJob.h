@@ -3,7 +3,7 @@
 
 #include "Domains/ControlActor/Relations/McpArrange.h"
 #include "Domains/Environment/Interiors/McpInteriorBrief.h"
-#include "Foundation/Solvers/McpAnytime.h"
+#include "Foundation/Solvers/Anytime/McpAnytime.h"
 #include "UObject/StrongObjectPtr.h"
 #include "UObject/WeakObjectPtr.h"
 
@@ -60,7 +60,7 @@ struct FCompileJob
 
 /** Reads the call and starts its solve on a worker (Redone: times the room changed under it before). */
 bool StartCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket, int32 Redone);
-/** The solve, off the game thread. */
+/** The solve, off the game thread, under the job's meter (McpAnytime::Launch). */
 void SolveJob(FCompileJob& Job);
 /** On the game thread: the room as solved laid and proved, or, when what the call read changed, the call again. */
 void CommitJob(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, FCompileJob& Job);

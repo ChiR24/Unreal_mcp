@@ -38,6 +38,8 @@ const testCases = [
   { scenario: 'UPDATE: the room is arranged as stated', toolName: 'control_actor', arguments: { action: 'arrange_by_relations', relations: ROOM }, expected: 'success', assertions: [
     { path: 'structuredContent.result.unmet', equals: 0, label: 'every relation holds' },
     { path: 'structuredContent.result.relations.3.verdict', equals: 'ok', label: 'the shelf has its back to the wall' },
+    { path: 'structuredContent.result.timing.redone', equals: 0, label: 'annealed off the game thread, the scene still' },
+    { path: 'structuredContent.result.timing.gameThread.commitMs', lte: 500, label: 'the moves and the judging made back on the game thread' },
   ] },
   { scenario: 'READ: expect agrees with the arrangement', toolName: 'control_actor', arguments: { action: 'get_transform', actorName: LAMP }, options: { expect: [`${LAMP} on ${TABLE}`, `${SHELF} against ${WALL}`, `${CHAIR} facing ${TABLE}`] }, expected: 'success', assertions: [
     { path: 'structuredContent.receipt.expectations.0.verdict', equals: 'ok', label: 'the lamp rests on the table' },
