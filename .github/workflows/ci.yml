@@ -107,9 +107,9 @@ jobs:
         run: npm ci
 
       # Blocking scope is what ships: runtime dependencies at moderate or above.
-      # --omit=dev is load-bearing: the eslint -> @eslint/config-array ->
-      # minimatch -> brace-expansion chain is dev-only, cannot be cleared
-      # without a breaking eslint major, and took the whole job red on every run.
+      # --omit=dev keeps a fresh advisory in dev-only tooling (linters, test
+      # runners) from taking the whole job red before a patched release exists;
+      # the informational step below still reports it.
       #
       # The threshold used to sit at =high because GHSA-frvp-7c67-39w9 sat on
       # the PRODUCTION path under the pinned @modelcontextprotocol/sdk 1.29.0,
