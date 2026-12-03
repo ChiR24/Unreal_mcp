@@ -70,16 +70,16 @@
   "license": "MIT",
   "devDependencies": {
     "@eslint/js": "9.39.5",
-    "@modelcontextprotocol/client": "2.3.1",
+    "@modelcontextprotocol/client": "2.4.0",
     "@types/node": "^26.0.1",
-    "@typescript-eslint/eslint-plugin": "8.63.0",
-    "@typescript-eslint/parser": "8.63.0",
-    "@vitest/coverage-v8": "^4.0.16",
+    "@typescript-eslint/eslint-plugin": "8.74.0",
+    "@typescript-eslint/parser": "8.74.0",
+    "@vitest/coverage-v8": "^4.1.12",
     "eslint": "9.39.5",
     "eslint-plugin-n": "^18.2.2",
     "ts-node": "^10.9.2",
     "typescript": "5.9.3",
-    "vitest": "^4.0.16",
-    "zod": "^4.2.1"
+    "vitest": "^4.1.12",
+    "zod": "^4.6.7"
   }
 }
