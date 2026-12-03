@@ -4,7 +4,8 @@
 // calls whose list held different numbers, Nodes[1] is a different element each time and no constant is kept for it;
 // over lists of one length it is. A reply's own constant is not kept at all, nor a transient property's value, nor a
 // value an object reached through a reference holds at its own class's default. A second path to one object is an alias.
-// A full list is shared among a capability's scopes in turn.
+// A full list is shared among a capability's scopes in turn. A constant whose exceptions split on the state the call met
+// and then on request fields keeps both conditions.
 
 #include "Domains/Debug/WriteContracts/McpWriteMine.h"
 #include "Domains/Debug/WriteContracts/McpWriteMineParts.h"
@@ -16,10 +17,10 @@ namespace
 {
 using namespace McpWriteContracts;
 
-TArray<FStoredSample> Graphs(bool bSameLength)
+TArray<FStoredSample> Graphs(bool bSameLength, int32 Count = 10)
 {
     TArray<FStoredSample> Out;
-    for (int32 I = 0; I < 10; ++I)
+    for (int32 I = 0; I < Count; ++I)
     {
         FStoredSample& Sample = Out.AddDefaulted_GetRef();
         Sample.Vars.Add(TEXT("in.blueprintPath"), MakeShared<FJsonValueString>(FString::Printf(TEXT("/Game/BP_%d"), I)));
@@ -32,6 +33,8 @@ TArray<FStoredSample> Graphs(bool bSameLength)
         Object.Set.Add(TEXT("Nodes#"), MakeShared<FJsonValueNumber>(bSameLength ? 3 : 2 + I % 3));
         Object.Set.Add(TEXT("Nodes[1].EnabledState"), MakeShared<FJsonValueString>(TEXT("Enabled")));
         Object.Set.Add(TEXT("Mode"), MakeShared<FJsonValueString>(TEXT("Complex")));
+        Sample.Vars.Add(TEXT("in.nodeName"), MakeShared<FJsonValueString>(FString::Printf(TEXT("Step%d"), I)));
+        Object.Set.Add(TEXT("Nodes[1].Graph"), MakeShared<FJsonValueString>(FString::Printf(TEXT("/Game/BP_%d.BP_%d:EventGraph.Step%d"), I, I, I)));
     }
     return Out;
 }
@@ -59,6 +62,8 @@ bool FMcpWritePositionTest::RunTest(const FString& Parameters)
         TestFalse(TEXT("a reply's own constant is no write postcondition"), HasConst(Mined, TEXT("out.warningCount")));
         TestEqual(bSameLength ? TEXT("lists of one length: the element at [1] is kept") : TEXT("lists of other lengths: the element at [1] is not"),
                   HasConst(Mined, TEXT("@in.blueprintPath/Nodes[1].EnabledState")), bSameLength);
+        TestEqual(TEXT("and so is its path's shape"), Mined.ContainsByPredicate([](const FContract& C) {
+            return C.Kind == TEXT("shape") && C.Var == TEXT("@in.blueprintPath/Nodes[1].Graph"); }), bSameLength);
     }
     {
         // A hover tint that only calls sending a colour set: kept, guarded by the field the one exception left out.
@@ -92,6 +97,32 @@ bool FMcpWritePositionTest::RunTest(const FString& Parameters)
         MineCapability(Scopes, Options, Mined);
         TestEqual(TEXT("the list is full"), Mined.Num(), 6);
         TestEqual(TEXT("the request keeps its share"), Mined.FilterByPredicate([](const FContract& C) { return C.Scope.IsEmpty(); }).Num(), 3);
+    }
+    {
+        // A panel fills the canvas only when the canvas held nothing before and no slot or parent slot was given: one
+        // level deeper than a single split, the state the call met first, then the request fields of the rest.
+        TArray<FStoredSample> Panels = Graphs(true, 20);
+        for (int32 I = 0; I < Panels.Num(); ++I)
+        {
+            const bool bHeld = I >= 4 && I < 17; // 0-3 met a canvas with children; 17-19 sent a slot or a parent slot
+            if (I == 17 || I == 18) Panels[I].Vars.Add(TEXT("in.slot.size#"), MakeShared<FJsonValueNumber>(2));
+            if (I == 19) Panels[I].Vars.Add(TEXT("in.parentSlot"), MakeShared<FJsonValueString>(TEXT("Row")));
+            // a slot given in full brings more fields than the cover picks: the parent slot is still found
+            if (I == 17) for (const TCHAR* Field : {TEXT("in.slot.position#"), TEXT("in.slot.anchors#"), TEXT("in.slot.alignment#")}) Panels[I].Vars.Add(Field, MakeShared<FJsonValueNumber>(2));
+            if (I == 5) Panels[I].Vars.Add(TEXT("in.slot.zOrder"), MakeShared<FJsonValueNumber>(1));
+            Panels[I].Objects[0].bHasPre = true;
+            Panels[I].Objects[0].Pre.Add(TEXT("Children#"), MakeShared<FJsonValueNumber>(I < 4 ? 2 : 0));
+            Panels[I].Objects[0].Set.Add(TEXT("Fill"), MakeShared<FJsonValueNumber>(bHeld ? 1 : 0));
+        }
+        TArray<const FStoredSample*> Pointers;
+        for (const FStoredSample& Sample : Panels) Pointers.Add(&Sample);
+        TArray<FContract> Mined;
+        MineScope(FString(), Pointers, 0.01, Mined);
+        const FContract* Fill = Mined.FindByPredicate([](const FContract& C) { return C.Kind == TEXT("const") && C.Var == TEXT("@in.blueprintPath/Fill"); });
+        TestTrue(TEXT("the fill holds where the canvas was empty"), Fill && Fill->Guard == TEXT("@in.blueprintPath/pre/Children#"));
+        const TArray<FString> Request = Fill ? GuardNames(Fill->AndGuard) : TArray<FString>();
+        TestTrue(TEXT("and no slot or parent slot was sent"), Request.Contains(TEXT("in.parentSlot")) && Request.Contains(TEXT("in.slot.size#")));
+        TestFalse(TEXT("a slot field a filling call sent is not one of them"), Request.Contains(TEXT("in.slot.zOrder")));
     }
     {
         // A parent panel the walk reached through a widget's slot: its opacity 1 is the panel class's own default, so no

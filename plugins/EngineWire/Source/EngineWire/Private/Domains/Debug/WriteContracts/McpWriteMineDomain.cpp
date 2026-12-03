@@ -6,13 +6,24 @@
 // however often its values repeat, and a field the contract itself relates is what it generalizes over: neither is a
 // choice. The contract keeps the values its own supporting runs sent each one
 // with; a later call that makes another choice is outside what the contract was mined from. A constant also keeps the
-// top-level request fields its support sent: a call that sends a field none of them did is a new request shape.
+// top-level request fields its support sent: a call that sends a field none of them did is a new request shape. The
+// conditions a scope is split on (Guards) and the deeper ones a constant's exceptions call for (StateAndRequest) live here too.
 
 #include "Domains/Debug/WriteContracts/McpWriteMineParts.h"
 
+#include "Algo/AllOf.h"
+#include "Algo/AnyOf.h"
+#include "Algo/Count.h"
+#include "Algo/MaxElement.h"
 
 namespace McpWriteContracts::Mining
 {
+bool SentField(const FStoredSample& Sample, const FString& Field)
+{
+    const TSharedPtr<FJsonValue>* V = Sample.Vars.Find(Field);
+    return V && V->IsValid() && (*V)->Type != EJson::Null;
+}
+
 namespace
 {
 constexpr int32 MaxChoices = 4;
@@ -22,28 +33,50 @@ constexpr int32 MaxGuards = 24;
 constexpr int32 MaxGuardValues = 4;
 constexpr int32 MaxEmptyGuards = 8;
 
-bool IsChoice(const TSharedPtr<FJsonValue>& Value)
+// A flag, a short word, or a whole number sent on its own (a level, a mode). A list's size and an element of a list of
+// numbers (a colour's alpha, a position) are amounts: a call that sends another is the same request shape.
+bool IsChoice(const FString& Field, const TSharedPtr<FJsonValue>& Value)
 {
-    FString Text;
-    return Value.IsValid() && (Value->Type == EJson::Boolean ||
-           (Value->TryGetString(Text) && Text.Len() <= MaxChoiceLen && !Text.StartsWith(TEXT("/")) && !Text.Contains(TEXT(" "))));
-}
-// Every list count the samples read before the call. A list under an inner object that was not there before held
-// nothing (ConditionHolds), so the names are gathered over every sample first: a tree with no root yet counts as empty
-// for the root's slots.
-TSet<FString> ListsBefore(const TArray<const FStoredSample*>& Samples)
-{
-    TSet<FString> Lists;
-    for (const FStoredSample* Sample : Samples)
+    if (!Value.IsValid()) return false;
+    if (Value->Type == EJson::Number)
     {
-        for (const FStoredObject& Object : Sample->Objects)
-        {
-            if (!Object.bHasPre) continue;
-            for (const auto& Pair : Object.Pre) if (Pair.Key.EndsWith(TEXT("#"))) Lists.Add(Object.Key + TEXT("/pre/") + Pair.Key);
-            if (Object.Defaults) for (const auto& Pair : *Object.Defaults) if (Pair.Key.EndsWith(TEXT("#"))) Lists.Add(Object.Key + TEXT("/pre/") + Pair.Key);
-        }
+        return !Field.EndsWith(TEXT("#")) && !Field.EndsWith(TEXT("]")) && FMath::IsNearlyEqual(Value->AsNumber(), FMath::RoundToDouble(Value->AsNumber()));
     }
-    return Lists;
+    FString Text;
+    return Value->Type == EJson::Boolean ||
+           (Value->TryGetString(Text) && Text.Len() <= MaxChoiceLen && !Text.StartsWith(TEXT("/")) && !Text.Contains(TEXT(" ")));
+}
+constexpr int32 MaxCover = 3; // request fields chosen to tell the exceptions apart, before their objects' other fields
+
+// The fields no holding call sent that cover every exception, most covering first (a slot given to some, a parent slot
+// to the rest). Each chosen field brings the rest of its request object that an exception sent and no holding call did,
+// so a slot given another way is not "no slot". Empty when they cannot all be covered.
+TArray<FString> Cover(const TArray<const FStoredSample*>& Held, const TArray<const FStoredSample*>& Broken)
+{
+    TSet<FString> Candidates;
+    for (const FStoredSample* S : Broken) for (const auto& Pair : S->Vars) if (Pair.Key.StartsWith(TEXT("in.")) && SentField(*S, Pair.Key)) Candidates.Add(Pair.Key);
+    TArray<FString> Sorted = Candidates.Array().FilterByPredicate([&Held](const FString& F) { return !Algo::AnyOf(Held, [&F](const FStoredSample* S) { return SentField(*S, F); }); });
+    Sorted.Sort();
+    TArray<const FStoredSample*> Left = Broken;
+    TArray<FString> Out;
+    for (int32 Picks = 0; Left.Num() > 0 && Picks < MaxCover; ++Picks) // fields chosen, not the object fields they bring
+    {
+        const auto Covers = [&Left](const FString& Field) { return Algo::CountIf(Left, [&Field](const FStoredSample* S) { return SentField(*S, Field); }); };
+        const FString* Best = Algo::MaxElementBy(Sorted, Covers);
+        const int32 Most = Best ? Covers(*Best) : 0;
+        if (Most == 0) break;
+        // Every field that covers as many: which of them the rule turns on the runs cannot tell, so none of them is sent.
+        TArray<FString> Chosen = Sorted.FilterByPredicate([&](const FString& Field) { return Covers(Field) == Most; });
+        for (const FString& Pick : Chosen)
+        {
+            int32 Dot = INDEX_NONE;
+            const FString Object = Pick.FindLastChar(TEXT('.'), Dot) && Dot > 2 ? Pick.Left(Dot + 1) : Pick;
+            for (const FString& Field : Sorted) if (Field == Pick || Field.StartsWith(Object)) Out.AddUnique(Field);
+        }
+        Left.RemoveAll([&Chosen](const FStoredSample* S) { return Algo::AnyOf(Chosen, [S](const FString& Field) { return SentField(*S, Field); }); });
+    }
+    if (Left.Num() > 0) Out.Reset();
+    return Out;
 }
 } // namespace
 
@@ -58,7 +91,7 @@ TArray<FString> Categorical(const TArray<const FStoredSample*>& Samples)
         for (const auto& Pair : Sample->Vars)
         {
             if (!Pair.Key.StartsWith(TEXT("in.")) || !Pair.Value.IsValid() || Pair.Value->Type == EJson::Null) continue;
-            if (!IsChoice(Pair.Value)) { Free.Add(Pair.Key); continue; }
+            if (!IsChoice(Pair.Key, Pair.Value)) { Free.Add(Pair.Key); continue; }
             Values.FindOrAdd(Pair.Key).Add(TextOf(Pair.Value));
             Sent.FindOrAdd(Pair.Key)++;
         }
@@ -95,6 +128,24 @@ bool FixedPositions(const TArray<const FStoredSample*>& Applicable, const FStrin
         }
     }
     return true;
+}
+
+// Every list count the samples read before the call. A list under an inner object that was not there before held
+// nothing (ConditionHolds), so the names are gathered over every sample first: a tree with no root yet counts as empty
+// for the root's slots.
+TSet<FString> ListsBefore(const TArray<const FStoredSample*>& Samples)
+{
+    TSet<FString> Lists;
+    for (const FStoredSample* Sample : Samples)
+    {
+        for (const FStoredObject& Object : Sample->Objects)
+        {
+            if (!Object.bHasPre) continue;
+            for (const auto& Pair : Object.Pre) if (Pair.Key.EndsWith(TEXT("#"))) Lists.Add(Object.Key + TEXT("/pre/") + Pair.Key);
+            if (Object.Defaults) for (const auto& Pair : *Object.Defaults) if (Pair.Key.EndsWith(TEXT("#"))) Lists.Add(Object.Key + TEXT("/pre/") + Pair.Key);
+        }
+    }
+    return Lists;
 }
 
 void AssignDomain(const TArray<FString>& Fields, const TArray<const FStoredSample*>& Samples, FContract& Contract)
@@ -191,5 +242,36 @@ void Guards(const TArray<const FStoredSample*>& Samples, TArray<TPair<FString, T
     {
         Out.Emplace(Balanced[Index].Key, MakeShared<FJsonValueNumber>(0));
     }
+}
+
+// Daikon's split one level deeper, its conditions found from the exceptions: the state the call met first (a list every
+// holding call found empty, the one that sets aside the most exceptions: a panel fills only a canvas that held nothing),
+// then the request fields that tell apart the exceptions that met it too (a slot or a parent slot given). The calls
+// that met the state and broke the rule must be a few that agree (MinSamples), or none.
+bool StateAndRequest(FContract& Contract, const TArray<const FStoredSample*>& Held, const TArray<const FStoredSample*>& Broken,
+                     const TArray<const FStoredSample*>& Samples, TArray<const FStoredSample*>& Applicable)
+{
+    const TSharedPtr<FJsonValue> Zero = MakeShared<FJsonValueNumber>(0);
+    const auto Empty = [&Zero](const FString& Var, const FStoredSample* S) { return ConditionHolds(Var, Zero, [S](const FString& N) { return S->Get(N); }); };
+    TArray<FString> Lists = ListsBefore(Samples).Array();
+    Lists.Sort();
+    FString State;
+    int32 SetAside = 0;
+    for (const FString& Var : Lists)
+    {
+        if (!Algo::AllOf(Held, [&](const FStoredSample* S) { return Empty(Var, S); })) continue;
+        const int32 Count = Algo::CountIf(Broken, [&](const FStoredSample* S) { return !Empty(Var, S); });
+        if (Count > SetAside) { State = Var; SetAside = Count; }
+    }
+    if (SetAside < MinSamples) return false;
+    const TArray<const FStoredSample*> Met = Broken.FilterByPredicate([&](const FStoredSample* S) { return Empty(State, S); });
+    if ((Met.Num() > 0 && Met.Num() < MinSamples) || Met.Num() * 4 > Held.Num()) return false;
+    const TArray<FString> Request = Met.Num() > 0 ? Cover(Held, Met) : TArray<FString>();
+    if (Met.Num() > 0 && Request.Num() == 0) return false;
+    Contract.Guard = State;
+    Contract.GuardValue = Zero;
+    Contract.AndGuard = FString::Join(Request, GuardSeparator);
+    Contract.AndGuardValue = Request.Num() > 0 ? TSharedPtr<FJsonValue>(MakeShared<FJsonValueNull>()) : TSharedPtr<FJsonValue>();
+    return HeldEverywhere(Contract, Samples, Applicable);
 }
 } // namespace McpWriteContracts::Mining

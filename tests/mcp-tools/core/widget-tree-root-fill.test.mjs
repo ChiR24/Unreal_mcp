@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // manage_blueprint add_panel_widget on a widget Blueprint's root canvas: a panel added as the canvas's only child with
 // no slot of its own fills the canvas (anchors 0,0 to 1,1, offsets 0), a second panel added beside it keeps the slot
-// it was given, a panel given a slot is placed by it, and a panel added to a root canvas emptied of its draft fills it.
+// it was given, a panel given a slot is placed by it, a panel added to a root canvas emptied of its draft fills it, and
+// so does a styled one (colour, padding, font size).
 // Each widget Blueprint is made fresh, by both create actions.
 // (tests/mcp-tools/core/widget-tree-root-fill.test.mjs)
 
@@ -61,6 +62,20 @@ PANELS.forEach((type, i) => {
         ] } },
       expected: 'success',
     },
+  );
+});
+// A styled widget as the root canvas's only child fills it too: a tinted button with padding, a sized label, a tinted
+// image. What the panel is styled with is no slot of its own.
+[
+  { type: 'Button', name: 'Play', color: [0.95, 0.72, 0.12, 1], padding: 12, children: [{ type: 'TextBlock', name: 'PlayText', text: 'PLAY', fontSize: 28 }] },
+  { type: 'TextBlock', name: 'Banner', text: 'ROUND 1', fontSize: 64 },
+  { type: 'Image', name: 'Backdrop', color: [0.1, 0.12, 0.3, 0.85] },
+].forEach((tree, i) => {
+  const widget = `${DIR}/WBP_Styled${i}`;
+  testCases.push(
+    { scenario: `Setup: styled widget ${i}`, toolName: 'system_control', arguments: { action: 'create_widget', name: `WBP_Styled${i}`, savePath: DIR }, expected: 'success' },
+    { scenario: `STYLED: a ${tree.type} with style and no slot fills the root canvas`, toolName: 'manage_blueprint',
+      arguments: { action: 'add_panel_widget', widgetKind: 'widget_tree', widgetPath: widget, tree }, expected: 'success' },
   );
 });
 testCases.push({ scenario: 'Cleanup', toolName: 'manage_asset', arguments: { action: 'bulk_delete', folderPath: DIR }, expected: 'success' });

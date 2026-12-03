@@ -77,7 +77,8 @@ void MineCapability(const Mining::FScopes& Scopes, const FMineOptions& Options, 
             for (FContract& C : Split)
             {
                 const FString Id = Identity(C);
-                if (!Known.Contains(Id) && C.Var != Condition.Key && C.Other != Condition.Key)
+                // A claim the slice already holds to two conditions (Explain) would lose one to a third: not kept.
+                if (!Known.Contains(Id) && C.Var != Condition.Key && C.Other != Condition.Key && C.AndGuard.IsEmpty())
                 {
                     Known.Add(Id); // the first condition that supports it is the widest: fields first, then values
                     // A claim the slice itself guarded (a constant with exceptions, Explain) holds where both do.

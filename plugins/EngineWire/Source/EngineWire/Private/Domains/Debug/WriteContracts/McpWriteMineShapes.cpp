@@ -102,6 +102,9 @@ void Shapes(const FString& Scope, const TArray<const FStoredSample*>& Samples, c
         Contract.Alternatives.Sort();
         TArray<const FStoredSample*> Applicable;
         if (!HeldEverywhere(Contract, Samples, Applicable)) continue;
+        // An element read by its position is one element over calls only when its list held one number (FixedPositions).
+        const FString Key = ObjectKeyOf(Var);
+        if (!Key.IsEmpty() && !FixedPositions(Applicable, Key, Var.Mid(Key.Len() + 1))) continue;
         TSet<FString> Distinct;
         for (const FStoredSample* Sample : Applicable) Distinct.Add((*Sample->Get(Var))->AsString());
         if (Distinct.Num() < 2) continue; // one path over and over: what const says

@@ -185,17 +185,8 @@ void Carries(const FString& Scope, const TArray<const FStoredSample*>& Samples, 
 // A constant that a few calls break may still hold of the calls that sent some field: a button's hover tint is the
 // colour code's only when a colour is sent. When exactly the breaking calls leave out a field every holding call sent
 // (the first such field by name), the constant is kept guarded by it: Daikon's conditional invariant, its condition
-// found from the exceptions instead of from a fixed list of splits.
-namespace
-{
-
-bool SentField(const FStoredSample& Sample, const FString& Field)
-{
-    const TSharedPtr<FJsonValue>* V = Sample.Vars.Find(Field);
-    return V && V->IsValid() && (*V)->Type != EJson::Null;
-}
-
-} // namespace
+// found from the exceptions instead of from a fixed list of splits. When the exceptions are too many for that, or no
+// field tells them apart, the state the call met may (StateAndRequest).
 
 bool Explain(FContract& Contract, const TArray<const FStoredSample*>& Samples, TArray<const FStoredSample*>& Applicable)
 {
@@ -206,7 +197,8 @@ bool Explain(FContract& Contract, const TArray<const FStoredSample*>& Samples, T
         (Verdict == EHolds::Yes ? Held : Verdict == EHolds::No ? Broken : Applicable).Add(Sample);
     }
     Applicable.Reset();
-    if (Broken.Num() == 0 || Broken.Num() * 4 > Held.Num()) return false; // a rule with few exceptions, not a split
+    if (Broken.Num() == 0 || Held.Num() == 0) return false;
+    if (Broken.Num() * 4 > Held.Num()) return StateAndRequest(Contract, Held, Broken, Samples, Applicable); // a split, not a few exceptions
     TArray<FString> Fields;
     for (const auto& Pair : Held[0]->Vars)
     {
@@ -228,7 +220,7 @@ bool Explain(FContract& Contract, const TArray<const FStoredSample*>& Samples, T
             Unsent.Add(Pair.Key);
         }
     }
-    if (Fields.Num() == 0 && Unsent.Num() == 0) return false;
+    if (Fields.Num() == 0 && Unsent.Num() == 0) return StateAndRequest(Contract, Held, Broken, Samples, Applicable);
     Fields.Sort();
     Unsent.Sort();
     // The exceptions agree on several fields (a slot and a colour, both given only to the badge): which one the rule

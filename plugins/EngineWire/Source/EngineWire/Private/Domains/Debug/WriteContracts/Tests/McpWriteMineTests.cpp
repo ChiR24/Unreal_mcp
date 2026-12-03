@@ -130,6 +130,15 @@ bool FMcpWriteMineTest::RunTest(const FString& Parameters)
         TestNull(TEXT("a count no call moved is a frame condition"), FindContract(Mined, TEXT("const"), TEXT("@in.name/Rows#")));
         const TArray<FString> Fields = Mining::Categorical(Pointers(Samples));
         TestTrue(TEXT("a mode sent over and over is a choice; a fresh name each call is not"), Fields.Contains(TEXT("in.mode")) && !Fields.Contains(TEXT("in.name")));
+        for (int32 I = 0; I < Samples.Num(); ++I)
+        {
+            Samples[I].Vars.Add(TEXT("in.color[3]"), N(I % 2 ? 1 : 0.85));
+            Samples[I].Vars.Add(TEXT("in.children#"), N(1 + I % 2));
+            Samples[I].Vars.Add(TEXT("in.level"), N(I % 2));
+        }
+        const TArray<FString> Amounts = Mining::Categorical(Pointers(Samples));
+        TestTrue(TEXT("a colour's alpha and a list's size are amounts, a whole number sent on its own a choice"),
+                 !Amounts.Contains(TEXT("in.color[3]")) && !Amounts.Contains(TEXT("in.children#")) && Amounts.Contains(TEXT("in.level")));
     }
     {
         // Where a call puts what it makes: a state graph under its machine node, whatever the names and indices.

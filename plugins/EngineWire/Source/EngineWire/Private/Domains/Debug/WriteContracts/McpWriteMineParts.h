@@ -57,8 +57,16 @@ void Guards(const TArray<const FStoredSample*>& Samples, TArray<TPair<FString, T
 void AssignDomain(const TArray<FString>& Fields, const TArray<const FStoredSample*>& Samples, FContract& Contract);
 /** Whether every list Sub reads by position held one number of elements over the samples. */
 bool FixedPositions(const TArray<const FStoredSample*>& Applicable, const FString& Key, const FString& Sub);
-/** Guards a constant some samples break by the field exactly those left out (McpWriteMineRelations.cpp); Applicable
- *  gets where it then holds. */
+/** Whether Sample sent Field (present and not null). */
+bool SentField(const FStoredSample& Sample, const FString& Field);
+/** A constant's guard from what the holding calls met and the exceptions sent (McpWriteMineDomain.cpp): a list every
+ *  holding call found empty, and the request fields that tell apart the exceptions that met it too. */
+bool StateAndRequest(FContract& Contract, const TArray<const FStoredSample*>& Held, const TArray<const FStoredSample*>& Broken,
+                     const TArray<const FStoredSample*>& Samples, TArray<const FStoredSample*>& Applicable);
+/** Every list count the samples read before the call, under objects that were there or not (McpWriteMineDomain.cpp). */
+TSet<FString> ListsBefore(const TArray<const FStoredSample*>& Samples);
+/** Guards a constant some samples break by the field exactly those left out, or by a list every holding call found
+ *  empty and the request fields that tell the rest apart (McpWriteMineRelations.cpp); Applicable gets where it holds. */
 bool Explain(FContract& Contract, const TArray<const FStoredSample*>& Samples, TArray<const FStoredSample*>& Applicable);
 
 /** Whether a class's value at Sub lies under a transient property, by the live class layout (McpWriteTransient.cpp). */
