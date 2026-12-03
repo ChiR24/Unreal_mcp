@@ -305,4 +305,38 @@ bool StateAndRequest(FContract& Contract, const TArray<const FStoredSample*>& He
     Contract.AndGuardValue = Request.Num() > 0 ? TSharedPtr<FJsonValue>(MakeShared<FJsonValueNull>()) : TSharedPtr<FJsonValue>();
     return HeldEverywhere(Contract, Samples, Applicable);
 }
+// Daikon's claims hold over the request values they were seen on: where the few exceptions all sent a choice at a value
+// no holding call sent it at (a light's mobility asked for as static or stationary, where the rest asked for none or for
+// movable), the claim stands and they lie outside its domain (AssignDomain keeps the holding calls' values). They must
+// be a few that agree (MinSamples), as the other branches take.
+bool OutsideDomain(const FContract& Contract, const TArray<const FStoredSample*>& Held, const TArray<const FStoredSample*>& Broken,
+                   const TArray<const FStoredSample*>& Samples, TArray<const FStoredSample*>& Applicable)
+{
+    if (Broken.Num() < MinSamples) return false;
+    const auto ValueOf = [](const FStoredSample* S, const FString& Field) -> TSharedPtr<FJsonValue>
+    {
+        const TSharedPtr<FJsonValue>* V = S->Vars.Find(Field);
+        return V && V->IsValid() && (*V)->Type != EJson::Null ? *V : TSharedPtr<FJsonValue>();
+    };
+    // A choice the calls make again and again (Categorical): a fresh name each call sets every exception apart.
+    const TArray<FString> Choices = Categorical(Samples);
+    for (const FString& Field : Choices)
+    {
+        if (Field == Contract.Other || GuardNames(Contract.Guard).Contains(Field)) continue;
+        if (!Algo::AllOf(Broken, [&](const FStoredSample* S) { return IsChoice(Field, ValueOf(S, Field)); })) continue;
+        const bool bApart = Algo::NoneOf(Held, [&](const FStoredSample* H)
+        {
+            const TSharedPtr<FJsonValue> Value = ValueOf(H, Field);
+            return Value.IsValid() && Algo::AnyOf(Broken, [&](const FStoredSample* S) { return SameValue(ValueOf(S, Field), Value); });
+        });
+        if (!bApart) continue;
+        Applicable.Reset();
+        for (const FStoredSample* Sample : Samples)
+        {
+            if (!Broken.Contains(Sample) && HoldsWith(Contract, [Sample](const FString& Name) { return Sample->Get(Name); }) == EHolds::Yes) Applicable.Add(Sample);
+        }
+        return Applicable.Num() >= MinSamples;
+    }
+    return false;
+}
 } // namespace McpWriteContracts::Mining

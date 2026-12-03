@@ -65,6 +65,10 @@ bool StateAndRequest(FContract& Contract, const TArray<const FStoredSample*>& He
                      const TArray<const FStoredSample*>& Samples, TArray<const FStoredSample*>& Applicable);
 /** Every list count the samples read before the call, under objects that were there or not (McpWriteMineDomain.cpp). */
 TSet<FString> ListsBefore(const TArray<const FStoredSample*>& Samples);
+/** A few exceptions that all sent a choice at values no holding call sent it at lie outside the claim's domain:
+ *  Applicable gets the samples it holds on. */
+bool OutsideDomain(const FContract& Contract, const TArray<const FStoredSample*>& Held, const TArray<const FStoredSample*>& Broken,
+                   const TArray<const FStoredSample*>& Samples, TArray<const FStoredSample*>& Applicable);
 /** Guards a constant some samples break by the field exactly those left out, or by a list every holding call found
  *  empty and the request fields that tell the rest apart (McpWriteMineRelations.cpp); Applicable gets where it holds. */
 bool Explain(FContract& Contract, const TArray<const FStoredSample*>& Samples, TArray<const FStoredSample*>& Applicable);

@@ -128,7 +128,7 @@ bool FMcpWritePositionTest::RunTest(const FString& Parameters)
         // A light is made movable where dynamic global illumination is on, as the editor's settings had it when the call
         // ran: a setting is a condition of a claim, never a claim, and a call recorded before settings were read says
         // nothing of them (some of those met Lumen too).
-        TArray<FStoredSample> Rigs = Graphs(true, 24);
+        TArray<FStoredSample> Rigs = Graphs(true, 40);
         for (int32 I = 0; I < Rigs.Num(); ++I)
         {
             const bool bRead = I >= 6, bLumen = bRead ? I % 2 == 0 : I < 2;
@@ -138,7 +138,10 @@ bool FMcpWritePositionTest::RunTest(const FString& Parameters)
                 Rigs[I].Vars.Add(TEXT("@env/r.Editor.Theme"), MakeShared<FJsonValueString>(TEXT("Dark")));
                 if (bLumen) Rigs[I].Vars.Add(TEXT("@env/r.DynamicGlobalIlluminationMethod"), MakeShared<FJsonValueString>(TEXT("1")));
             }
-            Rigs[I].Objects[0].Set.Add(TEXT("Mobility"), MakeShared<FJsonValueString>(bLumen ? TEXT("Movable") : TEXT("Stationary")));
+            // a mobility asked for (static) is what the light gets, Lumen or not: a few such calls lie outside the claim
+            const bool bStatic = I == 6 || I == 10 || I == 14;
+            if (bStatic) Rigs[I].Vars.Add(TEXT("in.lightMobility"), MakeShared<FJsonValueString>(TEXT("static")));
+            Rigs[I].Objects[0].Set.Add(TEXT("Mobility"), MakeShared<FJsonValueString>(bStatic ? TEXT("Static") : bLumen ? TEXT("Movable") : TEXT("Stationary")));
         }
         Mining::FScopes Scopes;
         Scopes.Add(FString(), Rigs);
@@ -147,6 +150,9 @@ bool FMcpWritePositionTest::RunTest(const FString& Parameters)
         MineCapability(Scopes, Options, Mined);
         const FContract* Movable = Mined.FindByPredicate([](const FContract& C) { return C.Kind == TEXT("const") && C.Var == TEXT("@in.blueprintPath/Mobility") && C.Value.IsValid() && C.Value->AsString() == TEXT("Movable"); });
         TestTrue(TEXT("the light is movable where the call met dynamic global illumination"), Movable && Movable->Guard == TEXT("@env/r.DynamicGlobalIlluminationMethod"));
+        const TPair<FString, TArray<TSharedPtr<FJsonValue>>>* Field = Movable ? Movable->Domain.FindByPredicate([](const auto& P) { return P.Key == TEXT("in.lightMobility"); }) : nullptr;
+        TestTrue(TEXT("and where no mobility was asked for: one asked for lies outside its domain"), Field &&
+                 !Field->Value.ContainsByPredicate([](const TSharedPtr<FJsonValue>& V) { return V.IsValid() && V->Type == EJson::String && V->AsString() == TEXT("static"); }));
         TestFalse(TEXT("a setting is no claim"), Mined.ContainsByPredicate([](const FContract& C) { return C.Var.StartsWith(EnvPrefix) || C.Other.StartsWith(EnvPrefix); }));
         TestFalse(TEXT("a setting every call that read settings met the same way splits nothing"), Mined.ContainsByPredicate([](const FContract& C) { return C.Guard == TEXT("@env/r.Editor.Theme"); }));
     }

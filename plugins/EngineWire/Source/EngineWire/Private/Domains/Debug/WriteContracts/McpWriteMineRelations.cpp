@@ -199,6 +199,7 @@ bool Explain(FContract& Contract, const TArray<const FStoredSample*>& Samples, T
     Applicable.Reset();
     if (Broken.Num() == 0 || Held.Num() == 0) return false;
     if (Broken.Num() * 4 > Held.Num()) return StateAndRequest(Contract, Held, Broken, Samples, Applicable); // a split, not a few exceptions
+    if (OutsideDomain(Contract, Held, Broken, Samples, Applicable)) return true;
     TArray<FString> Fields;
     for (const auto& Pair : Held[0]->Vars)
     {
