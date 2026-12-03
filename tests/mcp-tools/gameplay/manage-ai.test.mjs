@@ -23,6 +23,8 @@ const massSpawnerName = `TestMassSpawner_${ts}`;
 const blackboardKeyName = `TargetActor_${ts}`;
 const moveGoalKeyName = `MoveGoal_${ts}`;
 const childStateName = `Patrol_${ts}`;
+// A one-node ONNX model (Relu on a float [1, 3]), sent with the import call so the test needs no file on the editor's machine.
+const NN_TINY_ONNX = 'CAgSD2VuZ2luZXdpcmUtdGVzdDpEChIKAXgSAXkaBHJlbHUiBFJlbHUSBHRpbnlaEwoBeBIOCgwIARIICgIIAQoCCANiEwoBeRIOCgwIARIICgIIAQoCCANCBAoAEA0=';
 
 const testCases = [
   // === SETUP ===
@@ -838,9 +840,7 @@ const testCases = [
     ] },
     { scenario: 'ERROR: run_bot_playtest with a bot that is no Character', toolName: 'manage_ai', arguments: { action: 'run_bot_playtest', from: [PT, PT, 0], bot: '/Script/Engine.Actor' }, expected: 'error|NOT_A_CHARACTER' },
     { scenario: 'Cleanup: stop Play after the playtest', toolName: 'control_editor', arguments: { action: 'stop' }, expected: 'success' },
-    // tests/fixtures/onnx/NN_Tiny.onnx (y = relu(x W + b), x [batch, 3]) is staged into the project's SourceData/onnx by
-    // the run, since import reads only files inside the project folder.
-    { scenario: 'Setup: import a small ONNX model', toolName: 'manage_asset', arguments: { action: 'import', sourcePath: 'SourceData/onnx/NN_Tiny.onnx', destinationPath: `${TEST_FOLDER}/ML`, overwrite: true }, expected: 'success', timeoutMs: 60000 },
+    { scenario: 'Setup: import a small ONNX model', toolName: 'manage_asset', arguments: { action: 'import', sourceData: NN_TINY_ONNX, fileName: 'NN_Tiny.onnx', destinationPath: `${TEST_FOLDER}/ML`, overwrite: true }, expected: 'success', timeoutMs: 60000 },
     { scenario: 'READ: verify_nne_model runs the model on the CPU runtime with the input given', toolName: 'manage_ai', arguments: { action: 'verify_nne_model', modelPath: `${TEST_FOLDER}/ML/NN_Tiny`, runtimes: ['NNERuntimeORTCpu'],
       batch: 1, input: [0.5, -1, 2], runs: 3, tolerance: 0.001 }, expected: 'success', assertions: [
       { path: 'structuredContent.result.runtimes', includesObject: { runtime: 'NNERuntimeORTCpu', ran: true }, label: 'ORT ran it' },

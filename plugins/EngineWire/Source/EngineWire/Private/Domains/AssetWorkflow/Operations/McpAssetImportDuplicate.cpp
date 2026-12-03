@@ -12,6 +12,7 @@
 #include "AutomatedAssetImportData.h"
 #include "Domains/AssetWorkflow/Operations/McpAssetFbxImportOptions.h"
 #include "Domains/AssetWorkflow/Operations/McpAssetImportCollect.h"
+#include "Domains/AssetWorkflow/Operations/McpAssetImportUpload.h"
 #include "Domains/AssetWorkflow/Operations/McpImportLogCapture.h"
 #include "Domains/AssetWorkflow/Operations/McpAssetCopyPrepare.h"
 #include "Domains/Inspect/MeshCheck/McpMeshCheck.h"
@@ -25,23 +26,21 @@ bool UEngineWireSubsystem::HandleImportAsset(
     TSharedPtr<FMcpBridgeWebSocket> Socket) {
   FString DestinationPath;
   Payload->TryGetStringField(TEXT("destinationPath"), DestinationPath);
-  FString SourcePath;
+  FString SourcePath, UploadWhy, UploadCode;
   Payload->TryGetStringField(TEXT("sourcePath"), SourcePath);
-
-  if (DestinationPath.IsEmpty() || SourcePath.IsEmpty()) {
-    SendAutomationError(Socket, RequestId,
-                        TEXT("sourcePath and destinationPath required"),
-                        TEXT("INVALID_ARGUMENT"));
+  // A file sent with the call (sourceData) is written under the project first, and imported from there.
+  if (Payload->HasField(TEXT("sourceData")) && (!SourcePath.IsEmpty() || !McpImportUpload::Write(Payload, SourcePath, UploadWhy, UploadCode))) {
+    SendAutomationError(Socket, RequestId, UploadWhy.IsEmpty() ? TEXT("Give sourcePath or sourceData, not both.") : *UploadWhy,
+                        UploadCode.IsEmpty() ? TEXT("INVALID_ARGUMENT") : *UploadCode);
     return true;
   }
-
-  FString ResolvedSourcePath;
-  FString SourcePathError;
-  if (!McpResolveProjectFilePath(
-          SourcePath, ResolvedSourcePath, SourcePathError)) {
-    SendAutomationResponse(
-        Socket, RequestId, false, SourcePathError, nullptr,
-        TEXT("SECURITY_VIOLATION"));
+  if (DestinationPath.IsEmpty() || SourcePath.IsEmpty()) {
+    SendAutomationError(Socket, RequestId, TEXT("destinationPath and sourcePath (or sourceData with fileName) required"), TEXT("INVALID_ARGUMENT"));
+    return true;
+  }
+  FString ResolvedSourcePath, SourcePathError;
+  if (!McpResolveProjectFilePath(SourcePath, ResolvedSourcePath, SourcePathError)) {
+    SendAutomationResponse(Socket, RequestId, false, SourcePathError, nullptr, TEXT("SECURITY_VIOLATION"));
     return true;
   }
 

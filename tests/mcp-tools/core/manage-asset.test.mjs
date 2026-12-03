@@ -36,6 +36,8 @@ if (!Array.isArray(globalThis.__capturedToolSuites)) {
 }
 
 const asset = (name) => `${TEST_FOLDER}/${name}`;
+// A one-triangle OBJ sent with the import call (sourceData).
+const UPLOAD_OBJ = Buffer.from('v 0 0 0\nv 100 0 0\nv 0 100 0\nf 1 2 3\n').toString('base64');
 
 const BASE_MATERIAL = asset(`M_AssetBase_${ts}`);
 const INSTANCE = asset(`MI_AssetBase_${ts}`);
@@ -116,6 +118,10 @@ const testCases = [
   { scenario: 'ACTION: import refuses an unresolvable skeletonPath', toolName: 'manage_asset', arguments: { action: 'import', sourcePath: relativeImportSource, destinationPath: asset(`SM_ImportedSkel_${ts}`), skeletonPath: '/Game/DoesNotExist/SK_Missing', save: false }, expected: 'error|skeleton' },
   { scenario: 'SECURITY: import rejects absolute host path', toolName: 'manage_asset', arguments: { action: 'import', sourcePath: '/etc/passwd', destinationPath: asset(`T_AbsoluteImport_${ts}`) }, expected: 'error|SECURITY_VIOLATION' },
   { scenario: 'SECURITY: import rejects project traversal', toolName: 'manage_asset', arguments: { action: 'import', sourcePath: '../outside.obj', destinationPath: asset(`T_TraversalImport_${ts}`) }, expected: 'error|SECURITY_VIOLATION' },
+  { scenario: 'ACTION: import a file sent with the call', toolName: 'manage_asset', arguments: { action: 'import', sourceData: UPLOAD_OBJ, fileName: `SM_Uploaded_${ts}.obj`, destinationPath: TEST_FOLDER, save: false }, expected: 'success', assertions: [{ path: 'structuredContent.result.assetPath', includes: `SM_Uploaded_${ts}`, label: 'the asset takes the file name' }] },
+  { scenario: 'ERROR: import refuses sourcePath and sourceData together', toolName: 'manage_asset', arguments: { action: 'import', sourcePath: relativeImportSource, sourceData: UPLOAD_OBJ, fileName: 'Both.obj', destinationPath: TEST_FOLDER }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'SECURITY: import refuses a sent file name with folders', toolName: 'manage_asset', arguments: { action: 'import', sourceData: UPLOAD_OBJ, fileName: '../../Escape.obj', destinationPath: TEST_FOLDER }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: import refuses sourceData that is not base64', toolName: 'manage_asset', arguments: { action: 'import', sourceData: '%%% not base64 %%%', fileName: 'Bad.obj', destinationPath: TEST_FOLDER }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ACTION: duplicate', toolName: 'manage_asset', arguments: { action: 'duplicate', sourcePath: DUPLICATE_SOURCE, destinationPath: DUPLICATE_DEST }, expected: 'success' },
   // A mesh the delete itself loads from disk is still held by its load request (LoaderImport on HiResMeshDescription and
   // RB_BodySetup_0). Deleting it then made the engine's two reference checks disagree, and the engine ran every later
