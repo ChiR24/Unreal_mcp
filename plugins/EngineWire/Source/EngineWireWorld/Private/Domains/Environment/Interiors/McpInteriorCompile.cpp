@@ -3,31 +3,25 @@
 // build_environment compile_interior (McpInterior.h): the room and its pieces read, the floor pieces laid out by CP-SAT
 // with the nav mesh in the loop (McpInteriorSolve.cpp, McpInteriorLoop.cpp), what stands on another annealed onto it with
 // the relations it takes part in (McpArrange), all spawned or moved in one undo step, and the proof: audit_interior on
-// what stands. A piece is a static mesh sized as asked or an actor already in the level; its front is its +X.
+// what stands. A piece is a static mesh sized as asked or an actor already in the level; its front is its +X. The call is
+// read here on the game thread and solved here on a worker (McpInteriorJob.h); McpInteriorCommit.cpp lays it.
 
-#include "Domains/Environment/Interiors/McpInteriorBrief.h"
+#include "Domains/Environment/Interiors/McpInteriorJob.h"
 
-#include "Components/StaticMeshComponent.h"
-#include "Domains/ControlActor/Placement/McpPlacementMount.h"
-#include "Domains/ControlActor/Relations/McpArrange.h"
-#include "Domains/ControlActor/Placement/Room/McpWalkFix.h"
+#include "Async/Async.h"
 #include "Engine/StaticMesh.h"
-#include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
-#include "EngineUtils.h"
 #include "EngineWireSubsystem.h"
+#include "GameFramework/Actor.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
-#include "Foundation/McpScopedEditorTransaction.h"
 #include "HAL/PlatformTime.h"
 
 namespace McpInterior
 {
 namespace
 {
-const FName InteriorTag(TEXT("mcp.interior"));
-
 McpArrange::FBody BodyOf(const FAsked& Asked)
 {
     McpArrange::FBody Body;
@@ -40,23 +34,68 @@ McpArrange::FBody BodyOf(const FAsked& Asked)
     Body.SeedYaw = Body.Yaw;
     return Body;
 }
+
+// Floor pieces where the layout put them; the rest annealed onto what they stand on, within Seconds.
+int32 Settle(FCompileJob& Job, double Seconds)
+{
+    TArray<FAsked>& Asked = Job.Asked;
+    const auto IndexOf = [&Asked](const FString& Name) { return Asked.IndexOfByPredicate([&](const FAsked& One) { return One.Name == Name; }); };
+    TArray<McpArrange::FBody> Bodies;
+    for (FAsked& One : Asked)
+    {
+        if (One.Floor == INDEX_NONE) continue;
+        const FPose& Pose = Job.Layout.Chosen[One.Floor];
+        One.Yaw = FMath::RadiansToDegrees(Pose.Foot.Yaw);
+        One.Location = LocationAt(One, Pose, Job.Spec.Room.FloorZ);
+    }
+    for (FAsked& One : Asked) Bodies.Add(BodyOf(One));
+    // Each stacked piece seeded on the top of what it stands on, once that is seeded (a vase on a book on a desk):
+    // in order of height in its stack (ReadItems refused loops).
+    TArray<bool> Seeded;
+    for (const FAsked& One : Asked) Seeded.Add(One.Floor != INDEX_NONE);
+    for (bool bMore = true; bMore;)
+    {
+        bMore = false;
+        for (int32 Index = 0; Index < Asked.Num(); ++Index)
+        {
+            const int32 Under = Seeded[Index] ? INDEX_NONE : IndexOf(Asked[Index].On);
+            if (Under == INDEX_NONE || !Seeded[Under]) continue;
+            const McpBoxSat::FFootprint Top = McpArrange::Footprint(Bodies[Under]);
+            Bodies[Index].Location = FVector(Top.Center, McpArrange::Heights(Bodies[Under]).Y);
+            Bodies[Index].Seed = Bodies[Index].Location;
+            Bodies[Index].bMover = true;
+            Seeded[Index] = bMore = true;
+        }
+    }
+    const McpArrange::FSolve Settled = McpArrange::Solve(Bodies, Job.Goals, Job.Spec.Seed, 4000 * FMath::Max(1, Asked.Num() - Job.Spec.Items.Num()), Seconds);
+    for (int32 Index = 0; Index < Asked.Num(); ++Index)
+    {
+        Asked[Index].Location = Bodies[Index].Location;
+        Asked[Index].Yaw = FMath::RadiansToDegrees(Bodies[Index].Yaw);
+    }
+    return Settled.Steps;
+}
 } // namespace
 
-bool HandleCompileInterior(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
+bool StartCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket, int32 Redone)
 {
+    const TSharedRef<FCompileJob, ESPMode::ThreadSafe> Job = MakeShared<FCompileJob, ESPMode::ThreadSafe>();
+    Job->Start = FPlatformTime::Seconds();
+    Job->Redone = Redone;
+    Job->Payload = Payload;
+    FLayoutSpec& Spec = Job->Spec;
+    TArray<FAsked>& Asked = Job->Asked;
+    TArray<AActor*>& Obstacles = Job->Obstacles;
+    TArray<FBriefRule>& Brief = Job->Brief;
     const auto Fail = [&](const FString& Why, const FString& Code) {
         Bridge.SendAutomationError(Socket, RequestId, Why, Code);
         return true;
     };
     UWorld* World = McpHandlerUtils::GetEditorWorld();
     if (!World) return Fail(TEXT("No level is open to furnish."), TEXT("NO_WORLD"));
-    FLayoutSpec Spec;
-    TArray<FAsked> Asked;
     FString Why;
-    TArray<FBriefRule> Brief;
     if (!ReadRoom(World, Payload, Spec.Room, Why) || !ReadItems(World, Payload, Asked, Spec.Items, Spec.Hint, Why) || !ReadBrief(Payload, Brief, Why)) return Fail(Why, TEXT("INVALID_ARGUMENT"));
     Brief = PinBrief(World, Spec.Room, Payload, Brief); // the user's, apart from the rules checked
-    TArray<AActor*> Obstacles;
     for (const FString& Name : McpGetStringListField(Payload, TEXT("obstacles"), TEXT("")))
     {
         AActor* Actor = FindActorByNameInWorldForMcp(World, Name, true);
@@ -67,8 +106,9 @@ bool HandleCompileInterior(UEngineWireSubsystem& Bridge, const FString& RequestI
     const auto IndexOf = [&Asked](const FString& Name) { return Asked.IndexOfByPredicate([&](const FAsked& One) { return One.Name == Name; }); };
     // Relations among the items: near and facing between floor pieces are the layout's; any touching a piece that stands
     // on another are annealed with it.
-    TArray<FString> Texts = McpGetStringListField(Payload, TEXT("relations"), TEXT(""));
-    TArray<McpArrange::FGoal> Goals;
+    TArray<FString>& Texts = Job->Texts;
+    Texts = McpGetStringListField(Payload, TEXT("relations"), TEXT(""));
+    TArray<McpArrange::FGoal>& Goals = Job->Goals;
     for (const FString& Text : Texts)
     {
         TArray<FString> Words;
@@ -94,179 +134,76 @@ bool HandleCompileInterior(UEngineWireSubsystem& Bridge, const FString& RequestI
     }
     Spec.Seed = static_cast<int32>(GetJsonNumberField(Payload, TEXT("seed"), 1.0));
     Spec.BudgetSeconds = FMath::Clamp(GetJsonNumberField(Payload, TEXT("budgetSeconds"), 20.0), 0.5, 30.0);
-    const int32 Rounds = FMath::Clamp(static_cast<int32>(GetJsonNumberField(Payload, TEXT("navRounds"), 6.0)), 0, 12);
-    FNavCheck Nav;
-    FLayout Layout = SolveInEngine(Spec, Asked, Obstacles, Rounds, Nav);
-    // navCells "fit": a room that holds only on finer nav cells is laid on them, the level's nav mesh set to them.
-    const double AskedWalkway = FMath::Clamp(GetJsonNumberField(Payload, TEXT("walkwayCm"), 60.0), 20.0, 300.0), LevelCell = Spec.Room.Agent.CellSize;
-    double Walkway = 0.0, Cell = 0.0;
-    FString FitWhy;
-    const bool bFit = GetJsonStringField(Payload, TEXT("navCells"), TEXT("keep")) == TEXT("fit") && !GetJsonBoolField(Payload, TEXT("dryRun"), false);
-    if (Layout.Outcome == EOutcome::Impossible) Cell = CellThatHolds(Spec, AskedWalkway, Walkway);
-    const bool bFitted = bFit && Cell > 0.0 && FitCells(Spec, Cell, AskedWalkway, FitWhy);
-    if (bFitted) Layout = SolveInEngine(Spec, Asked, Obstacles, Rounds, Nav);
-    TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
-    Result->SetNumberField(TEXT("solveMs"), FMath::RoundToDouble(Layout.Seconds * 1000.0));
-    if (Spec.Room.Walls.Num() > 0) Result->SetArrayField(TEXT("roomInsideWalls"), McpHandlerUtils::ToJsonStringArray(Spec.Room.Walls));
-    if (Spec.Room.bDoorsFromWalls)
+    Job->Rounds = FMath::Clamp(static_cast<int32>(GetJsonNumberField(Payload, TEXT("navRounds"), 6.0)), 0, 12);
+    Job->Count = FMath::Clamp(static_cast<int32>(GetJsonNumberField(Payload, TEXT("corrections"), 3.0)), 0, 5);
+    Job->CorrectionSeconds = FMath::Clamp(GetJsonNumberField(Payload, TEXT("correctionSeconds"), FMath::Min(60.0, 3.0 * Spec.BudgetSeconds)), 1.0, 120.0);
+    Job->AskedWalkway = FMath::Clamp(GetJsonNumberField(Payload, TEXT("walkwayCm"), 60.0), 20.0, 300.0);
+    Job->LevelCell = Spec.Room.Agent.CellSize;
+    Job->bDry = GetJsonBoolField(Payload, TEXT("dryRun"), false);
+    Job->bFit = GetJsonStringField(Payload, TEXT("navCells"), TEXT("keep")) == TEXT("fit") && !Job->bDry;
+    Job->Checked = RulesOf(Payload);
+    Job->World = World;
+    // The deadline, as every stage may take it: the solve, the finer nav cells (two solves), the solve on fitted cells,
+    // the corrections, the anneal of what stands on another, the brief's proofs, and the nav mesh builds past the solves.
+    const double B = Spec.BudgetSeconds;
+    Job->Deadline = Job->Start + 3.0 * B + (Job->bFit ? B : 0.0) + (Job->Count > 0 ? Job->CorrectionSeconds : 0.0) + (Asked.Num() > Spec.Items.Num() ? 3.0 : 0.0) +
+                    (Brief.Num() > 0 ? 20.0 : 0.0) + (Job->Rounds > 0 ? NavAllowanceSeconds : 0.0);
+    // What the worker's hops reach is held from collection until the call is laid.
+    Job->Keep = MakeUnique<TArray<TStrongObjectPtr<UObject>>>();
+    for (const FAsked& One : Asked)
     {
-        TArray<TSharedPtr<FJsonValue>> Doors;
-        for (const FDoor& Door : Spec.Room.Doors)
-        {
-            const TSharedPtr<FJsonObject> One = MakeShared<FJsonObject>();
-            One->SetArrayField(TEXT("at"), {MakeShared<FJsonValueNumber>(Door.Center.X), MakeShared<FJsonValueNumber>(Door.Center.Y)});
-            One->SetNumberField(TEXT("widthCm"), Door.Width);
-            Doors.Add(MakeShared<FJsonValueObject>(One));
-        }
-        Result->SetArrayField(TEXT("roomDoorsFromWalls"), Doors);
+        if (One.Mesh) Job->Keep->Emplace(One.Mesh);
+        if (One.Actor) Job->Keep->Emplace(One.Actor);
     }
-    if (Layout.Outcome == EOutcome::Error) return Fail(TEXT("The layout solver failed: ") + Layout.Why, TEXT("SOLVER_FAILED"));
-    // Each brief rule entailed by the rules this call checks (on the model of the room laid, when there is one), or named.
-    TArray<FBriefCheck> Checks = Entail(Brief, RulesOf(Payload), Layout.Outcome == EOutcome::Layout ? &Spec : nullptr, &Asked);
-    if (Layout.Outcome != EOutcome::Layout)
-    {
-        const bool bImpossible = Layout.Outcome == EOutcome::Impossible;
-        Result->SetStringField(TEXT("outcome"), bImpossible ? TEXT("impossible") : TEXT("timeout"));
-        Result->SetStringField(TEXT("verdict"), TEXT("not_run"));
-        Result->SetStringField(TEXT("why"), Layout.Why);
-        FString Then = FitWhy.IsEmpty() ? FString() : TEXT(" The level's nav cells could not be set: ") + FitWhy + TEXT(".");
-        if (bImpossible)
-        {
-            TArray<FString> Said;
-            for (const FString& Rule : Layout.Conflict) Said.Add(Describe(Spec, Rule));
-            Result->SetArrayField(TEXT("conflict"), McpHandlerUtils::ToJsonStringArray(Said));
-            Result->SetBoolField(TEXT("minimal"), Layout.bMinimal);
-            // The nearest rooms that hold: the cheapest minimal loosenings, each laid and walked on the nav mesh.
-            const int32 Count = FMath::Clamp(static_cast<int32>(GetJsonNumberField(Payload, TEXT("corrections"), 3.0)), 0, 5);
-            const double Seconds = FMath::Clamp(GetJsonNumberField(Payload, TEXT("correctionSeconds"), FMath::Min(60.0, 3.0 * Spec.BudgetSeconds)), 1.0, 120.0);
-            TArray<FString> Tried;
-            const TArray<FCorrection> Found = Count > 0 ? Correct(Spec, Asked, Obstacles, Rounds, Count, Seconds, &Tried) : TArray<FCorrection>();
-            if (Count > 0) CorrectionsReply(*Result, Found, Tried, Asked, Payload);
-            if (Found.Num() > 0) Then += FString::Printf(TEXT(" %d correction(s) hold, each laid and walked on the nav mesh; the cheapest: %s. Run its corrections[0].call to lay it."), Found.Num(), *FString::Join(Found[0].Said, TEXT("; ")));
-        }
-        // Impossible only for the walkway the level's nav cells make: the cell it holds on, and the call that sets it.
-        if (Cell > 0.0 && !bFitted)
-        {
-            const TSharedPtr<FJsonObject> Cells = MakeShared<FJsonObject>(), Call = MakeShared<FJsonObject>();
-            Cells->SetNumberField(TEXT("levelCellCm"), Spec.Room.Agent.CellSize);
-            Cells->SetNumberField(TEXT("levelWalkwayCm"), FMath::RoundToDouble(Spec.Room.WalkwayCm));
-            Cells->SetNumberField(TEXT("cellCm"), Cell);
-            Cells->SetNumberField(TEXT("walkwayCm"), FMath::RoundToDouble(Walkway));
-            Call->SetStringField(TEXT("tool"), TEXT("manage_ai"));
-            Call->SetStringField(TEXT("action"), TEXT("configure_nav_mesh_settings"));
-            Call->SetNumberField(TEXT("cellSize"), Cell);
-            Cells->SetObjectField(TEXT("fixCall"), Call);
-            Result->SetObjectField(TEXT("navCells"), Cells);
-            Then += FString::Printf(TEXT(" The level's nav mesh is built on %.0f cm cells, on which its agent needs a %.0f cm walkway; on %g cm cells it needs %.0f cm and these rules hold: run navCells.fixCall, then this call again (or call with navCells fit)."),
-                                   Spec.Room.Agent.CellSize, Spec.Room.WalkwayCm, Cell, Walkway);
-        }
-        Then += BriefReply(*Result, Checks);
-        Bridge.SendAutomationResponse(Socket, RequestId, true, bImpossible ? TEXT("No such room exists: ") + Layout.Why + TEXT(".") + Then
-            : TEXT("No layout found in the budget, and none proved impossible: give a larger budgetSeconds or fewer rules."), Result);
-        return true;
-    }
-    Result->SetBoolField(TEXT("optimal"), Layout.bOptimal);
-    Result->SetNumberField(TEXT("softCostCm"), FMath::RoundToDouble(Layout.Objective));
-    Result->SetNumberField(TEXT("walkCuts"), Layout.WalkCuts);
-    Result->SetObjectField(TEXT("navmesh"), NavReply(Nav, Spec, bFitted ? LevelCell : 0.0));
-    // Floor pieces where the layout put them; the rest annealed onto what they stand on.
-    TArray<McpArrange::FBody> Bodies;
-    for (FAsked& One : Asked)
-    {
-        if (One.Floor == INDEX_NONE) continue;
-        const FPose& Pose = Layout.Chosen[One.Floor];
-        One.Yaw = FMath::RadiansToDegrees(Pose.Foot.Yaw);
-        One.Location = LocationAt(One, Pose, Spec.Room.FloorZ);
-    }
-    for (FAsked& One : Asked) Bodies.Add(BodyOf(One));
-    // A piece is set on its base only once the base stands, so a stack is built from the floor up whatever the order asked.
-    TArray<bool> Stands;
-    for (const FAsked& One : Asked) Stands.Add(One.Floor != INDEX_NONE);
-    for (bool bMoved = true; bMoved;)
-    {
-        bMoved = false;
-        for (int32 Index = 0; Index < Asked.Num(); ++Index)
-        {
-            const int32 Base = Stands[Index] ? INDEX_NONE : IndexOf(Asked[Index].On);
-            if (Base == INDEX_NONE || !Stands[Base]) continue;
-            const McpBoxSat::FFootprint Under = McpArrange::Footprint(Bodies[Base]);
-            Bodies[Index].Location = FVector(Under.Center, McpArrange::Heights(Bodies[Base]).Y);
-            Bodies[Index].Seed = Bodies[Index].Location;
-            Bodies[Index].bMover = true;
-            Stands[Index] = bMoved = true;
-        }
-    }
-    const McpArrange::FSolve Settled = McpArrange::Solve(Bodies, Goals, Spec.Seed, 4000 * FMath::Max(1, Asked.Num() - Spec.Items.Num()), 3.0);
-    for (int32 Index = 0; Index < Asked.Num(); ++Index)
-    {
-        Asked[Index].Location = Bodies[Index].Location;
-        Asked[Index].Yaw = FMath::RadiansToDegrees(Bodies[Index].Yaw);
-    }
-
-    const bool bDry = GetJsonBoolField(Payload, TEXT("dryRun"), false);
-    const FString Folder = GetJsonStringField(Payload, TEXT("folder"), TEXT("Interior"));
-    TArray<AActor*> Placed;
-    TSet<AActor*> Front;
-    TArray<TSharedPtr<FJsonValue>> Rows;
-    {
-        TOptional<FMcpScopedEditorTransaction> Transaction;
-        if (!bDry) Transaction.Emplace(FText::FromString(TEXT("Compile Interior")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
-        for (const FAsked& One : Asked)
-        {
-            AActor* Actor = One.Actor;
-            if (!bDry && !Actor)
-            {
-                // A piece laid before under this name is laid again rather than doubled.
-                for (TActorIterator<AStaticMeshActor> It(World); It && !Actor; ++It)
-                {
-                    if (It->Tags.Contains(InteriorTag) && It->GetActorLabel() == One.Name) Actor = *It;
-                }
-                FActorSpawnParameters Params;
-                Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-                AStaticMeshActor* Mesh = Actor ? Cast<AStaticMeshActor>(Actor) : World->SpawnActor<AStaticMeshActor>(AStaticMeshActor::StaticClass(), FTransform(One.Location), Params);
-                if (!Mesh) continue;
-                Mesh->Modify();
-                Mesh->GetStaticMeshComponent()->SetStaticMesh(One.Mesh);
-                Mesh->SetActorScale3D(One.Scale);
-                Mesh->SetActorLabel(One.Name);
-                Mesh->SetFolderPath(FName(*Folder));
-                Mesh->Tags.AddUnique(InteriorTag);
-                Actor = Mesh;
-            }
-            if (!bDry)
-            {
-                Actor->Modify();
-                Actor->SetActorLocationAndRotation(One.Location, FRotator(0.0, One.Yaw, 0.0), false, nullptr, ETeleportType::TeleportPhysics);
-                Actor->Tags.AddUnique(InteriorTag);
-                Actor->MarkPackageDirty();
-                Placed.Add(Actor);
-                if (One.Floor != INDEX_NONE && Spec.Items[One.Floor].bFront) Front.Add(Actor);
-                // How it is used, declared on it so a later move's walk check judges it as laid (McpWalkFix.h).
-                McpPlacement::DeclareAccess(*Actor, One.Floor == INDEX_NONE ? McpPlacement::EAccess::Shape
-                                                    : Spec.Items[One.Floor].bFront ? McpPlacement::EAccess::Front : McpPlacement::EAccess::Side);
-            }
-            const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
-            Row->SetStringField(TEXT("name"), One.Name);
-            Row->SetArrayField(TEXT("location"), McpHandlerUtils::RoundedVectorToJsonArray(One.Location));
-            Row->SetNumberField(TEXT("yaw"), FMath::RoundToDouble(One.Yaw));
-            if (!One.On.IsEmpty()) Row->SetStringField(TEXT("on"), One.On);
-            Rows.Add(MakeShared<FJsonValueObject>(Row));
-        }
-        if (Transaction.IsSet() && Placed.Num() > 0) Transaction->DescribeInto(Result);
-    }
-    Result->SetStringField(TEXT("outcome"), TEXT("layout"));
-    Result->SetArrayField(TEXT("placed"), Rows);
-    Result->SetNumberField(TEXT("settleSteps"), Settled.Steps);
-    TArray<FString> Names;
-    for (const AActor* Actor : Placed) Names.Add(Actor->GetActorLabel());
-    if (!bDry) Result->SetArrayField(TEXT("affectedActors"), McpHandlerUtils::ToJsonStringArray(Names));
-    // The proof: audit_interior on what stands (a dry run has nothing standing to judge).
-    const TSharedPtr<FJsonObject> Proof = bDry ? nullptr : Audit(World, Spec.Room, Placed, Obstacles, Texts, Front, &Checks);
-    if (Proof) Result->SetObjectField(TEXT("proof"), Proof);
-    const FString Verdict = Proof ? Proof->GetStringField(TEXT("verdict")) : FString(TEXT("not_run"));
-    Result->SetStringField(TEXT("verdict"), Verdict);
-    Bridge.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("%s %d piece(s) in the room; proof %s.%s"), bDry ? TEXT("Planned") : TEXT("Laid"),
-                                  Rows.Num(), *Verdict, *BriefReply(*Result, Checks)), Result);
+    for (AActor* Actor : Obstacles) Job->Keep->Emplace(Actor);
+    Job->Snapshot = SnapshotOf(*Job);
+    Job->PrepareMs = (FPlatformTime::Seconds() - Job->Start) * 1000.0;
+    const TWeakObjectPtr<UEngineWireSubsystem> WeakBridge(&Bridge);
+    Async(EAsyncExecution::Thread, [Job, WeakBridge, RequestId, Socket]() {
+        SolveJob(*Job);
+        AsyncTask(ENamedThreads::GameThread, [Job, WeakBridge, RequestId, Socket]() {
+            if (UEngineWireSubsystem* Owner = WeakBridge.Get()) CommitJob(*Owner, RequestId, Socket, *Job);
+            Job->Keep.Reset();
+        });
+    });
     return true;
+}
+
+void SolveJob(FCompileJob& Job)
+{
+    Job.Meter.HardEnd = Job.Deadline;
+    const McpAnytime::FMeterScope Metered(Job.Meter);
+    const auto Left = [&Job](double Cap) { return FMath::Max(0.0, FMath::Min(Cap, Job.Deadline - FPlatformTime::Seconds())); };
+    FLayoutSpec& Spec = Job.Spec;
+    const double B = Spec.BudgetSeconds;
+    Job.Layout = SolveInEngine(Spec, Job.Asked, Job.Obstacles, Job.Rounds, Job.Nav);
+    // navCells "fit": a room that holds only on finer nav cells is laid on them, the level's nav mesh set to them.
+    if (Job.Layout.Outcome == EOutcome::Impossible) Job.Cell = CellThatHolds(Spec, Job.AskedWalkway, FPlatformTime::Seconds() + Left(2.0 * B), Job.Walkway);
+    if (Job.bFit && Job.Cell > 0.0)
+    {
+        McpAnytime::OnGameThread([&Job]() { Job.bFitted = FitCells(Job.Spec, Job.Cell, Job.AskedWalkway, Job.FitWhy); });
+        if (Job.bFitted)
+        {
+            Spec.BudgetSeconds = FMath::Max(0.5, Left(B));
+            Job.Layout = SolveInEngine(Spec, Job.Asked, Job.Obstacles, Job.Rounds, Job.Nav);
+        }
+    }
+    if (Job.Layout.Outcome != EOutcome::Error)
+    {
+        // Each brief rule entailed by the rules this call checks (on the model of the room laid, when there is one), or named.
+        Job.Checks = Entail(Job.Brief, Job.Checked, Job.Layout.Outcome == EOutcome::Layout ? &Spec : nullptr, &Job.Asked, Left(20.0));
+    }
+    // The nearest rooms that hold: the cheapest minimal loosenings, each laid and walked on the nav mesh.
+    if (Job.Layout.Outcome == EOutcome::Impossible && Job.Count > 0)
+    {
+        Job.Found = Correct(Spec, Job.Asked, Job.Obstacles, Job.Rounds, Job.Count, Left(Job.CorrectionSeconds), &Job.Tried);
+    }
+    if (Job.Layout.Outcome == EOutcome::Layout) Job.SettleSteps = Settle(Job, FMath::Max(0.05, Left(3.0)));
+    Job.SolvedAt = FPlatformTime::Seconds();
+}
+
+bool HandleCompileInterior(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
+{
+    return StartCompile(Bridge, RequestId, Payload, Socket, 0);
 }
 } // namespace McpInterior

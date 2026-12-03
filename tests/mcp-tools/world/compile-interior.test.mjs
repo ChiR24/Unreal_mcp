@@ -52,6 +52,11 @@ const testCases = [
     { path: 'structuredContent.result.proof.walkableShare', gte: 0.5, label: 'most of the floor walked' },
     { path: 'structuredContent.result.placed.4.location.2', approximately: 95, tolerance: 2, label: 'the lamp on the desk top (its pivot mid-height, 75 + 20)' },
     { path: 'structuredContent.result.undo.undoable', equals: true, label: 'one undo step' },
+    { path: 'structuredContent.result.timing.deadlineSeconds', equals: 128, label: 'one deadline: three 20 s budgets, 60 s of corrections, 3 s for the lamp, 5 s of nav builds' },
+    { path: 'structuredContent.result.timing.seconds', lte: 128, label: 'held' },
+    { path: 'structuredContent.result.timing.redone', equals: 0, label: 'the room stood still while it was solved' },
+    { path: 'structuredContent.result.timing.gameThread.hops', gte: 2, label: 'the nav mesh built back on the game thread in hops' },
+    { path: 'structuredContent.result.timing.gameThread.maxHopMs', lte: 50, label: 'none holding the editor over 50 ms' },
   ] },
   { scenario: 'AUDIT: the room as it stands passes', toolName: 'build_environment', arguments: { action: 'audit_interior', room, doors, relations: [`${N('Lamp')} on ${N('Desk')}`, ...relations] }, expected: 'success', assertions: [
     { path: 'structuredContent.result.verdict', equals: 'pass', label: 'pass' },

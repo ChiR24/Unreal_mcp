@@ -17,6 +17,7 @@
 // room asked so, and kept only when every piece is reached.
 #include "Domains/Environment/Interiors/McpInteriorModelPrivate.h"
 
+#include "Foundation/Solvers/McpAnytime.h"
 #include "HAL/PlatformTime.h"
 
 namespace McpInterior
@@ -194,7 +195,7 @@ TArray<FCorrection> Correct(const FLayoutSpec& Spec, const TArray<FAsked>& Asked
         if (OutTried && Changes.Num() > 0) OutTried->Add(FString::Join(Said, TEXT("; ")) + TEXT(": ") + Came);
     };
     TArray<FCorrection> Out;
-    const double Ends = FPlatformTime::Seconds() + Seconds;
+    const double Ends = FPlatformTime::Seconds() + Seconds, WaitedAt = McpAnytime::WaitedSeconds(); // solving time (McpAnytime.h)
     const TArray<FChoice> Rules = Choices(Spec);
     TArray<TMap<FString, EChange>> Cores, Blocked;
     TArray<FWalkCut> Learned; // the walk's cuts hold in every layout of the room, so they serve every solve
@@ -207,7 +208,7 @@ TArray<FCorrection> Correct(const FLayoutSpec& Spec, const TArray<FAsked>& Asked
         TArray<int32> Kept;
         FLayoutSpec One = Corrected(Spec, Changes, nullptr, &Kept);
         // Each room the time a solve of the room asked has, within what is left.
-        One.BudgetSeconds = FMath::Min(Spec.BudgetSeconds, Ends - FPlatformTime::Seconds());
+        One.BudgetSeconds = FMath::Min(Spec.BudgetSeconds, McpAnytime::SolveLeft(Ends, WaitedAt));
         if (One.BudgetSeconds < 0.25) break;
         const FLayout Tried = Solve(One, {}, {}, &Learned, false);
         if (Tried.Outcome == EOutcome::Impossible)
@@ -245,7 +246,7 @@ TArray<FCorrection> Correct(const FLayoutSpec& Spec, const TArray<FAsked>& Asked
                 Found.Said.Add(DescribeChange(Spec, Change.Key, Change.Value));
             }
             Found.Spec = Corrected(Spec, Changes, &Found.Relations);
-            Found.Spec.BudgetSeconds = FMath::Min(Spec.BudgetSeconds, Ends - FPlatformTime::Seconds());
+            Found.Spec.BudgetSeconds = FMath::Min(Spec.BudgetSeconds, McpAnytime::SolveLeft(Ends, WaitedAt));
             if (Found.Spec.BudgetSeconds < 0.25) break;
             Found.Layout = SolveInEngine(Found.Spec, Asked, Obstacles, Rounds, Found.Nav);
             const bool bWalked = Found.Layout.Outcome == EOutcome::Layout && Found.Nav.Why.IsEmpty() && !Found.Nav.Reached.Contains(false);

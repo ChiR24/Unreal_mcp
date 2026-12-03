@@ -235,8 +235,9 @@ FVector LocationAt(const FAsked& Asked, const FPose& Pose, double FloorZ);
 FLayout SolveInEngine(const FLayoutSpec& Spec, const TArray<FAsked>& Asked, const TArray<AActor*>& Obstacles, int32 Rounds, FNavCheck& OutCheck);
 /** For a room no layout holds on the level's nav cells: the coarsest finer cell (cm) on whose nav mesh the agent's
     walkway narrows enough for one to hold (OutWalkwayCm, that walkway), or 0 when none does. The rules alone are solved,
-    without the nav rounds, so the room is laid and walked once the level's nav mesh is built on that cell. */
-double CellThatHolds(const FLayoutSpec& Spec, double AskedWalkwayCm, double& OutWalkwayCm);
+    without the nav rounds, so the room is laid and walked once the level's nav mesh is built on that cell; each solve
+    within Spec's budget and before Ends (FPlatformTime), a cell not decided by then not taken. */
+double CellThatHolds(const FLayoutSpec& Spec, double AskedWalkwayCm, double Ends, double& OutWalkwayCm);
 /** compile_interior navCells "fit": the level's nav mesh set to CellCm cells in an undo step of its own, and Spec's agent
     and walkway (AskedWalkwayCm, no narrower than that mesh walks) read back from it; false with the reason. */
 bool FitCells(FLayoutSpec& Spec, double CellCm, double AskedWalkwayCm, FString& OutWhy);

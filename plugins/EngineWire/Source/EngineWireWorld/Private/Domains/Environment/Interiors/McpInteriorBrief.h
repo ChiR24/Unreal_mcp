@@ -37,8 +37,10 @@ TArray<FBriefRule> RulesOf(const TSharedPtr<FJsonObject>& Payload, const TArray<
 /** The brief pinned for this room (its roomActor, else its box, in this level) joined with the payload's brief
     (briefReset clears the pin first); empty when none. */
 TArray<FBriefRule> PinBrief(UWorld* World, const FRoom& Room, const TSharedPtr<FJsonObject>& Payload, const TArray<FBriefRule>& Given);
-/** Each brief rule against the rules checked: on the lattice, then, with Spec (a laid room's), by CP-SAT. */
-TArray<FBriefCheck> Entail(const TArray<FBriefRule>& Brief, const TArray<FBriefRule>& Checked, const FLayoutSpec* Spec, const TArray<FAsked>* Asked);
+/** Each brief rule against the rules checked: on the lattice, then, with Spec (a laid room's), by CP-SAT, the proofs
+    together within Seconds. */
+TArray<FBriefCheck> Entail(const TArray<FBriefRule>& Brief, const TArray<FBriefRule>& Checked, const FLayoutSpec* Spec, const TArray<FAsked>* Asked,
+                           double Seconds = 20.0);
 /** The brief's rules judged on what stands, into Checks' Holds; the failures noted in Verdict under brief. */
 void JudgeBrief(UWorld* World, const FRoom& Room, const TArray<AActor*>& Actors, const TArray<AActor*>& Obstacles, TArray<FBriefCheck>& Checks, FVerdict& Verdict);
 /** brief {rules, entailed, loosened: [{rule, asChecked, decided, holds}]} into Result; the sentence naming the loosenings. */

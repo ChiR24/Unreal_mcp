@@ -173,10 +173,10 @@ TArray<FBriefRule> PinBrief(UWorld* World, const FRoom& Room, const TSharedPtr<F
     return Pinned;
 }
 
-TArray<FBriefCheck> Entail(const TArray<FBriefRule>& Brief, const TArray<FBriefRule>& Checked, const FLayoutSpec* Spec, const TArray<FAsked>* Asked)
+TArray<FBriefCheck> Entail(const TArray<FBriefRule>& Brief, const TArray<FBriefRule>& Checked, const FLayoutSpec* Spec, const TArray<FAsked>* Asked, double Seconds)
 {
     TArray<FBriefCheck> Out;
-    const double Ends = FPlatformTime::Seconds() + 20.0; // the model's proofs together
+    const double Ends = FPlatformTime::Seconds() + Seconds; // the model's proofs together
     const auto FloorOf = [Asked](const FString& Name) {
         const FAsked* Found = Asked ? Asked->FindByPredicate([&](const FAsked& One) { return One.Name == Name; }) : nullptr;
         return Found ? Found->Floor : INDEX_NONE;

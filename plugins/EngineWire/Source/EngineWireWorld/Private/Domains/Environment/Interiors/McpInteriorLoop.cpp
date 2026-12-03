@@ -16,6 +16,8 @@
 
 #include "Engine/StaticMesh.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/Solvers/McpAnytime.h"
+#include "Misc/ScopeExit.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "HAL/PlatformTime.h"
 #include "GameFramework/Actor.h"
@@ -32,14 +34,32 @@ FVector LocationAt(const FAsked& Asked, const FPose& Pose, double FloorZ)
 FLayout SolveInEngine(const FLayoutSpec& Asks, const TArray<FAsked>& Asked, const TArray<AActor*>& Obstacles, int32 Rounds, FNavCheck& Check)
 {
     using namespace Nav;
-    // The room and its obstacles on their own first: the floor no door reaches is kept from every walkway.
+    // The room and its obstacles on their own first: the floor no door reaches is kept from every walkway. The probe
+    // world is the engine's, so it is built, changed and torn down on the game thread in short hops (McpAnytime.h) while
+    // this solve may run on a worker.
     FLayoutSpec Spec = Asks;
-    McpNavProbe::FProbe Probe;
-    const bool bProbe = Rounds > 0 && Begin(Probe, Spec.Room, Check);
-    for (AActor* Obstacle : bProbe ? Obstacles : TArray<AActor*>()) Probe.AddActor(*Obstacle);
-    if (bProbe && Probe.Build(Check.Why)) Spec.Unreached = Unreached(Probe, Spec.Room);
+    TUniquePtr<McpNavProbe::FProbe> Probe;
+    ON_SCOPE_EXIT
+    {
+        if (Probe) McpAnytime::OnGameThread([&Probe]() { Probe.Reset(); });
+    };
+    bool bProbe = false;
+    const auto Hop = [&Check](TFunctionRef<void()> Fn) {
+        if (McpAnytime::OnGameThread(Fn)) return true;
+        Check.Why = TEXT("the game thread did not take the nav mesh build (the editor is closing)");
+        return false;
+    };
+    Hop([&]() {
+        Probe = MakeUnique<McpNavProbe::FProbe>();
+        bProbe = Rounds > 0 && Begin(*Probe, Spec.Room, Check);
+        for (AActor* Obstacle : bProbe ? Obstacles : TArray<AActor*>())
+        {
+            if (IsValid(Obstacle)) Probe->AddActor(*Obstacle);
+        }
+        if (bProbe && Probe->Build(Check.Why)) Spec.Unreached = Unreached(*Probe, Spec.Room);
+    });
     // The budget is for all the rounds' solving together.
-    const double Ends = FPlatformTime::Seconds() + Spec.BudgetSeconds;
+    const double Ends = FPlatformTime::Seconds() + Spec.BudgetSeconds, WaitedAt = McpAnytime::WaitedSeconds();
     TArray<FWalkCut> Learned;
     // Reach first: every round lays the first layout that holds the rules (no objective, so CP-SAT stops at it) and the
     // nav mesh judges it, until each piece is reached; only then are the soft goals minimised, from that layout and with
@@ -55,8 +75,13 @@ FLayout SolveInEngine(const FLayoutSpec& Asks, const TArray<FAsked>& Asked, cons
     {
         if (One.Floor != INDEX_NONE) Floor[One.Floor] = &One;
     }
-    for (const FAsked* One : Floor) Solid.Add(One->Mesh ? Probe.AddMesh(*One->Mesh, FTransform(FQuat::Identity, FVector::ZeroVector, One->Scale))
-                                                        : Probe.AddBox(FVector::ZeroVector, One->Local.GetExtent(), 0.0));
+    if (!Hop([&]() {
+            for (const FAsked* One : Floor) Solid.Add(One->Mesh ? Probe->AddMesh(*One->Mesh, FTransform(FQuat::Identity, FVector::ZeroVector, One->Scale))
+                                                                : Probe->AddBox(FVector::ZeroVector, One->Local.GetExtent(), 0.0));
+        }))
+    {
+        return Best;
+    }
     TArray<bool> Front, Access;
     for (const FItem& Item : Spec.Items)
     {
@@ -68,6 +93,7 @@ FLayout SolveInEngine(const FLayoutSpec& Asks, const TArray<FAsked>& Asked, cons
     const auto Walk = [&](const FLayout& Layout) -> int32
     {
         Feet.Reset();
+        TArray<TPair<int32, FTransform>> Moves;
         for (int32 I = 0; I < Spec.Items.Num(); ++I)
         {
             const FPose& Pose = Layout.Chosen[I];
@@ -75,14 +101,21 @@ FLayout SolveInEngine(const FLayoutSpec& Asks, const TArray<FAsked>& Asked, cons
             const FQuat Turn(FVector::UpVector, Pose.Foot.Yaw);
             const FVector At = Floor[I]->Mesh ? LocationAt(*Floor[I], Pose, Spec.Room.FloorZ)
                                               : FVector(Pose.Foot.Center, Spec.Room.FloorZ + Floor[I]->Local.GetExtent().Z);
-            Probe.Move(Solid[I], FTransform(Turn, At));
+            Moves.Emplace(Solid[I], FTransform(Turn, At));
         }
-        if (!Probe.Build(Check.Why)) return -1;
-        Judge(Probe, Spec.Room, Feet, Front, Access, Check);
+        bool bBuilt = false;
+        if (!Hop([&]() {
+                for (const TPair<int32, FTransform>& Move : Moves) Probe->Move(Move.Key, Move.Value);
+                bBuilt = Probe->Build(Check.Why);
+                if (bBuilt) Judge(*Probe, Spec.Room, Feet, Front, Access, Check);
+            }) || !bBuilt)
+        {
+            return -1;
+        }
         int32 Reached = 0;
         for (const bool bReached : Check.Reached) Reached += bReached ? 1 : 0;
         Check.ReachedByRound.Add(Reached);
-        Check.BuildSeconds += Probe.BuildSeconds;
+        Check.BuildSeconds += Probe->BuildSeconds;
         Check.Rounds += 1;
         return Reached;
     };
@@ -124,13 +157,13 @@ FLayout SolveInEngine(const FLayoutSpec& Asks, const TArray<FAsked>& Asked, cons
                 if (J == K || McpBoxSat::Separation(Feet[J], Zone) <= Spec.Room.WalkwayCm) Cut.Poses.Add({J, Layout.Chosen[J]});
             }
         }
-        Spec.BudgetSeconds = Ends - FPlatformTime::Seconds();
+        Spec.BudgetSeconds = McpAnytime::SolveLeft(Ends, WaitedAt);
         if (Spec.BudgetSeconds < 0.2) break;
         Layout = Solve(Spec, Cuts, Layout.Chosen, &Learned, false);
     }
     // Then the soft goals, from the layout that reached the most, with every cut kept; the nav mesh judges what that
     // lays, and it is kept only when it reaches as many pieces.
-    Spec.BudgetSeconds = Ends - FPlatformTime::Seconds();
+    Spec.BudgetSeconds = McpAnytime::SolveLeft(Ends, WaitedAt);
     if (BestReached >= 0 && Spec.BudgetSeconds >= 0.2)
     {
         const FLayout Minimised = Solve(Spec, Cuts, Best.Chosen, &Learned, true);
@@ -151,7 +184,7 @@ FLayout SolveInEngine(const FLayoutSpec& Asks, const TArray<FAsked>& Asked, cons
     Check.BuildSeconds = Seconds;
     return Best;
 }
-double CellThatHolds(const FLayoutSpec& Spec, double AskedWalkwayCm, double& OutWalkwayCm)
+double CellThatHolds(const FLayoutSpec& Spec, double AskedWalkwayCm, double Ends, double& OutWalkwayCm)
 {
     // Recast marks solid every cell a solid touches and pulls the floor in by the radius rounded up to cells, so on the
     // level's cells the agent may need far more than its own width (a 35 cm radius walks 114 cm on 19 cm cells, 80 cm
@@ -167,7 +200,11 @@ double CellThatHolds(const FLayoutSpec& Spec, double AskedWalkwayCm, double& Out
     }
     // A narrower walkway only loosens the rules, so the finest cell is asked first: when no layout holds there, none
     // holds on a coarser one, and the answer comes in one solve. Then the coarser ones, coarsest first.
-    const auto Holds = [](const FLayoutSpec& One) { return Solve(One, {}, {}, nullptr, false).Outcome == EOutcome::Layout; };
+    const auto Holds = [Ends](const FLayoutSpec& One) {
+        FLayoutSpec Timed = One;
+        Timed.BudgetSeconds = FMath::Min(One.BudgetSeconds, Ends - FPlatformTime::Seconds());
+        return Timed.BudgetSeconds >= 0.25 && Solve(Timed, {}, {}, nullptr, false).Outcome == EOutcome::Layout;
+    };
     if (Finer.Num() == 0 || !Holds(Finer.Last())) return 0.0;
     int32 Kept = Finer.Num() - 1;
     for (int32 Index = 0; Index < Kept; ++Index)
