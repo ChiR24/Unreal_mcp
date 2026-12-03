@@ -1,0 +1,68 @@
+// E7's state graph judged by E5 (McpModelCheck.h). The search lists the states it reached, numbered in breadth-first
+// order (a lower number has a shorter play), every move, and which states may end the run or meet a goal. These rules
+// decide the deadlocks, which goals some play reaches and the first state from which none can any more (a soft-lock),
+// the first state on a loop a play can circle forever without ending (a livelock), and the locations never visited.
+// Every rule is linear in the graph: backward reachability, and a peel in which a state goes once each move into it has
+// gone, written with the moves into each state numbered so that no aggregate sits inside the recursion.
+
+.decl state(s: number, loc: number)
+.decl expanded(s: number)                      // its moves were listed (past the state limit the search stops)
+.decl terminal(s: number)                      // the system may stop here
+.decl edge(s: number, t: number)
+.decl pred_at(t: number, k: number, s: number) // the k-th move into t, from 0
+.decl in_degree(t: number, n: number)
+.decl goal(g: number)
+.decl goal_at(s: number, g: number)
+.decl location(l: number)                      // a location the caller asked about
+.decl exhausted()                              // the search listed every reachable state
+.decl judges_livelock()                        // the model says where it may stop
+
+.decl has_move(s: number)
+.decl deadlock(s: number)
+.decl deadlocks(n: number)
+.decl first_deadlock(s: number)
+.decl first_goal(g: number, s: number)
+.decl can_goal(s: number, g: number)
+.decl stuck(s: number, g: number)
+.decl first_stuck(g: number, s: number)
+.decl can_end(s: number)
+.decl open(s: number)
+.decl rooted_upto(s: number, k: number)
+.decl rooted(s: number)
+.decl looping(s: number)
+.decl first_loop(s: number)
+.decl visited(l: number)
+.decl unvisited(l: number)
+.output deadlocks, first_deadlock, first_goal, first_stuck, first_loop, unvisited
+
+// A deadlock: a listed state with no move out where the system may not stop.
+has_move(s) :- edge(s, _).
+deadlock(s) :- expanded(s), !terminal(s), !has_move(s).
+deadlocks(n) :- n = count : { deadlock(_) }, n > 0.
+first_deadlock(m) :- deadlock(_), m = min s : { deadlock(s) }.
+
+// EF goal, and AG EF goal: the first state (so the shortest play) from which the goal can no longer be reached.
+first_goal(g, m) :- goal(g), goal_at(_, g), m = min s : { goal_at(s, g) }.
+can_goal(s, g) :- goal_at(s, g).
+can_goal(s, g) :- edge(s, t), can_goal(t, g).
+stuck(s, g) :- exhausted(), first_goal(g, _), state(s, _), !can_goal(s, g).
+first_stuck(g, m) :- stuck(_, g), m = min s : { stuck(s, g) }.
+
+// A livelock: of the states from which no end (a terminal state or a deadlock) can be reached, those a loop of them
+// leads to. From such a state every play goes on forever: with the search exhausted each state is listed, so one with
+// no move is terminal or a deadlock, and one with a move into a state that can end can end itself. What is left to judge
+// is whether an endless play leads to it: a state goes when each move into it comes from an end or a state gone.
+can_end(s) :- terminal(s).
+can_end(s) :- deadlock(s).
+can_end(s) :- edge(s, t), can_end(t).
+open(s) :- exhausted(), judges_livelock(), state(s, _), !can_end(s).
+rooted_upto(s, -1) :- open(s).
+rooted_upto(s, k) :- rooted_upto(s, j), k = j + 1, pred_at(s, k, p), can_end(p).
+rooted_upto(s, k) :- rooted_upto(s, j), k = j + 1, pred_at(s, k, p), rooted(p).
+rooted(s) :- open(s), in_degree(s, n), rooted_upto(s, n - 1).
+looping(s) :- open(s), !rooted(s).
+first_loop(m) :- looping(_), m = min s : { looping(s) }.
+
+// The locations no listed state is at, once the search listed them all.
+visited(l) :- state(_, l).
+unvisited(l) :- exhausted(), location(l), !visited(l).

@@ -52,7 +52,27 @@
       ]
     },
     {
+      "Name": "EngineWireASP",
+      "Type": "Editor",
+      "LoadingPhase": "Default",
+      "PlatformAllowList": [
+        "Win64",
+        "Mac",
+        "Linux"
+      ]
+    },
+    {
       "Name": "EngineWireManifold",
+      "Type": "Editor",
+      "LoadingPhase": "Default",
+      "PlatformAllowList": [
+        "Win64",
+        "Mac",
+        "Linux"
+      ]
+    },
+    {
+      "Name": "EngineWireSpatial",
       "Type": "Editor",
       "LoadingPhase": "Default",
       "PlatformAllowList": [

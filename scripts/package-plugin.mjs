@@ -2,9 +2,15 @@
 //
 //   node scripts/package-plugin.mjs <UnrealEngineDir> [OutputDir] [extra RunUAT args...]
 //
-// Stages the plugin source, builds it with RunUAT BuildPlugin, marks the output
-// Installed, strips debug symbols, zips it and writes a SHA-256 manifest beside
-// the archive.
+// Fetches the OR-Tools CP-SAT libraries for the platform it builds (scripts/
+// fetch-ortools.mjs, each wheel checked against its pinned SHA-256), stages the
+// plugin source, builds it with RunUAT BuildPlugin, checks the libraries are in
+// the built plugin, marks the output Installed, strips debug symbols, zips it
+// and writes a SHA-256 manifest beside the archive. EngineWire's bridge plugins (plugins/EngineWire<Name>, each the
+// actions that link one engine plugin) are built the same way against the built
+// EngineWire and go in the same archive beside it; an engine whose BuildPlugin
+// takes no -Dependencies cannot build them alone, so they go in as source, which
+// a C++ project compiles when it enables one.
 //
 // Windows: BuildPlugin nests HostProject\Plugins\<plugin>\Intermediate\Build\Win64\...
 // under the staging dir and UBT refuses paths over 260 characters, so the staging
@@ -19,7 +25,21 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 
+import { TARGETS_FOR, fetchOrTools, missingOrTools } from './fetch-ortools.mjs';
+
 const PLUGIN = 'EngineWire';
+
+/** The bridge plugins beside EngineWire: plugins/EngineWire* folders whose descriptor needs EngineWire. */
+export function bridgePlugins(pluginsDir) {
+  return readdirSync(pluginsDir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && entry.name.startsWith(PLUGIN) && entry.name !== PLUGIN)
+    .map((entry) => entry.name)
+    .filter((name) => {
+      const descriptor = join(pluginsDir, name, `${name}.uplugin`);
+      return existsSync(descriptor) && (readJson(descriptor).Plugins ?? []).some((dependency) => dependency.Name === PLUGIN);
+    })
+    .sort();
+}
 const SYMBOL_FILE = /\.(pdb|debug|sym)$/i;
 // NOT "reproducible": the zip stores each entry's build-time mtime, so the same
 // sources packaged twice produce different bytes and a different digest.
@@ -123,10 +143,14 @@ async function main() {
   rmSync(zipPath, { force: true });
   rmSync(manifestPath, { force: true });
 
+  // The layout engine's solver: EngineWire.Build.cs stages these folders with the build, and the plugin fails at run
+  // time without them.
+  const orTools = TARGETS_FOR[platform];
+  await fetchOrTools(orTools).catch((error) => fail(`OR-Tools: ${error.message}`));
+
   const staging = mkdtempSync(join(process.env.MCP_PACKAGE_STAGING_ROOT ?? tmpdir(), 'mcpab-'));
   try {
     const sourceDir = join(staging, 'source', PLUGIN);
-    const packageDir = join(staging, PLUGIN);
     cpSync(join(repoRoot, 'plugins', PLUGIN), sourceDir, { recursive: true });
     const sourcePlugin = join(sourceDir, `${PLUGIN}.uplugin`);
     // PCG ships as an engine plugin from 5.2 on, so the packaged descriptor requires it outright.
@@ -138,22 +162,48 @@ async function main() {
 
     // Without this every staged (writable) source is ejected from the unity blobs.
     // UBT reads UnrealBuildTool_<Category>__<Field>, scoping it to this build only.
-    run(runUat, ['BuildPlugin', `-Plugin=${sourcePlugin}`, `-Package=${packageDir}`, `-TargetPlatforms=${platform}`, '-Rocket', ...extraArgs],
-      { ...process.env, UnrealBuildTool_BuildConfiguration__bUseAdaptiveUnityBuild: 'false' });
+    const uatEnv = { ...process.env, UnrealBuildTool_BuildConfiguration__bUseAdaptiveUnityBuild: 'false' };
+    const buildOne = (name, descriptor, dependencies) => {
+      const out = join(staging, 'build', name);
+      run(runUat, ['BuildPlugin', `-Plugin=${descriptor}`, `-Package=${out}`, `-TargetPlatforms=${platform}`, '-Rocket',
+        ...dependencies.map((dependency) => `-Dependencies=${dependency}`), ...extraArgs], uatEnv);
+      const built = [out, join(out, 'HostProject', 'Plugins', name)].find((dir) => existsSync(join(dir, `${name}.uplugin`)));
+      if (!built) fail(`packaged plugin output not found under ${out}`);
+      const builtPlugin = join(built, `${name}.uplugin`);
+      writeJson(builtPlugin, { ...readJson(builtPlugin), Installed: true });
+      stripSymbols(built);
+      const shipped = join(staging, 'zip', name);
+      cpSync(built, shipped, { recursive: true });
+      return shipped;
+    };
+    const pluginDir = buildOne(PLUGIN, sourcePlugin, []);
+    const missing = missingOrTools(pluginDir, orTools);
+    if (missing.length > 0) fail(`the built plugin lacks the OR-Tools libraries:\n  ${missing.join('\n  ')}`);
 
-    const pluginDir = [packageDir, join(packageDir, 'HostProject', 'Plugins', PLUGIN)]
-      .find((dir) => existsSync(join(dir, `${PLUGIN}.uplugin`)));
-    if (!pluginDir) fail(`packaged plugin output not found under ${packageDir}`);
-    const outputPlugin = join(pluginDir, `${PLUGIN}.uplugin`);
-    writeJson(outputPlugin, { ...readJson(outputPlugin), Installed: true });
-    stripSymbols(pluginDir);
+    const bridges = bridgePlugins(join(repoRoot, 'plugins'));
+    const buildPluginScript = join(engineDir, 'Engine', 'Source', 'Programs', 'AutomationTool', 'Scripts', 'BuildPluginCommand.Automation.cs');
+    const takesDependencies = !existsSync(buildPluginScript) || readFileSync(buildPluginScript, 'utf8').includes('ParseParamValues("Dependencies")');
+    const sourceOnly = [];
+    for (const bridge of bridges) {
+      const bridgeSource = join(staging, 'source', bridge);
+      cpSync(join(repoRoot, 'plugins', bridge), bridgeSource, { recursive: true });
+      if (takesDependencies) {
+        buildOne(bridge, join(bridgeSource, `${bridge}.uplugin`), [join(pluginDir, `${PLUGIN}.uplugin`)]);
+      } else {
+        for (const dir of ['Binaries', 'Intermediate', 'Saved']) rmSync(join(bridgeSource, dir), { recursive: true, force: true });
+        cpSync(bridgeSource, join(staging, 'zip', bridge), { recursive: true });
+        sourceOnly.push(bridge);
+      }
+    }
+    if (sourceOnly.length > 0) console.log(`  this engine's BuildPlugin takes no -Dependencies: ${sourceOnly.join(', ')} ship as source`);
 
     // bsdtar (Windows 10+, macOS) writes zip from the extension; Linux GNU tar cannot. On Windows it is named by its
     // path: from Git Bash the first tar on PATH is GNU tar, which reads "X:\..." as a remote host and writes nothing.
     const tar = process.platform === 'win32' ? join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
+    const entries = [PLUGIN, ...bridges];
     const zipResult = process.platform === 'linux'
-      ? spawnSync('zip', ['-qr', zipPath, basename(pluginDir)], { cwd: dirname(pluginDir), stdio: 'inherit' })
-      : spawnSync(tar, ['-a', '-c', '-f', zipPath, basename(pluginDir)], { cwd: dirname(pluginDir), stdio: 'inherit' });
+      ? spawnSync('zip', ['-qr', zipPath, ...entries], { cwd: dirname(pluginDir), stdio: 'inherit' })
+      : spawnSync(tar, ['-a', '-c', '-f', zipPath, ...entries], { cwd: dirname(pluginDir), stdio: 'inherit' });
     if (zipResult.status !== 0 || !existsSync(zipPath) || statSync(zipPath).size === 0) fail('failed to create the zip archive');
 
     const manifest = buildManifest({
