@@ -210,16 +210,13 @@ FGuid FindExistingBinding(ULevelSequence *Sequence, UObject *Object,
 #endif
 }
 
-void LocateBindingObjects(
-    ULevelSequence *Sequence, const FGuid &BindingGuid, UObject *Context,
-    TArray<UObject *, TInlineAllocator<1>> &OutObjects) {
+void LocateBindingObjects(ULevelSequence *Sequence, const FGuid &BindingGuid, UObject *Context,
+                          TArray<UObject *, TInlineAllocator<1>> &OutObjects) {
   if (!Sequence || !Context)
     return;
 #if MCP_HAS_SEQUENCER_SHARED_PLAYBACK_STATE
-  Sequence->LocateBoundObjects(
-      BindingGuid, UE::UniversalObjectLocator::FResolveParams(Context),
-      MovieSceneHelpers::CreateTransientSharedPlaybackState(Context, Sequence),
-      OutObjects);
+  Sequence->LocateBoundObjects(BindingGuid, UE::UniversalObjectLocator::FResolveParams(Context),
+                               MovieSceneHelpers::CreateTransientSharedPlaybackState(Context, Sequence), OutObjects);
 #elif MCP_HAS_SEQUENCE_LOCATE_BY_RESOLVE_PARAMS
   Sequence->LocateBoundObjects(BindingGuid, UE::UniversalObjectLocator::FResolveParams(Context), OutObjects);
 #else
