@@ -8,8 +8,9 @@
 struct FMcpPageOwner;
 struct FMcpResultPage;
 
-// What a paged reply says about the tables kept behind it (McpNativeResultPages.cpp): each paged list's handle, and its
-// columns on the first page, for system_control query_result.
+// What a paged reply says about the tables kept behind it (McpNativeResultPages.cpp): each paged list's handle, its
+// columns on the first page, and on that page too the system_control query_result call that reads them, so that a
+// question about every row is one call instead of reading every page.
 namespace McpResultPageTables
 {
 /** The handle query_result reads list List of Lists paged lists by: the kept result's id, and with several lists the
@@ -25,11 +26,16 @@ void Keep(const FString& Id, const FMcpPageOwner& Owner, const TArray<FString>& 
 struct FFirstPage
 {
     TArray<TSharedPtr<FJsonObject>> Columns; // per list: schema, or schemaColumns when the schemas are too wide
+    TSharedPtr<FJsonObject> QueryCall;       // null when the page has no room for it
     int64 Chars = 0;
 
     /** Each list's columns: their schemas, or only their column counts when the schemas together are wider than a
      *  quarter of Budget (query_result names every column). Returns Chars. */
     int64 Name(const TArray<TSharedPtr<FJsonValue>>& Items, const TArray<int32>& Starts, int64 Budget);
+
+    /** The query_result call on Handle, kept when Room (the page's room for items, less Chars) still fits the largest
+     *  item beside it; otherwise the page goes without (its handle is still named). */
+    void OfferQuery(const FString& Handle, int64 Room, const TArray<int64>& Sizes);
 
     /** Puts them on the first page: one list's columns in the page block, several lists' each in its row of lists. */
     void Put(FMcpResultPage& Out) const;

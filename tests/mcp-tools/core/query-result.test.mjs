@@ -8,7 +8,7 @@ import { runToolTests } from '../../test-runner.mjs';
 
 const ts = Date.now();
 const FOLDER = `/Game/MCPTest/QueryResult_${ts}`;
-const SMALL = { maxReplyChars: 1500 };
+const SMALL = { maxReplyChars: 2000 };
 const material = (i) => ({ scenario: `Setup: material ${i}`, toolName: 'manage_asset', arguments: { action: 'create_material', name: `M_Query_${i}_${ts}`, path: FOLDER }, expected: 'success' });
 
 const testCases = [
@@ -19,8 +19,10 @@ const testCases = [
     captureResult: { key: 'before', fromField: 'page.handle' },
     assertions: [
       { path: 'structuredContent.page.total', equals: 9, label: 'every asset is kept' },
+      { path: 'structuredContent.page.cursor', exists: true, label: 'the reply is one page of several' },
       { path: 'structuredContent.page.handle', exists: true, label: 'the kept rows have a handle' },
       { path: 'structuredContent.page.schema', includesObject: { name: 'class', type: 'text' }, label: 'the first page names the columns' },
+      { path: 'structuredContent.page.queryCall.action', equals: 'query_result', label: 'and the call that asks the kept rows' },
     ] },
   { scenario: 'READ: query_result filters the kept rows', toolName: 'system_control', arguments: { action: 'query_result', handle: '${captured:before}', where: [{ field: 'class', op: 'contains', value: 'Material' }], orderBy: [{ field: 'name', descending: true }], fields: ['name'], limit: 3 }, expected: 'success',
     assertions: [

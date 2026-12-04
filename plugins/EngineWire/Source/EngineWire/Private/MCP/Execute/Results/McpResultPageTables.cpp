@@ -73,8 +73,32 @@ int64 FFirstPage::Name(const TArray<TSharedPtr<FJsonValue>>& Items, const TArray
         }
         Columns.Add(Block);
     }
+    QueryCall.Reset();
     Chars = bShown ? SchemaChars : 40 * Starts.Num();
     return Chars;
+}
+
+void FFirstPage::OfferQuery(const FString& Handle, int64 Room, const TArray<int64>& Sizes)
+{
+    TSharedPtr<FJsonObject> Params = MakeShared<FJsonObject>();
+    Params->SetStringField(TEXT("handle"), Handle);
+    TSharedPtr<FJsonObject> Call = MakeShared<FJsonObject>();
+    Call->SetStringField(TEXT("operation"), TEXT("execute"));
+    Call->SetStringField(TEXT("tool"), TEXT("system_control"));
+    Call->SetStringField(TEXT("action"), TEXT("query_result"));
+    Call->SetObjectField(TEXT("params"), Params);
+    Call->SetStringField(TEXT("note"), TEXT("Add where, orderBy, fields, groupBy with aggregates, diff or a rule to ask all rows at once."));
+    const int64 CallChars = JsonChars(Call) + 14;
+    int64 Largest = 0;
+    for (const int64 Size : Sizes)
+    {
+        Largest = FMath::Max(Largest, Size);
+    }
+    if (Largest + 1 <= Room - CallChars)
+    {
+        QueryCall = Call;
+        Chars += CallChars;
+    }
 }
 
 void FFirstPage::Put(FMcpResultPage& Out) const
@@ -90,6 +114,10 @@ void FFirstPage::Put(FMcpResultPage& Out) const
         {
             (*Lists)[List]->AsObject()->Values.Append(Columns[List]->Values);
         }
+    }
+    if (QueryCall.IsValid())
+    {
+        Out.Page->SetObjectField(TEXT("queryCall"), QueryCall);
     }
 }
 } // namespace McpResultPageTables

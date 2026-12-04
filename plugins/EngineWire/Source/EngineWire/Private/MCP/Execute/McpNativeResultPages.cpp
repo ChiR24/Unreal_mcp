@@ -116,7 +116,7 @@ bool McpKeepArrays(const TSharedPtr<FJsonObject>& Result, const TArray<FString>&
 }
 
 // Caller holds McpPagesMutex. Takes at least one item (every item was checked to fit alone), so paging advances.
-// Extra: what the page carries beyond a later one's share (the first page's columns).
+// Extra: what the page carries beyond a later one's share (the first page's columns and queryCall).
 void McpSlicePage(FMcpKeptResult& Entry, const FString& Id, int32 Offset, int64 Budget, double Now, FMcpResultPage& Out, int64 Extra = 0)
 {
 	const int64 Room = Budget - McpObjectChars(Entry.Rest) - McpPageOverheadChars(Entry) - Extra;
@@ -238,6 +238,11 @@ bool McpFirstResultPage(const TSharedPtr<FJsonObject>& Result, int64 Budget, con
 	{
 		return false;
 	}
+	// The call that asks the kept rows a question goes beside nextCall: a model paged through 5000 actors by hand and
+	// counted in its head while the handle sat unused, since nothing in the reply said what reads it.
+	const FString Id = FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphens);
+	First.OfferQuery(McpResultPageTables::Handle(Id, Entry.Fields.Num(), 0),
+	                 Budget - McpObjectChars(Entry.Rest) - McpPageOverheadChars(Entry) - First.Chars, Entry.Sizes);
 
 	const double Now = FPlatformTime::Seconds();
 	FScopeLock Lock(&McpPagesMutex());
@@ -255,7 +260,6 @@ bool McpFirstResultPage(const TSharedPtr<FJsonObject>& Result, int64 Budget, con
 		McpKeptPages().Remove(McpKeptOrder()[0]);
 		McpKeptOrder().RemoveAt(0);
 	}
-	const FString Id = FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphens);
 	FMcpKeptResult& Stored = McpKeptPages().Add(Id, MoveTemp(Entry));
 	McpKeptOrder().Add(Id);
 	McpSlicePage(Stored, Id, 0, Budget, Now, Out, First.Chars);

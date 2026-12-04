@@ -81,7 +81,9 @@ TSharedPtr<FJsonObject> BuildUnrealGatewayToolDefinition()
 					.Integer(TEXT("timeoutMs"), TEXT("Deadline for this call in milliseconds."), 1, 600000)
 					.String(TEXT("pageCursor"),
 						TEXT("Read the next page of a result too large for one reply: the cursor its page block named, sent with "
-							"the same capability and params (page.nextCall is that call). Nothing runs again."), 1, 64)
+							"the same capability and params (page.nextCall is that call). Nothing runs again. To filter, sort, count or "
+							"group every row at once instead of reading pages, send page.queryCall (system_control query_result on "
+							"page.handle)."), 1, 64)
 					.StringArray(TEXT("expect"),
 						TEXT("What should hold once the call succeeds, judged in the editor: relations (Lamp on Table, A inside B, "
 							"A nextTo B, A against B (its back to B), A facing B, A near B within 50, Cam looksLike Look within 0.05: what camera "

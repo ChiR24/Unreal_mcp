@@ -68,6 +68,10 @@ bool FMcpNativeResultPagesReadThroughTest::RunTest(const FString& Parameters)
 	const TSharedPtr<const McpResultTables::FTable> Table = McpResultTables::Find(Page.Page->GetStringField(TEXT("handle")), Owner.Principal, Code);
 	TestTrue(TEXT("the handle finds every item"), Table.IsValid() && Table->Rows.Num() == 60);
 	TestEqual(TEXT("the schema names both columns"), Page.Page->GetArrayField(TEXT("schema")).Num(), 2);
+	const TSharedPtr<FJsonObject>* QueryCall = nullptr;
+	TestTrue(TEXT("the first page names the call that queries the handle"),
+		Page.Page->TryGetObjectField(TEXT("queryCall"), QueryCall) && (*QueryCall)->GetStringField(TEXT("action")) == TEXT("query_result") &&
+		(*QueryCall)->GetObjectField(TEXT("params"))->GetStringField(TEXT("handle")) == Page.Page->GetStringField(TEXT("handle")));
 	const FString Cursor = Page.Page->GetStringField(TEXT("cursor"));
 	TestTrue(TEXT("a cursor names the next page"), !Cursor.IsEmpty() && Page.Page->HasField(TEXT("nextCall")));
 	TestEqual(TEXT("the next call repeats the call's own routing"),
