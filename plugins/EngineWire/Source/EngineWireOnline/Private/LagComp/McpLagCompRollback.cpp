@@ -135,7 +135,7 @@ bool HandleTestRollback(UEngineWireSubsystem& Bridge, const FString& RequestId, 
 	if (!Solver || !Solver->GetRewindData())
 	{
 		Bridge.SendAutomationError(Socket, RequestId, Solver ? TEXT("The running game keeps no physics history to roll back: turn on physics prediction with history capture and async physics (configure_lag_compensation), then Play again.")
-			: TEXT("No game is running: test_rollback runs in Play."), Solver ? TEXT("REWIND_HISTORY_OFF") : TEXT("NOT_IN_PIE"));
+			: TEXT("No game is running: test_rollback runs in Play."), Solver ? TEXT("REWIND_HISTORY_OFF") : TEXT("PIE_NOT_RUNNING"));
 		return true;
 	}
 	TArray<FString> Names;
@@ -205,7 +205,7 @@ bool HandleTestRollback(UEngineWireSubsystem& Bridge, const FString& RequestId, 
 			// Play ended: the solver took the probe and the rewind callback with it.
 			if (!bAnswered && Owner.IsValid())
 			{
-				Owner->SendAutomationError(Socket, RequestId, TEXT("Play stopped before the rollback test ended."), TEXT("NOT_IN_PIE"));
+				Owner->SendAutomationError(Socket, RequestId, TEXT("Play stopped before the rollback test ended."), TEXT("PIE_NOT_RUNNING"));
 			}
 			return false;
 		}

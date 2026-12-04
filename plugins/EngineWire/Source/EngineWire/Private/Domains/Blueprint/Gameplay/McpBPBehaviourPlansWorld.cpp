@@ -30,7 +30,7 @@ bool PlanSequenceTrigger(const TSharedPtr<FJsonObject> &Payload, FBehaviourPlan 
   const ULevelSequence *Sequence = Cast<ULevelSequence>(Asset);
   if (!Sequence) {
     // The code manage_sequence answers for a path that is not a Level Sequence.
-    Plan.ErrorCode = TEXT("SEQUENCE_NOT_FOUND");
+    Plan.ErrorCode = TEXT("INVALID_SEQUENCE");
     OutError = Path.IsEmpty() ? FString(TEXT("sequencePath must name the Level Sequence to play"))
                               : FString::Printf(TEXT("sequencePath %s is not a Level Sequence (%s)"), *Path,
                                                 Asset ? *Asset->GetClass()->GetName() : TEXT("no asset there"));

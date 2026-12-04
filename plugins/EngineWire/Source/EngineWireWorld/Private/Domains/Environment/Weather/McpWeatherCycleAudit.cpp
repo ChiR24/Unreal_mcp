@@ -216,7 +216,7 @@ bool HandleAuditWeatherCycle(UEngineWireSubsystem& Bridge, const FString& Reques
     ULevelSequence* Sequence = Cast<ULevelSequence>(McpLoadAsset(GetJsonStringField(Payload, TEXT("sequencePath"), TEXT(""))));
     if (!World || !Sequence || !Sequence->GetMovieScene())
     {
-        Bridge.SendAutomationError(Socket, RequestId, World ? TEXT("sequencePath names no level sequence.") : TEXT("No level is open."), World ? TEXT("SEQUENCE_NOT_FOUND") : TEXT("NO_WORLD"));
+        Bridge.SendAutomationError(Socket, RequestId, World ? TEXT("sequencePath names no level sequence.") : TEXT("No level is open."), World ? TEXT("INVALID_SEQUENCE") : TEXT("NO_WORLD"));
         return true;
     }
     const TSharedPtr<FJsonObject> Result = AuditCycle(*Sequence, World, Payload);

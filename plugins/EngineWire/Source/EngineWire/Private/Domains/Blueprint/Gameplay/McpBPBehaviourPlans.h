@@ -49,7 +49,7 @@ bool PlanTurret(const TSharedPtr<FJsonObject> &Payload, const UBlueprint *Bluepr
 // Gameplay/SoundTrigger): soundPath (required), once and spatial.
 bool PlanSoundTrigger(const TSharedPtr<FJsonObject> &Payload, FBehaviourPlan &Plan, FString &OutError);
 // A cutscene that plays there (recipe Gameplay/SequenceTrigger): sequencePath (required, a Level Sequence, else
-// SEQUENCE_NOT_FOUND), once and cinematic.
+// INVALID_SEQUENCE), once and cinematic.
 bool PlanSequenceTrigger(const TSharedPtr<FJsonObject> &Payload, FBehaviourPlan &Plan, FString &OutError);
 
 // projectileClass, projectileSpeed and fireRate (default DefaultRate shots a minute) as the values ProjectileType,

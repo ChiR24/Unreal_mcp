@@ -127,7 +127,7 @@ bool HandleBuildHlods(UEngineWireSubsystem* Subsystem, const FString& RequestId,
     }
     if (GEditor->PlayWorld)
     {
-        return Refuse(TEXT("Play is running: stop it first (control_editor stop)."), TEXT("PIE_RUNNING"));
+        return Refuse(TEXT("Play is running: stop it first (control_editor stop)."), TEXT("PIE_ACTIVE"));
     }
     if (GHlodBuildRunning)
     {

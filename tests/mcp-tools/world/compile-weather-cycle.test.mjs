@@ -71,7 +71,7 @@ const testCases = [
   { scenario: 'ERROR: a snow emitter that is not there', toolName: 'build_environment', arguments: { ...cycle, sequencePath: SEQ2, snowActor: `NoSnow_${ts}` }, expected: 'error|ACTOR_NOT_FOUND' },
   { scenario: 'ERROR: a sun that is not there', toolName: 'build_environment', arguments: { ...cycle, sunActor: `NoSun_${ts}` }, expected: 'error|SUN_NOT_FOUND' },
   { scenario: 'ERROR: an unknown state', toolName: 'build_environment', arguments: { ...cycle, schedule: ['hail'] }, expected: 'error' },
-  { scenario: 'ERROR: a sequence that is not there', toolName: 'build_environment', arguments: { action: 'audit_weather_cycle', sequencePath: `/Game/MCPTest/NoDay_${ts}` }, expected: 'error|SEQUENCE_NOT_FOUND' },
+  { scenario: 'ERROR: a sequence that is not there', toolName: 'build_environment', arguments: { action: 'audit_weather_cycle', sequencePath: `/Game/MCPTest/NoDay_${ts}` }, expected: 'error|INVALID_SEQUENCE' },
   { scenario: 'Cleanup: the rig, fog, rain and player', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [`${RIG}_Sun`, `${RIG}_SkyLight`, `${RIG}_Atmosphere`, FOG, RAIN, SNOW, `LS_Day_${ts}_Player`] }, expected: 'success' },
   { scenario: 'Cleanup: the sequence', toolName: 'manage_asset', arguments: { action: 'delete', paths: [SEQ, SEQ2] }, expected: 'success' },
 ];
