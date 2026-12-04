@@ -1,7 +1,7 @@
 {
   "FileVersion": 3,
-  "Version": 1,
-  "VersionName": "1.0",
+  "Version": 601,
+  "VersionName": "0.6.1-beta-b",
   "FriendlyName": "EngineWire Groom",
   "Description": "EngineWire's bridge to the HairStrands plugin: grooms (animation_physics verify_groom, make_groom, bind_groom). Off by default: enable_plugin HairStrands turns it on together with HairStrands, so a project that never uses grooms never gets it.",
   "Category": "Editor|Automation|AI",

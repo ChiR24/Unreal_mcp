@@ -1,7 +1,7 @@
 {
   "FileVersion": 3,
-  "Version": 1,
-  "VersionName": "1.0",
+  "Version": 601,
+  "VersionName": "0.6.1-beta-b",
   "FriendlyName": "EngineWire Chaos Flesh",
   "Description": "EngineWire's bridge to the ChaosFlesh and TetMeshing plugins: Chaos Flesh assets (animation_physics verify_flesh_asset, make_flesh_asset). Off by default: enable_plugin ChaosFlesh turns it on together with ChaosFlesh, so a project that never uses ChaosFlesh never gets it.",
   "Category": "Editor|Automation|AI",

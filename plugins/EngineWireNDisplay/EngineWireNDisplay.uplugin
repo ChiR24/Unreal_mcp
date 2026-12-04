@@ -1,7 +1,7 @@
 {
   "FileVersion": 3,
-  "Version": 1,
-  "VersionName": "1.0",
+  "Version": 601,
+  "VersionName": "0.6.1-beta-b",
   "FriendlyName": "EngineWire nDisplay",
   "Description": "EngineWire's bridge to the nDisplay plugin: nDisplay cluster configurations (manage_sequence verify_ndisplay_config, make_ndisplay_config). Off by default: enable_plugin nDisplay turns it on together with nDisplay, so a project that never uses nDisplay never gets it.",
   "Category": "Editor|Automation|AI",

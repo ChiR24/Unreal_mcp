@@ -1,7 +1,7 @@
 {
   "FileVersion": 3,
-  "Version": 1,
-  "VersionName": "1.0",
+  "Version": 601,
+  "VersionName": "0.6.1-beta-b",
   "FriendlyName": "EngineWire Game Features",
   "Description": "EngineWire's bridge to the GameFeatures plugin: game feature plugins listed, activated and deactivated (system_control list_game_features, set_game_feature_active) and create_plugin's game_feature template. Off by default: enable_plugin GameFeatures turns it on together with GameFeatures, so a project that never uses game features never gets it.",
   "Category": "Editor|Automation|AI",

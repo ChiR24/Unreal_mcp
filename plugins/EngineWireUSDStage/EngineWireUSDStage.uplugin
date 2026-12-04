@@ -1,7 +1,7 @@
 {
   "FileVersion": 3,
-  "Version": 1,
-  "VersionName": "1.0",
+  "Version": 601,
+  "VersionName": "0.6.1-beta-b",
   "FriendlyName": "EngineWire USD Stage",
   "Description": "EngineWire's bridge to the USDImporter plugin's USD Stage actor: USD files put in the level and kept in step with their files (manage_asset open_usd_stage, sync_usd_stage, verify_usd on a stage actor). Off by default: enable_plugin USDImporter turns it on together with USDImporter, so a project that never uses USD stages never gets it.",
   "Category": "Editor|Automation|AI",

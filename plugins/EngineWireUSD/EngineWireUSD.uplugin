@@ -1,7 +1,7 @@
 {
   "FileVersion": 3,
-  "Version": 1,
-  "VersionName": "1.0",
+  "Version": 601,
+  "VersionName": "0.6.1-beta-b",
   "FriendlyName": "EngineWire USD",
   "Description": "EngineWire's bridge to the USDCore plugin's OpenUSD SDK: USD files read and checked (manage_asset verify_usd), and the stage work EngineWireUSDStage drives. Off by default: enable_plugin USDCore turns it on together with USDCore, so a project that never uses USD never gets the OpenUSD runtime.",
   "Category": "Editor|Automation|AI",

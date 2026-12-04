@@ -1,7 +1,7 @@
 {
   "FileVersion": 3,
-  "Version": 1,
-  "VersionName": "1.0",
+  "Version": 601,
+  "VersionName": "0.6.1-beta-b",
   "FriendlyName": "EngineWire DMX",
   "Description": "EngineWire's bridge to the DMXEngine and DMXProtocol plugins: DMX libraries (manage_sequence verify_dmx_library, patch_dmx_fixtures). Off by default: enable_plugin DMXEngine turns it on together with DMXEngine, so a project that never uses DMXEngine never gets it.",
   "Category": "Editor|Automation|AI",

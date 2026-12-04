@@ -1,7 +1,7 @@
 {
   "FileVersion": 3,
-  "Version": 1,
-  "VersionName": "1.0",
+  "Version": 601,
+  "VersionName": "0.6.1-beta-b",
   "FriendlyName": "EngineWire PlanarCut",
   "Description": "EngineWire's bridge to the PlanarCut plugin: Voronoi cutting for animation_physics make_destructible. Off by default: enable_plugin PlanarCut turns it on together with PlanarCut; without it make_destructible keeps each piece whole.",
   "Category": "Editor|Automation|AI",

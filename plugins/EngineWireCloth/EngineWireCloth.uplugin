@@ -1,7 +1,7 @@
 {
   "FileVersion": 3,
-  "Version": 1,
-  "VersionName": "1.0",
+  "Version": 601,
+  "VersionName": "0.6.1-beta-b",
   "FriendlyName": "EngineWire Chaos Cloth Assets",
   "Description": "EngineWire's bridge to the ChaosClothAsset and ChaosCloth plugins: Chaos Cloth assets and Dataflow cloth (animation_physics verify_cloth_asset, make_cloth_asset, verify_cloth_dataflow, make_cloth_dataflow). Off by default: enable_plugin ChaosClothAsset turns it on together with ChaosClothAsset, so a project that never uses cloth assets never links them. Its Dataflow nodes (ChaosClothAssetDataflowNodes, UE 5.8 on) come with it where the engine has them.",
   "Category": "Editor|Automation|AI",

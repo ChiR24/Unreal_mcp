@@ -1,7 +1,7 @@
 {
   "FileVersion": 3,
-  "Version": 1,
-  "VersionName": "1.0",
+  "Version": 601,
+  "VersionName": "0.6.1-beta-b",
   "FriendlyName": "EngineWire Chaos Caching",
   "Description": "EngineWire's bridge to the ChaosCaching plugin: Chaos simulation caches (animation_physics verify_sim_cache, record_sim_cache, compare_sim_cache). Off by default: enable_plugin ChaosCaching turns it on together with ChaosCaching, so a project that never uses Chaos caches never links them.",
   "Category": "Editor|Automation|AI",

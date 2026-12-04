@@ -1,7 +1,7 @@
 {
   "FileVersion": 3,
-  "Version": 1,
-  "VersionName": "1.0",
+  "Version": 601,
+  "VersionName": "0.6.1-beta-b",
   "FriendlyName": "EngineWire Mutable",
   "Description": "EngineWire's bridge to the Mutable plugin: Mutable customizable objects (animation_physics verify_customizable_object, make_customizable_object). Off by default: enable_plugin Mutable turns it on together with Mutable, so a project that never uses Mutable never gets it.",
   "Category": "Editor|Automation|AI",

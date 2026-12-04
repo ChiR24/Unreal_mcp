@@ -144,7 +144,7 @@ jobs:
           jq --arg v "$VERSION" '.version = $v | .packages[] |= if .registryType == "npm" then .version = $v else . end' server.json > tmp && mv tmp server.json
           echo "✅ Updated server.json to $VERSION"
 
-      - name: Update EngineWire.uplugin
+      - name: Update EngineWire.uplugin and the plugins released beside it
         env:
           FINAL_VERSION: ${{ steps.final_version.outputs.version }}
         run: |
@@ -161,8 +161,12 @@ jobs:
           MINOR="${REST%%.*}"
           PATCH="${REST#*.}"
           NUMERIC=$(( MAJOR * 10000 + MINOR * 100 + PATCH ))
-          jq --arg v "$VERSION" --argjson n "$NUMERIC"             '.VersionName = $v | .Version = $n'             plugins/EngineWire/EngineWire.uplugin > tmp             && mv tmp plugins/EngineWire/EngineWire.uplugin
-          echo "✅ Updated EngineWire.uplugin to $VERSION (Version $NUMERIC)"
+          # The bridge plugins and EngineWireRuntime ship in the same archive and carry the same version.
+          for UPLUGIN in plugins/EngineWire*/EngineWire*.uplugin; do
+            jq --arg v "$VERSION" --argjson n "$NUMERIC" '.VersionName = $v | .Version = $n' "$UPLUGIN" > tmp \
+              && mv tmp "$UPLUGIN"
+            echo "✅ Updated $UPLUGIN to $VERSION (Version $NUMERIC)"
+          done
 
       - name: Verify no hardcoded npm versions remain
         env:
@@ -280,7 +284,7 @@ jobs:
           fi
 
           git add package.json package-lock.json server.json \
-            plugins/EngineWire/EngineWire.uplugin
+            plugins/EngineWire*/EngineWire*.uplugin
 
           if [ "$CREATE_CHANGELOG" == "true" ]; then
             git add CHANGELOG.md
