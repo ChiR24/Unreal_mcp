@@ -61,7 +61,7 @@ const testCases = [
   { scenario: 'Setup: build the nav mesh', toolName: 'manage_ai', arguments: { action: 'rebuild_navigation' }, expected: 'success', timeoutMs: 120000 },
   { scenario: 'Setup: the soldier carries a rifle', toolName: 'manage_combat', arguments: { action: 'compile_weapon_handling', blueprintPath: SOLDIER }, expected: 'success', timeoutMs: 240000 },
   { scenario: 'Setup: the soldier can crouch', toolName: 'manage_character', arguments: { action: 'configure_crouch', blueprintPath: SOLDIER, canCrouch: true }, expected: 'success' },
-  { scenario: 'COMPILE: the squad takes cover, proved', toolName: 'manage_ai', arguments: { action: 'compile_squad_tactics', blueprintPath: SOLDIER, squad: SQUAD, threat: THREAT, threatYaw: 180 }, expected: 'success', timeoutMs: 240000, assertions: [
+  { scenario: 'COMPILE: the squad takes cover, proved', toolName: 'manage_ai', arguments: { action: 'compile_squad_tactics', planStates: 200, fireFrames: 600, blueprintPath: SOLDIER, squad: SQUAD, threat: THREAT, threatYaw: 180 }, expected: 'success', timeoutMs: 240000, assertions: [
     ...PROVED,
     { path: 'structuredContent.result.createdAssets', length: 6, label: 'Blackboard, two queries, tree and two contexts' },
     { path: 'structuredContent.result.proof.plan.methods.1', equals: 'Recover(0)', label: 'in the open the squad recovers to cover' },

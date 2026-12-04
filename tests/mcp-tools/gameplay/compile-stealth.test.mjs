@@ -82,7 +82,7 @@ const testCases = [
     { actorName: STANDING, location: loc(1500, 2500, 90), rotation: { pitch: 0, yaw: 180, roll: 0 } },
   ] }, expected: 'success' },
   { scenario: 'Setup: the standing guard has no route', toolName: 'inspect', arguments: { action: 'set_property', actorName: STANDING, propertyName: 'StealthRoute', value: '()' }, expected: 'success' },
-  { scenario: 'AUDIT: sneakable, and walking straight across is caught', toolName: 'manage_ai', arguments: { action: 'audit_stealth', blueprintPath: GUARD, start: START, goal: GOAL }, expected: 'success', timeoutMs: 240000, assertions: [
+  { scenario: 'AUDIT: sneakable, and walking straight across is caught', toolName: 'manage_ai', arguments: { action: 'audit_stealth', budgetSeconds: 10, blueprintPath: GUARD, start: START, goal: GOAL }, expected: 'success', timeoutMs: 240000, assertions: [
     { path: 'structuredContent.result.verdict', equals: 'pass', label: 'pass' },
     { path: 'structuredContent.result.guards', equals: 2, label: 'both placed guards' },
     { path: 'structuredContent.result.rules.conformance.failed', equals: 0, label: 'each placed guard agrees with its model' },
