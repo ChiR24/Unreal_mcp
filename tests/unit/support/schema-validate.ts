@@ -22,7 +22,10 @@ export const SUPPORTED_SCHEMA_KEYWORDS: ReadonlySet<string> = new Set([
   'minimum',
   'maximum',
   'maxLength',
-  'x-unreal-reflection-boundary'
+  'x-unreal-reflection-boundary',
+  // Reply names: annotations, as in McpNativeGatewaySchemaKeywords.cpp.
+  'deprecated',
+  'x-aliases'
 ]);
 
 /** An intentionally open object whose interior is arbitrary Unreal property data. */

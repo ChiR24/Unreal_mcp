@@ -1,6 +1,7 @@
 #include "MCP/Execute/McpNativeGatewaySchemaKeywords.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "MCP/Execute/Request/McpNativeGatewayParameterHints.h"
+#include "Algo/Find.h"
 // McpNativeGatewaySchemaKeywords.cpp — per-keyword semantics for the canonical
 // Draft-2020-12 subset. The document traversal that applies these lives in
 // McpNativeGatewaySchemaValidation.cpp.
@@ -25,18 +26,13 @@ const TCHAR* const SupportedKeywords[] = {
 	TEXT("maxLength"),
 	TEXT("x-unreal-reflection-boundary"),
 	TEXT("requiredOneOf"),
+	TEXT("deprecated"), // annotations: an older reply name, and the ones McpProjectCanonicalOutput fills from
+	TEXT("x-aliases"),
 };
 
 bool IsSupportedKeyword(const FString& Keyword)
 {
-	for (const TCHAR* Supported : SupportedKeywords)
-	{
-		if (Keyword == Supported)
-		{
-			return true;
-		}
-	}
-	return false;
+	return Algo::FindByPredicate(SupportedKeywords, [&Keyword](const TCHAR* Supported) { return Keyword == Supported; }) != nullptr;
 }
 
 FString JoinPointer(const FString& Pointer, const FString& Segment)

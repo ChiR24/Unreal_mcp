@@ -54,7 +54,8 @@
     "native:check": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/native-gates.ps1",
     "manifest:generate": "node --loader ts-node/esm scripts/generate-gateway-manifest.ts",
     "generate": "npm run -s registry:generate && npm run -s manifest:generate",
-    "caps:check": "node scripts/check-silent-caps.mjs"
+    "caps:check": "node scripts/check-silent-caps.mjs",
+    "names:check": "node scripts/check-reply-names.mjs"
   },
   "engines": {
     "node": ">=20.19.0"
