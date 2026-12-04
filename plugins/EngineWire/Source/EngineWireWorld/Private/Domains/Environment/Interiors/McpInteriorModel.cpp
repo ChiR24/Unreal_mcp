@@ -183,7 +183,7 @@ FBuilt Build(const FLayoutSpec& Spec, const TArray<FCut>& Cuts, const FWalk& Gri
             for (int32 Side = 0; Side < 4; ++Side) Sides.Add(M.NewBool());
             M.ExactlyOne(Sides);
             // Beside it: left or right of its front, so a +X or -X side only at an odd turn (its front along y).
-            for (int32 Side = 0; Side < 4; ++Side) M.Implies(Sides[Side], {Side % 2 == 0 ? B.Odd[I] : Not(B.Odd[I])});
+            for (int32 Side = 0; Side < 4; ++Side) M.Implies(Sides[Side], {Side % 2 == 0 ? B.Odd[I] : McpCpSat::Not(B.Odd[I])});
         }
         for (int32 Option = 0; Option < (It.bFront ? 4 : 8); ++Option)
         {

@@ -70,7 +70,7 @@ void FModel::BoolOr(const TArray<int32> &L, const TArray<int32> &Enforce) { Cons
 void FModel::AtMostOne(const TArray<int32> &L) { Constraints.Add(Constraint(26, Literals(L), {})); }
 void FModel::ExactlyOne(const TArray<int32> &L) { Constraints.Add(Constraint(29, Literals(L), {})); }
 void FModel::Product(const FExpr &Target, const FExpr &A, const FExpr &B) {
-  FWriter W;
+  McpCpSatWire::FWriter W;
   W.Message(1, ExprBytes(Target));
   W.Message(2, ExprBytes(A));
   W.Message(2, ExprBytes(B));
