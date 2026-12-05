@@ -76,19 +76,21 @@ bool FCombatActionContext::HandleCombatFeel() const {
   Spec.TeamVariable = GetJsonStringField(Payload, TEXT("teamVariable"));
   const FProperty *Team = nullptr;
   if (!Spec.TeamVariable.IsEmpty()) {
-    // The pawn's own value is compared with the target's, so both classes hold the variable, of one type.
-    UClass *Own = Blueprint->SkeletonGeneratedClass ? Blueprint->SkeletonGeneratedClass.Get() : Blueprint->GeneratedClass.Get();
-    const FProperty *Mine = Own ? McpFeel::TeamProperty(*Own, Spec.TeamVariable, Why) : nullptr;
-    Team = Mine ? McpFeel::TeamProperty(*Target, Spec.TeamVariable, Why) : nullptr;
-    if (Team && !Team->SameType(Mine)) {
-      Why = FString::Printf(TEXT("teamVariable %s is a %s on %s and a %s on %s"), *Spec.TeamVariable, *Mine->GetCPPType(), *Blueprint->GetName(), *Team->GetCPPType(), *Target->GetName());
-      Team = nullptr;
+    // The pawn's own variable; the class that declares it is the side's kind, whose members are compared.
+    for (UClass *Own : {Blueprint->GeneratedClass.Get(), Blueprint->SkeletonGeneratedClass.Get()}) {
+      Team = Own && !Team ? Own->FindPropertyByName(*Spec.TeamVariable) : Team;
     }
+    UClass *Side = Team ? Team->GetOwnerClass() : nullptr;
+    const UBlueprint *Declares = Side ? Cast<UBlueprint>(Side->ClassGeneratedBy) : nullptr;
+    Side = Declares && Declares->GeneratedClass ? Declares->GeneratedClass.Get() : Side;
+    Team = Side ? McpFeel::TeamProperty(*Side, Spec.TeamVariable, Why) : nullptr;
     if (!Team) {
-      SendAutomationError(RequestingSocket, RequestId, Why.IsEmpty() ? FString::Printf(TEXT("%s is not compiled"), *Blueprint->GetName()) : Why, TEXT("INVALID_ARGUMENT"));
+      SendAutomationError(RequestingSocket, RequestId,
+                          Why.IsEmpty() ? FString::Printf(TEXT("%s has no compiled variable named %s"), *Blueprint->GetName(), *Spec.TeamVariable) : Why,
+                          TEXT("INVALID_ARGUMENT"));
       return true;
     }
-    Why.Reset();
+    Spec.TeamClass = Side->GetPathName();
   }
   const FString Camera = CameraOf(*Blueprint, GetJsonStringField(Payload, TEXT("camera")), Why);
   if (!Why.IsEmpty()) {

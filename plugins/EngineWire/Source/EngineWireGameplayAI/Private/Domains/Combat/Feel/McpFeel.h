@@ -39,9 +39,11 @@ struct FSpec {
   int32 Buffer = 8;      // frames a press waits
   double ShakeAngle = 4.0, ShakeDecay = 1.0, FreezeDilation = 0.05;
   FString TargetClass = TEXT("/Script/Engine.Pawn");
-  // A variable of the pawn and the target class (teamVariable): the swing strikes only a target whose value of it differs
-  // from the pawn's own, so a side never hits itself. Empty strikes every target.
+  // A variable of the pawn (teamVariable): a target of the class that declares it (TeamClass, the pawn's side and its
+  // rivals' kind) is struck only when its value differs from the pawn's own, so a side never hits itself; a target not
+  // of that class has no side and is struck (a boss, a monster). Empty strikes every target.
   FString TeamVariable;
+  FString TeamClass;
 };
 
 struct FState {
@@ -73,13 +75,15 @@ bool ReadClass(const UClass &Class, FSpec &Out);
 const FProperty *TeamProperty(const UClass &Class, const FString &Name, FString &OutWhy);
 // The KismetMathLibrary/KismetStringLibrary function (and its library) that is true when two values of Team differ.
 TPair<FString, FString> TeamDiffers(const FProperty &Team);
-// Whether Pawn may strike Target: no team variable in Spec, or Target's value of it differs from Pawn's.
+// The class that declares Pawn's team variable (its generated class when a Blueprint declares it); null without one.
+UClass *TeamClassOf(const FSpec &Spec, const AActor &Pawn);
+// Whether Pawn may strike Target: no team variable in Spec, Target is not of the team class, or its value differs.
 bool Rivals(const FSpec &Spec, const AActor &Pawn, const AActor &Target);
-// Target's value of the team variable made Pawn's own (bSame) or another one (a rival's).
+// Target's value of the team variable (when it is of the team class) made Pawn's own (bSame) or another one.
 void SetTeam(const FSpec &Spec, const AActor &Pawn, AActor &Target, bool bSame);
 
-// The recipe; Camera is the component variable the shake turns (none when empty); Team is Spec's team variable on the
-// target class (null without one).
+// The recipe; Camera is the component variable the shake turns (none when empty); Team is Spec's team variable on its team
+// class (null without one).
 TSharedPtr<FJsonObject> Recipe(const FSpec &Spec, const FString &Camera, const FProperty *Team);
 // One input's recipe (its own tag): the key's press becomes the pending input Input.
 TSharedPtr<FJsonObject> InputRecipe(int32 Input, const FString &Key);

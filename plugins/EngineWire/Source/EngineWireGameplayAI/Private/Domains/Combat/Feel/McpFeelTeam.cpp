@@ -1,7 +1,8 @@
 // Copyright (c) 2025 EngineWire Contributors
-// compile_combat_feel's teamVariable: the swing strikes only targets whose value of a variable the pawn and its targets
-// share differs from the pawn's own. The recipe compares the two with the engine's own NotEqual for the type; the audit
-// reads and writes the same variable on its probes, so its model strikes what the compiled graph strikes.
+// compile_combat_feel's teamVariable: a target of the class that declares the pawn's team variable is struck only when
+// its value differs from the pawn's own; any other target has no side and is struck. The recipe casts to that class and
+// compares with the engine's own NotEqual for the type; the audit reads and writes the same variable on its probes, so
+// its model strikes what the compiled graph strikes.
 #include "Domains/Combat/Feel/McpFeel.h"
 
 #include "GameFramework/Actor.h"
@@ -31,26 +32,22 @@ TPair<FString, FString> TeamDiffers(const FProperty &Team) {
   return {Fn, TEXT("/Script/Engine.KismetMathLibrary")};
 }
 
+UClass *TeamClassOf(const FSpec &Spec, const AActor &Pawn) {
+  const FProperty *Team = Spec.TeamVariable.IsEmpty() ? nullptr : Pawn.GetClass()->FindPropertyByName(*Spec.TeamVariable);
+  return Team ? Team->GetOwnerClass() : nullptr;
+}
+
 namespace {
+// The team variable when Target is of the team class.
 const FProperty *Shared(const FSpec &Spec, const AActor &Pawn, const AActor &Target) {
-  const FProperty *Mine = Spec.TeamVariable.IsEmpty() ? nullptr : Pawn.GetClass()->FindPropertyByName(*Spec.TeamVariable);
-  const FProperty *Theirs = Mine ? Target.GetClass()->FindPropertyByName(*Spec.TeamVariable) : nullptr;
-  return Theirs && Theirs->SameType(Mine) ? Mine : nullptr;
+  UClass *Side = TeamClassOf(Spec, Pawn);
+  return Side && Target.IsA(Side) ? Side->FindPropertyByName(*Spec.TeamVariable) : nullptr;
 }
 } // namespace
 
 bool Rivals(const FSpec &Spec, const AActor &Pawn, const AActor &Target) {
-  if (Spec.TeamVariable.IsEmpty()) {
-    return true;
-  }
-  // The compiled graph casts each target to the target class and skips one the cast refuses, as it does one without
-  // the variable.
-  const FProperty *Mine = Shared(Spec, Pawn, Target);
-  if (!Mine) {
-    return false;
-  }
-  const FProperty *Theirs = Target.GetClass()->FindPropertyByName(*Spec.TeamVariable);
-  return !Mine->Identical(Mine->ContainerPtrToValuePtr<void>(&Pawn), Theirs->ContainerPtrToValuePtr<void>(&Target));
+  const FProperty *Team = Shared(Spec, Pawn, Target);
+  return !Team || !Team->Identical(Team->ContainerPtrToValuePtr<void>(&Pawn), Team->ContainerPtrToValuePtr<void>(&Target));
 }
 
 void SetTeam(const FSpec &Spec, const AActor &Pawn, AActor &Target, bool bSame) {
@@ -59,7 +56,7 @@ void SetTeam(const FSpec &Spec, const AActor &Pawn, AActor &Target, bool bSame) 
     return;
   }
   const void *From = Mine->ContainerPtrToValuePtr<void>(&Pawn);
-  void *To = Target.GetClass()->FindPropertyByName(*Spec.TeamVariable)->ContainerPtrToValuePtr<void>(&Target);
+  void *To = Mine->ContainerPtrToValuePtr<void>(&Target);
   Mine->CopySingleValue(To, From);
   if (bSame) {
     return;

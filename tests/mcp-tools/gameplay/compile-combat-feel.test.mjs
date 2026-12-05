@@ -4,8 +4,8 @@
 // with every move landing and the camera found for the shake. A custom two-move set (a slash that chains into a spin)
 // on one key passes too; a buffer past twelve frames fails the buffer rule while the Blueprint still matches its model.
 // Sides: a brawler with a Team variable compiled with teamVariable Team strikes rivals only; the audit's team rule puts an
-// ally on the rival's spot and the swing passes it by. A team variable either class lacks, or of a type no team can be,
-// is refused. Bad requests are refused.
+// ally on the rival's spot and the swing passes it by; aimed at every Pawn, team-less targets are rivals too. A team
+// variable the Blueprint lacks, or of a type no team can be, is refused. Bad requests are refused.
 // (tests/mcp-tools/gameplay/compile-combat-feel.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -63,7 +63,12 @@ const testCases = [
     { path: 'structuredContent.result.proof.rules.team.checked', equals: 2, label: 'an ally on each move\'s rival spot' },
     { path: 'structuredContent.result.proof.rules.team.failed', equals: 0, label: 'every swing passes the ally by' },
   ] },
-  { scenario: 'ERROR: a team variable the targets lack', toolName: 'manage_combat', arguments: { action: 'compile_combat_feel', blueprintPath: BRAWLER, moves: MOVES, inputs: [{ key: 'G', starts: 'Slash' }], targetClass: '/Script/Engine.Character', teamVariable: 'Team' }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'COMPILE: the brawler at every Pawn by its Team: team-less targets are rivals, its side is spared', toolName: 'manage_combat', arguments: { action: 'compile_combat_feel', blueprintPath: BRAWLER, moves: MOVES, inputs: [{ key: 'G', starts: 'Slash' }], teamVariable: 'Team' }, expected: 'success', timeoutMs: 240000, assertions: [
+    ...PROVED(2),
+    { path: 'structuredContent.result.proof.rules.team.checked', equals: 2, label: 'an ally of its side on each move\'s rival spot' },
+    { path: 'structuredContent.result.proof.rules.team.failed', equals: 0, label: 'every swing passes the ally by' },
+  ] },
+  { scenario: 'ERROR: a team variable the Blueprint lacks', toolName: 'manage_combat', arguments: { action: 'compile_combat_feel', blueprintPath: BRAWLER, moves: MOVES, inputs: [{ key: 'G', starts: 'Slash' }], teamVariable: 'Side' }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: a team variable no team can be', toolName: 'manage_combat', arguments: { action: 'compile_combat_feel', blueprintPath: BRAWLER, moves: MOVES, inputs: [{ key: 'G', starts: 'Slash' }], targetClass: `${BRAWLER}.BP_Brawler_C`, teamVariable: 'Aim' }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'AUDIT: the hero as it stands passes', toolName: 'manage_combat', arguments: { action: 'audit_combat_feel', blueprintPath: HERO }, expected: 'success', timeoutMs: 180000, assertions: [
     { path: 'structuredContent.result.verdict', equals: 'pass', label: 'pass' },

@@ -3,7 +3,7 @@
 //   FeelInArc(Target, Move) -> In: Target lies within the move's height, range and horizontal arc in front.
 //   FeelStart(To): the move begins at its first frame; the buffer is spent and the swing has hit nothing yet.
 //   FeelUnfreeze: the pawn and every target the hit pause slowed run at full speed again.
-//   FeelStrike: every target in the arc the swing has not hit yet (and, with a team variable, of another team) is hit: ApplyDamage, a launch for a Character,
+//   FeelStrike: every target in the arc the swing has not hit yet (with a team variable, not one of the pawn's side) is hit: ApplyDamage, a launch for a Character,
 //     OnCombatHit; then the pause (hitstop frames, the pawn and those hit slowed) and camera trauma.
 // CombatStep and the event graph that runs it are in McpFeelStep.cpp and McpFeelGraph.cpp.
 #include "Domains/Combat/Feel/McpFeel.h"
@@ -104,7 +104,7 @@ McpRecipeSteps::FSteps UnfreezeSteps() {
   return W.S;
 }
 
-McpRecipeSteps::FSteps StrikeSteps(const FSpec &Spec, const FString &TargetCast, const FString &TeamFn, const FString &TeamLib) {
+McpRecipeSteps::FSteps StrikeSteps(const FSpec &Spec, const FString &SideCast, const FString &TeamFn, const FString &TeamLib) {
   using namespace McpRecipeSteps;
   FWriter W(TEXT("sk"), TEXT("$fsk.then"));
   const FString Move = W.Get(Vars::Move);
@@ -114,23 +114,22 @@ McpRecipeSteps::FSteps StrikeSteps(const FSpec &Spec, const FString &TargetCast,
     const FString Other = W.Op(TEXT("NotEqual_ObjectObject"), Each, W.Self());
     const FString Fresh = W.Pure(TEXT("Not_PreBool"), MathLib, {{TEXT("A"), W.Pure(TEXT("Array_Contains"), ArrayLib, {{TEXT("TargetArray"), W.Get(Vars::HitThisSwing)}, {TEXT("ItemToFind"), Each}})}});
     const FString In = W.Pure(TEXT("FeelInArc"), FString(), {{TEXT("Target"), Each}, {TEXT("Move"), Move}}, TEXT("In"));
-    FString May = W.Op(TEXT("BooleanAND"), W.Op(TEXT("BooleanAND"), Other, Fresh), In);
-    FString NotTarget;
+    const FString Skip = W.If(W.Op(TEXT("BooleanAND"), W.Op(TEXT("BooleanAND"), Other, Fresh), In));
+    FString Ally, NoSide;
     if (!Spec.TeamVariable.IsEmpty()) {
-      // A rival only: the target, as the target class, holds another value of the team variable than the pawn.
-      const FString AsTarget = W.Id();
-      W.S.Node(AsTarget, TEXT("Cast"))->SetStringField(TEXT("targetClass"), Spec.TargetClass);
-      W.S.Link(Each, FWriter::PinOf(AsTarget, TEXT("Object")));
-      W.Join(AsTarget);
-      W.Open = {FWriter::PinOf(AsTarget, TEXT("then"))};
-      NotTarget = FWriter::PinOf(AsTarget, TEXT("CastFailed"));
+      // A target of the team class is struck only when its value differs from the pawn's; any other has no side.
+      const FString AsSide = W.Id();
+      W.S.Node(AsSide, TEXT("Cast"))->SetStringField(TEXT("targetClass"), Spec.TeamClass);
+      W.S.Link(Each, FWriter::PinOf(AsSide, TEXT("Object")));
+      W.Join(AsSide);
+      W.Open = {FWriter::PinOf(AsSide, TEXT("then"))};
+      NoSide = FWriter::PinOf(AsSide, TEXT("CastFailed"));
       const FString Theirs = W.Id();
-      W.S.Node(Theirs, TEXT("VariableGet"), Spec.TeamVariable, Spec.TargetClass);
-      W.S.Link(FWriter::PinOf(AsTarget, TargetCast), FWriter::PinOf(Theirs, TEXT("self")));
-      const FString Differs = W.Pure(TeamFn, TeamLib, {{TEXT("A"), W.Get(Spec.TeamVariable)}, {TEXT("B"), FWriter::PinOf(Theirs, Spec.TeamVariable)}});
-      May = W.Op(TEXT("BooleanAND"), May, Differs);
+      W.S.Node(Theirs, TEXT("VariableGet"), Spec.TeamVariable, Spec.TeamClass);
+      W.S.Link(FWriter::PinOf(AsSide, SideCast), FWriter::PinOf(Theirs, TEXT("self")));
+      Ally = W.If(W.Pure(TeamFn, TeamLib, {{TEXT("A"), W.Get(Spec.TeamVariable)}, {TEXT("B"), FWriter::PinOf(Theirs, Spec.TeamVariable)}}));
+      W.Open.Add(NoSide);
     }
-    const FString Skip = W.If(May);
     W.Call(TEXT("Array_Add"), ArrayLib, {{TEXT("TargetArray"), W.Get(Vars::HitThisSwing)}, {TEXT("NewItem"), Each}});
     W.Call(TEXT("Array_Add"), ArrayLib, {{TEXT("TargetArray"), W.Get(Vars::NewHits)}, {TEXT("NewItem"), Each}});
     W.Call(TEXT("ApplyDamage"), StaticsLib, {{TEXT("DamagedActor"), Each}, {TEXT("BaseDamage"), W.At(Vars::Damage, Move)},
@@ -156,8 +155,8 @@ McpRecipeSteps::FSteps StrikeSteps(const FSpec &Spec, const FString &TargetCast,
                                                                      {TEXT("LaunchVelocity"), W.Op(TEXT("Add_VectorVector"), Away, Up)},
                                                                      {TEXT("bXYOverride"), TEXT("true")}, {TEXT("bZOverride"), TEXT("true")}});
     W.Open.Append({Failed, Skip});
-    if (!NotTarget.IsEmpty()) {
-      W.Open.Add(NotTarget);
+    if (!Ally.IsEmpty()) {
+      W.Open.Add(Ally);
     }
   });
   const FString Count = W.Pure(TEXT("Array_Length"), ArrayLib, {{TEXT("TargetArray"), W.Get(Vars::NewHits)}});
@@ -186,14 +185,14 @@ TSharedPtr<FJsonObject> Recipe(const FSpec &Spec, const FString &Camera, const F
   Hit->SetArrayField(TEXT("parameters"), {Pin(TEXT("Victim"), ActorType), Pin(TEXT("Move"), TEXT("Int"))});
   Out->SetArrayField(TEXT("dispatchers"), {MakeShared<FJsonValueObject>(Hit)});
   // The cast's output pin is named for the class as the editor shows it (UK2Node_DynamicCast).
-  const UClass *Target = Team ? LoadObject<UClass>(nullptr, *Spec.TargetClass) : nullptr;
-  const FString TargetCast = Target ? TEXT("As") + Target->GetDisplayNameText().ToString() : FString();
+  const UClass *Side = Team ? LoadObject<UClass>(nullptr, *Spec.TeamClass) : nullptr;
+  const FString SideCast = Side ? TEXT("As") + Side->GetDisplayNameText().ToString() : FString();
   const TPair<FString, FString> Differs = Team ? TeamDiffers(*Team) : TPair<FString, FString>();
   Out->SetArrayField(TEXT("functions"),
                      {Function(TEXT("fia"), TEXT("FeelInArc"), {Pin(TEXT("Target"), ActorType), Pin(TEXT("Move"), TEXT("Int"))}, {Pin(TEXT("In"), TEXT("Bool"))}, true, InArcSteps()),
                       Function(TEXT("fst"), TEXT("FeelStart"), {Pin(TEXT("To"), TEXT("Int"))}, {}, false, StartSteps()),
                       Function(TEXT("fuf"), TEXT("FeelUnfreeze"), {}, {}, false, UnfreezeSteps()),
-                      Function(TEXT("fsk"), TEXT("FeelStrike"), {}, {}, false, StrikeSteps(Spec, TargetCast, Differs.Key, Differs.Value)),
+                      Function(TEXT("fsk"), TEXT("FeelStrike"), {}, {}, false, StrikeSteps(Spec, SideCast, Differs.Key, Differs.Value)),
                       Function(TEXT("fcs"), TEXT("CombatStep"), {Pin(TEXT("Input"), TEXT("Int"))}, {}, false, StepFunction(Spec))});
   const TSharedPtr<FJsonObject> Hook = MakeShared<FJsonObject>();
   Hook->SetStringField(TEXT("id"), TEXT("fbBegin"));

@@ -3,7 +3,7 @@
 // defaults are what is judged). Rules: frames, chains, hitstop, buffer, shake (McpFeelRules.cpp); wiring (CombatStep,
 // its helpers, the CombatTick timer and every input's binding are compiled); reach (each move, played from idle along
 // its shortest combo, strikes a target in front of it at half its range); team (with a team variable, that swing passes by
-// an ally standing where the rival it strikes stands); conformance (a probe of the class, placed
+// an ally of the pawn's side standing where the rival it strikes stands); conformance (a probe of the class, placed
 // out of the level's way with targets round it, has its compiled CombatStep held to McpFeel::Step after every frame:
 // state, who the swing hit, and every time dilation of the hit pause; along each move's combo, each input pressed at
 // every frame of each move's window and around it, mashing, and seeded random play); restored (the probe and its
@@ -122,9 +122,12 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
     UClass *TargetClass = TargetProp ? Cast<UClass>(TargetProp->GetObjectPropertyValue_InContainer(Class->GetDefaultObject())) : nullptr;
     TargetClass = TargetClass ? TargetClass : APawn::StaticClass();
     // Dummies are Characters where the targets include them, else the target class itself.
-    // With a team variable they are the target class, which holds it: rivals, and one of the pawn's own side.
-    UClass *DummyClass = ACharacter::StaticClass()->IsChildOf(TargetClass) && Spec.TeamVariable.IsEmpty() ? ACharacter::StaticClass() : TargetClass;
+    UClass *DummyClass = ACharacter::StaticClass()->IsChildOf(TargetClass) ? ACharacter::StaticClass() : TargetClass;
     AActor *Pawn = SpawnAt(World, Class, Site);
+    // With a team variable, dummies of the team class are made rivals, and an ally of the pawn's side (the team class,
+    // when it is a target) stands on the spot of the rival straight ahead.
+    UClass *Side = Pawn ? TeamClassOf(Spec, *Pawn) : nullptr;
+    UClass *AllyClass = Side && Side->IsChildOf(TargetClass) ? Side : nullptr;
     TArray<AActor *> Spawned, Inside, Allies;
     for (const FMove &M : Spec.Moves) {
       // Straight ahead at half range, just inside the arc's edge, just outside it, past the range, and above.
@@ -141,7 +144,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
         }
       }
       // An ally where the rival straight ahead stands: the swing that strikes the rival passes it by.
-      AActor *Ally = Pawn && !Spec.TeamVariable.IsEmpty() ? SpawnAt(World, DummyClass, Site + Probes[0]) : nullptr;
+      AActor *Ally = Pawn && AllyClass ? SpawnAt(World, AllyClass, Site + Probes[0]) : nullptr;
       if (Ally) {
         SetTeam(Spec, *Pawn, *Ally, true);
         Spawned.Add(Ally);
