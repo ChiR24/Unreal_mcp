@@ -94,7 +94,13 @@ FGraph Build(UWorld* World, const FMover& Mover, const FBox& Bounds, int32 MaxCe
                 }
                 // A surface the pawn can stand on and fit above; one under a blocker it needs a capsule's height below it
                 // (a surface coincident with the one above, such as two overlapping slabs, is that same floor).
-                const bool bRoom = Layer == 0 || Top - Hit.ImpactPoint.Z >= 2.0 * Mover.HalfHeight;
+                // And it must be under the blocker, not inside it: looking up from it the first thing seen is a ceiling
+                // (a face turned down). Inside a closed solid, such as a building block whose collision is its triangle
+                // mesh, nothing is seen (the solid's own faces turn away) and the capsule overlap cannot tell either.
+                FHitResult Up;
+                const bool bUnder = Layer == 0 || (World->LineTraceSingleByChannel(Up, Hit.ImpactPoint + FVector(0.0, 0.0, 2.0), FVector(Column.X, Column.Y, Top + 1.0), ECC_Pawn, Query) &&
+                    !Up.bStartPenetrating && Up.ImpactNormal.Z < 0.0);
+                const bool bRoom = bUnder && (Layer == 0 || Top - Hit.ImpactPoint.Z >= 2.0 * Mover.HalfHeight);
                 if (bRoom && Hit.ImpactNormal.Z >= Mover.WalkableZ &&
                     !World->OverlapBlockingTestByChannel(Hit.ImpactPoint + FVector(0.0, 0.0, Mover.HalfHeight + 3.0), FQuat::Identity, ECC_Pawn, Capsule, Query))
                 {

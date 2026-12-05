@@ -2,7 +2,7 @@
 // manage_character compile_camera_envelope and audit_camera_envelope: a Character with no camera, in a walled 30 m
 // room, gets a spring arm and camera fitted to the room, and the proof finds the arm kept, the pawn in view, no
 // clipping and no pops, with the engine's own spring arm agreeing with the model. The same camera in a corridor too
-// narrow for it fails. Bad requests are refused.
+// narrow for it fails, and a pawn is never placed inside a solid block. Bad requests are refused.
 // (tests/mcp-tools/gameplay/compile-camera-envelope.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -58,6 +58,12 @@ const testCases = [
     { path: 'structuredContent.result.socketOffset.2', equals: 40, label: 'at the socket height asked' },
     { path: 'structuredContent.result.proof.views', gte: 16, label: 'eight yaws at two pitches' },
   ] },
+  { scenario: 'Setup: a solid block sunk into the room floor, its collision its own triangles', toolName: 'manage_geometry', arguments: { action: 'create_primitive', primitive: 'box', name: `CEBlock_${ts}`, location: { x: X, y: Y, z: Z + 150 }, dimensions: { x: 600, y: 600, z: 400 } }, expected: 'success' },
+  { scenario: 'AUDIT: nobody stands inside the solid block, so no view hides the pawn in it', toolName: 'manage_character', arguments: { action: 'audit_camera_envelope', blueprintPath: HERO, ...ROOM }, expected: 'success', timeoutMs: 180000, assertions: [
+    { path: 'structuredContent.result.occluded', equals: 0, label: 'the pawn always in view' },
+    { path: 'structuredContent.result.clipping', equals: 0, label: 'no clipping' },
+  ] },
+  { scenario: 'Cleanup: the block', toolName: 'control_actor', arguments: { action: 'delete', actorName: `CEBlock_${ts}` }, expected: 'success|not found' },
   { scenario: 'ERROR: an actor that is no character', toolName: 'manage_character', arguments: { action: 'compile_camera_envelope', blueprintPath: PLAIN, ...ROOM }, expected: 'error|NOT_A_CHARACTER_BLUEPRINT' },
   { scenario: 'ERROR: a character with no spring arm to audit', toolName: 'manage_character', arguments: { action: 'audit_camera_envelope', blueprintPath: BARE, ...ROOM }, expected: 'error|NO_SPRING_ARM' },
   { scenario: 'ERROR: an area that is no actor', toolName: 'manage_character', arguments: { action: 'audit_camera_envelope', blueprintPath: HERO, area: `Nowhere_${ts}` }, expected: 'error|ACTOR_NOT_FOUND' },
