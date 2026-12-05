@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 // The combat feel as a behaviour recipe (McpBlueprintBehaviour::Author), with plain engine nodes only:
-//   FeelInArc(Target, Move) -> In: Target lies within the move's height, range and horizontal arc in front.
+//   FeelInArc(Target, Move) -> In: Target's body lies within the move's height and range, its centre in the horizontal arc in front.
 //   FeelStart(To): the move begins at its first frame; the buffer is spent and the swing has hit nothing yet.
 //   FeelUnfreeze: the pawn and every target the hit pause slowed run at full speed again.
 //   FeelStrike: every target in the arc the swing has not hit yet (with a team variable, not one of the pawn's side) is hit: ApplyDamage, a launch for a Character,
@@ -74,8 +74,14 @@ McpRecipeSteps::FSteps InArcSteps() {
   const FString Cos = W.Pure(TEXT("DegCos"), MathLib, {{TEXT("A"), W.Op(TEXT("Divide_DoubleDouble"), W.At(Vars::Arc, Move), TEXT("2.0"))}});
   const FString Need = W.Op(TEXT("Multiply_DoubleDouble"), W.Op(TEXT("Multiply_DoubleDouble"), Cos, Distance), W.Pure(TEXT("VSize2D"), MathLib, {{TEXT("A"), Forward}}));
   const FString Facing = W.Op(TEXT("GreaterEqual_DoubleDouble"), W.Pure(TEXT("DotProduct2D"), MathLib, {{TEXT("A"), Forward}, {TEXT("B"), Flat}}), Need);
-  const FString Near = W.Op(TEXT("LessEqual_DoubleDouble"), Distance, W.At(Vars::Range, Move));
-  const FString Rise = W.Pure(TEXT("Abs"), MathLib, {{TEXT("A"), W.Pure(TEXT("BreakVector"), MathLib, {{TEXT("InVec"), Offset}}, TEXT("Z"))}});
+  // Range and height to the target's body: its root component's box extent (Get Component Bounds), as the model's BodyOf.
+  const FString Root = W.Pure(TEXT("K2_GetRootComponent"), ActorClass, {{TEXT("self"), TEXT("$fia.Target")}});
+  const FString Body = W.Pure(TEXT("GetComponentBounds"), SystemLib, {{TEXT("Component"), Root}}, TEXT("BoxExtent"));
+  const FString Side = W.Pure(TEXT("FMin"), MathLib, {{TEXT("A"), W.Pure(TEXT("BreakVector"), MathLib, {{TEXT("InVec"), Body}}, TEXT("X"))},
+                                                      {TEXT("B"), W.Pure(TEXT("BreakVector"), MathLib, {{TEXT("InVec"), Body}}, TEXT("Y"))}});
+  const FString Near = W.Op(TEXT("LessEqual_DoubleDouble"), W.Op(TEXT("Subtract_DoubleDouble"), Distance, Side), W.At(Vars::Range, Move));
+  const FString Rise = W.Op(TEXT("Subtract_DoubleDouble"), W.Pure(TEXT("Abs"), MathLib, {{TEXT("A"), W.Pure(TEXT("BreakVector"), MathLib, {{TEXT("InVec"), Offset}}, TEXT("Z"))}}),
+                            W.Pure(TEXT("BreakVector"), MathLib, {{TEXT("InVec"), Body}}, TEXT("Z")));
   const FString Level = W.Op(TEXT("LessEqual_DoubleDouble"), Rise, W.At(Vars::Height, Move));
   W.S.Link(W.Op(TEXT("BooleanAND"), W.Op(TEXT("BooleanAND"), Facing, Near), Level), TEXT("$fia_return.In"));
   return W.S;

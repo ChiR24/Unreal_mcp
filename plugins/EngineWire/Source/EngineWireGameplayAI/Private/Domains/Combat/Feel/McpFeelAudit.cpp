@@ -129,12 +129,19 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
     UClass *Side = Pawn ? TeamClassOf(Spec, *Pawn) : nullptr;
     UClass *AllyClass = Side && Side->IsChildOf(TargetClass) ? Side : nullptr;
     TArray<AActor *> Spawned, Inside, Allies;
+    // The dummies' body (range and height reach it, not its centre), read off one placed far below the probes.
+    FVector Body = FVector::ZeroVector;
+    if (AActor *Sizer = Pawn ? SpawnAt(World, DummyClass, Site - FVector(0, 0, 10000.0)) : nullptr) {
+      Body = BodyOf(*Sizer);
+      Sizer->Destroy();
+    }
+    const double Girth = FMath::Min(Body.X, Body.Y);
     for (const FMove &M : Spec.Moves) {
       // Straight ahead at half range, just inside the arc's edge, just outside it, past the range, and above.
       const double Edge = FMath::DegreesToRadians(M.Arc / 2.0);
-      const FVector Probes[] = {{M.Range * 0.5, 0, 0}, FVector(FMath::Cos(Edge - 0.035), FMath::Sin(Edge - 0.035), 0) * (M.Range - 2.0),
-                                FVector(FMath::Cos(Edge + 0.035), FMath::Sin(Edge + 0.035), 0) * (M.Range * 0.5), {M.Range + 5.0, 0, 0},
-                                {M.Range * 0.5, 0, M.Height + 5.0}};
+      const FVector Probes[] = {{M.Range * 0.5, 0, 0}, FVector(FMath::Cos(Edge - 0.035), FMath::Sin(Edge - 0.035), 0) * (M.Range + Girth - 2.0),
+                                FVector(FMath::Cos(Edge + 0.035), FMath::Sin(Edge + 0.035), 0) * (M.Range * 0.5), {M.Range + Girth + 5.0, 0, 0},
+                                {M.Range * 0.5, 0, M.Height + Body.Z + 5.0}};
       Inside.Add(nullptr);
       for (int32 P = 0; Pawn && P < UE_ARRAY_COUNT(Probes); ++P) {
         if (AActor *Dummy = SpawnAt(World, DummyClass, Site + Probes[P])) {
@@ -168,7 +175,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
       for (const FMove &M : Spec.Moves) {
         TArray<int32> &Shape = H.Shapes.AddDefaulted_GetRef();
         for (int32 T = 0; T < H.Targets.Num(); ++T) {
-          if (InArc(M, Pawn->GetActorForwardVector(), H.Targets[T]->GetActorLocation() - Pawn->GetActorLocation()) && Rivals(Spec, *Pawn, *H.Targets[T])) {
+          if (InArc(M, Pawn->GetActorForwardVector(), H.Targets[T]->GetActorLocation() - Pawn->GetActorLocation(), BodyOf(*H.Targets[T])) && Rivals(Spec, *Pawn, *H.Targets[T])) {
             Shape.Add(T);
           }
         }

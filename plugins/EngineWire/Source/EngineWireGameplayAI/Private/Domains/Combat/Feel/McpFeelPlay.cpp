@@ -42,7 +42,7 @@ bool Driven(UWorld &World, const UClass &Class, FString &OutName, FVector &OutFr
   return false;
 }
 
-// Whether a target could be in reach of the driven pawn: a pawn of the target class placed near where it begins, or a
+// Whether a target's body could be in reach of the driven pawn: a pawn of the target class placed near where it begins, or a
 // Player Start near it where the game mode may spawn its default pawn.
 bool TargetNear(UWorld &World, const FSpec &Spec, const FString &Name, const FVector &From) {
   double Reach = 0;
@@ -52,7 +52,7 @@ bool TargetNear(UWorld &World, const FSpec &Spec, const FString &Name, const FVe
   UClass *Target = LoadObject<UClass>(nullptr, *Spec.TargetClass);
   for (TActorIterator<AActor> It(&World); It; ++It) {
     const bool bCandidate = (Target && It->IsA(Target)) || It->IsA<APlayerStart>();
-    if (bCandidate && It->GetActorLabel() != Name && FVector::Dist(It->GetActorLocation(), From) < Reach + 300.0 && !(Name == TEXT("player") && It->IsA<APlayerStart>())) {
+    if (bCandidate && It->GetActorLabel() != Name && FVector::Dist(It->GetActorLocation(), From) < Reach + BodyOf(**It).GetMax() + 300.0 && !(Name == TEXT("player") && It->IsA<APlayerStart>())) {
       return true;
     }
   }
