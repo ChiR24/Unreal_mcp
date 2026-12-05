@@ -43,6 +43,9 @@ const testCases = [
     { path: 'structuredContent.result.proof.rules.showcase.failed', equals: 0, label: 'each phase shows its loop at 40 damage a second' },
     { path: 'structuredContent.result.proof.explored.0.complete', equals: true, label: 'every state explored' },
   ] },
+  { scenario: 'INFO: the step reads back with its array reads named as array reads', toolName: 'manage_blueprint', arguments: { action: 'read_graph_as_code', blueprintPath: BOSS, graphName: 'BossStep' }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.code', notIncludes: 'MediaPlaylist', label: 'no array Get read as Media Playlist\'s Get' },
+  ] },
   { scenario: 'IMPOSSIBLE: no attack can be punished', toolName: 'manage_combat', arguments: { action: 'compile_boss_encounter', blueprintPath: FRESH, attacks: PLAIN_ATTACKS }, expected: 'success', assertions: [
     { path: 'structuredContent.result.outcome', equals: 'impossible', label: 'impossible' },
     { path: 'structuredContent.result.conflict', length: 1, label: 'one rule' },

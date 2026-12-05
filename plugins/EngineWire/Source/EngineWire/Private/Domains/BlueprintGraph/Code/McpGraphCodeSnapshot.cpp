@@ -10,6 +10,7 @@
 #include "Engine/Blueprint.h"
 #include "K2Node_ConstructObjectFromClass.h"
 #include "K2Node_CustomEvent.h"
+#include "K2Node_DynamicCast.h"
 #include "K2Node_FunctionResult.h"
 #include "K2Node_IfThenElse.h"
 #include "K2Node_Knot.h"
@@ -164,6 +165,7 @@ FGraph Snapshot(UEdGraph* Graph)
         Row.Y = Node->NodePosY;
         Row.TypeId = TypeIdOf(Node);
         Row.Kind = SnapshotParts::KindOf(Node);
+        Row.bCast = Node->IsA<UK2Node_DynamicCast>();
         for (const UEdGraphPin* Pin : Node->Pins)
         {
             if (!Pin || Pin->bHidden)
@@ -263,7 +265,12 @@ void ExpandTypeIds(UBlueprint* Blueprint, const TArray<UEdGraph*>& Graphs, TArra
                 // Pose Search's, and another class's variable as the first class with a member of that title.
                 const FString Member = bOnMenu ? FString() : NodeMember(Graphs[GraphAt], Node.Guid);
                 const FMenuEntry* Own = Member.IsEmpty() ? nullptr : Entries.FindByPredicate([&](const FMenuEntry& Entry) { return MenuTitleKey(Entry.Id) == Name.Key && MenuEntryMember(Entry) == Member; });
-                if (const FString* Found = bOnMenu ? nullptr : Own ? &Own->Id : Best.Find(Name.Key))
+                // The first entry of that title calls another member when the node's own is not on the menu (an array's
+                // Get read as Media Playlist's Get): the node keeps its own id rather than be named as a node it is not.
+                const FString* Other = Own || Member.IsEmpty() ? nullptr : Best.Find(Name.Key);
+                const FMenuEntry* OtherEntry = Other ? Entries.FindByPredicate([Other](const FMenuEntry& Entry) { return Entry.Id.Equals(*Other, ESearchCase::CaseSensitive); }) : nullptr;
+                const bool bOtherMember = OtherEntry && !MenuEntryMember(*OtherEntry).IsEmpty() && MenuEntryMember(*OtherEntry) != Member;
+                if (const FString* Found = bOnMenu || bOtherMember ? nullptr : Own ? &Own->Id : Best.Find(Name.Key))
                 {
                     Node.TypeId = *Found;
                 }
