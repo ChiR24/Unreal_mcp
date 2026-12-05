@@ -71,7 +71,7 @@ FString Shape(const TArray<TSharedRef<const FManagedArrayCollection>>& Lods)
 				Crc = FCrc::MemCrc32(&Q, sizeof(Q), Crc);
 			}
 		}
-		const ::Chaos::Softs::FCollectionPropertyConstFacade Config(TSharedPtr<const FManagedArrayCollection>(Lods[Lod]));
+		const ::Chaos::Softs::FCollectionPropertyConstFacade Config{TSharedPtr<const FManagedArrayCollection>(Lods[Lod])};
 		TArray<FString> Properties;
 		for (int32 Key = 0; Key < Config.Num(); ++Key)
 		{
