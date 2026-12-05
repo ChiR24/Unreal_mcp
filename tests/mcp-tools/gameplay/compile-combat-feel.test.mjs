@@ -3,7 +3,9 @@
 // (Jab, Cross, Hook on light, Heavy on heavy) and the proof holds the compiled CombatStep to its model frame by frame,
 // with every move landing and the camera found for the shake. A custom two-move set (a slash that chains into a spin)
 // on one key passes too; a buffer past twelve frames fails the buffer rule while the Blueprint still matches its model.
-// Bad requests are refused.
+// Sides: a brawler with a Team variable compiled with teamVariable Team strikes rivals only; the audit's team rule puts an
+// ally on the rival's spot and the swing passes it by. A team variable either class lacks, or of a type no team can be,
+// is refused. Bad requests are refused.
 // (tests/mcp-tools/gameplay/compile-combat-feel.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -14,6 +16,7 @@ const HERO = `${DIR}/BP_Hero`;
 const CUSTOM = `${DIR}/BP_Blade`;
 const PLAIN = `${DIR}/BP_Plain`;
 const BARE = `${DIR}/BP_Bare`;
+const BRAWLER = `${DIR}/BP_Brawler`;
 const MOVES = [
   { name: 'Slash', startup: 6, active: 4, recovery: 14, damage: 20, range: 200, arc: 120, height: 150, knockback: 400, lift: 100, shake: 0.3, chain: [{ input: 0, to: 'Spin' }] },
   { name: 'Spin', startup: 10, active: 6, recovery: 20, cancelFrom: 18, cancelTo: 30, damage: 35, range: 220, arc: 360, height: 150, knockback: 900, lift: 300, hitstop: 12, shake: 0.5 },
@@ -51,6 +54,17 @@ const testCases = [
     { path: 'structuredContent.result.proof.rules.buffer.failed', equals: 1, label: 'the buffer rule' },
     { path: 'structuredContent.result.proof.rules.conformance.failed', equals: 0, label: 'the Blueprint still agrees with its model' },
   ] },
+  { scenario: 'Setup: a brawler', toolName: 'manage_blueprint', arguments: { action: 'create', blueprintPath: BRAWLER, blueprintType: 'Character' }, expected: 'success' },
+  { scenario: 'Setup: its team', toolName: 'manage_blueprint', arguments: { action: 'add_variable', blueprintPath: BRAWLER, variableName: 'Team', variableType: 'Integer', isPublic: true }, expected: 'success' },
+  { scenario: 'Setup: a variable no team can be', toolName: 'manage_blueprint', arguments: { action: 'add_variable', blueprintPath: BRAWLER, variableName: 'Aim', variableType: 'Vector' }, expected: 'success' },
+  { scenario: 'COMPILE: the brawler strikes rivals only, by its Team', toolName: 'manage_combat', arguments: { action: 'compile_combat_feel', blueprintPath: BRAWLER, moves: MOVES, inputs: [{ key: 'G', starts: 'Slash' }], targetClass: `${BRAWLER}.BP_Brawler_C`, teamVariable: 'Team' }, expected: 'success', timeoutMs: 240000, assertions: [
+    ...PROVED(2),
+    { path: 'structuredContent.result.proof.teamVariable', equals: 'Team', label: 'by Team' },
+    { path: 'structuredContent.result.proof.rules.team.checked', equals: 2, label: 'an ally on each move\'s rival spot' },
+    { path: 'structuredContent.result.proof.rules.team.failed', equals: 0, label: 'every swing passes the ally by' },
+  ] },
+  { scenario: 'ERROR: a team variable the targets lack', toolName: 'manage_combat', arguments: { action: 'compile_combat_feel', blueprintPath: BRAWLER, moves: MOVES, inputs: [{ key: 'G', starts: 'Slash' }], targetClass: '/Script/Engine.Character', teamVariable: 'Team' }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: a team variable no team can be', toolName: 'manage_combat', arguments: { action: 'compile_combat_feel', blueprintPath: BRAWLER, moves: MOVES, inputs: [{ key: 'G', starts: 'Slash' }], targetClass: `${BRAWLER}.BP_Brawler_C`, teamVariable: 'Aim' }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'AUDIT: the hero as it stands passes', toolName: 'manage_combat', arguments: { action: 'audit_combat_feel', blueprintPath: HERO }, expected: 'success', timeoutMs: 180000, assertions: [
     { path: 'structuredContent.result.verdict', equals: 'pass', label: 'pass' },
     { path: 'structuredContent.result.rules.wiring.failed', equals: 0, label: 'wired' },

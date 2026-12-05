@@ -73,6 +73,23 @@ bool FCombatActionContext::HandleCombatFeel() const {
     return true;
   }
   Spec.TargetClass = Target->GetPathName();
+  Spec.TeamVariable = GetJsonStringField(Payload, TEXT("teamVariable"));
+  const FProperty *Team = nullptr;
+  if (!Spec.TeamVariable.IsEmpty()) {
+    // The pawn's own value is compared with the target's, so both classes hold the variable, of one type.
+    UClass *Own = Blueprint->SkeletonGeneratedClass ? Blueprint->SkeletonGeneratedClass.Get() : Blueprint->GeneratedClass.Get();
+    const FProperty *Mine = Own ? McpFeel::TeamProperty(*Own, Spec.TeamVariable, Why) : nullptr;
+    Team = Mine ? McpFeel::TeamProperty(*Target, Spec.TeamVariable, Why) : nullptr;
+    if (Team && !Team->SameType(Mine)) {
+      Why = FString::Printf(TEXT("teamVariable %s is a %s on %s and a %s on %s"), *Spec.TeamVariable, *Mine->GetCPPType(), *Blueprint->GetName(), *Team->GetCPPType(), *Target->GetName());
+      Team = nullptr;
+    }
+    if (!Team) {
+      SendAutomationError(RequestingSocket, RequestId, Why.IsEmpty() ? FString::Printf(TEXT("%s is not compiled"), *Blueprint->GetName()) : Why, TEXT("INVALID_ARGUMENT"));
+      return true;
+    }
+    Why.Reset();
+  }
   const FString Camera = CameraOf(*Blueprint, GetJsonStringField(Payload, TEXT("camera")), Why);
   if (!Why.IsEmpty()) {
     SendAutomationError(RequestingSocket, RequestId, Why, TEXT("COMPONENT_NOT_FOUND"));
@@ -82,7 +99,7 @@ bool FCombatActionContext::HandleCombatFeel() const {
   const McpBlueprintBehaviour::FSnapshot Before = McpBlueprintBehaviour::TakeSnapshot(Blueprint);
   TSharedPtr<FJsonObject> Report;
   for (int32 Part = -1; Part < Spec.Keys.Num(); ++Part) {
-    const TSharedPtr<FJsonObject> Recipe = Part < 0 ? McpFeel::Recipe(Spec, Camera) : McpFeel::InputRecipe(Part, Spec.Keys[Part]);
+    const TSharedPtr<FJsonObject> Recipe = Part < 0 ? McpFeel::Recipe(Spec, Camera, Team) : McpFeel::InputRecipe(Part, Spec.Keys[Part]);
     const McpBlueprintBehaviour::FAuthorResult Result = McpBlueprintBehaviour::Author(Bridge, RequestId, RequestingSocket, Blueprint->GetPathName(), Recipe, &Before);
     if (!Result.bApplied) {
       SendAutomationResponse(RequestingSocket, RequestId, false, Result.Message, Result.Report, Result.ErrorCode);

@@ -12,6 +12,7 @@
 
 class AActor;
 class FJsonObject;
+class FProperty;
 class UBlueprint;
 class UClass;
 class UWorld;
@@ -38,6 +39,9 @@ struct FSpec {
   int32 Buffer = 8;      // frames a press waits
   double ShakeAngle = 4.0, ShakeDecay = 1.0, FreezeDilation = 0.05;
   FString TargetClass = TEXT("/Script/Engine.Pawn");
+  // A variable of the pawn and the target class (teamVariable): the swing strikes only a target whose value of it differs
+  // from the pawn's own, so a side never hits itself. Empty strikes every target.
+  FString TeamVariable;
 };
 
 struct FState {
@@ -64,8 +68,19 @@ bool ReadSpec(const TSharedPtr<FJsonObject> &Payload, FSpec &Out, FString &OutWh
 // The moveset the compiled class holds now (its defaults may have been edited); false when it holds none.
 bool ReadClass(const UClass &Class, FSpec &Out);
 
-// The recipe; Camera is the component variable the shake turns (none when empty).
-TSharedPtr<FJsonObject> Recipe(const FSpec &Spec, const FString &Camera);
+// The team variable Name of Class when it is one a team may be: an Int, Byte (no enum), Bool, Name or String variable the
+// Blueprint can read. Null otherwise, with the reason.
+const FProperty *TeamProperty(const UClass &Class, const FString &Name, FString &OutWhy);
+// The KismetMathLibrary/KismetStringLibrary function (and its library) that is true when two values of Team differ.
+TPair<FString, FString> TeamDiffers(const FProperty &Team);
+// Whether Pawn may strike Target: no team variable in Spec, or Target's value of it differs from Pawn's.
+bool Rivals(const FSpec &Spec, const AActor &Pawn, const AActor &Target);
+// Target's value of the team variable made Pawn's own (bSame) or another one (a rival's).
+void SetTeam(const FSpec &Spec, const AActor &Pawn, AActor &Target, bool bSame);
+
+// The recipe; Camera is the component variable the shake turns (none when empty); Team is Spec's team variable on the
+// target class (null without one).
+TSharedPtr<FJsonObject> Recipe(const FSpec &Spec, const FString &Camera, const FProperty *Team);
 // One input's recipe (its own tag): the key's press becomes the pending input Input.
 TSharedPtr<FJsonObject> InputRecipe(int32 Input, const FString &Key);
 

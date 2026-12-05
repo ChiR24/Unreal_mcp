@@ -2,7 +2,8 @@
 // audit_combat_feel: a compiled moveset judged as it stands. The moveset comes from the class's variables (so edited
 // defaults are what is judged). Rules: frames, chains, hitstop, buffer, shake (McpFeelRules.cpp); wiring (CombatStep,
 // its helpers, the CombatTick timer and every input's binding are compiled); reach (each move, played from idle along
-// its shortest combo, strikes a target in front of it at half its range); conformance (a probe of the class, placed
+// its shortest combo, strikes a target in front of it at half its range); team (with a team variable, that swing passes by
+// an ally standing where the rival it strikes stands); conformance (a probe of the class, placed
 // out of the level's way with targets round it, has its compiled CombatStep held to McpFeel::Step after every frame:
 // state, who the swing hit, and every time dilation of the hit pause; along each move's combo, each input pressed at
 // every frame of each move's window and around it, mashing, and seeded random play); restored (the probe and its
@@ -121,9 +122,10 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
     UClass *TargetClass = TargetProp ? Cast<UClass>(TargetProp->GetObjectPropertyValue_InContainer(Class->GetDefaultObject())) : nullptr;
     TargetClass = TargetClass ? TargetClass : APawn::StaticClass();
     // Dummies are Characters where the targets include them, else the target class itself.
-    UClass *DummyClass = ACharacter::StaticClass()->IsChildOf(TargetClass) ? ACharacter::StaticClass() : TargetClass;
+    // With a team variable they are the target class, which holds it: rivals, and one of the pawn's own side.
+    UClass *DummyClass = ACharacter::StaticClass()->IsChildOf(TargetClass) && Spec.TeamVariable.IsEmpty() ? ACharacter::StaticClass() : TargetClass;
     AActor *Pawn = SpawnAt(World, Class, Site);
-    TArray<AActor *> Spawned, Inside;
+    TArray<AActor *> Spawned, Inside, Allies;
     for (const FMove &M : Spec.Moves) {
       // Straight ahead at half range, just inside the arc's edge, just outside it, past the range, and above.
       const double Edge = FMath::DegreesToRadians(M.Arc / 2.0);
@@ -133,10 +135,18 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
       Inside.Add(nullptr);
       for (int32 P = 0; Pawn && P < UE_ARRAY_COUNT(Probes); ++P) {
         if (AActor *Dummy = SpawnAt(World, DummyClass, Site + Probes[P])) {
+          SetTeam(Spec, *Pawn, *Dummy, false);
           Spawned.Add(Dummy);
           Inside.Last() = P == 0 ? Dummy : Inside.Last();
         }
       }
+      // An ally where the rival straight ahead stands: the swing that strikes the rival passes it by.
+      AActor *Ally = Pawn && !Spec.TeamVariable.IsEmpty() ? SpawnAt(World, DummyClass, Site + Probes[0]) : nullptr;
+      if (Ally) {
+        SetTeam(Spec, *Pawn, *Ally, true);
+        Spawned.Add(Ally);
+      }
+      Allies.Add(Ally);
     }
     if (Pawn) {
       FHarness H{Spec, *Pawn, {}, {}, Judge};
@@ -155,7 +165,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
       for (const FMove &M : Spec.Moves) {
         TArray<int32> &Shape = H.Shapes.AddDefaulted_GetRef();
         for (int32 T = 0; T < H.Targets.Num(); ++T) {
-          if (InArc(M, Pawn->GetActorForwardVector(), H.Targets[T]->GetActorLocation() - Pawn->GetActorLocation())) {
+          if (InArc(M, Pawn->GetActorForwardVector(), H.Targets[T]->GetActorLocation() - Pawn->GetActorLocation()) && Rivals(Spec, *Pawn, *H.Targets[T])) {
             Shape.Add(T);
           }
         }
@@ -163,12 +173,19 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
       const int32 Frames = Length(Spec);
       for (int32 M = 0; M < Spec.Moves.Num(); ++M) {
         const int32 Probe = Inside[M] ? H.Targets.IndexOfByKey(Inside[M]) : INDEX_NONE;
-        bool bStruck = false;
+        const int32 Friend = Allies[M] ? H.Targets.IndexOfByKey(Allies[M]) : INDEX_NONE;
+        bool bStruck = false, bSpared = true;
         int32 Hop = 0, Began = INDEX_NONE;
         // A run the compiled step leaves early says nothing of reach: conformance has the failure.
         const bool bRan = H.Run(FString::Printf(TEXT("%s from idle"), *Spec.Moves[M].Name), Frames,
                                 [&](int32 F, const FState &S) { return Press(Spec, Ways[M], F, S, Hop, Began, M, INDEX_NONE, 0); },
-                                [&](const FState &S) { bStruck = bStruck || (S.Move == M && S.HitThisSwing.Contains(Probe)); });
+                                [&](const FState &S) {
+                                  bStruck = bStruck || (S.Move == M && S.HitThisSwing.Contains(Probe));
+                                  bSpared = bSpared && !(Friend != INDEX_NONE && ReadState(*Pawn, H.Targets).HitThisSwing.Contains(Friend));
+                                });
+        if (bRan && Friend != INDEX_NONE) {
+          H.Judge(TEXT("team"), bSpared, FString::Printf(TEXT("%s strikes an ally (same %s) %.0f cm in front"), *Spec.Moves[M].Name, *Spec.TeamVariable, Spec.Moves[M].Range * 0.5));
+        }
         if (bRan) {
           H.Judge(TEXT("reach"), bStruck, FString::Printf(TEXT("%s, played from idle, does not strike a target %.0f cm in front"), *Spec.Moves[M].Name, Spec.Moves[M].Range * 0.5));
         }
@@ -215,6 +232,9 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
   Out->SetStringField(TEXT("verdict"), Judge.Failed() > 0 ? TEXT("fail") : Runs == 0 ? TEXT("inconclusive") : TEXT("pass"));
   Out->SetNumberField(TEXT("moves"), Spec.Moves.Num());
   Out->SetNumberField(TEXT("inputs"), Spec.Keys.Num());
+  if (!Spec.TeamVariable.IsEmpty()) {
+    Out->SetStringField(TEXT("teamVariable"), Spec.TeamVariable);
+  }
   Out->SetNumberField(TEXT("runs"), Runs);
   Out->SetNumberField(TEXT("frames"), Steps);
   TArray<TSharedPtr<FJsonValue>> Rows;
@@ -229,7 +249,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
     Rows.Add(MakeShared<FJsonValueObject>(Row));
   }
   Out->SetArrayField(TEXT("moveset"), Rows);
-  Judge.WriteInto(Out, {TEXT("frames"), TEXT("chains"), TEXT("hitstop"), TEXT("buffer"), TEXT("shake"), TEXT("wiring"), TEXT("reach"), TEXT("conformance"), TEXT("restored")});
+  Judge.WriteInto(Out, {TEXT("frames"), TEXT("chains"), TEXT("hitstop"), TEXT("buffer"), TEXT("shake"), TEXT("wiring"), TEXT("reach"), TEXT("team"), TEXT("conformance"), TEXT("restored")});
   return Out;
 }
 } // namespace McpFeel
