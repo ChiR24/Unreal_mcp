@@ -53,7 +53,12 @@ finding("console", "io_store_off", "warning", 0) :- target("console"), off("pack
 // headset without multiview draws each eye apart, and the deferred renderer has no MSAA, which a headset needs.
 finding("xr", "openxr_off", "blocker", 0) :- target("xr"), !plugin("OpenXR", 1).
 finding("xr", "instanced_stereo_off", "warning", 0) :- target("xr"), !on("renderer", "vr.InstancedStereo").
-finding("xr", "mobile_multiview_off", "warning", 0) :- target("xr"), !on("android_renderer", "vr.MobileMultiView").
+// A standalone headset is an Android build: one packaged for Meta Quest, or an XR project that ships on mobile too. A PC
+// headset draws through the desktop renderer, where mobile multiview means nothing.
+.decl xr_standalone()
+xr_standalone() :- target("xr"), on("android", "bPackageForMetaQuest").
+xr_standalone() :- target("xr"), target("mobile").
+finding("xr", "mobile_multiview_off", "warning", 0) :- xr_standalone(), !on("android_renderer", "vr.MobileMultiView").
 finding("xr", "deferred_shading", "warning", 0) :- target("xr"), !on("renderer", "r.ForwardShading").
 finding("xr", "lumen_in_stereo", "warning", 0) :- target("xr"), cfg_num("renderer", "r.DynamicGlobalIlluminationMethod", 1.0).
 

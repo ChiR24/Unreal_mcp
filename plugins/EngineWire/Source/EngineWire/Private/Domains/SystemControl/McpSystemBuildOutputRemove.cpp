@@ -2,13 +2,16 @@
 // staged build and cooked content UAT leaves under Saved, a profiling capture folder), so packaging and cooking runs do
 // not fill the disk. Only what is output is taken: a folder under the project's Saved folder (never Saved itself, nor
 // the editor's own state in it: autosaves, config, save games, logs, crash reports, EngineWire's MCP folder) or under the
-// project's Packaged folder (package_project's default archive). A folder a running packaging job writes is refused.
+// project's Packaged folder (package_project's default archive). A folder a running packaging job or cook writes is
+// refused, and so is a folder reached through, or holding, a symbolic link or junction: the delete would follow it out of
+// the project.
 
 #include "Domains/SystemControl/McpSystemPrivate.h"
 #include "Domains/SystemControl/McpSystemPackageJobs.h"
 
 #include "Dom/JsonObject.h"
 #include "EngineWireSubsystem.h"
+#include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "HAL/FileManager.h"
 #include "Misc/Paths.h"
@@ -17,7 +20,8 @@ namespace McpSystemControlHandlers {
 namespace {
 
 // The Saved folders that hold the editor's own state, not output.
-const TCHAR* const KeptSavedFolders[] = {TEXT("Autosaves"), TEXT("Config"), TEXT("SaveGames"), TEXT("Logs"), TEXT("Crashes"), TEXT("MCP")};
+const TCHAR* const KeptSavedFolders[] = {TEXT("Autosaves"), TEXT("Config"), TEXT("SaveGames"), TEXT("Logs"), TEXT("Crashes"), TEXT("MCP"),
+	TEXT("EngineWire"), TEXT("Collections"), TEXT("SourceControl")};
 
 FString Normalized(const FString& Path)
 {
@@ -56,15 +60,56 @@ FString RefusalFor(const FString& Directory)
 	return FString();
 }
 
+// The first link on the way down from the project folder to Directory, or inside Directory; empty when there is none.
+// A string check on the path says nothing about where a link in it leads.
+FString LinkOnTheWay(const FString& Directory)
+{
+	const FString Project = Normalized(FPaths::ProjectDir());
+	TArray<FString> Segments;
+	Directory.RightChop(Project.Len()).ParseIntoArray(Segments, TEXT("/"), true);
+	FString At = Project;
+	for (const FString& Segment : Segments)
+	{
+		At = At / Segment;
+		if (McpIsLinkOnDisk(At))
+		{
+			return At;
+		}
+	}
+	FString Inside;
+	// The visitor sees each entry before the walk goes into it, so stopping at a link never follows it.
+	IFileManager::Get().IterateDirectoryRecursively(*Directory, [&Inside](const TCHAR* Path, bool) {
+		if (McpIsLinkOnDisk(Path))
+		{
+			Inside = Path;
+			return false;
+		}
+		return true;
+	});
+	return Inside;
+}
+
 // The running packaging job writing into Directory (or into a folder inside it), if any.
 const FString* RunningJobIn(const FString& Directory)
 {
 	for (const TPair<FString, McpPackageJobs::FJob>& Pair : McpPackageJobs::Registry())
 	{
-		if (McpPackageJobs::StatusOf(Pair.Value) == TEXT("running") && !Pair.Value.ArchiveDirectory.IsEmpty() &&
-			(IsAtOrUnder(Normalized(Pair.Value.ArchiveDirectory), Directory) || IsAtOrUnder(Directory, Normalized(Pair.Value.ArchiveDirectory))))
+		if (McpPackageJobs::StatusOf(Pair.Value) != TEXT("running"))
 		{
-			return &Pair.Key;
+			continue;
+		}
+		// UAT writes the archive, and also stages and cooks under Saved whatever the archive folder is.
+		TArray<FString> Written{Normalized(FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("StagedBuilds"))), Normalized(FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Cooked")))};
+		if (!Pair.Value.ArchiveDirectory.IsEmpty())
+		{
+			Written.Add(Normalized(Pair.Value.ArchiveDirectory));
+		}
+		for (const FString& Each : Written)
+		{
+			if (IsAtOrUnder(Each, Directory) || IsAtOrUnder(Directory, Each))
+			{
+				return &Pair.Key;
+			}
 		}
 	}
 	return nullptr;
@@ -88,6 +133,13 @@ bool HandleRemoveBuildOutput(UEngineWireSubsystem* Self, const FString& RequestI
 	if (!Refusal.IsEmpty())
 	{
 		Self->SendAutomationError(RequestingSocket, RequestId, Refusal, TEXT("NOT_BUILD_OUTPUT"));
+		return true;
+	}
+	const FString Link = LinkOnTheWay(Directory);
+	if (!Link.IsEmpty())
+	{
+		Self->SendAutomationError(RequestingSocket, RequestId,
+			FString::Printf(TEXT("%s is a symbolic link or junction, which the delete would follow out of the build output: nothing was removed."), *Link), TEXT("SECURITY_VIOLATION"));
 		return true;
 	}
 	if (const FString* Job = RunningJobIn(Directory))

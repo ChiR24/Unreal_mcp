@@ -3,6 +3,7 @@
 #include "Config/McpIniEdit.h"
 
 #include "Misc/ConfigCacheIni.h"
+#include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 
@@ -33,6 +34,18 @@ bool IsHeader(const FString& Line, const FString& Section)
 }
 } // namespace
 
+bool IsLineSafe(const FString& Text)
+{
+	for (const TCHAR Char : Text)
+	{
+		if (Char < 0x20 || Char == 0x7F)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
 FString DefaultFile(const TCHAR* Name)
 {
 	return FPaths::ConvertRelativePathToFull(FPaths::ProjectConfigDir() / FString::Printf(TEXT("Default%s.ini"), Name));
@@ -40,8 +53,15 @@ FString DefaultFile(const TCHAR* Name)
 
 bool Write(const FString& File, const FString& Branch, const FString& Section, const FString& Key, const TArray<FString>& Values, bool bArray)
 {
+	// A value that breaks its line would write any section or key of the caller's choosing: refused, nothing written.
+	const bool bSafe = IsLineSafe(Section) && !Section.Contains(TEXT("]")) && IsLineSafe(Key) && !Key.IsEmpty() && !Key.Contains(TEXT("="))
+		&& !Values.ContainsByPredicate([](const FString& Value) { return !IsLineSafe(Value); });
 	FString Text;
-	FFileHelper::LoadFileToString(Text, *File);
+	// A file there that cannot be read is not replaced by the one section written.
+	if (!bSafe || (!FFileHelper::LoadFileToString(Text, *File) && IFileManager::Get().FileExists(*File)))
+	{
+		return false;
+	}
 	const TCHAR* Break = Text.Contains(TEXT("\r\n")) ? TEXT("\r\n") : TEXT("\n");
 	TArray<FString> Lines;
 	Text.Replace(TEXT("\r\n"), TEXT("\n")).ParseIntoArray(Lines, TEXT("\n"), false);
@@ -119,31 +139,48 @@ TMap<FString, FString> ParseStruct(const FString& Value)
 	FString Body = Value.TrimStartAndEnd();
 	Body.RemoveFromStart(TEXT("("));
 	Body.RemoveFromEnd(TEXT(")"));
-	FString Field;
-	bool bQuoted = false;
-	const auto Take = [&Out](const FString& Pair)
+	// Name=Value pairs split at commas outside quotes; inside quotes \" and \\ stand for " and \, as the engine reads them.
+	FString Name, Text;
+	bool bQuoted = false, bEscaped = false, bInValue = false;
+	const auto Take = [&]()
 	{
-		FString Name, Text;
-		if (Pair.Split(TEXT("="), &Name, &Text))
+		if (bInValue)
 		{
-			Text.TrimStartAndEndInline();
-			Text.RemoveFromStart(TEXT("\""));
-			Text.RemoveFromEnd(TEXT("\""));
-			Out.Add(Name.TrimStartAndEnd(), Text);
+			Out.Add(Name.TrimStartAndEnd(), Text.TrimStartAndEnd());
 		}
+		Name.Reset();
+		Text.Reset();
+		bInValue = false;
 	};
 	for (const TCHAR Char : Body)
 	{
-		bQuoted = Char == TEXT('"') ? !bQuoted : bQuoted;
-		if (Char == TEXT(',') && !bQuoted)
+		if (bEscaped)
 		{
-			Take(Field);
-			Field.Reset();
-			continue;
+			Text.AppendChar(Char);
+			bEscaped = false;
 		}
-		Field.AppendChar(Char);
+		else if (bQuoted && Char == TEXT('\\'))
+		{
+			bEscaped = true;
+		}
+		else if (Char == TEXT('"'))
+		{
+			bQuoted = !bQuoted;
+		}
+		else if (Char == TEXT(',') && !bQuoted)
+		{
+			Take();
+		}
+		else if (Char == TEXT('=') && !bInValue)
+		{
+			bInValue = true;
+		}
+		else
+		{
+			(bInValue ? Text : Name).AppendChar(Char);
+		}
 	}
-	Take(Field);
+	Take();
 	return Out;
 }
 
@@ -152,7 +189,8 @@ FString FormatStruct(const TArray<TPair<FString, FString>>& Fields)
 	TArray<FString> Parts;
 	for (const TPair<FString, FString>& Each : Fields)
 	{
-		Parts.Add(FString::Printf(TEXT("%s=\"%s\""), *Each.Key, *Each.Value));
+		const FString Escaped = Each.Value.Replace(TEXT("\\"), TEXT("\\\\")).Replace(TEXT("\""), TEXT("\\\""));
+		Parts.Add(FString::Printf(TEXT("%s=\"%s\""), *Each.Key, *Escaped));
 	}
 	return TEXT("(") + FString::Join(Parts, TEXT(",")) + TEXT(")");
 }

@@ -9,6 +9,9 @@
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
 #include "Safety/McpSafeOperations.h"
 #include "UObject/UObjectIterator.h"
+#include "Editor.h"
+#include "Editor/Transactor.h"
+#include "ScopedTransaction.h"
 
 namespace McpJuice {
 const TCHAR *StyleName(EStyle Style) {
@@ -61,15 +64,19 @@ TMap<FString, FNiagaraVariable> WriteLook(UNiagaraSystem &System, const FLook &L
   return Out;
 }
 
-// The system at PackageName: a new one, or the one an earlier compile_juice authored there, emptied.
-UNiagaraSystem *SystemAt(const FString &PackageName, FString &OutWhy) {
+// The system at PackageName: a new one, or the one an earlier compile_juice authored there (it keeps the look's
+// User.JuiceStyle), emptied. Any other asset there is refused, so no one else's system is taken over.
+UNiagaraSystem *SystemAt(const FString &PackageName, bool &bOutExisted, FString &OutWhy) {
   const FString Name = FPackageName::GetShortName(PackageName);
+  bOutExisted = false;
   if (UObject *Existing = LoadObject<UObject>(nullptr, *(PackageName + TEXT(".") + Name), nullptr, LOAD_NoWarn | LOAD_Quiet)) {
     UNiagaraSystem *System = Cast<UNiagaraSystem>(Existing);
-    if (!System) {
-      OutWhy = FString::Printf(TEXT("%s is a %s, not a Niagara system the burst can be authored in"), *PackageName, *Existing->GetClass()->GetName());
+    if (!System || System->GetExposedParameters().IndexOf(User(FNiagaraTypeDefinition::GetIntDef(), TEXT("JuiceStyle"))) == INDEX_NONE) {
+      OutWhy = FString::Printf(TEXT("%s is a %s compile_juice did not author, so it is left as it is: give the event a burst, or move that asset"), *PackageName,
+                               System ? TEXT("Niagara system") : *Existing->GetClass()->GetName());
       return nullptr;
     }
+    bOutExisted = true;
     // Its instances go before its emitters do (what the editor's own emitter removal does).
     for (TObjectIterator<UNiagaraComponent> It; It; ++It) {
       if (It->GetAsset() == System) {
@@ -151,8 +158,9 @@ bool ApplySteps(UNiagaraSystem &System, FNiagaraEmitterHandle &Handle, const TAr
   return true;
 }
 
-UNiagaraSystem *AuthorBurst(const FString &PackageName, const FEvent &Event, FString &OutWhy) {
-  UNiagaraSystem *System = SystemAt(PackageName, OutWhy);
+namespace {
+UNiagaraSystem *BuildBurst(const FString &PackageName, const FEvent &Event, bool &bOutExisted, FString &OutWhy) {
+  UNiagaraSystem *System = SystemAt(PackageName, bOutExisted, OutWhy);
   if (!System) {
     return nullptr;
   }
@@ -165,8 +173,9 @@ UNiagaraSystem *AuthorBurst(const FString &PackageName, const FEvent &Event, FSt
   System->WaitForCompilationComplete();
   if (Event.Look.Style == EStyle::Trails) {
     // The trail reads the head's compiled event generator, so it is added once the head compiled.
-    const FGuid HeadId = Head->GetId();
-    if (!AddTrail(*System, *HandleOf(*System, HeadId), Event, Look, OutWhy)) {
+    FNiagaraEmitterHandle *Compiled = HandleOf(*System, Head->GetId());
+    if (!Compiled || !AddTrail(*System, *Compiled, Event, Look, OutWhy)) {
+      OutWhy = Compiled ? OutWhy : TEXT("the head emitter was gone once the system compiled");
       return nullptr;
     }
     System->RequestCompile(false);
@@ -177,6 +186,41 @@ UNiagaraSystem *AuthorBurst(const FString &PackageName, const FEvent &Event, FSt
     return nullptr;
   }
   return System;
+}
+} // namespace
+
+// One undo step: when a rebuild of an earlier burst fails part way, the step is undone (while it is still the editor's
+// last one), so the system is as it was, not emptied.
+UNiagaraSystem *AuthorBurst(const FString &PackageName, const FEvent &Event, FString &OutWhy) {
+  UTransactor *Trans = nullptr;
+  if (GEditor) {
+    Trans = GEditor->Trans;
+  }
+  const bool bOutermost = Trans && !GEditor->IsTransactionActive();
+  const FText Title = NSLOCTEXT("EngineWire", "CompileJuiceBurst", "Compile juice burst");
+  const UPackage *Before = FindPackage(nullptr, *PackageName);
+  const bool bWasDirty = Before && Before->IsDirty();
+  bool bExisted = false;
+  UNiagaraSystem *System = nullptr;
+  {
+    const FScopedTransaction Transaction(Title);
+    System = BuildBurst(PackageName, Event, bExisted, OutWhy);
+  }
+  if (System || !bExisted) {
+    return System;
+  }
+  const int32 Last = bOutermost ? Trans->GetQueueLength() - 1 : INDEX_NONE;
+  const FTransaction *Top = Last >= 0 ? Trans->GetTransaction(Last) : nullptr;
+  UNiagaraSystem *Kept = FindObject<UNiagaraSystem>(nullptr, *(PackageName + TEXT(".") + FPackageName::GetShortName(PackageName)));
+  if (Top && Trans->GetUndoCount() == 0 && Top->GetTitle().EqualTo(Title) && GEditor->UndoTransaction(false) && Kept) {
+    Kept->RequestCompile(false);
+    Kept->WaitForCompilationComplete();
+    Kept->GetOutermost()->SetDirtyFlag(bWasDirty);
+    OutWhy += TEXT("; the earlier burst there was put back as it was");
+  } else {
+    OutWhy += TEXT("; the earlier burst there could not be put back (another edit is in the same undo step), so it stands part built: undo in the editor, or compile again");
+  }
+  return nullptr;
 }
 #else
 UNiagaraSystem *AuthorBurst(const FString &PackageName, const FEvent &Event, FString &OutWhy) {

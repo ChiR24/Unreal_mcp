@@ -28,7 +28,9 @@ UPackage* NewNiagaraAssetPackage(FActionContext& Context)
     if (!Package)
     {
         Context.SendError(CreateError, CreateCode);
+        return nullptr;
     }
+    Context.NewPackageName = PackageName;
     return Package;
 }
 

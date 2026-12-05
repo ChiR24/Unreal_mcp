@@ -18,6 +18,7 @@
 #include "GameFramework/Actor.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/ConfigCacheIni.h"
+#include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "Modules/ModuleManager.h"
 #include "Net/Serialization/FastArraySerializer.h"
@@ -64,7 +65,9 @@ FString StructVerdict(const UScriptStruct& Struct)
 	return bListed ? TEXT("struct_serializer") : TEXT("ignored_serialize");
 }
 
-// The structs a replicated property sends, judged; a plain struct's members are judged in turn.
+// The structs a replicated property sends, judged; a plain struct's members are judged in turn. Seen holds the structs
+// on the path being walked (a struct holding an array of itself ends there), so each property that sends a struct is
+// listed, a second one of the same struct in the same class too.
 void Judge(const FProperty* Property, const FString& Class, const FString& Path, TSet<const UScriptStruct*>& Seen, TArray<FIgnoredSerializer>& Out)
 {
 	if (const FArrayProperty* Array = CastField<FArrayProperty>(Property))
@@ -94,6 +97,7 @@ void Judge(const FProperty* Property, const FString& Class, const FString& Path,
 			}
 		}
 	}
+	Seen.Remove(Struct);
 }
 #endif
 
@@ -122,6 +126,20 @@ bool Replicates(const UObject* Defaults)
 	}
 	const UActorComponent* Component = Cast<UActorComponent>(Defaults);
 	return Component && Component->GetIsReplicated();
+}
+
+// From the registry alone: a Blueprint built on an actor or component, or with replicated properties of its own (a
+// replicated subobject). A Blueprint without the tags (not yet saved by this engine) is loaded to be sure.
+bool MayReplicate(const FAssetData& Asset)
+{
+	FString Parent;
+	FString Count;
+	if (!Asset.GetTagValue(FBlueprintTags::NativeParentClassPath, Parent) || !Asset.GetTagValue(FBlueprintTags::NumReplicatedProperties, Count))
+	{
+		return true;
+	}
+	const UClass* Native = FindObject<UClass>(nullptr, *FPackageName::ExportTextPathToObjectPath(Parent));
+	return !Native || Native->IsChildOf<AActor>() || Native->IsChildOf<UActorComponent>() || FCString::Atoi(*Count) > 0;
 }
 
 void ReadClass(UClass* Class, FFacts& Out)
@@ -194,7 +212,10 @@ FFacts ReadFacts(const TArray<FString>& Paths, const TArray<FString>& ClassPaths
 			if (Driver)
 			{
 				Out.bGameNetDriver = true;
-#if MCP_IRIS_STRUCT_CHECK
+				// The driver says itself wherever the target builds with Iris; it was asked only where the struct checks
+				// linked IrisCore, and elsewhere Iris read as not running.
+#if MCP_WITH_IRIS
+				Out.bIrisRunningKnown = true;
 				Out.bIrisRunning |= Driver->IsUsingIrisReplication();
 #endif
 			}
@@ -215,6 +236,12 @@ FFacts ReadFacts(const TArray<FString>& Paths, const TArray<FString>& ClassPaths
 	}
 	for (const FAssetData& Asset : Blueprints)
 	{
+		// Only a Blueprint that can replicate is loaded (every Blueprint under the paths used to be, widgets and
+		// animation Blueprints too): an actor or component, or one the registry says has replicated properties.
+		if (!MayReplicate(Asset))
+		{
+			continue;
+		}
 		const UBlueprint* Blueprint = Cast<UBlueprint>(Asset.GetAsset());
 		ReadClass(Blueprint ? Blueprint->GeneratedClass.Get() : nullptr, Out);
 	}

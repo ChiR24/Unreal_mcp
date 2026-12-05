@@ -5,6 +5,7 @@
 #include "Domains/Sequence/MovieRender/McpSeqMRQInternal.h"
 
 #include "Dom/JsonValue.h"
+#include "Modules/ModuleManager.h"
 #include "MoviePipelineCommandLineEncoder.h"
 #include "MoviePipelineCommandLineEncoderSettings.h"
 #include "MoviePipelineImageSequenceOutput.h"
@@ -41,7 +42,11 @@ UClass *ImageOutputClass(const FString &Format) {
   if (Format == TEXT("jpg") || Format == TEXT("jpeg")) return UMoviePipelineImageSequenceOutput_JPG::StaticClass();
   if (Format == TEXT("bmp")) return UMoviePipelineImageSequenceOutput_BMP::StaticClass();
   // By path: its header pulls in OpenEXR's own headers, which are not on this module's include path.
-  if (Format == TEXT("exr")) return FSoftClassPath(TEXT("/Script/MovieRenderPipelineRenderPasses.MoviePipelineImageSequenceOutput_EXR")).ResolveClass();
+  // Its module is loaded first: the class is only there once it is.
+  if (Format == TEXT("exr")) {
+    FModuleManager::Get().LoadModule(TEXT("MovieRenderPipelineRenderPasses"));
+    return FSoftClassPath(TEXT("/Script/MovieRenderPipelineRenderPasses.MoviePipelineImageSequenceOutput_EXR")).ResolveClass();
+  }
   return nullptr;
 }
 
@@ -86,6 +91,11 @@ bool ApplyOutputFormat(MCP_MOVIE_PIPELINE_CONFIG_CLASS *Config, UMoviePipelineOu
     RemoveFrameAndVideoOutputs(Config);
     Config->FindOrAddSettingByClass(ImageClass, true);
     return true;
+  }
+  if (Format == TEXT("exr")) {
+    OutMessage = TEXT("outputFormat exr needs the Movie Render Pipeline's MovieRenderPipelineRenderPasses module, which did not load.");
+    OutCode = TEXT("MODULE_NOT_FOUND");
+    return false;
   }
   if (Format != TEXT("video")) {
     OutMessage = FString::Printf(TEXT("outputFormat must be png, jpg, bmp, exr or video, not '%s'."), *Format);

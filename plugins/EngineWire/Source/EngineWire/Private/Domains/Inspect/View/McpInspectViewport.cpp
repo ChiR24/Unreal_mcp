@@ -13,7 +13,7 @@ namespace McpInspectHandlers {
 // and, while PIE runs, the player view target and camera manager.
 void McpAppendViewportInfo(TSharedPtr<FJsonObject> Resp)
 {
-    if (!Resp.IsValid())
+    if (!Resp.IsValid() || !GEditor)
     {
         return;
     }

@@ -8,6 +8,7 @@
 #include "AudioDeviceManager.h"
 #include "AudioMixerDevice.h"
 #include "AudioMixerPlatformNonRealtime.h"
+#include "AudioThread.h"
 #include "HAL/IConsoleManager.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -28,6 +29,7 @@ public:
   float WasUnfocusedVolume = 0.0f;
   uint32 WasActiveDevice = INDEX_NONE;
   bool bWasSolo = false; // Play already solos its first client's device
+  bool bSoloSet = false; // the ear soloed the game's device, taken off again when it closes
   Audio::FMixerPlatformNonRealtime *Offline = nullptr; // the device renders on demand, not to a sound card
   int32 WasRenderEveryTick = 1;
   static constexpr int32 MaxSamples = 48000 * 120;  // two minutes at 48 kHz
@@ -73,6 +75,12 @@ TSharedRef<FEar, ESPMode::ThreadSafe> OpenEar(UWorld &World, bool &bOutListening
     Ear->WasActiveDevice = Active.IsValid() ? Active.GetDeviceID() : INDEX_NONE;
     Ear->bWasSolo = GetDefault<ULevelEditorPlaySettings>()->SoloAudioInFirstPIEClient;
     Manager->SetSoloDevice(Device->DeviceID);
+    Ear->bSoloSet = true;
+    // The solo unmutes the game's device on the audio thread: a device the editor muted while it had no solo (another
+    // viewport took focus since the last measure) would play the first call muted, then ramp in. The unmute lands first.
+    FAudioCommandFence Unmuted;
+    Unmuted.BeginFence();
+    Unmuted.Wait();
   }
   // A device with no sound card (the non-realtime renderer, -DeterministicAudio) mixes a fixed stretch each update, set
   // when the device was made from that frame's delta: in a slow editor, seconds of audio a frame against the game's
@@ -108,11 +116,14 @@ void CloseEar(UWorld &World, const TSharedRef<FEar, ESPMode::ThreadSafe> &Ear) {
     EveryTick->Set(Ear->WasRenderEveryTick, ECVF_SetByCode);
   }
   FApp::SetUnfocusedVolumeMultiplier(Ear->WasUnfocusedVolume);
-  if (FAudioDeviceManager *Manager = GEngine && Ear->WasActiveDevice != INDEX_NONE ? GEngine->GetAudioDeviceManager() : nullptr) {
-    if (!Ear->bWasSolo) {
+  if (FAudioDeviceManager *Manager = GEngine ? GEngine->GetAudioDeviceManager() : nullptr) {
+    // The solo is taken off whether or not an active device was known to go back to.
+    if (Ear->bSoloSet && !Ear->bWasSolo) {
       Manager->SetSoloDevice(INDEX_NONE);
     }
-    Manager->SetActiveDevice(Ear->WasActiveDevice);
+    if (Ear->WasActiveDevice != INDEX_NONE) {
+      Manager->SetActiveDevice(Ear->WasActiveDevice);
+    }
   }
   if (FAudioDevice *Device = World.GetAudioDeviceRaw()) {
 #if MCP_HAS_SUBMIX_LISTENER_SHARED_REF

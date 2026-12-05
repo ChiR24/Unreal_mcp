@@ -13,6 +13,7 @@
 #include "Domains/AudioAuthoring/McpLoudnessReport.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "AssetRegistry/AssetRegistryModule.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 namespace McpAudioAuthoring
 {
@@ -52,11 +53,17 @@ FLoudnessRow LoudnessOfWave(USoundWave* Wave)
     return Row;
 }
 
-// soundPaths, else every Sound Wave under path (at most 500).
-TArray<FString> WavesToMeasure(const TSharedPtr<FJsonObject>& Params)
+// soundPaths, else every Sound Wave under path (at most 500; OutFound says how many there were).
+TArray<FString> WavesToMeasure(const TSharedPtr<FJsonObject>& Params, int32& OutFound)
 {
     TArray<FString> Paths = McpHandlerUtils::GetStringArrayField(Params, TEXT("soundPaths"));
-    const FString Folder = GetJsonStringField(Params, TEXT("path"));
+    OutFound = Paths.Num();
+    // The registry names folders with no trailing slash: /Game/Audio/ matched nothing.
+    FString Folder = GetJsonStringField(Params, TEXT("path"));
+    while (Folder.Len() > 1 && Folder.EndsWith(TEXT("/")))
+    {
+        Folder.LeftChopInline(1);
+    }
     if (Paths.Num() > 0 || Folder.IsEmpty())
     {
         return Paths;
@@ -67,6 +74,7 @@ TArray<FString> WavesToMeasure(const TSharedPtr<FJsonObject>& Params)
     MCP_AR_FILTER_ADD_CLASS(Filter, USoundWave::StaticClass());
     TArray<FAssetData> Assets;
     FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get().GetAssets(Filter, Assets);
+    OutFound = Assets.Num();
     for (int32 Index = 0; Index < Assets.Num() && Index < 500; ++Index)
     {
         Paths.Add(Assets[Index].PackageName.ToString());
@@ -92,8 +100,19 @@ TSharedPtr<FJsonObject> HandleLoudnessActions(const FString& SubAction, const TS
         return McpHandlerUtils::BuildErrorResponse(TEXT("INVALID_ARGUMENT"), TEXT("targetLufs is the loudness each wave should play at (-23 is broadcast, -14 to -16 streaming and games)."));
     }
     TArray<FLoudnessRow> Rows;
-    for (const FString& Path : WavesToMeasure(Params))
+    int32 Found = 0;
+    const TArray<FString> Waves = WavesToMeasure(Params, Found);
+    if (McpHandlerUtils::GetStringArrayField(Params, TEXT("soundPaths")).Num() > 64)
     {
+        return McpHandlerUtils::BuildErrorResponse(TEXT("INVALID_ARGUMENT"), TEXT("soundPaths names at most 64 Sound Waves; give path for a folder of them."));
+    }
+    for (const FString& Path : Waves)
+    {
+        // A restricted caller measures and changes only waves inside its paths (a folder's are each checked).
+        if (!McpCapabilityPrincipal::ActiveRequestPermitsPath(FPackageName::ObjectPathToPackageName(Path)))
+        {
+            return McpHandlerUtils::BuildErrorResponse(TEXT("PATH_NOT_PERMITTED"), FString::Printf(TEXT("%s is outside this caller's paths. Nothing was measured or changed."), *Path));
+        }
         USoundWave* Wave = LoadAudioAsset<USoundWave>(Path);
         if (!Wave)
         {
@@ -145,6 +164,14 @@ TSharedPtr<FJsonObject> HandleLoudnessActions(const FString& SubAction, const TS
     if (!ReportLoudness(Rows, Limits, Response, Error))
     {
         return McpHandlerUtils::BuildErrorResponse(TEXT("INTERNAL_ERROR"), Error);
+    }
+    if (Found > Waves.Num())
+    {
+        // A folder of more than 500: the first 500 were measured (and normalized), the rest left as they were.
+        Response->SetNumberField(TEXT("wavesFound"), Found);
+        Response->SetBoolField(TEXT("truncated"), true);
+        Response->SetStringField(TEXT("message"), FString::Printf(TEXT("%s Only the first %d of the %d Sound Waves under path were taken: name a narrower folder for the rest."),
+            *Response->GetStringField(TEXT("message")), Waves.Num(), Found));
     }
     Response->SetBoolField(TEXT("success"), true);
     return Response;

@@ -141,6 +141,8 @@ TSharedPtr<FJsonObject> Verify(const TArray<FGroup>& Groups, const FSurface* Sur
 		const TArray<FString>* Places = At.Find(Check);
 		McpFindings::Finding(Into, Check, Places ? Places->Num() : 0, Text, Places ? *Places : TArray<FString>());
 	};
+	// A hair description that does not build (or holds nothing) yields no groups: nothing checked is no "ok".
+	McpFindings::Finding(Problems, TEXT("no_groups"), Groups.IsEmpty() ? 1 : 0, TEXT("The groom's hair description built no groups (it does not build, or holds no strands): nothing could be checked."));
 	Report(Problems, TEXT("empty_group"), TEXT("Groups with no strands."));
 	Report(Problems, TEXT("degenerate_strands"), TEXT("Strands with under two points or no length: they draw nothing and break interpolation."));
 	Report(Problems, TEXT("zero_width"), TEXT("Groups whose strands have no width."));

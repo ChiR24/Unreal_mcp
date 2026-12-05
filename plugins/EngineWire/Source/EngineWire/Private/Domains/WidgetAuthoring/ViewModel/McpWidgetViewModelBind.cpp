@@ -106,6 +106,13 @@ bool HandleBind(UEngineWireSubsystem& Bridge, const FString& RequestId, const TS
 		return Refuse(FString::Printf(TEXT("%s does not compile now, so a binding's own errors could not be told apart: compile it "
 			"(manage_blueprint compile) and fix what it reports first."), *Widget->GetName()), TEXT("WIDGET_DOES_NOT_COMPILE"));
 	}
+	// enabled false is the binding's own flag; an engine whose binding has none is refused, not bound enabled.
+	const UScriptStruct* BindingStruct = FindObject<UScriptStruct>(nullptr, TEXT("/Script/ModelViewViewModelBlueprint.MVVMBlueprintViewBinding"));
+	if (!bEnabled && !(BindingStruct && FindFProperty<FBoolProperty>(BindingStruct, TEXT("bEnabled"))))
+	{
+		return Refuse(TEXT("This engine's viewmodel bindings have no enabled flag, so enabled false cannot be kept: leave it out. Nothing was bound."),
+			TEXT("INVALID_ARGUMENT"));
+	}
 	UObject* ViewObject = View(Widget, false);
 	FString Error;
 	for (const FString& Text : {Source, Destination})

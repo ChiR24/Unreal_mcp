@@ -12,29 +12,16 @@
 #include "Editor.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
+#include "Async/Async.h"
 #include "HAL/PlatformTime.h"
 
 namespace McpLanes
 {
-bool HandleSimulateTraffic(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
+namespace
 {
-	UWorld* World = GEditor ? (GEditor->PlayWorld ? GEditor->PlayWorld.Get() : GEditor->GetEditorWorldContext().World()) : nullptr;
-	FGraph Graph;
-	TArray<AActor*> Stale;
-	FString Error;
-	if (!Read(World, Graph, Stale, Error) || Graph.Lanes.IsEmpty())
-	{
-		Bridge.SendAutomationError(Socket, RequestId, Error.IsEmpty() ? TEXT("The lanes were never built: build ZoneGraph first.") : Error, TEXT("NO_LANE_GRAPH"));
-		return true;
-	}
-	FTrafficOptions O;
-	O.Vehicles = FMath::Clamp(static_cast<int32>(GetJsonNumberField(Payload, TEXT("vehicles"), O.Vehicles)), 1, 5000);
-	O.Seconds = FMath::Clamp(GetJsonNumberField(Payload, TEXT("seconds"), O.Seconds), 1.0, 7200.0);
-	O.SpeedCmS = FMath::Clamp(GetJsonNumberField(Payload, TEXT("speedCmS"), O.SpeedCmS), 10.0, 20000.0);
-	O.LengthCm = FMath::Clamp(GetJsonNumberField(Payload, TEXT("carLengthCm"), O.LengthCm), 10.0, 5000.0);
-	O.Seed = static_cast<int32>(GetJsonNumberField(Payload, TEXT("seed"), 1.0));
-	const double Started = FPlatformTime::Seconds();
-	const FTraffic Run = Simulate(Graph, Conflicts(Graph), O);
+void AnswerTraffic(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FMcpBridgeWebSocket>& Socket, const FGraph& Graph, const FTraffic& Run,
+	const TArray<TSharedPtr<FJsonValue>>& StaleRows, double Started)
+{
 	const auto Points = [&](const TArray<int32>& Lanes)
 	{
 		TArray<TSharedPtr<FJsonValue>> Rows;
@@ -44,11 +31,7 @@ bool HandleSimulateTraffic(UEngineWireSubsystem& Bridge, const FString& RequestI
 		}
 		return Rows;
 	};
-	TArray<TSharedPtr<FJsonValue>> Problems, StaleRows, Stranded;
-	for (AActor* Each : Stale)
-	{
-		StaleRows.Add(MakeShared<FJsonValueString>(Each->GetActorNameOrLabel()));
-	}
+	TArray<TSharedPtr<FJsonValue>> Problems, Stranded;
 	for (const FVector& At : Run.Stranded)
 	{
 		if (Stranded.Num() < 50)
@@ -81,6 +64,47 @@ bool HandleSimulateTraffic(UEngineWireSubsystem& Bridge, const FString& RequestI
 	Result->SetNumberField(TEXT("ms"), FMath::RoundToDouble((FPlatformTime::Seconds() - Started) * 1000.0));
 	Bridge.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("%d cars for %.0f s on %d lanes: mean %.0f cm/s, %d lanes driven; %s."), Run.Placed, Run.SimSeconds, Graph.Lanes.Num(),
 		Run.MeanSpeedCmS, Driven, Problems.IsEmpty() ? TEXT("no problems") : *FString::Printf(TEXT("%d kinds of problem"), Problems.Num())), Result);
+}
+} // namespace
+
+bool HandleSimulateTraffic(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
+{
+	UWorld* World = GEditor ? (GEditor->PlayWorld ? GEditor->PlayWorld.Get() : GEditor->GetEditorWorldContext().World()) : nullptr;
+	FGraph Graph;
+	TArray<AActor*> Stale;
+	FString Error;
+	if (!Read(World, Graph, Stale, Error) || Graph.Lanes.IsEmpty())
+	{
+		Bridge.SendAutomationError(Socket, RequestId, Error.IsEmpty() ? TEXT("The lanes were never built: build ZoneGraph first.") : Error, TEXT("NO_LANE_GRAPH"));
+		return true;
+	}
+	FTrafficOptions O;
+	O.Vehicles = FMath::Clamp(static_cast<int32>(GetJsonNumberField(Payload, TEXT("vehicles"), O.Vehicles)), 1, 5000);
+	O.Seconds = FMath::Clamp(GetJsonNumberField(Payload, TEXT("seconds"), O.Seconds), 1.0, 7200.0);
+	O.SpeedCmS = FMath::Clamp(GetJsonNumberField(Payload, TEXT("speedCmS"), O.SpeedCmS), 10.0, 20000.0);
+	O.LengthCm = FMath::Clamp(GetJsonNumberField(Payload, TEXT("carLengthCm"), O.LengthCm), 10.0, 5000.0);
+	O.Seed = static_cast<int32>(GetJsonNumberField(Payload, TEXT("seed"), 1.0));
+	const double Started = FPlatformTime::Seconds();
+	TArray<TSharedPtr<FJsonValue>> StaleRows;
+	for (AActor* Each : Stale)
+	{
+		StaleRows.Add(MakeShared<FJsonValueString>(Each->GetActorNameOrLabel()));
+	}
+	// Up to 5,000 cars for two hours of game time: the run is plain data, so it goes to a worker and the editor keeps
+	// running; the reply comes back on the game thread.
+	const TSharedRef<FGraph> Shared = MakeShared<FGraph>(MoveTemp(Graph));
+	const TWeakObjectPtr<UEngineWireSubsystem> Owner(&Bridge);
+	Async(EAsyncExecution::ThreadPool, [Shared, O, Owner, RequestId, Socket, StaleRows, Started]()
+	{
+		const TSharedRef<FTraffic> Run = MakeShared<FTraffic>(Simulate(*Shared, Conflicts(*Shared), O));
+		AsyncTask(ENamedThreads::GameThread, [Shared, Run, Owner, RequestId, Socket, StaleRows, Started]()
+		{
+			if (UEngineWireSubsystem* Self = Owner.Get())
+			{
+				Self->RunLatentReply(RequestId, TEXT("build_environment simulate_traffic"), [&]() { AnswerTraffic(*Self, RequestId, Socket, *Shared, *Run, StaleRows, Started); });
+			}
+		});
+	});
 	return true;
 }
 } // namespace McpLanes

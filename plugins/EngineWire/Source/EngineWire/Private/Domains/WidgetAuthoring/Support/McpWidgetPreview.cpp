@@ -17,7 +17,7 @@
 #include "TextureResource.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
-#include "Foundation/McpScreenshotResample.h"
+#include "Foundation/Viewport/McpScreenshotResample.h"
 #include "EngineWireSubsystem.h"
 #include "WidgetBlueprint.h"
 

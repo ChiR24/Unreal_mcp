@@ -1,4 +1,5 @@
 #include "Domains/Blueprint/McpBPActionContext.h"
+#include "Kismet2/Kismet2NameValidators.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
 #include "Foundation/BridgeHelpers/Reflection/McpClassResolve.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpScsLookup.h"
@@ -155,21 +156,25 @@ if (!ComponentClass) {
       const FSubobjectDataHandle NewHandle = Subsystem->AddNewSubobject(Params, FailReason);
       if (NewHandle.IsValid()) {
         // A member of that name, or of the name with the _GEN_VARIABLE suffix, takes the first free <name>_<n>.
+        // Free: no member of it or of it with _GEN_VARIABLE on the class, and nothing the Blueprint's own name check
+        // refuses (a variable, a component node, a function). Past 999 the engine's own unique-name search decides.
+        const UClass *Class = LocalBP->GeneratedClass;
+        const auto Free = [&](const FString &Name) {
+          return !(Class && (Class->FindPropertyByName(FName(*Name)) || Class->FindPropertyByName(FName(*(Name + TEXT("_GEN_VARIABLE")))))) &&
+                 FKismetNameValidator(LocalBP).IsValid(FName(*Name)) == EValidatorResult::Ok;
+        };
         FString UniqueName = ComponentName;
-        FName TargetVarName = FName(*UniqueName);
-        if (const UClass *Class = LocalBP->GeneratedClass) {
-          if (Class->FindPropertyByName(TargetVarName) ||
-              Class->FindPropertyByName(FName(*(UniqueName + TEXT("_GEN_VARIABLE"))))) {
-            for (int32 Suffix = 1; Suffix < 1000; ++Suffix) {
-              UniqueName = FString::Printf(TEXT("%s_%d"), *ComponentName, Suffix);
-              TargetVarName = FName(*UniqueName);
-              if (!Class->FindPropertyByName(TargetVarName)) {
-                break;
-              }
-            }
-            OpSummary->SetStringField(TEXT("originalName"), ComponentName);
-            OpSummary->SetStringField(TEXT("renamedTo"), UniqueName);
+        for (int32 Suffix = 1; !Free(UniqueName); ++Suffix) {
+          UniqueName = Suffix < 1000 ? FString::Printf(TEXT("%s_%d"), *ComponentName, Suffix)
+                                     : FBlueprintEditorUtils::FindUniqueKismetName(LocalBP, ComponentName).ToString();
+          if (Suffix >= 1000) {
+            break;
           }
+        }
+        const FName TargetVarName = FName(*UniqueName);
+        if (UniqueName != ComponentName) {
+          OpSummary->SetStringField(TEXT("originalName"), ComponentName);
+          OpSummary->SetStringField(TEXT("renamedTo"), UniqueName);
         }
         Subsystem->RenameSubobjectMemberVariable(LocalBP, NewHandle, TargetVarName);
         FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(LocalBP);

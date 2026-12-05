@@ -117,7 +117,8 @@ TSharedPtr<FJsonObject> Verify(const FFacts& Facts)
 		Eos->SetStringField(TEXT("artifact"), Artifact ? Artifact->Name : FString());
 		Eos->SetNumberField(TEXT("artifacts"), Facts.Artifacts.Num());
 		Eos->SetBoolField(TEXT("clientSecret"), Artifact && !Artifact->ClientSecret.IsEmpty());
-		Eos->SetBoolField(TEXT("encryptionKey"), Artifact && ValidEncryptionKey(Artifact->EncryptionKey));
+		// Whether it is set, as clientSecret is (a malformed key is its own problem, eos_encryption_key_invalid).
+		Eos->SetBoolField(TEXT("encryptionKey"), Artifact && !Artifact->EncryptionKey.IsEmpty());
 		Eos->SetBoolField(TEXT("eas"), Facts.bUseEas);
 		Eos->SetBoolField(TEXT("connect"), Facts.bUseConnect);
 		Eos->SetBoolField(TEXT("voicePlugin"), Facts.bVoicePlugin);

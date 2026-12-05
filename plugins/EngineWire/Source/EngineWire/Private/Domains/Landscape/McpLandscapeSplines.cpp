@@ -14,11 +14,12 @@ namespace McpLandscapeHandlers {
 bool McpConfigureLandscapeSplines(const TSharedPtr<FJsonObject> &Payload, TSharedPtr<FJsonObject> Resp,
                                          FString &OutMessage, FString &OutErrorCode)
 {
-    ALandscape *Landscape = McpFindLandscape(Payload);
+    FString Ambiguous;
+    ALandscape *Landscape = McpFindLandscape(Payload, &Ambiguous);
     if (!Landscape)
     {
-        OutMessage = TEXT("Landscape not found for spline configuration");
-        OutErrorCode = TEXT("LANDSCAPE_NOT_FOUND");
+        OutMessage = Ambiguous.IsEmpty() ? FString(TEXT("Landscape not found for spline configuration")) : Ambiguous;
+        OutErrorCode = Ambiguous.IsEmpty() ? TEXT("LANDSCAPE_NOT_FOUND") : TEXT("LANDSCAPE_AMBIGUOUS");
         return false;
     }
 
@@ -104,15 +105,16 @@ bool McpConfigureLandscapeSplines(const TSharedPtr<FJsonObject> &Payload, TShare
         ControlPoints.Add(ControlPoint);
     }
 
-    SplinesComponent->Modify();
-    McpClearLandscapeSplines(SplinesComponent);
+    // Checked before the old splines are cleared, so a refusal leaves them as they were.
     TArray<TObjectPtr<ULandscapeSplineControlPoint>> *SplineControlPoints = McpGetLandscapeSplineControlPoints(SplinesComponent);
     if (!SplineControlPoints)
     {
-        OutMessage = TEXT("Landscape splines component control points are unavailable");
+        OutMessage = TEXT("Landscape splines component control points are unavailable; the splines were left as they were");
         OutErrorCode = TEXT("COMPONENT_UNAVAILABLE");
         return false;
     }
+    SplinesComponent->Modify();
+    McpClearLandscapeSplines(SplinesComponent);
     for (ULandscapeSplineControlPoint *ControlPoint : ControlPoints)
     {
         ControlPoint->Modify();
@@ -190,11 +192,12 @@ bool McpConfigureLandscapeSplines(const TSharedPtr<FJsonObject> &Payload, TShare
 bool McpCreateLandscapeStreamingProxy(const TSharedPtr<FJsonObject> &Payload, TSharedPtr<FJsonObject> Resp,
                                             FString &OutMessage, FString &OutErrorCode)
 {
-    ALandscape *Landscape = McpFindLandscape(Payload);
+    FString Ambiguous;
+    ALandscape *Landscape = McpFindLandscape(Payload, &Ambiguous);
     if (!Landscape)
     {
-        OutMessage = TEXT("Landscape not found for streaming proxy creation");
-        OutErrorCode = TEXT("LANDSCAPE_NOT_FOUND");
+        OutMessage = Ambiguous.IsEmpty() ? FString(TEXT("Landscape not found for streaming proxy creation")) : Ambiguous;
+        OutErrorCode = Ambiguous.IsEmpty() ? TEXT("LANDSCAPE_NOT_FOUND") : TEXT("LANDSCAPE_AMBIGUOUS");
         return false;
     }
 

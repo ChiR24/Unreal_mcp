@@ -13,6 +13,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 
 #include "Engine/Blueprint.h"
+#include "Misc/App.h"
 #include "GameFramework/Actor.h"
 #include "WidgetBlueprint.h"
 
@@ -58,6 +59,11 @@ bool HandleWidgetAuthoringDiegetic(UEngineWireSubsystem &Bridge, const FString &
     return Fail(Why, TEXT("INVALID_ARGUMENT"));
   }
   FIntPoint Draw = Spec.DrawSize;
+  // The desired size is measured by laying the widget out where it is drawn, which an editor that does not render cannot.
+  if (Draw == FIntPoint::ZeroValue && !FApp::CanEverRender()) {
+    return Fail(TEXT("This editor does not render (-nullrhi), so the widget's own size cannot be measured: give drawSize, or run it in an editor that renders."),
+                TEXT("NO_RENDERER"));
+  }
   if (Draw == FIntPoint::ZeroValue && !DesiredSize(*Widget, Draw, Why)) {
     return Fail(Why, TEXT("INVALID_ARGUMENT"));
   }

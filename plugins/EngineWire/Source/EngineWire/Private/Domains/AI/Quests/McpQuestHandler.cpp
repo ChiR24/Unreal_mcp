@@ -88,7 +88,7 @@ bool Verify(const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FJsonObject>& Out
     Problem.Start = FactsOf(Problem.Facts, McpHandlerUtils::GetStringArrayField(Payload, TEXT("startFacts")));
     double MaxStates = 1000000.0;
     Payload->TryGetNumberField(TEXT("maxStates"), MaxStates);
-    Problem.MaxStates = FMath::Clamp(int32(MaxStates), 1000, 4000000);
+    Problem.MaxStates = int32(FMath::Clamp(MaxStates, 1000.0, 4000000.0));
     const McpQuestGraph::FResult Result = McpQuestGraph::Check(Problem);
     if (!Result.Error.IsEmpty())
     {

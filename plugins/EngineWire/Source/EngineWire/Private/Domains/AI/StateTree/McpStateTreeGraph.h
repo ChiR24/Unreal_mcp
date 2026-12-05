@@ -68,6 +68,7 @@ struct FNode
     bool bEnabled = true;
     int32 Link = INDEX_NONE;   // a linked state: the subtree it runs
     bool bExternal = false;    // a linked asset: runs another tree, which may succeed or fail
+    bool bSubtree = false;     // a Subtree state: entered only through a link to it, never by its parent's selection
     TArray<FTransition> Transitions;
 };
 

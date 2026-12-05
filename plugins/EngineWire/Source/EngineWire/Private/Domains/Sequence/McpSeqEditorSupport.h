@@ -74,11 +74,10 @@ ULevelSequence *LoadOrReply(UEngineWireSubsystem *Subsystem, const FString &Requ
 // it fits (Ambiguous, as FindTrackByName lists them).
 void ReplyTrackMiss(UEngineWireSubsystem *Subsystem, const FString &RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket,
                     const FString &TrackName, const FString &Ambiguous);
-// A new LevelSequence asset Folder/Name made by the editor's LevelSequenceFactoryNew; null when
-// the factory is unavailable or AssetTools refuses.
-// A new level sequence through the editor's factory; null on failure, with OutNameError set when the name or folder
-// failed the engine's own tests (which CreateAsset would answer with a dialog at the user).
-ENGINEWIRE_API ULevelSequence *CreateSequenceAsset(const FString &Name, const FString &Folder, FString &OutNameError);
+// A new level sequence Folder/Name through the editor's LevelSequenceFactoryNew and McpCreateAssetChecked; null with
+// OutError and OutCode when the factory is missing or the path is refused (engine content, a caller's paths, an
+// existing asset, a name on which CreateAsset would open a dialog at the user).
+ENGINEWIRE_API ULevelSequence *CreateSequenceAsset(const FString &Name, const FString &Folder, FString &OutError, FString &OutCode);
 }
 
 // Display name of a possessable or spawnable binding; empty when the guid is unknown.

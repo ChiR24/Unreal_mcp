@@ -21,9 +21,12 @@ bool HandleDeleteNode(UEngineWireSubsystem* Bridge, const FString& RequestId, co
     TArray<UMaterialExpression *> Targets;
     for (const FString &NId : NodeIds) {
       UMaterialExpression *Expr = FIND_EXPR_IN_HOST(NId);
-      (Expr ? Removed : NotFound).Add(NId);
-      if (Expr) {
-        Targets.AddUnique(Expr);
+      if (!Expr) {
+        NotFound.Add(NId);
+      } else if (!Targets.Contains(Expr)) {
+        // Two ids naming one node (its id and its name) delete it once and count it once.
+        Targets.Add(Expr);
+        Removed.Add(NId);
       }
     }
 

@@ -140,6 +140,7 @@ FMcpScopedEditorTransaction::FMcpScopedEditorTransaction(
 		}
 	}
 
+	bOutermost = !GEditor->IsTransactionActive();
 	Transaction = MakeUnique<FScopedTransaction>(Title);
 	for (UObject* Object : InObjects)
 	{
@@ -253,6 +254,24 @@ void FMcpScopedEditorTransaction::Cancel()
 	OpenState = EMcpTransactionState::RefusedNotUndoable;
 	OpenCode = TEXT("UNDO_CANCELLED");
 	OpenDetail = TEXT("The call was refused and changed nothing, so it left no undo step.");
+}
+
+void FMcpScopedEditorTransaction::TakeBack()
+{
+	if (!Transaction)
+	{
+		return;
+	}
+	Transaction.Reset();
+	OpenState = EMcpTransactionState::RefusedNotUndoable;
+	OpenCode = TEXT("UNDO_TAKEN_BACK");
+	OpenDetail = TEXT("The call was refused and what it had written was undone, so it left nothing to undo.");
+	const int32 Last = bOutermost && GEditor && GEditor->Trans ? GEditor->Trans->GetQueueLength() - 1 : -1;
+	const FTransaction* Top = Last >= 0 ? GEditor->Trans->GetTransaction(Last) : nullptr;
+	if (Top && GEditor->Trans->GetUndoCount() == 0 && Top->GetTitle().EqualTo(Title))
+	{
+		GEditor->UndoTransaction(false);
+	}
 }
 
 FMcpAssetEdit::FMcpAssetEdit(const TCHAR* InTitle, const TArray<UObject*>& Objects, const TSharedPtr<FJsonObject>& InResponse)

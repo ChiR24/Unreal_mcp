@@ -20,6 +20,7 @@ public:
 	virtual bool CanRead(const UObject& Asset) const override;
 	virtual bool Export(UObject& Asset, FMcpIrDocument& Out, FString& OutError) const override;
 	virtual bool Apply(UObject& Asset, const TArray<FMcpIrOp>& Ops, FMcpIrApplyResult& Out) const override;
+	virtual void Refresh(UObject& Asset) const override;
 
 private:
 	/** Ids holds every expression by its id as the batch began (removing one renumbers the guid~n of the rest). */

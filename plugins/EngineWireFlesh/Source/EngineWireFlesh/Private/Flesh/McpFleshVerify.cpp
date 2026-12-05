@@ -101,6 +101,7 @@ TSharedPtr<FJsonObject> Verify(const FString& Asset, const FManagedArrayCollecti
 		const int32 End = FMath::Clamp(Meshes[Mesh].GetUpperBoundValue(), First, NumTets);
 		TArray<double> Volumes;
 		TArray<int32> Valid;
+		TArray<int32> Joined; // a corner of each tet joined into the islands
 		double MinQuality = 1.0, WorstAspect = 0.0, Volume = 0.0;
 		TArray<int32> Parent;
 		Parent.SetNumUninitialized(NumVertices);
@@ -132,6 +133,7 @@ TSharedPtr<FJsonObject> Verify(const FString& Asset, const FManagedArrayCollecti
 				Used[Corners[Corner]] = true;
 				Parent[Root(Parent, Corners[Corner])] = Root(Parent, Corners[0]);
 			}
+			Joined.Add(Corners[0]);
 			if (!FMath::IsFinite(Signed))
 			{
 				continue;
@@ -164,14 +166,12 @@ TSharedPtr<FJsonObject> Verify(const FString& Asset, const FManagedArrayCollecti
 				InvertedAt.Add(FString::Printf(TEXT("tet %d (%.3f cm3)"), Valid[Index], Volumes[Index]));
 			}
 		}
+		// Islands over this mesh's joined tets: a tet skipped as bad_index was never joined, and its corner counted as
+		// an island of its own.
 		TSet<int32> Islands;
-		for (int32 Tet = First; Tet < End; ++Tet)
+		for (const int32 Corner : Joined)
 		{
-			const int32 Corner = (*Tets)[Tet][0];
-			if (Corner >= 0 && Corner < NumVertices)
-			{
-				Islands.Add(Root(Parent, Corner));
-			}
+			Islands.Add(Root(Parent, Corner));
 		}
 		if (Islands.Num() > 1)
 		{

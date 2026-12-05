@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Safety/McpSafeOperationsDeleteCompilation.h"
 
 namespace McpSafeOperations
@@ -21,37 +22,81 @@ inline bool HasLoadedWorlds(const TArray<FAssetData>& WorldAssets)
 
 // A World Partition level keeps its actors and objects in packages of their own, under the content folder's
 // __ExternalActors__ and __ExternalObjects__ mirrors of its path: a level deleted without them left those packages
-// behind, actors of a level that no longer exists, which no load or delete could reach again.
+// behind, actors of a level that no longer exists, which no load or delete could reach again. Only the level's own
+// packages go: each sits at <mirror>/<two hash folders>/<name>, exactly three parts below the mirror, while a level
+// nested under it (City/City_Interior beside City) keeps its own at four or more, and is left as it is. Folders the
+// delete leaves empty go too.
 inline void DeleteLevelExternalPackages(const FString& PackagePath)
 {
-    if (!PackagePath.StartsWith(TEXT("/Game/")))
+    if (!PackagePath.StartsWith(TEXT("/Game/")) || PackagePath.Len() <= 6)
     {
         return;
     }
     const FString Relative = PackagePath.RightChop(6);
+    TArray<FString> DeletedFiles;
     for (const TCHAR* Root : {TEXT("__ExternalActors__"), TEXT("__ExternalObjects__")})
     {
         FString Directory = FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir() / Root / Relative);
         FPaths::NormalizeDirectoryName(Directory);
-        if (!Relative.IsEmpty() && IFileManager::Get().DirectoryExists(*Directory) &&
-            !IFileManager::Get().DeleteDirectory(*Directory, false, true))
+        if (!IFileManager::Get().DirectoryExists(*Directory))
         {
-            UE_LOG(LogMcpSafeOperations, Warning, TEXT("DeleteWorldPackagesByPath: Failed to delete %s"), *Directory);
+            continue;
         }
+        TArray<FString> Files;
+        IFileManager::Get().FindFilesRecursive(Files, *Directory, TEXT("*"), true, false);
+        for (const FString& File : Files)
+        {
+            TArray<FString> Parts;
+            File.RightChop(Directory.Len() + 1).ParseIntoArray(Parts, TEXT("/"));
+            if (Parts.Num() != 3)
+            {
+                continue;  // another level's, nested under this one
+            }
+            if (IFileManager::Get().Delete(*File, false, true, true))
+            {
+                DeletedFiles.Add(File);
+            }
+            else
+            {
+                UE_LOG(LogMcpSafeOperations, Warning, TEXT("DeleteLevelExternalPackages: Failed to delete %s"), *File);
+            }
+        }
+        TArray<FString> Dirs;
+        IFileManager::Get().FindFilesRecursive(Dirs, *Directory, TEXT("*"), false, true);
+        Dirs.Add(Directory);
+        Dirs.Sort([](const FString& L, const FString& R) { return L.Len() > R.Len(); });
+        for (const FString& Dir : Dirs)
+        {
+            TArray<FString> Left;
+            IFileManager::Get().FindFilesRecursive(Left, *Dir, TEXT("*"), true, false);
+            if (Left.Num() == 0)
+            {
+                IFileManager::Get().DeleteDirectory(*Dir, false, true);
+            }
+        }
+    }
+    if (DeletedFiles.Num() > 0)
+    {
+        FAssetRegistryModule::GetRegistry().ScanModifiedAssetFiles(DeletedFiles);
     }
 }
 
-// The external packages under Folder (a /Game path) whose level is gone: an external actor or object package sits at
-// <root>/<level path>/<two hash folders>/<name>, so its level is its path less the last three parts. Each one whose level
-// has no map file is deleted, with the folders that leaves empty; returns how many.
+// The external packages under Folder (a long package path in any content mount) whose level is gone: an external actor
+// or object package sits at <mount>/<root>/<level path>/<two hash folders>/<name>, so its level is its path less the
+// last three parts. Each one whose level package exists nowhere (DoesPackageExist, wherever the mount maps it) is
+// deleted, when the caller may write it, after it is unloaded if loaded; then the folders that leaves empty. Returns
+// how many went.
 inline int32 DeleteOrphanExternalPackages(const FString& Folder)
 {
-    if (Folder != TEXT("/Game") && !Folder.StartsWith(TEXT("/Game/")))
+    const int32 MountEnd = Folder.Len() > 1 ? Folder.Find(TEXT("/"), ESearchCase::CaseSensitive, ESearchDir::FromStart, 1) : INDEX_NONE;
+    const FString Mount = MountEnd == INDEX_NONE ? Folder + TEXT("/") : Folder.Left(MountEnd + 1); // "/Game/"
+    const FString Relative = MountEnd == INDEX_NONE ? FString() : Folder.Mid(MountEnd);          // "" or "/Sub/Folder"
+    FString ContentFile;
+    if (Mount == TEXT("/Engine/") || Mount == TEXT("/Script/") || !FPackageName::TryConvertLongPackageNameToFilename(Mount, ContentFile))
     {
         return 0;
     }
-    const FString Relative = Folder.RightChop(5); // "" or "/Sub/Folder"
-    const FString Content = FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir());
+    const FString Content = FPaths::ConvertRelativePathToFull(ContentFile);
     TArray<FString> DeletedFiles;
     for (const TCHAR* Root : {TEXT("__ExternalActors__"), TEXT("__ExternalObjects__")})
     {
@@ -61,16 +106,29 @@ inline int32 DeleteOrphanExternalPackages(const FString& Folder)
         IFileManager::Get().FindFilesRecursive(Files, *Scan, TEXT("*.uasset"), true, false);
         for (const FString& File : Files)
         {
-            FString InRoot = File.RightChop(RootDir.Len() + 1);
             TArray<FString> Parts;
-            InRoot.ParseIntoArray(Parts, TEXT("/"));
+            File.RightChop(RootDir.Len() + 1).ParseIntoArray(Parts, TEXT("/"));
             if (Parts.Num() < 4)
             {
                 continue;
             }
+            const FString PackageName = Mount + Root + TEXT("/") + FPaths::GetBaseFilename(File.RightChop(RootDir.Len() + 1), false);
             Parts.SetNum(Parts.Num() - 3);
-            const FString Map = Content / FString::Join(Parts, TEXT("/")) + FPackageName::GetMapPackageExtension();
-            if (!IFileManager::Get().FileExists(*Map) && IFileManager::Get().Delete(*File, false, true, true))
+            const FString Level = Mount + FString::Join(Parts, TEXT("/"));
+            if (FPackageName::DoesPackageExist(Level) || !McpCapabilityPrincipal::ActiveRequestPermitsPath(PackageName))
+            {
+                continue;
+            }
+            if (UPackage* Loaded = FindPackage(nullptr, *PackageName))
+            {
+                FText UnloadError;
+                if (!UPackageTools::UnloadPackages({Loaded}, UnloadError, true))
+                {
+                    UE_LOG(LogMcpSafeOperations, Warning, TEXT("DeleteOrphanExternalPackages: %s stays (would not unload: %s)"), *PackageName, *UnloadError.ToString());
+                    continue;
+                }
+            }
+            if (IFileManager::Get().Delete(*File, false, true, true))
             {
                 DeletedFiles.Add(File);
             }

@@ -23,11 +23,16 @@ TArray<FWanted> Wanted(const FString& Identity, const TSharedPtr<FJsonObject>& P
 		{
 			const TSharedPtr<FJsonObject>* Call = nullptr;
 			FWanted& Want = Out.AddDefaulted_GetRef();
+			// An entry that is not an object stays a row with no capability (refused as such), never one with no params.
+			Want.Params = MakeShared<FJsonObject>();
 			if (Each.IsValid() && Each->TryGetObject(Call))
 			{
 				(*Call)->TryGetStringField(TEXT("capability"), Want.Capability);
 				const TSharedPtr<FJsonObject>* Params = nullptr;
-				Want.Params = (*Call)->TryGetObjectField(TEXT("params"), Params) ? *Params : MakeShared<FJsonObject>();
+				if ((*Call)->TryGetObjectField(TEXT("params"), Params) && Params->IsValid())
+				{
+					Want.Params = *Params;
+				}
 			}
 		}
 		return Out;
@@ -45,7 +50,7 @@ TArray<FWanted> Wanted(const FString& Identity, const TSharedPtr<FJsonObject>& P
 		Call.Capability.Split(TEXT("."), nullptr, &Action, ESearchCase::IgnoreCase, ESearchDir::FromEnd);
 		if (FindFootprint(Action.IsEmpty() ? Call.Capability : Action))
 		{
-			Out.Add({Call.Capability, Call.Params, Findings(Call.Data), Call.Data.IsValid()});
+			Out.Add({Call.Capability, Call.Params.IsValid() ? Call.Params : MakeShared<FJsonObject>(), Findings(Call.Data), Call.Data.IsValid()});
 		}
 	}
 	return Out;

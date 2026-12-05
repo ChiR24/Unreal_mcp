@@ -78,7 +78,9 @@ bool Same(const FState &Model, const FState &Real, FString &OutWhy);
 
 FSpec Defaults();
 bool ReadSpec(const TSharedPtr<FJsonObject> &Payload, FSpec &Out, FString &OutWhy);
-FRules ReadRules(const TSharedPtr<FJsonObject> &Payload);
+// The rules the payload sends over InOut (the ones a class was compiled with, or the defaults); false, with OutWhy, when
+// one is out of its range, as every other boss input is refused.
+bool ReadRules(const TSharedPtr<FJsonObject> &Payload, FRules &InOut, FString &OutWhy);
 // What a compiled class (its defaults) or a placed boss holds; false when it holds no encounter (OutWhy empty) or one
 // whose arrays do not fit together (OutWhy says how).
 bool ReadObject(const UClass &Class, const void *Object, FSpec &Out, FString &OutWhy);

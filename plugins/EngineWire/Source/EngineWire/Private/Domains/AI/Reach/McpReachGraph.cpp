@@ -49,6 +49,15 @@ bool ArcClear(UWorld* World, const McpReach::FMover& Mover, const FVector& A, co
     }
     return true;
 }
+// Whether the pawn walks from A to B (feet in neighbouring columns): its body, from a step above the higher foot to its
+// top, swept between them hits nothing, so a wall thinner than a cell parts the two.
+bool WalkClear(UWorld* World, const McpReach::FMover& Mover, const FVector& A, const FVector& B, const FCollisionQueryParams& Query)
+{
+    const double Half = FMath::Max(0.49 * (2.0 * Mover.HalfHeight - Mover.Step), Mover.Radius * 0.9);
+    const FCollisionShape Body = FCollisionShape::MakeCapsule(Mover.Radius * 0.9, Half);
+    const double Z = FMath::Max(A.Z, B.Z) + 2.0 * Mover.HalfHeight - Half - 1.0;
+    return !World->SweepTestByChannel(FVector(A.X, A.Y, Z), FVector(B.X, B.Y, Z), FQuat::Identity, ECC_Pawn, Body, Query);
+}
 } // namespace McpReachGraphDetail
 
 namespace McpReach
@@ -100,7 +109,7 @@ FGraph Build(UWorld* World, const FMover& Mover, const FBox& Bounds, int32 MaxCe
             }
         }
     }
-    // Walks: nodes in neighbouring columns a step apart in height are one group; a node with a neighbouring column
+    // Walks: nodes in neighbouring columns a step apart in height, with nothing in the way, are one group; a node with a neighbouring column
     // holding no node a step from it is a ledge.
     TArray<int32> Parent;
     for (int32 Node = 0; Node < Graph.Feet.Num(); ++Node) Parent.Add(Node);
@@ -122,7 +131,7 @@ FGraph Build(UWorld* World, const FMover& Mover, const FBox& Bounds, int32 MaxCe
                         bool bWalk = false;
                         for (const int32 B : Nodes(X + Dx, Y + Dy))
                         {
-                            if (FMath::Abs(Graph.Feet[B].Z - Graph.Feet[A].Z) <= Mover.Step + 1.0)
+                            if (FMath::Abs(Graph.Feet[B].Z - Graph.Feet[A].Z) <= Mover.Step + 1.0 && WalkClear(World, Mover, Graph.Feet[A], Graph.Feet[B], Query))
                             {
                                 bWalk = true;
                                 Parent[Root(Parent, A)] = Root(Parent, B);

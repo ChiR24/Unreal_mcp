@@ -81,7 +81,7 @@ TArray<TSharedPtr<FJsonValue>> Names(const FModel& Model, const TArray<int32>& P
 	return Out;
 }
 
-void Finish(FWatch& Watch, UGeometryCollectionComponent& Component)
+void Finish(FWatch& Watch, UGeometryCollectionComponent& Component, double Played)
 {
 	const TArray<FVector> End = Centres(Component, Watch.Model);
 	TArray<int32> FellAsPredicted, StoodAsPredicted, FellUnexpected, StoodUnexpected;
@@ -110,7 +110,7 @@ void Finish(FWatch& Watch, UGeometryCollectionComponent& Component)
 	Result->SetArrayField(TEXT("fellUnexpectedly"), Names(Watch.Model, FellUnexpected));
 	Result->SetArrayField(TEXT("stoodUnexpectedly"), Names(Watch.Model, StoodUnexpected));
 	Result->SetNumberField(TEXT("fallenMassKg"), FMath::RoundToDouble(FallenMass));
-	Result->SetNumberField(TEXT("watchedSeconds"), Watch.Seconds);
+	Result->SetNumberField(TEXT("watchedSeconds"), FMath::RoundToDouble(Played * 100.0) / 100.0);  // the game time played, at least what was asked
 	Result->SetNumberField(TEXT("moveCm"), Watch.MoveCm);
 	if (UEngineWireSubsystem* Bridge = Watch.Bridge.Get())
 	{
@@ -149,7 +149,7 @@ bool Tick(const TSharedRef<FWatch>& Watch, const TSharedRef<bool>& bCancelled)
 			Played, Watch->Seconds, Waited), TEXT("PLAY_TIMEOUT"));
 		return false;
 	}
-	Finish(*Watch, *Component);
+	Finish(*Watch, *Component, Played);
 	return false;
 }
 } // namespace
@@ -168,7 +168,7 @@ bool HandleTestCollapse(UEngineWireSubsystem& Bridge, const FString& RequestId, 
 	const UGeometryCollection* Asset = Component ? Component->GetRestCollection() : nullptr;
 	if (!Asset)
 	{
-		Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("No geometry collection actor '%s' in the game."), *ActorName), Actor ? TEXT("NOT_A_GEOMETRY_COLLECTION") : TEXT("NOT_FOUND"));
+		Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("No geometry collection actor '%s' in the game."), *ActorName), Actor ? TEXT("NOT_A_GEOMETRY_COLLECTION") : TEXT("ACTOR_NOT_FOUND"));
 		return true;
 	}
 	const TSharedRef<FWatch> Watch = MakeShared<FWatch>();

@@ -4,7 +4,7 @@
 #include "Editor.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
-#include "Foundation/McpScreenshotResample.h"
+#include "Foundation/Viewport/McpScreenshotResample.h"
 #include "HAL/PlatformTime.h"
 
 // optimize_shaders answered "Ran recompileshaders all" as soon as the command returned, while every material it had
@@ -52,6 +52,11 @@ bool HandleOptimizeShaders(const FPerformanceActionContext& Context)
         Context.Bridge.SendAutomationError(Context.RequestingSocket, Context.RequestId, FString::Printf(TEXT("mode must "
             "be changed or global, got '%s'; forceRecompile true recompiles every shader. One material recompiles "
             "with manage_asset compile_material. Nothing was run."), *Mode), TEXT("INVALID_ARGUMENT"));
+        return true;
+    }
+    if (!GEditor)
+    {
+        Context.Bridge.SendAutomationError(Context.RequestingSocket, Context.RequestId, TEXT("Shaders recompile in the editor, and none is running."), TEXT("NO_EDITOR"));
         return true;
     }
     const FString Command = bForceRecompile ? FString(TEXT("recompileshaders all")) : TEXT("recompileshaders ") + Mode.ToLower();

@@ -74,7 +74,8 @@ TSharedPtr<FJsonValue> Read(const TSharedPtr<FJsonObject>& Sample, const TShared
         static const TMap<FString, int32> Index = {{TEXT("x"), 0}, {TEXT("y"), 1}, {TEXT("z"), 2}, {TEXT("pitch"), 0}, {TEXT("yaw"), 1}, {TEXT("roll"), 2}};
         const int32* At = Index.Find(Axis.ToLower());
         const TArray<TSharedPtr<FJsonValue>>* Vector = nullptr;
-        const TSharedPtr<FJsonValue> Field = Head == TEXT("rotation") ? Rotation : Sample->TryGetField(Head);
+        // The subject's rotation is carried from the last sample that held one; a watched actor's is in each of its entries.
+        const TSharedPtr<FJsonValue> Field = Head == TEXT("rotation") && Rotation.IsValid() ? Rotation : Sample->TryGetField(Head);
         return At && Field.IsValid() && Field->TryGetArray(Vector) && Vector && Vector->IsValidIndex(*At) ? (*Vector)[*At] : nullptr;
     }
     const TSharedPtr<FJsonObject>* Properties = nullptr;

@@ -26,6 +26,26 @@ UE::Geometry::FDynamicMeshUVOverlay* EnsureUvLayerOrReply(UEngineWireSubsystem* 
     return EditMesh.Attributes()->GetUVLayer(Channel);
 }
 
+UE::Geometry::FDynamicMeshUVOverlay* ExistingUvLayerOrReply(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket,
+                                                            UDynamicMesh* Mesh, int32 Channel)
+{
+    if (Channel < 0 || Channel > 7)
+    {
+        Self->SendAutomationError(Socket, RequestId,
+            FString::Printf(TEXT("uvChannel must be 0 to 7; got %d. Nothing was changed."), Channel), TEXT("INVALID_ARGUMENT"));
+        return nullptr;
+    }
+    const UE::Geometry::FDynamicMesh3& EditMesh = Mesh->GetMeshRef();
+    const int32 Layers = EditMesh.HasAttributes() ? EditMesh.Attributes()->NumUVLayers() : 0;
+    if (Channel >= Layers)
+    {
+        Self->SendAutomationError(Socket, RequestId,
+            FString::Printf(TEXT("The mesh has no UV channel %d (it has %d). Nothing was changed."), Channel, Layers), TEXT("UV_CHANNEL_MISSING"));
+        return nullptr;
+    }
+    return Mesh->GetMeshRef().Attributes()->GetUVLayer(Channel);
+}
+
 bool GuardMeshBudget(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket,
                      int64 EstimatedTriangles, const TCHAR* OpName)
 {

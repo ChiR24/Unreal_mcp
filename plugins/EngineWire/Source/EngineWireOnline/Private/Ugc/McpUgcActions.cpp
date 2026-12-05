@@ -11,6 +11,8 @@
 #include "AssetRegistry/IAssetRegistry.h"
 #include "AssetToolsModule.h"
 #include "Dom/JsonObject.h"
+#include "Foundation/McpCapabilityPrincipal.h"
+#include "Safety/McpSafeOperations.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "IAssetTools.h"
@@ -101,16 +103,37 @@ bool HandleMakeUgcPack(UEngineWireSubsystem& Bridge, const FString& RequestId, c
 		Asked.AddUnique(Package);
 	}
 	const TMap<FString, FString> Copies = UgcCopies(Asked, Mount, GetJsonBoolField(Payload, TEXT("includeDependencies"), true));
+	// A restricted caller copies only from and into its own paths, and changes only a pack inside them.
+	if (!McpCapabilityPrincipal::ActiveRequestPermitsPath(Mount / Name))
+	{
+		return UgcRefuse(Bridge, Socket, RequestId, FString::Printf(TEXT("The pack %s is outside this caller's paths. Nothing was copied."), *Mount), TEXT("PATH_NOT_PERMITTED"));
+	}
 	for (const TPair<FString, FString>& Each : Copies)
 	{
+		if (!McpCapabilityPrincipal::ActiveRequestPermitsPath(Each.Key) || !McpCapabilityPrincipal::ActiveRequestPermitsPath(Each.Value))
+		{
+			return UgcRefuse(Bridge, Socket, RequestId, FString::Printf(TEXT("%s is outside this caller's paths. Nothing was copied."), *Each.Key), TEXT("PATH_NOT_PERMITTED"));
+		}
 		if (FPackageName::DoesPackageExist(Each.Value))
 		{
 			return UgcRefuse(Bridge, Socket, RequestId, FString::Printf(TEXT("%s is already in the pack: nothing was copied."), *Each.Value), TEXT("DESTINATION_EXISTS"));
 		}
 	}
+	// A failure after the copy began takes every copy it made back out, so the pack is as it was.
+	const auto Abandon = [&Copies]()
+	{
+		for (const TPair<FString, FString>& Each : Copies)
+		{
+			if (FPackageName::DoesPackageExist(Each.Value) || FindPackage(nullptr, *Each.Value))
+			{
+				McpSafeOperations::McpDeleteAssetAndFile(Each.Value);
+			}
+		}
+	};
 	if (!Copies.IsEmpty() && !FAssetToolsModule::GetModule().Get().AdvancedCopyPackages(Copies, /*bForceAutosave=*/true))
 	{
-		return UgcRefuse(Bridge, Socket, RequestId, TEXT("The copy into the pack failed (see the AssetTools log)."), TEXT("COPY_FAILED"));
+		Abandon();
+		return UgcRefuse(Bridge, Socket, RequestId, TEXT("The copy into the pack failed (see the AssetTools log); the copies made were taken back out."), TEXT("COPY_FAILED"));
 	}
 	FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get().ScanPathsSynchronous({Mount}, /*bForceRescan=*/true);
 	TArray<TSharedPtr<FJsonValue>> Copied, Added;
@@ -135,7 +158,8 @@ bool HandleMakeUgcPack(UEngineWireSubsystem& Bridge, const FString& RequestId, c
 		FText Fail;
 		if (!Added.IsEmpty() && !Plugin->UpdateDescriptor(Descriptor, Fail))
 		{
-			return UgcRefuse(Bridge, Socket, RequestId, FString::Printf(TEXT("The assets are copied but %s's descriptor could not be written: %s"), *Name, *Fail.ToString()), TEXT("WRITE_FAILED"));
+			Abandon();
+			return UgcRefuse(Bridge, Socket, RequestId, FString::Printf(TEXT("%s's descriptor could not be written (%s), so the copies were taken back out."), *Name, *Fail.ToString()), TEXT("WRITE_FAILED"));
 		}
 	}
 	const TSharedPtr<FJsonObject> Result = Verify(ReadFacts(Name));

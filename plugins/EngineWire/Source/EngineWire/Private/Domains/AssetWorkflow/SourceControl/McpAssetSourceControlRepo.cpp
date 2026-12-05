@@ -33,11 +33,14 @@ const TCHAR *McpGitIgnoreBody =
     TEXT("*.sln\n*.suo\n*.sdf\n*.opensdf\n*.VC.db\n*.VC.opendb\n.vs/\n")
     TEXT("Plugins/**/Binaries/\nPlugins/**/Intermediate/\n");
 
-/** Run git in ProjectDir. Returns false when the binary could not be launched. */
+/** Run git in ProjectDir. Returns false when the binary could not be launched. The directory goes to git as -C:
+ *  Unreal's Linux process launch ignores the working directory it is given, so git ran in Engine/Binaries/Linux,
+ *  made its repository there and staged the engine's binaries. */
 bool McpRunGit(const FString &Args, const FString &WorkingDir, int32 &OutCode,
                FString &OutStd, FString &OutErr) {
   OutCode = -1;
-  return FPlatformProcess::ExecProcess(TEXT("git"), *Args, &OutCode, &OutStd,
+  const FString Full = FString::Printf(TEXT("-C \"%s\" %s"), *WorkingDir, *Args);
+  return FPlatformProcess::ExecProcess(TEXT("git"), *Full, &OutCode, &OutStd,
                                        &OutErr, *WorkingDir);
 }
 
@@ -90,6 +93,16 @@ bool UEngineWireSubsystem::HandleSourceControlRepo(
   // Only write identity the caller actually named. Defaulting it here meant a
   // plain commit_all silently replaced the author that init had configured, so
   // every snapshot after the first was attributed to nobody.
+  // The identity goes into the git command line inside quotes: a quote or a line break would end the argument and
+  // turn the rest into git options (a --global identity), so such a name is refused.
+  for (const FString *Value : {&UserName, &UserEmail}) {
+    if (Value->Contains(TEXT("\"")) || Value->Contains(TEXT("\\")) || Value->Contains(TEXT("\n")) || Value->Contains(TEXT("\r"))) {
+      SendAutomationError(RequestingSocket, RequestId,
+          TEXT("userName and userEmail cannot hold a quote, a backslash or a line break; nothing was run."),
+          TEXT("INVALID_ARGUMENT"));
+      return true;
+    }
+  }
   const bool bHasIdentity = !UserName.IsEmpty() || !UserEmail.IsEmpty();
   if (Description.IsEmpty()) {
     Description = bInit ? TEXT("Initial commit") : TEXT("Snapshot");

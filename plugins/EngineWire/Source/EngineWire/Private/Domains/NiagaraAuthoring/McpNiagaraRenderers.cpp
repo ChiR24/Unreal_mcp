@@ -1,4 +1,5 @@
 #include "Domains/NiagaraAuthoring/McpNiagaraContext.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Materials/Material.h"
 #include "Safety/McpSafeOperationsAssetSave.h"
 
@@ -46,6 +47,7 @@ static bool AddRenderer(FActionContext& Context, const TCHAR* Label, TConfigure 
         Context.SendError(FString::Printf(TEXT("Failed to create %s renderer"), *Lower), TEXT("CREATION_FAILED"));
         return true;
     }
+    Renderer->Modify();
     Configure(*Renderer);
     MarkDirtyAndVerify(Context, Target.System);
     // A second call configured the emitter's existing renderer while the reply read the same as adding one.
@@ -91,10 +93,20 @@ static void EnsureNiagaraUsage(FActionContext& Context, UMaterialInterface* Mate
     {
         return;
     }
+    // A material outside the caller's folders keeps its flags; the reply names it so the caller knows it may draw wrong.
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Base))
+    {
+        Context.Result->SetStringField(TEXT("materialUsageNotSet"), Base->GetPathName());
+        return;
+    }
     Base->Modify();
     Flag->SetPropertyValue_InContainer(Base, true);
     Base->PostEditChange();
-    McpSafeOperations::McpSafeAssetSave(Base);
+    // save:false leaves the material unsaved like the system beside it.
+    if (Context.bSave)
+    {
+        McpSafeOperations::McpSafeAssetSave(Base);
+    }
     // The receipt lists a call's changes from changedAssets: the material written beside the system.
     TArray<TSharedPtr<FJsonValue>> Changed;
     const TArray<TSharedPtr<FJsonValue>>* Listed = nullptr;
@@ -116,9 +128,10 @@ bool HandleRendererAction(FActionContext& Context, const FString& SubAction)
         {
             return true;
         }
-        EnsureNiagaraUsage(Context, Material, bSprite ? TEXT("bUsedWithNiagaraSprites") : TEXT("bUsedWithNiagaraRibbons"));
-        const auto SetMaterial = [Material, &Context](auto& Renderer)
+        // The material's flag is set only once the system and emitter are found: a refused call changes nothing.
+        const auto SetMaterial = [Material, bSprite, &Context](auto& Renderer)
         {
+            EnsureNiagaraUsage(Context, Material, bSprite ? TEXT("bUsedWithNiagaraSprites") : TEXT("bUsedWithNiagaraRibbons"));
             if (Material)
             {
                 Renderer.Material = Material;
@@ -143,13 +156,13 @@ bool HandleRendererAction(FActionContext& Context, const FString& SubAction)
             Context.SendError(TEXT("meshPath is required: a mesh renderer with no mesh draws nothing. Nothing was changed."), TEXT("INVALID_ARGUMENT"));
             return true;
         }
-        // Mesh particles draw the mesh's own materials, which need their mesh-particle flag the same way.
-        for (const FStaticMaterial& Slot : Mesh ? Mesh->GetStaticMaterials() : TArray<FStaticMaterial>())
-        {
-            EnsureNiagaraUsage(Context, Slot.MaterialInterface, TEXT("bUsedWithNiagaraMeshParticles"));
-        }
         return AddRenderer<UNiagaraMeshRendererProperties>(Context, TEXT("Mesh"), [Mesh, &Context](UNiagaraMeshRendererProperties& Renderer)
         {
+            // Mesh particles draw the mesh's own materials, which need their mesh-particle flag the same way.
+            for (const FStaticMaterial& Slot : Mesh->GetStaticMaterials())
+            {
+                EnsureNiagaraUsage(Context, Slot.MaterialInterface, TEXT("bUsedWithNiagaraMeshParticles"));
+            }
             FNiagaraMeshRendererMeshProperties MeshProps;
             MeshProps.Mesh = Mesh;
             Renderer.Meshes.Empty();

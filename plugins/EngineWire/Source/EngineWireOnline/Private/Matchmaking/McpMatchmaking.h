@@ -20,7 +20,7 @@ namespace McpMatchmaking
 // string), then a real client: another process of the game opening that address, watched from the host's net driver.
 struct FJoin
 {
-	bool bAsked = false, bJoined = false, bLaunched = false, bConnected = false, bLoggedIn = false, bPawnAcknowledged = false;
+	bool bAsked = false, bJoined = false, bLaunched = false, bConnected = false, bLoggedIn = false, bPawnGiven = false, bPawnAcknowledged = false;
 	FString JoinResult, ConnectString, ClientAddress, Error;
 	double LoginMs = 0.0;
 	int32 ActorChannels = 0, PacketsFromClient = 0;

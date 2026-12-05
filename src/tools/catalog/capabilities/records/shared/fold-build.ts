@@ -132,6 +132,18 @@ function maxBy<T extends string>(values: readonly T[], rank: Readonly<Record<str
   return values.reduce((best, value) => ((rank[value] ?? 0) > (rank[best] ?? 0) ? value : best));
 }
 
+/** The members' read-back check, kept on the folded record: one every member shares, else the fold is refused (a
+ *  folded record dropped it, and its receipts then went unverified). */
+function foldReadBack(members: readonly CapabilityRecordSource[]): { readBack?: CapabilityRecordSource['behavior']['readBack'] } {
+  const declared = members.map((member) => member.behavior.readBack);
+  if (declared.every((readBack) => readBack === undefined)) return {};
+  const first = JSON.stringify(declared[0]);
+  if (declared.some((readBack) => JSON.stringify(readBack) !== first)) {
+    throw new Error(`folded members declare different readBack checks: ${members.map((member) => member.id).join(', ')}`);
+  }
+  return { readBack: declared[0] };
+}
+
 export function buildFolded(
   parentTool: string,
   spec: FoldSpec,
@@ -292,6 +304,7 @@ export function buildFolded(
       idempotency,
       longRunning: members.some((member) => member.behavior.longRunning),
       safeToRetry: members.every((member) => member.behavior.safeToRetry),
+      ...foldReadBack(members),
     },
     policy: foldPolicy(first, members),
     cost: {

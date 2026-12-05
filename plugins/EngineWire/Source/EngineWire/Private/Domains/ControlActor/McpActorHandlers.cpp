@@ -37,6 +37,11 @@ bool UEngineWireSubsystem::HandleControlActorAction(
   }
   const FString LowerSub = SubAction.ToLower();
 
+  if (!GEditor) {
+    SendStandardErrorResponse(this, RequestingSocket, RequestId, TEXT("NO_EDITOR"),
+                              TEXT("control_actor needs the editor: none is running"), nullptr);
+    return true;
+  }
   if (!GEditor->GetEditorSubsystem<UEditorActorSubsystem>()) {
     SendStandardErrorResponse(this, RequestingSocket, RequestId, TEXT("EDITOR_ACTOR_SUBSYSTEM_MISSING"),
                               TEXT("EditorActorSubsystem not available"), nullptr);

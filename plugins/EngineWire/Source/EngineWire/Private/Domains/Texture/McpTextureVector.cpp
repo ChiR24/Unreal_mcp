@@ -1,4 +1,5 @@
 #include "Domains/Texture/McpTextureShared.h"
+#include "Safety/McpSafeOperations.h"
 
 // create_vector_texture: vector shapes (circles, ellipses, rounded rectangles, polygons, regular polygons, stars, rings,
 // lines and polylines) drawn in order into a texture with anti-aliased edges, for icons, badges, emblems, UI frames,
@@ -130,6 +131,8 @@ TSharedPtr<FJsonObject> HandleCreateVectorTexture(const TSharedPtr<FJsonObject>&
         Pixels[I * 4 + 0] = Q.B; Pixels[I * 4 + 1] = Q.G; Pixels[I * 4 + 2] = Q.R; Pixels[I * 4 + 3] = Q.A;
         Covered += Q.A > 0 ? 1 : 0;
     }
+    const FString Package = NormalizeTexturePath(Path / Name);
+    const bool bExisted = FPackageName::DoesPackageExist(Package) || FindPackage(nullptr, *Package);
     UTexture2D* NewTexture = CreateEmptyTexture(Path, Name, Width, Height, false);
     if (!NewTexture)
     {
@@ -145,6 +148,11 @@ TSharedPtr<FJsonObject> HandleCreateVectorTexture(const TSharedPtr<FJsonObject>&
     }
     if (!UpdateTextureBGRA8(NewTexture, Width, Height, Pixels))
     {
+        // A texture made by this call goes again rather than stay empty at the path.
+        if (!bExisted)
+        {
+            McpSafeOperations::McpDeleteAssetAndFile(NewTexture->GetPathName());
+        }
         TEXTURE_ERROR_RESPONSE(TEXT("Failed to write the texture's pixels"));
     }
     const bool bSaved = SaveTextureAsset(NewTexture);

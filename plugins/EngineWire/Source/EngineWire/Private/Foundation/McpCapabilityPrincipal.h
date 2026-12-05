@@ -79,6 +79,10 @@ namespace McpCapabilityPrincipal
 	// actor's own package is under /Game/__ExternalActors__); anything else as its outermost package. True for null.
 	ENGINEWIRE_API bool ActiveRequestPermitsObject(const UObject* Object);
 
+	// Whether the active principal is held to path prefixes. Project files outside content (a Config ini) lie under
+	// none of them, so a handler that rewrites one refuses such a caller.
+	ENGINEWIRE_API bool ActiveRequestIsPathRestricted();
+
 	// Whether the active principal holds Scope (true with none active). For an action that does more than its
 	// record's scope only in some calls, inside a folded family where policy.raisedBy would raise every sibling too.
 	bool ActiveRequestHoldsScope(EMcpCapabilityScope Scope);

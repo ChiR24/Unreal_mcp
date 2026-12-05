@@ -17,6 +17,8 @@ const lamp = (i) => ({ scenario: `Setup: lamp ${i}`, toolName: 'control_actor', 
 
 const testCases = [
   { scenario: 'Setup: an empty level', toolName: 'manage_level', arguments: { action: 'create_level', discardUnsaved: true, levelName: `Vol_${ts}`, levelPath: DIR, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
+  // Shadow scalability Low (this editor's saved setting) sets r.VolumetricFog 0: no fog is drawn and the shafts cannot be measured.
+  { scenario: 'Setup: volumetric fog drawn', toolName: 'system_control', arguments: { action: 'set_scalability', category: 'Shadow', level: 2 }, expected: 'success' },
   { scenario: 'Setup: a floor', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Plane', actorName: `VolFloor_${ts}`, location: { x: 0, y: 0, z: 0 }, scale: [40, 40, 1] }, expected: 'success' },
   { scenario: 'Setup: a block', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: `VolBlock_${ts}`, location: { x: 300, y: 0, z: 150 }, scale: [1, 3, 3] }, expected: 'success' },
   { scenario: 'Setup: a sun shining towards the view', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Script/Engine.DirectionalLight', actorName: `VolSun_${ts}`, location: { x: 0, y: 0, z: 800 }, rotation: { pitch: -15, yaw: 180, roll: 0 } }, expected: 'success' },
@@ -83,6 +85,7 @@ const testCases = [
   { scenario: 'ERROR: a key that is not there', toolName: 'build_environment', arguments: { action: 'compile_volumetric_lighting', keyLight: 'NoSuchSun', ...VIEW }, expected: 'error|KEY_NOT_FOUND' },
   { scenario: 'Cleanup: the kept look, so later audits of other levels do not meet it', toolName: 'inspect', arguments: { action: 'delete_look', name: 'Volumetric_fog' }, expected: 'success' },
   { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR] }, expected: 'success|not found' },
+  { scenario: 'Cleanup: shadows back to Low', toolName: 'system_control', arguments: { action: 'set_scalability', category: 'Shadow', level: 0 }, expected: 'success' },
 ];
 
 runToolTests('compile-volumetric-lighting', testCases);

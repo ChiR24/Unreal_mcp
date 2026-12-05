@@ -167,8 +167,14 @@ bool HandleSuggest(UEngineWireSubsystem* Bridge, const FString& RequestId, const
     {
         const FVector Direction = FRotator(0.0, AnchorYaw + Each.Bearing, 0.0).Vector();
         const bool bOn = Each.Kind == TEXT("on");
-        const FVector At(Box.GetCenter().X + Direction.X * (bOn ? 0.0 : Each.Distance),
-                         Box.GetCenter().Y + Direction.Y * (bOn ? 0.0 : Each.Distance), bOn ? Box.Max.Z : Box.Min.Z);
+        // Where the companion's box goes (its centre over the spot, its bottom on the anchor's top or floor), moved to
+        // the pivot spawn places: the mesh's own box sits off its pivot, turned as the companion is.
+        const FVector Spot(Box.GetCenter().X + Direction.X * (bOn ? 0.0 : Each.Distance),
+                           Box.GetCenter().Y + Direction.Y * (bOn ? 0.0 : Each.Distance), bOn ? Box.Max.Z : Box.Min.Z);
+        const UStaticMesh* Companion = LoadObject<UStaticMesh>(nullptr, *Each.Mesh);
+        const FBox Own = Companion ? Companion->GetBoundingBox() : FBox(FVector::ZeroVector, FVector::ZeroVector);
+        const FVector Off = FRotator(0.0, AnchorYaw + Each.Yaw, 0.0).RotateVector(FVector(Own.GetCenter().X, Own.GetCenter().Y, 0.0));
+        const FVector At = Spot - Off - FVector(0.0, 0.0, Own.Min.Z);
         TSharedPtr<FJsonObject> Spawn = MakeShared<FJsonObject>();
         Spawn->SetStringField(TEXT("meshPath"), Each.Mesh);
         Spawn->SetArrayField(TEXT("location"), {MakeShared<FJsonValueNumber>(FMath::RoundToDouble(At.X)),

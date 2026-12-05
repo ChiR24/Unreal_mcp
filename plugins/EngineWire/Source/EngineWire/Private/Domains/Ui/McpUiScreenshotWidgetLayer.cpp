@@ -1,7 +1,7 @@
 #include "Domains/Ui/McpUiScreenshotSupport.h"
 
 #include "Engine/GameViewportClient.h"
-#include "Foundation/McpScreenshotResample.h"
+#include "Foundation/Viewport/McpScreenshotResample.h"
 #include "Framework/Application/SlateApplication.h"
 #include "ImageUtils.h"
 #include "Layout/WidgetPath.h"
@@ -16,8 +16,10 @@ namespace McpUiHandlers {
 // full_editor_window capture, redrawn first so the screenshot request is served by this paint, then kept to the play
 // viewport's own rectangle, so no editor panel is in it.
 bool CaptureGameViewWithUiForMcp(UGameViewportClient *Client, const TSharedPtr<FJsonObject> &Payload,
-                                 TArray<uint8> &OutPng, FIntPoint &OutCaptured, FIntPoint &OutTarget, FString &OutError)
+                                 TArray<uint8> &OutPng, FIntPoint &OutCaptured, FIntPoint &OutTarget, FString &OutError,
+                                 FString &OutCode)
 {
+    OutCode = TEXT("CAPTURE_FAILED");
     const TSharedPtr<SViewport> ViewWidget = Client ? Client->GetGameViewportWidget() : nullptr;
     FSlateApplication &Slate = FSlateApplication::Get();
     const TSharedPtr<SWindow> Window = ViewWidget.IsValid() ? Slate.FindWidgetWindow(ViewWidget.ToSharedRef()) : nullptr;
@@ -49,6 +51,7 @@ bool CaptureGameViewWithUiForMcp(UGameViewportClient *Client, const TSharedPtr<F
     OutTarget = OutCaptured;
     if (!ResolveScreenshotResolutionForMcp(Payload, OutCaptured, OutTarget, OutError))
     {
+        OutCode = TEXT("INVALID_ARGUMENT");
         return false;
     }
     if (OutTarget != OutCaptured && Bitmap.Num() >= OutCaptured.X * OutCaptured.Y)

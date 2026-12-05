@@ -35,8 +35,7 @@ describe('OR-Tools in the plugin', () => {
   it('fetches the folders EngineWire.Build.cs stages, with the names McpCpSatLibrary.cpp loads', () => {
     const build = read('plugins/EngineWire/Source/EngineWire/EngineWire.Build.cs');
     expect(build).toContain('UnrealTargetPlatform.Win64 ? new string[] { "Win64-x64" }');
-    expect(build).toContain('UnrealTargetPlatform.Mac ? new string[] { "Mac-arm64", "Mac-x64" }');
-    expect(build).toContain('new string[] { "Linux-arm64" } : new string[] { "Linux-x64" }');
+    expect(build).toContain('UnrealTargetPlatform.Mac ? new string[] { "Mac-arm64", "Mac-x64" } : new string[] { "Linux-x64" }');
     expect(TARGETS_FOR.Win64.map((target: string) => FOLDER[target])).toEqual(['Win64-x64']);
     expect(TARGETS_FOR.Mac.map((target: string) => FOLDER[target])).toEqual(['Mac-arm64', 'Mac-x64']);
     expect(TARGETS_FOR.Linux.map((target: string) => FOLDER[target])).toEqual(['Linux-x64']);

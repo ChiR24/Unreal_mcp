@@ -175,9 +175,11 @@ bool UEngineWireSubsystem::HandleCreateProceduralFoliage(
     ProcComp->TileOverlap = 0.0f;
     bResimulated = McpResimulateInEditor(Volume) && ProcComp->HasSpawnedAnyInstances();
   } else {
-    SpawnStep.Reset();
+    // The volume goes again, so the level is as it was; the saved spawner and types stay, named in the refusal.
+    if (UWorld *VolumeWorld = Volume->GetWorld()) VolumeWorld->EditorDestroyActor(Volume, true);
+    if (SpawnStep) SpawnStep->Cancel();
     SendAutomationError(RequestingSocket, RequestId,
-                        TEXT("Procedural foliage component not available on spawned volume"),
+                        FString::Printf(TEXT("The spawned volume has no procedural foliage component, so it was removed again; the spawner %s and its types were saved."), *Spawner->GetPathName()),
                         TEXT("COMPONENT_NOT_FOUND"));
     return true;
   }

@@ -12,6 +12,8 @@
 
 #include "Slate/SceneViewport.h"
 
+class FJsonObject;
+
 namespace McpVideoCapture {
 
 struct FMcpVideoFramePayload : IFramePayload {
@@ -43,7 +45,9 @@ struct FMcpVideoCapture {
   int32 PrevRenderEveryTick = 1;
   FString AudioPath, AudioError;
   double AudioSeconds = 0.0;
-  // Encode state, after stop.
+  // After stop: the last frames still being written on workers (until WritesDeadline), then the encode.
+  bool bWriting = false;
+  double WritesDeadline = 0.0;
   FProcHandle Encoder;
   bool bEncoding = false, bEncoded = false;
   int32 EncoderExit = 0;
@@ -67,5 +71,9 @@ void TickAudioForMcp(FMcpVideoCapture &C, double Now);
 void FinishAudioForMcp(FMcpVideoCapture &C);
 void StartEncodeForMcp(FMcpVideoCapture &C);
 void PollEncodeForMcp(FMcpVideoCapture &C);
+/** Seconds on the capture's clock: wall time, or the play world's real-time clock, which a fixed step advances. */
+double ClockForMcp(const FMcpVideoCapture &C);
+/** What video_capture_status answers: the state, the frames, the audio and the encode. */
+TSharedPtr<FJsonObject> StatusForMcp(FMcpVideoCapture &C);
 
 }  // namespace McpVideoCapture

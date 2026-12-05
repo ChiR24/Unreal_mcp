@@ -64,6 +64,7 @@ FTopology FromCore(const ewspatial::TopologyReport& R)
     T.NonManifoldEdges = static_cast<int32>(R.nonManifoldEdges);
     T.InconsistentEdges = static_cast<int32>(R.inconsistentEdges);
     T.DegenerateTriangles = static_cast<int32>(R.degenerateTriangles);
+    T.ZeroAreaTriangles = static_cast<int32>(R.zeroAreaTriangles);
     T.DuplicateTriangles = static_cast<int32>(R.duplicateTriangles);
     T.NonManifoldVertices = static_cast<int32>(R.nonManifoldVertices);
     T.Components = static_cast<int32>(R.components);
@@ -186,7 +187,8 @@ FResult Boolean(TArrayView<const FBoolOperand> Operands)
 {
     for (int32 I = 0; I < Operands.Num(); ++I)
     {
-        const FString Problem = Operands[I].Mesh ? Guard::MeshProblem(*Operands[I].Mesh, true) : FString();
+        // A missing mesh is refused, not read as an empty one: a subtraction of nothing would quietly change nothing.
+        const FString Problem = Operands[I].Mesh ? Guard::MeshProblem(*Operands[I].Mesh, true) : FString(TEXT("no mesh was given"));
         if (!Problem.IsEmpty()) return Refused(FString::Printf(TEXT("operand %d: %s"), I, *Problem), I);
     }
     try

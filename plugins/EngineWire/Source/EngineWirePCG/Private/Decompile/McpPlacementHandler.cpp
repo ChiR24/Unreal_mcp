@@ -2,14 +2,18 @@
 //
 // manage_pcg decompile_placement (McpPlacementDecompile.h): the static mesh actors named (actors, tag or folder)
 // decompiled into a program, read as PCG rules, written to a graph on an actor of its own and generated; the proof
-// compares each spawned instance with the hand-placed one nearest it, both ways, per mesh. With replace, the
-// originals go once the proof passes, in the same undo step as the graph's actor.
+// compares each spawned instance with the hand-placed one nearest it, both ways, per mesh, one to one. With replace,
+// the originals go once the proof passes, as an undo step of their own (the proof is read frames later).
 
 #include "Decompile/McpPlacementGraph.h"
 
 #if MCP_HAS_PCG
 #include "Containers/Ticker.h"
 #include "Engine/StaticMeshActor.h"
+#include "Foundation/McpCapabilityPrincipal.h"
+#include "Foundation/McpOwnTransaction.h"
+#include "Safety/McpSafeOperationsAssetClassification.h"
+#include "Safety/McpSafeOperationsAssetDelete.h"
 #include "ScopedTransaction.h"
 
 namespace McpPlacement
@@ -72,6 +76,12 @@ bool HandleDecompilePlacement(UEngineWireSubsystem* Bridge, const FString& Reque
     Options.PositionTolerance = GetJsonNumberField(Payload, TEXT("positionToleranceCm"), 0.5);
     Options.AngleTolerance = GetJsonNumberField(Payload, TEXT("angleToleranceDeg"), 0.1);
     Options.ScaleTolerance = GetJsonNumberField(Payload, TEXT("scaleTolerance"), 1e-3);
+    // A negative tolerance fails every check: refused, not run.
+    if (Options.PositionTolerance < 0.0 || Options.AngleTolerance < 0.0 || Options.ScaleTolerance < 0.0)
+    {
+        Bridge->SendAutomationError(Socket, RequestId, TEXT("positionToleranceCm, angleToleranceDeg and scaleTolerance must be 0 or more. Nothing was changed."), TEXT("INVALID_ARGUMENT"));
+        return true;
+    }
     TArray<FMcpCadInstance> Instances;
     TMap<FName, TArray<FTransform>> Placed;
     FBox Bounds(ForceInit);
@@ -96,14 +106,27 @@ bool HandleDecompilePlacement(UEngineWireSubsystem* Bridge, const FString& Reque
     const TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
     Result->SetNumberField(TEXT("actors"), Actors.Num());
     Result->SetStringField(TEXT("program"), Decompiled.Program.ToString());
+    if (!Decompiled.Error.IsEmpty())
+    {
+        Result->SetStringField(TEXT("decompileNote"), Decompiled.Error); // what the decompiler could not fold, beside the program it did make
+    }
     Result->SetNumberField(TEXT("sizeBefore"), Decompiled.SizeBefore);
     Result->SetNumberField(TEXT("sizeAfter"), Decompiled.SizeAfter);
     const bool bDry = GetJsonBoolField(Payload, TEXT("dryRun"), false);
     AActor* Actor = bDry ? nullptr : FindActorByNameInWorldForMcp(World, Name, true);
     UPCGComponent* Component = Actor ? Actor->FindComponentByClass<UPCGComponent>() : nullptr;
-    if (Actor && !Component)
+    if (Actor && (!Component || !Actor->Tags.Contains(RulesTag) || !McpCapabilityPrincipal::ActiveRequestPermitsObject(Actor)))
     {
-        Bridge->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("'%s' is in the level and has no PCG component: pick another name."), *Name), TEXT("NAME_TAKEN"));
+        Bridge->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("'%s' is in the level and is not a rules actor this action made: pick another name."), *Name), TEXT("NAME_TAKEN"));
+        return true;
+    }
+    // The graph is emptied and rewritten: only the one this name's rules actor already runs, or a new one.
+    const UPCGGraph* Own = Component ? Component->GetGraph() : nullptr;
+    const FString GraphPackage = FPackageName::ObjectPathToPackageName(GraphPath);
+    const bool bOwnGraph = Own && Own->GetOutermost()->GetName() == GraphPackage;
+    if (!bDry && (McpSafeOperations::IsEngineContentPackage(GraphPackage) || !McpCapabilityPrincipal::ActiveRequestPermitsPath(GraphPackage)))
+    {
+        Bridge->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s is engine content or outside this caller's paths. Nothing was changed."), *GraphPath), TEXT("PATH_NOT_PERMITTED"));
         return true;
     }
     UPCGGraph* Graph = nullptr;
@@ -111,17 +134,33 @@ bool HandleDecompilePlacement(UEngineWireSubsystem* Bridge, const FString& Reque
     {
         bool bCreated = false, bSaved = false;
         FString Error, Code;
-        Graph = McpPCGHandlers::CreateOrReusePCGGraph(GraphPath, true, false, bCreated, bSaved, Error, Code);
-        const FScopedTransaction Transaction(FText::FromString(FString::Printf(TEXT("Decompile placement %s"), *Name)));
+        Graph = McpPCGHandlers::CreateOrReusePCGGraph(GraphPath, bOwnGraph, false, bCreated, bSaved, Error, Code);
+        if (Code == TEXT("ASSET_ALREADY_EXISTS"))
+        {
+            Error = FString::Printf(TEXT("%s is a graph this rules actor does not run, and would be emptied: pick another graphPath or name. Nothing was changed."), *GraphPath);
+        }
+        // The rules' actor, its component and the graph's nodes are one undo step, taken back (and a new graph deleted)
+        // when the graph cannot be written.
+        FMcpOwnTransaction Transaction(FText::FromString(FString::Printf(TEXT("Decompile placement %s"), *Name)));
+        if (Graph)
+        {
+            Graph->Modify();
+        }
         Actor = Graph ? (Actor ? Actor : RulesActor(World, Name, Bounds)) : nullptr;
         Component = Actor ? (Component ? Component : McpPCGHandlers::CreatePCGComponent(Actor, TEXT("RulesPCG"))) : nullptr;
         if (!Component || !WriteGraph(Graph, Parts, Error))
         {
+            Transaction.Undo();
+            if (bCreated)
+            {
+                McpSafeOperations::McpDeleteAssetAndFile(Graph->GetPathName());
+            }
             Bridge->SendAutomationError(Socket, RequestId, Error.IsEmpty() ? FString(TEXT("The rules' actor or its PCG component could not be made.")) : Error, Code.IsEmpty() ? FString(TEXT("CREATE_FAILED")) : Code);
             return true;
         }
         Component->Modify();
         Component->SetGraphLocal(Graph);
+        Transaction.Keep();
         if (!McpPCGHandlers::SaveGraphIfRequested(Graph, GetJsonBoolField(Payload, TEXT("save"), true), bSaved, Error))
         {
             Bridge->SendAutomationError(Socket, RequestId, Error, TEXT("SAVE_FAILED"));
@@ -165,7 +204,7 @@ bool HandleDecompilePlacement(UEngineWireSubsystem* Bridge, const FString& Reque
         {
             const FProof Proof = Prove(*Live->GetOwner(), Placed);
             // Each rule point is within the tolerance of its own instance; the spawned set may add the sampler's float error.
-            const bool bPass = Proof.Meshes.Num() == 0 && Proof.Expected == Proof.Spawned && Proof.Position <= 2.0 * Options.PositionTolerance
+            const bool bPass = Proof.Meshes.Num() == 0 && Proof.Shared == 0 && Proof.Expected == Proof.Spawned && Proof.Position <= 2.0 * Options.PositionTolerance
                 && Proof.Angle <= 2.0 * Options.AngleTolerance + 0.01 && Proof.Scale <= 2.0 * Options.ScaleTolerance;
             Verdict = bPass ? TEXT("pass") : TEXT("fail");
             const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
@@ -174,6 +213,7 @@ bool HandleDecompilePlacement(UEngineWireSubsystem* Bridge, const FString& Reque
             Out->SetNumberField(TEXT("maxPositionErrorCm"), Proof.Position);
             Out->SetNumberField(TEXT("maxAngleErrorDeg"), Proof.Angle);
             Out->SetNumberField(TEXT("maxScaleError"), Proof.Scale);
+            Out->SetNumberField(TEXT("unmatched"), Proof.Shared);
             TArray<TSharedPtr<FJsonValue>> Off;
             for (const FString& Mesh : Proof.Meshes) Off.Add(MakeShared<FJsonValueString>(Mesh));
             Out->SetArrayField(TEXT("countsDifferFor"), Off);

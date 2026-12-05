@@ -14,10 +14,12 @@
 #include "Foundation/Budget/McpBudgetManifest.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
+#include "Foundation/McpCapabilityPrincipal.h"
+#include "Misc/PackageName.h"
 #include "EngineWireSubsystem.h"
 #include "Editor.h"
 #include "EditorViewportClient.h"
-#include "Foundation/McpScreenshotResample.h"
+#include "Foundation/Viewport/McpScreenshotResample.h"
 
 namespace McpPerception
 {
@@ -47,7 +49,17 @@ bool HandleAuditMaterials(UEngineWireSubsystem& Bridge, const FString& RequestId
         }
         Checks.Add(*Known);
     }
-    const FString Folder = GetJsonStringField(Payload, TEXT("path"));
+    FString Folder = GetJsonStringField(Payload, TEXT("path"));
+    Folder.RemoveFromEnd(TEXT("/"));
+    // A content folder (it becomes an FName the registry filters on), one the caller may read.
+    FText NotAPath;
+    if (!Folder.IsEmpty() && (!FPackageName::IsValidLongPackageName(Folder, true, &NotAPath) || !McpCapabilityPrincipal::ActiveRequestPermitsPath(Folder)))
+    {
+        Bridge.SendAutomationError(Socket, RequestId, NotAPath.IsEmpty() ? FString::Printf(TEXT("path %s is outside the caller's allowed paths."), *Folder)
+            : FString::Printf(TEXT("path '%s' is no content folder (such as /Game/Materials): %s"), *Folder, *NotAPath.ToString()),
+            NotAPath.IsEmpty() ? TEXT("PATH_NOT_PERMITTED") : TEXT("INVALID_ARGUMENT"));
+        return true;
+    }
     if (Checks.Num() == 0)
     {
         Checks = {TEXT("pbr"), TEXT("texel_density"), TEXT("instancing")};

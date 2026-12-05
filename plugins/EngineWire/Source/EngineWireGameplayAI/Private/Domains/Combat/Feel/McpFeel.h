@@ -1,5 +1,5 @@
 // Copyright (c) 2025 EngineWire Contributors
-// Combat feel (manage_combat compile_combat_feel, audit_combat_feel): a melee moveset written onto a Pawn Blueprint as
+// Combat feel (manage_combat compile_combat_feel, audit_combat_feel): a melee moveset written onto a Character Blueprint as
 // frame data and run at a fixed 60 steps a second. Each move has startup, active and recovery frames; while active it
 // strikes every target in a horizontal arc of its range in front of the pawn (within its height), once per swing:
 // ApplyDamage, a launch for a Character, a hit pause (the pawn and what it hit slowed for hitstop frames) and camera

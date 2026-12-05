@@ -17,7 +17,6 @@ void McpHandlerUtils::ApplyProgressiveLods(UStaticMesh* Mesh, int32 NumLODs)
         SourceModel.BuildSettings.bRecomputeTangents = false;
         SourceModel.BuildSettings.bUseMikkTSpace = true;
     }
-    Mesh->Build();
-    Mesh->PostEditChange();
+    Mesh->PostEditChange(); // rebuilds the render data once
     McpSafeOperations::McpSafeAssetSave(Mesh);
 }

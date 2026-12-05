@@ -97,7 +97,7 @@ TSharedPtr<FJsonObject> Verify(const FString& Asset, const TArray<TSharedRef<con
 		for (int32 Triangle = 0; Triangle < Triangles; ++Triangle)
 		{
 			const int32 A = Lod.Indices[3 * Triangle], B = Lod.Indices[3 * Triangle + 1], C = Lod.Indices[3 * Triangle + 2];
-			if (A >= Count || B >= Count || C >= Count || A == B || B == C || A == C)
+			if (A < 0 || B < 0 || C < 0 || A >= Count || B >= Count || C >= Count || A == B || B == C || A == C) // unsigned in the asset: past 2^31 they read negative
 			{
 				++BadIndex;
 				BadAt.Add(FString::Printf(TEXT("LOD %d triangle %d (%d %d %d)"), LodIndex, Triangle, A, B, C));

@@ -65,16 +65,16 @@ ENGINEWIRE_API void McpApplyWaterBodyDefaults(AActor *WaterActor, TSharedPtr<FJs
 // The water brush's materials and landscape parameter collection that the engine install fails to load, when the
 // level holds a landscape the brush would render into (empty otherwise): rendering it with them missing crashes the
 // render thread on engines whose brush does not check its setup (5.0).
-TArray<FString> McpMissingWaterBrushContent(UWorld *World);
+ENGINEWIRE_API TArray<FString> McpMissingWaterBrushContent(UWorld *World);
 // The engine's default mesh a river builds its surface from (UWaterSubsystem DefaultRiverMesh), named when the install
 // failed to load it: the river asserts on it as it builds, which ends the editor. Empty for other bodies or when present.
-FString McpMissingWaterBodyMesh(const FString &ClassPath);
+ENGINEWIRE_API FString McpMissingWaterBodyMesh(const FString &ClassPath);
 // The level's water brush managers (the actors the editor adds to carve the landscape for water bodies).
-TArray<AActor *> McpWaterBrushManagers(UWorld *World);
+ENGINEWIRE_API TArray<AActor *> McpWaterBrushManagers(UWorld *World);
 // The body made without its brush content: it no longer affects the landscape, and a brush manager the editor added
 // for it (one not in Before) is removed before it renders; Resp gets carvesLandscape false, missingContent and
 // removedBrushManagers.
-void McpKeepWaterOffLandscape(AActor &WaterActor, const TArray<AActor *> &Before, const TArray<FString> &Missing, TSharedPtr<FJsonObject> Resp);
+ENGINEWIRE_API void McpKeepWaterOffLandscape(AActor &WaterActor, const TArray<AActor *> &Before, const TArray<FString> &Missing, TSharedPtr<FJsonObject> Resp);
 bool McpCreateBuoyancyComponent(const TSharedPtr<FJsonObject> &Payload, TSharedPtr<FJsonObject> Resp,
                                        FString &OutMessage, FString &OutErrorCode);
 bool McpParseEnvironmentSnapshotLighting(

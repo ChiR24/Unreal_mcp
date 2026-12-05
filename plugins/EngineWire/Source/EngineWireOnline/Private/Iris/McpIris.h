@@ -25,6 +25,7 @@ struct FIgnoredSerializer
 struct FFacts
 {
 	bool bIrisBuilt = false, bIrisEnabled = false, bIrisRunning = false, bGameNetDriver = false, bPushModel = false;
+	bool bIrisRunningKnown = false;  // the running driver was asked (a target without Iris cannot say)
 	bool bDefaultSubObjectList = false, bStructCheck = false;
 	FString ReplicationDriver;
 	int32 ReplicatedClasses = 0, ReplicatedProperties = 0;

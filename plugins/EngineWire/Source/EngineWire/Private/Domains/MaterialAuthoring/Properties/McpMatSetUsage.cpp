@@ -189,7 +189,7 @@ bool HandleSetMaterialUsage(UEngineWireSubsystem* Bridge, const FString& Request
     if (GEditor && GEditor->IsPlayingSessionInEditor())
     {
         Bridge->SendAutomationError(Socket, RequestId, TEXT("Usage flags change only while the editor is not playing: stop Play first."),
-                                    TEXT("EDITOR_PLAYING"));
+                                    TEXT("EDITOR_STATE_MISMATCH"));
         return true;
     }
     FString Path;

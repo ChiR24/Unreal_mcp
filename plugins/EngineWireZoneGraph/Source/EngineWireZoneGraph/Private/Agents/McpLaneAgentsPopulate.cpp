@@ -11,17 +11,21 @@
 
 #if MCP_HAS_ZONEGRAPH && MCP_HAS_MASS // the engine plugin this file reads is linked (EngineWireZoneGraph.Build.cs)
 
-#include "EditorAssetLibrary.h"
 #include "Editor.h"
 #include "EngineUtils.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
+#include "Foundation/McpCapabilityPrincipal.h"
+#include "Foundation/McpOwnTransaction.h"
 #include "Lanes/McpLanes.h"
 #include "MassEntityConfigAsset.h"
 #include "MassEntitySpawnDataGeneratorBase.h"
 #include "MassSpawnerTypes.h"
 #include "ScopedTransaction.h"
 #include "StateTree.h"
+#include "Safety/McpSafeOperations.h"
+#include "Safety/McpSafeOperationsAssetClassification.h"
+#include "Safety/McpSafeOperationsAssetDelete.h"
 
 namespace McpLaneAgents
 {
@@ -190,29 +194,60 @@ bool HandlePopulateLanes(UEngineWireSubsystem& Bridge, const FString& RequestId,
 	}
 	WanderChecks(Graph, Problems);
 	McpLanes::AddProblem(Problems, TEXT("over_capacity"), FString::Printf(TEXT("%d agents asked, room on the lanes for about %d: the spawner puts the rest on the same points, on top of one another."), Count, Room), {}, Count > Room ? Count - Room : 0);
-	TArray<FString> Errors;
-	UStateTree* Tree = MakeTree(Folder / (TEXT("ST_") + Base), Errors);
-	UMassEntityConfigAsset* Config = Tree ? MakeConfig(Folder / (TEXT("DA_") + Base), Tree, Profile, Errors) : nullptr;
-	if (!Config)
+	// Every write is checked before the first: the two assets (rebuilt in place when they exist), the level, the spawner.
+	const FString TreePath = Folder / (TEXT("ST_") + Base), ConfigPath = Folder / (TEXT("DA_") + Base);
+	for (const FString& Path : {TreePath, ConfigPath})
 	{
-		return Refuse(TEXT("AGENT_ASSETS_FAILED"), FString::Join(Errors, TEXT(" ")));
-	}
-	TArray<FString> Messages;
-	if (!Validate(*Config, *World, Messages))
-	{
-		return Refuse(TEXT("AGENT_CONFIG_INVALID"), TEXT("The engine could not build the agent from its config: ") + FString::Join(Messages, TEXT(" ")));
+		if (McpSafeOperations::IsEngineContentPackage(Path) || !McpCapabilityPrincipal::ActiveRequestPermitsPath(Path))
+		{
+			return Refuse(TEXT("PATH_NOT_PERMITTED"), FString::Printf(TEXT("%s is engine content or outside this caller's paths. Nothing was changed."), *Path));
+		}
 	}
 	UClass* SpawnerClass = FindObject<UClass>(nullptr, TEXT("/Script/MassSpawner.MassSpawner"));
 	const FString Label = Base + TEXT("Spawner");
 	AActor* Spawner = nullptr;
 	for (TActorIterator<AActor> It(World, SpawnerClass); It && SpawnerClass && !Spawner; ++It)
 	{
-		Spawner = It->GetActorLabel() == Label ? *It : nullptr;
+		// Another level's spawner a restricted caller may not change is not taken as this one.
+		Spawner = It->GetActorLabel() == Label && McpCapabilityPrincipal::ActiveRequestPermitsObject(*It) ? *It : nullptr;
 	}
-	const FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "PopulateLanes", "Populate Lanes"));
+	if (!Spawner && !McpCapabilityPrincipal::ActiveRequestPermitsObject(World->GetCurrentLevel()))
+	{
+		return Refuse(TEXT("PATH_NOT_PERMITTED"), TEXT("The current level is outside this caller's paths. Nothing was changed."));
+	}
+	const auto Exists = [](const FString& Path) { return FPackageName::DoesPackageExist(Path) || FindPackage(nullptr, *Path) != nullptr; };
+	const bool bTreeNew = !Exists(TreePath), bConfigNew = !Exists(ConfigPath);
+	// The assets' rebuild and the spawner are one undo step, taken back (and assets made here deleted) on a refusal.
+	FMcpOwnTransaction Transaction(NSLOCTEXT("EngineWire", "PopulateLanes", "Populate Lanes"));
+	const auto Abandon = [&](const TCHAR* Code, const FString& Message)
+	{
+		Transaction.Undo();
+		for (const TPair<bool, FString>& Made : {TPair<bool, FString>(bTreeNew, TreePath), TPair<bool, FString>(bConfigNew, ConfigPath)})
+		{
+			if (Made.Key && FindPackage(nullptr, *Made.Value))
+			{
+				McpSafeOperations::McpDeleteAssetAndFile(Made.Value + TEXT(".") + FPackageName::GetLongPackageAssetName(Made.Value));
+			}
+		}
+		return Refuse(Code, Message + TEXT(" Nothing was changed."));
+	};
+	TArray<FString> Errors;
+	UStateTree* Tree = MakeTree(TreePath, Errors);
+	UMassEntityConfigAsset* Config = Tree ? MakeConfig(ConfigPath, Tree, Profile, Errors) : nullptr;
+	if (!Config)
+	{
+		return Abandon(TEXT("AGENT_ASSETS_FAILED"), FString::Join(Errors, TEXT(" ")));
+	}
+	TArray<FString> Messages;
+	if (!Validate(*Config, *World, Messages))
+	{
+		return Abandon(TEXT("AGENT_CONFIG_INVALID"), TEXT("The engine could not build the agent from its config: ") + FString::Join(Messages, TEXT(" ")));
+	}
 	if (SpawnerClass && !Spawner)
 	{
-		Spawner = World->SpawnActor<AActor>(SpawnerClass, FTransform(Centre));
+		FActorSpawnParameters Params;
+		Params.ObjectFlags |= RF_Transactional;
+		Spawner = World->SpawnActor<AActor>(SpawnerClass, FTransform(Centre), Params);
 		if (Spawner)
 		{
 			Spawner->SetActorLabel(Label);
@@ -221,9 +256,10 @@ bool HandlePopulateLanes(UEngineWireSubsystem& Bridge, const FString& RequestId,
 	}
 	if (!Spawner || !SetUpSpawner(Spawner, Config, Count, MinGap, Error))
 	{
-		return Refuse(TEXT("AGENT_ASSETS_FAILED"), Error.IsEmpty() ? FString(TEXT("The MassGameplay plugin's Mass Spawner is not loaded.")) : Error);
+		return Abandon(TEXT("AGENT_ASSETS_FAILED"), Error.IsEmpty() ? FString(TEXT("The MassGameplay plugin's Mass Spawner is not loaded.")) : Error);
 	}
-	const bool bSaved = UEditorAssetLibrary::SaveLoadedAsset(Tree, false) && UEditorAssetLibrary::SaveLoadedAsset(Config, false);
+	Transaction.Keep();
+	const bool bSaved = McpSafeAssetSave(Tree) && McpSafeAssetSave(Config);
 	const TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
 	Result->SetStringField(TEXT("verdict"), Problems.IsEmpty() ? TEXT("ready") : TEXT("problems"));
 	Result->SetStringField(TEXT("agent"), Profile.Kind);

@@ -44,9 +44,11 @@ public:
 
 	/**
 	 * Gives a just-made content-only plugin what the Game Feature template gives one: its GameFeatureData asset, named
-	 * after the plugin at its content root, written by Save (the subsystem looks for it on disk: an unsaved one fails
-	 * registering), then hands the plugin to the subsystem, which registers it and takes it to the state its descriptor
-	 * asks for over the next frames. False, with nothing handed over, when the asset could not be made or saved.
+	 * after the plugin at its content root, made by Create (Name, Folder, Class: EngineWire's checked asset creation)
+	 * and written by Save (the subsystem looks for it on disk: an unsaved one fails registering), then hands the plugin
+	 * to the subsystem, which registers it and takes it to the state its descriptor asks for over the next frames.
+	 * False, with nothing handed over, when the asset could not be made or saved.
 	 */
-	virtual bool AdoptNewPlugin(const FString& PluginName, TFunctionRef<bool(UObject* GameFeatureData)> Save) = 0;
+	virtual bool AdoptNewPlugin(const FString& PluginName, TFunctionRef<UObject*(const FString& Name, const FString& Folder, UClass* Class)> Create,
+		TFunctionRef<bool(UObject* GameFeatureData)> Save) = 0;
 };

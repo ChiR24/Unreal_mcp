@@ -1,4 +1,5 @@
 #include "Domains/WidgetAuthoring/McpWidgetActions.h"
+#include "Domains/WidgetAuthoring/Layout/McpWidgetSlotAlignment.h"
 #include "Domains/WidgetAuthoring/Support/McpWidgetBPLoading.h"
 #include "Domains/WidgetAuthoring/Styling/McpWidgetStyleText.h"
 
@@ -206,6 +207,8 @@ bool HandleWidgetAuthoringAdvancedStyling(
             {
                 Slot->Modify();
                 *Padding = Margin;
+                // As set_padding: a Border's slot hands its padding to the Border, which is what Play draws with.
+                McpWidgetSlotAlignment::NotifySlotChanged(Slot, TEXT("Padding"));
                 Slot->SynchronizeProperties();
                 bMarginApplied = true;
             }

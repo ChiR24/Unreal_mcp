@@ -312,7 +312,7 @@ const SPECS: readonly Omit<CoreRecordSpec, 'parentTool' | 'domain'>[] = [
     action: 'cancel_task',
     family: 'tool-status',
     topics: ['cancel task', 'stop long call', 'abort package', 'cancel lighting build', 'stop build', 'cancel running call'],
-    summary: 'Stop a call that answered "still running": a queued call is dropped before it runs; a package, cook, lighting build, shader compile or UBT run is stopped; a step that cannot be interrupted is said to run to the end, never reported stopped.',
+    summary: 'Stop a call that answered "still running": a queued call is dropped before it runs; a package, cook, lighting build, HLOD build or UBT run is stopped; a shader compile (optimize_shaders) and any other step that cannot be interrupted is said to run to the end, never reported stopped.',
     whenToUse: ['A long call that answered task.state running or queued must not finish.'],
     whenNotToUse: ['The call already answered with its result (nothing is running).'],
     inputProps: {

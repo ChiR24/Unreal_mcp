@@ -55,7 +55,7 @@ bool UEngineWireSubsystem::HandleControlEditorOpenAsset(
     Resp->SetBoolField(TEXT("loaded"), true);
     Resp->SetBoolField(TEXT("editorOpened"), false);
     Resp->SetBoolField(TEXT("headlessSafe"), true);
-    GMcpHeadlessOpenAssets.Add(AssetPath);
+    GMcpHeadlessOpenAssets.Add(McpToObjectPath(AssetPath)); // by object path, as close_asset looks it up
     SendAutomationResponse(Socket, RequestId, true,
                            TEXT("Asset loaded; editor window skipped under NullRHI"), Resp,
                            FString());
@@ -109,7 +109,7 @@ bool UEngineWireSubsystem::HandleControlEditorCloseAsset(
   const bool bHeadless = FParse::Param(FCommandLine::Get(), TEXT("NullRHI"));
   // CloseAllEditorsForAsset returns how many it closed; "Asset editor closed"
   // used to come back whether or not one was open.
-  const int32 Closed = bHeadless ? GMcpHeadlessOpenAssets.Remove(AssetPath)
+  const int32 Closed = bHeadless ? GMcpHeadlessOpenAssets.Remove(ObjectPath)
                                  : (Asset ? AssetEditorSS->CloseAllEditorsForAsset(Asset) : 0);
   if (Closed == 0) {
     SendStandardErrorResponse(this, Socket, RequestId, TEXT("EDITOR_NOT_OPEN"),
@@ -141,7 +141,7 @@ bool UEngineWireSubsystem::HandleControlEditorSaveAll(
   bool bSuccess = true;
   int32 SavedWorldCount = 0;
   int32 SavedContentCount = 0;
-  int32 SkippedCount = 0;
+  int32 SkippedCount = 0, EngineSkipped = 0;
   int32 TotalDirty = 0;
   TArray<FString> SkippedPackages;
   TArray<FString> FailedPackages;
@@ -193,6 +193,7 @@ bool UEngineWireSubsystem::HandleControlEditorSaveAll(
     // or mesh dirties it, and counting it as a failure failed every save_all for the rest of the session.
     if (McpSafeOperations::IsEngineContentPackage(Package->GetName())) {
       SkippedCount++;
+      EngineSkipped++;
       SkippedPackages.Add(PackagePath);
       Receipt.NoteSkipped(FString::Printf(TEXT("save:%s"), *PackagePath), TEXT("engine content, which is never saved"));
       return;
@@ -262,9 +263,9 @@ bool UEngineWireSubsystem::HandleControlEditorSaveAll(
 
   if (bSuccess || TotalDirty == 0) {
     SendAutomationResponse(Socket, RequestId, true,
-                           FString::Printf(TEXT("Saved %d world and %d content packages (skipped %d transient/temp; "
-                                                "left %d other dirty package(s) unsaved)"),
-                                           SavedWorldCount, SavedContentCount, SkippedCount, LeftDirty),
+                           FString::Printf(TEXT("Saved %d world and %d content packages (skipped %d transient/temp and %d "
+                                                "engine content; left %d other dirty package(s) unsaved)"),
+                                           SavedWorldCount, SavedContentCount, SkippedCount - EngineSkipped, EngineSkipped, LeftDirty),
                            Resp, FString());
   } else {
     SendStandardErrorResponse(this, Socket, RequestId, TEXT("SAVE_FAILED"),

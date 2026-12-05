@@ -63,7 +63,11 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Actor, const TSharedPtr
   const UObject *Defaults = Class ? Class->GetDefaultObject() : nullptr;
   double Read = 0, Fade = 0, MinPx = 0, Solved = 0;
   FOptics Optics;
-  ReadOptics(FSpec(), Optics, OutWhy);
+  // The axis kept is the cameraBlueprintPath camera's when it overrides the player's; its lens is read back below.
+  if (!ReadOptics(Asked, Optics, OutWhy)) {
+    OutCode = TEXT("INVALID_ARGUMENT");
+    return nullptr;
+  }
   int32 Facing = 0;
   const McpRecipeSteps::FVars V(Class ? *Class : *UObject::StaticClass(), Defaults);
   const bool bVars = Defaults && V.Scalar(*Var(C, TEXT("ReadDistance")), Read) && V.Scalar(*Var(C, TEXT("FadeDistance")), Fade) && V.Scalar(*Var(C, TEXT("Facing")), Facing) &&

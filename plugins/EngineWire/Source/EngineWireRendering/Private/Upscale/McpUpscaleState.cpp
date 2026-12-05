@@ -14,8 +14,11 @@
 #include "GameFramework/Actor.h"
 #include "HAL/IConsoleManager.h"
 #include "Interfaces/IPluginManager.h"
+#include "MaterialShared.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInterface.h"
+#include "RHI.h"
+#include "UObject/UnrealType.h"
 
 namespace McpUpscale
 {
@@ -121,10 +124,24 @@ FFacts ReadFacts(UWorld* World, const FIntPoint& Output)
 			It->GetComponents(Primitives);
 			for (const UPrimitiveComponent* Primitive : Primitives)
 			{
+				// A mesh with World Position Offset evaluation turned off (a flag on static and skinned meshes in newer
+				// engines, read by name) moves no vertices whatever its materials say.
+				const FBoolProperty* Evaluate = FindFProperty<FBoolProperty>(Primitive->GetClass(), TEXT("bEvaluateWorldPositionOffset"));
+				if (!Primitive->IsVisible() || (Evaluate && !Evaluate->GetPropertyValue_InContainer(Primitive)))
+				{
+					continue;
+				}
 				TArray<UMaterialInterface*> Used;
 				Primitive->GetUsedMaterials(Used);
-				const bool bWpo = Primitive->IsVisible() && Used.ContainsByPredicate([](const UMaterialInterface* Each)
+				const bool bWpo = Used.ContainsByPredicate([](UMaterialInterface* Each)
 				{
+					// The compiled material says whether its shaders offset positions, an instance's static switches
+					// included; the base material's pin is read only when nothing is compiled yet.
+					const FMaterialResource* Resource = Each ? MCP_GET_MATERIAL_RESOURCE(Each) : nullptr;
+					if (Resource && Resource->GetGameThreadShaderMap())
+					{
+						return MCP_MATERIAL_USES_WPO_GAME_THREAD(Resource);
+					}
 					const UMaterial* Base = Each ? Each->GetMaterial() : nullptr;
 					#if MCP_HAS_MATERIAL_IS_PROPERTY_CONNECTED
 					return Base && Base->IsPropertyConnected(MP_WorldPositionOffset);

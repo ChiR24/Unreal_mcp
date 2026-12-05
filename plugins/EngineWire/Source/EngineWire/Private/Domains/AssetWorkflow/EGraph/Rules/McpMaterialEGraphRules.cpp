@@ -143,26 +143,6 @@ TArray<FMcpRewrite> Rules(const FRuleOptions& Options)
 		return B.Lo >= A.Hi && WidthIs(Graph, Class, S[TEXT("?a")]) ? S[TEXT("?a")] : INDEX_NONE;
 	}));
 
-	// PositiveClampedPow(x, 2) is 0 for x <= 2.98e-8 and x * x otherwise; for x >= 0 the two differ by under 1e-15.
-	R.Add(FMcpRewrite::Dynamic(TEXT("pow-2"), TEXT("(PPow ?a 2)"), [](FMcpEGraph& Graph, FMcpEClassId, const FMcpSubst& S) -> FMcpEClassId
-	{
-		const FMcpEClassId A = S[TEXT("?a")];
-		const FMcpEClassId Base = Graph.Data(A).Lo >= 0.0 ? A : Graph.AddOp(Max, {A, Graph.AddNum(0.0)});
-		return Graph.AddOp(Mul, {Base, Base});
-	}));
-	R.Add(FMcpRewrite::Dynamic(TEXT("pow-3"), TEXT("(PPow ?a 3)"), [](FMcpEGraph& Graph, FMcpEClassId, const FMcpSubst& S) -> FMcpEClassId
-	{
-		const FMcpEClassId A = S[TEXT("?a")];
-		const FMcpEClassId Base = Graph.Data(A).Lo >= 0.0 ? A : Graph.AddOp(Max, {A, Graph.AddNum(0.0)});
-		return Graph.AddOp(Mul, {Graph.AddOp(Mul, {Base, Base}), Base});
-	}));
-	R.Add(FMcpRewrite::Dynamic(TEXT("pow-4"), TEXT("(PPow ?a 4)"), [](FMcpEGraph& Graph, FMcpEClassId, const FMcpSubst& S) -> FMcpEClassId
-	{
-		const FMcpEClassId A = S[TEXT("?a")];
-		const FMcpEClassId Base = Graph.Data(A).Lo >= 0.0 ? A : Graph.AddOp(Max, {A, Graph.AddNum(0.0)});
-		const FMcpEClassId Square = Graph.AddOp(Mul, {Base, Base});
-		return Graph.AddOp(Mul, {Square, Square});
-	}));
 
 	// Masks and appends: picking components of a known shape.
 	R.Add(FMcpRewrite::Dynamic(TEXT("mask-all"), TEXT("(Mask ?m ?a)"), [](FMcpEGraph& Graph, FMcpEClassId, const FMcpSubst& S) -> FMcpEClassId
@@ -269,6 +249,27 @@ TArray<FMcpRewrite> Rules(const FRuleOptions& Options)
 				return INDEX_NONE;
 			}
 			return Graph.AddOp(Mul, {S[TEXT("?a")], Graph.AddNum(F32(1.0 / C.Const[0]))});
+		}));
+		// PositiveClampedPow(x, n) is 0 for x <= 2.98e-8 and pow(x, n) otherwise, and a GPU pow is exp2(n * log2(x)): x * x
+		// agrees with it only to rounding, so these are fast-math rules, not exact ones.
+		R.Add(FMcpRewrite::Dynamic(TEXT("pow-2"), TEXT("(PPow ?a 2)"), [](FMcpEGraph& Graph, FMcpEClassId, const FMcpSubst& S) -> FMcpEClassId
+		{
+			const FMcpEClassId A = S[TEXT("?a")];
+			const FMcpEClassId Base = Graph.Data(A).Lo >= 0.0 ? A : Graph.AddOp(Max, {A, Graph.AddNum(0.0)});
+			return Graph.AddOp(Mul, {Base, Base});
+		}));
+		R.Add(FMcpRewrite::Dynamic(TEXT("pow-3"), TEXT("(PPow ?a 3)"), [](FMcpEGraph& Graph, FMcpEClassId, const FMcpSubst& S) -> FMcpEClassId
+		{
+			const FMcpEClassId A = S[TEXT("?a")];
+			const FMcpEClassId Base = Graph.Data(A).Lo >= 0.0 ? A : Graph.AddOp(Max, {A, Graph.AddNum(0.0)});
+			return Graph.AddOp(Mul, {Graph.AddOp(Mul, {Base, Base}), Base});
+		}));
+		R.Add(FMcpRewrite::Dynamic(TEXT("pow-4"), TEXT("(PPow ?a 4)"), [](FMcpEGraph& Graph, FMcpEClassId, const FMcpSubst& S) -> FMcpEClassId
+		{
+			const FMcpEClassId A = S[TEXT("?a")];
+			const FMcpEClassId Base = Graph.Data(A).Lo >= 0.0 ? A : Graph.AddOp(Max, {A, Graph.AddNum(0.0)});
+			const FMcpEClassId Square = Graph.AddOp(Mul, {Base, Base});
+			return Graph.AddOp(Mul, {Square, Square});
 		}));
 		R.Add(FMcpRewrite::Dynamic(TEXT("pow-half"), TEXT("(PPow ?a 0.5)"), [](FMcpEGraph& Graph, FMcpEClassId, const FMcpSubst& S) -> FMcpEClassId
 		{

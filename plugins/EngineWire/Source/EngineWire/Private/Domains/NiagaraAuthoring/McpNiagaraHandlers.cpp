@@ -1,5 +1,7 @@
 #include "Domains/NiagaraAuthoring/McpNiagaraContext.h"
 #include "Foundation/HandlerUtils/McpOptionalModule.h"
+#include "Foundation/McpOwnTransaction.h"
+#include "Safety/McpSafeOperationsAssetDelete.h"
 
 bool UEngineWireSubsystem::HandleManageNiagaraAuthoringAction(
     const FString& RequestId,
@@ -29,16 +31,50 @@ bool UEngineWireSubsystem::HandleManageNiagaraAuthoringAction(
         return true;
     }
 
-    if (McpNiagaraAuthoringHandlers::HandleSystemEmitterAction(Context, SubAction)) return true;
-    if (McpNiagaraAuthoringHandlers::HandleFixedModuleAction(Context, SubAction)) return true;
-    if (McpNiagaraAuthoringHandlers::HandleRendererAction(Context, SubAction)) return true;
-    if (McpNiagaraAuthoringHandlers::HandleParameterAction(Context, SubAction)) return true;
-    if (McpNiagaraAuthoringHandlers::HandleDynamicInputAction(Context, SubAction)) return true;
-    if (McpNiagaraAuthoringHandlers::HandleDataInterfaceAction(Context, SubAction)) return true;
-    if (McpNiagaraAuthoringHandlers::HandleEventAction(Context, SubAction)) return true;
-    if (McpNiagaraAuthoringHandlers::HandleSimulationAction(Context, SubAction)) return true;
-    if (McpNiagaraAuthoringHandlers::HandleScalabilityAction(Context, SubAction)) return true;
     if (McpNiagaraAuthoringHandlers::HandleInfoValidationAction(Context, SubAction)) return true;
+
+    // Every other sub-action edits a system, emitter or material: one undo step, taken back when the call is refused
+    // after it changed something (edits used to be applied with no undo step, some with no Modify at all).
+    FMcpOwnTransaction Step(FText::FromString(FString::Printf(TEXT("Niagara: %s"), *SubAction)));
+    const auto Dispatch = [&Context, &SubAction]()
+    {
+        using namespace McpNiagaraAuthoringHandlers;
+        return HandleSystemEmitterAction(Context, SubAction) || HandleFixedModuleAction(Context, SubAction) ||
+               HandleRendererAction(Context, SubAction) || HandleParameterAction(Context, SubAction) ||
+               HandleDynamicInputAction(Context, SubAction) || HandleDataInterfaceAction(Context, SubAction) ||
+               HandleEventAction(Context, SubAction) || HandleSimulationAction(Context, SubAction) ||
+               HandleScalabilityAction(Context, SubAction);
+    };
+    const bool bHandled = Dispatch();
+    if (bHandled && Context.bRefused)
+    {
+        Step.Undo();
+        // A new system, emitter, effect type or script refused after its package was made (a failed build or save)
+        // stayed in memory, and on disk when an earlier save went through: removed, so a retry finds the name free.
+        if (UPackage* Made = Context.NewPackageName.IsEmpty() ? nullptr : FindPackage(nullptr, *Context.NewPackageName))
+        {
+            const FString ShortName = FPackageName::GetShortName(Context.NewPackageName);
+            if (FindObject<UObject>(Made, *ShortName))
+            {
+                McpSafeOperations::McpDeleteAssetAndFile(Context.NewPackageName + TEXT(".") + ShortName);
+            }
+            else
+            {
+                // Nothing was made in it: the empty package is let go.
+                Made->ClearDirtyFlag();
+                Made->MarkAsGarbage();
+            }
+        }
+    }
+    else if (bHandled)
+    {
+        Step.Keep();
+    }
+    else
+    {
+        Step.Drop();
+    }
+    if (bHandled) return true;
 
     SendAutomationError(RequestingSocket, RequestId, FString::Printf(TEXT("Unknown subAction: %s"), *SubAction), TEXT("INVALID_SUBACTION"));
     return true;

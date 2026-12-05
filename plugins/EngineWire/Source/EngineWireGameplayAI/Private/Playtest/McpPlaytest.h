@@ -41,6 +41,7 @@ struct FOptions
 	double CellZCm = 50.0;
 	double StepSeconds = 1.0 / 30.0;
 	double BudgetSeconds = 600.0;   // simulated
+	double WallSeconds = 120.0;     // real: the run holds the editor, so it stops here whatever simulated time is left
 	int32 ActionsPerRound = 10;
 	int32 Seed = 1;
 	double GoalRadiusCm = 100.0;
@@ -68,6 +69,8 @@ struct FRun
 	double SimSeconds = 0.0;
 	double StartFeet = 0.0;
 	bool bBotLost = false;          // the bot was destroyed and could not be placed again
+	bool bSpawnFailed = false;      // the bot could not be spawned at all (not a missing floor)
+	bool bWallTimeHit = false;      // stopped by WallSeconds before the simulated budget ran out
 };
 
 /** The cell a point falls in. */

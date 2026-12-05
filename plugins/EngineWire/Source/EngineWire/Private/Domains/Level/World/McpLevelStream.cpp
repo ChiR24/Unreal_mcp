@@ -34,7 +34,7 @@ bool HandleStreamLevelAction(UEngineWireSubsystem& Subsystem, const FString& Req
     // draws it by its editor visibility, so SetShouldBeLoaded and SetShouldBeVisible there changed nothing while
     // the reply said the level was updated. During Play the level streams in the running game (the Load and
     // Unload Stream Level nodes); otherwise it is shown or hidden in the editor, as the Levels panel does.
-    UWorld* PlayWorld = GEditor->PlayWorld;
+    UWorld* PlayWorld = GEditor ? GEditor->PlayWorld.Get() : nullptr;
     UWorld* World = McpHandlerUtils::GetPlayOrEditorWorld();
     if (!World) {
       Subsystem.SendAutomationError(RequestingSocket, RequestId,

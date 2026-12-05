@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 
+class FJsonObject;
 class UClass;
 class UWidget;
 
@@ -15,5 +16,8 @@ FString McpResolveListEntryClass(const FString& EntryPath, UClass*& OutClass, FS
 
 // Sets List's entry class. A Widget Blueprint that is not yet a list entry is made one as the Details panel's
 // Interfaces list does (UserObjectListEntry) and compiled; returns whether it was.
-bool McpSetListEntryClass(UWidget* List, UClass* EntryClass);
+// Sets the list's entry class. An entry Widget Blueprint without User Object List Entry is given it (in the open undo
+// step), compiled and saved, so the list's Blueprint still compiles after a restart: entryInterfaceAdded and, then,
+// entryBlueprintSaved go into Result.
+void McpSetListEntryClass(UWidget* List, UClass* EntryClass, const TSharedPtr<FJsonObject>& Result);
 }

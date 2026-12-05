@@ -150,7 +150,7 @@ bool HandleAnimationCreateStateMachineAction(FActionContext &Context,
   }
 
   FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(AnimBP);
-  McpSafeOperations::McpSafeAssetSave(AnimBP);
+  Resp->SetBoolField(TEXT("saved"), McpSafeOperations::McpSafeAssetSave(AnimBP));
 
   bSuccess = true;
   Message = FString::Printf(TEXT("State machine '%s' created in %s"), *MachineName, *BlueprintPath);

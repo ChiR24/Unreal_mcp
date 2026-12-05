@@ -17,6 +17,7 @@
 #include "Engine/Light.h"
 #include "Engine/PostProcessVolume.h"
 #include "Engine/World.h"
+#include "HAL/IConsoleManager.h"
 #include "Misc/App.h"
 
 namespace McpVolumetricLighting {
@@ -71,14 +72,27 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, const TSharedPtr<FJsonObject> &Payl
   FRules R;
   const double Visibility = F ? VisibilityFor(F->FogDensity, F->VolumetricFogExtinctionScale) : 0;
   const double G = F ? F->VolumetricFogScatteringDistribution : 0;
-  R.Check(TEXT("medium"), true, F && F->bEnableVolumetricFog && FMath::Abs(Visibility / M.Visibility - 1) <= 0.05 && FMath::Abs(G - M.Anisotropy) <= 0.01,
-          !F ? FString(TEXT("no height fog")) : FString::Printf(TEXT("volumetric fog %s, visibility %.0f m (%s asks %.0f), anisotropy %.2f (asks %.2f)"), F->bEnableVolumetricFog ? TEXT("on") : TEXT("off"),
-                                                                Visibility, *M.Name, M.Visibility, G, M.Anisotropy));
+  // The falloff (the medium's half height) and the albedo as well: a custom medium is judged on all it was compiled with.
+  const double Falloff = FalloffFor(M.HalfHeight);
+  const FColor Albedo = M.Albedo.ToFColor(true);
+  const bool bFalloff = F && FMath::Abs(F->FogHeightFalloff - Falloff) <= 0.01 * Falloff + 1e-6;
+  const bool bAlbedo = F && FMath::Abs(F->VolumetricFogAlbedo.R - Albedo.R) <= 1 && FMath::Abs(F->VolumetricFogAlbedo.G - Albedo.G) <= 1 &&
+                       FMath::Abs(F->VolumetricFogAlbedo.B - Albedo.B) <= 1;
+  R.Check(TEXT("medium"), true, F && F->bEnableVolumetricFog && FMath::Abs(Visibility / M.Visibility - 1) <= 0.05 && FMath::Abs(G - M.Anisotropy) <= 0.01 && bFalloff && bAlbedo,
+          !F ? FString(TEXT("no height fog")) : FString::Printf(TEXT("volumetric fog %s, visibility %.0f m (%s asks %.0f), anisotropy %.2f (asks %.2f), height falloff %.4f (asks %.4f), albedo %s (asks %s)"),
+                                                                F->bEnableVolumetricFog ? TEXT("on") : TEXT("off"), Visibility, *M.Name, M.Visibility, G, M.Anisotropy,
+                                                                F->FogHeightFalloff, Falloff, *F->VolumetricFogAlbedo.ToHex(), *Albedo.ToHex()));
 
   const bool bRenders = FApp::CanEverRender();
-  const double Share = bRenders && Key && F ? ShaftShare(World, *Key, View.Location, View.Rotation, View.Fov) : 0;
-  R.Check(TEXT("shafts"), bRenders && Key && F, FMath::Abs(Share - M.Shafts) <= FMath::Max(0.3 * M.Shafts, 0.02),
-          FString::Printf(TEXT("the key scatters %.1f%% of the frame's light in the air (%.1f%% asked)"), 100 * Share, 100 * M.Shafts));
+  // Shadow scalability Low sets r.VolumetricFog 0: the renderer then draws no volumetric fog at all, so a share measured
+  // there is the renderer's setting, not the level's air.
+  const IConsoleVariable *FogVar = IConsoleManager::Get().FindConsoleVariable(TEXT("r.VolumetricFog"));
+  const bool bFogDrawn = !FogVar || FogVar->GetInt() != 0;
+  const double Share = bRenders && bFogDrawn && Key && F ? ShaftShare(World, *Key, View.Location, View.Rotation, View.Fov) : 0;
+  R.Check(TEXT("shafts"), bRenders && bFogDrawn && Key && F, FMath::Abs(Share - M.Shafts) <= FMath::Max(0.3 * M.Shafts, 0.02),
+          bFogDrawn ? FString::Printf(TEXT("the key scatters %.1f%% of the frame's light in the air (%.1f%% asked)"), 100 * Share, 100 * M.Shafts)
+                    : FString(TEXT("not measured: this editor draws no volumetric fog (r.VolumetricFog 0, which Shadow scalability Low sets); "
+                                   "system_control set_scalability Shadow 2 or higher draws it")));
 
   const FPoints Points = bRenders ? SurfacePoints(World, View.Location, View.Rotation, View.Fov, FIntPoint(128, 72)) : FPoints();
   FOverlap O = Overlap(World, Points, Spec.ShadowBudget);
@@ -96,7 +110,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, const TSharedPtr<FJsonObject> &Payl
   R.Check(TEXT("looks"), Judged > 0, Changed == 0, LooksDetail);
 
   const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
-  Out->SetStringField(TEXT("verdict"), !bRenders ? TEXT("inconclusive") : R.Failed ? TEXT("fail") : TEXT("pass"));
+  Out->SetStringField(TEXT("verdict"), !bRenders ? TEXT("inconclusive") : R.Failed ? TEXT("fail") : !bFogDrawn ? TEXT("inconclusive") : TEXT("pass"));
   Out->SetNumberField(TEXT("failed"), R.Failed);
   Out->SetStringField(TEXT("medium"), M.Name);
   Out->SetNumberField(TEXT("visibility"), Visibility);

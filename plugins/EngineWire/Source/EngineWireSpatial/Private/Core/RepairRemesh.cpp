@@ -37,6 +37,20 @@ bool RemeshShell(const AttributedMesh& source, const RepairOptions& options, dou
         return sum;
     };
     while (latticeLog2(edgeLength) > 27) edgeLength *= 1.05;
+    // A level set at this cell puts some two triangles or more on each cell's area of surface (a thickened sheet has two
+    // faces): a shell whose surface alone would make four times maxOutputTriangles is refused before the lattice is
+    // built and meshed. The exact count is checked again after.
+    {
+        const Mesh shape = source.AsMesh();
+        double area = 0.0;
+        for (size_t t = 0; t < shape.NumTris(); ++t) area += Length(Cross(shape.V(t, 1) - shape.V(t, 0), shape.V(t, 2) - shape.V(t, 0))) * 0.5;
+        const double expected = (thickness > 0.0 ? 2.0 : 1.0) * 2.0 * area / (edgeLength * edgeLength);
+        if (expected > 4.0 * static_cast<double>(options.maxOutputTriangles))
+        {
+            outcome.reason = "the remeshed shell would exceed maxOutputTriangles";
+            return false;
+        }
+    }
     std::function<double(const Vec3&)> field;
     if (thickness > 0.0)
     {

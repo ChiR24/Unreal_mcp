@@ -78,6 +78,9 @@ FMcpRunReport McpRunEqualitySaturation(FMcpEGraph& Graph, TConstArrayView<FMcpRe
 		Report.SearchSeconds += FPlatformTime::Seconds() - Mark;
 		Mark = FPlatformTime::Seconds();
 		int32 Changed = 0;
+		// Growth is measured across the whole write phase: an applier that adds nodes without a union changed the graph.
+		const int32 NodesBefore = Graph.NumNodes();
+		const int32 ClassesBefore = Graph.NumClasses();
 		// Past twice the node limit no later rule applies either: the round ends, and the next one stops at the limit.
 		bool bOverGrown = false;
 		for (int32 Index = 0; Index < Rules.Num() && !bOverGrown; ++Index)
@@ -100,10 +103,9 @@ FMcpRunReport McpRunEqualitySaturation(FMcpEGraph& Graph, TConstArrayView<FMcpRe
 		}
 		Report.ApplySeconds += FPlatformTime::Seconds() - Mark;
 		Mark = FPlatformTime::Seconds();
-		const int32 NodesBefore = Graph.NumNodes();
 		Changed += Graph.Rebuild();
 		Report.RebuildSeconds += FPlatformTime::Seconds() - Mark;
-		const bool bGrew = Graph.NumNodes() != NodesBefore;
+		const bool bGrew = Graph.NumNodes() != NodesBefore || Graph.NumClasses() != ClassesBefore;
 		if (Changed == 0 && !bGrew)
 		{
 			// Nothing new; saturated only when no rule sat out this round. Otherwise lift the bans and go again.

@@ -2,7 +2,8 @@
 // WeaponShoot and the recipe. A shot leaves the muzzle (the Muzzle socket of the muzzle component, else the eyes)
 // along the aim tilted up by the zeroing pitch, inside a cone of the current spread, and OnWeaponFired is broadcast.
 // With a projectile class the round is spawned on that line (owned by the shooter) and its Projectile Movement flies
-// it. Without one the flight is traced in WeaponSegments pieces over the time the round takes to cross the range:
+// it. Without one the flight is traced in WeaponSegments pieces over the time the round takes to cross the range (no
+// longer than its Life):
 // at the first blocking hit the target takes the damage for that distance, and OnWeaponHit is broadcast.
 #include "Domains/Combat/Weapon/McpWeaponGraphs.h"
 #include "Domains/Combat/Weapon/McpWeaponVars.h"
@@ -99,8 +100,11 @@ McpRecipeSteps::FSteps ShootFunction(const FString &Muzzle) {
   W.Open = {Trace};
   W.Set(Vars::TraceDone, TEXT("false"));
   const FString Speed = W.Get(Vars::Speed);
-  const FString Dt = W.Op(TEXT("Divide_DoubleDouble"), W.Op(TEXT("Divide_DoubleDouble"), W.Op(TEXT("Multiply_DoubleDouble"), W.Get(Vars::Range), TEXT("1.1")), Speed),
-                          Num(MaxSegments));
+  // Traced as long as the round lives (as the model flies it: Life, else 10 s), no longer than it takes to cross the range.
+  const FString Lives = W.Pure(TEXT("SelectFloat"), MathLib, {{TEXT("A"), W.Get(Vars::Life)}, {TEXT("B"), TEXT("10.0")},
+                               {TEXT("bPickA"), W.Op(TEXT("Greater_DoubleDouble"), W.Get(Vars::Life), TEXT("0.0"))}});
+  const FString Crossing = W.Op(TEXT("Divide_DoubleDouble"), W.Op(TEXT("Multiply_DoubleDouble"), W.Get(Vars::Range), TEXT("1.1")), Speed);
+  const FString Dt = W.Op(TEXT("Divide_DoubleDouble"), W.Pure(TEXT("FMin"), MathLib, {{TEXT("A"), Crossing}, {TEXT("B"), Lives}}), Num(MaxSegments));
   const FString Velocity = W.Pure(TEXT("Multiply_VectorFloat"), MathLib, {{TEXT("A"), Dir}, {TEXT("B"), Speed}});
   const FString Gravity = W.Pure(TEXT("MakeVector"), MathLib, {{TEXT("Z"), W.Op(TEXT("Multiply_DoubleDouble"), W.Get(Vars::GravityZ), TEXT("0.5"))}});
   W.ForEach(W.Get(Vars::Segments), [&](const FString &Each) {

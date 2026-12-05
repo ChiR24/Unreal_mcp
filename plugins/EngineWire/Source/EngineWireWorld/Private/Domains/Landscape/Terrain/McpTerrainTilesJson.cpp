@@ -36,7 +36,8 @@ bool ReadTiles(const TSharedPtr<FJsonObject>& Payload, const FTerrainRegion& Reg
     {
         const int32 Count = GetJsonIntField(T, TEXT("levels"), 3);
         const double Step = GetJsonNumberField(T, TEXT("levelStepCm"), 1000.0), Base = GetJsonNumberField(T, TEXT("baseZ"), Corner.Z);
-        for (int32 Index = 0; Index < Count && Index < McpTerrainTiles::MaxLevels; ++Index)
+        // One past the most is still read, so a count above it is refused below instead of cut to the most.
+        for (int32 Index = 0; Index < Count && Index <= McpTerrainTiles::MaxLevels; ++Index)
         {
             LevelsZ.Add(Base + Index * Step);
         }
@@ -159,7 +160,7 @@ bool ReadTileMap(const TSharedPtr<FJsonObject>& Json, const FTerrainRegion& Regi
     Out.TileCells = GetJsonNumberField(Json, TEXT("tileCm"), 0.0) / Cell;
     Out.Width = GetJsonIntField(Json, TEXT("width"), 0);
     Out.Height = GetJsonIntField(Json, TEXT("height"), 0);
-    if (Out.TileCells < 1.0 || Out.Width < 1 || Out.Height < 1 || Tiles->Num() != Out.Width * Out.Height || int64(Out.Width) * Out.Height > 1000000)
+    if (Out.TileCells < 1.0 || Out.Width < 1 || Out.Height < 1 || int64(Out.Width) * Out.Height > 1000000 || Tiles->Num() != Out.Width * Out.Height)
     {
         return false;
     }

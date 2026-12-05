@@ -13,7 +13,6 @@
 
 #if MCP_HAS_DMX
 #include "AssetRegistry/AssetRegistryModule.h"
-#include "EditorAssetLibrary.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 #include "Library/DMXEntityFixturePatch.h"
@@ -21,6 +20,8 @@
 #include "Library/DMXLibrary.h"
 #include "Misc/PackageName.h"
 #include "ScopedTransaction.h"
+#include "Safety/McpSafeOperations.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
 #endif
 
 namespace McpDmx
@@ -88,6 +89,9 @@ UDMXEntityFixtureType* GenericType(UDMXLibrary& Library, int32 Channels)
 	return Type;
 }
 
+// The most fixtures one call places, over all its entries: 128 universes of single-channel fixtures.
+constexpr int32 McpDmxMaxFixtures = 65536;
+
 // One fixtures entry: a type in the library (fixtureType, mode) or a generic one (channels), count of them.
 bool ReadRequests(const UDMXLibrary* Library, const TSharedPtr<FJsonObject>& Spec, TArray<FRequest>& Out, FString& OutError)
 {
@@ -103,6 +107,11 @@ bool ReadRequests(const UDMXLibrary* Library, const TSharedPtr<FJsonObject>& Spe
 	else if (Named.IsEmpty() && (Channels < 1 || Channels > McpDmxPatch::UniverseChannels))
 	{
 		OutError = FString::Printf(TEXT("A fixture needs fixtureType (a type in the library) or channels (1 to 512), not %d."), Channels);
+	}
+	else if (!Request.Type && Request.Mode != 0)
+	{
+		// The generic type made for these channels has one mode, so only mode 0 places what was asked.
+		OutError = FString::Printf(TEXT("A generic %d-channel fixture has one mode (0), not mode %d."), Channels, Request.Mode);
 	}
 	else if (Request.Type && !Request.Type->Modes.IsValidIndex(Request.Mode))
 	{
@@ -181,9 +190,11 @@ bool HandlePatchDmxFixtures(UEngineWireSubsystem& Bridge, const FString& Request
 	for (const TSharedPtr<FJsonValue>& Value : Specs ? *Specs : TArray<TSharedPtr<FJsonValue>>())
 	{
 		FString Error;
-		if (!Value->AsObject() || !ReadRequests(Library, Value->AsObject(), Requests, Error))
+		if (!Value->AsObject() || !ReadRequests(Library, Value->AsObject(), Requests, Error) || Requests.Num() > McpDmxMaxFixtures)
 		{
-			Bridge.SendAutomationError(Socket, RequestId, Error.IsEmpty() ? TEXT("Each fixtures entry is an object.") : Error, TEXT("INVALID_ARGUMENT"));
+			// The entries together place at most McpDmxMaxFixtures (each entry's count was capped, their number was not).
+			Bridge.SendAutomationError(Socket, RequestId, !Error.IsEmpty() ? Error : Value->AsObject() ? FString::Printf(TEXT("The fixtures entries place more than %d fixtures in all."), McpDmxMaxFixtures)
+				: FString(TEXT("Each fixtures entry is an object.")), TEXT("INVALID_ARGUMENT"));
 			return true;
 		}
 	}
@@ -209,7 +220,13 @@ bool HandlePatchDmxFixtures(UEngineWireSubsystem& Bridge, const FString& Request
 	const bool bMade = !Library;
 	if (bMade)
 	{
-		Library = NewObject<UDMXLibrary>(CreatePackage(*Path), FName(*FPackageName::GetShortName(Path)), RF_Public | RF_Standalone | RF_Transactional);
+		FString NewError, NewCode;
+		Library = McpNewObjectInNewPackage<UDMXLibrary>(Path, FName(*FPackageName::GetShortName(Path)), NewError, NewCode);
+		if (!Library)
+		{
+			Bridge.SendAutomationError(Socket, RequestId, NewError, *NewCode);
+			return true;
+		}
 		FAssetRegistryModule::AssetCreated(Library);
 	}
 	Library->Modify();
@@ -238,7 +255,7 @@ bool HandlePatchDmxFixtures(UEngineWireSubsystem& Bridge, const FString& Request
 		PlacedRows.Add(MakeShared<FJsonValueObject>(PlacedRow(Placed, *Patch)));
 	}
 	Library->MarkPackageDirty();
-	const bool bSaved = UEditorAssetLibrary::SaveLoadedAsset(Library, false);
+	const bool bSaved = McpSafeAssetSave(Library);
 
 	const TSharedPtr<FJsonObject> Result = Verify(*Library);
 	Result->SetStringField(TEXT("libraryPath"), Library->GetPathName());

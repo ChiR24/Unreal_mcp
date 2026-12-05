@@ -21,11 +21,15 @@ const FText& BudgetOverrideText()
 }
 } // namespace
 
+// The lower median of the baseline measures: a measure grows when the editor's own work leaves the GPU waiting and never
+// shrinks (see LowQuartile), so of an even count the lower middle one is the frame's cost. With the two opening measures
+// the upper middle was the larger: one window of editor work (487 ms beside 62 ms on the software renderer) made a view
+// that meets a 100 ms budget read as out of reach.
 double FRun::BaselineMs() const
 {
     TArray<double> Sorted = Bases;
     Sorted.Sort();
-    return Sorted.Num() > 0 ? Sorted[Sorted.Num() / 2] : 0.0;
+    return Sorted.Num() > 0 ? Sorted[(Sorted.Num() - 1) / 2] : 0.0;
 }
 
 bool ClientAlive(const FRun& Run)

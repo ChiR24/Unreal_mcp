@@ -5,6 +5,7 @@
 
 #include "Domains/ControlActor/Placement/Audit/McpAuditCache.h"
 #include "Domains/ControlActor/Placement/Audit/McpAuditCacheState.h"
+#include "Domains/ControlActor/Placement/Audit/McpChangeWatch.h"
 
 #include "Domains/ControlActor/McpActorSupport.h"
 #include "Domains/ControlActor/Placement/McpPlacementTilt.h"
@@ -56,6 +57,7 @@ TSharedRef<const FActorAudit> FSession::Of(AActor* Actor)
     if (const FCached* Hit = S.Cache.Find(Key))
     {
         Reused += bFirst ? 1 : 0;
+        McpChangeWatch::NotePlacementReported(Actor); // as DescribePlacement notes it: the reply reports this actor too
         return Hit->Audit;
     }
     Recomputed += bFirst ? 1 : 0;

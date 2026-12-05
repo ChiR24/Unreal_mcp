@@ -6,9 +6,11 @@
 
 #include "Editor.h"
 #include "EditorAssetLibrary.h"
+#include "Engine/Level.h"
 #include "Engine/World.h"
 #include "ObjectTools.h"
 #include "UObject/Linker.h"
+#include "UObject/UObjectIterator.h"
 
 namespace McpSafeOperations
 {
@@ -81,6 +83,29 @@ inline bool McpDeleteAssetAndFile(const FString& AssetPath)
     const FString PackageName = FPackageName::ObjectPathToPackageName(AssetPath);
     if (const UWorld* Open = GEditor->GetEditorWorldContext().World(); Open && Open->GetOutermost()->GetName().Equals(PackageName, ESearchCase::IgnoreCase))
     {
+        // NewMap drops every unsaved change in the open world without a prompt. The deleted level's own go with it; a
+        // sublevel's (its package, or its World Partition actors' packages) would be lost: then the delete is refused.
+        TArray<FString> Sublevels;
+        for (const ULevel* Level : Open->GetLevels())
+        {
+            const UPackage* Package = Level ? Level->GetOutermost() : nullptr;
+            if (Package && Package != Open->GetOutermost() && Package->GetName().StartsWith(TEXT("/Game/")))
+            {
+                Sublevels.Add(Package->GetName());
+            }
+        }
+        for (TObjectIterator<UPackage> It; It && Sublevels.Num(); ++It)
+        {
+            const FString Name = It->GetName();
+            const FString* Owner = It->IsDirty() ? Sublevels.FindByPredicate([&Name](const FString& Sub)
+                { return Name == Sub || Name.StartsWith(TEXT("/Game/__ExternalActors__") + Sub.RightChop(5) + TEXT("/")); }) : nullptr;
+            if (Owner)
+            {
+                UE_LOG(LogMcpSafeOperations, Warning, TEXT("McpDeleteAssetAndFile: %s is the level open in the editor and its sublevel %s has unsaved changes; save it first. Nothing was deleted."),
+                    *AssetPath, **Owner);
+                return false;
+            }
+        }
         UE_LOG(LogMcpSafeOperations, Warning, TEXT("McpDeleteAssetAndFile: %s is the level open in the editor; switching to a transient editor world first."), *AssetPath);
         if (!GEditor->NewMap(false))
         {

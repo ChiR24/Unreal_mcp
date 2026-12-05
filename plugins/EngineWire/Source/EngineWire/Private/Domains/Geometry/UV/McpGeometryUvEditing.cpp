@@ -113,6 +113,7 @@ bool HandlePackUVIslands(UEngineWireSubsystem* Self, const FString& RequestId,
     const int32 UVChannel = GetJsonIntField(Payload, TEXT("uvChannel"), 0);
     const TOptional<FMcpGeometryTarget> Target = ResolveGeometryTarget(Self, RequestId, ActorName, Socket);
     if (!Target) return true;
+    if (!ExistingUvLayerOrReply(Self, RequestId, Socket, Target->Mesh, UVChannel)) return true;
 
     UGeometryScriptLibrary_MeshUVFunctions::RepackMeshUVs(Target->Mesh, UVChannel, FGeometryScriptRepackUVsOptions(), nullptr);
     Target->Component->NotifyMeshUpdated();

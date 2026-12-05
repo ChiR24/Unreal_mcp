@@ -89,6 +89,7 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
     Out->SetArrayField(TEXT("findings"), Rows);
     Out->SetNumberField(TEXT("defects"), Defects);
     Out->SetArrayField(TEXT("cuts"), Cuts);
+    Out->SetNumberField(TEXT("cutsNotJudged"), Read.CutsInSubSequences);
     Out->SetNumberField(TEXT("bindings"), AsConst(*Scene).GetBindings().Num());
     Out->SetNumberField(TEXT("ms"), FMath::RoundToDouble((FPlatformTime::Seconds() - Began) * 1000.0));
     Bridge.SendAutomationResponse(Socket, RequestId, true,

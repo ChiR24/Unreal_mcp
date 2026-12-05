@@ -79,6 +79,7 @@ bool WriteComponent(UBlueprint &Actor, UWidgetBlueprint &Widget, const FSpec &Sp
     OutWhy = FString::Printf(TEXT("%s already has a %s named %s: give componentName another name"), *Actor.GetName(), *GetNameSafe(Node->ComponentClass), *Spec.Component);
     return false;
   }
+  USCS_Node *AddedRoot = nullptr; // the scene root made here, taken out again when the panel is not added
   if (!Node) {
     USCS_Node *Parent = Spec.AttachTo.IsEmpty() ? nullptr : FindScsNodeByName(SCS, Spec.AttachTo);
     UActorComponent *Native = nullptr;
@@ -98,7 +99,9 @@ bool WriteComponent(UBlueprint &Actor, UWidgetBlueprint &Widget, const FSpec &Sp
       for (USCS_Node *Root : SCS->GetRootNodes()) {
         Parent = !Parent && Root && Cast<USceneComponent>(Root->ComponentTemplate) ? Root : Parent;
       }
-      Parent = Parent ? Parent : McpAddScsNode(SCS, USceneComponent::StaticClass(), USceneComponent::GetDefaultSceneRootVariableName());
+      if (!Parent) {
+        Parent = AddedRoot = McpAddScsNode(SCS, USceneComponent::StaticClass(), USceneComponent::GetDefaultSceneRootVariableName());
+      }
     }
     Node = McpAddScsNode(SCS, UWidgetComponent::StaticClass(), FName(*Spec.Component), Parent);
     if (Node && Native) {
@@ -107,6 +110,12 @@ bool WriteComponent(UBlueprint &Actor, UWidgetBlueprint &Widget, const FSpec &Sp
   }
   UWidgetComponent *Panel = Node ? Cast<UWidgetComponent>(Node->ComponentTemplate) : nullptr;
   if (!Panel) {
+    if (Node) {
+      SCS->RemoveNode(Node);
+    }
+    if (AddedRoot) {
+      SCS->RemoveNode(AddedRoot);
+    }
     OutWhy = FString::Printf(TEXT("could not add the component %s"), *Spec.Component);
     return false;
   }

@@ -63,6 +63,9 @@ const testCases = [
   { scenario: 'VERIFY: the bend against its animation', toolName: 'manage_effect', arguments: { action: 'verify_vertex_animation', positionTexture: `${DIR}/VAT_Bend_Position`, sourceMeshPath: MESH, animationPath: BEND, frameRate: 30, maxFrames: 64, toleranceCm: 0.5 }, expected: 'success', timeoutMs: 60000, assertions: [
     { path: `${R}.verdict`, equals: 'ok', label: 'ok' },
     { path: `${R}.maxDriftCm`, approximately: 0, tolerance: 0.1, label: 'no drift' }] },
+  { scenario: 'VERIFY: bounds given with a float bake leave its centimetres as stored', toolName: 'manage_effect', arguments: { action: 'verify_vertex_animation', positionTexture: `${DIR}/VAT_Bend_Position`, sourceMeshPath: MESH, animationPath: BEND, boundsMin: { x: -100, y: -100, z: -100 }, boundsMax: { x: 100, y: 100, z: 100 } }, expected: 'success', timeoutMs: 60000, assertions: [
+    { path: `${R}.verdict`, equals: 'ok', label: 'still ok' },
+    { path: `${R}.maxDriftCm`, approximately: 0, tolerance: 0.1, label: 'not remapped, so no drift' }] },
   { scenario: 'VERIFY: the bend against the slide drifts', toolName: 'manage_effect', arguments: { action: 'verify_vertex_animation', positionTexture: `${DIR}/VAT_Bend_Position`, sourceMeshPath: MESH, animationPath: SLIDE }, expected: 'success', timeoutMs: 60000, assertions: [
     { path: `${R}.problems`, includesObject: { check: 'baked_drift' }, label: 'baked_drift' }] },
   { scenario: 'VERIFY: the bend sampled at 60 fps is another layout', toolName: 'manage_effect', arguments: { action: 'verify_vertex_animation', positionTexture: `${DIR}/VAT_Bend_Position`, sourceMeshPath: MESH, animationPath: BEND, frameRate: 60 }, expected: 'success', timeoutMs: 60000, assertions: [

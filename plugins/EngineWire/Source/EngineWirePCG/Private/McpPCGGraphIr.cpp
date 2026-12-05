@@ -145,6 +145,8 @@ bool FMcpPCGGraphIrAdapter::ApplyOne(UPCGGraph& Graph, const FMcpIrOp& Op, FMcpI
 		Graph.RemoveNode(Node);
 		return true;
 	case EMcpIrOp::MoveNode:
+		// Recorded, so the all-or-none rollback of a later failed op puts the node back too.
+		Node->Modify();
 		Node->SetNodePosition(FMath::RoundToInt(Op.Position.X), FMath::RoundToInt(Op.Position.Y));
 		return true;
 	case EMcpIrOp::Connect:
@@ -166,6 +168,8 @@ bool FMcpPCGGraphIrAdapter::ApplyOne(UPCGGraph& Graph, const FMcpIrOp& Op, FMcpI
 		Settings->PreEditChange(Property);
 		if (!Property->ImportText_Direct(*Op.Value, Property->ContainerPtrToValuePtr<void>(Settings), Settings, PPF_None))
 		{
+			// The edit PreEditChange opened is closed even though nothing was written.
+			Settings->PostEditChange();
 			Result.Error = FString::Printf(TEXT("%s does not read as %s"), *Op.Value, *Op.Pin);
 			return false;
 		}

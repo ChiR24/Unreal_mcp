@@ -128,9 +128,10 @@ FSample SampleAt(const FCycleSpec& Spec, const TArray<EState>& Day, double Hour)
     Out.bSnow = Near.bSnow;
     return Out;
 }
-TArray<double> KeyHours(const FCycleSpec& Spec, int32 Segments, double KeyMinutes, TArray<double>& OutHorizon)
+TArray<double> KeyHours(const FCycleSpec& Spec, int32 Segments, double KeyMinutes, double& OutSunrise, double& OutSunset)
 {
     TArray<double> Out;
+    OutSunrise = OutSunset = -1.0;
     const double Step = FMath::Clamp(KeyMinutes, 1.0, 240.0) / 60.0;
     for (double Hour = 0.0; Hour < 24.0 - 1e-6; Hour += Step) Out.Add(Hour);
     Out.Add(24.0);
@@ -146,7 +147,9 @@ TArray<double> KeyHours(const FCycleSpec& Spec, int32 Segments, double KeyMinute
             const double Mid = 0.5 * (Lo + Hi);
             ((Elevation(Mid) > 0.0) == bRising ? Hi : Lo) = Mid;
         }
-        OutHorizon.Add(Lo); // the last moment the sun is still down (rising) or already down (setting)
+        // The last moment the sun is still down (rising) or already down (setting), named by which way it crosses: the
+        // first crossing of the day is a sunset where the sun is up at midnight.
+        (bRising ? OutSunrise : OutSunset) = Lo;
         Out.Add(Lo);
         Out.Add(Hi);
     }

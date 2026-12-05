@@ -1,6 +1,7 @@
 #include "Domains/Geometry/McpGeometryHandlers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsTransforms.h"
 #include "Foundation/Solvers/McpUnionFind.h"
+#include "Safety/McpSafeOperationsAssetDelete.h"
 
 #if MCP_HAS_FULL_GEOMETRY_SCRIPT
 
@@ -245,8 +246,16 @@ bool HandleSplitMesh(UEngineWireSubsystem* Self, const FString& RequestId, const
             Part, AssetPaths[Index], CreateOptions, Outcome, nullptr);
         if (!Created || Outcome != EGeometryScriptOutcomePins::Success)
         {
-            Self->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("Could not create %s; the %d part(s) before it were created."),
-                                                                         *AssetPaths[Index], Index), TEXT("ASSET_CREATION_FAILED"));
+            // The parts before it are new (every path was free): removed, so a refusal leaves no part set behind.
+            int32 Stuck = 0;
+            for (int32 Earlier = 0; Earlier < Index; ++Earlier)
+            {
+                Stuck += McpSafeOperations::McpDeleteAssetAndFile(AssetPaths[Earlier]) ? 0 : 1;
+            }
+            Self->SendAutomationError(Socket, RequestId, Stuck == 0
+                ? FString::Printf(TEXT("Could not create %s; the %d part(s) made before it were removed again. Nothing was changed."), *AssetPaths[Index], Index)
+                : FString::Printf(TEXT("Could not create %s; %d of the %d part(s) made before it could not be removed."), *AssetPaths[Index], Stuck, Index),
+                TEXT("ASSET_CREATION_FAILED"));
             return true;
         }
         ApplyConversionMaterials(Created, PartMaterials, FMath::Max(1, PartMaterials.Num()));

@@ -8,7 +8,7 @@
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
-#include "Foundation/McpScreenshotResample.h"
+#include "Foundation/Viewport/McpScreenshotResample.h"
 #include "ImageUtils.h"
 #include "Misc/App.h"
 #include "Misc/Base64.h"
@@ -202,7 +202,11 @@ bool HandleWidgetAuthoringAudit(UEngineWireSubsystem& Subsystem, const FString& 
     {
         Rows.Add({Finding, {}});
     }
-    Rows.StableSort([](const FAuditRow& L, const FAuditRow& R) { return L.Finding.Severity > R.Finding.Severity; });
+    // Worst first, then by kind, so a viewmodel finding sits among the size rows of its own kind, not after them all.
+    Rows.StableSort([](const FAuditRow& L, const FAuditRow& R)
+    {
+        return L.Finding.Severity != R.Finding.Severity ? L.Finding.Severity > R.Finding.Severity : L.Finding.Kind < R.Finding.Kind;
+    });
     TMap<FString, int32> Counts;
     TArray<TSharedPtr<FJsonValue>> RowsJson;
     for (const FAuditRow& Row : Rows)

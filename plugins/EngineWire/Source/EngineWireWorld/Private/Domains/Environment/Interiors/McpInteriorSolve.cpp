@@ -152,7 +152,7 @@ FLayout SolveWhole(const FLayoutSpec& Spec, const TArray<FCut>& Cuts, const TArr
     if (Out.Conflict.Num() == 0) Out.Conflict = B.Rules;
     Out.bMinimal = true;
     B.M.ClearHints();
-    const double Deadline = Began + 2.0 * Spec.BudgetSeconds;
+    const double Deadline = Began + Spec.BudgetSeconds;
     for (int32 Index = 0; Index < Out.Conflict.Num();)
     {
         TArray<FString> Without = Out.Conflict;

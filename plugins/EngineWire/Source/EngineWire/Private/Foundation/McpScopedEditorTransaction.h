@@ -115,6 +115,13 @@ public:
 	 */
 	void Cancel();
 
+	/**
+	 * For a refusal after a write that may have stopped part way (an import that set some members): the step is closed
+	 * and undone, so nothing it recorded stays changed. Inside a caller's open transaction it only closes, the writes
+	 * staying part of the caller's step.
+	 */
+	void TakeBack();
+
 private:
 	FText Title;
 	EMcpMutationDurability Durability;
@@ -122,6 +129,7 @@ private:
 	FString OpenCode;
 	FString OpenDetail;
 	uint64 DurableWritesAtOpen;
+	bool bOutermost = false;
 
 	TUniquePtr<class FScopedTransaction> Transaction;
 };

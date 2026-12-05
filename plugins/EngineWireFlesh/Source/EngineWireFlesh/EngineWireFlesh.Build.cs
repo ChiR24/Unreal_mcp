@@ -22,7 +22,7 @@ public class EngineWireFlesh : ModuleRules
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PrivateIncludePaths.Add(Path.Combine(EngineWireModuleDirectory, "Private"));
         PrivateIncludePaths.Add(Path.Combine(ModuleDirectory, "Private"));
-        PrivateDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "Json", "Projects", "UnrealEd", "AssetRegistry", "EditorScriptingUtilities", "AssetTools", "PhysicsCore", "Chaos", "ChaosCore", "GeometryCore", "GeometryCollectionEngine", "MeshConversion", "MeshDescription", "StaticMeshDescription", "EngineWire" });
+        PrivateDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "Json", "Projects", "UnrealEd", "AssetRegistry", "EditorScriptingUtilities", "AssetTools", "PhysicsCore", "Chaos", "ChaosCore", "GeometryCore", "GeometryCollectionEngine", "MeshConversion", "MeshDescription", "StaticMeshDescription", "EngineWire", "RenderCore" });
 
         string EngineDir = Path.GetFullPath(Target.RelativeEnginePath);
         bool bLinked = Detect(EngineDir, "CHAOS_FLESH_API");

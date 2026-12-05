@@ -22,4 +22,6 @@ if (command === 'doctor') {
   };
   process.stdin.once('end', stop);
   process.once('SIGTERM', stop);
+  // Ctrl-C in a terminal: the session slot is let go too, not held until the editor's idle timeout.
+  process.once('SIGINT', stop);
 }

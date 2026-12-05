@@ -51,9 +51,10 @@ void JudgeWalks(const FSchedule& Schedule, const TArray<TArray<double>>& Walk, c
 	int32 Periods, double SecondsPerHour, double ArrivePercent, int32 StartPeriod, FFinding& Unreachable, FFinding& Late, double& Worst,
 	double& Total, TArray<TSharedPtr<FJsonValue>>& PeriodRows, const TArray<TArray<int32>>* Short);
 
-/** A stored plan on today's slots: its places (stale, double_booked), its walks (unreachable, late) and the agents that
- *  follow it (unstaffed). */
+/** A stored plan on today's slots: its places (stale, double_booked), its walks (unreachable, late), the agents that
+ *  follow it (unstaffed), and each period's activities staffed short of the schedule past what today's slots allow
+ *  (BestShort: the best plan's shortfall; understaffed). */
 void JudgeStored(UWorld* World, AActor* PlanActor, const FStored& Stored, FSite& Site, int32 StartPeriod, double SecondsPerHour, double ArrivePercent,
 	FFinding& Unreachable, FFinding& Late, FFinding& Stale, FFinding& DoubleBooked, FFinding& Unstaffed, double& Worst, double& Total,
-	TArray<TSharedPtr<FJsonValue>>& PeriodRows);
+	TArray<TSharedPtr<FJsonValue>>& PeriodRows, const TArray<TArray<int32>>& BestShort, FFinding& Understaffed);
 } // namespace McpCrowd::Judging

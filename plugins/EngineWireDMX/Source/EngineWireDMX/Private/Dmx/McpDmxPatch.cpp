@@ -18,7 +18,8 @@ TArray<FClash> Check(const TArray<FPatch>& Patches)
 		const int32 Last = Patch.Address + Patch.Footprint - 1;
 		if (Patch.Footprint < 1 || Patch.Address > UniverseChannels || Last > UniverseChannels)
 		{
-			Out.Add({Index, INDEX_NONE, Patch.Universe, FMath::Min(Patch.Address, UniverseChannels + 1), FMath::Max(0, Last - UniverseChannels)});
+			// The channels of the patch past 512: never more than its footprint, wherever it starts.
+			Out.Add({Index, INDEX_NONE, Patch.Universe, FMath::Min(Patch.Address, UniverseChannels + 1), FMath::Min(Patch.Footprint, FMath::Max(0, Last - UniverseChannels))});
 		}
 		Order.Add(Index);
 	}
@@ -57,6 +58,7 @@ bool Assign(TArray<FPatch>& Patches, int32 FirstUniverse, int32 MaxUniverse, FSt
 		Pair.Value.Sort([](const FIntPoint& A, const FIntPoint& B) { return A.X < B.X; });
 	}
 	int32 Universe = FMath::Max(1, FirstUniverse);
+	int32 Floor = 1; // in the current universe, the channel after the last patch placed: a later one goes after it
 	for (FPatch& Patch : Patches)
 	{
 		if (Patch.bUnusable || Patch.Address > 0)
@@ -73,10 +75,14 @@ bool Assign(TArray<FPatch>& Patches, int32 FirstUniverse, int32 MaxUniverse, FSt
 		for (; Universe <= MaxUniverse && !bPlaced; )
 		{
 			TArray<FIntPoint>& Ranges = Taken.FindOrAdd(Universe);
-			int32 Start = 1;
+			int32 Start = Floor;
 			int32 Slot = 0;
 			for (; Slot < Ranges.Num(); ++Slot)
 			{
+				if (Ranges[Slot].Y <= Start)
+				{
+					continue; // wholly before where this patch may go
+				}
 				if (Ranges[Slot].X - Start >= Patch.Footprint)
 				{
 					break;
@@ -88,11 +94,13 @@ bool Assign(TArray<FPatch>& Patches, int32 FirstUniverse, int32 MaxUniverse, FSt
 				Patch.Universe = Universe;
 				Patch.Address = Start;
 				Ranges.Insert(FIntPoint(Start, Start + Patch.Footprint), Slot);
+				Floor = Start + Patch.Footprint;
 				bPlaced = true;
 			}
 			else
 			{
 				++Universe;
+				Floor = 1;
 			}
 		}
 		if (!bPlaced)

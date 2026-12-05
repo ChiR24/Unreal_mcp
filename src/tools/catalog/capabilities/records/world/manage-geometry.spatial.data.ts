@@ -27,7 +27,7 @@ const ATTRIBUTES = {
 
 const TOPOLOGY = {
   type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true,
-  description: 'Topology: vertices, triangles, edges, boundaryEdges, boundaryLoops, nonManifoldEdges, inconsistentEdges (faces facing opposite ways across an edge), degenerateTriangles, duplicateTriangles, nonManifoldVertices, components (shells), selfIntersections (when checked), closed, oriented, manifold, volume, area, genus (closed only).',
+  description: 'Topology: vertices, triangles, edges, boundaryEdges, boundaryLoops, nonManifoldEdges, inconsistentEdges (faces facing opposite ways across an edge), degenerateTriangles (a repeated or missing corner), zeroAreaTriangles (three distinct corners on one line: still joined, so not counted against manifold), duplicateTriangles, nonManifoldVertices, components (shells), selfIntersections (when checked), closed, oriented, manifold, volume, area, genus (closed only).',
 };
 
 const CSG_OUTPUT = {
@@ -139,7 +139,7 @@ export const GEOMETRY_SPATIAL_RECORDS: readonly CapabilityRecordSource[] = [
       outputPath: { ...P.outputPath, description: 'Where the result is written: a folder or a full asset path (default /Game/GeneratedMeshes/CSG_Result).' },
       collision: COLLISION,
       placeActor: { type: 'boolean', description: 'Place the result in the level at the first operand\'s location (default false).' },
-      actorLabel: { type: 'string', description: 'Label of the placed actor (default the asset name).' },
+      actorLabel: { type: 'string', description: 'Label of the placed actor (default the asset name); a label another actor answers to is refused ACTOR_NAME_TAKEN before anything is written.' },
     },
     required: ['operands'], effect: 'write', costLatency: 'interactive', costResources: 'high',
     outputProps: {
@@ -149,6 +149,7 @@ export const GEOMETRY_SPATIAL_RECORDS: readonly CapabilityRecordSource[] = [
       replaced: { type: 'boolean', description: 'A static mesh at assetPath was replaced in place.' },
       pivot: { type: 'array', items: { type: 'number' }, description: 'The asset\'s pivot in world space [x, y, z].' },
       actorName: { type: 'string', description: 'With placeActor: the placed actor.' },
+      placeError: { type: 'string', description: 'With placeActor: why the asset was written but no actor placed.' },
       refusedOperand: { type: 'integer', description: 'On a refusal: the operand that could not be used.' },
       changedAssets: { type: 'array', items: { type: 'string' }, description: 'Assets written.' },
     },

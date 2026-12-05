@@ -24,6 +24,7 @@ const FXrText XrTexts[] = {
 	{TEXT("motion_blur_on"), true, TEXT("Motion blur is on by default: it smears the image against head motion, which the headset vendors' comfort guidance rules out.")},
 	{TEXT("camera_not_locked_to_hmd"), true, TEXT("The player pawn's cameras do not follow the headset (bLockToHmd off): the view does not move with the head.")},
 	{TEXT("screen_space_ui"), true, TEXT("UI drawn in screen space (widgets added to the viewport or a player's screen, a HUD canvas, screen-space widget components): a headset shows none of it, only the monitor's mirror does. Put it on a world-space widget component or a stereo layer.")},
+	{TEXT("native_hud"), false, TEXT("The game mode's HUD is a C++ class: if it overrides DrawHUD it draws in screen space, which a headset does not show.")},
 	{TEXT("no_pawn"), false, TEXT("The level's game mode spawns no pawn class: the pawn checks were skipped.")},
 	{TEXT("no_camera_on_pawn"), false, TEXT("The player pawn has no camera: the view is the pawn's own, with no camera to lock to the headset.")},
 	{TEXT("no_motion_controllers"), false, TEXT("The player pawn has no motion controller components: the hands are not tracked.")},
@@ -93,6 +94,10 @@ TSharedPtr<FJsonObject> Verify(const FFacts& Facts)
 	if (XrInt(Facts, TEXT("r.DynamicGlobalIlluminationMethod"), 0) == 1)
 	{
 		Add(TEXT("lumen_at_xr_rate"), TEXT("r.DynamicGlobalIlluminationMethod"));
+	}
+	if (!Facts.NativeHud.IsEmpty())
+	{
+		Add(TEXT("native_hud"), Facts.NativeHud);
 	}
 	if (!Facts.bStartInVR)
 	{

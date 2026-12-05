@@ -45,10 +45,11 @@ struct FCall {
   double LevelDb = -200, PitchHz = 0, PeakDb = -200;  // PeakDb: the loudest sample of the watch
   int32 Samples = 0;  // mixed samples the ear took during the watch
   bool bHeard = false;
+  bool bCalled = false;  // the probe had the event's function and it ran
   int64 HeardFrom = 0;
 };
 
 bool Handle(UEngineWireSubsystem &Bridge, const FString &RequestId, const TSharedPtr<FJsonObject> &Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
-// The calls judged (McpJuiceLiveJudge.cpp): rules shake, settle, pause, loudness, pitch, heard.
+// The calls judged (McpJuiceLiveJudge.cpp): rules called, shake, settle, pause, loudness, pitch, heard.
 TSharedPtr<FJsonObject> Judge(const McpJuice::FSpec &Spec, const TArray<FCall> &Calls, bool bListening);
 } // namespace McpJuiceLive

@@ -109,7 +109,7 @@ bool UEngineWireSubsystem::HandleModifyHeightmap(
   // Under NullRHI the write is skipped, but only once the call has passed every check a real write makes: the region
   // and the heightData count were never read there, so a call the write refuses was answered as validated.
   if (FParse::Param(FCommandLine::Get(), TEXT("NullRHI"))) {
-    McpLandscapeHeightmap::SendNullRhiValidatedResponse(*this, RequestId, RequestingSocket, Landscape, Operation, Payload);
+    McpLandscapeHeightmap::SendNullRhiValidatedResponse(*this, RequestId, RequestingSocket, Landscape, Operation, SizeX, SizeY);
     return true;
   }
   const McpLandscapeHandlers::FMcpLandscapeEditScope Edit(Landscape, TEXT("Modify Landscape Heightmap"), bSkipFlush);

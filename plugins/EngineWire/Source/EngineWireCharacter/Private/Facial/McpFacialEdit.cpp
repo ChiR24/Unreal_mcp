@@ -102,7 +102,8 @@ TSharedPtr<FJsonObject> Clean(FTake& Take, const FCleaning& Cleaning, const FLim
 	Out->SetNumberField(TEXT("spikes"), Despiked);
 	Out->SetNumberField(TEXT("clamped"), Clamped);
 	Out->SetBoolField(TEXT("smoothed"), Cleaning.bSmooth);
-	Out->SetNumberField(TEXT("shiftedMs"), FMath::RoundToDouble(1000.0 * Cleaning.ShiftFrames / FMath::Max(1.0, Take.FrameRate)));
+	// Each frame takes the value ShiftFrames after it, so the curves move ShiftFrames earlier: positive is later, as shiftMs.
+	Out->SetNumberField(TEXT("shiftedMs"), FMath::RoundToDouble(-1000.0 * Cleaning.ShiftFrames / FMath::Max(1.0, Take.FrameRate)));
 	return Out;
 }
 
@@ -177,8 +178,9 @@ FVoice Listen(const TArray<int16>& Samples, int32 Channels, int32 SampleRate, do
 	float Loudest = 0.f, MostCrossings = 0.f;
 	for (int32 Frame = 0; Frame < Frames && Count > 0; ++Frame)
 	{
-		const int32 From = FMath::Min(Count, FMath::FloorToInt(Frame * SampleRate / FrameRate));
-		const int32 To = FMath::Min(Count, FMath::FloorToInt((Frame + 1) * SampleRate / FrameRate));
+		// In 64 bits: Frame * SampleRate passes int32 on a long voice at a high frame rate (240 fps at 48 kHz past 186 s).
+		const int32 From = static_cast<int32>(FMath::Min<int64>(Count, FMath::FloorToInt64(static_cast<double>(Frame) * SampleRate / FrameRate)));
+		const int32 To = static_cast<int32>(FMath::Min<int64>(Count, FMath::FloorToInt64(static_cast<double>(Frame + 1) * SampleRate / FrameRate)));
 		double Power = 0.0;
 		int32 Crossed = 0;
 		float Last = 0.f;

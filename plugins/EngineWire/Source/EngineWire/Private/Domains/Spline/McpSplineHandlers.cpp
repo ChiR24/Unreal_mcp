@@ -10,6 +10,12 @@ bool UEngineWireSubsystem::HandleManageSplinesAction(
     TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
     FString SubAction = GetJsonStringField(Payload, TEXT("subAction"), TEXT(""));
+    // Every handler reads or writes the editor level (World is used unchecked past here).
+    if (!Payload.IsValid() || !McpHandlerUtils::GetEditorWorld())
+    {
+        SendAutomationError(Socket, RequestId, TEXT("No editor level is open to hold splines."), TEXT("NO_WORLD"));
+        return true;
+    }
 
     // Every handler reads actorName, which resolves a label, name or object path; a call that
     // named its spline only by the declared actorPath used to find nothing.

@@ -20,11 +20,12 @@ import type { Readable, Writable } from 'node:stream';
 
 import { PACKAGE } from '../constants.js';
 import { projectRootFromEnv } from '../utils/config/ini-reader.js';
+import { chooseEndpoint, type EndpointChoice, notConnectedText } from './endpoint.js';
 import { Logger } from '../utils/logging/logger.js';
 
 type Message = Record<string, unknown> & { id?: unknown; method?: string; params?: Record<string, unknown> };
-interface Session { id: string; protocol: string }
-interface Upstream { status: number; sessionId?: string; reply?: Message; text: string }
+interface Session { id: string; protocol: string; upstream: string }
+interface Upstream { status: number; sessionId?: string; reply?: Message; text: string; upstream: string }
 
 // How many times a call the editor's rate limit refused is sent again, each after the wait the editor asked for, and
 // the most seconds one call waits in all; past either the refusal goes to the client, which knows its own deadline.
@@ -119,20 +120,22 @@ export function sendsTokenTo(upstream: string): boolean {
 }
 
 export function startNativeProxy(options: NativeProxyOptions = {}): { close: () => Promise<void> } {
-  const upstream = options.upstream ?? process.env.UNREAL_MCP_URL ?? 'http://127.0.0.1:3000/mcp';
+  // Where the editor listens, read again for every request: an explicit upstream (option or UNREAL_MCP_URL), else the
+  // project's Saved/MCP/endpoint.json, which the editor rewrites as it starts (any port, 0 included) and stops; a file
+  // whose editor closed or died gives no upstream, so nothing, the token included, goes to a port that may have a new
+  // owner. No file: port 3000.
+  const explicit = options.upstream ?? process.env.UNREAL_MCP_URL;
+  const where = (): EndpointChoice => chooseEndpoint(explicit, projectRootFromEnv());
+  const first = where();
   // The cache is served to the client as its tool list and instructions, so it lives in the user's own cache folder:
   // a fixed name in the shared temp dir could be planted by another account on the machine.
   const cacheFile = options.cacheFile ?? process.env.UNREAL_MCP_PROXY_CACHE
     ?? join(process.env.LOCALAPPDATA ?? process.env.XDG_CACHE_HOME ?? join(homedir(), '.cache'), 'unreal-mcp',
-      `proxy-${new URL(upstream).port || '80'}.json`);
+      `proxy-${first.port}.json`);
   const output = options.output ?? process.stdout;
   const log = new Logger('NativeProxy');
   const token = options.token ?? readCapabilityToken;
-  const sendsToken = sendsTokenTo(upstream);
-  if (!sendsToken) log.warn(`${upstream} is not this machine, so the capability token is not sent over plain HTTP; set UNREAL_MCP_ALLOW_REMOTE_TOKEN=1 to send it anyway.`);
-  const notConnected = `NOT_CONNECTED: the Unreal Editor is not running (nothing answers at ${upstream}). `
-    + 'Start the editor and call again; this server stays connected, no reconnect is needed. If the editor is '
-    + 'running, turn on Project Settings > EngineWire > Enable Native MCP Server and restart it.';
+  if (first.upstream && !sendsTokenTo(first.upstream)) log.warn(`${first.upstream} is not this machine, so the capability token is not sent over plain HTTP; set UNREAL_MCP_ALLOW_REMOTE_TOKEN=1 to send it anyway.`);
   const proxyNote = 'This server is reached through the unreal-engine-mcp-server proxy: while the editor is not '
     + 'running every call answers NOT_CONNECTED; once the editor is up the next call reaches it, with no reconnect.';
 
@@ -165,7 +168,11 @@ export function startNativeProxy(options: NativeProxyOptions = {}): { close: () 
       'Content-Length': Buffer.byteLength(payload),
       ...modern
     };
-    const capabilityToken = sendsToken ? await token() : undefined;
+    // A session's calls go where it was opened; a new one goes where the editor listens now.
+    const choice = current ? undefined : where();
+    const upstream = current?.upstream ?? choice?.upstream;
+    if (!upstream) throw Object.assign(new Error('no editor listening'), { code: 'NO_EDITOR', choice });
+    const capabilityToken = sendsTokenTo(upstream) ? await token() : undefined;
     if (capabilityToken) headers['X-MCP-Capability-Token'] = capabilityToken;
     if (current) {
       headers['Mcp-Session-Id'] = current.id;
@@ -208,7 +215,7 @@ export function startNativeProxy(options: NativeProxyOptions = {}): { close: () 
             } catch { /* reported by the caller */ }
           }
           const sessionId = res.headers['mcp-session-id'];
-          resolve({ status: res.statusCode ?? 0, sessionId: typeof sessionId === 'string' ? sessionId : undefined, reply, text });
+          resolve({ status: res.statusCode ?? 0, sessionId: typeof sessionId === 'string' ? sessionId : undefined, reply, text, upstream });
         });
         res.on('error', reject);
       });
@@ -232,10 +239,10 @@ export function startNativeProxy(options: NativeProxyOptions = {}): { close: () 
         const init = await post({ jsonrpc: '2.0', id: 'proxy-initialize', method: 'initialize', params: { protocolVersion: clientProtocol, capabilities: {}, clientInfo: { name: `${PACKAGE.name} proxy`, version: PACKAGE.version } } });
         const result = init.reply?.result as { protocolVersion?: string; instructions?: string; capabilities?: Record<string, unknown>; serverInfo?: { name?: string; version?: string } } | undefined;
         if (!result || !init.sessionId) throw new Error(`initialize answered HTTP ${init.status}: ${init.text.slice(0, 200)}`);
-        const opened = { id: init.sessionId, protocol: result.protocolVersion ?? clientProtocol };
+        const opened = { id: init.sessionId, protocol: result.protocolVersion ?? clientProtocol, upstream: init.upstream };
         await post({ jsonrpc: '2.0', method: 'notifications/initialized' }, opened);
         session = opened;
-        log.info(`connected to ${upstream} (${result.serverInfo?.name ?? '?'} ${result.serverInfo?.version ?? ''})`);
+        log.info(`connected to ${opened.upstream} (${result.serverInfo?.name ?? '?'} ${result.serverInfo?.version ?? ''})`);
         remember({ instructions: result.instructions, capabilities: result.capabilities });
         // A session that began on the placeholder (or an older cache) learns the real tool now.
         post({ jsonrpc: '2.0', id: 'proxy-tools', method: 'tools/list', params: {} }, opened)
@@ -268,18 +275,28 @@ export function startNativeProxy(options: NativeProxyOptions = {}): { close: () 
         && typeof params?.progress === 'number' && params.progress <= reported) return;
       write(notification);
     };
+    // Each resend has its own allowance: one after the editor moved port, one after it forgot the session (a 404, which
+    // can also come after a rate-limit wait), and RATE_LIMIT_RETRIES for the rate limit. One shared counter left a 404
+    // after a wait unanswered and cut the rate-limit retries short after a 404.
     let waited = 0;
-    for (let attempt = 1; ; attempt += 1) {
+    let moved = false;
+    let renewed = false;
+    let rateRetries = 0;
+    for (;;) {
       const current = await openSession();
       let res: Upstream;
       try {
         res = await post(message, current, relay);
       } catch (error) {
-        if (session === current) { session = undefined; log.warn(`lost ${upstream}: ${String(error)}`); }
+        if (session === current) { session = undefined; log.warn(`lost ${current.upstream}: ${String(error)}`); }
+        // The editor restarted on another port (endpoint.json moved): the call never reached it, so send it there.
+        const now = where().upstream;
+        if (!moved && now && now !== current.upstream && !isAbort(error)) { moved = true; continue; }
         throw error;
       }
       // 404 = the editor restarted and forgot the session; the call never ran, so open a new one and resend.
-      if (res.status === 404 && attempt === 1) {
+      if (res.status === 404 && !renewed) {
+        renewed = true;
         if (session === current) session = undefined;
         continue;
       }
@@ -287,7 +304,8 @@ export function startNativeProxy(options: NativeProxyOptions = {}): { close: () 
       // and send it again, as the error asks, instead of handing every client a failure to retry by hand. The wait is
       // reported as progress, ends on the client's notifications/cancelled or close(), and stops at the total cap.
       const wait = rateLimitWait(res);
-      if (wait !== undefined && attempt <= RATE_LIMIT_RETRIES && waited + wait <= RATE_LIMIT_MAX_TOTAL_SECONDS) {
+      if (wait !== undefined && rateRetries < RATE_LIMIT_RETRIES && waited + wait <= RATE_LIMIT_MAX_TOTAL_SECONDS) {
+        rateRetries += 1;
         const note = `Rate limited by the editor: sending the call again in ${wait} s.`;
         log.info(note);
         if (progressToken !== undefined && typeof progressToken !== 'object') {
@@ -309,8 +327,10 @@ export function startNativeProxy(options: NativeProxyOptions = {}): { close: () 
   };
 
   const offline = (message: Message, error: unknown): Message => {
-    const code = (error as { code?: unknown } | undefined)?.code;
-    const why = `${notConnected} (${typeof code === 'string' ? code : String(error)})`;
+    const { code, choice } = (error ?? {}) as { code?: unknown; choice?: EndpointChoice };
+    // No editor to send to (endpoint.json says it closed or died): what the file says. Else why the send failed.
+    const why = code === 'NO_EDITOR' && choice ? notConnectedText(choice)
+      : `${notConnectedText(where())} (${typeof code === 'string' ? code : String(error)})`;
     const results: Record<string, unknown> = {
       'tools/list': { tools: servedTools },
       'tools/call': { content: [{ type: 'text', text: why }], isError: true },
@@ -399,7 +419,7 @@ export function startNativeProxy(options: NativeProxyOptions = {}): { close: () 
     const headers: Record<string, string> = { 'Mcp-Session-Id': current.id, 'MCP-Protocol-Version': current.protocol, Connection: 'close' };
     let capabilityToken: string | undefined;
     try {
-      capabilityToken = sendsToken ? await token() : undefined;
+      capabilityToken = sendsTokenTo(current.upstream) ? await token() : undefined;
     } catch (error) {
       log.warn(`session not ended: the capability token could not be read (${String(error)})`);
       return;
@@ -407,7 +427,7 @@ export function startNativeProxy(options: NativeProxyOptions = {}): { close: () 
     if (capabilityToken) headers['X-MCP-Capability-Token'] = capabilityToken;
     // 'close' follows the reply's end, an error, and the destroy a stalled reply gets at the timeout alike.
     await new Promise<void>((resolve) => {
-      const req = request(upstream, { method: 'DELETE', agent: false, headers, timeout: 1500 }, (res) => { res.resume(); });
+      const req = request(current.upstream, { method: 'DELETE', agent: false, headers, timeout: 1500 }, (res) => { res.resume(); });
       req.on('timeout', () => req.destroy());
       req.on('error', () => { /* the editor is gone or stalled: there is no session left to end */ });
       req.on('close', () => resolve());

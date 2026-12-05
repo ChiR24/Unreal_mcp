@@ -94,15 +94,23 @@ void WriteTargets(AExponentialHeightFog &Fog, const FSpec &Spec) {
   Fog.Tags.RemoveAll([](const FName &T) { return T.ToString().StartsWith(Prefix); });
   Fog.Tags.AddUnique(Tag);
   const FMedium &M = Spec.Medium;
-  Fog.Tags.Add(FName(*FString::Printf(TEXT("%s%s;%g;%g;%g;%d;%s;%d"), Prefix, *M.Name, M.Visibility, M.Anisotropy, M.Shafts, Spec.ShadowBudget, *Spec.MegaLights, Spec.bLumen ? 1 : 0)));
+  // The falloff and colour too, so the audit checks a custom medium against what was compiled, not the preset's.
+  Fog.Tags.Add(FName(*FString::Printf(TEXT("%s%s;%g;%g;%g;%d;%s;%d;%g;%g;%g;%g"), Prefix, *M.Name, M.Visibility, M.Anisotropy, M.Shafts, Spec.ShadowBudget,
+                                      *Spec.MegaLights, Spec.bLumen ? 1 : 0, M.HalfHeight, M.Albedo.R, M.Albedo.G, M.Albedo.B)));
 }
 
 bool ReadTargets(const AExponentialHeightFog &Fog, FSpec &Out) {
   for (const FName &T : Fog.Tags) {
     FString Text = T.ToString();
     TArray<FString> Parts;
-    if (!Text.RemoveFromStart(Prefix) || Text.ParseIntoArray(Parts, TEXT(";"), false) != 7 || !FindMedium(Parts[0], Out.Medium)) {
+    // 7 parts: written before the falloff and colour were kept (the preset's are taken); 11 with them.
+    const int32 Count = Text.RemoveFromStart(Prefix) ? Text.ParseIntoArray(Parts, TEXT(";"), false) : 0;
+    if ((Count != 7 && Count != 11) || !FindMedium(Parts[0], Out.Medium)) {
       continue;
+    }
+    if (Count == 11) {
+      Out.Medium.HalfHeight = FCString::Atod(*Parts[7]);
+      Out.Medium.Albedo = FLinearColor(FCString::Atof(*Parts[8]), FCString::Atof(*Parts[9]), FCString::Atof(*Parts[10]));
     }
     Out.Medium.Visibility = FCString::Atod(*Parts[1]);
     Out.Medium.Anisotropy = FCString::Atod(*Parts[2]);

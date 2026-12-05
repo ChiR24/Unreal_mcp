@@ -211,7 +211,7 @@ bool ResolveLevelBlueprintGraph(
         {
             Subsystem->SendAutomationError(Socket, RequestId,
                 FString::Printf(TEXT("Level %s has no level Blueprint yet; add a node first (edit_level_blueprint edit add_node)."), *LevelName),
-                TEXT("NOT_FOUND"));
+                TEXT("BLUEPRINT_NOT_FOUND"));
         }
         return false;
     }

@@ -21,6 +21,7 @@
 #include "ProjectDescriptor.h"
 #include "Runtime/Launch/Resources/Version.h"
 #include "Safety/McpSafeOperations.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetToolsCreate.h"
 
 namespace
 {
@@ -163,10 +164,16 @@ bool HandleCreatePlugin(UEngineWireSubsystem* Self, const FString& RequestId, co
 	Result->SetBoolField(TEXT("enabled"), Plugin.IsValid() && Plugin->IsEnabled());
 	// Its GameFeatureData, saved first (the subsystem registers a plugin only when that package is on disk); then the
 	// subsystem registers the plugin and activates it as its descriptor asks over the next frames.
-	if (GameFeatures && !GameFeatures->AdoptNewPlugin(Name, [](UObject* Data) { return McpSafeAssetSave(Data); }))
+	FString MakeError, MakeCode;
+	const auto Create = [&MakeError, &MakeCode](const FString& AssetName, const FString& AssetFolder, UClass* Class)
+	{
+		return McpCreateAssetChecked(AssetName, AssetFolder, Class, nullptr, MakeError, MakeCode);
+	};
+	if (GameFeatures && !GameFeatures->AdoptNewPlugin(Name, Create, [](UObject* Data) { return McpSafeAssetSave(Data); }))
 	{
 		Self->SendAutomationError(RequestingSocket, RequestId, FString::Printf(TEXT("%s is created and enabled, but its "
-			"GameFeatureData asset could not be made and saved, so no game feature runs from it."), *Name), TEXT("GAME_FEATURE_FAILED"));
+			"GameFeatureData asset could not be made and saved, so no game feature runs from it.%s%s"), *Name, MakeError.IsEmpty() ? TEXT("") : TEXT(" "), *MakeError),
+			TEXT("GAME_FEATURE_FAILED"));
 		return true;
 	}
 	if (GameFeatures)

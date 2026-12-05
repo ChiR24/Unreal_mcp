@@ -172,6 +172,8 @@ TArray<TSharedPtr<FJsonValue>> Variables(const FSpec &S) {
            {Vars::Start, &Start}, {Vars::Length, &Length}, {Vars::LoopAttack, &LoopAttack}, {Vars::LoopIdle, &LoopIdle}}) {
     Out.Add(Ints(Each.Key, *Each.Value, Category));
   }
+  const FRules &R = S.Rules;
+  Out.Add(Ints(Vars::Rules, {R.MinTelegraph, R.MinGap, R.MinPunish, R.MinLoop, R.MaxLoop, R.MaxIdle}, Category));
   Out.Add(Variable(Vars::Health, TEXT("Double"), FString(), false, Category));
   for (const TCHAR *Name : {Vars::Phase, Vars::Slot, Vars::Stage, Vars::Left, Vars::Fired, Vars::Warned}) {
     Out.Add(Variable(Name, TEXT("Int"), FString(), false, Category));

@@ -77,7 +77,7 @@ export const P = {
   videoDurationSeconds: num('Stop the capture by itself after this many real seconds; 0 or absent records until stop_video_capture.'),
   videoClock: { type: 'string', enum: ['wall', 'game'], description: 'Clock the frames are timed by: wall (default) or game, the play world clock that a fixed step advances.' },
   videoQuality: num('JPEG quality of each frame, 1 to 100 (default 90).'),
-  ffmpegPath: str('ffmpeg executable used to encode the mp4; found on PATH when absent. Without ffmpeg the frames and their timing list are kept unencoded.'),
+  ffmpegPath: str('ffmpeg executable used to encode the mp4; found on PATH when absent. It must be an ffmpeg, by name on PATH or a file outside the project (else SECURITY_VIOLATION); a path or name with no file there is INVALID_ARGUMENT. Without ffmpeg the frames and their timing list are kept unencoded.'),
   videoState: str('recording, encoding or stopped.'),
   videoFrames: int('Frames read from the play view and written.'),
   videoSeconds: num('Real seconds recorded.'),

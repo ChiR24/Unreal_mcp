@@ -74,7 +74,10 @@ bool PlayDemo(UEngineWireSubsystem* Subsystem, const FString& RequestId, const T
         return true;
     }
     McpWatchReplayStart(World->GetGameInstance());
-    World->GetWorldSettings()->DemoPlayTimeDilation = GMcpReplaySettings.PlaybackSpeed;
+    if (AWorldSettings* Settings = World->GetWorldSettings())
+    {
+        Settings->DemoPlayTimeDilation = GMcpReplaySettings.PlaybackSpeed;
+    }
     Subsystem->SendAutomationResponse(Socket, RequestId, true, TEXT("Demo playback started"), MakeReplayState(World, Replay));
     return true;
 }
@@ -103,7 +106,10 @@ bool PauseDemo(UEngineWireSubsystem* Subsystem, const FString& RequestId, const 
     Payload->TryGetBoolField(TEXT("paused"), bPause);
     Driver->PauseChannels(bPause);
     APlayerController* PC = Driver->GetSpectatorController();
-    World->GetWorldSettings()->SetPauserPlayerState(bPause && PC ? PC->PlayerState : nullptr);
+    if (AWorldSettings* Settings = World->GetWorldSettings())
+    {
+        Settings->SetPauserPlayerState(bPause && PC ? PC->PlayerState : nullptr);
+    }
     Subsystem->SendAutomationResponse(Socket, RequestId, true, bPause ? TEXT("Demo playback paused") : TEXT("Demo playback resumed"), MakeReplayState(World, Replay));
     return true;
 }
@@ -118,7 +124,10 @@ bool SetDemoSpeed(UEngineWireSubsystem* Subsystem, const FString& RequestId, con
         return true;
     }
     GMcpReplaySettings.PlaybackSpeed = static_cast<float>(Speed);
-    World->GetWorldSettings()->DemoPlayTimeDilation = GMcpReplaySettings.PlaybackSpeed;
+    if (AWorldSettings* Settings = World->GetWorldSettings())
+    {
+        Settings->DemoPlayTimeDilation = GMcpReplaySettings.PlaybackSpeed;
+    }
     Subsystem->SendAutomationResponse(Socket, RequestId, true, TEXT("Demo playback speed updated"), MakeReplayState(World, Replay));
     return true;
 }

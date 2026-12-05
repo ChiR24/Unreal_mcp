@@ -5,6 +5,7 @@
 // PrimaryPressed and Surface (disabled), untinted otherwise. Borders to Surface. Progress bars: fill Primary, track
 // Surface. Slot padding to the nearest step of the spacing scale.
 #include "Domains/WidgetAuthoring/Support/McpWidgetBPLoading.h"
+#include "Domains/WidgetAuthoring/Layout/McpWidgetSlotAlignment.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Domains/WidgetAuthoring/Styling/McpWidgetStyleText.h"
 #include "Domains/WidgetAuthoring/Theme/McpUiTheme.h"
@@ -123,6 +124,7 @@ void Apply(UWidgetBlueprint &Widget, const FTheme &Theme, const TSharedPtr<FJson
       const FMargin Was = *Pad;
       *Pad = FMargin(Snap(Was.Left, Theme.SpacingScale), Snap(Was.Top, Theme.SpacingScale), Snap(Was.Right, Theme.SpacingScale), Snap(Was.Bottom, Theme.SpacingScale));
       Paddings += *Pad == Was ? 0 : 1;
+      McpWidgetSlotAlignment::NotifySlotChanged(Each->Slot, TEXT("Padding"));
       Each->Slot->SynchronizeProperties();
     }
   }

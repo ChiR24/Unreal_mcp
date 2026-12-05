@@ -13,6 +13,8 @@
 #include "Misc/OutputDeviceRedirector.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
+#include "Engine/Texture2D.h"
+#include "Materials/MaterialInstance.h"
 #include "Materials/MaterialInterface.h"
 #include "Mutable/McpMutableCompileLog.h"
 #include "MuCO/CustomizableObject.h"
@@ -25,6 +27,51 @@ namespace McpMutable
 {
 namespace
 {
+// A texture by what it holds where its CPU copy of mip 0 is loaded (Mutable makes new texture objects every update, so a
+// name tells two looks apart even when they are the same), else by its size, format and name.
+FString TextureLook(const UTexture* Texture)
+{
+	const UTexture2D* Texture2D = Cast<UTexture2D>(Texture);
+	const FTexturePlatformData* Platform = Texture2D ? Texture2D->GetPlatformData() : nullptr;
+	if (!Platform || Platform->Mips.IsEmpty())
+	{
+		return GetPathNameSafe(Texture);
+	}
+	const FByteBulkData& Bulk = Platform->Mips[0].BulkData;
+	uint32 Crc = 0;
+	if (Bulk.IsBulkDataLoaded() && Bulk.GetBulkDataSize() > 0)
+	{
+		Crc = FCrc::MemCrc32(Bulk.LockReadOnly(), static_cast<int32>(Bulk.GetBulkDataSize()));
+		Bulk.Unlock();
+		return FString::Printf(TEXT("%dx%d:%08x"), Platform->SizeX, Platform->SizeY, Crc);
+	}
+	return FString::Printf(TEXT("%dx%d format %d %s"), Platform->SizeX, Platform->SizeY, static_cast<int32>(Platform->PixelFormat), *GetPathNameSafe(Texture));
+}
+
+// A material by its parent path and the parameter values an instance sets: an option that only changes a colour,
+// a scalar or a texture is a different look (only the material's name was compared, so such options read dead).
+FString MaterialLook(const UMaterialInterface* Material)
+{
+	FString Out = GetPathNameSafe(Material);
+	if (const UMaterialInstance* Instance = Cast<UMaterialInstance>(Material))
+	{
+		Out = GetPathNameSafe(Instance->Parent);
+		for (const FScalarParameterValue& Each : Instance->ScalarParameterValues)
+		{
+			Out += FString::Printf(TEXT("|%s=%g"), *Each.ParameterInfo.Name.ToString(), Each.ParameterValue);
+		}
+		for (const FVectorParameterValue& Each : Instance->VectorParameterValues)
+		{
+			Out += FString::Printf(TEXT("|%s=%s"), *Each.ParameterInfo.Name.ToString(), *Each.ParameterValue.ToString());
+		}
+		for (const FTextureParameterValue& Each : Instance->TextureParameterValues)
+		{
+			Out += FString::Printf(TEXT("|%s=%s"), *Each.ParameterInfo.Name.ToString(), *TextureLook(Each.ParameterValue));
+		}
+	}
+	return Out;
+}
+
 FString Name(EUpdateResult Result)
 {
 	switch (Result)
@@ -115,11 +162,17 @@ private:
 			TArray<FString> Drawn;
 			for (const FSkeletalMaterial& Material : Mesh ? Mesh->GetMaterials() : TArray<FSkeletalMaterial>())
 			{
-				Drawn.Add(GetPathNameSafe(Material.MaterialInterface));
+				Drawn.Add(MaterialLook(Material.MaterialInterface));
 			}
 			for (const UMaterialInterface* Override : Instance->GetSkeletalMeshComponentOverrideMaterials(Component))
 			{
-				Drawn.Add(GetPathNameSafe(Override));
+				Drawn.Add(MaterialLook(Override));
+			}
+			// The shape too, where the vertex positions are kept on the CPU: a morph option moves them without changing a count.
+			const FPositionVertexBuffer* Positions = Lod ? &Lod->StaticVertexBuffers.PositionVertexBuffer : nullptr;
+			if (Positions && Positions->GetVertexData() && Positions->GetNumVertices() > 0)
+			{
+				Drawn.Add(FString::Printf(TEXT("shape %08x"), FCrc::MemCrc32(Positions->GetVertexData(), static_cast<int32>(Positions->GetNumVertices() * Positions->GetStride()))));
 			}
 			Drawn.Add(GetPathNameSafe(Mesh ? Mesh->GetOverlayMaterial() : nullptr));
 			const int32 Triangles = Lod ? static_cast<int32>(Lod->GetTotalFaces()) : 0, Vertices = Lod ? static_cast<int32>(Lod->GetNumVertices()) : 0;

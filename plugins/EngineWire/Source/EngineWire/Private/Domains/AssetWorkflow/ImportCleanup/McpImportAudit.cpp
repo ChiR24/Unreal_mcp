@@ -61,7 +61,16 @@ bool Gather(const TSharedPtr<FJsonObject> &Payload, TArray<UObject *> &Out, FStr
       }
     }
   }
+  // Counted before anything loads: a folder of thousands was loaded whole and only then refused.
+  TArray<FString> Unique;
   for (const FString &Path : Paths) {
+    Unique.AddUnique(Path);
+  }
+  if (Unique.Num() > Max) {
+    OutError = FString::Printf(TEXT("%d assets, more than maxAssets %d: narrow the folder or raise maxAssets"), Unique.Num(), Max);
+    return false;
+  }
+  for (const FString &Path : Unique) {
     const FString Safe = SanitizeProjectRelativePath(Path);
     UObject *Asset = Safe.IsEmpty() ? nullptr : McpLoadAsset(Safe);
     if (!Asset || Asset->IsA<UObjectRedirector>()) {
@@ -74,10 +83,6 @@ bool Gather(const TSharedPtr<FJsonObject> &Payload, TArray<UObject *> &Out, FStr
   if (Out.Num() == 0) {
     OutError = FString::Printf(TEXT("No assets under %s"), *Folder);
     OutCode = TEXT("NO_ASSETS");
-    return false;
-  }
-  if (Out.Num() > Max) {
-    OutError = FString::Printf(TEXT("%d assets, more than maxAssets %d: narrow the folder or raise maxAssets"), Out.Num(), Max);
     return false;
   }
   return true;

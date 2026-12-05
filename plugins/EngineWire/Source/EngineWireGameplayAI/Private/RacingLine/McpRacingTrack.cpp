@@ -111,7 +111,9 @@ FRead Read(UWorld* World, USplineComponent* Spline, const FOptions& Options)
 	FRead Out;
 	Out.Name = Spline->GetOwner()->GetActorLabel();
 	const double Length = Spline->GetSplineLength();
-	const int32 N = FMath::Max(8, FMath::RoundToInt(Length / Options.SampleCm));
+	// The solve is O(N) per conjugate-gradient step on the game thread: a long track is sampled more coarsely than asked
+	// rather than holding the editor (sampleCm answers the spacing used).
+	const int32 N = FMath::Clamp(FMath::RoundToInt(Length / Options.SampleCm), 8, 4000);
 	Out.SampleCm = Length / N;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(McpRacingTrack), false);
 	Params.AddIgnoredActor(Spline->GetOwner());

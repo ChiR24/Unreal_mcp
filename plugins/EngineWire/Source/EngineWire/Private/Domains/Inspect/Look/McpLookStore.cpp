@@ -65,6 +65,12 @@ FString BaselineFolder()
     return FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("Tests/EngineWire/Looks"));
 }
 
+bool IsLookKept(const FString& Name)
+{
+    const FString Base = BaselineFolder() / Name;
+    return IFileManager::Get().FileExists(*(Base + TEXT(".exr"))) && IFileManager::Get().FileExists(*(Base + TEXT(".json")));
+}
+
 bool ValidName(const FString& Name, FString& OutError)
 {
     bool bOk = Name.Len() >= 1 && Name.Len() <= 64;
@@ -103,7 +109,7 @@ bool Save(const FString& Name, const FView& View, const TArray<FLinearColor>& Pi
         return false;
     }
     const FString Base = BaselineFolder() / Name;
-    if (!bReplace && IFileManager::Get().FileExists(*(Base + TEXT(".exr"))))
+    if (!bReplace && IsLookKept(Name))
     {
         OutCode = TEXT("NAME_TAKEN");
         OutError = FString::Printf(TEXT("a look named '%s' is already kept (%s.exr): send replace true to capture it again"), *Name, *Base);

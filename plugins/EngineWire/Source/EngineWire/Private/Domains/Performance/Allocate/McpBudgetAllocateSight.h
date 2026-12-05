@@ -53,4 +53,9 @@ struct FSight
  *  editor's), else every camera actor and each player start looking four ways. None: the density targets judge. */
 bool GatherViews(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FSight& Out, FString& OutSource, FString& OutError);
 const TArray<float>& SeenBy(FSight& Sight, const UStaticMeshComponent& Component, const FSurface& Surface);
+/** The view as the game shows it (a scene capture, final colour), as luminance on an 8-bit scale per pixel; Captures
+ *  counts it. */
+TArray<float> CaptureLuminance(UWorld* World, const FView& View, int32& Captures);
+/** The summed squared difference of two such captures. */
+double LuminanceError(const TArray<float>& A, const TArray<float>& B);
 } // namespace McpBudgetAllocate

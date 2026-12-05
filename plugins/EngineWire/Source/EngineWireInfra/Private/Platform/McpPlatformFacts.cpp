@@ -29,6 +29,7 @@
 #endif
 #include "RenderUtils.h"
 #include "StaticMeshResources.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 namespace McpPlatform
 {
@@ -172,7 +173,8 @@ FFacts ReadFacts(const FString& Platform, const FString& DeviceProfile, bool& bF
 	TSet<UStaticMesh*> Seen;
 	for (TObjectIterator<UStaticMeshComponent> It; It; ++It)
 	{
-		UStaticMesh* Mesh = It->GetWorld() == World ? It->GetStaticMesh() : nullptr;
+		// A restricted caller reads only the level actors within its paths.
+		UStaticMesh* Mesh = It->GetWorld() == World && McpCapabilityPrincipal::ActiveRequestPermitsObject(*It) ? It->GetStaticMesh() : nullptr;
 		if (!Mesh || Seen.Contains(Mesh) || !MCP_STATIC_MESH_NANITE_ENABLED(Mesh))
 		{
 			continue;

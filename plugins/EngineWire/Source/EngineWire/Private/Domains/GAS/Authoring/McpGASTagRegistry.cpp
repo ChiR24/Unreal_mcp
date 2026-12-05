@@ -6,6 +6,7 @@
 
 #include "Domains/GAS/McpGASActionRouting.h"
 
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Dom/JsonObject.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
@@ -67,6 +68,14 @@ bool HandleGASTagRegistry(const FGASRequestContext& Context, const FString& SubA
 		return true;
 	}
 
+	// A new tag rewrites Config/DefaultGameplayTags.ini, which lies under no content path a restricted caller holds.
+	if (McpCapabilityPrincipal::ActiveRequestIsPathRestricted() &&
+	    Tags.ContainsByPredicate([&Manager](const FString& Tag) { return !Manager.RequestGameplayTag(FName(*Tag), false).IsValid(); }))
+	{
+		Context.Subsystem->SendAutomationError(Context.RequestingSocket, Context.RequestId, TEXT("A new tag rewrites the project's "
+			"DefaultGameplayTags.ini, which is outside the caller's allowed paths. Nothing was registered."), TEXT("PATH_NOT_PERMITTED"));
+		return true;
+	}
 	UGameplayTagsSettings* Settings = GetMutableDefault<UGameplayTagsSettings>();
 	TArray<FString> Added, Already;
 	for (const FString& Tag : Tags)
@@ -94,6 +103,13 @@ bool HandleGASTagRegistry(const FGASRequestContext& Context, const FString& SubA
 		return true;
 	}
 
+	if (!bSaved)
+	{
+		Context.Subsystem->SendAutomationError(Context.RequestingSocket, Context.RequestId, FString::Printf(TEXT("%s is registered for this "
+			"session but %s could not be written, so it is gone after a restart (is the file read-only?)."), *FString::Join(Added, TEXT(", ")),
+			*FPaths::ConvertRelativePathToFull(Settings->GetDefaultConfigFilename())), TEXT("SAVE_FAILED"));
+		return true;
+	}
 	const TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
 	Result->SetArrayField(TEXT("registered"), Strings(Added));
 	Result->SetArrayField(TEXT("alreadyRegistered"), Strings(Already));

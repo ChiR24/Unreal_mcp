@@ -9,7 +9,8 @@
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpEditorToolsetsClassifyTest, "EngineWire.ControlEditor.ToolsetEffects",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
-// A tool's effect: the verb rule where the registry states no access mode (5.8), the stated mode where it does (5.9),
+// A tool's effect: the verb rule where the registry states no access mode (5.8), the stated mode where it does (5.9)
+// except that a destroying verb is always destructive,
 // execute for an unstated one in a registry that states modes, and the blocked tools blocked whatever they state.
 bool FMcpEditorToolsetsClassifyTest::RunTest(const FString& Parameters)
 {
@@ -26,7 +27,9 @@ bool FMcpEditorToolsetsClassifyTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("5.8: a Get tool reads"), ClassifyTool(TEXT("LevelToolset.GetActors")) == EToolClass::Read);
     TestTrue(TEXT("5.8: a Delete tool is destructive"), ClassifyTool(TEXT("LevelToolset.DeleteActor")) == EToolClass::Destructive);
     TestTrue(TEXT("5.8: any other verb writes"), ClassifyTool(TEXT("LevelToolset.SpawnActor")) == EToolClass::Write);
-    TestTrue(TEXT("the stated mode wins over the verb"), ClassifyTool(TEXT("AssetToolset.DeleteCache"), Schema(TEXT("read")), true) == EToolClass::Read);
+    TestTrue(TEXT("the stated mode wins over a reading verb"), ClassifyTool(TEXT("AssetToolset.GetCache"), Schema(TEXT("write")), true) == EToolClass::Write);
+    TestTrue(TEXT("a destroying verb stays destructive whatever is stated"), ClassifyTool(TEXT("AssetToolset.DeleteCache"), Schema(TEXT("read")), true) == EToolClass::Destructive);
+    TestTrue(TEXT("a destroying verb stated write is destructive"), ClassifyTool(TEXT("LevelToolset.DeleteActor"), Schema(TEXT("write")), true) == EToolClass::Destructive);
     TestTrue(TEXT("write as stated"), ClassifyTool(TEXT("AssetToolset.GetOrMake"), Schema(TEXT("write")), true) == EToolClass::Write);
     TestTrue(TEXT("execute is destructive"), ClassifyTool(TEXT("AssetToolset.GetThing"), Schema(TEXT("execute")), true) == EToolClass::Destructive);
     TestTrue(TEXT("unstated in a registry that states modes is execute"), ClassifyTool(TEXT("AssetToolset.GetThing"), MakeShared<FJsonObject>(), true) == EToolClass::Destructive);

@@ -16,7 +16,7 @@ const ASSET = STR;
 
 const CHECKS: Record<string, JsonObject> = {
   verdict: { type: 'string', enum: ['ok', 'problems'], description: 'ok: no problem found (notes may remain).' },
-  problems: ROWS('Each problem: check (empty_group, degenerate_strands, zero_width, floating_roots, buried_strands, missing_guides), count, text, at (up to 10).'),
+  problems: ROWS('Each problem: check (no_groups, empty_group, degenerate_strands, zero_width, floating_roots, buried_strands, missing_guides), count, text, at (up to 10).'),
   notes: ROWS('Worth knowing: kinked_strands, coarse_strands, no_surface; check, count, text, at.'),
   groomPath: STR('The groom asset.'),
   groups: NUM('Hair groups.'),

@@ -25,7 +25,6 @@
 #include "ChaosClothAsset/CollectionClothFacade.h"
 #include "DynamicMesh/DynamicMesh3.h"
 #include "Editor.h"
-#include "EditorAssetLibrary.h"
 #include "Engine/StaticMesh.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
@@ -33,6 +32,9 @@
 #include "MeshDescriptionToDynamicMesh.h"
 #include "Misc/PackageName.h"
 #include "ScopedTransaction.h"
+#include "Safety/McpSafeOperations.h"
+#include "Safety/McpSafeOperationsAssetDelete.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
 
 namespace McpCloth
 {
@@ -163,18 +165,26 @@ bool HandleMakeClothAsset(UEngineWireSubsystem& Bridge, const FString& RequestId
 	{
 		FModuleManager::LoadModuleChecked<FAssetToolsModule>(TEXT("AssetTools")).Get().CreateUniqueAssetName(PackageName, TEXT(""), PackageName, AssetName);
 	}
-	UChaosClothAsset* Asset = NewObject<UChaosClothAsset>(CreatePackage(*PackageName), FName(*AssetName), RF_Public | RF_Standalone | RF_Transactional);
+	FString NewError, NewCode;
+	UChaosClothAsset* Asset = McpNewObjectInNewPackage<UChaosClothAsset>(PackageName, FName(*AssetName), NewError, NewCode);
+	if (!Asset)
+	{
+		Bridge.SendAutomationError(Socket, RequestId, NewError, *NewCode);
+		return true;
+	}
 	FText BuildError;
 	Asset->Build({Collection}, nullptr, &BuildError);
 	const TSharedPtr<const FChaosClothSimulationModel> Model = Asset->GetClothSimulationModel();
 	if (!BuildError.IsEmpty() || !Model)
 	{
-		Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("The cloth asset did not build: %s"), *BuildError.ToString()), TEXT("BUILD_FAILED"));
+		// The new asset is not left Standalone in memory under the name a retry would take.
+		McpSafeOperations::McpDeleteAssetAndFile(Asset->GetPathName());
+		Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("The cloth asset did not build: %s. Nothing was made."), *BuildError.ToString()), TEXT("BUILD_FAILED"));
 		return true;
 	}
 	FAssetRegistryModule::AssetCreated(Asset);
 	Asset->MarkPackageDirty();
-	const bool bSaved = UEditorAssetLibrary::SaveLoadedAsset(Asset, false);
+	const bool bSaved = McpSafeAssetSave(Asset);
 
 	const TSharedPtr<FJsonObject> Result = Verify(Asset->GetPathName(), AsConst(*Asset).GetClothCollections(), *Model, FMath::Max(GetJsonNumberField(Payload, TEXT("maxAspectRatio"), 20.0), 1.2), false);
 	Result->SetStringField(TEXT("assetPath"), Asset->GetPathName());

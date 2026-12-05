@@ -45,7 +45,9 @@ bool HandleAddSublevelAction(UEngineWireSubsystem& Subsystem, const FString& Req
     StreamingMethod = bAlwaysLoaded ? TEXT("AlwaysLoaded") : TEXT("Blueprint");
 
     // Garbage is collected before the sublevel is added.
-    GEditor->ForceGarbageCollection(true);
+    if (GEditor) {
+      GEditor->ForceGarbageCollection(true);
+    }
 
     // Verify file existence (more robust than DoesPackageExist for new files)
     FString Filename;

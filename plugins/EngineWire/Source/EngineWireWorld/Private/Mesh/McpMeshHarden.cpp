@@ -40,6 +40,55 @@ void RemoveDegenerates(UE::Geometry::FDynamicMesh3& Mesh, FStats& Stats)
 	}
 }
 
+// The place each corner of an open edge is at: corners closer than WeldCm are one place, found through a grid of
+// WeldCm cells and each cell's neighbours (rounding to the grid alone split two near corners either side of a cell
+// line), joined as welding joins them.
+TMap<int32, int32> Places(const UE::Geometry::FDynamicMesh3& Mesh, double WeldCm)
+{
+	TMap<int32, int32> Parent;
+	const auto Find = [&Parent](int32 Vertex)
+	{
+		while (Parent[Vertex] != Vertex)
+		{
+			Parent[Vertex] = Parent[Parent[Vertex]];
+			Vertex = Parent[Vertex];
+		}
+		return Vertex;
+	};
+	TMap<FIntVector, TArray<int32>> Grid;
+	for (const int32 Edge : Mesh.BoundaryEdgeIndicesItr())
+	{
+		const UE::Geometry::FIndex2i Ends = Mesh.GetEdgeV(Edge);
+		for (const int32 Vertex : {Ends.A, Ends.B})
+		{
+			if (Parent.Contains(Vertex))
+			{
+				continue;
+			}
+			Parent.Add(Vertex, Vertex);
+			const FVector3d At = Mesh.GetVertex(Vertex);
+			const FIntVector Cell(FMath::FloorToInt32(At.X / WeldCm), FMath::FloorToInt32(At.Y / WeldCm), FMath::FloorToInt32(At.Z / WeldCm));
+			for (int32 Step = 0; Step < 27; ++Step)
+			{
+				for (const int32 Near : Grid.FindRef(Cell + FIntVector(Step % 3 - 1, (Step / 3) % 3 - 1, Step / 9 - 1)))
+				{
+					if (FVector3d::DistSquared(At, Mesh.GetVertex(Near)) < WeldCm * WeldCm)
+					{
+						Parent[Find(Near)] = Find(Vertex);
+					}
+				}
+			}
+			Grid.FindOrAdd(Cell).Add(Vertex);
+		}
+	}
+	TMap<int32, int32> Out;
+	for (const TPair<int32, int32>& Each : Parent)
+	{
+		Out.Add(Each.Key, Find(Each.Key));
+	}
+	return Out;
+}
+
 // Faces joined by an edge both use, and faces whose open edges lie at the same places (an unwelded seam: welding would
 // join them were they wound alike).
 TMap<int32, TArray<FLink>> Links(const UE::Geometry::FDynamicMesh3& Mesh, double WeldCm)
@@ -51,8 +100,8 @@ TMap<int32, TArray<FLink>> Links(const UE::Geometry::FDynamicMesh3& Mesh, double
 		Out.FindOrAdd(A).Add({B, Flip});
 		Out.FindOrAdd(B).Add({A, Flip});
 	};
-	const auto Cell = [WeldCm](const FVector3d& At) { return FIntVector(FMath::RoundToInt32(At.X / WeldCm), FMath::RoundToInt32(At.Y / WeldCm), FMath::RoundToInt32(At.Z / WeldCm)); };
-	TMap<TPair<FIntVector, FIntVector>, TArray<TPair<int32, bool>>> Open;  // the edge's places, low first: its face and whether it runs low to high
+	const TMap<int32, int32> Place = Places(Mesh, WeldCm);
+	TMap<TPair<int32, int32>, TArray<TPair<int32, bool>>> Open;  // the edge's places, low first: its face and whether it runs low to high
 	for (const int32 Edge : Mesh.EdgeIndicesItr())
 	{
 		const FIndex2i Faces = Mesh.GetEdgeT(Edge);
@@ -65,15 +114,15 @@ TMap<int32, TArray<FLink>> Links(const UE::Geometry::FDynamicMesh3& Mesh, double
 			continue;
 		}
 		const FIndex2i Ends = Mesh.GetOrientedBoundaryEdgeV(Edge);
-		const FIntVector From = Cell(Mesh.GetVertex(Ends.A)), To = Cell(Mesh.GetVertex(Ends.B));
+		const int32 From = Place.FindRef(Ends.A), To = Place.FindRef(Ends.B);
 		if (From == To)
 		{
 			continue;
 		}
-		const bool bLowFirst = From.X != To.X ? From.X < To.X : From.Y != To.Y ? From.Y < To.Y : From.Z < To.Z;
+		const bool bLowFirst = From < To;
 		Open.FindOrAdd(bLowFirst ? MakeTuple(From, To) : MakeTuple(To, From)).Add({Faces.A, bLowFirst});
 	}
-	for (const TPair<TPair<FIntVector, FIntVector>, TArray<TPair<int32, bool>>>& Each : Open)
+	for (const TPair<TPair<int32, int32>, TArray<TPair<int32, bool>>>& Each : Open)
 	{
 		// Only a pair is a seam; three or more open edges at one place are a fan the faces cannot all agree round.
 		if (Each.Value.Num() == 2 && Each.Value[0].Key != Each.Value[1].Key)

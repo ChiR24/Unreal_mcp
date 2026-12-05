@@ -14,10 +14,14 @@
 #include "EngineUtils.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 #include "GameFramework/MovementComponent.h"
 #include "GameFramework/Pawn.h"
 #include "McpCinematicsFindings.h"
+#include "ScopedTransaction.h"
+
+#define LOCTEXT_NAMESPACE "McpReplay"
 
 namespace McpReplay
 {
@@ -82,16 +86,27 @@ bool HandleFixReplayCoverage(UEngineWireSubsystem& Bridge, const FString& Reques
 			Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("No actor '%s' in the level."), *Name), TEXT("NOT_FOUND"));
 			return true;
 		}
+		if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Actor))
+		{
+			Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("'%s' is outside this caller's paths. Nothing was changed."), *Name), TEXT("PATH_NOT_PERMITTED"));
+			return true;
+		}
 		Actors.Add(Actor);
 	}
 	if (Names.IsEmpty())
 	{
+		// The whole level, as far as this caller may see and change it.
 		for (TActorIterator<AActor> It(World); It; ++It)
 		{
-			Actors.Add(*It);
+			if (McpCapabilityPrincipal::ActiveRequestPermitsObject(*It))
+			{
+				Actors.Add(*It);
+			}
 		}
 	}
 	const bool bApply = GetJsonBoolField(Payload, TEXT("apply"), true);
+	// Every switch set is one undo step; with nothing to change no step is left in the history.
+	TUniquePtr<FScopedTransaction> Transaction;
 	TArray<TSharedPtr<FJsonValue>> Rows, Problems;
 	TArray<FString> Left;
 	int32 Changed = 0;
@@ -105,6 +120,10 @@ bool HandleFixReplayCoverage(UEngineWireSubsystem& Bridge, const FString& Reques
 		const bool bWas = Actor->GetIsReplicated(), bWasMovement = Actor->IsReplicatingMovement();
 		if (bApply)
 		{
+			if (!Transaction)
+			{
+				Transaction = MakeUnique<FScopedTransaction>(LOCTEXT("FixReplayCoverage", "Fix Replay Coverage"));
+			}
 			Replicate(*Actor);
 			++Changed;
 		}
@@ -122,6 +141,7 @@ bool HandleFixReplayCoverage(UEngineWireSubsystem& Bridge, const FString& Reques
 		Row->SetBoolField(TEXT("replicatesMovement"), Actor->IsReplicatingMovement());
 		Rows.Add(MakeShared<FJsonValueObject>(Row));
 	}
+	Transaction.Reset();
 	McpCinematicsFindings::Finding(Problems, TEXT("not_in_replays"), Left.Num(),
 		TEXT("Actors that move in Play without replicating with their movement: a replay misses them or shows them standing still."), Left);
 	const TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
@@ -135,3 +155,5 @@ bool HandleFixReplayCoverage(UEngineWireSubsystem& Bridge, const FString& Reques
 	return true;
 }
 } // namespace McpReplay
+
+#undef LOCTEXT_NAMESPACE

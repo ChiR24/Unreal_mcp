@@ -31,6 +31,15 @@ static bool IsEngineTestListNoise(const FString& Message)
     return Message.StartsWith(TEXT("[LogMetaSound] Failed to register automation test tags"));
 }
 
+// Linux's platform layer, in an editor with no display (-nullrhi, where SDL never starts), logs this for every query
+// of the windowing system, and Slate's notification list asks on each frame a toast is up: it says nothing about the
+// request it lands in, and counted as one of its engine warnings it failed checks that nothing was logged.
+static bool IsHeadlessPlatformNoise(const FString& Message)
+{
+    return Message.StartsWith(TEXT("[LogInit] Querying IsUsingWayland before SDL is initialized"))
+        || Message.StartsWith(TEXT("[LogInit] Querying IsUsingX11 before SDL is initialized"));
+}
+
 FMcpRequestErrorDevice::FMcpRequestErrorDevice(
     UEngineWireSubsystem* InSubsystem)
     : Subsystem(InSubsystem)
@@ -60,7 +69,7 @@ void FMcpRequestErrorDevice::Serialize(
     }
 
     FString Message = FString::Printf(TEXT("[%s] %s"), *Category.ToString(), V);
-    if (IsEngineTestListNoise(Message))
+    if (IsEngineTestListNoise(Message) || IsHeadlessPlatformNoise(Message))
     {
         return;
     }

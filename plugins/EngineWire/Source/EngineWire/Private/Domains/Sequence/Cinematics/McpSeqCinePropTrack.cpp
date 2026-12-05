@@ -205,11 +205,19 @@ bool HandleAddPropertyTrack(const TSharedPtr<FJsonObject> &Params,
         TEXT("PROPERTY_TYPE_MISMATCH"));
     return true;
   }
-  // The binding's track of this property path gains a section; another path of the same name gets its own track.
+  // The binding's track of this property path gains a section; another path of the same name gets its own track. Every
+  // track of the binding is looked at: the first of that name may be another path's, with this path's after it.
+  UMovieScenePropertyTrack *Track = nullptr;
+  if (const FMovieSceneBinding *Binding = Sequence->GetMovieScene()->FindBinding(Guid)) {
+    for (UMovieSceneTrack *Each : Binding->GetTracks()) {
+      UMovieScenePropertyTrack *Candidate = Cast<UMovieScenePropertyTrack>(Each);
+      if (!Track && Candidate && Candidate->GetClass() == TrackClass && Candidate->GetPropertyPath().ToString() == PropertyPath) {
+        Track = Candidate;
+      }
+    }
+  }
   bool bCreatedTrack = false;
-  UMovieScenePropertyTrack *Track = Cast<UMovieScenePropertyTrack>(
-      FindOrAddBindingTrack(Sequence->GetMovieScene(), TrackClass, Guid, bCreatedTrack, Property->GetFName()));
-  if (Track && !bCreatedTrack && Track->GetPropertyPath().ToString() != PropertyPath) {
+  if (!Track) {
     Track = Cast<UMovieScenePropertyTrack>(AddTrackForBinding(Sequence->GetMovieScene(), TrackClass, Guid));
     bCreatedTrack = true;
   }

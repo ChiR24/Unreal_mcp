@@ -8,20 +8,51 @@
 #if MCP_HAS_FULL_GEOMETRY_SCRIPT
 
 #include "Domains/Geometry/Spatial/McpSpatialMeshes.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMeshActor.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
+#include "ScopedTransaction.h"
 #include "Materials/MaterialInterface.h"
 #include "Safety/McpSafeOperationsAssetClassification.h"
 #include "StaticMeshResources.h"
 
 namespace McpGeometryHandlers
 {
+namespace
+{
+int64 StaticMeshTriangles(const UStaticMesh* Mesh)
+{
+    const FStaticMeshRenderData* Render = Mesh ? Mesh->GetRenderData() : nullptr;
+    return Render && Render->LODResources.Num() > 0 ? Render->LODResources[0].GetNumTriangles() : 0;
+}
+
+// The triangles an actor operand brings: its static and dynamic mesh components (only meshPath operands were counted).
+int64 ActorTriangles(const AActor* Actor)
+{
+    int64 Count = 0;
+    TInlineComponentArray<UPrimitiveComponent*> Components(Actor);
+    for (UPrimitiveComponent* Component : Components)
+    {
+        if (const UStaticMeshComponent* Static = Cast<UStaticMeshComponent>(Component))
+        {
+            Count += StaticMeshTriangles(Static->GetStaticMesh());
+        }
+        else if (UDynamicMeshComponent* Dynamic = Cast<UDynamicMeshComponent>(Component))
+        {
+            Count += Dynamic->GetDynamicMesh() ? Dynamic->GetDynamicMesh()->GetMeshRef().TriangleCount() : 0;
+        }
+    }
+    return Count;
+}
+} // namespace
+
 bool HandleMeshBoolean(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
                        TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
     const TArray<TSharedPtr<FJsonValue>>* OperandValues = nullptr;
-    if (!Payload->TryGetArrayField(TEXT("operands"), OperandValues) || !OperandValues || OperandValues->Num() < 2)
+    if (!Payload->TryGetArrayField(TEXT("operands"), OperandValues) || !OperandValues || OperandValues->Num() < 2 || OperandValues->Num() > 64)
     {
-        Self->SendAutomationError(Socket, RequestId, TEXT("operands needs at least two entries, each {actorName} or {meshPath, location, rotation, scale} "
+        Self->SendAutomationError(Socket, RequestId, TEXT("operands needs 2 to 64 entries, each {actorName} or {meshPath, location, rotation, scale} "
             "with op union, subtract or intersect (the first is the base)."), TEXT("INVALID_ARGUMENT"));
         return true;
     }
@@ -61,6 +92,7 @@ bool HandleMeshBoolean(UEngineWireSubsystem* Self, const FString& RequestId, con
                 Self->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("operands[%d]: actor not found: %s"), I, *ActorName), TEXT("ACTOR_NOT_FOUND"));
                 return true;
             }
+            Budget += ActorTriangles(Operand.Actor);
         }
         else if (!MeshPath.IsEmpty())
         {
@@ -71,10 +103,7 @@ bool HandleMeshBoolean(UEngineWireSubsystem* Self, const FString& RequestId, con
                 return true;
             }
             Operand.Transform = ReadTransformFromPayload(Entry);
-            if (const FStaticMeshRenderData* Render = Operand.StaticMesh->GetRenderData())
-            {
-                if (Render->LODResources.Num() > 0) Budget += Render->LODResources[0].GetNumTriangles();
-            }
+            Budget += StaticMeshTriangles(Operand.StaticMesh);
         }
         else
         {
@@ -119,6 +148,14 @@ bool HandleMeshBoolean(UEngineWireSubsystem* Self, const FString& RequestId, con
     }
     // Pivot: the first operand's placement, so the asset placed there stands where the operands stood.
     const FVector Pivot = Operands[0].Actor ? Operands[0].Actor->GetActorLocation() : Operands[0].Transform.GetLocation();
+    // The placed actor's label is checked before anything is written: a taken one is refused, not renamed.
+    const bool bPlace = GetJsonBoolField(Payload, TEXT("placeActor"), false);
+    const FString Label = GetJsonStringField(Payload, TEXT("actorLabel"), FPackageName::GetShortName(AssetPath));
+    if (const AActor* Taken = bPlace ? McpActorAnsweringTo(World, Label) : nullptr)
+    {
+        Self->SendAutomationError(Socket, RequestId, McpActorNameTakenMessage(Label, *Taken), TEXT("ACTOR_NAME_TAKEN"));
+        return true;
+    }
     FString Code, Error;
     const bool bReplacing = McpAssetExists(AssetPath);
     UStaticMesh* Created = McpWriteStaticMesh(Csg.Boolean.Mesh, Csg.Materials, AssetPath, Pivot, Collision, Code, Error);
@@ -131,16 +168,20 @@ bool HandleMeshBoolean(UEngineWireSubsystem* Self, const FString& RequestId, con
     Result->SetBoolField(TEXT("replaced"), bReplacing);
     Result->SetArrayField(TEXT("pivot"), McpHandlerUtils::RoundedVectorToJsonArray(Pivot));
     Result->SetArrayField(TEXT("changedAssets"), McpHandlerUtils::ToJsonStringArray({Created->GetPathName()}));
-    if (GetJsonBoolField(Payload, TEXT("placeActor"), false))
+    if (bPlace)
     {
+        const FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "PlaceMeshBoolean", "Place Mesh Boolean"));
         FActorSpawnParameters Params;
         AStaticMeshActor* Placed = World->SpawnActor<AStaticMeshActor>(Pivot, FRotator::ZeroRotator, Params);
         if (Placed)
         {
             Placed->GetStaticMeshComponent()->SetStaticMesh(Created);
-            const FString Label = GetJsonStringField(Payload, TEXT("actorLabel"), Created->GetName());
             Placed->SetActorLabel(Label);
             Result->SetStringField(TEXT("actorName"), Placed->GetActorLabel());
+        }
+        else
+        {
+            Result->SetStringField(TEXT("placeError"), TEXT("the asset was written, but its actor could not be spawned"));
         }
     }
     Self->SendAutomationResponse(Socket, RequestId, true,

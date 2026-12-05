@@ -11,12 +11,14 @@
 #include "Domains/Animation/Assets/McpAnimProceduralTracks.h"
 #include "Editor.h"
 #include "EditorAssetLibrary.h"
+#include "Safety/McpSafeOperations.h"
 #include "EngineWireSubsystem.h"
 #include "Engine/SkeletalMesh.h"
 #include "Factories/AnimSequenceFactory.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Misc/PackageName.h"
 #include "Sound/SoundWave.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetToolsCreate.h"
 
 namespace McpFacial
 {
@@ -47,8 +49,8 @@ struct FRequest
 		FLimits Out;
 		Out.Min = static_cast<float>(GetJsonNumberField(Payload, TEXT("minWeight"), Out.Min));
 		Out.Max = static_cast<float>(GetJsonNumberField(Payload, TEXT("maxWeight"), Out.Max));
-		Out.SpikeJump = static_cast<float>(GetJsonNumberField(Payload, TEXT("spikeJump"), Out.SpikeJump));
-		Out.DropoutFrames = static_cast<int32>(GetJsonNumberField(Payload, TEXT("dropoutFrames"), Out.DropoutFrames));
+		Out.SpikeJump = FMath::Max(1e-3f, static_cast<float>(GetJsonNumberField(Payload, TEXT("spikeJump"), Out.SpikeJump))); // 0 or less made every extremum a spike
+		Out.DropoutFrames = FMath::Max(1, static_cast<int32>(GetJsonNumberField(Payload, TEXT("dropoutFrames"), Out.DropoutFrames)));
 		Out.MaxLagMs = GetJsonNumberField(Payload, TEXT("maxLagMs"), Out.MaxLagMs);
 		Out.MouthCurves = Strings(TEXT("mouthCurves"));
 		return Out;
@@ -87,12 +89,13 @@ struct FRequest
 		Tools.CreateUniqueAssetName(Package, TEXT(""), Package, Name);
 		UAnimSequenceFactory* Factory = NewObject<UAnimSequenceFactory>();
 		Factory->TargetSkeleton = Skeleton;
-		UObject* Made = From ? Tools.DuplicateAsset(Name, FPackageName::GetLongPackagePath(Package), From)
-			: Tools.CreateAsset(Name, FPackageName::GetLongPackagePath(Package), UAnimSequence::StaticClass(), Factory);
+		FString MakeError, MakeCode;
+		UObject* Made = From ? McpDuplicateAssetChecked(Name, FPackageName::GetLongPackagePath(Package), From, MakeError, MakeCode)
+			: McpCreateAssetChecked(Name, FPackageName::GetLongPackagePath(Package), UAnimSequence::StaticClass(), Factory, MakeError, MakeCode);
 		UAnimSequence* Sequence = Cast<UAnimSequence>(Made);
 		if (!Sequence)
 		{
-			Fail(FString::Printf(TEXT("The sequence %s could not be made."), *Package), TEXT("BUILD_FAILED"));
+			Fail(Made ? FString::Printf(TEXT("The sequence %s could not be made."), *Package) : MakeError, Made ? TEXT("BUILD_FAILED") : *MakeCode);
 		}
 		return Sequence;
 	}
@@ -101,7 +104,7 @@ struct FRequest
 		Result->SetStringField(TEXT("animationPath"), Sequence.GetPathName());
 		if (bSave)
 		{
-			Result->SetBoolField(TEXT("saved"), UEditorAssetLibrary::SaveLoadedAsset(&Sequence, false));
+			Result->SetBoolField(TEXT("saved"), McpSafeAssetSave(&Sequence));
 		}
 		Bridge.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("%s%s: %d curves over %d frames; %s."), *Did, *Sequence.GetName(), Take.Tracks.Num(), Take.Frames,
 			*Result->GetStringField(TEXT("verdict"))), Result);
@@ -135,6 +138,6 @@ inline UAnimSequence* Source(const FRequest& Request, FTake& Take)
 
 inline bool InPlay(const FRequest& Request)
 {
-	return (!GEditor || GEditor->PlayWorld) && Request.Fail(TEXT("Facial animation is written in the editor, not during Play: stop Play first."), TEXT("PIE_ACTIVE"));
+	return (!GEditor || GEditor->PlayWorld) && Request.Fail(GEditor ? TEXT("Facial animation is written in the editor, not during Play: stop Play first.") : TEXT("Facial animation is written in the editor, and no editor is running."), GEditor ? TEXT("PIE_ACTIVE") : TEXT("EDITOR_UNAVAILABLE"));
 }
 } // namespace McpFacial

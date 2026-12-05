@@ -174,6 +174,8 @@ bool HandleSelfUnion(UEngineWireSubsystem* Self, const FString& RequestId, const
     // Named, not a structured binding: a lambda cannot capture one before C++20 (UE 5.0-5.2 build as C++17).
     UDynamicMeshComponent* DMC = Target->Component;
     UDynamicMesh* Mesh = Target->Mesh;
+    // The repair and the shell union copy the mesh several times over, as a boolean does.
+    if (!GuardMeshBudget(Self, RequestId, Socket, static_cast<int64>(Mesh->GetMeshRef().TriangleCount()) * 3, TEXT("self_union"))) return true;
     McpSpatial::FMesh Whole;
     Mesh->ProcessMesh([&](const UE::Geometry::FDynamicMesh3& M) { Whole = McpSpatialMeshes::FromDynamicMesh(M, DMC->GetComponentTransform()); });
     const int32 TrisBefore = Whole.NumTriangles();

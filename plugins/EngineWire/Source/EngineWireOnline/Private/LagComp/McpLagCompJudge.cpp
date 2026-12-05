@@ -120,9 +120,14 @@ TSharedPtr<FJsonObject> VerifyRollback(const FRollback& Run)
 	McpFindings::Finding(Problems, TEXT("history_mismatch"), Run.HistoryErrorCm > Run.ToleranceCm ? 1 : 0,
 		FString::Printf(TEXT("The rewind history holds states up to %.3f cm from what the bodies were at those steps (%d body-steps over the tolerance): a rollback starts from the wrong past."), Run.HistoryErrorCm, Run.HistoryMismatched),
 		{FString::Printf(TEXT("%s at step %d"), *Run.HistoryWorstActor, Run.HistoryWorstFrame)});
-	McpFindings::Finding(Problems, TEXT("resim_diverges"), bResimmed && Run.ResimErrorCm > Run.ToleranceCm ? 1 : 0,
-		FString::Printf(TEXT("Resimulating from the rewound step ends up to %.3f cm from the original steps: the simulation is not deterministic under rollback, so corrections pop."), Run.ResimErrorCm),
-		{FString::Printf(TEXT("%s at step %d"), *Run.WorstActor, Run.WorstFrame)});
+	const bool bSyncWorse = Run.SyncErrorCm > Run.ResimErrorCm;
+	McpFindings::Finding(Problems, TEXT("resim_diverges"), bResimmed && FMath::Max(Run.ResimErrorCm, Run.SyncErrorCm) > Run.ToleranceCm ? 1 : 0,
+		FString::Printf(TEXT("Resimulating from a rewound step ends up to %.3f cm from the steps it replays: the simulation is not deterministic under rollback, so corrections pop."), FMath::Max(Run.ResimErrorCm, Run.SyncErrorCm)),
+		{bSyncWorse ? FString::Printf(TEXT("%s at step %d (SyncTest round %d: rolled back to step %d, resimulated steps %d to %d; the step before ran %.2f ms forward, %.2f ms resimulated; %d resimulated steps of another length)"), *Run.SyncWorstActor,
+			Run.SyncWorstFrame, Run.SyncWorstRound, Run.SyncWorstFrom, Run.SyncWorstFirst, Run.SyncWorstLast, Run.SyncWorstForwardDtMs, Run.SyncWorstResimDtMs, Run.SyncDtDiffer)
+			: FString::Printf(TEXT("%s at step %d"), *Run.WorstActor, Run.WorstFrame)});
+	McpFindings::Finding(Problems, TEXT("history_unchecked"), Run.Recorded > 0 && Run.HistoryChecked == 0 ? 1 : 0,
+		TEXT("No recorded step lay inside the rewind history when it was read, so the history was never compared with what the bodies were: raise MaxSupportedLatencyPrediction (configure_lag_compensation maxLatencyMs) or record fewer frames."));
 	McpFindings::Finding(Problems, TEXT("history_short"), Run.RewoundTo > Run.AskedFrom && Run.AskedFrom >= 0 ? 1 : 0,
 		FString::Printf(TEXT("Asked to rewind to step %d, the history only reached step %d."), Run.AskedFrom, Run.RewoundTo));
 	// A late input is lost when it was never applied, or when the shift it should make (beyond the tolerance) does not show
@@ -148,6 +153,9 @@ TSharedPtr<FJsonObject> VerifyRollback(const FRollback& Run)
 	Out->SetNumberField(TEXT("historyErrorCm"), McpFindings::Round(Run.HistoryErrorCm, 0.001));
 	Out->SetNumberField(TEXT("resimFramesCompared"), Run.ResimCompared);
 	Out->SetNumberField(TEXT("resimErrorCm"), McpFindings::Round(Run.ResimErrorCm, 0.001));
+	Out->SetNumberField(TEXT("syncRounds"), Run.SyncRounds);
+	Out->SetNumberField(TEXT("syncStepsCompared"), Run.SyncCompared);
+	Out->SetNumberField(TEXT("syncErrorCm"), McpFindings::Round(Run.SyncErrorCm, 0.001));
 	Out->SetNumberField(TEXT("toleranceCm"), Run.ToleranceCm);
 	Out->SetNumberField(TEXT("travelCm"), McpFindings::Round(Run.TravelCm, 0.01));
 	if (Run.bLate)

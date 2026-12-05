@@ -74,14 +74,16 @@ double FWindingNumber::Query(const FVector3d& P) const
 
 void FWindingNumber::QueryMany(TArrayView<const FVector3d> Points, TArrayView<double> Out) const
 {
-    check(Points.Num() == Out.Num());
+    // One value per point, as far as both go: a size mismatch is the caller's bug, never the editor's end.
+    ensure(Points.Num() == Out.Num());
+    const int32 Count = FMath::Min(Points.Num(), Out.Num());
     if (!Impl)
     {
         for (double& V : Out) V = 0.0;
         return;
     }
     // Query only reads the tree (it allocates nothing), so nothing is thrown here.
-    Guard::ParallelFor(static_cast<size_t>(Points.Num()), [&](size_t I) {
+    Guard::ParallelFor(static_cast<size_t>(Count), [&](size_t I) {
         const FVector3d& P = Points[static_cast<int32>(I)];
         Out[static_cast<int32>(I)] = Impl->Query({P.X, P.Y, P.Z});
     });

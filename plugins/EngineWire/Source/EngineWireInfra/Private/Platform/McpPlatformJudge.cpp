@@ -22,6 +22,7 @@ const FPfFinding PfTexts[] = {
 	{TEXT("no_targeted_shader_platform"), true, TEXT("The project builds for none of the platform's shader platforms: the cook has nothing to compile for it.")},
 	{TEXT("sdk_not_installed"), true, TEXT("The platform's SDK is not installed on this machine: it cannot be packaged from here (sdkDocs says how to install it).")},
 	{TEXT("material_compile_error"), true, TEXT("Materials that fail to compile for a targeted shader platform: the cook fails them and the game draws the default material.")},
+	{TEXT("lumen_forward_shading"), true, TEXT("Lumen is set but the platform renders desktop shader platforms with forward shading (r.ForwardShading), which Lumen does not run in: no Lumen lighting or reflections there.")},
 	{TEXT("lumen_unsupported"), true, TEXT("Lumen is the platform's global illumination but a targeted shader platform cannot run it, and the level has no built lighting: the scene renders with no indirect light there.")},
 	{TEXT("no_platform_support"), false, TEXT("This editor has no target platform for it (its platform support is not installed): the shader platforms come from its preview platforms and it cannot be packaged from here.")},
 	{TEXT("shader_format_missing"), false, TEXT("Targeted shader platforms whose shader compiler this editor does not have: their materials were not compiled here.")},
@@ -30,6 +31,7 @@ const FPfFinding PfTexts[] = {
 	{TEXT("lumen_reflections_unsupported"), false, TEXT("Lumen reflections are set but a targeted shader platform cannot run them: reflections fall back to reflection captures there.")},
 	{TEXT("virtual_shadows_unsupported"), false, TEXT("Virtual shadow maps are on but a targeted shader platform has none: shadows fall back to shadow maps there.")},
 	{TEXT("ray_tracing_unsupported"), false, TEXT("Ray tracing is on but a targeted shader platform cannot ray trace: its ray traced effects are off there.")},
+	{TEXT("mobile_deferred"), false, TEXT("Mobile shader platforms render with the mobile deferred path (r.Mobile.ShadingPath 1): more lights for more memory bandwidth, and no MSAA.")},
 	{TEXT("nanite_fallback"), false, TEXT("The level's Nanite meshes draw their fallback meshes where a targeted shader platform has no Nanite (or the platform turns it off): naniteFallbackTriangles is what is drawn instead.")},
 };
 
@@ -56,7 +58,7 @@ TSharedPtr<FJsonObject> Verify(const FFacts& Facts)
 	TMap<FString, TArray<FString>> At;
 	auto Add = [&At](const TCHAR* Check, const FString& Where) { At.FindOrAdd(Check).AddUnique(Where); };
 	TArray<TSharedPtr<FJsonValue>> Targets;
-	bool bAnyTargeted = false;
+	bool bAnyTargeted = false, bAnyCompilable = false;
 	for (const FShaderTarget& Each : Facts.Targets)
 	{
 		const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
@@ -81,6 +83,7 @@ TSharedPtr<FJsonObject> Verify(const FFacts& Facts)
 		{
 			Add(TEXT("shader_format_missing"), Name);
 		}
+		bAnyCompilable |= Each.bCanCompile;
 		if (PfIs(Facts, TEXT("r.DynamicGlobalIlluminationMethod"), 1) && !Each.bLumen)
 		{
 			Add(Facts.bBuiltLighting && PfOn(Facts, TEXT("r.AllowStaticLighting")) ? TEXT("lumen_uses_built_lighting") : TEXT("lumen_unsupported"), Name);
@@ -92,6 +95,16 @@ TSharedPtr<FJsonObject> Verify(const FFacts& Facts)
 		if (PfOn(Facts, TEXT("r.Shadow.Virtual.Enable")) && !Each.bVirtualShadows)
 		{
 			Add(TEXT("virtual_shadows_unsupported"), Name);
+		}
+		// The shading path each target renders with: forward on desktop rules Lumen out; deferred on mobile is noted.
+		const bool bLumenSet = PfIs(Facts, TEXT("r.DynamicGlobalIlluminationMethod"), 1) || PfIs(Facts, TEXT("r.ReflectionMethod"), 1);
+		if (!Each.bMobile && Each.bLumen && bLumenSet && PfOn(Facts, TEXT("r.ForwardShading")))
+		{
+			Add(TEXT("lumen_forward_shading"), Name);
+		}
+		if (Each.bMobile && PfIs(Facts, TEXT("r.Mobile.ShadingPath"), 1))
+		{
+			Add(TEXT("mobile_deferred"), Name);
 		}
 		if (PfOn(Facts, TEXT("r.RayTracing")) && !Each.bRayTracing)
 		{
@@ -162,7 +175,10 @@ TSharedPtr<FJsonObject> Verify(const FFacts& Facts)
 		Settings->SetStringField(Each.Key, Each.Value);
 	}
 	const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
-	Out->SetStringField(TEXT("verdict"), Problems.IsEmpty() ? TEXT("ok") : TEXT("problems"));
+	// Materials were asked for but no targeted shader platform could compile them here: nothing was proven, which is
+	// not ok (it answered ok with nothing compiled).
+	const bool bNothingCompiled = Facts.bMaterialsChecked && bAnyTargeted && !bAnyCompilable;
+	Out->SetStringField(TEXT("verdict"), !Problems.IsEmpty() ? TEXT("problems") : bNothingCompiled ? TEXT("not_compiled") : TEXT("ok"));
 	Out->SetArrayField(TEXT("problems"), Problems);
 	Out->SetArrayField(TEXT("notes"), Notes);
 	Out->SetStringField(TEXT("platform"), Facts.Platform);

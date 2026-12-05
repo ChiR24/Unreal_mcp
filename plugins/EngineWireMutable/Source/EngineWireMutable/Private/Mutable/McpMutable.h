@@ -60,7 +60,7 @@ TSharedPtr<FJsonObject> Judge(const TArray<FChoice>& Choices, const TArray<FOutc
 bool Compile(UCustomizableObject& Object, TArray<FString>& OutErrors, TArray<FString>& OutWarnings);
 
 // The object's graph authored from Mesh: a skeletal mesh component (ComponentName) whose mesh is the parameter
-// MeshParameter (default Mesh), and, with Looks, an enum parameter LookParameter whose options draw each look's
+// MeshParameter (make_mutable_object's default BodyMesh), and, with Looks, an enum parameter LookParameter whose options draw each look's
 // material over the whole component. Empty on success, else the reason.
 FString Author(UCustomizableObject& Object, USkeletalMesh& Mesh, const FString& ComponentName, const FString& MeshParameter, const FString& LookParameter,
 	const TArray<TPair<FString, UMaterialInterface*>>& Looks);

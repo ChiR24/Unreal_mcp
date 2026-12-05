@@ -4,6 +4,7 @@
 // only the object layer; room, route, rooms and areas build the nav layers first.
 
 #include "Domains/Inspect/World/McpWorldGraphRows.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
@@ -114,15 +115,20 @@ bool Handle(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TSh
         TArray<int32> OnTop, Inside;
         int32 Support = INDEX_NONE;
         Graph.Contacts(Self, OnTop, Support, Inside);
+        if (Support != INDEX_NONE && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Graph.Objects[Support].Actor.Get()))
+        {
+            Support = INDEX_NONE;
+        }
         Out->SetObjectField(TEXT("object"), Q.Row(Self));
         if (Support != INDEX_NONE)
         {
             Out->SetObjectField(TEXT("restsOn"), Q.Row(Support));
         }
-        Out->SetArrayField(TEXT("onTop"), Q.Rows(OnTop));
-        Out->SetArrayField(TEXT("holds"), Q.Rows(Inside));
+        const TArray<TSharedPtr<FJsonValue>> OnTopRows = Q.Rows(OnTop), HoldsRows = Q.Rows(Inside);
+        Out->SetArrayField(TEXT("onTop"), OnTopRows);
+        Out->SetArrayField(TEXT("holds"), HoldsRows);
         Message = FString::Printf(TEXT("%s: rests on %s, %d on top, holds %d."), *Graph.Objects[Self].Actor->GetActorLabel(),
-                                  Support != INDEX_NONE ? *Graph.Objects[Support].Actor->GetActorLabel() : TEXT("nothing"), OnTop.Num(), Inside.Num());
+                                  Support != INDEX_NONE ? *Graph.Objects[Support].Actor->GetActorLabel() : TEXT("nothing"), OnTopRows.Num(), HoldsRows.Num());
     }
     else if (Kind == TEXT("room"))
     {

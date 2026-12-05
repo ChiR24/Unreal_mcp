@@ -25,6 +25,7 @@ struct FFacts
 	TArray<FString> UnlockedCameras;
 	// UI a headset does not show: Blueprint calls putting widgets on the screen, a canvas HUD, screen-space widget components.
 	TArray<FString> ScreenSpaceUi;
+	FString NativeHud; // a C++ HUD class the game mode's HUD is (or is built on): it may draw on the canvas
 	int32 BlueprintsScanned = 0;
 	FString DeviceProfile;
 	bool bDeviceProfileFound = false;
@@ -38,8 +39,9 @@ struct FFacts
 /** The project's Blueprints (under /Game, those using UMG, at most Max) calling AddToViewport or AddToPlayerScreen, as "<package>: <graph> calls <function>". */
 TArray<FString> ScreenSpaceCalls(int32 Max, int32& OutScanned);
 
-/** Empty, or what a HUD class draws on its canvas (a Blueprint implementing Receive Draw HUD, a C++ HUD). */
-FString CanvasHud(UClass* Hud);
+/** Empty, or what a HUD class draws on its canvas (a Blueprint implementing Receive Draw HUD). OutNativeHud gets the
+ *  C++ HUD class below AHUD it is built on, if any: whether that one draws (overrides DrawHUD) cannot be read. */
+FString CanvasHud(UClass* Hud, FString* OutNativeHud = nullptr);
 
 FFacts ReadFacts(const FString& Platform, const FString& DeviceProfile, int32 MaxBlueprints);
 

@@ -7,6 +7,7 @@
 // between BeginInitialize and EndInitialize.
 
 #include "Volume/McpVolume.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetToolsCreate.h"
 
 #if MCP_HAS_SPARSE_VOLUME
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -14,6 +15,8 @@
 #include "Components/HeterogeneousVolumeComponent.h"
 #include "Editor.h"
 #include "EditorAssetLibrary.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
+#include "Safety/McpSafeOperations.h"
 #include "Engine/World.h"
 #include "Factories/MaterialInstanceConstantFactoryNew.h"
 #include "HAL/IConsoleManager.h"
@@ -30,22 +33,6 @@ namespace
 {
 constexpr double VoxelsPerPaddedTile = 18.0 * 18.0 * 18.0;
 
-// The bounds [Min, Max) of the voxels a frame holds; Max is Min when it holds none.
-void Bounds(const TArray<float>& Voxels, int32 Resolution, FIntVector& Min, FIntVector& Max)
-{
-	Min = FIntVector(Resolution);
-	Max = FIntVector::ZeroValue;
-	for (int32 Index = 0; Index < Voxels.Num(); ++Index)
-	{
-		if (Voxels[Index] > 0.f)
-		{
-			const FIntVector At(Index % Resolution, (Index / Resolution) % Resolution, Index / (Resolution * Resolution));
-			Min = Lower(Min, At);
-			Max = Upper(Max, At + FIntVector(1));
-		}
-	}
-	Max = Upper(Max, Min);
-}
 } // namespace
 
 bool ReadSequence(UStreamableSparseVolumeTexture& Texture, FSequence& Out)
@@ -118,34 +105,57 @@ FPlayer ReadPlayer(AActor& Actor)
 
 UStreamableSparseVolumeTexture* WriteVolume(const FString& Package, EShape Shape, int32 Resolution, int32 Frames, int32 Seed, double Strength, FString& Error)
 {
-	TArray<FIntVector> Mins, Maxes;
+	// Each frame's density is computed once (it was computed twice, once for the bounds and once for the voxels) and
+	// kept cropped to its bounds at half precision; a cloud does not change with time, so it is computed once in all.
+	TArray<FCrop> Crops;
+	TArray<float> Voxels;
 	FIntVector Origin(Resolution);
 	for (int32 Frame = 0; Frame < Frames; ++Frame)
 	{
-		Bounds(Density(Shape, Resolution, Frame, Frames, Seed, Strength), Resolution, Mins.AddDefaulted_GetRef(), Maxes.AddDefaulted_GetRef());
-		Origin = Maxes.Last() == Mins.Last() ? Origin : Lower(Origin, Mins.Last());
+		if (Frame == 0 || Shape == EShape::Plume)
+		{
+			Voxels = Density(Shape, Resolution, Frame, Frames, Seed, Strength);
+		}
+		Crops.Add(Crop(Voxels, Resolution));
+		Origin = Crops.Last().Max == Crops.Last().Min ? Origin : Lower(Origin, Crops.Last().Min);
 	}
+	Voxels.Empty();
 	Origin = Lower(Origin, FIntVector(Resolution - 1));
 	IAssetTools& Tools = FModuleManager::LoadModuleChecked<FAssetToolsModule>(TEXT("AssetTools")).Get();
 	FString Unique, Name;
 	Tools.CreateUniqueAssetName(Package, TEXT(""), Unique, Name);
-	UPackage* Outer = CreatePackage(*Unique);
+	FString Code;
+	UPackage* Outer = McpCreatePackageForNewAsset(Unique, Error, Code); // checked: the caller's paths, a name the engine takes
+	if (!Outer)
+	{
+		return nullptr;
+	}
 	UStreamableSparseVolumeTexture* Texture = Frames > 1
 		? static_cast<UStreamableSparseVolumeTexture*>(NewObject<UAnimatedSparseVolumeTexture>(Outer, *Name, RF_Public | RF_Standalone | RF_Transactional))
 		: NewObject<UStaticSparseVolumeTexture>(Outer, *Name, RF_Public | RF_Standalone | RF_Transactional);
+	// A build that fails lets the half-made texture and its new package go (a later save-all could write them).
+	const auto Fail = [Texture, Outer, &Error](const FString& Why) -> UStreamableSparseVolumeTexture*
+	{
+		Error = Why;
+		Texture->ClearFlags(RF_Public | RF_Standalone);
+		Texture->MarkAsGarbage();
+		Outer->ClearDirtyFlag();
+		Outer->MarkAsGarbage();
+		return nullptr;
+	};
 	if (!Texture->BeginInitialize(Frames))
 	{
-		Error = TEXT("The sparse volume texture would not begin initializing.");
-		return nullptr;
+		return Fail(TEXT("The sparse volume texture would not begin initializing."));
 	}
 	for (int32 Frame = 0; Frame < Frames; ++Frame)
 	{
-		const TArray<float> Voxels = Density(Shape, Resolution, Frame, Frames, Seed, Strength);
+		const FCrop& Held = Crops[Frame];
 		// A frame's bounds start on a page (16 voxels): CreateFromDense reads its rows from the page start, before the
 		// data when the bounds start inside a page. An empty frame keeps one page of zeros at the origin: a frame needs bounds.
-		const bool bEmpty = Maxes[Frame] == Mins[Frame];
-		const FIntVector Start = bEmpty ? FIntVector::ZeroValue : ((Mins[Frame] - Origin) / 16) * 16;
-		const FIntVector Size = bEmpty ? FIntVector(16) : Maxes[Frame] - Origin - Start;
+		const bool bEmpty = Held.Max == Held.Min;
+		const FIntVector Start = bEmpty ? FIntVector::ZeroValue : ((Held.Min - Origin) / 16) * 16;
+		const FIntVector Size = bEmpty ? FIntVector(16) : Held.Max - Origin - Start;
+		const FIntVector Span = Held.Max - Held.Min;
 		TArray64<uint8> Dense;
 		Dense.SetNumZeroed(static_cast<int64>(Size.X) * Size.Y * Size.Z * sizeof(FFloat16));
 		FFloat16* Out = reinterpret_cast<FFloat16*>(Dense.GetData());
@@ -155,9 +165,9 @@ UStreamableSparseVolumeTexture* WriteVolume(const FString& Package, EShape Shape
 			{
 				for (int32 X = 0; X < Size.X; ++X)
 				{
-					const FIntVector At = Origin + Start + FIntVector(X, Y, Z);
-					const bool bInside = At.X < Resolution && At.Y < Resolution && At.Z < Resolution;
-					Out[(static_cast<int64>(Z) * Size.Y + Y) * Size.X + X] = FFloat16(bInside ? Voxels[(At.Z * Resolution + At.Y) * Resolution + At.X] : 0.f);
+					const FIntVector At = Origin + Start + FIntVector(X, Y, Z) - Held.Min;
+					const bool bHeld = At.X >= 0 && At.Y >= 0 && At.Z >= 0 && At.X < Span.X && At.Y < Span.Y && At.Z < Span.Z;
+					Out[(static_cast<int64>(Z) * Size.Y + Y) * Size.X + X] = bHeld ? Held.Voxels[(static_cast<int64>(At.Z) * Span.Y + At.Y) * Span.X + At.X] : FFloat16(0.f);
 				}
 			}
 		}
@@ -168,14 +178,12 @@ UStreamableSparseVolumeTexture* WriteVolume(const FString& Package, EShape Shape
 		UE::SVT::FTextureData Data;
 		if (!Data.CreateFromDense(Info, TArrayView64<uint8>(Dense.GetData(), Dense.Num()), TArrayView64<uint8>()) || !Texture->AppendFrame(Data, FTransform::Identity))
 		{
-			Error = FString::Printf(TEXT("Frame %d of the volume could not be built."), Frame);
-			return nullptr;
+			return Fail(FString::Printf(TEXT("Frame %d of the volume could not be built."), Frame));
 		}
 	}
 	if (!Texture->EndInitialize())
 	{
-		Error = TEXT("The sparse volume texture would not finish initializing.");
-		return nullptr;
+		return Fail(TEXT("The sparse volume texture would not finish initializing."));
 	}
 	// A change notice recaches every frame: builds its pages (into the DDC) and its render resources.
 	Texture->PostEditChange();
@@ -204,20 +212,28 @@ AActor* PlaceVolume(UStreamableSparseVolumeTexture& Texture, const FVector& Loca
 	Tools.CreateUniqueAssetName(Texture.GetPackage()->GetName() + TEXT("_MI"), TEXT(""), Unique, Name);
 	UMaterialInstanceConstantFactoryNew* Factory = NewObject<UMaterialInstanceConstantFactoryNew>();
 	Factory->InitialParent = Parent;
-	UMaterialInstanceConstant* Instance = Cast<UMaterialInstanceConstant>(Tools.CreateAsset(Name, FPackageName::GetLongPackagePath(Unique), UMaterialInstanceConstant::StaticClass(), Factory));
+	FString MakeCode;
+	UMaterialInstanceConstant* Instance = Cast<UMaterialInstanceConstant>(McpCreateAssetChecked(Name, FPackageName::GetLongPackagePath(Unique), UMaterialInstanceConstant::StaticClass(), Factory, Error, MakeCode));
 	if (!Instance)
 	{
-		Error = TEXT("The volume's material instance could not be made.");
+		Error = TEXT("The volume's material instance could not be made: ") + Error;
 		return nullptr;
 	}
 	Instance->SetSparseVolumeTextureParameterValueEditorOnly(Infos[0], &Texture);
 	Instance->PostEditChange();
-	UEditorAssetLibrary::SaveLoadedAsset(Instance, false);
-	AActor* Actor = World->SpawnActor<AActor>(AHeterogeneousVolume::StaticClass(), FTransform(FRotator::ZeroRotator, Location, FVector(VoxelSize)));
+	McpSafeAssetSave(Instance);
+	FActorSpawnParameters Spawn;
+	Spawn.ObjectFlags = RF_Transactional;  // so the caller's undo step takes it back
+	AActor* Actor = World->SpawnActor<AActor>(AHeterogeneousVolume::StaticClass(), FTransform(FRotator::ZeroRotator, Location, FVector(VoxelSize)), Spawn);
 	UHeterogeneousVolumeComponent* Player = Actor ? Actor->FindComponentByClass<UHeterogeneousVolumeComponent>() : nullptr;
 	if (!Player)
 	{
 		Error = TEXT("The Heterogeneous Volume could not be placed.");
+		if (Actor)
+		{
+			World->EditorDestroyActor(Actor, true);
+		}
+		McpSafeOperations::McpDeleteAssetAndFile(Instance->GetPathName());
 		return nullptr;
 	}
 	Actor->SetActorLabel(Texture.GetName());

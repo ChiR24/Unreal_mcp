@@ -76,7 +76,7 @@ export const DEFORMABLE_RECORDS: readonly CapabilityRecordSource[] = [
       ...FLESH_CHECKS,
       assetPath: STR('The asset made.'), cellSizeCm: NUM('The cell size used.'), pinnedVertices: NUM('Vertices made kinematic.'),
       saved: { type: 'boolean', description: 'The asset was saved.' },
-      actorName: STR('The flesh actor placed.'), solverName: STR('Its deformable solver actor.'),
+      actorName: STR('The flesh actor placed.'), solverName: STR('Its deformable solver actor.'), placeError: STR('Why nothing was placed when only one of the two could be spawned.'),
     },
     outputRequired: ['verdict', 'assetPath'],
     effect: 'write', latency: 'interactive', resources: 'high', editorStates: ['edit'], plugins: ['ChaosFlesh'], behavior: { idempotency: 'non-idempotent' },

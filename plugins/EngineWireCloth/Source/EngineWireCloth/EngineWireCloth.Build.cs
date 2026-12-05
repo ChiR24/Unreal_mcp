@@ -23,7 +23,7 @@ public class EngineWireCloth : ModuleRules
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PrivateIncludePaths.Add(Path.Combine(EngineWireModuleDirectory, "Private"));
         PrivateIncludePaths.Add(Path.Combine(ModuleDirectory, "Private"));
-        PrivateDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "Json", "Projects", "UnrealEd", "AssetRegistry", "EditorScriptingUtilities", "AssetTools", "PhysicsCore", "Chaos", "ChaosCore", "GeometryCore", "GeometryCollectionEngine", "EngineWire" });
+        PrivateDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "Json", "Projects", "UnrealEd", "AssetRegistry", "EditorScriptingUtilities", "AssetTools", "PhysicsCore", "Chaos", "ChaosCore", "GeometryCore", "GeometryCollectionEngine", "EngineWire", "RenderCore" });
 
         string EngineDir = Path.GetFullPath(Target.RelativeEnginePath);
         bool bCloth = Detect(EngineDir, "CHAOS_CLOTH_ASSET_API");

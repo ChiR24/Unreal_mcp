@@ -26,6 +26,7 @@
 #include "Materials/MaterialExpressionTime.h"
 #include "Materials/MaterialExpressionTransform.h"
 #include "Misc/PackageName.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetToolsCreate.h"
 
 namespace McpVat
 {
@@ -83,7 +84,8 @@ UMaterial* WriteMaterial(const FString& Package, UTexture2D& Position, UTexture2
 	IAssetTools& Tools = FModuleManager::LoadModuleChecked<FAssetToolsModule>(TEXT("AssetTools")).Get();
 	FString Unique, Name;
 	Tools.CreateUniqueAssetName(Package, TEXT(""), Unique, Name);
-	UMaterial* Material = Cast<UMaterial>(Tools.CreateAsset(Name, FPackageName::GetLongPackagePath(Unique), UMaterial::StaticClass(), NewObject<UMaterialFactoryNew>()));
+	FString MakeError, MakeCode;
+	UMaterial* Material = Cast<UMaterial>(McpCreateAssetChecked(Name, FPackageName::GetLongPackagePath(Unique), UMaterial::StaticClass(), NewObject<UMaterialFactoryNew>(), MakeError, MakeCode));
 	if (!Material)
 	{
 		return nullptr;

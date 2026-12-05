@@ -36,6 +36,10 @@ bool HandleSimplify(UEngineWireSubsystem* Bridge, const FString& RequestId, cons
 		return true;
 	}
 	const bool bApply = GetJsonBoolField(Payload, TEXT("apply"), false);
+	if (bApply && McpGraphIr::RefuseEngineContent(Bridge, RequestId, Socket, *Asset))
+	{
+		return true;
+	}
 	const bool bMeasure = GetJsonBoolField(Payload, TEXT("measure"), true);
 	UMaterial* Material = Cast<UMaterial>(Asset);
 	// A Material Function compiles only inside the material that calls it, with that call's inputs, so there is no shader
@@ -161,10 +165,12 @@ bool HandleSimplify(UEngineWireSubsystem* Bridge, const FString& RequestId, cons
 	if (bApply && bAccept)
 	{
 		FMcpIrApplyResult Applied;
-		bApplied = Adapter->Apply(*Asset, Result.Ops, Applied);
+		const McpGraphIr::EMcpApplyEnd End = McpGraphIr::ApplyAllOrNone(*Adapter, *Asset, Result.Ops, Applied);
+		bApplied = End == McpGraphIr::EMcpApplyEnd::Applied;
 		if (!bApplied)
 		{
-			Bridge->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("op %d did not apply to %s: %s"), Applied.FailedOp, *Asset->GetName(), *Applied.Error), TEXT("APPLY_FAILED"));
+			Bridge->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("op %d did not apply to %s: %s (%s)"), Applied.FailedOp, *Asset->GetName(), *Applied.Error,
+				End == McpGraphIr::EMcpApplyEnd::RolledBack ? TEXT("nothing was kept") : TEXT("the ops before it were not undone here")), TEXT("APPLY_FAILED"));
 			return true;
 		}
 		bSaved = GetJsonBoolField(Payload, TEXT("save"), false) && McpSafeAssetSave(Asset);

@@ -37,7 +37,7 @@ AInstancedFoliageActor* GetOrCreateFoliageActorForWorldSafe(UWorld* World, bool 
 }
 
 UFoliageType* ResolveFoliageTypeOrMesh(UEngineWireSubsystem& Bridge, const FString& RequestId,
-                                       TSharedPtr<FMcpBridgeWebSocket> Socket, FString& InOutPath)
+                                       TSharedPtr<FMcpBridgeWebSocket> Socket, FString& InOutPath, bool bMayCreate)
 {
   UFoliageType* Type = McpAssetExists(InOutPath)
                            ? LoadObject<UFoliageType>(nullptr, *InOutPath) : nullptr;
@@ -46,6 +46,14 @@ UFoliageType* ResolveFoliageTypeOrMesh(UEngineWireSubsystem& Bridge, const FStri
     // The asset shares its package's name, so the next call finds and reuses it.
     const FString AutoPath = FString::Printf(TEXT("/Game/Foliage/Auto_%s"), *FPaths::GetBaseFilename(InOutPath));
     Type = McpAssetExists(AutoPath) ? LoadObject<UFoliageType>(nullptr, *AutoPath) : nullptr;
+    if (!Type && !bMayCreate) {
+      // Read as the auto type would be, written nowhere: its path is the one a write would give it.
+      UFoliageType_InstancedStaticMesh* Transient = NewObject<UFoliageType_InstancedStaticMesh>(GetTransientPackage(), NAME_None, RF_Transient);
+      Transient->SetStaticMesh(Mesh);
+      Transient->Density = 100.0f;
+      InOutPath = AutoPath + TEXT(".") + FPackageName::GetShortName(AutoPath);
+      return Transient;
+    }
     if (!Type) {
       // Refused when an asset of another kind already holds the auto path: a bare CreatePackage handed back its
       // package, and the type made in it was a fatal error (the asset in memory) or saved over it (on disk only).

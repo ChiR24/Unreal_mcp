@@ -43,6 +43,7 @@ bool HandleCreatePipe(UEngineWireSubsystem* Self, const FString& RequestId,
     McpSpatial::FMesh Inner;
     DynMesh->ProcessMesh([&](const UE::Geometry::FDynamicMesh3& M) { Outer = McpSpatialMeshes::FromDynamicMesh(M, FTransform::Identity); });
     InnerMesh->ProcessMesh([&](const UE::Geometry::FDynamicMesh3& M) { Inner = McpSpatialMeshes::FromDynamicMesh(M, FTransform::Identity); });
+    InnerMesh->MarkAsGarbage(); // read into Inner; the transient mesh is let go now
     FMcpCsgOperand Chain[2];
     Chain[0].Mesh = &Outer;
     Chain[1].Mesh = &Inner;
@@ -50,6 +51,7 @@ bool HandleCreatePipe(UEngineWireSubsystem* Self, const FString& RequestId,
     const FMcpCsgResult Bored = McpRunCsg(Chain);
     if (!Bored.bOk || Bored.Boolean.Mesh.NumTriangles() == 0)
     {
+        DynMesh->MarkAsGarbage();
         Self->SendAutomationError(Socket, RequestId,
             FString::Printf(TEXT("The pipe's bore could not be cut: %s"), *Bored.Error),
             Bored.ErrorCode.IsEmpty() ? TEXT("BOOLEAN_FAILED") : *Bored.ErrorCode);

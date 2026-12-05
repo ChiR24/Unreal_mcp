@@ -53,7 +53,7 @@ bool HandleRetargetFacialAnimation(UEngineWireSubsystem& Bridge, const FString& 
 	{
 		return true;
 	}
-	McpAnimationHandlers::SetAnimSequenceFrames(Sequence, FMath::Max(1, Moved.Frames - 1), FMath::RoundToInt(Moved.FrameRate));
+	McpAnimationHandlers::SetAnimSequenceFrames(Sequence, FMath::Max(1, Moved.Frames - 1), McpAnimationHandlers::McpFrameRateOf(Moved.FrameRate));
 	WriteTake(*Sequence, Moved, Rig);
 	TSet<FString> TargetSet(Targets);
 	const TSharedPtr<FJsonObject> Result = Verify(Moved, nullptr, Targets.IsEmpty() ? nullptr : &TargetSet, Request.Limits());

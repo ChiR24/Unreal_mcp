@@ -6,6 +6,7 @@
 // tables and curves it edits (as UOnlineHotfixManager::HotfixRowUpdate finds rows and columns and takes values).
 
 #include "LiveOps/McpHotfix.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 
 #include "Algo/Find.h"
 #include "Curves/CurveFloat.h"
@@ -80,13 +81,13 @@ void InspectCvar(const FLine& Line, FInspection& Out)
 	{
 		return Add(Out, TEXT("cvar_read_only"), Line);
 	}
-#if MCP_HAS_CVAR_SET_BY_HOTFIX
-	const uint32 Held = static_cast<uint32>(Cvar->GetFlags()) & ECVF_SetByMask;
-	if (Held > static_cast<uint32>(ECVF_SetByHotfix))
+	// Judged at the priority the apply uses (hotfix, or code on engines without one); it was judged only where the
+	// engine has a hotfix priority.
+	if (CvarOutranked(*Cvar))
 	{
-		Add(Out, TEXT("cvar_outranked"), Line, FString::Printf(TEXT("held by %s"), GetConsoleVariableSetByName(static_cast<EConsoleVariableFlags>(Held))));
+		const uint32 Held = static_cast<uint32>(Cvar->GetFlags()) & ECVF_SetByMask;
+		Add(Out, TEXT("cvar_outranked"), Line, FString::Printf(TEXT("held by %s"), McpConsoleVariableSetByName(static_cast<EConsoleVariableFlags>(Held))));
 	}
-#endif
 }
 
 void InspectRowUpdate(const FLine& Line, UObject* Asset, const TArray<FString>& Tokens, FInspection& Out)
@@ -110,8 +111,12 @@ void InspectRowUpdate(const FLine& Line, UObject* Asset, const TArray<FString>& 
 		{
 			return Add(Out, TEXT("row_not_found"), Line, Row);
 		}
-		const FString Error = CastField<FNumericProperty>(Property) ? (Value.IsNumeric() ? FString() : TEXT("not a number"))
-			: ImportError(*Property, Value, Property->ContainerPtrToValuePtr<void>(RowData));
+		// An integer column takes a whole number only: the apply reads it with Atoi64, which cut 1.5 to 1.
+		const FNumericProperty* Number = CastField<FNumericProperty>(Property);
+		const FString Error = !Number ? ImportError(*Property, Value, Property->ContainerPtrToValuePtr<void>(RowData))
+			: !Value.IsNumeric() ? TEXT("not a number")
+			: Number->IsInteger() && Value.Contains(TEXT(".")) ? TEXT("not a whole number (the column is an integer)")
+			: FString();
 		if (!Error.IsEmpty())
 		{
 			Add(Out, TEXT("bad_value"), Line, Error);
@@ -138,7 +143,8 @@ void InspectAsset(const FLine& Line, FInspection& Out)
 	UClass* const Classes[] = {UDataTable::StaticClass(), UCurveTable::StaticClass(), UCurveFloat::StaticClass(), UCurveVector::StaticClass(), UCurveLinearColor::StaticClass()};
 	UClass* const* Class = Algo::FindByPredicate(Classes, [&Line](const UClass* Each) { return Each->GetName() == Line.Key; });
 	TArray<FString> Tokens;
-	Line.Value.ParseIntoArray(Tokens, TEXT(";"));
+	// Empty parts kept, so an empty row, column or value is named as that, not as a wrong part count.
+	Line.Value.ParseIntoArray(Tokens, TEXT(";"), false);
 	const FString Type = Tokens.Num() > 1 ? Tokens[1] : FString();
 	const bool bShape = (Type == TEXT("RowUpdate") && Tokens.Num() == 5) || ((Type == TEXT("AddRow") || Type == TEXT("TableUpdate") || Type == TEXT("CurveUpdate")) && Tokens.Num() == 3);
 	if (!Class || !bShape)

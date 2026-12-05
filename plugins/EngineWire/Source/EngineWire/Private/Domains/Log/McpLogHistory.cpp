@@ -41,6 +41,11 @@ double FMcpLogHistory::Now()
     return FPlatformTime::Seconds() - GStartTime;
 }
 
+int32 FMcpLogHistory::RepeatsSince(const FLine& Line, double SinceSeconds)
+{
+    return Line.Seconds >= SinceSeconds ? Line.Repeats : Line.LastSeconds >= SinceSeconds ? 1 : 0;
+}
+
 int32 FMcpLogHistory::CountSince(double SinceSeconds, const FString& Contains, bool& bOutEvicted) const
 {
     FScopeLock Lock(&Mutex);
@@ -50,7 +55,7 @@ int32 FMcpLogHistory::CountSince(double SinceSeconds, const FString& Contains, b
     bOutEvicted = Count == Capacity && Lines[Head % Count].Seconds > SinceSeconds;
     for (const FLine& Line : Lines)
     {
-        Total += Line.Seconds >= SinceSeconds && Line.Message.Contains(Contains, ESearchCase::CaseSensitive) ? Line.Repeats : 0;
+        Total += Line.Message.Contains(Contains, ESearchCase::CaseSensitive) ? RepeatsSince(Line, SinceSeconds) : 0;
     }
     return Total;
 }
@@ -76,7 +81,7 @@ TArray<FString> FMcpLogHistory::WarningsSince(double SinceSeconds, int32 MaxDist
                 Line.Verbosity <= ELogVerbosity::Warning && Line.Category != OwnCategory &&
                 !ScriptMessages.ContainsByPredicate([&Line](const FString& Text) { return Line.Message.Contains(Text); }))
             {
-                Logged.Emplace(FString::Printf(TEXT("%s: %s"), *Line.Category.ToString(), *Line.Message.TrimStartAndEnd()), Line.Repeats);
+                Logged.Emplace(FString::Printf(TEXT("%s: %s"), *Line.Category.ToString(), *Line.Message.TrimStartAndEnd()), RepeatsSince(Line, SinceSeconds));
             }
         }
     }

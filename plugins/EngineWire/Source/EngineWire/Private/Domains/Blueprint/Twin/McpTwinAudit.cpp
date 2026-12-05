@@ -12,6 +12,7 @@
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "Editor.h"
+#include "Editor/Transactor.h"
 #include "Engine/Blueprint.h"
 #include "Engine/Level.h"
 #include "Engine/World.h"
@@ -20,6 +21,7 @@
 #include "GameFramework/Actor.h"
 #include "K2Node_CallFunction.h"
 #include "K2Node_CreateDelegate.h"
+#include "ScopedTransaction.h"
 #include "UObject/Package.h"
 #include "UObject/Script.h"
 #include "UObject/UnrealType.h"
@@ -178,6 +180,14 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, AActor *Twin
   for (UObject *Object : Touched) {
     Kept.Add(TakeSnapshot(*Object));
   }
+  // The samples run inside an undo step that records every object they could change: dropped when the snapshots put
+  // everything back, undone when they could not, so a sample never leaves the level changed.
+  const bool bOutermost = GEditor && GEditor->Trans && !GEditor->IsTransactionActive();
+  const FText Title = NSLOCTEXT("EngineWire", "AuditDigitalTwin", "Audit digital twin");
+  TUniquePtr<FScopedTransaction> Transaction = bOutermost ? MakeUnique<FScopedTransaction>(Title) : nullptr;
+  for (UObject *Object : Touched) {
+    Object->Modify();
+  }
   int32 Driven = 0, Unreadable = 0;
   for (int32 I = 0; I < Bindings.Num() && Twin; ++I) {
     const FBinding &B = Bindings[I];
@@ -214,12 +224,27 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, AActor *Twin
     Rows.Add(MakeShared<FJsonValueObject>(Row));
   }
   // Each object put back whole: every property it saves read again and compared with what it held before the samples.
-  int32 NotRestored = 0;
-  for (const FSnapshot &Snapshot : Kept) {
-    const TArray<FString> Differ = RestoreSnapshot(Snapshot);
-    NotRestored += Differ.Num() > 0 ? 1 : 0;
-    Judge(TEXT("restored"), Differ.Num() == 0,
-          FString::Printf(TEXT("%s not put back: %s"), *GetNameSafe(Snapshot.Object.Get()), *FString::Join(Differ, TEXT("; "))));
+  const auto PutBack = [&Kept](TArray<TArray<FString>> &Differs) {
+    int32 Count = 0;
+    Differs.Reset();
+    for (const FSnapshot &Snapshot : Kept) {
+      Count += Differs.Add_GetRef(RestoreSnapshot(Snapshot)).Num() > 0 ? 1 : 0;
+    }
+    return Count;
+  };
+  TArray<TArray<FString>> Differs;
+  int32 NotRestored = PutBack(Differs);
+  if (Transaction && NotRestored == 0) {
+    Transaction->Cancel();
+  }
+  Transaction.Reset();
+  const FTransaction *Top = bOutermost && GEditor->Trans->GetQueueLength() > 0 ? GEditor->Trans->GetTransaction(GEditor->Trans->GetQueueLength() - 1) : nullptr;
+  if (NotRestored > 0 && Top && Top->GetTitle().EqualTo(Title) && GEditor->Trans->GetUndoCount() == 0 && GEditor->UndoTransaction(false)) {
+    NotRestored = PutBack(Differs);
+  }
+  for (int32 Index = 0; Index < Kept.Num(); ++Index) {
+    Judge(TEXT("restored"), Differs[Index].Num() == 0,
+          FString::Printf(TEXT("%s not put back: %s"), *GetNameSafe(Kept[Index].Object.Get()), *FString::Join(Differs[Index], TEXT("; "))));
   }
   // Clean again only when everything was put back: a level the audit could not restore says so by staying dirty.
   if (Package && NotRestored == 0) {

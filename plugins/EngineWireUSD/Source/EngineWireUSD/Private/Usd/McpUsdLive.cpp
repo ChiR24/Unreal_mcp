@@ -65,7 +65,7 @@ TArray<FLayerState> ReadLayers(const pxr::UsdStageRefPtr& Stage)
 		const bool bDirty = Handle->IsDirty();
 		const uint32* Baseline = Baselines().Find(Each.Path);
 		const bool bDiffers = Disk != Memory;
-		const bool bDiskChanged = Baseline ? *Baseline != Each.DiskHash : !bDirty && bDiffers;
+		const bool bDiskChanged = Baseline ? *Baseline != Each.DiskHash : bDiffers;
 		Each.State = bDirty && bDiskChanged ? TEXT("conflict") : bDirty ? TEXT("unsaved_edits") : bDiskChanged || bDiffers ? TEXT("stale") : TEXT("in_sync");
 	}
 	return Out;

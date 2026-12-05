@@ -93,7 +93,7 @@ bool HandleRemoveLevelBlueprintNode(
         return true;
     }
     // One named node: the graph door's delete_node removes it, in its own graph, handed only its id. (None found falls
-    // through to the NOT_FOUND below.)
+    // through to the NODE_NOT_FOUND below.)
     if (!bUnboundOnly && ToRemove.Num() == 1)
     {
         const TSharedPtr<FJsonObject> Request = MakeShared<FJsonObject>();
@@ -117,7 +117,7 @@ bool HandleRemoveLevelBlueprintNode(
     if (ToRemove.Num() == 0 && !bUnboundOnly)
     {
         Subsystem->SendAutomationError(Socket, RequestId,
-            FString::Printf(TEXT("Level blueprint node not found: %s"), NodeId.IsEmpty() ? *NodeName : *NodeId), TEXT("NOT_FOUND"));
+            FString::Printf(TEXT("Level blueprint node not found: %s"), NodeId.IsEmpty() ? *NodeName : *NodeId), TEXT("NODE_NOT_FOUND"));
         return true;
     }
     if (ToRemove.Num() > 0)

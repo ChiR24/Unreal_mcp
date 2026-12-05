@@ -12,6 +12,7 @@
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Domains/Inspect/View/McpInspectViewIds.h"
 #include "Editor.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerStart.h"
@@ -133,5 +134,28 @@ bool GatherViews(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FSight& 
 		}
 	}
 	return true;
+}
+
+TArray<float> CaptureLuminance(UWorld* World, const FView& View, int32& Captures)
+{
+	++Captures;
+	const TArray<FLinearColor> Pixels = McpInspectHandlers::McpCapturePass(World, View.Origin, View.Rotation, float(View.FovDegrees), View.Size, SCS_FinalColorLDR);
+	TArray<float> Out;
+	Out.Reserve(Pixels.Num());
+	for (const FLinearColor& Pixel : Pixels)
+	{
+		Out.Add(255.f * FMath::Clamp(0.2126f * Pixel.R + 0.7152f * Pixel.G + 0.0722f * Pixel.B, 0.f, 1.f));
+	}
+	return Out;
+}
+
+double LuminanceError(const TArray<float>& A, const TArray<float>& B)
+{
+	double Sum = 0.0;
+	for (int32 At = 0; At < A.Num() && At < B.Num(); ++At)
+	{
+		Sum += FMath::Square(double(A[At]) - B[At]);
+	}
+	return Sum;
 }
 } // namespace McpBudgetAllocate

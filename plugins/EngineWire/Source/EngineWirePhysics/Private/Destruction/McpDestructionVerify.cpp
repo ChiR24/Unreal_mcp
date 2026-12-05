@@ -133,7 +133,7 @@ bool HandleVerifyDestruction(UEngineWireSubsystem& Bridge, const FString& Reques
 		const AActor* Actor = World ? FindActorByNameInWorldForMcp(World, ActorName, false) : nullptr;
 		if (!Actor)
 		{
-			Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("No actor '%s' in the level."), *ActorName), TEXT("NOT_FOUND"));
+			Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("No actor '%s' in the level."), *ActorName), TEXT("ACTOR_NOT_FOUND"));
 			return true;
 		}
 		Component = Actor->FindComponentByClass<UGeometryCollectionComponent>();

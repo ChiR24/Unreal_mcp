@@ -44,7 +44,7 @@ UObject* FindOrAddBuoyancy(AActor* Actor, UClass* Class, bool& bOutAdded)
 }
 
 // Writes the pontoons into BuoyancyData.Pontoons and the coefficient and force cap beside them.
-bool WritePontoons(UObject* Buoyancy, const TArray<FVector>& Centres, double Radius)
+void WritePontoons(UObject* Buoyancy, const TArray<FVector>& Centres, double Radius)
 {
 	const UScriptStruct* DataType = nullptr;
 	void* Data = const_cast<void*>(McpReflect::Struct(Buoyancy, Buoyancy->GetClass(), TEXT("BuoyancyData"), DataType));
@@ -52,7 +52,7 @@ bool WritePontoons(UObject* Buoyancy, const TArray<FVector>& Centres, double Rad
 	FStructProperty* Type = Array ? CastField<FStructProperty>(Array->Inner) : nullptr;
 	if (!Data || !Type)
 	{
-		return false;
+		return;
 	}
 	FScriptArrayHelper Helper(Array, Array->ContainerPtrToValuePtr<void>(Data));
 	Helper.EmptyAndAddValues(Centres.Num());
@@ -65,7 +65,15 @@ bool WritePontoons(UObject* Buoyancy, const TArray<FVector>& Centres, double Rad
 		}
 		McpReflect::SetNumber(Pontoon, Type->Struct, TEXT("Radius"), Radius);
 	}
-	return true;
+}
+
+// Whether this engine's buoyancy component keeps its pontoons in BuoyancyData.Pontoons, read off the class default so a
+// refusal adds no component.
+bool HasPontoons(UClass* Class)
+{
+	const UScriptStruct* DataType = nullptr;
+	const void* Data = McpReflect::Struct(Class->GetDefaultObject(), Class, TEXT("BuoyancyData"), DataType);
+	return Data && CastField<FArrayProperty>(McpReflect::Field(DataType, TEXT("Pontoons")));
 }
 } // namespace
 
@@ -84,18 +92,32 @@ bool HandleFitBuoyancy(UEngineWireSubsystem& Bridge, const FString& RequestId, c
 			!Actor ? TEXT("ACTOR_NOT_FOUND") : !Class ? TEXT("WATER_PLUGIN_NOT_ENABLED") : TEXT("NO_PRIMITIVE_ROOT"));
 		return true;
 	}
+	if (!HasPontoons(Class))
+	{
+		Bridge.SendAutomationError(Socket, RequestId, TEXT("This engine's buoyancy component has no BuoyancyData.Pontoons to write."), TEXT("UNSUPPORTED_ENGINE"));
+		return true;
+	}
+	const int32 Count = GetJsonIntField(Payload, TEXT("pontoons"), 4);
+	const bool bRadiusSent = Payload->HasField(TEXT("radiusCm"));
+	if ((Count != 2 && Count != 4 && Count != 6) || (bRadiusSent && GetJsonNumberField(Payload, TEXT("radiusCm"), 0.0) <= 0.0))
+	{
+		Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("pontoons is 2, 4 or 6 (sent %d) and radiusCm above 0."), Count), TEXT("INVALID_ARGUMENT"));
+		return true;
+	}
 	if (Body->CalculateMass() <= 0.0)
 	{
 		Bridge.SendAutomationError(Socket, RequestId, TEXT("The actor's root component has no mass (no collision), so no buoyancy can balance it."), TEXT("NO_MASS"));
 		return true;
 	}
 	const double Submerged = FMath::Clamp(GetJsonNumberField(Payload, TEXT("submerged"), 0.5), 0.05, 0.95);
-	const int32 Count = GetJsonIntField(Payload, TEXT("pontoons"), 4) >= 6 ? 6 : GetJsonIntField(Payload, TEXT("pontoons"), 4) <= 2 ? 2 : 4;
-	// The hull in the root component's own frame.
+	// The hull in the root component's own frame; the plugin places pontoons through the component's scale but takes
+	// their radius as is, in the level's centimetres, so the radius is sized on the scaled hull and lifted back.
 	const FBox Local = Body->CalcBounds(FTransform::Identity).GetBox();
 	const FVector Size = Local.GetSize();
-	const double Radius = GetJsonNumberField(Payload, TEXT("radiusCm"), FMath::Max(5.0, FMath::Min(0.5 * Size.Z, 0.2 * FMath::Min(Size.X, Size.Y))));
-	const double Z = Local.Min.Z + Radius;
+	const FVector Scale = Body->GetComponentScale().GetAbs().ComponentMax(FVector(KINDA_SMALL_NUMBER));
+	const FVector Scaled = Size * Scale;
+	const double Radius = GetJsonNumberField(Payload, TEXT("radiusCm"), FMath::Max(5.0, FMath::Min(0.5 * Scaled.Z, 0.2 * FMath::Min(Scaled.X, Scaled.Y))));
+	const double Z = Local.Min.Z + Radius / Scale.Z;
 	const double InX = 0.5 * Size.X * 0.7, InY = 0.5 * Size.Y * 0.7;
 	const FVector C = Local.GetCenter();
 	TArray<FVector> Centres;
@@ -117,11 +139,7 @@ bool HandleFitBuoyancy(UEngineWireSubsystem& Bridge, const FString& RequestId, c
 	bool bAdded = false;
 	UObject* Buoyancy = FindOrAddBuoyancy(Actor, Class, bAdded);
 	Buoyancy->Modify();
-	if (!WritePontoons(Buoyancy, Centres, Radius))
-	{
-		Bridge.SendAutomationError(Socket, RequestId, TEXT("This engine's buoyancy component has no BuoyancyData.Pontoons to write."), TEXT("UNSUPPORTED_ENGINE"));
-		return true;
-	}
+	WritePontoons(Buoyancy, Centres, Radius);
 	if (GetJsonBoolField(Payload, TEXT("simulate"), true))
 	{
 		Body->SetSimulatePhysics(true);
@@ -131,12 +149,12 @@ bool HandleFitBuoyancy(UEngineWireSubsystem& Bridge, const FString& RequestId, c
 	McpWater::Read(World, Scene);
 	// The water under it must overlap it, or the plugin never hands its buoyancy the water.
 	TArray<FString> CollisionChanged;
-	if (const McpWater::FBody* Under = Scene.Bodies.FindByPredicate([Body](const McpWater::FBody& Each) { return McpWater::Covers(Each, Body->Bounds.Origin); }))
+	if (const McpWater::FBody* Below = McpWater::Under(Scene, Body->Bounds.Origin))
 	{
-		CollisionChanged = McpWater::MakeOverlap(Body, *Under);
+		CollisionChanged = McpWater::MakeOverlap(Body, *Below);
 	}
 	McpWater::FFloater* Floater = Scene.Floaters.FindByPredicate([Actor](const McpWater::FFloater& Each) { return Each.Actor == Actor; });
-	const double Coefficient = Floater ? McpBuoyancy::CoefficientForDraft(Floater->Pontoons, Floater->MassKg, Submerged * 2.0 * Radius) : 0.0;
+	const double Coefficient = Floater ? McpBuoyancy::CoefficientForDraft(Floater->Pontoons, Floater->MassKg, Submerged * 2.0 * Radius, Scene.GravityCm) : 0.0;
 	const UScriptStruct* DataType = nullptr;
 	void* Data = const_cast<void*>(McpReflect::Struct(Buoyancy, Buoyancy->GetClass(), TEXT("BuoyancyData"), DataType));
 	McpReflect::SetNumber(Data, DataType, TEXT("BuoyancyCoefficient"), Coefficient);

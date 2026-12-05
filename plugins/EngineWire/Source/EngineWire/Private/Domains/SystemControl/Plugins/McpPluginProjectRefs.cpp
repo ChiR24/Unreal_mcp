@@ -8,12 +8,28 @@
 
 #include "Interfaces/IPluginManager.h"
 #include "Interfaces/IProjectManager.h"
+#include "Misc/Paths.h"
 #include "ProjectDescriptor.h"
 
 namespace McpSystemControlHandlers {
 namespace {
 bool IsEngineWire(const FPluginReferenceDescriptor& Each) { return Each.Name == TEXT("EngineWire"); }
 } // namespace
+
+bool McpSaveProjectDescriptor(FProjectDescriptor& Descriptor, FString& OutError)
+{
+	const FString ProjectFile = FPaths::ConvertRelativePathToFull(FPaths::GetProjectFilePath());
+	FText FailReason;
+	// Read back before the editor takes it: LoadProjectFile opens a modal dialog when a file does not load.
+	FProjectDescriptor Written;
+	if (!Descriptor.Save(ProjectFile, FailReason) || !Written.Load(ProjectFile, FailReason))
+	{
+		OutError = FailReason.ToString();
+		return false;
+	}
+	IProjectManager::Get().LoadProjectFile(ProjectFile);
+	return true;
+}
 
 bool McpWritePluginReference(const FString& PluginName, const TArray<EBuildTargetType>& Targets, bool& bOutChanged,
                              FString& OutError)

@@ -20,7 +20,7 @@ public class EngineWireCharacter : ModuleRules
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PrivateIncludePaths.Add(Path.Combine(ModuleDirectory, "..", "EngineWire", "Private"));
         PrivateIncludePaths.Add(Path.Combine(ModuleDirectory, "Private"));
-        PrivateDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "Json", "Projects", "UnrealEd", "AssetRegistry", "AssetTools", "EditorScriptingUtilities", "MeshDescription", "StaticMeshDescription", "EngineWire" });
+        PrivateDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "Json", "Projects", "UnrealEd", "AssetRegistry", "AssetTools", "EditorScriptingUtilities", "MeshDescription", "StaticMeshDescription", "EngineWire", "RenderCore" });
 
         string EngineDir = Path.GetFullPath(Target.RelativeEnginePath);
         // Facial curves: named by FName from 5.3, by smart name before.

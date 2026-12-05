@@ -157,6 +157,8 @@ bool ReadGeneratedTextureTarget(const TSharedPtr<FJsonObject>& Params, FString& 
 TSharedPtr<FJsonObject> FinishGeneratedTexture(TSharedPtr<FJsonObject> Response, const FString& Path, const FString& Name,
                                                int32 Width, int32 Height, const TArray<uint8>& Pixels, const TCHAR* Kind)
 {
+    // A texture already at the target is refilled: the reply says so (replaced) rather than reading as a new one.
+    const bool bReplaced = FPackageName::DoesPackageExist(NormalizeTexturePath(Path / Name));
     UTexture2D* NewTexture = CreateEmptyTexture(Path, Name, Width, Height, false);
     if (!NewTexture)
     {
@@ -173,7 +175,8 @@ TSharedPtr<FJsonObject> FinishGeneratedTexture(TSharedPtr<FJsonObject> Response,
 
     Response->SetBoolField(TEXT("success"), true);
     Response->SetBoolField(TEXT("saved"), true); // a save that failed refused above, so a created texture is on disk
-    Response->SetStringField(TEXT("message"), FString::Printf(TEXT("%s texture '%s' created"), Kind, *Name));
+    Response->SetBoolField(TEXT("replaced"), bReplaced);
+    Response->SetStringField(TEXT("message"), FString::Printf(TEXT("%s texture '%s' %s"), Kind, *Name, bReplaced ? TEXT("replaced") : TEXT("created")));
     McpHandlerUtils::AddVerification(Response, NewTexture);
     return Response;
 }

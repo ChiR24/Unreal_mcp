@@ -772,7 +772,7 @@ const testCases = [
     ] }, expected: 'success' },
     { scenario: 'ERROR: run_bot_playtest outside Play', toolName: 'manage_ai', arguments: { action: 'run_bot_playtest', from: [PT, PT, 0] }, expected: 'error|EDITOR_STATE_MISMATCH' },
     { scenario: 'Setup: start Play for the playtest', toolName: 'control_editor', arguments: { action: 'play' }, expected: 'success', timeoutMs: 30000 },
-    { scenario: 'READ: run_bot_playtest reaches the step and not the tower', toolName: 'manage_ai', arguments: { action: 'run_bot_playtest', from: [PT, PT, 0], goals: [playtestName('Step'), playtestName('Tower')], seconds: 300, actionsPerRound: 10, goalRadiusCm: 100, seed: 1, stopAtGoals: true, compareTraversal: true,
+    { scenario: 'READ: run_bot_playtest reaches the step and not the tower', toolName: 'manage_ai', arguments: { action: 'run_bot_playtest', from: [PT, PT, 0], goals: [playtestName('Step'), playtestName('Tower')], seconds: 300, actionsPerRound: 10, goalRadiusCm: 100, seed: 1, stopAtGoals: true, compareTraversal: true, maxWallSeconds: 120,
       area: { min: [PT - 1100, PT - 1100, -500], max: [PT + 1100, PT + 1100, 1500] } }, expected: 'success', timeoutMs: 120000, assertions: [
       { path: 'structuredContent.result.goals', includesObject: { reached: true, replayed: true }, label: 'the step is reached, and again by its actions alone' },
       { path: 'structuredContent.result.problems', includesObject: { check: 'goal_unreached' }, label: 'the tower is not' },

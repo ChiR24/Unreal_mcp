@@ -11,6 +11,7 @@
 
 #include "Dom/JsonObject.h"
 #include "EngineWireSubsystem.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetToolsCreate.h"
 
 #if MCP_HAS_NDISPLAY
 #include "AssetToolsModule.h"
@@ -21,7 +22,6 @@
 #include "DisplayClusterConfigurationTypes_Viewport.h"
 #include "DisplayClusterRootActor.h"
 #include "Editor.h"
-#include "EditorAssetLibrary.h"
 #include "Engine/SCS_Node.h"
 #include "Engine/SimpleConstructionScript.h"
 #include "Engine/StaticMesh.h"
@@ -31,6 +31,7 @@
 #include "Kismet2/KismetEditorUtilities.h"
 #include "Misc/App.h"
 #include "Misc/PackageName.h"
+#include "Safety/McpSafeOperations.h"
 #endif
 
 namespace McpNDisplay
@@ -117,12 +118,19 @@ bool HandleMakeNDisplayConfig(UEngineWireSubsystem& Bridge, const FString& Reque
 	{
 		AssetTools.CreateUniqueAssetName(PackageName, TEXT(""), PackageName, AssetName);
 	}
-	UDisplayClusterBlueprint* Blueprint = Cast<UDisplayClusterBlueprint>(AssetTools.CreateAsset(AssetName, FPackageName::GetLongPackagePath(PackageName),
-		UDisplayClusterBlueprint::StaticClass(), NewObject<UFactory>(GetTransientPackage(), FactoryClass)));
-	UDisplayClusterConfigurationData* Config = Blueprint ? Blueprint->GetOrLoadConfig() : nullptr;
+	FString MakeError, MakeCode;
+	UDisplayClusterBlueprint* Blueprint = Cast<UDisplayClusterBlueprint>(McpCreateAssetChecked(AssetName, FPackageName::GetLongPackagePath(PackageName),
+		UDisplayClusterBlueprint::StaticClass(), NewObject<UFactory>(GetTransientPackage(), FactoryClass), MakeError, MakeCode));
+	if (!Blueprint)
+	{
+		Bridge.SendAutomationError(Socket, RequestId, MakeError, *MakeCode);
+		return true;
+	}
+	UDisplayClusterConfigurationData* Config = Blueprint->GetOrLoadConfig();
 	if (!Config || !Config->Cluster)
 	{
-		Bridge.SendAutomationError(Socket, RequestId, TEXT("The nDisplay factory made no config."), TEXT("BUILD_FAILED"));
+		McpSafeOperations::McpDeleteAssetAndFile(Blueprint->GetOutermost()->GetName());  // nothing half-built is left
+		Bridge.SendAutomationError(Socket, RequestId, TEXT("The nDisplay factory made no config, so nothing was kept."), TEXT("BUILD_FAILED"));
 		return true;
 	}
 	TArray<FString> PanelNames;
@@ -150,7 +158,6 @@ bool HandleMakeNDisplayConfig(UEngineWireSubsystem& Bridge, const FString& Reque
 	}
 	Cluster->PrimaryNode.Id = TEXT("Node_0");
 	FKismetEditorUtilities::CompileBlueprint(Blueprint);
-	const bool bSaved = UEditorAssetLibrary::SaveLoadedAsset(Blueprint, false);
 
 	ADisplayClusterRootActor* Actor = nullptr;
 	const FString ActorName = GetJsonStringField(Payload, TEXT("actorName"));
@@ -159,8 +166,17 @@ bool HandleMakeNDisplayConfig(UEngineWireSubsystem& Bridge, const FString& Reque
 	{
 		const FVector Location = ExtractVectorField(Payload, TEXT("location"), FVector::ZeroVector);
 		Actor = World->SpawnActor<ADisplayClusterRootActor>(Blueprint->GeneratedClass, Location, FRotator::ZeroRotator);
+		if (!Actor)
+		{
+			// Placed before the save, so a refusal keeps nothing: the new config goes with its file.
+			const FString Made = Blueprint->GetPathName();
+			McpSafeOperations::McpDeleteAssetAndFile(Blueprint->GetOutermost()->GetName());
+			Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("The root actor of %s could not be placed in the level, so the config was not kept."), *Made), TEXT("SPAWN_FAILED"));
+			return true;
+		}
 		Actor->SetActorLabel(ActorName);
 	}
+	const bool bSaved = McpSafeAssetSave(Blueprint);
 	const TSharedPtr<FJsonObject> Result = Verify(*Blueprint->GetOrLoadConfig(), ComponentsOf(Blueprint, nullptr), Blueprint->GetPathName());
 	Result->SetStringField(TEXT("assetPath"), Blueprint->GetPathName());
 	Result->SetNumberField(TEXT("panels"), PanelNames.Num());

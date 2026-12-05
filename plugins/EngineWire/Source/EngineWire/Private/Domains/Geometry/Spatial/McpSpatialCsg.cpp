@@ -8,6 +8,8 @@
 
 #include "Materials/MaterialInterface.h"
 #include "Safety/McpSafeOperationsAssetSave.h"
+#include "Safety/McpSafeOperationsAssetDelete.h"
+#include "PackageTools.h"
 
 FMcpCsgResult McpRunCsg(TArrayView<const FMcpCsgOperand> Operands, bool bRepair)
 {
@@ -110,6 +112,7 @@ UStaticMesh* McpWriteStaticMesh(const McpSpatial::FMesh& Mesh, TArrayView<UMater
 {
     UDynamicMesh* Dyn = NewObject<UDynamicMesh>(GetTransientPackage());
     Dyn->EditMesh([&](UE::Geometry::FDynamicMesh3& Out) { McpSpatialMeshes::ToDynamicMesh(Mesh, FTransform(PivotWorld), Out); });
+    const bool bReplacing = McpAssetExists(AssetPath);
     FGeometryScriptCreateNewStaticMeshAssetOptions CreateOptions;
     // The normals carried through the boolean keep each cut face hard against its neighbours; recomputing them would
     // smooth across the cut edges.
@@ -130,7 +133,19 @@ UStaticMesh* McpWriteStaticMesh(const McpSpatial::FMesh& Mesh, TArrayView<UMater
     if (!McpSafeAssetSave(Created))
     {
         OutCode = TEXT("SAVE_FAILED");
-        OutError = FString::Printf(TEXT("%s was created but could not be saved"), *AssetPath);
+        // Not left in memory to be saved later by someone else: a mesh it replaced goes back to its saved state, a new
+        // one is removed.
+        if (bReplacing)
+        {
+            FText ReloadError;
+            UPackageTools::ReloadPackages(TArray<UPackage*>{Created->GetPackage()}, ReloadError, EReloadPackagesInteractionMode::AssumePositive);
+            OutError = FString::Printf(TEXT("%s could not be saved; the mesh there was put back as saved"), *AssetPath);
+        }
+        else
+        {
+            McpSafeOperations::McpDeleteAssetAndFile(Created->GetPathName());
+            OutError = FString::Printf(TEXT("%s could not be saved; nothing was created"), *AssetPath);
+        }
         return nullptr;
     }
     return Created;

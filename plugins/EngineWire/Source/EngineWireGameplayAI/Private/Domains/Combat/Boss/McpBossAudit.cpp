@@ -117,7 +117,12 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
     OutCode = TEXT("NOT_COMPILED");
     return nullptr;
   }
-  const FRules Rules = ReadRules(Payload);
+  // Each boss is judged by the rules its class was compiled with; a rule the call sends overrides it.
+  FRules Sent;
+  if (!ReadRules(Payload, Sent, OutWhy)) {
+    OutCode = TEXT("INVALID_ARGUMENT");
+    return nullptr;
+  }
   const double Dps = FMath::Clamp(GetJsonNumberField(Payload, TEXT("playerDps"), 40.0), 0.1, 1e6);
   FMcpRuleJudge Judge;
   TArray<FBoss> Bosses;
@@ -134,7 +139,8 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
     }
   }
   for (FBoss &Boss : Bosses) {
-    Boss.Spec.Rules = Rules;
+    FString Ignored;
+    ReadRules(Payload, Boss.Spec.Rules, Ignored);
     for (int32 P = 1; P < Boss.Spec.Phases.Num(); ++P) {
       const double Below = Boss.Spec.Phases[P].Below;
       Judge(TEXT("data"), Below > 0 && Below < Boss.Spec.Phases[P - 1].Below && Below <= 1,

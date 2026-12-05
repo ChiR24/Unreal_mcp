@@ -58,6 +58,7 @@ const testCases = [
   { scenario: 'ERROR: start_video_capture refuses quality 0', toolName: 'control_editor', arguments: { action: 'start_video_capture', filename: `${VIDEO}_Q`, quality: 0 }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: start_video_capture refuses a clock that is neither wall nor game', toolName: 'control_editor', arguments: { action: 'start_video_capture', filename: `${VIDEO}_C`, clock: 'sundial' }, expected: 'error|INVALID_PARAMETER_VALUE' },
   { scenario: 'ERROR: start_video_capture refuses an ffmpegPath that is no file', toolName: 'control_editor', arguments: { action: 'start_video_capture', filename: `${VIDEO}_F`, ffmpegPath: `/nonexistent/ffmpeg_${ts}` }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: start_video_capture refuses an ffmpegPath that is no ffmpeg', toolName: 'control_editor', arguments: { action: 'start_video_capture', filename: `${VIDEO}_S`, ffmpegPath: '/bin/sh' }, expected: 'error|SECURITY_VIOLATION' },
   { scenario: START, toolName: 'control_editor', arguments: { action: 'start_video_capture', filename: VIDEO, frameRate: 10, quality: 60, clock: 'game', durationSeconds: 120 }, expected: 'success', assertions: [
     { path: `${R}.state`, equals: 'recording', label: 'recording' },
     { path: `${R}.clock`, equals: 'game', label: 'on the play world clock' },

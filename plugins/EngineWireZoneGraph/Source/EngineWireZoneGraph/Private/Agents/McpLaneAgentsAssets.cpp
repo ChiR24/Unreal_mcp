@@ -25,6 +25,7 @@
 #include "StateTreeState.h"
 #include "StructUtils/InstancedStruct.h"
 #include "UObject/Package.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
 
 namespace McpLaneAgents
 {
@@ -50,7 +51,12 @@ T* GetOrCreate(const FString& PackageName, FString& Error)
 	T* Asset = Cast<T>(Found);
 	if (!Asset)
 	{
-		Asset = NewObject<T>(CreatePackage(*PackageName), FName(*FPackageName::GetLongPackageAssetName(PackageName)), RF_Public | RF_Standalone | RF_Transactional);
+		FString Code;
+		Asset = McpNewObjectInNewPackage<T>(PackageName, FName(*FPackageName::GetLongPackageAssetName(PackageName)), Error, Code);
+		if (!Asset)
+		{
+			return nullptr;
+		}
 		FAssetRegistryModule::AssetCreated(Asset);
 	}
 	Asset->Modify();

@@ -20,6 +20,7 @@ namespace McpSimCache
 struct FSeries
 {
 	int32 Particle = INDEX_NONE;
+	bool bChannel = false;  // read from the channel curves, not a transform track: the same index can hold both
 	TArray<float> Times;
 	TArray<FVector> Positions;  // cache space, cm
 

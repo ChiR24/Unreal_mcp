@@ -27,6 +27,17 @@ bool Write(USkeletalMesh* Mesh, int32 LOD, const FSourceMesh& In, bool bWeights,
     {
         return false;
     }
+    // Every morph is checked before anything is written: a refusal part way left the weights in the mesh, uncommitted.
+    for (const FName& MorphName : MorphNames)
+    {
+        const TArray<FVector3f>* Deltas = In.Morphs.Find(MorphName);
+        // The mesh description is written by vertex id, one delta for each; the import data takes what it is given.
+        if (!Deltas || (MCP_SKIN_SOURCE_IS_MESH_DESCRIPTION && Deltas->Num() < In.VertexIds.Num()))
+        {
+            OutError = FString::Printf(TEXT("Morph target '%s' has no delta for every vertex written."), *MorphName.ToString());
+            return false;
+        }
+    }
 #if MCP_SKIN_SOURCE_IS_MESH_DESCRIPTION
     // One undo step for the edit, closed when the write returns. The mesh description is bulk data outside the mesh's
     // properties: ModifyMeshDescription stores it in the open step (the gate has made the mesh's own record).
@@ -68,15 +79,11 @@ bool Write(USkeletalMesh* Mesh, int32 LOD, const FSourceMesh& In, bool bWeights,
     for (const FName& MorphName : MorphNames)
     {
         const TArray<FVector3f>* Deltas = In.Morphs.Find(MorphName);
-        if (!Deltas || Deltas->Num() < In.VertexIds.Num())
-        {
-            OutError = FString::Printf(TEXT("Morph target '%s' could not be written."), *MorphName.ToString());
-            return false;
-        }
         Attributes.RegisterMorphTargetAttribute(MorphName, false);
         TVertexAttributesRef<FVector3f> Target = Attributes.GetVertexMorphPositionDelta(MorphName);
         if (!Target.IsValid())
         {
+            Transaction.Cancel();
             OutError = FString::Printf(TEXT("Morph target '%s' could not be written."), *MorphName.ToString());
             return false;
         }
@@ -112,11 +119,6 @@ bool Write(USkeletalMesh* Mesh, int32 LOD, const FSourceMesh& In, bool bWeights,
     for (const FName& MorphName : MorphNames)
     {
         const TArray<FVector3f>* Deltas = In.Morphs.Find(MorphName);
-        if (!Deltas)
-        {
-            OutError = FString::Printf(TEXT("Morph target '%s' could not be written."), *MorphName.ToString());
-            return false;
-        }
         int32 Slot = Data.MorphTargetNames.IndexOfByKey(MorphName.ToString());
         if (Slot == INDEX_NONE)
         {

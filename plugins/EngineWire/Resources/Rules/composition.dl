@@ -139,6 +139,7 @@ note(9, "harmony") :- harmony(o), o > 10.0.
 .decl slot(k: number, s: float)
 slot(k, s) :- part(k, s).
 .decl aspect(k: number)
+aspect(0).
 aspect(1).
 aspect(2).
 aspect(3).
@@ -146,4 +147,4 @@ slot(k, 0.0) :- frame(_), aspect(k), !part(k, _).
 .decl judged_parts(n: number)
 judged_parts(n) :- frame(_), n = count : { part(_, _) }.
 score(0.0) :- missing().
-score(100.0 * (((s0 + s1) + s2) + s3) / to_float(n)) :- !missing(), slot(0, s0), slot(1, s1), slot(2, s2), slot(3, s3), judged_parts(n).
+score(100.0 * (((s0 + s1) + s2) + s3) / to_float(n)) :- !missing(), slot(0, s0), slot(1, s1), slot(2, s2), slot(3, s3), judged_parts(n), n > 0.

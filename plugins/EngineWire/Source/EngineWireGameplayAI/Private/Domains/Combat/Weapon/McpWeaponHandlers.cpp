@@ -54,8 +54,14 @@ bool FCombatActionContext::HandleWeaponHandling() const {
     SendAutomationError(RequestingSocket, RequestId, Why, TEXT("INVALID_ARGUMENT"));
     return true;
   }
-  Spec.GravityZ = World->GetGravityZ() * FMath::Clamp(GetJsonNumberField(Payload, TEXT("gravityScale"), 1.0), 0.0, 5.0);
   const FString ProjectilePath = GetJsonStringField(Payload, TEXT("projectileClass"));
+  // A projectile class falls by its own Projectile Gravity Scale (ReadProjectile scales the world's gravity by it once);
+  // gravityScale is the round's scale when there is no class, so the two together would scale it twice.
+  if (!ProjectilePath.IsEmpty() && Payload->HasField(TEXT("gravityScale"))) {
+    SendAutomationError(RequestingSocket, RequestId, TEXT("gravityScale is for rounds with no projectileClass: a projectile class falls by its own Projectile Gravity Scale. Send one or the other."), TEXT("INVALID_ARGUMENT"));
+    return true;
+  }
+  Spec.GravityZ = World->GetGravityZ() * (ProjectilePath.IsEmpty() ? FMath::Clamp(GetJsonNumberField(Payload, TEXT("gravityScale"), 1.0), 0.0, 5.0) : 1.0);
   if (!ProjectilePath.IsEmpty()) {
     // A class path, or the Blueprint asset's own path.
     UClass *Projectile = LoadObject<UClass>(nullptr, *ProjectilePath);

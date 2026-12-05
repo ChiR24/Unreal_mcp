@@ -63,6 +63,12 @@ FReach Solve(const FGrid& Grid)
 					{
 						continue;
 					}
+					// A step along all three axes also passes the three face diagonals it crosses: one of them rock and the
+					// step cut through a rock edge.
+					if (Dx && Dy && Dz && (!Open(Grid, C.X + Dx, C.Y + Dy, C.Z) || !Open(Grid, C.X + Dx, C.Y, C.Z + Dz) || !Open(Grid, C.X, C.Y + Dy, C.Z + Dz)))
+					{
+						continue;
+					}
 					const double Step = Grid.CellCm * FMath::Sqrt(static_cast<double>(Dx * Dx + Dy * Dy + Dz * Dz));
 					const int32 To = Grid.Index(I, J, K);
 					if (Item.Cm + Step < Reach.Distance[To])

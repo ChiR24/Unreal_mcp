@@ -90,7 +90,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     domain: 'build',
     family: 'build',
     topics: ['write c++ code', 'write code in c++', 'c++ code', 'c++ actor code', 'c++ component code', 'write source file', 'write code to a file', 'write a .cpp file', 'write a header file', 'c++ source file', 'c++ header file', 'implement a c++ class', 'fill in a c++ class', 'add a function to a c++ class', 'gameplay logic in c++', 'edit c++ class', 'change c++ code', 'add a uproperty', 'add a ufunction', 'edit header', 'edit source file', 'live coding compile', 'recompile module', 'change native class'],
-    summary: 'Write or edit a C++ class in a project module and compile it in the editor: header and source give a file\'s whole new text (a class create_cpp_class made gets its body this way), and each edit replaces one exact piece of text in its header or .cpp (<Name>.h, <Name>.cpp, as create_cpp_class names them), which must stand there exactly once (TEXT_NOT_FOUND, TEXT_NOT_UNIQUE); every edit is checked before a file is written, so a refused one changes nothing. Then the module compiles as the editor compiles it: Live Coding where the session has it, else the engine\'s hot reload (recompile, reload, re-instance what used the old class). compile false only writes the files, for a build outside the editor (run_ubt). A failed compile (COMPILE_FAILED) leaves the edits written and lists the compiler\'s error lines under errors.',
+    summary: 'Write or edit a C++ class in a project module and compile it in the editor: header and source give a file\'s whole new text (a class create_cpp_class made gets its body this way), and each edit replaces one exact piece of text in its header or .cpp (<Name>.h, <Name>.cpp, as create_cpp_class names them), which must stand there exactly once (TEXT_NOT_FOUND, TEXT_NOT_UNIQUE); every edit is checked before a file is written, so a refused one changes nothing. Then the module compiles as the editor compiles it: Live Coding where the session has it, else the engine\'s hot reload (recompile, reload, re-instance what used the old class). compile false only writes the files, for a build outside the editor (run_ubt). A failed compile (COMPILE_FAILED) leaves the edits written and lists the compiler\'s error lines under errors. Needs an explicit consent grant, as execute_python does: the compiled code runs in the editor.',
     whenToUse: ['A project C++ class needs its body written, a new property or function, or other code changes, and the editor must pick it up.', 'A class create_cpp_class just made must get its real header and .cpp.'],
     whenNotToUse: [
       'A new class is wanted (use create_cpp_class).',
@@ -133,6 +133,8 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     },
     outputRequired: [],
     effect: 'write',
+    // Compiled into the editor, the code runs with the editor's full rights, as a Python script does: the same consent.
+    policyOverride: { consent: 'explicit' },
     behavior: { longRunning: true },
     costLatency: 'long-running',
     costResources: 'high',
@@ -246,7 +248,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       elapsedSeconds: { type: 'number', description: 'Seconds so far while running, total runtime once finished.' },
       archiveDirectory: { type: 'string', description: 'Where the archived build lands.' },
       commandLine: { type: 'string', description: 'The UAT command line this job launched.' },
-      logDirectory: { type: 'string', description: 'Where UAT logs (its Log.txt and the cook\'s): the engine\'s AutomationTool/Saved/Logs on Windows, ~/Library/Logs/Unreal Engine/LocalBuildLogs on Mac and Linux.' },
+      logDirectory: { type: 'string', description: 'Where UAT logs (its Log.txt and the cook\'s): the project\'s Saved/Logs/AutomationTool, named to the UAT a package starts.' },
       uatLog: { type: 'string', description: 'The UAT log of this job, when it is the newest there.' },
       failure: { type: 'string', description: 'A failed job: the line of the UAT log that says why (its exception, else its first error).' },
       containers: { type: 'array', items: { type: 'object', properties: { path: { type: 'string' }, bytes: { type: 'number' } }, additionalProperties: false }, description: 'A finished job: the pak, utoc and ucas files it wrote under archiveDirectory (path relative to it), up to 200.' },
@@ -254,6 +256,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       platform: { type: 'string', description: 'Target platform of the job.' },
       configuration: { type: 'string', description: 'Client configuration of the job; for launch_build, read from the game executable name.' },
       gameLogPath: { type: 'string', description: 'launch_build only: where the packaged game wrote its log.' },
+      killed: { type: 'boolean', description: 'launch_build only: the game did not quit within 60 s of being asked at the end of its run and was killed (what it saves at exit, such as a PSO recording, may be missing).' },
       map: { type: 'string', description: 'launch_build only: the level the run was asked to open; a warning says so when the game never loaded it.' },
       exitCode: { type: 'number', description: 'launch_build only: the exit code of a game that quit before its run ended.' },
       errorCount: { type: 'number', description: 'launch_build only: log lines reporting an Error or a fatal error. Absent, with a warning, when the game wrote no log (a Shipping build logs nothing).' },
@@ -265,7 +268,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     effect: 'read',
     dispatchAction: 'system_control',
     exampleInput: { action: 'package_status', jobId: '0F1E2D3C-4B5A-6978-8796-A5B4C3D2E1F0' },
-    exampleOutput: { success: true, jobId: '0F1E2D3C-4B5A-6978-8796-A5B4C3D2E1F0', status: 'succeeded', uatResult: 'Completed', elapsedSeconds: 401.2, archiveDirectory: 'D:/Proj/Packaged', commandLine: '-ScriptsForProject=... BuildCookRun ...', logDirectory: 'D:/UE/Engine/Programs/AutomationTool/Saved/Logs', platform: 'Win64', configuration: 'Development' },
+    exampleOutput: { success: true, jobId: '0F1E2D3C-4B5A-6978-8796-A5B4C3D2E1F0', status: 'succeeded', uatResult: 'Completed', elapsedSeconds: 401.2, archiveDirectory: 'D:/Proj/Packaged', commandLine: '-ScriptsForProject=... BuildCookRun ...', logDirectory: 'D:/Proj/Saved/Logs/AutomationTool', platform: 'Win64', configuration: 'Development' },
   }),
   // Packaging and cooking leave gigabytes under Saved (the archive, StagedBuilds, Cooked) that no tool could take away:
   // repeated package runs filled the disk.
@@ -275,7 +278,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     domain: 'build',
     family: 'build',
     topics: ['remove packaged build', 'delete package output', 'clean staged build', 'delete cooked content', 'free disk after packaging', 'clean build folder'],
-    summary: 'Delete one folder of build output in the project, with everything in it: a package_project archive, the staged build and cooked content UAT leaves (Saved/StagedBuilds, Saved/Cooked), a folder of profiling traces (Saved/Profiling). Only a folder inside the project\'s Saved folder or its Packaged folder (package_project\'s default archive) is taken, never Saved itself nor the editor\'s own state in it (Saved/Autosaves, Config, SaveGames, Logs, Crashes, MCP): NOT_BUILD_OUTPUT. A folder a running packaging job writes into is refused (JOB_RUNNING). A folder that is not there succeeds with removed false. No undo.',
+    summary: 'Delete one folder of build output in the project, with everything in it: a package_project archive, the staged build and cooked content UAT leaves (Saved/StagedBuilds, Saved/Cooked), a folder of profiling traces (Saved/Profiling). Only a folder inside the project\'s Saved folder or its Packaged folder (package_project\'s default archive) is taken, never Saved itself nor the editor\'s own state in it (Saved/Autosaves, Config, SaveGames, Logs, Crashes, MCP, EngineWire, Collections, SourceControl): NOT_BUILD_OUTPUT. A folder a running packaging job writes into (its archive, Saved/StagedBuilds, Saved/Cooked) is refused (JOB_RUNNING). A folder reached through, or holding, a symbolic link or junction is refused whole (SECURITY_VIOLATION): the delete would follow it out of the project. A folder that is not there succeeds with removed false. No undo.',
     whenToUse: ['A packaged or cooked build is no longer needed and its disk space should be freed.', 'A test run that packaged or cooked the project should leave no build behind.'],
     whenNotToUse: ['Single files the MCP wrote should go (use delete_output_file).', 'Assets in the project should be deleted (use manage_asset delete).'],
     inputProps: {

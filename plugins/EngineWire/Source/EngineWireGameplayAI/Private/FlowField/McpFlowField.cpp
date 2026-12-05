@@ -29,7 +29,8 @@ double Upwind(double A, double B, double F)
 	return 0.5 * (A + B + FMath::Sqrt(2.0 * F * F - (A - B) * (A - B)));
 }
 
-// A step from Cell to its neighbour (Dx, Dy) may not cut the corner of a blocked cell.
+} // namespace
+
 bool CanStep(const FGrid& Grid, int32 Cell, int32 Dx, int32 Dy)
 {
 	const int32 X = Cell % Grid.Width, Y = Cell / Grid.Width;
@@ -41,6 +42,9 @@ bool CanStep(const FGrid& Grid, int32 Cell, int32 Dx, int32 Dy)
 	return !(Dx && Dy) || (Grid.Open(Y * Grid.Width + X + Dx) && Grid.Open((Y + Dy) * Grid.Width + X) &&
 		Grid.Joined(Cell, Dx, 0) && Grid.Joined(Cell, 0, Dy));
 }
+
+namespace
+{
 
 double At(const FGrid& Grid, const FFlow& Field, int32 X, int32 Y)
 {

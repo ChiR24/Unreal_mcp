@@ -21,10 +21,25 @@ TArray<FLinearColor> Steady(UWorld &World, const FVector &Location, const FRotat
   Camera->TextureTarget = Target;
   Camera->SetWorldLocationAndRotation(Location, Rotation);
   Camera->RegisterComponentWithWorld(&World);
-  Camera->CaptureScene();
-  Camera->CaptureScene();
   TArray<FLinearColor> Pixels;
-  Target->GameThread_GetRenderTargetResource()->ReadLinearColorPixels(Pixels);
+  FTextureRenderTargetResource *Resource = Target->GameThread_GetRenderTargetResource();
+  const auto Mean = [](const TArray<FLinearColor> &Frame) {
+    double Sum = 0;
+    for (const FLinearColor &P : Frame) {
+      Sum += P.GetLuminance();
+    }
+    return Frame.Num() > 0 ? Sum / Frame.Num() : 0.0;
+  };
+  double Last = -1;
+  for (int32 Frame = 0; Resource && Frame < 16; ++Frame) {
+    Camera->CaptureScene();
+    Resource->ReadLinearColorPixels(Pixels);
+    const double Now = Mean(Pixels);
+    if (Frame > 0 && FMath::Abs(Now - Last) <= 0.005 * FMath::Max(Last, 1e-6)) {
+      break;
+    }
+    Last = Now;
+  }
   Camera->DestroyComponent();
   return Pixels;
 }

@@ -11,7 +11,7 @@
 // folders of the platform it builds for. scripts/package-plugin.mjs and the release workflow run this first.
 
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { arch, platform } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,7 +35,7 @@ const WHEELS = {
 export const FOLDER = { 'linux-x64': 'Linux-x64', 'linux-arm64': 'Linux-arm64', 'win64-x64': 'Win64-x64', 'mac-x64': 'Mac-x64', 'mac-arm64': 'Mac-arm64' };
 const LIBRARY = { 'linux-x64': 'libortools.so.9', 'linux-arm64': 'libortools.so.9', 'win64-x64': 'ortools.dll', 'mac-x64': 'libortools.9.dylib', 'mac-arm64': 'libortools.9.dylib' };
 // The platforms whose folders EngineWire.Build.cs stages for each Unreal target platform.
-export const TARGETS_FOR = { Win64: ['win64-x64'], Mac: ['mac-arm64', 'mac-x64'], Linux: ['linux-x64'], LinuxArm64: ['linux-arm64'] };
+export const TARGETS_FOR = { Win64: ['win64-x64'], Mac: ['mac-arm64', 'mac-x64'], Linux: ['linux-x64'] };
 
 const PLUGIN = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'plugins', 'EngineWire');
 const ORTOOLS = join('Source', 'ThirdParty', 'ortools');
@@ -93,8 +93,10 @@ async function fetchOne(target) {
   const digest = createHash('sha256').update(zip).digest('hex');
   if (digest !== sha256) throw new Error(`${file}: SHA-256 ${digest}, expected ${sha256}`);
   const out = join(ROOT, FOLDER[target]);
-  rmSync(out, { recursive: true, force: true });
-  mkdirSync(out, { recursive: true });
+  // Unpacked beside the folder and swapped in only when complete: a failure part way left no library at all.
+  const staging = `${out}.partial`;
+  rmSync(staging, { recursive: true, force: true });
+  mkdirSync(staging, { recursive: true });
   let libraries = 0;
   for (const entry of zipEntries(zip)) {
     const library = /^(ortools\/\.libs|ortools\.libs)\/([^/]+)$/.exec(entry.name);
@@ -103,12 +105,18 @@ async function fetchOne(target) {
     if (!name) continue;
     // Names come from the archive: only a plain file name is written into a known folder, never a path.
     if (name.startsWith('.') || /[\\/:]/.test(name)) throw new Error(`${file}: refusing entry ${entry.name}`);
-    mkdirSync(join(out, folder), { recursive: true });
-    writeFileSync(join(out, folder, name), entry.read(), { mode: 0o755 });
+    mkdirSync(join(staging, folder), { recursive: true });
+    writeFileSync(join(staging, folder, name), entry.read(), { mode: 0o755 });
     libraries += library ? 1 : 0;
   }
-  if (libraries === 0 || missingOrTools(PLUGIN, [target]).length > 0) throw new Error(`${file}: no ${LIBRARY[target]} under ortools/.libs`);
-  writeFileSync(join(out, 'VERSION'), `${VERSION} ${file} ${sha256}\n`);
+  if (libraries === 0) {
+    rmSync(staging, { recursive: true, force: true });
+    throw new Error(`${file}: no ${LIBRARY[target]} under ortools/.libs`);
+  }
+  writeFileSync(join(staging, 'VERSION'), `${VERSION} ${file} ${sha256}\n`);
+  rmSync(out, { recursive: true, force: true });
+  renameSync(staging, out);
+  if (missingOrTools(PLUGIN, [target]).length > 0) throw new Error(`${file}: no ${LIBRARY[target]} under ortools/.libs`);
   console.log(`${target}: ${libraries} libraries in ${out}`);
 }
 

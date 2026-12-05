@@ -88,8 +88,13 @@ struct FCrashGroup
 bool GroupCrashes(TArray<FCrash>& Crashes, int32 Depth, TArray<FCrashGroup>& OutGroups, FString& OutError);
 
 bool HandleAnalyzeCrashes(UEngineWireSubsystem* Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
-// analyze_trace's analysis of the file at Path into Result; false (with OutError) when TraceServices cannot read it.
-bool AnalyzeTrace(const FString& Path, const TSharedPtr<FJsonObject>& Payload, const TSharedPtr<FJsonObject>& Result, FString& OutError);
+// analyze_trace's analysis of the file at Path, started on the game thread (the analyzers plugins register are made
+// there) and run on TraceServices' own thread; null (with OutError) when TraceServices cannot read the file.
+TSharedPtr<const TraceServices::IAnalysisSession> StartTraceAnalysis(const FString& Path, FString& OutError);
+// Once the session's analysis is complete: its frames, hitches, timers and counters into Result; false (with OutError)
+// when the frames cannot be judged.
+bool ReadTraceAnalysis(const TraceServices::IAnalysisSession& Session, const TSharedPtr<FJsonObject>& Payload, const TSharedPtr<FJsonObject>& Result,
+                       FString& OutError);
 
 // The counters named in Payload's counters (McpTraceCounters.cpp), into Result's counters and countersMissing.
 void ReadCounters(const TraceServices::IAnalysisSession& Session, const TSharedPtr<FJsonObject>& Payload, const TSharedPtr<FJsonObject>& Result);

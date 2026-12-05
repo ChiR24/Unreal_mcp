@@ -25,15 +25,15 @@ bool ReadTriple(const TSharedPtr<FJsonObject>& Row, const TCHAR* Field, const FV
     }
     const TArray<TSharedPtr<FJsonValue>>* Array = nullptr;
     const TSharedPtr<FJsonObject>* Object = nullptr;
-    if (Value->TryGetArray(Array) && Array->Num() == 3)
+    // Each part a number: a missing or non-numeric one is refused, not read as 0 with an engine error logged.
+    if (Value->TryGetArray(Array))
     {
-        Out = FVector((*Array)[0]->AsNumber(), (*Array)[1]->AsNumber(), (*Array)[2]->AsNumber());
-        return true;
+        return Array->Num() == 3 && (*Array)[0]->TryGetNumber(Out.X) && (*Array)[1]->TryGetNumber(Out.Y) && (*Array)[2]->TryGetNumber(Out.Z);
     }
     if (Value->TryGetObject(Object))
     {
-        Out = FVector((*Object)->GetNumberField(TEXT("x")), (*Object)->GetNumberField(TEXT("y")), (*Object)->GetNumberField(TEXT("z")));
-        return true;
+        return (*Object)->TryGetNumberField(TEXT("x"), Out.X) && (*Object)->TryGetNumberField(TEXT("y"), Out.Y)
+            && (*Object)->TryGetNumberField(TEXT("z"), Out.Z);
     }
     return false;
 }

@@ -63,7 +63,13 @@ bool TryHandleCinematics(const FString &Action,
   }
   // One undo step for an edit of an existing sequence: the handlers Modify it, which with no transaction open recorded
   // nothing.
+  // A refusal leaves no step: a handler's own Cancel inside this one only closes its nested scope, so the step is
+  // cancelled here, where it is the outermost.
   FScopedTransaction Step(FText::FromString(FString::Printf(TEXT("Sequencer %s"), *Action)));
-  return (*Handler)(Params, OutResult);
+  const bool bHandled = (*Handler)(Params, OutResult);
+  if (!OutResult.IsValid() || !OutResult->GetBoolField(TEXT("success"))) {
+    Step.Cancel();
+  }
+  return bHandled;
 }
 }

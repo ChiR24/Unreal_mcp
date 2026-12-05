@@ -60,8 +60,7 @@ bool UEngineWireSubsystem::HandleControlActorSpawnBlueprint(
 
   if (const AActor *Taken = McpActorAnsweringTo(TargetWorld, ActorName)) {
     SendStandardErrorResponse(this, Socket, RequestId, TEXT("ACTOR_NAME_TAKEN"),
-        FString::Printf(TEXT("An actor named '%s' already exists (%s): delete or rename it, or pick another actorName"),
-                        *ActorName, *Taken->GetPathName()), nullptr);
+        McpActorNameTakenMessage(ActorName, *Taken), nullptr);
     return true;
   }
 

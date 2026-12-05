@@ -24,6 +24,15 @@ bool HandleWriteSnapshot(
         Bridge->SendAutomationError(RequestingSocket, RequestId, Error, ErrorCode);
         return true;
     }
+    // The path check lets the running trace's own file through (starting into it again only reports it running), but a
+    // snapshot written there replaces the trace being recorded, overwrite or not.
+    if (HasActiveTrace() && FPaths::IsSamePath(RunningTraceDestination(), Path))
+    {
+        Bridge->SendAutomationError(RequestingSocket, RequestId,
+            FString::Printf(TEXT("%s is the file the running trace writes; a snapshot there would replace it. Choose another snapshotPath. Nothing was written."), *Path),
+            TEXT("TRACE_FILE_IN_USE"));
+        return true;
+    }
 
     const bool bWritten = FTraceAuxiliary::WriteSnapshot(*Path);
     if (!bWritten)

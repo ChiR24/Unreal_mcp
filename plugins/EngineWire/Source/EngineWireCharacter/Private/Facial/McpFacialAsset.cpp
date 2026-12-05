@@ -12,6 +12,7 @@
 #include "Animation/MorphTarget.h"
 #include "Animation/Skeleton.h"
 #include "Engine/SkeletalMesh.h"
+#include "Safety/McpSafeOperations.h"
 #include "Sound/SoundWave.h"
 
 namespace McpFacial
@@ -72,6 +73,9 @@ void WriteTake(UAnimSequence& Sequence, const FTake& Take, const USkeletalMesh* 
 	// The take holds every curve; a copied sequence's own are dropped first, as a copy can come back with its curve
 	// names lowered, and a curve found again by name keeps the name it had.
 	Controller.RemoveAllCurvesOfType(ERawCurveTrackTypes::RCT_Float);
+	// A morph curve is also registered on the skeleton; that change is saved with the sequence's, not left dirty.
+	USkeleton* Bones = Sequence.GetSkeleton();
+	const bool bBonesWereDirty = !Bones || Bones->GetPackage()->IsDirty();
 	for (const FTrack& Track : Take.Tracks)
 	{
 		const FAnimationCurveIdentifier Id = CurveId(Sequence, Track.Name);
@@ -90,6 +94,10 @@ void WriteTake(UAnimSequence& Sequence, const FTake& Take, const USkeletalMesh* 
 		}
 	}
 	Sequence.MarkPackageDirty();
+	if (!bBonesWereDirty && Bones->GetPackage()->IsDirty())
+	{
+		McpSafeAssetSave(Bones);
+	}
 }
 
 int32 FramesFor(const USoundWave& Sound, double FrameRate)

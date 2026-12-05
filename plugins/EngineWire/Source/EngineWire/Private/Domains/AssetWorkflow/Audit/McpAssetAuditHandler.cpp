@@ -133,11 +133,11 @@ bool HandleAuditProject(UEngineWireSubsystem* Bridge, const FString& RequestId, 
             Counts->SetNumberField(TEXT("actors"), Kept.Counts.Actors);
             Result->SetObjectField(TEXT("facts"), Counts);
             Bridge->SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Audited %d package(s) under %s (%s): %d broken "
-                "reference(s), %d cycle(s), %d unused, %d blast set(s), %d custom finding(s); %d finding(s) came and %d went since the last call."),
+                "reference(s), %d cycle(s), %d unused, %d blast set(s), %d cross-chunk reference(s), %d custom finding(s); %d finding(s) came and %d went since the last call."),
                 Kept.Counts.Assets, *FString::Join(Scope.Paths, TEXT(", ")), *Kept.Stats->GetStringField(TEXT("mode")),
                 (int32)Found->GetNumberField(TEXT("brokenCount")), (int32)Found->GetNumberField(TEXT("cyclesCount")),
                 (int32)Found->GetNumberField(TEXT("unusedCount")), (int32)Found->GetNumberField(TEXT("blastCount")),
-                (int32)Found->GetNumberField(TEXT("customCount")), Kept.Came.Num(), Kept.Went.Num()), Result);
+                (int32)Found->GetNumberField(TEXT("crossChunkCount")), (int32)Found->GetNumberField(TEXT("customCount")), Kept.Came.Num(), Kept.Went.Num()), Result);
             return true;
         }
         Skipped = Kept.Error;
@@ -190,10 +190,10 @@ bool HandleAuditProject(UEngineWireSubsystem* Bridge, const FString& RequestId, 
     else if (Result->TryGetObjectField(TEXT("findings"), Found))
     {
         Message = FString::Printf(TEXT("Audited %d package(s) under %s: %d broken reference(s), %d cycle(s), %d unused, %d blast "
-                                       "set(s), %d custom finding(s)."), Facts.Assets, *FString::Join(Scope.Paths, TEXT(", ")),
+                                       "set(s), %d cross-chunk reference(s), %d custom finding(s)."), Facts.Assets, *FString::Join(Scope.Paths, TEXT(", ")),
                                   (int32)(*Found)->GetNumberField(TEXT("brokenCount")), (int32)(*Found)->GetNumberField(TEXT("cyclesCount")),
                                   (int32)(*Found)->GetNumberField(TEXT("unusedCount")), (int32)(*Found)->GetNumberField(TEXT("blastCount")),
-                                  (int32)(*Found)->GetNumberField(TEXT("customCount")));
+                                  (int32)(*Found)->GetNumberField(TEXT("crossChunkCount")), (int32)(*Found)->GetNumberField(TEXT("customCount")));
     }
     Bridge->SendAutomationResponse(Socket, RequestId, true, Message, Result);
     return true;

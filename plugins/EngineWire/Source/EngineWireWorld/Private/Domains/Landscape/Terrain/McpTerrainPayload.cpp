@@ -41,6 +41,13 @@ bool ReadBumps(const TSharedPtr<FJsonObject>& Payload, const TCHAR* Field, const
             OutError = FString::Printf(TEXT("%s[%d] needs location {x, y%s} and radiusCm above 0."), Field, Index, bNeedZ ? TEXT(", z") : TEXT(", z optional"));
             return false;
         }
+        // A radius past the region's own span reaches no further cell: the cells it covers are counted, so it is capped.
+        const double Most = (Region.W + Region.H) * FMath::Abs(Region.Scale.X);
+        if (Radius > Most)
+        {
+            OutError = FString::Printf(TEXT("%s[%d] radiusCm %.0f is wider than the region it is in (at most %.0f cm here)."), Field, Index, Radius, Most);
+            return false;
+        }
         Out.Add({Region.ToCell(At), bZ ? Region.ToCm(At) : 0.0, Radius / FMath::Abs(Region.Scale.X)});
         OutGiven.Add(bZ);
     }
@@ -85,6 +92,12 @@ bool ReadLines(const TSharedPtr<FJsonObject>& Payload, const TCHAR* Field, const
         McpTerrainCompile::FLine Line;
         double Z = 0.0, Width = DefaultWidthCm;
         const bool bShaped = Entry.IsValid() && Entry->TryGetArrayField(TEXT("points"), Points) && Points->Num() >= 2 && (!bNeedZ || Entry->TryGetNumberField(TEXT("z"), Z));
+        // Every cell measures its distance to every segment of every line: a line of thousands of points is refused.
+        if (bShaped && Points->Num() > 1024)
+        {
+            OutError = FString::Printf(TEXT("%s[%d] has %d points; at most 1024 per line."), Field, Index, Points->Num());
+            return false;
+        }
         if (bShaped)
         {
             Entry->TryGetNumberField(TEXT("widthCm"), Width);

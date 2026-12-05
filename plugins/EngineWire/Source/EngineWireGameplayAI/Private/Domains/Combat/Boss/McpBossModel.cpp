@@ -112,9 +112,9 @@ namespace {
 struct FNode {
   int32 Phase = 0, Slot = 0, Stage = 0, Left = 0, Hits = 0;
   bool bDead = false, bShown = false;
-  uint64 Key() const {
-    return uint64(Phase) | uint64(Slot) << 4 | uint64(Stage) << 9 | uint64(Left) << 12 | uint64(Hits) << 24 | uint64(bDead) << 50 | uint64(bShown) << 51;
-  }
+  // Every field whole: a placed boss's instance-edited arrays have no upper bound, and packed bit widths aliased states.
+  using FKey = TTuple<int32, int32, int32, int32, int32, bool, bool>;
+  FKey Key() const { return FKey(Phase, Slot, Stage, Left, Hits, bDead, bShown); }
 };
 } // namespace
 
@@ -125,7 +125,7 @@ FExplore Explore(const FSpec &Spec, double Hit, int32 MaxStates) {
   TArray<FNode> Nodes;
   TArray<int32> Depth, Parent;
   TArray<TArray<int32>> Back; // who leads to each state
-  TMap<uint64, int32> Index;
+  TMap<FNode::FKey, int32> Index;
   const FState First = Start(Spec);
   Nodes.Add({0, 0, First.Stage, First.Left, 0, false, false});
   Depth.Add(0);
@@ -169,7 +169,7 @@ FExplore Explore(const FSpec &Spec, double Hit, int32 MaxStates) {
         }
         Out.SkipTrace.Add(Out.SkipSteps);
       }
-      const uint64 Key = To.Key();
+      const FNode::FKey Key = To.Key();
       int32 *Found = Index.Find(Key);
       if (!Found) {
         if (Nodes.Num() >= MaxStates) {

@@ -19,6 +19,7 @@ const LIMITS: Record<string, JsonObject> = {
   dropRatio: { type: 'number', minimum: 0.01, maximum: 1, description: 'A frame holding under this share of both neighbours\' pages is a dropped frame (default 0.5).' },
   boundsJump: { type: 'number', minimum: 0.01, maximum: 1, description: 'Bounds changing by more than this share of the volume in one frame pop (default 0.25).' },
   maxStepFactor: { type: 'number', minimum: 0.1, maximum: 100, description: 'A player StepFactor above this is coarse (default 2).' },
+  maxStretch: { type: 'number', minimum: 1, maximum: 100, description: 'With a player: voxels longer one way than another by more than this factor (the actor\'s scale) are stretched (default 2).' },
 };
 
 const CHECKS: Record<string, JsonObject> = {

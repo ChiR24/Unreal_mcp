@@ -106,14 +106,15 @@ bool HandleSetMeshBuildSettings(UEngineWireSubsystem* Bridge, const FString& Req
     }
 
     Mesh->Modify();
+    Mesh->PreEditChange(nullptr);
     Mesh->GetSourceModel(Lod).BuildSettings = Next;
     if (bHasOwn)
     {
         Own->SetPropertyValue_InContainer(Mesh, bOwnField);
         Changed.Add(TEXT("generateDistanceField"));
     }
-    // As the static mesh editor's Apply Changes: the render data (and its distance field) is built from the settings.
-    Mesh->Build(true);
+    // As the static mesh editor's Apply Changes: PostEditChange builds the render data (and its distance field) from the
+    // settings once; a Build before it built everything twice.
     Mesh->PostEditChange();
     Mesh->MarkPackageDirty();
     const bool bSaved = bSave && SaveLoadedAssetThrottled(Asset);

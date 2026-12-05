@@ -111,11 +111,14 @@ void AuditMemory(FBudgetRead& Read, UWorld* World, const McpBudgetManifest::FRes
     if (OutAsset)
     {
         TSharedPtr<FJsonObject> Row = AuditRow(TEXT("asset_memory"), TEXT("assetMemoryMB"), TEXT("MB"), Budgets);
-        Row->SetNumberField(TEXT("textureMB"), McpRoundTo(TextureMB, 100.0));
+        const bool bTextures = TextureMB >= 0.0;
+        Row->SetNumberField(TEXT("textureMB"), McpRoundTo(FMath::Max(TextureMB, 0.0), 100.0));
         Row->SetNumberField(TEXT("meshMB"), McpRoundTo(MeshMB, 100.0));
         Row->SetNumberField(TEXT("audioMB"), McpRoundTo(AudioMB, 100.0));
-        Row->SetStringField(TEXT("measuredAs"), TEXT("the loaded level's textures (every mip), meshes and sounds together"));
-        Judge(Read, Row, TextureMB + MeshMB + AudioMB);
+        Row->SetBoolField(TEXT("texturesCounted"), bTextures);
+        Row->SetStringField(TEXT("measuredAs"), bTextures ? TEXT("the loaded level's textures (every mip), meshes and sounds together")
+            : TEXT("the loaded level's meshes and sounds only: no texture is built, so texture memory could not be counted"));
+        Judge(Read, Row, FMath::Max(TextureMB, 0.0) + MeshMB + AudioMB);
         *OutAsset = Row;
     }
 }

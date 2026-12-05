@@ -35,6 +35,10 @@ TArray<TSharedPtr<FJsonValue>> VerifyLandmarks(UWorld* World, const FSpec& Spec,
         if (!bHolds)
         {
             Failed.FindOrAdd(Rule)++;
+            if (Violations.Num() >= 50)
+            {
+                return;
+            }
             const TSharedPtr<FJsonObject> Entry = MakeShared<FJsonObject>();
             Entry->SetStringField(TEXT("rule"), Rule);
             Entry->SetStringField(TEXT("landmark"), Name);
@@ -47,40 +51,61 @@ TArray<TSharedPtr<FJsonValue>> VerifyLandmarks(UWorld* World, const FSpec& Spec,
     Plan.Ground = ReadGround(World, Spec, Actor, Obstacles);
     Plan.Roads = Spec.Roads;
     Plan.Sightlines = Spec.Sightlines;
-    Plan.Landmarks = Spec.Landmarks;
     Plan.WalkFrom = Spec.WalkFrom;
     Plan.WalkSlopeDeg = Spec.WalkSlopeDeg;
     Plan.GapCm = Spec.LandmarkGapCm;
+    // Only the landmarks found once are judged where they stand: one missing (or doubled) is a landmark_placed failure,
+    // never a phantom at the origin that walls the walk or casts a view. Kept spec and plan list just those, so every
+    // index below is into them; a relation to one not found is left out with it.
+    FSpec Kept = Spec;
+    Kept.Landmarks.Reset();
+    Kept.LandmarkMeshes.Reset();
+    TArray<int32> Map;
+    Map.Init(INDEX_NONE, Spec.Landmarks.Num());
     TArray<FVector2D> At;
     TArray<FLandmarkPose> Poses;
     for (int32 L = 0; L < Spec.Landmarks.Num(); ++L)
     {
-        const FString& Name = Spec.Landmarks[L].Name;
-        Judge(Name, TEXT("landmark_placed"), Found[L].Num() == 1, FString::Printf(TEXT("%d instance(s) of %s, one wanted"), Found[L].Num(), *Spec.LandmarkMeshes[L]->GetName()));
-        const FTransform Where = Found[L].Num() > 0 ? Found[L][0] : FTransform::Identity;
-        At.Add(FVector2D(Where.GetLocation()));
-        Poses.Add({Where.GetLocation(), Where.Rotator().Yaw});
-    }
-    TArray<TSharedPtr<FJsonValue>> Rows;
-    for (int32 L = 0; L < Spec.Landmarks.Num(); ++L)
-    {
-        if (Found[L].Num() != 1)
+        Judge(Spec.Landmarks[L].Name, TEXT("landmark_placed"), Found[L].Num() == 1, FString::Printf(TEXT("%d instance(s) of %s, one wanted"), Found[L].Num(), *Spec.LandmarkMeshes[L]->GetName()));
+        if (Found[L].Num() == 1)
         {
-            continue;
+            Map[L] = Kept.Landmarks.Add(Spec.Landmarks[L]);
+            Kept.LandmarkMeshes.Add(Spec.LandmarkMeshes[L]);
+            At.Add(FVector2D(Found[L][0].GetLocation()));
+            Poses.Add({Found[L][0].GetLocation(), Found[L][0].Rotator().Yaw});
         }
-        const FLandmark& Mark = Spec.Landmarks[L];
+    }
+    for (FLandmark& Mark : Kept.Landmarks)
+    {
+        Mark.Relations.RemoveAll([&Map](const FRelation& Rel) { return Rel.To.Kind == FTarget::EKind::Landmark && Map[Rel.To.Index] == INDEX_NONE; });
+        for (FRelation& Rel : Mark.Relations)
+        {
+            Rel.To.Index = Rel.To.Kind == FTarget::EKind::Landmark ? Map[Rel.To.Index] : Rel.To.Index;
+        }
+        if (Mark.bFaces && Mark.Faces.Kind == FTarget::EKind::Landmark)
+        {
+            Mark.bFaces = Map[Mark.Faces.Index] != INDEX_NONE;
+            Mark.Faces.Index = Mark.bFaces ? Map[Mark.Faces.Index] : INDEX_NONE;
+        }
+    }
+    Plan.Landmarks = Kept.Landmarks;
+    TArray<TSharedPtr<FJsonValue>> Rows;
+    for (int32 L = 0; L < Kept.Landmarks.Num(); ++L)
+    {
+        const FLandmark& Mark = Kept.Landmarks[L];
         double Z = 0.0, Slope = 0.0;
         const TCHAR* Why = nullptr;
         const bool bFits = LandmarkFits(Plan, L, At[L], Z, Slope, &Why);
         Judge(Mark.Name, TEXT("landmark_rules"), bFits, FString::Printf(TEXT("its %s rule fails where it stands"), Why ? Why : TEXT("")));
-        Judge(Mark.Name, TEXT("landmark_on_ground"), FMath::Abs(Poses[L].Location.Z - Z) <= 15.0, FString::Printf(TEXT("%.0f cm off the ground"), Poses[L].Location.Z - Z));
-        for (int32 Other = L + 1; Other < Spec.Landmarks.Num(); ++Other)
+        // On the ground read there, whatever rule failed first: a fit that stopped before sampling left Z unread.
+        FVector Normal;
+        const bool bGround = Plan.Ground.Sample(At[L], Z, Normal);
+        Judge(Mark.Name, TEXT("landmark_on_ground"), bGround && FMath::Abs(Poses[L].Location.Z - Z) <= 15.0,
+              bGround ? FString::Printf(TEXT("%.0f cm off the ground"), Poses[L].Location.Z - Z) : FString(TEXT("no ground read under it")));
+        for (int32 Other = L + 1; Other < Kept.Landmarks.Num(); ++Other)
         {
-            if (Found[Other].Num() == 1)
-            {
-                Judge(Mark.Name, TEXT("landmark_pair"), PairHolds(Plan, L, At[L], Other, At[Other]),
-                      FString::Printf(TEXT("%.0f cm from '%s': too near, or a relation between them fails"), FVector2D::Distance(At[L], At[Other]), *Spec.Landmarks[Other].Name));
-            }
+            Judge(Mark.Name, TEXT("landmark_pair"), PairHolds(Plan, L, At[L], Other, At[Other]),
+                  FString::Printf(TEXT("%.0f cm from '%s': too near, in a view it must be seen in, or a relation between them fails"), FVector2D::Distance(At[L], At[Other]), *Kept.Landmarks[Other].Name));
         }
         int32 On = 0;
         for (int32 P = 0; P < Plants.Num(); ++P)
@@ -118,16 +143,16 @@ TArray<TSharedPtr<FJsonValue>> VerifyLandmarks(UWorld* World, const FSpec& Spec,
     }
     TArray<bool> Reached;
     Walk(Plan, At, Blocked, Reached);
-    for (int32 L = 0; L < Spec.Landmarks.Num(); ++L)
+    for (int32 L = 0; L < Kept.Landmarks.Num(); ++L)
     {
-        if (Found[L].Num() == 1 && Spec.Landmarks[L].bReachable)
+        if (Kept.Landmarks[L].bReachable)
         {
-            Judge(Spec.Landmarks[L].Name, TEXT("landmark_reach"), Reached[L], TEXT("no walk reaches it from the roads (or walkFrom), plants and landmarks in the way"));
+            Judge(Kept.Landmarks[L].Name, TEXT("landmark_reach"), Reached[L], TEXT("no walk reaches it from the roads (or walkFrom), plants and landmarks in the way"));
         }
     }
     // Each view it must be seen in: past the plants' mesh bounds and through the level.
-    FSpec Views = Spec;
-    Views.Sightlines = SeenLines(Spec, Poses, &Views.SightlineNames);
+    FSpec Views = Kept;
+    Views.Sightlines = SeenLines(Kept, Poses, &Views.SightlineNames);
     if (Views.Sightlines.Num() > 0)
     {
         Views.SightlineNames.RemoveAt(0, Views.SightlineNames.Num() - Views.Sightlines.Num());

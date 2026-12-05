@@ -54,20 +54,32 @@ struct FChanges
 {
 	TArray<TSharedPtr<FJsonValue>> Rows;
 	FString Failed;
+	TArray<TPair<FString, FString>> Was;  // each variable set, with its value before, for PutBack
 	void Set(const TCHAR* Name, const FString& Value)
 	{
 		const IConsoleVariable* Found = IConsoleManager::Get().FindConsoleVariable(Name);
-		const FString Was = Found ? Found->GetString() : FString();
-		if (!SetVar(Name, Value))
+		const FString Old = Found ? Found->GetString() : FString();
+		if (!Failed.IsEmpty() || !SetVar(Name, Value))
 		{
 			Failed = Failed.IsEmpty() ? FString(Name) : Failed;
 			return;
 		}
+		Was.Emplace(Name, Old);
 		const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
 		Row->SetStringField(TEXT("variable"), Name);
-		Row->SetStringField(TEXT("from"), Was);
+		Row->SetStringField(TEXT("from"), Old);
 		Row->SetStringField(TEXT("to"), Value);
 		Rows.Add(MakeShared<FJsonValueObject>(Row));
+	}
+	// Every variable set goes back to its value before, last first.
+	void PutBack()
+	{
+		for (int32 Index = Was.Num() - 1; Index >= 0; --Index)
+		{
+			SetVar(*Was[Index].Key, Was[Index].Value);
+		}
+		Was.Reset();
+		Rows.Reset();
 	}
 };
 } // namespace
@@ -141,7 +153,8 @@ bool HandleConfigureUpscaler(UEngineWireSubsystem& Bridge, const FString& Reques
 	}
 	if (!Changes.Failed.IsEmpty())
 	{
-		return Refuse(FString::Printf(TEXT("%s did not take the value asked (missing, or held read-only)."), *Changes.Failed), TEXT("CVAR_UNAVAILABLE"));
+		Changes.PutBack();
+		return Refuse(FString::Printf(TEXT("%s did not take the value asked (missing, or held read-only), so every setting was put back."), *Changes.Failed), TEXT("CVAR_UNAVAILABLE"));
 	}
 	TArray<TSharedPtr<FJsonValue>> Persisted;
 	bool bSaved = false;

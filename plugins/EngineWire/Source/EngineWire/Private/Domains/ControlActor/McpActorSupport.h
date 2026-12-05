@@ -325,10 +325,7 @@ bool McpIsGroundLike(const AActor *Actor);
 // the placement is judged, so a tag of mcp.placement.ok counts.
 void McpApplySpawnOrganisation(AActor *Actor, const TSharedPtr<FJsonObject> &Payload);
 
-// The actor in World that a later call naming Name would find (lookups match a label or an object name, ignoring case),
-// or null. A spawn given actorName refuses a name one already answers to: a second actor under it would leave every
-// later call by that name picking one of the two.
-AActor *McpActorAnsweringTo(UWorld *World, const FString &Name);
+// McpActorAnsweringTo and McpActorNameTakenMessage: Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h.
 
 // A spawn or a move answers where the actor ended up, and which faces of it share a plane with another (z-fighting). Run
 // as an item of spawn_batch or of set_transform's actors, or as a step of run_script (captured: no client reads that

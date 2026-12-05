@@ -73,6 +73,10 @@ struct FSnapshot
  *  also removes those components. */
 ENGINEWIRE_API FSnapshot TakeSnapshot(UBlueprint* Blueprint);
 
+/** Puts the Blueprint back to Before (a TakeSnapshot taken before a caller's edits and Author calls, which a later
+ *  step of the caller's own then failed) and saves it, unless its package was already dirty at Before. */
+ENGINEWIRE_API bool RestoreSnapshot(UBlueprint* Blueprint, const FSnapshot& Before);
+
 /** Puts a Blueprint back after a build_graph batch failed (Before taken before step 0), and saves it when its package
  *  was clean before, so the disk matches too. Results holds a row per step up to the failed one, which it cuts to that
  *  row (the others name undone nodes). Returns the reply's sentence on what remains. */

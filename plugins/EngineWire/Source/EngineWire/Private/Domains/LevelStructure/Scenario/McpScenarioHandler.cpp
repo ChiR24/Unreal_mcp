@@ -85,6 +85,11 @@ bool HandleGenerateScenario(UEngineWireSubsystem* Bridge, const FString& Request
     {
         return Refuse(Error, TEXT("NAME_TAKEN"));
     }
+    if (!Job.SaveAs.IsEmpty() && Inline && Stored(Job.SaveAs) && !GetJsonBoolField(Payload, TEXT("replaceSaved"), false))
+    {
+        return Refuse(FString::Printf(TEXT("A scenario named '%s' is already kept: send replaceSaved true to write over it, or another saveAs."), *Job.SaveAs),
+                      TEXT("NAME_TAKEN"));
+    }
     if (!Job.SaveAs.IsEmpty() && (!Inline || !Store(Job.SaveAs, Json)))
     {
         return Refuse(Inline ? TEXT("saveAs must be letters, digits and underscores, and the file writable.") : TEXT("saveAs keeps an inline scenario."),

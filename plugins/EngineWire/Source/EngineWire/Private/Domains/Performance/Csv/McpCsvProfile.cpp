@@ -21,6 +21,22 @@ double Percentile(TArray<double> Values, double Share)
 
 double Round(double Value) { return FMath::RoundToDouble(Value * 100.0) / 100.0; }
 
+// A cell's number, exponent notation included (1e-05 read as 0: IsNumeric takes no exponent); 0 when it is none.
+double Number(const FString& Raw)
+{
+    const FString Cell = Raw.TrimStartAndEnd();
+    int32 At = INDEX_NONE;
+    if (!Cell.FindLastChar(TEXT('e'), At))
+    {
+        Cell.FindLastChar(TEXT('E'), At);
+    }
+    const FString Mantissa = At == INDEX_NONE ? Cell : Cell.Left(At);
+    const FString Exponent = At == INDEX_NONE ? FString(TEXT("0")) : Cell.Mid(At + 1);
+    const FString Digits = Exponent.StartsWith(TEXT("-")) || Exponent.StartsWith(TEXT("+")) ? Exponent.Mid(1) : Exponent;
+    const bool bWhole = !Digits.IsEmpty() && Digits.IsNumeric() && !Digits.Contains(TEXT("."));
+    return !Mantissa.IsEmpty() && Mantissa.IsNumeric() && bWhole ? FCString::Atod(*Cell) : 0.0;
+}
+
 // A column in milliseconds: the Exclusive/ scopes and the thread and GPU times. The writer's other columns are counts and
 // megabytes (draw calls, GPUMem/LocalUsedMB), which outranked every timing by their size.
 bool IsTiming(const FString& Name)
@@ -63,7 +79,7 @@ TSharedPtr<FJsonObject> Summarize(const FString& Csv, int32 Top, double HitchMs,
         if (Cells.Num() == 0 || Cells[0].TrimStartAndEnd() == Header[0] || Cells[0].TrimStart().StartsWith(TEXT("["))) break;
         for (int32 Col = 0; Col < Header.Num(); ++Col)
         {
-            Columns[Col].Add(Cells.IsValidIndex(Col) && Cells[Col].TrimStartAndEnd().IsNumeric() ? FCString::Atod(*Cells[Col].TrimStartAndEnd()) : 0.0);
+            Columns[Col].Add(Cells.IsValidIndex(Col) ? Number(Cells[Col]) : 0.0);
         }
     }
     const int32 Frames = Columns.Num() > 0 ? Columns[0].Num() : 0;

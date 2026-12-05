@@ -38,6 +38,10 @@ bool HandleSquadTactics(UEngineWireSubsystem *Bridge, const FString &RequestId, 
   if (!Soldier->ParentClass || !Soldier->ParentClass->IsChildOf(APawn::StaticClass())) {
     return Fail(TEXT("Squad tactics drive a Pawn: blueprintPath must name a Pawn or Character Blueprint"), TEXT("NOT_A_PAWN_BLUEPRINT"));
   }
+  // The contexts' recipes and the proof read the soldier's class: a Blueprint that has never compiled has none.
+  if (!Soldier->GeneratedClass) {
+    return Fail(FString::Printf(TEXT("%s has never compiled, so it has no class to drive: compile it first"), *Soldier->GetName()), TEXT("NOT_COMPILED"));
+  }
   const bool bScenario = Payload->HasField(TEXT("squad")) || Payload->HasField(TEXT("threat"));
   if (!bCompile) {
     const TSharedPtr<FJsonObject> Audit = McpTactics::Audit(*World, *Soldier, Payload, Why, Code);
@@ -61,6 +65,9 @@ bool HandleSquadTactics(UEngineWireSubsystem *Bridge, const FString &RequestId, 
     if (!R.bApplied) {
       Bridge->SendAutomationResponse(Socket, RequestId, false, R.Message, R.Report, R.ErrorCode);
       return true;
+    }
+    if (!Context->GeneratedClass) {
+      return Fail(FString::Printf(TEXT("%s was written but did not compile, so the query has no class to name"), *Context->GetName()), TEXT("NOT_COMPILED"));
     }
   }
   WriteBlackboard(*A.Blackboard);

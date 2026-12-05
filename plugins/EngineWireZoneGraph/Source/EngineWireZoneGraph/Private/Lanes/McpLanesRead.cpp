@@ -9,6 +9,7 @@
 #if MCP_HAS_ZONEGRAPH // the engine plugin this file reads is linked (EngineWireZoneGraph.Build.cs)
 
 #include "EngineUtils.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "ZoneGraphData.h"
 #include "ZoneGraphSettings.h"
 #include "ZoneGraphSubsystem.h"
@@ -44,6 +45,11 @@ bool Read(UWorld* World, FGraph& Out, TArray<AActor*>& Stale, FString& Error)
 	for (TActorIterator<AZoneGraphData> It(World); It; ++It)
 	{
 		AZoneGraphData* Data = *It;
+		// A restricted caller reads the lanes of the levels its paths hold only.
+		if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Data))
+		{
+			continue;
+		}
 		Covered.Add(Data->GetLevel());
 		// Shapes are editor only: in Play the lanes are what the level carries.
 		if (!World->IsGameWorld() && ShapeHash(Subsystem->GetBuilder(), Data->GetLevel()) != Data->GetCombinedShapeHash())

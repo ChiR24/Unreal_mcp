@@ -12,6 +12,7 @@
 #include "Foundation/BridgeHelpers/Blueprints/McpBPAssetLoad.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Safety/McpSafeOperationsAssetSave.h"
 
 #include "Components/CapsuleComponent.h"
 #include "Engine/Blueprint.h"
@@ -102,6 +103,8 @@ bool HandleCompanion(UEngineWireSubsystem *Bridge, const FString &RequestId, con
     Compiled->Modify();
     Compiled->AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
     Companion->MarkPackageDirty();
+    // The authored graphs were saved; this setting, made after them, is saved too (it was left only in memory).
+    McpSafeOperations::McpSafeAssetSave(Companion);
   }
   Strip(Report);
   Report->SetNumberField(TEXT("halfHeight"), Spec.HalfHeight);

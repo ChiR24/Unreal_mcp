@@ -15,7 +15,7 @@
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "Editor.h"
-#include "EditorAssetLibrary.h"
+#include "Safety/McpSafeOperations.h"
 #include "Engine/Blueprint.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
@@ -23,6 +23,8 @@
 #include "EngineWireSubsystem.h"
 #include "FlowField/McpFlowFieldNav.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
+#include "Foundation/McpCapabilityPrincipal.h"
+#include "Foundation/McpOwnTransaction.h"
 #include "GameFramework/Character.h"
 
 namespace McpTraversal
@@ -31,15 +33,29 @@ namespace
 {
 const FName PillarTag(TEXT("McpParkour"));
 const FName CourseTag(TEXT("McpParkourCourse"));
+
+// A pillar of this course: Prefix and its index, so course "A" never takes "A_2"'s pillars (Parkour_A_2_0).
+bool OwnPillar(const AActor& Actor, const FString& Prefix)
+{
+	const FString Label = Actor.GetActorLabel();
+	return Actor.ActorHasTag(PillarTag) && Label.StartsWith(Prefix) && Label.Len() > Prefix.Len() && Label.RightChop(Prefix.Len()).IsNumeric()
+		&& !Label.RightChop(Prefix.Len()).Contains(TEXT("."));
+}
 } // namespace
 
 bool HandleBuildParkourCourse(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
 	TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
 	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	// Once the old course goes, every change is one undo step, taken back when the build is refused after it.
+	TUniquePtr<FMcpOwnTransaction> Transaction;
+	const auto Undone = [&]() { return Transaction && Transaction->Undo(); };
 	const auto Refuse = [&](const FString& Code, const FString& Message)
 	{
-		Bridge.SendAutomationError(Socket, RequestId, Message, Code);
+		const bool bWrote = Transaction.IsValid();
+		const bool bUndone = Undone();
+		Bridge.SendAutomationError(Socket, RequestId, Message + (!bWrote ? TEXT("") : bUndone ? TEXT(" The level was put back as it was.")
+			: TEXT(" The changes could not be undone: use Undo in the editor.")), Code);
 		return true;
 	};
 	if (!World || GEditor->PlayWorld)
@@ -59,10 +75,22 @@ bool HandleBuildParkourCourse(UEngineWireSubsystem& Bridge, const FString& Reque
 	{
 		return Refuse(TEXT("NOT_A_CHARACTER"), FString::Printf(TEXT("runner names %s, which is no Character Blueprint."), *RunnerPath));
 	}
-	FMark From, To;
-	if (!Payload->HasField(TEXT("from")) || !Locate(World, Payload->TryGetField(TEXT("from")), From, Error))
+	if (Runner && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Runner))
 	{
-		return Refuse(TEXT("ACTOR_NOT_FOUND"), Payload->HasField(TEXT("from")) ? Error : FString(TEXT("from is required: the actor or [x, y, z] the course starts at.")));
+		return Refuse(TEXT("PATH_NOT_PERMITTED"), FString::Printf(TEXT("%s is outside this caller's paths. Nothing was changed."), *RunnerPath));
+	}
+	if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(World->GetCurrentLevel()))
+	{
+		return Refuse(TEXT("PATH_NOT_PERMITTED"), TEXT("The current level is outside this caller's paths. Nothing was changed."));
+	}
+	FMark From, To;
+	if (!Payload->HasField(TEXT("from")))
+	{
+		return Refuse(TEXT("INVALID_ARGUMENT"), TEXT("from is required: the actor or [x, y, z] the course starts at."));
+	}
+	if (!Locate(World, Payload->TryGetField(TEXT("from")), From, Error))
+	{
+		return Refuse(TEXT("ACTOR_NOT_FOUND"), Error);
 	}
 	FCourseSpec Spec;
 	Spec.Start = From.At;
@@ -90,11 +118,16 @@ bool HandleBuildParkourCourse(UEngineWireSubsystem& Bridge, const FString& Reque
 	TArray<AActor*> Old;
 	for (TActorIterator<AActor> It(World); It; ++It)
 	{
-		if (It->ActorHasTag(PillarTag) && It->GetActorLabel().StartsWith(Prefix))
+		if (OwnPillar(**It, Prefix))
 		{
+			if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(*It))
+			{
+				return Refuse(TEXT("PATH_NOT_PERMITTED"), FString::Printf(TEXT("Pillar %s of this course is in a level outside this caller's paths. Nothing was changed."), *It->GetActorLabel()));
+			}
 			Old.Add(*It);
 		}
 	}
+	Transaction = MakeUnique<FMcpOwnTransaction>(FText::FromString(TEXT("Build Parkour Course ") + Name));
 	for (AActor* Each : Old)
 	{
 		World->EditorDestroyActor(Each, true);
@@ -114,7 +147,9 @@ bool HandleBuildParkourCourse(UEngineWireSubsystem& Bridge, const FString& Reque
 	{
 		const FPillar& Pillar = Pillars[Index];
 		const double Tall = FMath::Max(Pillar.Top.Z - Pillar.BottomZ + 1.0, 10.0);
-		AStaticMeshActor* Actor = World->SpawnActor<AStaticMeshActor>(FVector(Pillar.Top.X, Pillar.Top.Y, Pillar.Top.Z - 0.5 * Tall), FRotator(0.0, Pillar.Yaw, 0.0));
+		FActorSpawnParameters Params;
+		Params.ObjectFlags |= RF_Transactional;
+		AStaticMeshActor* Actor = World->SpawnActor<AStaticMeshActor>(FVector(Pillar.Top.X, Pillar.Top.Y, Pillar.Top.Z - 0.5 * Tall), FRotator(0.0, Pillar.Yaw, 0.0), Params);
 		if (!Actor)
 		{
 			return Refuse(TEXT("SPAWN_FAILED"), TEXT("Could not place a pillar."));
@@ -142,7 +177,12 @@ bool HandleBuildParkourCourse(UEngineWireSubsystem& Bridge, const FString& Reque
 	FVerdict Verdict;
 	if (!Judge(World, Check, Verdict))
 	{
-		return Refuse(Verdict.Code, FString::Printf(TEXT("The pillars are placed, but verify_traversal could not judge them: %s"), *Verdict.Message));
+		return Refuse(Verdict.Code, FString::Printf(TEXT("The pillars were placed, but verify_traversal could not judge them: %s"), *Verdict.Message));
+	}
+	// A course is stored only proven: a hop not made or one that can be skipped is no course of this difficulty.
+	if (Verdict.Result->GetStringField(TEXT("verdict")) != TEXT("ok"))
+	{
+		return Refuse(TEXT("COURSE_NOT_PROVEN"), FString::Printf(TEXT("The designed pillars failed verify_traversal: %s Try another seed, difficulty or platformCm."), *Verdict.Message));
 	}
 	UBlueprint* CourseBlueprint = McpActorStore::ActorBlueprint(GetJsonStringField(Payload, TEXT("blueprintPath"), TEXT("/Game/AI/BP_ParkourCourse")), TEXT("a parkour course"), Error);
 	if (!CourseBlueprint)
@@ -152,7 +192,7 @@ bool HandleBuildParkourCourse(UEngineWireSubsystem& Bridge, const FString& Reque
 	const TSharedPtr<FJsonObject> CourseReport = MakeShared<FJsonObject>();
 	if (!McpBlueprintBehaviour::AuthorRecipeFile(Bridge, RequestId, Socket, CourseBlueprint, TEXT("AI"), TEXT("ParkourCourse"), {}, CourseReport))
 	{
-		return true;
+		return Undone(), true; // the recipe answered, and put the Blueprint back itself
 	}
 	AActor* Course = CourseBlueprint->GeneratedClass ? McpActorStore::Place(World, CourseBlueprint->GeneratedClass, CourseTag, TEXT("ParkourCourse_") + Name) : nullptr;
 	if (!Course || !WriteCourse(Course, Verdict.Route, Moves))
@@ -163,11 +203,17 @@ bool HandleBuildParkourCourse(UEngineWireSubsystem& Bridge, const FString& Reque
 	const TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
 	Result->SetStringField(TEXT("course"), Course->GetActorLabel());
 	Result->SetStringField(TEXT("blueprint"), CourseBlueprint->GetPathName());
-	Result->SetBoolField(TEXT("saved"), UEditorAssetLibrary::SaveLoadedAsset(CourseBlueprint, false));
 	Result->SetArrayField(TEXT("pillars"), Route);
 	Result->SetArrayField(TEXT("tops"), Placed);
 	Result->SetNumberField(TEXT("hops"), Verdict.Route.Num());
 	Result->SetNumberField(TEXT("difficulty"), Spec.Difficulty);
+	// The pillars only lean toward to (the hop count is a straight-line estimate): say how far the last one ends from it.
+	const double Short = Spec.bTo ? FVector::Dist2D(Pillars.Last().Top, Spec.To) : 0.0;
+	if (Spec.bTo)
+	{
+		Result->SetNumberField(TEXT("endsFromToCm"), FMath::RoundToDouble(Short));
+	}
+	const FString Ends = Spec.bTo && Short > Stride ? FString::Printf(TEXT(" It ends %.0f m short of to: add hops."), Short / 100.0) : FString();
 
 	if (Runner)
 	{
@@ -179,9 +225,8 @@ bool HandleBuildParkourCourse(UEngineWireSubsystem& Bridge, const FString& Reque
 		const TSharedPtr<FJsonObject> RunnerReport = MakeShared<FJsonObject>();
 		if (!McpBlueprintBehaviour::AuthorRecipeFile(Bridge, RequestId, Socket, Runner, TEXT("AI"), TEXT("RunParkourCourse"), Values, RunnerReport))
 		{
-			return true;
+			return Undone(), true;
 		}
-		RunnerReport->SetBoolField(TEXT("saved"), UEditorAssetLibrary::SaveLoadedAsset(Runner, false));
 		if (GetJsonBoolField(Payload, TEXT("spawnRunner"), true))
 		{
 			const FString Label = TEXT("ParkourRunner_") + Name;
@@ -195,10 +240,17 @@ bool HandleBuildParkourCourse(UEngineWireSubsystem& Bridge, const FString& Reque
 		}
 		Result->SetObjectField(TEXT("runner"), RunnerReport);
 	}
+	Transaction->Keep();
+	// Saved only now: an undo after a refused runner step takes back memory, never a saved file.
+	Result->SetBoolField(TEXT("saved"), McpSafeAssetSave(CourseBlueprint));
+	if (Runner)
+	{
+		Result->GetObjectField(TEXT("runner"))->SetBoolField(TEXT("saved"), McpSafeAssetSave(Runner));
+	}
 	Result->SetStringField(TEXT("verdict"), Verdict.Result->GetStringField(TEXT("verdict")));
 	Result->SetObjectField(TEXT("verify"), Verdict.Result);
-	Bridge.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("%s: %d pillars, %d hops at difficulty %.2f; verify_traversal: %s"),
-		*Course->GetActorLabel(), Pillars.Num(), Verdict.Route.Num(), Spec.Difficulty, *Verdict.Message), Result);
+	Bridge.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("%s: %d pillars, %d hops at difficulty %.2f; verify_traversal: %s%s"),
+		*Course->GetActorLabel(), Pillars.Num(), Verdict.Route.Num(), Spec.Difficulty, *Verdict.Message, *Ends), Result);
 	return true;
 }
 } // namespace McpTraversal

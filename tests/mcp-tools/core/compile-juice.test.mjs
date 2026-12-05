@@ -108,7 +108,7 @@ const testCases = [
   { scenario: 'COMPILE: a hit with a 1 kHz ping, to be measured', toolName: 'manage_effect', arguments: { action: 'compile_juice', blueprintPath: LIVE, events: [{ name: 'Hit', burst: 'none', sound: TONE, pitchDrop: 2, pitchJitter: 1, hitstop: 120 }] }, expected: 'success', timeoutMs: 120000, assertions: [
     { path: 'structuredContent.result.verdict', equals: 'pass', label: 'proved' },
   ] },
-  { scenario: 'ERROR: measuring with no game running', toolName: 'manage_effect', arguments: { action: 'measure_juice', blueprintPath: LIVE }, expected: 'error|PIE_NOT_RUNNING' },
+  { scenario: 'ERROR: measuring with no game running', toolName: 'manage_effect', arguments: { action: 'measure_juice', blueprintPath: LIVE }, expected: 'error|EDITOR_STATE_MISMATCH' },
   { scenario: 'Setup: start Play', toolName: 'control_editor', arguments: { action: 'play' }, expected: 'success' },
   { scenario: 'MEASURE: the shake on the player camera, the pause on a fixed 30 fps clock, the ping through the mixer', toolName: 'manage_effect', arguments: { action: 'measure_juice', blueprintPath: LIVE, magnitudes: [0.25, 0.5, 1], fps: 30 }, expected: 'success', timeoutMs: 600000, assertions: [
     { path: 'structuredContent.result.verdict', equals: 'pass', label: 'what the player sees and hears follows the model' },

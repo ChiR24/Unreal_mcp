@@ -142,23 +142,28 @@ bool HandleCompileWeatherCycle(UEngineWireSubsystem& Bridge, const FString& Requ
         if (!Name.IsEmpty() && !*One.Value) return Fail(FString::Printf(TEXT("%s names no actor '%s'."), One.Key, *Name), TEXT("ACTOR_NOT_FOUND"));
     }
     ULightComponent* SunLight = Sun->GetLightComponent();
-    Spec.SunLux = FMath::Max(0.0, GetJsonNumberField(Payload, TEXT("sunLux"), SunLight ? SunLight->Intensity : 10.0));
+    if (!SunLight) return Fail(FString::Printf(TEXT("%s has no light component to drive."), *Sun->GetActorLabel()), TEXT("INVALID_ARGUMENT"));
+    Spec.SunLux = FMath::Max(0.0, GetJsonNumberField(Payload, TEXT("sunLux"), SunLight->Intensity));
     Spec.SkyIntensity = FMath::Max(0.0, GetJsonNumberField(Payload, TEXT("skyIntensity"), Sky && Sky->GetLightComponent() ? Sky->GetLightComponent()->Intensity : 1.0));
 
     const FString Path = GetJsonStringField(Payload, TEXT("sequencePath"), TEXT(""));
     if (!Path.StartsWith(TEXT("/"))) return Fail(TEXT("sequencePath names the level sequence to write, such as /Game/Weather/LS_Day."), TEXT("INVALID_ARGUMENT"));
     const double DayLength = FMath::Clamp(GetJsonNumberField(Payload, TEXT("dayLengthSeconds"), 600.0), 10.0, 86400.0);
     const TArray<EState> Day = States(Spec);
-    TArray<double> Horizon;
-    const TArray<double> Hours = KeyHours(Spec, Day.Num(), GetJsonNumberField(Payload, TEXT("keyMinutes"), 30.0), Horizon);
+    double Sunrise = -1.0, Sunset = -1.0;
+    const TArray<double> Hours = KeyHours(Spec, Day.Num(), GetJsonNumberField(Payload, TEXT("keyMinutes"), 30.0), Sunrise, Sunset);
 
     ULevelSequence* Sequence = Cast<ULevelSequence>(McpLoadAsset(Path));
-    FString NameError;
-    if (!Sequence) Sequence = McpSequence::CreateSequenceAsset(FPackageName::GetShortName(Path), FPackageName::GetLongPackagePath(Path), NameError);
+    FString CreateError, CreateCode;
+    if (!Sequence) Sequence = McpSequence::CreateSequenceAsset(FPackageName::GetShortName(Path), FPackageName::GetLongPackagePath(Path), CreateError, CreateCode);
     UMovieScene* Scene = Sequence ? Sequence->GetMovieScene() : nullptr;
-    if (!Scene) return Fail(NameError.IsEmpty() ? FString::Printf(TEXT("No level sequence could be made at '%s'."), *Path) : NameError, TEXT("CREATE_ASSET_FAILED"));
+    if (!Scene) return Fail(CreateError.IsEmpty() ? FString::Printf(TEXT("No level sequence could be made at '%s'."), *Path) : CreateError, CreateCode.IsEmpty() ? TEXT("CREATE_ASSET_FAILED") : *CreateCode);
     TArray<UObject*> Touched = {Sequence, Scene, Sun};
     for (AActor* Actor : TArray<AActor*>{Sky, Fog, Rain, Snow}) if (Actor) Touched.Add(Actor);
+    // The light components themselves change (mobility, temperature, real-time capture): recorded with their actors, so
+    // the undo step puts those back too.
+    Touched.Add(SunLight);
+    if (Sky && Sky->GetLightComponent()) Touched.Add(Sky->GetLightComponent());
     const FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Weather Cycle")), EMcpMutationDurability::EditorStateOnly, Touched);
     if (!Transaction.IsRecordingUndo()) return Fail(Transaction.GetRefusalDetail(), Transaction.GetRefusalCode());
 
@@ -258,8 +263,8 @@ bool HandleCompileWeatherCycle(UEngineWireSubsystem& Bridge, const FString& Requ
     Result->SetStringField(TEXT("sequencePath"), Sequence->GetPathName());
     Result->SetArrayField(TEXT("segments"), Segments);
     Result->SetNumberField(TEXT("keys"), Hours.Num());
-    if (Horizon.Num() > 0) Result->SetNumberField(TEXT("sunriseHour"), FMath::RoundToDouble(Horizon[0] * 100.0) / 100.0);
-    if (Horizon.Num() > 1) Result->SetNumberField(TEXT("sunsetHour"), FMath::RoundToDouble(Horizon[1] * 100.0) / 100.0);
+    if (Sunrise >= 0.0) Result->SetNumberField(TEXT("sunriseHour"), FMath::RoundToDouble(Sunrise * 100.0) / 100.0);
+    if (Sunset >= 0.0) Result->SetNumberField(TEXT("sunsetHour"), FMath::RoundToDouble(Sunset * 100.0) / 100.0);
     if (!PlayerName.IsEmpty()) Result->SetStringField(TEXT("player"), PlayerName);
     Transaction.DescribeInto(Result);
     const TSharedPtr<FJsonObject> Proof = AuditCycle(*Sequence, World, Payload);

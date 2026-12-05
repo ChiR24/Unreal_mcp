@@ -197,7 +197,9 @@ struct ENGINEWIRE_API FMcpExtraction
 	double Cost = 0.0;
 	/** DAG cost of the choice, whatever the mode. */
 	double DagCost = 0.0;
-	/** ExactDag: true when the solver proved no cheaper choice exists (in its integer costs). */
+	/** ExactDag: true when the solver proved its choice cheapest in its integer costs. The choice kept is that one, or
+	 *  the greedy one when it costs less in the real costs; either way no choice is cheaper than Cost by more than
+	 *  OptimalWithin. */
 	bool bOptimal = false;
 	/** ExactDag: how far below Cost the true optimum can lie from the integer rounding of the costs. */
 	double OptimalWithin = 0.0;

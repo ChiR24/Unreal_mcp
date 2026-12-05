@@ -126,8 +126,9 @@ enum class ENavStep : uint8
     Done,  // walked (or no nav mesh asked)
     Fail,  // Out.Why says why
 };
-/** One nav round on Out.Poses (laid from the grid spots Grid): walked, and on a miss cut and sent round again. */
-ENavStep NavStep(const FLandmarkPlan& Plan, McpCpSat::FModel& M, const TArray<FVector2D>& Grid, const TArray<int32>& Chosen, int32 Round, double Ends, FLandmarkSolve& Out);
+/** One nav round on Out.Poses (annealed from the grid spots Chosen picked): walked, and on a miss that whole choice cut
+    and sent round again. */
+ENavStep NavStep(const FLandmarkPlan& Plan, McpCpSat::FModel& M, const TArray<int32>& Chosen, int32 Round, double Ends, FLandmarkSolve& Out);
 /** The walk on a Recast nav mesh built in a probe world for the level's agent (no steeper than WalkSlopeDeg) on the
     ground as read, each landmark's mesh standing at its pose: a landmark is reached when nav polygons a start reaches
     lie beside its footprint. Facts about the build go into Report. */
@@ -145,7 +146,8 @@ bool AllReached(const FLandmarkPlan& Plan, const TArray<FVector2D>& At, TArray<T
     the sightlines, seen from each of SeenFrom, its road and point relations held. OutZ is the ground there, OutSlope the
     steepest sample under its footprint; OutWhy names the first rule that fails. */
 bool LandmarkFits(const FLandmarkPlan& Plan, int32 L, const FVector2D& At, double& OutZ, double& OutSlope, const TCHAR** OutWhy = nullptr);
-/** Whether landmarks A at AtA and B at AtB may stand together: footprints GapCm apart and their relations to each other. */
+/** Whether landmarks A at AtA and B at AtB may stand together: footprints GapCm apart, their relations to each other, and
+    neither standing in a view the other must be seen in. */
 bool PairHolds(const FLandmarkPlan& Plan, int32 A, const FVector2D& AtA, int32 B, const FVector2D& AtB);
 /** Plan distance from At to a road, a point or a landmark (at Placed[Index]). */
 double DistanceTo(const FLandmarkPlan& Plan, const FTarget& To, const FVector2D& At, const TArray<FVector2D>& Placed);

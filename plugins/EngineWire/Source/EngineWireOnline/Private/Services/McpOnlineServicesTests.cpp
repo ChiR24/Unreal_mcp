@@ -75,6 +75,9 @@ bool FMcpOnlineServicesTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("a quoted comma stays in its field"), Fields.FindRef(TEXT("ArtifactName")), FString(TEXT("A,B")));
 	TestEqual(TEXT("an unquoted field"), Fields.FindRef(TEXT("ProductId")), FString(TEXT("p1")));
 	TestEqual(TEXT("formatted back"), McpIniEdit::FormatStruct({{TEXT("A"), TEXT("1")}, {TEXT("B"), TEXT("x")}}), FString(TEXT("(A=\"1\",B=\"x\")")));
+	const FString Tricky(TEXT("a\",B=\"x\\"));
+	TestEqual(TEXT("a quote and backslash survive a round trip"), McpIniEdit::ParseStruct(McpIniEdit::FormatStruct({{TEXT("A"), Tricky}})).FindRef(TEXT("A")), Tricky);
+	TestFalse(TEXT("a line break is no ini text"), McpIniEdit::IsLineSafe(TEXT("x\n[Other]")));
 	TestTrue(TEXT("64 hex is a key"), McpOnlineServices::ValidEncryptionKey(Key));
 	TestEqual(TEXT("eos is EOS"), McpOnlineServices::CanonicalService(TEXT("eos")), FString(TEXT("EOS")));
 	TestEqual(TEXT("Epic services come from OnlineServicesEOS"), McpOnlineServices::ServicesPlugins(TEXT("epic"))[0], FString(TEXT("OnlineServicesEOS")));

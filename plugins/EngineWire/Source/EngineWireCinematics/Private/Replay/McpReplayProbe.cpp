@@ -24,6 +24,7 @@
 #include "HAL/PlatformTime.h"
 #include "NetworkReplayStreaming.h"
 #include "ReplaySubsystem.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 namespace McpReplay
 {
@@ -54,7 +55,8 @@ void FProbe::Start(UWorld& World)
 	{
 		const bool bNamed = Only.IsEmpty() || Only.Contains(It->GetActorLabel()) || Only.Contains(It->GetName())
 			|| (Killcam && (It->GetActorLabel() == Killcam->Killer || It->GetActorLabel() == Killcam->Victim));
-		if (bNamed && Trackable(**It))
+		// A restricted caller tracks only the actors within its paths.
+		if (bNamed && Trackable(**It) && McpCapabilityPrincipal::ActiveRequestPermitsObject(*It))
 		{
 			FTrack& Track = Tracks.AddDefaulted_GetRef();
 			Track.Name = It->GetName();
@@ -140,9 +142,16 @@ bool FProbe::Tick(float)
 		const UDemoNetDriver* Driver = World->GetDemoNetDriver();
 		const double Time = Driver ? Driver->GetDemoCurrentTime() : 0.0;
 		const double Total = Driver ? Driver->GetDemoTotalTime() : 0.0;
-		while (Next < Samples && (Time >= Next * Interval || Time >= Total - 0.01))
+		while (Next < Samples && Time >= Next * Interval)
 		{
 			SampleReplay(*World, Next++, Total);
+		}
+		// A replay that ends before the recording's last sample time holds nothing for the rest: those are left out of
+		// the comparison and counted, not all taken at once from its last frame.
+		if (Next < Samples && Time >= Total - 0.01)
+		{
+			PastEnd = Samples - Next;
+			Next = Samples;
 		}
 		if (Next >= Samples)
 		{
@@ -227,6 +236,17 @@ void FProbe::Finalise(UWorld& World, UReplaySubsystem& Replay)
 		{
 			Self->bListing = false;
 			Self->bFinalised = Result.FoundStreams.ContainsByPredicate([&Self](const FNetworkReplayStreamInfo& Info) { return Info.Name == Self->Name && !Info.bIsLive; });
+			// Earlier probes' recordings are removed: only this run's is kept (the reply names it), so probes do not pile
+			// up in the project's demos. A streamer of its own carries the deletes, which outlive this probe's.
+			static TSharedPtr<INetworkReplayStreamer> Cleanup;
+			for (const FNetworkReplayStreamInfo& Info : Result.FoundStreams)
+			{
+				if (Self->bFinalised && Info.Name != Self->Name && Info.Name.StartsWith(TEXT("McpReplayProbe_")) && !Info.bIsLive)
+				{
+					Cleanup = Cleanup.IsValid() ? Cleanup : FNetworkReplayStreaming::Get().GetFactory().CreateReplayStreamer();
+					Cleanup->DeleteFinishedStream(Info.Name, FDeleteFinishedStreamCallback());
+				}
+			}
 		}
 	}));
 }

@@ -16,6 +16,7 @@
 #include "GameFramework/PhysicsVolume.h"
 #include "HAL/PlatformTime.h"
 #include "Water/McpWaterScene.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 namespace McpUnderwater
 {
@@ -54,17 +55,27 @@ void CheckBodies(UWorld* World, const TArray<APhysicsVolume*>& Volumes, double T
 	McpWater::Read(World, Scene);
 	for (const McpWater::FBody& Body : Scene.Bodies)
 	{
+		if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Body.Actor))
+		{
+			continue;  // a restricted caller reads only the water bodies within its paths
+		}
 		const FVector Centre = Body.Actor->GetActorLocation();
 		const double Surface = McpWater::SurfaceZ(Body, Centre);
 		const FVector Below(Centre.X, Centre.Y, Surface - 50.0);
 		const APhysicsVolume* Holding = nullptr;
+		// Its swimming volume: the one the point just under the surface is in, else of those under or over that point the
+		// one whose top is nearest the surface (to judge it). By X and Y alone the first of them was taken, so a volume
+		// stacked above or below the water (another pool on a lower floor) stood in for it.
+		double Nearest = TNumericLimits<double>::Max();
 		for (const APhysicsVolume* Volume : Volumes)
 		{
 			const FBox Bounds = Volume->GetComponentsBoundingBox(true);
-			if (Bounds.Min.X <= Below.X && Below.X <= Bounds.Max.X && Bounds.Min.Y <= Below.Y && Below.Y <= Bounds.Max.Y)
+			const bool bOver = Bounds.Min.X <= Below.X && Below.X <= Bounds.Max.X && Bounds.Min.Y <= Below.Y && Below.Y <= Bounds.Max.Y;
+			const double Gap = Volume->EncompassesPoint(Below) ? -1.0 : FMath::Abs(Bounds.Max.Z - Surface);
+			if (bOver && Gap < Nearest)
 			{
 				Holding = Volume;
-				break;
+				Nearest = Gap;
 			}
 		}
 		const FString Name = Body.Actor->GetActorLabel();
@@ -104,7 +115,8 @@ bool Judge(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FJudged& Out)
 	const double Speed = GetJsonNumberField(Payload, TEXT("swimSpeed"), Swimmer.SwimSpeed);
 	const double CellCm = FMath::Clamp(GetJsonNumberField(Payload, TEXT("cellCm"), 100.0), 25.0, 1000.0);
 	const double Tolerance = FMath::Clamp(GetJsonNumberField(Payload, TEXT("surfaceToleranceCm"), 25.0), 0.0, 1000.0);
-	const int32 MaxCells = FMath::Clamp(GetJsonIntField(Payload, TEXT("maxCells"), 2000000), 1000, 20000000);
+	// One overlap test a cell on the editor's thread: 20 million held it for minutes; 4 million is about the most in seconds.
+	const int32 MaxCells = FMath::Clamp(GetJsonIntField(Payload, TEXT("maxCells"), 2000000), 1000, 4000000);
 	const double BreathCm = FMath::Max(0.0, Breath) * FMath::Max(0.0, Speed);
 
 	TArray<TSharedPtr<FJsonValue>> Problems;

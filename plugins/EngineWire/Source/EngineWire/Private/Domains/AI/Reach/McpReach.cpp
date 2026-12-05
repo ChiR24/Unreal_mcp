@@ -10,6 +10,7 @@
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "GameMapsSettings.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -50,7 +51,7 @@ TArray<FVector> Arc(const FMover& Mover, const FVector& From, const FVector& To,
 
 namespace McpReachDetail
 {
-// The pawn class: pawnClass, else the class of a placed actorName, else the level's game mode's default pawn.
+// The pawn class: pawnClass, else the default pawn of the game mode the level plays with.
 const ACharacter* PawnDefaults(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FString& OutName)
 {
     UClass* Class = nullptr;
@@ -59,9 +60,12 @@ const ACharacter* PawnDefaults(UWorld* World, const TSharedPtr<FJsonObject>& Pay
     {
         Class = LoadClass<APawn>(nullptr, *ClassPath);
     }
-    else if (const AWorldSettings* Settings = World->GetWorldSettings())
+    else
     {
-        const UClass* Mode = Settings->DefaultGameMode ? Settings->DefaultGameMode.Get() : nullptr;
+        // The level's game mode override, else the project's default game mode (Project Settings, Maps & Modes).
+        const AWorldSettings* Settings = World->GetWorldSettings();
+        const UClass* Mode = Settings && Settings->DefaultGameMode ? Settings->DefaultGameMode.Get() : nullptr;
+        Mode = Mode ? Mode : FSoftClassPath(UGameMapsSettings::GetGlobalDefaultGameMode()).TryLoadClass<AGameModeBase>();
         const AGameModeBase* ModeDefaults = Mode ? Mode->GetDefaultObject<AGameModeBase>() : nullptr;
         Class = ModeDefaults ? ModeDefaults->DefaultPawnClass.Get() : nullptr;
     }

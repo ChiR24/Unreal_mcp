@@ -244,7 +244,6 @@ FLandmarkSolve PlaceOnGrid(const FLandmarkPlan& Plan)
             Out.Why = FString::Printf(TEXT("the walk still walled a landmark off after %d walk cuts"), Out.WalkCuts);
             return Out;
         }
-        const TArray<FVector2D> Grid = At;
         AnnealLandmarks(Plan, At, Out);
         AllReached(Plan, At, &Out.Paths);
         Out.Poses.Reset();
@@ -256,7 +255,7 @@ FLandmarkSolve PlaceOnGrid(const FLandmarkPlan& Plan)
         }
         // The engine in the loop (McpBiomeLandmarkNav.cpp): walked on a Recast nav mesh of the ground as read; a
         // landmark it does not reach is cut as the grid walk cuts, and the layout solved again.
-        const ENavStep Step = NavStep(Plan, M, Grid, Chosen, NavRound, Ends, Out);
+        const ENavStep Step = NavStep(Plan, M, Chosen, NavRound, Ends, Out);
         if (Step == ENavStep::Fail) return Out;
         if (Step == ENavStep::Done) break;
         At.Reset();

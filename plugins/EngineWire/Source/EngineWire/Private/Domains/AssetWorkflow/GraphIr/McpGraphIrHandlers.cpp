@@ -9,6 +9,10 @@
 
 #include "Domains/AssetWorkflow/Analysis/McpAssetAnalysisShared.h"
 #include "Domains/AssetWorkflow/Analysis/McpAssetDiff.h"
+#include "Editor.h"
+#include "Editor/Transactor.h"
+#include "Safety/McpSafeOperationsAssetClassification.h"
+#include "ScopedTransaction.h"
 
 namespace McpGraphIr
 {
@@ -191,5 +195,50 @@ bool HandleDiff(UEngineWireSubsystem* Bridge, const FString& RequestId, const TS
 	Bridge->SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("%d op(s) turn %s into %s: %d node(s) added, %d removed, %d matched by id and %d by shape."),
 		Ops.Num(), *Asset->GetName(), *Target.Label, Stats.Added, Stats.Removed, Stats.MatchedById, Stats.MatchedByShape), Out);
 	return true;
+}
+bool RefuseEngineContent(UEngineWireSubsystem* Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, const UObject& Asset)
+{
+	if (!McpSafeOperations::IsEngineContentPackage(Asset.GetOutermost()->GetName()))
+	{
+		return false;
+	}
+	Bridge->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s is engine content, which is never changed: duplicate it into /Game and edit the copy."),
+		*Asset.GetPathName()), TEXT("ENGINE_CONTENT"));
+	return true;
+}
+
+EMcpApplyEnd ApplyAllOrNone(const IMcpGraphIrAdapter& Adapter, UObject& Asset, const TArray<FMcpIrOp>& Ops, FMcpIrApplyResult& Out)
+{
+	UTransactor* Trans = nullptr;
+	if (GEditor)
+	{
+		Trans = GEditor->Trans;
+	}
+	const bool bOutermost = Trans && !GEditor->IsTransactionActive();
+	UPackage* Package = Asset.GetOutermost();
+	const bool bWasDirty = Package->IsDirty();
+	const FText Title = NSLOCTEXT("EngineWire", "ApplyGraphIrAllOrNone", "Apply graph IR");
+	bool bApplied = false;
+	{
+		const FScopedTransaction Transaction(Title);
+		Asset.SetFlags(RF_Transactional);
+		Asset.Modify();
+		bApplied = Adapter.Apply(Asset, Ops, Out);
+	}
+	if (bApplied)
+	{
+		return EMcpApplyEnd::Applied;
+	}
+	// Our step is undone only while it is still the editor's last one (no redo above it): anything else would undo
+	// another edit.
+	const int32 Last = bOutermost ? Trans->GetQueueLength() - 1 : INDEX_NONE;
+	const FTransaction* Top = Last >= 0 ? Trans->GetTransaction(Last) : nullptr;
+	if (!Top || Trans->GetUndoCount() != 0 || !Top->GetTitle().EqualTo(Title) || !GEditor->UndoTransaction(false))
+	{
+		return EMcpApplyEnd::KeptPartial;
+	}
+	Adapter.Refresh(Asset);
+	Package->SetDirtyFlag(bWasDirty);
+	return EMcpApplyEnd::RolledBack;
 }
 } // namespace McpGraphIr

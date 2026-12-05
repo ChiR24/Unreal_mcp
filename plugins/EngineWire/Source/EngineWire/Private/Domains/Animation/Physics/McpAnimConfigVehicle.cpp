@@ -4,6 +4,7 @@
 #include "Components/PrimitiveComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/Actor.h"
+#include "ScopedTransaction.h"
 
 namespace McpAnimationHandlers {
 bool HandleAnimationConfigureVehicleAction(FActionContext &Context,
@@ -38,11 +39,29 @@ bool HandleAnimationConfigureVehicleAction(FActionContext &Context,
     return false;
   }
 
+#if MCP_HAS_CHAOS_WHEELED_VEHICLE
+  // The wheels and the torque curve are checked before anything changes: a refused one left a movement component added.
+  {
+    TArray<TSharedPtr<FJsonValue>> PlanRows;
+    FString PlanError;
+    ConfigureChaosWheels(nullptr, TargetActor->FindComponentByClass<USkeletalMeshComponent>(), Payload, PlanRows, PlanError);
+    if (PlanError.IsEmpty() && ConfigureChaosTorqueCurve(nullptr, Payload) == TEXT("invalid")) {
+      PlanError = TEXT("engine.torqueCurve holds no [rpm, torque] pair: an empty curve runs no engine.");
+    }
+    if (!PlanError.IsEmpty()) {
+      Context.Fail(TEXT("INVALID_ARGUMENT"), PlanError + TEXT(" Nothing was changed."));
+      return false;
+    }
+  }
+#endif
+  // The actor's changes are one undo step.
+  const FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "ConfigureVehicle", "Configure Vehicle"));
   UWheeledVehicleMovementComponent4W *VehicleMC =
       TargetActor->FindComponentByClass<UWheeledVehicleMovementComponent4W>();
   bool bCreatedComponent = false;
   if (!VehicleMC) {
-    VehicleMC = NewObject<UWheeledVehicleMovementComponent4W>(TargetActor, TEXT("MCP_VehicleMovement4W"));
+    TargetActor->Modify();
+    VehicleMC = NewObject<UWheeledVehicleMovementComponent4W>(TargetActor, TEXT("MCP_VehicleMovement4W"), RF_Transactional);
     if (VehicleMC) {
       TargetActor->AddInstanceComponent(VehicleMC);
       VehicleMC->RegisterComponent();
@@ -53,6 +72,7 @@ bool HandleAnimationConfigureVehicleAction(FActionContext &Context,
     Context.Fail(TEXT("COMPONENT_CREATION_FAILED"), TEXT("Failed to create/get UWheeledVehicleMovementComponent4W"));
     return false;
   }
+  VehicleMC->Modify();
 #if MCP_HAS_CHAOS_WHEELED_VEHICLE
   // A Chaos wheel's size, grip, steering and drive live on its wheel class: set on the setup, they were skipped.
   TArray<TSharedPtr<FJsonValue>> WheelRows;
@@ -83,6 +103,7 @@ bool HandleAnimationConfigureVehicleAction(FActionContext &Context,
   if (Payload->TryGetNumberField(TEXT("mass"), Mass) && Mass > 0.0) {
     SetVehicleNumericOnObject(VehicleMC, {TEXT("Mass"), TEXT("VehicleMass")}, Mass);
     if (PrimitiveRoot) {
+      PrimitiveRoot->Modify();
       PrimitiveRoot->SetMassOverrideInKg(NAME_None, static_cast<float>(Mass), true);
     }
   }
@@ -94,6 +115,7 @@ bool HandleAnimationConfigureVehicleAction(FActionContext &Context,
     SetVehicleNestedNumericOnObject(VehicleMC, {TEXT("AerofoilSetup"), TEXT("AerodynamicsSetup")},
                                     {TEXT("DragCoefficient"), TEXT("DragCoeff")}, DragCoefficient);
     if (PrimitiveRoot) {
+      PrimitiveRoot->Modify();
       PrimitiveRoot->SetLinearDamping(static_cast<float>(DragCoefficient));
     }
   }

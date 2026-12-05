@@ -177,6 +177,7 @@ export const PLANNER_RECORDS: readonly CapabilityRecordSource[] = [
       findings: { type: 'array', description: 'Findings: {check, kind, defect, subject, detail}.', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } },
       defects: { type: 'number', description: 'Findings that are defects (the rest are notes).' },
       cuts: { type: 'array', description: 'Each cut continuity judged: {frame, from, to, angleDegrees, sizeRatio, findings}.', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } },
+      cutsNotJudged: { type: 'number', description: 'Cuts to or from a camera bound inside a nested sequence, which continuity does not judge.' },
       bindings: { type: 'number', description: 'Bindings in the sequence.' },
     },
     outputRequired: [],

@@ -32,6 +32,16 @@ bool FMcpDmxPatchTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("and nothing clashes"), Check(Rig).Num(), 0);
 		TArray<FPatch> TooBig = {{TEXT("Huge"), 1, 0, 600}};
 		TestFalse(TEXT("a 600 channel fixture fits no universe"), Assign(TooBig, 1, 4, Error));
+		// The rig stays in sequence: a later fixture does not go back to a gap before the one placed before it.
+		TArray<FPatch> Sequence = {{TEXT("Fixed"), 1, 7, 10}, {TEXT("A"), 1, 0, 4}, {TEXT("B"), 1, 0, 10}, {TEXT("C"), 1, 0, 2}};
+		TestTrue(TEXT("the sequence fits"), Assign(Sequence, 1, 1, Error));
+		TestEqual(TEXT("A takes 1-4"), Sequence[1].Address, 1);
+		TestEqual(TEXT("B takes 17-26, after the fixed patch"), Sequence[2].Address, 17);
+		TestEqual(TEXT("C follows B (27), not the gap at 5"), Sequence[3].Address, 27);
+		TArray<FPatch> Late = {{TEXT("Late"), 1, 510, 20}};
+		TestEqual(TEXT("a patch at 510 runs 17 channels past 512"), Check(Late)[0].Channels, 17);
+		TArray<FPatch> Beyond = {{TEXT("Beyond"), 1, 600, 4}};
+		TestEqual(TEXT("a patch starting past 512 is its 4 channels past it, not 91"), Check(Beyond)[0].Channels, 4);
 	}
 	{
 		// A typeless existing patch (verify's no_fixture_type) takes no channels and never blocks the new ones.

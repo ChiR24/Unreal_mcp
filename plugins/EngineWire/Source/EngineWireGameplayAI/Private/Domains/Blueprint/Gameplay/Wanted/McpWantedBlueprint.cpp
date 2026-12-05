@@ -95,6 +95,9 @@ public:
   }
   bool Units(int32 Level, int32 &Out) override {
     const FArrayProperty *Array = CastField<FArrayProperty>(Var(TEXT("ResponseUnits")));
+    if (!Array) {
+      return false;
+    }
     FScriptArrayHelper Helper(Array, Array->ContainerPtrToValuePtr<void>(Object));
     if (Level < 0 || Level >= Helper.Num()) {
       return false;
@@ -199,6 +202,11 @@ TArray<FString> Missing(const UClass *Class) {
   const FMapProperty *Map = CastField<FMapProperty>(Class->FindPropertyByName(TEXT("CrimeHeat")));
   if (Map && !CastField<FNameProperty>(Map->KeyProp)) {
     Out.Add(TEXT("CrimeHeat keyed by Name"));
+  }
+  // The responders per level are read as an array; a ResponseUnits of another type is a missing part, not a crash.
+  const FProperty *Responders = Class->FindPropertyByName(TEXT("ResponseUnits"));
+  if (Responders && !CastField<FArrayProperty>(Responders)) {
+    Out.Add(TEXT("ResponseUnits as an array"));
   }
   return Out;
 }

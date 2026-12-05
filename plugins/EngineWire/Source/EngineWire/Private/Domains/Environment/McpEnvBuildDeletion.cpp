@@ -120,7 +120,7 @@ bool HandleBuildSnapshotAndDeletionAction(const FString &LowerSub, FEnvironmentB
         return false;
     }
 
-    UEditorActorSubsystem *ActorSubsystem = GEditor->GetEditorSubsystem<UEditorActorSubsystem>();
+    UEditorActorSubsystem *ActorSubsystem = GEditor ? GEditor->GetEditorSubsystem<UEditorActorSubsystem>() : nullptr;
     if (!ActorSubsystem)
     {
         Context.bSuccess = false;

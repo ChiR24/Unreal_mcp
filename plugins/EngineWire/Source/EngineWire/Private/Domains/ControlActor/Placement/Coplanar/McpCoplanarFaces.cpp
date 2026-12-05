@@ -1,6 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
 #include "Domains/ControlActor/Placement/Coplanar/McpCoplanarFaces.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/BridgeHelpers/Responses/McpResponseVerify.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
@@ -89,7 +90,8 @@ TArray<FMcpCoplanarPiece> CollectPieces(UWorld* World, const FString& NameFilter
     for (TActorIterator<AActor> It(World); It; ++It)
     {
         AActor* Actor = *It;
-        if (!Actor || Actor->IsHidden())
+        // A path-restricted caller is shown only actors in levels inside its prefixes, here as in every listing.
+        if (!Actor || Actor->IsHidden() || !McpCapabilityPrincipal::ActiveRequestPermitsObject(Actor))
         {
             continue;
         }

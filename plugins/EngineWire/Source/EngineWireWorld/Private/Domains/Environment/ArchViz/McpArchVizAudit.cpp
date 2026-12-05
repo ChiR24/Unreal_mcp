@@ -79,7 +79,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, const TSharedPtr<FJsonObject> &Payl
   }
   const double EyeMin = GetJsonNumberField(Payload, TEXT("eyeMinCm"), 110.0), EyeMax = GetJsonNumberField(Payload, TEXT("eyeMaxCm"), 180.0);
   const double FovMin = GetJsonNumberField(Payload, TEXT("fovMinDeg"), 45.0), FovMax = GetJsonNumberField(Payload, TEXT("fovMaxDeg"), 95.0);
-  const double Clearance = GetJsonNumberField(Payload, TEXT("clearanceCm"), 30.0);
+  const double Clearance = GetJsonNumberField(Payload, TEXT("clearanceCm"), 40.0);
   const double ViewMin = GetJsonNumberField(Payload, TEXT("minViewCoverage"), 0.15), RoomMin = GetJsonNumberField(Payload, TEXT("minRoomCoverage"), 0.6);
   const double Spacing = GetJsonNumberField(Payload, TEXT("sampleCm"), 50.0);
 

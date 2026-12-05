@@ -215,6 +215,13 @@ TSharedPtr<FJsonObject> FRun::Report() const
 	{
 		Coast.Emplace(Row.X, LoadAt(Row.X));
 	}
+	// brakeG is the median of the measured rows only, not of those carried on past them below.
+	TArray<double> Brakes;
+	for (const FVector2D& Row : Brake)
+	{
+		Brakes.Add(Row.Y);
+	}
+	Brakes.Sort();
 	if (Brake.Num() > 0 && CoastRun.Num() > 0)
 	{
 		const FVector2D Last = Brake.Last();
@@ -230,12 +237,6 @@ TSharedPtr<FJsonObject> FRun::Report() const
 	{
 		MaxAccel = FMath::Max(MaxAccel, Row.Y);
 	}
-	TArray<double> Brakes;
-	for (const FVector2D& Row : Brake)
-	{
-		Brakes.Add(Row.Y);
-	}
-	Brakes.Sort();
 	Out->SetNumberField(TEXT("gripG"), FMath::RoundToDouble(Grip / G * 1000.0) / 1000.0);
 	Out->SetNumberField(TEXT("accelG"), FMath::RoundToDouble(MaxAccel / G * 1000.0) / 1000.0);
 	Out->SetNumberField(TEXT("brakeG"), Brakes.Num() ? FMath::RoundToDouble(Brakes[Brakes.Num() / 2] / G * 1000.0) / 1000.0 : 0.0);

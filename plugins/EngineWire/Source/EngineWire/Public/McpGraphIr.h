@@ -139,8 +139,12 @@ public:
 	 *  graph is its RigVM model, so the RigVM adapter answers before the Blueprint one. */
 	virtual int32 Specificity() const { return 0; }
 	virtual bool Export(UObject& Asset, FMcpIrDocument& Out, FString& OutError) const = 0;
-	/** Applies Ops in order inside one transaction and stops at the first that fails; leaves the asset compiled and dirty. */
+	/** Applies Ops in order inside one transaction and stops at the first that fails; leaves the asset compiled and dirty.
+	 *  Callers that change a user's asset go through McpGraphIr::ApplyAllOrNone, which undoes a failed apply whole. */
 	virtual bool Apply(UObject& Asset, const TArray<FMcpIrOp>& Ops, FMcpIrApplyResult& Out) const = 0;
+	/** After an undo took an apply back: brings what the family builds from the graph (a compiled Blueprint, a material's
+	 *  shaders) in line with the graph again. Nothing where the family's own undo handling does it. */
+	virtual void Refresh(UObject& Asset) const {}
 	/** The family's copy text for one node (FMcpIrOp::Value of an AddNode), or empty where the family has none. */
 	virtual FString CopyText(UObject& Asset, const FString& Graph, const FString& NodeId) const { return FString(); }
 

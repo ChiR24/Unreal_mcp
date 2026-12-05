@@ -56,9 +56,9 @@ bool FMcpWeatherCycleTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("fog thickens into the fog segment"), SampleAt(Spec, Day, 21.0).FogDensity > SampleAt(Spec, Day, 15.0).FogDensity);
     TestTrue(TEXT("the blend is half way at a boundary"), FMath::IsNearlyEqual(SampleAt(Spec, Day, 18.0).FogDensity, 0.5 * (LookOf(EState::Clear).Fog + LookOf(EState::Fog).Fog), 1e-9));
 
-    TArray<double> Horizon;
-    const TArray<double> Hours = KeyHours(Spec, Day.Num(), 30.0, Horizon);
-    TestEqual(TEXT("a sunrise and a sunset"), Horizon.Num(), 2);
+    double Sunrise = -1.0, Sunset = -1.0;
+    const TArray<double> Hours = KeyHours(Spec, Day.Num(), 30.0, Sunrise, Sunset);
+    TestTrue(TEXT("a sunrise before a sunset"), Sunrise > 0.0 && Sunset > Sunrise);
     TestTrue(TEXT("from midnight to midnight"), Hours[0] == 0.0 && Hours.Last() == 24.0);
     TestTrue(TEXT("each boundary keyed"), Hours.Contains(6.0) && Hours.Contains(12.0) && Hours.Contains(18.0));
     bool bDark = true;

@@ -68,6 +68,10 @@ private:
         ELogVerbosity::Type Verbosity = ELogVerbosity::Log;
         FString Message;
     };
+    // How many of Line's copies came at or after SinceSeconds, the same for every count: all of them when its first
+    // did, one (its last) when only that one did. Copies are folded only within seconds of the first, so a window
+    // rarely splits them; one count took every copy of a line that began before the window, the other none.
+    static int32 RepeatsSince(const FLine& Line, double SinceSeconds);
 
     static constexpr int32 Capacity = 2000;
     // A line that repeats one of the last RepeatScan lines within RepeatWindowSeconds of its first is counted there, not

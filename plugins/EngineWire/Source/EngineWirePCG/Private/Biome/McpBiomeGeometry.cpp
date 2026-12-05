@@ -90,9 +90,21 @@ bool BlocksSightline(const FSightline& Line, const FVector& Location, double Rad
     {
         return false;
     }
-    // In plan it is in the way; it blocks when the line passes between its lowest and highest point there.
-    const double LineZ = FMath::Lerp(Line.From.Z, Line.To.Z, T);
-    return LineZ + Line.RadiusCm >= Location.Z + BottomCm && LineZ - Line.RadiusCm <= Location.Z + TopCm;
+    // In plan it is in the way over the stretch of the line within reach of its footprint (|A - P + AB t| <= Reach,
+    // solved for t); it blocks when the line passes between its lowest and highest point anywhere on that stretch, so a
+    // sloped line that clears it at the nearest point but dips into it further along is caught.
+    const double Reach = RadiusCm + Line.RadiusCm;
+    double T0 = T, T1 = T;
+    if (Length2 > SMALL_NUMBER)
+    {
+        const FVector2D AP = A - P;
+        const double Half = FVector2D::DotProduct(AP, AB) / Length2;
+        const double Root = FMath::Sqrt(FMath::Max(0.0, Half * Half - (AP.SizeSquared() - Reach * Reach) / Length2));
+        T0 = FMath::Clamp(-Half - Root, 0.0, 1.0);
+        T1 = FMath::Clamp(-Half + Root, 0.0, 1.0);
+    }
+    const double Z0 = FMath::Lerp(Line.From.Z, Line.To.Z, T0), Z1 = FMath::Lerp(Line.From.Z, Line.To.Z, T1);
+    return FMath::Max(Z0, Z1) + Line.RadiusCm >= Location.Z + BottomCm && FMath::Min(Z0, Z1) - Line.RadiusCm <= Location.Z + TopCm;
 }
 
 double ClumpField(const FVector2D& At, double SizeCm, int32 Seed)
@@ -110,6 +122,21 @@ double ClumpField(const FVector2D& At, double SizeCm, int32 Seed)
     const auto Smooth = [](double T) { return T * T * (3.0 - 2.0 * T); };
     const double FX = Smooth(Local.X - X0), FY = Smooth(Local.Y - Y0);
     return FMath::Lerp(FMath::Lerp(Corner(X0, Y0), Corner(X0 + 1, Y0), FX), FMath::Lerp(Corner(X0, Y0 + 1), Corner(X0 + 1, Y0 + 1), FX), FY);
+}
+
+const TCHAR* FSpeciesResult::StoppedBy() const
+{
+    static const TCHAR* Names[] = {TEXT("clumping"), TEXT("ground"), TEXT("roads"), TEXT("sightlines"), TEXT("spacing")};
+    if (Stop != EStop::Room)
+    {
+        return TEXT("");
+    }
+    int32 Most = 0;
+    for (int32 Rule = 1; Rule < static_cast<int32>(ERule::Count); ++Rule)
+    {
+        Most = Rejected[Rule] > Rejected[Most] ? Rule : Most;
+    }
+    return Names[Most];
 }
 
 const TCHAR* StopName(EStop Stop)

@@ -5,6 +5,7 @@
 #include "Domains/LevelStructure/Dungeon/McpDungeon.h"
 
 #include "Components/StaticMeshComponent.h"
+#include "Editor/EditorEngine.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/TargetPoint.h"
@@ -41,8 +42,8 @@ struct FSpawner
             Mesh->GetStaticMeshComponent()->SetMaterial(0, Where.Material);
         }
         Actor->SetActorScale3D(Scale);
-        const FString Label = FString::Printf(TEXT("%s_%s"), *Where.Name, *Role);
-        Actor->SetActorLabel(Label);
+        // Unique in the level, so the in-level proof, which finds actors by label, finds these and no other.
+        FActorLabelUtilities::SetActorLabelUnique(Actor, FString::Printf(TEXT("%s_%s"), *Where.Name, *Role));
         Actor->SetFolderPath(Folder);
         Actor->Tags.Add(FName(*(TEXT("mcp.dungeon:") + Where.Name)));
         if (!Tag.IsEmpty())
@@ -113,10 +114,11 @@ TSharedPtr<FJsonObject> Build(UWorld* World, const FLayout& Layout, const FSpec&
         const FVector Scale = Where.DoorClass ? FVector(1.0) : bWallsOnX ? FVector(C / 100.0, 0.2, Where.WallHeight / 100.0)
                                                                           : FVector(0.2, C / 100.0, Where.WallHeight / 100.0);
         const FRotator Turn(0.0, Where.DoorClass && bWallsOnX ? 90.0 : 0.0, 0.0);
-        if (Spawn.Place(Where.DoorClass, FString::Printf(TEXT("Door%d"), Index + 1), At(Cell, Where.DoorClass ? 0.0 : Where.WallHeight * 0.5),
-                        Scale, FString::Printf(TEXT("mcp.lock:key%d"), Index + 1), Turn))
+        if (const AActor* Door = Spawn.Place(Where.DoorClass, FString::Printf(TEXT("Door%d"), Index + 1),
+                                             At(Cell, Where.DoorClass ? 0.0 : Where.WallHeight * 0.5), Scale,
+                                             FString::Printf(TEXT("mcp.lock:key%d"), Index + 1), Turn))
         {
-            OutDoors.Add(Where.Name + FString::Printf(TEXT("_Door%d"), Index + 1));
+            OutDoors.Add(Door->GetActorLabel());
         }
     }
     for (int32 Index = 0; Index < Layout.Keys.Num(); ++Index)
@@ -126,7 +128,7 @@ TSharedPtr<FJsonObject> Build(UWorld* World, const FLayout& Layout, const FSpec&
         FSpawner::WalkThrough(Key);
         if (Key)
         {
-            OutKeys.Add(Where.Name + FString::Printf(TEXT("_Key%d"), Index + 1));
+            OutKeys.Add(Key->GetActorLabel());
         }
     }
     for (int32 Index = 0; Index < Layout.Treasures.Num(); ++Index)
@@ -134,10 +136,10 @@ TSharedPtr<FJsonObject> Build(UWorld* World, const FLayout& Layout, const FSpec&
         FSpawner::WalkThrough(Spawn.Place(nullptr, FString::Printf(TEXT("Treasure%d"), Index + 1), At(Layout.Treasures[Index], 40.0),
                                           FVector(0.25), TEXT("mcp.treasure")));
     }
-    Spawn.Place(ATargetPoint::StaticClass(), TEXT("Start"), At(Layout.Start, 50.0), FVector(1.0), FString());
-    Spawn.Place(ATargetPoint::StaticClass(), TEXT("Goal"), At(Layout.Goal, 50.0), FVector(1.0), TEXT("mcp.goal"));
-    OutStart = Where.Name + TEXT("_Start");
-    OutGoal = Where.Name + TEXT("_Goal");
+    const AActor* Start = Spawn.Place(ATargetPoint::StaticClass(), TEXT("Start"), At(Layout.Start, 50.0), FVector(1.0), FString());
+    const AActor* Goal = Spawn.Place(ATargetPoint::StaticClass(), TEXT("Goal"), At(Layout.Goal, 50.0), FVector(1.0), TEXT("mcp.goal"));
+    OutStart = Start ? Start->GetActorLabel() : FString();
+    OutGoal = Goal ? Goal->GetActorLabel() : FString();
     OutSpawned = Spawn.Count;
     TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
     Out->SetArrayField(TEXT("actors"), Spawn.Actors);

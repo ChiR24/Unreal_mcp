@@ -12,6 +12,8 @@
 #include "HAL/IConsoleManager.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/Paths.h"
+#include "Misc/FileHelper.h"
+#include "HAL/FileManager.h"
 
 namespace McpIris
 {
@@ -78,16 +80,22 @@ bool HandleConfigureIris(UEngineWireSubsystem& Bridge, const FString& RequestId,
 	{
 		Lines.Add({TEXT("net.SubObjects.DefaultUseSubObjectReplicationList"), GetJsonBoolField(Payload, TEXT("subObjectList"), true) ? TEXT("1") : TEXT("0")});
 	}
+	// Every variable is found before the first is set; a persist that fails then puts every value and the file back.
+	for (const TPair<const TCHAR*, FString>& Line : Lines)
+	{
+		if (!IConsoleManager::Get().FindConsoleVariable(Line.Key))
+		{
+			Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s is not a console variable of this engine. Nothing was changed."), Line.Key), TEXT("CVAR_UNAVAILABLE"));
+			return true;
+		}
+	}
 	TArray<TSharedPtr<FJsonValue>> Changed;
+	TArray<TPair<IConsoleVariable*, FString>> Before;
 	for (const TPair<const TCHAR*, FString>& Line : Lines)
 	{
 		IConsoleVariable* Found = IConsoleManager::Get().FindConsoleVariable(Line.Key);
-		if (!Found)
-		{
-			Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s is not a console variable of this engine."), Line.Key), TEXT("CVAR_UNAVAILABLE"));
-			return true;
-		}
 		const FString Was = Found->GetString();
+		Before.Emplace(Found, Was);
 		const uint32 Held = static_cast<uint32>(Found->GetFlags()) & ECVF_SetByMask;
 		Found->Set(*Line.Value, static_cast<EConsoleVariableFlags>(FMath::Max<uint32>(Held, ECVF_SetByCode)));
 		const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
@@ -100,11 +108,19 @@ bool HandleConfigureIris(UEngineWireSubsystem& Bridge, const FString& RequestId,
 	if (GetJsonBoolField(Payload, TEXT("persist"), false))
 	{
 		const FString File = FPaths::ConvertRelativePathToFull(FPaths::ProjectConfigDir() / TEXT("DefaultEngine.ini"));
+		FString FileBefore;
+		const bool bFileExisted = FFileHelper::LoadFileToString(FileBefore, *File);
 		for (const TPair<const TCHAR*, FString>& Line : Lines)
 		{
 			if (!WriteLine(File, TEXT("SystemSettings"), Line.Key, Line.Value))
 			{
-				Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s was set for this session but could not be written to DefaultEngine.ini (read-only or locked?)."), Line.Key), TEXT("PERSIST_FAILED"));
+				bFileExisted ? (void)FFileHelper::SaveStringToFile(FileBefore, *File) : (void)IFileManager::Get().Delete(*File, false, true, true);
+				for (const TPair<IConsoleVariable*, FString>& Each : Before)
+				{
+					const uint32 Held = static_cast<uint32>(Each.Key->GetFlags()) & ECVF_SetByMask;
+					Each.Key->Set(*Each.Value, static_cast<EConsoleVariableFlags>(FMath::Max<uint32>(Held, ECVF_SetByCode)));
+				}
+				Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s could not be written to DefaultEngine.ini (read-only or locked?), so every setting was put back."), Line.Key), TEXT("PERSIST_FAILED"));
 				return true;
 			}
 			Persisted.Add(MakeShared<FJsonValueString>(Line.Key));

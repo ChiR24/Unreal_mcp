@@ -59,6 +59,14 @@ bool McpPCGHandlers::HandleManagePCGAction(
         return McpPCGHandlers::HandleSetPCGPartitionGridSize(Self, RequestId, Payload, Socket, bLevelSave);
     }
 
+    // The rest edit a graph: an unknown sub-action is named as one before graphPath is asked for (it answered "Missing
+    // 'graphPath'" for a typo).
+    const bool bAddNode = SubAction == TEXT("add_pcg_node") || McpPCGHandlers::IsPCGNodeCreationAction(SubAction);
+    if (!bAddNode && SubAction != TEXT("connect_pcg_pins") && SubAction != TEXT("set_pcg_node_settings"))
+    {
+        Self->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("Unknown PCG subAction: %s"), *SubAction), TEXT("INVALID_SUBACTION"));
+        return true;
+    }
     FString GraphRawPath = McpGetFirstStringField(Payload, {TEXT("graphPath"), TEXT("assetPath")});
     if (GraphRawPath.IsEmpty())
     {
@@ -75,7 +83,7 @@ bool McpPCGHandlers::HandleManagePCGAction(
         return true;
     }
 
-    if (SubAction == TEXT("add_pcg_node") || McpPCGHandlers::IsPCGNodeCreationAction(SubAction))
+    if (bAddNode)
     {
         return McpPCGHandlers::HandleAddPCGNode(Self, RequestId, SubAction, Payload, Socket, bSave, Graph, GraphPath);
     }
@@ -85,13 +93,7 @@ bool McpPCGHandlers::HandleManagePCGAction(
         return McpPCGHandlers::HandleConnectPCGPins(Self, RequestId, Payload, Socket, bSave, Graph, GraphPath);
     }
 
-    if (SubAction == TEXT("set_pcg_node_settings"))
-    {
-        return McpPCGHandlers::HandleSetPCGNodeSettings(Self, RequestId, SubAction, Payload, Socket, bSave, Graph, GraphPath);
-    }
-
-    Self->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("Unhandled PCG subAction: %s"), *SubAction), TEXT("INVALID_SUBACTION"));
-    return true;
+    return McpPCGHandlers::HandleSetPCGNodeSettings(Self, RequestId, SubAction, Payload, Socket, bSave, Graph, GraphPath);
 }
 
 #endif // MCP_HAS_PCG

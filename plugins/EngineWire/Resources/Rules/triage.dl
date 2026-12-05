@@ -23,8 +23,8 @@ hitch(f) :- frame_ms(f, ms), threshold(t), ms > t.
 machinery_function("FDebug::"). machinery_function("AssertFailed"). machinery_function("CheckVerifyFailed").
 machinery_function("EnsureFailed"). machinery_function("OptionalVerifyFailed"). machinery_function("ReportAssert").
 machinery_function("ReportEnsure"). machinery_function("ReportCrash"). machinery_function("CrashHandler").
-machinery_function("StackWalk"). machinery_function("UE::Assert::"). machinery_function("DispatchCheckVerify").
-machinery_function("__libc"). machinery_function("raise"). machinery_function("abort"). machinery_function("PlatformMisc").
+machinery_function("StackWalk::"). machinery_function("UE::Assert::"). machinery_function("DispatchCheckVerify").
+machinery_function("__libc"). machinery_function("raise"). machinery_function("abort"). machinery_function("PlatformMisc::").
 machinery_module("libc.so"). machinery_module("libpthread"). machinery_module("ntdll"). machinery_module("kernel32").
 machinery_module("KERNELBASE"). machinery_module("libsystem_").
 
@@ -36,7 +36,13 @@ machinery_module("KERNELBASE"). machinery_module("libsystem_").
 
 // A frame with no module is noise too: nothing names where it ran.
 .decl noise(i: number, k: number)
-noise(i, k) :- frame(i, k, _, f, _), machinery_function(n), contains(n, f).
+// A machinery name ending in :: is a scope, found anywhere in the frame (FWindowsPlatformMisc::RequestExit); any other
+// is the start of the function's name (raise, __libc_start_main). Never a piece of a game's own name: a substring match
+// dropped frames such as RaiseShield or AbortReload out of the crash signature.
+.decl scope_name(n: symbol)
+scope_name(n) :- machinery_function(n), strlen(n) > 2, substr(n, strlen(n) - 2, 2) = "::".
+noise(i, k) :- frame(i, k, _, f, _), scope_name(n), contains(n, f).
+noise(i, k) :- frame(i, k, _, f, _), machinery_function(n), !scope_name(n), strlen(f) >= strlen(n), substr(f, 0, strlen(n)) = n.
 noise(i, k) :- frame(i, k, m, _, _), machinery_module(n), contains(n, m).
 noise(i, k) :- frame(i, k, "", _, _).
 .decl own(i: number, k: number, label: symbol)

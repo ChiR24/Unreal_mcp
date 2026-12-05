@@ -24,7 +24,10 @@ public class EngineWireOnline : ModuleRules
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PrivateIncludePaths.Add(Path.Combine(ModuleDirectory, "..", "EngineWire", "Private"));
         PrivateIncludePaths.Add(Path.Combine(ModuleDirectory, "Private"));
-        PrivateDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "Json", "Projects", "UnrealEd", "EditorSubsystem", "AssetRegistry", "AssetTools", "EditorScriptingUtilities", "EngineWire", "NetCore", "PhysicsCore", "Chaos", "BlueprintGraph" });
+        PrivateDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "Json", "Projects", "UnrealEd", "EditorSubsystem", "AssetRegistry", "AssetTools", "EditorScriptingUtilities", "EngineWire", "NetCore", "PhysicsCore", "Chaos", "BlueprintGraph", "RenderCore" });
+        // A generated EOS client encryption key is 32 bytes from the operating system's secure random source (RAND_bytes):
+        // a GUID holds fewer random bits (122 in a version 4 one, 74 in the version 7 ones later engines make).
+        AddEngineThirdPartyPrivateStaticDependencies(Target, "OpenSSL");
         // Where the target rules have bUseIris (a TargetRules member from 5.1 until the versions that compile Iris into
         // every target, read by name so the rules compile on all of them), Iris is compiled in only where the target sets
         // it: the IrisCore module can be on disk with Iris compiled out. Where they have none, Iris is compiled in exactly

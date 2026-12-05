@@ -166,6 +166,8 @@ bool Overlaps(const FPlan& A, const FVector2D& PA, const FPlan& B, const FVector
 /** Scenario files: a name of letters, digits and underscores under Saved/EngineWire/Scenarios. */
 bool ValidName(const FString& Name);
 bool Store(const FString& Name, const TSharedPtr<FJsonObject>& Scenario);
+/** Whether a scenario file of that name is already kept. */
+bool Stored(const FString& Name);
 TSharedPtr<FJsonObject> Load(const FString& Name);
 
 bool HandleGenerateScenario(UEngineWireSubsystem* Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,

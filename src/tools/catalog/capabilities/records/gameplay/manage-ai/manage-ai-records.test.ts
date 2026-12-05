@@ -135,6 +135,6 @@ describe('manage_ai capability records', () => {
 
   it('marks the read actions as reads and the rest as writes', () => {
     const reads = records.filter((record) => record.behavior.effect === 'read').map(actionOf).sort();
-    expect(reads).toEqual(['analyze_level_layout', 'audit_companion', 'audit_squad_tactics', 'audit_stealth', 'get_ai_info', 'get_blackboard_value', 'get_live_ai_state', 'get_navigation_info', 'get_navigation_path', 'get_tree', 'measure_racing_car', 'prove_reachable', 'run_bot_playtest', 'verify_crowd_schedule', 'verify_flow_field', 'verify_lock_and_key', 'verify_nne_model', 'verify_quests', 'verify_racing_line', 'verify_smart_objects', 'verify_state_tree', 'verify_traversal']);
+    expect(reads).toEqual(['analyze_level_layout', 'audit_companion', 'audit_squad_tactics', 'audit_stealth', 'get_ai_info', 'get_blackboard_value', 'get_live_ai_state', 'get_navigation_info', 'get_navigation_path', 'get_tree', 'prove_reachable', 'verify_crowd_schedule', 'verify_flow_field', 'verify_lock_and_key', 'verify_nne_model', 'verify_quests', 'verify_racing_line', 'verify_smart_objects', 'verify_state_tree', 'verify_traversal']);
   });
 });

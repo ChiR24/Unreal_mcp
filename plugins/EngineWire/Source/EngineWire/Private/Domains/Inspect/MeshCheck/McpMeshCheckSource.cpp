@@ -85,18 +85,21 @@ bool ReadSkeletalTriangles(const USkeletalMesh& Mesh, TArray<FVector3f>& OutPosi
 
 void ReadDescriptionTriangles(const FMeshDescription& Description, TArray<FVector3f>& OutPositions, TArray<int32>& OutCorners)
 {
+    // Appended to what the arrays hold, the corners offset past the positions already there, so two descriptions read
+    // into one pair of arrays stay one mesh.
     const TVertexAttributesRef<const FVector3f> Positions = Description.GetVertexPositions();
-    OutPositions.SetNumZeroed(Description.Vertices().GetArraySize());
+    const int32 Base = OutPositions.Num();
+    OutPositions.AddZeroed(Description.Vertices().GetArraySize());
     for (const FVertexID Vertex : Description.Vertices().GetElementIDs())
     {
-        OutPositions[Vertex.GetValue()] = Positions[Vertex];
+        OutPositions[Base + Vertex.GetValue()] = Positions[Vertex];
     }
     OutCorners.Reserve(OutCorners.Num() + Description.Triangles().Num() * 3);
     for (const FTriangleID Triangle : Description.Triangles().GetElementIDs())
     {
         for (const FVertexID Corner : Description.GetTriangleVertices(Triangle))
         {
-            OutCorners.Add(Corner.GetValue());
+            OutCorners.Add(Base + Corner.GetValue());
         }
     }
 }

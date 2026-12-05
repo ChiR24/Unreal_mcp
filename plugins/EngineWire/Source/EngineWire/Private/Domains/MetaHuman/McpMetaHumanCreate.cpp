@@ -4,6 +4,9 @@
 #include "Factories/Factory.h"
 #include "IAssetTools.h"
 #include "Safety/McpSafeOperations.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetToolsCreate.h"
+#include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
+#include "Foundation/BridgeHelpers/Security/McpProjectPathsRefusal.h"
 
 namespace McpMetaHumanHandlers
 {
@@ -24,7 +27,14 @@ bool HandleCreateMetaHuman(UEngineWireSubsystem* Self, const FString& RequestId,
     }
 
     const FString Name = GetJsonStringField(Payload, TEXT("name"));
-    const FString Path = GetJsonStringField(Payload, TEXT("path"), TEXT("/Game/MetaHumans"));
+    // The folder as the asset tools name it: sanitized, no trailing slash (a raw /Game/MetaHumans/ made a //-path).
+    const FString PathAsGiven = GetJsonStringField(Payload, TEXT("path"), TEXT("/Game/MetaHumans"));
+    const FString Path = SanitizeProjectRelativePath(PathAsGiven);
+    if (Path.IsEmpty())
+    {
+        Self->SendAutomationError(Socket, RequestId, McpPathRefusalMessage(TEXT("path"), PathAsGiven), TEXT("INVALID_PATH"));
+        return true;
+    }
     if (Name.IsEmpty())
     {
         Self->SendAutomationError(Socket, RequestId, TEXT("Missing 'name'."), TEXT("MISSING_PARAMETER"));
@@ -68,13 +78,11 @@ bool HandleCreateMetaHuman(UEngineWireSubsystem* Self, const FString& RequestId,
         return true;
     }
 
-    IAssetTools& AssetTools = FModuleManager::LoadModuleChecked<FAssetToolsModule>(TEXT("AssetTools")).Get();
-    UObject* Created = AssetTools.CreateAsset(Name, Path, CharacterClass, Factory);
+    FString MakeError, MakeCode;
+    UObject* Created = McpCreateAssetChecked(Name, Path, CharacterClass, Factory, MakeError, MakeCode);
     if (!Created)
     {
-        Self->SendAutomationError(Socket, RequestId,
-            FString::Printf(TEXT("Could not create a MetaHuman character at %s."), *FullPath),
-            TEXT("CREATION_FAILED"));
+        Self->SendAutomationError(Socket, RequestId, MakeError, MakeCode == TEXT("CREATE_FAILED") ? TEXT("CREATION_FAILED") : *MakeCode);
         return true;
     }
 

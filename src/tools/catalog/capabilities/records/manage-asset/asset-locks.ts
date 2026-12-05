@@ -51,9 +51,9 @@ export const ASSET_LOCK_RECORDS: readonly RecordSpec[] = [
       examples: [ex('Lock what a rename saves', { assetPath: '/Game/Props/SM_Crate', operation: 'rename' }, { verdict: 'free', files: [{ file: 'D:\\Proj\\Content\\Maps\\Dock.umap', package: '/Game/Maps/Dock', why: 'references /Game/Props/SM_Crate, saved again', class: 'held' }], acquired: ['D:\\Proj\\Content\\Props\\SM_Crate.uasset', 'D:\\Proj\\Content\\Maps\\Dock.umap'] })],
     }
   ),
-  r('release_asset_locks', 'asset', `Give back the files of an edit that are held here and unchanged (reverting them, which releases the checkout or lock); held files with changes are kept held (kept), since reverting them would throw the changes away: submit them (source_control submit). A file still held after the revert is listed in stillHeld and the reply is RELEASE_FAILED. ${REFUSALS}`,
+  r('release_asset_locks', 'asset', `Give back the files of an edit that are held here and unchanged (reverting them, which releases the checkout or lock); held files with changes, on disk or still unsaved in the editor, are kept held (kept), since reverting them would throw the changes away: submit them (source_control submit). A file still held after the revert is listed in stillHeld and the reply is RELEASE_FAILED. ${REFUSALS}`,
     INPUT,
-    schema({ ...REPORT, released: arr('The files given back.'), kept: arr('Held files with changes, kept held.'), stillHeld: arr('Files the provider did not release.') }, ['released', 'kept']),
+    schema({ ...REPORT, released: arr('The files given back.'), kept: arr('Held files with changes (on disk or unsaved in the editor), kept held.'), stillHeld: arr('Files the provider did not release.') }, ['released', 'kept']),
     WRITE, WRITE_POLICY, MEDIUM,
     {
       topics: ['unlock assets', 'release checkout', 'give back locks', 'revert unchanged files'],

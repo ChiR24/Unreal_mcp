@@ -179,9 +179,14 @@ bool HandleGASEffectsStackingTags(const FGASRequestContext& Context, const FStri
         // Immune to effects whose source has all of them, as the old GrantedApplicationImmunityTags.RequireTags meant.
         AddTags(TEXT("immunityTags"), [EffectCDO](const FGameplayTagContainer& Tags)
         {
+            // A query for the same tags is not added twice: a repeat call states the same immunity.
             FGameplayEffectQuery Query;
             Query.SourceTagQuery = FGameplayTagQuery::MakeQuery_MatchAllTags(Tags);
-            EffectCDO->FindOrAddComponent<UImmunityGameplayEffectComponent>().ImmunityQueries.Add(MoveTemp(Query));
+            TArray<FGameplayEffectQuery>& Queries = EffectCDO->FindOrAddComponent<UImmunityGameplayEffectComponent>().ImmunityQueries;
+            if (!Queries.ContainsByPredicate([&Query](const FGameplayEffectQuery& Had) { return Had.SourceTagQuery == Query.SourceTagQuery; }))
+            {
+                Queries.Add(MoveTemp(Query));
+            }
         });
 #else
         const TArray<FString> TagsAdded = AddTags(TEXT("grantedTags"),

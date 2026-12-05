@@ -42,6 +42,10 @@ ENGINEWIRE_API bool ParseSource(const FString& Text, ESource& Out);
 /** The baseline folder: <project>/Tests/EngineWire/Looks. */
 FString BaselineFolder();
 
+/** A look is kept when both its image (.exr) and its record (.json) are in the baseline folder: one without the other is
+ *  a capture that failed halfway, which a new capture may replace without replace true. */
+bool IsLookKept(const FString& Name);
+
 /** A baseline name is letters, digits, '_' and '-', 1-64 characters. */
 ENGINEWIRE_API bool ValidName(const FString& Name, FString& OutError);
 

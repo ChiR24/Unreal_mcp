@@ -6,6 +6,7 @@ namespace McpNiagaraAuthoringHandlers
 {
 void FActionContext::SendError(const FString& Message, const FString& ErrorCode) const
 {
+    bRefused = true;
     Subsystem->SendAutomationError(RequestingSocket, RequestId, Message, ErrorCode);
 }
 

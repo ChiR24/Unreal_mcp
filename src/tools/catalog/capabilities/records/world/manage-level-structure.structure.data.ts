@@ -66,7 +66,7 @@ export const LEVEL_STRUCTURE_RECORDS: readonly CapabilityRecordSource[] = [
   }),
   buildWorldRecord({
     parentTool: 'manage_level_structure', action: 'configure_grid_size', dispatchAction: 'configure_grid_size',
-    family: F, summary: 'Set a World Partition streaming grid of the open level (gridName; omitted, the first grid, or MainPartition on a Runtime Hash Set level): gridCellSize, loadingRange (how far from the player its cells load), bBlockOnSlowStreaming and priority; only the fields sent change, and a grid missing by name is added with createIfMissing (default true), the others at their defaults (cell 12800, range 25600). On a Runtime Hash Set level the grid is a runtime partition row, which must have a Main Layer to hold the values (PARTITION_HAS_NO_LAYER otherwise). The reply gives the edited grid values as they now stand (on a Runtime Hash Set level, the values it set) and lists every grid; a grid found with nothing sent to change is refused. The level stays unsaved unless save is true.',
+    family: F, summary: 'Set a World Partition streaming grid of the open level (gridName; omitted, the first grid, on a Runtime Hash Set level its first runtime partition, or a new MainPartition when it has none): gridCellSize, loadingRange (how far from the player its cells load), bBlockOnSlowStreaming and priority; only the fields sent change, and a grid missing by name is added with createIfMissing (default true), the others at their defaults (cell 12800, range 25600). On a Runtime Hash Set level the grid is a runtime partition row, which must have a Main Layer to hold the values (PARTITION_HAS_NO_LAYER otherwise). The reply gives the edited grid values as they now stand (on a Runtime Hash Set level, the values it set) and lists every grid; a grid found with nothing sent to change is refused. The level stays unsaved unless save is true.',
     whenToUse: ['World Partition grid resolution must be tuned.'], whenNotToUse: ['World Partition is not enabled for the level.'],
     inputProps: { gridName: P.gridName, createIfMissing: P.createIfMissing, bBlockOnSlowStreaming: P.bBlockOnSlowStreaming, gridCellSize: { ...P.gridCellSize, description: 'Cell size in units, at least 1600 (the editor\'s own bound; a smaller value is stored as 1600).' }, loadingRange: { ...P.loadingRange, description: 'How far from the player the grid\'s cells load, in units, 0 or more (a negative value is stored as 0).' }, priority: P.gridPriority, save: P.levelEditSave },
     required: [], effect: 'write', behavior: { idempotency: 'idempotent' }, costLatency: 'interactive', costResources: 'low',
@@ -155,6 +155,7 @@ export const LEVEL_STRUCTURE_RECORDS: readonly CapabilityRecordSource[] = [
       blueprintCreated: { type: 'boolean', description: 'True when the Blueprint was new.' },
       ismComponentCount: { type: 'number', description: 'Instanced static mesh components on the Blueprint.' },
       instanceCount: { type: 'number', description: 'Mesh instances across those components.' },
+      probeLeft: { type: 'string', description: 'Only when a repack\'s counting probe Blueprint (McpPackProbe_<guid>, beside the target) could not be deleted: its path.' },
       blueprintSaved: { type: 'boolean', description: 'Whether the Blueprint was saved.' },
       actorName: { type: 'string', description: 'The placed actor, when spawn is true.' },
       saved: { type: 'boolean', description: 'Whether the open level was saved.' },
@@ -299,7 +300,8 @@ export const LEVEL_STRUCTURE_RECORDS: readonly CapabilityRecordSource[] = [
     inputProps: {
       scenario: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'The scenario inline: {name (letters, digits, underscores; default Scenario), region {min {x,y,z}, max {x,y,z}} (default -1000..1000 across, 0..1000 up), objects: [{id, mesh | class (one or a list), count, x, y, z, yaw, scale (each a number or [low, high]), onGround (default true), mayOverlap, radius (a class\'s half size, default 50), material, tags[]}] (1 to 64, at most 500 instances), require: [{between: [id, id], min, max}], latticeCm (the step between the points objects stand on, at least 1, at most 256 points along a side of an object\'s range)}. A field of the wrong JSON type is refused.' },
       scenarioFile: { type: 'string', description: 'The name of a scenario kept with saveAs, instead of scenario.' },
-      saveAs: { type: 'string', description: 'Keep the inline scenario under this name (letters, digits, underscores) in Saved/EngineWire/Scenarios.' },
+      saveAs: { type: 'string', description: 'Keep the inline scenario under this name (letters, digits, underscores) in Saved/EngineWire/Scenarios; a name already kept is refused (NAME_TAKEN) unless replaceSaved.' },
+      replaceSaved: { type: 'boolean', description: 'With saveAs: write over a scenario file of that name (default false).' },
       seed: { type: 'integer', minimum: 0, description: 'Variant k is placed from seed + k (default 0).' },
       variants: { type: 'integer', minimum: 1, maximum: 50, description: 'How many variants to place (default 1).' },
       variantOffset: { ...P.location, description: 'How far each variant\'s region is moved from the one before {x, y, z} (default the region\'s width plus 1000 along x).' },

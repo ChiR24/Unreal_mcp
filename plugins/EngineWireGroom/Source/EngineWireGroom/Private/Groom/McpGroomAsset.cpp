@@ -22,6 +22,8 @@
 #include "HairDescription.h"
 #include "Misc/PackageName.h"
 #include "ScopedTransaction.h"
+#include "Safety/McpSafeOperations.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
 
 namespace McpGroom
 {
@@ -172,7 +174,13 @@ bool HandleMakeGroom(UEngineWireSubsystem& Bridge, const FString& RequestId, con
 		FModuleManager::LoadModuleChecked<FAssetToolsModule>(TEXT("AssetTools")).Get().CreateUniqueAssetName(PackageName, TEXT(""), PackageName, AssetName);
 	}
 	FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "MakeGroom", "Make Groom"));
-	UGroomAsset* Groom = NewObject<UGroomAsset>(CreatePackage(*PackageName), FName(*AssetName), RF_Public | RF_Standalone | RF_Transactional);
+	FString NewError, NewCode;
+	UGroomAsset* Groom = McpNewObjectInNewPackage<UGroomAsset>(PackageName, FName(*AssetName), NewError, NewCode);
+	if (!Groom)
+	{
+		Bridge.SendAutomationError(Socket, RequestId, NewError, *NewCode);
+		return true;
+	}
 	const FName GroupName(*GetJsonStringField(Payload, TEXT("groupName"), TEXT("Hair")));
 	Groom->SetNumGroup(1);
 	FHairInterpolationSettings& Interpolation = Groom->GetHairGroupsInterpolation()[0].InterpolationSettings;
@@ -188,7 +196,7 @@ bool HandleMakeGroom(UEngineWireSubsystem& Bridge, const FString& RequestId, con
 	}
 	FAssetRegistryModule::AssetCreated(Groom);
 	Groom->MarkPackageDirty();
-	const bool bSaved = UEditorAssetLibrary::SaveLoadedAsset(Groom, false);
+	const bool bSaved = McpSafeAssetSave(Groom);
 
 	const TSharedPtr<FJsonObject> Result = Verify(ReadGroups(*Groom), &Body, LimitsOf(Payload));
 	Result->SetStringField(TEXT("groomPath"), Groom->GetPathName());

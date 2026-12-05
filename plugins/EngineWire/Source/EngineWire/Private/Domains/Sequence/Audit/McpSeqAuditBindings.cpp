@@ -235,6 +235,10 @@ struct FExporter
             const UMovieSceneSubTrack* Sub = Cast<UMovieSceneSubTrack>(Track);
             for (const UMovieSceneSection* Section : Sub ? Sub->GetAllSections() : TArray<UMovieSceneSection*>())
             {
+                if (!Section)
+                {
+                    continue;
+                }
                 const UMovieSceneSubSection* Child = Cast<UMovieSceneSubSection>(Section);
                 UMovieSceneSequence* Played = Child ? Child->GetSequence() : nullptr;
                 ULevelSequence* Level = Cast<ULevelSequence>(Played);

@@ -78,6 +78,16 @@ bool Read(const TSharedPtr<FJsonObject>& Payload, McpDialogueGraph::FProblem& Pr
         Node.Line = McpTableFields::GetText(Item, TEXT("line"));
         const TSharedPtr<FJsonValue> End = McpTableFields::Get(Item, TEXT("end"));
         Node.bEnd = End.IsValid() && End->Type == EJson::Boolean && End->AsBool();
+        // A choice names its next node by id, and "end" (or no next) ends the conversation: every id is needed, once.
+        const bool bTaken = Problem.Nodes.ContainsByPredicate([&Node](const McpDialogueGraph::FNode& Other) { return &Other != &Node && Other.Id.Equals(Node.Id, ESearchCase::IgnoreCase); });
+        if (Node.Id.IsEmpty() || Node.Id.Equals(TEXT("end"), ESearchCase::IgnoreCase) || bTaken)
+        {
+            OutMessage = Node.Id.IsEmpty() ? FString::Printf(TEXT("Node %d has no id: give each node an id."), Problem.Nodes.Num() - 1)
+                : bTaken ? FString::Printf(TEXT("Two nodes have the id %s: give each node its own id."), *Node.Id)
+                         : FString(TEXT("A node cannot have the id end: a choice whose next is end ends the conversation."));
+            OutCode = TEXT("INVALID_ARGUMENT");
+            return false;
+        }
     }
     // Choices name their next node by id: read them once every node is known.
     for (int32 Index = 0; Index < Items.Num(); ++Index)
@@ -102,8 +112,9 @@ bool Read(const TSharedPtr<FJsonObject>& Payload, McpDialogueGraph::FProblem& Pr
             Choice.Sets = FlagsOf(Problem.Flags, McpTableFields::GetList(*Object, TEXT("sets")));
             Choice.Clears = FlagsOf(Problem.Flags, McpTableFields::GetList(*Object, TEXT("clears")));
             const FString Next = McpTableFields::GetText(*Object, TEXT("next"));
-            Choice.Next = Problem.Nodes.IndexOfByPredicate([&Next](const McpDialogueGraph::FNode& Node) { return Node.Id.Equals(Next, ESearchCase::IgnoreCase); });
-            if (!Next.IsEmpty() && !Next.Equals(TEXT("end"), ESearchCase::IgnoreCase) && Choice.Next == INDEX_NONE)
+            const bool bEnds = Next.IsEmpty() || Next.Equals(TEXT("end"), ESearchCase::IgnoreCase);
+            Choice.Next = bEnds ? INDEX_NONE : Problem.Nodes.IndexOfByPredicate([&Next](const McpDialogueGraph::FNode& Node) { return Node.Id.Equals(Next, ESearchCase::IgnoreCase); });
+            if (!bEnds && Choice.Next == INDEX_NONE)
             {
                 OutMessage = FString::Printf(TEXT("A choice of node %s leads to %s, which is no node (give a node id, or end)."), *Problem.Nodes[Index].Id, *Next);
                 OutCode = TEXT("INVALID_ARGUMENT");
@@ -124,7 +135,7 @@ bool Read(const TSharedPtr<FJsonObject>& Payload, McpDialogueGraph::FProblem& Pr
     Problem.FreeFlags = FlagsOf(Problem.Flags, McpHandlerUtils::GetStringArrayField(Payload, TEXT("freeFlags")));
     double MaxStates = 1000000.0;
     Payload->TryGetNumberField(TEXT("maxStates"), MaxStates);
-    Problem.MaxStates = FMath::Clamp(int32(MaxStates), 1000, 4000000);
+    Problem.MaxStates = int32(FMath::Clamp(MaxStates, 1000.0, 4000000.0));
     return true;
 }
 } // namespace

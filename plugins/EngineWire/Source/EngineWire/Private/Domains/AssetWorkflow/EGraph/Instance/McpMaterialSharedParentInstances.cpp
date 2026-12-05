@@ -12,6 +12,7 @@
 #include "MaterialEditingLibrary.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceConstant.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetToolsCreate.h"
 
 namespace McpMaterialEGraph
 {
@@ -95,10 +96,11 @@ bool MakeInstances(const FGroup& Group, const TArray<FRead>& Reads, UMaterial& P
 		AssetTools.CreateUniqueAssetName(Folder / TEXT("MI_") + Member->GetName(), FString(), PackageName, AssetName);
 		UMaterialInstanceConstantFactoryNew* Factory = NewObject<UMaterialInstanceConstantFactoryNew>();
 		Factory->InitialParent = &Parent;
-		UMaterialInstanceConstant* Instance = Cast<UMaterialInstanceConstant>(AssetTools.CreateAsset(AssetName, Folder, UMaterialInstanceConstant::StaticClass(), Factory));
+		FString MakeError, MakeCode;
+		UMaterialInstanceConstant* Instance = Cast<UMaterialInstanceConstant>(McpCreateAssetChecked(AssetName, Folder, UMaterialInstanceConstant::StaticClass(), Factory, MakeError, MakeCode));
 		if (!Instance)
 		{
-			Row.SetStringField(TEXT("error"), FString::Printf(TEXT("the instance of %s was not made"), *Member->GetName()));
+			Row.SetStringField(TEXT("error"), FString::Printf(TEXT("the instance of %s was not made: %s"), *Member->GetName(), *MakeError));
 			return false;
 		}
 		TArray<FString> Set;

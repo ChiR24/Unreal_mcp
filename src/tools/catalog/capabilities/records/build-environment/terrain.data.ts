@@ -14,7 +14,7 @@ const XYZ = (zDesc: string) => ({ type: 'object', additionalProperties: false, r
 const POINTS = { type: 'array', minItems: 2, items: XY, description: 'The line through these points, world cm.' } as const;
 const REGION = { ...P.region, description: 'Vertices to work on, {minX, minY, maxX, maxY} in the landscape\'s vertex grid (default all).' };
 const PADS = (zDesc: string) => ({
-  type: 'array', description: 'Flat plots: every vertex within radiusCm of location at one floor height.',
+  type: 'array', description: 'Flat plots: every vertex within radiusCm of location at one floor height (radiusCm at most the region\'s width plus height).',
   items: { type: 'object', additionalProperties: false, required: ['location', 'radiusCm'], properties: { location: XYZ(zDesc), radiusCm: { type: 'number', minimum: 1, description: 'The plot\'s radius, cm.' } } },
 });
 const PATHS = (desc: string) => ({

@@ -98,6 +98,13 @@ TSharedPtr<FJsonObject> Verdict(const TSharedPtr<FJsonObject>& Writer, bool bCal
         FString Read;
         const TSharedPtr<FJsonObject> Inputs = Branch->Hits.Num() > 0 ? Branch->Hits.Last().Inputs : nullptr;
         if (Inputs.IsValid()) Inputs->TryGetStringField(TEXT("Condition"), Read);
+        // A run whose condition was not recorded says nothing about which way it went: it is not read as false.
+        if (Branch->Runs > 0 && Read.IsEmpty())
+        {
+            Out->SetStringField(TEXT("verdict"), FString::Printf(TEXT("%s: the Branch on %s ran %d time(s) but its condition was not recorded, so which way it went is unknown"),
+                Never, *Text, Branch->Runs));
+            return Out;
+        }
         if (Read.ToBool() != Condition->GetBoolField(TEXT("mustBe")))
         {
             Out->SetStringField(TEXT("verdict"), FString::Printf(TEXT("%s: the Branch on %s ran %d time(s) and read %s the last time; it must be %s to reach the %s"),
@@ -123,7 +130,26 @@ bool HandleExplain(const McpBlueprintGraphHandlers::FActionContext& Context)
         return false;
     }
     const FName Variable(*GetJsonStringField(Context.Payload, bCall ? TEXT("function") : TEXT("variable")));
-    const FNormalizedAssetPath Folder = NormalizeAssetPath(GetJsonStringField(Context.Payload, TEXT("scope"), TEXT("/Game")));
+    const FString Op = GetJsonStringField(Context.Payload, TEXT("op"), TEXT("arm"));
+    if (Op != TEXT("arm") && Op != TEXT("read"))
+    {
+        Context.SendError(FString::Printf(TEXT("op is arm or read, not '%s'."), *Op), TEXT("INVALID_ARGUMENT"));
+        return true;
+    }
+    const UClass* VariableOwner = Context.Blueprint->SkeletonGeneratedClass ? Context.Blueprint->SkeletonGeneratedClass : Context.Blueprint->GeneratedClass;
+    if (!bCall && !(VariableOwner && FindFProperty<FProperty>(VariableOwner, Variable)))
+    {
+        Context.SendError(FString::Printf(TEXT("%s has no variable %s (its own or inherited)."), *Context.Blueprint->GetName(), *Variable.ToString()),
+                          TEXT("VARIABLE_NOT_FOUND"));
+        return true;
+    }
+    const FString Scope = GetJsonStringField(Context.Payload, TEXT("scope"), TEXT("/Game"));
+    const FNormalizedAssetPath Folder = NormalizeAssetPath(Scope);
+    if (Context.Payload->HasField(TEXT("scope")) && !Folder.bIsValid)
+    {
+        Context.SendError(FString::Printf(TEXT("scope '%s' is not a content folder (/Game/...)."), *Scope), TEXT("INVALID_ARGUMENT"));
+        return true;
+    }
     int32 Skipped = 0;
     const TArray<UBlueprint*> Blueprints = Folder.bIsValid ? ScopeFor(Context.Blueprint, Folder.Path, 200, Skipped) : TArray<UBlueprint*>{Context.Blueprint};
     const FCallSlice Calls = bCall ? SliceCalls(Context.Blueprint, Variable, Blueprints) : FCallSlice();
@@ -143,7 +169,7 @@ bool HandleExplain(const McpBlueprintGraphHandlers::FActionContext& Context)
     }
     TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
     Result->SetStringField(bCall ? TEXT("function") : TEXT("variable"), Variable.ToString());
-    if (GetJsonStringField(Context.Payload, TEXT("op"), TEXT("arm")) == TEXT("read"))
+    if (Op == TEXT("read"))
     {
         TArray<TSharedPtr<FJsonValue>> Rows;
         for (const TSharedPtr<FJsonValue>& Writer : Writers) Rows.Add(MakeShared<FJsonValueObject>(Verdict(Writer->AsObject(), bCall)));

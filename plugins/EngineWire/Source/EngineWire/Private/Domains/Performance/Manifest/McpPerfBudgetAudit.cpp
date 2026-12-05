@@ -126,10 +126,11 @@ TSharedPtr<FJsonObject> Audit(UWorld* World, const McpBudgetManifest::FResolved&
     }
     if (Has(TEXT("mesh_memory")) || Has(TEXT("audio_memory")) || Has(TEXT("asset_memory")))
     {
-        double TextureMB = 0.0;
-        if (Memory.IsValid())
+        // Below 0 when texture_memory measured nothing (no texture built): asset_memory then says it counts no textures.
+        double TextureMB = -1.0;
+        if (Memory.IsValid() && !Memory->TryGetNumberField(TEXT("measured"), TextureMB))
         {
-            Memory->TryGetNumberField(TEXT("measured"), TextureMB);
+            TextureMB = -1.0;
         }
         TSharedPtr<FJsonObject> Mesh, Audio, Asset;
         AuditMemory(Read, World, Budgets, TextureMB, &Mesh, &Audio, Has(TEXT("asset_memory")) ? &Asset : nullptr);
@@ -231,8 +232,8 @@ bool HandleAudit(UEngineWireSubsystem& Bridge, const FString& RequestId, const T
         if (!Known)
         {
             Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("checks takes frame_time, texture_memory, texture_size, "
-                "texel_density, triangles, nanite, shadow_lights, mesh_memory, audio_memory, asset_memory, draw_calls, lumen and "
-                "virtual_shadow_maps; '%s' is none of them."), *Name), TEXT("INVALID_ARGUMENT"));
+                "texel_density, triangles, nanite, shadow_lights, mesh_memory, audio_memory, asset_memory, draw_calls, lumen, "
+                "virtual_shadow_maps, foliage_cull and foliage_instances; '%s' is none of them."), *Name), TEXT("INVALID_ARGUMENT"));
             return true;
         }
         Asked.Add(*Known);

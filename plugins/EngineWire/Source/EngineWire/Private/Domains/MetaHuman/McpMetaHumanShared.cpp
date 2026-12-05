@@ -32,7 +32,7 @@ UObject* FindMetaHumanSubsystem()
     {
         return nullptr;
     }
-    return GEditor->GetEditorSubsystemBase(TSubclassOf<UEditorSubsystem>(SubsystemClass));
+    return GEditor ? GEditor->GetEditorSubsystemBase(TSubclassOf<UEditorSubsystem>(SubsystemClass)) : nullptr;
 }
 
 bool IsCoreDataInstalled(FString& OutDetail)

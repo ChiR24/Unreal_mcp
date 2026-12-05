@@ -110,6 +110,10 @@ inline int64 GridBoxTriangles(int32 X, int32 Y, int32 Z)
 // the editor out of memory.
 UE::Geometry::FDynamicMeshUVOverlay* EnsureUvLayerOrReply(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket,
                                                           UDynamicMesh* Mesh, int32 Channel);
+// The mesh's existing UV overlay for Channel, for edits that move UVs already there. A channel outside 0 to 7 is
+// answered INVALID_ARGUMENT and one the mesh lacks UV_CHANNEL_MISSING (with how many it has); both return null.
+UE::Geometry::FDynamicMeshUVOverlay* ExistingUvLayerOrReply(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket,
+                                                            UDynamicMesh* Mesh, int32 Channel);
 // Moves every vertex to Move(position) in one mesh edit; returns how many moved.
 int32 DeformVertices(UDynamicMesh* Mesh, TFunctionRef<FVector(const FVector&)> Move);
 void RecomputeMeshNormals(UDynamicMesh* Mesh, const FGeometryScriptCalculateNormalsOptions& Options = FGeometryScriptCalculateNormalsOptions());
@@ -241,7 +245,7 @@ private:
 // The payload `axis` (X/Y/Z) as a unit vector or 0/1/2 index; Default when absent or unknown.
 FVector AxisVectorFromPayload(const TSharedPtr<FJsonObject>& Payload, const FVector& Default = FVector::UpVector);
 int32 AxisIndexFromPayload(const TSharedPtr<FJsonObject>& Payload, int32 Default = 2);
-// Scales a mesh about the origin (per-vertex fallback before UE 5.4).
+// Scales a mesh about the origin.
 void ScaleMesh(UDynamicMesh* Mesh, const FVector& Scale);
 bool HandleBooleanOperation(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket, McpSpatial::EBoolOp BoolOp, const FString& OpName);
 bool HandleInsetOutset(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket, bool bInset);

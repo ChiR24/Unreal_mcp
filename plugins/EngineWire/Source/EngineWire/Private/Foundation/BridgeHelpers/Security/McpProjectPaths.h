@@ -243,6 +243,20 @@ static inline FString SanitizeProjectFilePath(const FString &InPath) {
   return CleanPath;
 }
 
+/** True when Path itself is a symbolic link or (on Windows) a junction or other reparse point: lstat, not stat, so a link
+ *  is seen as the link and not as what it points at. False for a path that is not there. */
+static inline bool McpIsLinkOnDisk(const FString &Path) {
+#if PLATFORM_UNIX || PLATFORM_MAC
+  struct stat FileInfo;
+  return lstat(TCHAR_TO_UTF8(*Path), &FileInfo) == 0 && S_ISLNK(FileInfo.st_mode);
+#elif PLATFORM_WINDOWS
+  const uint32 FileAttributes = GetFileAttributesW(*Path);
+  return FileAttributes != 0xFFFFFFFF && (FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT);
+#else
+  return false;
+#endif
+}
+
 /** Validate native snapshot file paths before file read/write operations. */
 static inline bool McpValidateProjectSnapshotFilePath(const FString &AbsolutePath,
                                                       FString &OutError) {

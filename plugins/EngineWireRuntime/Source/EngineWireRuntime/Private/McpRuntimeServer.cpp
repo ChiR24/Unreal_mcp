@@ -1,5 +1,6 @@
 #include "McpRuntimeServer.h"
 
+#include "HAL/PlatformTime.h"
 #include "HAL/RunnableThread.h"
 #include "IPAddress.h"
 #include "Misc/FileHelper.h"
@@ -35,10 +36,13 @@ bool ReadRequest(FSocket& Client, FString& Method, FString& Path, FString& Token
     int32 Length = 0;
     constexpr int32 ChunkSize = 4096;
     uint8 Chunk[ChunkSize];
+    // One deadline for the whole request: a client trickling a byte at a time cannot hold the one-connection server.
+    const double Deadline = FPlatformTime::Seconds() + 10.0;
     while (HeaderEnd == INDEX_NONE || Data.Num() < HeaderEnd + Length)
     {
         int32 Read = 0;
-        if (!Client.Wait(ESocketWaitConditions::WaitForRead, FTimespan::FromSeconds(10)) || !Client.Recv(Chunk, ChunkSize, Read) || Read <= 0)
+        const double Left = Deadline - FPlatformTime::Seconds();
+        if (Left <= 0.0 || !Client.Wait(ESocketWaitConditions::WaitForRead, FTimespan::FromSeconds(Left)) || !Client.Recv(Chunk, ChunkSize, Read) || Read <= 0)
         {
             return false;
         }

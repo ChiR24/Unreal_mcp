@@ -20,6 +20,7 @@
 #include "InputTriggers.h"
 #include "K2Node_CallFunction.h"
 #include "Kismet2/BlueprintEditorUtils.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 namespace McpInputHandlers
 {
@@ -32,6 +33,7 @@ struct FReader
     McpInputAudit::FProblem Problem;
     TArray<const UInputMappingContext*> Contexts;
     TArray<const UInputAction*> Actions;
+    TArray<FString> RunTimePriority; // contexts whose Priority pin is wired: their priority is known only in play
 
     int32 ActionOf(const UInputAction* Action)
     {
@@ -111,7 +113,12 @@ struct FReader
                     const UEdGraphPin* Pin = Call->FunctionReference.GetMemberName() == TEXT("AddMappingContext") ? Call->FindPin(TEXT("MappingContext")) : nullptr;
                     const UEdGraphPin* Priority = Pin ? Call->FindPin(TEXT("Priority")) : nullptr;
                     const int32 Context = Pin ? Contexts.Find(Cast<UInputMappingContext>(Pin->DefaultObject)) : INDEX_NONE;
-                    if (Context != INDEX_NONE && !Set.ContainsByPredicate([Context](const McpInputAudit::FContextUse& U) { return U.Context == Context; }))
+                    if (Context != INDEX_NONE && Priority && Priority->LinkedTo.Num() > 0)
+                    {
+                        // A wired priority is computed in play: guessing one would report ties and shadows that are not there.
+                        RunTimePriority.AddUnique(FString::Printf(TEXT("%s: %s"), *Blueprint->GetPathName(), *Problem.Contexts[Context]));
+                    }
+                    else if (Context != INDEX_NONE && !Set.ContainsByPredicate([Context](const McpInputAudit::FContextUse& U) { return U.Context == Context; }))
                     {
                         Set.Add({Context, Priority ? FCString::Atoi(*Priority->DefaultValue) : 0});
                     }
@@ -127,7 +134,7 @@ struct FReader
 };
 
 template <typename T>
-void Load(IAssetRegistry& Registry, const FString& Root, TArray<T*>& Out)
+void Load(IAssetRegistry& Registry, const FString& Root, TArray<T*>& Out, bool& bOutTruncated)
 {
     FARFilter Filter;
     Filter.PackagePaths.Add(FName(*Root));
@@ -135,8 +142,14 @@ void Load(IAssetRegistry& Registry, const FString& Root, TArray<T*>& Out)
     MCP_AR_FILTER_ADD_CLASS(Filter, T::StaticClass());
     TArray<FAssetData> Assets;
     Registry.GetAssets(Filter, Assets);
+    bOutTruncated |= Assets.Num() > MaxAssets;
     for (int32 Index = 0; Index < Assets.Num() && Index < MaxAssets; ++Index)
     {
+        // A restricted caller reads only the assets within its paths.
+        if (!McpCapabilityPrincipal::ActiveRequestPermitsPath(Assets[Index].PackageName.ToString()))
+        {
+            continue;
+        }
         if (T* Asset = Cast<T>(Assets[Index].GetAsset()))
         {
             Out.Add(Asset);
@@ -151,11 +164,18 @@ bool HandleAuditInput(UEngineWireSubsystem& Bridge, const FString& RequestId, co
     const double Began = FPlatformTime::Seconds();
     FString Root = McpTableFields::GetText(Payload, TEXT("path"));
     Root = Root.IsEmpty() ? TEXT("/Game") : Root;
+    Root.RemoveFromEnd(TEXT("/"));
+    if (!Root.StartsWith(TEXT("/")) || Root.Contains(TEXT("..")) || Root.Contains(TEXT("//")))
+    {
+        Bridge.SendAutomationError(RequestingSocket, RequestId, FString::Printf(TEXT("path '%s' is no content folder (/Game/...)."), *Root), TEXT("INVALID_ARGUMENT"));
+        return true;
+    }
     IAssetRegistry& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
     TArray<UInputMappingContext*> Contexts;
     TArray<UInputAction*> Actions;
-    Load(Registry, Root, Contexts);
-    Load(Registry, Root, Actions);
+    bool bTruncated = false;
+    Load(Registry, Root, Contexts, bTruncated);
+    Load(Registry, Root, Actions, bTruncated);
     if (Contexts.Num() == 0)
     {
         Bridge.SendAutomationError(RequestingSocket, RequestId, FString::Printf(TEXT("No Input Mapping Context under %s."), *Root), TEXT("NOT_FOUND"));
@@ -246,12 +266,15 @@ bool HandleAuditInput(UEngineWireSubsystem& Bridge, const FString& RequestId, co
     Result->SetNumberField(TEXT("contexts"), Reader.Contexts.Num());
     Result->SetNumberField(TEXT("mappings"), Reader.Problem.Bindings.Num());
     Result->SetNumberField(TEXT("contextSets"), Reader.Problem.Sets.Num());
+    Result->SetArrayField(TEXT("runTimePriority"), McpHandlerUtils::ToJsonStringArray(Reader.RunTimePriority));
     Result->SetArrayField(TEXT("setSources"), McpHandlerUtils::ToJsonStringArray(Sources));
     Result->SetArrayField(TEXT("unmappedActions"), McpHandlerUtils::ToJsonStringArray(Unmapped));
     Result->SetNumberField(TEXT("ms"), FMath::RoundToDouble((FPlatformTime::Seconds() - Began) * 1000.0));
-    const FString Message = FString::Printf(TEXT("%d conflict(s) and %d note(s) over %d mapping context(s) and %d set(s) added together%s."),
+    Result->SetBoolField(TEXT("truncated"), bTruncated);
+    const FString Message = FString::Printf(TEXT("%d conflict(s) and %d note(s) over %d mapping context(s) and %d set(s) added together%s%s."),
         Defects, Issues.Num() - Defects, Reader.Contexts.Num(), Reader.Problem.Sets.Num(),
-        Reader.Problem.Sets.Num() == 0 ? TEXT(" (no Blueprint adds two of them: pass activeSets to check contexts across each other)") : TEXT(""));
+        Reader.Problem.Sets.Num() == 0 ? TEXT(" (no Blueprint adds two of them: pass activeSets to check contexts across each other)") : TEXT(""),
+        bTruncated ? *FString::Printf(TEXT("; only the first %d contexts and %d actions under path were read: name a narrower folder"), MaxAssets, MaxAssets) : TEXT(""));
     Bridge.SendAutomationResponse(RequestingSocket, RequestId, true, Message, Result);
     return true;
 }

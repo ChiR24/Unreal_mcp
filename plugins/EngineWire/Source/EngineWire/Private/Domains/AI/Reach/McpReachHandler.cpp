@@ -45,6 +45,11 @@ bool HandleProveReachable(UEngineWireSubsystem* Bridge, const FString& RequestId
         return true;
     }
     const FMover Mover = MoverOf(*Pawn, *World);
+    if (Mover.Gravity <= 0.0)
+    {
+        Bridge->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("'%s' falls with no gravity (world gravity times its gravity scale is 0): no jump of it lands, so reach is not modelled."), *PawnName), TEXT("NO_GRAVITY"));
+        return true;
+    }
     FVector Start;
     FString StartName;
     TSharedPtr<FJsonValue> From = Payload->TryGetField(TEXT("from"));

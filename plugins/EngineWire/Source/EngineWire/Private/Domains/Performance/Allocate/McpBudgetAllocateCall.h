@@ -4,6 +4,7 @@
 #include "Domains/Performance/Allocate/McpBudgetAllocate.h"
 
 class UEngineWireSubsystem;
+class UPackage;
 class UStaticMeshComponent;
 
 // One allocate_budgets call (McpBudgetAllocateHandler.cpp): the request as read, the problem gathered from the level,
@@ -16,6 +17,12 @@ struct FCall
 	FSight Sight;
 	TWeakObjectPtr<UWorld> World;
 	FString ViewSource;
+	/** The manifest's per-view budgets left out because the level has no view to judge them from (empty: none were). */
+	FString ViewBudgetsSkipped;
+	/** Memory the allocation cannot change, counted against the budgets as audit_budgets counts it: skeletal meshes
+	 *  (mesh and asset budgets) and sounds (asset budget), each once at its estimated total size. */
+	double FixedMeshBytes = 0.0;
+	double FixedSoundBytes = 0.0;
 	double TextureMB = 0.0, MeshMB = 0.0, AssetMB = 0.0;
 	FString TextureSource, MeshSource, AssetSource;
 	double Texels = 0.0, Detail = 0.0;
@@ -37,6 +44,9 @@ struct FCall
 };
 
 void SolvePlans(FCall& Call);
+/** SolvePlans on a worker (the exact search may run its 30 s, and the editor used to stand still for it), then Then on
+ *  the game thread. Nothing else touches the call meanwhile. */
+void SolvePlansAsync(const TSharedRef<FCall>& Call, TUniqueFunction<void()> Then);
 /** The plans worth rendering jointly: each that fits, when full detail does not (the e-graph one only with variants). */
 TArray<int32> PlansToRender(const FCall& Call);
 
@@ -61,6 +71,16 @@ void SetFullDetail(FProblem& Problem, const FHeldComponents& Components);
 void SetPlan(FProblem& Problem, const FPlan& Plan, const FHeldComponents& Components, bool bOn);
 /** Every texture's LODBias and every held component's MinLOD override as gathered (a step puts its own slots back). */
 void PutBack(const FProblem& Problem, const FHeldComponents& Components);
+/** A measure runs for minutes on the live level and its assets: a save of a package it changed (the user's, an autosave)
+ *  would write its temporary drops and swaps. The guard runs Hold(false) before such a save (the assets as they were)
+ *  and Hold(true) after it (the measure's state again). */
+struct FSaveGuard
+{
+	TSet<TWeakObjectPtr<UPackage>> Touched;
+	FDelegateHandle PreSave, Saved;
+};
+void GuardSaves(FSaveGuard& Guard, const FProblem& Problem, const FHeldComponents& Components, TFunction<void(bool)> Hold);
+void ReleaseSaves(FSaveGuard& Guard);
 /** Measured drop losses made non-decreasing in the drop (a lighter deeper drop is the renderer's noise). */
 void KeepMonotone(FProblem& Problem);
 

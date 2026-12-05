@@ -42,11 +42,21 @@ double Median(TArray<double> &Values) {
   return Values.Num() ? Values[Values.Num() / 2] : 0;
 }
 
-void SetKeyChannels(FRig &Rig, bool bLitSurfaces) {
+// The key lights moved to channel 2 alone, so a capture shows only the fill; it hands back what each had, to put back.
+TArray<TPair<ULightComponent *, FLightingChannels>> KeyChannelsOff(FRig &Rig) {
+  TArray<TPair<ULightComponent *, FLightingChannels>> Had;
   for (ADirectionalLight *L : {Rig.Sun, Rig.Moon}) {
-    if (L && L->GetLightComponent()) {
-      L->GetLightComponent()->SetLightingChannels(bLitSurfaces, false, !bLitSurfaces);
+    if (ULightComponent *C = L ? L->GetLightComponent() : nullptr) {
+      Had.Emplace(C, C->LightingChannels);
+      C->SetLightingChannels(false, false, true);
     }
+  }
+  return Had;
+}
+
+void PutChannelsBack(const TArray<TPair<ULightComponent *, FLightingChannels>> &Had) {
+  for (const TPair<ULightComponent *, FLightingChannels> &Each : Had) {
+    Each.Key->SetLightingChannels(Each.Value.bChannel0, Each.Value.bChannel1, Each.Value.bChannel2);
   }
 }
 
@@ -136,10 +146,10 @@ bool MeasureRatio(UWorld &World, FRig &Rig, const FView &View, FFrame &Out) {
   World.SendAllEndOfFrameUpdates();
   const TArray<FLinearColor> Key = Capture(World, View, SCS_SceneColorHDR);
   Sky->SetIntensity(Intensity);
-  SetKeyChannels(Rig, false);
+  const TArray<TPair<ULightComponent *, FLightingChannels>> Had = KeyChannelsOff(Rig);
   World.SendAllEndOfFrameUpdates();
   const TArray<FLinearColor> Fill = Capture(World, View, SCS_SceneColorHDR);
-  SetKeyChannels(Rig, true);
+  PutChannelsBack(Had);
   World.SendAllEndOfFrameUpdates();
   if (Depth.Num() != Key.Num() || Key.Num() != Fill.Num()) {
     return false;

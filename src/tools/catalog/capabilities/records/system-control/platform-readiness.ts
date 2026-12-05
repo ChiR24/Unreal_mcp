@@ -14,10 +14,10 @@ const str = (description: string): JsonObject => ({ type: 'string', description 
 const num = (description: string): JsonObject => ({ type: 'number', description });
 const bool = (description: string): JsonObject => ({ type: 'boolean', description });
 
-const PLATFORM_PROBLEMS = 'no_targeted_shader_platform, sdk_not_installed, material_compile_error, lumen_unsupported';
-const PLATFORM_NOTES = 'no_platform_support, shader_format_missing, material_timed_out, lumen_uses_built_lighting, lumen_reflections_unsupported, virtual_shadows_unsupported, ray_tracing_unsupported, nanite_fallback';
+const PLATFORM_PROBLEMS = 'no_targeted_shader_platform, sdk_not_installed, material_compile_error, lumen_unsupported, lumen_forward_shading';
+const PLATFORM_NOTES = 'no_platform_support, shader_format_missing, material_timed_out, lumen_uses_built_lighting, lumen_reflections_unsupported, virtual_shadows_unsupported, ray_tracing_unsupported, mobile_deferred, nanite_fallback';
 const PLATFORM_OUT: Record<string, JsonObject> = {
-  verdict: { type: 'string', enum: ['ok', 'problems'], description: 'ok: the project cooks for the platform and renders there as set.' },
+  verdict: { type: 'string', enum: ['ok', 'problems', 'not_compiled'], description: 'ok: the project cooks for the platform and renders there as set. not_compiled: materials were asked for but this editor can compile none of the targeted shader platforms (shader_format_missing), so nothing was proven.' },
   problems: ROWS(`Each problem: check (${PLATFORM_PROBLEMS}), count, text, at (shader platforms, materials as "<material> @ <shader platform>: <first error>", meshes).`),
   notes: ROWS(`Worth knowing: ${PLATFORM_NOTES}; check, count, text, at.`),
   platform: str('The platform judged.'),
@@ -36,7 +36,7 @@ const PLATFORM_OUT: Record<string, JsonObject> = {
 };
 
 const XR_PROBLEMS = 'no_xr_runtime, stereo_two_passes, motion_blur_on, camera_not_locked_to_hmd, screen_space_ui';
-const XR_NOTES = 'no_pawn, no_camera_on_pawn, no_motion_controllers, temporal_anti_aliasing, deferred_shading, lumen_at_xr_rate, not_start_in_vr, no_hmd_connected';
+const XR_NOTES = 'native_hud, no_pawn, no_camera_on_pawn, no_motion_controllers, temporal_anti_aliasing, deferred_shading, lumen_at_xr_rate, not_start_in_vr, no_hmd_connected';
 const XR_OUT: Record<string, JsonObject> = {
   verdict: { type: 'string', enum: ['ok', 'problems'], description: 'ok: a headset can open the game, both eyes render in one pass and the view follows the head with nothing smearing it.' },
   problems: ROWS(`Each problem: check (${XR_PROBLEMS}), count, text, at (settings, cameras, "<Blueprint package>: <graph> calls AddToViewport", HUD classes, widget components).`),
@@ -90,7 +90,7 @@ export const PLATFORM_READINESS_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
     parentTool: PT, action: 'verify_xr', domain: 'project', family: 'build',
     topics: ['vr readiness', 'xr check', 'openxr setup check', 'quest ready', 'instanced stereo', 'vr comfort settings', 'motion controllers on pawn'],
-    summary: 'Check the project for a headset on a platform. Problems: no XR runtime plugin enabled (OpenXR or a vendor\'s, one carrying an HMD module), UI in screen space that a headset never shows (project Blueprints calling AddToViewport or AddToPlayerScreen, a HUD drawing on its canvas, screen-space widget components on the pawn; C++ calls are not read), stereo rendered in two passes where the platform\'s shader platforms can do one (instanced stereo on desktop, mobile multi-view on mobile), motion blur on (it smears against head motion), player pawn cameras not locked to the headset. Notes: no pawn, no camera or no motion controllers on it, temporal anti-aliasing (blurs in a headset), deferred shading (forward is cheaper per eye and what MSAA needs), Lumen at headset rates, Start in VR off, no XR system running here (no headset found when the editor started). Settings are read through the platform\'s config and a device profile of it (settingSources says which); frameBudgetMs is the frame the refresh rate allows. Changes nothing.',
+    summary: 'Check the project for a headset on a platform. Problems: no XR runtime plugin enabled (OpenXR or a vendor\'s, one carrying an HMD module), UI in screen space that a headset never shows (project Blueprints calling AddToViewport or AddToPlayerScreen, a HUD drawing on its canvas, screen-space widget components on the pawn; C++ calls are not read), stereo rendered in two passes where the platform\'s shader platforms can do one (instanced stereo on desktop, mobile multi-view on mobile), motion blur on (it smears against head motion), player pawn cameras not locked to the headset. Notes: no pawn, no camera or no motion controllers on it, temporal anti-aliasing (blurs in a headset), deferred shading (forward is cheaper per eye and what MSAA needs), Lumen at headset rates, Start in VR off, no XR system running here (no headset found when the editor started). Settings are read through the platform\'s config and a device profile of it (settingSources says which); frameBudgetMs is the frame the refresh rate allows. A platform this engine does not know is refused (PLATFORM_NOT_FOUND). Changes nothing.',
     whenToUse: ['Before shipping or testing a VR or XR game: is the project set up for a headset.'],
     whenNotToUse: ['Fixing the settings (configure_xr); other platforms\' readiness (verify_platform).'],
     inputProps: XR_IN,
@@ -102,7 +102,7 @@ export const PLATFORM_READINESS_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
     parentTool: PT, action: 'configure_xr', domain: 'project', family: 'build',
     topics: ['set up vr project', 'enable openxr', 'turn on instanced stereo', 'vr msaa forward shading', 'start in vr'],
-    summary: 'Set the XR template\'s choices in the project: stereo in one pass (vr.InstancedStereo and vr.MobileMultiView, oneEyePass default true) and motion blur off (motionBlur default false), always written, and on request forward shading, MSAA (4x; mobile MSAA too), Start in VR and the OpenXR plugin. The lines go to DefaultEngine.ini (renderer settings) and DefaultGame.ini (Start in VR), each written in place and read back; the plugin goes in the .uproject. Answers with verify_xr\'s checks read through the platform\'s config, so a platform ini overriding a line still shows, and changed. These take effect when the editor restarts (restartRequired). Refusals: PERSIST_FAILED (a file could not be written), PLUGIN_ENABLE_FAILED.',
+    summary: 'Set the XR template\'s choices in the project: stereo in one pass (vr.InstancedStereo and vr.MobileMultiView, oneEyePass default true) and motion blur off (motionBlur default false), always written, and on request forward shading, MSAA (4x; mobile MSAA too), Start in VR and the OpenXR plugin. The lines go to DefaultEngine.ini (renderer settings) and DefaultGame.ini (Start in VR), each written in place and read back; the plugin goes in the .uproject. Answers with verify_xr\'s checks read through the platform\'s config, so a platform ini overriding a line still shows, and changed. These take effect when the editor restarts (restartRequired). All or nothing: a write that fails puts back the files, config values and descriptor written before it. Refusals: PERSIST_FAILED (a file could not be written), PLUGIN_ENABLE_FAILED, PLATFORM_NOT_FOUND (a platform this engine does not know), PATH_NOT_PERMITTED (a path-restricted caller: the project config is outside its paths).',
     whenToUse: ['verify_xr reported settings to fix, or a project is being set up for VR or XR.'],
     whenNotToUse: ['Only checking (verify_xr).'],
     inputProps: {

@@ -14,10 +14,11 @@ namespace McpCrowd
 {
 namespace
 {
-uint64 PathKey(const FVector& A, const FVector& B)
+// The two ends to the centimetre, whole: a hash of them could collide and answer another pair's length.
+TPair<FIntVector, FIntVector> PathKey(const FVector& A, const FVector& B)
 {
-	const auto Q = [](const FVector& V) { return HashCombine(HashCombine(GetTypeHash(FMath::RoundToInt(V.X)), GetTypeHash(FMath::RoundToInt(V.Y))), GetTypeHash(FMath::RoundToInt(V.Z))); };
-	return (static_cast<uint64>(Q(A)) << 32) | Q(B);
+	const auto Q = [](const FVector& V) { return FIntVector(FMath::RoundToInt(V.X), FMath::RoundToInt(V.Y), FMath::RoundToInt(V.Z)); };
+	return TPair<FIntVector, FIntVector>(Q(A), Q(B));
 }
 
 UNavigationSystemV1* NavOf(UWorld* World)
@@ -32,15 +33,14 @@ double FSite::PathCm(const FVector& A, const FVector& B)
 	{
 		return 0.0;
 	}
-	const uint64 Id = PathKey(A, B);
+	const TPair<FIntVector, FIntVector> Id = PathKey(A, B);
 	if (const double* Known = Paths.Find(Id))
 	{
 		return *Known;
 	}
 	const UNavigationPath* Path = UNavigationSystemV1::FindPathToLocationSynchronously(World, A, B);
 	const double Length = Path && Path->IsValid() && !Path->IsPartial() ? Path->GetPathLength() : -1.0;
-	Paths.Add(Id, Length);
-	Paths.Add(PathKey(B, A), Length);  // the navmesh's paths are symmetric for walkers
+	Paths.Add(Id, Length); // one way only: a one-way nav link makes the walk back another length
 	return Length;
 }
 
@@ -99,6 +99,7 @@ FDay Plan(FSite& Site, const FSchedule& Schedule, const TArray<FVector>& Homes, 
 	Day.Slot.SetNum(Periods);
 	Day.Walk.SetNum(Periods);
 	Day.Short.SetNum(Periods);
+	Day.Activity.SetNum(Periods);
 	TArray<FVector> Here = Homes;
 	const auto Place = [&](int32 Slot, int32 Agent) { return Slot == INDEX_NONE ? Homes[Agent] : Site.Stand[Slot]; };
 
@@ -147,6 +148,7 @@ FDay Plan(FSite& Site, const FSchedule& Schedule, const TArray<FVector>& Homes, 
 		Day.bComplete &= Solved.bComplete;
 		Day.Short[P] = Solved.Short;
 		Day.Slot[P].Init(INDEX_NONE, Agents);
+		Day.Activity[P] = Solved.Activity;
 		Day.Walk[P].Init(-1.0, Agents);
 		for (int32 A = 0; A < Agents; ++A)
 		{

@@ -48,7 +48,7 @@ void ApplyKey(const FLine& Line, const FString& File)
 bool ApplyRow(const FLine& Line)
 {
 	TArray<FString> Tokens;
-	Line.Value.ParseIntoArray(Tokens, TEXT(";"));
+	Line.Value.ParseIntoArray(Tokens, TEXT(";"), false);
 	UObject* Asset = Tokens.Num() == 5 && Tokens[1] == TEXT("RowUpdate") ? StaticLoadObject(UObject::StaticClass(), nullptr, *Tokens[0], nullptr, LOAD_Quiet | LOAD_NoWarn) : nullptr;
 	if (UDataTable* Table = Cast<UDataTable>(Asset))
 	{
@@ -109,13 +109,11 @@ int32 Apply(const FInspection& Inspection, const TArray<FLine>& Lines)
 	{
 		if (Line.Section == TEXT("ConsoleVariables"))
 		{
-			if (IConsoleVariable* Cvar = IConsoleManager::Get().FindConsoleVariable(*Line.Key))
+			// One held above the hotfix's priority ignores the Set, so it is not counted as applied.
+			IConsoleVariable* Cvar = IConsoleManager::Get().FindConsoleVariable(*Line.Key);
+			if (Cvar && !Cvar->TestFlags(ECVF_ReadOnly) && !CvarOutranked(*Cvar))
 			{
-#if MCP_HAS_CVAR_SET_BY_HOTFIX
-				Cvar->Set(*Line.Value, ECVF_SetByHotfix);
-#else
-				Cvar->Set(*Line.Value, ECVF_SetByCode);
-#endif
+				Cvar->Set(*Line.Value, CvarPriority());
 				++Applied;
 			}
 		}

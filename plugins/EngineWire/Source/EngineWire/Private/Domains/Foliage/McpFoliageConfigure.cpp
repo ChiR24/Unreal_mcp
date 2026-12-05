@@ -20,6 +20,18 @@ bool McpConfigureFoliageType(const TSharedPtr<FJsonObject> &Payload, TSharedPtr<
     {
         return McpRefuse(OutMessage, OutErrorCode, TEXT("Foliage type asset not found"), TEXT("ASSET_NOT_FOUND"));
     }
+    // The scale bounds are checked before anything is written, so a refusal leaves the type as it was.
+    double MinScale = 0.0;
+    double MaxScale = 0.0;
+    const bool bHasMin = Payload->TryGetNumberField(TEXT("minScale"), MinScale);
+    const bool bHasMax = Payload->TryGetNumberField(TEXT("maxScale"), MaxScale);
+    MinScale = bHasMin ? MinScale : FoliageType->ScaleX.Min;
+    MaxScale = bHasMax ? MaxScale : FoliageType->ScaleX.Max;
+    if ((bHasMin || bHasMax) && (MinScale <= 0.0 || MaxScale < MinScale))
+    {
+        return McpRefuse(OutMessage, OutErrorCode,
+            TEXT("minScale must be positive and no greater than maxScale; nothing was changed"), TEXT("INVALID_ARGUMENT"));
+    }
     FoliageType->Modify();
 
     // Every property this call wrote, by its UFoliageType name: the settings handled below were written but
@@ -56,20 +68,9 @@ bool McpConfigureFoliageType(const TSharedPtr<FJsonObject> &Payload, TSharedPtr<
         Applied.Add(TEXT("Density"));
     }
 
-    // Both bounds are read: a || here once skipped maxScale whenever minScale was given.
-    double MinScale = 0.0;
-    double MaxScale = 0.0;
-    const bool bHasMin = Payload->TryGetNumberField(TEXT("minScale"), MinScale);
-    const bool bHasMax = Payload->TryGetNumberField(TEXT("maxScale"), MaxScale);
+    // Both bounds are read (checked above): a || here once skipped maxScale whenever minScale was given.
     if (bHasMin || bHasMax)
     {
-        MinScale = bHasMin ? MinScale : FoliageType->ScaleX.Min;
-        MaxScale = bHasMax ? MaxScale : FoliageType->ScaleX.Max;
-        if (MinScale <= 0.0 || MaxScale < MinScale)
-        {
-            return McpRefuse(OutMessage, OutErrorCode,
-                TEXT("minScale must be positive and no greater than maxScale"), TEXT("INVALID_ARGUMENT"));
-        }
         FoliageType->Scaling = EFoliageScaling::Uniform;
         FoliageType->ScaleX = FFloatInterval(static_cast<float>(MinScale), static_cast<float>(MaxScale));
         FoliageType->ScaleY = FoliageType->ScaleX;

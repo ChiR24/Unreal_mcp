@@ -4,7 +4,7 @@
 
 # Action reference
 
-Catalog revision: `5daa6e2317594790`
+Catalog revision: `8562d325ce712eff`
 
 Both transports expose exactly ONE public MCP tool, `unreal`, with the four
 operations `search` / `describe` / `execute` / `configure`. The parent tools
@@ -39,37 +39,38 @@ validates against, so `execute` cannot accept an action this table omits.
 
 | Parent tool | Capabilities | read | write | destructive | Domains |
 | --- | --- | --- | --- | --- | --- |
-| `animation_physics` | 57 | 16 | 39 | 2 | animation physics |
+| `animation_physics` | 57 | 16 | 38 | 3 | animation physics |
 | `build_environment` | 78 | 22 | 53 | 3 | environment |
 | `control_actor` | 38 | 10 | 25 | 3 | actor |
 | `control_editor` | 36 | 13 | 20 | 3 | editor |
 | `inspect` | 36 | 29 | 6 | 1 | inspect |
-| `manage_ai` | 41 | 19 | 22 | 0 | manage ai |
+| `manage_ai` | 41 | 17 | 24 | 0 | manage ai |
 | `manage_asset` | 76 | 23 | 48 | 5 | asset, datatable, enum, material, struct, texture |
 | `manage_audio` | 20 | 5 | 15 | 0 | audio |
 | `manage_blueprint` | 59 | 21 | 29 | 9 | blueprint, widget |
-| `manage_character` | 15 | 5 | 10 | 0 | manage character |
+| `manage_character` | 15 | 4 | 11 | 0 | manage character |
 | `manage_combat` | 12 | 4 | 8 | 0 | manage combat |
-| `manage_effect` | 22 | 7 | 13 | 2 | manage effect |
+| `manage_effect` | 22 | 6 | 14 | 2 | manage effect |
 | `manage_gas` | 9 | 3 | 6 | 0 | manage gas |
 | `manage_geometry` | 19 | 4 | 15 | 0 | world |
 | `manage_interaction` | 4 | 2 | 2 | 0 | manage interaction |
 | `manage_inventory` | 7 | 2 | 5 | 0 | manage inventory |
 | `manage_level` | 20 | 4 | 13 | 3 | level |
 | `manage_level_structure` | 13 | 4 | 8 | 1 | world |
-| `manage_networking` | 34 | 14 | 17 | 3 | networking |
+| `manage_networking` | 34 | 11 | 20 | 3 | networking |
 | `manage_pcg` | 6 | 1 | 5 | 0 | world |
-| `manage_sequence` | 33 | 7 | 25 | 1 | cinematics, manage sequence, media, movie_render, replay, sequence, take_recorder |
+| `manage_sequence` | 33 | 6 | 26 | 1 | cinematics, manage sequence, media, movie_render, replay, sequence, take_recorder |
 | `manage_tools` | 14 | 7 | 7 | 0 | tools |
 | `system_control` | 72 | 31 | 33 | 8 | audio, build, console, insights, logs, performance, project, python, render, security, system, viewport, widget |
 
 ## Capabilities requiring consent
 
-92 of 721 capabilities require consent.
+95 of 721 capabilities require consent.
 
 | Capability | Tool | Action | Effect | Consent |
 | --- | --- | --- | --- | --- |
 | `animation_physics.cleanup` | `animation_physics` | `cleanup` | destructive | explicit |
+| `animation_physics.make_destructible` | `animation_physics` | `make_destructible` | destructive | explicit |
 | `animation_physics.remove_skeleton_element` | `animation_physics` | `remove_bone` | destructive | explicit |
 | `asset.acquire_asset_locks` | `manage_asset` | `acquire_asset_locks` | write | explicit |
 | `asset.apply_graph_ir` | `manage_asset` | `apply_graph_ir` | write | explicit |
@@ -132,6 +133,7 @@ validates against, so `execute` cannot accept an action this table omits.
 | `manage_networking.remove_legacy_mapping` | `manage_networking` | `manage_input` | destructive | explicit |
 | `manage_networking.remove_local_player` | `manage_networking` | `manage_sessions` | destructive | explicit |
 | `manage_networking.remove_mapping` | `manage_networking` | `manage_input` | destructive | explicit |
+| `manage_networking.test_matchmaking` | `manage_networking` | `test_matchmaking` | write | explicit |
 | `material.add_function_io` | `manage_asset` | `add_function_input` | write | explicit |
 | `material.add_material_node` | `manage_asset` | `add_material_node` | write | explicit |
 | `material.compile_material` | `manage_asset` | `compile_material` | write | explicit |
@@ -149,6 +151,7 @@ validates against, so `execute` cannot accept an action this table omits.
 | `struct.delete_struct` | `manage_asset` | `delete_struct` | destructive | elevated |
 | `struct.edit_struct` | `manage_asset` | `create_struct` | write | explicit |
 | `system_control.delete_output_file` | `system_control` | `delete_output_file` | destructive | explicit |
+| `system_control.edit_cpp_class` | `system_control` | `edit_cpp_class` | write | explicit |
 | `system_control.edit_save_game` | `system_control` | `edit_save_game` | destructive | explicit |
 | `system_control.execute_python` | `system_control` | `system_control` | write | explicit |
 | `system_control.remove_build_output` | `system_control` | `system_control` | destructive | explicit |
@@ -201,7 +204,7 @@ validates against, so `execute` cannot accept an action this table omits.
 | `animation_physics.make_cloth_asset` | `animation_physics` | `make_cloth_asset` | write | write | none | `animation_physics.make_cloth_asset` |
 | `animation_physics.make_cloth_dataflow` | `animation_physics` | `make_cloth_dataflow` | write | write | none | `animation_physics.make_cloth_dataflow` |
 | `animation_physics.make_customizable_object` | `animation_physics` | `make_customizable_object` | write | write | none | `animation_physics.make_customizable_object` |
-| `animation_physics.make_destructible` | `animation_physics` | `make_destructible` | write | write | none | `animation_physics.make_destructible` |
+| `animation_physics.make_destructible` | `animation_physics` | `make_destructible` | destructive | destructive | explicit | `animation_physics.make_destructible` |
 | `animation_physics.make_flesh_asset` | `animation_physics` | `make_flesh_asset` | write | write | none | `animation_physics.make_flesh_asset` |
 | `animation_physics.make_groom` | `animation_physics` | `make_groom` | write | write | none | `animation_physics.make_groom` |
 | `animation_physics.make_lipsync` | `animation_physics` | `make_lipsync` | write | write | none | `animation_physics.make_lipsync` |
@@ -546,13 +549,13 @@ validates against, so `execute` cannot accept an action this table omits.
 | `manage_ai.get_ai_info` | `manage_ai` | `get_ai_info` | read | read | none | `manage_ai.get_ai_info` `manage_ai.get_navigation_info` `manage_ai.get_navigation_path` |
 | `manage_ai.get_live_ai_state` | `manage_ai` | `get_live_ai_state` | read | read | none | `manage_ai.get_live_ai_state` |
 | `manage_ai.get_tree` | `manage_ai` | `get_tree` | read | read | none | `manage_ai.get_tree` `manage_ai.get_blackboard_value` |
-| `manage_ai.measure_racing_car` | `manage_ai` | `measure_racing_car` | read | read | none | `manage_ai.measure_racing_car` |
+| `manage_ai.measure_racing_car` | `manage_ai` | `measure_racing_car` | write | write | none | `manage_ai.measure_racing_car` |
 | `manage_ai.place_smart_objects` | `manage_ai` | `place_smart_objects` | write | write | none | `manage_ai.place_smart_objects` |
 | `manage_ai.plan_crowd_schedule` | `manage_ai` | `plan_crowd_schedule` | write | write | none | `manage_ai.plan_crowd_schedule` |
 | `manage_ai.plan_racing_line` | `manage_ai` | `plan_racing_line` | write | write | none | `manage_ai.plan_racing_line` |
 | `manage_ai.prove_reachable` | `manage_ai` | `prove_reachable` | read | read | none | `manage_ai.prove_reachable` |
 | `manage_ai.run_behavior_tree` | `manage_ai` | `run_behavior_tree` | write | write | none | `manage_ai.run_behavior_tree` `manage_ai.stop_behavior_tree` `manage_ai.assign_behavior_tree` `manage_ai.assign_blackboard` |
-| `manage_ai.run_bot_playtest` | `manage_ai` | `run_bot_playtest` | read | read | none | `manage_ai.run_bot_playtest` |
+| `manage_ai.run_bot_playtest` | `manage_ai` | `run_bot_playtest` | write | write | none | `manage_ai.run_bot_playtest` |
 | `manage_ai.set_ai_movement` | `manage_ai` | `set_ai_movement` | write | write | none | `manage_ai.set_ai_movement` |
 | `manage_ai.set_focus` | `manage_ai` | `set_focus` | write | write | none | `manage_ai.set_focus` `manage_ai.clear_focus` |
 | `manage_ai.setup_perception` | `manage_ai` | `setup_perception` | write | write | none | `manage_ai.setup_perception` `manage_ai.add_ai_perception_component` `manage_ai.configure_sight_config` `manage_ai.configure_hearing_config` `manage_ai.configure_damage_sense_config` `manage_ai.set_perception_team` `manage_ai.set_ai_perception` |
@@ -599,7 +602,7 @@ validates against, so `execute` cannot accept an action this table omits.
 | `manage_character.set_movement_property` | `manage_character` | `set_walk_speed` | write | write | none | `manage_character.set_movement_property` `manage_character.set_walk_speed` `manage_character.set_jump_height` `manage_character.set_gravity_scale` `manage_character.set_ground_friction` `manage_character.set_braking_deceleration` |
 | `manage_character.setup_movement` | `manage_character` | `setup_movement` | write | write | none | `manage_character.setup_movement` |
 | `manage_character.tune_gameplay_camera` | `manage_character` | `tune_gameplay_camera` | write | write | none | `manage_character.tune_gameplay_camera` |
-| `manage_character.verify_gameplay_camera` | `manage_character` | `verify_gameplay_camera` | read | read | none | `manage_character.verify_gameplay_camera` |
+| `manage_character.verify_gameplay_camera` | `manage_character` | `verify_gameplay_camera` | write | write | none | `manage_character.verify_gameplay_camera` |
 | `manage_combat.apply_damage` | `manage_combat` | `apply_damage` | write | write | none | `manage_combat.apply_damage` |
 | `manage_combat.audit_boss_encounter` | `manage_combat` | `audit_boss_encounter` | read | read | none | `manage_combat.audit_boss_encounter` |
 | `manage_combat.audit_combat_feel` | `manage_combat` | `audit_combat_feel` | read | read | none | `manage_combat.audit_combat_feel` |
@@ -629,7 +632,7 @@ validates against, so `execute` cannot accept an action this table omits.
 | `manage_effect.list_debug_shapes` | `manage_effect` | `list_debug_shapes` | read | read | none | `manage_effect.list_debug_shapes` |
 | `manage_effect.make_sparse_volume` | `manage_effect` | `make_sparse_volume` | write | write | none | `manage_effect.make_sparse_volume` |
 | `manage_effect.make_vertex_animation` | `manage_effect` | `make_vertex_animation` | write | write | none | `manage_effect.make_vertex_animation` |
-| `manage_effect.measure_juice` | `manage_effect` | `measure_juice` | read | read | none | `manage_effect.measure_juice` |
+| `manage_effect.measure_juice` | `manage_effect` | `measure_juice` | write | write | none | `manage_effect.measure_juice` |
 | `manage_effect.remove_niagara_node` | `manage_effect` | `remove_niagara_node` | destructive | destructive | explicit | `manage_effect.remove_niagara_node` |
 | `manage_effect.spawn_niagara` | `manage_effect` | `spawn_niagara` | write | write | none | `manage_effect.spawn_niagara` |
 | `manage_effect.verify_sparse_volume` | `manage_effect` | `verify_sparse_volume` | read | read | none | `manage_effect.verify_sparse_volume` |
@@ -733,9 +736,9 @@ validates against, so `execute` cannot accept an action this table omits.
 | `manage_networking.remove_local_player` | `manage_networking` | `manage_sessions` | destructive | destructive | explicit | `manage_networking.remove_local_player` |
 | `manage_networking.remove_mapping` | `manage_networking` | `manage_input` | destructive | destructive | explicit | `manage_networking.remove_mapping` |
 | `manage_networking.set_owner` | `manage_networking` | `manage_networking` | write | write | none | `manage_networking.set_owner` |
-| `manage_networking.test_corrections` | `manage_networking` | `test_corrections` | read | read | none | `manage_networking.test_corrections` |
-| `manage_networking.test_matchmaking` | `manage_networking` | `test_matchmaking` | read | read | none | `manage_networking.test_matchmaking` |
-| `manage_networking.test_rollback` | `manage_networking` | `test_rollback` | read | read | none | `manage_networking.test_rollback` |
+| `manage_networking.test_corrections` | `manage_networking` | `test_corrections` | write | write | none | `manage_networking.test_corrections` |
+| `manage_networking.test_matchmaking` | `manage_networking` | `test_matchmaking` | write | write | explicit | `manage_networking.test_matchmaking` |
+| `manage_networking.test_rollback` | `manage_networking` | `test_rollback` | write | write | none | `manage_networking.test_rollback` |
 | `manage_networking.verify_hotfix` | `manage_networking` | `verify_hotfix` | read | read | none | `manage_networking.verify_hotfix` |
 | `manage_networking.verify_iris` | `manage_networking` | `verify_iris` | read | read | none | `manage_networking.verify_iris` |
 | `manage_networking.verify_lag_compensation` | `manage_networking` | `verify_lag_compensation` | read | read | none | `manage_networking.verify_lag_compensation` |
@@ -753,7 +756,7 @@ validates against, so `execute` cannot accept an action this table omits.
 | `manage_sequence.verify_dmx_library` | `manage_sequence` | `verify_dmx_library` | read | read | none | `manage_sequence.verify_dmx_library` |
 | `manage_sequence.verify_live_link` | `manage_sequence` | `verify_live_link` | read | read | none | `manage_sequence.verify_live_link` |
 | `manage_sequence.verify_ndisplay_config` | `manage_sequence` | `verify_ndisplay_config` | read | read | none | `manage_sequence.verify_ndisplay_config` |
-| `manage_sequence.verify_photo_mode` | `manage_sequence` | `verify_photo_mode` | read | read | none | `manage_sequence.verify_photo_mode` |
+| `manage_sequence.verify_photo_mode` | `manage_sequence` | `verify_photo_mode` | write | write | none | `manage_sequence.verify_photo_mode` |
 | `manage_sequence.verify_replay` | `manage_sequence` | `verify_replay` | write | write | none | `manage_sequence.verify_replay` |
 | `manage_tools.cancel_task` | `manage_tools` | `cancel_task` | write | write | none | `manage_tools.cancel_task` |
 | `manage_tools.disable_category` | `manage_tools` | `disable_category` | write | write | none | `manage_tools.disable_category` |
@@ -830,7 +833,7 @@ validates against, so `execute` cannot accept an action this table omits.
 | `system_control.create_plugin` | `system_control` | `system_control` | write | write | none | `system_control.create_plugin` |
 | `system_control.create_widget` | `system_control` | `manage_widget_authoring` | write | write | none | `system_control.create_widget` `system_control.add_widget_child` `system_control.show_widget` |
 | `system_control.delete_output_file` | `system_control` | `delete_output_file` | destructive | destructive | explicit | `system_control.delete_output_file` |
-| `system_control.edit_cpp_class` | `system_control` | `edit_cpp_class` | write | write | none | `system_control.edit_cpp_class` |
+| `system_control.edit_cpp_class` | `system_control` | `edit_cpp_class` | write | write | explicit | `system_control.edit_cpp_class` |
 | `system_control.edit_save_game` | `system_control` | `edit_save_game` | destructive | destructive | explicit | `system_control.edit_save_game` |
 | `system_control.enable_plugin` | `system_control` | `system_control` | write | write | none | `system_control.enable_plugin` `system_control.disable_plugin` |
 | `system_control.execute_python` | `system_control` | `system_control` | write | write | explicit | `system_control.execute_python` |

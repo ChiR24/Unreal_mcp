@@ -258,6 +258,11 @@ bool Store(const FString& Name, const TSharedPtr<FJsonObject>& Scenario)
     return ValidName(Name) && FFileHelper::SaveStringToFile(Text, *FPaths::Combine(Dir(), Name + TEXT(".json")));
 }
 
+bool Stored(const FString& Name)
+{
+    return ValidName(Name) && IFileManager::Get().FileExists(*FPaths::Combine(Dir(), Name + TEXT(".json")));
+}
+
 TSharedPtr<FJsonObject> Load(const FString& Name)
 {
     FString Text;

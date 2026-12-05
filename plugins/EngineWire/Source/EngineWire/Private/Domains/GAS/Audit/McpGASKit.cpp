@@ -217,7 +217,9 @@ FResult Audit(const FProblem& Problem)
     for (const TArray<FValue>& Row : McpRuleSets::Sorted(Rules, TEXT("outlier")))
     {
         const double Alone = Row[1].Real, Of = Median.Num() > 0 ? Median[0][0].Real : 0.0;
-        Result.Issues.Add({TEXT("outlier"), int32(Row[0].Int), FString::Printf(TEXT("%.1f damage per second alone, %.1f times the kit's median"), Alone, Alone / Of)});
+        // A kit whose median deals nothing has no ratio to give: the outlier is named by its own rate.
+        Result.Issues.Add({TEXT("outlier"), int32(Row[0].Int), Of > 0.0 ? FString::Printf(TEXT("%.1f damage per second alone, %.1f times the kit's median"), Alone, Alone / Of)
+                                                                         : FString::Printf(TEXT("%.1f damage per second alone, where the kit's median deals none"), Alone)});
     }
     return Result;
 }

@@ -136,7 +136,9 @@ bool SetEmitterSimulation(FActionContext& Context)
 #endif
     FEmitterTarget Emitter;
     if (!LoadEmitterTarget(Context, Emitter)) return true;
+    // The simulation target and bounds live on the emitter: recorded there too, so undo restores them.
     Emitter.System->Modify();
+    Emitter.Emitter->Modify();
     if (!Target.IsEmpty()) Emitter.EmitterData->SimTarget = Target == TEXT("gpu") ? ENiagaraSimTarget::GPUComputeSim : ENiagaraSimTarget::CPUSim;
 #if MCP_HAS_NIAGARA_EMITTER_BOUNDS_MODE
     if (!Bounds.IsEmpty())

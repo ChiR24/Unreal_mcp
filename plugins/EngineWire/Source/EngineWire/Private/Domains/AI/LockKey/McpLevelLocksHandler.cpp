@@ -72,6 +72,10 @@ bool Verify(UWorld* World, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FJ
                       TEXT("NOT_A_CHARACTER"));
     }
     const McpReach::FMover Mover = McpReachDetail::MoverOf(*Pawn, *World);
+    if (Mover.Gravity <= 0.0)
+    {
+        return Refuse(FString::Printf(TEXT("'%s' falls with no gravity (world gravity times its gravity scale is 0): no jump of it lands, so reach is not modelled."), *PawnName), TEXT("NO_GRAVITY"));
+    }
     FSpec Spec;
     FString Error;
     if (!ReadSpec(World, Payload, Spec, Error))

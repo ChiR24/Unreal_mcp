@@ -84,7 +84,7 @@ TSharedPtr<FJsonObject> ExportConfigProperties(UClass *Class, int32 &OutCount) {
     FString Text;
     Property->ExportText_InContainer(0, Text, CDO, CDO, CDO, PPF_None);
     // A secret, password, token or key setting is withheld from every reply.
-    Values->SetStringField(Property->GetName(), McpConfigLayers::IsSecretKey(Property->GetName()) ? FString(TEXT("<redacted>")) : Text);
+    Values->SetStringField(Property->GetName(), McpConfigLayers::HoldsSecret(Property) ? FString(TEXT("<redacted>")) : Text);
     ++OutCount;
   }
   return Values;

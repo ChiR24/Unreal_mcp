@@ -157,6 +157,10 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
         Bridge.SendAutomationError(Socket, RequestId, Message, Code);
         return true;
     };
+    if (!GEditor)
+    {
+        return Refuse(TEXT("EDITOR_NOT_AVAILABLE"), TEXT("The editor is not available (a commandlet or a shutting-down editor)."));
+    }
     UWorld* World = GEditor->PlayWorld.Get();
     if (!World)
     {

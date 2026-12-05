@@ -18,6 +18,9 @@ namespace McpActorStore
  *  something else. What names the result for the error ("a flow field"). */
 UBlueprint* ActorBlueprint(const FString& Path, const TCHAR* What, FString& Error);
 
+/** The Blueprint already at Path (an asset path or object path), loaded when on disk; null when there is none yet. */
+UBlueprint* FindBlueprint(const FString& Path);
+
 /** The level's actor tagged Tag with this label: kept when it is of Class, else replaced by a new one of Class. */
 AActor* Place(UWorld* World, UClass* Class, FName Tag, const FString& Label);
 

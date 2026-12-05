@@ -18,7 +18,7 @@
 #include "AssetToolsModule.h"
 #include "Components/StaticMeshComponent.h"
 #include "Editor.h"
-#include "EditorAssetLibrary.h"
+#include "Safety/McpSafeOperations.h"
 #include "Engine/Engine.h"
 #include "Engine/StaticMesh.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
@@ -35,6 +35,11 @@
 #include "Misc/PackageName.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
 #include "ScopedTransaction.h"
+#include "Editor/Transactor.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
+#include "Foundation/McpCapabilityPrincipal.h"
+#include "ObjectTools.h"
+#include "Safety/McpSafeOperationsAssetDelete.h"
 
 namespace McpDestruction
 {
@@ -50,11 +55,16 @@ bool HandleMakeDestructible(UEngineWireSubsystem& Bridge, const FString& Request
 	TArray<UStaticMeshComponent*> Meshes;
 	for (const FString& Name : McpGetStringListField(Payload, TEXT("actorNames"), TEXT("actorName")))
 	{
-		AActor* Actor = FindActorByNameInWorldForMcp(World, Name, false);
+		// Exact names only: the sources are destroyed, so a near match must never stand in for one.
+		AActor* Actor = FindActorByNameInWorldForMcp(World, Name, true);
 		if (!Actor)
 		{
-			Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("No actor '%s' in the level."), *Name), TEXT("NOT_FOUND"));
+			Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("No actor '%s' in the level."), *Name), TEXT("ACTOR_NOT_FOUND"));
 			return true;
+		}
+		if (Sources.Contains(Actor))
+		{
+			continue; // named twice: its meshes go in once
 		}
 		TArray<UStaticMeshComponent*> Found;
 		Actor->GetComponents(Found);
@@ -87,16 +97,51 @@ bool HandleMakeDestructible(UEngineWireSubsystem& Bridge, const FString& Request
 		return true;
 	}
 
-	FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "MakeDestructible", "Make Destructible"));
-	const FTransform Reference(Sources[0]->GetActorRotation(), Sources[0]->GetActorLocation());
-	FString PackageName = GetJsonStringField(Payload, TEXT("path"), TEXT("/Game/Destruction")) / GetJsonStringField(Payload, TEXT("name"), TEXT("GC_") + Sources[0]->GetActorLabel());
+	// The default name comes from a label, which can hold spaces and dots: made into an object name first.
+	const FString Folder = GetJsonStringField(Payload, TEXT("path"), TEXT("/Game/Destruction"));
+	FString PackageName = Folder / GetJsonStringField(Payload, TEXT("name"), ObjectTools::SanitizeObjectName(TEXT("GC_") + Sources[0]->GetActorLabel()));
 	FString AssetName = FPackageName::GetShortName(PackageName);
+	FString Why, Code;
+	if (!McpAssetToolsCanCreate(FPackageName::GetLongPackagePath(PackageName), AssetName, Why))
+	{
+		Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s cannot hold the new asset: %s"), *PackageName, *Why), TEXT("INVALID_ARGUMENT"));
+		return true;
+	}
+	for (const AActor* Source : Sources)
+	{
+		if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Source))
+		{
+			Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("'%s' is in a level outside this caller's paths. Nothing was changed."), *Source->GetActorLabel()), TEXT("PATH_NOT_PERMITTED"));
+			return true;
+		}
+	}
 	if (FPackageName::DoesPackageExist(PackageName) || FindPackage(nullptr, *PackageName))
 	{
 		// Taken: the asset tools' next free name (a trailing number counts up).
 		FModuleManager::LoadModuleChecked<FAssetToolsModule>(TEXT("AssetTools")).Get().CreateUniqueAssetName(PackageName, TEXT(""), PackageName, AssetName);
 	}
-	UGeometryCollection* Asset = NewObject<UGeometryCollection>(CreatePackage(*PackageName), FName(*AssetName), RF_Public | RF_Standalone | RF_Transactional);
+	UPackage* Package = McpCreatePackageForNewAsset(PackageName, Why, Code);
+	if (!Package)
+	{
+		Bridge.SendAutomationError(Socket, RequestId, Why, *Code);
+		return true;
+	}
+	// One undo step, undone with the new asset deleted when the structure cannot be read back (nothing is kept then).
+	const FText Title = NSLOCTEXT("EngineWire", "MakeDestructible", "Make Destructible");
+	const bool bOutermost = GEditor->Trans && !GEditor->IsTransactionActive();
+	TUniquePtr<FScopedTransaction> Transaction = MakeUnique<FScopedTransaction>(Title);
+	const FTransform Reference(Sources[0]->GetActorRotation(), Sources[0]->GetActorLocation());
+	UGeometryCollection* Asset = NewObject<UGeometryCollection>(Package, FName(*AssetName), RF_Public | RF_Standalone | RF_Transactional);
+	const auto Abandon = [&](const FString& Text, const TCHAR* FailCode)
+	{
+		Transaction.Reset();
+		const int32 Last = bOutermost ? GEditor->Trans->GetQueueLength() - 1 : INDEX_NONE;
+		const FTransaction* Top = Last >= 0 ? GEditor->Trans->GetTransaction(Last) : nullptr;
+		const bool bUndone = Top && GEditor->Trans->GetUndoCount() == 0 && Top->GetTitle().EqualTo(Title) && GEditor->UndoTransaction(false);
+		McpSafeOperations::McpDeleteAssetAndFile(Asset->GetPathName());
+		Bridge.SendAutomationError(Socket, RequestId, Text + (bUndone ? TEXT(" The sources were put back and the asset deleted.") : TEXT(" The step could not be undone: use Undo in the editor.")), FailCode);
+		return true;
+	};
 	const TSharedPtr<FGeometryCollection, ESPMode::ThreadSafe> Collection = Asset->GetGeometryCollection();
 	TArray<FString> Labels;
 	for (const UStaticMeshComponent* Mesh : Meshes)
@@ -173,6 +218,10 @@ bool HandleMakeDestructible(UEngineWireSubsystem& Bridge, const FString& Request
 	FActorSpawnParameters Spawn;
 	Spawn.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	AGeometryCollectionActor* Actor = World->SpawnActor<AGeometryCollectionActor>(AGeometryCollectionActor::StaticClass(), Reference, Spawn);
+	if (!Actor || !Actor->GetGeometryCollectionComponent())
+	{
+		return Abandon(TEXT("The geometry collection actor could not be placed."), TEXT("SPAWN_FAILED"));
+	}
 	Actor->SetFlags(RF_Transactional);
 	Actor->SetActorLabel(AssetName);
 	UGeometryCollectionComponent* Component = Actor->GetGeometryCollectionComponent();
@@ -210,12 +259,12 @@ bool HandleMakeDestructible(UEngineWireSubsystem& Bridge, const FString& Request
 	// ("Name CachedDensityFromPhysicsMaterialInGCm3 is not mapped").
 	Asset->CacheMaterialDensity();
 #endif
-	const bool bSaved = UEditorAssetLibrary::SaveLoadedAsset(Asset, false);
 	if (!Read(*Asset, Component, GroundCm, Model, Error))
 	{
-		Bridge.SendAutomationError(Socket, RequestId, Error, TEXT("NOT_A_GEOMETRY_COLLECTION"));
-		return true;
+		return Abandon(Error, TEXT("NOT_A_GEOMETRY_COLLECTION"));
 	}
+	Transaction.Reset();
+	const bool bSaved = McpSafeAssetSave(Asset);
 	const TSharedPtr<FJsonObject> Result = Verify(Model, 10);
 	Result->SetStringField(TEXT("actorName"), Actor->GetActorLabel());
 	Result->SetStringField(TEXT("collectionPath"), Asset->GetPathName());

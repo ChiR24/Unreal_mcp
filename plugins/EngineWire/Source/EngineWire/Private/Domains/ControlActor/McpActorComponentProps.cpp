@@ -205,7 +205,7 @@ bool UEngineWireSubsystem::HandleControlActorSetComponentProperties(
     PropertiesObject = *PropertiesPtr;
   } else {
     // propertyPath (a dotted path, BodyInstance.bSimulatePhysics) names one property as propertyName does: the
-    // resolver below walks dotted paths, and the record offers both, but a propertyPath alone was refused.
+    // resolver below walks dotted paths; propertyName wins when both are sent.
     FString PropertyName;
     if (!Payload->TryGetStringField(TEXT("propertyName"), PropertyName) || PropertyName.IsEmpty()) {
       Payload->TryGetStringField(TEXT("propertyPath"), PropertyName);

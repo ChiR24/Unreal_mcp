@@ -1,7 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // animation_physics compare_sim_cache and verify_sim_cache. Two recordings of the same simulation are set side by side
-// particle by particle: each baseline key is matched with the candidate at the same time, and how far apart they are,
+// particle by particle: each key of either is matched with the other at the same time, and how far apart they are,
 // when the first one leaves the tolerance and which particle strays most is the regression answer.
 
 #include "SimCache/McpSimCache.h"
@@ -28,19 +28,21 @@ FDiff Compare(const FCache& Baseline, const FCache& Candidate, double ToleranceC
 	const double Step = FMath::Max(FMath::Max(Baseline.MedianStep, Candidate.MedianStep),
 		FMath::Max(Baseline.Frames > 1 ? Baseline.Duration / (Baseline.Frames - 1) : 0.0, Candidate.Frames > 1 ? Candidate.Duration / (Candidate.Frames - 1) : 0.0));
 	Out.bDurationGap = FMath::Abs(Out.DurationDelta) > Step + 1.0e-4;
-	TMap<int32, const FSeries*> Theirs;
+	// A transform track and a channel series can share a particle index: each is matched with its own kind.
+	const auto KeyOf = [](const FSeries& Series) { return (static_cast<int64>(Series.Particle) << 1) | (Series.bChannel ? 1 : 0); };
+	TMap<int64, const FSeries*> Theirs;
 	for (const FSeries& Series : Candidate.Series)
 	{
-		Theirs.Add(Series.Particle, &Series);
+		Theirs.Add(KeyOf(Series), &Series);
 	}
-	TSet<int32> Seen;
+	TSet<int64> Seen;
 	double SumSquares = 0.0;
 	int64 Samples = 0;
 	const double End = FMath::Min(Baseline.Duration, Candidate.Duration) + 1.0e-4;
 	for (const FSeries& Mine : Baseline.Series)
 	{
-		Seen.Add(Mine.Particle);
-		const FSeries* const* Other = Theirs.Find(Mine.Particle);
+		Seen.Add(KeyOf(Mine));
+		const FSeries* const* Other = Theirs.Find(KeyOf(Mine));
 		if (!Other)
 		{
 			Out.Missing.Add(Mine.Particle);
@@ -48,28 +50,36 @@ FDiff Compare(const FCache& Baseline, const FCache& Candidate, double ToleranceC
 		}
 		++Out.Compared;
 		bool bOver = false;
-		for (int32 Key = 0; Key < Mine.Times.Num() && Mine.Times[Key] <= End; ++Key)
+		// Both sides' keys: the engine keeps only the ends of a run of equal transforms, so a candidate that moves
+		// between two baseline keys while the baseline rests shows only at the candidate's own keys.
+		const auto Sample = [&](const FSeries& Keyed, const FSeries& Other)
 		{
-			const double Error = FVector::Dist(Mine.Positions[Key], (*Other)->At(Mine.Times[Key]));
-			SumSquares += Error * Error;
-			++Samples;
-			if (Error > Out.MaxError)
+			for (int32 Key = 0; Key < Keyed.Times.Num() && Keyed.Times[Key] <= End; ++Key)
 			{
-				Out.MaxError = Error;
-				Out.WorstParticle = Mine.Particle;
-				Out.WorstAt = Mine.Times[Key];
+				const double Time = Keyed.Times[Key];
+				const double Error = FVector::Dist(Keyed.Positions[Key], Other.At(Time));
+				SumSquares += Error * Error;
+				++Samples;
+				if (Error > Out.MaxError)
+				{
+					Out.MaxError = Error;
+					Out.WorstParticle = Mine.Particle;
+					Out.WorstAt = Time;
+				}
+				if (Error > ToleranceCm)
+				{
+					bOver = true;
+					Out.DivergedAt = Out.DivergedAt < 0.0 ? Time : FMath::Min(Out.DivergedAt, Time);
+				}
 			}
-			if (Error > ToleranceCm)
-			{
-				bOver = true;
-				Out.DivergedAt = Out.DivergedAt < 0.0 ? Mine.Times[Key] : FMath::Min(Out.DivergedAt, static_cast<double>(Mine.Times[Key]));
-			}
-		}
+		};
+		Sample(Mine, **Other);
+		Sample(**Other, Mine);
 		Out.OverTolerance += bOver ? 1 : 0;
 	}
 	for (const FSeries& Series : Candidate.Series)
 	{
-		if (!Seen.Contains(Series.Particle))
+		if (!Seen.Contains(KeyOf(Series)))
 		{
 			Out.Extra.Add(Series.Particle);
 		}
@@ -160,10 +170,14 @@ bool HandleVerifySimCache(UEngineWireSubsystem& Bridge, const FString& RequestId
 		TArray<FString> Refused;
 		TArray<UPrimitiveComponent*> Components;
 		Actor->GetComponents(Components);
-		UPrimitiveComponent** Found = Components.FindByPredicate([](const UPrimitiveComponent* Each) { return Each && Cacheable(*Each); });
+		// Any of the actor's cacheable components may be the one a cache plays on: judged against each, not the first.
+		const auto PlaysOnActor = [&Components](UChaosCache& Cache)
+		{
+			return Components.ContainsByPredicate([&Cache](UPrimitiveComponent* Each) { return Each && Cacheable(*Each) && PlaysOn(*Each, Cache).Get(false); });
+		};
 		for (UChaosCache* Cache : Collection->GetCaches())
 		{
-			if (Cache && (Only.IsEmpty() || Cache->GetName() == Only) && !(Found && PlaysOn(**Found, *Cache).Get(false)))
+			if (Cache && (Only.IsEmpty() || Cache->GetName() == Only) && !PlaysOnActor(*Cache))
 			{
 				Refused.Add(Cache->GetName());
 			}

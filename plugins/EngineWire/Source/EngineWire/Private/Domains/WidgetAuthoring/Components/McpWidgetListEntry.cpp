@@ -7,6 +7,10 @@
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
 #include "Kismet2/BlueprintEditorUtils.h"
+#include "Dom/JsonObject.h"
+#include "Foundation/McpCapabilityPrincipal.h"
+#include "Misc/PackageName.h"
+#include "Safety/McpSafeOperations.h"
 #include "WidgetBlueprint.h"
 
 namespace WidgetAuthoringHandlers
@@ -19,6 +23,14 @@ FString McpResolveListEntryClass(const FString& EntryPath, UClass*& OutClass, FS
     {
         return TEXT("A list needs entryWidgetClass: the Widget Blueprint each entry is drawn with (/Game/UI/WBP_Row). "
                     "Without one the Widget Blueprint holding the list does not compile. Nothing was added.");
+    }
+    // A Widget Blueprint is loaded, and given the list-entry interface and saved, only inside the caller's paths; a
+    // native class (/Script) is only read.
+    const FString EntryPackage = FPackageName::ObjectPathToPackageName(EntryPath.TrimStartAndEnd());
+    if (!EntryPackage.StartsWith(TEXT("/Script/")) && !McpCapabilityPrincipal::ActiveRequestPermitsPath(EntryPackage))
+    {
+        OutCode = TEXT("PATH_NOT_PERMITTED");
+        return FString::Printf(TEXT("entryWidgetClass '%s' is outside the caller's allowed paths. Nothing was added."), *EntryPath);
     }
     UObject* Loaded = McpLoadAsset(EntryPath);
     if (const UWidgetBlueprint* EntryBP = Cast<UWidgetBlueprint>(Loaded))
@@ -50,22 +62,26 @@ FString McpResolveListEntryClass(const FString& EntryPath, UClass*& OutClass, FS
     return FString();
 }
 
-bool McpSetListEntryClass(UWidget* List, UClass* EntryClass)
+void McpSetListEntryClass(UWidget* List, UClass* EntryClass, const TSharedPtr<FJsonObject>& Result)
 {
     bool bInterfaceAdded = false;
     UWidgetBlueprint* EntryBP = Cast<UWidgetBlueprint>(EntryClass->ClassGeneratedBy);
-    if (EntryBP && !EntryClass->ImplementsInterface(UUserListEntry::StaticClass()) &&
-        FBlueprintEditorUtils::ImplementNewInterface(EntryBP, MCP_CLASS_ID(UUserObjectListEntry::StaticClass())))
+    if (EntryBP && !EntryClass->ImplementsInterface(UUserListEntry::StaticClass()))
     {
-        McpSafeCompileBlueprint(EntryBP);
-        bInterfaceAdded = true;
-        EntryClass = EntryBP->GeneratedClass;
+        EntryBP->Modify();
+        if (FBlueprintEditorUtils::ImplementNewInterface(EntryBP, MCP_CLASS_ID(UUserObjectListEntry::StaticClass())))
+        {
+            McpSafeCompileBlueprint(EntryBP);
+            bInterfaceAdded = true;
+            EntryClass = EntryBP->GeneratedClass;
+            Result->SetBoolField(TEXT("entryBlueprintSaved"), McpSafeAssetSave(EntryBP));
+        }
     }
+    Result->SetBoolField(TEXT("entryInterfaceAdded"), bInterfaceAdded);
     // EntryWidgetClass is protected, with no setter outside the designer.
     if (FClassProperty* Property = FindFProperty<FClassProperty>(UListViewBase::StaticClass(), TEXT("EntryWidgetClass")))
     {
         Property->SetObjectPropertyValue_InContainer(List, EntryClass);
     }
-    return bInterfaceAdded;
 }
 }

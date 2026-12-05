@@ -111,6 +111,9 @@ bool HandleSetNodeProperties(UEngineWireSubsystem* Subsystem,
     }
     if (bComment || Set.Num() > 0) {
       UpdateBehaviorTreeAsset(GraphContext);
+    } else if (Skipped.Num() > 0) {
+      // A property refused part way through its import can have written some members: undone, not kept unrecorded.
+      Edit.Transaction.TakeBack();
     } else {
       // Nothing changed, known only once tried: undo keeps no empty step.
       Edit.Transaction.Cancel();

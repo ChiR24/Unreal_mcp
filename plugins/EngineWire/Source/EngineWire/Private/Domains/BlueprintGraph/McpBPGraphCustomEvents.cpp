@@ -69,6 +69,25 @@ bool TryCreateCustomEventNode(
         {
             continue;
         }
+        // The node is reused only as asked: parameters it does not have by those names, in that order, are refused
+        // rather than dropped under a success reply.
+        TArray<FString> Has, Asked;
+        for (const TSharedPtr<FUserPinInfo>& Pin : Node->UserDefinedPins)
+        {
+            Has.Add(Pin.IsValid() ? Pin->PinName.ToString() : FString());
+        }
+        for (const TSharedPtr<FJsonValue>& Param : Params)
+        {
+            Asked.Add(GetJsonStringField(Param->AsObject(), TEXT("name")));
+        }
+        if (Params.Num() > 0 && Has != Asked)
+        {
+            Context.SendError(FString::Printf(TEXT("Custom event '%s' already exists with parameters (%s), not (%s): give another eventName, or "
+                                                   "change its parameters on the existing node. Nothing was added."),
+                                              *EventName, *FString::Join(Has, TEXT(", ")), *FString::Join(Asked, TEXT(", "))),
+                              TEXT("NAME_TAKEN"));
+            return true;
+        }
         TSharedPtr<FJsonObject> Reused = McpHandlerUtils::CreateResultObject();
         const FString ReusedGuid = Node->NodeGuid.ToString();
         Reused->SetStringField(TEXT("nodeGuid"), ReusedGuid);

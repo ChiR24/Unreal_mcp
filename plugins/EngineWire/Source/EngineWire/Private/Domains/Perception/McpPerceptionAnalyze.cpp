@@ -14,7 +14,7 @@
 #include "EngineWireSubsystem.h"
 #include "EditorViewportClient.h"
 #include "EngineUtils.h"
-#include "Foundation/McpScreenshotResample.h"
+#include "Foundation/Viewport/McpScreenshotResample.h"
 
 namespace McpPerception
 {

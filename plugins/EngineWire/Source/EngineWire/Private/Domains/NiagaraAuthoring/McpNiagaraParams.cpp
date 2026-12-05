@@ -114,7 +114,8 @@ static bool BindParameterToSource(FActionContext& Context)
     }
     FString InputName = ParamName;
     FNiagaraTypeDefinition Type;
-    if (!ResolveNiagaraTypeOrRefuse(Context, GetJsonStringField(Context.Payload, TEXT("parameterType"), TEXT("Float")), Type))
+    // A module input's type is the input's own, so parameterType is read (and refused) only for a parameter of the emitter.
+    if (!bModuleInput && !ResolveNiagaraTypeOrRefuse(Context, GetJsonStringField(Context.Payload, TEXT("parameterType"), TEXT("Float")), Type))
     {
         return true;
     }

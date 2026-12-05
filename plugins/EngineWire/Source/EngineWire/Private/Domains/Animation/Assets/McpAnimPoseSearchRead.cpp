@@ -107,6 +107,12 @@ bool HandleGetChooserTable(FActionContext& Context, const TSharedPtr<FJsonObject
     auto Rows = [Table](const FArrayProperty* Array)
     {
         TArray<TSharedPtr<FJsonValue>> Out;
+        // Read as instanced structs only when that is what the array holds (an engine that changed the type gives none).
+        const FStructProperty* Inner = CastField<FStructProperty>(Array->Inner);
+        if (!Inner || Inner->Struct->GetName() != TEXT("InstancedStruct"))
+        {
+            return Out;
+        }
         FScriptArrayHelper Helper(Array, Array->ContainerPtrToValuePtr<void>(Table));
         for (int32 Index = 0; Index < Helper.Num(); ++Index)
         {

@@ -103,17 +103,13 @@ bool UEngineWireSubsystem::HandleSequenceCreate(
     return true;
   }
 
-  FString NameError;
-  ULevelSequence *NewSequence = McpSequence::CreateSequenceAsset(Name, FPackageName::GetLongPackagePath(FullPath), NameError);
-  if (!NameError.IsEmpty()) {
-    SendAutomationError(Socket, RequestId, FString::Printf(TEXT("Invalid sequence name '%s': %s"), *Name, *NameError),
-                        TEXT("INVALID_NAME"));
-    return true;
-  }
+  FString CreateError, CreateCode;
+  ULevelSequence *NewSequence = McpSequence::CreateSequenceAsset(Name, FPackageName::GetLongPackagePath(FullPath), CreateError, CreateCode);
   if (!NewSequence) {
-    SendAutomationError(Socket, RequestId,
-        TEXT("Failed to create the sequence asset (LevelSequenceFactoryNew unavailable or AssetTools refused)"),
-        TEXT("CREATE_ASSET_FAILED"));
+    // A name that is no object name keeps the code it always answered with; any other refused path stays INVALID_PATH.
+    FText NameReason;
+    const bool bBadName = CreateCode == TEXT("INVALID_PATH") && !FName(*FPackageName::GetShortName(FullPath)).IsValidObjectName(NameReason);
+    SendAutomationError(Socket, RequestId, CreateError, bBadName ? TEXT("INVALID_NAME") : *CreateCode);
     return true;
   }
   // The display rate and playback range the call sends (a range field left out keeps the new sequence's own).
@@ -148,7 +144,7 @@ bool UEngineWireSubsystem::HandleSequenceOpen(
     return true;
   }
   // Any asset at the path was opened in its own editor, and an editor that did not open still answered "opened".
-  UAssetEditorSubsystem *AssetEditorSS = GEditor->GetEditorSubsystem<UAssetEditorSubsystem>();
+  UAssetEditorSubsystem *AssetEditorSS = GEditor ? GEditor->GetEditorSubsystem<UAssetEditorSubsystem>() : nullptr;
   if (!AssetEditorSS || !AssetEditorSS->OpenEditorForAsset(Sequence)) {
     SendAutomationError(Socket, RequestId, TEXT("Sequencer did not open for this sequence"),
                         TEXT("EDITOR_NOT_OPEN"));

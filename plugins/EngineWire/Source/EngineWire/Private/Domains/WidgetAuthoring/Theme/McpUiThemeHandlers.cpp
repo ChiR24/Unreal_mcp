@@ -109,6 +109,13 @@ bool HandleWidgetAuthoringTheme(UEngineWireSubsystem &Bridge, const FString &Req
   bool bReused = false;
   if (Asset && !Algo::AnyOf(SpecFields, [&Payload](const TCHAR *Field) { return Payload->HasField(Field); })) {
     bReused = ReadAsset(*Asset, Spec, Theme);
+    // Its scales are applied as they stand: one edited by hand off the shape it was written with is refused, not read.
+    if (bReused && (Theme.TypeScale.Num() != 7 || Theme.SpacingScale.Num() == 0)) {
+      return Fail(FString::Printf(TEXT("The theme Blueprint %s has %d type steps and %d spacing steps where compile_ui_theme writes 7 and 9: "
+                                       "pass the theme's fields to solve it again, or fix ThemeTypeScale and ThemeSpacing. Nothing was changed."),
+                                  *ThemePath, Theme.TypeScale.Num(), Theme.SpacingScale.Num()),
+                  TEXT("INVALID_THEME"));
+    }
   }
   if (!bReused && !ReadSpec(Payload, Spec, Why)) {
     return Fail(Why, TEXT("INVALID_ARGUMENT"));

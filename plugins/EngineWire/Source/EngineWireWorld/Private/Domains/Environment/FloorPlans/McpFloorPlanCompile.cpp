@@ -131,12 +131,19 @@ bool HandleCompileFloorPlan(UEngineWireSubsystem& Bridge, const FString& Request
     if (!bDry)
     {
         FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Floor Plan")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
+        // The old pieces go only once the new ones stand: a solid whose write or spawn failed left the level with neither.
+        TArray<AActor*> Old;
         for (TActorIterator<AActor> It(World); It; ++It)
         {
-            if (It->Tags.Contains(Tag)) World->EditorDestroyActor(*It, true);
+            if (It->Tags.Contains(Tag)) Old.Add(*It);
         }
-        if (bSolid) Solid = LaySolid(World, Plan, Pieces, *Mesh, {true, Name, Folder, AssetFolder, Tag}, Spawned);
+        if (bSolid)
+        {
+            Solid = LaySolid(World, Plan, Pieces, *Mesh, {true, Name, Folder, AssetFolder, Tag}, Spawned);
+            if (!Solid.bOk) return Fail(FString::Printf(TEXT("The solid shell was not written, and the level is unchanged: %s."), *Solid.Why), TEXT("SOLID_FAILED"));
+        }
         else LayBoxes(World, Pieces, *Mesh, Folder, Tag, Spawned);
+        for (AActor* Actor : Old) World->EditorDestroyActor(Actor, true);
         // The level's own navigation made to cover the shell and stack its layers, so what the proof walks is what the
         // level builds (with navigation false only checked).
         LevelNav = FitLevelNav(World, Pieces, Reach, Name, Tag, bNav);

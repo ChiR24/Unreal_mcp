@@ -64,6 +64,11 @@ FGraph Link(UWorld* World, const FSurvey& S)
 	{
 		for (const int32 From : Platform.Edge)
 		{
+			if (S.Deadline > 0.0 && FPlatformTime::Seconds() > S.Deadline)
+			{
+				Graph.bTimedOut = true;
+				return Graph;
+			}
 			const FFloor& A = S.Floors[From];
 			const int32 Cx = A.Cell % S.Width, Cy = A.Cell / S.Width;
 			for (int32 Y = FMath::Max(Cy - Reach, 0); Y <= FMath::Min(Cy + Reach, S.Height - 1); ++Y)
@@ -73,7 +78,7 @@ FGraph Link(UWorld* World, const FSurvey& S)
 					for (const int32 To : S.ByCell[Y * S.Width + X])
 					{
 						const FFloor& B = S.Floors[To];
-						if (B.Platform == A.Platform || B.Links >= 4)
+						if (B.Platform == A.Platform || B.Sides == 0xF)
 						{
 							continue;
 						}

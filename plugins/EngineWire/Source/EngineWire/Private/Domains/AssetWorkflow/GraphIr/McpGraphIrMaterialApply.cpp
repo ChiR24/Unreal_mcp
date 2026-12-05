@@ -12,7 +12,6 @@
 #include "Materials/MaterialExpressionNamedReroute.h"
 #include "Materials/MaterialFunction.h"
 #include "ScopedTransaction.h"
-#include "UObject/GCObjectScopeGuard.h"
 
 namespace McpGraphIrMaterialApplyDetail
 {
@@ -267,16 +266,8 @@ bool FMcpMaterialIrAdapter::Apply(UObject& Asset, const TArray<FMcpIrOp>& Ops, F
 		}
 		Asset.PostEditChange();
 	}
-	if (UMaterial* Material = Cast<UMaterial>(&Asset))
-	{
-		// RecompileMaterial collects garbage; a transient material the caller holds only by pointer would go with it.
-		FGCObjectScopeGuard Keep(Material);
-		UMaterialEditingLibrary::RecompileMaterial(Material);
-	}
-	else
-	{
-		UMaterialEditingLibrary::UpdateMaterialFunction(Cast<UMaterialFunction>(&Asset));
-	}
+	Refresh(Asset);
 	Asset.MarkPackageDirty();
 	return Out.FailedOp < 0;
 }
+

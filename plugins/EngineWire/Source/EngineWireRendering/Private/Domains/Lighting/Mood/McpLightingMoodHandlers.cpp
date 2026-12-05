@@ -115,7 +115,7 @@ bool McpLightingHandlers::HandleLightingMood(UEngineWireSubsystem &Bridge, const
   double Hours = Spec.Hours;
   const double Noon = NoonHour(Spec.Place);
   if (Hours < 0 && (Mood.bNoon || Mood.bMidnight)) {
-    Hours = FMath::Fmod(Noon + (Mood.bMidnight ? 12.0 : 0.0) + 24.0, 24.0);
+    Hours = Noon + (Mood.bMidnight ? 12.0 : 0.0);
   } else if (Hours < 0 && !HourFor(Spec.Place, Mood.SunElevation, Mood.bMorning, Hours)) {
     return Fail(FString::Printf(TEXT("On %04d-%02d-%02d at latitude %g the sun never stands %g degrees up %s (noon %.1f, midnight %.1f degrees): pick another date, place or mood."),
                                 Spec.Place.Year, Spec.Place.Month, Spec.Place.Day, Spec.Place.Latitude, Mood.SunElevation, Mood.bMorning ? TEXT("rising") : TEXT("setting"),
@@ -218,8 +218,14 @@ bool McpLightingHandlers::HandleLightingMood(UEngineWireSubsystem &Bridge, const
   const FString Verdict = Proof ? Proof->GetStringField(TEXT("verdict")) : TEXT("inconclusive");
   Report->SetStringField(TEXT("mood"), Mood.Name);
   Report->SetStringField(TEXT("date"), FString::Printf(TEXT("%04d-%02d-%02d"), Spec.Place.Year, Spec.Place.Month, Spec.Place.Day));
-  Report->SetNumberField(TEXT("hour"), Hours);
-  Report->SetStringField(TEXT("time"), FString::Printf(TEXT("%02d:%02d"), int32(Hours), int32(FMath::Fmod(Hours, 1.0) * 60.0)));
+  // The clock reading, with the day it falls on when that is not the date given (a moment solved past midnight).
+  const int32 DayOffset = FMath::FloorToInt32(Hours / 24.0);
+  const double Clock = Hours - 24.0 * DayOffset;
+  Report->SetNumberField(TEXT("hour"), Clock);
+  Report->SetStringField(TEXT("time"), FString::Printf(TEXT("%02d:%02d"), int32(Clock), int32(FMath::Fmod(Clock, 1.0) * 60.0)));
+  if (DayOffset != 0) {
+    Report->SetNumberField(TEXT("dayOffset"), DayOffset);
+  }
   Report->SetNumberField(TEXT("utcOffset"), Spec.Place.UtcOffset);
   Report->SetObjectField(TEXT("sun"), Body(SunSky, Rig.Sun->GetLightComponent()->Intensity));
   const TSharedPtr<FJsonObject> MoonOut = Body(MoonSky, MoonLux);

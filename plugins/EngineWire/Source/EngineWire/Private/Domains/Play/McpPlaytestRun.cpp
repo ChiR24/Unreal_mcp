@@ -49,7 +49,7 @@ FString Advance(FRun& Run)
 {
     using namespace PlaytestRunParts;
     UWorld* World = Run.World.Get();
-    if (!World || GEditor->PlayWorld.Get() != World)
+    if (!World || !GEditor || GEditor->PlayWorld.Get() != World)
     {
         return TEXT("world_ended");
     }

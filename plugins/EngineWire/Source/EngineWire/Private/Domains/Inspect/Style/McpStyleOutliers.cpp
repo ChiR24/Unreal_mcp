@@ -32,7 +32,7 @@ TArray<FOutlier> Find(const TArray<FSample>& Samples, double Threshold, int32 Mi
         const double Mid = Median(Values);
         TArray<double> Deviations;
         for (const double Value : Values) Deviations.Add(FMath::Abs(Value - Mid));
-        const double Spread = FMath::Max(1.4826 * Median(Deviations), 0.1 * FMath::Abs(Mid));
+        const double Spread = FMath::Max(1.4826 * Median(Deviations), 0.01 * FMath::Abs(Mid)); // the 1% floor the header names (it was 10%)
         for (const int32 Index : Group.Value)
         {
             const double Score = Spread > 0.0 ? FMath::Abs(Samples[Index].Value - Mid) / Spread : 0.0;

@@ -217,7 +217,7 @@ FLine Solve(const FTrack& Track, int32 MaxIterations)
 		}
 	}
 	FLine Line = Through(Track, Offset);
-	Line.Iterations = Iteration + 1;
+	Line.Iterations = FMath::Min(Iteration + 1, MaxIterations); // the loop ran out at MaxIterations
 	return Line;
 }
 } // namespace McpRacingLine

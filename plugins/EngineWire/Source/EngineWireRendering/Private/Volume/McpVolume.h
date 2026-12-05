@@ -6,6 +6,7 @@
 // make_sparse_volume writes. The judge and the generator are pure; McpVolumeAsset.cpp reads and writes the engine.
 
 #include "CoreMinimal.h"
+#include "Math/Float16.h"
 
 class FJsonObject;
 class FMcpBridgeWebSocket;
@@ -68,6 +69,15 @@ TSharedPtr<FJsonObject> Verify(const FSequence& Sequence, const FPlayer* Player,
 // x fastest then y then z, Resolution^3 voxels.
 enum class EShape : uint8 { Plume, Cloud };
 TArray<float> Density(EShape Shape, int32 Resolution, int32 Frame, int32 Frames, int32 Seed, double Strength);
+
+// A frame's voxels cropped to the bounds [Min, Max) of those it holds (Max is Min when it holds none), at half precision.
+struct FCrop
+{
+	FIntVector Min, Max;
+	TArray64<FFloat16> Voxels;
+};
+
+FCrop Crop(const TArray<float>& Voxels, int32 Resolution);
 
 // The engine side (McpVolumeAsset.cpp).
 bool ReadSequence(class UStreamableSparseVolumeTexture& Texture, FSequence& Out);

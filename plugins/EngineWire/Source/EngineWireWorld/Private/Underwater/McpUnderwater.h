@@ -6,9 +6,16 @@
 
 class APhysicsVolume;
 class FJsonObject;
+class FJsonValue;
 class FMcpBridgeWebSocket;
 class UEngineWireSubsystem;
 class UWorld;
+class AActor;
+
+namespace McpWater
+{
+struct FBody;
+}
 
 // build_environment verify_underwater and setup_swimming. A Character swims only inside a physics volume marked
 // bWaterVolume (UCharacterMovementComponent::UpdateCharacterStateBeforeMovement); the Water plugin's bodies draw the
@@ -58,6 +65,12 @@ struct FJudged
 
 /** verify_underwater on the open level with the payload's options; false (with Message and ErrorCode) when it cannot run. */
 bool Judge(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FJudged& Out);
+
+// The swim volumes an earlier setup_swimming run made for the body.
+TArray<AActor*> Earlier(UWorld* World, const McpWater::FBody& Body);
+
+// Puts the body's swim volumes in the level (replacing Earlier's), adding each label to Made; answers their count.
+int32 Fill(UWorld* World, const McpWater::FBody& Body, double ToleranceCm, TArray<TSharedPtr<FJsonValue>>& Made);
 
 bool HandleVerifyUnderwater(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
 	TSharedPtr<FMcpBridgeWebSocket> Socket);

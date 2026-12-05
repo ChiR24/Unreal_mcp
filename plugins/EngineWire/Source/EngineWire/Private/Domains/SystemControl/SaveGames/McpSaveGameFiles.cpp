@@ -7,6 +7,7 @@
 
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Misc/PackageName.h"
+#include "Misc/Paths.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Serialization/CustomVersion.h"
 #include "UObject/SoftObjectPtr.h"
@@ -84,7 +85,15 @@ FArchive& FScanArchive::operator<<(UObject*& Object)
     }
     Object = FindObject<UObject>(nullptr, *Path);
     const FString Package = FPackageName::ObjectPathToPackageName(Path);
-    if (!Object && !FPackageName::IsScriptPackage(Package) && FPackageName::DoesPackageExist(Package))
+    FString File;
+    const bool bExists = !FPackageName::IsScriptPackage(Package) && FPackageName::DoesPackageExist(Package, &File);
+    // Something in a level (an actor the save names) resolves once the game loads that level: loading the whole map
+    // here only to find it was a heavy load, so a level that exists is taken as holding it (not reported broken).
+    if (!Object && bExists && FPaths::GetExtension(File, true) == FPackageName::GetMapPackageExtension())
+    {
+        return *this;
+    }
+    if (!Object && bExists)
     {
         Object = LoadObject<UObject>(nullptr, *Path, nullptr, LOAD_Quiet | LOAD_NoWarn);
     }

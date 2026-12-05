@@ -132,21 +132,6 @@ TSharedPtr<FJsonObject> DescribePlugin(const TSharedRef<IPlugin>& Plugin)
 
 namespace McpSystemControlHandlers {
 
-bool McpSaveProjectDescriptor(FProjectDescriptor& Descriptor, FString& OutError)
-{
-	const FString ProjectFile = FPaths::ConvertRelativePathToFull(FPaths::GetProjectFilePath());
-	FText FailReason;
-	// Read back before the editor takes it: LoadProjectFile opens a modal dialog when a file does not load.
-	FProjectDescriptor Written;
-	if (!Descriptor.Save(ProjectFile, FailReason) || !Written.Load(ProjectFile, FailReason))
-	{
-		OutError = FailReason.ToString();
-		return false;
-	}
-	IProjectManager::Get().LoadProjectFile(ProjectFile);
-	return true;
-}
-
 bool HandleManagePlugins(UEngineWireSubsystem* Self,
                          const FString& RequestId, const FString& SubAction,
                          const TSharedPtr<FJsonObject>& Payload,
@@ -202,17 +187,12 @@ bool HandleManagePlugins(UEngineWireSubsystem* Self,
         TEXT("NOT_FOUND"));
     return true;
   }
-  // EngineWire's bridge plugins go with the engine plugin they link (Public/McpActionPack.h).
-  FString BridgeError;
-  const TArray<FString> Bridges = McpSwitchPluginBridges(Plugin->GetName(), bEnable, BridgeError);
-  if (!BridgeError.IsEmpty()) {
-    Self->SendAutomationError(RequestingSocket, RequestId, BridgeError, TEXT("PLUGIN_UPDATE_FAILED"));
-    return true;
-  }
-  // targets: the build targets the plugin is for, so ["Editor"] keeps an editor-only plugin out of a packaged game.
+  // targets: the build targets the plugin is for, so ["Editor"] keeps an editor-only plugin out of a packaged game. Read
+  // before anything is written (a bad one was refused as "nothing was written" after the bridges were switched).
   const TArray<TSharedPtr<FJsonValue>>* TargetValues = nullptr;
-  if (bEnable && Payload->TryGetArrayField(TEXT("targets"), TargetValues) && TargetValues) {
-    TArray<EBuildTargetType> Targets;
+  const bool bTargets = bEnable && Payload->TryGetArrayField(TEXT("targets"), TargetValues) && TargetValues;
+  TArray<EBuildTargetType> Targets;
+  if (bTargets) {
     for (const TSharedPtr<FJsonValue>& Value : *TargetValues) {
       const FString Name = Value.IsValid() ? Value->AsString() : FString();
       EBuildTargetType Target = EBuildTargetType::Unknown;
@@ -225,6 +205,15 @@ bool HandleManagePlugins(UEngineWireSubsystem* Self,
       }
       Targets.AddUnique(Target);
     }
+  }
+  // EngineWire's bridge plugins go with the engine plugin they link (Public/McpActionPack.h).
+  FString BridgeError;
+  const TArray<FString> Bridges = McpSwitchPluginBridges(Plugin->GetName(), bEnable, BridgeError);
+  if (!BridgeError.IsEmpty()) {
+    Self->SendAutomationError(RequestingSocket, RequestId, BridgeError, TEXT("PLUGIN_UPDATE_FAILED"));
+    return true;
+  }
+  if (bTargets) {
     return McpSendPluginReference(Self, RequestId, RequestingSocket, *Plugin, Targets, Bridges);
   }
   // On only because another plugin needs it: the project file is what keeps it on once that plugin goes or is

@@ -135,7 +135,13 @@ void Capture(FShot& Shot, uint32 Done)
     FIntPoint OutputSize;
     TArray64<uint8> Png;
     FString ResolutionError; // the resolution was checked when the shot began
-    EncodeViewShotForMcp(Shot.Payload, Bitmap, FrameSize, OutputSize, Png, ResolutionError);
+    if (!EncodeViewShotForMcp(Shot.Payload, Bitmap, FrameSize, OutputSize, Png, ResolutionError) || Png.Num() == 0)
+    {
+        // As the shot that is not traced answers: an empty PNG is no receipt.
+        const FString Why = ResolutionError.IsEmpty() ? FString(TEXT("The path-traced frame could not be encoded as a PNG.")) : ResolutionError;
+        Reply(Shot, [&](UEngineWireSubsystem& Self) { Self.SendAutomationResponse(Shot.Socket, Shot.RequestId, false, Why, nullptr, TEXT("CAPTURE_FAILED")); });
+        return;
+    }
 
     const bool bAll = Done >= Shot.Wanted;
     TSharedPtr<FJsonObject> Traced = McpHandlerUtils::CreateResultObject();

@@ -70,8 +70,18 @@ bool RepairToManifold(const AttributedMesh& input, const RepairOptions& options,
     for (std::vector<WorkTri>& shell : shells)
     {
         ShellOutcome outcome;
-        if (options.mode != RepairOptions::Mode::Remesh &&
-            ExactShell(positions, shell, pool, numProps, normalProp, options, report, outcome))
+        // What the exact pass counts is kept only when it succeeds: a shell it gives up on is remeshed, and the splits,
+        // flips and fills it made along the way are thrown away with it.
+        const size_t splitBefore = report.splitVertices, flippedBefore = report.flippedTriangles, holesBefore = report.holesFilled;
+        const bool exact = options.mode != RepairOptions::Mode::Remesh &&
+            ExactShell(positions, shell, pool, numProps, normalProp, options, report, outcome);
+        if (!exact)
+        {
+            report.splitVertices = splitBefore;
+            report.flippedTriangles = flippedBefore;
+            report.holesFilled = holesBefore;
+        }
+        if (exact)
         {
             report.shells.push_back({outcome.tier, shell.size(), outcome.reason});
             repaired.push_back(std::move(outcome.mesh));

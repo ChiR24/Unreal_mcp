@@ -72,20 +72,34 @@ bool HandleProfilingAction(const FPerformanceActionContext& Context)
     }
     // format csv runs the CSV profiler (a plain table per frame under Saved/Profiling/CSV, which read_profile summarizes)
     // instead of the stats file nothing here reads.
+    // A stop with no format stops what the last start ran (a CSV capture was left running by a bare stop_profiling), while
+    // that capture runs: once a stop or the start's duration ended it, a bare stop is the stats file again.
+    static bool bLastStartCsv = false;
     FString Format;
-    Context.Payload->TryGetStringField(TEXT("format"), Format);
-    const bool bCsv = Format.Equals(TEXT("csv"), ESearchCase::IgnoreCase);
+    const bool bCsv = Context.Payload->TryGetStringField(TEXT("format"), Format) && !Format.IsEmpty()
+        ? Format.Equals(TEXT("csv"), ESearchCase::IgnoreCase)
+        : Context.Lower == TEXT("stop_profiling") && bLastStartCsv;
+    if (!GEditor && (Context.Lower == TEXT("start_profiling") || Context.Lower == TEXT("stop_profiling")))
+    {
+        Context.Bridge.SendAutomationError(Context.RequestingSocket, Context.RequestId, TEXT("Profiling runs in the editor, and none is running."), TEXT("NO_EDITOR"));
+        return true;
+    }
     const TCHAR* const StopCommand = bCsv ? TEXT("csvprofile stop") : TEXT("stat stopfile");
     if (Context.Lower == TEXT("start_profiling"))
     {
         double Duration = 0.0;
         Context.Payload->TryGetNumberField(TEXT("duration"), Duration);
         GEngine->Exec(GEditor->GetEditorWorldContext().World(), bCsv ? TEXT("csvprofile start") : TEXT("stat startfile"));
+        bLastStartCsv = bCsv;
         if (Duration > 0.0)
         {
             // duration used to be ignored; stop the capture after it instead of leaving it running.
-            FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([StopCommand](float)
+            FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([StopCommand, bCsv](float)
             {
+                if (bCsv)
+                {
+                    bLastStartCsv = false;
+                }
                 if (GEngine && GEditor && GEditor->GetEditorWorldContext().World())
                 {
                     GEngine->Exec(GEditor->GetEditorWorldContext().World(), StopCommand);
@@ -103,6 +117,10 @@ bool HandleProfilingAction(const FPerformanceActionContext& Context)
     if (Context.Lower == TEXT("stop_profiling"))
     {
         GEngine->Exec(GEditor->GetEditorWorldContext().World(), StopCommand);
+        if (bCsv)
+        {
+            bLastStartCsv = false;
+        }
         Context.Bridge.SendAutomationResponse(
             Context.RequestingSocket, Context.RequestId, true,
             bCsv ? TEXT("CSV profile stopped; read_profile summarizes it once the file is written") : TEXT("Profiling stopped"), nullptr);

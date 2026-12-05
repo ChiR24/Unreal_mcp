@@ -8,6 +8,7 @@
 
 #include "Domains/Performance/Allocate/McpBudgetAllocateCall.h"
 
+#include "Async/Async.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Texture2D.h"
 
@@ -25,6 +26,15 @@ void SolvePlans(FCall& Call)
 	Call.Plans = {Full, Independent, bVariants ? AllocateVariants(Problem, Independent) : Independent, Full.bFits ? Full : CapAt(Problem)};
 	Call.Joint.Init(-1.0, Call.Plans.Num());
 	Call.bSolved = true;
+}
+
+void SolvePlansAsync(const TSharedRef<FCall>& Call, TUniqueFunction<void()> Then)
+{
+	Async(EAsyncExecution::ThreadPool, [Call, Then = MoveTemp(Then)]() mutable
+	{
+		SolvePlans(*Call);
+		AsyncTask(ENamedThreads::GameThread, MoveTemp(Then));
+	});
 }
 
 TArray<int32> PlansToRender(const FCall& Call)

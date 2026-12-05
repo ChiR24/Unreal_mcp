@@ -99,7 +99,9 @@ bool Judge(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FJudged& Out)
 		const bool bArea = Area(World, FString(), Navigable, NoArea);
 		const double Half = bArea ? FMath::Max(Navigable.Max.Z - Stored.Origin.Z, Stored.Origin.Z - Navigable.Min.Z) : 1000.0;
 		const FBox Bounds(Stored.Origin - FVector(0, 0, Half), Stored.Origin + FVector((Stored.Size.X - 1) * Stored.CellCm, (Stored.Size.Y - 1) * Stored.CellCm, Half));
-		if (!Read(World, Bounds, Stored.CellCm, FMath::Max(MaxCells, Stored.Size.X * Stored.Size.Y), Filter, Nav, Error, &Stored.Size, &Stored.Origin))
+		// Judged with the filter it was solved with, unless the call names another.
+		const FString Solved = Payload->HasField(TEXT("filterClass")) ? Filter : Stored.Filter;
+		if (!Read(World, Bounds, Stored.CellCm, FMath::Max(MaxCells, Stored.Size.X * Stored.Size.Y), Solved, Nav, Error, &Stored.Size, &Stored.Origin))
 		{
 			return Fail(Error);
 		}

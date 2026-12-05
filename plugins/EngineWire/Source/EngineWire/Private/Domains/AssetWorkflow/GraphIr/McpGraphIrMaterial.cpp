@@ -3,11 +3,13 @@
 #include "Domains/AssetWorkflow/GraphIr/McpGraphIrMaterial.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
 
+#include "MaterialEditingLibrary.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialExpression.h"
 #include "Materials/MaterialExpressionMaterialFunctionCall.h"
 #include "Materials/MaterialExpressionNamedReroute.h"
 #include "Materials/MaterialFunction.h"
+#include "UObject/GCObjectScopeGuard.h"
 #include "UObject/UObjectIterator.h"
 
 namespace McpGraphIrMaterial
@@ -200,4 +202,18 @@ bool FMcpMaterialIrAdapter::Export(UObject& Asset, FMcpIrDocument& Out, FString&
 		}
 	}
 	return true;
+}
+
+void FMcpMaterialIrAdapter::Refresh(UObject& Asset) const
+{
+	if (UMaterial* Material = Cast<UMaterial>(&Asset))
+	{
+		// RecompileMaterial collects garbage; a transient material the caller holds only by pointer would go with it.
+		FGCObjectScopeGuard Keep(Material);
+		UMaterialEditingLibrary::RecompileMaterial(Material);
+	}
+	else
+	{
+		UMaterialEditingLibrary::UpdateMaterialFunction(Cast<UMaterialFunction>(&Asset));
+	}
 }

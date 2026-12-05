@@ -15,7 +15,8 @@ class UWorld;
 // A crowd's day on the level's smart objects. A schedule is rows: from hour to hour (past midnight when to is earlier),
 // so many agents do an activity (a gameplay tag the slots carry). The day splits into periods where the rows change; at
 // each period's start every agent walks to its place for the period, a slot of an activity that period needs or its
-// home, chosen by McpCrowdFlow so the slowest walk is as short as it can be. Walks are navmesh paths at the agents' walk
+// home, chosen by McpCrowdFlow from where the period before left them so that period's slowest walk is as short as it
+// can be (each period in turn, not the day as one; the walk back to the first period is checked, not chosen). Walks are navmesh paths at the agents' walk
 // speed, and a walk that takes more than arriveWithinPercent of its period arrives late.
 namespace McpCrowd
 {
@@ -61,7 +62,7 @@ struct FSite
 	double RadiusCm = 34.0;
 	double HalfHeightCm = 88.0;
 	double WalkCmS = 600.0;
-	TMap<uint64, double> Paths; // cache of navmesh path lengths
+	TMap<TPair<FIntVector, FIntVector>, double> Paths; // navmesh path lengths, from one end (to the cm) to the other
 
 	/** Navmesh path length from A to B, < 0 when there is no complete path. */
 	double PathCm(const FVector& A, const FVector& B);
@@ -83,6 +84,7 @@ struct FDay
 {
 	TArray<FVector> Homes;
 	TArray<TArray<int32>> Slot;       // [period][agent]
+	TArray<TArray<int32>> Activity;   // [period][agent] the schedule activity the flow sent it for, INDEX_NONE home
 	TArray<TArray<double>> Walk;      // [period][agent] seconds, < 0 no way
 	TArray<TArray<int32>> Short;      // [period][activity] agents missing
 	TArray<double> WrapWalk;          // per agent: the walk from the day's last place back to the first period's

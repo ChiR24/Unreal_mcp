@@ -1,7 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 
 #include "EngineWireSubsystem.h"
-#include "Domains/NiagaraAuthoring/Assets/McpNiagaraNewSystem.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 
@@ -14,27 +13,12 @@
 #include "Domains/AssetWorkflow/Operations/McpAssetFbxImportOptions.h"
 #include "Domains/AssetWorkflow/Operations/McpAssetImportCollect.h"
 #include "Domains/AssetWorkflow/Operations/McpImportLogCapture.h"
-#include "Domains/BlueprintGraph/Expression/McpBPGraphMathExpr.h"
+#include "Domains/AssetWorkflow/Operations/McpAssetCopyPrepare.h"
 #include "Domains/Inspect/MeshCheck/McpMeshCheck.h"
 #include "EditorAssetLibrary.h"
-#include "Engine/Blueprint.h"
 #include "IAssetTools.h"
-#include "NiagaraSystem.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetToolsCreate.h"
 
-namespace {
-// A Blueprint copy's variables get new GUIDs, and its Math Expressions still named the source's (they failed to
-// compile until each expression was set again by name). A Niagara system copy could not start until something
-// compiled it: every component playing it logged "Error initializing data interfaces" and stopped.
-void PrepareCopy(const FString &SourcePath, UObject *Copy) {
-  UBlueprint *CopyBlueprint = Cast<UBlueprint>(Copy);
-  if (UBlueprint *Source = CopyBlueprint ? Cast<UBlueprint>(McpLoadAsset(SourcePath)) : nullptr) {
-    McpBlueprintMathExpression::RebindDuplicatedExpressions(*Source, *CopyBlueprint);
-  }
-  if (UNiagaraSystem *System = Cast<UNiagaraSystem>(Copy)) {
-    McpCompileNiagaraSystem(*System);
-  }
-}
-} // namespace
 
 bool UEngineWireSubsystem::HandleImportAsset(
     const FString &RequestId, const TSharedPtr<FJsonObject> &Payload,
@@ -271,6 +255,7 @@ bool UEngineWireSubsystem::HandleDuplicateAsset(
     AssetRegistryModule.Get().GetAssets(Filter, Assets);
 
     int32 DuplicatedCount = 0;
+    TArray<TSharedPtr<FJsonValue>> Refused;  // each copy the checks refused, with why
     int32 SavedCount = 0;
     for (const FAssetData &Asset : Assets) {
       // PackageName is the long package path (e.g.,
@@ -289,10 +274,13 @@ bool UEngineWireSubsystem::HandleDuplicateAsset(
       }
 
       // A duplicate lives only in memory until saved; unsaved, it was gone after the next editor start.
-      if (UObject *Copy = UEditorAssetLibrary::DuplicateAsset(SourceAssetPath, TargetAssetPath)) {
-        PrepareCopy(SourceAssetPath, Copy);
+      FString CopyError, CopyCode;
+      if (UObject *Copy = McpDuplicateAssetChecked(SourceAssetPath, TargetAssetPath, CopyError, CopyCode)) {
+        McpPrepareAssetCopy(SourceAssetPath, Copy);
         ++DuplicatedCount;
         SavedCount += McpSafeAssetSave(Copy) ? 1 : 0;
+      } else {
+        Refused.Add(MakeShared<FJsonValueString>(CopyError));
       }
     }
 
@@ -305,6 +293,7 @@ bool UEngineWireSubsystem::HandleDuplicateAsset(
     Resp->SetNumberField(TEXT("assetCount"), Assets.Num());
     Resp->SetNumberField(TEXT("duplicatedCount"), DuplicatedCount);
     Resp->SetNumberField(TEXT("savedCount"), SavedCount);
+    Resp->SetArrayField(TEXT("refused"), Refused);
 
     if (bSuccess) {
       SendAutomationResponse(Socket, RequestId, true, TEXT("Folder duplicated"),
@@ -335,8 +324,9 @@ bool UEngineWireSubsystem::HandleDuplicateAsset(
     return true;
   }
 
-  if (UObject *NewAsset = UEditorAssetLibrary::DuplicateAsset(SourcePath, DestinationPath)) {
-    PrepareCopy(SourcePath, NewAsset);
+  FString DuplicateError, DuplicateCode;
+  if (UObject *NewAsset = McpDuplicateAssetChecked(SourcePath, DestinationPath, DuplicateError, DuplicateCode)) {
+    McpPrepareAssetCopy(SourcePath, NewAsset);
     TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
     Resp->SetStringField(TEXT("assetPath"), DestinationPath);
     Resp->SetBoolField(TEXT("saved"), McpSafeAssetSave(NewAsset));
@@ -344,8 +334,7 @@ bool UEngineWireSubsystem::HandleDuplicateAsset(
     SendAutomationResponse(Socket, RequestId, true, TEXT("Asset duplicated"),
                            Resp, FString());
   } else {
-    SendAutomationError(Socket, RequestId, TEXT("Duplicate failed"),
-                        TEXT("DUPLICATE_FAILED"));
+    SendAutomationError(Socket, RequestId, DuplicateError, DuplicateCode);
   }
   return true;
 }

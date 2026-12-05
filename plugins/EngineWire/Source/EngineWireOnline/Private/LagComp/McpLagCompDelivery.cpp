@@ -19,7 +19,6 @@
 
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
-#include "Foundation/BridgeHelpers/Responses/McpFindings.h"
 #include "Foundation/Solvers/ModelCheck/McpModelCheck.h"
 #include "HAL/IConsoleManager.h"
 
@@ -148,6 +147,7 @@ struct FRun
 	FNet Net;
 	int32 Fastest = 0, Slowest = 0;
 	McpModelCheck::FResult Result;
+	FString Unproven; // why a goal found unreachable is not proven so (empty: the search covered every delivery)
 };
 
 FRun Run(const FFacts& Facts, int32 Inputs, double BufferMs)
@@ -156,7 +156,8 @@ FRun Run(const FFacts& Facts, int32 Inputs, double BufferMs)
 	FNet& Net = Out.Net;
 	const double OneWayMs = Facts.TargetLatencyMs / 2.0;
 	Out.Fastest = FMath::Max(0, FMath::CeilToInt(FMath::Max(0.0, OneWayMs - Facts.JitterMs) / Facts.StepMs));
-	Out.Slowest = FMath::Min(254, FMath::CeilToInt((OneWayMs + Facts.JitterMs) / Facts.StepMs));
+	const int32 SlowestAsked = FMath::CeilToInt((OneWayMs + Facts.JitterMs) / Facts.StepMs);
+	Out.Slowest = FMath::Min(254, SlowestAsked);
 	for (int32 Ticks = Out.Fastest; Ticks <= Out.Slowest; ++Ticks)
 	{
 		Net.Delays.Add(Ticks);
@@ -177,12 +178,34 @@ FRun Run(const FFacts& Facts, int32 Inputs, double BufferMs)
 	Model.Successors = [&Net](const McpModelCheck::FState& From, TArray<McpModelCheck::FMove>& Out) { Successors(Net, From, Out); };
 	Model.Goals.Add([](const McpModelCheck::FState& State) { return State.Has(HoleBit); });
 	Model.Goals.Add([](const McpModelCheck::FState& State) { return State.Has(PastBit); });
+	Out.Result.Goals.SetNum(2);
+	if (SlowestAsked > 254)
+	{
+		// A state keeps each delay in a byte: past 254 ticks the deliveries cannot all be searched.
+		Out.Unproven = FString::Printf(TEXT("a one-way delay of up to %d ticks is past the 254 the model holds (a longer fixedStepMs or a shorter targetLatencyMs fits)"), SlowestAsked);
+		if (Net.Delays.IsEmpty())
+		{
+			return Out;
+		}
+	}
 	Out.Result = McpModelCheck::Check(Model);
+	Out.Result.Goals.SetNum(2);
+	if (!Out.Result.Error.IsEmpty())
+	{
+		Out.Unproven = TEXT("the model checker did not run: ") + Out.Result.Error;
+	}
+	else if (!Out.Result.bExhausted && Out.Unproven.IsEmpty())
+	{
+		Out.Unproven = FString::Printf(TEXT("the search stopped at %d states, before every delivery was covered"), Out.Result.States);
+	}
 	return Out;
 }
 
+
+} // namespace
+
 // One delivery checked at both ends of its scaling: the floor's fields at the top, the ceiling's under ceiling.
-TSharedPtr<FJsonObject> CheckOne(const FFacts& Facts, const FDelivery& Delivery, bool& bHole, bool& bPast, bool& bPersists)
+TSharedPtr<FJsonObject> CheckDeliveryAt(const FFacts& Facts, const FDelivery& Delivery, bool& bHole, bool& bPast, bool& bPersists, bool& bUnproven)
 {
 	const FRun Floor = Run(Facts, Delivery.Inputs, Delivery.BufferMs);
 	const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
@@ -196,7 +219,12 @@ TSharedPtr<FJsonObject> CheckOne(const FFacts& Facts, const FDelivery& Delivery,
 		}
 		Out->SetArrayField(TEXT("overrides"), Overrides);
 	}
-	Out->SetBoolField(TEXT("exhaustive"), Floor.Result.bExhausted);
+	Out->SetBoolField(TEXT("exhaustive"), Floor.Unproven.IsEmpty());
+	bUnproven = !Floor.Unproven.IsEmpty() && !(Floor.Result.Goals[0].bReachable && Floor.Result.Goals[1].bReachable);
+	if (!Floor.Unproven.IsEmpty())
+	{
+		Out->SetStringField(TEXT("unproven"), Floor.Unproven);
+	}
 	Out->SetNumberField(TEXT("states"), Floor.Result.States);
 	Out->SetNumberField(TEXT("delayTicksMin"), Floor.Fastest);
 	Out->SetNumberField(TEXT("delayTicksMax"), Floor.Slowest);
@@ -225,7 +253,8 @@ TSharedPtr<FJsonObject> CheckOne(const FFacts& Facts, const FDelivery& Delivery,
 	{
 		const FRun Ceiling = Run(Facts, Delivery.InputsMax, Delivery.BufferMaxMs);
 		const TSharedPtr<FJsonObject> Top = MakeShared<FJsonObject>();
-		Top->SetBoolField(TEXT("exhaustive"), Ceiling.Result.bExhausted);
+		Top->SetBoolField(TEXT("exhaustive"), Ceiling.Unproven.IsEmpty());
+		bUnproven |= !Ceiling.Unproven.IsEmpty() && !Ceiling.Result.Goals[0].bReachable;
 		Top->SetNumberField(TEXT("inputsPerPacket"), Ceiling.Net.Inputs);
 		Top->SetNumberField(TEXT("bufferTicks"), Ceiling.Net.Buffer);
 		// One more input per packet per IncreaseTimeInterval at most.
@@ -244,40 +273,6 @@ TSharedPtr<FJsonObject> CheckOne(const FFacts& Facts, const FDelivery& Delivery,
 		// Without a hole the scaling never climbs; without scaling the floor is all there is.
 		bPersists = bHole && !bScales;
 	}
-	return Out;
-}
-} // namespace
-
-TSharedPtr<FJsonObject> CheckDelivery(const FFacts& Facts, TArray<TSharedPtr<FJsonValue>>& Problems)
-{
-	TArray<FString> Holes, Pasts, Persists;
-	bool bHole = false, bPast = false, bPersists = false;
-	const TSharedPtr<FJsonObject> Out = CheckOne(Facts, Facts.Delivery, bHole, bPast, bPersists);
-	const auto Note = [&](const FString& Where)
-	{
-		if (bHole) { Holes.Add(Where); }
-		if (bPast) { Pasts.Add(Where); }
-		if (bPersists) { Persists.Add(Where); }
-	};
-	Note(TEXT("the project's settings"));
-	TArray<TSharedPtr<FJsonValue>> Actors;
-	for (const FDelivery& Each : Facts.ActorDeliveries)
-	{
-		Actors.Add(MakeShared<FJsonValueObject>(CheckOne(Facts, Each, bHole, bPast, bPersists)));
-		Note(Each.Actor);
-	}
-	if (!Actors.IsEmpty())
-	{
-		Out->SetArrayField(TEXT("actors"), Actors);
-	}
-	const FString Network = FString::Printf(TEXT("a %.0f ms round trip, %.0f ms of jitter and up to %d packets lost in a row"), Facts.TargetLatencyMs, Facts.JitterMs, FMath::Max(0, Facts.LossBurst));
-	McpFindings::Finding(Problems, TEXT("input_hole"), Holes.Num(),
-		FString::Printf(TEXT("Under %s, a player's input can miss the server's tick once the network has been quiet (the fewest inputs per packet and the smallest buffer the engine scales down to): the server guesses it, so the player is corrected and resimulates. holeSchedule is the shortest such delivery; the engine then sends more inputs and lengthens the buffer (ceiling says whether that is enough). Raise np2.Resim.DynamicInputReplicationScaling.MinInputs and np2.Resim.DynamicInputBufferScaling.MinBufferTime (np2.Resim.RedundantInputs and np2.TickOffsetBufferTime where scaling is off)."), *Network), Holes);
-	McpFindings::Finding(Problems, TEXT("input_hole_persists"), Persists.Num(),
-		FString::Printf(TEXT("Under %s, inputs still miss the server's tick with the inputs per packet and the buffer scaled to their caps (or with scaling off): players keep being corrected for as long as the network stays this bad. ceiling.holeSchedule is the shortest such delivery. Raise np2.Resim.DynamicInputReplicationScaling.MaxInputsPercent or np2.Resim.DynamicInputBufferScaling.MaxBufferTime."), *Network), Persists);
-	McpFindings::Finding(Problems, TEXT("rewind_past_history"), Pasts.Num(),
-		FString::Printf(TEXT("Under %s, the server's correction for a guessed input can reach the client further back than its %d frames of physics history (the client leads by the input buffer as well as the delay): it cannot rewind to it and snaps. pastHistorySchedule is the shortest such delivery. Raise MaxSupportedLatencyPrediction."),
-			*Network, HistoryFrames(Facts)), Pasts);
 	return Out;
 }
 } // namespace McpLagComp

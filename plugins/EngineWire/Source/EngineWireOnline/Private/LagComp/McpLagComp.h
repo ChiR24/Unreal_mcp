@@ -85,6 +85,12 @@ struct FRollback
 	int32 OthersComparedBefore = -1;
 	// A body that left the simulation during the test (destroyed, streamed out, its physics recreated, made kinematic).
 	FString LostBody;
+	// GGPO SyncTest rounds before the last rewind: one rollback of RewindFrames steps on each of SyncRounds consecutive
+	// steps, every resimulated step compared with the state it had on its latest forward simulation.
+	int32 SyncRounds = 0, SyncCompared = 0, SyncWorstFrame = -1, SyncWorstRound = -1, SyncWorstFrom = -1, SyncWorstFirst = -1, SyncWorstLast = -1, SyncDtDiffer = 0;
+	double SyncWorstForwardDtMs = 0.0, SyncWorstResimDtMs = 0.0;
+	double SyncErrorCm = 0.0;
+	FString SyncWorstActor;
 };
 
 // What test_rollback's probe records on the physics thread: each body's position at the start of each recorded and each
@@ -93,7 +99,7 @@ struct FRbRecord
 {
 	TArray<FString> Names;
 	TMap<int32, TArray<FVector>> Original, Resim;
-	TMap<int32, double> StepDt;
+	TMap<int32, double> StepDt, OriginalDt; // resimulated and latest forward step lengths
 	int32 LateIndex = INDEX_NONE;
 	FVector LateDv = FVector::ZeroVector;
 	bool bLateApplied = false;
@@ -152,10 +158,10 @@ UWorld* ServerWorld();
 /** Actor's copy in Client: by its network GUID, else (a level's own actors) by name and class. */
 AActor* ClientCopy(UWorld& Server, UWorld& Client, AActor& Actor);
 
-/** verdict, problems (steady_corrections, disturbance_uncorrected, slow_correction, diverged, view_not_rewindable) and each track. */
+/** verdict, problems (steady_corrections, disturbance_uncorrected, slow_correction, diverged, not_settled, view_not_rewindable) and each track. */
 TSharedPtr<FJsonObject> VerifyCorrections(const FCorrections& Run);
 
-/** verdict, problems (history_mismatch, resim_diverges, no_resim, history_short, late_input_ignored) and the numbers. */
+/** verdict, problems (history_mismatch, history_unchecked, resim_diverges, no_resim, history_short, late_input_ignored) and the numbers. */
 TSharedPtr<FJsonObject> VerifyRollback(const FRollback& Run);
 
 /** The frames of history the settings ask for (the engine's GetPhysicsHistoryCount). */
@@ -170,6 +176,10 @@ bool ReadActorDelivery(const AActor& Actor, const FString& Name, const FDelivery
  * rewind_past_history at the scaling's floor and input_hole_persists at its ceiling, each with the shortest schedule
  * that leads there, for the project and each actor that overrides its delivery. */
 TSharedPtr<FJsonObject> CheckDelivery(const FFacts& Facts, TArray<TSharedPtr<FJsonValue>>& Problems);
+
+/** One delivery checked at the scaling's floor and, with a hole where it scales, its ceiling: bUnproven when a goal
+ * left unreached was not searched to the end (state cap, delays past the model, or the checker not running). */
+TSharedPtr<FJsonObject> CheckDeliveryAt(const FFacts& Facts, const FDelivery& Delivery, bool& bHole, bool& bPast, bool& bPersists, bool& bUnproven);
 
 /** verdict, problems, notes and the setup as read. */
 TSharedPtr<FJsonObject> Verify(const FFacts& Facts);
@@ -193,6 +203,10 @@ FString ModeName(int64 Value);
 
 /** A physics replication mode's engine value for its name (-1 when unknown). */
 int32 ModeValue(const FString& Name);
+
+/** A request's string list field, and the facts a verify or configure reads for it (paths default to /Game). */
+TArray<FString> LagStrings(const TSharedPtr<FJsonObject>& Payload, const TCHAR* Field);
+FFacts LagRead(const TSharedPtr<FJsonObject>& Payload);
 
 bool HandleVerifyLagCompensation(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
 bool HandleTestRollback(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);

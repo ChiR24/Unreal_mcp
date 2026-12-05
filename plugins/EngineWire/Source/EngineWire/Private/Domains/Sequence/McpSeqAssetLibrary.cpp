@@ -5,6 +5,7 @@
 #include "Domains/Sequence/McpSeqPathSecurity.h"
 #include "ISourceControlModule.h"
 #include "ISourceControlProvider.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetToolsCreate.h"
 
 // The level sequence a duplicate or rename moves, to DestinationPath under /Game. Anything else is refused here: an
 // unwritable path (a copy into, or a rename out of, engine content went through), a missing or non-sequence source,
@@ -136,8 +137,8 @@ bool UEngineWireSubsystem::HandleSequenceDuplicate(
   if (!McpResolveSequenceMove(this, Socket, RequestId, SourcePath, DestinationPath, false)) {
     return true;
   }
-  UObject *DuplicatedSeq =
-      UEditorAssetLibrary::DuplicateAsset(SourcePath, DestinationPath);
+  FString DuplicateError, DuplicateCode;
+  UObject *DuplicatedSeq = McpDuplicateAssetChecked(SourcePath, DestinationPath, DuplicateError, DuplicateCode);
   if (DuplicatedSeq) {
     // Saved like a created sequence: the copy lived only in memory and an editor exit lost it.
     const bool bSaved = McpSafeAssetSave(DuplicatedSeq);
@@ -151,9 +152,7 @@ bool UEngineWireSubsystem::HandleSequenceDuplicate(
                            FString());
     return true;
   }
-  SendAutomationError(Socket, RequestId,
-                      TEXT("Failed to duplicate sequence"),
-                      TEXT("OPERATION_FAILED"));
+  SendAutomationError(Socket, RequestId, DuplicateError, DuplicateCode);
   return true;
 }
 

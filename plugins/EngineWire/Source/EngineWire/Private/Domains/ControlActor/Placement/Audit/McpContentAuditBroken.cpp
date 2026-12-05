@@ -11,6 +11,7 @@
 #include "Domains/ControlActor/Placement/Audit/McpContentAuditRead.h"
 
 #include "Animation/AnimInstance.h"
+#include "Components/ShapeComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
@@ -148,6 +149,11 @@ void Sweep(int32 A, int32 P, FContentRead& Read, TArray<McpDatalog::FFact>& Out)
     TArray<FOverlapResult> Overlaps;
     World->ComponentOverlapMulti(Overlaps, Part, Start, Part->GetComponentQuat(), ComponentParams);
     const FCollisionShape Shape = Part->GetCollisionShape();
+    // A shape component's shape sits at its location, turned with it; any other part's is its world bounds box,
+    // axis-aligned at the bounds centre (UPrimitiveComponent::GetCollisionShape), whatever its pivot.
+    const bool bOwnShape = Part->IsA<UShapeComponent>();
+    const FVector ShapeAt = bOwnShape ? Start : FVector(Part->Bounds.Origin);
+    const FQuat ShapeTurn = bOwnShape ? Part->GetComponentQuat() : FQuat::Identity;
     for (int32 K = 0; K < Overlaps.Num(); ++K)
     {
         UPrimitiveComponent* Other = Overlaps[K].GetComponent();
@@ -156,7 +162,7 @@ void Sweep(int32 A, int32 P, FContentRead& Read, TArray<McpDatalog::FFact>& Out)
             continue;
         }
         FMTDResult Push;
-        const bool bPushed = Other->ComputePenetration(Push, Shape, Part->Bounds.Origin, Part->GetComponentQuat());
+        const bool bPushed = Other->ComputePenetration(Push, Shape, ShapeAt, ShapeTurn);
         Out.Add({TEXT("push"), {BrokenNumber(A), BrokenNumber(P), BrokenNumber(K), BrokenNumber(Overlaps[K].bBlockingHit ? 1 : 0), McpDatalog::FValue::Float(bPushed ? double(Push.Distance) : -1.0)}});
         Read.Pushes.Add({A, P, K}, {double(Push.Distance), GetNameSafe(Other->GetOwner())});
     }

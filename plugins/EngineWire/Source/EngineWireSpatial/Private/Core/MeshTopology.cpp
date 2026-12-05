@@ -142,7 +142,15 @@ TopologyReport AnalyzeTopology(const Mesh& input, double weldTolerance, bool che
             continue;
         }
         const Vec3 pa = mesh.positions[a], pb = mesh.positions[b], pc = mesh.positions[c];
-        r.area += Length(Cross(pb - pa, pc - pa)) * 0.5;
+        const double twiceArea = Length(Cross(pb - pa, pc - pa));
+        r.area += twiceArea * 0.5;
+        // Three distinct corners on (nearly) one line: a sliver whose height is under 1e-9 of its longest edge. It still
+        // joins its edges to its neighbours, so the surface stays closed through it; it is counted on its own.
+        const double longest = std::max({Length(pb - pa), Length(pc - pb), Length(pa - pc)});
+        if (twiceArea <= 1e-9 * longest * longest)
+        {
+            ++r.zeroAreaTriangles;
+        }
         r.volume += Dot(pa, Cross(pb, pc)) / 6.0;
         const int32_t v[3] = {a, b, c};
         for (int e = 0; e < 3; ++e)

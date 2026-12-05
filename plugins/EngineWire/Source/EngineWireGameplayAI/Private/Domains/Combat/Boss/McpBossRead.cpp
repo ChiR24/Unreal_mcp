@@ -127,21 +127,17 @@ FSpec Defaults() {
   return S;
 }
 
-FRules ReadRules(const TSharedPtr<FJsonObject> &Payload) {
-  FRules R;
-  FString Ignored;
-  Seconds(Payload, TEXT("minTelegraphSeconds"), 0, 10, R.MinTelegraph, Ignored);
-  Seconds(Payload, TEXT("minGapSeconds"), 0, 10, R.MinGap, Ignored);
-  Seconds(Payload, TEXT("minPunishSeconds"), 0, 10, R.MinPunish, Ignored);
-  Seconds(Payload, TEXT("minLoopSeconds"), 0, 120, R.MinLoop, Ignored);
-  Seconds(Payload, TEXT("maxLoopSeconds"), 0.1, 120, R.MaxLoop, Ignored);
-  Seconds(Payload, TEXT("maxIdleSeconds"), 0, 10, R.MaxIdle, Ignored);
-  return R;
+bool ReadRules(const TSharedPtr<FJsonObject> &Payload, FRules &R, FString &OutWhy) {
+  return Seconds(Payload, TEXT("minTelegraphSeconds"), 0, 10, R.MinTelegraph, OutWhy) && Seconds(Payload, TEXT("minGapSeconds"), 0, 10, R.MinGap, OutWhy) &&
+         Seconds(Payload, TEXT("minPunishSeconds"), 0, 10, R.MinPunish, OutWhy) && Seconds(Payload, TEXT("minLoopSeconds"), 0, 120, R.MinLoop, OutWhy) &&
+         Seconds(Payload, TEXT("maxLoopSeconds"), 0.1, 120, R.MaxLoop, OutWhy) && Seconds(Payload, TEXT("maxIdleSeconds"), 0, 10, R.MaxIdle, OutWhy);
 }
 
 bool ReadSpec(const TSharedPtr<FJsonObject> &Payload, FSpec &Out, FString &OutWhy) {
   Out = Defaults();
-  Out.Rules = ReadRules(Payload);
+  if (!ReadRules(Payload, Out.Rules, OutWhy)) {
+    return false;
+  }
   const TArray<TSharedPtr<FJsonValue>> *Attacks = nullptr, *Phases = nullptr;
   if (!Number(Payload, TEXT("maxHealth"), 1, 1e7, Out.MaxHealth, OutWhy) || !Number(Payload, TEXT("engageRadius"), 0, 100000, Out.EngageRadius, OutWhy)) {
     return false;
@@ -191,6 +187,11 @@ bool ReadObject(const UClass &Class, const void *Object, FSpec &Out, FString &Ou
   if (P < 1 || Below.Num() != P || Transition.Num() != P || Start.Num() != P || Length.Num() != P || LoopIdle.Num() != LoopAttack.Num()) {
     OutWhy = TEXT("the phase arrays are not all as long as BossPhaseName (at least 1), or BossLoopIdle not as long as BossLoopAttack");
     return false;
+  }
+  // The rules it was compiled with (a class compiled before they were kept judges by the defaults).
+  TArray<int32> Kept;
+  if (V.Ints(Vars::Rules, Kept) && Kept.Num() == 6) {
+    Out.Rules = {Kept[0], Kept[1], Kept[2], Kept[3], Kept[4], Kept[5]};
   }
   for (int32 I = 0; I < A; ++I) {
     Out.Attacks.Add({Names[I], Tele[I], Active[I], Recovery[I], Damage[I], Radius[I], Punish[I] != 0});

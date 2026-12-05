@@ -15,8 +15,10 @@
 
 namespace McpGASLiveDetail
 {
-// ponytail: states kept by name for the editor session, never evicted; a caller keeps a few.
+// States kept by name for the editor session, the 64 most recently saved: the oldest goes when a 65th is saved.
 TMap<FString, TSharedPtr<FJsonObject>> GSaved;
+TArray<FString> GSavedOrder;
+constexpr int32 MaxSavedStates = 64;
 
 TSharedPtr<FJsonObject> Attributes(const UAbilitySystemComponent& Asc)
 {
@@ -147,6 +149,13 @@ bool HandleGASLiveState(const FGASRequestContext& Context, const FString& SubAct
         Kept->SetArrayField(TEXT("tags"), TagRows);
         Kept->SetObjectField(TEXT("attributes"), Result->GetObjectField(TEXT("attributes")));
         GSaved.Add(Save, Kept);
+        GSavedOrder.Remove(Save);
+        GSavedOrder.Add(Save);
+        while (GSavedOrder.Num() > MaxSavedStates)
+        {
+            GSaved.Remove(GSavedOrder[0]);
+            GSavedOrder.RemoveAt(0);
+        }
     }
     Bridge->SendAutomationResponse(Context.RequestingSocket, Context.RequestId, true, FString::Printf(TEXT("%s: %d tag(s), %d attribute(s), %d active effect(s)"),
         *Actor->GetActorLabel(), TagRows.Num(), Result->GetObjectField(TEXT("attributes"))->Values.Num(), Result->GetArrayField(TEXT("activeEffects")).Num()), Result);
