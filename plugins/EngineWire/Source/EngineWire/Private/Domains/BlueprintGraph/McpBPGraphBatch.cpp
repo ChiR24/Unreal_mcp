@@ -102,12 +102,20 @@ FString PrecheckSteps(const FActionContext& Context, const TArray<TSharedPtr<FJs
         }
         if (FindMemberStep(Edit))
         {
+            // pinDefaults first: no member action reads it, so the unread-field check below caught it as well and its
+            // general refusal (INVALID_ARGUMENT, the fields the action reads) hid this one, which says why.
             if ((*Step)->HasField(TEXT("pinDefaults")))
             {
                 OutIndex = Index;
                 OutCode = TEXT("INVALID_OPERATION");
                 return TEXT("pinDefaults applies to create_node steps; a member step (add_variable, add_function, "
                             "add_event, add_event_dispatcher) makes no node to set pins on.");
+            }
+            if (const FString Unread = DescribeUnreadMemberKeys(**Step, Edit); !Unread.IsEmpty())
+            {
+                OutIndex = Index;
+                OutCode = TEXT("INVALID_ARGUMENT");
+                return Unread;
             }
             // What a later step can name: the variable, function, custom event or dispatcher,
             // under every field the member handlers read (add_function and add_event_dispatcher
@@ -116,6 +124,8 @@ FString PrecheckSteps(const FActionContext& Context, const TArray<TSharedPtr<FJs
                                                                 TEXT("customEventName"), TEXT("eventName"),
                                                                 TEXT("dispatcherName"), TEXT("name"),
                                                                 TEXT("memberName")})));
+            // And add_function's local variables, which its body's steps read and write by name.
+            AddDeclaredLocalVariables(**Step, Declared);
             continue;
         }
         // A custom event a create_node step makes is as callable by a later step as one add_event declares: the
@@ -143,7 +153,7 @@ FString PrecheckSteps(const FActionContext& Context, const TArray<TSharedPtr<FJs
         const FName Variable(*Member);
         bool bSetNode = false;
         if (ParseVariableNodeType(NodeType, bSetNode) && MemberClass.IsEmpty() && !bWidgetBlueprint &&
-            !Declared.Contains(Variable) &&
+            !Declared.Contains(Variable) && !HasLocalVariable(Context.Blueprint, Variable) &&
             FBlueprintEditorUtils::FindNewVariableIndex(Context.Blueprint, Variable) == INDEX_NONE &&
             !(Context.Blueprint->GeneratedClass && Context.Blueprint->GeneratedClass->FindPropertyByName(Variable)))
         {
@@ -151,7 +161,8 @@ FString PrecheckSteps(const FActionContext& Context, const TArray<TSharedPtr<FJs
             return FString::Printf(TEXT("Variable '%s' not found in the Blueprint, its components or any parent "
                                         "class, and no earlier add_variable step declares it."), *Member);
         }
-        const FString Behaviour = PrecheckBehaviourNode(Context, NodeType, Member, MemberClass, Declared, OutCode);
+        const FString Behaviour = PrecheckBehaviourNode(Context, NodeType, Member, MemberClass, Declared, OutCode,
+                                                       GetJsonStringField(*Step, TEXT("pinName")));
         if (!Behaviour.IsEmpty())
         {
             return Behaviour;

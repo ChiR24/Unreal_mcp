@@ -6,9 +6,13 @@
 #include "Domains/Debug/Contracts/McpContracts.h"
 
 #include "Dom/JsonValue.h"
+#include "Domains/Log/McpLogHistory.h"
+#include "Domains/Play/Tests/McpPlayTests.h"
+#include "Editor.h"
+#include "Misc/EngineVersion.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
-#include "Foundation/Solvers/McpPratt.h"
+#include "Foundation/Solvers/Pratt/McpPratt.h"
 #include "Misc/ScopeLock.h"
 
 namespace McpContracts
@@ -21,6 +25,8 @@ struct FHeld
 {
     TArray<FString> Expect;
     TArray<FString> Require;
+    FOrigin Origin;
+    double LogSince = 0.0; // the log clock at dispatch: what logged reads over the call
 };
 
 FCriticalSection GMutex;
@@ -63,16 +69,77 @@ TArray<TSharedPtr<FJsonValue>> JudgeAll(const TArray<FString>& Texts, const TArr
             Row->SetObjectField(TEXT("nextCall"), Verdict.NextCall);
         }
         Rows.Add(MakeShared<FJsonValueObject>(Row));
-        if (Verdict.Verdict == TEXT("failed") || (bStrict && Verdict.Verdict == TEXT("unknown")))
+        if (Verdict.Verdict == TEXT("failed") || (bStrict && (Verdict.Verdict == TEXT("unknown") || Verdict.Verdict == TEXT("deferred"))))
         {
             OutFailed.Add(FString::Printf(TEXT("'%s' %s: %s"), *Text, *Verdict.Verdict, *Verdict.Actual));
         }
     }
     return Rows;
 }
+
+// The play test a call makes when what it expected held in the editor (McpPlayTests): whether the game shows it too.
+void GeneratePlayTest(const FHeld& Held, const TArray<TSharedPtr<FJsonValue>>& ExpectRows, const TSharedPtr<FJsonObject>& Result)
+{
+    if (!Held.Origin.bGenerateTest || !Held.Origin.bChangesLevel || !IsInGameThread() || !GEditor)
+    {
+        return;
+    }
+    TSharedPtr<FJsonObject> Block = MakeShared<FJsonObject>();
+    for (const TSharedPtr<FJsonValue>& Row : ExpectRows)
+    {
+        const FString Verdict = Row->AsObject()->GetStringField(TEXT("verdict"));
+        if (Verdict != TEXT("ok") && Verdict != TEXT("deferred"))
+        {
+            Block->SetStringField(TEXT("skipped"), TEXT("an expectation did not hold in the editor, so there is nothing yet for the game to keep"));
+            Result->SetObjectField(TEXT("playTest"), Block);
+            return;
+        }
+    }
+    if (GEditor->PlayWorld)
+    {
+        Block->SetStringField(TEXT("skipped"), TEXT("Play is running: the call changed the running game, not the level a test plays"));
+        Result->SetObjectField(TEXT("playTest"), Block);
+        return;
+    }
+    UWorld* Level = GEditor->GetEditorWorldContext().World();
+    TArray<FString> Unmet;
+    TArray<FString> RequireVerdicts;
+    for (const TSharedPtr<FJsonValue>& Row : JudgeAll(Held.Require, nullptr, true, Unmet))
+    {
+        RequireVerdicts.Add(Row->AsObject()->GetStringField(TEXT("verdict")));
+    }
+    TSharedPtr<FJsonObject> Origin = MakeShared<FJsonObject>();
+    Origin->SetStringField(TEXT("capability"), Held.Origin.Capability);
+    Origin->SetStringField(TEXT("tool"), Held.Origin.Tool);
+    Origin->SetStringField(TEXT("action"), Held.Origin.Action);
+    Origin->SetStringField(TEXT("createdAt"), FDateTime::UtcNow().ToIso8601());
+    Origin->SetStringField(TEXT("engine"), FEngineVersion::Current().ToString(EVersionComponent::Patch));
+    const McpPlayTests::FSpec Spec = McpPlayTests::FromCall(Level && Level->GetOutermost() ? Level->GetOutermost()->GetName() : FString(),
+                                                            Held.Expect, Held.Require, RequireVerdicts, Origin);
+    if (Spec.Expect.Num() + Spec.Invariants.Num() == 0)
+    {
+        Block->SetStringField(TEXT("skipped"), TEXT("no assertion can be judged in the running game"));
+        Result->SetObjectField(TEXT("playTest"), Block);
+        return;
+    }
+    FString Path, Error;
+    if (!McpPlayTests::Save(Spec, Path, Error))
+    {
+        Block->SetStringField(TEXT("skipped"), FString::Printf(TEXT("the test could not be written: %s"), *Error));
+        Result->SetObjectField(TEXT("playTest"), Block);
+        return;
+    }
+    Block = McpPlayTests::SpecToJson(Spec);
+    Block->RemoveField(TEXT("origin"));
+    Block->SetStringField(TEXT("path"), Path);
+    TSharedPtr<FJsonObject> Params = MakeShared<FJsonObject>();
+    Params->SetArrayField(TEXT("ids"), McpHandlerUtils::ToJsonStringArray({Spec.Id}));
+    Block->SetObjectField(TEXT("runCall"), McpHandlerUtils::MakeExecuteCall(TEXT("control_editor"), TEXT("run_play_tests"), Params));
+    Result->SetObjectField(TEXT("playTest"), Block);
+}
 } // namespace
 
-void Register(const FString& RequestId, const TArray<FString>& Expect, const TArray<FString>& Require)
+void Register(const FString& RequestId, const TArray<FString>& Expect, const TArray<FString>& Require, const FOrigin& Origin)
 {
     if (RequestId.IsEmpty() || Expect.Num() + Require.Num() == 0)
     {
@@ -85,19 +152,40 @@ void Register(const FString& RequestId, const TArray<FString>& Expect, const TAr
         auto Oldest = GHeld.CreateIterator();
         Oldest.RemoveCurrent();
     }
-    GHeld.Add(RequestId, FHeld{Expect, Require});
+    GHeld.Add(RequestId, FHeld{Expect, Require, Origin, FMcpLogHistory::Now()});
+}
+
+bool CarriesLook(const FString& RequestId)
+{
+    FScopeLock Lock(&GMutex);
+    const FHeld* Held = GHeld.Find(RequestId);
+    const auto Names = [](const FString& Text) { return Text.Contains(TEXT("looksLike")); };
+    return Held && (Held->Expect.ContainsByPredicate(Names) || Held->Require.ContainsByPredicate(Names));
+}
+
+bool JudgesLook(const TSharedPtr<McpPratt::FNode>& Node)
+{
+    return Node.IsValid() && (Node->Op == TEXT("looksLike") || JudgesLook(Node->Args));
+}
+
+bool JudgesLook(const TArray<TSharedPtr<McpPratt::FNode>>& Roots)
+{
+    return Roots.ContainsByPredicate([](const TSharedPtr<McpPratt::FNode>& Root) { return JudgesLook(Root); });
 }
 
 bool Admit(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
     TArray<FString> Require;
+    double LogSince = 0.0;
     {
         FScopeLock Lock(&GMutex);
         if (FHeld* Held = GHeld.Find(RequestId))
         {
-            Require = MoveTemp(Held->Require);
+            Require = Held->Require; // kept: those still true after the call join its play test
+            LogSince = Held->LogSince;
         }
     }
+    const FLogWindow Window(LogSince);
     if (Require.Num() == 0)
     {
         return true;
@@ -167,12 +255,15 @@ void AddExpectations(const FString& RequestId, TSharedPtr<FJsonObject>& Result)
         }
     }
     TArray<FString> Failed;
-    Result->SetArrayField(TEXT("expectations"), JudgeAll(Held.Expect, &Said, false, Failed));
+    const FLogWindow Window(Held.LogSince);
+    const TArray<TSharedPtr<FJsonValue>> Verdicts = JudgeAll(Held.Expect, &Said, false, Failed);
+    Result->SetArrayField(TEXT("expectations"), Verdicts);
     if (Failed.Num() > 0)
     {
         McpHandlerUtils::AppendWarning(Result, FString::Printf(
             TEXT("%d of %d expectations failed; the call itself succeeded (expectations[] says what was found)."), Failed.Num(), Held.Expect.Num()));
     }
+    GeneratePlayTest(Held, Verdicts, Result);
 }
 
 void Forget(const FString& RequestId)

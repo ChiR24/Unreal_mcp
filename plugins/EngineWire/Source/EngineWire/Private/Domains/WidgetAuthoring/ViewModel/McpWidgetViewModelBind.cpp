@@ -89,6 +89,7 @@ bool HandleBind(UEngineWireSubsystem& Bridge, const FString& RequestId, const TS
 	const FString Source = GetJsonStringField(Payload, TEXT("source"));
 	const FString Destination = GetJsonStringField(Payload, TEXT("destination"));
 	const TCHAR* Mode = ModeEntry(GetJsonStringField(Payload, TEXT("mode"), TEXT("one_way")));
+	const bool bEnabled = GetJsonBoolField(Payload, TEXT("enabled"), true);
 	UWidgetBlueprint* Widget = WidgetAuthoringHelpers::LoadWidgetBlueprint(Path);
 	const UScriptStruct* PathStruct = FindObject<UScriptStruct>(nullptr, TEXT("/Script/ModelViewViewModelBlueprint.MVVMBlueprintPropertyPath"));
 	if (!Widget)
@@ -138,6 +139,12 @@ bool HandleBind(UEngineWireSubsystem& Bridge, const FString& RequestId, const TS
 				EditBinding(ViewObject, Bindings, Side.Key, [&] { WritePath(Widget, ViewObject, Side.Value, PathStruct, ValuePtr(Bindings.Struct, Binding, Side.Key), Error); });
 			}
 			EditBinding(ViewObject, Bindings, TEXT("BindingType"), [&] { WriteEnum(Bindings.Struct, Binding, TEXT("BindingType"), Mode); });
+			// The panel's checkbox: a disabled binding stays in the view and is compiled out, its paths kept for later.
+			FBoolProperty* Enabled = CastField<FBoolProperty>(FieldOf(Bindings.Struct, TEXT("bEnabled")));
+			if (!bEnabled && Enabled)
+			{
+				EditBinding(ViewObject, Bindings, TEXT("bEnabled"), [&] { Enabled->SetPropertyValue_InContainer(Binding, false); });
+			}
 			FBlueprintEditorUtils::MarkBlueprintAsModified(Widget);
 			bAdded = true;
 		}
@@ -167,8 +174,8 @@ bool HandleBind(UEngineWireSubsystem& Bridge, const FString& RequestId, const TS
 	Result->SetStringField(TEXT("widgetPath"), WidgetAuthoringHelpers::WidgetBlueprintPackagePath(Widget));
 	Result->SetBoolField(TEXT("compiled"), true);
 	Result->SetBoolField(TEXT("saved"), WidgetAuthoringHelpers::MarkWidgetBlueprintModifiedAndSave(Widget));
-	Bridge.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Bound %s -> %s (%s) in %s."), *Source, *Destination,
-		*ModeName(Mode), *Widget->GetName()), Result);
+	Bridge.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Bound %s -> %s (%s%s) in %s."), *Source, *Destination,
+		*ModeName(Mode), bEnabled ? TEXT("") : TEXT(", disabled"), *Widget->GetName()), Result);
 	return true;
 }
 }

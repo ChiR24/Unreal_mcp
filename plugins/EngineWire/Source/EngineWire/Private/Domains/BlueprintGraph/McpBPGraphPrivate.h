@@ -141,6 +141,8 @@ void ApplyOutputClass(UK2Node_CallFunction& Node, const UFunction& Function, UCl
 FString DescribeMissingFunction(UBlueprint* Blueprint, const FString& MemberName,
                                 const FString& MemberClass, UClass* ResolvedClass);
 UClass* FindNodeClassByName(const FString& NodeType);
+// The stock function a friendly node type names (PrintString, Delay, MakeVector, ...), as create_node takes it.
+UFunction* FindCommonFunction(const FString& NodeType);
 // Empty when a node of NodeClass can go in Graph; else why not, for a NODE_NOT_ALLOWED_IN_GRAPH refusal.
 FString DescribeGraphMismatch(UClass* NodeClass, const UEdGraph* Graph);
 // The StandardMacros graph a nodeType names (ForLoop, DoOnce, DoN -> "Do N" ...), or null.
@@ -161,6 +163,11 @@ bool TryCreateCommonFunctionNode(
 // VariableGet, GetVariable or K2Node_VariableGet, any case (the Set forms set
 // bOutIsSet). Shared by create_node and the build_graph pre-check.
 bool ParseVariableNodeType(const FString& NodeType, bool& bOutIsSet);
+// Graph's function's local variable Name, or null (McpBPGraphVariableNodes.cpp); whether any function of Blueprint has one.
+const FBPVariableDescription* FindLocalVariable(const UEdGraph* Graph, FName Name);
+bool HasLocalVariable(const UBlueprint* Blueprint, FName Name);
+// Adds the names of an add_function step's localVariables to Declared (the build_graph pre-check).
+void AddDeclaredLocalVariables(const FJsonObject& Step, TSet<FName>& Declared);
 // The class a memberClass names: a native class name, a class path or a Blueprint asset path; null when none.
 UClass* ResolveMemberClass(const FString& MemberClassName);
 // The property a variable node names: VariableName on MemberClassName when given (a placed actor's component is

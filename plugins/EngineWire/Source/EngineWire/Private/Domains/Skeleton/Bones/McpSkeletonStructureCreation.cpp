@@ -52,7 +52,7 @@ bool HandleCreateSkeletonAction(UEngineWireSubsystem* Subsystem, const FString& 
 
         // SECURITY: the shared canonicalizer refuses traversal and colons; the skeleton itself
         // may only be created under /Game, /Engine or /Temp.
-        SkeletonPath = McpCanonicalizeContentPath(SkeletonPath);
+        SkeletonPath = McpCanonicalizeContentPath(SkeletonPath, /*bAssumeGameRoot=*/true);
         if (!SkeletonPath.StartsWith(TEXT("/Game/")) && !SkeletonPath.StartsWith(TEXT("/Engine/")) && !SkeletonPath.StartsWith(TEXT("/Temp/")))
         {
             Subsystem->SendAutomationError(RequestingSocket, RequestId,

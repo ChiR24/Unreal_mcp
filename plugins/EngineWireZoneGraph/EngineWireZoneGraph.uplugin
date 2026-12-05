@@ -1,0 +1,65 @@
+{
+  "FileVersion": 3,
+  "Version": 601,
+  "VersionName": "0.6.1-beta-b",
+  "FriendlyName": "EngineWire ZoneGraph",
+  "Description": "EngineWire's bridge to the ZoneGraph plugin, and to MassGameplay, MassAI, MassCrowd and StateTree where the engine has them: lane graphs, traffic and the Mass agents that drive them (build_environment build_lane_graph, verify_lane_graph, simulate_traffic, populate_lanes, verify_lane_agents). Off by default: enable_plugin ZoneGraph turns it on together with ZoneGraph, so a project that never uses lanes never gets ZoneGraph or Mass.",
+  "Category": "Editor|Automation|AI",
+  "CreatedBy": "ChiR24",
+  "CreatedByURL": "https://github.com/ChiR24/Unreal_mcp",
+  "DocsURL": "https://github.com/ChiR24/Unreal_mcp#readme",
+  "MarketplaceURL": "",
+  "SupportURL": "https://github.com/ChiR24/Unreal_mcp/discussions",
+  "CanContainContent": false,
+  "IsBetaVersion": true,
+  "IsExperimentalVersion": true,
+  "EnabledByDefault": false,
+  "SupportsUEBuildSystem": true,
+  "SupportedTargetPlatforms": [
+    "Win64",
+    "Mac",
+    "Linux"
+  ],
+  "Modules": [
+    {
+      "Name": "EngineWireZoneGraph",
+      "Type": "Editor",
+      "LoadingPhase": "Default",
+      "PlatformAllowList": [
+        "Win64",
+        "Mac",
+        "Linux"
+      ]
+    }
+  ],
+  "Plugins": [
+    {
+      "Name": "EngineWire",
+      "Enabled": true
+    },
+    {
+      "Name": "ZoneGraph",
+      "Enabled": true
+    },
+    {
+      "Name": "StateTree",
+      "Enabled": true,
+      "Optional": true
+    },
+    {
+      "Name": "MassGameplay",
+      "Enabled": true,
+      "Optional": true
+    },
+    {
+      "Name": "MassAI",
+      "Enabled": true,
+      "Optional": true
+    },
+    {
+      "Name": "MassCrowd",
+      "Enabled": true,
+      "Optional": true
+    }
+  ]
+}

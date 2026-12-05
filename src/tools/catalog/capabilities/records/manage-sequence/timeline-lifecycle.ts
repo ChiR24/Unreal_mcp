@@ -93,7 +93,7 @@ export const TIMELINE_LIFECYCLE_RECORDS: readonly CapabilityRecordSource[] = [
     action: 'rename',
     family: FAMILY,
     domain: DOMAIN,
-    summary: 'Rename a Level Sequence: newName keeps its folder, a path starting with / moves it there. The engine saves the renamed sequence and leaves a redirector at the old path when other assets reference it. A name already taken is ASSET_ALREADY_EXISTS, a source that is not a Level Sequence INVALID_SEQUENCE, a path outside the writable content roots SEQUENCE_PATH_NOT_WRITABLE. The reply gives oldPath and sequencePath.',
+    summary: 'Rename a Level Sequence: newName keeps its folder, a path starting with / moves it there. The engine saves the renamed sequence and leaves a redirector at the old path when other assets reference it. A name already taken is ASSET_ALREADY_EXISTS, a source that is not a Level Sequence INVALID_SEQUENCE, a path outside the writable content roots SEQUENCE_PATH_NOT_WRITABLE, and revision control that is on but not answering (the editor renames nothing then) SOURCE_CONTROL_UNAVAILABLE. The reply gives oldPath and sequencePath.',
     whenToUse: ['A sequence asset needs a new name.'],
     whenNotToUse: ['The sequence should be duplicated to preserve the original.'],
     inputProps: { path: P.path, newName: P.newName },

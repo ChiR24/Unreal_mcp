@@ -48,7 +48,7 @@
 
 // The viewport, editor-window and capture primitives the screenshot, inspect, perception, play, audio and timed-run
 // handlers share. ControlEditor's handlers drive them; none of them is a handler.
-FEditorViewportClient *GetActiveEditorViewportClientForMcp();
+ENGINEWIRE_API FEditorViewportClient *GetActiveEditorViewportClientForMcp();
 // The editor viewport that draws the play world while the player is ejected from its pawn (Simulate in Editor);
 // null when Play In Editor is not running or the player still possesses a pawn.
 FEditorViewportClient *GetEjectedPieViewportClientForMcp();
@@ -118,16 +118,16 @@ struct FMcpEditorRunHold {
 };
 // Steps the engine by exactly 1/Fps a frame until EndEditorRunForMcp, so a timed run reads the same game times on any
 // machine (S12's determinism): the samples land on frames, not on wall time.
-void HoldFixedStepForMcp(FMcpEditorRunHold &Hold, double Fps);
-FMcpEditorRunHold BeginEditorRunForMcp();
+ENGINEWIRE_API void HoldFixedStepForMcp(FMcpEditorRunHold &Hold, double Fps);
+ENGINEWIRE_API FMcpEditorRunHold BeginEditorRunForMcp();
 // A configure_editor request to restore the window, counted even when the window is up already: the startup hold and
 // the end of a timed run then leave the window as the caller asked.
 void CountWindowRestoreRequestForMcp();
-void EndEditorRunForMcp(const FMcpEditorRunHold &Hold);
+ENGINEWIRE_API void EndEditorRunForMcp(const FMcpEditorRunHold &Hold);
 void AppendEditorWindowListForMcp(const TSharedPtr<FJsonObject> &Resp);
 // Draws the viewport Frames times, each after World sends its pending render updates, so a component edited or a
 // particle system advanced since the last frame shows in the picture (it drew the old state). World may be null.
-void DrawViewportFramesForMcp(FViewport *Viewport, UWorld *World, int32 Frames);
+ENGINEWIRE_API void DrawViewportFramesForMcp(FViewport *Viewport, UWorld *World, int32 Frames);
 // A capture's location, rotation and fov (degrees across) put the level viewport's camera there first, where it stays;
 // the field of view resets when the editor restarts, so a framing check names it. True when any was given: the old
 // view's occlusion lingers for a few frames, so the caller draws a few before reading.

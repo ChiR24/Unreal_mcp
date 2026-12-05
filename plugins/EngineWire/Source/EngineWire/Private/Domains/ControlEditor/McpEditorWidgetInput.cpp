@@ -1,4 +1,6 @@
 #include "Domains/ControlEditor/McpEditorSupport.h"
+#include "Domains/ControlEditor/Input/McpEditorWidgetList.h"
+#include "Domains/ControlEditor/Input/McpEditorWidgetReach.h"
 
 #include "Blueprint/UserWidget.h"
 #include "Blueprint/WidgetTree.h"
@@ -7,106 +9,12 @@
 #include "Components/PanelWidget.h"
 #include "Components/Slider.h"
 #include "Components/TextBlock.h"
+#include "Components/WidgetComponent.h"
 #include "UObject/UObjectIterator.h"
 #include "Widgets/SViewport.h"
 #include "Widgets/SWindow.h"
 
 namespace {
-// The user widgets a PIE player can actually see: in the play world, and either
-// added to the viewport or nested in a panel of one that is.
-TArray<UUserWidget *> LiveUserWidgetsForMcp() {
-  TArray<UUserWidget *> Widgets;
-  UWorld *PlayWorld = GEditor ? GEditor->PlayWorld.Get() : nullptr;
-  if (!PlayWorld) {
-    return Widgets;
-  }
-  for (TObjectIterator<UUserWidget> It; It; ++It) {
-    UUserWidget *Widget = *It;
-    if (IsValid(Widget) && Widget->WidgetTree &&
-        !Widget->HasAnyFlags(RF_ClassDefaultObject | RF_ArchetypeObject) &&
-        Widget->GetWorld() == PlayWorld &&
-        (Widget->IsInViewport() || Widget->GetParent() != nullptr)) {
-      Widgets.Add(Widget);
-    }
-  }
-  return Widgets;
-}
-
-bool IsDrivableWidgetForMcp(const UWidget *Widget) {
-  return Widget->IsA<UButton>() || Widget->IsA<UCheckBox>() ||
-         Widget->IsA<USlider>();
-}
-
-// "WBP_MainMenu" names the widget whose class is WBP_MainMenu_C, so the owner
-// half of Owner.Name reads the way the asset is named.
-FString OwnerLabelForMcp(const UUserWidget *Owner) {
-  FString Label = Owner->GetClass()->GetName();
-  Label.RemoveFromEnd(TEXT("_C"));
-  return Label;
-}
-
-TSharedPtr<FJsonObject> DescribeWidgetForMcp(UWidget *Widget) {
-  TSharedPtr<FJsonObject> Entry = MakeShared<FJsonObject>();
-  Entry->SetStringField(TEXT("name"), Widget->GetName());
-  Entry->SetStringField(TEXT("type"), Widget->GetClass()->GetName());
-  Entry->SetBoolField(TEXT("enabled"), Widget->GetIsEnabled());
-  Entry->SetBoolField(TEXT("visible"), Widget->IsVisible());
-  if (Widget->HasKeyboardFocus()) {
-    Entry->SetBoolField(TEXT("focused"), true);
-  }
-  if (UButton *Button = Cast<UButton>(Widget)) {
-    if (UTextBlock *Label = Cast<UTextBlock>(Button->GetContent())) {
-      Entry->SetStringField(TEXT("text"), Label->GetText().ToString());
-    }
-  } else if (USlider *Slider = Cast<USlider>(Widget)) {
-    Entry->SetNumberField(TEXT("value"), Slider->GetValue());
-  } else if (UCheckBox *Box = Cast<UCheckBox>(Widget)) {
-    Entry->SetBoolField(TEXT("checked"), Box->IsChecked());
-  }
-  return Entry;
-}
-
-bool ListLiveWidgetsForMcp(const TSharedPtr<FJsonObject> &Resp,
-                           FString &Message) {
-  TArray<TSharedPtr<FJsonValue>> Owners;
-  for (UUserWidget *Owner : LiveUserWidgetsForMcp()) {
-    TArray<TSharedPtr<FJsonValue>> Children;
-    TArray<FString> Texts;
-    Owner->WidgetTree->ForEachWidget([&Children, &Texts](UWidget *Child) {
-      if (Child && IsDrivableWidgetForMcp(Child)) {
-        Children.Add(MakeShared<FJsonValueObject>(DescribeWidgetForMcp(Child)));
-      } else if (const UTextBlock *Text = Cast<UTextBlock>(Child)) {
-        // What the player reads that is no button's label: a list built at runtime showed as rows with nothing in them.
-        if (Text->IsVisible() && !Cast<UButton>(Text->GetParent()) && !Text->GetText().IsEmpty() && Texts.Num() < 20) {
-          Texts.Add(Text->GetText().ToString());
-        }
-      }
-    });
-    TSharedPtr<FJsonObject> Entry = MakeShared<FJsonObject>();
-    Entry->SetStringField(TEXT("userWidget"), OwnerLabelForMcp(Owner));
-    Entry->SetStringField(TEXT("object"), Owner->GetName());
-    Entry->SetBoolField(TEXT("inViewport"), Owner->IsInViewport());
-    // A widget made at runtime and added to another's panel, such as a list row, is shown inside that widget.
-    const UPanelWidget *Panel = Owner->IsInViewport() ? nullptr : Owner->GetParent();
-    if (const UUserWidget *Outer = Panel ? Panel->GetTypedOuter<UUserWidget>() : nullptr) {
-      Entry->SetStringField(TEXT("in"), Outer->GetName() + TEXT(".") + Panel->GetName());
-    }
-    if (Texts.Num() > 0) {
-      Entry->SetArrayField(TEXT("texts"), McpHandlerUtils::ToJsonStringArray(Texts));
-    }
-    Entry->SetArrayField(TEXT("children"), Children);
-    Owners.Add(MakeShared<FJsonValueObject>(Entry));
-  }
-  Resp->SetArrayField(TEXT("widgets"), Owners);
-  if (!GEditor || !GEditor->PlayWorld) {
-    Message = TEXT("No PIE session is running, so there is no live UI to list.");
-    return false;
-  }
-  Message = FString::Printf(TEXT("%d live user widget(s) in the PIE session."),
-                            Owners.Num());
-  return true;
-}
-
 // Press / toggle / set exactly as the widget's own events would fire for a
 // player, so the Blueprint handlers bound to them run -- without the OS cursor.
 bool DriveWidgetForMcp(UWidget *Widget, const TSharedPtr<FJsonObject> &Payload,
@@ -136,8 +44,18 @@ bool DriveWidgetForMcp(UWidget *Widget, const TSharedPtr<FJsonObject> &Payload,
     Message = FString::Printf(TEXT("set to %g"), Slider->GetValue());
     return true;
   }
+  // A text field takes what a player types, then the commit Enter gives: the chat box or name field a game reads.
+  FString Typed;
+  if (IsTextFieldForMcp(Widget) && !Payload->TryGetStringField(TEXT("typedText"), Typed)) {
+    Message = FString::Printf(TEXT("is a %s; it needs `typedText`, the text to type into it"), *Widget->GetClass()->GetName());
+    return false;
+  }
+  if (TypeIntoTextFieldForMcp(Widget, FText::FromString(Typed))) {
+    Message = FString::Printf(TEXT("typed \"%s\" and committed"), *Typed);
+    return true;
+  }
   Message = FString::Printf(
-      TEXT("is a %s; widget_click drives a Button, CheckBox or Slider"),
+      TEXT("is a %s; widget_click drives a Button, CheckBox, Slider or text field"),
       *Widget->GetClass()->GetName());
   return false;
 }
@@ -168,8 +86,10 @@ bool ClickLiveWidgetForMcp(const TSharedPtr<FJsonObject> &Payload,
   }
   if (Matches.Num() != 1) {
     TArray<FString> Names;
+    // By object when two owners are of one class (the same menu on two actors): the class name told them apart not at all.
     for (const TPair<UUserWidget *, UWidget *> &Match : Matches) {
-      Names.Add(OwnerLabelForMcp(Match.Key) + TEXT(".") + Match.Value->GetName());
+      const bool bShared = Matches.ContainsByPredicate([&Match](const auto &Other) { return Other.Key != Match.Key && Other.Key->GetClass() == Match.Key->GetClass(); });
+      Names.Add((bShared ? Match.Key->GetName() : OwnerLabelForMcp(Match.Key)) + TEXT(".") + Match.Value->GetName());
     }
     Message = Matches.Num() == 0
                   ? FString::Printf(TEXT("No live widget named '%s' in the PIE "
@@ -185,7 +105,7 @@ bool ClickLiveWidgetForMcp(const TSharedPtr<FJsonObject> &Payload,
   const FString Label = OwnerLabelForMcp(Owner) + TEXT(".") + Widget->GetName();
   Resp->SetStringField(TEXT("widget"), Label);
   Resp->SetStringField(TEXT("widgetType"), Widget->GetClass()->GetName());
-  if (!Widget->GetIsEnabled() || !Widget->IsVisible()) {
+  if (!Widget->GetIsEnabled() || !ShownForMcp(Widget)) {
     Message = FString::Printf(TEXT("%s is %s, so a player could not press it."),
                               *Label, Widget->GetIsEnabled() ? TEXT("hidden") : TEXT("disabled"));
     return false;

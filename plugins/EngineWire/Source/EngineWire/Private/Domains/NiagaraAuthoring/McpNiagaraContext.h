@@ -1,4 +1,5 @@
 #pragma once
+#include "Domains/NiagaraAuthoring/Assets/McpNiagaraNewSystem.h"
 
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "CoreMinimal.h"
@@ -36,10 +37,8 @@
 #include "NiagaraMeshRendererProperties.h"
 #include "NiagaraSpriteRendererProperties.h"
 
-// MCP_HAS_NIAGARA_EMITTER_FACTORY_NEW and MCP_HAS_NIAGARA_SYSTEM_FACTORY_NEW come from FeatureDetection.json.
-#if MCP_HAS_NIAGARA_EMITTER_FACTORY_NEW
+// MCP_HAS_NIAGARA_SYSTEM_FACTORY_NEW comes from FeatureDetection.json; the emitter factory class is there on every 5.x.
 #include "NiagaraEmitterFactoryNew.h"
-#endif
 #if MCP_HAS_NIAGARA_SYSTEM_FACTORY_NEW
 #include "NiagaraSystemFactoryNew.h"
 #endif
@@ -131,7 +130,7 @@ bool LoadEmitterTarget(FActionContext& Context, FEmitterTarget& Target);
 inline void SaveNiagaraGraphEdit(UNiagaraSystem* System, const TSharedPtr<FJsonObject>& Payload, const TSharedPtr<FJsonObject>& Result)
 {
     // Compiled too: until then the system ran its old scripts and a module just added had no inputs to list or set.
-    System->RequestCompile(false);
+    McpCompileNiagaraSystem(*System);
     System->MarkPackageDirty();
     if (GetJsonBoolField(Payload, TEXT("save"), true))
     {
@@ -140,12 +139,17 @@ inline void SaveNiagaraGraphEdit(UNiagaraSystem* System, const TSharedPtr<FJsonO
 }
 // SaveNiagaraGraphEdit for the action's system, then the verification block.
 void MarkDirtyAndVerify(FActionContext& Context, UNiagaraSystem* System);
-UNiagaraNodeFunctionCall* AddModuleToEmitterStack(
+ENGINEWIRE_API UNiagaraNodeFunctionCall* AddModuleToEmitterStack(
     FNiagaraEmitterHandle* Handle,
     const FString& ModuleScriptPath,
     ENiagaraScriptUsage TargetUsage,
-    const FString& SuggestedName = FString());
-UNiagaraScriptSource* GetEmitterScriptSource(FNiagaraEmitterHandle* Handle);
+    const FString& SuggestedName = FString(),
+    const FGuid& UsageId = FGuid()); // an event handler's or simulation stage's script among those of its usage
+ENGINEWIRE_API UNiagaraScriptSource* GetEmitterScriptSource(FNiagaraEmitterHandle* Handle);
+#if MCP_HAS_NIAGARA_INPUT_OVERRIDES
+// Points a module input at a parameter (as the stack's Link Inputs menu does), so it reads it every run (McpNiagaraParams.cpp).
+ENGINEWIRE_API void LinkInputToParameter(UNiagaraNodeFunctionCall& Function, const FString& InputName, const FNiagaraTypeDefinition& Type, const FNiagaraVariable& Source);
+#endif
 // False after refusing UNSUPPORTED_VERSION on UE 5.0, which has no stack utilities to add a module with (every add
 // returned null there and was answered as that one module failing).
 inline bool StackEditsAvailableOrRefuse(FActionContext& Context)
@@ -158,7 +162,7 @@ inline bool StackEditsAvailableOrRefuse(FActionContext& Context)
     return false;
 #endif
 }
-bool EnsureScriptOutputGraph(UNiagaraScriptSource* ScriptSource, ENiagaraScriptUsage ScriptUsage, FGuid ScriptUsageId);
+ENGINEWIRE_API bool EnsureScriptOutputGraph(UNiagaraScriptSource* ScriptSource, ENiagaraScriptUsage ScriptUsage, FGuid ScriptUsageId);
 bool AddDataInterfaceUserParameter(UNiagaraSystem* System, const FString& ParamName, UClass* DataInterfaceClass);
 // The system's user parameter named ParamName, of any type ("User." is added to a bare name); null when it has none.
 const FNiagaraVariableWithOffset* FindUserParameter(UNiagaraSystem* System, const FString& ParamName);
@@ -200,7 +204,7 @@ inline FName PinStructName(const UEdGraphPin& Pin)
 // In McpNiagaraStackGraph.cpp: writes Value (an enum entry by display name, name or value; a bool; an int) to the
 // switch ParamName ("InitializeParticle.Ribbon Width Mode") on every match in the named emitter, or in the system
 // and every emitter, and returns the count written; OutError names what the switch takes when Value fits none.
-int32 SetModuleStaticSwitch(UNiagaraSystem* System, const FString& EmitterName, const FString& ParamName, const TSharedPtr<FJsonValue>& Value, FString& OutError);
+ENGINEWIRE_API int32 SetModuleStaticSwitch(UNiagaraSystem* System, const FString& EmitterName, const FString& ParamName, const TSharedPtr<FJsonValue>& Value, FString& OutError);
 void CollectNiagaraSystemStackIssues(
     UNiagaraSystem* System,
     TArray<TSharedPtr<FJsonValue>>& OutErrors,
@@ -221,9 +225,9 @@ void KeepModuleEntries(const TSharedPtr<FJsonObject>& EmitterObj, const TArray<F
 FString BareInputName(const FString& InputName);
 // The input of Module that InputName names: the bare name, the stored "Module.<Name>" form or the stack's aliased
 // "<ModuleName>.<Name>" form, case ignored. False when the module has no such input (or no graph).
-bool FindModuleInput(UNiagaraNodeFunctionCall* Module, const FString& InputName, FNiagaraVariable& OutInput);
+ENGINEWIRE_API bool FindModuleInput(UNiagaraNodeFunctionCall* Module, const FString& InputName, FNiagaraVariable& OutInput);
 // Every input FindModuleInput can find on Module, comma-separated, for an error that names the right spellings.
-FString ListModuleInputs(UNiagaraNodeFunctionCall* Module);
+ENGINEWIRE_API FString ListModuleInputs(UNiagaraNodeFunctionCall* Module);
 // The dynamic-input call that "<FunctionName>.<Input>" names (RandomRangeFloat.Minimum), with the input; null if none.
 UNiagaraNodeFunctionCall* FindDynamicInputCallInput(UNiagaraGraph* Graph, const FString& InputName, FNiagaraVariable& OutInput);
 UNiagaraNodeFunctionCall* ResolveDynamicInputTargetNode(
@@ -262,5 +266,6 @@ bool HandleDynamicInputAction(FActionContext& Context, const FString& SubAction)
 bool HandleDataInterfaceAction(FActionContext& Context, const FString& SubAction);
 bool HandleEventAction(FActionContext& Context, const FString& SubAction);
 bool HandleSimulationAction(FActionContext& Context, const FString& SubAction);
+bool HandleScalabilityAction(FActionContext& Context, const FString& SubAction);
 bool HandleInfoValidationAction(FActionContext& Context, const FString& SubAction);
 }

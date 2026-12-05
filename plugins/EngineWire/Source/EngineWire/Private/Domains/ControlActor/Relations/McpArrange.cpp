@@ -15,7 +15,7 @@
 #include "Domains/ControlActor/Placement/McpPlacementMount.h"
 #include "Domains/ControlActor/Relations/McpRelations.h"
 #include "Foundation/BridgeHelpers/Actors/McpActorMove.h"
-#include "Foundation/Solvers/McpPratt.h"
+#include "Foundation/Solvers/Pratt/McpPratt.h"
 #include "Misc/Crc.h"
 #include "ScopedTransaction.h"
 

@@ -68,6 +68,17 @@ export const A: PropertyMap = {
   axis: str('Mirror or blend axis (X, Y, Z).'),
   profileName: str('Skin weight profile name.'),
   lodIndex: num('Skeletal mesh LOD index (default 0).'),
+  binding: {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      method: { type: 'string', enum: ['geodesic', 'direct'], description: "geodesic (default) measures distance through a voxelized copy of the mesh, so a hand lying against the hip or a chin over the chest does not take the nearby bone's weight; direct measures straight-line distance, faster but bleeds across parts that touch." },
+      stiffness: num('How rigid the binding is, 0 to 1 (default 0.2): higher gives each vertex more to its nearest bone and sharper joints.'),
+      maxInfluences: num('Most bones per vertex, 1 to 12 (default 5); 1 binds rigidly.'),
+      voxelResolution: num('Voxel grid size for geodesic, 64 to 1024 (default 256): higher keeps thin parts such as fingers apart, at more time and memory.'),
+    },
+    description: 'How the smooth binding computes weights.',
+  },
   dropRenderOnlyMorphs: bool('The edit rebuilds the mesh from its source data, which deletes morph targets that exist only in its render data, not its source data (left by tools that wrote render data alone). Without true, a mesh that has any is refused with RENDER_ONLY_MORPHS naming them and nothing changes (default false).'),
   limits: {
     type: 'object',

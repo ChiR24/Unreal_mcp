@@ -61,6 +61,7 @@ void FMcpNativeTransport::StreamToolCall(
 	}
 	if (!bSessionInvalid)
 	{
+		Conn->Principal = GetSessionPrincipal(SessionId).Identity; // before the call is visible: a task may outlive its session
 		FScopeLock ConnectionLock(&SSEConnectionsMutex);
 		int32 SessionPendingCount = 0;
 		for (const TPair<FString, TSharedPtr<FSSEConnection>>& Entry :
@@ -169,6 +170,13 @@ void FMcpNativeTransport::StreamToolCall(
 	UE_LOG(LogMcpNativeTransport, Log,
 		TEXT("tools/call: %s [%s] (RequestId=%s)"),
 		*ToolName, *CallDetail, *RequestId);
+
+	// A client that asked for a task (2025-11-25 params.task) gets its handle before the call is queued, so even a call
+	// that ends at once, or is refused by the queue, answers as the task it asked for.
+	if (McpModern::Current().bCreateTask)
+	{
+		AnswerStillRunning(RequestId, true);
+	}
 
 	TWeakObjectPtr<UEngineWireSubsystem> WeakSubsystem(Subsystem);
 	FString CapturedRequestId = RequestId;

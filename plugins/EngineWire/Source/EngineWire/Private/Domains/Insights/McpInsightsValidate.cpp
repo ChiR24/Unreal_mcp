@@ -8,6 +8,7 @@
 #include "HAL/FileManager.h"
 #include "Misc/DateTime.h"
 #include "Misc/Paths.h"
+#include "ProfilingDebugging/TraceAuxiliary.h"
 
 namespace McpInsights
 {
@@ -177,7 +178,10 @@ bool TryResolveTracePath(
         OutErrorCode = TEXT("TRACE_FILE_NOT_FOUND");
         return false;
     }
-    if (!bRequireExistingFile && bExists && !GetJsonBoolField(Payload, TEXT("overwrite"), false))
+    // The running trace's own file is not one to replace: starting into it again reports the trace already running.
+    const FString Running = RunningTraceDestination();
+    const bool bRunningFile = HasActiveTrace() && Running.Equals(Path, ESearchCase::IgnoreCase);
+    if (!bRequireExistingFile && bExists && !bRunningFile && !GetJsonBoolField(Payload, TEXT("overwrite"), false))
     {
         OutError = TEXT("Trace file already exists. Pass overwrite=true to replace it.");
         OutErrorCode = TEXT("TRACE_FILE_EXISTS");

@@ -1,0 +1,64 @@
+// Copyright (c) 2025 EngineWire Contributors
+//
+// The Rendering domain pack (v2 L3): the sparse volume actions (verify_sparse_volume, make_sparse_volume) and the vertex
+// animation texture actions (verify_vertex_animation, make_vertex_animation) it adds to manage_effect, and the upscaler
+// actions (verify_upscaler, configure_upscaler) it adds to build_environment. EngineWire's StartupModule loads this
+// module. The rendering compilers live here too, under Private/Domains as they were laid out in core: lighting
+// moods and volumetric lighting (build_environment), game juice (manage_effect).
+
+#include "Core/Routing/McpConsolidatedActionRouting.h"
+#include "Domains/Effect/McpEffectPrivate.h"
+#include "Domains/Lighting/Mood/McpLightingMood.h"
+#include "Domains/Lighting/Volumetric/McpVolumetricLighting.h"
+#include "Upscale/McpUpscale.h"
+#include "Vat/McpVat.h"
+#include "Volume/McpVolume.h"
+#include "McpActionPack.h"
+#include "Modules/ModuleManager.h"
+
+namespace
+{
+// compile_juice, audit_juice, measure_juice: the Juice handlers take the effect domain's context, as core's did.
+bool HandleJuice(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
+{
+	const FString SubAction = McpConsolidatedActions::GetPayloadSubAction(Payload);
+	const McpEffectHandlers::FEffectActionContext Context{Bridge, RequestId, SubAction, Payload, Socket};
+	return McpEffectHandlers::HandleJuice(Context);
+}
+} // namespace
+
+class FEngineWireRenderingModule final : public IModuleInterface
+{
+public:
+	virtual void StartupModule() override
+	{
+		Effect.Register();
+		Environment.Register();
+	}
+	virtual void ShutdownModule() override
+	{
+		Environment.Unregister();
+		Effect.Unregister();
+	}
+
+private:
+	FMcpActionPack Effect{TEXT("manage_effect"), {
+		{TEXT("verify_sparse_volume"), &McpVolume::HandleVerifySparseVolume, {}},
+		{TEXT("make_sparse_volume"), &McpVolume::HandleMakeSparseVolume, {}},
+		{TEXT("verify_vertex_animation"), &McpVat::HandleVerifyVertexAnimation, {}},
+		{TEXT("make_vertex_animation"), &McpVat::HandleMakeVertexAnimation, {}},
+		{TEXT("compile_juice"), &HandleJuice, {}},
+		{TEXT("audit_juice"), &HandleJuice, {}},
+		{TEXT("measure_juice"), &HandleJuice, {}},
+	}};
+	FMcpActionPack Environment{TEXT("build_environment"), {
+		{TEXT("verify_upscaler"), &McpUpscale::HandleVerifyUpscaler, {}},
+		{TEXT("configure_upscaler"), &McpUpscale::HandleConfigureUpscaler, {}},
+		{TEXT("compile_lighting_mood"), &McpLightingHandlers::HandleLightingMood, {}},
+		{TEXT("audit_lighting_mood"), &McpLightingHandlers::HandleLightingMood, {}},
+		{TEXT("compile_volumetric_lighting"), &McpLightingHandlers::HandleVolumetricLighting, {}},
+		{TEXT("audit_volumetric_lighting"), &McpLightingHandlers::HandleVolumetricLighting, {}},
+	}};
+};
+
+IMPLEMENT_MODULE(FEngineWireRenderingModule, EngineWireRendering)

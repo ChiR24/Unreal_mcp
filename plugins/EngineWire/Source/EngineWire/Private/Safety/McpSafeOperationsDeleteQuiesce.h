@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Safety/McpDeletedInputMappings.h"
 #include "Safety/McpSafeOperationsDeleteCompilation.h"
 
 namespace McpSafeOperations
@@ -25,7 +26,9 @@ inline void McpQuiesceBeforeBatchDelete(TArray<UObject*>& BatchObjects)
     }
 
     McpFinishCompilationForBatch(BatchObjects, TEXT("pre-delete"));
+    McpRemoveMappingsOfDeleted(BatchObjects);
     McpSettleAndCollectGarbage();
+    McpReleaseLoaderPins();
 
     UE_LOG(LogMcpSafeOperations, Log,
         TEXT("McpQuiesceBeforeBatchDelete: Pre-delete quiesce complete"));

@@ -30,10 +30,19 @@ public class EngineWire : ModuleRules {
 
         PublicDependencyModuleNames.AddRange(new string[] { "Sequencer", "MovieSceneTools", "Niagara", "UnrealEd", "WorldPartitionEditor", "DataLayerEditor", "MaterialEditor" });
 
-        PrivateDependencyModuleNames.AddRange(new string[] { "ApplicationCore", "Slate", "SlateCore", "Projects", "InputCore", "DeveloperSettings", "Settings", "EngineSettings", "Sockets", "Networking", "HTTP", "EditorSubsystem", "EditorScriptingUtilities", "BlueprintGraph", "SSL", "Kismet", "KismetCompiler", "AssetRegistry", "AssetTools", "SourceControl", "AudioEditor", "AudioMixer", "PythonScriptPlugin", "GraphEditor", "UATHelper", "GameProjectGeneration" });
+        PrivateDependencyModuleNames.AddRange(new string[] { "ApplicationCore", "Slate", "SlateCore", "Projects", "InputCore", "DeveloperSettings", "Settings", "EngineSettings", "Sockets", "Networking", "HTTP", "EditorSubsystem", "EditorScriptingUtilities", "BlueprintGraph", "SSL", "Kismet", "KismetCompiler", "AssetRegistry", "AssetTools", "SourceControl", "AudioEditor", "AudioMixer", "SignalProcessing", "NonRealtimeAudioRenderer", "PythonScriptPlugin", "GraphEditor", "GameProjectGeneration" });
+
+        // edit_cpp_class compiles through Live Coding where the editor has it (headers only, as GameProjectGeneration does).
+        if (Target.bWithLiveCoding)
+        {
+            PrivateIncludePathModuleNames.Add("LiveCoding");
+        }
 
         AddEngineThirdPartyPrivateStaticDependencies(Target, "OpenSSL");
-        // The answer set solver behind the rule audits and the exact e-graph extraction (McpAsp.h over clingo, which EngineWireClingo builds).
+        // Search's WordPiece tokenizer (MCP/Gateway/Search/Dense) lower-cases, strips accents and finds punctuation
+        // with ICU, as BERT's tokenizer does with Python's unicodedata.
+        AddEngineThirdPartyPrivateStaticDependencies(Target, "ICU");
+        // The answer set solver behind the playable generator and the rule audits (McpAsp.h over clingo, which EngineWireClingo builds).
         PrivateDependencyModuleNames.Add("EngineWireASP");
         // OR-Tools CP-SAT (Apache-2.0), the layout engine's solver, is loaded at run time through its C API
         // (Private/Foundation/Solvers/CpSat/McpCpSat.cpp), so nothing links against it; the libraries that
@@ -49,11 +58,16 @@ public class EngineWire : ModuleRules {
         }
         PrivateDependencyModuleNames.Add("EngineWireSpatial");
 
-        PrivateDependencyModuleNames.AddRange(new string[] { "LandscapeEditor", "LandscapeEditorUtilities", "Foliage", "FoliageEdit", "AnimGraph", "AnimationBlueprintLibrary", "Persona", "ToolMenus", "EditorWidgets", "PropertyEditor", "LevelEditor", "RigVM", "RigVMDeveloper", "UMG", "UMGEditor", "MergeActors", "RenderCore", "RHI", "ImageWrapper", "AutomationController", "GameplayDebugger", "TraceLog", "TraceAnalysis", "AIGraph", "MeshUtilities", "MeshMergeUtilities", "MaterialUtilities", "PhysicsCore", "ClothingSystemRuntimeCommon", "ClothingSystemRuntimeInterface", "PhysicsUtilities", "GeometryCore", "GeometryFramework", "DynamicMesh", "MeshDescription", "StaticMeshDescription", "SkeletalMeshDescription", "NavigationSystem", "MeshConversion", "AnimationCore", "BSPUtils", "MessageLog", "CinematicCamera", "MediaAssets", "TypedElementFramework" });
+        PrivateDependencyModuleNames.AddRange(new string[] { "LandscapeEditor", "LandscapeEditorUtilities", "Foliage", "FoliageEdit", "AnimGraph", "AnimationBlueprintLibrary", "Persona", "ToolMenus", "EditorWidgets", "PropertyEditor", "LevelEditor", "RigVM", "RigVMDeveloper", "UMG", "UMGEditor", "MergeActors", "RenderCore", "RHI", "ImageWrapper", "AutomationController", "GameplayDebugger", "TraceLog", "TraceAnalysis", "TraceServices", "Localization", "AIGraph", "MeshUtilities", "MeshMergeUtilities", "MaterialUtilities", "PhysicsCore", "ClothingSystemRuntimeCommon", "ClothingSystemRuntimeInterface", "PhysicsUtilities", "GeometryCore", "GeometryFramework", "DynamicMesh", "MeshDescription", "StaticMeshDescription", "SkeletalMeshDescription", "NavigationSystem", "MeshConversion", "AnimationCore", "BSPUtils", "MessageLog", "CinematicCamera", "MediaAssets", "TypedElementFramework", "MovieSceneCapture", "SkeletalMeshUtilitiesCommon" });
 
         string EngineDir = Path.GetFullPath(Target.RelativeEnginePath);
         // PropertyBindingUtils (UE 5.6+) owns the base of the State Tree compiler log's message items, whose destructor the State Tree compile links against.
-        AddOptionalModules(Target, EngineDir, new string[] { "D|GameplayAbilities|GameplayAbilities", "D|MetasoundEngine|MetasoundEngine", "C|MetasoundFrontend|MetasoundFrontend", "D|MetasoundEditor|MetasoundEditor", "D|StateTreeModule|StateTreeModule", "D|StateTreeEditorModule|StateTreeEditorModule", "D|PropertyBindingUtils|PropertyBindingUtils", "D|SmartObjectsModule|SmartObjectsModule", "D|SmartObjectsEditorModule|SmartObjectsEditorModule", "C|StructUtils|StructUtils", "D|MassEntity|MassEntity", "D|MassSpawner|MassSpawner", "D|MassActors|MassActors", "D|OnlineSubsystem|OnlineSubsystem", "D|OnlineSubsystemUtils|OnlineSubsystemUtils", "D|ControlRig|ControlRig", "D|ControlRigDeveloper|ControlRigDeveloper", "D|ControlRigEditor|ControlRigEditor", "D|ProceduralMeshComponent|ProceduralMeshComponent", "D|EnvironmentQueryEditor|EnvironmentQueryEditor", "D|GeometryScriptingCore|GeometryScriptingCore", "D|GeometryScriptingEditor|GeometryScriptingEditor" });
+        AddOptionalModules(Target, EngineDir, new string[] { "D|GameplayAbilities|GameplayAbilities", "D|MetasoundEngine|MetasoundEngine", "C|MetasoundFrontend|MetasoundFrontend", "D|MetasoundEditor|MetasoundEditor", "D|StateTreeModule|StateTreeModule", "D|StateTreeEditorModule|StateTreeEditorModule", "D|PropertyBindingUtils|PropertyBindingUtils", "D|SmartObjectsModule|SmartObjectsModule", "D|SmartObjectsEditorModule|SmartObjectsEditorModule", "D|MassEntity|MassEntity", "D|MassSpawner|MassSpawner", "D|MassActors|MassActors", "D|OnlineSubsystem|OnlineSubsystem", "D|OnlineSubsystemUtils|OnlineSubsystemUtils", "D|ControlRig|ControlRig", "D|ControlRigDeveloper|ControlRigDeveloper", "D|ControlRigEditor|ControlRigEditor", "D|ProceduralMeshComponent|ProceduralMeshComponent", "D|EnvironmentQueryEditor|EnvironmentQueryEditor", "D|GeometryScriptingCore|GeometryScriptingCore", "D|GeometryScriptingEditor|GeometryScriptingEditor" });
+
+        // FInstancedStruct and the property bag live in the StructUtils plugin's module until CoreUObject takes them in (5.5,
+        // FeatureDetection.json STRUCT_UTILS_IN_CORE_UOBJECT), which deprecates that plugin. The module is linked only before
+        // then, reached through State Tree, which requires the plugin there, so EngineWire.uplugin names no deprecated plugin.
+        if (!Detect(EngineDir, "STRUCT_UTILS_IN_CORE_UOBJECT")) AddOptionalModule(Target, EngineDir, "StructUtils", "StructUtils", false);
 
         // UE 5.9 moved the Cascade classes (UParticleSystem, UParticleSystemComponent, AEmitter) out of Engine into the
         // Cascade plugin's CascadeRuntime module; earlier engines have no such module, so nothing is added there. It is
@@ -65,16 +79,7 @@ public class EngineWire : ModuleRules {
         bool bHasSubdividePoly = AddOptionalModule(Target, EngineDir, "ModelingComponentsEditorOnly", "ModelingComponentsEditorOnly", true);
         PublicDefinitions.Add(bHasSubdividePoly ? "MCP_HAS_SUBDIVIDE_POLY=1" : "MCP_HAS_SUBDIVIDE_POLY=0");
 
-        ProjectDescriptor Project = Target.ProjectFile == null ? null : ProjectDescriptor.FromFile(Target.ProjectFile);
-        PluginDescriptor Bridge = PluginDescriptor.FromFile(new FileReference(Path.GetFullPath(Path.Combine(ModuleDirectory, "..", "..", "EngineWire.uplugin"))));
-        // Where a PCG header reads exported data (PCG::Private::UserParameterTagData), MSVC cannot delay-load the DLL
-        // data is imported from (LNK1194), so PCG is linked normally there. Elsewhere it keeps the delay-load, so a
-        // prebuilt package still loads in projects where PCG is off; the .uplugin keeps PCG Optional. PCG support needs
-        // Helpers/PCGHelpers.h: an engine without it also lacks UPCGNode::GetSettings, SetNodePosition and SetSubgraph.
-        bool bPcgExportsData = Detect(EngineDir, "PCG_EXPORTS_DATA");
-        bool bPcgApiPresent = Detect(EngineDir, "PCG_API");
-        bool bHasPCG = bPcgApiPresent && ((Project?.Plugins?.Any(Reference => string.Equals(Reference.Name, "PCG", StringComparison.OrdinalIgnoreCase) && Reference.bEnabled) ?? false) || (Bridge.Plugins?.Any(Reference => string.Equals(Reference.Name, "PCG", StringComparison.OrdinalIgnoreCase) && Reference.bEnabled && !Reference.bOptional) ?? false)) && AddOptionalModule(Target, EngineDir, "PCG", "PCG", !bPcgExportsData);
-        PublicDefinitions.Add(bHasPCG ? "MCP_HAS_PCG=1" : "MCP_HAS_PCG=0");
+        // PCG is linked by the EngineWirePCG domain pack, which this module loads only where PCG loads.
         // A Movie Render Queue job without IsEnabled/SetIsEnabled also lacks OnIndividualJobFinished and bRenderMainPass,
         // all of which the Movie Render Queue handlers need; such an engine takes the existing NOT_SUPPORTED path instead.
         bool bHasMovieRenderPipeline = Detect(EngineDir, "MRQ_JOB_ENABLE") && AddOptionalModuleGroup(EngineDir, "Movie Render Pipeline", new string[] {
@@ -107,25 +112,6 @@ public class EngineWire : ModuleRules {
 
         if (Target.Platform == UnrealTargetPlatform.Win64 && Target.Configuration == UnrealTargetConfiguration.Debug)
             PublicDefinitions.Add("MCP_ENABLE_EDIT_AND_CONTINUE=1");
-
-        // Shadowed names stay warnings where the target makes them errors (its BuildSettingsVersion decides that).
-        if (GetCppWarningLevel("ShadowVariableWarningLevel") == WarningLevel.Error) {
-            SetCppWarningLevel("ShadowVariableWarningLevel", WarningLevel.Warning);
-            Console.WriteLine("EngineWire: shadow-variable errors lowered to warnings");
-        }
-
-        // Every C4996 this module emits comes from an engine header rather than from Private/: a 5.7
-        // editor build reports 978 of them, 373 for UObject::GetAssetRegistryTags alone, each raised
-        // where an engine class declares an override of an engine-deprecated virtual. MSVC scopes a
-        // diagnostic out by path only through /external:, and UBT reserves that for system include
-        // paths, so engine headers reached over /I cannot be quieted on their own. This also silences
-        // the warning for our own sources, so MCP_STRICT_DEPRECATIONS=1 restores it for auditing
-        // whether this module has itself started calling deprecated APIs.
-        if (!string.Equals(Environment.GetEnvironmentVariable("MCP_STRICT_DEPRECATIONS"), "1", StringComparison.Ordinal))
-        {
-            SetCppWarningLevel("DeprecationWarningLevel", WarningLevel.Off);
-            SetCppWarningLevel("MSVCDeprecationWarningLevel", WarningLevel.Off);
-        }
     }
 
     // The one version test left in this file, named under buildQuirks in FeatureDetection.json.
@@ -187,65 +173,17 @@ public class EngineWire : ModuleRules {
         return true;
     }
 
-    private void SetCppWarningLevel(string warningName, WarningLevel level) {
-        var cppSettings = GetType().GetProperty("CppCompileWarningSettings", InstanceFlags)?.GetValue(this);
-        var warningProperty = cppSettings?.GetType().GetProperty(warningName, InstanceFlags);
-        if (warningProperty != null && warningProperty.CanWrite) {
-            warningProperty.SetValue(cppSettings, level); return;
-        }
-
-        var legacyProperty = GetType().GetProperty(warningName, InstanceFlags);
-        if (legacyProperty != null && legacyProperty.CanWrite) {
-            legacyProperty.SetValue(this, level); return;
-        }
-        // ModuleRules.Logger only exists from UE 5.3; Console works on every UBT.
-        Console.WriteLine(string.Format("EngineWire: could not set UBT warning level {0}; UBT renamed the setting.", warningName));
-    }
-
-    private WarningLevel? GetCppWarningLevel(string warningName) {
-        var cppSettings = GetType().GetProperty("CppCompileWarningSettings", InstanceFlags)?.GetValue(this);
-        object level = cppSettings?.GetType().GetProperty(warningName, InstanceFlags)?.GetValue(cppSettings)
-            ?? GetType().GetProperty(warningName, InstanceFlags)?.GetValue(this);
-        return level as WarningLevel?;
-    }
-
-    private JsonObject[] FeatureRows;
-
-    private JsonObject[] Rows() {
-        if (FeatureRows != null)
-            return FeatureRows;
-        string Table = Path.Combine(ModuleDirectory, "FeatureDetection.json");
-        // UBT re-runs this file only when an input it knows changes; without this an edited row kept its old macro value.
-        ExternalDependencies.Add(Table);
-        if (!JsonObject.Read(new FileReference(Table)).TryGetObjectArrayField("features", out FeatureRows))
-            throw new Exception("EngineWire: FeatureDetection.json has no features array");
-        return FeatureRows;
-    }
-
     // Every row marked "define": MCP_HAS_<name>, decided as Detect() decides it, for the C++ to test instead of a version.
     private void DefineDetectedFeatures(string EngineDir) {
-        foreach (JsonObject Row in Rows()) {
+        foreach (JsonObject Row in EngineWireFeatures.Rows(this)) {
             if (Row.TryGetBoolField("define", out bool bDefine) && bDefine && Row.TryGetStringField("name", out string Name))
                 PublicDefinitions.Add(string.Format("MCP_HAS_{0}={1}", Name, Detect(EngineDir, Name) ? 1 : 0));
         }
     }
 
-    // A FeatureDetection.json row: the first of its paths that exists must hold its marker (or just exist, with none).
+    // A FeatureDetection.json row, as EngineWire.Build.cs's shared EngineWireFeatures reads it.
     private bool Detect(string EngineDir, string Name) {
-        JsonObject Row = Rows().FirstOrDefault(Each => Each.TryGetStringField("name", out string RowName) && RowName == Name);
-        string[] Paths = null;
-        if (Row == null || !Row.TryGetStringArrayField("paths", out Paths))
-            throw new Exception(string.Format("EngineWire: FeatureDetection.json has no row named {0} with paths", Name));
-        string Found = Paths.Select(Each => Path.Combine(EngineDir, Each)).FirstOrDefault(Each => File.Exists(Each) || Directory.Exists(Each));
-        string Marker = null;
-        bool bPresent = Found != null && (!Row.TryGetStringField("marker", out Marker) || FileContains(Found, Marker));
-        Console.WriteLine(string.Format("EngineWire: feature {0} {1}", Name, bPresent ? "detected" : "absent"));
-        return bPresent;
-    }
-
-    private static bool FileContains(string path, string text) {
-        try { return File.Exists(path) && File.ReadAllText(path).Contains(text); }
-        catch { return false; }
+        return EngineWireFeatures.Detect(this, EngineDir, Name);
     }
 
     private void AddOptionalModules(ReadOnlyTargetRules Target, string EngineDir, string[] specs) {
@@ -315,4 +253,76 @@ public class EngineWire : ModuleRules {
         return true;
     }
 
+}
+
+// Whether the project turns a plugin on, shared by the EngineWire modules that link an optional plugin's modules. UBT's
+// own rule: the project's reference to the plugin decides; without one, an engine plugin marked EnabledByDefault is on
+// (unless the project sets DisableEnginePluginsByDefault). Reading only the references missed every plugin an engine
+// turns on by default (PCG in 5.8.3), so the pack built without it while the editor loaded the plugin.
+public static class EngineWirePluginState {
+    private static readonly System.Collections.Generic.Dictionary<string, bool> DefaultOn = new System.Collections.Generic.Dictionary<string, bool>();
+
+    public static bool Enabled(ProjectDescriptor Project, string EngineDir, string Name) {
+        PluginReferenceDescriptor Reference = Project?.Plugins?.FirstOrDefault(Each => string.Equals(Each.Name, Name, StringComparison.OrdinalIgnoreCase));
+        if (Reference != null) return Reference.bEnabled;
+        object bDisabled = Project?.GetType().GetField("DisableEnginePluginsByDefault")?.GetValue(Project);
+        if (bDisabled is bool && (bool)bDisabled) return false;
+        // The engine plugin's own descriptor: Engine/Plugins/**/<Name>.uplugin with "EnabledByDefault": true.
+        string Key = EngineDir + "|" + Name.ToLowerInvariant();
+        if (!DefaultOn.ContainsKey(Key)) {
+            string PluginsDir = Path.Combine(EngineDir, "Plugins");
+            string Descriptor = Directory.Exists(PluginsDir) ? Directory.EnumerateFiles(PluginsDir, Name + ".uplugin", SearchOption.AllDirectories).FirstOrDefault() : null;
+            bool bValue;
+            DefaultOn[Key] = Descriptor != null && JsonObject.Read(new FileReference(Descriptor)).TryGetBoolField("EnabledByDefault", out bValue) && bValue;
+        }
+        return DefaultOn[Key];
+    }
+}
+
+// FeatureDetection.json, EngineWire's table of engine features, read by every module of EngineWire and of its bridge
+// plugins (UBT compiles every Build.cs of the plugins beside each other into one rules assembly, so they share this
+// class as they share EngineWirePluginState). A row names paths under the engine; the first that exists must hold the
+// row's marker (markerCount times, for a declaration two classes of one header spell alike), or just exist when it has
+// none.
+public static class EngineWireFeatures {
+    private static readonly System.Collections.Generic.Dictionary<string, JsonObject[]> Tables = new System.Collections.Generic.Dictionary<string, JsonObject[]>();
+
+    // The table in EngineWire's module folder: a module of the EngineWire plugin finds it under its own plugin, a bridge
+    // plugin's under the EngineWire plugin beside it.
+    public static string TablePath(ModuleRules Rules) {
+        string Own = Path.Combine(Rules.PluginDirectory, "Source", "EngineWire", "FeatureDetection.json");
+        return File.Exists(Own) ? Own : Path.GetFullPath(Path.Combine(Rules.PluginDirectory, "..", "EngineWire", "Source", "EngineWire", "FeatureDetection.json"));
+    }
+
+    public static JsonObject[] Rows(ModuleRules Rules) {
+        string Table = TablePath(Rules);
+        // UBT re-runs a Build.cs only when an input it knows changes; without this an edited row kept its old macro value.
+        if (!Rules.ExternalDependencies.Contains(Table)) Rules.ExternalDependencies.Add(Table);
+        JsonObject[] Found;
+        if (!Tables.TryGetValue(Table, out Found)) {
+            if (!JsonObject.Read(new FileReference(Table)).TryGetObjectArrayField("features", out Found))
+                throw new Exception(string.Format("{0}: FeatureDetection.json has no features array", Rules.Name));
+            Tables[Table] = Found;
+        }
+        return Found;
+    }
+
+    public static bool Detect(ModuleRules Rules, string EngineDir, string Name) {
+        JsonObject Row = Rows(Rules).FirstOrDefault(Each => Each.TryGetStringField("name", out string RowName) && RowName == Name);
+        string[] Paths = null;
+        if (Row == null || !Row.TryGetStringArrayField("paths", out Paths))
+            throw new Exception(string.Format("{0}: FeatureDetection.json has no row named {1} with paths", Rules.Name, Name));
+        string Found = Paths.Select(Each => Path.Combine(EngineDir, Each)).FirstOrDefault(Each => File.Exists(Each) || Directory.Exists(Each));
+        string Marker = null;
+        bool bPresent = Found != null && (!Row.TryGetStringField("marker", out Marker) || FileContains(Found, Marker, Row.TryGetIntegerField("markerCount", out int Count) ? Count : 1));
+        Console.WriteLine(string.Format("{0}: feature {1} {2}", Rules.Name, Name, bPresent ? "detected" : "absent"));
+        return bPresent;
+    }
+
+    // An unreadable file holds no marker, rather than failing the whole build inside UBT.
+    private static bool FileContains(string FilePath, string Text, int Count) {
+        try { return File.Exists(FilePath) && (File.ReadAllText(FilePath).Split(new[] { Text }, StringSplitOptions.None).Length - 1) >= Count; }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
 }

@@ -1,0 +1,60 @@
+// analyze_trace and analyze_crashes (T074, McpTriage.h). A trace's frame times and percentiles are measured in C++
+// (TraceServices); which frames are hitches is a rule: over hitchMs when given, else over twice the median. Crash
+// blocks and their callstacks are parsed from the logs in C++; the rules say which frames are the assert and crash
+// machinery (and so say nothing of where it went wrong), build each crash's signature from its first frames outside
+// it, drop a crash folder's copy of a block the project's log also holds (one occurrence: the same time and message),
+// and group the rest by kind and signature.
+
+.decl frame_ms(f: number, ms: float)
+.decl setting(name: symbol, v: float) // hitch_ms (0: not given), p50
+.decl threshold(ms: float)
+.decl hitch(f: number)
+.output threshold, hitch
+
+threshold(h) :- setting("hitch_ms", h), h > 0.0.
+threshold(2.0 * p) :- setting("hitch_ms", h), h <= 0.0, setting("p50", p).
+hitch(f) :- frame_ms(f, ms), threshold(t), ms > t.
+
+.decl crash(i: number, kind: symbol, time: symbol, message: symbol, short: symbol) // short: the message's first 120 characters
+.decl frame(i: number, k: number, module: symbol, function: symbol, label: symbol) // label: "Module!Function" as a signature names it
+.decl depth(d: number)
+.decl machinery_function(name: symbol)
+.decl machinery_module(name: symbol)
+machinery_function("FDebug::"). machinery_function("AssertFailed"). machinery_function("CheckVerifyFailed").
+machinery_function("EnsureFailed"). machinery_function("OptionalVerifyFailed"). machinery_function("ReportAssert").
+machinery_function("ReportEnsure"). machinery_function("ReportCrash"). machinery_function("CrashHandler").
+machinery_function("StackWalk"). machinery_function("UE::Assert::"). machinery_function("DispatchCheckVerify").
+machinery_function("__libc"). machinery_function("raise"). machinery_function("abort"). machinery_function("PlatformMisc").
+machinery_module("libc.so"). machinery_module("libpthread"). machinery_module("ntdll"). machinery_module("kernel32").
+machinery_module("KERNELBASE"). machinery_module("libsystem_").
+
+.decl signature(i: number, s: symbol)
+.decl kept(i: number)
+.decl group(first: number, key: symbol, n: number)
+.decl member(first: number, i: number)
+.output signature, kept, group, member
+
+// A frame with no module is noise too: nothing names where it ran.
+.decl noise(i: number, k: number)
+noise(i, k) :- frame(i, k, _, f, _), machinery_function(n), contains(n, f).
+noise(i, k) :- frame(i, k, m, _, _), machinery_module(n), contains(n, m).
+noise(i, k) :- frame(i, k, "", _, _).
+.decl own(i: number, k: number, label: symbol)
+own(i, k, l) :- frame(i, k, _, _, l), !noise(i, k).
+.decl part(i: number, p: number, label: symbol)
+part(i, p, l) :- own(i, k, l), p = count : { own(i, k2, _), k2 < k }, depth(d), p < d.
+.decl upto(i: number, p: number, s: symbol)
+upto(i, 0, l) :- part(i, 0, l).
+upto(i, p, cat(s, " < ", l)) :- upto(i, q, s), p = q + 1, part(i, p, l).
+.decl parts(i: number, n: number)
+parts(i, n) :- crash(i, _, _, _, _), n = count : { part(i, _, _) }.
+signature(i, s) :- parts(i, n), n > 0, m = n - 1, upto(i, m, s).
+signature(i, s) :- parts(i, 0), crash(i, _, _, _, s).
+
+.decl again(i: number)
+again(i) :- crash(i, _, t, m, _), t != "", crash(j, _, t, m, _), j < i.
+kept(i) :- crash(i, _, _, _, _), !again(i).
+.decl key(i: number, s: symbol)
+key(i, cat(k, ": ", s)) :- kept(i), crash(i, k, _, _, _), signature(i, s).
+group(f, s, n) :- key(_, s), f = min i : { key(i, s) }, n = count : { key(_, s) }.
+member(f, i) :- group(f, s, _), key(i, s).

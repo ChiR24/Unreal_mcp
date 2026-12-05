@@ -84,6 +84,10 @@ bool SimulateLiveWidgetInputForMcp(const FString &InputType,
 // key arrives) and returns true with bOutHandled and OutNote, a sentence naming the focused widget; returns false,
 // sending nothing, otherwise.
 bool RouteKeyToFocusedPieWidgetForMcp(const FKey &Key, EInputEvent InputEvent, bool &bOutHandled, FString &OutNote);
+// control_editor start_video_capture, stop_video_capture, video_capture_status (McpEditorVideoCapture.cpp); false
+// for any other action.
+bool HandleVideoCaptureForMcp(UEngineWireSubsystem *Self, const FString &LowerSub, const FString &RequestId,
+                              const TSharedPtr<FJsonObject> &Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
 // configure_editor close_tab (McpEditorTabs.cpp).
 bool HandleCloseEditorTabForMcp(UEngineWireSubsystem *Self, const FString &RequestId,
                                 const TSharedPtr<FJsonObject> &Payload,
@@ -102,7 +106,7 @@ void StopAllEnhancedInputHoldsForMcp();
 // for each of its edits; undo, redo and a rollback refuse it instead. An edit through this server records the enum as a
 // change it can apply (McpSafeOperations::FMcpEnumUndo), and its step passes.
 inline bool McpStepRestoresEnum(const FTransaction *Step) {
-#if ENGINE_MAJOR_VERSION > 5 || (ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 7)
+#if MCP_UNDO_ENUM_RESTORE_CRASHES
   TArray<UObject *> Objects;
   if (Step && !McpSafeOperations::McpEnumChangeSteps().Contains(Step->GetContext().TransactionId)) {
     Step->GetTransactionObjects(Objects);

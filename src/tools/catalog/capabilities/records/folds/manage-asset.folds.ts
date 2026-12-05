@@ -12,7 +12,7 @@ export const MANAGE_ASSET_FOLDS: readonly FoldSpec[] = [
   },
   {
     primary: 'source_control', selector: 'sourceControlOp',
-    summary: 'Revision control for the project, chosen by sourceControlOp: init makes a Git repository at the project root with an Unreal .gitignore and a first commit and turns the Git provider on; commit_all stages and commits every change (alreadyClean when there is none); enable turns a provider on or switches to it (Git, Perforce, Subversion); checkout and submit check assets out and in through the provider that is on, listing paths that name no asset (skipped). Git runs on a worker and every step comes back with its output.',
+    summary: 'Revision control for the project, chosen by sourceControlOp: init makes a Git repository at the project root with an Unreal .gitignore and a first commit and turns the Git provider on; commit_all stages and commits every change (alreadyClean when there is none); enable turns a provider on or switches to it (Git, Perforce, Subversion; None turns it off, none named reports the one in use); checkout and submit check assets out and in through the provider that is on, listing paths that name no asset (skipped). Git runs on a worker and every step comes back with its output.',
     topics: ['source control', 'revision control', 'checkout', 'submit', 'commit', 'init repository', 'perforce', 'git', 'check out file', 'initialize git repo', 'connect to perforce', 'set up version control', 'check in changes'],
     members: {
       checkout: 'source_control_checkout', submit: 'source_control_submit',
@@ -21,7 +21,7 @@ export const MANAGE_ASSET_FOLDS: readonly FoldSpec[] = [
     },
   },
   {
-    primary: 'set_metadata', topics: ['tag asset', 'tag an asset', 'asset metadata', 'add asset tag'], selector: 'kind',
+    primary: 'set_metadata', topics: ['tag asset', 'tag an asset', 'asset metadata', 'add asset tag', 'key value metadata on an asset'], selector: 'kind',
     summary: 'Write package metadata on an asset (kind metadata: key/value pairs, numbers and booleans as text, objects and arrays as JSON text, null skipped; updatedKeys counts them) or tag it (tags: each tag becomes a metadata key set to true; appliedTags). The asset is marked unsaved, not saved (save_all keeps it). Package metadata is editor-only: cooking strips it, so the running game cannot read it.',
     members: { metadata: 'set_metadata', tags: 'set_tags' },
   },
@@ -87,15 +87,15 @@ export const MANAGE_ASSET_FOLDS: readonly FoldSpec[] = [
     members: ['rename_asset'],
   },
   {
-    primary: 'delete', summary: 'Delete one or more assets, or whole folders. A folder of thousands of assets can take minutes and reports how far it has got as it goes; when the call answers before the delete is done (task.state running), the delete carries on, so check the folder with asset.list instead of deleting again.',
+    primary: 'delete', summary: 'Delete one or more assets, or whole folders. A folder of thousands of assets can take minutes and reports how far it has got as it goes; when the call answers before the delete is done (task.state running), the delete carries on, so check the folder with asset.list instead of deleting again. Deleting the level open in the editor (or a folder holding it) first moves the editor to a new blank map, its unsaved changes dropped.',
     topics: ['delete asset', 'delete assets', 'remove asset', 'delete asset permanently', 'delete imported asset', 'delete texture', 'delete folder', 'delete mesh', 'delete asset from project', 'delete a blueprint class'],
     members: ['delete_asset', 'delete_assets'],
   },
   {
     primary: 'process_asset', selector: 'process',
-    summary: 'Process an asset, chosen by process. thumbnail renders its preview at width by height (default 512, 1 to 4096) and stores it in the asset, which is left unsaved (thumbnailCached; engine content keeps its own), writing it as a PNG as well when outputPath names a project-relative file. lods gives static meshes lodCount LODs in all (default 4, LOD 0 included, each half the triangles of the one before), replacing LODs past the count and hand-tuned settings, then rebuilds and saves each. mesh_materials sets the materials in the slots of a static or skeletal mesh asset, by slot index or name, so every placement shows them; an engine mesh changes for this session only and is never saved (saveSkippedReason). mesh_collision sets the collision of a static mesh asset (a fitted box, sphere or capsule, its render triangles, or none), rebuilds every placed copy and saves it. lods and mesh_collision refuse engine meshes (ENGINE_CONTENT): duplicate one into /Game first.',
+    summary: 'Process an asset, chosen by process. thumbnail renders its preview at width by height (default 512, 1 to 4096) and stores it in the asset, which is left unsaved (thumbnailCached; engine content keeps its own), writing it as a PNG as well when outputPath names a project-relative file. lods gives static meshes lodCount LODs in all (default 4, LOD 0 included, each half the triangles of the one before), replacing LODs past the count and hand-tuned settings, then rebuilds and saves each. mesh_materials sets the materials in the slots of a static or skeletal mesh asset, by slot index or name, so every placement shows them, and on a static mesh adds slots (addSlots) and picks the slot each section of each LOD draws (lodSections); an engine mesh changes for this session only and is never saved (saveSkippedReason). mesh_collision sets the collision of a static mesh asset (a fitted box, sphere or capsule, its render triangles, or none), rebuilds every placed copy and saves it. mesh_build sets one LOD\'s build settings (distance field resolution scale, normals, tangents, lightmap UVs; buildSettings by property name) and the mesh\'s own distance field switch, then rebuilds and saves it. lods, mesh_collision and mesh_build refuse engine meshes (ENGINE_CONTENT): duplicate one into /Game first.',
     topics: ['thumbnail', 'generate lods', 'material thumbnail', 'mesh collision', 'static mesh collision'],
-    members: { thumbnail: 'create_thumbnail', lods: 'generate_lods', mesh_materials: 'set_mesh_materials', mesh_collision: 'set_mesh_collision' },
+    members: { thumbnail: 'create_thumbnail', lods: 'generate_lods', mesh_materials: 'set_mesh_materials', mesh_collision: 'set_mesh_collision', mesh_build: 'set_mesh_build_settings' },
   },
   {
     primary: 'inspect_asset', selector: 'lookup',
@@ -173,9 +173,9 @@ export const MANAGE_ASSET_FOLDS: readonly FoldSpec[] = [
   },
   {
     primary: 'set_material_property', selector: 'materialProperty',
-    summary: 'Set a property of a material, or override it on a material instance, by materialProperty: blend_mode, domain, shading_model or two_sided. The material recompiles and is saved unless save is false (saved), and the reply gives the value written; on an instance the value becomes an override of its parent, as its Material Property Overrides do (instanceOverride), and the domain cannot be overridden (MATERIAL_INSTANCE). An unknown value is INVALID_ENUM, listing the valid ones, and leaves the asset as it was; a material function is UNSUPPORTED_ASSET_TYPE; engine content is refused (ENGINE_CONTENT), so duplicate it into /Game first.',
-    topics: ['blend mode', 'material domain', 'shading model', 'two sided', 'make material transparent', 'unlit material'],
-    members: { blend_mode: 'set_blend_mode', domain: 'set_material_domain', shading_model: 'set_shading_model', two_sided: 'set_two_sided' },
+    summary: 'Set a property of a material, or override it on a material instance, by materialProperty: blend_mode, domain, shading_model, two_sided or usage (a mesh usage flag such as SkeletalMesh, which a material needs to draw on that kind of mesh in Play and a packaged game). The material recompiles and is saved unless save is false (saved), and the reply gives the value written; on an instance the value becomes an override of its parent, as its Material Property Overrides do (instanceOverride), and the domain cannot be overridden (MATERIAL_INSTANCE). An unknown value is INVALID_ENUM, listing the valid ones, and leaves the asset as it was; a material function is UNSUPPORTED_ASSET_TYPE; engine content is refused (ENGINE_CONTENT), so duplicate it into /Game first.',
+    topics: ['blend mode', 'material domain', 'shading model', 'two sided', 'material usage flag', 'used with skeletal mesh', 'make material transparent', 'unlit material'],
+    members: { blend_mode: 'set_blend_mode', domain: 'set_material_domain', shading_model: 'set_shading_model', two_sided: 'set_two_sided', usage: 'set_material_usage' },
   },
   {
     primary: 'set_material_parameter', selector: 'parameterKind',
@@ -198,7 +198,7 @@ export const MANAGE_ASSET_FOLDS: readonly FoldSpec[] = [
   {
     primary: 'edit_struct', selector: 'edit',
     summary: 'Create a user-defined struct or edit it: members, defaults, metadata, types, order, rename, duplicate, import, recompile, refresh dependencies, instanced struct properties.',
-    topics: ['user defined struct', 'struct member', 'struct default', 'recompile struct', 'instanced struct', 'make struct', 'new struct', 'define struct'],
+    topics: ['user defined struct', 'struct member', 'struct default', 'recompile struct', 'instanced struct', 'make struct', 'new struct', 'define struct', 'create a struct'],
     members: byName(['create_struct', 'add_struct_member', 'rename_struct_member', 'reorder_struct_members', 'set_struct_member_default',
       'set_struct_member_metadata', 'set_struct_member_type', 'rename_struct', 'duplicate_struct', 'import_struct', 'recompile_struct',
       'refresh_struct_dependencies', 'set_instanced_struct_property']),
@@ -206,7 +206,7 @@ export const MANAGE_ASSET_FOLDS: readonly FoldSpec[] = [
   {
     primary: 'get_struct', selector: 'info',
     summary: 'Read structs, chosen by info. struct (read, members and export give the same reply) reads a Blueprint or native struct: name, status, validity and every member { guid, name, type, default, tooltip, containerType, metaData }, the members array import_struct takes back; list lists the Blueprint struct assets under path (default /Game/Structs, recursive); usage lists the assets that reference a Blueprint struct (assetPath, className, referencerType Blueprint, Struct, DataAsset or Other), narrowed by a searchScope path prefix; compare diffs two Blueprint structs member by member, paired by member guid so a rename reads as renamedFrom and renamedTo, each diff added, removed or changed with its type and default in each, plus tooltip and metadata mismatches (metadata from UE 5.5); instanced_property reads an FInstancedStruct property of an asset. Nothing is written.',
-    topics: ['struct members', 'list structs', 'compare structs', 'export struct', 'struct usage', 'look at struct'],
+    topics: ['struct members', 'list structs', 'compare structs', 'export struct', 'struct usage', 'look at struct', 'fields of a struct'],
     members: {
       struct: 'get_struct', read: 'read_struct', members: 'list_struct_members', list: 'list_structs', usage: 'search_struct_usage',
       compare: 'compare_structs', export: 'export_struct', instanced_property: 'get_instanced_struct_property',
@@ -220,11 +220,11 @@ export const MANAGE_ASSET_FOLDS: readonly FoldSpec[] = [
   // texture
   {
     primary: 'create_texture', selector: 'kind',
-    summary: 'Create a texture: gradient, noise, pattern, text, normal from height, ambient occlusion baked from a mesh, resized copy, channel pack/extract, or a combination of two textures.',
-    topics: ['create texture', 'noise texture', 'gradient texture', 'text texture', 'text to texture', 'normal map', 'bake ambient occlusion', 'channel pack', 'resize texture', 'combine textures'],
+    summary: 'Create a texture: gradient, noise, pattern, text (with outline, shadow and gradient for titles), vector shapes (icons, badges, emblems, UI frames), normal from height, ambient occlusion baked from a mesh, resized copy, channel pack/extract, a combination of two textures, or what a render target holds (a scene capture\'s portrait or icon).',
+    topics: ['render target to texture', 'bake scene capture', 'portrait icon', 'create texture', 'noise texture', 'gradient texture', 'text texture', 'text to texture', 'icon texture', 'draw shapes into a texture', 'badge', 'logo', 'normal map', 'bake ambient occlusion', 'channel pack', 'resize texture', 'combine textures'],
     members: {
-      gradient: 'create_gradient_texture', noise: 'create_noise_texture', pattern: 'create_pattern_texture', text: 'create_text_texture', ao_from_mesh: 'create_ao_from_mesh',
-      normal_from_height: 'create_normal_from_height', resized: 'resize_texture', channel_pack: 'channel_pack', channel_extract: 'channel_extract', combined: 'combine_textures',
+      gradient: 'create_gradient_texture', noise: 'create_noise_texture', pattern: 'create_pattern_texture', text: 'create_text_texture', vector: 'create_vector_texture', ao_from_mesh: 'create_ao_from_mesh',
+      normal_from_height: 'create_normal_from_height', resized: 'resize_texture', channel_pack: 'channel_pack', channel_extract: 'channel_extract', combined: 'combine_textures', from_render_target: 'create_texture_from_render_target',
     },
   },
   {

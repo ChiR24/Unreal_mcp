@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -11,6 +11,15 @@ const readText = (rel: string): string => readFileSync(resolve(process.cwd(), re
 const CANONICAL = (JSON.parse(readText('package.json')) as { version: string }).version;
 
 const UPLUGIN = 'plugins/EngineWire/EngineWire.uplugin';
+
+// The plugins released beside EngineWire (the bridge plugins and EngineWireRuntime): plugins/EngineWire<Name>/
+// EngineWire<Name>.uplugin. They ship in the same archive as EngineWire and carry its version, so a bridge left over
+// from an earlier release can be told apart. bump-version.yml rewrites them through the same glob.
+const PLUGIN_GLOB = 'plugins/EngineWire*/EngineWire*.uplugin';
+const SIBLING_UPLUGINS = readdirSync(resolve(process.cwd(), 'plugins'), { withFileTypes: true })
+  .filter((entry) => entry.isDirectory() && entry.name.startsWith('EngineWire') && entry.name !== 'EngineWire')
+  .map((entry) => `plugins/${entry.name}/${entry.name}.uplugin`)
+  .sort();
 
 // The four sources bump-version.yml rewrites. The TS server reads package.json
 // and the native server reads the .uplugin VersionName at runtime, so there are
@@ -32,7 +41,16 @@ const SOURCES: ReadonlyArray<{ file: string; extract: (text: string) => string[]
     },
   },
   { file: UPLUGIN, extract: (text) => [(JSON.parse(text) as { VersionName: string }).VersionName] },
+  ...SIBLING_UPLUGINS.map((file) => ({
+    file,
+    extract: (text: string) => [(JSON.parse(text) as { VersionName: string }).VersionName],
+  })),
 ];
+
+const numericVersion = (version: string): number => {
+  const [major = '0', minor = '0', patch = '0'] = version.split('-')[0]?.split('.') ?? [];
+  return Number(major) * 10000 + Number(minor) * 100 + Number(patch);
+};
 
 describe('version source consistency', () => {
   it('treats package.json as the canonical semver source', () => {
@@ -51,10 +69,15 @@ describe('version source consistency', () => {
 
   it('keeps the .uplugin numeric Version in step with its VersionName', () => {
     // Unreal compares the integer Version; VersionName is display only.
-    const { Version } = JSON.parse(readText(UPLUGIN)) as { Version: number };
-    const [major = '0', minor = '0', patch = '0'] = CANONICAL.split('-')[0]?.split('.') ?? [];
-    expect(Number.isInteger(Version)).toBe(true);
-    expect(Version).toBe(Number(major) * 10000 + Number(minor) * 100 + Number(patch));
+    for (const file of [UPLUGIN, ...SIBLING_UPLUGINS]) {
+      const { Version } = JSON.parse(readText(file)) as { Version: number };
+      expect(Number.isInteger(Version), `${file} Version is not an integer`).toBe(true);
+      expect(Version, `${file} Version`).toBe(numericVersion(CANONICAL));
+    }
+  });
+
+  it('finds the plugins released beside EngineWire', () => {
+    expect(SIBLING_UPLUGINS.length).toBeGreaterThan(0);
   });
 
   it('keeps the .uplugin SupportedTargetPlatforms in step with its modules', () => {
@@ -71,7 +94,8 @@ describe('version source consistency', () => {
   it('bump-version.yml rewrites every source', () => {
     const workflow = readText('.github/workflows/bump-version.yml');
     for (const source of SOURCES) {
-      expect(workflow.includes(source.file), `bump-version.yml does not reference ${source.file}`).toBe(true);
+      const named = SIBLING_UPLUGINS.includes(source.file) ? PLUGIN_GLOB : source.file;
+      expect(workflow.includes(named), `bump-version.yml does not reference ${named}`).toBe(true);
     }
   });
 });

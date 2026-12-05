@@ -96,6 +96,8 @@ bool ResolveRegionTriangles(UDynamicMesh* Mesh, const TSharedPtr<FJsonObject>& R
 
     UE::Geometry::FAxisAlignedBox3d Bounds;
     int32 TriangleCount = 0;
+    TSet<int32> MeshGroups; // the ids the mesh has, named when a groupIds or materialIds filter matched nothing
+    TSet<int32> MeshMaterials;
     Mesh->ProcessMesh([&](const UE::Geometry::FDynamicMesh3& ReadMesh)
     {
         const bool bHasGroups = ReadMesh.HasTriangleGroups();
@@ -103,6 +105,8 @@ bool ResolveRegionTriangles(UDynamicMesh* Mesh, const TSharedPtr<FJsonObject>& R
             (ReadMesh.HasAttributes() && ReadMesh.Attributes()->HasMaterialID()) ? ReadMesh.Attributes()->GetMaterialID() : nullptr;
         for (const int32 TriangleId : ReadMesh.TriangleIndicesItr())
         {
+            MeshGroups.Add(bHasGroups ? ReadMesh.GetTriangleGroup(TriangleId) : 0);
+            MeshMaterials.Add(MaterialIds ? MaterialIds->GetValue(TriangleId) : 0);
             if (bBox)
             {
                 const FVector3d Centroid = ReadMesh.GetTriCentroid(TriangleId);
@@ -129,6 +133,15 @@ bool ResolveRegionTriangles(UDynamicMesh* Mesh, const TSharedPtr<FJsonObject>& R
             TEXT("region matched none of the mesh's %d triangles. The mesh's local bounds are min (%.1f, %.1f, %.1f) max (%.1f, %.1f, %.1f); "
                  "a box and a normal are in this local space, not world space, and every filter given must hold."),
             TriangleCount, Bounds.Min.X, Bounds.Min.Y, Bounds.Min.Z, Bounds.Max.X, Bounds.Max.Y, Bounds.Max.Z);
+        const auto NameIds = [](const TCHAR* What, TSet<int32> Ids)
+        {
+            Ids.Sort([](int32 A, int32 B) { return A < B; });
+            TArray<FString> Names;
+            for (const int32 Id : Ids) { if (Names.Num() == 24) { Names.Add(TEXT("...")); break; } Names.Add(FString::FromInt(Id)); }
+            return FString::Printf(TEXT(" Its %s are %s."), What, *FString::Join(Names, TEXT(", ")));
+        };
+        if (bGroups) OutError += NameIds(TEXT("polygroup ids"), MeshGroups);
+        if (bMaterials) OutError += NameIds(TEXT("material ids"), MeshMaterials);
         return false;
     }
     return true;

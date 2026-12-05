@@ -91,6 +91,7 @@ bool UEngineWireSubsystem::HandleManageMaterialAuthoringAction(
     if (McpMaterialAuthoringHandlers::HandleSetNodePosition(this, RequestId, SubAction, Payload, Socket)) { return true; }
     if (McpMaterialAuthoringHandlers::HandleSetMaterialParameter(this, RequestId, SubAction, Payload, Socket)) { return true; }
     if (McpMaterialAuthoringHandlers::HandleSetTwoSided(this, RequestId, SubAction, Payload, Socket)) { return true; }
+    if (McpMaterialAuthoringHandlers::HandleSetMaterialUsage(this, RequestId, SubAction, Payload, Socket)) { return true; }
 
   SendAutomationError(
       Socket, RequestId,

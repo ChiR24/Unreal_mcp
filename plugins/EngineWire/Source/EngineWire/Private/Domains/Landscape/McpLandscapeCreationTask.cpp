@@ -38,7 +38,6 @@ void BuildLandscape(
   // The editor's New Landscape scale. A spawned Landscape keeps the engine's old default of 128 x 128 x 256, so a quad
   // was 128 units wide and heights spanned another range than every landscape made in the editor.
   Landscape->SetActorRelativeScale3D(FVector(100.0f, 100.0f, 100.0f));
-  Landscape->SetActorLabel(Request.Name);
   Landscape->ComponentSizeQuads = Request.QuadsPerComponent;
   // HandleCreateLandscape guarantees 1 or 2 sections, so this never divides by zero.
   const int32 QuadsPerSection = Request.QuadsPerComponent / Request.SectionsPerComponent;
@@ -47,7 +46,7 @@ void BuildLandscape(
 
   Landscape->LandscapeMaterial = Request.Material;
 
-#if !(ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 5)
+#if !MCP_HAS_LANDSCAPE_IMPORT_EDIT_LAYERS
   // Import() owns the landscape GUID and the ULandscapeInfo on 5.5+, exactly
   // as the engine's own New Landscape flow does. Pre-seeding them registered a
   // ULandscapeInfo under a different GUID than the one Import went on to use,
@@ -76,7 +75,7 @@ void BuildLandscape(
   ImportLayerInfos.Add(FGuid(), TArray<FLandscapeImportLayerInfo>());
 
   {
-#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 5
+#if MCP_HAS_LANDSCAPE_IMPORT_EDIT_LAYERS
     // Import() is what ALLOCATES the ULandscapeComponents. SetHeightData()
     // only writes into components that already exist, so on its own it built
     // nothing: the actor landed in the level with zero components, zero
@@ -112,6 +111,9 @@ void BuildLandscape(
     Landscape->RegisterAllComponents();
   }
   Landscape->PostEditChange();
+  // Labelled once Import gave it its GUID: a label change looks its ULandscapeInfo up by GUID, and UE 5.0 asserts on
+  // the invalid GUID of a landscape not yet imported.
+  Landscape->SetActorLabel(Request.Name);
 
   // Refuse to report success for an empty shell. Everything below used to be
   // echoed straight back from Request, so a landscape that built nothing was

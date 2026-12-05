@@ -1,4 +1,5 @@
 #include "MCP/Resources/McpResourceReadContent.h"
+#include "MCP/Gateway/Availability/McpCapabilitySwitches.h"
 #include "MCP/Resources/McpResourceCatalog.h"
 #include "MCP/Resources/McpResourceBridgeContent.h"
 #include "MCP/Resources/McpResourceHealthContent.h"
@@ -30,15 +31,19 @@ namespace
 	TSharedRef<FJsonObject> BuildCatalogData()
 	{
 		const FMcpCapabilityStore& Store = FMcpCapabilityStore::Get();
-		const TArray<FMcpCapabilityRecord>& Records = Store.GetRecords();
+		TArray<const FMcpCapabilityRecord*> Records;
+		for (const FMcpCapabilityRecord& Record : Store.GetRecords())
+		{
+			if (McpIsListed(Record)) Records.Add(&Record);
+		}
 		TArray<TSharedPtr<FJsonValue>> Capabilities;
-		for (const FMcpCapabilityRecord& Record : Records)
+		for (const FMcpCapabilityRecord* Record : Records)
 		{
 			if (Capabilities.Num() >= MaxCatalogCapabilities)
 			{
 				break;
 			}
-			Capabilities.Add(MakeShared<FJsonValueString>(Record.Id));
+			Capabilities.Add(MakeShared<FJsonValueString>(Record->Id));
 		}
 		auto Data = MakeShared<FJsonObject>();
 		Data->SetArrayField(TEXT("capabilities"), Capabilities);

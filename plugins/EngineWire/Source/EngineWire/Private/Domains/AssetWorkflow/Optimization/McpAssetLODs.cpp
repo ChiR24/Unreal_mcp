@@ -8,7 +8,51 @@
 #include "Dom/JsonObject.h"
 #include "Misc/CommandLine.h"
 
+#include "Engine/SkeletalMesh.h"
+#if __has_include("Engine/SkinnedAssetCommon.h") // FSkeletalMeshLODInfo on 5.1+; SkeletalMesh.h includes it only from 5.5
+#include "Engine/SkinnedAssetCommon.h"
+#endif
 #include "Engine/StaticMesh.h"
+#include "Interfaces/ITargetPlatform.h"
+#include "Interfaces/ITargetPlatformManagerModule.h"
+#include "LODUtilities.h"
+#include "Rendering/SkeletalMeshModel.h"
+
+// A skeletal mesh gets the same chain as a static one: LOD i keeps 1/2^i of LOD 0's triangles, reduced from LOD 0 by
+// the engine's skeletal mesh reduction, and is drawn below a screen size that halves at each step. LODs past the count
+// and earlier generated LODs are replaced; the reduction keeps the skin weights, so the mesh animates the same.
+static bool ApplySkeletalLodsForMcp(USkeletalMesh *Mesh, int32 NumLODs, FString &OutError) {
+  if (!Mesh->GetImportedModel() || Mesh->GetImportedModel()->LODModels.Num() == 0) {
+    OutError = TEXT("has no source geometry to reduce");
+    return false;
+  }
+  const ITargetPlatform *Platform = GetTargetPlatformManagerRef().GetRunningTargetPlatform();
+  Mesh->Modify();
+  FSkeletalMeshUpdateContext Context;
+  Context.SkeletalMesh = Mesh;
+  for (int32 LODIndex = Mesh->GetLODNum() - 1; LODIndex >= FMath::Max(NumLODs, 1); --LODIndex) {
+    FLODUtilities::RemoveLOD(Context, LODIndex);
+  }
+  for (int32 LODIndex = 1; LODIndex < NumLODs; ++LODIndex) {
+    if (!Mesh->GetLODInfo(LODIndex)) Mesh->AddLODInfo();
+    FSkeletalMeshLODInfo *Info = Mesh->GetLODInfo(LODIndex);
+    const float Keep = 1.0f / FMath::Pow(2.0f, static_cast<float>(LODIndex));
+    Info->ReductionSettings.BaseLOD = 0;
+    Info->ReductionSettings.TerminationCriterion = SMTC_NumOfTriangles;
+    Info->ReductionSettings.NumOfTrianglesPercentage = Keep;
+    Info->ReductionSettings.NumOfVertPercentage = Keep;
+    Info->ScreenSize = 0.6f * Keep;
+    Info->bHasBeenSimplified = true;
+    FLODUtilities::SimplifySkeletalMeshLOD(Context, LODIndex, Platform, false);
+  }
+  Mesh->PostEditChange();
+  if (Mesh->GetLODNum() != FMath::Max(NumLODs, 1)) {
+    OutError = FString::Printf(TEXT("ended with %d LODs (is the Skeletal Mesh Simplifier plugin enabled?)"), Mesh->GetLODNum());
+    return false;
+  }
+  McpSafeOperations::McpSafeAssetSave(Mesh);
+  return true;
+}
 
 bool UEngineWireSubsystem::HandleGenerateLODs(
     const FString &RequestId,
@@ -88,11 +132,23 @@ bool UEngineWireSubsystem::HandleGenerateLODs(
   TArray<FString> NotFoundPaths;
   TArray<FString> NotMeshPaths;
   TArray<FString> EnginePaths;
+  TArray<FString> FailedPaths;
   TArray<TSharedPtr<FJsonValue>> MeshDetails;
   // ProcessAutomationRequest already runs on the game thread; wrapping this in AsyncTask(GameThread)
   // queued it behind the current dispatch cycle and the reply missed the 30-second timeout.
   for (const FString &Path : Paths) {
     UObject *Obj = LoadObject<UObject>(nullptr, *Path);
+    if (USkeletalMesh *Skeletal = Cast<USkeletalMesh>(Obj)) {
+      FString Error;
+      if (McpSafeOperations::IsEngineContentPackage(Skeletal->GetOutermost()->GetName())) {
+        EnginePaths.Add(Path);
+      } else if (bHeadless || ApplySkeletalLodsForMcp(Skeletal, NumLODs, Error)) {
+        ++SuccessCount;
+      } else {
+        FailedPaths.Add(Path + TEXT(": ") + Error);
+      }
+      continue;
+    }
     UStaticMesh *Mesh = Cast<UStaticMesh>(Obj);
     if (!Mesh) {
       (Obj ? NotMeshPaths : NotFoundPaths).Add(Path);
@@ -138,6 +194,9 @@ bool UEngineWireSubsystem::HandleGenerateLODs(
     Resp->SetArrayField(TEXT("notMeshPaths"), McpHandlerUtils::ToJsonStringArray(NotMeshPaths));
     Resp->SetNumberField(TEXT("notMeshCount"), NotMeshPaths.Num());
   }
+  if (FailedPaths.Num() > 0) {
+    Resp->SetArrayField(TEXT("failed"), McpHandlerUtils::ToJsonStringArray(FailedPaths));
+  }
   if (EnginePaths.Num() > 0) {
     Resp->SetArrayField(TEXT("engineContentPaths"), McpHandlerUtils::ToJsonStringArray(EnginePaths));
   }
@@ -148,14 +207,18 @@ bool UEngineWireSubsystem::HandleGenerateLODs(
     Message = bHeadless
         ? FString::Printf(TEXT("Verified %d mesh(es); LOD build skipped under NullRHI"), SuccessCount)
         : FString::Printf(TEXT("Generated LODs for %d mesh(es)"), SuccessCount);
+    if (FailedPaths.Num() > 0) Message += FString::Printf(TEXT("; %d failed (failed)"), FailedPaths.Num());
   } else if (EnginePaths.Num() > 0 && NotFoundPaths.Num() == 0 && NotMeshPaths.Num() == 0) {
     Message = TEXT("Engine content is not changed: duplicate the mesh into /Game and generate the LODs of the copy.");
     ErrorCode = TEXT("ENGINE_CONTENT");
+  } else if (FailedPaths.Num() > 0) {
+    Message = FString::Printf(TEXT("No LODs generated: %s"), *FString::Join(FailedPaths, TEXT("; ")));
+    ErrorCode = TEXT("LOD_GENERATION_FAILED");
   } else if (NotMeshPaths.Num() == 0 && EnginePaths.Num() == 0) {
     Message = FString::Printf(TEXT("No assets found. %d path(s) not found."), NotFoundPaths.Num());
     ErrorCode = TEXT("ASSET_NOT_FOUND");
   } else if (NotFoundPaths.Num() == 0 && EnginePaths.Num() == 0) {
-    Message = FString::Printf(TEXT("No static meshes found. %d asset(s) are not meshes."), NotMeshPaths.Num());
+    Message = FString::Printf(TEXT("No static or skeletal meshes found. %d asset(s) are not meshes."), NotMeshPaths.Num());
     ErrorCode = TEXT("INVALID_ASSET_TYPE");
   } else {
     Message = FString::Printf(TEXT("No LODs generated. %d not found, %d not meshes, %d engine content."),

@@ -20,4 +20,9 @@ void AddViewportDetailsForUiScreenshot(
     const FVector &ActiveCameraLocation, const FRotator &ActiveCameraRotation,
     float ActiveCameraFov, const FVector2D &RenderedFov);
 
+// game_viewport with includeUI: the play viewport as the player sees it, the widget layer included, PNG-encoded at the
+// payload's resolution (McpUiScreenshotWidgetLayer.cpp). False with OutError when the play view is not on screen.
+bool CaptureGameViewWithUiForMcp(UGameViewportClient *Client, const TSharedPtr<FJsonObject> &Payload,
+                                 TArray<uint8> &OutPng, FIntPoint &OutCaptured, FIntPoint &OutTarget, FString &OutError);
+
 }

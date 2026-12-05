@@ -184,11 +184,22 @@ public:
   // of the current callers branch on the return value.
   bool CancelAutomationRequest(const FString& RequestId);
   bool CancelAutomationRequests(const TArray<FString>& RequestIds);
+  // Drops RequestId if its handler has not started: a queued request leaves the queue, and one already taken into
+  // the current batch is marked so the drain skips it. The check and the drop happen under one queue lock, so true
+  // means the handler never runs and false means it was not waiting (running, done or unknown).
+  bool TryCancelWaitingAutomationRequest(const FString& RequestId);
   bool CancelAllAutomationRequests();
   bool RegisterAutomationRequestCancellation(
       const FString& RequestId,
       TFunction<void()> Callback);
   void ClearAutomationRequestCancellation(const FString& RequestId);
+  // True while RequestId's work registered a way to stop it (RegisterAutomationRequestCancellation), i.e. a cancel
+  // really stops it: a package's UAT, a lighting build, a shader compile. Takes only the queue lock.
+  bool HasAutomationRequestCancellation(const FString& RequestId)
+  {
+    FScopeLock Lock(&PendingAutomationRequestsMutex);
+    return AutomationRequestCancellationCallbacks.Contains(RequestId);
+  }
   // A modal dialog runs its own loop, which never ticks the queue drain: every request still queued is answered
   // EDITOR_MODAL_ACTIVE naming the dialog, without running. Returns how many were answered.
   int32 AnswerQueuedRequestsDuringModal(const FString& DialogTitle);
@@ -236,6 +247,9 @@ public:
   // Round-robin rotation + single-mutation-lane guard. See McpQueueFairness.h.
   FMcpQueueFairnessState QueueFairness;
   void ProcessPendingAutomationRequests();
+  // True while a queued call that draws a look waits for the next engine frame, whose start captures the sky light it is
+  // lit by (Domains/Inspect/Look/McpLookFrameSky.cpp).
+  bool WaitForLookFrame();
 
   ERequestOrigin CurrentRequestOrigin = ERequestOrigin::WebSocket;
 

@@ -15,10 +15,20 @@ TSharedPtr<FJsonObject> BuildUnrealGatewayToolDefinition()
 				"or browses one level when given no selector. execute runs one validated action. "
 				"configure enables or disables internal tool groups."))
 		.String(TEXT("query"), TEXT("2-4 plain words naming the verb and the object, e.g. 'spawn actor', 'add variable blueprint', 'save level'. Matched against action names, topics, family, domain and summary; full sentences and filler words rank worse."))
+		.String(TEXT("goal"), TEXT("search: the whole task in the user's own words, beside query. It is ranked too, and the capabilities that do the whole job come back under forGoal, so a search for one step still shows them."))
 		// Read by describe and execute; undeclared here, the ID every search row and nextCall carries was no legal field.
 		.String(TEXT("capability"), TEXT("Exact canonical capability id (or declared alias) copied from a search row or describe response, e.g. blueprint.create. Preferred selector for describe and execute; never guessed."))
 		.String(TEXT("domain"), TEXT("Capability domain to browse or filter by. Call describe with no selector to list domains."))
 		.String(TEXT("family"), TEXT("Capability family inside a domain. Call describe with a domain to list its families."))
+		.StringEnum(TEXT("intent"), { TEXT("world.query"), TEXT("world.compile"), TEXT("asset.compile"), TEXT("rig.compile"),
+				TEXT("sim.compile"), TEXT("render.compile"), TEXT("audio.compile"), TEXT("logic.compile"), TEXT("verify.prove"),
+				TEXT("patch.apply"), TEXT("job.poll"), TEXT("session.commit") },
+			TEXT("The intent family: the verb a request is, one of 12. search filters by it and groups each first page by it "
+				"(intents[]); describe with only an intent lists that family's capabilities, and describe with no selector lists the 12."))
+		.StringEnum(TEXT("grammar"), { TEXT("gbnf"), TEXT("json-schema") },
+			TEXT("describe with a capability: the decoding grammar of its execute call instead of the contract. gbnf is a GBNF "
+				"grammar (llama.cpp, XGrammar) and json-schema a JSON Schema (XGrammar, Outlines, vLLM): a local runner holds the "
+				"model's call to it, so the call names only declared parameters with values of their declared types."))
 		.StringEnum(TEXT("effect"), { TEXT("read"), TEXT("write"), TEXT("destructive") },
 			TEXT("Filter search results by declared behavior effect."))
 		.String(TEXT("tool"), TEXT("Exact parent tool name copied from a search row (parentTool) or a describe response. Always paired with action; never guessed."))
@@ -49,7 +59,7 @@ TSharedPtr<FJsonObject> BuildUnrealGatewayToolDefinition()
 		// client had no legal way to send an idempotency key or a timeout.
 		.ClosedObject(TEXT("options"),
 			TEXT("Execution controls for execute only; never put these inside params. Honored keys: "
-				"idempotencyKey, expectedCatalogRevision, expectedRevisions, timeoutMs, pageCursor, expect, require, aggregate, select, omit, maxReplyChars, verify."),
+				"idempotencyKey, expectedCatalogRevision, expectedRevisions, timeoutMs, pageCursor, expect, require, aggregate, select, omit, maxReplyChars, verify, generateTest."),
 			[](FMcpSchemaBuilder& Sub)
 			{
 				Sub.String(TEXT("idempotencyKey"),
@@ -74,10 +84,13 @@ TSharedPtr<FJsonObject> BuildUnrealGatewayToolDefinition()
 							"the same capability and params (page.nextCall is that call). Nothing runs again."), 1, 64)
 					.StringArray(TEXT("expect"),
 						TEXT("What should hold once the call succeeds, judged in the editor: relations (Lamp on Table, A inside B, "
-							"A nextTo B, A against B (its back to B), A facing B, A near B within 50), comparisons (Cube.location.z in 0..10, "
-							"Lamp.LightComponent.Intensity > 1000), predicates (A exists, A hidden, A visible, /Game/BP_Door compiles) "
-							"and noWarnings, combined with not, and, or and parentheses; names with spaces in double quotes. The "
-							"reply's expectations[] gives each verdict (ok, failed or unknown) with what was found and, for a failure, "
+							"A nextTo B, A against B (its back to B), A facing B, A near B within 50, Cam looksLike Look within 0.05: what camera "
+							"Cam sees against the look kept by inspect capture_look, by mean FLIP error), comparisons (Cube.location.z in 0..10, "
+							"Lamp.LightComponent.Intensity > 1000), predicates (A exists, A hidden, A visible, /Game/BP_Door compiles), "
+							"logged \"text\" (logged during the call, or since Play began in the running game; logged \"Ready\" == 1 "
+							"counts) and noWarnings, combined with not, and, or and parentheses; inPlay A is judged in the running game "
+							"only (by the Play test the call keeps); names with spaces in double quotes. The reply's expectations[] "
+							"gives each verdict (ok, failed, unknown, or deferred for inPlay) with what was found and, for a failure, "
 							"the call that fixes it. A failed expectation never undoes the call."), 1, 16, 300)
 					.StringArray(TEXT("require"),
 						TEXT("What must hold before the call runs, in the same language as expect (without noWarnings). When one "
@@ -100,7 +113,10 @@ TSharedPtr<FJsonObject> BuildUnrealGatewayToolDefinition()
 							TEXT("Keep only these fields of the reply's data: dotted paths that cross lists (actors.label)."), 1, 32, 128)
 						.StringArray(TEXT("omit"), TEXT("Drop these fields of the reply's data, named as select names them; after select."), 1, 32, 128)
 						.Integer(TEXT("maxReplyChars"), TEXT("Keep the reply under this many characters: details go first, then the largest list pages, then long strings are cut; cuts names each."), 1000, 100000)
-						.Boolean(TEXT("verify"), TEXT("false skips comparing a write's read-back with what it sent (receipt.verified, mismatches); on by default."));
+						.Boolean(TEXT("verify"), TEXT("false skips comparing a write's read-back with what it sent (receipt.verified, mismatches); on by default."))
+						.Boolean(TEXT("generateTest"), TEXT("A write whose expectations all hold in the editor keeps them (with the requirements still true after it) "
+							"as a play test, judged in the running game by control_editor run_play_tests and as Unreal Automation test "
+							"EngineWire.Generated (reply playTest); false keeps none. On by default."));
 			})
 		.Integer(TEXT("limit"), TEXT("Maximum rows per page. search: 12 by default. describe: a listing of domains, families or a family's capabilities shows 50 rows unless limit is set, and a tool's action list is whole."), 1, 25)
 		.Integer(TEXT("offset"), TEXT("Zero-based offset into search results or into a describe listing (domains, families, a family's capabilities or a tool's actions). Defaults to 0."), 0)
@@ -121,6 +137,8 @@ TSharedPtr<FJsonObject> BuildUnrealGatewayToolDefinition()
 			"(3) execute: send describe's nextCall with params filled in, using ONLY the parameter names describe listed. "
 			"(4) read warnings[] on a successful reply: they name what the call left wrong (an actor it placed now sunk, floating, intersecting or z-fighting; a default grid material; placeholder text; a pasted duplicate), so fix those before the next step. "
 			"Rules: never guess capability ids, tool names, action names or parameter names; never put action or subAction inside params; a failed call returns suggestions and an executable nextCall, so send that nextCall instead of retrying blindly. "
+			"A building of several storeys with stairs between them, from any mesh (even a flat plane), is one build_environment compile_floor_plan; "
+			"any other structure of parts placed from given meshes (rooms of floor tiles, walls and doors on one level; a street; rows of props) is one control_actor spawn_batch with attachTo and repeat; a sequence of capability calls is one run_script. "
 			"To browse instead of search, call describe with no selector and follow the nextCall on each row one level down. "
 			"configure only enables or disables internal tool groups; it never performs editor work."));
 	Tool->SetStringField(TEXT("category"), TEXT("core"));

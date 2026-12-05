@@ -6,6 +6,7 @@
 #include "Domains/BlueprintGraph/Behaviour/McpBPBehaviour.h"
 
 #include "EdGraph/EdGraph.h"
+#include "EdGraphSchema_K2.h"
 #include "Foundation/Blueprint/McpBlueprintUtils.h"
 #include "K2Node_CallFunction.h"
 #include "K2Node_CustomEvent.h"
@@ -163,6 +164,32 @@ void TagNew(UBlueprint* Blueprint, const FSnapshot& Before, const FString& Tag, 
             }
         }
     }
+}
+FString NeverRuns(UBlueprint* Blueprint, const FSnapshot& Before)
+{
+    // A step's node whose exec input nothing reaches is pruned by the compiler, which only warns: its outputs read as
+    // defaults (a velocity of zero), so the behaviour compiled and quietly did something else.
+    TArray<UEdGraph*> Graphs;
+    Blueprint->GetAllGraphs(Graphs);
+    for (UEdGraph* Graph : Graphs)
+    {
+        for (UEdGraphNode* Node : Graph->Nodes)
+        {
+            if (!Node || Before.NodeGuids.Contains(Node->NodeGuid))
+            {
+                continue;
+            }
+            for (const UEdGraphPin* Pin : Node->Pins)
+            {
+                if (Pin && Pin->Direction == EGPD_Input && Pin->PinType.PinCategory == UEdGraphSchema_K2::PC_Exec && Pin->LinkedTo.Num() == 0)
+                {
+                    return FString::Printf(TEXT("'%s' in %s is a step nothing runs (its exec input is not connected), so the compiler prunes it and its outputs read as defaults"),
+                                           *Node->GetNodeTitle(ENodeTitleType::ListView).ToString(), *Graph->GetName());
+                }
+            }
+        }
+    }
+    return FString();
 }
 } // namespace Detail
 } // namespace McpBlueprintBehaviour

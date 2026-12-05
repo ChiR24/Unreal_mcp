@@ -1,9 +1,11 @@
 // system_control save_recipe / run_recipe / list_recipes (see McpRecipes.h).
 #include "Domains/Scripts/McpRecipes.h"
 
+#include "Domains/Scripts/McpRecipeParts.h"
 #include "Domains/Scripts/McpScript.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/Solvers/Pratt/McpPratt.h"
 #include "HAL/FileManager.h"
 #include "Misc/DateTime.h"
 #include "Misc/EngineVersion.h"
@@ -109,6 +111,7 @@ FString Bound(const TArray<FString>& Params, const TSharedPtr<FJsonObject>& Args
     }
     return Out;
 }
+
 } // namespace RecipeParts
 
 TSharedPtr<FJsonObject> Load(const FString& Name)
@@ -176,6 +179,13 @@ bool HandleSave(UEngineWireSubsystem& Bridge, const FString& RequestId, const TS
     {
         return Refuse(*Code, Error);
     }
+    // A recipe is kept only once it passed its tests. Each test runs the script with its args as run_recipe would,
+    // its expect is judged on the editor it left, and the run is taken back whatever the outcome.
+    TArray<FTest> Tests;
+    if (!ReadTests(Payload, Params, CountExpects(Forms), Tests, Error, Code))
+    {
+        return Refuse(*Code, Error);
+    }
     TSharedPtr<FJsonObject> Recipe = MakeShared<FJsonObject>();
     Recipe->SetNumberField(TEXT("schema"), Schema);
     Recipe->SetStringField(TEXT("name"), Name);
@@ -183,14 +193,15 @@ bool HandleSave(UEngineWireSubsystem& Bridge, const FString& RequestId, const TS
     Recipe->SetArrayField(TEXT("paramNames"), McpHandlerUtils::ToJsonStringArray(Params));
     Recipe->SetArrayField(TEXT("destructive"), McpHandlerUtils::ToJsonStringArray(Allowed.Array()));
     Recipe->SetStringField(TEXT("script"), Script);
-    if (!Store(Name, Recipe))
-    {
-        return Refuse(TEXT("RECIPE_WRITE_FAILED"), FString::Printf(TEXT("The recipe could not be written to %s."), *PathOf(Name)));
-    }
-    TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
-    Result->SetStringField(TEXT("name"), Name);
-    Result->SetStringField(TEXT("path"), FPaths::ConvertRelativePathToFull(PathOf(Name)));
-    Bridge.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Recipe %s saved; run_recipe runs it."), *Name), Result);
+    const TSharedRef<FSaveTrials> Trials = MakeShared<FSaveTrials>(Bridge);
+    Trials->RequestId = RequestId;
+    Trials->Socket = Socket;
+    Trials->Name = Name;
+    Trials->Recipe = Recipe;
+    Trials->Tests = MoveTemp(Tests);
+    Trials->Destructive = Allowed.Array();
+    Trials->bOverwrite = GetJsonBoolField(Payload, TEXT("overwrite"), false);
+    NextTrial(Trials);
     return true;
 }
 

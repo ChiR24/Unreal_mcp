@@ -167,15 +167,15 @@ bool UEngineWireSubsystem::HandleCreateProceduralTerrain(
     FString MaterialPath;
     if (Payload->TryGetStringField(TEXT("material"), MaterialPath) && !MaterialPath.IsEmpty())
     {
-        UMaterialInterface *Material = LoadObject<UMaterialInterface>(nullptr, *MaterialPath);
+        FString Resolved, LoadError;
+        UMaterialInterface *Material = LoadMaterialForMcp(MaterialPath, Resolved, LoadError, TEXT("material"));
         if (!Material)
         {
             // A material that did not load was skipped behind a success.
             TerrainActor->Destroy();
             if (SpawnStep) SpawnStep->Cancel(); // nothing was added
             SendAutomationError(RequestingSocket, RequestId,
-                                FString::Printf(TEXT("Material not found: %s"), *MaterialPath),
-                                TEXT("ASSET_NOT_FOUND"));
+                                LoadError, TEXT("ASSET_NOT_FOUND"));
             return true;
         }
         ProcMesh->SetMaterial(0, Material);

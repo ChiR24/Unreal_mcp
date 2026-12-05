@@ -2,7 +2,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
-#include "Domains/NiagaraAuthoring/McpNiagaraCreatePackage.h"
+#include "Domains/NiagaraAuthoring/Assets/McpNiagaraCreatePackage.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FMcpNiagaraCreatePackageNameTest,
@@ -11,6 +11,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FMcpNiagaraCreatePackageNameTest::RunTest(const FString& Parameters)
 {
+	AddExpectedError(TEXT("SanitizeProjectRelativePath: Rejected"), EAutomationExpectedErrorFlags::Contains, 0); // each refused path is logged
 	(void)Parameters;
 
 	// The package a create action may write: the folder and the name it was given, normalized.

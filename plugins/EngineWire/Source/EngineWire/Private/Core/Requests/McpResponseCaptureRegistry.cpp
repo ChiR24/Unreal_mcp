@@ -2,6 +2,8 @@
 
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 
+#include "HAL/PlatformTime.h"
+
 FMcpResponseCaptureRegistry& FMcpResponseCaptureRegistry::Get()
 {
 	static FMcpResponseCaptureRegistry Instance;
@@ -35,6 +37,7 @@ bool FMcpResponseCaptureRegistry::TryCapture(const FString& RequestId, bool bSuc
 	Slot->Result = Result;
 	Slot->bInRequest = bInRequest;
 	Slot->LoggedErrors = LoggedErrors;
+	Slot->CapturedSeconds = FPlatformTime::Seconds();
 	return true;
 }
 

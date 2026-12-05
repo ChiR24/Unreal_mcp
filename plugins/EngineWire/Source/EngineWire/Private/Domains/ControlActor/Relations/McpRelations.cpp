@@ -2,7 +2,7 @@
 //
 // control_actor describe_relations (McpRelations.h). The scene judged is every visible actor with bounds in the editor
 // world, or in the running Play world: within radius of center when given, at most maxActors of them (a named actor
-// first, then the nearest the center, else the largest). Lights, volumes and other bounds-only actors are no items; the
+// first, then the nearest the center or, with no area, the nearest the named actors; else the largest). Lights, volumes and other bounds-only actors are no items; the
 // roles read them. actorNames and nameFilter narrow what is reported, never the scene judged, so a lamp still rests on
 // a table nobody named. What rests on the ground is reported only for an actor asked about; roles.ground counts it.
 
@@ -11,10 +11,8 @@
 #include "Foundation/BridgeHelpers/Responses/McpResponseVerify.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 
-#include "Components/StaticMeshComponent.h"
 #include "Domains/ControlActor/McpActorSupport.h"
 #include "Domains/ControlActor/Placement/McpPlacementMount.h"
-#include "Engine/StaticMesh.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 
 namespace McpRelations
@@ -26,63 +24,6 @@ constexpr int32 MaxMembers = 24;
 const TCHAR* const AllKinds[] = {TEXT("on"),     TEXT("mounted"), TEXT("inside"), TEXT("nextTo"), TEXT("faces"),
                                  TEXT("groups"), TEXT("rows"),    TEXT("rings"),  TEXT("roles")};
 
-FString ShapeOf(const AActor* Actor, const FBox& Box)
-{
-    const UStaticMeshComponent* Root = Cast<UStaticMeshComponent>(Actor->GetRootComponent());
-    const FVector Size = Box.GetSize() / 5.0;
-    return FString::Printf(TEXT("%s %s %.0f %.0f %.0f"), *Actor->GetClass()->GetName(),
-                           Root && Root->GetStaticMesh() ? *Root->GetStaticMesh()->GetName() : TEXT("-"),
-                           FMath::Max(Size.X, Size.Y), FMath::Min(Size.X, Size.Y), Size.Z);
-}
-} // namespace
-
-// The items, named as replies name actors (the label, or the object name when another actor shares the label).
-TArray<FItem> CollectItems(UWorld* World, const TSet<AActor*>& Named, bool bArea, const FVector& Center, double Radius,
-                           int32 MaxActors, int32& OutInScope)
-{
-    TMap<FString, int32> Labels;
-    for (TActorIterator<AActor> It(World); It; ++It)
-    {
-        ++Labels.FindOrAdd(It->GetActorLabel().ToLower());
-    }
-    TArray<FItem> Items;
-    for (TActorIterator<AActor> It(World); It; ++It)
-    {
-        AActor* Actor = *It;
-        const FBox Box = Actor->IsHidden() || McpPlacement::IsBoundsOnlyActor(Actor) || !McpCapabilityPrincipal::ActiveRequestPermitsObject(Actor)
-            ? FBox(ForceInit) : McpPlacement::DrawnBounds(*Actor);
-        if (!Box.IsValid || Box.GetExtent().GetMax() < 1.0 ||
-            (bArea && !Named.Contains(Actor) && Box.ComputeSquaredDistanceToPoint(Center) > Radius * Radius))
-        {
-            continue;
-        }
-        FItem& Item = Items.AddDefaulted_GetRef();
-        Item.Actor = Actor;
-        Item.Name = Labels.FindRef(Actor->GetActorLabel().ToLower()) > 1 ? Actor->GetName() : Actor->GetActorLabel();
-        Item.Box = Box;
-        Item.bGround = McpPlacement::McpIsGroundLike(Actor);
-        Item.Shape = ShapeOf(Actor, Box);
-        Item.Print = DrawnFootprint(*Actor);
-    }
-    OutInScope = Items.Num();
-    if (Items.Num() > MaxActors)
-    {
-        Items.StableSort([&Named, bArea, &Center](const FItem& A, const FItem& B) {
-            const bool bNamedA = Named.Contains(A.Actor);
-            if (bNamedA != Named.Contains(B.Actor))
-            {
-                return bNamedA;
-            }
-            return bArea ? A.Box.ComputeSquaredDistanceToPoint(Center) < B.Box.ComputeSquaredDistanceToPoint(Center)
-                         : A.Box.GetVolume() > B.Box.GetVolume();
-        });
-        Items.SetNum(MaxActors);
-    }
-    return Items;
-}
-
-namespace
-{
 FString ReadKinds(const TSharedPtr<FJsonObject>& Payload, TSet<FString>& OutKinds)
 {
     for (const FString& Kind : McpHandlerUtils::GetStringArrayField(Payload, TEXT("kinds")))

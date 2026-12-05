@@ -1,6 +1,6 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 
-#include "Domains/Lighting/McpLightingBuildCompatibility.h"
+#include "Domains/Lighting/McpLightingBuildRun.h"
 #include "Domains/Lighting/McpLightingPrivate.h"
 
 #include "Components/LightComponent.h"
@@ -16,8 +16,9 @@
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "Lightmass/LightmassImportanceVolume.h"
+#include "Misc/App.h"
 
-#include "LevelEditorSubsystem.h"
+#include "EngineUtils.h"
 
 namespace McpLightingHandlers
 {
@@ -51,6 +52,73 @@ bool TryParseLightingQuality(
         }
     }
     return false;
+}
+
+// What the build ended as. A failure says why a build can fail instead of a bare BUILD_FAILED.
+void ReplyBuildLighting(UEngineWireSubsystem& Subsystem, const FString& RequestId,
+    const TSharedPtr<FMcpBridgeWebSocket>& RequestingSocket, UWorld* World, const FString& QualityName,
+    const McpLightingBuildRun::FEnded& Ended)
+{
+    TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
+    Resp->SetBoolField(TEXT("success"), Ended.bApplied);
+    Resp->SetStringField(TEXT("quality"), QualityName);
+    Resp->SetBoolField(TEXT("applied"), Ended.bApplied);
+    Resp->SetNumberField(TEXT("durationSeconds"), Ended.Seconds);
+    if (Ended.bApplied)
+    {
+        Subsystem.SendAutomationResponse(RequestingSocket, RequestId, true,
+            FString::Printf(TEXT("Lighting build (%s) completed and applied in %.0f s."), *QualityName, Ended.Seconds), Resp);
+        return;
+    }
+    if (Ended.bCancelled)
+    {
+        Subsystem.SendAutomationResponse(RequestingSocket, RequestId, false,
+            FString::Printf(TEXT("Lighting build (%s) cancelled after %.0f s; the level keeps the lighting it had."), *QualityName, Ended.Seconds),
+            Resp, TEXT("CANCELLED"));
+        return;
+    }
+    if (Ended.bBuilt)
+    {
+        Subsystem.SendAutomationResponse(RequestingSocket, RequestId, false,
+            FString::Printf(TEXT("Lighting was built (%s) but not applied: the editor waits for Apply Now on its lighting notification, ")
+                TEXT("because auto-apply is off (Editor Preferences > Level Editor > Miscellaneous) or Play is running."), *QualityName),
+            Resp, TEXT("LIGHTING_NOT_APPLIED"));
+        return;
+    }
+    TArray<FString> Reasons;
+    int32 StaticLights = 0;
+    int32 ImportanceVolumes = 0;
+    if (!GetDefault<URendererSettings>()->bAllowStaticLighting)
+    {
+        Reasons.Add(TEXT("Project setting r.AllowStaticLighting is disabled (Rendering > Lighting)"));
+    }
+    if (World)
+    {
+        for (TActorIterator<AActor> It(World); It; ++It)
+        {
+            ImportanceVolumes += It->IsA<ALightmassImportanceVolume>() ? 1 : 0;
+            const ULightComponent* Light = It->FindComponentByClass<ULightComponent>();
+            StaticLights += Light && Light->Mobility != EComponentMobility::Movable ? 1 : 0;
+        }
+    }
+    if (StaticLights == 0)
+    {
+        Reasons.Add(TEXT("No static or stationary lights in the level; nothing to bake"));
+    }
+    if (ImportanceVolumes == 0)
+    {
+        Reasons.Add(TEXT("No LightmassImportanceVolume (create_lightmass_volume) - builds without one are slow or refused"));
+    }
+    if (Reasons.Num() == 0)
+    {
+        Reasons.Add(TEXT("Lightmass/Swarm reported failure; see the editor log (LogLightmassSolver, LogSwarm) for details"));
+    }
+    Resp->SetArrayField(TEXT("reasons"), McpHandlerUtils::ToJsonStringArray(Reasons));
+    Resp->SetNumberField(TEXT("staticLightCount"), StaticLights);
+    Resp->SetNumberField(TEXT("lightmassImportanceVolumeCount"), ImportanceVolumes);
+    Subsystem.SendAutomationResponse(RequestingSocket, RequestId, false,
+        FString::Printf(TEXT("Lighting build failed with quality: %s. %s"), *QualityName, *FString::Join(Reasons, TEXT("; "))),
+        Resp, TEXT("BUILD_FAILED"));
 }
 
 }
@@ -96,83 +164,50 @@ bool HandleBuildLighting(
         return true;
     }
 
-#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 3
-    ULevelEditorSubsystem* LevelEditorSubsystem =
-        GEditor->GetEditorSubsystem<ULevelEditorSubsystem>();
-    if (!LevelEditorSubsystem)
+    // A lighting build hands the renderer its new lightmaps and volumetric samples, and without a renderer (-nullrhi)
+    // the engine asserts on the textures it cannot make (it died in RenderCore creating the first render target): the
+    // editor went down. Nothing is built. The level's own refusal above comes first: it holds in any editor.
+    if (!FApp::CanEverRender())
     {
-        Subsystem.SendAutomationError(
-            RequestingSocket,
-            RequestId,
-            TEXT("Level editor subsystem not available"),
-            TEXT("SUBSYSTEM_NOT_FOUND"));
+        Subsystem.SendAutomationError(RequestingSocket, RequestId,
+            TEXT("This editor has no renderer (-nullrhi), and a lighting build needs one to take its lightmaps: build lighting from an editor that renders. Nothing was built."),
+            TEXT("NO_RENDERER"));
         return true;
     }
-    const bool bBuildSucceeded =
-        LevelEditorSubsystem->BuildLightMaps(QualityEnum, /*bWithReflectionCaptures*/ false);
-#else
-    const bool bBuildSucceeded =
-        RunLegacyLightingBuild(*World, QualityEnum);
-#endif
 
-    TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
-    Resp->SetBoolField(TEXT("success"), bBuildSucceeded);
-    Resp->SetStringField(TEXT("quality"), QualityName);
-    FString ReasonText;
-    if (!bBuildSucceeded)
+    // Started and left to the editor's tick: the call answers once the build has ended, and a cancel stops it.
+    const TWeakObjectPtr<UEngineWireSubsystem> WeakSubsystem(&Subsystem);
+    const TWeakObjectPtr<UWorld> WeakWorld(World);
+    FString StartError;
+    TFunction<void()> Cancel = McpLightingBuildRun::Start(QualityEnum,
+        [WeakSubsystem, RequestId, QualityName](double Seconds)
+        {
+            if (UEngineWireSubsystem* Self = WeakSubsystem.Get())
+            {
+                Self->SendProgressUpdate(RequestId, -1.0f,
+                    FString::Printf(TEXT("Building lighting (%s) for %.0f s."), *QualityName, Seconds), true);
+            }
+        },
+        [WeakSubsystem, WeakWorld, RequestId, RequestingSocket, QualityName](const McpLightingBuildRun::FEnded& Ended)
+        {
+            UEngineWireSubsystem* Self = WeakSubsystem.Get();
+            if (!Self)
+            {
+                return;
+            }
+            Self->RunLatentReply(RequestId, TEXT("manage_level build_lighting"), [&]()
+            {
+                ReplyBuildLighting(*Self, RequestId, RequestingSocket, WeakWorld.Get(), QualityName, Ended);
+            });
+        },
+        StartError);
+    if (!Cancel)
     {
-        // Say why a build can fail instead of a bare BUILD_FAILED.
-        TArray<FString> Reasons;
-        if (!GetDefault<URendererSettings>()->bAllowStaticLighting)
-        {
-            Reasons.Add(TEXT("Project setting r.AllowStaticLighting is disabled (Rendering > Lighting)"));
-        }
-        int32 StaticLights = 0;
-        int32 ImportanceVolumes = 0;
-        for (TActorIterator<AActor> It(World); It; ++It)
-        {
-            if (It->IsA<ALightmassImportanceVolume>())
-            {
-                ++ImportanceVolumes;
-            }
-            if (ULightComponent* Light = It->FindComponentByClass<ULightComponent>())
-            {
-                if (Light->Mobility != EComponentMobility::Movable)
-                {
-                    ++StaticLights;
-                }
-            }
-        }
-        if (StaticLights == 0)
-        {
-            Reasons.Add(TEXT("No static or stationary lights in the level; nothing to bake"));
-        }
-        if (ImportanceVolumes == 0)
-        {
-            Reasons.Add(TEXT("No LightmassImportanceVolume (create_lightmass_volume) - builds without one are slow or refused"));
-        }
-        if (GEditor->IsLightingBuildCurrentlyRunning())
-        {
-            Reasons.Add(TEXT("A lighting build is already running"));
-        }
-        if (Reasons.Num() == 0)
-        {
-            Reasons.Add(TEXT("Lightmass/Swarm reported failure; see the editor log (LogLightmassSolver, LogSwarm) for details"));
-        }
-        Resp->SetArrayField(TEXT("reasons"), McpHandlerUtils::ToJsonStringArray(Reasons));
-        ReasonText = FString::Join(Reasons, TEXT("; "));
-        Resp->SetNumberField(TEXT("staticLightCount"), StaticLights);
-        Resp->SetNumberField(TEXT("lightmassImportanceVolumeCount"), ImportanceVolumes);
+        Subsystem.SendAutomationError(RequestingSocket, RequestId, StartError, TEXT("LIGHTING_BUILD_RUNNING"));
+        return true;
     }
-    Subsystem.SendAutomationResponse(
-        RequestingSocket,
-        RequestId,
-        bBuildSucceeded,
-        bBuildSucceeded
-            ? FString::Printf(TEXT("Lighting build completed with quality: %s"), *QualityName)
-            : FString::Printf(TEXT("Lighting build failed with quality: %s. %s"), *QualityName, *ReasonText),
-        Resp,
-        bBuildSucceeded ? FString() : TEXT("BUILD_FAILED"));
+    Subsystem.RegisterAutomationRequestCancellation(RequestId, MoveTemp(Cancel));
+    Subsystem.SendProgressUpdate(RequestId, 0.0f, FString::Printf(TEXT("Lighting build (%s) started."), *QualityName), true);
     return true;
 }
 

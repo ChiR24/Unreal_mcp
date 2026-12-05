@@ -8,7 +8,9 @@
 // primary, plus the member's pinned selector value. The twin runs right after
 // its source case, so it sees the same setup state and captured values. Both
 // the live runner and the parameter audit apply it, so the advertised action
-// is covered by the same evidence as the name it replaced.
+// is covered by the same evidence as the name it replaced. A source case whose
+// repeat would collide with what it made itself (a node created at a fixed
+// graph position) names the arguments its twin changes in `twinArguments`.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -52,7 +54,8 @@ function twinExpectation(expected) {
   // A twin repeats a mutation its source already made, so the narrow
   // idempotency alternatives the grammar allows on success-primary cases apply.
   const alternatives = expected.split('|').map((entry) => entry.trim());
-  for (const extra of ['already exists', 'not found']) {
+  // A creation repeated under the same name finds the name taken (NAME_TAKEN).
+  for (const extra of ['already exists', 'not found', 'name_taken']) {
     if (!alternatives.includes(extra)) alternatives.push(extra);
   }
   return alternatives.join('|');
@@ -70,15 +73,20 @@ export function withFoldTwins(cases) {
     const tool = testCase?.toolName;
     const action = testCase?.arguments?.action;
     const fold = typeof tool === 'string' && typeof action === 'string' ? index.get(tool)?.get(action) : undefined;
-    if (fold === undefined || covered.has(caseKey(tool, fold.primary))) continue;
+    // A case whose call cannot be repeated (it opens something a second call is refused for) opts out with
+    // foldTwin: false, and the twin comes from the next case naming a member.
+    if (fold === undefined || testCase.foldTwin === false || covered.has(caseKey(tool, fold.primary))) continue;
     covered.add(caseKey(tool, fold.primary));
     out.push({
       scenario: `${testCase.scenario ?? action} [twin: ${fold.primary}]`,
       toolName: tool,
-      arguments: { ...testCase.arguments, action: fold.primary, ...fold.pins },
+      arguments: { ...testCase.arguments, ...(testCase.twinArguments ?? {}), action: fold.primary, ...fold.pins },
       expected: twinExpectation(testCase.expected),
       ...(testCase.timeoutMs === undefined ? {} : { timeoutMs: testCase.timeoutMs }),
       ...(testCase.consent === undefined ? {} : { consent: testCase.consent }),
+      ...(testCase.repeatWhile === undefined ? {} : { repeatWhile: testCase.repeatWhile }),
+      // The twin reads what its source reads, so it is skipped with the case its source depends on.
+      ...(testCase.dependsOn === undefined ? {} : { dependsOn: testCase.dependsOn }),
       foldTwinOf: action
     });
   }

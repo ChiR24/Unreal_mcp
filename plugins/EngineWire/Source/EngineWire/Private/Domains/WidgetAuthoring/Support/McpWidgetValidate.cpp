@@ -68,7 +68,7 @@ FString McpWidgetNameConflict(UWidgetBlueprint* WidgetBP, const FName Name)
 {
     if (const UWidget* Existing = WidgetBP->WidgetTree->FindWidget(Name))
     {
-        return FString::Printf(TEXT("'%s' is already a %s in this widget tree"), *Name.ToString(), *Existing->GetClass()->GetName());
+        return FString::Printf(TEXT("a %s named '%s' already exists in this widget tree"), *Existing->GetClass()->GetName(), *Name.ToString());
     }
     const FProperty* Bound = WidgetBP->ParentClass ? WidgetBP->ParentClass->FindPropertyByName(Name) : nullptr;
     if (Bound && (Bound->HasMetaData(TEXT("BindWidget")) || Bound->HasMetaData(TEXT("BindWidgetOptional"))))

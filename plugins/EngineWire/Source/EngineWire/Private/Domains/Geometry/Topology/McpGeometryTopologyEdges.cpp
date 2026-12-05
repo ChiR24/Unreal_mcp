@@ -1,3 +1,4 @@
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Domains/Geometry/McpGeometryHandlers.h"
 
 #if MCP_HAS_FULL_GEOMETRY_SCRIPT
@@ -29,7 +30,7 @@ bool HandleLoopCut(UEngineWireSubsystem* Self, const FString& RequestId,
             FVector3d PlaneOrigin = Bounds.Center();
             PlaneOrigin[AxisIndex] = FMath::Lerp(Bounds.Min[AxisIndex], Bounds.Max[AxisIndex], static_cast<double>(Cut) / (NumCuts + 1));
             UE::Geometry::FMeshPlaneCut PlaneCut(&EditMesh, PlaneOrigin, PlaneNormal);
-#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 3
+#if MCP_PLANE_CUT_SPLIT_EDGES_TAKES_TRIANGLE_SELECTION
             PlaneCut.SplitEdgesOnly(false, nullptr);
 #else
             PlaneCut.SplitEdgesOnly(false);

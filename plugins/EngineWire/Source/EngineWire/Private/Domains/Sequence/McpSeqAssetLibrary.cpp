@@ -3,6 +3,8 @@
 #include "Domains/Sequence/McpSeqEditorSupport.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetReferencers.h"
 #include "Domains/Sequence/McpSeqPathSecurity.h"
+#include "ISourceControlModule.h"
+#include "ISourceControlProvider.h"
 
 // The level sequence a duplicate or rename moves, to DestinationPath under /Game. Anything else is refused here: an
 // unwritable path (a copy into, or a rename out of, engine content went through), a missing or non-sequence source,
@@ -175,6 +177,19 @@ bool UEngineWireSubsystem::HandleSequenceRename(
   }
 
   if (!McpResolveSequenceMove(this, Socket, RequestId, Path, NewName, true)) {
+    return true;
+  }
+  // The editor renames nothing while revision control is on and cannot reach its provider ("Revision control is
+  // unresponsive"), which answered a bare OPERATION_FAILED.
+  ISourceControlModule &SourceControl = ISourceControlModule::Get();
+  if (SourceControl.IsEnabled() && !SourceControl.GetProvider().IsAvailable()) {
+    SendAutomationError(
+        Socket, RequestId,
+        FString::Printf(TEXT("Revision control (%s) is on but not answering, and the editor renames nothing then: "
+                             "connect the provider, or switch to one that answers (manage_asset source_control "
+                             "sourceControlOp=enable)."),
+                        *SourceControl.GetProvider().GetName().ToString()),
+        TEXT("SOURCE_CONTROL_UNAVAILABLE"));
     return true;
   }
   if (UEditorAssetLibrary::RenameAsset(Path, NewName)) {

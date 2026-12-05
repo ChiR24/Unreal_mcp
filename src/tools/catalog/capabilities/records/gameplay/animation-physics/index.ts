@@ -9,6 +9,13 @@ import { ANIM_AUTHORED_1 } from './authoring-1.data.js';
 import { ANIM_AUTHORED_2 } from './authoring-2.data.js';
 import { ANIM_AUTHORED_3 } from './authoring-3.data.js';
 import { SKELETON_RECORDS } from './skeleton.data.js';
+import { DESTRUCTION_RECORDS } from './destruction.data.js';
+import { SIM_CACHE_RECORDS } from './sim-cache.data.js';
+import { DEFORMABLE_RECORDS } from './deformable.data.js';
+import { GROOM_RECORDS } from './groom.data.js';
+import { CLOTH_DATAFLOW_RECORDS } from './cloth-dataflow.data.js';
+import { MUTABLE_RECORDS } from './mutable.data.js';
+import { FACIAL_RECORDS } from './facial.data.js';
 import { applyFolds } from '../../shared/fold.js';
 import { ANIMATION_PHYSICS_FOLDS } from '../../folds/animation-physics.folds.js';
 
@@ -18,6 +25,13 @@ export const ANIMATION_PHYSICS_UNFOLDED_SOURCES: readonly CapabilityRecordSource
   ...ANIM_AUTHORED_2,
   ...ANIM_AUTHORED_3,
   ...SKELETON_RECORDS,
+  ...DESTRUCTION_RECORDS,
+  ...SIM_CACHE_RECORDS,
+  ...DEFORMABLE_RECORDS,
+  ...GROOM_RECORDS,
+  ...CLOTH_DATAFLOW_RECORDS,
+  ...MUTABLE_RECORDS,
+  ...FACIAL_RECORDS,
 ];
 
 export const ANIMATION_PHYSICS_SOURCES: readonly CapabilityRecordSource[] = applyFolds(ANIMATION_PHYSICS_UNFOLDED_SOURCES, ANIMATION_PHYSICS_FOLDS, 'animation_physics');

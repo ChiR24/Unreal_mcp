@@ -54,7 +54,7 @@ bool HandleHostLanServer(
     FString FullMapPath = MapName;
     if (!FullMapPath.StartsWith(TEXT("/")) && !FullMapPath.Contains(TEXT(":")))
     {
-        FullMapPath = FString::Printf(TEXT("/Game/%s"), *MapName);
+        FullMapPath = McpRootedContentPath(MapName);
     }
 
     FString TravelURL = FullMapPath + FullTravelOptions;

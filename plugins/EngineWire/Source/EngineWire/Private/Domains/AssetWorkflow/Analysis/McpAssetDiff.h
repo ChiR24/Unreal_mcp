@@ -6,6 +6,7 @@
 
 class FMcpBridgeWebSocket;
 class UBlueprint;
+class UPackage;
 class UDataTable;
 class UEngineWireSubsystem;
 
@@ -35,6 +36,11 @@ namespace McpAssetDiff
 	void DiffBlueprint(FMcpAssetDiff& Diff, UBlueprint* Live, UBlueprint* Other);
 	/** Rows added, removed or changed (McpAssetDiffBlueprint.cpp). */
 	void DiffDataTable(FMcpAssetDiff& Diff, UDataTable* Live, UDataTable* Other);
+
+	/** A copy of Live's saved file, loaded read-only for diffing (from a copy in Saved/Diff); null with OutCode and
+	 *  OutError when it has none or it does not load. ReleaseSaved lets it go and deletes the copy. */
+	UObject* LoadSaved(const UObject* Live, UPackage*& OutPackage, FString& OutDir, FString& OutCode, FString& OutError);
+	void ReleaseSaved(UPackage* Package, const FString& Dir);
 
 	bool HandleDiffAsset(UEngineWireSubsystem* Bridge, const FString& RequestId,
 		const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);

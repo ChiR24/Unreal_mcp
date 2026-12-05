@@ -41,8 +41,8 @@ const testCases = [
     toolName: 'manage_blueprint',
     arguments: { action: 'create', name: BLUEPRINT_NAME, savePath: TEST_FOLDER, parentClass: 'Actor' },
     expected: 'success',
-    captureResult: { key: 'blueprintPath', fromField: 'result.assetPath' },
-    assertions: [{ path: 'structuredContent.result.assetPath', equals: EXPECTED_BLUEPRINT_PATH, label: 'interaction target blueprint path returned' }]
+    captureResult: { key: 'blueprintPath', fromField: 'result.blueprintPath' },
+    assertions: [{ path: 'structuredContent.result.blueprintPath', equals: EXPECTED_BLUEPRINT_PATH, label: 'interaction target blueprint path returned' }]
   },
 
   // === INTERACTION COMPONENT ===
@@ -60,7 +60,7 @@ const testCases = [
     assertions: [{ path: 'structuredContent.result.openAngle', equals: 110, label: 'door open angle set at creation' }, { path: 'structuredContent.result.openTime', equals: 0.75, label: 'door open time set at creation' }, { path: 'structuredContent.result.autoClose', equals: true, label: 'door auto-close set at creation' }, { path: 'structuredContent.result.requiresKey', equals: true, label: 'door key requirement set at creation' }, { path: 'structuredContent.result.assetPath', equals: EXPECTED_DOOR_PATH, label: 'door asset path returned' }, { path: 'structuredContent.result.opensOnApproach', equals: true, label: 'door opening logic written' }, { path: 'structuredContent.result.compiled', equals: true, label: 'door compiles with its opening logic' }]
   },
   { scenario: 'CREATE: create_door_actor again on the existing door', toolName: 'manage_interaction', arguments: { action: 'create_door_actor', name: DOOR_NAME, folder: TEST_FOLDER }, expected: 'success', assertions: [{ path: 'structuredContent.result.alreadyExisted', equals: true, label: 'existing door answered' }, { path: 'structuredContent.result.opensOnApproach', equals: true, label: 'existing door keeps one opening logic' }] },
-  { scenario: 'CONFIG: configure_door_properties', toolName: 'manage_interaction', arguments: { action: 'configure_door_properties', doorPath, openAngle: 95, openTime: 1.25, locked: true }, expected: 'success', assertions: [{ path: 'structuredContent.result.doorPath', equals: EXPECTED_DOOR_PATH, label: 'door config target returned' }, { path: 'structuredContent.result.openAngle', equals: 95, label: 'door config open angle applied' }, { path: 'structuredContent.result.openTime', equals: 1.25, label: 'door config open time applied' }, { path: 'structuredContent.result.locked', equals: true, label: 'door locked flag applied' }] },
+  { scenario: 'CONFIG: configure_door_properties', toolName: 'manage_interaction', arguments: { action: 'configure_door_properties', doorPath, openAngle: 95, openTime: 1.25, locked: true }, expected: 'success', assertions: [{ path: 'structuredContent.result.assetPath', equals: EXPECTED_DOOR_PATH, label: 'door config target returned' }, { path: 'structuredContent.result.openAngle', equals: 95, label: 'door config open angle applied' }, { path: 'structuredContent.result.openTime', equals: 1.25, label: 'door config open time applied' }, { path: 'structuredContent.result.locked', equals: true, label: 'door locked flag applied' }] },
   { scenario: 'CONFIG: configure_door_properties changes only what it is given', toolName: 'manage_interaction', arguments: { action: 'configure_door_properties', doorPath, openAngle: 100 }, expected: 'success', assertions: [{ path: 'structuredContent.result.openAngle', equals: 100, label: 'door angle changed' }] },
   {
     scenario: 'CREATE: create_switch_actor',
@@ -88,7 +88,7 @@ const testCases = [
     arguments: { action: 'create_lever_actor', name: LEVER_NAME, folder: TEST_FOLDER },
     expected: 'success',
     captureResult: { key: 'leverPath', fromField: 'result.leverPath' },
-    assertions: [{ path: 'structuredContent.result.leverPath', equals: EXPECTED_LEVER_PATH, label: 'lever path returned' }, { path: 'structuredContent.result.blueprintPath', equals: EXPECTED_LEVER_PATH, label: 'lever blueprint path returned' }, { path: 'structuredContent.result.dispatcher', equals: 'OnSwitchChanged', label: 'the lever fires OnSwitchChanged' }]
+    assertions: [{ path: 'structuredContent.result.leverPath', equals: EXPECTED_LEVER_PATH, label: 'lever path returned' }, { path: 'structuredContent.result.assetPath', equals: `${TEST_FOLDER}/${LEVER_NAME}`, label: 'lever blueprint path returned' }, { path: 'structuredContent.result.dispatcher', equals: 'OnSwitchChanged', label: 'the lever fires OnSwitchChanged' }]
   },
 
   // === DESTRUCTIBLES ===
@@ -112,6 +112,18 @@ const testCases = [
   // === CLEANUP ===
   { scenario: 'INFO: get_interaction_info trigger', toolName: 'manage_interaction', arguments: { action: 'get_interaction_info', triggerPath }, expected: 'success', assertions: [{ path: 'structuredContent.result.assetType', equals: 'Trigger', label: 'interaction info reports trigger asset type' }] },
   { scenario: 'INFO: get_interaction_info actor', toolName: 'manage_interaction', arguments: { action: 'get_interaction_info', actorName: TEST_ACTOR }, expected: 'success', assertions: [{ path: 'structuredContent.result.assetType', equals: 'Actor', label: 'interaction info reports placed actor' }] },
+  // === VERIFY ===
+  { scenario: 'VERIFY: verify_dialogue plays a branching talk every way', toolName: 'manage_interaction', arguments: { action: 'verify_dialogue', startNode: 'Hello', startFlags: ['MetBefore'], freeFlags: ['HasGold'], maxLineChars: 40, maxStates: 100000, nodes: [
+    { id: 'Hello', speaker: 'Smith', line: 'Back again? Need a blade sharpened?', choices: [{ text: 'Yes', requires: ['HasGold'], next: 'Paid' }, { text: 'No', next: 'Bye' }, { text: 'Remember me?', requires: ['MetBefore'], clears: ['MetBefore'], next: 'Hello' }] },
+    { id: 'Paid', line: 'Done. Mind the edge, it bites.', end: true },
+    { id: 'Bye', line: 'Suit yourself, stranger, and good luck out there on the road.', end: true },
+    { id: 'Secret', line: 'Nobody gets here.', end: true },
+  ] }, expected: 'success', assertions: [{ path: 'structuredContent.result.unreached', includes: 'Secret', label: 'the node no choice leads to is named' }, { path: 'structuredContent.result.longLines', length: 1, label: 'the one line over 40 characters' }] },
+  { scenario: 'Setup: a row struct for dialogue nodes read from a table', toolName: 'manage_asset', arguments: { action: 'create_row_struct', name: `S_Dialogue_${ts}`, path: TEST_FOLDER, save: true }, expected: 'success', captureResult: { key: 'dialogueStruct', fromField: 'result.assetPath' } },
+  { scenario: 'Setup: a dialogue table', toolName: 'manage_asset', arguments: { action: 'create_data_table', name: `DT_Dialogue_${ts}`, path: TEST_FOLDER, rowStructPath: '${captured:dialogueStruct}', save: true }, expected: 'success', captureResult: { key: 'dialogueTable', fromField: 'result.assetPath' } },
+  { scenario: 'Setup: a dialogue row', toolName: 'manage_asset', arguments: { action: 'add_data_table_row', dataTablePath: '${captured:dialogueTable}', rowName: 'Greeting', rowData: {}, save: true }, expected: 'success' },
+  { scenario: 'VERIFY: verify_dialogue reads nodes from a Data Table\'s rows', toolName: 'manage_interaction', arguments: { action: 'verify_dialogue', dataTable: '${captured:dialogueTable}' }, expected: 'success', assertions: [{ path: 'structuredContent.result.nodes', equals: 1, label: 'the row is a node' }] },
+  { scenario: 'ERROR: verify_dialogue with a choice to no node', toolName: 'manage_interaction', arguments: { action: 'verify_dialogue', nodes: [{ id: 'Hello', choices: [{ text: 'Go', next: 'Nowhere' }] }] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'Cleanup: delete test actor', toolName: 'control_actor', arguments: { action: 'delete', actorName: TEST_ACTOR }, expected: 'success|not found' },
 ];
 

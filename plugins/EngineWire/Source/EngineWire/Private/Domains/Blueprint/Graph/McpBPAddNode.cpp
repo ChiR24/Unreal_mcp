@@ -133,8 +133,7 @@ bool HandleBlueprintAddNode(const FBlueprintActionContext &Context) {
     {
       FString OverlapMessage;
       TSharedPtr<FJsonObject> OverlapDetails;
-      if (McpGraphLayout::RefuseOverlappingNode(TargetGraph, NewNode, PosX, PosY, OverlapMessage, OverlapDetails,
-                                                McpGraphLayout::NamesNoPosition(LocalPayload)))
+      if (McpGraphLayout::RefuseOverlappingNode(TargetGraph, NewNode, PosX, PosY, OverlapMessage, OverlapDetails, true))
       {
         Bridge.SendAutomationResponse(RequestingSocket, RequestId, false,
                                OverlapMessage, OverlapDetails,
@@ -160,7 +159,7 @@ bool HandleBlueprintAddNode(const FBlueprintActionContext &Context) {
 
     SendBlueprintAddNodeResult(Bridge, RequestId, RequestingSocket, RegistryKey,
                                TargetGraph, NewNode, PosX, PosY, bSaved, NodeName,
-                               FunctionName, VariableName);
+                               FunctionName, VariableName, McpGraphLayout::MovedNote(LocalPayload, *NewNode, PosX));
     return true;
   }
 

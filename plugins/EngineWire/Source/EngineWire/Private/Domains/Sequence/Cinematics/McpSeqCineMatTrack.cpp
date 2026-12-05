@@ -4,6 +4,7 @@
 #include "Domains/Sequence/McpSeqEditorSupport.h"
 
 #include "Components/PrimitiveComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "MovieScene.h"
 #include "MovieScenePossessable.h"
@@ -172,7 +173,12 @@ bool HandleAddMaterialParameterTrack(const TSharedPtr<FJsonObject> &Params,
                            TEXT("MATERIAL_SLOT_NOT_FOUND"));
     return true;
   }
-  if (ExpectedMaterial && CurrentMaterial != ExpectedMaterial) {
+  // A material track the sequence already plays on this slot (open in Sequencer) has put a dynamic instance of the
+  // slot's material there: the slot still holds that material, under the instance animating it.
+  UMaterialInterface *SlotMaterial = CurrentMaterial;
+  while (SlotMaterial != ExpectedMaterial && SlotMaterial && SlotMaterial->IsA<UMaterialInstanceDynamic>())
+    SlotMaterial = Cast<UMaterialInstanceDynamic>(SlotMaterial)->Parent;
+  if (ExpectedMaterial && SlotMaterial != ExpectedMaterial) {
     OutResult = MakeResult(
         false, TEXT("add_material_parameter_track"),
         TEXT("materialPath does not match the component material slot"),

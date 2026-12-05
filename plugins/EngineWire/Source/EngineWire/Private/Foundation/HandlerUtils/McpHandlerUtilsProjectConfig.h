@@ -28,4 +28,11 @@ struct FProjectConfigEntry
  */
 bool WriteProjectConfigValues(const TArray<FProjectConfigEntry>& Entries, const FString& ConfigName,
     FString& OutFile, TArray<FString>& OutWritten, FString& OutError);
+
+/**
+ * Sets [Section] Key=Value in the running editor's config branch for ConfigName (Engine, Game, Input, Scalability,
+ * Editor), where engine code reads it, so a value written to Default<ConfigName>.ini holds without a restart.
+ * Returns false for a config name with no such branch.
+ */
+bool SetLiveConfigValue(const FString& Section, const FString& Key, const FString& Value, const FString& ConfigName);
 }

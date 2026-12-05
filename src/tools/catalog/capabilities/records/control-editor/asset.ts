@@ -143,7 +143,7 @@ export const ASSET_RECORDS: readonly CapabilityRecordSource[] = [
     parentTool: 'control_editor', action: 'save_all', domain: D, family: F,
     aliases: ['manage_asset.save_all'],
     topics: ['save all', 'save everything', 'save dirty packages', 'save project', 'save assets', 'save asset', 'save one asset'],
-    summary: 'Save every level and asset with unsaved changes, or only the packages named in assetPaths (the other dirty ones stay unsaved and are listed in leftDirtyPackages). Temporary packages are skipped; one that fails to save (read-only, not checked out) is listed in failedPackages and fails the call with SAVE_FAILED while the rest stay written. Refused during a Movie Render Queue render (RENDER_IN_PROGRESS). Not undoable.',
+    summary: 'Save every level and asset with unsaved changes, or only the packages named in assetPaths (the other dirty ones stay unsaved and are listed in leftDirtyPackages). Temporary packages and engine content the engine marked changed itself are skipped and listed with the skipped ones; one that fails to save (read-only, not checked out) is listed in failedPackages and fails the call with SAVE_FAILED while the rest stay written. Refused during a Movie Render Queue render (RENDER_IN_PROGRESS). Not undoable.',
     whenToUse: ['All unsaved changes must be persisted.', 'Only the assets this task changed should be saved (assetPaths), leaving other unsaved work alone.'],
     whenNotToUse: ['Nothing has changed since the last save.',
       'A Movie Render Queue render is running: its sequence is in a temporary state until the job ends, so the save is refused with RENDER_IN_PROGRESS.'],

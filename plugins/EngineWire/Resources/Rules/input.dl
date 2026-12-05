@@ -1,0 +1,69 @@
+// audit_input (McpInputAudit.h): key conflicts in Enhanced Input mapping contexts. Within a context one key mapped to
+// two actions fires both (a clash), unless only their triggers tell them apart (a split); across the contexts of a set
+// the higher priority's action takes the key (the lower one is shadowed when it consumes input) and equal priorities
+// tie; a chord waits for an action no context maps; a player-mappable name used by two actions; actions with keys but
+// no gamepad button while others have one. Keys, trigger lists and names compare case aside, as Unreal's do. Each
+// finding carries the position the audit lists it at; the audit lists a finding once.
+
+.functor lower(s: symbol): symbol
+
+.decl binding(b: number, c: number, a: number, key: symbol, gamepad: number, chord: number, triggers: symbol, name: symbol)
+.decl consumes(a: number)
+.decl set_use(s: number, j: number, c: number, priority: number) // the j-th context of set s, from 0
+
+// Plain (unchorded) bindings by key and trigger list, case aside.
+.decl plain(b: number, c: number, a: number, k: symbol, t: symbol)
+plain(b, c, a, @lower(key), @lower(t)) :- binding(b, c, a, key, _, -1, t, _).
+
+// Within a context.
+.decl key_in(c: number, k: symbol, first: number)
+key_in(c, k, f) :- plain(_, c, _, k, _), f = min b : { plain(b, c, _, k, _) }.
+.decl actions_on(c: number, k: symbol, a: number)
+actions_on(c, k, a) :- plain(_, c, a, k, _).
+.decl many(c: number, k: symbol, n: number)
+many(c, k, n) :- key_in(c, k, _), n = count : { actions_on(c, k, _) }, n > 1.
+.decl sig_actions(c: number, k: symbol, t: symbol, a: number)
+sig_actions(c, k, t, a) :- plain(_, c, a, k, t).
+.decl sig_first(c: number, k: symbol, t: symbol, first: number)
+sig_first(c, k, t, f) :- plain(_, c, _, k, t), f = min b : { plain(b, c, _, k, t) }.
+.decl clash(c: number, k: symbol, t: symbol, n: number)
+clash(c, k, t, n) :- many(c, k, _), sig_first(c, k, t, _), n = count : { sig_actions(c, k, t, _) }, n > 1.
+.decl has_clash(c: number, k: symbol)
+has_clash(c, k) :- clash(c, k, _, _).
+.decl split(c: number, k: symbol, n: number)
+split(c, k, n) :- many(c, k, n), !has_clash(c, k).
+
+// Across the contexts of a set, each at the priority of its first use in the set.
+.decl first_use(s: number, c: number, j: number)
+first_use(s, c, j) :- set_use(s, _, c, _), j = min i : { set_use(s, i, c, _) }.
+.decl priority(s: number, c: number, p: number)
+priority(s, c, p) :- first_use(s, c, j), set_use(s, j, c, p).
+.decl in_set(s: number, b: number, c: number, a: number, k: symbol, p: number)
+in_set(s, b, c, a, k, p) :- plain(b, c, a, k, _), priority(s, c, p).
+.decl set_key(s: number, k: symbol, first: number, top: number)
+set_key(s, k, f, top) :- in_set(s, _, _, _, k, _), f = min b : { in_set(s, b, _, _, k, _) }, top = max p : { in_set(s, _, _, _, k, p) }.
+.decl tie(s: number, k: symbol, w: number, o: number)
+tie(s, k, w, o) :- set_key(s, k, _, top), in_set(s, w, wc, wa, k, top), in_set(s, o, oc, oa, k, top), wc != oc, wa != oa.
+.decl shadowed(s: number, k: symbol, w: number, o: number)
+shadowed(s, k, w, o) :- set_key(s, k, _, top), in_set(s, w, wc, wa, k, top), consumes(wa), in_set(s, o, oc, oa, k, p),
+                        p != top, wc != oc, wa != oa.
+
+// A chord that never fires, a mappable name used twice, and actions without a gamepad button.
+.decl mapped(a: number)
+mapped(a) :- binding(_, _, a, _, _, _, _, _).
+.decl broken_chord(b: number)
+broken_chord(b) :- binding(b, _, _, _, _, chord, _, _), chord != -1, !mapped(chord).
+.decl named(b: number, n: symbol, a: number, c: number)
+named(b, @lower(n), a, c) :- binding(b, c, a, _, _, _, _, n), n != "".
+.decl name_actions(n: symbol, a: number)
+name_actions(n, a) :- named(_, n, a, _).
+.decl duplicate_name(n: symbol, first: number)
+duplicate_name(n, f) :- named(_, n, _, _), f = min b : { named(b, n, _, _) }, m = count : { name_actions(n, _) }, m > 1.
+.decl on_gamepad(a: number)
+on_gamepad(a) :- binding(_, _, a, _, 1, _, _, _).
+.decl any_gamepad()
+any_gamepad() :- on_gamepad(_).
+.decl no_gamepad(a: number)
+no_gamepad(a) :- any_gamepad(), mapped(a), !on_gamepad(a).
+
+.output key_in, clash, split, sig_first, sig_actions, actions_on, set_key, tie, shadowed, broken_chord, named, duplicate_name, no_gamepad

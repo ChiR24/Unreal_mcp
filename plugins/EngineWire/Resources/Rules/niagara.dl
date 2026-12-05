@@ -1,0 +1,36 @@
+// audit_niagara (T047, T005, McpNiagaraAudit.h): the Niagara systems under a path judged for what costs frames when
+// many play at once or far away, and what draws wrong. The readers export each system's effect type and scalability
+// settings for this platform, its enabled emitters' simulation target and bounds, and each data channel's readers and
+// writers (systems through their data channel interfaces, Blueprints through the data channel nodes and functions).
+
+.decl system(s: number, effect_type: number, fixed_bounds: number)
+.decl scalability(s: number, cull_distance: number, max_distance: float, cull_instances: number, max_instances: number,
+                  cull_system_instances: number, max_system_instances: number)
+.decl emitter(s: number, e: number, gpu: number, bounds: symbol, fixed: number) // bounds: CalculateBoundsMode, "" none
+.decl channel(c: number)
+.decl reader(c: number, who: symbol)
+.decl writer(c: number, who: symbol)
+.decl looked(n: number)                  // referencing assets found
+.decl setting(name: symbol, value: number) // max_referencers
+
+// A finding, in the order the audit lists them: by system, then by channel, then the truncation note.
+.decl finding(section: number, i: number, k: number, kind: symbol)
+.output finding
+
+finding(0, s, -1, "no_effect_type") :- system(s, 0, _).
+finding(0, s, -1, "no_distance_cull") :- system(s, 1, _), scalability(s, 0, _, _, _, _, _).
+finding(0, s, -1, "no_distance_cull") :- system(s, 1, _), scalability(s, 1, d, _, _, _, _), d <= 0.0.
+.decl capped(s: number)
+capped(s) :- scalability(s, _, _, 1, n, _, _), n > 0.
+capped(s) :- scalability(s, _, _, _, _, 1, n), n > 0.
+finding(0, s, 0, "no_instance_cap") :- system(s, 1, _), !capped(s).
+finding(0, s, 1 + e, "gpu_dynamic_bounds") :- system(s, _, 0), emitter(s, e, 1, b, 0), b != "Fixed".
+
+.decl read(c: number)
+read(c) :- reader(c, _).
+.decl written(c: number)
+written(c) :- writer(c, _).
+finding(1, c, 0, "channel_never_written") :- channel(c), read(c), !written(c).
+finding(1, c, 0, "channel_never_read") :- channel(c), written(c), !read(c).
+finding(1, c, 0, "channel_unused") :- channel(c), !written(c), !read(c).
+finding(2, 0, 0, "referencers_truncated") :- looked(n), setting("max_referencers", m), n > m.

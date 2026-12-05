@@ -2,4 +2,4 @@
 
 #include "CoreMinimal.h"
 
-DECLARE_LOG_CATEGORY_EXTERN(LogMcpSafeOperations, Log, All);
+ENGINEWIRE_API DECLARE_LOG_CATEGORY_EXTERN(LogMcpSafeOperations, Log, All);

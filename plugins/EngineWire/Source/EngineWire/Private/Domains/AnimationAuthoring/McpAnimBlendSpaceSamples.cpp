@@ -52,11 +52,16 @@ TSharedPtr<FJsonObject> HandleBlendSpaceSampleActions(const FString& SubAction, 
             }
         }
 
-        // AddSample refuses a position another sample holds and an animation of another skeleton or additive type
-        // (INDEX_NONE), after widening the axes; refused here first, so a refusal changes nothing.
-        if (!BlendSpace->ValidateAnimationSequence(Animation) || BlendSpace->IsTooCloseToExistingSamplePoint(SampleValue, INDEX_NONE))
+        // AddSample refuses an animation of another skeleton or additive type and a position another sample holds
+        // (INDEX_NONE), after widening the axes; refused here first, so a refusal changes nothing, and each refusal
+        // names its own cause.
+        if (!BlendSpace->ValidateAnimationSequence(Animation))
         {
-            ANIM_ERROR_RESPONSE(FString::Printf(TEXT("The blend space refused a sample at (%g, %g): another sample is already there, or the animation's skeleton or additive type does not match it"), SampleValue.X, SampleValue.Y), TEXT("SAMPLE_REJECTED"));
+            ANIM_ERROR_RESPONSE(FString::Printf(TEXT("The blend space refused %s: its skeleton or additive type does not match the blend space's"), *Animation->GetName()), TEXT("SAMPLE_REJECTED"));
+        }
+        if (BlendSpace->IsTooCloseToExistingSamplePoint(SampleValue, INDEX_NONE))
+        {
+            ANIM_ERROR_RESPONSE(FString::Printf(TEXT("A sample already exists at (%g, %g); nothing was added"), SampleValue.X, SampleValue.Y), TEXT("SAMPLE_REJECTED"));
         }
         int32 SampleIndex = INDEX_NONE;
         {

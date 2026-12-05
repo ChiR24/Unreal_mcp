@@ -72,6 +72,34 @@ npm run build        # Full build (TypeScript)
 npm run build:core   # TypeScript only
 ```
 
+### Adding a verifier or a generator
+
+A verifier proves something about a level or a project and changes nothing; a generator builds content. Ship the
+verifier first: it is the generator's acceptance test.
+
+1. **Check the engine API.** Read every engine call the feature makes against the engine source of each supported
+   version. A difference between versions goes behind a macro in `Core/Compatibility/`, never in the feature.
+2. **Build a passing and a failing fixture for each verdict.** Logic that needs no level (a search, a solver, a
+   graph) gets known-answer automation tests (`EngineWire.<Domain>.<Feature>`) beside its code. Behavior on real
+   collision, navigation or Play gets a fixture that the integration test builds in the running editor, far from
+   anything else in the level.
+3. **Ship the verifier.** It is read-only and answers with evidence (the play that reaches the goal, the faces that
+   overlap). When it cannot prove an answer, because a budget ran out, a search was cut short or the area searched
+   ended before the floor did, it says `inconclusive`. It never reports a failure it did not prove.
+4. **Ship the generator.** It runs its verifier on what it built and returns that proof in its reply (for example,
+   `generate_dungeon` checks each layout with a search over the grid, builds it, then runs `verify_lock_and_key` on
+   the level's collision). A request that cannot be met returns why, such as the rules that conflict, not a
+   best effort. Solver-backed features use `McpAsp` (the EngineWireASP module, over EngineWireClingo): guard each rule with `rule(Name)`
+   and solve with every rule assumed, so an impossible request comes back as the rules in conflict.
+5. **Register it and add integration cases.** Add the capability record under
+   `src/tools/catalog/capabilities/records/`, update `ALL_CAPABILITY_RECORD_COUNT`, and regenerate with
+   `npm run generate` and `npm run headers:generate` (the TypeScript registry and gateway manifest are untracked
+   build output; the C++ shards and docs it writes are tracked). Add cases to `tests/mcp-tools/<domain>/` for
+   each verdict and each refusal, with every optional parameter on a success path (`npm run test:params` checks).
+6. **Record the evidence.** Run it in a live editor: the integration file, the automation tests
+   (`system_control` `run_build` with `kind: tests` and a filter), and the timings. An engine version not run is
+   reported as not run.
+
 ## Pull Request Process
 
 ### Before Submitting

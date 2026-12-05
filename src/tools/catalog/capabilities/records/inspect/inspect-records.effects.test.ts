@@ -20,7 +20,7 @@ describe('inspect effects: read/write/destructive distribution', () => {
 		expect(del.policy.consent).toBe('explicit');
 	});
 
-	it('write actions are exactly set_property, set_component_property, add_tag, create_snapshot, restore_snapshot', () => {
+	it('write actions are exactly set_property, set_component_property, add_tag, create_snapshot, restore_snapshot, capture_look, delete_look', () => {
 		const writeActions = INSPECT_RECORDS.filter(
 			(r) => r.behavior.effect === 'write',
 		)
@@ -28,7 +28,9 @@ describe('inspect effects: read/write/destructive distribution', () => {
 			.sort();
 		expect(writeActions).toEqual([
 			'add_tag',
+			'capture_look',
 			'create_snapshot',
+			'delete_look',
 			'restore_snapshot',
 			'set_component_property',
 			'set_property',

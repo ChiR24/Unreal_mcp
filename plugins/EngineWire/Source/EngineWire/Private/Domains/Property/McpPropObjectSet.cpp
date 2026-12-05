@@ -6,6 +6,7 @@
 #include "Domains/Property/McpPropCdoPropagation.h"
 #include "Domains/Property/McpPropObjectWatch.h"
 #include "Domains/Property/McpPropTarget.h"
+#include "Domains/Property/McpPropWriteDiff.h"
 
 #include "Dom/JsonObject.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
@@ -178,6 +179,8 @@ bool UEngineWireSubsystem::HandleSetObjectProperty(
   // An instanced object exports under a new name in every copy, so it never reads back as written.
   const bool bCompare = !Property->HasAnyPropertyFlags(CPF_InstancedReference | CPF_ContainsInstancedReference);
   const FString BeforeText = bCompare ? McpPropertyTarget::ValueText(Property, TargetContainer) : FString();
+  // The value the write replaces, for the reply's diff (McpPropertyDiff::AddWriteDiff).
+  const TSharedPtr<FJsonValue> BeforeValue = bCompare ? McpPropertyReflection::ExportWrittenValueToJson(TargetContainer, Property) : nullptr;
   // Modify() marks the package dirty unless told not to: markDirty false left a level unsaved all the same.
   const bool bMarkDirty = GetJsonBoolField(Payload, TEXT("markDirty"), true);
   // Modify used to run with no transaction open, so undo never took a write back. One step holds the write and what it
@@ -232,12 +235,10 @@ bool UEngineWireSubsystem::HandleSetObjectProperty(
 
   bool bCompiledBlueprint = false;
   // The details panel names the property it changed; PostEditChange() named none, so an object that works one value
-  // out from another there (a Niagara system's warm-up tick count from its warm-up time) kept the old one.
-  FPropertyChangedEvent Changed(Property, EPropertyChangeType::ValueSet);
-  if (FProperty* Member = RootObject->GetClass()->FindPropertyByName(FName(*McpPathHead(ResolvedPath)))) Changed.MemberProperty = Member;
-  // An element write names the whole chain, member to leaf, as the details panel does for an entry of a list.
+  // out from another there (a Niagara system's warm-up tick count from its warm-up time) kept the old one. Both name
+  // the whole chain, member to leaf, as the details panel does.
   if (bElement) McpNotifyElementWrite(Element);
-  else RootObject->PostEditChangeProperty(Changed);
+  else McpNotifyPathWrite(RootObject, ResolvedPath, Property);
   if (bElement && Element.Owner != RootObject) McpRefreshComponentAfterEdit(Cast<UActorComponent>(Element.Owner));
   McpRefreshComponentAfterEdit(Cast<UActorComponent>(RootObject));
   McpPropertyTarget::NotifyOwners(RootObject);
@@ -330,6 +331,9 @@ bool UEngineWireSubsystem::HandleSetObjectProperty(
   {
       ResultPayload->SetField(TEXT("value"), CurrentValue);
   }
+  // AfterText is what the object holds now; on a Blueprint default the compile kept WrittenText, checked above. An
+  // instanced object reads back under a new name every time, so it has no diff.
+  if (bCompare) McpPropertyDiff::AddWriteDiff(*ResultPayload, BeforeValue, AfterText != BeforeText);
 
   if (bWatch) {
       McpPropertyWatch::SendAfterWatch(*this, RequestId, RequestingSocket, ResultPayload, Watch);

@@ -18,8 +18,6 @@ namespace McpNiagaraGraphHandlers
 {
 // The node NodeRef names in TargetGraph: its GUID, object name or list title; null when none does.
 UEdGraphNode* FindNodeByIdNameOrTitle(UNiagaraGraph* TargetGraph, const FString& NodeRef);
-using McpNiagaraAuthoringHandlers::SaveNiagaraGraphEdit;
-
 bool HandleConnectPins(
     UEngineWireSubsystem* Bridge,
     const FString& RequestId,

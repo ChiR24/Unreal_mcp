@@ -118,13 +118,21 @@ The [Quick Start](https://github.com/ChiR24/Unreal_mcp/wiki/Quick-Start) page wa
 
 **From Fab (no compiler needed).** Get [EngineWire on Fab](https://www.fab.com/listings/9407137f-14b3-44a8-af0e-e9c6a9c9f6fc). In the Epic Games Launcher, open **Unreal Engine › Library › Fab Library**, find **EngineWire** and click **Install to Engine** for your engine version. Open your project, enable **EngineWire** in **Edit › Plugins** and restart the editor. Fab's 0.6.0 build ships with the native server off: if the status bar reads **`MCP off`**, turn on **Enable Native MCP Server** in **Edit › Project Settings › Plugins › EngineWire › Native MCP** and restart once more. Fab updates follow Epic's review, so the Fab build can trail the newest release here.
 
-**From a release.** Download `EngineWire-plugin-<version>.zip` from the newest release on the [Releases page](https://github.com/ChiR24/Unreal_mcp/releases), and copy the `EngineWire` folder it contains into your project:
+**From a release.** Download `EngineWire-plugin-<version>.zip` from the newest release on the [Releases page](https://github.com/ChiR24/Unreal_mcp/releases), and copy the folders it contains into your project:
 
 ```text
 MyGame/Plugins/EngineWire/
+MyGame/Plugins/EngineWireDMX/   (and the other EngineWire* folders)
 ```
 
-Or use a clone of this repository: copy `plugins/EngineWire/`, or reference the folder from your `.uproject` with `"AdditionalPluginDirectories": ["C:/Path/To/Unreal_mcp/plugins"]`.
+The `EngineWire*` folders beside `EngineWire` are its bridge plugins: each holds the actions that link one engine plugin (DMX, Live Link, nDisplay, Mutable, Chaos Flesh, Game Features, PlanarCut, ZoneGraph lanes and Mass lane agents, the OpenUSD reader, the USD Stage actor, Epic's Unreal MCP server), so EngineWire itself never links a plugin your project does not use. They are off by default; `system_control enable_plugin` on that engine plugin (DMXEngine, for example) turns its bridge on too.
+
+Or use a clone of this repository: copy the `plugins/EngineWire*/` folders, or reference the folder from your `.uproject` with `"AdditionalPluginDirectories": ["C:/Path/To/Unreal_mcp/plugins"]`. A clone does not carry the OR-Tools CP-SAT libraries the layout engine loads, so fetch them first; each download is checked against the SHA-256 pinned in `scripts/fetch-ortools.mjs` (release archives already hold them for every platform):
+
+```bash
+npm run ortools:fetch            # this machine's platform
+npm run ortools:fetch -- all     # linux-x64, linux-arm64, win64-x64, mac-x64 and mac-arm64
+```
 
 Open the project and let Unreal rebuild the plugin. When it's loaded, the status bar shows **`MCP :3000 (0)`**: the plugin serves MCP on port `3000`. If you see *"Engine modules cannot be compiled at runtime"*, build the project once in Visual Studio, Rider or Xcode. More in [Installation](https://github.com/ChiR24/Unreal_mcp/wiki/Installation).
 
@@ -141,7 +149,7 @@ Build the plugin once on a machine with the engine and a compiler, then hand out
 node scripts/package-plugin.mjs "C:/Program Files/Epic Games/UE_5.7"
 ```
 
-This writes `build/EngineWire-v<version>-UE5.7-<Platform>.zip`, where `<version>` is the `package.json` version (currently `0.6.1-beta-b`). Unzip it into `YourProject/Plugins/`. Binaries only work with the engine minor and platform they were built for: a 5.6 build won't load in 5.5, 5.7 or 5.8.
+It fetches the OR-Tools libraries for the platform it builds, checks they are in the built plugin, and writes `build/EngineWire-v<version>-UE5.7-<Platform>.zip`, where `<version>` is the `package.json` version (currently `0.6.1-beta-b`). Unzip it into `YourProject/Plugins/`. Binaries only work with the engine minor and platform they were built for: a 5.6 build won't load in 5.5, 5.7 or 5.8.
 
 </details>
 
@@ -304,6 +312,7 @@ Most setups touch one setting: `UE_PROJECT_PATH` for Route B; Route A needs none
 | Listen Ports | `8090,8091` | The plugin's WebSocket listener; neither route uses it |
 | Require Capability Token | on | Both routes refuse clients without the token |
 | Allow Non Loopback | off | LAN access for both listeners. See [Security](https://github.com/ChiR24/Unreal_mcp/wiki/Security#lan-access). |
+| Use Epic's Unreal MCP | off | Work with Epic's own Unreal MCP (UE 5.8 and later): Epic's editor toolsets in EngineWire's catalog, and an EngineWire toolset in Epic's Toolset Registry (with **EngineWire Toolset Profile**). Off, the two servers stay apart. Takes effect at once. The editor's `ENGINEWIRE_EPIC_MCP` environment variable (`1` or `0`) overrides it |
 
 **Environment variables** (Route B only, in the client's `env` block):
 
@@ -358,7 +367,7 @@ The bridge declares its engine-plugin dependencies, so Unreal enables them toget
 | **Behavior Tree Editor**, **Environment Query Editor**, **StateTree**, **Mass Gameplay** | `manage_ai` |
 | **Geometry Scripting**, **Geometry Processing**, **Mesh Modeling Toolset**, **Procedural Mesh Component** | `manage_geometry` (Catmull-Clark, Loop and bilinear subdivision need Mesh Modeling Toolset) |
 | **PCG** | `manage_pcg`, compiled in only when the project itself enables the PCG plugin |
-| **Game Features** | `system_control`: game feature plugins (listed, activated, made with `create_plugin`) through the `EngineWireGameFeatures` module, loaded only when the project itself enables Game Features (EngineWire never turns it on) |
+| **Game Features** | `system_control`: game feature plugins (listed, activated, made with `create_plugin`) through the `EngineWireGameFeatures` bridge plugin, which `enable_plugin GameFeatures` turns on with Game Features (EngineWire never turns it on) |
 | **Data Registry** | `manage_asset`: data registries listed, read and made over data tables, by reflection when the project itself enables Data Registry (EngineWire never turns it on) |
 | **Synthesis** | `manage_audio`: source effect presets |
 | **Enhanced Input**, **Online Subsystem**, **Online Subsystem Utils** | `manage_networking`: input mappings, sessions |

@@ -1,4 +1,5 @@
 #include "Domains/Interaction/McpInteractionPrivate.h"
+#include "Domains/Interaction/Dialogue/McpDialogueHandler.h"
 
 bool UEngineWireSubsystem::HandleManageInteractionAction(
     const FString& RequestId, const FString& Action,
@@ -15,5 +16,6 @@ bool UEngineWireSubsystem::HandleManageInteractionAction(
            HandleChestAction(this, RequestId, SubAction, Payload, RequestingSocket) ||
            HandleLeverAction(this, RequestId, SubAction, Payload, RequestingSocket) ||
            HandleTriggerAction(this, RequestId, SubAction, Payload, RequestingSocket) ||
+           McpDialogue::HandleDialogueAction(this, RequestId, SubAction, Payload, RequestingSocket) ||
            HandleInteractionInfoAction(this, RequestId, SubAction, Payload, RequestingSocket);
 }

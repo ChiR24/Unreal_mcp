@@ -56,7 +56,11 @@ bool FMcpLevelLayoutTest::RunTest(const FString& Parameters)
     {
         return X <= 7 || (X >= 14 && X <= 21) || (X >= 8 && X <= 13 && Y >= 3 && Y <= 5) || (X >= 22 && Y >= 5);
     });
-    const McpLevelLayout::FLayout Layout = McpLevelLayout::Spaces(Graph, 4);
+    McpLevelLayout::FLayout Layout = McpLevelLayout::Spaces(Graph, 4);
+    // Doors are set, not added to: reading them again leaves the same doors, neighbours and shares.
+    const int32 DoorsOnce = Layout.Doors.Num();
+    McpLevelLayout::AddDoorsAndShares(Graph, Layout);
+    TestEqual(TEXT("doors read twice are the same doors"), Layout.Doors.Num(), DoorsOnce);
     int32 Rooms = 0;
     for (const McpLevelLayout::FSpace& Space : Layout.Spaces)
     {
@@ -79,6 +83,14 @@ bool FMcpLevelLayoutTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("the alcove has one neighbour: a dead end"), Alcove.Neighbours.Num(), 1);
     TestEqual(TEXT("three doors"), Layout.Doors.Num(), 3);
     TestEqual(TEXT("no loop"), Layout.Loops, 0);
+
+    // The same alcove read only from the mesh's rim (no cell centre on it, as along a wall) is no space of its own.
+    McpLevelLayout::FGraph Rim = Graph;
+    for (int32 Node = 0; Node < Rim.Points.Num(); ++Node)
+    {
+        Rim.Floor[Node] = Rim.Cells[Node].X >= 22 && Rim.Cells[Node].Y >= 5 ? 0.5 : 1.0;
+    }
+    TestEqual(TEXT("a rim-only strip joins the space beside it"), McpLevelLayout::Spaces(Rim, 4).Spaces.Num(), 3);
     return true;
 }
 #endif // WITH_DEV_AUTOMATION_TESTS

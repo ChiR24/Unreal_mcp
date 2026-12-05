@@ -14,7 +14,7 @@ authored, and never add a second mechanism for something this folder does (hooks
 
 Read this whole file before writing a recipe. Source of truth when in doubt: the code in this folder.
 
-## FILES (14 of 25; each <= 250 pure lines)
+## FILES (15 of 25; each <= 250 pure lines)
 
 | File | Holds |
 |------|-------|
@@ -31,6 +31,7 @@ Read this whole file before writing a recipe. Source of truth when in doubt: the
 | `...Ownership.cpp` | owner tags, `FindOwned`, `RemoveOwned`, `CheckRemovable`, `TagNew` |
 | `...Nodes.h/.cpp` | create_node kinds CallDelegate, Message, AsyncTask (also reached by direct create_node and build_graph) |
 | `...BindNodes.cpp` | create_node kind BindEvent: the Bind Event node and the custom event it binds |
+| `...DelegateNodes.cpp` | create_node kind CreateDelegate: the Create Event node and, for a function's delegate parameter, the matching custom event |
 
 Recipes: `plugins/EngineWire/Resources/Recipes/<Domain>/<Name>.json`.
 Recipe checks: `tests/unit/plugin/behaviour_recipes.test.ts`.
@@ -197,8 +198,13 @@ behaviours may hook it: the node carries HubTag, is never removed, and even this
 it only through a hook. An existing custom event that is neither this behaviour's nor shared is
 `FUNCTION_EXISTS` (users often have their own `OnDeath`).
 
-`functions[]`: `{id, functionName, inputs, outputs, pure, isPublic, operations}`
+`functions[]`: `{id, functionName, inputs, outputs, pure, isPublic, localVariables, operations}`
 - `inputs` and `outputs`: `[{name, type}]`, types as above. `pure`: call sites have no exec pins.
+- `localVariables`: `[{name, type, defaultValue}]`, the function's own locals; VariableGet and VariableSet steps in
+  its operations find them by name before the Blueprint's variables. A const override (an EQS context's
+  `ProvideLocationsSet`) can build an array only in a local.
+- A `functionName` the parent class lets a Blueprint override, with no `inputs`, `outputs`, `pure` or `isPublic`,
+  makes that override with the parent's signature: `"$id"` has its parameters and `"$id_return"` its outputs.
   `isPublic` false: private.
 - `operations`: build_graph steps run with graphName = the function. `"$id"` is the entry node
   (`then` plus one output pin per input); `"$id_return"` is the return node (`execute` plus one input
@@ -257,6 +263,7 @@ a VariableGet's output is the variable's name.
 | `K2Node_EnhancedInputAction` | `inputActionPath` | Normally made by the `input` section |
 | `CallDelegate` | `memberName`, `memberClass` | Calls (broadcasts) a dispatcher of this Blueprint, or of memberClass (then feed `self`). Pins: exec, `self`, one per parameter. The build_graph pre-check refuses an undeclared one (`DISPATCHER_NOT_FOUND`) |
 | `BindEvent` (also `AddDelegate`, `K2Node_AddDelegate`) | `memberName`, `memberClass`, `eventName` | A "Bind Event to <dispatcher>" node and a custom event with the dispatcher's inputs, wired to its Event pin. The dispatcher is this Blueprint's, or memberClass's (then connect the object to bind to the node's Target pin). `"$id"` is the bind node and `"$id_event"` the custom event, whose `then` runs when the dispatcher fires. eventName defaults to `<Dispatcher>_Event`; a name in use takes the next free one. Event graphs only (`EVENT_NOT_ALLOWED_IN_GRAPH`); an undeclared dispatcher is `DISPATCHER_NOT_FOUND` |
+| `CreateDelegate` (also `CreateEvent`, `K2Node_CreateDelegate`) | `memberName`, `memberClass`, `pinName`, `eventName` | A "Create Event" node whose `OutputDelegate` pin feeds a delegate input of a native function (an MQTT client's `InOnConnect`, a subscription's `OnMessageCallback`). With `pinName`, memberClass's function memberName takes that delegate parameter: a custom event with the delegate's inputs is made and bound, as the editor's "Create matching event" does; `"$id_event"` is that event and eventName defaults to `<Function>_<Pin>` (a name in use takes the next free one; event graphs only, `EVENT_NOT_ALLOWED_IN_GRAPH`). Without `pinName`, memberName is a function or custom event this Blueprint already has. An unknown function or pin is `FUNCTION_NOT_FOUND` |
 | `Message` | `memberClass`, `memberName` | Interface message: memberClass an interface (Blueprint Interface asset path or native), memberName its function. Target any object; no-op when it does not implement it |
 | `AsyncTask` (also `AsyncAction`, `K2Node_AsyncAction`, `K2Node_LatentAbilityCall`, `K2Node_LatentGameplayTaskCall`) | `memberClass`, `memberName` | The editor's own latent node for a static factory (`AsyncActionHandleSaveGame.AsyncLoadGameFromSlot`, `AbilityTask_WaitDelay.WaitDelay`): `then` fires at once, one exec pin per delegate (`Completed`, `OnFinish`) with its data pins. Event graphs only (`LATENT_NODE_IN_FUNCTION`); `ASYNC_NODE_NOT_AVAILABLE` when the module providing the node class is not loaded |
 | `FunctionResult` | graphName = a function | Another return node; its pins mirror the first one's and take `pinDefaults` (a "fail" return) |

@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { finalRegistryRecords, retrievalCases } from './fixtures.js';
-import { nativeScored } from './native-ranker.js';
+import { nativeScored } from './native-rerank.js';
 import { PLAIN_PROBE } from './plain-probe.data.js';
 
 type Case = { readonly query: string; readonly accepted: readonly string[] };

@@ -35,12 +35,14 @@ TSharedPtr<FJsonObject> HandleCreateRenderTarget(const TSharedPtr<FJsonObject>& 
 
     if (Name.IsEmpty())
     {
+        Response->SetStringField(TEXT("errorCode"), TEXT("INVALID_ARGUMENT")); // a refused argument, not a texture failure
         TEXTURE_ERROR_RESPONSE(TEXT("name is required"));
     }
 
     if (!FMath::IsFinite(WidthValue) || !FMath::IsFinite(HeightValue) ||
         WidthValue != FMath::FloorToDouble(WidthValue) || HeightValue != FMath::FloorToDouble(HeightValue))
     {
+        Response->SetStringField(TEXT("errorCode"), TEXT("INVALID_ARGUMENT"));
         TEXTURE_ERROR_RESPONSE(TEXT("width and height must be finite whole numbers"));
     }
 
@@ -51,12 +53,14 @@ TSharedPtr<FJsonObject> HandleCreateRenderTarget(const TSharedPtr<FJsonObject>& 
     const int32 MaxHeight = FMath::Min(MaxRenderTargetDimension, FMath::Max(1, GTextureRenderTarget2DMaxSizeY));
     if (Width < 1 || Height < 1 || Width > MaxWidth || Height > MaxHeight)
     {
+        Response->SetStringField(TEXT("errorCode"), TEXT("INVALID_ARGUMENT"));
         TEXTURE_ERROR_RESPONSE(FString::Printf(TEXT("width and height must be between 1 and %d x %d"), MaxWidth, MaxHeight));
     }
 
     const EPixelFormat Format = McpParseRenderTargetPixelFormat(FormatStr);
     if (Format == PF_Unknown)
     {
+        Response->SetStringField(TEXT("errorCode"), TEXT("INVALID_ARGUMENT"));
         TEXTURE_ERROR_RESPONSE(FString::Printf(TEXT("Unsupported render target format: %s"), *FormatStr));
     }
 
@@ -175,6 +179,77 @@ TSharedPtr<FJsonObject> HandleCreateRenderTarget(const TSharedPtr<FJsonObject>& 
     McpHandlerUtils::AddVerification(Response, RenderTarget);
     Response->SetNumberField(TEXT("width"), RenderTarget->SizeX);
     Response->SetNumberField(TEXT("height"), RenderTarget->SizeY);
+    return Response;
+}
+
+// A render target's current pixels as a texture asset: what a scene capture drew (a portrait, an icon, a minimap) or a
+// Blueprint painted becomes a texture that a material or a widget keeps after the editor closes, without a screenshot
+// file and an import. The engine's own read converts any render target format to 8-bit display colors.
+TSharedPtr<FJsonObject> HandleCreateTextureFromRenderTarget(const TSharedPtr<FJsonObject>& Params)
+{
+    TSharedPtr<FJsonObject> Response = McpHandlerUtils::CreateResultObject();
+    const FString RawTarget = GetJsonStringField(Params, TEXT("renderTargetPath"));
+    if (RawTarget.TrimStartAndEnd().IsEmpty())
+    {
+        TEXTURE_ERROR_RESPONSE(TEXT("renderTargetPath is required: the Texture Render Target 2D to read (asset.create_render_target makes one)."));
+    }
+    const FString TargetPath = McpToObjectPath(NormalizeTexturePath(RawTarget));
+    UTextureRenderTarget2D* Target = LoadObject<UTextureRenderTarget2D>(nullptr, *TargetPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
+    if (!Target)
+    {
+        Response->SetStringField(TEXT("errorCode"), TEXT("ASSET_NOT_FOUND"));
+        TEXTURE_ERROR_RESPONSE(FString::Printf(TEXT("renderTargetPath: no Texture Render Target 2D at '%s'."), *RawTarget));
+    }
+    const FString Alpha = GetJsonStringField(Params, TEXT("alpha"), TEXT("opaque")).ToLower();
+    if (Alpha != TEXT("opaque") && Alpha != TEXT("keep") && Alpha != TEXT("invert"))
+    {
+        TEXTURE_ERROR_RESPONSE(TEXT("alpha must be opaque (default), keep or invert."));
+    }
+    FString Path;
+    FString Name;
+    FString Error;
+    if (!ResolveOutputTarget(Params, FPackageName::GetLongPackagePath(Target->GetOutermost()->GetName()),
+                             TEXT("T_") + Target->GetName(), Path, Name, Error))
+    {
+        TEXTURE_ERROR_RESPONSE(Error);
+    }
+
+    // Anything drawn into the target (a capture just taken, a Blueprint draw) is on the render thread until flushed.
+    FlushRenderingCommands();
+    FTextureRenderTargetResource* Resource = Target->GameThread_GetRenderTargetResource();
+    const int32 Width = Target->SizeX;
+    const int32 Height = Target->SizeY;
+    TArray<FColor> Colors;
+    if (!Resource || !Resource->ReadPixels(Colors) || Colors.Num() != Width * Height || Colors.Num() == 0)
+    {
+        TEXTURE_ERROR_RESPONSE(FString::Printf(TEXT("The render target '%s' (%dx%d) could not be read: it has no resource yet (nothing has drawn into it) or its format cannot be read back."),
+                                               *Target->GetName(), Width, Height));
+    }
+    double AlphaSum = 0.0;
+    for (FColor& Pixel : Colors)
+    {
+        if (Alpha == TEXT("opaque"))
+        {
+            Pixel.A = 255;
+        }
+        else if (Alpha == TEXT("invert"))
+        {
+            Pixel.A = 255 - Pixel.A;
+        }
+        AlphaSum += Pixel.A;
+    }
+    TArray<uint8> Bytes;
+    Bytes.SetNumUninitialized(Colors.Num() * 4);
+    FMemory::Memcpy(Bytes.GetData(), Colors.GetData(), Bytes.Num()); // FColor is laid out B, G, R, A
+    Response = FinishGeneratedTexture(Response, Path, Name, Width, Height, Bytes, TEXT("Render target"));
+    if (GetJsonBoolField(Response, TEXT("success"), false))
+    {
+        Response->SetStringField(TEXT("renderTargetPath"), Target->GetPathName());
+        Response->SetStringField(TEXT("renderTargetFormat"), GetPixelFormatString(Target->GetFormat()));
+        Response->SetNumberField(TEXT("width"), Width);
+        Response->SetNumberField(TEXT("height"), Height);
+        Response->SetNumberField(TEXT("meanAlpha"), AlphaSum / (255.0 * Colors.Num()));
+    }
     return Response;
 }
 }

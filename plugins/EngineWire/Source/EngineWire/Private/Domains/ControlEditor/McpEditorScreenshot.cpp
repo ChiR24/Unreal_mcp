@@ -1,5 +1,6 @@
 #include "Foundation/Viewport/McpEditorScreenshotSupport.h"
 #include "Domains/ControlEditor/Viewport/McpPathTracedShot.h"
+#include "Misc/App.h"
 
 bool UEngineWireSubsystem::HandleControlEditorScreenshot(
     const FString &RequestId, const TSharedPtr<FJsonObject> &Payload,
@@ -189,6 +190,17 @@ bool UEngineWireSubsystem::HandleControlEditorScreenshot(
     SendScreenshotReceiptForMcp(this, Socket, RequestId, Payload, Resp,
                                 PngData.GetData(), PngData.Num(), FullPath,
                                 TEXT("Full editor window screenshot"));
+    return true;
+  }
+
+  // An editor started with -nullrhi draws no viewport (it has no size and reads back nothing): said as such rather than
+  // as a viewport not ready, which no retry cures. The editor's window (full_editor_window) is drawn by Slate and is
+  // taken above.
+  if (!FApp::CanEverRender()) {
+    SendStandardErrorResponse(this, Socket, RequestId, TEXT("NO_RENDERER"),
+                              TEXT("This editor does not render (it was started with -nullrhi), so a viewport draws no picture. "
+                                   "mode full_editor_window captures the editor's window; a viewport needs an editor that renders."),
+                              nullptr);
     return true;
   }
 

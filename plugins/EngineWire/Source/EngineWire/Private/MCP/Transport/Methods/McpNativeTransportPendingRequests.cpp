@@ -1,7 +1,9 @@
 #include "MCP/Transport/McpNativeTransportPrivate.h"
 #include "Domains/Scripts/McpRecipeInduce.h"
+#include "MCP/Execute/Guidance/McpAssetNotFoundGuidance.h"
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
 #include "MCP/Gateway/McpNativeGatewayExecuteReceiptBuild.h"
+#include "MCP/Ledger/McpReceiptLedger.h"
 #include "MCP/Protocol/McpJsonRpcReplyCompaction.h"
 #include "MCP/Protocol/McpModernRequest.h"
 
@@ -77,6 +79,13 @@ bool FMcpNativeTransport::CompletePendingRequest(
 	const FString& RequestId, bool bSuccess, const FString& Message,
 	const TSharedPtr<FJsonObject>& Result, const FString& ErrorCode)
 {
+	// A request answered on the GameThread shows it alive: a handler that held it longer than the stall budget (a
+	// Play session run, a long build) must not leave the heartbeat stale, or the client's next call, sent before the
+	// cleanup pass next ticks, is refused as EDITOR_BLOCKED by an editor that is not blocked.
+	if (IsInGameThread())
+	{
+		LastGameThreadHeartbeat.store(FPlatformTime::Seconds());
+	}
 	TSharedPtr<FSSEConnection> Conn;
 	{
 		FScopeLock Lock(&SSEConnectionsMutex);
@@ -128,7 +137,9 @@ bool FMcpNativeTransport::CompletePendingRequest(
 	}
 	Conn->bMarkedForRemoval.store(true);
 
-	if (bCancelled)
+	// A call already answered as a task keeps going below: its socket is closed, and the reply is kept as what the
+	// cancelled work did (the task stays cancelled), its idempotency slot settled as a failure.
+	if (bCancelled && !Conn->bAnsweredRunning.load())
 	{
 		// A claimed slot MUST be released on every exit, not just the one that
 		// builds a receipt. The ledger only ever evicts completed entries, so an
@@ -157,11 +168,16 @@ bool FMcpNativeTransport::CompletePendingRequest(
 		{
 			AddHandlerNextCall(ReportedResult, Result);
 		}
-		AddActorNotFoundGuidance(ReportedResult, Conn->Arguments);
+		const TSharedPtr<FJsonObject>& CallParams = Conn->Params.IsValid() ? Conn->Params : Conn->Arguments;
+		AddActorNotFoundGuidance(ReportedResult, CallParams);
+		McpAssetNotFoundGuidance::Add(ReportedResult, CallParams);
 		bReportedSuccess = McpReceiptSucceeded(ReportedResult);
 		ReportedMessage = McpReceiptMessage(ReportedResult);
 		ReportedErrorCode.Reset();
 		ReportedResult->TryGetStringField(TEXT("errorCode"), ReportedErrorCode);
+		// Before the idempotency ledger keeps the receipt, so a replay carries the entry of the call that ran.
+		McpLedgerRecord(Conn->CapabilityId, Conn->Principal,
+			Conn->Params.IsValid() ? Conn->Params : Conn->Arguments, bReportedSuccess ? TEXT("ok") : TEXT("error"), ReportedResult);
 		McpSettleIdempotency(Conn->IdempotencySlot, bReportedSuccess, ReportedResult);
 		McpLoopGuardNote(Conn->PageOwner, bReportedSuccess, ReportedErrorCode);
 		McpRecipeInduce::Note(Conn->PageOwner, bReportedSuccess, ReportedResult); // what propose_recipe reads
@@ -182,8 +198,11 @@ bool FMcpNativeTransport::CompletePendingRequest(
 		// The client was already told it was still running (AnswerStillRunning): the outcome is kept for
 		// manage_tools get_task_result and the tasks extension's tasks/get, and logged.
 		TaskResults.NoteDone(RequestId, McpTaskOutcome(bReportedSuccess, ReportedMessage, ReportedErrorCode, ReportedResult), ToolResult);
-		UE_LOG(LogMcpNativeTransport, Log, TEXT("tools/call %s finished after its still-running answer (tool=%s, success=%s): %s"),
+		UE_LOG(LogMcpNativeTransport, Log, TEXT("tools/call %s finished after its task answer (tool=%s, success=%s): %s"),
 			*RequestId, *Conn->ToolName, bReportedSuccess ? TEXT("true") : TEXT("false"), *ReportedMessage.Left(400));
+		// A tasks/result held open for it is answered off the game thread, like every other write here.
+		PendingAsyncWrites.fetch_add(1);
+		Async(EAsyncExecution::ThreadPool, [this, RequestId]() { SettleTaskWaiters(RequestId); PendingAsyncWrites.fetch_sub(1); });
 	}
 	FString ResponseBody = FMcpJsonRpc::BuildResponse(Conn->JsonRpcId, ToolResult);
 
@@ -245,6 +264,10 @@ void FMcpNativeTransport::SendSSEProgressUpdate(
 		// client that saw 60% earlier must not be told the call regressed.
 		Percent = FMath::Max(Percent, Conn->LastProgressPercent);
 		Conn->LastProgressPercent = Percent;
+		if (!Message.IsEmpty())
+		{
+			Conn->LastProgressMessage = Message;
+		}
 		// A call answered "still running" has no stream left: manage_tools get_task_result reads the progress kept above.
 		if (!Conn->Socket || Conn->bAnsweredRunning.load())
 		{

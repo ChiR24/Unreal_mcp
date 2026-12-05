@@ -144,7 +144,7 @@ bool HandleCreateMinimapVolume(
     FVector VolumeLocation = ExtractVectorField(Payload, TEXT("location"), ExtractVectorField(Payload, TEXT("volumeLocation"), FVector::ZeroVector));
     FVector VolumeExtent = ExtractVectorField(Payload, TEXT("extent"), ExtractVectorField(Payload, TEXT("volumeExtent"), FVector(10000.0)));
 
-    UWorld* World = GetEditorWorld();
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
     if (!World)
     {
         Subsystem->SendAutomationError(Socket, RequestId,

@@ -131,7 +131,7 @@ describe('CapabilityRecord validation boundary', () => {
     const stalePointers = recordRejectionPointers({
       ...record,
       discovery: {
-        ...validCapabilitySource().discovery,
+        ...record.discovery,
         summary: 'Content changed after hashing.'
       }
     });

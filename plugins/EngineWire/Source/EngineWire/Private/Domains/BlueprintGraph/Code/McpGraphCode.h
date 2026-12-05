@@ -102,6 +102,9 @@ TSet<int32> Reach(const FGraph& Read, int32 Start);
 /** Epic's node type id: menu category and list title, whitespace removed (a custom event: AddEvent|Custom|Name). */
 FString TypeIdOf(const UK2Node* Node);
 
+/** The title of the menu entry that makes Node, where its own list title is another (McpGraphCodeMenuTitle.cpp). */
+FString MenuTitleOf(const UK2Node* Node);
+
 /** A node the flow starts from: an exec output and no exec input (an event, a function entry). */
 bool IsEntry(const FNode& Node);
 

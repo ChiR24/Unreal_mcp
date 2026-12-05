@@ -150,8 +150,10 @@ filled from the body. The native transport:
   `requestState` when the client declared `elicitation`; the retry with the user's yes
   runs once;
 - with the `io.modelcontextprotocol/tasks` extension declared, a call still open near
-  the client's time limit answers a task handle; `tasks/get`, `tasks/cancel` and
-  `tasks/update` follow the extension.
+  the client's time limit answers a task handle (`resultType: "task"`); `tasks/get`
+  carries the result once it has ended, `tasks/cancel` acknowledges and leaves a task
+  whose running step cannot be interrupted working, and `tasks/update` is refused (no
+  task waits for input). See **Task support**.
 
 Older clients keep `initialize`, sessions and describe's `consentGrant` unchanged.
 `2026-07-28` is not an `initialize` version, so `McpSupportedProtocolVersions` still
@@ -162,10 +164,12 @@ ends the negotiable set at `2025-11-25`.
 `notifications/cancelled` is implemented on the native `/mcp` transport, and the
 proxy relays it on its session. It maps to the queued operation and, once
 cancelled, a late response for that operation is suppressed (the SSE socket
-closes without a result). This is **advisory for already-dispatched work**: a
-queued request is dropped before it runs, but an in-flight (already-executing)
-editor operation cannot be interrupted — it runs to completion, and only its
-late response is suppressed. The behavior is **session-scoped and bounded**:
+closes without a result). A queued request is dropped before it runs. Work that
+registered a way to stop (`RegisterAutomationRequestCancellation`: `package_project`
+and its cook, `run_ubt`, a Movie Render Queue render, a take recording) is stopped;
+any other in-flight editor operation cannot be interrupted, so it runs to completion
+and only its late response is suppressed. The behavior is **session-scoped and
+bounded**:
 
 - Cancellation correlates only to the caller's in-flight request, keyed by the
   client JSON-RPC id and the owning session id, so one session cannot cancel
@@ -189,8 +193,37 @@ invent or rewrite progress tokens.
 
 ## Task support
 
-`execution.taskSupport` is not advertised as required or optional until task
-support is implemented. Clients must not assume task support is present.
+A long call becomes a task in one of three ways, and every way reads back the same
+store (`MCP/Tasks/McpTaskStore`):
+
+- **Any client**: a `tools/call` still open at 27 s answers a success receipt whose
+  `task.state` is `running` or `queued`; the work goes on, and
+  `manage_tools get_task_result` / `cancel_task` read and stop it.
+- **2025-11-25 session clients**: `initialize` advertises
+  `capabilities.tasks { list, cancel, requests.tools.call }` and the `unreal` tool
+  carries `execution.taskSupport: "optional"`. A `tools/call` with `params.task`
+  answers `CreateTaskResult` (`{ task }`); `tasks/get`, `tasks/result` (held open as
+  an SSE stream until the task ends, then the call's own result with
+  `_meta["io.modelcontextprotocol/related-task"]`), `tasks/list` and `tasks/cancel`
+  follow the spec. A tool result with `isError` reports `failed`; `tasks/cancel` on
+  an ended task answers `-32602`.
+- **2026-07-28 with the tasks extension**: see above.
+
+Tasks are bound to the principal that sent the call: another principal's id answers
+not found. Each principal keeps up to 32 tasks: a new one drops that principal's
+oldest ended task, never another principal's and never one still working, so a
+principal with more than 32 still working keeps them all until they end. Each task
+is written to `Saved/MCP/Tasks/<id>.json` before its handle is answered. A task the editor was
+still running when it closed or crashed reads back after the restart as `failed`
+(`-32603`, "The editor closed while this task was still running…"); a finished one
+still answers its result. No `ttl` is promised (`null`): tasks are kept by count.
+
+Cancel is honest. A call still queued is dropped: the queue checks and drops it under
+one lock, so a call that starts at that moment is treated as running work instead.
+Work that registered a way to stop is stopped and reports `cancelled`. A step that cannot be interrupted is never
+reported stopped: `cancel_task` and the extension leave it `working` with a status
+message saying so; 2025-11-25, whose `tasks/cancel` must end the task, marks it
+`cancelled` with a message saying Unreal finishes the step, and keeps what it did.
 
 ## Gateway manifest generation
 
@@ -199,10 +232,11 @@ The neutral gateway manifest is generated from
 
 - `src/gateway/gateway-manifest.generated.json` (read by the parameter audit, `tests/parameter-audit-context.mjs`)
 
-Run:
+The manifest, like the TypeScript registry files it is built from, is not tracked in git: `npm install` runs
+`npm run generate`, which writes both. Run:
 
 ```bash
-node --loader ts-node/esm scripts/generate-gateway-manifest.ts          # regenerate
+npm run generate                                                         # registry, then manifest
 node --loader ts-node/esm scripts/generate-gateway-manifest.ts --check  # CI gate: fail on drift
 ```
 

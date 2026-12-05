@@ -30,6 +30,9 @@ struct FRun
     FVector Goal = FVector::ZeroVector;
     FVector Start = FVector::ZeroVector;
     FVector Last = FVector::ZeroVector;
+    TArray<FVector> Route; // the nav path the leg was tried on: progress is the way left along it, so a detour is no stall
+    int32 RouteAt = 0;      // the segment of Route the pawn is on; it only moves on
+    double BestLeft = 0.0;
     double AcceptRadius = 100.0, StuckSeconds = 2.0, FallCm = 500.0, MaxGameSeconds = 15.0, MaxRealSeconds = 25.0;
     double StartGame = 0.0, LastProgressGame = 0.0, BestDistance = 0.0, StartReal = 0.0, LogSince = 0.0;
     double NextSample = 0.0, Interval = 0.25, Traveled = 0.0, ReachedAt = -1.0;

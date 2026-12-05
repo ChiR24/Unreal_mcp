@@ -1,5 +1,6 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Domains/AnimationAuthoring/McpAnimSupport.h"
+#include "Domains/Animation/Assets/McpAnimProceduralTracks.h"
 
 namespace McpAnimationAuthoring {
 
@@ -48,6 +49,7 @@ TSharedPtr<FJsonObject> HandleSequenceEventActions(const FString& SubAction, con
         {
             ANIM_ERROR_RESPONSE(FString::Printf(TEXT("The sequence has no curve '%s'; createIfMissing true adds it"), *CurveName), TEXT("CURVE_NOT_FOUND"));
         }
+        McpAnimationHandlers::FMcpAnimModelEdit Edit(*Sequence, TEXT("Set Curve Key"));
         if (!bHadCurve && !Controller.AddCurve(CurveId, AACF_DefaultCurve))
         {
             ANIM_ERROR_RESPONSE(FString::Printf(TEXT("Curve '%s' could not be added to the sequence"), *CurveName), TEXT("CURVE_ADD_FAILED"));

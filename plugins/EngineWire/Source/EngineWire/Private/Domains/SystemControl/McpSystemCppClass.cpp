@@ -4,6 +4,7 @@
 #include "Dom/JsonObject.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Reflection/McpClassResolve.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "GameProjectUtils.h"
 #include "HAL/FileManager.h"
 #include "Misc/App.h"
@@ -180,6 +181,10 @@ bool HandleCreateCppClass(UEngineWireSubsystem *Self, const FString &RequestId,
                            "LogLiveCoding says whether it succeeded. The patch lasts until the next full build.")
                     : TEXT("The editor compiled and reloaded the module.");
   Data->SetStringField(TEXT("note"), Note);
+  // The files hold the wizard's skeleton only: the class's code is written with edit_cpp_class.
+  TSharedPtr<FJsonObject> Next = MakeShared<FJsonObject>();
+  Next->SetStringField(TEXT("className"), Prefix + ClassName);
+  Data->SetObjectField(TEXT("nextCall"), McpHandlerUtils::MakeExecuteCall(TEXT("system_control"), TEXT("edit_cpp_class"), Next));
   if (Result == GameProjectUtils::EAddCodeToProjectResult::FailedToHotReload) {
     // The files are written; only the compile failed.
     Self->SendAutomationResponse(Socket, RequestId, false,
@@ -188,7 +193,7 @@ bool HandleCreateCppClass(UEngineWireSubsystem *Self, const FString &RequestId,
     return true;
   }
   Self->SendAutomationResponse(Socket, RequestId, true,
-                               FString::Printf(TEXT("Created %s in %s"), *(Prefix + ClassName), *Module.ModuleName),
+                               FString::Printf(TEXT("Created %s in %s. Its files hold a skeleton: write the class's code with system_control edit_cpp_class."), *(Prefix + ClassName), *Module.ModuleName),
                                Data, FString());
   return true;
 }

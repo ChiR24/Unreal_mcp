@@ -1,0 +1,21 @@
+// measure_loudness and normalize_loudness (T079, McpLoudnessReport.h): Sound Waves judged. Programme loudness (EBU R128),
+// true peak (ITU-R BS.1770-4, 4x oversampled) and the runs of samples flat at full scale are measured from each wave's
+// samples in C++, and the loudness and true peak it plays at through its Volume; the fails are rules: over the true
+// peak ceiling, clipped, and, when a target is given, louder or quieter than it by more than the tolerance.
+
+.decl sound(i: number, true_peak_at: float, clipped_runs: number)
+.decl plays_at(i: number, off: float) // its loudness through its Volume less the target; only a wave with a loudness
+.decl setting(name: symbol, v: float) // max_true_peak, tolerance
+.decl targeted()
+
+.decl fail(i: number, rank: number, kind: symbol)
+.decl failing(n: number)
+.output fail, failing
+
+fail(i, 0, "true_peak_over") :- sound(i, t, _), setting("max_true_peak", m), t > m.
+fail(i, 1, "clipped") :- sound(i, _, c), c > 0.
+fail(i, 2, "too_loud") :- targeted(), plays_at(i, o), setting("tolerance", t), max(o, 0.0 - o) > t, o > 0.0.
+fail(i, 2, "too_quiet") :- targeted(), plays_at(i, o), setting("tolerance", t), max(o, 0.0 - o) > t, o <= 0.0.
+.decl fails(i: number)
+fails(i) :- fail(i, _, _).
+failing(n) :- n = count : { fails(_) }.

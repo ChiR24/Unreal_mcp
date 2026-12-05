@@ -53,9 +53,30 @@ bool HandleAnimationConfigureVehicleAction(FActionContext &Context,
     Context.Fail(TEXT("COMPONENT_CREATION_FAILED"), TEXT("Failed to create/get UWheeledVehicleMovementComponent4W"));
     return false;
   }
+#if MCP_HAS_CHAOS_WHEELED_VEHICLE
+  // A Chaos wheel's size, grip, steering and drive live on its wheel class: set on the setup, they were skipped.
+  TArray<TSharedPtr<FJsonValue>> WheelRows;
+  FString WheelError;
+  const int32 ConfiguredWheels = ConfigureChaosWheels(VehicleMC, TargetActor->FindComponentByClass<USkeletalMeshComponent>(), Payload, WheelRows, WheelError);
+  if (!WheelError.IsEmpty()) {
+    Context.Fail(TEXT("INVALID_ARGUMENT"), WheelError);
+    return false;
+  }
+  if (WheelRows.Num() > 0) {
+    Resp->SetArrayField(TEXT("wheels"), WheelRows);
+  }
+#else
   const int32 ConfiguredWheels = ConfigureVehicleWheels(VehicleMC, Payload);
+#endif
   ConfigureVehicleEngine(VehicleMC, Payload);
   ConfigureVehicleTransmission(VehicleMC, Payload);
+#if MCP_HAS_CHAOS_WHEELED_VEHICLE
+  Resp->SetStringField(TEXT("torqueCurve"), ConfigureChaosTorqueCurve(VehicleMC, Payload));
+  const TSharedPtr<FJsonObject> Gearbox = ConfigureChaosGearbox(VehicleMC);
+  if (Gearbox->Values.Num() > 0) {
+    Resp->SetObjectField(TEXT("gearboxFixed"), Gearbox);
+  }
+#endif
 
   UPrimitiveComponent *PrimitiveRoot = Cast<UPrimitiveComponent>(TargetActor->GetRootComponent());
   double Mass = 0.0;

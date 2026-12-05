@@ -1,5 +1,7 @@
 #include "Domains/Environment/McpEnvShared.h"
 
+#include "EngineUtils.h"
+
 // A water body spawned outside the editor's own factory has no surface material and no waves, so it
 // renders nothing and lies flat. These fill what it lacks from the same settings that factory reads
 // (UWaterBodyActorFactory), reached by reflection so the bridge needs no link to the Water modules.
@@ -42,6 +44,87 @@ bool McpFillWaterMaterial(UObject *Component, const TCHAR *Name, UObject *Materi
     return true;
 }
 } // namespace
+
+TArray<FString> McpMissingWaterBrushContent(UWorld *World)
+{
+    TArray<FString> Missing;
+    // A water body carves the landscape through the water brush, which renders with these materials and parameter
+    // collection; with no landscape in the level the brush draws nothing and none is needed.
+    UClass *LandscapeClass = FindObject<UClass>(nullptr, TEXT("/Script/Landscape.LandscapeProxy"));
+    UClass *SettingsClass = FindObject<UClass>(nullptr, TEXT("/Script/WaterEditor.WaterEditorSettings"));
+    if (!World || !LandscapeClass || !SettingsClass || !TActorIterator<AActor>(World, LandscapeClass))
+    {
+        return Missing;
+    }
+    const UObject *Settings = SettingsClass->GetDefaultObject();
+    for (TFieldIterator<FSoftObjectProperty> It(SettingsClass); It; ++It)
+    {
+        const FString Name = It->GetName();
+        if (Name != TEXT("LandscapeMaterialParameterCollection") && !(Name.StartsWith(TEXT("Default")) && Name.EndsWith(TEXT("Material"))))
+        {
+            continue;
+        }
+        // An unassigned parameter collection is missing too: the brush cannot render without it ("No Landscape
+        // MaterialParameterCollection Assigned").
+        const FSoftObjectPtr Ref = It->GetPropertyValue_InContainer(Settings);
+        if (Ref.IsNull() ? Name == TEXT("LandscapeMaterialParameterCollection") : !Ref.LoadSynchronous())
+        {
+            Missing.Add(Ref.IsNull() ? Name + TEXT(" (unassigned)") : Ref.ToSoftObjectPath().ToString());
+        }
+    }
+    return Missing;
+}
+
+FString McpMissingWaterBodyMesh(const FString &ClassPath)
+{
+    UClass *Subsystem = FindObject<UClass>(nullptr, TEXT("/Script/Water.WaterSubsystem"));
+    const FObjectProperty *Mesh = Subsystem ? CastField<FObjectProperty>(Subsystem->FindPropertyByName(TEXT("DefaultRiverMesh"))) : nullptr;
+    if (!ClassPath.EndsWith(TEXT(".WaterBodyRiver")) || !Mesh || Mesh->GetObjectPropertyValue_InContainer(Subsystem->GetDefaultObject()))
+    {
+        return FString();
+    }
+    return TEXT("WaterSubsystem.DefaultRiverMesh (the Water plugin's RiverMesh)");
+}
+
+TArray<AActor *> McpWaterBrushManagers(UWorld *World)
+{
+    TArray<AActor *> Out;
+    UClass *ManagerClass = FindObject<UClass>(nullptr, TEXT("/Script/WaterEditor.WaterBrushManager"));
+    for (TActorIterator<AActor> It(World, ManagerClass ? ManagerClass : AActor::StaticClass()); ManagerClass && It; ++It)
+    {
+        Out.Add(*It);
+    }
+    return Out;
+}
+
+void McpKeepWaterOffLandscape(AActor &WaterActor, const TArray<AActor *> &Before, const TArray<FString> &Missing, TSharedPtr<FJsonObject> Resp)
+{
+    TArray<UActorComponent *> Components;
+    WaterActor.GetComponents(Components);
+    for (UActorComponent *Component : Components)
+    {
+        FBoolProperty *Affects = Component ? CastField<FBoolProperty>(Component->GetClass()->FindPropertyByName(TEXT("bAffectsLandscape"))) : nullptr;
+        if (Affects && Affects->GetPropertyValue_InContainer(Component))
+        {
+            Component->Modify();
+            Affects->SetPropertyValue_InContainer(Component, false);
+            FPropertyChangedEvent Event(Affects);
+            Component->PostEditChangeProperty(Event);
+        }
+    }
+    TArray<FString> Removed;
+    for (AActor *Manager : McpWaterBrushManagers(WaterActor.GetWorld()))
+    {
+        if (!Before.Contains(Manager))
+        {
+            Removed.Add(Manager->GetActorLabel());
+            WaterActor.GetWorld()->EditorDestroyActor(Manager, true);
+        }
+    }
+    Resp->SetBoolField(TEXT("carvesLandscape"), false);
+    Resp->SetArrayField(TEXT("missingContent"), McpHandlerUtils::ToJsonStringArray(Missing));
+    Resp->SetArrayField(TEXT("removedBrushManagers"), McpHandlerUtils::ToJsonStringArray(Removed));
+}
 
 bool McpAssignWaterWaves(AActor *WaterActor, UObject *Waves)
 {

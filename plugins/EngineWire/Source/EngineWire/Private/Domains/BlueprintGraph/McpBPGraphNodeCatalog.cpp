@@ -100,6 +100,12 @@ const TTuple<UClass*, const TCHAR*>* FindCommonFunctionNode(
 }
 } // namespace
 
+UFunction* FindCommonFunction(const FString& NodeType)
+{
+    const TTuple<UClass*, const TCHAR*>* FunctionInfo = FindCommonFunctionNode(NodeType);
+    return FunctionInfo ? FunctionInfo->Get<0>()->FindFunctionByName(FunctionInfo->Get<1>()) : nullptr;
+}
+
 bool TryCreateCommonFunctionNode(
     FActionContext& Context,
     const FString& NodeType,

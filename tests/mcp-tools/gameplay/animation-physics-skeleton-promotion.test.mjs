@@ -21,6 +21,9 @@ const PHYSICS_ASSET_PATH = `${TEST_FOLDER}/PA_Promo_${ts}`;
 const MESH_PATH = '/Engine/EngineMeshes/SkeletalCube.SkeletalCube';
 const SOCKET_NAME = 'PromoSocket';
 const ROOT_BONE = 'Root';
+// SkeletalCube's two bones; the physics asset gets a body on each (bodyForAll: Bone02 is shorter than minBoneSize).
+const MESH_BONE = 'Bone01';
+const MESH_CHILD_BONE = 'Bone02';
 const MORPH_ACTOR = `PromoMorphActor_${ts}`;
 
 const skel = (action, extra = {}) => ({ action, skeletonPath: SKELETON_PATH, ...extra });
@@ -30,7 +33,7 @@ const testCases = [
   // === SETUP ===
   { scenario: 'Setup: create test folder', toolName: 'manage_asset', arguments: { action: 'create_folder', path: TEST_FOLDER }, expected: 'success|already exists' },
   { scenario: 'Setup: create test skeleton', toolName: 'animation_physics', arguments: { action: 'create_skeleton', path: SKELETON_PATH, rootBoneName: ROOT_BONE, save: true }, expected: 'success|already exists' },
-  { scenario: 'Setup: create physics asset', toolName: 'animation_physics', arguments: { action: 'create_physics_asset', path: PHYSICS_ASSET_PATH, skeletalMeshPath: MESH_PATH, save: true }, expected: 'success|already exists|not found' },
+  { scenario: 'Setup: create physics asset', toolName: 'animation_physics', arguments: { action: 'create_physics_asset', outputPath: PHYSICS_ASSET_PATH, skeletalMeshPath: MESH_PATH, bodyForAll: true, save: true }, expected: 'success|already exists|not found' },
   // set_morph_target_value below names this actor; without spawning it the case
   // could only ever answer not-found, never reaching the live-actor path it claims.
   { scenario: 'Setup: spawn morph target actor', toolName: 'control_actor', arguments: { action: 'spawn_actor', classPath: '/Script/Engine.SkeletalMeshActor', meshPath: MESH_PATH, actorName: MORPH_ACTOR, location: { x: 0, y: 0, z: 100 } }, expected: 'success|already exists' },
@@ -45,10 +48,10 @@ const testCases = [
   // === PHYSICS ASSET ===
   { scenario: 'PHYSICS: set_physics_asset via skeletalMeshPath', toolName: 'animation_physics', arguments: phys('set_physics_asset', { skeletalMeshPath: MESH_PATH, save: true }), expected: 'success|not found' },
   { scenario: 'PHYSICS: set_physics_asset via meshPath alias', toolName: 'animation_physics', arguments: phys('set_physics_asset', { meshPath: MESH_PATH }), expected: 'success|not found' },
-  { scenario: 'PHYSICS: modify_physics_body sets mass and damping', toolName: 'animation_physics', arguments: phys('modify_physics_body', { boneName: ROOT_BONE, mass: 5, linearDamping: 0.25, angularDamping: 0.1, collisionEnabled: true, simulatePhysics: false, save: true }), expected: 'success|not found', assertions: [{ path: 'structuredContent.result.undo.undoable', equals: true, label: 'one undo step' }] },
-  { scenario: 'PHYSICS: set_physics_constraint joints two bodies', toolName: 'animation_physics', arguments: phys('set_physics_constraint', { bodyA: ROOT_BONE, bodyB: 'spine_01', constraintName: 'PromoSpine', limits: { twistLimitAngle: 20, twistMotion: 'Limited' }, save: true }), expected: 'success|not found', assertions: [{ path: 'structuredContent.result.undo.undoable', equals: true, label: 'one undo step' }] },
+  { scenario: 'PHYSICS: modify_physics_body sets mass and damping', toolName: 'animation_physics', arguments: phys('modify_physics_body', { boneName: MESH_BONE, mass: 5, linearDamping: 0.25, angularDamping: 0.1, collisionEnabled: true, simulatePhysics: false, save: true }), expected: 'success|not found', assertions: [{ path: 'structuredContent.result.undo.undoable', equals: true, label: 'one undo step' }] },
+  { scenario: 'PHYSICS: set_physics_constraint joints two bodies', toolName: 'animation_physics', arguments: phys('set_physics_constraint', { bodyA: MESH_BONE, bodyB: MESH_CHILD_BONE, constraintName: 'PromoSpine', limits: { twistLimitAngle: 20, twistMotion: 'Limited' }, save: true }), expected: 'success|not found', assertions: [{ path: 'structuredContent.result.undo.undoable', equals: true, label: 'one undo step' }] },
   { scenario: 'PHYSICS: list_physics_bodies via skeletalMeshPath', toolName: 'animation_physics', arguments: { action: 'list_physics_bodies', skeletalMeshPath: MESH_PATH }, expected: 'success|not found' },
-  { scenario: 'PHYSICS: remove_physics_body drops one body', toolName: 'animation_physics', arguments: phys('remove_physics_body', { boneName: 'spine_01', save: true }), expected: 'success|not found', assertions: [{ path: 'structuredContent.result.undo.undoable', equals: true, label: 'one undo step' }] },
+  { scenario: 'PHYSICS: remove_physics_body drops one body', toolName: 'animation_physics', arguments: phys('remove_physics_body', { boneName: MESH_CHILD_BONE, save: true }), expected: 'success|not found', assertions: [{ path: 'structuredContent.result.undo.undoable', equals: true, label: 'one undo step' }] },
   { scenario: 'PHYSICS: get_physics_asset_info by asset path', toolName: 'animation_physics', arguments: phys('get_physics_asset_info'), expected: 'success|not found' },
   { scenario: 'PHYSICS: get_physics_asset_info by mesh path', toolName: 'animation_physics', arguments: { action: 'get_physics_asset_info', skeletalMeshPath: MESH_PATH }, expected: 'success|not found' },
 
@@ -59,7 +62,7 @@ const testCases = [
 
   // === BONES ===
   { scenario: 'BONE: get_bone_transform via skeletonPath', toolName: 'animation_physics', arguments: skel('get_bone_transform', { boneName: ROOT_BONE }), expected: 'success|not found' },
-  { scenario: 'BONE: get_bone_transform via skeletalMeshPath', toolName: 'animation_physics', arguments: { action: 'get_bone_transform', skeletalMeshPath: MESH_PATH, boneName: ROOT_BONE }, expected: 'success|not found' },
+  { scenario: 'BONE: get_bone_transform via skeletalMeshPath', toolName: 'animation_physics', arguments: { action: 'get_bone_transform', skeletalMeshPath: MESH_PATH, boneName: MESH_BONE }, expected: 'success|not found' },
   { scenario: 'BONE: list_bones via skeletalMeshPath', toolName: 'animation_physics', arguments: { action: 'list_bones', skeletalMeshPath: MESH_PATH }, expected: 'success|not found' },
   { scenario: 'BONE: list_virtual_bones via skeletonPath', toolName: 'animation_physics', arguments: skel('list_virtual_bones'), expected: 'success|not found' },
   { scenario: 'BONE: list_virtual_bones via skeletalMeshPath', toolName: 'animation_physics', arguments: { action: 'list_virtual_bones', skeletalMeshPath: MESH_PATH }, expected: 'success|not found' },

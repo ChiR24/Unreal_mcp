@@ -39,6 +39,9 @@ bool HandleAssignBlackboard(UEngineWireSubsystem* Self, const FString& RequestId
             return true;
         }
 
+        // A new tree's root node takes a Blackboard from the project as it is placed (the engine's own default), so the
+        // one asked for may already be the tree's: then nothing changes and no undo step is kept.
+        const bool bAlreadyAssigned = BT->BlackboardAsset == BB;
         // The tree's asset field and its graph's root node both name the Blackboard: one undo step for both.
         TArray<UObject*> Edited = {BT};
 #if MCP_HAS_BEHAVIOR_TREE_GRAPH
@@ -73,9 +76,12 @@ bool HandleAssignBlackboard(UEngineWireSubsystem* Self, const FString& RequestId
         Result->SetStringField(TEXT("behaviorTreePath"), BehaviorTreePath);
         Result->SetStringField(TEXT("blackboardPath"), BlackboardPath);
         Result->SetBoolField(TEXT("saved"), bSaved);
-        Result->SetStringField(TEXT("message"), TEXT("Blackboard assigned to Behavior Tree"));
+        Result->SetBoolField(TEXT("alreadyAssigned"), bAlreadyAssigned);
+        const TCHAR* Message = bAlreadyAssigned ? TEXT("The Behavior Tree already used this Blackboard; nothing changed")
+                                                : TEXT("Blackboard assigned to Behavior Tree");
+        Result->SetStringField(TEXT("message"), Message);
         McpHandlerUtils::AddVerification(Result, BT);
-        Self->SendAutomationResponse(RequestingSocket, RequestId, true, TEXT("Blackboard assigned to Behavior Tree"), Result);
+        Self->SendAutomationResponse(RequestingSocket, RequestId, true, Message, Result);
         return true;
     }
 

@@ -120,12 +120,18 @@ bool HandleStructMemberAddRemoveActions(UEngineWireSubsystem& Bridge, const FStr
             FStructureEditorUtils::ChangeVariableDefaultValue(S, G, DefaultValue);
         }
         ApplyStructMemberTooltipAndMetadata(S, G, Payload);
+        // The placeholder create_struct left (create_struct's reply says the first member added replaces it).
+        const bool bPlaceholderReplaced = DropSeededMember(S);
 
         FinishStructEdit(S, bSave);
 
         TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
         Result->SetStringField(TEXT("varGuid"), G.ToString());
         Result->SetStringField(TEXT("memberName"), MemberName);
+        if (bPlaceholderReplaced)
+        {
+            Result->SetBoolField(TEXT("placeholderReplaced"), true);
+        }
         McpHandlerUtils::AddVerification(Result, S);
         Bridge.SendAutomationResponse(RequestingSocket, RequestId, true,
             TEXT("Struct member added"), Result);

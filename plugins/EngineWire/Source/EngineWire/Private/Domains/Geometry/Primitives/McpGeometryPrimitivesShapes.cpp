@@ -1,4 +1,5 @@
 #include "Domains/Geometry/McpGeometryHandlers.h"
+#include "Domains/Geometry/Spatial/McpSpatialMeshes.h"
 
 #if MCP_HAS_FULL_GEOMETRY_SCRIPT
 
@@ -26,23 +27,35 @@ bool HandleCreatePipe(UEngineWireSubsystem* Self, const FString& RequestId,
     UDynamicMesh* DynMesh = NewObject<UDynamicMesh>(GetTransientPackage());
     FGeometryScriptPrimitiveOptions Options;
 
-    // Create outer cylinder (local space; the actor transform places it —
-    // baking Transform here as well double-placed the mesh).
+    // The outer cylinder, capped so it is a closed solid to bore (local space; the actor transform places it —
+    // baking Transform here as well double-placed the mesh). Uncapped, the old engine boolean left an open tube.
     UGeometryScriptLibrary_MeshPrimitiveFunctions::AppendCylinder(
-        DynMesh, Options, FTransform::Identity, OuterRadius, Height, RadialSteps, HeightSteps, false,
+        DynMesh, Options, FTransform::Identity, OuterRadius, Height, RadialSteps, HeightSteps, true,
         EGeometryScriptPrimitiveOriginMode::Base, nullptr);
 
-    // Create inner cylinder for boolean subtraction
+    // The bore: a cylinder through both caps (half a unit past each, so no face of the cut is coplanar with a cap),
+    // subtracted through Manifold, which keeps the tube a closed manifold with its normals, UVs and material.
     UDynamicMesh* InnerMesh = NewObject<UDynamicMesh>(GetTransientPackage());
     UGeometryScriptLibrary_MeshPrimitiveFunctions::AppendCylinder(
-        InnerMesh, Options, FTransform::Identity, InnerRadius, Height + 1.0, RadialSteps, HeightSteps, true,
+        InnerMesh, Options, FTransform(FVector(0.0, 0.0, -0.5)), InnerRadius, Height + 1.0, RadialSteps, HeightSteps, true,
         EGeometryScriptPrimitiveOriginMode::Base, nullptr);
-
-    // Boolean subtract to create hollow pipe
-    FGeometryScriptMeshBooleanOptions BoolOptions;
-    UGeometryScriptLibrary_MeshBooleanFunctions::ApplyMeshBoolean(
-        DynMesh, FTransform::Identity, InnerMesh, FTransform::Identity,
-        EGeometryScriptBooleanOperation::Subtract, BoolOptions, nullptr);
+    McpSpatial::FMesh Outer;
+    McpSpatial::FMesh Inner;
+    DynMesh->ProcessMesh([&](const UE::Geometry::FDynamicMesh3& M) { Outer = McpSpatialMeshes::FromDynamicMesh(M, FTransform::Identity); });
+    InnerMesh->ProcessMesh([&](const UE::Geometry::FDynamicMesh3& M) { Inner = McpSpatialMeshes::FromDynamicMesh(M, FTransform::Identity); });
+    FMcpCsgOperand Chain[2];
+    Chain[0].Mesh = &Outer;
+    Chain[1].Mesh = &Inner;
+    Chain[1].Op = McpSpatial::EBoolOp::Difference;
+    const FMcpCsgResult Bored = McpRunCsg(Chain);
+    if (!Bored.bOk || Bored.Boolean.Mesh.NumTriangles() == 0)
+    {
+        Self->SendAutomationError(Socket, RequestId,
+            FString::Printf(TEXT("The pipe's bore could not be cut: %s"), *Bored.Error),
+            Bored.ErrorCode.IsEmpty() ? TEXT("BOOLEAN_FAILED") : *Bored.ErrorCode);
+        return true;
+    }
+    DynMesh->EditMesh([&](UE::Geometry::FDynamicMesh3& Out) { McpSpatialMeshes::ToDynamicMesh(Bored.Boolean.Mesh, FTransform::Identity, Out); });
 
     TSharedPtr<FJsonObject> Result;
     AActor* NewActor = SpawnPrimitiveOrReply(Self, RequestId, Socket, Payload, TEXT("GeneratedPipe"), DynMesh, Result);

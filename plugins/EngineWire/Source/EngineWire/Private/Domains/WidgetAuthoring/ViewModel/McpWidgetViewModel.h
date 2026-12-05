@@ -17,6 +17,7 @@ class FJsonValue;
 class FMcpBridgeWebSocket;
 class UEngineWireSubsystem;
 class UWidgetBlueprint;
+struct FMemberReference;
 
 namespace McpWidgetViewModel
 {
@@ -78,6 +79,12 @@ FString PathText(UObject* View, const UScriptStruct* PathStruct, const void* Pat
 bool WritePath(UWidgetBlueprint* Widget, UObject* View, const FString& Text, const UScriptStruct* PathStruct, void* Path,
                FString& OutError);
 
+// The member reference inside one field of a path (an FMVVMBlueprintFieldPath value); null on an engine without one.
+FMemberReference* ReferenceOf(const UStruct* FieldStruct, void* Field);
+// Fields of a Blueprint class are found on its skeleton, which has them before the Blueprint compiles.
+const UStruct* SkeletonOf(const UStruct* Owner);
+// The class or struct a field holds, whose fields a path reads next; null for a plain value.
+const UStruct* NextOwner(const FProperty* Value);
 // Whether Class sends field notifications (implements NotifyFieldValueChanged), as a viewmodel and a widget do.
 bool Notifies(const UClass* Class);
 // The binding modes by the names the records take (one_way, two_way, one_time, to_source) and back.

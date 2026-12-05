@@ -61,7 +61,7 @@ export const REPLAY_RECORDS: readonly CapabilityRecordSource[] = [
   }),
   buildRecord({
     id: 'sequence.replay.play_demo', action: 'play_demo', family: F, domain: D,
-    summary: 'Play the replay replayName (or demoName) back in the running game at the configured playback speed. Refused while recording (ALREADY_RECORDING) and outside Play (PIE_NOT_RUNNING); PLAYBACK_FAILED when the replay does not start. Replies give the replay state (activeReplayName, recording, playing, currentTimeSeconds, totalTimeSeconds, paused, playbackSpeed).',
+    summary: 'Play the replay replayName (or demoName) back in the running game at the configured playback speed. Refused while recording (ALREADY_RECORDING) and outside Play (PIE_NOT_RUNNING); PLAYBACK_FAILED when the replay does not start; PLAYBACK_UNSAFE_ON_ENGINE on 5.0 in a World Partition level with MassLOD loaded, where playback aborts the editor. Replies give the replay state (activeReplayName, recording, playing, currentTimeSeconds, totalTimeSeconds, paused, playbackSpeed).',
     whenToUse: ['A recorded demo replay must be played back.'],
     whenNotToUse: ['A recording is in progress (ALREADY_PLAYING).'],
     inputProps: { demoName: P.demoName, replayName: P.replayName, additionalOptions: P.additionalOptions },

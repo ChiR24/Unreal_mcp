@@ -27,16 +27,27 @@ const TCHAR *NormalMaterial =
          "MovieRenderQueue_WorldNormal");
 
 // Lower-case, '-' as '_', and the accepted aliases folded onto one name.
+// A pass by any of its spellings: ours (beauty, motion_vector), MRQ's own setting names (Deferred Rendering,
+// FinalImage, the pass identifier it writes) and their camel, spaced or hyphenated forms.
 FString CanonicalPass(const FString &Input) {
   static const TMap<FString, FString> Aliases = {
-      {TEXT("final"), TEXT("beauty")},        {TEXT("final_image"), TEXT("beauty")},
-      {TEXT("lit"), TEXT("beauty")},          {TEXT("world_depth"), TEXT("depth")},
-      {TEXT("motion_vectors"), TEXT("motion_vector")}, {TEXT("world_normal"), TEXT("normal")},
-      {TEXT("object_ids"), TEXT("object_id")}, {TEXT("widget"), TEXT("ui")},
-      {TEXT("ui_renderer"), TEXT("ui")}};
-  const FString Pass = Input.ToLower().Replace(TEXT("-"), TEXT("_"));
-  const FString *Canonical = Aliases.Find(Pass);
-  return Canonical ? *Canonical : Pass;
+      {TEXT("beauty"), TEXT("beauty")},         {TEXT("final"), TEXT("beauty")},
+      {TEXT("finalimage"), TEXT("beauty")},     {TEXT("lit"), TEXT("beauty")},
+      {TEXT("deferred"), TEXT("beauty")},       {TEXT("deferredrendering"), TEXT("beauty")},
+      {TEXT("depth"), TEXT("depth")},           {TEXT("worlddepth"), TEXT("depth")},
+      {TEXT("scenedepth"), TEXT("depth")},      {TEXT("motionvector"), TEXT("motion_vector")},
+      {TEXT("motionvectors"), TEXT("motion_vector")}, {TEXT("velocity"), TEXT("motion_vector")},
+      {TEXT("normal"), TEXT("normal")},         {TEXT("worldnormal"), TEXT("normal")},
+      {TEXT("normals"), TEXT("normal")},        {TEXT("objectid"), TEXT("object_id")},
+      {TEXT("objectids"), TEXT("object_id")},   {TEXT("customstencil"), TEXT("custom_stencil")},
+      {TEXT("stencil"), TEXT("custom_stencil")}, {TEXT("ui"), TEXT("ui")},
+      {TEXT("widget"), TEXT("ui")},             {TEXT("uirenderer"), TEXT("ui")},
+      {TEXT("widgetrenderer"), TEXT("ui")}};
+  FString Key = Input.ToLower();
+  for (const TCHAR *Separator : {TEXT("_"), TEXT("-"), TEXT(" ")})
+    Key.ReplaceInline(Separator, TEXT(""));
+  const FString *Canonical = Aliases.Find(Key);
+  return Canonical ? *Canonical : Input.ToLower().Replace(TEXT("-"), TEXT("_"));
 }
 
 // The post-process material a material pass renders; empty for any other pass.

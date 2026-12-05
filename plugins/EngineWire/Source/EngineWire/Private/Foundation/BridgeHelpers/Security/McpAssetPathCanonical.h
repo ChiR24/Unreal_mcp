@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Misc/Paths.h"
+#include "Misc/PackageName.h"
 
 // THE single place the `/Content` content-root alias is mapped onto `/Game`, and
 // the single canonical form of a client-supplied UE content path.
@@ -114,10 +115,22 @@ inline void McpNormalizeSlashes(FString& Path)
 	FPaths::RemoveDuplicateSlashes(Path);
 }
 
-// A content path as the handlers take one: a path that does not start with '/' is under /Game.
+// A content path as every handler takes one. A path with no leading slash whose first segment is a mounted content
+// root names that root ("Engine/BasicShapes/Sphere" is /Engine/BasicShapes/Sphere, "Game/Maps/A" is /Game/Maps/A);
+// any other is under /Game ("Props/Crate" is /Game/Props/Crate). A /Game folder named like a mount is reached with
+// its leading slash. It reads mount state, so it runs on the game thread: the socket-thread gate never roots a
+// relative value (McpCapabilityPathScan carries it raw).
 inline FString McpRootedContentPath(const FString& Path)
 {
-	return Path.StartsWith(TEXT("/")) ? Path : TEXT("/Game/") + Path;
+	if (Path.StartsWith(TEXT("/")))
+	{
+		return Path;
+	}
+	int32 Slash = INDEX_NONE;
+	const FString Root = Path.FindChar(TEXT('/'), Slash) ? Path.Left(Slash) : Path;
+	const bool bMountRoot = !Root.IsEmpty() && !McpAssetPathCanonical::IsHostFilesystemRootSegment(Root) &&
+		!Root.Contains(TEXT(".")) && !Root.Contains(TEXT(":")) && FPackageName::MountPointExists(TEXT("/") + Root + TEXT("/"));
+	return (bMountRoot ? TEXT("/") : TEXT("/Game/")) + Path;
 }
 
 /**

@@ -37,13 +37,9 @@ void StampResult(const FString& Method, const TSharedPtr<FJsonObject>& Result);
 // The same on a serialized JSON-RPC response; anything that is not one comes back unchanged.
 FString StampResponseBody(const FString& Body, const FString& Method);
 
-// A task as the tasks extension carries it: the handle a long call answers (ResultType "task"), or the answer to
-// tasks/get (ResultType "complete").
-TSharedPtr<FJsonObject> TaskObject(const FString& TaskId, const FString& Status, const FString& StatusMessage,
-                                   const FDateTime& CreatedAt, const FDateTime& UpdatedAt, const TCHAR* ResultType);
-
-// The modern request the transport thread is serving, set for the synchronous part of its handling so the shared
-// legacy code paths (SendHttpResponse, StreamToolCall, the execute consent check) can shape their replies for it.
+// The modern request the transport thread is serving (or a session call that asked for a task), set for the
+// synchronous part of its handling so the shared code paths (SendHttpResponse, StreamToolCall, the execute consent
+// check) can shape their replies for it.
 struct FCall
 {
     bool bActive = false;
@@ -53,6 +49,10 @@ struct FCall
     // A retry's answer to an input_required result (params.requestState and params.inputResponses).
     FString RequestState;
     TSharedPtr<FJsonObject> InputResponses;
+    // A 2025-11-25 session's tools/call that carries params.task (bActive stays false): it is answered with a task,
+    // owned by Principal, whether it streams or answers at once.
+    bool bCreateTask = false;
+    FString Principal;
 };
 const FCall& Current();
 

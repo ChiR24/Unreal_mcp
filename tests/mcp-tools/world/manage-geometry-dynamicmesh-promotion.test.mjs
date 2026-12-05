@@ -36,7 +36,7 @@ const testCases = [
   // === BUILD: append_vertex / append_triangle ===
   { scenario: 'BUILD: append_vertex at an explicit position', toolName: 'manage_geometry', arguments: geo('append_vertex', { position: { x: 0, y: 0, z: 0 } }), expected: 'success' },
   { scenario: 'BUILD: append_vertex defaults position to the origin', toolName: 'manage_geometry', arguments: geo('append_vertex'), expected: 'success' },
-  { scenario: 'BUILD: append_triangle with explicit corners and group', toolName: 'manage_geometry', arguments: geo('append_triangle', { v0: { x: 0, y: 0, z: 0 }, v1: { x: 100, y: 0, z: 0 }, v2: { x: 50, y: 100, z: 0 }, groupID: 1 }), expected: 'success' },
+  { scenario: 'BUILD: append_triangle with explicit corners and group', toolName: 'manage_geometry', arguments: geo('append_triangle', { v0: { x: 0, y: 0, z: 0 }, v1: { x: 100, y: 0, z: 0 }, v2: { x: 50, y: 100, z: 0 }, groupID: 1 }), expected: 'success', captureResult: { key: 'triangleCorner', fromField: 'result.vertexIndex0' } },
   { scenario: 'BUILD: append_triangle defaults its corners', toolName: 'manage_geometry', arguments: geo('append_triangle'), expected: 'success' },
 
   // === READ: get_vertex_position (both params required) ===
@@ -52,8 +52,16 @@ const testCases = [
   { scenario: 'EDIT: set_vertex_color across every vertex', toolName: 'manage_geometry', arguments: geo('set_vertex_color', { setAll: true }), expected: 'success' },
 
   // === EDIT: set_uvs ===
-  { scenario: 'EDIT: set_uvs on one vertex', toolName: 'manage_geometry', arguments: geo('set_uvs', { vertexIndex: 0, u: 0.5, v: 0.5, uvChannel: 0 }), expected: 'success|NO_UV_ELEMENTS' },
-  { scenario: 'EDIT: set_uvs defaults u, v and channel', toolName: 'manage_geometry', arguments: geo('set_uvs', { vertexIndex: 0 }), expected: 'success|NO_UV_ELEMENTS' },
+  // A UV is set on the corners of the triangles a vertex is in: the corner of the triangle appended above, not vertex 0,
+  // which append_vertex made and no triangle uses (that one is refused NO_UV_ELEMENTS).
+  { scenario: 'EDIT: set_uvs on one vertex', toolName: 'manage_geometry', arguments: geo('set_uvs', { vertexIndex: '${captured:triangleCorner}', u: 0.5, v: 0.5, uvChannel: 0 }), expected: 'success', assertions: [
+    { path: 'structuredContent.result.u', equals: 0.5, label: 'u set' },
+    { path: 'structuredContent.result.uvElementCount', gte: 1, label: 'the corner has a UV element' },
+  ] },
+  { scenario: 'EDIT: set_uvs defaults u, v and channel', toolName: 'manage_geometry', arguments: geo('set_uvs', { vertexIndex: '${captured:triangleCorner}' }), expected: 'success', assertions: [
+    { path: 'structuredContent.result.uvChannel', equals: 0, label: 'channel 0 by default' },
+  ] },
+  { scenario: 'EDIT: set_uvs on a vertex no triangle uses is refused', toolName: 'manage_geometry', arguments: geo('set_uvs', { vertexIndex: 0 }), expected: 'error|NO_UV_ELEMENTS' },
 
   // === EDIT: split_normals ===
   { scenario: 'EDIT: split_normals at an explicit angle', toolName: 'manage_geometry', arguments: geo('split_normals', { splitAngle: 45 }), expected: 'success' },
@@ -66,6 +74,9 @@ const testCases = [
   // === BOOLEAN: difference (the boolean_subtract spelling) ===
   { scenario: 'Setup: create boolean target mesh', toolName: 'manage_geometry', arguments: { action: 'create_procedural_mesh', name: BOOL_TARGET, actorName: BOOL_TARGET }, expected: 'success' },
   { scenario: 'Setup: create boolean tool mesh', toolName: 'manage_geometry', arguments: { action: 'create_procedural_mesh', name: BOOL_TOOL, actorName: BOOL_TOOL }, expected: 'success' },
+  { scenario: 'ERROR: difference refuses a tool with no geometry', toolName: 'manage_geometry', arguments: { action: 'difference', targetActor: BOOL_TARGET, toolActor: BOOL_TOOL, keepTool: true }, expected: 'error|MESH_NOT_FOUND' },
+  { scenario: 'Setup: give the boolean target a cube', toolName: 'manage_geometry', arguments: { action: 'append_cuboids', actorName: BOOL_TARGET, boxes: [{ min: { x: -50, y: -50, z: -50 }, max: { x: 50, y: 50, z: 50 } }] }, expected: 'success' },
+  { scenario: 'Setup: give the boolean tool an offset cube', toolName: 'manage_geometry', arguments: { action: 'append_cuboids', actorName: BOOL_TOOL, boxes: [{ min: { x: 0, y: -50, z: -50 }, max: { x: 100, y: 50, z: 50 } }] }, expected: 'success' },
   { scenario: 'BOOLEAN: difference subtracts the tool from the target', toolName: 'manage_geometry', arguments: { action: 'difference', targetActor: BOOL_TARGET, toolActor: BOOL_TOOL, keepTool: true }, expected: 'success' },
 
   // === CLEANUP ===

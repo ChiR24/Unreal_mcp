@@ -90,7 +90,7 @@ bool HandleStructImportActions(UEngineWireSubsystem& Bridge, const FString& Requ
                 Bridge.SendAutomationError(RequestingSocket, RequestId, CreateError, CreateCode);
                 return true;
             }
-            S = CreateUnseededUserStruct(Package, SanitizedName);
+            S = CreateSeededUserStruct(Package, SanitizedName);
             if (!S)
             {
                 Bridge.SendAutomationError(RequestingSocket, RequestId,
@@ -142,6 +142,8 @@ bool HandleStructImportActions(UEngineWireSubsystem& Bridge, const FString& Requ
 
         TArray<FString> ApplyFailures;
         int32 Applied = ApplyParsedStructMembers(S, ParsedMembers, ApplyFailures);
+        // A new struct's placeholder, which the import's members replace.
+        DropSeededMember(S);
 
         if (Applied < ParsedMembers.Num())
         {

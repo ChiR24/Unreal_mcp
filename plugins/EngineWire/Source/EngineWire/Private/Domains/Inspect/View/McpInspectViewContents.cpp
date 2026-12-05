@@ -13,29 +13,6 @@
 // proxy map (what a click selects by); counted per actor it gives each one's share of the frame, where it sits and
 // how bright it is drawn, so a model that cannot see a picture can still check a shot.
 namespace McpInspectHandlers {
-FMcpViewProxy McpViewProxyOf(const FColor &Id)
-{
-    HHitProxy *Proxy = GetHitProxyById(FHitProxyId(Id));
-    if (!Proxy)
-    {
-        return {};
-    }
-    AActor *Actor = nullptr;
-    const UPrimitiveComponent *Component = nullptr;
-    if (HActor *ActorProxy = HitProxyCast<HActor>(Proxy))
-    {
-        Actor = ActorProxy->Actor;
-        Component = ActorProxy->PrimComponent;
-    }
-    else if (HInstancedStaticMeshInstance *Instance = HitProxyCast<HInstancedStaticMeshInstance>(Proxy))
-    {
-        Component = Instance->Component;
-        Actor = Component ? Component->GetOwner() : nullptr;
-    }
-    const bool bGameDraws = Actor && !(Component && (Component->IsEditorOnly() || Component->bHiddenInGame));
-    return {bGameDraws ? EMcpViewKind::Actor : EMcpViewKind::Other, bGameDraws ? Actor : nullptr};
-}
-
 namespace {
 struct FMcpViewActor {
     AActor *Actor = nullptr;
@@ -68,12 +45,22 @@ bool HandleInspectViewContentsAction(
     TSharedPtr<FJsonObject> Change;
     FMcpViewCapture View;
     FString CaptureError, CaptureCode;
-    if (!McpPerception::PrepareViewDiff(Payload, CameraPayload, CaptureError, CaptureCode) ||
+    const bool bPrepared = McpPerception::PrepareViewDiff(Payload, CameraPayload, CaptureError, CaptureCode);
+    TOptional<McpPerception::FViewExposureHold> Exposure; // the frames of a comparison are drawn at one exposure
+    if (bPrepared && bDiff)
+    {
+        Exposure.Emplace(Payload);
+    }
+    if (!bPrepared ||
         !McpCaptureView(CameraPayload, TEXT("describe_view"), bDiff, View, CaptureError, CaptureCode) ||
         (bDiff && !McpPerception::DiffView(Payload, View, Change, CaptureError, CaptureCode)))
     {
         Bridge.SendAutomationError(RequestingSocket, RequestId, CaptureError, CaptureCode);
         return true;
+    }
+    if (Change.IsValid() && Exposure.IsSet() && Exposure->Describe().IsValid())
+    {
+        Change->SetObjectField(TEXT("exposure"), Exposure->Describe());
     }
     FEditorViewportClient *Client = View.Client;
     const FIntPoint Size = View.Size;

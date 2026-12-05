@@ -3,6 +3,9 @@
 #include "Safety/McpSafeOperations.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 
+#include "Animation/Skeleton.h"
+#include "UObject/Package.h"
+
 namespace McpSkeletonHandlers
 {
 
@@ -63,5 +66,29 @@ void SaveAndReport(UObject* Asset, const TSharedPtr<FJsonObject>& Payload, const
     Result->SetBoolField(TEXT("saved"), GetJsonBoolField(Payload, TEXT("save"), true) && McpSafeAssetSave(Asset));
     TSharedPtr<FJsonObject> Target = Result;
     McpHandlerUtils::AddVerification(Target, Asset);
+}
+
+void SaveSkeletonWithDependent(USkeleton* Skeleton, const TSharedPtr<FJsonObject>& Result)
+{
+    const UPackage* Package = Skeleton ? Skeleton->GetPackage() : nullptr;
+    if (!Package || !Package->IsDirty() || !Result.IsValid())
+    {
+        return;
+    }
+    const bool bSaved = McpSafeAssetSave(Skeleton);
+    Result->SetBoolField(TEXT("skeletonSaved"), bSaved);
+    if (!bSaved)
+    {
+        TArray<TSharedPtr<FJsonValue>> Warnings;
+        const TArray<TSharedPtr<FJsonValue>>* Existing = nullptr;
+        if (Result->TryGetArrayField(TEXT("warnings"), Existing) && Existing)
+        {
+            Warnings = *Existing;
+        }
+        Warnings.Add(MakeShared<FJsonValueString>(FString::Printf(
+            TEXT("%s has unsaved changes and could not be saved: until it is, the next editor start loads it without "
+                 "them and what is bound to it draws the reference pose."), *Skeleton->GetPathName())));
+        Result->SetArrayField(TEXT("warnings"), Warnings);
+    }
 }
 }

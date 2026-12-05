@@ -1,0 +1,45 @@
+{
+  "FileVersion": 3,
+  "Version": 601,
+  "VersionName": "0.6.1-beta-b",
+  "FriendlyName": "EngineWire nDisplay",
+  "Description": "EngineWire's bridge to the nDisplay plugin: nDisplay cluster configurations (manage_sequence verify_ndisplay_config, make_ndisplay_config). Off by default: enable_plugin nDisplay turns it on together with nDisplay, so a project that never uses nDisplay never gets it.",
+  "Category": "Editor|Automation|AI",
+  "CreatedBy": "ChiR24",
+  "CreatedByURL": "https://github.com/ChiR24/Unreal_mcp",
+  "DocsURL": "https://github.com/ChiR24/Unreal_mcp#readme",
+  "MarketplaceURL": "",
+  "SupportURL": "https://github.com/ChiR24/Unreal_mcp/discussions",
+  "CanContainContent": false,
+  "IsBetaVersion": true,
+  "IsExperimentalVersion": true,
+  "EnabledByDefault": false,
+  "SupportsUEBuildSystem": true,
+  "SupportedTargetPlatforms": [
+    "Win64",
+    "Mac",
+    "Linux"
+  ],
+  "Modules": [
+    {
+      "Name": "EngineWireNDisplay",
+      "Type": "Editor",
+      "LoadingPhase": "Default",
+      "PlatformAllowList": [
+        "Win64",
+        "Mac",
+        "Linux"
+      ]
+    }
+  ],
+  "Plugins": [
+    {
+      "Name": "EngineWire",
+      "Enabled": true
+    },
+    {
+      "Name": "nDisplay",
+      "Enabled": true
+    }
+  ]
+}

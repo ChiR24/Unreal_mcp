@@ -100,3 +100,10 @@ opencode.json
 
 # OR-Tools native libraries, fetched by scripts/fetch-ortools.mjs
 plugins/EngineWire/Source/ThirdParty/ortools/
+
+# Generated from the capability records by `npm run generate` (npm install runs it); see scripts/lib/generated-files.ts.
+src/tools/catalog/capabilities/generated/canonical-registry.generated.json
+src/tools/catalog/capabilities/generated/canonical-registry.generated.ts
+src/tools/catalog/capabilities/generated/parent-tool-definitions.generated.ts
+src/tools/catalog/capabilities/generated/capability-cost-index.generated.ts
+src/gateway/gateway-manifest.generated.json

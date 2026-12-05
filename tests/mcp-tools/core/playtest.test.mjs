@@ -15,6 +15,9 @@ const Y = 36000;
 const wall = (side, x, y, sx, sy) => ({ actorName: `MCP_PlaytestWall${side}_${ts}`, location: { x: X + x, y: Y + y, z: 150 }, scale: [sx, sy, 3] });
 
 const testCases = [
+  // A blank level of the suite's own, so nothing the editor had open (the Open World template's streamed landscape, World
+  // Partition cells, or a level an earlier suite left open) stands in the scene or steers the game.
+  { scenario: 'Setup: a blank level of its own', toolName: 'manage_level', arguments: { action: 'create_level', levelName: `Playtest_${ts}`, levelPath: '/Game/MCPTest/Levels', useWorldPartition: false, discardUnsaved: true }, expected: 'success' },
   { scenario: 'ERROR: no game running', toolName: 'control_editor', arguments: { action: 'playtest', goal: { x: X, y: Y, z: 0 } }, expected: 'error|EDITOR_STATE_MISMATCH' },
   { scenario: 'Setup: floor, walled room and a goal marker', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: '/Engine/BasicShapes/Cube', tags: [TAG] }, actors: [
     { actorName: `MCP_PlaytestFloor_${ts}`, location: { x: X, y: Y, z: -10 }, scale: [30, 30, 0.2] },
@@ -23,7 +26,10 @@ const testCases = [
     { actorName: WALKER, classPath: '/Script/Engine.Character', location: { x: X - 600, y: Y + 600, z: 100 } },
   ] }, expected: 'success' },
   { scenario: 'Setup: nav mesh bounds', toolName: 'manage_level_structure', arguments: { action: 'create_nav_mesh_bounds_volume', volumeName: BOUNDS, location: { x: X, y: Y, z: 0 }, extent: { x: 1600, y: 1600, z: 400 } }, expected: 'success' },
-  { scenario: 'Setup: build the nav mesh', toolName: 'manage_ai', arguments: { action: 'rebuild_navigation' }, expected: 'success' },
+  // A level just made holds its nav build until the editor has finished loading and compiling its assets (the engine's
+  // AsyncLoadLock, lifted about two seconds after): the build is refused with NAV_BUILD_LOCKED until then, and asked again.
+  { scenario: 'Setup: build the nav mesh', toolName: 'manage_ai', arguments: { action: 'rebuild_navigation' }, expected: 'success', timeoutMs: 30000,
+    repeatWhile: { path: 'structuredContent.errorCode', equals: 'NAV_BUILD_LOCKED', pollMs: 1000 } },
   // A plain game mode: a project's own (a title screen that pauses the game or reloads the level) never steers the legs.
   { scenario: 'Setup: a plain game mode for the level', toolName: 'manage_level', arguments: { action: 'set_world_settings', gameMode: '/Script/Engine.GameModeBase' }, expected: 'success' },
   { scenario: 'Setup: start Play', toolName: 'control_editor', arguments: { action: 'play' }, expected: 'success', timeoutMs: 30000 },

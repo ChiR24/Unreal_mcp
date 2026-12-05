@@ -22,16 +22,12 @@
 
 namespace McpModuleAssembly
 {
-namespace
-{
-// The layout as one actor: a root at the grid's corner and an instanced component per piece, every instance placed by
-// the same transform its faces were read through.
-AActor* SpawnLayout(UWorld* World, const FString& Name, const FVector& Location, const FModuleRequest& Request, const TArray<int32>& Placed)
+AActor* SpawnLayout(UWorld* World, const FString& Name, const FTransform& Where, const FModuleRequest& Request, const TArray<int32>& Placed)
 {
     using namespace McpModuleKit;
     FActorSpawnParameters Params;
     Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-    AActor* Actor = World->SpawnActor<AActor>(AActor::StaticClass(), FTransform(Location), Params);
+    AActor* Actor = World->SpawnActor<AActor>(AActor::StaticClass(), Where, Params);
     if (!Actor)
     {
         return nullptr;
@@ -42,7 +38,7 @@ AActor* SpawnLayout(UWorld* World, const FString& Name, const FVector& Location,
     Actor->SetRootComponent(Root);
     Root->RegisterComponent();
     Actor->AddInstanceComponent(Root);
-    Actor->SetActorLocation(Location);
+    Actor->SetActorTransform(Where);
     const FIntVector& Size = Request.In.Size;
     TArray<TArray<FTransform>> Instances;
     Instances.SetNum(Request.Pieces.Num());
@@ -74,7 +70,6 @@ AActor* SpawnLayout(UWorld* World, const FString& Name, const FVector& Location,
     }
     return Actor;
 }
-} // namespace
 
 bool HandleAssembleModules(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
                            TSharedPtr<FMcpBridgeWebSocket> Socket)
@@ -144,7 +139,7 @@ bool HandleAssembleModules(UEngineWireSubsystem& Bridge, const FString& RequestI
         UWorld* World = McpHandlerUtils::GetEditorWorld();
         FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Assemble Modules")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
         AActor* Actor = World ? SpawnLayout(World, GetJsonStringField(Payload, TEXT("name"), TEXT("ModuleAssembly")),
-                                            ExtractVectorField(Payload, TEXT("location"), FVector::ZeroVector), Request, Layout.Placed)
+                                            FTransform(ExtractVectorField(Payload, TEXT("location"), FVector::ZeroVector)), Request, Layout.Placed)
                               : nullptr;
         if (!Actor)
         {

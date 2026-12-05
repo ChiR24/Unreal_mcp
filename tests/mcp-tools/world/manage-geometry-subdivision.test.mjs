@@ -18,6 +18,8 @@ const CAGE_BILINEAR = `DM_SubdivBilinear_${ts}`;
 const CAGE_PN = `DM_SubdivPn_${ts}`;
 const CAGE_FLAT = `DM_SubdivFlat_${ts}`;
 const BOX_CAGE = `DM_SubdivBox_${ts}`;
+// The fold twin of the first catmull_clark case subdivides a cage of its own: the source case's cage is no longer one.
+const CAGE_TWIN = `DM_SubdivTwin_${ts}`;
 
 const CUBE_VERTICES = [
   { x: -50, y: -50, z: -50 }, { x: 50, y: -50, z: -50 }, { x: 50, y: 50, z: -50 }, { x: -50, y: 50, z: -50 },
@@ -34,10 +36,10 @@ const cage = (actorName) => ({ action: 'append_polygons', actorName, vertices: C
 const testCases = [
   // === SETUP ===
   { scenario: 'Setup: first edit_dynamic_mesh case, a throwaway mesh (its fold twin repeats it)', toolName: 'manage_geometry', arguments: create(SETUP), expected: 'success' },
-  ...[CAGE, CAGE_LOOP, CAGE_BILINEAR, CAGE_PN, CAGE_FLAT].map((name) => (
+  ...[CAGE, CAGE_TWIN, CAGE_LOOP, CAGE_BILINEAR, CAGE_PN, CAGE_FLAT].map((name) => (
     { scenario: `Setup: create ${name}`, toolName: 'manage_geometry', arguments: create(name), expected: 'success' }
   )),
-  ...[CAGE, CAGE_LOOP, CAGE_BILINEAR, CAGE_PN].map((name) => (
+  ...[CAGE, CAGE_TWIN, CAGE_LOOP, CAGE_BILINEAR, CAGE_PN].map((name) => (
     { scenario: `Setup: a cube cage on ${name}`, toolName: 'manage_geometry', arguments: cage(name), expected: 'success' }
   )),
   { scenario: 'Setup: a tetrahedron given one polygroup is a closed surface with no faces to subdivide', toolName: 'manage_geometry', arguments: { action: 'append_polygons', actorName: CAGE_FLAT, vertices: TETRA_VERTICES, faces: TETRA_FACES, faceGroups: [0, 0, 0, 0] }, expected: 'success' },
@@ -46,7 +48,7 @@ const testCases = [
   // === SUBDIVIDE: catmull_clark, loop, bilinear, pn ===
   {
     scenario: 'SUBDIVIDE: catmull_clark rounds a cube cage and quadruples its six quads', toolName: 'manage_geometry',
-    arguments: { action: 'subdivide', actorName: CAGE, scheme: 'catmull_clark', iterations: 1 }, expected: 'success',
+    arguments: { action: 'subdivide', actorName: CAGE, scheme: 'catmull_clark', iterations: 1 }, twinArguments: { actorName: CAGE_TWIN }, expected: 'success',
     assertions: [
       { path: 'structuredContent.result.scheme', equals: 'catmull_clark', label: 'scheme reported' },
       { path: 'structuredContent.result.level', equals: 1, label: 'level reported' },
@@ -89,7 +91,7 @@ const testCases = [
   { scenario: 'Cleanup: delete the fold twin copy of the setup mesh', toolName: 'control_actor', arguments: { action: 'delete', actorName: SETUP }, expected: 'success|not found' },
   // create_box is a create_primitive member, so its fold twin made a second box under the BOX_CAGE label too.
   { scenario: 'Cleanup: delete the fold twin copy of the box', toolName: 'control_actor', arguments: { action: 'delete', actorName: BOX_CAGE }, expected: 'success|not found' },
-  ...[SETUP, CAGE, CAGE_LOOP, CAGE_BILINEAR, CAGE_PN, CAGE_FLAT, BOX_CAGE].map((actorName) => (
+  ...[SETUP, CAGE, CAGE_TWIN, CAGE_LOOP, CAGE_BILINEAR, CAGE_PN, CAGE_FLAT, BOX_CAGE].map((actorName) => (
     { scenario: `Cleanup: delete ${actorName}`, toolName: 'control_actor', arguments: { action: 'delete', actorName }, expected: 'success|not found' }
   )),
 ];

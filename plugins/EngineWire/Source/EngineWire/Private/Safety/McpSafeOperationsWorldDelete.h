@@ -19,6 +19,83 @@ inline bool HasLoadedWorlds(const TArray<FAssetData>& WorldAssets)
     return false;
 }
 
+// A World Partition level keeps its actors and objects in packages of their own, under the content folder's
+// __ExternalActors__ and __ExternalObjects__ mirrors of its path: a level deleted without them left those packages
+// behind, actors of a level that no longer exists, which no load or delete could reach again.
+inline void DeleteLevelExternalPackages(const FString& PackagePath)
+{
+    if (!PackagePath.StartsWith(TEXT("/Game/")))
+    {
+        return;
+    }
+    const FString Relative = PackagePath.RightChop(6);
+    for (const TCHAR* Root : {TEXT("__ExternalActors__"), TEXT("__ExternalObjects__")})
+    {
+        FString Directory = FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir() / Root / Relative);
+        FPaths::NormalizeDirectoryName(Directory);
+        if (!Relative.IsEmpty() && IFileManager::Get().DirectoryExists(*Directory) &&
+            !IFileManager::Get().DeleteDirectory(*Directory, false, true))
+        {
+            UE_LOG(LogMcpSafeOperations, Warning, TEXT("DeleteWorldPackagesByPath: Failed to delete %s"), *Directory);
+        }
+    }
+}
+
+// The external packages under Folder (a /Game path) whose level is gone: an external actor or object package sits at
+// <root>/<level path>/<two hash folders>/<name>, so its level is its path less the last three parts. Each one whose level
+// has no map file is deleted, with the folders that leaves empty; returns how many.
+inline int32 DeleteOrphanExternalPackages(const FString& Folder)
+{
+    if (Folder != TEXT("/Game") && !Folder.StartsWith(TEXT("/Game/")))
+    {
+        return 0;
+    }
+    const FString Relative = Folder.RightChop(5); // "" or "/Sub/Folder"
+    const FString Content = FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir());
+    TArray<FString> DeletedFiles;
+    for (const TCHAR* Root : {TEXT("__ExternalActors__"), TEXT("__ExternalObjects__")})
+    {
+        const FString RootDir = Content / Root;
+        const FString Scan = RootDir + Relative;
+        TArray<FString> Files;
+        IFileManager::Get().FindFilesRecursive(Files, *Scan, TEXT("*.uasset"), true, false);
+        for (const FString& File : Files)
+        {
+            FString InRoot = File.RightChop(RootDir.Len() + 1);
+            TArray<FString> Parts;
+            InRoot.ParseIntoArray(Parts, TEXT("/"));
+            if (Parts.Num() < 4)
+            {
+                continue;
+            }
+            Parts.SetNum(Parts.Num() - 3);
+            const FString Map = Content / FString::Join(Parts, TEXT("/")) + FPackageName::GetMapPackageExtension();
+            if (!IFileManager::Get().FileExists(*Map) && IFileManager::Get().Delete(*File, false, true, true))
+            {
+                DeletedFiles.Add(File);
+            }
+        }
+        // Folders left empty, deepest first.
+        TArray<FString> Dirs;
+        IFileManager::Get().FindFilesRecursive(Dirs, *Scan, TEXT("*"), false, true);
+        Dirs.Sort([](const FString& L, const FString& R) { return L.Len() > R.Len(); });
+        for (const FString& Dir : Dirs)
+        {
+            TArray<FString> Left;
+            IFileManager::Get().FindFilesRecursive(Left, *Dir, TEXT("*"), true, false);
+            if (Left.Num() == 0)
+            {
+                IFileManager::Get().DeleteDirectory(*Dir, false, true);
+            }
+        }
+    }
+    if (DeletedFiles.Num() > 0)
+    {
+        FAssetRegistryModule::GetRegistry().ScanModifiedAssetFiles(DeletedFiles);
+    }
+    return DeletedFiles.Num();
+}
+
 inline int32 DeleteWorldPackagesByPath(const TArray<FAssetData>& WorldAssets)
 {
     int32 DeletedCount = 0;
@@ -88,6 +165,11 @@ inline int32 DeleteWorldPackagesByPath(const TArray<FAssetData>& WorldAssets)
                         *AbsoluteBuiltDataFilename);
                 }
             }
+        }
+
+        if (bDeletedMap)
+        {
+            DeleteLevelExternalPackages(PackagePath);
         }
 
         // The registry keeps a deleted file until it is told the file changed; a path scan skips a

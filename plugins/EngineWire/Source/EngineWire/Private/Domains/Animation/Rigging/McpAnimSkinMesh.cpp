@@ -15,13 +15,15 @@
 // in 5.5, so the gate sits at the first engine where every call below exists.
 #if __has_include("GeometryScript/MeshAssetFunctions.h") && \
     __has_include("GeometryScript/MeshBoneWeightFunctions.h") && \
-    ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 5
+    MCP_HAS_GEOMETRY_SCRIPT_SKIN_BINDING_API
 #define MCP_HAS_GEOMETRY_SCRIPT 1
 #include "Domains/Geometry/McpGeometryScriptGuard.h"
 #include "GeometryScript/MeshAssetFunctions.h"
 #include "GeometryScript/MeshBoneWeightFunctions.h"
 #include "UDynamicMesh.h"
 #include "Core/Compatibility/McpCompiledFeatures.h"
+#include "Domains/Skeleton/SkinWeights/McpSmoothBindingOptions.h"
+#include "Domains/Skeleton/Assets/McpSkeletonPayload.h"
 MCP_COMPILED_FEATURE(GEOMETRY_SCRIPT_BONE_WEIGHTS)
 #else
 #define MCP_HAS_GEOMETRY_SCRIPT 0
@@ -57,6 +59,12 @@ bool HandleAnimationSkinMeshToSkeletonAction(FActionContext &Context,
   Payload->TryGetStringField(TEXT("skeletonPath"), SkeletonPath);
   Payload->TryGetStringField(TEXT("outputPath"), OutputPath);
   Payload->TryGetStringField(TEXT("sourceSkeletalMesh"), SourceSkeletalMeshPath);
+  FGeometryScriptSmoothBoneWeightsOptions BindingOptions;
+  FString BindingError;
+  if (!McpReadSmoothBindingOptions(Payload, BindingOptions, BindingError)) {
+    Context.Fail(TEXT("INVALID_ARGUMENT"), BindingError);
+    return false;
+  }
 
   UStaticMesh *Garment = LoadObject<UStaticMesh>(nullptr, *StaticMeshPath);
   // A whole dressed character usually ships as a SkeletalMesh on a rig that
@@ -119,7 +127,7 @@ bool HandleAnimationSkinMeshToSkeletonAction(FActionContext &Context,
   }
   if (Dressed == nullptr) {
     UGeometryScriptLibrary_MeshBoneWeightFunctions::ComputeSmoothBoneWeights(
-        Mesh, Skeleton, FGeometryScriptSmoothBoneWeightsOptions());
+        Mesh, Skeleton, BindingOptions);
   }
 
   FString CreateError, CreateCode;
@@ -172,6 +180,7 @@ bool HandleAnimationSkinMeshToSkeletonAction(FActionContext &Context,
   Payload->TryGetBoolField(TEXT("save"), bSave);
   if (bSave) {
     McpSafeOperations::McpSafeAssetSave(Skinned);
+    McpSkeletonHandlers::SaveSkeletonWithDependent(Skeleton, Context.Resp);
   }
 
   Context.bSuccess = true;
@@ -181,6 +190,9 @@ bool HandleAnimationSkinMeshToSkeletonAction(FActionContext &Context,
   Context.Resp->SetStringField(TEXT("weights"),
                                Dressed != nullptr ? TEXT("transferred")
                                                   : TEXT("smooth"));
+  if (Dressed == nullptr) {
+    Context.Resp->SetStringField(TEXT("binding"), McpSmoothBindingLabel(BindingOptions));
+  }
   return false;
 #endif
 }

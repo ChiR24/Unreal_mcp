@@ -38,7 +38,7 @@ const testCases = [
   { scenario: 'ADD: add_emitter_to_system', toolName: 'manage_effect', arguments: { action: 'add_emitter_to_system', systemPath: SYSTEM_PATH, emitterPath: EMITTER_PATH, emitterName: `MCPEmitter_${ts}`, save: false }, expected: 'success|already exists', captureResult: { key: 'niagaraEmitterName', fromField: 'result.emitterName' } },
 
   // === ACTION ===
-  { scenario: 'ACTION: particle from a preset', toolName: 'manage_effect', arguments: { action: 'particle', preset: 'Default', name: `TestParticle_${ts}`, location: { x: 0, y: 0, z: 100 }, rotation: [0, 45, 0] }, expected: 'success', timeoutMs: 30000 },
+  { scenario: 'ACTION: particle from a preset', toolName: 'manage_effect', arguments: { action: 'particle', preset: 'DirectionalBurst', name: `TestParticle_${ts}`, location: { x: 0, y: 0, z: 100 }, rotation: [0, 45, 0] }, expected: 'success', timeoutMs: 30000 },
   { scenario: 'ACTION: particle from a system asset', toolName: 'manage_effect', arguments: { action: 'particle', systemPath: SYSTEM_PATH, name: `TestParticleAsset_${ts}`, location: [0, 40, 100] }, expected: 'success' },
   { scenario: 'ACTION: niagara with actor attachment', toolName: 'manage_effect', arguments: { action: 'niagara', systemPath: SYSTEM_PATH, actorName: EFFECT_ACTOR, attachToActor: TEST_ACTOR, location: { x: 0, y: 0, z: 120 }, rotation: { pitch: 0, yaw: 90, roll: 0 }, scale: 2 }, expected: 'success', assertions: [{ path: 'structuredContent.result.attachedTo', equals: TEST_ACTOR, label: 'niagara attached to the named actor' }] },
   // autoActivate false places the effect switched off, waiting for a cue.
@@ -91,6 +91,33 @@ const testCases = [
   // moduleEnabled switches stack modules on or off by name (EmitterState was added to this emitter above).
   { scenario: 'CONFIG: set_emitter_properties turns a module on by name', toolName: 'manage_effect', arguments: { action: 'set_emitter_properties', systemPath: SYSTEM_PATH, emitterName: DEFAULT_EMITTER, emitterProperties: { moduleEnabled: { EmitterState: true } }, save: false }, expected: 'success' },
   { scenario: 'CONFIG: set_emitter_properties refuses a module the emitter lacks', toolName: 'manage_effect', arguments: { action: 'set_emitter_properties', systemPath: SYSTEM_PATH, emitterName: DEFAULT_EMITTER, emitterProperties: { moduleEnabled: { NoSuchModule: false } }, save: false }, expected: 'error|MODULE_NOT_FOUND' },
+  // === EFFECT TYPE AND SIMULATION === the scalability an effect type gives a system, and how an emitter simulates.
+  { scenario: 'CREATE: create_niagara_effect_type with its scalability', toolName: 'manage_effect', arguments: { action: 'create_niagara_effect_type', name: `ET_MCP_${ts}`, path: TEST_FOLDER, savePath: TEST_FOLDER, save: true, scalability: { cullByDistance: true, maxDistance: 5000, cullMaxInstanceCount: true, maxInstances: 8 } }, expected: 'success', foldTwin: false, assertions: [
+    { path: 'structuredContent.result.scalability.cullByDistance', equals: true, label: 'culled by distance' },
+    { path: 'structuredContent.result.scalability.maxDistance', equals: 5000, label: 'past 50 m' },
+    { path: 'structuredContent.result.scalability.maxInstances', equals: 8, label: 'eight at most' },
+    { path: 'structuredContent.result.effectTypePath', includes: `ET_MCP_${ts}`, label: 'the effect type made' },
+  ] },
+  { scenario: 'CONFIG: set_niagara_system_properties gives the system the effect type, fixed bounds and determinism', toolName: 'manage_effect', arguments: { action: 'set_niagara_system_properties', systemPath: SYSTEM_PATH, effectTypePath: `${TEST_FOLDER}/ET_MCP_${ts}.ET_MCP_${ts}`, fixedBounds: true, determinism: true, save: false }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.effectTypePath', includes: `ET_MCP_${ts}`, label: 'the effect type set' },
+    { path: 'structuredContent.result.fixedBounds', equals: true, label: 'fixed bounds' },
+    { path: 'structuredContent.result.determinism', equals: true, label: 'deterministic' },
+  ] },
+  { scenario: 'CONFIG: set_niagara_system_properties clears the effect type', toolName: 'manage_effect', arguments: { action: 'set_niagara_system_properties', systemPath: SYSTEM_PATH, effectTypePath: 'none', fixedBounds: false, save: false }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.effectTypePath', equals: '', label: 'no effect type' },
+    { path: 'structuredContent.result.fixedBounds', equals: false, label: 'bounds no longer fixed' },
+    { path: 'structuredContent.result.determinism', equals: true, label: 'determinism left as it was' },
+  ] },
+  { scenario: 'ERROR: set_niagara_system_properties to an effect type that is not there', toolName: 'manage_effect', arguments: { action: 'set_niagara_system_properties', systemPath: SYSTEM_PATH, effectTypePath: `${TEST_FOLDER}/ET_NoSuch_${ts}`, save: false }, expected: 'error|ASSET_NOT_FOUND' },
+  { scenario: 'CONFIG: set_emitter_simulation on the CPU with fixed bounds', toolName: 'manage_effect', arguments: { action: 'set_emitter_simulation', systemPath: SYSTEM_PATH, emitterName: DEFAULT_EMITTER, simTarget: 'cpu', boundsMode: 'fixed', save: false }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.simTarget', equals: 'cpu', label: 'simulated on the CPU' },
+    { path: 'structuredContent.result.boundsMode', equals: 'fixed', label: 'its bounds fixed' },
+  ] },
+  { scenario: 'CONFIG: set_emitter_simulation bounds found again each frame', toolName: 'manage_effect', arguments: { action: 'set_emitter_simulation', systemPath: SYSTEM_PATH, emitterName: DEFAULT_EMITTER, boundsMode: 'dynamic', save: false }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.boundsMode', equals: 'dynamic', label: 'dynamic' },
+    { path: 'structuredContent.result.simTarget', equals: 'cpu', label: 'the target left as it was' },
+  ] },
+  { scenario: 'ERROR: set_emitter_simulation with neither a target nor a bounds mode', toolName: 'manage_effect', arguments: { action: 'set_emitter_simulation', systemPath: SYSTEM_PATH, emitterName: DEFAULT_EMITTER, save: false }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'CONFIG: set_emitter_properties refuses an unsupported key',toolName: 'manage_effect', arguments: { action: 'set_emitter_properties', systemPath: SYSTEM_PATH, emitterName: DEFAULT_EMITTER, emitterProperties: { enabled: true, localSpace: true }, save: false }, expected: 'error|UNSUPPORTED_PROPERTY' },
   { scenario: 'ADD: add_spawn_rate_module', toolName: 'manage_effect', arguments: { action: 'add_spawn_rate_module', systemPath: SYSTEM_PATH, emitter: DEFAULT_EMITTER, save: false }, expected: 'success|already exists', assertions: [{ path: 'structuredContent.result.moduleAdded', equals: true, label: 'spawn_rate module added to the stack' }], captureResult: { key: 'spawnRateModuleName', fromField: 'result.moduleName' } },
   { scenario: 'ADD: add_spawn_burst_module', toolName: 'manage_effect', arguments: { action: 'add_spawn_burst_module', systemPath: SYSTEM_PATH, emitterName: DEFAULT_EMITTER, save: false }, expected: 'success|already exists', assertions: [{ path: 'structuredContent.result.moduleAdded', equals: true, label: 'spawn_burst module added to the stack' }] },
@@ -178,6 +205,7 @@ const testCases = [
 
   // === CLEANUP ===
   { scenario: 'ERROR: remove_niagara_node refuses a dynamic input node (a module goes with its inputs)', toolName: 'manage_effect', arguments: { action: 'remove_niagara_node', assetPath: SYSTEM_PATH, systemPath: SYSTEM_PATH, emitterName: DEFAULT_EMITTER, scriptType: 'Update', nodeId: '${captured:niagaraDynamicInputNodeId}' }, expected: 'error|REMOVE_FAILED' },
+  { scenario: 'AUDIT: audit_niagara judges the test systems', toolName: 'manage_effect', arguments: { action: 'audit_niagara', path: TEST_FOLDER }, expected: 'success', assertions: [{ path: 'structuredContent.result.systems', gte: 1, label: 'the test system is read' }] },
   { scenario: 'Cleanup: remove dynamic input test module', toolName: 'manage_effect', arguments: { action: 'remove_niagara_node', assetPath: SYSTEM_PATH, systemPath: SYSTEM_PATH, emitterName: DEFAULT_EMITTER, scriptType: 'Update', nodeId: '${captured:niagaraDIModuleNodeId}' }, expected: 'success|not found' },
   { scenario: 'Cleanup: delete spawned Niagara actor', toolName: 'control_actor', arguments: { action: 'delete', actorName: SPAWNED_EFFECT_ACTOR }, expected: 'success|not found' },
   { scenario: 'Cleanup: delete the switched-off Niagara actor', toolName: 'control_actor', arguments: { action: 'delete', actorName: `${EFFECT_ACTOR}_Cued` }, expected: 'success|not found' },
@@ -185,4 +213,5 @@ const testCases = [
   { scenario: 'Cleanup: delete test actor', toolName: 'control_actor', arguments: { action: 'delete', actorName: TEST_ACTOR }, expected: 'success|not found' },
 ];
 
-runToolTests('manage-effect', testCases, { folder: TEST_FOLDER });
+// Niagara runs no system in an editor that does not render: advance_simulation is refused NO_RENDERER there, counted skipped.
+runToolTests('manage-effect', testCases, { folder: TEST_FOLDER, absentOn: ['NO_RENDERER'] });

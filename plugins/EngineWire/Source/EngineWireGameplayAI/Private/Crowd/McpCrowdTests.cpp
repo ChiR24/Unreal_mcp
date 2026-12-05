@@ -1,0 +1,105 @@
+// Copyright (c) 2025 EngineWire Contributors
+
+#include "Crowd/McpCrowd.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpCrowdTest, "EngineWire.GameplayAI.Crowd",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpCrowdTest::RunTest(const FString& Parameters)
+{
+	using namespace McpCrowdFlow;
+	{
+		// The slowest walk first: (S0, S1) walks 0 + 10 (least total, slowest 10), (S1, S0) walks 6 + 5 (slowest 6).
+		FProblem P;
+		P.Agents = 2;
+		P.Slots = 2;
+		P.Demand = {2};
+		P.SlotServes = {{0}, {0}};
+		P.SlotCost = {0.0, 6.0, 5.0, 10.0};
+		P.HomeCost = {0.0, 0.0};
+		const FPlan Plan = Solve(P);
+		TestTrue(TEXT("bottleneck: complete"), Plan.bComplete);
+		TestEqual(TEXT("bottleneck: agent 0 takes slot 1"), Plan.Slot[0], 1);
+		TestEqual(TEXT("bottleneck: agent 1 takes slot 0"), Plan.Slot[1], 0);
+		TestEqual(TEXT("bottleneck: the slowest walk is 6"), Plan.Bottleneck, 6.0, 1e-9);
+		TestEqual(TEXT("bottleneck: total 11"), Plan.Total, 11.0, 1e-9);
+	}
+	{
+		// Among plans with the least bottleneck (4: agent 2 must go home), the least total: (S0, S1) walks 1 + 2, (S1, S0) 3 + 4.
+		FProblem P;
+		P.Agents = 3;
+		P.Slots = 2;
+		P.Demand = {2};
+		P.SlotServes = {{0}, {0}};
+		P.SlotCost = {1.0, 3.0, 4.0, 2.0, 9.0, 9.0};
+		P.HomeCost = {9.0, 9.0, 4.0};
+		const FPlan Plan = Solve(P);
+		TestEqual(TEXT("total: agent 0 at slot 0"), Plan.Slot[0], 0);
+		TestEqual(TEXT("total: agent 1 at slot 1"), Plan.Slot[1], 1);
+		TestEqual(TEXT("total: agent 2 home"), Plan.Slot[2], static_cast<int32>(INDEX_NONE));
+		TestEqual(TEXT("total: bottleneck 4"), Plan.Bottleneck, 4.0, 1e-9);
+		TestEqual(TEXT("total: 1 + 2 + 4"), Plan.Total, 7.0, 1e-9);
+	}
+	{
+		// Three agents for an activity with two slots: incomplete, one short, the third agent home.
+		FProblem P;
+		P.Agents = 3;
+		P.Slots = 2;
+		P.Demand = {3};
+		P.SlotServes = {{0}, {0}};
+		P.SlotCost = {1.0, 1.0, 1.0, 1.0, 1.0, 1.0};
+		P.HomeCost = {0.0, 0.0, 0.0};
+		const FPlan Plan = Solve(P);
+		TestFalse(TEXT("short: incomplete"), Plan.bComplete);
+		TestEqual(TEXT("short: one agent missing"), Plan.Short[0], 1);
+		TestEqual(TEXT("short: all three placed somewhere"), Plan.Placed, 3);
+	}
+	{
+		// A slot for two activities serves one of them: Read needs 1 and Eat 1 from slots {both} and {Eat}.
+		FProblem P;
+		P.Agents = 2;
+		P.Slots = 2;
+		P.Demand = {1, 1};
+		P.SlotServes = {{0, 1}, {1}};
+		P.SlotCost = {1.0, 1.0, 1.0, 1.0};
+		P.HomeCost = {0.0, 0.0};
+		const FPlan Plan = Solve(P);
+		TestTrue(TEXT("shared slot: complete"), Plan.bComplete);
+		const int32 AtBoth = Plan.Slot[0] == 0 ? 0 : 1;
+		TestEqual(TEXT("shared slot: the slot for both serves Read"), Plan.Activity[AtBoth], 0);
+		TestEqual(TEXT("shared slot: the other serves Eat"), Plan.Activity[1 - AtBoth], 1);
+	}
+	{
+		// An agent with no way anywhere cannot be placed.
+		FProblem P;
+		P.Agents = 1;
+		P.Slots = 1;
+		P.Demand = {1};
+		P.SlotServes = {{0}};
+		P.SlotCost = {-1.0};
+		P.HomeCost = {-1.0};
+		const FPlan Plan = Solve(P);
+		TestFalse(TEXT("no way: incomplete"), Plan.bComplete);
+		TestEqual(TEXT("no way: nobody placed"), Plan.Placed, 0);
+	}
+	{
+		// Periods: work 9-17 (4), lunch 12-13 (2), night 22-6 (1).
+		using namespace McpCrowd;
+		FSchedule S;
+		const FGameplayTag Any;  // tags are not looked at by Split beyond identity
+		FRow Work{Any, 9 * 60, 17 * 60, 4}, Lunch{Any, 12 * 60, 13 * 60, 2}, Night{Any, 22 * 60, 6 * 60, 1};
+		S.Rows = {Work, Lunch, Night};
+		Split(S);
+		TestEqual(TEXT("periods: 0, 6, 9, 12, 13, 17, 22"), S.Periods.Num(), 7);
+		TestEqual(TEXT("periods: six at noon"), S.MostAgents, 6);
+		TestEqual(TEXT("periods: 12:30 is the lunch period"), S.Periods[PeriodAt(S, 12 * 60 + 30)].From, 12 * 60);
+		TestEqual(TEXT("periods: 23:00 is the night"), S.Periods[PeriodAt(S, 23 * 60)].From, 22 * 60);
+		TestTrue(TEXT("periods: the night covers 03:00"), Night.Covers(3 * 60));
+		TestFalse(TEXT("periods: the night is over at 07:00"), Night.Covers(7 * 60));
+	}
+	return true;
+}
+#endif

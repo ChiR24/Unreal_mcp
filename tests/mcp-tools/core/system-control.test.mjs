@@ -21,6 +21,16 @@ const PROJECT_SETTING_SECTION = '/Script/Engine.Engine';
 const PROJECT_SETTING_KEY = `McpSystemControlSmoke_${Date.now()}`;
 const TRACE_TEST_ID = Date.now();
 const OPTIONAL_SOUND = '/Engine/VREditor/Sounds/VR_click1.VR_click1';
+// The platform this editor runs on, which is the one it builds and packages for without a cross-compiler or a remote Mac.
+const PLATFORM = process.platform === 'win32' ? 'Win64' : process.platform === 'darwin' ? 'Mac' : 'Linux';
+// A saved level of the suite's own to package, outside TEST_FOLDER (which is deleted while the level is open).
+const PACKAGE_LEVEL = `/Game/MCPTest/Levels/L_SystemPackage_${PYTHON_TEST_ID}`;
+const ASSET_MANAGER = '/Script/Engine.AssetManagerSettings';
+// The engine's two scan rules (BaseGame.ini) and the one the GameFeatures plugin needs to cook (its editor module offers
+// to add it): with that plugin on and no rule for GameFeatureData, the cook fails on the error it logs.
+const SCAN_WITH_GAME_FEATURES = '((PrimaryAssetType="Map",AssetBaseClass="/Script/Engine.World",bHasBlueprintClasses=False,bIsEditorOnly=True,Directories=((Path="/Game/Maps")),Rules=(Priority=-1,ChunkId=-1,bApplyRecursively=True)),'
+  + '(PrimaryAssetType="PrimaryAssetLabel",AssetBaseClass="/Script/Engine.PrimaryAssetLabel",bHasBlueprintClasses=False,bIsEditorOnly=True,Directories=((Path="/Game")),Rules=(Priority=-1,ChunkId=-1,bApplyRecursively=True)),'
+  + '(PrimaryAssetType="GameFeatureData",AssetBaseClass="/Script/GameFeatures.GameFeatureData",bHasBlueprintClasses=False,bIsEditorOnly=False,Rules=(Priority=-1,ChunkId=-1,bApplyRecursively=True,CookRule=AlwaysCook)))';
 const TRACE_CAPTURE_FILE = `MCPTests/insights-capture-${TRACE_TEST_ID}.utrace`;
 const TRACE_START_FILE = `MCPTests/insights-start-${TRACE_TEST_ID}.utrace`;
 const TRACE_SNAPSHOT_FILE = `MCPTests/insights-snapshot-${TRACE_TEST_ID}.utrace`;
@@ -125,7 +135,11 @@ const testCases = [
   { scenario: 'CONFIG: set_quality', toolName: 'system_control', arguments: { action: 'set_quality', category: 'ViewDistance', level: 1 }, expected: 'success' },
   // === ACTION ===
   { scenario: 'ACTION: screenshot', toolName: 'system_control', arguments: { action: 'screenshot', filename: 'SystemControl_NullRHI', resolution: '640x360', mode: 'editor_viewport', returnBase64: false, keepFile: true, includeMetadata: true, metadata: { source: 'system-control-suite' } }, expected: 'success' },
-  { scenario: 'OPTIONAL: game_viewport screenshot into a chosen folder', toolName: 'system_control', arguments: { action: 'screenshot', filename: 'SystemControl_Game', mode: 'game_viewport', path: 'Saved/Screenshots', returnBase64: false }, expected: 'success|NO_VIEWPORT' },
+  // The game viewport exists only while Play runs: outside it the capture is NO_VIEWPORT, inside it the game's frame.
+  { scenario: 'ERROR: game_viewport screenshot with no game running', toolName: 'system_control', arguments: { action: 'screenshot', filename: 'SystemControl_Game', mode: 'game_viewport' }, expected: 'error|NO_VIEWPORT' },
+  { scenario: 'Setup: Play for the game viewport', toolName: 'control_editor', arguments: { action: 'play' }, expected: 'success', timeoutMs: 30000 },
+  { scenario: 'OPTIONAL: game_viewport screenshot into a chosen folder', toolName: 'system_control', arguments: { action: 'screenshot', filename: 'SystemControl_Game', mode: 'game_viewport', path: 'Saved/Screenshots', returnBase64: false }, expected: 'success' },
+  { scenario: 'Cleanup: stop Play', toolName: 'control_editor', arguments: { action: 'stop' }, expected: 'success', timeoutMs: 30000 },
   { scenario: 'OPTIONAL: screenshot of a named editor window', toolName: 'system_control', arguments: { action: 'screenshot', filename: 'SystemControl_Window', mode: 'full_editor_window', window: '0', resolution: '640x360' }, expected: 'success' },
   // === CONFIG ===
   { scenario: 'CONFIG: set_resolution', toolName: 'system_control', arguments: { action: 'set_resolution', width: 1280, height: 720, windowed: true }, expected: 'success' },
@@ -133,12 +147,23 @@ const testCases = [
   // === ACTION ===
   { scenario: 'ACTION: execute_command', toolName: 'system_control', arguments: { action: 'execute_command', command: 'stat unit' }, expected: 'success' },
   { scenario: 'ACTION: console_command', toolName: 'system_control', arguments: { action: 'console_command', command: 'stat fps' }, expected: 'success' },
-  { scenario: 'ACTION: console_command filter keeps only the lines holding it, case ignored, and counts the rest', toolName: 'system_control', arguments: { action: 'console_command', command: 'au.DumpActiveSounds', filter: 'sound count' }, expected: 'success', assertions: [{ path: 'structuredContent.result.details.log', includes: 'Active Sound Count', label: 'the count line is kept' }, { path: 'structuredContent.result.details.log', includes: 'lines without "sound count" left out', label: 'the other lines are counted' }] },
-  { scenario: 'ACTION: run_ubt', toolName: 'system_control', arguments: { action: 'run_ubt', target: 'MCPtestEditor', platform: 'Linux', configuration: 'Development', arguments: '-NoHotReload' }, expected: 'success' },
-  { scenario: 'ACTION: package_project', toolName: 'system_control', arguments: { action: 'package_project', platform: 'Win64', configuration: 'Development', archiveDirectory: 'D:/Tmp/Packaged', maps: ['/Game/Maps/L_Hub'], pak: true, build: false }, expected: 'success' },
+  // log list prints a line for each log category in any editor; au.DumpActiveSounds prints its count only with an audio device.
+  { scenario: 'ACTION: console_command filter keeps only the lines holding it, case ignored, and counts the rest', toolName: 'system_control', arguments: { action: 'console_command', command: 'log list', filter: 'logtemp' }, expected: 'success', assertions: [{ path: 'structuredContent.result.output', includes: 'LogTemp', label: 'the LogTemp line is kept' }, { path: 'structuredContent.result.output', includes: 'lines without "logtemp" left out', label: 'the other lines are counted' }] },
+  // The project's own game target (named after the project, as the editor's New C++ Class makes it), built for this
+  // editor's platform. The editor target is left alone: the editor runs from its binaries.
+  { scenario: 'Setup: the project\'s name', toolName: 'inspect', arguments: { action: 'get_project_settings' }, expected: 'success', captureResult: { key: 'projectName', fromField: 'result.projectName' } },
+  { scenario: 'ACTION: run_ubt', toolName: 'system_control', arguments: { action: 'run_ubt', target: '${captured:projectName}', platform: PLATFORM, configuration: 'Development', arguments: '-NoHotReload' }, expected: 'success', timeoutMs: 1800000 },
   // executableName names the game target; a name that is not an identifier is refused before anything is written or built.
   { scenario: 'ERROR: package_project refuses an executableName that is not a name', toolName: 'system_control', arguments: { action: 'package_project', platform: 'Win64', configuration: 'Shipping', executableName: 'my game!' }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'READ: package_status', toolName: 'system_control', arguments: { action: 'package_status', jobId: '00000000-0000-0000-0000-000000000000' }, expected: 'error|JOB_NOT_FOUND' },
+  // remove_build_output takes only build output: never the project's content, Saved itself or the editor's state in it.
+  { scenario: 'ERROR: remove_build_output refuses the project content', toolName: 'system_control', arguments: { action: 'remove_build_output', directory: 'Content' }, expected: 'error|NOT_BUILD_OUTPUT' },
+  { scenario: 'ERROR: remove_build_output refuses Saved itself', toolName: 'system_control', arguments: { action: 'remove_build_output', directory: 'Saved' }, expected: 'error|NOT_BUILD_OUTPUT' },
+  { scenario: 'ERROR: remove_build_output refuses the editor config', toolName: 'system_control', arguments: { action: 'remove_build_output', directory: 'Saved/Config' }, expected: 'error|NOT_BUILD_OUTPUT' },
+  { scenario: 'ERROR: remove_build_output refuses a way out of Saved', toolName: 'system_control', arguments: { action: 'remove_build_output', directory: 'Saved/../Content' }, expected: 'error|NOT_BUILD_OUTPUT' },
+  { scenario: 'ERROR: remove_build_output needs a folder', toolName: 'system_control', arguments: { action: 'remove_build_output', directory: '' }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'DELETE: remove_build_output on a folder that is not there', toolName: 'system_control', arguments: { action: 'remove_build_output', directory: `Saved/MCPTests/SystemControl-${PYTHON_TEST_ID}/Nothing` }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.removed', equals: false, label: 'nothing was there' }] },
   { scenario: 'ACTION: launch_build refuses a build outside the project', toolName: 'system_control', arguments: { action: 'launch_build', archiveDirectory: 'C:/Windows', seconds: 5, windowed: false }, expected: 'error|INVALID_ARGUMENT' },
   // map goes on the game's command line, so anything but a level path or name is refused before a build is looked up.
   { scenario: 'ERROR: launch_build refuses a map that is not a level name', toolName: 'system_control', arguments: { action: 'launch_build', map: 'L_Main -ExecCmds=quit' }, expected: 'error|INVALID_ARGUMENT' },
@@ -155,7 +180,8 @@ const testCases = [
   // them through the tool instead of leaving them in Saved/Screenshots.
   { scenario: 'READ: list_output_files', toolName: 'system_control', arguments: { action: 'list_output_files' }, expected: 'success' },
   { scenario: 'READ: list_output_files one page of screenshots', toolName: 'system_control', arguments: { action: 'list_output_files', root: 'Saved/Screenshots', extension: 'png', limit: 5, offset: 0 }, expected: 'success', assertions: [{ path: 'structuredContent.result.returned', gte: 0 }] },
-  { scenario: 'CLEANUP: delete_output_file paths the suite screenshot', toolName: 'system_control', arguments: { action: 'delete_output_file', paths: ['Saved/Screenshots/SystemControl_NullRHI.png'] }, expected: 'success|PARTIAL_DELETE' },
+  // An editor that does not render took no viewport screenshot (NO_RENDERER above), so there may be none to delete.
+  { scenario: 'CLEANUP: delete_output_file paths the suite screenshot', toolName: 'system_control', arguments: { action: 'delete_output_file', paths: ['Saved/Screenshots/SystemControl_NullRHI.png'] }, expected: 'success|not found' },
   { scenario: 'CLEANUP: delete_output_file the suite screenshot', toolName: 'system_control', arguments: { action: 'delete_output_file', path: 'Saved/Screenshots/SystemControl_NullRHI.png' }, expected: 'success|not found' },
   { scenario: 'CLEANUP: delete_output_file reports each of several paths', toolName: 'system_control', arguments: { action: 'delete_output_file', paths: ['Saved/Screenshots/SystemControl_NullRHI.png', 'Config/DefaultGame.ini'] }, expected: 'error|PARTIAL_DELETE' },
   { scenario: 'READ: list_output_files reaches the captures folder', toolName: 'system_control', arguments: { action: 'list_output_files', root: 'Saved/Captures', limit: 5 }, expected: 'success', assertions: [{ path: 'structuredContent.result.roots', equals: 'Saved/Captures', label: 'the captures root is searched' }] },
@@ -177,6 +203,8 @@ const testCases = [
   { scenario: 'READ: list_save_games reads one slot', toolName: 'system_control', arguments: { action: 'list_save_games', slotName: 'McpSuiteSlot', userIndex: 0 }, expected: 'success', assertions: [{ path: 'structuredContent.result.saveGameClass', equals: SAVE_CLASS }] },
   { scenario: 'WRITE: edit_save_game refuses a property the slot does not save', toolName: 'system_control', arguments: { action: 'edit_save_game', slotName: 'McpSuiteSlot', properties: { NotSaved: 1 } }, expected: 'error|UNKNOWN_PROPERTY' },
   { scenario: 'WRITE: edit_save_game refuses a slot name that leaves SaveGames', toolName: 'system_control', arguments: { action: 'edit_save_game', slotName: '../Config/McpSuiteSlot', deleteSlot: true }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'AUDIT: audit_save_games reads the suite\'s SaveGame class and slots', toolName: 'system_control', arguments: { action: 'audit_save_games', path: TEST_FOLDER, checks: ['classes', 'files'] }, expected: 'success', assertions: [{ path: 'structuredContent.result.files', minLength: 1, label: 'the suite slot is read' }] },
+  { scenario: 'ERROR: audit_save_games refuses a check it does not have', toolName: 'system_control', arguments: { action: 'audit_save_games', checks: ['cloud'] }, expected: 'error|INVALID_PARAMETER_VALUE' },
   { scenario: 'CLEANUP: edit_save_game deletes the slot', toolName: 'system_control', arguments: { action: 'edit_save_game', slotName: 'McpSuiteSlot', deleteSlot: true }, expected: 'success', assertions: [{ path: 'structuredContent.result.existsAfter', equals: false }] },
   { scenario: 'READ: list_save_games on a deleted slot', toolName: 'system_control', arguments: { action: 'list_save_games', slotName: 'McpSuiteSlot' }, expected: 'error|SAVE_SLOT_NOT_FOUND' },
   // === CREATE ===
@@ -186,16 +214,20 @@ const testCases = [
   // === ACTION ===
   { scenario: 'ACTION: start_session', toolName: 'system_control', arguments: { action: 'start_session', channels: 'cpu' }, expected: 'success' },
   { scenario: 'INFO: get_trace_status', toolName: 'system_control', arguments: { action: 'get_trace_status' }, expected: 'success' },
-  { scenario: 'ACTION: pause_session', toolName: 'system_control', arguments: { action: 'pause_session' }, expected: { successPattern: 'paused', errorPattern: 'TRACE_PAUSE_FAILED' } },
-  { scenario: 'ACTION: resume_session', toolName: 'system_control', arguments: { action: 'resume_session' }, expected: { successPattern: 'resumed', errorPattern: 'TRACE_RESUME_FAILED' } },
+  // Before UE 5.5 the trace system cannot say whether it paused, so the reply there is pause_requested / resume_requested.
+  { scenario: 'ACTION: pause_session', toolName: 'system_control', arguments: { action: 'pause_session' }, expected: { successPattern: 'pause', errorPattern: 'TRACE_PAUSE_FAILED' } },
+  { scenario: 'ACTION: resume_session', toolName: 'system_control', arguments: { action: 'resume_session' }, expected: { successPattern: 'resume', errorPattern: 'TRACE_RESUME_FAILED' } },
   { scenario: 'ACTION: write_snapshot', toolName: 'system_control', arguments: { action: 'write_snapshot', snapshotPath: TRACE_SNAPSHOT_FILE, overwrite: true }, expected: 'success' },
-  { scenario: 'ACTION: analyze_trace', toolName: 'system_control', arguments: { action: 'analyze_trace', traceFile: TRACE_SNAPSHOT_FILE }, expected: 'success' },
+  { scenario: 'ACTION: analyze_trace', toolName: 'system_control', arguments: { action: 'analyze_trace', traceFile: TRACE_SNAPSHOT_FILE, hitchMs: 33.3, topTimers: 10 }, expected: 'success', assertions: [{ path: 'structuredContent.result.analysisScope', exists: true, label: 'the reply says how far the trace was read' }] },
+  { scenario: 'ACTION: analyze_trace names the counters it was asked for and does not hold', toolName: 'system_control', arguments: { action: 'analyze_trace', traceFile: TRACE_SNAPSHOT_FILE, counters: [`MCP_NoSuchCounter_${TRACE_TEST_ID}`] }, expected: 'success', assertions: [{ path: 'structuredContent.result.counters', length: 0, label: 'no such counter read' }, { path: 'structuredContent.result.countersMissing.0', equals: `MCP_NoSuchCounter_${TRACE_TEST_ID}`, label: 'the counter named as missing' }, { path: 'structuredContent.result.countersInTrace', gte: 0, label: 'the counters the trace holds are counted' }] },
+  { scenario: 'ACTION: analyze_crashes groups the project\'s crashes and ensures', toolName: 'system_control', arguments: { action: 'analyze_crashes', logs: true, depth: 3, maxGroups: 10 }, expected: 'success', assertions: [{ path: 'structuredContent.result.crashes', gte: 0, label: 'the crashes are counted' }] },
   { scenario: 'ACTION: send_snapshot', toolName: 'system_control', arguments: { action: 'send_snapshot', host: 'localhost', port: 1981 }, expected: { successPattern: 'snapshot', errorPattern: 'SNAPSHOT_SEND_FAILED' } },
   { scenario: 'ACTION: stop_session', toolName: 'system_control', arguments: { action: 'stop_session' }, expected: 'success' },
   { scenario: 'ACTION: capture_insights_trace', toolName: 'system_control', arguments: { action: 'capture_insights_trace', channels: 'cpu', traceFile: TRACE_CAPTURE_FILE, overwrite: true }, expected: 'success' },
   { scenario: 'ACTION: stop_session after capture', toolName: 'system_control', arguments: { action: 'stop_session' }, expected: 'success' },
   { scenario: 'ACTION: start_unreal_insights', toolName: 'system_control', arguments: { action: 'start_unreal_insights', launchViewer: false, channels: 'cpu', connectionType: 'file', traceFile: TRACE_START_FILE, overwrite: true }, expected: 'success' },
   { scenario: 'ACTION: stop_session after start_unreal_insights', toolName: 'system_control', arguments: { action: 'stop_session' }, expected: 'success' },
+  { scenario: 'Cleanup: the trace files', toolName: 'system_control', arguments: { action: 'remove_build_output', directory: 'Saved/Profiling/MCPTests' }, expected: 'success' },
   { scenario: 'ACTION: lumen_update_scene', toolName: 'system_control', arguments: { action: 'lumen_update_scene' }, expected: 'success' },
   // === PLAYBACK ===
   { scenario: 'PLAYBACK: play_sound', toolName: 'system_control', arguments: { action: 'play_sound', volume: 0 }, expected: 'success' },
@@ -240,7 +272,7 @@ const testCases = [
   { scenario: 'CONFIG: set_project_setting takes the class name alone', toolName: 'system_control', arguments: { action: 'set_project_setting', section: 'Engine', key: PROJECT_SETTING_KEY, value: '1' }, expected: 'success', assertions: [{ path: 'structuredContent.result.section', equals: PROJECT_SETTING_SECTION, label: 'the name resolves to the class path' }] },
   { scenario: 'ERROR: set_project_setting refuses a section that names no settings class', toolName: 'system_control', arguments: { action: 'set_project_setting', section: 'NoSuchSettingsClass', key: PROJECT_SETTING_KEY, value: '1' }, expected: 'error|No settings class' },
   { scenario: 'CONFIG: set_project_thumbnail draws the view square and writes <ProjectName>.png', toolName: 'system_control', arguments: { action: 'set_project_thumbnail', location: { x: 0, y: -900, z: 400 }, rotation: { pitch: -15, yaw: 90, roll: 0 }, fov: 70, size: 128 }, expected: 'success', assertions: [{ path: 'structuredContent.result.width', equals: 128, label: 'the square is size pixels across' }, { path: 'structuredContent.result.height', equals: 128, label: 'and as many down' }] },
-  { scenario: 'INFO: configure_rendering reads the rendering methods', toolName: 'system_control', arguments: { action: 'configure_rendering' }, expected: 'success', captureResult: [{ key: 'render_globalIllumination', fromField: 'result.settings.globalIllumination' }, { key: 'render_reflections', fromField: 'result.settings.reflections' }, { key: 'render_shadows', fromField: 'result.settings.shadows' }, { key: 'render_antiAliasing', fromField: 'result.settings.antiAliasing' }, { key: 'render_hardwareRayTracing', fromField: 'result.settings.hardwareRayTracing' }, { key: 'render_meshDistanceFields', fromField: 'result.settings.meshDistanceFields' }, { key: 'render_megaLights', fromField: 'result.settings.megaLights' }, { key: 'render_bloom', fromField: 'result.settings.bloom' }, { key: 'render_autoExposure', fromField: 'result.settings.autoExposure' }, { key: 'render_motionBlur', fromField: 'result.settings.motionBlur' }] },
+  { scenario: 'INFO: configure_rendering reads the rendering methods', toolName: 'system_control', arguments: { action: 'configure_rendering' }, expected: 'success', captureResult: [{ key: 'render_globalIllumination', fromField: 'result.settings.globalIllumination' }, { key: 'render_reflections', fromField: 'result.settings.reflections' }, { key: 'render_shadows', fromField: 'result.settings.shadows' }, { key: 'render_antiAliasing', fromField: 'result.settings.antiAliasing' }, { key: 'render_hardwareRayTracing', fromField: 'result.settings.hardwareRayTracing' }, { key: 'render_meshDistanceFields', fromField: 'result.settings.meshDistanceFields' }, { key: 'render_megaLights', fromField: 'result.settings.megaLights', optional: true }, { key: 'render_bloom', fromField: 'result.settings.bloom' }, { key: 'render_autoExposure', fromField: 'result.settings.autoExposure' }, { key: 'render_motionBlur', fromField: 'result.settings.motionBlur' }] },
   { scenario: 'CONFIG: configure_rendering turns the default bloom off', toolName: 'system_control', arguments: { action: 'configure_rendering', bloom: false }, expected: 'success', assertions: [{ path: 'structuredContent.result.settings.bloom', equals: false, label: 'bloom reads back off' }] },
   { scenario: 'CONFIG: configure_rendering puts every setting back as it read', toolName: 'system_control', arguments: { action: 'configure_rendering', globalIllumination: '${captured:render_globalIllumination}', reflections: '${captured:render_reflections}', shadows: '${captured:render_shadows}', antiAliasing: '${captured:render_antiAliasing}', hardwareRayTracing: '${captured:render_hardwareRayTracing}', meshDistanceFields: '${captured:render_meshDistanceFields}', megaLights: '${captured:render_megaLights}', bloom: '${captured:render_bloom}', autoExposure: '${captured:render_autoExposure}', motionBlur: '${captured:render_motionBlur}' }, expected: 'success' },
   { scenario: 'ACTION: execute_python', toolName: 'system_control', arguments: { action: 'execute_python', code: 'print("system-control-ok")' }, expected: 'success' },
@@ -356,7 +388,30 @@ const testCases = [
     { scenario: 'Cleanup: delete packageName merged mesh asset', toolName: 'manage_asset', arguments: { action: 'delete', path: MERGED_ACTOR_PACKAGE_ASSET, force: true }, expected: 'success|not found' },
     { scenario: 'Cleanup: delete merge actors', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [MERGE_PARENT_ACTOR, MERGE_CHILD_ACTOR] }, expected: 'success|not found' },
     { scenario: 'Cleanup: delete test folder', toolName: 'manage_asset', arguments: { action: 'delete', path: TEST_FOLDER, force: true }, expected: 'success|not found' },
+
+    // === PACKAGING === last, once the scene above is cleaned up, in a saved level made for it: a new level drops what is
+    // unsaved in the open one (discardUnsaved), so no case above may come after it.
+    { scenario: 'Setup: a level to package', toolName: 'manage_level', arguments: { action: 'create_level', levelPath: PACKAGE_LEVEL, levelName: PACKAGE_LEVEL.split('/').pop(), useWorldPartition: false, discardUnsaved: true }, expected: 'success' },
+    { scenario: 'Setup: save the level to package', toolName: 'manage_level', arguments: { action: 'save' }, expected: 'success' },
+    { scenario: 'Setup: read the asset manager\'s scan rules', toolName: 'system_control', arguments: { action: 'get_project_settings', section: ASSET_MANAGER, key: 'PrimaryAssetTypesToScan' }, expected: 'success', captureResult: { key: 'scanRules', fromField: 'result.value' } },
+    // The cook writes loose files: a Zen store needs a local Zen server, which an editor without one cannot start (the
+    // cook ends in a fatal error in ZenStoreWriter).
+    { scenario: 'Setup: read the packaging Zen store setting', toolName: 'system_control', arguments: { action: 'get_project_settings', section: '/Script/UnrealEd.ProjectPackagingSettings', key: 'bUseZenStore' }, expected: 'success', captureResult: { key: 'zenStore', fromField: 'result.value' } },
+    { scenario: 'Setup: the cook writes loose files', toolName: 'system_control', arguments: { action: 'set_project_setting', section: '/Script/UnrealEd.ProjectPackagingSettings', key: 'bUseZenStore', value: 'False' }, expected: 'success' },
+    { scenario: 'Setup: game feature data has its scan rule', toolName: 'system_control', arguments: { action: 'set_project_setting', section: ASSET_MANAGER, key: 'PrimaryAssetTypesToScan', value: SCAN_WITH_GAME_FEATURES }, expected: 'success' },
+    { scenario: 'ACTION: package_project', toolName: 'system_control', arguments: { action: 'package_project', platform: PLATFORM, configuration: 'Development', archiveDirectory: `Saved/MCPTests/SystemControl-${PYTHON_TEST_ID}/Packaged`, maps: [PACKAGE_LEVEL], pak: true, build: false }, expected: 'success', timeoutMs: 1800000 },
+    { scenario: 'ACTION: package_project cookOnly cooks without staging or packaging', toolName: 'system_control', arguments: { action: 'package_project', platform: PLATFORM, configuration: 'Development', maps: [PACKAGE_LEVEL], cookOnly: true, build: false }, expected: 'success', timeoutMs: 1800000 },
+    // A package leaves its archive, the staged build and the cooked content: gigabytes a run must not leave behind.
+    { scenario: 'DELETE: remove_build_output takes the archive away', toolName: 'system_control', arguments: { action: 'remove_build_output', directory: `Saved/MCPTests/SystemControl-${PYTHON_TEST_ID}/Packaged` }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.removed', equals: true, label: 'removed' },
+      { path: 'structuredContent.result.files', gte: 1, label: 'the packaged game\'s files' }] },
+    { scenario: 'Cleanup: the staged build', toolName: 'system_control', arguments: { action: 'remove_build_output', directory: 'Saved/StagedBuilds' }, expected: 'success' },
+    { scenario: 'Cleanup: the cooked content', toolName: 'system_control', arguments: { action: 'remove_build_output', directory: 'Saved/Cooked' }, expected: 'success' },
+    { scenario: 'Cleanup: the Zen store setting as it was', toolName: 'system_control', arguments: { action: 'set_project_setting', section: '/Script/UnrealEd.ProjectPackagingSettings', key: 'bUseZenStore', value: '${captured:zenStore}' }, expected: 'success' },
+    { scenario: 'Cleanup: the asset manager\'s scan rules as they were', toolName: 'system_control', arguments: { action: 'set_project_setting', section: ASSET_MANAGER, key: 'PrimaryAssetTypesToScan', value: '${captured:scanRules}' }, expected: 'success' },
   );
 }
 
-runToolTests('system-control', testCases);
+// A viewport screenshot and fit_frame_budget need a renderer (NO_RENDERER under -nullrhi), and play_sound an audio device
+// (NOT_PLAYED in an editor with sound off): counted skipped there.
+runToolTests('system-control', testCases, { absentOn: ['NO_RENDERER', 'NOT_PLAYED'] });

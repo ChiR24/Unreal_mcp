@@ -1,4 +1,5 @@
 #include "Domains/Networking/McpNetPrivate.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsTransforms.h"
 
 namespace McpNetworkingHandlers
 {
@@ -66,7 +67,8 @@ bool HandleConfigureServerCorrection(FNetworkingActionContext& Context)
     CMC->ListenServerNetworkSimulatedSmoothLocationTime = SmoothingRate;
     CMC->ListenServerNetworkSimulatedSmoothRotationTime = SmoothingRate;
 
-    Context.ResultJson->SetNumberField(TEXT("smoothingRate"), SmoothingRate);
+    // The float the four times hold, as it was typed (0.35, not its double widening 0.3499999940395355).
+    Context.ResultJson->SetNumberField(TEXT("smoothingRate"), McpHandlerUtils::ReadableFloat(SmoothingRate));
     return SaveBlueprintAndReply(Context, Blueprint,
         FString::Printf(TEXT("Simulated proxy correction smoothing time set to %.2f s"), SmoothingRate),
         TEXT("Server correction configured"));

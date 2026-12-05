@@ -5,16 +5,16 @@ import type { FoldSpec } from '../shared/fold-types.js';
 export const MANAGE_EFFECT_FOLDS: readonly FoldSpec[] = [
   {
     primary: 'activate', selector: 'control',
-    summary: 'Activate (restarting from age 0 unless reset is false), deactivate or reset the Niagara component on a placed actor (actorName), or with assetPath the one playing that system, on actorName or anywhere in the level; the running game\'s copy while Play runs. The reply says active, false while its system is still compiling or loading. A miss names what was not found: the actor, its Niagara component, or a component playing assetPath (SYSTEM_NOT_FOUND).',
+    summary: 'Activate (restarting from age 0 unless reset is false), deactivate or reset the Niagara component on a placed actor (actorName), or with assetPath the one playing that system, on actorName or anywhere in the level; the running game\'s copy while Play runs. The reply says active, false while its system is still compiling or loading, and always in an editor that does not render (-nullrhi), where Niagara runs nothing. A miss names what was not found: the actor, its Niagara component, or a component playing assetPath (SYSTEM_NOT_FOUND).',
     topics: ['activate effect', 'deactivate effect', 'stop effect', 'reset effect', 'niagara component', 'restart particle effect', 'reset niagara system', 'stop or start a fire or an effect'],
     members: { activate: 'activate', deactivate: 'deactivate', reset: 'reset', effect: 'activate_effect' },
   },
   {
     primary: 'create_effect', selector: 'kind',
-    summary: 'Create an effect: a Niagara system or emitter, a ribbon, particle trail, impact or environment effect, volumetric fog, or spawn a preset particle/niagara effect.',
+    summary: 'Create an effect: a Niagara system or emitter, a Niagara effect type (scalability shared by a kind of effect), a ribbon, particle trail, impact or environment effect, volumetric fog, or spawn a preset particle/niagara effect.',
     topics: ['niagara system', 'niagara emitter', 'ribbon', 'particle trail', 'impact effect', 'volumetric fog', 'effect asset', 'make an explosion', 'add fire effect', 'add smoke or steam', 'water fountain', 'muzzle flash', 'a campfire, fireflies, falling leaves or a waterfall'],
     members: {
-      niagara_system: 'create_niagara_system', niagara_emitter: 'create_niagara_emitter', niagara_ribbon: 'create_niagara_ribbon', particle_trail: 'create_particle_trail',
+      niagara_system: 'create_niagara_system', niagara_emitter: 'create_niagara_emitter', niagara_effect_type: 'create_niagara_effect_type', niagara_ribbon: 'create_niagara_ribbon', particle_trail: 'create_particle_trail',
       impact: 'create_impact_effect', environment: 'create_environment_effect', volumetric_fog: 'create_volumetric_fog', niagara: 'niagara', particle: 'particle',
     },
   },
@@ -39,12 +39,12 @@ export const MANAGE_EFFECT_FOLDS: readonly FoldSpec[] = [
   },
   {
     primary: 'edit_niagara_system', selector: 'edit',
-    summary: 'Edit a Niagara system: add an emitter (an asset, or a copy of another system\'s), user parameters or parameter bindings, set parameter values or dynamic inputs (UE 5.3 and later; NIAGARA_DYNAMIC_INPUT_UNSUPPORTED below), emitter properties, GPU simulation, connect pins.',
+    summary: 'Edit a Niagara system: add an emitter (an asset, or a copy of another system\'s), user parameters or parameter bindings, set parameter values or dynamic inputs (UE 5.3 and later; NIAGARA_DYNAMIC_INPUT_UNSUPPORTED below), emitter properties, GPU simulation, connect pins, the system\'s effect type and bounds (set_system_properties), one emitter\'s simulation target and bounds mode (set_emitter_simulation).',
     topics: ['niagara parameter', 'user parameter', 'emitter properties', 'dynamic input', 'gpu simulation', 'add emitter', 'copy emitter', 'gpu particles', 'particle lifetime', 'static switch', 'ribbon width', 'make the fire bigger or the smoke darker', 'make an explosion bigger'],
     members: {
       add_emitter: 'add_emitter_to_system', add_user_parameter: 'add_user_parameter', bind_parameter: 'bind_parameter_to_source', set_parameter_value: 'set_parameter_value',
       set_parameter: 'set_niagara_parameter', set_dynamic_input: 'set_niagara_dynamic_input', set_emitter_properties: 'set_emitter_properties',
-      enable_gpu_simulation: 'enable_gpu_simulation', connect_pins: 'connect_niagara_pins',
+      enable_gpu_simulation: 'enable_gpu_simulation', connect_pins: 'connect_niagara_pins', set_system_properties: 'set_niagara_system_properties', set_emitter_simulation: 'set_emitter_simulation',
     },
   },
   // cleanup deletes level actors, so it is destructive and stands alone; clearing debug shapes is a write.

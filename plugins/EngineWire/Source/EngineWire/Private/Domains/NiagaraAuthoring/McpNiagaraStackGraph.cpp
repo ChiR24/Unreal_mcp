@@ -8,7 +8,8 @@ UNiagaraNodeFunctionCall* AddModuleToEmitterStack(
     FNiagaraEmitterHandle* Handle,
     const FString& ModuleScriptPath,
     ENiagaraScriptUsage TargetUsage,
-    const FString& SuggestedName)
+    const FString& SuggestedName,
+    const FGuid& UsageId)
 {
     UNiagaraScriptSource* ScriptSource = GetEmitterScriptSource(Handle);
     if (!ScriptSource || !ScriptSource->NodeGraph)
@@ -20,7 +21,7 @@ UNiagaraNodeFunctionCall* AddModuleToEmitterStack(
     {
         if (UNiagaraNodeOutput* OutputNode = Cast<UNiagaraNodeOutput>(Node))
         {
-            if (OutputNode->GetUsage() == TargetUsage)
+            if (OutputNode->GetUsage() == TargetUsage && (!UsageId.IsValid() || OutputNode->GetUsageId() == UsageId))
             {
                 TargetOutput = OutputNode;
                 break;

@@ -67,19 +67,20 @@ TOptional<double> LoudnessAbove(const TArray<double>& Blocks, double Gate)
     }
     return Count > 0 ? TOptional<double>(LoudnessOf(Sum / Count)) : TOptional<double>();
 }
-} // namespace
 
-TOptional<double> Integrated(const TArray<float>& Interleaved, int32 Channels, int32 SampleRate)
+// K-weighted energy per 100 ms hop, summed over the weighted channels; empty under one hop.
+TArray<double> HopEnergies(const TArray<float>& Interleaved, int32 Channels, int32 SampleRate, int32& OutHop)
 {
-    const int32 Hop = FMath::RoundToInt(SampleRate * 0.1); // blocks of four hops, one hop apart: 400 ms, 75% overlap
+    const int32 Hop = FMath::RoundToInt(SampleRate * 0.1);
+    OutHop = Hop;
     const int32 Hops = Channels > 0 && Hop > 0 ? Interleaved.Num() / Channels / Hop : 0;
-    if (Hops < 4)
-    {
-        return TOptional<double>();
-    }
-    const FLoudnessFilter Filter = LoudnessFilterFor(SampleRate);
     TArray<double> HopEnergy;
     HopEnergy.Init(0.0, Hops);
+    if (Hops == 0)
+    {
+        return HopEnergy;
+    }
+    const FLoudnessFilter Filter = LoudnessFilterFor(SampleRate);
     for (int32 Channel = 0; Channel < Channels; ++Channel)
     {
         const double Weight = LoudnessWeight(Channel, Channels);
@@ -95,12 +96,118 @@ TOptional<double> Integrated(const TArray<float>& Interleaved, int32 Channels, i
             HopEnergy[Frame / Hop] += Weight * Y * Y;
         }
     }
-    TArray<double> Blocks;
-    for (int32 At = 3; At < Hops; ++At)
+    return HopEnergy;
+}
+
+// Mean square of windows of Width hops, one hop apart.
+TArray<double> Windows(const TArray<double>& HopEnergy, int32 Width, int32 Hop)
+{
+    TArray<double> Out;
+    double Sum = 0.0;
+    for (int32 At = 0; At < HopEnergy.Num(); ++At)
     {
-        Blocks.Add((HopEnergy[At - 3] + HopEnergy[At - 2] + HopEnergy[At - 1] + HopEnergy[At]) / (4.0 * Hop));
+        Sum += HopEnergy[At] - (At >= Width ? HopEnergy[At - Width] : 0.0);
+        if (At >= Width - 1)
+        {
+            Out.Add(FMath::Max(0.0, Sum) / (double(Width) * Hop));
+        }
     }
+    return Out;
+}
+} // namespace
+
+TOptional<double> Integrated(const TArray<float>& Interleaved, int32 Channels, int32 SampleRate)
+{
+    int32 Hop = 0;
+    const TArray<double> Blocks = Windows(HopEnergies(Interleaved, Channels, SampleRate, Hop), 4, Hop); // 400 ms, 75% overlap
     const TOptional<double> Ungated = LoudnessAbove(Blocks, LoudnessAbsoluteGate);
     return Ungated.IsSet() ? LoudnessAbove(Blocks, FMath::Max(LoudnessAbsoluteGate, Ungated.GetValue() + LoudnessRelativeGate)) : Ungated;
+}
+
+TOptional<double> Range(const TArray<float>& Interleaved, int32 Channels, int32 SampleRate)
+{
+    int32 Hop = 0;
+    const TArray<double> ShortTerm = Windows(HopEnergies(Interleaved, Channels, SampleRate, Hop), 30, Hop); // 3 s every 100 ms
+    const TOptional<double> Ungated = LoudnessAbove(ShortTerm, LoudnessAbsoluteGate);
+    if (!Ungated.IsSet())
+    {
+        return TOptional<double>();
+    }
+    const double Gate = FMath::Max(LoudnessAbsoluteGate, Ungated.GetValue() - 20.0);
+    TArray<double> Kept;
+    for (const double Window : ShortTerm)
+    {
+        if (Window > 0.0 && LoudnessOf(Window) > Gate)
+        {
+            Kept.Add(LoudnessOf(Window));
+        }
+    }
+    if (Kept.Num() < 2)
+    {
+        return TOptional<double>(0.0);
+    }
+    Kept.Sort();
+    auto At = [&Kept](double Share) { return Kept[FMath::Clamp(FMath::RoundToInt((Kept.Num() - 1) * Share), 0, Kept.Num() - 1)]; };
+    return TOptional<double>(At(0.95) - At(0.10));
+}
+
+double TruePeak(const TArray<float>& Interleaved, int32 Channels, int32 SampleRate)
+{
+    // libebur128's interpolator: a 49-tap Hann-windowed sinc, oversampling 4x under 96 kHz and 2x under 192 kHz.
+    const int32 Factor = SampleRate < 96000 ? 4 : SampleRate < 192000 ? 2 : 1;
+    double Peak = 0.0;
+    if (Channels <= 0)
+    {
+        return Peak;
+    }
+    const int32 Frames = Interleaved.Num() / Channels;
+    if (Factor == 1)
+    {
+        for (const float Sample : Interleaved)
+        {
+            Peak = FMath::Max(Peak, double(FMath::Abs(Sample)));
+        }
+        return Peak;
+    }
+    constexpr int32 Taps = 49;
+    TArray<double> H;
+    H.SetNumUninitialized(Taps);
+    for (int32 J = 0; J < Taps; ++J)
+    {
+        const double M = J - (Taps - 1) / 2.0;
+        const double X = M * DOUBLE_PI / Factor;
+        H[J] = (FMath::Abs(M) > 1e-9 ? FMath::Sin(X) / X : 1.0) * 0.5 * (1.0 - FMath::Cos(2.0 * DOUBLE_PI * J / (Taps - 1)));
+    }
+    for (int32 Channel = 0; Channel < Channels; ++Channel)
+    {
+        for (int32 Frame = 0; Frame < Frames; ++Frame)
+        {
+            for (int32 Phase = 0; Phase < Factor; ++Phase)
+            {
+                double Y = 0.0;
+                for (int32 Tap = Phase, Back = 0; Tap < Taps; Tap += Factor, ++Back)
+                {
+                    Y += Frame >= Back ? H[Tap] * Interleaved[(Frame - Back) * Channels + Channel] : 0.0;
+                }
+                Peak = FMath::Max(Peak, FMath::Abs(Y));
+            }
+        }
+    }
+    return Peak;
+}
+
+int32 ClippedRuns(const TArray<float>& Interleaved, int32 Channels, int32 MinRun)
+{
+    int32 Runs = 0;
+    for (int32 Channel = 0; Channels > 0 && Channel < Channels; ++Channel)
+    {
+        int32 Run = 0;
+        for (int32 At = Channel; At < Interleaved.Num(); At += Channels)
+        {
+            Run = FMath::Abs(Interleaved[At]) >= 0.999f ? Run + 1 : 0;
+            Runs += Run == MinRun ? 1 : 0;
+        }
+    }
+    return Runs;
 }
 } // namespace McpLoudness

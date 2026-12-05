@@ -214,7 +214,7 @@ const testCases = [
     assertions: [
       { path: 'structuredContent.result.copies', equals: 6, label: 'count x rows copies' },
       { path: 'structuredContent.result.sourceSlots', equals: 1, label: 'the cube has one material slot' },
-      { path: 'structuredContent.result.trianglesAdded', equals: 72, label: 'twelve triangles a cube' },
+      { path: 'structuredContent.result.trianglesAdded', equals: 288, label: 'forty-eight triangles a cube (the engine cube splits each side 2 x 2)' },
       { path: 'structuredContent.result.materialIdsInUse', length: 2, label: 'copies alternate between two ids' },
       { path: 'structuredContent.result.materialIdsInUse.1', equals: 4, label: 'the second of them is 4' },
     ],
@@ -233,7 +233,7 @@ const testCases = [
   {
     scenario: 'DELETE: delete_triangles by region removes the copies on id 4', toolName: 'manage_geometry',
     arguments: { action: 'delete_triangles', actorName: KIT, region: { materialIds: [4] } }, expected: 'success',
-    assertions: [{ path: 'structuredContent.result.trianglesRemoved', equals: 36, label: 'three cubes of twelve triangles' }],
+    assertions: [{ path: 'structuredContent.result.trianglesRemoved', equals: 144, label: 'three cubes of forty-eight triangles' }],
   },
   {
     scenario: 'DELETE: delete_triangles by triangleIndices removes the two named', toolName: 'manage_geometry',

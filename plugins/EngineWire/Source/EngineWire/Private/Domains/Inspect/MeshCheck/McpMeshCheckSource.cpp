@@ -2,6 +2,7 @@
 
 #include "Domains/Inspect/MeshCheck/McpMeshCheck.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsResponses.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsTransforms.h"
 
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
@@ -27,20 +28,7 @@ bool ReadStaticTriangles(const UStaticMesh& Mesh, TArray<FVector3f>& OutPosition
     {
         return false;
     }
-    const TVertexAttributesRef<const FVector3f> Positions = Description->GetVertexPositions();
-    OutPositions.SetNumZeroed(Description->Vertices().GetArraySize());
-    for (const FVertexID Vertex : Description->Vertices().GetElementIDs())
-    {
-        OutPositions[Vertex.GetValue()] = Positions[Vertex];
-    }
-    OutCorners.Reserve(Description->Triangles().Num() * 3);
-    for (const FTriangleID Triangle : Description->Triangles().GetElementIDs())
-    {
-        for (const FVertexID Corner : Description->GetTriangleVertices(Triangle))
-        {
-            OutCorners.Add(Corner.GetValue());
-        }
-    }
+    ReadDescriptionTriangles(*Description, OutPositions, OutCorners);
     return true;
 }
 
@@ -94,6 +82,64 @@ bool ReadSkeletalTriangles(const USkeletalMesh& Mesh, TArray<FVector3f>& OutPosi
     return true;
 }
 } // namespace
+
+void ReadDescriptionTriangles(const FMeshDescription& Description, TArray<FVector3f>& OutPositions, TArray<int32>& OutCorners)
+{
+    const TVertexAttributesRef<const FVector3f> Positions = Description.GetVertexPositions();
+    OutPositions.SetNumZeroed(Description.Vertices().GetArraySize());
+    for (const FVertexID Vertex : Description.Vertices().GetElementIDs())
+    {
+        OutPositions[Vertex.GetValue()] = Positions[Vertex];
+    }
+    OutCorners.Reserve(OutCorners.Num() + Description.Triangles().Num() * 3);
+    for (const FTriangleID Triangle : Description.Triangles().GetElementIDs())
+    {
+        for (const FVertexID Corner : Description.GetTriangleVertices(Triangle))
+        {
+            OutCorners.Add(Corner.GetValue());
+        }
+    }
+}
+
+TSharedPtr<FJsonObject> ToJson(const FReport& Report)
+{
+    const auto Vector = [](const FVector& Value) { return McpHandlerUtils::RoundedVectorToJsonArray(Value); };
+    TArray<TSharedPtr<FJsonValue>> Listed;
+    for (int32 Index = 0; Index < FMath::Min(Report.Parts.Num(), 8); ++Index)
+    {
+        const FPart& Part = Report.Parts[Index];
+        const TSharedPtr<FJsonObject> Entry = MakeShared<FJsonObject>();
+        Entry->SetNumberField(TEXT("triangles"), Part.Triangles);
+        Entry->SetArrayField(TEXT("size"), Vector(Part.Box.GetSize()));
+        Entry->SetArrayField(TEXT("center"), Vector(Part.Box.GetCenter()));
+        if (Part.bInsideOut)
+        {
+            Entry->SetBoolField(TEXT("insideOut"), true);
+        }
+        Listed.Add(MakeShared<FJsonValueObject>(Entry));
+    }
+    const TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
+    Result->SetNumberField(TEXT("triangles"), Report.Triangles);
+    Result->SetNumberField(TEXT("vertices"), Report.Vertices);
+    Result->SetArrayField(TEXT("size"), Vector(Report.Bounds.IsValid ? Report.Bounds.GetSize() : FVector::ZeroVector));
+    Result->SetNumberField(TEXT("surfaceArea"), FMath::RoundToDouble(Report.SurfaceArea));
+    Result->SetBoolField(TEXT("closed"), Report.IsClosed());
+    if (Report.IsClosed())
+    {
+        // Only a closed surface encloses a volume: each part's size, whichever way it is wound.
+        Result->SetNumberField(TEXT("volume"), FMath::RoundToDouble(Report.Volume));
+    }
+    Result->SetNumberField(TEXT("openEdges"), Report.OpenEdges);
+    Result->SetNumberField(TEXT("holes"), Report.Holes);
+    Result->SetNumberField(TEXT("seamEdges"), Report.SeamEdges);
+    Result->SetNumberField(TEXT("nonManifoldEdges"), Report.NonManifoldEdges);
+    Result->SetNumberField(TEXT("flippedEdges"), Report.FlippedEdges);
+    Result->SetNumberField(TEXT("degenerateTriangles"), Report.DegenerateTriangles);
+    Result->SetNumberField(TEXT("insideOutParts"), Report.InsideOutParts);
+    Result->SetNumberField(TEXT("parts"), Report.Parts.Num());
+    Result->SetArrayField(TEXT("largestParts"), Listed);
+    return Result;
+}
 
 bool ReadSourceTriangles(const UObject* Mesh, TArray<FVector3f>& OutPositions, TArray<int32>& OutCorners, int32 MaxTriangles)
 {

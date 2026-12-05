@@ -5,6 +5,7 @@
 #include "EdGraphSchema_K2.h"
 #include "K2Node_AddPinInterface.h"
 #include "K2Node_Variable.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 
 namespace McpGraphCode
 {
@@ -131,13 +132,28 @@ bool FTranspiler::Fill(UEdGraphNode* Node, const FString& TypeId, TArray<FArg> A
     // A member variable made on self (Variables|Actor|SetCustomTimeDilation in an Actor Blueprint) given one argument more
     // than it shows is about another object: its reference turns external, as the node made off another actor's pin is,
     // and its Target takes the argument after the value, in pin order as read_graph_as_code prints such a node
-    // ((Variables|Actor|SetCustomTimeDilation 0.5 Other)). Only the self form was on the menu.
+    // ((Variables|Actor|SetCustomTimeDilation 0.5 Other)), or named :self as any call's Target is. Only the self form was on the menu.
     UK2Node_Variable* Member = Cast<UK2Node_Variable>(Node);
+    const bool bNamedTarget = Args.ContainsByPredicate([](const FArg& Each) { return Each.Pin == TEXT("self"); });
     if (Member && Member->VariableReference.IsSelfContext() &&
-        Positional == DataPins(Node, true).FilterByPredicate([](const UEdGraphPin* Pin) { return !Pin->bHidden; }).Num() + 1)
+        (bNamedTarget || Positional == DataPins(Node, true).FilterByPredicate([](const UEdGraphPin* Pin) { return !Pin->bHidden; }).Num() + 1))
     {
         Member->VariableReference.SetExternalMember(Member->GetVarName(), Member->VariableReference.GetMemberParentClass(Member->GetBlueprintClassFromNode()));
+        // ReconstructNode makes the node's pins anew: the flow's pending exec output (its then, taken when it was wired)
+        // is looked up again by name, else the next statement wired from a freed pin and the editor crashed.
+        TArray<TPair<int32, FName>> Pending;
+        for (int32 At = 0; At < Flow.Pending.Num(); ++At)
+        {
+            if (Flow.Pending[At] && Flow.Pending[At]->GetOwningNodeUnchecked() == Member)
+            {
+                Pending.Add({At, Flow.Pending[At]->PinName});
+            }
+        }
         Member->ReconstructNode();
+        for (const TPair<int32, FName>& Each : Pending)
+        {
+            Flow.Pending[Each.Key] = Member->FindPin(Each.Value, EGPD_Output);
+        }
     }
     const TArray<UEdGraphPin*> First = DataPins(Node, true);
     const int32 Skipped = First.Num() > 0 && Positional < First.Num() && IsSelfTarget(Blueprint, First[0]) ? 1 : 0;
@@ -176,7 +192,14 @@ bool FTranspiler::Fill(UEdGraphNode* Node, const FString& TypeId, TArray<FArg> A
             }
             if (!Pin)
             {
-                return Fail(FString::Printf(TEXT("%s has no input pin %s."), *TypeId, *Arg.Pin));
+                // The names it does take, so a near miss (HideCursorDuringCapture for bHideCursorDuringCapture) is fixed in one go.
+                TArray<FString> Names;
+                for (const UEdGraphPin* Each : Ins)
+                {
+                    Names.Add(Each->PinName.ToString());
+                }
+                return Fail(FString::Printf(TEXT("%s has no input pin %s; its inputs are %s."), *TypeId, *Arg.Pin,
+                                            Names.Num() > 0 ? *FString::Join(Names, TEXT(", ")) : TEXT("none")));
             }
             Next += Arg.Pin.IsEmpty() ? 1 : 0;
             if (!WireWithPre(*Arg.Value, Pin, Arg.Pre, Bindings, Flow))
@@ -203,6 +226,42 @@ UEdGraphPin* FTranspiler::MakeLiteral(const FSExpr& Value)
         return nullptr;
     }
     return Outs.Num() > 0 ? Outs[0] : nullptr;
+}
+TSharedPtr<FJsonObject> PlayCheck(const TArray<FSExpr>& Forms, int32 Instances, const FString& SpawnClass)
+{
+    TArray<FString> Expect;
+    TFunction<void(const FSExpr&)> Walk = [&](const FSExpr& E) {
+        if (E.Type != FSExpr::EType::List || Expect.Num() >= 8) return;
+        const bool bPrint = E.Items.Num() > 1 && E.Items[0].Type == FSExpr::EType::Symbol && E.Items[0].Text.EndsWith(TEXT("PrintString"));
+        if (bPrint && E.Items[1].Type == FSExpr::EType::String && !E.Items[1].Text.IsEmpty())
+        {
+            Expect.AddUnique(FString::Printf(TEXT("logged \"%s\" >= 1"), *E.Items[1].Text.ReplaceCharWithEscapedChar()));
+        }
+        for (const FSExpr& Item : E.Items) Walk(Item);
+    };
+    for (const FSExpr& Form : Forms)
+    {
+        if (Form.Items.Num() > 0 && Form.Items[0].Text == TEXT("event")) Walk(Form);
+    }
+    if (Expect.Num() == 0) return nullptr;
+    TSharedPtr<FJsonObject> Params = MakeShared<FJsonObject>();
+    Params->SetArrayField(TEXT("assertions"), McpHandlerUtils::ToJsonStringArray(Expect));
+    // With no instance placed, the check brings one into the Play world alone: placing one was a level edit that a task
+    // forbidding it made the model decline, so the logic went unchecked.
+    const bool bSpawn = Instances == 0 && !SpawnClass.IsEmpty();
+    if (bSpawn)
+    {
+        TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
+        Row->SetStringField(TEXT("class"), SpawnClass);
+        Params->SetArrayField(TEXT("spawn"), {MakeShared<FJsonValueObject>(Row)});
+    }
+    TSharedPtr<FJsonObject> Check = MakeShared<FJsonObject>();
+    Check->SetStringField(TEXT("why"), Instances > 0
+        ? TEXT("Compiling proves the nodes connect, not that the events run: this call plays the open level and judges what the code prints in the running game.")
+        : bSpawn ? TEXT("Compiling proves the nodes connect, not that the events run: this call plays the open level with one of this Blueprint spawned into the Play world only (the level and the disk are not changed) and judges what the code prints.")
+        : TEXT("Compiling proves the nodes connect, not that the events run, and no instance of this Blueprint is in the open level, so none would: place one (control_actor.spawn_blueprint), then run this call."));
+    Check->SetObjectField(TEXT("nextCall"), McpHandlerUtils::MakeExecuteCall(TEXT("control_editor"), TEXT("run_play_tests"), Params));
+    return Check;
 }
 } // namespace Write
 } // namespace McpGraphCode

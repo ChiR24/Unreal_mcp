@@ -1,6 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
 #include "EngineWireSubsystem.h"
+#include "Domains/NiagaraAuthoring/Assets/McpNiagaraNewSystem.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 
@@ -11,6 +12,8 @@
 #include "AssetToolsModule.h"
 #include "AutomatedAssetImportData.h"
 #include "Domains/AssetWorkflow/Operations/McpAssetFbxImportOptions.h"
+#include "Domains/AssetWorkflow/Operations/McpAssetImportCollect.h"
+#include "Domains/AssetWorkflow/Operations/McpImportLogCapture.h"
 #include "Domains/BlueprintGraph/Expression/McpBPGraphMathExpr.h"
 #include "Domains/Inspect/MeshCheck/McpMeshCheck.h"
 #include "EditorAssetLibrary.h"
@@ -28,8 +31,7 @@ void PrepareCopy(const FString &SourcePath, UObject *Copy) {
     McpBlueprintMathExpression::RebindDuplicatedExpressions(*Source, *CopyBlueprint);
   }
   if (UNiagaraSystem *System = Cast<UNiagaraSystem>(Copy)) {
-    System->RequestCompile(false);
-    System->WaitForCompilationComplete(false, false);
+    McpCompileNiagaraSystem(*System);
   }
 }
 } // namespace
@@ -128,7 +130,13 @@ bool UEngineWireSubsystem::HandleImportAsset(
                                                SetupError, nullptr, SetupCode);
             return;
           }
-          TArray<UObject *> ImportedAssets = McpImportAndCollect(AssetTools, ImportData, DestPath);
+          TArray<FString> ImporterLines;
+          TArray<UObject *> ImportedAssets;
+          {
+            FMcpImportLogCapture Capture;
+            ImportedAssets = McpImportAndCollect(AssetTools, ImportData, DestPath, DestName);
+            ImporterLines = Capture.Take();
+          }
 
           // ImportAssetsAutomated can return nullptr entries, and its order puts no mesh first.
           UObject *Asset = McpPickPrimaryImport(ImportedAssets);
@@ -137,7 +145,7 @@ bool UEngineWireSubsystem::HandleImportAsset(
             // A take asked alone that came out as something else keeps its own name (a mesh took the take's), and a
             // rename the editor refused fails the call: both answered success.
             FString Code;
-            FString Problem = McpTakeProblem(FbxOptions, *Asset, Code);
+            FString Problem = McpTakeProblem(FbxOptions, *Asset, ImportedAssets, Code);
             FString FinalAssetPath = Asset->GetPathName();
             if (Problem.IsEmpty() && Asset->GetName() != DestName) {
               FAssetRenameData RenameData(Asset, DestPath, DestName);
@@ -163,11 +171,12 @@ bool UEngineWireSubsystem::HandleImportAsset(
             StrongThis->SendAutomationResponse(Socket, RequestId, Problem.IsEmpty(),
                                                Problem.IsEmpty() ? FString(TEXT("Asset imported")) : Problem, Resp, Code);
           } else {
-            StrongThis->SendAutomationError(
-                Socket, RequestId,
-                FString::Printf(TEXT("Failed to import asset from '%s'"),
-                                 *ResolvedSourcePath),
-                TEXT("IMPORT_FAILED"));
+            // The importer's own words: Interchange says why it made nothing (no translator for the file, a pipeline
+            // that produced nothing, a file it could not read).
+            TSharedPtr<FJsonObject> Details = McpHandlerUtils::CreateResultObject();
+            Details->SetArrayField(TEXT("importerMessages"), McpHandlerUtils::ToJsonStringArray(ImporterLines));
+            StrongThis->SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("Failed to import asset from '%s'%s"),
+                *ResolvedSourcePath, *FMcpImportLogCapture::Why(ImporterLines)), Details, TEXT("IMPORT_FAILED"));
           }
         });
   } else {

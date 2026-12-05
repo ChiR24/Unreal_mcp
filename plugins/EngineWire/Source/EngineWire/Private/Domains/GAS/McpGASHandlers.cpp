@@ -43,7 +43,8 @@ bool UEngineWireSubsystem::HandleManageGASAction(
         GetJsonStringField(Payload, TEXT("assetPath"))
     };
 
-    if (McpGASHandlers::HandleGASComponents(Context, SubAction) ||
+    if (McpGASHandlers::HandleGASTagRegistry(Context, SubAction) ||
+        McpGASHandlers::HandleGASComponents(Context, SubAction) ||
         McpGASHandlers::HandleGASAttributes(Context, SubAction) ||
         McpGASHandlers::HandleGASAttributeValues(Context, SubAction) ||
         McpGASHandlers::HandleGASAbilityBasics(Context, SubAction) ||
@@ -57,7 +58,8 @@ bool UEngineWireSubsystem::HandleManageGASAction(
         McpGASHandlers::HandleGASCueNotify(Context, SubAction) ||
         McpGASHandlers::HandleGASInfo(Context, SubAction) ||
         McpGASHandlers::HandleGASLiveState(Context, SubAction) ||
-        McpGASHandlers::HandleGASAbilitySets(Context, SubAction))
+        McpGASHandlers::HandleGASAbilitySets(Context, SubAction) ||
+        McpGASHandlers::HandleGASAudit(Context, SubAction))
     {
         return true;
     }

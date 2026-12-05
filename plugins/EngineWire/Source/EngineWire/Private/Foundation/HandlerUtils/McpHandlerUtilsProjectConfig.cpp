@@ -90,4 +90,17 @@ bool WriteProjectConfigValues(const TArray<FProjectConfigEntry>& Entries, const 
     }
     return true;
 }
+
+bool SetLiveConfigValue(const FString& Section, const FString& Key, const FString& Value, const FString& ConfigName)
+{
+    const FString* Branch = ConfigName == TEXT("Engine") ? &GEngineIni : ConfigName == TEXT("Game") ? &GGameIni
+        : ConfigName == TEXT("Input") ? &GInputIni : ConfigName == TEXT("Scalability") ? &GScalabilityIni
+        : ConfigName == TEXT("Editor") ? &GEditorIni : nullptr;
+    if (!Branch || !GConfig)
+    {
+        return false;
+    }
+    GConfig->SetString(*Section, *Key, *Value, *Branch);
+    return true;
+}
 }

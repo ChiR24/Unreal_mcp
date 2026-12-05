@@ -1,3 +1,4 @@
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Domains/GAS/McpGASAbilityReflect.h"
 #include "Domains/GAS/McpGASBPCreation.h"
 #include "Domains/GAS/McpGASEffectClassResolve.h"
@@ -11,6 +12,7 @@
 #include "Dom/JsonValue.h"
 #include "Engine/Blueprint.h"
 #include "GameplayEffect.h"
+#include "HAL/IConsoleManager.h"
 #include "Kismet2/BlueprintEditorUtils.h"
 
 namespace McpGASHandlers
@@ -71,6 +73,19 @@ bool HandleGASAbilityBasics(const FGASRequestContext& Context, const FString& Su
                 FString::Printf(TEXT("%s GameplayEffect not found or invalid: %s"), Noun, *EffectPath), TEXT("ASSET_NOT_FOUND"));
             return true;
         }
+#if MCP_HAS_GE_GRANTED_TAGS
+        // The engine fails the ability's compile when its cooldown effect grants no tags (UGameplayAbility::IsDataValid,
+        // unless AbilitySystem.WarnCooldownEffectWithoutTags is 0): refused here, before the ability is touched.
+        const IConsoleVariable* WarnNoTags = IConsoleManager::Get().FindConsoleVariable(TEXT("AbilitySystem.WarnCooldownEffectWithoutTags"));
+        const UGameplayEffect* EffectCDO = EffectClass->GetDefaultObject<UGameplayEffect>();
+        if (!bCost && WarnNoTags && WarnNoTags->GetInt() > 0 && EffectCDO && EffectCDO->GetGrantedTags().IsEmpty())
+        {
+            Bridge->SendAutomationError(RequestingSocket, RequestId, FString::Printf(TEXT("%s grants no tags, and the engine "
+                "refuses a cooldown effect that grants none (the cooldown is the tag it grants): give it one with "
+                "set_effect_tags grantedTags. Nothing was changed."), *EffectClass->GetName()), TEXT("COOLDOWN_GRANTS_NO_TAGS"));
+            return true;
+        }
+#endif
         // The properties are protected, so they are set by name through reflection.
         const FName ClassProperty(bCost ? TEXT("CostGameplayEffectClass") : TEXT("CooldownGameplayEffectClass"));
         const bool bAssigned = SetAbilityPropertyValue(AbilityCDO, ClassProperty, TSubclassOf<UGameplayEffect>(EffectClass));

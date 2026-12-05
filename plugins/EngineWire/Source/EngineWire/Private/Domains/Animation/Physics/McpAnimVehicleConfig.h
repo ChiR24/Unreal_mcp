@@ -3,6 +3,8 @@
 #include "CoreMinimal.h"
 #include "Dom/JsonObject.h"
 
+class USkeletalMeshComponent;
+
 #if __has_include("PhysicsEngine/WheeledVehicleMovementComponent4W.h")
 #include "PhysicsEngine/WheeledVehicleMovementComponent4W.h"
 #define MCP_HAS_WHEELED_VEHICLE_4W 1
@@ -52,4 +54,16 @@ void ConfigureVehicleEngine(UObject *VehicleMC,
                             const TSharedPtr<FJsonObject> &Payload);
 void ConfigureVehicleTransmission(UObject *VehicleMC,
                                   const TSharedPtr<FJsonObject> &Payload);
+#if MCP_HAS_CHAOS_WHEELED_VEHICLE
+/** The wheels of a Chaos vehicle: each wheel on a bone of Mesh, its radius, width, grip, steering, drive and handbrake
+ *  on a wheel Blueprint made (or reused) in wheelClassPath; rows report each wheel. 0 with OutError when one fails. */
+int32 ConfigureChaosWheels(UChaosWheeledVehicleMovementComponent *Movement, const USkeletalMeshComponent *Mesh,
+                           const TSharedPtr<FJsonObject> &Payload, TArray<TSharedPtr<FJsonValue>> &OutRows, FString &OutError);
+/** The engine's torque curve: engine.torqueCurve when given, else a default shape when it has none; given, default or kept. */
+FString ConfigureChaosTorqueCurve(UChaosWheeledVehicleMovementComponent *Movement, const TSharedPtr<FJsonObject> &Payload);
+
+/** Makes an automatic gearbox able to change up (ChangeUpRPM below the engine's MaxRPM) and its forward ratios fall gear
+ *  to gear; what it changed, for the reply (empty when nothing). */
+TSharedPtr<FJsonObject> ConfigureChaosGearbox(UChaosWheeledVehicleMovementComponent *Movement);
+#endif
 } // namespace McpAnimationHandlers

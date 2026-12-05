@@ -87,12 +87,12 @@ bool CheckRequestedBinding(const TSharedPtr<FJsonObject> &Params, UMovieScene *M
 UObject *GetBindingTemplate(UMovieScene *MovieScene, const FGuid &Guid);
 // InOutPath resolved on the binding's template; a component property is re-rooted to RootComponent, the path gaining
 // "RootComponent.". Null with OutError when the binding has no such property.
-FProperty *ResolveBoundPropertyPath(UMovieScene *MovieScene, const FGuid &Guid, FString &InOutPath, FString &OutError);
+ENGINEWIRE_API FProperty *ResolveBoundPropertyPath(UMovieScene *MovieScene, const FGuid &Guid, FString &InOutPath, FString &OutError);
 // Params[Field] (a finite number) written to Object's nested PropertyPath; recorded in Applied.
 bool ApplyNumber(UObject *Object, const TSharedPtr<FJsonObject> &Params,
                  const TCHAR *Field, const TCHAR *PropertyPath, TArray<FString> &Applied);
 AActor *ResolveActor(const TSharedPtr<FJsonObject> &Params);
-FGuid ResolveOrCreateBinding(ULevelSequence *Sequence, AActor *Actor);
+ENGINEWIRE_API FGuid ResolveOrCreateBinding(ULevelSequence *Sequence, AActor *Actor);
 // A binding this call made for an actor the sequence did not bind yet. Unless the handler calls Keep() at its
 // success, it is taken back out (its objects unbound, the possessable and its tracks removed) when this goes out of
 // scope: every refusal after the binding was made used to leave it in the sequence.
@@ -122,7 +122,7 @@ bool LoadSequenceAndBinding(const TSharedPtr<FJsonObject> &Params, const TCHAR *
                             TSharedPtr<FJsonObject> &OutResult, FNewBinding &New);
 FGuid FindExistingBinding(ULevelSequence *Sequence, UObject *Object,
                           UObject *Context);
-void LocateBindingObjects(
+ENGINEWIRE_API void LocateBindingObjects(
     ULevelSequence *Sequence, const FGuid &BindingGuid, UObject *Context,
     TArray<UObject *, TInlineAllocator<1>> &OutObjects);
 UMovieSceneTrack *AddTrackForBinding(UMovieScene *MovieScene, UClass *TrackClass,

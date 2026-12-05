@@ -1,4 +1,5 @@
 #include "MCP/Transport/McpNativeTransportPrivate.h"
+#include "MCP/Protocol/McpModernRequest.h"
 
 // ─── Tools Call (SSE streaming) ─────────────────────────────────────────────
 
@@ -54,6 +55,19 @@ void FMcpNativeTransport::HandleToolsCall(
 		{
 			ProgressToken = *TokenValue;
 		}
+	}
+	// 2025-11-25 tasks: a session client that sends params.task gets a task handle at once, whatever the call is
+	// (McpNativeTransportTasks.cpp reads it back). The 2026-07-28 extension decides that itself, never from params.
+	const TSharedPtr<FJsonObject>* TaskParams = nullptr;
+	if (!McpModern::Current().bActive && Params->TryGetObjectField(TEXT("task"), TaskParams) && TaskParams)
+	{
+		McpModern::FCall Call;
+		Call.bCreateTask = true;
+		Call.Method = TEXT("tools/call");
+		Call.Principal = GetSessionPrincipal(SessionId).Identity;
+		const McpModern::FScope Scope(Call);
+		HandleGatewayModePreDispatch(ToolName, Arguments, Id, ClientSocket, SessionId, CorsOrigin, ProgressToken);
+		return;
 	}
 	HandleGatewayModePreDispatch(ToolName, Arguments, Id, ClientSocket, SessionId, CorsOrigin, ProgressToken);
 }

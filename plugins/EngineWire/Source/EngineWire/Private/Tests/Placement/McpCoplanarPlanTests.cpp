@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 
-#include "Domains/ControlActor/Placement/McpCoplanarFaces.h"
+#include "Domains/ControlActor/Placement/Coplanar/McpCoplanarFaces.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
@@ -10,19 +10,37 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpCoplanarPlanTest, "EngineWire.ControlActor.
 
 namespace
 {
-// A box filled on every side, as a cube mesh scaled to it reads.
+// A unit cube's twelve triangles about the origin, wound as Unreal draws a front face (clockwise seen from outside).
+TArray<FVector3f> CoplanarTestCube()
+{
+    TArray<FVector3f> Out;
+    for (int32 Axis = 0; Axis < 3; ++Axis)
+    {
+        for (int32 Sign = 0; Sign < 2; ++Sign)
+        {
+            const int32 U = (Axis + 1) % 3, V = (Axis + 2) % 3;
+            FVector3f C[4];
+            for (int32 K = 0; K < 4; ++K)
+            {
+                C[K][Axis] = Sign ? 0.5f : -0.5f;
+                C[K][U] = (K == 1 || K == 2) ? 0.5f : -0.5f;
+                C[K][V] = K >= 2 ? 0.5f : -0.5f;
+            }
+            Out.Append(Sign ? TArray<FVector3f>{C[0], C[2], C[1], C[0], C[3], C[2]} : TArray<FVector3f>{C[0], C[1], C[2], C[0], C[2], C[3]});
+        }
+    }
+    return Out;
+}
+
+// A cube mesh scaled and moved to fill the box Min - Max, read as a level piece is.
 McpCoplanar::FMcpCoplanarPiece CoplanarTestBox(int32 Owner, const FVector& Min, const FVector& Max)
 {
     McpCoplanar::FMcpCoplanarPiece Piece;
     Piece.Owner = Owner;
     Piece.Bounds = FBox(Min, Max);
     Piece.Volume = Piece.Bounds.GetVolume();
-    McpCoplanar::FMcpCoplanarFill Full;
-    for (double& Share : Full.Share)
-    {
-        Share = 1.0;
-    }
-    McpCoplanar::AddBoxFaces(Piece.Bounds, FTransform::Identity, Full, Piece);
+    const FTransform Transform(FQuat::Identity, Piece.Bounds.GetCenter(), Piece.Bounds.GetSize());
+    McpCoplanar::AddRegionFaces(McpPlanar::GroupRegions(CoplanarTestCube(), 0.001, 1e-6, 64), Transform, Piece);
     return Piece;
 }
 

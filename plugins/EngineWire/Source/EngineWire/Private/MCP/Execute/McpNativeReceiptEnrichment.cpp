@@ -212,6 +212,12 @@ TSharedPtr<FJsonObject> McpBuildCanonicalReceipt(
 		{
 			Receipt->SetArrayField(TEXT("expectations"), *Verdicts);
 		}
+		// The Play test those expectations became (McpContracts, McpPlayTests), or why none was kept.
+		const TSharedPtr<FJsonObject>* PlayTest = nullptr;
+		if (RawResult.IsValid() && RawResult->TryGetObjectField(TEXT("playTest"), PlayTest))
+		{
+			Receipt->SetObjectField(TEXT("playTest"), *PlayTest);
+		}
 		TSharedPtr<FJsonObject> Validation = MakeShared<FJsonObject>();
 		Validation->SetStringField(TEXT("outputSchema"), TEXT("passed"));
 		Receipt->SetObjectField(TEXT("validation"), Validation);

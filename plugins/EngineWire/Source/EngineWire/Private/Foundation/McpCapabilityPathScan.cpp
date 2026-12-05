@@ -51,9 +51,10 @@ void AddPath(const FString& Path, FScanState& State)
 void CollectString(const FString& Text, const FString& Key, FScanState& State)
 {
 	const bool bAssumeGameRoot = State.bStrict && IsPathParameterKey(Key);
-	// A RELATIVE value under a path parameter has no single meaning: one handler roots it at /Game/, another at /
-	// (Game/TeamB/X), another looks the name up anywhere in the registry. Rooting it at /Game/ here checked a path
-	// the handler never used, so for a restricted principal it is carried raw and containment refuses it.
+	// A RELATIVE value under a path parameter is rooted by the handler against the engine's mounted roots
+	// (McpRootedContentPath: Game/TeamB/X is /Game/TeamB/X, Engine/X is /Engine/X), which this socket-thread stage
+	// may not read, and a bare name may be looked up anywhere in the registry. So for a restricted principal it is
+	// carried raw and containment refuses it, rather than checking a path the handler might not use.
 	const FString Trimmed = Text.TrimStartAndEnd();
 	if (bAssumeGameRoot && !Trimmed.IsEmpty() && !Trimmed.StartsWith(TEXT("/")) && !Trimmed.StartsWith(TEXT("\\")))
 	{

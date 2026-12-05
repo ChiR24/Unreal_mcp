@@ -1,0 +1,49 @@
+{
+  "FileVersion": 3,
+  "Version": 601,
+  "VersionName": "0.6.1-beta-b",
+  "FriendlyName": "EngineWire USD Stage",
+  "Description": "EngineWire's bridge to the USDImporter plugin's USD Stage actor: USD files put in the level and kept in step with their files (manage_asset open_usd_stage, sync_usd_stage, verify_usd on a stage actor). Off by default: enable_plugin USDImporter turns it on together with USDImporter, so a project that never uses USD stages never gets it.",
+  "Category": "Editor|Automation|AI",
+  "CreatedBy": "ChiR24",
+  "CreatedByURL": "https://github.com/ChiR24/Unreal_mcp",
+  "DocsURL": "https://github.com/ChiR24/Unreal_mcp#readme",
+  "MarketplaceURL": "",
+  "SupportURL": "https://github.com/ChiR24/Unreal_mcp/discussions",
+  "CanContainContent": false,
+  "IsBetaVersion": true,
+  "IsExperimentalVersion": true,
+  "EnabledByDefault": false,
+  "SupportsUEBuildSystem": true,
+  "SupportedTargetPlatforms": [
+    "Win64",
+    "Mac",
+    "Linux"
+  ],
+  "Modules": [
+    {
+      "Name": "EngineWireUSDStage",
+      "Type": "Editor",
+      "LoadingPhase": "Default",
+      "PlatformAllowList": [
+        "Win64",
+        "Mac",
+        "Linux"
+      ]
+    }
+  ],
+  "Plugins": [
+    {
+      "Name": "EngineWire",
+      "Enabled": true
+    },
+    {
+      "Name": "USDImporter",
+      "Enabled": true
+    },
+    {
+      "Name": "EngineWireUSD",
+      "Enabled": true
+    }
+  ]
+}

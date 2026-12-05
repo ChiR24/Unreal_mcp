@@ -1,0 +1,49 @@
+{
+  "FileVersion": 3,
+  "Version": 601,
+  "VersionName": "0.6.1-beta-b",
+  "FriendlyName": "EngineWire Chaos Flesh",
+  "Description": "EngineWire's bridge to the ChaosFlesh and TetMeshing plugins: Chaos Flesh assets (animation_physics verify_flesh_asset, make_flesh_asset). Off by default: enable_plugin ChaosFlesh turns it on together with ChaosFlesh, so a project that never uses ChaosFlesh never gets it.",
+  "Category": "Editor|Automation|AI",
+  "CreatedBy": "ChiR24",
+  "CreatedByURL": "https://github.com/ChiR24/Unreal_mcp",
+  "DocsURL": "https://github.com/ChiR24/Unreal_mcp#readme",
+  "MarketplaceURL": "",
+  "SupportURL": "https://github.com/ChiR24/Unreal_mcp/discussions",
+  "CanContainContent": false,
+  "IsBetaVersion": true,
+  "IsExperimentalVersion": true,
+  "EnabledByDefault": false,
+  "SupportsUEBuildSystem": true,
+  "SupportedTargetPlatforms": [
+    "Win64",
+    "Mac",
+    "Linux"
+  ],
+  "Modules": [
+    {
+      "Name": "EngineWireFlesh",
+      "Type": "Editor",
+      "LoadingPhase": "Default",
+      "PlatformAllowList": [
+        "Win64",
+        "Mac",
+        "Linux"
+      ]
+    }
+  ],
+  "Plugins": [
+    {
+      "Name": "EngineWire",
+      "Enabled": true
+    },
+    {
+      "Name": "ChaosFlesh",
+      "Enabled": true
+    },
+    {
+      "Name": "TetMeshing",
+      "Enabled": true
+    }
+  ]
+}

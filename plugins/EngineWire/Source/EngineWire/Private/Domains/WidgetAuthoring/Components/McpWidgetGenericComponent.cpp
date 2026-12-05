@@ -1,3 +1,5 @@
+#include "Domains/WidgetAuthoring/Components/McpWidgetListEntry.h"
+#include "Components/ListViewBase.h"
 #include "Domains/WidgetAuthoring/McpWidgetActions.h"
 #include "Domains/WidgetAuthoring/Support/McpWidgetBPLoading.h"
 #include "Domains/WidgetAuthoring/Support/McpWidgetGuidRegistry.h"
@@ -103,6 +105,19 @@ bool HandleWidgetAuthoringGenericComponent(
                 TEXT("NAME_CONFLICT"));
             return true;
         }
+        // A List, Tile or Tree View by class name needs its entry class as add_list_view does: without one the Widget
+        // Blueprint no longer compiles.
+        UClass* EntryClass = nullptr;
+        if (WidgetClass->IsChildOf(UListViewBase::StaticClass()))
+        {
+            FString Code;
+            const FString Problem = McpResolveListEntryClass(GetJsonStringField(Payload, TEXT("entryWidgetClass")), EntryClass, Code);
+            if (!Problem.IsEmpty())
+            {
+                Subsystem.SendAutomationError(RequestingSocket, RequestId, Problem, Code);
+                return true;
+            }
+        }
         UWidget* NewWidget = WidgetBP->WidgetTree->ConstructWidget<UWidget>(WidgetClass, *ComponentName);
         if (!SafeAddWidgetToTree(WidgetBP, NewWidget, ParentSlot, Payload))
         {
@@ -112,6 +127,10 @@ bool HandleWidgetAuthoringGenericComponent(
             return true;
         }
 
+        if (EntryClass)
+        {
+            ResultJson->SetBoolField(TEXT("entryInterfaceAdded"), McpSetListEntryClass(NewWidget, EntryClass));
+        }
         if (UTextBlock* TextWidget = Cast<UTextBlock>(NewWidget))
         {
             FString InitialText = GetJsonStringField(Payload, TEXT("text"));

@@ -41,7 +41,7 @@ export const SKELETON_PHYSICS_MORPH_RECORDS: readonly CapabilityRecordSource[] =
     exampleInput: { action: 'configure_constraint_limits', physicsAssetPath: '/Game/PA_Char', bodyA: 'spine_01', bodyB: 'spine_02', limits: { swing1LimitAngle: 30 } },
     exampleOutput: { success: true, message: 'Constraint limits configured' } }),
   buildRecord({ parentTool: T, id: `${T}.bind_cloth_to_skeletal_mesh`, action: 'bind_cloth_to_skeletal_mesh', family: F,
-    summary: 'Bind a cloth asset to a skeletal mesh.', whenToUse: ['Cloth simulation is needed (Chaos Cloth).'], whenNotToUse: ['No cloth.'],
+    summary: 'Bind a cloth asset to a skeletal mesh.', whenToUse: ['Cloth simulation is needed (Chaos Cloth): a section of a character\'s skeletal mesh, such as a cape, a skirt or a flag, must move as cloth.'], whenNotToUse: ['No cloth.'],
     inputProps: { skeletalMeshPath: P.skeletalMeshPath, clothAssetName: { type: 'string', description: 'Name of a clothing asset already registered on the mesh.' }, clothAssetPath: { type: 'string', description: 'Clothing asset to load and register before binding.' }, meshLodIndex: { type: 'number', description: 'Mesh LOD to bind (default 0).' }, sectionIndex: { type: 'number', description: 'Mesh section to bind (default 0).' }, assetLodIndex: { type: 'number', description: 'Clothing asset LOD to use (default 0).' }, save: A.save }, required: MESH_REQUIRED,
     effect: 'write', behavior: { longRunning: true }, latency: 'long-running', resources: 'high', plugins: ['ChaosCloth', 'EditorScriptingUtilities'],
     exampleInput: { action: 'bind_cloth_to_skeletal_mesh', skeletalMeshPath: '/Game/SM_Char', save: false },

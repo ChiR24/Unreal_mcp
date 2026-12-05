@@ -1,13 +1,11 @@
 #include "Domains/Scripts/McpScript.h"
 
-#include "Foundation/Solvers/McpPratt.h"
+#include "Foundation/Solvers/Pratt/McpPratt.h"
 #include "MCP/Execute/McpNativeGatewayCanonicalRecords.h"
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
 
 namespace McpScript
 {
-using McpGraphCode::FSExpr;
-
 namespace ScriptCheckParts
 {
 const TCHAR* const Expressions = TEXT("a call (capability.id :param value ...), (not a), (and a b), (or a b), (if cond a b), "
@@ -137,6 +135,7 @@ bool FChecker::CallForm(const McpGraphCode::FSExpr& Form, const TSet<FString>& B
 
 bool FChecker::Expr(const McpGraphCode::FSExpr& Form, const TSet<FString>& Bound)
 {
+    using McpGraphCode::FSExpr;
     if (Form.Type == FSExpr::EType::Symbol)
     {
         return Name(Form, Bound);
@@ -191,6 +190,7 @@ bool FChecker::Expr(const McpGraphCode::FSExpr& Form, const TSet<FString>& Bound
 
 bool FChecker::Stmt(const McpGraphCode::FSExpr& Form, TSet<FString>& Bound)
 {
+    using McpGraphCode::FSExpr;
     if (HeadIs(Form, TEXT("let")))
     {
         if (Form.Items.Num() != 3 || !IsPlainName(Form.Items[1]))

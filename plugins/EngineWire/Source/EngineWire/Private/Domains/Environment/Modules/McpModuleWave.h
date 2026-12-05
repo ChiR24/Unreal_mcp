@@ -47,7 +47,7 @@ struct FModuleWave
             {
                 for (int32 B = 0; B < V; ++B)
                 {
-                    if (Matches(In.Variants[A].Faces[Side], In.Variants[B].Faces[Side ^ 1]))
+                    if (In.Fits(A, Side, B))
                     {
                         Allowed[(Side * V + A) * Words + (B >> 6)] |= uint64(1) << (B & 63);
                     }
@@ -59,7 +59,6 @@ struct FModuleWave
     }
 
     FIntVector At(int32 Cell) const { return FIntVector(Cell % In.Size.X, (Cell / In.Size.X) % In.Size.Y, Cell / (In.Size.X * In.Size.Y)); }
-    bool Inside(const FIntVector& P) const { return P.X >= 0 && P.Y >= 0 && P.Z >= 0 && P.X < In.Size.X && P.Y < In.Size.Y && P.Z < In.Size.Z; }
     int32 IndexOf(const FIntVector& P) const { return (P.Z * In.Size.Y + P.Y) * In.Size.X + P.X; }
 
     // Writes one word, keeping the cell's sums: bits gone are taken off them, bits back (an undo) put on.
@@ -106,7 +105,8 @@ struct FModuleWave
         }
     }
 
-    // Every variant the outside allows in each cell (open sides take anything, the rest only an air face).
+    // Every variant the outside allows in each cell (open sides take anything, the rest only an air face); a cell beyond
+    // the building holds nothing.
     void Reset()
     {
         // Init, not SetNumZeroed: a later attempt must not keep the last one's values.
@@ -123,8 +123,11 @@ struct FModuleWave
                 bool bFits = true;
                 for (int32 Side = 0; Side < 6 && bFits; ++Side)
                 {
-                    bFits = Inside(P + ModuleStep(Side)) || In.OpenSide[Side] || In.Variants[A].Faces[Side].IsAir();
+                    bFits = !IsBeyond(In, P + ModuleStep(Side)) || In.OpenSide[Side] || (!In.HasRules() && In.Variants[A].Faces[Side].IsAir());
                 }
+                const int32 Module = In.Variants[A].Module;
+                bFits = bFits && (Module == INDEX_NONE || !IsBeyond(In, P));
+                bFits = bFits && (In.CellPieces.Num() != Cells || ((In.CellPieces[Cell] >> (Module == INDEX_NONE ? 63 : Module)) & 1));
                 if (bFits)
                 {
                     Assign(Cell * Words + (A >> 6), Domain[Cell * Words + (A >> 6)] | (uint64(1) << (A & 63)));
@@ -146,7 +149,8 @@ struct FModuleWave
             for (int32 Side = 0; Side < 6; ++Side)
             {
                 const FIntVector Next = At(Cell) + ModuleStep(Side);
-                if (!Inside(Next))
+                // A cell beyond the building neither narrows nor is narrowed: it is the outside.
+                if (IsBeyond(In, Next) || IsBeyond(In, At(Cell)))
                 {
                     continue;
                 }

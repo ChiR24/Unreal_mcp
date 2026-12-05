@@ -23,10 +23,12 @@ const IMPORT_A = `SM_ScriptA_${ts}`;
 const IMPORT_B = `SM_ScriptB_${ts}`;
 const IMPORT_GONE = `SM_ScriptGone_${ts}`;
 const projectPath = process.env.UE_PROJECT_PATH ?? '/data/Game/MCPtest/MCPtest.uproject';
+// UE_PROJECT_PATH names the project folder (as the server reads it); a .uproject path is taken too.
+const projectDir = projectPath.endsWith('.uproject') ? path.dirname(projectPath) : projectPath;
 // The parameter audit imports this suite only to read its cases; it must not write the fixtures.
 if (!Array.isArray(globalThis.__capturedToolSuites)) {
   for (const name of [IMPORT_A, IMPORT_B, IMPORT_GONE]) {
-    const file = path.join(path.dirname(projectPath), 'Saved', `${name}.obj`);
+    const file = path.join(projectDir, 'Saved', `${name}.obj`);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, [`o ${name}`, 'v 0 0 0', 'v 0 100 0', 'v 100 0 0', 'f 1 2 3', ''].join('\n'));
   }
@@ -47,7 +49,7 @@ const testCases = [
   { scenario: 'Setup: three crates, B sunk below z 0', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: '/Engine/BasicShapes/Cube', tags: [TAG] }, actors: [{ actorName: A, location: { x: 31000, y: 31000, z: 50 } }, { actorName: B, location: { x: 31200, y: 31000, z: -100 } }, { actorName: C, location: { x: 31400, y: 31000, z: 50 } }] }, expected: 'success' },
   { scenario: 'UPDATE: a script raises only the sunk crate and returns how many it found', toolName: 'system_control', arguments: run(RAISE_SUNK, { maxSteps: 50, deadlineMs: 15000 }), expected: 'success', assertions: [
     { path: 'structuredContent.result.returned', equals: 3, label: 'three crates listed' },
-    { path: 'structuredContent.result.steps.length', equals: 2, label: 'one list and one move' },
+    { path: 'structuredContent.result.steps', length: 2, label: 'one list and one move' },
   ] },
   { scenario: 'READ: the sunk crate stands at z 50', toolName: 'control_actor', arguments: { action: 'get_transform', actorName: B }, expected: 'success', assertions: [
     { path: 'structuredContent.result.location.2', approximately: 50, tolerance: 1, label: 'raised' },
@@ -58,13 +60,13 @@ const testCases = [
 (control_actor.set_transform :actorName "${C}" :location (obj :x 31400 :y side :z (if (== side 31100) 50 crates.nothing)))
 (return (if (< side 0) crates.nothing "picked"))`), expected: 'success', assertions: [
     { path: 'structuredContent.result.returned', equals: 'picked', label: 'b for a false cond' },
-    { path: 'structuredContent.result.steps.length', equals: 2, label: 'the call in the value not picked never ran' },
+    { path: 'structuredContent.result.steps', length: 2, label: 'the call in the value not picked never ran' },
   ] },
   { scenario: 'READ: crate C stands where the value ifs put it', toolName: 'control_actor', arguments: { action: 'get_transform', actorName: C }, expected: 'success', assertions: [
     { path: 'structuredContent.result.location.1', approximately: 31100, tolerance: 1, label: 'y from (if (> crates.count 2) 31100 ...)' },
   ] },
   // Every name becomes an FName, which holds 1023 characters: a longer one stopped the editor. Refused at the parse.
-  { scenario: 'ERROR: a script name longer than an FName holds is refused before anything runs', toolName: 'system_control', arguments: run(`(let ${'n'.repeat(1100)} 1)`), expected: 'error|SCRIPT_PARSE_ERROR', assertions: [{ path: 'structuredContent.error', includes: 'at most 1023', label: 'names the limit' }] },
+  { scenario: 'ERROR: a script name longer than an FName holds is refused before anything runs', toolName: 'system_control', arguments: run(`(let ${'n'.repeat(1100)} 1)`), expected: 'error|SCRIPT_PARSE_ERROR', assertions: [{ path: 'structuredContent.message', includes: 'at most 1023', label: 'names the limit' }] },
   // A loop's lets stay inside it, so no script could gather a list: (map item list value) makes one value per item.
   { scenario: 'READ: map gathers one value per crate', toolName: 'system_control', arguments: run(`(let crates (control_actor.list :filter "${PREFIX}"))
 (let labels (map c crates.actors c.label))
@@ -122,8 +124,8 @@ const testCases = [
     { path: 'structuredContent.receipt.warnings.0', includes: A, label: 'placement is checked once for the script, never lost in a step reply' },
   ] },
   // Each import answers on a later tick: the script waits for it, then goes on, and the list reads what both made.
-  { scenario: 'CREATE: a script imports two files and lists what they made, in one call', toolName: 'system_control', arguments: run(IMPORT_AND_READ, { deadlineMs: 25000 }), expected: 'success', assertions: [
-    { path: 'structuredContent.result.steps.length', equals: 3, label: 'two imports and the list, each ok' },
+  { scenario: 'CREATE: a script imports two files and lists what they made, in one call', toolName: 'system_control', arguments: run(IMPORT_AND_READ, { deadlineMs: 25000, destructive: ['asset.import'] }), expected: 'success', assertions: [
+    { path: 'structuredContent.result.steps', length: 3, label: 'two imports and the list, each ok' },
     { path: 'structuredContent.result.returned.first', includes: IMPORT_A, label: 'the first import\'s asset' },
     { path: 'structuredContent.result.returned.second', includes: IMPORT_B, label: 'the second import\'s asset' },
     { path: 'structuredContent.result.returned.listed', gte: 2, label: 'listed after both imports landed' },
@@ -133,7 +135,7 @@ const testCases = [
   ] },
   // Undo deletes no asset: the rollback after a step that failed past an awaited import offers that import's asset.
   { scenario: 'ERROR: a step failing after an awaited import rolls back and offers the imported asset for deletion', toolName: 'system_control', arguments: run(`(asset.import :sourcePath "Saved/${IMPORT_GONE}.obj" :destinationPath "${IMPORTS}" :save false)
-(control_actor.set_transform :actorName "MCP_NoSuchActor_${ts}" :location (obj :x 0 :y 0 :z 0))`, { deadlineMs: 25000 }), expected: 'error|not found', assertions: [
+(control_actor.set_transform :actorName "MCP_NoSuchActor_${ts}" :location (obj :x 0 :y 0 :z 0))`, { deadlineMs: 25000, destructive: ['asset.import'] }), expected: 'error|not found', assertions: [
     { path: 'structuredContent.typedError.unrealDetail.rolledBack', equals: false, label: 'not claimed rolled back: the asset stays' },
     { path: 'structuredContent.typedError.unrealDetail.cleanupCall.params.assetPaths', includes: `${IMPORTS}/${IMPORT_GONE}`, label: 'the import\'s asset is offered for deletion' },
   ] },

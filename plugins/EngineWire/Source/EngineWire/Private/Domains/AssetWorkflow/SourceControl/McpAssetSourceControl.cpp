@@ -60,6 +60,19 @@ bool SourceControlPackagesOrReply(UEngineWireSubsystem *Self, const FString &Req
   }
   return true;
 }
+
+// Select a provider, saving the choice to SourceControlSettings.ini (Init without a connection). SetProvider ends in a
+// Fatal log for a name no registered provider has (a typo, or a provider whose plugin is off), so only a registered
+// name is set. "None" is the module's own default provider, registered like the others.
+bool SelectRegisteredSourceControlProvider(ISourceControlModule &SourceControlModule, const FName Name) {
+  TArray<FName> Registered;
+  SourceControlModule.GetProviderNames(Registered);
+  if (!Registered.Contains(Name)) {
+    return false;
+  }
+  SourceControlModule.SetProvider(Name);
+  return true;
+}
 } // namespace
 
 bool UEngineWireSubsystem::HandleSourceControlCheckout(
@@ -140,17 +153,44 @@ bool UEngineWireSubsystem::HandleSourceControlEnable(
     const FString &RequestId,
     const TSharedPtr<FJsonObject> &Payload,
     TSharedPtr<FMcpBridgeWebSocket> RequestingSocket) {
-  FString Provider = TEXT("None");
+  FString Provider;
   if (Payload.IsValid()) {
     Payload->TryGetStringField(TEXT("provider"), Provider);
   }
 
   ISourceControlModule& SourceControlModule = ISourceControlModule::Get();
-  const bool bWantsProvider = !Provider.IsEmpty() && !Provider.Equals(TEXT("None"), ESearchCase::IgnoreCase);
+  const FName NoProvider(TEXT("None"));
+
+  // No provider named: report the one in use without changing it, "None" when revision control is off, so a caller
+  // can note it before switching and put it back after.
+  if (Provider.IsEmpty()) {
+    TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
+    const bool bOn = SourceControlModule.IsEnabled() && SourceControlModule.GetProvider().IsAvailable();
+    Result->SetStringField(TEXT("provider"), SourceControlModule.GetProvider().GetName().ToString());
+    Result->SetBoolField(TEXT("connected"), bOn);
+    SendAutomationResponse(RequestingSocket, RequestId, true,
+                           bOn ? TEXT("Source control is on") : TEXT("Source control is off"), Result, FString());
+    return true;
+  }
+
+  // Provider "None" turns revision control off, saved to the settings as the editor's own dialog does.
+  if (Provider.Equals(TEXT("None"), ESearchCase::IgnoreCase)) {
+    const FName Before = SourceControlModule.GetProvider().GetName();
+    if (Before != NoProvider) {
+      SelectRegisteredSourceControlProvider(SourceControlModule, NoProvider);
+    }
+    TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
+    Result->SetStringField(TEXT("provider"), SourceControlModule.GetProvider().GetName().ToString());
+    Result->SetStringField(TEXT("previousProvider"), Before.ToString());
+    SendAutomationResponse(RequestingSocket, RequestId, true,
+                           Before != NoProvider ? TEXT("Source control turned off") : TEXT("Source control already off"),
+                           Result, FString());
+    return true;
+  }
 
   // Asking for another provider while one was enabled answered "already enabled" and switched nothing.
-  if (SourceControlModule.IsEnabled() &&
-      (!bWantsProvider || SourceControlModule.GetProvider().GetName().ToString().Equals(Provider, ESearchCase::IgnoreCase))) {
+  if (SourceControlModule.IsEnabled() && SourceControlModule.GetProvider().IsAvailable() &&
+      SourceControlModule.GetProvider().GetName().ToString().Equals(Provider, ESearchCase::IgnoreCase)) {
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     Result->SetStringField(TEXT("provider"), SourceControlModule.GetProvider().GetName().ToString());
     SendAutomationResponse(RequestingSocket, RequestId, true,
@@ -158,19 +198,18 @@ bool UEngineWireSubsystem::HandleSourceControlEnable(
     return true;
   }
 
-  // SetProvider ends in a Fatal log for a name no registered provider has (a typo, or a provider whose plugin is off):
-  // only a registered name is set, and any other gets the refusal below.
-  bool bKnownProvider = false;
-  if (bWantsProvider) {
-    TArray<FName> Registered;
-    SourceControlModule.GetProviderNames(Registered);
-    bKnownProvider = Registered.Contains(FName(*Provider));
-    if (bKnownProvider) {
-      SourceControlModule.SetProvider(FName(*Provider));
-    }
+  // The provider in use before this call: a provider that cannot connect is not left selected, since the selection is
+  // saved to SourceControlSettings.ini and every later editor started with a revision control it could not reach.
+  // A name no registered provider has gets the refusal below.
+  const FName PreviousProvider = SourceControlModule.GetProvider().GetName();
+  const bool bKnownProvider = SelectRegisteredSourceControlProvider(SourceControlModule, FName(*Provider));
+  if (bKnownProvider) {
+    // SetProvider only selects it (Init without a connection): connect now, so "enabled" means the provider can
+    // answer. Subversion outside a working copy, or Git without a repository, is selected yet cannot read a file.
+    SourceControlModule.GetProvider().Init(true);
   }
 
-  bool bEnabled = SourceControlModule.IsEnabled() && (!bWantsProvider || bKnownProvider);
+  const bool bEnabled = bKnownProvider && SourceControlModule.IsEnabled() && SourceControlModule.GetProvider().IsAvailable();
   TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
   Result->SetBoolField(TEXT("success"), bEnabled);
   Result->SetStringField(TEXT("provider"), SourceControlModule.GetProvider().GetName().ToString());
@@ -179,11 +218,17 @@ bool UEngineWireSubsystem::HandleSourceControlEnable(
     SendAutomationResponse(RequestingSocket, RequestId, true,
                            TEXT("Source control enabled"), Result, FString());
   } else {
+    // Put back the provider that was in use, saved to the settings again.
+    if (bKnownProvider && SourceControlModule.GetProvider().GetName() != PreviousProvider) {
+      SelectRegisteredSourceControlProvider(SourceControlModule, PreviousProvider);
+    }
+    Result->SetStringField(TEXT("provider"), SourceControlModule.GetProvider().GetName().ToString());
+    Result->SetBoolField(TEXT("providerRestored"), SourceControlModule.GetProvider().GetName() == PreviousProvider);
     // It pointed at the Editor preferences dialog, the one place an automation caller cannot reach.
-    Result->SetStringField(TEXT("error"), bWantsProvider
-        ? FString::Printf(TEXT("Provider '%s' is not available or could not connect: its plugin must be enabled, and Git needs "
-            "a repository at the project root (source_control_init makes one)."), *Provider)
-        : FString(TEXT("Source control is off: name a provider (provider Git, Perforce or Subversion) to turn it on.")));
+    Result->SetStringField(TEXT("error"), bKnownProvider
+        ? FString::Printf(TEXT("Provider '%s' could not connect, so the provider in use before is kept: Subversion needs the project inside a working copy, "
+               "Perforce a reachable server and workspace, Git a repository at the project root (source_control_init makes one)."), *Provider)
+        : FString::Printf(TEXT("Provider '%s' is not available: its plugin must be enabled."), *Provider));
     SendAutomationResponse(RequestingSocket, RequestId, false,
                            Result->GetStringField(TEXT("error")), Result,
                            TEXT("SOURCE_CONTROL_ENABLE_FAILED"));

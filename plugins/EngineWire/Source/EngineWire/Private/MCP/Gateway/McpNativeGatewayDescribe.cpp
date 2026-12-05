@@ -17,6 +17,7 @@
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
 #include "MCP/Gateway/McpNativeGatewayCatalog.h"
 #include "MCP/Gateway/McpNativeGatewaySearch.h"
+#include "MCP/Gateway/Search/McpSearchPlanners.h"
 #include "MCP/Execute/Request/McpFoldVariantRules.h"
 
 namespace
@@ -117,30 +118,6 @@ void SetMigratedFrom(const TSharedPtr<FJsonObject>& Out, const FMcpDiscoveryQuer
 	Out->SetObjectField(TEXT("migratedFrom"), From);
 }
 
-// The exact `consent` sibling execute demands for this capability, so a grant is
-// discoverable BEFORE the first refusal — the gateway tool description points
-// clients at `describe.consentGrant`. Absent when policy.consent is "none". Asked about a parameter that raises the
-// consent (policy.consentRaisedBy: sample_motion's calls), the grant is at that raised level, so the call that sends
-// it can run.
-TSharedPtr<FJsonObject> ConsentGrant(const FMcpCapabilityRecord& Record, const FString& Param = FString())
-{
-	FString Consent;
-	const TSharedPtr<FJsonObject>* RaisedBy = nullptr;
-	if (!Record.Policy.IsValid()) return nullptr;
-	if (!Record.Policy->TryGetStringField(TEXT("consent"), Consent)) return nullptr;
-	if (!Param.IsEmpty() && Record.Policy->TryGetObjectField(TEXT("consentRaisedBy"), RaisedBy) && RaisedBy) (*RaisedBy)->TryGetStringField(Param, Consent);
-	if (Consent.Equals(TEXT("none"), ESearchCase::IgnoreCase)) return nullptr;
-	const bool bElevated = Consent.Equals(TEXT("elevated"), ESearchCase::IgnoreCase);
-	auto Grant = MakeShared<FJsonObject>();
-	Grant->SetStringField(TEXT("capability"), Record.Id);
-	Grant->SetStringField(TEXT("acknowledge"), bElevated ? TEXT("elevated") : TEXT("explicit"));
-	// Single-use binding: each describe mints a fresh nonce for this capability in
-	// the consent ledger, and the prequeue gate burns it on first acceptance, so a
-	// replayed grant is CONSENT_REUSED and one whose nonce this server did not mint
-	// for the capability (made up, missing, too old) is CONSENT_NOT_ISSUED.
-	Grant->SetStringField(TEXT("nonce"), FMcpConsentLedger::Get().Mint(Record.Id));
-	return Grant;
-}
 
 // One capability's contract, as describe answers it.
 TSharedPtr<FJsonObject> CapabilityContract(
@@ -153,7 +130,7 @@ TSharedPtr<FJsonObject> CapabilityContract(
 	SetObjectOrEmpty(Out, TEXT("behavior"), Record.Behavior);
 	Out->SetStringField(TEXT("capability"), Record.Id);
 	Out->SetStringField(TEXT("catalogRevision"), Revision);
-	if (const TSharedPtr<FJsonObject> Grant = ConsentGrant(Record)) Out->SetObjectField(TEXT("consentGrant"), Grant);
+	if (const TSharedPtr<FJsonObject> Grant = McpDescribeConsentGrant(Record)) Out->SetObjectField(TEXT("consentGrant"), Grant);
 	SetObjectOrEmpty(Out, TEXT("cost"), Record.Cost);
 	Out->SetStringField(TEXT("domain"), Record.Domain);
 	Out->SetNumberField(TEXT("exampleCount"), Record.Examples.Num());
@@ -162,6 +139,12 @@ TSharedPtr<FJsonObject> CapabilityContract(
 		Out->SetArrayField(TEXT("examples"), Record.Examples);
 	}
 	Out->SetStringField(TEXT("family"), Record.Family);
+	Out->SetStringField(TEXT("intent"), Record.Intent);
+	// The steps this engine plans and applies as one job, and the engines that plan this step (Search/McpSearchPlanners.h).
+	if (Record.Composes.Num() > 0) Out->SetArrayField(TEXT("composes"), McpHandlerUtils::ToJsonStringArray(Record.Composes));
+	const TArray<TSharedPtr<FJsonValue>> Planners =
+		McpSearchPlanners::Rows(Record, FMcpCapabilityStore::Get(), FString(), 0, TSet<FString>());
+	if (Planners.Num() > 0) Out->SetArrayField(TEXT("planners"), Planners);
 	SetObjectOrEmpty(Out, TEXT("hashes"), Record.Hashes);
 	SetObjectOrEmpty(Out, TEXT("inputSchema"), McpStripActionFromInputSchema(Record.InputSchema));
 	TArray<TSharedPtr<FJsonValue>> LegacyIds;
@@ -282,7 +265,7 @@ TSharedPtr<FJsonObject> McpGatewayDescribeCapability(
 		// Same capability, same consent requirement. Omitting the grant here made
 		// the compact per-parameter describe useless for any consented write: the
 		// caller still had to pay for a full-size describe just to mint a nonce.
-		if (const TSharedPtr<FJsonObject> Grant = ConsentGrant(*Record, Input.Param)) Out->SetObjectField(TEXT("consentGrant"), Grant);
+		if (const TSharedPtr<FJsonObject> Grant = McpDescribeConsentGrant(*Record, Input.Param)) Out->SetObjectField(TEXT("consentGrant"), Grant);
 		Out->SetStringField(TEXT("message"), TEXT("Single parameter schema for this capability. Pass it with the exact casing shown."));
 		Out->SetStringField(TEXT("operation"), TEXT("describe"));
 		Out->SetStringField(TEXT("param"), Input.Param);
@@ -295,6 +278,8 @@ TSharedPtr<FJsonObject> McpGatewayDescribeCapability(
 		SetMigratedFrom(Out, Input, *Record);
 		return Out;
 	}
+
+	if (Input.bHasGrammar) return McpDescribeGrammar(*Record, Input.Grammar, Revision);
 
 	TSharedPtr<FJsonObject> Contract = CapabilityContract(*Record, Input.Tool, Revision, IsToolEnabled(Record->Parent));
 	SetMigratedFrom(Contract, Input, *Record);

@@ -41,6 +41,20 @@ double FMcpLogHistory::Now()
     return FPlatformTime::Seconds() - GStartTime;
 }
 
+int32 FMcpLogHistory::CountSince(double SinceSeconds, const FString& Contains, bool& bOutEvicted) const
+{
+    FScopeLock Lock(&Mutex);
+    int32 Total = 0;
+    const int32 Count = Lines.Num();
+    // Full and its oldest line after the moment: lines of the window were pushed out.
+    bOutEvicted = Count == Capacity && Lines[Head % Count].Seconds > SinceSeconds;
+    for (const FLine& Line : Lines)
+    {
+        Total += Line.Seconds >= SinceSeconds && Line.Message.Contains(Contains, ESearchCase::CaseSensitive) ? Line.Repeats : 0;
+    }
+    return Total;
+}
+
 TArray<FString> FMcpLogHistory::WarningsSince(double SinceSeconds, int32 MaxDistinct) const
 {
     static const FName OwnCategory(TEXT("LogEngineWireSubsystem"));

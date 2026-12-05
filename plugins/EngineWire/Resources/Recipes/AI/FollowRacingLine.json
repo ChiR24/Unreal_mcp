@@ -1,0 +1,53 @@
+{
+  "description": "A Character that runs a racing line: every tick it asks its RacingLine (RacingTargetAt, looking RacingLookahead seconds ahead) for the point to head for and the speed to hold, sets its CharacterMovement's Max Walk Speed to that speed and moves toward the point. RacingLine is the line actor (instance editable); BeginPlay takes the level's first actor of the line's class when it is not set.",
+  "tag": "FollowRacingLine",
+  "placeholders": {
+    "LineType": "The RacingLine variable's type: Object:<the line Blueprint's generated class path>.",
+    "LineClass": "The line Blueprint's generated class path."
+  },
+  "variables": [
+    { "variableName": "RacingLine", "variableType": "{{LineType}}", "category": "Racing Line", "instanceEditable": true },
+    { "variableName": "RacingLookahead", "variableType": "Float", "defaultValue": 0.4, "category": "Racing Line", "instanceEditable": true, "keepExisting": true }
+  ],
+  "hooks": [
+    { "id": "frBegin", "event": "BeginPlay" },
+    { "id": "frTick", "event": "Tick" }
+  ],
+  "eventGraph": [
+    { "edit": "create_node", "id": "frHas", "nodeType": "VariableGet", "memberName": "RacingLine" },
+    { "edit": "create_node", "id": "frHasValid", "nodeType": "CallFunction", "memberName": "IsValid", "memberClass": "/Script/Engine.KismetSystemLibrary" },
+    { "edit": "create_node", "id": "frHasBranch", "nodeType": "Branch" },
+    { "edit": "create_node", "id": "frFind", "nodeType": "CallFunction", "memberName": "GetActorOfClass", "memberClass": "/Script/Engine.GameplayStatics", "pinDefaults": { "ActorClass": "{{LineClass}}" } },
+    { "edit": "create_node", "id": "frKeep", "nodeType": "VariableSet", "memberName": "RacingLine" },
+    { "edit": "connect_pins", "from": "$frHas.RacingLine", "to": "$frHasValid.Object" },
+    { "edit": "connect_pins", "from": "$frHasValid.ReturnValue", "to": "$frHasBranch.Condition" },
+    { "edit": "connect_pins", "from": "$frBegin.then", "to": "$frHasBranch.execute" },
+    { "edit": "connect_pins", "from": "$frHasBranch.else", "to": "$frFind.execute" },
+    { "edit": "connect_pins", "from": "$frFind.then", "to": "$frKeep.execute" },
+    { "edit": "connect_pins", "from": "$frFind.ReturnValue", "to": "$frKeep.RacingLine" },
+
+    { "edit": "create_node", "id": "frLine", "nodeType": "VariableGet", "memberName": "RacingLine" },
+    { "edit": "create_node", "id": "frValid", "nodeType": "CallFunction", "memberName": "IsValid", "memberClass": "/Script/Engine.KismetSystemLibrary" },
+    { "edit": "create_node", "id": "frValidBranch", "nodeType": "Branch" },
+    { "edit": "create_node", "id": "frHere", "nodeType": "CallFunction", "memberName": "K2_GetActorLocation", "memberClass": "/Script/Engine.Actor" },
+    { "edit": "create_node", "id": "frAhead", "nodeType": "VariableGet", "memberName": "RacingLookahead" },
+    { "edit": "create_node", "id": "frAt", "nodeType": "CallFunction", "memberName": "RacingTargetAt", "memberClass": "{{LineClass}}" },
+    { "edit": "create_node", "id": "frMove", "nodeType": "VariableGet", "memberName": "CharacterMovement", "memberClass": "/Script/Engine.Character" },
+    { "edit": "create_node", "id": "frSetSpeed", "nodeType": "VariableSet", "memberName": "MaxWalkSpeed", "memberClass": "/Script/Engine.CharacterMovementComponent" },
+    { "edit": "create_node", "id": "frToward", "nodeType": "CallFunction", "memberName": "Subtract_VectorVector", "memberClass": "/Script/Engine.KismetMathLibrary" },
+    { "edit": "create_node", "id": "frGo", "nodeType": "CallFunction", "memberName": "AddMovementInput", "memberClass": "/Script/Engine.Pawn", "pinDefaults": { "ScaleValue": 1, "bForce": false } },
+    { "edit": "connect_pins", "from": "$frLine.RacingLine", "to": "$frValid.Object" },
+    { "edit": "connect_pins", "from": "$frValid.ReturnValue", "to": "$frValidBranch.Condition" },
+    { "edit": "connect_pins", "from": "$frTick.then", "to": "$frValidBranch.execute" },
+    { "edit": "connect_pins", "from": "$frLine.RacingLine", "to": "$frAt.self" },
+    { "edit": "connect_pins", "from": "$frHere.ReturnValue", "to": "$frAt.Location" },
+    { "edit": "connect_pins", "from": "$frAhead.RacingLookahead", "to": "$frAt.LookaheadSeconds" },
+    { "edit": "connect_pins", "from": "$frValidBranch.then", "to": "$frSetSpeed.execute" },
+    { "edit": "connect_pins", "from": "$frMove.CharacterMovement", "to": "$frSetSpeed.self" },
+    { "edit": "connect_pins", "from": "$frAt.Speed", "to": "$frSetSpeed.MaxWalkSpeed" },
+    { "edit": "connect_pins", "from": "$frAt.Target", "to": "$frToward.A" },
+    { "edit": "connect_pins", "from": "$frHere.ReturnValue", "to": "$frToward.B" },
+    { "edit": "connect_pins", "from": "$frSetSpeed.then", "to": "$frGo.execute" },
+    { "edit": "connect_pins", "from": "$frToward.ReturnValue", "to": "$frGo.WorldDirection" }
+  ]
+}

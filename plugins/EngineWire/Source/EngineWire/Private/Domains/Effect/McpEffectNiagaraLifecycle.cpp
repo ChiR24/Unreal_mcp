@@ -5,6 +5,7 @@
 
 #include "Editor.h"
 #include "EngineUtils.h"
+#include "Misc/App.h"
 #include "Misc/PackageName.h"
 #include "NiagaraComponent.h"
 #include "NiagaraSystem.h"
@@ -98,8 +99,10 @@ bool HandleNiagaraLifecycleAction(
         if (bFound)
         {
             NiagaraComponent->Activate(bReset);
-            // A system still compiling or loading waits to start: it is not active yet.
+            // A system still compiling or loading waits to start: it is not active yet. An editor that does not render
+            // (-nullrhi) never starts one: UNiagaraComponent::ActivateInternal returns at once there.
             const bool bActive = NiagaraComponent->IsActive();
+            const bool bCanRun = FApp::CanEverRender();
             TSharedPtr<FJsonObject> Response = McpHandlerUtils::CreateResultObject();
             Response->SetBoolField(TEXT("active"), bActive);
             if (Actor)
@@ -109,7 +112,8 @@ bool HandleNiagaraLifecycleAction(
             Context.Bridge.SendAutomationResponse(
                 Context.Socket, Context.RequestId, true,
                 bActive ? TEXT("Niagara system activated.")
-                        : TEXT("Niagara system asked to activate; it is not running yet (its system is still compiling or loading)."),
+                : bCanRun ? TEXT("Niagara system asked to activate; it is not running yet (its system is still compiling or loading).")
+                          : TEXT("Niagara system asked to activate; it does not run in this editor, which does not render (-nullrhi)."),
                 Response);
         }
         else
@@ -150,6 +154,12 @@ bool HandleNiagaraLifecycleAction(
         {
             Context.SendError(TEXT("steps must be 1 or more and deltaTime above 0."),
                 TEXT("INVALID_ARGUMENT"));
+        }
+        else if (bFound && !FApp::CanEverRender())
+        {
+            // Niagara runs no system where the editor cannot render: the reply said "not running (still compiling)".
+            Context.SendError(TEXT("This editor does not render (-nullrhi), and Niagara runs no system there, so nothing can advance. Run with rendering."),
+                TEXT("NO_RENDERER"));
         }
         else if (bFound)
         {

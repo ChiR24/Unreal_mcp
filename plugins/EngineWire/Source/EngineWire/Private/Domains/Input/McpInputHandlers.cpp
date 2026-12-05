@@ -63,6 +63,10 @@ bool UEngineWireSubsystem::HandleInputAction(
     {
         return HandleGetInputInfo(*this, RequestId, Payload, RequestingSocket);
     }
+    if (SubAction == TEXT("audit_input"))
+    {
+        return HandleAuditInput(*this, RequestId, Payload, RequestingSocket);
+    }
 
     SendAutomationError(RequestingSocket, RequestId,
         FString::Printf(TEXT("Unknown sub-action: %s"), *SubAction),

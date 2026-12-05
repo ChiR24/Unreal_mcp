@@ -70,7 +70,8 @@ const basicNodeActionCases = basicNodeActions.map((action, index) => ({
     settings: {},
     save: false
   },
-  expected: pcgOptionalExpected
+  // The Spawn Spline node is not in UE 5.4's PCG plugin; there the kind is refused as unavailable.
+  expected: action === 'add_spline_spawner' ? { successPattern: 'PCG', errorPattern: 'PCG_PLUGIN|FEATURE_UNAVAILABLE' } : pcgOptionalExpected
 }));
 
 const basicCoverageCases = [
@@ -140,7 +141,7 @@ const realWorldCoverageCases = [
     arguments: { action: 'create_pcg_graph', graphPath: REAL_GRAPH_PATH, overwrite: true, save: true },
     expected: pcgExpected,
     assertions: [
-      { path: 'structuredContent.result.assetPath', equals: REAL_GRAPH_PATH, label: 'graph created at requested asset path' },
+      { path: 'structuredContent.result.graphPath', equals: REAL_GRAPH_PATH, label: 'graph created at requested asset path' },
       { path: 'structuredContent.result.saved', equals: true, label: 'graph save path exercised' },
       { path: 'structuredContent.result.existsAfter', equals: true, label: 'graph exists after creation' }
     ]
@@ -150,21 +151,21 @@ const realWorldCoverageCases = [
     toolName: 'manage_asset',
     arguments: { action: 'exists', assetPath: REAL_GRAPH_PATH },
     expected: 'success',
-    assertions: [{ path: 'structuredContent.data.result.exists', equals: true, label: 'saved graph asset can be found by asset surface' }]
+    assertions: [{ path: 'structuredContent.result.exists', equals: true, label: 'saved graph asset can be found by asset surface' }]
   },
   {
     scenario: 'CREATE: graph from path plus name fallback',
     toolName: 'manage_pcg',
     arguments: { action: 'create_pcg_graph', path: REAL_TEST_FOLDER, name: `PCG_RW_PathName_${ts}`, overwrite: true, save: false },
     expected: pcgExpected,
-    assertions: [{ path: 'structuredContent.result.assetPath', equals: PATH_NAME_GRAPH, label: 'path/name fallback created expected graph path' }]
+    assertions: [{ path: 'structuredContent.result.graphPath', equals: PATH_NAME_GRAPH, label: 'path/name fallback created expected graph path' }]
   },
   {
     scenario: 'CREATE: graph from assetPath alias',
     toolName: 'manage_pcg',
     arguments: { action: 'create_pcg_graph', assetPath: ASSET_ALIAS_GRAPH, overwrite: true, save: false },
     expected: pcgExpected,
-    assertions: [{ path: 'structuredContent.result.assetPath', equals: ASSET_ALIAS_GRAPH, label: 'assetPath alias created expected graph path' }]
+    assertions: [{ path: 'structuredContent.result.graphPath', equals: ASSET_ALIAS_GRAPH, label: 'assetPath alias created expected graph path' }]
   },
   {
     scenario: 'ERROR: duplicate graph without overwrite is rejected',
@@ -188,7 +189,7 @@ const realWorldCoverageCases = [
     toolName: 'manage_asset',
     arguments: { action: 'exists', assetPath: REAL_SUBGRAPH_PATH },
     expected: 'success',
-    assertions: [{ path: 'structuredContent.data.result.exists', equals: true, label: 'saved subgraph asset can be found by asset surface' }]
+    assertions: [{ path: 'structuredContent.result.exists', equals: true, label: 'saved subgraph asset can be found by asset surface' }]
   },
   {
     scenario: 'ADD: mesh sampler with real engine mesh setting',
@@ -384,7 +385,7 @@ const realWorldCoverageCases = [
     scenario: 'ERROR: non-string partition grid scope is rejected',
     toolName: 'manage_pcg',
     arguments: { action: 'set_pcg_partition_grid_size', scope: 123, gridSize: 6400, save: false },
-    expected: { errorPattern: 'INVALID_ARGUMENT' }
+    expected: { errorPattern: 'INVALID_PARAMETER_TYPE' }
   },
   {
     scenario: 'ERROR: component grid size requires a component selector',
@@ -454,7 +455,9 @@ const realWorldCoverageCases = [
       levelName: REAL_LEVEL_NAME,
       levelPath: REAL_TEST_FOLDER,
       useWorldPartition: false,
-      saveDirtyPackages: true
+      saveDirtyPackages: true,
+      // The untitled level the cases above built their actors in is scratch.
+      discardUnsaved: true
     },
     expected: 'success|already exists'
   },

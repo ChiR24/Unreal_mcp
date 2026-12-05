@@ -42,7 +42,7 @@ export const PROCEDURAL_RECORDS: readonly CapabilityRecordSource[] = [
   }),
   buildRecord({
     id: 'build_environment.bake_lightmap', action: 'bake_lightmap', family: F,
-    summary: 'Build the level\'s static lighting (Lightmass) at quality (default Preview; Medium, High, Production): the same build as build_lighting, which defaults to Production. Reflection captures are not rebuilt, and a level whose World Settings force no precomputed lighting is refused (PRECOMPUTED_LIGHTING_DISABLED). Can take minutes; nothing is saved.',
+    summary: 'Build the level\'s static lighting (Lightmass) at quality (default Preview; Medium, High, Production): the same build as build_lighting, which defaults to Production. Reflection captures are not rebuilt, and a level whose World Settings force no precomputed lighting is refused (PRECOMPUTED_LIGHTING_DISABLED), an editor without a renderer (-nullrhi) is refused with NO_RENDERER. Can take minutes; nothing is saved.',
     whenToUse: ['Lightmaps must be baked for static lighting.'],
     whenNotToUse: ['Dynamic lighting is sufficient.'],
     inputProps: { quality: P.quality },
@@ -68,7 +68,7 @@ export const PROCEDURAL_RECORDS: readonly CapabilityRecordSource[] = [
       skyLightActorPath: '/Game/Maps/Main.Main:PersistentLevel.SkyLight_0' },
   }),
   buildRecord({
-    id: 'build_environment.import_snapshot', action: 'import_snapshot', topics: ['load an environment snapshot'], family: F,
+    id: 'build_environment.import_snapshot', action: 'import_snapshot', topics: ['load an environment snapshot', 'restore the sun and sky from a snapshot file'], family: F,
     summary: 'Apply a snapshot file export_snapshot wrote: the sun\'s rotation and intensity and the sky light\'s intensity, on the lights the file names. The file lives under Saved/unreal-mcp (or tmp/unreal-mcp) in the project and must end .json; one that is not there still answers success, applying nothing, so check the path.',
     whenToUse: ['A previously exported environment snapshot must be restored.'],
     whenNotToUse: ['The environment should be rebuilt from scratch.'],

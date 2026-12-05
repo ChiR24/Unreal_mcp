@@ -32,6 +32,14 @@ const testCases = [
   { scenario: 'CREATE: create_capsule', toolName: 'manage_geometry', arguments: {"action": "create_capsule", "name": `Testcapsule_${ts}`, "radius": 35, "length": 120, "radialSegments": 12, "numRings": 4}, expected: 'success|already exists' },
   { scenario: 'CREATE: create_torus', toolName: 'manage_geometry', arguments: {"action": "create_torus", "name": `Testtorus_${ts}`, "radius": 70, "innerRadius": 20, "angle": 270, "numSides": 18, "radialSegments": 8}, expected: 'success|already exists' },
   { scenario: 'CREATE: create_plane', toolName: 'manage_geometry', arguments: {"action": "create_plane", "name": "Testplane"}, expected: 'success|already exists' },
+  // A sign: stood up facing -X, one texture covering its face whatever its shape.
+  { scenario: 'CREATE: create_plane facing a direction with the texture fitted', toolName: 'manage_geometry', arguments: { action: 'create_plane', name: `Testsign_${ts}`, width: 200, depth: 100, facing: { x: -1, y: 0, z: 0 }, fitTexture: true }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.fitTexture', equals: true, label: 'UVs fitted 0-1 across the face' },
+    { path: 'structuredContent.result.facing.0', approximately: -1, tolerance: 0.01, label: 'its front faces -X' },
+    { path: 'structuredContent.result.facing.2', approximately: 0, tolerance: 0.01, label: 'stood upright' },
+    { path: 'structuredContent.result.rotation', exists: true, label: 'the rotation it used' },
+  ] },
+  { scenario: 'ERROR: create_plane facing no direction', toolName: 'manage_geometry', arguments: { action: 'create_plane', name: `Testsign_zero_${ts}`, facing: { x: 0, y: 0, z: 0 } }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'CREATE: create_disc', toolName: 'manage_geometry', arguments: {"action": "create_disc", "name": `Testdisc_${ts}`, "radius": 55, "innerRadius": 10, "numSides": 24}, expected: 'success|already exists' },
   { scenario: 'CREATE: create_stairs', toolName: 'manage_geometry', arguments: {"action": "create_stairs", "name": `Teststairs_${ts}`, "numSteps": 5, "stepWidth": 90, "stepHeight": 18, "stepDepth": 28, "floating": false}, expected: 'success|already exists' },
   { scenario: 'ERROR: create_stairs refuses a step count past the mesh budget', toolName: 'manage_geometry', arguments: {"action": "create_stairs", "name": `Teststairs_big_${ts}`, "numSteps": 600, "floating": false}, expected: 'error' },
@@ -92,8 +100,8 @@ const testCases = [
   { scenario: 'ACTION: offset_faces selected triangles', toolName: 'manage_geometry', arguments: {"action": "offset_faces", "actorName": EDIT_ACTOR, "triangleIndices": [0, 1]}, expected: 'success' },
   { scenario: 'ACTION: chamfer selected triangles', toolName: 'manage_geometry', arguments: {"action": "chamfer", "actorName": EDIT_ACTOR, "triangleIndices": [0, 1]}, expected: 'success' },
   { scenario: 'Reset: cleanup geometry actors', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: 'GeoTest' }, expected: 'success|not found' },
-  { scenario: 'ACTION: inset', toolName: 'manage_geometry', arguments: {"action": "inset", "actorName": EDIT_ACTOR, "distance": 4}, expected: 'success' },
-  { scenario: 'ACTION: outset', toolName: 'manage_geometry', arguments: {"action": "outset", "actorName": EDIT_ACTOR, "distance": 3}, expected: 'success' },
+  { scenario: 'ERROR: inset of a whole closed mesh is refused', toolName: 'manage_geometry', arguments: {"action": "inset", "actorName": EDIT_ACTOR, "distance": 4}, expected: 'error|NO_REGION_BOUNDARY' },
+  { scenario: 'ERROR: outset of a whole closed mesh is refused', toolName: 'manage_geometry', arguments: {"action": "outset", "actorName": EDIT_ACTOR, "distance": 3}, expected: 'error|NO_REGION_BOUNDARY' },
   { scenario: 'ACTION: bevel', toolName: 'manage_geometry', arguments: {"action": "bevel", "actorName": EDIT_ACTOR, "distance": 3, "segments": 2}, expected: 'success' },
   { scenario: 'ACTION: offset_faces', toolName: 'manage_geometry', arguments: {"action": "offset_faces", "actorName": EDIT_ACTOR}, expected: 'success' },
   { scenario: 'ACTION: shell', toolName: 'manage_geometry', arguments: {"action": "shell", "actorName": EDIT_ACTOR, "thickness": 5}, expected: 'success' },
@@ -177,6 +185,7 @@ const testCases = [
 
   // === CLEANUP ===
   { scenario: 'Cleanup: delete test actor', toolName: 'control_actor', arguments: { action: 'delete', actorName: `TestActor_${ts}` }, expected: 'success|not found' },
+  { scenario: 'Cleanup: delete the sign', toolName: 'control_actor', arguments: { action: 'delete', actorName: `Testsign_${ts}` }, expected: 'success|not found' },
 ];
 
 runToolTests('manage-geometry', testCases, { folder: TEST_FOLDER });

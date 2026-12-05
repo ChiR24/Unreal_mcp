@@ -43,12 +43,19 @@ struct FMcpCapabilityRecord
 	FString DispatchAction;
 	FString Domain;
 	FString Family;
+	/** discovery.intent: one of the 12 intent families (Search/McpSearchIntentFamilies.h). */
+	FString Intent;
 	FString Summary;
 	FString Effect;
 	TArray<FString> Topics;
 	TArray<FString> Aliases;
 	TArray<FString> WhenToUse;
 	TArray<FString> WhenNotToUse;
+	/** discovery.composes: the lower-level capabilities this one plans and applies as a whole (an engine that places a
+	 *  room's furniture composes spawn and set_transform), so a request phrased as one of them can find it. */
+	TArray<FString> Composes;
+	/** Filled by the store: the records whose composes names this one, by id. */
+	TArray<FString> PlannedBy;
 	TArray<TSharedPtr<FJsonValue>> Examples;
 	TSharedPtr<FJsonObject> InputSchema;
 	TSharedPtr<FJsonObject> OutputSchema;

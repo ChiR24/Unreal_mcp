@@ -1,5 +1,5 @@
 /**
- * manage_ai records, shard 4 of 4: rebuild / remove / run / set_* / setup / stop.
+ * manage_ai records, shard 4 of 5: rebuild / remove / run / set_* / setup / stop.
  *
  * run_behavior_tree and stop_behavior_tree are AUTHORING actions, not runtime
  * ones: the native handlers add or remove a Blueprint variable on the
@@ -206,9 +206,9 @@ export const AI_SET_RECORDS: readonly CapabilityRecordSource[] = [
       result: 'AI perception configured',
     }),
     aiRecord({
-      action: 'set_ai_movement',
+      action: 'set_ai_movement', topics: ['ai walk speed', 'enemy movement speed', 'ai turn rate', 'ai avoidance'],
       summary: 'Set the movement limits on the CharacterMovement component of a Character Blueprint (an AI pawn) and save it: maxWalkSpeed, maxAcceleration, brakingDeceleration (walking), rotationRate (yaw, degrees per second), maxFlySpeed, jumpZVelocity and avoidanceWeight, plus useAccelerationForPaths (path following speeds up and slows down like a player instead of moving at full speed at once), orientRotationToMovement (turn to face where it goes) and useRVOAvoidance (steer around other agents). Only what is sent changes, 0 included; a negative number or a call that sets nothing is refused, as is a Blueprint with no CharacterMovement component (COMPONENT_NOT_FOUND). propertiesSet names what changed and currentValues reads the main values back.',
-      use: 'Walk speed, acceleration, braking or rotation rate must change on a pawn asset.',
+      use: 'An enemy or another AI pawn must walk, accelerate, brake or turn faster or slower: its walk speed, acceleration, braking or rotation rate change on its asset.',
       avoid: 'The pawn has no CharacterMovement component; the call reports the missing component instead.',
       props: {
         blueprintPath: A.blueprintPath,

@@ -201,9 +201,12 @@ bool FMcpStructAsItsOnlyListTest::RunTest(const FString &Parameters)
         return MakeShared<FJsonValueArray>(Items);
     };
     FString Error;
-    AddExpectedError(TEXT("Mcp.NoSuch.Tag"), EAutomationExpectedErrorFlags::Contains, 0);
+    // The refusal reaches the caller only: the engine's import errors are captured, so nothing is logged (an error
+    // logged here fails this test).
     TestEqual(TEXT("an unregistered tag is refused"), ImportStructAsItsOnlyList(Tags, Value, List({TEXT("Mcp.NoSuch.Tag")}), Error), -1);
     TestTrue(TEXT("the refusal says none was taken and why"), Error.Contains(TEXT("took 0 of the 1")) && Error.Contains(TEXT("registered")));
+    TestTrue(TEXT("and names the refused value"), Error.Contains(TEXT("Mcp.NoSuch.Tag is not valid there")));
+    TestEqual(TEXT("a refused value leaves the container as it was"), Held.Num(), 0);
     FGameplayTagContainer Known;
     UGameplayTagsManager::Get().RequestAllGameplayTags(Known, true);
     if (Known.Num() > 0)
@@ -212,6 +215,10 @@ bool FMcpStructAsItsOnlyListTest::RunTest(const FString &Parameters)
         TestEqual(TEXT("a registered tag as a list"), ImportStructAsItsOnlyList(Tags, Value, List({First.ToString()}), Error), 1);
         TestTrue(TEXT("the container holds it"), Held.HasTagExact(First));
         TestEqual(TEXT("one string is a list of one"), ImportStructAsItsOnlyList(Tags, Value, MakeShared<FJsonValueString>(First.ToString()), Error), 1);
+        TestEqual(TEXT("a list with one unregistered tag is refused whole"),
+                  ImportStructAsItsOnlyList(Tags, Value, List({First.ToString(), TEXT("Mcp.NoSuch.Tag")}), Error), -1);
+        TestTrue(TEXT("naming only the refused one"), Error.Contains(TEXT(": Mcp.NoSuch.Tag is not valid there")) && Error.Contains(TEXT("took 0 of the 2")));
+        TestTrue(TEXT("and keeping what it held"), Held.Num() == 1 && Held.HasTagExact(First));
     }
     TestEqual(TEXT("an empty list clears it"), ImportStructAsItsOnlyList(Tags, Value, List({}), Error), 1);
     TestEqual(TEXT("nothing is left"), Held.Num(), 0);

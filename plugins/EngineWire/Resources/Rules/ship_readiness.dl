@@ -1,0 +1,74 @@
+// audit_ship_readiness (T008, McpShipReadiness.h): whether the project ships on mobile, console, XR and the web.
+// Reading the project is C++ (each platform's configuration as its own ini hierarchy gives it, the renderer settings,
+// the plugins enabled, the textures the loaded level draws, each as its platform's device profile cooks it, its
+// materials, meshes and Nanite meshes, and each input action with whether a gamepad key maps it); every judgment is a rule, with the requirement it stands on named beside it. A
+// blocker stops a store, a certification or the platform itself from taking the game; a warning ships but plays worse.
+
+.decl target(p: symbol)
+.decl cfg(scope: symbol, key: symbol, v: symbol)  // a setting as its ini reads; absent when no ini sets it
+.decl cfg_num(scope: symbol, key: symbol, v: float) // the same when it reads as a number
+.decl plugin(name: symbol, enabled: number)
+.decl texture(k: number, p: symbol, side: number) // the longest side the texture cooks to for p
+.decl material(k: number, textures: number)       // the textures a material samples
+.decl buffer(k: number, bytes: number)            // a mesh's largest vertex or index buffer at its first LOD
+.decl nanite(k: number)                           // a mesh drawn with Nanite
+.decl action(k: number, gamepad: number)          // an input action mapped in a context, 1 when a gamepad key maps it
+.decl setting(name: symbol, v: number)
+.functor lower(s: symbol): symbol
+
+.decl finding(p: symbol, check: symbol, severity: symbol, k: number)
+.decl status(p: symbol, s: symbol)
+.decl texture_limit(p: symbol, side: number)
+.output finding, status, texture_limit
+
+.decl on(scope: symbol, key: symbol)
+on(s, k) :- cfg(s, k, v), @lower(v) = "true".
+on(s, k) :- cfg_num(s, k, v), v != 0.0.
+.decl off(scope: symbol, key: symbol)
+off(s, k) :- cfg(s, k, v), @lower(v) = "false".
+off(s, k) :- cfg_num(s, k, 0.0).
+
+// Mobile. Google Play takes only apps targeting API level 36 since 31 August 2026, built for 64-bit ARM; both stores
+// refuse the template's package name and bundle identifier.
+finding("mobile", "package_name_default", "blocker", 0) :- target("mobile"), cfg("android", "PackageName", n), contains("YourCompany", n).
+finding("mobile", "package_name_default", "blocker", 0) :- target("mobile"), cfg("android", "PackageName", n), contains("[PROJECT]", n).
+finding("mobile", "target_sdk_low", "blocker", 0) :- target("mobile"), cfg_num("android", "TargetSDKVersion", v), setting("play_target_sdk", t), v < to_float(t).
+finding("mobile", "target_sdk_unset", "blocker", 0) :- target("mobile"), !cfg_num("android", "TargetSDKVersion", _).
+finding("mobile", "no_arm64", "blocker", 0) :- target("mobile"), off("android", "bBuildForArm64").
+finding("mobile", "bundle_id_default", "blocker", 0) :- target("mobile"), cfg("ios", "BundleIdentifier", n), contains("YourCompany", n).
+// OpenGL ES 3.1 promises textures of 2048 on a side, Vulkan 1.0 4096 (GL_MAX_TEXTURE_SIZE, maxImageDimension2D): the
+// lowest RHI the project builds for sets the side every device takes.
+texture_limit("mobile", 2048) :- target("mobile"), on("android", "bBuildForES31").
+texture_limit("mobile", 4096) :- target("mobile"), !on("android", "bBuildForES31"), on("android", "bSupportsVulkan").
+finding("mobile", "texture_too_large", "warning", k) :- texture_limit("mobile", l), texture(k, "mobile", s), s > l.
+// The mobile renderer draws no Nanite: each Nanite mesh draws its fallback mesh there.
+finding("mobile", "nanite_fallback", "warning", k) :- target("mobile"), nanite(k).
+
+// Console. Console certification asks for the whole game on a controller: every action needs a gamepad key.
+finding("console", "action_no_gamepad", "blocker", k) :- target("console"), action(k, 0).
+finding("console", "texture_streaming_off", "warning", 0) :- target("console"), off("renderer", "r.TextureStreaming").
+finding("console", "io_store_off", "warning", 0) :- target("console"), off("packaging", "bUseIoStore").
+
+// XR. A headset needs the OpenXR runtime; stereo drawn as two passes doubles the draw calls, a standalone (Android)
+// headset without multiview draws each eye apart, and the deferred renderer has no MSAA, which a headset needs.
+finding("xr", "openxr_off", "blocker", 0) :- target("xr"), !plugin("OpenXR", 1).
+finding("xr", "instanced_stereo_off", "warning", 0) :- target("xr"), !on("renderer", "vr.InstancedStereo").
+finding("xr", "mobile_multiview_off", "warning", 0) :- target("xr"), !on("android_renderer", "vr.MobileMultiView").
+finding("xr", "deferred_shading", "warning", 0) :- target("xr"), !on("renderer", "r.ForwardShading").
+finding("xr", "lumen_in_stereo", "warning", 0) :- target("xr"), cfg_num("renderer", "r.DynamicGlobalIlluminationMethod", 1.0).
+
+// WebGPU, against the W3C WebGPU default limits (maxTextureDimension2D 8192, maxSampledTexturesPerShaderStage 16,
+// maxBufferSize 256 MiB) and its core features, which have no 64-bit atomics: Nanite's rasterizer needs them.
+texture_limit("webgpu", l) :- target("webgpu"), setting("webgpu_texture", l).
+finding("webgpu", "texture_too_large", "blocker", k) :- texture_limit("webgpu", l), texture(k, "webgpu", s), s > l.
+finding("webgpu", "material_textures", "blocker", k) :- target("webgpu"), material(k, n), setting("webgpu_textures", l), n > l.
+finding("webgpu", "buffer_too_large", "blocker", k) :- target("webgpu"), buffer(k, b), setting("webgpu_buffer", l), b > l.
+finding("webgpu", "nanite_atomics", "blocker", k) :- target("webgpu"), nanite(k).
+
+.decl blocked(p: symbol)
+blocked(p) :- finding(p, _, "blocker", _).
+.decl warned(p: symbol)
+warned(p) :- finding(p, _, "warning", _).
+status(p, "not_ready") :- target(p), blocked(p).
+status(p, "ready_with_warnings") :- target(p), !blocked(p), warned(p).
+status(p, "ready") :- target(p), !blocked(p), !warned(p).

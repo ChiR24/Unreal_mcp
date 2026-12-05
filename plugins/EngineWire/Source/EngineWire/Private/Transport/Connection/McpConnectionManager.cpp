@@ -115,6 +115,16 @@ int32 FMcpConnectionManager::GetActiveSocketCount() const {
   return ActiveSockets.Num();
 }
 
+TArray<int32> FMcpConnectionManager::GetListeningPorts() const {
+  TArray<int32> Ports;
+  for (const TSharedPtr<FMcpBridgeWebSocket> &Socket : ActiveSockets) {
+    if (Socket.IsValid() && Socket->IsListening()) {
+      Ports.AddUnique(Socket->GetPort());
+    }
+  }
+  return Ports;
+}
+
 bool FMcpConnectionManager::Tick(float DeltaTime) {
   FlushContentRootsUpdate();
   FlushChangesUpdate();

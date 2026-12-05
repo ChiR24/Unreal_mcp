@@ -75,11 +75,17 @@ void NoteParts(AActor* Actor, const TSet<FString>& Focus, TArray<FString>& OutNo
         {
             continue;
         }
+        // The part to move it to is the actor's root when that one is unscaled; the name DefaultSceneRoot was
+        // offered even where no such part existed.
+        const USceneComponent* Root = Actor->GetRootComponent();
+        const FVector RootScale = Root ? Root->GetComponentScale() : FVector::ZeroVector;
+        const bool bRootUnscaled = Root && Root != Parent && RootScale.GetAbsMax() <= RootScale.GetAbsMin() * 1.05;
         OutNotes.Add(FString::Printf(
             TEXT("'%s' is attached to '%s', which is scaled unevenly (%g, %g, %g), so it takes that scale too: its "
-                 "size and offsets are stretched the same way in the world. Attach it to an unscaled part "
-                 "(DefaultSceneRoot) to keep its own size."),
-            *Component->GetName(), *Parent->GetName(), Inherited.X, Inherited.Y, Inherited.Z));
+                 "size and offsets are stretched the same way in the world. Attach it to an unscaled part%s to keep "
+                 "its own size."),
+            *Component->GetName(), *Parent->GetName(), Inherited.X, Inherited.Y, Inherited.Z,
+            bRootUnscaled ? *FString::Printf(TEXT(" (%s)"), *Root->GetName()) : TEXT("")));
     }
 }
 

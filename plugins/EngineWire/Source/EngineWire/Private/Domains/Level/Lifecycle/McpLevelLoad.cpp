@@ -15,21 +15,19 @@
 #include "Safety/McpSafeOperationsLevelFile.h"
 #include "Safety/McpSafeOperationsMapLoad.h"
 
-using McpSafeOperations::McpSafeLoadMap;
-
 namespace McpLevelHandlers {
 FString ResolveLoadLevelPath(const FString& Requested, bool bLogRefusal) {
   // Candidates are probed quietly: a refused candidate is no error of the caller's, and a logged one reached the reply.
   const auto Probe = [](const FString& Candidate) { return McpClassifyProjectPath(Candidate, nullptr, nullptr, nullptr, false); };
   FString Path = Requested;
-  if (!Path.StartsWith(TEXT("/")) && Probe(Path).IsEmpty()) {
+  // A bare map name ("Arena") is looked for in /Game/Maps first, then read as /Game/Arena; a path that starts at a
+  // mounted root ("Game/Maps/Arena") is that path.
+  if (!Path.StartsWith(TEXT("/")) && McpRootedContentPath(Path) == TEXT("/Game/") + Path) {
     const FString UnderMaps = Probe(TEXT("/Game/Maps/") + Path);
     const McpSafeOperations::FMcpLevelFile MapsFile = UnderMaps.IsEmpty()
         ? McpSafeOperations::FMcpLevelFile()
         : McpSafeOperations::McpFindLevelFile(FPackageName::ObjectPathToPackageName(UnderMaps));
-    const FString UnderGame = Probe(TEXT("/Game/") + Path);
-    // Rewritten only to a candidate that passes, so a refusal still names the path as sent.
-    Path = MapsFile.bFolder || MapsFile.bFlat ? UnderMaps : UnderGame.IsEmpty() ? Path : UnderGame;
+    Path = MapsFile.bFolder || MapsFile.bFlat ? UnderMaps : Path;
   }
   const FString Safe = McpClassifyProjectPath(Path, nullptr, nullptr, nullptr, bLogRefusal);
   // An object path or a .umap name reads as its package; it answered FILE_NOT_FOUND.
@@ -96,7 +94,11 @@ bool HandleLoadLevelAction(UEngineWireSubsystem& Subsystem, const FString& Reque
       int32 DirtyContentPackagesAfterSave = 0;
       int32 FailedDirtyPackageSaves = 0;
       const bool bHeadless = McpSafeOperations::McpIsHeadlessEditor();
-      if (bHeadless && !bAlreadyOpen && DirtyWorldPackagesBeforeLoad + DirtyContentPackagesBeforeLoad > 0 && !bSaveDirtyPackages) {
+      // discardUnsaved is the caller's word that the open level's changes may go: the headless refusal asked only for a
+      // save, so a load told to discard them was refused here before the discard was ever read.
+      bool bDiscardUnsaved = false;
+      Payload->TryGetBoolField(TEXT("discardUnsaved"), bDiscardUnsaved);
+      if (bHeadless && !bAlreadyOpen && DirtyWorldPackagesBeforeLoad + DirtyContentPackagesBeforeLoad > 0 && !bSaveDirtyPackages && !bDiscardUnsaved) {
         TSharedPtr<FJsonObject> ErrorDetails = McpHandlerUtils::CreateResultObject();
         ErrorDetails->SetNumberField(TEXT("dirtyWorldPackages"), DirtyWorldPackagesBeforeLoad);
         ErrorDetails->SetNumberField(TEXT("dirtyContentPackages"), DirtyContentPackagesBeforeLoad);
@@ -105,7 +107,7 @@ bool HandleLoadLevelAction(UEngineWireSubsystem& Subsystem, const FString& Reque
         AddBlockingDirtyPackages(ErrorDetails);
         Subsystem.SendAutomationResponse(
             RequestingSocket, RequestId, false,
-            TEXT("Cannot load a level in unattended/headless mode while packages are dirty. Pass saveDirtyPackages=true to save them before loading."),
+            TEXT("Cannot load a level in unattended/headless mode while packages are dirty. Pass saveDirtyPackages=true to save them before loading, or discardUnsaved=true to drop the open level's changes."),
             ErrorDetails, TEXT("DIRTY_PACKAGES"));
         return true;
       }
@@ -169,8 +171,6 @@ bool HandleLoadLevelAction(UEngineWireSubsystem& Subsystem, const FString& Reque
         return true;
       }
 
-      bool bDiscardUnsaved = false;
-      Payload->TryGetBoolField(TEXT("discardUnsaved"), bDiscardUnsaved);
       TSharedPtr<FJsonObject> LossDetails;
       // The level's /Game path, which the reply names: the file path it loads from is not the caller's to see.
       const FString Loss = bDiscardUnsaved ? FString() : McpSafeOperations::McpRefuseLoadOverUnsavedLevels(
@@ -182,7 +182,7 @@ bool HandleLoadLevelAction(UEngineWireSubsystem& Subsystem, const FString& Reque
 
       const FEditorViewportClient* ViewBefore = GetActiveEditorViewportClientForMcp();
       const bool bWasGameView = ViewBefore && ViewBefore->IsInGameView();
-      const bool bLoaded = McpSafeLoadMap(ResolvedFileToLoad);
+      const bool bLoaded = McpSafeOperations::McpSafeLoadMap(ResolvedFileToLoad);
 
       if (bLoaded) {
         UWorld* LoadedWorld = McpHandlerUtils::GetEditorWorld();

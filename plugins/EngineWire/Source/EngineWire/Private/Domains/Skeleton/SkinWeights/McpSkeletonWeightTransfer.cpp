@@ -16,12 +16,10 @@ namespace McpSkeletonHandlers
 {
 namespace
 {
-using McpSkinSource::FInfluence;
-
 // Adds Weight to Bone in Influences, merging with an existing entry for the same bone.
-void AddTransferredInfluence(TArray<FInfluence>& Influences, FName Bone, float Weight)
+void AddTransferredInfluence(TArray<McpSkinSource::FInfluence>& Influences, FName Bone, float Weight)
 {
-    for (FInfluence& Existing : Influences)
+    for (McpSkinSource::FInfluence& Existing : Influences)
     {
         if (Existing.Bone == Bone)
         {
@@ -133,7 +131,7 @@ bool HandleCopyWeightsAction(UEngineWireSubsystem* Subsystem, const FString& Req
         const int32 Match = Nearest.Find(Target.Positions[Vertex], Distance);
         FarFromSource += Distance > Diagonal * 0.02f ? 1 : 0;
         Result.Weights[Vertex].Reset();
-        for (const FInfluence& Influence : Source.Weights[Match])
+        for (const McpSkinSource::FInfluence& Influence : Source.Weights[Match])
         {
             const FName Mapped = McpSkinSource::MapBone(SourceMesh->GetRefSkeleton(), Target.Bones, Influence.Bone);
             if (Mapped != Influence.Bone) Unmapped.Add(Influence.Bone);
@@ -212,7 +210,7 @@ bool HandleMirrorWeightsAction(UEngineWireSubsystem* Subsystem, const FString& R
             continue;
         }
         Result.Weights[Vertex].Reset();
-        for (const FInfluence& Influence : Source.Weights[Match])
+        for (const McpSkinSource::FInfluence& Influence : Source.Weights[Match])
         {
             AddTransferredInfluence(Result.Weights[Vertex], Swap.FindRef(Influence.Bone), Influence.Weight);
         }

@@ -1,7 +1,9 @@
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Domains/ControlActor/McpActorSupport.h"
+#include "Domains/Property/McpPropWriteDiff.h"
 #include "Foundation/BridgeHelpers/Properties/McpComponentLookup.h"
 #include "Foundation/BridgeHelpers/Properties/McpNestedPropPath.h"
+#include "Foundation/BridgeHelpers/Properties/McpNestedPropElements.h"
 
 namespace {
 // A mesh asset has to go through the engine setter, never raw reflection.
@@ -121,13 +123,7 @@ void McpApplyComponentProperties(UActorComponent *Component, const TSharedPtr<FJ
       // The details panel names the property it changed; with nothing posted, a component that works one value out from
       // another in its own change handling kept the old one, and the change journal saw no property. No PreEditChange:
       // its reregister context reruns the construction script, which replaces the component under the caller.
-      FString Head = ResolvedPath, Rest;
-      ResolvedPath.Split(TEXT("."), &Head, &Rest);
-      FPropertyChangedEvent Changed(Property, EPropertyChangeType::ValueSet);
-      if (FProperty *Member = Component->GetClass()->FindPropertyByName(FName(*Head))) {
-        Changed.MemberProperty = Member;
-      }
-      Component->PostEditChangeProperty(Changed);
+      McpNotifyPathWrite(Component, ResolvedPath, Property);
     } else {
       OutWarnings.Add(FString::Printf(TEXT("Failed to set %s: %s"), *PropertyName, *ApplyError));
     }
@@ -208,12 +204,16 @@ bool UEngineWireSubsystem::HandleControlActorSetComponentProperties(
       PropertiesPtr && PropertiesPtr->IsValid()) {
     PropertiesObject = *PropertiesPtr;
   } else {
+    // propertyPath (a dotted path, BodyInstance.bSimulatePhysics) names one property as propertyName does: the
+    // resolver below walks dotted paths, and the record offers both, but a propertyPath alone was refused.
     FString PropertyName;
-    Payload->TryGetStringField(TEXT("propertyName"), PropertyName);
+    if (!Payload->TryGetStringField(TEXT("propertyName"), PropertyName) || PropertyName.IsEmpty()) {
+      Payload->TryGetStringField(TEXT("propertyPath"), PropertyName);
+    }
     const TSharedPtr<FJsonValue> ValueField = Payload->TryGetField(TEXT("value"));
     if (PropertyName.IsEmpty() || !ValueField.IsValid()) {
       SendStandardErrorResponse(this, Socket, RequestId, TEXT("INVALID_ARGUMENT"),
-                                TEXT("properties object or propertyName and value required"), nullptr);
+                                TEXT("properties object, or propertyName or propertyPath with value, required"), nullptr);
       return true;
     }
     PropertiesObject = MakeShared<FJsonObject>();
@@ -246,6 +246,9 @@ bool UEngineWireSubsystem::HandleControlActorSetComponentProperties(
   FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Set Component Properties")),
                                           EMcpMutationDurability::EditorStateOnly, TArray<UObject *>{TargetComponent});
   TargetComponent->Modify();
+  TArray<FString> Keys;
+  for (const auto &Pair : PropertiesObject->Values) Keys.Add(FString(*Pair.Key));
+  const McpPropertyDiff::FSnapshot Before = McpPropertyDiff::Take(TargetComponent, Keys);
   McpApplyComponentProperties(TargetComponent, PropertiesObject, AppliedProperties, PropertyWarnings);
 
   // Some properties change whether the component renders at all; the helper
@@ -265,6 +268,8 @@ bool UEngineWireSubsystem::HandleControlActorSetComponentProperties(
   if (AppliedProperties.Num() > 0) {
     Data->SetArrayField(TEXT("applied"), McpHandlerUtils::ToJsonStringArray(AppliedProperties));
   }
+  // Each key as a diff, as set_property's properties rows: the value it left, and before or unchanged.
+  Data->SetArrayField(TEXT("properties"), McpPropertyDiff::Rows(TargetComponent, Before, AppliedProperties));
   Transaction.DescribeInto(Data);
   McpHandlerUtils::AddVerification(Data, Found);
 

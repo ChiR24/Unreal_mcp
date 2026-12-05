@@ -10,9 +10,13 @@
  * unique, timestamped names and torn down in reverse-dependency order.
  *
  * Expectations follow the grammar: narrow alternatives only (no broad masks).
- * These cases are captured by the static parameter audit and, against a live
- * editor with the Electra Player plugin and a provisioned sample clip, exercise
- * the Media framework end to end.
+ * The suite renders its own sample media first (the project starts empty): a
+ * short shot as numbered JPG frames and the same shot encoded to a VP9/Opus .webm
+ * by the Movie Render Queue's command-line encoder (an ffmpeg on the editor's
+ * machine). Electra plays it through its VPx and Opus decoders, which EngineWire
+ * turns on with Electra on every platform (on Linux it has no H.264 decoder). Rendering needs a renderer, so the suite runs in the rendering
+ * editor (RENDER_SUITES); an editor without one refuses the renders with
+ * NO_RENDERER, and every case that plays the rendered media is skipped there.
  */
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -34,8 +38,28 @@ const PLAYLIST_NAME = `MPL_Test_${ts}`;
 const PLAYLIST_PATH = `${TEST_FOLDER}/${PLAYLIST_NAME}`;
 const ACTOR_MEDIA = `MediaActor_${ts}`;
 
-// Representative on-disk media clip for file-backed sources/playback.
-const MEDIA_FILE = 'Content/Movies/SampleMedia.mp4';
+// Representative on-disk media clip for file-backed sources/playback: a 2.5 s VP9 clip the setup renders into the
+// project (create_render_job outputFormat video, outputDirectory Saved/Movies, fileNameFormat SampleMedia).
+const MEDIA_FILE = 'Saved/Movies/SampleMedia.webm';
+// The same shot as numbered JPG frames (create_render_job outputFormat jpg, outputDirectory Saved/Movies/SampleFrames),
+// played by the ImgMedia plugin.
+const FRAMES_DIR = 'Saved/Movies/SampleFrames';
+// The shot both renders take: an empty saved map and a 60-frame, 24 fps sequence.
+const CLIP_MAP_NAME = `MCPMediaClipMap_${ts}`;
+const CLIP_MAP_PATH = `/Game/Maps/${CLIP_MAP_NAME}`;
+const CLIP_SEQ_NAME = `SEQ_MediaClip_${ts}`;
+const CLIP_SEQ_PATH = `${TEST_FOLDER}/${CLIP_SEQ_NAME}`;
+const FRAMES_JOB = `MRQ_MediaFrames_${ts}`;
+const VIDEO_JOB = `MRQ_MediaVideo_${ts}`;
+const RENDER_FRAMES = 'Setup: render the sample frames';
+const RENDER_VIDEO = 'Setup: render the sample clip';
+const CLIP_SHOT = { sequencePath: CLIP_SEQ_PATH, mapPath: CLIP_MAP_PATH, resolution: '320x180', frameRate: 24, startFrame: 0, endFrame: 60 };
+// The command-line encoder's ffmpeg (the rendering editor's machine has one at /usr/bin/ffmpeg).
+// The settings class by path (not a bracketed raw ini section), so the running editor's settings object takes the value.
+const ENCODER_SECTION = '/Script/MovieRenderPipelineCore.MoviePipelineCommandLineEncoderSettings';
+const encoder = (key, value, step = 'Setup') => ({ scenario: `${step}: video encoder ${key}=${value || '(none)'}`, toolName: 'system_control', arguments: { action: 'set_project_setting', section: ENCODER_SECTION, key, value }, expected: 'success' });
+const SRC_IMG_NAME = `MS_Frames_${ts}`;
+const SRC_IMG_PATH = `${TEST_FOLDER}/${SRC_IMG_NAME}`;
 
 const testCases = [
   // === SETUP ===
@@ -55,6 +79,52 @@ const testCases = [
       location: { x: 0, y: 0, z: 100 }
     },
     expected: 'success|already exists'
+  },
+  {
+    scenario: 'Setup: the map the sample media is rendered from',
+    toolName: 'manage_level_structure',
+    arguments: { action: 'create_level', levelName: CLIP_MAP_NAME, levelPath: 'Game/Maps', bCreateWorldPartition: false, loadAfterCreate: false, save: true },
+    expected: 'success'
+  },
+  {
+    scenario: 'Setup: the 2.5 s shot of the sample media',
+    toolName: 'manage_sequence',
+    arguments: { action: 'create', name: CLIP_SEQ_NAME, path: TEST_FOLDER_ALIAS, frameRate: 24, startFrame: 0, durationFrames: 60 },
+    expected: 'success'
+  },
+  {
+    scenario: 'Setup: a render job writing the shot as numbered JPG frames',
+    toolName: 'manage_sequence',
+    arguments: { action: 'create_render_job', ...CLIP_SHOT, renderJobName: FRAMES_JOB, outputFormat: 'jpg', outputDirectory: `{project_dir}/${FRAMES_DIR}`, fileNameFormat: 'Frame.{frame_number}', settings: { zeroPadFrameNumbers: 4 } },
+    expected: 'success'
+  },
+  {
+    scenario: RENDER_FRAMES,
+    // One render is enough: a twin through create_render_job would render the shot again.
+    foldTwin: false,
+    toolName: 'manage_sequence',
+    arguments: { action: 'start_render', renderJobName: FRAMES_JOB, onlyJob: true },
+    expected: 'success',
+    timeoutMs: 900000
+  },
+  encoder('ExecutablePath', '/usr/bin/ffmpeg'),
+  encoder('VideoCodec', 'libvpx-vp9'),
+  encoder('AudioCodec', 'libopus'),
+  encoder('OutputFileExtension', 'webm'),
+  {
+    scenario: 'Setup: a render job encoding the shot to SampleMedia.webm',
+    toolName: 'manage_sequence',
+    arguments: { action: 'create_render_job', ...CLIP_SHOT, renderJobName: VIDEO_JOB, outputFormat: 'video', outputDirectory: '{project_dir}/Saved/Movies', fileNameFormat: 'SampleMedia' },
+    expected: 'success'
+  },
+  {
+    scenario: RENDER_VIDEO,
+    // One render is enough: a twin through create_render_job would render the shot again.
+    foldTwin: false,
+    toolName: 'manage_sequence',
+    arguments: { action: 'start_render', renderJobName: VIDEO_JOB, onlyJob: true },
+    expected: 'success',
+    timeoutMs: 900000
   },
 
   // === CREATE_MEDIA_PLAYER (optional: autoPlay, loop, looping, playOnOpen) ===
@@ -76,6 +146,7 @@ const testCases = [
   // === CREATE_MEDIA_SOURCE — file (optional: sourceType, mediaPath, precacheFile) ===
   {
     scenario: 'MEDIA: create_media_source file',
+    dependsOn: RENDER_VIDEO,
     toolName: 'manage_sequence',
     arguments: {
       action: 'create_media_source',
@@ -91,6 +162,7 @@ const testCases = [
   // === CREATE_MEDIA_SOURCE — platform (optional: sourcePath, defaultSourcePath, platformSources) ===
   {
     scenario: 'MEDIA: create_media_source platform',
+    dependsOn: RENDER_VIDEO,
     toolName: 'manage_sequence',
     arguments: {
       action: 'create_media_source',
@@ -137,6 +209,7 @@ const testCases = [
   // === CREATE_MEDIA_PLAYLIST — sources (optional: sourcePaths) ===
   {
     scenario: 'MEDIA: create_media_playlist sources',
+    dependsOn: RENDER_VIDEO,
     toolName: 'manage_sequence',
     arguments: {
       action: 'create_media_playlist',
@@ -163,6 +236,7 @@ const testCases = [
   // === PLAY_MEDIA — open source (optional: mediaPlayerPath, mediaSourcePath) ===
   {
     scenario: 'MEDIA: play_media source',
+    dependsOn: RENDER_VIDEO,
     toolName: 'manage_sequence',
     arguments: {
       action: 'play_media',
@@ -174,6 +248,7 @@ const testCases = [
   // === PLAY_MEDIA — open playlist index (optional: playlistPath, playlistIndex) ===
   {
     scenario: 'MEDIA: play_media playlist index',
+    dependsOn: RENDER_VIDEO,
     toolName: 'manage_sequence',
     arguments: {
       action: 'play_media',
@@ -201,6 +276,7 @@ const testCases = [
   // === PLAY_MEDIA — player only ===
   {
     scenario: 'MEDIA: play_media player only',
+    dependsOn: RENDER_VIDEO,
     toolName: 'manage_sequence',
     arguments: {
       action: 'play_media',
@@ -212,6 +288,7 @@ const testCases = [
   // === PAUSE_MEDIA (optional: mediaPlayerPath) ===
   {
     scenario: 'MEDIA: pause_media',
+    dependsOn: RENDER_VIDEO,
     toolName: 'manage_sequence',
     arguments: {
       action: 'pause_media',
@@ -223,22 +300,82 @@ const testCases = [
   // === SEEK_MEDIA (optional: mediaPlayerPath, timeSeconds, seconds, time) ===
   {
     scenario: 'MEDIA: seek_media',
+    dependsOn: RENDER_VIDEO,
     toolName: 'manage_sequence',
     arguments: {
       action: 'seek_media',
       mediaPlayerPath: PLAYER_PATH,
-      seekTime: 5,
-      timeSeconds: 5,
-      seconds: 5,
-      time: 5,
+      seekTime: 1,
+      timeSeconds: 1,
+      seconds: 1,
+      time: 1,
     },
     expected: 'success',
     assertions: [
-      { path: 'structuredContent.result.timeSeconds', equals: 5 }
+      { path: 'structuredContent.result.timeSeconds', equals: 1, label: 'seek lands inside the 2.5 s sample clip' }
     ]
   },
 
+  // === IMAGE SEQUENCE SOURCE: a folder of frames, opened, paused and sought like a video ===
+  {
+    scenario: 'MEDIA: create_media_source image_sequence',
+    dependsOn: RENDER_FRAMES,
+    toolName: 'manage_sequence',
+    arguments: { action: 'create_media_source', name: SRC_IMG_NAME, path: TEST_FOLDER_ALIAS, sourceType: 'image_sequence', filePath: `${FRAMES_DIR}/Frame.0001.jpeg` },
+    expected: 'success',
+    assertions: [{ path: 'structuredContent.result.assetType', equals: 'ImgMediaSource', label: 'an ImgMedia source plays the frames' }]
+  },
+  {
+    scenario: 'MEDIA: create_media_source image_sequence refuses a folder with no frames',
+    toolName: 'manage_sequence',
+    arguments: { action: 'create_media_source', name: `${SRC_IMG_NAME}_Empty`, path: TEST_FOLDER_ALIAS, sourceType: 'image_sequence', filePath: 'Saved/Movies' },
+    expected: 'error|MEDIA_FILE_NOT_FOUND'
+  },
+  {
+    scenario: 'MEDIA: play_media image sequence',
+    dependsOn: RENDER_FRAMES,
+    toolName: 'manage_sequence',
+    arguments: { action: 'play_media', mediaPlayerPath: PLAYER_PATH, mediaSourcePath: SRC_IMG_PATH },
+    expected: 'success',
+    assertions: [{ path: 'structuredContent.result.openStatus', equals: 'opened', label: 'the frames opened' }]
+  },
+  {
+    scenario: 'MEDIA: pause_media image sequence',
+    dependsOn: RENDER_FRAMES,
+    toolName: 'manage_sequence',
+    arguments: { action: 'pause_media', mediaPlayerPath: PLAYER_PATH },
+    expected: 'success',
+    assertions: [{ path: 'structuredContent.result.isPaused', equals: true, label: 'playback paused' }]
+  },
+  {
+    scenario: 'MEDIA: seek_media image sequence',
+    dependsOn: RENDER_FRAMES,
+    toolName: 'manage_sequence',
+    arguments: { action: 'seek_media', mediaPlayerPath: PLAYER_PATH, seekTime: 1 },
+    expected: 'success',
+    assertions: [{ path: 'structuredContent.result.timeSeconds', equals: 1, label: 'seek inside the frames' }]
+  },
+
   // === CLEANUP (reverse dependency order) ===
+  {
+    scenario: 'Cleanup: remove the sample media render jobs',
+    toolName: 'manage_sequence',
+    arguments: { action: 'remove_render_job', allJobs: true },
+    expected: 'success'
+  },
+  encoder('ExecutablePath', '', 'Cleanup'),
+  {
+    scenario: 'Cleanup: delete the sample media shot',
+    toolName: 'manage_asset',
+    arguments: { action: 'delete', path: CLIP_SEQ_PATH, force: true },
+    expected: 'success|not found'
+  },
+  {
+    scenario: 'Cleanup: delete the sample media map',
+    toolName: 'manage_asset',
+    arguments: { action: 'delete', path: CLIP_MAP_PATH, force: true },
+    expected: 'success|not found'
+  },
   {
     scenario: 'Cleanup: delete media texture',
     toolName: 'manage_asset',
@@ -264,6 +401,12 @@ const testCases = [
     expected: 'success|not found'
   },
   {
+    scenario: 'Cleanup: delete image sequence media source',
+    toolName: 'manage_asset',
+    arguments: { action: 'delete', path: SRC_IMG_PATH, force: true },
+    expected: 'success|not found'
+  },
+  {
     scenario: 'Cleanup: delete file media source',
     toolName: 'manage_asset',
     arguments: { action: 'delete', path: SRC_FILE_PATH, force: true },
@@ -283,4 +426,5 @@ const testCases = [
   }
 ];
 
-runToolTests('cinematics-media', testCases);
+// NO_RENDERER: an editor started without a renderer (-nullrhi) renders no sample media; the cases playing it are skipped.
+runToolTests('cinematics-media', testCases, { absentOn: ['NO_RENDERER'] });

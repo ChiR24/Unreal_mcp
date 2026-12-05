@@ -67,6 +67,8 @@ const FMaterialEnumSetter Setters[] = {
   {TEXT("set_shading_model"), TEXT("shadingModel"), TEXT("Shading model"), &ApplyShadingModel, &ValidShadingModels, &OverrideShadingModel},
 };
 
+}
+
 // What a property setter edits: the material at assetPath, or a material instance. Anything else is
 // refused here: a missing asset, a material function, and engine content, which every project on
 // this engine shares (a set used to write and save it). A material instance was ASSET_NOT_FOUND.
@@ -110,7 +112,6 @@ TSharedPtr<FJsonObject> FinishPropertyEdit(const FString& RequestId, const TShar
   }
   McpHandlerUtils::AddVerification(Result, Target);
   return Result;
-}
 }
 
 // A null Material only checks the fields, so a create can refuse before it makes anything.

@@ -1,0 +1,54 @@
+{
+  "FileVersion": 3,
+  "Version": 601,
+  "VersionName": "0.6.1-beta-b",
+  "FriendlyName": "EngineWire Chaos Cloth Assets",
+  "Description": "EngineWire's bridge to the ChaosClothAsset and ChaosCloth plugins: Chaos Cloth assets and Dataflow cloth (animation_physics verify_cloth_asset, make_cloth_asset, verify_cloth_dataflow, make_cloth_dataflow). Off by default: enable_plugin ChaosClothAsset turns it on together with ChaosClothAsset, so a project that never uses cloth assets never links them. Its Dataflow nodes (ChaosClothAssetDataflowNodes, UE 5.8 on) come with it where the engine has them.",
+  "Category": "Editor|Automation|AI",
+  "CreatedBy": "ChiR24",
+  "CreatedByURL": "https://github.com/ChiR24/Unreal_mcp",
+  "DocsURL": "https://github.com/ChiR24/Unreal_mcp#readme",
+  "MarketplaceURL": "",
+  "SupportURL": "https://github.com/ChiR24/Unreal_mcp/discussions",
+  "CanContainContent": false,
+  "IsBetaVersion": true,
+  "IsExperimentalVersion": false,
+  "EnabledByDefault": false,
+  "SupportsUEBuildSystem": true,
+  "SupportedTargetPlatforms": [
+    "Win64",
+    "Mac",
+    "Linux"
+  ],
+  "Modules": [
+    {
+      "Name": "EngineWireCloth",
+      "Type": "Editor",
+      "LoadingPhase": "Default",
+      "PlatformAllowList": [
+        "Win64",
+        "Mac",
+        "Linux"
+      ]
+    }
+  ],
+  "Plugins": [
+    {
+      "Name": "EngineWire",
+      "Enabled": true
+    },
+    {
+      "Name": "ChaosClothAsset",
+      "Enabled": true
+    },
+    {
+      "Name": "ChaosCloth",
+      "Enabled": true
+    },
+    {
+      "Name": "ChaosClothAssetDataflowNodes",
+      "Enabled": true,
+      "Optional": true
+    }
+  ]
+}

@@ -95,7 +95,7 @@ bool HandleGASAbilityTags(const FGASRequestContext& Context, const FString& SubA
         // Refuse BEFORE any write, so the CDO is exactly as it was. The remedy names the project's
         // own tag registry rather than any particular tool.
         Bridge->SendAutomationError(RequestingSocket, RequestId,
-            FString::Printf(TEXT("Gameplay tag(s) not registered in this project: %s. Register them in the project's GameplayTags settings (e.g. DefaultGameplayTags.ini) first, then retry. Nothing was changed."),
+            FString::Printf(TEXT("Gameplay tag(s) not registered in this project: %s. Register them with manage_gas register_gameplay_tags first, then retry. Nothing was changed."),
                 *FString::Join(TagsUnresolved, TEXT(", "))),
             TEXT("GAMEPLAY_TAG_NOT_REGISTERED"));
         return true;

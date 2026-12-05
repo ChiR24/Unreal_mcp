@@ -3,7 +3,7 @@
 #include "MCP/Execute/Request/McpExecuteContractOptions.h"
 
 #include "Dom/JsonValue.h"
-#include "Foundation/Solvers/McpPratt.h"
+#include "Foundation/Solvers/Pratt/McpPratt.h"
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
 
 namespace McpExecuteContracts
@@ -28,6 +28,12 @@ FMcpSemanticError Refuse(const TCHAR* Field, const FString& Message, const FStri
 
 bool Validate(const TSharedPtr<FJsonObject>& Options, FMcpSemanticError& OutError)
 {
+    const TSharedPtr<FJsonValue> Generate = Options.IsValid() ? Options->TryGetField(TEXT("generateTest")) : nullptr;
+    if (Generate.IsValid() && Generate->Type != EJson::Boolean)
+    {
+        OutError = Refuse(TEXT("generateTest"), TEXT("options.generateTest must be true or false."), TEXT("/options/generateTest"));
+        return false;
+    }
     for (const TCHAR* Field : {TEXT("expect"), TEXT("require")})
     {
         const TSharedPtr<FJsonValue> Value = Options.IsValid() ? Options->TryGetField(Field) : nullptr;

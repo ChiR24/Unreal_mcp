@@ -1,6 +1,7 @@
 #include "MCP/Transport/McpNativeTransportPrivate.h"
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
 #include "MCP/Protocol/McpModernRequest.h"
+#include "MCP/Tasks/McpTaskWire.h"
 #include "Foundation/McpScreenshotResample.h" // McpShaderWaitMaxSeconds
 
 // ─── Keepalive Loop (dedicated thread) ──────────────────────────────────────
@@ -43,6 +44,7 @@ void FMcpNativeTransport::RunKeepaliveLoop()
 		SweepNotificationKeepalives();
 		SweepChangeNotifications();
 		SweepRequestProgress();
+		SweepTaskWaiters();
 	}
 }
 
@@ -109,7 +111,7 @@ void FMcpNativeTransport::SweepRequestProgress()
 	// write and is reaped.
 	for (const FString& RequestId : Ping)
 	{
-		const FString Work = EngineWire::DescribeEditorWork(RequestId);
+		const FString Work = WorkOf(RequestId);
 		SendSSEProgressUpdate(RequestId, 0.0f, Work.IsEmpty() ? TEXT("still working") : Work);
 	}
 	for (const FString& RequestId : Answer)
@@ -118,7 +120,7 @@ void FMcpNativeTransport::SweepRequestProgress()
 	}
 }
 
-void FMcpNativeTransport::AnswerStillRunning(const FString& RequestId)
+void FMcpNativeTransport::AnswerStillRunning(const FString& RequestId, bool bCreate)
 {
 	TSharedPtr<FSSEConnection> Conn;
 	float Percent = 0.0f;
@@ -134,16 +136,18 @@ void FMcpNativeTransport::AnswerStillRunning(const FString& RequestId)
 		Percent = Conn->LastProgressPercent;
 	}
 
-	// Kept before the answer goes out, so a get_task_result sent the moment it arrives finds the task.
+	// Kept (on disk too) before the answer goes out, so a get_task_result or tasks/get sent the moment it arrives finds
+	// the task, and an editor that closes after this answer reports the task lost instead of unknown.
 	const double Elapsed = FPlatformTime::Seconds() - Conn->StartTime;
 	const FDateTime Now = FDateTime::UtcNow();
-	TaskResults.NoteRunning(RequestId, GetSessionPrincipal(Conn->SessionId).Identity, Now - FTimespan::FromSeconds(Elapsed));
+	TaskResults.NoteRunning(RequestId, Conn->Principal,
+		Conn->CapabilityId.IsEmpty() ? Conn->ToolName : Conn->CapabilityId, Now - FTimespan::FromSeconds(Elapsed));
 	const bool bWaiting = Subsystem && Subsystem->IsAutomationRequestWaiting(RequestId);
-	const FString Work = EngineWire::DescribeEditorWork(RequestId);
+	const FString Work = WorkOf(RequestId);
 	const FString Message = bWaiting
-		? FString::Printf(TEXT("Queued for %.0f s and not started: Unreal is %s. It runs by itself once the editor is free; do not send it again. Read its result with manage_tools get_task_result taskId %s."),
+		? FString::Printf(TEXT("Queued for %.0f s and not started: Unreal is %s. It runs by itself once the editor is free; do not send it again. Read its result with manage_tools get_task_result taskId %s, or stop it with manage_tools cancel_task."),
 			Elapsed, Work.IsEmpty() ? TEXT("busy") : *Work, *RequestId)
-		: FString::Printf(TEXT("Still running after %.0f s: %s. Unreal keeps going; this answer does not stop it. Read its result with manage_tools get_task_result taskId %s instead of sending this call again."),
+		: FString::Printf(TEXT("Still running after %.0f s: %s. Unreal keeps going; this answer does not stop it. Read its result with manage_tools get_task_result taskId %s instead of sending this call again, or stop it with manage_tools cancel_task."),
 			Elapsed, Work.IsEmpty() ? TEXT("Unreal is still working on it") : *Work, *RequestId);
 
 	// A success receipt whose task is still running (the receipt algebra's own long-call shape); the idempotency
@@ -169,12 +173,14 @@ void FMcpNativeTransport::AnswerStillRunning(const FString& RequestId)
 	{
 		McpModern::StampResult(TEXT("tools/call"), ToolResult);
 	}
-	// A client with the tasks extension gets a task handle in place of the result and polls tasks/get for it.
-	const FString Body = FMcpJsonRpc::BuildResponse(Conn->JsonRpcId, Conn->bTasks
-		? McpModern::TaskObject(RequestId, TEXT("working"),
-			bWaiting ? FString::Printf(TEXT("Queued: Unreal is %s"), Work.IsEmpty() ? TEXT("busy") : *Work) : Work,
-			Now - FTimespan::FromSeconds(Elapsed), Now, TEXT("task"))
-		: ToolResult);
+	// A client with a tasks protocol gets a task handle in place of the result and polls for it: the extension's
+	// (resultType "task") at the time limit, or 2025-11-25's ({ task }) at once when it asked for one.
+	FMcpTaskStore::FTask Kept;
+	TaskResults.Find(RequestId, Conn->Principal, Kept);
+	const FString Live = bWaiting ? FString::Printf(TEXT("Queued: Unreal is %s"), Work.IsEmpty() ? TEXT("busy") : *Work) : Work;
+	const FString Body = FMcpJsonRpc::BuildResponse(Conn->JsonRpcId, bCreate
+		? McpTaskWire::CreateTaskResult(RequestId, Kept, McpTaskWire::EEra::Spec2025, Live)
+		: Conn->bTasks ? McpTaskWire::CreateTaskResult(RequestId, Kept, McpTaskWire::EEra::Extension, Live) : ToolResult);
 	{
 		FScopeLock WriteLock(&Conn->WriteMutex);
 		if (Conn->Socket)
@@ -184,6 +190,7 @@ void FMcpNativeTransport::AnswerStillRunning(const FString& RequestId)
 		}
 	}
 	TouchSession(Conn->SessionId);
-	UE_LOG(LogMcpNativeTransport, Log, TEXT("tools/call %s answered while %s after %.0f s (tool=%s): %s"),
-		*RequestId, bWaiting ? TEXT("queued") : TEXT("running"), Elapsed, *Conn->ToolName, *Work);
+	UE_LOG(LogMcpNativeTransport, Log, TEXT("tools/call %s answered %s while %s after %.0f s (tool=%s): %s"),
+		*RequestId, bCreate ? TEXT("with a task") : TEXT("early"), bWaiting ? TEXT("queued") : TEXT("running"), Elapsed,
+		*Conn->ToolName, *Work);
 }

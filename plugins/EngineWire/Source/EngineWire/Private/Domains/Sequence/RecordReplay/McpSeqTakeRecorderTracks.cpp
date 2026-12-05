@@ -55,7 +55,7 @@ AActor* GetSourceActor(UTakeRecorderSource* Source) {
 
 void CollectMapStates(UObject* Map, const TSet<FString>& Names,
     bool bEnabled, bool bDisableOthers, TArray<FMapState>& OutStates,
-    int32& OutMatched, TSet<FString>& OutMatchedNames) {
+    int32& OutMatched, TSet<FString>& OutMatchedNames, TArray<FString>& OutSeen) {
     if (!Map) return;
     FArrayProperty* Array =
         FindFProperty<FArrayProperty>(Map->GetClass(), TEXT("Properties"));
@@ -72,9 +72,13 @@ void CollectMapStates(UObject* Map, const TSet<FString>& Names,
             Array, Array->ContainerPtrToValuePtr<void>(Map));
         for (int32 Index = 0; Index < Helper.Num(); ++Index) {
             void* Entry = Helper.GetRawPtr(Index);
-            const FString EntryName = Name->GetPropertyValue_InContainer(Entry).ToString().ToLower();
-            const bool bMatch = Names.Contains(EntryName);
-            if (bMatch) { ++OutMatched; OutMatchedNames.Add(EntryName); }
+            const FString Original = Name->GetPropertyValue_InContainer(Entry).ToString();
+            const FString EntryName = Original.ToLower();
+            OutSeen.AddUnique(Original);
+            // A track entry ("Transform Track") also answers to the track's own name ("Transform").
+            const FString TrackName = EntryName.EndsWith(TEXT(" track")) ? EntryName.LeftChop(6) : FString();
+            const bool bMatch = Names.Contains(EntryName) || (!TrackName.IsEmpty() && Names.Contains(TrackName));
+            if (bMatch) { ++OutMatched; OutMatchedNames.Add(Names.Contains(EntryName) ? EntryName : TrackName); }
             if (bMatch || bDisableOthers)
                 OutStates.Add({Map, Enabled, Entry,
                     Enabled->GetPropertyValue_InContainer(Entry),
@@ -91,7 +95,7 @@ void CollectMapStates(UObject* Map, const TSet<FString>& Names,
     for (int32 Index = 0; Index < Helper.Num(); ++Index)
         CollectMapStates(
             ChildType->GetObjectPropertyValue(Helper.GetRawPtr(Index)),
-            Names, bEnabled, bDisableOthers, OutStates, OutMatched, OutMatchedNames); }
+            Names, bEnabled, bDisableOthers, OutStates, OutMatched, OutMatchedNames, OutSeen); }
 
 void RollBackAdded(UTakeRecorderSources* Sources,
     const TSet<UTakeRecorderSource*>& Before) {
@@ -184,13 +188,20 @@ bool HandleConfigureRecordedTracks(UEngineWireSubsystem* Subsystem,
             TEXT("NO_ACTOR_SOURCES")); }
 
     TArray<FMapState> MapStates; TArray<UObject*> RootMaps; int32 Matched = 0; TSet<FString> MatchedNames;
+    TArray<FString> Seen;
     for (UTakeRecorderSource* Source : Targets) {
         UObject* Root = GetRecordedMap(Source); RootMaps.Add(Root);
         CollectMapStates(
-            Root, Names, bEnabled, bDisableOthers, MapStates, Matched, MatchedNames); }
+            Root, Names, bEnabled, bDisableOthers, MapStates, Matched, MatchedNames, Seen); }
     if (Names.Num() > 0 && Matched == 0) {
         RollBackAdded(Sources, Before);
-        return Fail(TEXT("None of the requested recorded properties were found"),
+        // The names the sources do record, so the next call can ask for one of them.
+        constexpr int32 ShownNames = 24;
+        TArray<FString> Shown(Seen.GetData(), FMath::Min(Seen.Num(), ShownNames));
+        return Fail(Seen.Num() == 0
+            ? FString(TEXT("None of the requested recorded properties were found: the sources' recorded property maps are empty"))
+            : FString::Printf(TEXT("None of the requested recorded properties were found. The sources record: %s%s"),
+                *FString::Join(Shown, TEXT(", ")), Seen.Num() > ShownNames ? TEXT(", ...") : TEXT("")),
             TEXT("RECORDED_PROPERTY_NOT_FOUND")); }
 
     TArray<FTakeRecorderActorSourceState> SourceStates;

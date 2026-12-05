@@ -5,6 +5,8 @@
 // where it now lists domains; and every capability inputSchema leaked the envelope key `action` as a required
 // parameter.
 #include "MCP/Gateway/McpNativeGatewayDescribe.h"
+#include "MCP/Gateway/Availability/McpCapabilitySwitches.h"
+#include "MCP/Gateway/Describe/McpNativeGatewayDescribeListing.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "MCP/Gateway/McpNativeGatewayGuidance.h"
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
@@ -17,26 +19,7 @@ namespace
 // A functor, not a function: TFunctionRef keeps a pointer to the callable it is handed.
 const auto RecordFamily = [](const FMcpCapabilityRecord& Record) -> FString { return Record.Family; };
 
-// Rows [Offset, Offset + Limit) of a listing, and whether more follow.
-template <typename T>
-TArray<T> ListingPage(const TArray<T>& Entries, int32 Offset, int32 Limit, bool& bOutHasMore)
-{
-	TArray<T> Rows;
-	for (int32 Index = Offset; Index < Entries.Num() && Rows.Num() < Limit; ++Index) Rows.Add(Entries[Index]);
-	bOutHasMore = Offset + Rows.Num() < Entries.Num();
-	return Rows;
-}
 
-// The rows and the paging fields every listing carries: <rows>, <prefix>Count, Offset, Limit and HasMore.
-void SetListing(const TSharedPtr<FJsonObject>& Out, const TCHAR* Rows, const TCHAR* Prefix,
-	const TArray<TSharedPtr<FJsonValue>>& Page, int32 Count, int32 Offset, int32 Limit, bool bHasMore)
-{
-	Out->SetArrayField(Rows, Page);
-	Out->SetNumberField(FString(Prefix) + TEXT("Count"), Count);
-	Out->SetNumberField(FString(Prefix) + TEXT("Offset"), Offset);
-	Out->SetNumberField(FString(Prefix) + TEXT("Limit"), Limit);
-	Out->SetBoolField(FString(Prefix) + TEXT("HasMore"), bHasMore);
-}
 
 // One domain's records, or one family's in it, in canonical id order.
 TArray<const FMcpCapabilityRecord*> RecordsIn(const FMcpCapabilityStore& Store, const FString& Domain, const FString* Family)
@@ -44,36 +27,20 @@ TArray<const FMcpCapabilityRecord*> RecordsIn(const FMcpCapabilityStore& Store, 
 	TArray<const FMcpCapabilityRecord*> Out;
 	for (const FMcpCapabilityRecord& Record : Store.GetRecords())
 	{
-		if (Record.Domain.Equals(Domain, ESearchCase::CaseSensitive) &&
+		if (McpIsListed(Record) && Record.Domain.Equals(Domain, ESearchCase::CaseSensitive) &&
 			(!Family || Record.Family.Equals(*Family, ESearchCase::CaseSensitive))) Out.Add(&Record);
 	}
 	return Out;
 }
 
-TSharedPtr<FJsonObject> BrowseCall(const FString& Domain, const FString& Family)
-{
-	TSharedPtr<FJsonObject> Next = GatewayBuildNextCall(TEXT("describe"), FString(), FString(), FString());
-	if (!Domain.IsEmpty()) Next->SetStringField(TEXT("domain"), Domain);
-	if (!Family.IsEmpty()) Next->SetStringField(TEXT("family"), Family);
-	return Next;
-}
 
-TSharedPtr<FJsonObject> BrowseEnvelope(const TCHAR* Scope, const FMcpCapabilityStore& Store)
-{
-	auto Out = MakeShared<FJsonObject>();
-	Out->SetBoolField(TEXT("success"), true);
-	Out->SetStringField(TEXT("operation"), TEXT("describe"));
-	Out->SetStringField(TEXT("catalogRevision"), Store.GetCatalogRevision());
-	Out->SetStringField(TEXT("scope"), Scope);
-	return Out;
-}
 
 TSharedPtr<FJsonObject> UnknownDomain(const FMcpCapabilityStore& Store, const FString& Domain)
 {
 	TSharedPtr<FJsonObject> Error = GatewayError(TEXT("describe"), TEXT("UNKNOWN_DOMAIN"),
 		FString::Printf(TEXT("Unknown domain '%s'."), *Domain));
 	Error->SetArrayField(TEXT("suggestions"), McpHandlerUtils::ToJsonStringArray(GatewayClosestMatches(Domain, Store.GetDomains(), 3)));
-	Error->SetObjectField(TEXT("nextCall"), BrowseCall(FString(), FString()));
+	Error->SetObjectField(TEXT("nextCall"), McpDescribeListing::BrowseCall(FString(), FString()));
 	return Error;
 }
 
@@ -84,29 +51,34 @@ TSharedPtr<FJsonObject> UnknownFamily(const FString& Domain, const FString& Fami
 	Error->SetStringField(TEXT("domain"), Domain);
 	Error->SetArrayField(TEXT("availableFamilies"), McpHandlerUtils::ToJsonStringArray(Families));
 	Error->SetArrayField(TEXT("suggestions"), McpHandlerUtils::ToJsonStringArray(GatewayClosestMatches(Family, Families, 3)));
-	Error->SetObjectField(TEXT("nextCall"), BrowseCall(Domain, FString()));
+	Error->SetObjectField(TEXT("nextCall"), McpDescribeListing::BrowseCall(Domain, FString()));
 	return Error;
 }
+
+
 
 TSharedPtr<FJsonObject> DescribeCatalog(const FMcpCapabilityStore& Store, int32 Offset, int32 Limit)
 {
 	const TArray<FString> Domains = Store.GetDomains();
 	bool bHasMore = false;
 	TArray<TSharedPtr<FJsonValue>> Rows;
-	for (const FString& Domain : ListingPage(Domains, Offset, Limit, bHasMore))
+	for (const FString& Domain : McpDescribeListing::ListingPage(Domains, Offset, Limit, bHasMore))
 	{
 		const TArray<const FMcpCapabilityRecord*> Records = RecordsIn(Store, Domain, nullptr);
 		auto Row = MakeShared<FJsonObject>();
 		Row->SetStringField(TEXT("domain"), Domain);
 		Row->SetNumberField(TEXT("capabilityCount"), Records.Num());
 		Row->SetNumberField(TEXT("familyCount"), McpDistinctSorted(Records, RecordFamily).Num());
-		Row->SetObjectField(TEXT("nextCall"), BrowseCall(Domain, FString()));
+		Row->SetObjectField(TEXT("nextCall"), McpDescribeListing::BrowseCall(Domain, FString()));
 		Rows.Add(MakeShared<FJsonValueObject>(Row));
 	}
-	TSharedPtr<FJsonObject> Out = BrowseEnvelope(TEXT("catalog"), Store);
-	SetListing(Out, TEXT("domains"), TEXT("domain"), Rows, Domains.Num(), Offset, Limit, bHasMore);
-	Out->SetNumberField(TEXT("capabilityCount"), Store.GetRecords().Num());
-	Out->SetStringField(TEXT("message"), TEXT("Catalog domains. Drill into a domain to list its families, then a family to list capabilities."));
+	TSharedPtr<FJsonObject> Out = McpDescribeListing::BrowseEnvelope(TEXT("catalog"), Store);
+	Out->SetArrayField(TEXT("intents"), McpDescribeIntentRows(Store));
+	McpDescribeListing::SetListing(Out, TEXT("domains"), TEXT("domain"), Rows, Domains.Num(), Offset, Limit, bHasMore);
+	int32 Listed = 0;
+	for (const FMcpCapabilityRecord& Record : Store.GetRecords()) Listed += McpIsListed(Record) ? 1 : 0;
+	Out->SetNumberField(TEXT("capabilityCount"), Listed);
+	Out->SetStringField(TEXT("message"), TEXT("The 12 intent families, then the catalog domains. Pick the intent your request is (describe it, or search with it), or drill into a domain to list its families, then a family to list capabilities."));
 	return Out;
 }
 
@@ -117,17 +89,17 @@ TSharedPtr<FJsonObject> DescribeDomain(const FMcpCapabilityStore& Store, const F
 	const TArray<FString> Families = McpDistinctSorted(Records, RecordFamily);
 	bool bHasMore = false;
 	TArray<TSharedPtr<FJsonValue>> Rows;
-	for (const FString& Family : ListingPage(Families, Offset, Limit, bHasMore))
+	for (const FString& Family : McpDescribeListing::ListingPage(Families, Offset, Limit, bHasMore))
 	{
 		auto Row = MakeShared<FJsonObject>();
 		Row->SetStringField(TEXT("family"), Family);
 		Row->SetNumberField(TEXT("capabilityCount"), RecordsIn(Store, Domain, &Family).Num());
-		Row->SetObjectField(TEXT("nextCall"), BrowseCall(Domain, Family));
+		Row->SetObjectField(TEXT("nextCall"), McpDescribeListing::BrowseCall(Domain, Family));
 		Rows.Add(MakeShared<FJsonValueObject>(Row));
 	}
-	TSharedPtr<FJsonObject> Out = BrowseEnvelope(TEXT("domain"), Store);
+	TSharedPtr<FJsonObject> Out = McpDescribeListing::BrowseEnvelope(TEXT("domain"), Store);
 	Out->SetStringField(TEXT("domain"), Domain);
-	SetListing(Out, TEXT("families"), TEXT("family"), Rows, Families.Num(), Offset, Limit, bHasMore);
+	McpDescribeListing::SetListing(Out, TEXT("families"), TEXT("family"), Rows, Families.Num(), Offset, Limit, bHasMore);
 	Out->SetStringField(TEXT("message"), TEXT("Domain families. Drill into a family to list its capabilities."));
 	return Out;
 }
@@ -141,7 +113,7 @@ TSharedPtr<FJsonObject> DescribeFamily(const FMcpCapabilityStore& Store, const F
 	if (Records.Num() == 0) return UnknownFamily(Domain, Family, McpDistinctSorted(InDomain, RecordFamily));
 	bool bHasMore = false;
 	TArray<TSharedPtr<FJsonValue>> Rows;
-	for (const FMcpCapabilityRecord* Record : ListingPage(Records, Offset, Limit, bHasMore))
+	for (const FMcpCapabilityRecord* Record : McpDescribeListing::ListingPage(Records, Offset, Limit, bHasMore))
 	{
 		auto Row = MakeShared<FJsonObject>();
 		Row->SetStringField(TEXT("capability"), Record->Id);
@@ -156,10 +128,10 @@ TSharedPtr<FJsonObject> DescribeFamily(const FMcpCapabilityStore& Store, const F
 		Row->SetObjectField(TEXT("nextCall"), Next);
 		Rows.Add(MakeShared<FJsonValueObject>(Row));
 	}
-	TSharedPtr<FJsonObject> Out = BrowseEnvelope(TEXT("family"), Store);
+	TSharedPtr<FJsonObject> Out = McpDescribeListing::BrowseEnvelope(TEXT("family"), Store);
 	Out->SetStringField(TEXT("domain"), Domain);
 	Out->SetStringField(TEXT("family"), Family);
-	SetListing(Out, TEXT("capabilities"), TEXT("capability"), Rows, Records.Num(), Offset, Limit, bHasMore);
+	McpDescribeListing::SetListing(Out, TEXT("capabilities"), TEXT("capability"), Rows, Records.Num(), Offset, Limit, bHasMore);
 	Out->SetStringField(TEXT("message"), TEXT("Family capabilities. Drill into a capability for its exact contract."));
 	return Out;
 }
@@ -170,6 +142,7 @@ TSharedPtr<FJsonObject> McpGatewayDescribeBrowse(
 {
 	const int32 Limit = Input.bHasLimit ? FMath::Clamp(Input.Limit, 1, McpDescribeMaxLimit) : McpDescribeMaxLimit;
 	const int32 Offset = FMath::Max(0, Input.Offset);
+	if (Input.bHasIntent) return McpDescribeIntent(Store, Input.Intent, Offset, Limit, IsToolEnabled);
 	if (Input.bHasFamily)
 	{
 		// A family without a domain belongs to the first domain, in name order, that has it (resolveDomainForFamily).
@@ -198,7 +171,7 @@ TSharedPtr<FJsonObject> McpGatewayToolSummary(
 	const int32 Limit = Input.bHasLimit ? FMath::Clamp(Input.Limit, 1, McpDescribeMaxLimit) : Filtered.Num();
 	const int32 Offset = FMath::Max(0, Input.Offset);
 	bool bHasMore = false;
-	const TArray<FString> Paged = ListingPage(Filtered, Offset, Limit, bHasMore);
+	const TArray<FString> Paged = McpDescribeListing::ListingPage(Filtered, Offset, Limit, bHasMore);
 	const FMcpToolDefinition* Definition = FMcpToolRegistry::Get().FindTool(Tool);
 	auto Out = MakeShared<FJsonObject>();
 	Out->SetBoolField(TEXT("success"), true);
@@ -207,7 +180,7 @@ TSharedPtr<FJsonObject> McpGatewayToolSummary(
 	Out->SetStringField(TEXT("category"), Definition ? Definition->GetCategory() : FString());
 	Out->SetStringField(TEXT("description"), Definition ? Definition->GetDescription() : FString());
 	Out->SetBoolField(TEXT("enabled"), bEnabled);
-	SetListing(Out, TEXT("actions"), TEXT("action"), McpHandlerUtils::ToJsonStringArray(Paged), Filtered.Num(), Offset, Limit, bHasMore);
+	McpDescribeListing::SetListing(Out, TEXT("actions"), TEXT("action"), McpHandlerUtils::ToJsonStringArray(Paged), Filtered.Num(), Offset, Limit, bHasMore);
 	Out->SetStringField(TEXT("scope"), TEXT("tool"));
 	Out->SetBoolField(TEXT("perActionSchemas"), false);
 	const FString First = Paged.Num() > 0 ? Paged[0] : (Actions.Num() > 0 ? Actions[0] : FString());

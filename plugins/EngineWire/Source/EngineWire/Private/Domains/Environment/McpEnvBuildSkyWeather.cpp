@@ -62,6 +62,27 @@ bool ConfigureSkyRigActor(
     return bResult;
 }
 
+// The mobility a new rig light gets: lightMobility when given, else Movable where the scene is lit dynamically (Lumen
+// global illumination, or a project without static lighting) and the engine's own default otherwise. A Stationary sun
+// waits for a lighting build that a dynamically lit scene never runs, and until then every shadow it casts reads "Preview".
+void SetRigLightMobility(FEnvironmentBuildContext &Context, const TCHAR *ClassPath, const FString &Name)
+{
+    const FString Wanted = GetJsonStringField(Context.Payload, TEXT("lightMobility")).ToLower();
+    const IConsoleVariable *Gi = IConsoleManager::Get().FindConsoleVariable(TEXT("r.DynamicGlobalIlluminationMethod"));
+    const IConsoleVariable *Static = IConsoleManager::Get().FindConsoleVariable(TEXT("r.AllowStaticLighting"));
+    const bool bDynamic = (Gi && Gi->GetInt() == 1) || (Static && Static->GetInt() == 0);
+    const EComponentMobility::Type Mobility = Wanted == TEXT("static") ? EComponentMobility::Static
+        : Wanted == TEXT("stationary") ? EComponentMobility::Stationary
+        : Wanted == TEXT("movable") || bDynamic ? EComponentMobility::Movable : EComponentMobility::Stationary;
+    UClass *Class = LoadClass<AActor>(nullptr, ClassPath);
+    AActor *Light = Class ? McpFindActorByNameOrClass(Class, Name) : nullptr;
+    if (!Light || !Light->GetRootComponent()) return;
+    Light->GetRootComponent()->Modify();
+    Light->GetRootComponent()->SetMobility(Mobility);
+    Context.Resp->SetStringField(Class->IsChildOf(ADirectionalLight::StaticClass()) ? TEXT("sunMobility") : TEXT("skyLightMobility"),
+                                 StaticEnum<EComponentMobility::Type>()->GetNameStringByValue(Mobility));
+}
+
 bool CreateSkySphereRig(FEnvironmentBuildContext &Context)
 {
     const FString BaseName = GetJsonStringField(Context.Payload, TEXT("name"));
@@ -94,6 +115,14 @@ bool CreateSkySphereRig(FEnvironmentBuildContext &Context)
         TEXT("skyLight"), TEXT("skyLightActorPath"),
         bSkyLightCreated, SkyLightMessage, SkyLightError);
 
+    if (bDirectionalCreated || Context.Payload->HasField(TEXT("lightMobility")))
+    {
+        SetRigLightMobility(Context, TEXT("/Script/Engine.DirectionalLight"), DirectionalName);
+    }
+    if (bSkyLightCreated || Context.Payload->HasField(TEXT("lightMobility")))
+    {
+        SetRigLightMobility(Context, TEXT("/Script/Engine.SkyLight"), SkyLightName);
+    }
     const int32 CreatedActorCount =
         (bAtmosphereCreated ? 1 : 0) +
         (bDirectionalCreated ? 1 : 0) +

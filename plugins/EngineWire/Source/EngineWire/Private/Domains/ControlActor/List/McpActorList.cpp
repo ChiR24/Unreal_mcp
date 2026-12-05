@@ -4,7 +4,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsTransforms.h"
 #include "Foundation/Reflection/McpPropertyReflection.h"
-#include "Debug/DebugDrawComponent.h"
+#include "Domains/ControlActor/List/McpActorBox.h"
 
 // control_actor.list, moved out of the lookup file when near and radius made it two passes: the actors that pass
 // the filters (and the radius) are collected and, with near, sorted by distance, then paged and described.
@@ -15,28 +15,13 @@ struct FMcpListedActor {
   double BoundsSize = 0.0;
 };
 
-// The actor's world bounding box: GetActorBounds' without debug-draw components (the gameplay debugger's renderer
-// claims a million-unit box round the origin, which put its replicator at distance 0 from every point in PIE) and
-// without editor-only ones (a camera's frustum claims a world-sized box). An actor with no bounds left (a camera, a
-// target point) is the point at its location, not the world origin.
-FBox McpListedActorBox(const AActor *Actor) {
-  FBox Box(ForceInit);
-  Actor->ForEachComponent<UPrimitiveComponent>(false, [&Box](const UPrimitiveComponent *Primitive) {
-    if (Primitive->IsRegistered() && !Primitive->IsEditorOnly() && !Primitive->IsA<UDebugDrawComponent>())
-      Box += Primitive->Bounds.GetBox();
-  });
-  return Box.IsValid ? Box : FBox(Actor->GetActorLocation(), Actor->GetActorLocation());
-}
-
 // How far the point is from the actor's box: 0 when the box contains it, so a big slab under the point is at
 // distance 0. OutBoundsSize is the box's half-diagonal, which orders equally near actors: of those containing the
 // point, the smallest is the thing at that spot, and the foliage actor, whose box covers the level, comes last.
 double McpDistanceToActorBounds(const AActor *Actor, const FVector &Point, double &OutBoundsSize) {
-  FVector Origin, Extent;
-  McpListedActorBox(Actor).GetCenterAndExtents(Origin, Extent);
-  OutBoundsSize = Extent.Size();
-  const FVector Outside = (Point - Origin).GetAbs() - Extent;
-  return FVector(FMath::Max(Outside.X, 0.0), FMath::Max(Outside.Y, 0.0), FMath::Max(Outside.Z, 0.0)).Size();
+  const FBox Box = McpListedActorBox(Actor);
+  OutBoundsSize = Box.GetExtent().Size();
+  return McpDistanceToBox(Box, Point);
 }
 } // namespace
 

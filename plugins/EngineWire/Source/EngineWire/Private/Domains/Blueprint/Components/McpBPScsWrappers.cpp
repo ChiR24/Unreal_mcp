@@ -54,7 +54,9 @@ bool HandleBlueprintScsWrappers(const FBlueprintActionContext &Context) {
   // A part moved inside another part, or below the actor's capsule, is named in the reply of the three edits below.
   TSharedPtr<FJsonObject> Result;
   if (ActionMatchesPattern(TEXT("reparent_scs_component"))) {
-    Result = FSCSHandlers::ReparentSCSComponent(BPPath, CompName, GetJsonStringField(Payload, TEXT("newParent")));
+    Result = GetJsonBoolField(Payload, TEXT("makeRoot"), false)
+                 ? FSCSHandlers::MakeSCSRoot(BPPath, CompName)
+                 : FSCSHandlers::ReparentSCSComponent(BPPath, CompName, GetJsonStringField(Payload, TEXT("newParent")));
   } else if (ActionMatchesPattern(TEXT("set_scs_transform"))) {
     Result = FSCSHandlers::SetSCSComponentTransform(BPPath, CompName, Payload);
   } else if (ActionMatchesPattern(TEXT("set_scs_property"))) {

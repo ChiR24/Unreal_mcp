@@ -98,6 +98,12 @@ struct FAssignment
 // Writes the assignments into the mesh asset in one rebuild of its render data (McpAssetMeshMats.cpp).
 void ApplyAssignments(const FMeshSlots& Slots, const TArray<FAssignment>& Assignments);
 
+// addSlots and lodSections of a static mesh (McpAssetMeshLodMats.cpp): true when the mesh changed.
+bool ApplySlotStructure(FMeshSlots& Slots, const TSharedPtr<FJsonObject>& Payload, TArray<TSharedPtr<FJsonValue>>& Refused, TArray<FString>& Lines);
+
+// Each LOD's sections and the slot each draws: [{lod, sectionSlots}].
+TArray<TSharedPtr<FJsonValue>> LodSectionTable(const UStaticMesh& Mesh);
+
 // The slot an entry names: a whole number (also as text), or a slot name. A refusal says why and which code it is.
 inline bool ResolveSlot(const FMeshSlots& Slots, const TSharedPtr<FJsonValue>& Value, int32& OutIndex, FString& OutReason,
                         FString& OutCode)

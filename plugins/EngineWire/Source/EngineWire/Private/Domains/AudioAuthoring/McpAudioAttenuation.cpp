@@ -44,6 +44,42 @@ TSharedPtr<FJsonObject> HandleAttenuationActions(const FString& SubAction, const
 		return Response;
 	}
 
+	// set_cue_concurrency, play_sound_at_location and create_ambient_sound take a concurrency asset, and nothing made one.
+	if (SubAction == TEXT("create_sound_concurrency"))
+	{
+		const FString Name = GetJsonStringField(Params, TEXT("name"), TEXT(""));
+		const FString Path = NormalizeAudioPath(GetJsonStringField(Params, TEXT("path"), TEXT("/Game/Audio/Concurrency")), false);
+		if (Name.IsEmpty())
+		{
+			return McpHandlerUtils::BuildErrorResponse(TEXT("MISSING_NAME"), TEXT("Name is required"));
+		}
+		double MaxCount = 0.0;
+		const bool bMaxCount = Params->TryGetNumberField(TEXT("maxCount"), MaxCount);
+		if (bMaxCount && (MaxCount < 1.0 || MaxCount != FMath::FloorToDouble(MaxCount)))
+		{
+			return McpHandlerUtils::BuildErrorResponse(TEXT("INVALID_ARGUMENT"), TEXT("maxCount must be a whole number of voices, 1 or more"));
+		}
+		FString CreateError, CreateCode;
+		UPackage* Package = McpCreatePackageForNewAsset(Path / Name, CreateError, CreateCode);
+		if (!Package)
+		{
+			return McpHandlerUtils::BuildErrorResponse(CreateCode, CreateError);
+		}
+		USoundConcurrency* Concurrency = NewObject<USoundConcurrency>(Package, FName(*Name), RF_Public | RF_Standalone | RF_Transactional);
+		if (bMaxCount)
+		{
+			Concurrency->Concurrency.MaxCount = static_cast<int32>(MaxCount);
+		}
+		FAssetRegistryModule::AssetCreated(Concurrency);
+		SaveAudioAsset(Concurrency, GetJsonBoolField(Params, TEXT("save"), true));
+		Response->SetBoolField(TEXT("success"), true);
+		Response->SetStringField(TEXT("assetPath"), Concurrency->GetPathName());
+		Response->SetNumberField(TEXT("maxCount"), Concurrency->Concurrency.MaxCount);
+		Response->SetStringField(TEXT("message"), FString::Printf(TEXT("SoundConcurrency '%s' created"), *Concurrency->GetName()));
+		McpHandlerUtils::AddVerification(Response, Concurrency);
+		return Response;
+	}
+
 	if (SubAction == TEXT("configure_distance_attenuation"))
 	{
 		bool bSave = GetJsonBoolField(Params, TEXT("save"), true);

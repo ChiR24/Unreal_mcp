@@ -64,9 +64,9 @@ TArray<TSharedPtr<FJsonValue>> McpNaniteFlagMaterials(const TArray<UMaterialInte
   return Flagged;
 }
 
-// Turns Nanite on for one mesh, rebuilds and saves it, and writes what it reads back into Resp. Returns why it could
-// not, with OutCode, or an empty string.
-FString McpNaniteRebuildOne(const FString &Given, double TrianglePercent, const TSharedPtr<FJsonObject> &Resp,
+// Turns Nanite on (or off) for one mesh, rebuilds and saves it, and writes what it reads back into Resp. Returns why it
+// could not, with OutCode, or an empty string.
+FString McpNaniteRebuildOne(const FString &Given, bool bEnable, double TrianglePercent, const TSharedPtr<FJsonObject> &Resp,
                             FString &OutCode) {
   const FString MeshPath = SanitizeProjectRelativePath(Given);
   if (MeshPath.IsEmpty()) {
@@ -80,7 +80,7 @@ FString McpNaniteRebuildOne(const FString &Given, double TrianglePercent, const 
   }
   // Nanite draws only opaque and masked materials (translucency is an off-by-default 5.8 experiment): a glass slot
   // would show the default material, so such a mesh is left as it is.
-  for (const FStaticMaterial &Slot : StaticMesh->GetStaticMaterials()) {
+  for (const FStaticMaterial &Slot : bEnable ? StaticMesh->GetStaticMaterials() : TArray<FStaticMaterial>()) {
     const EBlendMode Blend = Slot.MaterialInterface ? Slot.MaterialInterface->GetBlendMode() : BLEND_Opaque;
     if (Blend == BLEND_Opaque || Blend == BLEND_Masked) continue;
     OutCode = TEXT("NANITE_UNSUPPORTED_MATERIAL");
@@ -90,19 +90,19 @@ FString McpNaniteRebuildOne(const FString &Given, double TrianglePercent, const 
                            *StaticMesh->GetName(), *Slot.MaterialSlotName.ToString(), *Slot.MaterialInterface->GetName());
   }
 
-  const TArray<UMaterialInterface *> Unflagged = McpNaniteUnflagged(StaticMesh);
+  const TArray<UMaterialInterface *> Unflagged = bEnable ? McpNaniteUnflagged(StaticMesh) : TArray<UMaterialInterface *>();
 
   // Only bEnabled and the kept share change; the mesh's other Nanite settings stay as they are.
   FMeshNaniteSettings &Settings = MCP_STATIC_MESH_NANITE_SETTINGS(StaticMesh);
-  Settings.bEnabled = true;
-  Settings.KeepPercentTriangles = static_cast<float>(TrianglePercent / 100.0);
+  Settings.bEnabled = bEnable;
+  if (bEnable) Settings.KeepPercentTriangles = static_cast<float>(TrianglePercent / 100.0);
   // New settings do nothing until the render data is rebuilt, and are gone on the next load
   // unless saved: this used to rebuild on 5.7+ only, save never, and echo the request back.
   StaticMesh->Build(true);
   StaticMesh->MarkPackageDirty();
   if (!McpSafeAssetSave(StaticMesh)) {
     OutCode = TEXT("SAVE_FAILED");
-    return FString::Printf(TEXT("Nanite was turned on for %s, but the mesh could not be saved."), *MeshPath);
+    return FString::Printf(TEXT("Nanite was turned %s for %s, but the mesh could not be saved."), bEnable ? TEXT("on") : TEXT("off"), *MeshPath);
   }
 
   const FMeshNaniteSettings &After = MCP_STATIC_MESH_NANITE_SETTINGS(StaticMesh);
@@ -126,6 +126,9 @@ bool UEngineWireSubsystem::HandleNaniteRebuildMesh(
   // Percent of the source triangles Nanite keeps (the record's default: all of them).
   double TrianglePercent = GetJsonNumberField(Payload, TEXT("trianglePercent"), 100.0);
   TrianglePercent = FMath::Clamp(TrianglePercent, 0.0, 100.0);
+  // enabled false turns Nanite off (the mesh draws its LODs again); the kept share is then left as it was.
+  const bool bEnable = GetJsonBoolField(Payload, TEXT("enabled"), true);
+  const TCHAR *State = bEnable ? TEXT("on") : TEXT("off");
 
   // The record declares assetPath (one mesh) and assetPaths (several).
   FString MeshPath;
@@ -146,7 +149,7 @@ bool UEngineWireSubsystem::HandleNaniteRebuildMesh(
       TSharedPtr<FJsonObject> Row = McpHandlerUtils::CreateResultObject();
       Row->SetStringField(TEXT("assetPath"), Given);
       FString Code;
-      const FString Error = McpNaniteRebuildOne(Given, TrianglePercent, Row, Code);
+      const FString Error = McpNaniteRebuildOne(Given, bEnable, TrianglePercent, Row, Code);
       if (!Error.IsEmpty()) {
         Row->SetStringField(TEXT("error"), Error);
         Problems.Add(Error);
@@ -159,8 +162,8 @@ bool UEngineWireSubsystem::HandleNaniteRebuildMesh(
     }
     TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
     Resp->SetArrayField(TEXT("meshes"), Rows);
-    const FString Summary = FString::Printf(TEXT("Nanite on for %d of %d meshes, keeping %.1f%% of their triangles; rebuilt and saved"),
-                                            Rows.Num() - Problems.Num(), Rows.Num(), TrianglePercent);
+    const FString Summary = FString::Printf(TEXT("Nanite %s for %d of %d meshes, keeping %.1f%% of their triangles; rebuilt and saved"),
+                                            State, Rows.Num() - Problems.Num(), Rows.Num(), TrianglePercent);
     if (Problems.Num() > 0) {
       const FString More = Problems.Num() > 1 ? FString::Printf(TEXT(" (%d more under meshes)"), Problems.Num() - 1) : FString();
       SendAutomationResponse(Socket, RequestId, false, Summary + TEXT("; ") + Problems[0] + More, Resp,
@@ -173,7 +176,7 @@ bool UEngineWireSubsystem::HandleNaniteRebuildMesh(
 
   TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
   FString Code;
-  const FString Error = McpNaniteRebuildOne(MeshPath, TrianglePercent, Resp, Code);
+  const FString Error = McpNaniteRebuildOne(MeshPath, bEnable, TrianglePercent, Resp, Code);
   if (!Error.IsEmpty()) {
     SendAutomationError(Socket, RequestId, Error, Code);
     return true;
@@ -184,8 +187,8 @@ bool UEngineWireSubsystem::HandleNaniteRebuildMesh(
   const FString FlagNote = Resp->TryGetArrayField(TEXT("materialsFlagged"), Flagged) && Flagged
       ? FString::Printf(TEXT("; gave %d of its materials the Nanite usage flag and saved them"), Flagged->Num()) : FString();
   SendAutomationResponse(Socket, RequestId, true,
-                         FString::Printf(TEXT("Nanite on for %s, keeping %.1f%% of its triangles; rebuilt and saved%s"),
-                                         *MeshName, Resp->GetNumberField(TEXT("trianglePercent")), *FlagNote),
+                         FString::Printf(TEXT("Nanite %s for %s, keeping %.1f%% of its triangles; rebuilt and saved%s"),
+                                         State, *MeshName, Resp->GetNumberField(TEXT("trianglePercent")), *FlagNote),
                          Resp, FString());
   return true;
 }

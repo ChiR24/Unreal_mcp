@@ -38,6 +38,9 @@ public:
                        const FString &ComponentName,
                        const FString &NewParentName);
 
+  // McpSCSMakeRoot.cpp: the part becomes the actor's root, the old root under it (the editor's Make New Root).
+  static TSharedPtr<FJsonObject> MakeSCSRoot(const FString &BlueprintPath, const FString &ComponentName);
+
   static TSharedPtr<FJsonObject>
   SetSCSComponentTransform(const FString &BlueprintPath,
                            const FString &ComponentName,

@@ -1,6 +1,7 @@
 // McpNativeGatewaySearch.cpp — see header for the cross-surface contract.
 
 #include "MCP/Gateway/McpNativeGatewaySearch.h"
+#include "MCP/Gateway/Availability/McpCapabilitySwitches.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Domains/Scripts/McpRecipes.h"
 #include "MCP/Gateway/McpNativeGatewayCanonicalJson.h"
@@ -8,7 +9,12 @@
 #include "MCP/Gateway/McpNativeGatewayCatalog.h"
 #include "MCP/Gateway/McpNativeGatewayGuidance.h"
 #include "MCP/Gateway/McpNativeGatewaySearchMatch.h"
-#include "MCP/Gateway/Search/McpSearchIntent.h"
+#include "MCP/Gateway/Search/McpSearchSupport.h"
+#include "MCP/Gateway/Search/McpSearchCamelCase.h"
+#include "MCP/Gateway/Search/Dense/McpDenseSearch.h"
+#include "MCP/Gateway/Search/McpSearchIntentFamilies.h"
+#include "MCP/Gateway/Search/McpSearchPlanners.h"
+#include "MCP/Gateway/Search/McpSearchRerank.h"
 #include "MCP/Gateway/Search/McpSearchTypos.h"
 #include "MCP/Execute/McpNativeGatewayCanonicalRecords.h"
 #include "MCP/Execute/Request/McpFoldVariantRules.h"
@@ -21,47 +27,6 @@ struct FScoredRecord
 	int32 Score = 0;
 };
 
-bool HasExactly(const TArray<FString>& Values, const FString& Value)
-{
-	return Values.ContainsByPredicate([&Value](const FString& Entry) { return Entry.Equals(Value, ESearchCase::CaseSensitive); });
-}
-
-// A rejected filter hands back the same search with that filter replaced by its closest declared value.
-TSharedPtr<FJsonObject> GuidedFilterError(const FString& ErrorCode, const FString& Message, const TCHAR* Dimension,
-	const FString& Target, const TArray<FString>& Candidates, const FString& Domain)
-{
-	TSharedPtr<FJsonObject> Error = GatewayError(TEXT("search"), ErrorCode, Message);
-	const TArray<FString> Suggestions = GatewayClosestMatches(Target, Candidates, 3);
-	Error->SetArrayField(TEXT("suggestions"), McpHandlerUtils::ToJsonStringArray(Suggestions));
-	TSharedPtr<FJsonObject> Next = GatewayBuildNextCall(TEXT("search"), FString(), FString(), FString());
-	if (!Domain.IsEmpty()) Next->SetStringField(TEXT("domain"), Domain);
-	if (Suggestions.Num() > 0) Next->SetStringField(Dimension, Suggestions[0]);
-	Error->SetObjectField(TEXT("nextCall"), Next);
-	return Error;
-}
-
-// A row is a reply, not a fingerprint: a confident hit's signature example (playRate 1.25) failed the whole search.
-bool RenderedLength(const TSharedPtr<FJsonObject>& View, int32& OutLength)
-{
-	FString Rendered;
-	if (!McpCanonicalJsonObject(View, Rendered, /*bAllowFractions=*/true)) return false;
-	OutLength = Rendered.Len();
-	return true;
-}
-
-// The offset a nextCursor names, "c:<offset>". At most 9 digits, so the
-// offset stays an int32: the catalog holds a few hundred records.
-bool DecodeCursor(const FString& Cursor, int32& OutOffset)
-{
-	const FString Digits = Cursor.StartsWith(TEXT("c:"), ESearchCase::CaseSensitive) ? Cursor.RightChop(2) : FString();
-	if (Digits.IsEmpty() || Digits.Len() > 9) return false;
-	for (const TCHAR Ch : Digits)
-	{
-		if (Ch < TEXT('0') || Ch > TEXT('9')) return false;
-	}
-	OutOffset = FCString::Atoi(*Digits);
-	return true;
-}
 }
 
 TSharedPtr<FJsonObject> McpGatewayCatalogUnavailable(
@@ -85,17 +50,19 @@ TSharedPtr<FJsonObject> McpGatewaySearchCapabilities(
 	// socket worker busy ranking every record against a million words.
 	constexpr int32 McpSearchMaxQueryChars = 512;
 	// A word no record could match is a typo of the nearest catalog word (Search/McpSearchTypos.cpp): "spwan actor".
+	// CamelCase is split first, while the case is still there (Search/McpSearchCamelCase.h): "create GameplayEffect" is
+	// "create gameplay effect".
 	TArray<FMcpQueryCorrection> Corrections;
-	const FString Query =
-		McpCorrectQuery(Input.Query.Left(McpSearchMaxQueryChars).TrimStartAndEnd().ToLower(), Store, Corrections);
+	const FString Query = McpCorrectQuery(
+		McpSplitCamelCase(Input.Query.Left(McpSearchMaxQueryChars).TrimStartAndEnd()).ToLower(), Store, Corrections);
 	const int32 Limit = FMath::Clamp(Input.Limit, 1, McpSearchMaxLimit);
 	int32 Offset = FMath::Max(0, Input.Offset);
 	const FString& Revision = Store.GetCatalogRevision();
 
 	// Every filter is checked before ranking, case-sensitively.
-	if (Input.bHasDomain && !HasExactly(Store.GetDomains(), Input.Domain))
+	if (Input.bHasDomain && !McpSearchSupport::HasExactly(Store.GetDomains(), Input.Domain))
 	{
-		return GuidedFilterError(TEXT("UNKNOWN_DOMAIN"),
+		return McpSearchSupport::GuidedFilterError(TEXT("UNKNOWN_DOMAIN"),
 			FString::Printf(TEXT("Unknown domain '%s'. Call describe with no selector to list domains."), *Input.Domain),
 			TEXT("domain"), Input.Domain, Store.GetDomains(), FString());
 	}
@@ -108,16 +75,16 @@ TSharedPtr<FJsonObject> McpGatewaySearchCapabilities(
 			if (!Input.bHasDomain || Record.Domain.Equals(Input.Domain, ESearchCase::CaseSensitive)) InScope.Add(&Record);
 		}
 		const TArray<FString> Families = McpDistinctSorted(InScope, [](const FMcpCapabilityRecord& R) -> FString { return R.Family; });
-		if (!HasExactly(Families, Input.Family))
+		if (!McpSearchSupport::HasExactly(Families, Input.Family))
 		{
-			return GuidedFilterError(TEXT("UNKNOWN_FAMILY"),
+			return McpSearchSupport::GuidedFilterError(TEXT("UNKNOWN_FAMILY"),
 				FString::Printf(TEXT("Unknown family '%s'. Call describe on the domain to list its families."), *Input.Family),
 				TEXT("family"), Input.Family, Families, Input.bHasDomain ? Input.Domain : FString());
 		}
 	}
-	if (Input.bHasTool && !HasExactly(Store.GetParents(), Input.Tool))
+	if (Input.bHasTool && !McpSearchSupport::HasExactly(Store.GetParents(), Input.Tool))
 	{
-		return GuidedFilterError(TEXT("UNKNOWN_TOOL"),
+		return McpSearchSupport::GuidedFilterError(TEXT("UNKNOWN_TOOL"),
 			FString::Printf(TEXT("Unknown tool '%s'. Call search without a tool filter to browse capabilities."), *Input.Tool),
 			TEXT("tool"), Input.Tool, Store.GetParents(), FString());
 	}
@@ -126,15 +93,24 @@ TSharedPtr<FJsonObject> McpGatewaySearchCapabilities(
 		TArray<const FMcpCapabilityRecord*> All;
 		for (const FMcpCapabilityRecord& Record : Store.GetRecords()) All.Add(&Record);
 		const TArray<FString> Effects = McpDistinctSorted(All, [](const FMcpCapabilityRecord& R) -> FString { return R.Effect; });
-		if (!HasExactly(Effects, Input.Effect))
+		if (!McpSearchSupport::HasExactly(Effects, Input.Effect))
 		{
-			return GuidedFilterError(TEXT("UNKNOWN_EFFECT"),
+			return McpSearchSupport::GuidedFilterError(TEXT("UNKNOWN_EFFECT"),
 				FString::Printf(TEXT("Unknown effect '%s'. Declared effects: %s."), *Input.Effect, *FString::Join(Effects, TEXT(", "))),
 				TEXT("effect"), Input.Effect, Effects, FString());
 		}
 	}
 
-	if (Input.bHasCursor && !DecodeCursor(Input.Cursor, Offset))
+	if (Input.bHasIntent && !McpFindIntentFamily(Input.Intent))
+	{
+		TArray<FString> Intents;
+		for (const FMcpIntentFamily& Family : McpIntentFamilies()) Intents.Add(Family.Id);
+		return McpSearchSupport::GuidedFilterError(TEXT("UNKNOWN_INTENT"),
+			FString::Printf(TEXT("Unknown intent '%s'. The intent families: %s."), *Input.Intent, *FString::Join(Intents, TEXT(", "))),
+			TEXT("intent"), Input.Intent, Intents, FString());
+	}
+
+	if (Input.bHasCursor && !McpSearchSupport::DecodeCursor(Input.Cursor, Offset))
 	{
 		TSharedPtr<FJsonObject> Error = GatewayError(TEXT("search"), TEXT("INVALID_CURSOR"),
 			TEXT("cursor is not a gateway search cursor. Re-run search without a cursor."));
@@ -165,35 +141,39 @@ TSharedPtr<FJsonObject> McpGatewaySearchCapabilities(
 	McpSearchWords(Query, AllWords);
 	TArray<FString> ContentWords;
 	McpSearchContentWords(AllWords, ContentWords);
-	const bool bLeadIsAction = ContentWords.Num() >= 2 && McpSearchIsWholeAction(ContentWords[0], Store);
 
 	TArray<FScoredRecord> Scored;
-	for (const FMcpCapabilityRecord& Record : Store.GetRecords())
+	TArray<FMcpRerankCandidate> Candidates;
+	const TArray<FMcpCapabilityRecord>& Records = Store.GetRecords();
+	for (int32 RecordIndex = 0; RecordIndex < Records.Num(); ++RecordIndex)
 	{
+		const FMcpCapabilityRecord& Record = Records[RecordIndex];
 		if (bExact)
 		{
 			if (!Record.Id.Equals(ExactId, ESearchCase::CaseSensitive)) continue;
 		}
-		else if ((Input.bHasDomain && !Record.Domain.Equals(Input.Domain, ESearchCase::CaseSensitive))
+		// A record of an opt-in integration that is off is not in the catalog; an exact lookup still says how to turn it on.
+		else if (!McpIsListed(Record)
+			|| (Input.bHasDomain && !Record.Domain.Equals(Input.Domain, ESearchCase::CaseSensitive))
 			|| (Input.bHasFamily && !Record.Family.Equals(Input.Family, ESearchCase::CaseSensitive))
 			|| (Input.bHasTool && !Record.Parent.Equals(Input.Tool, ESearchCase::CaseSensitive))
 			|| (Input.bHasEffect && !Record.Effect.Equals(Input.Effect, ESearchCase::CaseSensitive))
+			|| (Input.bHasIntent && !Record.Intent.Equals(Input.Intent, ESearchCase::CaseSensitive))
 			|| (Input.bHasAction && !Record.DispatchAction.Equals(Input.Action, ESearchCase::CaseSensitive)
 				&& !Record.LegacyPairs.ContainsByPredicate([&Input](const FMcpLegacyPair& Pair) { return Pair.Action.Equals(Input.Action, ESearchCase::CaseSensitive); })))
 		{
 			continue;
 		}
 
+		// Every in-scope record is a candidate; ranking keeps those a match rule fired on or BM25 scored.
+		Candidates.AddDefaulted_GetRef().Record = RecordIndex;
+	}
+	const bool bHybrid = !Query.IsEmpty() && McpSearchRankCandidates(Store, Query, AllWords, ContentWords, Candidates);
+	for (const FMcpRerankCandidate& Candidate : Candidates)
+	{
 		FScoredRecord Entry;
-		Entry.Record = &Record;
-		if (Query.IsEmpty())
-		{
-			Scored.Add(MoveTemp(Entry));
-			continue;
-		}
-		FMcpSearchMatch Match;
-		if (!McpSearchScoreRecord(Record, Query, AllWords, ContentWords, bLeadIsAction, McpSearchGenericWords(Store), Match)) continue;
-		Entry.Score = Match.Score;
+		Entry.Record = &Records[Candidate.Record];
+		Entry.Score = Candidate.Score;
 		Scored.Add(MoveTemp(Entry));
 	}
 
@@ -209,7 +189,7 @@ TSharedPtr<FJsonObject> McpGatewaySearchCapabilities(
 	// describe; consent still needs describe's grant.
 	FString TopConsent;
 	const bool bConfident = !Query.IsEmpty() && Offset == 0 && Scored.Num() > 0 && Scored[0].Score > 0 &&
-		(Scored.Num() == 1 || Scored[1].Score * 100 <= Scored[0].Score * McpSearchConfidentRatioPercent) &&
+		(Scored.Num() == 1 || Scored[1].Score * 100 <= Scored[0].Score * (bHybrid ? McpSearchHybridConfidentRatioPercent : McpSearchConfidentRatioPercent)) &&
 		Scored[0].Record->Policy.IsValid() && Scored[0].Record->Policy->TryGetStringField(TEXT("consent"), TopConsent) &&
 		TopConsent.Equals(TEXT("none"), ESearchCase::CaseSensitive) && IsToolEnabled(Scored[0].Record->Parent) &&
 		McpRunsOnThisEngine(*Scored[0].Record);
@@ -222,14 +202,21 @@ TSharedPtr<FJsonObject> McpGatewaySearchCapabilities(
 	bool bBudgetExceeded = false;
 	bool bSigned = false;
 	bool bRelevance = false;
+	bool bPlanners = false;
+	TSet<FString> Shown;
+	TArray<const FMcpCapabilityRecord*> Ranked;
+	TArray<int32> Scores;
+	for (const FScoredRecord& Entry : Scored) { Ranked.Add(Entry.Record); Scores.Add(Entry.Score); }
 	for (int32 Index = Offset; Index < Total && Results.Num() < Limit; ++Index)
 	{
 		// A first page of a query ends where a row scores under McpSearchKeepRatioPercent of the top one (3 rows at least);
-		// nextCursor reads on, so nothing is lost: past the top few, rows sit at a fifth to a third of it.
+		// nextCursor reads on, so nothing is lost.
 		bRelevance = !Query.IsEmpty() && Offset == 0 && Results.Num() >= 3 && Scored[Index].Score * 100 < Scored[0].Score * McpSearchKeepRatioPercent;
 		if (bRelevance) break;
 		const FMcpCapabilityRecord& Record = *Scored[Index].Record;
 		const TSharedPtr<FJsonObject> View = McpSearchRow(Record, IsToolEnabled(Record.Parent));
+		// A step an engine plans as part of a whole job names that engine, unless the page already listed it.
+		bPlanners = (!Query.IsEmpty() && McpSearchPlanners::AddToRow(*View, Record, Store, Query, Ranked, Shown)) || bPlanners;
 		if (Index == 0 && bConfident)
 		{
 			View->SetStringField(TEXT("summary"), Record.Summary); // the row a model may execute from keeps its whole summary
@@ -242,13 +229,13 @@ TSharedPtr<FJsonObject> McpGatewaySearchCapabilities(
 			View->SetObjectField(TEXT("executeCall"), Execute);
 		}
 		int32 Size = 0;
-		bool bRendered = RenderedLength(View, Size);
+		bool bRendered = McpSearchSupport::RenderedLength(View, Size);
 		// The first row's signature goes before the row does; a page no row fits says so.
 		if (bRendered && Results.Num() == 0 && Size > Budget && View->HasField(TEXT("signature")))
 		{
 			View->RemoveField(TEXT("signature"));
 			View->RemoveField(TEXT("executeCall"));
-			bRendered = RenderedLength(View, Size);
+			bRendered = McpSearchSupport::RenderedLength(View, Size);
 		}
 		if (!bRendered)
 		{
@@ -263,6 +250,7 @@ TSharedPtr<FJsonObject> McpGatewaySearchCapabilities(
 		}
 		Bytes += Size;
 		bSigned = bSigned || View->HasField(TEXT("signature"));
+		Shown.Add(Record.Id);
 		Results.Add(MakeShared<FJsonValueObject>(View));
 	}
 
@@ -284,6 +272,14 @@ TSharedPtr<FJsonObject> McpGatewaySearchCapabilities(
 	Out->SetStringField(TEXT("message"), bSigned
 		? TEXT("The first result carries signature and executeCall: fill params from the signature and send executeCall, or describe it first for the full contract.")
 		: TEXT("Results are compact. Call describe with an exact capability before execute."));
+	if (bPlanners) McpSearchPlanners::NoteInMessage(*Out);
+	// Whether meaning ranked the page too (Search/Dense/McpDenseSearch.h): lexical alone while the encoder warms or failed.
+	FString DenseDetail;
+	const McpDenseSearch::EState Dense = McpDenseSearch::GetState(&DenseDetail);
+	// A ranked page says how it was ranked; the encoder can come ready while it ranks.
+	const bool bHybridPage = Query.IsEmpty() ? Dense == McpDenseSearch::EState::Ready : bHybrid;
+	Out->SetStringField(TEXT("ranking"), bHybridPage ? TEXT("hybrid") : TEXT("lexical"));
+	if (Dense != McpDenseSearch::EState::Ready && !DenseDetail.IsEmpty()) Out->SetStringField(TEXT("rankingDetail"), DenseDetail);
 	if (bHasMore && !bBudgetExceeded) Out->SetStringField(TEXT("nextCursor"), FString::Printf(TEXT("c:%d"), Offset + Results.Num()));
 	// Not even one row fits: a cursor would name the page just read, so the reply says the one thing that helps.
 	if (bBudgetExceeded)
@@ -292,10 +288,11 @@ TSharedPtr<FJsonObject> McpGatewaySearchCapabilities(
 		Out->SetStringField(TEXT("message"), FString::Printf(
 			TEXT("No result fits maxBytes=%d. Raise maxBytes and retry; this page cannot advance at the current budget."), Budget));
 	}
+	if (!Query.IsEmpty() && !Input.bHasIntent && Offset == 0 && Total > 0) Out->SetArrayField(TEXT("intents"), McpSearchIntentGroups(Ranked, Scores, Input.Query));
 	if (Results.Num() == 0 && Total == 0) McpSearchEmptyAdvice(*Out, Input.Query);
 	// Saved recipes (system_control save_recipe) the request names, on an unfiltered first page (McpRecipesSearch.cpp).
 	// They are project data, so only for a caller list_recipes would answer (Read scope or Admin).
-	const bool bFiltered = bExact || Input.bHasDomain || Input.bHasFamily || Input.bHasTool || Input.bHasAction || Input.bHasEffect;
+	const bool bFiltered = bExact || Input.bHasDomain || Input.bHasFamily || Input.bHasTool || Input.bHasAction || Input.bHasEffect || Input.bHasIntent;
 	const TArray<TSharedPtr<FJsonValue>> Recipes = !Input.bMayReadProject || bFiltered || Offset > 0 ? TArray<TSharedPtr<FJsonValue>>() : McpRecipes::SearchRows(ContentWords, 3);
 	if (Recipes.Num() > 0) Out->SetArrayField(TEXT("recipes"), Recipes);
 	if (Input.Coercions.Num() > 0) Out->SetArrayField(TEXT("coercions"), Input.Coercions);

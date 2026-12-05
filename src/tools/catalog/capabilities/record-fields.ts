@@ -6,6 +6,7 @@ import {
   DATA_ACCESS_CLASSES,
   EDITOR_STATES,
   IDEMPOTENCY_CLASSES,
+  INTENT_FAMILIES,
   LATENCY_CLASSES,
   POLICY_SCOPES,
   RESOURCE_CLASSES,
@@ -28,14 +29,19 @@ export const hashesSchema = z.strictObject({
   content: z.string().regex(HEX64, 'expected 64-char lowercase hex sha256')
 });
 
-const discoverySchema = z.strictObject({
+const discoveryFields = {
   domain: z.string(),
   family: z.string(),
   topics: z.array(z.string()),
   summary: z.string(),
   whenToUse: z.array(z.string()),
-  whenNotToUse: z.array(z.string())
-});
+  whenNotToUse: z.array(z.string()),
+  // The lower-level capabilities this one plans and applies as one job (records/composes.ts).
+  composes: z.array(CapabilityIdSchema).min(1).optional()
+};
+// A source may name its intent family; records/intents.ts derives it otherwise, so every final record carries one.
+const sourceDiscoverySchema = z.strictObject({ ...discoveryFields, intent: z.enum(INTENT_FAMILIES).optional() });
+const discoverySchema = z.strictObject({ ...discoveryFields, intent: z.enum(INTENT_FAMILIES) });
 
 const exampleSchema = z.strictObject({
   title: z.string(),
@@ -49,7 +55,9 @@ const availabilitySchema = z.strictObject({
   // Role ids (MVVM.Binding.Source) or a role table's domain (MVVM: every role in it that is not optional); a version is
   // never a requirement.
   roles: z.array(z.string().regex(/^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9]*)*$/u)).min(1).optional(),
-  compiled: z.array(z.string().regex(/^[A-Z][A-Z0-9_]*$/u)).min(1).optional()
+  compiled: z.array(z.string().regex(/^[A-Z][A-Z0-9_]*$/u)).min(1).optional(),
+  // Opt-in integrations (McpCapabilitySwitches.cpp names them), off until a person turns them on.
+  switches: z.array(z.string().regex(/^[A-Z][A-Za-z0-9]*$/u)).min(1).optional()
 });
 
 const behaviorSchema = z.strictObject({
@@ -121,11 +129,14 @@ const legacyIdsSchema = z
   .array(legacyIdSchema)
   .min(1, 'a capability must declare the legacyIds pair it is reachable through');
 
+/** A final record's discovery: the intent family is required there. */
+export const recordDiscoverySchema = discoverySchema;
+
 export const sourceShape = {
   id: CapabilityIdSchema,
   aliases: z.array(CapabilityAliasSchema),
   legacyIds: legacyIdsSchema,
-  discovery: discoverySchema,
+  discovery: sourceDiscoverySchema,
   schemas: z.strictObject({
     input: Draft202012ObjectSchemaSchema,
     output: Draft202012ObjectSchemaSchema

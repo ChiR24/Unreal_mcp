@@ -10,9 +10,6 @@
 #include "Safety/McpSafeOperationsAssetSave.h"
 #include "Safety/McpSafeOperationsLevelSave.h"
 
-using McpSafeOperations::McpSafeAssetSave;
-using McpSafeOperations::McpSafeLevelSave;
-
 namespace McpLevelHandlers {
 TArray<UPackage*> AddBlockingDirtyPackages(const TSharedPtr<FJsonObject>& Result) {
   int32 WorldCount = 0;
@@ -51,16 +48,19 @@ bool SaveBlockingDirtyPackagesForLevelLoad(int32& OutInitialWorldPackages,
                                            int32& OutInitialContentPackages,
                                            int32& OutRemainingWorldPackages,
                                            int32& OutRemainingContentPackages,
-                                           int32& OutFailedPackages) {
+                                           int32& OutFailedPackages,
+                                           TArray<FString>* OutFailedNames) {
   OutFailedPackages = 0;
   const TArray<UPackage*> Packages = McpSafeOperations::McpBlockingDirtyPackages(OutInitialWorldPackages);
   OutInitialContentPackages = Packages.Num() - OutInitialWorldPackages;
   for (UPackage* Package : Packages) {
     UWorld* PackageWorld = UWorld::FindWorldInPackage(Package);
     const bool bSaved = PackageWorld && PackageWorld->PersistentLevel
-        ? McpSafeLevelSave(PackageWorld->PersistentLevel, Package->GetName())
-        : McpSafeAssetSave(Package);
+        ? McpSafeOperations::McpSafeLevelSave(PackageWorld->PersistentLevel, Package->GetName())
+        : McpSafeOperations::McpSafeAssetSave(Package);
     OutFailedPackages += bSaved ? 0 : 1;
+    if (!bSaved && OutFailedNames)
+      OutFailedNames->Add(Package->GetName());
   }
 
   FlushRenderingCommands();

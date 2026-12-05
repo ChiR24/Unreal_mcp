@@ -10,15 +10,17 @@ namespace {
 
 bool ValidateMediaUrl(const FString &Url, FString &OutCode,
                       FString &OutError) {
-  if (Url.StartsWith(TEXT("file://"), ESearchCase::IgnoreCase)) {
+  // img:// is an image sequence's folder (ImgMediaSource), held to the same local roots as a file.
+  const bool bFolder = Url.StartsWith(TEXT("img://"), ESearchCase::IgnoreCase);
+  if (bFolder || Url.StartsWith(TEXT("file://"), ESearchCase::IgnoreCase)) {
     FString ResolvedPath;
     if (!McpSequencePathSecurity::ValidateLocalPath(
-            Url.Mid(7), McpSequencePathSecurity::ELocalPathUse::MediaInput,
+            Url.Mid(bFolder ? 6 : 7), McpSequencePathSecurity::ELocalPathUse::MediaInput,
             ResolvedPath, OutError)) {
       OutCode = TEXT("MEDIA_PATH_NOT_ALLOWED");
       return false;
     }
-    if (!IFileManager::Get().FileExists(*ResolvedPath)) {
+    if (bFolder ? !IFileManager::Get().DirectoryExists(*ResolvedPath) : !IFileManager::Get().FileExists(*ResolvedPath)) {
       OutCode = TEXT("MEDIA_FILE_NOT_FOUND");
       OutError = TEXT("The referenced media file does not exist");
       return false;

@@ -21,7 +21,7 @@ export const FUNCTIONS_EVENTS_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['A new callable function must be created on the Blueprint.', 'A parent function with a return value must be overridden, such as a widget\'s OnKeyDown to handle a key.'],
     whenNotToUse: ['An event handler is needed (use add_event).'],
     inputProps: {
-      blueprintPath: P.blueprintPath, functionName: P.functionName, inputs: P.inputs, outputs: P.outputs,
+      blueprintPath: P.blueprintPath, functionName: P.functionName, inputs: P.inputs, outputs: P.outputs, localVariables: P.localVariables,
       isPublic: { type: 'boolean', description: 'Access specifier: true public (the default), false private (callable only from this Blueprint).' },
       pure: { type: 'boolean', description: 'Pure function (the Details panel\'s Pure checkbox): its call nodes have no exec pins. Default false.' },
     },

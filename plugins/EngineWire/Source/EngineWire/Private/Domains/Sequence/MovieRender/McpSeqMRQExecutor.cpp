@@ -44,6 +44,16 @@ TSubclassOf<UMoviePipelineExecutorBase> ResolveExecutorClass(
       return nullptr;
     UClass *Loaded =
         LoadClass<UMoviePipelineExecutorBase>(nullptr, *ExecutorClassPath);
+    // The in-process executor renders in the game world of a -game process: in the editor it finds no world, so
+    // OpenLevel goes nowhere and the job never starts while the queue stays busy until its timeout.
+    if (Loaded && GIsEditor && Loaded->IsChildOf(UMoviePipelineInProcessExecutor::StaticClass())) {
+      OutMessage = FString::Printf(
+          TEXT("%s renders inside a game process (-game with -MoviePipelineConfig), not the editor; leave executorClass "
+               "out for the editor's Play In Editor executor."),
+          *ExecutorClassPath);
+      OutCode = TEXT("MRQ_EXECUTOR_NEEDS_GAME");
+      return nullptr;
+    }
     if (Loaded && Loaded->IsChildOf(UMoviePipelineExecutorBase::StaticClass()))
       return Loaded;
     OutMessage =

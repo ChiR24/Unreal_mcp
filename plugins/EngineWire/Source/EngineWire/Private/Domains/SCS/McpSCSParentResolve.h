@@ -10,6 +10,7 @@
 #include "Engine/SimpleConstructionScript.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpScsLookup.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpPropCdoComponents.h"
+#include "Domains/SCS/McpSCSSupport.h"
 
 namespace McpScsParent {
 
@@ -91,7 +92,13 @@ inline bool AttachNodeToNamedParent(UBlueprint *Blueprint,
     return false;
   }
 
-  if (USCS_Node *ParentNode = FindScsNodeByName(SCS, Trimmed)) {
+  USCS_Node *ParentNode = FindScsNodeByName(SCS, Trimmed);
+  // RootComponent, DefaultSceneRoot or Root names the root as add_scs_component takes it; here only a node of that
+  // exact name was found, so a Blueprint whose root is its own mesh refused attachTo "DefaultSceneRoot".
+  if (!ParentNode && McpSCSHandlers::IsSCSRootAlias(SCS, Trimmed)) {
+    ParentNode = McpSCSHandlers::SCSRootAliasNode(SCS);
+  }
+  if (ParentNode) {
     // A parent under the node left a cycle no root reaches: its components vanished from spawned actors and
     // GetAllNodes recursed without end. IsChildOf counts the node itself.
     if (ParentNode->IsChildOf(Child)) {

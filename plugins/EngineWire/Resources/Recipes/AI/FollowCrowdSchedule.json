@@ -1,0 +1,408 @@
+{
+  "description": "An agent that lives a crowd's day: every tick it asks its CrowdSchedule actor where agent CrowdIndex should be at this game time (ScheduleTargetAt), walks there with SimpleMoveToLocation when the place changes, keeps the activity it is there for in CrowdActivity (for animation or other behaviour to read; None at home), and once within 60 cm turns to face the way the slot faces. CrowdSchedule and CrowdIndex are instance editable; BeginPlay takes the level's first schedule actor when CrowdSchedule is not set. The pawn needs an AI controller (Auto Possess AI) with path following, as a Character's default AI controller has, and a navmesh.",
+  "tag": "FollowCrowdSchedule",
+  "placeholders": {
+    "ScheduleType": "The CrowdSchedule variable's type: Object:<the schedule Blueprint's generated class path>.",
+    "ScheduleClass": "The schedule Blueprint's generated class path (/Game/.../BP_CrowdSchedule.BP_CrowdSchedule_C)."
+  },
+  "variables": [
+    {
+      "variableName": "CrowdSchedule",
+      "variableType": "{{ScheduleType}}",
+      "category": "Crowd",
+      "instanceEditable": true
+    },
+    {
+      "variableName": "CrowdIndex",
+      "variableType": "Int",
+      "defaultValue": 0,
+      "category": "Crowd",
+      "instanceEditable": true
+    },
+    {
+      "variableName": "CrowdLastTarget",
+      "variableType": "Vector",
+      "category": "Crowd"
+    },
+    {
+      "variableName": "CrowdActivity",
+      "variableType": "Name",
+      "category": "Crowd"
+    }
+  ],
+  "hooks": [
+    {
+      "id": "fcBegin",
+      "event": "BeginPlay"
+    },
+    {
+      "id": "fcTick",
+      "event": "Tick"
+    }
+  ],
+  "eventGraph": [
+    {
+      "edit": "create_node",
+      "id": "fcHas",
+      "nodeType": "VariableGet",
+      "memberName": "CrowdSchedule"
+    },
+    {
+      "edit": "create_node",
+      "id": "fcHasValid",
+      "nodeType": "CallFunction",
+      "memberName": "IsValid",
+      "memberClass": "/Script/Engine.KismetSystemLibrary"
+    },
+    {
+      "edit": "create_node",
+      "id": "fcHasBranch",
+      "nodeType": "Branch"
+    },
+    {
+      "edit": "create_node",
+      "id": "fcFind",
+      "nodeType": "CallFunction",
+      "memberName": "GetActorOfClass",
+      "memberClass": "/Script/Engine.GameplayStatics",
+      "pinDefaults": {
+        "ActorClass": "{{ScheduleClass}}"
+      }
+    },
+    {
+      "edit": "create_node",
+      "id": "fcKeep",
+      "nodeType": "VariableSet",
+      "memberName": "CrowdSchedule"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcHas.CrowdSchedule",
+      "to": "$fcHasValid.Object"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcHasValid.ReturnValue",
+      "to": "$fcHasBranch.Condition"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcBegin.then",
+      "to": "$fcHasBranch.execute"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcHasBranch.else",
+      "to": "$fcFind.execute"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcFind.then",
+      "to": "$fcKeep.execute"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcFind.ReturnValue",
+      "to": "$fcKeep.CrowdSchedule"
+    },
+    {
+      "edit": "create_node",
+      "id": "fcPlan",
+      "nodeType": "VariableGet",
+      "memberName": "CrowdSchedule"
+    },
+    {
+      "edit": "create_node",
+      "id": "fcValid",
+      "nodeType": "CallFunction",
+      "memberName": "IsValid",
+      "memberClass": "/Script/Engine.KismetSystemLibrary"
+    },
+    {
+      "edit": "create_node",
+      "id": "fcValidBranch",
+      "nodeType": "Branch"
+    },
+    {
+      "edit": "create_node",
+      "id": "fcTime",
+      "nodeType": "CallFunction",
+      "memberName": "GetGameTimeInSeconds",
+      "memberClass": "/Script/Engine.GameplayStatics"
+    },
+    {
+      "edit": "create_node",
+      "id": "fcIndex",
+      "nodeType": "VariableGet",
+      "memberName": "CrowdIndex"
+    },
+    {
+      "edit": "create_node",
+      "id": "fcAt",
+      "nodeType": "CallFunction",
+      "memberName": "ScheduleTargetAt",
+      "memberClass": "{{ScheduleClass}}"
+    },
+    {
+      "edit": "create_node",
+      "id": "fcLast",
+      "nodeType": "VariableGet",
+      "memberName": "CrowdLastTarget"
+    },
+    {
+      "edit": "create_node",
+      "id": "fcNew",
+      "nodeType": "CallFunction",
+      "memberName": "NotEqual_VectorVector",
+      "memberClass": "/Script/Engine.KismetMathLibrary",
+      "pinDefaults": {
+        "ErrorTolerance": 1
+      }
+    },
+    {
+      "edit": "create_node",
+      "id": "fcGo",
+      "nodeType": "CallFunction",
+      "memberName": "BooleanAND",
+      "memberClass": "/Script/Engine.KismetMathLibrary"
+    },
+    {
+      "edit": "create_node",
+      "id": "fcGoBranch",
+      "nodeType": "Branch"
+    },
+    {
+      "edit": "create_node",
+      "id": "fcRemember",
+      "nodeType": "VariableSet",
+      "memberName": "CrowdLastTarget"
+    },
+    {
+      "edit": "create_node",
+      "id": "fcController",
+      "nodeType": "CallFunction",
+      "memberName": "GetController",
+      "memberClass": "/Script/Engine.Pawn"
+    },
+    {
+      "edit": "create_node",
+      "id": "fcMove",
+      "nodeType": "CallFunction",
+      "memberName": "SimpleMoveToLocation",
+      "memberClass": "/Script/AIModule.AIBlueprintHelperLibrary"
+    },
+    {
+      "edit": "create_node",
+      "id": "fcDoing",
+      "nodeType": "VariableSet",
+      "memberName": "CrowdActivity"
+    },
+    {
+      "edit": "create_node",
+      "id": "fcHere",
+      "nodeType": "CallFunction",
+      "memberName": "K2_GetActorLocation",
+      "memberClass": "/Script/Engine.Actor"
+    },
+    {
+      "edit": "create_node",
+      "id": "fcDistance",
+      "nodeType": "CallFunction",
+      "memberName": "Vector_Distance2D",
+      "memberClass": "/Script/Engine.KismetMathLibrary"
+    },
+    {
+      "edit": "create_node",
+      "id": "fcNear",
+      "nodeType": "CallFunction",
+      "memberName": "Less_DoubleDouble",
+      "memberClass": "/Script/Engine.KismetMathLibrary",
+      "pinDefaults": {
+        "B": 60
+      }
+    },
+    {
+      "edit": "create_node",
+      "id": "fcThere",
+      "nodeType": "CallFunction",
+      "memberName": "BooleanAND",
+      "memberClass": "/Script/Engine.KismetMathLibrary"
+    },
+    {
+      "edit": "create_node",
+      "id": "fcFaceBranch",
+      "nodeType": "Branch"
+    },
+    {
+      "edit": "create_node",
+      "id": "fcFacing",
+      "nodeType": "CallFunction",
+      "memberName": "MakeRotator",
+      "memberClass": "/Script/Engine.KismetMathLibrary",
+      "pinDefaults": {
+        "Roll": 0,
+        "Pitch": 0
+      }
+    },
+    {
+      "edit": "create_node",
+      "id": "fcFace",
+      "nodeType": "CallFunction",
+      "memberName": "K2_SetActorRotation",
+      "memberClass": "/Script/Engine.Actor",
+      "pinDefaults": {
+        "bTeleportPhysics": false
+      }
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcPlan.CrowdSchedule",
+      "to": "$fcValid.Object"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcValid.ReturnValue",
+      "to": "$fcValidBranch.Condition"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcTick.then",
+      "to": "$fcValidBranch.execute"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcPlan.CrowdSchedule",
+      "to": "$fcAt.self"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcIndex.CrowdIndex",
+      "to": "$fcAt.Index"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcTime.ReturnValue",
+      "to": "$fcAt.Seconds"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcAt.Target",
+      "to": "$fcNew.A"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcLast.CrowdLastTarget",
+      "to": "$fcNew.B"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcAt.Found",
+      "to": "$fcGo.A"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcNew.ReturnValue",
+      "to": "$fcGo.B"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcValidBranch.then",
+      "to": "$fcGoBranch.execute"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcGo.ReturnValue",
+      "to": "$fcGoBranch.Condition"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcGoBranch.then",
+      "to": "$fcRemember.execute"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcAt.Target",
+      "to": "$fcRemember.CrowdLastTarget"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcRemember.then",
+      "to": "$fcMove.execute"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcController.ReturnValue",
+      "to": "$fcMove.Controller"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcAt.Target",
+      "to": "$fcMove.Goal"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcMove.then",
+      "to": "$fcDoing.execute"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcAt.Activity",
+      "to": "$fcDoing.CrowdActivity"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcDoing.then",
+      "to": "$fcFaceBranch.execute"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcGoBranch.else",
+      "to": "$fcFaceBranch.execute"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcHere.ReturnValue",
+      "to": "$fcDistance.V1"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcAt.Target",
+      "to": "$fcDistance.V2"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcDistance.ReturnValue",
+      "to": "$fcNear.A"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcAt.Found",
+      "to": "$fcThere.A"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcNear.ReturnValue",
+      "to": "$fcThere.B"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcThere.ReturnValue",
+      "to": "$fcFaceBranch.Condition"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcFaceBranch.then",
+      "to": "$fcFace.execute"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcAt.Yaw",
+      "to": "$fcFacing.Yaw"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcFacing.ReturnValue",
+      "to": "$fcFace.NewRotation"
+    }
+  ]
+}

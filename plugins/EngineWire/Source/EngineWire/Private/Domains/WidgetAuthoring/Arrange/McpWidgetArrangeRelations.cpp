@@ -9,9 +9,6 @@ namespace McpWidgetArrange
 {
 namespace
 {
-using McpCassowary::ERelation;
-using McpCassowary::FConstraint;
-
 enum class EArrangeLine : uint8
 {
     Left,
@@ -25,7 +22,7 @@ enum class EArrangeLine : uint8
 };
 
 // The terms of a widget's line: its variables are 4 * Widget + 0..3 (left, top, width, height).
-void ArrangeLine(FConstraint& Row, int32 Widget, EArrangeLine Line, double Sign)
+void ArrangeLine(McpCassowary::FConstraint& Row, int32 Widget, EArrangeLine Line, double Sign)
 {
     const int32 Left = 4 * Widget;
     const bool bX = Line == EArrangeLine::Left || Line == EArrangeLine::Right || Line == EArrangeLine::CenterX;
@@ -60,8 +57,10 @@ bool ArrangeLineOf(const FString& Type, EArrangeLine& Out)
 }
 
 // The relation as rows "terms + constant (relation) 0".
-TArray<FConstraint> ArrangeRows(const FRelation& R, const FVector2D& Panel)
+TArray<McpCassowary::FConstraint> ArrangeRows(const FRelation& R, const FVector2D& Panel)
 {
+    using McpCassowary::FConstraint;
+    using McpCassowary::ERelation;
     TArray<FConstraint> Rows;
     const auto Row = [&Rows, &R](ERelation Relation, double Constant) -> FConstraint&
     {
@@ -196,7 +195,7 @@ bool ParseRelations(const TArray<TSharedPtr<FJsonValue>>& Json, TArray<FString>&
 
 bool AddRelation(McpCassowary::FSolver& Solver, const FRelation& Relation, const FVector2D& Panel)
 {
-    for (const FConstraint& Row : ArrangeRows(Relation, Panel))
+    for (const McpCassowary::FConstraint& Row : ArrangeRows(Relation, Panel))
     {
         if (!Solver.AddConstraint(Row))
         {
@@ -208,8 +207,9 @@ bool AddRelation(McpCassowary::FSolver& Solver, const FRelation& Relation, const
 
 double Residual(const FRelation& Relation, const TArray<FArrangeBox>& Boxes, const FVector2D& Panel)
 {
+    using McpCassowary::ERelation;
     double Worst = 0.0;
-    for (const FConstraint& Row : ArrangeRows(Relation, Panel))
+    for (const McpCassowary::FConstraint& Row : ArrangeRows(Relation, Panel))
     {
         double Value = Row.Constant;
         for (const TPair<int32, double>& Term : Row.Terms)

@@ -32,7 +32,7 @@ const testCases = [
     toolName: 'manage_blueprint',
     arguments: { action: 'create', name: blueprintName, savePath: TEST_FOLDER, parentClass: 'Actor' },
     expected: 'success',
-    captureResult: { key: 'blueprintPath', fromField: 'result.assetPath' }
+    captureResult: { key: 'blueprintPath', fromField: 'result.blueprintPath' }
   },
   { scenario: 'Setup: spawn test actor', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: testActorName, location: { x: 0, y: 0, z: 100 } }, expected: 'success' },
 
@@ -213,6 +213,21 @@ const testCases = [
   { scenario: 'ERROR: set_focus refuses two targets', toolName: 'manage_ai', arguments: { action: 'set_focus', controllerPath: '${captured:controllerPath}', focusPlayer: true, focusTag: 'FocusTarget' }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'DELETE: clear_focus', toolName: 'manage_ai', arguments: { action: 'clear_focus', controllerPath: '${captured:controllerPath}' }, expected: 'success', assertions: [{ path: 'structuredContent.result.removed', equals: true, label: 'the focus logic came out' }] },
 
+  // === VERIFY ===
+  { scenario: 'VERIFY: verify_quests proves a key-and-gate chain finishable in every order', toolName: 'manage_ai', arguments: { action: 'verify_quests', quests: [{ name: 'FindKey', grants: ['Key'] }, { name: 'OpenGate', requires: ['Key'], grants: ['GateOpen'] }, { name: 'Escape', requires: ['GateOpen', 'Map'] }], startFacts: ['Map'], maxStates: 100000 }, expected: 'success', assertions: [{ path: 'structuredContent.result.verdict', equals: 'sound', label: 'every required quest can be finished' }, { path: 'structuredContent.result.exhausted', equals: true, label: 'the search finished' }] },
+  { scenario: 'VERIFY: verify_quests finds the quest a choice locks out', toolName: 'manage_ai', arguments: { action: 'verify_quests', quests: [{ name: 'SideWithA', forbids: ['SidedB'], grants: ['SidedA'] }, { name: 'SideWithB', forbids: ['SidedA'], grants: ['SidedB'] }, { name: 'FinaleA', requires: ['SidedA'] }, { name: 'FinaleB', requires: ['SidedB'] }] }, expected: 'success', assertions: [{ path: 'structuredContent.result.verdict', equals: 'issues', label: 'one side strands the other finale' }] },
+  { scenario: 'Setup: a row struct for quests read from a table', toolName: 'manage_asset', arguments: { action: 'create_row_struct', name: `S_Quest_${ts}`, path: TEST_FOLDER, save: true }, expected: 'success', captureResult: { key: 'questStruct', fromField: 'result.assetPath' } },
+  { scenario: 'Setup: a quest table', toolName: 'manage_asset', arguments: { action: 'create_data_table', name: `DT_Quests_${ts}`, path: TEST_FOLDER, rowStructPath: '${captured:questStruct}', save: true }, expected: 'success', captureResult: { key: 'questTable', fromField: 'result.assetPath' } },
+  { scenario: 'Setup: a quest row', toolName: 'manage_asset', arguments: { action: 'add_data_table_row', dataTablePath: '${captured:questTable}', rowName: 'Tutorial', rowData: {}, save: true }, expected: 'success' },
+  { scenario: 'VERIFY: verify_quests reads quests from a Data Table\'s rows', toolName: 'manage_ai', arguments: { action: 'verify_quests', dataTable: '${captured:questTable}' }, expected: 'success', assertions: [{ path: 'structuredContent.result.quests', length: 1, label: 'the row is a quest' }] },
+  { scenario: 'ERROR: verify_quests with neither quests nor a table', toolName: 'manage_ai', arguments: { action: 'verify_quests', startFacts: ['Map'] }, expected: 'error|MISSING_REQUIRED_ONEOF' },
+  { scenario: 'Setup: a second child under Root, which selection never reaches past the first', toolName: 'manage_ai', arguments: { action: 'add_state_tree_state', stateTreePath: '${captured:stateTreePath}', stateName: `Orphan_${ts}`, parentStateName: 'Root', stateType: 'State' }, expected: 'success' },
+  { scenario: 'VERIFY: verify_state_tree finds the child no play selects', toolName: 'manage_ai', arguments: { action: 'verify_state_tree', stateTreePath: '${captured:stateTreePath}', maxStates: 100000 }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.unreachable', includes: `Orphan_${ts}`, label: 'the second child is unreachable' },
+    { path: 'structuredContent.result.exhausted', equals: true, label: 'the search finished' },
+  ] },
+  { scenario: 'ERROR: verify_state_tree on a State Tree that does not exist', toolName: 'manage_ai', arguments: { action: 'verify_state_tree', stateTreePath: `${TEST_FOLDER}/ST_NoSuchTree`, maxStates: 100000 }, expected: 'error|NOT_FOUND' },
+
   // === CLEANUP ===
   { scenario: 'Cleanup: delete test actor', toolName: 'control_actor', arguments: { action: 'delete', actorName: testActorName }, expected: 'success|not found' },
   { scenario: 'Cleanup: delete mass spawner', toolName: 'control_actor', arguments: { action: 'delete', actorName: massSpawnerName }, expected: 'success|not found' },
@@ -240,7 +255,7 @@ const testCases = [
       toolName: 'manage_ai',
       arguments: { action: 'create', name: behaviorTreeName, savePath: TEST_FOLDER },
       expected: 'success',
-      captureResult: { key: 'behaviorTreePath', fromField: 'assetPath' }
+      captureResult: { key: 'behaviorTreePath', fromField: 'result.assetPath' }
     },
     // The graph route builds a tree from nothing, as the editor does: nodes first, then the Root node linked to a
     // composite. A tree with no root composite was refused ("requires UE 5.3+" on every version).
@@ -251,14 +266,14 @@ const testCases = [
       toolName: 'manage_ai',
       arguments: { action: 'add_node', assetPath: '${captured:behaviorTreePath}', nodeType: 'Sequence', x: 0, y: 0 },
       expected: 'success',
-      captureResult: { key: 'sequenceNodeId', fromField: 'nodeId' }
+      captureResult: { key: 'sequenceNodeId', fromField: 'result.nodeId' }
     },
     {
       scenario: 'ADD: add wait task node',
       toolName: 'manage_ai',
       arguments: { action: 'add_node', assetPath: '${captured:behaviorTreePath}', nodeType: 'Wait', x: 300, y: 120 },
       expected: 'success',
-      captureResult: { key: 'waitNodeId', fromField: 'nodeId' }
+      captureResult: { key: 'waitNodeId', fromField: 'result.nodeId' }
     },
     // === CONNECT ===
     {
@@ -284,6 +299,8 @@ const testCases = [
       toolName: 'control_editor',
       arguments: { action: 'redo' },
       expected: 'success',
+      // A twin would redo a second time with nothing left to redo.
+      foldTwin: false,
       assertions: [{ path: 'structuredContent.result.transaction', equals: 'Connect Behavior Tree Nodes', label: 'the link is redone' }]
     },
     {
@@ -392,11 +409,44 @@ const testCases = [
   const LO = -34000;
   const slab = (name, x0, y0, x1, y1) => ({ actorName: `MCP_Layout${name}_${ts}`, location: { x: LO + (x0 + x1) / 2, y: LO + (y0 + y1) / 2, z: -10 }, scale: [(x1 - x0) / 100, (y1 - y0) / 100, 0.2] });
   const LAYOUT_BOX = { center: { x: LO + 1800, y: LO + 500, z: 0 }, extent: { x: 1900, y: 600, z: 200 } };
+  // verify_lock_and_key: a 20 x 10 m floor far from everything else. A 3 m wall at x 1000 parts the hall (x 0 to 1000)
+  // from two rooms a wall at y 500 parts: room A (the dead end, y 500 to 1000) behind door A, room B (the goal, y 0 to
+  // 500) behind door B; each door fills a 2 m gap in the wall. The key lies in the hall, and a pillar stands in it.
+  const LOCKS_TAG = `MCPLocksTag_${ts}`;
+  const KO = 52000;
+  const locksName = (name) => `MCP_Locks${name}_${ts}`;
+  const block = (name, x0, y0, x1, y1, z1 = 300) => ({ actorName: locksName(name), location: { x: KO + (x0 + x1) / 2, y: KO + (y0 + y1) / 2, z: z1 / 2 }, scale: [(x1 - x0) / 100, (y1 - y0) / 100, z1 / 100] });
+  const point = (name, x, y) => ({ actorName: locksName(name), classPath: '/Script/Engine.TargetPoint', location: { x: KO + x, y: KO + y, z: 50 } });
+  const FLOW_TAG = `MCPFlowTag_${ts}`;
+  const FO = 70000;
+  const flowName = (name) => `MCP_Flow${name}_${ts}`;
+  const FLOW_BOUNDS = flowName('Bounds');
+  const FLOW_FIELD = flowName('Field');
+  const RACE_TAG = `MCPRaceTag_${ts}`;
+  const RO = 90000;
+  const raceName = (name) => `MCP_Race${name}_${ts}`;
+  const RACE_TRACK = raceName('Track');
+  const CROWD_TAG = `MCPCrowdTag_${ts}`;
+  const CO = 110000;
+  const PARKOUR_TAG = `MCPParkourTag_${ts}`;
+  const PK = 130000;
+  const parkourName = (name) => `MCP_Parkour${name}_${ts}`;
+  const PARKOUR_RUNNER = `${TEST_FOLDER}/BP_ParkourRunner_${ts}`;
+  const PARKOUR = `Pk${ts}`;
+  const PLAYTEST_TAG = `MCPPlaytestTag_${ts}`;
+  const PT = 150000;
+  const playtestName = (name) => `MCP_Playtest${name}_${ts}`;
+  const crowdName = (name) => `MCP_Crowd${name}_${ts}`;
+  const CROWD = crowdName('Day');
+  const CROWD_OBJECTS = [crowdName('Cafe'), crowdName('Bench')];
+  const CROWD_HOME = [CO, CO + 1500, 0];
+  const CROWD_DAY = [{ activity: 'Crowd.Eat', from: 12, to: 13, agents: 4 }, { activity: 'Crowd.Rest', from: 17, to: 19, agents: 3 }];
+  const LOCKS_CALL = { action: 'verify_lock_and_key', pawnClass: '/Script/Engine.Character', startActor: locksName('Start'), goals: [locksName('Goal')], budgetMs: 8000, maxCells: 20000, maxStates: 100000 };
 
   testCases.push(
     // === SETUP ===
     { scenario: 'Setup: create test folder', toolName: 'manage_asset', arguments: { action: 'create_folder', path: TEST_FOLDER }, expected: 'success|already exists' },
-    { scenario: 'Setup: create navigation blueprint', toolName: 'manage_blueprint', arguments: { action: 'create', name: NAV_BLUEPRINT, savePath: TEST_FOLDER, parentClass: 'Actor' }, expected: 'success', captureResult: { key: 'navBlueprintPath', fromField: 'result.assetPath' } },
+    { scenario: 'Setup: create navigation blueprint', toolName: 'manage_blueprint', arguments: { action: 'create', name: NAV_BLUEPRINT, savePath: TEST_FOLDER, parentClass: 'Actor' }, expected: 'success', captureResult: { key: 'navBlueprintPath', fromField: 'result.blueprintPath' } },
     // === CONFIG ===
     { scenario: 'CONFIG: configure_nav_mesh_settings', toolName: 'manage_ai', arguments: {"action": "configure_nav_mesh_settings", "cellSize": 19, "cellHeight": 10, "tileSizeUU": 1000, "minRegionArea": 0, "mergeRegionSize": 400, "maxSimplificationError": 1.3}, expected: 'success' },
     { scenario: 'CONFIG: set_nav_agent_properties', toolName: 'manage_ai', arguments: {"action": "set_nav_agent_properties", "agentRadius": 35, "agentHeight": 144, "agentStepHeight": 35, "agentMaxSlope": 44}, expected: 'success' },
@@ -450,7 +500,7 @@ const testCases = [
     { scenario: 'Cleanup: the path scene', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: PATH_TAG }, expected: 'success|not found' },
     { scenario: 'Cleanup: the path nav bounds', toolName: 'control_actor', arguments: { action: 'delete', actorName: PATH_BOUNDS }, expected: 'success|not found' },
     { scenario: 'Setup: two rooms, a corridor, an alcove and a room nothing joins', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: '/Engine/BasicShapes/Cube', tags: [LAYOUT_TAG] }, actors: [
-      slab('RoomA', 0, 0, 1000, 1000), slab('Corridor', 1000, 350, 1600, 650), slab('RoomB', 1600, 100, 2400, 900), slab('Alcove', 2400, 600, 2600, 900), slab('Island', 3000, 200, 3600, 800),
+      slab('RoomA', 0, 0, 1000, 1000), slab('Corridor', 1000, 350, 1600, 650), slab('RoomB', 1600, 100, 2400, 900), slab('Alcove', 2400, 600, 2800, 900), slab('Island', 3000, 200, 3600, 800),
       { actorName: LAYOUT_START, classPath: '/Script/Engine.TargetPoint', location: { x: LO + 300, y: LO + 500, z: 50 } },
       { actorName: LAYOUT_GOAL, classPath: '/Script/Engine.TargetPoint', location: { x: LO + 2500, y: LO + 800, z: 50 } },
     ] }, expected: 'success' },
@@ -478,6 +528,267 @@ const testCases = [
     { scenario: 'ERROR: analyze_level_layout over a box with no nav mesh', toolName: 'manage_ai', arguments: { action: 'analyze_level_layout', center: { x: LO - 6000, y: LO - 6000, z: 0 }, extent: { x: 300, y: 300, z: 100 } }, expected: 'error|NO_WALKABLE_AREA' },
     { scenario: 'Cleanup: the layout scene', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: LAYOUT_TAG }, expected: 'success|not found' },
     { scenario: 'Cleanup: the layout nav bounds', toolName: 'control_actor', arguments: { action: 'delete', actorName: LAYOUT_BOUNDS }, expected: 'success|not found' },
+    { scenario: 'Setup: a hall, two locked rooms, a key and a pillar', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: '/Engine/BasicShapes/Cube', tags: [LOCKS_TAG] }, actors: [
+      { actorName: locksName('Floor'), location: { x: KO + 1000, y: KO + 500, z: -10 }, scale: [20, 10, 0.2] },
+      block('WallLow', 990, 0, 1010, 150), block('DoorB', 990, 150, 1010, 350), block('WallMid', 990, 350, 1010, 650),
+      block('DoorA', 990, 650, 1010, 850), block('WallHigh', 990, 850, 1010, 1000), block('Split', 1010, 490, 2000, 510),
+      block('Pillar', 450, 750, 550, 850),
+      point('Start', 200, 500), point('Key', 500, 300), point('Goal', 1500, 250),
+      // A door of another layout in the same level, tagged as generate_dungeon tags its doors: a request naming its locks leaves it out.
+      { ...block('StrayDoor', 4000, 0, 4020, 200), tags: [LOCKS_TAG, 'mcp.lock:green'] },
+    ] }, expected: 'success' },
+    { scenario: 'READ: verify_lock_and_key proves one key and its door playable', toolName: 'manage_ai', arguments: { ...LOCKS_CALL, locks: [{ actor: locksName('DoorB'), key: 'red' }], keys: [{ actor: locksName('Key'), key: 'red' }] }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.verdict', equals: 'playable', label: 'every goal reached, no soft-lock' },
+      { path: 'structuredContent.result.witness', length: 3, label: 'take, open, through' },
+      { path: 'structuredContent.result.witness.2.do', equals: 'through', label: 'it ends through the door' },
+      { path: 'structuredContent.result.locks.0.status', equals: 'door', label: 'door B stands between two rooms' },
+      { path: 'structuredContent.result.locks', length: 1, label: 'only the named lock, not the tagged door of another layout' },
+    ] },
+    { scenario: 'READ: verify_lock_and_key finds the soft-lock of one small key and two doors', toolName: 'manage_ai', arguments: { ...LOCKS_CALL, locks: [{ actor: locksName('DoorA'), key: 'red', consumesKey: true }, { actor: locksName('DoorB'), key: 'red', consumesKey: true }], keys: [{ actor: locksName('Key'), key: 'red' }] }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.verdict', equals: 'soft_lock', label: 'spending the key on the dead end strands the player' },
+      { path: 'structuredContent.result.softLock.steps.1.actor', equals: locksName('DoorA'), label: 'the trap is opening door A' },
+      { path: 'structuredContent.result.softLock.stranded.0', equals: locksName('Goal'), label: 'the goal is what is lost' },
+    ] },
+    { scenario: 'READ: verify_lock_and_key says no order reaches a goal behind a door with no key', toolName: 'manage_ai', arguments: { ...LOCKS_CALL, locks: [{ actor: locksName('DoorB'), key: 'blue' }], keys: [{ actor: locksName('Key'), key: 'red' }] }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.verdict', equals: 'goal_unreachable', label: 'the blue door never opens' },
+    ] },
+    { scenario: 'READ: verify_lock_and_key reads a lock the floor runs past as bypassed', toolName: 'manage_ai', arguments: { ...LOCKS_CALL, goals: [locksName('Key')], locks: [{ actor: locksName('Pillar'), key: 'red' }] }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.verdict', equals: 'playable', label: 'the hall is walked' },
+      { path: 'structuredContent.result.locks.0.status', equals: 'bypassed', label: 'the pillar locks nothing' },
+    ] },
+    { scenario: 'ERROR: verify_lock_and_key with a lock not in the level', toolName: 'manage_ai', arguments: { ...LOCKS_CALL, locks: [{ actor: `MCP_NoSuchActor_${ts}`, key: 'red' }] }, expected: 'error|ACTOR_NOT_FOUND' },
+    { scenario: 'ERROR: verify_lock_and_key with a key that names no key type', toolName: 'manage_ai', arguments: { ...LOCKS_CALL, keys: [{ actor: locksName('Key') }] }, expected: 'error|MISSING_REQUIRED_PARAMETER' },
+    { scenario: 'ERROR: verify_lock_and_key refuses a pawn class that is no Character', toolName: 'manage_ai', arguments: { ...LOCKS_CALL, pawnClass: '/Script/Engine.Actor' }, expected: 'error|NOT_A_CHARACTER' },
+    { scenario: 'Cleanup: the lock-and-key scene', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: LOCKS_TAG }, expected: 'success|not found' },
+
+    // Flow fields (EngineWireGameplayAI pack): a 20 x 20 m floor with a walled pen nothing can enter. The field to a goal
+    // at the north reaches every cell but the pen's; the generated field verifies the same, and is refused on a goal off
+    // the navmesh and on an actor that holds no field.
+    { scenario: 'Setup: the flow field floor and its pen', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: '/Engine/BasicShapes/Cube', tags: [FLOW_TAG] }, actors: [
+      { actorName: flowName('Floor'), location: { x: FO, y: FO, z: -50 }, scale: [20, 20, 1] },
+      { actorName: flowName('PenN'), location: { x: FO - 500, y: FO - 200, z: 100 }, scale: [4, 0.5, 2] },
+      { actorName: flowName('PenS'), location: { x: FO - 500, y: FO - 600, z: 100 }, scale: [4, 0.5, 2] },
+      { actorName: flowName('PenE'), location: { x: FO - 300, y: FO - 400, z: 100 }, scale: [0.5, 4, 2] },
+      { actorName: flowName('PenW'), location: { x: FO - 700, y: FO - 400, z: 100 }, scale: [0.5, 4, 2] },
+    ] }, expected: 'success' },
+    { scenario: 'Setup: nav mesh bounds around the flow field floor', toolName: 'manage_level_structure', arguments: { action: 'create_nav_mesh_bounds_volume', volumeName: FLOW_BOUNDS, location: { x: FO, y: FO, z: 100 }, extent: { x: 1050, y: 1050, z: 400 } }, expected: 'success' },
+    { scenario: 'Setup: build the flow field nav mesh', toolName: 'manage_ai', arguments: { action: 'rebuild_navigation' }, expected: 'success' },
+    { scenario: 'READ: verify_flow_field finds the pen no unit reaches', toolName: 'manage_ai', arguments: { action: 'verify_flow_field', goals: [[FO, FO + 800, 0]], area: FLOW_BOUNDS, filterClass: '/Script/NavigationSystem.NavigationQueryFilter' }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.verdict', equals: 'problems', label: 'the pen is a problem' },
+      { path: 'structuredContent.result.problems', includesObject: { check: 'unreachable' }, label: 'its cells are unreachable' },
+      { path: 'structuredContent.result.stuckCells', equals: 0, label: 'no reached cell is stuck' },
+      { path: 'structuredContent.result.unwalkableSteps', equals: 0, label: 'every step is a navmesh walk' },
+    ] },
+    { scenario: 'Setup: the flow field unit Blueprint', toolName: 'manage_blueprint', arguments: { action: 'create', name: `BP_FlowUnit_${ts}`, savePath: TEST_FOLDER, parentClass: 'Character' }, expected: 'success' },
+    { scenario: 'CREATE: generate_flow_field places the field and proves it', toolName: 'manage_ai', arguments: { action: 'generate_flow_field', goals: [[FO, FO + 800, 0]], area: FLOW_BOUNDS, name: FLOW_FIELD, blueprintPath: `${TEST_FOLDER}/BP_FlowField`,
+      filterClass: '/Script/NavigationSystem.NavigationQueryFilter', stopCm: 75, units: [`${TEST_FOLDER}/BP_FlowUnit_${ts}.BP_FlowUnit_${ts}`] }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.units.0.unit', equals: `${TEST_FOLDER}/BP_FlowUnit_${ts}.BP_FlowUnit_${ts}`, label: 'the unit follows the field' },
+      { path: 'structuredContent.result.compiled', equals: true, label: 'the field Blueprint compiles' },
+      { path: 'structuredContent.result.verify.stuckCells', equals: 0, label: 'the stored field strands no reached unit' },
+      { path: 'structuredContent.result.verify.staleCells', equals: 0, label: 'the stored field matches the navmesh' },
+    ] },
+    { scenario: 'READ: verify_flow_field reads the stored field back', toolName: 'manage_ai', arguments: { action: 'verify_flow_field', field: FLOW_FIELD }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.field', equals: FLOW_FIELD, label: 'the stored field is judged' },
+      { path: 'structuredContent.result.reached', gte: 1, label: 'its walks reach the goal' },
+    ] },
+    { scenario: 'ERROR: verify_flow_field with a goal off the navmesh', toolName: 'manage_ai', arguments: { action: 'verify_flow_field', goals: [[FO - 500, FO - 200, 0]], area: FLOW_BOUNDS }, expected: 'error|GOAL_OFF_NAVMESH' },
+    { scenario: 'ERROR: verify_flow_field on an actor that holds no field', toolName: 'manage_ai', arguments: { action: 'verify_flow_field', field: flowName('Floor') }, expected: 'error|NOT_A_FLOW_FIELD' },
+    { scenario: 'Cleanup: the flow field scene', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: FLOW_TAG }, expected: 'success|not found' },
+    { scenario: 'Cleanup: the flow field actor', toolName: 'control_actor', arguments: { action: 'delete', actorName: FLOW_FIELD }, expected: 'success|not found' },
+    { scenario: 'Cleanup: the flow field nav bounds', toolName: 'control_actor', arguments: { action: 'delete', actorName: FLOW_BOUNDS }, expected: 'success|not found' },
+
+    // Racing lines: a closed 377 m loop on a floor. The best line is clean; the planned line verifies as it was planned; a
+    // barrier where the line runs puts it off the track; an open spline is no track.
+    { scenario: 'Setup: the racing floor', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: '/Engine/BasicShapes/Cube', tags: [RACE_TAG] }, actors: [
+      { actorName: raceName('Floor'), location: { x: RO, y: RO, z: -50 }, scale: [200, 120, 1] },
+    ] }, expected: 'success' },
+    { scenario: 'Setup: the track centre, a closed spline', toolName: 'build_environment', arguments: { action: 'create_spline', kind: 'actor', name: RACE_TRACK, location: { x: 0, y: 0, z: 0 }, bClosedLoop: true,
+      points: [[-6000, -3000], [0, -3500], [6000, -3000], [7000, 0], [6000, 3000], [0, 2500], [-6000, 3000], [-7000, 0]].map(([x, y]) => ({ position: { x: RO + x, y: RO + y, z: 0 } })) }, expected: 'success' },
+    { scenario: 'READ: verify_racing_line finds the best line clean', toolName: 'manage_ai', arguments: { action: 'verify_racing_line', track: RACE_TRACK, widthCm: 1200 }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.verdict', equals: 'ok', label: 'the car fits and the line stays on the track' },
+      { path: 'structuredContent.result.lengthCm', gte: 37000, label: 'the line runs the whole loop' },
+    ] },
+    { scenario: 'READ: verify_racing_line with the car figures given', toolName: 'manage_ai', arguments: { action: 'verify_racing_line', track: RACE_TRACK, widthCm: 1200, gripG: 1.2, accelG: 0.6, brakeG: 1.1, topSpeedKmh: 200,
+      carWidthCm: 180, marginCm: 30, sampleCm: 250, gripUse: 0.95, tolerancePercent: 5 }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.verdict', equals: 'ok', label: 'the narrower car fits the line' },
+      { path: 'structuredContent.result.lengthCm', gte: 37000, label: 'the line runs the whole loop' },
+    ] },
+    { scenario: 'READ: verify_racing_line with a measured car', toolName: 'manage_ai', arguments: { action: 'verify_racing_line', track: RACE_TRACK, widthCm: 1200, car: { gripG: 1.03, accelG: 0.54, brakeG: 1.14, topSpeedKmh: 176.3, topSpeedReached: true, accel: [[13.5, 0.54], [58.5, 0.26], [117, 0.12]], brake: [[13.5, 1.04], [117, 1.1]], coast: [[13.5, 0.06], [117, 0.1]] } }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.lengthCm', gte: 37000, label: 'the line runs the whole loop' },
+    ] },
+    { scenario: 'CREATE: plan_racing_line places the line and proves it', toolName: 'manage_ai', arguments: { action: 'plan_racing_line', track: RACE_TRACK, widthCm: 1200, blueprintPath: `${TEST_FOLDER}/BP_RacingLine`,
+      gripG: 1, accelG: 0.5, brakeG: 1, topSpeedKmh: 220, carWidthCm: 200, marginCm: 25, sampleCm: 200, gripUse: 1 }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.compiled', equals: true, label: 'the line Blueprint compiles' },
+      { path: 'structuredContent.result.verdict', equals: 'ok', label: 'the placed line verifies' },
+      { path: 'structuredContent.result.verify.gapPercent', equals: 0, label: 'it is the best line' },
+    ] },
+    { scenario: 'READ: verify_racing_line judges the named line', toolName: 'manage_ai', arguments: { action: 'verify_racing_line', track: RACE_TRACK, widthCm: 1200, line: `RacingLine_${RACE_TRACK}` }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.verdict', equals: 'ok', label: 'the placed line holds' },
+    ] },
+    { scenario: 'Setup: a barrier where the line runs wide', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: raceName('Barrier'), location: { x: RO, y: RO - 3950, z: 100 }, scale: [20, 2, 2], tags: [RACE_TAG] }, expected: 'success' },
+    { scenario: 'READ: verify_racing_line finds the stored line off the track', toolName: 'manage_ai', arguments: { action: 'verify_racing_line', track: RACE_TRACK, widthCm: 1200 }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.problems', includesObject: { check: 'off_track' }, label: 'the line runs into the barrier' },
+      { path: 'structuredContent.result.walledSamples', gte: 1, label: 'the barrier narrows the track' },
+    ] },
+    { scenario: 'CREATE: plan_racing_line for a measured car', toolName: 'manage_ai', arguments: { action: 'plan_racing_line', track: RACE_TRACK, widthCm: 1200, blueprintPath: `${TEST_FOLDER}/BP_RacingLine`, car: { gripG: 1.03, accelG: 0.54, brakeG: 1.14, topSpeedKmh: 176.3, topSpeedReached: true, accel: [[13.5, 0.54], [58.5, 0.26], [117, 0.12]], brake: [[13.5, 1.04], [117, 1.1]], coast: [[13.5, 0.06], [117, 0.1]] } }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.compiled', equals: true, label: 'the line Blueprint compiles' },
+    ] },
+    { scenario: 'Setup: an open spline', toolName: 'build_environment', arguments: { action: 'create_spline', kind: 'actor', name: raceName('Open'), location: { x: 0, y: 0, z: 0 }, points: [0, 1000, 2000].map((x) => ({ position: { x: RO + x, y: RO + 5000, z: 0 } })) }, expected: 'success' },
+    { scenario: 'ERROR: verify_racing_line on an open spline', toolName: 'manage_ai', arguments: { action: 'verify_racing_line', track: raceName('Open') }, expected: 'error|NOT_A_LOOP' },
+    { scenario: 'ERROR: plan_racing_line with a driver that is no vehicle or Character', toolName: 'manage_ai', arguments: { action: 'plan_racing_line', track: RACE_TRACK, drivers: [`${TEST_FOLDER}/NoSuchDriver_${ts}`] }, expected: 'error|NOT_A_DRIVER' },
+    { scenario: 'Cleanup: the racing scene', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: RACE_TAG }, expected: 'success|not found' },
+    { scenario: 'Cleanup: the track and its line', toolName: 'control_actor', arguments: { action: 'delete', actorName: RACE_TRACK }, expected: 'success|not found' },
+    { scenario: 'Cleanup: the open spline', toolName: 'control_actor', arguments: { action: 'delete', actorName: raceName('Open') }, expected: 'success|not found' },
+    { scenario: 'Cleanup: the racing line actor', toolName: 'control_actor', arguments: { action: 'delete', actorName: `RacingLine_${RACE_TRACK}` }, expected: 'success|not found' },
+
+    // Crowds: a cafe table and a bench on a floor. place_smart_objects finds slots round them; a day of lunch and rest
+    // fits them, six for lunch do not; the planned day verifies as stored; a floor holds no plan and an Actor is no agent.
+    { scenario: 'Setup: the crowd floor, a cafe table and a bench', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: '/Engine/BasicShapes/Cube', tags: [CROWD_TAG] }, actors: [
+      { actorName: crowdName('Floor'), location: { x: CO, y: CO, z: -50 }, scale: [40, 40, 1] },
+      { actorName: crowdName('Cafe'), location: { x: CO + 800, y: CO, z: 50 }, scale: [2, 2, 1] },
+      { actorName: crowdName('Bench'), location: { x: CO - 800, y: CO, z: 25 }, scale: [3, 0.6, 0.5] },
+    ] }, expected: 'success' },
+    { scenario: 'Setup: nav mesh bounds around the crowd floor', toolName: 'manage_level_structure', arguments: { action: 'create_nav_mesh_bounds_volume', volumeName: crowdName('Bounds'), location: { x: CO, y: CO, z: 100 }, extent: { x: 2050, y: 2050, z: 400 } }, expected: 'success' },
+    { scenario: 'Setup: build the crowd nav mesh', toolName: 'manage_ai', arguments: { action: 'rebuild_navigation' }, expected: 'success' },
+    { scenario: 'Setup: the walker Blueprint', toolName: 'manage_blueprint', arguments: { action: 'create', name: `BP_CrowdWalker_${ts}`, savePath: TEST_FOLDER, parentClass: 'Character' }, expected: 'success' },
+    { scenario: 'CREATE: place_smart_objects finds slots round the table and the bench', toolName: 'manage_ai', arguments: { action: 'place_smart_objects', definitionFolder: `${TEST_FOLDER}/SmartObjects`, objects: [
+      { actor: crowdName('Cafe'), activity: 'Crowd.Eat', slots: 4 }, { actor: crowdName('Bench'), activity: 'Crowd.Rest', slots: 3 },
+    ] }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.verdict', equals: 'ok', label: 'every slot can be used' },
+      { path: 'structuredContent.result.verify.usable', equals: 7, label: 'seven usable slots' },
+    ] },
+    { scenario: 'CREATE: place_smart_objects again with the behaviour class and agent size given', toolName: 'manage_ai', arguments: { action: 'place_smart_objects', definitionFolder: `${TEST_FOLDER}/SmartObjects`, objects: [
+      { actor: crowdName('Cafe'), activity: 'Crowd.Eat', slots: 4 }, { actor: crowdName('Bench'), activity: 'Crowd.Rest', slots: 3 },
+    ], behaviorClass: '/Script/GameplayBehaviorSmartObjectsModule.GameplayBehaviorSmartObjectBehaviorDefinition', agentRadiusCm: 34, agentHalfHeightCm: 88 }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.verify.usable', equals: 7, label: 'the rewritten definitions keep seven usable slots' },
+    ] },
+    { scenario: 'READ: verify_smart_objects with the agent size given', toolName: 'manage_ai', arguments: { action: 'verify_smart_objects', objects: CROWD_OBJECTS, agentRadiusCm: 34, agentHalfHeightCm: 88 }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.usable', equals: 7, label: 'a smaller capsule fits every slot' },
+    ] },
+    { scenario: 'READ: verify_smart_objects finds every slot usable', toolName: 'manage_ai', arguments: { action: 'verify_smart_objects', objects: CROWD_OBJECTS }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.verdict', equals: 'ok', label: 'no problem' },
+      { path: 'structuredContent.result.usable', equals: 7, label: 'four seats to eat at and three to rest on' },
+    ] },
+    { scenario: 'READ: verify_crowd_schedule finds the day fits', toolName: 'manage_ai', arguments: { action: 'verify_crowd_schedule', schedule: CROWD_DAY, home: CROWD_HOME, objects: CROWD_OBJECTS }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.verdict', equals: 'ok', label: 'every agent has a place in time' },
+      { path: 'structuredContent.result.agents', equals: 4, label: 'four agents' },
+    ] },
+    { scenario: 'READ: verify_crowd_schedule with the crowd and its walk given', toolName: 'manage_ai', arguments: { action: 'verify_crowd_schedule', schedule: CROWD_DAY, home: CROWD_HOME, objects: CROWD_OBJECTS,
+      agents: 4, walkSpeedCmS: 300, secondsPerHour: 60, startHour: 8, arriveWithinPercent: 25, agentRadiusCm: 34, agentHalfHeightCm: 88, tolerancePercent: 10 }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.verdict', equals: 'ok', label: 'four walkers at 3 m/s make every period' },
+      { path: 'structuredContent.result.agents', equals: 4, label: 'four agents' },
+    ] },
+    { scenario: 'READ: verify_crowd_schedule finds six for lunch over capacity', toolName: 'manage_ai', arguments: { action: 'verify_crowd_schedule', schedule: [{ activity: 'Crowd.Eat', from: 12, to: 13, agents: 6 }], home: CROWD_HOME, objects: CROWD_OBJECTS }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.problems', includesObject: { check: 'over_capacity' }, label: 'two have nowhere to eat' },
+    ] },
+    { scenario: 'CREATE: plan_crowd_schedule places the day, its agents, and proves it', toolName: 'manage_ai', arguments: { action: 'plan_crowd_schedule', schedule: CROWD_DAY, home: CROWD_HOME, objects: CROWD_OBJECTS, name: CROWD,
+      blueprintPath: `${TEST_FOLDER}/BP_CrowdSchedule`, agentBlueprint: `${TEST_FOLDER}/BP_CrowdWalker_${ts}` }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.compiled', equals: true, label: 'the plan Blueprint compiles' },
+      { path: 'structuredContent.result.agent.compiled', equals: true, label: 'the walker compiles with its behaviour' },
+      { path: 'structuredContent.result.spawned', equals: 4, label: 'four agents placed' },
+      { path: 'structuredContent.result.verdict', equals: 'ok', label: 'the placed plan verifies' },
+    ] },
+    { scenario: 'READ: verify_crowd_schedule reads the stored plan back', toolName: 'manage_ai', arguments: { action: 'verify_crowd_schedule', name: CROWD, objects: CROWD_OBJECTS }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.judged', equals: `CrowdSchedule_${CROWD}`, label: 'the stored plan is judged' },
+      { path: 'structuredContent.result.verdict', equals: 'ok', label: 'it still fits' },
+    ] },
+    { scenario: 'CREATE: plan_crowd_schedule again with the walk given and no agents placed', toolName: 'manage_ai', arguments: { action: 'plan_crowd_schedule', schedule: CROWD_DAY, home: CROWD_HOME, objects: CROWD_OBJECTS, name: CROWD,
+      blueprintPath: `${TEST_FOLDER}/BP_CrowdSchedule`, agentBlueprint: `${TEST_FOLDER}/BP_CrowdWalker_${ts}`, spawnAgents: false, agents: 4, walkSpeedCmS: 300, secondsPerHour: 60, startHour: 8, arriveWithinPercent: 25, agentRadiusCm: 34, agentHalfHeightCm: 88 }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.spawned', equals: 0, label: 'no agent placed' },
+      { path: 'structuredContent.result.verdict', equals: 'ok', label: 'the replaced plan verifies' },
+    ] },
+    { scenario: 'ERROR: verify_crowd_schedule on an actor that holds no plan', toolName: 'manage_ai', arguments: { action: 'verify_crowd_schedule', plan: crowdName('Floor') }, expected: 'error|NOT_A_CROWD_SCHEDULE' },
+    { scenario: 'ERROR: plan_crowd_schedule with an agent that is no Character', toolName: 'manage_ai', arguments: { action: 'plan_crowd_schedule', schedule: CROWD_DAY, home: CROWD_HOME, agentBlueprint: `${TEST_FOLDER}/BP_CrowdSchedule` }, expected: 'error|NOT_A_CHARACTER' },
+    { scenario: 'ERROR: place_smart_objects on an actor that is not there', toolName: 'manage_ai', arguments: { action: 'place_smart_objects', objects: [{ actor: crowdName('Nowhere'), activity: 'Crowd.Eat' }] }, expected: 'error|ACTOR_NOT_FOUND' },
+    { scenario: 'Cleanup: the crowd scene', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: CROWD_TAG }, expected: 'success|not found' },
+    { scenario: 'Cleanup: the crowd plan', toolName: 'control_actor', arguments: { action: 'delete', actorName: `CrowdSchedule_${CROWD}` }, expected: 'success|not found' },
+    ...[0, 1, 2, 3].map((index) => ({ scenario: `Cleanup: crowd agent ${index}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: `Crowd_${CROWD}_${index}` }, expected: 'success|not found' })),
+    { scenario: 'Cleanup: the crowd nav bounds', toolName: 'control_actor', arguments: { action: 'delete', actorName: crowdName('Bounds') }, expected: 'success|not found' },
+
+    // Traversal: three pillars on a floor, 300 cm and then 550 cm apart. The first gap is a jump, the second too far for
+    // a Character's default jump; a lid over the first gap blocks the arc. A course built for the runner proves itself and
+    // reads back as stored; moving one of its pillars makes it stale.
+    { scenario: 'Setup: the parkour floor and pillars', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: '/Engine/BasicShapes/Cube', tags: [PARKOUR_TAG] }, actors: [
+      { actorName: parkourName('Floor'), location: { x: PK, y: PK, z: -50 }, scale: [40, 40, 1] },
+      { actorName: parkourName('A'), location: { x: PK, y: PK, z: 75 }, scale: [2, 2, 1.5] },
+      { actorName: parkourName('B'), location: { x: PK + 500, y: PK, z: 75 }, scale: [2, 2, 1.5] },
+      { actorName: parkourName('C'), location: { x: PK + 1250, y: PK, z: 75 }, scale: [2, 2, 1.5] },
+    ] }, expected: 'success' },
+    { scenario: 'Setup: the runner Blueprint', toolName: 'manage_blueprint', arguments: { action: 'create', name: `BP_ParkourRunner_${ts}`, savePath: TEST_FOLDER, parentClass: 'Character' }, expected: 'success' },
+    { scenario: 'READ: verify_traversal finds the first gap a jump', toolName: 'manage_ai', arguments: { action: 'verify_traversal', character: PARKOUR_RUNNER, route: [parkourName('A'), parkourName('B')] }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.verdict', equals: 'ok', label: 'the hop is made' },
+      { path: 'structuredContent.result.moves.source', equals: 'CharacterMovement', label: 'the moves are the Character\'s own' },
+      { path: 'structuredContent.result.route', includesObject: { kind: 'jump' }, label: 'by a jump' },
+    ] },
+    { scenario: 'READ: verify_traversal finds the second gap too far', toolName: 'manage_ai', arguments: { action: 'verify_traversal', character: PARKOUR_RUNNER, route: [parkourName('A'), parkourName('B'), parkourName('C')] }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.problems', includesObject: { check: 'no_hop' }, label: 'one hop cannot be made' },
+      { path: 'structuredContent.result.route', includesObject: { problem: 'too_far' }, label: 'it is too far' },
+    ] },
+    { scenario: 'READ: verify_traversal reaches B but not C from A', toolName: 'manage_ai', arguments: { action: 'verify_traversal', character: PARKOUR_RUNNER, from: parkourName('A'), to: parkourName('C') }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.problems', includesObject: { check: 'unreachable_goal' }, label: 'the goal is out of reach' },
+    ] },
+    { scenario: 'READ: verify_traversal with a stronger jump reaches every platform', toolName: 'manage_ai', arguments: { action: 'verify_traversal', character: PARKOUR_RUNNER, from: parkourName('A'), expectAll: true, marginCm: 1500,
+      moves: { radiusCm: 42, halfHeightCm: 96, speedCmS: 600, jumpCmS: 700, gravityCmS2: 980, stepCm: 45, walkableDeg: 44, maxDropCm: 1000 } }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.moves.jumpCmS', equals: 700, label: 'the given jump is used' },
+    ] },
+    { scenario: 'Setup: a lid over the first gap', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: parkourName('Lid'), location: { x: PK + 250, y: PK, z: 270 }, scale: [1.2, 3, 0.2], tags: [PARKOUR_TAG] }, expected: 'success' },
+    { scenario: 'READ: verify_traversal finds the lid in the way', toolName: 'manage_ai', arguments: { action: 'verify_traversal', character: PARKOUR_RUNNER, route: [parkourName('A'), parkourName('B')] }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.route', includesObject: { problem: 'blocked' }, label: 'the arc meets the lid' },
+    ] },
+    { scenario: 'CREATE: build_parkour_course builds a course and proves it', toolName: 'manage_ai', arguments: { action: 'build_parkour_course', character: PARKOUR_RUNNER, runner: PARKOUR_RUNNER, from: [PK - 1500, PK + 1500, 0], hops: 6, name: PARKOUR,
+      blueprintPath: `${TEST_FOLDER}/BP_ParkourCourse` }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.verdict', equals: 'ok', label: 'every hop made, none skippable' },
+      { path: 'structuredContent.result.hops', equals: 6, label: 'six hops stored' },
+      { path: 'structuredContent.result.runner.compiled', equals: true, label: 'the runner compiles with its behaviour' },
+    ] },
+    { scenario: 'READ: verify_traversal reads the stored course back', toolName: 'manage_ai', arguments: { action: 'verify_traversal', character: PARKOUR_RUNNER, course: PARKOUR }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.verdict', equals: 'ok', label: 'it still holds' },
+      { path: 'structuredContent.result.courseHops', equals: 6, label: 'six hops' },
+    ] },
+    { scenario: 'Setup: move a pillar of the course', toolName: 'control_actor', arguments: { action: 'set_transform', actorName: `Parkour_${PARKOUR}_3`, location: { x: PK - 1500, y: PK - 1500, z: 100 } }, expected: 'success' },
+    { scenario: 'READ: verify_traversal finds the course stale', toolName: 'manage_ai', arguments: { action: 'verify_traversal', character: PARKOUR_RUNNER, course: PARKOUR }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.problems', includesObject: { check: 'stale' }, label: 'the moved pillar breaks its hops' },
+    ] },
+    { scenario: 'CREATE: build_parkour_course with its shape and moves given', toolName: 'manage_ai', arguments: { action: 'build_parkour_course', character: PARKOUR_RUNNER, from: [PK + 1500, PK - 1500, 0], hops: 3, name: `${PARKOUR}p`,
+      blueprintPath: `${TEST_FOLDER}/BP_ParkourCourse`, difficulty: 0.6, platformCm: 160, seed: 3, spawnRunner: false, startHeightCm: 120, yaw: 90,
+      moves: { radiusCm: 42, halfHeightCm: 96, speedCmS: 600, jumpCmS: 420, gravityCmS2: 980, stepCm: 45 } }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.verdict', equals: 'ok', label: 'every hop made, none skippable' },
+      { path: 'structuredContent.result.hops', equals: 3, label: 'three hops stored' },
+    ] },
+    { scenario: 'ERROR: verify_traversal on an actor that holds no course', toolName: 'manage_ai', arguments: { action: 'verify_traversal', course: parkourName('Floor') }, expected: 'error|NOT_A_PARKOUR_COURSE' },
+    { scenario: 'ERROR: verify_traversal for a character with no movement', toolName: 'manage_ai', arguments: { action: 'verify_traversal', character: `${TEST_FOLDER}/BP_ParkourCourse`, from: parkourName('A') }, expected: 'error|NO_MOVEMENT' },
+    { scenario: 'ERROR: build_parkour_course with a runner that is no Character', toolName: 'manage_ai', arguments: { action: 'build_parkour_course', from: [PK - 1500, PK - 1500, 0], hops: 1, name: `${PARKOUR}x`, runner: `${TEST_FOLDER}/BP_ParkourCourse` }, expected: 'error|NOT_A_CHARACTER' },
+    { scenario: 'Cleanup: the parkour scene', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: PARKOUR_TAG }, expected: 'success|not found' },
+    { scenario: 'Cleanup: the course pillars', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: 'McpParkour' }, expected: 'success|not found' },
+    { scenario: 'Cleanup: the course and its runner', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: 'McpParkourCourse' }, expected: 'success|not found' },
+
+    // Bot playtest: a floor with a step on it and a tower out of a jump's reach. In Play the Go-Explore bot reaches the
+    // step and replays the way there, and finds no way up the tower. Outside Play it is refused; a model check needs a
+    // model asset.
+    { scenario: 'Setup: the playtest floor, step and tower', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: '/Engine/BasicShapes/Cube', tags: [PLAYTEST_TAG] }, actors: [
+      { actorName: playtestName('Floor'), location: { x: PT, y: PT, z: -50 }, scale: [20, 20, 1] },
+      { actorName: playtestName('Step'), location: { x: PT - 600, y: PT, z: 20 }, scale: [2, 2, 0.4] },
+      { actorName: playtestName('Tower'), location: { x: PT, y: PT - 600, z: 150 }, scale: [2, 2, 3] },
+    ] }, expected: 'success' },
+    { scenario: 'ERROR: run_bot_playtest outside Play', toolName: 'manage_ai', arguments: { action: 'run_bot_playtest', from: [PT, PT, 0] }, expected: 'error|EDITOR_STATE_MISMATCH' },
+    { scenario: 'Setup: start Play for the playtest', toolName: 'control_editor', arguments: { action: 'play' }, expected: 'success', timeoutMs: 30000 },
+    { scenario: 'READ: run_bot_playtest reaches the step and not the tower', toolName: 'manage_ai', arguments: { action: 'run_bot_playtest', from: [PT, PT, 0], goals: [playtestName('Step'), playtestName('Tower')], seconds: 300, actionsPerRound: 10, goalRadiusCm: 100, seed: 1, stopAtGoals: true, compareTraversal: true,
+      area: { min: [PT - 1100, PT - 1100, -500], max: [PT + 1100, PT + 1100, 1500] } }, expected: 'success', timeoutMs: 120000, assertions: [
+      { path: 'structuredContent.result.goals', includesObject: { reached: true, replayed: true }, label: 'the step is reached, and again by its actions alone' },
+      { path: 'structuredContent.result.problems', includesObject: { check: 'goal_unreached' }, label: 'the tower is not' },
+    ] },
+    { scenario: 'ERROR: run_bot_playtest with a bot that is no Character', toolName: 'manage_ai', arguments: { action: 'run_bot_playtest', from: [PT, PT, 0], bot: '/Script/Engine.Actor' }, expected: 'error|NOT_A_CHARACTER' },
+    { scenario: 'Cleanup: stop Play after the playtest', toolName: 'control_editor', arguments: { action: 'stop' }, expected: 'success' },
+    // tests/fixtures/onnx/NN_Tiny.onnx (y = relu(x W + b), x [batch, 3]) is staged into the project's SourceData/onnx by
+    // the run, since import reads only files inside the project folder.
+    { scenario: 'Setup: import a small ONNX model', toolName: 'manage_asset', arguments: { action: 'import', sourcePath: 'SourceData/onnx/NN_Tiny.onnx', destinationPath: `${TEST_FOLDER}/ML`, overwrite: true }, expected: 'success', timeoutMs: 60000 },
+    { scenario: 'READ: verify_nne_model runs the model on the CPU runtime with the input given', toolName: 'manage_ai', arguments: { action: 'verify_nne_model', modelPath: `${TEST_FOLDER}/ML/NN_Tiny`, runtimes: ['NNERuntimeORTCpu'],
+      batch: 1, input: [0.5, -1, 2], runs: 3, tolerance: 0.001 }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.runtimes', includesObject: { runtime: 'NNERuntimeORTCpu', ran: true }, label: 'ORT ran it' },
+    ] },
+    { scenario: 'Cleanup: the imported model', toolName: 'manage_asset', arguments: { action: 'delete', path: `${TEST_FOLDER}/ML/NN_Tiny` }, expected: 'success|not found' },
+    { scenario: 'ERROR: verify_nne_model on an asset that is no model', toolName: 'manage_ai', arguments: { action: 'verify_nne_model', modelPath: `${TEST_FOLDER}/NoSuchModel_${ts}` }, expected: 'error|NOT_AN_NNE_MODEL' },
+    { scenario: 'Cleanup: the playtest scene', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: PLAYTEST_TAG }, expected: 'success|not found' },
 
     // === CLEANUP ===
     { scenario: 'Cleanup: delete nav test actor', toolName: 'control_actor', arguments: { action: 'delete', actorName: NAV_ACTOR }, expected: 'success|not found' },

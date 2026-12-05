@@ -51,7 +51,9 @@ bool FMcpWidgetAuditTest::RunTest(const FString& Parameters)
     McpWidgetAudit::FOptions Options;
     Options.MinTarget = 44.0;
     TArray<McpWidgetAudit::FFinding> Findings;
-    McpWidgetAudit::CheckLayout(Items, FIntPoint(1000, 500), Options, Findings);
+    FString Error;
+    TestTrue(TEXT("rule set widget judges the layout"), McpWidgetAudit::CheckScreen(Items, {}, FIntPoint(1000, 500), Options, Findings, &Error));
+    TestEqual(TEXT("with no error"), Error, FString());
     TestEqual(TEXT("the narrow label's text is cut off"), AuditTestCount(Findings, TEXT("clipped_text"), TEXT("Narrow")), 1);
     TestEqual(TEXT("the two buttons overlap"), AuditTestCount(Findings, TEXT("overlap"), TEXT("Quit")), 1);
     TestEqual(TEXT("a label inside its button overlaps nothing"), AuditTestCount(Findings, TEXT("overlap"), TEXT("PlayText")), 0);

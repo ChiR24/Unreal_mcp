@@ -54,6 +54,8 @@ private:
     UBlueprint* Blueprint;
     UEdGraph* Graph;
     int32 Line = 0;
+    // The value a statement (bind name value) gives its name: a cast there runs as a step, as the reader prints one.
+    const FSExpr* BoundValue = nullptr;
     // The node a tagged statement wired into the flow first (the tag of the statement under way waits in TagForExec),
     // and the gotos waiting for one.
     TMap<FString, UEdGraphNode*> Tagged;
@@ -177,8 +179,21 @@ bool PlanGraph(const TArray<FSExpr>& Forms, FGraphPlan& Plan, FString& OutError)
 bool BuildForms(UBlueprint* Blueprint, const TArray<FSExpr>& Forms, TArray<FMenuEntry>& Candidates, const TSet<FString>& Titles,
                 FGraphPlan& Plan, TMap<UEdGraphNode*, int32>& Made, TArray<TSharedPtr<FJsonValue>>& FormRows, FString& OutError);
 
+/** Loads each project Blueprint the forms name and the editor has not loaded yet (CastToGI_Game, Class|GIGame|GetScore,
+ *  a class path), so its actions are on the menu as they are once it is open: the action database lists loaded
+ *  Blueprints only, and a game instance or save game is loaded by nothing before Play (McpGraphCodeLoadNamed.cpp). */
+void LoadBlueprintsNamedIn(const TArray<FSExpr>& Forms);
+
 /** Among Menu's entries sharing Found's id, the one whose node takes First's object class (its target, else its first
  *  object parameter); Found when First is no object or none takes it (McpGraphCodeWriteOps.cpp). */
-const FMenuEntry* ByFirstArgument(const TArray<FMenuEntry>& Menu, const FMenuEntry* Found, const UEdGraphPin* First);
+/** Makes a cast node pure when bValue: a cast inside an expression gives a value and is no step of the flow. */
+void PureCastAsValue(UEdGraphNode* Node, bool bValue);
+const FMenuEntry* ByFirstArgument(const TArray<FMenuEntry>& Menu, const FMenuEntry* Found, const UEdGraphPin* First, const UClass* Self = nullptr);
+/** The runtime check of what Forms write: run_play_tests with assertions `logged "<text>" >= 1` for each literal a PrintString
+ *  in an (event ...) form prints (at most 8), so the logic is seen to run in the game and not only to compile; null when
+ *  the code prints no literal (McpGraphCodeWriteValues.cpp). Instances counts the Blueprint's actors in the open level:
+ *  with none, the check spawns one of SpawnClass (the Blueprint, when it is an actor) into the Play world only, so it
+ *  needs no level edit; with none and no SpawnClass it says to place one first. */
+TSharedPtr<FJsonObject> PlayCheck(const TArray<FSExpr>& Forms, int32 Instances, const FString& SpawnClass = FString());
 } // namespace Write
 } // namespace McpGraphCode

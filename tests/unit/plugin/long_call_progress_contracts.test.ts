@@ -39,7 +39,11 @@ describe('an open call hears from the editor even while the game thread is held'
 
   it('pings with what the editor is doing, and answers with it as a running or queued task', () => {
     const sweep = body(keepalive, 'void FMcpNativeTransport::SweepRequestProgress()');
-    expect(sweep).toContain('EngineWire::DescribeEditorWork(RequestId)');
+    expect(sweep).toContain('WorkOf(RequestId)');
+    // Work that goes on after its handler returned (a cook, a lighting build) is described by what it last reported.
+    const tasks = code('Private/MCP/Transport/Methods/McpNativeTransportTasks.cpp');
+    expect(tasks).toContain('EngineWire::DescribeEditorWork(RequestId)');
+    expect(tasks).toContain('(*Found)->LastProgressMessage');
     const answer = body(keepalive, 'void FMcpNativeTransport::AnswerStillRunning(');
     expect(answer).toContain('bAnsweredRunning.exchange(true)');
     expect(answer).toContain('Subsystem->IsAutomationRequestWaiting(RequestId)');
@@ -59,15 +63,55 @@ describe('an open call hears from the editor even while the game thread is held'
   // Past the answer the call's own reply went only to the log; a client could not read it.
   it('keeps an answered call and its outcome for manage_tools get_task_result, readable only by its sender', () => {
     const answer = body(keepalive, 'void FMcpNativeTransport::AnswerStillRunning(');
-    expect(answer).toContain('TaskResults.NoteRunning(RequestId, GetSessionPrincipal(Conn->SessionId).Identity, ');
+    // The principal is the session's when the call came in (Conn->Principal): an answered call may outlive its session.
+    expect(answer).toMatch(/TaskResults\.NoteRunning\(RequestId, Conn->Principal,\s/u);
+    expect(code('Private/MCP/Transport/Methods/McpNativeTransportGatewayStream.cpp')).toContain('Conn->Principal = GetSessionPrincipal(SessionId).Identity;');
     expect(answer.indexOf('TaskResults.NoteRunning(')).toBeLessThan(answer.indexOf('SendSSEFrame('));
     expect(answer).toContain('manage_tools get_task_result taskId %s');
     const pending = code('Private/MCP/Transport/Methods/McpNativeTransportPendingRequests.cpp');
     expect(pending).toContain('TaskResults.NoteDone(RequestId, McpTaskOutcome(bReportedSuccess, ReportedMessage, ReportedErrorCode, ReportedResult), ToolResult);');
     const local = code('Private/MCP/Transport/Methods/McpNativeTransportDynamicTools.cpp');
-    expect(local).toContain('if (Action == TEXT("get_task_result"))');
-    expect(local).toContain('TaskResults.Find(TaskId, GetSessionPrincipal(SessionId).Identity, Task)');
-    expect(code('Private/MCP/DynamicTools/McpTaskResults.cpp')).toContain('!Entry->Principal.Equals(Principal, ESearchCase::CaseSensitive)');
+    expect(local).toContain('if (Action == TEXT("get_task_result") || Action == TEXT("cancel_task"))');
+    expect(local).toContain('TaskResults.Find(TaskId, Principal, Task)');
+    expect(code('Private/MCP/Tasks/McpTaskStore.cpp')).toContain('!Entry->Principal.Equals(Principal, ESearchCase::CaseSensitive)');
+  });
+
+  // A task the editor was running when it closed used to vanish; a cancel used to stop only a call still queued.
+  it('keeps tasks on disk, reports one lost to a restart, and cancels only what can stop', () => {
+    const store = code('Private/MCP/Tasks/McpTaskStoreDisk.cpp');
+    expect(store).toContain('LostMessage()');
+    expect(code('Private/MCP/Transport/McpNativeTransportLifecycle.cpp')).toContain('TaskResults.SetDirectory(');
+    const tasks = code('Private/MCP/Transport/Methods/McpNativeTransportTasks.cpp');
+    expect(tasks).toContain('Subsystem->HasAutomationRequestCancellation(TaskId)');
+    expect(tasks).toContain('TaskResults.NoteCancelRequested(TaskId);');
+    // The stop runs after the answer is written: CancelAutomationRequest waits on the execution barrier.
+    const cancel = tasks.slice(tasks.indexOf('if (Method == TEXT("tasks/cancel"))'));
+    expect(cancel.indexOf('Reply(')).toBeLessThan(cancel.indexOf('Subsystem->CancelAutomationRequest(CancelId);'));
+    const cleanup = code('Private/MCP/Transport/McpNativeTransportCleanup.cpp');
+    expect(cleanup).toContain('HasAutomationRequestCancellation');
+  });
+
+  // A task outlives its session (expired or DELETEd), so its end and its handle are read with the call's own principal.
+  it('reads a task with the principal kept on the call or waiter, never the session it came in on', () => {
+    const waiters = code('Private/MCP/Transport/Methods/McpNativeTransportTaskWaiters.cpp');
+    expect(waiters).toContain('TaskResults.Find(TaskId, Waiters[0]->Principal, Task)');
+    expect(waiters).not.toContain('GetSessionPrincipal');
+    expect(body(keepalive, 'void FMcpNativeTransport::AnswerStillRunning(')).toContain('TaskResults.Find(RequestId, Conn->Principal, Kept);');
+    expect(body(keepalive, 'void FMcpNativeTransport::AnswerStillRunning(')).not.toContain('GetSessionPrincipal');
+    const tasks = code('Private/MCP/Transport/Methods/McpNativeTransportTasks.cpp');
+    expect(tasks.indexOf('Waiter->Principal = Principal;')).toBeLessThan(tasks.indexOf('TaskWaiters.Add(TaskId, Waiter);'));
+  });
+
+  // A queued call that started between a separate check and the cancel was reported "cancelled before it started".
+  it('checks and drops a queued call under one queue lock when a task is cancelled', () => {
+    const tasks = code('Private/MCP/Transport/Methods/McpNativeTransportTasks.cpp');
+    const cancel = tasks.slice(tasks.indexOf('EMcpTaskCancel FMcpNativeTransport::CancelTask('), tasks.indexOf('bool FMcpNativeTransport::HandleTaskRequest('));
+    expect(cancel).toContain('Subsystem->TryCancelWaitingAutomationRequest(TaskId)');
+    expect(cancel).not.toContain('IsAutomationRequestWaiting');
+    const queue = code('Private/Core/Subsystem/EngineWireSubsystemRequestQueueCancellation.cpp');
+    const tryCancel = queue.slice(queue.indexOf('bool UEngineWireSubsystem::TryCancelWaitingAutomationRequest('), queue.indexOf('bool UEngineWireSubsystem::CancelAllAutomationRequests()'));
+    expect(tryCancel.match(/FScopeLock/gu)).toHaveLength(1);
+    expect(tryCancel).toContain('CanceledAutomationRequestIds.Add(RequestId);');
   });
 
   it('never takes the execution lock a running handler holds', () => {

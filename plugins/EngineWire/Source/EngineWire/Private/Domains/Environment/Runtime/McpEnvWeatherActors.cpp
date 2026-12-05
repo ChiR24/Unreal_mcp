@@ -120,11 +120,28 @@ bool McpWaterBodyEditFailed(const TSharedPtr<FJsonObject> &Resp, FString &OutMes
 bool McpConfigureWaterBody(const TSharedPtr<FJsonObject> &Payload, const FString &ClassPath, const FString &DefaultName,
                                   TSharedPtr<FJsonObject> Resp, FString &OutMessage, FString &OutErrorCode)
 {
+    // Without the brush's content the body must not carve the landscape: the water brush the editor adds for it
+    // renders the landscape with those assets missing, and some engines (5.0) crash on the render thread doing so.
+    const FString MissingMesh = McpMissingWaterBodyMesh(ClassPath);
+    if (!MissingMesh.IsEmpty())
+    {
+        Resp->SetArrayField(TEXT("missingContent"), McpHandlerUtils::ToJsonStringArray({MissingMesh}));
+        OutMessage = FString::Printf(TEXT("No water body was made: the engine install lacks %s, which this body builds its surface from (the engine asserts without it). Install the Water plugin's content."), *MissingMesh);
+        OutErrorCode = TEXT("WATER_CONTENT_MISSING");
+        return false;
+    }
+    UWorld *World = McpHandlerUtils::GetEditorWorld();
+    const TArray<FString> Missing = McpMissingWaterBrushContent(World);
+    const TArray<AActor *> BrushesBefore = McpWaterBrushManagers(World);
     // Material and collision go on the body this call made or found; a fresh lookup by name
     // returned the level's first ocean for an unnamed lake.
     AActor *WaterActor = nullptr;
     const bool bCreatedOrFound = McpConfigureActorAndComponent(Payload, ClassPath, DefaultName, FString(), Resp, OutMessage, OutErrorCode,
                                                                false, &WaterActor);
+    if (bCreatedOrFound && WaterActor && Missing.Num() > 0)
+    {
+        McpKeepWaterOffLandscape(*WaterActor, BrushesBefore, Missing, Resp);
+    }
     if (bCreatedOrFound && WaterActor)
     {
         McpApplyWaterBodyDefaults(WaterActor, Resp);

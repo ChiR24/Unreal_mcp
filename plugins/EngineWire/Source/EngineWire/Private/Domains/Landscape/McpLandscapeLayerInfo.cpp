@@ -7,6 +7,7 @@
 #include "PhysicalMaterials/PhysicalMaterial.h"
 #include "Safety/McpSafeOperations.h"
 #include "Domains/Landscape/McpLandscapeShared.h"
+#include "Misc/PackageName.h"
 
 namespace McpLandscapeHandlers {
 
@@ -30,7 +31,7 @@ ULandscapeLayerInfoObject *McpNewLandscapeLayerInfo(const FString &PackagePath, 
     {
         return nullptr;
     }
-    ULandscapeLayerInfoObject *LayerInfo = NewObject<ULandscapeLayerInfoObject>(Package, FName(*LayerName), RF_Public | RF_Standalone | RF_Transactional);
+    ULandscapeLayerInfoObject *LayerInfo = NewObject<ULandscapeLayerInfoObject>(Package, FName(*FPackageName::GetShortName(PackagePath)), RF_Public | RF_Standalone | RF_Transactional);
     SetLayerInfoName(LayerInfo, FName(*LayerName));
 
     double Hardness = 0.0;
@@ -65,7 +66,9 @@ PRAGMA_ENABLE_DEPRECATION_WARNINGS
 bool McpCreateLandscapeLayerInfo(const TSharedPtr<FJsonObject> &Payload, TSharedPtr<FJsonObject> Resp,
                                         FString &OutMessage, FString &OutErrorCode)
 {
-    FString LayerName = McpGetFirstStringField(Payload, {TEXT("layerName"), TEXT("name")});
+    // name names the asset (LI_Grass) and layerName the layer it paints (Grass); either alone names both.
+    const FString LayerName = McpGetFirstStringField(Payload, {TEXT("layerName"), TEXT("name")});
+    const FString AssetName = McpGetFirstStringField(Payload, {TEXT("name"), TEXT("layerName")});
     if (LayerName.IsEmpty())
     {
         return McpRefuse(OutMessage, OutErrorCode,
@@ -78,7 +81,7 @@ bool McpCreateLandscapeLayerInfo(const TSharedPtr<FJsonObject> &Payload, TShared
         Path = TEXT("/Game/Landscape");
     }
     FString PackagePath;
-    if (!McpBuildValidatedAssetPath(Path, LayerName, TEXT("layer info"),
+    if (!McpBuildValidatedAssetPath(Path, AssetName, TEXT("layer info"),
                                     PackagePath, OutMessage, OutErrorCode))
     {
         return false;

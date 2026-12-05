@@ -2,6 +2,7 @@
 
 #include "Components/Widget.h"
 #include "Editor.h"
+#include "K2Node_FunctionEntry.h"
 #include "K2Node_VariableGet.h"
 #include "K2Node_VariableSet.h"
 
@@ -104,6 +105,43 @@ FString DescribeVariableAccess(const UBlueprint* Blueprint, const FProperty* Pro
     }
 }
 
+// Graph's function entry's local variable Name, or null (an event graph has none).
+const FBPVariableDescription* FindLocalVariable(const UEdGraph* Graph, FName Name)
+{
+    for (const UEdGraphNode* Node : Graph ? Graph->Nodes : TArray<UEdGraphNode*>())
+    {
+        if (const UK2Node_FunctionEntry* Entry = Cast<UK2Node_FunctionEntry>(Node))
+        {
+            return Entry->LocalVariables.FindByPredicate([Name](const FBPVariableDescription& V) { return V.VarName == Name; });
+        }
+    }
+    return nullptr;
+}
+
+bool HasLocalVariable(const UBlueprint* Blueprint, FName Name)
+{
+    for (const UEdGraph* Graph : Blueprint ? Blueprint->FunctionGraphs : TArray<TObjectPtr<UEdGraph>>())
+    {
+        if (FindLocalVariable(Graph, Name))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+void AddDeclaredLocalVariables(const FJsonObject& Step, TSet<FName>& Declared)
+{
+    const TArray<TSharedPtr<FJsonValue>>* Locals = nullptr;
+    for (int32 L = 0; Step.TryGetArrayField(TEXT("localVariables"), Locals) && L < Locals->Num(); ++L)
+    {
+        if ((*Locals)[L].IsValid() && (*Locals)[L]->Type == EJson::Object)
+        {
+            Declared.Add(FName(*GetJsonStringField((*Locals)[L]->AsObject(), TEXT("name"))));
+        }
+    }
+}
+
 bool TryCreateVariableNode(
     FActionContext& Context,
     const FString& NodeType,
@@ -139,6 +177,31 @@ bool TryCreateVariableNode(
     Context.Payload->TryGetStringField(
         TEXT("memberClass"),
         MemberClassName);
+
+    // A local variable of the function the node goes into, by the scope the editor gives it (the graph's name).
+    if (MemberClassName.IsEmpty())
+    {
+        if (const FBPVariableDescription* Local = FindLocalVariable(Context.TargetGraph, VariableFName))
+        {
+            const auto Make = [&](auto& Creator)
+            {
+                auto* Node = Creator.CreateNode(false);
+                Node->VariableReference.SetLocalMember(VariableFName, Context.TargetGraph->GetName(), Local->VarGuid);
+                Context.FinalizeNode(Creator, Node, X, Y);
+            };
+            if (bIsSet)
+            {
+                FGraphNodeCreator<UK2Node_VariableSet> Creator(*Context.TargetGraph);
+                Make(Creator);
+            }
+            else
+            {
+                FGraphNodeCreator<UK2Node_VariableGet> Creator(*Context.TargetGraph);
+                Make(Creator);
+            }
+            return true;
+        }
+    }
 
     UClass* ResolvedOwnerClass = nullptr;
     bool bFoundAsBlueprintVariable = false;

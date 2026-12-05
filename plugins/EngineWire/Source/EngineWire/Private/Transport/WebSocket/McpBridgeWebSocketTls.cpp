@@ -1,6 +1,7 @@
 #include "Transport/WebSocket/McpBridgeWebSocket.h"
 
 #include "EngineWireSubsystem.h"
+#include "Misc/EngineVersion.h"
 #include "Misc/Paths.h"
 #include "SocketSubsystem.h"
 #include "Sockets.h"
@@ -128,8 +129,8 @@ bool FMcpBridgeWebSocket::EstablishTls() {
   return true;
 #else
   UE_LOG(LogEngineWireSubsystem, Error,
-         TEXT("TLS requires UE 5.7 or later. Current version: %d.%d. Cannot establish TLS connection."),
-         ENGINE_MAJOR_VERSION, ENGINE_MINOR_VERSION);
+         TEXT("TLS requires UE 5.7 or later. Current version: %s. Cannot establish TLS connection."),
+         *FEngineVersion::Current().ToString(EVersionComponent::Minor));
   return false;
 #endif
 }

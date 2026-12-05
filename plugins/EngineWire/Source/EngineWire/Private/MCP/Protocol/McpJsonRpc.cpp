@@ -9,10 +9,6 @@
 
 // Image helpers live in McpJsonRpcImageContent.cpp so this translation unit stays
 // under the 250 pure-line ceiling; call sites below are unqualified.
-using McpJsonRpcImage::AddImageContentIfPresent;
-using McpJsonRpcImage::MakeToolTextData;
-using McpJsonRpcReply::MakeCompactReply;
-
 namespace
 {
 // -0 is valid JSON, but a client that reads numbers as JavaScript doubles cannot round-trip it and may reject the
@@ -159,7 +155,7 @@ TSharedPtr<FJsonObject> FMcpJsonRpc::BuildToolResult(
 		: FString::Printf(TEXT("Error [%s]: %s"), *ErrorCode, *Message);
 	// What a client reads is the reply without its log-only fields (McpJsonRpcReplyCompaction.h);
 	// Data itself stays whole for the image block below.
-	const TSharedPtr<FJsonObject> Shown = Data.IsValid() ? MakeToolTextData(MakeCompactReply(Data)) : nullptr;
+	const TSharedPtr<FJsonObject> Shown = Data.IsValid() ? McpJsonRpcImage::MakeToolTextData(McpJsonRpcReply::MakeCompactReply(Data)) : nullptr;
 	// Success and failure both carry the receipt as text: a failure's errorCode,
 	// suggestions[], executable nextCall and partial results live in Data, and a
 	// client that renders only the text block needs them to recover. The first
@@ -178,7 +174,7 @@ TSharedPtr<FJsonObject> FMcpJsonRpc::BuildToolResult(
 	TextContent->SetStringField(TEXT("type"), TEXT("text"));
 	TextContent->SetStringField(TEXT("text"), Text);
 	Content.Add(MakeShared<FJsonValueObject>(TextContent));
-	AddImageContentIfPresent(Data, Content);
+	McpJsonRpcImage::AddImageContentIfPresent(Data, Content);
 
 	Result->SetArrayField(TEXT("content"), Content);
 	if (Shown.IsValid())

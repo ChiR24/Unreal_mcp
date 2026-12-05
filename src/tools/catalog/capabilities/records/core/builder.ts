@@ -54,6 +54,8 @@ export type CoreRecordSpec = {
   readonly roles?: readonly string[];
   /** Features the handler needs this build to have compiled (MCP_COMPILED_FEATURE names). */
   readonly compiled?: readonly string[];
+  /** Opt-in integrations (McpCapabilitySwitches.cpp) the capability belongs to; out of the catalog while one is off. */
+  readonly switches?: readonly string[];
   readonly aliases?: readonly string[];
   readonly topics?: readonly string[];
   readonly exampleInput: JsonObject;
@@ -66,12 +68,14 @@ function availability(
   editorStates: readonly EditorState[] = ['edit'],
   roles?: readonly string[],
   compiled?: readonly string[],
+  switches?: readonly string[],
 ): CapabilityAvailability {
   return {
     requiredPlugins: [...requiredPlugins],
     editorStates: [...editorStates],
     ...(roles === undefined ? {} : { roles: [...roles] }),
     ...(compiled === undefined ? {} : { compiled: [...compiled] }),
+    ...(switches === undefined ? {} : { switches: [...switches] }),
   };
 }
 
@@ -118,7 +122,7 @@ export function buildCoreRecord(
     },
     schemas: { input, output },
     examples: [{ title: spec.summary, input: spec.exampleInput, output: spec.exampleOutput ?? { success: true } }],
-    availability: availability(spec.plugins, spec.editorStates, spec.roles, spec.compiled),
+    availability: availability(spec.plugins, spec.editorStates, spec.roles, spec.compiled, spec.switches),
     behavior: behavior(spec.effect, spec.behavior),
     policy: { ...policy(spec.effect), ...(spec.policyOverride ?? {}) },
     cost: { latency: spec.costLatency ?? 'instant', resources: spec.costResources ?? 'low' },

@@ -85,7 +85,7 @@ class UWorld;
 
 // Label, name or path (case-insensitive); when !bExactMatchOnly, also a unique
 // label substring. A path-restricted caller finds only actors in a level inside its prefixes.
-AActor* FindActorByNameInWorldForMcp(UWorld* World, const FString& Target, bool bExactMatchOnly);
+ENGINEWIRE_API AActor* FindActorByNameInWorldForMcp(UWorld* World, const FString& Target, bool bExactMatchOnly);
 
 // The actor of class T whose label, name or path is Target (case-insensitive).
 template <class T>

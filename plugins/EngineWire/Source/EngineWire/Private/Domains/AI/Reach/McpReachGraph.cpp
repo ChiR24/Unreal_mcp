@@ -64,46 +64,75 @@ FGraph Build(UWorld* World, const FMover& Mover, const FBox& Bounds, int32 MaxCe
     const int32 Ny = FMath::Max(1, FMath::CeilToInt(Size.Y / Graph.Cell));
     const FCollisionQueryParams Query = Params(Ignore);
     const FCollisionShape Capsule = FCollisionShape::MakeCapsule(Mover.Radius, Mover.HalfHeight);
-    TArray<int32> At;
-    At.Init(INDEX_NONE, Nx * Ny);
+    // Every floor in a column, top down: past each blocker hit, the column is traced on below it, so a floor under a
+    // ceiling, a bridge or a balcony is sampled too (MaxLayers at most).
+    constexpr int32 MaxLayers = 4;
+    TArray<TArray<int32, TInlineAllocator<2>>> At;
+    At.SetNum(Nx * Ny);
     for (int32 Y = 0; Y < Ny; ++Y)
     {
         for (int32 X = 0; X < Nx; ++X)
         {
             const FVector Column(Bounds.Min.X + (X + 0.5) * Graph.Cell, Bounds.Min.Y + (Y + 0.5) * Graph.Cell, 0.0);
-            FHitResult Hit;
-            const bool bHit = World->LineTraceSingleByChannel(Hit, FVector(Column.X, Column.Y, Bounds.Max.Z),
-                                                              FVector(Column.X, Column.Y, Bounds.Min.Z), ECC_Pawn, Query);
-            // The top surface of the column, when the pawn can stand on it and fits above it.
-            if (bHit && Hit.ImpactNormal.Z >= Mover.WalkableZ &&
-                !World->OverlapBlockingTestByChannel(Hit.ImpactPoint + FVector(0.0, 0.0, Mover.HalfHeight + 3.0), FQuat::Identity, ECC_Pawn, Capsule, Query))
+            FCollisionQueryParams Below = Query;
+            double Top = Bounds.Max.Z;
+            for (int32 Layer = 0; Layer < MaxLayers; ++Layer)
             {
-                At[Y * Nx + X] = Graph.Feet.Add(Hit.ImpactPoint);
+                FHitResult Hit;
+                if (!World->LineTraceSingleByChannel(Hit, FVector(Column.X, Column.Y, Top), FVector(Column.X, Column.Y, Bounds.Min.Z), ECC_Pawn, Below))
+                {
+                    break;
+                }
+                // A surface the pawn can stand on and fit above; one under a blocker it needs a capsule's height below it
+                // (a surface coincident with the one above, such as two overlapping slabs, is that same floor).
+                const bool bRoom = Layer == 0 || Top - Hit.ImpactPoint.Z >= 2.0 * Mover.HalfHeight;
+                if (bRoom && Hit.ImpactNormal.Z >= Mover.WalkableZ &&
+                    !World->OverlapBlockingTestByChannel(Hit.ImpactPoint + FVector(0.0, 0.0, Mover.HalfHeight + 3.0), FQuat::Identity, ECC_Pawn, Capsule, Query))
+                {
+                    At[Y * Nx + X].Add(Graph.Feet.Add(Hit.ImpactPoint));
+                }
+                if (!Hit.Component.IsValid())
+                {
+                    break;
+                }
+                Below.AddIgnoredComponent(Hit.Component.Get());
+                Top = Hit.ImpactPoint.Z;
             }
         }
     }
-    // Walks: neighbours a step apart in height are one group.
+    // Walks: nodes in neighbouring columns a step apart in height are one group; a node with a neighbouring column
+    // holding no node a step from it is a ledge.
     TArray<int32> Parent;
     for (int32 Node = 0; Node < Graph.Feet.Num(); ++Node) Parent.Add(Node);
-    const auto Node = [&](int32 X, int32 Y) { return X >= 0 && Y >= 0 && X < Nx && Y < Ny ? At[Y * Nx + X] : INDEX_NONE; };
+    static const TArray<int32, TInlineAllocator<2>> NoNodes;
+    const auto Nodes = [&](int32 X, int32 Y) -> const TArray<int32, TInlineAllocator<2>>& { return X >= 0 && Y >= 0 && X < Nx && Y < Ny ? At[Y * Nx + X] : NoNodes; };
     TArray<int32> Ledges;
     for (int32 Y = 0; Y < Ny; ++Y)
     {
         for (int32 X = 0; X < Nx; ++X)
         {
-            const int32 A = Node(X, Y);
-            bool bLedge = false;
-            for (int32 Dy = -1; A != INDEX_NONE && Dy <= 1; ++Dy)
+            for (const int32 A : Nodes(X, Y))
             {
-                for (int32 Dx = -1; Dx <= 1; ++Dx)
+                bool bLedge = false;
+                for (int32 Dy = -1; Dy <= 1; ++Dy)
                 {
-                    const int32 B = (Dx || Dy) ? Node(X + Dx, Y + Dy) : A;
-                    const bool bWalk = B != INDEX_NONE && FMath::Abs(Graph.Feet[B].Z - Graph.Feet[A].Z) <= Mover.Step + 1.0;
-                    bLedge |= !bWalk;
-                    if (bWalk && B != A) Parent[Root(Parent, A)] = Root(Parent, B);
+                    for (int32 Dx = -1; Dx <= 1; ++Dx)
+                    {
+                        if (!Dx && !Dy) continue;
+                        bool bWalk = false;
+                        for (const int32 B : Nodes(X + Dx, Y + Dy))
+                        {
+                            if (FMath::Abs(Graph.Feet[B].Z - Graph.Feet[A].Z) <= Mover.Step + 1.0)
+                            {
+                                bWalk = true;
+                                Parent[Root(Parent, A)] = Root(Parent, B);
+                            }
+                        }
+                        bLedge |= !bWalk;
+                    }
                 }
+                if (bLedge) Ledges.Add(A);
             }
-            if (bLedge) Ledges.Add(A);
         }
     }
     TMap<int32, int32> GroupOf;
@@ -114,6 +143,17 @@ FGraph Build(UWorld* World, const FMover& Mover, const FBox& Bounds, int32 MaxCe
         Graph.Group.Add(Known ? *Known : GroupOf.Add(R, Graph.GroupCount++));
     }
     Graph.Out.SetNum(Graph.GroupCount);
+    Graph.Rim.Init(false, Graph.GroupCount);
+    for (int32 Y = 0; Y < Ny; ++Y)
+    {
+        for (int32 X = 0; X < Nx; ++X)
+        {
+            for (const int32 On : Nodes(X, Y))
+            {
+                if (X == 0 || Y == 0 || X == Nx - 1 || Y == Ny - 1) Graph.Rim[Graph.Group[On]] = true;
+            }
+        }
+    }
     // Falls and jumps from each ledge to the surfaces of other groups within reach of a fall from twice the apex.
     const double Radius = Reach(Mover, -2.0 * Apex(Mover) - 200.0);
     const int32 Span = FMath::CeilToInt(Radius / Graph.Cell);
@@ -132,20 +172,36 @@ FGraph Build(UWorld* World, const FMover& Mover, const FBox& Bounds, int32 MaxCe
         {
             for (int32 X = Ax - Span; X <= Ax + Span; ++X)
             {
-                const int32 B = Node(X, Y);
-                if (B == INDEX_NONE || Graph.Group[B] == Graph.Group[A] || Out.Contains(Graph.Group[B]))
+                for (const int32 B : Nodes(X, Y))
                 {
-                    continue;
-                }
-                const FVector To = Graph.Feet[B];
-                if (FVector::Dist2D(From, To) <= Reach(Mover, To.Z - From.Z) && ArcClear(World, Mover, From, To, Query))
-                {
-                    Out.Add(Graph.Group[B], {A, B});
+                    if (Graph.Group[B] == Graph.Group[A] || Out.Contains(Graph.Group[B]))
+                    {
+                        continue;
+                    }
+                    const FVector To = Graph.Feet[B];
+                    if (FVector::Dist2D(From, To) <= Reach(Mover, To.Z - From.Z) && ArcClear(World, Mover, From, To, Query))
+                    {
+                        Out.Add(Graph.Group[B], {A, B});
+                    }
                 }
             }
         }
     }
     return Graph;
+}
+
+bool ReachesRim(const FGraph& Graph, const TArray<bool>& Reached)
+{
+    for (int32 Group = 0; Group < Graph.Rim.Num() && Group < Reached.Num(); ++Group)
+    {
+        if (Graph.Rim[Group] && Reached[Group]) return true;
+    }
+    return false;
+}
+
+FBox Widen(const FBox& Bounds, double Grow)
+{
+    return FBox(Bounds.Min - FVector(Grow, Grow, 0.0), Bounds.Max + FVector(Grow, Grow, 0.0));
 }
 
 int32 NearestNode(const FGraph& Graph, const FVector& Point, double HalfHeight)

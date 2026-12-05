@@ -73,11 +73,11 @@ namespace McpCapabilityPrincipal
 	// False when the active principal is path-restricted and PackageName lies under none of its prefixes. The gate
 	// checks the paths a request names; a handler can still reach others (a default folder, a label, a reference,
 	// a dependent asset), so the shared save, delete and property-walk sinks ask this before they act.
-	bool ActiveRequestPermitsPath(const FString& PackageName);
+	ENGINEWIRE_API bool ActiveRequestPermitsPath(const FString& PackageName);
 
 	// The same for an object: an actor, or a component of one, counts as its level's map package (a World Partition
 	// actor's own package is under /Game/__ExternalActors__); anything else as its outermost package. True for null.
-	bool ActiveRequestPermitsObject(const UObject* Object);
+	ENGINEWIRE_API bool ActiveRequestPermitsObject(const UObject* Object);
 
 	// Whether the active principal holds Scope (true with none active). For an action that does more than its
 	// record's scope only in some calls, inside a folded family where policy.raisedBy would raise every sibling too.

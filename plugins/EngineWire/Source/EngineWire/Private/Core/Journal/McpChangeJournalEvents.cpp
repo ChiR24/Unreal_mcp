@@ -87,6 +87,12 @@ bool InRequest()
     return !JournalState().RequestId.IsEmpty();
 }
 
+FString CurrentRequest()
+{
+    const FJournalState& State = JournalState();
+    return State.RequestDepth > 0 ? State.RequestId : FString();
+}
+
 void PublishSeq(uint64 Seq)
 {
     GPublishedSeq.store(Seq, std::memory_order_relaxed);

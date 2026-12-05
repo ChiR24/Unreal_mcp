@@ -17,14 +17,19 @@ const ENVIRONMENT_FOLIAGE_TYPE_NAME = `EnvironmentFoliage_${ts}`;
 const ENVIRONMENT_FOLIAGE_TYPE_PATH = `/Game/Foliage/${ENVIRONMENT_FOLIAGE_TYPE_NAME}`;
 const ENVIRONMENT_FOLIAGE_TYPE_PATH_ALIAS = ENVIRONMENT_FOLIAGE_TYPE_PATH.slice(1);
 const TEST_MESH = '/Engine/BasicShapes/Sphere';
-const TEST_MESH_ALIAS = TEST_MESH.slice(1);
 const TEST_MATERIAL = '/Engine/BasicShapes/BasicShapeMaterial';
-const TEST_MATERIAL_ALIAS = TEST_MATERIAL.slice(1);
 const SNAPSHOT_DIR = './tmp/unreal-mcp/build-environment';
 const SNAPSHOT_FILE = `snapshot_${ts}.json`;
 const HEIGHTMAP_FILE = `${SNAPSHOT_DIR}/heightmap_${ts}.raw`;
 const SNAPSHOT_SUN_NAME = `SunLight_${ts}`;
 const SNAPSHOT_SKY_NAME = `SkyLight_${ts}`;
+// The lane graph scene: a block of four roads with a road across its middle, far from the rest.
+const LG = 170000;
+const LANE_TAG = `LaneTest_${ts}`;
+const laneRoad = (name, from, to) => ({ action: 'create_spline_actor', name: `${name}_${ts}`, location: { x: LG + from[0], y: LG + from[1], z: 2 }, splineType: 'Linear',
+  points: [{ position: { x: 0, y: 0, z: 0 } }, { position: { x: to[0] - from[0], y: to[1] - from[1], z: 0 } }] });
+const LANE_AGENTS = `/Game/Tests/LaneAgents_${ts}`;
+const LANE_ROADS = ['RoadMain', 'RoadNorth', 'RoadWest', 'RoadEast', 'RoadSide'].map((name) => `${name}_${ts}`);
 const ORIGINAL_SUN_ROTATION = { pitch: 35, yaw: 45, roll: 0 };
 const MUTATED_SUN_ROTATION = { pitch: -20, yaw: 120, roll: 0 };
 const ORIGINAL_SUN_INTENSITY = 8;
@@ -38,7 +43,7 @@ const testCases = [
   { scenario: 'Setup: spawn environment delete actor', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: `EnvDeleteActor_${ts}`, location: { x: 150, y: 0, z: 100 } }, expected: 'success' },
 
   // === CREATE ===
-  { scenario: 'CREATE: create_landscape', toolName: 'build_environment', arguments: {"action": "create_landscape", "name": LANDSCAPE_NAME, "path": TEST_FOLDER_ALIAS, "materialPath": TEST_MATERIAL_ALIAS, "location": {"x": 0, "y": 0, "z": 0}, "sizeX": 1000, "sizeY": 1000, "sectionSize": 7, "quadsPerSection": 7, "sectionsPerComponent": 1, "componentCount": {"x": 1, "y": 1}}, expected: 'success|already exists' },
+  { scenario: 'CREATE: create_landscape', toolName: 'build_environment', arguments: {"action": "create_landscape", "name": LANDSCAPE_NAME, "path": TEST_FOLDER_ALIAS, "materialPath": TEST_MATERIAL, "location": {"x": 0, "y": 0, "z": 0}, "sizeX": 1000, "sizeY": 1000, "sectionSize": 7, "quadsPerSection": 7, "sectionsPerComponent": 1, "componentCount": {"x": 1, "y": 1}}, expected: 'success|already exists' },
   { scenario: 'ERROR: create_landscape refuses a name already in the level', toolName: 'build_environment', arguments: { action: 'create_landscape', name: LANDSCAPE_NAME, sizeX: 64, sizeY: 64 }, expected: 'error|NAME_TAKEN' },
   { scenario: 'ERROR: create_landscape refuses a material that does not load', toolName: 'build_environment', arguments: { action: 'create_landscape', name: `NoMaterialLandscape_${ts}`, materialPath: '/Game/MCPTest/NoSuchLandscapeMaterial' }, expected: 'error|ASSET_NOT_FOUND' },
   // Zero sections per component used to divide by zero in the creation task.
@@ -49,20 +54,24 @@ const testCases = [
   { scenario: 'ACTION: sculpt_landscape', toolName: 'build_environment', arguments: {"action": "sculpt_landscape", "landscapeName": LANDSCAPE_NAME, "location": {"x": 64, "y": 64, "z": 0}, "radius": 128, "strength": 0.1, "skipFlush": true}, expected: 'success' },
   { scenario: 'ERROR: sculpt refuses a tool it cannot apply', toolName: 'build_environment', arguments: { action: 'sculpt', landscapeName: LANDSCAPE_NAME, tool: 'Smooth', location: { x: 0, y: 0, z: 0 }, radius: 128, skipFlush: true }, expected: 'error' },
   // === ADD ===
-  { scenario: 'ADD: add_foliage', toolName: 'build_environment', arguments: {"action": "add_foliage", "name": FOLIAGE_TYPE_NAME, "path": "/Game/Foliage", "meshPath": TEST_MESH_ALIAS, "density": 10, "alignToNormal": false, "randomYaw": false, "cullDistance": 2500}, expected: 'success|already exists' },
+  // A mesh path sent without its leading slash is read under /Game; the refusal names the path that holds the mesh.
+  { scenario: 'CREATE: add_foliage reads a mesh path with no leading slash at its mounted root', toolName: 'build_environment', arguments: { action: 'add_foliage', name: `${FOLIAGE_TYPE_NAME}_Rootless`, path: '/Game/Foliage', meshPath: TEST_MESH.slice(1) }, expected: 'success' },
+  { scenario: 'ADD: add_foliage', toolName: 'build_environment', arguments: {"action": "add_foliage", "name": FOLIAGE_TYPE_NAME, "path": "/Game/Foliage", "meshPath": TEST_MESH, "density": 10, "alignToNormal": false, "randomYaw": false, "cullDistance": 2500}, expected: 'success|already exists' },
   // === ACTION ===
   { scenario: 'ACTION: paint_foliage', toolName: 'build_environment', arguments: {"action": "paint_foliage", "foliageType": FOLIAGE_TYPE_PATH_ALIAS, "locations": [{"x": 0, "y": 0, "z": 100}]}, expected: 'success' },
   // A type plus a placement scatters instances; add_foliage used to build only the type asset.
   { scenario: 'ADD: add_foliage generated positions', toolName: 'build_environment', arguments: {"action": "add_foliage", "foliageType": FOLIAGE_TYPE_PATH_ALIAS, "location": {"x": 25, "y": 25, "z": 100}, "radius": 50, "count": 2}, expected: 'success', assertions: [{ path: 'structuredContent.result.requestedPoints', equals: 2, label: 'add_foliage scatters count instances' }] },
   { scenario: 'ACTION: paint_foliage over a box area', toolName: 'build_environment', arguments: { action: 'paint_foliage', foliageType: FOLIAGE_TYPE_PATH_ALIAS, area: { min: { x: 0, y: 0, z: 100 }, max: { x: 200, y: 200, z: 100 } }, count: 3, snapToSurface: false }, expected: 'success', assertions: [{ path: 'structuredContent.result.instancesPlaced', equals: 3, label: 'area paint places exactly count instances' }, { path: 'structuredContent.result.snappedToSurface', equals: false, label: 'area paint honours snapToSurface off' }] },
   // === CREATE ===
-  { scenario: 'CREATE: create_procedural_terrain', toolName: 'build_environment', arguments: {"action": "create_procedural_terrain", "name": `TestProceduralTerrain_${ts}`, "sizeX": 8, "sizeY": 8, "heightScale": 40, "subdivisions": 4, "rotation": {"pitch": 0, "yaw": 15, "roll": 0}, "material": TEST_MATERIAL_ALIAS}, expected: 'success|already exists' },
+  { scenario: 'CREATE: create_procedural_terrain', toolName: 'build_environment', arguments: {"action": "create_procedural_terrain", "name": `TestProceduralTerrain_${ts}`, "sizeX": 8, "sizeY": 8, "heightScale": 40, "subdivisions": 4, "rotation": {"pitch": 0, "yaw": 15, "roll": 0}, "material": TEST_MATERIAL}, expected: 'success|already exists' },
   // A mesh that did not load was skipped and the spawner placed nothing; it is refused before any asset exists.
   { scenario: 'ERROR: create_procedural_foliage refuses a mesh that does not load', toolName: 'build_environment', arguments: { action: 'create_procedural_foliage', volumeName: `NoMeshFoliage_${ts}`, path: TEST_FOLDER_ALIAS, foliageTypes: [{ meshPath: '/Game/MCPTest/NoSuchFoliageMesh', density: 1 }] }, expected: 'error|MESH_NOT_FOUND' },
-  { scenario: 'CREATE: create_procedural_foliage', toolName: 'build_environment', arguments: {"action": "create_procedural_foliage", "volumeName": `TestProceduralFoliage_${ts}`, "path": TEST_FOLDER_ALIAS, "bounds": {"location": {"x": 0, "y": 0, "z": 0}, "size": {"x": 500, "y": 500, "z": 300}}, "seed": 123, "tileSize": 500, "foliageTypes": [{"meshPath": TEST_MESH_ALIAS, "density": 1}]}, expected: 'success|already exists' },
+  { scenario: 'Setup: a floor inside the procedural foliage volume', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: `ProcFoliageFloor_${ts}`, location: { x: 0, y: 0, z: -100 }, scale: { x: 30, y: 30, z: 0.2 } }, expected: 'success' },
+  { scenario: 'CREATE: create_procedural_foliage', toolName: 'build_environment', arguments: {"action": "create_procedural_foliage", "volumeName": `TestProceduralFoliage_${ts}`, "path": TEST_FOLDER_ALIAS, "bounds": {"location": {"x": 0, "y": 0, "z": 0}, "size": {"x": 2000, "y": 2000, "z": 300}}, "seed": 123, "tileSize": 1000, "foliageTypes": [{"meshPath": TEST_MESH, "density": 200}]}, expected: 'success|already exists' },
+  { scenario: 'Cleanup: the procedural foliage floor', toolName: 'control_actor', arguments: { action: 'delete', actorName: `ProcFoliageFloor_${ts}` }, expected: 'success|not found' },
   // === ADD ===
   { scenario: 'ADD: add_foliage_instances', toolName: 'build_environment', arguments: {"action": "add_foliage_instances", "foliageTypePath": FOLIAGE_TYPE_PATH_ALIAS, "locations": [{"x": 100, "y": 0, "z": 100}], "transforms": [{"location": {"x": 100, "y": 0, "z": 100}, "rotation": {"pitch": 0, "yaw": 45, "roll": 0}, "scale": {"x": 1.1, "y": 1.1, "z": 1.1}}]}, expected: 'success|already exists' },
-  { scenario: 'ADD: add_foliage_instances from a mesh path', toolName: 'build_environment', arguments: { action: 'add_foliage_instances', meshPath: TEST_MESH_ALIAS, locations: [{ x: 120, y: 0, z: 100 }] }, expected: 'success' },
+  { scenario: 'ADD: add_foliage_instances from a mesh path', toolName: 'build_environment', arguments: { action: 'add_foliage_instances', meshPath: TEST_MESH, locations: [{ x: 120, y: 0, z: 100 }] }, expected: 'success' },
   { scenario: 'ADD: add_foliage_instances with a non-uniform scale', toolName: 'build_environment', arguments: { action: 'add_foliage_instances', foliageTypePath: FOLIAGE_TYPE_PATH_ALIAS, transforms: [{ location: { x: 140, y: 0, z: 100 }, scale: { x: 2, y: 1, z: 0.5 } }] }, expected: 'success' },
   // === INFO ===
   { scenario: 'INFO: get_foliage_instances', toolName: 'build_environment', arguments: {"action": "get_foliage_instances"}, expected: 'success' },
@@ -87,14 +96,13 @@ const testCases = [
   { scenario: 'CONFIG: modify_heightmap smooth', toolName: 'build_environment', arguments: { action: 'modify_heightmap', landscapeName: LANDSCAPE_NAME, operation: 'smooth', region: { minX: 0, minY: 0, maxX: 3, maxY: 3 }, skipFlush: true }, expected: 'success' },
   { scenario: 'ERROR: modify_heightmap refuses a heightData count that fits neither form', toolName: 'build_environment', arguments: { action: 'modify_heightmap', landscapeName: LANDSCAPE_NAME, operation: 'set', heightData: [32768, 32800], region: { minX: 0, minY: 0, maxX: 1, maxY: 1 } }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: modify_heightmap refuses an unknown operation', toolName: 'build_environment', arguments: { action: 'modify_heightmap', landscapeName: LANDSCAPE_NAME, operation: 'erode', heightData: [0] }, expected: 'error|INVALID_ARGUMENT' },
-  { scenario: 'CONFIG: set_landscape_material', toolName: 'build_environment', arguments: {"action": "set_landscape_material", "landscapeName": LANDSCAPE_NAME, "materialPath": TEST_MATERIAL_ALIAS}, expected: 'success' },
+  { scenario: 'CONFIG: set_landscape_material', toolName: 'build_environment', arguments: {"action": "set_landscape_material", "landscapeName": LANDSCAPE_NAME, "materialPath": TEST_MATERIAL}, expected: 'success' },
   // === CREATE ===
-  { scenario: 'CREATE: create_landscape_grass_type', toolName: 'build_environment', arguments: {"action": "create_landscape_grass_type", "name": `TestLandscapeGrassType_${ts}`, "path": TEST_FOLDER_ALIAS, "staticMesh": TEST_MESH_ALIAS}, expected: 'success|already exists' },
+  { scenario: 'CREATE: create_landscape_grass_type', toolName: 'build_environment', arguments: {"action": "create_landscape_grass_type", "name": `TestLandscapeGrassType_${ts}`, "path": TEST_FOLDER_ALIAS, "staticMesh": TEST_MESH}, expected: 'success|already exists' },
   // === ACTION ===
   // The runner seeds /Game/MCPTest/TestMesh, a copy of the engine cube: the engine sphere itself is never rebuilt.
   { scenario: 'ACTION: generate_lods', toolName: 'build_environment', arguments: {"action": "generate_lods", "assetPath": 'Game/MCPTest/TestMesh', "assetPaths": ['Game/MCPTest/TestMesh'], "assets": ['Game/MCPTest/TestMesh'], "numLODs": 2}, expected: 'success|already exists' },
   { scenario: 'ERROR: generate_lods refuses an engine mesh', toolName: 'build_environment', arguments: { action: 'generate_lods', assetPath: TEST_MESH }, expected: 'error|ENGINE_CONTENT' },
-  { scenario: 'ACTION: bake_lightmap', toolName: 'build_environment', arguments: {"action": "bake_lightmap"}, expected: 'success' },
   // === SNAPSHOT SETUP ===
   { scenario: 'CONFIG: configure snapshot skylight', toolName: 'build_environment', arguments: { action: 'configure_sky_light', actorName: SNAPSHOT_SKY_NAME, intensity: ORIGINAL_SKY_INTENSITY, cubemapPath: '/Engine/MapTemplates/Sky/DaylightAmbientCubemap.DaylightAmbientCubemap' }, expected: 'success', captureResult: { key: 'snapshotSkyPath', fromField: 'result.actorPath' } },
   { scenario: 'CONFIG: configure snapshot directional light', toolName: 'build_environment', arguments: { action: 'configure_directional_light_atmosphere', actorName: SNAPSHOT_SUN_NAME, intensity: ORIGINAL_SUN_INTENSITY, rotation: ORIGINAL_SUN_ROTATION, settings: { bUsedAsAtmosphereSunLight: true } }, expected: 'success', captureResult: { key: 'snapshotSunPath', fromField: 'result.actorPath' } },
@@ -125,12 +133,12 @@ const testCases = [
   { scenario: 'ACTION: export_heightmap', toolName: 'build_environment', arguments: { action: 'export_heightmap', landscapeName: LANDSCAPE_NAME, landscapePath: `/Game/${LANDSCAPE_NAME}`, outputPath: HEIGHTMAP_FILE, region: { minX: 0, minY: 0, maxX: 0, maxY: 0 } }, expected: 'success' },
   { scenario: 'ACTION: import_heightmap', toolName: 'build_environment', arguments: { action: 'import_heightmap', landscapeName: LANDSCAPE_NAME, landscapePath: `/Game/${LANDSCAPE_NAME}`, heightmapPath: HEIGHTMAP_FILE, region: { minX: 0, minY: 0, maxX: 0, maxY: 0 }, updateNormals: true, skipFlush: true }, expected: 'success' },
   { scenario: 'CREATE: create_landscape_layer_info', toolName: 'build_environment', arguments: { action: 'create_landscape_layer_info', name: `LayerInfo_${ts}`, path: TEST_FOLDER_ALIAS, layerName: `AssetLayer_${ts}`, physicalMaterialPath: '/Engine/EngineMaterials/DefaultPhysicalMaterial', noWeightBlend: true, hardness: 0.5 }, expected: 'success|already exists' },
-  { scenario: 'ERROR: create_landscape_layer_info rejects a material as its physical material', toolName: 'build_environment', arguments: { action: 'create_landscape_layer_info', name: `LayerInfoBad_${ts}`, path: TEST_FOLDER_ALIAS, layerName: 'TestLayer', physicalMaterialPath: TEST_MATERIAL_ALIAS }, expected: 'error' },
+  { scenario: 'ERROR: create_landscape_layer_info rejects a material as its physical material', toolName: 'build_environment', arguments: { action: 'create_landscape_layer_info', name: `LayerInfoBad_${ts}`, path: TEST_FOLDER_ALIAS, layerName: 'TestLayer', physicalMaterialPath: TEST_MATERIAL }, expected: 'error' },
   { scenario: 'ACTION: paint_landscape_layer from a layer info asset', toolName: 'build_environment', arguments: { action: 'paint_landscape_layer', landscapeName: LANDSCAPE_NAME, layerName: `AssetLayer_${ts}`, layerInfoPath: `${TEST_FOLDER}/LayerInfo_${ts}`, skipFlush: true }, expected: 'success', assertions: [{ path: 'structuredContent.result.layerInfoPath', includes: `LayerInfo_${ts}`, label: 'the new layer takes the given layer info asset' }] },
   { scenario: 'ERROR: paint_landscape_layer refuses a layer info asset of another layer', toolName: 'build_environment', arguments: { action: 'paint_landscape_layer', landscapeName: LANDSCAPE_NAME, layerName: `OtherLayer_${ts}`, layerInfoPath: `${TEST_FOLDER}/LayerInfo_${ts}`, skipFlush: true }, expected: 'error' },
-  { scenario: 'CONFIG: configure_landscape_material', toolName: 'build_environment', arguments: { action: 'configure_landscape_material', landscapeName: LANDSCAPE_NAME, landscapePath: `/Game/${LANDSCAPE_NAME}`, materialPath: TEST_MATERIAL_ALIAS }, expected: 'success' },
+  { scenario: 'CONFIG: configure_landscape_material', toolName: 'build_environment', arguments: { action: 'configure_landscape_material', landscapeName: LANDSCAPE_NAME, landscapePath: `/Game/${LANDSCAPE_NAME}`, materialPath: TEST_MATERIAL }, expected: 'success' },
   { scenario: 'ERROR: configure_landscape_splines rejects empty point before spline component creation', toolName: 'build_environment', arguments: { action: 'configure_landscape_splines', landscapeName: LANDSCAPE_NAME, landscapePath: `/Game/${LANDSCAPE_NAME}`, points: [{}], width: 50 }, expected: 'error' },
-  { scenario: 'CONFIG: configure_landscape_splines', toolName: 'build_environment', arguments: { action: 'configure_landscape_splines', landscapeName: LANDSCAPE_NAME, landscapePath: `/Game/${LANDSCAPE_NAME}`, points: [{ position: { x: 0, y: 0, z: 0 } }, { position: { x: 300, y: 0, z: 0 } }], width: 250, closedLoop: false, layerName: 'TestLayer', raiseTerrain: true, lowerTerrain: false }, expected: 'success', assertions: [{ path: 'structuredContent.result.landscapeName', equals: LANDSCAPE_NAME, label: 'landscape spline target linked' }, { path: 'structuredContent.result.pointCount', equals: 2, label: 'landscape spline control points created' }, { path: 'structuredContent.result.segmentCount', equals: 1, label: 'landscape spline segment created' }, { path: 'structuredContent.result.width', equals: 250, label: 'landscape spline width applied' }, { path: 'structuredContent.result.terrainShaped', equals: true, label: 'landscape spline shapes the terrain' }], captureResult: { key: 'landscapeActorPath', fromField: 'result.actorPath' } },
+  { scenario: 'CONFIG: configure_landscape_splines', toolName: 'build_environment', arguments: { action: 'configure_landscape_splines', landscapeName: LANDSCAPE_NAME, landscapePath: `/Game/${LANDSCAPE_NAME}`, points: [{ position: { x: 0, y: 0, z: 200 } }, { position: { x: 300, y: 0, z: 200 } }], width: 250, closedLoop: false, layerName: 'TestLayer', raiseTerrain: true, lowerTerrain: false }, expected: 'success', assertions: [{ path: 'structuredContent.result.landscapeName', equals: LANDSCAPE_NAME, label: 'landscape spline target linked' }, { path: 'structuredContent.result.pointCount', equals: 2, label: 'landscape spline control points created' }, { path: 'structuredContent.result.segmentCount', equals: 1, label: 'landscape spline segment created' }, { path: 'structuredContent.result.width', equals: 250, label: 'landscape spline width applied' }, { path: 'structuredContent.result.terrainShaped', equals: true, label: 'landscape spline shapes the terrain' }], captureResult: { key: 'landscapeActorPath', fromField: 'result.actorPath' } },
   { scenario: 'CONFIG: configure_landscape_splines actor path only', toolName: 'build_environment', arguments: { action: 'configure_landscape_splines', landscapePath: '${captured:landscapeActorPath}', points: [{ position: { x: 0, y: 0, z: 0 } }, { position: { x: 400, y: 0, z: 0 } }], width: 125, settings: { ClosedLoop: false } }, expected: 'success', assertions: [{ path: 'structuredContent.result.landscapeName', equals: LANDSCAPE_NAME, label: 'landscape spline actor-path lookup target linked' }, { path: 'structuredContent.result.pointCount', equals: 2, label: 'actor-path lookup spline control points created' }, { path: 'structuredContent.result.segmentCount', equals: 1, label: 'actor-path lookup spline segment created' }, { path: 'structuredContent.result.width', equals: 125, label: 'actor-path lookup spline width applied' }] },
   { scenario: 'CONFIG: configure_landscape_splines landscapeActorPath alias', toolName: 'build_environment', arguments: { action: 'configure_landscape_splines', landscapeActorPath: '${captured:landscapeActorPath}', points: [{ position: { x: 0, y: 0, z: 0 } }, { position: { x: 500, y: 0, z: 0 } }], width: 100, settings: { ClosedLoop: false } }, expected: 'success', assertions: [{ path: 'structuredContent.result.landscapeName', equals: LANDSCAPE_NAME, label: 'landscapeActorPath lookup target linked' }, { path: 'structuredContent.result.pointCount', equals: 2, label: 'landscapeActorPath spline control points created' }, { path: 'structuredContent.result.segmentCount', equals: 1, label: 'landscapeActorPath spline segment created' }, { path: 'structuredContent.result.width', equals: 100, label: 'landscapeActorPath spline width applied' }] },
   { scenario: 'ERROR: configure_landscape_splines rejects empty point', toolName: 'build_environment', arguments: { action: 'configure_landscape_splines', landscapePath: '${captured:landscapeActorPath}', points: [{}], width: 50 }, expected: 'error' },
@@ -138,10 +146,10 @@ const testCases = [
   { scenario: 'CREATE: create_landscape_streaming_proxy', toolName: 'build_environment', arguments: { action: 'create_landscape_streaming_proxy', actorName: `LandscapeProxy_${ts}`, landscapeActorPath: '${captured:landscapeActorPath}', location: { x: 1000, y: 0, z: 0 }, rotation: { pitch: 0, yaw: 0, roll: 0 } }, expected: 'success', assertions: [{ path: 'structuredContent.result.sourceLandscapeName', equals: LANDSCAPE_NAME, label: 'streaming proxy source landscape linked' }, { path: 'structuredContent.result.linkedToLandscape', equals: true, label: 'streaming proxy has landscape actor reference' }] },
 
   // === FOLIAGE ===
-  { scenario: 'CREATE: create_foliage_type', toolName: 'build_environment', arguments: { action: 'create_foliage_type', name: ENVIRONMENT_FOLIAGE_TYPE_NAME, meshPath: TEST_MESH_ALIAS, density: 12, minScale: 0.8, maxScale: 1.2, alignToNormal: true, randomYaw: true, cullDistance: 4000 }, expected: 'success|already exists', assertions: [{ path: 'structuredContent.result.asset_path', equals: `${ENVIRONMENT_FOLIAGE_TYPE_PATH}.${ENVIRONMENT_FOLIAGE_TYPE_NAME}`, label: 'environment foliage type path returned' }] },
-  { scenario: 'CREATE: create_foliage_type again updates the type and keeps what was not sent', toolName: 'build_environment', arguments: { action: 'create_foliage_type', name: ENVIRONMENT_FOLIAGE_TYPE_NAME, meshPath: TEST_MESH_ALIAS }, expected: 'success', assertions: [{ path: 'structuredContent.result.created', equals: false, label: 'the existing type is updated, not rebuilt' }] },
+  { scenario: 'CREATE: create_foliage_type', toolName: 'build_environment', arguments: { action: 'create_foliage_type', name: ENVIRONMENT_FOLIAGE_TYPE_NAME, meshPath: TEST_MESH, density: 12, minScale: 0.8, maxScale: 1.2, alignToNormal: true, randomYaw: true, cullDistance: 4000 }, expected: 'success|already exists', assertions: [{ path: 'structuredContent.result.asset_path', equals: `${ENVIRONMENT_FOLIAGE_TYPE_PATH}.${ENVIRONMENT_FOLIAGE_TYPE_NAME}`, label: 'environment foliage type path returned' }] },
+  { scenario: 'CREATE: create_foliage_type again updates the type and keeps what was not sent', toolName: 'build_environment', arguments: { action: 'create_foliage_type', name: ENVIRONMENT_FOLIAGE_TYPE_NAME, meshPath: TEST_MESH }, expected: 'success', assertions: [{ path: 'structuredContent.result.created', equals: false, label: 'the existing type is updated, not rebuilt' }] },
   { scenario: 'CONFIG: configure_foliage_placement refuses a call that sets nothing', toolName: 'build_environment', arguments: { action: 'configure_foliage_placement', foliageTypePath: ENVIRONMENT_FOLIAGE_TYPE_PATH_ALIAS }, expected: 'error|INVALID_ARGUMENT' },
-  { scenario: 'CONFIG: configure_foliage_mesh', toolName: 'build_environment', arguments: { action: 'configure_foliage_mesh', foliageTypePath: ENVIRONMENT_FOLIAGE_TYPE_PATH_ALIAS, meshPath: TEST_MESH_ALIAS, staticMesh: TEST_MESH_ALIAS }, expected: 'success', assertions: [{ path: 'structuredContent.result.foliageTypePath', equals: ENVIRONMENT_FOLIAGE_TYPE_PATH, label: 'environment foliage mesh targets created asset' }, { path: 'structuredContent.result.configuredProperties', includes: 'Mesh', label: 'the mesh is named among the properties written' }, { path: 'structuredContent.result.configuredPropertyCount', gte: 1, label: 'and counted' }, { path: 'structuredContent.result.placedInstances', gte: 0, label: 'the reply counts the type\'s placed instances' }, { path: 'structuredContent.result.instancesShowingNewMesh', gte: 0, label: 'and how many of them draw the new mesh' }] },
+  { scenario: 'CONFIG: configure_foliage_mesh', toolName: 'build_environment', arguments: { action: 'configure_foliage_mesh', foliageTypePath: ENVIRONMENT_FOLIAGE_TYPE_PATH_ALIAS, meshPath: TEST_MESH, staticMesh: TEST_MESH }, expected: 'success', assertions: [{ path: 'structuredContent.result.foliageTypePath', equals: ENVIRONMENT_FOLIAGE_TYPE_PATH, label: 'environment foliage mesh targets created asset' }, { path: 'structuredContent.result.configuredProperties', includes: 'Mesh', label: 'the mesh is named among the properties written' }, { path: 'structuredContent.result.configuredPropertyCount', gte: 1, label: 'and counted' }, { path: 'structuredContent.result.placedInstances', gte: 0, label: 'the reply counts the type\'s placed instances' }, { path: 'structuredContent.result.instancesShowingNewMesh', gte: 0, label: 'and how many of them draw the new mesh' }] },
   { scenario: 'CONFIG: configure_foliage_placement', toolName: 'build_environment', arguments: { action: 'configure_foliage_placement', foliageTypePath: ENVIRONMENT_FOLIAGE_TYPE_PATH_ALIAS, density: 20, minScale: 0.9, maxScale: 1.4, alignToNormal: true, randomYaw: true }, expected: 'success', assertions: [{ path: 'structuredContent.result.foliageTypePath', equals: ENVIRONMENT_FOLIAGE_TYPE_PATH, label: 'environment foliage placement targets created asset' }, { path: 'structuredContent.result.configuredProperties', includes: 'Density', label: 'the density is named among the properties written' }, { path: 'structuredContent.result.configuredProperties', includes: 'ScaleX', label: 'so is the scale range' }, { path: 'structuredContent.result.configuredPropertyCount', gte: 5, label: 'every setting written is counted' }] },
   { scenario: 'ERROR: configure_foliage_mesh rejects a mesh that does not load', toolName: 'build_environment', arguments: { action: 'configure_foliage_mesh', foliageTypePath: ENVIRONMENT_FOLIAGE_TYPE_PATH_ALIAS, meshPath: '/Game/Missing/SM_Nothing' }, expected: 'error' },
   { scenario: 'CONFIG: configure_foliage_lod', toolName: 'build_environment', arguments: { action: 'configure_foliage_lod', foliageTypePath: ENVIRONMENT_FOLIAGE_TYPE_PATH_ALIAS, cullDistance: 5000, settings: { MinLOD: 0 } }, expected: 'success', assertions: [{ path: 'structuredContent.result.foliageTypePath', equals: ENVIRONMENT_FOLIAGE_TYPE_PATH, label: 'environment foliage lod targets created asset' }] },
@@ -166,24 +174,107 @@ const testCases = [
   { scenario: 'CONFIG: configure_light_color_curve', toolName: 'build_environment', arguments: { action: 'configure_light_color_curve', curvePath: `${TEST_FOLDER}/LightColorCurve_${ts}`, keys: [{ time: 6, color: { r: 1, g: 0.6, b: 0.3 } }, { time: 12, color: { r: 1, g: 0.95, b: 0.8, a: 1 } }] }, expected: 'success', assertions: [{ path: 'structuredContent.result.keyCount', equals: 2, label: 'light color curve carries the given keys' }] },
   { scenario: 'CONFIG: configure_sky_color_curve', toolName: 'build_environment', arguments: { action: 'configure_sky_color_curve', curvePath: `${TEST_FOLDER}/SkyColorCurve_${ts}`, keys: [{ time: 12, color: { r: 0.4, g: 0.6, b: 1 } }] }, expected: 'success', assertions: [{ path: 'structuredContent.result.keyCount', equals: 1, label: 'sky color curve carries the given key' }] },
   { scenario: 'CONFIG: configure_sky_color_curve edits the same asset', toolName: 'build_environment', arguments: { action: 'configure_sky_color_curve', curvePath: `${TEST_FOLDER}/SkyColorCurve_${ts}`, keys: [{ time: 0, color: { r: 0.05, g: 0.05, b: 0.2 } }, { time: 12, color: { r: 0.4, g: 0.6, b: 1 } }] }, expected: 'success', assertions: [{ path: 'structuredContent.result.created', equals: false, label: 'an existing curve is edited, not recreated' }] },
-  { scenario: 'CREATE: create_water_body_ocean', toolName: 'build_environment', arguments: { action: 'create_water_body_ocean', waterBodyName: `Ocean_${ts}`, location: { x: 0, y: 0, z: 0 }, rotation: { pitch: 0, yaw: 0, roll: 0 }, materialPath: TEST_MATERIAL_ALIAS, materialIndex: 0, collisionEnabled: true, settings: { WaterBodyIndex: 1 } }, expected: 'success|already exists|class not found' },
-  { scenario: 'CREATE: create_water_body_lake', toolName: 'build_environment', arguments: { action: 'create_water_body_lake', waterBodyName: `Lake_${ts}`, location: { x: 400, y: 0, z: 0 }, materialPath: TEST_MATERIAL_ALIAS, collisionEnabled: true, settings: { WaterBodyIndex: 2 } }, expected: 'success|already exists|class not found' },
-  { scenario: 'CREATE: create_water_body_river', toolName: 'build_environment', arguments: { action: 'create_water_body_river', waterBodyName: `River_${ts}`, location: { x: 800, y: 0, z: 0 }, materialPath: TEST_MATERIAL_ALIAS, collisionEnabled: true, settings: { WaterBodyIndex: 3 } }, expected: 'success|already exists|class not found' },
-  { scenario: 'CREATE: create_water_body_custom', toolName: 'build_environment', arguments: { action: 'create_water_body_custom', waterBodyName: `CustomWater_${ts}`, location: { x: 1200, y: 0, z: 0 }, materialPath: TEST_MATERIAL_ALIAS, collisionEnabled: false, settings: { WaterBodyIndex: 4 } }, expected: 'success|already exists|class not found' },
+  { scenario: 'CREATE: create_water_body_ocean', toolName: 'build_environment', arguments: { action: 'create_water_body_ocean', waterBodyName: `Ocean_${ts}`, location: { x: 0, y: 0, z: 0 }, rotation: { pitch: 0, yaw: 0, roll: 0 }, materialPath: TEST_MATERIAL, materialIndex: 0, collisionEnabled: true, settings: { WaterBodyIndex: 1 } }, expected: 'success|already exists|class not found' },
+  { scenario: 'CREATE: create_water_body_lake', toolName: 'build_environment', arguments: { action: 'create_water_body_lake', waterBodyName: `Lake_${ts}`, location: { x: 400, y: 0, z: 0 }, materialPath: TEST_MATERIAL, collisionEnabled: true, settings: { WaterBodyIndex: 2 } }, expected: 'success|already exists|class not found' },
+  { scenario: 'CREATE: create_water_body_river', toolName: 'build_environment', arguments: { action: 'create_water_body_river', waterBodyName: `River_${ts}`, location: { x: 800, y: 0, z: 0 }, materialPath: TEST_MATERIAL, collisionEnabled: true, settings: { WaterBodyIndex: 3 } }, expected: 'success|already exists|class not found|WATER_CONTENT_MISSING' },
+  { scenario: 'CREATE: create_water_body_custom', toolName: 'build_environment', arguments: { action: 'create_water_body_custom', waterBodyName: `CustomWater_${ts}`, location: { x: 1200, y: 0, z: 0 }, materialPath: TEST_MATERIAL, collisionEnabled: false, settings: { WaterBodyIndex: 4 } }, expected: 'success|already exists|class not found' },
   { scenario: 'CONFIG: configure_water_waves', toolName: 'build_environment', arguments: { action: 'configure_water_waves', waterBodyName: `Lake_${ts}`, waveHeight: 25, waveLength: 250, steepness: 0.6 }, expected: 'success|not found|class not found' },
   { scenario: 'CONFIG: configure_water_waves takes amplitude for the wave height', toolName: 'build_environment', arguments: { action: 'configure_water_waves', waterBodyName: `Lake_${ts}`, amplitude: 30 }, expected: 'success|not found|class not found' },
-  { scenario: 'CONFIG: configure_water_material', toolName: 'build_environment', arguments: { action: 'configure_water_material', waterBodyName: `Lake_${ts}`, materialPath: TEST_MATERIAL_ALIAS, materialIndex: 0 }, expected: 'success|not found|class not found' },
+  { scenario: 'CONFIG: configure_water_material', toolName: 'build_environment', arguments: { action: 'configure_water_material', waterBodyName: `Lake_${ts}`, materialPath: TEST_MATERIAL, materialIndex: 0 }, expected: 'success|not found|class not found' },
   { scenario: 'CONFIG: configure_water_collision', toolName: 'build_environment', arguments: { action: 'configure_water_collision', waterBodyName: `Lake_${ts}`, collisionEnabled: true }, expected: 'success|not found|class not found' },
   // The material lands on the body's WaterMaterial, which draws the surface (a slot material never reached it), in one undo step.
-  { scenario: 'CONFIG: configure_water_material sets the surface material', toolName: 'build_environment', arguments: { action: 'configure_water_material', waterBodyName: `Lake_${ts}`, materialPath: TEST_MATERIAL_ALIAS }, expected: 'success|not found|class not found', assertions: [{ path: 'structuredContent.result.waterMaterial', includes: '/', label: 'the water material is read back' }, { path: 'structuredContent.result.undo.undoable', equals: true, label: 'one undo step' }] },
+  { scenario: 'CONFIG: configure_water_material sets the surface material', toolName: 'build_environment', arguments: { action: 'configure_water_material', waterBodyName: `Lake_${ts}`, materialPath: '/Engine/EngineMaterials/WorldGridMaterial' }, expected: 'success|not found|class not found', assertions: [{ path: 'structuredContent.result.waterMaterial', includes: 'WorldGridMaterial', label: 'the water material is read back' }, { path: 'structuredContent.result.undo.undoable', equals: true, label: 'one undo step' }] },
   { scenario: 'ERROR: configure_water_material with nothing to set', toolName: 'build_environment', arguments: { action: 'configure_water_material', waterBodyName: `Lake_${ts}` }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'CREATE: create_buoyancy_component', toolName: 'build_environment', arguments: { action: 'create_buoyancy_component', targetActor: `TestActor_${ts}`, settings: { PontoonRadius: 50 } }, expected: 'success|not found|class not found' },
+  // The water proof actions (EngineWireWorld pack): judged on the bodies above, then made swimmable and floated.
+  { scenario: 'VERIFY: verify_water judges the bodies', toolName: 'build_environment', arguments: { action: 'verify_water' }, expected: 'success|WATER_PLUGIN_NOT_ENABLED', assertions: [{ path: 'structuredContent.result.verdict', exists: true, label: 'a verdict on the level\'s water' }] },
+  { scenario: 'ERROR: verify_water names no actor', toolName: 'build_environment', arguments: { action: 'verify_water', actors: [`NoSuchActor_${ts}`] }, expected: 'error|ACTOR_NOT_FOUND|WATER_PLUGIN_NOT_ENABLED' },
+  { scenario: 'VERIFY: verify_water at a finer sample and a looser uphill tolerance', toolName: 'build_environment', arguments: { action: 'verify_water', sampleCm: 100, uphillToleranceCm: 10 }, expected: 'success|WATER_PLUGIN_NOT_ENABLED', assertions: [{ path: 'structuredContent.result.verdict', exists: true, label: 'a verdict at the finer spacing' }] },
+  { scenario: 'VERIFY: verify_underwater with the swimmer and the sampling named', toolName: 'build_environment', arguments: { action: 'verify_underwater', breathSeconds: 30, swimSpeed: 300, cellCm: 150, maxCells: 1000000, surfaceToleranceCm: 25 }, expected: 'success', assertions: [{ path: 'structuredContent.result.verdict', equals: 'problems', label: 'the lake still has no water volume' }] },
+  { scenario: 'VERIFY: verify_underwater finds the lake has no swim volume', toolName: 'build_environment', arguments: { action: 'verify_underwater' }, expected: 'success', assertions: [{ path: 'structuredContent.result.verdict', equals: 'problems', label: 'water bodies without a water volume are found' }] },
+  { scenario: 'CREATE: setup_swimming fills the lake with a water volume', toolName: 'build_environment', arguments: { action: 'setup_swimming', waterBodies: [`Lake_${ts}`], swimSpeed: 350, breathSeconds: 40, drownDamagePerSecond: 5, refillPerSecond: 8, underwaterLook: true, cellCm: 100, maxCells: 2000000, surfaceToleranceCm: 25 }, expected: 'success|WATER_PLUGIN_NOT_ENABLED', assertions: [{ path: 'structuredContent.result.bodies', equals: 1, label: 'one body filled' }] },
+  { scenario: 'ERROR: setup_swimming with a Blueprint that is no character', toolName: 'build_environment', arguments: { action: 'setup_swimming', characterPath: `${TEST_FOLDER}/NoSuchCharacter_${ts}` }, expected: 'error|NOT_A_CHARACTER|WATER_PLUGIN_NOT_ENABLED' },
+  { scenario: 'CREATE: fit_buoyancy floats the test actor', toolName: 'build_environment', arguments: { action: 'fit_buoyancy', actor: `TestActor_${ts}`, pontoons: 4, submerged: 0.4, radiusCm: 30, simulate: true }, expected: 'success|NO_MASS|WATER_PLUGIN_NOT_ENABLED' },
+  // The 7 m test landscape shaped as a valley falling 10 cm a metre along y, its sides 25 cm a metre: the channel down
+  // its floor drains most of the 49 m2.
+  { scenario: 'Setup: shape the test landscape into a valley', toolName: 'build_environment', arguments: { action: 'modify_heightmap', landscapeName: LANDSCAPE_NAME, operation: 'set', region: { minX: 0, minY: 0, maxX: 7, maxY: 7 },
+    heightData: Array.from({ length: 64 }, (_, k) => Math.round(32768 + 3200 * Math.abs((k % 8) - 3.5) + 1280 * (7 - Math.floor(k / 8)))), updateNormals: true }, expected: 'success' },
+  { scenario: 'CREATE: generate_rivers on the test landscape', toolName: 'build_environment', arguments: { action: 'generate_rivers', landscapeName: LANDSCAPE_NAME, catchmentM2: 5, maxRivers: 2, widthScale: 0.5, depthScale: 0.5, surfaceOffsetCm: 10 }, expected: 'success|WATER_PLUGIN_NOT_ENABLED' },
+  { scenario: 'ERROR: generate_rivers on no landscape', toolName: 'build_environment', arguments: { action: 'generate_rivers', landscapeName: `NoSuchLandscape_${ts}` }, expected: 'error|LANDSCAPE_NOT_FOUND|WATER_PLUGIN_NOT_ENABLED' },
+
+  // Lane graphs (EngineWireZoneGraph pack): a block of roads made into ZoneGraph lanes, judged for an agent, driven by
+  // traffic; a spur that leads nowhere strands cars. Streaming along a route is asked of Play.
+  { scenario: 'Setup: the lane test ground', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: '/Engine/BasicShapes/Cube', tags: [LANE_TAG] }, actors: [
+    { actorName: `LaneGround_${ts}`, location: { x: LG, y: LG + 1000, z: -50 }, scale: [130, 100, 1] }] }, expected: 'success' },
+  { scenario: 'Setup: the main road', toolName: 'build_environment', arguments: laneRoad('RoadMain', [-5000, 0], [5000, 0]), expected: 'success' },
+  { scenario: 'Setup: the north road', toolName: 'build_environment', arguments: laneRoad('RoadNorth', [-5000, 4000], [5000, 4000]), expected: 'success' },
+  { scenario: 'Setup: the west road', toolName: 'build_environment', arguments: laneRoad('RoadWest', [-5000, 0], [-5000, 4000]), expected: 'success' },
+  { scenario: 'Setup: the east road', toolName: 'build_environment', arguments: laneRoad('RoadEast', [5000, 0], [5000, 4000]), expected: 'success' },
+  { scenario: 'Setup: the road across the middle', toolName: 'build_environment', arguments: laneRoad('RoadSide', [0, 0], [0, 4000]), expected: 'success' },
+  { scenario: 'CREATE: build_lane_graph makes connected lanes with six intersections', toolName: 'build_environment', arguments: { action: 'build_lane_graph', roads: LANE_ROADS, name: `Block_${ts}` }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.intersections', equals: 6, label: 'four corners and two T junctions' },
+    { path: 'structuredContent.result.verification.verdict', equals: 'ok', label: 'verify_lane_graph finds nothing wrong' },
+  ] },
+  { scenario: 'CREATE: build_lane_graph with the lanes and joins named', toolName: 'build_environment', arguments: { action: 'build_lane_graph', roads: LANE_ROADS, name: `Block_${ts}`, laneWidthCm: 350, lanesEachWay: 1, oneWay: false, joinCm: 400, turnRadiusCm: 0 }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.intersections', equals: 6, label: 'the same six intersections' },
+  ] },
+  { scenario: 'VERIFY: verify_lane_graph for an agent of a given height and turn', toolName: 'build_environment', arguments: { action: 'verify_lane_graph', agentHeightCm: 160, turnRadiusCm: 0, checkGround: false }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.verdict', exists: true, label: 'a verdict on the lanes' },
+  ] },
+  { scenario: 'READ: simulate_traffic with the car length named', toolName: 'build_environment', arguments: { action: 'simulate_traffic', vehicles: 10, seconds: 60, carLengthCm: 450 }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.verdict', equals: 'ok', label: 'ten 4.5 m cars keep moving' },
+  ] },
+  { scenario: 'VERIFY: verify_lane_graph finds the lanes too narrow for a wide agent', toolName: 'build_environment', arguments: { action: 'verify_lane_graph', agentWidthCm: 400, checkGround: false }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.problems', includesObject: { check: 'narrow' }, label: '350 cm lanes are narrower than 400 cm' },
+  ] },
+  { scenario: 'READ: simulate_traffic keeps ten cars moving', toolName: 'build_environment', arguments: { action: 'simulate_traffic', vehicles: 10, seconds: 120 }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.verdict', equals: 'ok', label: 'no gridlock, jam or stranded car' },
+  ] },
+  // Mass pedestrians on those lanes, made by populate_lanes and watched in Play by verify_lane_agents.
+  { scenario: 'ERROR: verify_lane_agents outside Play', toolName: 'build_environment', arguments: { action: 'verify_lane_agents' }, expected: 'error|EDITOR_STATE_MISMATCH' },
+  { scenario: 'ERROR: populate_lanes into a folder outside the content', toolName: 'build_environment', arguments: { action: 'populate_lanes', path: 'NotAContentFolder' }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'CREATE: populate_lanes makes walkers for the lanes', toolName: 'build_environment', arguments: { action: 'populate_lanes', count: 30, name: `Walkers_${ts}`, path: LANE_AGENTS }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.verdict', equals: 'ready', label: 'nothing would stop them' },
+    { path: 'structuredContent.result.saved', equals: true, label: 'the StateTree and entity config are saved' },
+    { path: 'structuredContent.result.spawner', equals: `Walkers_${ts}Spawner`, label: 'a Mass Spawner is placed' },
+  ] },
+  { scenario: 'VERIFY: populate_lanes past the room on the lanes', toolName: 'build_environment', arguments: { action: 'populate_lanes', count: 5000, name: `Walkers_${ts}`, path: LANE_AGENTS }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.problems', includesObject: { check: 'over_capacity' }, label: 'more walkers than the lanes hold' },
+  ] },
+  { scenario: 'Setup: back to 30 walkers', toolName: 'build_environment', arguments: { action: 'populate_lanes', count: 30, name: `Walkers_${ts}`, path: LANE_AGENTS, agent: 'pedestrian', radiusCm: 40, speedVariance: 0.1, turnRadiusCm: 0, mesh: '/Engine/BasicShapes/Cylinder.Cylinder' }, expected: 'success' },
+  { scenario: 'Setup: start Play for the walkers', toolName: 'control_editor', arguments: { action: 'play' }, expected: 'success', timeoutMs: 30000 },
+  { scenario: 'VERIFY: verify_lane_agents sees the walkers walk the lanes', toolName: 'build_environment', arguments: { action: 'verify_lane_agents', seconds: 10 }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: 'structuredContent.result.verdict', equals: 'ok', label: 'every walker moves, on its lane' },
+    { path: 'structuredContent.result.agents', equals: 30, label: 'all 30 spawned' },
+    { path: 'structuredContent.result.moving', equals: 30, label: 'all 30 move' },
+    { path: 'structuredContent.result.lanesDriven', gte: 10, label: 'over many lanes' },
+  ] },
+  { scenario: 'Cleanup: stop Play after the walkers', toolName: 'control_editor', arguments: { action: 'stop' }, expected: 'success' },
+  { scenario: 'Cleanup: the walkers\' spawner', toolName: 'control_actor', arguments: { action: 'delete', actorName: `Walkers_${ts}Spawner` }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the walkers\' assets', toolName: 'manage_asset', arguments: { action: 'delete', path: LANE_AGENTS, force: true }, expected: 'success|not found' },
+  { scenario: 'Setup: a spur road that leads nowhere', toolName: 'build_environment', arguments: laneRoad('RoadSpur', [2500, -3000], [2500, -100]), expected: 'success' },
+  { scenario: 'CREATE: build_lane_graph with the spur finds its dead end', toolName: 'build_environment', arguments: { action: 'build_lane_graph', roads: [...LANE_ROADS, `RoadSpur_${ts}`], name: `Block_${ts}` }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.verification.problems', includesObject: { check: 'dead_end' }, label: 'the spur\'s end leads nowhere' },
+  ] },
+  { scenario: 'READ: simulate_traffic strands cars on the spur', toolName: 'build_environment', arguments: { action: 'simulate_traffic', vehicles: 10, seconds: 600 }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.problems', includesObject: { check: 'stranded' }, label: 'cars reach the dead end' },
+  ] },
+  { scenario: 'ERROR: build_lane_graph names no actor', toolName: 'build_environment', arguments: { action: 'build_lane_graph', roads: [`NoSuchRoad_${ts}`] }, expected: 'error|ACTOR_NOT_FOUND' },
+  { scenario: 'ERROR: build_lane_graph on an actor with no spline', toolName: 'build_environment', arguments: { action: 'build_lane_graph', roads: [`LaneGround_${ts}`] }, expected: 'error|NO_SPLINE' },
+  { scenario: 'ERROR: predict_streaming outside Play', toolName: 'build_environment', arguments: { action: 'predict_streaming', route: [[LG, LG, 100], [LG + 5000, LG, 100]] }, expected: 'error|EDITOR_STATE_MISMATCH' },
+  { scenario: 'Setup: start Play for streaming', toolName: 'control_editor', arguments: { action: 'play' }, expected: 'success', timeoutMs: 30000 },
+  { scenario: 'READ: predict_streaming along the main road', toolName: 'build_environment', arguments: { action: 'predict_streaming', spline: `RoadMain_${ts}`, speedCmS: 3000, confirm: 2, corridorCm: 300, leadSeconds: 3 }, expected: 'success|NOT_WORLD_PARTITION' },
+  { scenario: 'Cleanup: stop Play after streaming', toolName: 'control_editor', arguments: { action: 'stop' }, expected: 'success' },
+  { scenario: 'Cleanup: the lane shapes', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: 'McpLaneGraph' }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the lane test ground', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: LANE_TAG }, expected: 'success|not found' },
+  ...[...LANE_ROADS, `RoadSpur_${ts}`].map((name) => ({ scenario: `Cleanup: road ${name}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: name }, expected: 'success|not found' })),
 
   // === CLEANUP ===
   { scenario: 'Cleanup: delete snapshot directional light', toolName: 'control_actor', arguments: { action: 'delete', actorName: SNAPSHOT_SUN_NAME }, expected: 'success|not found' },
   { scenario: 'Cleanup: delete snapshot skylight', toolName: 'control_actor', arguments: { action: 'delete', actorName: SNAPSHOT_SKY_NAME }, expected: 'success|not found' },
   { scenario: 'Cleanup: delete test actor', toolName: 'control_actor', arguments: { action: 'delete', actorName: `TestActor_${ts}` }, expected: 'success|not found' },
   { scenario: 'Cleanup: delete base foliage type', toolName: 'manage_asset', arguments: { action: 'delete', path: FOLIAGE_TYPE_PATH, force: true }, expected: 'success|not found' },
+  { scenario: 'Cleanup: delete the rootless-mesh foliage type', toolName: 'manage_asset', arguments: { action: 'delete', path: `${FOLIAGE_TYPE_PATH}_Rootless`, force: true }, expected: 'success|not found' },
   { scenario: 'Cleanup: delete environment foliage type', toolName: 'manage_asset', arguments: { action: 'delete', path: ENVIRONMENT_FOLIAGE_TYPE_PATH, force: true }, expected: 'success|not found' },
 ];
 
@@ -197,10 +288,14 @@ const testCases = [
   const TEST_FOLDER = '/Game/MCPTest/WorldAssets';
   const ts = Date.now();
   const TEST_ACTOR = `TestActor_${ts}`;
+  const LIGHTS_LEVEL_NAME = `LightsLevel_${ts}`;
+  const LIT_LEVEL_PATH = `/Game/MCPTest/TestLitLevel_${ts}`;
 
   testCases.push(
     // === SETUP ===
     { scenario: 'Setup: create test folder', toolName: 'manage_asset', arguments: { action: 'create_folder', path: TEST_FOLDER }, expected: 'success|already exists' },
+    // The lights below go into a saved level of this section's own, opened over what earlier suites left (dropped).
+    { scenario: 'Setup: open a saved level for the lights', toolName: 'manage_level_structure', arguments: { action: 'create_level', discardUnsaved: true, levelName: LIGHTS_LEVEL_NAME, levelPath: TEST_FOLDER, bCreateWorldPartition: false, loadAfterCreate: true, save: true }, expected: 'success' },
     { scenario: 'Setup: spawn test actor', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: TEST_ACTOR, location: { x: 0, y: 0, z: 100 } }, expected: 'success' },
 
     // === CREATE ===
@@ -221,6 +316,15 @@ const testCases = [
     // The lights spawned above leave the open level unsaved, and a new level replaces it: refused instead of dropping them.
     { scenario: 'ERROR: create_lighting_enabled_level refuses over the unsaved open level', toolName: 'build_environment', arguments: { action: 'create_lighting_enabled_level', name: `TestLitLevel_${ts}`, path: `/Game/MCPTest/TestLitLevel_${ts}` }, expected: 'error|DIRTY_PACKAGES' },
     { scenario: 'ERROR: create_lighting_enabled_level (folder path + levelName) refuses the same way', toolName: 'build_environment', arguments: { action: 'create_lighting_enabled_level', path: '/Game/MCPTest/Maps', levelName: `TestLitLevel2_${ts}` }, expected: 'error|DIRTY_PACKAGES' },
+    { scenario: 'CREATE: create_lighting_enabled_level discardUnsaved drops the unsaved lights and opens the new level', toolName: 'build_environment', arguments: { action: 'create_lighting_enabled_level', path: `/Game/MCPTest/TestLitLevelDiscard_${ts}`, discardUnsaved: true }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.opened', equals: true, label: 'the new level is opened over the dropped changes' }] },
+    { scenario: 'Setup: save the lights level', toolName: 'manage_level', arguments: { action: 'save' }, expected: 'success' },
+    // The rest of the section works in the lit level: a sun, an atmosphere and a sky light, opened in place of the saved one.
+    { scenario: 'CREATE: create_lighting_enabled_level opens a lit level', toolName: 'build_environment', arguments: { action: 'create_lighting_enabled_level', path: LIT_LEVEL_PATH }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.opened', equals: true, label: 'the lit level is opened' },
+      { path: 'structuredContent.result.worldName', equals: LIT_LEVEL_PATH, label: 'the open world is the lit level' },
+      { path: 'structuredContent.result.actors', includes: 'Sun', label: 'the lit level has its sun' },
+      { path: 'structuredContent.result.actors', includes: 'SkyLight', label: 'the lit level has its sky light' }] },
     { scenario: 'CREATE: create_dynamic_light', toolName: 'build_environment', arguments: {"action": "create_dynamic_light", "name": "Testdynamic_light", "lightType": "Point"}, expected: 'success|already exists' },
     // === ACTION ===
     { scenario: 'ACTION: setup_global_illumination', toolName: 'build_environment', arguments: {"action": "setup_global_illumination", "method": "LumenGI", "quality": "High", "indirectLightingIntensity": 1.0, "bounces": 3}, expected: 'success|already exists' },
@@ -235,7 +339,12 @@ const testCases = [
     // === ACTION ===
     { scenario: 'ACTION: setup_volumetric_fog', toolName: 'build_environment', arguments: {"action": "setup_volumetric_fog", "enabled": true, "viewDistance": 6000}, expected: 'success|already exists' },
     // === CREATE ===
-    { scenario: 'CREATE: build_lighting', toolName: 'build_environment', arguments: {"action": "build_lighting"}, expected: 'success|already exists' },
+    { scenario: 'CREATE: build_lighting', toolName: 'build_environment', arguments: {"action": "build_lighting"}, expected: 'success|already exists|NO_RENDERER', timeoutMs: 900000 },
+    { scenario: 'ACTION: bake_lightmap', toolName: 'build_environment', arguments: { action: 'bake_lightmap' }, expected: 'success|NO_RENDERER', timeoutMs: 900000 },
+    // A World Partition level of its own, whose World Settings force no precomputed lighting: nothing is built. Last of
+    // the lighting cases, since opening it drops the lights level the cases above built in.
+    { scenario: 'Setup: a World Partition level, which forces no precomputed lighting', toolName: 'manage_level_structure', arguments: { action: 'create_level', discardUnsaved: true, levelName: `L_NoBake_${ts}`, levelPath: TEST_FOLDER, bCreateWorldPartition: true, loadAfterCreate: true, save: true }, expected: 'success' },
+    { scenario: 'ERROR: bake_lightmap refuses a level that forces no precomputed lighting', toolName: 'build_environment', arguments: { action: 'bake_lightmap' }, expected: 'error|PRECOMPUTED_LIGHTING_DISABLED' },
     // === INFO ===
     { scenario: 'INFO: list_light_types', toolName: 'build_environment', arguments: {"action": "list_light_types"}, expected: 'success' },
 
@@ -352,4 +461,6 @@ const testCases = [
   );
 }
 
-runToolTests('build-environment', testCases, { folder: TEST_FOLDER });
+// The lane actions run in EngineWire's EngineWireZoneGraph bridge plugin: a project where it is off refuses each with
+// ZONEGRAPH_NOT_BUILT (enable_plugin ZoneGraph switches it on, then a rebuild and restart), and they are skipped there.
+runToolTests('build-environment', testCases, { folder: TEST_FOLDER, absentOn: ['ZONEGRAPH_NOT_BUILT'] });

@@ -4,7 +4,7 @@
 #include "HAL/Runnable.h"
 #include "Dom/JsonValue.h"
 #include "MCP/DynamicTools/McpDynamicToolManager.h"
-#include "MCP/DynamicTools/McpTaskResults.h"
+#include "MCP/Tasks/McpTaskStore.h"
 #include "Async/Future.h"
 #include <atomic>
 #include "MCP/Transport/McpNativeTransportConnectionTypes.h"
@@ -60,21 +60,17 @@ public:
 	 * Called from Subsystem::SendAutomationResponse when Socket==nullptr.
 	 * Returns true if a pending request was found and completed.
 	 */
-	bool CompletePendingRequest(const FString& RequestId, bool bSuccess,
-		const FString& Message, const TSharedPtr<FJsonObject>& Result,
-		const FString& ErrorCode);
+	bool CompletePendingRequest(const FString& RequestId, bool bSuccess, const FString& Message,
+		const TSharedPtr<FJsonObject>& Result, const FString& ErrorCode);
 
 	/** Stream progress notification via SSE to the client. */
-	void SendSSEProgressUpdate(const FString& RequestId, float Percent,
-		const FString& Message);
+	void SendSSEProgressUpdate(const FString& RequestId, float Percent, const FString& Message);
 
-	bool SetLogEventSubscriptionForRequest(
-		const FString& RequestId, bool bSubscribed);
+	bool SetLogEventSubscriptionForRequest(const FString& RequestId, bool bSubscribed);
 
 	bool HasLogEventSubscribers() const;
 
-	int32 BroadcastLogEventNotification(
-		const TSharedPtr<FJsonObject>& Params);
+	int32 BroadcastLogEventNotification(const TSharedPtr<FJsonObject>& Params);
 
 	/** Clean up requests that have exceeded the timeout. Called from Tick. */
 	void CleanupStaleRequests();
@@ -93,7 +89,8 @@ public:
 	// Same thread: tells every open tools/call what the editor is doing, and answers one still open near the
 	// client's time limit with that and its progress instead of letting it time out.
 	void SweepRequestProgress();
-	void AnswerStillRunning(const FString& RequestId);
+	// bCreate: the client asked for a task (2025-11-25 params.task), answered at once with { task } instead of at 27 s.
+	void AnswerStillRunning(const FString& RequestId, bool bCreate = false);
 
 	// FRunnable interface
 	virtual bool Init() override { return true; }
@@ -131,8 +128,7 @@ private:
 	// 404 with the JSON-RPC invalid-request error, for a call on a session that is gone.
 	void SendSessionExpired(const TSharedPtr<FJsonValue>& Id, FSocket* ClientSocket, const FString& CorsOrigin);
 	bool SendAndClose(FSocket* ClientSocket, int32 StatusCode, const FString& ContentType, const FString& Body, const TMap<FString, FString>& ExtraHeaders = {}, const FString& CorsOrigin = FString());
-	bool SendSSEHeaders(FSocket* Socket, const FString& SessionId,
-		const FString& CorsOrigin = FString());
+	bool SendSSEHeaders(FSocket* Socket, const FString& SessionId, const FString& CorsOrigin = FString());
 	static bool WriteSSEEvent(FSSEConnection& Conn, const FString& EventData);
 
 	// JSON-RPC method handlers (return response body string)
@@ -155,10 +151,21 @@ private:
 		const FString& SessionId);
 	void SweepChangeNotifications();
 	FString ListenEndFrame(const TSharedPtr<FJsonValue>& ListenId) const;
-	// tasks/get, tasks/cancel and tasks/update (the tasks extension); OutCancelId names a call still waiting in the
-	// queue, cancelled once the answer is sent.
-	FString HandleTaskMethod(const FString& Method, const TSharedPtr<FJsonObject>& Params,
-		const TSharedPtr<FJsonValue>& Id, const FString& SessionId, FString& OutCancelId);
+	// The tasks methods (Methods/McpNativeTransportTasks.cpp): 2025-11-25's tasks/get, result, list and cancel for a
+	// session (bSpec2025), the extension's tasks/get, cancel and update for a 2026-07-28 request. False for another method.
+	bool HandleTaskRequest(const FString& Method, const TSharedPtr<FJsonObject>& Params, const TSharedPtr<FJsonValue>& Id,
+		FSocket* Socket, const FString& SessionId, const FString& Origin, bool bSpec2025);
+	// Stops a task's work, or drops it from the queue; OutCancelId is cancelled in the subsystem once the caller has
+	// answered. bAlwaysEnd: the task ends cancelled even when its running step cannot be interrupted (2025-11-25).
+	EMcpTaskCancel CancelTask(const FString& TaskId, const FString& Principal, bool bAlwaysEnd, FString& OutCancelId);
+	// Answers every tasks/result held open for a task that has ended; the keepalive pings the rest (bClose: shutdown).
+	void SettleTaskWaiters(const FString& TaskId);
+	void SweepTaskWaiters(bool bClose = false);
+	// What the editor is doing for this request: the handler in flight, else what its work last reported.
+	FString WorkOf(const FString& RequestId) const;
+	FString LiveTaskMessage(const FString& TaskId) const;
+	// A tools/call that asked for a task (McpModern::FCall::bCreateTask) but answered at once: kept as an ended task.
+	FString AnswerAsTask(const FString& Body);
 	// The capabilities and instructions initialize and server/discover share, written into Result; returns serverInfo.
 	TSharedPtr<FJsonObject> DescribeServer(const TSharedPtr<FJsonObject>& Result) const;
 	FString HandleToolsList(const TSharedPtr<FJsonValue>& Id, const FString& SessionId);
@@ -169,8 +176,8 @@ private:
 		const FString& ToolName, const TSharedPtr<FJsonObject>& Arguments,
 		const TSharedPtr<FJsonValue>& Id, FSocket* ClientSocket,
 		const FString& SessionId, const FString& CorsOrigin);
-	// manage_tools get_task_result: a call that answered "still running", read back by the principal that sent it.
-	TSharedPtr<FJsonObject> DescribeTask(const FString& TaskId, const FString& SessionId);
+	// manage_tools get_task_result, and cancel_task when OutCancelId is given: a task, for the principal that sent it.
+	TSharedPtr<FJsonObject> DescribeTask(const FString& TaskId, const FString& SessionId, FString* OutCancelId = nullptr);
 
 	// Route a tools/call whose name is the 'unreal' gateway tool.
 	void HandleGatewayCall(
@@ -279,7 +286,9 @@ private:
 
 	UEngineWireSubsystem* Subsystem;
 	FMcpDynamicToolManager ToolManager;
-	FMcpTaskResults TaskResults;
+	FMcpTaskStore TaskResults;
+	// tasks/result calls held open until their task ends (task id -> waiter), guarded by SSEConnectionsMutex.
+	TMultiMap<FString, TSharedPtr<FSSEConnection>> TaskWaiters;
 	int32 ListenPort = 0;
 
 	// Server identity & instructions (loaded from server-info.json + settings)

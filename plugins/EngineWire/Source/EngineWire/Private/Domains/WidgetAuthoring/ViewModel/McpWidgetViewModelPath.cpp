@@ -31,19 +31,6 @@ struct FStructMemberReference : public FMemberReference
 	}
 };
 
-FMemberReference* ReferenceOf(const UStruct* FieldStruct, void* Field)
-{
-	const FStructProperty* Reference = CastField<FStructProperty>(FieldOf(FieldStruct, TEXT("BindingReference")));
-	return Reference && Reference->Struct == FMemberReference::StaticStruct() ? Reference->ContainerPtrToValuePtr<FMemberReference>(Field) : nullptr;
-}
-
-// Fields of a Blueprint class are found on its skeleton, which has them before the Blueprint compiles.
-const UStruct* SkeletonOf(const UStruct* Owner)
-{
-	const UBlueprint* Blueprint = UBlueprint::GetBlueprintFromClass(Cast<UClass>(Owner));
-	return Blueprint && Blueprint->SkeletonGeneratedClass ? Blueprint->SkeletonGeneratedClass : Owner;
-}
-
 // A class or struct by the name a person knows it by (a Blueprint's, not its skeleton class's), and a Blueprint's own
 // variables to choose from.
 FString OwnerText(const UStruct* Owner)
@@ -61,16 +48,6 @@ FString OwnerText(const UStruct* Owner)
 	return Variables.Num() ? FString::Printf(TEXT("%s (its variables: %s)"), *Blueprint->GetName(), *FString::Join(Variables, TEXT(", "))) : Blueprint->GetName();
 }
 
-const UStruct* NextOwner(const FProperty* Value)
-{
-	if (const FObjectPropertyBase* Object = CastField<FObjectPropertyBase>(Value))
-	{
-		return Object->PropertyClass;
-	}
-	const FStructProperty* Struct = CastField<FStructProperty>(Value);
-	return Struct ? Struct->Struct : nullptr;
-}
-
 FString Names(UWidgetBlueprint* Widget, UObject* View)
 {
 	TArray<FString> Out;
@@ -86,6 +63,28 @@ FString Names(UWidgetBlueprint* Widget, UObject* View)
 	return Out.Num() ? FString::Join(Out, TEXT(", ")) + TEXT(", Self") : FString(TEXT("Self"));
 }
 } // namespace
+
+FMemberReference* ReferenceOf(const UStruct* FieldStruct, void* Field)
+{
+	const FStructProperty* Reference = CastField<FStructProperty>(FieldOf(FieldStruct, TEXT("BindingReference")));
+	return Reference && Reference->Struct == FMemberReference::StaticStruct() ? Reference->ContainerPtrToValuePtr<FMemberReference>(Field) : nullptr;
+}
+
+const UStruct* SkeletonOf(const UStruct* Owner)
+{
+	const UBlueprint* Blueprint = UBlueprint::GetBlueprintFromClass(Cast<UClass>(Owner));
+	return Blueprint && Blueprint->SkeletonGeneratedClass ? Blueprint->SkeletonGeneratedClass : Owner;
+}
+
+const UStruct* NextOwner(const FProperty* Value)
+{
+	if (const FObjectPropertyBase* Object = CastField<FObjectPropertyBase>(Value))
+	{
+		return Object->PropertyClass;
+	}
+	const FStructProperty* Struct = CastField<FStructProperty>(Value);
+	return Struct ? Struct->Struct : nullptr;
+}
 
 TSharedPtr<FJsonObject> ViewModelRow(const FViewArray& Models, int32 Index)
 {

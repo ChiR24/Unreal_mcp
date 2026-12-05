@@ -2,6 +2,7 @@
 #include "Domains/Animation/Assets/McpAnimProceduralTracks.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Safety/McpSafeOperations.h"
+#include "Domains/Skeleton/Assets/McpSkeletonPayload.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
 
 #include "Animation/AnimSequence.h"
@@ -84,6 +85,7 @@ bool HandleAnimationCreateProceduralAnimAction(FActionContext &Context,
   Sequence->MarkPackageDirty();
   if (GetJsonBoolField(Payload, TEXT("save"), true)) {
     McpSafeOperations::McpSafeAssetSave(Sequence);
+    McpSkeletonHandlers::SaveSkeletonWithDependent(TargetSkeleton, Resp);
   }
   Context.Message = FString::Printf(TEXT("Procedural animation '%s' %s with %d tracks"), *Name,
                                     bExisting ? TEXT("re-keyed") : TEXT("created"), AppliedTrackCount);

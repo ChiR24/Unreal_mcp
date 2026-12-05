@@ -15,13 +15,15 @@ enum class EMatch : uint8
 {
     Same,
     Differs,
-    Unknown, // shapes that cannot be compared (a string sent, an object read back): no verdict either way
+    Unknown, // shapes that cannot be compared (a string sent, an object read back), or a bare identifier that differs
+             // only by case (a name or enum value matches, a string property does not): no verdict either way
 };
 
 /** A boolean; false (OutError set, INVALID_OPTIONS) when not. */
 bool Validate(const TSharedPtr<FJsonObject>& Options, FMcpSemanticError& OutError);
 
-/** Numbers within a small tolerance, strings and booleans exactly, lists item by item, an object field by field over
+/** Numbers within a small tolerance, booleans exactly, strings exactly once each is read as one engine spelling (no
+ *  Class'...' wrapper, no enum scope, an object path without its repeated name), lists item by item, an object field by field over
  *  what was sent (extra fields read back do not count), and a list of numbers against an object of X/Y/Z(/W),
  *  R/G/B(/A) or Pitch/Yaw/Roll in that order. */
 EMatch Compare(const TSharedPtr<FJsonValue>& Sent, const TSharedPtr<FJsonValue>& ReadBack);

@@ -38,7 +38,6 @@ FColor ReadColorField(
     const FColor& DefaultValue = FColor::White);
 FVector ReadScaleField(const TSharedPtr<FJsonObject>& Payload);
 
-using McpHandlerUtils::GetEditorWorld;
 UEditorActorSubsystem* GetEditorActorSubsystem();
 // Both keep working while PIE runs; the actor lookup searches the play world then.
 UObject* LoadEffectAsset(const FString& AssetPath);
@@ -64,6 +63,8 @@ bool HandleSpawnNiagara(const FEffectActionContext& Context);
 bool HandleCreateDynamicLight(const FEffectActionContext& Context);
 bool HandleCleanup(const FEffectActionContext& Context);
 bool HandleProceduralEffectAction(const FEffectActionContext& Context);
+// compile_juice, audit_juice and measure_juice are the Rendering pack's (EngineWireRendering, Domains/Effect/Juice).
+bool HandleJuice(const FEffectActionContext& Context);
 bool CreateNiagaraEffectFromPayload(
     const FEffectActionContext& Context,
     const FString& EffectName,

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Core/Compatibility/McpVersionCompatibility.h"
+#include "Core/Compatibility/McpMoviePipelineCompat.h"
 #include "Domains/Sequence/MovieRender/McpSeqMRQ.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 
@@ -57,6 +57,12 @@ bool ValidateJobForExecution(UMoviePipelineExecutorJob *Job,
                              bool bUseCurrentLevel, FString &OutMessage,
                              FString &OutCode);
 void EnsureEssentialSettings(UMoviePipelineExecutorJob *Job);
+// outputFormat (png, jpg, bmp, exr or video) swaps the job's frame or video output; a job that encodes a video
+// always numbers its frames.
+bool ApplyOutputFormat(MCP_MOVIE_PIPELINE_CONFIG_CLASS *Config, UMoviePipelineOutputSetting *Output,
+                       const TSharedPtr<FJsonObject> &Payload, FString &OutMessage, FString &OutCode);
+// The class names of the job's enabled frame and video outputs (and its command-line encoder).
+TArray<TSharedPtr<FJsonValue>> DescribeOutputFormats(const MCP_MOVIE_PIPELINE_CONFIG_CLASS *Config);
 TSharedPtr<FJsonObject> BuildJobResult(UMoviePipelineExecutorJob *Job,
                                        UMoviePipelineQueue *Queue);
 void SendError(UEngineWireSubsystem *Subsystem, const FString &RequestId,

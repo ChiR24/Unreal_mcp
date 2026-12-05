@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "CoreMinimal.h"
 #include "HAL/PlatformFile.h"
 #include "HAL/PlatformFileManager.h"
@@ -123,10 +124,9 @@ static inline FString McpClassifyProjectPath(
                             "The path contains a '..' traversal segment."));
   }
 
-  // Ensure path starts with a slash
-  if (!CleanPath.StartsWith(TEXT("/"))) {
-    CleanPath = TEXT("/") + CleanPath;
-  }
+  // A path with no leading slash is rooted as every handler roots one (McpRootedContentPath): rooting it at "/" here
+  // and at /Game/ there made "Engine/X" the engine's asset in one tool and /Game/Engine/X in its sibling.
+  CleanPath = McpRootedContentPath(CleanPath);
   if (OutNormalized)
     *OutNormalized = CleanPath;
 
@@ -295,7 +295,7 @@ static inline bool McpValidateProjectSnapshotFilePath(const FString &AbsolutePat
       break;
     }
 
-#if ENGINE_MAJOR_VERSION > 5 || (ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 1)
+#if MCP_HAS_PLATFORM_FILE_IS_SYMLINK
 #if !(PLATFORM_UNIX || PLATFORM_MAC || PLATFORM_WINDOWS)
     const ESymlinkResult SymlinkResult = PlatformFile.IsSymlink(*CurrentPath);
     if (SymlinkResult == ESymlinkResult::Symlink) {

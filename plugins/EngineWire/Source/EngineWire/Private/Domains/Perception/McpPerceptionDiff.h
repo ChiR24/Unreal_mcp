@@ -20,6 +20,7 @@ struct FViewMeasure
     int32 BlocksX = 0; // whole 8 x 8 pixel blocks; the few pixels past the last one are left out
     int32 BlocksY = 0;
     TArray<uint8> Luma;         // per pixel
+    TArray<FLinearColor> Shown; // per pixel: the colour as shown (sRGB, 0-1), what LDR-FLIP reads
     TArray<FLinearColor> BlockColour; // per block: its mean colour as shown (sRGB, 0-1)
     TArray<uint16> Actor;       // per sample (every second pixel of every second row): 1 + its label's index in Names, 0 for none
     TArray<FString> Names;
@@ -29,21 +30,23 @@ struct FViewMeasure
 struct FSavedView
 {
     FViewMeasure Frame;
-    TArray<float> NoiseLoss;
-    TArray<float> NoiseColour;
+    TArray<float> NoiseFlip; // per pixel: the largest LDR-FLIP error between successive reads of the unchanged state
     FVector Location = FVector::ZeroVector;
     FRotator Rotation = FRotator::ZeroRotator;
     float Fov = 0.f;
+    float Exposure = 0.f; // the exposure it was drawn at (FViewExposureHold)
+    bool bExposure = false;
     uint64 Order = 0;
 };
 
 FViewMeasure MeasureFrame(const McpInspectHandlers::FMcpViewCapture& View);
 
-/** Per block of two frames: the SSIM loss, (1 - SSIM) / 2, of its luma and how far its mean colour moved (the RMS of
- *  the channel differences as shown); all zero when the frames differ in size. */
-void BlockChange(const FViewMeasure& A, const FViewMeasure& B, TArray<float>& OutLoss, TArray<float>& OutColour);
+/** Per pixel of two frames: the LDR-FLIP error (McpFlip, the frame seen on the default display at arm's length, as
+ *  diff_look reads a look); empty when the frames differ in size. */
+void PixelFlip(const FViewMeasure& A, const FViewMeasure& B, TArray<float>& OutError);
 
-/** describe_view's change: the blocks changed beyond the saved frame's noise, joined into regions named by the actors
+/** describe_view's change: the blocks changed beyond the renderer's noise (the saved frame's, and NowNoise when given), joined into regions named by the actors
  *  drawn there before and after. */
-TSharedPtr<FJsonObject> CompareFrames(const FString& Name, const FSavedView& Saved, const FViewMeasure& Now);
+TSharedPtr<FJsonObject> CompareFrames(const FString& Name, const FSavedView& Saved, const FViewMeasure& Now,
+                                      const TArray<float>* NowNoise = nullptr);
 } // namespace McpPerception::Diff

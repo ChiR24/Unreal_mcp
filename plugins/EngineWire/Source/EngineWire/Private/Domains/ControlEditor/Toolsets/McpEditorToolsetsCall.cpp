@@ -5,6 +5,8 @@
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/Reflection/McpReflectedInvoke.h"
+#include "MCP/Gateway/Availability/McpCapabilitySwitches.h"
+#include "McpEpicMcpProvider.h"
 
 #include "Containers/Ticker.h"
 #include "Dom/JsonValue.h"
@@ -101,6 +103,10 @@ bool HandleCallTool(UEngineWireSubsystem* Self, const FString& RequestId,
                     const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket,
                     bool bDestructiveAllowed)
 {
+    if (RefuseWhileOff(Self, RequestId, Socket))
+    {
+        return true;
+    }
     FString Requested;
     if (!Payload->TryGetStringField(TEXT("toolName"), Requested) || Requested.IsEmpty())
     {
@@ -126,8 +132,12 @@ bool HandleCallTool(UEngineWireSubsystem* Self, const FString& RequestId,
     const EToolClass Class = ClassifyTool(ToolName, Schema, AnyAnnotated(Toolsets));
     if (Class == EToolClass::Blocked)
     {
-        Self->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s is not called: it would run code outside this "
-            "plugin's console and script policy."), *ToolName), TEXT("EDITOR_TOOL_BLOCKED"));
+        const bool bOwnToolset = ToolName.StartsWith(FString(IMcpEpicMcpProvider::ToolsetName()) + TEXT("."), ESearchCase::IgnoreCase);
+        Self->SendAutomationError(Socket, RequestId, bOwnToolset
+            ? FString::Printf(TEXT("%s is EngineWire's own toolset, registered for Epic's MCP server: run the EngineWire "
+                "capability itself instead."), *ToolName)
+            : FString::Printf(TEXT("%s is not called: it would run code outside this plugin's console and script policy."), *ToolName),
+            TEXT("EDITOR_TOOL_BLOCKED"));
         return true;
     }
     if (Class == EToolClass::Destructive && !bDestructiveAllowed)
@@ -238,5 +248,16 @@ void SendUnavailable(UEngineWireSubsystem* Self, const FString& RequestId, TShar
         }
     }
     Self->SendAutomationResponse(Socket, RequestId, false, Error, Result, TEXT("EDITOR_TOOLSETS_UNAVAILABLE"));
+}
+
+bool RefuseWhileOff(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket)
+{
+    if (McpEpicMcp::IntegrationOn())
+    {
+        return false;
+    }
+    Self->SendAutomationError(Socket, RequestId, TEXT("EngineWire's Epic MCP integration is off, so Epic's editor toolsets ")
+        TEXT("are not part of EngineWire. ") + McpCapabilitySwitches::HowToTurnOn(TEXT("EpicMcp")), TEXT("SWITCHED_OFF"));
+    return true;
 }
 } // namespace McpEditorToolsets

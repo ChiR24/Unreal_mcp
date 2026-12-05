@@ -218,7 +218,7 @@ bool UEngineWireSubsystem::HandleNiagaraGraphAction(
                 return true;
             }
             TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
-            McpNiagaraGraphHandlers::SaveNiagaraGraphEdit(System, Payload, Result);
+            McpNiagaraAuthoringHandlers::SaveNiagaraGraphEdit(System, Payload, Result);
             McpHandlerUtils::AddVerification(Result, System);
             Result->SetStringField(TEXT("nodeId"), RemovedGuid);
             Result->SetBoolField(TEXT("removed"), true);

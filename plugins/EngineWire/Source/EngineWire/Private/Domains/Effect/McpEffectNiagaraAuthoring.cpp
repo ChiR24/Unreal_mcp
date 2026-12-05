@@ -12,13 +12,8 @@
 #include "NiagaraEmitter.h"
 #include "NiagaraEmitterHandle.h"
 #include "NiagaraSystem.h"
+#include "Domains/NiagaraAuthoring/Assets/McpNiagaraNewSystem.h"
 #include "UObject/Package.h"
-#if MCP_HAS_NIAGARA_SYSTEM_FACTORY_NEW
-#include "NiagaraSystemFactoryNew.h"
-#define MCP_EFFECT_HAS_NIAGARA_SYSTEM_FACTORY 1
-#else
-#define MCP_EFFECT_HAS_NIAGARA_SYSTEM_FACTORY 0
-#endif
 #if MCP_HAS_NIAGARA_VERSIONED_EMITTER
 #include "NiagaraEditorUtilities.h"
 #endif
@@ -104,7 +99,7 @@ bool MakeRibbonStandalone(UNiagaraSystem& System, const FString& EmitterName)
     FString SwitchError;
     SetModuleStaticSwitch(&System, EmitterName, TEXT("InitializeParticle.Ribbon Width Mode"), MakeShared<FJsonValueString>(TEXT("Direct Set")), SwitchError);
     SetModuleStaticSwitch(&System, EmitterName, TEXT("EmitterState.Loop Behavior"), MakeShared<FJsonValueString>(TEXT("Infinite")), SwitchError);
-    System.RequestCompile(false);
+    McpCompileNiagaraSystem(System);
     return true;
 }
 
@@ -200,8 +195,7 @@ bool AuthorProceduralNiagaraSystem(
             return false;
         }
         UPackage* Package = McpCreatePackageOrNull(PackageName);
-        // RF_Transactional as the asset factory gives it (undo, and no "not transctional" stack warning).
-        System = Package ? NewObject<UNiagaraSystem>(Package, FName(*Name), RF_Public | RF_Standalone | RF_Transactional) : nullptr;
+        System = Package ? McpNewNiagaraSystem(*Package, FName(*Name)) : nullptr;
         if (!System)
         {
             OutError = FString::Printf(TEXT("Failed to create Niagara system %s"), *PackageName);
@@ -209,10 +203,6 @@ bool AuthorProceduralNiagaraSystem(
             return false;
         }
         bCreated = true;
-#if MCP_EFFECT_HAS_NIAGARA_SYSTEM_FACTORY
-        FModuleManager::Get().LoadModule(TEXT("NiagaraEditor"));
-        UNiagaraSystemFactoryNew::InitializeSystem(System, true);
-#endif
         if (Template)
         {
             EmitterName = AddTemplateEmitter(*System, *Template);

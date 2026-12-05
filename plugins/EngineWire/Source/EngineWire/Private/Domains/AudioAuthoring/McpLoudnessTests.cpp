@@ -68,4 +68,39 @@ bool FMcpLoudnessTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("300 ms is under one block"), Integrated(LoudnessSine(2, 48000, {{-23.0, 0.3}}), 2, 48000).IsSet());
     return true;
 }
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpLoudnessPeakRangeTest, "EngineWire.Audio.LoudnessPeakRange",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// Known answers. EBU Tech 3342 loudness range: a stereo 1 kHz sine at -20 dBFS for 20 s then -30 dBFS for 20 s reads
+// 10 LU (+-1), -20 then -15 reads 5 LU. True peak (BS.1770-4 Annex 2): a sine at a quarter of the sample rate with a
+// 45 degree phase has samples at +-0.707 (-3 dBFS) yet peaks at 0 dBTP between them; a 1 kHz sine at -6 dBFS peaks at
+// -6 dBTP. A sine driven 6 dB past full scale and clamped has flat tops (clipped runs); one at -1 dBFS has none.
+bool FMcpLoudnessPeakRangeTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    const TOptional<double> Ten = McpLoudness::Range(LoudnessSine(2, 48000, {{-20.0, 20.0}, {-30.0, 20.0}}), 2, 48000);
+    TestEqual(TEXT("-20 then -30 dBFS: 10 LU"), Ten.IsSet() ? Ten.GetValue() : -1.0, 10.0, 1.0);
+    const TOptional<double> Five = McpLoudness::Range(LoudnessSine(2, 48000, {{-20.0, 20.0}, {-15.0, 20.0}}), 2, 48000);
+    TestEqual(TEXT("-20 then -15 dBFS: 5 LU"), Five.IsSet() ? Five.GetValue() : -1.0, 5.0, 1.0);
+
+    TArray<float> Quarter;
+    for (int32 Frame = 0; Frame < 48000; ++Frame)
+    {
+        Quarter.Add(float(FMath::Sin(DOUBLE_PI / 2.0 * Frame + DOUBLE_PI / 4.0)));
+    }
+    const double SamplePeak = 20.0 * FMath::LogX(10.0, double(FMath::Abs(Quarter[0])));
+    TestEqual(TEXT("quarter-rate sine: samples at -3 dBFS"), SamplePeak, -3.01, 0.05);
+    TestEqual(TEXT("but its true peak is 0 dBTP"), 20.0 * FMath::LogX(10.0, McpLoudness::TruePeak(Quarter, 1, 48000)), 0.0, 0.5);
+    TestEqual(TEXT("1 kHz at -6 dBFS peaks at -6 dBTP"),
+              20.0 * FMath::LogX(10.0, McpLoudness::TruePeak(LoudnessSine(2, 48000, {{-6.0, 1.0}}), 2, 48000)), -6.0, 0.1);
+
+    TArray<float> Driven = LoudnessSine(1, 48000, {{6.0, 1.0}});
+    for (float& Sample : Driven)
+    {
+        Sample = FMath::Clamp(Sample, -1.f, 1.f);
+    }
+    TestTrue(TEXT("a clamped sine has clipped runs"), McpLoudness::ClippedRuns(Driven, 1) > 0);
+    TestEqual(TEXT("a sine at -1 dBFS has none"), McpLoudness::ClippedRuns(LoudnessSine(1, 48000, {{-1.0, 1.0}}), 1), 0);
+    return true;
+}
 #endif // WITH_DEV_AUTOMATION_TESTS

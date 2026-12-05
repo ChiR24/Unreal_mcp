@@ -3,7 +3,7 @@
  *
  * Game feature plugins (under Plugins/GameFeatures, loaded on demand) are driven by the Game Features subsystem, whose
  * C++ has no reflected functions: the native handler reaches it through IMcpGameFeaturesProvider, which the module
- * EngineWireGameFeatures registers only where the project enables the GameFeatures plugin. The state enum is public
+ * EngineWireGameFeatures (a bridge plugin beside EngineWire, on with the GameFeatures plugin) registers. The state enum is public
  * from 5.1, so both records need it. create_plugin template game_feature makes one.
  */
 import type { CapabilityRecordSource } from '../../model.js';
@@ -18,7 +18,7 @@ export const GAME_FEATURE_RECORDS: readonly CapabilityRecordSource[] = [
     domain: 'project',
     family: 'game_feature',
     topics: ['game feature plugins', 'game features', 'modular gameplay', 'which game features are active', 'game feature state'],
-    summary: 'List the game feature plugins the Game Features subsystem knows (plugins under Plugins/GameFeatures that load on demand), each with its state (installed, registered, loaded or active, else the engine\'s own name for a step on the way, such as Activating, or an error, such as ErrorRegistering) and the state its descriptor asks for at startup (initialState). Needs the GameFeatures plugin: GAME_FEATURES_DISABLED otherwise (GAME_FEATURES_UNAVAILABLE in a build of EngineWire without its game features module, such as the Fab one).',
+    summary: 'List the game feature plugins the Game Features subsystem knows (plugins under Plugins/GameFeatures that load on demand), each with its state (installed, registered, loaded or active, else the engine\'s own name for a step on the way, such as Activating, or an error, such as ErrorRegistering) and the state its descriptor asks for at startup (initialState). Needs the GameFeatures plugin: GAME_FEATURES_DISABLED otherwise (GAME_FEATURES_UNAVAILABLE where its EngineWireGameFeatures bridge plugin is not installed, as from Fab).',
     whenToUse: [
       'Which game features exist, or which are active now, must be known before activating one or adding content to it.',
     ],
@@ -53,7 +53,7 @@ export const GAME_FEATURE_RECORDS: readonly CapabilityRecordSource[] = [
     domain: 'project',
     family: 'game_feature',
     topics: ['activate game feature', 'deactivate game feature', 'turn on a game feature', 'load game feature plugin'],
-    summary: 'Activate a game feature plugin (its content loads and its actions run in the game: components added, abilities granted, input mapped) or deactivate it (active false). The reply comes when the subsystem has finished, with the state reached, or after 20 seconds with GAME_FEATURE_PENDING while it is still on its way; one already in the asked state answers changed false. A name the subsystem does not know is GAME_FEATURE_NOT_FOUND; GAME_FEATURES_DISABLED when the project leaves the GameFeatures plugin off (GAME_FEATURES_UNAVAILABLE in a build of EngineWire without its game features module).',
+    summary: 'Activate a game feature plugin (its content loads and its actions run in the game: components added, abilities granted, input mapped) or deactivate it (active false). The reply comes when the subsystem has finished, with the state reached, or after 20 seconds with GAME_FEATURE_PENDING while it is still on its way; one already in the asked state answers changed false. A name the subsystem does not know is GAME_FEATURE_NOT_FOUND; GAME_FEATURES_DISABLED when the project leaves the GameFeatures plugin or its EngineWireGameFeatures bridge off (enable_plugin GameFeatures turns on both; GAME_FEATURES_UNAVAILABLE where the bridge is not installed).',
     whenToUse: ['A game feature\'s content or actions must take effect in the editor or Play (or stop).'],
     whenNotToUse: ['A plugin that is no game feature is turned on or off (use enable_plugin, which needs a restart).'],
     inputProps: {

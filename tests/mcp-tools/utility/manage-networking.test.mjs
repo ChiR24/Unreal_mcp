@@ -33,7 +33,7 @@ const testCases = [
     toolName: 'manage_blueprint',
     arguments: { action: 'create_blueprint', name: ACTOR_BP_NAME, savePath: TEST_FOLDER, parentClass: 'Actor' },
     expected: 'success|already exists',
-    assertions: [{ path: 'structuredContent.result.assetPath', equals: EXPECTED_ACTOR_BP_ASSET_PATH, label: 'network actor blueprint created' }]
+    assertions: [{ path: 'structuredContent.result.blueprintPath', equals: EXPECTED_ACTOR_BP_ASSET_PATH, label: 'network actor blueprint created' }]
   },
   { scenario: 'Setup: add replicated flag variable', toolName: 'manage_blueprint', arguments: { action: 'add_variable', blueprintPath: ACTOR_BP_PATH, variableName: 'ReplicatedFlag', variableType: 'Boolean' }, expected: 'success|already exists' },
   { scenario: 'Setup: add rep notify variable', toolName: 'manage_blueprint', arguments: { action: 'add_variable', blueprintPath: ACTOR_BP_PATH, variableName: 'RepNotifyValue', variableType: 'Float' }, expected: 'success|already exists' },
@@ -43,7 +43,7 @@ const testCases = [
     toolName: 'manage_blueprint',
     arguments: { action: 'create_blueprint', name: CHARACTER_BP_NAME, savePath: TEST_FOLDER, parentClass: 'Character' },
     expected: 'success|already exists',
-    assertions: [{ path: 'structuredContent.result.assetPath', equals: EXPECTED_CHARACTER_BP_ASSET_PATH, label: 'network character blueprint created' }]
+    assertions: [{ path: 'structuredContent.result.blueprintPath', equals: EXPECTED_CHARACTER_BP_ASSET_PATH, label: 'network character blueprint created' }]
   },
   { scenario: 'Setup: spawn target actor', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: TARGET_ACTOR, location: { x: 0, y: 0, z: 100 } }, expected: 'success', assertions: [{ path: 'structuredContent.result.actorName', equals: TARGET_ACTOR, label: 'network target actor spawned' }] },
   { scenario: 'Setup: spawn owner actor', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: OWNER_ACTOR, location: { x: 160, y: 0, z: 100 } }, expected: 'success', assertions: [{ path: 'structuredContent.result.actorName', equals: OWNER_ACTOR, label: 'network owner actor spawned' }] },
@@ -116,8 +116,6 @@ const testCases = [
   },
 
   // === AUTHORITY / OWNERSHIP ===
-  { scenario: 'CONFIG: set_owner refuses an unknown owner', toolName: 'manage_networking', arguments: { action: 'set_owner', actorName: TARGET_ACTOR, ownerActorName: `MCP_NoSuchOwner_${ts}` }, expected: 'error|NOT_FOUND' },
-  { scenario: 'CONFIG: set_owner', toolName: 'manage_networking', arguments: { action: 'set_owner', actorName: TARGET_ACTOR, ownerActorName: OWNER_ACTOR }, expected: 'success', assertions: [{ path: 'structuredContent.result.success', equals: true, label: 'set_owner native success flag' }, { path: 'structuredContent.result.actorName', equals: TARGET_ACTOR, label: 'set_owner target actor verified' }, { path: 'structuredContent.result.existsAfter', equals: true, label: 'set_owner target actor still exists' }] },
   {
     scenario: 'CONFIG: set_autonomous_proxy',
     toolName: 'manage_networking',
@@ -128,8 +126,15 @@ const testCases = [
       { path: 'structuredContent.result.isAutonomousProxy', equals: true, label: 'autonomous proxy flag returned' }
     ]
   },
-  { scenario: 'INFO: check_has_authority', toolName: 'manage_networking', arguments: { action: 'check_has_authority', actorName: TARGET_ACTOR }, expected: 'success', assertions: [{ path: 'structuredContent.result.success', equals: true, label: 'authority check native success flag' }, { path: 'structuredContent.result.hasAuthority', equals: true, label: 'editor actor has authority' }, { path: 'structuredContent.result.role', equals: 'ROLE_Authority', label: 'editor actor role returned' }] },
-  { scenario: 'INFO: check_is_locally_controlled', toolName: 'manage_networking', arguments: { action: 'check_is_locally_controlled', actorName: PAWN_ACTOR }, expected: 'success', assertions: [{ path: 'structuredContent.result.success', equals: true, label: 'local-control check native success flag' }, { path: 'structuredContent.result.isLocallyControlled', equals: false, label: 'unpossessed editor pawn is not locally controlled' }, { path: 'structuredContent.result.isLocalController', equals: false, label: 'unpossessed editor pawn has no local controller' }] },
+
+  // Ownership, authority and local control are states of a running world: read and set on the Play copies of the
+  // actors placed above.
+  { scenario: 'PLAYBACK: start PIE for ownership and authority', toolName: 'control_editor', arguments: { action: 'play' }, expected: 'success' },
+  { scenario: 'CONFIG: set_owner refuses an unknown owner', toolName: 'manage_networking', arguments: { action: 'set_owner', actorName: TARGET_ACTOR, ownerActorName: `MCP_NoSuchOwner_${ts}` }, expected: 'error|NOT_FOUND' },
+  { scenario: 'CONFIG: set_owner', toolName: 'manage_networking', arguments: { action: 'set_owner', actorName: TARGET_ACTOR, ownerActorName: OWNER_ACTOR }, expected: 'success', assertions: [{ path: 'structuredContent.result.success', equals: true, label: 'set_owner native success flag' }, { path: 'structuredContent.result.actorName', equals: TARGET_ACTOR, label: 'set_owner target actor verified' }, { path: 'structuredContent.result.existsAfter', equals: true, label: 'set_owner target actor still exists' }] },
+  { scenario: 'INFO: check_has_authority', toolName: 'manage_networking', arguments: { action: 'check_has_authority', actorName: TARGET_ACTOR }, expected: 'success', assertions: [{ path: 'structuredContent.result.success', equals: true, label: 'authority check native success flag' }, { path: 'structuredContent.result.hasAuthority', equals: true, label: 'the Play copy of a placed actor has authority' }, { path: 'structuredContent.result.role', equals: 'ROLE_Authority', label: 'its role returned' }] },
+  { scenario: 'INFO: check_is_locally_controlled', toolName: 'manage_networking', arguments: { action: 'check_is_locally_controlled', actorName: PAWN_ACTOR }, expected: 'success', assertions: [{ path: 'structuredContent.result.success', equals: true, label: 'local-control check native success flag' }, { path: 'structuredContent.result.isLocallyControlled', equals: true, label: 'a placed DefaultPawn is possessed by its AI controller in Play, which is local to the server' }, { path: 'structuredContent.result.isLocalController', equals: false, label: 'no local player controller drives it' }] },
+  { scenario: 'PLAYBACK: stop PIE after ownership and authority', toolName: 'control_editor', arguments: { action: 'stop_pie' }, expected: 'success' },
 
   // === RELEVANCY / SERIALIZATION ===
   { scenario: 'CONFIG: configure_net_cull_distance', toolName: 'manage_networking', arguments: { action: 'configure_net_cull_distance', blueprintPath: ACTOR_BP_PATH, netCullDistanceSquared: 640000, useOwnerNetRelevancy: true }, expected: 'success', assertions: blueprintAssertion(EXPECTED_ACTOR_BP_ASSET_PATH, 'configure_net_cull_distance') },
@@ -399,7 +404,7 @@ const testCases = [
       expected: 'success',
       assertions: [
         { path: 'structuredContent.result.sessionsInfo.localPlayerCount', equals: 2, label: 'local player count read back after add' },
-        { path: 'structuredContent.result.sessionsInfo.splitScreenEnabled', equals: true, label: 'split-screen active with two local players' }
+        { path: 'structuredContent.result.sessionsInfo.splitScreenActive', equals: true, label: 'split-screen active with two local players' }
       ]
     },
     {
@@ -419,7 +424,7 @@ const testCases = [
       expected: 'success',
       assertions: [
         { path: 'structuredContent.result.sessionsInfo.localPlayerCount', equals: 1, label: 'local player count read back after remove' },
-        { path: 'structuredContent.result.sessionsInfo.splitScreenEnabled', equals: false, label: 'split-screen inactive after removing secondary player' }
+        { path: 'structuredContent.result.sessionsInfo.splitScreenActive', equals: false, label: 'split-screen inactive after removing secondary player' }
       ]
     },
 
@@ -447,23 +452,26 @@ const testCases = [
       scenario: 'ACTION: mute_player',
       toolName: 'manage_networking',
       arguments: { action: 'mute_player', playerName: PLAYER_NAME, muted: true, localPlayerNum: 0, systemWide: false },
-      // Without a voice chat or online voice interface the mute cannot be applied and is refused.
-      expected: 'success|NOT_SUPPORTED',
+      // The test project configures no voice chat and no online voice interface (bHasVoiceEnabled is off, and the
+      // subsystem choice above applies only after a restart), so the mute cannot be applied and is refused, naming
+      // what it was asked to do.
+      expected: 'error|NOT_SUPPORTED',
       assertions: [
-        { path: 'structuredContent.result.target', equals: PLAYER_NAME, label: 'mute player target returned' },
-        { path: 'structuredContent.result.muted', equals: true, label: 'mute state returned' }
+        { path: 'structuredContent.typedError.unrealDetail.target', equals: PLAYER_NAME, label: 'mute player target returned' },
+        { path: 'structuredContent.typedError.unrealDetail.muted', equals: true, label: 'mute state returned' },
+        { path: 'structuredContent.typedError.unrealDetail.appliedToVoiceInterface', equals: false, label: 'no voice interface applied it' }
       ]
     },
     {
       scenario: 'ACTION: mute_player via targetPlayerId',
       toolName: 'manage_networking',
       arguments: { action: 'mute_player', targetPlayerId: TARGET_PLAYER_ID, muted: false, localPlayerNum: 0, systemWide: true },
-      expected: 'success|NOT_SUPPORTED',
+      expected: 'error|NOT_SUPPORTED',
       assertions: [
-        { path: 'structuredContent.result.target', equals: TARGET_PLAYER_ID, label: 'target player id returned' },
-        { path: 'structuredContent.result.muted', equals: false, label: 'unmute state returned' },
-        { path: 'structuredContent.result.localPlayerNum', equals: 0, label: 'local player number returned' },
-        { path: 'structuredContent.result.systemWide', equals: true, label: 'system-wide mute flag returned' }
+        { path: 'structuredContent.typedError.unrealDetail.target', equals: TARGET_PLAYER_ID, label: 'target player id returned' },
+        { path: 'structuredContent.typedError.unrealDetail.muted', equals: false, label: 'unmute state returned' },
+        { path: 'structuredContent.typedError.unrealDetail.localPlayerNum', equals: 0, label: 'local player number returned' },
+        { path: 'structuredContent.typedError.unrealDetail.systemWide', equals: true, label: 'system-wide mute flag returned' }
       ]
     },
 
@@ -619,6 +627,8 @@ const testCases = [
     { scenario: 'PLAYBACK: stop PIE after enable_input_mapping', toolName: 'control_editor', arguments: { action: 'stop_pie' }, expected: 'success' },
     // === INFO ===
     { scenario: 'INFO: get_input_info', toolName: 'manage_networking', arguments: { action: 'get_input_info', assetPath: INPUT_CONTEXT }, expected: 'success' },
+    { scenario: 'AUDIT: audit_input sweeps the test contexts for key conflicts', toolName: 'manage_networking', arguments: { action: 'audit_input', path: '/Game/MCPTest', activeSets: [[{ context: INPUT_CONTEXT, priority: 0 }]] }, expected: 'success', assertions: [{ path: 'structuredContent.result.contexts', gte: 1, label: 'the mapping contexts are read' }, { path: 'structuredContent.result.contextSets', equals: 1, label: 'the set given is judged' }] },
+    { scenario: 'ERROR: audit_input with a set naming no context there', toolName: 'manage_networking', arguments: { action: 'audit_input', path: '/Game/MCPTest', activeSets: [[{ context: '/Game/MCPTest/IMC_NoSuchContext', priority: 1 }]] }, expected: 'error|INVALID_ARGUMENT' },
     { scenario: 'ADD: add_legacy_action_mapping', toolName: 'manage_networking', arguments: { action: 'add_legacy_action_mapping', actionName: LEGACY_ACTION_NAME, key: 'F', shift: true, ctrl: false, alt: false, cmd: false }, expected: 'success' },
     { scenario: 'DELETE: remove_legacy_action_mapping', toolName: 'manage_networking', arguments: { action: 'remove_legacy_action_mapping', actionName: LEGACY_ACTION_NAME, key: 'F', shift: true, ctrl: false, alt: false, cmd: false }, expected: 'success' },
     { scenario: 'ADD: add_legacy_axis_mapping', toolName: 'manage_networking', arguments: { action: 'add_legacy_axis_mapping', axisName: LEGACY_AXIS_NAME, key: 'MouseX', scale: 1 }, expected: 'success' },

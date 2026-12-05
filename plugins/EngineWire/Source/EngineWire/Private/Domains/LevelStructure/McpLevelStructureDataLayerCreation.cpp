@@ -24,7 +24,7 @@ namespace McpLevelStructure
 
 UDataLayerEditorSubsystem* RequireDataLayerWorld(UEngineWireSubsystem* Subsystem, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, const TCHAR* Operation, UWorld*& OutWorld)
 {
-    OutWorld = LevelStructureHelpers::GetEditorWorld();
+    OutWorld = McpHandlerUtils::GetEditorWorld();
     if (!OutWorld)
     {
         Subsystem->SendAutomationError(Socket, RequestId,

@@ -1,4 +1,5 @@
 #include "Domains/BlueprintGraph/Code/McpGraphCodeWrite.h"
+#include "EngineUtils.h"
 
 #include "Core/Security/McpPrequeueGate.h"
 #include "Domains/BlueprintGraph/Behaviour/McpBPBehaviour.h"
@@ -161,6 +162,7 @@ bool HandleWriteGraphFromCode(const McpBlueprintGraphHandlers::FActionContext& C
         }
     }
     const TSet<FString> Titles = CodeTitles(Forms);
+    LoadBlueprintsNamedIn(Forms);
     const McpBlueprintBehaviour::FSnapshot Before = McpBlueprintBehaviour::TakeSnapshot(Blueprint);
     // After the snapshot: a dirty Blueprint compiles there, and spawners gathered before name its old skeleton's members
     // (BuildForms gathers them again for the same reason after making a custom event).
@@ -242,6 +244,18 @@ bool HandleWriteGraphFromCode(const McpBlueprintGraphHandlers::FActionContext& C
     Result->SetNumberField(TEXT("removed"), Removed);
     Result->SetBoolField(TEXT("saved"), SaveLoadedAssetThrottled(Blueprint));
     Context.NameBlueprint(Result, true);
+    // What proves the events run, not only compile: a Play check of what they print, ready to send (checkInPlay).
+    int32 Instances = 0;
+    UWorld* EditorWorld = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+    if (EditorWorld && Blueprint->GeneratedClass && Blueprint->GeneratedClass->IsChildOf(AActor::StaticClass()))
+    {
+        for (TActorIterator<AActor> It(EditorWorld, TSubclassOf<AActor>(Blueprint->GeneratedClass.Get())); It; ++It) ++Instances;
+    }
+    const bool bActor = Blueprint->GeneratedClass && Blueprint->GeneratedClass->IsChildOf(AActor::StaticClass());
+    if (const TSharedPtr<FJsonObject> Check = bCompiled ? PlayCheck(Forms, Instances, bActor ? Blueprint->GetPathName() : FString()) : nullptr)
+    {
+        Result->SetObjectField(TEXT("checkInPlay"), Check);
+    }
     // A Blueprint that did not compile before keeps the write: its errors may lie elsewhere.
     const FString StillBroken = bCompiled ? FString() : FString::Printf(TEXT(" It still does not compile (it did not before either): %s"), *FirstError);
     Context.SendResponse(FString::Printf(TEXT("Wrote %d form(s) into %s: %d node(s) made, %d kept, %d removed.%s"), Forms.Num(),

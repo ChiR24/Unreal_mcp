@@ -1,5 +1,8 @@
+#include "Domains/Inspect/Rendering/McpRenderingAudit.h"
 #include "Domains/Inspect/McpInspectShared.h"
+#include "Domains/Inspect/Look/McpLookHandlers.h"
 #include "Domains/Inspect/Style/McpStyleOutliers.h"
+#include "Domains/Inspect/World/McpWorldGraph.h"
 #include "Core/Journal/McpChangeJournal.h"
 #include "Domains/ConsoleCommand/McpConsolePrivate.h"
 #include "Domains/Debug/Explain/McpExplain.h"
@@ -68,6 +71,10 @@ bool UEngineWireSubsystem::HandleInspectAction(
                                Roles, FString());
         return true;
     }
+    if (LowerSubAction.Equals(TEXT("query_world")))
+    {
+        return McpWorldGraph::Handle(*this, RequestId, Payload, RequestingSocket);
+    }
     if (LowerSubAction.Equals(TEXT("audit_style")))
     {
         return McpStyleOutliers::HandleAuditStyle(this, RequestId, Payload, RequestingSocket);
@@ -108,6 +115,10 @@ bool UEngineWireSubsystem::HandleInspectAction(
     {
         return McpPerception::HandleAuditMaterials(*this, RequestId, Payload, RequestingSocket);
     }
+    if (LowerSubAction.Equals(TEXT("audit_rendering")))
+    {
+        return McpRenderingAudit::Handle(*this, RequestId, Payload, RequestingSocket);
+    }
     if (LowerSubAction.Equals(TEXT("get_editor_focus")))
     {
         return McpInspectHandlers::HandleInspectEditorFocusAction(*this, RequestId, RequestingSocket);
@@ -135,6 +146,22 @@ bool UEngineWireSubsystem::HandleInspectAction(
     if (LowerSubAction.Equals(TEXT("capture_passes")))
     {
         return McpInspectHandlers::HandleInspectCapturePassesAction(*this, RequestId, Payload, RequestingSocket);
+    }
+    if (LowerSubAction.Equals(TEXT("capture_look")))
+    {
+        return McpLook::HandleCaptureLook(*this, RequestId, Payload, RequestingSocket);
+    }
+    if (LowerSubAction.Equals(TEXT("diff_look")))
+    {
+        return McpLook::HandleDiffLook(*this, RequestId, Payload, RequestingSocket);
+    }
+    if (LowerSubAction.Equals(TEXT("compare_images")))
+    {
+        return McpLook::HandleCompareImages(*this, RequestId, Payload, RequestingSocket);
+    }
+    if (LowerSubAction.Equals(TEXT("delete_look")))
+    {
+        return McpLook::HandleDeleteLook(*this, RequestId, Payload, RequestingSocket);
     }
     // control_actor's list (which takes list_objects as a name), find_by_class and find_by_tag: one implementation, and
     // its replies. inspect answered its own, with other rows and without list's filters.

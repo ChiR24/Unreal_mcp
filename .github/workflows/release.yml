@@ -110,23 +110,31 @@ jobs:
             LICENSE \
             $OPTIONAL_PATHS
 
+      # The layout engine's CP-SAT solver, for every platform the source plugin can be built on. Each wheel is checked
+      # against the SHA-256 pinned in the script, and the step fails when any platform's library is not in place.
+      - name: Fetch OR-Tools for the plugin archive
+        run: |
+          node scripts/fetch-ortools.mjs all
+          node scripts/fetch-ortools.mjs --check all
+
       - name: Create Plugin archive
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           if [ -d "plugins/EngineWire" ]; then
-            # Exclude generated/editor build dirs so local paths and object
-            # files never leak into the distributed plugin archive.
+            # EngineWire and its bridge plugins (each beside it, off until enable_plugin turns on the engine plugin it
+            # links). Exclude generated/editor build dirs so local paths and object files never leak into the archive.
+            PLUGIN_DIRS=$(ls -d plugins/EngineWire*/ | grep -v '^plugins/EngineWireRuntime/')
             tar -czvf release-artifacts/EngineWire-plugin-${VERSION}.tar.gz \
-              --exclude='plugins/EngineWire/Binaries' \
-              --exclude='plugins/EngineWire/Intermediate' \
-              --exclude='plugins/EngineWire/Saved' \
-              --exclude='plugins/EngineWire/.cache' \
-              --exclude='plugins/EngineWire/DerivedDataCache' \
-              plugins/EngineWire/
+              --exclude='plugins/*/Binaries' \
+              --exclude='plugins/*/Intermediate' \
+              --exclude='plugins/*/Saved' \
+              --exclude='plugins/*/.cache' \
+              --exclude='plugins/*/DerivedDataCache' \
+              $PLUGIN_DIRS
 
             zip -r release-artifacts/EngineWire-plugin-${VERSION}.zip \
-              plugins/EngineWire/ \
+              $PLUGIN_DIRS \
               -x '*/Binaries/*' \
               -x '*/Intermediate/*' \
               -x '*/Saved/*' \
@@ -155,6 +163,28 @@ jobs:
             exit 1
           fi
           echo "✅ Plugin archive excludes Binaries/Intermediate/Saved/.cache/DerivedDataCache"
+
+      - name: Verify the plugin archive carries OR-Tools for every platform
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -e
+          if [ ! -f "release-artifacts/EngineWire-plugin-${VERSION}.tar.gz" ]; then
+            echo "No plugin archive produced; skipping verification"
+            exit 0
+          fi
+          LISTING=$(tar -tzf "release-artifacts/EngineWire-plugin-${VERSION}.tar.gz")
+          ZIPPED=$(unzip -Z1 "release-artifacts/EngineWire-plugin-${VERSION}.zip")
+          for LIB in Linux-x64/ortools/.libs/libortools.so.9 Linux-arm64/ortools/.libs/libortools.so.9 \
+                     Win64-x64/ortools/.libs/ortools.dll Mac-x64/ortools/.libs/libortools.9.dylib Mac-arm64/ortools/.libs/libortools.9.dylib; do
+            for LISTED in "$LISTING" "$ZIPPED"; do
+              if ! grep -qx "plugins/EngineWire/Source/ThirdParty/ortools/${LIB}" <<< "$LISTED"; then
+                echo "❌ Plugin archive lacks plugins/EngineWire/Source/ThirdParty/ortools/${LIB}"
+                exit 1
+              fi
+            done
+          done
+          echo "✅ Plugin archive carries OR-Tools for every platform"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5

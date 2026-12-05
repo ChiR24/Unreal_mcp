@@ -3,9 +3,15 @@
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Core/Security/McpPrequeueGate.h"
 #include "Domains/ControlEditor/Checkpoint/McpEditorCheckpoint.h"
+#include "Domains/Debug/Contracts/McpContracts.h"
+#include "Domains/Log/McpLogHistory.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
+#include "Foundation/Solvers/Pratt/McpPratt.h"
+#include "Domains/Debug/Contracts/McpContracts.h"
 #include "HAL/PlatformTime.h"
+#include "Misc/PackageName.h"
 
 namespace McpScript
 {
@@ -54,6 +60,73 @@ TArray<FString> StepRows(const TArray<FStep>& Steps)
     return Rows;
 }
 
+// The end of a trial run: Expect judged on the editor the script left, then everything taken back (the restore point
+// rolled back, the assets the script's own steps created deleted), then OnEnd. Nothing is sent.
+void FinishTrial(UEngineWireSubsystem& Subsystem, FScriptRun& Run, const bool bRan)
+{
+    const FRunner& Runner = Run.Runner;
+    const FString& RequestId = Run.RequestId;
+    FTrialOutcome Outcome;
+    Outcome.bRan = bRan;
+    Outcome.Error = Runner.Error;
+    Outcome.ErrorCode = Runner.ErrorCode;
+    Outcome.Steps = StepRows(Runner.Steps);
+    Outcome.bPassed = bRan;
+    if (bRan)
+    {
+        for (const FString& Assertion : Run.Trial->Expect)
+        {
+            TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
+            Row->SetStringField(TEXT("assertion"), Assertion);
+            TSharedPtr<McpPratt::FNode> Root;
+            FString Why;
+            if (!McpPratt::Parse(Assertion, Root, Why))
+            {
+                Row->SetStringField(TEXT("verdict"), TEXT("invalid"));
+                Row->SetStringField(TEXT("actual"), Why);
+            }
+            else
+            {
+                const McpContracts::FVerdict Verdict = McpContracts::Judge(Root, McpHandlerUtils::GetPlayOrEditorWorld(), &Runner.Warnings);
+                Row->SetStringField(TEXT("verdict"), Verdict.Verdict);
+                Row->SetStringField(TEXT("actual"), Verdict.Actual);
+                if (Verdict.NextCall.IsValid())
+                {
+                    Row->SetObjectField(TEXT("nextCall"), Verdict.NextCall);
+                }
+            }
+            // unknown (not observable yet) is no pass: a recipe is kept only on what was seen to hold.
+            Outcome.bPassed &= GetJsonStringField(Row, TEXT("verdict")) == TEXT("ok");
+            Outcome.Verdicts.Add(MakeShared<FJsonValueObject>(Row));
+        }
+    }
+    const FMcpCapturedResponse Undone = RestorePoint(Subsystem, RequestId, TEXT("rollback"));
+    RestorePoint(Subsystem, RequestId, TEXT("end"));
+    Outcome.Rollback = Undone.Message;
+    // Undo deletes no asset: the ones the script's own steps created go now, unreferenced by anything outside them.
+    const TArray<FString> Created = Undone.Result.IsValid() ? McpHandlerUtils::GetStringArrayField(Undone.Result, TEXT("assetsCreatedByRun")) : TArray<FString>();
+    if (Created.Num() > 0)
+    {
+        const FString Id = RequestId + TEXT("#trial-cleanup");
+        TSharedPtr<FJsonObject> Delete = MakeShared<FJsonObject>();
+        Delete->SetStringField(TEXT("subAction"), TEXT("bulk_delete"));
+        Delete->SetArrayField(TEXT("assetPaths"), McpHandlerUtils::ToJsonStringArray(Created));
+        Delete->SetBoolField(TEXT("fixupRedirectors"), false);
+        const FMcpCapturedResponse Deleted = McpCaptureResponse(Id, [&] { Subsystem.RunHandlerInProcess(Id, TEXT("manage_asset"), Delete, nullptr); }, false);
+        const TArray<FString> Gone = Deleted.Result.IsValid() ? McpHandlerUtils::GetStringArrayField(Deleted.Result, TEXT("deleted")) : TArray<FString>();
+        for (const FString& Path : Created)
+        {
+            // deleted names object paths (/Game/A.A) or packages: an asset is gone when either names it.
+            if (!Gone.ContainsByPredicate([&Path](const FString& G) { return G == Path || FPackageName::ObjectPathToPackageName(G) == Path; }))
+            {
+                Outcome.AssetsLeft.Add(Path);
+            }
+        }
+    }
+    Outcome.bRestored = Undone.bSuccess && !Runner.bDeferred && !Runner.bOutside && Outcome.AssetsLeft.Num() == 0;
+    const TSharedPtr<FTrial> Trial = Run.Trial; // OnEnd may start the next trial, which outlives this run
+    Trial->OnEnd(Outcome);
+}
 } // namespace ScriptHandlerParts
 
 // destructive names capabilities by id or alias; the check and the gate compare canonical ids.
@@ -73,7 +146,7 @@ bool ReadAllowed(const TSharedPtr<FJsonObject>& Payload, TSet<FString>& OutAllow
 }
 
 bool HandleRunScript(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
-                     const TSharedPtr<FMcpBridgeWebSocket>& Socket, TFunction<void(bool)> OnDone)
+                     const TSharedPtr<FMcpBridgeWebSocket>& Socket, TFunction<void(bool)> OnDone, TSharedPtr<FTrial> Trial)
 {
     using namespace ScriptHandlerParts;
     auto Refuse = [&](const FString& Code, const FString& Message)
@@ -126,12 +199,15 @@ bool HandleRunScript(UEngineWireSubsystem& Subsystem, const FString& RequestId, 
     Run->Forms = MoveTemp(Forms);
     Run->Label = TEXT("system_control ") + GetJsonStringField(Payload, TEXT("subAction"), TEXT("run_script"));
     Run->OnDone = MoveTemp(OnDone);
+    Run->Trial = MoveTemp(Trial);
+    Run->LogSince = FMcpLogHistory::Now();
     Pass(Subsystem, Run);
     return true;
 }
 
 void Pass(UEngineWireSubsystem& Subsystem, const TSharedRef<FScriptRun>& Run)
 {
+    const McpContracts::FLogWindow Window(Run->LogSince);
     const bool bRan = Run->Runner.Run(Run->Forms);
     if (Run->Runner.Waiting.IsEmpty())
     {
@@ -144,6 +220,11 @@ void Pass(UEngineWireSubsystem& Subsystem, const TSharedRef<FScriptRun>& Run)
 void Finish(UEngineWireSubsystem& Subsystem, FScriptRun& Run, const bool bRan)
 {
     using namespace ScriptHandlerParts;
+    if (Run.Trial.IsValid())
+    {
+        FinishTrial(Subsystem, Run, bRan);
+        return;
+    }
     const FRunner& Runner = Run.Runner;
     const FString& RequestId = Run.RequestId;
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();

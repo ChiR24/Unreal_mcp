@@ -86,8 +86,22 @@ bool HandleMoveActorsToLevelAction(UEngineWireSubsystem& Subsystem, const FStrin
   }
   TArray<AActor*> Moved;
   if (ToMove.Num() > 0) {
+    // The editor moves actors by selecting them, and an actor of a hidden level cannot be selected: from a sublevel that
+    // manage_level unload hid, nothing moved. Such a level is shown for the move and hidden again after, as the engine
+    // itself does for a hidden destination.
+    TArray<ULevel*> Hidden;
+    for (const AActor* Actor : ToMove) {
+      ULevel* Source = Actor->GetLevel();
+      if (Source && !Source->bIsVisible && !Hidden.Contains(Source)) {
+        Hidden.Add(Source);
+        UEditorLevelUtils::SetLevelVisibility(Source, true, false);
+      }
+    }
     // No reference or renaming dialogs; all or nothing (bMoveAllOrFail).
     UEditorLevelUtils::MoveActorsToLevel(ToMove, Destination, false, false, true, &Moved);
+    for (ULevel* Source : Hidden) {
+      UEditorLevelUtils::SetLevelVisibility(Source, false, false);
+    }
     if (Moved.Num() == 0) {
       return Refuse(FString::Printf(TEXT("The editor moved none of the actors into %s (see the log)."), *DestinationPath),
                     nullptr, TEXT("MOVE_FAILED"));

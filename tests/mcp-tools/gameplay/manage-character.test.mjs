@@ -33,7 +33,7 @@ const testCases = [
     toolName: 'manage_character',
     arguments: { action: 'create_character_blueprint', name: CHARACTER_NAME, path: TEST_FOLDER, parentClass: 'Character' },
     expected: 'success',
-    captureResult: { key: 'blueprintPath', fromField: 'result.assetPath' },
+    captureResult: { key: 'blueprintPath', fromField: 'result.blueprintPath' },
     assertions: [
       { path: 'structuredContent.result.parentClass', equals: 'Character', label: 'created blueprint uses Character parent' },
       { path: 'structuredContent.result.existsAfter', equals: true, label: 'character blueprint asset exists after creation' }
@@ -57,7 +57,7 @@ const testCases = [
     { path: 'structuredContent.result.view', equals: 'third_person', label: 'the boom camera is back' },
     { path: 'structuredContent.result.springArmLength', equals: 400, label: 'the arm as it was' },
   ] },
-  { scenario: 'CREATE: a character with no camera yet', toolName: 'manage_character', arguments: { action: 'create_character_blueprint', name: `${CHARACTER_NAME}_Eyes`, path: TEST_FOLDER, parentClass: 'Character' }, expected: 'success', captureResult: { key: 'eyesBlueprintPath', fromField: 'result.assetPath' } },
+  { scenario: 'CREATE: a character with no camera yet', toolName: 'manage_character', arguments: { action: 'create_character_blueprint', name: `${CHARACTER_NAME}_Eyes`, path: TEST_FOLDER, parentClass: 'Character' }, expected: 'success', captureResult: { key: 'eyesBlueprintPath', fromField: 'result.blueprintPath' } },
   { scenario: 'CONFIG: configure_camera_component first person on a character with no boom', toolName: 'manage_character', arguments: { action: 'configure_camera_component', blueprintPath: '${captured:eyesBlueprintPath}', view: 'first_person' }, expected: 'success', assertions: [
     { path: 'structuredContent.result.activeCamera', equals: 'FirstPersonCamera', label: 'the eyes camera is made' },
     { path: 'structuredContent.result.camerasTurnedOff', length: 0, label: 'no other camera to turn off' },
@@ -100,7 +100,7 @@ const testCases = [
   { scenario: 'CONFIG: set_walk_speed', toolName: 'manage_character', arguments: { action: 'set_walk_speed', blueprintPath: '${captured:blueprintPath}', walkSpeed: 520 }, expected: 'success', assertions: [{ path: 'structuredContent.result.walkSpeed', equals: 520, label: 'walk speed applied' }] },
   { scenario: 'ERROR: set_walk_speed refuses a negative speed', toolName: 'manage_character', arguments: { action: 'set_walk_speed', blueprintPath: '${captured:blueprintPath}', walkSpeed: -5 }, expected: 'error|cannot be negative' },
   { scenario: 'CONFIG: set_jump_height', toolName: 'manage_character', arguments: { action: 'set_jump_height', blueprintPath: '${captured:blueprintPath}', jumpHeight: 700 }, expected: 'success', assertions: [{ path: 'structuredContent.result.jumpHeight', equals: 700, label: 'jump height applied' }] },
-  { scenario: 'CONFIG: set_gravity_scale', toolName: 'manage_character', arguments: { action: 'set_gravity_scale', blueprintPath: '${captured:blueprintPath}', gravityScale: 0.9 }, expected: 'success', assertions: [{ path: 'structuredContent.result.gravityScale', equals: 0.9, label: 'gravity scale applied' }] },
+  { scenario: 'CONFIG: set_gravity_scale', toolName: 'manage_character', arguments: { action: 'set_gravity_scale', blueprintPath: '${captured:blueprintPath}', gravityScale: 0.9 }, expected: 'success', assertions: [{ path: 'structuredContent.result.gravityScale', approximately: 0.9, tolerance: 1e-6, label: 'gravity scale applied (a float property holds 0.9 to 7 digits)' }] },
   { scenario: 'CONFIG: set_ground_friction', toolName: 'manage_character', arguments: { action: 'set_ground_friction', blueprintPath: '${captured:blueprintPath}', groundFriction: 5.5 }, expected: 'success', assertions: [{ path: 'structuredContent.result.groundFriction', equals: 5.5, label: 'ground friction applied' }] },
   { scenario: 'CONFIG: set_braking_deceleration', toolName: 'manage_character', arguments: { action: 'set_braking_deceleration', blueprintPath: '${captured:blueprintPath}', brakingDeceleration: 1200 }, expected: 'success', assertions: [{ path: 'structuredContent.result.brakingDeceleration', equals: 1200, label: 'braking deceleration applied' }] },
   { scenario: 'CONFIG: configure_crouch', toolName: 'manage_character', arguments: { action: 'configure_crouch', blueprintPath: '${captured:blueprintPath}', canCrouch: true, crouchSpeed: 180, crouchedHalfHeight: 48 }, expected: 'success', assertions: [{ path: 'structuredContent.result.crouchedHalfHeight', equals: 48, label: 'crouched half-height applied' }, { path: 'structuredContent.result.canCrouch', equals: true, label: 'crouch enabled flag applied' }] },
@@ -163,6 +163,8 @@ const testCases = [
   },
 
   // === CLEANUP ===
+  { scenario: 'AUDIT: audit_metahuman reads a placed actor', toolName: 'manage_character', arguments: { action: 'audit_metahuman', actorName: TEST_ACTOR }, expected: 'success', assertions: [{ path: 'structuredContent.result.issues', exists: true, label: 'the findings are listed' }] },
+  { scenario: 'ERROR: audit_metahuman on a Blueprint that does not exist', toolName: 'manage_character', arguments: { action: 'audit_metahuman', blueprintPath: `${TEST_FOLDER}/BP_NoSuchCharacter` }, expected: 'error|NOT_FOUND' },
   { scenario: 'Cleanup: delete test actor', toolName: 'control_actor', arguments: { action: 'delete', actorName: TEST_ACTOR }, expected: 'success|not found' },
 ];
 

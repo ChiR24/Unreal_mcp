@@ -3,6 +3,9 @@
 #include "Domains/AI/Reach/McpReach.h"
 
 class AActor;
+class ACharacter;
+class FJsonObject;
+class FJsonValue;
 class UWorld;
 
 // The surfaces a pawn stands on and the moves between them (McpReachGraph.cpp), for prove_reachable.
@@ -20,14 +23,40 @@ struct FGraph
     TArray<int32> Group;            // per node: the walk-connected group it is in
     int32 GroupCount = 0;
     TArray<TMap<int32, FJump>> Out; // per group: the groups a fall or jump reaches, by the move that does
+    TArray<bool> Rim;               // per group: it stands on the outermost cells sampled, so the floor may go on past them
     double Cell = 0.0;
     bool bBudget = false;           // the time ran out before every jump was tried
 };
 
+/** Whether a group Reached marks (per group) stands on the rim of the area sampled. */
+bool ReachesRim(const FGraph& Graph, const TArray<bool>& Reached);
+
+/** Bounds with Grow more on each side in X and Y, for another try when an answer may lie past the area sampled. */
+ENGINEWIRE_API FBox Widen(const FBox& Bounds, double Grow);
+
 /** Samples Bounds on a grid (cells at most MaxCells) and links what walks, falls and jumps between its surfaces. */
-FGraph Build(UWorld* World, const FMover& Mover, const FBox& Bounds, int32 MaxCells, double DeadlineSeconds,
+ENGINEWIRE_API FGraph Build(UWorld* World, const FMover& Mover, const FBox& Bounds, int32 MaxCells, double DeadlineSeconds,
              const TArray<const AActor*>& Ignore);
 
 /** The node nearest Point that stands within a cell and a capsule height of it; INDEX_NONE when none does. */
-int32 NearestNode(const FGraph& Graph, const FVector& Point, double HalfHeight);
+ENGINEWIRE_API int32 NearestNode(const FGraph& Graph, const FVector& Point, double HalfHeight);
 } // namespace McpReach
+
+// The pawn and the points prove_reachable and verify_lock_and_key read (McpReach.cpp).
+namespace McpReachDetail
+{
+/** The pawn class's defaults: pawnClass, else the level's game mode's default pawn; null when it is no Character. */
+ENGINEWIRE_API const ACharacter* PawnDefaults(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FString& OutName);
+
+/** The movement numbers of Pawn's CharacterMovementComponent and capsule, under World's gravity. */
+ENGINEWIRE_API McpReach::FMover MoverOf(const ACharacter& Pawn, const UWorld& World);
+
+/** Where Actor stands: the bottom and top of its colliding bounds, or its location when nothing of it collides. */
+ENGINEWIRE_API void FeetOf(const AActor& Actor, FVector& OutBottom, FVector& OutTop);
+
+/** A point from an actor's label (the bottom of its bounds; OutTop the top) or [x, y, z]. */
+ENGINEWIRE_API bool PointOf(UWorld* World, const TSharedPtr<FJsonValue>& Value, FVector& OutPoint, FString& OutName, FVector* OutTop = nullptr);
+
+/** V rounded to whole cm, as [x, y, z]. */
+ENGINEWIRE_API TArray<TSharedPtr<FJsonValue>> Vec(const FVector& V);
+} // namespace McpReachDetail

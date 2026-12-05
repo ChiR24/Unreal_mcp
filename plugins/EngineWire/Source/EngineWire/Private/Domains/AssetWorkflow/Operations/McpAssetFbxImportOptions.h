@@ -137,7 +137,11 @@ inline bool McpClearImportTarget(const FString &DestPath,
                                  FString &OutErrorCode, bool bDeleteExisting) {
   TArray<FString> Names;
   Names.Add(DestName);
-  Names.AddUnique(ObjectTools::SanitizeObjectName(FPaths::GetBaseFilename(SourceFile)));
+  // An FBX with options can still write an asset under the source file's name (a take imported beside its
+  // character); a plain import takes DestName alone (McpImportAndCollect).
+  if (bDeleteExisting) {
+    Names.AddUnique(ObjectTools::SanitizeObjectName(FPaths::GetBaseFilename(SourceFile)));
+  }
   // Ask the registry, not memory: whether the asset happens to be loaded is
   // exactly the accident that made this call non-deterministic to begin with.
   IAssetRegistry &Registry =
@@ -198,8 +202,14 @@ inline bool McpClearImportTarget(const FString &DestPath,
 }
 
 // Why an import that brought something in did not do what was asked: a take asked alone (skeletonPath without
-// importMesh) that came out as no take, which is not renamed onto the destination. Empty when it is a take.
-inline FString McpTakeProblem(const FMcpFbxImportOptions &Options, const UObject &Asset, FString &OutCode) {
+// importMesh) that came out as no take, which is not renamed onto the destination, or importAnimations on a file that
+// held no take (the FBX importer made a skeletal mesh of a static one instead). Empty when it is what was asked.
+inline FString McpTakeProblem(const FMcpFbxImportOptions &Options, const UObject &Asset, const TArray<UObject *> &Imported, FString &OutCode) {
+  if (Options.bImportAnimations && Options.SkeletonPath.IsEmpty() && !Imported.ContainsByPredicate([](const UObject *O) { return O && O->IsA<UAnimSequence>(); })) {
+    OutCode = TEXT("NO_ANIMATION_TAKE");
+    return FString::Printf(TEXT("importAnimations asked for the file's animation takes, but it holds none (the importer made %s %s): import it without importAnimations for the mesh alone."),
+                           *Asset.GetClass()->GetName(), *Asset.GetPathName());
+  }
   if (Options.SkeletonPath.IsEmpty() || Options.bImportMesh || Asset.IsA<UAnimSequence>()) {
     return FString();
   }
@@ -259,29 +269,6 @@ struct FMcpNoMessageLogWindow {
 };
 
 // Imports the file; with the FBX factory, what appeared in the folder joins what the factory handed back.
-inline TArray<UObject *> McpImportAndCollect(IAssetTools &AssetTools, UAutomatedAssetImportData *ImportData,
-                                             const FString &DestPath) {
-  const FMcpNoMessageLogWindow NoLogWindow;
-  const TSet<FString> Before = McpAssetPathsIn(DestPath);
-  TArray<UObject *> Imported = AssetTools.ImportAssetsAutomated(ImportData);
-  if (ImportData->Factory != nullptr) {
-    McpAddFolderNewcomers(DestPath, Before, Imported);
-  }
-  return Imported;
-}
-
-// Saves the primary asset (reloaded under its final name) and everything imported beside it: true when all were
-// written.
-inline bool McpSaveImports(UObject *Reloaded, const UObject *Primary, const TArray<UObject *> &Imported) {
-  bool bSaved = Reloaded && McpSafeAssetSave(Reloaded);
-  for (UObject *Other : Imported) {
-    if (Other && Other != Primary && !McpSafeAssetSave(Other)) {
-      bSaved = false;
-    }
-  }
-  return bSaved;
-}
-
 // A take whose root bone plays at another scale than the mesh's reference pose draws the character that much bigger or
 // smaller. Blender's FBX "Armature" node does it: the importer leaves it out of the bones, so a metre file's unit scale
 // on it reaches the mesh's root but not the takes, which are read relative to it (a 93 cm character played as a blob).

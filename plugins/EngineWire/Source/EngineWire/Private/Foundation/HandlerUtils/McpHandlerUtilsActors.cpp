@@ -21,7 +21,12 @@ AActor* FindActorByNameInWorldForMcp(UWorld* World, const FString& Target, bool 
     }
 
     TArray<AActor*> FuzzyMatches;
-    for (TActorIterator<AActor> It(World); It; ++It)
+    // In the editor a hidden sublevel is still loaded and its actors still exist (manage_level unload hides it, and
+    // move_actors_to_level can move actors into it): the default iterator skips levels that are not visible, so an
+    // actor just moved there was "no actor". A game world keeps the default: a level not yet visible is not in play.
+    const EActorIteratorFlags Flags = World->WorldType == EWorldType::Editor ? EActorIteratorFlags::SkipPendingKill
+                                                                            : EActorIteratorFlags::OnlyActiveLevels | EActorIteratorFlags::SkipPendingKill;
+    for (TActorIterator<AActor> It(World, AActor::StaticClass(), Flags); It; ++It)
     {
         AActor* Actor = *It;
         // A label names an actor in any level; a path-restricted caller finds only those in a level inside its prefixes.

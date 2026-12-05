@@ -18,7 +18,7 @@ export const MANAGE_SEQUENCE_FOLDS: readonly FoldSpec[] = [
   {
     primary: 'edit_sequence_bindings', selector: 'edit',
     summary: 'Bind actors to a Level Sequence at path, chosen by edit; an asset that is not a Level Sequence is refused. add_actor and add_actors bind placed actors by label as possessables, reusing a binding an actor already has, and answer per actor (results, successful, failed; NO_ACTORS_BOUND when none bound); add_camera places a CameraActor at the world origin and binds it (actorName labels it), or with spawnable true adds a camera the sequence owns that exists only while it plays; add_spawnable adds a spawnable of className; remove_actors drops the bindings of the named actors (NO_ACTORS_REMOVED when none was bound). Each answers the bindingGuid it made or found.',
-    topics: ['sequence binding', 'add actor to sequence', 'spawnable', 'sequence camera', 'spawn actor in sequence'],
+    topics: ['sequence binding', 'add actor to sequence', 'put an actor into a cinematic sequence', 'spawnable', 'sequence camera', 'spawn actor in sequence'],
     members: { add_actor: 'add_actor', add_actors: 'add_actors', add_camera: 'add_camera', add_spawnable: 'add_spawnable_from_class', remove_actors: 'remove_actors' },
   },
   {
@@ -68,9 +68,11 @@ export const MANAGE_SEQUENCE_FOLDS: readonly FoldSpec[] = [
   },
   {
     primary: 'create_render_job', selector: 'control',
-    summary: 'Movie Render Queue: create a render job, queue it, start rendering, cancel a running render, or remove jobs from the queue.',
-    topics: ['movie render queue', 'render job', 'queue render', 'start render', 'mrq', 'render video', 'remove render job', 'clear render queue', 'cancel render', 'stop render'],
-    members: { create: 'create_render_job', queue: 'queue_render', start: 'start_render', cancel: 'cancel_render', remove: 'remove_render_job' },
+    // cancel_render stays its own record: it must run while the render's Play session does, and a fold's members share
+    // one set of editor states (this family's edits are refused during Play).
+    summary: 'Movie Render Queue: create a render job, queue it, start rendering, or remove jobs from the queue (cancel_render stops a running render).',
+    topics: ['movie render queue', 'render job', 'queue render', 'start render', 'mrq', 'render video', 'remove render job', 'clear render queue'],
+    members: { create: 'create_render_job', queue: 'queue_render', start: 'start_render', remove: 'remove_render_job' },
   },
   {
     primary: 'configure_render_job', selector: 'setting',
@@ -81,7 +83,7 @@ export const MANAGE_SEQUENCE_FOLDS: readonly FoldSpec[] = [
   {
     primary: 'create_media_asset', selector: 'kind',
     summary: 'Create media playback pieces, chosen by kind, each saved: source points at a local video file (under Content or Saved) or per-platform sources, player plays a source (loop, playOnOpen), playlist strings sources and files together, texture shows a player\'s picture in a material or widget, sound_component gives a placed actor the player\'s sound. A taken name is refused.',
-    topics: ['media source', 'media player', 'media playlist', 'media texture', 'media sound'],
+    topics: ['media source', 'media player', 'media playlist', 'media texture', 'media sound', 'play a video on a screen in the level'],
     members: byTarget('create_media_', ['create_media_source', 'create_media_player', 'create_media_playlist', 'create_media_texture', 'create_media_sound_component']),
   },
   {

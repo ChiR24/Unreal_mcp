@@ -48,6 +48,11 @@ int32 LayoutParts(const FLayout& Layout)
 
 void AddDoorsAndShares(const FGraph& Graph, FLayout& Layout)
 {
+    Layout.Doors.Reset();
+    for (FSpace& Space : Layout.Spaces)
+    {
+        Space.Neighbours.Reset();
+    }
     TMap<FIntPoint, FLayoutDoorSum> Sums; // (lower space, higher space)
     for (int32 Node = 0; Node < Graph.Points.Num(); ++Node)
     {

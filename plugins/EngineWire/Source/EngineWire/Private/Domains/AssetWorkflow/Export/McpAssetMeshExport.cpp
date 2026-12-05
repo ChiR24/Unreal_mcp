@@ -6,6 +6,9 @@
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 
 #include "AssetExportTask.h"
+#include "Animation/AnimSequence.h"
+#include "Engine/SkeletalMesh.h"
+#include "Misc/App.h"
 #include "CoreGlobals.h"
 #include "Exporters/Exporter.h"
 #include "HAL/FileManager.h"
@@ -137,6 +140,17 @@ bool HandleExportMesh(UEngineWireSubsystem* Bridge, const FString& RequestId,
         return Fail(FString::Printf(TEXT("outputPath ends in .%s but format is %s."), *PathExtension, *Format),
                     TEXT("INVALID_ARGUMENT"));
     }
+#if MCP_HAS_FBX_SKELETAL_EXPORT_RENDERS
+    // The FBX exporter reads a skeletal mesh (or an animation's preview mesh) through a temporary mesh component's
+    // CPU skinning, which has no render data in an editor that cannot render (-nullrhi): the engine asserted and
+    // took the editor down.
+    if (Format == TEXT("fbx") && (Asset->IsA<USkeletalMesh>() || Asset->IsA<UAnimSequence>()) && !FApp::CanEverRender())
+    {
+        return Fail(FString::Printf(TEXT("%s was not exported: this editor does not render (it was started with -nullrhi), and "
+            "the FBX exporter needs rendering for a skinned mesh. Export it as glb or gltf, or from an editor that renders."),
+            *Asset->GetName()), TEXT("RENDERING_UNAVAILABLE"));
+    }
+#endif
     const FString FileName = Asset->GetName() + TEXT(".") + Format;
     const FString Requested = OutputPath.IsEmpty() ? FString(TEXT("Saved/Exports")) / FileName
                             : PathExtension.IsEmpty() ? OutputPath / FileName

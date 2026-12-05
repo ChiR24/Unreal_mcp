@@ -7,6 +7,7 @@
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
 #include "MCP/Gateway/McpNativeGatewayDescribe.h"
 #include "MCP/Gateway/McpNativeGatewaySearch.h"
+#include "MCP/Gateway/Search/McpSearchGoal.h"
 #include "MCP/Gateway/McpNativeGatewayDirectCallMigration.h"
 #include "MCP/Gateway/McpNativeGatewayGuidance.h"
 #include "MCP/Execute/McpNativeGatewayCanonicalRecords.h"
@@ -70,12 +71,14 @@ void FMcpNativeTransport::HandleGatewayCall(
 	{
 		FMcpDiscoveryQuery DiscoveryQuery;
 		Params->TryGetStringField(TEXT("query"), DiscoveryQuery.Query);
+		Params->TryGetStringField(TEXT("goal"), DiscoveryQuery.Goal);
 		DiscoveryQuery.bHasDomain = Params->TryGetStringField(TEXT("domain"), DiscoveryQuery.Domain);
 		DiscoveryQuery.bHasFamily = Params->TryGetStringField(TEXT("family"), DiscoveryQuery.Family);
 		DiscoveryQuery.bHasTool = Params->TryGetStringField(TEXT("tool"), DiscoveryQuery.Tool);
 		DiscoveryQuery.bHasAction = Params->TryGetStringField(TEXT("action"), DiscoveryQuery.Action);
 		DiscoveryQuery.bHasCapability = Params->TryGetStringField(TEXT("capability"), DiscoveryQuery.Capability);
 		DiscoveryQuery.bHasEffect = Params->TryGetStringField(TEXT("effect"), DiscoveryQuery.Effect);
+		DiscoveryQuery.bHasIntent = Params->TryGetStringField(TEXT("intent"), DiscoveryQuery.Intent);
 		// A cursor supersedes offset; only a string is one.
 		const TSharedPtr<FJsonValue> Cursor = Params->TryGetField(TEXT("cursor"));
 		DiscoveryQuery.bHasCursor = Cursor.IsValid() && Cursor->Type == EJson::String;
@@ -105,7 +108,7 @@ void FMcpNativeTransport::HandleGatewayCall(
 		const FMcpCapabilityPrincipal Searcher = GetSessionPrincipal(SessionId);
 		DiscoveryQuery.bMayReadProject = Searcher.IsScopeAuthorized(EMcpCapabilityScope::Read) &&
 			McpCapabilityAuthorization::CheckProject(Searcher, FApp::GetProjectName()).bAllowed;
-		SendDiscoveryResult(McpGatewaySearchCapabilities(DiscoveryQuery, CapabilityStore, IsToolEnabled));
+		SendDiscoveryResult(McpSearchWithGoal(McpGatewaySearchCapabilities(DiscoveryQuery, CapabilityStore, IsToolEnabled), DiscoveryQuery, CapabilityStore, IsToolEnabled));
 		return;
 	}
 
@@ -117,6 +120,8 @@ void FMcpNativeTransport::HandleGatewayCall(
 		DiscoveryQuery.bHasParam = Params->TryGetStringField(TEXT("param"), DiscoveryQuery.Param);
 		DiscoveryQuery.bHasDomain = Params->TryGetStringField(TEXT("domain"), DiscoveryQuery.Domain);
 		DiscoveryQuery.bHasFamily = Params->TryGetStringField(TEXT("family"), DiscoveryQuery.Family);
+		DiscoveryQuery.bHasIntent = Params->TryGetStringField(TEXT("intent"), DiscoveryQuery.Intent);
+		DiscoveryQuery.bHasGrammar = Params->TryGetStringField(TEXT("grammar"), DiscoveryQuery.Grammar);
 		Params->TryGetStringField(TEXT("query"), DiscoveryQuery.Query);
 		if (Params->HasField(TEXT("limit")))
 		{

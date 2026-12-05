@@ -292,6 +292,11 @@ void DrawViewportFramesForMcp(FViewport *Viewport, UWorld *World, int32 Frames) 
     if (World) {
       World->SendAllEndOfFrameUpdates();
     }
+    // Each draw is a frame of its own to the renderer, as the engine's own off-tick draws make it (a reflection
+    // capture, a high-resolution screenshot): work the renderer does once a frame, such as a real-time Sky Light's
+    // capture of the sky, otherwise runs for the first draw of the engine's frame only, so a sun moved within one
+    // call went on lighting the sky it had before.
+    ENQUEUE_RENDER_COMMAND(McpDrawnFrame)([](FRHICommandListImmediate &) { ++GFrameNumberRenderThread; });
     Viewport->Draw();
     FlushRenderingCommands();
   }

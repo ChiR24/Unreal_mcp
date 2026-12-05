@@ -1,0 +1,31 @@
+// audit_economy (McpEconomy.h): which items play can obtain, which exchanges can ever run, the faucets, and the items
+// nothing takes. An exchange runs once every input it takes is obtainable; with its inputs numbered, "every input" is a
+// chain over that numbering, so the recursion stays positive. Arbitrage is a linear program (McpSimplex), solved
+// after these rules over the exchanges that are not dead; its loop is not judged here.
+
+.decl item(i: number)
+.decl exchange(e: number)
+.decl input_at(e: number, k: number, i: number) // the k-th input of e, from 0
+.decl inputs(e: number, n: number)
+.decl output(e: number, i: number)
+.decl start(i: number)
+.decl terminal(i: number)                       // meant to pile up: no sink is not reported
+
+.decl obtainable(i: number)
+.decl ready_upto(e: number, k: number)
+.decl fired(e: number)
+.decl faucet(e: number)
+.decl dead(e: number)
+.decl taken(i: number)
+.decl no_sink(i: number)
+.output obtainable, faucet, dead, no_sink
+
+obtainable(i) :- start(i), item(i).
+obtainable(i) :- fired(e), output(e, i).
+ready_upto(e, -1) :- exchange(e).
+ready_upto(e, k) :- ready_upto(e, j), k = j + 1, input_at(e, k, i), obtainable(i).
+fired(e) :- inputs(e, n), ready_upto(e, n - 1).
+faucet(e) :- inputs(e, 0).
+dead(e) :- exchange(e), !fired(e).
+taken(i) :- input_at(_, _, i).
+no_sink(i) :- item(i), !taken(i), !terminal(i).

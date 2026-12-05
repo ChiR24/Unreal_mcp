@@ -107,11 +107,12 @@ describe('manage_ai capability records', () => {
     expect(requiredFor('create_nav_link_proxy')).toEqual(['endPoint', 'location', 'startPoint']);
   });
 
-  it('declares every action but the live read as an editor-state operation', () => {
-    // Only get_live_ai_state reads GEditor->PlayWorld; the navigation actions
-    // resolve the EDITOR world via GEditor->GetEditorWorldContext().World().
+  it('declares every action but the live read, the bot playtest and the car measurement as an editor-state operation', () => {
+    // Only get_live_ai_state, run_bot_playtest and measure_racing_car use GEditor->PlayWorld; the
+    // navigation actions resolve the EDITOR world via GEditor->GetEditorWorldContext().World().
+    const playStates: Record<string, string[]> = { get_live_ai_state: ['pie', 'simulate'], run_bot_playtest: ['pie'], measure_racing_car: ['pie'] };
     for (const record of records) {
-      expect(record.availability.editorStates).toEqual(actionOf(record) === 'get_live_ai_state' ? ['pie', 'simulate'] : ['edit']);
+      expect(record.availability.editorStates).toEqual(playStates[actionOf(record)] ?? ['edit']);
     }
   });
 
@@ -126,6 +127,7 @@ describe('manage_ai capability records', () => {
     expect(plugins('create_state_tree')).toEqual(['StateTree']);
     expect(plugins('add_smart_object_slot')).toEqual(['SmartObjects']);
     expect(plugins('add_mass_spawner')).toEqual(['MassAI']);
+    expect(plugins('measure_racing_car')).toEqual(['ChaosVehiclesPlugin']);
     // Perception and navigation ride engine-core modules.
     expect(plugins('setup_perception')).toEqual([]);
     expect(plugins('rebuild_navigation')).toEqual([]);
@@ -133,6 +135,6 @@ describe('manage_ai capability records', () => {
 
   it('marks the read actions as reads and the rest as writes', () => {
     const reads = records.filter((record) => record.behavior.effect === 'read').map(actionOf).sort();
-    expect(reads).toEqual(['analyze_level_layout', 'get_ai_info', 'get_blackboard_value', 'get_live_ai_state', 'get_navigation_info', 'get_navigation_path', 'get_tree', 'prove_reachable']);
+    expect(reads).toEqual(['analyze_level_layout', 'audit_companion', 'audit_squad_tactics', 'audit_stealth', 'get_ai_info', 'get_blackboard_value', 'get_live_ai_state', 'get_navigation_info', 'get_navigation_path', 'get_tree', 'measure_racing_car', 'prove_reachable', 'run_bot_playtest', 'verify_crowd_schedule', 'verify_flow_field', 'verify_lock_and_key', 'verify_nne_model', 'verify_quests', 'verify_racing_line', 'verify_smart_objects', 'verify_state_tree', 'verify_traversal']);
   });
 });

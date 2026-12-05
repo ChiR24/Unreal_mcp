@@ -222,6 +222,8 @@ void LocateBindingObjects(ULevelSequence *Sequence, const FGuid &BindingGuid, UO
 #else
   Sequence->LocateBoundObjects(BindingGuid, Context, OutObjects);
 #endif
+  // A deleted actor stays findable by its path until garbage collection: it is not what the binding finds.
+  OutObjects.RemoveAll([](const UObject *Object) { return !IsValid(Object); });
 }
 
 UMovieSceneTrack *AddTrackForBinding(UMovieScene *MovieScene, UClass *TrackClass,

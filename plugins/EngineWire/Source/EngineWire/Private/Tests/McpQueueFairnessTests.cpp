@@ -143,6 +143,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FMcpQueueFairnessCapsTest::RunTest(const FString& Parameters)
 {
+	AddExpectedError(TEXT("queue is full"), EAutomationExpectedErrorFlags::Contains, 0); // each refusal at a full queue is logged
 	(void)Parameters;
 	using namespace McpQueueFairnessTestUtils;
 	const TCHAR* Action = TEXT("caps_fixture");

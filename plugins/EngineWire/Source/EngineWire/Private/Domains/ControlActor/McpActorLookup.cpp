@@ -112,3 +112,14 @@ bool UEngineWireSubsystem::HandleControlActorGet(
                               Data);
   return true;
 }
+
+// The actor a name already answers to (its label or its object name, as FindActorByName matches), so spawn can refuse a
+// name that would make lookups ambiguous.
+AActor *McpActorAnsweringTo(UWorld *World, const FString &Name) {
+  for (TActorIterator<AActor> It(World); It && !Name.IsEmpty(); ++It) {
+    if (It->GetActorLabel().Equals(Name, ESearchCase::IgnoreCase) || It->GetName().Equals(Name, ESearchCase::IgnoreCase)) {
+      return *It;
+    }
+  }
+  return nullptr;
+}

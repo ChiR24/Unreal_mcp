@@ -103,9 +103,13 @@ static inline FProperty *ResolveNestedPropertyPath(UObject *RootObject,
 
     CurrentProperty =
         FindFProperty<FProperty>(CurrentTypeScope, FName(*Segment));
-    // The details panel shows a bool without its b prefix (Simulate Physics is bSimulatePhysics).
+    // The details panel shows a bool without its b prefix (Simulate Physics is bSimulatePhysics), and a few engine
+    // bools carry none, so the b a caller adds by habit is dropped (bCastShadow is CastShadow).
     if (!CurrentProperty && bIsLastSegment) {
       CurrentProperty = CastField<FBoolProperty>(FindFProperty<FProperty>(CurrentTypeScope, FName(*(TEXT("b") + Segment))));
+      if (!CurrentProperty && Segment.Len() > 1 && Segment[0] == TEXT('b') && FChar::IsUpper(Segment[1])) {
+        CurrentProperty = CastField<FBoolProperty>(FindFProperty<FProperty>(CurrentTypeScope, FName(*Segment.RightChop(1))));
+      }
     }
     if (CurrentProperty && CurrentProperty->HasAnyPropertyFlags(CPF_Deprecated)) {
       OutError = McpDeprecatedPropertyError(CurrentTypeScope, CurrentProperty);

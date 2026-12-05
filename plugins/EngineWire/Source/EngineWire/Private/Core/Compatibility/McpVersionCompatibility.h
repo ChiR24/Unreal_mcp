@@ -24,6 +24,7 @@
 
 #include "Runtime/Launch/Resources/Version.h"
 #include "Misc/Crc.h"
+#include <type_traits>
 
 // The MCP_HAS_* feature macros (cinematic camera, media, MRQ, take recorder,
 // replay, SMAA, ...) are always defined, to 1 or 0, by EngineWire.Build.cs.
@@ -57,6 +58,63 @@ uint32 GetTypeHash(const TArray<InElementType, InAllocatorType>& A)
 }
 #endif
 
+// FString::ConstructFromPtrSize makes a string of the first Size characters at Ptr; the engines before it take the
+// count and pointer as a constructor.
+#if MCP_HAS_STRING_CONSTRUCT_FROM_PTR_SIZE
+#define MCP_STRING_FROM_PTR_SIZE(Ptr, Size) FString::ConstructFromPtrSize((Ptr), (Size))
+#else
+#define MCP_STRING_FROM_PTR_SIZE(Ptr, Size) FString((Size), (Ptr))
+#endif
+
+// A texture's Maximum Texture Size: read through UTexture::GetMaxTextureSize where the engine has it, else the property.
+#if MCP_HAS_TEXTURE_MAX_SIZE_GETTER
+#define MCP_TEXTURE_MAX_SIZE(Texture) ((Texture).GetMaxTextureSize())
+#else
+#define MCP_TEXTURE_MAX_SIZE(Texture) ((Texture).MaxTextureSize)
+#endif
+
+// A world's renderer feature level: UWorld::GetFeatureLevel where the engine has it (5.3 deprecates the field), else the
+// public FeatureLevel field.
+#if MCP_HAS_WORLD_GET_FEATURE_LEVEL
+#define MCP_WORLD_FEATURE_LEVEL(World) ((World)->GetFeatureLevel())
+#else
+#define MCP_WORLD_FEATURE_LEVEL(World) (ERHIFeatureLevel::Type((World)->FeatureLevel))
+#endif
+
+// The max-distance cutoff below which a cloth vertex is kinematic: named on FClothTetherData from 5.8, the same 0.1
+// literal in GenerateTethers before.
+#if MCP_HAS_CLOTH_TETHER_KINEMATIC_THRESHOLD
+#define MCP_CLOTH_KINEMATIC_DISTANCE_THRESHOLD (FClothTetherData::KinematicDistanceThreshold)
+#else
+#define MCP_CLOTH_KINEMATIC_DISTANCE_THRESHOLD (0.1f)
+#endif
+
+// A groom asset's source hair description: loaded by the namespace-level EHairDescriptionType from 5.7, and before it
+// UGroomAsset's own EHairDescriptionType with GetHairDescription returning the source one.
+#if MCP_HAS_GROOM_LOAD_HAIR_DESCRIPTION
+#define MCP_GROOM_DESCRIPTION_SOURCE (EHairDescriptionType::Source)
+#define MCP_GROOM_SOURCE_DESCRIPTION(Groom) ((Groom).LoadHairDescription(EHairDescriptionType::Source))
+#else
+#define MCP_GROOM_DESCRIPTION_SOURCE (UGroomAsset::EHairDescriptionType::Source)
+#define MCP_GROOM_SOURCE_DESCRIPTION(Groom) ((Groom).GetHairDescription())
+#endif
+
+// Where a Niagara emitter instance simulates (CPU or GPU): its own GetSimTarget where the engine has it, else the
+// emitter data it runs.
+#if MCP_HAS_NIAGARA_EMITTER_GET_SIM_TARGET
+#define MCP_NIAGARA_EMITTER_SIM_TARGET(Emitter) ((Emitter).GetSimTarget())
+#elif MCP_HAS_NIAGARA_EMITTER_INSTANCE_CACHED_DATA
+#define MCP_NIAGARA_EMITTER_SIM_TARGET(Emitter) ((Emitter).GetCachedEmitterData()->SimTarget)
+#else
+#define MCP_NIAGARA_EMITTER_SIM_TARGET(Emitter) ((Emitter).GetCachedEmitter()->SimTarget)
+#endif
+
+// A platform's extension folder (Engine/Platforms/<Platform>).
+#if MCP_HAS_PATHS_ENGINE_PLATFORM_EXTENSION_DIR
+#define MCP_ENGINE_PLATFORM_EXTENSION_DIR(Platform) FPaths::EnginePlatformExtensionDir(*(Platform))
+#else
+#define MCP_ENGINE_PLATFORM_EXTENSION_DIR(Platform) FPaths::Combine(FPaths::EnginePlatformExtensionsDir(), (Platform))
+#endif
 
 // =============================================================================
 // StructUtils header relocation (UE 5.0-5.4 vs 5.5+)
@@ -102,41 +160,18 @@ uint32 GetTypeHash(const TArray<InElementType, InAllocatorType>& A)
 #define MCP_MATERIAL_DOMAIN_HEADER "MaterialShared.h"
 #endif
 
-// These macros are only defined when Movie Render Pipeline is actually enabled
-// (MCP_HAS_MOVIE_RENDER_PIPELINE=1). When MRP is disabled, callers gate the
-// related #include with the same flag, so the macros being undefined is safe.
-// When MRP is enabled, the standard MRP config header must be present so the
-// macros resolve to a real include path; otherwise we #error with a clear
-// message instead of letting the broken #include produce a confusing error.
-#if MCP_HAS_MOVIE_RENDER_PIPELINE
-#if __has_include("MoviePipelinePrimaryConfig.h")
-#define MCP_MOVIE_PIPELINE_CONFIG_HEADER "MoviePipelinePrimaryConfig.h"
-#define MCP_MOVIE_PIPELINE_CONFIG_CLASS UMoviePipelinePrimaryConfig
-#elif __has_include("MoviePipelineMasterConfig.h")
-#define MCP_MOVIE_PIPELINE_CONFIG_HEADER "MoviePipelineMasterConfig.h"
-#define MCP_MOVIE_PIPELINE_CONFIG_CLASS UMoviePipelineMasterConfig
-#else
-#error "MCP_HAS_MOVIE_RENDER_PIPELINE=1 but neither MoviePipelinePrimaryConfig.h nor MoviePipelineMasterConfig.h is present on the include path. Check that the Movie Render Pipeline module/plugin is installed."
-#endif
-#endif
-
-#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 2
-#define MCP_GET_MOVIE_PIPELINE_QUEUE_DIRTY(Queue) (Queue)->IsDirty()
-#define MCP_SET_MOVIE_PIPELINE_QUEUE_DIRTY(Queue, bDirty) \
-  (Queue)->SetIsDirty(bDirty)
-#else
-#define MCP_GET_MOVIE_PIPELINE_QUEUE_DIRTY(Queue) false
-#define MCP_SET_MOVIE_PIPELINE_QUEUE_DIRTY(Queue, bDirty) \
-  do {                                                   \
-    (void)(Queue);                                       \
-    (void)(bDirty);                                      \
-  } while (false)
-#endif
-
 #if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 6
 #define MCP_HAS_MOVIE_SCENE_SHOT_METADATA 1
 #else
 #define MCP_HAS_MOVIE_SCENE_SHOT_METADATA 0
+#endif
+
+// ARecastNavMesh::GetNavMeshTilesAt(X, Y, ...) fills FNavTileRefs from 5.5 (the int32 tile index overload is deprecated
+// there) and tile indices before.
+#if MCP_HAS_NAV_TILE_REFS
+#define MCP_NAV_TILE_ID FNavTileRef
+#else
+#define MCP_NAV_TILE_ID int32
 #endif
 
 // EGetObjectsFlags (UObject/FindObjectFlags.h) replaced the `bool bIncludeNestedObjects` parameter of
@@ -159,6 +194,30 @@ uint32 GetTypeHash(const TArray<InElementType, InAllocatorType>& A)
 #else
   #define MCP_GET_OBJECTS_NO_NESTED false
   #define MCP_GET_OBJECTS_NESTED true
+#endif
+
+// FCoreDelegates::GetOnPostEngineInit() replaces the OnPostEngineInit member, deprecated in 5.8 (FeatureDetection.json
+// GET_ON_POST_ENGINE_INIT); MCP_ON_POST_ENGINE_INIT() names the same delegate on every engine.
+#if MCP_HAS_GET_ON_POST_ENGINE_INIT
+  #define MCP_ON_POST_ENGINE_INIT() FCoreDelegates::GetOnPostEngineInit()
+#else
+  #define MCP_ON_POST_ENGINE_INIT() FCoreDelegates::OnPostEngineInit
+#endif
+
+// FMath::CountBits64 counts a 64-bit word's set bits; 5.8 deprecates CountBits for 64-bit values in its favour, and engines
+// before it count a uint64 with CountBits (FeatureDetection.json COUNT_BITS64).
+#if MCP_HAS_COUNT_BITS64
+  #define MCP_COUNT_BITS64(Bits) FMath::CountBits64(Bits)
+#else
+  #define MCP_COUNT_BITS64(Bits) FMath::CountBits(Bits)
+#endif
+
+// A property made at run time (new FIntProperty(Owner, Name MCP_PROPERTY_CTOR_FLAGS(RF_Transient))): engines before 5.8 take
+// its object flags after the name, 5.8 constructs it from owner and name alone (FeatureDetection.json PROPERTY_CTOR_NO_FLAGS).
+#if MCP_HAS_PROPERTY_CTOR_NO_FLAGS
+  #define MCP_PROPERTY_CTOR_FLAGS(Flags)
+#else
+  #define MCP_PROPERTY_CTOR_FLAGS(Flags) , Flags
 #endif
 
 // ControlRigBlueprintFactory availability
@@ -228,10 +287,13 @@ uint32 GetTypeHash(const TArray<InElementType, InAllocatorType>& A)
   #define MCP_NIAGARA_EMITTER_DATA_TYPE FVersionedNiagaraEmitterData
   #define MCP_GET_EMITTER_DATA(Handle) (Handle).GetEmitterData()
   #define MCP_GET_LATEST_EMITTER_DATA(Emitter) (Emitter)->GetLatestEmitterData()
+  // The reflected type an emitter's data is read through by property name.
+  #define MCP_NIAGARA_EMITTER_DATA_STRUCT() FVersionedNiagaraEmitterData::StaticStruct()
 #else
   #define MCP_NIAGARA_EMITTER_DATA_TYPE UNiagaraEmitter
   #define MCP_GET_EMITTER_DATA(Handle) (&(Handle))->GetInstance()
   #define MCP_GET_LATEST_EMITTER_DATA(Emitter) (Emitter)
+  #define MCP_NIAGARA_EMITTER_DATA_STRUCT() UNiagaraEmitter::StaticClass()
 #endif
 
 // =============================================================================
@@ -305,6 +367,14 @@ uint32 GetTypeHash(const TArray<InElementType, InAllocatorType>& A)
 #else
   #define MCP_PROPERTY_IMPORT_TEXT(Property, Text, ValuePtr, Owner, Flags) \
     (Property)->ImportText(Text, ValuePtr, Flags, Owner)
+#endif
+// The same, with the refusal reported to ErrorText (never null: a null device crashes an enum or struct import).
+#if ENGINE_MAJOR_VERSION > 5 || ENGINE_MINOR_VERSION >= 1
+  #define MCP_PROPERTY_IMPORT_TEXT_TO(Property, Text, ValuePtr, Owner, Flags, ErrorText) \
+    (Property)->ImportText_Direct(Text, ValuePtr, Owner, Flags, ErrorText)
+#else
+  #define MCP_PROPERTY_IMPORT_TEXT_TO(Property, Text, ValuePtr, Owner, Flags, ErrorText) \
+    (Property)->ImportText(Text, ValuePtr, Flags, Owner, ErrorText)
 #endif
 
 // =============================================================================
@@ -501,28 +571,133 @@ uint32 GetTypeHash(const TArray<InElementType, InAllocatorType>& A)
 #define MCP_SKELETON_COMPATIBLE(Skeleton, Other) (Skeleton)->IsCompatible(Other)
 #endif
 
-// A property made at run time (new FIntProperty(Owner, Name MCP_PROPERTY_CTOR_FLAGS(RF_Transient))): engines before 5.8 take
-// its object flags after the name, 5.8 constructs it from owner and name alone (FeatureDetection.json PROPERTY_CTOR_NO_FLAGS).
-#if MCP_HAS_PROPERTY_CTOR_NO_FLAGS
-  #define MCP_PROPERTY_CTOR_FLAGS(Flags)
+// =============================================================================
+// Engine API boundaries read by handler code
+// =============================================================================
+// Every engine-version comparison lives in this folder. Code elsewhere reads the named macro for the API or behaviour
+// it depends on, so a boundary that turns out wrong (or that a later engine moves) is corrected in one place.
+// MCP_ENGINE_AT_LEAST holds on every later major version too.
+#define MCP_ENGINE_AT_LEAST(Major, Minor) \
+  (ENGINE_MAJOR_VERSION > (Major) || (ENGINE_MAJOR_VERSION == (Major) && ENGINE_MINOR_VERSION >= (Minor)))
+
+// IPlatformFile::IsSymlink and ESymlinkResult arrive in 5.1.
+#define MCP_HAS_PLATFORM_FILE_IS_SYMLINK MCP_ENGINE_AT_LEAST(5, 1)
+
+// FImageUtils reads a texture source or render target into an FImage and saves one by extension from 5.1.
+#define MCP_HAS_IMAGE_UTILS_FIMAGE MCP_ENGINE_AT_LEAST(5, 1)
+
+// Before 5.3 Play In Editor takes the level viewport's screen percentage over r.ScreenPercentage while
+// r.Editor.Viewport.OverridePIEScreenPercentage is on.
+#define MCP_PIE_TAKES_EDITOR_SCREEN_PERCENTAGE (!MCP_ENGINE_AT_LEAST(5, 3))
+
+// UMaterialInstance::GetStaticParameterValues from 5.1 (GetStaticParameters before). UE 5.1 alone keeps the static
+// switch list in FStaticParameterSet::EditorOnly; 5.0 and 5.2+ hold it on the set itself.
+#define MCP_HAS_GET_STATIC_PARAMETER_VALUES MCP_ENGINE_AT_LEAST(5, 1)
+#define MCP_STATIC_SWITCHES_IN_EDITOR_ONLY_DATA (ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION == 1)
+
+// UMaterialExpression::GetOutputValueType returns EMaterialValueType from 5.6, which deprecates the uint32 GetOutputType.
+#if MCP_ENGINE_AT_LEAST(5, 6)
+#define MCP_MATERIAL_OUTPUT_VALUE_TYPE(Expression, Output) ((Expression)->GetOutputValueType(Output))
 #else
-  #define MCP_PROPERTY_CTOR_FLAGS(Flags) , Flags
+#define MCP_MATERIAL_OUTPUT_VALUE_TYPE(Expression, Output) static_cast<EMaterialValueType>((Expression)->GetOutputType(Output))
 #endif
 
-// Whether a landscape edits through layers: every one does once 5.7 deprecates non-edit-layer landscapes.
-#if MCP_HAS_LANDSCAPE_EDIT_LAYERS_ONLY
-#define MCP_LANDSCAPE_HAS_LAYERS_CONTENT(Landscape) true
-#else
-#define MCP_LANDSCAPE_HAS_LAYERS_CONTENT(Landscape) (Landscape)->HasLayersContent()
-#endif
+// UE 5.0's BlendSpaceBase.h is deprecated and still reached through the animation headers (MSVC C4996).
+#define MCP_BLEND_SPACE_BASE_HEADER_DEPRECATED (ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION == 0)
 
-// FMath::CountBits64 counts a 64-bit word's set bits; 5.8 deprecates CountBits for 64-bit values in its favour, and engines
-// before it count a uint64 with CountBits (FeatureDetection.json COUNT_BITS64).
-#if MCP_HAS_COUNT_BITS64
-  #define MCP_COUNT_BITS64(Bits) FMath::CountBits64(Bits)
-#else
-  #define MCP_COUNT_BITS64(Bits) FMath::CountBits(Bits)
-#endif
+// ControlRigBlueprintFactory.h sits in ControlRigEditor's Public folder, with CreateNewControlRigAsset and
+// CreateControlRigFromSkeletalMeshOrSkeleton, from 5.5.
+#define MCP_HAS_PUBLIC_CONTROLRIG_FACTORY MCP_ENGINE_AT_LEAST(5, 5)
+
+// GeometryScripting's skinning calls: MeshBoneWeightFunctions.h arrives in 5.2, TransferBoneWeightsFromMesh in 5.3 and
+// bUseOriginalVertexOrder in 5.5, so the skinning handlers start at 5.5. Callers also test the headers with
+// __has_include, since the plugin may be absent.
+#define MCP_HAS_GEOMETRY_SCRIPT_SKIN_BINDING_API MCP_ENGINE_AT_LEAST(5, 5)
+
+// GeometryScripting's smooth binding rebuilds LOD 0 without its morph targets before 5.7.
+#define MCP_SMOOTH_BINDING_DROPS_MORPH_TARGETS (!MCP_ENGINE_AT_LEAST(5, 7))
+
+// A skeletal mesh LOD's source data is its mesh description from 5.4 (FSkeletalMeshImportData before).
+#define MCP_SKIN_SOURCE_IS_MESH_DESCRIPTION MCP_ENGINE_AT_LEAST(5, 4)
+
+// UGeometryScriptLibrary_MeshNormalsFunctions::RecomputeNormals takes bDeferChangeNotifications from 5.3, and
+// UE::Geometry::FMeshPlaneCut::SplitEdgesOnly an OptionalTriangleSelection from 5.3. The calls stay at their sites,
+// behind the GeometryScripting guard.
+#define MCP_RECOMPUTE_NORMALS_TAKES_DEFER_NOTIFICATIONS MCP_ENGINE_AT_LEAST(5, 3)
+#define MCP_PLANE_CUT_SPLIT_EDGES_TAKES_TRIANGLE_SELECTION MCP_ENGINE_AT_LEAST(5, 3)
+
+// UBTTask_RunBehaviorDynamic::GetInjectionTag arrives in 5.3; the tag is a protected UPROPERTY before.
+#define MCP_HAS_BT_RUN_DYNAMIC_INJECTION_TAG_GETTER MCP_ENGINE_AT_LEAST(5, 3)
+
+// State Tree authoring (the StateTree plugin's editor data, compiler and schema) is served from 5.3.
+#define MCP_HAS_STATE_TREE_ENGINE_SUPPORT MCP_ENGINE_AT_LEAST(5, 3)
+
+// FEnhancedActionKeyMapping::GetMappingName (the player-mappable key settings' name) is read from 5.3.
+#define MCP_HAS_INPUT_MAPPING_NAME MCP_ENGINE_AT_LEAST(5, 3)
+
+// World Partition actor descriptors are read through FWorldPartitionActorDescInstance from 5.4
+// (FWorldPartitionHelpers::ForEachActorDescInstance); before, audit_world_partition reads the loaded actors.
+#define MCP_HAS_WP_ACTOR_DESC_INSTANCE MCP_ENGINE_AT_LEAST(5, 4)
+
+// TraceServices timer names come from ITimingProfilerProvider::GetTimerReader in 5.8 (ReadTimers, before, is deprecated there).
+#define MCP_HAS_TRACE_TIMER_READER MCP_ENGINE_AT_LEAST(5, 8)
+
+// UGameplayEffect::GetGrantedTags (what its tag components grant) is read from 5.3; before, the inheritable owned tags.
+#define MCP_HAS_GE_GRANTED_TAGS MCP_ENGINE_AT_LEAST(5, 3)
+
+// EGameplayModOp::AddFinal (added to the final value, after the multipliers) arrives in 5.5; Additive is AddBase.
+#define MCP_HAS_GE_MOD_OP_ADD_FINAL MCP_ENGINE_AT_LEAST(5, 5)
+
+// From 5.7 applying an undo step that holds an enum's saved state crashes the editor: restoring the enum loads its
+// values over the ones it holds, which UEnum::FNameData::Initialize asserts against.
+#define MCP_UNDO_ENUM_RESTORE_CRASHES MCP_ENGINE_AT_LEAST(5, 7)
+
+// FTraceAuxiliary::Pause, Resume and IsPaused arrive in 5.5.
+#define MCP_HAS_TRACE_PAUSE MCP_ENGINE_AT_LEAST(5, 5)
+
+// ULandscapeSplinesComponent::GetSegments and GetControlPoints arrive in 5.3 (protected UPROPERTYs before).
+#define MCP_HAS_LANDSCAPE_SPLINE_ACCESSORS MCP_ENGINE_AT_LEAST(5, 3)
+
+// From 5.5 ALandscape::Import takes the edit layers to create and owns the landscape GUID and its ULandscapeInfo, as
+// the engine's own New Landscape flow uses it; before, the caller seeds both and creates the default layer.
+#define MCP_HAS_LANDSCAPE_IMPORT_EDIT_LAYERS MCP_ENGINE_AT_LEAST(5, 5)
+
+// UNiagaraEmitter::SetUniqueEmitterName compares the plain name (no "_<number>" suffix) from 5.4, GetName() before.
+#define MCP_NIAGARA_UNIQUE_NAME_IS_PLAIN_NAME MCP_ENGINE_AT_LEAST(5, 4)
+
+// UFoliageType::WorldPositionOffsetDisableDistance (how far a foliage type's wind, its world position offset, runs)
+// arrives in 5.1.
+#define MCP_HAS_FOLIAGE_WPO_DISABLE_DISTANCE MCP_ENGINE_AT_LEAST(5, 1)
+
+// UPCGSpawnActorSettings::SetTemplateActorClass arrives in 5.5; the TemplateActorClass property is written before.
+#define MCP_HAS_PCG_SET_TEMPLATE_ACTOR_CLASS MCP_ENGINE_AT_LEAST(5, 5)
+
+// APlayerCameraManager::GetCameraCacheView (by reference) from 5.1, where GetCameraCachePOV turns deprecated; GetCameraCachePOV (by value) before.
+#define MCP_HAS_CAMERA_CACHE_VIEW MCP_ENGINE_AT_LEAST(5, 1)
+
+// 5.1+: a replay's streaming source whose name has not replicated yet is named "Source {i}"; 5.0 leaves it None, which
+// MassLOD asserts on during playback.
+#define MCP_HAS_NAMED_REPLAY_STREAMING_SOURCES MCP_ENGINE_AT_LEAST(5, 1)
+
+// ECustomVersionSerializationFormat is a struct around `enum Type` in UE 5.0 and an enum class later. A custom version
+// container's format read from a file as an integer is cast to whichever this engine has (by the type itself, so no
+// version boundary has to be known).
+namespace McpCompat
+{
+template <class TFormat>
+auto CustomVersionFormat(int32 Value)
+{
+    if constexpr (std::is_enum_v<TFormat>)
+    {
+        return static_cast<TFormat>(Value);
+    }
+    else
+    {
+        return static_cast<typename TFormat::Type>(Value);
+    }
+}
+}
+#define MCP_CUSTOM_VERSION_FORMAT(Value) McpCompat::CustomVersionFormat<ECustomVersionSerializationFormat>(Value)
 
 // =============================================================================
 // APIs UE 5.0 lacks (each feature probed in FeatureDetection.json)
@@ -544,3 +719,148 @@ uint32 GetTypeHash(const TArray<InElementType, InAllocatorType>& A)
 #define UE_DOUBLE_KINDA_SMALL_NUMBER DOUBLE_KINDA_SMALL_NUMBER
 #define UE_DOUBLE_BIG_NUMBER DOUBLE_BIG_NUMBER
 #endif
+
+// Text read into a property of Container: ImportText_InContainer, else ImportText into the property's value in it.
+#if MCP_HAS_PROPERTY_IMPORT_TEXT_IN_CONTAINER
+#define MCP_PROPERTY_IMPORT_TEXT_IN_CONTAINER(Property, Text, Container, Owner, Flags) \
+    (Property)->ImportText_InContainer(Text, Container, Owner, Flags)
+#else
+#define MCP_PROPERTY_IMPORT_TEXT_IN_CONTAINER(Property, Text, Container, Owner, Flags) \
+    (Property)->ImportText(Text, (Property)->ContainerPtrToValuePtr<void>(Container), Flags, Owner)
+#endif
+
+// Whether the asset manager exists yet.
+#if MCP_HAS_ASSET_MANAGER_IS_INITIALIZED
+#define MCP_ASSET_MANAGER_READY() UAssetManager::IsInitialized()
+#else
+#define MCP_ASSET_MANAGER_READY() UAssetManager::IsValid()
+#endif
+
+// A class found by its short name in any package (null when none or several are).
+#if MCP_HAS_CLASS_TRY_FIND_TYPE_SLOW
+#define MCP_FIND_CLASS_BY_SHORT_NAME(Name) UClass::TryFindTypeSlow<UClass>(Name, EFindFirstObjectOptions::ExactClass)
+#else
+#define MCP_FIND_CLASS_BY_SHORT_NAME(Name) FindObject<UClass>(ANY_PACKAGE, *(Name), true)
+#endif
+
+// An asset's class as its short name (Blueprint) and as the loaded class (null when not loaded).
+#if MCP_HAS_ASSET_CLASS_PATHS
+#define MCP_ASSET_DATA_CLASS_NAME(AssetData) (AssetData).AssetClassPath.GetAssetName().ToString()
+#define MCP_ASSET_DATA_FIND_CLASS(AssetData) FindObject<UClass>((AssetData).AssetClassPath)
+#else
+#define MCP_ASSET_DATA_CLASS_NAME(AssetData) (AssetData).AssetClass.ToString()
+#define MCP_ASSET_DATA_FIND_CLASS(AssetData) FindObject<UClass>(ANY_PACKAGE, *(AssetData).AssetClass.ToString())
+#endif
+
+// The pipeline file cache's static interface.
+#if MCP_HAS_PIPELINE_FILE_CACHE_MANAGER
+#define MCP_PIPELINE_FILE_CACHE FPipelineFileCacheManager
+#else
+#define MCP_PIPELINE_FILE_CACHE FPipelineFileCache
+#endif
+
+// The parameters BatchReplaceInstancesOfClass takes (both default constructed mean the same replacement).
+#if MCP_HAS_REINSTANCE_BATCH_TAKES_PARAMS
+#define MCP_REINSTANCE_BATCH_PARAMS FReplaceInstancesOfClassParameters
+#else
+#define MCP_REINSTANCE_BATCH_PARAMS FBatchReplaceInstancesOfClassParameters
+#endif
+
+// UMG's colour and style accessors, and the UPROPERTYs they wrap where the engine has no accessor.
+#if MCP_HAS_UMG_BORDER_BRUSH_COLOR_GETTER
+#define MCP_UBORDER_GET_BRUSH_COLOR(Border) (Border)->GetBrushColor()
+#else
+#define MCP_UBORDER_GET_BRUSH_COLOR(Border) (Border)->BrushColor
+#endif
+#if MCP_HAS_UMG_TEXT_COLOR_GETTER
+#define MCP_UTEXTBLOCK_GET_COLOR(Text) (Text)->GetColorAndOpacity()
+#else
+#define MCP_UTEXTBLOCK_GET_COLOR(Text) (Text)->ColorAndOpacity
+#endif
+#if MCP_HAS_UMG_BUTTON_BACKGROUND_GETTER
+#define MCP_UBUTTON_GET_BACKGROUND_COLOR(Button) (Button)->GetBackgroundColor()
+#else
+#define MCP_UBUTTON_GET_BACKGROUND_COLOR(Button) (Button)->BackgroundColor
+#endif
+#if MCP_HAS_UMG_PROGRESS_BAR_STYLE_ACCESSORS
+#define MCP_UPROGRESSBAR_GET_STYLE(Bar) (Bar)->GetWidgetStyle()
+#define MCP_UPROGRESSBAR_SET_STYLE(Bar, Style) (Bar)->SetWidgetStyle(Style)
+#define MCP_UPROGRESSBAR_GET_FILL_COLOR(Bar) (Bar)->GetFillColorAndOpacity()
+#else
+#define MCP_UPROGRESSBAR_GET_STYLE(Bar) (Bar)->WidgetStyle
+// As SetWidgetStyle does: the live Slate bar, when there is one, is brought up to date (a designer-only bar has none).
+#define MCP_UPROGRESSBAR_SET_STYLE(Bar, Style) ((Bar)->WidgetStyle = (Style), (Bar)->GetCachedWidget().IsValid() ? (Bar)->SynchronizeProperties() : void())
+#define MCP_UPROGRESSBAR_GET_FILL_COLOR(Bar) (Bar)->FillColorAndOpacity
+#endif
+
+// A skinned mesh following another's pose.
+#if MCP_HAS_SKINNED_LEADER_POSE
+#define MCP_SET_LEADER_POSE_COMPONENT(Follower, Leader) (Follower)->SetLeaderPoseComponent(Leader)
+#else
+#define MCP_SET_LEADER_POSE_COMPONENT(Follower, Leader) (Follower)->SetMasterPoseComponent(Leader)
+#endif
+
+// A pointer to an optional's value, null when unset.
+#if MCP_HAS_OPTIONAL_GET_PTR_OR_NULL
+#define MCP_OPTIONAL_PTR(Optional) (Optional).GetPtrOrNull()
+#else
+#define MCP_OPTIONAL_PTR(Optional) ((Optional).IsSet() ? &(Optional).GetValue() : nullptr)
+#endif
+
+// A Niagara emitter instance's particles.
+#if MCP_HAS_NIAGARA_EMITTER_INSTANCE_PARTICLE_DATA
+#define MCP_NIAGARA_EMITTER_PARTICLE_DATA(Emitter) (Emitter).GetParticleData()
+#else
+#define MCP_NIAGARA_EMITTER_PARTICLE_DATA(Emitter) (Emitter).GetData()
+#endif
+
+// FIntVector4 as a map key, where the engine gives it no hash.
+#if !MCP_HAS_INT_VECTOR4_TYPE_HASH
+#include "Math/IntVector.h"
+inline uint32 GetTypeHash(const FIntVector4& V)
+{
+	return HashCombineFast(HashCombineFast(::GetTypeHash(V.X), ::GetTypeHash(V.Y)), HashCombineFast(::GetTypeHash(V.Z), ::GetTypeHash(V.W)));
+}
+#endif
+
+// An integer point of int64 (FInt64Point), where the engine has none.
+#if MCP_HAS_INT64_POINT
+#include "Math/IntPoint.h"
+using FMcpInt64Point = FInt64Point;
+#else
+struct FMcpInt64Point
+{
+	int64 X = 0;
+	int64 Y = 0;
+	FMcpInt64Point() = default;
+	FMcpInt64Point(int64 InX, int64 InY) : X(InX), Y(InY) {}
+	bool operator==(const FMcpInt64Point& Other) const { return X == Other.X && Y == Other.Y; }
+	bool operator!=(const FMcpInt64Point& Other) const { return !(*this == Other); }
+	friend uint32 GetTypeHash(const FMcpInt64Point& P) { return HashCombineFast(::GetTypeHash(P.X), ::GetTypeHash(P.Y)); }
+};
+#endif
+
+// A DMX fixture type's new mode, named Name (made unique among its modes): AddMode takes the name, else the mode is
+// added and then renamed.
+#if MCP_HAS_DMX_ADD_MODE_NAMED
+#define MCP_DMX_ADD_MODE(Type, Name) (Type)->AddMode(Name)
+#else
+#define MCP_DMX_ADD_MODE(Type, Name) [&]() { const int32 Added = (Type)->AddMode(); FString Unique; (Type)->SetModeName(Added, (Name), Unique); return Added; }()
+#endif
+
+// A platform's own config hierarchy, or null for a platform this engine has no data-driven info for. 5.0 loads the
+// known platforms' configs up front and asserts on any other name; later engines load one on demand.
+#include "Misc/ConfigCacheIni.h"
+#include "Misc/DataDrivenPlatformInfoRegistry.h"
+inline FConfigCacheIni* McpConfigForPlatform(FName Platform)
+{
+	return FDataDrivenPlatformInfoRegistry::GetAllPlatformInfos().Contains(Platform) ? FConfigCacheIni::ForPlatform(Platform) : nullptr;
+}
+
+// Whether a landscape edits through layers: every one does once 5.7 deprecates non-edit-layer landscapes.
+#if MCP_HAS_LANDSCAPE_EDIT_LAYERS_ONLY
+#define MCP_LANDSCAPE_HAS_LAYERS_CONTENT(Landscape) true
+#else
+#define MCP_LANDSCAPE_HAS_LAYERS_CONTENT(Landscape) (Landscape)->HasLayersContent()
+#endif
+

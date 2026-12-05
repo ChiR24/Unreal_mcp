@@ -16,6 +16,7 @@ const CAGE = `DM_RegionCage_${ts}`;
 const SCRATCH = `DM_RegionScratch_${ts}`;
 const SHAPE = `DM_RegionShape_${ts}`;
 const ONEGROUP = `DM_RegionOneGroup_${ts}`;
+const CHAMFER_BOX = `DM_RegionChamfer_${ts}`;
 
 const CUBE_VERTICES = [
   { x: -50, y: -50, z: -50 }, { x: 50, y: -50, z: -50 }, { x: 50, y: 50, z: -50 }, { x: -50, y: 50, z: -50 },
@@ -53,7 +54,12 @@ const testCases = [
   {
     scenario: 'MATERIAL: set_material_id by region.groupIds and region.materialIds ANDed', toolName: 'manage_geometry',
     arguments: mat({ materialId: 3, region: { groupIds: [0, 1, 2, 3, 4, 5, 6], materialIds: [3] } }), expected: 'success',
-    assertions: [{ path: 'structuredContent.result.materialIdsInUse', includes: 3, label: 'id 3 is on the mesh' }],
+    // The lower-half box above took the bottom quad and the lower triangle of each side: six triangles, all of id 3.
+    assertions: [
+      { path: 'structuredContent.result.trianglesSelected', equals: 6, label: 'the six triangles of id 3, all in the groups' },
+      { path: 'structuredContent.result.materialIdsInUse', length: 3, label: 'ids 0, 1 and 3 are on the mesh' },
+      { path: 'structuredContent.result.materialIdsInUse.2', equals: 3, label: 'id 3 is on the mesh' },
+    ],
   },
   {
     scenario: 'MATERIAL: set_material_id with no selection sets every triangle', toolName: 'manage_geometry',
@@ -67,7 +73,7 @@ const testCases = [
   { scenario: 'UNDO: set_material_id 9 on every triangle of the cage', toolName: 'manage_geometry', arguments: { action: 'set_material_id', actorName: CAGE, materialId: 9 }, expected: 'success' },
   { scenario: 'UNDO: undo takes the material id edit back in one step', toolName: 'control_editor', arguments: { action: 'undo' }, expected: 'success', assertions: [{ path: 'structuredContent.result.transaction', equals: 'Edit Dynamic Mesh', label: 'the geometry edit step' }] },
   { scenario: 'UNDO: no triangle is material 9 after the undo', toolName: 'manage_geometry', arguments: mat({ materialId: 1, region: { materialIds: [9] } }), expected: 'error|REGION_EMPTY' },
-  { scenario: 'MATERIAL: a missing materialId is refused', toolName: 'manage_geometry', arguments: { action: 'set_material_id', actorName: CAGE }, expected: 'error|MISSING_PARAMETER' },
+  { scenario: 'MATERIAL: a missing materialId is refused', toolName: 'manage_geometry', arguments: { action: 'set_material_id', actorName: CAGE }, expected: 'error|MISSING_REQUIRED_PARAMETER' },
 
   // === REGION on the face operators: extrude, inset, outset, offset_faces, bevel, chamfer, poke ===
   { scenario: 'Setup: create a box for the region operators', toolName: 'manage_geometry', arguments: { action: 'create_box', name: SHAPE, width: 100, height: 100, depth: 100 }, expected: 'success' },
@@ -81,16 +87,20 @@ const testCases = [
     arguments: { action: 'inset', actorName: SHAPE, distance: 3, region: { box: { min: { x: -200, y: -200, z: 20 }, max: { x: 200, y: 200, z: 200 } } } }, expected: 'success',
     assertions: [{ path: 'structuredContent.result.trianglesSelected', gte: 1, label: 'the raised triangles' }],
   },
-  { scenario: 'REGION: outset the faces of material id 0', toolName: 'manage_geometry', arguments: { action: 'outset', actorName: SHAPE, distance: 1, region: { materialIds: [0] } }, expected: 'success', assertions: [{ path: 'structuredContent.result.trianglesSelected', gte: 1, label: 'every triangle is material 0' }] },
+  { scenario: 'REGION: offset the faces of material id 0', toolName: 'manage_geometry', arguments: { action: 'offset_faces', actorName: SHAPE, distance: 1, region: { materialIds: [0] } }, expected: 'success', assertions: [{ path: 'structuredContent.result.trianglesSelected', gte: 1, label: 'every triangle is material 0' }] },
+  { scenario: 'REGION: outset of every face (a closed region) is refused', toolName: 'manage_geometry', arguments: { action: 'outset', actorName: SHAPE, distance: 1, region: { materialIds: [0] } }, expected: 'error|NO_REGION_BOUNDARY' },
   { scenario: 'REGION: offset_faces facing +X', toolName: 'manage_geometry', arguments: { action: 'offset_faces', actorName: SHAPE, distance: 2, region: { normal: { x: 1, y: 0, z: 0 }, normalAngle: 20 } }, expected: 'success' },
   {
     scenario: 'REGION: bevel the faces facing +Y', toolName: 'manage_geometry',
     arguments: { action: 'bevel', actorName: SHAPE, distance: 2, region: { normal: { x: 0, y: 1, z: 0 }, normalAngle: 20 } }, expected: 'success',
     assertions: [{ path: 'structuredContent.result.trianglesAdded', gte: 1, label: 'the +Y face rim was cut' }],
   },
+  // The operators above give the faces they cut new polygroup ids, so the whole-face chamfer takes a box of its own,
+  // whose six faces are still the polygroups create_box made.
+  { scenario: 'Setup: create a box for the polygroup chamfer', toolName: 'manage_geometry', arguments: { action: 'create_box', name: CHAMFER_BOX, width: 100, height: 100, depth: 100 }, expected: 'success' },
   {
     scenario: 'REGION: chamfer every edge of the faces of the box polygroups', toolName: 'manage_geometry',
-    arguments: { action: 'chamfer', actorName: SHAPE, distance: 1, region: { groupIds: [0, 1, 2, 3, 4, 5, 6] } }, expected: 'success',
+    arguments: { action: 'chamfer', actorName: CHAMFER_BOX, distance: 1, region: { groupIds: [0, 1, 2, 3, 4, 5, 6] } }, expected: 'success',
     assertions: [{ path: 'structuredContent.result.trianglesAdded', gte: 1, label: 'whole faces picked still have their edges cut' }],
   },
   { scenario: 'Setup: create a mesh that is one PolyGroup', toolName: 'manage_geometry', arguments: create(ONEGROUP), expected: 'success' },
@@ -109,7 +119,7 @@ const testCases = [
   { scenario: 'Cleanup: delete the fold twin copy of the setup mesh', toolName: 'control_actor', arguments: { action: 'delete', actorName: SETUP }, expected: 'success|not found' },
   // create_box is a create_primitive member, so its fold twin made a second box under the SHAPE label too.
   { scenario: 'Cleanup: delete the fold twin copy of the box', toolName: 'control_actor', arguments: { action: 'delete', actorName: SHAPE }, expected: 'success|not found' },
-  ...[SETUP, CAGE, SCRATCH, SHAPE, ONEGROUP].map((actorName) => (
+  ...[SETUP, CAGE, SCRATCH, SHAPE, ONEGROUP, CHAMFER_BOX].map((actorName) => (
     { scenario: `Cleanup: delete ${actorName}`, toolName: 'control_actor', arguments: { action: 'delete', actorName }, expected: 'success|not found' }
   )),
 ];

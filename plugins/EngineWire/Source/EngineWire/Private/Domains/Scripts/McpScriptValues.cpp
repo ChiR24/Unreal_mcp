@@ -2,8 +2,6 @@
 
 namespace McpScript
 {
-using McpGraphCode::FSExpr;
-
 namespace ScriptValueParts
 {
 const TCHAR* const Operators[] = {TEXT("=="), TEXT("!="), TEXT("<"), TEXT("<="), TEXT(">"), TEXT(">="),
@@ -124,12 +122,14 @@ TSharedPtr<FJsonValue> ReadPath(const FString& Path, const FNames& Names, FStrin
 
 bool HeadIs(const McpGraphCode::FSExpr& Form, const TCHAR* Word)
 {
+    using McpGraphCode::FSExpr;
     return Form.Type == FSExpr::EType::List && Form.Items.Num() > 0 && Form.Items[0].Type == FSExpr::EType::Symbol &&
            Form.Items[0].Text.Equals(Word, ESearchCase::CaseSensitive);
 }
 
 bool IsCall(const McpGraphCode::FSExpr& Form)
 {
+    using McpGraphCode::FSExpr;
     if (Form.Type != FSExpr::EType::List || Form.Items.Num() == 0 || Form.Items[0].Type != FSExpr::EType::Symbol)
     {
         return false;
@@ -152,6 +152,7 @@ bool IsOperator(const McpGraphCode::FSExpr& Form)
 
 bool EvalAtom(const McpGraphCode::FSExpr& Expr, const FNames& Names, TSharedPtr<FJsonValue>& Out, FString& OutError)
 {
+    using McpGraphCode::FSExpr;
     switch (Expr.Type)
     {
     case FSExpr::EType::String: Out = MakeShared<FJsonValueString>(Expr.Text); return true;

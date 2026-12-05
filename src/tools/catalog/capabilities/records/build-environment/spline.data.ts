@@ -1,5 +1,5 @@
 /**
- * Spline family records (22 actions).
+ * Spline family records (23 actions).
  */
 import type { CapabilityRecordSource } from '../../model.js';
 import { buildRecord } from './helpers.js';
@@ -205,6 +205,37 @@ export const SPLINE_RECORDS: readonly CapabilityRecordSource[] = [
     },
     required: ['from', 'to'], effect: 'read', latency: 'interactive', resources: 'medium',
     exampleInput: { action: 'plan_road', from: { x: 0, y: 0 }, to: { x: 30000, y: 20000 }, maxGradePercent: 10 },
+  }),
+  buildRecord({
+    id: 'build_environment.plan_road_network', action: 'plan_road_network', family: F,
+    topics: ['road network', 'connect towns with roads', 'roads between many places', 'minimum road network', 'join sites with roads', 'village road layout'],
+    summary: 'Find the shortest network of roads joining 2 to 32 sites, every road one plan_road would build (no grade over maxGradePercent, obstacles and gaps half the width away, no corner tighter than turnRadius). Each site is offered roads to its candidates nearest (default 3); they are taken shortest first as the minimum spanning tree over the roads that can be built, a road searched only when it is the next one the tree could take (a straight line is never longer than its road, so most never need searching). Sites the candidates leave apart are offered the nearest untried pair between their groups. One road is searched per editor tick, so the editor stays live, for at most 25 s (stopped true when that ended it). Reads only. The reply gives roads [{from, to (site indices), lengthM, climbM, maxGradePercent, points}], totalLengthM, groups (the sites by what joins them: one group when connected), refused [{from, to, code, reason}] for roads that could not be built, nextCalls (create_road_spline for each road, named Road_<from>_<to>), and the proof: every road\'s grade measured on its lifted points and whether the network joins every site, verdict pass (joined, all within grade), inconclusive (some sites left apart) or fail. Refused: INVALID_ARGUMENT (fewer than 2 or more than 32 sites, or two within 1 m), ACTOR_NOT_FOUND (a groundActors name).',
+    whenToUse: ['Several places (villages, a farm, a quarry, a castle) need joining by roads a vehicle can drive, with as little road as possible.'],
+    whenNotToUse: ['One road between two points: plan_road.', 'The road network is already designed: create_road_spline with its points.'],
+    inputProps: {
+      sites: { type: 'array', minItems: 2, maxItems: 32, items: { type: 'object', additionalProperties: false, required: ['x', 'y'], properties: { x: { type: 'number' }, y: { type: 'number' } } }, description: 'The places to join, {x, y} in world cm; heights are read from the ground.' },
+      candidates: { type: 'integer', minimum: 1, maximum: 8, description: 'Nearest sites each one is offered a road to (default 3). More finds shorter networks round obstacles, at more searches.' },
+      maxGradePercent: { type: 'number', minimum: 1, maximum: 60, description: 'Steepest rise over run anywhere along any road, in percent (default 10).' },
+      width: { type: 'number', minimum: 100, maximum: 5000, description: 'Road width in cm (default 600).' },
+      turnRadius: { type: 'number', minimum: 200, maximum: 20000, description: 'Tightest corner in cm (default 1500).' },
+      groundActors: { type: 'array', items: { type: 'string' }, description: 'Actors a road may run on (labels or names) instead of the landscape.' },
+    },
+    outputProps: {
+      verdict: { type: 'string', description: 'pass (every site joined, every road within grade), inconclusive (sites left apart) or fail.' },
+      proof: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: '{withinGrade, connected, steepestPercent} judged on the roads as laid.' },
+      connected: { type: 'boolean', description: 'One group holds every site.' },
+      groups: { type: 'array', items: { type: 'array', items: { type: 'integer' } }, description: 'Site indices by the roads that join them.' },
+      roads: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: '{from, to, lengthM, climbM, maxGradePercent, points [{x, y, z}]}.' }, description: 'The network\'s roads.' },
+      nextCalls: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'A create_road_spline call.' }, description: 'One ready call per road.' },
+      refused: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: '{from, to, code, reason}.' }, description: 'Roads searched that could not be built.' },
+      totalLengthM: { type: 'number', description: 'All the roads, in m.' },
+      roadsSearched: { type: 'integer', description: 'Roads searched.' },
+      stopped: { type: 'boolean', description: 'The 25 s limit ended the plan before it settled.' },
+      seconds: { type: 'number', description: 'Time the call took.' },
+    },
+    required: ['sites'], effect: 'read', latency: 'long-running', resources: 'high',
+    behavior: { longRunning: true },
+    exampleInput: { action: 'plan_road_network', sites: [{ x: 0, y: 0 }, { x: 30000, y: 5000 }, { x: 12000, y: 25000 }], maxGradePercent: 10 },
   }),
   buildRecord({
     id: 'build_environment.create_river_spline', action: 'create_river_spline', family: F,

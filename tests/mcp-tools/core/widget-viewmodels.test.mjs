@@ -42,15 +42,16 @@ const testCases = [
   { scenario: 'ERROR: add_widget_viewmodel under a name the widget uses', toolName: 'manage_blueprint', arguments: hud('add_widget_viewmodel', { viewModelClass: VM, name: 'HealthBar' }), expected: 'error|NAME_TAKEN' },
 
   // === BIND ===
-  { scenario: 'ACTION: bind_widget_viewmodel binds Health to the bar', toolName: 'manage_blueprint', arguments: hud('bind_widget_viewmodel', { source: 'HealthModel.Health', destination: 'HealthBar.Percent', mode: 'one_way' }), expected: 'success', captureResult: { key: 'healthBinding', fromField: 'result.binding.id' }, assertions: [
+  { scenario: 'ACTION: bind_widget_viewmodel binds Health to the bar', toolName: 'manage_blueprint', arguments: hud('bind_widget_viewmodel', { source: 'HealthModel.Health', destination: 'HealthBar.Percent', mode: 'one_way', enabled: true }), expected: 'success', captureResult: { key: 'healthBinding', fromField: 'result.binding.id' }, assertions: [
     { path: 'structuredContent.result.binding.destination', equals: 'HealthBar.Percent', label: 'read back as written' },
+    { path: 'structuredContent.result.binding.enabled', equals: true, label: 'enabled as asked' },
     { path: 'structuredContent.result.compiled', equals: true, label: 'the widget compiles with it' },
   ] },
   { scenario: 'ERROR: bind_widget_viewmodel from a field that is not there', toolName: 'manage_blueprint', arguments: hud('bind_widget_viewmodel', { source: 'HealthModel.Stamina', destination: 'HealthBar.Percent' }), expected: 'error|PATH_NOT_FOUND' },
   { scenario: 'ERROR: bind_widget_viewmodel a float to a text without a conversion', toolName: 'manage_blueprint', arguments: hud('bind_widget_viewmodel', { source: 'HealthModel.Health', destination: 'HealthText.Text' }), expected: 'error|BINDING_INVALID' },
   { scenario: 'READ: read_widget_viewmodels lists one viewmodel and one binding', toolName: 'manage_blueprint', arguments: hud('read_widget_viewmodels'), expected: 'success', assertions: [
-    { path: 'structuredContent.result.viewModels.length', equals: 1, label: 'one viewmodel' },
-    { path: 'structuredContent.result.bindings.length', equals: 1, label: 'the refused binding left nothing' },
+    { path: 'structuredContent.result.viewModels', length: 1, label: 'one viewmodel' },
+    { path: 'structuredContent.result.bindings', length: 1, label: 'the refused binding left nothing' },
     { path: 'structuredContent.result.bindings.0.source', equals: 'HealthModel.Health', label: 'its source' },
   ] },
 

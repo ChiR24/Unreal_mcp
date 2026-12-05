@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import net from 'node:net';
 import { expectedCondition as conditionFromExpectation, splitExpectedConditions } from './expectation-utils.mjs';
-import { evaluateAssertions, selectCaptureValues, withServerTimeout } from './test-runner-response-utils.mjs';
+import { ABSENT_CAPTURE, evaluateAssertions, resolveResponsePath, selectCaptureValues, withServerTimeout } from './test-runner-response-utils.mjs';
 import { withFoldTwins } from './fold-twins.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -37,7 +37,9 @@ const infrastructureErrorCodes = [
   'physics_failed', 'function_not_found'
 ];
 const baseCrashIndicators = ['econnreset', 'socket hang up', 'connection lost', 'bridge disconnected', 'ue_not_connected', 'automation bridge not connected'];
-const crashIndicatorsWithDisconnect = [...baseCrashIndicators, 'disconnect'];
+// A failure that says a link to the editor dropped. A bare "disconnect" also matched a handler's own refusal
+// ("Nothing was disconnected: input ... has no link"), so it needs the thing that dropped named beside it.
+const transportDisconnectPattern = /\b(?:socket|websocket|bridge|connection|transport|client|server|editor|session)\b[^.\n]{0,30}\bdisconnect/i;
 // Defaults for spawning the MCP server.
 let serverCommand = process.env.UNREAL_MCP_SERVER_CMD ?? 'node';
 let serverArgs = process.env.UNREAL_MCP_SERVER_ARGS ? process.env.UNREAL_MCP_SERVER_ARGS.split(',') : [path.join(repoRoot, 'dist', 'cli.js')];
@@ -174,12 +176,9 @@ function hasCrashConnectionSignal({
   const message = String(messageText).toLowerCase();
   const content = String(contentText).toLowerCase();
   const combined = `${error} ${message} ${content}`;
-  const indicators = includeDisconnect
-    ? crashIndicatorsWithDisconnect
-    : baseCrashIndicators;
-  const hasNamedIndicator = indicators.some(
+  const hasNamedIndicator = baseCrashIndicators.some(
     (indicator) => combined.includes(indicator)
-  );
+  ) || (includeDisconnect && transportDisconnectPattern.test(combined));
   const hasStandalone1006 =
     error.trim() === '1006' || message.trim() === '1006';
   const hasExplicitCloseCode1006 =
@@ -232,6 +231,7 @@ function conditionMatchesResponseText(condition, responseText) {
 const explicitFailureAlternatives = [
   'already exists',
   'already_exists',
+  'name_taken',
   'asset exists',
   'asset_exists',
   'level already exists',
@@ -251,6 +251,7 @@ const explicitFailureAlternatives = [
   'not exist',
   'not loaded',
   'not_loaded',
+  'content_missing',
   'not in pie',
   'not_in_pie',
   'cannot enable',
@@ -258,6 +259,8 @@ const explicitFailureAlternatives = [
   'not partitioned',
   'not_partitioned',
   'not available',
+  // An editor without a renderer (-nullrhi) refuses work only a rendering editor can do, before changing anything.
+  'no_renderer',
   'world partition',
   'sc_disabled'
 ];
@@ -333,6 +336,54 @@ function responseDetail(response) {
     return response.content.map((entry) => ('text' in entry ? entry.text : JSON.stringify(entry))).join('\n');
   }
   return 'No structured response returned';
+}
+
+/**
+ * A call that outlasts the editor's answer window is answered with its task (receipt.task, running or queued) while
+ * Unreal keeps going. It is followed with manage_tools get_task_result (readTask) until the task ends or deadlineMs
+ * passes, and judged on what the task answers, as a client following the receipt would: the call's own reply once it
+ * is done, a failure when it ended without one (cancelled before it ran, or lost to an editor restart), and a
+ * TASK_STILL_RUNNING failure when time ran out, since "still running" is no result.
+ */
+export async function followTask(readTask, response, deadlineMs, pollMs = 3000) {
+  const task = response?.structuredContent?.receipt?.task;
+  if (!isRecord(task) || (task.state !== 'running' && task.state !== 'queued') || typeof task.taskId !== 'string') {
+    return response;
+  }
+  console.log(`[TASK] ${task.taskId} ${task.state}; following it`);
+  while (Date.now() < deadlineMs) {
+    await new Promise((resolve) => setTimeout(resolve, Math.max(0, Math.min(pollMs, deadlineMs - Date.now()))));
+    const read = await readTask(task.taskId).catch(() => null);
+    if (read === null || isEditorBlocked(read)) continue;
+    const content = normalizeMcpResponse(read).structuredContent;
+    const found = isRecord(content?.result) ? content.result : content;
+    if (!isRecord(found) || found.state === 'running' || found.state === 'queued') continue;
+    const outcome = found.outcome;
+    if (isRecord(outcome)) {
+      const structuredContent = { ...outcome, operation: 'execute' };
+      const text = `${outcome.message ?? ''}\n\n${JSON.stringify(structuredContent)}`;
+      return { isError: outcome.success !== true, structuredContent, content: [{ type: 'text', text }] };
+    }
+    const message = typeof found.message === 'string' ? found.message : `Task ${task.taskId} ended ${found.state} without a result.`;
+    return { isError: true, structuredContent: { ...found, success: false, message }, content: [{ type: 'text', text: message }] };
+  }
+  const message = `Task ${task.taskId} was still running when the case's time ran out.`;
+  return { ...response, isError: true, content: [{ type: 'text', text: message }],
+    structuredContent: { ...response.structuredContent, success: false, errorCode: 'TASK_STILL_RUNNING', message } };
+}
+
+/**
+ * A job polled by its id (package_project's jobId read with package_status): repeatWhile: { path, equals, pollMs } calls
+ * the case again while the reply's value at path equals that value, until the case's time runs out, and is judged on
+ * the last reply.
+ */
+export async function repeatWhileOutcome(call, response, repeatWhile, deadlineMs) {
+  let latest = response;
+  while (Date.now() < deadlineMs && resolveResponsePath(normalizeMcpResponse(latest), repeatWhile.path) === repeatWhile.equals) {
+    await new Promise(r => setTimeout(r, repeatWhile.pollMs ?? 10000));
+    latest = await call();
+  }
+  return latest;
 }
 
 function getTestCaseTimeoutMs(testCase) {
@@ -453,8 +504,9 @@ export function evaluateExpectation(testCase, response) {
   // "expected success" rejection below so tests don't need broad `error|...`
   // strings that can mask unrelated failures.
   if (isObjectExpectation && !actualSuccess && expectation.errorPattern) {
-    const pattern = String(expectation.errorPattern).toLowerCase();
-    if (serializedResponse.includes(pattern) || combined.includes(pattern)) {
+    // A | separates codes any one of which may answer (a refusal that differs by engine version).
+    const patterns = String(expectation.errorPattern).toLowerCase().split('|');
+    if (patterns.some((pattern) => serializedResponse.includes(pattern) || combined.includes(pattern))) {
       return { passed: true, reason: `Error pattern matched: ${expectation.errorPattern}` };
     }
     return { passed: false, reason: `Error pattern not matched: ${expectation.errorPattern}` };
@@ -536,7 +588,9 @@ export function evaluateExpectation(testCase, response) {
   // infrastructure failure, not a validation error.
   // IMPORTANT: Use word-boundary matching to avoid false positives from "timeoutMs"
   // in valid parameter lists (e.g., "Valid params: action, name, path, timeoutMs").
-  const hasTimeout = /\btimeout\b/i.test(combined) || combined.includes('timed out');
+  // A reply that succeeded did not time out: one that carries editor log lines (get_editor_focus quotes the recent
+  // log, where "HTTP header read timeout" can appear) is not a timeout either.
+  const hasTimeout = !actualSuccess && (/\btimeout\b/i.test(combined) || combined.includes('timed out'));
   const explicitlyExpectsTimeout = primaryCondition === 'timeout' || primaryCondition.includes('timeout');
 
   if (hasTimeout && !explicitlyExpectsTimeout) {
@@ -648,8 +702,9 @@ export function evaluateExpectation(testCase, response) {
   }
 
   // CRITICAL: Check if message says "failed" but success is true (FALSE POSITIVE)
+  // A count of none ("21 compiled: 0 failed, 8 flagged") reports no failure.
   if (actualSuccess && (
-    messageStr.includes('failed') ||
+    messageStr.replace(/\b0 failed\b/g, '').includes('failed') ||
     messageStr.includes('python execution failed') ||
     errorStr.includes('failed')
   )) {
@@ -816,6 +871,7 @@ export function createToolCaller(client, { useProgressTimeouts = false } = {}) {
       ? `${outgoing.name}:${outgoing.arguments.tool}`
       : outgoing.name;
     console.log(`[CALL] ${callTarget} (${timeoutLabel})`);
+    const calledAt = Date.now();
     const callPromise = client.callTool(outgoing, { timeout: clientTimeoutMs });
 
     let timeoutId;
@@ -827,11 +883,29 @@ export function createToolCaller(client, { useProgressTimeouts = false } = {}) {
     });
 
     try {
-      return await Promise.race([callPromise, timeoutPromise]);
+      const response = await Promise.race([callPromise, timeoutPromise]);
+      const readTask = (taskId) => client.callTool(toGatewayCall('manage_tools', { action: 'get_task_result', taskId }), { timeout: 60_000 });
+      const answered = await followTask(readTask, response, calledAt + Math.max(clientTimeoutMs, base));
+      // EDITOR_BLOCKED is answered before the call runs, while the editor is held (a long frame on a software GPU, a
+      // modal); the refusal asks to send the call again once it is free, as a client following it does.
+      if (isEditorBlocked(answered) && (callOptions.blockedSince ?? Date.now()) + EDITOR_BLOCKED_BUDGET_MS > Date.now()) {
+        console.log(`[BLOCKED] the editor is held; sending ${callTarget} again in 5 s`);
+        await new Promise((resolve) => setTimeout(resolve, 5000));
+        return callToolOnce({ ...callOptions, blockedSince: callOptions.blockedSince ?? Date.now() }, baseTimeoutMs);
+      }
+      return answered;
     } finally {
       if (timeoutId) clearTimeout(timeoutId);
     }
   };
+}
+
+const EDITOR_BLOCKED_BUDGET_MS = 180_000;
+
+function isEditorBlocked(response) {
+  const content = response?.structuredContent;
+  return content?.errorCode === 'EDITOR_BLOCKED' || content?.error === 'EDITOR_BLOCKED'
+    || (Array.isArray(response?.content) && response.content.some((part) => typeof part?.text === 'string' && part.text.startsWith('Error [EDITOR_BLOCKED]')));
 }
 
 // The server under test is the stdio proxy, so the editor must be serving its native /mcp endpoint.
@@ -1048,7 +1122,7 @@ export function resolveCapturedValues(value, capturedValues, onMissingCapture = 
     }
     return value.replace(capturedPlaceholderPattern, (match, captureKey) => {
       const captured = capturedValues[captureKey];
-      if (captured === undefined) {
+      if (captured === undefined || captured === ABSENT_CAPTURE) {
         onMissingCapture(captureKey);
         return match;
       }
@@ -1057,12 +1131,13 @@ export function resolveCapturedValues(value, capturedValues, onMissingCapture = 
   }
 
   if (Array.isArray(value)) {
-    return value.map((entry) => resolveCapturedValues(entry, capturedValues, onMissingCapture));
+    return value.map((entry) => resolveCapturedValues(entry, capturedValues, onMissingCapture)).filter((entry) => entry !== ABSENT_CAPTURE);
   }
 
   if (value && typeof value === 'object') {
     return Object.fromEntries(
       Object.entries(value).map(([key, entry]) => [key, resolveCapturedValues(entry, capturedValues, onMissingCapture)])
+        .filter(([, entry]) => entry !== ABSENT_CAPTURE)
     );
   }
 
@@ -1072,7 +1147,9 @@ export function resolveCapturedValues(value, capturedValues, onMissingCapture = 
 /**
  * Main test runner function
  */
-export async function runToolTests(toolName, suiteCases, { folder } = {}) {
+export async function runToolTests(toolName, suiteCases, { folder, absentOn = [] } = {}) {
+  // `absentOn` names the refusals a pack gives on an engine without its feature (CLOTH_NOT_BUILT): a case refused with
+  // one is counted skipped, saying so, rather than failed; anything else the case gets is judged as usual.
   // `folder` brackets the suite: created first, deleted last.
   const bracketed = folder === undefined ? suiteCases : [
     { scenario: 'Setup: create test folder', toolName: 'manage_asset', arguments: { action: 'create_folder', path: folder }, expected: 'success|already exists' },
@@ -1108,7 +1185,7 @@ export async function runToolTests(toolName, suiteCases, { folder } = {}) {
         testCase.captureResult
       )) {
         capturedValues[key] = value;
-        console.log(`📦 Captured: ${key} = ${value}`);
+        console.log(`📦 Captured: ${key} = ${value === ABSENT_CAPTURE ? '(absent)' : value}`);
       }
     }
 
@@ -1463,10 +1540,21 @@ export async function runToolTests(toolName, suiteCases, { folder } = {}) {
     const geometryActionOf = (candidate) =>
       (candidate?.toolName === 'manage_geometry' ? candidate.arguments?.action || '' : '');
 
+    const skippedScenarios = new Set();
     for (let i = 0; i < testCases.length; i++) {
       const testCase = testCases[i];
       const testCaseTimeoutMs = getTestCaseTimeoutMs(testCase);
       const startTime = performance.now();
+
+      // `dependsOn` names an earlier case whose result this one reads: when that case was skipped (its feature absent
+      // on this engine), this one is skipped with it instead of judging a state that was never made.
+      if (testCase.dependsOn && skippedScenarios.has(testCase.dependsOn)) {
+        console.log(`[SKIPPED] ${testCase.scenario} => depends on "${testCase.dependsOn}", skipped on this engine`);
+        results.push({ scenario: testCase.scenario, toolName: testCase.toolName, arguments: testCase.arguments, expected: testCase.expected,
+          status: 'skipped', durationMs: 0, detail: `depends on "${testCase.dependsOn}", which was skipped` });
+        skippedScenarios.add(testCase.scenario); // what depends on this case is skipped with it
+        continue;
+      }
 
       // Reset BEFORE the high-impact op runs. This used to sit at the bottom of the
       // loop, which reset only once the op had already exploded the mesh it was
@@ -1500,7 +1588,7 @@ export async function runToolTests(toolName, suiteCases, { folder } = {}) {
             `Missing captured test values: ${Array.from(new Set(missingCaptures)).join(', ')}`
           );
         }
-        const response = await callToolOnce(
+        const firstResponse = await callToolOnce(
           {
             name: testCase.toolName,
             arguments: resolvedArgs,
@@ -1509,6 +1597,11 @@ export async function runToolTests(toolName, suiteCases, { folder } = {}) {
           },
           testCaseTimeoutMs
         );
+        const remainingDeadline = () => Date.now() + testCaseTimeoutMs - (performance.now() - startTime);
+        const callAgain = () => callToolOnce({ name: testCase.toolName, arguments: resolvedArgs }, testCaseTimeoutMs);
+        const response = testCase.repeatWhile
+          ? await repeatWhileOutcome(callAgain, firstResponse, testCase.repeatWhile, remainingDeadline())
+          : firstResponse;
 
         const endTime = performance.now();
         const durationMs = endTime - startTime;
@@ -1524,6 +1617,16 @@ export async function runToolTests(toolName, suiteCases, { folder } = {}) {
             passed = false;
             reason = assertionResult.reason;
           }
+        }
+        const absentCode = !passed && !getResponseOutcome(normalizedResponse).actualSuccess
+          ? absentOn.find((code) => JSON.stringify(normalizedResponse).includes(code))
+          : undefined;
+        if (absentCode) {
+          skippedScenarios.add(testCase.scenario);
+          console.log(`[SKIPPED] ${testCase.scenario} => the feature is absent on this engine (${absentCode})`);
+          results.push({ scenario: testCase.scenario, toolName: testCase.toolName, arguments: testCase.arguments, expected: testCase.expected,
+            status: 'skipped', durationMs, detail: `the feature is absent on this engine: refused ${absentCode}`, ...summarizeResponseForReport(normalizedResponse) });
+          continue;
         }
         // Capture results if specified in test case
         if (passed && testCase.captureResult) {

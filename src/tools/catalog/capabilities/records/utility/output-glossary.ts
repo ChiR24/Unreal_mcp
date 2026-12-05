@@ -76,9 +76,12 @@ export const UTILITY_OUTPUT_FIELDS: Readonly<Record<string, JsonObject>> = Objec
   averageDb: num('Mean level over every reading in dB, the release tail included.'),
   silent: bool('True when the peak stayed below -60 dB: the sound played but produced no audio; the warning says the likely cause.'),
   envelopeUpdates: num('Meter readings that arrived, about one per editor frame; 0 means the engine never rendered the sound.'),
-  endedBecause: str('finished (the sound ended on its own), maxSeconds (cut there, as looping sounds and music always are) or stopped (stopped by another call, or its Play-In-Editor world ended).'),
+  endedBecause: str('finished (the sound ended on its own), maxSeconds (cut there, as looping sounds and music always are), stopped (stopped by another call, or its Play-In-Editor world ended) or audioStalled (the audio device rendered too little audio to reach maxSeconds within 120 s of wall time).'),
   timeline: { type: 'array', items: { type: ['number', 'null'] }, description: 'Loudest reading in dB in each timelineStepSeconds step from the start, null for a step no reading landed in (a slow editor frame).' },
   timelineStepSeconds: num('Seconds each timeline entry covers: 0.05 for sounds up to 5 s, longer so there are at most 100 entries.'),
+  audioSeconds: num('Seconds of audio the device rendered while the sound was measured: the clock maxSeconds and the timeline are counted in.'),
+  wallSeconds: num('Wall-clock seconds the measurement took; far above audioSeconds under the non-realtime renderer on a slow editor.'),
+  nonRealtimeAudio: bool('Whether the audio device is the non-realtime renderer (-DeterministicAudio), which renders one editor frame of audio per frame instead of keeping to the wall clock.'),
   // The meter is read once per editor frame: at a few frames a second it misses a short hit's peak and reads its tail.
   wavePeakDb: num('A Sound Wave only: the loudest sample of the recording itself, in dB of full scale, read from its imported audio rather than the meter, so it holds however few frames the editor drew. Before volume. Compare sounds by this when matching levels.'),
   waveRmsDb: num('A Sound Wave only: the average (RMS) level of the whole recording in dB, before volume.'),

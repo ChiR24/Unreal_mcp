@@ -23,7 +23,7 @@
  * corrupts for any non-POD parameter (FString, TArray, a USTRUCT). RAII keeps
  * that correct across the early returns marshalling needs.
  */
-class FMcpScopedParamBlock {
+class ENGINEWIRE_API FMcpScopedParamBlock {
 public:
   explicit FMcpScopedParamBlock(UFunction *InFunction);
   ~FMcpScopedParamBlock();

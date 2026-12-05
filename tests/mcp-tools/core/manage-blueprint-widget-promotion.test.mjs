@@ -56,11 +56,12 @@ const testCases = [
   { scenario: 'VERIFY: the Border reads the padding its child was given', toolName: 'manage_blueprint', arguments: widgetArgs('set_style', { slotName: 'ScorePanel', propertyName: 'Padding' }), expected: 'success', assertions: [{ path: 'structuredContent.result.value', includes: 'Left=30', label: 'the Border took it' }] },
   { scenario: 'PANEL: add_widget_tree dryRun checks a tree and adds nothing', toolName: 'manage_blueprint', arguments: widgetArgs('add_widget_tree', { parentSlot: 'RootCanvas', dryRun: true, tree: { type: 'VerticalBox', name: 'DryRunBox', children: [{ type: 'TextBlock', name: 'DryRunLabel', text: 'Checked' }] } }), expected: 'success', assertions: [{ path: 'structuredContent.result.dryRun', equals: true, label: 'nothing was added' }, { path: 'structuredContent.result.widgetCount', equals: 2, label: 'the two widgets it would make' }] },
   { scenario: 'PANEL: add_widget_tree dryRun finds a name already taken', toolName: 'manage_blueprint', arguments: widgetArgs('add_widget_tree', { dryRun: true, tree: { type: 'TextBlock', name: 'RootCanvas' } }), expected: 'error|SLOT_EXISTS' },
-  { scenario: 'PANEL: add_widget_tree refuses an unknown field instead of ignoring it', toolName: 'manage_blueprint', arguments: widgetArgs('add_widget_tree', { tree: { type: 'TextBlock', name: 'TypoLabel', fontsize: 20 } }), expected: 'error|unknown field' },
+  // A misspelt field: Unreal's JSON objects find a key whatever its case, so fontsize is fontSize and is read.
+  { scenario: 'PANEL: add_widget_tree refuses an unknown field instead of ignoring it', toolName: 'manage_blueprint', arguments: widgetArgs('add_widget_tree', { tree: { type: 'TextBlock', name: 'TypoLabel', fontSzie: 20 } }), expected: 'error|unknown field' },
   { scenario: 'PANEL: add_widget_tree refuses a typeface the font lacks and adds nothing', toolName: 'manage_blueprint', arguments: widgetArgs('add_widget_tree', { parentSlot: 'RootCanvas', sizeX: 200, sizeY: 40, tree: { type: 'TextBlock', name: 'FaceLabel', typeface: 'Gothic' } }), expected: 'error|not a face' },
 
   // === COMPONENTS ===
-  { scenario: 'COMPONENT: add_widget_component placed on the canvas', toolName: 'manage_blueprint', arguments: widgetArgs('add_widget_component', { componentType: 'TextBlock', slotName: 'ScoreLabel', parentSlot: 'RootCanvas', positionX: 32, positionY: 64, sizeX: 200, sizeY: 40, text: 'Score' }), expected: 'success' },
+  { scenario: 'COMPONENT: add_widget_component placed on the canvas', toolName: 'manage_blueprint', arguments: widgetArgs('add_widget_component', { componentType: 'TextBlock', slotName: 'ScoreCaption', parentSlot: 'RootCanvas', positionX: 32, positionY: 64, sizeX: 200, sizeY: 40, text: 'Score' }), expected: 'success' },
   { scenario: 'COMPONENT: add_widget_component names itself when unnamed', toolName: 'manage_blueprint', arguments: widgetArgs('add_widget_component', { componentType: 'Button' }), expected: 'success' },
 
   // === NAMES: a widget compiles to a member, so a taken name is refused before anything is built ===
@@ -74,8 +75,12 @@ const testCases = [
 
   // === STYLING ===
   { scenario: 'STYLE: set_font with an explicit face and size', toolName: 'manage_blueprint', arguments: widgetArgs('set_font', { slotName: 'TitleText', font: '/Engine/EngineFonts/Roboto.Roboto', fontSize: 32 }), expected: 'success' },
-  { scenario: 'STYLE: set_font applies the default size', toolName: 'manage_blueprint', arguments: widgetArgs('set_font', { slotName: 'TitleText' }), expected: 'success' },
-  { scenario: 'STYLE: set_margin on every edge', toolName: 'manage_blueprint', arguments: widgetArgs('set_margin', { slotName: 'MenuColumn', left: 8, top: 4, right: 8, bottom: 4 }), expected: 'success' },
+  // Neither font nor fontSize: nothing would change, so the call is refused rather than answered as a change.
+  { scenario: 'ERROR: set_font with neither a font nor a size is refused', toolName: 'manage_blueprint', arguments: widgetArgs('set_font', { slotName: 'TitleText' }), expected: 'error|MISSING_PARAMETER' },
+  // A margin is the padding of a slot that carries one: ScoreLabel sits in the score panel's Vertical Box (MenuColumn
+  // sits in the Canvas Panel, whose slot carries none: INVALID_SLOT).
+  { scenario: 'STYLE: set_margin on every edge', toolName: 'manage_blueprint', arguments: widgetArgs('set_margin', { slotName: 'ScoreLabel', left: 8, top: 4, right: 8, bottom: 4 }), expected: 'success' },
+  { scenario: 'ERROR: set_margin on a widget in a Canvas Panel slot', toolName: 'manage_blueprint', arguments: widgetArgs('set_margin', { slotName: 'MenuColumn', left: 8 }), expected: 'error|INVALID_SLOT' },
 
   // === GAME UI TEMPLATES ===
 
@@ -156,4 +161,6 @@ const testCases = [
   { scenario: 'Cleanup: delete test folder', toolName: 'manage_asset', arguments: { action: 'delete', path: TEST_FOLDER, force: true }, expected: 'success|not found', timeoutMs: 30000 },
 ];
 
-runToolTests('manage-blueprint-widget-promotion', testCases);
+// audit_widget and arrange_widgets judge the drawn widget: an editor started with -nullrhi refuses them NO_RENDERER,
+// counted skipped.
+runToolTests('manage-blueprint-widget-promotion', testCases, { absentOn: ['NO_RENDERER'] });

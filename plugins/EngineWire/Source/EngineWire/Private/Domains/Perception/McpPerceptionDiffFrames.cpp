@@ -1,15 +1,17 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// describe_view's change since a saved frame. Each 8 x 8 block of pixels is compared by SSIM on its luma (Wang et al.
-// 2004) and by how far its mean colour moved as shown, and counts as changed only beyond the renderer's own noise in
-// that block (McpPerceptionDiff measures it when the frame is saved). Not in OKLab: its cube root made a 2 of 255
-// shading change on a black wall read as a visible one. Changed blocks near each other join into regions, each named by
-// the actors drawn there before and after.
+// describe_view's change since a saved frame. The two frames are compared by LDR-FLIP (Andersson et al. 2020;
+// McpFlip), the per-pixel perceptual error of flipping between them on a display, as looks are (diff_look): colour and
+// edges, at the frequencies the eye resolves from where the display is seen. A pixel changed when its error is one
+// diff_look's regions take (0.5) and stands above the renderer's own noise there (McpPerceptionDiff measures it when the
+// frame is saved); an 8 x 8 block changed when four of its pixels did, diff_look's smallest region. Changed blocks near
+// each other join into regions, each named by the actors drawn there before and after.
 
 #include "Domains/Perception/McpPerceptionDiff.h"
 #include "Domains/Perception/McpPerception.h"
 
 #include "Domains/Inspect/View/McpInspectViewIds.h"
+#include "Foundation/Image/McpFlip.h"
 #include "GameFramework/Actor.h"
 #include "Templates/Greater.h"
 
@@ -17,15 +19,13 @@ namespace McpPerception::Diff
 {
 namespace
 {
-constexpr int32 DiffBlock = 8;  // pixels per block side, the window SSIM is usually taken over
+constexpr int32 DiffBlock = 8;  // pixels per block side
 constexpr int32 DiffStride = 2; // actor samples: every second pixel of every second row
 constexpr int32 RegionLimit = 8;
 constexpr int32 DrawnLimit = 3;
-constexpr float LossFloor = 0.02f; // SSIM loss a block may show with no noise measured
-constexpr float ColourFloor = 0.02f; // RMS of the channels as shown: about 5 of 255
-constexpr float NoiseFactor = 3.f; // a change stands this far above the block's own noise
-constexpr double SsimC1 = 6.5025;  // (0.01 x 255)^2
-constexpr double SsimC2 = 58.5225; // (0.03 x 255)^2
+constexpr float PixelThreshold = 0.5f; // a pixel's FLIP error that is a change: diff_look's region threshold
+constexpr float MinChanged = 4.f;      // changed pixels that make a block changed: diff_look's smallest region
+constexpr float NoiseFactor = 3.f;     // a pixel's change stands this far above its own noise
 
 int32 SamplesAcross(const FIntPoint& Size)
 {
@@ -84,9 +84,11 @@ FViewMeasure MeasureFrame(const McpInspectHandlers::FMcpViewCapture& View)
     Out.BlocksX = View.Size.X / DiffBlock;
     Out.BlocksY = View.Size.Y / DiffBlock;
     Out.Luma.SetNumUninitialized(View.Colors.Num());
+    Out.Shown.SetNumUninitialized(View.Colors.Num());
     for (int32 Index = 0; Index < View.Colors.Num(); ++Index)
     {
         const FColor& Pixel = View.Colors[Index];
+        Out.Shown[Index] = FLinearColor(Pixel.R / 255.f, Pixel.G / 255.f, Pixel.B / 255.f, 1.f);
         Out.Luma[Index] = uint8(FMath::Clamp(FMath::RoundToInt(0.2126f * Pixel.R + 0.7152f * Pixel.G + 0.0722f * Pixel.B), 0, 255));
     }
     for (int32 BlockY = 0; BlockY < Out.BlocksY; ++BlockY)
@@ -115,50 +117,42 @@ FViewMeasure MeasureFrame(const McpInspectHandlers::FMcpViewCapture& View)
     return Out;
 }
 
-void BlockChange(const FViewMeasure& A, const FViewMeasure& B, TArray<float>& OutLoss, TArray<float>& OutColour)
+void PixelFlip(const FViewMeasure& A, const FViewMeasure& B, TArray<float>& OutError)
 {
-    OutLoss.Init(0.f, A.BlockColour.Num());
-    OutColour.Init(0.f, A.BlockColour.Num());
-    if (A.Size != B.Size)
+    OutError.Reset();
+    McpFlip::FResult Flip;
+    FString Error;
+    // The frame fills the display's width, seen from the default distance (as diff_look reads a look without viewing).
+    const double Ppd = McpFlip::PixelsPerDegreeFromMonitor() * double(A.Size.X) / 3840.0;
+    if (A.Size == B.Size && A.Shown.Num() == B.Shown.Num() && McpFlip::Ldr(A.Shown, B.Shown, A.Size, Ppd, Flip, Error))
     {
-        return;
-    }
-    constexpr double Count = DiffBlock * DiffBlock;
-    for (int32 Block = 0; Block < A.BlockColour.Num(); ++Block)
-    {
-        double SumA = 0.0, SumB = 0.0, SumAA = 0.0, SumBB = 0.0, SumAB = 0.0;
-        for (int32 Y = (Block / A.BlocksX) * DiffBlock; Y < (Block / A.BlocksX + 1) * DiffBlock; ++Y)
-        {
-            for (int32 X = (Block % A.BlocksX) * DiffBlock; X < (Block % A.BlocksX + 1) * DiffBlock; ++X)
-            {
-                const double ValueA = A.Luma[Y * A.Size.X + X], ValueB = B.Luma[Y * A.Size.X + X];
-                SumA += ValueA;
-                SumB += ValueB;
-                SumAA += ValueA * ValueA;
-                SumBB += ValueB * ValueB;
-                SumAB += ValueA * ValueB;
-            }
-        }
-        const double MeanA = SumA / Count, MeanB = SumB / Count;
-        const double Ssim = ((2.0 * MeanA * MeanB + SsimC1) * (2.0 * (SumAB / Count - MeanA * MeanB) + SsimC2)) /
-                            ((MeanA * MeanA + MeanB * MeanB + SsimC1) *
-                             (SumAA / Count - MeanA * MeanA + SumBB / Count - MeanB * MeanB + SsimC2));
-        OutLoss[Block] = float((1.0 - Ssim) * 0.5);
-        const FLinearColor Shift = A.BlockColour[Block] - B.BlockColour[Block];
-        OutColour[Block] = FMath::Sqrt((Shift.R * Shift.R + Shift.G * Shift.G + Shift.B * Shift.B) / 3.f);
+        OutError = MoveTemp(Flip.Error);
     }
 }
 
-TSharedPtr<FJsonObject> CompareFrames(const FString& Name, const FSavedView& Saved, const FViewMeasure& Now)
+TSharedPtr<FJsonObject> CompareFrames(const FString& Name, const FSavedView& Saved, const FViewMeasure& Now, const TArray<float>* NowNoise)
 {
-    TArray<float> Loss, Colour;
-    BlockChange(Saved.Frame, Now, Loss, Colour);
-    const int32 Blocks = Loss.Num();
-    TArray<float> Ratio; // above 1: changed beyond the block's noise
-    for (int32 Block = 0; Block < Blocks; ++Block)
+    TArray<float> Flip;
+    PixelFlip(Saved.Frame, Now, Flip);
+    const int32 Blocks = Now.BlocksX * Now.BlocksY;
+    const bool bNoise = Saved.NoiseFlip.Num() == Flip.Num();
+    const bool bNowNoise = NowNoise && NowNoise->Num() == Flip.Num();
+    TArray<float> Ratio; // at or above 1: the block changed (MinChanged of its pixels changed beyond their noise)
+    Ratio.Init(0.f, Blocks);
+    for (int32 Block = 0; Block < Blocks && Flip.Num() > 0; ++Block)
     {
-        Ratio.Add(FMath::Max(Loss[Block] / (LossFloor + NoiseFactor * Saved.NoiseLoss[Block]),
-                             Colour[Block] / (ColourFloor + NoiseFactor * Saved.NoiseColour[Block])));
+        int32 Changed = 0;
+        for (int32 Y = (Block / Now.BlocksX) * DiffBlock; Y < (Block / Now.BlocksX + 1) * DiffBlock; ++Y)
+        {
+            for (int32 X = (Block % Now.BlocksX) * DiffBlock; X < (Block % Now.BlocksX + 1) * DiffBlock; ++X)
+            {
+                const int32 At = Y * Now.Size.X + X;
+                // Beyond the noise of either side: the renderer's own variation where the frame was saved, and where it is now.
+                const float Noise = FMath::Max(bNoise ? Saved.NoiseFlip[At] : 0.f, bNowNoise ? (*NowNoise)[At] : 0.f);
+                Changed += Flip[At] > PixelThreshold && Flip[At] > NoiseFactor * Noise ? 1 : 0;
+            }
+        }
+        Ratio[Block] = float(Changed) / MinChanged;
     }
     // Changed blocks up to one block apart, corners included: a moved object's outline and the shading it changes
     // around it are one region, not several.
@@ -167,7 +161,7 @@ TSharedPtr<FJsonObject> CompareFrames(const FString& Name, const FSavedView& Sav
     TArray<FRegion> Regions;
     for (int32 Seed = 0; Seed < Blocks; ++Seed)
     {
-        if (Seen[Seed] || Ratio[Seed] <= 1.f)
+        if (Seen[Seed] || Ratio[Seed] < 1.f)
         {
             continue;
         }
@@ -186,7 +180,7 @@ TSharedPtr<FJsonObject> CompareFrames(const FString& Name, const FSavedView& Sav
             {
                 const int32 NX = X + Near % 5 - 2, NY = Y + Near / 5 - 2;
                 const int32 Next = NY * Now.BlocksX + NX;
-                if (NX >= 0 && NY >= 0 && NX < Now.BlocksX && NY < Now.BlocksY && !Seen[Next] && Ratio[Next] > 1.f)
+                if (NX >= 0 && NY >= 0 && NX < Now.BlocksX && NY < Now.BlocksY && !Seen[Next] && Ratio[Next] >= 1.f)
                 {
                     Seen[Next] = true;
                     Open.Add(Next);

@@ -1,9 +1,11 @@
 #include "Domains/Texture/McpTextureShared.h"
 #include "Domains/Texture/McpTextRaster.h"
+#include "Domains/Texture/McpVectorShapes.h"
 
 #include "Engine/Font.h"
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Misc/App.h"
 #include "Rendering/SlateRenderer.h"
 #include "RenderingThread.h"
 #include "Slate/WidgetRenderer.h"
@@ -83,9 +85,7 @@ bool McpRasterizeText(const FString& Text, const FSlateFontInfo& Font, ETextJust
 TSharedPtr<FJsonObject> HandleCreateTextTexture(const TSharedPtr<FJsonObject>& Params)
 {
     TSharedPtr<FJsonObject> Response = McpHandlerUtils::CreateResultObject();
-    FString Path;
-    FString Name;
-    FString Error;
+    FString Path, Name, Error;
     if (!ResolveOutputTarget(Params, TEXT("/Game/Textures"), FString(), Path, Name, Error))
     {
         TEXTURE_ERROR_RESPONSE(Error);
@@ -95,8 +95,17 @@ TSharedPtr<FJsonObject> HandleCreateTextTexture(const TSharedPtr<FJsonObject>& P
     {
         TEXTURE_ERROR_RESPONSE(TEXT("text is required: the words to draw (a newline starts a new line)."));
     }
-    int32 Width = 0;
-    int32 Height = 0;
+    // Colours are read before anything is drawn: one given in no colour shape is refused, never drawn as its default.
+    FLinearColor Ink = FLinearColor::White, InkTo, Back(0, 0, 0, 0), OutlineColor = FLinearColor::Black, ShadowColor(0.f, 0.f, 0.f, 0.6f);
+    const bool bGradient = Params->HasField(TEXT("colorTo"));
+    const auto Unread = [&](const TCHAR* Field, FLinearColor& Into) { return !McpVectorShapes::ReadColorField(Params, Field, Into, Error); };
+    if (Unread(TEXT("color"), Ink) || (InkTo = Ink, Unread(TEXT("colorTo"), InkTo)) || Unread(TEXT("backgroundColor"), Back) ||
+        Unread(TEXT("outlineColor"), OutlineColor) || Unread(TEXT("shadowColor"), ShadowColor))
+    {
+        Response->SetStringField(TEXT("errorCode"), TEXT("INVALID_PARAMETER_TYPE"));
+        TEXTURE_ERROR_RESPONSE(Error);
+    }
+    int32 Width = 0, Height = 0;
     if (!ValidateGeneratedTextureDimensions(GetJsonNumberField(Params, TEXT("width"), 1024),
                                             GetJsonNumberField(Params, TEXT("height"), 256),
                                             TEXT("width"), TEXT("height"), Width, Height, Error))
@@ -104,8 +113,7 @@ TSharedPtr<FJsonObject> HandleCreateTextTexture(const TSharedPtr<FJsonObject>& P
         TEXTURE_ERROR_RESPONSE(Error);
     }
 
-    FString Family = GetJsonStringField(Params, TEXT("fontFamily"), TEXT("/Engine/EngineFonts/Roboto"));
-    Family = McpToObjectPath(Family);
+    const FString Family = McpToObjectPath(GetJsonStringField(Params, TEXT("fontFamily"), TEXT("/Engine/EngineFonts/Roboto")));
     UFont* FontAsset = LoadObject<UFont>(nullptr, *Family);
     const FCompositeFont* Composite = FontAsset ? FontAsset->GetCompositeFont() : nullptr;
     if (!Composite)
@@ -113,10 +121,7 @@ TSharedPtr<FJsonObject> HandleCreateTextTexture(const TSharedPtr<FJsonObject>& P
         TEXTURE_ERROR_RESPONSE(FString::Printf(TEXT("fontFamily '%s' is not a Font asset (e.g. /Engine/EngineFonts/Roboto)."), *Family));
     }
     TArray<FString> Faces;
-    for (const FTypefaceEntry& Entry : Composite->DefaultTypeface.Fonts)
-    {
-        Faces.Add(Entry.Name.ToString());
-    }
+    for (const FTypefaceEntry& Entry : Composite->DefaultTypeface.Fonts) Faces.Add(Entry.Name.ToString());
     const FString Typeface = GetJsonStringField(Params, TEXT("typeface"), Faces.Contains(TEXT("Bold")) ? TEXT("Bold") : TEXT(""));
     if (!Typeface.IsEmpty() && !Faces.Contains(Typeface))
     {
@@ -140,42 +145,107 @@ TSharedPtr<FJsonObject> HandleCreateTextTexture(const TSharedPtr<FJsonObject>& P
     {
         TEXTURE_ERROR_RESPONSE(FString::Printf(TEXT("padding %.0f leaves no room in a %dx%d texture."), Padding, Width, Height));
     }
-    const int32 FontSize = McpFitFontSize(Text, Font, FVector2f(Width - Padding * 2.f, Height - Padding * 2.f));
+    // Styling for titles, logos and signs: an outline round the letters, a drop shadow under them, and a fill that
+    // runs from color at the top of the lettering to colorTo at its foot. The text is fitted inside the padding with
+    // room left for the outline and the shadow, so neither is cut off.
+    const float OutlineWidth = FMath::Clamp(static_cast<float>(GetJsonNumberField(Params, TEXT("outlineWidth"), 0.0)), 0.f, 64.f);
+    FVector2f ShadowOffset(0.f, 0.f);
+    const TArray<TSharedPtr<FJsonValue>>* ShadowArr = nullptr;
+    if (Params->TryGetArrayField(TEXT("shadowOffset"), ShadowArr) && ShadowArr && ShadowArr->Num() == 2)
+    {
+        ShadowOffset = FVector2f(static_cast<float>((*ShadowArr)[0]->AsNumber()), static_cast<float>((*ShadowArr)[1]->AsNumber()));
+    }
+    const bool bShadow = Params->HasField(TEXT("shadowColor")) || !ShadowOffset.IsNearlyZero();
+    if (bShadow && ShadowOffset.IsNearlyZero()) ShadowOffset = FVector2f(FMath::Max(2.f, FMath::Min(Width, Height) * 0.015f));
+    const float Room = OutlineWidth + FMath::Max(FMath::Abs(ShadowOffset.X), FMath::Abs(ShadowOffset.Y));
+    if ((Padding + Room) * 2.f >= FMath::Min(Width, Height))
+    {
+        TEXTURE_ERROR_RESPONSE(FString::Printf(TEXT("padding %.0f with outlineWidth and shadowOffset leaves no room in a %dx%d texture."), Padding, Width, Height));
+    }
+    const int32 FontSize = McpFitFontSize(Text, Font, FVector2f(Width - (Padding + Room) * 2.f, Height - (Padding + Room) * 2.f));
     Font.Size = FontSize;
 
+    // Slate draws the lettering into a render target, which an editor that does not render (-nullrhi) never fills:
+    // that is said once the request is known good, under its own code, rather than as pixels that could not be read back.
+    if (!FApp::CanEverRender())
+    {
+        Response->SetStringField(TEXT("errorCode"), TEXT("NO_RENDERER"));
+        TEXTURE_ERROR_RESPONSE(TEXT("This editor does not render (-nullrhi): text is drawn by Slate into a render target. Run with rendering."));
+    }
     TArray<FColor> Coverage;
     if (!McpRasterizeText(Text, Font, Justify, FIntPoint(Width, Height), Coverage))
     {
         TEXTURE_ERROR_RESPONSE(TEXT("Slate drew the text, but its pixels could not be read back."));
     }
 
-    // The text colour over the background, straight alpha: a transparent background keeps the
-    // text colour under every edge, so the texture has no dark fringe where it is filtered.
-    const FLinearColor Ink = ExtractLinearColorField(Params, TEXT("color"), FLinearColor::White);
-    const FLinearColor Back = ExtractLinearColorField(Params, TEXT("backgroundColor"), FLinearColor(0, 0, 0, 0));
-    TArray<uint8> PixelData;
-    PixelData.SetNumUninitialized(Width * Height * 4);
+    // Layers, bottom up, in straight alpha: background, shadow (the outlined shape moved by shadowOffset), outline,
+    // then the letters (color, or color to colorTo down the lettering). A transparent background keeps each layer's
+    // colour under its own edges, so the texture has no dark fringe where it is filtered.
     FIntPoint InkMin(Width, Height);
     FIntPoint InkMax(-1, -1);
     for (int32 Index = 0; Index < Coverage.Num(); ++Index)
     {
-        const float Cover = Coverage[Index].A / 255.f;
-        const float InkAlpha = Ink.A * Cover;
-        const float BackAlpha = Back.A * (1.f - Cover);
-        const float Alpha = InkAlpha + BackAlpha;
-        FLinearColor Out = Alpha > 0.f ? (Ink * InkAlpha + Back * BackAlpha) / Alpha : Ink;
-        Out.A = Alpha;
-        const FColor Quantized = Out.GetClamped().QuantizeRound();
-        PixelData[Index * 4 + 0] = Quantized.B;
-        PixelData[Index * 4 + 1] = Quantized.G;
-        PixelData[Index * 4 + 2] = Quantized.R;
-        PixelData[Index * 4 + 3] = Quantized.A;
         if (Coverage[Index].A > 0)
         {
             const FIntPoint Pixel(Index % Width, Index / Width);
             InkMin = FIntPoint(FMath::Min(InkMin.X, Pixel.X), FMath::Min(InkMin.Y, Pixel.Y));
             InkMax = FIntPoint(FMath::Max(InkMax.X, Pixel.X), FMath::Max(InkMax.Y, Pixel.Y));
         }
+    }
+    // Shape coverage: the letters widened by outlineWidth (exact distance to the ink, one pixel of soft edge).
+    TArray<float> Shape;
+    Shape.SetNumUninitialized(Width * Height);
+    if (OutlineWidth > 0.f)
+    {
+        TArray<float> Dist2;
+        McpDistanceToInk(Coverage, Width, Height, Dist2);
+        for (int32 I = 0; I < Shape.Num(); ++I)
+        {
+            const float Grow = FMath::Clamp(OutlineWidth + 0.5f - FMath::Sqrt(Dist2[I]), 0.f, 1.f);
+            Shape[I] = FMath::Max(Grow, Coverage[I].A / 255.f);
+        }
+    }
+    else
+    {
+        for (int32 I = 0; I < Shape.Num(); ++I) Shape[I] = Coverage[I].A / 255.f;
+    }
+    const auto Over = [](FLinearColor& Dst, const FLinearColor& Src, float A)
+    {
+        if (A <= 0.f) return;
+        const float OutA = A + Dst.A * (1.f - A);
+        const FLinearColor Rgb = OutA > 0.f ? (Src * A + Dst * Dst.A * (1.f - A)) / OutA : Src;
+        Dst = FLinearColor(Rgb.R, Rgb.G, Rgb.B, OutA);
+    };
+    const int32 Sx = FMath::RoundToInt(ShadowOffset.X), Sy = FMath::RoundToInt(ShadowOffset.Y);
+    const float InkTop = static_cast<float>(InkMin.Y), InkSpan = FMath::Max(1.f, static_cast<float>(InkMax.Y - InkMin.Y));
+    TArray<uint8> PixelData;
+    PixelData.SetNumUninitialized(Width * Height * 4);
+    for (int32 Index = 0; Index < Coverage.Num(); ++Index)
+    {
+        const int32 X = Index % Width, Y = Index / Width;
+        const float Cover = Coverage[Index].A / 255.f;
+        const FLinearColor Fill = bGradient ? FMath::Lerp(Ink, InkTo, FMath::Clamp((Y - InkTop) / InkSpan, 0.f, 1.f)) : Ink;
+        FLinearColor Out = Back;
+        // No layer under the letters and none over the background: a lone letter keeps its own colour at its edge.
+        if (Back.A <= 0.f) Out = FLinearColor(Fill.R, Fill.G, Fill.B, 0.f);
+        if (bShadow)
+        {
+            const int32 X0 = X - Sx, Y0 = Y - Sy;
+            const float Sh = (X0 >= 0 && X0 < Width && Y0 >= 0 && Y0 < Height) ? Shape[Y0 * Width + X0] : 0.f;
+            if (Out.A <= 0.f && Sh > 0.f) Out = FLinearColor(ShadowColor.R, ShadowColor.G, ShadowColor.B, 0.f);
+            Over(Out, ShadowColor, Sh * ShadowColor.A);
+        }
+        if (OutlineWidth > 0.f)
+        {
+            if (Out.A <= 0.f && Shape[Index] > 0.f) Out = FLinearColor(OutlineColor.R, OutlineColor.G, OutlineColor.B, 0.f);
+            Over(Out, OutlineColor, Shape[Index] * OutlineColor.A);
+        }
+        Over(Out, Fill, Cover * Fill.A);
+        const FColor Quantized = Out.GetClamped().QuantizeRound();
+        PixelData[Index * 4 + 0] = Quantized.B;
+        PixelData[Index * 4 + 1] = Quantized.G;
+        PixelData[Index * 4 + 2] = Quantized.R;
+        PixelData[Index * 4 + 3] = Quantized.A;
     }
     if (InkMax.X < 0)
     {

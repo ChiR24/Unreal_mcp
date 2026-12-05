@@ -72,21 +72,14 @@ bool HandleStructLifecycleActions(UEngineWireSubsystem& Bridge, const FString& R
             return true;
         }
 
-        // The engine re-seeds a placeholder member when the seeded one goes: a UserDefinedStruct cannot persist empty.
-        UUserDefinedStruct* S = CreateUnseededUserStruct(Package, SanitizedName);
+        // The engine seeds one placeholder member: a UserDefinedStruct cannot persist empty.
+        UUserDefinedStruct* S = CreateSeededUserStruct(Package, SanitizedName);
         if (!S)
         {
             Bridge.SendAutomationError(RequestingSocket, RequestId,
                 TEXT("Failed to create user defined struct"), TEXT("ASSET_CREATE_FAILED"));
             return true;
         }
-        // Capture the re-seeded placeholder by GUID now, while it is the only
-        // thing in the struct, so it can be dropped once the requested members
-        // exist. Matching "MemberVar*" by name later would also catch a member
-        // the caller actually asked for.
-        TArray<FGuid> PlaceholderGuids;
-        for (const FStructVariableDescription& Var : FStructureEditorUtils::GetVarDesc(S)) { PlaceholderGuids.Add(Var.VarGuid); }
-
         if (bHasMembers)
         {
             TArray<FString> ApplyFailures;
@@ -110,12 +103,11 @@ bool HandleStructLifecycleActions(UEngineWireSubsystem& Bridge, const FString& R
         // surfaced as a phantom memberVar_0 column in every DataTable built on
         // the struct - and edit_struct has no member-remove to clean it up.
         // Only when nothing else was applied does it stay, and get reported.
-        int32 PlaceholderMembers = PlaceholderGuids.Num();
-        if (bHasMembers && FStructureEditorUtils::GetVarDesc(S).Num() > PlaceholderMembers)
+        if (bHasMembers)
         {
-            for (const FGuid& G : PlaceholderGuids) { FStructureEditorUtils::RemoveVariable(S, G); }
-            PlaceholderMembers = 0;
+            DropSeededMember(S);
         }
+        const int32 PlaceholderMembers = SeededMember(S).IsValid() ? 1 : 0;
         // Compile so the struct is in a valid, consistent (UpToDate) state.
         FStructureEditorUtils::CompileStructure(S);
 

@@ -39,7 +39,7 @@ export const RELATIONS_RECORDS: readonly CapabilityRecordSource[] = [
       nameFilter: { type: 'string', description: 'Report only the relations and patterns of actors whose label or object name contains this text; with actorNames, of the named actors that also match.' },
       center: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } }, additionalProperties: false, description: 'With radius: judge only the actors whose bounds come within radius cm of this point (named actors always count). Refused without radius.' },
       radius: { type: 'number', description: 'With center: the radius in cm of the area judged; above 0. Refused without center.' },
-      maxActors: { type: 'number', description: 'At most this many actors are judged (1-400, default 300): named actors first, then the nearest to center, else the largest. A level cut short says so with truncated and actorsInScope.' },
+      maxActors: { type: 'number', description: 'At most this many actors are judged (1-400, default 300): named actors first, then the nearest to center (with no center, the nearest to the named actors), else the largest. A level cut short says so with truncated and actorsInScope.' },
     },
     required: [],
     outputProps: {
@@ -221,7 +221,7 @@ export const RELATIONS_RECORDS: readonly CapabilityRecordSource[] = [
     action: 'suggest_companions',
     domain: DOMAIN,
     family: FAMILY_RELATIONS,
-    topics: ['what goes with this prop', 'dress around a prop', 'complete the scene', 'props that belong together', 'suggest props'],
+    topics: ['what goes with this prop', 'dress around a prop', 'props that belong together', 'suggest props'],
     summary: 'Suggest what goes with a placed prop (anchor), from the levels learned with learn_layout_style: the meshes most often found on, beside or near that mesh, best first, each with how many go with one copy (perAnchor), its usual distance, direction (bearing) and turn (yaw) relative to the anchor, and a nextCall that spawns one there (a control_actor spawn call). After spawning, arrange_by_relations settles it (Lamp on Table, Chair nextTo Table). NO_LAYOUT_STATS until a level was learned.',
     whenToUse: ['A table, desk or shelf was placed and should get what this project usually puts with it.'],
     whenNotToUse: ['Nothing was learned yet (learn_layout_style first).', 'The props are already chosen: place them with spawn and arrange_by_relations.'],

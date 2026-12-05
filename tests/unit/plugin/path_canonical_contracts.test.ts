@@ -19,7 +19,7 @@ const code = (file: string): string =>
 
 describe('request paths go through the shared canonicalizer before a load', () => {
   it('PCG texture, post-process LUT, scene-capture target and SCS assets', () => {
-    const pcg = code('Domains/PCG/McpPCGSpawnerSettings.cpp');
+    const pcg = code('../../EngineWirePCG/Private/McpPCGSpawnerSettings.cpp');
     expect(pcg).toContain('LoadPCGAsset<UTexture>(TexturePath');
     expect(pcg).not.toContain('LoadObject<UTexture>(nullptr, *TexturePath)');
     const lut = code('Domains/Render/McpRenderPostProcessColor.cpp');

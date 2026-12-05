@@ -10,6 +10,8 @@ import { LOGPOINT_RECORDS } from './logpoints.data.js';
 import { RUNTIME_RECORDS } from './runtime.data.js';
 import { STATS_RECORDS } from './stats.data.js';
 import { OBJECT_PROPERTY_RECORDS } from './object-property.data.js';
+import { WORLD_GRAPH_RECORDS } from './world-graph.data.js';
+import { LOOK_RECORDS } from './look.data.js';
 import { applyFolds } from '../shared/fold.js';
 import { INSPECT_FOLDS } from '../folds/inspect.folds.js';
 
@@ -26,6 +28,8 @@ export const INSPECT_UNFOLDED_SOURCES: readonly CapabilityRecordSource[] = [
   ...STATS_RECORDS,
   ...EXPLAIN_RECORDS,
   ...LOGPOINT_RECORDS,
+  ...WORLD_GRAPH_RECORDS,
+  ...LOOK_RECORDS,
   EDITOR_SETTINGS_RECORD,
 ];
 

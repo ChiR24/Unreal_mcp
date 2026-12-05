@@ -190,7 +190,7 @@ bool ResolveLevelBlueprintGraph(
 {
     OutBlueprint = nullptr;
     OutGraph = nullptr;
-    UWorld* World = GetEditorWorld();
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
     FString LevelError = TEXT("No editor world available");
     OutLevel = World ? ResolveTargetLevelForBlueprintRequest(World, Payload, LevelError) : nullptr;
     if (!OutLevel)

@@ -1,0 +1,427 @@
+{
+  "description": "A crowd's day an actor carries for its agents to follow: CrowdAgents agents over CrowdPeriods periods, the place of agent A in period P at CrowdTargets[A x CrowdPeriods + P] (a smart object slot's standing point, or the agent's home in CrowdHomes), the way to face there in CrowdYaws and the activity in CrowdActivities (None at home). CrowdMinutePeriod gives the period of each minute of the day; the game's clock starts at CrowdStartHour and runs CrowdSecondsPerHour game seconds to the hour. The schedule's rows (CrowdRow*: activity, from and to in minutes past midnight, agents) and the walk speed and arrival share the plan was made for are kept for manage_ai verify_crowd_schedule. manage_ai plan_crowd_schedule fills them. ScheduleTargetAt(Index, Seconds) gives agent Index its place for a game time in seconds: Found is false for an index the plan has no agent for.",
+  "tag": "CrowdSchedule",
+  "variables": [
+    {
+      "variableName": "CrowdAgents",
+      "variableType": "Int",
+      "category": "Crowd Schedule",
+      "defaultValue": 0
+    },
+    {
+      "variableName": "CrowdPeriods",
+      "variableType": "Int",
+      "category": "Crowd Schedule",
+      "defaultValue": 1
+    },
+    {
+      "variableName": "CrowdSecondsPerHour",
+      "variableType": "Float",
+      "category": "Crowd Schedule",
+      "defaultValue": 60
+    },
+    {
+      "variableName": "CrowdStartHour",
+      "variableType": "Float",
+      "category": "Crowd Schedule",
+      "defaultValue": 0
+    },
+    {
+      "variableName": "CrowdWalkCmS",
+      "variableType": "Float",
+      "category": "Crowd Schedule",
+      "defaultValue": 600
+    },
+    {
+      "variableName": "CrowdArrivePercent",
+      "variableType": "Float",
+      "category": "Crowd Schedule",
+      "defaultValue": 25
+    },
+    {
+      "variableName": "CrowdMinutePeriod",
+      "variableType": "Array:Int",
+      "category": "Crowd Schedule"
+    },
+    {
+      "variableName": "CrowdHomes",
+      "variableType": "Array:Vector",
+      "category": "Crowd Schedule"
+    },
+    {
+      "variableName": "CrowdTargets",
+      "variableType": "Array:Vector",
+      "category": "Crowd Schedule"
+    },
+    {
+      "variableName": "CrowdYaws",
+      "variableType": "Array:Float",
+      "category": "Crowd Schedule"
+    },
+    {
+      "variableName": "CrowdActivities",
+      "variableType": "Array:Name",
+      "category": "Crowd Schedule"
+    },
+    {
+      "variableName": "CrowdRowActivities",
+      "variableType": "Array:Name",
+      "category": "Crowd Schedule"
+    },
+    {
+      "variableName": "CrowdRowFrom",
+      "variableType": "Array:Int",
+      "category": "Crowd Schedule"
+    },
+    {
+      "variableName": "CrowdRowTo",
+      "variableType": "Array:Int",
+      "category": "Crowd Schedule"
+    },
+    {
+      "variableName": "CrowdRowAgents",
+      "variableType": "Array:Int",
+      "category": "Crowd Schedule"
+    }
+  ],
+  "functions": [
+    {
+      "id": "crowdAt",
+      "functionName": "ScheduleTargetAt",
+      "pure": true,
+      "inputs": [
+        {
+          "name": "Index",
+          "type": "Int"
+        },
+        {
+          "name": "Seconds",
+          "type": "Float"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Target",
+          "type": "Vector"
+        },
+        {
+          "name": "Yaw",
+          "type": "Float"
+        },
+        {
+          "name": "Activity",
+          "type": "Name"
+        },
+        {
+          "name": "Found",
+          "type": "Bool"
+        }
+      ],
+      "operations": [
+        {
+          "edit": "create_node",
+          "id": "caSph",
+          "nodeType": "VariableGet",
+          "memberName": "CrowdSecondsPerHour"
+        },
+        {
+          "edit": "create_node",
+          "id": "caStart",
+          "nodeType": "VariableGet",
+          "memberName": "CrowdStartHour"
+        },
+        {
+          "edit": "create_node",
+          "id": "caHours",
+          "nodeType": "CallFunction",
+          "memberName": "Divide_DoubleDouble",
+          "memberClass": "/Script/Engine.KismetMathLibrary"
+        },
+        {
+          "edit": "create_node",
+          "id": "caAt",
+          "nodeType": "CallFunction",
+          "memberName": "Add_DoubleDouble",
+          "memberClass": "/Script/Engine.KismetMathLibrary"
+        },
+        {
+          "edit": "create_node",
+          "id": "caMinutes",
+          "nodeType": "CallFunction",
+          "memberName": "Multiply_DoubleDouble",
+          "memberClass": "/Script/Engine.KismetMathLibrary",
+          "pinDefaults": {
+            "B": 60
+          }
+        },
+        {
+          "edit": "create_node",
+          "id": "caFloor",
+          "nodeType": "CallFunction",
+          "memberName": "FFloor",
+          "memberClass": "/Script/Engine.KismetMathLibrary"
+        },
+        {
+          "edit": "create_node",
+          "id": "caDay",
+          "nodeType": "CallFunction",
+          "memberName": "Percent_IntInt",
+          "memberClass": "/Script/Engine.KismetMathLibrary",
+          "pinDefaults": {
+            "B": 1440
+          }
+        },
+        {
+          "edit": "create_node",
+          "id": "caTable",
+          "nodeType": "VariableGet",
+          "memberName": "CrowdMinutePeriod"
+        },
+        {
+          "edit": "create_node",
+          "id": "caPeriod",
+          "nodeType": "CallFunction",
+          "memberName": "Array_Get",
+          "memberClass": "/Script/Engine.KismetArrayLibrary"
+        },
+        {
+          "edit": "create_node",
+          "id": "caPeriods",
+          "nodeType": "VariableGet",
+          "memberName": "CrowdPeriods"
+        },
+        {
+          "edit": "create_node",
+          "id": "caAgents",
+          "nodeType": "VariableGet",
+          "memberName": "CrowdAgents"
+        },
+        {
+          "edit": "create_node",
+          "id": "caRow",
+          "nodeType": "CallFunction",
+          "memberName": "Multiply_IntInt",
+          "memberClass": "/Script/Engine.KismetMathLibrary"
+        },
+        {
+          "edit": "create_node",
+          "id": "caIndex",
+          "nodeType": "CallFunction",
+          "memberName": "Add_IntInt",
+          "memberClass": "/Script/Engine.KismetMathLibrary"
+        },
+        {
+          "edit": "create_node",
+          "id": "caIn",
+          "nodeType": "CallFunction",
+          "memberName": "InRange_IntInt",
+          "memberClass": "/Script/Engine.KismetMathLibrary",
+          "pinDefaults": {
+            "Min": 0,
+            "InclusiveMin": true,
+            "InclusiveMax": false
+          }
+        },
+        {
+          "edit": "create_node",
+          "id": "caBranch",
+          "nodeType": "Branch"
+        },
+        {
+          "edit": "create_node",
+          "id": "caTargets",
+          "nodeType": "VariableGet",
+          "memberName": "CrowdTargets"
+        },
+        {
+          "edit": "create_node",
+          "id": "caYaws",
+          "nodeType": "VariableGet",
+          "memberName": "CrowdYaws"
+        },
+        {
+          "edit": "create_node",
+          "id": "caActs",
+          "nodeType": "VariableGet",
+          "memberName": "CrowdActivities"
+        },
+        {
+          "edit": "create_node",
+          "id": "caTarget",
+          "nodeType": "CallFunction",
+          "memberName": "Array_Get",
+          "memberClass": "/Script/Engine.KismetArrayLibrary"
+        },
+        {
+          "edit": "create_node",
+          "id": "caYaw",
+          "nodeType": "CallFunction",
+          "memberName": "Array_Get",
+          "memberClass": "/Script/Engine.KismetArrayLibrary"
+        },
+        {
+          "edit": "create_node",
+          "id": "caAct",
+          "nodeType": "CallFunction",
+          "memberName": "Array_Get",
+          "memberClass": "/Script/Engine.KismetArrayLibrary"
+        },
+        {
+          "edit": "create_node",
+          "id": "caNone",
+          "nodeType": "FunctionResult",
+          "pinDefaults": {
+            "Found": false,
+            "Yaw": 0
+          }
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$crowdAt.Seconds",
+          "to": "$caHours.A"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$caSph.CrowdSecondsPerHour",
+          "to": "$caHours.B"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$caHours.ReturnValue",
+          "to": "$caAt.A"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$caStart.CrowdStartHour",
+          "to": "$caAt.B"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$caAt.ReturnValue",
+          "to": "$caMinutes.A"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$caMinutes.ReturnValue",
+          "to": "$caFloor.A"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$caFloor.ReturnValue",
+          "to": "$caDay.A"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$caTable.CrowdMinutePeriod",
+          "to": "$caPeriod.TargetArray"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$caDay.ReturnValue",
+          "to": "$caPeriod.Index"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$crowdAt.Index",
+          "to": "$caRow.A"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$caPeriods.CrowdPeriods",
+          "to": "$caRow.B"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$caRow.ReturnValue",
+          "to": "$caIndex.A"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$caPeriod.Item",
+          "to": "$caIndex.B"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$crowdAt.Index",
+          "to": "$caIn.Value"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$caAgents.CrowdAgents",
+          "to": "$caIn.Max"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$crowdAt.then",
+          "to": "$caBranch.execute"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$caIn.ReturnValue",
+          "to": "$caBranch.Condition"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$caTargets.CrowdTargets",
+          "to": "$caTarget.TargetArray"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$caIndex.ReturnValue",
+          "to": "$caTarget.Index"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$caYaws.CrowdYaws",
+          "to": "$caYaw.TargetArray"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$caIndex.ReturnValue",
+          "to": "$caYaw.Index"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$caActs.CrowdActivities",
+          "to": "$caAct.TargetArray"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$caIndex.ReturnValue",
+          "to": "$caAct.Index"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$caBranch.then",
+          "to": "$crowdAt_return.execute"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$caTarget.Item",
+          "to": "$crowdAt_return.Target"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$caYaw.Item",
+          "to": "$crowdAt_return.Yaw"
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$caAct.Item",
+          "to": "$crowdAt_return.Activity"
+        },
+        {
+          "edit": "set_pin_default_value",
+          "nodeId": "$crowdAt_return",
+          "pinName": "Found",
+          "propertyValue": true
+        },
+        {
+          "edit": "connect_pins",
+          "from": "$caBranch.else",
+          "to": "$caNone.execute"
+        }
+      ]
+    }
+  ]
+}

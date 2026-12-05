@@ -1,5 +1,6 @@
 #include "Domains/WidgetAuthoring/McpWidgetActions.h"
 #include "Domains/WidgetAuthoring/McpWidgetPayload.h"
+#include "Domains/WidgetAuthoring/Components/McpWidgetListEntry.h"
 #include "Domains/WidgetAuthoring/Styling/McpWidgetStyleText.h"
 #include "Domains/WidgetAuthoring/Templates/McpWidgetSpec.h"
 
@@ -64,17 +65,6 @@ bool HandleWidgetAuthoringTypedComponents(
         if (Payload->HasField(Field))
         {
             Apply(static_cast<float>(GetJsonNumberField(Payload, Field, Default)));
-        }
-    };
-
-    const auto ApplyOrientation = [&Payload](UWidget* Widget)
-    {
-        FByteProperty* Orientation = FindFProperty<FByteProperty>(Widget->GetClass(), TEXT("Orientation"));
-        const FString Wanted = GetJsonStringField(Payload, TEXT("orientation"));
-        if (Orientation && !Wanted.IsEmpty())
-        {
-            Orientation->SetPropertyValue_InContainer(Widget, static_cast<uint8>(
-                Wanted.Equals(TEXT("Horizontal"), ESearchCase::IgnoreCase) ? Orient_Horizontal : Orient_Vertical));
         }
     };
 
@@ -164,13 +154,28 @@ bool HandleWidgetAuthoringTypedComponents(
             ReadFloat(TEXT("delta"), 1.0, [SpinBox](float V) { SpinBox->SetDelta(V); });
         });
     }
-    if (SubAction.Equals(TEXT("add_list_view"), ESearchCase::IgnoreCase))
+    const bool bTree = SubAction.Equals(TEXT("add_tree_view"), ESearchCase::IgnoreCase);
+    if (bTree || SubAction.Equals(TEXT("add_list_view"), ESearchCase::IgnoreCase))
     {
-        return Add(UListView::StaticClass(), TEXT("ListView"), TEXT("list view"), ApplyOrientation);
-    }
-    if (SubAction.Equals(TEXT("add_tree_view"), ESearchCase::IgnoreCase))
-    {
-        return Add(UTreeView::StaticClass(), TEXT("TreeView"), TEXT("tree view"), ApplyOrientation);
+        UClass* Entry = nullptr;
+        FString Code;
+        const FString Problem = McpResolveListEntryClass(GetJsonStringField(Payload, TEXT("entryWidgetClass")), Entry, Code);
+        if (!Problem.IsEmpty())
+        {
+            Subsystem.SendAutomationError(RequestingSocket, RequestId, Problem, Code);
+            return true;
+        }
+        return Add(bTree ? UTreeView::StaticClass() : UListView::StaticClass(), bTree ? TEXT("TreeView") : TEXT("ListView"),
+                   bTree ? TEXT("tree view") : TEXT("list view"), [&](UWidget* Widget)
+        {
+            const FString Wanted = GetJsonStringField(Payload, TEXT("orientation"));
+            if (FByteProperty* Orientation = FindFProperty<FByteProperty>(Widget->GetClass(), TEXT("Orientation")); Orientation && !Wanted.IsEmpty())
+            {
+                Orientation->SetPropertyValue_InContainer(Widget, static_cast<uint8>(
+                    Wanted.Equals(TEXT("Horizontal"), ESearchCase::IgnoreCase) ? Orient_Horizontal : Orient_Vertical));
+            }
+            ResultJson->SetBoolField(TEXT("entryInterfaceAdded"), McpSetListEntryClass(Widget, Entry));
+        });
     }
     if (SubAction.Equals(TEXT("add_rich_text_block"), ESearchCase::IgnoreCase))
     {
@@ -198,14 +203,8 @@ bool HandleWidgetAuthoringTypedComponents(
         UClass* Class = bMultiLine ? UMultiLineEditableTextBox::StaticClass() : UEditableTextBox::StaticClass();
         return Add(Class, TEXT("TextInput"), TEXT("text input"), [&](UWidget* Widget)
         {
-            if (UMultiLineEditableTextBox* MultiLine = Cast<UMultiLineEditableTextBox>(Widget))
-            {
-                MultiLine->SetHintText(HintText);
-            }
-            else
-            {
-                CastChecked<UEditableTextBox>(Widget)->SetHintText(HintText);
-            }
+            UMultiLineEditableTextBox* MultiLine = Cast<UMultiLineEditableTextBox>(Widget);
+            MultiLine ? MultiLine->SetHintText(HintText) : CastChecked<UEditableTextBox>(Widget)->SetHintText(HintText);
         });
     }
     if (SubAction.Equals(TEXT("add_combo_box"), ESearchCase::IgnoreCase))

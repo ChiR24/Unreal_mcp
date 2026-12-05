@@ -37,6 +37,7 @@ bool UEngineWireSubsystem::HandleManageNiagaraAuthoringAction(
     if (McpNiagaraAuthoringHandlers::HandleDataInterfaceAction(Context, SubAction)) return true;
     if (McpNiagaraAuthoringHandlers::HandleEventAction(Context, SubAction)) return true;
     if (McpNiagaraAuthoringHandlers::HandleSimulationAction(Context, SubAction)) return true;
+    if (McpNiagaraAuthoringHandlers::HandleScalabilityAction(Context, SubAction)) return true;
     if (McpNiagaraAuthoringHandlers::HandleInfoValidationAction(Context, SubAction)) return true;
 
     SendAutomationError(RequestingSocket, RequestId, FString::Printf(TEXT("Unknown subAction: %s"), *SubAction), TEXT("INVALID_SUBACTION"));

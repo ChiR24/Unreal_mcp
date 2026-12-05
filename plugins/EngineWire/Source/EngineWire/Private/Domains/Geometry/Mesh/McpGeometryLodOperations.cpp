@@ -58,6 +58,22 @@ bool HandleGenerateLODsGeometry(UEngineWireSubsystem* Self, const FString& Reque
     // mesh asset, which then gets progressive LODs.
     const FString ActorName = GetJsonStringField(Payload, TEXT("actorName"));
     const int32 LODCount = FMath::Clamp(GetJsonIntField(Payload, TEXT("lodCount"), 4), 1, 50);
+    // A static mesh actor's LODs go on the mesh asset it draws (with set_lod_settings' guards): it was refused as no
+    // actor, so the LODs set_lod_settings then edits never existed.
+    if (!ActorName.IsEmpty() && !FindActorOfClassForMcp<ADynamicMeshActor>(McpHandlerUtils::GetEditorWorld(), ActorName))
+    {
+        UStaticMesh* Drawn = ResolveLodMesh(Self, RequestId, Payload, Socket);
+        if (!Drawn) return true;
+        McpHandlerUtils::ApplyProgressiveLods(Drawn, LODCount); // builds and saves the asset
+        TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
+        Result->SetStringField(TEXT("assetPath"), Drawn->GetPathName());
+        Result->SetBoolField(TEXT("saved"), !Drawn->GetOutermost()->IsDirty());
+        Result->SetNumberField(TEXT("lodCount"), Drawn->GetNumSourceModels());
+        Result->SetNumberField(TEXT("triangles"), Drawn->GetNumTriangles(0));
+        McpHandlerUtils::AddVerification(Result, Drawn);
+        Self->SendAutomationResponse(Socket, RequestId, true, TEXT("LODs generated on the static mesh the actor draws"), Result);
+        return true;
+    }
     const TOptional<FMcpGeometryTarget> Target = ResolveGeometryTarget(Self, RequestId, ActorName, Socket);
     if (!Target) return true;
 

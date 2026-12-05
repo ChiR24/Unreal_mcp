@@ -70,23 +70,28 @@ bool HandleConfigureNetDriver(FNetworkingActionContext& Context)
         return true;
     }
     const FString ConfigFile = DriverCDO->GetDefaultConfigFilename();
+    const FString Section = DriverClass->GetPathName();
     for (const TPair<FIntProperty*, int32>& Entry : Pending)
     {
         Entry.Key->SetPropertyValue_InContainer(DriverCDO, Entry.Value);
-        DriverCDO->UpdateSinglePropertyInConfigFile(Entry.Key, ConfigFile);
+        // Each key is written into the driver's own section of DefaultEngine.ini. UpdateSinglePropertyInConfigFile
+        // leaves out a value equal to the parent class default (UNetDriver's MaxClientRate 15000), and removed the key
+        // there, while BaseEngine.ini gives the driver's section another value (100000): the next session read that.
+        FConfigFile Patch;
+        Patch.SetString(*Section, *Entry.Key->GetName(), *FString::FromInt(Entry.Value));
+        Patch.UpdateSinglePropertyInSection(*ConfigFile, *Entry.Key->GetName(), *Section);
         if (ActiveDriver && ActiveDriver->IsA(DriverClass))
         {
             Entry.Key->SetPropertyValue_InContainer(ActiveDriver, Entry.Value);
         }
     }
-    // UpdateSinglePropertyInConfigFile returns nothing: a read-only or locked DefaultEngine.ini
-    // kept the old values while the reply said they were written. Read the file back.
+    // A read-only or locked DefaultEngine.ini keeps the old values: read the file back.
     FConfigFile OnDisk;
     OnDisk.Read(ConfigFile);
     for (const TPair<FIntProperty*, int32>& Entry : Pending)
     {
         int32 Stored = 0;
-        if (!OnDisk.GetInt(*DriverClass->GetPathName(), *Entry.Key->GetName(), Stored) || Stored != Entry.Value)
+        if (!OnDisk.GetInt(*Section, *Entry.Key->GetName(), Stored) || Stored != Entry.Value)
         {
             Context.Bridge.SendAutomationError(Context.RequestingSocket, Context.RequestId, FString::Printf(
                 TEXT("%s was set for this session but could not be written to %s (read-only or locked?)."),

@@ -114,6 +114,10 @@ TSharedPtr<FJsonObject> FSCSHandlers::AddSCSComponent(
                                                *ParentComponentName), TEXT("INVALID_ARGUMENT"));
       }
     }
+  } else if (CompClass->IsChildOf(USceneComponent::StaticClass())) {
+    // No parent named: under the root, as the record says and the editor's Components panel does. Added to the root
+    // set instead, the engine dropped DefaultSceneRoot for it, and every later attachTo "DefaultSceneRoot" missed.
+    ParentNode = McpSCSHandlers::SCSRootAliasNode(SCS);
   }
 
   // A name an inherited member holds (a Character's Mesh) too: CreateNode picked a free one and SetVariableName below

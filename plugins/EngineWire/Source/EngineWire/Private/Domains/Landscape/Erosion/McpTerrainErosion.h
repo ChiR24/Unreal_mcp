@@ -79,17 +79,19 @@ struct FRiver
 };
 
 /** Raise every cell to where it spills, so every cell has a path to the border that never climbs; lakes stay flat. */
-FFill Fill(FGrid& Grid);
-FFlow Flow(const FGrid& Grid);
+ENGINEWIRE_API FFill Fill(FGrid& Grid);
+ENGINEWIRE_API FFlow Flow(const FGrid& Grid);
 /** One implicit step: an erosion front moves WaveCm up the largest river, sqrt(A / A_max) as far up the others. */
-void StreamPower(FGrid& Grid, const FFlow& Flow, double WaveCm);
+ENGINEWIRE_API void StreamPower(FGrid& Grid, const FFlow& Flow, double WaveCm);
 /** Droplets from Seed until Count have run or FPlatformTime::Seconds() passes Deadline; returns how many ran. */
-int32 Droplets(FGrid& Grid, int32 Count, int32 Seed, double Deadline);
-void Thermal(FGrid& Grid, double TalusDegrees, int32 Passes);
+ENGINEWIRE_API int32 Droplets(FGrid& Grid, int32 Count, int32 Seed, double Deadline);
+ENGINEWIRE_API void Thermal(FGrid& Grid, double TalusDegrees, int32 Passes);
 /** Cells with no path to the border that never climbs: 0 when every cell drains. */
-int32 Undrained(const FGrid& Grid);
-/** Rivers whose catchment reaches AreaCm2: each from its mouth up the largest donor, a tributary ending at its junction. */
-TArray<FRiver> Rivers(const FGrid& Grid, const FFlow& Flow, double AreaCm2, int32 Max);
+ENGINEWIRE_API int32 Undrained(const FGrid& Grid);
+/** Rivers whose catchment reaches AreaCm2: each from its mouth up the largest donor, a tributary ending at its junction.
+ *  Points keeps the course within a cell in plan and, with VerticalCm above 0, within VerticalCm of its height (both
+ *  loosened together when a river would need more than 64 points). */
+ENGINEWIRE_API TArray<FRiver> Rivers(const FGrid& Grid, const FFlow& Flow, double AreaCm2, int32 Max, double VerticalCm = 0.0);
 } // namespace McpTerrainErosion
 
 namespace McpLandscapeErosion

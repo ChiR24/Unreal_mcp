@@ -21,13 +21,13 @@ bool IsBoundsOnlyActor(const AActor *Actor);
  * editor gives an actor with only a scene root is editor-only and far bigger than
  * a small prop: an 84 cm robot read as a 256 cm cube round its pivot.
  */
-FBox DrawnBounds(const AActor &Actor);
+ENGINEWIRE_API FBox DrawnBounds(const AActor &Actor);
 
 /** A part the game draws: registered, visible, not hidden in game and not editor-only. False for none. */
 bool IsDrawnPart(const UPrimitiveComponent *Part);
 
 /** The same parts' box measured in Frame (an actor's own turned frame, say): invalid when nothing is drawn. */
-FBox DrawnBoundsIn(const AActor &Actor, const FTransform &Frame);
+ENGINEWIRE_API FBox DrawnBoundsIn(const AActor &Actor, const FTransform &Frame);
 
 /**
  * The actor Actor hangs on from the side, or null: a window band flush on a hall,

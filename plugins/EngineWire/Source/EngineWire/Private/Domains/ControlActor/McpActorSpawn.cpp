@@ -144,6 +144,11 @@ bool UEngineWireSubsystem::HandleControlActorSpawn(
     return true;
   }
 
+  if (const FString Refusal = McpSpawnRefusal(ResolvedClass); !Refusal.IsEmpty()) {
+    SendStandardErrorResponse(this, Socket, RequestId, TEXT("CLASS_NOT_SPAWNABLE"), Refusal);
+    return true;
+  }
+
   AActor *Spawned = nullptr;
 
   // Use direct world spawning for both PIE and editor worlds. EditorActorSubsystem
@@ -154,6 +159,13 @@ bool UEngineWireSubsystem::HandleControlActorSpawn(
   if (!TargetWorld) {
     SendStandardErrorResponse(this, Socket, RequestId, TEXT("WORLD_NOT_FOUND"),
                               TEXT("Editor world not available"));
+    return true;
+  }
+
+  if (const AActor *Taken = McpActorAnsweringTo(TargetWorld, ActorName)) {
+    SendStandardErrorResponse(this, Socket, RequestId, TEXT("ACTOR_NAME_TAKEN"),
+        FString::Printf(TEXT("An actor named '%s' already exists (%s): delete or rename it, or pick another actorName"),
+                        *ActorName, *Taken->GetPathName()));
     return true;
   }
 
@@ -210,6 +222,16 @@ bool UEngineWireSubsystem::HandleControlActorSpawn(
     Spawned = nullptr;
   };
 
+  // A plain Actor has no component at all, so it stood nowhere and nothing could be attached to it: the parent of a
+  // room's parts, a street's group. It gets the scene root the editor's Empty Actor gets.
+  if (!Spawned->GetRootComponent()) {
+    USceneComponent *Root = NewObject<USceneComponent>(Spawned, USceneComponent::GetDefaultSceneRootVariableName(),
+                                                       RF_Transactional);
+    Root->SetMobility(EComponentMobility::Movable);
+    Spawned->SetRootComponent(Root);
+    Spawned->AddInstanceComponent(Root);
+    Root->RegisterComponent();
+  }
   Spawned->Modify();
   Spawned->SetActorLocationAndRotation(Location, Rotation, false, nullptr,
                                        ETeleportType::TeleportPhysics);

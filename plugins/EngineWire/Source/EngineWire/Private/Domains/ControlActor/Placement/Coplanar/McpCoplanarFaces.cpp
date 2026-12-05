@@ -1,0 +1,181 @@
+// Copyright (c) 2025 EngineWire Contributors
+
+#include "Domains/ControlActor/Placement/Coplanar/McpCoplanarFaces.h"
+#include "Foundation/BridgeHelpers/Responses/McpResponseVerify.h"
+
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Components/SplineMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/Actor.h"
+
+namespace McpCoplanar
+{
+namespace
+{
+// A mesh kept out of the main view cannot flicker in it: one drawn outside the main pass, and a water body's two info
+// meshes, which its own scene proxy hides from every pass but the water info texture's (an ocean was reported as one
+// coplanar pair of them). Matched by class name so the plugin needs no link to the Water module.
+bool McpCoplanarDrawnInView(const UStaticMeshComponent* Component)
+{
+    return Component->bRenderInMainPass && Component->GetClass()->GetFName() != TEXT("WaterBodyInfoMeshComponent");
+}
+
+} // namespace
+
+bool FacesInOnePlane(const FMcpCoplanarFace& A, const FMcpCoplanarFace& B, FMcpCoplanarMeet& Out)
+{
+    if (FVector::DotProduct(A.Normal, B.Normal) < 0.9995)
+    {
+        return false;
+    }
+    const FVector Delta = B.Center - A.Center;
+    Out.Gap = FMath::Abs(FVector::DotProduct(Delta, A.Normal));
+    if (Out.Gap > McpCoplanarPlaneTolerance)
+    {
+        return false;
+    }
+    // The rectangles first, cheaply: B's reach along A's axes (exact when they share axes, a bound when B is turned).
+    const double ReachU = FMath::Abs(FVector::DotProduct(B.U, A.U)) * B.HalfU + FMath::Abs(FVector::DotProduct(B.V, A.U)) * B.HalfV;
+    const double ReachV = FMath::Abs(FVector::DotProduct(B.U, A.V)) * B.HalfU + FMath::Abs(FVector::DotProduct(B.V, A.V)) * B.HalfV;
+    const double CenterU = FVector::DotProduct(Delta, A.U);
+    const double CenterV = FVector::DotProduct(Delta, A.V);
+    if (FMath::Min(A.HalfU, CenterU + ReachU) - FMath::Max(-A.HalfU, CenterU - ReachU) <= McpCoplanarMinOverlap ||
+        FMath::Min(A.HalfV, CenterV + ReachV) - FMath::Max(-A.HalfV, CenterV - ReachV) <= McpCoplanarMinOverlap)
+    {
+        return false;
+    }
+    // Then what both draw: B's triangles in A's frame, clipped against A's.
+    const FVector2D BU(FVector::DotProduct(B.U, A.U), FVector::DotProduct(B.U, A.V));
+    const FVector2D BV(FVector::DotProduct(B.V, A.U), FVector::DotProduct(B.V, A.V));
+    TArray<FVector2D> Theirs;
+    Theirs.Reserve(B.Corners.Num());
+    for (const FVector2D& Corner : B.Corners)
+    {
+        Theirs.Add(FVector2D(CenterU, CenterV) + BU * Corner.X + BV * Corner.Y);
+    }
+    const McpPlanar::FOverlap Shared = McpPlanar::Overlap(A.Corners, Theirs);
+    if (Shared.Area <= 0.0)
+    {
+        return false;
+    }
+    Out.Area = Shared.Area;
+    Out.U = Shared.Box.GetSize().X;
+    Out.V = Shared.Box.GetSize().Y;
+    Out.Center = A.Center + A.U * Shared.Box.GetCenter().X + A.V * Shared.Box.GetCenter().Y;
+    return Out.U > McpCoplanarMinOverlap && Out.V > McpCoplanarMinOverlap && Out.Area > McpCoplanarMinOverlap * McpCoplanarMinOverlap;
+}
+
+TArray<FMcpCoplanarPiece> CollectPieces(UWorld* World, const FString& NameFilter, const TArray<AActor*>* Focus,
+                                        FString* OutNote)
+{
+    TArray<FMcpCoplanarPiece> Pieces;
+    FMcpRegionCache Regions;
+    // Reading a mesh's triangles is the cost, so with a focus only pieces that can meet a focus actor are read.
+    TArray<FBox> Near;
+    if (Focus)
+    {
+        for (const AActor* Actor : *Focus)
+        {
+            Near.Add(Actor->GetComponentsBoundingBox(true).ExpandBy(McpCoplanarPlaneTolerance + 1.0));
+        }
+    }
+    auto IsNear = [Focus, &Near](const FBox& Bounds)
+    { return !Focus || Near.ContainsByPredicate([&Bounds](const FBox& Box) { return Box.Intersect(Bounds); }); };
+    int32 Owner = 0;
+    int32 InstancesLeft = 0;
+    for (TActorIterator<AActor> It(World); It; ++It)
+    {
+        AActor* Actor = *It;
+        if (!Actor || Actor->IsHidden())
+        {
+            continue;
+        }
+        ++Owner;
+        const bool bNamed = Focus ? Focus->Contains(Actor) : McpActorNameContains(Actor, NameFilter);
+        TArray<UStaticMeshComponent*> Components;
+        Actor->GetComponents<UStaticMeshComponent>(Components);
+        const int32 First = Pieces.Num();
+        for (const UStaticMeshComponent* Component : Components)
+        {
+            const UStaticMesh* Mesh = Component ? Component->GetStaticMesh() : nullptr;
+            if (!Mesh || !Component->IsVisible() || Component->bHiddenInGame || !McpCoplanarDrawnInView(Component) ||
+                !IsNear(Component->Bounds.GetBox()))
+            {
+                continue;
+            }
+            auto NewPiece = [&](const FBox& Bounds) -> FMcpCoplanarPiece&
+            {
+                FMcpCoplanarPiece& Piece = Pieces.AddDefaulted_GetRef();
+                Piece.Actor = Actor;
+                Piece.Component = Component;
+                Piece.Owner = Owner;
+                Piece.Bounds = Bounds;
+                Piece.Volume = Bounds.GetVolume();
+                Piece.bNamed = bNamed;
+                return Piece;
+            };
+            // Each instance of an instanced mesh is a piece of its own, moved on its own (as PCG and kits place tiles).
+            if (const UInstancedStaticMeshComponent* Instanced = Cast<UInstancedStaticMeshComponent>(Component))
+            {
+                const int32 Count = Instanced->GetInstanceCount();
+                if (Count > McpCoplanarMaxInstances)
+                {
+                    InstancesLeft += Count;
+                    continue;
+                }
+                for (int32 Instance = 0; Instance < Count; ++Instance)
+                {
+                    FTransform Transform;
+                    if (!Instanced->GetInstanceTransform(Instance, Transform, true) ||
+                        !IsNear(Mesh->GetBoundingBox().TransformBy(Transform)))
+                    {
+                        continue;
+                    }
+                    FMcpCoplanarPiece& Piece = NewPiece(Mesh->GetBoundingBox().TransformBy(Transform));
+                    Piece.Owner = -(++Owner); // apart from its actor, so moving it moves nothing else
+                    Piece.Instance = Instance;
+                    AddRegionFaces(MeshRegions(Mesh, Regions), Transform, Piece);
+                }
+                continue;
+            }
+            FMcpCoplanarPiece& Piece = NewPiece(Component->Bounds.GetBox());
+            if (const USplineMeshComponent* Spline = Cast<USplineMeshComponent>(Component))
+            {
+                AddSplineFaces(Spline, Regions, Piece);
+            }
+            else
+            {
+                AddRegionFaces(MeshRegions(Mesh, Regions), Component->GetComponentTransform(), Piece);
+            }
+        }
+        for (int32 Index = Pieces.Num() - 1; Index >= First; --Index)
+        {
+            if (Pieces[Index].Faces.Num() == 0)
+            {
+                Pieces.RemoveAt(Index); // a mesh with no flat region of any size (or no CPU copy to read) cannot z-fight
+            }
+        }
+        for (int32 Part = First; Part < Pieces.Num(); ++Part)
+        {
+            for (int32 Other = First; Other < Pieces.Num(); ++Other)
+            {
+                if (Other != Part && Pieces[Part].Instance == INDEX_NONE && Pieces[Other].Instance == INDEX_NONE &&
+                    Pieces[Other].Component->IsAttachedTo(Pieces[Part].Component))
+                {
+                    Pieces[Part].Carried.Add(Other);
+                }
+            }
+        }
+    }
+    if (OutNote && InstancesLeft > 0)
+    {
+        *OutNote = FString::Printf(TEXT("%d instances of instanced meshes with more than %d instances each (foliage, scattered "
+                                        "props) were not checked for coplanar faces."), InstancesLeft, McpCoplanarMaxInstances);
+    }
+    return Pieces;
+}
+
+} // namespace McpCoplanar

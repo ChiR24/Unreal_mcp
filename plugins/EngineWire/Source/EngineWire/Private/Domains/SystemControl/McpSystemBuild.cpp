@@ -44,6 +44,15 @@ bool HandleRunUbt(UEngineWireSubsystem* Self, const FString& RequestId,
     return true;
   };
 
+  // A full editor target build takes far longer than five minutes, and a build cut short leaves half its modules
+  // rebuilt: the caller says how long the build may run.
+  double TimeoutSeconds = 3600.0;
+  Payload->TryGetNumberField(TEXT("timeoutSeconds"), TimeoutSeconds);
+  if (TimeoutSeconds < 60.0 || TimeoutSeconds > 14400.0) {
+    Self->SendAutomationError(RequestingSocket, RequestId, TEXT("timeoutSeconds runs from 60 to 14400."), TEXT("INVALID_ARGUMENT"));
+    return true;
+  }
+
   if (Target.IsEmpty()) {
     Self->SendAutomationError(RequestingSocket, RequestId,
                               TEXT("Target is required for run_ubt"),
@@ -106,6 +115,7 @@ bool HandleRunUbt(UEngineWireSubsystem* Self, const FString& RequestId,
   UBTPath = FPaths::Combine(FPaths::EngineDir(), TEXT("Build/BatchFiles/Linux/Build.sh"));
 #endif
 
+  UBTPath = FPaths::ConvertRelativePathToFull(UBTPath);
   if (!FPaths::FileExists(UBTPath)) {
     Self->SendAutomationError(
         RequestingSocket, RequestId,
@@ -119,7 +129,9 @@ bool HandleRunUbt(UEngineWireSubsystem* Self, const FString& RequestId,
   Arguments += Platform + TEXT(" ");
   Arguments += Configuration + TEXT(" ");
 
-  const FString ProjectPath = FPaths::GetProjectFilePath();
+  // The editor may hold the project path relative to its binaries folder, while Build.sh and Build.bat run UBT from
+  // the engine folder: a relative path then names no project (UBT exits 6). Both paths are passed whole.
+  const FString ProjectPath = FPaths::GetProjectFilePath().IsEmpty() ? FString() : FPaths::ConvertRelativePathToFull(FPaths::GetProjectFilePath());
   if (!ProjectPath.IsEmpty()) {
     Arguments += FString::Printf(TEXT("-Project=\"%s\" "), *ProjectPath);
   }
@@ -152,6 +164,8 @@ bool HandleRunUbt(UEngineWireSubsystem* Self, const FString& RequestId,
     void* ReadPipe = nullptr;
     void* WritePipe = nullptr;
     double StartTime = 0.0;
+    bool bCancelled = false;  // a cancel (manage_tools cancel_task, tasks/cancel) asked for the build to stop
+    double TimeoutSeconds = 3600.0;
   };
   const TSharedRef<FUbtRun> Run = MakeShared<FUbtRun>();
   Run->Self = Self;
@@ -163,16 +177,17 @@ bool HandleRunUbt(UEngineWireSubsystem* Self, const FString& RequestId,
   Run->ReadPipe = ReadPipe;
   Run->WritePipe = WritePipe;
   Run->StartTime = FPlatformTime::Seconds();
+  Run->TimeoutSeconds = TimeoutSeconds;
   FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Run](float) {
-    constexpr double TimeoutSeconds = 300.0;
     Run->StdOut += FPlatformProcess::ReadPipe(Run->ReadPipe);
     const bool bRunning = FPlatformProcess::IsProcRunning(Run->Proc);
-    const bool bTimedOut = bRunning && FPlatformTime::Seconds() - Run->StartTime > TimeoutSeconds;
-    if (bRunning && !bTimedOut) {
+    const bool bTimedOut = bRunning && FPlatformTime::Seconds() - Run->StartTime > Run->TimeoutSeconds;
+    const bool bStopped = bRunning && Run->bCancelled;
+    if (bRunning && !bTimedOut && !bStopped) {
       return true;
     }
     int32 ReturnCode = -1;
-    if (bTimedOut) {
+    if (bTimedOut || bStopped) {
       FPlatformProcess::TerminateProc(Run->Proc, true);
     } else {
       Run->StdOut += FPlatformProcess::ReadPipe(Run->ReadPipe);
@@ -186,7 +201,30 @@ bool HandleRunUbt(UEngineWireSubsystem* Self, const FString& RequestId,
     }
     Subsystem->RunLatentReply(Run->RequestId, TEXT("system_control run_ubt"), [&]() {
       TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
-      Result->SetStringField(TEXT("output"), Run->StdOut);
+      // A whole build's output runs to hundreds of thousands of characters, past what a reply may carry: the reply
+      // holds its last lines and every compiler error line, and says how many lines there were.
+      TArray<FString> Lines;
+      Run->StdOut.ParseIntoArrayLines(Lines);
+      constexpr int32 TailLines = 120;
+      TArray<TSharedPtr<FJsonValue>> Errors;
+      for (const FString& Line : Lines) {
+        if (Errors.Num() < 40 && (Line.Contains(TEXT(": error")) || Line.Contains(TEXT(": fatal error")) || Line.StartsWith(TEXT("Error:")))) {
+          Errors.Add(MakeShared<FJsonValueString>(Line.Left(1000)));
+        }
+      }
+      FString Tail;
+      for (int32 At = FMath::Max(0, Lines.Num() - TailLines); At < Lines.Num(); ++At) {
+        Tail += Lines[At].Left(1000) + TEXT("\n");
+      }
+      Result->SetStringField(TEXT("output"), Tail);
+      Result->SetNumberField(TEXT("outputLines"), Lines.Num());
+      Result->SetArrayField(TEXT("errors"), Errors);
+      if (bStopped) {
+        Result->SetBoolField(TEXT("cancelled"), true);
+        Subsystem->SendAutomationResponse(Run->Socket, Run->RequestId, false,
+            TEXT("UBT run cancelled: the build process and its children were stopped; what it had built so far stays."), Result, TEXT("CANCELLED"));
+        return;
+      }
       if (bTimedOut) {
         Result->SetBoolField(TEXT("timedOut"), true);
         Subsystem->SendAutomationResponse(Run->Socket, Run->RequestId, false, TEXT("UBT process timed out"), Result, TEXT("TIMEOUT"));
@@ -204,6 +242,8 @@ bool HandleRunUbt(UEngineWireSubsystem* Self, const FString& RequestId,
     });
     return false;
   }), 0.1f);
+  // A cancel stops the build at the next poll; the poll answers it.
+  Self->RegisterAutomationRequestCancellation(RequestId, [Run]() { Run->bCancelled = true; });
   return true;
 }
 

@@ -15,8 +15,6 @@
 
 namespace
 {
-using McpDiagnosticsSchema::HasRecordedEvents;
-
 // Only a truncated hex prefix is ever recorded as an identity.
 FString FSHA256TruncatedDigest(const FString& Raw, int32 MaxHexChars)
 {
@@ -49,8 +47,8 @@ void FMcpDiagnosticsSnapshot::Reset()
 	RootOverride.Reset();
 	CachedRoot.Reset();
 	bRootCached = false;
-	State = FMcpDiagnosticsSnapshotState();
-	PreviousState = FMcpDiagnosticsSnapshotState();
+	State = McpDiagnosticsSchema::FMcpDiagnosticsSnapshotState();
+	PreviousState = McpDiagnosticsSchema::FMcpDiagnosticsSnapshotState();
 	bHasPrevious = false;
 	bWarnedAboutCurrent = false;
 	bWarnedAboutPrevious = false;

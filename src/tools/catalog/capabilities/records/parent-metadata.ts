@@ -53,7 +53,7 @@ const PARENT_METADATA: Readonly<
   },
   system_control: {
     description:
-      'Control the project runtime: profiling, benchmarks, scalability/LOD/Nanite settings, CVars, console commands, Python scripts, UBT, tests, logs, and widgets.',
+      'Control the project runtime: profiling, benchmarks, scalability/LOD/Nanite settings, CVars, console commands, Python scripts, UBT, tests, logs, widgets, plugins, and mod/UGC packs.',
     category: 'core',
   },
   inspect: {
@@ -63,7 +63,7 @@ const PARENT_METADATA: Readonly<
   },
   build_environment: {
     description:
-      'Build environments: landscapes, foliage, procedural terrain/biomes, lighting setups, spline roads/rivers/fences, and world decoration.',
+      'Build environments: landscapes, foliage, procedural terrain/biomes, lighting setups, rendering and upscaling (TSR, DLSS, FSR, XeSS), spline roads/rivers/fences, and world decoration.',
     category: 'world',
   },
   manage_level_structure: {
@@ -83,12 +83,12 @@ const PARENT_METADATA: Readonly<
   },
   animation_physics: {
     description:
-      'Author animation and physics assets: Animation Blueprints, blend spaces, montages, Control Rig/IK, skeletons, sockets, physics assets, cloth, ragdolls, and vehicles.',
+      'Author animation and physics assets: Animation Blueprints, blend spaces, montages, Control Rig/IK, skeletons, sockets, physics assets, cloth, ragdolls, vehicles, hair grooms, character customization, and facial animation and lip-sync.',
     category: 'gameplay',
   },
   manage_effect: {
     description:
-      'Niagara particle systems, VFX, debug shapes, and GPU simulations. Create systems, emitters, modules, and control particle effects.',
+      'Niagara particle systems, VFX, debug shapes, and GPU simulations. Create systems, emitters, modules, and control particle effects; check and make sparse volume textures (OpenVDB smoke and clouds) and the Heterogeneous Volumes that play them, and vertex animation textures (baked crowds and effects).',
     category: 'gameplay',
   },
   manage_gas: {
@@ -123,7 +123,7 @@ const PARENT_METADATA: Readonly<
   },
   manage_sequence: {
     description:
-      'Edit Level Sequences, cinematic tracks, Movie Render Queue jobs, media playback assets, Take Recorder, and replay controls.',
+      'Edit Level Sequences, cinematic tracks, Movie Render Queue jobs, media playback assets, Take Recorder, replay controls, replay fidelity and photo mode checks, and virtual production DMX rigs, nDisplay walls and Live Link bindings.',
     category: 'utility',
   },
   manage_audio: {
@@ -133,7 +133,7 @@ const PARENT_METADATA: Readonly<
   },
   manage_networking: {
     description:
-      'Configure multiplayer and player flow: replication, RPCs, authority/relevancy, network prediction, sessions, split-screen, LAN/voice chat, game framework classes, match rules, and input mappings.',
+      'Configure multiplayer and player flow: replication (and the move to Iris), RPCs, authority/relevancy, network prediction, lag compensation and rollback, online services (EOS, Steam), LiveOps hotfixes, sessions, split-screen, LAN/voice chat, game framework classes, match rules, and input mappings.',
     category: 'utility',
   },
 };

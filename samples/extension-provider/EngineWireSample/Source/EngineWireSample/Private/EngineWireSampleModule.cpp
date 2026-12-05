@@ -12,7 +12,7 @@ const TCHAR* const SampleRecords = TEXT(R"json([{"record":{
   "id":"ext_enginewiresample.echo",
   "aliases":[],
   "legacyIds":[{"tool":"ext_enginewiresample","action":"echo"}],
-  "discovery":{"domain":"extension","family":"sample","topics":["sample extension","echo text"],
+  "discovery":{"domain":"extension","family":"sample","intent":"world.query","topics":["sample extension","echo text"],
     "summary":"Echo text back: the EngineWire sample extension's one capability, a call that passes the same gate as a built-in one and is answered by another plugin.",
     "whenToUse":["Checking that an extension provider joined and its calls run."],
     "whenNotToUse":["Any real editor work."]},

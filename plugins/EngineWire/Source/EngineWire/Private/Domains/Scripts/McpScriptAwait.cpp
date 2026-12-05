@@ -4,8 +4,9 @@
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Core/Requests/McpUndoLedger.h"
 #include "Core/Subsystem/EngineWireSubsystemResponseEnrichment.h"
-#include "Domains/ControlActor/Placement/McpChangeWatch.h"
+#include "Domains/ControlActor/Placement/Audit/McpChangeWatch.h"
 #include "Core/Journal/McpValidateDelta.h"
+#include "Domains/Inspect/Look/McpLook.h"
 #include "EngineWireSubsystem.h"
 #include "HAL/PlatformTime.h"
 
@@ -15,6 +16,8 @@
 // deadline passed, the run goes on inside the request's brackets again (UEngineWireSubsystem::RunLatentReply): the reply
 // is taken as a step answering at once is (FRunner::Resume), and the script runs again from its first form, each call and
 // expectation an earlier pass reached returning what it did then, until it ends, fails or waits on the next such step.
+// A step that draws a look, or an expectation that judges one, waits the same way for the next engine frame, which
+// captures the sky the look is lit by (McpLook::LookFrameReady).
 // The interpreter stays synchronous and on the game thread; the restore point opened before the first pass is rolled
 // back or ended once, at the end.
 namespace McpScript
@@ -56,7 +59,8 @@ void Wait(UEngineWireSubsystem& Subsystem, const TSharedRef<FScriptRun>& Run)
             return false; // the editor is going: no one is left to answer
         }
         FMcpResponseCaptureRegistry& Capture = FMcpResponseCaptureRegistry::Get();
-        const bool bCame = Capture.HasReply(Run->Runner.Waiting);
+        const bool bFrame = Run->Runner.bWaitingFrame;
+        const bool bCame = bFrame ? McpLook::FrameSkyCaptured() : Capture.HasReply(Run->Runner.Waiting);
         // Not inside other work that holds the queue (a drain, a latent edit), whose brackets are not this request's.
         if (Self->QueueFairness.bDraining || (!bCame && FPlatformTime::Seconds() <= Run->Runner.Deadline()))
         {
@@ -64,7 +68,19 @@ void Wait(UEngineWireSubsystem& Subsystem, const TSharedRef<FScriptRun>& Run)
         }
         // As RunOutsideTicker does: a step that pumps the ticks dispatches no queued request in the middle of the script.
         TGuardValue<bool> Drain(Self->QueueFairness.bDraining, true);
-        Self->RunLatentReply(Run->RequestId, Run->Label, [Self, &Run, &Capture, bCame]() {
+        Self->RunLatentReply(Run->RequestId, Run->Label, [Self, &Run, &Capture, bCame, bFrame]() {
+            if (bFrame)
+            {
+                if (Run->Runner.ResumeFrame(bCame))
+                {
+                    Pass(*Self, Run);
+                }
+                else
+                {
+                    Finish(*Self, *Run, false);
+                }
+                return;
+            }
             // None by the deadline: the capture stays open, so the reply that step still sends never reaches a transport.
             const FMcpCapturedResponse Reply = bCame ? Capture.End(Run->Runner.Waiting) : FMcpCapturedResponse();
             if (Run->Runner.Resume(Reply))

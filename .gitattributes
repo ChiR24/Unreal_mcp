@@ -19,3 +19,8 @@ scripts/*.bat text eol=crlf
 plugins/EngineWire/Source/EngineWire/Private/MCP/Generated/** text eol=lf
 plugins/EngineWire/Source/EngineWire/Private/MCP/Tools/McpGeneratedParentRegistry.cpp text eol=lf
 plugins/EngineWire/Source/EngineWire/Private/Foundation/McpTelemetrySchema.h text eol=lf
+
+# The search models' weights (Resources/Search/*/model.ewq8, head.ewh) are binary: no end-of-line conversion or text
+# diff ever touches them, whatever text=auto would guess.
+*.ewq8 binary
+*.ewh binary

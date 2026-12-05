@@ -26,6 +26,30 @@ void McpNoteRigMade(FMcpRigEdit& Edit, const TCHAR* Field, const FString& Name, 
 namespace {
 constexpr int32 McpMaxCompileErrors = 10;
 
+// A pin by its Node.Pin path. The execute pin is ExecuteContext on UE 5.4 and older and ExecutePin on later engines:
+// either name finds it on any engine, and InOutPath becomes the name this engine has.
+URigVMPin* McpFindRigPin(URigVMGraph* Model, FString& InOutPath)
+{
+    if (URigVMPin* Pin = Model->FindPin(InOutPath))
+    {
+        return Pin;
+    }
+    for (const TPair<const TCHAR*, const TCHAR*> Names : {TPair<const TCHAR*, const TCHAR*>(TEXT(".ExecutePin"), TEXT(".ExecuteContext")),
+                                                         TPair<const TCHAR*, const TCHAR*>(TEXT(".ExecuteContext"), TEXT(".ExecutePin"))})
+    {
+        if (InOutPath.EndsWith(Names.Key))
+        {
+            const FString Other = InOutPath.LeftChop(FCString::Strlen(Names.Key)) + Names.Value;
+            if (URigVMPin* Pin = Model->FindPin(Other))
+            {
+                InOutPath = Other;
+                return Pin;
+            }
+        }
+    }
+    return nullptr;
+}
+
 // A pin value as RigVM's default text: text as given, numbers and true/false spelled out.
 bool McpRigPinText(const TSharedPtr<FJsonValue>& Value, FString& OutText)
 {
@@ -74,13 +98,13 @@ bool McpEditRigGraph(FMcpRigEdit& Edit, const FString& Kind, const TSharedPtr<FJ
     }
     if (Kind == TEXT("connect") || Kind == TEXT("disconnect"))
     {
-        const FString From = GetJsonStringField(Step, TEXT("from"));
-        const FString To = GetJsonStringField(Step, TEXT("to"));
-        for (const FString& Path : {From, To})
+        FString From = GetJsonStringField(Step, TEXT("from"));
+        FString To = GetJsonStringField(Step, TEXT("to"));
+        for (FString* Path : {&From, &To})
         {
-            if (!Model->FindPin(Path))
+            if (!McpFindRigPin(Model, *Path))
             {
-                return McpRefuse(OutError, OutCode, FString::Printf(TEXT("pin '%s' is not in the graph; get_control_rig lists each node's pins as Node.Pin."), *Path), TEXT("PIN_NOT_FOUND"));
+                return McpRefuse(OutError, OutCode, FString::Printf(TEXT("pin '%s' is not in the graph; get_control_rig lists each node's pins as Node.Pin."), **Path), TEXT("PIN_NOT_FOUND"));
             }
         }
         const bool bDone = Kind == TEXT("connect") ? Edit.Graph->AddLink(From, To, true) : Edit.Graph->BreakLink(From, To, true);
@@ -88,8 +112,8 @@ bool McpEditRigGraph(FMcpRigEdit& Edit, const FString& Kind, const TSharedPtr<FJ
     }
     if (Kind == TEXT("set_pin"))
     {
-        const FString PinPath = GetJsonStringField(Step, TEXT("pin"));
-        URigVMPin* Pin = Model->FindPin(PinPath);
+        FString PinPath = GetJsonStringField(Step, TEXT("pin"));
+        URigVMPin* Pin = McpFindRigPin(Model, PinPath);
         FString Text;
         if (!Pin)
         {

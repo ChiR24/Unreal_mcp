@@ -7,6 +7,7 @@ class FJsonObject;
 class FJsonValue;
 class FMcpBridgeWebSocket;
 class IMcpGameFeaturesProvider;
+class IPlugin;
 class UEngineWireSubsystem;
 struct FModuleContextInfo;
 struct FProjectDescriptor;
@@ -17,9 +18,9 @@ namespace McpSystemControlHandlers {
 using FSystemControlSocket = TSharedPtr<FMcpBridgeWebSocket>;
 
 // The material usage flags an asset's meshes need and their materials lack: a Nanite static mesh's slots, a
-// skeletal mesh's, and a Blueprint's mesh components (Nanite, instanced, spline or skeletal). Each as {material,
+// skeletal mesh's, and a Blueprint's or a placed actor's mesh components (Nanite, instanced, spline or skeletal). Each as {material,
 // usage, property (the flag to set true on the material), unsaved (set in the editor, not on disk), component
-// (Blueprints)}. The editor sets a missing flag only when it draws the mesh outside play, so a mesh only ever spawned
+// (Blueprints and actors)}. The editor sets a missing flag only when it draws the mesh outside play, so a mesh only ever spawned
 // in play renders the default material there and in a cooked game. McpSystemMaterialUsage.cpp.
 TArray<TSharedPtr<FJsonValue>> McpMissingMaterialUsage(UObject* Asset);
 // Starts or stops recording the usage flags the editor sets on 5.8 material instances, which the engine's own record
@@ -30,6 +31,21 @@ void McpWatchMaterialUsage(bool bWatch);
 // modal dialog for a file that does not load. False with OutError when the save or the read-back fails.
 // McpSystemPlugins.cpp.
 bool McpSaveProjectDescriptor(FProjectDescriptor& Descriptor, FString& OutError);
+// Writes the project's reference to PluginName as enabled for Targets (every target when empty), adding the reference
+// when the project file has none, then reloads the project: the editor keeps its own copy of the file and writes that
+// copy back on its next plugin change. The engine's SetPluginEnabled cannot do this: it drops a reference that matches
+// the plugin's default state whatever targets it lists. Plugins/McpPluginProjectRefs.cpp.
+bool McpWritePluginReference(const FString& PluginName, const TArray<EBuildTargetType>& Targets, bool& bOutChanged,
+                             FString& OutError);
+// EngineWire's bridge plugins (Public/McpActionPack.h) switched in the project file along with PluginName: enabling a
+// plugin enables the bridges it leads, disabling one disables every bridge that needs it. Saves the project file; the
+// bridges switched, with OutError set when a switch or the save failed. Plugins/McpPluginProjectRefs.cpp.
+TArray<FString> McpSwitchPluginBridges(const FString& PluginName, bool bEnable, FString& OutError);
+// A project file reference to an enabled Plugin whose platforms or marketplace link differ from the plugin's own (one
+// written by hand) is what the editor's "Project file is out of date" prompt asks to update at every start: it is
+// given the plugin's own two fields, as that prompt's Update does, and saved (bOutRefreshed). False with OutError when the save fails.
+// Plugins/McpPluginProjectRefs.cpp.
+bool McpRefreshPluginReference(const IPlugin& Plugin, bool& bOutRefreshed, FString& OutError);
 
 bool HandleValidateAssets(UEngineWireSubsystem* Self,
                           const FString& RequestId,
@@ -55,12 +71,21 @@ bool HandlePackageStatus(UEngineWireSubsystem* Self,
                          const FString& RequestId,
                          const TSharedPtr<FJsonObject>& Payload,
                          FSystemControlSocket RequestingSocket);
+// system_control remove_build_output: deletes one folder of build output under the project's Saved or Packaged folder.
+bool HandleRemoveBuildOutput(UEngineWireSubsystem* Self,
+                             const FString& RequestId,
+                             const TSharedPtr<FJsonObject>& Payload,
+                             FSystemControlSocket RequestingSocket);
 bool HandleLaunchBuild(UEngineWireSubsystem* Self,
                        const FString& RequestId,
                        const TSharedPtr<FJsonObject>& Payload,
                        FSystemControlSocket RequestingSocket);
 // Adds a launch_build job's game-log evidence to a package_status reply.
 void AppendLaunchStatus(const McpPackageJobs::FJob& Job, const TSharedPtr<FJsonObject>& Result);
+// The pipeline state recordings (*.rec.upipelinecache) a logPso run of a packaged game wrote under the archive.
+TArray<FString> FindPsoRecordings(const FString& ArchiveDir);
+bool HandleBundlePipelineCache(UEngineWireSubsystem* Self, const FString& RequestId,
+                               const TSharedPtr<FJsonObject>& Payload, FSystemControlSocket RequestingSocket);
 bool HandleExecutePython(UEngineWireSubsystem* Self,
                          const FString& RequestId,
                          const TSharedPtr<FJsonObject>& Payload,
@@ -116,6 +141,19 @@ bool HandleRemoveCppClass(UEngineWireSubsystem* Self,
                           const FString& RequestId,
                           const TSharedPtr<FJsonObject>& Payload,
                           FSystemControlSocket RequestingSocket);
+// edit_cpp_class: text edits to a project class's header and .cpp, then the editor's own compile (McpSystemCppClassEdit.cpp).
+bool HandleEditCppClass(UEngineWireSubsystem* Self,
+                        const FString& RequestId,
+                        const TSharedPtr<FJsonObject>& Payload,
+                        FSystemControlSocket RequestingSocket);
+// The files of a project class named by className (and moduleName), for remove and edit (McpSystemCppClassFind.cpp).
+struct FMcpClassFiles {
+  FString ModuleName;
+  FString BaseName;
+  TArray<FString> Headers;
+  TArray<FString> Cpps;
+};
+bool McpFindClassFiles(const TSharedPtr<FJsonObject>& Payload, FMcpClassFiles& Out, FString& OutError, FString& OutCode);
 // Shared by both: a C++ identifier (letters, digits, _, not leading with a digit, at most 64); the project module of
 // that name (or, with none asked for, the one named after the project, else its first runtime module); their names.
 bool McpIsCppIdentifier(const FString& Name);

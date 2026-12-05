@@ -2,6 +2,7 @@
 #include "Domains/WidgetAuthoring/Audit/McpWidgetAudit.h"
 
 #include "Blueprint/UserWidget.h"
+#include "Blueprint/WidgetNavigation.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Button.h"
 #include "Components/CheckBox.h"
@@ -78,6 +79,24 @@ void AuditText(const UWidget* Widget, FItem& Item)
         Item.Color = Item.bColorSet ? Color->GetSpecifiedColor() : FLinearColor::White;
     }
 }
+void AuditNavigation(const UWidget* Widget, SWidget& Slate, const FString& Prefix, FItem& Item)
+{
+    Item.bFocusable = Slate.SupportsKeyboardFocus() && Widget->GetIsEnabled();
+    const UWidgetNavigation* Navigation = Widget->Navigation;
+    if (!Navigation)
+    {
+        return;
+    }
+    const FWidgetNavigationData* Data[4] = {&Navigation->Left, &Navigation->Right, &Navigation->Up, &Navigation->Down};
+    for (int32 Direction = 0; Direction < 4; ++Direction)
+    {
+        const EUINavigationRule Rule = Data[Direction]->Rule;
+        Item.Nav[Direction] = Rule == EUINavigationRule::Explicit ? TEXT("explicit") : Rule == EUINavigationRule::Wrap ? TEXT("wrap")
+                            : Rule == EUINavigationRule::Stop ? TEXT("stop") : Rule == EUINavigationRule::Escape || Rule == EUINavigationRule::Invalid ? TEXT("") : TEXT("custom");
+        Item.NavTo[Direction] = Data[Direction]->WidgetToFocus.IsNone() ? FString() : Prefix + Data[Direction]->WidgetToFocus.ToString();
+    }
+}
+
 // One User Widget's tree into Items. A visible nested User Widget's own tree follows its item: ForEachWidget visits
 // panel children and named-slot content, never that tree, so a button widget used five times was five opaque boxes.
 // Its items are named 'Outer.Inner' (an object name holds no dot, so arrange_widgets' lookups by name meet only the
@@ -122,6 +141,7 @@ void CollectTree(const UUserWidget& Widget, const FString& Prefix, int32 OwnerIt
             Item.bScrolled = Parent.bScrolled || Cast<UScrollBox>(Child->GetParent()) != nullptr;
         }
         AuditText(Child, Item);
+        AuditNavigation(Child, *Slate, Prefix, Item);
         const FString Name = Item.Name;
         const int32 Index = Items.Add(MoveTemp(Item));
         Seen.Add(Child, Index);

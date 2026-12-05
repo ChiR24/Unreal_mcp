@@ -15,19 +15,15 @@
 #include "Engine/Blueprint.h"
 #include "Foundation/Blueprint/McpBlueprintUtils.h"
 
-// A new UserDefinedStruct in Package with the engine-seeded default member (MemberVar_0) removed. Removing the
-// last member makes the engine re-seed a placeholder, so a caller that adds members drops that one afterwards.
-inline UUserDefinedStruct* CreateUnseededUserStruct(UPackage* Package, const FString& Name)
-{
-    UUserDefinedStruct* Struct = FStructureEditorUtils::CreateUserDefinedStruct(Package, FName(*Name), RF_Public | RF_Standalone | RF_Transactional);
-    if (Struct)
-    {
-        TArray<FGuid> Seeded;
-        for (const FStructVariableDescription& Var : FStructureEditorUtils::GetVarDesc(Struct)) { Seeded.Add(Var.VarGuid); }
-        for (const FGuid& Guid : Seeded) { FStructureEditorUtils::RemoveVariable(Struct, Guid); }
-    }
-    return Struct;
-}
+// A new UserDefinedStruct in Package. The engine gives it one Boolean member (MemberVar_0), since a UserDefinedStruct
+// cannot be empty (FStructureEditorUtils::RemoveVariable keeps the last member). That member's GUID is recorded in the
+// package's metadata, so the first real member added replaces exactly it, never a member someone made or uses.
+UUserDefinedStruct* CreateSeededUserStruct(UPackage* Package, const FString& Name);
+// The member CreateSeededUserStruct recorded, while S still holds it untouched (a Boolean with no default or tooltip);
+// else an invalid GUID.
+FGuid SeededMember(UUserDefinedStruct* S);
+// Removes that member once another member holds the struct together, and forgets it; true when it was removed.
+bool DropSeededMember(UUserDefinedStruct* S);
 
 // Apply `tooltip` and `metadata` {key: value} from Payload to one member.
 // Shared by add_struct_member (which declared both and dropped them) and

@@ -1,4 +1,5 @@
 #include "Domains/AI/Reach/McpReach.h"
+#include "Domains/AI/Reach/McpReachGraph.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
@@ -28,6 +29,15 @@ bool FMcpReachMathTest::RunTest(const FString& Parameters)
     double Highest = 0.0;
     for (const FVector& Point : Points) Highest = FMath::Max(Highest, Point.Z);
     TestTrue(TEXT("it rises above the landing on the way"), Highest > To.Z && Highest <= 90.0 + 0.01);
+
+    // The rim: only a reached group standing on the outermost cells counts, and a wider try grows X and Y only.
+    McpReach::FGraph Graph;
+    Graph.GroupCount = 2;
+    Graph.Rim = {false, true};
+    TestFalse(TEXT("a reached room inside the area is no rim"), McpReach::ReachesRim(Graph, {true, false}));
+    TestTrue(TEXT("a reached room on the rim is"), McpReach::ReachesRim(Graph, {true, true}));
+    const FBox Wider = McpReach::Widen(FBox(FVector(0.0), FVector(100.0)), 50.0);
+    TestTrue(TEXT("widened in X and Y, not Z"), Wider.Min.Equals(FVector(-50.0, -50.0, 0.0)) && Wider.Max.Equals(FVector(150.0, 150.0, 100.0)));
     return true;
 }
 #endif

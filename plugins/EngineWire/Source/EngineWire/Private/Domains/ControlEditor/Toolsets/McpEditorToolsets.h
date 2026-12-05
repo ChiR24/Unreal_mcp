@@ -33,6 +33,10 @@ bool ReadToolsets(TArray<TSharedPtr<FJsonValue>>& OutToolsets, FString& OutError
 void SendUnavailable(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket,
                      const FString& Error);
 
+// SWITCHED_OFF, true, while EngineWire's Epic MCP integration is off (McpEpicMcp::IntegrationOn): the gateway refuses
+// these actions before they queue, and this answers a caller that reaches the handler another way.
+bool RefuseWhileOff(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket);
+
 // The schema entry of one tool ("Toolset.Tool", any case), null when no registered toolset has it.
 TSharedPtr<FJsonObject> FindTool(const TArray<TSharedPtr<FJsonValue>>& Toolsets, const FString& FullToolName);
 
@@ -44,4 +48,9 @@ bool HandleListToolsets(UEngineWireSubsystem* Self, const FString& RequestId,
 bool HandleCallTool(UEngineWireSubsystem* Self, const FString& RequestId,
                     const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket,
                     bool bDestructiveAllowed);
+
+// epic_mcp_status: Epic's Unreal MCP plugin and server (running, port, path, start and tool-search settings), whether
+// its port collides with EngineWire's, and whether EngineWire's own toolset is registered with the Toolset Registry.
+bool HandleEpicMcpStatus(UEngineWireSubsystem* Self, const FString& RequestId,
+                         const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
 }

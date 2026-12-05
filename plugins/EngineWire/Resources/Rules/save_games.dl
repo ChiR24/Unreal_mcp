@@ -1,0 +1,51 @@
+// audit_save_games (T007, McpSaveGameAudit.h): what cannot come back from a slot. classes: the fields a SaveGame class
+// writes, followed through containers and structs to depth 4 (a struct already being walked is not entered again), as
+// the reflection reader exports the types; files: each .sav as the reader read it.
+
+.functor lower(s: symbol): symbol
+
+.decl class(c: number)
+.decl top(c: number, k: number, p: number)              // the class's k-th own field (not UObject's)
+.decl prop(p: number, name: symbol, kind: symbol, transient: number) // kind: array set map struct delegate object other
+.decl numeric(p: number)
+.decl object(p: number, instanced: number, actorish: number) // a hard object reference (not soft) to a known class
+.decl inner(p: number, slot: number, q: number)         // an array's or set's element (0), a map's key (0) and value (1)
+.decl struct_of(p: number, s: number)
+.decl member(s: number, k: number, q: number)
+
+.decl save(s: number, readable: number, tagged: number, newer: number, class_ok: number)
+.decl broken(s: number, k: number)                      // the k-th saved path of save s that resolves to nothing
+
+// A finding, in the order the audit lists them: classes, each by its fields in walk order (key: each level's 1-based
+// index, 12 bits a level, the top level highest) and then its version; then each save file's.
+.decl finding(section: number, i: number, rank: number, key: number, kind: symbol, name: symbol, p: number) // p: the field's property, -1 none
+.output finding
+
+.decl weight(d: number, w: number) // the value of one index at depth d
+weight(4, 1).
+weight(d - 1, w * 4096) :- weight(d, w), d > 0.
+
+// A field as the walk reaches it: its class, key, depth, property, name, and the structs being walked ("|3|7|").
+.decl node(c: number, key: number, d: number, p: number, name: symbol, stack: symbol)
+node(c, (k + 1) * w, 0, p, n, "|") :- top(c, k, p), prop(p, n, _, 0), weight(0, w).
+node(c, key + w, d + 1, q, cat(n, "[]"), st) :- node(c, key, d, p, n, st), d < 4, prop(p, _, "array", _), inner(p, 0, q), prop(q, _, _, 0), weight(d + 1, w).
+node(c, key + w, d + 1, q, cat(n, "{}"), st) :- node(c, key, d, p, n, st), d < 4, prop(p, _, "set", _), inner(p, 0, q), prop(q, _, _, 0), weight(d + 1, w).
+node(c, key + w, d + 1, q, cat(n, ".Key"), st) :- node(c, key, d, p, n, st), d < 4, prop(p, _, "map", _), inner(p, 0, q), prop(q, _, _, 0), weight(d + 1, w).
+node(c, key + 2 * w, d + 1, q, cat(n, ".Value"), st) :- node(c, key, d, p, n, st), d < 4, prop(p, _, "map", _), inner(p, 1, q), prop(q, _, _, 0), weight(d + 1, w).
+node(c, key + (k + 1) * w, d + 1, q, cat(n, ".", qn), cat(st, to_string(s), "|")) :-
+    node(c, key, d, p, n, st), d < 4, struct_of(p, s), !contains(cat("|", to_string(s), "|"), st), member(s, k, q), prop(q, qn, _, 0), weight(d + 1, w).
+
+finding(0, c, 0, key, "delegate_field", n, p) :- node(c, key, _, p, n, _), prop(p, _, "delegate", _).
+finding(0, c, 0, key, "instanced_object", n, p) :- node(c, key, _, p, n, _), object(p, 1, _).
+finding(0, c, 0, key, "actor_reference", n, p) :- node(c, key, _, p, n, _), object(p, 0, 1).
+
+// A number field named for a version (any case, transient or not) lets a later class tell old saves from new.
+.decl versioned(c: number)
+versioned(c) :- top(c, _, p), numeric(p), prop(p, n, _, _), contains("version", @lower(n)).
+finding(0, c, 1, 0, "no_version_field", "", -1) :- class(c), !versioned(c).
+
+finding(1, s, 0, 0, "unreadable_save", "", -1) :- save(s, 0, _, _, _).
+finding(1, s, 0, 0, "untagged_save", "", -1) :- save(s, 1, 0, _, _).
+finding(1, s, 1, 0, "saved_by_newer_engine", "", -1) :- save(s, 1, _, 1, _).
+finding(1, s, 2, 0, "save_class_missing", "", -1) :- save(s, 1, _, _, 0).
+finding(1, s, 3, k, "broken_reference", "", -1) :- broken(s, k).

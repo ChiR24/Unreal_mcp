@@ -133,7 +133,17 @@ TSharedPtr<FJsonObject> HandleMetaSoundNodeActions(const FString& SubAction, con
 		FMetasoundFrontendClassName ClassName = FMetasoundFrontendClassName(FName(*Request.Namespace), FName(*Request.Name), FName(*Request.Variant));
 		// A class the registry does not hold (or holds more than once) goes straight to the candidates reply:
 		// the builder logged each one as an engine error first, which the receipt then reported as a failure.
-		const FMetasoundFrontendNode* NewNode = Request.bInRegistry ? Builder.AddNodeByClassName(ClassName, 1, FGuid::NewGuid()) : nullptr;
+		// The class's own highest major version: version 1 was always asked for, and a node registered only at a later
+		// major version (the Biquad Filter) was refused as "not found" while the reply listed that very class.
+		int32 MajorVersion = 1;
+#if MCP_HAS_METASOUND_SEARCH_ENGINE
+		FMetasoundFrontendClass Highest;
+		if (Request.bInRegistry && Metasound::Frontend::ISearchEngine::Get().FindClassWithHighestVersion(ClassName, Highest))
+		{
+			MajorVersion = Highest.Metadata.GetVersion().Major;
+		}
+#endif
+		const FMetasoundFrontendNode* NewNode = Request.bInRegistry ? Builder.AddNodeByClassName(ClassName, MajorVersion, FGuid::NewGuid()) : nullptr;
 		FString FullClassName = BuildMetaSoundClassName(Request.Namespace, Request.Name, Request.Variant);
 
 		if (NewNode)

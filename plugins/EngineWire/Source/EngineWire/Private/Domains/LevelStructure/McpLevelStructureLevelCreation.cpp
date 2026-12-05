@@ -91,7 +91,7 @@ bool HandleCreateLevel(
         }
         const bool bLoaded = McpSafeLoadMap(FullPath, true);
         Result->SetBoolField(TEXT("loaded"), bLoaded);
-        if (UWorld* EditorWorld = GetEditorWorld())
+        if (UWorld* EditorWorld = McpHandlerUtils::GetEditorWorld())
         {
             Result->SetStringField(TEXT("currentLevelPath"), EditorWorld->GetOutermost()->GetName());
         }
@@ -102,12 +102,12 @@ bool HandleCreateLevel(
         }
         return bLoaded;
     };
-    // The load at the end would drop unsaved level work; refused here, nothing is created.
-    if (bLoadAfterCreate)
+    // The load at the end would drop unsaved level work; refused here, nothing is created, unless discardUnsaved drops it.
+    if (bLoadAfterCreate && !GetJsonBoolField(Payload, TEXT("discardUnsaved"), false))
     {
         TSharedPtr<FJsonObject> LossDetails;
         const FString Loss = McpRefuseLoadOverUnsavedLevels(
-            FullPath, TEXT("Save them first (manage_level save), or create the level without loadAfterCreate."), LossDetails);
+            FullPath, TEXT("Save them first (manage_level save), pass discardUnsaved true to drop them, or create the level without loadAfterCreate."), LossDetails);
         if (!Loss.IsEmpty())
         {
             Subsystem->SendAutomationResponse(Socket, RequestId, false, Loss, LossDetails, TEXT("DIRTY_PACKAGES"));

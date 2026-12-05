@@ -7,8 +7,6 @@
 
 #include "Safety/McpSafeOperationsMapLoad.h"
 
-using McpSafeOperations::McpSafeLoadMap;
-
 namespace McpLevelHandlers {
 bool HandleCreateNewLevelAction(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket) {
     FString LevelName = McpGetFirstStringField(Payload, {TEXT("levelName")});
@@ -80,25 +78,33 @@ bool HandleCreateNewLevelAction(UEngineWireSubsystem& Subsystem, const FString& 
     }
 
     // create_level ends by loading the level, which replaces the open one:
-    // saveDirtyPackages saves unsaved work first instead of dropping it.
+    // saveDirtyPackages saves unsaved work first, discardUnsaved drops it (as load does); with both, what can be saved is
+    // saved and the rest (an untitled level, which has no file to save to) is dropped.
     const bool bSaveDirtyPackages = GetJsonBoolField(Payload, TEXT("saveDirtyPackages"), false);
+    const bool bDiscardUnsaved = GetJsonBoolField(Payload, TEXT("discardUnsaved"), false);
     if (bSaveDirtyPackages) {
       int32 WorldBefore = 0, ContentBefore = 0, WorldAfter = 0, ContentAfter = 0, Failed = 0;
-      if (!SaveBlockingDirtyPackagesForLevelLoad(WorldBefore, ContentBefore, WorldAfter, ContentAfter, Failed)) {
+      TArray<FString> FailedNames;
+      if (!SaveBlockingDirtyPackagesForLevelLoad(WorldBefore, ContentBefore, WorldAfter, ContentAfter, Failed, &FailedNames)) {
         const TSharedPtr<FJsonObject> Details = MakeShared<FJsonObject>();
         const TArray<UPackage*> Left = AddBlockingDirtyPackages(Details);
+        TArray<TSharedPtr<FJsonValue>> FailedValues;
+        for (const FString &Name : FailedNames)
+          FailedValues.Add(MakeShared<FJsonValueString>(Name));
+        Details->SetArrayField(TEXT("failedPackages"), FailedValues);
+        const FString First = FailedNames.Num() > 0 ? FailedNames[0] : FirstPackageName(Left);
         Subsystem.SendAutomationResponse(
             RequestingSocket, RequestId, false,
-            FString::Printf(TEXT("saveDirtyPackages: %d package(s) failed to save and %d remain dirty, %s first; nothing was created. Save or discard them, then retry"),
-                            Failed, WorldAfter + ContentAfter, *FirstPackageName(Left)),
+            FString::Printf(TEXT("saveDirtyPackages: %d package(s) failed to save and %d remain dirty, %s first; nothing was created. Save them elsewhere (an unsaved template level under /Temp needs manage_level save_level_as) or pass discardUnsaved true to drop them"),
+                            Failed, WorldAfter + ContentAfter, *First),
             Details, TEXT("DIRTY_PACKAGES"));
         return true;
       }
     }
     // Both branches below end in a load; refused here, nothing is created.
     TSharedPtr<FJsonObject> LossDetails;
-    const FString Loss = McpSafeOperations::McpRefuseLoadOverUnsavedLevels(
-        SavePath, TEXT("Pass saveDirtyPackages true to save them first, or save them with manage_level save."), LossDetails);
+    const FString Loss = bDiscardUnsaved ? FString() : McpSafeOperations::McpRefuseLoadOverUnsavedLevels(
+        SavePath, TEXT("Pass saveDirtyPackages true to save them first, discardUnsaved true to drop them, or save them with manage_level save."), LossDetails);
     if (!Loss.IsEmpty()) {
       Subsystem.SendAutomationResponse(RequestingSocket, RequestId, false, Loss, LossDetails, TEXT("DIRTY_PACKAGES"));
       return true;
@@ -110,7 +116,7 @@ bool HandleCreateNewLevelAction(UEngineWireSubsystem& Subsystem, const FString& 
       Resp->SetStringField(TEXT("levelPath"), SavePath);
       Resp->SetStringField(TEXT("packagePath"), SavePath);
       Resp->SetBoolField(TEXT("alreadyExists"), true);
-      const bool bLoaded = McpSafeLoadMap(SavePath, true);
+      const bool bLoaded = McpSafeOperations::McpSafeLoadMap(SavePath, true);
       Resp->SetBoolField(TEXT("loaded"), bLoaded);
       UWorld* LoadedWorld = McpHandlerUtils::GetEditorWorld();
       if (bLoaded && LoadedWorld) {
@@ -137,6 +143,7 @@ bool HandleCreateNewLevelAction(UEngineWireSubsystem& Subsystem, const FString& 
     CreatePayload->SetBoolField(TEXT("bCreateWorldPartition"), bUseWorldPartition);
     CreatePayload->SetBoolField(TEXT("save"), true);
     CreatePayload->SetBoolField(TEXT("loadAfterCreate"), true);
+    CreatePayload->SetBoolField(TEXT("discardUnsaved"), bDiscardUnsaved);
     return FMcpLevelHandlerAccess::ManageLevelStructure(
         Subsystem, RequestId, TEXT("manage_level_structure"), CreatePayload,
         RequestingSocket);

@@ -87,6 +87,21 @@ McpReach::FMover MoverOf(const ACharacter& Pawn, const UWorld& World)
     return Mover;
 }
 
+void FeetOf(const AActor& Actor, FVector& OutBottom, FVector& OutTop)
+{
+    FVector Origin, Extent;
+    Actor.GetActorBounds(true, Origin, Extent);
+    if (Extent.IsNearlyZero())
+    {
+        // Nothing of it collides (a target point, a trigger-less marker): its bounds are an empty box at the world's
+        // origin, so it stands where it is placed.
+        OutBottom = OutTop = Actor.GetActorLocation();
+        return;
+    }
+    OutBottom = FVector(Origin.X, Origin.Y, Origin.Z - Extent.Z);
+    OutTop = FVector(Origin.X, Origin.Y, Origin.Z + Extent.Z); // a platform: its top is where one stands
+}
+
 // A point from a JSON value: an actor's label, or [x, y, z]. Feet on the floor below it.
 bool PointOf(UWorld* World, const TSharedPtr<FJsonValue>& Value, FVector& OutPoint, FString& OutName, FVector* OutTop)
 {
@@ -99,15 +114,22 @@ bool PointOf(UWorld* World, const TSharedPtr<FJsonValue>& Value, FVector& OutPoi
         if (OutTop) *OutTop = OutPoint;
         return true;
     }
+    const TSharedPtr<FJsonObject>* Xyz = nullptr;
+    if (Value->TryGetObject(Xyz) && Xyz && (*Xyz)->HasField(TEXT("x")) && (*Xyz)->HasField(TEXT("y")) && (*Xyz)->HasField(TEXT("z")))
+    {
+        OutPoint = FVector((*Xyz)->GetNumberField(TEXT("x")), (*Xyz)->GetNumberField(TEXT("y")), (*Xyz)->GetNumberField(TEXT("z")));
+        OutName = OutPoint.ToString();
+        if (OutTop) *OutTop = OutPoint;
+        return true;
+    }
     OutName = Value->AsString();
     for (TActorIterator<AActor> It(World); It; ++It)
     {
         if (It->GetActorLabel().Equals(OutName, ESearchCase::IgnoreCase) || It->GetName().Equals(OutName, ESearchCase::IgnoreCase))
         {
-            FVector Origin, Extent;
-            It->GetActorBounds(true, Origin, Extent);
-            OutPoint = FVector(Origin.X, Origin.Y, Origin.Z - Extent.Z);
-            if (OutTop) *OutTop = FVector(Origin.X, Origin.Y, Origin.Z + Extent.Z); // a platform: its top is where one stands
+            FVector Top;
+            FeetOf(**It, OutPoint, Top);
+            if (OutTop) *OutTop = Top;
             return true;
         }
     }

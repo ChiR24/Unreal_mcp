@@ -50,8 +50,12 @@ TSharedPtr<FJsonObject> AssetDiffPropertyRow(const FString& Object, const FPrope
 	return Row;
 }
 
+} // namespace
+
+namespace McpAssetDiff
+{
 // The saved copy is for this read only: detach its file, let garbage collection take it, and delete the copy.
-void AssetDiffRelease(UPackage* Package, const FString& Dir)
+void ReleaseSaved(UPackage* Package, const FString& Dir)
 {
 	if (Package)
 	{
@@ -71,7 +75,7 @@ void AssetDiffRelease(UPackage* Package, const FString& Dir)
 }
 
 // A copy of the asset's saved file, loaded for diffing; nullptr with the reason when there is none.
-UObject* AssetDiffLoadSaved(const UObject* Live, UPackage*& OutPackage, FString& OutDir, FString& OutCode, FString& OutError)
+UObject* LoadSaved(const UObject* Live, UPackage*& OutPackage, FString& OutDir, FString& OutCode, FString& OutError)
 {
 	const FString PackageName = Live->GetOutermost()->GetName();
 	const FString Filename = FPackageName::LongPackageNameToFilename(PackageName, FPackageName::GetAssetPackageExtension());
@@ -100,7 +104,7 @@ UObject* AssetDiffLoadSaved(const UObject* Live, UPackage*& OutPackage, FString&
 	}
 	return Saved;
 }
-} // namespace
+} // namespace McpAssetDiff
 
 FString FMcpAssetDiff::Normalize(const FString& OtherText) const
 {
@@ -177,7 +181,7 @@ bool McpAssetDiff::HandleDiffAsset(UEngineWireSubsystem* Bridge, const FString& 
 	UPackage* SavedPackage = nullptr;
 	FString SavedDir, ErrorCode, Error;
 	UObject* Other = SafeAgainst.IsEmpty()
-		? AssetDiffLoadSaved(Live, SavedPackage, SavedDir, ErrorCode, Error)
+		? McpAssetDiff::LoadSaved(Live, SavedPackage, SavedDir, ErrorCode, Error)
 		: McpLoadAsset(SafeAgainst);
 	if (!SafeAgainst.IsEmpty() && !Other)
 	{
@@ -193,7 +197,7 @@ bool McpAssetDiff::HandleDiffAsset(UEngineWireSubsystem* Bridge, const FString& 
 	}
 	if (!Other)
 	{
-		AssetDiffRelease(SavedPackage, SavedDir);
+		McpAssetDiff::ReleaseSaved(SavedPackage, SavedDir);
 		Bridge->SendAutomationError(Socket, RequestId, Error, ErrorCode);
 		return true;
 	}
@@ -220,7 +224,7 @@ bool McpAssetDiff::HandleDiffAsset(UEngineWireSubsystem* Bridge, const FString& 
 		McpAssetDiff::DiffDataTable(Diff, LiveTable, Cast<UDataTable>(Other));
 	}
 	const FString Against = SafeAgainst.IsEmpty() ? FString(TEXT("saved file")) : Other->GetPathName();
-	AssetDiffRelease(SavedPackage, SavedDir);
+	McpAssetDiff::ReleaseSaved(SavedPackage, SavedDir);
 
 	const int32 Count = Diff.Properties.Num() + Diff.Components.Num() + Diff.Graphs.Num() + Diff.Rows.Num();
 	TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();

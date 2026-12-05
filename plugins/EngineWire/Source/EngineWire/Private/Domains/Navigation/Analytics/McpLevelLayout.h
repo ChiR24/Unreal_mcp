@@ -29,6 +29,8 @@ struct FSampleSpec
     FBox Area = FBox(ForceInit);
     double CellCm = 100.0;
     int32 MaxNodes = 6000;
+    /** Nav mesh projections allowed (columns times heights); past it the cell grows. */
+    double MaxProbes = 250000.0;
 };
 
 /** World's nav mesh over Spec.Area as a graph of samples; false with OutCode and OutMessage when it cannot be read (no

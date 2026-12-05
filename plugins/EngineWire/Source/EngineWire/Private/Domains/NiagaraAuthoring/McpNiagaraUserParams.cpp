@@ -10,8 +10,10 @@ bool AddDataInterfaceUserParameter(UNiagaraSystem* System, const FString& ParamN
     }
     FNiagaraUserRedirectionParameterStore& UserStore = System->GetExposedParameters();
     FNiagaraVariable Param{FNiagaraTypeDefinition(DataInterfaceClass), FName(*ParamName)};
-    // Not initialized: the store would make a data interface that the one named after the parameter replaces.
-    UserStore.AddParameter(Param, false);
+    // Initialized: adding the parameter tells every component that runs the system, and a component copies each
+    // data interface of the system's store into its own (UE 5.3 dereferences an empty slot and crashes). The default
+    // data interface the store makes is replaced below by one named after the parameter.
+    UserStore.AddParameter(Param, true);
     if (!UserStore.FindParameterVariable(Param))
     {
         return false;

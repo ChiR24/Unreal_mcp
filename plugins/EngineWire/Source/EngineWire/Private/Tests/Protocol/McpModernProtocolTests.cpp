@@ -4,7 +4,6 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Core/Security/McpConsentLedger.h"
 #include "Foundation/McpCapabilityAuthorization.h"
-#include "MCP/DynamicTools/McpTaskResults.h"
 #include "Misc/AutomationTest.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -84,13 +83,6 @@ bool FMcpModernProtocolHeadersTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("an existing resultType is kept"), Asked->GetStringField(TEXT("resultType")), FString(TEXT("input_required")));
 	TestFalse(TEXT("a call result has no cache fields"), Asked->HasField(TEXT("ttlMs")));
 
-	const FDateTime Now = FDateTime::UtcNow();
-	const TSharedPtr<FJsonObject> Working = McpModern::TaskObject(TEXT("t1"), TEXT("working"), TEXT("busy"), Now, Now, TEXT("task"));
-	TestEqual(TEXT("task handle resultType"), Working->GetStringField(TEXT("resultType")), FString(TEXT("task")));
-	TestTrue(TEXT("a working task says how often to poll"), Working->HasField(TEXT("pollIntervalMs")));
-	TestTrue(TEXT("ttlMs is always present"), Working->HasField(TEXT("ttlMs")));
-	TestFalse(TEXT("a finished task has no poll interval"),
-		McpModern::TaskObject(TEXT("t1"), TEXT("completed"), FString(), Now, Now, TEXT("complete"))->HasField(TEXT("pollIntervalMs")));
 	return true;
 }
 
@@ -171,32 +163,6 @@ bool FMcpModernProtocolConsentTest::RunTest(const FString& Parameters)
 	const FOutcome Declined = Retry(State, ConsentAnswer(TEXT("decline"), false), TEXT("p1"), Args);
 	TestTrue(TEXT("a no refuses with its own message"), !Declined.Declined.IsEmpty() && !Declined.Grant.IsValid());
 	TestFalse(TEXT("an unticked accept is not a yes"), Retry(State, ConsentAnswer(TEXT("accept"), false), TEXT("p1"), Args).Grant.IsValid());
-	return true;
-}
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(
-	FMcpModernProtocolTaskResultsTest,
-	"EngineWire.Protocol.Modern.TaskResults",
-	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-
-bool FMcpModernProtocolTaskResultsTest::RunTest(const FString& Parameters)
-{
-	(void)Parameters;
-	FMcpTaskResults Results;
-	const FDateTime Started = FDateTime::UtcNow();
-	Results.NoteRunning(TEXT("t1"), TEXT("Writer"), Started);
-	FMcpTaskResults::FTask Task;
-	TestFalse(TEXT("principal match is case-sensitive"), Results.Find(TEXT("t1"), TEXT("writer"), Task));
-	TestTrue(TEXT("the sender reads its task"), Results.Find(TEXT("t1"), TEXT("Writer"), Task));
-	TestTrue(TEXT("created at the call's start"), Task.CreatedAt == Started);
-	Results.NoteDone(TEXT("t1"), MakeShared<FJsonObject>(), MakeShared<FJsonObject>());
-	Results.NoteCancelled(TEXT("t1"));
-	Results.Find(TEXT("t1"), TEXT("Writer"), Task);
-	TestTrue(TEXT("a finished task stays finished"), Task.Outcome.IsValid() && Task.ToolResult.IsValid() && !Task.bCancelled);
-	Results.NoteRunning(TEXT("t2"), TEXT("Writer"), Started);
-	Results.NoteCancelled(TEXT("t2"));
-	Results.Find(TEXT("t2"), TEXT("Writer"), Task);
-	TestTrue(TEXT("a waiting task can be cancelled"), Task.bCancelled);
 	return true;
 }
 

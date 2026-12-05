@@ -57,6 +57,21 @@ static bool BuildTriangleSelection(UDynamicMesh* Mesh, const TSharedPtr<FJsonObj
             }
         }
     }
+    // The conversion keeps an id the mesh lacks, so such a call went on to a no-op; refused here, naming the ids.
+    TArray<FString> Missing;
+    for (const int32 TriangleId : TriangleIds)
+    {
+        if (!Mesh->GetMeshRef().IsTriangle(TriangleId) && Missing.Num() < 5)
+        {
+            Missing.Add(FString::FromInt(TriangleId));
+        }
+    }
+    if (Missing.Num() > 0)
+    {
+        OutError = FString::Printf(TEXT("triangleIndices name triangles the mesh does not have (%s); it has %d triangles, ids "
+            "as get_mesh_info or a region selection gives them"), *FString::Join(Missing, TEXT(", ")), Mesh->GetTriangleCount());
+        return false;
+    }
     UGeometryScriptLibrary_MeshSelectionFunctions::ConvertIndexArrayToMeshSelection(
         Mesh, TriangleIds, EGeometryScriptMeshSelectionType::Triangles, OutSelection);
     if (OutSelection.GetNumSelected() == 0)
@@ -86,6 +101,31 @@ bool ReadTriangleSelection(UEngineWireSubsystem* Self, const FString& RequestId,
 int32 SelectedTriangleCount(UDynamicMesh* Mesh, const FGeometryScriptMeshSelection& Selection, bool bHasSelection)
 {
     return bHasSelection ? Selection.GetNumSelected() : Mesh->GetTriangleCount();
+}
+
+bool SelectionHasBoundary(UDynamicMesh* Mesh, const FGeometryScriptMeshSelection& Selection, bool bHasSelection)
+{
+    bool bBoundary = false;
+    Mesh->ProcessMesh([&](const UE::Geometry::FDynamicMesh3& Read)
+    {
+        TSet<int32> Picked;
+        if (bHasSelection)
+        {
+            Selection.ProcessByTriangleID(Read, [&Picked](int32 Tri) { Picked.Add(Tri); });
+        }
+        for (const int32 Tri : Read.TriangleIndicesItr())
+        {
+            if (bBoundary || (bHasSelection && !Picked.Contains(Tri))) continue;
+            const UE::Geometry::FIndex3i Edges = Read.GetTriEdges(Tri);
+            for (int32 Side = 0; Side < 3 && !bBoundary; ++Side)
+            {
+                const UE::Geometry::FIndex2i Pair = Read.GetEdgeT(Edges[Side]);
+                const int32 Other = Pair.A == Tri ? Pair.B : Pair.A;
+                bBoundary = Other == UE::Geometry::FDynamicMesh3::InvalidID || (bHasSelection && !Picked.Contains(Other));
+            }
+        }
+    });
+    return bBoundary;
 }
 
 double FaceOpDistance(const TSharedPtr<FJsonObject>& Payload, double Default)

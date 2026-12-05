@@ -13,6 +13,13 @@ if (command === 'doctor') {
   process.stdout.write(`${result.content ? `${result.file}\n\n${result.content}\n` : ''}${result.message}\n`);
   process.exitCode = result.ok ? 0 : 1;
 } else {
-  startNativeProxy();
-  process.stdin.once('end', () => process.exit(0));
+  const proxy = startNativeProxy();
+  // The client is gone (its pipe ended or it stopped this process): end the editor session first, then exit.
+  const stop = (): void => {
+    proxy.close()
+      .catch((error: unknown) => { process.stderr.write(`closing the proxy failed: ${String(error)}\n`); })
+      .finally(() => process.exit(0));
+  };
+  process.stdin.once('end', stop);
+  process.once('SIGTERM', stop);
 }

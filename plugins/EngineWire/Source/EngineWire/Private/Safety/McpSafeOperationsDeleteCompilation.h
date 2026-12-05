@@ -76,6 +76,22 @@ inline void McpSettleAndCollectGarbage()
     McpSafePostDeleteGC();
 }
 
+/**
+ * Run before any engine delete (ObjectTools::ForceDeleteObjects or DeleteObjects) of assets that may have just been
+ * loaded. Until its cleanup queue is flushed, the package loader pins the public exports of a package it loaded
+ * (EInternalObjectFlags::LoaderImport, a garbage collection keep flag). ObjectTools' reference check counts such a
+ * pinned subobject as "referenced internally", its IsReferenced pass leaves the asset's own subobjects out and finds
+ * it free, and on that disagreement the engine turns Editor.UseLegacyGetReferencersForDeletion on for the rest of
+ * the session: every later delete serializes every object in memory once per level of referencers, and deleting a
+ * folder of generated Blueprints took minutes. Collection flushes that queue as it starts, so collect now (the
+ * settle step only asks for a collection next frame).
+ */
+inline void McpReleaseLoaderPins()
+{
+    FlushAsyncLoading();
+    CollectGarbage(GARBAGE_COLLECTION_KEEPFLAGS);
+}
+
 inline void McpQuiesceAllState()
 {
     UE_LOG(LogMcpSafeOperations, Log, TEXT("McpQuiesceAllState: Starting full editor quiesce"));

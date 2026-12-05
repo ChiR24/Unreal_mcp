@@ -1,4 +1,5 @@
 #include "Domains/NiagaraAuthoring/McpNiagaraContext.h"
+#include "Domains/NiagaraAuthoring/Assets/McpNiagaraNewSystem.h"
 
 namespace McpNiagaraAuthoringHandlers
 {
@@ -33,7 +34,7 @@ static bool AddUserParameter(FActionContext& Context)
 #if MCP_HAS_NIAGARA_INPUT_OVERRIDES
 // Points a function input at a parameter, as the stack's Link Inputs menu does, so the input reads it every run.
 // Whatever fed the input before (a link, a dynamic input) goes first: the engine asserts on an override pin with links.
-static void LinkInputToParameter(UNiagaraNodeFunctionCall& Function, const FString& InputName, const FNiagaraTypeDefinition& Type, const FNiagaraVariable& Source)
+void LinkInputToParameter(UNiagaraNodeFunctionCall& Function, const FString& InputName, const FNiagaraTypeDefinition& Type, const FNiagaraVariable& Source)
 {
     UEdGraphPin& OverridePin = FNiagaraStackGraphUtilities::GetOrCreateStackFunctionInputOverridePin(
         Function, FNiagaraParameterHandle(FName(*Function.GetFunctionName()), FName(*InputName)), Type, FGuid(), FGuid());
@@ -166,7 +167,7 @@ static bool BindParameterToSource(FActionContext& Context)
     }
     LinkInputToParameter(*Function, InputName, Type, FNiagaraVariable(Type, FName(*SourceBinding)));
     Graph->NotifyGraphChanged();
-    System->RequestCompile(false);
+    McpCompileNiagaraSystem(*System);
     MarkDirtyAndVerify(Context, System);
     Context.Result->SetBoolField(TEXT("bindingApplied"), true);
     Context.Result->SetBoolField(TEXT("assignmentModuleAdded"), !bModuleInput);

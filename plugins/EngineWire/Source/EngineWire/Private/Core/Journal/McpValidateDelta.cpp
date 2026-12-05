@@ -1,5 +1,6 @@
 #include "Core/Journal/McpValidateDelta.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsResponses.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 
 #include "Core/Journal/McpChangeJournal.h"
 #include "Core/Requests/McpResponseCaptureRegistry.h"

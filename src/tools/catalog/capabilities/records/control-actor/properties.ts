@@ -117,7 +117,7 @@ export const PLACEMENT_FACTS = {
     type: 'array',
     items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true },
     'x-unreal-reflection-boundary': true,
-    description: 'The actors it intersects (up to 8): actorName, actorClass, penetrationDepth.',
+    description: 'The actors it intersects (up to 8): actorName, actorClass, penetrationDepth, and insideShare (0 to 1) when their collision is apart but what the other actor draws encloses that share of this actor\'s surface: a prop with no collision sunk in a rock, or a boulder inside a wall that collides as a box, measured by fast winding numbers on the render triangles and reported from half buried.',
   },
   coplanarFaces: {
     type: 'array',

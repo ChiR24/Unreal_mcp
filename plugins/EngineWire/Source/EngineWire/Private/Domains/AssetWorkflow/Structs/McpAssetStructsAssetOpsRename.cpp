@@ -8,16 +8,16 @@
 #include "EditorAssetLibrary.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
 
-// Copy all variable descriptions from Src into a freshly created (empty) Dst
-// struct. Avoids DuplicateObject (which triggers a UDS reinstancing cascade
-// that deadlocks synchronous native requests).
+// Copy all variable descriptions from Src into a freshly created Dst struct, whose own placeholder then goes. Avoids
+// DuplicateObject (which triggers a UDS reinstancing cascade that deadlocks synchronous native requests).
 static void CopyStructMembers(UUserDefinedStruct* Dst, UUserDefinedStruct* Src)
 {
+    // Src's own placeholder, when create_struct made it and nothing replaced it yet, is not a member to copy; a Boolean
+    // that only happens to be named MemberVar_0 is.
+    const FGuid SrcSeed = SeededMember(Src);
     for (const FStructVariableDescription& Var : FStructureEditorUtils::GetVarDesc(Src))
     {
-        // Skip the engine-seeded default variable (MemberVar_0) that every
-        // UserDefinedStruct carries; it is not a real user member.
-        if (Var.FriendlyName == TEXT("MemberVar_0"))
+        if (Var.VarGuid == SrcSeed)
         {
             continue;
         }
@@ -65,7 +65,7 @@ bool HandleStructAssetAction_Rename(UEngineWireSubsystem& Bridge, const FString&
             return nullptr;
         }
 
-        UUserDefinedStruct* Dst = CreateUnseededUserStruct(DestPkg, DestName);
+        UUserDefinedStruct* Dst = CreateSeededUserStruct(DestPkg, DestName);
         if (!Dst)
         {
             OutError = TEXT("Failed to create duplicate struct");
@@ -73,6 +73,7 @@ bool HandleStructAssetAction_Rename(UEngineWireSubsystem& Bridge, const FString&
         }
 
         CopyStructMembers(Dst, Src);
+        DropSeededMember(Dst);
         FinishStructEdit(Dst, true);
         return Dst;
     };

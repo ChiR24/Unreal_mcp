@@ -6,6 +6,8 @@
 
 #include "EngineWireSettings.h"
 #include "EngineWireSubsystem.h"
+#include "Interfaces/IPluginManager.h"
+#include "Misc/PackageName.h"
 #include "MoviePipelineBurnInSetting.h"
 #include "MoviePipelineBurnInWidget.h"
 #include MCP_MOVIE_PIPELINE_CONFIG_HEADER
@@ -56,6 +58,21 @@ bool HandleConfigureBurnIns(UEngineWireSubsystem *Subsystem,
       return SendError(Subsystem, RequestId, Socket,
                        TEXT("Burn-in class is not allowlisted."),
                        TEXT("BURN_IN_CLASS_NOT_ALLOWED")),
+             true;
+    // An engine plugin's burn-in Blueprint (MRQ's own DefaultBurnIn) is missing from an engine install that left the
+    // plugin's content out: that is said as such, not as a class path that is wrong.
+    const FString Package = FSoftClassPath(ClassPath).GetLongPackageName();
+    FString Mount, Rest;
+    if (!Package.RightChop(1).Split(TEXT("/"), &Mount, &Rest))
+      Mount.Reset();
+    const TSharedPtr<IPlugin> Owner = IPluginManager::Get().FindPlugin(Mount);
+    if (Owner.IsValid() && Owner->GetLoadedFrom() == EPluginLoadedFrom::Engine &&
+        !FPackageName::DoesPackageExist(Package))
+      return SendError(Subsystem, RequestId, Socket,
+                       FString::Printf(TEXT("%s is not in this engine install: the %s plugin's content was left out of it. "
+                                            "Install the plugin's content, or name a burn-in Blueprint of the project."),
+                                       *Package, *Owner->GetName()),
+                       TEXT("BURN_IN_CONTENT_MISSING")),
              true;
     if (!FSoftClassPath(ClassPath)
              .TryLoadClass<UMoviePipelineBurnInWidget>())

@@ -206,18 +206,16 @@ bool HandleDataTableAction(
         UPackage* Package = McpCreatePackageForNewAsset(PackageName, CreateError, CreateCode);
         if (!Package) { OutResult = McpDataTableMakeError(*CreateCode, *CreateError); return true; }
 
-        UUserDefinedStruct* S = CreateUnseededUserStruct(Package, SanitizedName);
+        UUserDefinedStruct* S = CreateSeededUserStruct(Package, SanitizedName);
         if (S) { FStructureEditorUtils::CompileStructure(S); }
         if (!S) { OutResult = McpDataTableMakeError(TEXT("ASSET_CREATE_FAILED"), TEXT("Failed to create user defined struct")); return true; }
 
         int32 AppliedMembers = 0;
         if (ParsedMembers.Num() > 0)
         {
-            TArray<FGuid> Placeholders;
-            for (const FStructVariableDescription& Var : FStructureEditorUtils::GetVarDesc(S)) { Placeholders.Add(Var.VarGuid); }
             AppliedMembers = ApplyParsedStructMembers(S, ParsedMembers, MemberFailures);
             // Only now can the seeded placeholder go (it is no longer the last variable).
-            for (const FGuid& G : Placeholders) { FStructureEditorUtils::RemoveVariable(S, G); }
+            DropSeededMember(S);
             FStructureEditorUtils::CompileStructure(S);
         }
 

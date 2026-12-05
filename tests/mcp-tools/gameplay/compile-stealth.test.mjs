@@ -1,0 +1,106 @@
+#!/usr/bin/env node
+// manage_ai compile_stealth and audit_stealth: a guard compiled from one Blueprint and placed twice, one patrolling a
+// line across the room and one standing and scanning, with crates for cover. The compiled step, patrol and sight are
+// held to their model; with a start and a goal the audit finds a crouching route out of both guards' sight, replays it
+// at 10 Hz without a guard growing suspicious, and has the upright walk straight across caught. A start in a guard's
+// view cannot be sneaked from, the placed guards kept as a Play test hold in the running game (and a guard moved off its
+// post fails it), a retune through every value still proves, and bad requests are refused.
+// (tests/mcp-tools/gameplay/compile-stealth.test.mjs)
+
+import { runToolTests } from '../../test-runner.mjs';
+
+const ts = Date.now();
+const DIR = `/Game/MCPTest/Stealth_${ts}`;
+const GUARD = `${DIR}/BP_Guard`;
+const TUNED = `${DIR}/BP_Tuned`;
+const PLAIN = `${DIR}/BP_Plain`;
+const FRESH = `${DIR}/BP_Fresh`;
+const TAG = `MCP_Stealth_${ts}`;
+const BOUNDS = `MCP_StealthNav_${ts}`;
+const STANDING = `MCP_GuardB_${ts}`;
+const O = { x: -260000, y: 0, z: 2000 };
+const at = (dx, dy, dz = 0) => [O.x + dx, O.y + dy, O.z + dz];
+const loc = (dx, dy, dz = 0) => ({ x: O.x + dx, y: O.y + dy, z: O.z + dz });
+const crate = (i, x, y, sx, sy) => ({ actorName: `MCP_StealthCrate${i}_${ts}`, location: loc(x, y, 75), scale: [sx, sy, 1.5] });
+const START = at(-2500, 0);
+const GOAL = at(2500, 0);
+const PROVED = [
+  { path: 'structuredContent.result.proof.rules.wiring.failed', equals: 0, label: 'the functions, dispatcher and timer are there' },
+  { path: 'structuredContent.result.proof.rules.conformance.failed', equals: 0, label: 'the Blueprint agrees with its model' },
+  { path: 'structuredContent.result.proof.rules.restored.failed', equals: 0, label: 'the level put back' },
+  { path: 'structuredContent.result.proof.steps', gte: 4000, label: 'steps held to the model' },
+];
+
+const testCases = [
+  // A level of its own, saved and without World Partition: a kept Play test opens it again, and every guard is in play.
+  { scenario: 'Setup: a level of its own', toolName: 'manage_level', arguments: { action: 'create_level', discardUnsaved: true, levelName: `Stealth_${ts}`, levelPath: DIR, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
+  { scenario: 'Setup: the guard', toolName: 'manage_blueprint', arguments: { action: 'create', blueprintPath: GUARD, blueprintType: 'Character' }, expected: 'success' },
+  { scenario: 'Setup: a second guard', toolName: 'manage_blueprint', arguments: { action: 'create', blueprintPath: TUNED, blueprintType: 'Character' }, expected: 'success' },
+  { scenario: 'Setup: a guard never compiled', toolName: 'manage_blueprint', arguments: { action: 'create', blueprintPath: FRESH, blueprintType: 'Character' }, expected: 'success' },
+  { scenario: 'Setup: an actor that is no pawn', toolName: 'manage_blueprint', arguments: { action: 'create', blueprintPath: PLAIN, blueprintType: 'Actor' }, expected: 'success' },
+  { scenario: 'Setup: a floor and six crates', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: '/Engine/BasicShapes/Cube', tags: [TAG] }, actors: [
+    { actorName: `MCP_StealthFloor_${ts}`, location: loc(0, 0, -50), scale: [60, 60, 1] },
+    crate(0, -1000, 600, 2, 2), crate(1, -500, -800, 2, 2), crate(2, 800, 500, 2, 2), crate(3, 1200, -600, 2, 2), crate(4, -1500, -200, 1, 3), crate(5, 300, 0, 1, 2),
+  ] }, expected: 'success' },
+  { scenario: 'Setup: nav mesh bounds over the floor', toolName: 'manage_level_structure', arguments: { action: 'create_nav_mesh_bounds_volume', volumeName: BOUNDS, location: loc(0, 0), extent: { x: 3200, y: 3200, z: 600 } }, expected: 'success' },
+  { scenario: 'Setup: build the nav mesh', toolName: 'manage_ai', arguments: { action: 'rebuild_navigation' }, expected: 'success', timeoutMs: 120000 },
+  { scenario: 'COMPILE: a patrolling guard, proved on a probe', toolName: 'manage_ai', arguments: { action: 'compile_stealth', blueprintPath: GUARD, route: [at(0, -1500), at(0, 1500)], farRange: 2500, gain: 80 }, expected: 'success', timeoutMs: 240000, assertions: [
+    ...PROVED,
+    { path: 'structuredContent.result.verdict', equals: 'pass', label: 'pass' },
+    { path: 'structuredContent.result.routePoints', equals: 2, label: 'its route' },
+    { path: 'structuredContent.result.groundOffset', equals: 88, label: 'standing on its capsule' },
+  ] },
+  { scenario: 'Setup: place it on its route and once standing', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: GUARD, tags: [TAG] }, actors: [
+    { actorName: `MCP_GuardA_${ts}`, location: loc(0, -1500, 90) },
+    { actorName: STANDING, location: loc(1500, 2500, 90), rotation: { pitch: 0, yaw: 180, roll: 0 } },
+  ] }, expected: 'success' },
+  { scenario: 'Setup: the standing guard has no route', toolName: 'inspect', arguments: { action: 'set_property', actorName: STANDING, propertyName: 'StealthRoute', value: '()' }, expected: 'success' },
+  { scenario: 'AUDIT: sneakable, and walking straight across is caught', toolName: 'manage_ai', arguments: { action: 'audit_stealth', blueprintPath: GUARD, start: START, goal: GOAL }, expected: 'success', timeoutMs: 240000, assertions: [
+    { path: 'structuredContent.result.verdict', equals: 'pass', label: 'pass' },
+    { path: 'structuredContent.result.guards', equals: 2, label: 'both placed guards' },
+    { path: 'structuredContent.result.rules.conformance.failed', equals: 0, label: 'each placed guard agrees with its model' },
+    { path: 'structuredContent.result.hiddenRoute.found', equals: true, label: 'a hidden route' },
+    { path: 'structuredContent.result.hiddenRoute.peakAlertness', equals: 0, label: 'no guard stirs on it' },
+    { path: 'structuredContent.result.carelessWalk.caught', equals: true, label: 'the careless walk is caught' },
+  ] },
+  { scenario: 'AUDIT: a start in the standing guard\'s view cannot be sneaked from', toolName: 'manage_ai', arguments: { action: 'audit_stealth', blueprintPath: GUARD, start: at(700, 2500), goal: GOAL }, expected: 'success', timeoutMs: 240000, assertions: [
+    { path: 'structuredContent.result.verdict', equals: 'fail', label: 'fail' },
+    { path: 'structuredContent.result.rules.sneak.failed', equals: 1, label: 'no hidden route' },
+    { path: 'structuredContent.result.rules.conformance.failed', equals: 0, label: 'the guards still agree with their model' },
+  ] },
+  { scenario: 'AUDIT: a short hidden trip, the challenge waived', toolName: 'manage_ai', arguments: { action: 'audit_stealth', blueprintPath: GUARD, start: at(-2600, -2600), goal: at(-2300, -2600), sneakSpeed: 250, walkSpeed: 500, standHeight: 90, crouchHeight: 45, cell: 60, horizon: 30, requireChallenge: false }, expected: 'success', timeoutMs: 240000, assertions: [
+    { path: 'structuredContent.result.verdict', equals: 'pass', label: 'pass' },
+    { path: 'structuredContent.result.hiddenRoute.cell', equals: 60, label: 'the cell asked' },
+  ] },
+  // Kept as a Play test: what the model says each placed guard shows in the running game, judged there.
+  { scenario: 'COMPILE: again, the placed guards kept as a Play test', toolName: 'manage_ai', arguments: { action: 'compile_stealth', blueprintPath: GUARD, route: [at(0, -1500), at(0, 1500)], farRange: 2500, gain: 80, keepPlayTest: true, playTestHoldSeconds: 5 }, expected: 'success', timeoutMs: 240000, captureResult: { key: 'stealthTest', fromField: 'result.playTest.id' }, assertions: [
+    { path: 'structuredContent.result.playTest.kept', equals: true, label: 'kept' },
+    { path: 'structuredContent.result.playTest.holdSeconds', equals: 5, label: 'held 5 s, as playTestHoldSeconds asks' },
+    { path: 'structuredContent.result.playTest.expect', length: 12, label: 'six facts of each guard' },
+    { path: 'structuredContent.result.playTest.automationTest', includes: 'EngineWire.Generated.', label: 'also an Automation test' },
+  ] },
+  { scenario: 'RUN: both guards hold their model in the running game', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:stealthTest}'], holdSeconds: 4 }, expected: 'success', timeoutMs: 240000, assertions: [
+    { path: 'structuredContent.result.results.0.verdict', equals: 'pass', label: 'pass' },
+    { path: 'structuredContent.result.results.0.assertions.0.samples', gte: 8, label: 'judged at several game times' },
+  ] },
+  { scenario: 'Setup: the standing guard moved off its post', toolName: 'control_actor', arguments: { action: 'set_transform', actorName: STANDING, location: loc(1500, 3300, 90) }, expected: 'success' },
+  { scenario: 'RUN: the kept test catches the moved guard', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:stealthTest}'], holdSeconds: 2 }, expected: 'success', timeoutMs: 240000, assertions: [
+    { path: 'structuredContent.result.results.0.verdict', equals: 'fail', label: 'fail' },
+    { path: 'structuredContent.result.results.0.message', includes: STANDING, label: 'on the moved guard' },
+  ] },
+  { scenario: 'Cleanup: the kept test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:stealthTest}' }, expected: 'success' },
+  { scenario: 'COMPILE: retuned through every value, proved', toolName: 'manage_ai', arguments: { action: 'compile_stealth', blueprintPath: TUNED, eyeHeight: 65, nearRange: 500, farRange: 1800, focusAngle: 25, peripheralAngle: 60, peripheralFactor: 0.4, crouchFactor: 0.6, gain: 50, decay: 10, forgetSeconds: 3, suspiciousAt: 25, alertAt: 90, calmAt: 40, route: [at(-1000, -1000), at(1000, -1000), at(1000, 1000)], patrolSpeed: 120, waitSeconds: 1.5, scanAngle: 30, scanPeriod: 3, phase: 4, start: START, goal: GOAL, sneakSpeed: 280, walkSpeed: 550, standHeight: 88, crouchHeight: 40, cell: 50, horizon: 60, requireChallenge: false }, expected: 'success', timeoutMs: 240000, assertions: [
+    ...PROVED,
+    { path: 'structuredContent.result.routePoints', equals: 3, label: 'a three-point loop' },
+  ] },
+  { scenario: 'ERROR: an actor that is no pawn', toolName: 'manage_ai', arguments: { action: 'compile_stealth', blueprintPath: PLAIN }, expected: 'error|NOT_A_PAWN_BLUEPRINT' },
+  { scenario: 'ERROR: the near range past the far one', toolName: 'manage_ai', arguments: { action: 'compile_stealth', blueprintPath: FRESH, nearRange: 3000, farRange: 1000 }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: a route leg of no length', toolName: 'manage_ai', arguments: { action: 'compile_stealth', blueprintPath: FRESH, route: [at(0, 0), at(0, 0)] }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: a guard never compiled', toolName: 'manage_ai', arguments: { action: 'audit_stealth', blueprintPath: FRESH }, expected: 'error|NOT_COMPILED' },
+  { scenario: 'ERROR: a start not in the level', toolName: 'manage_ai', arguments: { action: 'audit_stealth', blueprintPath: GUARD, start: `MCP_NoSuchStart_${ts}`, goal: GOAL }, expected: 'error|ACTOR_NOT_FOUND' },
+  { scenario: 'Cleanup: the scene', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: TAG }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the nav bounds', toolName: 'control_actor', arguments: { action: 'delete', actorName: BOUNDS }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the Blueprints', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR] }, expected: 'success' },
+];
+
+runToolTests('compile-stealth', testCases);

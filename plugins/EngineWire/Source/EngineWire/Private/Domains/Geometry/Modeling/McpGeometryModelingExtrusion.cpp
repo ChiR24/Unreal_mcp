@@ -59,6 +59,16 @@ bool HandleInsetOutset(UEngineWireSubsystem* Self, const FString& RequestId,
     bool bHasSelection = false;
     if (!ReadTriangleSelection(Self, RequestId, Socket, Mesh, Payload, Selection, bHasSelection)) return true;
     const int32 TrianglesSelected = SelectedTriangleCount(Mesh, Selection, bHasSelection);
+    // A closed region (a whole closed mesh, or a selection with no outline) has no border loop to inset from: the
+    // engine then solves the region's interior with no constraint at all, and UE 5.2 and 5.3 crashed in that solve.
+    if (!SelectionHasBoundary(Mesh, Selection, bHasSelection))
+    {
+        Self->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s needs a region with an outline, and the %s "
+            "closed (every edge is shared inside it). Pass triangleIndices or region for the faces to %s."),
+            bIsInset ? TEXT("inset") : TEXT("outset"), bHasSelection ? TEXT("selection is") : TEXT("mesh is"),
+            bIsInset ? TEXT("inset") : TEXT("outset")), TEXT("NO_REGION_BOUNDARY"));
+        return true;
+    }
 
     UGeometryScriptLibrary_MeshModelingFunctions::ApplyMeshInsetOutsetFaces(
         Mesh, Options, Selection, nullptr);

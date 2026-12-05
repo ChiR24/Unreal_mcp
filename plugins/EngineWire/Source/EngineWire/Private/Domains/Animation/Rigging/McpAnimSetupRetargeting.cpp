@@ -6,6 +6,7 @@
 
 #include "Animation/AnimSequence.h"
 #include "Animation/Skeleton.h"
+#include "Engine/SkeletalMesh.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "EditorAssetLibrary.h"
 #include "Misc/PackageName.h"
@@ -79,6 +80,16 @@ bool HandleAnimationSetupRetargetingAction(FActionContext &Context,
              TEXT("No SkeletalMesh found for the %s skeleton; pass %s"),
              SourceMesh == nullptr ? TEXT("source") : TEXT("target"),
              SourceMesh == nullptr ? TEXT("sourceMesh") : TEXT("targetMesh")));
+    return false;
+  }
+  // The batch bake converts each retargeted frame to local space from the bone after the root
+  // (FRetargetSkeleton::UpdateLocalTransformsBelowBone(0, ...)), which asserts and takes the editor
+  // down on a target with a single bone: such a target has nothing below its root to retarget onto.
+  if (TargetMesh->GetRefSkeleton().GetNum() < 2) {
+    Context.Fail(TEXT("TARGET_MESH_TOO_SIMPLE"), FString::Printf(
+             TEXT("%s has only its root bone, so there is nothing to retarget onto; pass a "
+                  "targetMesh with a bone hierarchy. Nothing was created."),
+             *TargetMesh->GetPathName()));
     return false;
   }
 

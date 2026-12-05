@@ -7,6 +7,7 @@
 #include "Engine/EngineTypes.h"
 #include "Engine/World.h"
 #include "ImageUtils.h"
+#include "Misc/App.h"
 #include "Misc/Base64.h"
 #include MCP_HIT_RESULT_HEADER
 
@@ -200,6 +201,13 @@ bool McpCaptureView(const TSharedPtr<FJsonObject> &Payload, const TCHAR *What, b
     {
         return Fail(FString::Printf(TEXT("%s reads the level viewport, which does not show the running game; stop Play In "
                                          "Editor first (Simulate is fine)."), What), TEXT("PIE_ACTIVE"));
+    }
+    // An editor that never renders (-nullrhi) draws no level viewport: it has no size and nothing to read back. That is
+    // said as such, not as a viewport missing or not ready, which a call again or an open viewport would cure.
+    if (!FApp::CanEverRender())
+    {
+        return Fail(FString::Printf(TEXT("%s reads what the level viewport draws, and this editor does not render (it was "
+                                         "started with -nullrhi). Run it in an editor that renders."), What), TEXT("NO_RENDERER"));
     }
     // A level viewport under another major tab is not painted and reads back black.
     if (BringLevelEditorTabToFrontForMcp())

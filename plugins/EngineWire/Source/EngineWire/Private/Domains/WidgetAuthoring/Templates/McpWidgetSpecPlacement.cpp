@@ -69,12 +69,10 @@ void McpApplySpecSlot(UWidget* Widget, const TSharedPtr<FJsonObject>& SlotSpec)
         ApplyCanvasSpec(Canvas, SlotSpec);
         return;
     }
-    TArray<double> V;
     FStructProperty* PaddingProp = FindFProperty<FStructProperty>(Slot->GetClass(), TEXT("Padding"));
     if (PaddingProp && PaddingProp->Struct == TBaseStructure<FMargin>::Get() && SlotSpec->HasField(TEXT("padding")))
     {
-        *PaddingProp->ContainerPtrToValuePtr<FMargin>(Slot) = SlotNumbers(SlotSpec, TEXT("padding"), 4, V)
-            ? FMargin(V[0], V[1], V[2], V[3]) : FMargin(static_cast<float>(SlotSpec->GetNumberField(TEXT("padding"))));
+        McpSpecMargin(SlotSpec->TryGetField(TEXT("padding")), *PaddingProp->ContainerPtrToValuePtr<FMargin>(Slot));
     }
     uint8 Align = 0;
     FString AlignName;
@@ -149,9 +147,11 @@ bool McpAddSpecToWidget(UEngineWireSubsystem& Subsystem, const FString& RequestI
     {
         McpApplySpecSlot(Root, *SlotSpec);
     }
-    else if (UCanvasPanelSlot* Fill = CreatedRoot && !bPlaced ? Cast<UCanvasPanelSlot>(Root->Slot) : nullptr)
+    // The layout is all the root canvas holds, whether made here or by create_widget: the default 100x30 slot at the
+    // top-left left its anchored children (a centred card, a full-screen dim) laid out against a 100x30 box.
+    else if (UCanvasPanelSlot* Fill = !bPlaced && Root->GetParent() && Root->GetParent() == Tree->RootWidget &&
+             Root->GetParent()->GetChildrenCount() == 1 ? Cast<UCanvasPanelSlot>(Root->Slot) : nullptr)
     {
-        // The layout is all the new canvas holds: the default 100x30 slot at the top-left clipped it.
         Fill->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
         Fill->SetOffsets(FMargin(0.f));
     }

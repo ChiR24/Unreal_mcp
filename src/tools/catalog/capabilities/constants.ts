@@ -11,6 +11,16 @@ export const LATENCY_CLASSES = ['instant', 'interactive', 'long-running'] as con
 export const RESOURCE_CLASSES = ['low', 'medium', 'high'] as const;
 export const HASH_ALGORITHM = 'sha256' as const;
 
+/**
+ * The intent families (records/intents.ts): the 12 verbs every capability is tagged with as discovery.intent, in the
+ * order search and describe list them. Mirrored by McpIntentFamilies in the plugin (Search/McpSearchIntentFamilies.h).
+ */
+export const INTENT_FAMILIES = [
+  'world.query', 'world.compile', 'asset.compile', 'rig.compile', 'sim.compile', 'render.compile', 'audio.compile',
+  'logic.compile', 'verify.prove', 'patch.apply', 'job.poll', 'session.commit',
+] as const;
+export type IntentFamily = (typeof INTENT_FAMILIES)[number];
+
 // Execute holds an input string whose schema sets no maxLength to this many characters (McpDefaultStringMaxLength,
 // NAME_SIZE - 1, in McpNativeGatewayStringLimits.h): an FName holds no more, and a longer one asserts and closes the
 // editor. A parameter that carries long text declares its own maxLength: one of the two below.

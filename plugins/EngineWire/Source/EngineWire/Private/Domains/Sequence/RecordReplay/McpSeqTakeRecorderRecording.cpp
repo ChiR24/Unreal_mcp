@@ -1,10 +1,14 @@
 #include "Domains/Sequence/RecordReplay/McpSeqTakeRecorderInternal.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Foundation/BridgeHelpers/Reflection/McpEnumName.h"
 
 #include "Containers/Ticker.h"
 #include "Engine/Engine.h"
+#include "Engine/World.h"
 #include "MovieScene.h"
 #include "UObject/StrongObjectPtr.h"
+#include "UObject/UObjectHash.h"
+#include "UObject/UnrealType.h"
 
 namespace McpSequenceRecordReplay
 {
@@ -45,18 +49,23 @@ void CountSources(UTakeRecorderSources* Sources, int32& OutSourceCount, int32& O
 // a recording stopped or replaced sooner is left alone.
 void StopTakeRecordingAfter(UTakeRecorder* Recorder, double DurationSeconds)
 {
+    // Counted from the start on the recorder's own clock, its world's time, which it records by: the world clamps each
+    // frame, so on a slow editor that time runs far behind the wall clock, and a wall-clock stop counted from the call
+    // cut the take to a frame or two.
     const TWeakObjectPtr<UTakeRecorder> WeakRecorder(Recorder);
-    const double StopAt = FPlatformTime::Seconds() + Recorder->GetCountdownSeconds() + DurationSeconds;
     FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda(
-        [WeakRecorder, StopAt](float)
+        [WeakRecorder, DurationSeconds, StartedAt = -1.0](float) mutable
         {
             UTakeRecorder* Active = WeakRecorder.Get();
             if (!Active || UTakeRecorderBlueprintLibrary::GetActiveRecorder() != Active) return false;
-            if (FPlatformTime::Seconds() < StopAt || Active->GetState() == ETakeRecorderState::CountingDown ||
-                Active->GetState() == ETakeRecorderState::PreRecord) return true;
-            if (Active->GetState() == ETakeRecorderState::Started) UTakeRecorderBlueprintLibrary::StopRecording();
+            // The world it records (UTakeRecorder keeps its GetWorld override private; UObject's is the same call).
+            const UWorld* World = static_cast<const UObject*>(Active)->GetWorld();
+            if (Active->GetState() != ETakeRecorderState::Started || !World) return true;
+            StartedAt = StartedAt < 0.0 ? World->GetUnpausedTimeSeconds() : StartedAt;
+            if (World->GetUnpausedTimeSeconds() - StartedAt < DurationSeconds) return true;
+            UTakeRecorderBlueprintLibrary::StopRecording();
             return false;
-        }), 0.1f);
+        }));
 }
 
 }
@@ -71,13 +80,23 @@ bool RestoreTakeRecorderSources(
     for (const TStrongObjectPtr<UTakeRecorderSource>& Snapshot :
          SourceSnapshots)
     {
-        UTakeRecorderSource* Restored =
-            Snapshot.IsValid()
-                ? Sources->AddSource(Snapshot->GetClass())
-                : nullptr;
+        // A copy of the snapshot, its saved properties set on the new source as they are and its subobjects (an actor
+        // source's recorded property map and the maps of its components, all outered to the source) moved into it, so
+        // the new source owns them as the original did. CopyPropertiesForUnrelatedObjects duplicates only the map:
+        // the component maps it lists, outered to the old source, were cleared to null, and the panel's next
+        // duplicate of the source crashed on them (UActorRecorderPropertyMap::UpdateCachedValues).
+        UTakeRecorderSource* Copy = Snapshot.IsValid()
+            ? DuplicateObject<UTakeRecorderSource>(Snapshot.Get(), GetTransientPackage()) : nullptr;
+        UTakeRecorderSource* Restored = Copy ? Sources->AddSource(Snapshot->GetClass()) : nullptr;
         if (!Restored) return false;
-        UEngine::CopyPropertiesForUnrelatedObjects(
-            Snapshot.Get(), Restored);
+        for (TFieldIterator<FProperty> It(Restored->GetClass()); It; ++It)
+            if (!It->HasAnyPropertyFlags(CPF_Transient | CPF_DuplicateTransient))
+                It->CopyCompleteValue_InContainer(Restored, Copy);
+        TArray<UObject*> Owned;
+        GetObjectsWithOuter(Copy, Owned, MCP_GET_OBJECTS_NO_NESTED);
+        for (UObject* Sub : Owned)
+            Sub->Rename(*MakeUniqueObjectName(Restored, Sub->GetClass(), Sub->GetFName()).ToString(), Restored,
+                REN_DontCreateRedirectors | REN_NonTransactional | REN_DoNotDirty);
     }
     return true;
 }
@@ -89,13 +108,10 @@ TArray<TStrongObjectPtr<UTakeRecorderSource>> CaptureTakeRecorderSources(
     if (!Sources) return Snapshots;
     for (UTakeRecorderSource* Source : Sources->GetSourcesCopy())
     {
-        UTakeRecorderSource* Snapshot =
-            Source
-                ? NewObject<UTakeRecorderSource>(
-                      GetTransientPackage(), Source->GetClass())
-                : nullptr;
+        // Duplicated whole, with the subobjects it owns: a property copy shared the source's own.
+        UTakeRecorderSource* Snapshot = Source
+            ? DuplicateObject<UTakeRecorderSource>(Source, GetTransientPackage()) : nullptr;
         if (!Snapshot) continue;
-        UEngine::CopyPropertiesForUnrelatedObjects(Source, Snapshot);
         Snapshots.Emplace(Snapshot);
     }
     return Snapshots;
@@ -212,9 +228,7 @@ bool HandleStartTakeRecording(UEngineWireSubsystem* Subsystem, const FString& Re
         Subsystem->SendAutomationError(RequestingSocket, RequestId, TEXT("Take Recorder did not create an active recorder"), TEXT("NOT_AVAILABLE"));
         return true;
     }
-    const double DeadlineSeconds =
-        FPlatformTime::Seconds() + Recorder->GetCountdownSeconds() +
-        TakeRecorderStartGraceSeconds;
+    const double WaitSeconds = Recorder->GetCountdownSeconds() + TakeRecorderStartGraceSeconds;
     TSharedRef<FTakeRecorderStartRollbackState> RollbackState =
         MakeShared<FTakeRecorderStartRollbackState>();
     RollbackState->Panel = Panel;
@@ -227,7 +241,7 @@ bool HandleStartTakeRecording(UEngineWireSubsystem* Subsystem, const FString& Re
     SendStartRecordingResult(
         TWeakObjectPtr<UEngineWireSubsystem>(Subsystem),
         TWeakObjectPtr<UTakeRecorder>(Recorder), RequestId, RequestingSocket,
-        DeadlineSeconds, RollbackState);
+        WaitSeconds, RollbackState);
     OutSucceeded = true;
     return true;
 }

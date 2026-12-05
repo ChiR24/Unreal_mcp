@@ -127,6 +127,42 @@ void McpNotifyElementWrite(const FMcpElementPath& Path)
     Path.Owner->PostEditChangeChainProperty(ChainEvent);
 }
 
+void McpNotifyPathWrite(UObject* Owner, const FString& ResolvedPath, FProperty* Leaf)
+{
+    if (!Owner || !Leaf)
+    {
+        return;
+    }
+    FMcpElementPath Path;
+    Path.Owner = Owner;
+    const UStruct* Scope = Owner->GetClass();
+    TArray<FString> Names;
+    ResolvedPath.ParseIntoArray(Names, TEXT("."));
+    for (const FString& Name : Names)
+    {
+        FProperty* Each = Scope ? FindFProperty<FProperty>(Scope, FName(*Name)) : nullptr;
+        Each = Each ? Each : (Scope ? FindFProperty<FProperty>(Scope, FName(*(TEXT("b") + Name))) : nullptr);
+        if (!Each)
+        {
+            break;
+        }
+        Path.Chain.Add(Each);
+        const FStructProperty* Struct = CastField<FStructProperty>(Each);
+        Scope = Struct ? Struct->Struct : nullptr;
+    }
+    if (Path.Chain.Num() > 0 && Path.Chain.Last() == Leaf)
+    {
+        McpNotifyElementWrite(Path);
+        return;
+    }
+    FPropertyChangedEvent Changed(Leaf, EPropertyChangeType::ValueSet);
+    if (FProperty* Member = Owner->GetClass()->FindPropertyByName(FName(*McpPathHead(ResolvedPath))))
+    {
+        Changed.MemberProperty = Member;
+    }
+    Owner->PostEditChangeProperty(Changed);
+}
+
 FString McpPathHead(const FString& Path)
 {
     int32 End = Path.Len();

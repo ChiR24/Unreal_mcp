@@ -7,6 +7,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsProjectConfig.h"
 #include "EngineWireSettings.h"
+#include "Foundation/BridgeHelpers/Security/McpExternalCommandSettings.h"
 
 #include "Engine/Engine.h"
 #include "HAL/IConsoleManager.h"
@@ -15,6 +16,7 @@
 #include "Misc/Paths.h"
 #include "UObject/UnrealType.h"
 #include "UObject/UObjectGlobals.h"
+#include "Misc/EngineVersion.h"
 
 namespace McpUiHandlers {
 
@@ -180,7 +182,7 @@ bool HandleProjectSettingsAction(const FString &LowerSub,
     TSharedPtr<FJsonObject> SettingsObj = MakeShared<FJsonObject>();
     SettingsObj->SetStringField(
         TEXT("engineVersion"),
-        FString::Printf(TEXT("%d.%d"), ENGINE_MAJOR_VERSION, ENGINE_MINOR_VERSION));
+        FEngineVersion::Current().ToString(EVersionComponent::Minor));
     SettingsObj->SetStringField(TEXT("projectName"), FApp::GetProjectName());
     SettingsObj->SetStringField(TEXT("projectDir"), FPaths::ProjectDir());
     if (UClass *MapsClass = ResolveSettingsClass(TEXT("/Script/EngineSettings.GameMapsSettings"))) {
@@ -227,6 +229,10 @@ bool HandleProjectSettingsAction(const FString &LowerSub,
   // section is refused outright.
   if (UEngineWireSettings::IsAutomationTarget(NormalizedSection, Class)) {
     return Refuse(Resp, Message, ErrorCode, TEXT("set_project_setting cannot target the EngineWire settings section"), TEXT("SETTING_NOT_PERMITTED"));
+  }
+  FString Why;
+  if (!McpExternalCommandSettings::PermitsWrite(NormalizedSection, Key, Value, Why)) {
+    return Refuse(Resp, Message, ErrorCode, Why, TEXT("SETTING_NOT_PERMITTED"));
   }
 
   // Apply to the live settings object when the section is a config class, so
@@ -278,6 +284,10 @@ bool HandleProjectSettingsAction(const FString &LowerSub,
     }
   }
 
+  // A key no settings object holds (a raw ini section such as [EOSSDK.Platform.Name]) is read by engine code from the
+  // live config: written only to the file, the running editor read the old value until a restart.
+  const bool bAppliedToConfig = !bAppliedToObject && McpHandlerUtils::SetLiveConfigValue(NormalizedSection, Key, Value, ConfigName);
+
   // Console-variable-backed keys (r.* and the many engine settings that mirror a
   // CVar) used to stop at the INI with a "restart" caveat. When a registered,
   // writable CVar matches the key, apply it live too so the running editor
@@ -297,6 +307,7 @@ bool HandleProjectSettingsAction(const FString &LowerSub,
   Resp->SetStringField(TEXT("configFile"), ConfigFile);
   Resp->SetBoolField(TEXT("appliedToLiveSettings"), bAppliedToObject);
   Resp->SetBoolField(TEXT("appliedToConsoleVariable"), bAppliedToCvar);
+  Resp->SetBoolField(TEXT("appliedToLiveConfig"), bAppliedToConfig);
   Resp->SetBoolField(TEXT("persisted"), bPersisted);
   bSuccess = true;
   if (bAppliedToObject) {
@@ -305,6 +316,8 @@ bool HandleProjectSettingsAction(const FString &LowerSub,
     Message = FString::Printf(
         TEXT("Set %s.%s = %s — applied live to the matching console variable and persisted to %s."),
         *NormalizedSection, *Key, *Value, *ConfigFile);
+  } else if (bAppliedToConfig) {
+    Message = FString::Printf(TEXT("Set %s.%s = %s in the running editor's config and %s."), *NormalizedSection, *Key, *Value, *ConfigFile);
   } else {
     // Config-file-only write: no UProperty matched (e.g. a console variable
     // such as r.AllowStaticLighting, or a key on an unknown section), so the

@@ -15,7 +15,7 @@
 // True when PackagePath is a level (Assets is the registry's answer for it), so a Blueprint lookup ends there:
 // OutBlueprint is then its level Blueprint when the level is open in the editor (the persistent level or one
 // streamed into it), else null with OutError saying how to reach it. A level that is not open is never loaded.
-bool McpResolveLevelBlueprint(const FString &PackagePath, const TArray<FAssetData> &Assets,
+ENGINEWIRE_API bool McpResolveLevelBlueprint(const FString &PackagePath, const TArray<FAssetData> &Assets,
                               UBlueprint *&OutBlueprint, FString &OutError);
 
 // A Blueprint variable's default as text: exported from the class default object when the generated class has the

@@ -135,6 +135,33 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "composes": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 3,
+                  "maxLength": 160,
+                  "pattern": "^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*)+$"
+                }
+              },
+              "intent": {
+                "type": "string",
+                "enum": [
+                  "world.query",
+                  "world.compile",
+                  "asset.compile",
+                  "rig.compile",
+                  "sim.compile",
+                  "render.compile",
+                  "audio.compile",
+                  "logic.compile",
+                  "verify.prove",
+                  "patch.apply",
+                  "job.poll",
+                  "session.commit"
+                ]
               }
             },
             "required": [
@@ -143,7 +170,8 @@
               "topics",
               "summary",
               "whenToUse",
-              "whenNotToUse"
+              "whenNotToUse",
+              "intent"
             ],
             "additionalProperties": false
           },
@@ -344,6 +372,14 @@
                 "items": {
                   "type": "string",
                   "pattern": "^[A-Z][A-Z0-9_]*$"
+                }
+              },
+              "switches": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Z][A-Za-z0-9]*$"
                 }
               }
             },

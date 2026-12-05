@@ -1,5 +1,5 @@
 /**
- * manage_ai records, shard 3 of 4: the create_* actions and the read actions.
+ * manage_ai records, shard 3 of 5: the create_* actions and the read actions.
  */
 import type { CapabilityRecordSource, JsonObject } from '../../../model.js';
 import { buildRecord } from '../helpers.js';
@@ -17,7 +17,7 @@ const createProps = { name: A.name, path: A.path };
 
 export const AI_CREATE_READ_RECORDS: readonly CapabilityRecordSource[] = [
   aiRecord({
-    action: 'create', summary: 'Create a Behavior Tree named name in savePath (default /Game; a path without a leading slash goes under /Game) with its editor graph, saved (saved). An asset already at the path is refused (ASSET_ALREADY_EXISTS).',
+    action: 'create', summary: 'Create a Behavior Tree named name in savePath (default /Game; a path without a leading slash starts at the content root it names, such as Game/AI, else goes under /Game) with its editor graph, saved (saved). An asset already at the path is refused (ASSET_ALREADY_EXISTS).',
     use: 'A caller uses the short create verb with savePath.',
     avoid: 'Use create_behavior_tree for the asset-level route.',
     props: { name: A.name, savePath: A.savePath }, required: ['name'], plugins: BT,
@@ -202,12 +202,12 @@ export const AI_CREATE_READ_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
     parentTool: 'manage_ai', id: 'manage_ai.prove_reachable', action: 'prove_reachable', family: 'ai',
     topics: ['can the player reach', 'is the level finishable', 'is this jump possible', 'reachability', 'gap too wide to jump'],
-    summary: 'Prove whether the player can get from a start (from: an actor label or [x, y, z], default the player start) to each goal by walking, stepping, falling and jumping with its own movement (the pawnClass Character, default the level\'s game mode pawn: jump speed, gravity, walk speed, step height, walkable slope, capsule) over the level\'s collision. Each goal reads reachable with the jumps on the way (takeOff, landing, rise), or not, with nearestReached and missing: the extra height or the narrower gap the last jump needs. pawnMoves gives the jump height and reach it worked with. Surfaces are sampled on a grid (cellSize) from above, one floor per column; budgetExhausted says the time ran out before every jump was tried. Edit world, reads only.',
+    summary: 'Prove whether the player can get from a start (from: an actor label, [x, y, z] or {x, y, z}, default the player start) to each goal by walking, stepping, falling and jumping with its own movement (the pawnClass Character, default the level\'s game mode pawn: jump speed, gravity, walk speed, step height, walkable slope, capsule) over the level\'s collision. Each goal reads reachable with the jumps on the way (takeOff, landing, rise), or not, with nearestReached and missing: the extra height or the narrower gap the last jump needs. pawnMoves gives the jump height and reach it worked with. Surfaces are sampled on a grid (cellSize) from above, every floor in a column (up to four, so a floor under a ceiling, bridge or balcony counts); budgetExhausted says the time ran out before every jump was tried. Edit world, reads only.',
     whenToUse: ['A level\'s goal, pickup or exit must be reachable, and a gap or ledge may be out of the player\'s jump.', 'After moving platforms or ledges: check every goal is still reachable.'],
     whenNotToUse: ['A navigation path for AI is wanted (get_navigation_path).', 'How the jump feels is wanted (control_actor sample_motion in Play).'],
     inputProps: {
-      goals: { type: 'array', items: { 'x-unreal-reflection-boundary': true }, description: 'Goals: actor labels, or [x, y, z] points.' },
-      from: { 'x-unreal-reflection-boundary': true, description: 'Where the player starts: an actor label or [x, y, z] (default the level\'s player start).' },
+      goals: { type: 'array', items: { 'x-unreal-reflection-boundary': true }, description: 'Goals: actor labels, or points as [x, y, z] or {x, y, z}.' },
+      from: { 'x-unreal-reflection-boundary': true, description: 'Where the player starts: an actor label, [x, y, z] or {x, y, z} (default the level\'s player start).' },
       pawnClass: { type: 'string', description: 'The Character class whose movement is used (/Game/... _C or /Script/...); default the level game mode\'s default pawn.' },
       budgetMs: { type: 'number', minimum: 500, maximum: 20000, description: 'Milliseconds for trying jumps (default 8000).' },
       maxCells: { type: 'number', minimum: 100, maximum: 100000, description: 'Most grid cells sampled (default 20000); a larger area samples coarser cells.' },
@@ -219,11 +219,57 @@ export const AI_CREATE_READ_RECORDS: readonly CapabilityRecordSource[] = [
       surfaces: { type: 'number', description: 'Standing points sampled.' },
       cellSize: { type: 'number', description: 'Grid cell size in cm.' },
       budgetExhausted: { type: 'boolean', description: 'Present when the time ran out before every jump was tried: an unreachable goal may then be a missed jump.' },
+      areaClipped: { type: 'boolean', description: 'Present when a goal is unreachable while the floor reached runs on past the widest area searched (the area round the start and goals is widened up to three times first): the way round to it may lie there.' },
     },
     outputRequired: [],
     effect: 'read', latency: 'interactive', resources: 'medium', editorStates: ['edit'],
     exampleInput: { action: 'prove_reachable', goals: ['Goal_Flag'], pawnClass: '/Game/Blueprints/BP_Hero.BP_Hero_C' },
     exampleOutput: { success: true, message: '0 of 1 goal(s) reachable from PlayerStart', goals: [{ goal: 'Goal_Flag', reachable: false, nearestReached: [1200, 0, 100], missing: 'a jump rises 90 cm; this needs 40 cm more height (a higher jump, or a step within reach)' }], pawnMoves: { jumpHeight: 90, jumpReach: 514, stepHeight: 45 } },
+  }),
+  buildRecord({
+    parentTool: 'manage_ai', id: 'manage_ai.verify_lock_and_key', action: 'verify_lock_and_key', family: 'ai',
+    topics: ['lock and key', 'soft lock', 'softlock', 'locked doors and keys', 'can the player get stuck', 'key placement', 'is the level finishable', 'door needs a key'],
+    summary: 'Prove whether a level of locked doors and keys can be finished in every order the player might play it, and hand back the play to check in the running game. The level is read with the player\'s own movement over its collision (the pawnClass Character, default the level\'s game mode pawn; prove_reachable\'s graph of walks, steps, drops and jumps): a closed door\'s collision splits the floor into rooms, a drop is one-way, and each lock joins the rooms the player stands in on either side of it. An exhaustive search over (room, locks opened, keys taken, goals reached) then answers verdict: playable (witness: the shortest play reaching every goal, step by step), goal_unreachable (no order reaches a goal), soft_lock (softLock: the shortest play after which a goal can no longer be reached, such as spending the one key on the wrong door or dropping into a pit, and the goals it strands) or inconclusive (the search hit maxStates, or the time ran out before every jump was tried). Locks, keys and goals come from locks[], keys[] and goals[] and from actor tags mcp.lock:<key>, mcp.lock:<key>:consumes, mcp.key:<key> and mcp.goal. A lock the floor runs past, or a drop and jump get around both ways, is bypassed; one with no floor beside it stands nowhere. Edit world, reads only. Refused with NOT_A_CHARACTER, ACTOR_NOT_FOUND, NO_START_SURFACE, or INVALID_ARGUMENT (no goals, a key type missing, over 64 locks or keys or 16 goals).',
+    whenToUse: ['A level gates its way with locked doors and keys, and every goal must stay reachable whatever order the player opens them in.', 'After moving a key, a door or a ledge: check the level cannot soft-lock.'],
+    whenNotToUse: ['Only whether a point can be reached is wanted, with no locks (prove_reachable).', 'The level\'s rooms, chokes and dead ends are wanted (analyze_level_layout).'],
+    inputProps: {
+      locks: { type: 'array', items: { type: 'object', additionalProperties: false, properties: {
+        actor: { type: 'string', description: 'The door actor (label or name).' },
+        key: { type: 'string', description: 'The key type that opens it, such as red.' },
+        consumesKey: { type: 'boolean', description: 'Opening it spends one key of that type (a small key); default false (a keycard, only held).' },
+      }, required: ['actor', 'key'] }, description: 'Locked doors. Omitted, the actors tagged mcp.lock:<key> or mcp.lock:<key>:consumes; given, only these (tagged doors of another layout in the level stay out).' },
+      keys: { type: 'array', items: { type: 'object', additionalProperties: false, properties: {
+        actor: { type: 'string', description: 'The key pickup actor.' },
+        key: { type: 'string', description: 'Its key type.' },
+      }, required: ['actor', 'key'] }, description: 'Key pickups, each taken on entering its room. Omitted, the actors tagged mcp.key:<key>; given, only these.' },
+      goals: { type: 'array', items: { type: 'string' }, description: 'Actors the player must reach. Omitted, the actors tagged mcp.goal; given, only these.' },
+      startActor: { type: 'string', description: 'Where the player starts (default the level\'s first PlayerStart).' },
+      pawnClass: { type: 'string', description: 'The Character class whose movement is used (/Game/... _C or /Script/...); default the level game mode\'s default pawn.' },
+      maxStates: { type: 'number', minimum: 1000, maximum: 4000000, description: 'Most search states (default 1000000); past it the verdict is inconclusive.' },
+      budgetMs: { type: 'number', minimum: 500, maximum: 20000, description: 'Milliseconds for trying jumps (default 8000).' },
+      maxCells: { type: 'number', minimum: 100, maximum: 100000, description: 'Most grid cells sampled (default 20000); a larger area samples coarser cells.' },
+    },
+    required: [],
+    outputProps: {
+      verdict: { type: 'string', enum: ['playable', 'goal_unreachable', 'soft_lock', 'inconclusive'], description: 'What the search proved.' },
+      witness: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'The shortest play reaching every goal: each step do (take, open, through, jump, drop), actor, room, text, takeOff and landing for a jump or drop, and playtest: the control_editor playtest leg (goal, the floor the step is played from, and acceptRadius: close enough to touch the key or the door) that plays the step in the running game. Run the legs in order during Play: a leg that fails shows where the game disagrees with the locks, keys and goals given (a door that does not open for its key).' },
+      softLock: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'soft_lock: steps (as witness) of the shortest play into the soft-lock, and stranded: the goals it can no longer reach.' },
+      locks: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'Each lock: actor, key, consumesKey, status (door, bypassed, nowhere), sides (rooms beside it), between (its two rooms) and opened (in some play).' },
+      keys: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'Each key: actor, key, room (or off the floor), taken (in some play).' },
+      goals: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'Each goal: actor, room, reached.' },
+      states: { type: 'number', description: 'Search states visited.' },
+      exhausted: { type: 'boolean', description: 'Every reachable state was searched.' },
+      rooms: { type: 'number', description: 'Rooms (walk groups) in the area read.' },
+      surfaces: { type: 'number', description: 'Standing points sampled.' },
+      cellSize: { type: 'number', description: 'Grid cell size in cm.' },
+      budgetExhausted: { type: 'boolean', description: 'Present when the time ran out before every jump was tried.' },
+      areaClipped: { type: 'boolean', description: 'Present when the floor the player reaches runs on past the widest area searched (widened up to three times round the start, locks, keys and goals when a goal is unreached or a soft-lock found). A goal_unreachable or soft_lock is then reported inconclusive, since a way round may lie past it; a playable verdict stands, without ruling out a soft-lock out there.' },
+      ms: { type: 'number', description: 'Milliseconds the call took.' },
+    },
+    outputRequired: [],
+    effect: 'read', latency: 'interactive', resources: 'medium', editorStates: ['edit'],
+    exampleInput: { action: 'verify_lock_and_key', locks: [{ actor: 'Door_Red', key: 'red', consumesKey: true }], keys: [{ actor: 'Key_Red', key: 'red' }], goals: ['Exit'] },
+    exampleOutput: { success: true, message: 'Playable from PlayerStart: every goal is reached and no order of play strands the player (6 states). Shortest play: take Key_Red (red), open Door_Red with a red key, spending it, go through Door_Red into room 1.', verdict: 'playable', states: 6, exhausted: true },
   }),
   aiRecord({
     action: 'get_blackboard_value', summary: 'Read a Blackboard key: its type, whether it is instance-synced, and its default (value and valueAvailable; valueNumber or valueBool for number and Bool keys). Defaults exist from UE 5.4 for Bool, Int, Float, Vector, Rotator, Name and String keys and from 5.5 for Enum, Object and Class keys; a vector or rotator never set has none. A key a parent Blackboard holds is answered KEY_IN_PARENT, naming the parent to read.',

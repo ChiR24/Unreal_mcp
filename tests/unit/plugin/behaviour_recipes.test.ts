@@ -25,7 +25,7 @@ const SECTION_FIELDS: Readonly<Record<string, readonly string[]>> = {
     'exposeOnSpawn', 'exposeToCinematics', 'keepExisting'],
   dispatchers: ['name', 'parameters'],
   customEvents: ['id', 'eventName', 'shared'],
-  functions: ['id', 'functionName', 'inputs', 'outputs', 'pure', 'isPublic', 'operations'],
+  functions: ['id', 'functionName', 'inputs', 'outputs', 'pure', 'isPublic', 'localVariables', 'operations'],
   hooks: ['id', 'event', 'customEvent', 'component'],
 };
 const INPUT_FIELDS = ['id', 'inputActionPath', 'mappingContextPath', 'key', 'registerContext'];

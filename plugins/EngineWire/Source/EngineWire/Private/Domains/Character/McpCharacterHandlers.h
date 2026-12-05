@@ -83,5 +83,8 @@ bool HandleSetGravityScale(UEngineWireSubsystem* Self, const FString& RequestId,
 bool HandleSetGroundFriction(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, FCharacterSocket Socket);
 bool HandleSetBrakingDeceleration(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, FCharacterSocket Socket);
 bool HandleConfigureCrouch(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, FCharacterSocket Socket);
+// compile_camera_envelope (bCompile) and audit_camera_envelope: defined and registered by the GameplayAI pack
+// (its Domains/Character/Envelope).
+bool HandleCameraEnvelope(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, FCharacterSocket Socket, bool bCompile);
 bool HandleGetCharacterInfo(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, FCharacterSocket Socket);
 }

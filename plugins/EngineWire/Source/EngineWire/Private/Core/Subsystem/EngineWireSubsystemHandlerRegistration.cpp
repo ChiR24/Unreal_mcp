@@ -2,6 +2,7 @@
 
 #include "Core/Routing/McpConsolidatedActionRouting.h"
 #include "IEngineWireCapabilityProvider.h"
+#include "McpDomainPack.h"
 #include "MCP/Extensions/McpExtensions.h"
 
 namespace
@@ -49,10 +50,15 @@ void UEngineWireSubsystem::InitializeHandlers()
 
     const auto Route = [this](const TCHAR* Parent, FHandlerMethod Fallback, TArray<FSubRoute> SubRoutes)
     {
-        RegisterHandler(Parent, [this, Fallback, SubRoutes = MoveTemp(SubRoutes)](
+        RegisterHandler(Parent, [this, Parent, Fallback, SubRoutes = MoveTemp(SubRoutes)](
             const FString& R, const FString& A, const TSharedPtr<FJsonObject>& P, TSharedPtr<FMcpBridgeWebSocket> Socket)
         {
             const FString SubAction = GetPayloadSubAction(P);
+            // A domain pack's actions inside this parent (Public/McpDomainPack.h) come before its own domains.
+            if (IMcpDomainPack* Pack = SubAction.IsEmpty() ? nullptr : IMcpDomainPack::Find(FName(Parent), SubAction))
+            {
+                return Pack->HandleAction(*this, R, SubAction, WithPayloadSubAction(P, SubAction), Socket);
+            }
             for (const FSubRoute& Sub : SubRoutes)
             {
                 if (Sub.Claims(SubAction))

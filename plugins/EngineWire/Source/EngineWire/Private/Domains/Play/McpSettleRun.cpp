@@ -6,6 +6,7 @@
 #include "Domains/Play/McpSettle.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsTransforms.h"
 
+#include "Components/WorldPartitionStreamingSourceComponent.h"
 #include "Editor.h"
 #include "Foundation/BridgeHelpers/Actors/McpActorMove.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
@@ -45,6 +46,31 @@ bool HasPhysicsBody(const AActor* Actor)
 {
     const UPrimitiveComponent* Root = Actor ? Cast<UPrimitiveComponent>(Actor->GetRootComponent()) : nullptr;
     return Root && CollisionEnabledHasPhysics(Root->GetCollisionEnabled());
+}
+
+void StreamIn(const FRun& Run, UWorld& World)
+{
+    if (!World.GetWorldPartition())
+    {
+        return;
+    }
+    // The sources are actors of the simulated world only: they go with it when Simulate ends, and have no collision.
+    FActorSpawnParameters Params;
+    Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    Params.ObjectFlags |= RF_Transient;
+    for (const FBody& Body : Run.Bodies)
+    {
+        AActor* Source = World.SpawnActor<AActor>(AActor::StaticClass(), FTransform(Body.Start.GetLocation()), Params);
+        if (!Source)
+        {
+            continue;
+        }
+        USceneComponent* Root = NewObject<USceneComponent>(Source);
+        Source->SetRootComponent(Root);
+        Root->RegisterComponent();
+        NewObject<UWorldPartitionStreamingSourceComponent>(Source)->RegisterComponent();
+    }
+    World.BlockTillLevelStreamingCompleted();
 }
 
 void StartBodies(FRun& Run)

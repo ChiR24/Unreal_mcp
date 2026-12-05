@@ -7,6 +7,7 @@
 #include "Dom/JsonValue.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/BridgeHelpers/Security/McpCommandValidate.h"
+#include "Misc/Paths.h"
 #include "ProfilingDebugging/TraceAuxiliary.h"
 
 namespace McpInsights
@@ -92,6 +93,17 @@ bool HasActiveTrace()
     return FTraceAuxiliary::IsConnected();
 #else
     return false;
+#endif
+}
+
+FString RunningTraceDestination()
+{
+#if MCP_HAS_TRACE_DESTINATION_STRING
+    FString Running = FPaths::ConvertRelativePathToFull(FTraceAuxiliary::GetTraceDestinationString());
+    FPaths::NormalizeFilename(Running);
+    return Running;
+#else
+    return FString();
 #endif
 }
 

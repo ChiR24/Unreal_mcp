@@ -15,21 +15,30 @@ const FIXED = `MCP_SettleCrateStatic_${ts}`;
 const DROP = `MCP_SettleCrateDrop_${ts}`;
 const MARKER = `MCP_SettleMarker_${ts}`;
 const CRATES = [LOW, MID, FIXED];
+// The scene sits where the level's own ground is flat at z 0. The editor opens the engine's OpenWorld template, whose
+// landscape is flat only in its centre (x and y within ±25200); beyond that it rises into hills. On 5.8.3 its surface at
+// (32000, 32000), where this scene once stood, is at z 95 to 118 (inspect.raycast_world: LandscapeStreamingProxy_5_5_0),
+// above this floor's top: every crate came to rest on the hillside, not on the floor.
+const X = -20000;
+const Y = 20000;
 // Every drop stays well under the default fallCm (500): a crate at z 300 rests at z 35 on the floor top (z 10).
 const SETTLE = { action: 'settle_physics', actorNames: CRATES, seconds: 8 };
 
 const testCases = [
+  // A blank level of the suite's own, so nothing the editor had open (the Open World template's streamed landscape, World
+  // Partition cells, or a level an earlier suite left open) stands in the scene or steers the simulation.
+  { scenario: 'Setup: a blank level of its own', toolName: 'manage_level', arguments: { action: 'create_level', levelName: `SettlePhysics_${ts}`, levelPath: '/Game/MCPTest/Levels', useWorldPartition: false, discardUnsaved: true }, expected: 'success' },
   { scenario: 'Setup: a floor and crates in the air', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: '/Engine/BasicShapes/Cube', tags: [TAG] }, actors: [
-    { actorName: FLOOR, location: { x: 32000, y: 32000, z: 0 }, scale: [10, 10, 0.2] },
-    { actorName: LOW, location: { x: 31800, y: 32000, z: 300 }, scale: [0.5, 0.5, 0.5] },
-    { actorName: MID, location: { x: 32000, y: 32000, z: 360 }, scale: [0.5, 0.5, 0.5] },
-    { actorName: FIXED, location: { x: 32200, y: 32000, z: 420 }, scale: [0.5, 0.5, 0.5] },
-    { actorName: DROP, location: { x: 32300, y: 32300, z: 250 }, scale: [0.5, 0.5, 0.5] },
+    { actorName: FLOOR, location: { x: X, y: Y, z: 0 }, scale: [10, 10, 0.2] },
+    { actorName: LOW, location: { x: X - 200, y: Y, z: 300 }, scale: [0.5, 0.5, 0.5] },
+    { actorName: MID, location: { x: X, y: Y, z: 360 }, scale: [0.5, 0.5, 0.5] },
+    { actorName: FIXED, location: { x: X + 200, y: Y, z: 420 }, scale: [0.5, 0.5, 0.5] },
+    { actorName: DROP, location: { x: X + 300, y: Y + 300, z: 250 }, scale: [0.5, 0.5, 0.5] },
   ] }, expected: 'success' },
   // A plain game mode: a project's own (a title screen that pauses the game) never stops the simulation.
   { scenario: 'Setup: a plain game mode for the level', toolName: 'manage_level', arguments: { action: 'set_world_settings', gameMode: '/Script/Engine.GameModeBase' }, expected: 'success' },
   { scenario: 'Setup: one crate Static, as a placed prop is', toolName: 'control_actor', arguments: { action: 'set_component_properties', actorName: FIXED, componentName: 'StaticMeshComponent0', properties: { Mobility: 'Static' } }, expected: 'success' },
-  { scenario: 'Setup: a marker with no body', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Script/Engine.TargetPoint', actorName: MARKER, location: { x: 32300, y: 31700, z: 50 }, tags: [TAG] }, expected: 'success' },
+  { scenario: 'Setup: a marker with no body', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Script/Engine.TargetPoint', actorName: MARKER, location: { x: X + 300, y: Y - 300, z: 50 }, tags: [TAG] }, expected: 'success' },
   { scenario: 'READ: dryRun drops the crates and keeps nothing', toolName: 'control_actor', arguments: { ...SETTLE, dryRun: true }, expected: 'success', timeoutMs: 30000, assertions: [
     { path: 'structuredContent.result.dryRun', equals: true, label: 'a stability check only' },
     { path: 'structuredContent.result.kept', equals: 0, label: 'nothing kept' },

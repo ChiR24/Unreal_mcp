@@ -10,6 +10,7 @@
 #include "Engine/LocalPlayer.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/FileManager.h"
+#include "Misc/App.h"
 #include "IImageWrapper.h"
 #include "IImageWrapperModule.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
@@ -114,9 +115,10 @@ bool HandleScreenshotAction(
   }
 
   FViewport *Viewport = ViewportClient->Viewport;
-  if (!Viewport) {
-    Message = TEXT("No viewport available");
-    ErrorCode = TEXT("NO_VIEWPORT");
+  // A running game in an editor started with -nullrhi draws no frame: said as such, not as a picture that is missing.
+  if (!Viewport || !FApp::CanEverRender()) {
+    Message = Viewport ? TEXT("This editor does not render (-nullrhi): the running game draws no frame.") : TEXT("No viewport available");
+    ErrorCode = Viewport ? TEXT("NO_RENDERER") : TEXT("NO_VIEWPORT");
     Resp->SetStringField(TEXT("error"), Message);
     return true;
   }
@@ -138,8 +140,7 @@ bool HandleScreenshotAction(
       if (APlayerCameraManager *CameraManager =
               PlayerController->PlayerCameraManager) {
         CameraManager->UpdateCamera(0.0f);
-        // GetCameraCacheView (by reference) arrives in 5.1, where GetCameraCachePOV turns deprecated.
-#if ENGINE_MAJOR_VERSION > 5 || (ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 1)
+#if MCP_HAS_CAMERA_CACHE_VIEW
         const FMinimalViewInfo &CameraView = CameraManager->GetCameraCacheView();
 #else
         const FMinimalViewInfo CameraView = CameraManager->GetCameraCachePOV();
@@ -162,92 +163,107 @@ bool HandleScreenshotAction(
     }
   }
 
-  // Forcing a draw and then flushing blocks the game thread until the render
-  // thread drains. Once a UMG widget was live in the PIE viewport that pairing
-  // could sit for minutes and never return, so the capture appeared to hang.
-  // FViewport::ReadPixels already flushes on its own, making the explicit flush
-  // redundant, and the draw is only safe when the render thread is actually
-  // running and we are not re-entering it from inside rendering.
-  if (bUsingPieViewport && IsInGameThread() && !IsInRenderingThread()) {
-    Viewport->Draw(false);
-    bForcedViewportDraw = true;
-  }
-
-  TArray<FColor> Bitmap;
-  const FIntVector Size(Viewport->GetSizeXY().X, Viewport->GetSizeXY().Y, 0);
-  const bool bReadSuccess = Viewport->ReadPixels(Bitmap);
-  if (!bReadSuccess || Bitmap.Num() == 0) {
-    Message = TEXT("Failed to read viewport pixels");
-    ErrorCode = TEXT("CAPTURE_FAILED");
-    Resp->SetStringField(TEXT("error"), Message);
-    return true;
-  }
-  // These pixels never contain the widget layer; say so rather than let an
-  // absent HUD read as a broken HUD. See the header for why compositing here
-  // is not an option.
-  Resp->SetStringField(TEXT("captureSource"), TEXT("scene_render_target"));
-  TArray<TSharedPtr<FJsonValue>> CaptureWarnings;
-  CaptureWarnings.Add(MakeShared<FJsonValueString>(McpSceneOnlyCaptureWarning()));
-  Resp->SetArrayField(TEXT("warnings"), CaptureWarnings);
-
-  // The game-viewport capture declares the same `resolution` parameter as the
-  // editor-viewport one and used to ignore it, so a PIE screenshot on a 4K
-  // display could only ever answer IMAGE_TOO_LARGE.
-  const FIntPoint CapturedSize(Size.X, Size.Y);
-  FIntPoint TargetSize = CapturedSize;
-  FString ResolutionError;
-  if (!ResolveScreenshotResolutionForMcp(Payload, CapturedSize, TargetSize,
-                                         ResolutionError)) {
-    Message = ResolutionError;
-    ErrorCode = TEXT("INVALID_ARGUMENT");
-    Resp->SetStringField(TEXT("error"), Message);
-    Bridge.SendAutomationResponse(RequestingSocket, RequestId, false, Message,
-                                  Resp, ErrorCode);
-    bResponseSent = true;
-    return true;
-  }
-  if (TargetSize != CapturedSize &&
-      Bitmap.Num() >= CapturedSize.X * CapturedSize.Y) {
-    TArray<FColor> Resampled;
-    ResampleBitmapForMcp(Bitmap, CapturedSize, Resampled, TargetSize);
-    Bitmap = MoveTemp(Resampled);
-  } else {
-    TargetSize = CapturedSize;
-  }
-
-  const int32 Width = TargetSize.X;
-  const int32 Height = TargetSize.Y;
+  // includeUI: the player's picture with the widget layer Slate composites over the scene (McpUiScreenshotWidgetLayer.cpp).
   TArray<uint8> PngData;
-  IImageWrapperModule &ImageWrapperModule =
-      FModuleManager::LoadModuleChecked<IImageWrapperModule>(
-          FName("ImageWrapper"));
-  TSharedPtr<IImageWrapper> ImageWrapper =
-      ImageWrapperModule.CreateImageWrapper(EImageFormat::PNG);
-
-  if (ImageWrapper.IsValid()) {
-    TArray<uint8> RawData;
-    RawData.SetNumUninitialized(Width * Height * 4);
-    for (int32 i = 0; i < Bitmap.Num(); ++i) {
-      RawData[i * 4 + 0] = Bitmap[i].R;
-      RawData[i * 4 + 1] = Bitmap[i].G;
-      RawData[i * 4 + 2] = Bitmap[i].B;
-      RawData[i * 4 + 3] = 255;
+  FIntPoint CapturedSize, TargetSize;
+  int32 Width = 0, Height = 0;
+  if (GetJsonBoolField(Payload, TEXT("includeUI"), false)) {
+    if (!CaptureGameViewWithUiForMcp(ViewportClient, Payload, PngData, CapturedSize, TargetSize, Message)) {
+      Resp->SetStringField(TEXT("error"), Message);
+      Bridge.SendAutomationResponse(RequestingSocket, RequestId, false, Message, Resp, TEXT("CAPTURE_FAILED"));
+      bResponseSent = true;
+      return true;
+    }
+    Width = TargetSize.X;
+    Height = TargetSize.Y;
+    Resp->SetStringField(TEXT("captureSource"), TEXT("play_viewport_with_widgets"));
+  } else {
+    // Forcing a draw and then flushing blocks the game thread until the render
+    // thread drains. Once a UMG widget was live in the PIE viewport that pairing
+    // could sit for minutes and never return, so the capture appeared to hang.
+    // FViewport::ReadPixels already flushes on its own, making the explicit flush
+    // redundant, and the draw is only safe when the render thread is actually
+    // running and we are not re-entering it from inside rendering.
+    if (bUsingPieViewport && IsInGameThread() && !IsInRenderingThread()) {
+      Viewport->Draw(false);
+      bForcedViewportDraw = true;
     }
 
-    if (ImageWrapper->SetRaw(RawData.GetData(), RawData.Num(), Width, Height,
-                             ERGBFormat::RGBA, 8)) {
-      PngData = ImageWrapper->GetCompressed(100);
+    TArray<FColor> Bitmap;
+    const FIntVector Size(Viewport->GetSizeXY().X, Viewport->GetSizeXY().Y, 0);
+    const bool bReadSuccess = Viewport->ReadPixels(Bitmap);
+    if (!bReadSuccess || Bitmap.Num() == 0) {
+      Message = TEXT("Failed to read viewport pixels");
+      ErrorCode = TEXT("CAPTURE_FAILED");
+      Resp->SetStringField(TEXT("error"), Message);
+      return true;
     }
-  }
+    // These pixels never contain the widget layer; say so rather than let an
+    // absent HUD read as a broken HUD. See the header for why compositing here
+    // is not an option.
+    Resp->SetStringField(TEXT("captureSource"), TEXT("scene_render_target"));
+    TArray<TSharedPtr<FJsonValue>> CaptureWarnings;
+    CaptureWarnings.Add(MakeShared<FJsonValueString>(McpSceneOnlyCaptureWarning()));
+    Resp->SetArrayField(TEXT("warnings"), CaptureWarnings);
 
-  if (PngData.Num() == 0) {
-    Message = TEXT("Failed to encode viewport screenshot as PNG");
-    ErrorCode = TEXT("CAPTURE_FAILED");
-    Resp->SetStringField(TEXT("error"), Message);
-    Bridge.SendAutomationResponse(RequestingSocket, RequestId, false, Message,
-                                  Resp, ErrorCode);
-    bResponseSent = true;
-    return true;
+    // The game-viewport capture declares the same `resolution` parameter as the
+    // editor-viewport one and used to ignore it, so a PIE screenshot on a 4K
+    // display could only ever answer IMAGE_TOO_LARGE.
+    CapturedSize = FIntPoint(Size.X, Size.Y);
+    TargetSize = CapturedSize;
+    FString ResolutionError;
+    if (!ResolveScreenshotResolutionForMcp(Payload, CapturedSize, TargetSize,
+                                           ResolutionError)) {
+      Message = ResolutionError;
+      ErrorCode = TEXT("INVALID_ARGUMENT");
+      Resp->SetStringField(TEXT("error"), Message);
+      Bridge.SendAutomationResponse(RequestingSocket, RequestId, false, Message,
+                                    Resp, ErrorCode);
+      bResponseSent = true;
+      return true;
+    }
+    if (TargetSize != CapturedSize &&
+        Bitmap.Num() >= CapturedSize.X * CapturedSize.Y) {
+      TArray<FColor> Resampled;
+      ResampleBitmapForMcp(Bitmap, CapturedSize, Resampled, TargetSize);
+      Bitmap = MoveTemp(Resampled);
+    } else {
+      TargetSize = CapturedSize;
+    }
+
+    Width = TargetSize.X;
+    Height = TargetSize.Y;
+    IImageWrapperModule &ImageWrapperModule =
+        FModuleManager::LoadModuleChecked<IImageWrapperModule>(
+            FName("ImageWrapper"));
+    TSharedPtr<IImageWrapper> ImageWrapper =
+        ImageWrapperModule.CreateImageWrapper(EImageFormat::PNG);
+
+    if (ImageWrapper.IsValid()) {
+      TArray<uint8> RawData;
+      RawData.SetNumUninitialized(Width * Height * 4);
+      for (int32 i = 0; i < Bitmap.Num(); ++i) {
+        RawData[i * 4 + 0] = Bitmap[i].R;
+        RawData[i * 4 + 1] = Bitmap[i].G;
+        RawData[i * 4 + 2] = Bitmap[i].B;
+        RawData[i * 4 + 3] = 255;
+      }
+
+      if (ImageWrapper->SetRaw(RawData.GetData(), RawData.Num(), Width, Height,
+                               ERGBFormat::RGBA, 8)) {
+        PngData = ImageWrapper->GetCompressed(100);
+      }
+    }
+
+    if (PngData.Num() == 0) {
+      Message = TEXT("Failed to encode viewport screenshot as PNG");
+      ErrorCode = TEXT("CAPTURE_FAILED");
+      Resp->SetStringField(TEXT("error"), Message);
+      Bridge.SendAutomationResponse(RequestingSocket, RequestId, false, Message,
+                                    Resp, ErrorCode);
+      bResponseSent = true;
+      return true;
+    }
   }
 
   FString FullPath = FPaths::Combine(ScreenshotPath, Filename);

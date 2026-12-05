@@ -1,5 +1,6 @@
 #include "Domains/Character/McpCharacterHandlers.h"
 #include "Domains/MetaHuman/McpMetaHumanHandlers.h"
+#include "Domains/MetaHuman/Audit/McpMetaHumanAudit.h"
 
 bool UEngineWireSubsystem::HandleManageCharacterAction(
     const FString& RequestId,
@@ -40,6 +41,7 @@ bool UEngineWireSubsystem::HandleManageCharacterAction(
 
     // MetaHuman Creator (UE 5.6+). Implemented reflectively in Domains/MetaHuman/
     // so the plugin still builds on engines that ship no MetaHuman at all.
+    if (SubAction == TEXT("audit_metahuman")) return McpMetaHumanAudit::Handle(this, RequestId, Payload, RequestingSocket);
     if (SubAction == TEXT("metahuman_status")) return McpMetaHumanHandlers::HandleMetaHumanStatus(this, RequestId, Payload, RequestingSocket);
     if (SubAction == TEXT("create_metahuman")) return McpMetaHumanHandlers::HandleCreateMetaHuman(this, RequestId, Payload, RequestingSocket);
     if (SubAction == TEXT("rig_metahuman")) return McpMetaHumanHandlers::HandleRigMetaHuman(this, RequestId, Payload, RequestingSocket);

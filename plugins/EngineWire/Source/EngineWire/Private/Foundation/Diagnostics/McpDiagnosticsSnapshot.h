@@ -14,10 +14,6 @@ namespace McpDiagnosticsSchema
 	}
 }
 
-// The state record lives in the schema namespace with its allowlist helpers;
-// this class and its .cpp TUs reference it unqualified.
-using McpDiagnosticsSchema::FMcpDiagnosticsSnapshotState;
-
 class FJsonObject;
 
 // Plugin-only diagnostics snapshot store.
@@ -127,7 +123,7 @@ private:
 	FString DiagnosticsRoot() const;
 	bool EnsureDiagnosticsDirectory() const;
 	bool WriteFileAtomic(const FString& TargetName, const FString& TempName, const FString& Content) const;
-	bool LoadAndValidateFile(const FString& FileName, FString& OutContent, FMcpDiagnosticsSnapshotState& OutState) const;
+	bool LoadAndValidateFile(const FString& FileName, FString& OutContent, McpDiagnosticsSchema::FMcpDiagnosticsSnapshotState& OutState) const;
 	void RecoverTempFor(const FString& TargetName, const FString& TempName);
 	void RemoveSurvivingTemps();
 	void InitializeFreshCurrent();
@@ -145,8 +141,8 @@ private:
 	int32 Pid = 0;
 	FString StartTimeUtc;
 
-	FMcpDiagnosticsSnapshotState State;
-	FMcpDiagnosticsSnapshotState PreviousState;
+	McpDiagnosticsSchema::FMcpDiagnosticsSnapshotState State;
+	McpDiagnosticsSchema::FMcpDiagnosticsSnapshotState PreviousState;
 	bool bHasPrevious = false;
 	bool bDirty = false;
 	double LastPersistTime = 0.0;

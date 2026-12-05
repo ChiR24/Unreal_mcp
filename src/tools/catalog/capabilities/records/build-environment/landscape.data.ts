@@ -56,7 +56,7 @@ export const LANDSCAPE_RECORDS: readonly CapabilityRecordSource[] = [
     id: 'build_environment.erode_landscape', action: 'erode_landscape', family: F,
     topics: ['erode terrain', 'terrain erosion', 'hydraulic erosion', 'rivers and valleys', 'natural terrain', 'terrain drains', 'carve valleys and river beds'],
     summary: 'Wear a landscape down the way water wears ground, so that every cell drains: fillDepressions (default true) raises each pit to where it would spill (its basin becomes a flat lake bed), valleys cuts valleys by stream power, droplets wash gullies into the slopes, talusAngle slumps what is steeper, and the pits that leaves are filled again. region limits it to some of the landscape\'s vertices (default all), its border held so the result joins the ground around it. Written into the landscape\'s edit layer (the one being edited, else the first, as sculpt writes) as one undo step and merged before the reply; dryRun computes all of it and writes nothing. The reply gives drains (every cell has a path to the border that never climbs, judged on the heights written; undrainedCells when not), depressionsFilled, maxLoweredCm, maxRaisedCm, changedCells, dropletsRun (the same seed and droplets give the same ground), editLayers (with more than one, the others still add on top of this one) and rivers: up to 20, largest catchment first, each {catchmentM2, lengthM, points} with its course in world cm from source to mouth (at most 64 points; a river crossing a filled lake runs straight over it), for water bodies, splines and roads. Refused, changing nothing: LANDSCAPE_NOT_FOUND, INVALID_REGION (outside the landscape, or under 5 vertices a side), INVALID_ARGUMENT (more than 4,194,304 vertices at once: name a region).',
-    whenToUse: ['Sculpted, imported or noise terrain should look worn by water, with valleys, gullies and rivers, and no hollow that would hold water by accident.', 'Rivers are needed for water bodies, bridges or roads: their courses come back in world space.'],
+    whenToUse: ['Sculpted, imported or noise terrain should look worn by rain and running water, with valleys, gullies and rivers, and no hollow that would hold water by accident.', 'Rivers are needed for water bodies, bridges or roads: their courses come back in world space.'],
     whenNotToUse: ['One spot should rise, sink or flatten: sculpt or modify_heightmap.'],
     inputProps: { ...LANDSCAPE,
       region: { ...P.region, description: 'Vertices to erode, {minX, minY, maxX, maxY} in the landscape\'s vertex grid (default all). Its border stays as it is.' },
@@ -140,7 +140,7 @@ export const LANDSCAPE_RECORDS: readonly CapabilityRecordSource[] = [
   }),
   buildRecord({
     id: 'build_environment.create_landscape_layer_info', action: 'create_landscape_layer_info', family: F,
-    summary: 'Create a landscape layer info asset.',
+    summary: 'Create a landscape layer info asset: name names the asset (LI_Grass) and layerName the layer it paints (Grass); either alone names both.',
     whenToUse: ['A new landscape layer info asset is needed for painting.'],
     whenNotToUse: ['An existing layer info asset should be reused.'],
     inputProps: { hardness: P.hardness, noWeightBlend: P.noWeightBlend, name: P.name, path: P.path, layerName: P.layerName, physicalMaterialPath: P.physicalMaterialPath },
@@ -202,7 +202,7 @@ export const LANDSCAPE_RECORDS: readonly CapabilityRecordSource[] = [
   }),
   buildRecord({
     id: 'build_environment.generate_lods', action: 'generate_lods', family: F,
-    summary: 'Give static mesh assets (foliage meshes included) numLODs LODs in all (default 4, LOD 0 included): each LOD keeps half the triangles of the one before, LODs past the count and hand-tuned LOD settings are replaced, and each mesh is rebuilt and saved. Engine meshes are not changed (engineContentPaths; ENGINE_CONTENT when nothing else was given): duplicate one into /Game first. The reply counts processed out of requested and lists notFoundPaths and notMeshPaths.',
+    summary: 'Give static mesh assets (foliage meshes included) and skeletal mesh assets numLODs LODs in all (default 4, LOD 0 included): each LOD keeps half the triangles of the one before (a skeletal LOD is reduced from LOD 0 with its skin weights kept, and drawn below a screen size that halves each step), LODs past the count and hand-tuned LOD settings are replaced, and each mesh is rebuilt and saved. A skeletal mesh that cannot be reduced is listed under failed. Engine meshes are not changed (engineContentPaths; ENGINE_CONTENT when nothing else was given): duplicate one into /Game first. The reply counts processed out of requested and lists notFoundPaths and notMeshPaths.',
     whenToUse: ['LODs must be generated for one or more assets.'],
     whenNotToUse: ['LODs have already been tuned by hand: this replaces their settings (manage_geometry.configure_mesh_lods tunes one LOD).'],
     inputProps: { assetPath: P.assetPath, assetPaths: P.assetPaths, assets: P.assets, numLODs: P.numLODs },

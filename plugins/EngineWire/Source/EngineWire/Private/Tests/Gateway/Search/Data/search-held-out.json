@@ -1,0 +1,5859 @@
+{
+"about": "Held-out search requests: never used to fit a weight, choose a constant or edit a label. Written by a different model and prompt from the training requests, one request in the user's words per capability case; accepted lists every capability that does the whole job. Measured by EngineWire.Gateway.SearchHeldOut.",
+"requests": [
+{
+"query": "I'm about to change a bunch of assets in our shared project and want to reserve all the files involved so nobody else can touch them, and if any can't be reserved I want none grabbed.",
+"accepted": [
+"asset.acquire_asset_locks"
+]
+},
+{
+"query": "Before I rename some assets with my team, I want to know if a teammate has any affected file or if mine are out of date, without changing anything.",
+"accepted": [
+"asset.verify_asset_locks"
+]
+},
+{
+"query": "I re-exported my model and texture on disk and want the existing assets in the editor to show the new versions without clicking through dialogs.",
+"accepted": [
+"asset.reimport"
+]
+},
+{
+"query": "I want a crowd of characters in my level to go about their day, visiting benches, shops and homes at different times, without me scripting each one.",
+"accepted": [
+"manage_ai.plan_crowd_schedule"
+]
+},
+{
+"query": "I need hills and a valley in my landscape but with level plots for houses and walkable paths that never get too steep.",
+"accepted": [
+"build_environment.compile_terrain"
+]
+},
+{
+"query": "I scattered lots of the same rock and crate around my level and want to spot the ones that look too big, too small, or oddly colored compared with the rest.",
+"accepted": [
+"inspect.audit_style"
+]
+},
+{
+"query": "Rename these level actors",
+"accepted": [
+"control_actor.rename"
+]
+},
+{
+"query": "I have twelve lamps in my level with messy names and want them renamed as a numbered series in one go.",
+"accepted": [
+"control_actor.rename"
+]
+},
+{
+"query": "Record actor animation take",
+"accepted": [
+"sequence.take.configure_take_recorder"
+]
+},
+{
+"query": "I want to capture a character and camera moving in the level into a sequence, picking which of their properties get recorded.",
+"accepted": [
+"sequence.take.configure_take_recorder"
+]
+},
+{
+"query": "I have several villages, a farm and a quarry scattered on my map and want the least amount of drivable road that links them all, avoiding steep slopes and obstacles.",
+"accepted": [
+"build_environment.plan_road_network"
+]
+},
+{
+"query": "I have an old data struct I don't need anymore, but I'm worried deleting it will break other things that still use it. Can you remove it safely or tell me what depends on it?",
+"accepted": [
+"struct.delete_struct"
+]
+},
+{
+"query": "Make mesh wobble like jelly",
+"accepted": [
+"animation_physics.make_flesh_asset"
+]
+},
+{
+"query": "I want this static mesh to behave like a squishy soft body that jiggles and deforms when it moves, so how do I turn it into that?",
+"accepted": [
+"animation_physics.make_flesh_asset"
+]
+},
+{
+"query": "My material shows up solid and opaque, but I need it to be transparent or cut out in places, so can you change how it blends with the scene?",
+"accepted": [
+"material.set_material_property"
+]
+},
+{
+"query": "Check my fog and light shafts",
+"accepted": [
+"build_environment.audit_volumetric_lighting"
+]
+},
+{
+"query": "Spawn a light while playing",
+"accepted": [
+"manage_effect.create_dynamic_light"
+]
+},
+{
+"query": "Show available game feature plugins",
+"accepted": [
+"system_control.list_game_features"
+]
+},
+{
+"query": "Before I turn anything on, I need to see which on-demand plugin modules my project has and which ones are currently running.",
+"accepted": [
+"system_control.list_game_features"
+]
+},
+{
+"query": "Make this sound repeat forever",
+"accepted": [
+"manage_audio.set_sound_looping"
+]
+},
+{
+"query": "My background music stops after one play and I want the audio clip to keep restarting on its own.",
+"accepted": [
+"manage_audio.set_sound_looping"
+]
+},
+{
+"query": "Delete a trigger box",
+"accepted": [
+"manage_level_structure.remove_volume"
+]
+},
+{
+"query": "There's a leftover invisible zone in my level that's causing trouble and I want it gone for good.",
+"accepted": [
+"manage_level_structure.remove_volume"
+]
+},
+{
+"query": "Test my neural network model",
+"accepted": [
+"manage_ai.verify_nne_model"
+]
+},
+{
+"query": "I imported an ONNX file and want to confirm it actually runs, how fast it is on each backend, and whether the results match across them.",
+"accepted": [
+"manage_ai.verify_nne_model"
+]
+},
+{
+"query": "I want a forest that grows only on suitable slopes and heights, keeps spacing between plants, stays off the roads and leaves a view corridor open.",
+"accepted": [
+"manage_pcg.compile_biome"
+]
+},
+{
+"query": "Add cooldown to my skill",
+"accepted": [
+"manage_gas.configure_ability"
+]
+},
+{
+"query": "My fireball can be spammed back to back, and I want it to drain mana and make players wait a few seconds before casting again.",
+"accepted": [
+"manage_gas.configure_ability"
+]
+},
+{
+"query": "I want to reuse one saved room several times inside my open map as a single object I can move around.",
+"accepted": [
+"manage_level_structure.create_level_structure"
+]
+},
+{
+"query": "The game stutters and I need to capture a profiling recording I can open later to see where the time goes.",
+"accepted": [
+"system_control.profile_performance",
+"system_control.start_session"
+]
+},
+{
+"query": "Show me what's in this rig",
+"accepted": [
+"animation_physics.get_control_rig"
+]
+},
+{
+"query": "Before I change my rig, I need to see how its nodes are wired up and whether it still compiles without errors.",
+"accepted": [
+"animation_physics.get_control_rig"
+]
+},
+{
+"query": "Make my AI use its behavior tree",
+"accepted": [
+"manage_ai.run_behavior_tree"
+]
+},
+{
+"query": "My enemy character just stands there after spawning, and I want its controller to begin running its decision tree as soon as it takes over the pawn.",
+"accepted": [
+"manage_ai.run_behavior_tree"
+]
+},
+{
+"query": "Clean up and reduce this mesh",
+"accepted": [
+"manage_geometry.optimize_mesh"
+]
+},
+{
+"query": "This model has too many triangles and some holes, and I want it lighter and watertight.",
+"accepted": [
+"manage_geometry.optimize_mesh"
+]
+},
+{
+"query": "Did my scene look change?",
+"accepted": [
+"inspect.diff_look"
+]
+},
+{
+"query": "After tweaking lighting I want to see exactly where and how much the picture differs from the earlier saved screenshot as a person would notice it.",
+"accepted": [
+"inspect.diff_look"
+]
+},
+{
+"query": "I want the background music to get quieter while a character speaks and then return to normal volume afterward.",
+"accepted": [
+"manage_audio.control_sound_mix"
+]
+},
+{
+"query": "Turn on that particle effect",
+"accepted": [
+"manage_effect.activate"
+]
+},
+{
+"query": "The fire effect on my placed torch isn't playing, so I want to switch it on and have it start over from the beginning.",
+"accepted": [
+"manage_effect.activate"
+]
+},
+{
+"query": "Mute a player's mic",
+"accepted": [
+"manage_networking.configure_voice"
+]
+},
+{
+"query": "Players are too loud or picking up background hiss in voice chat, and I want to tune the microphone sensitivity and mute one person.",
+"accepted": [
+"manage_networking.configure_voice"
+]
+},
+{
+"query": "Build a house from modules",
+"accepted": [
+"build_environment.compile_building"
+]
+},
+{
+"query": "I want to generate a multi-story building with outer walls, a door on the ground floor and a roof, using my set of snap-together pieces.",
+"accepted": [
+"build_environment.compile_building"
+]
+},
+{
+"query": "Set up baked light quality",
+"accepted": [
+"build_environment.configure_lightmass"
+]
+},
+{
+"query": "Drop this from its parent",
+"accepted": [
+"control_actor.detach"
+]
+},
+{
+"query": "A held object should stop following the character that carries it, but it needs to stay exactly where it is in the world.",
+"accepted": [
+"control_actor.detach"
+]
+},
+{
+"query": "Check for badly placed actors",
+"accepted": [
+"control_actor.audit_placement"
+]
+},
+{
+"query": "After generating my level by script, I want to find things that overlap, float, sink into the floor, tilt over, or flicker where surfaces touch.",
+"accepted": [
+"control_actor.audit_placement"
+]
+},
+{
+"query": "Add a bone to skeleton",
+"accepted": [
+"animation_physics.edit_skeleton"
+]
+},
+{
+"query": "My character rig needs an extra joint under an existing one, or a bone moved to a different parent, without touching the meshes.",
+"accepted": [
+"animation_physics.edit_skeleton"
+]
+},
+{
+"query": "I want to see what value a rendering or quality console setting has right now and where that value came from, without changing anything.",
+"accepted": [
+"inspect.get_console_variables"
+]
+},
+{
+"query": "Make props look weathered",
+"accepted": [
+"build_environment.compile_weathering"
+]
+},
+{
+"query": "My ruined building and statue look too clean and I want rain streaks, dust and grime to appear where real weather would leave them.",
+"accepted": [
+"build_environment.compile_weathering"
+]
+},
+{
+"query": "Before I run a bunch of edits, I want to confirm my reference to the Blueprint actually resolves and see what kind of asset it is, without opening it.",
+"accepted": [
+"blueprint.probe_handle"
+]
+},
+{
+"query": "The water zone in my level needs different friction and the damage area should hurt more, or the trigger box needs to be bigger, and I don't want to delete and remake them.",
+"accepted": [
+"manage_level_structure.set_volume_properties"
+]
+},
+{
+"query": "I want characters in my level to be able to use benches, tables and counters for things like sitting, eating or lining up, and have it tested that they work.",
+"accepted": [
+"manage_ai.place_smart_objects"
+]
+},
+{
+"query": "Before I test with two players, I want to find out whether this Blueprint has network mistakes like calls that only run on one machine or things firing every frame that flood the connection.",
+"accepted": [
+"manage_networking.audit_replication"
+]
+},
+{
+"query": "Is my build finished yet?",
+"accepted": [
+"system_control.package_status"
+]
+},
+{
+"query": "I kicked off a packaged build a while ago and need to know whether it's still going, finished fine, or failed, and what the logs say.",
+"accepted": [
+"system_control.package_status"
+]
+},
+{
+"query": "Switch my game's upscaling method",
+"accepted": [
+"build_environment.configure_upscaler"
+]
+},
+{
+"query": "I want to verify that my rifle fires at the stated speed, the recoil is manageable and recovers, shots land where the crosshair points, and a magazine can actually kill an enemy.",
+"accepted": [
+"manage_combat.audit_weapon_handling"
+]
+},
+{
+"query": "I need to change the default port for hosting and joining LAN games, pick which online service the game uses, and arrange the split-screen layout for local players.",
+"accepted": [
+"manage_networking.configure_session"
+]
+},
+{
+"query": "I recorded a stretch of gameplay to a spreadsheet-style file and want to know which things ate the most time and where the worst stutters happened.",
+"accepted": [
+"system_control.read_profile"
+]
+},
+{
+"query": "I have a video file and want it to play on a surface in my game, so I need the pieces that load it, play it, and show the picture.",
+"accepted": [
+"sequence.media.create_media_asset"
+]
+},
+{
+"query": "Make AI cars drive the track",
+"accepted": [
+"manage_ai.plan_racing_line"
+]
+},
+{
+"query": "My circuit has no driving path for computer opponents, so I want them to take the fastest route around it at sensible speeds.",
+"accepted": [
+"manage_ai.plan_racing_line"
+]
+},
+{
+"query": "Fix third-person camera clipping",
+"accepted": [
+"manage_character.compile_camera_envelope",
+"manage_character.tune_gameplay_camera"
+]
+},
+{
+"query": "My player camera pokes through walls or jumps closer in tight spots, and I want the boom length tuned so the character stays visible throughout this area.",
+"accepted": [
+"manage_character.compile_camera_envelope"
+]
+},
+{
+"query": "Check procedural mesh details",
+"accepted": [
+"manage_geometry.get_mesh_info"
+]
+},
+{
+"query": "I generated a mesh in the level and want to know how many points and faces it has and whether it carries UVs or colors.",
+"accepted": [
+"manage_geometry.get_mesh_info"
+]
+},
+{
+"query": "What's my current play setup?",
+"accepted": [
+"manage_networking.get_sessions_info"
+]
+},
+{
+"query": "I'm testing multiplayer in the editor and want to see how many players are running and whether each is a host, client or standalone.",
+"accepted": [
+"manage_networking.get_sessions_info"
+]
+},
+{
+"query": "Freeze these objects in place",
+"accepted": [
+"control_actor.lock_actors"
+]
+},
+{
+"query": "Take out a streamed level",
+"accepted": [
+"manage_level.remove_sublevel",
+"manage_level.stream",
+"manage_level.unload_level"
+]
+},
+{
+"query": "I added a sub-map to my current level by mistake and want it gone from the level list without deleting the file itself.",
+"accepted": [
+"manage_level.remove_sublevel"
+]
+},
+{
+"query": "I can't remember which automated in-game checks the project already has, so I want a list before I run or clean up any of them.",
+"accepted": [
+"control_editor.list_play_tests"
+]
+},
+{
+"query": "Check if my boss room works",
+"accepted": [
+"manage_level_structure.audit_arena"
+]
+},
+{
+"query": "I built a fight area and want to know if the player could get stuck, whether there's enough space to battle, and if enemies can actually reach them.",
+"accepted": [
+"manage_level_structure.audit_arena"
+]
+},
+{
+"query": "Rebuild the distant proxy meshes",
+"accepted": [
+"manage_level_structure.build_hlods"
+]
+},
+{
+"query": "I changed my big open world's far-away LOD layers and now the simplified distant meshes look out of date and need regenerating.",
+"accepted": [
+"manage_level_structure.build_hlods"
+]
+},
+{
+"query": "While testing multiplayer I'm not sure whether this character is running on the server or is the one my local player controls.",
+"accepted": [
+"manage_networking.check_authority"
+]
+},
+{
+"query": "Reset my save file values",
+"accepted": [
+"system_control.edit_save_game"
+]
+},
+{
+"query": "My testing left a high score and unlocked items in the save and I need to restore them, or wipe it to try the first-launch flow.",
+"accepted": [
+"system_control.edit_save_game"
+]
+},
+{
+"query": "I made a procedural shape and want simpler copies generated for distance, with control over when each one switches in.",
+"accepted": [
+"manage_geometry.configure_mesh_lods"
+]
+},
+{
+"query": "I need to type an engine command in the editor and see what it prints, like checking which sounds are still playing.",
+"accepted": [
+"system_control.console_command"
+]
+},
+{
+"query": "My enemy AI needs a new entry for the thing it chases, and I'd also like to change the starting value of an existing one.",
+"accepted": [
+"manage_ai.edit_blackboard"
+]
+},
+{
+"query": "What tools are available right now?",
+"accepted": [
+"manage_tools.list_tools"
+]
+},
+{
+"query": "I want to see every tool the assistant has and which ones are switched on or off at the moment.",
+"accepted": [
+"manage_tools.list_tools"
+]
+},
+{
+"query": "Stop that running job",
+"accepted": [
+"manage_tools.cancel_task"
+]
+},
+{
+"query": "My packaging job is taking forever and I don't want it to finish anymore, how do I make it quit?",
+"accepted": [
+"manage_tools.cancel_task"
+]
+},
+{
+"query": "Turn procedural shape into permanent mesh",
+"accepted": [
+"manage_geometry.convert_to_nanite",
+"manage_geometry.convert_to_static_mesh"
+]
+},
+{
+"query": "I've sculpted a mesh in the level that only exists as a runtime shape and I want it saved as a regular reusable asset with its materials.",
+"accepted": [
+"manage_geometry.convert_to_static_mesh"
+]
+},
+{
+"query": "I need to see which maps exist in the project and which sub-areas are currently loaded in the open one.",
+"accepted": [
+"manage_level.list_levels"
+]
+},
+{
+"query": "Check my road paths work",
+"accepted": [
+"build_environment.verify_lane_graph"
+]
+},
+{
+"query": "I just drew some road shapes for traffic and want to know if any lanes lead nowhere, are cut off from the rest, or are too tight before I let cars drive on them.",
+"accepted": [
+"build_environment.verify_lane_graph"
+]
+},
+{
+"query": "Before I write a long chain of steps by hand, I want to see if someone already saved a reusable routine that does the same thing.",
+"accepted": [
+"system_control.list_recipes"
+]
+},
+{
+"query": "Re-run only affected checks",
+"accepted": [
+"system_control.reprove"
+]
+},
+{
+"query": "I changed a few things in the level and want to know which problems my edit introduced or fixed without running every check again.",
+"accepted": [
+"system_control.reprove"
+]
+},
+{
+"query": "Make a new blank map",
+"accepted": [
+"manage_level.create_level"
+]
+},
+{
+"query": "I need a fresh empty map to start prototyping in, and it should open right away in the editor.",
+"accepted": [
+"manage_level.create_level"
+]
+},
+{
+"query": "Save current view appearance",
+"accepted": [
+"inspect.capture_look"
+]
+},
+{
+"query": "I'm about to optimize some materials and want a reference snapshot of how this camera view looks so I can verify nothing visibly changed afterwards.",
+"accepted": [
+"inspect.capture_look"
+]
+},
+{
+"query": "Show enum values",
+"accepted": [
+"enum.get_enum"
+]
+},
+{
+"query": "I need to see the exact entry names and numbers in my enum before I rename or reorder anything.",
+"accepted": [
+"enum.get_enum"
+]
+},
+{
+"query": "Script events in my level",
+"accepted": [
+"manage_level_structure.edit_level_blueprint"
+]
+},
+{
+"query": "I want something to happen when the player touches a placed trigger box, so I need to wire up logic directly inside the map's own graph.",
+"accepted": [
+"manage_level_structure.edit_level_blueprint"
+]
+},
+{
+"query": "I'm about to start on lighting and materials and want to know the right order of steps and the common mistakes before I begin.",
+"accepted": [
+"manage_tools.get_playbook"
+]
+},
+{
+"query": "Switch my project to Iris",
+"accepted": [
+"manage_networking.configure_iris"
+]
+},
+{
+"query": "What's in my map setup?",
+"accepted": [
+"manage_level_structure.get_level_structure_info"
+]
+},
+{
+"query": "I'd like to see which sub-levels are loaded, whether big-world streaming is turned on, and what layers exist in this map.",
+"accepted": [
+"manage_level_structure.get_level_structure_info"
+]
+},
+{
+"query": "Remove a cinematic I made",
+"accepted": [
+"sequence.delete"
+]
+},
+{
+"query": "I have an old cutscene asset I don't need anymore and want it gone for good, or at least one bad keyframe cleaned out of it.",
+"accepted": [
+"sequence.delete"
+]
+},
+{
+"query": "My realistic character can't be assembled yet because it hasn't been given a skeleton rig, so I need that done first.",
+"accepted": [
+"manage_character.rig_metahuman"
+]
+},
+{
+"query": "Is this model broken?",
+"accepted": [
+"inspect.check_mesh"
+]
+},
+{
+"query": "I imported a 3D model that shows holes and dark inside-out faces in the editor, and I want to know exactly what's wrong with its geometry.",
+"accepted": [
+"inspect.check_mesh"
+]
+},
+{
+"query": "Restore my saved lighting",
+"accepted": [
+"build_environment.import_snapshot"
+]
+},
+{
+"query": "I saved my sun and sky brightness settings to a file earlier and now want to bring those exact values back.",
+"accepted": [
+"build_environment.import_snapshot"
+]
+},
+{
+"query": "Shift props to a sublevel",
+"accepted": [
+"manage_level.move_actors_to_level"
+]
+},
+{
+"query": "I have a bunch of lights placed in the main map and want them moved into a separate streaming section instead.",
+"accepted": [
+"manage_level.move_actors_to_level"
+]
+},
+{
+"query": "Add a second local player",
+"accepted": [
+"manage_networking.add_local_player"
+]
+},
+{
+"query": "While testing in the editor I want a friend's gamepad to join the same screen as another player in a split-screen game.",
+"accepted": [
+"manage_networking.add_local_player"
+]
+},
+{
+"query": "My AI character should always turn to look at the player, or at whatever object has a certain tag, and I want that built into the Blueprint so it still works after packaging.",
+"accepted": [
+"manage_ai.set_focus"
+]
+},
+{
+"query": "Show what uses this asset",
+"accepted": [
+"asset.inspect_asset"
+]
+},
+{
+"query": "Before I remove a file I need to know what else in the project depends on it, and whether anything references it.",
+"accepted": [
+"asset.inspect_asset"
+]
+},
+{
+"query": "Test my stealth guards",
+"accepted": [
+"manage_ai.audit_stealth"
+]
+},
+{
+"query": "I want to know if a player can actually sneak past the patrolling guards, and whether they react the way their settings say they should.",
+"accepted": [
+"manage_ai.audit_stealth"
+]
+},
+{
+"query": "Blend attack over walking",
+"accepted": [
+"animation_physics.configure_anim_graph_node"
+]
+},
+{
+"query": "I want my character to swing a weapon with the upper body while the legs keep playing the walk cycle.",
+"accepted": [
+"animation_physics.configure_anim_graph_node"
+]
+},
+{
+"query": "I need a new lamp in my scene with a certain brightness, color and shadow behavior, placed at a spot I pick.",
+"accepted": [
+"build_environment.create_light"
+]
+},
+{
+"query": "Link UI text to variable",
+"accepted": [
+"blueprint.bind_widget"
+]
+},
+{
+"query": "My health label on the HUD should update on its own whenever the number in my Blueprint changes.",
+"accepted": [
+"blueprint.bind_widget"
+]
+},
+{
+"query": "Check my translations are complete",
+"accepted": [
+"asset.audit_localization"
+]
+},
+{
+"query": "Before I release in other languages I need to find which strings are missing a translation, out of date, or too long to fit in their boxes.",
+"accepted": [
+"asset.audit_localization"
+]
+},
+{
+"query": "Plug node into material input",
+"accepted": [
+"material.connect_nodes"
+]
+},
+{
+"query": "I have a texture node in my material and want its result to drive the surface color instead of what is there now.",
+"accepted": [
+"material.connect_nodes"
+]
+},
+{
+"query": "Check my cloth graph output",
+"accepted": [
+"animation_physics.verify_cloth_dataflow"
+]
+},
+{
+"query": "I want something to walk around my map and tell me where a player could fall out or get stuck before anyone tests it.",
+"accepted": [
+"control_editor.explore_level"
+]
+},
+{
+"query": "I hand-placed a row of crates and they're slightly crooked; I want them all sitting on the same straight line.",
+"accepted": [
+"control_actor.align_actors"
+]
+},
+{
+"query": "The camera for my cutscene needs a different zoom, blur depth and focus point, and I also want to rename a shot and change how long it runs.",
+"accepted": [
+"sequence.cinematic.configure_cinematic"
+]
+},
+{
+"query": "Smooth out multiplayer character movement",
+"accepted": [
+"manage_networking.configure_prediction"
+]
+},
+{
+"query": "Other players' characters look jittery on my client, so I want the server's movement timestamps sent to clients to help smooth them.",
+"accepted": [
+"manage_networking.configure_prediction"
+]
+},
+{
+"query": "Show files you generated earlier",
+"accepted": [
+"system_control.list_output_files"
+]
+},
+{
+"query": "I took a bunch of screenshots and exports during this session and want to see where they ended up so I can delete them.",
+"accepted": [
+"system_control.list_output_files"
+]
+},
+{
+"query": "Open or close an editor window",
+"accepted": [
+"control_editor.configure_editor"
+]
+},
+{
+"query": "A floating log window is covering my viewport and I need it closed, or I need the sign-in panel opened.",
+"accepted": [
+"control_editor.configure_editor"
+]
+},
+{
+"query": "Add grime to my floors",
+"accepted": [
+"build_environment.compile_weathering",
+"build_environment.place_decals"
+]
+},
+{
+"query": "My level looks too clean and flat, so I want to scatter stains, cracks and a few posters onto the walls and ground without making new meshes.",
+"accepted": [
+"build_environment.place_decals"
+]
+},
+{
+"query": "Find broken or unused content",
+"accepted": [
+"asset.audit_project",
+"asset.inspect_asset"
+]
+},
+{
+"query": "I want to check my whole project for missing references, circular dependencies and stuff nobody uses, and see what would be affected if I changed some files.",
+"accepted": [
+"asset.audit_project"
+]
+},
+{
+"query": "Make a flag or curtain that sways",
+"accepted": [
+"animation_physics.make_cloth_asset"
+]
+},
+{
+"query": "I have a mesh, or just want a flat sheet, that should hang from the top and flutter around like real fabric.",
+"accepted": [
+"animation_physics.make_cloth_asset"
+]
+},
+{
+"query": "Make this graph match another",
+"accepted": [
+"asset.apply_graph_ir"
+]
+},
+{
+"query": "I want to change a material's nodes through a list of steps, or make it look like a different one, then rebuild it so it works.",
+"accepted": [
+"asset.apply_graph_ir"
+]
+},
+{
+"query": "I moved some ledges around and I'm worried the character can no longer jump up to the pickups or the finish line.",
+"accepted": [
+"manage_ai.prove_reachable",
+"manage_ai.verify_traversal"
+]
+},
+{
+"query": "Block others from this folder",
+"accepted": [
+"system_control.lease"
+]
+},
+{
+"query": "Add a day-night sky cycle",
+"accepted": [
+"build_environment.compile_weather_cycle"
+]
+},
+{
+"query": "I want the sun to travel across the sky and the weather to shift between sunny, rainy and foggy over time in my level.",
+"accepted": [
+"build_environment.compile_weather_cycle"
+]
+},
+{
+"query": "Switch my lighting and shadow method",
+"accepted": [
+"system_control.configure_rendering"
+]
+},
+{
+"query": "Refresh the global lighting cache",
+"accepted": [
+"system_control.lumen_update_scene"
+]
+},
+{
+"query": "After moving a lot of walls and lights, the bounced lighting looks stale and smeared, so I need it to recalculate.",
+"accepted": [
+"build_environment.bake_lightmap",
+"build_environment.build_lighting",
+"system_control.lumen_update_scene"
+]
+},
+{
+"query": "Find assets in my project",
+"accepted": [
+"asset.find_assets_like",
+"asset.query_asset"
+]
+},
+{
+"query": "I need to check whether something already exists at a path, or search everywhere for anything that uses a certain function.",
+"accepted": [
+"asset.query_asset"
+]
+},
+{
+"query": "I need a fresh game object based on a known parent type, like a character or a pickup, saved in my project.",
+"accepted": [
+"blueprint.create"
+]
+},
+{
+"query": "Make a copy of this asset",
+"accepted": [
+"asset.duplicate"
+]
+},
+{
+"query": "I want a duplicate of an asset, or a whole folder, so I can experiment without touching the original.",
+"accepted": [
+"asset.duplicate"
+]
+},
+{
+"query": "Fix my character's skinning",
+"accepted": [
+"animation_physics.edit_skin_weights"
+]
+},
+{
+"query": "My new mesh bends badly when it moves, so I want to transfer the deformation from a rigged one, or mirror one side to the other.",
+"accepted": [
+"animation_physics.edit_skin_weights"
+]
+},
+{
+"query": "Delete a bone from rig",
+"accepted": [
+"animation_physics.edit_control_rig",
+"animation_physics.remove_skeleton_element"
+]
+},
+{
+"query": "I don't need this one joint on my character anymore, and I'd like it gone without the bones below it falling out of place.",
+"accepted": [
+"animation_physics.remove_skeleton_element"
+]
+},
+{
+"query": "Tweak my animation montage timing",
+"accepted": [
+"animation_physics.edit_montage"
+]
+},
+{
+"query": "My montage needs a new event partway through and the end should blend out smoothly instead of cutting off abruptly.",
+"accepted": [
+"animation_physics.edit_montage"
+]
+},
+{
+"query": "Check my AI can drive track",
+"accepted": [
+"manage_ai.verify_racing_line"
+]
+},
+{
+"query": "The computer-controlled car keeps flying off the road at corners, so I want to know if the track and its path are even workable for it.",
+"accepted": [
+"manage_ai.verify_racing_line"
+]
+},
+{
+"query": "My level view is a cluttered mess, so I want to group a bunch of the placed props under a tidy named folder.",
+"accepted": [
+"control_actor.set_folder"
+]
+},
+{
+"query": "I want to look at a blueprint's parent, variables and components without opening it, to understand how it's set up.",
+"accepted": [
+"blueprint.get_blueprint"
+]
+},
+{
+"query": "Set up rain or wind",
+"accepted": [
+"build_environment.configure_weather"
+]
+},
+{
+"query": "I want my level to have falling snow and a steady breeze blowing in one direction.",
+"accepted": [
+"build_environment.configure_weather"
+]
+},
+{
+"query": "My blueprint's health value isn't showing up on other players' screens, so I need it synced across the network and to trigger a function when it changes.",
+"accepted": [
+"manage_networking.configure_replication"
+]
+},
+{
+"query": "Check my walk cycle quality",
+"accepted": [
+"animation_physics.analyze_animation"
+]
+},
+{
+"query": "My character's feet seem to slide on the ground and the loop pops at the end, so I want to measure when the feet land and how well it matches the movement speed.",
+"accepted": [
+"animation_physics.analyze_animation"
+]
+},
+{
+"query": "Fade out the music smoothly",
+"accepted": [
+"manage_audio.fade_sound"
+]
+},
+{
+"query": "The background music cuts in and out too abruptly, so I'd like it to gradually ease in and drop away over a couple of seconds.",
+"accepted": [
+"manage_audio.fade_sound"
+]
+},
+{
+"query": "I put a wooden crate in my level but it just floats in place; I want it to drop, tumble and be pushable when I play.",
+"accepted": [
+"animation_physics.setup_physics_simulation"
+]
+},
+{
+"query": "I want the assistant to study how objects are positioned relative to each other in my finished map so it can decorate new areas the same way.",
+"accepted": [
+"control_actor.learn_layout_style"
+]
+},
+{
+"query": "Check my interior camera shots",
+"accepted": [
+"build_environment.audit_archviz_views"
+]
+},
+{
+"query": "Generate hair for my character",
+"accepted": [
+"animation_physics.make_groom"
+]
+},
+{
+"query": "I need hair or fur on a character head but have no hair file to import, so I want one created procedurally from the mesh.",
+"accepted": [
+"animation_physics.make_groom"
+]
+},
+{
+"query": "I have a hair asset and a character in the level, and I want the hair to follow the character's body when it moves.",
+"accepted": [
+"animation_physics.bind_groom"
+]
+},
+{
+"query": "Make enemies take cover",
+"accepted": [
+"manage_ai.compile_squad_tactics"
+]
+},
+{
+"query": "I want my AI soldiers to run for cover away from the player, spread out, and pick new spots as the fight shifts.",
+"accepted": [
+"manage_ai.compile_squad_tactics"
+]
+},
+{
+"query": "Add a police wanted level",
+"accepted": [
+"blueprint.compile_wanted_system"
+]
+},
+{
+"query": "I want my game to raise a heat rating when the player commits crimes in view of witnesses, then slowly cool down once they escape.",
+"accepted": [
+"blueprint.compile_wanted_system"
+]
+},
+{
+"query": "Run my automated gameplay checks",
+"accepted": [
+"control_editor.run_play_tests"
+]
+},
+{
+"query": "After my recent edits I want to confirm everything I expected still works while the game actually runs.",
+"accepted": [
+"control_editor.run_play_tests"
+]
+},
+{
+"query": "I need to set a single setting on an object in my level, or apply the same change to several objects at once.",
+"accepted": [
+"inspect.set_property"
+]
+},
+{
+"query": "Show what's in my sequence",
+"accepted": [
+"sequence.get_properties"
+]
+},
+{
+"query": "I want to see the tracks, bindings and keyframes inside a cinematic sequence so I can figure out what to edit.",
+"accepted": [
+"sequence.get_properties"
+]
+},
+{
+"query": "I'm building a rig graph and want to add a node that pins a hand to a target, but I can't remember what it's called or what's available.",
+"accepted": [
+"animation_physics.list_rig_units"
+]
+},
+{
+"query": "Before I ship to phones, I need to know which materials will break there and which fancy lighting features the hardware just won't support.",
+"accepted": [
+"system_control.verify_platform"
+]
+},
+{
+"query": "I need to set up a spell system with abilities, stat sets and buffs, and I need a fresh asset to start building one of them.",
+"accepted": [
+"manage_gas.create_gas_asset"
+]
+},
+{
+"query": "Move animations to another skeleton",
+"accepted": [
+"animation_physics.setup_retargeting"
+]
+},
+{
+"query": "I downloaded some mocap clips made for a different character rig and want them to play correctly on my own character.",
+"accepted": [
+"animation_physics.setup_retargeting"
+]
+},
+{
+"query": "The editor refused to run a cleanup tool because it wipes things, but I really do want that removal to happen.",
+"accepted": [
+"control_editor.call_editor_tool_destructive"
+]
+},
+{
+"query": "I want a fresh character class set up with my model so I can start adding movement and controls to it.",
+"accepted": [
+"manage_character.create_character_blueprint"
+]
+},
+{
+"query": "Some of the stickers and stains I put on walls and floors look stretched, floating in the air or flickering, and I want to know which ones are off.",
+"accepted": [
+"build_environment.audit_decals"
+]
+},
+{
+"query": "Edit an item's details",
+"accepted": [
+"manage_inventory.configure_item"
+]
+},
+{
+"query": "My item needs a description, weight, icon and a stack limit filled in, and I don't want to click through every field by hand.",
+"accepted": [
+"manage_inventory.configure_item"
+]
+},
+{
+"query": "Why does my river look wrong?",
+"accepted": [
+"build_environment.verify_water"
+]
+},
+{
+"query": "The water in my level isn't showing up or flows the wrong way, and my boat sinks instead of floating, so I need to find out what's broken.",
+"accepted": [
+"build_environment.verify_water"
+]
+},
+{
+"query": "Make this actor take damage",
+"accepted": [
+"blueprint.add_behaviour"
+]
+},
+{
+"query": "I want my enemy or object to have health, get hurt by hazards and die, without wiring up all the nodes myself.",
+"accepted": [
+"blueprint.add_behaviour"
+]
+},
+{
+"query": "Remove a placed actor",
+"accepted": [
+"build_environment.delete",
+"inspect.delete_object"
+]
+},
+{
+"query": "One of the actors I dropped into my level by mistake needs to go for good, and I want it gone in a single undo-able step.",
+"accepted": [
+"inspect.delete_object"
+]
+},
+{
+"query": "I hand-edited some widgets and now I want to confirm the menus and HUD still use the right colors, fonts, and are readable, without changing anything.",
+"accepted": [
+"blueprint.audit_ui_theme"
+]
+},
+{
+"query": "Tweak an ability buff",
+"accepted": [
+"manage_gas.configure_gameplay_effect"
+]
+},
+{
+"query": "My damage-over-time effect needs a different length, stacking behavior, and attribute changes, and I want to set that up.",
+"accepted": [
+"manage_gas.configure_gameplay_effect"
+]
+},
+{
+"query": "What did each agent touch?",
+"accepted": [
+"system_control.agent_changes"
+]
+},
+{
+"query": "Before I undo or merge anything, I need to see which assistant altered which objects and actors during this session.",
+"accepted": [
+"system_control.agent_changes"
+]
+},
+{
+"query": "Auto-cut between my cameras",
+"accepted": [
+"sequence.planner.auto_edit"
+]
+},
+{
+"query": "I have a cinematic with several cameras and want it switched between them automatically, without awkward jumps between nearly identical angles.",
+"accepted": [
+"sequence.planner.auto_edit"
+]
+},
+{
+"query": "I need an image of what the editor or the running game currently shows, so I can look at it or share it.",
+"accepted": [
+"system_control.screenshot"
+]
+},
+{
+"query": "Change my data struct fields",
+"accepted": [
+"struct.edit_struct"
+]
+},
+{
+"query": "I need to make a new custom data bundle or add, rename, and reorder the fields on one I already have.",
+"accepted": [
+"struct.edit_struct"
+]
+},
+{
+"query": "I want an assistant to experiment on the level in isolation while others keep working, then fold its edits back in later.",
+"accepted": [
+"system_control.branch"
+]
+},
+{
+"query": "The editor or game is running slowly and I want to see frame rate, memory use, and what is costing the most per frame.",
+"accepted": [
+"inspect.get_stats"
+]
+},
+{
+"query": "Make variable bindable in UI",
+"accepted": [
+"blueprint.set_field_notify"
+]
+},
+{
+"query": "My viewmodel's health variable doesn't update the widget when it changes, so I need it to announce changes to whatever is bound to it.",
+"accepted": [
+"blueprint.set_field_notify"
+]
+},
+{
+"query": "Render my cinematic to video",
+"accepted": [
+"sequence.mrq.create_render_job"
+]
+},
+{
+"query": "I finished my level sequence and want to set up a job and kick off rendering it out to image files, or stop one that's going wrong.",
+"accepted": [
+"sequence.mrq.create_render_job"
+]
+},
+{
+"query": "What usually goes with this table?",
+"accepted": [
+"control_actor.suggest_companions"
+]
+},
+{
+"query": "I just placed a desk in my room and want ideas for the items my other levels normally put around it, with spots for each.",
+"accepted": [
+"control_actor.suggest_companions"
+]
+},
+{
+"query": "Make my gun shoot bullets",
+"accepted": [
+"manage_combat.configure_projectile"
+]
+},
+{
+"query": "My weapon needs to fire a projectile when the player presses the button, and I want to tweak its speed, bounce, or make it seek targets.",
+"accepted": [
+"manage_combat.configure_projectile"
+]
+},
+{
+"query": "Add a footstep sound to animation",
+"accepted": [
+"animation_physics.edit_animation"
+]
+},
+{
+"query": "My walk clip needs a sound at the moment the foot lands, and I also want to adjust a bone's pose at certain frames.",
+"accepted": [
+"animation_physics.edit_animation"
+]
+},
+{
+"query": "There's a default empty root sitting above my mesh and I want to get rid of it so the mesh becomes the top of the hierarchy.",
+"accepted": [
+"blueprint.remove_scs_component"
+]
+},
+{
+"query": "Add a pin to my material function",
+"accepted": [
+"material.add_function_io"
+]
+},
+{
+"query": "My reusable material snippet has no way to take a texture in or hand a color back out, so I need connection points on it.",
+"accepted": [
+"material.add_function_io"
+]
+},
+{
+"query": "The character keeps getting blocked by an invisible wall-like actor and I want it to pass through, or only trigger an event when touched.",
+"accepted": [
+"control_actor.set_actor_collision"
+]
+},
+{
+"query": "Set up character customization",
+"accepted": [
+"animation_physics.make_customizable_object"
+]
+},
+{
+"query": "Make blueprint respond to shared contract",
+"accepted": [
+"blueprint.implement_interface"
+]
+},
+{
+"query": "I want several different actors to answer the same call, like being interacted with, without me casting to each specific class.",
+"accepted": [
+"blueprint.implement_interface"
+]
+},
+{
+"query": "I'd like a feature's content kept in its own self-contained package so I can reuse it in another project or ship it separately.",
+"accepted": [
+"system_control.create_plugin"
+]
+},
+{
+"query": "Scatter trees and plants naturally",
+"accepted": [
+"build_environment.add_foliage",
+"build_environment.compile_vegetation",
+"build_environment.paint_foliage_instances"
+]
+},
+{
+"query": "My forest looks fake and evenly dotted, so I want plants that compete for space with bushes under the trees and nothing growing on paths or buildings.",
+"accepted": [
+"build_environment.compile_vegetation"
+]
+},
+{
+"query": "I need a ready-made on-screen element like a health bar or crosshair in my UI without wiring up every little piece myself.",
+"accepted": [
+"blueprint.add_game_widget"
+]
+},
+{
+"query": "My procedurally shaped mesh actor lets things pass through it, so I want it to get a simplified collision shape that fits its form.",
+"accepted": [
+"manage_geometry.configure_mesh_collision"
+]
+},
+{
+"query": "I want to trigger a custom function on something in my level, or on the game instance while testing, and see what it does.",
+"accepted": [
+"control_actor.call_actor_function"
+]
+},
+{
+"query": "Add node to my material",
+"accepted": [
+"material.add_material_node"
+]
+},
+{
+"query": "I need to drop a new math, texture or custom code node into a material graph and connect it, instead of clicking around by hand.",
+"accepted": [
+"material.add_material_node"
+]
+},
+{
+"query": "I'm about to try moving something around and want to be able to snap it back to exactly where it was if it looks worse.",
+"accepted": [
+"control_actor.create_snapshot"
+]
+},
+{
+"query": "I want to run all my automated tests, or compile the project from the command line, and see which ones failed and why.",
+"accepted": [
+"system_control.run_build"
+]
+},
+{
+"query": "I have a model file saved in my project folder and I want it to show up in the content browser so I can use it in my level.",
+"accepted": [
+"asset.import"
+]
+},
+{
+"query": "Make duplicated props look varied",
+"accepted": [
+"control_actor.randomize_transforms"
+]
+},
+{
+"query": "I lined up a row of identical trees and they look obviously copy-pasted, so I want each one slightly rotated, resized and shifted.",
+"accepted": [
+"control_actor.randomize_transforms"
+]
+},
+{
+"query": "Show USD scene in level",
+"accepted": [
+"asset.open_usd_stage"
+]
+},
+{
+"query": "Shove a physics object",
+"accepted": [
+"control_actor.apply_force"
+]
+},
+{
+"query": "While the game is running, I want to give a crate a sudden kick to check whether it tumbles and slides the way I expect.",
+"accepted": [
+"control_actor.apply_force"
+]
+},
+{
+"query": "Start playing a video",
+"accepted": [
+"sequence.media.play_media"
+]
+},
+{
+"query": "My video player asset just sits there, so I want to get it running or jump to a certain moment in the clip.",
+"accepted": [
+"sequence.media.play_media"
+]
+},
+{
+"query": "Silence the audio now",
+"accepted": [
+"manage_audio.stop_sound"
+]
+},
+{
+"query": "Some sound or music keeps playing in the editor and I want to shut it up or just hold it for a bit and continue later.",
+"accepted": [
+"manage_audio.stop_sound"
+]
+},
+{
+"query": "I want my gameplay logic written in code, so I need a fresh source file pair set up in my project based on an existing parent class.",
+"accepted": [
+"system_control.create_cpp_class"
+]
+},
+{
+"query": "Set up save and load",
+"accepted": [
+"system_control.compile_save_system"
+]
+},
+{
+"query": "My game needs to remember player progress between sessions, and after I rename or change stored values, older save files must still open fine.",
+"accepted": [
+"system_control.compile_save_system"
+]
+},
+{
+"query": "Build an AI state graph",
+"accepted": [
+"manage_ai.edit_state_tree"
+]
+},
+{
+"query": "I want my character's AI driven by a state-based tree instead of a behavior tree, with states and the transitions between them.",
+"accepted": [
+"manage_ai.edit_state_tree"
+]
+},
+{
+"query": "Tweak camera capture settings",
+"accepted": [
+"build_environment.configure_scene_capture"
+]
+},
+{
+"query": "My reflection or render-to-texture camera looks wrong or blurry, so I need to change its resolution and output target and refresh the capture.",
+"accepted": [
+"build_environment.configure_scene_capture"
+]
+},
+{
+"query": "What components does this have?",
+"accepted": [
+"blueprint.get_scs"
+]
+},
+{
+"query": "I need to see the full list of parts attached to my Blueprint, including ones it gets from its parent, before I start changing things.",
+"accepted": [
+"blueprint.get_scs"
+]
+},
+{
+"query": "I need a road that gets up a steep hill and around buildings without being too steep or having corners a car can't take.",
+"accepted": [
+"build_environment.plan_road"
+]
+},
+{
+"query": "I want to get rid of a function I no longer need, but I'm worried that something else in the graph still calls it.",
+"accepted": [
+"blueprint.remove_function"
+]
+},
+{
+"query": "Run an Epic editor tool",
+"accepted": [
+"control_editor.call_editor_tool"
+]
+},
+{
+"query": "None of the regular commands do what I need, so I want to use one of the built-in editor toolset tools with custom input.",
+"accepted": [
+"control_editor.call_editor_tool"
+]
+},
+{
+"query": "I want to know before playing whether my State Tree has states that never get reached or spots where the AI gets stuck forever.",
+"accepted": [
+"manage_ai.verify_state_tree"
+]
+},
+{
+"query": "Set up walk-run blending automatically",
+"accepted": [
+"animation_physics.auto_blend_space"
+]
+},
+{
+"query": "My character's movement clips need to be arranged in a blend space by how fast and which way they actually move, not by my guesses.",
+"accepted": [
+"animation_physics.auto_blend_space"
+]
+},
+{
+"query": "Add actors to my cinematic",
+"accepted": [
+"sequence.edit_sequence_bindings"
+]
+},
+{
+"query": "I have a cutscene asset and need to hook up some actors from my level, or a new camera, so I can animate them.",
+"accepted": [
+"sequence.edit_sequence_bindings"
+]
+},
+{
+"query": "Set up player input controls",
+"accepted": [
+"manage_networking.configure_input"
+]
+},
+{
+"query": "I want one object in my level to look a different colour, or glow like a lamp, without making a new material first.",
+"accepted": [
+"control_actor.set_material"
+]
+},
+{
+"query": "Clean up my old screenshots",
+"accepted": [
+"system_control.delete_output_file"
+]
+},
+{
+"query": "I took some captures while working and don't need them anymore, so I'd like them removed from disk.",
+"accepted": [
+"system_control.delete_output_file"
+]
+},
+{
+"query": "Address my stage lights",
+"accepted": [
+"manage_sequence.patch_dmx_fixtures"
+]
+},
+{
+"query": "I'm adding more lights to my show rig and need them given channel numbers that don't collide with the ones already set up.",
+"accepted": [
+"manage_sequence.patch_dmx_fixtures"
+]
+},
+{
+"query": "Add a part to my Blueprint",
+"accepted": [
+"blueprint.edit_scs"
+]
+},
+{
+"query": "I need to put another component on my Blueprint, or tweak one it already has, so each placed copy can override its settings.",
+"accepted": [
+"blueprint.edit_scs"
+]
+},
+{
+"query": "Before I hit Play I want to know which chunks of my breakable structure hold everything up and whether any pieces are floating in the air.",
+"accepted": [
+"animation_physics.verify_destruction"
+]
+},
+{
+"query": "Test my character customizer",
+"accepted": [
+"animation_physics.verify_customizable_object"
+]
+},
+{
+"query": "Before release I want to find any outfit or option combinations that come out broken, invisible, or that change nothing.",
+"accepted": [
+"animation_physics.verify_customizable_object"
+]
+},
+{
+"query": "Make this car drivable",
+"accepted": [
+"animation_physics.configure_vehicle"
+]
+},
+{
+"query": "I've placed a car mesh with wheel bones in my level and need it set up so it actually drives with an engine, gears and proper weight.",
+"accepted": [
+"animation_physics.configure_vehicle"
+]
+},
+{
+"query": "Make a fade texture",
+"accepted": [
+"texture.create_texture"
+]
+},
+{
+"query": "I need a smooth black-to-transparent fade image to use as a mask for a glowing edge on my UI panel.",
+"accepted": [
+"texture.create_texture"
+]
+},
+{
+"query": "Build me a pause screen",
+"accepted": [
+"blueprint.create_widget_template"
+]
+},
+{
+"query": "My game has no pause UI yet, so I want a ready-made one generated that I can then tweak.",
+"accepted": [
+"blueprint.create_widget_template"
+]
+},
+{
+"query": "Check my face capture",
+"accepted": [
+"animation_physics.verify_facial_animation"
+]
+},
+{
+"query": "My recorded face animation has some weird pops and moments where the face freezes, and I want to find them before using it.",
+"accepted": [
+"animation_physics.verify_facial_animation"
+]
+},
+{
+"query": "Make a new anim graph",
+"accepted": [
+"animation_physics.create_animation_blueprint"
+]
+},
+{
+"query": "I have a skeleton and need a fresh animation blueprint set up so I can start driving my character's movement.",
+"accepted": [
+"animation_physics.create_animation_blueprint"
+]
+},
+{
+"query": "Align pieces to the grid",
+"accepted": [
+"control_actor.snap_to_grid"
+]
+},
+{
+"query": "I placed walls and floors by hand and they're slightly off, so I want them rounded to clean 100 unit positions.",
+"accepted": [
+"control_actor.snap_to_grid"
+]
+},
+{
+"query": "My blueprint behaves wrongly during play and I want to see what values flow through certain nodes without pausing or adding print nodes.",
+"accepted": [
+"inspect.read_logpoints"
+]
+},
+{
+"query": "Check my cinematic for problems",
+"accepted": [
+"sequence.planner.audit_sequence"
+]
+},
+{
+"query": "I need to tweak several values like color and roughness on a material or one of its instances in a single go.",
+"accepted": [
+"material.set_material_parameter"
+]
+},
+{
+"query": "I arranged furniture in a room and want to know if any doors are blocked, corners unreachable, pieces clipping into each other, or items hovering in the air.",
+"accepted": [
+"build_environment.audit_interior"
+]
+},
+{
+"query": "I want to attach some custom key-value labels like author or status to a cinematic asset and have them saved with it.",
+"accepted": [
+"sequence.set_metadata"
+]
+},
+{
+"query": "I need to see all the actors of a certain type in my map, including variants of it, without clicking through the outliner.",
+"accepted": [
+"inspect.find_by_class"
+]
+},
+{
+"query": "Show me how this material works",
+"accepted": [
+"material.get_material_info"
+]
+},
+{
+"query": "Before I change a shader, I want to see its nodes, how they're wired together, and which settings are exposed or overridden.",
+"accepted": [
+"material.get_material_info"
+]
+},
+{
+"query": "I want to store my current map to disk, either where it is or as a copy under a different name.",
+"accepted": [
+"manage_level.save"
+]
+},
+{
+"query": "I want to see every invisible zone box in my map, with where it sits and how big it is.",
+"accepted": [
+"manage_level_structure.get_volumes_info"
+]
+},
+{
+"query": "I need to show an auditor that a specific recorded call really is in the history, without handing over the entire log.",
+"accepted": [
+"system_control.prove_ledger"
+]
+},
+{
+"query": "Check my menu layout",
+"accepted": [
+"blueprint.audit_widget"
+]
+},
+{
+"query": "I want an automated player to run around my map and tell me if the level can be finished or where players could fall out of it.",
+"accepted": [
+"manage_ai.run_bot_playtest"
+]
+},
+{
+"query": "I want a lifelike human character for my game, so please set up a blank one I can customize later.",
+"accepted": [
+"manage_character.create_metahuman"
+]
+},
+{
+"query": "Shape the terrain hills",
+"accepted": [
+"build_environment.compile_terrain",
+"build_environment.sculpt"
+]
+},
+{
+"query": "Will my mod load properly?",
+"accepted": [
+"system_control.verify_ugc_pack"
+]
+},
+{
+"query": "Before I give players my add-on content, I want to know if it will work on its own with the released game.",
+"accepted": [
+"system_control.verify_ugc_pack"
+]
+},
+{
+"query": "Turn off a group of tools",
+"accepted": [
+"manage_tools.disable_category"
+]
+},
+{
+"query": "I don't want the assistant using gameplay-related tools right now, so block that whole group from running.",
+"accepted": [
+"manage_tools.disable_category"
+]
+},
+{
+"query": "Add item to drop list",
+"accepted": [
+"manage_inventory.configure_loot"
+]
+},
+{
+"query": "My treasure chest table needs one more item that drops often and gives between two and five at a time.",
+"accepted": [
+"manage_inventory.configure_loot"
+]
+},
+{
+"query": "I want a few specific objects highlighted in the editor so I can tweak them together in the properties panel.",
+"accepted": [
+"control_editor.set_selected_actors"
+]
+},
+{
+"query": "Set up lookup by ID registry",
+"accepted": [
+"datatable.create_data_registry"
+]
+},
+{
+"query": "My game code needs to fetch items by name from several existing spreadsheets of data, so I need one combined source for them.",
+"accepted": [
+"datatable.create_data_registry"
+]
+},
+{
+"query": "I want an explosion to show up at a spot in my level, or attached to a character, right now.",
+"accepted": [
+"manage_effect.spawn_niagara"
+]
+},
+{
+"query": "Fix hit registration for laggy players",
+"accepted": [
+"manage_networking.configure_lag_compensation"
+]
+},
+{
+"query": "Shots keep missing on the server for high-ping players, and I want physics objects to rewind and stay in sync across clients.",
+"accepted": [
+"manage_networking.configure_lag_compensation"
+]
+},
+{
+"query": "Test my live patch file first",
+"accepted": [
+"manage_networking.verify_hotfix"
+]
+},
+{
+"query": "I'm about to upload a config patch for players and want to know beforehand whether each line will actually take effect.",
+"accepted": [
+"manage_networking.verify_hotfix"
+]
+},
+{
+"query": "I have a folder full of oddly named files and need to see what they look like in one picture before I describe them.",
+"accepted": [
+"asset.thumbnail_sheet"
+]
+},
+{
+"query": "I want to remove one support piece while the game runs and see whether the broken structure collapses the way the analysis said it would.",
+"accepted": [
+"animation_physics.test_collapse"
+]
+},
+{
+"query": "In my huge level I need to quickly ask which room or building something sits in and what else is around it, without dumping every actor.",
+"accepted": [
+"inspect.query_world"
+]
+},
+{
+"query": "Tweak my player's movement feel",
+"accepted": [
+"manage_character.configure_character"
+]
+},
+{
+"query": "I'm about to replace a 3D model and need to list every object in the level that displays it.",
+"accepted": [
+"control_actor.find"
+]
+},
+{
+"query": "Make the ocean waves bigger",
+"accepted": [
+"build_environment.configure_water"
+]
+},
+{
+"query": "I need a spot on my character's skeleton where a weapon can be held, and later I want to nudge its position.",
+"accepted": [
+"animation_physics.configure_socket"
+]
+},
+{
+"query": "Hook my game up to Steam",
+"accepted": [
+"manage_networking.configure_online_services"
+]
+},
+{
+"query": "I'm switching my project to use Epic's online services and need to enter my credentials and get the right plugins turned on.",
+"accepted": [
+"manage_networking.configure_online_services"
+]
+},
+{
+"query": "Add camera cut track",
+"accepted": [
+"sequence.cinematic.add_cinematic_track"
+]
+},
+{
+"query": "I'm building a cutscene and need a way to switch between different cameras at set moments in my timeline.",
+"accepted": [
+"sequence.cinematic.add_cinematic_track"
+]
+},
+{
+"query": "Is my shot well composed?",
+"accepted": [
+"inspect.analyze_view"
+]
+},
+{
+"query": "I want a numeric check on whether the viewer's eye lands on my main character and whether the lighting looks flat or too dark, without eyeballing it.",
+"accepted": [
+"inspect.analyze_view"
+]
+},
+{
+"query": "What debug drawings are showing?",
+"accepted": [
+"manage_effect.list_debug_shapes"
+]
+},
+{
+"query": "I need to know which kinds of debug visuals I can draw and how many are currently lingering in my level.",
+"accepted": [
+"manage_effect.list_debug_shapes"
+]
+},
+{
+"query": "Change text size in widget",
+"accepted": [
+"blueprint.set_font"
+]
+},
+{
+"query": "Make guards patrol and spot player",
+"accepted": [
+"manage_ai.compile_stealth"
+]
+},
+{
+"query": "Make object float on water",
+"accepted": [
+"build_environment.create_buoyancy_component",
+"build_environment.fit_buoyancy"
+]
+},
+{
+"query": "My crate keeps sinking when I place it in the lake at the start of the game, and I want it to bob on the surface instead.",
+"accepted": [
+"build_environment.create_buoyancy_component",
+"build_environment.fit_buoyancy"
+]
+},
+{
+"query": "I want to stop a certain button from triggering a gameplay action, so how do I strip its key assignments away?",
+"accepted": [
+"manage_networking.remove_mapping"
+]
+},
+{
+"query": "Show details of particle effect",
+"accepted": [
+"manage_effect.get_niagara_info"
+]
+},
+{
+"query": "I want to see what emitters, modules, and adjustable values are inside my particle system so I can figure out why it looks wrong.",
+"accepted": [
+"manage_effect.get_niagara_info"
+]
+},
+{
+"query": "Bend or twist a mesh",
+"accepted": [
+"manage_geometry.deform_mesh"
+]
+},
+{
+"query": "I have a placed shape that looks too stiff and straight, and I'd like to warp it into a curved or twisted form.",
+"accepted": [
+"manage_geometry.deform_mesh"
+]
+},
+{
+"query": "List splines in my level",
+"accepted": [
+"build_environment.get_splines_info"
+]
+},
+{
+"query": "I need to see every path-like curve in the map along with how long each is and where its points sit.",
+"accepted": [
+"build_environment.get_splines_info"
+]
+},
+{
+"query": "Make a new item entry",
+"accepted": [
+"manage_inventory.create_inventory_asset"
+]
+},
+{
+"query": "I need a fresh item I can reference from drops and recipes, so how do I set up its data record?",
+"accepted": [
+"manage_inventory.create_inventory_asset"
+]
+},
+{
+"query": "I'm worried some NPC lines can never be reached or a player could get stuck with no way forward in my branching talk, can you test every path?",
+"accepted": [
+"manage_interaction.verify_dialogue"
+]
+},
+{
+"query": "I hand-placed pieces to build a dungeon and I want to know if there are gaps, mismatched edges or no way to get inside.",
+"accepted": [
+"build_environment.audit_building"
+]
+},
+{
+"query": "My weapon blueprint needs a different mesh, and I'd also like slots for scopes and grips to snap onto.",
+"accepted": [
+"manage_combat.configure_weapon"
+]
+},
+{
+"query": "I want to see all the nodes, connections and exposed inputs in my procedural audio graph without opening it.",
+"accepted": [
+"manage_audio.get_metasound_graph"
+]
+},
+{
+"query": "After tweaking my boss's stats I want to know if every phase actually shows up, the attacks are telegraphed enough, and the player can really win.",
+"accepted": [
+"manage_combat.audit_boss_encounter"
+]
+},
+{
+"query": "I need an empty movie-style timeline asset for a cutscene, or a copy or renamed version of one I already have.",
+"accepted": [
+"sequence.create"
+]
+},
+{
+"query": "Is my MetaHuman setup ready?",
+"accepted": [
+"manage_character.metahuman_status"
+]
+},
+{
+"query": "I want to mark a bunch of selected props with a name so I can grab them all together later, and also flag some as approved for the layout checker.",
+"accepted": [
+"control_actor.add_tag"
+]
+},
+{
+"query": "List my character's bone names",
+"accepted": [
+"animation_physics.get_skeleton_info"
+]
+},
+{
+"query": "I need to know what joints and attachment points my character rig has before I set up IK on it.",
+"accepted": [
+"animation_physics.get_skeleton_info"
+]
+},
+{
+"query": "How many trees are placed?",
+"accepted": [
+"build_environment.get_foliage_instances"
+]
+},
+{
+"query": "I want to see how many bushes and grass clumps are scattered across my map before I wipe them out.",
+"accepted": [
+"build_environment.get_foliage_instances"
+]
+},
+{
+"query": "I need to look back at which of the assistant's actions were blocked or failed during this session.",
+"accepted": [
+"system_control.read_ledger"
+]
+},
+{
+"query": "Snap objects onto the floor",
+"accepted": [
+"control_actor.fix_placement"
+]
+},
+{
+"query": "Some of my props are buried in the ground, hovering in the air, or poking into each other and I want them all sorted out at once.",
+"accepted": [
+"control_actor.fix_placement"
+]
+},
+{
+"query": "Show recent editor output messages",
+"accepted": [
+"system_control.read_log"
+]
+},
+{
+"query": "My blueprint printed a warning about a none reference while playing and I want to read what the editor logged about it.",
+"accepted": [
+"system_control.read_log"
+]
+},
+{
+"query": "My wanted level seems to get stuck, flicker between stars, or ignore whether anyone saw the crime, and I want it verified.",
+"accepted": [
+"blueprint.audit_wanted_system"
+]
+},
+{
+"query": "Take back my last change",
+"accepted": [
+"control_editor.undo"
+]
+},
+{
+"query": "That last edit messed things up, so I want to reverse it, or throw away a whole batch of experimental changes.",
+"accepted": [
+"control_editor.undo"
+]
+},
+{
+"query": "Before I ship, I want to find out whether my lighting, high-poly meshes, or shader setup are causing slow frames and hitches.",
+"accepted": [
+"inspect.audit_rendering"
+]
+},
+{
+"query": "I want a camera or prop in my level to move along with an incoming tracking feed, or with another actor as a stand-in during rehearsal.",
+"accepted": [
+"manage_sequence.bind_live_link_subject"
+]
+},
+{
+"query": "Make my level run faster",
+"accepted": [
+"system_control.fit_frame_budget"
+]
+},
+{
+"query": "The level is choppy on my GPU and I want it to hit my target frame time without the scene looking noticeably different.",
+"accepted": [
+"system_control.fit_frame_budget"
+]
+},
+{
+"query": "I added a button to my menu layout by mistake and want it gone along with anything nested inside it.",
+"accepted": [
+"blueprint.remove_widget"
+]
+},
+{
+"query": "Clear out all test actors",
+"accepted": [
+"manage_effect.cleanup"
+]
+},
+{
+"query": "I spawned a bunch of actors whose names all begin with the same word and I want them all wiped from the level in one go.",
+"accepted": [
+"manage_effect.cleanup"
+]
+},
+{
+"query": "Show my weapon's settings",
+"accepted": [
+"blueprint.get_blueprint",
+"manage_combat.get_combat_info"
+]
+},
+{
+"query": "I want to see the parent class, components and default values of my projectile so I can check how it was set up.",
+"accepted": [
+"blueprint.get_blueprint",
+"manage_combat.get_combat_info"
+]
+},
+{
+"query": "The shadows look wrong because the lighting was never baked, so I need it calculated for the whole map.",
+"accepted": [
+"manage_level.build_lighting"
+]
+},
+{
+"query": "Play an attack on character",
+"accepted": [
+"animation_physics.play_montage"
+]
+},
+{
+"query": "I want lights and objects in my level to change color or turn on and off based on messages from a broker feed.",
+"accepted": [
+"blueprint.compile_digital_twin"
+]
+},
+{
+"query": "Measure how a room echoes",
+"accepted": [
+"manage_audio.analyze_acoustics"
+]
+},
+{
+"query": "I can't tell how long the echo should last in this cave, so I want the room's size and decay measured from where the player stands.",
+"accepted": [
+"manage_audio.analyze_acoustics"
+]
+},
+{
+"query": "Track a character's movement",
+"accepted": [
+"control_actor.get_transform"
+]
+},
+{
+"query": "I need to confirm in play mode how high my character jumps and where it lands without manually checking over and over.",
+"accepted": [
+"control_actor.get_transform"
+]
+},
+{
+"query": "Save this routine for reuse",
+"accepted": [
+"system_control.save_recipe"
+]
+},
+{
+"query": "I just got a multi-step editor script working and want to store it with adjustable values so I or another agent can rerun it later without rewriting it.",
+"accepted": [
+"system_control.save_recipe"
+]
+},
+{
+"query": "I brought in a bunch of files from outside and want to know if anything came in flipped, tiny, badly named, or with wrong settings before I use them.",
+"accepted": [
+"asset.audit_import"
+]
+},
+{
+"query": "Rerun my stored routine",
+"accepted": [
+"system_control.run_recipe"
+]
+},
+{
+"query": "There's already a saved routine for this job, so I want to run it again with different values instead of repeating each step by hand.",
+"accepted": [
+"system_control.run_recipe"
+]
+},
+{
+"query": "Add a camera that renders to texture",
+"accepted": [
+"build_environment.create_capture_actor"
+]
+},
+{
+"query": "I need to drop a spot into the level that records the view or captures surroundings so I can tweak its lighting and reflection look.",
+"accepted": [
+"build_environment.create_capture_actor"
+]
+},
+{
+"query": "Put an ocean in my level",
+"accepted": [
+"build_environment.create_water_body"
+]
+},
+{
+"query": "I want a lake, river, or sea in my map with believable surface and waves without hand-building it.",
+"accepted": [
+"build_environment.create_water_body"
+]
+},
+{
+"query": "Why is my NPC stuck?",
+"accepted": [
+"manage_ai.get_live_ai_state"
+]
+},
+{
+"query": "While playing, an enemy just stands there ignoring its logic and I need to see what step it's on and what values it's holding.",
+"accepted": [
+"manage_ai.get_live_ai_state"
+]
+},
+{
+"query": "While playing, the camera behind my character jerks, clips through walls, or shows them too small, and I want it adjusted until it feels right.",
+"accepted": [
+"manage_character.tune_gameplay_camera"
+]
+},
+{
+"query": "I want the nodes and connections from a visual-script style asset in one common readable format so I can compare or rebuild them elsewhere.",
+"accepted": [
+"asset.export_graph_ir"
+]
+},
+{
+"query": "Can my character make these jumps?",
+"accepted": [
+"manage_ai.prove_reachable",
+"manage_ai.verify_traversal"
+]
+},
+{
+"query": "I built a platforming section and want to confirm the player can actually reach every ledge with their current jump height, speed, and gravity.",
+"accepted": [
+"manage_ai.prove_reachable",
+"manage_ai.verify_traversal"
+]
+},
+{
+"query": "Shrink level memory smartly",
+"accepted": [
+"system_control.allocate_budgets"
+]
+},
+{
+"query": "My level uses too much memory for textures and meshes, and I want to cut sizes where it'll hurt the look the least.",
+"accepted": [
+"system_control.allocate_budgets"
+]
+},
+{
+"query": "Remove stuff from level",
+"accepted": [
+"build_environment.delete"
+]
+},
+{
+"query": "I placed some wrong things in my scene and I want them gone for good, picking them by their name in the viewport list.",
+"accepted": [
+"build_environment.delete"
+]
+},
+{
+"query": "I have a folder full of old unused content and I want everything in it gone at once without leaving broken shortcuts behind.",
+"accepted": [
+"asset.bulk_delete"
+]
+},
+{
+"query": "What game mode am I using?",
+"accepted": [
+"manage_networking.get_game_framework_info"
+]
+},
+{
+"query": "I'm not sure which default character and controller my level actually spawns when I hit play, so I need to see what's set.",
+"accepted": [
+"manage_networking.get_game_framework_info"
+]
+},
+{
+"query": "Wire up my sound graph",
+"accepted": [
+"manage_audio.edit_metasound",
+"manage_audio.edit_sound_cue"
+]
+},
+{
+"query": "I have a layered sound asset and I want to add a random picker and a pitch variation, then hook the pieces together.",
+"accepted": [
+"manage_audio.edit_metasound",
+"manage_audio.edit_sound_cue"
+]
+},
+{
+"query": "I need a fresh sound mix or voice-over setup created in my content folder without clicking through the menus.",
+"accepted": [
+"manage_audio.create_audio_asset"
+]
+},
+{
+"query": "Check my project for Iris",
+"accepted": [
+"manage_networking.verify_iris"
+]
+},
+{
+"query": "Before switching to the new replication system I want to know which of my networked structs will break or get sent wrong.",
+"accepted": [
+"manage_networking.verify_iris"
+]
+},
+{
+"query": "Furnish this room automatically",
+"accepted": [
+"build_environment.compile_interior"
+]
+},
+{
+"query": "I have an empty office and want furniture laid out so nothing blocks the doors and there is always room to walk.",
+"accepted": [
+"build_environment.compile_interior"
+]
+},
+{
+"query": "I'm about to ship to a weaker platform and need to find which textures, meshes or lights push me over the performance and memory caps.",
+"accepted": [
+"system_control.audit_budgets"
+]
+},
+{
+"query": "I want to hear a sound effect right now in the editor and also see how loud it actually comes out.",
+"accepted": [
+"manage_audio.play_sound"
+]
+},
+{
+"query": "Build custom mesh by hand",
+"accepted": [
+"manage_geometry.edit_dynamic_mesh"
+]
+},
+{
+"query": "My AI characters get stuck or won't path through certain areas, so I need to adjust how the walkable-area data is generated and what it costs to cross different zones.",
+"accepted": [
+"manage_ai.configure_navigation"
+]
+},
+{
+"query": "Why is my material pink?",
+"accepted": [
+"material.compile_material"
+]
+},
+{
+"query": "After changing my material's node network it shows up as the plain checkerboard default, so I want to see what errors it has and get it rebuilt and saved.",
+"accepted": [
+"material.compile_material"
+]
+},
+{
+"query": "Drop a simple shape in",
+"accepted": [
+"manage_geometry.create_primitive"
+]
+},
+{
+"query": "Set up gameplay recording options",
+"accepted": [
+"sequence.replay.configure_demo_settings"
+]
+},
+{
+"query": "I want to look closely at one thing in my scene or content browser and see its size, pivot, detail levels and which parts use which surface slots.",
+"accepted": [
+"inspect.inspect_object"
+]
+},
+{
+"query": "Describe how the scene is arranged",
+"accepted": [
+"control_actor.describe_relations"
+]
+},
+{
+"query": "I can't tell if my room layout makes sense, so I want a plain summary of what sits on what, what faces what, and where the player spawns, without reading raw numbers.",
+"accepted": [
+"control_actor.describe_relations"
+]
+},
+{
+"query": "Add blend shapes to character",
+"accepted": [
+"animation_physics.edit_morph_target"
+]
+},
+{
+"query": "I need my character's face to smoothly change between expressions, so I want to create a shape variation and preview how strongly it's applied.",
+"accepted": [
+"animation_physics.edit_morph_target"
+]
+},
+{
+"query": "I have a loaded chunk of my world that I no longer need in memory, so I want it streamed out while the game runs.",
+"accepted": [
+"manage_level.stream",
+"manage_level.unload_level"
+]
+},
+{
+"query": "Fill the city with crowds",
+"accepted": [
+"manage_ai.edit_mass_entity"
+]
+},
+{
+"query": "I want a big crowd of simple agents to appear in my level when the game starts, so I need to set up what they're made of and where they spawn.",
+"accepted": [
+"manage_ai.edit_mass_entity"
+]
+},
+{
+"query": "I need to see everything placed in this map, or just the things sitting close to a spot I'm looking at in a screenshot.",
+"accepted": [
+"control_actor.list"
+]
+},
+{
+"query": "Turn on a game feature",
+"accepted": [
+"system_control.set_game_feature_active"
+]
+},
+{
+"query": "My feature plugin's content and abilities aren't showing up in Play, so I want it switched on (or off again) without restarting.",
+"accepted": [
+"system_control.set_game_feature_active"
+]
+},
+{
+"query": "Adjust ray traced lighting settings",
+"accepted": [
+"build_environment.configure_ray_tracing"
+]
+},
+{
+"query": "I want to enable better shadows, reflections and bounce lighting for this session and tweak how they look.",
+"accepted": [
+"build_environment.configure_ray_tracing"
+]
+},
+{
+"query": "Place furniture by description",
+"accepted": [
+"control_actor.arrange_by_relations"
+]
+},
+{
+"query": "I want the lamp on the table and chairs beside it facing inward, without working out any coordinates myself.",
+"accepted": [
+"control_actor.arrange_by_relations"
+]
+},
+{
+"query": "Export my model to Blender",
+"accepted": [
+"asset.export_mesh"
+]
+},
+{
+"query": "I need to set which character speaks a line and who is listening, and hook up the recorded audio for it.",
+"accepted": [
+"manage_audio.set_dialogue_context"
+]
+},
+{
+"query": "Show available UI data models",
+"accepted": [
+"blueprint.list_viewmodels"
+]
+},
+{
+"query": "My widget needs to display game data, so what binding classes exist and which values can it react to?",
+"accepted": [
+"blueprint.list_viewmodels"
+]
+},
+{
+"query": "Two flush surfaces keep flashing between their materials, and I want that cleaned up in one go.",
+"accepted": [
+"control_actor.fix_coplanar"
+]
+},
+{
+"query": "Multiplayer features seem to be falling back to LAN only, and I want to know whether login and sessions will actually start.",
+"accepted": [
+"manage_networking.verify_online_services"
+]
+},
+{
+"query": "Add a part to an actor",
+"accepted": [
+"control_actor.edit_component"
+]
+},
+{
+"query": "Add an invisible zone",
+"accepted": [
+"manage_level_structure.create_volume"
+]
+},
+{
+"query": "I need a box-shaped area in my map that hurts players standing inside it, sized and placed where I choose.",
+"accepted": [
+"manage_level_structure.create_volume"
+]
+},
+{
+"query": "Test my squad's cover behavior",
+"accepted": [
+"manage_ai.audit_squad_tactics"
+]
+},
+{
+"query": "I want to know whether all my soldiers actually find hidden spots, stay spread out, and pick good positions when the threat shows up.",
+"accepted": [
+"manage_ai.audit_squad_tactics"
+]
+},
+{
+"query": "Who changes this variable?",
+"accepted": [
+"blueprint.slice_variable"
+]
+},
+{
+"query": "My health value never ends up what I expect, so I need to see every place that writes it and what conditions have to be true for that to happen.",
+"accepted": [
+"blueprint.slice_variable"
+]
+},
+{
+"query": "Find exploits in my economy",
+"accepted": [
+"manage_inventory.audit_economy"
+]
+},
+{
+"query": "I suspect players can buy, craft and sell items in a loop to make endless money, so I want to check the prices, recipes and drops for that and for unobtainable items.",
+"accepted": [
+"manage_inventory.audit_economy"
+]
+},
+{
+"query": "Relocate this asset",
+"accepted": [
+"asset.move",
+"asset.rename"
+]
+},
+{
+"query": "I want to put an asset or a whole folder somewhere else in the project without breaking anything that points to it.",
+"accepted": [
+"asset.move"
+]
+},
+{
+"query": "I have a mesh that needs its own shader, maybe see-through or double-sided, and nothing exists yet so I want a fresh one created.",
+"accepted": [
+"material.create_material"
+]
+},
+{
+"query": "What does this UI animation do?",
+"accepted": [
+"blueprint.get_widget_animation"
+]
+},
+{
+"query": "I'm about to change a menu's animation and first need to see which widgets it moves, at what times, and to what values.",
+"accepted": [
+"blueprint.get_widget_animation"
+]
+},
+{
+"query": "Zoom camera to that object",
+"accepted": [
+"control_editor.focus_actor"
+]
+},
+{
+"query": "I can't see the thing I just placed, so I want the view to jump over and center on it.",
+"accepted": [
+"control_editor.focus_actor"
+]
+},
+{
+"query": "Fill roads with moving crowds",
+"accepted": [
+"build_environment.populate_lanes"
+]
+},
+{
+"query": "I built paths for traffic and walkers in my level, and now I want people and vehicles to actually travel along them in the game.",
+"accepted": [
+"build_environment.populate_lanes"
+]
+},
+{
+"query": "Check my follower AI behaves",
+"accepted": [
+"manage_ai.audit_companion"
+]
+},
+{
+"query": "My sidekick character is placed in the level and I want to make sure it keeps pace with the player, doesn't block them, and never gets stranded.",
+"accepted": [
+"manage_ai.audit_companion"
+]
+},
+{
+"query": "Set up limb IK for character",
+"accepted": [
+"animation_physics.setup_ik"
+]
+},
+{
+"query": "Press keys while testing game",
+"accepted": [
+"control_editor.simulate_input"
+]
+},
+{
+"query": "I need the game to react as if I hit a key or clicked a menu button, without me sitting there playing it.",
+"accepted": [
+"control_editor.simulate_input"
+]
+},
+{
+"query": "Take a picture of the view",
+"accepted": [
+"control_editor.screenshot",
+"system_control.screenshot"
+]
+},
+{
+"query": "I want an image of what the scene or game currently looks like so I can look it over.",
+"accepted": [
+"control_editor.screenshot",
+"system_control.screenshot"
+]
+},
+{
+"query": "Check my cloth for problems",
+"accepted": [
+"animation_physics.verify_cloth_asset"
+]
+},
+{
+"query": "Before I ship this flag or cape, I want to know if its mesh or weight painting has errors that would make it stiff or break the simulation.",
+"accepted": [
+"animation_physics.verify_cloth_asset"
+]
+},
+{
+"query": "The picture looks too blurry and washed out, so I want to adjust glow, exposure, color tint and similar screen effects.",
+"accepted": [
+"build_environment.configure_post_process"
+]
+},
+{
+"query": "Update my project's preview image",
+"accepted": [
+"system_control.set_project_thumbnail"
+]
+},
+{
+"query": "When I open the launcher, my game's tile shows a blank or outdated picture, and I'd like it to show a screenshot of the current view of my level.",
+"accepted": [
+"system_control.screenshot",
+"system_control.set_project_thumbnail"
+]
+},
+{
+"query": "One of the AI helpers messed up the level, and I want to revert only its edits without losing what I or the others did afterward.",
+"accepted": [
+"system_control.rollback_agent"
+]
+},
+{
+"query": "What kinds of lights exist?",
+"accepted": [
+"build_environment.list_light_types"
+]
+},
+{
+"query": "I'm not sure what lighting options I can place in my scene, so I want to see every light type the editor offers.",
+"accepted": [
+"build_environment.list_light_types"
+]
+},
+{
+"query": "Check for key binding conflicts",
+"accepted": [
+"manage_networking.audit_input"
+]
+},
+{
+"query": "Two of my actions seem to trigger on the same key, or some controls never respond, and I want a scan of my input setup to find out why.",
+"accepted": [
+"manage_networking.audit_input"
+]
+},
+{
+"query": "Attach a map as a sublevel",
+"accepted": [
+"manage_level.add_sublevel"
+]
+},
+{
+"query": "I have a separate map I want to stream into the level I'm working in, so it shows up there and can load on demand.",
+"accepted": [
+"manage_level.add_sublevel"
+]
+},
+{
+"query": "Add an animation to my blend",
+"accepted": [
+"animation_physics.edit_blend_space"
+]
+},
+{
+"query": "My character's locomotion blend needs another clip placed at a certain speed value, or its axis range and smoothing adjusted so the movement blends properly.",
+"accepted": [
+"animation_physics.edit_blend_space"
+]
+},
+{
+"query": "Make a new content folder",
+"accepted": [
+"asset.create_folder"
+]
+},
+{
+"query": "I want an empty folder set up in my project's content browser so I can sort assets into it before moving them.",
+"accepted": [
+"asset.create_folder"
+]
+},
+{
+"query": "Add animation lanes to my cutscene",
+"accepted": [
+"sequence.edit_sequence_tracks"
+]
+},
+{
+"query": "I'm building a cinematic and need to add tracks, keyframes, or a music clip, and then adjust timing of the pieces on the timeline.",
+"accepted": [
+"sequence.edit_sequence_tracks"
+]
+},
+{
+"query": "Draw a road along a path",
+"accepted": [
+"build_environment.create_spline"
+]
+},
+{
+"query": "What crashed my editor lately?",
+"accepted": [
+"system_control.analyze_crashes"
+]
+},
+{
+"query": "The editor keeps dying and I want a summary of the errors in the saved reports, which ones repeat, and which source files they come from.",
+"accepted": [
+"system_control.analyze_crashes"
+]
+},
+{
+"query": "I want to listen to an audio file right now inside the editor without launching the game to see if it sounds right.",
+"accepted": [
+"system_control.play_sound"
+]
+},
+{
+"query": "Make my lake swimmable",
+"accepted": [
+"build_environment.setup_swimming"
+]
+},
+{
+"query": "Give this asset a new name",
+"accepted": [
+"asset.rename"
+]
+},
+{
+"query": "Check my abilities for problems",
+"accepted": [
+"manage_gas.audit_gas"
+]
+},
+{
+"query": "Delete an unused UI data binding",
+"accepted": [
+"blueprint.remove_widget_viewmodel"
+]
+},
+{
+"query": "What size is this texture?",
+"accepted": [
+"texture.get_texture_info"
+]
+},
+{
+"query": "I need to see a texture's resolution, format, mip levels and compression before I touch it, or confirm my change took effect afterward.",
+"accepted": [
+"texture.get_texture_info"
+]
+},
+{
+"query": "Half my files have the wrong prefix and I want the whole folder to follow one naming convention, plus clean up any leftover broken references after moves.",
+"accepted": [
+"asset.maintain_content"
+]
+},
+{
+"query": "Remove an old saved test",
+"accepted": [
+"control_editor.delete_play_test"
+]
+},
+{
+"query": "A test I generated earlier now checks behavior I've deliberately changed, so I want that stale test gone.",
+"accepted": [
+"control_editor.delete_play_test"
+]
+},
+{
+"query": "Scan my level for problems",
+"accepted": [
+"control_actor.audit_placement",
+"manage_level.run_map_check"
+]
+},
+{
+"query": "Before I ship this map, I want the editor's built-in warnings listed, like lighting that needs rebuilding or actors with missing meshes.",
+"accepted": [
+"manage_level.run_map_check"
+]
+},
+{
+"query": "What's currently selected?",
+"accepted": [
+"inspect.get_editor_state"
+]
+},
+{
+"query": "I need to see what I'm working on right now, like what's selected, where the camera is, and whether the game is running.",
+"accepted": [
+"inspect.get_editor_state"
+]
+},
+{
+"query": "Hide these actors temporarily",
+"accepted": [
+"control_actor.set_visibility"
+]
+},
+{
+"query": "I want a bunch of objects in my level to disappear and come back later without deleting them, and I don't want them to still block the player.",
+"accepted": [
+"control_actor.set_visibility"
+]
+},
+{
+"query": "Make a new UI widget",
+"accepted": [
+"blueprint.create_widget_template",
+"blueprint.edit_widget_blueprint",
+"system_control.create_widget"
+]
+},
+{
+"query": "I need to set up a new menu screen asset, or rename or move a piece inside an existing one so the layout is organized differently.",
+"accepted": [
+"blueprint.create_widget_template",
+"blueprint.edit_widget_blueprint"
+]
+},
+{
+"query": "Move and rotate this object",
+"accepted": [
+"control_actor.set_transform"
+]
+},
+{
+"query": "Several props in my level are in the wrong spots and I want to shift them all over by the same distance, or give each its own new position and size.",
+"accepted": [
+"control_actor.set_transform"
+]
+},
+{
+"query": "Whenever I place a new object it lands in the main map, but I want it to go into one of the sublevels instead.",
+"accepted": [
+"manage_level.set_current_level"
+]
+},
+{
+"query": "My normal map looks wrong and one background image eats too much memory, so I want to fix how they're compressed and how sharp they stay at a distance.",
+"accepted": [
+"texture.configure_texture"
+]
+},
+{
+"query": "Add a branch to enemy AI",
+"accepted": [
+"manage_ai.edit_behavior_tree"
+]
+},
+{
+"query": "I want my enemy to chase the player, so I need to build out the AI logic tree with a movement step and the conditions that trigger it.",
+"accepted": [
+"manage_ai.edit_behavior_tree"
+]
+},
+{
+"query": "Bundle content into a mod pack",
+"accepted": [
+"system_control.make_ugc_pack"
+]
+},
+{
+"query": "I want to ship some of my game's assets as a separate downloadable add-on that works on its own without needing extra files copied by hand.",
+"accepted": [
+"system_control.make_ugc_pack"
+]
+},
+{
+"query": "There's a leftover chain of unused nodes in my Blueprint that I want gone, or I just want to unplug every wire coming out of one connector.",
+"accepted": [
+"blueprint.delete_node"
+]
+},
+{
+"query": "Export terrain for outside editing",
+"accepted": [
+"build_environment.export_heightmap"
+]
+},
+{
+"query": "I want to take my terrain's height data into another program like Photoshop or World Machine, so I need it written out as a raw grayscale file.",
+"accepted": [
+"build_environment.export_heightmap"
+]
+},
+{
+"query": "Run a Python script in editor",
+"accepted": [
+"system_control.execute_python"
+]
+},
+{
+"query": "None of the usual tools can do what I need in the editor, so I want to just write a bit of Python and have it run.",
+"accepted": [
+"system_control.execute_python"
+]
+},
+{
+"query": "Save all my unsaved work",
+"accepted": [
+"control_editor.save_all"
+]
+},
+{
+"query": "I've changed a bunch of levels and assets and want everything written to disk, or just the ones this task touched without saving my other half-finished stuff.",
+"accepted": [
+"control_editor.save_all"
+]
+},
+{
+"query": "Fix my inside-out imported mesh",
+"accepted": [
+"asset.clean_import",
+"asset.harden_mesh"
+]
+},
+{
+"query": "A model I brought in from a scan looks inverted with holes when viewed from one side, and I want its broken faces and seams cleaned up.",
+"accepted": [
+"asset.harden_mesh"
+]
+},
+{
+"query": "Put camera on these two actors",
+"accepted": [
+"sequence.planner.frame_shot"
+]
+},
+{
+"query": "I need a nicely composed shot of two characters talking, with the camera placed so neither is blocked by a wall or prop, without me hand-positioning it.",
+"accepted": [
+"sequence.planner.frame_shot"
+]
+},
+{
+"query": "Test if my traffic jams",
+"accepted": [
+"build_environment.simulate_traffic"
+]
+},
+{
+"query": "Make a new motion matching database",
+"accepted": [
+"animation_physics.create_pose_search_database"
+]
+},
+{
+"query": "I'm starting a motion matching setup and need an empty database to collect my character's animations into.",
+"accepted": [
+"animation_physics.create_pose_search_database"
+]
+},
+{
+"query": "Dump my map to text",
+"accepted": [
+"manage_level.export_level"
+]
+},
+{
+"query": "I need the current map written out as a readable text file so I can compare changes, or saved as a duplicate map under a new name.",
+"accepted": [
+"manage_level.export_level",
+"manage_level.save"
+]
+},
+{
+"query": "Check my imported smoke volume",
+"accepted": [
+"manage_effect.verify_sparse_volume"
+]
+},
+{
+"query": "My imported smoke simulation flickers and jumps between frames and eats memory, so I want to know what's wrong with it before I use it.",
+"accepted": [
+"manage_effect.verify_sparse_volume"
+]
+},
+{
+"query": "I want a rain or snow particle effect in the scene, using a particle system I already made, but nothing is set up to show it yet.",
+"accepted": [
+"build_environment.configure_weather",
+"build_environment.create_weather_system"
+]
+},
+{
+"query": "Show my character's current stats",
+"accepted": [
+"manage_gas.get_live_gas_state"
+]
+},
+{
+"query": "I just used an ability while playing and want to see which stats dropped, which tags were added, and what effects are still running.",
+"accepted": [
+"manage_gas.get_live_gas_state"
+]
+},
+{
+"query": "I need to see which conditions my chooser table tests, which assets it can return, and what it would select for a particular character.",
+"accepted": [
+"animation_physics.get_chooser_table"
+]
+},
+{
+"query": "Show my AI behavior structure",
+"accepted": [
+"manage_ai.get_tree"
+]
+},
+{
+"query": "I want to see the full layout of an enemy's behavior tree, including its branches, tasks, and the data it reads from, without opening the editor.",
+"accepted": [
+"manage_ai.get_tree"
+]
+},
+{
+"query": "I need to understand everything a Blueprint does without clicking through each node, so I can review it or compare it to another one.",
+"accepted": [
+"blueprint.read_graph_as_code"
+]
+},
+{
+"query": "I've got the sun angle, brightness and sky glow looking right and want to store them in a file so I can bring them back later.",
+"accepted": [
+"build_environment.export_snapshot"
+]
+},
+{
+"query": "A value in my Blueprint never updates when I play and do the thing that should change it, and I can't tell which step is stopping it.",
+"accepted": [
+"blueprint.explain_variable"
+]
+},
+{
+"query": "Add behavior to my particle effect",
+"accepted": [
+"manage_effect.add_niagara_module"
+]
+},
+{
+"query": "My Niagara emitter is missing something like spawn rate, velocity, or a renderer, and I need to add that piece to it.",
+"accepted": [
+"manage_effect.add_niagara_module"
+]
+},
+{
+"query": "I have a bunch of separate placed objects in my level and want them turned into a single mesh asset to keep things tidy and cheaper to draw.",
+"accepted": [
+"system_control.merge_actors"
+]
+},
+{
+"query": "Tag my level with info",
+"accepted": [
+"manage_level.set_metadata"
+]
+},
+{
+"query": "I want to store some custom notes and values, like a version or owner, on a map asset so the team can look them up later.",
+"accepted": [
+"manage_level.set_metadata"
+]
+},
+{
+"query": "My characters walk right past the benches and counters instead of using them, and I want to know which spots are broken without changing anything.",
+"accepted": [
+"manage_ai.verify_smart_objects"
+]
+},
+{
+"query": "I have an empty rectangle of land and want it split into plots, each with a different-looking building made from the same set of modular pieces.",
+"accepted": [
+"build_environment.compile_city_block"
+]
+},
+{
+"query": "Show me this struct's fields",
+"accepted": [
+"struct.get_struct"
+]
+},
+{
+"query": "Before I write any data rows, I need to see what fields a custom data type has, along with their types and default values.",
+"accepted": [
+"struct.get_struct"
+]
+},
+{
+"query": "I want rocks or trees to spawn automatically across an area, so I need a new generation graph and a way to feed the output of one step into the next.",
+"accepted": [
+"manage_pcg.edit_pcg_graph"
+]
+},
+{
+"query": "Make a color variant of material",
+"accepted": [
+"material.create_material_instance"
+]
+},
+{
+"query": "I want a new version of an existing material with a different tint and roughness without building another node network.",
+"accepted": [
+"material.create_material_instance"
+]
+},
+{
+"query": "Add a button to my UI",
+"accepted": [
+"blueprint.add_content_widget"
+]
+},
+{
+"query": "My menu screen is missing a label, picture or slider, and I want to place one on the widget blueprint.",
+"accepted": [
+"blueprint.add_content_widget"
+]
+},
+{
+"query": "I'm rendering out a cinematic and need to choose the resolution, file format, smoothing quality and extra passes before I start.",
+"accepted": [
+"sequence.mrq.configure_render_job"
+]
+},
+{
+"query": "My recorded face animation twitches, drops out and lags behind the dialogue, and I want a smoothed copy without touching the original.",
+"accepted": [
+"animation_physics.clean_facial_animation"
+]
+},
+{
+"query": "Check my killcam works",
+"accepted": [
+"manage_sequence.verify_replay"
+]
+},
+{
+"query": "After recording a match and watching it back, I want to know whether moving characters show up in the right places or stay frozen.",
+"accepted": [
+"manage_sequence.verify_replay"
+]
+},
+{
+"query": "Are my sounds equally loud?",
+"accepted": [
+"manage_audio.measure_loudness"
+]
+},
+{
+"query": "Some voice lines seem way quieter than the music and effects, so I want to see how far apart they actually play and which ones stick out.",
+"accepted": [
+"manage_audio.measure_loudness"
+]
+},
+{
+"query": "I need to see where a part of my actor sits in the world, how it's attached, and what its collision is set to.",
+"accepted": [
+"inspect.get_component_details"
+]
+},
+{
+"query": "I want to jump to a specific moment in my cutscene and freeze it there so I can take a screenshot of that frame.",
+"accepted": [
+"sequence.play"
+]
+},
+{
+"query": "Add a step to my generator graph",
+"accepted": [
+"manage_pcg.add_pcg_node"
+]
+},
+{
+"query": "I need a fresh menu screen with a title and a button on it, and a quick popup telling me when it's ready.",
+"accepted": [
+"system_control.create_widget"
+]
+},
+{
+"query": "Give my character punch combos",
+"accepted": [
+"manage_combat.compile_combat_feel"
+]
+},
+{
+"query": "My hero's attacks feel floaty, so I want them to have weight with hit pause, knockback and the ability to chain light attacks into heavy ones.",
+"accepted": [
+"manage_combat.compile_combat_feel"
+]
+},
+{
+"query": "Start a test run of my game",
+"accepted": [
+"control_editor.play",
+"control_editor.run_play_tests"
+]
+},
+{
+"query": "Rebuild my blueprint and check errors",
+"accepted": [
+"blueprint.compile"
+]
+},
+{
+"query": "After upgrading the engine I want to scan every blueprint in a folder and get a list of the ones that break or throw warnings.",
+"accepted": [
+"blueprint.compile"
+]
+},
+{
+"query": "Generate a hilly ground mesh",
+"accepted": [
+"build_environment.create_procedural_terrain"
+]
+},
+{
+"query": "I need a quick rolling-hills ground surface dropped into my level with collision, and I don't need to sculpt it afterward.",
+"accepted": [
+"build_environment.create_procedural_terrain"
+]
+},
+{
+"query": "What functions does this plugin offer?",
+"accepted": [
+"control_editor.describe_reflected_api"
+]
+},
+{
+"query": "A plugin update seems to have broken my script's calls, so I want to see which functions and parameters it exposes right now.",
+"accepted": [
+"control_editor.describe_reflected_api"
+]
+},
+{
+"query": "I want my sparks to spawn from a character's body surface, or follow a curve, or bounce off walls, or dance to the music — how do I give the particle system access to that outside data?",
+"accepted": [
+"manage_effect.add_niagara_data_interface"
+]
+},
+{
+"query": "Is my floating nameplate readable?",
+"accepted": [
+"blueprint.audit_diegetic_hud"
+]
+},
+{
+"query": "The in-world health bar above my enemy looks cut off or too small to read from far away, so can you check it works at different screen sizes?",
+"accepted": [
+"blueprint.audit_diegetic_hud"
+]
+},
+{
+"query": "I'm testing the game in the editor and want to capture what happens as a replay I can watch back later, or end the capture that's currently going.",
+"accepted": [
+"control_editor.start_recording"
+]
+},
+{
+"query": "My character's spoken lines play but nothing shows on screen, so I want the words to appear at the bottom at the right moments while the audio plays.",
+"accepted": [
+"manage_audio.set_subtitles"
+]
+},
+{
+"query": "Let AI jump across a gap",
+"accepted": [
+"manage_ai.create_nav_actor"
+]
+},
+{
+"query": "My enemies get stuck because the walkable area is split by a ledge, so I need to connect two spots, or mark a zone as off-limits or costly for pathfinding.",
+"accepted": [
+"manage_ai.configure_navigation",
+"manage_ai.create_nav_actor"
+]
+},
+{
+"query": "Undo all my material tweaks",
+"accepted": [
+"asset.edit_material_instance"
+]
+},
+{
+"query": "I've changed lots of values on a material copy and want them all wiped back to the original, or I need to add a brand new adjustable setting or swap which base material it uses.",
+"accepted": [
+"asset.edit_material_instance"
+]
+},
+{
+"query": "Do my trees still fit?",
+"accepted": [
+"manage_pcg.verify_biome"
+]
+},
+{
+"query": "After I reshaped the terrain and moved the road, I want to know whether the plants are floating, on slopes too steep, crowded together, or sitting where they shouldn't.",
+"accepted": [
+"manage_pcg.verify_biome"
+]
+},
+{
+"query": "Cut a hole in a mesh",
+"accepted": [
+"manage_geometry.boolean_mesh"
+]
+},
+{
+"query": "I have two shapes in the level and want to merge them, carve one out of the other, or keep just the part where they overlap.",
+"accepted": [
+"manage_geometry.boolean_mesh"
+]
+},
+{
+"query": "Change game window size",
+"accepted": [
+"control_editor.set_viewport_resolution",
+"system_control.configure_display"
+]
+},
+{
+"query": "The game window looks too small and blurry, and I want it to run at a specific width and height like 1280 by 720.",
+"accepted": [
+"control_editor.set_viewport_resolution",
+"system_control.configure_display"
+]
+},
+{
+"query": "Take a module out of particles",
+"accepted": [
+"manage_effect.remove_niagara_node"
+]
+},
+{
+"query": "One step in my particle effect's spawn logic is causing trouble, and I want it gone without breaking the rest of the chain.",
+"accepted": [
+"manage_effect.remove_niagara_node"
+]
+},
+{
+"query": "Get rid of these actors",
+"accepted": [
+"control_actor.delete"
+]
+},
+{
+"query": "I have a bunch of leftover props in the level, some sharing the same label, and I want them all gone in one step.",
+"accepted": [
+"control_actor.delete"
+]
+},
+{
+"query": "I'm starting a headset project and need the rendering options set right, with less blur and good performance for both eyes.",
+"accepted": [
+"system_control.configure_xr"
+]
+},
+{
+"query": "I want my boss to change behavior as its health drops, with attacks players can learn and dodge, and I want to be sure the fight is fair.",
+"accepted": [
+"manage_combat.compile_boss_encounter"
+]
+},
+{
+"query": "Tweak my grass and trees",
+"accepted": [
+"build_environment.configure_foliage"
+]
+},
+{
+"query": "My placed bushes are too dense and pop in too close, so I want to adjust how they spread and when they disappear.",
+"accepted": [
+"build_environment.configure_foliage"
+]
+},
+{
+"query": "Check my motion tracking feed",
+"accepted": [
+"manage_sequence.verify_live_link"
+]
+},
+{
+"query": "Before a mocap shoot, my tracked camera isn't moving in the scene and I can't tell whether the data is missing or wired wrong.",
+"accepted": [
+"manage_sequence.verify_live_link"
+]
+},
+{
+"query": "When I run around in the game, the camera seems to jitter or clip through walls, and I want real numbers to compare after I fix it.",
+"accepted": [
+"manage_character.verify_gameplay_camera"
+]
+},
+{
+"query": "I have a flag model and want it to flutter, pinned along one edge, with a setup I can still tweak node by node afterward.",
+"accepted": [
+"animation_physics.make_cloth_dataflow"
+]
+},
+{
+"query": "Make me some terrain",
+"accepted": [
+"build_environment.create_landscape",
+"build_environment.create_procedural_terrain"
+]
+},
+{
+"query": "What's inside this class?",
+"accepted": [
+"inspect.inspect_class"
+]
+},
+{
+"query": "I want to call an engine function from C++ but don't know its parameters or which module to depend on, and I'd rather not dig through engine source.",
+"accepted": [
+"inspect.inspect_class"
+]
+},
+{
+"query": "Batch these edits in one go",
+"accepted": [
+"system_control.run_script"
+]
+},
+{
+"query": "Make the scene look like sunset",
+"accepted": [
+"build_environment.compile_lighting_mood"
+]
+},
+{
+"query": "I want my level to look like late evening in a real city on a specific date, with the lighting and exposure looking right without me fiddling with sliders.",
+"accepted": [
+"build_environment.compile_lighting_mood"
+]
+},
+{
+"query": "Change this level's gravity",
+"accepted": [
+"manage_level.set_world_settings"
+]
+},
+{
+"query": "This map needs its own game mode and lower gravity, and I want things that fall off the world to be removed at a certain height.",
+"accepted": [
+"manage_level.set_world_settings"
+]
+},
+{
+"query": "Before I grab a pack from the online store, I want to see its price, rating, and whether it will work in my project.",
+"accepted": [
+"asset.query_marketplace"
+]
+},
+{
+"query": "Check on that slow task",
+"accepted": [
+"manage_tools.get_task_result"
+]
+},
+{
+"query": "My last request said it was still running, and I want to know if it finished and what it returned without starting it over.",
+"accepted": [
+"manage_tools.get_task_result"
+]
+},
+{
+"query": "I edited a node graph and forgot what I touched since the last save, so I need a list of the differences against the saved version.",
+"accepted": [
+"asset.diff_graph_ir"
+]
+},
+{
+"query": "Compiling code and shaders takes forever on my machine, and I want to confirm whether my helper servers are actually being used.",
+"accepted": [
+"system_control.verify_build_distribution"
+]
+},
+{
+"query": "Why didn't this run?",
+"accepted": [
+"blueprint.explain_function"
+]
+},
+{
+"query": "My function never fires when I press play and I can't tell which condition is blocking it; I want to know where the chain stops.",
+"accepted": [
+"blueprint.explain_function"
+]
+},
+{
+"query": "Make my character jump higher",
+"accepted": [
+"manage_character.configure_character",
+"manage_character.set_movement_property"
+]
+},
+{
+"query": "Do these two recordings match?",
+"accepted": [
+"animation_physics.compare_sim_cache"
+]
+},
+{
+"query": "I recorded a physics simulation before and after a tweak and want to know whether any piece moved differently beyond a small distance.",
+"accepted": [
+"animation_physics.compare_sim_cache"
+]
+},
+{
+"query": "I have an empty rig and need to bring in the bones, add controls, and wire up nodes so a limb follows a target.",
+"accepted": [
+"animation_physics.edit_control_rig"
+]
+},
+{
+"query": "Before release I want a list of effects that could tank frame rate with many on screen, or that might look wrong or get clipped.",
+"accepted": [
+"manage_effect.audit_niagara"
+]
+},
+{
+"query": "My AI enemy walks too slowly and turns sluggishly, so I want it to speed up, stop quicker and rotate faster.",
+"accepted": [
+"manage_ai.set_ai_movement"
+]
+},
+{
+"query": "Compare two screenshots for differences",
+"accepted": [
+"inspect.compare_images"
+]
+},
+{
+"query": "I have a new screenshot and an old reference image and need to know if they look noticeably different, and where.",
+"accepted": [
+"inspect.compare_images"
+]
+},
+{
+"query": "Unwrap texture coordinates for my mesh",
+"accepted": [
+"manage_geometry.edit_uvs"
+]
+},
+{
+"query": "My generated shape has no proper texture mapping, so textures look stretched and I need it laid out cleanly.",
+"accepted": [
+"manage_geometry.edit_uvs"
+]
+},
+{
+"query": "Create a new plant for painting",
+"accepted": [
+"build_environment.create_foliage_type"
+]
+},
+{
+"query": "I want a tree or bush mesh I can paint or scatter across the landscape with random rotation and size variety.",
+"accepted": [
+"build_environment.create_foliage_type"
+]
+},
+{
+"query": "Make a new game mode",
+"accepted": [
+"blueprint.create",
+"manage_networking.create_framework_class"
+]
+},
+{
+"query": "Check my live-data twin",
+"accepted": [
+"blueprint.audit_digital_twin"
+]
+},
+{
+"query": "My Blueprint reacts to incoming sensor messages and I want to be sure each message changes the right thing and no two messages fight over the same value.",
+"accepted": [
+"blueprint.audit_digital_twin"
+]
+},
+{
+"query": "I moved a key behind a door and want to know if the player can still finish the level no matter which order they open things in.",
+"accepted": [
+"manage_ai.verify_lock_and_key"
+]
+},
+{
+"query": "Even out my sound volumes",
+"accepted": [
+"manage_audio.normalize_loudness"
+]
+},
+{
+"query": "Some of my voice lines and effects are way louder than others, so I want them all to play at the same level.",
+"accepted": [
+"manage_audio.normalize_loudness"
+]
+},
+{
+"query": "I want to switch the editor to fullscreen and turn on the frame rate counter to check how it runs.",
+"accepted": [
+"system_control.configure_display"
+]
+},
+{
+"query": "Show me my registries",
+"accepted": [
+"datatable.list_data_registries"
+]
+},
+{
+"query": "I want to know which item registries my project has and whether the game will actually pick them up before I try to read one.",
+"accepted": [
+"datatable.list_data_registries"
+]
+},
+{
+"query": "Break mesh into separate props",
+"accepted": [
+"manage_geometry.split_mesh"
+]
+},
+{
+"query": "My rail has one extra bend in the middle and I want to get rid of that single point without rebuilding the whole thing.",
+"accepted": [
+"build_environment.remove_spline_point"
+]
+},
+{
+"query": "Find ground below a point",
+"accepted": [
+"inspect.raycast_world"
+]
+},
+{
+"query": "I placed a wall and want to confirm it actually blocks things, or see what a line from the enemy to the player would hit first.",
+"accepted": [
+"inspect.raycast_world"
+]
+},
+{
+"query": "Set up a control rig",
+"accepted": [
+"animation_physics.create_control_rig"
+]
+},
+{
+"query": "I want to animate my character with IK handles and custom controls instead of baked clips, so I need a fresh rig made for its mesh.",
+"accepted": [
+"animation_physics.create_control_rig"
+]
+},
+{
+"query": "I just placed a prop and want one picture from every angle to see if it's sunk in the floor, floating, or has a missing back.",
+"accepted": [
+"inspect.contact_sheet"
+]
+},
+{
+"query": "My Blueprint needs a custom callable piece of logic, or a handler that fires when a button gets clicked.",
+"accepted": [
+"blueprint.add_function",
+"blueprint.bind_widget"
+]
+},
+{
+"query": "Check a property's value",
+"accepted": [
+"inspect.get_property"
+]
+},
+{
+"query": "I need to see what a certain setting is currently set to on an actor, or compare it across a bunch of similar objects.",
+"accepted": [
+"inspect.get_property"
+]
+},
+{
+"query": "What are our performance limits?",
+"accepted": [
+"system_control.get_budgets"
+]
+},
+{
+"query": "What's happening in-game right now?",
+"accepted": [
+"inspect.runtime_report"
+]
+},
+{
+"query": "While I'm playing in the editor, something broke with an 'Accessed None' error and I want to see the live state of the player and actors to find out why.",
+"accepted": [
+"inspect.runtime_report"
+]
+},
+{
+"query": "Finish my MetaHuman",
+"accepted": [
+"manage_character.build_metahuman"
+]
+},
+{
+"query": "I've got a MetaHuman downloaded and rigged, and I need it converted into usable meshes, materials and a Blueprint I can drop in the level.",
+"accepted": [
+"manage_character.build_metahuman"
+]
+},
+{
+"query": "Show character movement settings",
+"accepted": [
+"manage_character.get_character_info"
+]
+},
+{
+"query": "Before I tweak how my character feels, I want to see its current walk speed, jump height, capsule size and camera setup.",
+"accepted": [
+"manage_character.get_character_info"
+]
+},
+{
+"query": "My AI guard doesn't notice the player at all, so I want to give it sight and hearing and have it react to damage.",
+"accepted": [
+"manage_ai.setup_perception"
+]
+},
+{
+"query": "The game runs choppy in the editor, so I want to lower the render resolution and turn off sync to the monitor to get smoother performance.",
+"accepted": [
+"system_control.configure_performance"
+]
+},
+{
+"query": "Get rid of unused UI animation",
+"accepted": [
+"blueprint.delete_animation"
+]
+},
+{
+"query": "I have an old fade-in effect on my menu widget that I don't use anymore and want it gone for good.",
+"accepted": [
+"blueprint.delete_animation"
+]
+},
+{
+"query": "My character's motion matching is missing a new run-turn clip, so I want it included in the set it searches through.",
+"accepted": [
+"animation_physics.add_pose_search_entry"
+]
+},
+{
+"query": "While testing couch co-op, I want to drop the extra player who joined and have the others shift up.",
+"accepted": [
+"manage_networking.remove_local_player"
+]
+},
+{
+"query": "Set up headshot damage zones",
+"accepted": [
+"manage_combat.configure_damage"
+]
+},
+{
+"query": "I want my character's head to take extra damage, so I need a damage volume attached to the head bone with a multiplier.",
+"accepted": [
+"manage_combat.configure_damage"
+]
+},
+{
+"query": "I switched off a bunch of tool groups earlier and now I want everything available again like at the start.",
+"accepted": [
+"manage_tools.enable_category",
+"manage_tools.reset"
+]
+},
+{
+"query": "Watch editor log live",
+"accepted": [
+"system_control.subscribe"
+]
+},
+{
+"query": "I'd like new output messages from the editor to show up as they happen so I can follow what's going on while testing.",
+"accepted": [
+"system_control.subscribe"
+]
+},
+{
+"query": "My Blueprint has a few leftover variables I don't need, and I want them all removed in one go along with anything that uses them.",
+"accepted": [
+"blueprint.remove_variable"
+]
+},
+{
+"query": "Give my UI a consistent style",
+"accepted": [
+"blueprint.compile_ui_theme"
+]
+},
+{
+"query": "My menus and HUD look mismatched, so I want one set of colors, text sizes and spacing applied everywhere that is still easy to read.",
+"accepted": [
+"blueprint.compile_ui_theme"
+]
+},
+{
+"query": "Show me this item's data",
+"accepted": [
+"manage_inventory.get_inventory_info"
+]
+},
+{
+"query": "After editing a loot drop list, I want to check what items, chances and amounts it actually contains.",
+"accepted": [
+"manage_inventory.get_inventory_info"
+]
+},
+{
+"query": "Is my project headset-ready?",
+"accepted": [
+"system_control.verify_xr"
+]
+},
+{
+"query": "I'm about to test my game on a VR headset and want to know if anything in the project would make it look wrong or run badly there.",
+"accepted": [
+"system_control.verify_xr"
+]
+},
+{
+"query": "I can't remember what files and subfolders are inside a certain content folder, and I'd also like to see which materials are based on a given parent.",
+"accepted": [
+"asset.list"
+]
+},
+{
+"query": "My door opens too slowly and I want it to swing wider, stay locked at first, and also open when the player pulls a lever.",
+"accepted": [
+"manage_interaction.configure_interactable"
+]
+},
+{
+"query": "Bake the lights for this map",
+"accepted": [
+"build_environment.bake_lightmap",
+"build_environment.build_lighting"
+]
+},
+{
+"query": "The shadows in my level look flat and unfinished, so I need to run the full baked light calculation without locking up the editor.",
+"accepted": [
+"build_environment.build_lighting"
+]
+},
+{
+"query": "Make a list of fixed choices",
+"accepted": [
+"enum.edit_enum"
+]
+},
+{
+"query": "I need a new set of named options for my game, like weapon types, and later I want to add, rename or reorder entries without breaking what's already using them.",
+"accepted": [
+"enum.delete_enum",
+"enum.edit_enum",
+"enum.get_enum"
+]
+},
+{
+"query": "I want to check the length, sample rate and channels of a sound file, or see how a sound's volume falloff is set up, without opening it.",
+"accepted": [
+"manage_audio.get_audio_info"
+]
+},
+{
+"query": "I want a second version of my level to experiment on, or I need to rename the existing map, without messing up the original.",
+"accepted": [
+"manage_level.duplicate_level"
+]
+},
+{
+"query": "I want to know where players will bunch up, which rooms are dead ends, and how far it is to walk from the spawn to the goal.",
+"accepted": [
+"manage_ai.analyze_level_layout"
+]
+},
+{
+"query": "I need to move a copy of a level, including all its saved data files, to a different folder in the project without opening it.",
+"accepted": [
+"manage_level.duplicate_level",
+"manage_level.import_level"
+]
+},
+{
+"query": "List everything in my level",
+"accepted": [
+"inspect.query_object"
+]
+},
+{
+"query": "I want to see every object currently placed in the level with its position and rotation, ideally filtered to just the ones in a certain folder or near a spot.",
+"accepted": [
+"inspect.query_object"
+]
+},
+{
+"query": "My camera that films the scene needs a blank image asset of a specific resolution to output onto, and I don't have one yet.",
+"accepted": [
+"asset.create_render_target"
+]
+},
+{
+"query": "Get depth and object masks",
+"accepted": [
+"inspect.capture_passes"
+]
+},
+{
+"query": "I'm working in one map but need to close it and bring up a different saved map in the editor.",
+"accepted": [
+"control_editor.open_level",
+"manage_level.load"
+]
+},
+{
+"query": "Set up world partition streaming",
+"accepted": [
+"manage_level_structure.configure_level_streaming"
+]
+},
+{
+"query": "My big map hits memory limits, so I want to turn on partitioned loading and adjust the cell size and how far away sections load.",
+"accepted": [
+"manage_level_structure.configure_level_streaming"
+]
+},
+{
+"query": "Bind a key to jump",
+"accepted": [
+"manage_networking.add_legacy_mapping",
+"manage_networking.configure_input"
+]
+},
+{
+"query": "I want pressing the spacebar or a gamepad stick to trigger an input in the old-style project input settings without making duplicates.",
+"accepted": [
+"manage_networking.add_legacy_mapping"
+]
+},
+{
+"query": "Why won't my trigger fire?",
+"accepted": [
+"inspect.explain"
+]
+},
+{
+"query": "I walk my character into a trigger box and nothing happens, and I can't figure out what is blocking it.",
+"accepted": [
+"inspect.explain"
+]
+},
+{
+"query": "Auto-place cameras in each room",
+"accepted": [
+"build_environment.compile_archviz_views"
+]
+},
+{
+"query": "I have an interior scene and want camera angles automatically set up so every room is shown well for a walkthrough or real-estate presentation.",
+"accepted": [
+"build_environment.compile_archviz_views"
+]
+},
+{
+"query": "The shadows in my static-lit scene look unbuilt, so I need to run the lighting build at a good quality setting.",
+"accepted": [
+"build_environment.bake_lightmap",
+"build_environment.build_lighting"
+]
+},
+{
+"query": "Attach data source to my widget",
+"accepted": [
+"blueprint.add_widget_viewmodel"
+]
+},
+{
+"query": "My UI widget needs to display values from a data class, so I want to hook one up to it before wiring the fields to the controls.",
+"accepted": [
+"blueprint.add_widget_viewmodel"
+]
+},
+{
+"query": "My enemy character has nothing controlling its behavior, so I want a fresh controller asset I can assign to it.",
+"accepted": [
+"manage_ai.create_ai_controller"
+]
+},
+{
+"query": "My character's skeleton has no collision shapes or joints, so when it falls it just stays stiff instead of flopping around.",
+"accepted": [
+"animation_physics.edit_physics_asset"
+]
+},
+{
+"query": "I want to make a synthesized sound by wiring up nodes and adding some inputs I can tweak, without clicking everything by hand.",
+"accepted": [
+"manage_audio.edit_metasound"
+]
+},
+{
+"query": "I need the game to start on a different level when it launches, and the change should be saved to the config file.",
+"accepted": [
+"system_control.set_project_setting"
+]
+},
+{
+"query": "I want a road or fence to follow a curved path, with the pieces repeated at even gaps and a bit of random variation.",
+"accepted": [
+"build_environment.configure_spline_meshes"
+]
+},
+{
+"query": "Rewrite blueprint logic from text",
+"accepted": [
+"blueprint.write_graph_from_code"
+]
+},
+{
+"query": "I want to replace an event's whole node setup by typing out the logic as text rather than dragging nodes one at a time.",
+"accepted": [
+"blueprint.write_graph_from_code"
+]
+},
+{
+"query": "Auto-animate mouth from audio",
+"accepted": [
+"animation_physics.make_lipsync"
+]
+},
+{
+"query": "I have a recorded voice line and want the character's jaw to open and close with the speech until real facial capture is ready.",
+"accepted": [
+"animation_physics.make_lipsync"
+]
+},
+{
+"query": "I'm about to move and rotate an object around to test things and want to be able to snap it back to how it was.",
+"accepted": [
+"inspect.create_snapshot"
+]
+},
+{
+"query": "I mapped the wrong key to jump in my old-style input settings and want that one key assignment taken out without touching the others.",
+"accepted": [
+"manage_networking.remove_legacy_mapping"
+]
+},
+{
+"query": "Check if NPC routine works",
+"accepted": [
+"manage_ai.verify_crowd_schedule"
+]
+},
+{
+"query": "My townspeople are supposed to sit, work and go home through the day, and I want to know if that plan is actually doable on the level without changing anything.",
+"accepted": [
+"manage_ai.verify_crowd_schedule"
+]
+},
+{
+"query": "Paint or tweak my terrain",
+"accepted": [
+"build_environment.edit_landscape",
+"build_environment.sculpt"
+]
+},
+{
+"query": "What type of GAS blueprint?",
+"accepted": [
+"manage_gas.get_gas_info"
+]
+},
+{
+"query": "I want to look at an ability or effect blueprint and see how it's set up, like how long it lasts and whether it stacks, before I edit it.",
+"accepted": [
+"manage_gas.get_gas_info"
+]
+},
+{
+"query": "Make this sound quieter",
+"accepted": [
+"manage_audio.set_sound_volume"
+]
+},
+{
+"query": "I have a lamp already set up the way I like and want another one placed a few meters to the side with the same settings.",
+"accepted": [
+"control_actor.duplicate"
+]
+},
+{
+"query": "Change the game's default character",
+"accepted": [
+"manage_networking.configure_game_mode"
+]
+},
+{
+"query": "I need my game rules setup to spawn a different player character class when the match starts, and compile it so it takes effect.",
+"accepted": [
+"manage_networking.configure_game_mode"
+]
+},
+{
+"query": "My cutscene runs at the wrong frame rate and too slowly, so I want to adjust its length, speed and timeline resolution.",
+"accepted": [
+"sequence.set_properties"
+]
+},
+{
+"query": "Show my UI layout structure",
+"accepted": [
+"blueprint.get_widget_info"
+]
+},
+{
+"query": "Before I rearrange my menu screen, I want to see which elements sit inside which panels and how one button is padded and aligned.",
+"accepted": [
+"blueprint.get_widget_info"
+]
+},
+{
+"query": "Find available audio graph nodes",
+"accepted": [
+"manage_audio.list_metasound_nodes"
+]
+},
+{
+"query": "I'm building a procedural sound and need to search what building blocks exist, such as filters or oscillators, and see their inputs and outputs.",
+"accepted": [
+"manage_audio.list_metasound_nodes"
+]
+},
+{
+"query": "We have an old list of options in the project that nobody uses anymore, and I want it removed, or at least one of its entries dropped, without breaking things that still rely on it.",
+"accepted": [
+"enum.delete_enum"
+]
+},
+{
+"query": "Delete a C++ class I made",
+"accepted": [
+"system_control.remove_cpp_class"
+]
+},
+{
+"query": "I created a test class in code just to experiment and now I want its source files gone from the project, as long as nothing else depends on it.",
+"accepted": [
+"animation_physics.cleanup",
+"asset.delete",
+"build_environment.delete",
+"manage_effect.cleanup",
+"system_control.delete_output_file",
+"system_control.remove_cpp_class"
+]
+},
+{
+"query": "My sky animation seems off, with light shining at night, sudden pops, a visible seam when it loops, or rain during clear skies, so I want it looked over without changing anything.",
+"accepted": [
+"build_environment.audit_archviz_views",
+"build_environment.audit_building",
+"build_environment.audit_decals",
+"build_environment.audit_interior",
+"build_environment.audit_lighting_mood",
+"build_environment.audit_terrain",
+"build_environment.audit_vegetation",
+"build_environment.audit_volumetric_lighting",
+"build_environment.audit_weather_cycle",
+"build_environment.verify_lane_agents",
+"build_environment.verify_lane_graph",
+"build_environment.verify_underwater",
+"build_environment.verify_upscaler",
+"build_environment.verify_water"
+]
+},
+{
+"query": "I have a boat sitting in the level and I want it to bob on the water at a chosen depth instead of sinking or hovering.",
+"accepted": [
+"build_environment.fit_buoyancy"
+]
+},
+{
+"query": "Check my baked mesh animation",
+"accepted": [
+"animation_physics.analyze_animation",
+"animation_physics.get_animation_info",
+"manage_effect.verify_vertex_animation"
+]
+},
+{
+"query": "My baked animation played from a texture looks wrong, with vertices jittering or smearing, the mesh vanishing near the screen edge, or it being out of date after I changed the source animation.",
+"accepted": [
+"manage_effect.verify_vertex_animation"
+]
+},
+{
+"query": "Validate my soft body mesh",
+"accepted": [
+"animation_physics.verify_cloth_asset",
+"animation_physics.verify_cloth_dataflow",
+"animation_physics.verify_customizable_object",
+"animation_physics.verify_destruction",
+"animation_physics.verify_facial_animation",
+"animation_physics.verify_flesh_asset",
+"animation_physics.verify_groom",
+"animation_physics.verify_sim_cache"
+]
+},
+{
+"query": "Before I run the simulation I want to make sure my muscle or fat volume mesh has no broken, flipped, flat or spiky elements that would make it unstable.",
+"accepted": [
+"animation_physics.verify_flesh_asset"
+]
+},
+{
+"query": "I have a handful of static meshes that I want to switch to Nanite, keeping only a certain percentage of their triangles.",
+"accepted": [
+"asset.nanite_rebuild_mesh"
+]
+},
+{
+"query": "Sync my USD stage changes",
+"accepted": [
+"asset.sync_usd_stage"
+]
+},
+{
+"query": "I moved something in the level and someone also changed the file in another tool, so I want the level and the files to match again.",
+"accepted": [
+"asset.sync_usd_stage"
+]
+},
+{
+"query": "Read a component's setting value",
+"accepted": [
+"control_actor.get_component_property"
+]
+},
+{
+"query": "I need to see what a certain setting is currently set to on a part of an actor, even for a blueprint that isn't placed in the level.",
+"accepted": [
+"control_actor.get_component_property"
+]
+},
+{
+"query": "In my multiplayer game a spawned actor needs to be assigned to another actor as its owner, or have its current owner cleared.",
+"accepted": [
+"manage_networking.set_owner"
+]
+},
+{
+"query": "Write custom particle code myself",
+"accepted": [
+"manage_effect.create_niagara_hlsl_module"
+]
+},
+{
+"query": "None of the built-in particle behaviors push my sparks the way I want, so I need to script my own motion rule that nudges them upward over time.",
+"accepted": [
+"manage_effect.create_niagara_hlsl_module"
+]
+},
+{
+"query": "Transfer face capture to another character",
+"accepted": [
+"animation_physics.retarget_facial_animation"
+]
+},
+{
+"query": "I recorded expressions with my phone for one head, and now I want that performance to play on a different character's face with differently named controls.",
+"accepted": [
+"animation_physics.retarget_facial_animation"
+]
+},
+{
+"query": "Build a spatial search for NPCs",
+"accepted": [
+"manage_ai.edit_eqs_query"
+]
+},
+{
+"query": "I want my guard to pick a good hiding spot around it, so I need a query that finds nearby points and ranks them by distance and visibility.",
+"accepted": [
+"manage_ai.edit_eqs_query"
+]
+},
+{
+"query": "I want to mark a bunch of lights in my scene with a keyword so I can find and group them later.",
+"accepted": [
+"inspect.add_tag"
+]
+},
+{
+"query": "Clear trees from the map",
+"accepted": [
+"build_environment.remove_foliage"
+]
+},
+{
+"query": "There are grass and bushes covering a road area I've built, and I want them wiped out only inside that rectangle without touching the rest of the level.",
+"accepted": [
+"build_environment.remove_foliage"
+]
+},
+{
+"query": "I gave the assistant temporary approval to make changes, but I've changed my mind and want it shut off right now before the time is up.",
+"accepted": [
+"manage_tools.revoke_consent_window"
+]
+},
+{
+"query": "Find who calls this function",
+"accepted": [
+"blueprint.slice_function"
+]
+},
+{
+"query": "Before I attach this hair to a character, I want to know if any strands are broken, roots are floating off the scalp, or hair is poking inside the head.",
+"accepted": [
+"animation_physics.verify_groom"
+]
+},
+{
+"query": "How many tools are on?",
+"accepted": [
+"manage_tools.get_status",
+"manage_tools.list_tools"
+]
+},
+{
+"query": "I want a quick overview of which of my editor tools are switched on or off, grouped by type, and which version of the list I'm looking at.",
+"accepted": [
+"manage_tools.get_status"
+]
+},
+{
+"query": "My asset has a blank or outdated icon in the content browser, and I'd like a fresh image rendered for it, maybe also saved as a file in my project.",
+"accepted": [
+"asset.process_asset"
+]
+},
+{
+"query": "Bake this destruction to playback",
+"accepted": [
+"animation_physics.record_sim_cache"
+]
+},
+{
+"query": "Make a smooth camera flythrough",
+"accepted": [
+"sequence.planner.fly_through"
+]
+},
+{
+"query": "I want to see a sphere or box floating at some spot in the editor so I can check how far something reaches, and then wipe it away afterward.",
+"accepted": [
+"manage_effect.debug_shape"
+]
+},
+{
+"query": "Adjust sound group volume settings",
+"accepted": [
+"manage_audio.configure_sound_class"
+]
+},
+{
+"query": "My sound categories need a different hierarchy and tweaked loudness and pitch, and I also want a mix that changes how certain groups sound.",
+"accepted": [
+"manage_audio.configure_sound_class"
+]
+},
+{
+"query": "Tag a spawn point for team",
+"accepted": [
+"manage_networking.configure_player_start"
+]
+},
+{
+"query": "I need one of my spawn locations in the level labeled so players on a certain team, or arriving through a specific portal, start there.",
+"accepted": [
+"manage_networking.configure_player_start"
+]
+},
+{
+"query": "I have a jacket model that's just a rigid mesh, and I want it to bend and move along with my character's animations.",
+"accepted": [
+"animation_physics.skin_mesh_to_skeleton"
+]
+},
+{
+"query": "I'm building a crowd or strategy level and want to be sure every unit can path to its target, especially since I changed the map recently.",
+"accepted": [
+"manage_ai.verify_flow_field"
+]
+},
+{
+"query": "I built a wall and a bridge out of separate meshes, and I want them to shatter into chunks when hit while still standing up until something damages them.",
+"accepted": [
+"animation_physics.make_destructible"
+]
+},
+{
+"query": "Unplug one material input",
+"accepted": [
+"material.disconnect_nodes"
+]
+},
+{
+"query": "The color input on my material is wired to a node I no longer want feeding it, so I need to cut just that connection without deleting either node.",
+"accepted": [
+"material.disconnect_nodes"
+]
+},
+{
+"query": "Make a new particle effect",
+"accepted": [
+"manage_effect.create_effect"
+]
+},
+{
+"query": "Tweak my existing particle system",
+"accepted": [
+"manage_effect.edit_niagara_system"
+]
+},
+{
+"query": "My particle system needs another emitter added and a value exposed so my Blueprint can change it while the game runs.",
+"accepted": [
+"manage_effect.edit_niagara_system"
+]
+},
+{
+"query": "While the game is running, I want to know whether a character can actually walk from the start area to the exit, and what blocks them if they can't.",
+"accepted": [
+"control_editor.playtest"
+]
+},
+{
+"query": "What does this dialog say?",
+"accepted": [
+"control_editor.read_editor_ui"
+]
+},
+{
+"query": "A settings window or popup just opened in the editor and I want to know what options and buttons it currently shows.",
+"accepted": [
+"control_editor.read_editor_ui"
+]
+},
+{
+"query": "Free up files I checked out",
+"accepted": [
+"asset.release_asset_locks"
+]
+},
+{
+"query": "I abandoned some edits without changing anything, so I want those files released so my teammates can work on them.",
+"accepted": [
+"asset.release_asset_locks"
+]
+},
+{
+"query": "Add sky and sunlight",
+"accepted": [
+"build_environment.create_atmosphere_actor"
+]
+},
+{
+"query": "My empty level is pitch black, so I want a realistic sky with a sun, ambient light and some haze in the distance.",
+"accepted": [
+"build_environment.create_atmosphere_actor"
+]
+},
+{
+"query": "Why does my character look broken?",
+"accepted": [
+"manage_character.audit_metahuman"
+]
+},
+{
+"query": "I want to cover a hillside with trees, grass and rocks by painting them over an area instead of placing each one by hand.",
+"accepted": [
+"build_environment.add_foliage",
+"build_environment.paint_foliage_instances"
+]
+},
+{
+"query": "I'm about to patch my game and want to be sure players' existing progress files won't break or lose data after I change what the save class stores.",
+"accepted": [
+"system_control.audit_save_games"
+]
+},
+{
+"query": "Get that Fab asset into project",
+"accepted": [
+"asset.import_marketplace_asset"
+]
+},
+{
+"query": "I have a listing I found in the store and want its content downloaded and added to my project, or a stuck download stopped.",
+"accepted": [
+"asset.import_marketplace_asset"
+]
+},
+{
+"query": "Fix my freshly imported meshes",
+"accepted": [
+"asset.clean_import"
+]
+},
+{
+"query": "Everything I just brought in has wrong size, off-center pivots, flipped faces and missing collision, so I want it all cleaned up in one go and checked afterward.",
+"accepted": [
+"asset.clean_import"
+]
+},
+{
+"query": "Move and restyle a UI element",
+"accepted": [
+"blueprint.set_widget_layout"
+]
+},
+{
+"query": "A plugin only offers a certain operation as a function on its object, and I need to run it with the right arguments without writing code for it.",
+"accepted": [
+"control_editor.invoke_reflected_function"
+]
+},
+{
+"query": "I want to see which editor tasks I keep scripting by hand because no ready-made tool covers them.",
+"accepted": [
+"system_control.list_capability_gaps"
+]
+},
+{
+"query": "Make light affect only some objects",
+"accepted": [
+"build_environment.set_light_channel"
+]
+},
+{
+"query": "One lamp is lighting things it shouldn't, so I want it to affect only certain meshes and skip the rest.",
+"accepted": [
+"build_environment.set_light_channel"
+]
+},
+{
+"query": "Hurt my character while testing",
+"accepted": [
+"manage_combat.apply_damage"
+]
+},
+{
+"query": "While the game is running I want to hit an enemy for some damage to see if its death or respawn logic works, without setting up a weapon.",
+"accepted": [
+"manage_combat.apply_damage"
+]
+},
+{
+"query": "Where is this mesh point?",
+"accepted": [
+"manage_geometry.get_vertex_position"
+]
+},
+{
+"query": "I want to look at what's stored in a data table, either one entry by name or every entry, and see which structure it uses.",
+"accepted": [
+"datatable.inspect_data_table"
+]
+},
+{
+"query": "Is this add-on turned on?",
+"accepted": [
+"system_control.get_plugin_info",
+"system_control.list_plugins"
+]
+},
+{
+"query": "Inspect my door's setup",
+"accepted": [
+"manage_interaction.get_interaction_info"
+]
+},
+{
+"query": "I just set up a chest that should open on a button press, and I want to see what parts it has and what its default settings are.",
+"accepted": [
+"manage_interaction.get_interaction_info"
+]
+},
+{
+"query": "Stress test my blueprint functions",
+"accepted": [
+"control_editor.fuzz_blueprint"
+]
+},
+{
+"query": "I want to find out which of my blueprint's functions crash or throw errors when given weird values like zero, negatives, or blank text before players hit them.",
+"accepted": [
+"control_editor.fuzz_blueprint"
+]
+},
+{
+"query": "My prop stays behind when the character moves, so I need it stuck to the character's hand bone and positioned properly in the grip.",
+"accepted": [
+"control_actor.attach"
+]
+},
+{
+"query": "I just toggled an add-on and the change won't kick in until the editor is relaunched, but I want to know first if I have unsaved work.",
+"accepted": [
+"control_editor.restart_editor",
+"manage_level.get_summary"
+]
+},
+{
+"query": "I have a blockout level with keys, locked doors, treasures and an exit, and I want it turned into a working game with pickups, a win condition and a timer.",
+"accepted": [
+"blueprint.compile_vertical_slice"
+]
+},
+{
+"query": "Run the packaged game quickly",
+"accepted": [
+"system_control.launch_build"
+]
+},
+{
+"query": "I finished packaging and want to confirm the built game actually starts up and stays running on each of its levels without crashing.",
+"accepted": [
+"system_control.launch_build"
+]
+},
+{
+"query": "Load or hide a sublevel",
+"accepted": [
+"manage_level.stream"
+]
+},
+{
+"query": "Test my pause camera mode",
+"accepted": [
+"manage_sequence.verify_photo_mode"
+]
+},
+{
+"query": "I built a photo mode and need to check that everything truly freezes when paused and how far the player can fly the camera away.",
+"accepted": [
+"manage_sequence.verify_photo_mode"
+]
+},
+{
+"query": "Make everything show in replays",
+"accepted": [
+"manage_sequence.fix_replay_coverage"
+]
+},
+{
+"query": "Check my hit feedback effects",
+"accepted": [
+"manage_effect.audit_juice"
+]
+},
+{
+"query": "I want to be sure every layer of my impact feedback fires, scales with strength, stays in a sane range, and puts game speed back to normal after the freeze.",
+"accepted": [
+"manage_effect.audit_juice"
+]
+},
+{
+"query": "Scan my Blueprint for bugs",
+"accepted": [
+"blueprint.lint_blueprint"
+]
+},
+{
+"query": "Before I hit Play I want to catch things like per-frame level searches, dead nodes, or empty variable reads in this Blueprint that would only break at runtime.",
+"accepted": [
+"blueprint.lint_blueprint"
+]
+},
+{
+"query": "Duplicate a mesh in a pattern",
+"accepted": [
+"manage_geometry.array_mesh"
+]
+},
+{
+"query": "I have one piece of geometry and want copies of it laid out in a straight row or around a circle, all inside the same mesh.",
+"accepted": [
+"manage_geometry.array_mesh"
+]
+},
+{
+"query": "My material graph is a mess with nodes stacked on top of each other, and I want to shift one to a new spot without breaking its connections.",
+"accepted": [
+"material.set_node_position"
+]
+},
+{
+"query": "I need a node in my terrain material that mixes several painted layers together, each one blended by weight, height or alpha.",
+"accepted": [
+"material.configure_layer_blend"
+]
+},
+{
+"query": "Edit points on a spline",
+"accepted": [
+"build_environment.edit_spline"
+]
+},
+{
+"query": "I need to add, move, or reshape the curve points on a path actor in my level, like adjusting a road or rail line.",
+"accepted": [
+"build_environment.edit_spline"
+]
+},
+{
+"query": "See which plugins added tools",
+"accepted": [
+"manage_tools.list_extensions"
+]
+},
+{
+"query": "A plugin I installed doesn't seem to have added any new commands, and I want to know whether it loaded and why not if it didn't.",
+"accepted": [
+"manage_tools.list_extensions"
+]
+},
+{
+"query": "While the game is running I want a character's body to flop like a ragdoll, and be able to switch that back off.",
+"accepted": [
+"animation_physics.setup_ragdoll"
+]
+},
+{
+"query": "I want to place a new lamp or sun-style light in the scene I'm editing at a certain spot with a chosen brightness and color.",
+"accepted": [
+"build_environment.create_light",
+"manage_level.create_light"
+]
+},
+{
+"query": "I'm building a menu screen and need a container that stacks my buttons and text neatly, so how do I get one into my UI blueprint?",
+"accepted": [
+"blueprint.add_panel_widget"
+]
+},
+{
+"query": "Make a new character animation",
+"accepted": [
+"animation_physics.create_animation_asset"
+]
+},
+{
+"query": "Check my scene's surface looks",
+"accepted": [
+"inspect.audit_materials"
+]
+},
+{
+"query": "Some objects in my level look way too dark or shiny and I want a review of which surfaces have unrealistic values.",
+"accepted": [
+"inspect.audit_materials"
+]
+},
+{
+"query": "Make crowd movement toward a target",
+"accepted": [
+"manage_ai.generate_flow_field"
+]
+},
+{
+"query": "I have hundreds of enemies that must run to the same spot and running a separate pathfinding for each one is too slow.",
+"accepted": [
+"manage_ai.generate_flow_field"
+]
+},
+{
+"query": "Show me my UI design",
+"accepted": [
+"blueprint.preview_widget"
+]
+},
+{
+"query": "I changed the colors and spacing on my menu and want to see what it looks like without launching the game.",
+"accepted": [
+"blueprint.preview_widget"
+]
+},
+{
+"query": "Start a new bone hierarchy",
+"accepted": [
+"animation_physics.create_skeleton"
+]
+},
+{
+"query": "I'm setting up a character from scratch and need an empty rig with a single root bone to build on.",
+"accepted": [
+"animation_physics.create_skeleton"
+]
+},
+{
+"query": "Generate fake smoke volume",
+"accepted": [
+"manage_effect.make_sparse_volume"
+]
+},
+{
+"query": "I want a rising smoke column or a puffy cloud in my scene but I don't have any volume data files to import.",
+"accepted": [
+"manage_effect.make_sparse_volume"
+]
+},
+{
+"query": "What built-in editor tools exist?",
+"accepted": [
+"control_editor.list_editor_toolsets"
+]
+},
+{
+"query": "None of the usual commands cover what I'm trying to do, so I want to see which extra tools the engine ships with and what inputs they take.",
+"accepted": [
+"control_editor.list_editor_toolsets"
+]
+},
+{
+"query": "Is profiling currently recording?",
+"accepted": [
+"system_control.get_trace_status"
+]
+},
+{
+"query": "Get my MetaHuman out",
+"accepted": [
+"manage_character.export_metahuman"
+]
+},
+{
+"query": "I've finished building a digital human and need it as separate files I can use in another 3D app or a cinematic.",
+"accepted": [
+"manage_character.export_metahuman"
+]
+},
+{
+"query": "Check the action log wasn't tampered",
+"accepted": [
+"system_control.verify_ledger"
+]
+},
+{
+"query": "I need to be sure nobody changed, deleted or shuffled the record of what the AI agents did in this project.",
+"accepted": [
+"system_control.verify_ledger"
+]
+},
+{
+"query": "Make a key-and-door dungeon",
+"accepted": [
+"manage_level_structure.generate_dungeon"
+]
+},
+{
+"query": "I want a level full of locked doors and keys that the player can never get stuck in or skip past.",
+"accepted": [
+"manage_level_structure.generate_dungeon"
+]
+},
+{
+"query": "Check my melee combos work",
+"accepted": [
+"manage_combat.audit_combat_feel"
+]
+},
+{
+"query": "My sword attacks feel off, so I want to know whether the combos link up, the hit pauses are sensible and the Blueprint matches the timing numbers.",
+"accepted": [
+"manage_combat.audit_combat_feel"
+]
+},
+{
+"query": "I need to change how the scene is drawn in the editor window, or go fullscreen, to track down a visual problem.",
+"accepted": [
+"control_editor.configure_viewport"
+]
+},
+{
+"query": "What's missing from my engine?",
+"accepted": [
+"inspect.describe_engine_roles"
+]
+},
+{
+"query": "A feature says it's unavailable and I want to find out which underlying engine piece it couldn't find and why.",
+"accepted": [
+"inspect.describe_engine_roles"
+]
+},
+{
+"query": "Show what's inside this Blueprint",
+"accepted": [
+"inspect.get_blueprint_details"
+]
+},
+{
+"query": "I want to see the variables, functions and components of a Blueprint asset without dropping it into the level.",
+"accepted": [
+"blueprint.get_blueprint",
+"inspect.get_blueprint_details"
+]
+},
+{
+"query": "Run my procedural forest",
+"accepted": [
+"manage_pcg.execute_pcg_graph"
+]
+},
+{
+"query": "I put a procedural generator in the level but nothing has spawned; can you make it actually run and fill the area?",
+"accepted": [
+"manage_pcg.execute_pcg_graph"
+]
+},
+{
+"query": "I have an asset's editor tab still open and want it shut without having to hunt for it myself.",
+"accepted": [
+"control_editor.close_asset",
+"control_editor.configure_editor"
+]
+},
+{
+"query": "I need hundreds of animated characters on screen without killing performance, so can you turn a running animation into something cheap that plain meshes can play?",
+"accepted": [
+"manage_effect.make_vertex_animation"
+]
+},
+{
+"query": "Check physics rewinds correctly online",
+"accepted": [
+"manage_networking.test_rollback"
+]
+},
+{
+"query": "My multiplayer physics objects snap weirdly after a server correction, so can you verify that rewinding and replaying gives exactly the same result as before?",
+"accepted": [
+"manage_networking.test_rollback"
+]
+},
+{
+"query": "I want my UI health bar to fill automatically based on the player's health value stored in its data model.",
+"accepted": [
+"blueprint.bind_widget_viewmodel"
+]
+},
+{
+"query": "Before I change anything, I need to see what data sources this widget is already connected to and how they're wired up.",
+"accepted": [
+"blueprint.read_widget_viewmodels"
+]
+},
+{
+"query": "I just looked through the preview sheet of my assets and want to save short descriptions so I can find them later by what they look like.",
+"accepted": [
+"asset.caption_assets"
+]
+},
+{
+"query": "Check quests can all be finished",
+"accepted": [
+"manage_ai.verify_quests"
+]
+},
+{
+"query": "I'm worried some quest in my questline can never be completed, or that doing them in a certain order blocks the player for good.",
+"accepted": [
+"manage_ai.verify_quests"
+]
+},
+{
+"query": "Show info about this level",
+"accepted": [
+"manage_level.get_summary"
+]
+},
+{
+"query": "I want to know which map I'm in, how many things are placed in it, and whether I have anything unsaved.",
+"accepted": [
+"manage_level.get_summary"
+]
+},
+{
+"query": "Add Health stat to my set",
+"accepted": [
+"manage_gas.configure_attribute_set"
+]
+},
+{
+"query": "My character needs a new stat like stamina that abilities can change, and I want it to begin at a particular number.",
+"accepted": [
+"manage_gas.configure_attribute_set"
+]
+},
+{
+"query": "Make the sky look like sunset",
+"accepted": [
+"build_environment.compile_lighting_mood",
+"build_environment.configure_atmosphere"
+]
+},
+{
+"query": "The scene feels flat and I want a golden evening look with hazy distance, soft light from a low sun, and some clouds drifting above.",
+"accepted": [
+"build_environment.configure_atmosphere"
+]
+},
+{
+"query": "Randomly fill a test level",
+"accepted": [
+"manage_level_structure.generate_scenario"
+]
+},
+{
+"query": "I want to host a game on my home network from the editor and have a second play window connect to it as a client.",
+"accepted": [
+"manage_networking.host_lan_server"
+]
+},
+{
+"query": "Pull faces out of a mesh",
+"accepted": [
+"manage_geometry.model_mesh"
+]
+},
+{
+"query": "I want to push the top faces of my box upward and add a beveled edge so it looks like a chunky raised platform.",
+"accepted": [
+"manage_geometry.model_mesh"
+]
+},
+{
+"query": "Label an asset with a note",
+"accepted": [
+"asset.set_metadata"
+]
+},
+{
+"query": "I want to mark a few assets as reviewed and record who made them, without changing how they look or work in the game.",
+"accepted": [
+"asset.set_metadata"
+]
+},
+{
+"query": "Open this asset for me",
+"accepted": [
+"control_editor.open_asset"
+]
+},
+{
+"query": "I'd like the editor window for a specific blueprint to pop up so I can tweak it by hand.",
+"accepted": [
+"control_editor.open_asset"
+]
+},
+{
+"query": "A door I placed in the level needs its locked flag and open speed changed without opening the blueprint itself.",
+"accepted": [
+"control_actor.set_blueprint_variables"
+]
+},
+{
+"query": "Show me the project settings",
+"accepted": [
+"system_control.get_project_settings"
+]
+},
+{
+"query": "A graphics setting keeps coming out different than what I wrote in the config, and I want to see which file is overriding it.",
+"accepted": [
+"inspect.get_console_variables",
+"system_control.get_project_settings"
+]
+},
+{
+"query": "Show tool categories",
+"accepted": [
+"manage_tools.list_categories"
+]
+},
+{
+"query": "I don't need this old map anymore and want it and all its files wiped off the disk.",
+"accepted": [
+"manage_level.delete"
+]
+},
+{
+"query": "I have a grid of screens for a virtual production stage and need a starting setup with one render machine feed per screen.",
+"accepted": [
+"manage_sequence.make_ndisplay_config"
+]
+},
+{
+"query": "Make a new gun",
+"accepted": [
+"manage_combat.compile_weapon_handling",
+"manage_combat.create_combat_asset"
+]
+},
+{
+"query": "I need a fresh firearm or a bullet object I can drop in the game that deals damage on contact.",
+"accepted": [
+"manage_combat.create_combat_asset"
+]
+},
+{
+"query": "I can't look at the screenshot, so I need to know if my subject is in frame, how big it is and whether it's too dark.",
+"accepted": [
+"inspect.describe_view"
+]
+},
+{
+"query": "Test player camera for problems",
+"accepted": [
+"manage_character.audit_camera_envelope",
+"manage_character.verify_gameplay_camera"
+]
+},
+{
+"query": "My third-person camera seems to go inside walls or lose the player's head, and I want to find every spot where that happens.",
+"accepted": [
+"manage_character.audit_camera_envelope"
+]
+},
+{
+"query": "Find similar looking assets",
+"accepted": [
+"asset.find_assets_like"
+]
+},
+{
+"query": "I have dozens of rocks with meaningless names and want one that looks like this one, or is a certain color.",
+"accepted": [
+"asset.find_assets_like"
+]
+},
+{
+"query": "My player feels sluggish and takes too long to get up to speed, so I want to change how quickly they move.",
+"accepted": [
+"manage_character.configure_character",
+"manage_character.setup_movement"
+]
+},
+{
+"query": "Turn selection into reusable prefab",
+"accepted": [
+"blueprint.convert_actors_to_blueprint"
+]
+},
+{
+"query": "I built a street lamp from several placed pieces and want to bundle them into one thing I can place repeatedly.",
+"accepted": [
+"blueprint.convert_actors_to_blueprint"
+]
+},
+{
+"query": "Add background sound to level",
+"accepted": [
+"manage_audio.create_audio_actor"
+]
+},
+{
+"query": "Check my water is swimmable",
+"accepted": [
+"build_environment.verify_underwater"
+]
+},
+{
+"query": "My player just walks along the pool floor instead of swimming, and I want to find every spot where that happens or where they'd drown before reaching air.",
+"accepted": [
+"build_environment.verify_underwater"
+]
+},
+{
+"query": "Put a new object in scene",
+"accepted": [
+"control_actor.spawn"
+]
+},
+{
+"query": "I need to drop a light, a mesh, or one of my custom blueprints into the level, or into the running game, without placing it by hand.",
+"accepted": [
+"control_actor.spawn"
+]
+},
+{
+"query": "Build my game for release",
+"accepted": [
+"system_control.package_project"
+]
+},
+{
+"query": "I need a finished standalone version of my project that I can hand to testers, or at least just have the content prepared for a platform.",
+"accepted": [
+"system_control.package_project"
+]
+},
+{
+"query": "Add states to animation graph",
+"accepted": [
+"animation_physics.edit_anim_graph"
+]
+},
+{
+"query": "My character's animation blueprint needs a locomotion state machine with transitions, plus a spot where attack animations can play over the top.",
+"accepted": [
+"animation_physics.edit_anim_graph"
+]
+},
+{
+"query": "I want a rifle on my character with fire modes, ammo and reloading, learnable recoil, and bullets that drop over distance, all working correctly.",
+"accepted": [
+"manage_combat.compile_weapon_handling"
+]
+},
+{
+"query": "Check my foliage for problems",
+"accepted": [
+"build_environment.audit_vegetation"
+]
+},
+{
+"query": "After scattering trees and bushes, I suspect some are overlapping, floating above the ground, or packed too thickly, and I want a report without anything being changed.",
+"accepted": [
+"build_environment.audit_vegetation"
+]
+},
+{
+"query": "Space these actors evenly",
+"accepted": [
+"control_actor.distribute_actors"
+]
+},
+{
+"query": "I lined up a row of pillars by hand and the gaps look uneven, so I want them spread out with consistent spacing between them.",
+"accepted": [
+"control_actor.distribute_actors"
+]
+},
+{
+"query": "Make this image punchier",
+"accepted": [
+"texture.adjust_texture"
+]
+},
+{
+"query": "My texture looks flat and washed out, so I want more contrast and richer tones, and maybe a softer or sharper look too.",
+"accepted": [
+"texture.adjust_texture"
+]
+},
+{
+"query": "When my character lands or hits something it feels weak, so I want sparks, a screen rumble, a tiny freeze and a sound that all grow with how big the impact is.",
+"accepted": [
+"manage_effect.compile_juice"
+]
+},
+{
+"query": "The scene feels too bright in places and too dark in others, so I want a check on whether the sun, exposure and shadows match the time of day I'm going for, without changing anything.",
+"accepted": [
+"build_environment.audit_lighting_mood"
+]
+},
+{
+"query": "Auto-build a level from tiles",
+"accepted": [
+"build_environment.assemble_modules"
+]
+},
+{
+"query": "I have a set of wall, floor and corner pieces and want them laid out into a dungeon where every edge lines up, with the option to get different layouts each time.",
+"accepted": [
+"build_environment.assemble_modules"
+]
+},
+{
+"query": "Show multiplayer sync settings",
+"accepted": [
+"manage_networking.get_networking_info"
+]
+},
+{
+"query": "Go to my saved camera spot",
+"accepted": [
+"control_editor.jump_to_bookmark"
+]
+},
+{
+"query": "I stored a viewpoint in the level earlier and want the viewport to snap back to it.",
+"accepted": [
+"control_editor.jump_to_bookmark"
+]
+},
+{
+"query": "The code inside one of my material's custom nodes has a bug, and I want to fix it and change its inputs without having to rewire everything.",
+"accepted": [
+"material.update_custom_expression"
+]
+},
+{
+"query": "Before I bring in a scene file from another app, I want to know if anything is broken, missing textures, or likely to load wrong.",
+"accepted": [
+"asset.verify_usd"
+]
+},
+{
+"query": "I want a menu button to fade in and slide over time, so I need to set up an animation with values at certain moments.",
+"accepted": [
+"blueprint.edit_widget_animation"
+]
+},
+{
+"query": "Swap placeholder boxes for real props",
+"accepted": [
+"control_actor.replace_actors"
+]
+},
+{
+"query": "I blocked out my level with grey cubes and now want them all turned into the final models in the same spots, keeping their labels and settings.",
+"accepted": [
+"control_actor.replace_actors"
+]
+},
+{
+"query": "One entry in my game's item list is obsolete, so I want it deleted by its name, or the whole list wiped but the table kept.",
+"accepted": [
+"datatable.delete_data_table_row"
+]
+},
+{
+"query": "Check crowd is following roads",
+"accepted": [
+"build_environment.verify_lane_agents"
+]
+},
+{
+"query": "I need to see which animations a motion matching database searches through and what setup it's tied to, to figure out why it picks odd moves.",
+"accepted": [
+"animation_physics.get_pose_search_database"
+]
+},
+{
+"query": "Add misty air with light beams",
+"accepted": [
+"build_environment.compile_volumetric_lighting"
+]
+},
+{
+"query": "I want haze or smoke in my scene with visible light shafts, but I have lots of shadow-casting lights and need it to still run well.",
+"accepted": [
+"build_environment.compile_volumetric_lighting"
+]
+},
+{
+"query": "While playing a big open map, I want to know if the world sections along a fast route will finish loading before the player arrives, and how much is in memory at once.",
+"accepted": [
+"build_environment.predict_streaming"
+]
+},
+{
+"query": "Turn my sculpted mesh into Nanite",
+"accepted": [
+"manage_geometry.convert_to_nanite"
+]
+},
+{
+"query": "I finished building a mesh in the editor and want it saved as a permanent high-detail asset with materials assigned per part.",
+"accepted": [
+"manage_geometry.convert_to_nanite",
+"manage_geometry.convert_to_static_mesh"
+]
+},
+{
+"query": "Delete my temporary animation test assets",
+"accepted": [
+"animation_physics.cleanup"
+]
+},
+{
+"query": "I made a throwaway animation blueprint and a trial clip while experimenting, and I want them gone from the project for good.",
+"accepted": [
+"animation_physics.cleanup"
+]
+},
+{
+"query": "Add ambient sky lighting to level",
+"accepted": [
+"build_environment.create_sky_light"
+]
+},
+{
+"query": "My level is dark in the shadows and I want exactly one sky light in it, reusing the existing one if there already is one.",
+"accepted": [
+"build_environment.create_sky_light"
+]
+},
+{
+"query": "I want to see what custom notes or key-value labels were stored on my cutscene asset earlier.",
+"accepted": [
+"sequence.get_metadata"
+]
+},
+{
+"query": "Turn on a disabled plugin",
+"accepted": [
+"system_control.enable_plugin"
+]
+},
+{
+"query": "The vehicle content I imported does nothing because its plugin is installed but switched off, so I need it enabled.",
+"accepted": [
+"system_control.enable_plugin"
+]
+},
+{
+"query": "Can my demo level be beaten?",
+"accepted": [
+"blueprint.audit_vertical_slice"
+]
+},
+{
+"query": "I built a small key-and-door level and want to be sure a player can finish it, every door opens with its key, and nothing is unreachable.",
+"accepted": [
+"blueprint.audit_vertical_slice"
+]
+},
+{
+"query": "Clone this UI element",
+"accepted": [
+"blueprint.duplicate_widget"
+]
+},
+{
+"query": "I have one list row with a label, icon and button, and I need another identical one right below it without rebuilding it.",
+"accepted": [
+"blueprint.duplicate_widget"
+]
+},
+{
+"query": "Add nodes to my Blueprint",
+"accepted": [
+"blueprint.edit_graph"
+]
+},
+{
+"query": "I need to build some game logic by placing nodes, hooking up their pins and setting default values, ideally in one go.",
+"accepted": [
+"blueprint.edit_graph",
+"blueprint.write_graph_from_code"
+]
+},
+{
+"query": "What did I change lately?",
+"accepted": [
+"inspect.changes_since"
+]
+},
+{
+"query": "I stepped away for a while and a teammate may have edited the level, so show me just what's different now instead of rescanning everything.",
+"accepted": [
+"inspect.changes_since"
+]
+},
+{
+"query": "Make a server-run function",
+"accepted": [
+"manage_networking.configure_rpc"
+]
+},
+{
+"query": "I want a Blueprint function that clients can call but that executes on the server, with a few parameters passed along.",
+"accepted": [
+"manage_networking.configure_rpc"
+]
+},
+{
+"query": "Can players find my host?",
+"accepted": [
+"manage_networking.test_matchmaking"
+]
+},
+{
+"query": "I want to check that players searching with certain match attributes will actually discover my hosted game and get an address to join.",
+"accepted": [
+"manage_networking.test_matchmaking"
+]
+},
+{
+"query": "Check my rollback netcode setup",
+"accepted": [
+"manage_networking.verify_lag_compensation"
+]
+},
+{
+"query": "My replicated physics objects keep snapping back or ignoring server corrections, and I want to know if the rewind history covers my players' ping.",
+"accepted": [
+"manage_networking.verify_lag_compensation"
+]
+},
+{
+"query": "One of my crafting recipes needs another item as an ingredient, consumed in a certain amount, and I also want to set the level and station needed to craft it.",
+"accepted": [
+"manage_inventory.configure_crafting"
+]
+}
+]
+}

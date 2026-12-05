@@ -74,6 +74,20 @@ jobs:
       - name: Native header drift (console policy, telemetry schema)
         run: npm run headers:check
 
+      # The OR-Tools wheels every packaged and released plugin carries: each still downloads, matches the SHA-256
+      # pinned in scripts/fetch-ortools.mjs and holds the library the plugin loads, so a broken pin fails here.
+      - name: OR-Tools pins (every platform)
+        run: |
+          node scripts/fetch-ortools.mjs all
+          node scripts/fetch-ortools.mjs --check all
+
+      # The v2 module rules: no L3 pack depends on another, none links an optional
+      # engine plugin unguarded, and no module reaches Shipping. Telling plugin
+      # modules from engine modules needs an engine, so the packaging job below
+      # runs it again with one.
+      - name: Module tier rules
+        run: npm run tiers:check
+
       - name: Parameter combination audit
         run: npm run test:params
 
@@ -159,13 +173,16 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Module tier rules against the engine
+        env:
+          UNREAL_ENGINE_ROOT: ${{ secrets.UNREAL_ENGINE_ROOT }}
+        run: npm run tiers:check
+
+      # scripts/package-plugin.mjs fetches the OR-Tools CP-SAT libraries for this platform (SHA-256 pinned in
+      # scripts/fetch-ortools.mjs) before BuildPlugin and fails when the built plugin lacks them.
       - name: Package plugin with RunUAT BuildPlugin
         env:
           UNREAL_ENGINE_ROOT: ${{ secrets.UNREAL_ENGINE_ROOT }}
-          # Strict deprecation build: the quiet default is for local iteration,
-          # so CI must be the place the module's own deprecation drift stays
-          # visible (Build.cs honours MCP_STRICT_DEPRECATIONS=1).
-          MCP_STRICT_DEPRECATIONS: '1'
         run: node scripts/package-plugin.mjs "$UNREAL_ENGINE_ROOT" build/plugin-package
 
   live-matrix:

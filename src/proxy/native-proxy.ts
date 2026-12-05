@@ -25,6 +25,31 @@ import { Logger } from '../utils/logging/logger.js';
 type Message = Record<string, unknown> & { id?: unknown; method?: string; params?: Record<string, unknown> };
 interface Session { id: string; protocol: string }
 interface Upstream { status: number; sessionId?: string; reply?: Message; text: string }
+
+// How many times a call the editor's rate limit refused is sent again, each after the wait the editor asked for, and
+// the most seconds one call waits in all; past either the refusal goes to the client, which knows its own deadline.
+const RATE_LIMIT_RETRIES = 5;
+const RATE_LIMIT_MAX_TOTAL_SECONDS = 60;
+
+/** Resolves after ms, or rejects with an AbortError as soon as signal aborts. */
+function waitUnlessAborted(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const aborted = (): void => { clearTimeout(timer); reject(new DOMException('aborted', 'AbortError')); };
+    const timer = setTimeout(() => { signal.removeEventListener('abort', aborted); resolve(); }, ms);
+    if (signal.aborted) aborted();
+    else signal.addEventListener('abort', aborted, { once: true });
+  });
+}
+const isAbort = (error: unknown): boolean => error instanceof DOMException && error.name === 'AbortError';
+
+/** The seconds to wait before sending again when the editor refused a call for its rate limit (HTTP 429 with the
+ * RATE_LIMITED error and a retryAfterSeconds of at most a minute), else undefined. A session-limit 429 is not this. */
+export function rateLimitWait(res: Upstream): number | undefined {
+  if (res.status !== 429) return undefined;
+  const data = (res.reply?.error as { data?: { errorCode?: unknown; retryAfterSeconds?: unknown } } | undefined)?.data;
+  const seconds = Number(data?.retryAfterSeconds);
+  return data?.errorCode === 'RATE_LIMITED' && Number.isFinite(seconds) && seconds > 0 && seconds <= 60 ? seconds : undefined;
+}
 interface Cache { tools?: unknown[]; instructions?: string; capabilities?: Record<string, unknown> }
 
 /** The versions the native endpoint negotiates; a client asking for another gets the newest. */
@@ -93,7 +118,7 @@ export function sendsTokenTo(upstream: string): boolean {
   return /^(localhost|127(\.\d{1,3}){3}|::1)$/u.test(host) || process.env.UNREAL_MCP_ALLOW_REMOTE_TOKEN === '1';
 }
 
-export function startNativeProxy(options: NativeProxyOptions = {}): { close: () => void } {
+export function startNativeProxy(options: NativeProxyOptions = {}): { close: () => Promise<void> } {
   const upstream = options.upstream ?? process.env.UNREAL_MCP_URL ?? 'http://127.0.0.1:3000/mcp';
   // The cache is served to the client as its tool list and instructions, so it lives in the user's own cache folder:
   // a fixed name in the shared temp dir could be planted by another account on the machine.
@@ -227,14 +252,28 @@ export function startNativeProxy(options: NativeProxyOptions = {}): { close: () 
     return opening;
   };
 
+  // Each call waiting out the editor's rate limit, by its id: notifications/cancelled for it, or close(), ends the wait.
+  const closing = new AbortController();
+  const waiting = new Map<unknown, AbortController>();
+
   const forward = async (message: Message): Promise<Upstream> => {
     const modern = modernHeaders(message);
     if (modern) return post(message, undefined, write, modern);
+    const progressToken = (message.params?._meta as { progressToken?: unknown } | undefined)?.progressToken;
+    // Once the wait is reported as progress 0, a relayed progress the editor sends must still go up from there.
+    let reported = Number.NEGATIVE_INFINITY;
+    const relay = (notification: Message): void => {
+      const params = notification.params as { progressToken?: unknown; progress?: unknown } | undefined;
+      if (notification.method === 'notifications/progress' && params?.progressToken === progressToken
+        && typeof params?.progress === 'number' && params.progress <= reported) return;
+      write(notification);
+    };
+    let waited = 0;
     for (let attempt = 1; ; attempt += 1) {
       const current = await openSession();
       let res: Upstream;
       try {
-        res = await post(message, current, write);
+        res = await post(message, current, relay);
       } catch (error) {
         if (session === current) { session = undefined; log.warn(`lost ${upstream}: ${String(error)}`); }
         throw error;
@@ -242,6 +281,27 @@ export function startNativeProxy(options: NativeProxyOptions = {}): { close: () 
       // 404 = the editor restarted and forgot the session; the call never ran, so open a new one and resend.
       if (res.status === 404 && attempt === 1) {
         if (session === current) session = undefined;
+        continue;
+      }
+      // The editor's per-client rate limit refused the call before it ran and said when to come back: wait that long
+      // and send it again, as the error asks, instead of handing every client a failure to retry by hand. The wait is
+      // reported as progress, ends on the client's notifications/cancelled or close(), and stops at the total cap.
+      const wait = rateLimitWait(res);
+      if (wait !== undefined && attempt <= RATE_LIMIT_RETRIES && waited + wait <= RATE_LIMIT_MAX_TOTAL_SECONDS) {
+        const note = `Rate limited by the editor: sending the call again in ${wait} s.`;
+        log.info(note);
+        if (progressToken !== undefined && typeof progressToken !== 'object') {
+          reported = 0;
+          write({ jsonrpc: '2.0', method: 'notifications/progress', params: { progressToken, progress: 0, message: note } });
+        }
+        const cancel = new AbortController();
+        waiting.set(message.id, cancel);
+        try {
+          await waitUnlessAborted(wait * 1000, AbortSignal.any([cancel.signal, closing.signal]));
+        } finally {
+          waiting.delete(message.id);
+        }
+        waited += wait;
         continue;
       }
       return res;
@@ -275,8 +335,10 @@ export function startNativeProxy(options: NativeProxyOptions = {}): { close: () 
       } else if (modernHeaders(message)) {
         // ponytail: 2026-07-28 has no client notifications over HTTP (closing a call's stream cancels it), so a
         // cancelled modern call runs to the end; destroy its upstream request here if that ever matters.
-      } else if (session) {
-        post(message, session).catch(() => { /* best effort, e.g. notifications/cancelled */ });
+      } else {
+        // A call still waiting out the rate limit never reached the editor: the wait ends and nothing is answered.
+        if (method === 'notifications/cancelled') waiting.get(message.params?.requestId)?.abort();
+        if (session) post(message, session).catch(() => { /* best effort, e.g. notifications/cancelled */ });
       }
       return;
     }
@@ -312,6 +374,8 @@ export function startNativeProxy(options: NativeProxyOptions = {}): { close: () 
       if (Array.isArray(tools)) adoptTools(tools, false); // the client is reading this list already
       write(res.reply ?? { jsonrpc: '2.0', id, error: { code: -32603, message: `the editor answered HTTP ${res.status} with no JSON-RPC reply: ${res.text.slice(0, 300)}` } });
     } catch (error) {
+      // Cancelled by the client, or the proxy is closing: a cancelled request is not answered.
+      if (isAbort(error)) return;
       write(offline(message, error));
     }
   };
@@ -325,5 +389,30 @@ export function startNativeProxy(options: NativeProxyOptions = {}): { close: () 
       handle(message).catch((error: unknown) => log.error(`unhandled: ${String(error)}`));
     }
   });
-  return { close: () => lines.close() };
+  // The editor holds a slot for every session until it is closed or has sat idle for two minutes, and it holds only
+  // sixteen: a client that starts and stops this server often (a test run, an agent per task) filled them all and
+  // every later initialize was refused. Closing ends the session with DELETE, as the MCP transport asks, before exit.
+  const endSession = async (): Promise<void> => {
+    const current = session;
+    session = undefined;
+    if (!current) return;
+    const headers: Record<string, string> = { 'Mcp-Session-Id': current.id, 'MCP-Protocol-Version': current.protocol, Connection: 'close' };
+    let capabilityToken: string | undefined;
+    try {
+      capabilityToken = sendsToken ? await token() : undefined;
+    } catch (error) {
+      log.warn(`session not ended: the capability token could not be read (${String(error)})`);
+      return;
+    }
+    if (capabilityToken) headers['X-MCP-Capability-Token'] = capabilityToken;
+    // 'close' follows the reply's end, an error, and the destroy a stalled reply gets at the timeout alike.
+    await new Promise<void>((resolve) => {
+      const req = request(upstream, { method: 'DELETE', agent: false, headers, timeout: 1500 }, (res) => { res.resume(); });
+      req.on('timeout', () => req.destroy());
+      req.on('error', () => { /* the editor is gone or stalled: there is no session left to end */ });
+      req.on('close', () => resolve());
+      req.end();
+    });
+  };
+  return { close: async () => { closing.abort(); lines.close(); await endSession(); } };
 }

@@ -25,7 +25,7 @@ struct FMover
 };
 
 /** The highest the feet rise in a jump. */
-double Apex(const FMover& Mover);
+ENGINEWIRE_API double Apex(const FMover& Mover);
 
 /** The widest gap a jump clears landing Rise above its take-off (negative Rise: below); negative when it cannot rise
  *  that high. A fall (Rise below 0) clears at least a walk off the edge. */

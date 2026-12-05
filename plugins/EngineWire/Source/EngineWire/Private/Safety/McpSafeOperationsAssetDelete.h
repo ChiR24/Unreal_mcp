@@ -1,10 +1,13 @@
 #pragma once
 
 #include "Foundation/McpCapabilityPrincipal.h"
-#include "Safety/McpSafeOperationsDeleteCompilation.h"
+#include "Safety/McpSafeOperationsDeleteQuiesce.h"
 #include "Safety/McpSafeOperationsAssetSave.h"
 
+#include "Editor.h"
 #include "EditorAssetLibrary.h"
+#include "Engine/World.h"
+#include "ObjectTools.h"
 #include "UObject/Linker.h"
 
 namespace McpSafeOperations
@@ -56,7 +59,11 @@ inline bool McpRemoveLeftoverPackageFile(const FString& PackageName)
     return bDeleted || !FPackageName::DoesPackageExist(PackageName);
 }
 
-/** Runs the engine delete, then removes a file it left behind. A path-restricted caller deletes only in its prefixes. */
+/**
+ * Runs the engine delete, then removes a file it left behind. A path-restricted caller deletes only in its prefixes.
+ * Loaded and quiesced first, never loaded and deleted in one go as UEditorAssetLibrary::DeleteAsset does: the quiesce
+ * releases the loader's pins on what was just loaded (McpReleaseLoaderPins).
+ */
 inline bool McpDeleteAssetAndFile(const FString& AssetPath)
 {
     if (!McpCapabilityPrincipal::ActiveRequestPermitsPath(AssetPath))
@@ -64,8 +71,35 @@ inline bool McpDeleteAssetAndFile(const FString& AssetPath)
         UE_LOG(LogMcpSafeOperations, Warning, TEXT("McpDeleteAssetAndFile: %s is outside the caller's allowed paths and was not deleted."), *AssetPath);
         return false;
     }
-    return UEditorAssetLibrary::DeleteAsset(AssetPath)
-        && McpRemoveLeftoverPackageFile(FPackageName::ObjectPathToPackageName(AssetPath));
+    if (!GEditor || GEditor->PlayWorld)
+    {
+        UE_LOG(LogMcpSafeOperations, Warning, TEXT("McpDeleteAssetAndFile: %s was not deleted while Play in Editor runs."), *AssetPath);
+        return false;
+    }
+    // The level open in the editor stays loaded under it, so its file could never go: the editor is first moved to a
+    // new blank map, as a folder delete holding the open level does (SwitchAwayFromFolderWorldsIfNeeded).
+    const FString PackageName = FPackageName::ObjectPathToPackageName(AssetPath);
+    if (const UWorld* Open = GEditor->GetEditorWorldContext().World(); Open && Open->GetOutermost()->GetName().Equals(PackageName, ESearchCase::IgnoreCase))
+    {
+        UE_LOG(LogMcpSafeOperations, Warning, TEXT("McpDeleteAssetAndFile: %s is the level open in the editor; switching to a transient editor world first."), *AssetPath);
+        if (!GEditor->NewMap(false))
+        {
+            UE_LOG(LogMcpSafeOperations, Error, TEXT("McpDeleteAssetAndFile: no transient editor world could be made, so the open level %s was not deleted."), *AssetPath);
+            return false;
+        }
+        McpSafePostDeleteGC();
+    }
+    UObject* Asset = UEditorAssetLibrary::LoadAsset(AssetPath);
+    if (!Asset)
+    {
+        UE_LOG(LogMcpSafeOperations, Warning, TEXT("McpDeleteAssetAndFile: %s could not be loaded, so it was not deleted."), *AssetPath);
+        return false;
+    }
+    TArray<UObject*> Batch{Asset};
+    McpQuiesceBeforeBatchDelete(Batch);
+    const bool bDeleted = ObjectTools::ForceDeleteObjects(Batch, false) == 1;
+    McpQuiesceAfterBatchDelete(Batch);
+    return bDeleted && McpRemoveLeftoverPackageFile(FPackageName::ObjectPathToPackageName(AssetPath));
 }
 
 

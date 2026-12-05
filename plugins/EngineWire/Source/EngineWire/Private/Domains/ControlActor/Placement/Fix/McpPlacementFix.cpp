@@ -11,7 +11,9 @@
 #include "Foundation/BridgeHelpers/Responses/McpResponseVerify.h"
 
 #include "Domains/ControlActor/McpActorSupport.h"
+#include "Domains/ControlActor/Placement/McpPlacementMount.h"
 
+#include "EngineUtils.h"
 #include "HAL/PlatformTime.h"
 #include "ScopedTransaction.h"
 
@@ -22,11 +24,34 @@ namespace
 constexpr int32 MaxRounds = 3;
 // No round starts past this, so the reply lands well inside a client's 30 s limit.
 constexpr double RoundDeadlineSeconds = 15.0;
+constexpr double RestToleranceCm = 5.0; // a bottom this close above a top stands on it
+
+// Whether something stands on Ground: an actor whose footprint crosses Ground's and whose bottom is at or below its top
+// while it reaches above it. A slab that holds nothing (a board left hanging in the air) is no floor and can be moved.
+bool HoldsSomething(const AActor& Ground)
+{
+    const FBox Box = McpPlacement::DrawnBounds(Ground);
+    for (TActorIterator<AActor> It(Ground.GetWorld()); It && Box.IsValid; ++It)
+    {
+        if (*It == &Ground || McpPlacement::IsBoundsOnlyActor(*It))
+        {
+            continue;
+        }
+        const FBox Other = McpPlacement::DrawnBounds(**It);
+        const bool bOver = Other.IsValid && Other.Min.X < Box.Max.X && Other.Max.X > Box.Min.X && Other.Min.Y < Box.Max.Y &&
+                           Other.Max.Y > Box.Min.Y;
+        if (bOver && Other.Min.Z <= Box.Max.Z + RestToleranceCm && Other.Max.Z > Box.Max.Z)
+        {
+            return true;
+        }
+    }
+    return false;
+}
 } // namespace
 
 FString PinnedReason(const AActor* Actor)
 {
-    if (McpPlacement::McpIsGroundLike(Actor))
+    if (McpPlacement::McpIsGroundLike(Actor) && (Actor->GetClass()->GetName().Contains(TEXT("Landscape")) || HoldsSomething(*Actor)))
     {
         return TEXT("a floor or landscape: what other actors stand on is never moved");
     }

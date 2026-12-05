@@ -13,7 +13,7 @@ inline const TArray<FString>& Input()
 		TEXT("add_legacy_axis_mapping"), TEXT("remove_legacy_axis_mapping"),
 		TEXT("set_input_trigger"), TEXT("set_input_modifier"),
 		TEXT("enable_input_mapping"),
-		TEXT("get_input_info")
+		TEXT("get_input_info"), TEXT("audit_input")
 	};
 	return Actions;
 }

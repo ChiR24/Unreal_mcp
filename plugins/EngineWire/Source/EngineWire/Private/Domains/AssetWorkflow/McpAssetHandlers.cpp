@@ -6,11 +6,18 @@
 #include "Core/Routing/McpConsolidatedActionRouting.h"
 #include "Domains/AssetQuery/McpAssetQueryPrivate.h"
 #include "Domains/AssetWorkflow/Analysis/McpAssetDiff.h"
+#include "Domains/AssetWorkflow/Audit/McpAssetAudit.h"
+#include "Domains/AssetWorkflow/GraphIr/McpGraphIrCore.h"
+#include "Domains/AssetWorkflow/EGraph/Blueprint/McpBlueprintEGraphHandlers.h"
+#include "Domains/AssetWorkflow/EGraph/McpMaterialEGraphHandlers.h"
+#include "Domains/AssetWorkflow/Localization/McpLocalizationCheck.h"
+#include "Domains/AssetWorkflow/ImportCleanup/McpImportCleanup.h"
 #include "Domains/AssetWorkflow/Materials/McpAssetMeshMats.h"
 #include "Domains/AssetWorkflow/Materials/McpMaterialParent.h"
 #include "Domains/AssetWorkflow/Rename/McpAssetRenameGuard.h"
 
 // Handler shard headers.
+#include "Domains/AssetWorkflow/DataAssets/McpDataAssets.h"
 #include "Domains/AssetWorkflow/DataRegistries/McpDataRegistries.h"
 #include "Domains/AssetWorkflow/Reimport/McpAssetReimport.h"
 #include "Domains/AssetWorkflow/DataTables/McpAssetDataTableShared.h"
@@ -24,6 +31,12 @@ namespace McpMeshCollision
 {
     bool HandleSetMeshCollision(UEngineWireSubsystem* Bridge, const FString& RequestId,
                                 const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
+}
+// process_asset process=mesh_build (Optimization/McpAssetMeshBuild.cpp).
+namespace McpMeshBuild
+{
+    bool HandleSetMeshBuildSettings(UEngineWireSubsystem* Bridge, const FString& RequestId,
+                                    const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
 }
 // export_mesh (Export/McpAssetMeshExport.cpp).
 namespace McpMeshExport
@@ -125,8 +138,34 @@ bool UEngineWireSubsystem::HandleAssetAction(
     return HandleListAssets(RequestId, Payload, RequestingSocket);
   if (Lower == TEXT("generate_report"))
     return HandleGenerateReport(RequestId, Payload, RequestingSocket);
+  if (Lower == TEXT("audit_project"))
+    return McpAssetAudit::HandleAuditProject(this, RequestId, Payload, RequestingSocket);
+  if (Lower == TEXT("audit_localization"))
+    return McpLocalizationCheck::HandleAudit(this, RequestId, Payload, RequestingSocket);
+  if (Lower == TEXT("audit_import"))
+    return McpImportCleanup::HandleAuditImport(this, RequestId, Payload, RequestingSocket);
+  if (Lower == TEXT("clean_import"))
+    return McpImportCleanup::HandleCleanImport(this, RequestId, Payload, RequestingSocket);
   if (Lower == TEXT("diff_asset"))
     return McpAssetDiff::HandleDiffAsset(this, RequestId, Payload, RequestingSocket);
+  if (Lower == TEXT("export_graph_ir"))
+    return McpGraphIr::HandleExport(this, RequestId, Payload, RequestingSocket);
+  if (Lower == TEXT("diff_graph_ir"))
+    return McpGraphIr::HandleDiff(this, RequestId, Payload, RequestingSocket);
+  if (Lower == TEXT("apply_graph_ir"))
+    return McpGraphIr::HandleApply(this, RequestId, Payload, RequestingSocket);
+  if (Lower == TEXT("simplify_blueprint_graph"))
+    return McpBlueprintEGraph::HandleSimplify(this, RequestId, Payload, RequestingSocket);
+  if (Lower == TEXT("simplify_material_graph"))
+    return McpMaterialEGraph::HandleSimplify(this, RequestId, Payload, RequestingSocket);
+  if (Lower == TEXT("calibrate_material_costs"))
+    return McpMaterialEGraph::HandleCalibrate(this, RequestId, Payload, RequestingSocket);
+  if (Lower == TEXT("share_material_parents"))
+    return McpMaterialEGraph::HandleShareParents(this, RequestId, Payload, RequestingSocket);
+  if (Lower == TEXT("find_equivalent_materials"))
+    return McpMaterialEGraph::HandleFindEquivalent(this, RequestId, Payload, RequestingSocket);
+  if (Lower == TEXT("suggest_material_functions"))
+    return McpMaterialEGraph::HandleSuggestFunctions(this, RequestId, Payload, RequestingSocket);
   if (Lower == TEXT("create_thumbnail") || Lower == TEXT("generate_thumbnail"))
     return HandleGenerateThumbnail(RequestId, Payload, RequestingSocket);
   if (Lower == TEXT("add_material_parameter"))
@@ -153,6 +192,8 @@ bool UEngineWireSubsystem::HandleAssetAction(
     return McpAssetQueryHandlers::HandleCaptionAssets(this, RequestId, Payload, RequestingSocket);
   if (Lower == TEXT("find_assets_like"))
     return McpAssetQueryHandlers::HandleFindAssetsLike(this, RequestId, Payload, RequestingSocket);
+  if (Lower == TEXT("create_data_asset"))
+    return McpDataAssets::HandleCreate(this, RequestId, Payload, RequestingSocket);
   if (McpDataRegistries::Handle(this, RequestId, Lower, Payload, RequestingSocket))
     return true;
 
@@ -173,6 +214,8 @@ bool UEngineWireSubsystem::HandleAssetAction(
     return McpMeshMaterials::HandleSetMeshMaterials(this, RequestId, Payload, RequestingSocket);
   if (Lower == TEXT("set_mesh_collision"))
     return McpMeshCollision::HandleSetMeshCollision(this, RequestId, Payload, RequestingSocket);
+  if (Lower == TEXT("set_mesh_build_settings"))
+    return McpMeshBuild::HandleSetMeshBuildSettings(this, RequestId, Payload, RequestingSocket);
   if (Lower == TEXT("export_mesh"))
     return McpMeshExport::HandleExportMesh(this, RequestId, Payload, RequestingSocket);
 

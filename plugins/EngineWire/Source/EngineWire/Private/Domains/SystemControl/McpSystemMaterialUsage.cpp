@@ -65,7 +65,7 @@ public:
                 // A file time is whole seconds, so a save in the same second as the flag counts as after it.
                 const FDateTime Now = FDateTime::UtcNow();
                 FScopeLock Lock(&GMcpInstanceUsageMutex);
-                GMcpInstanceUsage.Add(FString::ConstructFromPtrSize(V + 9, int32(At - V) - 9) + TEXT("|") + FString::FromInt(Usage),
+                GMcpInstanceUsage.Add(MCP_STRING_FROM_PTR_SIZE(V + 9, int32(At - V) - 9) + TEXT("|") + FString::FromInt(Usage),
                                       FDateTime(Now.GetYear(), Now.GetMonth(), Now.GetDay(), Now.GetHour(), Now.GetMinute(), Now.GetSecond()));
                 return;
             }
@@ -226,6 +226,14 @@ TArray<TSharedPtr<FJsonValue>> McpMissingMaterialUsage(UObject *Asset)
         for (const FSkeletalMaterial &Slot : Skeletal->GetMaterials())
         {
             McpCheckUsage(Slot.MaterialInterface, McpSkeletalNeed, FString(), Out);
+        }
+    }
+    else if (const AActor *Actor = Cast<AActor>(Asset))
+    {
+        TInlineComponentArray<UPrimitiveComponent *> Parts(Actor);
+        for (const UPrimitiveComponent *Part : Parts)
+        {
+            McpCheckComponent(Part, Part->GetName(), Out);
         }
     }
     else if (const UBlueprint *Blueprint = Cast<UBlueprint>(Asset))

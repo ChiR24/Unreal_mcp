@@ -30,5 +30,14 @@ bool McpResolveElementPath(UObject* Root, const FString& Path, bool bWrite, FMcp
 /** Reports a write through Path to its owner as the details panel does: a chain event from the member down. */
 void McpNotifyElementWrite(const FMcpElementPath& Path);
 
+/**
+ * Reports a write of Leaf, reached from Owner by the dotted ResolvedPath (its member, then struct members down to it), as
+ * the details panel does: a chain event from the member down. A class that handles its edits in
+ * PostEditChangeChainProperty alone (a spline rebuilds its curves there when bClosedLoop changes) heard nothing from a
+ * plain PostEditChangeProperty; every other class still gets that, the chain event's default forwarding to it. A path
+ * that leaves Owner through an object reference is reported as before, with only its member named.
+ */
+void McpNotifyPathWrite(UObject* Owner, const FString& ResolvedPath, FProperty* Leaf);
+
 /** The property name a path starts with: Items for Items[2].Damage, Mesh for Mesh.Material. */
 FString McpPathHead(const FString& Path);

@@ -111,7 +111,7 @@ TSharedPtr<FJsonObject> DisconnectMetaSoundPins(UMetaSoundSource* MetaSound, con
 		// With both ends given, the one link into the input must come from that output.
 		if (!From || !Connected)
 		{
-			ProblemCode = TEXT("NOT_CONNECTED");
+			ProblemCode = TEXT("NO_LINK");
 			Problem = FString::Printf(TEXT("input '%s' has no link"), *TargetPin);
 		}
 		else if (bBySource && (Connected->GetID() != SourceId || From->VertexID != Output->VertexID))
@@ -125,7 +125,7 @@ TSharedPtr<FJsonObject> DisconnectMetaSoundPins(UMetaSoundSource* MetaSound, con
 	else if (Problem.IsEmpty())
 	{
 		Removed = Builder.FindNodeInputsConnectedToNodeOutput(SourceId, Output->VertexID).Num();
-		if (Removed == 0) { ProblemCode = TEXT("NOT_CONNECTED"); Problem = FString::Printf(TEXT("output '%s' has no link"), *SourcePin); }
+		if (Removed == 0) { ProblemCode = TEXT("NO_LINK"); Problem = FString::Printf(TEXT("output '%s' has no link"), *SourcePin); }
 		else if (!Builder.RemoveEdgesFromNodeOutput(SourceId, Output->VertexID))
 		{
 			Removed = 0;

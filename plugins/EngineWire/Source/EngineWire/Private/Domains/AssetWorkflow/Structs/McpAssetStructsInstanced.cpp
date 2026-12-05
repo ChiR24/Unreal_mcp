@@ -100,11 +100,13 @@ bool HandleStructPropertyAction(
     OutResult = MakeShared<FJsonObject>();
 
     // Every branch returns true: the dispatcher sends OutResult only then, and a false return would lose the refusal
-    // written into it behind the queue's own UNKNOWN_ACTION.
+    // written into it behind the queue's own UNKNOWN_ACTION. The code goes in errorCode, as the enum handlers write it:
+    // held in error alone it reached the caller as UNREAL_EXECUTION_ERROR, ASSET_NOT_FOUND buried in the detail.
     const auto Fail = [&OutResult](const TCHAR* Code, const FString& Message)
     {
         OutResult->SetBoolField(TEXT("success"), false);
-        OutResult->SetStringField(TEXT("error"), Code);
+        OutResult->SetStringField(TEXT("error"), Message);
+        OutResult->SetStringField(TEXT("errorCode"), Code);
         OutResult->SetStringField(TEXT("message"), Message);
         return true;
     };

@@ -36,9 +36,16 @@ const CINE_CAM = `CineCam_${ts}`;
 const CINE_CAM_2 = `CineCamB_${ts}`;
 const RIG_NAME = `CameraRig_${ts}`;
 const CRANE_NAME = `CameraCrane_${ts}`;
-const SHAKE_PATH = '/Engine/Sequencer/DefaultCameraShake.DefaultCameraShake';
+// The engine ships no camera shake asset: the shake the track plays is a Blueprint of CameraShakeBase made here.
+const SHAKE_NAME = `BP_SeqShake_${ts}`;
+const SHAKE_PATH = `${TEST_FOLDER}/${SHAKE_NAME}`;
 const MAT_PATH = '/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial';
-const ANIM_PATH = '/Game/Animations/SequenceAnim.Default';
+// The skeletal animation tracks play a clip of the engine's skeletal cube on a skeletal mesh actor wearing it.
+const SKEL_MESH_PATH = '/Engine/EngineMeshes/SkeletalCube';
+const SKELETON_PATH = '/Engine/EngineMeshes/SkeletalCube_Skeleton';
+const ANIM_NAME = `AS_SeqCube_${ts}`;
+const ANIM_PATH = `${TEST_FOLDER}/${ANIM_NAME}`;
+const SKEL_ACTOR = `SeqSkelActor_${ts}`;
 
 // === RECORD REPLAY / TAKE RECORDER (L4/L5) CASE STATE ===
 const TAKE_SEQ_NAME = `SEQ_Take_${ts}`;
@@ -50,6 +57,10 @@ const TAKE_PRESET_PATH = '/Game/TakePresets/DefaultTakePreset.DefaultTakePreset'
 const testCases = [
   // === SETUP ===
   { scenario: 'Setup: spawn sequence actor A', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: ACTOR_A, location: { x: 0, y: 0, z: 100 } }, expected: 'success|already exists' },
+  // The material tracks animate the material in actor A's first slot; the engine's cube has its own default there.
+  { scenario: 'Setup: actor A wears the basic shape material', toolName: 'control_actor', arguments: { action: 'set_material', actorName: ACTOR_A, materialPath: MAT_PATH, materialSlot: 0 }, expected: 'success' },
+  { scenario: 'Setup: spawn the skeletal mesh actor', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Script/Engine.SkeletalMeshActor', meshPath: SKEL_MESH_PATH, actorName: SKEL_ACTOR, location: { x: -200, y: 0, z: 100 } }, expected: 'success' },
+  { scenario: 'Setup: a 2 s clip of its skeleton', toolName: 'animation_physics', arguments: { action: 'create_animation_sequence', name: ANIM_NAME, path: TEST_FOLDER, skeletonPath: SKELETON_PATH, numFrames: 60, frameRate: 30 }, expected: 'success' },
   { scenario: 'Setup: spawn sequence actor B', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Sphere', actorName: ACTOR_B, location: { x: 200, y: 0, z: 100 } }, expected: 'success|already exists' },
 
   // === CREATE / OPEN ===
@@ -64,7 +75,8 @@ const testCases = [
   { scenario: 'ADD: add_camera', toolName: 'manage_sequence', arguments: { action: 'add_camera', path: SEQUENCE_PATH, spawnable: true }, expected: 'success|already exists' },
   // Another kind of asset at the path got a camera spawned into the level and a "bound" success with no binding.
   { scenario: 'ERROR: add_camera refuses an asset that is not a Level Sequence', toolName: 'manage_sequence', arguments: { action: 'add_camera', path: '/Engine/BasicShapes/Cube' }, expected: 'error|INVALID_SEQUENCE' },
-  { scenario: 'ADD: add_actor', toolName: 'manage_sequence', arguments: { action: 'add_actor', path: SEQUENCE_PATH, actorName: ACTOR_A }, expected: 'success|already exists', captureResult: { key: 'actorBindingId', fromField: 'result.bindingGuid' } },
+  { scenario: 'ADD: add_actor', toolName: 'manage_sequence', arguments: { action: 'add_actor', path: SEQUENCE_PATH, actorName: ACTOR_A }, expected: 'success|already exists', captureResult: { key: 'actorBindingId', fromField: 'result.results', where: { path: 'name', equals: ACTOR_A }, selectField: 'bindingGuid' } },
+  { scenario: 'Setup: bind the skeletal mesh actor', toolName: 'manage_sequence', arguments: { action: 'add_actor', path: SEQUENCE_PATH, actorName: SKEL_ACTOR }, expected: 'success', captureResult: { key: 'skelBindingId', fromField: 'result.results', where: { path: 'name', equals: SKEL_ACTOR }, selectField: 'bindingGuid' } },
   { scenario: 'ADD: add_actors', toolName: 'manage_sequence', arguments: { action: 'add_actors', path: SEQUENCE_PATH, actorNames: [ACTOR_A, ACTOR_B] }, expected: 'success|already exists' },
   // A sequence copied with its level binds the first level's actors: rebind points the bindings of those names here.
   { scenario: 'ADD: add_actors rebind keeps the binding of that name', toolName: 'manage_sequence', arguments: { action: 'add_actors', path: SEQUENCE_PATH, actorNames: [ACTOR_A], rebind: true }, expected: 'success', assertions: [{ path: 'structuredContent.result.results.0.rebound', equals: true, label: 'the binding of that name now points at the actor' }, { path: 'structuredContent.result.successful', equals: 1, label: 'one actor bound' }] },
@@ -154,7 +166,9 @@ const testCases = [
   // create_master_sequence
   { scenario: 'CINEMATICS: create_master_sequence', toolName: 'manage_sequence', arguments: { action: 'create_master_sequence', name: MASTER_NAME, path: TEST_FOLDER }, expected: 'success|already exists' },
   { scenario: 'CINEMATICS: create_master_sequence optional', toolName: 'manage_sequence', arguments: { action: 'create_master_sequence', name: MASTER_NAME_2, path: TEST_FOLDER, assetPath: MASTER_PATH_2 }, expected: 'success|already exists' },
-  // add_subsequence
+  // add_subsequence: the two sequences played inside the others, made here.
+  { scenario: 'Setup: create the subsequence', toolName: 'manage_sequence', arguments: { action: 'create', path: SUB_PATH }, expected: 'success' },
+  { scenario: 'Setup: create the second subsequence', toolName: 'manage_sequence', arguments: { action: 'create', path: SUB_PATH_2 }, expected: 'success' },
   { scenario: 'CINEMATICS: add_subsequence', toolName: 'manage_sequence', arguments: { action: 'add_subsequence', path: SEQUENCE_PATH, subsequencePath: SUB_PATH }, expected: 'success|already exists' },
   { scenario: 'CINEMATICS: add_subsequence optional', toolName: 'manage_sequence', arguments: { action: 'add_subsequence', path: MASTER_PATH, subsequencePath: SUB_PATH_2, rowIndex: 0, startFrame: 10, endFrame: 70, save: true }, expected: 'success|already exists' },
   // add_shot_track
@@ -190,6 +204,7 @@ const testCases = [
   { scenario: 'ERROR: screenshot camera with a location too', toolName: 'control_editor', arguments: { action: 'screenshot', camera: CINE_CAM_2, location: { x: 0, y: 0, z: 0 } }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: screenshot camera naming no actor', toolName: 'control_editor', arguments: { action: 'screenshot', camera: `NoSuchCamera_${ts}` }, expected: 'error|ACTOR_NOT_FOUND' },
   // add_camera_shake_track
+  { scenario: 'Setup: create the camera shake Blueprint', toolName: 'manage_blueprint', arguments: { action: 'create', name: SHAKE_NAME, savePath: TEST_FOLDER, parentClass: '/Script/Engine.CameraShakeBase' }, expected: 'success' },
   { scenario: 'CINEMATICS: add_camera_shake_track', toolName: 'manage_sequence', arguments: { action: 'add_camera_shake_track', path: SEQUENCE_PATH, cameraShakePath: SHAKE_PATH }, expected: 'success|already exists' },
   { scenario: 'CINEMATICS: add_camera_shake_track bound to a camera', toolName: 'manage_sequence', arguments: { action: 'add_camera_shake_track', path: SEQUENCE_PATH, cameraShakeClass: SHAKE_PATH, cameraName: CINE_CAM, startFrame: 0, durationFrames: 30, endFrame: 30, rowIndex: 0, save: true }, expected: 'success|already exists' },
   // configure_camera_rig_rail
@@ -215,9 +230,9 @@ const testCases = [
   // add_skeletal_animation_track
   { scenario: 'CINEMATICS: add_skeletal_animation_track refuses an actor with no skeletal mesh', toolName: 'manage_sequence', arguments: { action: 'add_skeletal_animation_track', path: SEQUENCE_PATH, actorName: ACTOR_A, animationSequencePath: ANIM_PATH }, expected: 'error' },
   { scenario: 'CINEMATICS: add_skeletal_animation_track refuses a component that is not a skeletal mesh', toolName: 'manage_sequence', arguments: { action: 'add_skeletal_animation_track', path: SEQUENCE_PATH, actorName: ACTOR_A, componentName: 'StaticMeshComponent0', animationSequencePath: ANIM_PATH }, expected: 'error' },
-  { scenario: 'CINEMATICS: add_skeletal_animation_track optional', toolName: 'manage_sequence', arguments: { action: 'add_skeletal_animation_track', path: SEQUENCE_PATH, animationPath: ANIM_PATH, bindingGuid: '${captured:actorBindingId}', startFrame: 0, durationFrames: 48, endFrame: 48, rowIndex: 0, save: true }, expected: 'success|already exists' },
+  { scenario: 'CINEMATICS: add_skeletal_animation_track optional', toolName: 'manage_sequence', arguments: { action: 'add_skeletal_animation_track', path: SEQUENCE_PATH, animationPath: ANIM_PATH, bindingGuid: '${captured:skelBindingId}', startFrame: 0, durationFrames: 48, endFrame: 48, rowIndex: 0, save: true }, expected: 'success|already exists' },
   // An overlapping clip crossfades over its ease frames.
-  { scenario: 'CINEMATICS: add_skeletal_animation_track eased in and out', toolName: 'manage_sequence', arguments: { action: 'add_skeletal_animation_track', path: SEQUENCE_PATH, animationPath: ANIM_PATH, bindingGuid: '${captured:actorBindingId}', startFrame: 36, durationFrames: 48, easeInFrames: 12, easeOutFrames: 12 }, expected: 'success|already exists' },
+  { scenario: 'CINEMATICS: add_skeletal_animation_track eased in and out', toolName: 'manage_sequence', arguments: { action: 'add_skeletal_animation_track', path: SEQUENCE_PATH, animationPath: ANIM_PATH, bindingGuid: '${captured:skelBindingId}', startFrame: 36, durationFrames: 48, easeInFrames: 12, easeOutFrames: 12 }, expected: 'success|already exists' },
   // add_transform_track
   { scenario: 'CINEMATICS: add_transform_track', toolName: 'manage_sequence', arguments: { action: 'add_transform_track', path: SEQUENCE_PATH, actorName: ACTOR_A }, expected: 'success|already exists' },
   { scenario: 'CINEMATICS: add_transform_track optional', toolName: 'manage_sequence', arguments: { action: 'add_transform_track', path: SEQUENCE_PATH, bindingGuid: '${captured:actorBindingId}', startFrame: 24, durationFrames: 24, endFrame: 48, rowIndex: 1, save: true }, expected: 'success|already exists' },
@@ -231,6 +246,7 @@ const testCases = [
   // === CINEMATICS (L1) CLEANUP ===
   { scenario: 'Cleanup: delete master sequence B', toolName: 'manage_asset', arguments: { action: 'delete', path: MASTER_PATH_2, force: true }, expected: 'success|not found' },
   { scenario: 'Cleanup: delete master sequence', toolName: 'manage_asset', arguments: { action: 'delete', path: MASTER_PATH, force: true }, expected: 'success|not found' },
+  { scenario: 'Cleanup: delete the subsequences and the camera shake', toolName: 'manage_asset', arguments: { action: 'delete', paths: [SUB_PATH, SUB_PATH_2, SHAKE_PATH], force: true }, expected: 'success|not found' },
   { scenario: 'Cleanup: delete cine camera actors', toolName: 'control_actor', arguments: { action: 'delete', actorName: CINE_CAM }, expected: 'success|not found' },
   { scenario: 'Cleanup: delete cine camera actor B', toolName: 'control_actor', arguments: { action: 'delete', actorName: CINE_CAM_2 }, expected: 'success|not found' },
   { scenario: 'Cleanup: delete camera rig actor', toolName: 'control_actor', arguments: { action: 'delete', actorName: RIG_NAME }, expected: 'success|not found' },
@@ -246,8 +262,8 @@ const testCases = [
   // === FOLDER DELETE REGRESSION ===
   { scenario: 'Setup: create LevelSequence folder-delete folder', toolName: 'manage_asset', arguments: { action: 'create_folder', path: FOLDER_DELETE_TEST_FOLDER }, expected: 'success|already exists' },
   { scenario: 'Setup: create LevelSequence folder-delete asset', toolName: 'manage_sequence', arguments: { action: 'create', name: FOLDER_DELETE_SEQUENCE_NAME, path: FOLDER_DELETE_TEST_FOLDER }, expected: 'success|already exists' },
-  { scenario: 'Regression: delete folder containing LevelSequence asset', toolName: 'manage_asset', arguments: { action: 'delete', path: FOLDER_DELETE_TEST_FOLDER, force: true }, expected: 'success', assertions: [{ path: 'structuredContent.data.result.success', equals: true }, { path: 'structuredContent.data.result.existsAfter', equals: false }] },
-  { scenario: 'Regression: LevelSequence asset removed by folder delete', toolName: 'manage_asset', arguments: { action: 'exists', assetPath: FOLDER_DELETE_SEQUENCE_PATH }, expected: 'success', assertions: [{ path: 'structuredContent.data.result.exists', equals: false }] },
+  { scenario: 'Regression: delete folder containing LevelSequence asset', toolName: 'manage_asset', arguments: { action: 'delete', path: FOLDER_DELETE_TEST_FOLDER, force: true }, expected: 'success', assertions: [{ path: 'structuredContent.result.success', equals: true }, { path: 'structuredContent.result.existsAfter', equals: false }] },
+  { scenario: 'Regression: LevelSequence asset removed by folder delete', toolName: 'manage_asset', arguments: { action: 'exists', assetPath: FOLDER_DELETE_SEQUENCE_PATH }, expected: 'success', assertions: [{ path: 'structuredContent.result.exists', equals: false }] },
 
   // === RECORD REPLAY / TAKE RECORDER (L4/L5) ===
   // Dependencies: a dedicated Level Sequence and a spawned actor so the Take
@@ -259,21 +275,21 @@ const testCases = [
   { scenario: 'RECORDREPLAY: create_take_recorder_panel', toolName: 'manage_sequence', arguments: { action: 'create_take_recorder_panel' }, expected: 'success' },
 
   // configure_take_sources (actorName / clearSources / reduceKeys / recordParentHierarchy / recordType)
-  { scenario: 'RECORDREPLAY: configure_take_sources', toolName: 'manage_sequence', arguments: { action: 'configure_take_sources', sequencePath: TAKE_SEQ_PATH, actorName: TAKE_ACTOR, clearSources: false, actors: [TAKE_ACTOR], recordParentHierarchy: true, reduceKeys: true, recordType: '0', recordingSequencePath: TAKE_SEQ_PATH, takeSequencePath: TAKE_SEQ_PATH, frameRate: 30, recordInto: false }, expected: 'success' },
+  { scenario: 'RECORDREPLAY: configure_take_sources', toolName: 'manage_sequence', arguments: { action: 'configure_take_sources', sequencePath: TAKE_SEQ_PATH, actorName: TAKE_ACTOR, clearSources: false, actors: [TAKE_ACTOR], recordParentHierarchy: true, reduceKeys: true, recordType: 'projectDefault', recordingSequencePath: TAKE_SEQ_PATH, takeSequencePath: TAKE_SEQ_PATH, frameRate: 30, recordInto: false }, expected: 'success' },
   // takePresetPath seeds a new take from the preset (no sequence path alongside it).
   { scenario: 'RECORDREPLAY: configure_take_sources from a take preset', toolName: 'manage_sequence', arguments: { action: 'configure_take_sources', takePresetPath: TAKE_PRESET_PATH, actorNames: [TAKE_ACTOR] }, expected: 'success|not found' },
 
   // configure_recorded_tracks (properties / trackNames / tracks / enabled / disableOthers / reduceKeys / recordParentHierarchy / recordType)
-  { scenario: 'RECORDREPLAY: configure_recorded_tracks', toolName: 'manage_sequence', arguments: { action: 'configure_recorded_tracks', sequencePath: TAKE_SEQ_PATH, actorName: TAKE_ACTOR, actorNames: [TAKE_ACTOR], frameRate: 30, recordInto: false, properties: ['RelativeLocation'], trackNames: ['Transform'], tracks: ['Transform'], enabled: true, disableOthers: false, recordParentHierarchy: true, reduceKeys: true, recordType: '0' }, expected: 'success' },
+  { scenario: 'RECORDREPLAY: configure_recorded_tracks', toolName: 'manage_sequence', arguments: { action: 'configure_recorded_tracks', sequencePath: TAKE_SEQ_PATH, actorName: TAKE_ACTOR, actorNames: [TAKE_ACTOR], frameRate: 30, recordInto: false, properties: ['RelativeLocation'], trackNames: ['Transform'], tracks: ['Transform'], enabled: true, disableOthers: false, recordParentHierarchy: true, reduceKeys: true, recordType: 'projectDefault' }, expected: 'success' },
 
   // start_recording (sequence paths, inline sources, duration auto-stop)
-  { scenario: 'RECORDREPLAY: start_recording', toolName: 'manage_sequence', arguments: { action: 'start_recording', sequencePath: TAKE_SEQ_PATH, recordingSequencePath: TAKE_SEQ_PATH, takeSequencePath: TAKE_SEQ_PATH, frameRate: 30, recordInto: false, duration: 30, actorName: TAKE_ACTOR, actorNames: [TAKE_ACTOR], sourceActors: [TAKE_ACTOR], sourceClasses: [], clearSources: true, reduceKeys: true, recordParentHierarchy: false, recordType: '0' }, expected: 'success' },
+  { scenario: 'RECORDREPLAY: start_recording', toolName: 'manage_sequence', arguments: { action: 'start_recording', sequencePath: TAKE_SEQ_PATH, recordingSequencePath: TAKE_SEQ_PATH, takeSequencePath: TAKE_SEQ_PATH, frameRate: 30, recordInto: false, duration: 30, actorName: TAKE_ACTOR, actorNames: [TAKE_ACTOR], sourceActors: [TAKE_ACTOR], sourceClasses: [], clearSources: true, reduceKeys: true, recordParentHierarchy: false, recordType: 'projectDefault' }, expected: 'success' },
 
   // stop_recording (no payload params)
   { scenario: 'RECORDREPLAY: stop_recording', toolName: 'manage_sequence', arguments: { action: 'stop_recording' }, expected: 'success' },
 
   // configure_demo_settings (demoName / friendlyName / additionalOptions / checkpointSaveMaxMSPerFrame / maxRecordTimeSeconds / playbackSpeed / loadDefaultMapOnStop) — no PIE required
-  { scenario: 'RECORDREPLAY: configure_demo_settings', toolName: 'manage_sequence', arguments: { action: 'configure_demo_settings', replayName: DEMO_NAME, prioritizeActors: true, friendlyName: 'McpReplayDemo', additionalOptions: ['-windowed'], checkpointSaveMaxMSPerFrame: 10, maxRecordTimeSeconds: 30, playbackSpeed: 1.0, loadDefaultMapOnStop: false }, expected: 'success' },
+  { scenario: 'RECORDREPLAY: configure_demo_settings', toolName: 'manage_sequence', arguments: { action: 'configure_demo_settings', replayName: DEMO_NAME, prioritizeActors: true, friendlyName: 'McpReplayDemo', additionalOptions: ['ReplayStreamerOverride=Null'], checkpointSaveMaxMSPerFrame: 10, maxRecordTimeSeconds: 30, playbackSpeed: 1.0, loadDefaultMapOnStop: false }, expected: 'success' },
 
   // configure_killcam_duration (durationSeconds / duration / endTime) — no PIE required
   { scenario: 'RECORDREPLAY: configure_killcam_duration', toolName: 'manage_sequence', arguments: { action: 'configure_killcam_duration', durationSeconds: 5.0 }, expected: 'success' },
@@ -300,11 +316,18 @@ const testCases = [
   { scenario: 'Cleanup: delete Take Recorder sequence', toolName: 'manage_asset', arguments: { action: 'delete', path: TAKE_SEQ_PATH, force: true }, expected: 'success|not found' },
   { scenario: 'Cleanup: delete Take Recorder actor', toolName: 'control_actor', arguments: { action: 'delete', actorName: TAKE_ACTOR }, expected: 'success|not found' },
 
+  // === AUDIT ===
+  { scenario: 'AUDIT: audit_sequence checks the test sequence\'s bindings and cuts', toolName: 'manage_sequence', arguments: { action: 'audit_sequence', sequencePath: SEQUENCE_PATH, checks: ['bindings', 'continuity'], subjects: [ACTOR_A] }, expected: 'success', assertions: [{ path: 'structuredContent.result.bindings', gte: 0, label: 'the bindings are counted' }] },
+  { scenario: 'ERROR: audit_sequence refuses a check it does not have', toolName: 'manage_sequence', arguments: { action: 'audit_sequence', sequencePath: SEQUENCE_PATH, checks: ['colour'] }, expected: 'error|INVALID_PARAMETER_VALUE' },
+
   // === CLEANUP ===
   { scenario: 'Cleanup: delete sequence asset', toolName: 'manage_asset', arguments: { action: 'delete', path: SEQUENCE_PATH, force: true }, expected: 'success|not found' },
   { scenario: 'Cleanup: delete actor A', toolName: 'control_actor', arguments: { action: 'delete', actorName: ACTOR_A }, expected: 'success|not found' },
+  { scenario: 'Cleanup: delete the skeletal mesh actor', toolName: 'control_actor', arguments: { action: 'delete', actorName: SKEL_ACTOR }, expected: 'success|not found' },
   { scenario: 'Cleanup: delete actor B', toolName: 'control_actor', arguments: { action: 'delete', actorName: ACTOR_B }, expected: 'success|not found' },
   { scenario: 'Cleanup: delete sequence camera', toolName: 'control_actor', arguments: { action: 'delete', actorName: 'SequenceCamera' }, expected: 'success|not found' },
 ];
 
-runToolTests('manage-sequence', testCases, { folder: TEST_FOLDER });
+// SOURCE_CONTROL_UNAVAILABLE: a project left with revision control on and its provider unreachable (Subversion with
+// no working copy, selected by an earlier suite) renames nothing; rename says so and is skipped there.
+runToolTests('manage-sequence', testCases, { folder: TEST_FOLDER, absentOn: ['SOURCE_CONTROL_UNAVAILABLE'] });

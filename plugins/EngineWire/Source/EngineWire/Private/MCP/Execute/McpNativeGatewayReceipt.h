@@ -62,6 +62,13 @@ struct FMcpPageOwner
 /** The characters one execute reply may hold before it is paged or refused (an image's own length is added to it). */
 inline constexpr int32 McpReplyCharBudget = 100000;
 
+/** The size a result's largest list pages at when the call sets no options.maxReplyChars, from successful execute
+ *  replies over the plugin's live suites (1,511 replies: p50 230, p95 1,396, p99 4,749 characters): the p99, rounded up.
+ *  At the p95 a page held two or three rows of a 100-actor list once the page block took its share, so a list took
+ *  dozens of calls; here 99 replies in 100 go out whole and a longer one whose size is one top-level list comes a page
+ *  at a time (a level's 100 actors in 10 pages). Anything that cannot page is sent whole up to McpReplyCharBudget. */
+inline constexpr int32 McpReplyPageChars = 5000;
+
 /** One page of such a result: the result with its array cut to what fits, and the page block (field, offset,
  *  returned, total; cursor and nextCall while items remain). */
 struct FMcpResultPage
