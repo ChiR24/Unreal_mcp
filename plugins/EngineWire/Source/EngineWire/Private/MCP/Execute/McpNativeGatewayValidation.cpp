@@ -162,9 +162,9 @@ TSharedPtr<FJsonObject> ValidateAndResolveGatewayExecute(
 			GatewaySchemaViolationGuidance(ParentTool, LegacyAction, Violation.Pointer, InputSchema));
 	}
 
-	// Availability gate: a feature the record's compiled list names that this build left out, an engine older than its
-	// minEngineVersion, or a capability whose
-	// editorStates exclude "edit" with no running world; refused up front instead of failing deep in a handler.
+	// Availability gate (McpCheckAvailabilityGate): an integration switched off, a feature the record's compiled list
+	// names that this build left out, an engine role nothing plays on this engine, Live Coding compiling, or a
+	// capability whose editorStates exclude the editor's state; refused up front instead of failing deep in a handler.
 	{
 		FString GateCode;
 		FString GateMessage;
