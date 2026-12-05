@@ -1246,23 +1246,26 @@ export async function runToolTests(toolName, suiteCases, { folder, absentOn = []
       throw lastError;
     }
 
+    // The actors the setup below places in the open level. They are removed before the run and again after it, every
+    // copy of each (a run that stopped early left one more each time), so a suite leaves the level as it found it.
+    const SETUP_ACTORS = ['TestBox', 'TestSphere', 'TestActor', 'ParentActor', 'ChildActor', 'NavTestActor', 'TestSpline',
+      'SplineControlPoints', 'NavLinkProxy_Test', 'SmartNavLink_Test', 'TestNavMeshBounds'];
+    async function removeSetupActors() {
+      for (const actorName of SETUP_ACTORS) {
+        for (let copy = 0; copy < 32; copy++) {
+          const response = await callToolOnce({ name: 'control_actor', arguments: { action: 'delete', actorName } }, 5000).catch(() => null);
+          if (!response || !getResponseOutcome(response).actualSuccess) break;
+        }
+      }
+    }
+
     // === CLEANUP: Delete existing test assets from previous runs ===
     console.log('🧹 Cleaning up existing test assets...');
     try {
       // Delete test levels
       await callToolOnce({ name: 'manage_level', arguments: { action: 'unload', levelName: 'MainLevel' } }, 10000).catch(() => {});
 
-      // Delete geometry actors
-      await callToolOnce({ name: 'control_actor', arguments: { action: 'delete', actorName: 'TestBox' } }, 5000).catch(() => {});
-      await callToolOnce({ name: 'control_actor', arguments: { action: 'delete', actorName: 'TestSphere' } }, 5000).catch(() => {});
-      await callToolOnce({ name: 'control_actor', arguments: { action: 'delete', actorName: 'TestActor' } }, 5000).catch(() => {});
-      await callToolOnce({ name: 'control_actor', arguments: { action: 'delete', actorName: 'ParentActor' } }, 5000).catch(() => {});
-      await callToolOnce({ name: 'control_actor', arguments: { action: 'delete', actorName: 'ChildActor' } }, 5000).catch(() => {});
-      await callToolOnce({ name: 'control_actor', arguments: { action: 'delete', actorName: 'NavTestActor' } }, 5000).catch(() => {});
-      await callToolOnce({ name: 'control_actor', arguments: { action: 'delete', actorName: 'TestSpline' } }, 5000).catch(() => {});
-      await callToolOnce({ name: 'control_actor', arguments: { action: 'delete', actorName: 'SplineControlPoints' } }, 5000).catch(() => {});
-      await callToolOnce({ name: 'control_actor', arguments: { action: 'delete', actorName: 'NavLinkProxy_Test' } }, 5000).catch(() => {});
-      await callToolOnce({ name: 'control_actor', arguments: { action: 'delete', actorName: 'SmartNavLink_Test' } }, 5000).catch(() => {});
+      await removeSetupActors();
 
       // Delete test assets (blueprints, materials)
       await callToolOnce({ name: 'manage_asset', arguments: { action: 'delete_asset', path: '/Game/MCPTest/BP_Test' } }, 10000).catch(() => {});
@@ -1275,9 +1278,6 @@ export async function runToolTests(toolName, suiteCases, { folder, absentOn = []
       // Delete foliage types
       await callToolOnce({ name: 'manage_asset', arguments: { action: 'delete_asset', path: '/Game/Foliage/Grass' } }, 10000).catch(() => {});
       await callToolOnce({ name: 'manage_asset', arguments: { action: 'delete_asset', path: '/Game/Foliage/Tree' } }, 10000).catch(() => {});
-
-      // Delete NavMeshBoundsVolume
-      await callToolOnce({ name: 'control_actor', arguments: { action: 'delete', actorName: 'NavMeshBoundsVolume' } }, 5000).catch(() => {});
 
       console.log('✅ Cleanup complete\n');
     } catch (cleanupErr) {
@@ -1772,6 +1772,9 @@ export async function runToolTests(toolName, suiteCases, { folder, absentOn = []
         }
       }
     }
+
+    console.log('🧹 Removing the setup actors from the level...');
+    await removeSetupActors();
 
     const resultsPath = await persistResults(toolName, results);
     summarize(toolName, results, resultsPath);
