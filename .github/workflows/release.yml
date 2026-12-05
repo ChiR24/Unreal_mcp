@@ -142,6 +142,28 @@ jobs:
               -x '*/DerivedDataCache/*'
 
             echo "Plugin archive created"
+
+            # EngineWireRuntime goes into game builds (Development and Test), so it ships in an archive of its own
+            # and a project takes it only when it wants MCP reads of a running game.
+            if [ -d "plugins/EngineWireRuntime" ]; then
+              tar -czvf release-artifacts/EngineWireRuntime-plugin-${VERSION}.tar.gz \
+                --exclude='plugins/*/Binaries' \
+                --exclude='plugins/*/Intermediate' \
+                --exclude='plugins/*/Saved' \
+                --exclude='plugins/*/.cache' \
+                --exclude='plugins/*/DerivedDataCache' \
+                plugins/EngineWireRuntime/
+
+              zip -r release-artifacts/EngineWireRuntime-plugin-${VERSION}.zip \
+                plugins/EngineWireRuntime/ \
+                -x '*/Binaries/*' \
+                -x '*/Intermediate/*' \
+                -x '*/Saved/*' \
+                -x '*/.cache/*' \
+                -x '*/DerivedDataCache/*'
+
+              echo "Runtime plugin archive created"
+            fi
           else
             echo "Plugin directory not found, skipping plugin archive"
           fi
@@ -155,14 +177,18 @@ jobs:
             echo "No plugin archive produced; skipping verification"
             exit 0
           fi
-          FORBIDDEN=$(tar -tzvf "release-artifacts/EngineWire-plugin-${VERSION}.tar.gz" \
-            | awk '{print $NF}' | grep -E '(^|/)(Binaries|Intermediate|Saved|\.cache|DerivedDataCache)(/|$)' || true)
-          if [ -n "$FORBIDDEN" ]; then
-            echo "❌ Plugin archive contains generated build dirs:"
-            echo "$FORBIDDEN"
-            exit 1
-          fi
-          echo "✅ Plugin archive excludes Binaries/Intermediate/Saved/.cache/DerivedDataCache"
+          for ARCHIVE in release-artifacts/EngineWire-plugin-${VERSION}.tar.gz \
+                         release-artifacts/EngineWireRuntime-plugin-${VERSION}.tar.gz; do
+            [ -f "$ARCHIVE" ] || continue
+            FORBIDDEN=$(tar -tzvf "$ARCHIVE" \
+              | awk '{print $NF}' | grep -E '(^|/)(Binaries|Intermediate|Saved|\.cache|DerivedDataCache)(/|$)' || true)
+            if [ -n "$FORBIDDEN" ]; then
+              echo "❌ $ARCHIVE contains generated build dirs:"
+              echo "$FORBIDDEN"
+              exit 1
+            fi
+          done
+          echo "✅ Plugin archives exclude Binaries/Intermediate/Saved/.cache/DerivedDataCache"
 
       - name: Verify the plugin archive carries OR-Tools for every platform
         env:

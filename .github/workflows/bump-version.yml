@@ -161,7 +161,7 @@ jobs:
           MINOR="${REST%%.*}"
           PATCH="${REST#*.}"
           NUMERIC=$(( MAJOR * 10000 + MINOR * 100 + PATCH ))
-          # The bridge plugins and EngineWireRuntime ship in the same archive and carry the same version.
+          # The bridge plugins and EngineWireRuntime are released with EngineWire and carry the same version.
           for UPLUGIN in plugins/EngineWire*/EngineWire*.uplugin; do
             jq --arg v "$VERSION" --argjson n "$NUMERIC" '.VersionName = $v | .Version = $n' "$UPLUGIN" > tmp \
               && mv tmp "$UPLUGIN"
