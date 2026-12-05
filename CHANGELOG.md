@@ -174,8 +174,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 <summary><b>👥 Contributors</b></summary>
 
 - @losadgm for building with clang on engines before 5.8 (#716) and for Blueprint menu ids that do not depend on the editor language (#717).
-- @bsshanghai for reporting the UE 5.2 build error with the old include order (#727).
-- @SoloGorilla for reporting that search did not split CamelCase names (#701).
 
 </details>
 
