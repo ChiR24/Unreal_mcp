@@ -6,6 +6,7 @@
 #include "Foundation/Reflection/McpInstancedStructView.h"
 #include "Foundation/Reflection/McpPropertyReflection.h"
 #include "Safety/McpSafeOperationsAssetSave.h"
+#include "ScopedTransaction.h"
 
 // =============================================================================
 // instanced_struct handler shard
@@ -100,8 +101,8 @@ bool HandleStructPropertyAction(
     OutResult = MakeShared<FJsonObject>();
 
     // Every branch returns true: the dispatcher sends OutResult only then, and a false return would lose the refusal
-    // written into it behind the queue's own UNKNOWN_ACTION. The code goes in errorCode, as the enum handlers write it:
-    // held in error alone it reached the caller as UNREAL_EXECUTION_ERROR, ASSET_NOT_FOUND buried in the detail.
+    // written into it behind the queue's own UNKNOWN_ACTION. The code goes in errorCode, as the enum handlers write it,
+    // and error holds the message (it held the code, which the in-band reply then also used as its text).
     const auto Fail = [&OutResult](const TCHAR* Code, const FString& Message)
     {
         OutResult->SetBoolField(TEXT("success"), false);
@@ -110,6 +111,10 @@ bool HandleStructPropertyAction(
         OutResult->SetStringField(TEXT("message"), Message);
         return true;
     };
+    if (!Params.IsValid())
+    {
+        return Fail(TEXT("INVALID_ARGUMENT"), TEXT("instanced_struct needs a payload object with assetPath and propertyName"));
+    }
 
     FString AssetPath;
     Params->TryGetStringField(TEXT("assetPath"), AssetPath);
@@ -218,7 +223,14 @@ bool HandleStructPropertyAction(
 
         // Validation passed: commit through the type's own copy (a deep copy of
         // the inner struct), so the asset is left unchanged when anything above fails.
-        StructProp->Struct->CopyScriptStruct(StructProp->ContainerPtrToValuePtr<void>(Asset), Scratch.Memory);
+        // One undo step for the write, and the package marked unsaved, so save:false leaves an edit the editor knows of.
+        {
+            const FScopedTransaction Transaction(FText::FromString(TEXT("Set Instanced Struct Property")));
+            Asset->SetFlags(RF_Transactional);
+            Asset->Modify();
+            StructProp->Struct->CopyScriptStruct(StructProp->ContainerPtrToValuePtr<void>(Asset), Scratch.Memory);
+        }
+        Asset->MarkPackageDirty();
 
         // Optional persistence opt-out, default true. The read used to sit
         // behind `if (!bSave)` on a bSave that was always true, so save=false

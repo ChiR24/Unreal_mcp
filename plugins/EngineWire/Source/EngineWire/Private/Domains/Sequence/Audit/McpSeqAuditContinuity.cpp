@@ -82,6 +82,14 @@ void ReadContinuity(ULevelSequence& Sequence, UWorld* World, const TArray<AActor
     const FFrameTime OneFrame = FFrameRate::TransformTime(FFrameTime(1), Display, Ticks);
     for (int32 Index = 1; Index < Cuts.Num(); ++Index)
     {
+        // A camera bound inside a nested sequence has its GUID, and its keys, in that sequence: looked up in this one it
+        // would name another actor or none, so such a cut is counted and left unjudged.
+        if (Cuts[Index - 1]->GetCameraBindingID().GetRelativeSequenceID() != MovieSceneSequenceID::Root ||
+            Cuts[Index]->GetCameraBindingID().GetRelativeSequenceID() != MovieSceneSequenceID::Root)
+        {
+            ++Read.CutsInSubSequences;
+            continue;
+        }
         AActor* From = Resolve(Sequence, World, Cuts[Index - 1]->GetCameraBindingID().GetGuid());
         AActor* To = Resolve(Sequence, World, Cuts[Index]->GetCameraBindingID().GetGuid());
         if (!From || !To || From == To)

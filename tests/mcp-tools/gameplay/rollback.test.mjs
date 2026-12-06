@@ -37,7 +37,10 @@ const testCases = [
   { scenario: 'Setup: stop Play', toolName: 'control_editor', arguments: { action: 'stop' }, expected: 'success' },
   net('Setup: prediction, async physics and history capture', 'configure_lag_compensation', { prediction: true, historyCapture: true, fixedStepMs: 20, maxLatencyMs: 500, replicationMode: 'resimulation', actors: [LOW, HIGH, FLY], paths: [] }),
   { scenario: 'Setup: Play with a history', toolName: 'control_editor', arguments: { action: 'play' }, expected: 'success', timeoutMs: 30000 },
-  net('VERIFY: the rollback replays the falling cubes exactly', 'test_rollback', { actorNames: [LOW, HIGH], frames: 40, rewindFrames: 12 }, [
+  // One rewind here (syncRounds 0): in the first second and a half of Play the engine's resimulation of the same falling
+  // cubes differs by a few metres a second between rollbacks that start one step apart, which the SyncTest rounds of the
+  // later cases (default 16, on the same bodies once Play has run) do not see.
+  net('VERIFY: the rollback replays the falling cubes exactly', 'test_rollback', { actorNames: [LOW, HIGH], frames: 40, rewindFrames: 12, syncRounds: 0 }, [
     { path: `${R}.verdict`, equals: 'ok', label: 'ok' },
     { path: `${R}.bodies`, equals: 2, label: 'both cubes' },
     { path: `${R}.framesRecorded`, gte: 40, label: '40 steps recorded' },
@@ -58,6 +61,8 @@ const testCases = [
   net('VERIFY: every replicated body by default, held to 0.01 cm', 'test_rollback', { toleranceCm: 0.01, timeoutSeconds: 30 }, [
     { path: `${R}.toleranceCm`, equals: 0.01, label: 'tolerance taken' },
     { path: `${R}.verdict`, equals: 'ok', label: 'still ok' },
+    { path: `${R}.syncRounds`, equals: 16, label: 'every SyncTest round ran' },
+    { path: `${R}.syncStepsCompared`, gte: 100, label: 'each round compared step by step' },
     { path: `${R}.bodies`, gte: 2, label: 'the cubes found' }]),
   net('ERROR: no such body', 'test_rollback', { actorNames: ['NoSuchBody'] }, [], 'error|NO_BODIES'),
   { scenario: 'Cleanup: stop Play', toolName: 'control_editor', arguments: { action: 'stop' }, expected: 'success' },

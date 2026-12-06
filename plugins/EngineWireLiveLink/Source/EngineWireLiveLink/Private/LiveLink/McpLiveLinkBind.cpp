@@ -16,6 +16,8 @@
 #include "Editor.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
+#include "Foundation/McpCapabilityPrincipal.h"
+#include "Foundation/McpOwnTransaction.h"
 #include "ILiveLinkClient.h"
 #if MCP_HAS_LIVELINK_BROADCAST
 #include "LiveLinkBroadcastComponent.h"
@@ -126,6 +128,14 @@ bool HandleBindLiveLinkSubject(UEngineWireSubsystem& Bridge, const FString& Requ
 		Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("No actor '%s' in the level."), Actor ? *From : *ActorName), TEXT("NOT_FOUND"));
 		return true;
 	}
+	for (const AActor* Changed : {Actor, Source})
+	{
+		if (Changed && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Changed))
+		{
+			Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s is in a level outside this caller's paths. Nothing was changed."), *Changed->GetActorLabel()), TEXT("PATH_NOT_PERMITTED"));
+			return true;
+		}
+	}
 	const FString TargetName = GetJsonStringField(Payload, TEXT("componentName"));
 	UActorComponent* Named = TargetName.IsEmpty() ? nullptr : NamedComponent(*Actor, TargetName);
 	if (!TargetName.IsEmpty() && !Named)
@@ -135,6 +145,8 @@ bool HandleBindLiveLinkSubject(UEngineWireSubsystem& Bridge, const FString& Requ
 	}
 
 	const FName Subject(*SubjectName);
+	// The broadcast, the controller and its settings are one undo step, taken back when the binding cannot be made.
+	FMcpOwnTransaction Transaction(NSLOCTEXT("McpLiveLink", "BindSubject", "Bind Live Link Subject"));
 #if MCP_HAS_LIVELINK_BROADCAST
 	ULiveLinkBroadcastComponent* Broadcaster = Source ? Broadcast(*Source, Subject) : nullptr;
 	if (Broadcaster)
@@ -165,11 +177,9 @@ bool HandleBindLiveLinkSubject(UEngineWireSubsystem& Bridge, const FString& Requ
 	{
 		const FString Why = !ForRole ? FString::Printf(TEXT("No Live Link controller drives the %s role."), *ShortRole(Role->GetName()))
 			: FString::Printf(TEXT("'%s' has no %s for the %s controller to drive."), *ActorName, *ForRole->GetDesiredComponentClass()->GetName(), *ForRole->GetClass()->GetName());
-		if (bMade)
-		{
-			Binding->DestroyComponent();
-		}
-		Bridge.SendAutomationError(Socket, RequestId, Why, !ForRole ? TEXT("NO_CONTROLLER") : TEXT("NO_TARGET"));
+		const bool bUndone = Transaction.Undo();
+		Bridge.SendAutomationError(Socket, RequestId, Why + (bUndone ? TEXT(" Nothing was changed.") : TEXT(" The changes made could not be undone: use Undo in the editor.")),
+			!ForRole ? TEXT("NO_CONTROLLER") : TEXT("NO_TARGET"));
 		return true;
 	}
 	for (const TPair<TSubclassOf<ULiveLinkRole>, TObjectPtr<ULiveLinkControllerBase>>& Pair : Binding->ControllerMap)
@@ -191,8 +201,13 @@ bool HandleBindLiveLinkSubject(UEngineWireSubsystem& Bridge, const FString& Requ
 	{
 		Binding->TickComponent(0.f, LEVELTICK_All, &Binding->PrimaryComponentTick);
 	}
+	Transaction.Keep();
 
-	const TSharedPtr<FJsonObject> Result = Verify(GatherSubjects(*LiveLink), GatherBindings(*LiveLink, *World, Actor), {}, false);
+	// The bind is checked on its own actor and subject: every other subject read against this one actor's bindings was
+	// reported unbound, even when another actor follows it.
+	TArray<FSubject> Subjects = GatherSubjects(*LiveLink);
+	Subjects.RemoveAll([&SubjectName](const FSubject& Each) { return Each.Name != SubjectName; });
+	const TSharedPtr<FJsonObject> Result = Verify(Subjects, GatherBindings(*LiveLink, *World, Actor), {}, false);
 	Result->SetStringField(TEXT("actorName"), Actor->GetActorLabel());
 	Result->SetStringField(TEXT("component"), Binding->GetName());
 	Result->SetBoolField(TEXT("created"), bMade);

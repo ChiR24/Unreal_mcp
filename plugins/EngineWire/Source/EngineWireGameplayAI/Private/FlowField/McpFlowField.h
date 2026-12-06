@@ -54,6 +54,10 @@ struct FFlow
 	int32 Reached = 0;           // open cells with a finite arrival
 };
 
+/** Whether a step from Cell to its neighbour (Dx, Dy) is walked: onto an open cell, over no ledge Cut, and on a diagonal
+ *  without cutting the corner of a blocked or cut side. */
+bool CanStep(const FGrid& Grid, int32 Cell, int32 Dx, int32 Dy);
+
 /** Arrival and directions from Goals (cell indices; blocked ones are ignored), with the fringe filled (Fringe). */
 FFlow Solve(const FGrid& Grid, const TArray<int32>& Goals);
 

@@ -127,7 +127,7 @@ FMcpFabAddResult ParseAddReply(bool bSuccess, const FString& Payload)
 	else if (Result.ErrorCode == TEXT("NO_IMPORTABLE_FORMAT"))
 	{
 		Result.Error = FString::Printf(
-			TEXT("Fab did not accept the listing.%s Fab imports unreal-engine, gltf, glb and fbx; this listing ships none of them."),
+			TEXT("Fab did not accept the listing.%s Fab imports unreal-engine, gltf, glb, fbx, obj and usdz; this listing ships none of them."),
 			*FormatList);
 	}
 	else if (Result.ErrorCode == TEXT("QUALITY_NOT_AVAILABLE"))

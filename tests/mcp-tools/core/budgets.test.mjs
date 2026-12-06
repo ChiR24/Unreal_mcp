@@ -47,7 +47,8 @@ const testCases = [
     { path: 'structuredContent.result.budgets.allowNanite.value', equals: false, label: 'a bool reads as a bool' },
   ] },
 
-  { scenario: 'READ: audit_budgets judges the level against the platform', toolName: 'system_control', arguments: { action: 'audit_budgets', platform: PLATFORM }, expected: 'success', assertions: [
+  // All 15 rows in one reply: with a renderer the texture rows list their textures and run past the default page.
+  { scenario: 'READ: audit_budgets judges the level against the platform', toolName: 'system_control', arguments: { action: 'audit_budgets', platform: PLATFORM }, options: { maxReplyChars: 30000 }, expected: 'success', assertions: [
     { path: 'structuredContent.result.platform', equals: PLATFORM, label: 'judged for the platform' },
     { path: 'structuredContent.result.checks.0.check', equals: 'frame_time', label: 'frame time first' },
     { path: 'structuredContent.result.checks', includesObject: { check: 'frame_time', limit: 100, source: 'platform' }, label: 'against the platform\'s frame time' },
@@ -68,10 +69,14 @@ const testCases = [
     { path: 'structuredContent.result.texelDensity.reference', equals: 'target', label: 'against the target, not the median' },
     { path: 'structuredContent.result.texelDensity.targetTexelsPerMetre', equals: 1, label: 'the platform\'s target' },
   ] },
+  // The light is a knob only where shadows are drawn: an editor at Shadow quality Low (as system-control leaves it, or
+  // as a first start on a software renderer picks) draws none and refuses NOTHING_TO_TRY.
+  { scenario: 'Setup: shadows drawn for fit_frame_budget', toolName: 'system_control', arguments: { action: 'set_scalability', category: 'Shadow', level: 2 }, expected: 'success' },
   { scenario: 'OPTIONAL: fit_frame_budget takes the platform\'s frame time when budgetMs is left out', toolName: 'system_control', arguments: { action: 'fit_frame_budget', platform: PLATFORM, dryRun: true, ...CAMERA }, expected: 'success', timeoutMs: 30000, assertions: [
     { path: 'structuredContent.result.budgetMs', equals: 100, label: 'the platform\'s 100 ms' },
     { path: 'structuredContent.result.budgetSource', equals: 'platform', label: 'from the platform' },
   ] },
+  { scenario: 'Cleanup: shadows back to Low', toolName: 'system_control', arguments: { action: 'set_scalability', category: 'Shadow', level: 0 }, expected: 'success' },
 
   { scenario: 'ACTION: set_budgets defaultPlatform', toolName: 'system_control', arguments: { action: 'set_budgets', defaultPlatform: PLATFORM }, expected: 'success', assertions: [
     { path: 'structuredContent.result.defaultPlatform', equals: PLATFORM, label: 'set' },

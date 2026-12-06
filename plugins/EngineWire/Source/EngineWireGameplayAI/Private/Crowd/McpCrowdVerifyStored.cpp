@@ -12,7 +12,7 @@ namespace McpCrowd::Judging
 {
 void JudgeStored(UWorld* World, AActor* PlanActor, const FStored& Stored, FSite& Site, int32 StartPeriod, double SecondsPerHour, double ArrivePercent,
 	FFinding& Unreachable, FFinding& Late, FFinding& Stale, FFinding& DoubleBooked, FFinding& Unstaffed, double& Worst, double& Total,
-	TArray<TSharedPtr<FJsonValue>>& PeriodRows)
+	TArray<TSharedPtr<FJsonValue>>& PeriodRows, const TArray<TArray<int32>>& BestShort, FFinding& Understaffed)
 {
 	const FSchedule& Schedule = Stored.Schedule;
 	const int32 Periods = Schedule.Periods.Num();
@@ -21,6 +21,8 @@ void JudgeStored(UWorld* World, AActor* PlanActor, const FStored& Stored, FSite&
 	for (int32 P = 0; P < Periods; ++P)
 	{
 		TMap<FIntVector, int32> Taken;
+		TArray<int32> Staffed;
+		Staffed.Init(0, Schedule.Activities.Num());
 		for (int32 A = 0; A < Agents; ++A)
 		{
 			const int32 Cell = A * Periods + P;
@@ -31,6 +33,8 @@ void JudgeStored(UWorld* World, AActor* PlanActor, const FStored& Stored, FSite&
 			}
 			const FVector Target = Stored.Targets[Cell];
 			const FGameplayTag Tag = FGameplayTag::RequestGameplayTag(Activity, false);
+			const int32 K = Schedule.Activities.IndexOfByKey(Tag);
+			Staffed[FMath::Max(K, 0)] += K != INDEX_NONE ? 1 : 0;
 			const bool bThere = Site.Level.Slots.ContainsByPredicate([&](const McpSmartObjects::FSlot& Slot)
 				{
 					const int32 S = static_cast<int32>(&Slot - Site.Level.Slots.GetData());
@@ -48,6 +52,15 @@ void JudgeStored(UWorld* World, AActor* PlanActor, const FStored& Stored, FSite&
 			else
 			{
 				Taken.Add(Key, A);
+			}
+		}
+		for (int32 K = 0; K < Schedule.Activities.Num() && Schedule.Periods[P].Demand.IsValidIndex(K); ++K)
+		{
+			const int32 Allowed = BestShort.IsValidIndex(P) && BestShort[P].IsValidIndex(K) ? BestShort[P][K] : 0;
+			if (Staffed[K] + Allowed < Schedule.Periods[P].Demand[K])
+			{
+				Understaffed.Add(FVector::ZeroVector, FString::Printf(TEXT("%s at %s: %d of %d"), *Schedule.Activities[K].ToString(), *Hour(Schedule.Periods[P].From),
+					Staffed[K], Schedule.Periods[P].Demand[K]));
 			}
 		}
 	}

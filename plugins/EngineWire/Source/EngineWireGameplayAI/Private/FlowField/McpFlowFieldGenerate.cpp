@@ -12,10 +12,12 @@
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "Editor.h"
-#include "EditorAssetLibrary.h"
+#include "Safety/McpSafeOperations.h"
 #include "Engine/Blueprint.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
+#include "Foundation/McpCapabilityPrincipal.h"
+#include "Foundation/McpOwnTransaction.h"
 #include "GameFramework/Pawn.h"
 
 namespace McpFlowFieldActions
@@ -57,8 +59,16 @@ bool HandleGenerateFlowField(UEngineWireSubsystem& Bridge, const FString& Reques
 			{
 				return Refuse(TEXT("NOT_A_PAWN"), FString::Printf(TEXT("units names %s, which is no Pawn Blueprint: only a pawn takes movement input."), *Path->AsString()));
 			}
+			if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Unit))
+			{
+				return Refuse(TEXT("PATH_NOT_PERMITTED"), FString::Printf(TEXT("%s is outside this caller's paths. Nothing was changed."), *Path->AsString()));
+			}
 			Units.Add(Unit);
 		}
+	}
+	if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(World->GetCurrentLevel()))
+	{
+		return Refuse(TEXT("PATH_NOT_PERMITTED"), TEXT("The current level is outside this caller's paths. Nothing was changed."));
 	}
 	const double Radius = AgentRadius(World);
 	const double CellCm = FMath::Clamp(GetJsonNumberField(Payload, TEXT("cellCm"), Radius > 0.0 ? FMath::Clamp(Radius, 25.0, 200.0) : 50.0), 10.0, 1000.0);
@@ -96,14 +106,17 @@ bool HandleGenerateFlowField(UEngineWireSubsystem& Bridge, const FString& Reques
 	{
 		return true;
 	}
+	// The field actor and its data are one undo step from here, taken back when a later step is refused.
+	FMcpOwnTransaction Transaction(FText::FromString(TEXT("Generate Flow Field")));
 	UClass* FieldClass = FieldBlueprint->GeneratedClass;
 	const FString Label = GetJsonStringField(Payload, TEXT("name"), TEXT("FlowField"));
 	AActor* FieldActor = FieldClass ? McpActorStore::Place(World, FieldClass, McpFlowFieldStore::FieldTag, Label) : nullptr;
 	if (!FieldActor)
 	{
+		Transaction.Undo();
 		return Refuse(TEXT("SPAWN_FAILED"), FString::Printf(TEXT("Could not place a %s in the level."), *FieldBlueprint->GetName()));
 	}
-	McpFlowFieldStore::Write(FieldActor, Nav, Field, GoalPoints);
+	McpFlowFieldStore::Write(FieldActor, Nav, Field, GoalPoints, GetJsonStringField(Payload, TEXT("filterClass")));
 
 	const FString ClassPath = FieldClass->GetPathName();
 	const double StopCm = FMath::Max(0.0, GetJsonNumberField(Payload, TEXT("stopCm"), 1.5 * CellCm));
@@ -118,17 +131,14 @@ bool HandleGenerateFlowField(UEngineWireSubsystem& Bridge, const FString& Reques
 		const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
 		if (!McpBlueprintBehaviour::AuthorRecipeFile(Bridge, RequestId, Socket, Unit, TEXT("AI"), TEXT("FollowFlowField"), Values, Row))
 		{
-			return true;
+			return Transaction.Undo(), true; // the recipe answered, and put the unit Blueprint back itself
 		}
 		Row->SetStringField(TEXT("unit"), Unit->GetPathName());
-		Row->SetBoolField(TEXT("saved"), UEditorAssetLibrary::SaveLoadedAsset(Unit, false));
 		UnitRows.Add(MakeShared<FJsonValueObject>(Row));
 	}
 	Result->SetStringField(TEXT("field"), FieldActor->GetActorLabel());
 	Result->SetStringField(TEXT("blueprint"), FieldBlueprint->GetPathName());
 	Result->SetBoolField(TEXT("compiled"), FieldReport->HasField(TEXT("compiled")) && FieldReport->GetBoolField(TEXT("compiled")));
-	Result->SetBoolField(TEXT("saved"), UEditorAssetLibrary::SaveLoadedAsset(FieldBlueprint, false));
-	Result->SetArrayField(TEXT("units"), UnitRows);
 	Result->SetNumberField(TEXT("cells"), Nav.Grid.Num());
 	Result->SetNumberField(TEXT("open"), Field.Open);
 	Result->SetNumberField(TEXT("reached"), Field.Reached);
@@ -145,8 +155,18 @@ bool HandleGenerateFlowField(UEngineWireSubsystem& Bridge, const FString& Reques
 	}
 	if (!Judge(World, Check, Judged))
 	{
-		return Refuse(Judged.ErrorCode, FString::Printf(TEXT("The field is placed, but verify_flow_field could not judge it: %s"), *Judged.Message));
+		Transaction.Undo();
+		return Refuse(Judged.ErrorCode, FString::Printf(TEXT("verify_flow_field could not judge the field, so it was taken back and nothing was saved: %s"), *Judged.Message));
 	}
+	Transaction.Keep();
+	// Saved only once every unit took the recipe and the field was judged: an undo takes back memory, never a saved file,
+	// so a refusal at any step leaves nothing written on disk.
+	for (int32 At = 0; At < Units.Num(); ++At)
+	{
+		UnitRows[At]->AsObject()->SetBoolField(TEXT("saved"), McpSafeAssetSave(Units[At]));
+	}
+	Result->SetBoolField(TEXT("saved"), McpSafeAssetSave(FieldBlueprint));
+	Result->SetArrayField(TEXT("units"), UnitRows);
 	Result->SetStringField(TEXT("verdict"), Judged.Result->GetStringField(TEXT("verdict")));
 	Result->SetObjectField(TEXT("verify"), Judged.Result);
 	Bridge.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("%s: a %d x %d field of %.0f cm to %d goal(s) for %d unit Blueprint(s); verify_flow_field: %s"),

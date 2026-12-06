@@ -13,6 +13,8 @@ inline const TCHAR *const Punish = TEXT("BossAttackPunish");
 inline const TCHAR *const PhaseName = TEXT("BossPhaseName"), *const Below = TEXT("BossPhaseBelow"), *const Transition = TEXT("BossPhaseTransition");
 inline const TCHAR *const Start = TEXT("BossPhaseStart"), *const Length = TEXT("BossPhaseLength");
 inline const TCHAR *const LoopAttack = TEXT("BossLoopAttack"), *const LoopIdle = TEXT("BossLoopIdle");
+// The fairness rules it was compiled for, in steps: telegraph, gap, punish, shortest loop, longest loop, idle.
+inline const TCHAR *const Rules = TEXT("BossRules");
 // State.
 inline const TCHAR *const Health = TEXT("BossHealth"), *const Phase = TEXT("BossPhase"), *const Slot = TEXT("BossSlot");
 inline const TCHAR *const Stage = TEXT("BossStage"), *const Left = TEXT("BossLeft"), *const Dead = TEXT("BossDead");

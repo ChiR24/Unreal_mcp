@@ -96,7 +96,15 @@ bool JudgeRows(FBudgetRead& Read, const TArray<TSharedPtr<FJsonObject>>& Rows, F
     }
     for (const TSharedPtr<FJsonObject>& Row : Rows)
     {
-        Row->SetStringField(TEXT("status"), Status.FindRef(Row->GetStringField(TEXT("check"))));
+        // Every row the rules judge gets a status; one they left without (an empty status the summary never counted)
+        // is a gap in the rule set, said as such.
+        const FString* Judged = Status.Find(Row->GetStringField(TEXT("check")));
+        if (!Judged)
+        {
+            OutError = FString::Printf(TEXT("the budget rules gave check '%s' no status."), *Row->GetStringField(TEXT("check")));
+            return false;
+        }
+        Row->SetStringField(TEXT("status"), *Judged);
     }
     TMap<FString, TArray<int32>> Kept;
     for (const TArray<McpDatalog::FValue>& Row : McpRuleSets::Sorted(Rules, TEXT("offender")))

@@ -24,6 +24,7 @@ UAnimGraphNode_StateMachine* CreateStateMachineNode(UEdGraph& AnimGraph, const F
     {
         OutError = TEXT("The state machine node made no inner graph");
         OutCode = TEXT("CREATE_GRAPH_FAILED");
+        AnimGraph.RemoveNode(SMNode);  // a machine with no graph is no machine: the AnimGraph keeps nothing of the try
         return nullptr;
     }
     if (!Name.IsEmpty())

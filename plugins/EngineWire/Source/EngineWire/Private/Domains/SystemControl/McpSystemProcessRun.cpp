@@ -1,6 +1,8 @@
 #include "Domains/SystemControl/McpSystemProcessRun.h"
 
 #include "Containers/Ticker.h"
+#include "Domains/SystemControl/McpSystemPackageJobs.h"
+#include "HAL/PlatformMisc.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/MonitoredProcess.h"
@@ -156,7 +158,15 @@ TSharedPtr<FMonitoredProcess> StartUat(const FString& CommandLine, const FString
 		OutError = FString::Printf(TEXT("RunUAT was not found at %s."), *Uat);
 		return nullptr;
 	}
-	return Start(Url, Params, LogPath, MoveTemp(OnEnded), OutError);
+	// UAT writes its logs where uebp_LogFolder names (else a folder that differs by platform and by installed or
+	// source engine): set for the child it starts, so the job's logs are where McpPackageJobs::UatLogDirectory says.
+	const FString Previous = FPlatformMisc::GetEnvironmentVariable(TEXT("uebp_LogFolder"));
+	IFileManager::Get().MakeDirectory(*McpPackageJobs::UatLogDirectory(), true);
+	FPlatformMisc::SetEnvironmentVar(TEXT("uebp_LogFolder"), *McpPackageJobs::UatLogDirectory());
+	TSharedPtr<FMonitoredProcess> Process = Start(Url, Params, LogPath, MoveTemp(OnEnded), OutError);
+	// An empty Previous removes the variable (SetEnvironmentVar unsets on an empty value on every platform), as before.
+	FPlatformMisc::SetEnvironmentVar(TEXT("uebp_LogFolder"), *Previous);
+	return Process;
 }
 
 void Cancel(const TSharedPtr<FMonitoredProcess>& Process)

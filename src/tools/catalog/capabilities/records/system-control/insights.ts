@@ -163,7 +163,7 @@ export const INSIGHTS_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['The snapshot should be sent to a running trace (use send_snapshot).'],
     inputProps: {
       snapshotPath: { type: 'string', description: 'Snapshot .utrace file name, resolved inside Saved/Profiling (default a generated name).' },
-      overwrite: { type: 'boolean', description: 'Overwrite existing trace files.' },
+      overwrite: { type: 'boolean', description: 'Overwrite existing trace files. The running trace\'s own file is never replaced (TRACE_FILE_IN_USE).' },
     },
     required: [],
     effect: 'write',

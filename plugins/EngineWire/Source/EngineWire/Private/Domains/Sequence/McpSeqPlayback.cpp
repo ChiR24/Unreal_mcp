@@ -19,7 +19,7 @@
 namespace {
 // The Sequencer editing SequenceAsset, when its asset editor is open.
 TSharedPtr<ISequencer> McpFindOpenSequencer(UObject *SequenceAsset) {
-  UAssetEditorSubsystem *AssetEditors = GEditor->GetEditorSubsystem<UAssetEditorSubsystem>();
+  UAssetEditorSubsystem *AssetEditors = GEditor ? GEditor->GetEditorSubsystem<UAssetEditorSubsystem>() : nullptr;
   IAssetEditorInstance *Editor =
       AssetEditors && SequenceAsset
           ? AssetEditors->FindEditorForAsset(SequenceAsset, false)

@@ -23,7 +23,19 @@ struct FReader
         {
             return Known;
         }
-        Problem.Items.Add(FPackageName::GetShortName(Name));
+        // Shown by short name, unless another item has that name too: then both by their paths, so the findings tell
+        // them apart.
+        const FString Short = FPackageName::GetShortName(Name);
+        bool bShared = false;
+        for (int32 Other = 0; Other < Paths.Num(); ++Other)
+        {
+            if (FPackageName::GetShortName(Paths[Other]).Equals(Short, ESearchCase::IgnoreCase))
+            {
+                Problem.Items[Other] = Paths[Other];
+                bShared = true;
+            }
+        }
+        Problem.Items.Add(bShared ? Name : Short);
         return Paths.Add(Name);
     }
 };

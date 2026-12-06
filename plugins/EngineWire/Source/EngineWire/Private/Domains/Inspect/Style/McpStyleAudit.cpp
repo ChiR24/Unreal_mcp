@@ -4,6 +4,7 @@
 // props (the colour its material instance sets, in OKLab, as the eye sees the difference).
 
 #include "Domains/Inspect/Style/McpStyleOutliers.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Domains/Perception/McpPerception.h"
@@ -48,7 +49,8 @@ bool HandleAuditStyle(UEngineWireSubsystem* Self, const FString& RequestId, cons
     for (TActorIterator<AActor> It(World); World && It; ++It)
     {
         const UStaticMeshComponent* Mesh = Cast<UStaticMeshComponent>(It->GetRootComponent());
-        if (!Mesh || !Mesh->GetStaticMesh())
+        // A path-restricted caller is judged on, and shown, only actors in levels inside its prefixes.
+        if (!Mesh || !Mesh->GetStaticMesh() || !McpCapabilityPrincipal::ActiveRequestPermitsObject(*It))
         {
             continue;
         }

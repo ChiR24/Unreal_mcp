@@ -126,6 +126,12 @@ TArray<FFile> Closure(const TArray<FString>& Packages, const TArray<FString>& Ac
 	{
 		// A long package name (/Game/..., a mounted plugin's root), as the asset registry names it; an object path is cut to its package.
 		const FString Package = FPackageName::ObjectPathToPackageName(Path.TrimStartAndEnd());
+		// The caller's paths first: whether a package outside them exists is not this caller's to learn.
+		if (FPackageName::IsValidLongPackageName(Package) && !McpCapabilityPrincipal::ActiveRequestPermitsPath(Package))
+		{
+			OutRefused.Add(Package);
+			continue;
+		}
 		if (!FPackageName::IsValidLongPackageName(Package) || !FPackageName::DoesPackageExist(Package))
 		{
 			OutUnknown.Add(Path);

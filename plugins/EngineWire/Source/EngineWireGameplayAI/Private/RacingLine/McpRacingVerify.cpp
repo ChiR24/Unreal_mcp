@@ -196,6 +196,16 @@ bool Judge(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FJudged& Out)
 			}
 		}
 	}
+	else
+	{
+		// The best line itself: kept inside the walls by the solve, but an offset line can still loop over itself on a
+		// hairpin tighter than its offset.
+		int32 A = 0, B = 0;
+		if (McpRacingLine::Crosses(Best.Points, A, B))
+		{
+			Add(Problems, TEXT("crosses"), 1, FString::Printf(TEXT("The best line crosses itself between its points %d and %d (a hairpin tighter than the space the car may use: a smaller sampleCm or carWidthCm, or a wider track, fits)."), A, B), Track, {});
+		}
+	}
 	const double Tolerance = FMath::Max(0.0, GetJsonNumberField(Payload, TEXT("tolerancePercent"), 3.0));
 	const double Gap = Best.LapSeconds > 0.0 ? 100.0 * (Judged.LapSeconds - Best.LapSeconds) / Best.LapSeconds : 0.0;
 	if (LineActor && Gap > Tolerance)

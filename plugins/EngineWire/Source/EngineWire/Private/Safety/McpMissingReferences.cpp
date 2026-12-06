@@ -2,6 +2,7 @@
 // Blueprint in memory, before any save has updated the registry's dependency lists.
 
 #include "Safety/McpMissingReferences.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Safety/McpSafeOperationsAssetSave.h"
 #include "Safety/McpSafeOperationsLog.h"
 
@@ -16,9 +17,8 @@
 
 namespace McpMissingRefs
 {
+// Each reference found is counted; the first ten are logged by name and the rest as one count line.
 constexpr int32 MaxWarnings = 10;
-constexpr int32 MaxDepth = 6;
-constexpr int32 MaxItems = 256;
 
 // Content a project or plugin mounts: not native classes, scratch memory or the transient package.
 bool Judged(const FString& Package)
@@ -63,9 +63,10 @@ struct FWalk
         Found.AddUnique(TPair<FString, FString>(FString::Printf(TEXT("%s, which exists only in memory (never saved)"), *Object->GetPathName()), Holder));
     }
 
-    void Walk(const FProperty* Property, const void* Memory, const FString& Holder, int32 Depth)
+    // Values held by value end (a struct, list, map or set holds no cycle), so every level of them is walked.
+    void Walk(const FProperty* Property, const void* Memory, const FString& Holder)
     {
-        if (Depth > MaxDepth || Property->HasAnyPropertyFlags(CPF_Transient | CPF_Deprecated))
+        if (Property->HasAnyPropertyFlags(CPF_Transient | CPF_Deprecated))
         {
             return;
         }
@@ -86,15 +87,39 @@ struct FWalk
             }
             for (TFieldIterator<FProperty> It(Struct->Struct); It; ++It)
             {
-                Walk(*It, It->ContainerPtrToValuePtr<void>(Memory), Holder + TEXT(".") + It->GetName(), Depth + 1);
+                Walk(*It, It->ContainerPtrToValuePtr<void>(Memory), Holder + TEXT(".") + It->GetName());
             }
         }
         else if (const FArrayProperty* Array = CastField<FArrayProperty>(Property))
         {
             FScriptArrayHelper Helper(Array, Memory);
-            for (int32 Index = 0; Index < FMath::Min(Helper.Num(), MaxItems); ++Index)
+            for (int32 Index = 0; Index < Helper.Num(); ++Index)
             {
-                Walk(Array->Inner, Helper.GetRawPtr(Index), FString::Printf(TEXT("%s[%d]"), *Holder, Index), Depth + 1);
+                Walk(Array->Inner, Helper.GetRawPtr(Index), FString::Printf(TEXT("%s[%d]"), *Holder, Index));
+            }
+        }
+        else if (const FSetProperty* Set = CastField<FSetProperty>(Property))
+        {
+            FScriptSetHelper Helper(Set, Memory);
+            for (int32 Index = 0, Seen = 0; Seen < Helper.Num(); ++Index)
+            {
+                if (Helper.IsValidIndex(Index))
+                {
+                    Walk(Set->ElementProp, Helper.GetElementPtr(Index), FString::Printf(TEXT("%s{%d}"), *Holder, Seen++));
+                }
+            }
+        }
+        else if (const FMapProperty* Map = CastField<FMapProperty>(Property))
+        {
+            FScriptMapHelper Helper(Map, Memory);
+            for (int32 Index = 0, Seen = 0; Seen < Helper.Num(); ++Index)
+            {
+                if (Helper.IsValidIndex(Index))
+                {
+                    const FString Entry = FString::Printf(TEXT("%s{%d}"), *Holder, Seen++);
+                    Walk(Map->KeyProp, Helper.GetKeyPtr(Index), Entry + TEXT(".Key"));
+                    Walk(Map->ValueProp, Helper.GetValuePtr(Index), Entry + TEXT(".Value"));
+                }
             }
         }
     }
@@ -136,18 +161,20 @@ void McpWarnMissingReferences(UObject* Asset, EMcpMissingReferenceCheck Check)
     McpMissingRefs::FWalk Walk;
     Walk.Self = Package;
     Walk.Check = Check;
+    // Class default objects too (before 5.8 they were left out by default): a Blueprint's variable defaults live on
+    // its generated class's default object.
     ForEachObjectWithPackage(Package, [&Walk](UObject* Object)
     {
         for (TFieldIterator<FProperty> It(Object->GetClass()); It; ++It)
         {
-            Walk.Walk(*It, It->ContainerPtrToValuePtr<void>(Object), Object->GetName() + TEXT(".") + It->GetName(), 0);
+            Walk.Walk(*It, It->ContainerPtrToValuePtr<void>(Object), Object->GetName() + TEXT(".") + It->GetName());
         }
         if (const UEdGraphNode* Node = Cast<UEdGraphNode>(Object))
         {
             Walk.Pins(Node);
         }
         return true;
-    });
+    }, MCP_GET_OBJECTS_NESTED, RF_NoFlags);
     const FString Name = Package->GetName();
     for (int32 Index = 0; Index < FMath::Min(Walk.Found.Num(), McpMissingRefs::MaxWarnings); ++Index)
     {

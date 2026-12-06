@@ -84,18 +84,19 @@ EToolClass ClassifyTool(const FString& FullToolName, const TSharedPtr<FJsonObjec
     {
         return EToolClass::Blocked;
     }
-    // A registry that states each tool's access mode is believed over the verb: read and write as stated, anything
-    // else (execute) as destructive. Where it states modes, a tool without one is execute, as the registry treats it.
-    const FString Mode = AccessMode(Schema);
-    if (!Mode.IsEmpty() || bRegistryAnnotates)
-    {
-        return Mode == TEXT("read") ? EToolClass::Read : Mode == TEXT("write") ? EToolClass::Write : EToolClass::Destructive;
-    }
+    // A destroying verb is destructive whatever a registry says of the tool: the stricter of the two holds.
     if (StartsWithVerb(Tool, {TEXT("Delete"), TEXT("Remove"), TEXT("Destroy"), TEXT("Clear"), TEXT("Reset"),
                               TEXT("Purge"), TEXT("Discard"), TEXT("Revert"), TEXT("Wipe"), TEXT("Erase"), TEXT("Kill"),
                               TEXT("Drop"), TEXT("Uninstall"), TEXT("Unregister")}))
     {
         return EToolClass::Destructive;
+    }
+    // Otherwise a registry that states each tool's access mode is believed over the verb: read and write as stated,
+    // anything else (execute) as destructive. Where it states modes, a tool without one is execute, as it treats it.
+    const FString Mode = AccessMode(Schema);
+    if (!Mode.IsEmpty() || bRegistryAnnotates)
+    {
+        return Mode == TEXT("read") ? EToolClass::Read : Mode == TEXT("write") ? EToolClass::Write : EToolClass::Destructive;
     }
     if (StartsWithVerb(Tool, {TEXT("Get"), TEXT("List"), TEXT("Find"), TEXT("Search"), TEXT("Is"), TEXT("Has"),
                               TEXT("Can"), TEXT("Read"), TEXT("Query"), TEXT("Describe"), TEXT("Inspect"), TEXT("Count"),

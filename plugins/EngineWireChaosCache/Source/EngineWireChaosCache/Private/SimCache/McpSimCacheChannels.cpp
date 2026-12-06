@@ -44,6 +44,7 @@ void ReadChannels(const UChaosCache& Cache, FCache& Out)
 	{
 		FSeries& Series = Out.Series.AddDefaulted_GetRef();
 		Series.Particle = ParticleOfCurve(Cache, Curve);
+		Series.bChannel = true;
 		if (X && Y && Z && Y->RichCurves.IsValidIndex(Curve) && Z->RichCurves.IsValidIndex(Curve))
 		{
 			for (const FRichCurveKey& Key : X->RichCurves[Curve].GetConstRefOfKeys())
@@ -53,7 +54,7 @@ void ReadChannels(const UChaosCache& Cache, FCache& Out)
 			}
 		}
 #if MCP_HAS_SIM_CACHE_COMPRESSED_CHANNELS
-		else if (CX && CY->CompressedRichCurves.IsValidIndex(Curve) && CZ->CompressedRichCurves.IsValidIndex(Curve))
+		else if (CX && CY && CZ && CX->CompressedRichCurves.IsValidIndex(Curve) && CY->CompressedRichCurves.IsValidIndex(Curve) && CZ->CompressedRichCurves.IsValidIndex(Curve))
 		{
 			// Compressed curves keep no keys to read: sampled at the rate they were compressed with.
 			const double Step = FMath::Max<double>(Cache.ChannelsCompressionSampleRate, 1.0 / 240.0);

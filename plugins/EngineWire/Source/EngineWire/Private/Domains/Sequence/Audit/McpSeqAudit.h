@@ -82,6 +82,7 @@ struct FRead
         FCutJudgement Measured;
     };
     TArray<FCut> Cuts;
+    int32 CutsInSubSequences = 0;              // cuts to or from a camera bound inside a nested sequence: not judged
 };
 
 // McpSeqAuditBindings.cpp: the sequence and every one it nests.

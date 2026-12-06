@@ -15,7 +15,7 @@
 #include "IImageWrapperModule.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectFileWrite.h"
-#include "Foundation/McpScreenshotResample.h"
+#include "Foundation/Viewport/McpScreenshotResample.h"
 #include "Domains/Ui/McpUiScreenshotSlate.h"
 #include "Domains/Ui/McpUiScreenshotSupport.h"
 #include "Misc/Base64.h"
@@ -168,9 +168,10 @@ bool HandleScreenshotAction(
   FIntPoint CapturedSize, TargetSize;
   int32 Width = 0, Height = 0;
   if (GetJsonBoolField(Payload, TEXT("includeUI"), false)) {
-    if (!CaptureGameViewWithUiForMcp(ViewportClient, Payload, PngData, CapturedSize, TargetSize, Message)) {
+    // A resolution the call cannot have answers INVALID_ARGUMENT (every failure here answered CAPTURE_FAILED).
+    if (!CaptureGameViewWithUiForMcp(ViewportClient, Payload, PngData, CapturedSize, TargetSize, Message, ErrorCode)) {
       Resp->SetStringField(TEXT("error"), Message);
-      Bridge.SendAutomationResponse(RequestingSocket, RequestId, false, Message, Resp, TEXT("CAPTURE_FAILED"));
+      Bridge.SendAutomationResponse(RequestingSocket, RequestId, false, Message, Resp, ErrorCode);
       bResponseSent = true;
       return true;
     }

@@ -20,7 +20,7 @@ const CHECKS: Record<string, JsonObject> = {
   serviceRunning: bool('Its module runs in this editor now.'),
   onlineServices: str('[OnlineServices] DefaultServices (Online Services), or empty.'),
   voice: bool('[OnlineSubsystem] bHasVoiceEnabled.'),
-  eos: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'With EOS: artifact (the one in use), artifacts, clientSecret and encryptionKey (present and valid; never shown), eas, connect, voicePlugin.' },
+  eos: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'With EOS: artifact (the one in use), artifacts, clientSecret and encryptionKey (set or not, never shown; a malformed one is the problem eos_encryption_key_invalid), eas, connect, voicePlugin.' },
 };
 
 export const ONLINE_SERVICES_RECORDS: readonly CapabilityRecordSource[] = [

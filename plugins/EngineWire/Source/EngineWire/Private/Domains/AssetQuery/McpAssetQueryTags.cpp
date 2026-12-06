@@ -1,4 +1,5 @@
 #include "Domains/AssetQuery/McpAssetQueryPrivate.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 namespace McpAssetQueryHandlers
 {
@@ -31,6 +32,8 @@ bool HandleFindByMetadataTag(
 
     TArray<FAssetData> AssetDataList;
     AssetRegistry.GetAssets(Filter, AssetDataList);
+    // A restricted caller lists only the assets within its paths.
+    AssetDataList.RemoveAll([](const FAssetData& Each) { return !McpCapabilityPrincipal::ActiveRequestPermitsPath(Each.PackageName.ToString()); });
 
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     TArray<TSharedPtr<FJsonValue>> AssetsArray;

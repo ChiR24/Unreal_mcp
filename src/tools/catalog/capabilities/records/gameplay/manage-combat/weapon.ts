@@ -45,7 +45,7 @@ export const WEAPON_HANDLING_RECORDS: readonly CapabilityRecordSource[] = [
       falloffFar: { type: 'number', minimum: 0, maximum: 100000, description: 'Damage is lowest from here, cm (default 6000).' },
       falloffMin: { type: 'number', minimum: 0, maximum: 1, description: 'Share of damage left at falloffFar (default 0.5).' },
       speed: { type: 'number', minimum: 1000, maximum: 500000, description: 'The trace\'s muzzle speed, cm/s (default 40000; a projectile\'s own speed otherwise).' },
-      gravityScale: { type: 'number', minimum: 0, maximum: 5, description: 'The trace\'s share of world gravity (default 1).' },
+      gravityScale: { type: 'number', minimum: 0, maximum: 5, description: 'The trace\'s share of world gravity (default 1). Not with projectileClass, whose own Projectile Gravity Scale is used (sending both is refused INVALID_ARGUMENT).' },
       life: { type: 'number', minimum: 0.1, maximum: 30, description: 'The trace round\'s life, seconds (default 3).' },
       sightHeight: { type: 'number', minimum: -100, maximum: 100, description: 'The line of sight above the bore, cm (default 0).' },
       zeroRange: { type: 'number', minimum: 100, maximum: 100000, description: 'Where the round crosses the line of sight, cm (default 5000).' },

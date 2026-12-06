@@ -18,7 +18,6 @@
 
 #include "Components/StaticMeshComponent.h"
 #include "Containers/Ticker.h"
-#include "Domains/Inspect/View/McpInspectViewIds.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -58,31 +57,9 @@ struct FRun
 	int32 View = 0;
 	double Started = 0.0;
 	bool bCancelled = false;
+	FSaveGuard Guard;
+	TSharedRef<uint8> Solve = MakeShared<uint8>(0); // 0 not started, 1 solving on a worker, 2 solved, 3 its renders queued
 };
-
-TArray<float> Capture(FRun& Run, int32 View)
-{
-	const FView& Seer = Run.Call->Sight.Views[View];
-	++Run.Call->Captures;
-	const TArray<FLinearColor> Pixels = McpInspectHandlers::McpCapturePass(Run.World.Get(), Seer.Origin, Seer.Rotation, float(Seer.FovDegrees), Seer.Size, SCS_FinalColorLDR);
-	TArray<float> Out;
-	Out.Reserve(Pixels.Num());
-	for (const FLinearColor& Pixel : Pixels)
-	{
-		Out.Add(255.f * FMath::Clamp(0.2126f * Pixel.R + 0.7152f * Pixel.G + 0.0722f * Pixel.B, 0.f, 1.f));
-	}
-	return Out;
-}
-
-double Error(const TArray<float>& A, const TArray<float>& B)
-{
-	double Sum = 0.0;
-	for (int32 At = 0; At < A.Num() && At < B.Num(); ++At)
-	{
-		Sum += FMath::Square(double(A[At]) - B[At]);
-	}
-	return Sum;
-}
 
 // A step's drop set (bOn) or put back, for the captures only: render state, nothing recorded or marked unsaved.
 void Set(FRun& Run, const FStep& Step, bool bOn)
@@ -111,8 +88,18 @@ void Set(FRun& Run, const FStep& Step, bool bOn)
 	}
 }
 
+// The state the measure holds between ticks: full detail, and the current step's drop or swap while its views render.
+void Hold(FRun& Run, bool bOn)
+{
+	const bool bStep = Run.Steps.IsValidIndex(Run.Step) && Run.View > 0;
+	if (bStep && !bOn) Set(Run, Run.Steps[Run.Step], false);
+	bOn ? SetFullDetail(Run.Call->Problem, Run.Components) : PutBack(Run.Call->Problem, Run.Components);
+	if (bStep && bOn) Set(Run, Run.Steps[Run.Step], true);
+}
+
 void Finish(FRun& Run, const TCHAR* Code = nullptr, const FString& Why = FString())
 {
+	ReleaseSaves(Run.Guard);
 	PutBack(Run.Call->Problem, Run.Components);
 	if (UWorld* World = Run.World.Get())
 	{
@@ -142,6 +129,10 @@ bool Tick(FRun& Run)
 	const bool bStep = Run.Steps.IsValidIndex(Run.Step);
 	if (!Run.Self.IsValid() || !Run.World.IsValid() || Run.bCancelled)
 	{
+		if (*Run.Solve == 1)
+		{
+			return true; // the worker still reads the problem: it is put back once the solve is done
+		}
 		if (bStep && Run.View > 0)
 		{
 			Set(Run, Run.Steps[Run.Step], false);
@@ -151,14 +142,14 @@ bool Tick(FRun& Run)
 	}
 	if (Run.Step < 0)
 	{
-		const TArray<float> Frame = Capture(Run, Run.View);
+		const TArray<float> Frame = CaptureLuminance(Run.World.Get(), Run.Call->Sight.Views[Run.View], Run.Call->Captures);
 		if (Run.Step == -2)
 		{
 			Run.Base.Add(Frame);
 		}
 		else
 		{
-			Run.Noise.Add(Error(Run.Base[Run.View], Frame));
+			Run.Noise.Add(LuminanceError(Run.Base[Run.View], Frame));
 		}
 	}
 	else if (bStep)
@@ -168,7 +159,7 @@ bool Tick(FRun& Run)
 		{
 			Set(Run, Step, true);
 		}
-		const double Added = FMath::Max(0.0, Error(Run.Base[Run.View], Capture(Run, Run.View)) - Run.Noise[Run.View]);
+		const double Added = FMath::Max(0.0, LuminanceError(Run.Base[Run.View], CaptureLuminance(Run.World.Get(), Run.Call->Sight.Views[Run.View], Run.Call->Captures)) - Run.Noise[Run.View]);
 		FProblem& Problem = Run.Call->Problem;
 		TArray<double>& Measured = Step.Kind == EStep::Plan ? Run.Call->Joint : Step.Kind == EStep::Swap ? Problem.Groups[Step.At].SwapLoss
 			: Step.Kind == EStep::Mesh ? Problem.Meshes[Step.At].Measured : Problem.Textures[Step.At].Measured;
@@ -186,15 +177,29 @@ bool Tick(FRun& Run)
 	if (++Run.Step >= Run.Steps.Num())
 	{
 		// Every drop measured: the plans solved, and each that fits rendered whole before the answer.
-		if (!Run.Call->bSolved)
+		// The solve runs on a worker; meanwhile the run waits past its last step (no capture is taken).
+		const int32 Measured = Run.Steps.Num();
+		if (*Run.Solve == 0)
 		{
+			*Run.Solve = 1;
 			KeepMonotone(Run.Call->Problem);
-			SolvePlans(*Run.Call);
+			const TSharedRef<uint8> Flag = Run.Solve;
+			SolvePlansAsync(Run.Call.ToSharedRef(), [Flag]() { *Flag = 2; });
+		}
+		if (*Run.Solve == 1)
+		{
+			Run.Step = Measured;
+			return true;
+		}
+		if (*Run.Solve == 2)
+		{
+			*Run.Solve = 3;
 			for (const int32 Plan : PlansToRender(*Run.Call))
 			{
 				Run.Call->Joint[Plan] = 0.0;
 				Run.Steps.Add({EStep::Plan, Plan, 0});
 			}
+			Run.Step = Measured;
 			if (Run.Step < Run.Steps.Num())
 			{
 				return true;
@@ -239,6 +244,7 @@ void StartMeasure(UEngineWireSubsystem& Subsystem, const FString& RequestId, TSh
 		}
 	}
 	// Every drop of every asset, each measured alone from full detail, which the two first captures render.
+	GuardSaves(Run->Guard, Problem, Run->Components, [Weak = TWeakPtr<FRun>(Run)](bool bOn) { if (TSharedPtr<FRun> Pinned = Weak.Pin()) Hold(*Pinned, bOn); });
 	SetFullDetail(Problem, Run->Components);
 	if (UWorld* World = Call->World.Get())
 	{

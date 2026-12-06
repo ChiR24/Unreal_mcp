@@ -128,6 +128,13 @@ bool HandleRemeshUniform(UEngineWireSubsystem* Self, const FString& RequestId,
     {
         UniformOptions.TargetType = EGeometryScriptUniformRemeshTargetType::TriangleCount;
         UniformOptions.TargetTriangleCount = GetJsonIntField(Payload, TEXT("targetTriangleCount"), 5000);
+        // A count under 1 passed the budget check as a negative estimate and left the remesher to guess.
+        if (UniformOptions.TargetTriangleCount < 1)
+        {
+            Self->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("targetTriangleCount must be 1 or more; got %d. Nothing was changed."),
+                UniformOptions.TargetTriangleCount), TEXT("INVALID_ARGUMENT"));
+            return true;
+        }
         Estimated = UniformOptions.TargetTriangleCount;
     }
     if (!GuardMeshBudget(Self, RequestId, Socket, Estimated, TEXT("Uniform remesh"))) return true;

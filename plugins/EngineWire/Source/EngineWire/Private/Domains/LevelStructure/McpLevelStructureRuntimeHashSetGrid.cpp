@@ -47,7 +47,7 @@ bool HandleConfigureRuntimeHashSetGrid(
     void* PartitionsArrayPtr = PartitionsProperty->ContainerPtrToValuePtr<void>(HashSet);
     FScriptArrayHelper ArrayHelper(ArrayProp, PartitionsArrayPtr);
 
-    const FName TargetPartitionName = GridName.IsEmpty() ? FName(TEXT("MainPartition")) : FName(*GridName);
+    FName TargetPartitionName = GridName.IsEmpty() ? FName(TEXT("MainPartition")) : FName(*GridName);
 
     FStructProperty* StructProp = CastField<FStructProperty>(ArrayProp->Inner);
     if (!StructProp)
@@ -74,6 +74,13 @@ bool HandleConfigureRuntimeHashSetGrid(
             Index = i;
             break;
         }
+    }
+    // No grid named: the level's first runtime partition, as on a grid hash. The engine's OpenWorld template names its
+    // row otherwise, so MainPartition alone missed it; MainPartition stays the name of a row made on an empty hash set.
+    if (Index == INDEX_NONE && GridName.IsEmpty() && ArrayHelper.Num() > 0)
+    {
+        Index = 0;
+        TargetPartitionName = NameProp->GetPropertyValue_InContainer(ArrayHelper.GetRawPtr(0));
     }
     if (Index == INDEX_NONE && !bCreateIfMissing)
     {

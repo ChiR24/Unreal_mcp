@@ -68,7 +68,7 @@ McpSupportGraph::FGraph Graph(const FModel& Model, int32 Removed = INDEX_NONE);
 int32 Cut(FGeometryCollection& Collection, int32 Cells, double MinCm, int32 Seed);
 
 /** The engine's proximity, with contact areas, kept as the connection graph Chaos simulates: corner and edge touches
- *  (under 2 cm of contact) do not glue. */
+ *  (under 2 cm2 of contact area) do not glue. */
 void Glue(FGeometryCollection& Collection);
 
 // Every root bone of Collection put under one new root named RootName, the bones' own names kept.

@@ -114,12 +114,26 @@ bool UEngineWireSubsystem::HandleControlActorGet(
 }
 
 // The actor a name already answers to (its label or its object name, as FindActorByName matches), so spawn can refuse a
-// name that would make lookups ambiguous.
+// name that would make lookups ambiguous. Every level is searched, hidden sublevels too (the default iterator skips
+// them, while a name lookup finds them), and for every caller: two actors under one name are wrong whoever made them.
 AActor *McpActorAnsweringTo(UWorld *World, const FString &Name) {
-  for (TActorIterator<AActor> It(World); It && !Name.IsEmpty(); ++It) {
+  if (!World) {
+    return nullptr;
+  }
+  // As FindActorByNameInWorldForMcp looks: in the editor a hidden sublevel's actors still hold their names.
+  const EActorIteratorFlags Flags = World->WorldType == EWorldType::Editor ? EActorIteratorFlags::SkipPendingKill
+                                                                          : EActorIteratorFlags::OnlyActiveLevels | EActorIteratorFlags::SkipPendingKill;
+  for (TActorIterator<AActor> It(World, AActor::StaticClass(), Flags); It && !Name.IsEmpty(); ++It) {
     if (It->GetActorLabel().Equals(Name, ESearchCase::IgnoreCase) || It->GetName().Equals(Name, ESearchCase::IgnoreCase)) {
       return *It;
     }
   }
   return nullptr;
+}
+
+FString McpActorNameTakenMessage(const FString &Name, const AActor &Taken) {
+  // A path-restricted caller is told the name is taken, not where the actor it may not see stands.
+  return McpCapabilityPrincipal::ActiveRequestPermitsObject(&Taken)
+             ? FString::Printf(TEXT("An actor named '%s' already exists (%s): delete or rename it, or pick another actorName"), *Name, *Taken.GetPathName())
+             : FString::Printf(TEXT("An actor named '%s' already exists: pick another actorName"), *Name);
 }

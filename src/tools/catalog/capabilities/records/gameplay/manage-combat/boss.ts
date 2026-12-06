@@ -69,7 +69,7 @@ export const BOSS_ENCOUNTER_RECORDS: readonly CapabilityRecordSource[] = [
     exampleInput: { action: 'compile_boss_encounter', blueprintPath: '/Game/Enemies/BP_Warden', maxHealth: 3000, minPunishSeconds: 2 } }),
   buildRecord({ parentTool: T, id: `${T}.audit_boss_encounter`, action: 'audit_boss_encounter', family: F,
     topics: ['check boss fight', 'boss too hard', 'boss phase skipped', 'unfair boss', 'boss cannot be beaten', 'fight length'],
-    summary: `Prove a boss encounter as the class and each placed boss hold it now (edited defaults included); the level is left as it was. Rules: ${RULE_TEXT}. Refused: NOT_COMPILED, NOT_FOUND.`,
+    summary: `Prove a boss encounter as the class and each placed boss hold it now (edited defaults included); the level is left as it was. Rules: ${RULE_TEXT}. Fairness is judged by the rules each boss was compiled with (kept on it as BossRules); a rule sent here overrides them, and one out of its range is refused INVALID_ARGUMENT. Refused: NOT_COMPILED, NOT_FOUND, INVALID_ARGUMENT.`,
     whenToUse: ['A boss should be checked after its defaults were edited: does every phase show, can it be beaten, are its telegraphs and punish windows fair, how fast can it be won.'],
     whenNotToUse: ['Making one: compile_boss_encounter.'],
     inputProps: { blueprintPath: P.blueprintPath, ...RULES, ...PROOF }, required: ['blueprintPath'],

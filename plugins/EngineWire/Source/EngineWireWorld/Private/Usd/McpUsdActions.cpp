@@ -14,6 +14,7 @@
 #include "Interfaces/IPluginManager.h"
 #include "McpUsdBridge.h"
 #include "Misc/Paths.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 namespace McpUsdActions
 {
@@ -32,6 +33,18 @@ TArray<TSharedPtr<FJsonValue>> Strings(const TArray<FString>& Values, int32 Max 
 FString ResolveFile(const FString& File)
 {
 	return File.IsEmpty() ? FString() : FPaths::ConvertRelativePathToFull(FPaths::IsRelative(File) ? FPaths::Combine(FPaths::ProjectDir(), File) : File);
+}
+
+// A USD file from another tool may lie anywhere on disk; a path-restricted caller reads and opens only files inside the
+// project folder (a stage opened is later written back to its files by sync_usd_stage).
+bool RefusedForCaller(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FMcpBridgeWebSocket>& Socket, const FString& Path)
+{
+	if (!McpCapabilityPrincipal::ActiveRequestIsPathRestricted() || FPaths::IsUnderDirectory(Path, FPaths::ConvertRelativePathToFull(FPaths::ProjectDir())))
+	{
+		return false;
+	}
+	Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s is outside the project folder, and this caller reads only files inside it."), *Path), TEXT("PATH_NOT_PERMITTED"));
+	return true;
 }
 
 IMcpUsdBridge* Usd(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, bool bStage)
@@ -101,7 +114,7 @@ TSharedPtr<FJsonObject> ToJson(const FMcpUsdReport& Report)
 		Row->SetStringField(TEXT("check"), Each.Check);
 		Row->SetNumberField(TEXT("count"), Each.Count);
 		Row->SetStringField(TEXT("text"), Each.Text);
-		Row->SetArrayField(TEXT("at"), Strings(Each.At, 10));
+		Row->SetArrayField(TEXT("at"), Strings(Each.At, 10)); // the first 10 places; count is every one
 		Rows[Each.bProblem ? 0 : 1].Add(MakeShared<FJsonValueObject>(Row));
 	}
 	Out->SetStringField(TEXT("verdict"), Rows[0].IsEmpty() ? TEXT("ok") : TEXT("problems"));
@@ -156,6 +169,10 @@ bool HandleVerifyUsd(UEngineWireSubsystem& Bridge, const FString& RequestId, con
 		Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("Give file (a .usd, .usda, .usdc or .usdz on disk, absolute or relative to the project) or actorName; '%s' is no file."), *File), TEXT("FILE_NOT_FOUND"));
 		return true;
 	}
+	if (RefusedForCaller(Bridge, RequestId, Socket, Path))
+	{
+		return true;
+	}
 	FMcpUsdReport Report;
 	FString Error;
 	if (!Found->VerifyFile(Path, Report, Error))
@@ -187,6 +204,10 @@ bool HandleOpenUsdStage(UEngineWireSubsystem& Bridge, const FString& RequestId, 
 	if (Path.IsEmpty() || !IFileManager::Get().FileExists(*Path))
 	{
 		Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("file '%s' is no USD file on disk (absolute, or relative to the project)."), *File), TEXT("FILE_NOT_FOUND"));
+		return true;
+	}
+	if (RefusedForCaller(Bridge, RequestId, Socket, Path))
+	{
 		return true;
 	}
 	const FString Label = GetJsonStringField(Payload, TEXT("actorName"), FString::Printf(TEXT("UsdStage_%s"), *FPaths::GetBaseFilename(Path)));
@@ -229,9 +250,13 @@ bool HandleSyncUsdStage(UEngineWireSubsystem& Bridge, const FString& RequestId, 
 		return true;
 	}
 	const TSharedPtr<FJsonObject> Extra = MakeShared<FJsonObject>();
+	// The lists hold the first 50 each; the counts are whole.
 	Extra->SetArrayField(TEXT("pushed"), Strings(Pushed));
 	Extra->SetArrayField(TEXT("pulled"), Strings(Pulled));
 	Extra->SetArrayField(TEXT("left"), Strings(Left));
+	Extra->SetNumberField(TEXT("pushedCount"), Pushed.Num());
+	Extra->SetNumberField(TEXT("pulledCount"), Pulled.Num());
+	Extra->SetNumberField(TEXT("leftCount"), Left.Num());
 	ReplyLiveLater(Bridge, RequestId, Socket, *Actor, FString::Printf(TEXT("Pushed %d and pulled %d layer(s) of %s; the stage"), Pushed.Num(), Pulled.Num(), *ActorName), Extra);
 	return true;
 }

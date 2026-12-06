@@ -11,10 +11,14 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "HAL/FileManager.h"
 #include "Interfaces/IPluginManager.h"
+#include "Dom/JsonObject.h"
 #include "Misc/EngineVersion.h"
+#include "Misc/FileHelper.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "PluginDescriptor.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
 #include "UObject/Package.h"
 #include "UObject/UObjectHash.h"
 
@@ -167,6 +171,17 @@ TArray<FString> PluginsUsed(const TArray<FName>& Packages, const FString& Pack)
 	return Out;
 }
 
+// A game feature plugin names its initial state in its .uplugin (BuiltInInitialFeatureState), a field the descriptor
+// keeps only in the JSON it was read from: read from the file, so a pack outside a GameFeatures folder is known too.
+bool DeclaresFeatureState(const IPlugin& Plugin)
+{
+	FString Text;
+	TSharedPtr<FJsonObject> Json;
+	return FFileHelper::LoadFileToString(Text, *Plugin.GetDescriptorFileName()) &&
+		FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Json) && Json.IsValid() &&
+		Json->HasField(TEXT("BuiltInInitialFeatureState"));
+}
+
 FFacts ReadFacts(const FString& PluginName)
 {
 	FFacts Out;
@@ -181,7 +196,7 @@ FFacts ReadFacts(const FString& PluginName)
 	Out.Folder = Plugin->GetBaseDir();
 	Out.Mount = Plugin->CanContainContent() ? Plugin->GetMountedAssetPath() : FString();
 	Out.VersionName = Descriptor.VersionName;
-	Out.bGameFeature = Descriptor.AdditionalFieldsToWrite.Contains(TEXT("BuiltInInitialFeatureState")) || Out.Folder.Contains(TEXT("/GameFeatures/"));
+	Out.bGameFeature = DeclaresFeatureState(*Plugin) || Out.Folder.Contains(TEXT("/GameFeatures/"));
 	for (const FPluginReferenceDescriptor& Each : Descriptor.Plugins)
 	{
 		Out.Declared.Add(Each.Name);

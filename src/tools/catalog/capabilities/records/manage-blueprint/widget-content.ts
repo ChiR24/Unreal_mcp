@@ -16,7 +16,12 @@ const SLOT_OUT = { slotName: P.slotName, index: { type: 'integer', description: 
 
 // A list with no entry class leaves its Widget Blueprint unable to compile, so the class is required.
 const LIST_ENTRY = { type: 'string', description: 'The Widget Blueprint (/Game/UI/WBP_Row) or UserWidget class each entry is drawn with.' };
-const LIST_ENTRY_NOTE = 'A Widget Blueprint that is not yet a list entry is given the User Object List Entry interface and compiled (entryInterfaceAdded); a native class without it, or a path that loads no widget class, is refused and nothing is added.';
+const LIST_ENTRY_NOTE = 'A Widget Blueprint that is not yet a list entry is given the User Object List Entry interface, compiled and saved (entryInterfaceAdded, entryBlueprintSaved); a native class without it, or a path that loads no widget class, is refused and nothing is added.';
+
+const LIST_OUT = {
+  entryInterfaceAdded: { type: 'boolean', description: 'The entry Widget Blueprint was given User Object List Entry by this call.' },
+  entryBlueprintSaved: { type: 'boolean', description: 'With entryInterfaceAdded: the entry Widget Blueprint was saved with it.' },
+};
 
 function content(action: string, id: string, summary: string, extraProps: Record<string, unknown> = {}, extraRequired: readonly string[] = []): CapabilityRecordSource {
   return buildRecord({
@@ -29,7 +34,7 @@ function content(action: string, id: string, summary: string, extraProps: Record
     whenNotToUse: ['A panel container is needed instead (see widget-panels family).'],
     inputProps: { widgetPath: P.widgetPath, slotName: P.slotName, parentSlot: P.parentSlot, index: P.childIndex, positionX: P.positionX, positionY: P.positionY, sizeX: P.sizeX, sizeY: P.sizeY, ...extraProps },
     required: ['widgetPath', ...extraRequired],
-    outputProps: SLOT_OUT,
+    outputProps: 'entryWidgetClass' in extraProps ? { ...SLOT_OUT, ...LIST_OUT } : SLOT_OUT,
     outputRequired: ['slotName'],
     effect: 'write',
     latency: 'interactive',
@@ -79,6 +84,7 @@ export const WIDGET_CONTENT_RECORDS: readonly CapabilityRecordSource[] = [
       componentName: P.componentName,
       componentType: { type: 'string', description: 'Resolved widget class name, which may differ from the requested componentType.' },
       parentName: P.parentName,
+      ...LIST_OUT,
     },
     outputRequired: ['widgetPath', 'componentName', 'componentType', 'parentName'],
     effect: 'write',

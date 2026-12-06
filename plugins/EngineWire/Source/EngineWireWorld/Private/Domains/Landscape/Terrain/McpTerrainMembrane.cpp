@@ -179,7 +179,7 @@ FSurface Shape(const FSpec& Spec)
         if (Spec.bHoldBorder && !L.Hard[I] && (P.X == 0 || P.Y == 0 || P.X == L.W - 1 || P.Y == L.H - 1))
         {
             L.Hard[I] = 3;
-            L.Fixed[I] = Existing;
+            L.Fixed[I] = Spec.Border.Num() == N ? Spec.Border[I] : Existing;
         }
         L.Z[I] = L.Hard[I] ? L.Fixed[I] : Ground;
     }

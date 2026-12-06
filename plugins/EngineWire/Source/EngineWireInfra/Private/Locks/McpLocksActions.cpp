@@ -5,10 +5,14 @@
 
 #include "Locks/McpLocks.h"
 
+#include "Algo/Count.h"
 #include "Async/Async.h"
 #include "Dom/JsonObject.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
+#include "HAL/PlatformFileManager.h"
+#include "Misc/FileHelper.h"
+#include "UObject/Package.h"
 
 namespace McpLocks
 {
@@ -48,7 +52,8 @@ bool LkPrepare(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSh
 	}
 	if (!Refused.IsEmpty())
 	{
-		Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("The edit also saves %s, outside the paths this caller may change."), *FString::Join(Refused, TEXT(", "))), TEXT("PATH_NOT_PERMITTED"));
+		// Counted, not named: the names are of content this caller may not see.
+		Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("The edit also saves %d package(s) outside the paths this caller may change."), Refused.Num()), TEXT("PATH_NOT_PERMITTED"));
 		return false;
 	}
 	if (!ReadStates(Out.Files, Out.Provider))
@@ -58,6 +63,8 @@ bool LkPrepare(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSh
 	}
 	return true;
 }
+
+TArray<FFile> LkReread(const FLkAsk& Ask);
 
 // Then, with Perforce's file types read where the provider is Perforce: p4 runs on a worker thread (each command under
 // its time limit), so a server that does not answer never stalls the editor, and Then runs back on the game thread as
@@ -80,6 +87,8 @@ void LkWithTypes(UEngineWireSubsystem& Bridge, const FString& RequestId, const T
 		{
 			if (UEngineWireSubsystem* Self = Owner.Get())
 			{
+				// The p4 commands can take a while: the plan is made from the states as they stand now.
+				Shared->Files = LkReread(*Shared);
 				Self->RunLatentReply(RequestId, Name, [&]() { Then(*Self, *Shared); });
 			}
 		});
@@ -155,7 +164,7 @@ bool HandleAcquireAssetLocks(UEngineWireSubsystem& Bridge, const FString& Reques
 				Result->GetArrayField(TEXT("blockers")).Num(), Ask.Files.Num()), Result, TEXT("LOCKS_BLOCKED"));
 			return;
 		}
-		RunOnFiles(Ask.Files, Plan, true);
+		const bool bRan = RunOnFiles(Ask.Files, Plan, true);
 		const TArray<FFile> After = LkReread(Ask);
 		const TArray<int32> Undo = RollbackPlan(Ask.Files, After, Plan);
 		TArray<int32> Missed;
@@ -168,11 +177,27 @@ bool HandleAcquireAssetLocks(UEngineWireSubsystem& Bridge, const FString& Reques
 		}
 		if (!Missed.IsEmpty())
 		{
+			// A revert puts back the server's copy: a file changed here before its checkout keeps those changes.
+			TMap<FString, TArray<uint8>> Kept;
+			for (const int32 Index : Undo)
+			{
+				TArray<uint8> Bytes;
+				if (Ask.Files[Index].State.bModified && FFileHelper::LoadFileToArray(Bytes, *After[Index].File))
+				{
+					Kept.Add(After[Index].File, MoveTemp(Bytes));
+				}
+			}
 			RunOnFiles(After, Undo, false);
+			for (const TPair<FString, TArray<uint8>>& Each : Kept)
+			{
+				FPlatformFileManager::Get().GetPlatformFile().SetReadOnly(*Each.Key, false);
+				FFileHelper::SaveArrayToFile(Each.Value, *Each.Key);
+			}
 			Result->SetArrayField(TEXT("acquired"), {});
 			Result->SetArrayField(TEXT("failed"), LkList(After, Missed));
 			Result->SetArrayField(TEXT("rolledBack"), LkList(After, Undo));
-			Self.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("The provider did not give %d of %d files; the %d it gave were handed back."), Missed.Num(), Plan.Num(), Undo.Num()),
+			Self.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("The provider did not give %d of %d files%s; the %d it gave were handed back."), Missed.Num(), Plan.Num(),
+				bRan ? TEXT("") : TEXT(" (it refused the checkout)"), Undo.Num()),
 				Result, TEXT("LOCK_ACQUIRE_FAILED"));
 			return;
 		}
@@ -185,8 +210,9 @@ bool HandleAcquireAssetLocks(UEngineWireSubsystem& Bridge, const FString& Reques
 		Ask.Files = After;
 		const TSharedPtr<FJsonObject> Taken = LkReport(Ask);
 		Taken->SetArrayField(TEXT("acquired"), LkList(After, Plan));
-		Self.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("%d files taken through %s (%d were held already); the %s may go ahead."), Plan.Num(), *Ask.Provider,
-			Already, *Ask.Operation), Taken);
+		const int32 Shared = Algo::CountIf(Plan, [&After](const int32 Index) { return !After[Index].bExclusive; });
+		Self.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("%d files taken through %s (%d were held already%s); the %s may go ahead."), Plan.Num(), *Ask.Provider,
+			Already, Shared ? *FString::Printf(TEXT("; %d of a type without +l, which another user can still check out"), Shared) : TEXT(""), *Ask.Operation), Taken);
 	});
 	return true;
 }
@@ -200,6 +226,12 @@ bool HandleReleaseAssetLocks(UEngineWireSubsystem& Bridge, const FString& Reques
 	}
 	LkWithTypes(Bridge, RequestId, TEXT("manage_asset release_asset_locks"), MoveTemp(Prepared), [RequestId, Socket](UEngineWireSubsystem& Self, FLkAsk& Ask)
 	{
+		// A package with edits not saved yet is changed too: given back, its next save would need a new checkout.
+		for (FFile& Each : Ask.Files)
+		{
+			const UPackage* Loaded = Each.Package.IsEmpty() ? nullptr : FindPackage(nullptr, *Each.Package);
+			Each.State.bModified |= Loaded && Loaded->IsDirty();
+		}
 		LkReport(Ask);
 		TArray<int32> Kept;
 		const TArray<int32> Give = ReleasePlan(Ask.Files, Kept);

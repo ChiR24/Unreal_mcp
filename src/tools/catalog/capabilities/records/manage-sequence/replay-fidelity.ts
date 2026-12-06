@@ -37,7 +37,8 @@ export const REPLAY_FIDELITY_RECORDS: readonly CapabilityRecordSource[] = [
       notes: ROWS('Worth knowing: resimulated, choppy, nothing_moved; check, count, text, at.'),
       tracked: NUM('Actors compared: those that moved, and the killcam\'s two.'),
       intervalSeconds: NUM('The sampling interval.'),
-      replayName: STR('The recording made.'),
+      replayName: STR('The recording made (McpReplayProbe_<time>); earlier probes\' recordings are deleted, so only the latest is kept.'),
+      samplesPastReplayEnd: NUM('Sample times past the end of a replay that ran shorter than the recording: not compared.'),
       recordedSeconds: NUM('Its length.'),
       rows: ROWS('One per actor: actor, class, replicates, replicatesMovement, inReplay, liveTravelCm, replayTravelCm, maxErrorCm.'),
       killcam: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'With killer and victim: killer, victim, seconds, victimSeenShare.' },
@@ -73,7 +74,7 @@ export const REPLAY_FIDELITY_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
     parentTool: T, id: `${T}.verify_photo_mode`, action: 'verify_photo_mode', family: 'photo_mode',
     topics: ['photo mode check', 'pause leaks', 'free camera radius', 'photo camera clipping', 'what moves while paused'],
-    summary: 'Check the running Play session for a photo mode: pause the game through its game mode (unless it is paused already), watch every movable actor and the world clock for seconds (default 1), then sweep a camera-sized sphere (probeRadiusCm, default 12) from the player\'s view point out in directions (default 64) up to maxRadiusCm (default 500), and lift the pause it made. Problems: moves_while_paused (an actor moved or turned while paused; why: it or a component ticks when paused, or physics), clock_runs_while_paused, camera_starts_inside (the view point is in geometry), cramped_envelope (the radius three quarters of the directions not aimed at the floor reach is under minRadiusCm, default 150; at names what stops them), player_hidden (the player is behind something from most of the envelope). Notes: hud_visible (widgets on screen while paused), nothing_to_watch. envelope.suggestedRadiusCm is the radius to clamp a free photo camera to. Refused with PIE_NOT_RUNNING, NO_PLAYER, PAUSE_REFUSED (the game mode will not pause), PAUSE_LOST or PHOTO_TIMEOUT.',
+    summary: 'Check the running Play session for a photo mode: pause the game through its game mode (unless it is paused already), watch every movable actor and the world clock for seconds (default 1), then sweep a camera-sized sphere (probeRadiusCm, default 12) from the player\'s view point out in directions (default 64) up to maxRadiusCm (default 500), and lift the pause it made. Problems: moves_while_paused (an actor moved or turned while paused; why: it or a component ticks when paused, or physics), clock_runs_while_paused, camera_starts_inside (the view point is in geometry), cramped_envelope (the radius three quarters of the directions not aimed at the floor reach is under minRadiusCm, default 150; at names what stops them), player_hidden (the player is behind something from most of the envelope). Notes: hud_visible (widgets on screen while paused), player_not_checked, nothing_to_watch. envelope.suggestedRadiusCm is the radius to clamp a free photo camera to. Refused with PIE_NOT_RUNNING, NO_PLAYER, PAUSE_REFUSED (the game mode will not pause), PAUSE_LOST or PHOTO_TIMEOUT.',
     whenToUse: ['A photo mode or pause menu should be checked: whether the world really freezes and how far a free camera can roam around the player.', 'A free camera\'s distance limit should be chosen.'],
     whenNotToUse: ['A replay or killcam should be checked (verify_replay).', 'The gameplay camera behind the player should be checked (manage_character verify_gameplay_camera).'],
     inputProps: {
@@ -87,7 +88,7 @@ export const REPLAY_FIDELITY_RECORDS: readonly CapabilityRecordSource[] = [
     outputProps: {
       verdict: { type: 'string', enum: ['ok', 'problems'], description: 'ok: no problem found (notes may remain).' },
       problems: ROWS('Each problem: check (moves_while_paused, clock_runs_while_paused, camera_starts_inside, cramped_envelope, player_hidden), count, text, at (up to 10).'),
-      notes: ROWS('Worth knowing: hud_visible, nothing_to_watch; check, count, text, at.'),
+      notes: ROWS('Worth knowing: hud_visible, player_not_checked (no pawn, or no room for the camera: playerSeenShare is then left out), nothing_to_watch; check, count, text, at.'),
       watched: NUM('Movable actors watched.'),
       pausedSeconds: NUM('Real seconds watched while paused.'),
       worldSecondsWhilePaused: NUM('Game time that passed meanwhile (0 when the clock stops).'),
@@ -96,7 +97,7 @@ export const REPLAY_FIDELITY_RECORDS: readonly CapabilityRecordSource[] = [
       pausedByProbe: { type: 'boolean', description: 'True when the probe paused the game (and lifted the pause after); false when it was paused already.' },
     },
     outputRequired: ['verdict'],
-    effect: 'read', latency: 'interactive', resources: 'low', editorStates: ['pie'], behavior: { idempotency: 'idempotent' },
+    effect: 'write', latency: 'interactive', resources: 'low', editorStates: ['pie'], behavior: { idempotency: 'idempotent' },
     exampleInput: { action: 'verify_photo_mode', maxRadiusCm: 800 },
     exampleOutput: { success: true, message: 'Paused 1.0 s and swept the free camera: problems.', verdict: 'problems', problems: [{ check: 'moves_while_paused', count: 1, text: 'Actors that move while the game is paused: a photo shows them mid-motion and they drift between shots.', at: ['Windmill (StaticMeshActor): 0 cm, 38 deg; its Rotator ticks when paused'] }], watched: 12, envelope: { suggestedRadiusCm: 340, playerSeenShare: 0.9 } },
   }),

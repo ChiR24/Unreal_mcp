@@ -25,7 +25,7 @@ void Score(const TArray<bool> &Valid, const TArray<float> &Values, float Weight,
   if (Min == Max) {
     return;
   }
-  const float Span = FMath::Max(FMath::Abs(Max - Min), FMath::Abs(Max - Max));
+  const float Span = Max - Min; // Max > Min here (equal returned above)
   const float AbsWeight = FMath::Abs(Weight);
   for (int32 I = 0; I < Values.Num(); ++I) {
     if (!Valid[I]) {

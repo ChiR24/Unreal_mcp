@@ -87,6 +87,21 @@ TSharedPtr<FJsonObject> Verify(UWorld* World, const FSpec& Spec, AActor* Actor, 
     Solids.AddObjectTypesToQuery(ECC_WorldDynamic);
     FCollisionQueryParams Params(SCENE_QUERY_STAT(McpBiomeVerify), true);
     Params.AddIgnoredActor(Actor);
+    // Each road measured in plan, as the solve measures it (the spline's 3D-closest point on a raised or sloping road is
+    // not the nearest in plan): the live spline read again every 50 cm.
+    TArray<TArray<FVector>> RoadLines;
+    for (int32 Road = 0; Road < Spec.Roads.Num(); ++Road)
+    {
+        const AActor* RoadActor = FindActorByNameInWorldForMcp(World, Spec.RoadActors[Road], true);
+        const USplineComponent* Spline = RoadActor ? RoadActor->FindComponentByClass<USplineComponent>() : nullptr;
+        const double Length = Spline ? Spline->GetSplineLength() : 0.0;
+        const int32 Steps = FMath::Clamp(FMath::CeilToInt(Length / 50.0), 1, 20000);
+        TArray<FVector>& Line = RoadLines.AddDefaulted_GetRef();
+        for (int32 Step = 0; Spline && Step <= Steps; ++Step)
+        {
+            Line.Add(Spline->GetLocationAtDistanceAlongSpline(Length * Step / Steps, ESplineCoordinateSpace::World));
+        }
+    }
     for (const FPlaced& Each : Placed)
     {
         const FSpecies& Species = Spec.Species[Each.Species];
@@ -104,10 +119,7 @@ TSharedPtr<FJsonObject> Verify(UWorld* World, const FSpec& Spec, AActor* Actor, 
         Judge(Each, TEXT("height"), Hit.ImpactPoint.Z >= Species.HeightCm.X - 15.0 && Hit.ImpactPoint.Z <= Species.HeightCm.Y + 15.0, FString::Printf(TEXT("ground at %.0f cm"), Hit.ImpactPoint.Z));
         for (int32 Road = 0; Road < Spec.Roads.Num(); ++Road)
         {
-            const AActor* RoadActor = FindActorByNameInWorldForMcp(World, Spec.RoadActors[Road], true);
-            const USplineComponent* Spline = RoadActor ? RoadActor->FindComponentByClass<USplineComponent>() : nullptr;
-            const FVector Nearest = Spline ? Spline->FindLocationClosestToWorldLocation(At, ESplineCoordinateSpace::World) : At;
-            const double Distance = FVector2D::Distance(FVector2D(Nearest), FVector2D(At));
+            const double Distance = RoadLines[Road].Num() > 0 ? DistanceToPolyline2D(FVector2D(At), RoadLines[Road]) : 0.0;
             const double Need = Spec.Roads[Road].ClearanceCm + Species.RadiusCm * Each.Transform.GetScale3D().X;
             Judge(Each, TEXT("road"), Distance >= Need - 1.0, FString::Printf(TEXT("%.0f cm from %s, %.0f needed"), Distance, *Spec.RoadActors[Road], Need));
         }

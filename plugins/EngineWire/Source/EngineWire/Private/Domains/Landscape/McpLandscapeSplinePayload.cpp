@@ -201,32 +201,49 @@ bool McpApplyLandscapeSplinesToTerrain(ALandscape *Landscape, const TSharedPtr<F
         // compared before and after instead.
         int32 MinX = 0, MinY = 0, MaxX = -1, MaxY = -1;
         const bool bCrosses = Info && McpLandscapeSplinesRegion(*Landscape, *Info, MinX, MinY, MaxX, MaxY);
-        TArray<uint16> Before, After;
-        const auto Read = [&](TArray<uint16> &Out) {
-            Out.SetNumZeroed((MaxX - MinX + 1) * (MaxY - MinY + 1));
-            int32 X0 = MinX, Y0 = MinY, X1 = MaxX, Y1 = MaxY;
+        // The rows FromY..ToY of the region, uint16 a vertex.
+        const auto Read = [&](TArray<uint16> &Out, int32 FromY, int32 ToY) {
+            Out.SetNumZeroed((MaxX - MinX + 1) * (ToY - FromY + 1));
+            int32 X0 = MinX, Y0 = FromY, X1 = MaxX, Y1 = ToY;
             FLandscapeEditDataInterface(Info).GetHeightData(X0, Y0, X1, Y1, Out.GetData(), 0);
         };
+        TArray<uint16> Before;
         if (bCrosses)
         {
-            Read(Before);
+            Read(Before, MinY, MaxY);
         }
         TSet<TObjectPtr<ULandscapeComponent>> Unused;
         const bool bRan = Info && Info->ApplySplines(false, &Unused);
         int32 Moved = 0;
-        if (bCrosses && bRan)
+        // After is read a band of rows at a time: one copy of the region is held, not two.
+        constexpr int32 BandRows = 256;
+        TArray<uint16> After;
+        for (int32 FromY = MinY; bCrosses && bRan && FromY <= MaxY; FromY += BandRows)
         {
-            Read(After);
-            for (int32 Index = 0; Index < Before.Num(); ++Index)
+            const int32 ToY = FMath::Min(FromY + BandRows - 1, MaxY);
+            Read(After, FromY, ToY);
+            const int32 Offset = (FromY - MinY) * (MaxX - MinX + 1);
+            for (int32 Index = 0; Index < After.Num(); ++Index)
             {
-                Moved += Before[Index] != After[Index] ? 1 : 0;
+                Moved += Before[Offset + Index] != After[Index] ? 1 : 0;
+            }
+        }
+        // Whether any point may move the ground at all: with raise and lower both off, the splines shape none of it.
+        bool bShapes = false;
+        ULandscapeSplinesComponent *Splines = Landscape->GetSplinesComponent();
+        if (TArray<TObjectPtr<ULandscapeSplineControlPoint>> *Points = Splines ? McpGetLandscapeSplineControlPoints(Splines) : nullptr)
+        {
+            for (const ULandscapeSplineControlPoint *Point : *Points)
+            {
+                bShapes |= Point && (Point->bRaiseTerrain || Point->bLowerTerrain);
             }
         }
         Resp->SetNumberField(TEXT("verticesMoved"), Moved);
         Resp->SetStringField(TEXT("terrainNote"), Moved > 0
             ? TEXT("The landscape has no edit layers, so the splines were written into its heights: a later call does not take them back (undo does).")
-            : bCrosses ? TEXT("The splines cross the landscape where it already lies at their height, so no height moved (raise or lower the points, or allow lowerTerrain).")
-                       : TEXT("The splines cross none of the landscape."));
+            : !bCrosses ? TEXT("The splines cross none of the landscape.")
+            : !bShapes  ? TEXT("raiseTerrain and lowerTerrain are both off, so the splines move no height (turn either on to shape the ground).")
+                        : TEXT("The splines cross the landscape where it already lies at their height, so no height moved (raise or lower the points, or allow lowerTerrain)."));
         return Moved > 0;
     }
 #endif

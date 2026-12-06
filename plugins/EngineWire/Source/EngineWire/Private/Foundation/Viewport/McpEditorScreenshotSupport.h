@@ -38,7 +38,7 @@
 #include "Subsystems/AssetEditorSubsystem.h"
 #include "Subsystems/UnrealEditorSubsystem.h"
 #include "UnrealClient.h"
-#include "Foundation/McpScreenshotResample.h"
+#include "Foundation/Viewport/McpScreenshotResample.h"
 
 #include "Framework/Application/SlateApplication.h"
 #include "Framework/Docking/TabManager.h"
@@ -80,7 +80,7 @@ void SendScreenshotReceiptForMcp(UEngineWireSubsystem *Subsystem,
 bool BringLevelEditorTabToFrontForMcp();
 
 // ResolveScreenshotResolutionForMcp / ResampleBitmapForMcp come from
-// Foundation/McpScreenshotResample.h so all three capture surfaces share one
+// Foundation/Viewport/McpScreenshotResample.h so all three capture surfaces share one
 // implementation.
 
 // Every visible editor window, main frame and floating asset editors alike, in

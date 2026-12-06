@@ -5,6 +5,7 @@
 #include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
 #include "Foundation/McpCapabilityPrincipal.h"
+#include "Safety/McpSafeOperationsAssetClassification.h"
 #include "Foundation/BridgeHelpers/Responses/McpResponses.h"
 #include "ObjectTools.h"
 
@@ -151,9 +152,15 @@ inline bool McpAssetToolsCanCreate(const FString &Folder, const FString &Name, F
 // CreatePackage hands it back, and the NewObject, factory or CreateBlueprint after it rebuilt that asset in place or,
 // for another class, brought the editor down. Every caller checks the registry or the disk first, which an asset made
 // in memory and never saved or registered passes. Handlers make their packages through this, never the engine call.
+// Engine content, and a path outside a restricted caller's prefixes (a handler's own default folder included), answer
+// null too: McpCheckNewAssetPath says why, for a caller that wants the reason.
 static inline UPackage *McpCreatePackageOrNull(const FString &PackagePath)
 {
   if (PackagePath.Contains(TEXT("//")) || PackagePath.Len() >= NAME_SIZE)
+  {
+    return nullptr;
+  }
+  if (McpSafeOperations::IsEngineContentPackage(PackagePath) || !McpCapabilityPrincipal::ActiveRequestPermitsPath(PackagePath))
   {
     return nullptr;
   }
@@ -161,19 +168,27 @@ static inline UPackage *McpCreatePackageOrNull(const FString &PackagePath)
   return Loaded && Loaded->FindAssetInPackage() ? nullptr : CreatePackage(*PackagePath);
 }
 
-// The package for a NEW asset at PackagePath (/Game/Folder/Name), or null with OutError and OutCode when that is not
-// possible: ASSET_ALREADY_EXISTS when an asset already lives there, PACKAGE_ERROR when the package cannot be made.
-// CreatePackage hands back an existing package, and the NewObject or factory call after it rebuilt that asset in
-// place (everything in it lost once saved) or, for another class, brought the editor down.
-static inline UPackage *McpCreatePackageForNewAsset(const FString &PackagePath, FString &OutError, FString &OutCode)
+// Whether a NEW asset may be made at PackagePath (/Game/Folder/Name): false with OutError and OutCode when not.
+// ENGINE_CONTENT for engine content (/Engine or an engine plugin's mount: a default path derived from an engine mesh or
+// material lands there, and McpSafeAssetSave would refuse to save it, leaving an unsaved asset in the engine's content),
+// PATH_NOT_PERMITTED outside a restricted caller's prefixes, INVALID_PATH for a name the engine stops on, and
+// ASSET_ALREADY_EXISTS when an asset already lives there. Every way a handler makes an asset (a package below, a factory
+// or a copy in McpAssetToolsCreate.h) asks this first.
+static inline bool McpCheckNewAssetPath(const FString &PackagePath, FString &OutError, FString &OutCode)
 {
-  // A default folder (/Game/Enums, /Game/AI) or a name joined to it is chosen here, after the gate checked the paths
-  // the request named: a path-restricted caller creates only inside its prefixes.
+  if (McpSafeOperations::IsEngineContentPackage(PackagePath))
+  {
+    OutError = FString::Printf(TEXT("%s is engine content, which every project on this engine shares; name a folder in the project (/Game/...). Nothing was created."), *PackagePath);
+    OutCode = TEXT("ENGINE_CONTENT");
+    return false;
+  }
+  // A default folder (/Game/Enums, /Game/AI) or a name joined to it is chosen by the handler, after the gate checked the
+  // paths the request named: a path-restricted caller creates only inside its prefixes.
   if (!McpCapabilityPrincipal::ActiveRequestPermitsPath(PackagePath))
   {
     OutError = FString::Printf(TEXT("%s is outside the caller's allowed paths; name a folder inside them. Nothing was created."), *PackagePath);
     OutCode = TEXT("PATH_NOT_PERMITTED");
-    return nullptr;
+    return false;
   }
   // CreatePackage is a Fatal log for a name holding "//" (a caller's name joined straight onto a folder: name "a//b")
   // and the FName under it for one past the 1023 characters a name holds, so a name the engine does not take as a
@@ -185,13 +200,26 @@ static inline UPackage *McpCreatePackageForNewAsset(const FString &PackagePath, 
     OutError = FString::Printf(TEXT("%s is not a package name: %s Nothing was created."), *PackagePath.Left(256),
                                bTooLong ? TEXT("it is longer than the 1023 characters a name holds.") : *InvalidWhy.ToString());
     OutCode = TEXT("INVALID_PATH");
-    return nullptr;
+    return false;
   }
   const UPackage *Loaded = FindPackage(nullptr, *PackagePath);
   if (McpAssetExists(PackagePath) || (Loaded && Loaded->FindAssetInPackage()))
   {
     OutError = FString::Printf(TEXT("%s already exists; pick another name or folder, or change that asset instead. Nothing was created."), *PackagePath);
     OutCode = TEXT("ASSET_ALREADY_EXISTS");
+    return false;
+  }
+  return true;
+}
+
+// The package for a NEW asset at PackagePath (/Game/Folder/Name), or null with OutError and OutCode when that is not
+// possible (McpCheckNewAssetPath's refusals; PACKAGE_ERROR when the package cannot be made). CreatePackage hands back an
+// existing package, and the NewObject or factory call after it rebuilt that asset in place (everything in it lost once
+// saved) or, for another class, brought the editor down.
+static inline UPackage *McpCreatePackageForNewAsset(const FString &PackagePath, FString &OutError, FString &OutCode)
+{
+  if (!McpCheckNewAssetPath(PackagePath, OutError, OutCode))
+  {
     return nullptr;
   }
   UPackage *Package = McpCreatePackageOrNull(PackagePath);
@@ -201,4 +229,13 @@ static inline UPackage *McpCreatePackageForNewAsset(const FString &PackagePath, 
     OutCode = TEXT("PACKAGE_ERROR");
   }
   return Package;
+}
+
+// NewObject of T named Name in a new package at PackagePath, the package made through McpCreatePackageForNewAsset:
+// null with OutError and OutCode when that refuses it (a caller's paths, an existing asset, a name the engine stops on).
+template <typename T>
+T *McpNewObjectInNewPackage(const FString &PackagePath, FName Name, FString &OutError, FString &OutCode)
+{
+  UPackage *Package = McpCreatePackageForNewAsset(PackagePath, OutError, OutCode);
+  return Package ? NewObject<T>(Package, Name, RF_Public | RF_Standalone | RF_Transactional) : nullptr;
 }

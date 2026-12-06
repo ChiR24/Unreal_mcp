@@ -7,14 +7,23 @@
 #include "Services/McpOnlineServices.h"
 
 #include "Config/McpIniEdit.h"
+#include "Services/McpOnlineServicesWriter.h"
 #include "Dom/JsonObject.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Interfaces/IPluginManager.h"
 #include "Interfaces/IProjectManager.h"
+#include "HAL/FileManager.h"
 #include "Misc/App.h"
+#include "Misc/FileHelper.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Modules/ModuleManager.h"
+// OpenSSL names a type UI, as the engine names its UI namespace: renamed while its header is read, as the engine does.
+#define UI UI_ST
+THIRD_PARTY_INCLUDES_START
+#include <openssl/rand.h>
+THIRD_PARTY_INCLUDES_END
+#undef UI
 
 namespace McpOnlineServices
 {
@@ -22,51 +31,12 @@ namespace
 {
 const TCHAR* const OsEos = TEXT("/Script/OnlineSubsystemEOS.EOSSettings");
 
-struct FWriter
-{
-	FString File = McpIniEdit::DefaultFile(TEXT("Engine"));
-	TArray<TSharedPtr<FJsonValue>> Changed;
-	TArray<TSharedPtr<FJsonValue>> Plugins;
-	bool bRestart = false, bFailed = false;
-	FString Failure;
 
-	void Set(const FString& Section, const FString& Key, const TArray<FString>& Values, const FString& Shown, bool bArray = false)
-	{
-		if (bFailed || !McpIniEdit::Write(File, GEngineIni, Section, Key, Values, bArray))
-		{
-			bFailed = true;
-			Failure = Failure.IsEmpty() ? FString::Printf(TEXT("[%s] %s"), *Section, *Key) : Failure;
-			return;
-		}
-		const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
-		Row->SetStringField(TEXT("section"), Section);
-		Row->SetStringField(TEXT("key"), Key);
-		Row->SetStringField(TEXT("value"), Shown);
-		Changed.Add(MakeShared<FJsonValueObject>(Row));
-	}
-	void Set(const FString& Section, const FString& Key, const FString& Value) { Set(Section, Key, {Value}, Value); }
-
-	void Enable(const FString& Plugin)
-	{
-		FText Fail;
-		if (Plugin.IsEmpty() || PluginOn(Plugin))
-		{
-			return;
-		}
-		if (!IProjectManager::Get().SetPluginEnabled(Plugin, true, Fail) || !IProjectManager::Get().SaveCurrentProjectToDisk(Fail))
-		{
-			bFailed = true;
-			Failure = Plugin + TEXT(": ") + Fail.ToString();
-			return;
-		}
-		Plugins.Add(MakeShared<FJsonValueString>(Plugin));
-		bRestart |= !FModuleManager::Get().IsModuleLoaded(*Plugin);
-	}
-};
-
+// 32 bytes from the operating system's secure random source, as 64 hexadecimal characters; empty if it fails.
 FString NewEncryptionKey()
 {
-	return FGuid::NewGuid().ToString(EGuidFormats::Digits) + FGuid::NewGuid().ToString(EGuidFormats::Digits);
+	uint8 Bytes[32];
+	return RAND_bytes(Bytes, sizeof(Bytes)) == 1 ? BytesToHex(Bytes, sizeof(Bytes)) : FString();
 }
 
 TArray<FString> ArtifactLines(const TArray<FArtifact>& Artifacts)
@@ -98,13 +68,34 @@ bool HandleVerifyOnlineServices(UEngineWireSubsystem& Bridge, const FString& Req
 bool HandleConfigureOnlineServices(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
 	const FFacts Before = ReadFacts();
+	// Every value is checked before the first write; a write that still fails puts back every one before it.
+	const FString AskedServices = GetJsonStringField(Payload, TEXT("onlineServices"));
+	if (Payload->HasField(TEXT("onlineServices")) && !AskedServices.Equals(TEXT("epic"), ESearchCase::IgnoreCase) && !AskedServices.Equals(TEXT("null"), ESearchCase::IgnoreCase)
+		&& !AskedServices.Equals(TEXT("none"), ESearchCase::IgnoreCase))
+	{
+		return OsRefuse(Bridge, Socket, RequestId, FString::Printf(TEXT("onlineServices '%s' is none of epic, null or none. Nothing was changed."), *AskedServices), TEXT("INVALID_ARGUMENT"));
+	}
+	// Each text written to the ini: one that would break its line (and so write a section or key of its own) is refused.
+	TArray<FString> Texts{GetJsonStringField(Payload, TEXT("service"))};
+	const TSharedPtr<FJsonObject>* EosFields = nullptr;
+	if (Payload->TryGetObjectField(TEXT("eos"), EosFields))
+	{
+		for (const auto& Field : (*EosFields)->Values)
+		{
+			Texts.Add(Field.Value.IsValid() && Field.Value->Type == EJson::String ? Field.Value->AsString() : FString());
+		}
+	}
+	if (Texts.ContainsByPredicate([](const FString& Text) { return !McpIniEdit::IsLineSafe(Text); }))
+	{
+		return OsRefuse(Bridge, Socket, RequestId, TEXT("A value holds a line break or another control character, which the ini file cannot hold. Nothing was changed."), TEXT("INVALID_ARGUMENT"));
+	}
 	FWriter Writer;
 	const FString Service = Payload->HasField(TEXT("service")) ? CanonicalService(GetJsonStringField(Payload, TEXT("service"))) : Before.Service;
 	if (Payload->HasField(TEXT("service")))
 	{
 		if (!IPluginManager::Get().FindPlugin(SubsystemPlugin(Service)))
 		{
-			return OsRefuse(Bridge, Socket, RequestId, FString::Printf(TEXT("This engine has no %s plugin for the %s subsystem."), *SubsystemPlugin(Service), *Service), TEXT("PLUGIN_NOT_FOUND"));
+			return OsRefuse(Bridge, Socket, RequestId, FString::Printf(TEXT("This engine has no %s plugin for the %s subsystem. Nothing was changed."), *SubsystemPlugin(Service), *Service), TEXT("PLUGIN_NOT_FOUND"));
 		}
 		Writer.Set(TEXT("OnlineSubsystem"), TEXT("DefaultPlatformService"), Service);
 		bool bEnabled = true;
@@ -130,10 +121,15 @@ bool HandleConfigureOnlineServices(UEngineWireSubsystem& Bridge, const FString& 
 	{
 		const FString Name = GetJsonStringField(*Eos, TEXT("artifactName"), Before.DefaultArtifact.IsEmpty() ? FString(FApp::GetProjectName()) : Before.DefaultArtifact);
 		FString Key = GetJsonStringField(*Eos, TEXT("encryptionKey"));
-		Key = Key == TEXT("generate") ? NewEncryptionKey() : Key;
+		const bool bGenerate = Key == TEXT("generate");
+		Key = bGenerate ? NewEncryptionKey() : Key;
+		if (bGenerate && Key.IsEmpty())
+		{
+			return Writer.Undo(), OsRefuse(Bridge, Socket, RequestId, TEXT("The system's secure random source gave no key. Nothing was changed."), TEXT("KEY_GENERATION_FAILED"));
+		}
 		if (!Key.IsEmpty() && !ValidEncryptionKey(Key))
 		{
-			return OsRefuse(Bridge, Socket, RequestId, TEXT("encryptionKey must be 64 hexadecimal characters, or 'generate'."), TEXT("INVALID_ARGUMENT"));
+			return Writer.Undo(), OsRefuse(Bridge, Socket, RequestId, TEXT("encryptionKey must be 64 hexadecimal characters, or 'generate'. Nothing was changed."), TEXT("INVALID_ARGUMENT"));
 		}
 		FArtifact* Into = Artifacts.FindByPredicate([&Name](const FArtifact& Each) { return Each.Name == Name; });
 		Into = Into ? Into : &Artifacts.Add_GetRef({Name});
@@ -194,7 +190,8 @@ bool HandleConfigureOnlineServices(UEngineWireSubsystem& Bridge, const FString& 
 	}
 	if (Writer.bFailed)
 	{
-		return OsRefuse(Bridge, Socket, RequestId, FString::Printf(TEXT("Could not write %s (read-only or locked?)."), *Writer.Failure), TEXT("WRITE_FAILED"));
+		Writer.Undo();
+		return OsRefuse(Bridge, Socket, RequestId, FString::Printf(TEXT("Could not write %s (read-only or locked?), so every change before it was put back."), *Writer.Failure), TEXT("WRITE_FAILED"));
 	}
 	const TSharedPtr<FJsonObject> Result = Verify(ReadFacts());
 	Result->SetArrayField(TEXT("changed"), Writer.Changed);

@@ -12,6 +12,9 @@
 #if MCP_HAS_SPARSE_VOLUME
 #include "Editor.h"
 #include "EditorAssetLibrary.h"
+#include "Foundation/McpCapabilityPrincipal.h"
+#include "Foundation/McpOwnTransaction.h"
+#include "Safety/McpSafeOperations.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 #include "Misc/PackageName.h"
 #include "SparseVolumeTexture/SparseVolumeTexture.h"
@@ -27,6 +30,7 @@ FLimits ReadLimits(const TSharedPtr<FJsonObject>& Payload)
 	Out.DropRatio = GetJsonNumberField(Payload, TEXT("dropRatio"), Out.DropRatio);
 	Out.BoundsJump = GetJsonNumberField(Payload, TEXT("boundsJump"), Out.BoundsJump);
 	Out.MaxStepFactor = GetJsonNumberField(Payload, TEXT("maxStepFactor"), Out.MaxStepFactor);
+	Out.MaxStretch = GetJsonNumberField(Payload, TEXT("maxStretch"), Out.MaxStretch);
 	return Out;
 }
 
@@ -85,9 +89,21 @@ bool HandleMakeSparseVolume(UEngineWireSubsystem& Bridge, const FString& Request
 	{
 		return Refuse(TEXT("Volumes are made in the editor, not during Play: stop Play first."), TEXT("PIE_ACTIVE"));
 	}
-	if (!FPackageName::IsValidLongPackageName(Package) || Package.StartsWith(TEXT("/Engine/")))
+	// Engine content is every mount the engine owns (its plugins' too), not only /Engine/.
+	if (!FPackageName::IsValidLongPackageName(Package) || McpSafeOperations::IsEngineContentPackage(Package))
 	{
 		return Refuse(FString::Printf(TEXT("'%s' is no project asset path (/Game/...): give outputPath."), *Package), TEXT("INVALID_ARGUMENT"));
+	}
+	if (!McpCapabilityPrincipal::ActiveRequestPermitsPath(Package))
+	{
+		return Refuse(FString::Printf(TEXT("%s is outside this caller's paths. Nothing was made."), *Package), TEXT("PATH_NOT_PERMITTED"));
+	}
+	// place puts an actor in the open level: checked before anything is made.
+	const bool bPlace = GetJsonBoolField(Payload, TEXT("place"), false);
+	UWorld* PlaceWorld = GEditor->GetEditorWorldContext().World();
+	if (bPlace && (!PlaceWorld || !McpCapabilityPrincipal::ActiveRequestPermitsObject(PlaceWorld->GetCurrentLevel())))
+	{
+		return Refuse(TEXT("place: no editor level is open, or it is outside this caller's paths. Nothing was made."), TEXT("PATH_NOT_PERMITTED"));
 	}
 	if (ShapeName != TEXT("plume") && ShapeName != TEXT("cloud"))
 	{
@@ -104,16 +120,20 @@ bool HandleMakeSparseVolume(UEngineWireSubsystem& Bridge, const FString& Request
 		return Refuse(Error, TEXT("BUILD_FAILED"));
 	}
 	const TSharedPtr<FJsonObject> Extra = MakeShared<FJsonObject>();
-	Extra->SetBoolField(TEXT("saved"), UEditorAssetLibrary::SaveLoadedAsset(Texture, false));
+	Extra->SetBoolField(TEXT("saved"), McpSafeAssetSave(Texture));
 	AActor* Actor = nullptr;
-	if (GetJsonBoolField(Payload, TEXT("place"), false))
+	if (bPlace)
 	{
+		// One undo step for the placed volume, taken back when placing fails part way.
+		FMcpOwnTransaction Step(FText::FromString(TEXT("Place Sparse Volume")));
 		Actor = PlaceVolume(*Texture, ExtractVectorField(Payload, TEXT("location"), FVector::ZeroVector), FMath::Clamp(GetJsonNumberField(Payload, TEXT("voxelSize"), 4.0), 0.1, 1000.0),
 			FMath::Clamp(GetJsonNumberField(Payload, TEXT("frameRate"), 24.0), 1.0, 120.0), Error);
 		if (!Actor)
 		{
-			return Refuse(Error, TEXT("BUILD_FAILED"));
+			Step.Undo();
+			return Refuse(Error + TEXT(" The volume texture was kept; nothing was placed."), TEXT("BUILD_FAILED"));
 		}
+		Step.Keep();
 	}
 	return Answer(Bridge, RequestId, Socket, *Texture, Actor, ReadLimits(Payload), FString::Printf(TEXT("Made a %s in "), *ShapeName), Extra);
 }

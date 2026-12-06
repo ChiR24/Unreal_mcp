@@ -864,3 +864,37 @@ inline FConfigCacheIni* McpConfigForPlatform(FName Platform)
 #define MCP_LANDSCAPE_HAS_LAYERS_CONTENT(Landscape) (Landscape)->HasLayersContent()
 #endif
 
+// The layer that set a console variable last. The enum's values shift between versions (5.3 added Hotfix, 5.8 plugin,
+// preview and temp layers); the engine names them itself where it has GetConsoleVariableSetByName, and before that each
+// version's own enumerators are compared.
+#include "HAL/IConsoleManager.h"
+inline const TCHAR* McpConsoleVariableSetByName(EConsoleVariableFlags Flags)
+{
+#if MCP_HAS_CONSOLE_VARIABLE_SET_BY_NAME
+	return GetConsoleVariableSetByName(Flags);
+#else
+	switch (static_cast<uint32>(Flags) & static_cast<uint32>(ECVF_SetByMask))
+	{
+	case ECVF_SetByConstructor: return TEXT("Constructor");
+	case ECVF_SetByScalability: return TEXT("Scalability");
+	case ECVF_SetByGameSetting: return TEXT("GameSetting");
+	case ECVF_SetByProjectSetting: return TEXT("ProjectSetting");
+	case ECVF_SetBySystemSettingsIni: return TEXT("SystemSettingsIni");
+	case ECVF_SetByDeviceProfile: return TEXT("DeviceProfile");
+	case ECVF_SetByGameOverride: return TEXT("GameOverride");
+	case ECVF_SetByConsoleVariablesIni: return TEXT("ConsoleVariablesIni");
+	case ECVF_SetByCommandline: return TEXT("Commandline");
+	case ECVF_SetByCode: return TEXT("Code");
+	case ECVF_SetByConsole: return TEXT("Console");
+	default: return TEXT("<UNKNOWN>");
+	}
+#endif
+}
+
+// Whether a compiled material's shaders offset positions: FMaterial::MaterialUsesWorldPositionOffset_GameThread where
+// the engine has it, UsesWorldPositionOffset_GameThread (its 5.0 name) before.
+#if MCP_HAS_MATERIAL_USES_WPO_GAME_THREAD
+#define MCP_MATERIAL_USES_WPO_GAME_THREAD(Resource) (Resource)->MaterialUsesWorldPositionOffset_GameThread()
+#else
+#define MCP_MATERIAL_USES_WPO_GAME_THREAD(Resource) (Resource)->UsesWorldPositionOffset_GameThread()
+#endif

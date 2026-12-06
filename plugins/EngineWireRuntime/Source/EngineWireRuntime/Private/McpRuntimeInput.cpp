@@ -11,6 +11,7 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerInput.h"
 #include "InputCoreTypes.h"
+#include "Slate/SceneViewport.h"
 #if MCP_RT_INPUT_DEVICE_MAPPER
 #include "GenericPlatform/GenericPlatformInputDeviceMapper.h"
 #endif

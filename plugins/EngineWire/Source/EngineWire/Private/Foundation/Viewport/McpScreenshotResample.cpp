@@ -1,4 +1,4 @@
-#include "Foundation/McpScreenshotResample.h"
+#include "Foundation/Viewport/McpScreenshotResample.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsTransforms.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsResponses.h"
 

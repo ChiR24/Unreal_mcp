@@ -42,6 +42,7 @@ private:
 	double StartTime = -1.0;
 	double Deadline = 0.0;
 	int32 Next = 0;
+	int32 PastEnd = 0;  // sample times past the end of a replay that ran shorter than the recording: not compared
 	FTSTicker::FDelegateHandle Handle;
 	TSharedPtr<INetworkReplayStreamer> Streamer;  // lists the replays, to see the recording finished
 	bool bListing = false;

@@ -99,8 +99,14 @@ bool Survey(UWorld* World, const FMoves& Moves, const FBox& Area, double CellCm,
 	Complex.bTraceComplex = true;
 	const FCollisionQueryParams Simple = QueryParams(World);
 	const FCollisionShape Body = FCollisionShape::MakeCapsule(FMath::Max(Moves.RadiusCm - 1.0, 1.0), FMath::Max(Moves.HalfHeightCm - 1.0, 1.0));
+	Out.Deadline = FPlatformTime::Seconds() + SurveySeconds;
 	for (int32 Cell = 0; Cell < Out.ByCell.Num(); ++Cell)
 	{
+		if (Cell % 1024 == 0 && FPlatformTime::Seconds() > Out.Deadline)
+		{
+			Error = FString::Printf(TEXT("The survey passed %.0f s at cell %d of %d: narrow marginCm or raise cellCm."), SurveySeconds, Cell, Out.ByCell.Num());
+			return false;
+		}
 		const double X = Area.Min.X + (Cell % Out.Width + 0.5) * Out.CellCm, Y = Area.Min.Y + (Cell / Out.Width + 0.5) * Out.CellCm;
 		FVector Start(X, Y, Area.Max.Z + 1.0);
 		const FVector End(X, Y, Area.Min.Z - 1.0);
@@ -140,8 +146,9 @@ bool Survey(UWorld* World, const FMoves& Moves, const FBox& Area, double CellCm,
 	{
 		const int32 X = Cell % Out.Width, Y = Cell / Out.Width;
 		const int32 Next[2] = {X + 1 < Out.Width ? Cell + 1 : INDEX_NONE, Y + 1 < Out.Height ? Cell + Out.Width : INDEX_NONE};
-		for (const int32 Other : Next)
+		for (int32 Side = 0; Side < 2; ++Side)
 		{
+			const int32 Other = Next[Side];
 			if (Other == INDEX_NONE)
 			{
 				continue;
@@ -158,8 +165,9 @@ bool Survey(UWorld* World, const FMoves& Moves, const FBox& Area, double CellCm,
 						!World->SweepSingleByChannel(Hit, FVector(P.X, P.Y, Up), FVector(Q.X, Q.Y, Up), FQuat::Identity, ECC_Pawn, FCollisionShape::MakeSphere(Ball), Simple))
 					{
 						Parent[Root(Parent, A)] = Root(Parent, B);
-						++Out.Floors[A].Links;
-						++Out.Floors[B].Links;
+						// A floor two layers of the next cell join still has only that one side walked.
+						Out.Floors[A].Sides |= 1 << Side;
+						Out.Floors[B].Sides |= 1 << (Side + 2);
 					}
 				}
 			}
@@ -181,7 +189,7 @@ bool Survey(UWorld* World, const FMoves& Moves, const FBox& Area, double CellCm,
 		FPlatform& Platform = Out.Platforms[P];
 		Platform.Floors.Add(F);
 		Platform.Box += Floor.At;
-		if (Floor.Links < 4)
+		if (Floor.Sides != 0xF)
 		{
 			Platform.Edge.Add(F);
 		}

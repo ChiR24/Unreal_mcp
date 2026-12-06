@@ -19,7 +19,9 @@ namespace McpLevelHandlers {
 namespace {
 void FlushDeleteGarbage() {
   FlushRenderingCommands();
-  GEditor->ForceGarbageCollection(true);
+  if (GEditor) {
+    GEditor->ForceGarbageCollection(true);
+  }
   CollectGarbage(GARBAGE_COLLECTION_KEEPFLAGS);
   FlushRenderingCommands();
 }

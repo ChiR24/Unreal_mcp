@@ -56,10 +56,13 @@ void ConfigureVehicleTransmission(UObject *VehicleMC,
                                   const TSharedPtr<FJsonObject> &Payload);
 #if MCP_HAS_CHAOS_WHEELED_VEHICLE
 /** The wheels of a Chaos vehicle: each wheel on a bone of Mesh, its radius, width, grip, steering, drive and handbrake
- *  on a wheel Blueprint made (or reused) in wheelClassPath; rows report each wheel. 0 with OutError when one fails. */
+ *  on a wheel Blueprint made (or reused) in wheelClassPath; rows report each wheel. 0 with OutError when one fails, with
+ *  the wheel Blueprints it made taken back out. With no Movement only the plan is checked (each wheel, and that each
+ *  wheel class can be used or made) and nothing is written. */
 int32 ConfigureChaosWheels(UChaosWheeledVehicleMovementComponent *Movement, const USkeletalMeshComponent *Mesh,
                            const TSharedPtr<FJsonObject> &Payload, TArray<TSharedPtr<FJsonValue>> &OutRows, FString &OutError);
-/** The engine's torque curve: engine.torqueCurve when given, else a default shape when it has none; given, default or kept. */
+/** The engine's torque curve: engine.torqueCurve when given, else a default shape when it has none; given, default or
+ *  kept, or invalid (nothing changed) for a curve given with no [rpm, torque] pair. With no Movement: ok or invalid. */
 FString ConfigureChaosTorqueCurve(UChaosWheeledVehicleMovementComponent *Movement, const TSharedPtr<FJsonObject> &Payload);
 
 /** Makes an automatic gearbox able to change up (ChangeUpRPM below the engine's MaxRPM) and its forward ratios fall gear

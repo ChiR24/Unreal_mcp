@@ -25,7 +25,8 @@ TSharedPtr<FJsonObject> TextureRow(const FTexture& Texture, int32 Drop, double T
 	Json->SetNumberField(TEXT("lodBias"), Drop);
 	Json->SetNumberField(TEXT("newSide"), Texture.Side >> Drop);
 	Json->SetNumberField(TEXT("memoryMB"), MB(BytesAt(Texture, Drop)));
-	Json->SetNumberField(TEXT("savedMB"), MB(BytesAt(Texture, 0) - BytesAt(Texture, Drop)));
+	// Saved against what the texture holds now, not against full detail: a row never shows a saving that adds memory.
+	Json->SetNumberField(TEXT("savedMB"), MB(BytesAt(Texture, Texture.LODBias) - BytesAt(Texture, Drop)));
 	Json->SetNumberField(TEXT("lostMipAreaM2"), McpRoundTo(LossAt(Texture, Drop, Target), 1000.0));
 	Json->SetNumberField(TEXT("uses"), Texture.Uses.Num());
 	double Pixels = 0.0;
@@ -50,7 +51,7 @@ TSharedPtr<FJsonObject> MeshRow(const FMesh& Mesh, int32 Drop, double Target)
 	Json->SetNumberField(TEXT("triangles"), Mesh.LodTriangles[0]);
 	Json->SetNumberField(TEXT("newTriangles"), Mesh.LodTriangles[Drop]);
 	Json->SetNumberField(TEXT("memoryMB"), MB(MeshBytesAt(Mesh, Drop)));
-	Json->SetNumberField(TEXT("savedMB"), MB(MeshBytesAt(Mesh, 0) - MeshBytesAt(Mesh, Drop)));
+	Json->SetNumberField(TEXT("savedMB"), MB(MeshBytesAt(Mesh, Mesh.MinLOD) - MeshBytesAt(Mesh, Drop)));
 	Json->SetNumberField(TEXT("lostAreaM2"), McpRoundTo(MeshLossAt(Mesh, Drop, Target), 1000.0));
 	Json->SetNumberField(TEXT("uses"), Mesh.Uses.Num());
 	double Pixels = 0.0;
@@ -183,20 +184,21 @@ TArray<TSharedPtr<FJsonValue>> Changes(const FProblem& Problem, const FPlan& Pla
 			TSharedPtr<FJsonObject> Json = TextureRow(Texture, Texture.LODBias, Problem.TexelTarget);
 			Json->SetBoolField(TEXT("unreferenced"), true);
 			Json->SetNumberField(TEXT("memoryMB"), 0.0);
-			Json->SetNumberField(TEXT("savedMB"), MB(BytesAt(Texture, 0)));
-			Rows.Add({BytesAt(Texture, 0), Json});
+			Json->SetNumberField(TEXT("savedMB"), MB(BytesAt(Texture, Texture.LODBias)));
+			Rows.Add({BytesAt(Texture, Texture.LODBias), Json});
 		}
-		else if (Plan.Drops[At] != Texture.LODBias)
+		// Only a drop above the texture's own LODBias is written (apply keeps a higher one the user set).
+		else if (Plan.Drops[At] > Texture.LODBias)
 		{
-			Rows.Add({BytesAt(Texture, 0) - BytesAt(Texture, Plan.Drops[At]), TextureRow(Texture, Plan.Drops[At], Problem.TexelTarget)});
+			Rows.Add({BytesAt(Texture, Texture.LODBias) - BytesAt(Texture, Plan.Drops[At]), TextureRow(Texture, Plan.Drops[At], Problem.TexelTarget)});
 		}
 	}
 	for (int32 At = 0; At < Problem.Meshes.Num(); ++At)
 	{
 		const FMesh& Mesh = Problem.Meshes[At];
-		if (Plan.MeshDrops[At] != Mesh.MinLOD)
+		if (Plan.MeshDrops[At] > Mesh.MinLOD)
 		{
-			Rows.Add({MeshBytesAt(Mesh, 0) - MeshBytesAt(Mesh, Plan.MeshDrops[At]), MeshRow(Mesh, Plan.MeshDrops[At], Problem.MeshTarget)});
+			Rows.Add({MeshBytesAt(Mesh, Mesh.MinLOD) - MeshBytesAt(Mesh, Plan.MeshDrops[At]), MeshRow(Mesh, Plan.MeshDrops[At], Problem.MeshTarget)});
 		}
 	}
 	Rows.Sort([](const FRow& L, const FRow& R) { return L.Saved > R.Saved; });

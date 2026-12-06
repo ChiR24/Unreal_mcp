@@ -24,15 +24,25 @@ struct FTrack
 };
 
 // Stuck: through the second half of the watch it stayed within a disc of StuckCm (or two agent widths) about where it
-// was on average then: standing, or pushed to and fro in a pile-up, which a path length would count as moving.
+// was on average then, and ended that half no farther than the disc's radius from where it began it: standing, or pushed
+// to and fro in a pile-up, which a path length would count as moving. A walker that kept going one way is not stuck
+// however short the half: a watch cut short on a slow renderer (4.8 s, 2.4 s a half) kept every steady walker inside
+// the disc, 370 cm from end to end.
 bool Stuck(const FTrack& Track, double From, double StuckCm)
 {
 	FVector Mean = FVector::ZeroVector;
+	const FVector* First = nullptr;
+	const FVector* Last = nullptr;
 	int32 Count = 0;
 	for (const TPair<double, FVector>& Each : Track.Seen)
 	{
-		Mean += Each.Key >= From ? Each.Value : FVector::ZeroVector;
-		Count += Each.Key >= From;
+		if (Each.Key >= From)
+		{
+			Mean += Each.Value;
+			First = First ? First : &Each.Value;
+			Last = &Each.Value;
+			++Count;
+		}
 	}
 	if (Count < 2)
 	{
@@ -40,7 +50,8 @@ bool Stuck(const FTrack& Track, double From, double StuckCm)
 	}
 	Mean /= Count;
 	const double Reach = FMath::Max(StuckCm, 4.0 * Track.RadiusCm);
-	return !Track.Seen.ContainsByPredicate([&](const TPair<double, FVector>& Each) { return Each.Key >= From && FVector::Dist2D(Each.Value, Mean) > Reach; });
+	return FVector::Dist2D(*First, *Last) <= Reach &&
+		!Track.Seen.ContainsByPredicate([&](const TPair<double, FVector>& Each) { return Each.Key >= From && FVector::Dist2D(Each.Value, Mean) > Reach; });
 }
 
 // Pairs of agents closer than Share of their radii summed, found through a grid of cells as wide as the largest pair.
@@ -176,7 +187,7 @@ TSharedPtr<FJsonObject> Judge(const TArray<FSnapshot>& Snapshots, int32 LanesTot
 	McpLanes::AddProblem(Problems, TEXT("no_agents"), TEXT("No Mass agent on a lane was found while watching: no Mass Spawner spawned any (is one in the level, set to spawn on Begin Play, with a ZoneGraph generator?), or the lanes were never built."), {}, Tracks.IsEmpty() ? 1 : 0);
 	McpLanes::AddProblem(Problems, TEXT("no_lane"), TEXT("Agents with no lane: spawned off the lanes, or their lane went away."), Points(NoLaneAt), NoLaneAt.Num());
 	McpLanes::AddProblem(Problems, TEXT("off_lane"), TEXT("Agents farther from their lane than half its width, their radius and the slack (at, the lane point laneAt, offCm, halfWidthCm, seconds into the watch)."), OffRows, Off);
-	McpLanes::AddProblem(Problems, TEXT("stuck"), FString::Printf(TEXT("Agents that stayed within %.0f cm (or two of their widths) of one place through the second half of the watch: at a lane end leading nowhere, or in a pile-up."), Options.StuckCm), Points(StuckAt), StuckAt.Num());
+	McpLanes::AddProblem(Problems, TEXT("stuck"), FString::Printf(TEXT("Agents that stayed within %.0f cm (or two of their widths) of one place through the second half of the watch, getting nowhere: at a lane end leading nowhere, or in a pile-up."), Options.StuckCm), Points(StuckAt), StuckAt.Num());
 	McpLanes::AddProblem(Problems, TEXT("overlap"), TEXT("Agents driving through each other (closer than half their radii summed): a faster one catching a slower one on its lane, or where lanes cross or merge with nothing making one wait."), Points(OverlapAt), OverlapAt.Num());
 	const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
 	Out->SetStringField(TEXT("verdict"), Problems.IsEmpty() ? TEXT("ok") : TEXT("problems"));

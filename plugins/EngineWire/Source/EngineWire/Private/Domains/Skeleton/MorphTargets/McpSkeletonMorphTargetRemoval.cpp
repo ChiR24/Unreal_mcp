@@ -7,6 +7,11 @@
 #include "Engine/SkeletalMesh.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/McpCapabilityPrincipal.h"
+#include "Safety/McpSafeOperationsAssetClassification.h"
+#include "ScopedTransaction.h"
+#include "Editor.h"
+#include "Editor/TransBuffer.h"
 #if MCP_SKIN_SOURCE_IS_MESH_DESCRIPTION
 #include "MeshDescription.h"
 #include "SkeletalMeshAttributes.h"
@@ -102,6 +107,17 @@ bool UEngineWireSubsystem::HandleDeleteMorphTarget(
         }
     }
 
+    // The mesh is rewritten in place: engine content and a mesh outside a restricted caller's paths are refused.
+    if (McpSafeOperations::IsEngineContentPackage(Mesh->GetOutermost()->GetName()) || !McpCapabilityPrincipal::ActiveRequestPermitsObject(Mesh))
+    {
+        SendAutomationError(RequestingSocket, RequestId, FString::Printf(TEXT("%s is engine content or outside this caller's paths. Nothing was changed."), *Mesh->GetPathName()),
+            TEXT("PATH_NOT_PERMITTED"));
+        return true;
+    }
+    // One undo step, undone when the morph is still there after the rebuild, so the mesh is not left half changed.
+    const FText Title = NSLOCTEXT("EngineWire", "DeleteMorphTarget", "Delete Morph Target");
+    const bool bOutermost = GEditor && GEditor->Trans && !GEditor->IsTransactionActive();
+    TUniquePtr<FScopedTransaction> Transaction = MakeUnique<FScopedTransaction>(Title);
     Mesh->Modify();
     if (bHasSource)
     {
@@ -118,10 +134,20 @@ bool UEngineWireSubsystem::HandleDeleteMorphTarget(
     Mesh->MarkPackageDirty();
     if (Mesh->FindMorphTarget(Name))
     {
-        SendAutomationError(RequestingSocket, RequestId, FString::Printf(
-            TEXT("%s still has morph target '%s' after its rebuild."), *Mesh->GetName(), *MorphTargetName), TEXT("MORPH_NOT_DELETED"));
+        Transaction.Reset();
+        const int32 Last = bOutermost ? GEditor->Trans->GetQueueLength() - 1 : INDEX_NONE;
+        const FTransaction* Top = Last >= 0 ? GEditor->Trans->GetTransaction(Last) : nullptr;
+        const bool bUndone = Top && GEditor->Trans->GetUndoCount() == 0 && Top->GetTitle().EqualTo(Title) && GEditor->UndoTransaction(false);
+        if (bUndone && bHasSource)
+        {
+            Mesh->PostEditChange();  // the render data rebuilt from the source data put back
+            FAssetCompilingManager::Get().FinishAllCompilation();
+        }
+        SendAutomationError(RequestingSocket, RequestId, FString::Printf(TEXT("%s still has morph target '%s' after its rebuild; %s"), *Mesh->GetName(), *MorphTargetName,
+            bUndone ? TEXT("the mesh was put back as it was.") : TEXT("the change could not be undone: use Undo in the editor.")), TEXT("MORPH_NOT_DELETED"));
         return true;
     }
+    Transaction.Reset();
 
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     Result->SetStringField(TEXT("skeletalMeshPath"), SkeletalMeshPath);

@@ -18,6 +18,7 @@
 #include "Engine/Texture2D.h"
 #include "Rendering/SkeletalMeshRenderData.h"
 #include "StaticMeshAttributes.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
 #include "UObject/Package.h"
 
 namespace McpVat
@@ -27,9 +28,10 @@ namespace
 template <typename T>
 T* NewAsset(const FString& Package)
 {
-	FString Unique, Name;
+	FString Unique, Name, Error, Code;
 	FModuleManager::LoadModuleChecked<FAssetToolsModule>(TEXT("AssetTools")).Get().CreateUniqueAssetName(Package, TEXT(""), Unique, Name);
-	return NewObject<T>(CreatePackage(*Unique), *Name, RF_Public | RF_Standalone | RF_Transactional);
+	UPackage* Outer = McpCreatePackageForNewAsset(Unique, Error, Code); // checked: the caller's paths, a name the engine takes
+	return Outer ? NewObject<T>(Outer, *Name, RF_Public | RF_Standalone | RF_Transactional) : nullptr;
 }
 
 void Skin(const FSkeletalMeshLODRenderData& Lod, const TArray<FMatrix44f>& RefToLocal, TArray<FVector3f>& Positions, TArray<FVector3f>& Normals)
@@ -80,8 +82,15 @@ bool Bake(USkeletalMesh& Mesh, UAnimSequence& Animation, double FrameRate, int32
 	}
 	const FSkeletalMeshLODRenderData& Lod = Render->LODRenderData[0];
 	const int32 Vertices = static_cast<int32>(Lod.GetNumVertices());
-	const int32 Frames = FMath::Clamp(FMath::FloorToInt(Animation.GetPlayLength() * FrameRate + 1e-3) + 1, 1, MaxFrames);
+	Out.AnimationFrames = FMath::Max(1, FMath::FloorToInt(Animation.GetPlayLength() * FrameRate + 1e-3) + 1);
+	const int32 Frames = FMath::Min(Out.AnimationFrames, MaxFrames);
 	Out.Layout = LayoutFor(Vertices, Frames);
+	// Checked before anything is baked: the bake holds every frame of every vertex, gigabytes past this size.
+	if (Out.Layout.Height() > 16384)
+	{
+		Error = FString::Printf(TEXT("%d frames of %d vertices need %d rows, over the 16384 a texture holds: lower maxFrames or frameRate."), Out.Layout.Frames, Out.Layout.Vertices, Out.Layout.Height());
+		return false;
+	}
 	Out.FrameRate = FrameRate;
 	Out.Rest.SetNumUninitialized(Vertices);
 	for (int32 Vertex = 0; Vertex < Vertices; ++Vertex)
@@ -139,6 +148,10 @@ UTexture2D* WriteTexture(const FString& Package, const FLayout& Layout, const TA
 		}
 	}
 	UTexture2D* Texture = NewAsset<UTexture2D>(Package);
+	if (!Texture)
+	{
+		return nullptr;
+	}
 	Texture->Source.Init(Layout.Width, Layout.Height(), 1, 1, TSF_RGBA16F, reinterpret_cast<const uint8*>(Texels.GetData()));
 	Texture->CompressionSettings = TC_HDR;
 	Texture->SRGB = false;
@@ -193,6 +206,10 @@ UStaticMesh* WriteMesh(const FString& Package, USkeletalMesh& Source, const FBak
 		}
 	}
 	UStaticMesh* Mesh = NewAsset<UStaticMesh>(Package);
+	if (!Mesh)
+	{
+		return nullptr;
+	}
 	Mesh->GetStaticMaterials().Add(FStaticMaterial(Material, TEXT("VAT"), TEXT("VAT")));
 	FStaticMeshSourceModel& Model = Mesh->AddSourceModel();
 	Model.BuildSettings.bRecomputeNormals = false;

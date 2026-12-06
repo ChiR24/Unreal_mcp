@@ -6,6 +6,7 @@
  * and crashes. Without endpoint.json the old rule stands: UNREAL_MCP_URL, else port 3000.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { uptime } from 'node:os';
 import { join } from 'node:path';
 
 import { oneLine } from '../utils/logging/logger.js';
@@ -152,6 +153,15 @@ export function probePid(pid: number): PidProbe {
 }
 
 /**
+ * Whether the editor that wrote the file started before this machine last booted: its pid then names whatever process
+ * has it now, never that editor (a pid reused after a crash and a restart), so the file is stale whatever a probe says.
+ */
+export function startedBeforeBoot(file: EndpointFile, now: number = Date.now(), upSeconds: number = uptime()): boolean {
+  const started = file.startedAtUtc === undefined ? Number.NaN : Date.parse(file.startedAtUtc);
+  return Number.isFinite(started) && started < now - upSeconds * 1000;
+}
+
+/**
  * The editor's state when endpoint.json rules out a request, from the file, what probing its pid answered and its
  * crash report. Undefined while it may be listening: HTTP decides then.
  */
@@ -175,7 +185,7 @@ export function chooseEndpoint(explicit: string | undefined, root: string | unde
   const file = root ? readEndpointFile(root) : undefined;
   if (!root || !file) return plain(DEFAULT_UPSTREAM);
   const port = String(file.port);
-  const pid = file.state === 'listening' ? probe(file.pid) : 'dead';
+  const pid = file.state === 'listening' && !startedBeforeBoot(file) ? probe(file.pid) : 'dead';
   const crash = file.state === 'listening' && pid === 'dead' ? readCrash(root, file.pid) : undefined;
   const state = editorState(file, pid, crash);
   if (!state) return { upstream: `http://127.0.0.1:${port}/mcp`, port, file, inflight: [] };

@@ -120,7 +120,7 @@ FFacts ReadFacts(const FString& Platform, const FString& DeviceProfile, int32 Ma
 	}
 	Facts.ScreenSpaceUi = ScreenSpaceCalls(MaxBlueprints, Facts.BlueprintsScanned);
 	const AGameModeBase* Mode = XrMode();
-	const FString Canvas = CanvasHud(Mode ? Mode->HUDClass.Get() : nullptr);
+	const FString Canvas = CanvasHud(Mode ? Mode->HUDClass.Get() : nullptr, &Facts.NativeHud);
 	if (!Canvas.IsEmpty())
 	{
 		Facts.ScreenSpaceUi.Add(Canvas);

@@ -94,9 +94,9 @@ bool ReadPlan(const TSharedPtr<FJsonObject>& Payload, FPlan& Out, FString& Why, 
             FRoom& R = Out.Rooms.AddDefaulted_GetRef();
             R.Storey = Storey;
             if (!Room.IsValid() || !Room->TryGetStringField(TEXT("name"), R.Name) || R.Name.IsEmpty() || !Point2(Room, TEXT("min"), R.Rect.Min) || !Point2(Room, TEXT("max"), R.Rect.Max)
-                || R.Rect.Size().GetMin() < 2.0 * Out.Thickness + 50.0)
+                || R.Rect.Size().GetMin() < 2.0 * Out.Thickness + 50.0 || R.Rect.Size().GetMax() > 10000.0)
             {
-                Why = FString::Printf(TEXT("storeys[%d]: each room is {name, min: {x, y}, max: {x, y}}, at least 2 x thicknessCm + 50 cm a side."), Storey);
+                Why = FString::Printf(TEXT("storeys[%d]: each room is {name, min: {x, y}, max: {x, y}}, at least 2 x thicknessCm + 50 cm and at most 100 m a side."), Storey);
                 return false;
             }
             for (int32 Other = 0; Other + 1 < Out.Rooms.Num(); ++Other)

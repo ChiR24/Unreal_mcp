@@ -33,6 +33,10 @@ static TArray<UAudioComponent*> AudioComponentsOf(AActor* Actor)
 // game plays its own copies of the level's sounds, so its world is searched before the editor level.
 static AActor* FindFadeActor(const FString& SoundName, FString& OutComponentName)
 {
+    if (!GEditor)
+    {
+        return nullptr;
+    }
     for (UWorld* World : {GEditor->PlayWorld.Get(), GEditor->GetEditorWorldContext().World()})
     {
         if (!World)

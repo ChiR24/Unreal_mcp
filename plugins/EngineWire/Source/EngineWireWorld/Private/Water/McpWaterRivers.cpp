@@ -15,6 +15,7 @@
 #include "Domains/Landscape/Erosion/McpTerrainErosion.h"
 #include "Domains/Landscape/McpLandscapeLookup.h"
 #include "Editor.h"
+#include "EngineUtils.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/BridgeHelpers/Responses/McpResponseVerify.h"
@@ -30,6 +31,10 @@
 namespace McpEnvironmentHandlers
 {
 ENGINEWIRE_API void McpApplyWaterBodyDefaults(AActor* WaterActor, TSharedPtr<FJsonObject> Resp);
+ENGINEWIRE_API TArray<FString> McpMissingWaterBrushContent(UWorld* World);
+ENGINEWIRE_API FString McpMissingWaterBodyMesh(const FString& ClassPath);
+ENGINEWIRE_API TArray<AActor*> McpWaterBrushManagers(UWorld* World);
+ENGINEWIRE_API void McpKeepWaterOffLandscape(AActor& WaterActor, const TArray<AActor*>& Before, const TArray<FString>& Missing, TSharedPtr<FJsonObject> Resp);
 }
 
 namespace McpWaterVerify
@@ -76,6 +81,18 @@ bool HandleGenerateRivers(UEngineWireSubsystem& Bridge, const FString& RequestId
 			RiverClass ? TEXT("INVALID_LANDSCAPE") : TEXT("WATER_PLUGIN_NOT_ENABLED"));
 		return true;
 	}
+	// A river builds its surface from the Water plugin's river mesh and asserts without it, ending the editor: the same
+	// refusal create_water_body gives. Without the brush's content the rivers stay off the landscape (they would render
+	// into it with that content missing, which crashes the render thread on 5.0).
+	const FString MissingMesh = McpEnvironmentHandlers::McpMissingWaterBodyMesh(TEXT("/Script/Water.WaterBodyRiver"));
+	if (!MissingMesh.IsEmpty())
+	{
+		Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("No river was made: the engine install lacks %s, which a river builds its surface from (the engine asserts without it). Install the Water plugin's content."), *MissingMesh),
+			TEXT("WATER_CONTENT_MISSING"));
+		return true;
+	}
+	const TArray<FString> MissingBrush = McpEnvironmentHandlers::McpMissingWaterBrushContent(World);
+	const TArray<AActor*> BrushesBefore = McpEnvironmentHandlers::McpWaterBrushManagers(World);
 	const int32 W = MaxX - MinX + 1, H = MaxY - MinY + 1;
 	if (static_cast<int64>(W) * H > RiverMaxCells)
 	{
@@ -98,7 +115,6 @@ bool HandleGenerateRivers(UEngineWireSubsystem& Bridge, const FString& RequestId
 	{
 		Grid.Heights[Index] = (static_cast<double>(Raw[Index]) - 32768.0) / 128.0 * Scale.Z;
 	}
-	const TArray<double> Ground = Grid.Heights;
 	McpTerrainErosion::Fill(Grid);
 	const double CellArea = Grid.CellX * Grid.CellY;
 	double AreaM2 = GetJsonNumberField(Payload, TEXT("catchmentM2"), 0.0);
@@ -118,6 +134,13 @@ bool HandleGenerateRivers(UEngineWireSubsystem& Bridge, const FString& RequestId
 	const FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "GenerateRivers", "Generate Rivers"));
 	TArray<TSharedPtr<FJsonValue>> Made;
 	FOptions Options;
+	// A rerun adds rivers beside the earlier ones: each takes the next River_N no actor in the level is labelled yet.
+	TSet<FString> Labels;
+	for (TActorIterator<AActor> It(World); It; ++It)
+	{
+		Labels.Add((*It)->GetActorLabel());
+	}
+	int32 Next = 1;
 	for (const McpTerrainErosion::FRiver& River : Rivers)
 	{
 		if (River.Points.Num() < 2)
@@ -154,7 +177,12 @@ bool HandleGenerateRivers(UEngineWireSubsystem& Bridge, const FString& RequestId
 		{
 			continue;
 		}
-		Actor->SetActorLabel(FString::Printf(TEXT("River_%d"), Made.Num() + 1));
+		while (Labels.Contains(FString::Printf(TEXT("River_%d"), Next)))
+		{
+			++Next;
+		}
+		Labels.Add(FString::Printf(TEXT("River_%d"), Next));
+		Actor->SetActorLabel(FString::Printf(TEXT("River_%d"), Next));
 		Spline->Modify();
 		Spline->ClearSplinePoints(false);
 		for (int32 I = 0; I < Points.Num(); ++I)
@@ -180,6 +208,10 @@ bool HandleGenerateRivers(UEngineWireSubsystem& Bridge, const FString& RequestId
 		Actor->PostEditChange();
 		Options.Only.Add(Actor);
 		const TSharedPtr<FJsonObject> Entry = MakeShared<FJsonObject>();
+		if (!MissingBrush.IsEmpty())
+		{
+			McpEnvironmentHandlers::McpKeepWaterOffLandscape(*Actor, BrushesBefore, MissingBrush, Entry);
+		}
 		Entry->SetStringField(TEXT("actor"), McpActorRef(Actor));
 		Entry->SetNumberField(TEXT("points"), Points.Num());
 		Entry->SetNumberField(TEXT("catchmentM2"), McpRoundTo(Catchment, 1.0));

@@ -55,7 +55,7 @@ void JudgeFloaters(const McpWater::FScene& Scene, const FOptions& Options, FVerd
 		}
 		else if (Floater.MassKg > 0.0)
 		{
-			const McpBuoyancy::FRest Rest = McpBuoyancy::Rest(Floater.Pontoons, Floater.Coefficient, Floater.MaxForce, Floater.MassKg);
+			const McpBuoyancy::FRest Rest = McpBuoyancy::Rest(Floater.Pontoons, Floater.Coefficient, Floater.MaxForce, Floater.MassKg, Scene.GravityCm);
 			Entry->SetNumberField(TEXT("weightN"), McpRoundTo(Rest.Weight / 100.0, 10.0));
 			Entry->SetNumberField(TEXT("maxLiftN"), McpRoundTo(Rest.MaxForce / 100.0, 10.0));
 			Entry->SetBoolField(TEXT("floats"), Rest.bFloats);
@@ -73,8 +73,9 @@ void JudgeFloaters(const McpWater::FScene& Scene, const FOptions& Options, FVerd
 				Problems.Add(Problem(TEXT("lift"), FString::Printf(TEXT("It sinks: its pontoons lift at most %.0f N against a weight of %.0f N. BuoyancyCoefficient %.3g would float it half under (now %.3g)%s."),
 					Rest.MaxForce / 100.0, Rest.Weight / 100.0, Rest.CoefficientToFloat, Floater.Coefficient, *Cap)));
 			}
-			else
+			else if (Rest.bStable)
 			{
+				// Only a balanced body has one water line: with a pontoon pulling down, the lift is not monotonic in it.
 				Entry->SetNumberField(TEXT("submerged"), McpRoundTo(Rest.Submerged, 100.0));
 				Entry->SetNumberField(TEXT("waterLineAboveCentreCm"), McpRoundTo(Rest.WaterLineZ, 10.0));
 			}
@@ -84,16 +85,16 @@ void JudgeFloaters(const McpWater::FScene& Scene, const FOptions& Options, FVerd
 				Problems.Add(Problem(TEXT("balance"), TEXT("Its pontoons do not surround its centre of mass, so one of them must pull down to balance it: it tips over.")));
 			}
 			// Where the water is under it, and how far it moves to come to rest there.
-			const McpWater::FBody* Under = Scene.Bodies.FindByPredicate([&Floater](const McpWater::FBody& Body) { return McpWater::Covers(Body, Floater.CentreOfMass); });
-			if (!Under)
+			const McpWater::FBody* Below = McpWater::Under(Scene, Floater.CentreOfMass);
+			if (!Below)
 			{
 				Problems.Add(Problem(TEXT("water"), TEXT("No water body lies under it, so it falls instead of floating.")));
 			}
 			else
 			{
-				const double Surface = McpWater::SurfaceZ(*Under, Floater.CentreOfMass);
-				Entry->SetStringField(TEXT("water"), McpActorRef(Under->Actor));
-				if (Rest.bFloats)
+				const double Surface = McpWater::SurfaceZ(*Below, Floater.CentreOfMass);
+				Entry->SetStringField(TEXT("water"), McpActorRef(Below->Actor));
+				if (Rest.bFloats && Rest.bStable)
 				{
 					const double Settle = Surface - Rest.WaterLineZ - Floater.CentreOfMass.Z;
 					Entry->SetNumberField(TEXT("settlesByCm"), McpRoundTo(Settle, 10.0));
@@ -105,7 +106,7 @@ void JudgeFloaters(const McpWater::FScene& Scene, const FOptions& Options, FVerd
 			Problems.Add(Problem(TEXT("body"), TEXT("Its body has no mass (no collision), so nothing can be balanced.")));
 		}
 		// The plugin finds the water only through an overlap event between the two, whatever the pontoons.
-		if (const McpWater::FBody* Water = Floater.Body ? Scene.Bodies.FindByPredicate([&Floater](const McpWater::FBody& Body) { return McpWater::Covers(Body, Floater.CentreOfMass); }) : nullptr)
+		if (const McpWater::FBody* Water = Floater.Body ? McpWater::Under(Scene, Floater.CentreOfMass) : nullptr)
 		{
 			const McpWater::FContact Contact = McpWater::Contact(Floater.Body, *Water);
 			if (!Contact.Collider || !Contact.bWaterOverlapEvents)

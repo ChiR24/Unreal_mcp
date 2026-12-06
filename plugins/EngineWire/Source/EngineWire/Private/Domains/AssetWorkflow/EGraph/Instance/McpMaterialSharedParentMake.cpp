@@ -2,7 +2,8 @@
 //
 // share_material_parents for one group: the parent is a copy of the first member, read again as a pattern (its own
 // expression ids) and matched again against every member; the sites whose values differ become parameters. With apply,
-// the parent is made and its instances, and shader maps, shaders and instructions are measured before and after.
+// the parent is made and its instances, and shader maps, shaders and instructions are measured before and after. A group
+// that fails after its parent was made deletes what it made, so a failed group leaves no assets behind.
 
 #include "Domains/AssetWorkflow/EGraph/Instance/McpMaterialSharedParentShare.h"
 
@@ -15,7 +16,9 @@
 #include "IAssetTools.h"
 #include "MaterialShared.h"
 #include "Materials/Material.h"
+#include "Safety/McpSafeOperationsAssetDelete.h"
 #include "Safety/McpSafeOperationsAssetSave.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetToolsCreate.h"
 
 namespace McpMaterialEGraph
 {
@@ -95,6 +98,33 @@ void SaveMade(UMaterial& Parent, const TArray<TSharedPtr<FJsonValue>>& Instances
 		}
 	}
 }
+// A group that failed after its parent was made: its instances and parent deleted again; what could not be is named.
+void TakeBackMade(UMaterial* Parent, const TArray<TSharedPtr<FJsonValue>>& Instances, FJsonObject& Row)
+{
+	if (!Parent)
+	{
+		return;
+	}
+	TArray<FString> Made;
+	for (const TSharedPtr<FJsonValue>& Instance : Instances)
+	{
+		Made.Add(Instance->AsObject()->GetStringField(TEXT("instance")));
+	}
+	Made.Add(Parent->GetPathName());
+	TArray<FString> Kept;
+	for (const FString& Path : Made)
+	{
+		if (!McpSafeOperations::McpDeleteAssetAndFile(Path))
+		{
+			Kept.Add(Path);
+		}
+	}
+	Row.SetBoolField(TEXT("madeAssetsRemoved"), Kept.IsEmpty());
+	if (!Kept.IsEmpty())
+	{
+		Row.SetArrayField(TEXT("leftBehind"), McpHandlerUtils::ToJsonStringArray(Kept));
+	}
+}
 } // namespace
 
 void ShareGroup(const FGroup& Group, const TArray<FRead>& Reads, const FMcpEGraph& Graph, const FShareOptions& Options, FShareTotals& Totals,
@@ -116,7 +146,13 @@ void ShareGroup(const FGroup& Group, const TArray<FRead>& Reads, const FMcpEGrap
 		IAssetTools& AssetTools = FModuleManager::LoadModuleChecked<FAssetToolsModule>(TEXT("AssetTools")).Get();
 		FString PackageName, AssetName;
 		AssetTools.CreateUniqueAssetName(Folder / FirstMaterial->GetName() + TEXT("_Parent"), FString(), PackageName, AssetName);
-		Parent = Cast<UMaterial>(AssetTools.DuplicateAsset(AssetName, Folder, FirstMaterial));
+		FString CopyError, CopyCode;
+		Parent = Cast<UMaterial>(McpDuplicateAssetChecked(AssetName, Folder, FirstMaterial, CopyError, CopyCode));
+		if (!Parent)
+		{
+			Row.SetStringField(TEXT("error"), FString::Printf(TEXT("the parent copy of %s was not made in %s: %s"), *FirstMaterial->GetName(), *Folder, *CopyError));
+			return;
+		}
 	}
 	UMaterial& PatternSource = Parent ? *Parent : *FirstMaterial;
 	IMcpGraphIrAdapter* Adapter = IMcpGraphIrAdapter::Find(*FirstMaterial);
@@ -126,6 +162,7 @@ void ShareGroup(const FGroup& Group, const TArray<FRead>& Reads, const FMcpEGrap
 	if (!Adapter || !Adapter->Export(PatternSource, Document, Error) || !LowerPattern(Document, LiveWidths(PatternSource), Pattern, Error))
 	{
 		Row.SetStringField(TEXT("error"), FString::Printf(TEXT("the parent was not read: %s"), *Error));
+		TakeBackMade(Parent, {}, Row);
 		return;
 	}
 	TArray<FSiteMatch> Matches;
@@ -150,6 +187,7 @@ void ShareGroup(const FGroup& Group, const TArray<FRead>& Reads, const FMcpEGrap
 	if (!bAll || !Expressions || !ParentOps(*Expressions, Pattern, Varying, Parameters, Ops, Error))
 	{
 		Row.SetStringField(TEXT("error"), bAll ? Error : FString(TEXT("the parent copy no longer matches every member")));
+		TakeBackMade(Parent, {}, Row);
 		return;
 	}
 	TArray<TSharedPtr<FJsonValue>> ParameterRows;
@@ -177,23 +215,28 @@ void ShareGroup(const FGroup& Group, const TArray<FRead>& Reads, const FMcpEGrap
 		{
 			Before.Add(Measure(*Reads[Member].Material));
 		}
-		++Totals.MapsBefore;
 	}
 	FMcpIrApplyResult Applied;
 	if (!Adapter->Apply(*Parent, Ops, Applied))
 	{
 		Row.SetStringField(TEXT("error"), FString::Printf(TEXT("op %d did not apply to the parent: %s"), Applied.FailedOp, *Applied.Error));
+		TakeBackMade(Parent, {}, Row);
+		return;
+	}
+	TArray<TSharedPtr<FJsonValue>> Instances, Made;
+	int32 OwnPermutations = 0;
+	if (!MakeInstances(Group, Reads, *Parent, Parameters, Matches, Folder, Row, Instances, Made, OwnPermutations))
+	{
+		TakeBackMade(Parent, Instances, Row);
 		return;
 	}
 	Row.SetStringField(TEXT("parent"), Parent->GetPathName());
 	OutChanged.Add(MakeShared<FJsonValueString>(Parent->GetPathName()));
-	++Totals.MapsAfter;
-	TArray<TSharedPtr<FJsonValue>> Instances;
-	int32 OwnPermutations = 0;
-	const bool bMade = MakeInstances(Group, Reads, *Parent, Parameters, Matches, Folder, Row, Instances, OutChanged, OwnPermutations);
-	Totals.MapsAfter += OwnPermutations;
+	OutChanged.Append(Made);
+	Totals.MapsBefore += Group.Members.Num();
+	Totals.MapsAfter += 1 + OwnPermutations;
 	Row.SetArrayField(TEXT("instances"), Instances);
-	Row.SetBoolField(TEXT("instancesShareParentShaders"), bMade && OwnPermutations == 0);
+	Row.SetBoolField(TEXT("instancesShareParentShaders"), OwnPermutations == 0);
 	if (Options.bMeasure)
 	{
 		Row.SetObjectField(TEXT("measured"), Measured(Group, Reads, Before, *Parent, Totals));

@@ -10,6 +10,9 @@
 #include "Dom/JsonObject.h"
 #include "Editor.h"
 #include "EditorAssetLibrary.h"
+#include "Foundation/McpCapabilityPrincipal.h"
+#include "Foundation/McpOwnTransaction.h"
+#include "Safety/McpSafeOperations.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
@@ -39,8 +42,25 @@ T* Load(const TSharedPtr<FJsonObject>& Payload, const TCHAR* Field, FString& Mis
 // The texture's offsets against the animation they claim to be; a texture of another shape is a problem of its own.
 void Compare(const TSharedPtr<FJsonObject>& Result, const FTextureFacts& Facts, const TArray<FVector3f>& Read, const FBake& Truth, const FLimits& Limits)
 {
-	const bool bShape = Facts.Width == Truth.Layout.Width && Facts.Height == Truth.Layout.Height();
-	const TArray<double> Drifted = bShape ? Drift(Truth.Layout, Read, Truth) : TArray<double>();
+	// This tool's layout first; else the one the texture's own width implies (Houdini and AnimToTexture also wrap a
+	// frame onto as many rows as its vertices need, at the width they chose), so a texture baked elsewhere is compared
+	// too. Either way vertex v is the mesh's vertex v: an exporter that reorders vertices drifts everywhere.
+	FLayout Layout = Truth.Layout;
+	bool bShape = Facts.Width == Layout.Width && Facts.Height == Layout.Height();
+	const int32 Rows = Facts.Width > 0 ? FMath::DivideAndRoundUp(Truth.Layout.Vertices, Facts.Width) : 0;
+	// At this tool's own width the rows a frame takes are this tool's too, so another height is another frame count (a
+	// bake at another frameRate or of another animation): inferring a layout there compared its first frames and called
+	// the rest drift.
+	const bool bInferred = !bShape && Facts.Width != Layout.Width && Rows > 0 && Facts.Height % Rows == 0 && Facts.Height / Rows >= 1;
+	if (bInferred)
+	{
+		Layout.Width = Facts.Width;
+		Layout.RowsPerFrame = Rows;
+		Layout.Frames = FMath::Min(Facts.Height / Rows, Truth.Layout.Frames);
+		bShape = true;
+		Result->SetStringField(TEXT("layout"), FString::Printf(TEXT("inferred: %d wide, %d row(s) a frame, %d frame(s) compared"), Layout.Width, Rows, Layout.Frames));
+	}
+	const TArray<double> Drifted = bShape ? Drift(Layout, Read, Truth) : TArray<double>();
 	const TSharedPtr<FJsonObject> Checked = Verify(nullptr, nullptr, nullptr, nullptr, &Drifted, Limits);
 	TArray<TSharedPtr<FJsonValue>> Problems = Result->GetArrayField(TEXT("problems"));
 	Problems.Append(Checked->GetArrayField(TEXT("problems")));
@@ -57,7 +77,7 @@ void Compare(const TSharedPtr<FJsonObject>& Result, const FTextureFacts& Facts, 
 FLimits ReadLimits(const TSharedPtr<FJsonObject>& Payload)
 {
 	FLimits Out;
-	Out.ToleranceCm = GetJsonNumberField(Payload, TEXT("toleranceCm"), Out.ToleranceCm);
+	Out.ToleranceCm = FMath::Max(0.001, GetJsonNumberField(Payload, TEXT("toleranceCm"), Out.ToleranceCm)); // the schema's floor: below 0 every frame drifted
 	return Out;
 }
 } // namespace
@@ -98,6 +118,22 @@ bool HandleVerifyVertexAnimation(UEngineWireSubsystem& Bridge, const FString& Re
 			Bridge.SendAutomationError(Socket, RequestId, Error, TEXT("INVALID_ARGUMENT"));
 			return true;
 		}
+		// 8- and 16-bit textures (Houdini's and AnimToTexture's LDR exports) hold offsets normalised into bounds the
+		// exporter reports: boundsMin and boundsMax map them back to centimetres; without them they compare as stored.
+		const TSharedPtr<FJsonObject>* BoundsMin = nullptr;
+		const TSharedPtr<FJsonObject>* BoundsMax = nullptr;
+		const FString& Format = PositionFacts.SourceFormat;
+		const bool bNormalised = Format == TEXT("TSF_G8") || Format == TEXT("TSF_BGRA8") || Format == TEXT("TSF_G16") || Format == TEXT("TSF_RGBA16");
+		if (bNormalised && Payload->TryGetObjectField(TEXT("boundsMin"), BoundsMin) && Payload->TryGetObjectField(TEXT("boundsMax"), BoundsMax))
+		{
+			const FVector3f Low(ExtractVectorField(Payload, TEXT("boundsMin"), FVector::ZeroVector));
+			const FVector3f Span = FVector3f(ExtractVectorField(Payload, TEXT("boundsMax"), FVector::ZeroVector)) - Low;
+			for (FVector3f& Value : Read)
+			{
+				Value = Low + Value * Span;
+			}
+			Result->SetBoolField(TEXT("remappedFromBounds"), true);
+		}
 		Compare(Result, PositionFacts, Read, Truth, Limits);
 	}
 	Bridge.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Vertex animation checked: %s."), *Result->GetStringField(TEXT("verdict"))), Result);
@@ -112,9 +148,21 @@ bool HandleMakeVertexAnimation(UEngineWireSubsystem& Bridge, const FString& Requ
 		return Refuse(TEXT("Vertex animation is baked in the editor, not during Play: stop Play first."), TEXT("PIE_ACTIVE"));
 	}
 	const FString Base = GetJsonStringField(Payload, TEXT("outputPath"));
-	if (!FPackageName::IsValidLongPackageName(Base) || Base.StartsWith(TEXT("/Engine/")))
+	if (!FPackageName::IsValidLongPackageName(Base) || McpSafeOperations::IsEngineContentPackage(Base))
 	{
 		return Refuse(FString::Printf(TEXT("'%s' is no project asset path (/Game/...): give outputPath."), *Base), TEXT("INVALID_ARGUMENT"));
+	}
+	if (!McpCapabilityPrincipal::ActiveRequestPermitsPath(Base))
+	{
+		return Refuse(FString::Printf(TEXT("%s is outside this caller's paths. Nothing was made."), *Base), TEXT("PATH_NOT_PERMITTED"));
+	}
+	// place puts an actor in the open level: checked before anything is baked, so a refusal leaves no assets behind.
+	const bool bPlace = GetJsonBoolField(Payload, TEXT("place"), false);
+	UWorld* PlaceWorld = bPlace ? McpHandlerUtils::GetEditorWorld() : nullptr;
+	if (bPlace && (!PlaceWorld || !McpCapabilityPrincipal::ActiveRequestPermitsObject(PlaceWorld->GetCurrentLevel())))
+	{
+		return Refuse(PlaceWorld ? TEXT("place: the open level is outside this caller's paths. Nothing was made.") : TEXT("place: no editor level is open. Nothing was made."),
+			PlaceWorld ? TEXT("PATH_NOT_PERMITTED") : TEXT("NO_WORLD"));
 	}
 	FString Missing;
 	USkeletalMesh* Source = Load<USkeletalMesh>(Payload, TEXT("meshPath"), Missing);
@@ -123,29 +171,59 @@ bool HandleMakeVertexAnimation(UEngineWireSubsystem& Bridge, const FString& Requ
 	{
 		return Refuse(Missing.IsEmpty() ? TEXT("Give meshPath (a skeletal mesh) and animationPath (a sequence it plays).") : Missing, Missing.IsEmpty() ? TEXT("INVALID_ARGUMENT") : TEXT("ASSET_NOT_FOUND"));
 	}
+	// The lookup UV takes the channel after the source's own: a source using all eight had its last one overwritten.
+	const FSkeletalMeshRenderData* SourceRender = Source->GetResourceForRendering();
+	const int32 SourceChannels = SourceRender && SourceRender->LODRenderData.Num() ? static_cast<int32>(SourceRender->LODRenderData[0].StaticVertexBuffers.StaticMeshVertexBuffer.GetNumTexCoords()) : 0;
+	if (SourceChannels >= MAX_STATIC_TEXCOORDS)
+	{
+		return Refuse(FString::Printf(TEXT("%s uses all %d UV channels; the vertex lookups need one more. Remove a UV channel from it first. Nothing was made."),
+			*Source->GetName(), MAX_STATIC_TEXCOORDS), TEXT("INVALID_ARGUMENT"));
+	}
 	FBake Baked;
 	FString Error;
 	if (!Bake(*Source, *Animation, FMath::Clamp(GetJsonNumberField(Payload, TEXT("frameRate"), 30.0), 1.0, 240.0), FMath::Clamp(GetJsonIntField(Payload, TEXT("maxFrames"), 256), 1, 4096), Baked, Error))
 	{
 		return Refuse(Error, TEXT("INVALID_ARGUMENT"));
 	}
-	if (Baked.Layout.Height() > 16384)
+	// The four assets a bake writes; those that were not there before are removed again when a later one fails, so a
+	// BUILD_FAILED leaves no half set (a rerun refills the ones that existed, as a successful one does).
+	TArray<FString> Made;
+	for (const TCHAR* Suffix : {TEXT("_Position"), TEXT("_Normal"), TEXT("_Material"), TEXT("")})
 	{
-		return Refuse(FString::Printf(TEXT("%d frames of %d vertices need %d rows, over the 16384 a texture holds: lower maxFrames or frameRate."), Baked.Layout.Frames, Baked.Layout.Vertices, Baked.Layout.Height()), TEXT("INVALID_ARGUMENT"));
+		const FString Package = Base + Suffix;
+		if (!FPackageName::DoesPackageExist(Package) && !FindPackage(nullptr, *Package))
+		{
+			Made.Add(Package + TEXT(".") + FPackageName::GetShortName(Package));
+		}
 	}
+	const auto Abandon = [&](const FString& Text)
+	{
+		for (const FString& Asset : Made)
+		{
+			if (FindObject<UObject>(nullptr, *Asset))
+			{
+				McpSafeOperations::McpDeleteAssetAndFile(Asset);
+			}
+		}
+		return Refuse(Text, TEXT("BUILD_FAILED"));
+	};
 	UTexture2D* Position = WriteTexture(Base + TEXT("_Position"), Baked.Layout, Baked.Offsets);
 	UTexture2D* Normal = WriteTexture(Base + TEXT("_Normal"), Baked.Layout, Baked.Normals);
+	if (!Position || !Normal)
+	{
+		return Abandon(FString::Printf(TEXT("No texture package could be made beside %s (a name the engine does not take?). Nothing was kept."), *Base));
+	}
 	int32 Channel = 0;
 	UMaterial* Material = WriteMaterial(Base + TEXT("_Material"), *Position, Normal, Baked, FMath::Min(static_cast<int32>(Source->GetResourceForRendering()->LODRenderData[0].StaticVertexBuffers.StaticMeshVertexBuffer.GetNumTexCoords()), MAX_STATIC_TEXCOORDS - 1));
 	UStaticMesh* Mesh = Material ? WriteMesh(Base, *Source, Baked, Material, Channel) : nullptr;
 	if (!Mesh)
 	{
-		return Refuse(TEXT("The vertex animation material could not be made."), TEXT("BUILD_FAILED"));
+		return Abandon(TEXT("The vertex animation material or mesh could not be made. Nothing new was kept."));
 	}
 	bool bSaved = true;
 	for (UObject* Asset : TArray<UObject*>{Position, Normal, Material, Mesh})
 	{
-		bSaved &= UEditorAssetLibrary::SaveLoadedAsset(Asset, false);
+		bSaved &= McpSafeAssetSave(Asset);
 	}
 	TArray<FVector3f> Read;
 	FBox Range(ForceInit);
@@ -156,13 +234,26 @@ bool HandleMakeVertexAnimation(UEngineWireSubsystem& Bridge, const FString& Requ
 	Compare(Result, PositionFacts, Read, Baked, Limits);
 	Result->SetStringField(TEXT("materialPath"), Material->GetPathName());
 	Result->SetNumberField(TEXT("frameRate"), Baked.FrameRate);
+	// maxFrames below the animation's length bakes (and the material loops) only its start: said, not silent.
+	Result->SetNumberField(TEXT("framesBaked"), Baked.Layout.Frames);
+	Result->SetNumberField(TEXT("animationFrames"), Baked.AnimationFrames);
+	Result->SetBoolField(TEXT("truncated"), Baked.Layout.Frames < Baked.AnimationFrames);
 	Result->SetBoolField(TEXT("saved"), bSaved);
-	if (GetJsonBoolField(Payload, TEXT("place"), false))
+	if (bPlace)
 	{
-		AStaticMeshActor* Actor = McpHandlerUtils::GetEditorWorld()->SpawnActor<AStaticMeshActor>(ExtractVectorField(Payload, TEXT("location"), FVector::ZeroVector), FRotator::ZeroRotator);
-		Actor->GetStaticMeshComponent()->SetStaticMesh(Mesh);
-		Actor->SetActorLabel(Mesh->GetName());
-		Result->SetStringField(TEXT("actorName"), Actor->GetActorLabel());
+		// One undo step: the placed actor goes with Ctrl+Z (it was spawned outside any transaction).
+		FMcpOwnTransaction Step(FText::FromString(TEXT("Place Vertex Animation")));
+		FActorSpawnParameters Spawn;
+		Spawn.ObjectFlags = RF_Transactional;
+		AStaticMeshActor* Actor = PlaceWorld->SpawnActor<AStaticMeshActor>(ExtractVectorField(Payload, TEXT("location"), FVector::ZeroVector), FRotator::ZeroRotator, Spawn);
+		if (Actor)
+		{
+			Actor->GetStaticMeshComponent()->SetStaticMesh(Mesh);
+			Actor->SetActorLabel(Mesh->GetName());
+			Result->SetStringField(TEXT("actorName"), Actor->GetActorLabel());
+		}
+		Step.Keep();
+		Result->SetBoolField(TEXT("placed"), Actor != nullptr);
 	}
 	Bridge.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Baked %s playing %s into %s: %d vertices, %d frames; %s."), *Source->GetName(), *Animation->GetName(), *Mesh->GetName(),
 		Baked.Layout.Vertices, Baked.Layout.Frames, *Result->GetStringField(TEXT("verdict"))), Result);

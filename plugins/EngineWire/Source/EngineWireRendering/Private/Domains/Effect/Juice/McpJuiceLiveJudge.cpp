@@ -64,6 +64,11 @@ TSharedPtr<FJsonObject> Judge(const McpJuice::FSpec &Spec, const TArray<FCall> &
       }
       Rows.Add(MakeShared<FJsonValueObject>(Row(Spec, Call)));
       const FString At = FString::Printf(TEXT("%s at magnitude %.2f"), *E.Name, Call.Magnitude);
+      // A probe without the event's function ran nothing, so nothing else of the call is judged.
+      J(TEXT("called"), Call.bCalled, FString::Printf(TEXT("%s: the probe has no %s, so nothing was called"), *At, *McpJuice::FunctionOf(E)));
+      if (!Call.bCalled) {
+        continue;
+      }
       if (Call.CommandedShake > 0 && !Spec.ShakeClass.IsEmpty()) {
         J(TEXT("shake"), Call.ShakeRmsDeg > 1e-3, At + TEXT(": the camera did not turn"));
         if (Strongest && Strongest != &Call && Strongest->ShakeRmsDeg > 1e-3 && Call.ShakeRmsDeg > 1e-3) {

@@ -78,7 +78,7 @@ bool UEngineWireSubsystem::HandleBuildEnvironmentAction(
         }
         return HandlePaintFoliage(RequestId, TEXT("paint_foliage"), PaintPayload, RequestingSocket);
     }
-    else if (LowerSub == TEXT("add_foliage") || LowerSub == TEXT("create_foliage_type"))
+    else if (LowerSub == TEXT("add_foliage") || LowerSub == TEXT("create_foliage_type") || LowerSub == TEXT("add_foliage_type"))
     {
         return HandleAddFoliageType(RequestId, TEXT("add_foliage_type"),
                                     Payload, RequestingSocket);

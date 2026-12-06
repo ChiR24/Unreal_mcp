@@ -18,6 +18,14 @@ bool HandleBlueprintEnsureProbe(const FBlueprintActionContext &Context) {
     LocalPayload->TryGetStringField(TEXT("savePath"), EnsureSavePath);
     const bool bNamedBySavePath = !EnsureName.IsEmpty() && !EnsureName.StartsWith(TEXT("/")) &&
         !EnsureSavePath.TrimStartAndEnd().IsEmpty();
+    FString Explicit;
+    LocalPayload->TryGetStringField(TEXT("blueprintPath"), Explicit);
+    if (bNamedBySavePath && !Explicit.TrimStartAndEnd().IsEmpty() &&
+        McpBlueprintCheckPath(Explicit) != McpBlueprintCheckPath(EnsureSavePath / EnsureName)) {
+      Bridge.SendAutomationError(RequestingSocket, RequestId, FString::Printf(TEXT("blueprintPath '%s' and savePath/name '%s' name "
+          "different Blueprints: send one of them."), *Explicit, *(EnsureSavePath / EnsureName)), TEXT("INVALID_ARGUMENT"));
+      return true;
+    }
     FString Path = bNamedBySavePath ? EnsureSavePath / EnsureName : ResolveBlueprintRequestedPath();
     if (Path.IsEmpty()) {
       Bridge.SendAutomationError(

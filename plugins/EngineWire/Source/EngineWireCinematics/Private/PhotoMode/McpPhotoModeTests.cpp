@@ -77,6 +77,11 @@ bool FMcpPhotoModeTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("camera_starts_inside"), Stuck.FindRef(TEXT("camera_starts_inside")), 1);
 	TestEqual(TEXT("an envelope that starts inside is not also cramped"), Stuck.FindRef(TEXT("cramped_envelope")), 0);
 	TestEqual(TEXT("player_hidden"), Stuck.FindRef(TEXT("player_hidden")), 1);
+	McpPhotoMode::FEnvelope Pawnless = Inside;
+	Pawnless.PawnSeen.Reset();
+	const TSharedPtr<FJsonObject> Unlooked = McpPhotoMode::Measure({}, 0, 0.0, 1.0, Pawnless, {}, Limits);
+	TestEqual(TEXT("no pawn to look for is not player_hidden"), PmCounts(Unlooked, TEXT("problems")).FindRef(TEXT("player_hidden")), 0);
+	TestEqual(TEXT("but is said"), PmCounts(Unlooked, TEXT("notes")).FindRef(TEXT("player_not_checked")), 1);
 	TestEqual(TEXT("nothing_to_watch"), PmCounts(McpPhotoMode::Measure({}, 0, 0.0, 1.0, Open, {}, Limits), TEXT("notes")).FindRef(TEXT("nothing_to_watch")), 1);
 	return true;
 }

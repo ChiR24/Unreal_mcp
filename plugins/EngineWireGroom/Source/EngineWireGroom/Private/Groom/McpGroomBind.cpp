@@ -26,6 +26,8 @@
 #include "GroomComponent.h"
 #include "Misc/PackageName.h"
 #include "ScopedTransaction.h"
+#include "Safety/McpSafeOperations.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
 
 namespace McpGroom
 {
@@ -66,7 +68,13 @@ bool HandleBindGroom(UEngineWireSubsystem& Bridge, const FString& RequestId, con
 		FModuleManager::LoadModuleChecked<FAssetToolsModule>(TEXT("AssetTools")).Get().CreateUniqueAssetName(PackageName, TEXT(""), PackageName, AssetName);
 	}
 	FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "BindGroom", "Bind Groom"));
-	UGroomBindingAsset* Binding = NewObject<UGroomBindingAsset>(CreatePackage(*PackageName), FName(*AssetName), RF_Public | RF_Standalone | RF_Transactional);
+	FString NewError, NewCode;
+	UGroomBindingAsset* Binding = McpNewObjectInNewPackage<UGroomBindingAsset>(PackageName, FName(*AssetName), NewError, NewCode);
+	if (!Binding)
+	{
+		Bridge.SendAutomationError(Socket, RequestId, NewError, *NewCode);
+		return true;
+	}
 	Binding->SetGroomBindingType(EGroomBindingMeshType::SkeletalMesh);
 	Binding->SetGroom(Groom);
 	Binding->SetTargetSkeletalMesh(Mesh);
@@ -88,7 +96,7 @@ bool HandleBindGroom(UEngineWireSubsystem& Bridge, const FString& RequestId, con
 	}
 	FAssetRegistryModule::AssetCreated(Binding);
 	Binding->MarkPackageDirty();
-	const bool bSaved = UEditorAssetLibrary::SaveLoadedAsset(Binding, false);
+	const bool bSaved = McpSafeAssetSave(Binding);
 
 	// The groom component: the one of that name on the actor, or a new one on the mesh.
 	const FName ComponentName(*GetJsonStringField(Payload, TEXT("componentName"), TEXT("Groom")));

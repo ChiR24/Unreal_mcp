@@ -37,7 +37,7 @@ const testCases = [
   { scenario: 'VERIFY: a rig that answers to jawOpen only', toolName: 'animation_physics', arguments: { action: 'verify_facial_animation', animationPath: LIPS, targetCurves: ['jawOpen'] }, expected: 'success', assertions: [
     { path: `${R}.problems`, includesObject: { check: 'unmapped_curves', count: 1 }, label: 'the funnel unmapped' }] },
   { scenario: 'CREATE: a copy slid 200 ms late', toolName: 'animation_physics', arguments: { action: 'clean_facial_animation', animationPath: LIPS, outputPath: `${DIR}/A_Late`, shiftMs: 200, smooth: false }, expected: 'success', timeoutMs: 60000, assertions: [
-    { path: `${R}.fixed.shiftedMs`, equals: -200, label: 'moved later' },
+    { path: `${R}.fixed.shiftedMs`, equals: 200, label: 'moved later (positive, as shiftMs)' },
     { path: `${R}.animationPath`, equals: `${DIR}/A_Late.A_Late`, label: 'at the asked path' }] },
   { scenario: 'VERIFY: the late copy is out of sync', toolName: 'animation_physics', arguments: { action: 'verify_facial_animation', animationPath: `${DIR}/A_Late`, soundPath: VOICE }, expected: 'success', timeoutMs: 60000, assertions: [
     { path: `${R}.problems`, includesObject: { check: 'lipsync_offset' }, label: 'lipsync_offset' },
@@ -45,7 +45,7 @@ const testCases = [
     { path: `${R}.rows.0.curve`, equals: 'jawOpen', label: 'curve names kept through the copy' }] },
   { scenario: 'VERIFY: clean_facial_animation moves the late copy back onto its voice', toolName: 'animation_physics', arguments: { action: 'clean_facial_animation', animationPath: `${DIR}/A_Late`, soundPath: VOICE }, expected: 'success', timeoutMs: 60000, assertions: [
     { path: `${R}.before.problems`, includesObject: { check: 'lipsync_offset' }, label: 'out of sync before' },
-    { path: `${R}.fixed.shiftedMs`, approximately: 200, tolerance: 40, label: 'moved about 200 ms earlier' },
+    { path: `${R}.fixed.shiftedMs`, approximately: -200, tolerance: 40, label: 'moved about 200 ms earlier' },
     { path: `${R}.verdict`, equals: 'ok', label: 'in sync after' },
     { path: `${R}.animationPath`, includes: 'A_Late_Clean', label: 'beside the source' }] },
   { scenario: 'VERIFY: without alignment the clean leaves it late', toolName: 'animation_physics', arguments: { action: 'clean_facial_animation', animationPath: `${DIR}/A_Late`, soundPath: VOICE, alignToSound: false, despike: false, fillDropouts: false, clamp: false, minCutoffHz: 6, beta: 1 }, expected: 'success', timeoutMs: 60000, assertions: [

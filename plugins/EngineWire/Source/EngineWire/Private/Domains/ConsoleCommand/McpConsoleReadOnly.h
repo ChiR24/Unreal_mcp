@@ -11,8 +11,16 @@
 // Why Command cannot be run as written, or an empty string. Reading a variable (its name alone, or with ?) still runs.
 inline FString McpReadOnlyCvarRefusal(const FString& Command)
 {
-    FString Name, Value;
-    if (!Command.TrimStartAndEnd().Split(TEXT(" "), &Name, &Value) || Value.TrimStartAndEnd().IsEmpty() || Value.TrimStart().StartsWith(TEXT("?")))
+    // The name ends at the first whitespace of any kind, as the console splits it (a tab-separated assignment ran).
+    const FString Trimmed = Command.TrimStartAndEnd();
+    int32 Gap = INDEX_NONE;
+    for (int32 Index = 0; Index < Trimmed.Len() && Gap == INDEX_NONE; ++Index)
+    {
+        Gap = FChar::IsWhitespace(Trimmed[Index]) ? Index : INDEX_NONE;
+    }
+    const FString Name = Gap == INDEX_NONE ? Trimmed : Trimmed.Left(Gap);
+    const FString Value = Gap == INDEX_NONE ? FString() : Trimmed.Mid(Gap).TrimStartAndEnd();
+    if (Value.IsEmpty() || Value.StartsWith(TEXT("?")))
     {
         return FString();
     }

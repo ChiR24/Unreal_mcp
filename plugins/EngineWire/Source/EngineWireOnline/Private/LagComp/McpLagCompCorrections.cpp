@@ -146,6 +146,25 @@ bool HandleTestCorrections(UEngineWireSubsystem& Bridge, const FString& RequestI
 	Run.SettleSeconds = FMath::Clamp(GetJsonNumberField(Payload, TEXT("settleSeconds"), 1.0), 0.0, Run.Seconds - Run.QuietSeconds);
 	Run.ToleranceCm = GetJsonNumberField(Payload, TEXT("toleranceCm"), 5.0);
 	Run.MaxQuietPerSecond = GetJsonNumberField(Payload, TEXT("maxQuietCorrectionsPerSecond"), 0.5);
+	if (Run.ToleranceCm < 0.0 || Run.MaxQuietPerSecond < 0.0)
+	{
+		Bridge.SendAutomationError(Socket, RequestId, TEXT("toleranceCm and maxQuietCorrectionsPerSecond cannot be negative."), TEXT("INVALID_ARGUMENT"));
+		return true;
+	}
+#if !DO_ENABLE_NET_TEST
+	if (Run.LatencyMs > 0.0 || Run.JitterMs > 0.0 || Run.LossPercent > 0.0)
+	{
+		Bridge.SendAutomationError(Socket, RequestId, TEXT("This build has no packet emulation (DO_ENABLE_NET_TEST), so no lag can be added: send latencyMs, jitterMs and lossPercent 0."), TEXT("NET_EMULATION_UNAVAILABLE"));
+		return true;
+	}
+#endif
+	// One run at a time: two would set and restore the same net drivers and console variable in any order.
+	static TWeakPtr<FCorrectionRun> Running;
+	if (Running.IsValid())
+	{
+		Bridge.SendAutomationError(Socket, RequestId, TEXT("A test_corrections run is still going: wait for its answer."), TEXT("TEST_RUNNING"));
+		return true;
+	}
 	// A pawn in another process is driven by its own player only.
 	Run.bDriven = Remote == 0 && (!Payload->HasField(TEXT("drive")) || Payload->GetBoolField(TEXT("drive")));
 	TArray<FString> Names;
@@ -240,6 +259,7 @@ bool HandleTestCorrections(UEngineWireSubsystem& Bridge, const FString& RequestI
 	{
 		State->ServerMoveScalar = FMath::Max(1.0f, Scalar->GetFloat());
 	}
+	Running = State;
 	State->Start = State->Log->Start = FPlatformTime::Seconds();
 	GLog->AddOutputDevice(State->Log.Get());
 	TWeakObjectPtr<UEngineWireSubsystem> Owner(&Bridge);
@@ -250,7 +270,12 @@ bool HandleTestCorrections(UEngineWireSubsystem& Bridge, const FString& RequestI
 			return true;
 		}
 		Finish(*State);
-		if (Owner.IsValid())
+		if (Owner.IsValid() && !Weak.IsValid())
+		{
+			// Play stopped mid-run: the counts so far judge nothing.
+			Owner->SendAutomationError(Socket, RequestId, TEXT("Play stopped before the corrections test ended; nothing was judged."), TEXT("PIE_NOT_RUNNING"));
+		}
+		else if (Owner.IsValid())
 		{
 			const TSharedPtr<FJsonObject> Result = VerifyCorrections(State->Run);
 			Owner->SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Corrections tested (%d clients, %.0f ms round trip, %d tracked): %s."), State->Run.Clients,

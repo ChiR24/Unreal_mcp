@@ -27,7 +27,8 @@ struct TopologyReport
     size_t boundaryEdges = 0;     // used by one triangle
     size_t nonManifoldEdges = 0;  // used by three or more
     size_t inconsistentEdges = 0; // two triangles walk it the same way: one of them faces the wrong side
-    size_t degenerateTriangles = 0; // a repeated corner or (near) zero area
+    size_t degenerateTriangles = 0; // a repeated or missing corner: no triangle at all
+    size_t zeroAreaTriangles = 0;   // three distinct corners on (nearly) one line: joined at its edges, but no area or normal
     size_t duplicateTriangles = 0;  // the same three corners as an earlier triangle, either winding
     size_t nonManifoldVertices = 0; // the triangles round a vertex form more than one fan
     size_t components = 0;          // edge-connected shells

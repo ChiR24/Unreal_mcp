@@ -212,6 +212,12 @@ bool ActiveRequestPermitsObject(const UObject* Object)
 	return ActiveRequestPermitsPath(Packaged->GetOutermost()->GetName());
 }
 
+bool ActiveRequestIsPathRestricted()
+{
+	const FMcpCapabilityPrincipal* Principal = ActiveRequestPrincipal();
+	return Principal && Principal->IsPathRestricted();
+}
+
 bool ActiveRequestHoldsScope(EMcpCapabilityScope Scope)
 {
 	const FMcpCapabilityPrincipal* Principal = ActiveRequestPrincipal();

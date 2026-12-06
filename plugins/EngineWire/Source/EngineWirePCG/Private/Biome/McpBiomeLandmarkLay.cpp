@@ -80,7 +80,7 @@ bool LayLandmarks(UWorld* World, const FSpec& Spec, FRequest& InOutRequest, FLan
     Layout->SetArrayField(TEXT("landmarks"), Rows);
     Layout->SetStringField(TEXT("solver"), Out.Solver);
     Layout->SetBoolField(TEXT("placed"), Out.bPlaced);
-    Layout->SetBoolField(TEXT("optimal"), Out.bOptimal);
+    Layout->SetBoolField(TEXT("gridOptimal"), Out.bOptimal); // of the grid choice CP-SAT made; annealing moves it after
     Layout->SetNumberField(TEXT("walkCuts"), Out.WalkCuts);
     Layout->SetNumberField(TEXT("stride"), Out.Stride);
     Layout->SetNumberField(TEXT("refinements"), Out.Refinements);

@@ -188,11 +188,19 @@ bool ReadSpec(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FSpec& OutS
         OutSpec.GroundActors.Add(Actor);
     }
     OutSpec.CellCm = BiomeNumber(Payload, TEXT("cellCm"), 0.0);
-    OutSpec.Seed = static_cast<int32>(BiomeNumber(Payload, TEXT("seed"), 0.0));
-    OutSpec.MaxInstances = FMath::Clamp(static_cast<int32>(BiomeNumber(Payload, TEXT("maxInstances"), 20000.0)), 1, 200000);
+    OutSpec.Seed = static_cast<int32>(FMath::Clamp(BiomeNumber(Payload, TEXT("seed"), 0.0), double(MIN_int32), double(MAX_int32)));
+    OutSpec.MaxInstances = static_cast<int32>(FMath::Clamp(BiomeNumber(Payload, TEXT("maxInstances"), 20000.0), 1.0, 200000.0));
     if (OutSpec.CellCm != 0.0 && (OutSpec.CellCm < 25.0 || OutSpec.CellCm > 5000.0))
     {
         OutError = TEXT("cellCm is 25 to 5000 (or left out to fit the bounds).");
+        return false;
+    }
+    // The ground is sampled once a cell: a fine cell over wide bounds is refused before any trace is cast.
+    const double Samples = OutSpec.CellCm > 0.0 ? (FMath::FloorToDouble(Size.X / OutSpec.CellCm) + 1.0) * (FMath::FloorToDouble(Size.Y / OutSpec.CellCm) + 1.0) : 0.0;
+    if (Samples > 1000000.0)
+    {
+        OutError = FString::Printf(TEXT("cellCm %.0f samples the bounds %.0f times; at most 1,000,000: raise cellCm to %.0f or more, or leave it out to fit the bounds."),
+                                   OutSpec.CellCm, Samples, FMath::CeilToDouble(FMath::Sqrt(Size.X * Size.Y / 1000000.0)) + 1.0);
         return false;
     }
     return ReadLandmarks(World, Payload, OutSpec, OutError, OutCode);

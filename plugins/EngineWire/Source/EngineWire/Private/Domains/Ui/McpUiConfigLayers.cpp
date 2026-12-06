@@ -6,6 +6,7 @@
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "UObject/UnrealType.h"
 
 namespace
 {
@@ -94,6 +95,44 @@ bool IsSecretKey(const FString& Key)
                               TEXT("access_key"), TEXT("credential"), TEXT("privatekey"), TEXT("private_key"), TEXT("authkey"), TEXT("auth_key")})
     {
         if (Lower.Contains(Word)) return true;
+    }
+    return false;
+}
+
+// Whether a property is, or holds at any depth (a struct's field, an array's, set's or map's element), a secret, password,
+// token or key setting: such a value is withheld whole, since its text carries the nested field too.
+bool HoldsSecret(const FProperty* Property, int32 Depth)
+{
+    if (!Property || Depth > 8)
+    {
+        return false;
+    }
+    if (McpConfigLayers::IsSecretKey(Property->GetName()))
+    {
+        return true;
+    }
+    if (const FStructProperty* Struct = CastField<FStructProperty>(Property))
+    {
+        for (TFieldIterator<FProperty> Field(Struct->Struct); Field; ++Field)
+        {
+            if (HoldsSecret(*Field, Depth + 1))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+    if (const FArrayProperty* Array = CastField<FArrayProperty>(Property))
+    {
+        return HoldsSecret(Array->Inner, Depth + 1);
+    }
+    if (const FSetProperty* Set = CastField<FSetProperty>(Property))
+    {
+        return HoldsSecret(Set->ElementProp, Depth + 1);
+    }
+    if (const FMapProperty* Map = CastField<FMapProperty>(Property))
+    {
+        return HoldsSecret(Map->KeyProp, Depth + 1) || HoldsSecret(Map->ValueProp, Depth + 1);
     }
     return false;
 }

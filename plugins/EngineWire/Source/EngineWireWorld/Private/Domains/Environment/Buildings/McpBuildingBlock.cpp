@@ -49,7 +49,17 @@ bool HandleCompileCityBlock(UEngineWireSubsystem& Bridge, const FString& Request
     const FVector2D Cell(Kit.Cell.X, Kit.Cell.Y);
     const double Setback = FMath::Max(0.0, GetJsonNumberField(Payload, TEXT("setbackCm"), 0.0));
     const double MinSide = FMath::Max(GetJsonNumberField(Payload, TEXT("minLotSideCm"), 3.0 * FMath::Max(Cell.X, Cell.Y)), FMath::Max(Cell.X, Cell.Y) + 2.0 * Setback);
-    const TArray<FLot> Lots = SplitLots(Block, GetJsonNumberField(Payload, TEXT("maxLotAreaM2"), 400.0) * 10000.0, MinSide,
+    // Each lot is a building: the lots a block splits into are bounded before any is made, by the smallest a lot can be
+    // (a halving stops at maxLotAreaM2, and a piece is never cut under 35% of its length).
+    const double MaxLotArea = GetJsonNumberField(Payload, TEXT("maxLotAreaM2"), 400.0) * 10000.0;
+    const double MostLots = 4.0 * Block.Half.X * Block.Half.Y / FMath::Max(0.35 * MaxLotArea, 1.0);
+    if (MaxLotArea <= 0.0 || MostLots > 1024.0)
+    {
+        Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("maxLotAreaM2 is above 0, and a block splits into at most 1024 lots: this one could make "
+            "about %.0f. Raise maxLotAreaM2 or build a smaller block."), MostLots), TEXT("INVALID_ARGUMENT"));
+        return true;
+    }
+    const TArray<FLot> Lots = SplitLots(Block, MaxLotArea, MinSide,
                                         FMath::Max(0.0, GetJsonNumberField(Payload, TEXT("streetCm"), 0.0)), Kit.In.Seed);
     const FVector Range = ExtractVectorField(Payload, TEXT("floors"), FVector(1.0, 3.0, 0.0));
     const int32 Lowest = FMath::Max(1, FMath::RoundToInt(Range.X)), Highest = FMath::Max(Lowest, FMath::RoundToInt(Range.Y));

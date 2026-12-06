@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { PACKAGE } from '../../src/constants.js';
 import { doctorLines, nodeLine } from '../../src/proxy/doctor.js';
-import { chooseEndpoint, DEFAULT_UPSTREAM, editorState, notConnectedText, orderInflight, probePid,
+import { chooseEndpoint, DEFAULT_UPSTREAM, editorState, notConnectedText, orderInflight, probePid, startedBeforeBoot,
   type EndpointFile } from '../../src/proxy/endpoint.js';
 import { launch, mergeJson, runInit, tomlBlock } from '../../src/proxy/init.js';
 import { sendsTokenTo, startNativeProxy } from '../../src/proxy/native-proxy.js';
@@ -137,9 +137,21 @@ const deadPid = (): number => {
   return child.pid;
 };
 const listening = (pid: number, port = 3123): EndpointFile => ({ pid, port, state: 'listening', pluginVersion: '0.6.1',
-  startedAtUtc: '2026-11-19T10:00:00Z' });
+  startedAtUtc: new Date().toISOString() });
 
 describe('endpoint discovery', () => {
+  it('reads a file written before the machine last booted as stale, whatever its pid answers now', () => {
+    const now = Date.parse('2026-11-20T12:00:00Z');
+    const file = { ...listening(process.pid), startedAtUtc: '2026-11-19T10:00:00Z' };
+    expect(startedBeforeBoot(file, now, 3600)).toBe(true);
+    expect(startedBeforeBoot(file, now, 3 * 86400)).toBe(false);
+    expect(startedBeforeBoot({ ...file, startedAtUtc: undefined }, now, 3600)).toBe(false);
+    mcpFile('endpoint.json', { ...listening(process.pid), startedAtUtc: '2000-01-01T00:00:00Z' });
+    const stale = chooseEndpoint(undefined, folder, () => 'alive');
+    expect(stale.upstream).toBeUndefined();
+    expect(stale.state).toBe('editor_terminated_unknown');
+  });
+
   it('keeps the old default without a file, and an explicit URL turns discovery off', () => {
     expect(chooseEndpoint(undefined, undefined)).toEqual({ upstream: DEFAULT_UPSTREAM, port: '3000', inflight: [] });
     expect(chooseEndpoint(undefined, folder).upstream).toBe('http://127.0.0.1:3000/mcp');

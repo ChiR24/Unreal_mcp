@@ -2,8 +2,11 @@
 //
 // test_rollback: GGPO's SyncTest on the engine's own rollback. A sim callback on the running game's physics solver
 // records every simulating replicated body at the start of each physics step; after the steps asked for, it reads the
-// rewind history (FRewindData::GetPastStateAtFrame, PrePushData: the state a rewind restores) for those steps, then asks the solver to rewind RewindFrames steps
-// the way a server correction does (the rewind callback's TriggerRewindIfNeeded), and records the resimulated steps.
+// rewind history (FRewindData::GetPastStateAtFrame, PrePushData: the state a rewind restores) for those steps, then asks
+// the solver to rewind RewindFrames steps the way a server correction does (the rewind callback's
+// TriggerRewindIfNeeded) on each of syncRounds consecutive steps, comparing every resimulated step with its latest
+// forward state as SyncTest does, and once more for the late input, recording the resimulated steps. The rollback is
+// the solver's own, on the game's server (or standalone) world: no packets are involved.
 // Recorded, remembered and resimulated states are compared on the game thread when the solver is past the resim.
 
 #include "LagComp/McpLagComp.h"
@@ -115,7 +118,8 @@ UWorld* RbGameWorld()
 	{
 		for (const FWorldContext& Context : GEngine->GetWorldContexts())
 		{
-			if ((Context.WorldType == EWorldType::PIE || Context.WorldType == EWorldType::Game) && Context.World())
+			// The server's world, or a standalone one: a client's physics is not where the server rolls back.
+			if ((Context.WorldType == EWorldType::PIE || Context.WorldType == EWorldType::Game) && Context.World() && Context.World()->GetNetMode() != NM_Client)
 			{
 				return Context.World();
 			}
@@ -158,7 +162,13 @@ bool HandleTestRollback(UEngineWireSubsystem& Bridge, const FString& RequestId, 
 	}
 	const int32 Record = FMath::Clamp(static_cast<int32>(GetJsonNumberField(Payload, TEXT("frames"), 30)), 4, 600);
 	const int32 Back = FMath::Clamp(static_cast<int32>(GetJsonNumberField(Payload, TEXT("rewindFrames"), 8)), 1, Record - 1);
+	const int32 Rounds = FMath::Clamp(static_cast<int32>(GetJsonNumberField(Payload, TEXT("syncRounds"), 16)), 0, 120);
 	const double Tolerance = GetJsonNumberField(Payload, TEXT("toleranceCm"), 0.5);
+	if (Tolerance < 0.0)
+	{
+		Bridge.SendAutomationError(Socket, RequestId, TEXT("toleranceCm cannot be negative."), TEXT("INVALID_ARGUMENT"));
+		return true;
+	}
 	const TSharedPtr<FJsonObject>* Late = nullptr;
 	FString LateActor;
 	TArray<TSharedPtr<FJsonValue>> LateDv;
@@ -176,8 +186,16 @@ bool HandleTestRollback(UEngineWireSubsystem& Bridge, const FString& RequestId, 
 		}
 		LateDv = *Dv;
 	}
+	// One test at a time: a second probe would find the first's rewind callback, and lose its rewinds when that goes.
+	static bool bTesting = false;
+	if (bTesting)
+	{
+		Bridge.SendAutomationError(Socket, RequestId, TEXT("A test_rollback is still running: wait for its answer."), TEXT("TEST_RUNNING"));
+		return true;
+	}
+	bTesting = true;
 	const double Deadline = FPlatformTime::Seconds() + FMath::Clamp(GetJsonNumberField(Payload, TEXT("timeoutSeconds"), 20.0), 1.0, 120.0);
-	FRbProbe* Probe = Solver->CreateAndRegisterSimCallbackObject_External<FRbProbe>(MoveTemp(Bodies), Record, Back, Tolerance);
+	FRbProbe* Probe = Solver->CreateAndRegisterSimCallbackObject_External<FRbProbe>(MoveTemp(Bodies), Record, Back, Rounds, Tolerance);
 	if (LateIndex != INDEX_NONE)
 	{
 		FScopeLock Guard(&Probe->Lock);
@@ -207,6 +225,7 @@ bool HandleTestRollback(UEngineWireSubsystem& Bridge, const FString& RequestId, 
 			{
 				Owner->SendAutomationError(Socket, RequestId, TEXT("Play stopped before the rollback test ended."), TEXT("PIE_NOT_RUNNING"));
 			}
+			bTesting = false;
 			return false;
 		}
 		if (!bAnswered)
@@ -237,8 +256,8 @@ bool HandleTestRollback(UEngineWireSubsystem& Bridge, const FString& RequestId, 
 				else
 				{
 					const TSharedPtr<FJsonObject> Result = VerifyRollback(Run);
-					Owner->SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Rollback tested (%d bodies, %d steps, rewound %d): %s."), Run.Bodies, Run.Recorded,
-						Run.Resimulated, *Result->GetStringField(TEXT("verdict"))), Result);
+					Owner->SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Rollback tested (%d bodies, %d steps, %d SyncTest rollbacks of %d steps, then %d steps resimulated from step %d): %s."),
+						Run.Bodies, Run.Recorded, Run.SyncRounds, Back, Run.Resimulated, Run.RewoundTo, *Result->GetStringField(TEXT("verdict"))), Result);
 				}
 			}
 		}
@@ -260,6 +279,7 @@ bool HandleTestRollback(UEngineWireSubsystem& Bridge, const FString& RequestId, 
 			return true;
 		}
 		Solver->UnregisterAndFreeSimCallbackObject_External(Probe);
+		bTesting = false;
 		return false;
 	}), 0.05f);
 	return true;

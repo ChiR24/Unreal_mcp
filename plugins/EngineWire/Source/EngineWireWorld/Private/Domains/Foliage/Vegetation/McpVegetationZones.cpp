@@ -94,7 +94,8 @@ FZoneJudgement JudgeZones(UWorld* World, const FAsk& Ask, const TArray<FStanding
     if (Grid.Width != Map.Width || Grid.Height != Map.Height)
     {
         Out.Undecided = 1;
-        Out.Violations.Add(TEXT("the zoneMap's grid is larger than 256 x 256 cells"));
+        Out.Violations.Add(FString::Printf(TEXT("the zoneMap's grid is %d x %d cells, but the area at its cell size reads as %d x %d%s"), Map.Width, Map.Height,
+                                           Grid.Width, Grid.Height, Grid.Width > 256 || Grid.Height > 256 ? TEXT(" (more than 256 x 256)") : TEXT(": the map was made for another area or cell size")));
         return Out;
     }
     const McpZones::FZoneIssues Issues = McpZones::Check(Ask.Zones, Map, Cells);

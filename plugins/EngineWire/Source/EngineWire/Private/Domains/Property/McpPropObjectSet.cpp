@@ -23,6 +23,8 @@
 #include "Engine/Blueprint.h"
 #include "Kismet2/BlueprintEditorUtils.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
+#include "Editor.h"
+#include "Foundation/McpOwnTransaction.h"
 #include "ScopedTransaction.h"
 
 bool UEngineWireSubsystem::HandleSetObjectProperty(
@@ -186,7 +188,7 @@ bool UEngineWireSubsystem::HandleSetObjectProperty(
   // Modify used to run with no transaction open, so undo never took a write back. One step holds the write and what it
   // sets off (copies following a default, the owners' refresh) and closes before a Blueprint compile below; an object
   // undo cannot record (a running game's) leaves no step, which the reply's undo block then says.
-  TOptional<FScopedTransaction> Transaction;
+  TOptional<FMcpOwnTransaction> Transaction;
   Transaction.Emplace(FText::FromString(TEXT("Set Property")));
   // An enum goes into the step as a change undo can apply: restoring its saved state crashes the editor from UE 5.7.
   // Declared after the transaction, so a return closes it first, while the step is still open.
@@ -204,8 +206,11 @@ bool UEngineWireSubsystem::HandleSetObjectProperty(
   {
       CreatedOverride.Rollback();
       SendAutomationError(RequestingSocket, RequestId, ConversionError, TEXT("PROPERTY_CONVERSION_FAILED"));
-      // Nothing was written: the step goes, or undo would hold a 'Set Property' that changes nothing.
-      Transaction->Cancel();
+      // A struct or array import can stop part way, its first members written: the step is closed and undone, so
+      // nothing stays changed (cancelling it kept those writes with no step to undo them). Inside a caller's open
+      // transaction the writes stay part of that one, which the caller undoes.
+      EnumUndo.Reset();
+      Transaction->Undo(); // only a step this write recorded: in Play there is none, and the newest is the user's
       return true;
   }
   // A material instance takes a written parent as its editor gives one (its own shaders compiled for it), or keeps its own.
@@ -213,7 +218,7 @@ bool UEngineWireSubsystem::HandleSetObjectProperty(
   {
       SendAutomationError(RequestingSocket, RequestId, ConversionError, TEXT("INVALID_PARENT"));
       // The refused parent was put back: the step goes too.
-      Transaction->Cancel();
+      Transaction->Drop();
       return true;
   }
   const int32 FollowersUpdated = McpPropertyCdoPropagation::ApplyToFollowers(Followers, ResolvedPath, ValueField);

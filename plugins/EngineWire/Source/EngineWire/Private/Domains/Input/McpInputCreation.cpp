@@ -10,6 +10,7 @@
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Modules/ModuleManager.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetToolsCreate.h"
 
 namespace McpInputHandlers
 {
@@ -161,10 +162,13 @@ bool HandleCreateInputAction(
             bUpgrade, bSaved);
     }
 
-    IAssetTools& AssetTools = FModuleManager::Get()
-        .LoadModuleChecked<FAssetToolsModule>("AssetTools")
-        .Get();
-    UObject* NewAsset = AssetTools.CreateAsset(Name, SanitizedPath, UInputAction::StaticClass(), nullptr);
+    FString MakeError, MakeCode;
+    UObject* NewAsset = McpCreateAssetChecked(Name, SanitizedPath, UInputAction::StaticClass(), nullptr, MakeError, MakeCode);
+    if (!NewAsset)
+    {
+        Bridge.SendAutomationError(RequestingSocket, RequestId, MakeError, MakeCode);
+        return true;
+    }
     UInputAction* NewAction = Cast<UInputAction>(NewAsset);
     if (NewAction && !ValueType.IsEmpty())
     {
@@ -208,10 +212,13 @@ bool HandleCreateInputMappingContext(
             Bridge, RequestingSocket, RequestId, ExistingContext, TEXT("Input Mapping Context already exists."));
     }
 
-    IAssetTools& AssetTools = FModuleManager::Get()
-        .LoadModuleChecked<FAssetToolsModule>("AssetTools")
-        .Get();
-    UObject* NewAsset = AssetTools.CreateAsset(Name, SanitizedPath, UInputMappingContext::StaticClass(), nullptr);
+    FString MakeError, MakeCode;
+    UObject* NewAsset = McpCreateAssetChecked(Name, SanitizedPath, UInputMappingContext::StaticClass(), nullptr, MakeError, MakeCode);
+    if (!NewAsset)
+    {
+        Bridge.SendAutomationError(RequestingSocket, RequestId, MakeError, MakeCode);
+        return true;
+    }
     return SaveNewInputAssetResponse(
         Bridge, RequestingSocket, RequestId, NewAsset,
         TEXT("Input Mapping Context created."), TEXT("Failed to create Input Mapping Context."));

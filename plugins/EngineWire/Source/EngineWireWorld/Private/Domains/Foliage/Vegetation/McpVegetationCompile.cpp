@@ -6,6 +6,7 @@
 
 #include "Domains/Foliage/Vegetation/McpVegetation.h"
 
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Components/WindDirectionalSourceComponent.h"
 #include "Domains/Foliage/McpFoliagePrivate.h"
@@ -146,9 +147,27 @@ bool HandleCompileVegetation(UEngineWireSubsystem& Bridge, const FString& Reques
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     // One undo step for the clearing, the instances, the types' distances and the wind; a dry run opens none.
     TUniquePtr<FMcpScopedEditorTransaction> Transaction;
+    AInstancedFoliageActor* IFA = nullptr;
     if (!bDry)
     {
+        // The level (its foliage actor and wind source) and every type written must be the caller's to change.
+        bool bMine = McpCapabilityPrincipal::ActiveRequestPermitsObject(World->PersistentLevel);
+        for (const UFoliageType* Type : Ask.Types)
+        {
+            bMine = bMine && McpCapabilityPrincipal::ActiveRequestPermitsObject(Type);
+        }
+        if (!bMine)
+        {
+            Bridge.SendAutomationError(Socket, RequestId, TEXT("The level or a species' foliage type is outside the caller's allowed paths; nothing was grown."), TEXT("PATH_NOT_PERMITTED"));
+            return true;
+        }
         Transaction = MakeUnique<FMcpScopedEditorTransaction>(FText::FromString(TEXT("Compile Vegetation")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
+        // The foliage actor before the area is cleared, so a refusal here has removed nothing.
+        IFA = McpFoliageHandlers::RequireFoliageActor(Bridge, RequestId, Socket);
+        if (!IFA)
+        {
+            return true;
+        }
     }
     const bool bClear = !bDry && GetJsonBoolField(Payload, TEXT("clear"), false);
     Result->SetNumberField(TEXT("cleared"), bClear ? ClearArea(World, Ask) : 0);
@@ -173,11 +192,6 @@ bool HandleCompileVegetation(UEngineWireSubsystem& Bridge, const FString& Reques
     int32 Unplaced = 0;
     if (!bDry)
     {
-        AInstancedFoliageActor* IFA = McpFoliageHandlers::RequireFoliageActor(Bridge, RequestId, Socket);
-        if (!IFA)
-        {
-            return true;
-        }
         IFA->Modify();
         FRandomStream Random(Spec.Seed ^ 0x5EED);
         for (const FPlant& Plant : Growth.Plants)

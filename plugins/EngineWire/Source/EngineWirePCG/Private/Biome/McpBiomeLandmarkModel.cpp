@@ -122,6 +122,25 @@ bool PairHolds(const FLandmarkPlan& Plan, int32 A, const FVector2D& AtA, int32 B
                 return false;
             }
         }
+        // Neither stands in a view the other must be seen in: an eye's line to its top past the other's whole height.
+        double FromZ = 0.0, ToZ = 0.0;
+        FVector Normal;
+        const FVector2D& AtFrom = Side ? AtB : AtA;
+        const FVector2D& AtTo = Side ? AtA : AtB;
+        if (Plan.Landmarks[To].SeenFrom.Num() > 0 && Plan.Ground.Sample(AtFrom, FromZ, Normal) && Plan.Ground.Sample(AtTo, ToZ, Normal))
+        {
+            for (const FVector& Eye : Plan.Landmarks[To].SeenFrom)
+            {
+                FSightline View;
+                View.From = Eye;
+                View.To = FVector(AtTo, ToZ + Plan.Landmarks[To].TopCm);
+                View.RadiusCm = 25.0;
+                if (BlocksSightline(View, FVector(AtFrom, FromZ), Plan.Landmarks[From].RadiusCm, 0.0, Plan.Landmarks[From].TopCm))
+                {
+                    return false;
+                }
+            }
+        }
     }
     return true;
 }

@@ -67,7 +67,7 @@ bool ReadValue(UObject* Root, const TArray<FString>& Rest, FValue& Out, FString&
 double Apply(const FString& Op, const TArray<double>& Args)
 {
     return Op == TEXT("+") ? Args[0] + Args[1] : Op == TEXT("-") ? Args[0] - Args[1] : Op == TEXT("*") ? Args[0] * Args[1]
-        : Op == TEXT("/") ? (Args[1] == 0.0 ? 0.0 : Args[0] / Args[1]) : Op == TEXT("abs") ? FMath::Abs(Args[0])
+        : Op == TEXT("/") ? Args[0] / Args[1] : Op == TEXT("abs") ? FMath::Abs(Args[0])
         : Op == TEXT("floor") ? FMath::FloorToDouble(Args[0]) : Op == TEXT("ceil") ? FMath::CeilToDouble(Args[0])
         : Op == TEXT("round") ? FMath::RoundToDouble(Args[0]) : Op == TEXT("min") ? FMath::Min(Args[0], Args[1]) : FMath::Max(Args[0], Args[1]);
 }
@@ -125,6 +125,12 @@ bool EvalTerm(const McpPratt::FNode& Node, bool bSubject, FValue& Out, TArray<FS
                 return false;
             }
             Args.Add(Value.Number);
+        }
+        // A division by zero has no value: the term cannot be judged, rather than passing or failing as 0.
+        if (Node.Op == TEXT("/") && Args.Num() > 1 && Args[1] == 0.0)
+        {
+            OutVerdict = Unknown(FString::Printf(TEXT("'%s' divides by zero"), *McpPratt::Print(Node.Args[1])));
+            return false;
         }
         Out.bNumber = true;
         Out.Number = Apply(Node.Op, Args);

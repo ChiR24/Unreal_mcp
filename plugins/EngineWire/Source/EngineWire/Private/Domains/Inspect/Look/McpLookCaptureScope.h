@@ -70,9 +70,12 @@ struct FCaptureConsoleVariables
     }
     ~FCaptureConsoleVariables()
     {
-        for (const TPair<IConsoleVariable*, int32>& Held : Previous)
+        // Put back with the priority it had (it was left at code priority, so a later scalability or ini change at a
+        // lower one no longer applied).
+        for (const FHeld& Held : Previous)
         {
-            Held.Key->Set(Held.Value, ECVF_SetByCode);
+            Held.Variable->Set(Held.Value, ECVF_SetByCode);
+            Held.Variable->SetFlags(EConsoleVariableFlags((uint32(Held.Variable->GetFlags()) & ~uint32(ECVF_SetByMask)) | Held.Priority));
         }
     }
     FCaptureConsoleVariables(const FCaptureConsoleVariables&) = delete;
@@ -86,10 +89,16 @@ private:
         IConsoleVariable* Variable = IConsoleManager::Get().FindConsoleVariable(Name);
         if (Variable && uint32(Variable->GetFlags() & ECVF_SetByMask) <= uint32(ECVF_SetByCode))
         {
-            Previous.Emplace(Variable, Variable->GetInt());
+            Previous.Add({Variable, Variable->GetInt(), uint32(Variable->GetFlags() & ECVF_SetByMask)});
             Variable->Set(Value, ECVF_SetByCode);
         }
     }
-    TArray<TPair<IConsoleVariable*, int32>, TInlineAllocator<3>> Previous;
+    struct FHeld
+    {
+        IConsoleVariable* Variable = nullptr;
+        int32 Value = 0;
+        uint32 Priority = 0;
+    };
+    TArray<FHeld, TInlineAllocator<3>> Previous;
 };
 } // namespace McpLook

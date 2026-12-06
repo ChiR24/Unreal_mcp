@@ -54,6 +54,7 @@ struct FScene
 	TArray<AActor*> Zones;
 	bool bHasZoneClass = false;  // the engine's water renders only inside a water zone (UE 5.1 on)
 	TArray<FFloater> Floaters;
+	double GravityCm = 980.0;  // the world's gravity pulling down, cm/s2 (its WorldSettings' GravityZ, negated)
 };
 
 /** Reads the level's water; false when the Water plugin's classes are not loaded. */
@@ -68,6 +69,10 @@ double SurfaceZ(const FBody& Body, const FVector& Location);
 /** Whether a point lies over the body's water: inside a lake's or custom body's shore, within a river's half width,
  *  anywhere for an ocean (which reaches out to its zone's edge). */
 bool Covers(const FBody& Body, const FVector& Location);
+
+/** The water a point floats on: of the bodies covering it, the one whose surface is highest, as the buoyancy component
+ *  takes the body it is most immersed in (an ocean around a lake does not win over the lake above it). */
+const FBody* Under(const FScene& Scene, const FVector& Location);
 
 /** The shoreline or centre line sampled every StepCm in the level, in spline order. */
 TArray<FVector> Sample(const USplineComponent* Spline, double StepCm, bool bClosed);

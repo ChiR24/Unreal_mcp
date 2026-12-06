@@ -72,7 +72,7 @@ struct FFloor
 	FVector At = FVector::ZeroVector;
 	int32 Cell = INDEX_NONE;
 	int32 Platform = INDEX_NONE;
-	int32 Links = 0;                // neighbours walked to; fewer than four is an edge
+	uint8 Sides = 0;                // bit per side (+x, +y, -x, -y) a neighbour cell is walked to from; short of all four is an edge
 	AActor* Actor = nullptr;
 };
 
@@ -95,6 +95,7 @@ struct FSurvey
 	TArray<FFloor> Floors;
 	TArray<TArray<int32>> ByCell;
 	TArray<FPlatform> Platforms;
+	double Deadline = 0.0;  // FPlatformTime::Seconds() past which the survey and Link stop: they run on the game thread
 	int32 CellOf(const FVector& Point) const;
 	/** The floor under or nearest Feet, within Cm across and a step up or down; INDEX_NONE when none. */
 	int32 FloorNear(const FVector& Feet, double Cm) const;
@@ -103,8 +104,11 @@ struct FSurvey
 };
 
 /** Floors every CellCm over Area (complex traces straight down, kept where the slope is walkable and the capsule fits),
- *  joined into platforms. False with Error when Area holds more than MaxCells cells. */
+ *  joined into platforms. False with Error when Area holds more than MaxCells cells, or the traces pass SurveySeconds. */
 bool Survey(UWorld* World, const FMoves& Moves, const FBox& Area, double CellCm, FSurvey& Out, FString& Error, int32 MaxCells = 400000);
+
+/** How long a survey and its links may hold the editor. */
+constexpr double SurveySeconds = 60.0;
 
 struct FGraph
 {
@@ -112,6 +116,7 @@ struct FGraph
 	TArray<TPair<int32, int32>> Ends;       // platforms each edge joins
 	TArray<TArray<int32>> Out;              // the edges leaving each platform
 	TMap<TPair<int32, int32>, FArc> Nearest; // the closest failed attempt between platforms with no edge
+	bool bTimedOut = false;                  // Link passed the survey's deadline: the edges are not all found
 	const FArc* Between(int32 From, int32 To) const;
 };
 

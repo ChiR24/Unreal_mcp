@@ -18,13 +18,18 @@
 #include "Engine/InheritableComponentHandler.h"
 #include "Engine/SCS_Node.h"
 #include "Engine/SimpleConstructionScript.h"
+#include "Kismet2/BlueprintEditorUtils.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
-#include "FileHelpers.h"
+#include "Safety/McpSafeOperations.h"
+#include "ScopedTransaction.h"
+
+#define LOCTEXT_NAMESPACE "McpGameCamera"
 
 namespace McpGameCamera
 {
@@ -105,31 +110,37 @@ double ScoreAt(const TSharedPtr<FJsonObject>& Measured, double WantHeight)
 	return Score(Measured) + 20.0 * FMath::Abs(FMath::Loge(Height / WantHeight));
 }
 
-// The arm's template: the nearest Blueprint, from the pawn's own up its parents, that overrides the arm a parent added or
-// adds the arm itself.
+// The arm's template in the pawn's own Blueprint, so a parent Blueprint shared with other pawns is never changed: its own
+// construction script node, or else its override of the ancestor's node (made, in the open undo step, when it has none).
+// Null when the pawn is no Blueprint or no Blueprint adds the arm (a native component).
 USpringArmComponent* Template(UClass* PawnClass, FName ArmName, UBlueprint*& OutBlueprint)
 {
-	for (UClass* Class = PawnClass; Class; Class = Class->GetSuperClass())
+	UBlueprint* Own = PawnClass ? Cast<UBlueprint>(PawnClass->ClassGeneratedBy) : nullptr;
+	for (UClass* Class = PawnClass; Class && Own; Class = Class->GetSuperClass())
 	{
 		UBlueprint* Blueprint = Cast<UBlueprint>(Class->ClassGeneratedBy);
-		if (UInheritableComponentHandler* Overrides = Blueprint ? Blueprint->InheritableComponentHandler.Get() : nullptr)
-		{
-			for (auto Record = Overrides->CreateRecordIterator(); Record; ++Record)
-			{
-				if (Record->ComponentKey.GetSCSVariableName() == ArmName && Cast<USpringArmComponent>(Record->ComponentTemplate))
-				{
-					OutBlueprint = Blueprint;
-					return Cast<USpringArmComponent>(Record->ComponentTemplate);
-				}
-			}
-		}
 		for (USCS_Node* Node : Blueprint && Blueprint->SimpleConstructionScript ? Blueprint->SimpleConstructionScript->GetAllNodes() : TArray<USCS_Node*>())
 		{
-			if (Node && Node->GetVariableName() == ArmName && Cast<USpringArmComponent>(Node->ComponentTemplate))
+			if (!Node || Node->GetVariableName() != ArmName || !Cast<USpringArmComponent>(Node->ComponentTemplate))
 			{
-				OutBlueprint = Blueprint;
+				continue;
+			}
+			OutBlueprint = Own;
+			if (Blueprint == Own)
+			{
 				return Cast<USpringArmComponent>(Node->ComponentTemplate);
 			}
+			Own->Modify();
+			UInheritableComponentHandler* Overrides = Own->GetInheritableComponentHandler(true);
+			if (!Overrides)
+			{
+				return nullptr;
+			}
+			Overrides->Modify();
+			USpringArmComponent* Stored = Cast<USpringArmComponent>(Overrides->CreateOverridenComponentTemplate(FComponentKey(Node)));
+			// The generated class takes a new override when it is next compiled (Play compiles a changed Blueprint).
+			FBlueprintEditorUtils::MarkBlueprintAsModified(Own);
+			return Stored;
 		}
 	}
 	return nullptr;
@@ -166,6 +177,14 @@ bool HandleTuneGameplayCamera(UEngineWireSubsystem& Bridge, const FString& Reque
 	{
 		Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s has no spring arm: tuning moves a spring arm (verify_gameplay_camera still measures any camera)."), *Pawn->GetActorLabel()),
 			TEXT("NOT_TUNABLE"));
+		return true;
+	}
+	// A kept arm is written to the pawn's own Blueprint: a restricted caller is refused before anything is tried.
+	const UObject* Owner = Pawn->GetClass()->ClassGeneratedBy;
+	if (GetJsonBoolField(Payload, TEXT("apply"), true) && Owner && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Owner))
+	{
+		Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s is outside this caller's paths (give apply false to tune only this Play)."), *Owner->GetPathName()),
+			TEXT("PATH_NOT_PERMITTED"));
 		return true;
 	}
 	const FString PawnName = Pawn->GetActorLabel();
@@ -230,15 +249,24 @@ bool HandleTuneGameplayCamera(UEngineWireSubsystem& Bridge, const FString& Reque
 	Best.To(*Arm);
 
 	// The kept arm goes into the Blueprint, so the next Play starts with it.
+	// One undo step: the override made in the pawn's Blueprint, if any, and the arm's values.
 	UBlueprint* Blueprint = nullptr;
-	USpringArmComponent* Stored = GetJsonBoolField(Payload, TEXT("apply"), true) && !Kept.IsEmpty() ? Template(Pawn->GetClass(), Arm->GetFName(), Blueprint) : nullptr;
+	USpringArmComponent* Stored = nullptr;
 	bool bSaved = false;
+	if (GetJsonBoolField(Payload, TEXT("apply"), true) && !Kept.IsEmpty())
+	{
+		const FScopedTransaction Transaction(LOCTEXT("TuneGameplayCamera", "Tune Gameplay Camera"));
+		Stored = Template(Pawn->GetClass(), Arm->GetFName(), Blueprint);
+		if (Stored)
+		{
+			Stored->Modify();
+			Best.To(*Stored);
+			Stored->PostEditChange();
+		}
+	}
 	if (Stored)
 	{
-		Stored->Modify();
-		Best.To(*Stored);
-		Stored->PostEditChange();
-		bSaved = UEditorLoadingAndSavingUtils::SavePackages({Blueprint->GetPackage()}, false);
+		bSaved = McpSafeAssetSave(Blueprint); // the checked sink: never engine content, inside a restricted caller's paths
 	}
 	const TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
 	Result->SetStringField(TEXT("verdict"), BestMeasured->GetStringField(TEXT("verdict")));
@@ -252,9 +280,18 @@ bool HandleTuneGameplayCamera(UEngineWireSubsystem& Bridge, const FString& Reque
 	Result->SetStringField(TEXT("pawn"), PawnName);
 	Result->SetStringField(TEXT("blueprint"), Blueprint ? Blueprint->GetPathName() : FString());
 	Result->SetBoolField(TEXT("saved"), bSaved);
+	if (!bSaved)
+	{
+		// Why nothing was written: a native arm has no Blueprint template to hold the values, a Blueprint one was refused.
+		Result->SetStringField(TEXT("notSavedBecause"), !Stored
+			? TEXT("The spring arm is made in C++, with no Blueprint template to write into: set armAfter's values in its constructor.")
+			: TEXT("The Blueprint could not be saved (engine content, or outside this caller's paths): the values stand in memory only."));
+	}
 	Bridge.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Tuned %s's camera: score %.1f to %.1f in %d changes; %s%s."), *PawnName,
 		Result->GetNumberField(TEXT("scoreBefore")), Result->GetNumberField(TEXT("scoreAfter")), Kept.Num(), *Result->GetStringField(TEXT("verdict")),
 		Stored ? *FString::Printf(TEXT(", written to %s"), *Blueprint->GetName()) : TEXT("")), Result);
 	return true;
 }
 } // namespace McpGameCamera
+
+#undef LOCTEXT_NAMESPACE

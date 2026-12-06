@@ -192,15 +192,24 @@ bool Admit(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FM
     }
     TArray<FString> Unmet;
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
-    Result->SetArrayField(TEXT("requirements"), JudgeAll(Require, nullptr, true, Unmet));
+    const TArray<TSharedPtr<FJsonValue>> Rows = JudgeAll(Require, nullptr, true, Unmet);
+    Result->SetArrayField(TEXT("requirements"), Rows);
     if (Unmet.Num() == 0)
     {
         return true;
     }
+    // A requirement on the game (inPlay, at, during, eventually) cannot be judged before a call made outside Play: say
+    // so, rather than leave it read as false.
+    const bool bDeferred = Rows.ContainsByPredicate([](const TSharedPtr<FJsonValue>& Row)
+    {
+        return Row->AsObject()->GetStringField(TEXT("verdict")) == TEXT("deferred");
+    });
     Forget(RequestId); // nothing runs, so nothing is expected of it either
     Bridge.SendAutomationResponse(Socket, RequestId, false,
-        FString::Printf(TEXT("Nothing ran: %d of %d requirements are not met: %s"), Unmet.Num(), Require.Num(),
-                        *FString::Join(Unmet, TEXT("; "))), Result, TEXT("PRECONDITION_FAILED"));
+        FString::Printf(TEXT("Nothing ran: %d of %d requirements are not met: %s%s"), Unmet.Num(), Require.Num(),
+                        *FString::Join(Unmet, TEXT("; ")),
+                        bDeferred ? TEXT(". A deferred one reads the game, which is not playing: require it in Play, or put it in options.expect, which judges it once the game runs.") : TEXT("")),
+        Result, TEXT("PRECONDITION_FAILED"));
     return false;
 }
 

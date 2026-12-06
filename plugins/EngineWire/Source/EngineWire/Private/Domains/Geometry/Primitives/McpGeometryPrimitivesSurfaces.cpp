@@ -74,6 +74,14 @@ bool HandleCreatePlane(UEngineWireSubsystem* Self, const FString& RequestId,
     const TSharedPtr<FJsonObject>* FacingObj = nullptr;
     if (Payload->TryGetObjectField(TEXT("facing"), FacingObj) && FacingObj && FacingObj->IsValid())
     {
+        // Both would leave one silently dropped: facing replaces rotation.
+        if (Payload->HasField(TEXT("rotation")))
+        {
+            DynMesh->MarkAsGarbage();
+            Self->SendAutomationError(Socket, RequestId, TEXT("Send facing or rotation, not both: facing sets the plane's rotation. Nothing was created."),
+                TEXT("INVALID_ARGUMENT"));
+            return true;
+        }
         const FVector Normal = ExtractVectorField(Payload, TEXT("facing"), FVector::ZeroVector).GetSafeNormal();
         if (Normal.IsNearlyZero())
         {

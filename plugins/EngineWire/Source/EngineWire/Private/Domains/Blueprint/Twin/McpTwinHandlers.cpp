@@ -93,6 +93,11 @@ bool HandleBlueprintDigitalTwin(const FBlueprintActionContext &Context) {
       return true;
     }
   }
+  // A name another kind of actor answers to is refused before anything is written: the twin placed under it made two.
+  if (const AActor *Taken = McpActorAnsweringTo(World, TwinName); Taken && !(Blueprint->GeneratedClass && Taken->IsA(Blueprint->GeneratedClass))) {
+    Bridge.SendAutomationError(RequestingSocket, RequestId, McpActorNameTakenMessage(TwinName, *Taken), TEXT("ACTOR_NAME_TAKEN"));
+    return true;
+  }
   McpTwin::FBroker Broker;
   Broker.Host = GetJsonStringField(LocalPayload, TEXT("host"), Broker.Host);
   Broker.Port = FMath::Clamp(GetJsonIntField(LocalPayload, TEXT("port"), Broker.Port), 1, 65535);

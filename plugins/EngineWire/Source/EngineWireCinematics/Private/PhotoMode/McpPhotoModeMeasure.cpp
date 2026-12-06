@@ -97,10 +97,14 @@ TSharedPtr<FJsonObject> Measure(const TArray<FMover>& Movers, int32 Watched, dou
 	{
 		Seen += bSeen ? 1 : 0;
 	}
-	const double SeenShare = Envelope.PawnSeen.IsEmpty() ? 1.0 : static_cast<double>(Seen) / Envelope.PawnSeen.Num();
-	Finding(Problems, TEXT("player_hidden"), SeenShare < Limits.SeenShare ? 1 : 0, TEXT("From most of the free camera's envelope the player is behind something."),
+	// With no pawn, or no envelope to look from (the camera starts blocked), the player was not looked for: that is
+	// said, not read as seen from everywhere.
+	const bool bLooked = !Envelope.PawnSeen.IsEmpty();
+	const double SeenShare = bLooked ? static_cast<double>(Seen) / Envelope.PawnSeen.Num() : 0.0;
+	Finding(Problems, TEXT("player_hidden"), bLooked && SeenShare < Limits.SeenShare ? 1 : 0, TEXT("From most of the free camera's envelope the player is behind something."),
 		{FString::Printf(TEXT("seen from %.0f%% of %d positions"), SeenShare * 100.0, Envelope.PawnSeen.Num())});
 	Finding(Notes, TEXT("hud_visible"), Widgets.Num(), TEXT("Widgets on screen while paused: a photo mode hides them."), Widgets);
+	Finding(Notes, TEXT("player_not_checked"), bLooked ? 0 : 1, TEXT("Whether the player stays in view was not checked: there is no player pawn, or the free camera has no room to move (it starts blocked)."));
 	Finding(Notes, TEXT("nothing_to_watch"), Watched == 0 ? 1 : 0, TEXT("No movable actor in the level: the pause was not put to the test."));
 
 	TArray<double> Free = Envelope.FreeCm;
@@ -112,7 +116,10 @@ TSharedPtr<FJsonObject> Measure(const TArray<FMover>& Movers, int32 Watched, dou
 	Reach->SetNumberField(TEXT("suggestedRadiusCm"), Round(Radius));
 	Reach->SetNumberField(TEXT("freeMinCm"), Free.IsEmpty() ? 0.0 : Round(Free[0]));
 	Reach->SetNumberField(TEXT("freeMedianCm"), Free.IsEmpty() ? 0.0 : Round(Free[Free.Num() / 2]));
-	Reach->SetNumberField(TEXT("playerSeenShare"), FMath::RoundToDouble(SeenShare * 100.0) / 100.0);
+	if (bLooked)
+	{
+		Reach->SetNumberField(TEXT("playerSeenShare"), FMath::RoundToDouble(SeenShare * 100.0) / 100.0);
+	}
 
 	const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
 	Out->SetStringField(TEXT("verdict"), Problems.IsEmpty() ? TEXT("ok") : TEXT("problems"));

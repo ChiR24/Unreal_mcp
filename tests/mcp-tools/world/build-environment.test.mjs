@@ -243,12 +243,16 @@ const testCases = [
   ] },
   { scenario: 'Setup: back to 30 walkers', toolName: 'build_environment', arguments: { action: 'populate_lanes', count: 30, name: `Walkers_${ts}`, path: LANE_AGENTS, agent: 'pedestrian', radiusCm: 40, speedVariance: 0.1, turnRadiusCm: 0, mesh: '/Engine/BasicShapes/Cylinder.Cylinder' }, expected: 'success' },
   { scenario: 'Setup: start Play for the walkers', toolName: 'control_editor', arguments: { action: 'play' }, expected: 'success', timeoutMs: 30000 },
+  // The game steps 1/30 s a frame however slow the machine draws: at a software renderer's second-long frames Mass
+  // steering overshoots and every walker stalls in a pile-up, which says nothing about the lanes.
+  { scenario: 'Setup: a fixed 30 fps step for the walkers', toolName: 'control_editor', arguments: { action: 'set_fixed_delta_time', deltaTime: 0.0333 }, expected: 'success' },
   { scenario: 'VERIFY: verify_lane_agents sees the walkers walk the lanes', toolName: 'build_environment', arguments: { action: 'verify_lane_agents', seconds: 10 }, expected: 'success', timeoutMs: 600000, assertions: [
     { path: 'structuredContent.result.verdict', equals: 'ok', label: 'every walker moves, on its lane' },
     { path: 'structuredContent.result.agents', equals: 30, label: 'all 30 spawned' },
     { path: 'structuredContent.result.moving', equals: 30, label: 'all 30 move' },
     { path: 'structuredContent.result.lanesDriven', gte: 10, label: 'over many lanes' },
   ] },
+  { scenario: 'Cleanup: real time again', toolName: 'control_editor', arguments: { action: 'set_fixed_delta_time', deltaTime: 0 }, expected: 'success' },
   { scenario: 'Cleanup: stop Play after the walkers', toolName: 'control_editor', arguments: { action: 'stop' }, expected: 'success' },
   { scenario: 'Cleanup: the walkers\' spawner', toolName: 'control_actor', arguments: { action: 'delete', actorName: `Walkers_${ts}Spawner` }, expected: 'success|not found' },
   { scenario: 'Cleanup: the walkers\' assets', toolName: 'manage_asset', arguments: { action: 'delete', path: LANE_AGENTS, force: true }, expected: 'success|not found' },

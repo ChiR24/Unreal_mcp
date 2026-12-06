@@ -25,7 +25,7 @@ TSharedPtr<FJsonObject> Verify(const FFacts& Facts)
 		{Facts.ReplicationDriver});
 	McpFindings::Finding(Problems, TEXT("iris_not_built"), !Facts.bIrisBuilt && Facts.bIrisEnabled ? 1 : 0,
 		TEXT("net.Iris.UseIrisReplication is on but this target is built without Iris: the legacy replication runs. Build the target with Iris (bUseIris in its Target.cs)."));
-	McpFindings::Finding(Problems, TEXT("iris_not_running"), Facts.bIrisEnabled && Facts.bGameNetDriver && !Facts.bIrisRunning ? 1 : 0,
+	McpFindings::Finding(Problems, TEXT("iris_not_running"), Facts.bIrisEnabled && Facts.bGameNetDriver && Facts.bIrisRunningKnown && !Facts.bIrisRunning ? 1 : 0,
 		TEXT("Iris is on, but the running game's net driver uses the legacy replication: the setting takes on net drivers made after it, so restart the session."));
 
 	McpFindings::Finding(Notes, TEXT("iris_disabled"), !Facts.bIrisEnabled ? 1 : 0,

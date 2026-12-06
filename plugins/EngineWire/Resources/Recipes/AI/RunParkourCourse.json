@@ -248,6 +248,37 @@
       "nodeType": "Branch"
     },
     {
+      "edit": "create_node",
+      "id": "rpVelocity",
+      "nodeType": "CallFunction",
+      "memberName": "GetVelocity",
+      "memberClass": "/Script/Engine.Actor"
+    },
+    {
+      "edit": "create_node",
+      "id": "rpSpeed",
+      "nodeType": "CallFunction",
+      "memberName": "VSize",
+      "memberClass": "/Script/Engine.KismetMathLibrary"
+    },
+    {
+      "edit": "create_node",
+      "id": "rpStill",
+      "nodeType": "CallFunction",
+      "memberName": "Less_DoubleDouble",
+      "memberClass": "/Script/Engine.KismetMathLibrary",
+      "pinDefaults": {
+        "B": 10.0
+      }
+    },
+    {
+      "edit": "create_node",
+      "id": "rpSettled",
+      "nodeType": "CallFunction",
+      "memberName": "BooleanAND",
+      "memberClass": "/Script/Engine.KismetMathLibrary"
+    },
+    {
       "edit": "connect_pins",
       "from": "$rpCourse.ParkourCourse",
       "to": "$rpValid.Object"
@@ -289,7 +320,27 @@
     },
     {
       "edit": "connect_pins",
+      "from": "$rpVelocity.ReturnValue",
+      "to": "$rpSpeed.A"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpSpeed.ReturnValue",
+      "to": "$rpStill.A"
+    },
+    {
+      "edit": "connect_pins",
       "from": "$rpGrounded.ReturnValue",
+      "to": "$rpSettled.A"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpStill.ReturnValue",
+      "to": "$rpSettled.B"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$rpSettled.ReturnValue",
       "to": "$rpAnd2.A"
     },
     {

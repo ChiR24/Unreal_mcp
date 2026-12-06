@@ -93,7 +93,10 @@ bool FSearch::Expand(const TArray<int32>& Prefix, int32 State, TArray<int32>& Ou
         Arbitrate(Candidates);
         for (const FCandidate& Candidate : Candidates)
         {
-            Taken.Add(Candidate.Ref);
+            if (Candidate.Locs.Num() > 0)
+            {
+                Taken.Add(Candidate.Ref); // as in Complete: a target that never selects is no transition taken
+            }
             Merge(Out, Candidate.Locs);
         }
         return Here.bConditional || !Algo::AnyOf(Candidates, [](const FCandidate& C) { return C.bCertain; });
@@ -102,6 +105,10 @@ bool FSearch::Expand(const TArray<int32>& Prefix, int32 State, TArray<int32>& Ou
     bool bAnyFail = false;
     for (const int32 Child : Here.Children)
     {
+        if (Node(Child).bSubtree)
+        {
+            continue; // run only where a linked state names it
+        }
         const bool bFails = Expand(Path, Child, Out);
         bAllFail &= bFails;
         bAnyFail |= bFails;

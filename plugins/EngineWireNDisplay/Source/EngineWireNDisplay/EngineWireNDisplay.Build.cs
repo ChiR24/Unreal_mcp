@@ -22,7 +22,7 @@ public class EngineWireNDisplay : ModuleRules
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PrivateIncludePaths.Add(Path.Combine(EngineWireModuleDirectory, "Private"));
         PrivateIncludePaths.Add(Path.Combine(ModuleDirectory, "Private"));
-        PrivateDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "Json", "Projects", "UnrealEd", "AssetRegistry", "EditorScriptingUtilities", "AssetTools", "EngineWire" });
+        PrivateDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "Json", "Projects", "UnrealEd", "AssetRegistry", "EditorScriptingUtilities", "AssetTools", "EngineWire", "RenderCore" });
 
         string EngineDir = Path.GetFullPath(Target.RelativeEnginePath);
         bool bLinked = Detect(EngineDir, "NDISPLAY_CONFIG_API");

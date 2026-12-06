@@ -10,6 +10,7 @@
 #include "Dom/JsonObject.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
+#include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "UObject/Class.h"
@@ -24,10 +25,17 @@ FString HfFull(const FString& Path)
 	return FPaths::IsRelative(Path) ? FPaths::ConvertRelativePathToFull(FPaths::ProjectDir(), Path) : FPaths::ConvertRelativePathToFull(Path);
 }
 
-// Hotfix files are read and written inside the project only.
+// Hotfix files are read inside the project only.
 bool HfInProject(const FString& Path)
 {
 	return FPaths::IsUnderDirectory(HfFull(Path), FPaths::ConvertRelativePathToFull(FPaths::ProjectDir()));
+}
+
+// And written inside the project's Saved folder only: a hotfix is an output to upload, and an outputDir of Config (or
+// Content, Source) wrote over the project's own DefaultEngine.ini and DefaultGame.ini.
+bool HfInSaved(const FString& Path)
+{
+	return FPaths::IsUnderDirectory(HfFull(Path), FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()));
 }
 
 // One file's sections in order, each with its lines.
@@ -144,28 +152,59 @@ bool HandleMakeHotfix(UEngineWireSubsystem& Bridge, const FString& RequestId, co
 		Texts.Add({Each.Key, Text});
 	}
 	const FString Dir = GetJsonStringField(Payload, TEXT("outputDir"), FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Hotfix")));
-	if (!HfInProject(Dir))
+	if (!HfInSaved(Dir) || Dir.Contains(TEXT("..")))
 	{
-		Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("outputDir %s is outside the project."), *Dir), TEXT("INVALID_ARGUMENT"));
+		Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("outputDir %s is outside the project's Saved folder (%s), where hotfix files are written."), *Dir,
+			*FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir())), TEXT("INVALID_ARGUMENT"));
 		return true;
 	}
+	// Every file is written beside its target first, and moved over it only when all were written, each target kept
+	// aside until all were moved: a failed write or move leaves no file changed. The session's config takes the hotfix
+	// only after that.
 	TArray<TSharedPtr<FJsonValue>> Written;
 	int32 Applied = 0;
+	TArray<FString> Staged;
+	const auto Unstage = [&Staged]() { for (const FString& Each : Staged) IFileManager::Get().Delete(*Each, false, true, true); };
 	for (int32 Index = 0; bOk && Index < Texts.Num(); ++Index)
 	{
 		const FString Target = HfFull(Dir / Texts[Index].Key);
-		if (!FFileHelper::SaveStringToFile(Texts[Index].Value, *Target))
+		Staged.Add(Target + TEXT(".mcpnew"));
+		if (!FFileHelper::SaveStringToFile(Texts[Index].Value, *Staged.Last()))
 		{
-			Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("Could not write %s."), *Target), TEXT("WRITE_FAILED"));
+			Unstage();
+			Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("Could not write %s, so no hotfix file was written."), *Target), TEXT("WRITE_FAILED"));
+			return true;
+		}
+	}
+	IFileManager& Disk = IFileManager::Get();
+	TArray<bool> Kept; // the target existed and its old text was copied to <target>.mcpold
+	for (int32 Index = 0; bOk && Index < Texts.Num(); ++Index)
+	{
+		const FString Target = HfFull(Dir / Texts[Index].Key);
+		Kept.Add(Disk.FileExists(*Target) && Disk.Copy(*(Target + TEXT(".mcpold")), *Target) == COPY_OK);
+		if ((Disk.FileExists(*Target) && !Kept.Last()) || !Disk.Move(*Target, *Staged[Index], true, true))
+		{
+			for (int32 Back = Index; Back >= 0; --Back) // the ones moved already get their old text back
+			{
+				const FString Each = HfFull(Dir / Texts[Back].Key);
+				const bool bRestored = Kept[Back] ? Disk.Move(*Each, *(Each + TEXT(".mcpold")), true, true) : (Back == Index || Disk.Delete(*Each, false, true, true));
+				Rows[Back]->AsObject()->SetBoolField(TEXT("restored"), bRestored);
+			}
+			Unstage();
+			Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("Could not replace %s; the %d file(s) replaced before it were put back."), *Target, Index), TEXT("WRITE_FAILED"));
 			return true;
 		}
 		Rows[Index]->AsObject()->SetStringField(TEXT("path"), Target);
 		Written.Add(MakeShared<FJsonValueString>(Target));
-		if (GetJsonBoolField(Payload, TEXT("apply"), false))
-		{
-			const TArray<FLine> Lines = Parse(Texts[Index].Value);
-			Applied += Apply(Inspect(Texts[Index].Key, Lines), Lines);
-		}
+	}
+	for (int32 Index = 0; Index < Kept.Num(); ++Index)
+	{
+		Disk.Delete(*(HfFull(Dir / Texts[Index].Key) + TEXT(".mcpold")), false, true, true);
+	}
+	for (int32 Index = 0; bOk && GetJsonBoolField(Payload, TEXT("apply"), false) && Index < Texts.Num(); ++Index)
+	{
+		const TArray<FLine> Lines = Parse(Texts[Index].Value);
+		Applied += Apply(Inspect(Texts[Index].Key, Lines), Lines);
 	}
 	const TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
 	Result->SetStringField(TEXT("verdict"), bOk ? TEXT("ok") : TEXT("problems"));

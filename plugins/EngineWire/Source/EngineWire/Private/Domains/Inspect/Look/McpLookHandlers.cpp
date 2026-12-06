@@ -34,7 +34,7 @@ bool HandleCaptureLook(UEngineWireSubsystem& Bridge, const FString& RequestId, c
         return true;
     }
     const bool bReplace = GetJsonBoolField(Payload, TEXT("replace"), false);
-    if (!bReplace && IFileManager::Get().FileExists(*(BaselineFolder() / (Name + TEXT(".exr")))))
+    if (!bReplace && IsLookKept(Name))
     {
         // Refused before anything is drawn (Save refuses it too, for a look kept meanwhile).
         Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("a look named '%s' is already kept: send replace true to "
@@ -158,14 +158,14 @@ bool HandleDiffLook(UEngineWireSubsystem& Bridge, const FString& RequestId, cons
         Bridge.SendAutomationError(Socket, RequestId, Error, TEXT("INVALID_ARGUMENT"));
         return true;
     }
-    const FSettledCapture Settled = CaptureSettled(World, View, Warmup, Ppd);
-    const TArray<FLinearColor>& Test = Settled.Pixels;
     McpFlip::ETone Tone = McpFlip::ETone::Aces;
     if (Payload->HasField(TEXT("toneMapper")) && !McpFlip::ParseTone(GetJsonStringField(Payload, TEXT("toneMapper")), Tone))
     {
         Bridge.SendAutomationError(Socket, RequestId, TEXT("toneMapper is aces, hable or reinhard."), TEXT("INVALID_ARGUMENT"));
         return true;
     }
+    const FSettledCapture Settled = CaptureSettled(World, View, Warmup, Ppd);
+    const TArray<FLinearColor>& Test = Settled.Pixels;
     McpFlip::FResult Flip;
     if (Test.Num() == 0)
     {

@@ -64,6 +64,25 @@ FString DescribeFunctionSignatureMismatch(const UEdGraph *Graph, const TSharedPt
       return FString::Printf(TEXT("its %s are [%s], not [%s]"), Field, *Have, *Want);
     }
   }
+  // Local variables too: a repeat call with locals the function lacks answered success and added none.
+  const TArray<TSharedPtr<FJsonValue>> *Locals = nullptr;
+  if (Entry && Payload->TryGetArrayField(TEXT("localVariables"), Locals)) {
+    TArray<FString> Have, Want;
+    for (const FBPVariableDescription &Local : Entry->LocalVariables) {
+      Have.Add(Local.VarName.ToString() + TEXT(": ") + McpBlueprintUtils::DescribePinType(Local.VarType));
+    }
+    for (const TSharedPtr<FJsonValue> &Local : *Locals) {
+      const TSharedPtr<FJsonObject> *L = nullptr;
+      if (Local.IsValid() && Local->TryGetObject(L)) {
+        Want.Add(GetJsonStringField(*L, TEXT("name")) + TEXT(": ") +
+                 McpBlueprintUtils::DescribePinType(McpBlueprintUtils::ResolvePinType(GetJsonStringField(*L, TEXT("type"))).PinType));
+      }
+    }
+    const FString HaveText = FString::Join(Have, TEXT(", ")), WantText = FString::Join(Want, TEXT(", "));
+    if (!HaveText.Equals(WantText, ESearchCase::IgnoreCase)) {
+      return FString::Printf(TEXT("its localVariables are [%s], not [%s]"), *HaveText, *WantText);
+    }
+  }
   return FString();
 }
 

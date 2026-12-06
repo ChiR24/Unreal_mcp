@@ -56,6 +56,8 @@ bool FMcpMatchmakingTest::RunTest(const FString& Parameters)
 	Join.bLoggedIn = true;
 	Join.ActorChannels = 12;
 	Join.PacketsFromClient = 90;
+	TestFalse(TEXT("no pawn given is judged on channels and packets"), MmHas(McpMatchmaking::Verify(Round), TEXT("problems"), TEXT("not_replicating")));
+	Join.bPawnGiven = true;
 	TestTrue(TEXT("no pawn acknowledgement is not replicating"), MmHas(McpMatchmaking::Verify(Round), TEXT("problems"), TEXT("not_replicating")));
 	Join.bPawnAcknowledged = true;
 	const TSharedPtr<FJsonObject> Joined = McpMatchmaking::Verify(Round);

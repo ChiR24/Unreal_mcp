@@ -197,6 +197,13 @@ bool FMcpRigVMIrAdapter::Apply(UObject& Asset, const TArray<FMcpIrOp>& Ops, FMcp
 	{
 		Controller->CloseUndoBracket();
 	}
+	Refresh(Asset);
+	Asset.MarkPackageDirty();
+	return Out.FailedOp < 0;
+}
+
+void FMcpRigVMIrAdapter::Refresh(UObject& Asset) const
+{
 	if (UBlueprint* Blueprint = Cast<UBlueprint>(&Asset))
 	{
 		FKismetEditorUtilities::CompileBlueprint(Blueprint, EBlueprintCompileOptions::SkipGarbageCollection);
@@ -205,7 +212,5 @@ bool FMcpRigVMIrAdapter::Apply(UObject& Asset, const TArray<FMcpIrOp>& Ops, FMcp
 	{
 		Host(Asset)->RecompileVM();
 	}
-	Asset.MarkPackageDirty();
-	return Out.FailedOp < 0;
 }
 #endif

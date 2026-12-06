@@ -13,5 +13,5 @@ namespace McpLandscapeHeightmap {
 void SendNullRhiValidatedResponse(
     UEngineWireSubsystem& Subsystem, const FString& RequestId,
     TSharedPtr<FMcpBridgeWebSocket> RequestingSocket, ALandscape* Landscape,
-    const FString& Operation, const TSharedPtr<FJsonObject>& Payload);
+    const FString& Operation, int32 RegionSizeX, int32 RegionSizeY);
 }

@@ -79,6 +79,12 @@ bool HandleCleanImport(UEngineWireSubsystem *Bridge, const FString &RequestId, c
   const FSpec Spec = SpecOf(Payload);
   const TSet<FString> Asked = RulesAsked(Payload);
   const bool bSave = GetJsonBoolField(Payload, TEXT("save"), true);
+  // A duplicate is fixed by deleting it from disk and saving what referred to it, so it cannot be done unsaved.
+  if (!bSave && Asked.Contains(TEXT("duplicate"))) {
+    Bridge->SendAutomationError(Socket, RequestId, TEXT("Fixing duplicates deletes them and saves the assets that referred to them, "
+                                "which save false forbids: pass save true, or leave duplicate out of fix."), TEXT("INVALID_ARGUMENT"));
+    return true;
+  }
   const TArray<FFinding> Before = JudgeAll(Assets, Spec);
 
   // Each asset's own fixable findings among the rules asked.
@@ -159,9 +165,14 @@ bool HandleCleanImport(UEngineWireSubsystem *Bridge, const FString &RequestId, c
     Changed.Add(MakeShared<FJsonValueObject>(Entry));
     After.Add(Asset);
   }
-  if (Renamed.Num() > 0 && After.Num() > 0) {
+  // Every folder a rename left a redirector in, not only the first asset's.
+  TSet<FString> RenamedFolders;
+  for (const TSharedPtr<FJsonValue> &Pair : Renamed) {
+    RenamedFolders.Add(FPackageName::GetLongPackagePath(Pair->AsObject()->GetStringField(TEXT("from"))));
+  }
+  for (const FString &Folder : RenamedFolders) {
     int32 Found = 0, FixedUp = 0;
-    McpAssetRename::FixupRedirectorsIn(FPackageName::GetLongPackagePath(After[0]->GetOutermost()->GetName()), Found, FixedUp);
+    McpAssetRename::FixupRedirectorsIn(Folder, Found, FixedUp);
   }
 
   // The proof: the audit again, and every mesh's surface what it was but for the scale.

@@ -29,6 +29,11 @@ AActor* OpenStage(UWorld& World, const FString& Path, const FString& Label, cons
 			FActorSpawnParameters Params;
 			Params.ObjectFlags |= RF_Transactional;
 			Actor = World.SpawnActor(Bridge->ActorClass(), &Location, &FRotator::ZeroRotator, Params);
+			if (!Actor)
+			{
+				Error = TEXT("The USD Stage actor could not be spawned in the level (is the level locked, or the class not placeable?).");
+				return nullptr;
+			}
 			Actor->SetActorLabel(Label);
 		}
 		Actor->Modify();

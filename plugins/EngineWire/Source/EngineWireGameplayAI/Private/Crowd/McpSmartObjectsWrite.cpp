@@ -2,9 +2,11 @@
 
 #include "Crowd/McpSmartObjects.h"
 
+#include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
+#include "Foundation/McpCapabilityPrincipal.h"
+#include "Safety/McpSafeOperations.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Components/ActorComponent.h"
-#include "EditorAssetLibrary.h"
 #include "Foundation/Reflection/McpReflectRead.h"
 #include "GameFramework/Actor.h"
 #include "GameplayTagsEditorModule.h"
@@ -14,7 +16,18 @@
 
 namespace McpSmartObjects
 {
-FGameplayTag Tag(const FString& Name, FString& Error)
+bool TagNameValid(const FString& Name, FString& Error)
+{
+	FText Why;
+	if (!UGameplayTagsManager::Get().IsValidGameplayTagString(Name, &Why))
+	{
+		Error = FString::Printf(TEXT("'%s' is no valid gameplay tag: %s"), *Name, *Why.ToString());
+		return false;
+	}
+	return true;
+}
+
+FGameplayTag Tag(const FString& Name, FString& Error, TArray<FString>* Added)
 {
 	UGameplayTagsManager& Manager = UGameplayTagsManager::Get();
 	FText Why;
@@ -24,6 +37,11 @@ FGameplayTag Tag(const FString& Name, FString& Error)
 		return FGameplayTag();
 	}
 	FGameplayTag Found = Manager.RequestGameplayTag(FName(*Name), false);
+	if (!Found.IsValid() && McpCapabilityPrincipal::ActiveRequestIsPathRestricted())
+	{
+		Error = FString::Printf(TEXT("The gameplay tag %s is new, and adding it rewrites DefaultGameplayTags.ini, which is outside the caller's allowed paths."), *Name);
+		return FGameplayTag();
+	}
 	if (!Found.IsValid())
 	{
 		IGameplayTagsEditorModule* Editor = FModuleManager::LoadModulePtr<IGameplayTagsEditorModule>(TEXT("GameplayTagsEditor"));
@@ -33,12 +51,28 @@ FGameplayTag Tag(const FString& Name, FString& Error)
 			return FGameplayTag();
 		}
 		Found = Manager.RequestGameplayTag(FName(*Name), false);
+		if (Added)
+		{
+			Added->Add(Name);
+		}
 	}
 	if (!Found.IsValid())
 	{
 		Error = FString::Printf(TEXT("The gameplay tag %s was added but does not resolve."), *Name);
 	}
 	return Found;
+}
+
+void ForgetTags(const TArray<FString>& Added)
+{
+	IGameplayTagsEditorModule* Editor = Added.IsEmpty() ? nullptr : FModuleManager::LoadModulePtr<IGameplayTagsEditorModule>(TEXT("GameplayTagsEditor"));
+	for (int32 At = Added.Num() - 1; Editor && At >= 0; --At)
+	{
+		if (const TSharedPtr<FGameplayTagNode> Node = UGameplayTagsManager::Get().FindTagNode(FName(*Added[At])))
+		{
+			Editor->DeleteTagFromINI(Node);
+		}
+	}
 }
 
 UObject* WriteDefinition(const FString& Path, const TArray<FSlotSpec>& Specs, const FString& BehaviourClass, FString& BehaviourUsed, FString& Error)
@@ -48,6 +82,11 @@ UObject* WriteDefinition(const FString& Path, const TArray<FSlotSpec>& Specs, co
 	if (!DefinitionClass || !FPackageName::IsValidLongPackageName(PackageName))
 	{
 		Error = DefinitionClass ? FString::Printf(TEXT("%s is no valid asset path (/Game/...)."), *Path) : FString(TEXT("The SmartObjects plugin's classes are not loaded."));
+		return nullptr;
+	}
+	if (McpSafeOperations::IsEngineContentPackage(PackageName) || !McpCapabilityPrincipal::ActiveRequestPermitsPath(PackageName))
+	{
+		Error = FString::Printf(TEXT("%s is engine content or outside the caller's allowed paths; give definitionFolder a /Game folder you may write."), *Path);
 		return nullptr;
 	}
 	const FString AssetName = FPackageName::GetLongPackageAssetName(PackageName);
@@ -64,7 +103,12 @@ UObject* WriteDefinition(const FString& Path, const TArray<FSlotSpec>& Specs, co
 	}
 	if (!Definition)
 	{
-		UPackage* Package = CreatePackage(*PackageName);
+		FString Code;
+		UPackage* Package = McpCreatePackageForNewAsset(PackageName, Error, Code);
+		if (!Package)
+		{
+			return nullptr;
+		}
 		Definition = NewObject<UObject>(Package, DefinitionClass, FName(*AssetName), RF_Public | RF_Standalone | RF_Transactional);
 		FAssetRegistryModule::AssetCreated(Definition);
 	}
@@ -161,7 +205,7 @@ UObject* WriteDefinition(const FString& Path, const TArray<FSlotSpec>& Specs, co
 	McpReflect::SetNumber(Definition, Definition->GetClass(), TEXT("ActivityTagsMergingPolicy"), 0.0);
 	Definition->PostEditChange();
 	Definition->MarkPackageDirty();
-	if (!UEditorAssetLibrary::SaveLoadedAsset(Definition, false))
+	if (!McpSafeAssetSave(Definition))
 	{
 		Error = FString::Printf(TEXT("Could not save %s."), *Path);
 		return nullptr;

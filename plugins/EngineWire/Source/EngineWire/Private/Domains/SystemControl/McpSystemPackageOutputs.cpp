@@ -7,15 +7,12 @@
 
 namespace McpPackageJobs
 {
-// Where UAT writes its own log (Log.txt) and the cook's: the engine's AutomationTool/Saved/Logs on Windows, the user's
-// Library/Logs/Unreal Engine/LocalBuildLogs on Mac and Linux. The project's Saved/Logs holds neither.
+// Where UAT writes its own log (Log.txt) and the cook's: the project's Saved/Logs/AutomationTool, named to the UAT it
+// starts through uebp_LogFolder (McpProcessRun::StartUat). Its own default differs by platform and by whether the engine
+// is installed, and was guessed here.
 FString UatLogDirectory()
 {
-#if PLATFORM_WINDOWS
-	return FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::EngineDir(), TEXT("Programs/AutomationTool/Saved/Logs")));
-#else
-	return FPaths::Combine(FPlatformProcess::UserHomeDir(), TEXT("Library/Logs/Unreal Engine/LocalBuildLogs"));
-#endif
+	return FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Logs/AutomationTool")));
 }
 
 void AppendOutputs(const FJob& Job, const FString& Status, const TSharedPtr<FJsonObject>& Result)

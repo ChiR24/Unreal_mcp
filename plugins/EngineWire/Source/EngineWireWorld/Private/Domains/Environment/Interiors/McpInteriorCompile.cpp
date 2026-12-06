@@ -146,13 +146,22 @@ bool HandleCompileInterior(UEngineWireSubsystem& Bridge, const FString& RequestI
         One.Location = LocationAt(One, Pose, Spec.Room.FloorZ);
     }
     for (FAsked& One : Asked) Bodies.Add(BodyOf(One));
-    for (int32 Index = 0; Index < Asked.Num(); ++Index)
+    // A piece is set on its base only once the base stands, so a stack is built from the floor up whatever the order asked.
+    TArray<bool> Stands;
+    for (const FAsked& One : Asked) Stands.Add(One.Floor != INDEX_NONE);
+    for (bool bMoved = true; bMoved;)
     {
-        if (Asked[Index].Floor != INDEX_NONE) continue;
-        const McpBoxSat::FFootprint Under = McpArrange::Footprint(Bodies[IndexOf(Asked[Index].On)]);
-        Bodies[Index].Location = FVector(Under.Center, McpArrange::Heights(Bodies[IndexOf(Asked[Index].On)]).Y);
-        Bodies[Index].Seed = Bodies[Index].Location;
-        Bodies[Index].bMover = true;
+        bMoved = false;
+        for (int32 Index = 0; Index < Asked.Num(); ++Index)
+        {
+            const int32 Base = Stands[Index] ? INDEX_NONE : IndexOf(Asked[Index].On);
+            if (Base == INDEX_NONE || !Stands[Base]) continue;
+            const McpBoxSat::FFootprint Under = McpArrange::Footprint(Bodies[Base]);
+            Bodies[Index].Location = FVector(Under.Center, McpArrange::Heights(Bodies[Base]).Y);
+            Bodies[Index].Seed = Bodies[Index].Location;
+            Bodies[Index].bMover = true;
+            Stands[Index] = bMoved = true;
+        }
     }
     const McpArrange::FSolve Settled = McpArrange::Solve(Bodies, Goals, Spec.Seed, 4000 * FMath::Max(1, Asked.Num() - Spec.Items.Num()), 3.0);
     for (int32 Index = 0; Index < Asked.Num(); ++Index)

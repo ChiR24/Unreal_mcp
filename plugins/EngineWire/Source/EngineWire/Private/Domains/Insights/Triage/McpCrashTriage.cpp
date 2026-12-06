@@ -50,6 +50,13 @@ bool HandleAnalyzeCrashes(UEngineWireSubsystem* Bridge, const FString& RequestId
     Payload->TryGetBoolField(TEXT("logs"), bLogs);
     Payload->TryGetNumberField(TEXT("depth"), Depth);
     Payload->TryGetNumberField(TEXT("maxGroups"), MaxGroups);
+    // A negative or fractional maxGroups listed nothing and reported every group cut off; under 1 is refused.
+    if (!(MaxGroups >= 1.0) || MaxGroups > 100000.0)
+    {
+        Bridge->SendAutomationError(Socket, RequestId, TEXT("maxGroups must be a whole number from 1 to 100000."), TEXT("INVALID_ARGUMENT"));
+        return true;
+    }
+    MaxGroups = FMath::FloorToDouble(MaxGroups);
     TArray<FCrash> Crashes;
     const FString CrashDir = FPaths::ProjectSavedDir() / TEXT("Crashes");
     TArray<FString> Folders;

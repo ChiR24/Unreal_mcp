@@ -50,6 +50,10 @@ double Receipt(const AActor &Probe, const TCHAR *Name) {
   return Value;
 }
 
+// The global random stream is the game's too: once a call's watch ends (or the run does), it is seeded afresh, so the
+// game is not left drawing the same numbers every run.
+void Reseed() { FMath::RandInit(static_cast<int32>(FPlatformTime::Cycles())); }
+
 void Fire(FRun &Run, APlayerCameraManager &Cam) {
   FCall &Call = Run.Calls[Run.Next];
   AActor *Probe = Run.Probe.Get();
@@ -58,6 +62,7 @@ void Fire(FRun &Run, APlayerCameraManager &Cam) {
   Run.BaseLoc = Cam.GetCameraLocation();
   int32 Rate = 48000;
   Call.HeardFrom = Run.Ear.IsValid() ? Heard(*Run.Ear, Rate) : 0;
+  Call.bCalled = Fn != nullptr;
   if (Fn) {
     FMcpScopedParamBlock Params(Fn);
     if (const FDoubleProperty *M = CastField<FDoubleProperty>(Fn->FindPropertyByName(TEXT("Magnitude")))) {
@@ -68,6 +73,7 @@ void Fire(FRun &Run, APlayerCameraManager &Cam) {
     }
     // Every call draws the same random numbers: a Perlin shake starts its noise at a random offset, so without this two
     // calls shake along different noise and their sizes compare only within that noise's spread, not by their scales.
+    // The shake and the sound draw on the frames after the call too, so the seed holds until the call's watch ends.
     FMath::RandInit(0x5EED);
     Probe->ProcessEvent(Fn, Params.Data());
     using namespace McpJuice::Vars;
@@ -111,9 +117,11 @@ void Close(FRun &Run) {
   }
   Call.Samples = After.Num();
   Call.PeakDb = Peak > 1e-10f ? 20.0 * FMath::LogX(10.0, Peak) : -200.0;
-  const int32 Start = Onset(After, 1e-4f);
-  Call.bHeard = Start != INDEX_NONE;
+  Call.bHeard = Onset(After, 1e-4f) != INDEX_NONE;
   if (Call.bHeard) {
+    // The call's own attack: where it comes within 12 dB of its peak. The first audible sample can be the tail of the
+    // call before, or the mixer's start latency before the sound, either of which put silence into the level.
+    const int32 Start = Onset(After, 0.25f * Peak);
     // Past the attack, a stretch long enough for YIN down to 80 Hz.
     const int32 From = Start + Rate / 200, Num = Rate / 16;
     const TArray<float> Body(After.GetData() + FMath::Min(From, After.Num()), FMath::Clamp(After.Num() - From, 0, Num));
@@ -156,6 +164,7 @@ bool Advance(FRun &Run, double Dt) {
   Call.PausedFor += UGameplayStatics::GetGlobalTimeDilation(World) < 0.999f ? Dt : 0.0;
   if (Now - Run.PhaseStart >= Run.WatchFor) {
     Close(Run);
+    Reseed();
     ++Run.Next;
     Run.bWatching = false;
     Run.PhaseStart = Now;
@@ -164,6 +173,7 @@ bool Advance(FRun &Run, double Dt) {
 }
 
 void Finish(UEngineWireSubsystem *Bridge, FRun &Run, const FString &RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket) {
+  Reseed();
   UWorld *World = Run.World.Get();
   if (World && Run.Ear.IsValid()) {
     CloseEar(*World, Run.Ear.ToSharedRef());

@@ -32,8 +32,16 @@ bool ReadVector(const UObject* Object, const TCHAR* Name, FVector& Out)
 
 } // namespace
 
+// The filter is kept as a tag on the field actor: the recipe's variables are the field's, the filter is how it was read.
+const TCHAR* const FilterTag = TEXT("EngineWire.FlowFilter=");
+
 bool Read(const AActor* Field, FStored& Out, FString& Error)
 {
+	for (const FName& Tag : Field->Tags)
+	{
+		const FString Text = Tag.ToString();
+		Out.Filter = Text.StartsWith(FilterTag) ? Text.RightChop(FCString::Strlen(FilterTag)) : Out.Filter;
+	}
 	UObject* Object = const_cast<AActor*>(Field);
 	double Width = 0.0, Height = 0.0;
 	if (!ReadVector(Object, TEXT("FlowOrigin"), Out.Origin) || !McpActorStore::Number(Object, TEXT("FlowCellCm"), Out.CellCm) ||
@@ -55,9 +63,14 @@ bool Read(const AActor* Field, FStored& Out, FString& Error)
 	return true;
 }
 
-void Write(AActor* Field, const McpFlowFieldNav::FNavGrid& Nav, const McpFlowField::FFlow& Solved, const TArray<FVector>& Goals)
+void Write(AActor* Field, const McpFlowFieldNav::FNavGrid& Nav, const McpFlowField::FFlow& Solved, const TArray<FVector>& Goals, const FString& Filter)
 {
 	Field->Modify();
+	Field->Tags.RemoveAll([](const FName& Tag) { return Tag.ToString().StartsWith(FilterTag); });
+	if (!Filter.IsEmpty())
+	{
+		Field->Tags.Add(FName(*(FilterTag + Filter)));
+	}
 	const int32 Num = Nav.Grid.Num();
 	TArray<FVector> Directions;
 	TArray<double> Arrival;

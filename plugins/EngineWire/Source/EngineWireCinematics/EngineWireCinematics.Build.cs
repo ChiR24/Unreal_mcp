@@ -22,6 +22,6 @@ public class EngineWireCinematics : ModuleRules
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PrivateIncludePaths.Add(Path.Combine(ModuleDirectory, "..", "EngineWire", "Private"));
         PrivateIncludePaths.Add(Path.Combine(ModuleDirectory, "Private"));
-        PrivateDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "Json", "Projects", "UnrealEd", "AssetRegistry", "EditorScriptingUtilities", "NetworkReplayStreaming", "UMG", "EngineWire" });
+        PrivateDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "Json", "Projects", "UnrealEd", "AssetRegistry", "EditorScriptingUtilities", "NetworkReplayStreaming", "UMG", "EngineWire", "RenderCore" });
     }
 }

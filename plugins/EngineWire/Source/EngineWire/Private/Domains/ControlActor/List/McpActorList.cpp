@@ -79,6 +79,10 @@ bool UEngineWireSubsystem::HandleControlActorList(
     return true;
   }
 
+  if (!GEditor) {
+    SendStandardErrorResponse(this, Socket, RequestId, TEXT("NO_EDITOR"), TEXT("list needs the editor: none is running"), nullptr);
+    return true;
+  }
   TArray<AActor *> AllActors;
   UWorld *SourceWorld = nullptr;
   bool bUsingPieWorld = false;

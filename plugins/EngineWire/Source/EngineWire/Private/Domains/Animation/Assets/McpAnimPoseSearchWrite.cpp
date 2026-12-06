@@ -11,10 +11,13 @@
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Foundation/Reflect/McpEngineRoles.h"
 #include "Modules/ModuleManager.h"
 #include "Safety/McpSafeOperations.h"
+#include "Safety/McpSafeOperationsAssetClassification.h"
+#include "ScopedTransaction.h"
 #include "UObject/UnrealType.h"
 #if MCP_HAS_CORE_INSTANCED_STRUCT
 #include "StructUtils/InstancedStruct.h"
@@ -50,6 +53,15 @@ bool HandleCreatePoseSearchDatabase(FActionContext& Context, const TSharedPtr<FJ
     }
     const FString Name = GetJsonStringField(Payload, TEXT("name"));
     const FString Folder = SanitizeProjectRelativePath(GetJsonStringField(Payload, TEXT("path"), TEXT("/Game")));
+    // A schema asked for is a schema, or nothing is made: a database without the schema meant is no use.
+    const FString SchemaPath = GetJsonStringField(Payload, TEXT("schemaPath"));
+    FObjectPropertyBase* Schema = CastField<FObjectPropertyBase>(McpEngineRoles::PropertyOf(TEXT("PoseSearch.DatabaseSchema")));
+    UObject* SchemaAsset = SchemaPath.IsEmpty() ? nullptr : McpLoadAsset(SchemaPath);
+    if (!SchemaPath.IsEmpty() && !(Schema && SchemaAsset && SchemaAsset->IsA(Schema->PropertyClass)))
+    {
+        Context.Fail(TEXT("INVALID_ARGUMENT"), FString::Printf(TEXT("schemaPath %s is no Pose Search schema. Nothing was made."), *SchemaPath));
+        return false;
+    }
     FString Error, Code;
     UPackage* Package = Name.IsEmpty() || Folder.IsEmpty() ? nullptr : McpCreatePackageForNewAsset(Folder / Name, Error, Code);
     if (!Package)
@@ -58,10 +70,7 @@ bool HandleCreatePoseSearchDatabase(FActionContext& Context, const TSharedPtr<FJ
         return false;
     }
     UObject* Database = NewObject<UObject>(Package, DatabaseClass, FName(*Name), RF_Public | RF_Standalone | RF_Transactional);
-    const FString SchemaPath = GetJsonStringField(Payload, TEXT("schemaPath"));
-    FObjectPropertyBase* Schema = CastField<FObjectPropertyBase>(McpEngineRoles::PropertyOf(TEXT("PoseSearch.DatabaseSchema")));
-    UObject* SchemaAsset = SchemaPath.IsEmpty() ? nullptr : McpLoadAsset(SchemaPath);
-    if (Database && Schema && SchemaAsset && SchemaAsset->IsA(Schema->PropertyClass))
+    if (Database && SchemaAsset)
     {
         Schema->SetObjectPropertyValue_InContainer(Database, SchemaAsset);
     }
@@ -71,7 +80,7 @@ bool HandleCreatePoseSearchDatabase(FActionContext& Context, const TSharedPtr<FJ
         return false;
     }
     FAssetRegistryModule::AssetCreated(Database);
-    McpSafeAssetSave(Database);
+    Context.Resp->SetBoolField(TEXT("saved"), McpSafeAssetSave(Database));
     Context.Resp->SetStringField(TEXT("databasePath"), Database->GetPathName());
     Context.Resp->SetBoolField(TEXT("schemaSet"), SchemaAsset != nullptr && Schema && Schema->GetObjectPropertyValue_InContainer(Database) == SchemaAsset);
     Context.bSuccess = true;
@@ -97,6 +106,14 @@ bool HandleAddPoseSearchEntry(FActionContext& Context, const TSharedPtr<FJsonObj
         Context.Fail(TEXT("NOT_FOUND"), TEXT("databasePath must name a Pose Search database and animationPath an animation sequence, blend space, montage or composite."));
         return false;
     }
+    const FString Owner = Database->GetOutermost()->GetName();
+    if (McpSafeOperations::IsEngineContentPackage(Owner) || !McpCapabilityPrincipal::ActiveRequestPermitsPath(Owner))
+    {
+        Context.Fail(TEXT("PATH_NOT_PERMITTED"), FString::Printf(TEXT("%s is engine content or outside this caller's paths: nothing was changed."), *Owner));
+        return false;
+    }
+    // One undo step: the entry, and the database's state before it.
+    FScopedTransaction Transaction(NSLOCTEXT("McpAnimation", "AddPoseSearchEntry", "Add Pose Search Entry"));
     Database->Modify();
     FScriptArrayHelper Helper(Entries, Entries->ContainerPtrToValuePtr<void>(Database));
     const int32 Index = Helper.AddValue();
@@ -123,12 +140,13 @@ bool HandleAddPoseSearchEntry(FActionContext& Context, const TSharedPtr<FJsonObj
     if (!bSet)
     {
         Helper.RemoveValues(Index, 1);
+        Transaction.Cancel();
         Context.Fail(TEXT("NOT_SUPPORTED"), FString::Printf(TEXT("A %s cannot be an entry of this engine's Pose Search database."), *Animation->GetClass()->GetName()));
         return false;
     }
     FPropertyChangedEvent Changed(const_cast<FArrayProperty*>(Entries), EPropertyChangeType::ArrayAdd);
     Database->PostEditChangeProperty(Changed);
-    McpSafeAssetSave(Database);
+    Context.Resp->SetBoolField(TEXT("saved"), McpSafeAssetSave(Database));
     Context.Resp->SetStringField(TEXT("databasePath"), Database->GetPathName());
     Context.Resp->SetNumberField(TEXT("index"), Index);
     Context.Resp->SetNumberField(TEXT("entryCount"), Helper.Num());

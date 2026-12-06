@@ -68,6 +68,7 @@ const testCases = [
   // Without a name, a path that is no folder names the sequence itself; an existing folder still needs a name.
   { scenario: 'ACTION: create from a path that names the sequence', toolName: 'manage_sequence', arguments: { action: 'create', path: `${TEST_FOLDER}/SEQ_PathOnly_${ts}` }, expected: 'success' },
   { scenario: 'ERROR: create with a folder path and no name', toolName: 'manage_sequence', arguments: { action: 'create', path: TEST_FOLDER }, expected: 'error' },
+  { scenario: 'ERROR: create with a name that is no object name answers INVALID_NAME', toolName: 'manage_sequence', arguments: { action: 'create', name: 'SEQ_Bad(1)', path: TEST_FOLDER }, expected: 'error|INVALID_NAME' },
   { scenario: 'ACTION: open', toolName: 'manage_sequence', arguments: { action: 'open', path: SEQUENCE_PATH }, expected: 'success' },
   { scenario: 'ERROR: open refuses an asset that is not a sequence', toolName: 'manage_sequence', arguments: { action: 'open', path: SOUND_WAVE }, expected: 'error|INVALID_SEQUENCE' },
 

@@ -10,10 +10,12 @@ static bool EnableGpuSimulation(FActionContext& Context)
         return true;
     }
     UNiagaraSystem* System = Target.System;
+    // Recorded before the writes: the simulation target is the emitter's, the flags below the system's.
+    Target.Emitter->Modify();
+    System->Modify();
     Target.EmitterData->SimTarget = ENiagaraSimTarget::GPUComputeSim;
     // fixedBoundsEnabled/deterministicEnabled set the system's bFixedBounds/bDeterminism when given (by reflection:
     // their C++ access differs across engine versions); the reply reads both back. They were only echoed before.
-    System->Modify();
     const auto ApplySystemFlag = [&](const TCHAR* Field, const TCHAR* PropertyName)
     {
         const FBoolProperty* Property = FindFProperty<FBoolProperty>(UNiagaraSystem::StaticClass(), PropertyName);

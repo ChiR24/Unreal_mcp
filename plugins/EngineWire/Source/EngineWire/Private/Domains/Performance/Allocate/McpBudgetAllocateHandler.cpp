@@ -6,7 +6,14 @@
 
 #include "Domains/Performance/Allocate/McpBudgetAllocateCall.h"
 
+#include "Components/AudioComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Editor.h"
+#include "Engine/SkeletalMesh.h"
+#include "EngineUtils.h"
+#include "Sound/SoundBase.h"
+#include "UObject/WeakObjectPtrTemplates.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
 #include "EngineWireSubsystem.h"
@@ -56,8 +63,8 @@ bool Prepare(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TS
 	Payload->TryGetStringField(TEXT("strategy"), Call.Strategy);
 	Payload->TryGetNumberField(TEXT("limit"), Call.Limit);
 	FString TriangleSource, DrawSource, FrameSource;
-	const double TrianglesPerView = BudgetOf(Payload, Budgets, TEXT("maxTrianglesPerView"), TriangleSource);
-	const double DrawCallsPerView = BudgetOf(Payload, Budgets, TEXT("maxDrawCallsPerView"), DrawSource);
+	double TrianglesPerView = BudgetOf(Payload, Budgets, TEXT("maxTrianglesPerView"), TriangleSource);
+	double DrawCallsPerView = BudgetOf(Payload, Budgets, TEXT("maxDrawCallsPerView"), DrawSource);
 	FFrameModel Frame;
 	const TSharedPtr<FJsonObject>* Model = nullptr;
 	if (Payload->TryGetObjectField(TEXT("frameModel"), Model))
@@ -69,7 +76,7 @@ bool Prepare(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TS
 		Frame.MsPerTriangle = PerMillion / 1e6;
 		Frame.MsPerDraw = PerThousand / 1e3;
 	}
-	const double FrameMs = Model ? BudgetOf(Payload, Budgets, TEXT("frameTimeMs"), FrameSource) : 0.0;
+	double FrameMs = Model ? BudgetOf(Payload, Budgets, TEXT("frameTimeMs"), FrameSource) : 0.0;
 	if (TextureMB <= 0.0 && MeshMB <= 0.0 && AssetMB <= 0.0 && TrianglesPerView <= 0.0 && DrawCallsPerView <= 0.0 && FrameMs <= 0.0)
 	{
 		Subsystem.SendAutomationError(Socket, RequestId, TEXT("No budget to fit: set textureMemoryMB, meshMemoryMB, assetMemoryMB, maxTrianglesPerView or maxDrawCallsPerView in the budget manifest (set_budgets) or send one, or send a frameModel for frameTimeMs."), TEXT("NOT_BUDGETED"));
@@ -98,14 +105,42 @@ bool Prepare(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TS
 		Subsystem.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("No texture or mesh the level's static meshes draw has data built for this platform (%d textures without; an editor running without rendering builds none)."), NotBuilt), TEXT("NOT_MEASURED"));
 		return false;
 	}
+	// In a level with no view, per-view budgets only the manifest set are left out (with a note) when a memory budget is
+	// there to fit: they made every call refuse there, a memory-only one too. Ones the request sent still need views.
+	const bool bViewBudgetsAsked = (TrianglesPerView > 0.0 && TriangleSource == TEXT("request")) || (DrawCallsPerView > 0.0 && DrawSource == TEXT("request")) || FrameMs > 0.0;
+	if ((TrianglesPerView > 0.0 || DrawCallsPerView > 0.0) && Views.IsEmpty() && !bViewBudgetsAsked && (TextureMB > 0.0 || MeshMB > 0.0 || AssetMB > 0.0))
+	{
+		Call.ViewBudgetsSkipped = TEXT("The manifest's per-view budgets (maxTrianglesPerView, maxDrawCallsPerView) were left out: the level has no camera or player start to judge them from; send views to fit them.");
+		TrianglesPerView = DrawCallsPerView = 0.0;
+	}
 	if ((TrianglesPerView > 0.0 || DrawCallsPerView > 0.0 || FrameMs > 0.0) && Views.IsEmpty())
 	{
 		Subsystem.SendAutomationError(Socket, RequestId, TEXT("Per-view budgets need views: the level has no camera or player start; send views."), TEXT("NO_VIEWS"));
 		return false;
 	}
 	Problem.TextureBudget = TextureMB * BytesPerMB;
-	Problem.MeshBudget = MeshMB * BytesPerMB;
-	Problem.AssetBudget = AssetMB * BytesPerMB;
+	// What the allocation cannot change takes its share first: skeletal meshes and sounds (the manifest's mesh and asset
+	// budgets count them, and an allocation that left them out read as fitting while audit_budgets read it over).
+	TSet<const UObject*> Fixed;
+	for (TActorIterator<AActor> It(World); It; ++It)
+	{
+		TArray<UActorComponent*> Components;
+		It->GetComponents(Components);
+		for (UActorComponent* Component : Components)
+		{
+			const USkeletalMeshComponent* Skinned = Cast<USkeletalMeshComponent>(Component);
+			const UAudioComponent* Audio = Cast<UAudioComponent>(Component);
+			UObject* Asset = Skinned ? static_cast<UObject*>(MCP_SKELETAL_MESH_ASSET(Skinned)) : Audio ? static_cast<UObject*>(Audio->Sound) : nullptr;
+			if (Asset && !Fixed.Contains(Asset))
+			{
+				Fixed.Add(Asset);
+				(Skinned ? Call.FixedMeshBytes : Call.FixedSoundBytes) += Asset->GetResourceSizeBytes(EResourceSizeMode::EstimatedTotal);
+			}
+		}
+	}
+	// A budget the fixed share already fills leaves the allocation one byte: no plan fits, as none does.
+	Problem.MeshBudget = MeshMB > 0.0 ? FMath::Max(1.0, MeshMB * BytesPerMB - Call.FixedMeshBytes) : 0.0;
+	Problem.AssetBudget = AssetMB > 0.0 ? FMath::Max(1.0, AssetMB * BytesPerMB - Call.FixedMeshBytes - Call.FixedSoundBytes) : 0.0;
 	for (const FView& View : Views)
 	{
 		Problem.Views.Add(View.Name);
@@ -151,7 +186,14 @@ bool Handle(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TSh
 		StartMeasure(Subsystem, RequestId, Socket, Call);
 		return true;
 	}
-	Answer(Subsystem, RequestId, Socket, *Call);
+	const TWeakObjectPtr<UEngineWireSubsystem> Owner(&Subsystem);
+	SolvePlansAsync(Call, [Owner, RequestId, Socket, Call]()
+	{
+		if (UEngineWireSubsystem* Self = Owner.Get())
+		{
+			Answer(*Self, RequestId, Socket, *Call);
+		}
+	});
 	return true;
 }
 } // namespace McpBudgetAllocate

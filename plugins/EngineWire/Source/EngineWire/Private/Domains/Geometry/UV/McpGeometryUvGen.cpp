@@ -15,7 +15,7 @@ bool HandleAutoUV(UEngineWireSubsystem* Self, const FString& RequestId,
     // that older compilers refuse.
     UDynamicMeshComponent* DMC = Target->Component;
     UDynamicMesh* Mesh = Target->Mesh;
-    const int32 UVChannel = FMath::Max(0, GetJsonIntField(Payload, TEXT("uvChannel"), 0));
+    const int32 UVChannel = GetJsonIntField(Payload, TEXT("uvChannel"), 0);
 
     // XAtlas silently refuses a non-compact mesh or a missing UV layer (its Debug sink
     // was null), which is how auto_uv reported success while writing nothing.
@@ -107,7 +107,6 @@ bool HandleProjectUV(UEngineWireSubsystem* Self, const FString& RequestId,
     const TOptional<FMcpGeometryTarget> Target = ResolveGeometryTarget(Self, RequestId, ActorName, Socket);
     if (!Target) return true;
     auto [TargetActor, DMC, Mesh] = *Target;
-    UVChannel = FMath::Max(0, UVChannel);
     // A channel the mesh lacked was left unwritten while the reply said applied.
     if (!EnsureUvLayerOrReply(Self, RequestId, Socket, Mesh, UVChannel))
     {
@@ -137,7 +136,7 @@ bool HandleTransformUVs(UEngineWireSubsystem* Self, const FString& RequestId,
                                const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
     FString ActorName = GetJsonStringField(Payload, TEXT("actorName"));
-    int32 UVChannel = GetJsonIntField(Payload, TEXT("uvChannel"), 0);
+    const int32 UVChannel = GetJsonIntField(Payload, TEXT("uvChannel"), 0);
 
     // uvOffset / uvScale are {u, v} objects.
     auto ReadUV = [&Payload](const TCHAR* Field, double Default)
@@ -159,6 +158,7 @@ bool HandleTransformUVs(UEngineWireSubsystem* Self, const FString& RequestId,
     const TOptional<FMcpGeometryTarget> Target = ResolveGeometryTarget(Self, RequestId, ActorName, Socket);
     if (!Target) return true;
     auto [TargetActor, DMC, Mesh] = *Target;
+    if (!ExistingUvLayerOrReply(Self, RequestId, Socket, Mesh, UVChannel)) return true;
 
     FGeometryScriptMeshSelection Selection; // Empty = apply to entire mesh
 

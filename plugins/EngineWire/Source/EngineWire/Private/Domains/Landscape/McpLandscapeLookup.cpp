@@ -60,21 +60,42 @@ void FMcpLandscapeEditScope::DescribeInto(const TSharedPtr<FJsonObject> &Result)
   Transaction->DescribeInto(Result);
 }
 
-// The editor world's landscape labelled Name, or whose package or object path is Path; with neither, the first. A
-// label names a landscape in any level: a path-restricted caller's stays in a level inside its prefixes, whatever
-// path it also sent. A level that is not open is never loaded to look.
-static ALandscape *FindLandscapeBy(const FString &Name, const FString &Path) {
+// The editor world's landscape labelled Name, or whose package or object path is Path; with neither, the only one the
+// caller may touch (more than one: null, and OutAmbiguous names them). A label names a landscape in any level: a
+// path-restricted caller's stays in a level inside its prefixes, whatever path it also sent. A level that is not open
+// is never loaded to look.
+static ALandscape *FindLandscapeBy(const FString &Name, const FString &Path, FString *OutAmbiguous = nullptr) {
   UWorld *World = McpHandlerUtils::GetEditorWorld();
   if (!World) {
     return nullptr;
+  }
+  if (Name.IsEmpty() && Path.IsEmpty()) {
+    TArray<ALandscape *> Permitted;
+    for (TActorIterator<ALandscape> It(World); It; ++It) {
+      if (*It && McpCapabilityPrincipal::ActiveRequestPermitsObject(*It)) {
+        Permitted.Add(*It);
+      }
+    }
+    if (Permitted.Num() > 1) {
+      if (OutAmbiguous) {
+        TArray<FString> Labels;
+        for (const ALandscape *Landscape : Permitted) {
+          Labels.Add(Landscape->GetActorLabel());
+        }
+        *OutAmbiguous = FString::Printf(TEXT("The level has %d landscapes (%s); name one with landscapeName, landscapePath or "
+                                             "landscapeActorPath. Nothing was changed."),
+                                        Permitted.Num(), *FString::Join(Labels, TEXT(", ")));
+      }
+      return nullptr;
+    }
+    return Permitted.IsEmpty() ? nullptr : Permitted[0];
   }
   for (TActorIterator<ALandscape> It(World); It; ++It) {
     ALandscape *Landscape = *It;
     if (!Landscape || !McpCapabilityPrincipal::ActiveRequestPermitsObject(Landscape)) {
       continue;
     }
-    if ((Name.IsEmpty() && Path.IsEmpty()) ||
-        (!Name.IsEmpty() && Landscape->GetActorLabel().Equals(Name, ESearchCase::IgnoreCase)) ||
+    if ((!Name.IsEmpty() && Landscape->GetActorLabel().Equals(Name, ESearchCase::IgnoreCase)) ||
         (!Path.IsEmpty() && ((Landscape->GetPackage() && Landscape->GetPackage()->GetPathName().Equals(Path, ESearchCase::IgnoreCase)) ||
                              Landscape->GetPathName().Equals(Path, ESearchCase::IgnoreCase)))) {
       return Landscape;
@@ -104,7 +125,12 @@ ALandscape *ResolveLandscapeOrReply(UEngineWireSubsystem &Bridge,
     }
     LandscapePath = SafePath;
   }
-  ALandscape *Landscape = FindLandscapeBy(LandscapeName, LandscapePath.IsEmpty() ? ActorPath : LandscapePath);
+  FString Ambiguous;
+  ALandscape *Landscape = FindLandscapeBy(LandscapeName, LandscapePath.IsEmpty() ? ActorPath : LandscapePath, &Ambiguous);
+  if (!Landscape && !Ambiguous.IsEmpty()) {
+    Bridge.SendAutomationError(RequestingSocket, RequestId, Ambiguous, TEXT("LANDSCAPE_AMBIGUOUS"));
+    return nullptr;
+  }
   if (!Landscape) {
     Bridge.SendAutomationError(
         RequestingSocket, RequestId,
@@ -126,13 +152,13 @@ ALandscape *ResolveLandscapeOrReply(UEngineWireSubsystem &Bridge,
   return Landscape;
 }
 
-ALandscape *McpFindLandscape(const TSharedPtr<FJsonObject> &Payload) {
+ALandscape *McpFindLandscape(const TSharedPtr<FJsonObject> &Payload, FString *OutAmbiguous) {
   const FString LandscapeName = GetJsonStringField(Payload, TEXT("landscapeName"));
   FString LandscapePath = McpGetFirstStringField(Payload, {TEXT("landscapePath"), TEXT("landscapeActorPath")});
   LandscapePath.TrimStartAndEndInline();
   if (!LandscapePath.IsEmpty()) {
     LandscapePath = McpRootedContentPath(LandscapePath);
   }
-  return FindLandscapeBy(LandscapeName, LandscapePath);
+  return FindLandscapeBy(LandscapeName, LandscapePath, OutAmbiguous);
 }
 }

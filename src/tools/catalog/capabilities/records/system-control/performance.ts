@@ -368,7 +368,7 @@ export const PERFORMANCE_RECORDS: readonly CapabilityRecordSource[] = [
     action: 'configure_world_partition',
     domain: DOM,
     family: FAM,
-    summary: 'World Partition streaming of the open level: enabled switches Enable Streaming in its World Settings (off loads every actor of the world into the editor, slow on a large world; one undo step); cellSize and streamingDistance set the cell size and loading range in cm of its first runtime grid (MainPartition on a Runtime Hash Set level) through manage_level_structure configure_grid_size, which then answers with every grid. Send at least one; the level is left unsaved. A level without World Partition is refused (WORLD_PARTITION_NOT_ENABLED); UE 5.0 confirms a streaming change in a dialog an automated call answers No, so there it can be refused (STREAMING_NOT_CHANGED).',
+    summary: 'World Partition streaming of the open level: enabled switches Enable Streaming in its World Settings (off loads every actor of the world into the editor, slow on a large world; one undo step); cellSize and streamingDistance set the cell size and loading range in cm of its first runtime grid (on a Runtime Hash Set level its first runtime partition) through manage_level_structure configure_grid_size, which then answers with every grid. Send at least one; the level is left unsaved. A level without World Partition is refused (WORLD_PARTITION_NOT_ENABLED); UE 5.0 confirms a streaming change in a dialog an automated call answers No, so there it can be refused (STREAMING_NOT_CHANGED).',
     whenToUse: ['World Partition streaming must be switched, or its grid cell size or loading range changed.'],
     whenNotToUse: ['Level streaming is managed per-sublevel (use manage_level).'],
     inputProps: {

@@ -1,10 +1,44 @@
 #include "Domains/Navigation/McpNavPrivate.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/Reflection/McpPropertyReflection.h"
+#include "ScopedTransaction.h"
 
 namespace McpNavigationHandlers
 {
 namespace
 {
+// Before anything is written: a new radius or height is written to a supported agent, which must then exist (the one
+// the nav mesh registered for, or an empty list the agent is added to) and lives in the project's DefaultEngine.ini,
+// which no restricted caller's paths cover. Empty when the write can go ahead; else why not, and the code.
+FString AgentRefusal(UNavigationSystemV1* NavSys, const ARecastNavMesh* NavMesh, const TSharedPtr<FJsonObject>& Payload, FString& OutCode)
+{
+    const FNavDataConfig Registered = NavMesh->GetConfig();
+    double Radius = Registered.AgentRadius, Height = Registered.AgentHeight;
+    Payload->TryGetNumberField(TEXT("agentRadius"), Radius);
+    Payload->TryGetNumberField(TEXT("agentHeight"), Height);
+    if (FMath::IsNearlyEqual(float(Radius), Registered.AgentRadius) && FMath::IsNearlyEqual(float(Height), Registered.AgentHeight))
+    {
+        return FString();
+    }
+    const FArrayProperty* AgentsProperty = FindFProperty<FArrayProperty>(UNavigationSystemV1::StaticClass(), TEXT("SupportedAgents"));
+    const UNavigationSystemV1* Defaults = NavSys->GetClass()->GetDefaultObject<UNavigationSystemV1>();
+    const TArray<FNavDataConfig>* Agents = AgentsProperty ? AgentsProperty->ContainerPtrToValuePtr<TArray<FNavDataConfig>>(Defaults) : nullptr;
+    OutCode = TEXT("AGENT_NOT_SUPPORTED");
+    if (!Agents)
+    {
+        return TEXT("This engine's navigation system has no Supported Agents list to write the agent to");
+    }
+    if (Agents->Num() > 0 && !Agents->ContainsByPredicate([&Registered](const FNavDataConfig& Each) { return Each.IsEquivalent(Registered); }))
+    {
+        return FString::Printf(TEXT("The project lists %d supported agent(s), none the one this nav mesh was built for (radius %.0f, height %.0f), "
+            "and a nav mesh matching no supported agent is discarded: add or change the agent in Project Settings > Navigation System"),
+            Agents->Num(), Registered.AgentRadius, Registered.AgentHeight);
+    }
+    OutCode = TEXT("PATH_NOT_PERMITTED");
+    return McpCapabilityPrincipal::ActiveRequestIsPathRestricted()
+        ? TEXT("A new radius or height is written to the project's DefaultEngine.ini, which is outside this caller's paths") : FString();
+}
+
 // The supported agent NavMesh registered for (one equivalent to its config, the engine's rule), given the radius and
 // height NavMesh now holds: in the navigation system's class defaults (Project Settings > Navigation System >
 // Supported Agents, saved to DefaultEngine.ini; added when the project lists none and the world runs on the fallback
@@ -129,6 +163,17 @@ bool ConfigureNavMesh(
         Self->SendAutomationError(Socket, RequestId, RangeError + TEXT(". Nothing was changed."), TEXT("INVALID_ARGUMENT"));
         return true;
     }
+    FString Code;
+    const FString Refusal = !McpCapabilityPrincipal::ActiveRequestPermitsObject(NavMesh) ? FString::Printf(TEXT("%s is in a level outside this caller's paths"), *NavMesh->GetActorLabel())
+        : bAgentProperties ? AgentRefusal(NavSys, NavMesh, Payload, Code) : FString();
+    if (!Refusal.IsEmpty())
+    {
+        Self->SendAutomationError(Socket, RequestId, Refusal + TEXT(". Nothing was changed."), Code.IsEmpty() ? TEXT("PATH_NOT_PERMITTED") : *Code);
+        return true;
+    }
+    // The nav mesh's fields are one undo step (the project file is not undone by it).
+    const FScopedTransaction Transaction(NSLOCTEXT("McpNavigation", "ConfigureNavMesh", "Configure Nav Mesh"));
+    NavMesh->Modify();
     bCheckOnly = false;
     ApplyFields();
     if (bModified)

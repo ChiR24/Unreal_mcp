@@ -88,8 +88,9 @@ struct FSample
 FSample SampleAt(const FCycleSpec& Spec, const TArray<EState>& Day, double Hour);
 
 /** The hours keyed: every KeyMinutes from 0 to 24, each segment boundary, and sunrise and sunset found to the second,
- *  so no light is keyed on while the sun is down. OutHorizon gets sunrise and sunset (none in a polar day or night). */
-TArray<double> KeyHours(const FCycleSpec& Spec, int32 Segments, double KeyMinutes, TArray<double>& OutHorizon);
+ *  so no light is keyed on while the sun is down. OutSunrise and OutSunset: the hours the sun crosses the horizon going
+ *  up and going down that day, each -1 when it does not (a polar day or night). */
+TArray<double> KeyHours(const FCycleSpec& Spec, int32 Segments, double KeyMinutes, double& OutSunrise, double& OutSunset);
 
 bool HandleCompileWeatherCycle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
 bool HandleAuditWeatherCycle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);

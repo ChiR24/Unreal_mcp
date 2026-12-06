@@ -14,6 +14,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/DefaultPhysicsVolume.h"
 #include "GameFramework/PhysicsVolume.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 namespace McpUnderwater
 {
@@ -56,7 +57,8 @@ TArray<APhysicsVolume*> WaterVolumes(UWorld* World)
 	for (TActorIterator<APhysicsVolume> It(World); It; ++It)
 	{
 		// The world's default physics volume has no brush and fills all space; it is water only in an underwater level.
-		if (It->bWaterVolume && It->GetBrushComponent() && !It->IsA(ADefaultPhysicsVolume::StaticClass()))
+		// A restricted caller reads only the volumes within its paths.
+		if (It->bWaterVolume && It->GetBrushComponent() && !It->IsA(ADefaultPhysicsVolume::StaticClass()) && McpCapabilityPrincipal::ActiveRequestPermitsObject(*It))
 		{
 			Out.Add(*It);
 		}
@@ -104,6 +106,10 @@ bool Sample(UWorld* World, const TArray<APhysicsVolume*>& Volumes, double CellCm
 			Grid.Cells[Cell] = McpAirReach::ECell::Solid;
 			continue;
 		}
+		// Air is breathable space at or above the water: an open cell below the top of a volume it lies under or beside
+		// (the sampled margin round the volume, a gap under a pool's floor) is no surface to come up to, so it is not
+		// counted as air (it was, and a swimmer "reached air" by sinking out of the bottom).
+		bool bUnderSurface = false;
 		for (const APhysicsVolume* Volume : Volumes)
 		{
 			if (Volume->EncompassesPoint(At))
@@ -111,6 +117,13 @@ bool Sample(UWorld* World, const TArray<APhysicsVolume*>& Volumes, double CellCm
 				Grid.Cells[Cell] = McpAirReach::ECell::Water;
 				break;
 			}
+			const FBox Bounds = Volume->GetComponentsBoundingBox(true);
+			bUnderSurface |= At.X >= Bounds.Min.X - CellCm && At.X <= Bounds.Max.X + CellCm && At.Y >= Bounds.Min.Y - CellCm && At.Y <= Bounds.Max.Y + CellCm
+				&& At.Z < Bounds.Max.Z - 0.5 * CellCm;
+		}
+		if (bUnderSurface && Grid.Cells[Cell] == McpAirReach::ECell::Air)
+		{
+			Grid.Cells[Cell] = McpAirReach::ECell::Solid;
 		}
 	}
 	return true;

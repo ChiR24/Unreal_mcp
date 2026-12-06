@@ -151,7 +151,7 @@ bool Judge(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FJudged& Out)
 	// The best day for this schedule on today's slots.
 	const FDay Best = Plan(Site, Schedule, Homes, StartPeriod);
 	TArray<TSharedPtr<FJsonValue>> Problems, PeriodRows;
-	FFinding Short, Unreachable, Late, Stale, DoubleBooked, Unstaffed;
+	FFinding Short, Unreachable, Late, Stale, DoubleBooked, Unstaffed, Understaffed;
 	FString ShortText;
 	OverCapacity(Schedule, Best.Short, Site, Short, ShortText);
 	double BestWorst = 0.0, BestTotal = 0.0;
@@ -172,7 +172,7 @@ bool Judge(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FJudged& Out)
 				Ignore2, BestWorst, BestTotal, Ignore3, nullptr);
 		}
 		JudgeStored(World, PlanActor, Stored, Site, StartPeriod, SecondsPerHour, ArrivePercent, Unreachable, Late, Stale, DoubleBooked, Unstaffed, Worst, Total,
-			PeriodRows);
+			PeriodRows, Best.Short, Understaffed);
 	}
 	Report(Problems, TEXT("over_capacity"), Short, ShortText);
 	Report(Problems, TEXT("unreachable"), Unreachable, TEXT("Agents with no navmesh path to their place."));
@@ -180,6 +180,7 @@ bool Judge(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FJudged& Out)
 	Report(Problems, TEXT("stale"), Stale, TEXT("Places of the stored plan that are no longer a usable slot of their activity (moved, removed, retagged or blocked since planning)."));
 	Report(Problems, TEXT("double_booked"), DoubleBooked, TEXT("Two agents of the stored plan on one slot at once."));
 	Report(Problems, TEXT("unstaffed"), Unstaffed, TEXT("Agent indices of the stored plan that no actor (or more than one) in the level follows."));
+	Report(Problems, TEXT("understaffed"), Understaffed, TEXT("Activities the stored plan sends fewer agents to in a period than the schedule asks for, past what today's slots allow."));
 	const double Tolerance = FMath::Clamp(GetJsonNumberField(Payload, TEXT("tolerancePercent"), 10.0), 0.0, 1000.0);
 	if (PlanActor && Short.Count == 0 && Worst > BestWorst * (1.0 + Tolerance / 100.0) + 1.0)
 	{

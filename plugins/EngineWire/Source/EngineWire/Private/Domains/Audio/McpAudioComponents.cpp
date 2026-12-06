@@ -2,6 +2,7 @@
 #include "Foundation/BridgeHelpers/Security/McpAssetPathCanonical.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 #include "Domains/Audio/McpAudioPrivate.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Misc/PackageName.h"
 
 namespace McpAudioHandlers
@@ -53,9 +54,10 @@ AActor *FindAudioActorByName(const FString &ActorName, UWorld *World) {
   if (ActorName.IsEmpty())
     return nullptr;
 
-  // Fast path: Direct object path/name
+  // Fast path: an object path, taken only for an actor of this world the caller may use (it found one in any world,
+  // past the caller's paths).
   AActor *Actor = FindObject<AActor>(nullptr, *ActorName);
-  if (Actor && Actor->IsValidLowLevel())
+  if (Actor && Actor->IsValidLowLevel() && Actor->GetWorld() == World && McpCapabilityPrincipal::ActiveRequestPermitsObject(Actor))
     return Actor;
 
   return FindActorByNameInWorldForMcp(World, ActorName, true);

@@ -14,13 +14,14 @@
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "Editor.h"
-#include "EditorAssetLibrary.h"
 #include "Engine/Blueprint.h"
 #include "EngineUtils.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "Safety/McpSafeOperations.h"
+#include "ScopedTransaction.h"
 #include "Components/CapsuleComponent.h"
 
 namespace McpCrowd
@@ -77,9 +78,10 @@ bool HandlePlanCrowdSchedule(UEngineWireSubsystem& Bridge, const FString& Reques
 		Options->SetNumberField(TEXT("agentHalfHeightCm"), HalfHeight);
 	}
 	FSiteOptions SiteOpts;
-	SiteOpts.WalkCmS = Options->GetNumberField(TEXT("walkSpeedCmS"));
-	SiteOpts.RadiusCm = GetJsonNumberField(Options, TEXT("agentRadiusCm"), 0.0);
-	SiteOpts.HalfHeightCm = GetJsonNumberField(Options, TEXT("agentHalfHeightCm"), 0.0);
+	// The ranges verify_crowd_schedule reads them in, so the plan and its proof judge the same agent.
+	SiteOpts.WalkCmS = FMath::Clamp(GetJsonNumberField(Options, TEXT("walkSpeedCmS"), 600.0), 10.0, 5000.0);
+	SiteOpts.RadiusCm = FMath::Clamp(GetJsonNumberField(Options, TEXT("agentRadiusCm"), 0.0), 0.0, 500.0);
+	SiteOpts.HalfHeightCm = FMath::Clamp(GetJsonNumberField(Options, TEXT("agentHalfHeightCm"), 0.0), 0.0, 500.0);
 	const TArray<TSharedPtr<FJsonValue>>* Objects = nullptr;
 	if (Options->TryGetArrayField(TEXT("objects"), Objects))
 	{
@@ -115,6 +117,8 @@ bool HandlePlanCrowdSchedule(UEngineWireSubsystem& Bridge, const FString& Reques
 	const FDay Day = Plan(Site, Schedule, Homes, PeriodAt(Schedule, FMath::RoundToInt(StartHour * 60.0)));
 
 	const FString Name = GetJsonStringField(Options, TEXT("name"), TEXT("Crowd"));
+	// One undo step for what the level gets: the plan actor, the earlier agents removed and the new ones placed.
+	const FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "PlanCrowdSchedule", "Plan Crowd Schedule"));
 	UBlueprint* PlanBlueprint = McpActorStore::ActorBlueprint(GetJsonStringField(Options, TEXT("blueprintPath"), TEXT("/Game/AI/BP_CrowdSchedule")), TEXT("a crowd schedule"), Error);
 	if (!PlanBlueprint)
 	{
@@ -137,7 +141,7 @@ bool HandlePlanCrowdSchedule(UEngineWireSubsystem& Bridge, const FString& Reques
 	Result->SetStringField(TEXT("plan"), PlanActor->GetActorLabel());
 	Result->SetStringField(TEXT("blueprint"), PlanBlueprint->GetPathName());
 	Result->SetBoolField(TEXT("compiled"), PlanReport->HasField(TEXT("compiled")) && PlanReport->GetBoolField(TEXT("compiled")));
-	Result->SetBoolField(TEXT("saved"), UEditorAssetLibrary::SaveLoadedAsset(PlanBlueprint, false));
+	Result->SetBoolField(TEXT("saved"), McpSafeAssetSave(PlanBlueprint));
 	Result->SetNumberField(TEXT("agents"), Agents);
 	Result->SetNumberField(TEXT("periods"), Schedule.Periods.Num());
 
@@ -155,7 +159,7 @@ bool HandlePlanCrowdSchedule(UEngineWireSubsystem& Bridge, const FString& Reques
 			return true;
 		}
 		AgentReport->SetStringField(TEXT("blueprint"), Agent->GetPathName());
-		AgentReport->SetBoolField(TEXT("saved"), UEditorAssetLibrary::SaveLoadedAsset(Agent, false));
+		AgentReport->SetBoolField(TEXT("saved"), McpSafeAssetSave(Agent));
 		Result->SetObjectField(TEXT("agent"), AgentReport);
 		if (GetJsonBoolField(Options, TEXT("spawnAgents"), true))
 		{
@@ -192,7 +196,10 @@ bool HandlePlanCrowdSchedule(UEngineWireSubsystem& Bridge, const FString& Reques
 				{
 					Character->AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
 					// Agents meeting on the way step round each other rather than push.
-					Character->GetCharacterMovement()->bUseRVOAvoidance = true;
+					if (UCharacterMovementComponent* Movement = Character->GetCharacterMovement())
+					{
+						Movement->bUseRVOAvoidance = true;
+					}
 				}
 				++Spawned;
 			}

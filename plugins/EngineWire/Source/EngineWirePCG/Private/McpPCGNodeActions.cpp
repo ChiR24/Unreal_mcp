@@ -1,4 +1,5 @@
 #include "McpPCGPrivate.h"
+#include "Foundation/McpOwnTransaction.h"
 
 #if MCP_HAS_PCG
 namespace McpPCGHandlers
@@ -29,9 +30,15 @@ bool ConfigurePCGNode(UEngineWireSubsystem* Bridge, const FString& RequestId, co
 {
     FString Error;
     int32 AppliedSettings = 0;
+    // One undo step for the edit; a refusal after some settings were written takes them back (they stayed written,
+    // with no step and no change notice). It closes before the save.
+    FMcpOwnTransaction Step(FText::FromString(bEdit ? TEXT("Edit PCG Node") : TEXT("Add PCG Node")));
+    Settings->Modify();
+    Node->Modify();
     // A node this call added goes again with a refused setting: it stayed in the graph, unsaved and unannounced.
     const auto RefuseSettings = [&]()
     {
+        Step.Undo();  // first: the removal below is not to be taken back with it
         if (!bEdit)
         {
             Graph->RemoveNode(Node);
@@ -55,9 +62,10 @@ bool ConfigurePCGNode(UEngineWireSubsystem* Bridge, const FString& RequestId, co
     }
 
     // An edit that changed nothing (or sent only a meshPath or class the node has no slot for) answered "updated".
-    const bool bMoves = Payload->HasField(TEXT("x")) || Payload->HasField(TEXT("y"));
+    const bool bMoves = Payload->HasField(TEXT("x")) || Payload->HasField(TEXT("y")) || Payload->HasField(TEXT("posX")) || Payload->HasField(TEXT("posY"));
     if (bEdit && AppliedSettings + AppliedConvenienceSettings == 0 && !bMoves && !Payload->HasField(TEXT("title")))
     {
+        Step.Undo();
         Bridge->SendAutomationError(Socket, RequestId, TEXT("Nothing to change: send settings (property values), title, x and y, "
             "texturePath, meshPath (a node with a mesh) or actorClass (an actor spawner). Nothing was changed."), TEXT("INVALID_ARGUMENT"));
         return true;
@@ -65,6 +73,7 @@ bool ConfigurePCGNode(UEngineWireSubsystem* Bridge, const FString& RequestId, co
     ApplyNodeMetadata(Node, Payload, !bEdit);
     Node->UpdateAfterSettingsChangeDuringCreation();
     Settings->PostEditChange();
+    Step.Keep();
 
     bool bSaved = false;
     if (!SaveGraphIfRequested(Graph, bSave, bSaved, Error))

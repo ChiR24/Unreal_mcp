@@ -69,6 +69,10 @@ UObject* WriteDefinition(const FString& Path, const TArray<FSlotSpec>& Slots, co
 UActorComponent* Attach(AActor* Owner, UObject* Definition, FString& Error);
 
 /** The tag, registered in the project's tag table when it is new (DefaultGameplayTags.ini). Invalid with Error when Name
- *  is no valid tag name. */
-FGameplayTag Tag(const FString& Name, FString& Error);
+ *  is no valid tag name; a tag added to the ini is appended to Added. */
+FGameplayTag Tag(const FString& Name, FString& Error, TArray<FString>* Added = nullptr);
+/** Takes the tags Tag added (Added) back out of the project's tag table, for a request refused after adding them. */
+void ForgetTags(const TArray<FString>& Added);
+// Whether Name is a gameplay tag the project can hold, read only (Tag adds one the table lacks to the ini).
+bool TagNameValid(const FString& Name, FString& Error);
 } // namespace McpSmartObjects

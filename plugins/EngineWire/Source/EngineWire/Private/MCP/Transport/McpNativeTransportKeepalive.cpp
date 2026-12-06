@@ -2,7 +2,7 @@
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
 #include "MCP/Protocol/McpModernRequest.h"
 #include "MCP/Tasks/McpTaskWire.h"
-#include "Foundation/McpScreenshotResample.h" // McpShaderWaitMaxSeconds
+#include "Foundation/Viewport/McpScreenshotResample.h" // McpShaderWaitMaxSeconds
 
 // ─── Keepalive Loop (dedicated thread) ──────────────────────────────────────
 //

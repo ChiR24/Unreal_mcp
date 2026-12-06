@@ -122,7 +122,9 @@ bool HourFor(const FPlace &Place, double Elevation, bool bMorning, double &OutHo
     const double Mid = (Lo + Hi) / 2.0;
     ((Above(Mid) > 0) == (A > 0) ? Lo : Hi) = Mid;
   }
-  OutHours = Wrap(((Lo + Hi) / 2.0) * 15.0) / 15.0;
+  // Not wrapped: an hour before this date's midnight or after the next is on the day before or after, and the sun and
+  // moon are placed for that moment (JulianDay takes any hour).
+  OutHours = (Lo + Hi) / 2.0;
   return true;
 }
 

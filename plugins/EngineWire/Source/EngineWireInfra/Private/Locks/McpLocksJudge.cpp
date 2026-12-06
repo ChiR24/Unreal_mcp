@@ -63,9 +63,12 @@ bool Blocks(const FString& Class)
 
 namespace
 {
-bool LkStops(const FString& Class, bool bRequireLocks)
+// With requireLocks, a file no lock can be taken on stops the edit: one the provider cannot lock, one it did not report,
+// and a Perforce file of a type without +l, whose checkout does not keep another user from checking it out too.
+bool LkStops(const FFile& File, bool bRequireLocks)
 {
-	return Blocks(Class) || (bRequireLocks && (Class == TEXT("unlockable") || Class == TEXT("unknown")));
+	const bool bUnlocked = File.Class == TEXT("unlockable") || File.Class == TEXT("unknown") || (!File.bExclusive && File.Class != TEXT("new"));
+	return Blocks(File.Class) || (bRequireLocks && bUnlocked);
 }
 
 TSharedPtr<FJsonObject> LkRow(const FFile& Each)
@@ -121,7 +124,7 @@ TSharedPtr<FJsonObject> Report(TArray<FFile>& Files, const FString& Provider, co
 		Each.Class = Classify(Each.State, Each.Detail);
 		Counts.FindOrAdd(Each.Class)++;
 		Rows.Add(MakeShared<FJsonValueObject>(LkRow(Each)));
-		if (LkStops(Each.Class, bRequireLocks))
+		if (LkStops(Each, bRequireLocks))
 		{
 			Blockers.Add(MakeShared<FJsonValueObject>(LkRow(Each)));
 		}
@@ -164,7 +167,7 @@ TArray<int32> AcquirePlan(const TArray<FFile>& Files, bool bRequireLocks, bool& 
 	TArray<int32> Out;
 	for (int32 Index = 0; Index < Files.Num(); ++Index)
 	{
-		OutBlocked |= LkStops(Files[Index].Class, bRequireLocks);
+		OutBlocked |= LkStops(Files[Index], bRequireLocks);
 		if (Files[Index].Class == TEXT("lockable"))
 		{
 			Out.Add(Index);

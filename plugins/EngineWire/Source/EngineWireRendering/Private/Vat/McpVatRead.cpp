@@ -22,7 +22,9 @@ FTextureFacts ReadTexture(UTexture2D& Texture, TArray<FVector3f>* OutValues, FBo
 	Out.Width = Texture.Source.GetSizeX();
 	Out.Height = Texture.Source.GetSizeY();
 	Out.bSRGB = Texture.SRGB;
-	Out.bMips = Texture.MipGenSettings != TMGS_NoMipmaps && Texture.Source.GetNumMips() <= 1;
+	// NoMipmaps builds the top mip only; LeaveExistingMips keeps the source's own (mipped when it carries more than one);
+	// every other setting generates them. A source carrying its own mips was read as unmipped.
+	Out.bMips = Texture.MipGenSettings == TMGS_LeaveExistingMips ? Texture.Source.GetNumMips() > 1 : Texture.MipGenSettings != TMGS_NoMipmaps;
 	Out.bNearest = Texture.Filter == TF_Nearest;
 	const bool bPowerOfTwo = FMath::IsPowerOfTwo(Out.Width) && FMath::IsPowerOfTwo(Out.Height);
 	Out.bResized = (Texture.PowerOfTwoMode != ETexturePowerOfTwoSetting::None && !bPowerOfTwo) || (Texture.MaxTextureSize > 0 && Texture.MaxTextureSize < FMath::Max(Out.Width, Out.Height))

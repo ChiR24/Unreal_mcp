@@ -193,6 +193,8 @@ bool HandleCreateSublevel(
     {
         ResponseJson->SetBoolField(TEXT("saved"), false);
         ResponseJson->SetBoolField(TEXT("streamingAdded"), false);
+        // Nothing streams it, so it leaves memory now: kept, a later load of the same path dies with World Memory Leaks.
+        CleanupCreatedLevelWorldAfterSave(NewSublevelWorld, SublevelPackage, FullSublevelPath);
         Subsystem->SendAutomationResponse(Socket, RequestId, false,
             FString::Printf(TEXT("Sublevel created but save failed: %s; the open level does not stream it"), *SublevelName),
             ResponseJson, TEXT("SAVE_FAILED"));

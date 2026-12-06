@@ -2,6 +2,8 @@
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
 #include "Domains/AnimationAuthoring/McpAnimSupport.h"
 #include "Domains/AnimationAuthoring/ControlRig/McpControlRigGraph.h"
+#include "Foundation/McpCapabilityPrincipal.h"
+#include "Safety/McpSafeOperationsAssetClassification.h"
 
 #if MCP_HAS_CONTROLRIG_FACTORY
 #include "ControlRigBlueprintGeneratedClass.h"
@@ -45,6 +47,12 @@ UBlueprint* CreateControlRigBlueprint(
 
     const FString FullPackageName = NormalizedPath / AssetName;
     const FString FullObjectPath = FullPackageName + TEXT(".") + AssetName;
+    // Reused or made, the rig is then changed and saved: engine content and paths outside a restricted caller's are refused.
+    if (McpSafeOperations::IsEngineContentPackage(FullPackageName) || !McpCapabilityPrincipal::ActiveRequestPermitsPath(FullPackageName))
+    {
+        OutError = FString::Printf(TEXT("%s is engine content or outside this caller's paths."), *FullPackageName);
+        return nullptr;
+    }
     // An object already at the path, in memory or on disk: reuse a Control Rig, refuse anything else.
     UObject* Existing = FindObject<UObject>(nullptr, *FullObjectPath);
     if (!Existing && FPackageName::DoesPackageExist(FullPackageName))

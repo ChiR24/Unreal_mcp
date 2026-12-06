@@ -50,8 +50,8 @@ struct FLimits
 };
 
 // The verdict. Problems: missing_in_replay, frozen_in_replay, diverged, killcam_actor_missing, killcam_victim_unseen,
-// killcam_window_short. Notes: choppy (the replay steps where the live path moved: a low net update rate),
-// nothing_moved. One row per track.
+// killcam_window_short. Notes: resimulated (shown right though its movement is not recorded), choppy (the replay steps
+// where the live path moved: a low net update rate), nothing_moved. One row per track.
 TSharedPtr<FJsonObject> Measure(const TArray<FTrack>& Tracks, const FKillcam* Killcam, double Interval, const FLimits& Limits);
 
 bool HandleVerifyReplay(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);

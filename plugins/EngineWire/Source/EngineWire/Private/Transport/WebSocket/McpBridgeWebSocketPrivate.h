@@ -23,7 +23,7 @@ inline constexpr int32 MaxWebSocketClients = 32;
 // A frame's payload is read in pieces of this size, so a declared length reserves nothing that has not arrived.
 inline constexpr uint64 WebSocketReceiveChunkBytes = 64ULL * 1024ULL;
 
-// The bytes as UTF-8 text (an owning string; empty for no bytes or for bytes that are not UTF-8).
+// The bytes as UTF-8 text (an owning string; empty for no bytes; an invalid sequence becomes the replacement character).
 FString Utf8BytesToString(const TArray<uint8> &Data);
 void DispatchOnGameThread(TFunction<void()> &&Fn);
 FString DescribeSocketError(ISocketSubsystem *SocketSubsystem,

@@ -52,7 +52,7 @@ TArray<FVector> Directions(int32 Count);
 double SuggestedRadius(const FEnvelope& Envelope, const FLimits& Limits);
 
 // The verdict. Problems: moves_while_paused, clock_runs_while_paused, camera_starts_inside, cramped_envelope,
-// player_hidden. Notes: hud_visible, nothing_to_watch.
+// player_hidden. Notes: hud_visible, player_not_checked, nothing_to_watch.
 TSharedPtr<FJsonObject> Measure(const TArray<FMover>& Movers, int32 Watched, double WorldSeconds, double RealSeconds, const FEnvelope& Envelope,
 	const TArray<FString>& Widgets, const FLimits& Limits);
 

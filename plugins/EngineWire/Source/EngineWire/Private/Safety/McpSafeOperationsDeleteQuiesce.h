@@ -2,6 +2,7 @@
 
 #include "Safety/McpDeletedInputMappings.h"
 #include "Safety/McpSafeOperationsDeleteCompilation.h"
+#include "UObject/GCObjectScopeGuard.h"
 
 namespace McpSafeOperations
 {
@@ -27,8 +28,13 @@ inline void McpQuiesceBeforeBatchDelete(TArray<UObject*>& BatchObjects)
 
     McpFinishCompilationForBatch(BatchObjects, TEXT("pre-delete"));
     McpRemoveMappingsOfDeleted(BatchObjects);
-    McpSettleAndCollectGarbage();
-    McpReleaseLoaderPins();
+    {
+        // The batch is held through the collections: a plain list keeps nothing alive, so an object of it without
+        // RF_Standalone would be collected and the delete would read a freed pointer.
+        const TGCObjectsScopeGuard<UObject> HoldBatch(BatchObjects);
+        McpSettleAndCollectGarbage();
+        McpReleaseLoaderPins();
+    }
 
     UE_LOG(LogMcpSafeOperations, Log,
         TEXT("McpQuiesceBeforeBatchDelete: Pre-delete quiesce complete"));
@@ -40,6 +46,7 @@ inline void McpQuiesceAfterBatchDelete(const TArray<UObject*>& BatchObjects)
         TEXT("McpQuiesceAfterBatchDelete: Starting post-delete quiesce for %d objects"),
         BatchObjects.Num());
 
+    McpSettleMappingsOfDeleted();  // the mappings of an action the delete left go back
     McpSettleAndCollectGarbage();
 
     UE_LOG(LogMcpSafeOperations, Log,

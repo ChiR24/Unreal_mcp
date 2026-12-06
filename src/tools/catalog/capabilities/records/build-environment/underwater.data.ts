@@ -15,7 +15,7 @@ const JUDGE = {
   swimSpeed: { type: 'number', minimum: 0, description: 'Swim speed in cm/s (default the character\'s MaxSwimSpeed, else 300).' },
   cellCm: { type: 'number', minimum: 25, maximum: 1000, description: 'Size in cm of the cells the water is sampled in (default 100).' },
   surfaceToleranceCm: { type: 'number', minimum: 0, maximum: 1000, description: 'How far in cm a water volume\'s top may sit from its body\'s surface (default 25).' },
-  maxCells: { type: 'integer', minimum: 1000, maximum: 20000000, description: 'Most cells sampled before TOO_MANY_CELLS (default 2,000,000).' },
+  maxCells: { type: 'integer', minimum: 1000, maximum: 4000000, description: 'Most cells sampled before TOO_MANY_CELLS (default 2,000,000).' },
 };
 
 export const UNDERWATER_RECORDS: readonly CapabilityRecordSource[] = [

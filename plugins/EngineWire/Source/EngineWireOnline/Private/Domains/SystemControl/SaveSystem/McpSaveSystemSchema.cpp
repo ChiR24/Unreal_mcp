@@ -4,6 +4,7 @@
 #include "Domains/SystemControl/SaveSystem/McpSaveSystem.h"
 #include "Foundation/Blueprint/McpBlueprintUtils.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
+#include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
 
 #include "Dom/JsonObject.h"
 #include "Policies/CondensedJsonPrintPolicy.h"
@@ -48,7 +49,9 @@ bool ReadSpec(const TSharedPtr<FJsonObject> &Payload, FSpec &Out, FString &OutWh
     OutWhy = TEXT("saveGamePath must name the SaveGame Blueprint (/Game/...): made when missing");
     return false;
   }
-  if (Out.SlotName.IsEmpty() || Out.SlotName.Contains(TEXT("/")) || Out.SlotName.Contains(TEXT("\\")) || Out.SlotName.Contains(TEXT(".."))) {
+  // As edit_save_game and list_save_games refuse a slot: a separator, a drive colon or a Windows device name (NUL, CON...).
+  if (Out.SlotName.IsEmpty() || Out.SlotName.Contains(TEXT("/")) || Out.SlotName.Contains(TEXT("\\")) || Out.SlotName.Contains(TEXT("..")) ||
+      Out.SlotName.Contains(TEXT(":")) || McpIsReservedDeviceSegment(Out.SlotName)) {
     OutWhy = FString::Printf(TEXT("slotName must be a plain slot name, not `%s`"), *Out.SlotName);
     return false;
   }

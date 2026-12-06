@@ -115,8 +115,17 @@ bool ReadLayout(AActor* Actor, const TSharedPtr<FJsonObject>& Payload, double De
         Code = TEXT("NOT_A_KIT");
         return false;
     }
+    // The grid spans what stands from the lowest cell to the highest: instances far apart would make a grid of billions.
+    // A building is at most 4096 cells with its roof (compile_building), so a read many times that is not one building.
+    const FIntVector Span = High - Low + FIntVector(1);
+    if (static_cast<int64>(Span.X) * Span.Y * Span.Z > 65536)
+    {
+        Why = FString::Printf(TEXT("the instances span %d x %d x %d cells, more than one building (at most 65536 cells): read each building's own actor"), Span.X, Span.Y, Span.Z);
+        Code = TEXT("NOT_A_KIT");
+        return false;
+    }
     Out.Origin = Low;
-    Request.In.Size = High - Low + FIntVector(1);
+    Request.In.Size = Span;
     const int32 Empty = Request.In.Variants.Num() - 1;
     Out.Placed.Init(Empty, Request.In.Size.X * Request.In.Size.Y * Request.In.Size.Z);
     for (const TPair<FIntVector, int32>& Each : Cells)

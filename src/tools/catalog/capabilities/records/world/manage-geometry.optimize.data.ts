@@ -167,7 +167,7 @@ export const GEOMETRY_OPTIMIZE_RECORDS: readonly CapabilityRecordSource[] = [
   }),
   buildWorldRecord({
     parentTool: 'manage_geometry', action: 'transform_uvs', plugins: PLUGIN,
-    family: F, summary: 'Move, scale and turn the UVs already in uvChannel (default 0) of a dynamic mesh actor, in that order: uvOffset {u, v} shifts them, uvScale {u, v} scales them about the middle of the 0-1 square (2 repeats a texture twice), rotation turns them by degrees about the same point. The reply echoes what was applied.', whenToUse: ['A texture on a mesh must repeat more or less often, shift or turn, keeping its UV layout.'], whenNotToUse: ['The mesh has no usable UVs yet (use auto_uv or project_uv).'],
+    family: F, summary: 'Move, scale and turn the UVs already in uvChannel (default 0) of a dynamic mesh actor, in that order: uvOffset {u, v} shifts them, uvScale {u, v} scales them about the middle of the 0-1 square (2 repeats a texture twice), rotation turns them by degrees about the same point. The reply echoes what was applied; a channel the mesh lacks is refused with UV_CHANNEL_MISSING.', whenToUse: ['A texture on a mesh must repeat more or less often, shift or turn, keeping its UV layout.'], whenNotToUse: ['The mesh has no usable UVs yet (use auto_uv or project_uv).'],
     inputProps: { actorName: P.actorName, rotation: P.uvRotation, targetActor: P.targetActor, uvChannel: P.uvChannel, uvScale: P.uvScale, uvOffset: P.uvOffset }, required: [], requiredOneOf: ['actorName', 'targetActor'], effect: 'write', costLatency: 'interactive', costResources: 'low',
     exampleInput: { action: 'transform_uvs', targetActor: 'DM_A', uvChannel: 0, uvScale: { u: 2, v: 2 } },
   }),
@@ -179,7 +179,7 @@ export const GEOMETRY_OPTIMIZE_RECORDS: readonly CapabilityRecordSource[] = [
   }),
   buildWorldRecord({
     parentTool: 'manage_geometry', action: 'pack_uv_islands', plugins: PLUGIN,
-    family: F, summary: 'Repack the UV islands already in uvChannel (default 0) of a dynamic mesh actor into the 0-1 square without overlap, keeping each island\'s shape.', whenToUse: ['Islands overlap or stray outside 0-1 after edits, such as before a lightmap bake.'], whenNotToUse: ['The mesh has no UVs yet (use auto_uv).'],
+    family: F, summary: 'Repack the UV islands already in uvChannel (default 0) of a dynamic mesh actor into the 0-1 square without overlap, keeping each island\'s shape. A channel the mesh lacks is refused with UV_CHANNEL_MISSING.', whenToUse: ['Islands overlap or stray outside 0-1 after edits, such as before a lightmap bake.'], whenNotToUse: ['The mesh has no UVs yet (use auto_uv).'],
     inputProps: { actorName: P.actorName, targetActor: P.targetActor, uvChannel: P.uvChannel }, required: [], requiredOneOf: ['actorName', 'targetActor'], effect: 'write', costLatency: 'interactive', costResources: 'low',
     exampleInput: { action: 'pack_uv_islands', targetActor: 'DM_A', uvChannel: 0 },
   }),

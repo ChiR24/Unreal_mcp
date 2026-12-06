@@ -38,6 +38,7 @@ struct FJob
 	double RunSeconds = 0.0;
 	int32 ExitCode = 0;
 	bool bLogPso = false; // the run records the pipeline states it creates (launch_build logPso)
+	bool bKilled = false; // the game did not quit when asked within the shutdown time and was killed
 	double ClosingAtSeconds = 0.0; // when the game was asked to quit at its deadline; it is given time to shut down
 };
 

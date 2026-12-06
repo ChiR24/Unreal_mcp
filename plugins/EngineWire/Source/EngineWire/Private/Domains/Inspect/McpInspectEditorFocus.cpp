@@ -3,7 +3,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Domains/Log/McpLogHistory.h"
 #include "Domains/Log/McpScriptErrors.h"
-#include "Foundation/McpScreenshotResample.h"
+#include "Foundation/Viewport/McpScreenshotResample.h"
 
 #include "BlueprintEditor.h"
 #include "BlueprintEditorModule.h"
@@ -40,6 +40,11 @@ TArray<TSharedPtr<FJsonValue>> McpNewestFirst(FMcpRecentRows &Rows)
 bool HandleInspectEditorFocusAction(UEngineWireSubsystem &Bridge, const FString &RequestId,
                                     TSharedPtr<FMcpBridgeWebSocket> RequestingSocket)
 {
+    if (!GEditor)
+    {
+        Bridge.SendAutomationError(RequestingSocket, RequestId, TEXT("Editor focus reads the editor, and none is running."), TEXT("NO_EDITOR"));
+        return true;
+    }
     UAssetEditorSubsystem *Editors = GEditor->GetEditorSubsystem<UAssetEditorSubsystem>();
     FMcpRecentRows Open;
     TMap<const UObject *, double> Activated;

@@ -27,13 +27,14 @@ struct FStored
 	TArray<FVector> Directions;
 	TArray<double> Arrival;  // -1 unreached
 	TArray<FVector> Goals;
+	FString Filter;          // the navigation query filter class it was solved with, empty for the default
 };
 
 /** The field's variables; false with Error when the actor has no FlowField behaviour or its arrays do not match its size. */
 bool Read(const AActor* Field, FStored& Out, FString& Error);
 
 /** Writes the solved field into the actor's variables (Modify first, so the editor can undo it). */
-void Write(AActor* Field, const McpFlowFieldNav::FNavGrid& Nav, const McpFlowField::FFlow& Solved, const TArray<FVector>& Goals);
+void Write(AActor* Field, const McpFlowFieldNav::FNavGrid& Nav, const McpFlowField::FFlow& Solved, const TArray<FVector>& Goals, const FString& Filter);
 
 /** The stored field as a solver field on Grid's layout: arrival, and each cell's step rounded from its direction. */
 McpFlowField::FFlow AsField(const FStored& Stored, const McpFlowField::FGrid& Grid);

@@ -128,7 +128,8 @@ FString Author(UCustomizableObject& Object, USkeletalMesh& Mesh, const FString& 
 		TArray<FString> Values;
 		for (const TPair<FString, UMaterialInterface*>& Look : Looks)
 		{
-			Values.Add(FString::Printf(TEXT("(Name=\"%s\")"), *Look.Key));
+			// Escaped as the text importer reads a quoted string: a quote or backslash in a name ended it early.
+			Values.Add(FString::Printf(TEXT("(Name=\"%s\")"), *Look.Key.ReplaceCharWithEscapedChar()));
 		}
 		Choice = AddNode(*Graph, TEXT("CustomizableObjectNodeEnumParameter"), -2000, -300,
 			{{TEXT("ParameterName"), LookParameter}, {TEXT("Values"), FString::Printf(TEXT("(%s)"), *FString::Join(Values, TEXT(",")))}, {TEXT("DefaultIndex"), TEXT("0")}}, Error);

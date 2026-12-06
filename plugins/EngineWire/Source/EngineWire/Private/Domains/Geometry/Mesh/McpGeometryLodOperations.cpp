@@ -6,6 +6,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Safety/McpSafeOperationsAssetClassification.h"
+#include "ScopedTransaction.h"
 
 #if MCP_HAS_FULL_GEOMETRY_SCRIPT
 
@@ -64,7 +65,11 @@ bool HandleGenerateLODsGeometry(UEngineWireSubsystem* Self, const FString& Reque
     {
         UStaticMesh* Drawn = ResolveLodMesh(Self, RequestId, Payload, Socket);
         if (!Drawn) return true;
-        McpHandlerUtils::ApplyProgressiveLods(Drawn, LODCount); // builds and saves the asset
+        {
+            // One undo step: the asset is shared by every actor that draws it.
+            const FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "GenerateLodsOnMesh", "Generate LODs"));
+            McpHandlerUtils::ApplyProgressiveLods(Drawn, LODCount); // builds and saves the asset
+        }
         TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
         Result->SetStringField(TEXT("assetPath"), Drawn->GetPathName());
         Result->SetBoolField(TEXT("saved"), !Drawn->GetOutermost()->IsDirty());

@@ -54,7 +54,8 @@ struct FSpec
     int32 Seed = 0;
     double BlendCells = 6.0;         // the ring round hard cells solved again after erosion
     TArray<double> Start;            // the existing heights (Width x Height), or empty for BaseCm everywhere
-    bool bHoldBorder = false;        // the outermost cells keep their starting heights (hard 3)
+    TArray<double> Border;           // the ground round the region (Width x Height): a held border keeps it, from fromZ too
+    bool bHoldBorder = false;        // the outermost cells keep the ground's heights (hard 3), Border's when given
     TArray<double> TileTargets;      // landform tiles' heights (Width x Height) the ground is pulled to, or empty
     double TileWeight = 0.5;
 };

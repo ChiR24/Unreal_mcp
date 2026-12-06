@@ -12,7 +12,7 @@ namespace McpGASHandlers
 {
 namespace
 {
-// One policy of the ability: Field (the legacy `policy` as its fallback, else Default) parsed into TEnum by name, set
+// One policy of the ability: Field (else Default) parsed into TEnum by name, set
 // on the default object's protected Property through reflection, committed with a read-back. What names the policy in
 // the replies; Allowed lists the values an unknown one is refused with. A class without the property, or a value the
 // recompiled class lost, answered "<What> set" all the same; an unknown value became the default while the caller's

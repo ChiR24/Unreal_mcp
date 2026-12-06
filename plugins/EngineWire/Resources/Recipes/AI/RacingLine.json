@@ -1,5 +1,5 @@
 {
-  "description": "A racing line an actor carries for drivers to follow: its RacingSpline component runs the line round the track (closed, in driving order) and RacingSpeeds holds the speed in cm/s a car can hold at each spline point, RacingPedals the pedal the speed profile asks at each point for the car it was planned for (throttle share +, brake share -), RacingLapSeconds the lap those speeds make. manage_ai plan_racing_line fills them. RacingTargetAt(Location, LookaheadSeconds) finds the line nearest a location and gives the point a driver there should steer for (LookaheadSeconds at the line's speed ahead, at least 3 m) the speed to hold and the pedal there.",
+  "description": "A racing line an actor carries for drivers to follow: its RacingSpline component runs the line round the track (closed, in driving order) and RacingSpeeds holds the speed in cm/s a car can hold at each spline point, RacingPedals the pedal the speed profile asks at each point for the car it was planned for (throttle share +, brake share -), RacingLapSeconds the lap those speeds make. manage_ai plan_racing_line fills them; RacingReady says it has (a driver waits for it, since the speeds read before then are empty). RacingTargetAt(Location, LookaheadSeconds) finds the line nearest a location and gives the point a driver there should steer for (LookaheadSeconds at the line's speed ahead, at least 3 m) the speed to hold and the pedal there.",
   "tag": "RacingLine",
   "variables": [
     { "variableName": "RacingSpeeds", "variableType": "Array:Float", "category": "Racing Line" },
@@ -57,6 +57,29 @@
         { "edit": "connect_pins", "from": "$rlPedals.RacingPedals", "to": "$rlPedal.TargetArray" },
         { "edit": "connect_pins", "from": "$rlIndex.ReturnValue", "to": "$rlPedal.Index" },
         { "edit": "connect_pins", "from": "$rlPedal.Item", "to": "$rlAt_return.Pedal" }
+      ]
+    },
+    {
+      "id": "rlReady",
+      "functionName": "RacingReady",
+      "pure": true,
+      "inputs": [],
+      "outputs": [{ "name": "Ready", "type": "Bool" }],
+      "operations": [
+        { "edit": "create_node", "id": "rlrSpeeds", "nodeType": "VariableGet", "memberName": "RacingSpeeds" },
+        { "edit": "create_node", "id": "rlrSpeedCount", "nodeType": "CallFunction", "memberName": "Array_Length", "memberClass": "/Script/Engine.KismetArrayLibrary" },
+        { "edit": "create_node", "id": "rlrHasSpeeds", "nodeType": "CallFunction", "memberName": "Greater_IntInt", "memberClass": "/Script/Engine.KismetMathLibrary", "pinDefaults": { "B": 0 } },
+        { "edit": "create_node", "id": "rlrPedals", "nodeType": "VariableGet", "memberName": "RacingPedals" },
+        { "edit": "create_node", "id": "rlrPedalCount", "nodeType": "CallFunction", "memberName": "Array_Length", "memberClass": "/Script/Engine.KismetArrayLibrary" },
+        { "edit": "create_node", "id": "rlrHasPedals", "nodeType": "CallFunction", "memberName": "Greater_IntInt", "memberClass": "/Script/Engine.KismetMathLibrary", "pinDefaults": { "B": 0 } },
+        { "edit": "create_node", "id": "rlrBoth", "nodeType": "CallFunction", "memberName": "BooleanAND", "memberClass": "/Script/Engine.KismetMathLibrary" },
+        { "edit": "connect_pins", "from": "$rlrSpeeds.RacingSpeeds", "to": "$rlrSpeedCount.TargetArray" },
+        { "edit": "connect_pins", "from": "$rlrSpeedCount.ReturnValue", "to": "$rlrHasSpeeds.A" },
+        { "edit": "connect_pins", "from": "$rlrPedals.RacingPedals", "to": "$rlrPedalCount.TargetArray" },
+        { "edit": "connect_pins", "from": "$rlrPedalCount.ReturnValue", "to": "$rlrHasPedals.A" },
+        { "edit": "connect_pins", "from": "$rlrHasSpeeds.ReturnValue", "to": "$rlrBoth.A" },
+        { "edit": "connect_pins", "from": "$rlrHasPedals.ReturnValue", "to": "$rlrBoth.B" },
+        { "edit": "connect_pins", "from": "$rlrBoth.ReturnValue", "to": "$rlReady_return.Ready" }
       ]
     }
   ]

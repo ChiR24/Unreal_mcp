@@ -19,7 +19,7 @@ TSharedPtr<FJsonObject> McpMotionPropertyValues(const TArray<FMcpMotionProperty>
   return Values;
 }
 
-// watch: each other actor's location (and its properties) beside the sample; one that is gone is left out.
+// watch: each other actor's location and rotation (and its properties) beside the sample; one that is gone is left out.
 void McpSampleMotionWatched(const FMcpMotionRun &Run, FJsonObject &Sample) {
   if (Run.Watched.Num() == 0) {
     return;
@@ -32,6 +32,8 @@ void McpSampleMotionWatched(const FMcpMotionRun &Run, FJsonObject &Sample) {
     }
     TSharedPtr<FJsonObject> Entry = MakeShared<FJsonObject>();
     Entry->SetArrayField(TEXT("location"), McpHandlerUtils::RoundedVectorToJsonArray(Actor->GetActorLocation()));
+    const FRotator Turn = Actor->GetActorRotation(); // in every sample, so judge can read "<actor>.rotation.yaw"
+    Entry->SetArrayField(TEXT("rotation"), McpHandlerUtils::RoundedVectorToJsonArray(FVector(Turn.Pitch, Turn.Yaw, Turn.Roll)));
     if (Other.Properties.Num() > 0) {
       Entry->SetObjectField(TEXT("properties"), McpMotionPropertyValues(Other.Properties));
     }

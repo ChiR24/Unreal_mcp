@@ -58,7 +58,7 @@ TArray<FString> DeviceProfilesOf(const FString& Platform);
 /** The console variables a device profile of the platform runs with, as the engine emulates them (empty profile: the platform's base one, named after it). False: no such profile of the platform. */
 bool ProfileSettings(const FString& Platform, FString& InOutProfile, TMap<FString, FString>& OutCVars);
 
-/** A renderer setting as the device profile runs it, else the platform's config hierarchy has it, else the variable's engine default; OutSource says which (deviceProfile, config, default). */
+/** A renderer setting as the device profile runs it, else the platform's config hierarchy has it, else the variable's engine default (its value now on an engine that keeps no default); OutSource says which (deviceProfile, config, default, current). */
 FString PlatformSetting(const FString& Platform, const TCHAR* Variable, const TMap<FString, FString>* Profile = nullptr, FString* OutSource = nullptr);
 
 /** The platform's shader platforms and whether the project targets each (the editor's target platform, else its preview platforms' switches). Empty: no such platform. */

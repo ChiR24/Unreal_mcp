@@ -148,14 +148,20 @@ double DamageOf(const UGameplayEffect& Effect, const FOptions& Options, bool& bO
 
 void ReadAttributes(McpGASKit::FProblem& Problem)
 {
+    // A default is taken from the set most likely the game's own: a project Blueprint set (/Game) over a C++ one, and
+    // any set over a test or mock set a plugin ships (the engine's AbilitySystemTestAttributeSet holds a Health too).
+    TMap<FString, int32> PoolRank;
     for (TObjectIterator<UClass> It; It; ++It)
     {
         UClass* Class = *It;
+        const FString ClassName = Class->GetName();
         if (!Class->IsChildOf(UAttributeSet::StaticClass()) || Class->HasAnyClassFlags(CLASS_Abstract | CLASS_NewerVersionExists) ||
-            Class->GetName().StartsWith(TEXT("SKEL_")) || Class->GetName().StartsWith(TEXT("REINST_")))
+            ClassName.StartsWith(TEXT("SKEL_")) || ClassName.StartsWith(TEXT("REINST_")) || ClassName.StartsWith(TEXT("TRASHCLASS_")))
         {
             continue;
         }
+        const bool bTest = ClassName.Contains(TEXT("Test")) || ClassName.Contains(TEXT("Mock"));
+        const int32 Rank = bTest ? 0 : Class->GetOutermost()->GetName().StartsWith(TEXT("/Game/")) ? 2 : 1;
         const UObject* Defaults = Class->GetDefaultObject();
         for (TFieldIterator<FStructProperty> Field(Class); Field; ++Field)
         {
@@ -163,9 +169,10 @@ void ReadAttributes(McpGASKit::FProblem& Problem)
             {
                 const FString Name = Field->GetName();
                 Problem.Attributes.AddUnique(Name);
-                if (!Problem.Pool.Contains(Name))
+                if (!Problem.Pool.Contains(Name) || PoolRank.FindRef(Name) < Rank)
                 {
                     Problem.Pool.Add(Name, Field->ContainerPtrToValuePtr<FGameplayAttributeData>(Defaults)->GetBaseValue());
+                    PoolRank.Add(Name, Rank);
                 }
             }
         }

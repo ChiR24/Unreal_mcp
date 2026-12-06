@@ -49,8 +49,7 @@ public class EngineWire : ModuleRules {
         // scripts/fetch-ortools.mjs placed for this platform are staged with the plugin.
         string OrTools = Path.Combine(PluginDirectory, "Source", "ThirdParty", "ortools");
         string[] OrToolsFolders = Target.Platform == UnrealTargetPlatform.Win64 ? new string[] { "Win64-x64" }
-            : Target.Platform == UnrealTargetPlatform.Mac ? new string[] { "Mac-arm64", "Mac-x64" }
-            : Target.Platform.ToString().Contains("Arm") ? new string[] { "Linux-arm64" } : new string[] { "Linux-x64" };
+            : Target.Platform == UnrealTargetPlatform.Mac ? new string[] { "Mac-arm64", "Mac-x64" } : new string[] { "Linux-x64" };
         foreach (string Folder in OrToolsFolders.Select(F => Path.Combine(OrTools, F)).Where(Directory.Exists)) {
             foreach (string File in Directory.GetFiles(Folder, "*", SearchOption.AllDirectories)) {
                 RuntimeDependencies.Add(File);

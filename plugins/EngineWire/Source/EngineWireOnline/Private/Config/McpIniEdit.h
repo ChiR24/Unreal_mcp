@@ -9,13 +9,17 @@
 
 namespace McpIniEdit
 {
+/** False for text with a control character (a line break above all), which would end its ini line and start another. */
+bool IsLineSafe(const FString& Text);
+
 /** The project's Default<Name>.ini (Engine, Game). */
 FString DefaultFile(const TCHAR* Name);
 
 /**
  * Sets Key in Section of File and of the loaded config Branch (GEngineIni, GGameIni): one value as Key=Value, several (or
  * bArray) as an array that replaces the inherited one (!Key=ClearArray, then +Key=Value each). No values removes the
- * key's lines from the file and the key from the loaded config. False when the file cannot be written.
+ * key's lines from the file and the key from the loaded config. False, with nothing written, when the file cannot be
+ * read or written, or when Section, Key or a value would break its line (IsLineSafe; a ] in Section, an = in Key).
  */
 bool Write(const FString& File, const FString& Branch, const FString& Section, const FString& Key, const TArray<FString>& Values, bool bArray = false);
 

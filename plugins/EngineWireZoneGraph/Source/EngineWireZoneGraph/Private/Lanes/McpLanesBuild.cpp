@@ -15,6 +15,7 @@
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "ScopedTransaction.h"
 #include "ZoneGraphDelegates.h"
 #include "ZoneGraphSettings.h"
@@ -28,17 +29,25 @@ namespace
 {
 const FName LaneGraphTag(TEXT("McpLaneGraph"));
 
-// The project's lane profile of Lanes lanes of Width each way (one way: all forward), added when it has none.
+FName ProfileName(int32 Lanes, double Width, bool bOneWay)
+{
+	return FName(*FString::Printf(TEXT("EngineWire %d%s x %.0f cm"), Lanes, bOneWay ? TEXT(" one way") : TEXT(" each way"), Width));
+}
+
+const FZoneLaneProfile* FindProfile(const FName Name)
+{
+	return GetDefault<UZoneGraphSettings>()->GetLaneProfiles().FindByPredicate([Name](const FZoneLaneProfile& Each) { return Each.Name == Name; });
+}
+
+// The project's lane profile of Lanes lanes of Width each way (one way: all forward), added when it has none. The
+// project's ZoneGraph settings are a config file: that addition is not part of the level's undo step.
 FZoneLaneProfileRef EnsureProfile(int32 Lanes, double Width, bool bOneWay)
 {
-	const FName Name(*FString::Printf(TEXT("EngineWire %d%s x %.0f cm"), Lanes, bOneWay ? TEXT(" one way") : TEXT(" each way"), Width));
+	const FName Name = ProfileName(Lanes, Width, bOneWay);
 	UZoneGraphSettings* Settings = GetMutableDefault<UZoneGraphSettings>();
-	for (const FZoneLaneProfile& Each : Settings->GetLaneProfiles())
+	if (const FZoneLaneProfile* Existing = FindProfile(Name))
 	{
-		if (Each.Name == Name)
-		{
-			return FZoneLaneProfileRef(Each);
-		}
+		return FZoneLaneProfileRef(*Existing);
 	}
 	FZoneLaneProfile Profile;
 	Profile.Name = Name;
@@ -50,6 +59,10 @@ FZoneLaneProfileRef EnsureProfile(int32 Lanes, double Width, bool bOneWay)
 		Lane.Direction = bOneWay || Index >= Lanes ? EZoneLaneDirection::Forward : EZoneLaneDirection::Backward;
 	}
 	FArrayProperty* Property = FindFProperty<FArrayProperty>(UZoneGraphSettings::StaticClass(), TEXT("LaneProfiles"));
+	if (!Property)
+	{
+		return FZoneLaneProfileRef(Profile); // refused before the build (NOT_SUPPORTED): not reached
+	}
 	FScriptArrayHelper Array(Property, Property->ContainerPtrToValuePtr<void>(Settings));
 	*reinterpret_cast<FZoneLaneProfile*>(Array.GetRawPtr(Array.AddValue())) = Profile;
 	Settings->TryUpdateDefaultConfigFile();
@@ -58,7 +71,9 @@ FZoneLaneProfileRef EnsureProfile(int32 Lanes, double Width, bool bOneWay)
 
 UZoneShapeComponent* Place(UWorld* World, const FVector& Origin, const FString& Label)
 {
-	AZoneShape* Actor = World->SpawnActor<AZoneShape>(Origin, FRotator::ZeroRotator);
+	FActorSpawnParameters Params;
+	Params.ObjectFlags |= RF_Transactional; // the build's undo step takes it back
+	AZoneShape* Actor = World->SpawnActor<AZoneShape>(Origin, FRotator::ZeroRotator, Params);
 	if (!Actor)
 	{
 		return nullptr;
@@ -132,6 +147,7 @@ bool HandleBuildLaneGraph(UEngineWireSubsystem& Bridge, const FString& RequestId
 	for (const TSharedPtr<FJsonValue>& Each : *Names)
 	{
 		AActor* Actor = FindActorByNameInWorldForMcp(World, Each->AsString(), false);
+		Actor = Actor && McpCapabilityPrincipal::ActiveRequestPermitsObject(Actor) ? Actor : nullptr; // another level's road is not this caller's
 		const USplineComponent* Spline = Actor ? Actor->FindComponentByClass<USplineComponent>() : nullptr;
 		if (!Spline)
 		{
@@ -151,18 +167,42 @@ bool HandleBuildLaneGraph(UEngineWireSubsystem& Bridge, const FString& RequestId
 	PlanRoads(Roads, Join, TrimCm, Plan);
 	if (!Plan.TooShort.IsEmpty())
 	{
-		return Refuse(TEXT("ROAD_TOO_SHORT"), FString::Printf(TEXT("%s: a stretch between intersections is shorter than the %.0f cm each intersection takes from it."), *FString::Join(Plan.TooShort, TEXT(", ")), 2.0 * TrimCm));
+		return Refuse(TEXT("ROAD_TOO_SHORT"), FString::Printf(TEXT("%s: a stretch keeps under 1 m once each intersection at its ends takes its %.0f cm: move the intersections apart or narrow the roads."), *FString::Join(Plan.TooShort, TEXT(", ")), TrimCm));
 	}
-	const FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "BuildLaneGraph", "Build Lane Graph"));
+	// Every write is checked before the first: the level the shapes go into, this graph's old shapes, and a new lane
+	// profile, which is written to the project's config (outside any restricted caller's paths).
+	if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(World->GetCurrentLevel()))
+	{
+		return Refuse(TEXT("PATH_NOT_PERMITTED"), TEXT("The current level is outside this caller's paths. Nothing was changed."));
+	}
+	if (!FindProfile(ProfileName(Lanes, Width, bOneWay)) && McpCapabilityPrincipal::ActiveRequestIsPathRestricted())
+	{
+		return Refuse(TEXT("PATH_NOT_PERMITTED"), TEXT("No lane profile of this size exists, and adding one writes the project's ZoneGraph settings, outside this caller's paths. Nothing was changed."));
+	}
+	// A new profile is added through the settings' LaneProfiles array: an engine that renamed it is refused here, before
+	// anything changes, rather than stopping the editor.
+	if (!FindProfile(ProfileName(Lanes, Width, bOneWay)) && !FindFProperty<FArrayProperty>(UZoneGraphSettings::StaticClass(), TEXT("LaneProfiles")))
+	{
+		return Refuse(TEXT("NOT_SUPPORTED"), TEXT("This engine's ZoneGraph settings have no LaneProfiles array to add a lane profile to. Nothing was changed."));
+	}
 	const FString Prefix = FString::Printf(TEXT("LaneGraph_%s_"), *Name);
 	TArray<AActor*> Old;
 	for (TActorIterator<AZoneShape> It(World); It; ++It)
 	{
-		if (It->ActorHasTag(LaneGraphTag) && It->GetActorLabel().StartsWith(Prefix))
+		// This graph's own shapes only: Prefix, then Road_<n> or Junction_<n>, so "Roads" never takes "Roads_2"'s.
+		const FString Rest = It->GetActorLabel().StartsWith(Prefix) ? It->GetActorLabel().RightChop(Prefix.Len()) : FString();
+		FString Kind, Index;
+		const bool bOwn = Rest.Split(TEXT("_"), &Kind, &Index) && (Kind == TEXT("Road") || Kind == TEXT("Junction")) && Index.IsNumeric() && !Index.Contains(TEXT("."));
+		if (It->ActorHasTag(LaneGraphTag) && bOwn)
 		{
+			if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(*It))
+			{
+				return Refuse(TEXT("PATH_NOT_PERMITTED"), FString::Printf(TEXT("%s of this lane graph is in a level outside this caller's paths. Nothing was changed."), *It->GetActorLabel()));
+			}
 			Old.Add(*It);
 		}
 	}
+	const FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "BuildLaneGraph", "Build Lane Graph"));
 	for (AActor* Each : Old)
 	{
 		World->EditorDestroyActor(Each, true);
@@ -206,10 +246,12 @@ bool HandleBuildLaneGraph(UEngineWireSubsystem& Bridge, const FString& RequestId
 	}
 	// A shape registers with the builder when placed, before it has points: tell the builder where each now lies, then
 	// let each find the shapes its connectors meet.
-	FZoneGraphBuilder& Builder = World->GetSubsystem<UZoneGraphSubsystem>()->GetBuilder();
-	for (UZoneShapeComponent* Comp : Made)
+	if (UZoneGraphSubsystem* ZoneGraph = World->GetSubsystem<UZoneGraphSubsystem>())
 	{
-		Builder.OnZoneShapeComponentChanged(*Comp);
+		for (UZoneShapeComponent* Comp : Made)
+		{
+			ZoneGraph->GetBuilder().OnZoneShapeComponentChanged(*Comp);
+		}
 	}
 	for (UZoneShapeComponent* Comp : Made)
 	{

@@ -204,6 +204,13 @@ TFuture<TValueOrError<FString, FString>> FMcpEngineWireToolset::ExecuteToolInter
 		return Fail(FString::Printf(TEXT("Tool '%s' not found: the EngineWire toolset has one tool, %s.%s."),
 			*ToolName, *GetToolsetName(), GatewayTool));
 	}
+	// Checked on every call, not only when the toolset was registered: a call arriving after the integration was
+	// turned off is refused, not run under the profile's authority.
+	if (!McpEpicMcp::IntegrationOn())
+	{
+		return Fail(FString::Printf(TEXT("EngineWire refuses the call: its Epic MCP integration is off (Use Epic's Unreal MCP, or %s=1 in the editor's environment)."),
+			McpEpicMcp::IntegrationEnvVar()));
+	}
 	FString Reason;
 	const FString Token = ResolveProfileToken(Reason);
 	if (Token.IsEmpty())

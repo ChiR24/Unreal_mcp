@@ -1,6 +1,6 @@
 #include "Domains/Inspect/McpInspectShared.h"
 #include "Foundation/McpCapabilityPrincipal.h"
-#include "Foundation/McpScreenshotResample.h"
+#include "Foundation/Viewport/McpScreenshotResample.h"
 
 // inspect get_editor_state: each of its five reads below (project, editor and world settings, viewport,
 // selection) carries the count of shader jobs still compiling, since the viewport and any picture of it show
@@ -14,6 +14,12 @@ bool HandleInspectSettingsAction(
     TSharedPtr<FMcpBridgeWebSocket> RequestingSocket,
     TSharedPtr<FJsonObject> Resp)
 {
+        // Only the project's settings are read without an editor: the rest read the editor's own state.
+        if (!GEditor && !LowerSubAction.Equals(TEXT("get_project_settings")))
+        {
+            Bridge.SendAutomationError(RequestingSocket, RequestId, FString::Printf(TEXT("%s reads the editor, and none is running."), *SubAction), TEXT("NO_EDITOR"));
+            return true;
+        }
         if (LowerSubAction.Equals(TEXT("get_project_settings")))
         {
             Resp->SetStringField(TEXT("projectName"), FApp::GetProjectName());

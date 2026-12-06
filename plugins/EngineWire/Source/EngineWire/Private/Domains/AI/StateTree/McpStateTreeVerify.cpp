@@ -90,6 +90,7 @@ struct FReader
         Node.bConditional = State.EnterConditions.Num() > 0 || Member(Type, &State, TEXT("bHasRequiredEventToEnter"), false);
         Node.bCheckOnChildTarget = Member(Type, &State, TEXT("bCheckPrerequisitesWhenActivatingChildDirectly"), true);
         Node.bExternal = Kind == TEXT("LinkedAsset");
+        Node.bSubtree = Kind == TEXT("Subtree");
         Node.bTasks = Kind != TEXT("Group") &&
                       (State.SingleTask.Node.IsValid() || State.Tasks.ContainsByPredicate([](const FStateTreeEditorNode& Task) { return Task.Node.IsValid(); }));
         if (Kind == TEXT("Linked"))
@@ -153,7 +154,7 @@ bool HandleVerifyStateTree(UEngineWireSubsystem* Self, const FString& RequestId,
     }
     double MaxStates = 1000000.0;
     Payload->TryGetNumberField(TEXT("maxStates"), MaxStates);
-    Reader.Problem.MaxStates = FMath::Clamp(int32(MaxStates), 1000, 4000000);
+    Reader.Problem.MaxStates = int32(FMath::Clamp(MaxStates, 1000.0, 4000000.0));
     const FResult Result = Check(Reader.Problem);
     if (!Result.Error.IsEmpty())
     {

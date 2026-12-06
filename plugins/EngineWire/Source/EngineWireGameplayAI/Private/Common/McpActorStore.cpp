@@ -5,6 +5,9 @@
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Engine/Blueprint.h"
 #include "Engine/World.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
+#include "Foundation/McpCapabilityPrincipal.h"
+#include "Safety/McpSafeOperationsAssetClassification.h"
 #include "EngineUtils.h"
 #include "Kismet2/KismetEditorUtilities.h"
 #include "UObject/Package.h"
@@ -17,6 +20,12 @@ UBlueprint* ActorBlueprint(const FString& Path, const TCHAR* What, FString& Erro
 	if (!FPackageName::IsValidLongPackageName(PackageName))
 	{
 		Error = FString::Printf(TEXT("%s is no valid asset path (/Game/...)."), *Path);
+		return nullptr;
+	}
+	// The Blueprint is changed and saved: never engine content, and inside a path-restricted caller's prefixes.
+	if (McpSafeOperations::IsEngineContentPackage(PackageName) || !McpCapabilityPrincipal::ActiveRequestPermitsPath(PackageName))
+	{
+		Error = FString::Printf(TEXT("%s is engine content or outside the caller's allowed paths, so it does not carry %s; name a /Game path you may write."), *Path, What);
 		return nullptr;
 	}
 	const FString AssetName = FPackageName::GetLongPackageAssetName(PackageName);
@@ -36,7 +45,12 @@ UBlueprint* ActorBlueprint(const FString& Path, const TCHAR* What, FString& Erro
 		}
 		return Blueprint;
 	}
-	UPackage* Package = CreatePackage(*PackageName);
+	FString Code;
+	UPackage* Package = McpCreatePackageForNewAsset(PackageName, Error, Code);
+	if (!Package)
+	{
+		return nullptr;
+	}
 	UBlueprint* Blueprint = FKismetEditorUtilities::CreateBlueprint(AActor::StaticClass(), Package, FName(*AssetName), BPTYPE_Normal,
 		UBlueprint::StaticClass(), UBlueprintGeneratedClass::StaticClass());
 	if (!Blueprint)
@@ -49,11 +63,24 @@ UBlueprint* ActorBlueprint(const FString& Path, const TCHAR* What, FString& Erro
 	return Blueprint;
 }
 
+UBlueprint* FindBlueprint(const FString& Path)
+{
+	const FString PackageName = Path.Contains(TEXT(".")) ? FPackageName::ObjectPathToPackageName(Path) : Path;
+	if (!FPackageName::IsValidLongPackageName(PackageName))
+	{
+		return nullptr;
+	}
+	const FString ObjectPath = PackageName + TEXT(".") + FPackageName::GetLongPackageAssetName(PackageName);
+	UObject* Existing = FindObject<UObject>(nullptr, *ObjectPath);
+	return Cast<UBlueprint>(Existing ? Existing : FPackageName::DoesPackageExist(PackageName) ? LoadObject<UObject>(nullptr, *ObjectPath) : nullptr);
+}
+
 AActor* Place(UWorld* World, UClass* Class, FName Tag, const FString& Label)
 {
 	for (TActorIterator<AActor> It(World); It; ++It)
 	{
-		if (It->ActorHasTag(Tag) && It->GetActorLabel() == Label)
+		// Another level's actor a restricted caller may not change is not taken as this one.
+		if (It->ActorHasTag(Tag) && It->GetActorLabel() == Label && McpCapabilityPrincipal::ActiveRequestPermitsObject(*It))
 		{
 			if (It->GetClass() == Class)
 			{
@@ -65,6 +92,7 @@ AActor* Place(UWorld* World, UClass* Class, FName Tag, const FString& Label)
 	}
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	Params.ObjectFlags |= RF_Transactional; // the caller's undo step takes it back
 	AActor* Placed = World->SpawnActor<AActor>(Class, FTransform::Identity, Params);
 	if (Placed)
 	{

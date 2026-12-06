@@ -6,6 +6,7 @@
 // the actor descriptors (5.4+, every actor whether loaded or not), else from the actors loaded in the editor.
 
 #include "Domains/LevelStructure/Audit/McpWorldPartitionAudit.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "EngineUtils.h"
@@ -114,6 +115,12 @@ bool Handle(UEngineWireSubsystem* Bridge, const FString& RequestId, const TShare
     if (!Partition || !Partition->RuntimeHash)
     {
         Bridge->SendAutomationError(Socket, RequestId, World ? TEXT("This level does not use World Partition.") : TEXT("No editor world."), TEXT("WORLD_PARTITION_NOT_ENABLED"));
+        return true;
+    }
+    // Every World Partition actor belongs to the open level: a path-restricted caller outside it is not shown its actors.
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(World->PersistentLevel))
+    {
+        Bridge->SendAutomationError(Socket, RequestId, TEXT("The open level is outside the paths this caller may use."), TEXT("PATH_NOT_PERMITTED"));
         return true;
     }
     FProblem Problem;

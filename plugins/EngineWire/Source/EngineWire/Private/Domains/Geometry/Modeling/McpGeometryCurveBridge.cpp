@@ -103,6 +103,13 @@ bool HandleBridge(UEngineWireSubsystem* Self, const FString& RequestId,
 
             BridgeStatus = FString::Printf(TEXT("Bridged loop %d (%d verts) to loop %d (%d verts), created %d triangles"),
                 LoopIndexA, NumVertsA, LoopIndexB, NumVertsB, TrianglesCreated);
+            // Every triangle between the loops refused (each would have made an edge non-manifold): nothing was bridged.
+            if (TrianglesCreated == 0)
+            {
+                BridgeStatus = FString::Printf(TEXT("No triangle between loop %d and loop %d could be added (each would make an edge non-manifold). Nothing was changed."),
+                    LoopIndexA, LoopIndexB);
+                bBridgeFailed = true;
+            }
         }
         else
         {

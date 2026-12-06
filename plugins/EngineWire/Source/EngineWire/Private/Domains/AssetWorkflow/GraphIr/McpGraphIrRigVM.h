@@ -24,6 +24,7 @@ public:
 	virtual bool CanRead(const UObject& Asset) const override;
 	virtual bool Export(UObject& Asset, FMcpIrDocument& Out, FString& OutError) const override;
 	virtual bool Apply(UObject& Asset, const TArray<FMcpIrOp>& Ops, FMcpIrApplyResult& Out) const override;
+	virtual void Refresh(UObject& Asset) const override;
 	virtual FString CopyText(UObject& Asset, const FString& Graph, const FString& NodeId) const override;
 
 private:

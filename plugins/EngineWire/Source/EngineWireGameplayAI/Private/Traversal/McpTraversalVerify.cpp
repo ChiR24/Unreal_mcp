@@ -97,6 +97,10 @@ bool Judge(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FVerdict& Out)
 		return Refuse(TEXT("INVALID_ARGUMENT"), Error);
 	}
 	const FGraph G = Link(World, S);
+	if (G.bTimedOut)
+	{
+		return Refuse(TEXT("TIMEOUT"), FString::Printf(TEXT("Linking %d platforms passed %.0f s: narrow marginCm or raise cellCm."), S.Platforms.Num(), SurveySeconds));
+	}
 	TArray<TSharedPtr<FJsonValue>> Problems;
 	const TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
 	if (bFrom)

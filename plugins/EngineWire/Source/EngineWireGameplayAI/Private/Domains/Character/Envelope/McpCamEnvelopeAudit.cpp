@@ -98,6 +98,13 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
     V->SetStringField(TEXT("where"), F.Value);
     Violations.Add(MakeShared<FJsonValueObject>(V));
   }
+  if (EngineChecked == 0) {
+    // The pass needs the engine's own camera at one stand point at least: with none checked there is no evidence.
+    const TSharedPtr<FJsonObject> V = MakeShared<FJsonObject>();
+    V->SetStringField(TEXT("rule"), TEXT("engine"));
+    V->SetStringField(TEXT("where"), FString::Printf(TEXT("no view was checked with the engine's camera (%d stand point(s), %d view(s))"), T.Points, T.Views));
+    Violations.Add(MakeShared<FJsonValueObject>(V));
+  }
   for (const FString &Where : EngineWhere) {
     const TSharedPtr<FJsonObject> V = MakeShared<FJsonObject>();
     V->SetStringField(TEXT("rule"), TEXT("engine"));

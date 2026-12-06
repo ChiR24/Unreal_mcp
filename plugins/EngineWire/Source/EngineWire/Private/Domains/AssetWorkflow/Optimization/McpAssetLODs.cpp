@@ -26,6 +26,15 @@ static bool ApplySkeletalLodsForMcp(USkeletalMesh *Mesh, int32 NumLODs, FString 
     OutError = TEXT("has no source geometry to reduce");
     return false;
   }
+  // An LOD imported from its own file is the artist's work, not a reduction: replacing or removing it is refused.
+  for (int32 LODIndex = 1; LODIndex < Mesh->GetLODNum(); ++LODIndex) {
+    const FSkeletalMeshLODInfo *Info = Mesh->GetLODInfo(LODIndex);
+    if (Info && !Info->bHasBeenSimplified) {
+      OutError = FString::Printf(TEXT("LOD %d was imported, not generated, and generating LODs would replace it: leave this mesh out, "
+                                      "or remove its imported LODs first"), LODIndex);
+      return false;
+    }
+  }
   const ITargetPlatform *Platform = GetTargetPlatformManagerRef().GetRunningTargetPlatform();
   Mesh->Modify();
   FSkeletalMeshUpdateContext Context;
@@ -50,7 +59,10 @@ static bool ApplySkeletalLodsForMcp(USkeletalMesh *Mesh, int32 NumLODs, FString 
     OutError = FString::Printf(TEXT("ended with %d LODs (is the Skeletal Mesh Simplifier plugin enabled?)"), Mesh->GetLODNum());
     return false;
   }
-  McpSafeOperations::McpSafeAssetSave(Mesh);
+  if (!McpSafeOperations::McpSafeAssetSave(Mesh)) {
+    OutError = TEXT("has its LODs generated, but the save failed, so they are only in memory");
+    return false;
+  }
   return true;
 }
 

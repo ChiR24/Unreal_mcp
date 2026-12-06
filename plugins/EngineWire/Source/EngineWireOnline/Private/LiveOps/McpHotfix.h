@@ -10,6 +10,7 @@
 // live game, silently. Inspect reads the engine; the judge is pure.
 
 #include "CoreMinimal.h"
+#include "HAL/IConsoleManager.h"
 
 class FJsonObject;
 class FMcpBridgeWebSocket;
@@ -52,6 +53,22 @@ FInspection Inspect(const FString& FileName, const TArray<FLine>& Lines);
 bool IsProblem(const FString& Check);
 
 TSharedPtr<FJsonObject> Verify(const FInspection& Inspection);
+
+/** The priority a hotfix sets console variables at: hotfix where the engine has one, code before that. */
+inline EConsoleVariableFlags CvarPriority()
+{
+#if MCP_HAS_CVAR_SET_BY_HOTFIX
+	return ECVF_SetByHotfix;
+#else
+	return ECVF_SetByCode;
+#endif
+}
+
+/** Whether a console variable is held above that priority, so a hotfix's Set is ignored. */
+inline bool CvarOutranked(const IConsoleVariable& Cvar)
+{
+	return (static_cast<uint32>(Cvar.GetFlags()) & ECVF_SetByMask) > static_cast<uint32>(CvarPriority());
+}
 
 /** Applies a verified hotfix to this editor session, as the hotfix manager would: the count of changes made. */
 int32 Apply(const FInspection& Inspection, const TArray<FLine>& Lines);

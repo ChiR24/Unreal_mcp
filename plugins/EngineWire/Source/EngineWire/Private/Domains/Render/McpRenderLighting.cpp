@@ -45,7 +45,8 @@ bool HandleRenderLightingAction(
 
     if (SubAction == TEXT("configure_lightmass_settings"))
     {
-        UWorld* World = McpHandlerUtils::GetPlayOrEditorWorld();
+        // The level's settings, never a running game's copy, which Play throws away.
+        UWorld* World = McpHandlerUtils::GetEditorWorld();
         AWorldSettings* WorldSettings = World ? World->GetWorldSettings() : nullptr;
         if (!WorldSettings)
         {

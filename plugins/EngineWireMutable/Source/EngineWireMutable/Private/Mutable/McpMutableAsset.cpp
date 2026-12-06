@@ -6,6 +6,7 @@
 #include "Mutable/McpMutable.h"
 
 #include "EngineWireSubsystem.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetToolsCreate.h"
 
 #if MCP_HAS_MUTABLE
 #include "AssetToolsModule.h"
@@ -18,6 +19,7 @@
 #include "Misc/PackageName.h"
 #include "MuCO/CustomizableObject.h"
 #include "MuCOE/CustomizableObjectFactory.h"
+#include "Safety/McpSafeOperations.h"
 
 namespace McpMutable
 {
@@ -70,17 +72,24 @@ bool HandleMakeCustomizableObject(UEngineWireSubsystem& Bridge, const FString& R
 	}
 	IAssetTools& Tools = FModuleManager::LoadModuleChecked<FAssetToolsModule>(TEXT("AssetTools")).Get();
 	Tools.CreateUniqueAssetName(PackageName, TEXT(""), PackageName, AssetName);
-	UCustomizableObject* Object = Cast<UCustomizableObject>(Tools.CreateAsset(AssetName, FPackageName::GetLongPackagePath(PackageName), UCustomizableObject::StaticClass(),
-		NewObject<UCustomizableObjectFactory>()));
-	const FString Failed = Object ? Author(*Object, *Mesh, GetJsonStringField(Payload, TEXT("componentName"), TEXT("Body")), GetJsonStringField(Payload, TEXT("meshParameter"), TEXT("BodyMesh")),
-		GetJsonStringField(Payload, TEXT("lookParameter"), TEXT("Look")), Looks) : FString(TEXT("The customizable object asset was not created."));
+	FString MakeError, MakeCode;
+	UCustomizableObject* Object = Cast<UCustomizableObject>(McpCreateAssetChecked(AssetName, FPackageName::GetLongPackagePath(PackageName), UCustomizableObject::StaticClass(),
+		NewObject<UCustomizableObjectFactory>(), MakeError, MakeCode));
+	if (!Object)
+	{
+		Bridge.SendAutomationError(Socket, RequestId, MakeError, *MakeCode);
+		return true;
+	}
+	const FString Failed = Author(*Object, *Mesh, GetJsonStringField(Payload, TEXT("componentName"), TEXT("Body")), GetJsonStringField(Payload, TEXT("meshParameter"), TEXT("BodyMesh")),
+		GetJsonStringField(Payload, TEXT("lookParameter"), TEXT("Look")), Looks);
 	if (!Failed.IsEmpty())
 	{
-		Bridge.SendAutomationError(Socket, RequestId, Failed, TEXT("BUILD_FAILED"));
+		McpSafeOperations::McpDeleteAssetAndFile(Object->GetOutermost()->GetName());  // nothing half-built is left
+		Bridge.SendAutomationError(Socket, RequestId, Failed + TEXT(" Nothing was kept."), TEXT("BUILD_FAILED"));
 		return true;
 	}
 	const TSharedPtr<FJsonObject> Extra = MakeShared<FJsonObject>();
-	Extra->SetBoolField(TEXT("saved"), UEditorAssetLibrary::SaveLoadedAsset(Object, false));
+	Extra->SetBoolField(TEXT("saved"), McpSafeAssetSave(Object));
 	StartSweep(Bridge, RequestId, Payload, Socket, *Object, Extra);
 	return true;
 }

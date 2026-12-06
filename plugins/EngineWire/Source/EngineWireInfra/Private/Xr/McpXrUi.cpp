@@ -66,16 +66,25 @@ TArray<FString> ScreenSpaceCalls(int32 Max, int32& OutScanned)
 	return Out;
 }
 
-FString CanvasHud(UClass* Hud)
+FString CanvasHud(UClass* Hud, FString* OutNativeHud)
 {
 	if (!Hud || Hud == AHUD::StaticClass())
 	{
 		return FString();
 	}
-	// A Blueprint HUD draws when it implements Receive Draw HUD; a C++ HUD below AHUD overrides DrawHUD to draw at all.
+	// A Blueprint HUD draws when it implements Receive Draw HUD. A C++ HUD below AHUD draws only if it overrides
+	// DrawHUD, which reflection cannot see: it is named apart (a note), not counted as screen-space UI.
 	const UFunction* Draw = Hud->FindFunctionByName(TEXT("ReceiveDrawHUD"));
 	const bool bBlueprintDraws = Draw && Draw->GetOuter() != AHUD::StaticClass();
-	const bool bNative = Hud->HasAnyClassFlags(CLASS_Native);
-	return bBlueprintDraws || bNative ? FString::Printf(TEXT("%s draws on the HUD canvas"), *Hud->GetPathName()) : FString();
+	const UClass* Native = Hud;
+	while (Native && !Native->HasAnyClassFlags(CLASS_Native))
+	{
+		Native = Native->GetSuperClass();
+	}
+	if (OutNativeHud && Native && Native != AHUD::StaticClass())
+	{
+		*OutNativeHud = Native->GetPathName();
+	}
+	return bBlueprintDraws ? FString::Printf(TEXT("%s draws on the HUD canvas"), *Hud->GetPathName()) : FString();
 }
 } // namespace McpXr

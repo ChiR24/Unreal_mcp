@@ -65,21 +65,25 @@ bool Handle(UEngineWireSubsystem &Bridge, const FString &RequestId, const FStrin
   if ((Spec.bAutoLoad || Spec.bAutoSave) && !bHookable) {
     return Fail(TEXT("autoLoad and autoSave hook an Actor's BeginPlay and EndPlay or a Game Instance's Init and Shutdown: the owner is neither"), TEXT("INVALID_ARGUMENT"));
   }
-  UBlueprint *SaveGame = SaveGameAsset(Spec.SaveGamePath, true, Why);
-  if (!SaveGame) {
-    return Fail(Why, TEXT("NOT_A_SAVEGAME"));
-  }
-  if (SaveGame == Owner) {
+  // The schema is planned before a missing SaveGame Blueprint is made: a plan refused (SCHEMA_CONFLICT) left a new,
+  // empty one behind.
+  FString NotFound;
+  UBlueprint *Existing = SaveGameAsset(Spec.SaveGamePath, false, NotFound);
+  if (Existing && Existing == Owner) {
     return Fail(TEXT("ownerPath is the Blueprint whose state is saved, not the SaveGame"), TEXT("INVALID_ARGUMENT"));
   }
   TArray<FVersion> History, Planned;
-  const bool bHasSchema = SaveGame->GeneratedClass && SaveGame->GeneratedClass->FindPropertyByName(HistoryVar);
-  if (bHasSchema && !ClassHistory(*SaveGame->GeneratedClass.Get(), History)) {
-    return Fail(FString::Printf(TEXT("%s's %s does not read as a schema history: it was edited by hand"), *SaveGame->GetName(), HistoryVar), TEXT("SCHEMA_UNREADABLE"));
+  const bool bHasSchema = Existing && Existing->GeneratedClass && Existing->GeneratedClass->FindPropertyByName(HistoryVar);
+  if (bHasSchema && !ClassHistory(*Existing->GeneratedClass.Get(), History)) {
+    return Fail(FString::Printf(TEXT("%s's %s does not read as a schema history: it was edited by hand"), *Existing->GetName(), HistoryVar), TEXT("SCHEMA_UNREADABLE"));
   }
   TArray<FString> Notes;
   if (!Plan(History, Spec.Fields, Planned, Why, Notes)) {
     return Fail(Why, TEXT("SCHEMA_CONFLICT"));
+  }
+  UBlueprint *SaveGame = Existing ? Existing : SaveGameAsset(Spec.SaveGamePath, true, Why);
+  if (!SaveGame) {
+    return Fail(Why, TEXT("NOT_A_SAVEGAME"));
   }
 
   const McpBlueprintBehaviour::FSnapshot Before = McpBlueprintBehaviour::TakeSnapshot(SaveGame);

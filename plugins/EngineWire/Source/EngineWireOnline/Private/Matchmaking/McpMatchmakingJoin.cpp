@@ -7,6 +7,7 @@
 
 #if MCP_HAS_ONLINE_SESSIONS
 #include "Containers/Ticker.h"
+#include "Algo/AllOf.h"
 #include "Dom/JsonObject.h"
 #include "Engine/NetConnection.h"
 #include "Engine/NetDriver.h"
@@ -81,7 +82,17 @@ struct FMmJoin : TSharedFromThis<FMmJoin>
 	{
 		const FString Project = FPaths::ConvertRelativePathToFull(FPaths::GetProjectFilePath());
 		LogPath = FPaths::ConvertRelativePathToFull(FPaths::ProjectLogDir() / TEXT("EngineWireMatchClient.log"));
-		const FString Params = FString::Printf(TEXT("\"%s\" %s -game -nullrhi -nosound -nosplash -unattended -log -abslog=\"%s\""), *Project, *Out->ConnectString, *LogPath);
+		// The connect string comes from the online service: only an address (host:port, an IPv6 [..]:port, or a
+		// subsystem address such as EOS:<id>:GameNetDriver:<channel>) goes on the client's command line, quoted.
+		const bool bAddress = !Out->ConnectString.IsEmpty() && Out->ConnectString.Len() < 512 && !Out->ConnectString.StartsWith(TEXT("-"))
+			&& Algo::AllOf(Out->ConnectString, [](TCHAR Each) { return FChar::IsAlnum(Each) || Each == TEXT('.') || Each == TEXT(':') || Each == TEXT('-') || Each == TEXT('_') || Each == TEXT('[') || Each == TEXT(']'); });
+		if (!bAddress)
+		{
+			Out->Error = FString::Printf(TEXT("the session's connect string '%s' is no address, so no client was started"), *Out->ConnectString.Left(128));
+			End();
+			return;
+		}
+		const FString Params = FString::Printf(TEXT("\"%s\" \"%s\" -game -nullrhi -nosound -nosplash -unattended -log -abslog=\"%s\""), *Project, *Out->ConnectString, *LogPath);
 		Client = FPlatformProcess::CreateProc(FPlatformProcess::ExecutablePath(), *Params, true, true, true, nullptr, 0, nullptr, nullptr);
 		Out->bLaunched = Client.IsValid();
 		if (!Out->bLaunched)
@@ -143,7 +154,10 @@ struct FMmJoin : TSharedFromThis<FMmJoin>
 			Out->ActorChannels = Conn->ActorChannelsNum();
 			Out->PacketsFromClient = Conn->InTotalPackets - PacketsAtLogin;
 			const APlayerController* Controller = Conn->PlayerController;
-			Out->bPawnAcknowledged = Controller && Controller->GetPawn() && Controller->AcknowledgedPawn == Controller->GetPawn();
+			// A game mode may give the player no pawn (a spectator start, a menu map): the acknowledgement is then not
+			// asked for, and replication is judged on channels and packets.
+			Out->bPawnGiven = Controller && Controller->GetPawn();
+			Out->bPawnAcknowledged = Out->bPawnGiven && Controller->AcknowledgedPawn == Controller->GetPawn();
 			if (Out->bPawnAcknowledged || FPlatformTime::Seconds() - LoggedInAt >= MmSettleSeconds * 3.0)
 			{
 				End();

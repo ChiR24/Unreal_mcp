@@ -394,6 +394,11 @@ testCases.push(
     { path: 'structuredContent.result.outcome', equals: 'sampled', label: 'a dry run' },
     { path: 'structuredContent.result.spawned', equals: 0, label: 'nothing spawned' },
   ] },
+  { scenario: 'ERROR: saveAs refuses a name already kept', toolName: 'manage_level_structure', arguments: { action: 'generate_scenario', scenario: { ...SCENE, name: `${SCENARIO}_Again` }, saveAs: SCENARIO_FILE, dryRun: true }, expected: 'error|NAME_TAKEN' },
+  { scenario: 'GENERATE: replaceSaved writes over the kept file', toolName: 'manage_level_structure', arguments: { action: 'generate_scenario', scenario: { ...SCENE, name: `${SCENARIO}_Again` }, saveAs: SCENARIO_FILE, replaceSaved: true, dryRun: true }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.outcome', equals: 'sampled', label: 'a dry run' },
+    { path: 'structuredContent.result.savedAs', equals: SCENARIO_FILE, label: 'kept under the same name' },
+  ] },
   { scenario: 'GENERATE: a rule no placement can meet is proved impossible, with the rules that conflict', toolName: 'manage_level_structure', arguments: { action: 'generate_scenario', dryRun: true, scenario: { ...SCENE, name: `${SCENARIO}_Far`, require: [{ between: ['crate', 'goal'], min: 50000 }] } }, expected: 'success', assertions: [
     { path: 'structuredContent.result.outcome', equals: 'impossible', label: 'no placement exists' },
     { path: 'structuredContent.result.variants.0.conflict', includes: 'distance(crate, goal) >= 50000', label: 'the distance rule is in the conflict' },

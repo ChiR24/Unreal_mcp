@@ -8,6 +8,7 @@
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileError.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
 #include "Kismet2/BlueprintEditorUtils.h"
+#include "PackageTools.h"
 #include "EngineWireSubsystem.h"
 #include "Safety/McpSafeOperations.h"
 
@@ -26,6 +27,9 @@ struct FGASRequestContext
     FString Path;
     FString BlueprintPath;
     FString AssetPath;
+    // Whether blueprintPath's Blueprint had no unsaved changes when LoadGASBlueprintCDO loaded it (1), had some (0), or
+    // was not loaded through it (-1): a refused edit puts a clean one back from disk.
+    mutable int8 BlueprintCleanBefore = -1;
 };
 
 // False after replying INVALID_ARGUMENT "Missing blueprintPath." when the request named no Blueprint.
@@ -51,6 +55,7 @@ T* LoadGASBlueprintCDO(const FGASRequestContext& Context, UBlueprint*& OutBluepr
             FString::Printf(TEXT("Blueprint not found: %s"), *Context.BlueprintPath), TEXT("NOT_FOUND"));
         return nullptr;
     }
+    Context.BlueprintCleanBefore = OutBlueprint->GetPackage()->IsDirty() ? 0 : 1;
     T* CDO = Cast<T>(OutBlueprint->GeneratedClass->GetDefaultObject());
     if (!CDO)
     {
@@ -88,20 +93,36 @@ inline bool CommitGASBlueprintEdit(const FGASRequestContext& Context, UBlueprint
                                    TFunctionRef<bool()> IsPersisted = [] { return true; })
 {
     FBlueprintEditorUtils::MarkBlueprintAsModified(Blueprint);
+    // A refused edit stayed in the Blueprint, unsaved, with no undo step. One that had no other unsaved change is read
+    // back from disk, so the refusal leaves it as it was; one that had some keeps them (and the edit), and says so.
+    const auto PutBack = [&Context, Blueprint]() -> FString
+    {
+        UPackage* Package = Blueprint->GetPackage();
+        FText ReloadError;
+        TArray<UPackage*> Reload{Package};
+        if (Context.BlueprintCleanBefore == 1 && FPackageName::DoesPackageExist(Package->GetName()) &&
+            UPackageTools::ReloadPackages(Reload, ReloadError, EReloadPackagesInteractionMode::AssumePositive))
+        {
+            return TEXT(" The Blueprint was read back from disk: nothing was changed.");
+        }
+        return TEXT(" The edit is still in the open Blueprint, unsaved.");
+    };
     // The compiler's reason, not a guess: a cooldown effect that grants no tags failed here as "unrelated graph errors".
     FString CompileError;
     if (!McpCompileBlueprintWithError(Blueprint, CompileError))
     {
+        const FString Note = PutBack();
         Context.Subsystem->SendAutomationError(Context.RequestingSocket, Context.RequestId,
-            FString::Printf(TEXT("%s applied, but the Blueprint failed to compile, so the asset was NOT saved: %s"), What,
-                CompileError.IsEmpty() ? TEXT("the compiler gave no reason") : *CompileError),
+            FString::Printf(TEXT("%s applied, but the Blueprint failed to compile, so the asset was NOT saved: %s.%s"), What,
+                CompileError.IsEmpty() ? TEXT("the compiler gave no reason") : *CompileError, *Note),
             TEXT("COMPILE_FAILED"));
         return false;
     }
     if (!IsPersisted())
     {
+        const FString Note = PutBack();
         Context.Subsystem->SendAutomationError(Context.RequestingSocket, Context.RequestId,
-            FString::Printf(TEXT("%s did not persist onto the compiled class, so the asset was NOT saved."), What),
+            FString::Printf(TEXT("%s did not persist onto the compiled class, so the asset was NOT saved.%s"), What, *Note),
             TEXT("EDIT_NOT_APPLIED"));
         return false;
     }

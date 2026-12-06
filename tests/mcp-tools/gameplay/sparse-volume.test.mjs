@@ -29,7 +29,7 @@ const testCases = [
     { path: `${R}.verdict`, equals: 'ok', label: 'ok' },
     { path: `${R}.frames`, equals: 1, label: 'one frame' },
     { path: `${R}.rows.0.pages`, gte: 8, label: 'it holds pages' }] },
-  { scenario: 'VERIFY: the plume and the volume playing it', toolName: 'manage_effect', arguments: { action: 'verify_sparse_volume', volumePath: PLUME, actorName: ACTOR, dropRatio: 0.4, boundsJump: 0.5, maxStepFactor: 3 }, expected: 'success', assertions: [
+  { scenario: 'VERIFY: the plume and the volume playing it', toolName: 'manage_effect', arguments: { action: 'verify_sparse_volume', volumePath: PLUME, actorName: ACTOR, dropRatio: 0.4, boundsJump: 0.5, maxStepFactor: 3, maxStretch: 2 }, expected: 'success', assertions: [
     { path: `${R}.verdict`, equals: 'ok', label: 'ok' },
     { path: `${R}.problems`, length: 0, label: 'no problems' }] },
   { scenario: 'VERIFY: the actor alone names its texture', toolName: 'manage_effect', arguments: { action: 'verify_sparse_volume', actorName: ACTOR }, expected: 'success', assertions: [

@@ -75,7 +75,7 @@ export const LIGHTING_MOOD_RECORDS: readonly CapabilityRecordSource[] = [
     },
     outputProps: {
       verdict: str('The proof\'s verdict.'), proof: { ...BOUNDARY, description: 'audit_lighting_mood on the lit level.' },
-      mood: str('The mood lit.'), date: str('The day.'), hour: num('The local hour.'), time: str('The local time, HH:MM.'), utcOffset: num('Hours ahead of UTC.'),
+      mood: str('The mood lit.'), date: str('The day.'), hour: num('The local hour.'), time: str('The local time, HH:MM.'), dayOffset: num('Only when the moment solved falls on the day before (-1) or after (1) the date given (a mood solved past midnight).'), utcOffset: num('Hours ahead of UTC.'),
       sun: { ...BOUNDARY, description: '{elevation, azimuth, lux}: the sun then.' },
       moon: { ...BOUNDARY, description: '{elevation, azimuth, lux, lit}: the moon then, lit the share of its disc lit.' },
       skyLightIntensity: num('The Sky Light\'s intensity after the ratio was solved.'), exposureBias: num('The manual exposure bias solved, stops.'),

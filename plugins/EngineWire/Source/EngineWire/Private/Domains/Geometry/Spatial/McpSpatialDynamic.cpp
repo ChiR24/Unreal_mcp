@@ -117,10 +117,17 @@ void ToDynamicMesh(const McpSpatial::FMesh& Mesh, const FTransform& ToWorld, UE:
     for (int32 T = 0; T < Mesh.NumTriangles(); ++T)
     {
         const int32 Order[3] = {0, bMirror ? 1 : 2, bMirror ? 2 : 1};
-        const FIndex3i Tri(Vids[Mesh.Indices[T * 3 + Order[0]]], Vids[Mesh.Indices[T * 3 + Order[1]]], Vids[Mesh.Indices[T * 3 + Order[2]]]);
+        FIndex3i Tri(Vids[Mesh.Indices[T * 3 + Order[0]]], Vids[Mesh.Indices[T * 3 + Order[1]]], Vids[Mesh.Indices[T * 3 + Order[2]]]);
         const int32 Group = Mesh.TriGroups.IsValidIndex(T) ? Mesh.TriGroups[T] : 0;
-        const int32 Tid = Out.AppendTriangle(Tri, Group);
-        if (Tid < 0) continue; // Manifold's output has no repeated or fin edge, so this does not happen for its meshes
+        int32 Tid = Out.AppendTriangle(Tri, Group);
+        if (Tid == UE::Geometry::FDynamicMesh3::NonManifoldID)
+        {
+            // A third face on an edge (a mesh not yet repaired): its corners get vertices of their own, as the engine's
+            // own mesh conversion does, so the face is kept, not dropped.
+            for (int32 K = 0; K < 3; ++K) Tri[K] = Out.AppendVertex(Out.GetVertex(Tri[K]));
+            Tid = Out.AppendTriangle(Tri, Group);
+        }
+        if (Tid < 0) continue; // a corner repeated: a face of no area
         Materials->SetValue(Tid, Group);
         if (!bHasProps) continue;
         FIndex3i NormalTri, ColorTri;
@@ -171,6 +178,7 @@ TSharedPtr<FJsonObject> TopologyJson(const McpSpatial::FTopology& T)
     J->SetNumberField(TEXT("nonManifoldVertices"), T.NonManifoldVertices);
     J->SetNumberField(TEXT("flippedEdges"), T.InconsistentEdges);
     J->SetNumberField(TEXT("degenerateTriangles"), T.DegenerateTriangles);
+    J->SetNumberField(TEXT("zeroAreaTriangles"), T.ZeroAreaTriangles);
     J->SetNumberField(TEXT("duplicateTriangles"), T.DuplicateTriangles);
     if (T.bSelfIntersectionsChecked) J->SetNumberField(TEXT("selfIntersections"), T.SelfIntersections);
     J->SetNumberField(TEXT("shells"), T.Components);

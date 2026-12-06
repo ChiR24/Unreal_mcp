@@ -9,6 +9,8 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
+#include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/Datalog/McpRuleSets.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "NiagaraEffectType.h"
@@ -118,14 +120,27 @@ TArray<FFinding> Judge(const FRead& Read, FString* OutError)
 
 bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
-    FString Root = GetJsonStringField(Payload, TEXT("path"));
-    Root = Root.IsEmpty() ? TEXT("/Game") : Root;
+    // Through the shared path check, as every other folder read: the folder was used as sent, and "/Game/FX/" (its
+    // trailing slash kept) matched no folder and answered sound over 0 systems.
+    const FString Raw = GetJsonStringField(Payload, TEXT("path"));
+    FString Root = SanitizeProjectRelativePath(Raw.IsEmpty() ? FString(TEXT("/Game")) : Raw);
+    while (Root.Len() > 1 && Root.EndsWith(TEXT("/")))
+    {
+        Root.LeftChopInline(1);
+    }
+    if (Root.IsEmpty())
+    {
+        Bridge.SendAutomationError(Socket, RequestId, McpPathRefusalMessage(TEXT("path"), Raw), TEXT("INVALID_ARGUMENT"));
+        return true;
+    }
     FARFilter Filter;
     Filter.PackagePaths.Add(FName(*Root));
     Filter.bRecursivePaths = true;
     MCP_AR_FILTER_ADD_CLASS(Filter, UNiagaraSystem::StaticClass());
     TArray<FAssetData> Assets;
     FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get().GetAssets(Filter, Assets);
+    // A path-restricted caller audits only the systems in its own folders.
+    Assets.RemoveAll([](const FAssetData& Asset) { return !McpCapabilityPrincipal::ActiveRequestPermitsPath(Asset.PackageName.ToString()); });
     TArray<UNiagaraSystem*> Systems;
     FRead Read;
     Read.Root = Root;
@@ -160,7 +175,10 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
         Rows.Add(MakeShared<FJsonValueObject>(Row));
     }
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
-    Result->SetStringField(TEXT("verdict"), Defects > 0 ? TEXT("issues") : TEXT("sound"));
+    // Nothing read is not a sound folder: empty says the folder held no system and no data channel.
+    const bool bEmpty = Systems.Num() == 0 && Channels.Num() == 0;
+    Result->SetStringField(TEXT("verdict"), Defects > 0 ? TEXT("issues") : bEmpty ? TEXT("empty") : TEXT("sound"));
+    Result->SetStringField(TEXT("path"), Root);
     Result->SetArrayField(TEXT("findings"), Rows);
     Result->SetNumberField(TEXT("defects"), Defects);
     Result->SetNumberField(TEXT("systems"), Systems.Num());

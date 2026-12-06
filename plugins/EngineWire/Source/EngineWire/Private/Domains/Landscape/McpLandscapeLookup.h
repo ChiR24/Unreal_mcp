@@ -11,8 +11,10 @@ class UEngineWireSubsystem;
 
 namespace McpLandscapeHandlers {
 // The landscape the payload names by landscapeName (actor label), landscapePath (package) or landscapeActorPath
-// (object path), else the first landscape in the level the caller may touch. Replies and returns null when the path
-// is unsafe, nothing matches, or OutInfo is requested and the landscape has no LandscapeInfo.
+// (object path), else the only landscape in the level the caller may touch. Replies and returns null when the path
+// is unsafe, nothing matches, no selector is sent and the caller may touch more than one landscape
+// (LANDSCAPE_AMBIGUOUS: a misspelled selector field used to edit the first one), or OutInfo is requested and the
+// landscape has no LandscapeInfo.
 ENGINEWIRE_API ALandscape *ResolveLandscapeOrReply(UEngineWireSubsystem &Bridge,
                                     const FString &RequestId,
                                     const TSharedPtr<FJsonObject> &Payload,
@@ -20,9 +22,10 @@ ENGINEWIRE_API ALandscape *ResolveLandscapeOrReply(UEngineWireSubsystem &Bridge,
                                     ULandscapeInfo **OutInfo = nullptr);
 
 // The landscape a build_environment action names: by label (landscapeName) or by package or object path
-// (landscapePath, landscapeActorPath), else the first landscape in the level the caller may touch.
-// Null when nothing matches; unlike ResolveLandscapeOrReply it sends no reply.
-ALandscape *McpFindLandscape(const TSharedPtr<FJsonObject> &Payload);
+// (landscapePath, landscapeActorPath), else the only landscape in the level the caller may touch.
+// Null when nothing matches; unlike ResolveLandscapeOrReply it sends no reply. With no selector and more than one
+// landscape the caller may touch, OutAmbiguous (when given) says so and names them.
+ALandscape *McpFindLandscape(const TSharedPtr<FJsonObject> &Payload, FString *OutAmbiguous = nullptr);
 
 // A height or paint edit made through FLandscapeEditDataInterface, done as the editor's own tools do it. With edit
 // layers (every landscape from 5.6, most before) heights and paint live in a layer that a merge turns into what renders

@@ -143,6 +143,9 @@ FShakeTrace PlayShake(UClass &Class, double Scale, double Seconds) {
       break;
     }
   }
+  // The global stream is the game's too (rand() keeps no state to save): it is seeded afresh, so the game does not
+  // draw the same numbers every run after this.
+  FMath::RandInit(static_cast<int32>(FPlatformTime::Cycles()));
   // The turn over the last tenth of a second played: a shake that blends out ends near rest.
   const int32 Tail = FMath::Max(1, FMath::RoundToInt(0.1 / FrameSeconds));
   for (int32 I = FMath::Max(0, Angles.Num() - 1 - Tail); I < Angles.Num() - 1; ++I) {

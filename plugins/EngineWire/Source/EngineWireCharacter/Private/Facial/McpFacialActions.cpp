@@ -43,7 +43,7 @@ bool HandleCleanFacialAnimation(UEngineWireSubsystem& Bridge, const FString& Req
 	Cleaning.bDespike = GetJsonBoolField(Payload, TEXT("despike"), true);
 	Cleaning.bFillDropouts = GetJsonBoolField(Payload, TEXT("fillDropouts"), true);
 	Cleaning.bSmooth = GetJsonBoolField(Payload, TEXT("smooth"), true);
-	Cleaning.MinCutoffHz = GetJsonNumberField(Payload, TEXT("minCutoffHz"), Cleaning.MinCutoffHz);
+	Cleaning.MinCutoffHz = FMath::Max(0.01, GetJsonNumberField(Payload, TEXT("minCutoffHz"), Cleaning.MinCutoffHz)); // 0 froze the One Euro filter
 	Cleaning.Beta = GetJsonNumberField(Payload, TEXT("beta"), Cleaning.Beta);
 	// An asked shift wins; else a take that follows its voice is moved onto it.
 	const TSharedPtr<FJsonObject>* Sync = nullptr;
@@ -100,7 +100,7 @@ bool HandleMakeLipSync(UEngineWireSubsystem& Bridge, const FString& RequestId, c
 	{
 		return true;
 	}
-	McpAnimationHandlers::SetAnimSequenceFrames(Sequence, FMath::Max(1, Take.Frames - 1), FMath::RoundToInt(FrameRate));
+	McpAnimationHandlers::SetAnimSequenceFrames(Sequence, FMath::Max(1, Take.Frames - 1), McpAnimationHandlers::McpFrameRateOf(FrameRate));
 	WriteTake(*Sequence, Take, Rig);
 	FLimits Limits = Request.Limits();
 	Limits.MouthCurves = {Options.Jaw};

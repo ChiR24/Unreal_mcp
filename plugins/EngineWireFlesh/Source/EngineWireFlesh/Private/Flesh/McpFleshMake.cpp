@@ -14,6 +14,7 @@
 #if MCP_HAS_FLESH
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "AssetToolsModule.h"
+#include "Async/Async.h"
 #include "ChaosFlesh/ChaosDeformableSolverActor.h"
 #include "ChaosFlesh/FleshActor.h"
 #include "ChaosFlesh/FleshAsset.h"
@@ -22,7 +23,6 @@
 #include "DynamicMesh/DynamicMesh3.h"
 #include "DynamicMesh/DynamicMeshAABBTree3.h"
 #include "Editor.h"
-#include "EditorAssetLibrary.h"
 #include "Engine/StaticMesh.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
@@ -32,6 +32,8 @@
 #include "Misc/PackageName.h"
 #include "ScopedTransaction.h"
 #include "Spatial/FastWinding.h"
+#include "Safety/McpSafeOperations.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
 
 namespace McpFlesh
 {
@@ -88,6 +90,87 @@ int32 Pin(FFleshCollection& Collection, double BottomPercent)
 }
 } // namespace
 
+namespace
+{
+// The tet mesh made: the asset saved, placed when asked, and verify_flesh_asset's checks answered.
+void FinishFleshAsset(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket,
+	TUniquePtr<FFleshCollection> Collection, double CellSize, const FString& MeshName, const FString& MeshPath)
+{
+	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	if (!Collection)
+	{
+		Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("'%s' has no inside at %.1f cm cells: close the mesh, or use smaller cells."), *MeshPath, CellSize), TEXT("NO_VOLUME"));
+		return;
+	}
+	if (!World || GEditor->PlayWorld)
+	{
+		Bridge.SendAutomationError(Socket, RequestId, TEXT("Play started while the tet mesh was made: stop Play and make it again."), TEXT("PIE_ACTIVE"));
+		return;
+	}
+	const int32 Pinned = Pin(*Collection, FMath::Clamp(GetJsonNumberField(Payload, TEXT("pinBottomPercent"), 0.0), 0.0, 100.0));
+
+	FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "MakeFleshAsset", "Make Flesh Asset"));
+	FString PackageName = GetJsonStringField(Payload, TEXT("path"), TEXT("/Game/Flesh")) / GetJsonStringField(Payload, TEXT("name"), TEXT("FA_") + MeshName);
+	FString AssetName = FPackageName::GetShortName(PackageName);
+	if (FPackageName::DoesPackageExist(PackageName) || FindPackage(nullptr, *PackageName))
+	{
+		FModuleManager::LoadModuleChecked<FAssetToolsModule>(TEXT("AssetTools")).Get().CreateUniqueAssetName(PackageName, TEXT(""), PackageName, AssetName);
+	}
+	FString NewError, NewCode;
+	UFleshAsset* Asset = McpNewObjectInNewPackage<UFleshAsset>(PackageName, FName(*AssetName), NewError, NewCode);
+	if (!Asset)
+	{
+		Bridge.SendAutomationError(Socket, RequestId, NewError, *NewCode);
+		return;
+	}
+	Asset->SetFleshCollection(MoveTemp(Collection));
+	FAssetRegistryModule::AssetCreated(Asset);
+	Asset->MarkPackageDirty();
+	const bool bSaved = McpSafeAssetSave(Asset);
+
+	const TSharedPtr<FJsonObject> Result = Verify(Asset->GetPathName(), *Asset->GetFleshCollection(), FMath::Max(GetJsonNumberField(Payload, TEXT("maxAspectRatio"), 25.0), 1.5));
+	Result->SetStringField(TEXT("assetPath"), Asset->GetPathName());
+	Result->SetNumberField(TEXT("cellSizeCm"), CellSize);
+	Result->SetNumberField(TEXT("pinnedVertices"), Pinned);
+	Result->SetBoolField(TEXT("saved"), bSaved);
+	const FString ActorName = GetJsonStringField(Payload, TEXT("actorName"));
+	if (!ActorName.IsEmpty())
+	{
+		// Placed: a flesh actor on the asset, simulated by a deformable solver of its own.
+		FActorSpawnParameters Params;
+		Params.Name = MakeUniqueObjectName(World->GetCurrentLevel(), AFleshActor::StaticClass(), FName(*ActorName));
+		const FVector Location = ExtractVectorField(Payload, TEXT("location"), FVector::ZeroVector);
+		AFleshActor* Actor = World->SpawnActor<AFleshActor>(Location, FRotator::ZeroRotator, Params);
+		FActorSpawnParameters SolverParams;
+		SolverParams.Name = MakeUniqueObjectName(World->GetCurrentLevel(), ADeformableSolverActor::StaticClass(), FName(*(ActorName + TEXT("_Solver"))));
+		ADeformableSolverActor* Solver = World->SpawnActor<ADeformableSolverActor>(Location, FRotator::ZeroRotator, SolverParams);
+		if (Actor && Solver)
+		{
+			Actor->SetActorLabel(ActorName);
+			Solver->SetActorLabel(ActorName + TEXT("_Solver"));
+			Actor->GetFleshComponent()->SetRestCollection(Asset);
+			Actor->GetFleshComponent()->EnableSimulationFromActor(Solver);
+			Result->SetStringField(TEXT("actorName"), Actor->GetActorLabel());
+			Result->SetStringField(TEXT("solverName"), Solver->GetActorLabel());
+		}
+		else
+		{
+			// One without the other simulates nothing: the one that spawned goes, and the reply says why.
+			for (AActor* Spawned : {static_cast<AActor*>(Actor), static_cast<AActor*>(Solver)})
+			{
+				if (Spawned)
+				{
+					World->EditorDestroyActor(Spawned, true);
+				}
+			}
+			Result->SetStringField(TEXT("placeError"), FString::Printf(TEXT("The %s could not be spawned, so nothing was placed."), Actor ? TEXT("deformable solver") : TEXT("flesh actor")));
+		}
+	}
+	Bridge.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Made %s: %d tetrahedra at %.1f cm cells, %d pinned; %s."), *Asset->GetPathName(),
+		static_cast<int32>(Result->GetNumberField(TEXT("tetrahedra"))), CellSize, Pinned, *Result->GetStringField(TEXT("verdict"))), Result);
+}
+} // namespace
+
 bool HandleMakeFleshAsset(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
 	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
@@ -115,55 +198,22 @@ bool HandleMakeFleshAsset(UEngineWireSubsystem& Bridge, const FString& RequestId
 			TEXT("INVALID_ARGUMENT"));
 		return true;
 	}
-	TUniquePtr<FFleshCollection> Collection = Tetrahedralize(Surface, CellSize);
-	if (!Collection)
+	// The tet mesh is filled on a worker (up to 256 cells along the longest side is some 16.7 million implicit
+	// evaluations, each a nearest-point query and a winding number: seconds to minutes the editor stood still); the
+	// asset is made back on the game thread.
+	const TWeakObjectPtr<UEngineWireSubsystem> Owner(&Bridge);
+	const FString MeshName = Mesh->GetName();
+	Async(EAsyncExecution::ThreadPool, [Surface = MoveTemp(Surface), CellSize, Owner, MeshName, MeshPath, RequestId, Payload, Socket]() mutable
 	{
-		Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("'%s' has no inside at %.1f cm cells: close the mesh, or use smaller cells."), *MeshPath, CellSize), TEXT("NO_VOLUME"));
-		return true;
-	}
-	const int32 Pinned = Pin(*Collection, FMath::Clamp(GetJsonNumberField(Payload, TEXT("pinBottomPercent"), 0.0), 0.0, 100.0));
-
-	FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "MakeFleshAsset", "Make Flesh Asset"));
-	FString PackageName = GetJsonStringField(Payload, TEXT("path"), TEXT("/Game/Flesh")) / GetJsonStringField(Payload, TEXT("name"), TEXT("FA_") + Mesh->GetName());
-	FString AssetName = FPackageName::GetShortName(PackageName);
-	if (FPackageName::DoesPackageExist(PackageName) || FindPackage(nullptr, *PackageName))
-	{
-		FModuleManager::LoadModuleChecked<FAssetToolsModule>(TEXT("AssetTools")).Get().CreateUniqueAssetName(PackageName, TEXT(""), PackageName, AssetName);
-	}
-	UFleshAsset* Asset = NewObject<UFleshAsset>(CreatePackage(*PackageName), FName(*AssetName), RF_Public | RF_Standalone | RF_Transactional);
-	Asset->SetFleshCollection(MoveTemp(Collection));
-	FAssetRegistryModule::AssetCreated(Asset);
-	Asset->MarkPackageDirty();
-	const bool bSaved = UEditorAssetLibrary::SaveLoadedAsset(Asset, false);
-
-	const TSharedPtr<FJsonObject> Result = Verify(Asset->GetPathName(), *Asset->GetFleshCollection(), FMath::Max(GetJsonNumberField(Payload, TEXT("maxAspectRatio"), 25.0), 1.5));
-	Result->SetStringField(TEXT("assetPath"), Asset->GetPathName());
-	Result->SetNumberField(TEXT("cellSizeCm"), CellSize);
-	Result->SetNumberField(TEXT("pinnedVertices"), Pinned);
-	Result->SetBoolField(TEXT("saved"), bSaved);
-	const FString ActorName = GetJsonStringField(Payload, TEXT("actorName"));
-	if (!ActorName.IsEmpty())
-	{
-		// Placed: a flesh actor on the asset, simulated by a deformable solver of its own.
-		FActorSpawnParameters Params;
-		Params.Name = MakeUniqueObjectName(World->GetCurrentLevel(), AFleshActor::StaticClass(), FName(*ActorName));
-		const FVector Location = ExtractVectorField(Payload, TEXT("location"), FVector::ZeroVector);
-		AFleshActor* Actor = World->SpawnActor<AFleshActor>(Location, FRotator::ZeroRotator, Params);
-		FActorSpawnParameters SolverParams;
-		SolverParams.Name = MakeUniqueObjectName(World->GetCurrentLevel(), ADeformableSolverActor::StaticClass(), FName(*(ActorName + TEXT("_Solver"))));
-		ADeformableSolverActor* Solver = World->SpawnActor<ADeformableSolverActor>(Location, FRotator::ZeroRotator, SolverParams);
-		if (Actor && Solver)
+		TUniquePtr<FFleshCollection> Collection = Tetrahedralize(Surface, CellSize);
+		AsyncTask(ENamedThreads::GameThread, [Collection = MoveTemp(Collection), CellSize, Owner, MeshName, MeshPath, RequestId, Payload, Socket]() mutable
 		{
-			Actor->SetActorLabel(ActorName);
-			Solver->SetActorLabel(ActorName + TEXT("_Solver"));
-			Actor->GetFleshComponent()->SetRestCollection(Asset);
-			Actor->GetFleshComponent()->EnableSimulationFromActor(Solver);
-			Result->SetStringField(TEXT("actorName"), Actor->GetActorLabel());
-			Result->SetStringField(TEXT("solverName"), Solver->GetActorLabel());
-		}
-	}
-	Bridge.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Made %s: %d tetrahedra at %.1f cm cells, %d pinned; %s."), *Asset->GetPathName(),
-		static_cast<int32>(Result->GetNumberField(TEXT("tetrahedra"))), CellSize, Pinned, *Result->GetStringField(TEXT("verdict"))), Result);
+			if (UEngineWireSubsystem* Bridge = Owner.Get())
+			{
+				FinishFleshAsset(*Bridge, RequestId, Payload, Socket, MoveTemp(Collection), CellSize, MeshName, MeshPath);
+			}
+		});
+	});
 	return true;
 }
 } // namespace McpFlesh

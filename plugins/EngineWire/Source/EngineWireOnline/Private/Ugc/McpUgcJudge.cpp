@@ -17,7 +17,7 @@ const TPair<const TCHAR*, const TCHAR*> Texts[] = {
 	{TEXT("not_project_plugin"), TEXT("Not a plugin of this project (engine or marketplace): a pack is a plugin in the project's Plugins folder, cooked on its own.")},
 	{TEXT("not_content_plugin"), TEXT("The plugin cannot hold content (CanContainContent is off): there is nothing to cook into the pack.")},
 	{TEXT("code_module"), TEXT("Code modules: a shipped game loads no new code from a pack, so the pack must be content only (Blueprints are content).")},
-	{TEXT("engine_mismatch"), TEXT("The descriptor's EngineVersion is not compatible with this engine: the game refuses to mount the pack.")},
+	{TEXT("engine_mismatch"), TEXT("The descriptor's EngineVersion is not compatible with this engine: the engine (as it does for any plugin whose major, minor or patch version differs) warns and asks before loading it, and a game with no one to answer does not load it.")},
 	{TEXT("dependency_not_in_game"), TEXT("Dependencies the game does not have enabled: the pack cannot load where the game lacks them.")},
 	{TEXT("undeclared_dependency"), TEXT("Plugins the pack's content uses that its descriptor does not list: list them (make_ugc_pack does) so the pack loads after them and the cook knows them.")},
 	{TEXT("editor_only_content"), TEXT("Content using editor-only code (editor utilities, editor modules): it is not cooked, so the pack's asset fails to load in the game.")},
@@ -48,7 +48,9 @@ bool ReleaseBefore(const FString& A, const FString& B)
 			while (I < A.Len() && FChar::IsDigit(A[I])) { ++I; }
 			while (J < B.Len() && FChar::IsDigit(B[J])) { ++J; }
 			FString RunA = A.Mid(StartA, I - StartA), RunB = B.Mid(StartB, J - StartB);
-			RunA.RemoveFromStart(TEXT("0")); RunB.RemoveFromStart(TEXT("0"));
+			// Every leading zero dropped (only one was), so 007 and 7 are the same number.
+			const auto Bare = [](const FString& Run) { int32 Zeros = 0; while (Zeros < Run.Len() && Run[Zeros] == TEXT('0')) { ++Zeros; } return Run.RightChop(Zeros); };
+			RunA = Bare(RunA); RunB = Bare(RunB);
 			if (RunA.Len() != RunB.Len() || RunA != RunB)
 			{
 				return RunA.Len() != RunB.Len() ? RunA.Len() < RunB.Len() : RunA < RunB;

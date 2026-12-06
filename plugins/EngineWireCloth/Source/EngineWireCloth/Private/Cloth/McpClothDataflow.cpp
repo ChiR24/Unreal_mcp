@@ -15,38 +15,81 @@
 #include "ChaosClothAsset/ClothAsset.h"
 #include "ChaosClothAsset/ClothSimulationModel.h"
 #include "ChaosClothAsset/CollectionClothFacade.h"
+#include "Chaos/CollectionPropertyFacade.h"
 #include "Dataflow/DataflowGraph.h"
 #include "Dataflow/DataflowNode.h"
 #include "Dataflow/DataflowObject.h"
 #include "Dataflow/DataflowTerminalNode.h"
 #include "Editor.h"
-#include "EditorAssetLibrary.h"
 #include "Engine/StaticMesh.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 #include "Foundation/BridgeHelpers/Responses/McpFindings.h"
 #include "Misc/PackageName.h"
 #include "ScopedTransaction.h"
+#include "Safety/McpSafeOperations.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
 
 namespace McpCloth
 {
 namespace
 {
-// What tells two cloth builds apart: per LOD, the sim and render mesh sizes and the weight maps.
+// Folds values into a running checksum, each rounded to Unit first so float noise in an unchanged build reads equal.
+uint32 Fold(uint32 Crc, TConstArrayView<FVector3f> Values, float Unit)
+{
+	for (const FVector3f& Value : Values)
+	{
+		const FIntVector Q(FMath::RoundToInt(Value.X / Unit), FMath::RoundToInt(Value.Y / Unit), FMath::RoundToInt(Value.Z / Unit));
+		Crc = FCrc::MemCrc32(&Q, sizeof(Q), Crc);
+	}
+	return Crc;
+}
+
+// What tells two cloth builds apart: per LOD, the sim and render mesh sizes and the weight maps, and a checksum of
+// what they hold (sim and render positions to 0.01 cm, faces, each weight map's values, and the config properties).
+// Sizes and map names alone let a graph whose weights, config or positions changed pass as not stale.
 FString Shape(const TArray<TSharedRef<const FManagedArrayCollection>>& Lods)
 {
 	TArray<FString> Parts;
 	for (int32 Lod = 0; Lod < Lods.Num(); ++Lod)
 	{
 		const UE::Chaos::ClothAsset::FCollectionClothConstFacade Cloth(Lods[Lod]);
+		uint32 Crc = Fold(Fold(0, Cloth.GetSimPosition3D(), 0.01f), Cloth.GetRenderPosition(), 0.01f);
+		const TConstArrayView<FIntVector3> Faces = Cloth.GetSimIndices3D();
+		Crc = Faces.Num() ? FCrc::MemCrc32(Faces.GetData(), Faces.Num() * sizeof(FIntVector3), Crc) : Crc;
 		TArray<FString> Maps;
 		for (const FName Map : Cloth.GetWeightMapNames())
 		{
 			Maps.Add(Map.ToString());
 		}
 		Maps.Sort();
-		Parts.Add(FString::Printf(TEXT("LOD %d: %d sim vertices, %d sim faces, %d render vertices, maps [%s]"), Lod, Cloth.GetNumSimVertices3D(), Cloth.GetNumSimFaces(),
-			Cloth.GetNumRenderVertices(), *FString::Join(Maps, TEXT(", "))));
+		for (const FString& Map : Maps)
+		{
+			for (const float Weight : Cloth.GetWeightMap(FName(*Map)))
+			{
+				const int32 Q = FMath::RoundToInt(Weight * 1000.0f);
+				Crc = FCrc::MemCrc32(&Q, sizeof(Q), Crc);
+			}
+		}
+		const ::Chaos::Softs::FCollectionPropertyConstFacade Config{TSharedPtr<const FManagedArrayCollection>(Lods[Lod])};
+		TArray<FString> Properties;
+		for (int32 Key = 0; Key < Config.Num(); ++Key)
+		{
+#if MCP_HAS_COLLECTION_PROPERTY_KEY_NAME
+			const FString Name = Config.GetKeyName(Key).ToString();
+#else
+			const FString Name = Config.GetKey(Key);
+#endif
+			const FVector3f Low = Config.GetLowValue<FVector3f>(Key), High = Config.GetHighValue<FVector3f>(Key);
+			Properties.Add(FString::Printf(TEXT("%s=%g,%g,%g/%g,%g,%g/%s"), *Name, Low.X, Low.Y, Low.Z, High.X, High.Y, High.Z, *Config.GetStringValue(Key)));
+		}
+		Properties.Sort();
+		for (const FString& Property : Properties)
+		{
+			Crc = FCrc::StrCrc32(*Property, Crc);
+		}
+		Parts.Add(FString::Printf(TEXT("LOD %d: %d sim vertices, %d sim faces, %d render vertices, maps [%s], %d config properties, content %08x"), Lod,
+			Cloth.GetNumSimVertices3D(), Cloth.GetNumSimFaces(), Cloth.GetNumRenderVertices(), *FString::Join(Maps, TEXT(", ")), Properties.Num(), Crc));
 	}
 	return FString::Join(Parts, TEXT("; "));
 }
@@ -200,8 +243,19 @@ bool HandleMakeClothDataflow(UEngineWireSubsystem& Bridge, const FString& Reques
 	}
 
 	FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "MakeClothDataflow", "Make Cloth Dataflow"));
-	UDataflow* Graph = NewObject<UDataflow>(CreatePackage(*GraphPackage), FName(*GraphName), RF_Public | RF_Standalone | RF_Transactional);
-	UChaosClothAsset* Asset = NewObject<UChaosClothAsset>(CreatePackage(*AssetPackage), FName(*AssetName), RF_Public | RF_Standalone | RF_Transactional);
+	FString NewError, NewCode;
+	UPackage* GraphOuter = McpCreatePackageForNewAsset(GraphPackage, NewError, NewCode);
+	UPackage* AssetOuter = GraphOuter ? McpCreatePackageForNewAsset(AssetPackage, NewError, NewCode) : nullptr;
+	// A refusal leaves no new package behind in memory, where a later make at the same path would find it taken.
+	const auto Discard = [](UPackage* Package) { if (Package) { Package->ClearFlags(RF_Standalone); Package->MarkAsGarbage(); } };
+	if (!AssetOuter)
+	{
+		Discard(GraphOuter);
+		Bridge.SendAutomationError(Socket, RequestId, NewError, *NewCode);
+		return true;
+	}
+	UDataflow* Graph = NewObject<UDataflow>(GraphOuter, FName(*GraphName), RF_Public | RF_Standalone | RF_Transactional);
+	UChaosClothAsset* Asset = NewObject<UChaosClothAsset>(AssetOuter, FName(*AssetName), RF_Public | RF_Standalone | RF_Transactional);
 	int32 Pinned = 0;
 	const FString Failed = BuildDataflow(*Graph, *Asset, *Mesh, FMath::Clamp(GetJsonNumberField(Payload, TEXT("pinPercent"), 2.0), 0.0, 100.0),
 		GetJsonStringField(Payload, TEXT("pinSide"), TEXT("top")) == TEXT("left"), FMath::Max(GetJsonNumberField(Payload, TEXT("maxDistanceCm"), 1000.0), 0.0), Pinned);
@@ -209,13 +263,15 @@ bool HandleMakeClothDataflow(UEngineWireSubsystem& Bridge, const FString& Reques
 	{
 		Graph->ClearFlags(RF_Standalone);
 		Asset->ClearFlags(RF_Standalone);
+		Discard(GraphOuter);
+		Discard(AssetOuter);
 		Bridge.SendAutomationError(Socket, RequestId, Failed, TEXT("BUILD_FAILED"));
 		return true;
 	}
 	FAssetRegistryModule::AssetCreated(Graph);
 	FAssetRegistryModule::AssetCreated(Asset);
 	Asset->MarkPackageDirty();
-	const bool bSaved = UEditorAssetLibrary::SaveLoadedAsset(Graph, false) && UEditorAssetLibrary::SaveLoadedAsset(Asset, false);
+	const bool bSaved = McpSafeAssetSave(Graph) && McpSafeAssetSave(Asset);
 
 	const TSharedPtr<FJsonObject> Result = VerifyDataflow(*Asset, FMath::Max(GetJsonNumberField(Payload, TEXT("maxAspectRatio"), 20.0), 1.2));
 	Result->SetNumberField(TEXT("pinnedVertices"), Pinned);

@@ -30,6 +30,12 @@ namespace {
 // (in-scatter over the rest of the frame) the next intensity is the last times r_target / r_measured.
 double SolveShafts(UWorld &World, ALight &Key, const McpLightingMood::FView &V, double Target, double &OutShare, TArray<FString> &Notes) {
   ULightComponent &C = *Key.GetLightComponent();
+  // No shafts asked: the key scatters nothing in the air, set outright rather than solved down to it.
+  if (Target <= 0) {
+    C.SetVolumetricScatteringIntensity(0.f);
+    OutShare = 0;
+    return 0;
+  }
   if (C.VolumetricScatteringIntensity <= 0) {
     C.SetVolumetricScatteringIntensity(1.f);
   }
@@ -125,13 +131,24 @@ bool McpLightingHandlers::HandleVolumetricLighting(UEngineWireSubsystem &Bridge,
     return Fail(Transaction.GetRefusalDetail(), Transaction.GetRefusalCode());
   }
   TArray<FString> Made, Notes;
-  if (!Fog) {
-    Fog = World->SpawnActor<AExponentialHeightFog>();
+  AExponentialHeightFog *NewFog = Fog ? nullptr : World->SpawnActor<AExponentialHeightFog>();
+  APostProcessVolume *NewPost = Post ? nullptr : World->SpawnActor<APostProcessVolume>();
+  if ((!Fog && !NewFog) || (!Post && !NewPost) || !(Fog ? Fog : NewFog)->GetComponent()) {
+    // Nothing is set until both stand: one that was spawned goes again, so the level is as it was.
+    for (AActor *Spawned : TArray<AActor *>{NewFog, NewPost}) {
+      if (Spawned) {
+        World->EditorDestroyActor(Spawned, true);
+      }
+    }
+    return Fail(TEXT("The height fog or post-process volume could not be spawned; nothing was changed."), TEXT("SPAWN_FAILED"));
+  }
+  if (NewFog) {
+    Fog = NewFog;
     Fog->SetActorLabel(TEXT("VolumetricFog"));
     Made.Add(TEXT("VolumetricFog"));
   }
-  if (!Post) {
-    Post = World->SpawnActor<APostProcessVolume>();
+  if (NewPost) {
+    Post = NewPost;
     Post->SetActorLabel(TEXT("VolumetricLighting"));
     Post->bUnbound = true;
     Made.Add(TEXT("VolumetricLighting"));

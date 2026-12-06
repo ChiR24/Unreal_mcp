@@ -16,13 +16,17 @@
 #include "Containers/Ticker.h"
 #include "Domains/Play/McpPlaySession.h"
 #include "Editor.h"
-#include "EditorAssetLibrary.h"
 #include "EngineWireSubsystem.h"
+#include "Foundation/BridgeHelpers/Responses/McpFindings.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 #include "Foundation/Viewport/McpEditorScreenshotSupport.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Misc/PackageName.h"
+#include "PackageTools.h"
 #include "UObject/StrongObjectPtr.h"
+#include "Safety/McpSafeOperations.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
 
 namespace McpSimCache
 {
@@ -40,9 +44,12 @@ struct FRun
 	TStrongObjectPtr<UChaosCacheCollection> Baseline;
 	TWeakObjectPtr<AChaosCacheManager> Manager;
 	double Seconds = 3.0;
+	double RecordedSeconds = 0.0;  // game time recorded: short of Seconds when the wall-time cap stopped it
 	double Tolerance = 1.0;
 	double MaxSpeed = 10000.0;
 	bool bSave = true;
+	bool bNewCollection = false;  // made by this run: removed again when the run fails
+	TArray<FString> Replaced;     // caches of the collection this run records over
 	EPhase Phase = EPhase::Starting;
 	double StartReal = 0.0;
 	double StartGame = 0.0;
@@ -119,12 +126,33 @@ void Answer(FRun& Run)
 	Bridge->ClearAutomationRequestCancellation(Run.RequestId);
 	if (!Run.Failure.IsEmpty())
 	{
-		Bridge->SendAutomationError(Run.Socket, Run.RequestId, Run.Failure, *Run.FailureCode);
+		// A failed or cancelled run leaves the collection as it was: one it made is removed, and one that was there (saved,
+		// as the start required) is read back from disk, so no cache is left part re-recorded.
+		FString Restore;
+		if (UChaosCacheCollection* Collection = Run.Collection.Get())
+		{
+			UPackage* Package = Collection->GetPackage();
+			Run.Collection.Reset();
+			if (Run.bNewCollection)
+			{
+				McpSafeOperations::McpDeleteAssetAndFile(Collection->GetPathName());
+			}
+			else if (Package && Package->IsDirty())
+			{
+				FText ReloadError;
+				TArray<UPackage*> Reload{Package};
+				if (!UPackageTools::ReloadPackages(Reload, ReloadError, EReloadPackagesInteractionMode::AssumePositive))
+				{
+					Restore = FString::Printf(TEXT(" The collection could not be read back from disk (%s); its caches may be part re-recorded."), *ReloadError.ToString());
+				}
+			}
+		}
+		Bridge->SendAutomationError(Run.Socket, Run.RequestId, Run.Failure + Restore, *Run.FailureCode);
 		return;
 	}
 	UChaosCacheCollection& Collection = *Run.Collection;
 	Collection.MarkPackageDirty();
-	const bool bSaved = Run.bSave && UEditorAssetLibrary::SaveLoadedAsset(&Collection, false);
+	const bool bSaved = Run.bSave && McpSafeAssetSave(&Collection);
 	TArray<FCache> Recorded;
 	for (const FString& Label : Run.Actors)
 	{
@@ -132,8 +160,11 @@ void Answer(FRun& Run)
 	}
 	const TSharedPtr<FJsonObject> Result = Verify(Collection.GetPathName(), Recorded, Run.MaxSpeed);
 	Result->SetStringField(TEXT("collectionPath"), Collection.GetPathName());
-	Result->SetNumberField(TEXT("recordedSeconds"), Run.Seconds);
+	Result->SetNumberField(TEXT("recordedSeconds"), McpFindings::Round(Run.RecordedSeconds, 0.001));
+	Result->SetNumberField(TEXT("requestedSeconds"), Run.Seconds);
+	Result->SetBoolField(TEXT("stoppedEarly"), Run.RecordedSeconds < Run.Seconds - 1.0e-3);
 	Result->SetBoolField(TEXT("saved"), bSaved);
+	Result->SetArrayField(TEXT("replacedCaches"), McpHandlerUtils::ToJsonStringArray(Run.Replaced));
 	FString Regression = TEXT("no baseline");
 	if (Run.Baseline.IsValid())
 	{
@@ -152,7 +183,7 @@ void Answer(FRun& Run)
 			Result->SetStringField(TEXT("verdict"), TEXT("differs"));
 		}
 	}
-	Bridge->SendAutomationResponse(Run.Socket, Run.RequestId, true, FString::Printf(TEXT("Recorded %d caches over %.1f s into %s; %s (%s)."), Recorded.Num(), Run.Seconds,
+	Bridge->SendAutomationResponse(Run.Socket, Run.RequestId, true, FString::Printf(TEXT("Recorded %d caches over %.1f s into %s; %s (%s)."), Recorded.Num(), Run.RecordedSeconds,
 		*Collection.GetPathName(), *Result->GetStringField(TEXT("verdict")), *Regression), Result);
 }
 
@@ -179,6 +210,7 @@ bool Step(FRun& Run, bool bCancelled)
 	}
 	else if (Run.Phase == EPhase::Recording && (World->GetTimeSeconds() - Run.StartGame >= Run.Seconds || Real > Run.Seconds * 30.0 + 60.0))
 	{
+		Run.RecordedSeconds = World->GetTimeSeconds() - Run.StartGame;
 		StopRecording(*Run.Manager);
 		Run.Manager->Destroy();
 		Run.Phase = EPhase::Ending;
@@ -210,7 +242,12 @@ UChaosCacheCollection* CollectionAt(const FString& Path, FString& Error)
 		Error = FString::Printf(TEXT("'%s' holds an asset that is not a Chaos cache collection."), *Path);
 		return nullptr;
 	}
-	UChaosCacheCollection* Created = NewObject<UChaosCacheCollection>(CreatePackage(*Path), FName(*FPackageName::GetShortName(Path)), RF_Public | RF_Standalone | RF_Transactional);
+	FString Code;
+	UChaosCacheCollection* Created = McpNewObjectInNewPackage<UChaosCacheCollection>(Path, FName(*FPackageName::GetShortName(Path)), Error, Code);
+	if (!Created)
+	{
+		return nullptr;
+	}
 	FAssetRegistryModule::AssetCreated(Created);
 	return Created;
 }
@@ -254,12 +291,34 @@ bool HandleRecordSimCache(UEngineWireSubsystem& Bridge, const FString& RequestId
 			return true;
 		}
 	}
+	// The collection is written and saved: refused outside the caller's folders and in engine content.
+	if (McpSafeOperations::IsEngineContentPackage(Path) || !McpCapabilityPrincipal::ActiveRequestPermitsPath(Path))
+	{
+		Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s is engine content or outside this caller's paths. Nothing was recorded."), *Path), TEXT("PATH_NOT_PERMITTED"));
+		return true;
+	}
+	const bool bExisted = FPackageName::DoesPackageExist(Path) || FindPackage(nullptr, *Path) != nullptr;
 	FString Error;
 	Run->Collection.Reset(CollectionAt(Path, Error));
 	if (!Run->Collection.IsValid())
 	{
 		Bridge.SendAutomationError(Socket, RequestId, Error, TEXT("INVALID_ARGUMENT"));
 		return true;
+	}
+	// A failed run reads an existing collection back from disk, which would also drop edits not yet saved: those are
+	// saved or discarded by the user first.
+	if (bExisted && Run->Collection->GetPackage()->IsDirty())
+	{
+		Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s has unsaved changes: save or discard them first, so a failed recording can put it back. Nothing was recorded."), *Path), TEXT("COLLECTION_UNSAVED"));
+		return true;
+	}
+	Run->bNewCollection = !bExisted;
+	for (const UChaosCache* Cache : Run->Collection->GetCaches())
+	{
+		if (Cache && Run->Actors.Contains(Cache->GetName()))
+		{
+			Run->Replaced.Add(Cache->GetName());
+		}
 	}
 	Run->Bridge = &Bridge;
 	Run->RequestId = RequestId;

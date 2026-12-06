@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { rateLimitWait, startNativeProxy } from '../../src/proxy/native-proxy.js';
 
 const refused = (data: Record<string, unknown> | undefined, status = 429) =>
-  ({ status, text: '', reply: { jsonrpc: '2.0', id: 1, error: { code: -32029, message: 'limit', ...(data ? { data } : {}) } } });
+  ({ status, text: '', upstream: 'http://127.0.0.1:3000/mcp', reply: { jsonrpc: '2.0', id: 1, error: { code: -32029, message: 'limit', ...(data ? { data } : {}) } } });
 
 describe('rate limit wait', () => {
   it('waits the seconds a RATE_LIMITED refusal asks for', () => {

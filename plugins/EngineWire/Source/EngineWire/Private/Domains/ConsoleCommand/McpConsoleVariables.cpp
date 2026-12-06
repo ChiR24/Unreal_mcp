@@ -14,31 +14,6 @@ constexpr int32 MaxNames = 50;
 constexpr int32 MaxNameChars = 128;
 constexpr int32 MaxHelpChars = 200;
 
-// The layer that set the value last. The enum's values shift between versions (5.3 added Hotfix, 5.8 plugin, preview
-// and temp layers); the engine names them itself from 5.3, and before that each version's own enumerators are compared.
-const TCHAR* SetByName(EConsoleVariableFlags Flags)
-{
-#if MCP_HAS_CONSOLE_VARIABLE_SET_BY_NAME
-    return GetConsoleVariableSetByName(Flags);
-#else
-    switch (static_cast<uint32>(Flags) & static_cast<uint32>(ECVF_SetByMask))
-    {
-    case ECVF_SetByConstructor: return TEXT("Constructor");
-    case ECVF_SetByScalability: return TEXT("Scalability");
-    case ECVF_SetByGameSetting: return TEXT("GameSetting");
-    case ECVF_SetByProjectSetting: return TEXT("ProjectSetting");
-    case ECVF_SetBySystemSettingsIni: return TEXT("SystemSettingsIni");
-    case ECVF_SetByDeviceProfile: return TEXT("DeviceProfile");
-    case ECVF_SetByGameOverride: return TEXT("GameOverride");
-    case ECVF_SetByConsoleVariablesIni: return TEXT("ConsoleVariablesIni");
-    case ECVF_SetByCommandline: return TEXT("Commandline");
-    case ECVF_SetByCode: return TEXT("Code");
-    case ECVF_SetByConsole: return TEXT("Console");
-    default: return TEXT("<UNKNOWN>");
-    }
-#endif
-}
-
 const TCHAR* TypeName(const IConsoleVariable& Variable)
 {
     return Variable.IsVariableBool() ? TEXT("bool") : Variable.IsVariableInt() ? TEXT("int")
@@ -156,7 +131,7 @@ bool HandleGet(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSh
             Row->SetStringField(TEXT("value"), Variable->GetString());
         }
         Row->SetStringField(TEXT("type"), TypeName(*Variable));
-        Row->SetStringField(TEXT("setBy"), SetByName(Variable->GetFlags()));
+        Row->SetStringField(TEXT("setBy"), McpConsoleVariableSetByName(Variable->GetFlags()));
         Row->SetStringField(TEXT("help"), FirstHelpLine(*Variable));
         Variables.Add(MakeShared<FJsonValueObject>(Row));
     }

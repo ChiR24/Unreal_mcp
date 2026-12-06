@@ -62,7 +62,7 @@ const testCases = [
   { scenario: 'COMPILE: landmarks laid by their relations, the plants round them', toolName: 'manage_pcg', arguments: { action: 'compile_biome', ...laid, actorName: BIOME2, graphPath: `${FOLDER}/PCG_Landmarks`, seed: 5, cellCm: 100, maxInstances: 5000, save: false }, expected: 'success', timeoutMs: 180000, assertions: [
     { path: 'structuredContent.result.layout.placed', equals: true, label: 'a layout holds' },
     { path: 'structuredContent.result.layout.solver', equals: 'cp-sat', label: 'laid by CP-SAT' },
-    { path: 'structuredContent.result.layout.optimal', equals: true, label: 'proved the flattest' },
+    { path: 'structuredContent.result.layout.gridOptimal', equals: true, label: 'proved the flattest grid choice' },
     { path: 'structuredContent.result.layout.landmarks.1.candidates', gte: 10, label: 'the tower had spots of its own' },
     { path: 'structuredContent.result.verdict', equals: 'pass', label: 'every rule holds, landmarks and plants' },
     { path: 'structuredContent.result.proof.rules.landmark_placed.failed', equals: 0, label: 'one of each' },

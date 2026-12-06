@@ -1,5 +1,5 @@
 {
-  "description": "Breath for a swimming Character. Every OxygenInterval seconds the character checks whether its head is under water: it is swimming (its CharacterMovement is in a water physics volume) and a trace from above that volume down to its eyes enters the volume, so its eyes are inside it. Under water Oxygen drops by the interval, down to 0, and at 0 the character takes DrownDamagePerSecond damage per second (an actor with the Health behaviour dies) and OnDrowning fires; with its head out it refills at RefillPerSecond up to MaxOxygen. OnOxygenChanged reports each new value, and bHeadUnderwater holds the last check. BeginPlay starts the character at MaxOxygen.",
+  "description": "Breath for a swimming Character. Every OxygenInterval seconds the character checks whether its head is under water: it is swimming (its CharacterMovement is in a water physics volume) and a trace from a metre above that volume down to its eyes enters the volume, so its eyes are inside it (with its eyes above the water the trace ends before it reaches the volume). Under water Oxygen drops by the interval, down to 0, and at 0 the character takes DrownDamagePerSecond damage per second (an actor with the Health behaviour dies) and OnDrowning fires once, when its breath runs out (bDrowning holds it until the head is out again); with its head out it refills at RefillPerSecond up to MaxOxygen. OnOxygenChanged reports each new value, and bHeadUnderwater holds the last check. BeginPlay starts the character at MaxOxygen.",
   "tag": "Oxygen",
   "placeholders": {
     "Seconds": "Seconds of breath a full Oxygen holds, a number above 0.",
@@ -12,7 +12,8 @@
     { "variableName": "RefillPerSecond", "variableType": "Float", "defaultValue": "{{Refill}}", "category": "Oxygen", "instanceEditable": true },
     { "variableName": "DrownDamagePerSecond", "variableType": "Float", "defaultValue": "{{Damage}}", "category": "Oxygen", "instanceEditable": true },
     { "variableName": "OxygenInterval", "variableType": "Float", "defaultValue": 0.1, "category": "Oxygen" },
-    { "variableName": "bHeadUnderwater", "variableType": "Bool", "defaultValue": false, "category": "Oxygen" }
+    { "variableName": "bHeadUnderwater", "variableType": "Bool", "defaultValue": false, "category": "Oxygen" },
+    { "variableName": "bDrowning", "variableType": "Bool", "defaultValue": false, "category": "Oxygen" }
   ],
   "dispatchers": [
     { "name": "OnOxygenChanged", "parameters": [{ "name": "NewOxygen", "type": "Float" }] },
@@ -34,6 +35,7 @@
         { "edit": "create_node", "id": "oxyTop", "nodeType": "CallFunction", "memberName": "BreakVector", "memberClass": "/Script/Engine.KismetMathLibrary" },
         { "edit": "create_node", "id": "oxyEye", "nodeType": "CallFunction", "memberName": "BreakVector", "memberClass": "/Script/Engine.KismetMathLibrary" },
         { "edit": "create_node", "id": "oxyAbove", "nodeType": "CallFunction", "memberName": "MakeVector", "memberClass": "/Script/Engine.KismetMathLibrary" },
+        { "edit": "create_node", "id": "oxyClear", "nodeType": "CallFunction", "memberName": "Add_DoubleDouble", "memberClass": "/Script/Engine.KismetMathLibrary", "pinDefaults": { "B": 100 } },
         { "edit": "create_node", "id": "oxyTrace", "nodeType": "CallFunction", "memberName": "K2_LineTraceComponent", "memberClass": "/Script/Engine.PrimitiveComponent" },
         { "edit": "create_node", "id": "oxyUnderBranch", "nodeType": "Branch" },
         { "edit": "create_node", "id": "oxyUnder", "nodeType": "VariableSet", "memberName": "bHeadUnderwater", "pinDefaults": { "bHeadUnderwater": true } },
@@ -51,7 +53,8 @@
         { "edit": "connect_pins", "from": "$oxyEyes.OutLocation", "to": "$oxyEye.InVec" },
         { "edit": "connect_pins", "from": "$oxyEye.X", "to": "$oxyAbove.X" },
         { "edit": "connect_pins", "from": "$oxyEye.Y", "to": "$oxyAbove.Y" },
-        { "edit": "connect_pins", "from": "$oxyTop.Z", "to": "$oxyAbove.Z" },
+        { "edit": "connect_pins", "from": "$oxyTop.Z", "to": "$oxyClear.A" },
+        { "edit": "connect_pins", "from": "$oxyClear.ReturnValue", "to": "$oxyAbove.Z" },
         { "edit": "connect_pins", "from": "$oxyAbove.ReturnValue", "to": "$oxyTrace.TraceStart" },
         { "edit": "connect_pins", "from": "$oxyEyes.OutLocation", "to": "$oxyTrace.TraceEnd" },
         { "edit": "connect_pins", "from": "$oxyTrace.ReturnValue", "to": "$oxyUnderBranch.Condition" },
@@ -76,6 +79,10 @@
         { "edit": "create_node", "id": "oxySelf", "nodeType": "Self" },
         { "edit": "create_node", "id": "oxyHurt", "nodeType": "CallFunction", "memberName": "ApplyDamage", "memberClass": "/Script/Engine.GameplayStatics" },
         { "edit": "create_node", "id": "oxyDrowning", "nodeType": "CallDelegate", "memberName": "OnDrowning" },
+        { "edit": "create_node", "id": "oxyWasDrowning", "nodeType": "VariableGet", "memberName": "bDrowning" },
+        { "edit": "create_node", "id": "oxyFirstBranch", "nodeType": "Branch" },
+        { "edit": "create_node", "id": "oxyStartDrowning", "nodeType": "VariableSet", "memberName": "bDrowning", "pinDefaults": { "bDrowning": true } },
+        { "edit": "create_node", "id": "oxyBreathe", "nodeType": "VariableSet", "memberName": "bDrowning", "pinDefaults": { "bDrowning": false } },
         { "edit": "connect_pins", "from": "$oxyDrainHave.Oxygen", "to": "$oxyDrainSub.A" },
         { "edit": "connect_pins", "from": "$oxyDrainStep.OxygenInterval", "to": "$oxyDrainSub.B" },
         { "edit": "connect_pins", "from": "$oxyDrainSub.ReturnValue", "to": "$oxyDrainFloor.A" },
@@ -92,7 +99,10 @@
         { "edit": "connect_pins", "from": "$oxyDrainSet.then", "to": "$oxyDrainNotify.execute" },
         { "edit": "connect_pins", "from": "$oxyDrainNotify.then", "to": "$oxyEmptyBranch.execute" },
         { "edit": "connect_pins", "from": "$oxyEmptyBranch.then", "to": "$oxyHurt.execute" },
-        { "edit": "connect_pins", "from": "$oxyHurt.then", "to": "$oxyDrowning.execute" },
+        { "edit": "connect_pins", "from": "$oxyHurt.then", "to": "$oxyFirstBranch.execute" },
+        { "edit": "connect_pins", "from": "$oxyWasDrowning.bDrowning", "to": "$oxyFirstBranch.Condition" },
+        { "edit": "connect_pins", "from": "$oxyFirstBranch.else", "to": "$oxyStartDrowning.execute" },
+        { "edit": "connect_pins", "from": "$oxyStartDrowning.then", "to": "$oxyDrowning.execute" },
 
         { "edit": "create_node", "id": "oxyFillHave", "nodeType": "VariableGet", "memberName": "Oxygen" },
         { "edit": "create_node", "id": "oxyFillRate", "nodeType": "VariableGet", "memberName": "RefillPerSecond" },
@@ -111,8 +121,9 @@
         { "edit": "connect_pins", "from": "$oxyFillMax.MaxOxygen", "to": "$oxyFillCap.B" },
         { "edit": "connect_pins", "from": "$oxyFillCap.ReturnValue", "to": "$oxyFillSet.Oxygen" },
         { "edit": "connect_pins", "from": "$oxyFillSet.Output_Get", "to": "$oxyFillNotify.NewOxygen" },
-        { "edit": "connect_pins", "from": "$oxySurface.then", "to": "$oxyFillSet.execute" },
-        { "edit": "connect_pins", "from": "$oxyDry.then", "to": "$oxyFillSet.execute" },
+        { "edit": "connect_pins", "from": "$oxySurface.then", "to": "$oxyBreathe.execute" },
+        { "edit": "connect_pins", "from": "$oxyDry.then", "to": "$oxyBreathe.execute" },
+        { "edit": "connect_pins", "from": "$oxyBreathe.then", "to": "$oxyFillSet.execute" },
         { "edit": "connect_pins", "from": "$oxyFillSet.then", "to": "$oxyFillNotify.execute" }
       ]
     }

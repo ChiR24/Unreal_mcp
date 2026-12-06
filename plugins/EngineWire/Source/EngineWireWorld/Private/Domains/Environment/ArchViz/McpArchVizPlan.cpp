@@ -26,7 +26,8 @@ bool InFrustum(const FVector &Cam, double YawDeg, const FLens &Lens, const FVect
 
 TArray<FVector> Samples(const McpInterior::FRoom &Room, double SpacingCm, double InsetCm) {
   TArray<FVector> Out;
-  const double Step = FMath::Max(SpacingCm, 5.0);
+  // The spacing asked, coarser in a big room so a side holds at most 100 samples: a hall of 5 cm samples never finished.
+  const double Step = FMath::Max3(SpacingCm, 5.0, FMath::Max3(Room.Max.X - Room.Min.X, Room.Max.Y - Room.Min.Y, Room.Height) / 100.0);
   const FVector2D Min = Room.Min + FVector2D(InsetCm), Max = Room.Max - FVector2D(InsetCm);
   const int32 NX = FMath::Max(1, FMath::CeilToInt((Max.X - Min.X) / Step)), NY = FMath::Max(1, FMath::CeilToInt((Max.Y - Min.Y) / Step));
   const int32 NZ = FMath::Max(1, FMath::CeilToInt((Room.Height - 2.0 * InsetCm) / Step));
@@ -58,7 +59,8 @@ TArray<FVector> Spots(const McpInterior::FRoom &Room, double GridCm, double Clea
   if (Min.X > Max.X || Min.Y > Max.Y) {
     return Out;
   }
-  const double Step = FMath::Max(GridCm, 5.0);
+  // At most 64 spots a side, however big the room.
+  const double Step = FMath::Max3(GridCm, 5.0, FMath::Max(Max.X - Min.X, Max.Y - Min.Y) / 64.0);
   const int32 NX = FMath::FloorToInt((Max.X - Min.X) / Step), NY = FMath::FloorToInt((Max.Y - Min.Y) / Step);
   // Centred, so the spots stand evenly off both walls.
   const FVector2D Start = (Min + Max) * 0.5 - FVector2D(NX, NY) * Step * 0.5;

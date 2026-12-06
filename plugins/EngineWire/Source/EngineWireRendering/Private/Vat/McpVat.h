@@ -31,6 +31,7 @@ struct FBake
 {
 	FLayout Layout;
 	double FrameRate = 30.0;
+	int32 AnimationFrames = 0;  // frames the whole animation spans at FrameRate; more than Layout.Frames when maxFrames cut it
 	TArray<FVector3f> Rest, Offsets, Normals;
 };
 

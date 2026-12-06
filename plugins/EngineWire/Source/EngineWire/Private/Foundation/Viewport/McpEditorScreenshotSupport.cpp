@@ -126,7 +126,13 @@ bool EncodeViewShotForMcp(const TSharedPtr<FJsonObject> &Payload, TArray<FColor>
                           FIntPoint &OutSize, TArray64<uint8> &OutPng, FString &OutError) {
   OutSize = FrameSize;
   const bool bResolved = ResolveScreenshotResolutionForMcp(Payload, FrameSize, OutSize, OutError);
-  if (bResolved && OutSize != FrameSize && Bitmap.Num() >= FrameSize.X * FrameSize.Y) {
+  // A read-back shorter than the frame is no picture of it: no PNG, which each caller answers CAPTURE_FAILED.
+  if (FrameSize.X <= 0 || FrameSize.Y <= 0 || Bitmap.Num() < int64(FrameSize.X) * FrameSize.Y) {
+    OutSize = FrameSize;
+    OutPng.Reset();
+    return bResolved;
+  }
+  if (bResolved && OutSize != FrameSize) {
     TArray<FColor> Resampled;
     ResampleBitmapForMcp(Bitmap, FrameSize, Resampled, OutSize);
     Bitmap = MoveTemp(Resampled);

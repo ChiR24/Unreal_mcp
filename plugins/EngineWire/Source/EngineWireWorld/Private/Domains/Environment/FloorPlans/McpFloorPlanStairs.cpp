@@ -162,13 +162,15 @@ bool PlaceStairs(FPlan& Plan, FString& Why)
             const FRect Upper = Plan.Rooms[S.To].Rect.Grown(-0.5 * Plan.Thickness);
             TArray<TTuple<double, FVector2D, int32>> Fits; // score, foot, way up
             FStair Try = S;
+            // 10 cm steps, coarser in a big room so the search stays at most 200 x 200 feet a direction.
+            const double Step = FMath::Max(10.0, (Lower.Max - Lower.Min).GetMax() / 200.0);
             for (int32 Dir = 0; Dir < 4; ++Dir)
             {
                 Try.Dir = Dir;
                 const FVector2D Up = UpOf(Dir), Across(-Up.Y, Up.X);
-                for (double X = Lower.Min.X; X <= Lower.Max.X; X += 10.0)
+                for (double X = Lower.Min.X; X <= Lower.Max.X; X += Step)
                 {
-                    for (double Y = Lower.Min.Y; Y <= Lower.Max.Y; Y += 10.0)
+                    for (double Y = Lower.Min.Y; Y <= Lower.Max.Y; Y += Step)
                     {
                         Try.At = FVector2D(X, Y);
                         if (!Misfit(Plan, Try, Near).IsEmpty()) continue;

@@ -1,15 +1,14 @@
 #include "Domains/Level/Lifecycle/McpLevelDeletion.h"
 #include "Domains/Level/Copy/McpLevelCopyOperations.h"
 #include "Domains/Level/Lifecycle/McpLevelPathSafety.h"
-#include "Safety/McpSafeOperationsAssetSave.h"
+#include "Foundation/McpCapabilityPrincipal.h"
+#include "Safety/McpSafeOperationsLevelSave.h"
 
 #include "AssetRegistry/IAssetRegistry.h"
 #include "Engine/LevelStreaming.h"
 #include "Engine/World.h"
 #include "PackageTools.h"
 #include "UObject/Package.h"
-
-using McpSafeOperations::McpSafeAssetSave;
 
 // A level streams another through a ULevelStreaming that the level's own file holds. Removing the streaming level from
 // the open world in memory left every saved level that streams the deleted one pointing at a file that is gone: each
@@ -36,6 +35,10 @@ void RemoveSavedStreamingReferences(const FString& LongPackageName, const FStrin
         !ValidateWritableGameMapPath(PackageName, MapFilename, TEXT("Referencing level"), Message, Code)) {
       continue; // not a level in the project's own content (a Blueprint naming the level, an engine map)
     }
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsPath(PackageName)) {
+      Out.FailedLevels.Add(PackageName); // outside a restricted caller's paths: neither loaded nor changed
+      continue;
+    }
     const bool bEditorWorld = IsCurrentEditorWorldPackage(PackageName);
     UPackage* Package = FindPackage(nullptr, *PackageName);
     const bool bWasLoaded = Package != nullptr;
@@ -49,15 +52,19 @@ void RemoveSavedStreamingReferences(const FString& LongPackageName, const FStrin
       continue;
     }
     TArray<ULevelStreaming*> Streaming = World->GetStreamingLevels();
+    bool bRemoved = false;
     for (ULevelStreaming* Level : Streaming) {
       if (McpStreamsLevel(Level, LongPackageName, ObjectPath)) {
         World->RemoveStreamingLevel(Level); // the open world's loaded copy was already taken out of it
         World->MarkPackageDirty();
+        bRemoved = true;
       }
     }
-    if (bWasDirty) {
+    if (!bRemoved) {
+      // It names the level some other way (a soft reference in an actor), not as a streaming level: left as it is.
+    } else if (bWasDirty) {
       Out.UnsavedLevels.Add(PackageName);
-    } else if (McpSafeAssetSave(World)) {
+    } else if (McpSafeOperations::McpSafeLevelSave(World->PersistentLevel, PackageName)) {
       Out.CleanedLevels.Add(PackageName);
     } else {
       Out.FailedLevels.Add(PackageName);

@@ -129,7 +129,7 @@ bool HandleWidgetAuthoringGenericComponent(
 
         if (EntryClass)
         {
-            ResultJson->SetBoolField(TEXT("entryInterfaceAdded"), McpSetListEntryClass(NewWidget, EntryClass));
+            McpSetListEntryClass(NewWidget, EntryClass, ResultJson);
         }
         if (UTextBlock* TextWidget = Cast<UTextBlock>(NewWidget))
         {

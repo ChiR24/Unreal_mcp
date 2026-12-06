@@ -51,7 +51,7 @@ void FromIni(FShipRead& Read, const TCHAR* Scope, const TCHAR* IniName, const TC
 void ReadSettings(FShipRead& Read)
 {
     FromIni(Read, TEXT("android"), TEXT("Engine"), TEXT("Android"), TEXT("/Script/AndroidRuntimeSettings.AndroidRuntimeSettings"),
-            {TEXT("PackageName"), TEXT("MinSDKVersion"), TEXT("TargetSDKVersion"), TEXT("bBuildForArm64"), TEXT("bSupportsVulkan"), TEXT("bBuildForES31")});
+            {TEXT("PackageName"), TEXT("MinSDKVersion"), TEXT("TargetSDKVersion"), TEXT("bBuildForArm64"), TEXT("bSupportsVulkan"), TEXT("bBuildForES31"), TEXT("bPackageForMetaQuest")});
     FromIni(Read, TEXT("ios"), TEXT("Engine"), TEXT("IOS"), TEXT("/Script/IOSRuntimeSettings.IOSRuntimeSettings"), {TEXT("BundleIdentifier"), TEXT("MinimumiOSVersion")});
     FromIni(Read, TEXT("android_renderer"), TEXT("Engine"), TEXT("Android"), TEXT("/Script/Engine.RendererSettings"),
             {TEXT("vr.MobileMultiView"), TEXT("r.MobileHDR"), TEXT("r.DynamicGlobalIlluminationMethod")});

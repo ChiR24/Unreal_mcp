@@ -3,9 +3,10 @@
 // The landmarks' walk with the engine in the loop (McpBiomeLandmarks.h): a laid layout is walked on a Recast nav mesh
 // built in a probe world for the level's own agent, on the ground as compile_biome read it (a transient mesh of its
 // samples, the agent's steepest slope set to WalkSlopeDeg) with each landmark's own mesh standing at its pose. Walked
-// from the roads (or WalkFrom), a landmark is reached when polygons the walk reaches lie beside its footprint. One the
-// nav mesh does not reach is cut as the grid walk cuts (it, or a landmark on the rim of its ground, moves), and the
-// layout is solved again; the grid walk is the fast first answer, the nav mesh the one the level's pawns will walk.
+// from the roads (or WalkFrom), a landmark is reached when polygons the walk reaches lie beside its footprint. A layout
+// the nav mesh does not reach every landmark in is ruled out whole (the walk ran on its annealed poses, not the grid
+// spots the cut names), and the layout is solved again; the grid walk is the fast first answer, the nav mesh the one the
+// level's pawns will walk.
 
 #include "Biome/McpBiomeLandmarks.h"
 
@@ -55,7 +56,7 @@ bool OnRoad(const FLandmarkPlan& Plan, const FVector2D& At, double& Z)
 }
 } // namespace
 
-ENavStep NavStep(const FLandmarkPlan& Plan, McpCpSat::FModel& M, const TArray<FVector2D>& Grid, const TArray<int32>& Chosen, int32 Round, double Ends, FLandmarkSolve& Out)
+ENavStep NavStep(const FLandmarkPlan& Plan, McpCpSat::FModel& M, const TArray<int32>& Chosen, int32 Round, double Ends, FLandmarkSolve& Out)
 {
     if (!Plan.NavReach || Round >= Plan.NavRounds) return ENavStep::Done;
     TArray<bool> Reached;
@@ -75,7 +76,14 @@ ENavStep NavStep(const FLandmarkPlan& Plan, McpCpSat::FModel& M, const TArray<FV
         Out.Why = FString::Printf(TEXT("the nav mesh reaches no ground beside %s after %d nav round(s) (%d nav cuts)"), *FString::Join(Out.NavUnreached, TEXT(", ")), Out.NavRounds, Out.NavCuts);
         return ENavStep::Fail;
     }
-    Cut(Plan, M, Grid, Chosen, Reached, Out.NavCuts);
+    // The nav mesh walked the annealed layout, which every landmark's grid spot moved to: no part of the grid choice is
+    // known to wall the landmark off on its own (the grid walk reached it there), so the cut is the whole choice, never
+    // a spot alone. A layout ruled out is one that was walked and failed, so an answer with none left is true.
+    TArray<int32> Clause;
+    for (const int32 Spot : Chosen) Clause.Add(McpCpSat::Not(Spot));
+    M.BoolOr(Clause);
+    M.ClearHints();
+    ++Out.NavCuts;
     return ENavStep::Next;
 }
 

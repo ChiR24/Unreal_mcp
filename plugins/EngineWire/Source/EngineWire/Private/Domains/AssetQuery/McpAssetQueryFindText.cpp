@@ -262,10 +262,7 @@ bool HandleFindText(
             Filter.PackagePaths.Add(FName(*SanitizedPath));
         }
     }
-    if (Filter.PackagePaths.Num() == 0)
-    {
-        Filter.PackagePaths.Add(FName(TEXT("/Game")));
-    }
+    if (Filter.PackagePaths.Num() == 0) { Filter.PackagePaths.Add(FName(TEXT("/Game"))); }
     Filter.bRecursivePaths = true;
     Filter.bRecursiveClasses = true;
     for (const UClass* Class : {UBlueprint::StaticClass(), UDataTable::StaticClass(), UStringTable::StaticClass()})
@@ -274,6 +271,8 @@ bool HandleFindText(
     }
     TArray<FAssetData> Assets;
     FModuleManager::LoadModuleChecked<FAssetRegistryModule>("AssetRegistry").Get().GetAssets(Filter, Assets);
+    // A restricted caller scans only the assets within its paths: the rest are neither loaded nor reported.
+    Assets.RemoveAll([](const FAssetData& Each) { return !McpCapabilityPrincipal::ActiveRequestPermitsPath(Each.PackageName.ToString()); });
 
     for (const FAssetData& AssetData : Assets)
     {

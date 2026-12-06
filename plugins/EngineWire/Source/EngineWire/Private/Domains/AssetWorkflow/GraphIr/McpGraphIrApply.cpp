@@ -3,6 +3,7 @@
 // manage_asset apply_graph_ir, and the core families' registration. An apply takes ops, or a target (another asset,
 // an IR document, or with revertToSaved the asset's saved file) that it diffs against first. With a target it reads the
 // asset back afterwards and diffs again: remaining is what still differs (0 when the asset now matches the target).
+// An apply is all or none: when an op fails, the ops before it are undone. Engine content is refused (ENGINE_CONTENT).
 
 #include "Domains/AssetWorkflow/GraphIr/McpGraphIrHandlers.h"
 
@@ -83,7 +84,7 @@ bool HandleApply(UEngineWireSubsystem* Bridge, const FString& RequestId, const T
 {
 	UObject* Asset = nullptr;
 	IMcpGraphIrAdapter* Adapter = nullptr;
-	if (!LoadAsset(Bridge, RequestId, Payload, TEXT("assetPath"), Socket, Asset, Adapter))
+	if (!LoadAsset(Bridge, RequestId, Payload, TEXT("assetPath"), Socket, Asset, Adapter) || RefuseEngineContent(Bridge, RequestId, Socket, *Asset))
 	{
 		return true;
 	}
@@ -123,10 +124,12 @@ bool HandleApply(UEngineWireSubsystem* Bridge, const FString& RequestId, const T
 	}
 
 	FMcpIrApplyResult Result;
-	const bool bApplied = Adapter->Apply(*Asset, Ops, Result);
+	const EMcpApplyEnd End = ApplyAllOrNone(*Adapter, *Asset, Ops, Result);
+	const bool bApplied = End == EMcpApplyEnd::Applied;
+	const bool bRolledBack = End == EMcpApplyEnd::RolledBack;
 	TSharedPtr<FJsonObject> Out = McpHandlerUtils::CreateResultObject();
 	Out->SetStringField(TEXT("family"), Adapter->Family());
-	Out->SetNumberField(TEXT("applied"), Result.Applied);
+	Out->SetNumberField(TEXT("applied"), bRolledBack ? 0 : Result.Applied);
 	Out->SetNumberField(TEXT("total"), Ops.Num());
 	TSharedPtr<FJsonObject> Added = MakeShared<FJsonObject>();
 	for (const TPair<FString, FString>& Pair : Result.Added)
@@ -139,6 +142,7 @@ bool HandleApply(UEngineWireSubsystem* Bridge, const FString& RequestId, const T
 		Out->SetNumberField(TEXT("failedOp"), Result.FailedOp);
 		Out->SetObjectField(TEXT("failed"), OpToJson(Ops[Result.FailedOp]));
 		Out->SetStringField(TEXT("error"), Result.Error);
+		Out->SetBoolField(TEXT("rolledBack"), bRolledBack);
 	}
 	if (Target.IsValid())
 	{
@@ -155,8 +159,10 @@ bool HandleApply(UEngineWireSubsystem* Bridge, const FString& RequestId, const T
 	Out->SetBoolField(TEXT("saved"), bSaved);
 	const FString Message = bApplied
 		? FString::Printf(TEXT("Applied %d op(s) to %s%s."), Result.Applied, *Asset->GetName(), bSaved ? TEXT(" and saved it") : TEXT(""))
-		: FString::Printf(TEXT("Applied %d of %d op(s) to %s; op %d (%s) failed: %s"), Result.Applied, Ops.Num(), *Asset->GetName(), Result.FailedOp,
-			OpName(Ops[Result.FailedOp].Op), *Result.Error);
+		: bRolledBack ? FString::Printf(TEXT("Op %d (%s) failed: %s. Nothing was kept: the %d op(s) before it were undone, so %s is as it was."), Result.FailedOp,
+			OpName(Ops[Result.FailedOp].Op), *Result.Error, Result.Applied, *Asset->GetName())
+		: FString::Printf(TEXT("Applied %d of %d op(s) to %s; op %d (%s) failed: %s. The ops before it were not undone here (inside a batch, the batch's rollback owns them)."), Result.Applied,
+			Ops.Num(), *Asset->GetName(), Result.FailedOp, OpName(Ops[Result.FailedOp].Op), *Result.Error);
 	Bridge->SendAutomationResponse(Socket, RequestId, bApplied, Message, Out, bApplied ? FString() : FString(TEXT("APPLY_FAILED")));
 	return true;
 }

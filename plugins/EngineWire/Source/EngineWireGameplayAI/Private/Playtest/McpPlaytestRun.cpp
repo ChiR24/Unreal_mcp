@@ -155,6 +155,7 @@ bool HandleRunBotPlaytest(UEngineWireSubsystem& Bridge, const FString& RequestId
 		}
 	}
 	O.BudgetSeconds = FMath::Clamp(GetJsonNumberField(Payload, TEXT("seconds"), 600.0), 1.0, 36000.0);
+	O.WallSeconds = FMath::Clamp(GetJsonNumberField(Payload, TEXT("maxWallSeconds"), 120.0), 1.0, 600.0);
 	O.CellCm = FMath::Clamp(GetJsonNumberField(Payload, TEXT("cellCm"), 100.0), 10.0, 5000.0);
 	O.ActionsPerRound = FMath::Clamp(static_cast<int32>(GetJsonNumberField(Payload, TEXT("actionsPerRound"), 10.0)), 1, 200);
 	O.Seed = static_cast<int32>(GetJsonNumberField(Payload, TEXT("seed"), 1.0));
@@ -173,6 +174,10 @@ bool HandleRunBotPlaytest(UEngineWireSubsystem& Bridge, const FString& RequestId
 	}
 	const double Started = FPlatformTime::Seconds();
 	const FRun Run = Explore(World, BotClass, From.At, O);
+	if (Run.bSpawnFailed)
+	{
+		return Refuse(TEXT("SPAWN_FAILED"), FString::Printf(TEXT("The bot (%s) could not be spawned in the play world."), *BotClass->GetName()));
+	}
 	if (Run.Cells.IsEmpty())
 	{
 		return Refuse(TEXT("NO_FLOOR"), TEXT("The bot found no floor to stand on at from."));
@@ -216,6 +221,7 @@ bool HandleRunBotPlaytest(UEngineWireSubsystem& Bridge, const FString& RequestId
 	Result->SetArrayField(TEXT("goals"), GoalRows);
 	Result->SetNumberField(TEXT("cells"), Run.Cells.Num());
 	Result->SetNumberField(TEXT("rounds"), Run.Rounds);
+	Result->SetBoolField(TEXT("stoppedByWallTime"), Run.bWallTimeHit);
 	Result->SetNumberField(TEXT("simulatedSeconds"), FMath::RoundToDouble(Run.SimSeconds));
 	Result->SetBoolField(TEXT("botLost"), Run.bBotLost);
 	if (GetJsonBoolField(Payload, TEXT("compareTraversal"), false))

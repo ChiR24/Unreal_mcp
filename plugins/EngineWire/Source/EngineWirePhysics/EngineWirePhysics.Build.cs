@@ -28,7 +28,7 @@ public class EngineWirePhysics : ModuleRules
         PrivateIncludePaths.Add(Path.Combine(ModuleDirectory, "..", "EngineWire", "Private"));
         PrivateIncludePaths.Add(Path.Combine(ModuleDirectory, "Private"));
         PrivateDependencyModuleNames.AddRange(new string[] {
-            "Core", "CoreUObject", "Engine", "Json", "Projects", "UnrealEd", "AssetRegistry", "AssetTools", "EditorScriptingUtilities", "EngineWire",
+            "Core", "CoreUObject", "Engine", "Json", "Projects", "UnrealEd", "AssetRegistry", "AssetTools", "EditorScriptingUtilities", "EngineWire", "RenderCore",
             "PhysicsCore", "Chaos", "ChaosCore", "GeometryCore", "GeometryCollectionEngine"
         });
 

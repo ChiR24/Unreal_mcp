@@ -141,7 +141,7 @@ bool HandleGASEffectsExecutionCues(const FGASRequestContext& Context, const FStr
         if (!Tag.IsValid())
         {
             Bridge->SendAutomationError(RequestingSocket, RequestId,
-                FString::Printf(TEXT("Gameplay tag not registered in this project: %s. Register it in the project's GameplayTags settings first, then retry. Nothing was changed."), *CueTag),
+                FString::Printf(TEXT("Gameplay tag not registered in this project: %s. Register it first (manage_gas register_gameplay_tags), then retry. Nothing was changed."), *CueTag),
                 TEXT("GAMEPLAY_TAG_NOT_REGISTERED"));
             return true;
         }

@@ -12,7 +12,6 @@
 #include "Modules/ModuleManager.h"
 
 #if MCP_HAS_GAME_FEATURES_PUBLIC_STATE
-#include "AssetToolsModule.h"
 #include "GameFeatureData.h"
 #include "GameFeaturePluginOperationResult.h"
 #include "GameFeaturesSubsystem.h"
@@ -95,11 +94,12 @@ public:
 
 	// The engine's own Game Feature template takes the same steps (GameFeaturePluginTemplate.cpp OnPluginCreated), but
 	// leaves the asset unsaved, and registering looks for its package on disk (FPackageName::DoesPackageExist).
-	virtual bool AdoptNewPlugin(const FString& PluginName, TFunctionRef<bool(UObject* GameFeatureData)> Save) override
+	virtual bool AdoptNewPlugin(const FString& PluginName, TFunctionRef<UObject*(const FString& Name, const FString& Folder, UClass* Class)> Create,
+		TFunctionRef<bool(UObject* GameFeatureData)> Save) override
 	{
 		const TSharedPtr<IPlugin> Plugin = IPluginManager::Get().FindPlugin(PluginName);
-		UObject* Data = Plugin.IsValid() ? FModuleManager::LoadModuleChecked<FAssetToolsModule>(TEXT("AssetTools")).Get().CreateAsset(
-			PluginName, Plugin->GetMountedAssetPath(), UGameFeatureData::StaticClass(), nullptr) : nullptr;
+		const FString Root = Plugin.IsValid() ? Plugin->GetMountedAssetPath() : FString();
+		UObject* Data = Plugin.IsValid() ? Create(PluginName, Root.EndsWith(TEXT("/")) ? Root.LeftChop(1) : Root, UGameFeatureData::StaticClass()) : nullptr;
 		if (!Data || !Save(Data))
 		{
 			return false;

@@ -16,9 +16,10 @@ void Fringe(const FGrid& Grid, FFlow& Field)
 		}
 		int32 Best = INDEX_NONE;
 		double BestTime = NoWay;
+		// The way back keeps to the steps the solve takes: no ledge crossed, no blocked corner cut.
 		ForEachNeighbour(Grid, Cell, [&](int32 Neighbour, int32 Dx, int32 Dy)
 		{
-			const double Time = Grid.Open(Neighbour) ? Field.Arrival[Neighbour] + Grid.CellCm * FMath::Sqrt(double(Dx * Dx + Dy * Dy)) : NoWay;
+			const double Time = CanStep(Grid, Cell, Dx, Dy) && Field.Arrival[Neighbour] < NoWay ? Field.Arrival[Neighbour] + Grid.CellCm * FMath::Sqrt(double(Dx * Dx + Dy * Dy)) : NoWay;
 			if (Time < BestTime)
 			{
 				Best = Neighbour;

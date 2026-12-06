@@ -89,16 +89,9 @@ void WritePlan(AActor* Actor, const FSite& Site, const FSchedule& Schedule, cons
 			const McpSmartObjects::FSlot& Taken = Site.Level.Slots[Slot];
 			Targets.Add(Site.Stand[Slot]);
 			Yaws.Add(Taken.World.Rotator().Yaw);
-			// The activity the agent is there for: the first of the schedule's activities this period that the slot serves.
-			FName Doing = NAME_None;
-			for (int32 K = 0; K < Schedule.Activities.Num() && Doing.IsNone(); ++K)
-			{
-				if (Schedule.Periods[P].Demand[K] > 0 && Taken.Activities.HasTag(Schedule.Activities[K]))
-				{
-					Doing = Schedule.Activities[K].GetTagName();
-				}
-			}
-			Activities.Add(Doing);
+			// The activity the flow sent the agent there for: a slot serving several runs the mix the plan staffed.
+			const int32 Doing = Day.Activity.IsValidIndex(P) && Day.Activity[P].IsValidIndex(A) ? Day.Activity[P][A] : INDEX_NONE;
+			Activities.Add(Schedule.Activities.IsValidIndex(Doing) ? Schedule.Activities[Doing].GetTagName() : NAME_None);
 		}
 	}
 	for (int32 Minute = 0; Minute < 24 * 60; ++Minute)

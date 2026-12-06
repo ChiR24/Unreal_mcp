@@ -119,6 +119,13 @@ TSharedPtr<FJsonObject> HandleExportTexture(const TSharedPtr<FJsonObject>& Param
         TEXTURE_ERROR_RESPONSE(PathError);
     }
     FPaths::RemoveDuplicateSlashes(Absolute);
+    // A file already there (an earlier export, a hand-edited image) was replaced with no word: only with overwrite:true.
+    const bool bReplaced = IFileManager::Get().FileExists(*Absolute);
+    if (bReplaced && !GetJsonBoolField(Params, TEXT("overwrite"), false))
+    {
+        Response->SetStringField(TEXT("errorCode"), TEXT("FILE_EXISTS"));
+        TEXTURE_ERROR_RESPONSE(FString::Printf(TEXT("%s already exists. Send overwrite:true to replace it, or another outputFile. Nothing was written."), *Absolute));
+    }
     IFileManager::Get().MakeDirectory(*FPaths::GetPath(Absolute), true);
 
     const int32 Quality = FMath::Clamp(static_cast<int32>(GetJsonNumberField(Params, TEXT("quality"), 0)), 0, 100);
@@ -134,6 +141,7 @@ TSharedPtr<FJsonObject> HandleExportTexture(const TSharedPtr<FJsonObject>& Param
     Response->SetStringField(TEXT("message"), FString::Printf(TEXT("Texture '%s' exported to %s"), *Texture->GetName(), *Absolute));
     Response->SetStringField(TEXT("assetPath"), Texture->GetPathName());
     Response->SetStringField(TEXT("filePath"), Absolute);
+    Response->SetBoolField(TEXT("replaced"), bReplaced);
     Response->SetNumberField(TEXT("width"), Width);
     Response->SetNumberField(TEXT("height"), Height);
     Response->SetNumberField(TEXT("fileSize"), static_cast<double>(IFileManager::Get().FileSize(*Absolute)));

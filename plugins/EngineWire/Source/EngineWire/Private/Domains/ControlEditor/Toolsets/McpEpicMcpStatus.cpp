@@ -168,13 +168,13 @@ bool HandleEpicMcpStatus(UEngineWireSubsystem* Self, const FString& RequestId,
 		// The plugin is on, but EngineWire's bridge to it is off or not installed (or was built without its API).
 		Message = IPluginManager::Get().FindPlugin(TEXT("EngineWireEpicMcp")).IsValid()
 			? TEXT("Epic's Unreal MCP plugin is on, but EngineWire's EngineWireEpicMcp bridge, which reads the server's state "
-				"and registers the EngineWire toolset, is not running: enable_plugin ModelContextProtocol turns it on (the "
+				"and registers the EngineWire toolset, is not running: enable_plugin EngineWireEpicMcp turns it on (the "
 				"editor's next start loads it), or rebuild it against this engine if it is on already.")
 			: TEXT("Epic's Unreal MCP plugin is on, but EngineWire's EngineWireEpicMcp bridge plugin is not installed beside "
 				"EngineWire: install it to read the server's state and register the EngineWire toolset.");
 		if (IPluginManager::Get().FindPlugin(TEXT("EngineWireEpicMcp")).IsValid())
 		{
-			Result->SetObjectField(TEXT("nextCall"), EnablePluginCall(TEXT("ModelContextProtocol")));
+			Result->SetObjectField(TEXT("nextCall"), EnablePluginCall(TEXT("EngineWireEpicMcp")));
 		}
 	}
 

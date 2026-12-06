@@ -48,8 +48,8 @@ TSharedPtr<FJsonObject> Verify(const FRound& Round)
 		TEXT("The client travelled to the session's address but the host's net driver never saw its connection: the address or port is not the listen server's, or a firewall drops it."), Why);
 	McpFindings::Finding(Problems, TEXT("client_not_logged_in"), Join.bConnected && !Join.bLoggedIn ? 1 : 0,
 		TEXT("The client connected but never logged in (no PlayerController): the game mode refused it (PreLogin, a full server) or the handshake failed."), Why);
-	McpFindings::Finding(Problems, TEXT("not_replicating"), Join.bLoggedIn && (Join.ActorChannels == 0 || Join.PacketsFromClient == 0 || !Join.bPawnAcknowledged) ? 1 : 0,
-		TEXT("The client logged in but replication did not make the round trip: no actor channels open to it, no packets from it, or it never acknowledged the pawn the server gave it."), Why);
+	McpFindings::Finding(Problems, TEXT("not_replicating"), Join.bLoggedIn && (Join.ActorChannels == 0 || Join.PacketsFromClient == 0 || (Join.bPawnGiven && !Join.bPawnAcknowledged)) ? 1 : 0,
+		TEXT("The client logged in but replication did not make the round trip: no actor channels open to it, no packets from it, or it never acknowledged the pawn the server gave it (a game mode that gives no pawn is judged on channels and packets)."), Why);
 	McpFindings::Finding(Notes, TEXT("query_filters_ignored"), Round.ResultsOffQuery > 0 ? Round.ResultsOffQuery : 0,
 		TEXT("Results that do not match the query came back: this subsystem does not apply query settings, so the game must filter results itself."));
 	McpFindings::Finding(Notes, TEXT("lan_only"), Round.Subsystem == TEXT("NULL") ? 1 : 0, TEXT("The Null subsystem finds LAN sessions only (a broadcast beacon); online matchmaking needs a platform service (EOS, Steam)."));
@@ -81,6 +81,7 @@ TSharedPtr<FJsonObject> Verify(const FRound& Round)
 		J->SetNumberField(TEXT("loginMs"), McpFindings::Round(Join.LoginMs, 1.0));
 		J->SetNumberField(TEXT("actorChannels"), Join.ActorChannels);
 		J->SetNumberField(TEXT("packetsFromClient"), Join.PacketsFromClient);
+		J->SetBoolField(TEXT("pawnGiven"), Join.bPawnGiven);
 		J->SetBoolField(TEXT("pawnAcknowledged"), Join.bPawnAcknowledged);
 		J->SetStringField(TEXT("error"), Join.Error);
 		TArray<TSharedPtr<FJsonValue>> Log;

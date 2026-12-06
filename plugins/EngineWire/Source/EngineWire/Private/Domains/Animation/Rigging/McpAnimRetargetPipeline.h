@@ -99,7 +99,16 @@ inline UIKRigDefinition *McpBuildIKRig(USkeletalMesh *Mesh,
   UIKRigDefinition *Rig =
       LoadObject<UIKRigDefinition>(nullptr, *(PackagePath / AssetName), nullptr, LOAD_NoWarn);
   if (Rig == nullptr) {
+    // A new rig: engine content, a caller's paths and the name are checked first (the engine call checks none).
+    FString Code;
+    if (!McpCheckNewAssetPath(PackagePath / AssetName, OutError, Code)) {
+      return nullptr;
+    }
     Rig = MCP_IKRIG_CREATE_NEW_ASSET(PackagePath, AssetName);
+  } else if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Rig) ||
+             McpSafeOperations::IsEngineContentPackage(Rig->GetOutermost()->GetName())) {
+    OutError = FString::Printf(TEXT("The IK Rig %s is engine content or outside this caller's paths, so it is not rebuilt."), *Rig->GetPathName());
+    return nullptr;
   }
   if (Rig == nullptr) {
     OutError = FString::Printf(TEXT("Could not create IK Rig %s/%s"),
@@ -131,15 +140,25 @@ inline UIKRetargeter *McpBuildRetargeter(UIKRigDefinition *SourceRig,
                                          const FString &PackagePath,
                                          const FString &AssetName,
                                          FString &OutError) {
-  UPackage *Package = McpCreatePackageOrNull(PackagePath / AssetName);
-  if (Package == nullptr) {
-    OutError = FString::Printf(TEXT("Could not create package %s/%s"),
-                               *PackagePath, *AssetName);
-    return nullptr;
+  // The retargeter a run before made for this pair (this session or an earlier one, on disk) is rebuilt in place, with
+  // the ops someone added to it kept: making a new package over it lost them, or, in the same session, failed.
+  const FString Full = PackagePath / AssetName;
+  UIKRetargeter *Retargeter = LoadObject<UIKRetargeter>(nullptr, *(Full + TEXT(".") + AssetName), nullptr, LOAD_NoWarn | LOAD_Quiet);
+  const bool bExisting = Retargeter != nullptr;
+  if (bExisting) {
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Retargeter) || McpSafeOperations::IsEngineContentPackage(Full)) {
+      OutError = FString::Printf(TEXT("The IK Retargeter %s is engine content or outside this caller's paths, so it is not rebuilt."), *Full);
+      return nullptr;
+    }
+    Retargeter->Modify();
+  } else {
+    FString Code;
+    UPackage *Package = McpCreatePackageForNewAsset(Full, OutError, Code);
+    if (Package == nullptr) {
+      return nullptr;
+    }
+    Retargeter = NewObject<UIKRetargeter>(Package, UIKRetargeter::StaticClass(), FName(*AssetName), RF_Public | RF_Standalone | RF_Transactional);
   }
-  UIKRetargeter *Retargeter = NewObject<UIKRetargeter>(
-      Package, UIKRetargeter::StaticClass(), FName(*AssetName),
-      RF_Public | RF_Standalone | RF_Transactional);
   UIKRetargeterController *Controller =
       UIKRetargeterController::GetController(Retargeter);
   if (Controller == nullptr) {
@@ -152,7 +171,9 @@ inline UIKRetargeter *McpBuildRetargeter(UIKRigDefinition *SourceRig,
   // and the target pose was never matched to the source, so the arms hung wide. Build it the way the editor's own
   // retarget window does: the default stack (pelvis motion, FK chains, IK, root motion, curves), chains mapped below,
   // then an auto-aligned target pose with the IK pass off.
-  Controller->AddDefaultOps();
+  if (!bExisting || Controller->GetNumRetargetOps() == 0) {
+    Controller->AddDefaultOps();
+  }
   // Exact first so identically named chains bind to their twin, then fuzzy for
   // the rest: two rigs characterized from different templates agree on most
   // chain names but not all, and an unmapped chain silently drops that limb.
@@ -164,7 +185,9 @@ inline UIKRetargeter *McpBuildRetargeter(UIKRigDefinition *SourceRig,
   if (FIKRetargetRunIKRigOp *RunIK = Controller->GetFirstRetargetOpOfType<FIKRetargetRunIKRigOp>()) {
     RunIK->SetEnabled(false);
   }
-  FAssetRegistryModule::AssetCreated(Retargeter);
+  if (!bExisting) {
+    FAssetRegistryModule::AssetCreated(Retargeter);
+  }
   Retargeter->MarkPackageDirty();
   McpSafeOperations::McpSafeAssetSave(Retargeter);
   return Retargeter;

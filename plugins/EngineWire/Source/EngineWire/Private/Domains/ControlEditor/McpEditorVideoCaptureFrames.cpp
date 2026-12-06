@@ -6,6 +6,9 @@
 
 #include "Async/Async.h"
 #include "Audio.h"
+#include "Dom/JsonObject.h"
+#include "Editor.h"
+#include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "AudioDevice.h"
 #include "AudioDeviceManager.h"
 #include "AudioMixerDevice.h"
@@ -33,13 +36,18 @@ FMcpVideoCapture &Capture() {
 }
 
 FString FindFfmpegForMcp(const FString &Given) {
-  if (!Given.IsEmpty()) return FPaths::FileExists(Given) ? Given : FString();
 #if PLATFORM_WINDOWS
-  const TCHAR *Exe = TEXT("ffmpeg.exe");
   const TCHAR *Sep = TEXT(";");
 #else
-  const TCHAR *Exe = TEXT("ffmpeg");
   const TCHAR *Sep = TEXT(":");
+#endif
+  // A path names its file; a bare name (ffmpeg, ffmpeg.exe) is looked up on PATH, as the encoder setting takes it.
+  const bool bBare = !Given.Contains(TEXT("/")) && !Given.Contains(TEXT("\\"));
+  if (!Given.IsEmpty() && !bBare) return FPaths::FileExists(Given) ? Given : FString();
+#if PLATFORM_WINDOWS
+  const FString Exe = Given.IsEmpty() ? FString(TEXT("ffmpeg.exe")) : FPaths::GetExtension(Given).IsEmpty() ? Given + TEXT(".exe") : Given;
+#else
+  const FString Exe = Given.IsEmpty() ? FString(TEXT("ffmpeg")) : Given;
 #endif
   TArray<FString> Dirs;
   FPlatformMisc::GetEnvironmentVariable(TEXT("PATH")).ParseIntoArray(Dirs, Sep, true);
@@ -173,6 +181,7 @@ bool StartAudioForMcp(FMcpVideoCapture &C, UWorld *PlayWorld, double Now, FStrin
     }
     C.AudioClock = Now;
   }
+  // The duration only reserves the buffer (FMixerSubmix::OnStartRecordingOutput): recording runs on past it to the stop.
   static_cast<Audio::FMixerDevice *>(Device)->StartRecording(nullptr, C.MaxSeconds > 0.0 ? float(C.MaxSeconds) : 600.0f);
   C.bAudio = true;
   return true;
@@ -248,6 +257,47 @@ void PollEncodeForMcp(FMcpVideoCapture &C) {
   C.bEncoding = false;
   C.bEncoded = C.EncoderExit == 0 && FPaths::FileExists(C.VideoPath);
   if (!C.bEncoded) C.EncodeError = FString::Printf(TEXT("ffmpeg exited with code %d"), C.EncoderExit);
+}
+
+/** Seconds on the capture's clock: wall time, or the play world's real-time clock, which a fixed step advances. */
+double ClockForMcp(const FMcpVideoCapture &C) {
+  if (C.bGameClock) {
+    if (UWorld *World = GEditor ? GEditor->PlayWorld.Get() : nullptr) return World->GetRealTimeSeconds();
+  }
+  return FPlatformTime::Seconds();
+}
+
+TSharedPtr<FJsonObject> StatusForMcp(FMcpVideoCapture &C) {
+  PollEncodeForMcp(C);
+  TSharedPtr<FJsonObject> R = McpHandlerUtils::CreateResultObject();
+  R->SetStringField(TEXT("state"), C.bActive ? TEXT("recording") : C.bEncoding || C.bWriting ? TEXT("encoding") : TEXT("stopped"));
+  R->SetStringField(TEXT("name"), C.Name);
+  R->SetStringField(TEXT("frameDirectory"), C.Dir);
+  const double End = C.bActive ? ClockForMcp(C) : C.StopSeconds;
+  const double Elapsed = C.StartSeconds > 0.0 ? End - C.StartSeconds : 0.0;
+  R->SetNumberField(TEXT("seconds"), Elapsed);
+  R->SetNumberField(TEXT("framesRequested"), C.Requested);
+  R->SetNumberField(TEXT("framesCaptured"), C.Written);
+  R->SetNumberField(TEXT("framesFailed"), C.Failed + C.WriteFailures->GetValue());
+  R->SetNumberField(TEXT("averageFps"), Elapsed > 0.0 ? C.Written / Elapsed : 0.0);
+  R->SetNumberField(TEXT("targetFps"), C.Fps);
+  R->SetStringField(TEXT("clock"), C.bGameClock ? TEXT("game") : TEXT("wall"));
+  R->SetNumberField(TEXT("width"), C.Size.X);
+  R->SetNumberField(TEXT("height"), C.Size.Y);
+  if (!C.StopReason.IsEmpty() && !C.bActive) R->SetStringField(TEXT("stopReason"), C.StopReason);
+  if (C.bAudio || !C.AudioPath.IsEmpty() || !C.AudioError.IsEmpty()) {
+    R->SetStringField(TEXT("audioClock"), C.bAudioNonRealtime ? TEXT("game") : TEXT("wall"));
+    if (!C.AudioPath.IsEmpty()) R->SetStringField(TEXT("audioPath"), C.AudioPath);
+    if (C.AudioSeconds > 0.0) R->SetNumberField(TEXT("audioSeconds"), C.AudioSeconds);
+    if (!C.AudioError.IsEmpty()) R->SetStringField(TEXT("audioError"), C.AudioError);
+  }
+  if (!C.bActive) {
+    R->SetStringField(TEXT("videoPath"), C.bEncoded ? C.VideoPath : FString());
+    R->SetBoolField(TEXT("encoded"), C.bEncoded);
+    if (!C.EncodeLog.IsEmpty()) R->SetStringField(TEXT("encodeCommand"), C.EncodeLog);
+    if (!C.EncodeError.IsEmpty() && !C.bEncoding && !C.bWriting) R->SetStringField(TEXT("encodeError"), C.EncodeError);
+  }
+  return R;
 }
 
 }  // namespace McpVideoCapture

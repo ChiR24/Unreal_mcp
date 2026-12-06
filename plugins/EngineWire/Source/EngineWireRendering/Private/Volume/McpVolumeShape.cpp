@@ -7,6 +7,8 @@
 
 #include "Volume/McpVolume.h"
 
+#include "Async/ParallelFor.h"
+
 namespace McpVolume
 {
 namespace
@@ -76,7 +78,8 @@ TArray<float> Density(EShape Shape, int32 Resolution, int32 Frame, int32 Frames,
 	TArray<float> Out;
 	Out.SetNumZeroed(Resolution * Resolution * Resolution);
 	const float Time = Frames > 1 ? static_cast<float>(Frame) / (Frames - 1) : 1.f;
-	for (int32 Z = 0; Z < Resolution; ++Z)
+	// Slices on all cores: the noise is a pure function of the voxel, so each slice is written by one worker.
+	ParallelFor(Resolution, [&Out, Shape, Resolution, Time, Seed, Strength](int32 Z)
 	{
 		for (int32 Y = 0; Y < Resolution; ++Y)
 		{
@@ -85,6 +88,36 @@ TArray<float> Density(EShape Shape, int32 Resolution, int32 Frame, int32 Frames,
 				const FVector3f At((X + 0.5f) / Resolution, (Y + 0.5f) / Resolution, (Z + 0.5f) / Resolution);
 				const float Value = FMath::Clamp(static_cast<float>(Strength) * (Shape == EShape::Plume ? Plume(At, Time, Seed) : Cloud(At, Seed)), 0.f, 1.f);
 				Out[(Z * Resolution + Y) * Resolution + X] = Value < 0.03f ? 0.f : Value;
+			}
+		}
+	});
+	return Out;
+}
+FCrop Crop(const TArray<float>& Voxels, int32 Resolution)
+{
+	FCrop Out;
+	Out.Min = FIntVector(Resolution);
+	Out.Max = FIntVector::ZeroValue;
+	for (int32 Index = 0; Index < Voxels.Num(); ++Index)
+	{
+		if (Voxels[Index] > 0.f)
+		{
+			const FIntVector At(Index % Resolution, (Index / Resolution) % Resolution, Index / (Resolution * Resolution));
+			Out.Min = Lower(Out.Min, At);
+			Out.Max = Upper(Out.Max, At + FIntVector(1));
+		}
+	}
+	Out.Max = Upper(Out.Max, Out.Min);
+	const FIntVector Span = Out.Max - Out.Min;
+	Out.Voxels.SetNumUninitialized(static_cast<int64>(Span.X) * Span.Y * Span.Z);
+	for (int32 Z = 0; Z < Span.Z; ++Z)
+	{
+		for (int32 Y = 0; Y < Span.Y; ++Y)
+		{
+			for (int32 X = 0; X < Span.X; ++X)
+			{
+				const FIntVector At = Out.Min + FIntVector(X, Y, Z);
+				Out.Voxels[(static_cast<int64>(Z) * Span.Y + Y) * Span.X + X] = FFloat16(Voxels[(At.Z * Resolution + At.Y) * Resolution + At.X]);
 			}
 		}
 	}

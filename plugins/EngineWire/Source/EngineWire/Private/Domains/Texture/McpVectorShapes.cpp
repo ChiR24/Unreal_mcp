@@ -201,6 +201,9 @@ bool ParseShape(const TSharedPtr<FJsonObject>& J, int32 Index, FVecShape& S, FSt
         S.StrokeWidth = FMath::Max(S.StrokeWidth, Num(TEXT("strokeWidth"), 2.0));
     }
     if (!S.bClosed) S.bHasFill = false;
+    // A stroke 0 wide draws no pixel: counted as one, a stroke-only shape passed here and was then reported as lying
+    // outside the viewBox.
+    if (S.StrokeWidth <= 0.0) S.bHasStroke = false;
     if (!S.bHasFill && !S.bHasStroke && !S.bErase)
     {
         OutError = FString::Printf(TEXT("shapes[%d] draws nothing: give it a fill, a stroke (with strokeWidth), or blend \"erase\"."), Index);

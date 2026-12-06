@@ -174,7 +174,7 @@ bool HandleWidgetAuthoringTypedComponents(
                 Orientation->SetPropertyValue_InContainer(Widget, static_cast<uint8>(
                     Wanted.Equals(TEXT("Horizontal"), ESearchCase::IgnoreCase) ? Orient_Horizontal : Orient_Vertical));
             }
-            ResultJson->SetBoolField(TEXT("entryInterfaceAdded"), McpSetListEntryClass(Widget, Entry));
+            McpSetListEntryClass(Widget, Entry, ResultJson);
         });
     }
     if (SubAction.Equals(TEXT("add_rich_text_block"), ESearchCase::IgnoreCase))

@@ -12,7 +12,7 @@ namespace
 {
 constexpr double Grace = 1.0;     // cm two pieces may share or a piece may stand outside
 constexpr double Rests = 3.0;     // cm between a bottom and what it stands on
-constexpr double BarsBelow = 150.0; // cm over the floor under which a piece's bottom bars the way (a shelf above it does not)
+constexpr double BarsBelow = 200.0; // cm over the floor under which a piece's bottom bars the way: a person walks under it only above door height
 
 FVector2D Local(const McpBoxSat::FFootprint& Foot, const FVector2D& Point)
 {
@@ -115,7 +115,7 @@ FVerdict Judge(const FRoom& Room, const TArray<FPiece>& Pieces)
         bool bClear = true;
         for (const FDoor& Door : Room.Doors)
         {
-            bClear &= P.Bottom >= Room.FloorZ + BarsBelow + 50.0 || McpBoxSat::Depth(P.Foot, Room.DoorZone(Door)) <= Grace;
+            bClear &= P.Bottom >= Room.FloorZ + BarsBelow || McpBoxSat::Depth(P.Foot, Room.DoorZone(Door)) <= Grace;
         }
         Out.Note(TEXT("doors"), bClear, FString::Printf(TEXT("'%s' stands in a door's %.0f cm clearance"), *P.Name, Room.DoorClearCm));
     }

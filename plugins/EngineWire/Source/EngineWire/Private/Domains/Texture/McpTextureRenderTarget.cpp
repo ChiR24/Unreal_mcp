@@ -1,5 +1,6 @@
 #include "Domains/Texture/McpTextureShared.h"
 #include "Foundation/Render/McpRenderTargetFormat.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 namespace McpTextureHandlers
 {
@@ -212,6 +213,22 @@ TSharedPtr<FJsonObject> HandleCreateTextureFromRenderTarget(const TSharedPtr<FJs
                              TEXT("T_") + Target->GetName(), Path, Name, Error))
     {
         TEXTURE_ERROR_RESPONSE(Error);
+    }
+    // The default T_<target> beside the render target is a name the caller never chose: a texture already there (a
+    // hand-made one, or an earlier capture kept on purpose) was refilled and saved with no word. It is replaced only when
+    // the caller names it (outputPath, or path/name) or sends overwrite:true.
+    const bool bNamed = Params->HasField(TEXT("outputPath")) || Params->HasField(TEXT("name"));
+    const FString OutputPackage = Path / Name;
+    if (!bNamed && !GetJsonBoolField(Params, TEXT("overwrite"), false) && FPackageName::DoesPackageExist(OutputPackage))
+    {
+        Response->SetStringField(TEXT("errorCode"), TEXT("ASSET_ALREADY_EXISTS"));
+        Response->SetStringField(TEXT("existingPath"), OutputPackage);
+        TEXTURE_ERROR_RESPONSE(FString::Printf(TEXT("%s already exists. Send outputPath for another texture, or overwrite:true to replace it. Nothing was changed."), *OutputPackage));
+    }
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsPath(OutputPackage))
+    {
+        Response->SetStringField(TEXT("errorCode"), TEXT("PATH_NOT_PERMITTED"));
+        TEXTURE_ERROR_RESPONSE(FString::Printf(TEXT("%s is outside the folders this caller may write. Nothing was changed."), *OutputPackage));
     }
 
     // Anything drawn into the target (a capture just taken, a Blueprint draw) is on the render thread until flushed.

@@ -82,7 +82,7 @@ export const ANIM_AUTHORED_1: readonly CapabilityRecordSource[] = [
     summary: 'Create a State Machine graph asset.', whenToUse: ['State-driven animation is needed.'], whenNotToUse: ['A single graph suffices.'],
     inputProps: { blueprintPath: A.graphBlueprintPath, machineName: str('State machine name (default StateMachine).'), states: { type: 'array', items: { type: 'object', additionalProperties: false, properties: { name: { type: 'string' } }, required: ['name'] }, description: 'States to create, as [{ name }].' }, transitions: { type: 'array', items: { type: 'object', additionalProperties: false, properties: { sourceState: { type: 'string' }, targetState: { type: 'string' } }, required: ['sourceState', 'targetState'] }, description: 'Transitions to create between the listed states, as [{ sourceState, targetState }].' } }, required: ['blueprintPath'],
     effect: 'write', latency: 'interactive', resources: 'low', plugins: ESU,
-    outputProps: { blueprintPath: P.blueprintPath, machineName: P.machineName }, outputRequired: [],
+    outputProps: { blueprintPath: P.blueprintPath, machineName: P.machineName, saved: { type: 'boolean', description: 'The Animation Blueprint was saved.' } }, outputRequired: [],
     exampleInput: { action: 'create_state_machine', blueprintPath: '/Game/ABP_Char', machineName: 'SM_Locomotion' }, exampleOutput: { success: true, message: 'State machine created', machineName: 'SM_Locomotion' } }),
   buildRecord({ parentTool: T, id: `${T}.add_state_machine`, action: 'add_state_machine', family: F,
     summary: 'Add a State Machine node to an AnimGraph.', whenToUse: ['A state machine must be embedded.'], whenNotToUse: ['Use create_state_machine.'],

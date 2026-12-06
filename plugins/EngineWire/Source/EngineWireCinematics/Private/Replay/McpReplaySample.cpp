@@ -81,8 +81,9 @@ void FProbe::SampleReplay(UWorld& World, int32 Sample, double Total)
 	}
 	if (Killcam && Sample * Interval >= Total - Killcam->Seconds - 1e-3)
 	{
-		const int32 KillerIndex = Tracks.IndexOfByPredicate([this](const FTrack& Track) { return Track.Label == Killcam->Killer; });
-		const int32 VictimIndex = Tracks.IndexOfByPredicate([this](const FTrack& Track) { return Track.Label == Killcam->Victim; });
+		// By label or object name, as actorNames takes them (a label alone missed an actor named by its object name).
+		const int32 KillerIndex = Tracks.IndexOfByPredicate([this](const FTrack& Track) { return Track.Label == Killcam->Killer || Track.Name == Killcam->Killer; });
+		const int32 VictimIndex = Tracks.IndexOfByPredicate([this](const FTrack& Track) { return Track.Label == Killcam->Victim || Track.Name == Killcam->Victim; });
 		AActor* Killer = KillerIndex == INDEX_NONE ? nullptr : Actors[KillerIndex].Get();
 		AActor* Victim = VictimIndex == INDEX_NONE ? nullptr : Actors[VictimIndex].Get();
 		Killcam->bKillerFound |= Killer != nullptr;
@@ -107,9 +108,12 @@ void FProbe::SampleReplay(UWorld& World, int32 Sample, double Total)
 
 void FProbe::Report(double Total)
 {
+	const int32 Compared = Samples - PastEnd;
 	for (int32 Index = 0; Index < Tracks.Num(); ++Index)
 	{
 		FTrack& Track = Tracks[Index];
+		Track.Live.SetNum(FMath::Min(Track.Live.Num(), Compared));
+		Track.Replay.SetNum(FMath::Min(Track.Replay.Num(), Compared));
 		if (FirstReplay[Index] == INDEX_NONE)
 		{
 			Track.Replay.Reset();
@@ -128,6 +132,7 @@ void FProbe::Report(double Total)
 	const TSharedPtr<FJsonObject> Result = Measure(Tracks, MCP_OPTIONAL_PTR(Killcam), Interval, Limits);
 	Result->SetStringField(TEXT("replayName"), Name);
 	Result->SetNumberField(TEXT("recordedSeconds"), FMath::RoundToDouble(Total * 100.0) / 100.0);
+	Result->SetNumberField(TEXT("samplesPastReplayEnd"), PastEnd);
 	Finish(true, FString::Printf(TEXT("Recorded %.1f s and replayed it: %d moving actors compared; %s."), Total, Tracks.Num(), *Result->GetStringField(TEXT("verdict"))),
 		nullptr, Result);
 }

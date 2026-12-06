@@ -9,6 +9,7 @@
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "EngineWireSubsystem.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetToolsCreate.h"
 
 namespace McpBlueprintCreationHandlers {
 namespace {
@@ -93,10 +94,13 @@ bool ExecuteBlueprintCreation(UEngineWireSubsystem *Self,
                               TEXT("CLASS_NOT_FOUND"));
     return true;
   }
-  FAssetToolsModule &AssetToolsModule =
-      FModuleManager::LoadModuleChecked<FAssetToolsModule>(TEXT("AssetTools"));
-  UObject *NewObject = AssetToolsModule.Get().CreateAsset(
-      Context.Name, Context.SavePath, UBlueprint::StaticClass(), Factory);
+  FString MakeError, MakeCode;
+  UObject *NewObject = McpCreateAssetChecked(Context.Name, Context.SavePath, UBlueprint::StaticClass(), Factory, MakeError, MakeCode);
+  if (!NewObject && MakeCode != TEXT("CREATE_FAILED") && MakeCode != TEXT("ASSET_ALREADY_EXISTS")) {
+    // Refused before anything was made: engine content, a caller's paths, a name the engine stops on.
+    Self->SendAutomationError(Context.RequestingSocket, Context.RequestId, MakeError, MakeCode);
+    return true;
+  }
   if (NewObject) {
     UE_LOG(LogEngineWireSubsystem, Log,
            TEXT("CreateAsset returned object: name=%s path=%s class=%s"),

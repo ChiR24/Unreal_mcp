@@ -3,8 +3,9 @@
 // test_matchmaking: one matchmaking round on the project's online subsystem, as two players run it. In Play the host
 // is the game (the Play world's own subsystem instance, so its session advertises the game's listen port); in the
 // editor it is an instance of its own. The searcher is a second instance (<Name>:EngineWireSearch), as a second player
-// is: one instance cannot host and search at once (the LAN beacon stops hosting to search). Those instances stay for
-// the next round, as the engine keeps its own per-world ones; the round's session is destroyed, which stops the beacon. The host creates a session
+// is: one instance cannot host and search at once (the LAN beacon stops hosting to search). The round's session is
+// destroyed, which stops the beacon, and once it is gone and no other round runs, the instances the round made are shut
+// down (with EOS or Steam they hold platform resources); the game's own instance stays. The host creates a session
 // with the settings and attributes asked for; the searcher searches with the query asked for, the round's own session is picked out of the results by a round id it advertises, its
 // attributes and open slots are read back and its connect string resolved, and the session is destroyed.
 
@@ -21,6 +22,7 @@
 #include "Interfaces/OnlineSessionInterface.h"
 #include "OnlineSessionSettings.h"
 #include "OnlineSubsystem.h"
+#include "OnlineSubsystemModule.h"
 #include "OnlineSubsystemUtils.h"
 #endif
 
@@ -30,6 +32,29 @@ namespace McpMatchmaking
 namespace
 {
 const FName MmSession(TEXT("EngineWireMatchmakingTest"));
+int32 GMmRounds = 0; // rounds running: their instances are shut down only when none is
+
+// The round's own instances shut down once its session is gone (or after 10 s), unless another round has started.
+void ShutDownInstances(IOnlineSessionPtr Host, const TArray<FName>& Names)
+{
+	const double Until = FPlatformTime::Seconds() + 10.0;
+	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Host, Names, Until](float) mutable {
+		if (Host.IsValid() && Host->GetNamedSession(MmSession) && FPlatformTime::Seconds() < Until)
+		{
+			return true;
+		}
+		Host.Reset();
+		FOnlineSubsystemModule* Module = FModuleManager::GetModulePtr<FOnlineSubsystemModule>(TEXT("OnlineSubsystem"));
+		for (const FName& Name : Names)
+		{
+			if (Module && GMmRounds == 0)
+			{
+				Module->DestroyOnlineSubsystem(Name);
+			}
+		}
+		return false;
+	}), 0.1f);
+}
 
 struct FMmRun : TSharedFromThis<FMmRun>
 {
@@ -40,6 +65,7 @@ struct FMmRun : TSharedFromThis<FMmRun>
 	TSharedPtr<FOnlineSessionSearch> Search;
 	FDelegateHandle Created, Found, Destroyed;
 	TWeakObjectPtr<UWorld> Game;
+	TArray<FName> Instances; // the instances this round made (the searcher, and the host outside Play)
 	double Started = 0.0, Deadline = 0.0, JoinSeconds = 0.0;
 	bool bDone = false;
 	TFunction<void(const FRound&)> Finish;
@@ -61,6 +87,8 @@ struct FMmRun : TSharedFromThis<FMmRun>
 		{
 			Host->DestroySession(MmSession);
 		}
+		--GMmRounds;
+		ShutDownInstances(Host, Instances);
 		Host.Reset();
 		Sessions.Reset();
 		Finish(Round);
@@ -161,8 +189,10 @@ bool HandleTestMatchmaking(UEngineWireSubsystem& Bridge, const FString& RequestI
 {
 #if MCP_HAS_ONLINE_SESSIONS && !MCP_HAS_ONLINE_WORLD_LOOKUP_CHECKED
 	UWorld* Game = nullptr;
-	for (const FWorldContext& Context : GEngine ? GEngine->GetWorldContexts() : TIndirectArray<FWorldContext>())
+	// The engine's own list, walked in place (it used to be copied whole on each call).
+	for (int32 Index = 0; GEngine && Index < GEngine->GetWorldContexts().Num(); ++Index)
 	{
+		const FWorldContext& Context = GEngine->GetWorldContexts()[Index];
 		Game = !Game && (Context.WorldType == EWorldType::PIE || Context.WorldType == EWorldType::Game) ? Context.World() : Game;
 	}
 	IOnlineSubsystem* Subsystem = IOnlineSubsystem::Get();
@@ -180,8 +210,13 @@ bool HandleTestMatchmaking(UEngineWireSubsystem& Bridge, const FString& RequestI
 	Run->Host = HostSubsystem ? HostSubsystem->GetSessionInterface() : nullptr;
 	Run->Sessions = SearchSubsystem ? SearchSubsystem->GetSessionInterface() : nullptr;
 	Run->Round.bInGame = Game != nullptr;
+	Run->Instances = Game ? TArray<FName>{SearchName} : TArray<FName>{SearchName, HostName};
 	if (!Run->Host.IsValid() || !Run->Sessions.IsValid())
 	{
+		if (GMmRounds == 0)
+		{
+			ShutDownInstances(nullptr, Run->Instances);
+		}
 		Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("A second %s instance (host or searcher) did not start."), *Service), TEXT("ONLINE_SUBSYSTEM_UNAVAILABLE"));
 		return true;
 	}
@@ -189,6 +224,7 @@ bool HandleTestMatchmaking(UEngineWireSubsystem& Bridge, const FString& RequestI
 	{
 		Run->Host->DestroySession(MmSession);
 	}
+	++GMmRounds;
 	FRound& Round = Run->Round;
 	Round.Subsystem = Subsystem->GetSubsystemName().ToString();
 	Run->Game = Game;

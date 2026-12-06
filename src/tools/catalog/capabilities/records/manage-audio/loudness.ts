@@ -10,9 +10,11 @@ const SOUND_PATHS = {
   type: 'array', minItems: 1, maxItems: 64, items: { type: 'string' },
   description: 'The Sound Waves, by asset path (1-64). A Sound Cue or MetaSound is refused with ASSET_NOT_FOUND naming it: measure the waves it plays.',
 };
-const FOLDER = { type: 'string', description: 'A content folder (e.g. /Game/Audio): every Sound Wave under it, subfolders included, at most 500; in place of soundPaths. A folder with none is INVALID_ARGUMENT.' };
+const FOLDER = { type: 'string', description: 'A content folder (e.g. /Game/Audio): every Sound Wave under it, subfolders included, at most 500 (truncated says when there were more); in place of soundPaths. A folder with none is INVALID_ARGUMENT.' };
 const MAX_TRUE_PEAK = { type: 'number', minimum: -20, maximum: 6, description: 'The highest true peak a wave may reach through its Volume, in dBTP (default -1, the EBU R128 ceiling); over it the wave fails with true_peak_over.' };
 const VERDICT_PROPS = {
+  truncated: { type: 'boolean', description: 'path held more than 500 Sound Waves: only the first 500 were taken.' },
+  wavesFound: { type: 'number', description: 'With truncated: how many Sound Waves path holds.' },
   failing: { type: 'number', description: 'How many waves fail a check (fails not empty).' },
   verdict: { type: 'string', enum: ['pass', 'fail'], description: 'pass when no wave fails a check.' },
 };

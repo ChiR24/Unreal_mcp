@@ -11,11 +11,13 @@
 // starts an H.264 encode in the background; video_capture_status reports it.
 
 #include "Domains/ControlEditor/McpEditorVideoCapture.h"
+#include "Misc/FileHelper.h"
+#include "Foundation/BridgeHelpers/Security/McpExternalCommandSettings.h"
 #include "Domains/ControlEditor/McpEditorSupport.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
-#include "Foundation/McpScreenshotResample.h"
+#include "Foundation/Viewport/McpScreenshotResample.h"
 
 #include "Dom/JsonObject.h"
 #include "Editor.h"
@@ -32,14 +34,6 @@
 #include "Widgets/SWindow.h"
 
 namespace {
-
-/** Seconds on the capture's clock: wall time, or the play world's real-time clock, which a fixed step advances. */
-double ClockForMcp(const McpVideoCapture::FMcpVideoCapture &C) {
-  if (C.bGameClock) {
-    if (UWorld *World = GEditor ? GEditor->PlayWorld.Get() : nullptr) return World->GetRealTimeSeconds();
-  }
-  return FPlatformTime::Seconds();
-}
 
 TSharedPtr<FSceneViewport> PieSceneViewportForMcp(TSharedPtr<SWindow> &OutWindow) {
   if (!GEditor) return nullptr;
@@ -61,22 +55,11 @@ TSharedPtr<FSceneViewport> PieSceneViewportForMcp(TSharedPtr<SWindow> &OutWindow
   return nullptr;
 }
 
-void FinishCaptureForMcp(McpVideoCapture::FMcpVideoCapture &C, const FString &Reason, bool bFlush) {
+// Once the frames are all written (or their 30 s ran out): the frame list, then the encode.
+void ListAndEncodeWhenWrittenForMcp(McpVideoCapture::FMcpVideoCapture &C) {
   using namespace McpVideoCapture;
-  if (!C.bActive) return;
-  C.bActive = false;
-  C.StopReason = Reason;
-  C.StopSeconds = ClockForMcp(C);
-  ShutdownGrabberForMcp(C, bFlush);
-  TickAudioForMcp(C, C.StopSeconds);  // the sound up to the stop, so it is as long as the frames
-  FinishAudioForMcp(C);
-  if (C.EndPie.IsValid()) {
-    FEditorDelegates::EndPIE.Remove(C.EndPie);
-    C.EndPie.Reset();
-  }
-  // The frames are written on worker threads: wait for the last ones before listing them.
-  const double Deadline = FPlatformTime::Seconds() + 30.0;
-  while (C.PendingWrites->GetValue() > 0 && FPlatformTime::Seconds() < Deadline) FPlatformProcess::Sleep(0.01f);
+  if (!C.bWriting || (C.PendingWrites->GetValue() > 0 && FPlatformTime::Seconds() < C.WritesDeadline)) return;
+  C.bWriting = false;
   int32 Frames = 0;
   double Seconds = 0.0;
   if (WriteConcatListForMcp(C, Frames, Seconds)) {
@@ -86,51 +69,39 @@ void FinishCaptureForMcp(McpVideoCapture::FMcpVideoCapture &C, const FString &Re
   }
 }
 
-TSharedPtr<FJsonObject> StatusForMcp(McpVideoCapture::FMcpVideoCapture &C) {
-  McpVideoCapture::PollEncodeForMcp(C);
-  TSharedPtr<FJsonObject> R = McpHandlerUtils::CreateResultObject();
-  R->SetStringField(TEXT("state"), C.bActive ? TEXT("recording") : C.bEncoding ? TEXT("encoding") : TEXT("stopped"));
-  R->SetStringField(TEXT("name"), C.Name);
-  R->SetStringField(TEXT("frameDirectory"), C.Dir);
-  const double End = C.bActive ? ClockForMcp(C) : C.StopSeconds;
-  const double Elapsed = C.StartSeconds > 0.0 ? End - C.StartSeconds : 0.0;
-  R->SetNumberField(TEXT("seconds"), Elapsed);
-  R->SetNumberField(TEXT("framesRequested"), C.Requested);
-  R->SetNumberField(TEXT("framesCaptured"), C.Written);
-  R->SetNumberField(TEXT("framesFailed"), C.Failed + C.WriteFailures->GetValue());
-  R->SetNumberField(TEXT("averageFps"), Elapsed > 0.0 ? C.Written / Elapsed : 0.0);
-  R->SetNumberField(TEXT("targetFps"), C.Fps);
-  R->SetStringField(TEXT("clock"), C.bGameClock ? TEXT("game") : TEXT("wall"));
-  R->SetNumberField(TEXT("width"), C.Size.X);
-  R->SetNumberField(TEXT("height"), C.Size.Y);
-  if (!C.StopReason.IsEmpty() && !C.bActive) R->SetStringField(TEXT("stopReason"), C.StopReason);
-  if (C.bAudio || !C.AudioPath.IsEmpty() || !C.AudioError.IsEmpty()) {
-    R->SetStringField(TEXT("audioClock"), C.bAudioNonRealtime ? TEXT("game") : TEXT("wall"));
-    if (!C.AudioPath.IsEmpty()) R->SetStringField(TEXT("audioPath"), C.AudioPath);
-    if (C.AudioSeconds > 0.0) R->SetNumberField(TEXT("audioSeconds"), C.AudioSeconds);
-    if (!C.AudioError.IsEmpty()) R->SetStringField(TEXT("audioError"), C.AudioError);
+void FinishCaptureForMcp(McpVideoCapture::FMcpVideoCapture &C, const FString &Reason, bool bFlush) {
+  using namespace McpVideoCapture;
+  if (!C.bActive) return;
+  C.bActive = false;
+  C.StopReason = Reason;
+  C.StopSeconds = McpVideoCapture::ClockForMcp(C);
+  ShutdownGrabberForMcp(C, bFlush);
+  TickAudioForMcp(C, C.StopSeconds);  // the sound up to the stop, so it is as long as the frames
+  FinishAudioForMcp(C);
+  if (C.EndPie.IsValid()) {
+    FEditorDelegates::EndPIE.Remove(C.EndPie);
+    C.EndPie.Reset();
   }
-  if (!C.bActive) {
-    R->SetStringField(TEXT("videoPath"), C.bEncoded ? C.VideoPath : FString());
-    R->SetBoolField(TEXT("encoded"), C.bEncoded);
-    if (!C.EncodeLog.IsEmpty()) R->SetStringField(TEXT("encodeCommand"), C.EncodeLog);
-    if (!C.EncodeError.IsEmpty() && !C.bEncoding) R->SetStringField(TEXT("encodeError"), C.EncodeError);
-  }
-  return R;
+  // The frames are written on worker threads: the ticker lists them and starts the encode once the last is written
+  // (30 s at most), so the editor never waits on the disk here.
+  C.bWriting = true;
+  C.WritesDeadline = FPlatformTime::Seconds() + 30.0;
+  ListAndEncodeWhenWrittenForMcp(C);
 }
 
 bool TickCaptureForMcp(float) {
   using namespace McpVideoCapture;
   FMcpVideoCapture &C = Capture();
   if (!C.bActive) {
+    ListAndEncodeWhenWrittenForMcp(C);
     PollEncodeForMcp(C);
-    if (!C.bEncoding) {
+    if (!C.bEncoding && !C.bWriting) {
       C.Tick.Reset();
       return false;
     }
     return true;
   }
-  const double Now = ClockForMcp(C);
+  const double Now = McpVideoCapture::ClockForMcp(C);
   if (C.MaxSeconds > 0.0 && Now - C.StartSeconds >= C.MaxSeconds) {
     FinishCaptureForMcp(C, TEXT("durationSeconds reached"), true);
     return true;
@@ -160,7 +131,7 @@ bool HandleVideoCaptureForMcp(UEngineWireSubsystem *Self, const FString &LowerSu
                                 TEXT("NOT_RECORDING"));
       return true;
     }
-    TSharedPtr<FJsonObject> R = StatusForMcp(C);
+    TSharedPtr<FJsonObject> R = McpVideoCapture::StatusForMcp(C);
     Self->SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Video capture %s"), *R->GetStringField(TEXT("state"))), R);
     return true;
   }
@@ -173,8 +144,8 @@ bool HandleVideoCaptureForMcp(UEngineWireSubsystem *Self, const FString &LowerSu
       return true;
     }
     FinishCaptureForMcp(C, TEXT("stopped"), true);
-    TSharedPtr<FJsonObject> R = StatusForMcp(C);
-    const FString Msg = C.bEncoding ? TEXT("Video capture stopped; encoding (video_capture_status reports when the video is written)")
+    TSharedPtr<FJsonObject> R = McpVideoCapture::StatusForMcp(C);
+    const FString Msg = C.bEncoding || C.bWriting ? TEXT("Video capture stopped; encoding (video_capture_status reports when the video is written)")
                         : C.bEncoded ? TEXT("Video capture stopped and encoded")
                                      : TEXT("Video capture stopped; not encoded: ") + C.EncodeError;
     Self->SendAutomationResponse(Socket, RequestId, true, Msg, R);
@@ -182,7 +153,7 @@ bool HandleVideoCaptureForMcp(UEngineWireSubsystem *Self, const FString &LowerSu
   }
   if (LowerSub != TEXT("start_video_capture")) return false;
 
-  if (C.bActive || C.bEncoding) {
+  if (C.bActive || C.bEncoding || C.bWriting) {
     Self->SendAutomationError(Socket, RequestId,
                               C.bActive ? TEXT("A video capture is already running; stop_video_capture stops it")
                                         : TEXT("The last video capture is still encoding; video_capture_status reports when it is done"),
@@ -223,17 +194,36 @@ bool HandleVideoCaptureForMcp(UEngineWireSubsystem *Self, const FString &LowerSu
     Self->SendAutomationError(Socket, RequestId, TEXT("clock must be wall or game"), TEXT("INVALID_ARGUMENT"));
     return true;
   }
-  FString FfmpegGiven;
+  FString FfmpegGiven, FfmpegWhy;
   Payload->TryGetStringField(TEXT("ffmpegPath"), FfmpegGiven);
+  // A path with no file there is a wrong argument, said as such before the encoder rules are weighed (they refused it
+  // as a security violation, "No file at").
   const FString Ffmpeg = FindFfmpegForMcp(FfmpegGiven);
   if (!FfmpegGiven.IsEmpty() && Ffmpeg.IsEmpty()) {
     Self->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("ffmpegPath '%s' is not a file"), *FfmpegGiven),
                               TEXT("INVALID_ARGUMENT"));
     return true;
   }
+  // The encoder is run when the capture stops: it is held to what an encoder setting may name (an ffmpeg, bare on PATH
+  // or a file outside the project), as Movie Render Queue's encoder path is.
+  if (!FfmpegGiven.IsEmpty() &&
+      !McpExternalCommandSettings::PermitsWrite(McpExternalCommandSettings::CommandLineEncoderSettingsPath(), TEXT("ExecutablePath"), FfmpegGiven, FfmpegWhy)) {
+    Self->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("ffmpegPath '%s' is refused: %s"), *FfmpegGiven, *FfmpegWhy), TEXT("SECURITY_VIOLATION"));
+    return true;
+  }
+  // The frames folder is emptied for this capture only when an earlier capture made it (its marker, or its
+  // frames.ffconcat): any other folder of that name is the user's and is refused, never deleted.
   const FString Dir = FPaths::ConvertRelativePathToFull(BaseDir / Name);
-  IFileManager::Get().DeleteDirectory(*Dir, false, true);
-  if (!IFileManager::Get().MakeDirectory(*Dir, true)) {
+  const FString Marker = Dir / TEXT(".enginewire-capture");
+  if (IFileManager::Get().DirectoryExists(*Dir)) {
+    if (!IFileManager::Get().FileExists(*Marker) && !IFileManager::Get().FileExists(*(Dir / TEXT("frames.ffconcat")))) {
+      Self->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s is a folder no capture made; it is left as it is: pick another filename or path."), *Dir),
+                                TEXT("NAME_TAKEN"));
+      return true;
+    }
+    IFileManager::Get().DeleteDirectory(*Dir, false, true);
+  }
+  if (!IFileManager::Get().MakeDirectory(*Dir, true) || !FFileHelper::SaveStringToFile(TEXT("EngineWire start_video_capture frames"), *Marker)) {
     Self->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("Could not create %s"), *Dir), TEXT("CAPTURE_FAILED"));
     return true;
   }
@@ -256,7 +246,7 @@ bool HandleVideoCaptureForMcp(UEngineWireSubsystem *Self, const FString &LowerSu
   C.Grabber = MakeUnique<FFrameGrabber>(Scene.ToSharedRef(), Scene->GetSize());
   C.Grabber->StartCapturingFrames();
   C.bGameClock = Clock == TEXT("game");
-  C.StartSeconds = ClockForMcp(C);
+  C.StartSeconds = McpVideoCapture::ClockForMcp(C);
   if (bAudio) {
     FString AudioError;
     if (!StartAudioForMcp(C, GEditor->PlayWorld.Get(), C.StartSeconds, AudioError)) {
@@ -273,7 +263,7 @@ bool HandleVideoCaptureForMcp(UEngineWireSubsystem *Self, const FString &LowerSu
   C.EndPie = FEditorDelegates::EndPIE.AddLambda([](const bool) { FinishCaptureForMcp(Capture(), TEXT("play ended"), false); });
   if (!C.Tick.IsValid()) C.Tick = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateStatic(&TickCaptureForMcp), 0.0f);
 
-  TSharedPtr<FJsonObject> R = StatusForMcp(C);
+  TSharedPtr<FJsonObject> R = McpVideoCapture::StatusForMcp(C);
   R->SetStringField(TEXT("videoPath"), C.VideoPath);
   R->SetStringField(TEXT("ffmpeg"), Ffmpeg.IsEmpty() ? TEXT("not found: frames only") : Ffmpeg);
   Self->SendAutomationResponse(Socket, RequestId, true,

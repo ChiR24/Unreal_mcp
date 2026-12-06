@@ -453,7 +453,7 @@ export const EFFECT_RECORDS: readonly CapabilityRecordSource[] = [
     required: [],
     effect: 'read', latency: 'interactive', resources: 'medium', plugins: NIAGARA,
     outputProps: {
-      verdict: { type: 'string', description: 'issues when a finding is a defect, else sound.' },
+      verdict: { type: 'string', description: 'issues when a finding is a defect, empty when the folder held no Niagara system or data channel, else sound.' },
       findings: { type: 'array', description: 'Findings: {check, kind, subject, detail, defect}.', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } },
       defects: { type: 'number', description: 'Findings that are defects (the rest are notes).' },
       systems: { type: 'number', description: 'Systems read.' },

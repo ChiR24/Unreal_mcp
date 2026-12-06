@@ -5,9 +5,11 @@
 
 // A biome as rules, the part of compile_biome and verify_biome that never touches the engine: species that grow only on
 // their own slope and height, at their own spacing, never on a road's verge nor across a line that must stay in view.
-// The solve is multi-class dart throwing (Wei 2010, "Multi-class blue noise sampling"): the largest footprint first, each
-// dart kept only where every rule holds, so the layout meets the rules by construction and a density the rules cannot
-// hold comes back short with the rule that stopped it, never packed past it.
+// The solve is multi-class dart throwing (Wei 2010, "Multi-class blue noise sampling"): each dart goes to the species
+// least filled so far, and a dart that meets only instances of smaller, better-filled species takes their place, so the
+// classes fill together rather than the first leaving the rest its gaps. A dart is kept only where every rule holds, so
+// the layout meets the rules by construction, and a density the rules cannot hold comes back short with the rule that
+// turned most of its darts away (stoppedBy), never packed past it.
 namespace McpBiome
 {
 struct FSpecies
@@ -75,12 +77,28 @@ enum class EStop : uint8
     Budget,     // the instance cap or the deadline came first
 };
 
+// What turned a species' darts away: its own clumping, the ground under the dart, a road's verge, a sightline, or
+// another instance's spacing or footprint.
+enum class ERule : uint8
+{
+    Clumping,
+    Ground,
+    Roads,
+    Sightlines,
+    Spacing,
+    Count
+};
+
 struct FSpeciesResult
 {
     int32 Wanted = 0;
     int32 Placed = 0;
     double SuitableHa = 0.0;
     EStop Stop = EStop::Reached;
+    int32 Rejected[static_cast<int32>(ERule::Count)] = {};
+    int32 Evicted = 0; // its instances a larger, less-filled species' dart took the place of
+    /** The rule that turned most of its darts away (with Room), else none. */
+    const TCHAR* StoppedBy() const;
 };
 
 struct FRequest

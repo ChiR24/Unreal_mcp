@@ -145,6 +145,7 @@ bool FMcpBiomeSolveTest::RunTest(const FString& Parameters)
         Request.Species.Add(BiomeTestSpecies(1000.0, 1000.0, 50.0));
         const FResult Result = Solve(Request);
         TestEqual(TEXT("1000 per ha at 10 m spacing cannot fit: no_room"), Result.Species[0].Stop, EStop::Room);
+        TestEqual(TEXT("and the rule that stopped it is the spacing"), FString(Result.Species[0].StoppedBy()), FString(TEXT("spacing")));
         TestTrue(TEXT("dart throwing still fills most of what fits (about 70 to 120 of 10 m discs)"), Result.Species[0].Placed >= 60 && Result.Species[0].Placed <= 130);
     }
     {

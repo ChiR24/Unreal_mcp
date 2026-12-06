@@ -87,6 +87,13 @@ class UWorld;
 // label substring. A path-restricted caller finds only actors in a level inside its prefixes.
 ENGINEWIRE_API AActor* FindActorByNameInWorldForMcp(UWorld* World, const FString& Target, bool bExactMatchOnly);
 
+// The actor in World that a later call naming Name would find (lookups match a label or an object name, ignoring case),
+// or null: in every level, hidden sublevels too, whoever asks. A spawn given a name refuses one an actor already answers
+// to: a second actor under it would leave every later call by that name picking one of the two.
+ENGINEWIRE_API AActor* McpActorAnsweringTo(UWorld* World, const FString& Name);
+// The ACTOR_NAME_TAKEN refusal: the taken actor's path only for a caller allowed to see it.
+ENGINEWIRE_API FString McpActorNameTakenMessage(const FString& Name, const AActor& Taken);
+
 // The actor of class T whose label, name or path is Target (case-insensitive).
 template <class T>
 T* FindActorOfClassForMcp(UWorld* World, const FString& Target)

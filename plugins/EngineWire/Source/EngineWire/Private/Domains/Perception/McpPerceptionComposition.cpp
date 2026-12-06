@@ -192,7 +192,8 @@ TSharedPtr<FJsonObject> Composition(const FFrame& Frame, const TArray<double>& S
         return nullptr;
     }
     const int64 Eye = McpRuleSets::FirstNumber(Rules, TEXT("eye"));
-    const AActor* Judged = Subject ? Subject : Eye != INDEX_NONE ? Actors[Eye] : nullptr;
+    // The rules name a candidate by its index; one outside the candidates (a rule set edited to name another) is none.
+    const AActor* Judged = Subject ? Subject : Actors.IsValidIndex(Eye) ? Actors[Eye] : nullptr;
     TArray<int32> Cells;
     for (int32 Index = 0; Index < Frame.Actor.Num(); ++Index)
     {

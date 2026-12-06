@@ -118,6 +118,7 @@ bool Read(UWorld* World, FScene& Out)
 	UClass* ZoneClass = McpReflect::FindClass(TEXT("/Script/Water.WaterZone"));
 	UClass* BuoyancyClass = McpReflect::FindClass(TEXT("/Script/Water.BuoyancyComponent"));
 	Out.bHasZoneClass = ZoneClass != nullptr;
+	Out.GravityCm = -World->GetGravityZ();
 	for (TActorIterator<AActor> It(World); It; ++It)
 	{
 		AActor* Actor = *It;
@@ -214,5 +215,21 @@ AActor* ZoneAt(const FScene& Scene, const FVector& Location)
 		}
 	}
 	return nullptr;
+}
+
+const FBody* Under(const FScene& Scene, const FVector& Location)
+{
+	const FBody* Best = nullptr;
+	double BestZ = TNumericLimits<double>::Lowest();
+	for (const FBody& Body : Scene.Bodies)
+	{
+		const double Z = Covers(Body, Location) ? SurfaceZ(Body, Location) : TNumericLimits<double>::Lowest();
+		if (Z > BestZ)
+		{
+			Best = &Body;
+			BestZ = Z;
+		}
+	}
+	return Best;
 }
 } // namespace McpWater

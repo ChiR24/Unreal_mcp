@@ -28,7 +28,10 @@ int32 Apply(const FProblem& Problem, const FPlan& Plan, int32& OutMeshes, int32&
 	for (int32 At = 0; At < Problem.Textures.Num(); ++At)
 	{
 		UTexture2D* Texture = Problem.Textures[At].Texture.Get();
-		if (Texture && Texture->LODBias != Plan.Drops[At])
+		// A texture no picked material samples is left as it is (the plan does not bound its drop), and a LODBias the
+		// user set above the plan's is kept: lowering it would spend memory the budget did not ask for.
+		const bool bUnused = Plan.Used.IsValidIndex(At) && !Plan.Used[At];
+		if (Texture && !bUnused && Plan.Drops[At] > Texture->LODBias)
 		{
 			Texture->SetFlags(RF_Transactional); // an imported asset may lack it, and its change would leave no undo step
 			Texture->Modify();
@@ -55,7 +58,8 @@ int32 Apply(const FProblem& Problem, const FPlan& Plan, int32& OutMeshes, int32&
 	for (int32 At = 0; At < Problem.Meshes.Num(); ++At)
 	{
 		UStaticMesh* Mesh = Problem.Meshes[At].Mesh.Get();
-		if (Mesh && Mesh->GetDefaultMinLOD() != Plan.MeshDrops[At])
+		// As for textures, a MinLOD the user set above the plan's is kept.
+		if (Mesh && Plan.MeshDrops[At] > Mesh->GetDefaultMinLOD())
 		{
 			Mesh->SetFlags(RF_Transactional);
 			Mesh->Modify();
@@ -90,6 +94,18 @@ void Answer(UEngineWireSubsystem& Subsystem, const FString& RequestId, TSharedPt
 	const int32 Pick = bVariants && bRenderedBoth && Call.Joint[1] < Call.Joint[2] ? 1 : 2;
 	const FPlan& Allocated = Call.Plans[Pick];
 	const FPlan& Chosen = Strategy == TEXT("cap") ? Capped : Allocated;
+	// Whether any plan fits at all (every texture at its smallest, every mesh at its last LOD): the solver stops its
+	// exact search without a feasible pick, so a plan that does not fit does not show that none does.
+	FPlan Smallest;
+	for (const FTexture& Texture : Problem.Textures)
+	{
+		Smallest.Drops.Add(MaxDrop(Texture));
+	}
+	for (const FMesh& Mesh : Problem.Meshes)
+	{
+		Smallest.MeshDrops.Add(MeshMaxDrop(Mesh));
+	}
+	Price(Problem, Smallest);
 	// Rendered, a loss is squared error over the views' pixels: per pixel of them, it reads as their mean squared error.
 	double Pixels = 0.0;
 	for (const FView& View : Views)
@@ -111,6 +127,10 @@ void Answer(UEngineWireSubsystem& Subsystem, const FString& RequestId, TSharedPt
 	Out->SetStringField(TEXT("trianglesPerMetreSource"), !Views.IsEmpty() ? TEXT("views") : Detail <= 0.0 ? TEXT("median of the level's surfaces") : TEXT("request"));
 	Out->SetArrayField(TEXT("views"), ViewsJson(Views));
 	Out->SetStringField(TEXT("viewSource"), Views.IsEmpty() ? TEXT("none") : *Call.ViewSource);
+	if (!Call.ViewBudgetsSkipped.IsEmpty())
+	{
+		Out->SetStringField(TEXT("viewBudgetsSkipped"), Call.ViewBudgetsSkipped);
+	}
 	Out->SetNumberField(TEXT("sightTraces"), Call.Sight.Traces);
 	Out->SetNumberField(TEXT("sightHidden"), Call.Sight.Hidden);
 	Out->SetStringField(TEXT("loss"), Call.bMeasure ? TEXT("rendered") : Views.IsEmpty() ? TEXT("density") : TEXT("views"));
@@ -124,7 +144,10 @@ void Answer(UEngineWireSubsystem& Subsystem, const FString& RequestId, TSharedPt
 	Out->SetNumberField(TEXT("notBuilt"), Call.NotBuilt);
 	Out->SetNumberField(TEXT("fullMemoryMB"), McpRoundTo(Full.Bytes / BytesPerMB, 100.0));
 	Out->SetNumberField(TEXT("fullMeshMemoryMB"), McpRoundTo(Full.MeshBytes / BytesPerMB, 100.0));
+	Out->SetNumberField(TEXT("fixedMeshMemoryMB"), McpRoundTo(Call.FixedMeshBytes / BytesPerMB, 100.0));
+	Out->SetNumberField(TEXT("fixedSoundMemoryMB"), McpRoundTo(Call.FixedSoundBytes / BytesPerMB, 100.0));
 	Out->SetBoolField(TEXT("fitsAlready"), Full.bFits);
+	Out->SetBoolField(TEXT("smallestFits"), Smallest.bFits);
 	TSharedPtr<FJsonObject> Alloc = PlanJson(Problem, Allocated, Wanted);
 	Alloc->SetNumberField(TEXT("lowerBoundAreaM2"), McpRoundTo(Allocated.LowerBound, 1000.0));
 	Alloc->SetNumberField(TEXT("rounds"), Allocated.Rounds);
@@ -183,7 +206,9 @@ void Answer(UEngineWireSubsystem& Subsystem, const FString& RequestId, TSharedPt
 	Out->SetNumberField(TEXT("meshesChanged"), MeshesChanged);
 	const double FullAll = (Full.Bytes + Full.MeshBytes) / BytesPerMB;
 	Message = Full.bFits ? FString::Printf(TEXT("The level's %d textures and %d meshes take %.1f MB, within every budget: nothing to drop."), Problem.Textures.Num(), Problem.Meshes.Num(), FullAll)
-		: !Chosen.bFits ? FString(TEXT("Even every texture at its smallest and every mesh at its last LOD exceeds a budget."))
+		: !Chosen.bFits && !Smallest.bFits ? FString(TEXT("Even every texture at its smallest and every mesh at its last LOD exceeds a budget."))
+		: !Chosen.bFits ? FString::Printf(TEXT("The %s found no plan within every budget, though one exists (every texture at its smallest and every mesh at its last LOD fits)%s. Nothing was applied."),
+			Strategy == TEXT("cap") ? TEXT("per-asset caps") : TEXT("allocation"), Strategy != TEXT("cap") && Capped.bFits ? TEXT(" and the per-asset caps fit (strategy cap)") : TEXT(""))
 		: FString::Printf(TEXT("%.1f MB of textures and meshes into the budgets: the allocation leaves the surfaces %.3f octaves short of the detail they want on average, the per-asset caps (%d px, %.0f triangles) %.3f.%s"),
 			FullAll, Allocated.Loss / Wanted, Capped.Cap, Capped.TriangleCap, Capped.Loss / Wanted,
 			bApply ? *FString::Printf(TEXT(" Applied the %s to %d textures, %d meshes and %d slots (one undo step)."), Strategy == TEXT("cap") ? TEXT("caps") : TEXT("allocation"), Changed, MeshesChanged, SlotsChanged) : TEXT(""));

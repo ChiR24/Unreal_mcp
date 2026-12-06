@@ -17,6 +17,7 @@
 #include "EngineWireSubsystem.h"
 #include "HAL/FileManager.h"
 #include "Misc/App.h"
+#include "Misc/DataDrivenPlatformInfoRegistry.h"
 #include "Misc/Paths.h"
 #include "PipelineFileCache.h"
 #include "UObject/Package.h"
@@ -70,8 +71,18 @@ bool HandleBundlePipelineCache(UEngineWireSubsystem* Self, const FString& Reques
 	Payload->TryGetStringField(TEXT("platform"), Platform);
 	Platform = Platform.Equals(TEXT("Win64"), ESearchCase::IgnoreCase) ? TEXT("Windows") : Platform;
 	Payload->TryGetStringField(TEXT("archiveDirectory"), ArchiveDir);
+	// The platform names a folder below: only a platform this engine knows (a name like "../x" reached other folders).
+	if (Platform.IsEmpty() || !FDataDrivenPlatformInfoRegistry::GetAllPlatformInfos().Contains(FName(*Platform)) ||
+		Platform.Contains(TEXT("/")) || Platform.Contains(TEXT("\\")) || Platform.Contains(TEXT(".")))
+	{
+		Self->SendAutomationError(RequestingSocket, RequestId, FString::Printf(TEXT("'%s' is not a platform this engine knows (Windows, Linux, Mac, Android ...)."), *Platform), TEXT("INVALID_ARGUMENT"));
+		return true;
+	}
 	const FString ProjectDir = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir());
-	ArchiveDir = FPaths::ConvertRelativePathToFull(ArchiveDir.IsEmpty() ? FPaths::Combine(ProjectDir, TEXT("Packaged")) : ArchiveDir);
+	// A relative archiveDirectory is the project's (it was read from the editor's working directory).
+	ArchiveDir = ArchiveDir.IsEmpty() ? FPaths::Combine(ProjectDir, TEXT("Packaged")) : FPaths::IsRelative(ArchiveDir) ? FPaths::Combine(ProjectDir, ArchiveDir) : ArchiveDir;
+	ArchiveDir = FPaths::ConvertRelativePathToFull(ArchiveDir);
+	FPaths::CollapseRelativeDirectories(ArchiveDir);
 	if (!FPaths::IsUnderDirectory(ArchiveDir, ProjectDir))
 	{
 		Self->SendAutomationError(RequestingSocket, RequestId, FString::Printf(TEXT("archiveDirectory must be inside the project (%s)."), *ProjectDir), TEXT("INVALID_ARGUMENT"));

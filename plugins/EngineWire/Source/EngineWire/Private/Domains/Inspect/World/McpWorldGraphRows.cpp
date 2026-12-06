@@ -4,6 +4,7 @@
 
 #include "Domains/Inspect/World/McpWorldGraphRows.h"
 
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "GameFramework/Actor.h"
 #include "HAL/PlatformTime.h"
 
@@ -18,7 +19,8 @@ TArray<TSharedPtr<FJsonValue>> Vec(const FVector& V)
 bool FQuery::Keep(const FObject& Object) const
 {
     const AActor* Actor = Object.Actor.Get();
-    if (!Actor)
+    // A path-restricted caller is shown only actors in levels inside its prefixes, here as in every listing.
+    if (!Actor || !McpCapabilityPrincipal::ActiveRequestPermitsObject(Actor))
     {
         return false;
     }
@@ -60,7 +62,11 @@ TArray<TSharedPtr<FJsonValue>> FQuery::Rows(const TArray<int32>& Indices) const
     TArray<TSharedPtr<FJsonValue>> Out;
     for (const int32 Index : Indices)
     {
-        Out.Add(MakeShared<FJsonValueObject>(Row(Index)));
+        // What touches or holds an object is listed only where the caller may see it.
+        if (McpCapabilityPrincipal::ActiveRequestPermitsObject(Graph.Objects[Index].Actor.Get()))
+        {
+            Out.Add(MakeShared<FJsonValueObject>(Row(Index)));
+        }
     }
     return Out;
 }

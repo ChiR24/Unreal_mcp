@@ -10,6 +10,20 @@ const F = 'landscape';
 const WU = ['A landscape must be created or modified in the current level.'];
 // The landscape the edit targets: by label, package path or actor object path.
 const LANDSCAPE = { landscapeName: P.landscapeName, landscapePath: P.landscapePath, landscapeActorPath: P.landscapeActorPath };
+// A landscape spline point is a position only: the engine works out each point's rotation and tangents from its
+// neighbours (the spline actor points' tangents, rotation and scale were declared here and never read).
+const LANDSCAPE_SPLINE_POINTS = {
+  ...P.points,
+  description: 'The spline\'s points in world space, at least two, each {position}.',
+  items: {
+    type: 'object', description: 'One landscape spline point.',
+    // An object, as the bridge reads it (McpReadLandscapeSplinePoint): the shared vec3 is an [x, y, z] array, which the
+    // bridge refused as an invalid point.
+    properties: { position: { type: 'object', description: 'World position {x, y, z}; x and y are required, z defaults to 0.',
+      properties: { x: num('X'), y: num('Y'), z: num('Z') }, required: ['x', 'y'], additionalProperties: false } },
+    required: ['position'], additionalProperties: false,
+  },
+};
 const PAINT = { region: P.region, strength: P.strength, skipFlush: P.skipFlush };
 
 export const LANDSCAPE_RECORDS: readonly CapabilityRecordSource[] = [
@@ -18,7 +32,7 @@ export const LANDSCAPE_RECORDS: readonly CapabilityRecordSource[] = [
     topics: ['landscape', 'terrain', 'new landscape', 'heightfield', 'add a landscape', 'make a landscape'],
     summary: 'Create a new Landscape actor in the current level.',
     whenToUse: WU, whenNotToUse: ['A landscape already exists and should be modified.'],
-    inputProps: { name: P.name, landscapeName: P.landscapeName, location: P.location, sizeX: P.sizeX,
+    inputProps: { name: P.name, landscapeName: str('Label for the new landscape (the same as name).'), location: P.location, sizeX: P.sizeX,
       sizeY: P.sizeY, quadsPerSection: P.quadsPerSection, sectionSize: P.sectionSize,
       sectionsPerComponent: P.sectionsPerComponent, componentCount: P.componentCount, materialPath: P.materialPath },
     requiredOneOf: ['name', 'landscapeName'],
@@ -131,7 +145,7 @@ export const LANDSCAPE_RECORDS: readonly CapabilityRecordSource[] = [
   }),
   buildRecord({
     id: 'build_environment.export_heightmap', action: 'export_heightmap', family: F,
-    summary: 'Write a landscape\'s heights (the level\'s first landscape when none is named) to a raw file: 16-bit samples, no header, machine byte order, for its whole extent or region (clamped to it). The path is relative to the project folder (Saved/Heightmaps/terrain.raw); the reply gives width, height and sampleCount, which reading it back with import_heightmap needs.',
+    summary: 'Write a landscape\'s heights (the level\'s only landscape when none is named; with several, naming none is refused with LANDSCAPE_AMBIGUOUS) to a raw file: 16-bit samples, no header, machine byte order, for its whole extent or region (clamped to it). The path is relative to the project folder (Saved/Heightmaps/terrain.raw); the reply gives width, height and sampleCount, which reading it back with import_heightmap needs.',
     whenToUse: ['A landscape heightmap must be exported for external editing.'],
     whenNotToUse: ['The heightmap should be modified in the editor.'],
     inputProps: { outputPath: P.outputPath, ...LANDSCAPE, path: P.path, region: P.region },
@@ -161,7 +175,7 @@ export const LANDSCAPE_RECORDS: readonly CapabilityRecordSource[] = [
     summary: 'Replace a landscape\'s splines with one spline through points (world space, at least two; closedLoop joins the last back to the first), width to each side of it (the engine\'s half-width: default 256, a band 512 wide; side falloff half of it). With raiseTerrain and lowerTerrain (default true) the ground under it is raised and lowered to it, and layerName paints that layer along it. That goes into the landscape\'s Splines edit layer, added when it has none (splinesLayer, splinesLayerCreated; an edit layer holding sculpting is never taken over), which the engine rebuilds from the splines, so a later call replaces it. One undo step; the layers merge before the reply, so the drawn landscape and its collision show it. terrainShaped says whether the heights were shaped and terrainNote why not: the landscape already has the most edit layers Project Settings > Landscape > Max Number Of Layers allows, part of it is not loaded (World Partition), or raiseTerrain and lowerTerrain are both false. Without edit layers (UE 5.6 and older) the heights themselves change, and a later call does not take that back.',
     whenToUse: ['Landscape splines need to be added or modified.'],
     whenNotToUse: ['Standalone spline actors should be used instead.'],
-    inputProps: { ...LANDSCAPE, points: P.points,
+    inputProps: { ...LANDSCAPE, points: LANDSCAPE_SPLINE_POINTS,
       width: { ...P.width, description: 'Half the spline\'s width in world units, from its centre line to each edge (default 256: a band 512 wide); the side falloff past each edge is half of it.' },
       closedLoop: P.closedLoop, layerName: { ...P.layerName, description: 'Landscape layer the spline paints.' },
       raiseTerrain: P.raiseTerrain, lowerTerrain: P.lowerTerrain },

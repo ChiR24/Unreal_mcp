@@ -8,7 +8,11 @@
 
 #if MCP_HAS_PCG
 #include "Components/BoxComponent.h"
+#include "Async/Async.h"
 #include "Containers/Ticker.h"
+#include "Editor.h"
+#include "Editor/Transactor.h"
+#include "Safety/McpSafeOperations.h"
 #include "ScopedTransaction.h"
 
 namespace McpBiome
@@ -28,6 +32,8 @@ TSharedPtr<FJsonObject> BiomeSpeciesReport(const FSpec& Spec, const FResult& Sol
         Entry->SetNumberField(TEXT("placed"), Row.Placed);
         Entry->SetNumberField(TEXT("suitableHa"), FMath::RoundToDouble(Row.SuitableHa * 1000.0) / 1000.0);
         Entry->SetStringField(TEXT("stop"), StopName(Row.Stop));
+        if (Row.Stop == EStop::Room) Entry->SetStringField(TEXT("stoppedBy"), Row.StoppedBy());
+        if (Row.Evicted > 0) Entry->SetNumberField(TEXT("evicted"), Row.Evicted);
         Rows.Add(MakeShared<FJsonValueObject>(Entry));
     }
     Out->SetArrayField(TEXT("species"), Rows);
@@ -63,90 +69,99 @@ AActor* BiomeActor(UWorld* World, const FString& Name, const FSpec& Spec, const 
     Actor->SetFolderPath(TEXT("Biomes"));
     return Actor;
 }
-} // namespace
 
-bool HandleCompileBiome(UEngineWireSubsystem* Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
+struct FPendingBiome
 {
-    const double Start = FPlatformTime::Seconds();
-    UWorld* World = McpHandlerUtils::GetEditorWorld();
     FSpec Spec;
-    FString Error, Code;
-    if (!World || !ReadSpec(World, Payload, Spec, Error, Code))
-    {
-        Bridge->SendAutomationError(Socket, RequestId, World ? Error : FString(TEXT("No editor world.")), World ? Code : FString(TEXT("WORLD_NOT_FOUND")));
-        return true;
-    }
-    const FString Name = Payload->HasField(TEXT("actorName")) ? GetJsonStringField(Payload, TEXT("actorName")) : FString(TEXT("Biome"));
-    const FString GraphPath = Payload->HasField(TEXT("graphPath")) ? GetJsonStringField(Payload, TEXT("graphPath")) : FString::Printf(TEXT("/Game/PCG/%s_Biome"), *Name);
-    AActor* Actor = FindActorByNameInWorldForMcp(World, Name, true);
-    UPCGComponent* Component = Actor ? Actor->FindComponentByClass<UPCGComponent>() : nullptr;
-    if (Actor && !Component)
-    {
-        Bridge->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("'%s' is in the level and is no biome (it has no PCG component): pick another actorName."), *Name), TEXT("NAME_TAKEN"));
-        return true;
-    }
-    int32 ObstacleSamples = 0;
     FRequest Request;
-    Request.Ground = ReadGround(World, Spec, Actor, ObstacleSamples);
-    Request.Species = Spec.Species;
-    Request.Roads = Spec.Roads;
-    Request.Sightlines = Spec.Sightlines;
-    Request.Seed = Spec.Seed;
-    Request.MaxInstances = Spec.MaxInstances;
-    // The landmarks first, by their relations (plan E1); the plants then grow round them.
+    FResult Solved;
     FLandmarkSolve Laid;
-    const TSharedPtr<FJsonObject> Layout = MakeShared<FJsonObject>();
-    if (Spec.Landmarks.Num() > 0 && !LayLandmarks(World, Spec, Request, Laid, Layout))
+    TSharedPtr<FJsonObject> Layout;
+    FString Name;
+    FString GraphPath;
+    int32 ObstacleSamples = 0;
+    double Start = 0.0;
+    TWeakObjectPtr<UWorld> World;
+    TArray<TWeakObjectPtr<UObject>> Rooted; // the meshes kept from garbage collection while the solve runs (game thread)
+};
+
+// The rest of compile_biome on the game thread once the plants are solved: the graph written and generated, then proved.
+void BuildBiome(UEngineWireSubsystem* Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket,
+                const FPendingBiome& P)
+{
+    FString Error, Code;
+    // The level may have changed while the plants were solved: the biome actor is looked up and judged again.
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
+    AActor* Actor = World == P.World.Get() ? FindActorByNameInWorldForMcp(World, P.Name, true) : nullptr;
+    UPCGComponent* Component = Actor ? Actor->FindComponentByClass<UPCGComponent>() : nullptr;
+    if (!World || World != P.World.Get() || (Actor && (!Component || !Actor->GetRootComponent() || Actor->GetRootComponent()->GetFName() != TEXT("BiomeBounds"))))
     {
-        Bridge->SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("The landmarks have no layout: %s."), *Laid.Why), Layout,
-                                       Laid.bNoSolver ? TEXT("SOLVER_UNAVAILABLE") : TEXT("LANDMARKS_INFEASIBLE"));
-        return true;
+        Bridge->SendAutomationError(Socket, RequestId, World != P.World.Get() ? FString(TEXT("The editor's level changed while the biome was solved: compile again."))
+            : FString::Printf(TEXT("'%s' is in the level and is no biome compile_biome made: pick another actorName."), *P.Name), World != P.World.Get() ? TEXT("WORLD_CHANGED") : TEXT("ACTOR_NAME_TAKEN"));
+        return;
     }
-    Request.Deadline = FPlatformTime::Seconds() + 12.0;
-    const FResult Solved = Solve(Request);
-    TSharedPtr<FJsonObject> Result = BiomeSpeciesReport(Spec, Solved);
-    if (Spec.Landmarks.Num() > 0)
+    const UPCGGraph* Had = Component ? Component->GetGraph() : nullptr;
+    const bool bOwnGraph = Had && Had->GetOutermost()->GetName() == (P.GraphPath.Contains(TEXT(".")) ? FPackageName::ObjectPathToPackageName(P.GraphPath) : P.GraphPath);
+    TSharedPtr<FJsonObject> Result = BiomeSpeciesReport(P.Spec, P.Solved);
+    if (P.Spec.Landmarks.Num() > 0)
     {
-        Result->SetObjectField(TEXT("layout"), Layout->GetObjectField(TEXT("layout")));
+        Result->SetObjectField(TEXT("layout"), P.Layout->GetObjectField(TEXT("layout")));
     }
-    Result->SetNumberField(TEXT("instances"), Solved.Instances.Num());
+    Result->SetNumberField(TEXT("instances"), P.Solved.Instances.Num());
     TSharedPtr<FJsonObject> GroundOut = MakeShared<FJsonObject>();
-    GroundOut->SetNumberField(TEXT("samples"), Request.Ground.Valid.Num());
-    GroundOut->SetNumberField(TEXT("groundSamples"), Request.Ground.Valid.Num() - Request.Ground.Valid.FilterByPredicate([](uint8 V) { return V == 0; }).Num());
-    GroundOut->SetNumberField(TEXT("obstacleSamples"), ObstacleSamples);
-    GroundOut->SetNumberField(TEXT("cellCm"), Request.Ground.Cell);
+    GroundOut->SetNumberField(TEXT("samples"), P.Request.Ground.Valid.Num());
+    GroundOut->SetNumberField(TEXT("groundSamples"), P.Request.Ground.Valid.Num() - P.Request.Ground.Valid.FilterByPredicate([](uint8 V) { return V == 0; }).Num());
+    GroundOut->SetNumberField(TEXT("obstacleSamples"), P.ObstacleSamples);
+    GroundOut->SetNumberField(TEXT("cellCm"), P.Request.Ground.Cell);
     Result->SetObjectField(TEXT("ground"), GroundOut);
     const bool bDryRun = GetJsonBoolField(Payload, TEXT("dryRun"), false);
-    if (bDryRun || Solved.Instances.Num() + Laid.Poses.Num() == 0)
+    if (bDryRun || P.Solved.Instances.Num() + P.Laid.Poses.Num() == 0)
     {
-        Result->SetNumberField(TEXT("ms"), FMath::RoundToDouble((FPlatformTime::Seconds() - Start) * 1000.0));
-        Bridge->SendAutomationResponse(Socket, RequestId, bDryRun, bDryRun ? FString::Printf(TEXT("Solved %d instance(s); dryRun built nothing."), Solved.Instances.Num())
+        Result->SetNumberField(TEXT("ms"), FMath::RoundToDouble((FPlatformTime::Seconds() - P.Start) * 1000.0));
+        Bridge->SendAutomationResponse(Socket, RequestId, bDryRun, bDryRun ? FString::Printf(TEXT("Solved %d instance(s); dryRun built nothing."), P.Solved.Instances.Num())
             : FString(TEXT("Nothing could be placed: no ground in the bounds meets any species' rules (species[].stop says why for each).")), Result, bDryRun ? FString() : FString(TEXT("NOTHING_PLACED")));
-        return true;
+        return;
     }
     bool bCreated = false, bSaved = false;
-    UPCGGraph* Graph = McpPCGHandlers::CreateOrReusePCGGraph(GraphPath, true, false, bCreated, bSaved, Error, Code);
+    UPCGGraph* Graph = McpPCGHandlers::CreateOrReusePCGGraph(P.GraphPath, bOwnGraph, false, bCreated, bSaved, Error, Code);
     if (!Graph)
     {
-        Bridge->SendAutomationError(Socket, RequestId, Error, Code);
-        return true;
+        Bridge->SendAutomationError(Socket, RequestId, Code == TEXT("ASSET_ALREADY_EXISTS") ? Error + TEXT(" compile_biome reuses only the graph of the biome it rebuilds: pick another graphPath.") : Error, Code);
+        return;
     }
+    UTransactor* Trans = GEditor ? GEditor->Trans : nullptr;
+    const bool bOutermost = Trans && !GEditor->IsTransactionActive();
+    const FText Title = FText::FromString(FString::Printf(TEXT("Compile biome %s"), *P.Name));
+    bool bWritten = false;
     {
-        const FScopedTransaction Transaction(FText::FromString(FString::Printf(TEXT("Compile biome %s"), *Name)));
-        Actor = Actor ? Actor : BiomeActor(World, Name, Spec, Request.Ground);
+        const FScopedTransaction Transaction(Title);
+        Actor = Actor ? Actor : BiomeActor(World, P.Name, P.Spec, P.Request.Ground);
         Component = Component ? Component : (Actor ? McpPCGHandlers::CreatePCGComponent(Actor, TEXT("BiomePCG")) : nullptr);
-        if (!Component || !WriteGraph(Graph, Spec, Solved, Laid.Poses, Error))
+        bWritten = Component && WriteGraph(Graph, P.Spec, P.Solved, P.Laid.Poses, Error);
+        if (bWritten)
         {
-            Bridge->SendAutomationError(Socket, RequestId, Error.IsEmpty() ? FString(TEXT("The biome actor or its PCG component could not be made.")) : Error, TEXT("CREATE_FAILED"));
-            return true;
+            Component->Modify();
+            Component->SetGraphLocal(Graph);
         }
-        Component->Modify();
-        Component->SetGraphLocal(Graph);
+    }
+    if (!bWritten)
+    {
+        // The step is undone while it is still the editor's last one, so the level and the graph are as they were.
+        const int32 Last = bOutermost ? Trans->GetQueueLength() - 1 : INDEX_NONE;
+        const FTransaction* Top = Last >= 0 ? Trans->GetTransaction(Last) : nullptr;
+        const bool bUndone = Top && Trans->GetUndoCount() == 0 && Top->GetTitle().EqualTo(Title) && GEditor->UndoTransaction(false);
+        if (bCreated)
+        {
+            McpSafeOperations::McpDeleteAssetAndFile(Graph->GetPathName());
+        }
+        Bridge->SendAutomationError(Socket, RequestId, (Error.IsEmpty() ? FString(TEXT("The biome actor or its PCG component could not be made.")) : Error) +
+            (bUndone ? TEXT(" Nothing was left changed.") : TEXT(" What was written stands (another edit shares its undo step): undo in the editor.")), TEXT("CREATE_FAILED"));
+        return;
     }
     if (!McpPCGHandlers::SaveGraphIfRequested(Graph, GetJsonBoolField(Payload, TEXT("save"), true), bSaved, Error))
     {
-        Bridge->SendAutomationError(Socket, RequestId, Error, TEXT("SAVE_FAILED"));
-        return true;
+        Bridge->SendAutomationError(Socket, RequestId, Error + TEXT(" The biome stands in the level unsaved (undo takes it back)."), TEXT("SAVE_FAILED"));
+        return;
     }
     Result->SetStringField(TEXT("graphPath"), Graph->GetPathName());
     Result->SetBoolField(TEXT("graphSaved"), bSaved);
@@ -155,8 +170,8 @@ bool HandleCompileBiome(UEngineWireSubsystem* Bridge, const FString& RequestId, 
     // The generation runs over the next frames; the proof is read once it ends, or after 20 s with the verdict not_run.
     TWeakObjectPtr<UEngineWireSubsystem> WeakBridge(Bridge);
     TWeakObjectPtr<UPCGComponent> WeakComponent(Component);
-    const TSharedRef<FSpec> Kept = MakeShared<FSpec>(Spec);
-    const double GiveUp = FPlatformTime::Seconds() + 20.0;
+    const TSharedRef<FSpec> Kept = MakeShared<FSpec>(P.Spec);
+    const double GiveUp = FPlatformTime::Seconds() + 20.0, Start = P.Start;
     FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([WeakBridge, WeakComponent, Kept, Result, RequestId, Socket, Start, GiveUp](float) -> bool {
         UPCGComponent* Live = WeakComponent.Get();
         const bool bDone = Live && !Live->IsGenerating() && Live->bGenerated;
@@ -182,6 +197,81 @@ bool HandleCompileBiome(UEngineWireSubsystem* Bridge, const FString& RequestId, 
         Self->RunLatentReply(RequestId, TEXT("manage_pcg compile_biome"), [&]() { Self->SendAutomationResponse(Socket, RequestId, true, Message, Result); });
         return false;
     }), 0.0f);
+}
+} // namespace
+
+bool HandleCompileBiome(UEngineWireSubsystem* Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
+{
+    const double Start = FPlatformTime::Seconds();
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
+    FSpec Spec;
+    FString Error, Code;
+    if (!World || !ReadSpec(World, Payload, Spec, Error, Code))
+    {
+        Bridge->SendAutomationError(Socket, RequestId, World ? Error : FString(TEXT("No editor world.")), World ? Code : FString(TEXT("WORLD_NOT_FOUND")));
+        return true;
+    }
+    const FString Name = Payload->HasField(TEXT("actorName")) ? GetJsonStringField(Payload, TEXT("actorName")) : FString(TEXT("Biome"));
+    const FString GraphPath = Payload->HasField(TEXT("graphPath")) ? GetJsonStringField(Payload, TEXT("graphPath")) : FString::Printf(TEXT("/Game/PCG/%s_Biome"), *Name);
+    AActor* Actor = FindActorByNameInWorldForMcp(World, Name, true);
+    UPCGComponent* Component = Actor ? Actor->FindComponentByClass<UPCGComponent>() : nullptr;
+    // Only a biome compile_biome made is rebuilt (its root is the BiomeBounds box), never another actor's PCG.
+    if (Actor && (!Component || !Actor->GetRootComponent() || Actor->GetRootComponent()->GetFName() != TEXT("BiomeBounds")))
+    {
+        Bridge->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("'%s' is in the level and is no biome compile_biome made: pick another actorName."), *Name), TEXT("ACTOR_NAME_TAKEN"));
+        return true;
+    }
+    int32 ObstacleSamples = 0;
+    FRequest Request;
+    Request.Ground = ReadGround(World, Spec, Actor, ObstacleSamples);
+    Request.Species = Spec.Species;
+    Request.Roads = Spec.Roads;
+    Request.Sightlines = Spec.Sightlines;
+    Request.Seed = Spec.Seed;
+    Request.MaxInstances = Spec.MaxInstances;
+    // The landmarks first, by their relations (plan E1); the plants then grow round them.
+    FLandmarkSolve Laid;
+    const TSharedPtr<FJsonObject> Layout = MakeShared<FJsonObject>();
+    if (Spec.Landmarks.Num() > 0 && !LayLandmarks(World, Spec, Request, Laid, Layout))
+    {
+        Bridge->SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("The landmarks have no layout: %s."), *Laid.Why), Layout,
+                                       Laid.bNoSolver ? TEXT("SOLVER_UNAVAILABLE") : TEXT("LANDMARKS_INFEASIBLE"));
+        return true;
+    }
+    // The plants are solved on a worker (up to 12 s), so the editor keeps drawing; the rest goes on on the game thread.
+    const TSharedRef<FPendingBiome> Pending = MakeShared<FPendingBiome>();
+    *Pending = FPendingBiome{MoveTemp(Spec), MoveTemp(Request), FResult(), MoveTemp(Laid), Layout, Name, GraphPath, ObstacleSamples, Start, World, {}};
+    Pending->Request.Deadline = FPlatformTime::Seconds() + 12.0;
+    for (const TArray<UStaticMesh*>* Meshes : {&Pending->Spec.Meshes, &Pending->Spec.LandmarkMeshes})
+    {
+        for (UStaticMesh* Mesh : *Meshes)
+        {
+            if (Mesh && !Mesh->IsRooted())
+            {
+                Mesh->AddToRoot();
+                Pending->Rooted.Add(Mesh);
+            }
+        }
+    }
+    const TWeakObjectPtr<UEngineWireSubsystem> Owner(Bridge);
+    Async(EAsyncExecution::ThreadPool, [Pending, Owner, RequestId, Payload, Socket]()
+    {
+        Pending->Solved = Solve(Pending->Request);
+        AsyncTask(ENamedThreads::GameThread, [Pending, Owner, RequestId, Payload, Socket]()
+        {
+            if (UEngineWireSubsystem* Self = Owner.Get())
+            {
+                BuildBiome(Self, RequestId, Payload, Socket, *Pending); // the graph written holds the meshes from here
+            }
+            for (const TWeakObjectPtr<UObject>& Mesh : Pending->Rooted)
+            {
+                if (UObject* Held = Mesh.Get())
+                {
+                    Held->RemoveFromRoot();
+                }
+            }
+        });
+    });
     return true;
 }
 } // namespace McpBiome

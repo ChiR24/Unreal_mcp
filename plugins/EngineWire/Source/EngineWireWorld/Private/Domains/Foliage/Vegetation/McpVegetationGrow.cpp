@@ -146,9 +146,15 @@ FGrowth Grow(const FGrowSpec& Spec, const FGround& Ground, const TArray<FPlant>&
     const double Hectares = Spec.Area.bIsValid ? Spec.Area.GetArea() / 1.0e8 : 0.0;
     for (int32 Kind = 0; Kind < Spec.Species.Num(); ++Kind)
     {
-        const int32 Count = FMath::RoundToInt(Spec.Species[Kind].InitialPerHectare * Hectares);
-        for (int32 Index = 0; Index < Count; ++Index)
+        // In doubles and capped by MaxPlants (Seed stops there too): a per-hectare density over a wide area passed int32.
+        const int64 Count = static_cast<int64>(FMath::Min(FMath::RoundToDouble(Spec.Species[Kind].InitialPerHectare * Hectares), double(Spec.MaxPlants)));
+        for (int64 Index = 0; Index < Count; ++Index)
         {
+            if ((Index & 1023) == 0 && Spec.Deadline > 0.0 && FPlatformTime::Seconds() > Spec.Deadline)
+            {
+                Out.bTimedOut = true;
+                break;
+            }
             const FVector2D At(Random.FRandRange(Spec.Area.Min.X, Spec.Area.Max.X), Random.FRandRange(Spec.Area.Min.Y, Spec.Area.Max.Y));
             if (!Grower.Seed(Kind, At, Random.FRandRange(0.0, Spec.Species[Kind].InitialAgeMax)))
             {

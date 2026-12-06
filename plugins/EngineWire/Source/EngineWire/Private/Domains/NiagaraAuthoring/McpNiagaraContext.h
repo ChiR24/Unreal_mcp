@@ -85,6 +85,10 @@ struct FActionContext
     FString SubAction;
     bool bSave = true;
     TSharedPtr<FJsonObject> Result;
+    // Set by SendError: the dispatcher takes back the call's undo step, so a refusal leaves the system as it was.
+    mutable bool bRefused = false;
+    // The package NewNiagaraAssetPackage made for this call's new asset: a refused call removes it again.
+    FString NewPackageName;
 
     void SendError(const FString& Message, const FString& ErrorCode) const;
     void SendSuccess(bool bSuccess, const FString& Message) const;

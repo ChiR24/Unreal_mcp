@@ -46,10 +46,10 @@ McpScenario::FSolved Solved(const McpScenario::FProblem& Problem, int32 Seed, co
     return McpScenario::Solve(Problem, Draw, 20.0);
 }
 
-const TCHAR* Region = TEXT("\"region\":{\"min\":{\"x\":0,\"y\":0,\"z\":0},\"max\":{\"x\":2000,\"y\":2000,\"z\":500}}");
+const TCHAR* ScenarioRegion = TEXT("\"region\":{\"min\":{\"x\":0,\"y\":0,\"z\":0},\"max\":{\"x\":2000,\"y\":2000,\"z\":500}}");
 const FString Crates = FString::Printf(TEXT("{\"name\":\"Crates\",%s,\"objects\":[{\"id\":\"crate\",\"mesh\":\"/Engine/BasicShapes/Cube\",\"count\":[3,6],")
                                        TEXT("\"yaw\":[0,90],\"scale\":[0.8,1.2]},{\"id\":\"goal\",\"class\":\"/Script/Engine.TargetPoint\"}],")
-                                       TEXT("\"require\":[{\"between\":[\"crate\",\"goal\"],\"min\":300},{\"between\":[\"crate\",\"crate\"],\"min\":150}]}"), Region);
+                                       TEXT("\"require\":[{\"between\":[\"crate\",\"goal\"],\"min\":300},{\"between\":[\"crate\",\"crate\"],\"min\":150}]}"), ScenarioRegion);
 } // namespace
 
 // Known answers: the same seed places the same variant and another seed another; every placement keeps each rule on
@@ -99,7 +99,7 @@ bool FMcpScenarioSolveTest::RunTest(const FString& Parameters)
 
     FProblem Tight;
     TestTrue(TEXT("nine crates 6 m apart pose"), Posed(FString::Printf(TEXT("{%s,\"objects\":[{\"id\":\"crate\",\"mesh\":\"/Engine/BasicShapes/Cube\",\"count\":9}],")
-                                                                       TEXT("\"require\":[{\"between\":[\"crate\",\"crate\"],\"min\":600}]}"), Region), Tight, Error));
+                                                                       TEXT("\"require\":[{\"between\":[\"crate\",\"crate\"],\"min\":600}]}"), ScenarioRegion), Tight, Error));
     const FSolved Packed = Solved(Tight, 3, Floor);
     TestTrue(TEXT("nine crates 6 m apart in a 20 m square are found"), Packed.Outcome == EOutcome::Found && Packed.Placed.Num() == 9);
 
@@ -133,7 +133,7 @@ bool FMcpScenarioSolveTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("an id that is no string is refused"), Parse(JsonOf(TEXT("{\"objects\":[{\"id\":7,\"mesh\":\"/Engine/BasicShapes/Cube\"}]}")), Bad, Error));
     FProblem Fine;
     TestFalse(TEXT("a lattice too fine for its region is refused"),
-              Posed(FString::Printf(TEXT("{%s,\"latticeCm\":1,\"objects\":[{\"id\":\"a\",\"mesh\":\"/Engine/BasicShapes/Cube\"}]}"), Region), Fine, Error));
+              Posed(FString::Printf(TEXT("{%s,\"latticeCm\":1,\"objects\":[{\"id\":\"a\",\"mesh\":\"/Engine/BasicShapes/Cube\"}]}"), ScenarioRegion), Fine, Error));
     return true;
 }
 #endif

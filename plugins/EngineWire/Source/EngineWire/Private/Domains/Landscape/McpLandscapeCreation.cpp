@@ -69,9 +69,10 @@ bool UEngineWireSubsystem::HandleCreateLandscape(
   FString ResolvedMaterialPath, MaterialError;
   Request.Material = LoadMaterialForMcp(Request.MaterialPath, ResolvedMaterialPath, MaterialError);
   if (!Request.Material) {
-    SendAutomationError(RequestingSocket, RequestId,
-                        FString::Printf(TEXT("Material not found: %s. Nothing was created."), *Request.MaterialPath),
-                        TEXT("ASSET_NOT_FOUND"));
+    // A path the sanitizer refused is a refusal, not a missing asset.
+    const bool bRefused = SanitizeProjectRelativePath(Request.MaterialPath).IsEmpty();
+    SendAutomationError(RequestingSocket, RequestId, MaterialError + TEXT(". Nothing was created."),
+                        bRefused ? TEXT("SECURITY_VIOLATION") : TEXT("ASSET_NOT_FOUND"));
     return true;
   }
 

@@ -43,8 +43,10 @@ void CheckValidators(const pxr::UsdStageRefPtr& Stage, FMcpUsdReport& Out);
 void CheckMeshes(const pxr::UsdStageRefPtr& Stage, FMcpUsdReport& Out);
 
 // A layer of a stage against its file: dirty (edited here and not saved), whether the file changed since the baseline
-// (or, with none, since it was read), and whether file and memory now differ. State: in_sync, unsaved_edits, stale or
-// conflict.
+// EngineWire recorded when it opened, saved or reloaded it, and whether file and memory now differ. State: in_sync,
+// unsaved_edits, stale or conflict. With no baseline (a stage opened by hand, or before an editor restart) a dirty
+// layer that differs from its file is a conflict: whether the file changed too is unknown, so only an explicit push or
+// pull settles it.
 struct FLayerState
 {
 	pxr::SdfLayerRefPtr Layer;

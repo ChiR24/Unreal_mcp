@@ -2,7 +2,7 @@
 #include "Domains/Inspect/View/McpInspectViewIds.h"
 #include "Foundation/Viewport/McpEditorScreenshotSupport.h"
 #include "Domains/Perception/McpPerception.h"
-#include "Foundation/McpScreenshotResample.h"
+#include "Foundation/Viewport/McpScreenshotResample.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "EditorViewportClient.h"

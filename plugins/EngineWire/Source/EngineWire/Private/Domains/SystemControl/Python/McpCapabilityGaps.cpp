@@ -110,7 +110,13 @@ bool HandleListGaps(UEngineWireSubsystem& Subsystem, const FString& RequestId, c
 		{
 			for (const TSharedPtr<FJsonValue>& Row : *Covered)
 			{
-				const FString Capability = Row->AsObject()->GetStringField(TEXT("capability"));
+				// The log is a file on disk: a row that is not an object is skipped, not read through a null object.
+				const TSharedPtr<FJsonObject>* Object = nullptr;
+				FString Capability;
+				if (!Row.IsValid() || !Row->TryGetObject(Object) || !(*Object)->TryGetStringField(TEXT("capability"), Capability))
+				{
+					continue;
+				}
 				if (!Seen.Contains(Capability)) { Seen.Add(Capability); Count(PassedBy, Capability, FString()); }
 			}
 		}

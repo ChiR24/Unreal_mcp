@@ -212,13 +212,15 @@ bool HandleMeasureRacingCar(UEngineWireSubsystem& Bridge, const FString& Request
 	}
 	Run->Surface = Material ? Material->GetPathName() : TEXT("default");
 	// A clear sky box for the pad, a kilometre or more above the level.
-	for (int32 Up = 1; Up <= 5; ++Up)
+	bool bClear = false;
+	for (int32 Up = 1; Up <= 5 && !bClear; ++Up)
 	{
 		Run->PadTop = FVector(At.X, At.Y, At.Z + 100000.0 * Up);
-		if (!World->OverlapAnyTestByChannel(Run->PadTop + FVector(0.0, 0.0, 1000.0), FQuat::Identity, ECC_WorldStatic, FCollisionShape::MakeBox(FVector(Run->PadHalf, Run->PadHalf, 3000.0))))
-		{
-			break;
-		}
+		bClear = !World->OverlapAnyTestByChannel(Run->PadTop + FVector(0.0, 0.0, 1000.0), FQuat::Identity, ECC_WorldStatic, FCollisionShape::MakeBox(FVector(Run->PadHalf, Run->PadHalf, 3000.0)));
+	}
+	if (!bClear)
+	{
+		return Refuse(TEXT("SPAWN_FAILED"), TEXT("No clear space for the 3 km test pad 1 to 5 km above the car: the level has geometry there in every slot."));
 	}
 	FActorSpawnParameters Spawn;
 	Spawn.ObjectFlags |= RF_Transient;

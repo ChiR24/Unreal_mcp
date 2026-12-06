@@ -86,6 +86,21 @@ bool ReadItems(UWorld* World, const TSharedPtr<FJsonObject>& Payload, TArray<FAs
             return false;
         }
     }
+    // Every stack must come down to a floor piece: a ring of 'on' (a on b, b on a) stands on nothing.
+    for (const FAsked& Asked : Out)
+    {
+        const FAsked* Base = &Asked;
+        for (int32 Hops = 0; Base && !Base->On.IsEmpty(); ++Hops)
+        {
+            if (Hops >= Out.Num())
+            {
+                Why = FString::Printf(TEXT("'%s' stands on a ring of items that never reaches the floor."), *Asked.Name);
+                return false;
+            }
+            const FString On = Base->On;
+            Base = Out.FindByPredicate([&On](const FAsked& Other) { return Other.Name == On; });
+        }
+    }
     return true;
 }
 } // namespace McpInterior

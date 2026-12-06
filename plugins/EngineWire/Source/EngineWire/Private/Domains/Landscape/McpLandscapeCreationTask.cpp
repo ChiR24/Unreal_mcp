@@ -120,9 +120,13 @@ void BuildLandscape(
   // indistinguishable from one that built correctly.
   const int32 BuiltComponents = Landscape->LandscapeComponents.Num();
   if (BuiltComponents == 0) {
+    // The empty actor goes again, so the refusal leaves the level as it was.
+    if (UWorld *Owner = Landscape->GetWorld()) {
+      Owner->EditorDestroyActor(Landscape, true);
+    }
     Subsystem.SendAutomationError(
         RequestingSocket, RequestId,
-        TEXT("Landscape actor was spawned but no components were built; it has no geometry, bounds or surface."),
+        TEXT("Landscape actor was spawned but no components were built, so it was removed again; nothing was added."),
         TEXT("LANDSCAPE_BUILD_FAILED"));
     return;
   }

@@ -35,6 +35,7 @@ FSky Sun(const FPlace &Place, double LocalHours);
 FSky Moon(const FPlace &Place, double LocalHours, double &OutLit, double &OutLux);
 // The first local hour of the day when the sun crosses Elevation rising (bMorning) or setting; false when it never
 // does that day. bNoon: the hour of its highest point.
+// OutHours is from this date's midnight, and may fall before it (< 0) or after the next (>= 24).
 bool HourFor(const FPlace &Place, double Elevation, bool bMorning, double &OutHours);
 double NoonHour(const FPlace &Place);
 // A directional light's rotation for light arriving from a body at Sky.

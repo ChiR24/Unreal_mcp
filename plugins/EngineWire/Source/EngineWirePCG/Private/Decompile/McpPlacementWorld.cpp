@@ -10,17 +10,21 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMeshActor.h"
 #include "EngineUtils.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 namespace McpPlacement
 {
 namespace
 {
-// Each instance against the nearest of the same mesh in the other set: the farthest such, both ways.
+// Each instance against the nearest of the same mesh in the other set: the farthest such, both ways. From the placed
+// side, two instances with one nearest spawned are counted (Shared): with equal counts, none shared is a one-to-one
+// match, so two near-duplicates cannot both pass on one spawned instance while another lies elsewhere.
 void Nearest(const TMap<FName, TArray<FTransform>>& From, const TMap<FName, TArray<FTransform>>& To, bool bFromPlaced, FProof& Out)
 {
     for (const TPair<FName, TArray<FTransform>>& Group : From)
     {
         const TArray<FTransform>* Others = To.Find(Group.Key);
+        TSet<const FTransform*> Taken;
         for (const FTransform& A : Group.Value)
         {
             const FTransform* Best = nullptr;
@@ -28,6 +32,9 @@ void Nearest(const TMap<FName, TArray<FTransform>>& From, const TMap<FName, TArr
             {
                 Best = !Best || FVector::DistSquared(A.GetLocation(), B.GetLocation()) < FVector::DistSquared(A.GetLocation(), Best->GetLocation()) ? &B : Best;
             }
+            bool bShared = false;
+            Taken.Add(Best, &bShared);
+            Out.Shared += bFromPlaced && Best && bShared ? 1 : 0;
             const double Off = Best ? FVector::Dist(A.GetLocation(), Best->GetLocation()) : TNumericLimits<double>::Max();
             if (Off > Out.Position || Out.WorstMesh.IsNone())
             {
@@ -90,7 +97,9 @@ TArray<AStaticMeshActor*> Selected(UWorld* World, const TSharedPtr<FJsonObject>&
         const bool bTagged = !Tag.IsEmpty() && It->Tags.Contains(FName(*Tag));
         const FString Path = It->GetFolderPath().ToString();
         const bool bFiled = !Folder.IsEmpty() && (Path == Folder || Path.StartsWith(Folder + TEXT("/")));
-        if ((bNamed || bTagged || bFiled) && It->GetStaticMeshComponent() && It->GetStaticMeshComponent()->GetStaticMesh())
+        // A restricted caller decompiles, and with replace deletes, only actors in the levels its paths hold.
+        if ((bNamed || bTagged || bFiled) && It->GetStaticMeshComponent() && It->GetStaticMeshComponent()->GetStaticMesh()
+            && McpCapabilityPrincipal::ActiveRequestPermitsObject(*It))
         {
             Out.Add(*It);
         }
@@ -115,6 +124,7 @@ AActor* RulesActor(UWorld* World, const FString& Name, const FBox& Bounds)
     Actor->SetActorLocation(Bounds.GetCenter());
     Actor->SetActorLabel(Name);
     Actor->SetFolderPath(TEXT("Decompiled"));
+    Actor->Tags.AddUnique(RulesTag);
     return Actor;
 }
 

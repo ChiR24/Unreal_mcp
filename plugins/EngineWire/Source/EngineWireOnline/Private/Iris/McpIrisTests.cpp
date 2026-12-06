@@ -61,6 +61,7 @@ bool FMcpIrisTest::RunTest(const FString& Parameters)
 
 	McpIris::FFacts Stale = On;
 	Stale.bGameNetDriver = true;
+	Stale.bIrisRunningKnown = true;
 	TestTrue(TEXT("a session started before Iris was turned on"), IrHas(McpIris::Verify(Stale), TEXT("problems"), TEXT("iris_not_running")));
 	Stale.bIrisRunning = true;
 	TestEqual(TEXT("and one started after"), McpIris::Verify(Stale)->GetStringField(TEXT("verdict")), FString(TEXT("ok")));

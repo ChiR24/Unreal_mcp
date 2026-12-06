@@ -77,9 +77,13 @@ bool ReadSpec(const TSharedPtr<FJsonObject> &Payload, FSpec &Out, FString &OutWh
       return false;
     }
   }
-  Out.bAccent = Payload->HasField(TEXT("accentColor"));
-  Out.bBackground = Payload->HasField(TEXT("backgroundColor"));
-  Out.bDark = Out.bBackground ? ToLch(Out.Background).L < 0.6 : GetJsonStringField(Payload, TEXT("mode"), TEXT("dark")) != TEXT("light");
+  // An empty colour is left out, as if not sent (it would otherwise be solved against black).
+  Out.bAccent = !GetJsonStringField(Payload, TEXT("accentColor")).IsEmpty();
+  Out.bBackground = !GetJsonStringField(Payload, TEXT("backgroundColor")).IsEmpty();
+  // A background is dark when white text stands further off it than black: text is searched on that side, the one
+  // where the most contrast lies (a lightness cut such as L < 0.6 leaves mid tones where only the other side passes).
+  Out.bDark = Out.bBackground ? Contrast(FColor::White, Out.Background) >= Contrast(FColor::Black, Out.Background)
+                              : GetJsonStringField(Payload, TEXT("mode"), TEXT("dark")) != TEXT("light");
   const struct {
     const TCHAR *Field;
     double *Value, Min, Max;

@@ -239,10 +239,13 @@ bool HandleAnimationSetupPhysicsSimulationAction(FActionContext &Context,
             // Bodies and constraints as the editor's Create Physics Asset makes them: the empty asset saved here
             // before let nothing simulate while the reply said the setup completed.
             FText CreateError;
-            if (!PhysicsAsset ||
-                !FPhysicsAssetUtils::CreateFromSkeletalMesh(PhysicsAsset, TargetMesh, FPhysAssetCreateParams(),
-                                                            CreateError, bAssignToMesh) ||
-                PhysicsAsset->SkeletalBodySetups.Num() == 0) {
+            // No progress window in the middle of the call: without bShowProgress the engine always shows it.
+#if MCP_HAS_PHYSICS_ASSET_CREATE_PROGRESS_FLAG
+            const bool bGenerated = PhysicsAsset && FPhysicsAssetUtils::CreateFromSkeletalMesh(PhysicsAsset, TargetMesh, FPhysAssetCreateParams(), CreateError, bAssignToMesh, false);
+#else
+            const bool bGenerated = PhysicsAsset && FPhysicsAssetUtils::CreateFromSkeletalMesh(PhysicsAsset, TargetMesh, FPhysAssetCreateParams(), CreateError, bAssignToMesh);
+#endif
+            if (!bGenerated || PhysicsAsset->SkeletalBodySetups.Num() == 0) {
               if (PhysicsAsset) {
                 PhysicsAsset->ClearFlags(RF_Public | RF_Standalone);
                 PhysicsAsset->MarkAsGarbage();

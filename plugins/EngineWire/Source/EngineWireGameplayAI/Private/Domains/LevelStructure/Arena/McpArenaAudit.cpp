@@ -21,11 +21,16 @@ namespace {
 FString At(const FVector &V) { return FString::Printf(TEXT("(%.0f, %.0f, %.0f)"), V.X, V.Y, V.Z); }
 
 // Where the player starts: start (an actor or point), else the first PlayerStart in the area; false when neither.
-bool StartOf(UWorld &World, const TSharedPtr<FJsonObject> &Payload, const FBox &Area, FVector &Out) {
+// OutUnresolved names a start that was given but names no actor or point (the caller refuses it).
+bool StartOf(UWorld &World, const TSharedPtr<FJsonObject> &Payload, const FBox &Area, FVector &Out, FString &OutUnresolved) {
   FString Name;
   const TSharedPtr<FJsonValue> Given = Payload->TryGetField(TEXT("start"));
   if (Given.IsValid()) {
-    return McpReachDetail::PointOf(&World, Given, Out, Name);
+    if (!McpReachDetail::PointOf(&World, Given, Out, Name)) {
+      OutUnresolved = Name.IsEmpty() ? TEXT("(not a name or point)") : Name;
+      return false;
+    }
+    return true;
   }
   for (TActorIterator<APlayerStart> It(&World); It; ++It) {
     if (Area.ExpandBy(FVector(0, 0, 200)).IsInside(It->GetActorLocation())) {
@@ -51,6 +56,13 @@ bool HandleAuditArena(UEngineWireSubsystem *Bridge, const FString &RequestId, co
     Bridge->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("The pawn (%s) is no Character: give pawnClass"), *PawnName), TEXT("INVALID_ARGUMENT"));
     return true;
   }
+  FVector Start = FVector::ZeroVector;
+  FString Unresolved;
+  const bool bStart = StartOf(*World, Payload, Area, Start, Unresolved);
+  if (!Unresolved.IsEmpty()) {
+    Bridge->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("start %s is no actor in the level and no point [x, y, z]"), *Unresolved), TEXT("ACTOR_NOT_FOUND"));
+    return true;
+  }
   const McpReach::FMover Mover = McpReachDetail::MoverOf(*Pawn, *World);
   const McpReach::FGraph Graph = McpReach::Build(World, Mover, Area, FMath::Clamp(GetJsonIntField(Payload, TEXT("maxCells"), 6000), 100, 100000),
                                                  FPlatformTime::Seconds() + FMath::Clamp(GetJsonNumberField(Payload, TEXT("budgetMs"), 8000.0), 500.0, 20000.0) / 1000.0, {});
@@ -59,8 +71,6 @@ bool HandleAuditArena(UEngineWireSubsystem *Bridge, const FString &RequestId, co
     return true;
   }
   // The main floor: the start's surface, else the largest.
-  FVector Start;
-  const bool bStart = StartOf(*World, Payload, Area, Start);
   const int32 StartNode = bStart ? McpReach::NearestNode(Graph, Start, Mover.HalfHeight) : INDEX_NONE;
   TArray<int32> Size;
   Size.Init(0, Graph.GroupCount);

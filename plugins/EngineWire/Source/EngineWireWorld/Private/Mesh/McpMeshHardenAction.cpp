@@ -15,7 +15,7 @@
 #include "Domains/Inspect/MeshCheck/McpMeshCheck.h"
 #include "DynamicMesh/DynamicMesh3.h"
 #include "DynamicMeshToMeshDescription.h"
-#include "EditorAssetLibrary.h"
+#include "Safety/McpSafeOperations.h"
 #include "Engine/StaticMesh.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
@@ -24,6 +24,7 @@
 #include "MeshDescriptionToDynamicMesh.h"
 #include "ScopedTransaction.h"
 #include "StaticMeshAttributes.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 namespace McpMeshHarden
 {
@@ -127,6 +128,14 @@ bool HandleHardenMesh(UEngineWireSubsystem& Bridge, const FString& RequestId, co
 	ToDescription.Convert(&Working, Repaired, !Options.bRecomputeNormals && !bClosed && Stats.TrianglesTurned + Stats.PiecesTurned == 0);
 	const McpMeshCheck::FReport After = bAltered || Options.bRecomputeNormals ? Check(Repaired) : Before;
 	const bool bChange = !bDryRun && (bAltered || Options.bRecomputeNormals);
+	// The mesh is rewritten in place: engine content (shared by every project on this engine) and, for a restricted
+	// caller, a mesh outside its paths are refused before it changes; a dry run still reports.
+	if (bChange && (McpSafeOperations::IsEngineContentPackage(Mesh->GetOutermost()->GetName()) || !McpCapabilityPrincipal::ActiveRequestPermitsObject(Mesh)))
+	{
+		Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s is %s, so it is not rewritten (dryRun true reports what would change)."), *Mesh->GetPathName(),
+			McpSafeOperations::IsEngineContentPackage(Mesh->GetOutermost()->GetName()) ? TEXT("engine content") : TEXT("outside this caller's paths")), TEXT("PATH_NOT_PERMITTED"));
+		return true;
+	}
 	bool bSaved = false;
 	if (bChange)
 	{
@@ -137,7 +146,7 @@ bool HandleHardenMesh(UEngineWireSubsystem& Bridge, const FString& RequestId, co
 		Mesh->Build();
 		Mesh->PostEditChange();
 		Mesh->MarkPackageDirty();
-		bSaved = GetJsonBoolField(Payload, TEXT("save"), true) && UEditorAssetLibrary::SaveLoadedAsset(Mesh, false);
+		bSaved = GetJsonBoolField(Payload, TEXT("save"), true) && McpSafeAssetSave(Mesh);
 	}
 	const TArray<TSharedPtr<FJsonValue>> Left = Remaining(After);
 	const bool bSound = After.InsideOutParts + After.FlippedEdges + After.NonManifoldEdges + After.DegenerateTriangles == 0;

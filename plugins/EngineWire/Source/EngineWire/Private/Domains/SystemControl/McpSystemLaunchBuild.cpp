@@ -17,6 +17,9 @@
 #include "Misc/Parse.h"
 #include "Misc/Guid.h"
 #include "Misc/Paths.h"
+#if PLATFORM_UNIX
+#include <signal.h>
+#endif
 
 namespace McpSystemControlHandlers {
 namespace {
@@ -87,7 +90,14 @@ bool TickLaunch(const FString& JobId)
 			return true;
 		}
 		if (Now - Job->ClosingAtSeconds < ShutdownSeconds) { return true; }
+		// It did not quit when asked: killed, which it cannot ignore (on Linux the second terminate signal could be
+		// ignored as the first was, and the job read done while the game ran on).
+#if PLATFORM_UNIX
+		if (Job->Proc.Get() > 0) { kill(Job->Proc.Get(), SIGKILL); }
+#else
 		FPlatformProcess::TerminateProc(Job->Proc, true);
+#endif
+		Job->bKilled = true;
 		Job->Result = TEXT("Completed");
 	}
 	else
@@ -236,6 +246,7 @@ void AppendLaunchStatus(const McpPackageJobs::FJob& Job, const TSharedPtr<FJsonO
 	}
 	if (!Job.Map.IsEmpty()) { Result->SetStringField(TEXT("map"), Job.Map); }
 	if (Job.Result == TEXT("ExitedEarly")) { Result->SetNumberField(TEXT("exitCode"), Job.ExitCode); }
+	if (Job.bKilled) { Result->SetBoolField(TEXT("killed"), true); }
 	// The game may still hold its log open for writing.
 	FString Text;
 	FFileHelper::LoadFileToString(Text, *Job.GameLogPath, FFileHelper::EHashOptions::None, FILEREAD_AllowWrite);

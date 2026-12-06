@@ -23,7 +23,7 @@ const rot = (d: string): JsonObject => ({
 
 export const P = {
   name: str('Name for the new actor, asset, or volume.'),
-  landscapeName: str('Target landscape actor name.'),
+  landscapeName: str('Target landscape actor label. With no landscapeName, landscapePath or landscapeActorPath the level\'s only landscape is used; with several, the call is refused (LANDSCAPE_AMBIGUOUS) and the reply names them.'),
   landscapePath: str('Canonical /Game landscape asset path.'),
   landscapeActorPath: str('Landscape actor path in the level.'),
   materialPath: str('Canonical /Game material asset path.'),

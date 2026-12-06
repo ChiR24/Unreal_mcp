@@ -6,6 +6,7 @@
 // breaks a tie), else the one that keeps the most. The arm's defaults are set, the Blueprint compiled and saved.
 #include "Domains/Character/Envelope/McpCamEnvelope.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Safety/McpSafeOperationsAssetSave.h"
 
 #include "Camera/CameraComponent.h"
@@ -16,6 +17,7 @@
 #include "GameFramework/SpringArmComponent.h"
 #include "Kismet2/BlueprintEditorUtils.h"
 #include "Kismet2/KismetEditorUtilities.h"
+#include "ScopedTransaction.h"
 
 namespace McpCamEnvelope {
 namespace {
@@ -46,20 +48,39 @@ struct FPick {
 } // namespace
 
 TSharedPtr<FJsonObject> Compile(UWorld &World, UBlueprint &Blueprint, const TSharedPtr<FJsonObject> &Payload, FString &OutWhy, FString &OutCode) {
-  bool bOwn = false, bMade = false;
-  USpringArmComponent *Arm = ArmOf(Blueprint, OutWhy, &bOwn);
-  if (!Arm) {
-    bMade = AddRig(Blueprint);
-    Arm = bMade ? ArmOf(Blueprint, OutWhy, &bOwn) : nullptr;
+  // Everything that can refuse runs before the Blueprint changes: the caller's paths, an inherited arm, the stand
+  // points. A rig added and a refusal after it left the Blueprint changed and unsaved.
+  if (McpSafeOperations::IsEngineContentPackage(Blueprint.GetOutermost()->GetName()) || !McpCapabilityPrincipal::ActiveRequestPermitsObject(&Blueprint)) {
+    OutWhy = FString::Printf(TEXT("%s is engine content or outside this caller's paths"), *Blueprint.GetPathName());
+    OutCode = TEXT("PATH_NOT_PERMITTED");
+    return nullptr;
   }
-  if (!Arm || !bOwn) {
-    OutWhy = Arm ? FString::Printf(TEXT("%s's spring arm comes from a parent Blueprint: fit that one"), *Blueprint.GetName()) : TEXT("The Blueprint could not take a spring arm");
-    OutCode = Arm ? TEXT("RIG_INHERITED") : TEXT("RIG_NOT_ADDED");
+  bool bOwn = false, bMade = false;
+  FString NoArm;
+  USpringArmComponent *Arm = ArmOf(Blueprint, NoArm, &bOwn);
+  if (Arm && !bOwn) {
+    OutWhy = FString::Printf(TEXT("%s's spring arm comes from a parent Blueprint: fit that one"), *Blueprint.GetName());
+    OutCode = TEXT("RIG_INHERITED");
     return nullptr;
   }
   TArray<FVector> Points;
   FBox Area(ForceInit);
   if (!StandPoints(World, Blueprint, Payload, Points, Area, OutWhy, OutCode)) {
+    return nullptr;
+  }
+  // The rig added and the arm's defaults are one undo step.
+  const FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "CompileCameraEnvelope", "Compile Camera Envelope"));
+  if (!Arm) {
+    Blueprint.Modify();
+    if (Blueprint.SimpleConstructionScript) {
+      Blueprint.SimpleConstructionScript->Modify();
+    }
+    bMade = AddRig(Blueprint);
+    Arm = bMade ? ArmOf(Blueprint, OutWhy, &bOwn) : nullptr;
+  }
+  if (!Arm || !bOwn) {
+    OutWhy = TEXT("The Blueprint could not take a spring arm");
+    OutCode = TEXT("RIG_NOT_ADDED");
     return nullptr;
   }
   const FOptions O = OptionsOf(Payload);

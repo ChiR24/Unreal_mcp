@@ -26,8 +26,8 @@ bool GSettling = false;          // one run at a time: a second would read, and 
 // editor while the bodies fell, or physics took none of them.
 bool Fail(UEngineWireSubsystem& Bridge, const FRun& Run, const FString& RequestId, const TSharedPtr<FMcpBridgeWebSocket>& Socket)
 {
-    UWorld* World = GEditor->PlayWorld.Get();
-    if (GEditor->IsPlaySessionRequestQueued())
+    UWorld* World = GEditor ? GEditor->PlayWorld.Get() : nullptr;
+    if (GEditor && GEditor->IsPlaySessionRequestQueued())
     {
         GEditor->CancelRequestPlaySession();
     }
@@ -61,6 +61,13 @@ bool Fail(UEngineWireSubsystem& Bridge, const FRun& Run, const FString& RequestI
 // One editor frame of the run; false once it has answered.
 bool Step(UEngineWireSubsystem& Bridge, FRun& Run, const FString& RequestId, const TSharedPtr<FMcpBridgeWebSocket>& Socket)
 {
+    if (!GEditor)
+    {
+        // The editor is going away: the run's settings are put back and nothing is left to run or to answer.
+        EndEditorRunForMcp(Run.Hold);
+        GSettling = false;
+        return false;
+    }
     UWorld* World = GEditor->PlayWorld.Get();
     const double Elapsed = FPlatformTime::Seconds() - Run.StartReal;
     if (Run.Phase == EPhase::Starting && World && World->HasBegunPlay())
@@ -176,6 +183,10 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
         }
         return true;
     };
+    if (!GEditor)
+    {
+        return Refuse(TEXT("EDITOR_NOT_AVAILABLE"), TEXT("The editor is not available (a commandlet or a shutting-down editor)."));
+    }
     if (GEditor->IsPlaySessionInProgress() || GSettling)
     {
         return GSettling ? Refuse(TEXT("SETTLE_RUNNING"), TEXT("A settle_physics run is still simulating: wait for its reply."))

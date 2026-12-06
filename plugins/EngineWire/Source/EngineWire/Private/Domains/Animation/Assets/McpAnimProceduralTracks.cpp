@@ -54,9 +54,18 @@ namespace {
 // The engine refuses a rate that is neither a multiple nor a factor of the current one once the model holds data,
 // and a new sequence starts at 30 fps: 24 was refused and the clip silently stayed at 30. A common multiple of the
 // two is accepted coming from either side, so an incompatible rate is reached through it.
-void SetFrameRateVia(UAnimSequence *Sequence, int32 FrameRate) {
-  const FFrameRate Target(FrameRate, 1);
+void SetFrameRateVia(UAnimSequence *Sequence, const FFrameRate &Target) {
+  const int32 FrameRate = Target.Denominator == 1 ? Target.Numerator : 0;
   const FFrameRate Current = Sequence->GetDataModel()->GetFrameRate();
+#if MCP_HAS_ANIM_DATA_FRAME_COUNT
+  // A fractional rate (29.97 is 30000/1001): first a length both grids hold exactly (1001 frames at 30 are 1000 at
+  // 30000/1001), so the rate change converts without rounding, as the whole-rate case below does with one second.
+  if (Target.Denominator > 1 && Target.Numerator > 0 && Current.Denominator == 1 && Current.Numerator > 0) {
+    const int64 Across = static_cast<int64>(Target.Denominator) * Current.Numerator;
+    const int64 Shared = FMath::GreatestCommonDivisor(static_cast<int64>(Target.Numerator), Across);
+    Sequence->GetController().SetNumberOfFrames(FFrameNumber(static_cast<int32>(Across / FMath::Max<int64>(1, Shared))));
+  }
+#endif
   if (FrameRate > 0 && Current.Denominator == 1 && Current.Numerator > 0 &&
       !Target.IsMultipleOf(Current) && !Target.IsFactorOf(Current)) {
 #if MCP_HAS_ANIM_DATA_FRAME_COUNT
@@ -94,7 +103,9 @@ FMcpAnimModelEdit::FMcpAnimModelEdit(UAnimSequence &Sequence, const TCHAR *What)
 
 FMcpAnimModelEdit::~FMcpAnimModelEdit() { Controller.CloseBracket(); }
 
-void SetAnimSequenceFrames(UAnimSequence *Sequence, int32 NumFrames, int32 FrameRate) {
+void SetAnimSequenceFrames(UAnimSequence *Sequence, int32 NumFrames, int32 FrameRate) { SetAnimSequenceFrames(Sequence, NumFrames, FFrameRate(FrameRate, 1)); }
+
+void SetAnimSequenceFrames(UAnimSequence *Sequence, int32 NumFrames, const FFrameRate &FrameRate) {
   // Up to four model changes (frames, two rates, populated): each one unbracketed started a compression the next waited on.
   FMcpAnimModelEdit Edit(*Sequence, TEXT("Set Sequence Length"));
   SetFrameRateVia(Sequence, FrameRate);
@@ -103,7 +114,7 @@ void SetAnimSequenceFrames(UAnimSequence *Sequence, int32 NumFrames, int32 Frame
 #else
   // Through the controller on 5.0 too: SequenceLength alone left the data model at no keys, and compressing a track in
   // a sequence of no keys indexed key 0 of nothing (the editor asserted).
-  Sequence->GetController().SetPlayLength(static_cast<float>(NumFrames) / static_cast<float>(FrameRate));
+  Sequence->GetController().SetPlayLength(static_cast<float>(FrameRate.AsSeconds(FFrameNumber(NumFrames))));
 #endif
 }
 

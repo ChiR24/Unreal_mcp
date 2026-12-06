@@ -64,6 +64,7 @@ bool HandleCompileTerrain(UEngineWireSubsystem& Bridge, const FString& RequestId
     const FVector Corner = Region.ToWorld(0.0, 0.0, 0.0);
     Spec.BaseCm = bFlat ? Region.ToCm(FVector(Corner.X, Corner.Y, FromZ)) : 0.0;
     Spec.Start = bFlat ? TArray<double>() : Before.Heights;
+    Spec.Border = Before.Heights; // a held border joins the ground round the region, even when the rest starts at fromZ
     Spec.bHoldBorder = GetJsonBoolField(Payload, TEXT("holdBorder"), !Region.bWhole);
     Spec.RoughnessCm = FMath::Max(0.0, GetJsonNumberField(Payload, TEXT("roughnessCm"), 0.0));
     Spec.FeatureCells = FMath::Max(2.0, GetJsonNumberField(Payload, TEXT("featureCm"), 40.0 * Cell) / Cell);
@@ -76,6 +77,20 @@ bool HandleCompileTerrain(UEngineWireSubsystem& Bridge, const FString& RequestId
         !ReadLines(Payload, TEXT("paths"), Region, false, 4.0 * Cell, Spec.Paths, Error))
     {
         Bridge.SendAutomationError(Socket, RequestId, Error, TEXT("INVALID_ARGUMENT"));
+        return true;
+    }
+    // Each cell is shaped by every peak and pad and every segment of every ridge and valley: refused before the solve
+    // when that would run past about 10^9 steps (a 2048 x 2048 region takes about 240 landform pieces).
+    int64 Pieces = Spec.Peaks.Num() + Spec.Pads.Num();
+    for (const McpTerrainCompile::FLine& Line : Spec.Ridges) Pieces += Line.Points.Num() - 1;
+    for (const McpTerrainCompile::FLine& Line : Spec.Valleys) Pieces += Line.Points.Num() - 1;
+    if (Pieces * static_cast<int64>(Spec.Width) * Spec.Height > 1000000000LL)
+    {
+        Bridge.SendAutomationError(Socket, RequestId,
+            FString::Printf(TEXT("%lld landform pieces (peaks, pads and ridge and valley segments) over %d x %d vertices is too much work at once: "
+                                 "name a smaller region or fewer pieces (at most %lld here). Nothing was changed."),
+                Pieces, Spec.Width, Spec.Height, 1000000000LL / (static_cast<int64>(Spec.Width) * Spec.Height)),
+            TEXT("INVALID_ARGUMENT"));
         return true;
     }
     McpTerrainTiles::FTileSpec TileSpec;

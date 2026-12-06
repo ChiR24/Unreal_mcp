@@ -156,9 +156,9 @@ bool HandleCreateLevel(
     UWorld* NewWorld = CreateLevelWorld(FullPath, LevelName, Package);
     if (!NewWorld)
     {
-        Subsystem->SendAutomationResponse(Socket, RequestId, false,
+        Subsystem->SendAutomationError(Socket, RequestId,
             Package ? FString::Printf(TEXT("Failed to create world for level: %s"), *FullPath)
-                    : FString::Printf(TEXT("Failed to create package for level: %s"), *FullPath), nullptr);
+                    : FString::Printf(TEXT("Failed to create package for level: %s"), *FullPath), Package ? TEXT("WORLD_CREATION_FAILED") : TEXT("PACKAGE_CREATION_FAILED"));
         return true;
     }
 

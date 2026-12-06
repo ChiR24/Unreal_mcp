@@ -11,6 +11,7 @@
 #include "Engine/SCS_Node.h"
 #include "Engine/SimpleConstructionScript.h"
 #include "Kismet2/BlueprintEditorUtils.h"
+#include "ScopedTransaction.h"
 #include "SubobjectDataSubsystem.h"
 
 // The editor's "Make New Root": the named part becomes the actor's root and the old root hangs under it. A reparent
@@ -58,8 +59,17 @@ TSharedPtr<FJsonObject> FSCSHandlers::MakeSCSRoot(const FString &BlueprintPath, 
                    TEXT("ROOT_INHERITED"));
   }
   const FString OldRoot = McpSCSHandlers::GetSCSNodeName(RootNode);
-  Subsystem->MakeNewSceneRoot(Handles[0], *Dropped, Blueprint);
-  FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
+  {
+    // One undo step, as the editor's Make New Root takes: the Blueprint, its construction script and both nodes are
+    // recorded before the swap. It closes before the compile and save below.
+    const FScopedTransaction Transaction(FText::FromString(TEXT("Make New Root")));
+    Blueprint->Modify();
+    SCS->Modify();
+    Node->Modify();
+    RootNode->Modify();
+    Subsystem->MakeNewSceneRoot(Handles[0], *Dropped, Blueprint);
+    FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
+  }
   bool bCompiled = false;
   bool bSaved = false;
   FinalizeBlueprintSCSChange(Blueprint, bCompiled, bSaved);

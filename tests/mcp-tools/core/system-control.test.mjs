@@ -320,6 +320,7 @@ const testCases = [
     { scenario: 'PLAYBACK: stop_profiling', toolName: 'system_control', arguments: {"action": "stop_profiling"}, expected: 'success' },
     { scenario: 'ACTION: start_profiling runs the CSV profiler', toolName: 'system_control', arguments: {"action": "start_profiling", "format": "csv"}, expected: 'success' },
     { scenario: 'PLAYBACK: stop_profiling stops the CSV profiler', toolName: 'system_control', arguments: {"action": "stop_profiling", "format": "csv"}, expected: 'success' },
+    { scenario: 'PLAYBACK: a bare stop_profiling after the CSV stop stops the stats file, not the CSV profiler again', toolName: 'system_control', arguments: {"action": "stop_profiling"}, expected: 'success', assertions: [{ path: 'structuredContent.message', includes: 'Profiling stopped', label: 'no CSV capture is still counted as running' }] },
     { scenario: 'ERROR: read_profile names a capture that is not there', toolName: 'system_control', arguments: {"action": "read_profile", "file": "no-such-capture.csv", "top": 3, "hitchMs": 50}, expected: 'error|PROFILE_NOT_FOUND' },
     // === ACTION ===
     { scenario: 'ACTION: run_benchmark', toolName: 'system_control', arguments: {"action": "run_benchmark", "duration": 1, "type": "CPU"}, expected: 'success' },

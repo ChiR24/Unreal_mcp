@@ -117,7 +117,10 @@ bool HandleVerifyNneModel(UEngineWireSubsystem& Bridge, const FString& RequestId
 			{
 				NotCooked.Add(MakeShared<FJsonValueObject>(Try.Row));
 			}
-			// Against the first runtime that ran: the largest difference, relative to the output's size.
+			// Against the first runtime that ran: the largest difference, relative to the output's size. Outputs of other
+			// counts or lengths disagree outright: only the overlapping prefix used to be compared.
+			const bool bShapesDiffer = Reference && (Try.Outputs.Num() != Reference->Outputs.Num() ||
+				[&Try, Reference]() { for (int32 O = 0; O < Try.Outputs.Num(); ++O) if (Try.Outputs[O].Num() != Reference->Outputs[O].Num()) return true; return false; }());
 			double Worst = 0.0;
 			for (int32 O = 0; Reference && O < FMath::Min(Try.Outputs.Num(), Reference->Outputs.Num()); ++O)
 			{
@@ -131,7 +134,8 @@ bool HandleVerifyNneModel(UEngineWireSubsystem& Bridge, const FString& RequestId
 			{
 				Try.Row->SetStringField(TEXT("comparedWith"), Reference->Runtime);
 				Try.Row->SetNumberField(TEXT("largestDifference"), Worst);
-				if (Worst > Tolerance)
+				Try.Row->SetBoolField(TEXT("outputShapesDiffer"), bShapesDiffer);
+				if (Worst > Tolerance || bShapesDiffer)
 				{
 					Disagree.Add(MakeShared<FJsonValueObject>(Try.Row));
 				}

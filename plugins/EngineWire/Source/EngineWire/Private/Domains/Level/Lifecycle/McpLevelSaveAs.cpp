@@ -12,7 +12,9 @@ bool HandleSaveLevelAsAction(UEngineWireSubsystem& Subsystem, const FString& Req
     // Force cleanup to prevent potential deadlocks with HLODs/WorldPartition
     // during save
     FlushRenderingCommands();
-    GEditor->ForceGarbageCollection(true);
+    if (GEditor) {
+      GEditor->ForceGarbageCollection(true);
+    }
     FlushRenderingCommands();
 
     FString SavePath = GetJsonStringField(Payload, TEXT("savePath"));
@@ -39,7 +41,10 @@ bool HandleSaveLevelAsAction(UEngineWireSubsystem& Subsystem, const FString& Req
     }
     // McpSafeLevelSave never overwrites another package, but its refusal reached only the log and the reply
     // said "check Output Log for details". Name it here.
-    const FString SavePackage = FPackageName::ObjectPathToPackageName(SavePath);
+    // One name from here on: the package (/Game/Maps/Arena), as the map file and the reply name it, even when savePath
+    // came as an object path (/Game/Maps/Arena.Arena).
+    SavePath = FPackageName::ObjectPathToPackageName(SavePath);
+    const FString& SavePackage = SavePath;
     if (FPackageName::DoesPackageExist(SavePackage) && !IsCurrentEditorWorldPackage(SavePackage)) {
       Subsystem.SendAutomationError(RequestingSocket, RequestId,
           FString::Printf(TEXT("Something already exists at %s, and save_as never overwrites it: pick another savePath."), *SavePackage),

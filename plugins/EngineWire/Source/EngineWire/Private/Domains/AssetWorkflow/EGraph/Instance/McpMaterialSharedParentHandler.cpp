@@ -65,12 +65,13 @@ bool HandleShareParents(UEngineWireSubsystem* Bridge, const FString& RequestId, 
 	FShareTotals Totals;
 	TArray<TSharedPtr<FJsonValue>> Rows;
 	TArray<TSharedPtr<FJsonValue>> Changed;
-	int32 Grouped = 0;
+	int32 Grouped = 0, Failed = 0;
 	for (const FGroup& Group : Groups)
 	{
 		Grouped += Group.Members.Num();
 		TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
 		ShareGroup(Group, Reads, Graph, Options, Totals, *Row, Changed);
+		Failed += Row->HasField(TEXT("error")) ? 1 : 0;
 		Rows.Add(MakeShared<FJsonValueObject>(Row));
 	}
 
@@ -88,6 +89,7 @@ bool HandleShareParents(UEngineWireSubsystem* Bridge, const FString& RequestId, 
 	if (bApply)
 	{
 		Out->SetArrayField(TEXT("changedAssets"), Changed);
+		Out->SetNumberField(TEXT("groupsFailed"), Failed);
 		Out->SetNumberField(TEXT("shaderMapsBefore"), Totals.MapsBefore);
 		Out->SetNumberField(TEXT("shaderMapsAfter"), Totals.MapsAfter);
 		if (bMeasure)
@@ -104,7 +106,9 @@ bool HandleShareParents(UEngineWireSubsystem* Bridge, const FString& RequestId, 
 	Out->SetNumberField(TEXT("seconds"), FPlatformTime::Seconds() - Began);
 	Bridge->SendAutomationResponse(Socket, RequestId, true,
 		FString::Printf(TEXT("%d material(s): %d group(s) of %d material(s) can share a parent (%d shader map(s) fewer)%s."), Reads.Num(), Groups.Num(), Grouped,
-			Grouped - Groups.Num(), bApply ? TEXT(", parents and instances made") : TEXT(" (dry run: pass apply true to make the parents and instances)")),
+			Grouped - Groups.Num(), !bApply ? TEXT(" (dry run: pass apply true to make the parents and instances)")
+				: Failed == 0 ? TEXT(", parents and instances made")
+				: *FString::Printf(TEXT("; parents and instances made for %d, and %d failed (each group's error says why; what it made was deleted again)"), Groups.Num() - Failed, Failed)),
 		Out);
 	return true;
 }

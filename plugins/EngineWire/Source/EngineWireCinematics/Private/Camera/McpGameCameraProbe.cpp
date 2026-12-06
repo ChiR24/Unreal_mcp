@@ -59,9 +59,17 @@ bool Blocked(UWorld& World, const FVector& From, const FVector& To, const FColli
 
 bool Probe(UWorld& World, APlayerController& Player, const TArray<AActor*>& Targets, double StepHz, TArray<FSample>& OutSamples, FString& OutError)
 {
-	APawn* Pawn = Player.GetPawn();
-	APlayerCameraManager* Manager = Player.PlayerCameraManager;
-	if (!Pawn || !Manager)
+	// The world is stepped below: the pawn, the camera manager or a target can be destroyed (killed, fell out of the
+	// world, respawned) on any step, so each is held weakly and checked after every step.
+	const TWeakObjectPtr<APawn> PawnRef = Player.GetPawn();
+	const TWeakObjectPtr<APlayerCameraManager> ManagerRef = Player.PlayerCameraManager;
+	TArray<TWeakObjectPtr<AActor>> TargetRefs;
+	for (AActor* Target : Targets)
+	{
+		TargetRefs.Add(Target);
+	}
+	APawn* Pawn = PawnRef.Get();
+	if (!Pawn || !ManagerRef.IsValid())
 	{
 		OutError = TEXT("The player controls no pawn, so there is no gameplay camera to probe.");
 		return false;
@@ -69,6 +77,15 @@ bool Probe(UWorld& World, APlayerController& Player, const TArray<AActor*>& Targ
 	const double Step = 1.0 / FMath::Clamp(StepHz, 10.0, 240.0);
 	const FTransform Start = Pawn->GetActorTransform();
 	const FRotator StartControl = Player.GetControlRotation();
+	const auto Gone = [&]()
+	{
+		if (PawnRef.Get() == Pawn && ManagerRef.IsValid() && Player.GetPawn() == Pawn)
+		{
+			return false;
+		}
+		OutError = TEXT("The player's pawn or camera was destroyed or replaced while the camera was probed (did it die or fall out of the world?).");
+		return true;
+	};
 	const auto Reset = [&]()
 	{
 		Pawn->SetActorTransform(Start, false, nullptr, ETeleportType::ResetPhysics);
@@ -82,6 +99,10 @@ bool Probe(UWorld& World, APlayerController& Player, const TArray<AActor*>& Targ
 	for (int32 Settle = 0; Settle < FMath::RoundToInt(1.0 / Step); ++Settle)
 	{
 		StepWorld(World, Step);
+		if (Gone())
+		{
+			return false;
+		}
 	}
 	FCollisionQueryParams Sight(SCENE_QUERY_STAT(McpGameCameraSight), true, Pawn);
 	OutSamples.Reset();
@@ -101,6 +122,11 @@ bool Probe(UWorld& World, APlayerController& Player, const TArray<AActor*>& Targ
 			}
 			StepWorld(World, Step);
 			Time += Step;
+			if (Gone())
+			{
+				return false;
+			}
+			const APlayerCameraManager* Manager = ManagerRef.Get();
 
 #if MCP_HAS_CAMERA_CACHE_VIEW
 			const FMinimalViewInfo& View = Manager->GetCameraCacheView();
@@ -120,8 +146,9 @@ bool Probe(UWorld& World, APlayerController& Player, const TArray<AActor*>& Targ
 			Sample.bPawnHidden = Blocked(World, Sample.Camera, Sample.Pawn, Sight) && Blocked(World, Sample.Camera, Sample.Pawn + Up, Sight)
 				&& Blocked(World, Sample.Camera, Sample.Pawn - Up, Sight);
 			Sample.bClipped = World.OverlapBlockingTestByChannel(Sample.Camera, FQuat::Identity, ECC_Camera, FCollisionShape::MakeSphere(GNearClippingPlane), Sight);
-			for (AActor* Target : Targets)
+			for (const TWeakObjectPtr<AActor>& TargetRef : TargetRefs)
 			{
+				AActor* Target = TargetRef.Get();
 				const FVector Centre = Target ? Target->GetComponentsBoundingBox(false, true).GetCenter() : FVector::ZeroVector;
 				bool bInFront = false;
 				const FVector2D Screen = Project(Sample, Centre, bInFront);
@@ -137,7 +164,7 @@ bool Probe(UWorld& World, APlayerController& Player, const TArray<AActor*>& Targ
 	}
 	Reset();
 	StepWorld(World, Step);
-	return true;
+	return !Gone();
 }
 
 FLimits ReadLimits(const TSharedPtr<FJsonObject>& Payload)
@@ -177,10 +204,13 @@ bool HandleVerifyGameplayCamera(UEngineWireSubsystem& Bridge, const FString& Req
 		Bridge.SendAutomationError(Socket, RequestId, Error, TEXT("NO_PLAYER_PAWN"));
 		return true;
 	}
+	// The probe ticks the play world: the pawn or the camera manager can be gone (or the player unpossessed) by now.
+	const APawn* Pawn = IsValid(Player) ? Player->GetPawn() : nullptr;
+	const FString PawnLabel = IsValid(Pawn) ? Pawn->GetActorLabel() : FString(TEXT("(no pawn after the probe)"));
 	const TSharedPtr<FJsonObject> Result = Measure(Samples, Names, ReadLimits(Payload));
-	Result->SetStringField(TEXT("pawn"), Player->GetPawn()->GetActorLabel());
-	Result->SetStringField(TEXT("cameraManager"), Player->PlayerCameraManager->GetClass()->GetName());
-	Bridge.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Probed the camera on %s for %.1f s: %s."), *Player->GetPawn()->GetActorLabel(),
+	Result->SetStringField(TEXT("pawn"), PawnLabel);
+	Result->SetStringField(TEXT("cameraManager"), IsValid(Player) && IsValid(Player->PlayerCameraManager) ? Player->PlayerCameraManager->GetClass()->GetName() : FString());
+	Bridge.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Probed the camera on %s for %.1f s: %s."), *PawnLabel,
 		Result->GetNumberField(TEXT("seconds")), *Result->GetStringField(TEXT("verdict"))), Result);
 	return true;
 }

@@ -47,8 +47,9 @@ inline TArray<AInstancedFoliageActor*> AllFoliageActors(UWorld* World)
 
 // The foliage type at InOutPath or, for a StaticMesh path, the /Game/Foliage/Auto_<mesh> type made from it (made
 // once, then reused). Replies ASSET_NOT_FOUND and returns null when neither loads; InOutPath becomes the type's path.
+// bMayCreate false (a read, a dry run): a mesh with no auto type yet gets a transient one, nothing saved.
 ENGINEWIRE_API UFoliageType* ResolveFoliageTypeOrMesh(UEngineWireSubsystem& Bridge, const FString& RequestId,
-                                       TSharedPtr<FMcpBridgeWebSocket> Socket, FString& InOutPath);
+                                       TSharedPtr<FMcpBridgeWebSocket> Socket, FString& InOutPath, bool bMayCreate = true);
 
 // The editor world's foliage actor, created when missing; replies and returns null without one.
 ENGINEWIRE_API AInstancedFoliageActor* RequireFoliageActor(UEngineWireSubsystem& Bridge, const FString& RequestId,
@@ -86,7 +87,9 @@ inline bool ResolveFoliageTypePath(const TSharedPtr<FJsonObject>& Payload, FStri
     if (OutRequested.IsEmpty()) return true;
     // Before the canonicalizer, which reads a slashless name as a content root of its own and refuses it.
     OutPath = SanitizeProjectRelativePath(OutRequested.Contains(TEXT("/")) ? OutRequested : TEXT("/Game/Foliage/") + OutRequested);
-    return !OutPath.IsEmpty();
+    // A bare name is rooted here at /Game/Foliage, past the request gate (which roots path keys at /Game): a
+    // path-restricted caller is held to its prefixes on the path the name resolved to.
+    return !OutPath.IsEmpty() && McpCapabilityPrincipal::ActiveRequestPermitsPath(OutPath);
 }
 
 // ResolveFoliageTypePath that replies SECURITY_VIOLATION and returns false for an unsafe path.

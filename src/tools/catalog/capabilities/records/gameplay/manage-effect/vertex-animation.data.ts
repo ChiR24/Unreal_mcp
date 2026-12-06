@@ -17,7 +17,7 @@ const STR = (description: string): JsonObject => ({ type: 'string', description 
 
 const BAKE: Record<string, JsonObject> = {
   frameRate: { type: 'number', minimum: 1, maximum: 240, description: 'Frames a second the animation is sampled at (default 30).' },
-  maxFrames: { type: 'integer', minimum: 1, maximum: 4096, description: 'At most this many frames (default 256).' },
+  maxFrames: { type: 'integer', minimum: 1, maximum: 4096, description: 'At most this many frames (default 256). A longer animation is baked from its start only and the reply says truncated.' },
   toleranceCm: { type: 'number', minimum: 0.001, maximum: 1000, description: 'How far a texel may sit from the animation before it drifts (default 0.5).' },
 };
 
@@ -41,7 +41,7 @@ export const VERTEX_ANIMATION_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
     parentTool: T, id: `${T}.verify_vertex_animation`, action: 'verify_vertex_animation', family: F,
     topics: ['check vertex animation texture', 'vat texture settings', 'houdini vat broken', 'baked animation texture crowd', 'vat mesh culled', 'vertex animation jitter'],
-    summary: 'Check a vertex animation texture (VAT: offsets from the rest pose, a row a frame, as Houdini and AnimToTexture bake) and the static mesh that plays it. positionTexture (and normalTexture): block compression, sRGB, mips and a resize each move vertices (problems); filtering and 8-bit positions are noted. meshPath: its lookup UVs (uvChannel, default the last) must land on texel centres, as the GPU reads them: half-float UVs miss on textures wider than about 1024 (misaddressed_vertices: turn on full-precision UVs), and lookups outside the texture read nothing; its bounds must hold the rest pose moved by the texture\'s offsets, or it is culled while on screen (bounds_too_small). With sourceMeshPath and animationPath (sampled at frameRate, maxFrames) the texture is compared with the animation as make_vertex_animation lays it out: baked_drift (frames off by more than toleranceCm) or layout_mismatch. Values are read as stored (cm offsets for this bake; a normalized Houdini export reads 0 to 1).',
+    summary: 'Check a vertex animation texture (VAT: offsets from the rest pose, a row a frame, as Houdini and AnimToTexture bake) and the static mesh that plays it. positionTexture (and normalTexture): block compression, sRGB, mips and a resize each move vertices (problems); filtering and 8-bit positions are noted. meshPath: its lookup UVs (uvChannel, default the last) must land on texel centres, as the GPU reads them: half-float UVs miss on textures wider than about 1024 (misaddressed_vertices: turn on full-precision UVs), and lookups outside the texture read nothing; its bounds must hold the rest pose moved by the texture\'s offsets, or it is culled while on screen (bounds_too_small). With sourceMeshPath and animationPath (sampled at frameRate, maxFrames) the texture is compared with the animation as make_vertex_animation lays it out: baked_drift (frames off by more than toleranceCm) or layout_mismatch. A texture at another width is compared on the layout its width implies (layout says so), vertex v against the mesh\'s vertex v. Values are read as stored (cm offsets for this bake); an 8- or 16-bit export reads 0 to 1 unless boundsMin and boundsMax map it back to cm.',
     whenToUse: ['A baked vertex animation should be checked: vertices that jitter, swap or smear, a mesh that vanishes at the screen edge, or a bake gone stale after the animation changed.'],
     whenNotToUse: ['An animation should be baked (make_vertex_animation), or a skeletal animation checked as such (animation_physics).'],
     inputProps: {
@@ -51,6 +51,8 @@ export const VERTEX_ANIMATION_RECORDS: readonly CapabilityRecordSource[] = [
       uvChannel: { type: 'integer', minimum: 0, maximum: 7, description: 'The UV channel holding the lookups (default the mesh\'s last).' },
       sourceMeshPath: STR('The skeletal mesh it was baked from, with animationPath: the texture is compared with the animation.'),
       animationPath: STR('The animation sequence it was baked from.'),
+      boundsMin: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } }, additionalProperties: false, description: 'With boundsMax: the offset bounds an 8- or 16-bit texture was normalised into (Houdini\'s Bound Min/Max, AnimToTexture\'s MinBBox), in cm; its texels are mapped back through them before the comparison (remappedFromBounds).' },
+      boundsMax: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } }, additionalProperties: false, description: 'With boundsMin: the upper offset bound, in cm (AnimToTexture: MinBBox + SizeBBox).' },
       ...BAKE,
     },
     required: [],
@@ -74,7 +76,7 @@ export const VERTEX_ANIMATION_RECORDS: readonly CapabilityRecordSource[] = [
       ...BAKE,
     },
     required: ['meshPath', 'animationPath', 'outputPath'],
-    outputProps: { ...CHECKS, materialPath: STR('The playback material.'), frameRate: NUM('Frames a second baked.'), actorName: STR('The placed actor.'), saved: { type: 'boolean', description: 'Every asset was saved.' } },
+    outputProps: { ...CHECKS, materialPath: STR('The playback material.'), frameRate: NUM('Frames a second baked.'), framesBaked: NUM('Frames baked.'), animationFrames: NUM('Frames the whole animation spans at frameRate.'), truncated: { type: 'boolean', description: 'maxFrames cut the animation short: the material loops only its first framesBaked frames.' }, actorName: STR('The placed actor.'), saved: { type: 'boolean', description: 'Every asset was saved.' } },
     outputRequired: ['verdict', 'meshPath'],
     effect: 'write', latency: 'interactive', resources: 'high', editorStates: ['edit'], behavior: { idempotency: 'non-idempotent' },
     exampleInput: { action: 'make_vertex_animation', meshPath: '/Game/Crowd/SK_Walker', animationPath: '/Game/Crowd/A_Walk', outputPath: '/Game/Crowd/VAT_Walk', frameRate: 30 },

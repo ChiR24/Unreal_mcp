@@ -55,7 +55,8 @@ bool HandleSimplify(UEngineWireSubsystem* Bridge, const FString& RequestId, cons
 {
 	UObject* Asset = nullptr;
 	IMcpGraphIrAdapter* Adapter = nullptr;
-	if (!McpGraphIr::LoadAsset(Bridge, RequestId, Payload, TEXT("assetPath"), Socket, Asset, Adapter))
+	if (!McpGraphIr::LoadAsset(Bridge, RequestId, Payload, TEXT("assetPath"), Socket, Asset, Adapter)
+		|| (GetJsonBoolField(Payload, TEXT("apply"), false) && McpGraphIr::RefuseEngineContent(Bridge, RequestId, Socket, *Asset)))
 	{
 		return true;
 	}
@@ -165,6 +166,25 @@ bool HandleSimplify(UEngineWireSubsystem* Bridge, const FString& RequestId, cons
 			Held->Reset();
 		}
 	}
+	// The twin compiled every graph's ops together; when only some graphs were accepted, the set that would be written
+	// is compiled on its own before it is.
+	if (Accepted.Num() > 0 && Accepted.Num() != All.Num())
+	{
+		FString SubsetError;
+		TStrongObjectPtr<UBlueprint> Subset = Twin(*Blueprint, *Adapter, Accepted, SubsetError);
+		const bool bSubsetCompiles = Subset && Subset->Status != BS_Error && Subset->GeneratedClass;
+		if (Subset)
+		{
+			Subset->MarkAsGarbage();
+			Subset.Reset();
+		}
+		Out->SetBoolField(TEXT("acceptedSetCompiles"), bSubsetCompiles);
+		if (!bSubsetCompiles)
+		{
+			Out->SetStringField(TEXT("acceptedSetError"), SubsetError.IsEmpty() ? TEXT("the accepted graphs' rewrite does not compile without the others") : SubsetError);
+			Accepted.Reset();
+		}
+	}
 	Out->SetArrayField(TEXT("graphs"), Rows);
 	Out->SetBoolField(TEXT("improves"), Accepted.Num() > 0);
 
@@ -172,10 +192,12 @@ bool HandleSimplify(UEngineWireSubsystem* Bridge, const FString& RequestId, cons
 	if (GetJsonBoolField(Payload, TEXT("apply"), false) && Accepted.Num() > 0)
 	{
 		FMcpIrApplyResult Applied;
-		bApplied = Adapter->Apply(*Asset, Accepted, Applied);
+		const McpGraphIr::EMcpApplyEnd End = McpGraphIr::ApplyAllOrNone(*Adapter, *Asset, Accepted, Applied);
+		bApplied = End == McpGraphIr::EMcpApplyEnd::Applied;
 		if (!bApplied)
 		{
-			Bridge->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("op %d did not apply to %s: %s"), Applied.FailedOp, *Asset->GetName(), *Applied.Error), TEXT("APPLY_FAILED"));
+			Bridge->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("op %d did not apply to %s: %s (%s)"), Applied.FailedOp, *Asset->GetName(), *Applied.Error,
+				End == McpGraphIr::EMcpApplyEnd::RolledBack ? TEXT("nothing was kept") : TEXT("the ops before it were not undone here")), TEXT("APPLY_FAILED"));
 			return true;
 		}
 		bSaved = GetJsonBoolField(Payload, TEXT("save"), false) && McpSafeAssetSave(Asset);

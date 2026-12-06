@@ -176,7 +176,11 @@ void FSearch::Successors(int32 Loc, TArray<TPair<int32, int32>>& Out)
     Arbitrate(Candidates);
     for (const FCandidate& Candidate : Candidates)
     {
-        Taken.Add(Candidate.Ref);
+        // Taken only where it leads somewhere: one whose target never selects changes nothing, and is reported dead.
+        if (Candidate.Locs.Num() > 0)
+        {
+            Taken.Add(Candidate.Ref);
+        }
         for (const int32 To : Candidate.Locs)
         {
             Out.AddUnique({To, Candidate.Ref * 3});

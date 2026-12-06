@@ -17,7 +17,7 @@
 #include "Framework/Application/SlateApplication.h" // active-modal pre-flight (Slate is an editor dep)
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Widgets/SWindow.h"
-#include "Foundation/McpScreenshotResample.h" // McpShaderJobsRemaining
+#include "Foundation/Viewport/McpScreenshotResample.h" // McpShaderJobsRemaining
 
 // Publish the currently-executing automation action, when it started and its last progress, so a reader off the
 // game thread (the busy refusal, the per-request keep-alive) can say what Unreal is working on while a handler

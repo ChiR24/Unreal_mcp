@@ -137,7 +137,12 @@ FRun Explore(UWorld* World, UClass* BotClass, const FVector& Start, const FOptio
 		}
 		return IsValid(Bot) && Bot->GetCharacterMovement()->IsMovingOnGround();
 	};
-	if (!Place(Start, FRotator::ZeroRotator) || !Settle())
+	if (!Place(Start, FRotator::ZeroRotator))
+	{
+		Run.bSpawnFailed = Run.bBotLost = true;
+		return Run;
+	}
+	if (!Settle())
 	{
 		Run.bBotLost = true;
 		return Run;
@@ -155,6 +160,23 @@ FRun Explore(UWorld* World, UClass* BotClass, const FVector& Start, const FOptio
 		}
 		FCell& Cell = Run.Cells[*Had];
 		++Cell.Seen;
+		// A shorter way to a known cell shortens every cell reached through it by as much: their depths were left as
+		// they were, so a later, longer way to one of them could replace a shorter one.
+		if (Cell.Seen > 1 && Depth < Cell.Depth)
+		{
+			const int32 Saved = Cell.Depth - Depth, Improved = *Had;
+			for (int32 Other = 0; Other < Run.Cells.Num(); ++Other)
+			{
+				for (int32 Up = Run.Cells[Other].Parent, Guard = 0; Run.Cells.IsValidIndex(Up) && Guard < Run.Cells.Num(); Up = Run.Cells[Up].Parent, ++Guard)
+				{
+					if (Up == Improved)
+					{
+						Run.Cells[Other].Depth -= Saved;
+						break;
+					}
+				}
+			}
+		}
 		if (Cell.Seen == 1 || Depth < Cell.Depth)
 		{
 			Cell.Key = Key;
@@ -177,8 +199,15 @@ FRun Explore(UWorld* World, UClass* BotClass, const FVector& Start, const FOptio
 	Run.StartFeet = FeetNow().Z;
 	Record(INDEX_NONE, {});
 	const auto Open = [&]() { return Run.Goals.ContainsByPredicate([](const FGoal& G) { return G.Cell == INDEX_NONE; }); };
+	const double WallEnd = FPlatformTime::Seconds() + O.WallSeconds;
 	while (Run.SimSeconds < O.BudgetSeconds && (!O.bStopAtGoals || Run.Goals.IsEmpty() || Open()))
 	{
+		// Every round runs on the editor's thread: a 10-hour budget at 30 steps a second held it for over a million ticks.
+		if (FPlatformTime::Seconds() >= WallEnd)
+		{
+			Run.bWallTimeHit = true;
+			break;
+		}
 		const int32 From = Pick(Run.Cells, Random);
 		++Run.Cells[From].Chosen;
 		++Run.Rounds;

@@ -1,6 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
 #include "Domains/ControlActor/McpActorSupport.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Domains/ControlActor/Placement/Audit/McpChangeWatch.h"
 #include "Domains/ControlActor/Placement/McpPlacementBuried.h"
 #include "Domains/ControlActor/Placement/McpPlacementMount.h"
@@ -238,7 +239,8 @@ void DescribePlacement(AActor *Actor, const TSharedPtr<FJsonObject> &Data, FMcpP
   McpWorldGraph::FGraph &Graph = McpWorldGraph::FGraph::Current(World);
   for (const int32 Index : Graph.Within(SelfBox.ExpandBy(1.0), [](const McpWorldGraph::FObject &) { return true; })) {
     AActor *Other = Graph.Objects[Index].Actor.Get();
-    if (!Other || Other == Actor || Other->IsHidden() ||
+    // A path-restricted caller is not told what stands in levels outside its prefixes.
+    if (!Other || Other == Actor || Other->IsHidden() || !McpCapabilityPrincipal::ActiveRequestPermitsObject(Other) ||
         IsBoundsOnlyActor(Other) || McpPlacementAccepted(Other) || McpIsWaterBody(Other)) {
       continue;
     }

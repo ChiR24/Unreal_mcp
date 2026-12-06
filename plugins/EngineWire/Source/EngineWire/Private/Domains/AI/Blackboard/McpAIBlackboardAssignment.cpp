@@ -41,7 +41,7 @@ bool HandleAssignBlackboard(UEngineWireSubsystem* Self, const FString& RequestId
 
         // A new tree's root node takes a Blackboard from the project as it is placed (the engine's own default), so the
         // one asked for may already be the tree's: then nothing changes and no undo step is kept.
-        const bool bAlreadyAssigned = BT->BlackboardAsset == BB;
+        bool bAlreadyAssigned = BT->BlackboardAsset == BB;
         // The tree's asset field and its graph's root node both name the Blackboard: one undo step for both.
         TArray<UObject*> Edited = {BT};
 #if MCP_HAS_BEHAVIOR_TREE_GRAPH
@@ -58,7 +58,9 @@ bool HandleAssignBlackboard(UEngineWireSubsystem* Self, const FString& RequestId
                 }
             }
         }
+        bAlreadyAssigned &= !RootNode || RootNode->BlackboardAsset == BB; // the graph's root names it too
 #endif
+        if (!bAlreadyAssigned)
         {
             const FMcpAssetEdit Edit(TEXT("Assign Blackboard"), Edited, Result);
             BT->BlackboardAsset = BB;

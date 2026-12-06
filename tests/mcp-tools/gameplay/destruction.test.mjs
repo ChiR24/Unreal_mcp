@@ -34,7 +34,7 @@ const testCases = [
 
   // === make_destructible ===
   { scenario: 'ERROR: make_destructible with no actors', toolName: 'animation_physics', arguments: { action: 'make_destructible', actorNames: [] }, expected: 'error|INVALID_ARGUMENT' },
-  { scenario: 'ERROR: make_destructible with an actor that is not there', toolName: 'animation_physics', arguments: { action: 'make_destructible', actorNames: [n('Nowhere')] }, expected: 'error|NOT_FOUND' },
+  { scenario: 'ERROR: make_destructible with an actor that is not there', toolName: 'animation_physics', arguments: { action: 'make_destructible', actorNames: [n('Nowhere')] }, expected: 'error|ACTOR_NOT_FOUND' },
   { scenario: 'ERROR: make_destructible with an unknown damage model', toolName: 'animation_physics', arguments: { action: 'make_destructible', actorNames: [n('Pier')], damageModel: 'glass' }, expected: 'error|INVALID_PARAMETER_VALUE' },
   { scenario: 'CREATE: make_destructible builds the bridge, anchored on its two columns', toolName: 'animation_physics', arguments: { action: 'make_destructible', actorNames: [n('ColA'), n('ColB'), n('Deck'), n('Lamp')], name: BRIDGE, path: FOLDER, cells: 0 }, expected: 'success', timeoutMs: 120000, assertions: [
     { path: 'structuredContent.result.verdict', equals: 'ok', label: 'the bridge stands' },
@@ -71,7 +71,7 @@ const testCases = [
   { scenario: 'READ: verify_destruction reads the asset alone by its anchors', toolName: 'animation_physics', arguments: { action: 'verify_destruction', collectionPath: `${FOLDER}/${BRIDGE}` }, expected: 'success', assertions: [
     { path: 'structuredContent.result.verdict', equals: 'ok', label: 'the stored anchors hold it' },
     { path: 'structuredContent.result.groundPieces', equals: 0, label: 'no ground without a level' }] },
-  { scenario: 'ERROR: verify_destruction on an actor that is not there', toolName: 'animation_physics', arguments: { action: 'verify_destruction', actorName: n('Nowhere') }, expected: 'error|NOT_FOUND' },
+  { scenario: 'ERROR: verify_destruction on an actor that is not there', toolName: 'animation_physics', arguments: { action: 'verify_destruction', actorName: n('Nowhere') }, expected: 'error|ACTOR_NOT_FOUND' },
   { scenario: 'ERROR: verify_destruction on an actor that is no geometry collection', toolName: 'animation_physics', arguments: { action: 'verify_destruction', actorName: n('Floor') }, expected: 'error|NOT_A_GEOMETRY_COLLECTION' },
 
   // === test_collapse ===

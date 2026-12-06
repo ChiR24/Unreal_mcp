@@ -1,6 +1,7 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
 #include "Domains/Sequence/McpSeqEditorSupport.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetToolsCreate.h"
 
 FString McpSequence::ResolvePath(const TSharedPtr<FJsonObject> &Payload) {
   FString Path;
@@ -88,18 +89,15 @@ void McpSequence::ReplyTrackMiss(UEngineWireSubsystem *Subsystem, const FString 
       TEXT("AMBIGUOUS_TRACK"));
 }
 
-ULevelSequence *McpSequence::CreateSequenceAsset(const FString &Name, const FString &Folder, FString &OutNameError) {
-  if (!McpAssetToolsCanCreate(Folder, Name, OutNameError)) {
-    return nullptr;
-  }
+ULevelSequence *McpSequence::CreateSequenceAsset(const FString &Name, const FString &Folder, FString &OutError, FString &OutCode) {
   UClass *FactoryClass = LoadClass<UFactory>(nullptr, TEXT("/Script/LevelSequenceEditor.LevelSequenceFactoryNew"));
   if (!FactoryClass) {
+    OutError = TEXT("The Level Sequence editor's factory (LevelSequenceFactoryNew) is not loaded.");
+    OutCode = TEXT("CREATE_ASSET_FAILED");
     return nullptr;
   }
   UFactory *Factory = NewObject<UFactory>(GetTransientPackage(), FactoryClass);
-  return Cast<ULevelSequence>(FModuleManager::LoadModuleChecked<FAssetToolsModule>(TEXT("AssetTools"))
-                                  .Get()
-                                  .CreateAsset(Name, Folder, ULevelSequence::StaticClass(), Factory));
+  return Cast<ULevelSequence>(McpCreateAssetChecked(Name, Folder, ULevelSequence::StaticClass(), Factory, OutError, OutCode));
 }
 
 FString UEngineWireSubsystem::ResolveSequencePath(

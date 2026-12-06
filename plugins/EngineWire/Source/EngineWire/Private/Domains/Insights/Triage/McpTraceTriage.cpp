@@ -48,22 +48,27 @@ TArray<TSharedPtr<FJsonValue>> TimerRows(const TMap<uint32, FTimerTime>& Times, 
 }
 } // namespace
 
-bool AnalyzeTrace(const FString& Path, const TSharedPtr<FJsonObject>& Payload, const TSharedPtr<FJsonObject>& Result, FString& OutError)
+TSharedPtr<const TraceServices::IAnalysisSession> StartTraceAnalysis(const FString& Path, FString& OutError)
 {
     ITraceServicesModule* Module = FModuleManager::LoadModulePtr<ITraceServicesModule>(TEXT("TraceServices"));
     TSharedPtr<TraceServices::IAnalysisService> Service = Module ? Module->GetAnalysisService() : nullptr;
-    TSharedPtr<const TraceServices::IAnalysisSession> Session = Service ? Service->Analyze(*Path) : nullptr;
+    TSharedPtr<const TraceServices::IAnalysisSession> Session = Service ? Service->StartAnalysis(*Path) : nullptr;
     if (!Session)
     {
         OutError = TEXT("TraceServices could not analyse the file.");
-        return false;
     }
+    return Session;
+}
+
+bool ReadTraceAnalysis(const TraceServices::IAnalysisSession& Session, const TSharedPtr<FJsonObject>& Payload, const TSharedPtr<FJsonObject>& Result,
+                       FString& OutError)
+{
     double HitchMs = 0.0, Top = 15.0;
     Payload->TryGetNumberField(TEXT("hitchMs"), HitchMs);
     Payload->TryGetNumberField(TEXT("topTimers"), Top);
-    TraceServices::FAnalysisSessionReadScope Scope(*Session);
-    ReadCounters(*Session, Payload, Result);
-    const TraceServices::IFrameProvider& Frames = TraceServices::ReadFrameProvider(*Session);
+    TraceServices::FAnalysisSessionReadScope Scope(Session);
+    ReadCounters(Session, Payload, Result);
+    const TraceServices::IFrameProvider& Frames = TraceServices::ReadFrameProvider(Session);
     TArray<double> FrameMs;
     TArray<TPair<double, double>> FrameTimes;
     const uint64 Count = Frames.GetFrameCount(TraceFrameType_Game);
@@ -83,7 +88,7 @@ bool AnalyzeTrace(const FString& Path, const TSharedPtr<FJsonObject>& Payload, c
         OutError = JudgeError;
         return false;
     }
-    const double TraceEnd = Session->GetDurationSeconds();
+    const double TraceEnd = Session.GetDurationSeconds();
     TSharedPtr<FJsonObject> FramesJson = MakeShared<FJsonObject>();
     FramesJson->SetNumberField(TEXT("count"), double(Stats.Count));
     FramesJson->SetNumberField(TEXT("meanMs"), Round(Stats.MeanMs));
@@ -98,7 +103,7 @@ bool AnalyzeTrace(const FString& Path, const TSharedPtr<FJsonObject>& Payload, c
     // The game thread's timeline: every span, and those inside hitch frames apart.
     uint32 GameThread = 0;
     bool bFound = false;
-    TraceServices::ReadThreadProvider(*Session).EnumerateThreads([&](const TraceServices::FThreadInfo& Thread)
+    TraceServices::ReadThreadProvider(Session).EnumerateThreads([&](const TraceServices::FThreadInfo& Thread)
     {
         if (!bFound && Thread.Name && FCString::Stricmp(Thread.Name, TEXT("GameThread")) == 0)
         {
@@ -106,7 +111,7 @@ bool AnalyzeTrace(const FString& Path, const TSharedPtr<FJsonObject>& Payload, c
             bFound = true;
         }
     });
-    const TraceServices::ITimingProfilerProvider* Timing = TraceServices::ReadTimingProfilerProvider(*Session);
+    const TraceServices::ITimingProfilerProvider* Timing = TraceServices::ReadTimingProfilerProvider(Session);
     uint32 Timeline = 0;
     TArray<FSpan> All, InHitches;
     TSet<int64> Hitch(Stats.Hitches);

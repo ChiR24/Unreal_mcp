@@ -1,5 +1,5 @@
 {
-  "description": "An agent that lives a crowd's day: every tick it asks its CrowdSchedule actor where agent CrowdIndex should be at this game time (ScheduleTargetAt), walks there with SimpleMoveToLocation when the place changes, keeps the activity it is there for in CrowdActivity (for animation or other behaviour to read; None at home), and once within 60 cm turns to face the way the slot faces. CrowdSchedule and CrowdIndex are instance editable; BeginPlay takes the level's first schedule actor when CrowdSchedule is not set. The pawn needs an AI controller (Auto Possess AI) with path following, as a Character's default AI controller has, and a navmesh.",
+  "description": "An agent that lives a crowd's day: every tick it asks its CrowdSchedule actor where agent CrowdIndex should be at this game time (ScheduleTargetAt), walks there with SimpleMoveToLocation when the place changes, and asks again once a second while it stands still short of it (a move refused for want of a path, or a place at the world origin, is retried), keeps the activity it is there for in CrowdActivity (for animation or other behaviour to read; None at home), and once within 60 cm turns to face the way the slot faces. CrowdSchedule and CrowdIndex are instance editable; BeginPlay takes the level's first schedule actor when CrowdSchedule is not set. The pawn needs an AI controller (Auto Possess AI) with path following, as a Character's default AI controller has, and a navmesh.",
   "tag": "FollowCrowdSchedule",
   "placeholders": {
     "ScheduleType": "The CrowdSchedule variable's type: Object:<the schedule Blueprint's generated class path>.",
@@ -27,6 +27,12 @@
     {
       "variableName": "CrowdActivity",
       "variableType": "Name",
+      "category": "Crowd"
+    },
+    {
+      "variableName": "CrowdRetryAt",
+      "variableType": "Float",
+      "defaultValue": 0,
       "category": "Crowd"
     }
   ],
@@ -255,6 +261,87 @@
       }
     },
     {
+      "edit": "create_node",
+      "id": "fcVelocity",
+      "nodeType": "CallFunction",
+      "memberName": "GetVelocity",
+      "memberClass": "/Script/Engine.Actor"
+    },
+    {
+      "edit": "create_node",
+      "id": "fcSpeed",
+      "nodeType": "CallFunction",
+      "memberName": "VSize",
+      "memberClass": "/Script/Engine.KismetMathLibrary"
+    },
+    {
+      "edit": "create_node",
+      "id": "fcStopped",
+      "nodeType": "CallFunction",
+      "memberName": "Less_DoubleDouble",
+      "memberClass": "/Script/Engine.KismetMathLibrary",
+      "pinDefaults": {
+        "B": 1
+      }
+    },
+    {
+      "edit": "create_node",
+      "id": "fcFar",
+      "nodeType": "CallFunction",
+      "memberName": "Not_PreBool",
+      "memberClass": "/Script/Engine.KismetMathLibrary"
+    },
+    {
+      "edit": "create_node",
+      "id": "fcRetryAt",
+      "nodeType": "VariableGet",
+      "memberName": "CrowdRetryAt"
+    },
+    {
+      "edit": "create_node",
+      "id": "fcRetryDue",
+      "nodeType": "CallFunction",
+      "memberName": "GreaterEqual_DoubleDouble",
+      "memberClass": "/Script/Engine.KismetMathLibrary"
+    },
+    {
+      "edit": "create_node",
+      "id": "fcStuck",
+      "nodeType": "CallFunction",
+      "memberName": "BooleanAND",
+      "memberClass": "/Script/Engine.KismetMathLibrary"
+    },
+    {
+      "edit": "create_node",
+      "id": "fcStuckDue",
+      "nodeType": "CallFunction",
+      "memberName": "BooleanAND",
+      "memberClass": "/Script/Engine.KismetMathLibrary"
+    },
+    {
+      "edit": "create_node",
+      "id": "fcRetry",
+      "nodeType": "CallFunction",
+      "memberName": "BooleanOR",
+      "memberClass": "/Script/Engine.KismetMathLibrary"
+    },
+    {
+      "edit": "create_node",
+      "id": "fcNextRetry",
+      "nodeType": "CallFunction",
+      "memberName": "Add_DoubleDouble",
+      "memberClass": "/Script/Engine.KismetMathLibrary",
+      "pinDefaults": {
+        "B": 1
+      }
+    },
+    {
+      "edit": "create_node",
+      "id": "fcWait",
+      "nodeType": "VariableSet",
+      "memberName": "CrowdRetryAt"
+    },
+    {
       "edit": "connect_pins",
       "from": "$fcPlan.CrowdSchedule",
       "to": "$fcValid.Object"
@@ -301,7 +388,62 @@
     },
     {
       "edit": "connect_pins",
+      "from": "$fcVelocity.ReturnValue",
+      "to": "$fcSpeed.A"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcSpeed.ReturnValue",
+      "to": "$fcStopped.A"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcNear.ReturnValue",
+      "to": "$fcFar.A"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcFar.ReturnValue",
+      "to": "$fcStuck.A"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcStopped.ReturnValue",
+      "to": "$fcStuck.B"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcTime.ReturnValue",
+      "to": "$fcRetryDue.A"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcRetryAt.CrowdRetryAt",
+      "to": "$fcRetryDue.B"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcStuck.ReturnValue",
+      "to": "$fcStuckDue.A"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcRetryDue.ReturnValue",
+      "to": "$fcStuckDue.B"
+    },
+    {
+      "edit": "connect_pins",
       "from": "$fcNew.ReturnValue",
+      "to": "$fcRetry.A"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcStuckDue.ReturnValue",
+      "to": "$fcRetry.B"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcRetry.ReturnValue",
       "to": "$fcGo.B"
     },
     {
@@ -327,6 +469,21 @@
     {
       "edit": "connect_pins",
       "from": "$fcRemember.then",
+      "to": "$fcWait.execute"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcTime.ReturnValue",
+      "to": "$fcNextRetry.A"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcNextRetry.ReturnValue",
+      "to": "$fcWait.CrowdRetryAt"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcWait.then",
       "to": "$fcMove.execute"
     },
     {

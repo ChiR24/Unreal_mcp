@@ -93,7 +93,7 @@ UClothingAssetBase* ResolveClothAsset(USkeletalMesh* Mesh, const FString& ClothA
                 OutErrorCode = TEXT("CLOTH_NOT_OWNED");
                 return nullptr;
             }
-            Mesh->AddClothingAsset(Loaded);
+            // Added with the bind, in its undo step, once the LOD, section and asset LOD are checked.
         }
         return Loaded;
     }
@@ -170,8 +170,17 @@ FClothBindOutcome RunClothBinding(const TSharedPtr<FJsonObject>& Payload, bool b
     {
         // One undo step for the bind, closed before the save.
         FMcpAssetEdit Edit(TEXT("Bind Cloth"), {Mesh}, Outcome.Result);
+        const bool bAdd = !Mesh->GetMeshClothingAssets().Contains(ClothAsset);
+        if (bAdd)
+        {
+            Mesh->AddClothingAsset(ClothAsset);  // assign_cloth_asset_to_mesh: ResolveClothAsset allowed it
+        }
         if (!ClothAsset->BindToSkeletalMesh(Mesh, MeshLodIndex, SectionIndex, AssetLodIndex))
         {
+            if (bAdd)
+            {
+                Mesh->GetMeshClothingAssets().Remove(ClothAsset);  // a refused bind leaves the mesh as it was
+            }
             Edit.Transaction.Cancel();
             return RefuseBind();
         }

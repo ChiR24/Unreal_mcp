@@ -46,7 +46,8 @@ struct FTopology
     int32 BoundaryEdges = 0;
     int32 NonManifoldEdges = 0;
     int32 InconsistentEdges = 0;
-    int32 DegenerateTriangles = 0;
+    int32 DegenerateTriangles = 0;  // a repeated or missing corner
+    int32 ZeroAreaTriangles = 0;    // three distinct corners on (nearly) one line: still joined at the edges
     int32 DuplicateTriangles = 0;
     int32 NonManifoldVertices = 0;
     int32 Components = 0;
@@ -181,11 +182,12 @@ public:
 
     /** The winding number at P: about 1 inside a closed outward surface, 0 outside, graded for open soups. */
     double Query(const FVector3d& P) const;
-    /** Many points at once, in parallel. */
+    /** Many points at once, in parallel; Out has one value per point (a shorter Out takes the first points only). */
     void QueryMany(TArrayView<const FVector3d> Points, TArrayView<double> Out) const;
     /** The direct O(m) sum, for checks. */
     double QueryExact(const FVector3d& P) const;
-    /** Distance to the nearest triangle (and which, with barycentrics); INDEX_NONE when empty. */
+    /** Distance to the nearest triangle (and which, with barycentrics). When the mesh is empty or nothing lies within
+     *  MaxDistance, OutTriangle is INDEX_NONE and the distance is no distance (MaxDistance or larger): test the triangle. */
     double NearestDistance(const FVector3d& P, int32& OutTriangle, FVector3d& OutBarycentric, double MaxDistance = 1e300) const;
 
 private:

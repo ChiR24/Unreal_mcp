@@ -44,7 +44,9 @@ static bool BuildTriangleSelection(UDynamicMesh* Mesh, const TSharedPtr<FJsonObj
         TriangleIds.Reserve(Indices->Num());
         for (const TSharedPtr<FJsonValue>& Value : *Indices)
         {
-            if (!Value.IsValid() || Value->Type != EJson::Number || Value->AsNumber() < 0)
+            // Above the int32 range the cast below is undefined: refused with the rest.
+            if (!Value.IsValid() || Value->Type != EJson::Number || Value->AsNumber() < 0 || Value->AsNumber() > MAX_int32 ||
+                Value->AsNumber() != FMath::FloorToDouble(Value->AsNumber()))
             {
                 OutError = TEXT("triangleIndices must be non-negative integer triangle ids");
                 return false;

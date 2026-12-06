@@ -91,7 +91,8 @@ bool ReadAsk(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<
             Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("species[%d] needs foliageType (or meshPath)."), Index), TEXT("INVALID_ARGUMENT"));
             return false;
         }
-        UFoliageType* Type = McpFoliageHandlers::ResolveFoliageTypeOrMesh(Bridge, RequestId, Socket, Path);
+        // Only a compile that writes makes and saves a mesh's auto type; the audit and a dry run read one made in memory.
+        UFoliageType* Type = McpFoliageHandlers::ResolveFoliageTypeOrMesh(Bridge, RequestId, Socket, Path, bNeedSpecies && !GetJsonBoolField(Payload, TEXT("dryRun"), false));
         if (!Type)
         {
             return false;

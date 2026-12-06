@@ -47,7 +47,7 @@ export const ARCHVIZ_RECORDS: readonly CapabilityRecordSource[] = [
     inputProps: {
       cameras: { type: 'array', items: { type: 'string' }, description: 'Cine cameras to judge (default those tagged mcp.archviz).' },
       rooms: ROOMS, ...LIMITS,
-      clearanceCm: num('Room kept around each lens (default 30).'),
+      clearanceCm: num('Room kept around each lens (default 40, as compile_archviz_views places them).'),
     },
     outputProps: AUDIT_OUT,
     required: [], effect: 'read', latency: 'interactive', resources: 'low',

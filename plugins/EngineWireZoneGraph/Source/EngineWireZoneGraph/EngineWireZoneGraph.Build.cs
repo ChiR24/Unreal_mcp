@@ -26,7 +26,7 @@ public class EngineWireZoneGraph : ModuleRules
         PrivateIncludePaths.Add(Path.Combine(EngineWireModuleDirectory, "Private"));
         PrivateIncludePaths.Add(Path.Combine(ModuleDirectory, "Private"));
         PrivateDependencyModuleNames.AddRange(new string[] {
-            "Core", "CoreUObject", "Engine", "Json", "Projects", "UnrealEd", "EngineWire"
+            "Core", "CoreUObject", "Engine", "Json", "Projects", "UnrealEd", "EngineWire", "RenderCore"
         });
 
         string EngineDir = Path.GetFullPath(Target.RelativeEnginePath);

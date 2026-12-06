@@ -112,7 +112,7 @@ bool ReadXml(const FString& Text, const FString& Source, bool bEditor, FFacts& F
 		}
 	}
 	const FXmlNode* Disable = Horde ? Horde->FindChildNode(TEXT("bDisableHorde")) : nullptr;
-	if (Disable && bEditor && Disable->GetContent().TrimStartAndEnd() == TEXT("true"))
+	if (Disable && bEditor && Disable->GetContent().TrimStartAndEnd().Equals(TEXT("true"), ESearchCase::IgnoreCase))
 	{
 		Facts.Horde.Add(TEXT("Enabled"), {TEXT("Disabled"), Source});
 	}

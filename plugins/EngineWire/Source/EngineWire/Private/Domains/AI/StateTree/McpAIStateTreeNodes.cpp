@@ -7,6 +7,7 @@
 
 #include "Domains/AI/StateTree/McpAIStateTreeFeature.h"
 #include "Dom/JsonValue.h"
+#include "Foundation/McpScopedEditorTransaction.h"
 
 #if MCP_HAS_STATE_TREE && MCP_STATE_TREE_HEADERS_AVAILABLE && MCP_HAS_CORE_INSTANCED_STRUCT
 #include "StateTreeNodeBase.h"
@@ -77,7 +78,11 @@ TArray<FStateTreeEditorNode>* ListOf(UStateTreeEditorData* Data, UStateTreeState
     if (List == TEXT("transition_condition") && State->Transitions.IsValidIndex(Transition)) return &State->Transitions[Transition].Conditions;
     OutError = List == TEXT("transition_condition")
         ? FString::Printf(TEXT("transitionIndex %d is not one of the state's %d transitions"), Transition, State->Transitions.Num())
+#if MCP_HAS_STATE_TREE_CONSIDERATIONS
         : FString::Printf(TEXT("'%s' is no list here: enter_condition, task, consideration, transition_condition, evaluator or global_task"), *List);
+#else
+        : FString::Printf(TEXT("'%s' is no list here: enter_condition, task, transition_condition, evaluator or global_task"), *List);
+#endif
     return nullptr;
 }
 } // namespace McpAIStateTreeNodesDetail
@@ -110,33 +115,40 @@ bool HandleAddStateTreeNode(UEngineWireSubsystem* Self, const FString& RequestId
             !StateName.IsEmpty() && !State ? TEXT("NOT_FOUND") : TEXT("INVALID_ARGUMENT"));
         return true;
     }
-    (State ? static_cast<UObject*>(State) : Data)->Modify();
-    FStateTreeEditorNode& Node = Nodes->AddDefaulted_GetRef();
-    Node.ID = FGuid::NewGuid();
-    Node.Node.InitializeAs(Type);
-    // The node's instance data: a struct beside it, or an object of a Blueprint node's class.
-    const UStruct* InstanceType = Node.Node.GetPtr<FStateTreeNodeBase>()->GetInstanceDataType();
-    if (const UScriptStruct* InstanceStruct = Cast<UScriptStruct>(InstanceType))
-    {
-        Node.Instance.InitializeAs(InstanceStruct);
-    }
-    else if (const UClass* InstanceClass = Cast<UClass>(InstanceType))
-    {
-        Node.InstanceObject = NewObject<UObject>(Data, InstanceClass, NAME_None, RF_Transactional);
-    }
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
-    const TSharedPtr<FJsonObject>* Properties = nullptr;
-    if (Payload->TryGetObjectField(TEXT("properties"), Properties) && Properties && (*Properties)->Values.Num() > 0)
+    FGuid NodeId;
     {
-        TArray<FString> Applied, Failed, Available;
-        ApplyStateTreeTaskProperties(Node, *Properties, Applied, Failed, Available);
-        Result->SetArrayField(TEXT("applied"), McpHandlerUtils::ToJsonStringArray(Applied));
-        Result->SetArrayField(TEXT("failed"), McpHandlerUtils::ToJsonStringArray(Failed));
+        // One undo step takes the node, its instance data and its properties back together; compiled after it closes.
+        UObject* Owner = State ? static_cast<UObject*>(State) : Data;
+        Owner->SetFlags(RF_Transactional);
+        const FMcpAssetEdit Edit(TEXT("Add State Tree Node"), {Owner}, Result);
+        FStateTreeEditorNode& Node = Nodes->AddDefaulted_GetRef();
+        Node.ID = FGuid::NewGuid();
+        Node.Node.InitializeAs(Type);
+        // The node's instance data: a struct beside it, or an object of a Blueprint node's class.
+        const UStruct* InstanceType = Node.Node.GetPtr<FStateTreeNodeBase>()->GetInstanceDataType();
+        if (const UScriptStruct* InstanceStruct = Cast<UScriptStruct>(InstanceType))
+        {
+            Node.Instance.InitializeAs(InstanceStruct);
+        }
+        else if (const UClass* InstanceClass = Cast<UClass>(InstanceType))
+        {
+            Node.InstanceObject = NewObject<UObject>(Data, InstanceClass, NAME_None, RF_Transactional);
+        }
+        const TSharedPtr<FJsonObject>* Properties = nullptr;
+        if (Payload->TryGetObjectField(TEXT("properties"), Properties) && Properties && (*Properties)->Values.Num() > 0)
+        {
+            TArray<FString> Applied, Failed, Available;
+            ApplyStateTreeTaskProperties(Node, *Properties, Applied, Failed, Available);
+            Result->SetArrayField(TEXT("applied"), McpHandlerUtils::ToJsonStringArray(Applied));
+            Result->SetArrayField(TEXT("failed"), McpHandlerUtils::ToJsonStringArray(Failed));
+        }
+        NodeId = Node.ID;
     }
     McpCompileStateTreeInto(Tree, Result);
     Result->SetStringField(TEXT("list"), List);
     Result->SetStringField(TEXT("nodeType"), Type->GetName());
-    Result->SetStringField(TEXT("nodeId"), Node.ID.ToString());
+    Result->SetStringField(TEXT("nodeId"), NodeId.ToString());
     Result->SetNumberField(TEXT("nodeCount"), Nodes->Num());
     Result->SetBoolField(TEXT("saved"), McpSafeAssetSave(Tree));
     McpHandlerUtils::AddVerification(Result, Tree);

@@ -78,6 +78,11 @@ bool HandleBlueprintVerticalSlice(const FBlueprintActionContext &Context) {
     Bridge.SendAutomationError(RequestingSocket, RequestId, Why, Code);
     return true;
   }
+  // A name another kind of actor answers to is refused before anything is written: the director placed under it made two.
+  if (const AActor *Taken = McpActorAnsweringTo(World, DirectorName); Taken && !(Blueprint->GeneratedClass && Taken->IsA(Blueprint->GeneratedClass))) {
+    Bridge.SendAutomationError(RequestingSocket, RequestId, McpActorNameTakenMessage(DirectorName, *Taken), TEXT("ACTOR_NAME_TAKEN"));
+    return true;
+  }
   const McpBlueprintBehaviour::FAuthorResult Result = McpBlueprintBehaviour::Author(Bridge, RequestId, RequestingSocket, Target, McpSlice::Recipe(Spec));
   if (!Result.bApplied) {
     Bridge.SendAutomationResponse(RequestingSocket, RequestId, false, Result.Message, Result.Report, Result.ErrorCode);

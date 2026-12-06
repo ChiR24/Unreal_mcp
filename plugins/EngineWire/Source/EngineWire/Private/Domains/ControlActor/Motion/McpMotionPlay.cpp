@@ -31,6 +31,15 @@ void McpSampleMotionInOwnPlay(UEngineWireSubsystem* Self, const FString& Request
         if (!bStarted)
         {
             GOwnPlay.Remove(RequestId);
+            // The Play this asked for is withdrawn, so a late start cannot be left running with nobody to end it.
+            if (GEditor && GEditor->IsPlaySessionRequestQueued())
+            {
+                GEditor->CancelRequestPlaySession();
+            }
+            else if (GEditor && GEditor->PlayWorld)
+            {
+                GEditor->RequestEndPlayMap();
+            }
             SendStandardErrorResponse(Weak.Get(), Socket, RequestId, TEXT("PIE_START_TIMEOUT"),
                                       TEXT("startPlay asked for Play In Editor, but no play world began within 20 s."));
             return false;

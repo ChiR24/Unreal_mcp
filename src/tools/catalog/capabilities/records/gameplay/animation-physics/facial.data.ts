@@ -79,7 +79,7 @@ export const FACIAL_RECORDS: readonly CapabilityRecordSource[] = [
       ...LIMITS,
     },
     required: ['animationPath'],
-    outputProps: { ...CHECKS, before: BOUNDARY('The source\'s verdict, problems and lipSync.'), fixed: BOUNDARY('dropoutFrames, spikes, clamped, smoothed, shiftedMs.'), saved: { type: 'boolean', description: 'Saved to disk.' } },
+    outputProps: { ...CHECKS, before: BOUNDARY('The source\'s verdict, problems and lipSync.'), fixed: BOUNDARY('dropoutFrames, spikes, clamped, smoothed, shiftedMs (positive: later, as shiftMs).'), saved: { type: 'boolean', description: 'Saved to disk.' } },
     outputRequired: ['verdict', 'animationPath'],
     effect: 'write', latency: 'interactive', resources: 'low', editorStates: ['edit'], behavior: { idempotency: 'non-idempotent' },
     exampleInput: { action: 'clean_facial_animation', animationPath: '/Game/Faces/A_Line01', soundPath: '/Game/Audio/VO_Line01' },

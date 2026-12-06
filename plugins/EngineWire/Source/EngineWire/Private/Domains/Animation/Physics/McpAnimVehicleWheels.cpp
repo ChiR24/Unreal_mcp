@@ -20,7 +20,9 @@
 #include "Engine/BlueprintGeneratedClass.h"
 #include "Engine/SkeletalMesh.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Kismet2/KismetEditorUtilities.h"
+#include "Safety/McpSafeOperationsAssetDelete.h"
 #include "Safety/McpSafeOperationsAssetSave.h"
 
 namespace McpAnimationHandlers {
@@ -43,11 +45,35 @@ FString McpWheelClassName(const FMcpWheelSpec &Spec) {
                          Spec.bHandbrake ? TEXT("_Hb") : TEXT(""));
 }
 
+UBlueprint *McpLoadWheel(const FMcpWheelSpec &Spec, const FString &Folder) {
+  const FString Name = McpWheelClassName(Spec);
+  return LoadObject<UBlueprint>(nullptr, *(Folder / Name + TEXT(".") + Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
+}
+
+// Whether the wheel Blueprint for Spec can be used or made under Folder, before anything is: an existing one must be a
+// Chaos wheel and, as its defaults are written, within the caller's paths; a new one must pass McpCheckNewAssetPath.
+bool McpWheelUsable(const FMcpWheelSpec &Spec, const FString &Folder, FString &OutError) {
+  const FString PackagePath = Folder / McpWheelClassName(Spec);
+  if (const UBlueprint *Existing = McpLoadWheel(Spec, Folder)) {
+    if (!Existing->GeneratedClass || !Existing->GeneratedClass->IsChildOf(UChaosVehicleWheel::StaticClass())) {
+      OutError = FString::Printf(TEXT("%s is not a Chaos vehicle wheel Blueprint."), *PackagePath);
+      return false;
+    }
+    if (McpSafeOperations::IsEngineContentPackage(PackagePath) || !McpCapabilityPrincipal::ActiveRequestPermitsPath(PackagePath)) {
+      OutError = FString::Printf(TEXT("%s is engine content or outside this caller's paths, so its wheel settings cannot be written."), *PackagePath);
+      return false;
+    }
+    return true;
+  }
+  FString Code;
+  return McpCheckNewAssetPath(PackagePath, OutError, Code);
+}
+
 // The wheel Blueprint for Spec under Folder: the one already there, else a new one, with Spec on its defaults.
 UClass *McpWheelClass(const FMcpWheelSpec &Spec, const FString &Folder, FString &OutError, bool &bOutCreated) {
   const FString Name = McpWheelClassName(Spec);
   const FString PackagePath = Folder / Name;
-  UBlueprint *Blueprint = LoadObject<UBlueprint>(nullptr, *(PackagePath + TEXT(".") + Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
+  UBlueprint *Blueprint = McpLoadWheel(Spec, Folder);
   bOutCreated = Blueprint == nullptr;
   if (!Blueprint) {
     FString Code;
@@ -92,7 +118,9 @@ int32 ConfigureChaosWheels(UChaosWheeledVehicleMovementComponent *Movement, cons
   for (const TSharedPtr<FJsonValue> &Value : *Wheels) {
     const TSharedPtr<FJsonObject> *Object = nullptr;
     if (!Value->TryGetObject(Object) || !Object) {
-      continue;
+      // Skipped, it left the vehicle with fewer wheels than asked, or with none at all.
+      OutError = FString::Printf(TEXT("wheels[%d] is no object ({boneName, radius, ...})."), Specs.Num());
+      return 0;
     }
     const FJsonObject &In = **Object;
     FMcpWheelSpec Spec;
@@ -133,12 +161,32 @@ int32 ConfigureChaosWheels(UChaosWheeledVehicleMovementComponent *Movement, cons
       Spec.bDrive = Spec.bHandbrake = !Spec.bSteer;
     }
   }
+  if (Specs.IsEmpty()) {
+    OutError = TEXT("wheels holds no wheel: give each as {boneName, radius, ...}, or leave wheels out to keep the vehicle's own.");
+    return 0;
+  }
+  // Every wheel class is checked before the first is made or changed; one made here is taken back out if a later fails.
   const FString Folder = Payload->HasTypedField<EJson::String>(TEXT("wheelClassPath")) ? Payload->GetStringField(TEXT("wheelClassPath")) : TEXT("/Game/Vehicles/Wheels");
+  for (const FMcpWheelSpec &Spec : Specs) {
+    if (!McpWheelUsable(Spec, Folder, OutError)) {
+      return 0;
+    }
+  }
+  if (!Movement) {
+    return Specs.Num();  // the plan only: nothing is made
+  }
   TArray<FChaosWheelSetup> Setups;
+  TArray<FString> Made;
   for (const FMcpWheelSpec &Spec : Specs) {
     bool bCreated = false;
     UClass *Class = McpWheelClass(Spec, Folder, OutError, bCreated);
+    if (bCreated && Class) {
+      Made.Add(Class->GetOutermost()->GetName());
+    }
     if (!Class) {
+      for (const FString &Each : Made) {
+        McpSafeOperations::McpDeleteAssetAndFile(Each);
+      }
       return 0;
     }
     FChaosWheelSetup &Setup = Setups.AddDefaulted_GetRef();
@@ -167,6 +215,17 @@ FString ConfigureChaosTorqueCurve(UChaosWheeledVehicleMovementComponent *Movemen
   const TSharedPtr<FJsonObject> *Engine = nullptr;
   const TArray<TSharedPtr<FJsonValue>> *Points = nullptr;
   const bool bGiven = Payload->TryGetObjectField(TEXT("engine"), Engine) && Engine && (*Engine)->TryGetArrayField(TEXT("torqueCurve"), Points) && Points->Num() > 0;
+  // A curve given with no [rpm, torque] pair in it would empty the curve, and Chaos then runs no engine.
+  const bool bAnyPair = bGiven && Points->ContainsByPredicate([](const TSharedPtr<FJsonValue> &Point) {
+    const TArray<TSharedPtr<FJsonValue>> *Pair = nullptr;
+    return Point->TryGetArray(Pair) && Pair->Num() == 2 && (*Pair)[0]->Type == EJson::Number && (*Pair)[1]->Type == EJson::Number;
+  });
+  if (bGiven && !bAnyPair) {
+    return TEXT("invalid");
+  }
+  if (!Movement) {
+    return TEXT("ok");  // the plan only
+  }
   FRichCurve *Curve = Movement->EngineSetup.TorqueCurve.GetRichCurve();
   if (!bGiven && !Curve->IsEmpty()) {
     return TEXT("kept");
@@ -176,7 +235,7 @@ FString ConfigureChaosTorqueCurve(UChaosWheeledVehicleMovementComponent *Movemen
   if (bGiven) {
     for (const TSharedPtr<FJsonValue> &Point : *Points) {
       const TArray<TSharedPtr<FJsonValue>> *Pair = nullptr;
-      if (Point->TryGetArray(Pair) && Pair->Num() == 2) {
+      if (Point->TryGetArray(Pair) && Pair->Num() == 2 && (*Pair)[0]->Type == EJson::Number && (*Pair)[1]->Type == EJson::Number) {
         Curve->AddKey(static_cast<float>((*Pair)[0]->AsNumber()), static_cast<float>((*Pair)[1]->AsNumber()));
       }
     }

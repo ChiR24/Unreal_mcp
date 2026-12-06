@@ -82,12 +82,14 @@ bool HandleBlueprintVariableFlags(const FBlueprintActionContext &Context) {
   Read->SetBoolField(TEXT("advancedDisplay"), (After & CPF_AdvancedDisplay) != 0);
   Read->SetBoolField(TEXT("deprecated"), (After & CPF_Deprecated) != 0);
   Result->SetObjectField(TEXT("flags"), Read);
-  Result->SetBoolField(TEXT("compiled"), Blueprint->Status != BS_Error);
-  Result->SetBoolField(TEXT("saved"), SaveLoadedAssetThrottled(Blueprint));
+  const bool bCompiled = Blueprint->Status != BS_Error, bSaved = SaveLoadedAssetThrottled(Blueprint);
+  Result->SetBoolField(TEXT("compiled"), bCompiled);
+  Result->SetBoolField(TEXT("saved"), bSaved);
   Result->SetStringField(TEXT("blueprintPath"), Normalized.IsEmpty() ? Path : Normalized);
   McpHandlerUtils::AddVerification(Result, Blueprint);
   Bridge.SendAutomationResponse(RequestingSocket, RequestId, true,
-                                FString::Printf(TEXT("%s: %s set, compiled and saved"), *VarName, *FString::Join(Changed, TEXT(", "))), Result);
+                                FString::Printf(TEXT("%s: %s set; %s, %s"), *VarName, *FString::Join(Changed, TEXT(", ")),
+                                                bCompiled ? TEXT("compiled") : TEXT("the Blueprint does not compile"), bSaved ? TEXT("saved") : TEXT("not saved")), Result);
   return true;
 }
 } // namespace McpBlueprintHandlers

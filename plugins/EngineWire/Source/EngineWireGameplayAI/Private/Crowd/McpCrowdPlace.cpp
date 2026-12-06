@@ -19,6 +19,7 @@
 #include "NavMesh/RecastNavMesh.h"
 #include "NavigationPath.h"
 #include "NavigationSystem.h"
+#include "ScopedTransaction.h"
 
 namespace McpCrowd
 {
@@ -125,8 +126,8 @@ bool HandlePlaceSmartObjects(UEngineWireSubsystem& Bridge, const FString& Reques
 	}
 	UNavigationSystemV1* NavSys = FNavigationSystem::GetCurrent<UNavigationSystemV1>(World);
 	const ARecastNavMesh* NavMesh = NavSys ? Cast<ARecastNavMesh>(NavSys->GetDefaultNavDataInstance(FNavigationSystem::DontCreate)) : nullptr;
-	const double Radius = GetJsonNumberField(Payload, TEXT("agentRadiusCm"), NavMesh ? NavMesh->AgentRadius : 34.0);
-	const double HalfHeight = GetJsonNumberField(Payload, TEXT("agentHalfHeightCm"), NavMesh ? 0.5 * NavMesh->AgentHeight : 88.0);
+	const double Radius = FMath::Clamp(GetJsonNumberField(Payload, TEXT("agentRadiusCm"), NavMesh ? NavMesh->AgentRadius : 34.0), 1.0, 500.0);
+	const double HalfHeight = FMath::Clamp(GetJsonNumberField(Payload, TEXT("agentHalfHeightCm"), NavMesh ? 0.5 * NavMesh->AgentHeight : 88.0), 1.0, 500.0);
 	const FString Folder = GetJsonStringField(Payload, TEXT("definitionFolder"), TEXT("/Game/AI/SmartObjects"));
 
 	// Everything is checked before anything changes.
@@ -134,6 +135,8 @@ bool HandlePlaceSmartObjects(UEngineWireSubsystem& Bridge, const FString& Reques
 	{
 		AActor* Owner;
 		TArray<McpSmartObjects::FSlotSpec> Slots;
+		TArray<FString> Tags;
+		FString Path;
 	};
 	TArray<FWork> Work;
 	FString Error;
@@ -150,7 +153,6 @@ bool HandlePlaceSmartObjects(UEngineWireSubsystem& Bridge, const FString& Reques
 		{
 			return Refuse(TEXT("ACTOR_NOT_FOUND"), FString::Printf(TEXT("objects[%d].actor names '%s', which is no actor in the level."), Index, *Label));
 		}
-		FGameplayTagContainer Activities;
 		TArray<FString> Names;
 		const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
 		if ((*Entry)->TryGetArrayField(TEXT("activities"), List))
@@ -165,27 +167,31 @@ bool HandlePlaceSmartObjects(UEngineWireSubsystem& Bridge, const FString& Reques
 		{
 			Names.Add(One);
 		}
+		// Checked only: a tag the project lacks is added to its ini in the write below, not while checking.
 		for (const FString& Name : Names)
 		{
-			const FGameplayTag Tag = McpSmartObjects::Tag(Name, Error);
-			if (!Tag.IsValid())
+			if (!McpSmartObjects::TagNameValid(Name, Error))
 			{
 				return Refuse(TEXT("INVALID_ARGUMENT"), FString::Printf(TEXT("objects[%d]: %s"), Index, *Error));
 			}
-			Activities.AddTag(Tag);
 		}
-		if (Activities.IsEmpty())
+		if (Names.IsEmpty())
 		{
 			return Refuse(TEXT("INVALID_ARGUMENT"), FString::Printf(TEXT("objects[%d] needs activity or activities: the gameplay tags its slots are for."), Index));
 		}
-		FWork& Item = Work.Add_GetRef({Owner, {}});
+		// Each object gets a definition of its own: two labels that come to one asset name ("A B", "A_B") are refused.
+		const FString Path = Folder / (TEXT("SOD_") + Owner->GetActorLabel().Replace(TEXT(" "), TEXT("_")));
+		if (const FWork* Same = Work.FindByPredicate([&](const FWork& W) { return W.Path == Path; }))
+		{
+			return Refuse(TEXT("INVALID_ARGUMENT"), FString::Printf(TEXT("objects[%d] (%s) and %s would share the definition %s: rename one."), Index, *Owner->GetActorLabel(), *Same->Owner->GetActorLabel(), *Path));
+		}
+		FWork& Item = Work.Add_GetRef({Owner, {}, Names, Path});
 		const FTransform Frame = Owner->GetRootComponent() ? Owner->GetRootComponent()->GetComponentTransform() : Owner->GetActorTransform();
 		const auto AddSlot = [&](const FVector& WorldAt, double WorldYaw)
 		{
 			McpSmartObjects::FSlotSpec Spec;
 			Spec.Offset = Frame.InverseTransformPosition(WorldAt);
 			Spec.Yaw = FRotator::NormalizeAxis(WorldYaw - Frame.Rotator().Yaw);
-			Spec.Activities = Activities;
 			Spec.Name = FString::Printf(TEXT("Slot%d"), Item.Slots.Num());
 			Item.Slots.Add(Spec);
 		};
@@ -222,14 +228,29 @@ bool HandlePlaceSmartObjects(UEngineWireSubsystem& Bridge, const FString& Reques
 
 	TArray<TSharedPtr<FJsonValue>> Rows;
 	TArray<FString> Labels;
-	for (const FWork& Item : Work)
+	// One undo step for the components; an object that fails names the ones written before it.
+	const FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "PlaceSmartObjects", "Place Smart Objects"));
+	TArray<FString> AddedTags; // new to the project's tag table: taken back out if a write is refused
+	for (FWork& Item : Work)
 	{
-		const FString Path = Folder / (TEXT("SOD_") + Item.Owner->GetActorLabel().Replace(TEXT(" "), TEXT("_")));
+		FGameplayTagContainer Activities;
+		bool bTags = true;
+		for (const FString& Name : Item.Tags)
+		{
+			const FGameplayTag Tag = McpSmartObjects::Tag(Name, Error, &AddedTags);
+			Activities.AddTag(Tag);
+			bTags &= Tag.IsValid();
+		}
+		for (McpSmartObjects::FSlotSpec& Spec : Item.Slots)
+		{
+			Spec.Activities = Activities;
+		}
 		FString Behaviour;
-		UObject* Definition = McpSmartObjects::WriteDefinition(Path, Item.Slots, GetJsonStringField(Payload, TEXT("behaviorClass")), Behaviour, Error);
+		UObject* Definition = bTags ? McpSmartObjects::WriteDefinition(Item.Path, Item.Slots, GetJsonStringField(Payload, TEXT("behaviorClass")), Behaviour, Error) : nullptr;
 		if (!Definition || !McpSmartObjects::Attach(Item.Owner, Definition, Error))
 		{
-			return Refuse(TEXT("WRITE_FAILED"), Error);
+			McpSmartObjects::ForgetTags(AddedTags);
+			return Refuse(TEXT("WRITE_FAILED"), Labels.IsEmpty() ? Error : FString::Printf(TEXT("%s (written before it, undo takes them back: %s)"), *Error, *FString::Join(Labels, TEXT(", "))));
 		}
 		const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
 		Row->SetStringField(TEXT("actor"), Item.Owner->GetActorLabel());

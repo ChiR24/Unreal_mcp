@@ -14,7 +14,7 @@ public class EngineWireGameFeatures : ModuleRules
     {
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PrivateDependencyModuleNames.AddRange(new string[] {
-            "Core", "CoreUObject", "Engine", "Json", "Projects", "AssetTools", "GameFeatures", "EngineWire"
+            "Core", "CoreUObject", "Engine", "Json", "Projects", "GameFeatures", "EngineWire"
         });
     }
 }

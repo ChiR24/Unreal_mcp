@@ -36,7 +36,14 @@ bool ReadVector(const TSharedPtr<FJsonObject> &Payload, const TCHAR *Field, FVec
     OutWhy = FString::Printf(TEXT("%s takes three numbers"), Field);
     return false;
   }
-  Out = FVector((*Values)[0]->AsNumber(), (*Values)[1]->AsNumber(), (*Values)[2]->AsNumber());
+  double Xyz[3];
+  for (int32 Index = 0; Index < 3; ++Index) {
+    if (!(*Values)[Index].IsValid() || !(*Values)[Index]->TryGetNumber(Xyz[Index])) {
+      OutWhy = FString::Printf(TEXT("%s takes three numbers"), Field);
+      return false;
+    }
+  }
+  Out = FVector(Xyz[0], Xyz[1], Xyz[2]);
   return true;
 }
 
