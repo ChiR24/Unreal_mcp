@@ -800,6 +800,10 @@ const testCases = [
       { path: 'structuredContent.result.goals', includesObject: { reached: true, replayed: true }, label: 'the step is reached, and again by its actions alone' },
       { path: 'structuredContent.result.problems', includesObject: { check: 'goal_unreached' }, label: 'the tower is not' },
     ] },
+    { scenario: 'READ: run_bot_playtest starts on top of the actor named as from', toolName: 'manage_ai', arguments: { action: 'run_bot_playtest', from: playtestName('Step'), goals: [[PT, PT, 0]], seconds: 120, actionsPerRound: 10, goalRadiusCm: 150, seed: 2, maxWallSeconds: 60,
+      area: { min: [PT - 1100, PT - 1100, -500], max: [PT + 1100, PT + 1100, 1500] } }, expected: 'success', timeoutMs: 90000, assertions: [
+      { path: 'structuredContent.result.goals', includesObject: { reached: true }, label: 'it steps down off the step onto the floor' },
+    ] },
     { scenario: 'ERROR: run_bot_playtest with a bot that is no Character', toolName: 'manage_ai', arguments: { action: 'run_bot_playtest', from: [PT, PT, 0], bot: '/Script/Engine.Actor' }, expected: 'error|NOT_A_CHARACTER' },
     { scenario: 'Cleanup: stop Play after the playtest', toolName: 'control_editor', arguments: { action: 'stop' }, expected: 'success' },
     // tests/fixtures/onnx/NN_Tiny.onnx (y = relu(x W + b), x [batch, 3]) is staged into the project's SourceData/onnx by
