@@ -22,8 +22,8 @@ struct FMargin;
 //           percent, visibility, opacity, padding (number, [all], [horizontal, vertical] or [l,t,r,b]), radius,
 //           imageSize [w,h], value, checked, width, height, maxHeight, options [strings],
 //           selected, foreground [r,g,b,a] (combo text), slotPadding and minSlotSize [w,h] (grids),
-//           texture, material (an Image's or Border's brush: a UI material or instance draws
-//           the whole widget); text blocks also typeface, fontFamily, letterSpacing, copyStyleFrom,
+//           texture, material (an Image's, Border's or Button's brush: a UI material or instance draws
+//           the whole widget; a Button also hoverMaterial, pressedMaterial); text blocks also typeface, fontFamily, letterSpacing, copyStyleFrom,
 //           outline + outlineColor (glyph outline), shadowOffset [x,y] + shadowColor; a rounded
 //           brush (radius) also outlineColor + outlineWidth.
 // slot:     canvas: anchors [4], alignment [2], position [2], size [2], offsets [4],
@@ -105,6 +105,9 @@ UTexture2D* McpLoadSpecTexture(const FString& TexturePath);
 
 // A material or instance a spec's "material" prop may name; null when the path is empty or does not load.
 UMaterialInterface* McpLoadSpecMaterial(const FString& MaterialPath);
+
+// A node's material, hoverMaterial and pressedMaterial: who may take them and whether they load; empty when they pass.
+FString McpValidateSpecMaterials(const TSharedPtr<FJsonObject>& Node, const FString& Where, const FString& Type);
 
 // Adds (or replaces the keys of) a RenderOpacity animation on Target: Keys are {time, opacity}.
 // Returns the animation, or null when the name is taken by something else or a key could not be

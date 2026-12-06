@@ -26,6 +26,8 @@ const ts = Date.now();
 const WIDGET_NAME = `WBP_Promotion_${ts}`;
 const WIDGET_PATH = `${TEST_FOLDER}/${WIDGET_NAME}`;
 
+const BUTTON_REST = '/Engine/EngineMaterials/DefaultMaterial';
+const BUTTON_HOVER = '/Engine/EngineMaterials/WorldGridMaterial';
 const widgetArgs = (action, extra = {}) => ({ action, widgetPath: WIDGET_PATH, ...extra });
 // audit_widget reads a widget of its own, built with one of each problem it looks for.
 const AUDIT_NAME = `WBP_Audit_${ts}`;
@@ -58,6 +60,12 @@ const testCases = [
   { scenario: 'PANEL: add_widget_tree dryRun finds a name already taken', toolName: 'manage_blueprint', arguments: widgetArgs('add_widget_tree', { dryRun: true, tree: { type: 'TextBlock', name: 'RootCanvas' } }), expected: 'error|SLOT_EXISTS' },
   // A misspelt field: Unreal's JSON objects find a key whatever its case, so fontsize is fontSize and is read.
   { scenario: 'PANEL: add_widget_tree refuses an unknown field instead of ignoring it', toolName: 'manage_blueprint', arguments: widgetArgs('add_widget_tree', { tree: { type: 'TextBlock', name: 'TypoLabel', fontSzie: 20 } }), expected: 'error|unknown field' },
+  // A Button drawn by UI materials: material at rest, hoverMaterial when hovered, and pressed falls back to the hover look.
+  { scenario: 'PANEL: add_widget_tree draws a Button with a material and a hover material', toolName: 'manage_blueprint', arguments: widgetArgs('add_widget_tree', { parentSlot: 'RootCanvas', positionX: 32, positionY: 200, tree: { type: 'Button', name: 'ShopBuyButton', material: BUTTON_REST, hoverMaterial: BUTTON_HOVER, children: [{ type: 'TextBlock', name: 'ShopBuyLabel', text: 'BUY' }] } }), expected: 'success', assertions: [{ path: 'structuredContent.result.widgetCount', equals: 2, label: 'the button and its label' }] },
+  { scenario: 'VERIFY: the Button rests on its material', toolName: 'inspect', arguments: { action: 'get_property', objectPath: `${WIDGET_PATH}.${WIDGET_NAME}:WidgetTree.ShopBuyButton`, propertyName: 'WidgetStyle.Normal.ResourceObject' }, expected: 'success', assertions: [{ path: 'structuredContent.result.value', includes: 'DefaultMaterial', label: 'material draws the resting state' }] },
+  { scenario: 'VERIFY: the Button hovers and presses on its hover material', toolName: 'inspect', arguments: { action: 'get_property', objectPath: `${WIDGET_PATH}.${WIDGET_NAME}:WidgetTree.ShopBuyButton`, propertyName: 'WidgetStyle.Pressed.ResourceObject' }, expected: 'success', assertions: [{ path: 'structuredContent.result.value', includes: 'WorldGridMaterial', label: 'pressed falls back to the hover look' }] },
+  { scenario: 'ERROR: add_widget_tree refuses hoverMaterial on an Image', toolName: 'manage_blueprint', arguments: widgetArgs('add_widget_tree', { parentSlot: 'RootCanvas', tree: { type: 'Image', name: 'HoverImage', material: BUTTON_REST, hoverMaterial: BUTTON_HOVER } }), expected: 'error|a Button state' },
+  { scenario: 'ERROR: add_widget_tree refuses hoverMaterial on a Button with no material', toolName: 'manage_blueprint', arguments: widgetArgs('add_widget_tree', { parentSlot: 'RootCanvas', tree: { type: 'Button', name: 'HoverOnlyButton', hoverMaterial: BUTTON_HOVER } }), expected: 'error|needs material' },
   { scenario: 'PANEL: add_widget_tree refuses a typeface the font lacks and adds nothing', toolName: 'manage_blueprint', arguments: widgetArgs('add_widget_tree', { parentSlot: 'RootCanvas', sizeX: 200, sizeY: 40, tree: { type: 'TextBlock', name: 'FaceLabel', typeface: 'Gothic' } }), expected: 'error|not a face' },
 
   // === COMPONENTS ===
