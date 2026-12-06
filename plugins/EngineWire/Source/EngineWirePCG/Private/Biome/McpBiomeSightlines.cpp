@@ -44,9 +44,18 @@ TArray<TSharedPtr<FJsonValue>> VerifySightlines(UWorld* World, const FSpec& Spec
                 By.Add(MakeShared<FJsonValueString>(FString::Printf(TEXT("%s at (%.0f, %.0f, %.0f)"), *Spec.Species[SpeciesOf[Index]].Name, At.X, At.Y, At.Z)));
             }
         }
-        // The rest of the level, the biome's own actor passed through: a wall or hill there is not the biome's doing.
+        // The rest of the level, the biome's own actor and the line's end actors passed through: a wall or hill there is not
+        // the biome's doing, and the pillar looked from is not in its own way.
+        FCollisionQueryParams LineParams = Params;
+        for (int32 End = 2 * LineIndex; End <= 2 * LineIndex + 1 && End < Spec.SightlineEnds.Num(); ++End)
+        {
+            if (Spec.SightlineEnds[End])
+            {
+                LineParams.AddIgnoredActor(Spec.SightlineEnds[End]);
+            }
+        }
         FHitResult Hit;
-        const bool bScene = World->LineTraceSingleByChannel(Hit, Line.From, Line.To, ECC_Visibility, Params);
+        const bool bScene = World->LineTraceSingleByChannel(Hit, Line.From, Line.To, ECC_Visibility, LineParams);
         if (By.Num() > 0)
         {
             Entry->SetStringField(TEXT("status"), TEXT("blocked_by_biome"));

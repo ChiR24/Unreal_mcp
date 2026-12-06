@@ -14,6 +14,7 @@ const F = 'pcg-biome';
 const PLUGIN = ['PCG'] as const;
 const RANGE = (what: string) => ({ type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2, description: what });
 const XYZ_OR_ACTOR = (what: string) => ({ description: `${what}: {x, y, z} in world cm, or an actor label (its location).` });
+const LINE_END = (what: string) => ({ description: `${what}: {x, y, z} in world cm, or an actor label (the centre of the top of its bounds, where one stands on it; the check of the rest of the level passes through it).` });
 
 const BIOME_INPUT = {
   bounds: {
@@ -49,7 +50,7 @@ const BIOME_INPUT = {
   },
   sightlines: {
     type: 'array', description: 'Lines that must stay in view: nothing the biome places stands in one (what its mesh draws, so grass under a line is fine).',
-    items: { type: 'object', additionalProperties: false, required: ['from', 'to'], properties: { from: XYZ_OR_ACTOR('One end'), to: XYZ_OR_ACTOR('The other end'), radiusCm: { type: 'number', minimum: 1, maximum: 5000, description: 'The line\'s own thickness (default 50).' } } },
+    items: { type: 'object', additionalProperties: false, required: ['from', 'to'], properties: { from: LINE_END('One end'), to: LINE_END('The other end'), radiusCm: { type: 'number', minimum: 1, maximum: 5000, description: 'The line\'s own thickness (default 50).' } } },
   },
   groundActors: { type: 'array', items: { type: 'string' }, description: 'Actors that count as ground besides landscapes (a floor mesh); anything else solid is an obstacle nothing grows on.' },
   cellCm: { type: 'number', minimum: 25, maximum: 5000, description: 'Spacing of the ground samples (default 1 m, wider to keep 250,000 samples); one that samples the bounds over 1,000,000 times is refused.' },
