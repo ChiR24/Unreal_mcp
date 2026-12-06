@@ -50,12 +50,13 @@ bool HandleBuildParkourCourse(UEngineWireSubsystem& Bridge, const FString& Reque
 	// Once the old course goes, every change is one undo step, taken back when the build is refused after it.
 	TUniquePtr<FMcpOwnTransaction> Transaction;
 	const auto Undone = [&]() { return Transaction && Transaction->Undo(); };
-	const auto Refuse = [&](const FString& Code, const FString& Message)
+	// Report, when given, rides on the refusal (a failed proof carries verify_traversal's problems and where they are).
+	const auto Refuse = [&](const FString& Code, const FString& Message, const TSharedPtr<FJsonObject>& Report = nullptr)
 	{
 		const bool bWrote = Transaction.IsValid();
 		const bool bUndone = Undone();
-		Bridge.SendAutomationError(Socket, RequestId, Message + (!bWrote ? TEXT("") : bUndone ? TEXT(" The level was put back as it was.")
-			: TEXT(" The changes could not be undone: use Undo in the editor.")), Code);
+		const FString Text = Message + (!bWrote ? TEXT("") : bUndone ? TEXT(" The level was put back as it was.") : TEXT(" The changes could not be undone: use Undo in the editor."));
+		Report ? Bridge.SendAutomationResponse(Socket, RequestId, false, Text, Report, Code) : Bridge.SendAutomationError(Socket, RequestId, Text, Code);
 		return true;
 	};
 	if (!World || GEditor->PlayWorld)
@@ -192,7 +193,14 @@ bool HandleBuildParkourCourse(UEngineWireSubsystem& Bridge, const FString& Reque
 	// A course is stored only proven: a hop not made or one that can be skipped is no course of this difficulty.
 	if (Verdict.Result->GetStringField(TEXT("verdict")) != TEXT("ok"))
 	{
-		return Refuse(TEXT("COURSE_NOT_PROVEN"), FString::Printf(TEXT("The designed pillars failed verify_traversal: %s Try another seed, difficulty or platformCm."), *Verdict.Message));
+		FString Found;
+		for (const TSharedPtr<FJsonValue>& Row : Verdict.Result->GetArrayField(TEXT("problems")))
+		{
+			Found += FString::Printf(TEXT(" %s (%d)"), *Row->AsObject()->GetStringField(TEXT("text")), static_cast<int32>(Row->AsObject()->GetNumberField(TEXT("count"))));
+		}
+		const TSharedPtr<FJsonObject> Report = MakeShared<FJsonObject>();
+		Report->SetObjectField(TEXT("verify"), Verdict.Result);
+		return Refuse(TEXT("COURSE_NOT_PROVEN"), FString::Printf(TEXT("The designed pillars failed verify_traversal: %s%s Try another seed, difficulty or platformCm."), *Verdict.Message, *Found), Report);
 	}
 	UBlueprint* CourseBlueprint = McpActorStore::ActorBlueprint(GetJsonStringField(Payload, TEXT("blueprintPath"), TEXT("/Game/AI/BP_ParkourCourse")), TEXT("a parkour course"), Error);
 	if (!CourseBlueprint)
