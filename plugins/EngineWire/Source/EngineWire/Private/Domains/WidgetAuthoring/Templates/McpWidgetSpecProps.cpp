@@ -16,7 +16,6 @@
 #include "Domains/WidgetAuthoring/Styling/McpWidgetStyleColor.h"
 #include "Engine/Texture2D.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
-#include "Materials/MaterialInterface.h"
 
 // The widget-level props of a widget spec node (see ...Spec.h); the tree walk and slots
 // live in ...Spec.cpp and ...SpecPlacement.cpp.
@@ -84,27 +83,6 @@ FString ApplyTextProps(UTextBlock* Text, const TSharedPtr<FJsonObject>& Node)
         Text->SetShadowColorAndOpacity(ExtractLinearColorField(Node, TEXT("shadowColor"), FLinearColor(0.0f, 0.0f, 0.0f, 0.6f)));
     }
     return FString();
-}
-
-// A button drawn by UI materials: material at rest (and in any state not named), hoverMaterial and pressedMaterial when
-// given. A state without its own material is told apart by the brush tint, which a UI material reads as its vertex
-// colour: pressed darker, disabled faded. A rounded-box style left on a button under a material drew the box instead.
-void SetButtonMaterials(UButton* Button, UMaterialInterface* Material, const TSharedPtr<FJsonObject>& Node)
-{
-    FButtonStyle Style = MCP_UBUTTON_GET_STYLE(Button);
-    const auto Draw = [](FSlateBrush& Brush, UMaterialInterface* State, const FLinearColor& Tint) {
-        Brush = FSlateBrush();
-        Brush.SetResourceObject(State);
-        Brush.DrawAs = ESlateBrushDrawType::Image;
-        Brush.TintColor = FSlateColor(Tint);
-    };
-    UMaterialInterface* Hover = McpLoadSpecMaterial(GetJsonStringField(Node, TEXT("hoverMaterial")));
-    UMaterialInterface* Press = McpLoadSpecMaterial(GetJsonStringField(Node, TEXT("pressedMaterial")));
-    Draw(Style.Normal, Material, FLinearColor::White);
-    Draw(Style.Hovered, Hover ? Hover : Material, FLinearColor::White);
-    Draw(Style.Pressed, Press ? Press : Hover ? Hover : Material, Press ? FLinearColor::White : FLinearColor(0.8f, 0.8f, 0.8f, 1.0f));
-    Draw(Style.Disabled, Material, FLinearColor(0.55f, 0.55f, 0.55f, 0.6f));
-    Button->SetStyle(Style);
 }
 
 void ApplyPanelProps(UWidget* Widget, const TSharedPtr<FJsonObject>& Node)
@@ -198,36 +176,6 @@ bool McpSpecMargin(const TSharedPtr<FJsonValue>& Value, FMargin& Out)
     return true;
 }
 
-// material draws an Image, a Border or a Button (its four states); hoverMaterial and pressedMaterial are a Button's own
-// and are drawn over its material, so a state named without material would be dropped unsaid.
-FString McpValidateSpecMaterials(const TSharedPtr<FJsonObject>& Node, const FString& Where, const FString& Type)
-{
-    const bool bRest = !GetJsonStringField(Node, TEXT("material")).IsEmpty();
-    for (const TCHAR* Field : {TEXT("material"), TEXT("hoverMaterial"), TEXT("pressedMaterial")})
-    {
-        const FString Material = GetJsonStringField(Node, Field);
-        const bool bState = FCString::Strcmp(Field, TEXT("material")) != 0;
-        if (Material.IsEmpty())
-        {
-            continue;
-        }
-        if (Type != TEXT("Button") && (bState || (Type != TEXT("Image") && Type != TEXT("Border"))))
-        {
-            return FString::Printf(TEXT("%s %s is the brush of %s, not of a %s"), *Where, Field,
-                                   bState ? TEXT("a Button state") : TEXT("an Image, a Border or a Button"), *Type);
-        }
-        if (bState && !bRest)
-        {
-            return FString::Printf(TEXT("%s %s needs material, the Button's resting look"), *Where, Field);
-        }
-        if (!McpLoadSpecMaterial(Material))
-        {
-            return FString::Printf(TEXT("%s %s '%s' does not load as a material or material instance"), *Where, Field, *Material);
-        }
-    }
-    return FString();
-}
-
 FString McpApplySpecWidgetProps(UWidget* Widget, const TSharedPtr<FJsonObject>& Node)
 {
     FString Text;
@@ -262,17 +210,8 @@ FString McpApplySpecWidgetProps(UWidget* Widget, const TSharedPtr<FJsonObject>& 
     if (TryParseVisibility(GetJsonStringField(Node, TEXT("visibility")), Visibility)) { Widget->SetVisibility(Visibility); }
     ApplyPanelProps(Widget, Node);
     ApplyInputProps(Widget, Node);
-    // A UI material draws the whole widget (its shape, rim and gradient), so it takes a plain image
-    // brush in place of any rounded box; callers validated the path (McpLoadSpecMaterial).
-    if (UMaterialInterface* Material = McpLoadSpecMaterial(GetJsonStringField(Node, TEXT("material"))))
-    {
-        FSlateBrush Brush;
-        Brush.SetResourceObject(Material);
-        Brush.DrawAs = ESlateBrushDrawType::Image;
-        if (UBorder* Border = Cast<UBorder>(Widget)) { Border->SetBrush(Brush); Border->SetBrushColor(FLinearColor::White); }
-        if (UImage* MaterialImage = Cast<UImage>(Widget)) { MaterialImage->SetBrush(Brush); }
-        if (UButton* MaterialButton = Cast<UButton>(Widget)) { SetButtonMaterials(MaterialButton, Material, Node); }
-    }
+    // UI materials draw the whole widget in place of any rounded box; callers validated them (McpCheckSpecLooks).
+    McpApplySpecLooks(Widget, Node);
     UImage* Image = Cast<UImage>(Widget);
     FVector2D ImageSize;
     if (Image && PropPair(Node, TEXT("imageSize"), ImageSize))

@@ -30,7 +30,8 @@ const TArray<FString>& WidgetTreeNodeKeys()
         TEXT("maxHeight"), TEXT("options"), TEXT("selected"), TEXT("foreground"), TEXT("slotPadding"),
         TEXT("minSlotSize"), TEXT("texture"), TEXT("typeface"), TEXT("fontFamily"), TEXT("letterSpacing"),
         TEXT("copyStyleFrom"), TEXT("outline"), TEXT("outlineColor"), TEXT("outlineWidth"), TEXT("shadowOffset"),
-        TEXT("shadowColor"), TEXT("material"), TEXT("hoverMaterial"), TEXT("pressedMaterial")};
+        TEXT("shadowColor"), TEXT("material"), TEXT("hoverMaterial"), TEXT("pressedMaterial"), TEXT("fillMaterial"),
+        TEXT("thumbMaterial"), TEXT("checkedMaterial"), TEXT("barThickness")};
     return Keys;
 }
 
@@ -121,10 +122,10 @@ FString McpValidateWidgetTreeSpec(const TSharedPtr<FJsonObject>& Node, const FSt
     {
         return FString::Printf(TEXT("%s texture '%s' does not load as a Texture2D"), *Where, *Texture);
     }
-    const FString MaterialError = McpValidateSpecMaterials(Node, Where, Type);
-    if (!MaterialError.IsEmpty())
+    const FString LookError = McpCheckSpecLooks(Node, Type, Where);
+    if (!LookError.IsEmpty())
     {
-        return MaterialError;
+        return LookError;
     }
     const TArray<TSharedPtr<FJsonValue>>* Children = nullptr;
     if (!Node->TryGetArrayField(TEXT("children"), Children))
