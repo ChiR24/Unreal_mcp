@@ -228,10 +228,11 @@ const testCases = [
 
   // === CLEANUP ===
   { scenario: 'Cleanup: delete spawned actors', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [FOCUS_ACTOR, PIE_PAWN, MENU_ACTOR] }, expected: 'success|not found' },
-  // open_level refuses to drop unsaved level changes (DIRTY_PACKAGES), and the delete above made some; the level this
-  // suite ran in may be an untitled one that save_all cannot keep, so they are dropped.
-  { scenario: 'ERROR: open_level refuses to drop the cleanup unasked', toolName: 'control_editor', arguments: { action: 'open_level', levelPath: '/Game/MCPTest/MainLevel' }, expected: 'error|DIRTY_PACKAGES' },
-  { scenario: 'ACTION: open_level', toolName: 'control_editor', arguments: { action: 'open_level', levelPath: '/Game/MCPTest/MainLevel', discardUnsaved: true }, expected: 'success' },
+  // open_level refuses to drop unsaved level changes (DIRTY_PACKAGES), and the delete above made some in the harness's
+  // level the suite ran in; another level (the engine's Entry map) is opened over them only when they may be dropped.
+  { scenario: 'ERROR: open_level refuses to drop the cleanup unasked', toolName: 'control_editor', arguments: { action: 'open_level', levelPath: '/Engine/Maps/Entry' }, expected: 'error|DIRTY_PACKAGES' },
+  { scenario: 'ACTION: open_level dropping them', toolName: 'control_editor', arguments: { action: 'open_level', levelPath: '/Engine/Maps/Entry', discardUnsaved: true }, expected: 'success' },
+  { scenario: 'ACTION: open_level', toolName: 'control_editor', arguments: { action: 'open_level', levelPath: '/Game/MCPTest/MainLevel', saveDirtyPackages: false }, expected: 'success' },
   // A path without its slash that no mounted root takes is read under /Game; the level open already is not loaded again.
   { scenario: 'ACTION: open_level of the open level by a path without its slash', toolName: 'control_editor', arguments: { action: 'open_level', levelPath: 'MCPTest/MainLevel', saveDirtyPackages: false }, expected: 'success', assertions: [{ path: 'structuredContent.result.alreadyLoaded', equals: true, label: 'MCPTest/MainLevel read as /Game/MCPTest/MainLevel, already open' }] },
   { scenario: 'ERROR: open_level refuses a level outside /Game and /Engine', toolName: 'control_editor', arguments: { action: 'open_level', levelPath: '/Script/Engine.World' }, expected: 'error|SECURITY_VIOLATION' },
