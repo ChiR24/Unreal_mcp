@@ -8,9 +8,9 @@ class UEdGraphPin;
 
 // The writer behind write_graph_from_code: a port of Transpiler in Epic's blueprint_dsl.py (UE 5.8), making live nodes
 // through the action menu (McpGraphCodeCatalog.cpp) as Epic's create_node does, so each step reads the pins the node
-// really has (a wildcard taking a MakeLiteral, a switch growing case pins). Nodes in McpGraphCodeWriteNodes.cpp, literals
-// and typed operators in McpGraphCodeWriteValues.cpp,
-// expressions in McpGraphCodeWriteExpr.cpp and McpGraphCodeWriteOps.cpp, statements in McpGraphCodeWriteStmts.cpp and
+// really has (a wildcard taking a MakeLiteral, a switch growing case pins). Nodes in McpGraphCodeWriteNodes.cpp,
+// literals and typed operators in McpGraphCodeWriteValues.cpp, expressions in McpGraphCodeWriteExpr.cpp and
+// McpGraphCodeWriteOps.cpp, a Select in McpGraphCodeWriteFedValues.cpp, statements in McpGraphCodeWriteStmts.cpp and
 // McpGraphCodeWriteFlow.cpp, which graph and entry each form goes to in McpGraphCodeWritePlan.cpp, a form's entry and
 // body in McpGraphCodeWriteForm.cpp, the request in McpGraphCodeWriteHandler.cpp. A step that fails sets Error (with
 // its line) and the caller puts the Blueprint back.
@@ -70,6 +70,9 @@ private:
         int32 Line = 0;
     };
     TArray<FGoto> Gotos;
+    // The literal options of a Select whose options are literals only: they wait until its result is wired, so a
+    // typed pin types it first (an enum's value, a colour), and are set then (SetWaitingLiterals).
+    TMap<UEdGraphNode*, TArray<TPair<UEdGraphPin*, FSExpr>>> WaitingLiterals;
 
     // McpGraphCodeWriteNodes.cpp
     bool Fail(const FString& Message);
@@ -99,13 +102,16 @@ private:
     bool WireWithPre(const FSExpr& Value, UEdGraphPin* Pin, UEdGraphPin* Pre, const FBindings& Bindings, FFlow& Flow);
     UEdGraphPin* Bound(const FString& Name, const FBindings& Bindings);
 
-    // McpGraphCodeWriteExpr.cpp and McpGraphCodeWriteOps.cpp
+    // McpGraphCodeWriteExpr.cpp and McpGraphCodeWriteOps.cpp; Select in McpGraphCodeWriteFedValues.cpp
     bool Expr(const FSExpr& Value, const FBindings& Bindings, FFlow& Flow, UEdGraphPin*& Out);
     UEdGraphNode* CallNode(const FSExpr& Call, const FBindings& Bindings, FFlow& Flow, const TArray<FString>& BindNames, bool bValue = false);
     bool BinOp(const FSExpr& Call, const FBindings& Bindings, FFlow& Flow, UEdGraphPin*& Out);
     bool Component(const FSExpr& Call, const FBindings& Bindings, FFlow& Flow, UEdGraphPin*& Out);
-    bool Select(const FSExpr& Call, const FBindings& Bindings, FFlow& Flow, UEdGraphPin*& Out);
     bool Negate(const FSExpr& Value, const FBindings& Bindings, FFlow& Flow, UEdGraphPin*& Out);
+    bool Select(const FSExpr& Call, const FBindings& Bindings, FFlow& Flow, UEdGraphPin*& Out);
+    /** Sets the literals a Select waits with (every waiting Select's when Node is null), and those of the Selects waiting
+     *  as its options; false with Error. */
+    bool SetWaitingLiterals(UEdGraphNode* Node);
 
     // McpGraphCodeWriteStmts.cpp
     bool Stmts(const TArray<FSExpr>& Body, int32 From, FBindings Bindings, FFlow& Flow);
@@ -125,6 +131,8 @@ private:
 TArray<UEdGraphPin*> DataPins(UEdGraphNode* Node, bool bInputs);
 /** A visible data pin of a node by name, or null. */
 UEdGraphPin* DataPin(UEdGraphNode* Node, bool bInput, const TCHAR* Name);
+/** A Select's option pin, its index aside (McpGraphCodeWriteFedValues.cpp). */
+bool IsSelectOption(const UEdGraphPin* Pin);
 /** A node's exec output by name, or its first exec input when Name is empty. */
 UEdGraphPin* ExecPin(UEdGraphNode* Node, bool bInput, const FString& Name);
 /** A list headed by the symbol Word (McpGraphCodeWriteStmts.cpp). */

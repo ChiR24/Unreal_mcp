@@ -597,6 +597,33 @@ const testCases = [
   { scenario: 'CODE: write_graph_from_code grows an int switch to a case past its first pins', toolName: 'manage_blueprint', arguments: { action: 'write_graph_from_code', blueprintPath: CODE_BP_PATH, code: '(event Custom|OnCodeProbe\n  (switch int 3\n    (:0\n      (Development|PrintString "zero"))\n    (:9\n      (Development|PrintString "nine"))))' }, expected: 'success', assertions: [{ path: 'structuredContent.result.code', includes: '(:9', label: 'the case pin 9 is made and wired' }] },
   // A Switch on Int has a pin for every number from its start index up; the writer grows at most 64, and says so.
   { scenario: 'ERROR: write_graph_from_code names the cap on an int switch case far past the others', toolName: 'manage_blueprint', arguments: { action: 'write_graph_from_code', blueprintPath: CODE_BP_PATH, code: '(event Custom|OnCodeProbe\n  (switch int 3\n    (:0\n      (Development|PrintString "zero"))\n    (:99\n      (Development|PrintString "far"))))' }, expected: 'error|number the cases closer together' },
+  // A Select of literals takes its type from the pin its result is wired into: an enum's values, a colour, a string for an operator.
+  { scenario: 'CODE: write_graph_from_code selects between two enum values for an enum pin', toolName: 'manage_blueprint', arguments: { action: 'write_graph_from_code', blueprintPath: CODE_BP_PATH, code: '(event Custom|OnCodeProbe\n  (Game|QuitGame :QuitPreference (select true "Background" "Quit")))' }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.compiled', equals: true, label: 'it compiles' },
+    { path: 'structuredContent.result.code', includes: '(select true "Background" "Quit")', label: 'both values read back' },
+  ] },
+  { scenario: 'CODE: write_graph_from_code selects between two colours for a colour pin', toolName: 'manage_blueprint', arguments: { action: 'write_graph_from_code', blueprintPath: CODE_BP_PATH, code: '(event Custom|OnCodeProbe\n  (Development|PrintString "tint" :TextColor (select true "(R=1.0,G=0.0,B=0.0,A=1.0)" "(R=0.0,G=1.0,B=0.0,A=1.0)")))' }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.compiled', equals: true, label: 'it compiles' },
+    { path: 'structuredContent.result.code', includes: '(select true "(R=1', label: 'the first colour reads back' },
+  ] },
+  { scenario: 'CODE: write_graph_from_code compares a Select of strings with ==', toolName: 'manage_blueprint', arguments: { action: 'write_graph_from_code', blueprintPath: CODE_BP_PATH, code: '(event Custom|OnCodeProbe\n  (if (== (select true "a" "b") "a")\n    (Development|PrintString "same")))' }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.compiled', equals: true, label: 'it compiles' },
+  ] },
+  // A chain of Selects (as the reader prints a choice among more than two): each inner Select of literals typed itself a
+  // string one before the outer was wired, so a chain of materials or enum values was refused.
+  { scenario: 'CODE: write_graph_from_code chains Selects of asset paths into a material pin', toolName: 'manage_blueprint', arguments: { action: 'write_graph_from_code', blueprintPath: CODE_BP_PATH, code: '(event Custom|OnCodeProbe\n  (Rendering|Material|CreateDynamicMaterialInstance :Parent (select true "/Engine/EngineMaterials/DefaultMaterial.DefaultMaterial" (select false "/Engine/EngineMaterials/WorldGridMaterial.WorldGridMaterial" "/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"))))' }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.compiled', equals: true, label: 'it compiles' },
+    { path: 'structuredContent.result.code', includes: '(select false "/Engine/EngineMaterials/WorldGridMaterial.WorldGridMaterial" "/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")', label: 'the inner choice reads back as materials' },
+  ] },
+  { scenario: 'CODE: write_graph_from_code chains Selects of enum values and of colours', toolName: 'manage_blueprint', arguments: { action: 'write_graph_from_code', blueprintPath: CODE_BP_PATH, code: '(event Custom|OnCodeProbe\n  (Development|PrintString "tint" :TextColor (select true "(R=1.0,G=0.0,B=0.0,A=1.0)" (select false "(R=0.0,G=1.0,B=0.0,A=1.0)" "(R=0.0,G=0.0,B=1.0,A=1.0)")))\n  (Game|QuitGame :QuitPreference (select true "Background" (select false "Quit" "Background"))))' }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.compiled', equals: true, label: 'it compiles' },
+    { path: 'structuredContent.result.code', includes: '(select false "Quit" "Background")', label: 'the inner enum choice reads back' },
+    { path: 'structuredContent.result.code', includes: '(select false "(R=0', label: 'the inner colour choice reads back' },
+  ] },
+  { scenario: 'CODE: write_graph_from_code compares a chain of string Selects with ==', toolName: 'manage_blueprint', arguments: { action: 'write_graph_from_code', blueprintPath: CODE_BP_PATH, code: '(event Custom|OnCodeProbe\n  (if (== (select true "a" (select false "b" "c")) "a")\n    (Development|PrintString "same")))' }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.compiled', equals: true, label: 'it compiles' },
+    { path: 'structuredContent.result.code', includes: '(select true "a" (select false "b" "c"))', label: 'the chain reads back' },
+  ] },
   { scenario: 'CODE: write_graph_from_code makes % the integer modulo', toolName: 'manage_blueprint', arguments: { action: 'write_graph_from_code', blueprintPath: CODE_BP_PATH, code: '(fn Twice (Value)\n  (return (% Value 3)))' }, expected: 'success', assertions: [{ path: 'structuredContent.result.compiled', equals: true, label: 'the modulo compiles' }] },
   // The call's target (self) stays unwired: the argument fills Value, not the target, and reads back as written.
   { scenario: 'CODE: write_graph_from_code calls one of the Blueprint\'s own functions on self with an argument', toolName: 'manage_blueprint', arguments: { action: 'write_graph_from_code', blueprintPath: CODE_BP_PATH, code: '(event Custom|OnCodeProbe\n  (CallFunction|Twice 5))' }, expected: 'success', assertions: [
