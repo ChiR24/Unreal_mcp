@@ -127,7 +127,13 @@ bool HandleBuildParkourCourse(UEngineWireSubsystem& Bridge, const FString& Reque
 			Old.Add(*It);
 		}
 	}
-	Transaction = MakeUnique<FMcpOwnTransaction>(FText::FromString(TEXT("Build Parkour Course ") + Name));
+	// The step opens with the first change: a design refused with no old course to clear changed nothing, and said the
+	// changes could not be undone.
+	const FText Title = FText::FromString(TEXT("Build Parkour Course ") + Name);
+	if (!Old.IsEmpty())
+	{
+		Transaction = MakeUnique<FMcpOwnTransaction>(Title);
+	}
 	for (AActor* Each : Old)
 	{
 		World->EditorDestroyActor(Each, true);
@@ -135,7 +141,11 @@ bool HandleBuildParkourCourse(UEngineWireSubsystem& Bridge, const FString& Reque
 	TArray<FPillar> Pillars;
 	if (!Design(World, Moves, Spec, Pillars, Error))
 	{
-		return Refuse(TEXT("NO_ROOM"), Error);
+		return Refuse(TEXT("NO_ROOM"), Error + (Old.IsEmpty() ? TEXT(" Nothing was changed.") : TEXT("")));
+	}
+	if (!Transaction)
+	{
+		Transaction = MakeUnique<FMcpOwnTransaction>(Title);
 	}
 	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
 	if (!Cube)

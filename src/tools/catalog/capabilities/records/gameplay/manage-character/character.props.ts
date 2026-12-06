@@ -38,6 +38,7 @@ export const CHARACTER_P: PropertyMap = {
   groundFriction: num('How sharply it turns and stops on the ground (GroundFriction; engine default 8; lower slides like ice).'),
 
   jumpHeight: num('The jump launch speed in cm/s, not a height (JumpZVelocity; engine default 420): it rises about v*v/(1960*gravityScale) cm, so 420 is about 90 cm and 600 about 1.8 m.'),
+  jumpApexCm: num('How high the jump rises, in cm, with no hold time: turned into the launch speed sqrt(2 x world gravity x gravityScale x height), so 160 at normal gravity is 560 cm/s. Send this or jumpHeight, not both.'),
   jumpHoldTime: num('Maximum jump hold time in seconds.'),
   maxJumpCount: num('Jumps before landing (JumpMaxCount; 1 by default, 2 for a double jump).'),
   airControl: num('How much it can steer in the air, 0 to 1 (AirControl; engine default 0.05).'),
