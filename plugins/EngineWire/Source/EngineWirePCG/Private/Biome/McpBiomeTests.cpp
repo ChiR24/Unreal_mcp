@@ -171,6 +171,11 @@ bool FMcpBiomeSolveTest::RunTest(const FString& Parameters)
         const FVector2D Range = Lip.SlopeRange(FVector2D(50.0, 50.0));
         TestEqual(TEXT("a lip's flattest face"), Range.X, 0.0, 1e-9);
         TestEqual(TEXT("a lip's steepest face"), Range.Y, FMath::RadiansToDegrees(FMath::Atan(FMath::Sqrt(2.0))), 1e-9);
+        double EdgeZ = 0.0;
+        FVector EdgeNormal;
+        TestFalse(TEXT("a point past the last sample has no ground"), Lip.Sample(FVector2D(150.0, 50.0), EdgeZ, EdgeNormal));
+        TestTrue(TEXT("a point on the last sample row has ground"), Lip.Sample(FVector2D(100.0, 100.0), EdgeZ, EdgeNormal));
+        TestEqual(TEXT("and it is that sample's height"), EdgeZ, 100.0, 1e-9);
     }
     return true;
 }

@@ -7,19 +7,13 @@ namespace McpBiome
 bool FGround::Sample(const FVector2D& At, double& OutZ, FVector& OutNormal) const
 {
     const FVector2D Local = (At - Origin) / Cell;
-    const int32 X0 = FMath::FloorToInt(Local.X), Y0 = FMath::FloorToInt(Local.Y);
-    if (X0 < 0 || Y0 < 0 || X0 + 1 >= Width || Y0 + 1 >= Height)
+    // Past the outer samples no ground was read: a dart thrown round an edge cell lands there, and the edge sample's
+    // own height, taken in its place, was off the real ground by as much as the slope rises over half a cell.
+    if (Local.X < 0.0 || Local.Y < 0.0 || Local.X > Width - 1 || Local.Y > Height - 1)
     {
-        // The last row and column have no neighbour to blend with: take the sample itself.
-        const int32 X = FMath::RoundToInt(Local.X), Y = FMath::RoundToInt(Local.Y);
-        if (X < 0 || Y < 0 || X >= Width || Y >= Height || !Valid[Y * Width + X])
-        {
-            return false;
-        }
-        OutZ = Z[Y * Width + X];
-        OutNormal = Normal[Y * Width + X];
-        return true;
+        return false;
     }
+    const int32 X0 = FMath::Min(FMath::FloorToInt(Local.X), Width - 2), Y0 = FMath::Min(FMath::FloorToInt(Local.Y), Height - 2);
     const int32 I00 = Y0 * Width + X0, I10 = I00 + 1, I01 = I00 + Width, I11 = I01 + 1;
     // A corner off the ground (a gap, an obstacle) makes the cell no place to grow: blending across it invents ground.
     if (!Valid[I00] || !Valid[I10] || !Valid[I01] || !Valid[I11])
@@ -35,13 +29,7 @@ bool FGround::Sample(const FVector2D& At, double& OutZ, FVector& OutNormal) cons
 FVector2D FGround::SlopeRange(const FVector2D& At) const
 {
     const FVector2D Local = (At - Origin) / Cell;
-    const int32 X0 = FMath::FloorToInt(Local.X), Y0 = FMath::FloorToInt(Local.Y);
-    if (X0 < 0 || Y0 < 0 || X0 + 1 >= Width || Y0 + 1 >= Height)
-    {
-        const int32 Index = FMath::Clamp(FMath::RoundToInt(Local.Y), 0, Height - 1) * Width + FMath::Clamp(FMath::RoundToInt(Local.X), 0, Width - 1);
-        const double Slope = SlopeDeg(Normal[Index]);
-        return FVector2D(Slope, Slope);
-    }
+    const int32 X0 = FMath::Clamp(FMath::FloorToInt(Local.X), 0, Width - 2), Y0 = FMath::Clamp(FMath::FloorToInt(Local.Y), 0, Height - 2);
     const int32 I00 = Y0 * Width + X0, I10 = I00 + 1, I01 = I00 + Width, I11 = I01 + 1;
     const FVector P00(0.0, 0.0, Z[I00]), P10(Cell, 0.0, Z[I10]), P01(0.0, Cell, Z[I01]), P11(Cell, Cell, Z[I11]);
     const FVector Faces[] = {FVector::CrossProduct(P10 - P00, P11 - P00), FVector::CrossProduct(P11 - P00, P01 - P00),
