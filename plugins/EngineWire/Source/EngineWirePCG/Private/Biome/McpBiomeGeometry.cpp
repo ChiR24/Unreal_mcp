@@ -49,6 +49,27 @@ double SlopeDeg(const FVector& Normal)
     return FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(Normal.GetSafeNormal().Z, -1.0, 1.0)));
 }
 
+double SegmentToBoxDistance(const FBox& Box, const FVector& Start, const FVector& End)
+{
+    // The distance to a convex box along a segment is convex in the segment's parameter: a golden-section search finds
+    // its least value to well under a millimetre on any line a level holds.
+    const auto At = [&](double T) { return FMath::Sqrt(Box.ComputeSquaredDistanceToPoint(FMath::Lerp(Start, End, T))); };
+    const double Golden = 0.5 * (FMath::Sqrt(5.0) - 1.0);
+    double Lo = 0.0, Hi = 1.0, A = Hi - Golden, B = Lo + Golden, FA = At(A), FB = At(B);
+    for (int32 Step = 0; Step < 80; ++Step)
+    {
+        if (FA <= FB)
+        {
+            Hi = B; B = A; FB = FA; A = Hi - Golden * (Hi - Lo); FA = At(A);
+        }
+        else
+        {
+            Lo = A; A = B; FA = FB; B = Lo + Golden * (Hi - Lo); FB = At(B);
+        }
+    }
+    return FMath::Min3(FMath::Min(FA, FB), At(0.0), At(1.0));
+}
+
 double DistanceToPolyline2D(const FVector2D& At, const TArray<FVector>& Points)
 {
     if (Points.Num() == 1)

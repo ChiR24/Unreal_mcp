@@ -176,6 +176,12 @@ bool FMcpBiomeSolveTest::RunTest(const FString& Parameters)
         TestFalse(TEXT("a point past the last sample has no ground"), Lip.Sample(FVector2D(150.0, 50.0), EdgeZ, EdgeNormal));
         TestTrue(TEXT("a point on the last sample row has ground"), Lip.Sample(FVector2D(100.0, 100.0), EdgeZ, EdgeNormal));
         TestEqual(TEXT("and it is that sample's height"), EdgeZ, 100.0, 1e-9);
+        // A line past a box's corner: 0.3 off the corner diagonally is 0.3 away, though both axes are within 0.3 of it.
+        const FBox Unit(FVector(-1.0), FVector(1.0));
+        const double Off = 1.0 + 0.3 / FMath::Sqrt(2.0);
+        TestEqual(TEXT("a segment past a box's corner"), SegmentToBoxDistance(Unit, FVector(Off - 5.0, Off + 5.0, 0.0), FVector(Off + 5.0, Off - 5.0, 0.0)), 0.3, 1e-6);
+        TestEqual(TEXT("a segment through a box"), SegmentToBoxDistance(Unit, FVector(-5.0, 0.0, 0.0), FVector(5.0, 0.0, 0.0)), 0.0, 1e-9);
+        TestEqual(TEXT("a segment ending short of a box"), SegmentToBoxDistance(Unit, FVector(-5.0, 0.0, 0.0), FVector(-3.0, 0.0, 0.0)), 2.0, 1e-9);
     }
     return true;
 }

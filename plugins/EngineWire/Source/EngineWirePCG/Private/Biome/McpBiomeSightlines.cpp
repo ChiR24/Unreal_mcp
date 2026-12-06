@@ -11,15 +11,16 @@ namespace McpBiome
 {
 namespace
 {
-// Whether the line, thickened by its radius, passes through the instance's mesh bounds, in the instance's own frame: what
-// it draws, not its collision, since grass with no collision still hides what is behind it.
+// Whether the line, a cylinder of its radius, meets the instance's mesh bounds, in the instance's own frame: what it
+// draws, not its collision, since grass with no collision still hides what is behind it. The segment's own distance to
+// the box against the radius; growing the box by the radius on each axis instead reached past its corners by up to
+// 1.4 radii and failed plants the solve had rightly kept clear.
 bool BiomeCuts(const FSightline& Line, const FTransform& Transform, const UStaticMesh* Mesh)
 {
     const FVector Scale = Transform.GetScale3D().GetAbs();
-    const FBox Box = Mesh->GetBoundingBox().ExpandBy(Line.RadiusCm / FMath::Max(Scale.GetMin(), 0.01));
     const FVector Start = Transform.InverseTransformPosition(Line.From);
     const FVector End = Transform.InverseTransformPosition(Line.To);
-    return Box.IsInside(Start) || Box.IsInside(End) || FMath::LineBoxIntersection(Box, Start, End, End - Start);
+    return SegmentToBoxDistance(Mesh->GetBoundingBox(), Start, End) <= Line.RadiusCm / FMath::Max(Scale.GetMin(), 0.01);
 }
 } // namespace
 
