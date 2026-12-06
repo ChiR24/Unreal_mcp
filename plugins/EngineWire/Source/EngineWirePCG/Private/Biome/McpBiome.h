@@ -97,6 +97,7 @@ struct FSpeciesResult
     EStop Stop = EStop::Reached;
     int32 Rejected[static_cast<int32>(ERule::Count)] = {};
     int32 Evicted = 0; // its instances a larger, less-filled species' dart took the place of
+    int32 OffGround = 0; // solved, then dropped: the level's own ground under it broke a rule the samples held
     /** The rule that turned most of its darts away (with Room), else none. */
     const TCHAR* StoppedBy() const;
 };
