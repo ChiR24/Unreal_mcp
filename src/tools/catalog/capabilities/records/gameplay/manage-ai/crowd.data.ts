@@ -72,7 +72,7 @@ export const AI_CROWD_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
     parentTool: 'manage_ai', id: 'manage_ai.place_smart_objects', action: 'place_smart_objects', family: 'ai',
     topics: ['add smart object slots', 'make benches usable', 'seats for npcs', 'smart object activity tags'],
-    summary: 'Give actors in the level smart object slots for activities, and prove them with verify_smart_objects. Each entry\'s actor gets a Smart Object component with its own definition (definitionFolder/SOD_<label>, saved) whose slots carry the activity tags (registered in the project\'s tag table when new), a default behaviour definition (behaviorClass) and the definition\'s world-condition schema. The slots are the spots given ({offset on the actor, yaw}), or slots of them found round the actor: candidates every 5 degrees just outside its bounds where the navmesh is, the agent\'s capsule fits and the navmesh joins them, picked spread out (farthest-point sampling) and facing the actor. A rerun rewrites the definition. Refused with ACTOR_NOT_FOUND, NO_ROOM, INVALID_ARGUMENT, PIE_ACTIVE, SMARTOBJECTS_PLUGIN_NOT_ENABLED.',
+    summary: 'Give actors in the level smart object slots for activities, and prove them with verify_smart_objects. Each entry\'s actor gets a Smart Object component with its own definition (definitionFolder/SOD_<label>, saved) whose slots carry the activity tags (registered in the project\'s tag table when new), a default behaviour definition (behaviorClass) and the definition\'s world-condition schema. The slots are the spots given ({offset on the actor, yaw}), or slots of them found round the actor: candidates every 5 degrees just outside its bounds where the navmesh is, the agent\'s capsule fits and an agent can walk there from from (default the level\'s first Player Start; with neither, the largest group of them the navmesh joins), so a pocket boxed in behind the actor is left out, picked spread out (farthest-point sampling) and facing the actor. A rerun rewrites the definition. Refused with ACTOR_NOT_FOUND, NO_ROOM, INVALID_ARGUMENT, PIE_ACTIVE, SMARTOBJECTS_PLUGIN_NOT_ENABLED.',
     whenToUse: ['A level needs places for NPCs to sit, eat, work or queue.'],
     whenNotToUse: ['Only a check is wanted (verify_smart_objects).', 'A Blueprint (not a level actor) should get a component (add_smart_object_component).'],
     inputProps: {
@@ -101,6 +101,7 @@ export const AI_CROWD_RECORDS: readonly CapabilityRecordSource[] = [
       definitionFolder: { type: 'string', description: 'Where the definitions go (default /Game/AI/SmartObjects).' },
       behaviorClass: { type: 'string', description: 'The default behaviour definition class a new definition gets (default the first loaded of the GameplayBehavior, GameplayInteraction and Mass smart object behaviour definitions).' },
       agentRadiusCm: AGENT.agentRadiusCm, agentHalfHeightCm: AGENT.agentHalfHeightCm,
+      from: POINT('Where agents come from: an actor or [x, y, z] (default the level\'s first Player Start); slots found round an actor are ones an agent can walk to from there, and verify_smart_objects judges them from there.'),
     },
     required: ['objects'],
     outputProps: {

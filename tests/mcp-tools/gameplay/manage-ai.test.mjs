@@ -647,6 +647,11 @@ const testCases = [
       { actorName: crowdName('Floor'), location: { x: CO, y: CO, z: -50 }, scale: [40, 40, 1] },
       { actorName: crowdName('Cafe'), location: { x: CO + 800, y: CO, z: 50 }, scale: [2, 2, 1] },
       { actorName: crowdName('Bench'), location: { x: CO - 800, y: CO, z: 25 }, scale: [3, 0.6, 0.5] },
+      // A kiosk with a walled pocket on its +x side (where the search ring starts): no way out of it to the floor.
+      { actorName: crowdName('Kiosk'), location: { x: CO, y: CO + 1200, z: 100 }, scale: [2, 2, 2] },
+      { actorName: crowdName('PocketN'), location: { x: CO + 180, y: CO + 1320, z: 100 }, scale: [2.4, 0.4, 2] },
+      { actorName: crowdName('PocketS'), location: { x: CO + 180, y: CO + 1080, z: 100 }, scale: [2.4, 0.4, 2] },
+      { actorName: crowdName('PocketE'), location: { x: CO + 280, y: CO + 1200, z: 100 }, scale: [0.4, 2.8, 2] },
     ] }, expected: 'success' },
     { scenario: 'Setup: nav mesh bounds around the crowd floor', toolName: 'manage_level_structure', arguments: { action: 'create_nav_mesh_bounds_volume', volumeName: crowdName('Bounds'), location: { x: CO, y: CO, z: 100 }, extent: { x: 2050, y: 2050, z: 400 } }, expected: 'success' },
     { scenario: 'Setup: build the crowd nav mesh', toolName: 'manage_ai', arguments: { action: 'rebuild_navigation' }, expected: 'success' },
@@ -657,6 +662,22 @@ const testCases = [
       { path: 'structuredContent.result.verdict', equals: 'ok', label: 'every slot can be used' },
       { path: 'structuredContent.result.verify.usable', equals: 7, label: 'seven usable slots' },
     ] },
+    { scenario: 'CREATE: place_smart_objects leaves the walled pocket behind the kiosk out', toolName: 'manage_ai', arguments: { action: 'place_smart_objects', definitionFolder: `${TEST_FOLDER}/SmartObjects`, objects: [
+      { actor: crowdName('Kiosk'), activity: 'Crowd.Shop', slots: 3 },
+    ] }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.verdict', equals: 'ok', label: 'its slots can be used' },
+    ] },
+    { scenario: 'READ: verify_smart_objects from the open floor reaches every kiosk slot', toolName: 'manage_ai', arguments: { action: 'verify_smart_objects', objects: [crowdName('Kiosk')], from: [CO - 400, CO + 600, 0] }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.verdict', equals: 'ok', label: 'none is in the pocket' },
+      { path: 'structuredContent.result.usable', equals: 3, label: 'three usable slots' },
+    ] },
+    { scenario: 'CREATE: place_smart_objects with from walks in from the floor', toolName: 'manage_ai', arguments: { action: 'place_smart_objects', definitionFolder: `${TEST_FOLDER}/SmartObjects`, from: [CO - 400, CO + 600, 0], objects: [
+      { actor: crowdName('Kiosk'), activity: 'Crowd.Shop', slots: 3 },
+    ] }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.verdict', equals: 'ok', label: 'judged from the floor, every slot reached' },
+      { path: 'structuredContent.result.verify.usable', equals: 3, label: 'three usable slots' },
+    ] },
+    { scenario: 'ERROR: place_smart_objects from an actor that is not there', toolName: 'manage_ai', arguments: { action: 'place_smart_objects', from: crowdName('Nowhere'), objects: [{ actor: crowdName('Kiosk'), activity: 'Crowd.Shop' }] }, expected: 'error|ACTOR_NOT_FOUND' },
     { scenario: 'CREATE: place_smart_objects again with the behaviour class and agent size given', toolName: 'manage_ai', arguments: { action: 'place_smart_objects', definitionFolder: `${TEST_FOLDER}/SmartObjects`, objects: [
       { actor: crowdName('Cafe'), activity: 'Crowd.Eat', slots: 4 }, { actor: crowdName('Bench'), activity: 'Crowd.Rest', slots: 3 },
     ], behaviorClass: '/Script/GameplayBehaviorSmartObjectsModule.GameplayBehaviorSmartObjectBehaviorDefinition', agentRadiusCm: 34, agentHalfHeightCm: 88 }, expected: 'success', assertions: [
