@@ -707,6 +707,7 @@ const testCases = [
       { path: 'structuredContent.result.compiled', equals: true, label: 'the plan Blueprint compiles' },
       { path: 'structuredContent.result.agent.compiled', equals: true, label: 'the walker compiles with its behaviour' },
       { path: 'structuredContent.result.spawned', equals: 4, label: 'four agents placed' },
+      { path: 'structuredContent.result.agent.navmesh', includes: 'Dynamic', label: 'the navmesh cuts seated agents out at runtime' },
       { path: 'structuredContent.result.verdict', equals: 'ok', label: 'the placed plan verifies' },
     ] },
     { scenario: 'READ: verify_crowd_schedule reads the stored plan back', toolName: 'manage_ai', arguments: { action: 'verify_crowd_schedule', name: CROWD, objects: CROWD_OBJECTS }, expected: 'success', assertions: [
@@ -718,6 +719,7 @@ const testCases = [
       { path: 'structuredContent.result.spawned', equals: 0, label: 'no agent placed' },
       { path: 'structuredContent.result.verdict', equals: 'ok', label: 'the replaced plan verifies' },
     ] },
+    { scenario: 'ERROR: verify_crowd_schedule with home high above the floor', toolName: 'manage_ai', arguments: { action: 'verify_crowd_schedule', schedule: CROWD_DAY, home: [CO, CO + 1500, 3000], objects: CROWD_OBJECTS }, expected: 'error|HOME_OFF_NAVMESH' },
     { scenario: 'ERROR: verify_crowd_schedule on an actor that holds no plan', toolName: 'manage_ai', arguments: { action: 'verify_crowd_schedule', plan: crowdName('Floor') }, expected: 'error|NOT_A_CROWD_SCHEDULE' },
     { scenario: 'ERROR: plan_crowd_schedule with an agent that is no Character', toolName: 'manage_ai', arguments: { action: 'plan_crowd_schedule', schedule: CROWD_DAY, home: CROWD_HOME, agentBlueprint: `${TEST_FOLDER}/BP_CrowdSchedule` }, expected: 'error|NOT_A_CHARACTER' },
     { scenario: 'ERROR: place_smart_objects on an actor that is not there', toolName: 'manage_ai', arguments: { action: 'place_smart_objects', objects: [{ actor: crowdName('Nowhere'), activity: 'Crowd.Eat' }] }, expected: 'error|ACTOR_NOT_FOUND' },
