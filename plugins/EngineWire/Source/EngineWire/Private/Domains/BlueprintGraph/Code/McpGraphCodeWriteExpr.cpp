@@ -54,20 +54,6 @@ bool IsContinuation(const FSExpr& Value)
            Value.Items[0].Text.StartsWith(TEXT(":"));
 }
 
-// The delegate of the graph's event with this id, as the reader names an event wired into a delegate input.
-UEdGraphPin* EventDelegate(UEdGraph* Graph, const FString& TypeId)
-{
-    for (UEdGraphNode* Each : Graph->Nodes)
-    {
-        const UK2Node* Node = Cast<UK2Node>(Each);
-        UEdGraphPin* Delegate = Node ? Each->FindPin(TEXT("OutputDelegate"), EGPD_Output) : nullptr;
-        if (Delegate && TypeIdOf(Node).Equals(TypeId, ESearchCase::CaseSensitive))
-        {
-            return Delegate;
-        }
-    }
-    return nullptr;
-}
 } // namespace WriteExprParts
 
 const TCHAR* OperatorTypeId(const FString& Symbol)
@@ -152,19 +138,15 @@ bool FTranspiler::Expr(const FSExpr& Value, const FBindings& Bindings, FFlow& Fl
     {
         return BinOp(Value, Bindings, Flow, Out);
     }
-    // (AddEvent|Custom|Name) as a value is that event bound to a delegate (Bind Event to OnFinished): the reader prints it
-    // so. Its own form made it before any body ran; a custom event no form names is made. Making a second one of the same
-    // name and reading its outputs, as a call, refused the reader's own text.
+    // (AddEvent|Custom|Name) as a value is that event's delegate (McpGraphCodeWriteFedValues.cpp).
     if (Value.Items.Num() == 1 && Head.Type == FSExpr::EType::Symbol && Head.Text.StartsWith(TEXT("AddEvent|"), ESearchCase::CaseSensitive))
     {
-        Out = EventDelegate(Graph, Head.Text);
-        UEdGraphNode* NewEvent = !Out && Head.Text.StartsWith(TEXT("AddEvent|Custom|"), ESearchCase::CaseSensitive) ? Create(Head.Text) : nullptr;
-        Out = NewEvent ? NewEvent->FindPin(TEXT("OutputDelegate"), EGPD_Output) : Out;
-        return Out ? true : Fail(FString::Printf(TEXT("%s names no event of graph %s whose delegate could be bound."), *Head.Text, *Graph->GetName()));
+        return EventValue(Head.Text, Out);
     }
     UEdGraphNode* Node = CallNode(Value, Bindings, Flow, {}, true);
     const TArray<UEdGraphPin*> Outs = DataPins(Node, false);
-    Out = Outs.Num() > 0 ? Outs[0] : nullptr;
+    // A Create Event's one output is its delegate, which no data pin list holds.
+    Out = Outs.Num() > 0 ? Outs[0] : CreatedDelegate(Node);
     // A value made by a node with no output (a macro with exec outputs only) left its consumer unwired and wrote it anyway.
     return Node && !Out ? Fail(FString::Printf(TEXT("(%s ...) gives no value here: it has no output pin; call it as a statement."), *Head.Text))
                         : Node != nullptr;
@@ -221,7 +203,8 @@ UEdGraphNode* FTranspiler::CallNode(const FSExpr& Call, const FBindings& Binding
                          ? &Args[0]
                          : Args.FindByPredicate([](const FArg& Arg) { return Arg.Pin.Equals(TEXT("self"), ESearchCase::IgnoreCase); });
     UEdGraphNode* Node = Create(TypeId, bValue, Lead ? (Lead->Pre ? Lead->Pre : Bindings.FindRef(Lead->Value->Text)) : nullptr);
-    if (!Node)
+    FName Function;
+    if (!Node || !TakeFunction(Node, TypeId, Args, Function))
     {
         return nullptr;
     }
@@ -244,6 +227,7 @@ UEdGraphNode* FTranspiler::CallNode(const FSExpr& Call, const FBindings& Binding
     {
         return nullptr;
     }
+    BindFunction(Node, Function);
     if (Continuations.Num() == 0)
     {
         return Node;

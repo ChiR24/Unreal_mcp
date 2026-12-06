@@ -1,15 +1,65 @@
 // Values in write_graph_from_code that take their meaning from the input they feed: a Select of literals takes its type
-// ((select dead "Hidden" "Visible") into a visibility), as read_graph_as_code prints such a Select.
+// ((select dead "Hidden" "Visible") into a visibility), and a delegate binds against its signature, an event by its id
+// ((AddEvent|Custom|OnHit) into Bind Event to OnHit) or a Create Event naming the function it binds
+// ((EventDispatchers|CreateEvent :Function "OnTick") into Set Timer by Event), as read_graph_as_code prints them.
 #include "Domains/BlueprintGraph/Code/McpGraphCodeWrite.h"
 
 #include "EdGraph/EdGraph.h"
 #include "EdGraphSchema_K2.h"
+#include "Engine/Blueprint.h"
+#include "K2Node.h"
+#include "K2Node_CreateDelegate.h"
+#include "K2Node_CustomEvent.h"
 #include "K2Node_Select.h"
 
 namespace McpGraphCode
 {
 namespace Write
 {
+namespace WriteFedParts
+{
+// The delegate of the graph's event with this id, as the reader names an event wired into a delegate input.
+UEdGraphPin* EventDelegate(UEdGraph* Graph, const FString& TypeId)
+{
+    for (UEdGraphNode* Each : Graph->Nodes)
+    {
+        const UK2Node* Node = Cast<UK2Node>(Each);
+        UEdGraphPin* Delegate = Node ? Each->FindPin(TEXT("OutputDelegate"), EGPD_Output) : nullptr;
+        if (Delegate && TypeIdOf(Node).Equals(TypeId, ESearchCase::CaseSensitive))
+        {
+            return Delegate;
+        }
+    }
+    return nullptr;
+}
+
+// What a Create Event on the Blueprint itself can bind: a function graph, a custom event (one this write made too, before
+// any skeleton has it), or a function of its class or a parent class.
+bool CanBind(const UBlueprint* Blueprint, const FName Name)
+{
+    for (const UEdGraph* Graph : Blueprint->FunctionGraphs)
+    {
+        if (Graph && Graph->GetFName() == Name)
+        {
+            return true;
+        }
+    }
+    for (const UEdGraph* Graph : Blueprint->UbergraphPages)
+    {
+        for (const UEdGraphNode* Node : Graph ? Graph->Nodes : TArray<UEdGraphNode*>())
+        {
+            const UK2Node_CustomEvent* Event = Cast<UK2Node_CustomEvent>(Node);
+            if (Event && Event->CustomFunctionName == Name)
+            {
+                return true;
+            }
+        }
+    }
+    const UClass* Class = Blueprint->SkeletonGeneratedClass ? Blueprint->SkeletonGeneratedClass : Blueprint->GeneratedClass;
+    return Class && Class->FindFunctionByName(Name);
+}
+} // namespace WriteFedParts
+
 // Epic's _eval_select: (select cond a b) is a when cond holds; the Select node picks Option 1 when its index is true.
 // An option that is a pin is wired first and types the Select; a literal option then sets its typed pin. Literal options
 // alone wait (SetWaitingLiterals) for the pin the result is wired into: a Make Literal String typed every such Select a
@@ -120,5 +170,55 @@ bool IsSelectOption(const UEdGraphPin* Pin)
     return Select && Pin->Direction == EGPD_Input && Pin != Select->GetIndexPin();
 }
 
+// (AddEvent|Custom|Name) as a value is that event bound to a delegate (Bind Event to OnFinished): the reader prints it so.
+// Its own form made it before any body ran; a custom event no form names is made. Making a second one of the same name and
+// reading its outputs, as a call, refused the reader's own text.
+bool FTranspiler::EventValue(const FString& TypeId, UEdGraphPin*& Out)
+{
+    Out = WriteFedParts::EventDelegate(Graph, TypeId);
+    UEdGraphNode* NewEvent = !Out && TypeId.StartsWith(TEXT("AddEvent|Custom|"), ESearchCase::CaseSensitive) ? Create(TypeId) : nullptr;
+    Out = NewEvent ? NewEvent->FindPin(TEXT("OutputDelegate"), EGPD_Output) : Out;
+    return Out ? true : Fail(FString::Printf(TEXT("%s names no event of graph %s whose delegate could be bound."), *TypeId, *Graph->GetName()));
+}
+
+// A Create Event's function is no pin: :Function "Name" names it, as the reader prints it. Without it the node bound nothing
+// and the Blueprint did not compile (a timer set by that event never ran).
+bool FTranspiler::TakeFunction(UEdGraphNode* Node, const FString& TypeId, TArray<FArg>& Args, FName& OutFunction)
+{
+    OutFunction = NAME_None;
+    const int32 At = Node->IsA<UK2Node_CreateDelegate>() ? Args.IndexOfByPredicate([](const FArg& Each) { return Each.Pin == TEXT("Function"); }) : INDEX_NONE;
+    if (At == INDEX_NONE)
+    {
+        return true;
+    }
+    const FSExpr& Name = *Args[At].Value;
+    // On another object (a positional argument or :self) the function is that object's, checked when the Blueprint compiles.
+    const bool bOwn = !Args.ContainsByPredicate([](const FArg& Each) { return Each.Pin.IsEmpty() || Each.Pin.Equals(TEXT("self"), ESearchCase::IgnoreCase); });
+    const bool bWord = Name.Type == FSExpr::EType::String || Name.Type == FSExpr::EType::Symbol;
+    if (!bWord || Name.Text.IsEmpty() || (bOwn && !WriteFedParts::CanBind(Blueprint, FName(*Name.Text))))
+    {
+        return Fail(FString::Printf(TEXT("(%s :Function \"Name\") names the function or custom event it binds: %s is no function or custom event "
+                                         "of %s."), *TypeId, bWord ? *Name.Text : TEXT("an expression"), *Blueprint->GetName()));
+    }
+    OutFunction = FName(*Name.Text);
+    Args.RemoveAt(At);
+    return true;
+}
+
+// Set once its object is wired: wiring the object of a Create Event whose delegate goes nowhere yet clears its function.
+// Wiring the delegate then resolves it against the signature it is wired to.
+void BindFunction(UEdGraphNode* Node, const FName Function)
+{
+    if (UK2Node_CreateDelegate* CreateEvent = Function.IsNone() ? nullptr : Cast<UK2Node_CreateDelegate>(Node))
+    {
+        CreateEvent->SetFunction(Function);
+    }
+}
+
+UEdGraphPin* CreatedDelegate(UEdGraphNode* Node)
+{
+    const UK2Node_CreateDelegate* CreateEvent = Cast<UK2Node_CreateDelegate>(Node);
+    return CreateEvent ? CreateEvent->GetDelegateOutPin() : nullptr;
+}
 } // namespace Write
 } // namespace McpGraphCode
