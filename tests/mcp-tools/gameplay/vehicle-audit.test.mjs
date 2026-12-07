@@ -31,7 +31,7 @@ const STAGGER = { front: { B: 10, C: 1.3, D: 1, E: 0.97 }, rear: { B: 9, C: 1.35
 const WHEELS = { WheelFL: [130, -85, -10], WheelFR: [130, 85, -10], WheelRL: [-130, -85, -10], WheelRR: [-130, 85, -10] };
 
 const testCases = [
-  { scenario: 'Setup: a level of its own', toolName: 'manage_level', arguments: { action: 'create_level', levelName: `VehicleAudit_${ts}`, levelPath: DIR, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
+  { scenario: 'Setup: a level of its own', toolName: 'manage_level', arguments: { action: 'create_level', discardUnsaved: true, levelName: `VehicleAudit_${ts}`, levelPath: DIR, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
   { scenario: 'Setup: a floor a kilometre across', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: FLOOR, location: { x: 0, y: 30000, z: -50 }, scale: [1000, 1000, 1] }, expected: 'success' },
   { scenario: 'Setup: a box body', toolName: 'manage_geometry', arguments: { action: 'create_primitive', primitive: 'box', name: BODY, location: { x: 0, y: 30000, z: 0 }, dimensions: { x: 400, y: 180, z: 60 } }, expected: 'success' },
   { scenario: 'Setup: baked to a static mesh', toolName: 'manage_geometry', arguments: { action: 'convert_to_static_mesh', actorName: BODY, outputPath: `${DIR}/SM_Body`, collision: 'box' }, expected: 'success' },
@@ -140,7 +140,7 @@ const testCases = [
     { path: `${R}.tyres.rear.D`, approximately: STAGGER.rear.D, tolerance: 1e-6, label: 'the rear\'s higher peak' },
     { path: `${R}.tuning.frontLimitG`, approximately: 0.9, tolerance: 0.002, label: 'the front axle held to 0.9 g' },
     { path: `${R}.tuning.rearLimitG`, approximately: 0.99, tolerance: 0.003, label: 'the rear holding out the 10% margin longer' },
-    { path: `${R}.proof.speeds.0.understeerDegPerG`, approximately: 2, tolerance: 0.01, label: '2 deg/g at 60 km/h on the graphs Chaos runs' },
+    { path: `${R}.proof.speeds.0.understeerDegPerG`, approximately: 2, tolerance: 0.02, label: '2 deg/g at 60 km/h on the graphs Chaos runs (21 points to 20 degrees)' },
     { path: `${R}.proof.speeds.0.firstToClip`, equals: 'front', label: 'the front reaches its grip first' },
     { path: `${R}.drive.driver`, equals: `${CAR}_Staggered`, label: 'the driver named' },
     { path: `${R}.drive.steps`, length: 2, label: 'the two held inputs given' },

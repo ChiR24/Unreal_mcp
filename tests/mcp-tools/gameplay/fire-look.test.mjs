@@ -24,7 +24,7 @@ const diff = (name, camera, verdict, label) => ({ scenario: `READ: ${label}`, to
 
 const testCases = [
   // a level of its own: the editor's default open world has its own landscape, which would be the ground
-  { scenario: 'Setup: a level of its own', toolName: 'manage_level', arguments: { action: 'create_level', levelName: `FireLook_${ts}`, levelPath: DIR, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
+  { scenario: 'Setup: a level of its own', toolName: 'manage_level', arguments: { action: 'create_level', discardUnsaved: true, levelName: `FireLook_${ts}`, levelPath: DIR, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
   spawn(FLOOR, '/Engine/BasicShapes/Cube', { x: X, y: Y, z: -50 }, { scale: [32, 32, 1] }),
   spawn(ROAD, '/Engine/BasicShapes/Cube', { x: X, y: Y + 600, z: -48 }, { scale: [32, 3, 1] }),
   spawn(FAR, '/Engine/BasicShapes/Cube', { x: X, y: Y + 1250, z: -47 }, { scale: [32, 10, 1] }),

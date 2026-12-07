@@ -24,7 +24,7 @@ const SOIL = { ground: GROUND, bodies: BODIES, soil: 'snow_us' };
 const MICHIGAN = { soil: 'snow_us', kc: 10.55, kphi: 66.08, n: 1.44 };
 
 const testCases = [
-  { scenario: 'Setup: a level of its own', toolName: 'manage_level', arguments: { action: 'create_level', levelName: `SoilSinkage_${ts}`, levelPath: DIR, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
+  { scenario: 'Setup: a level of its own', toolName: 'manage_level', arguments: { action: 'create_level', discardUnsaved: true, levelName: `SoilSinkage_${ts}`, levelPath: DIR, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
   spawn(GROUND, '/Engine/BasicShapes/Cube', { x: 0, y: 0, z: -50 }, [10, 10, 1]),
   spawn(CRATE, '/Engine/BasicShapes/Cube', { x: -200, y: 0, z: 10 }, [0.6, 0.6, 0.2]),
   spawn(WHEEL, '/Engine/BasicShapes/Cylinder', { x: 200, y: 0, z: 40 }, [0.8, 0.8, 0.3], { rotation: { pitch: 0, yaw: 0, roll: 90 } }),

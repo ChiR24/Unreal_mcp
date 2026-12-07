@@ -31,7 +31,7 @@ const AT = {
 const SNOW_POINTS = [AT.underRoof, AT.open, AT.roof, AT.boxTop, AT.boxSide, AT.slab];
 
 const testCases = [
-  { scenario: 'Setup: a level of its own', toolName: 'manage_level', arguments: { action: 'create_level', levelName: `WeatherSurfaces_${ts}`, levelPath: DIR, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
+  { scenario: 'Setup: a level of its own', toolName: 'manage_level', arguments: { action: 'create_level', discardUnsaved: true, levelName: `WeatherSurfaces_${ts}`, levelPath: DIR, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
   { scenario: 'Setup: a 20 m floor', toolName: 'control_actor', arguments: { action: 'spawn', classPath: CUBE, actorName: FLOOR, location: { x: 0, y: Y, z: -50 }, scale: [20, 20, 1] }, expected: 'success' },
   { scenario: 'Setup: a 4 m roof slab, 3 m up', toolName: 'control_actor', arguments: { action: 'spawn', classPath: CUBE, actorName: ROOF, location: { x: 0, y: Y, z: 300 }, scale: [4, 4, 0.2] }, expected: 'success' },
   { scenario: 'Setup: a 1 m box', toolName: 'control_actor', arguments: { action: 'spawn', classPath: CUBE, actorName: BOX, location: { x: 800, y: Y, z: 50 } }, expected: 'success' },

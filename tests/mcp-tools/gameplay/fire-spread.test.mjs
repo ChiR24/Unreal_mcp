@@ -39,7 +39,7 @@ const GRASS_UNDER_DRY = 0.87216146, GRASS_UNDER_WET = 0.70739869, GRASS_UNDER_MI
 const MOIST_RANGE = { tenHourPct: [6, 9], hundredHourPct: [8, 12], liveHerbPct: [60, 120] };
 
 const testCases = [
-  { scenario: 'Setup: a level of its own', toolName: 'manage_level', arguments: { action: 'create_level', levelName: `FireSpread_${ts}`, levelPath: DIR, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
+  { scenario: 'Setup: a level of its own', toolName: 'manage_level', arguments: { action: 'create_level', discardUnsaved: true, levelName: `FireSpread_${ts}`, levelPath: DIR, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
   { scenario: 'Setup: a 42 m floor', toolName: 'control_actor', arguments: { action: 'spawn', classPath: CUBE, actorName: FLOOR, location: { x: 0, y: Y, z: -50 }, scale: [42, 42, 1] }, expected: 'success' },
   { scenario: 'Setup: a 4 m road across it', toolName: 'control_actor', arguments: { action: 'spawn', classPath: CUBE, actorName: ROAD, location: { x: 0, y: Y + 500, z: -48 }, scale: [42, 4, 1] }, expected: 'success' },
   { scenario: 'Setup: saved', toolName: 'manage_level', arguments: { action: 'save' }, expected: 'success' },

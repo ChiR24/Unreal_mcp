@@ -30,7 +30,7 @@ const SPANNED = { platforms: ROW, start: A, goal: F, crates: [{ platform: A }], 
 const GATED = { platforms: ROW, start: A, goal: D, plates: [{ platform: A, name: 'P1' }], gates: [{ between: [B, C], plates: ['P1'], name: 'G1' }] };
 
 const testCases = [
-  { scenario: 'Setup: a level of its own', toolName: 'manage_level', arguments: { action: 'create_level', levelName: `PhysicsPuzzle_${ts}`, levelPath: DIR, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
+  { scenario: 'Setup: a level of its own', toolName: 'manage_level', arguments: { action: 'create_level', discardUnsaved: true, levelName: `PhysicsPuzzle_${ts}`, levelPath: DIR, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
   platform(A, 0), platform(B, 400), platform(C, 800), platform(D, 1350), platform(F, 2250),
   { scenario: 'Setup: the player starts away from the puzzle', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Script/Engine.PlayerStart', actorName: P('Start'), location: { x: 0, y: 4000, z: 200 } }, options: { generateTest: false }, expected: 'success' },
 

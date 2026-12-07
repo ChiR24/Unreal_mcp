@@ -24,7 +24,7 @@ const LOOSE_DERIVATIVES = { CL0: 0.41, CD0: 0.0347705, K: 0.0906, Cmq: -1.5, Clp
 
 const testCases = [
   // A level of its own, saved: a kept Play test opens it again.
-  { scenario: 'Setup: a level of its own', toolName: 'manage_level', arguments: { action: 'create_level', levelName: `Flight_${ts}`, levelPath: DIR, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
+  { scenario: 'Setup: a level of its own', toolName: 'manage_level', arguments: { action: 'create_level', discardUnsaved: true, levelName: `Flight_${ts}`, levelPath: DIR, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
   spawn(PLANE, 0), spawn(OTHER, 5000),
   { scenario: 'COMPILE: a light aircraft, trimmed, judged and gust-proved', toolName: 'animation_physics', arguments: { action: 'compile_flight', aircraft: PLANE, blueprintPath: BP, actorName: `Flight_${ts}`, ...NAVION, category: 'B', gustCms: 300, keepPlayTest: true, playTestHoldSeconds: 3.5, toleranceCm: 10 }, expected: 'success', timeoutMs: 300000, captureResult: { key: 'flightTest', fromField: 'result.playTest.id' }, assertions: [
     { path: 'structuredContent.result.verdict', equals: 'ok', label: 'proved' },

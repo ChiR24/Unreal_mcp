@@ -28,7 +28,7 @@ const SYSTEM = { centre: SUN, mu: MU, keepOutCm: 50, bodies: [
 
 const testCases = [
   // A level of its own, saved: a kept Play test opens it again.
-  { scenario: 'Setup: a level of its own', toolName: 'manage_level', arguments: { action: 'create_level', levelName: `Orbits_${ts}`, levelPath: DIR, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
+  { scenario: 'Setup: a level of its own', toolName: 'manage_level', arguments: { action: 'create_level', discardUnsaved: true, levelName: `Orbits_${ts}`, levelPath: DIR, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
   spawn(SUN, 0, 4), spawn(INNER, 3000), spawn(OUTER, 6000), spawn(MOON, 3300, 0.5), spawn(A, -3000), spawn(B, 3000), spawn(COMET, 9000), spawn(CRAFT, 0), spawn(FROM, 3000), spawn(TO, 6000),
   { scenario: 'COMPILE: two planets and a moon, placed and proved', toolName: 'animation_physics', arguments: { action: 'compile_orbits', blueprintPath: BP, actorName: `Orbits_${ts}`, ...SYSTEM, keepPlayTest: true }, expected: 'success', timeoutMs: 240000, captureResult: { key: 'orbitTest', fromField: 'result.playTest.id' }, assertions: [
     { path: 'structuredContent.result.verdict', equals: 'ok', label: 'proved' },
