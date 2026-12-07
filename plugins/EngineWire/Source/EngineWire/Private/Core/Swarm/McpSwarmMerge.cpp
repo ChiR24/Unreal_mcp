@@ -37,23 +37,31 @@ McpSceneCrdt::FOp Seen(McpSceneCrdt::EOp Kind, const UObject* Object, const FShe
 	Op.Key = Key;
 	return Op;
 }
-} // namespace
 
-TSharedPtr<FJsonObject> MergeShelf(const FShelf& Shelf, const FString& Prefer, int32& OutSet, int32& OutConflicts)
+// The merge worked out on a copy of the level's graph, the level and the stored graph left as they are.
+struct FPlan
 {
-	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
-	const FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "MergeBranch", "Merge an agent's branch"));
-	const FReplaying Replaying(Shelf.Agent);
-	FShelf& Level = LevelGraph();
-	McpSceneCrdt::FReplica& Graph = Level.Graph;
+	McpSceneCrdt::FReplica Graph;
+	/** Nodes whose parent the merge sets: the branch's moves, and other nodes' moves a branch move makes a cycle of
+	 *  (skipped now), or no longer does. */
+	TArray<FString> Reparent;
+	/** Properties the branch and a level write since both set. */
+	struct FBoth { FString Node, Key, Level, Who; };
+	TArray<FBoth> Both;
+};
+
+FPlan Plan(const FShelf& Shelf)
+{
+	FPlan Out;
+	Out.Graph = LevelGraph().Graph;
+	McpSceneCrdt::FReplica& Graph = Out.Graph;
 	Graph.Witness(Now());
 	TSet<FString> Moved;
 	for (const McpSceneCrdt::FOp& Op : Shelf.Graph.Log())
 	{
 		if (Op.Kind == McpSceneCrdt::EOp::Move) Moved.Add(Op.Node);
 	}
-	struct FBoth { FString Node, Key, Level, Who; };
-	TArray<FBoth> Both;
+	TArray<FPlan::FBoth>& Both = Out.Both;
 	const TArray<FString> Nodes = Shelf.Graph.Known();
 	for (const FString& Node : Nodes)
 	{
@@ -109,14 +117,32 @@ TSharedPtr<FJsonObject> MergeShelf(const FShelf& Shelf, const FString& Prefer, i
 		ParentWas.Add(Node, Graph.ParentOf(Node));
 	}
 	Graph.Merge(Shelf.Graph);
-	TArray<FString> Reparent = Moved.Array();
+	Out.Reparent = Moved.Array();
 	for (const TPair<FString, FString>& Was : ParentWas)
 	{
-		if (Graph.ParentOf(Was.Key) != Was.Value) Reparent.AddUnique(Was.Key);
+		if (Graph.ParentOf(Was.Key) != Was.Value) Out.Reparent.AddUnique(Was.Key);
 	}
+	return Out;
+}
+} // namespace
+
+TArray<FString> MergeReattaches(const FShelf& Shelf)
+{
+	return Plan(Shelf).Reparent;
+}
+
+TSharedPtr<FJsonObject> MergeShelf(const FShelf& Shelf, const FString& Prefer, int32& OutSet, int32& OutConflicts)
+{
+	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	const FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "MergeBranch", "Merge an agent's branch"));
+	const FReplaying Replaying(Shelf.Agent);
+	FPlan Merged = Plan(Shelf);
+	McpSceneCrdt::FReplica& Graph = Merged.Graph;
+	const TArray<FString>& Reparent = Merged.Reparent;
+	const TArray<FString> Nodes = Shelf.Graph.Known();
 	// A preference over the later write is a write of its own, later than both.
 	TArray<TSharedPtr<FJsonValue>> Conflicts;
-	for (const FBoth& Each : Both)
+	for (const FPlan::FBoth& Each : Merged.Both)
 	{
 		const FString Branch = Shelf.Graph.ValueOf(Each.Node, Each.Key) ? *Shelf.Graph.ValueOf(Each.Node, Each.Key) : FString();
 		if (Prefer == TEXT("branch") || Prefer == TEXT("level"))
@@ -182,6 +208,7 @@ TSharedPtr<FJsonObject> MergeShelf(const FShelf& Shelf, const FString& Prefer, i
 		}
 	}
 	Witness(Graph.Time());
+	LevelGraph().Graph = MoveTemp(Graph);
 	SaveLevelGraph();
 	OutConflicts = Conflicts.Num();
 	TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();

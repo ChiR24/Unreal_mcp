@@ -44,12 +44,22 @@ FAgentLog* FindBranch(const FString& Agent, const FString& Name)
 	return &Read;
 }
 
-// What merging Shelf would write outside the calling request's paths: the level's actors it sets, and the level the
-// actors it spawned are pasted back into.
+// What merging Shelf would write outside the calling request's paths: the level's actors it sets or attaches again
+// (another node's too, when a move of the branch's skips that node's move as a cycle), and the level the actors it
+// spawned are pasted back into.
 TArray<FString> OutsideCaller(const FShelf& Shelf)
 {
 	TArray<FString> Out;
-	for (const FString& Node : Shelf.Graph.Known())
+	if (!McpCapabilityPrincipal::ActiveRequestIsPathRestricted())
+	{
+		return Out;
+	}
+	TArray<FString> Written = Shelf.Graph.Known();
+	for (const FString& Node : MergeReattaches(Shelf))
+	{
+		Written.AddUnique(Node);
+	}
+	for (const FString& Node : Written)
 	{
 		const AActor* Actor = Shelf.Copies.Contains(Node) ? nullptr : FindNode(Node);
 		if (IsValid(Actor) && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Actor))
