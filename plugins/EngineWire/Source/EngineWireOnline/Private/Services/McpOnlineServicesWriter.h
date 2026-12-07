@@ -24,20 +24,21 @@ struct FWriter
 	TArray<TSharedPtr<FJsonValue>> Plugins;
 	bool bRestart = false, bFailed = false;
 	FString Failure;
+	// Why the file could not be kept to put back (it is there and could not be read); nothing was written to it then.
+	FString Unreadable;
 
 	// What the writes changed, kept so Undo can put it back: the file as it was, each key as the loaded config held it,
 	// and the plugins turned on.
-	bool bHaveFile = false, bFileExisted = false;
-	FString FileBefore;
+	McpIniEdit::FFileBefore FileBefore;
+	bool bWroteFile = false;
 	TArray<TTuple<FString, FString, TArray<FString>>> KeysBefore;
 	TArray<FString> Enabled;
 
-	void Remember(const FString& Section, const FString& Key)
+	bool Remember(const FString& Section, const FString& Key)
 	{
-		if (!bHaveFile)
+		if (!FileBefore.Take(File, Unreadable))
 		{
-			bHaveFile = true;
-			bFileExisted = FFileHelper::LoadFileToString(FileBefore, *File);
+			return false;
 		}
 		if (!KeysBefore.ContainsByPredicate([&](const TTuple<FString, FString, TArray<FString>>& Each) { return Each.Get<0>() == Section && Each.Get<1>() == Key; }))
 		{
@@ -45,14 +46,18 @@ struct FWriter
 			GConfig->GetArray(*Section, *Key, Values, GEngineIni);
 			KeysBefore.Emplace(Section, Key, Values);
 		}
+		return true;
 	}
 
-	// Puts the file, the loaded config and the project's plugins back as they were before the first write.
-	void Undo()
+	// Puts the file, the loaded config and the project's plugins back as they were before the first write: empty, or what
+	// could not be put back.
+	FString Undo()
 	{
-		if (bHaveFile)
+		TArray<FString> Left;
+		FString Why;
+		if (bWroteFile && !FileBefore.Restore(Why))
 		{
-			bFileExisted ? (void)FFileHelper::SaveStringToFile(FileBefore, *File) : (void)IFileManager::Get().Delete(*File, false, true, true);
+			Left.Add(Why);
 		}
 		for (const TTuple<FString, FString, TArray<FString>>& Each : KeysBefore)
 		{
@@ -69,22 +74,35 @@ struct FWriter
 		FText Fail;
 		for (const FString& Plugin : Enabled)
 		{
-			IProjectManager::Get().SetPluginEnabled(Plugin, false, Fail);
+			if (!IProjectManager::Get().SetPluginEnabled(Plugin, false, Fail))
+			{
+				Left.Add(FString::Printf(TEXT("plugin %s stays on (%s)"), *Plugin, *Fail.ToString()));
+			}
 		}
-		if (Enabled.Num())
+		if (Enabled.Num() && !IProjectManager::Get().SaveCurrentProjectToDisk(Fail))
 		{
-			IProjectManager::Get().SaveCurrentProjectToDisk(Fail);
+			Left.Add(FString::Printf(TEXT("the project file could not be saved (%s)"), *Fail.ToString()));
 		}
 		Changed.Reset();
 		Plugins.Reset();
+		return FString::Join(Left, TEXT("; "));
+	}
+
+	// Undo, said as a sentence for the reply: nothing stays changed, or what could not be put back.
+	FString UndoSaying()
+	{
+		const FString Left = Undo();
+		return Left.IsEmpty() ? FString(TEXT("Nothing was changed.")) : FString::Printf(TEXT("Not everything could be put back: %s."), *Left);
 	}
 
 	void Set(const FString& Section, const FString& Key, const TArray<FString>& Values, const FString& Shown, bool bArray = false)
 	{
-		if (!bFailed)
+		if (!bFailed && !Remember(Section, Key))
 		{
-			Remember(Section, Key);
+			bFailed = true;
+			return;
 		}
+		bWroteFile |= !bFailed; // a write that fails may have reached the file: Undo puts it back either way
 		if (bFailed || !McpIniEdit::Write(File, GEngineIni, Section, Key, Values, bArray))
 		{
 			bFailed = true;

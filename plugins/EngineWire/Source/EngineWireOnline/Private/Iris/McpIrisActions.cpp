@@ -5,6 +5,7 @@
 // DefaultEngine.ini, each line written in place and read back), and answers with verify_iris's checks.
 
 #include "Iris/McpIris.h"
+#include "Config/McpIniEdit.h"
 
 #include "Dom/JsonObject.h"
 #include "EngineWireSubsystem.h"
@@ -108,19 +109,30 @@ bool HandleConfigureIris(UEngineWireSubsystem& Bridge, const FString& RequestId,
 	if (GetJsonBoolField(Payload, TEXT("persist"), false))
 	{
 		const FString File = FPaths::ConvertRelativePathToFull(FPaths::ProjectConfigDir() / TEXT("DefaultEngine.ini"));
-		FString FileBefore;
-		const bool bFileExisted = FFileHelper::LoadFileToString(FileBefore, *File);
+		const auto PutBack = [&Before]()
+		{
+			for (const TPair<IConsoleVariable*, FString>& Each : Before)
+			{
+				const uint32 Held = static_cast<uint32>(Each.Key->GetFlags()) & ECVF_SetByMask;
+				Each.Key->Set(*Each.Value, static_cast<EConsoleVariableFlags>(FMath::Max<uint32>(Held, ECVF_SetByCode)));
+			}
+		};
+		McpIniEdit::FFileBefore FileBefore;
+		FString Why;
+		if (!FileBefore.Take(File, Why))
+		{
+			PutBack();
+			Bridge.SendAutomationError(Socket, RequestId, Why + TEXT(", so nothing was written to it and every setting was put back."), TEXT("CONFIG_UNREADABLE"));
+			return true;
+		}
 		for (const TPair<const TCHAR*, FString>& Line : Lines)
 		{
 			if (!WriteLine(File, TEXT("SystemSettings"), Line.Key, Line.Value))
 			{
-				bFileExisted ? (void)FFileHelper::SaveStringToFile(FileBefore, *File) : (void)IFileManager::Get().Delete(*File, false, true, true);
-				for (const TPair<IConsoleVariable*, FString>& Each : Before)
-				{
-					const uint32 Held = static_cast<uint32>(Each.Key->GetFlags()) & ECVF_SetByMask;
-					Each.Key->Set(*Each.Value, static_cast<EConsoleVariableFlags>(FMath::Max<uint32>(Held, ECVF_SetByCode)));
-				}
-				Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s could not be written to DefaultEngine.ini (read-only or locked?), so every setting was put back."), Line.Key), TEXT("PERSIST_FAILED"));
+				PutBack();
+				const bool bRestored = FileBefore.Restore(Why);
+				Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s could not be written to DefaultEngine.ini (read-only or locked?), so every setting was put back%s."), Line.Key,
+					bRestored ? TEXT(" and the file with them") : *FString::Printf(TEXT(", but the file was not: %s"), *Why)), TEXT("PERSIST_FAILED"));
 				return true;
 			}
 			Persisted.Add(MakeShared<FJsonValueString>(Line.Key));
