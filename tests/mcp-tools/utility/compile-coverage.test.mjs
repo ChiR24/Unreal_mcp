@@ -3,8 +3,9 @@
 // between them by CP-SAT, never across the line between the two and never a jump cut; proved by the same continuity
 // rules, and again by audit_sequence on the written sequence; then rendered through the Movie Render Graph and read back,
 // each cut's frame matched to its own camera. Two posts facing each other, a post shut in a box no camera sees, and a
-// twelve-second sequence of this run's own. Setups priced high keep the edit to one or two; free, each beat gets its own
-// best. (tests/mcp-tools/utility/compile-coverage.test.mjs)
+// twelve-second sequence of this run's own, in a lit level of its own (a sun, a sky atmosphere and a real-time sky
+// light). Setups priced high keep the edit to one or two; free, each beat gets its own best.
+// (tests/mcp-tools/utility/compile-coverage.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
 
@@ -40,6 +41,7 @@ const testCases = [
   { scenario: 'Coverage set-cover unit test', toolName: 'system_control', arguments: { action: 'run_tests', filter: 'EngineWire.Sequence.Coverage', maxTests: 5, timeoutSeconds: 120 }, expected: 'success', assertions: [
     { path: `${R}.tests`, minLength: 1, label: 'ran' },
   ] },
+  { scenario: 'Setup: a lit level of its own', toolName: 'build_environment', arguments: { action: 'create_lighting_enabled_level', path: `/Game/MCPTest/CoverLevel_${ts}`, discardUnsaved: true }, expected: 'success' },
   { scenario: 'Setup: two posts facing each other, and a post shut in a box', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: '/Engine/BasicShapes/Cylinder', tags: [TAG] }, actors: [
     { actorName: HERO, location: { x: 70000, y: 69850, z: 100 }, rotation: { pitch: 0, yaw: 90, roll: 0 }, scale: [0.6, 0.6, 1.8] },
     { actorName: RIVAL, location: { x: 70000, y: 70150, z: 100 }, rotation: { pitch: 0, yaw: -90, roll: 0 }, scale: [0.6, 0.6, 1.8] },
