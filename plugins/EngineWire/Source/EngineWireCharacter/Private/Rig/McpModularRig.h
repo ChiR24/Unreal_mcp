@@ -30,7 +30,8 @@ namespace McpAutoRig
 {
 /** The engine's module asset for a chain kind. */
 const TCHAR* ModuleAssetFor(const FString& Kind);
-TSubclassOf<UControlRig> LoadModuleClass(const FString& Path);
+/** The module asset's class; none, with why in OutWhy, when the asset is missing or its graph does not compile. */
+TSubclassOf<UControlRig> LoadModuleClass(const FString& Path, FString& OutWhy);
 /** A connector's own name, without its module's path. */
 FString ConnectorName(const FRigElementKey& Key);
 /** The side of the body a name says: -1 left, 1 right, 0 neither. */
@@ -93,9 +94,10 @@ private:
 	void ConnectorRows(const FWireAt& W, const TArray<FRigElementKey>& Connectors);
 };
 
-/** The headless proof on a fresh instance: connectors resolved, controls built, the rest pose held untouched, and each
- *  module's controls moving its own bones. */
-TSharedPtr<FJsonObject> ProveModularRig(UControlRigBlueprint* BP, const FSkeleton& Skeleton, const TArray<FChain>& Chains, const TArray<FName>& ChainModule, int32 Required,
-	int32 Unresolved, int32& OutControls);
+/** The headless proof on a fresh instance: every module built (the root and one per chain; NotBuilt says why each
+ *  missing one is), connectors resolved, controls built, the rest pose held untouched, and each module's controls
+ *  moving its own bones. */
+TSharedPtr<FJsonObject> ProveModularRig(UControlRigBlueprint* BP, const FSkeleton& Skeleton, const TArray<FChain>& Chains, const TArray<FName>& ChainModule,
+	const TArray<FString>& NotBuilt, int32 Required, int32 Unresolved, int32& OutControls);
 } // namespace McpAutoRig
 #endif

@@ -41,6 +41,7 @@ const testCases = [
   ] },
   { scenario: 'ASSEMBLE: a Modular Control Rig for the biped', toolName: 'animation_physics', arguments: { action: 'assemble_modular_rig', skeletalMeshPath: BIPED, outputPath: `${DIR}/CR_Biped` }, expected: 'success', awaitTask: true, timeoutMs: 900000, assertions: [
     { path: 'structuredContent.result.verdict', equals: 'pass', label: 'proved' },
+    { path: 'structuredContent.result.proof.rules.modules.failed', equals: 0, label: 'the root and every chain\'s module built' },
     { path: 'structuredContent.result.proof.rules.connectors.failed', equals: 0, label: 'every required connector resolved' },
     { path: 'structuredContent.result.proof.rules.rest_pose.failed', equals: 0, label: 'the reference pose held exactly' },
     { path: 'structuredContent.result.proof.rules.drive.failed', equals: 0, label: 'every module drives its own bones' },
@@ -49,6 +50,8 @@ const testCases = [
     { path: 'structuredContent.result.modules', includesObject: { module: 'finger_index_metacarpal_l', kind: 'finger' }, label: 'a finger of its own' },
   ] },
   { scenario: 'ASSEMBLE: a Modular Control Rig for the dog', toolName: 'animation_physics', arguments: { action: 'assemble_modular_rig', skeletalMeshPath: DOG, outputPath: `${DIR}/CR_Dog` }, expected: 'success', awaitTask: true, timeoutMs: 900000, assertions: [
+    { path: 'structuredContent.result.proof.rules.modules.failed', equals: 0, label: 'the root and every chain\'s module built (tail, neck and ears included)' },
+    { path: 'structuredContent.result.proof.rules.modules.checked', equals: 10, label: 'nine chains and the root' },
     { path: 'structuredContent.result.proof.rules.connectors.failed', equals: 0, label: 'every required connector resolved' },
     { path: 'structuredContent.result.proof.rules.drive.failed', equals: 0, label: 'every module drives its own bones' },
     { path: 'structuredContent.result.proof.restError', lte: 0.2, label: 'the reference pose held to the spine spline\'s residual' },

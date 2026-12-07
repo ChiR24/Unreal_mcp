@@ -6,8 +6,10 @@
 #include "Rig/McpModularRig.h"
 
 #if MCP_HAS_MODULAR_RIG
+#include "AssetRegistry/IAssetRegistry.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
+#include "Misc/PackageName.h"
 
 namespace McpAutoRig
 {
@@ -28,12 +30,29 @@ const TCHAR* ModuleAssetFor(const FString& Kind)
 	return TEXT("/ControlRigModules/Modules/Chain.Chain");
 }
 
-TSubclassOf<UControlRig> LoadModuleClass(const FString& Path)
+TSubclassOf<UControlRig> LoadModuleClass(const FString& Path, FString& OutWhy)
 {
-	if (UControlRigBlueprint* BP = Cast<UControlRigBlueprint>(McpLoadAsset(Path)))
+	UControlRigBlueprint* BP = Cast<UControlRigBlueprint>(McpLoadAsset(Path));
+	if (!BP)
 	{
-		return Cast<UClass>(BP->GeneratedClass);
+		OutWhy = FString::Printf(TEXT("no module asset at %s"), *Path);
+		return nullptr;
 	}
+	if (BP->Status != BS_Error) return Cast<UClass>(BP->GeneratedClass);
+	// A module whose graph did not compile builds no controls, so it is refused by name rather than wired to move
+	// nothing. The usual cause is a package it calls that the engine install lacks (the spline library the Tail, Neck
+	// and Chain modules call lives in the ControlRigSpline plugin's content): those are named.
+	TArray<FName> Uses;
+	TArray<FString> Missing;
+	IAssetRegistry::GetChecked().GetDependencies(FName(*FPackageName::ObjectPathToPackageName(Path)), Uses, UE::AssetRegistry::EDependencyCategory::Package);
+	for (const FName& Use : Uses)
+	{
+		const FString Name = Use.ToString();
+		if (!Name.StartsWith(TEXT("/Script/")) && !FPackageName::DoesPackageExist(Name)) Missing.Add(Name);
+	}
+	OutWhy = FString::Printf(TEXT("the module asset %s does not compile%s"), *Path,
+		Missing.Num() ? *FString::Printf(TEXT(": the packages it uses are missing from the engine install (%s)"), *FString::Join(Missing, TEXT(", ")))
+					  : TEXT(" (its graph has errors: see the editor's compiler log)"));
 	return nullptr;
 }
 

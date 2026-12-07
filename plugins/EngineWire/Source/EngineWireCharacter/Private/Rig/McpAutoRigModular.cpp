@@ -149,7 +149,9 @@ bool HandleAssembleModularRig(UEngineWireSubsystem& Self, const FString& Request
 	FModularAssembly Assembly(Skeleton, BP, Controller, Hierarchy);
 	// The root module, on the skeleton's root bone.
 	FName RootModule = NAME_None;
-	if (TSubclassOf<UControlRig> RootClass = LoadModuleClass(TEXT("/ControlRig/Modules/Root.Root")))
+	TArray<FString> NotBuilt;
+	FString RootWhy;
+	if (TSubclassOf<UControlRig> RootClass = LoadModuleClass(TEXT("/ControlRig/Modules/Root.Root"), RootWhy))
 	{
 		RootModule = Controller->AddModule(TEXT("Root"), RootClass, NAME_None, false);
 		BP->RecompileModularRig();
@@ -189,6 +191,14 @@ bool HandleAssembleModularRig(UEngineWireSubsystem& Self, const FString& Request
 		DescribeSettings(RootClass, Row);
 		ModuleRows.Add(MakeShared<FJsonValueObject>(Row));
 	}
+	else
+	{
+		TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
+		Row->SetStringField(TEXT("kind"), TEXT("root"));
+		Row->SetStringField(TEXT("skipped"), RootWhy);
+		ModuleRows.Add(MakeShared<FJsonValueObject>(Row));
+		NotBuilt.Add(FString::Printf(TEXT("root: %s"), *RootWhy));
+	}
 	TArray<FName> ChainModule;
 	ChainModule.Init(NAME_None, Chains.Num());
 	for (int32 K = 0; K < Chains.Num(); ++K)
@@ -217,11 +227,13 @@ bool HandleAssembleModularRig(UEngineWireSubsystem& Self, const FString& Request
 			}
 			Row->SetArrayField(TEXT("upLocal"), Ups);
 		}
-		const TSubclassOf<UControlRig> Class = LoadModuleClass(ModuleAssetFor(C.Kind));
+		FString Why;
+		const TSubclassOf<UControlRig> Class = LoadModuleClass(ModuleAssetFor(C.Kind), Why);
 		if (!Class)
 		{
-			Row->SetStringField(TEXT("skipped"), FString::Printf(TEXT("no module asset at %s"), ModuleAssetFor(C.Kind)));
+			Row->SetStringField(TEXT("skipped"), Why);
 			ModuleRows.Add(MakeShared<FJsonValueObject>(Row));
+			NotBuilt.Add(FString::Printf(TEXT("%s from %s: %s"), *C.Kind, *Skeleton.Bones[C.Bones[0]].Name.ToString(), *Why));
 			continue;
 		}
 		const FName Parent = C.Parent != INDEX_NONE && ChainModule[C.Parent] != NAME_None ? ChainModule[C.Parent] : RootModule;
@@ -231,6 +243,7 @@ bool HandleAssembleModularRig(UEngineWireSubsystem& Self, const FString& Request
 		{
 			Row->SetStringField(TEXT("skipped"), TEXT("the controller refused the module"));
 			ModuleRows.Add(MakeShared<FJsonValueObject>(Row));
+			NotBuilt.Add(FString::Printf(TEXT("%s from %s: the controller refused the module"), *C.Kind, *Skeleton.Bones[C.Bones[0]].Name.ToString()));
 			continue;
 		}
 		ChainModule[K] = Module;
@@ -254,7 +267,7 @@ bool HandleAssembleModularRig(UEngineWireSubsystem& Self, const FString& Request
 	}
 	BP->RecompileModularRig();
 	int32 Controls = 0;
-	const TSharedPtr<FJsonObject> Proof = ProveModularRig(BP, Skeleton, Chains, ChainModule, Assembly.Required, Assembly.Unresolved, Controls);
+	const TSharedPtr<FJsonObject> Proof = ProveModularRig(BP, Skeleton, Chains, ChainModule, NotBuilt, Assembly.Required, Assembly.Unresolved, Controls);
 	bool bSave = true;
 	Payload->TryGetBoolField(TEXT("save"), bSave);
 	const bool bSaved = bSave && McpSafeAssetSave(BP);
