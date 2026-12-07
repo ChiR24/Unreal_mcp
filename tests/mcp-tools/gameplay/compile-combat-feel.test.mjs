@@ -6,7 +6,8 @@
 // Sides: a brawler with a Team variable compiled with teamVariable Team strikes rivals only; the audit's team rule puts an
 // ally on the rival's spot and the swing passes it by; aimed at every Pawn, team-less targets are rivals too, and aimed
 // at a child class of the brawler, the ally is one of that class; aimed at a class of no side of its own, the team rule
-// is not checked and says why. With the team variable on an abstract base, a fighter of it gets its allies (and, aimed at
+// is not checked and says why; compiled to strike everyone and then given Team as its team in its defaults, its swing
+// strikes the ally and the team rule fails. With the team variable on an abstract base, a fighter of it gets its allies (and, aimed at
 // the base, its targets) from its own class; aimed at an abstract line with nothing under it, reach and team are not
 // checked, the verdict is inconclusive and the proof says why. A team variable the Blueprint lacks, or of a type no team
 // can be, is refused. Bad requests are refused.
@@ -86,6 +87,17 @@ const testCases = [
     ...PROVED(2),
     { path: 'structuredContent.result.proof.rules.team.checked', equals: 0, label: 'no ally stood' },
     { path: 'structuredContent.result.proof.rules.team.why', includes: 'not checked', label: 'and the proof says why' },
+  ] },
+  // The class's defaults name Team as its team after a compile that strikes every target: the audit judges the class as
+  // it stands, so its swing strikes the ally on the rival's spot and the team rule (not only conformance) fails.
+  { scenario: 'COMPILE: the brawler at its own class with no team: it strikes every brawler', toolName: 'manage_combat', arguments: { action: 'compile_combat_feel', blueprintPath: BRAWLER, moves: MOVES, inputs: [{ key: 'G', starts: 'Slash' }], targetClass: `${BRAWLER}.BP_Brawler_C` }, expected: 'success', timeoutMs: 240000, assertions: [
+    ...PROVED(2),
+  ] },
+  { scenario: 'Setup: its defaults now name Team as its team variable', toolName: 'manage_blueprint', arguments: { action: 'set_default', blueprintPath: BRAWLER, propertyName: 'FeelTeamVariable', propertyValue: 'Team' }, expected: 'success' },
+  { scenario: 'AUDIT: its swing strikes the ally on the rival\'s spot, and the team rule says so', toolName: 'manage_combat', arguments: { action: 'audit_combat_feel', blueprintPath: BRAWLER }, expected: 'success', timeoutMs: 180000, assertions: [
+    { path: 'structuredContent.result.verdict', equals: 'fail', label: 'fail' },
+    { path: 'structuredContent.result.teamVariable', equals: 'Team', label: 'judged by Team' },
+    { path: 'structuredContent.result.rules.team.failed', gte: 1, label: 'the team rule fails on the ally struck' },
   ] },
   // The team variable on an abstract base (Class Settings' Generate Abstract Class), as a game's fighter base often is.
   { scenario: 'Setup: an abstract fighter base', toolName: 'manage_blueprint', arguments: { action: 'create', blueprintPath: BASE, blueprintType: 'Character' }, expected: 'success' },

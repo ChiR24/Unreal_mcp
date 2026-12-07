@@ -34,7 +34,8 @@ struct FHarness {
   int32 Runs = 0, Steps = 0;
 
   // One run from idle: Policy gives each frame's input from the model's state before it; false at the first frame the
-  // compiled CombatStep leaves the model. After sees the model after each frame.
+  // compiled CombatStep leaves the model. After sees the model after each frame, that last one too (a swing that strikes
+  // an ally leaves the model on that frame, which the team rule reads off the level).
   bool Run(const FString &Label, int32 Frames, TFunctionRef<int32(int32, const FState &)> Policy, TFunctionRef<void(const FState &)> After) {
     FState S;
     WriteState(Pawn, S, Targets);
@@ -52,11 +53,11 @@ struct FHarness {
         bSame = Is == (bSlowed ? Slow : 1.0f);
         Why = bSame ? Why : FString::Printf(TEXT("%s runs at time dilation %g, the model says %g"), T < 0 ? TEXT("the pawn") : *Targets[T]->GetName(), Is, bSlowed ? Slow : 1.0f);
       }
+      After(S);
       if (!bSame) {
         Judge(TEXT("conformance"), false, FString::Printf(TEXT("%s, frame %d (input %d): %s"), *Label, F + 1, Input, *Why));
         return false;
       }
-      After(S);
     }
     Judge(TEXT("conformance"), true, FString());
     return true;
@@ -215,7 +216,8 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
                                   bStruck = bStruck || (S.Move == M && S.HitThisSwing.Contains(Probe));
                                   bSpared = bSpared && !(Friend != INDEX_NONE && ReadState(*Pawn, H.Targets).HitThisSwing.Contains(Friend));
                                 });
-        if (bRan && Friend != INDEX_NONE) {
+        // The ally struck fails the team rule, also on the frame the run leaves the model for it.
+        if (Friend != INDEX_NONE && (bRan || !bSpared)) {
           H.Judge(TEXT("team"), bSpared, FString::Printf(TEXT("%s strikes an ally (same %s) %.0f cm in front"), *Spec.Moves[M].Name, *Spec.TeamVariable, Spec.Moves[M].Range * 0.5));
         }
         if (bRan && Inside[M]) {
