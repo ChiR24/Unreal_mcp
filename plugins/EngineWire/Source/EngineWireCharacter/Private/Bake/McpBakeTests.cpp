@@ -6,6 +6,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+#include "Math/RandomStream.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpBakeTest, "EngineWire.Character.Bake", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
@@ -87,6 +88,37 @@ bool FMcpBakeTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("nearest dilation copies a neighbour's value"), *Image.At(1, 1) == 3.0f || *Image.At(1, 1) == 1.0f);
 	TestTrue(TEXT("ring two is not yet filled"), Image.Filled[4 * 5 + 4] == 0);
 	TestTrue(TEXT("ID colours differ"), !IdColor(0).Equals(IdColor(1), 0.05f));
+	// Past the padding: every texel names a filled texel at the least Euclidean distance (checked against all of them),
+	// and takes its value, so no mip blends empty black into a chart.
+	FBakeImage Gutter;
+	Gutter.Init(37, 23, 2);
+	FRandomStream Seeds(7);
+	TArray<int32> Sites;
+	for (int32 I = 0; I < Gutter.W * Gutter.H; ++I)
+		if (Seeds.FRand() < 0.04f)
+		{
+			Gutter.Filled[I] = 1;
+			Gutter.Data[I * 2] = float(I), Gutter.Data[I * 2 + 1] = 1.0f;
+			Sites.Add(I);
+		}
+	const TArray<int32> Nearest = NearestFilled(Gutter);
+	bool bExact = Sites.Num() > 0;
+	for (int32 I = 0; I < Gutter.W * Gutter.H && bExact; ++I)
+	{
+		auto D2 = [&](int32 J) { const int32 Dx = J % Gutter.W - I % Gutter.W, Dy = J / Gutter.W - I / Gutter.W; return Dx * Dx + Dy * Dy; };
+		int32 Best = MAX_int32;
+		for (const int32 J : Sites) Best = FMath::Min(Best, D2(J));
+		bExact = Nearest[I] != INDEX_NONE && Gutter.Filled[Nearest[I]] && D2(Nearest[I]) == Best;
+	}
+	TestTrue(FString::Printf(TEXT("every texel's nearest filled texel is exact (%d sites)"), Sites.Num()), bExact);
+	FillEmpty(Gutter, Nearest);
+	bool bCopied = true;
+	for (int32 I = 0; I < Gutter.W * Gutter.H; ++I)
+		bCopied &= Gutter.Data[I * 2] == float(Nearest[I]) && Gutter.Data[I * 2 + 1] == 1.0f;
+	TestTrue(TEXT("every empty texel holds its nearest filled texel's value"), bCopied);
+	FBakeImage Blank;
+	Blank.Init(4, 3, 1);
+	TestTrue(TEXT("an image with nothing filled names no texel"), !NearestFilled(Blank).ContainsByPredicate([](int32 J) { return J != INDEX_NONE; }));
 	// The high surface nearest the texel along its normal, not the first a ray from the cage meets: a crease 0.2 out
 	// with a bump 2 out over it keeps the crease, and a surface 0.3 in reads -0.3.
 	auto Plane = [](McpSpatial::FMesh& M, double Z, int32 Group)

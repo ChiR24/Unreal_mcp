@@ -64,6 +64,64 @@ void Dilate(FBakeImage& Image, int32 Rings, bool bNearest)
 	}
 }
 
+TArray<int32> NearestFilled(const FBakeImage& Image)
+{
+	const int32 W = Image.W, H = Image.H;
+	// Per column, the row of the nearest filled texel in that column (two sweeps), or INDEX_NONE.
+	TArray<int32> Col;
+	Col.Init(INDEX_NONE, W * H);
+	for (int32 X = 0; X < W; ++X)
+	{
+		for (int32 Y = 0, Last = INDEX_NONE; Y < H; ++Y)
+		{
+			if (Image.Filled[Y * W + X]) Last = Y;
+			Col[Y * W + X] = Last;
+		}
+		for (int32 Y = H - 1, Last = INDEX_NONE; Y >= 0; --Y)
+		{
+			if (Image.Filled[Y * W + X]) Last = Y;
+			const int32 Up = Col[Y * W + X];
+			if (Last != INDEX_NONE && (Up == INDEX_NONE || Last - Y < Y - Up)) Col[Y * W + X] = Last;
+		}
+	}
+	// Per row, the lower envelope of the parabolas (x - q)^2 + g(q)^2 over the columns q holding a filled texel
+	// (Felzenszwalb and Huttenlocher), keeping which column wins: the exact Euclidean feature transform.
+	TArray<int32> Out;
+	Out.Init(INDEX_NONE, W * H);
+	TArray<int32> V;
+	TArray<double> Z;
+	V.SetNumUninitialized(W);
+	Z.SetNumUninitialized(W + 1);
+	for (int32 Y = 0; Y < H; ++Y)
+	{
+		auto F = [&](int32 Q) { const double Dy = Col[Y * W + Q] - Y; return Dy * Dy + double(Q) * Q; };
+		int32 K = -1;
+		for (int32 Q = 0; Q < W; ++Q)
+		{
+			if (Col[Y * W + Q] == INDEX_NONE) continue;
+			double S = TNumericLimits<double>::Lowest();
+			while (K >= 0 && (S = (F(Q) - F(V[K])) / (2.0 * (Q - V[K]))) <= Z[K]) --K;
+			V[++K] = Q;
+			Z[K] = K == 0 ? TNumericLimits<double>::Lowest() : S;
+			Z[K + 1] = TNumericLimits<double>::Max();
+		}
+		if (K < 0) continue;
+		for (int32 X = 0, J = 0; X < W; ++X)
+		{
+			while (Z[J + 1] < X) ++J;
+			Out[Y * W + X] = Col[Y * W + V[J]] * W + V[J];
+		}
+	}
+	return Out;
+}
+
+void FillEmpty(FBakeImage& Image, TArrayView<const int32> Nearest)
+{
+	for (int32 I = 0; I < Image.W * Image.H; ++I)
+		if (!Image.Filled[I] && Nearest[I] != INDEX_NONE)
+			for (int32 C = 0; C < Image.C; ++C) Image.Data[I * Image.C + C] = Image.Data[Nearest[I] * Image.C + C];
+}
+
 TArray<double> MeanCurvature(TArrayView<const FVector3d> P, TArrayView<const int32> Indices, TArrayView<const FVector3d> Normals)
 {
 	TArray<FVector3d> K;

@@ -153,6 +153,11 @@ TArray<FTileMaps> BakeTiles(const FLow& Low, const FHigh& High, const FOptions& 
 		for (FBakeImage* Image : {&M.Normal, &M.Height, &M.Ao, &M.Bent, &M.Curvature}) Dilate(*Image, O.Padding, false);
 		Dilate(M.Id, O.Padding, true);
 		if (M.Color.W) Dilate(M.Color, O.Padding, true);
+		// The rest of the tile from the nearest baked or padded texel: the texture's smaller mips average the gutters
+		// into the charts, and an empty (black) gutter darkened every chart's edge at a distance.
+		const TArray<int32> Nearest = NearestFilled(M.Normal);
+		for (FBakeImage* Image : {&M.Normal, &M.Height, &M.Ao, &M.Bent, &M.Curvature, &M.Id, &M.Color})
+			if (Image->W) FillEmpty(*Image, Nearest);
 	}
 	return Maps;
 }

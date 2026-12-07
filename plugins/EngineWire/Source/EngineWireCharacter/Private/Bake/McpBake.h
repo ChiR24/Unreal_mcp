@@ -17,7 +17,9 @@
 //   texel; the mean open direction in tangent space), Curvature (the high's mean curvature by the cotangent Laplacian,
 //   Meyer et al. 2003, signed by the normal), ID (the high's material slot as a colour).
 // - Dilation: texels outside every chart take their filled neighbours' mean, padding rings out (ID: the first
-//   neighbour's colour, never a blend).
+//   neighbour's colour, never a blend). Past the padding every texel takes the value of the nearest filled one (the
+//   exact Euclidean feature transform, Felzenszwalb and Huttenlocher 2012), so the smaller mips, which average the
+//   gutters into the charts, never blend empty black into a chart's edge.
 
 #include "CoreMinimal.h"
 
@@ -88,6 +90,11 @@ struct FBakeImage
 void Rasterize(const FVector2d& A, const FVector2d& B, const FVector2d& C, int32 R, TFunctionRef<void(int32, int32, const FVector3d&)> Texel);
 /** Rings rings of dilation: an empty texel next to filled ones takes their mean (bNearest: the first one's value). */
 void Dilate(FBakeImage& Image, int32 Rings, bool bNearest);
+
+/** For every texel, the index of the nearest filled one (exact Euclidean feature transform), or INDEX_NONE when none is. */
+TArray<int32> NearestFilled(const FBakeImage& Image);
+/** Every empty texel takes the value of the filled texel Nearest names; the filled flags stay. */
+void FillEmpty(FBakeImage& Image, TArrayView<const int32> Nearest);
 
 /** Mean curvature per vertex of a welded triangle mesh by the cotangent Laplacian over mixed Voronoi areas, positive
  *  where the surface bulges along Normals. */
