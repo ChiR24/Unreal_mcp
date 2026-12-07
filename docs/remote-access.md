@@ -1,0 +1,87 @@
+# Remote access: ChatGPT, claude.ai and other cloud AI apps
+
+ChatGPT and claude.ai run in the cloud, so they cannot reach `127.0.0.1:3000`. Remote access gives the editor a public
+https address and an OAuth sign-in, so one of these apps can drive your editor from anywhere, and nobody else can.
+
+It is off by default.
+
+## Connect an app
+
+1. In the editor, open **Tools > Connect AI Apps** and switch on **Let AI apps in the cloud use this editor**. Within a
+   few seconds the window shows the editor's address (`https://<random>.<id>.opentunnel.xyz/mcp`).
+2. Choose what the next app may do (look; make changes; delete things) and, optionally, the one folder it may touch.
+   Click **Make a connect link**, then **Copy**.
+3. Paste the link into the app within 10 minutes:
+   - **ChatGPT**: Plugins, **+**, **Add custom MCP server**. Paste the link as the **Server URL**, choose **OAuth** as
+     the authentication, confirm, then **Create as a plugin** and install it.
+   - **claude.ai**: Customize, Connectors, **Add custom connector**. Paste the link as the server URL, keep the sign-in
+     on (Claude's published identity), then **Add** and **Connect**.
+
+   The app's sign-in window opens and closes by itself: the link approves the first app that uses it, and then works for
+   no one else. The app keeps that address; it renews its own tokens and stays signed in for 30 days after its last use
+   (**Sign-In Days**).
+4. In a chat, turn the connector on (ChatGPT: the plugin; claude.ai: **+**, Connectors) and ask for editor work.
+
+The window lists every connected app with a **Sign out** button. A signed-out app is refused on its next request.
+
+An app that reaches the editor's plain address (`.../mcp`) without a link gets a sign-in page instead. You approve it
+there with the capability token from `Saved/MCP/capability-token`, or with **Approve** on the editor notification that
+shows the same code as the page.
+
+## What a remote app can and cannot do
+
+- It gets the scopes and folder you chose: `read`, `write` and `destructive`, never `admin`. A call outside them is
+  refused (`SCOPE_NOT_GRANTED`, `PATH_NOT_PERMITTED`).
+- It never runs Python or writes, compiles or removes C++ (`REMOTE_NOT_PERMITTED`), whatever its scopes: that code would
+  run on your computer with your rights.
+- It cannot make links, list or sign out apps, or change settings: those need `admin`, which only your own token holds.
+- It is listed two tools: `unreal` (marked as changing the editor) and `unreal_look` (marked `readOnlyHint`; search,
+  describe, and execute of capabilities whose effect is `read`). ChatGPT asks you to confirm each call of a tool without
+  `readOnlyHint`, so looking around needs no confirmation and every change still does. A change sent to `unreal_look`
+  is refused with `READ_ONLY_TOOL` and the same call to send to `unreal`. Clients on this machine keep the one `unreal`
+  tool.
+- Remote apps hold at most half of the editor's sessions (8 of 16) and notification streams (8 of 16). At that share,
+  a new remote session ends the least recently used remote one without a call running (that app gets HTTP 404 and starts
+  a new session, as MCP says), so remote apps never lock out the clients on this machine.
+
+## How it is secured
+
+- **The address**: the built-in tunnel client is OpenTunnel's protocol written into the plugin (nothing to install). The
+  public name is a random 26-character label under the tunnel's own certificate, so it appears in no certificate
+  transparency log. TLS ends inside the editor: the tunnel service relays ciphertext only. The tunnel's key, token and
+  name are kept in `Saved/MCP/tunnel/<server>/` (owner-only file permissions on Linux and macOS) and survive restarts.
+- **Two doors**: the tunnel forwards only to the **Remote Access Port** (3001, loopback). Everything that arrives there is
+  treated as the internet: it needs a Bearer token (an OAuth access token, or a scoped token as an API key), the
+  capability token is refused there, and a request naming another host is refused (421). The local port (3000) refuses
+  a token-free request that a proxy forwarded or that names another host (DNS rebinding), and any request that names the
+  public address.
+- **OAuth 2.1**: protected resource metadata (RFC 9728), authorization server metadata (RFC 8414, with RFC 9207 `iss`),
+  PKCE S256 only, tokens bound to the address they were issued for (RFC 8707), refresh tokens rotated, and a rotated-out
+  refresh token presented again ends the whole sign-in (RFC 9700). Apps identify themselves with a client metadata
+  document (ChatGPT, claude.ai; `private_key_jwt` signed with the keys the document publishes is checked), or register
+  themselves (Dynamic Client Registration; the page then says the name is not verified). Every secret the server hands
+  out is stored only as its SHA-256.
+- **Links**: one-time, 10 minutes by default (1 to 60), at most 4 open at once.
+
+## Settings
+
+Project Settings, Plugins, **EngineWire Remote Access** (yours alone: no automation call reads or writes them).
+
+| Setting | Default | |
+| --- | --- | --- |
+| Allow Remote Clients | off | The switch in the window. `ENGINEWIRE_REMOTE_URL` set to a URL also turns it on, with that address |
+| Use Built-In Tunnel | on | Used while Public URL is empty |
+| Tunnel Server | `https://opentunnel.xyz` | The free hosted OpenTunnel server, or your own |
+| Public URL | empty | Your own tunnel's https address (Cloudflare Tunnel, ngrok, the OpenTunnel CLI) forwarding to the Remote Access Port |
+| Remote Access Port | 3001 | Loopback only; never point a tunnel at the native MCP port |
+| Allow OAuth Sign-In | on | ChatGPT needs it |
+| Allow Self-Registered Apps | on | Dynamic Client Registration |
+| Accept Scoped Tokens | on | A scoped token as `Authorization: Bearer` (claude.ai's API key option, API agents) |
+| Access Token Minutes | 60 | |
+| Sign-In Days | 30 | Counted from each use |
+
+## Owner tools
+
+Through `manage_tools` (needs `admin`, so only the capability token on this machine): `get_remote_access` (state,
+address, tunnel, apps), `create_connect_link` (scopes, folders, minutes; needs an elevated consent grant),
+`list_remote_apps`, `revoke_remote_app` (one app by id, or every app and every open link).

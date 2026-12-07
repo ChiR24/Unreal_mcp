@@ -36,7 +36,11 @@ native `bEnableNativeGateway` project setting has been removed, and there is no
 legacy 23-tool direct listing to restore. The 23 canonical parent tools stay
 registered privately and are reachable only through `unreal.execute`.
 
-`tools/list` always returns only `{ "unreal" }`. The proxy announces
+`tools/list` returns only `{ "unreal" }` to every client on this machine. An app
+signed in through remote access ([`remote-access.md`](remote-access.md)) is also
+listed `unreal_look`, the same operations restricted to reads and marked
+`readOnlyHint`, so a chat app that confirms every call of a tool without that
+hint (ChatGPT) runs searches and reads without asking. The proxy announces
 `notifications/tools/list_changed` once, when the editor's real listing replaces
 the placeholder or cached one it started with.
 

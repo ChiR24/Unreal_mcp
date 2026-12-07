@@ -12,7 +12,11 @@ package is a stdio proxy that relays to it. There is no opt-out: the native
 `bEnableNativeGateway` project setting was removed.
 
 `tools/list` returns `{ "unreal" }` and never changes shape
-(`Private/MCP/Gateway/McpNativeGatewayDefinition.cpp`).
+(`Private/MCP/Gateway/McpNativeGatewayDefinition.cpp`). An app signed in from
+outside this machine through remote access is also listed `unreal_look`: search,
+describe, and execute of capabilities whose effect is `read`, annotated
+`readOnlyHint` (a change sent there is refused with `READ_ONLY_TOOL` and the same
+call as `nextCall`, with `nextTool: "unreal"`). See [`remote-access.md`](remote-access.md).
 
 The 23 canonical parent tools are an **internal routing boundary**: `execute`
 runs `{ action, ...params }` on the record's parent tool
