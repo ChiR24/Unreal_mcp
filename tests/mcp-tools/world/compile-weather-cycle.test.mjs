@@ -5,7 +5,7 @@
 // same day audited for the southern hemisphere fails sun_path, a day drawn from the weather chain passes too, and a
 // missing sun, an unknown state and a missing sequence are refused. A winter day of 4 h segments keyed hourly from a
 // chain over clear, overcast and snow is played nowhere, and audited at 49 samples; a missing snow emitter is refused.
-// A day entered at 07:30 starts its player's loop there.
+// A day entered at 07:30 starts its player's loop there, and played in game the sun stands where 07:30 puts it.
 // (tests/mcp-tools/world/compile-weather-cycle.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -54,6 +54,20 @@ const testCases = [
   { scenario: 'INFO: the player starts its loop 75 s in', toolName: 'inspect', arguments: { action: 'get_property', name: `LS_Day_${ts}_Player`, propertyPath: 'PlaybackSettings.StartTime' }, expected: 'success', assertions: [
     { path: 'structuredContent.result.value', equals: 75, label: '07:30 of a 240 s day' },
   ] },
+  // The light and fog values are their components' properties, keyed on each component's own binding: on the actor as
+  // RootComponent.Intensity, play wrote the float over the sun's RootComponent pointer and the editor crashed at Play.
+  { scenario: "INFO: the sun's intensity is keyed on its light component's binding, none on the actor's", toolName: 'manage_sequence', arguments: { action: 'list_tracks', path: SEQ }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.tracks', includesObject: { displayName: 'Intensity', bindingName: `${RIG}_Sun/LightComponent0` }, label: 'on the component binding' },
+    { path: 'structuredContent.result.tracks', includesObject: { displayName: 'Transform', bindingName: `${RIG}_Sun` }, label: 'the turn on the actor' },
+    { path: 'structuredContent.result.tracks', notIncludesObject: { displayName: 'Intensity', bindingName: `${RIG}_Sun` }, label: 'no float track on the actor' },
+    { path: 'structuredContent.result.trackCount', equals: 6, label: 'compiled twice, one track each: the turn, intensity, temperature, sky, fog, rain' },
+  ] },
+  { scenario: 'PLAY: the day plays in game', toolName: 'control_editor', arguments: { action: 'play', control: 'play' }, expected: 'success', timeoutMs: 30000 },
+  // 07:30 local solar time at 45 N at midsummer: the sun 32 degrees up (a few seconds of the 240 s day add a degree each).
+  { scenario: 'PLAY: the played sun stands where 07:30 puts it', toolName: 'control_actor', arguments: { action: 'get_transform', actorName: `${RIG}_Sun` }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.data.rotation.0', approximately: -34, tolerance: 6, label: 'pitch is minus the solar elevation' },
+  ] },
+  { scenario: 'PLAY: stop', toolName: 'control_editor', arguments: { action: 'play', control: 'stop' }, expected: 'success', timeoutMs: 30000 },
   { scenario: 'AUDIT: the day as it stands passes', toolName: 'build_environment', arguments: { action: 'audit_weather_cycle', sequencePath: SEQ, latitude: 45, dayOfYear: 172 }, expected: 'success', assertions: [
     { path: 'structuredContent.result.verdict', equals: 'pass', label: 'pass' },
     { path: 'structuredContent.result.states.2', equals: 'rain', label: 'the states marked' },

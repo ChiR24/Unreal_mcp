@@ -53,13 +53,31 @@ T* Named(UWorld* World, const FString& Name, TFunctionRef<bool(T*)> Prefer)
     return First;
 }
 
-// A float property track of the binding, replaced by one that spans the day.
-FMovieSceneFloatChannel* FreshFloat(UMovieScene& Scene, const FGuid& Guid, const TCHAR* Name, FFrameNumber End)
+// A float property track of the actor binding's light or fog, replaced by one that spans the day. The property is its
+// component's, so the track goes on the component's own binding; an earlier compile's track of it on the actor's
+// binding (a path through RootComponent, which play wrote over the actor's RootComponent pointer) goes too.
+FMovieSceneFloatChannel* FreshFloat(ULevelSequence& Sequence, const FGuid& ActorGuid, const TCHAR* Name, FFrameNumber End)
 {
+    UMovieScene& Scene = *Sequence.GetMovieScene();
     FString Path = Name, Error;
-    const FProperty* Property = McpSequenceCinematics::ResolveBoundPropertyPath(&Scene, Guid, Path, Error);
+    FGuid Guid;
+    McpSequenceCinematics::FNewBinding Made;
+    const FProperty* Property = McpSequenceCinematics::ResolveBoundProperty(&Sequence, ActorGuid, Path, Guid, Made, Error);
     if (!Property || !Property->IsA<FFloatProperty>()) return nullptr;
-    if (UMovieSceneFloatTrack* Old = Scene.FindTrack<UMovieSceneFloatTrack>(Guid, Property->GetFName())) Scene.RemoveTrack(*Old);
+    Made.Keep();
+    // Found by property name, not FindTrack's path: the actor binding's tracks have the path RootComponent.<name>, and
+    // each of those compiles added another, its earlier one never found.
+    TArray<UMovieSceneFloatTrack*> Old;
+    for (const FGuid& Each : {ActorGuid, Guid})
+    {
+        const FMovieSceneBinding* Binding = Scene.FindBinding(Each);
+        for (UMovieSceneTrack* Track : Binding ? Binding->GetTracks() : TArray<UMovieSceneTrack*>())
+        {
+            UMovieSceneFloatTrack* Float = Cast<UMovieSceneFloatTrack>(Track);
+            if (Float && Float->GetPropertyName() == Property->GetFName()) Old.AddUnique(Float);
+        }
+    }
+    for (UMovieSceneFloatTrack* Track : Old) Scene.RemoveTrack(*Track);
     UMovieSceneFloatTrack* Track = Scene.AddTrack<UMovieSceneFloatTrack>(Guid);
     if (!Track) return nullptr;
     Track->SetPropertyNameAndPath(Property->GetFName(), Path);
@@ -195,11 +213,11 @@ bool HandleCompileWeatherCycle(UEngineWireSubsystem& Bridge, const FString& Requ
     Turned->SetMask(FMovieSceneTransformMask(EMovieSceneTransformChannel::Rotation));
     Turn->AddSection(*Turned);
     TArrayView<FMovieSceneDoubleChannel*> Rotation = Turned->GetChannelProxy().GetChannels<FMovieSceneDoubleChannel>();
-    FMovieSceneFloatChannel* SunPower = FreshFloat(*Scene, SunId, TEXT("Intensity"), End);
-    FMovieSceneFloatChannel* SunWarmth = FreshFloat(*Scene, SunId, TEXT("Temperature"), End);
+    FMovieSceneFloatChannel* SunPower = FreshFloat(*Sequence, SunId, TEXT("Intensity"), End);
+    FMovieSceneFloatChannel* SunWarmth = FreshFloat(*Sequence, SunId, TEXT("Temperature"), End);
     const FGuid SkyId = Sky ? McpSequenceCinematics::ResolveOrCreateBinding(Sequence, Sky) : FGuid();
-    FMovieSceneFloatChannel* SkyPower = Sky ? FreshFloat(*Scene, SkyId, TEXT("Intensity"), End) : nullptr;
-    FMovieSceneFloatChannel* FogDensity = Fog ? FreshFloat(*Scene, McpSequenceCinematics::ResolveOrCreateBinding(Sequence, Fog), TEXT("FogDensity"), End) : nullptr;
+    FMovieSceneFloatChannel* SkyPower = Sky ? FreshFloat(*Sequence, SkyId, TEXT("Intensity"), End) : nullptr;
+    FMovieSceneFloatChannel* FogDensity = Fog ? FreshFloat(*Sequence, McpSequenceCinematics::ResolveOrCreateBinding(Sequence, Fog), TEXT("FogDensity"), End) : nullptr;
     FMovieSceneBoolChannel* RainShown = Rain ? FreshVisibility(*Scene, McpSequenceCinematics::ResolveOrCreateBinding(Sequence, Rain), End) : nullptr;
     FMovieSceneBoolChannel* SnowShown = Snow ? FreshVisibility(*Scene, McpSequenceCinematics::ResolveOrCreateBinding(Sequence, Snow), End) : nullptr;
     double Yaw = 0.0;
