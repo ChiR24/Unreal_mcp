@@ -11,6 +11,14 @@ bool HandleCreateProceduralMesh(UEngineWireSubsystem* Self, const FString& Reque
 {
     // The label when name is not sent (SpawnPrimitiveOrReply reads name itself).
     FString FallbackName = GetJsonStringField(Payload, TEXT("actorName"));
+    // An actorName the caller chose is refused when another actor answers to it, as a name is (SpawnPrimitiveOrReply).
+    const AActor* Taken = FallbackName.IsEmpty() || !GetJsonStringField(Payload, TEXT("name")).IsEmpty()
+        ? nullptr : McpActorAnsweringTo(McpHandlerUtils::GetPlayOrEditorWorld(), FallbackName);
+    if (Taken)
+    {
+        Self->SendAutomationError(Socket, RequestId, McpActorNameTakenMessage(FallbackName, *Taken), TEXT("ACTOR_NAME_TAKEN"));
+        return true;
+    }
     if (FallbackName.IsEmpty()) FallbackName = TEXT("ProceduralMesh");
     bool bEnableCollision = GetJsonBoolField(Payload, TEXT("enableCollision"), false);
 
