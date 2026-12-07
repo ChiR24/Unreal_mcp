@@ -1,0 +1,253 @@
+// The authorization request and its approval: through a live connect link at once, otherwise on the approval page by
+// the owner (a click in the editor that shows the same code, or the project's capability token).
+#include "MCP/RemoteAccess/OAuth/McpRemoteEndpoints.h"
+
+#include "EngineWireSettings.h"
+#include "Foundation/BridgeHelpers/Security/McpCapToken.h"
+#include "Foundation/McpSecureTokenCompare.h"
+#include "MCP/RemoteAccess/McpRemoteConfig.h"
+#include "MCP/RemoteAccess/Net/McpRemoteHttp.h"
+#include "MCP/RemoteAccess/OAuth/McpRemoteClients.h"
+#include "MCP/RemoteAccess/OAuth/McpRemoteStore.h"
+#include "MCP/Transport/McpNativeTransportConnectionTypes.h"
+
+namespace
+{
+using FParams = TArray<TPair<FString, FString>>;
+
+FMcpRemoteReply ProblemPage(int32 Status, const FString& Title, const FString& Text)
+{
+	return McpRemoteHttp::Html(Status, McpRemotePages::Message(Title, Text));
+}
+
+// RFC 6749 4.1.2 with RFC 9207: back to the app with these parameters, its state, and who answered.
+FMcpRemoteReply BackToApp(const FMcpRemotePending& Pending, FParams Params)
+{
+	if (!Pending.State.IsEmpty())
+	{
+		Params.Add({ TEXT("state"), Pending.State });
+	}
+	Params.Add({ TEXT("iss"), McpRemoteConfig::Get().Origin });
+	return McpRemoteHttp::Redirect(McpRemoteHttp::WithQuery(Pending.RedirectUri, Params));
+}
+
+// Hands an approved sign-in's code to the app once; a denied one returns access_denied.
+FMcpRemoteReply Finish(const FString& Id)
+{
+	FMcpRemotePending Pending;
+	FString Code;
+	McpRemoteStore::EditPending(Id, [&Pending, &Code](FMcpRemotePending& Live)
+	{
+		Pending = Live;
+		Code = Live.Code;
+		Live.Code.Reset();
+	});
+	if (Pending.Status == FMcpRemotePending::EState::Denied)
+	{
+		return BackToApp(Pending, { { TEXT("error"), TEXT("access_denied") },
+			{ TEXT("error_description"), TEXT("The editor's owner did not approve this app") } });
+	}
+	if (Code.IsEmpty())
+	{
+		return ProblemPage(200, TEXT("Done"), TEXT("This sign-in is complete. You can close this window."));
+	}
+	return BackToApp(Pending, { { TEXT("code"), Code } });
+}
+
+TArray<FString> ScopeWords(const FString& Text)
+{
+	TArray<FString> Words;
+	Text.ParseIntoArrayWS(Words);
+	TArray<FString> Known;
+	for (const FString& Word : Words)
+	{
+		if (McpRemoteStore::ScopesOf({ Word }).Num() > 0)
+		{
+			Known.AddUnique(Word);
+		}
+	}
+	return Known;
+}
+
+FMcpRemoteChoice ChoiceOfForm(const TMap<FString, FString>& Form)
+{
+	FMcpRemoteChoice Choice;
+	for (const TCHAR* Scope : { TEXT("read"), TEXT("write"), TEXT("destructive") })
+	{
+		if (Form.Contains(FString(TEXT("scope_")) + Scope))
+		{
+			Choice.Scopes.Add(Scope);
+		}
+	}
+	Choice.Paths = McpRemoteStore::CleanPaths(Form.FindRef(TEXT("paths")));
+	return Choice;
+}
+
+FMcpRemoteReply ConsentReply(const FMcpRemotePending& Pending, const FString& Error)
+{
+	FMcpRemoteClient Client;
+	const bool bSelfRegistered = McpRemoteClients::FindRegistered(Pending.ClientId, Client);
+	return McpRemoteHttp::Html(Error.IsEmpty() ? 200 : 400, McpRemotePages::Consent(Pending, bSelfRegistered, Error),
+		McpRemoteHttp::OriginOf(Pending.RedirectUri));
+}
+
+bool IsOwnerToken(const FString& Presented)
+{
+	const UEngineWireSettings* Settings = GetDefault<UEngineWireSettings>();
+	const FString Effective = Settings ? McpCapabilityTokenStore::ResolveEffectiveToken(Settings) : FString();
+	return !Effective.IsEmpty() && !Presented.IsEmpty() && McpConstantTimeTokenEquals(Presented, Effective);
+}
+}
+
+namespace McpRemoteEndpoints
+{
+FMcpRemoteReply Authorize(const FParsedHttpRequest& Request)
+{
+	const FMcpRemoteConfig Config = McpRemoteConfig::Get();
+	bool bRepeated = false;
+	const TMap<FString, FString> Params = McpRemoteHttp::ParseForm(Request.Query, &bRepeated);
+	FMcpRemoteClient Client;
+	FString Error;
+	if (Request.Method != TEXT("GET") || bRepeated)
+	{
+		return ProblemPage(400, TEXT("Sign-in refused"), TEXT("The sign-in request is not a GET, or repeats a parameter."));
+	}
+	if (!McpRemoteClients::Resolve(Params.FindRef(TEXT("client_id")), Client, Error))
+	{
+		return ProblemPage(400, TEXT("This app could not be identified"), Error);
+	}
+	// RFC 6749 4.1.2.1: with a redirect URI the app never registered, nothing may be sent to it.
+	FMcpRemotePending Pending;
+	Pending.RedirectUri = Params.FindRef(TEXT("redirect_uri"));
+	if (Pending.RedirectUri.IsEmpty() && Client.RedirectUris.Num() == 1)
+	{
+		Pending.RedirectUri = Client.RedirectUris[0];
+	}
+	if (!Client.RedirectUris.ContainsByPredicate([&Pending](const FString& Registered)
+		{ return McpRemoteHttp::RedirectMatches(Registered, Pending.RedirectUri); }))
+	{
+		return ProblemPage(400, TEXT("Sign-in refused"), TEXT("The app asked to return to an address it did not register."));
+	}
+	Pending.ClientId = Client.ClientId;
+	Pending.ClientName = Client.Name;
+	Pending.State = Params.FindRef(TEXT("state")).Left(512);
+	Pending.CodeChallenge = Params.FindRef(TEXT("code_challenge"));
+	Pending.Resource = Params.FindRef(TEXT("resource"));
+	Pending.Resource = Pending.Resource.IsEmpty() ? Config.ResourceUrl() : Pending.Resource;
+	Pending.bSelfRegistered = Client.bSelfRegistered;
+	if (Params.FindRef(TEXT("response_type")) != TEXT("code"))
+	{
+		return BackToApp(Pending, { { TEXT("error"), TEXT("unsupported_response_type") } });
+	}
+	if (Pending.CodeChallenge.Len() != 43 || Params.FindRef(TEXT("code_challenge_method")) != TEXT("S256"))
+	{
+		return BackToApp(Pending, { { TEXT("error"), TEXT("invalid_request") },
+			{ TEXT("error_description"), TEXT("PKCE with code_challenge_method S256 is required") } });
+	}
+	const FString ResourcePath = Pending.Resource.StartsWith(Config.Origin + TEXT("/")) ? Pending.Resource.Mid(Config.Origin.Len())
+		: FString();
+	if (!McpRemoteConfig::IsMcpPath(ResourcePath))
+	{
+		return BackToApp(Pending, { { TEXT("error"), TEXT("invalid_target") },
+			{ TEXT("error_description"), TEXT("resource must be this editor's MCP endpoint") } });
+	}
+	const TArray<FString> Asked = ScopeWords(Params.FindRef(TEXT("scope")));
+	Pending.Choice.Scopes = Asked.Num() > 0 ? Asked : TArray<FString>{ TEXT("read"), TEXT("write") };
+	const FString Id = McpRemoteStore::AddPending(Pending);
+	if (Id.IsEmpty() || !McpRemoteStore::GetPending(Id, Pending))
+	{
+		return BackToApp(Pending, { { TEXT("error"), TEXT("server_error") } });
+	}
+	// A connect link is the owner's approval, made in the editor before the app asked: the first sign-in through it is
+	// approved with the link's choice (narrowed to what the app asked for), and the link is spent.
+	FMcpRemoteChoice LinkChoice;
+	const FString LinkCode = ResourcePath.StartsWith(TEXT("/connect/")) ? ResourcePath.Mid(9) : FString();
+	if (!LinkCode.IsEmpty() && McpRemoteStore::TakeLink(LinkCode, LinkChoice))
+	{
+		FMcpRemoteChoice Granted = LinkChoice;
+		Granted.Scopes = Asked.Num() > 0 ? LinkChoice.Scopes.FilterByPredicate([&Asked](const FString& S) { return Asked.Contains(S); })
+			: LinkChoice.Scopes;
+		if (Granted.Scopes.Num() == 0 || !McpRemoteStore::Approve(Id, TEXT("link"), Granted))
+		{
+			return BackToApp(Pending, { { TEXT("error"), TEXT("access_denied") },
+				{ TEXT("error_description"), TEXT("The connect link does not allow the scopes the app asked for") } });
+		}
+		UE_LOG(LogMcpRemoteAccess, Log, TEXT("Remote access: %s signed in through a connect link (%s)"), *Client.Name,
+			*FString::Join(Granted.Scopes, TEXT(", ")));
+		return Finish(Id);
+	}
+	return ConsentReply(Pending, FString());
+}
+
+FMcpRemoteReply Decide(const FParsedHttpRequest& Request)
+{
+	const TMap<FString, FString> Form = McpRemoteHttp::ParseForm(Request.Body);
+	const FString Id = Form.FindRef(TEXT("id"));
+	// Enter in the token box submits the form's first button (ask in the editor): a typed token means the token.
+	const FString Action = Form.FindRef(TEXT("owner_token")).TrimStartAndEnd().IsEmpty() ? Form.FindRef(TEXT("action"))
+		: Form.FindRef(TEXT("action")) == TEXT("deny") ? TEXT("deny") : TEXT("token");
+	FMcpRemotePending Pending;
+	if (Request.Method != TEXT("POST") || !McpRemoteStore::GetPending(Id, Pending))
+	{
+		return ProblemPage(400, TEXT("This sign-in has ended"), TEXT("Start again from the app: sign-ins last 10 minutes."));
+	}
+	if (Pending.Status == FMcpRemotePending::EState::Approved || Pending.Status == FMcpRemotePending::EState::Denied)
+	{
+		return Finish(Id);
+	}
+	if (Action == TEXT("deny"))
+	{
+		McpRemoteStore::EditPending(Id, [](FMcpRemotePending& Live) { Live.Status = FMcpRemotePending::EState::Denied; });
+		return Finish(Id);
+	}
+	Pending.Choice = ChoiceOfForm(Form);
+	if (Pending.Choice.Scopes.Num() == 0)
+	{
+		return ConsentReply(Pending, TEXT("Choose at least one scope."));
+	}
+	if (Action == TEXT("token"))
+	{
+		if (!McpRemoteStore::OwnerAttemptAllowed())
+		{
+			return ConsentReply(Pending, TEXT("Too many wrong tokens in the last 10 minutes. Approve in the editor instead."));
+		}
+		if (!IsOwnerToken(Form.FindRef(TEXT("owner_token")).TrimStartAndEnd()))
+		{
+			McpRemoteStore::NoteOwnerAttemptFailed();
+			UE_LOG(LogMcpRemoteAccess, Warning, TEXT("Remote access: a wrong capability token was typed to approve %s"),
+				*Pending.ClientName);
+			return ConsentReply(Pending, TEXT("That is not this project's capability token."));
+		}
+		McpRemoteStore::Approve(Id, TEXT("token"), Pending.Choice);
+		return Finish(Id);
+	}
+	McpRemoteStore::EditPending(Id, [&Pending](FMcpRemotePending& Live)
+	{
+		Live.Choice = Pending.Choice;
+		Live.Status = FMcpRemotePending::EState::Waiting;
+	});
+	Pending.Status = FMcpRemotePending::EState::Waiting;
+	AskOwnerInEditor(Pending);
+	return McpRemoteHttp::Redirect(McpRemoteConfig::Get().Origin + TEXT("/oauth/wait?id=") + McpRemoteHttp::UrlEncode(Id));
+}
+
+FMcpRemoteReply Wait(const FParsedHttpRequest& Request)
+{
+	const FString Id = McpRemoteHttp::ParseForm(Request.Query).FindRef(TEXT("id"));
+	FMcpRemotePending Pending;
+	if (!McpRemoteStore::GetPending(Id, Pending))
+	{
+		return ProblemPage(400, TEXT("This sign-in has ended"), TEXT("Start again from the app: sign-ins last 10 minutes."));
+	}
+	switch (Pending.Status)
+	{
+	case FMcpRemotePending::EState::Approved:
+	case FMcpRemotePending::EState::Denied:
+		return Finish(Id);
+	case FMcpRemotePending::EState::Waiting:
+		return McpRemoteHttp::Html(200, McpRemotePages::Waiting(Pending));
+	default:
+		return ConsentReply(Pending, FString());
+	}
+}
+}

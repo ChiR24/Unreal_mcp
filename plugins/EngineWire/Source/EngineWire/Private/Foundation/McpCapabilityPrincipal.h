@@ -22,6 +22,9 @@ struct FMcpCapabilityPrincipal
 	uint32 AuthorityRevision = 0;
 	bool bAuthenticated = false;
 	bool bDeprecated = false;
+	// Signed in from outside this machine, through the remote access door (an OAuth app, or a scoped token sent there).
+	// Such a caller never runs code on this computer: no Python, no C++ class written, compiled or removed.
+	bool bRemote = false;
 
 	// Exact-set membership with an Admin wildcard. NOT rank-based: holding Write
 	// never implies Read or Destructive. An empty scope set authorizes nothing.
@@ -82,6 +85,9 @@ namespace McpCapabilityPrincipal
 	// Whether the active principal is held to path prefixes. Project files outside content (a Config ini) lie under
 	// none of them, so a handler that rewrites one refuses such a caller.
 	ENGINEWIRE_API bool ActiveRequestIsPathRestricted();
+
+	// Whether the active principal came in from outside this machine (bRemote).
+	ENGINEWIRE_API bool ActiveRequestIsRemote();
 
 	// Whether the active principal holds Scope (true with none active). For an action that does more than its
 	// record's scope only in some calls, inside a folded family where policy.raisedBy would raise every sibling too.

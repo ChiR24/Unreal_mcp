@@ -27,6 +27,13 @@ const testCases = [
   { scenario: 'INFO: list_consent_windows lists the open consent windows', toolName: 'manage_tools', arguments: { action: 'list_consent_windows' }, expected: 'success', assertions: [{ path: 'structuredContent.windows', minLength: 0, label: 'the windows come back as a list' }] },
   // An id no window has, so a test run never closes a window the user opened.
   { scenario: 'ACTION: revoke_consent_window names a window that is not open', toolName: 'manage_tools', arguments: { action: 'revoke_consent_window', id: 'no-such-window' }, expected: 'error|WINDOW_NOT_FOUND' },
+  // Remote access: the owner's view (admin). The link case makes a real one-minute link where remote access is on.
+  { scenario: 'INFO: get_remote_access says whether cloud apps can connect', toolName: 'manage_tools', arguments: { action: 'get_remote_access' }, expected: 'success', assertions: [{ path: 'structuredContent.tunnel.state', exists: true, label: 'the tunnel state is named' }] },
+  { scenario: 'INFO: list_remote_apps lists the signed-in apps', toolName: 'manage_tools', arguments: { action: 'list_remote_apps' }, expected: 'success', assertions: [{ path: 'structuredContent.apps', minLength: 0, label: 'the apps come back as a list' }] },
+  { scenario: 'ACTION: create_connect_link for one folder, read only, one minute', toolName: 'manage_tools', arguments: { action: 'create_connect_link', scopes: ['read'], folders: ['/Game/MCPTest'], minutes: 1 }, expected: 'success|REMOTE_ACCESS_OFF' },
+  { scenario: 'ERROR: create_connect_link refuses a folder that is not a content path', toolName: 'manage_tools', arguments: { action: 'create_connect_link', folders: ['../Saved'] }, expected: 'error|INVALID_ARGUMENT' },
+  // An id no app has, so a test run never signs out an app the user approved.
+  { scenario: 'ERROR: revoke_remote_app names an app that is not signed in', toolName: 'manage_tools', arguments: { action: 'revoke_remote_app', id: 'no-such-app' }, expected: 'error|APP_NOT_FOUND' },
   // === ACTION ===
   { scenario: 'ACTION: reset', toolName: 'manage_tools', arguments: { action: 'reset' }, expected: 'success' },
 

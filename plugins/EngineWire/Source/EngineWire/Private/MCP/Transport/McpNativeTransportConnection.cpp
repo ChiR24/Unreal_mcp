@@ -3,42 +3,20 @@
 #include "MCP/Execute/McpNativeGatewayAuthorization.h"
 #include "MCP/Protocol/McpModernRequest.h"
 #include "Foundation/BridgeHelpers/Security/McpCapToken.h"
+#include "MCP/RemoteAccess/McpRemoteAccess.h"
 
-void FMcpNativeTransport::HandleConnection(FSocket* ClientSocket)
+void FMcpNativeTransport::HandleConnection(FSocket* ClientSocket, bool bRemote)
 {
+	// Everything this thread does for the request knows which door it came through (McpRemoteDoor::IsRemoteRequest).
+	McpRemoteDoor::FScope DoorScope(bRemote);
 	FParsedHttpRequest HttpReq;
 	if (!ReadHttpRequest(ClientSocket, HttpReq))
 	{
 		SendAndClose(ClientSocket, 400, TEXT("text/plain"), TEXT("Bad Request"));
 		return;
 	}
-
-	// Only accept /mcp path
-	if (HttpReq.Path != TEXT("/mcp"))
+	if (!AdmitRequest(ClientSocket, HttpReq))
 	{
-		SendAndClose(ClientSocket, 404, TEXT("text/plain"), TEXT("Not Found"));
-		return;
-	}
-
-	// Browser access to the native MCP endpoint is only allowed when capability
-	// tokens are enabled; non-browser local clients do not require CORS.
-	if (HttpReq.Method == TEXT("OPTIONS"))
-	{
-		if (IsAllowedCorsOrigin(HttpReq.Origin))
-		{
-			SendAndClose(ClientSocket, 204, TEXT("text/plain"), FString(), {}, HttpReq.Origin);
-		}
-		else
-		{
-			SendAndClose(ClientSocket, 403, TEXT("text/plain"),
-				TEXT("CORS preflight requires capability-token protection"), {}, HttpReq.Origin);
-		}
-		return;
-	}
-
-	if (!HttpReq.Origin.IsEmpty() && !IsAllowedCorsOrigin(HttpReq.Origin))
-	{
-		SendAndClose(ClientSocket, 403, TEXT("text/plain"), TEXT("Invalid Origin"), {}, HttpReq.Origin);
 		return;
 	}
 
@@ -250,6 +228,9 @@ void FMcpNativeTransport::HandleConnection(FSocket* ClientSocket)
 				ConnectionRemoteAddr = RemoteAddr->ToString(true);
 			}
 		}
+		// Every remote client arrives from the tunnel on 127.0.0.1: its own identity keeps its rate window apart.
+		ConnectionRemoteAddr = bRemote ? TEXT("remote:") + McpResolveNativePrincipal(HttpReq.CapabilityToken).Identity
+			: ConnectionRemoteAddr;
 		FString ResponseBody = HandleInitialize(
 			Rpc.Params, Rpc.Id, NewSessionId, ConnectionRemoteAddr);
 		if (NewSessionId.IsEmpty())

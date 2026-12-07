@@ -1,4 +1,5 @@
 #include "MCP/Transport/McpNativeTransportPrivate.h"
+#include "MCP/RemoteAccess/McpRemoteDoor.h"
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
 #include "MCP/Protocol/McpModernRequest.h"
 #include "MCP/Tasks/McpTaskWire.h"
@@ -45,6 +46,10 @@ void FMcpNativeTransport::RunKeepaliveLoop()
 		SweepChangeNotifications();
 		SweepRequestProgress();
 		SweepTaskWaiters();
+		if (RemoteDoor)
+		{
+			RemoteDoor->Sync();  // opens, moves or closes the remote door as the remote access settings say now
+		}
 	}
 }
 

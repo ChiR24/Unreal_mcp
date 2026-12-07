@@ -4,6 +4,7 @@
 #include "MCP/Extensions/McpExtensions.h"
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
 #include "MCP/Gateway/Search/Dense/McpDenseSearch.h"
+#include "MCP/RemoteAccess/McpRemoteDoor.h"
 
 DEFINE_LOG_CATEGORY(LogMcpNativeTransport);
 
@@ -147,6 +148,8 @@ bool FMcpNativeTransport::Start(int32 Port, const FString& PluginDir, bool bLoad
 	// Launch the keepalive loop on its own thread so it survives long GameThread
 	// stalls (recompile, PIE, modal, blocking import) instead of starving with the
 	// subsystem ticker that drives CleanupStaleRequests.
+	// The remote door: opened by the keepalive loop while remote access is on, closed in Shutdown before this goes.
+	RemoteDoor = MakeUnique<FMcpRemoteDoor>([this](FSocket* Client) { ServeRemote(Client); });
 	KeepaliveLoopFuture = Async(EAsyncExecution::Thread, [this]() { RunKeepaliveLoop(); });
 
 	// Seed the game-thread heartbeat at start-up so a startup modal (restore packages after a kill)
@@ -197,6 +200,7 @@ void FMcpNativeTransport::Shutdown()
 		KeepaliveLoopFuture.Wait();
 		KeepaliveLoopFuture = TFuture<void>();
 	}
+	RemoteDoor.Reset();  // no new remote connection after this; those it handed over drain below with the rest
 
 	// Wait for in-flight connection handlers and async writes to finish.
 	// IMPORTANT: Shutdown runs on GameThread. HandleToolsCall dispatches

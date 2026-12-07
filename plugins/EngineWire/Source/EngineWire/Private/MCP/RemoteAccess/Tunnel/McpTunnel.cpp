@@ -1,0 +1,182 @@
+#include "MCP/RemoteAccess/Tunnel/McpTunnel.h"
+
+#include "Async/Async.h"
+#include "HAL/PlatformProcess.h"
+#include "HAL/PlatformTime.h"
+#include "HAL/RunnableThread.h"
+#include "MCP/RemoteAccess/McpRemoteAccess.h"
+#include "MCP/RemoteAccess/McpRemoteConfig.h"
+#include "MCP/RemoteAccess/Net/McpRemoteHttp.h"
+#include "MCP/RemoteAccess/Tunnel/McpTunnelChannel.h"
+#include "MCP/RemoteAccess/Tunnel/McpTunnelWebSocket.h"
+#include "Misc/ScopeLock.h"
+
+namespace
+{
+FCriticalSection GTunnelStatusMutex;
+FMcpTunnelStatus GTunnelStatus;
+
+// docs/protocol.md "Provisioning": a failed provision is tried again after a while, never in a tight loop (the hosted
+// server limits tunnels per address).
+constexpr double TunnelFirstProvisionWait = 15.0;
+constexpr double TunnelLastProvisionWait = 300.0;
+}
+
+FMcpTunnel::FMcpTunnel(const FString& InApi, TFunction<int32()> InDoorPort)
+	: Api(InApi)
+	, DoorPort(MoveTemp(InDoorPort))
+{
+	SetState(TEXT("starting"));
+	Thread = FRunnableThread::Create(this, TEXT("McpTunnel"), 0, TPri_Normal);
+	if (!Thread)
+	{
+		SetState(TEXT("failed"), TEXT("could not start the tunnel thread"));
+	}
+}
+
+FMcpTunnel::~FMcpTunnel()
+{
+	Stop();
+	if (Thread)
+	{
+		Thread->WaitForCompletion();
+		delete Thread;
+	}
+	CheckStop->store(true);
+	if (CertificateCheck.IsValid())
+	{
+		CertificateCheck.Wait();
+	}
+	CloseChannels();
+	Socket.Reset();
+	McpTunnelKeys::FreeServerContext(Context);
+	McpRemoteConfig::SetTunnelOrigin(FString());
+	FScopeLock Lock(&GTunnelStatusMutex);
+	GTunnelStatus = FMcpTunnelStatus();
+}
+
+FMcpTunnelStatus FMcpTunnel::GetStatus()
+{
+	FScopeLock Lock(&GTunnelStatusMutex);
+	return GTunnelStatus;
+}
+
+void FMcpTunnel::SetState(const FString& State, const FString& Error)
+{
+	FScopeLock Lock(&GTunnelStatusMutex);
+	if (GTunnelStatus.State != State || (!Error.IsEmpty() && GTunnelStatus.Error != Error))
+	{
+		UE_LOG(LogMcpRemoteAccess, Log, TEXT("Remote access tunnel: %s%s%s"), *State, Error.IsEmpty() ? TEXT("") : TEXT(": "), *Error);
+	}
+	GTunnelStatus.State = State;
+	GTunnelStatus.Error = State == TEXT("online") ? FString() : (Error.IsEmpty() ? GTunnelStatus.Error : Error);
+}
+
+void FMcpTunnel::SetConnections(int32 Count)
+{
+	FScopeLock Lock(&GTunnelStatusMutex);
+	GTunnelStatus.Connections = Count;
+}
+
+bool FMcpTunnel::Sleep(double Seconds) const
+{
+	const double Until = FPlatformTime::Seconds() + Seconds;
+	for (double Now = FPlatformTime::Seconds(); !bStopping.load() && Now < Until; Now = FPlatformTime::Seconds())
+	{
+		FPlatformProcess::Sleep(static_cast<float>(FMath::Min(0.1, Until - Now)));
+	}
+	return !bStopping.load();
+}
+
+uint32 FMcpTunnel::Run()
+{
+	double ProvisionWait = TunnelFirstProvisionWait;
+	double Backoff = 0.25;
+	double LastReprovision = -1.0e9;
+	while (!bStopping.load())
+	{
+		FString Error;
+		if (!Context)
+		{
+			SetState(TEXT("starting"));
+			const bool bReady = McpTunnelIdentity::LoadOrProvision(Api, Identity, Error, [this] { return bStopping.load(); });
+			Context = bReady ? McpTunnelKeys::MakeServerContext(Identity, Error) : nullptr;
+			if (!Context)
+			{
+				SetState(TEXT("failed"), Error);
+				Sleep(ProvisionWait);
+				ProvisionWait = FMath::Min(ProvisionWait * 2.0, TunnelLastProvisionWait);
+				continue;
+			}
+			ProvisionWait = TunnelFirstProvisionWait;
+			NextCertificateCheck = FPlatformTime::Seconds() + 12.0 * 3600.0;
+			const FString Origin = FString::Printf(TEXT("https://%s.%s"), *Identity.Route, *Identity.Hostname);
+			{
+				FScopeLock Lock(&GTunnelStatusMutex);
+				GTunnelStatus.Origin = Origin;
+			}
+			McpRemoteConfig::SetTunnelOrigin(Origin);
+		}
+		SetState(TEXT("connecting"));
+		bool bAttached = false;
+		const EEnd End = RunSession(Error, bAttached);
+		CloseChannels();
+		Socket.Reset();
+		if (End == EEnd::Stop || bStopping.load())
+		{
+			break;
+		}
+		if (End == EEnd::Reprovision)
+		{
+			// bad_token: the server no longer knows this tunnel. A new one has a new address, so apps sign in again.
+			const bool bRecently = FPlatformTime::Seconds() - LastReprovision < 600.0;
+			SetState(TEXT("failed"), Error + (bRecently ? TEXT("; trying again in 10 minutes") : TEXT("; making a new tunnel")));
+			if (bRecently && !Sleep(600.0))
+			{
+				break;
+			}
+			LastReprovision = FPlatformTime::Seconds();
+			McpTunnelIdentity::Forget(Api);
+			McpTunnelKeys::FreeServerContext(Context);
+			Context = nullptr;
+			continue;
+		}
+		// docs/protocol.md "Reconnect": 250 ms doubling to 30 s with jitter, from the start again after an attach.
+		Backoff = bAttached ? 0.25 : FMath::Min(Backoff * 2.0, 30.0);
+		SetState(TEXT("reconnecting"), Error);
+		Sleep(FMath::FRandRange(Backoff / 2.0, Backoff));
+	}
+	return 0;
+}
+
+void FMcpTunnel::KeepCertificate(double Now)
+{
+	// docs/protocol.md "Renewal": the server renews; the client picks the new certificate up every 12 hours, or every
+	// minute within 30 days of expiry, on a thread of its own so the bridge never waits for the API.
+	if (CertificateCheck.IsValid() && CertificateCheck.IsReady())
+	{
+		FMcpTunnelIdentity Fresh = CertificateCheck.Get();
+		CertificateCheck = TFuture<FMcpTunnelIdentity>();
+		FString Error;
+		ssl_ctx_st* Renewed = Fresh.CertificatePem != Identity.CertificatePem ? McpTunnelKeys::MakeServerContext(Fresh, Error) : nullptr;
+		if (Renewed)
+		{
+			// Connections already open keep the context they started with (OpenSSL counts its references).
+			McpTunnelKeys::FreeServerContext(Context);
+			Context = Renewed;
+			Identity = Fresh;
+		}
+	}
+	if (CertificateCheck.IsValid() || Now < NextCertificateCheck)
+	{
+		return;
+	}
+	const bool bSoon = Identity.CertificateExpiry - FDateTime::UtcNow() < FTimespan::FromDays(30.0);
+	NextCertificateCheck = Now + (bSoon ? 60.0 : 12.0 * 3600.0);
+	TSharedRef<std::atomic<bool>> StopFlag = CheckStop;
+	CertificateCheck = Async(EAsyncExecution::Thread, [ServerApi = Api, Copy = Identity, StopFlag]() mutable
+	{
+		McpTunnelIdentity::RefreshCertificate(ServerApi, Copy, [StopFlag] { return StopFlag->load(); });
+		return Copy;
+	});
+}

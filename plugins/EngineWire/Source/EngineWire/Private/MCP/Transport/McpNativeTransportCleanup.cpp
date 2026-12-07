@@ -5,7 +5,7 @@
 // Lives beside the reclaim paths rather than in Sessions.cpp: it is only ever
 // used to decide what may be recycled, and Sessions.cpp is at its line ceiling.
 void FMcpNativeTransport::CollectSessionsWithLiveConnections(
-	TSet<FString>& OutSessionIds) const
+	TSet<FString>& OutSessionIds, bool bNotificationStreams) const
 {
 	// Both collection mutexes are taken in SEQUENTIAL (non-nested) scopes:
 	// Notification first, then SSE, matching the CloseSessionConnections
@@ -21,6 +21,7 @@ void FMcpNativeTransport::CollectSessionsWithLiveConnections(
 			}
 		}
 	};
+	if (bNotificationStreams)
 	{
 		FScopeLock Lock(&NotificationStreamsMutex);
 		Collect(NotificationStreams);

@@ -15,6 +15,7 @@ struct FMcpReceiptContext;
 struct FMcpJsonRpcRequest;
 
 class UEngineWireSubsystem;
+class FMcpRemoteDoor;
 class FSocket;
 class FRunnableThread;
 class FEvent;
@@ -109,7 +110,12 @@ private:
 	};
 
 	// Accept loop: handle one client connection (runs on ThreadPool)
-	void HandleConnection(FSocket* ClientSocket);
+	// bRemote: the connection came through the remote door (the tunnel's port), so it is from the internet.
+	void HandleConnection(FSocket* ClientSocket, bool bRemote = false);
+	/** Path, door, CORS and token checks before any method runs; false once it has answered and closed the socket. */
+	bool AdmitRequest(FSocket* ClientSocket, FParsedHttpRequest& HttpReq);
+	/** A connection the remote door accepted: served like a local one, under its own cap. */
+	void ServeRemote(FSocket* ClientSocket);
 
 	// Low-level socket helpers
 	static bool SendAllBytes(FSocket* Socket, const uint8* Data, int32 Length);
@@ -247,8 +253,8 @@ private:
 	// WITHOUT SessionMutex held: its two collection-mutex scopes are sequential
 	// (Notification, then SSE — same relative order as CloseSessionConnections),
 	// and no path in this file takes a collection mutex while holding
-	// SessionMutex.
-	void CollectSessionsWithLiveConnections(TSet<FString>& OutSessionIds) const;
+	// SessionMutex. Without notification streams: only sessions with a call in flight.
+	void CollectSessionsWithLiveConnections(TSet<FString>& OutSessionIds, bool bNotificationStreams = true) const;
 
 	// ─── MCP protocol-version negotiation (spec 2025-11-25 lifecycle) ───
 	// Negotiate the initialize protocolVersion: echo a supported version, or
@@ -313,37 +319,30 @@ private:
 	std::atomic<bool> bStopping{false};
 	std::atomic<bool> bBindSuccess{false};
 	std::atomic<int32> ActiveConnectionCount{0};
+	std::atomic<int32> ActiveRemoteCount{0};  // the remote door's share of ActiveConnectionCount
+	TUniquePtr<FMcpRemoteDoor> RemoteDoor;  // listens only while remote access is on; synced by the keepalive loop
 	std::atomic<int32> PendingAsyncWrites{0};  // tracks in-flight SSE progress/complete writes
 	std::atomic<double> LastGameThreadHeartbeat{0.0};  // GameThread cleanup pass timestamp; stale => modal/blocking op
 	static constexpr int32 MaxConcurrentConnections = 32;
 	static constexpr int32 MaxActiveSessions = 16;
+	// Apps signed in from outside this machine hold at most half the sessions, so they never take the slots this
+	// machine's own clients need (MakeRoomForRemoteSessionLocked).
+	static constexpr int32 MaxRemoteSessions = MaxActiveSessions / 2;
 	static constexpr int32 MaxPendingToolCalls = 16;
 	static constexpr int32 MaxPendingToolCallsPerSession = 4;
 
 	// Session state (multi-session, with activity tracking)
 	TMap<FString, double> ActiveSessions;  // SessionId → LastActivityTime
 	/** Drops every per-session map entry; true when the session was active. Caller holds SessionMutex. */
-	bool ForgetSessionLocked(const FString& SessionId)
-	{
-		SessionRateStates.Remove(SessionId);
-		SessionPrincipals.Remove(SessionId);
-		return ActiveSessions.Remove(SessionId) > 0;
-	}
+	bool ForgetSessionLocked(const FString& SessionId);
+	/** For a remote app's initialize: at MaxRemoteSessions, forgets the least recently active remote session with no
+	 *  call in flight (OutEnded: the caller closes its streams once SessionMutex is released); false when every remote
+	 *  session has a call in flight. Caller holds SessionMutex. */
+	bool MakeRoomForRemoteSessionLocked(const TSet<FString>& SessionsWithCallsInFlight, FString& OutEnded);
 	// SessionId → bound principal. The presented token is never stored here.
 	TMap<FString, FMcpCapabilityPrincipal> SessionPrincipals;
-	struct FSessionRateState
-	{
-		double InitializationCompletedAt = 0.0;
-		bool bHasClientActivity = false;
-		FString ClientRateKey;
-	};
-	struct FClientRateState
-	{
-		double WindowStart = 0.0;
-		double LastActivity = 0.0;
-		int32 RequestCount = 0;
-		int32 ToolCallCount = 0;
-	};
+	using FSessionRateState = FMcpNativeSessionRateState;
+	using FClientRateState = FMcpNativeClientRateState;
 	TMap<FString, FSessionRateState> SessionRateStates;
 	TMap<FString, FClientRateState> ClientRateStates;
 	mutable FCriticalSection SessionMutex;
@@ -421,6 +420,9 @@ private:
 
 	static constexpr int32 MaxNotificationStreamsPerSession = 4;
 	static constexpr int32 MaxTotalNotificationStreams = 16;
+	/** Whether a stream opened through the remote door would pass the remote apps' half of the streams. Caller holds
+	 *  NotificationStreamsMutex. */
+	bool RemoteStreamsFullLocked(const FNotificationStream& Opening) const;
 	static constexpr int32 MaxPendingNotificationWrites =
 		MaxTotalNotificationStreams * 4;
 	static constexpr double NotificationStreamTimeoutSeconds = 3600.0;  // 1 hour

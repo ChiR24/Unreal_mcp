@@ -1,0 +1,108 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Foundation/McpCapabilityPrincipal.h"
+
+// The authorization server's state. Every secret it hands out (code, access token, refresh token, connect link) is kept
+// only as its SHA-256; grants and registered clients persist in Saved/MCP/remote-access.json, access tokens and codes
+// live in memory (a restart costs an app one refresh).
+
+/** What an approval lets an app do: scopes from read, write and destructive (never admin, as for scoped tokens), and
+ *  the folders it may touch (none: everywhere). */
+struct FMcpRemoteChoice
+{
+	TArray<FString> Scopes;
+	TArray<FString> Paths;
+};
+
+/** An approved app. */
+struct FMcpRemoteGrant
+{
+	FString Id;
+	FString ClientId;
+	FString ClientName;
+	FString Resource;
+	FMcpRemoteChoice Choice;
+	FString ApprovedBy;     // link, token or editor
+	int64 CreatedAt = 0;    // Unix seconds
+	int64 LastUsedAt = 0;
+	FString RefreshHash;
+	TArray<FString> SpentRefreshHashes;  // rotated out; presenting one again revokes the grant (RFC 9700 4.14.2)
+};
+
+/** A sign-in between the authorization request and its approval. */
+struct FMcpRemotePending
+{
+	enum class EState : uint8 { Open, Waiting, Approved, Denied };
+
+	FString Id;             // the sign-in page's handle (random, in its URL)
+	FString ClientId;
+	FString ClientName;
+	FString RedirectUri;
+	FString State;
+	FString CodeChallenge;
+	FString Resource;
+	FMcpRemoteChoice Choice;
+	FString PairCode;       // shown on the page and in the editor, so the owner approves the sign-in they started
+	bool bSelfRegistered = false;
+	EState Status = EState::Open;
+	FString Code;           // the authorization code once approved, until the page hands it to the redirect
+	double CreatedAt = 0.0;
+};
+
+/** What a token exchange gives. */
+struct FMcpRemoteTokens
+{
+	FString AccessToken;
+	FString RefreshToken;
+	FString Scope;
+	int32 ExpiresIn = 0;
+};
+
+namespace McpRemoteStore
+{
+	/** Keeps a sign-in for 10 minutes (at most 32 at once, the oldest dropped); returns its id. */
+	FString AddPending(FMcpRemotePending Pending);
+	bool GetPending(const FString& Id, FMcpRemotePending& Out);
+	/** Runs Edit on a live sign-in under the store's lock; false when there is none. */
+	bool EditPending(const FString& Id, TFunctionRef<void(FMcpRemotePending&)> Edit);
+	/** Sign-ins waiting for the owner's click in the editor. */
+	TArray<FMcpRemotePending> ListWaiting();
+	/** Approves a sign-in with the owner's choice: its authorization code (one use, 60 seconds) is minted now. */
+	bool Approve(const FString& Id, const FString& ApprovedBy, const FMcpRemoteChoice& Choice);
+
+	/** Exchanges an authorization code (RFC 6749 4.1.3 with PKCE S256). A code presented twice revokes the grant the
+	 *  first use made (RFC 9700 4.2.1). */
+	bool RedeemCode(const FString& Code, const FString& ClientId, const FString& RedirectUri, const FString& Verifier,
+		const FString& Resource, FMcpRemoteTokens& Out, FString& OutError);
+
+	/** Exchanges a refresh token for new tokens and a new refresh token; Scopes, when given, may only narrow. */
+	bool Refresh(const FString& RefreshToken, const FString& ClientId, const FString& Resource,
+		const TArray<FString>& Scopes, FMcpRemoteTokens& Out, FString& OutError);
+
+	/** RFC 7009: a refresh token ends its grant, an access token itself. Unknown tokens are ignored. */
+	void RevokeToken(const FString& Token, const FString& ClientId);
+	bool RevokeGrant(const FString& GrantId);
+	TArray<FMcpRemoteGrant> ListGrants();
+
+	/** The principal an access token stands for now: unauthenticated when unknown, expired, or bound elsewhere. */
+	FMcpCapabilityPrincipal ResolveAccess(const FString& AccessToken, const FString& Resource);
+
+	/** A one-time connect link's code: whoever signs in through it first is approved with Choice. */
+	FString CreateLink(const FMcpRemoteChoice& Choice, int32 Seconds);
+	/** Takes the link's choice and spends the link; false when it is unknown, spent or expired. */
+	bool TakeLink(const FString& Code, FMcpRemoteChoice& OutChoice);
+	/** Whether a link code is live (the sign-in page reads it without spending it). */
+	bool PeekLink(const FString& Code);
+	/** Ends every connect link not yet used (remote access switched off, or a new link asked for). */
+	void ClearLinks();
+
+	/** The owner-token approval allows 5 wrong tokens per 10 minutes, for everyone together. */
+	bool OwnerAttemptAllowed();
+	void NoteOwnerAttemptFailed();
+
+	/** Scope words as EngineWire scopes; unknown words dropped. */
+	TArray<EMcpCapabilityScope> ScopesOf(const TArray<FString>& Words);
+	/** Folder prefixes typed by the owner, cleaned: each /Root/... with letters, digits, _ and -; invalid ones dropped. */
+	TArray<FString> CleanPaths(const FString& Typed);
+}

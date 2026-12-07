@@ -1,6 +1,7 @@
 #include "MCP/Transport/McpNativeTransportPrivate.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "MCP/Execute/McpNativeGatewayAuthorization.h"
+#include "MCP/RemoteAccess/McpRemoteAccess.h"
 #include "MCP/Gateway/McpNativeGatewayDefinition.h"
 #include "Foundation/Diagnostics/McpDiagnosticsSnapshot.h"
 #include "MCP/Protocol/McpModernRequest.h"
@@ -115,6 +116,9 @@ FString FMcpNativeTransport::HandleInitialize(
 	// the collection mutexes are never taken while the session map is locked.
 	TSet<FString> SessionsWithLiveConnections;
 	CollectSessionsWithLiveConnections(SessionsWithLiveConnections);
+	const bool bRemote = McpRemoteDoor::IsRemoteRequest();
+	TSet<FString> SessionsWithCallsInFlight;
+	if (bRemote) CollectSessionsWithLiveConnections(SessionsWithCallsInFlight, false);
 
 	int32 CurrentSessionCount;
 	FString EvictedSessionId;
@@ -128,6 +132,13 @@ FString FMcpNativeTransport::HandleInitialize(
 		{
 			OutSessionId.Reset();
 			return FMcpJsonRpc::BuildRateLimitError(Id, RateLimitError, RetryAfter);
+		}
+		// A remote app's session that makes room (EvictedSessionId) leaves the table under the cap: no second eviction.
+		if (bRemote && !MakeRoomForRemoteSessionLocked(SessionsWithCallsInFlight, EvictedSessionId))
+		{
+			OutSessionId.Reset();
+			return FMcpJsonRpc::BuildError(Id, FMcpJsonRpc::ErrorInvalidRequest, TEXT("Remote session limit reached: every "
+				"session of the apps signed in from outside has a call running. Retry shortly."));
 		}
 		if (ActiveSessions.Num() >= MaxActiveSessions)
 		{
@@ -302,19 +313,24 @@ FString FMcpNativeTransport::HandleToolsList(
 		return Refusal;
 	}
 
-	// The public surface is permanently the single static 'unreal' gateway tool;
-	// the canonical 23 tools stay registered and reachable through it.
+	// A local client is listed the single static 'unreal' gateway tool; an app signed in from outside this machine is
+	// also listed its read-only twin (BuildRemoteGatewayToolDefinitions). The canonical 23 tools stay registered and
+	// reachable through them.
 	auto Result = MakeShared<FJsonObject>();
 	TArray<TSharedPtr<FJsonValue>> Tools;
-	const TSharedPtr<FJsonObject> Gateway = BuildUnrealGatewayToolDefinition();
-	if (!McpModern::Current().bActive)
+	const TArray<TSharedPtr<FJsonObject>> Gateways = GetSessionPrincipal(SessionId).bRemote
+		? BuildRemoteGatewayToolDefinitions() : TArray<TSharedPtr<FJsonObject>>{ BuildUnrealGatewayToolDefinition() };
+	for (const TSharedPtr<FJsonObject>& Gateway : Gateways)
 	{
-		// Any call may run as a 2025-11-25 task; a long one (a package, a lighting build) is best run as one.
-		const TSharedPtr<FJsonObject> Execution = MakeShared<FJsonObject>();
-		Execution->SetStringField(TEXT("taskSupport"), TEXT("optional"));
-		Gateway->SetObjectField(TEXT("execution"), Execution);
+		if (!McpModern::Current().bActive)
+		{
+			// Any call may run as a 2025-11-25 task; a long one (a package, a lighting build) is best run as one.
+			const TSharedPtr<FJsonObject> Execution = MakeShared<FJsonObject>();
+			Execution->SetStringField(TEXT("taskSupport"), TEXT("optional"));
+			Gateway->SetObjectField(TEXT("execution"), Execution);
+		}
+		Tools.Add(MakeShared<FJsonValueObject>(Gateway));
 	}
-	Tools.Add(MakeShared<FJsonValueObject>(Gateway));
 	Result->SetArrayField(TEXT("tools"), Tools);
 	return FMcpJsonRpc::BuildResponse(Id, Result);
 }
