@@ -65,6 +65,21 @@ bool FHigh::Hit(const FVector3d& Origin, const FVector3d& Dir, double MaxT, doub
 	return Tree->Bvh.FindNearestHitTriangle(FRay3d(Origin, Dir, true), OutT, OutTri, OutBary, Options) && OutTri != INDEX_NONE;
 }
 
+bool FHigh::NearestAlong(const FVector3d& P, const FVector3d& N, double Front, double Rear, double& OutHeight, int32& OutTri, FVector3d& OutBary) const
+{
+	double Out = 0.0, In = 0.0;
+	int32 OutSide = INDEX_NONE, InSide = INDEX_NONE;
+	FVector3d OutB, InB;
+	const bool bOut = Front > 0.0 && Hit(P, N, Front, Out, OutSide, OutB);
+	const bool bIn = Rear > 0.0 && Hit(P, -N, Rear, In, InSide, InB);
+	if (!bOut && !bIn) return false;
+	const bool bTakeOut = bOut && (!bIn || Out <= In);
+	OutHeight = bTakeOut ? Out : -In;
+	OutTri = bTakeOut ? OutSide : InSide;
+	OutBary = bTakeOut ? OutB : InB;
+	return true;
+}
+
 FVector3d FHigh::Normal(int32 Tri, const FVector3d& B) const
 {
 	return (CornerNormals[Tri * 3] * B.X + CornerNormals[Tri * 3 + 1] * B.Y + CornerNormals[Tri * 3 + 2] * B.Z).GetSafeNormal();

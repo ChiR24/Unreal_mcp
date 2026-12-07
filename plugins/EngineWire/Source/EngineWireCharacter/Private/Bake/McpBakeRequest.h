@@ -19,6 +19,8 @@ public:
 	~FHigh();
 	/** The first hit along Origin + t Dir for t in (0, MaxT]: the triangle and barycentrics, or false. */
 	bool Hit(const FVector3d& Origin, const FVector3d& Dir, double MaxT, double& OutT, int32& OutTri, FVector3d& OutBary) const;
+	/** The surface nearest P on the line P + h N, h in [-Rear, Front]: OutHeight is that h (out along N positive). */
+	bool NearestAlong(const FVector3d& P, const FVector3d& N, double Front, double Rear, double& OutHeight, int32& OutTri, FVector3d& OutBary) const;
 	FVector3d Normal(int32 Tri, const FVector3d& Bary) const;
 	double Curvature(int32 Tri, const FVector3d& Bary) const;
 	int32 Group(int32 Tri) const { return Groups.IsValidIndex(Tri) ? Groups[Tri] : 0; }

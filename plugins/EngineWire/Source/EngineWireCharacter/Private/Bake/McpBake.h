@@ -9,8 +9,9 @@
 //   Charts keep a gutter of twice the padding between them, so dilation never bleeds one into another.
 // - Tangent space: the low mesh's tangent frames are the ones the engine built for it (MikkTSpace, read from its render
 //   data), so the normal map decodes in the same basis the shader uses.
-// - Rays: from each texel's point on the low, a ray from the cage (front distance out along the normal) back through
-//   the surface (rear distance in) finds the high mesh's first hit (a BVH over its triangles).
+// - Rays: from each texel's point on the low, the high mesh's surface nearest it along the normal line (two rays from
+//   the point over a BVH of the high's triangles: front distance out, rear distance in). The first hit of one ray from
+//   the cage would let a bump beside a crease, which the cage passes over, cover the crease.
 // - Maps: Normal (the high's interpolated normal in the low's tangent frame), Height (the signed distance from low to
 //   high along the normal), AO and BentNormal (cosine-weighted hemisphere rays from the hit, stratified and turned per
 //   texel; the mean open direction in tangent space), Curvature (the high's mean curvature by the cotangent Laplacian,

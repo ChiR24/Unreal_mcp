@@ -96,16 +96,18 @@ TArray<FTileMaps> BakeTiles(const FLow& Low, const FHigh& High, const FOptions& 
 			// bitangent's handedness from the interpolated one.
 			const FVector3d Tx = (Mix(Low.TangentX) - N * (Mix(Low.TangentX) | N)).GetSafeNormal();
 			const FVector3d By = (N ^ Tx) * (((N ^ Tx) | Mix(Low.TangentY)) < 0.0 ? -1.0 : 1.0);
-			double Dist;
+			// The high's surface nearest the texel along its normal line, front out and rear in. The first surface a
+			// ray from the cage met could be a bump beside a crease, whose colour and normal the crease then took.
+			double Height;
 			int32 HitTri;
 			FVector3d Bary;
-			if (N.IsNearlyZero() || !High.Hit(P + N * O.Front, -N, O.Front + O.Rear, Dist, HitTri, Bary)) return;
+			if (N.IsNearlyZero() || !High.NearestAlong(P, N, O.Front, O.Rear, Height, HitTri, Bary)) return;
 			Hit[I] = 1;
 			const FVector3d Nh = High.Normal(HitTri, Bary);
 			const FVector3d Tangent(Nh | Tx, Nh | By, Nh | N);
 			float* Px = M.Normal.At(I % R, I / R);
 			Px[0] = float(Tangent.X), Px[1] = float(Tangent.Y), Px[2] = float(Tangent.Z);
-			*M.Height.At(I % R, I / R) = float(O.Front - Dist);
+			*M.Height.At(I % R, I / R) = float(Height);
 			*M.Curvature.At(I % R, I / R) = float(High.Curvature(HitTri, Bary));
 			const FLinearColor Id = IdColor(High.Group(HitTri));
 			float* Pi = M.Id.At(I % R, I / R);
