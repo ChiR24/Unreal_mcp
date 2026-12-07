@@ -211,8 +211,10 @@ bool HandleMakeFleshAsset(UEngineWireSubsystem& Bridge, const FString& RequestId
 			if (UEngineWireSubsystem* Bridge = Owner.Get())
 			{
 				// Made as the request: the caller's paths, save checks, undo and change journal hold for the asset it saves.
-				Bridge->RunLatentReply(RequestId, TEXT("animation_physics make_flesh_asset"), [&]()
-					{ FinishFleshAsset(*Bridge, RequestId, Payload, Socket, MoveTemp(Collection), CellSize, MeshName, MeshPath); });
+				// The reply may run on the editor's next tick, so it holds what it uses.
+				const TSharedRef<TUniquePtr<FFleshCollection>> Held = MakeShared<TUniquePtr<FFleshCollection>>(MoveTemp(Collection));
+				Bridge->RunLatentReply(RequestId, TEXT("animation_physics make_flesh_asset"), [Bridge, RequestId, Payload, Socket, Held, CellSize, MeshName, MeshPath]()
+					{ FinishFleshAsset(*Bridge, RequestId, Payload, Socket, MoveTemp(*Held), CellSize, MeshName, MeshPath); });
 			}
 		});
 	});
