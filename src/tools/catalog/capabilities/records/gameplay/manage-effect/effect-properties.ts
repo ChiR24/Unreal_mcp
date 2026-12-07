@@ -56,7 +56,7 @@ export const E: PropertyMap = {
   stageIterationSource: { type: 'string', enum: ['Particles', 'DataInterface', 'DirectSet'], description: 'What the stage runs over: Particles (the default, each particle), DataInterface (each element of a grid or other data interface) or DirectSet (a count you set; UE 5.2 and later). Any other name is refused.' },
   deterministicEnabled: bool('Whether deterministic GPU simulation is enabled.'),
   fixedBoundsEnabled: bool('Whether fixed system bounds are enabled.'),
-  attachToActor: str('Name of the actor the spawned system attaches to.'),
+  attachToActor: str('Name of the actor the spawned system attaches to. In the editor the effect is placed in the current level, which must be that actor\'s own (DIFFERENT_LEVELS otherwise: manage_level set_current_level first).'),
   reset: bool('Restart the effect from age 0 as it activates (default true); false resumes a deactivated one where it stopped.'),
   deltaTime: num('Seconds per step (default 0.1); steps of about a frame (0.02) simulate the way the game does.'),
   steps: num('Steps to run (default 1): the system ages steps x deltaTime seconds.'),
