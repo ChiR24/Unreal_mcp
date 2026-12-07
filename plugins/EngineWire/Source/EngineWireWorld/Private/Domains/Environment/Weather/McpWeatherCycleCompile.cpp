@@ -149,6 +149,8 @@ bool HandleCompileWeatherCycle(UEngineWireSubsystem& Bridge, const FString& Requ
     const FString Path = GetJsonStringField(Payload, TEXT("sequencePath"), TEXT(""));
     if (!Path.StartsWith(TEXT("/"))) return Fail(TEXT("sequencePath names the level sequence to write, such as /Game/Weather/LS_Day."), TEXT("INVALID_ARGUMENT"));
     const double DayLength = FMath::Clamp(GetJsonNumberField(Payload, TEXT("dayLengthSeconds"), 600.0), 10.0, 86400.0);
+    // The hour play starts at, so the day can begin where the level's other clocks do (a crowd schedule's startHour).
+    const double StartHour = FMath::Fmod(FMath::Clamp(GetJsonNumberField(Payload, TEXT("startHour"), 0.0), 0.0, 24.0), 24.0);
     const TArray<EState> Day = States(Spec);
     double Sunrise = -1.0, Sunset = -1.0;
     const TArray<double> Hours = KeyHours(Spec, Day.Num(), GetJsonNumberField(Payload, TEXT("keyMinutes"), 30.0), Sunrise, Sunset);
@@ -241,7 +243,7 @@ bool HandleCompileWeatherCycle(UEngineWireSubsystem& Bridge, const FString& Requ
         Segments.Add(MakeShared<FJsonValueObject>(Row));
     }
     Scene->Modify();
-    // Played looping from the start of play.
+    // Played looping from the start of play, entering the day at startHour; each loop then runs the whole day.
     FString PlayerName;
     if (GetJsonBoolField(Payload, TEXT("playInGame"), true))
     {
@@ -255,6 +257,7 @@ bool HandleCompileWeatherCycle(UEngineWireSubsystem& Bridge, const FString& Requ
             Player->SetSequence(Sequence);
             Player->PlaybackSettings.bAutoPlay = true;
             Player->PlaybackSettings.LoopCount.Value = -1;
+            Player->PlaybackSettings.StartTime = static_cast<float>(DayLength * StartHour / 24.0);
             PlayerName = Label;
         }
     }
@@ -266,6 +269,7 @@ bool HandleCompileWeatherCycle(UEngineWireSubsystem& Bridge, const FString& Requ
     if (Sunrise >= 0.0) Result->SetNumberField(TEXT("sunriseHour"), FMath::RoundToDouble(Sunrise * 100.0) / 100.0);
     if (Sunset >= 0.0) Result->SetNumberField(TEXT("sunsetHour"), FMath::RoundToDouble(Sunset * 100.0) / 100.0);
     if (!PlayerName.IsEmpty()) Result->SetStringField(TEXT("player"), PlayerName);
+    if (!PlayerName.IsEmpty()) Result->SetNumberField(TEXT("startHour"), StartHour);
     Transaction.DescribeInto(Result);
     const TSharedPtr<FJsonObject> Proof = AuditCycle(*Sequence, World, Payload);
     Result->SetObjectField(TEXT("proof"), Proof);

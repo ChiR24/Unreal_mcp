@@ -5,6 +5,7 @@
 // same day audited for the southern hemisphere fails sun_path, a day drawn from the weather chain passes too, and a
 // missing sun, an unknown state and a missing sequence are refused. A winter day of 4 h segments keyed hourly from a
 // chain over clear, overcast and snow is played nowhere, and audited at 49 samples; a missing snow emitter is refused.
+// A day entered at 07:30 starts its player's loop there.
 // (tests/mcp-tools/world/compile-weather-cycle.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -42,6 +43,16 @@ const testCases = [
     { path: 'structuredContent.result.segments', length: 8, label: 'eight 3 h segments' },
     { path: 'structuredContent.result.sunriseHour', approximately: 4.3, tolerance: 0.3, label: 'midsummer sunrise at 45 N' },
     { path: 'structuredContent.result.player', equals: `LS_Day_${ts}_Player`, label: 'played in game' },
+    { path: 'structuredContent.result.startHour', equals: 0, label: 'play enters the day at midnight unless asked' },
+  ] },
+  // A level whose crowd schedule starts at 07:30 wants its day to start there too: the player enters its loop at the
+  // hour asked (a 240 s day: 07:30 is 75 s in).
+  { scenario: 'COMPILE: the day entered at 07:30 when play starts', toolName: 'build_environment', arguments: { ...cycle, startHour: 7.5 }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.startHour', equals: 7.5, label: 'the hour play starts at' },
+    { path: 'structuredContent.result.verdict', equals: 'pass', label: 'the day itself unchanged and proved' },
+  ] },
+  { scenario: 'INFO: the player starts its loop 75 s in', toolName: 'inspect', arguments: { action: 'get_property', name: `LS_Day_${ts}_Player`, propertyPath: 'PlaybackSettings.StartTime' }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.value', equals: 75, label: '07:30 of a 240 s day' },
   ] },
   { scenario: 'AUDIT: the day as it stands passes', toolName: 'build_environment', arguments: { action: 'audit_weather_cycle', sequencePath: SEQ, latitude: 45, dayOfYear: 172 }, expected: 'success', assertions: [
     { path: 'structuredContent.result.verdict', equals: 'pass', label: 'pass' },
