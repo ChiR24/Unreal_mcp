@@ -13,6 +13,10 @@
 #include "Engine/Engine.h"
 #include "ToolMenus.h"
 #include "UI/SMcpStatusBarWidget.h"
+#include "UI/SMcpConnectAppsPanel.h"
+#include "Framework/Docking/TabManager.h"
+#include "Widgets/Docking/SDockTab.h"
+#include "Framework/Application/SlateApplication.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
 
 // Save current LOCTEXT_NAMESPACE if defined, then set our own
@@ -101,6 +105,10 @@ public:
 
         UToolMenus::UnRegisterStartupCallback(this);
         UToolMenus::UnregisterOwner(this);
+        if (FSlateApplication::IsInitialized())
+        {
+            FGlobalTabmanager::Get()->UnregisterNomadTabSpawner(SMcpConnectAppsPanel::TabId);
+        }
     }
 
 private:
@@ -119,6 +127,20 @@ private:
             SNew(SMcpStatusBarWidget),
             FText::GetEmpty(),
             true, false));
+
+        // Tools > Connect AI Apps: remote access for ChatGPT and claude.ai (UI/SMcpConnectAppsPanel.h).
+        FGlobalTabmanager::Get()->RegisterNomadTabSpawner(SMcpConnectAppsPanel::TabId, FOnSpawnTab::CreateLambda(
+            [](const FSpawnTabArgs&) { return SNew(SDockTab).TabRole(ETabRole::NomadTab)[SNew(SMcpConnectAppsPanel)]; }))
+            .SetDisplayName(LOCTEXT("ConnectAppsTab", "Connect AI Apps"))
+            .SetMenuType(ETabSpawnerMenuType::Hidden);
+        if (UToolMenu* Tools = UToolMenus::Get()->ExtendMenu("LevelEditor.MainMenu.Tools"))
+        {
+            Tools->FindOrAddSection("EngineWire", LOCTEXT("EngineWireSection", "EngineWire")).AddMenuEntry(
+                "EngineWireConnectApps", LOCTEXT("ConnectApps", "Connect AI Apps"),
+                LOCTEXT("ConnectAppsTip", "Let ChatGPT or claude.ai use this editor: a one-time link per app, and sign-outs"),
+                FSlateIcon(), FUIAction(FExecuteAction::CreateLambda(
+                    [] { FGlobalTabmanager::Get()->TryInvokeTab(SMcpConnectAppsPanel::TabId); })));
+        }
     }
 
 };
