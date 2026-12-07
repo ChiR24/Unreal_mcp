@@ -114,11 +114,20 @@ bool ReadSpec(const TSharedPtr<FJsonObject>& Payload, FSpec& Out, FString& OutEr
             Out.Formats.Add(Format.ToLower());
         }
     }
+    // A bound the caller sets moves the default of its pair to fit it ("at most three" lowers the default fewest to
+    // three, "at least 0.95 bright" raises the default brightest to 0.95); only two bounds the caller set can clash.
+    auto Given = [&Payload](const TCHAR* Field) { return Payload.IsValid() && Payload->HasField(Field); };
+    const bool bMinCount = Given(TEXT("minCount")), bMaxCount = Given(TEXT("maxCount"));
+    Out.MinCount = bMaxCount && !bMinCount ? FMath::Min(Out.MinCount, Out.MaxCount) : Out.MinCount;
+    Out.MaxCount = bMinCount && !bMaxCount ? FMath::Max(Out.MaxCount, Out.MinCount) : Out.MaxCount;
+    const bool bMinLuma = Given(TEXT("minLuma")), bMaxLuma = Given(TEXT("maxLuma"));
+    Out.MinLuma = bMaxLuma && !bMinLuma ? FMath::Min(Out.MinLuma, Out.MaxLuma) : Out.MinLuma;
+    Out.MaxLuma = bMinLuma && !bMaxLuma ? FMath::Max(Out.MaxLuma, Out.MinLuma) : Out.MaxLuma;
     if (Out.MinWidth < 1 || Out.MinHeight < 1 || Out.Aspect <= 0.0 || Out.AspectTolerance < 0.0 || Out.MinCount < 0 ||
         Out.MaxCount < Out.MinCount || Out.MaxBytes < 1 || Out.MinLuma > Out.MaxLuma || Out.DuplicateFlip < 0.0)
     {
         OutError = TEXT("The spec is not consistent: sizes, aspect, maxBytes and counts are positive, maxCount at least minCount, "
-                        "minLuma at most maxLuma.");
+                        "minLuma at most maxLuma (as given: a bound given alone moves its pair's default to fit).");
         return false;
     }
     return true;

@@ -95,6 +95,20 @@ bool FMcpStoreShotsTest::RunTest(const FString&)
     TestTrue(FString::Printf(TEXT("a full ramp grades well (%.3f)"), ExposureOf(Ramp).Grade), ExposureOf(Ramp).Grade > 0.85);
     const TArray<FLinearColor> Half = Shrink(Ramp, FIntPoint(64, 36), FIntPoint(32, 18));
     TestTrue(TEXT("shrinking keeps the mean"), FMath::IsNearlyEqual(ExposureOf(Half).MeanLuma, ExposureOf(Ramp).MeanLuma, 1e-3));
+
+    // a bound given alone moves its pair's default to fit; two given bounds that clash are refused
+    FString Why;
+    const TSharedPtr<FJsonObject> AtMostThree = MakeShared<FJsonObject>();
+    AtMostThree->SetNumberField(TEXT("maxCount"), 3);
+    FSpec Few;
+    TestTrue(TEXT("at most three reads, the fewest lowered to three"), ReadSpec(AtMostThree, Few, Why) && Few.MinCount == 3 && Few.MaxCount == 3);
+    const TSharedPtr<FJsonObject> Bright = MakeShared<FJsonObject>();
+    Bright->SetNumberField(TEXT("minLuma"), 0.95);
+    FSpec Lit;
+    TestTrue(TEXT("at least 0.95 bright reads, the brightest raised to 0.95"), ReadSpec(Bright, Lit, Why) && FMath::IsNearlyEqual(Lit.MaxLuma, 0.95));
+    AtMostThree->SetNumberField(TEXT("minCount"), 4);
+    FSpec Clash;
+    TestFalse(TEXT("at least four and at most three is refused"), ReadSpec(AtMostThree, Clash, Why));
     return true;
 }
 #endif
