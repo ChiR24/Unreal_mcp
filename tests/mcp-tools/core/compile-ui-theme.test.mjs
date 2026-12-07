@@ -112,15 +112,29 @@ const testCases = [
     type: 'Image', name: 'BannerArt', material: LOOK, slot: { anchors: [0, 0, 0, 0], position: [40, 40], size: [320, 90] } } }, expected: 'success' },
   { scenario: 'Setup: dark ink over the banner', toolName: 'manage_blueprint', arguments: { action: 'add_panel_widget', widgetKind: 'widget_tree', widgetPath: ART, tree: {
     type: 'TextBlock', name: 'BannerName', text: 'SEASON TWO', fontSize: 24, color: [0.05, 0.05, 0.08, 1], slot: { anchors: [0, 0, 0, 0], position: [60, 60], size: [240, 50] } } }, expected: 'success' },
+  // Type in a box of its own: a 40 pt line in a 65-high canvas box would grow to the 44 pt step and overflow it, so it
+  // takes 35; so does one in a 66-high pill (a Border) and one in an 82-high button whose own padding leaves it 66; the
+  // same line in a box sized to it grows to 44.
+  { scenario: 'Setup: a line in a box of its own', toolName: 'manage_blueprint', arguments: { action: 'add_panel_widget', widgetKind: 'widget_tree', widgetPath: ART, tree: {
+    type: 'TextBlock', name: 'BoxedNote', text: 'Season', fontSize: 40, color: [0.9, 0.9, 0.9, 1], slot: { anchors: [0, 0, 0, 0], position: [40, 400], size: [600, 65] } } }, expected: 'success' },
+  { scenario: 'Setup: a line in a pill', toolName: 'manage_blueprint', arguments: { action: 'add_panel_widget', widgetKind: 'widget_tree', widgetPath: ART, tree: {
+    type: 'Border', name: 'Pill', color: [0.2, 0.2, 0.3, 1], padding: [8, 0, 8, 0], slot: { anchors: [0, 0, 0, 0], position: [40, 600], size: [300, 66] },
+    children: [{ type: 'TextBlock', name: 'PillPrice', text: '1200', fontSize: 40, color: [0.9, 0.9, 0.9, 1] }] } }, expected: 'success' },
+  { scenario: 'Setup: a label in a button', toolName: 'manage_blueprint', arguments: { action: 'add_panel_widget', widgetKind: 'widget_tree', widgetPath: ART, tree: {
+    type: 'Button', name: 'Apply', color: [0.9, 0.35, 0.2, 1], padding: [16, 8, 16, 8], slot: { anchors: [0, 0, 0, 0], position: [400, 600], size: [300, 82] },
+    children: [{ type: 'TextBlock', name: 'ApplyLabel', text: 'APPLY', fontSize: 40, color: [0.03, 0.03, 0.1, 1], slot: { hAlign: 'center', vAlign: 'center' } }] } }, expected: 'success' },
+  { scenario: 'Setup: a line sized to its text', toolName: 'manage_blueprint', arguments: { action: 'add_panel_widget', widgetKind: 'widget_tree', widgetPath: ART, tree: {
+    type: 'TextBlock', name: 'FreeNote', text: 'Season', fontSize: 40, color: [0.9, 0.9, 0.9, 1], slot: { anchors: [0, 0, 0, 0], position: [40, 500], autoSize: true } } }, expected: 'success' },
   // A theme written before the Secondary roles existed: they are solved from its own colours and written back.
   { scenario: 'Setup: the theme without its Secondary roles', toolName: 'manage_blueprint', arguments: { action: 'remove_variable', blueprintPath: THEME, variableNames: ['ThemeSecondary', 'ThemeSecondaryHover', 'ThemeSecondaryPressed'] }, expected: 'success' },
   { scenario: 'COMPILE: the theme keeps the art', toolName: 'manage_blueprint', arguments: { action: 'compile_ui_theme', themePath: THEME, widgetPaths: [ART] }, expected: 'success', timeoutMs: 120000, assertions: [
     { path: `${R}.reused`, equals: true, label: 'the dark theme reused' },
     { path: `${R}.theme.colors.Secondary`, exists: true, label: 'the missing Secondary roles solved' },
     { path: `${R}.widgets.0.keptArt`, equals: 2, label: 'the art button and the art panel keep their art' },
-    { path: `${R}.widgets.0.buttons`, equals: 1, label: 'only the tab is tinted: the art button and the clear hit area are not' },
+    { path: `${R}.widgets.0.buttons`, equals: 2, label: 'the tab and the apply button are tinted: the art button and the clear hit area are not' },
     { path: `${R}.widgets.0.secondaryButtons`, equals: 1, label: 'the dark tab is a Secondary button' },
-    { path: `${R}.widgets.0.borders`, equals: 1, label: 'only the glass panel takes Surface: the layout border stays clear' },
+    { path: `${R}.widgets.0.textsHeldInBox`, equals: 3, label: 'the boxed line, the pill price and the button label are held to their room' },
+    { path: `${R}.widgets.0.borders`, equals: 2, label: 'the glass panel and the pill take Surface: the layout border stays clear' },
     ruleClean(`${R}.proof`, 'conformance'), ruleClean(`${R}.proof`, 'contrast'),
   ] },
   { scenario: 'VERIFY: the glass panel kept its opacity', toolName: 'inspect', arguments: { action: 'get_property', objectPath: `${ART}.WBP_Art:WidgetTree.Glass`, propertyName: 'BrushColor.A' }, expected: 'success', assertions: [
@@ -134,6 +148,18 @@ const testCases = [
   ] },
   { scenario: 'VERIFY: the solved Secondary roles were written back', toolName: 'inspect', arguments: { action: 'get_property', objectPath: `${THEME}.Default__BP_UITheme_C`, propertyName: 'ThemeSecondary.R' }, expected: 'success', assertions: [
     { path: `${R}.value`, lte: 0.1, label: 'a dark Secondary on the theme Blueprint' },
+  ] },
+  { scenario: 'VERIFY: the boxed line took the step below', toolName: 'inspect', arguments: { action: 'get_property', objectPath: `${ART}.WBP_Art:WidgetTree.BoxedNote`, propertyName: 'Font.Size' }, expected: 'success', assertions: [
+    { path: `${R}.value`, equals: 35, label: '35, not 44: it stays in its box' },
+  ] },
+  { scenario: 'VERIFY: the pill price took the step below', toolName: 'inspect', arguments: { action: 'get_property', objectPath: `${ART}.WBP_Art:WidgetTree.PillPrice`, propertyName: 'Font.Size' }, expected: 'success', assertions: [
+    { path: `${R}.value`, equals: 35, label: '35, not 44: it stays in its pill' },
+  ] },
+  { scenario: 'VERIFY: the button label took the step below', toolName: 'inspect', arguments: { action: 'get_property', objectPath: `${ART}.WBP_Art:WidgetTree.ApplyLabel`, propertyName: 'Font.Size' }, expected: 'success', assertions: [
+    { path: `${R}.value`, equals: 35, label: '35, not 44: it stays inside the button and its padding' },
+  ] },
+  { scenario: 'VERIFY: the free line took the nearest step', toolName: 'inspect', arguments: { action: 'get_property', objectPath: `${ART}.WBP_Art:WidgetTree.FreeNote`, propertyName: 'Font.Size' }, expected: 'success', assertions: [
+    { path: `${R}.value`, equals: 44, label: '44, the nearest step' },
   ] },
   { scenario: 'VERIFY: the tab took the quiet Secondary colour', toolName: 'inspect', arguments: { action: 'get_property', objectPath: `${ART}.WBP_Art:WidgetTree.TabButton`, propertyName: 'WidgetStyle.Normal.TintColor.SpecifiedColor.R' }, expected: 'success', assertions: [
     { path: `${R}.value`, lte: 0.1, label: 'dark, not the bright Primary' },
