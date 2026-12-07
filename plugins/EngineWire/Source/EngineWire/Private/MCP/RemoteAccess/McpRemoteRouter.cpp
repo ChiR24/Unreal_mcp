@@ -122,6 +122,7 @@ bool AdmitMcp(const FMcpRemoteConfig& Config, FParsedHttpRequest& Request, FMcpR
 	if (Token.IsEmpty())
 	{
 		Out = Unauthorized(Config, Request.Path, FString(), TEXT("Sign in to use this Unreal editor"));
+		McpRemotePages::ShowToBrowser(Request, Out);
 		return false;
 	}
 	if (!McpRemoteAccess::ResolvePrincipal(Token).bAuthenticated)

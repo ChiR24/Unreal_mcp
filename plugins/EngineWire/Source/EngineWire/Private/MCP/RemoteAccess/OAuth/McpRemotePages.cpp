@@ -5,6 +5,7 @@
 #include "MCP/RemoteAccess/McpRemoteConfig.h"
 #include "MCP/RemoteAccess/Net/McpRemoteHttp.h"
 #include "MCP/RemoteAccess/OAuth/McpRemoteStore.h"
+#include "MCP/Transport/McpNativeTransportConnectionTypes.h"
 #include "Misc/App.h"
 
 namespace
@@ -62,6 +63,11 @@ namespace McpRemotePages
 FString Consent(const FMcpRemotePending& Pending, bool bSelfRegistered, const FString& Error)
 {
 	FString Body = FString::Printf(TEXT("<h1>Connect <b>%s</b> to this Unreal editor?</h1>"), *Esc(Pending.ClientName));
+	if (Pending.bSpentLink)
+	{
+		Body += TEXT("<p class=\"warn\">The connect link this app came with was already used or has expired, so the ")
+			TEXT("editor's owner approves it here. Or make a new link (Tools &gt; Connect AI Apps) and add the app with it.</p>");
+	}
 	if (bSelfRegistered)
 	{
 		Body += TEXT("<p class=\"warn\">This app registered itself: the name above is its own claim, not verified.</p>");
@@ -112,9 +118,27 @@ FString Message(const FString& Title, const FString& Text)
 FString Home(const FMcpRemoteConfig& Config)
 {
 	const FString Body = FString::Printf(TEXT("<h1>Unreal Editor: %s</h1><p>This address is an Unreal editor that AI apps ")
-		TEXT("can use through EngineWire.</p><p>To connect ChatGPT or Claude, open <b>Tools &gt; EngineWire &gt; Connect AI ")
-		TEXT("Apps</b> in the editor and paste the link it gives into the app's custom connector.</p><p class=\"muted\">MCP ")
+		TEXT("can use through EngineWire.</p><p>To connect ChatGPT or Claude, open <b>Tools &gt; Connect AI Apps</b> in the ")
+		TEXT("editor and paste the link it gives into the app's custom connector.</p><p class=\"muted\">MCP ")
 		TEXT("endpoint: %s/mcp (sign-in required)</p>"), *Esc(FApp::GetProjectName()), *Esc(Config.Origin));
 	return Page(TEXT("EngineWire"), Body);
+}
+
+void ShowToBrowser(const FParsedHttpRequest& Request, FMcpRemoteReply& Reply)
+{
+	// A person who opens a link or the MCP address in a browser gets a page that says what it is for. Apps ask for no
+	// HTML and keep the JSON answer; the page keeps its status and WWW-Authenticate challenge too.
+	if (Request.Method != TEXT("GET") || !Request.Accept.Contains(TEXT("text/html")))
+	{
+		return;
+	}
+	const FString Body = Request.Path.StartsWith(TEXT("/connect/"), ESearchCase::CaseSensitive)
+		? Message(TEXT("This is a connect link, not a web page"), TEXT("Paste it into the AI app as its server address. ")
+			TEXT("ChatGPT, on the web: Plugins, +, Add custom MCP server, with OAuth. claude.ai: Customize, Connectors, Add ")
+			TEXT("custom connector. Opening it here does not use it up."))
+		: Home(McpRemoteConfig::Get());
+	FMcpRemoteReply Browser = McpRemoteHttp::Html(Reply.Status, Body);
+	Browser.Headers.Append(Reply.Headers);
+	Reply = MoveTemp(Browser);
 }
 }

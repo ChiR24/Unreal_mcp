@@ -44,6 +44,9 @@ namespace McpRemoteDoor
 	void SetResource(const FString& Resource);
 	/** The endpoint the current remote request names; empty off the remote door. */
 	FString CurrentResource();
+	/** Logs a request from the internet the door answered itself (discovery, sign-in, a refusal ahead of /mcp), so the
+	 *  owner can see whether an app reached the editor and where it stopped. A link's code is never logged. */
+	void NoteAnswered(const FParsedHttpRequest& Request, int32 Status);
 }
 
 namespace McpRemoteAccess

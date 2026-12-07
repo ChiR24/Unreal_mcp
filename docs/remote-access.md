@@ -12,8 +12,10 @@ It is off by default.
 2. Choose what the next app may do (look; make changes; delete things) and, optionally, the one folder it may touch.
    Click **Make a connect link**, then **Copy**.
 3. Paste the link into the app within 10 minutes:
-   - **ChatGPT**: Plugins, **+**, **Add custom MCP server**. Paste the link as the **Server URL**, choose **OAuth** as
-     the authentication, confirm, then **Create as a plugin** and install it.
+   - **ChatGPT** (web): Plugins, **+**, **Add custom MCP server**. Paste the link as the **Server URL**, choose **OAuth**
+     as the authentication, confirm, then **Create as a plugin** and install it. Use this form: a plugin that ChatGPT
+     writes when asked in a chat is files in its own sandbox and never reaches the editor. Which plans may add a custom
+     MCP server is ChatGPT's rule ([Connecting custom MCP servers in ChatGPT](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)).
    - **claude.ai**: Customize, Connectors, **Add custom connector**. Paste the link as the server URL, keep the sign-in
      on (Claude's published identity), then **Add** and **Connect**.
 
@@ -24,9 +26,15 @@ It is off by default.
 
 The window lists every connected app with a **Sign out** button. A signed-out app is refused on its next request.
 
+The Output Log shows each request from the internet that the editor answers itself, such as
+`Remote access: GET /.well-known/oauth-protected-resource/connect/... from the internet, answered 200`, and each finished
+sign-in. Those lines show how far an app's sign-in got; none at all means the app never reached the editor. A link's code
+and query strings are never logged.
+
 An app that reaches the editor's plain address (`.../mcp`) without a link gets a sign-in page instead. You approve it
 there with the capability token from `Saved/MCP/capability-token`, or with **Approve** on the editor notification that
-shows the same code as the page.
+shows the same code as the page. So does an app that comes back with a link that was already used or has expired: the
+page says so, and a new link avoids the approval.
 
 ## What a remote app can and cannot do
 

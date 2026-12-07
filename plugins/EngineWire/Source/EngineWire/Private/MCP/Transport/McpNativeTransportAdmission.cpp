@@ -69,6 +69,10 @@ bool FMcpNativeTransport::AdmitRequest(FSocket* ClientSocket, FParsedHttpRequest
 	if (bRemote ? McpRemoteAccess::Route(HttpReq, Answer)
 		: McpRemoteAccess::RefuseOnLocalDoor(HttpReq, !HttpReq.CapabilityToken.IsEmpty(), Answer))
 	{
+		if (bRemote)
+		{
+			McpRemoteDoor::NoteAnswered(HttpReq, Answer.Status);
+		}
 		SendAndClose(ClientSocket, Answer.Status, Answer.ContentType, Answer.Body, Answer.Headers);
 		return false;
 	}

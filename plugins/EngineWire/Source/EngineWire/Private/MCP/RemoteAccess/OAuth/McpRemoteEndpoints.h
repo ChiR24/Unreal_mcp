@@ -34,4 +34,6 @@ namespace McpRemotePages
 	FString Waiting(const FMcpRemotePending& Pending);
 	FString Message(const FString& Title, const FString& Text);
 	FString Home(const FMcpRemoteConfig& Config);
+	/** Turns a browser's GET of a link or the MCP address (Accept: text/html) into a page that says what it is for. */
+	void ShowToBrowser(const FParsedHttpRequest& Request, FMcpRemoteReply& Reply);
 }

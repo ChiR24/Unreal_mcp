@@ -7,6 +7,7 @@
 #include "MCP/RemoteAccess/McpRemoteAccess.h"
 #include "MCP/RemoteAccess/McpRemoteConfig.h"
 #include "MCP/RemoteAccess/Tunnel/McpTunnel.h"
+#include "MCP/Transport/McpNativeTransportConnectionTypes.h"
 #include "Misc/ScopeLock.h"
 #include "SocketSubsystem.h"
 #include "Sockets.h"
@@ -47,6 +48,16 @@ void SetResource(const FString& Resource)
 FString CurrentResource()
 {
 	return GDoorScope && GDoorScope->bRemote ? GDoorScope->Resource : FString();
+}
+
+void NoteAnswered(const FParsedHttpRequest& Request, int32 Status)
+{
+	// A connect link's code is a secret until it is spent: the path keeps only where it was, and no query is logged.
+	FString Path = Request.Path.Left(256);
+	const int32 Link = Path.Find(TEXT("/connect/"), ESearchCase::CaseSensitive);
+	Path = Link == INDEX_NONE ? Path : Path.Left(Link + 9) + TEXT("...");
+	UE_LOG(LogMcpRemoteAccess, Log, TEXT("Remote access: %s %s from the internet, answered %d"), *Request.Method.Left(16),
+		*Path, Status);
 }
 }
 

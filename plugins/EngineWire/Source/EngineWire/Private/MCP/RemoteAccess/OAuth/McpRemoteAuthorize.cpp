@@ -176,6 +176,9 @@ FMcpRemoteReply Authorize(const FParsedHttpRequest& Request)
 			*FString::Join(Granted.Scopes, TEXT(", ")));
 		return Finish(Id);
 	}
+	// A spent or expired link is no approval: the owner approves here instead, and the page says why it asks.
+	Pending.bSpentLink = !LinkCode.IsEmpty();
+	McpRemoteStore::EditPending(Id, [&Pending](FMcpRemotePending& Live) { Live.bSpentLink = Pending.bSpentLink; });
 	return ConsentReply(Pending, FString());
 }
 

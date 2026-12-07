@@ -45,6 +45,7 @@ struct FMcpRemotePending
 	FMcpRemoteChoice Choice;
 	FString PairCode;       // shown on the page and in the editor, so the owner approves the sign-in they started
 	bool bSelfRegistered = false;
+	bool bSpentLink = false;  // it came through a connect link that was already used or has expired
 	EState Status = EState::Open;
 	FString Code;           // the authorization code once approved, until the page hands it to the redirect
 	double CreatedAt = 0.0;
