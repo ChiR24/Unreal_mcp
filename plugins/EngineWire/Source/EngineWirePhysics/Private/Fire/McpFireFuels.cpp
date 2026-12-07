@@ -17,7 +17,8 @@ struct FAnderson
 {
     const TCHAR* Name;
     double DepthFt, MxDeadPct;
-    double W[5];      // 1 h, 10 h, 100 h, live herbaceous, live woody (lb/ft^2)
+    double W[5];      // 1 h, 10 h, 100 h, live herbaceous, live woody (lb/ft^2): only model 2's live load is
+                      // herbaceous (its grass); 4, 5, 7 and 10 carry shrub foliage, live woody (Anderson 1982)
     double Sigma[5];  // ft^2/ft^3
 };
 
@@ -25,13 +26,13 @@ const FAnderson Anderson13[13] = {
     {TEXT("short grass"), 1.0, 12, {0.034, 0, 0, 0, 0}, {3500, 0, 0, 0, 0}},
     {TEXT("timber grass and understory"), 1.0, 15, {0.092, 0.046, 0.023, 0.023, 0}, {3000, 109, 30, 1500, 0}},
     {TEXT("tall grass"), 2.5, 25, {0.138, 0, 0, 0, 0}, {1500, 0, 0, 0, 0}},
-    {TEXT("chaparral"), 6.0, 20, {0.23, 0.184, 0.092, 0.23, 0}, {2000, 109, 30, 1500, 0}},
-    {TEXT("brush"), 2.0, 20, {0.046, 0.023, 0, 0.092, 0}, {2000, 109, 0, 1500, 0}},
+    {TEXT("chaparral"), 6.0, 20, {0.23, 0.184, 0.092, 0, 0.23}, {2000, 109, 30, 0, 1500}},
+    {TEXT("brush"), 2.0, 20, {0.046, 0.023, 0, 0, 0.092}, {2000, 109, 0, 0, 1500}},
     {TEXT("dormant brush, hardwood slash"), 2.5, 25, {0.069, 0.115, 0.092, 0, 0}, {1750, 109, 30, 0, 0}},
-    {TEXT("southern rough"), 2.5, 40, {0.052, 0.086, 0.069, 0.017, 0}, {1750, 109, 30, 1550, 0}},
+    {TEXT("southern rough"), 2.5, 40, {0.052, 0.086, 0.069, 0, 0.017}, {1750, 109, 30, 0, 1550}},
     {TEXT("closed timber litter"), 0.2, 30, {0.069, 0.046, 0.115, 0, 0}, {2000, 109, 30, 0, 0}},
     {TEXT("hardwood litter"), 0.2, 25, {0.134, 0.019, 0.007, 0, 0}, {2500, 109, 30, 0, 0}},
-    {TEXT("timber litter and understory"), 1.0, 25, {0.138, 0.092, 0.23, 0.092, 0}, {2000, 109, 30, 1500, 0}},
+    {TEXT("timber litter and understory"), 1.0, 25, {0.138, 0.092, 0.23, 0, 0.092}, {2000, 109, 30, 0, 1500}},
     {TEXT("light logging slash"), 1.0, 15, {0.069, 0.207, 0.253, 0, 0}, {1500, 109, 30, 0, 0}},
     {TEXT("medium logging slash"), 2.3, 20, {0.184, 0.644, 0.759, 0, 0}, {1500, 109, 30, 0, 0}},
     {TEXT("heavy logging slash"), 3.0, 25, {0.322, 1.058, 1.288, 0, 0}, {1500, 109, 30, 0, 0}},
