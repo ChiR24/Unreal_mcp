@@ -76,7 +76,9 @@ bool HandleCompileSculpt(UEngineWireSubsystem& Self, const FString& RequestId, c
 	const TArray<TArray<int32>> Ring = Rings(Mesh);
 	TArray<FVector3d> Laplacian = Mesh.Positions;
 	Smooth(Laplacian, Ring, Iterations, Lambda, 0.0);
+	const TArray<FVector3d> Extracted = Mesh.Positions;
 	Smooth(Mesh.Positions, Ring, Iterations, Lambda, Mu);
+	const int32 Unsmoothed = Iterations > 0 ? UncrossSmoothing(Mesh, Extracted, Ring, 1e-6 * Box.GetSize().Size()) : 0;
 	McpSpatial::FMesh LaplacianMesh;
 	LaplacianMesh.Positions = MoveTemp(Laplacian);
 	LaplacianMesh.Indices = Mesh.Indices;
@@ -85,20 +87,23 @@ bool HandleCompileSculpt(UEngineWireSubsystem& Self, const FString& RequestId, c
 	const double MaxVolumeChange = McpCharJson::Number(Payload, TEXT("maxVolumeChange"), 0.01, 0.0, 1.0);
 	int32 Failed = 0;
 	const TSharedPtr<FJsonObject> Rules = Prove(Mesh, Grid, Strokes, Tolerance, RawVolume, MaxVolumeChange, Failed);
-	TArray<int32> Painted;
-	AssignGroups(Mesh, Source.NumTriangles() > 0 ? &Source : nullptr, Strokes, Painted);
+	TArray<int32> Painted, Reached;
+	AssignGroups(Mesh, Source.NumTriangles() > 0 ? &Source : nullptr, Strokes, Painted, Reached);
 	// paint: each paint stroke reached some of the surface (one that reaches none marks nothing, which is a mistake).
-	int32 Paints = 0, PaintMissed = 0;
+	// One that reached it but was painted over whole by later strokes shows nothing either: the text counts those.
+	int32 Paints = 0, PaintMissed = 0, PaintCovered = 0;
 	for (int32 S = 0; S < Strokes.Num(); ++S)
 	{
 		if (Strokes[S].Stroke.Op != FStroke::EOp::Paint) continue;
 		++Paints;
-		PaintMissed += Painted[S] == 0 ? 1 : 0;
+		PaintMissed += Reached[S] == 0 ? 1 : 0;
+		PaintCovered += Reached[S] > 0 && Painted[S] == 0 ? 1 : 0;
 	}
 	if (Paints > 0)
 	{
 		Failed += PaintMissed;
-		Rules->SetObjectField(TEXT("paint"), McpCharJson::Rule(Paints, PaintMissed, FString::Printf(TEXT("%d paint strokes, %d reaching no surface"), Paints, PaintMissed)));
+		Rules->SetObjectField(TEXT("paint"), McpCharJson::Rule(Paints, PaintMissed,
+			FString::Printf(TEXT("%d paint strokes, %d reaching no surface, %d painted over whole by later strokes"), Paints, PaintMissed, PaintCovered)));
 	}
 	SetVertexNormals(Mesh);
 	int32 Slots = 1;
@@ -138,14 +143,18 @@ bool HandleCompileSculpt(UEngineWireSubsystem& Self, const FString& RequestId, c
 	Result->SetNumberField(TEXT("materialSlots"), Slots);
 	if (Paints > 0)
 	{
-		TArray<TSharedPtr<FJsonValue>> PaintedOut;
+		TArray<TSharedPtr<FJsonValue>> PaintedOut, ReachedOut;
 		for (int32 S = 0; S < Strokes.Num(); ++S)
 		{
-			if (Strokes[S].Stroke.Op == FStroke::EOp::Paint) PaintedOut.Add(MakeShared<FJsonValueNumber>(Painted[S]));
+			if (Strokes[S].Stroke.Op != FStroke::EOp::Paint) continue;
+			PaintedOut.Add(MakeShared<FJsonValueNumber>(Painted[S]));
+			ReachedOut.Add(MakeShared<FJsonValueNumber>(Reached[S]));
 		}
 		Result->SetArrayField(TEXT("painted"), PaintedOut);
+		Result->SetArrayField(TEXT("reached"), ReachedOut);
 	}
 	Result->SetNumberField(TEXT("mu"), Mu);
+	Result->SetNumberField(TEXT("unsmoothed"), Unsmoothed);
 	Result->SetNumberField(TEXT("extractedVolume"), RawVolume);
 	Result->SetNumberField(TEXT("volume"), FinalVolume);
 	Result->SetNumberField(TEXT("volumeChange"), RawVolume != 0.0 ? (FinalVolume - RawVolume) / RawVolume : 0.0);

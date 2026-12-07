@@ -14,7 +14,9 @@
 //   cubes' ambiguous faces, which can tear a surface, do not arise.
 // - Smoothing: Taubin's lambda|mu filter (1995), a positive step lambda then a negative mu with 1/lambda + 1/mu = kPB
 //   the pass band, on the umbrella Laplacian: low frequencies pass and the shape does not shrink as Laplacian
-//   smoothing does. The same number of plain Laplacian steps runs on a copy, so the answer shows what was kept.
+//   smoothing does. The same number of plain Laplacian steps runs on a copy, so the answer shows what was kept. Across
+//   a gap thinner than a voxel the two sheets can be smoothed through each other: there the vertices go back to the
+//   extraction's positions (UncrossSmoothing), so the surface stays free of crossing faces.
 
 #include "CoreMinimal.h"
 #include "McpSpatialCore.h"
@@ -72,6 +74,10 @@ McpSpatial::FMesh Extract(FGrid& Grid);
 TArray<TArray<int32>> Rings(const McpSpatial::FMesh& Mesh);
 /** Iterations of Taubin lambda|mu smoothing (Mu = 0: plain Laplacian steps of Lambda). */
 void Smooth(TArray<FVector3d>& Positions, const TArray<TArray<int32>>& Rings, int32 Iterations, double Lambda, double Mu);
+/** Puts back where Extracted had them the vertices of every pair of faces the smoothing made cross (with their rings),
+ *  round after round until none crosses: the extraction itself never crosses, each tetrahedron's piece staying inside
+ *  it, so this ends at worst there. Returns the vertices put back. */
+int32 UncrossSmoothing(McpSpatial::FMesh& Mesh, const TArray<FVector3d>& Extracted, const TArray<TArray<int32>>& Rings, double WeldTolerance);
 /** Mu for a pass band: 1/lambda + 1/mu = kPB. */
 inline double TaubinMu(double Lambda, double PassBand) { return 1.0 / (PassBand - 1.0 / Lambda); }
 /** Area-weighted vertex normals written as the mesh's corner normals (with white colour, no UV channel). */

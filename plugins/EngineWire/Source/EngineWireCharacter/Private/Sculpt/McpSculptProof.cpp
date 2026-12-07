@@ -3,13 +3,16 @@
 #include "Sculpt/McpSculptRequest.h"
 
 #include "Async/ParallelFor.h"
+#include "HAL/PlatformAtomics.h"
 #include "Dom/JsonObject.h"
 #include "McpCharJson.h"
 
 namespace McpSculpt
 {
-void AssignGroups(McpSpatial::FMesh& Mesh, const McpSpatial::FMesh* Source, TArrayView<const FStrokeSpec> Strokes, TArray<int32>& OutPainted)
+void AssignGroups(McpSpatial::FMesh& Mesh, const McpSpatial::FMesh* Source, TArrayView<const FStrokeSpec> Strokes, TArray<int32>& OutPainted, TArray<int32>& OutReached)
 {
+	// OutReached: the triangles inside each paint stroke; OutPainted: those it still holds once the later strokes are on.
+	OutReached.Init(0, Strokes.Num());
 	TArray<int32> PaintedBy;
 	PaintedBy.Init(INDEX_NONE, Mesh.NumTriangles());
 	McpSpatial::FWindingNumber Tree;
@@ -42,6 +45,7 @@ void AssignGroups(McpSpatial::FMesh& Mesh, const McpSpatial::FMesh* Source, TArr
 			{
 				Mesh.TriGroups[T] = Strokes[S].Material;
 				PaintedBy[T] = S;
+				FPlatformAtomics::InterlockedIncrement(&OutReached[S]);
 			}
 		}
 	});

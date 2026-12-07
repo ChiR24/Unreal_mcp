@@ -63,6 +63,27 @@ const testCases = [
     { path: `${R}.verdict`, equals: 'fail', label: 'the verdict fails' },
     { path: `${R}.rules.paint.failed`, equals: 1, label: 'the stroke that touched nothing is named' },
     { path: `${R}.painted.0`, equals: 0, label: 'it painted no triangle' },
+    { path: `${R}.reached.0`, equals: 0, label: 'and reached none' },
+  ] },
+  { scenario: 'SCULPT: two bars 0.6 voxel apart: smoothing does not pull the sheets of the gap through each other', toolName: 'manage_geometry', arguments: { action: 'compile_sculpt', strokes: [
+    { points: [{ x: -10, y: 0, z: 0 }, { x: 10, y: 0, z: 0 }], radius: 3 },
+    { points: [{ x: -10, y: 0, z: 6.6 }, { x: 10, y: 0, z: 6.6 }], radius: 3 },
+  ], voxelSize: 1, smoothIterations: 40, outputPath: `${DIR}/SM_Gap` }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.rules.manifold.failed`, equals: 0, label: 'no faces cross (unguarded, 40 steps cross 24 pairs here)' },
+    { path: `${R}.unsmoothed`, gte: 1, label: 'the gap\'s sheets kept where the extraction put them' },
+    { path: `${R}.rules.manifold.text`, includes: '2 shells', label: 'the two bars still apart' },
+    { path: `${R}.rules.field.failed`, equals: 0, label: 'every vertex on the sculpted surface' },
+  ] },
+  { scenario: 'SCULPT: a paint stroke painted over whole by a later one reached the surface: told, not failed', toolName: 'manage_geometry', arguments: { action: 'compile_sculpt', strokes: [
+    { points: [{ x: 0, y: 0, z: 0 }], radius: 20, material: 0 },
+    { op: 'paint', points: [{ x: 20, y: 0, z: 0 }], radius: 2, material: 1 },
+    { op: 'paint', points: [{ x: 20, y: 0, z: 0 }], radius: 6, material: 2 },
+  ], voxelSize: 1, outputPath: `${DIR}/SM_PaintCovered` }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.rules.paint.failed`, equals: 0, label: 'both strokes reached the surface' },
+    { path: `${R}.rules.paint.text`, includes: '1 painted over whole', label: 'the hidden stroke is told' },
+    { path: `${R}.reached.0`, gte: 1, label: 'the small stroke reached the surface' },
+    { path: `${R}.painted.0`, equals: 0, label: 'and holds none of it' },
+    { path: `${R}.painted.1`, gte: 1, label: 'the later stroke holds its triangles' },
   ] },
   { scenario: 'unit: atlas packing, curvature, hemisphere rays, dilation', toolName: 'system_control', arguments: { action: 'run_tests', filter: 'EngineWire.Character.Bake', maxTests: 5, timeoutSeconds: 60 }, expected: 'success', timeoutMs: 100000, assertions: [{ path: `${R}.allPassed`, equals: true, label: 'every check passed' }] },
   { scenario: 'Setup: the high mesh to bake from', toolName: 'manage_geometry', arguments: { action: 'compile_sculpt', meshPath: SPHERE, strokes: HIGH_STROKES, resolution: 160, outputPath: `${DIR}/SM_Ball_High` }, expected: 'success', timeoutMs: 600000, assertions: [{ path: `${R}.verdict`, equals: 'pass', label: 'a proved sculpt' }] },

@@ -20,6 +20,38 @@ TArray<TArray<int32>> Rings(const McpSpatial::FMesh& Mesh)
 	return Out;
 }
 
+int32 UncrossSmoothing(McpSpatial::FMesh& Mesh, const TArray<FVector3d>& Extracted, const TArray<TArray<int32>>& Rings, double WeldTolerance)
+{
+	TBitArray<> Back(false, Mesh.Positions.Num());
+	int32 Restored = 0;
+	for (;;)
+	{
+		const TArray<TPair<int32, int32>> Pairs = McpSpatial::CrossingTriangles(Mesh, WeldTolerance);
+		const int32 Before = Restored;
+		auto Restore = [&](int32 V)
+		{
+			if (Back[V]) return;
+			Back[V] = true;
+			Mesh.Positions[V] = Extracted[V];
+			++Restored;
+		};
+		for (const TPair<int32, int32>& P : Pairs)
+		{
+			for (const int32 T : {P.Key, P.Value})
+			{
+				for (int32 C = 0; C < 3; ++C)
+				{
+					const int32 V = Mesh.Indices[T * 3 + C];
+					Restore(V);
+					for (const int32 N : Rings[V]) Restore(N);
+				}
+			}
+		}
+		// Nothing crosses, or every vertex of what still crosses is already back where the extraction put it.
+		if (Pairs.IsEmpty() || Restored == Before) return Restored;
+	}
+}
+
 void Smooth(TArray<FVector3d>& Positions, const TArray<TArray<int32>>& Rings, int32 Iterations, double Lambda, double Mu)
 {
 	TArray<FVector3d> Next = Positions;
