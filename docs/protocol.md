@@ -18,7 +18,10 @@ The proxy (`src/proxy/native-proxy.ts`) answers `initialize` and `ping` itself
 and relays every other message. While the editor is down a `tools/call` answers
 `NOT_CONNECTED` (listings answer from its cache, or empty), and the first request
 after the editor is back opens a new upstream session; an HTTP 404 (the editor
-restarted and forgot the session) opens one and resends once. SSE notifications
+restarted and forgot the session) opens one and resends once. An HTTP 401 on a
+session (the token changed since it opened) opens one with the current token and
+resends once; a 401 at `initialize` answers `TOKEN_REFUSED`: the editor runs and
+refused the token, with which one was sent and what to change. SSE notifications
 reach the client as they stream.
 
 The plugin binds loopback-first by default. Its `bAllowNonLoopback` project

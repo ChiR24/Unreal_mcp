@@ -92,7 +92,9 @@ session. Default port `3000`, overridable with `MCP_NATIVE_PORT`.
 relays to the same `/mcp` (`src/proxy/native-proxy.ts`). While the editor is
 down every call answers `NOT_CONNECTED`; the first call after it is back opens
 a new upstream session, so the client never reconnects. It reads the capability
-token from `UE_PROJECT_PATH` and points at `UNREAL_MCP_URL`.
+token from `UE_PROJECT_PATH` and points at `UNREAL_MCP_URL`. An editor that
+refuses the token answers `TOKEN_REFUSED`, saying which token was sent (none,
+`MCP_AUTOMATION_CAPABILITY_TOKEN` or the token file) and what to change.
 
 ```json
 {
@@ -520,6 +522,7 @@ wrapper flattened (top-level keys win) and the control fields `action`,
 | `UNKNOWN_CAPABILITY`, `UNKNOWN_TOOL`, `UNKNOWN_ACTION` | selector lookup |
 | `UNDECLARED_PARAMETER`, `MISSING_REQUIRED_PARAMETER`, `INVALID_PARAMETER_VALUE` | schema validation |
 | `NOT_CONNECTED` | the editor is unreachable |
+| `TOKEN_REFUSED` | the stdio proxy: the editor runs and refused its capability token (HTTP 401); the text names the token sent and where it came from |
 | `UNREAL_EXECUTION_ERROR` (or the handler's own code), `OUTPUT_SCHEMA_VIOLATION`, `RESULT_TOO_LARGE` | dispatch and output validation; a result over 100k chars whose size is one top-level list comes in pages instead (over about 5,000 when the call sets no `maxReplyChars`), each reply's `page.nextCall` reading the next |
 | `PAGE_CURSOR_EXPIRED`, `PAGE_CURSOR_MISMATCH` | `options.pageCursor` unread for 5 minutes or never issued; or sent with another capability or params |
 | `DIRECT_TOOL_CALL_REMOVED` | a `tools/call` on a non-`unreal` name |

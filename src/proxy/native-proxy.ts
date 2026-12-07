@@ -114,16 +114,54 @@ export interface NativeProxyOptions {
  * it. The value is never logged.
  */
 export async function readCapabilityToken(): Promise<string | undefined> {
+  return (await lookUpCapabilityToken()).token;
+}
+
+/** The token readCapabilityToken finds, and where it looked: the environment, else the token file (file is unset without UE_PROJECT_PATH). */
+async function lookUpCapabilityToken(): Promise<{ token?: string; fromEnv: boolean; file?: string }> {
   const fromEnv = process.env.MCP_AUTOMATION_CAPABILITY_TOKEN;
-  if (fromEnv) return fromEnv;
+  if (fromEnv) return { token: fromEnv, fromEnv: true };
   const projectRoot = projectRootFromEnv();
-  if (!projectRoot) return undefined;
+  if (!projectRoot) return { fromEnv: false };
+  const file = join(projectRoot, 'Saved', 'MCP', 'capability-token');
   try {
-    const token = (await readFile(join(projectRoot, 'Saved', 'MCP', 'capability-token'), 'utf8')).trim().toLowerCase();
-    return /^[0-9a-f]{64}$/u.test(token) ? token : undefined;
+    const token = (await readFile(file, 'utf8')).trim().toLowerCase();
+    return { token: /^[0-9a-f]{64}$/u.test(token) ? token : undefined, fromEnv: false, file };
   } catch {
-    return undefined;
+    return { fromEnv: false, file };
   }
+}
+
+/**
+ * The answer to a request the editor refused for its capability token (HTTP 401): the editor is running, so this says
+ * which token this server sent, where it came from, and what to change. given: the token came from the caller of
+ * startNativeProxy, not from the environment or the token file.
+ */
+export async function tokenRefusedText(upstream: string, answer: string, given = false): Promise<string> {
+  const head = `TOKEN_REFUSED: the Unreal Editor at ${upstream} is running and refused this server's capability token (${answer}).`;
+  const restart = 'then start this server again (restarting the MCP client does it)';
+  if (!sendsTokenTo(upstream)) {
+    return `${head} No token was sent: ${upstream} is not this machine, and the token goes over plain HTTP only to this machine. Set UNREAL_MCP_ALLOW_REMOTE_TOKEN=1 to send it anyway, ${restart}.`;
+  }
+  if (given) return `${head} The token this server was given is not one this editor accepts.`;
+  const { token, fromEnv, file } = await lookUpCapabilityToken();
+  const where = 'Saved/MCP/capability-token in the folder of the project the editor has open';
+  if (fromEnv) {
+    return `${head} It sent MCP_AUTOMATION_CAPABILITY_TOKEN, which is neither this editor's token nor one of its scoped tokens (Project Settings > EngineWire). Correct it, or remove it so the token is read from ${where} (UE_PROJECT_PATH), ${restart}.`;
+  }
+  if (!file) {
+    return `${head} It sent no token: UE_PROJECT_PATH is not set, so the token in ${where} could not be read. Set UE_PROJECT_PATH to that folder (the one holding the .uproject) in this server's environment, or MCP_AUTOMATION_CAPABILITY_TOKEN to the token, ${restart}.`;
+  }
+  const other = `UE_PROJECT_PATH may name another project than the one the editor has open: set it to that project's folder, ${restart}`;
+  return token ? `${head} It sent the token in ${file}, which this editor does not accept: ${other}.`
+    : `${head} It sent no token: ${file} is missing or holds no token (64 hex characters). The editor writes it when its native server starts, and it is read again on every call; ${other}.`;
+}
+
+/** The editor's own words for a refusal: its JSON-RPC error message, else the start of the body. */
+function refusalAnswer(res: { status: number; text: string }): string {
+  let said = res.text.trim().slice(0, 200);
+  try { said = String((JSON.parse(res.text) as { error?: { message?: unknown } }).error?.message ?? said); } catch { /* not JSON */ }
+  return `HTTP ${res.status}${said ? `: ${said}` : ''}`;
 }
 
 /**
@@ -254,6 +292,10 @@ export function startNativeProxy(options: NativeProxyOptions = {}): { close: () 
     opening ??= (async () => {
       try {
         const init = await post({ jsonrpc: '2.0', id: 'proxy-initialize', method: 'initialize', params: { protocolVersion: clientProtocol, capabilities: {}, clientInfo: { name: `${PACKAGE.name} proxy`, version: PACKAGE.version } } });
+        // The editor answered and refused the token: it is running, so the call is answered with why, not NOT_CONNECTED.
+        if (init.status === 401) {
+          throw Object.assign(new Error('capability token refused'), { code: 'TOKEN_REFUSED', why: await tokenRefusedText(init.upstream, refusalAnswer(init), options.token !== undefined) });
+        }
         const result = init.reply?.result as { protocolVersion?: string; instructions?: string; capabilities?: Record<string, unknown>; serverInfo?: { name?: string; version?: string } } | undefined;
         if (!result || !init.sessionId) throw new Error(`initialize answered HTTP ${init.status}: ${init.text.slice(0, 200)}`);
         const opened = { id: init.sessionId, protocol: result.protocolVersion ?? clientProtocol, upstream: init.upstream };
@@ -298,6 +340,7 @@ export function startNativeProxy(options: NativeProxyOptions = {}): { close: () 
     let waited = 0;
     let moved = false;
     let renewed = false;
+    let reopened = false;
     let rateRetries = 0;
     for (;;) {
       const current = await openSession();
@@ -318,6 +361,13 @@ export function startNativeProxy(options: NativeProxyOptions = {}): { close: () 
       // 404 = the editor restarted and forgot the session; the call never ran, so open a new one and resend.
       if (res.status === 404 && !renewed) {
         renewed = true;
+        if (session === current) session = undefined;
+        continue;
+      }
+      // 401 = the token changed since the session opened (the editor refuses a session another token opened), and the
+      // call never ran: a new session with the token there is now, once. A token it refuses fails initialize, saying why.
+      if (res.status === 401 && !reopened) {
+        reopened = true;
         if (session === current) session = undefined;
         continue;
       }
@@ -348,10 +398,12 @@ export function startNativeProxy(options: NativeProxyOptions = {}): { close: () 
   };
 
   const offline = (message: Message, error: unknown): Message => {
-    const { code, choice, outcomeUnknown } = (error ?? {}) as { code?: unknown; choice?: EndpointChoice; outcomeUnknown?: boolean };
-    // No editor to send to (endpoint.json says it closed or died): what the file says. Else why the send failed.
+    const { code, choice, outcomeUnknown, why: refused } = (error ?? {}) as { code?: unknown; choice?: EndpointChoice; outcomeUnknown?: boolean; why?: string };
+    // No editor to send to (endpoint.json says it closed or died): what the file says. The editor refused the token:
+    // why (tokenRefusedText). Else why the send failed.
     const failed = typeof code === 'string' ? code : String(error);
-    const why = code === 'NO_EDITOR' && choice ? notConnectedText(choice)
+    const why = code === 'TOKEN_REFUSED' && refused ? refused
+      : code === 'NO_EDITOR' && choice ? notConnectedText(choice)
       : outcomeUnknown ? outcomeUnknownText(failed, where())
       : `${notConnectedText(where())} (${failed})`;
     const results: Record<string, unknown> = {
@@ -413,6 +465,11 @@ export function startNativeProxy(options: NativeProxyOptions = {}): { close: () 
     if (method === 'ping') { write({ jsonrpc: '2.0', id, result: {} }); return; }
     try {
       const res = await forward(message);
+      // Refused for its token after a new session (or a 2026-07-28 request, which has none): answered with why.
+      if (res.status === 401 && !res.reply) {
+        write(offline(message, { code: 'TOKEN_REFUSED', why: await tokenRefusedText(res.upstream, refusalAnswer(res), options.token !== undefined) }));
+        return;
+      }
       const tools = method === 'tools/list' ? (res.reply?.result as { tools?: unknown } | undefined)?.tools : undefined;
       if (Array.isArray(tools)) adoptTools(tools, false); // the client is reading this list already
       write(res.reply ?? { jsonrpc: '2.0', id, error: { code: -32603, message: `the editor answered HTTP ${res.status} with no JSON-RPC reply: ${res.text.slice(0, 300)}` } });
