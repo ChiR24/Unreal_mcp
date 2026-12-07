@@ -2,7 +2,9 @@
 // build_environment compile_toon_look and audit_toon_look: an empty level with a floor, a block and a ball, lit as noon,
 // drawn as a three-band toon look with 2 px outlines (bands and edge thresholds solved from the view, proved against the
 // stencil ground truth), kept as a look and judged again with FLIP; a ball put in view is caught by it. The volume
-// blended out by hand fails the audit, and thresholds that draw no outline fail outlines. Bad requests are refused. Needs
+// blended out by hand fails the audit, and thresholds that draw no outline fail outlines. Stricter outline bars and a
+// band share no three bands can meet are judged against the bars given; silhouette-only and crease-only outlines are
+// compiled. Bad requests are refused. Needs
 // an editor that renders. (tests/mcp-tools/core/compile-toon-look.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -39,6 +41,19 @@ const testCases = [
     rule(R, 'looks', false),
     { path: `${R}.verdict`, equals: 'pass', label: 'pass' },
   ] },
+  { scenario: 'AUDIT: held to a stricter outline bar (95% of silhouettes, 85% on true contours, folds from 30 degrees)', toolName: 'build_environment', arguments: { action: 'audit_toon_look', looks: false, minRecall: 0.95, minPrecision: 0.85, creaseDegrees: 30, ...VIEW }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.rules.outlines.detail`, includes: '(95% needed)', label: 'the recall bar given' },
+    { path: `${R}.rules.outlines.detail`, includes: '(85% needed)', label: 'the precision bar given' },
+    { path: `${R}.outline.recall`, gte: 0.9, label: 'silhouettes do not depend on the fold angle' },
+    { path: `${R}.outline.precision`, gte: 0.8, label: 'more folds count as true contours at 30 degrees, never fewer' },
+  ] },
+  { scenario: 'AUDIT: no three bands can each hold half the frame; a looser flatness bar still holds', toolName: 'build_environment', arguments: { action: 'audit_toon_look', looks: false, minBandShare: 0.5, flatness: 0.5, ...VIEW }, expected: 'success', timeoutMs: 600000, assertions: [
+    rule(R, 'bands', true),
+    { path: `${R}.rules.bands.detail`, includes: 'holds', label: 'the thin band named' },
+    rule(R, 'flatness', false),
+    { path: `${R}.rules.flatness.detail`, includes: 'at most 50%', label: 'against the bar given' },
+    { path: `${R}.verdict`, equals: 'fail', label: 'fail' },
+  ] },
   { scenario: 'Setup: a ball put in the view', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Sphere', actorName: `ToonIntruder_${ts}`, location: { x: -300, y: -50, z: 150 }, scale: [1.2, 1.2, 1.2] }, expected: 'success' },
   { scenario: 'AUDIT: the kept look catches the ball', toolName: 'build_environment', arguments: { action: 'audit_toon_look', ...VIEW }, expected: 'success', timeoutMs: 600000, assertions: [
     rule(R, 'looks', true),
@@ -52,6 +67,16 @@ const testCases = [
     { path: `${R}.verdict`, equals: 'fail', label: 'fail' },
   ] },
   { scenario: 'Setup: blended back in', toolName: 'inspect', arguments: { action: 'set_property', actorName: '${captured:toonVolume}', propertyName: 'BlendWeight', value: 1 }, expected: 'success' },
+  { scenario: 'COMPILE: silhouettes only, no crease outlines, folds counted from 60 degrees', toolName: 'build_environment', arguments: { action: 'compile_toon_look', name: `T${ts}`, bands: 3, outlineWidth: 2, normalEdges: false, depthEdges: true, creaseDegrees: 60, ...VIEW }, expected: 'success', timeoutMs: 900000, assertions: [
+    { path: `${R}.edges.depthFromOtsu`, equals: true, label: 'silhouettes from Otsu' },
+    { path: `${R}.edges.normalFromCrease`, equals: false, label: 'no crease outline' },
+    { path: `${R}.edges.creaseDegrees`, equals: 60, label: 'the fold angle given' },
+    { path: `${R}.proof.rules.outlines.checked`, equals: true, label: 'its outline judged' },
+  ] },
+  { scenario: 'COMPILE: crease outlines only', toolName: 'build_environment', arguments: { action: 'compile_toon_look', name: `T${ts}`, bands: 3, outlineWidth: 2, depthEdges: false, normalEdges: true, ...VIEW }, expected: 'success', timeoutMs: 900000, assertions: [
+    { path: `${R}.edges.depthFromOtsu`, equals: false, label: 'no silhouette outline' },
+    { path: `${R}.edges.normalFromCrease`, equals: true, label: 'creases from 40 degrees' },
+  ] },
   { scenario: 'COMPILE: thresholds that draw no outline fail outlines', toolName: 'build_environment', arguments: { action: 'compile_toon_look', name: `T${ts}`, bands: 2, outlineWidth: 2, depthThreshold: 1000, normalThreshold: 2, ...VIEW }, expected: 'success', timeoutMs: 900000, assertions: [
     { path: `${R}.edges.depthFromOtsu`, equals: false, label: 'threshold as given' },
     rule(`${R}.proof`, 'outlines', true),

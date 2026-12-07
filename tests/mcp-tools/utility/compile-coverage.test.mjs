@@ -3,7 +3,8 @@
 // between them by CP-SAT, never across the line between the two and never a jump cut; proved by the same continuity
 // rules, and again by audit_sequence on the written sequence; then rendered through the Movie Render Graph and read back,
 // each cut's frame matched to its own camera. Two posts facing each other, a post shut in a box no camera sees, and a
-// twelve-second sequence of this run's own. (tests/mcp-tools/utility/compile-coverage.test.mjs)
+// twelve-second sequence of this run's own. Setups priced high keep the edit to one or two; free, each beat gets its own
+// best. (tests/mcp-tools/utility/compile-coverage.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
 
@@ -58,6 +59,15 @@ const testCases = [
     { path: `${R}.proof.asWritten`, equals: false, label: 'the plan judged' },
     ...proved(R),
   ] },
+  { scenario: 'READ: setups priced as a whole beat\'s framing a hundred times over, the edit keeps to one or two', toolName: 'manage_sequence', arguments: { action: 'compile_coverage', sequencePath: SEQ, subjects: [HERO, RIVAL], beats: BEATS, cameraPrefix: PREFIX, setupCost: 100, dryRun: true }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.solver.status`, equals: 'optimal', label: 'CP-SAT proved the edit optimal' },
+    { path: `${R}.setupsUsed`, lte: 2, label: 'at most two setups' },
+    ...proved(R),
+  ] },
+  { scenario: 'READ: free setups, each beat framed by its best', toolName: 'manage_sequence', arguments: { action: 'compile_coverage', sequencePath: SEQ, subjects: [HERO, RIVAL], beats: BEATS, cameraPrefix: PREFIX, setupCost: 0, dryRun: true }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.setupsUsed`, gte: 2, label: 'the rival alone and the hero close framed apart' },
+    ...proved(R),
+  ] },
   { scenario: 'COMPILE: the coverage is written and proved', toolName: 'manage_sequence', arguments: { action: 'compile_coverage', sequencePath: SEQ, subjects: [HERO, RIVAL], beats: BEATS, cameraPrefix: PREFIX }, expected: 'success', timeoutMs: 600000, assertions: [
     { path: `${R}.proof.asWritten`, equals: true, label: 'the written cameras judged' },
     { path: `${R}.setupsUsed`, gte: 2, label: 'more than one setup' },
@@ -82,6 +92,10 @@ const testCases = [
     { path: `${R}.defects`, equals: 0, label: 'no cut reads as another camera or differs' },
     { path: `${R}.renders.0.matched`, equals: true, label: 'the first cut is its own camera' },
     { path: `${R}.renders.0.frames`, length: 3, label: 'three frames of the cut judged' },
+  ] },
+  { scenario: 'READBACK: at a looser 0.4 mean FLIP every cut still reads back', toolName: 'manage_sequence', arguments: { action: 'audit_sequence', sequencePath: SEQ, checks: ['render'], framesDir: FRAMES, renderFlipThreshold: 0.4 }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.verdict`, equals: 'clean', label: 'every cut read back' },
+    { path: `${R}.renderFlipThreshold`, equals: 0.4, label: 'the threshold given' },
   ] },
   { scenario: 'Setup: the first coverage camera turned away after the render', toolName: 'control_actor', arguments: { action: 'set_transform', actorName: `${PREFIX}_1`, rotation: { pitch: 60, yaw: 0, roll: 0 } }, expected: 'success' },
   { scenario: 'READBACK: a camera moved since the render no longer reads as its cuts', toolName: 'manage_sequence', arguments: { action: 'audit_sequence', sequencePath: SEQ, checks: ['render'], framesDir: FRAMES }, expected: 'success', timeoutMs: 600000, assertions: [

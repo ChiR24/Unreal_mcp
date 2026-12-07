@@ -2,7 +2,8 @@
 // build_environment compile_measured_material and audit_measured_material: a measurement in the MERL database's own
 // format (a synthetic Lambertian one, written here, so the test needs no download) is fitted to a Substrate slab and the
 // engine's sphere is held to it under lights the fit never saw: the diffuse comes back, the drawn frames match the model
-// and the measurement, and the audit of the kept instance passes; a fixed threshold of zero fails it. Where the MERL
+// and the measurement, and the audit of the kept instance passes; trained under three lights with its proof frames
+// written it is proved again, and audited on a finer frame at a tighter exposure; a fixed threshold of zero fails it. Where the MERL
 // database is on the editor's machine (MERL_DIR, default /home/user/ue-rootfs/work/merl), measured materials are compiled
 // too and the engine is held to the model drawn per pixel. Bad requests are refused. Needs an editor that renders, with
 // Substrate on. (tests/mcp-tools/core/compile-measured-material.test.mjs)
@@ -68,6 +69,19 @@ const testCases = [
     ...framesMatch(R, 0.05),
     { path: `${R}.verdict`, equals: 'pass', label: 'pass' },
   ] },
+  { scenario: 'COMPILE: trained under three lights (10, 45, 80 degrees), 30 iterations a start, a 128 px proof whose frames are written', toolName: 'build_environment', arguments: { action: 'compile_measured_material', measurement: lambert, name: NAME, trainLightAngles: [10, 45, 80], maxIterations: 30, tau: 0.01, frameSize: 128, exposureTolerance: 0.2, framesDir: dir }, expected: 'success', timeoutMs: 900000, assertions: [
+    ...[0, 1, 2].map((c) => ({ path: `${R}.slab.diffuseAlbedo.${c}`, gte: ALBEDO[c] - 0.03, lte: ALBEDO[c] + 0.03, label: `diffuse channel ${c} recovered from three lights` })),
+    { path: `${R}.fit.tau`, equals: 0.01, label: 'the residual\'s knee as given' },
+    { path: `${R}.proof.exposureTolerance`, equals: 0.2, label: 'each frame\'s threshold at a 20% brighter self' },
+    { path: `${R}.proof.frames.0.pixels`, lte: 128 * 128, label: 'judged on a 128 px frame' },
+    { path: `${R}.verdict`, equals: 'pass', label: 'proved under held-out light' },
+  ] },
+  { scenario: 'AUDIT: the kept instance on a 512 px proof held to a 5% brighter self, its frames written', toolName: 'build_environment', arguments: { action: 'audit_measured_material', measurement: lambert, material: INSTANCE, frameSize: 512, exposureTolerance: 0.05, tau: 0.01, framesDir: dir }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.frames`, length: 4, label: 'four held-out lights' },
+    { path: `${R}.exposureTolerance`, equals: 0.05, label: 'the tolerance given' },
+    { path: `${R}.frames.0.pixels`, gte: 128 * 128, label: 'more of the sphere judged than a 128 px frame holds' },
+  ] },
+  { scenario: 'ERROR: a frames folder that does not exist', toolName: 'build_environment', arguments: { action: 'audit_measured_material', measurement: lambert, material: INSTANCE, framesDir: path.join(dir, 'missing') }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'AUDIT: a threshold of zero fails', toolName: 'build_environment', arguments: { action: 'audit_measured_material', measurement: lambert, material: INSTANCE, heldOutLightAngles: [20], flipThreshold: 0 }, expected: 'success', timeoutMs: 600000, assertions: [
     { path: `${R}.failed`, equals: 1, label: 'the frame over its limit' },
     { path: `${R}.why`, includes: '20', label: 'names the light' },

@@ -3,7 +3,8 @@
 // is compiled (Sellmeier indices, photon-traced caustics drawn by three light-function lights) and proved against the
 // frame: the drawn caustic follows the trace in shape and flux, the glass leaves no sun behind it. Kept as a look, it
 // audits clean; the sun turned fails aim; an amber SF11 ball recompiled for the new sun absorbs blue and bends it more;
-// the glass's material swapped by hand fails material. Bad requests are refused. Needs an editor that renders.
+// a finer caustic (512 texels, 800k photons, 32 neighbours) proves against bars of its own; the glass's material swapped
+// by hand fails material. An audit held to a product-shot bar reports against the bars given. Bad requests are refused. Needs an editor that renders.
 // (tests/mcp-tools/core/compile-glass.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -50,6 +51,12 @@ const testCases = [
     ...drawnAsTraced(R),
     { path: `${R}.verdict`, equals: 'pass', label: 'pass' },
   ] },
+  { scenario: 'AUDIT: held to a product-shot bar (correlation 0.95, flux within 5%, 1% of the sun left behind the glass)', toolName: 'build_environment', arguments: { action: 'audit_glass', actor: BALL, name: NAME, looks: false, minCorrelation: 0.95, fluxTolerance: 0.05, maxShadowLeft: 0.01, ...VIEW }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.rules.caustics.detail`, includes: '(0.95 needed)', label: 'the correlation bar given' },
+    { path: `${R}.rules.caustics.detail`, includes: '(within 5%)', label: 'the flux bar given' },
+    { path: `${R}.rules.shadow.detail`, includes: '(1% allowed)', label: 'the shadow bar given' },
+    ...drawnAsTraced(R),
+  ] },
   { scenario: 'Setup: the sun turned', toolName: 'control_actor', arguments: { action: 'set_transform', actorName: 'MoodSun', rotation: { pitch: -55, yaw: 150, roll: 0 } }, expected: 'success' },
   { scenario: 'AUDIT: a turned sun fails aim', toolName: 'build_environment', arguments: { action: 'audit_glass', actor: BALL, name: NAME, looks: false, ...VIEW }, expected: 'success', timeoutMs: 600000, assertions: [
     rule(R, 'aim', true),
@@ -64,6 +71,15 @@ const testCases = [
     { path: `${R}.transmittance.0`, gte: 0.9, label: 'and passes red' },
     rule(`${R}.proof`, 'aim', false), rule(`${R}.proof`, 'caustics', false), rule(`${R}.proof`, 'shadow', false),
     ...drawnAsTraced(`${R}.proof`),
+    { path: `${R}.verdict`, equals: 'pass', label: 'proved' },
+  ] },
+  { scenario: 'COMPILE: the SF11 ball again, a finer 512-texel caustic from 800k photons over 32 neighbours', toolName: 'build_environment', arguments: { action: 'compile_glass', actor: BALL, name: NAME, glass: 'sf11', tint: [0.95, 0.8, 0.35], thicknessCm: 100, photons: 800000, texels: 512, neighbours: 32, minCorrelation: 0.85, fluxTolerance: 0.15, maxShadowLeft: 0.05, looks: false, ...VIEW }, expected: 'success', timeoutMs: 900000, assertions: [
+    { path: `${R}.caustics.texels`, equals: 512, label: 'the caustic texture at 512' },
+    { path: `${R}.caustics.neighbours`, equals: 32, label: 'its density over 32 neighbours' },
+    { path: `${R}.proof.rules.caustics.detail`, includes: '(0.85 needed)', label: 'proved against the bar given' },
+    { path: `${R}.proof.rules.caustics.detail`, includes: '(within 15%)', label: 'and the flux bar' },
+    { path: `${R}.proof.rules.shadow.detail`, includes: '(5% allowed)', label: 'and the shadow bar' },
+    rule(`${R}.proof`, 'caustics', false), rule(`${R}.proof`, 'shadow', false),
     { path: `${R}.verdict`, equals: 'pass', label: 'proved' },
   ] },
   { scenario: 'Setup: the glass material swapped by hand', toolName: 'control_actor', arguments: { action: 'set_material', actorName: BALL, materialPath: '/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial' }, expected: 'success' },

@@ -2,7 +2,9 @@
 // inspect compile_store_shots and audit_store_shots: a lit yard with four props, a wall hiding one of them from the
 // west, under a sky. Five storefront shots chosen by the lazy greedy over the submodular objective, with the bound that
 // certifies them, drawn at 1920x1080 and held to the store spec; then the spec broken on purpose (a resolution the shots
-// do not have, the same file given twice). Needs a renderer: under -nullrhi compile_store_shots is refused.
+// do not have, the same file given twice, square images, bright punchy frames); a looser spec still passes, and a set
+// with one prop weighted three times, cameras a metre clear and no diversity term is chosen and certified. Needs a
+// renderer: under -nullrhi compile_store_shots is refused.
 // (tests/mcp-tools/utility/compile-store-shots.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -15,6 +17,9 @@ const NAME = `Store_${ts}`;
 const DIR = `Saved/MCPTest/StoreShots_${ts}`;
 const X = 120000, Y = 120000;
 const at = (dx, dy, z) => ({ x: X + dx, y: Y + dy, z });
+const PROPS = ['Cone', 'Pillar', 'Ball', 'Crate'].map((n) => `MCP_Store${n}_${ts}`);
+// looser than the default store spec on every count, so a set that meets the default meets it too
+const LOOSE = { aspect: 16 / 9, aspectTolerance: 0.05, formats: ['png', 'jpg'], maxBytes: 50 * 1024 * 1024, maxCount: 10, minLuma: 0.01, maxLuma: 0.99, minContrast: 0.01, maxClipped: 0.9, duplicateFlip: 0.01 };
 
 const testCases = [
   { scenario: 'Store shots unit test', toolName: 'system_control', arguments: { action: 'run_tests', filter: 'EngineWire.Inspect.StoreShots', maxTests: 5, timeoutSeconds: 120 }, expected: 'success', assertions: [
@@ -46,7 +51,17 @@ const testCases = [
     { path: `${R}.subjects.2.covered`, gte: 0.5, label: 'every prop shown' },
     { path: `${R}.subjects.3.covered`, gte: 0.5, label: 'every prop shown' },
   ] },
-  { scenario: 'COMPILE: five storefront shots drawn at 1920x1080 and held to the spec', toolName: 'inspect', arguments: { action: 'compile_store_shots', name: NAME, tag: SUBJECT, count: 5, outputDir: DIR }, expected: 'success', timeoutMs: 1500000, captureResult: { key: 'shot1', fromField: 'result.files.0' }, assertions: [
+  { scenario: 'READ: the ball weighted three times, cameras kept a metre clear, on coverage and grade alone, graded on 256 px previews', toolName: 'inspect', arguments: { action: 'compile_store_shots', name: NAME, subjects: PROPS, weights: [1, 1, 3, 1], clearanceCm: 100, diversity: 0, quality: 0.3, previewWidth: 256, count: 5, dryRun: true }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.shots`, length: 5, label: 'five shots' },
+    { path: `${R}.subjects.2.subject`, equals: PROPS[2], label: 'the ball' },
+    { path: `${R}.subjects.2.weight`, equals: 3, label: 'weighted three times' },
+    { path: `${R}.subjects.2.covered`, gte: 0.5, label: 'and shown' },
+    { path: `${R}.solver.diversity`, equals: 0, label: 'no diversity term' },
+    { path: `${R}.solver.quality`, equals: 0.3, label: 'the grade weighed at 0.3' },
+    { path: `${R}.solver.graded`, gte: 5, label: 'every pick graded on a preview' },
+    { path: `${R}.solver.certifiedRatio`, gte: 0.632, label: 'still certified' },
+  ] },
+  { scenario: 'COMPILE: five storefront shots drawn at 1920x1080 and held to the spec', toolName: 'inspect', arguments: { action: 'compile_store_shots', name: NAME, tag: SUBJECT, count: 5, outputDir: DIR, ...LOOSE }, expected: 'success', timeoutMs: 1500000, captureResult: { key: 'shot1', fromField: 'result.files.0' }, assertions: [
     { path: `${R}.files`, length: 5, label: 'five files' },
     { path: `${R}.audit.verdict`, equals: 'pass', label: 'the store spec met' },
     { path: `${R}.audit.duplicates`, length: 0, label: 'no two the same shot' },
@@ -67,6 +82,19 @@ const testCases = [
     { path: `${R}.verdict`, equals: 'fail', label: 'fail' },
     { path: `${R}.duplicates`, length: 1, label: 'the pair found' },
     { path: `${R}.duplicates.0.flip`, lte: 0.001, label: 'identical' },
+  ] },
+  { scenario: 'AUDIT: a looser store spec on every count still passes', toolName: 'inspect', arguments: { action: 'audit_store_shots', folder: DIR, ...LOOSE }, expected: 'success', assertions: [
+    { path: `${R}.verdict`, equals: 'pass', label: 'pass' },
+  ] },
+  { scenario: 'AUDIT: a store that wants square images, at most three', toolName: 'inspect', arguments: { action: 'audit_store_shots', folder: DIR, aspect: 1, aspectTolerance: 0.01, maxCount: 3 }, expected: 'success', assertions: [
+    { path: `${R}.verdict`, equals: 'fail', label: 'fail' },
+    { path: `${R}.findings`, includesObject: { kind: 'aspect' }, label: '16:9 is not square' },
+    { path: `${R}.findings`, includesObject: { kind: 'count' }, label: 'five is more than three' },
+  ] },
+  { scenario: 'AUDIT: a store that wants bright, punchy frames', toolName: 'inspect', arguments: { action: 'audit_store_shots', folder: DIR, minLuma: 0.95, minContrast: 0.9 }, expected: 'success', assertions: [
+    { path: `${R}.verdict`, equals: 'fail', label: 'fail' },
+    { path: `${R}.findings`, includesObject: { kind: 'too_dark' }, label: 'darker than the bar' },
+    { path: `${R}.findings`, includesObject: { kind: 'flat' }, label: 'flatter than the bar' },
   ] },
   { scenario: 'ERROR: a folder with no images', toolName: 'inspect', arguments: { action: 'audit_store_shots', folder: `Saved/MCPTest/NoSuch_${ts}` }, expected: 'error|FILES_NOT_FOUND' },
   { scenario: 'DELETE: the yard by its tag', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: TAG }, expected: 'success' },

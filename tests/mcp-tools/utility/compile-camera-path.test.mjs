@@ -2,7 +2,8 @@
 // manage_sequence compile_camera_path and audit_camera_path: two posts walking side by side, held by one camera with no
 // cut whose route runs in toric space round a pillar standing where the calm route would go, proved frame by frame by
 // the model checker with the walkers' timing drifting; then seeded unsafe fixtures (generate_scenario drops a crate
-// between the camera and the walkers) that the audit must catch with the shortest failing play.
+// between the camera and the walkers) that the audit must catch with the shortest failing play, and that passes once
+// any hiding is allowed. A steadier camera (15 deg/s, 2 degrees of roll, half-second keys, 10% hidden) is planned too.
 // (tests/mcp-tools/utility/compile-camera-path.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -57,6 +58,12 @@ const testCases = [
     { path: `${R}.solver.clearanceMeshes`, gte: 2, label: 'rendered geometry measured by the spatial core' },
     { path: `${R}.side`, equals: 'right', label: 'the side asked' },
   ] },
+  { scenario: 'READ: a steadier camera (turning at most 15 deg/s, rolling at most 2 degrees, keyed every half second, no walker over 10% hidden)', toolName: 'manage_sequence', arguments: { action: 'compile_camera_path', sequencePath: SEQ, subjects: WALKERS, side: 'right', camera: CAM, maxTurnDegreesPerSecond: 15, maxRollDegrees: 2, stepSeconds: 0.5, maxOccluded: 0.1, dryRun: true }, expected: 'success', timeoutMs: 300000, assertions: [
+    { path: `${R}.samples`, equals: 13, label: 'six seconds keyed every half second' },
+    { path: `${R}.maxRollDegrees`, lte: 2, label: 'never rolled past 2 degrees' },
+    { path: `${R}.maxOccluded`, lte: 0.1, label: 'no walker over 10% hidden' },
+    { path: `${R}.minClearanceCm`, gte: 40, label: 'never nearer than the clearance' },
+  ] },
   { scenario: 'COMPILE: one camera, no cut, proved with the walkers drifting', toolName: 'manage_sequence', arguments: { action: 'compile_camera_path', sequencePath: SEQ, subjects: WALKERS, side: 'right', camera: CAM, drift: 3 }, expected: 'success', timeoutMs: 300000, assertions: [
     { path: `${R}.verdict`, equals: 'pass', label: 'the camera as written is safe' },
     { path: `${R}.proof.safe`, equals: true, label: 'no play reaches an unsafe state' },
@@ -83,6 +90,9 @@ const testCases = [
     { path: `${R}.verdict`, equals: 'unsafe', label: 'unsafe' },
     { path: `${R}.failure.kind`, equals: 'occluded', label: 'a walker hidden' },
     { path: `${R}.trace.0.frame`, equals: 0, label: 'the play starts at the first frame' },
+  ] },
+  { scenario: 'AUDIT: told any share of a walker may be hidden, the crate no longer fails it', toolName: 'manage_sequence', arguments: { action: 'audit_camera_path', sequencePath: SEQ, camera: CAM, subjects: WALKERS, drift: 0, maxOccluded: 1 }, expected: 'success', timeoutMs: 300000, assertions: [
+    { path: `${R}.verdict`, equals: 'safe', label: 'safe: hiding was the only failure' },
   ] },
   { scenario: 'AUDIT: with drift the crate is found no later', toolName: 'manage_sequence', arguments: { action: 'audit_camera_path', sequencePath: SEQ, camera: CAM, subjects: WALKERS, drift: 4 }, expected: 'success', timeoutMs: 300000, assertions: [
     { path: `${R}.verdict`, equals: 'unsafe', label: 'still unsafe' },
