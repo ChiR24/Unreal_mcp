@@ -1,12 +1,12 @@
 // Copyright (c) 2025 EngineWire Contributors
 
-#include "Rig/McpModularRig.h"
+#include "McpModularRig.h"
 
 #if MCP_HAS_MODULAR_RIG
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 
-namespace McpAutoRig
+namespace McpModularRig
 {
 void FModularAssembly::WireByRole(const FWireAt& W, const TArray<FRigElementKey>& Secondary)
 {
@@ -142,5 +142,5 @@ void FModularAssembly::WireParent(const FWireAt& W, const TArray<FRigElementKey>
 		}
 	}
 }
-} // namespace McpAutoRig
+} // namespace McpModularRig
 #endif

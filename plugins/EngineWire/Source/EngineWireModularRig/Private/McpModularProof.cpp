@@ -1,14 +1,26 @@
 // Copyright (c) 2025 EngineWire Contributors
 
-#include "Rig/McpModularRig.h"
+#include "McpModularRig.h"
 
 #if MCP_HAS_MODULAR_RIG
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
-#include "McpCharJson.h"
 
-namespace McpAutoRig
+namespace McpModularRig
 {
+namespace
+{
+/** A rule's row: what it checked, how many failed, and what that means (the Character pack's rule rows). */
+TSharedPtr<FJsonObject> Rule(int32 Checked, int32 Failed, const FString& Text)
+{
+	TSharedPtr<FJsonObject> R = MakeShared<FJsonObject>();
+	R->SetNumberField(TEXT("checked"), Checked);
+	R->SetNumberField(TEXT("failed"), Failed);
+	R->SetStringField(TEXT("text"), Text);
+	return R;
+}
+} // namespace
+
 TSharedPtr<FJsonObject> ProveModularRig(UControlRigBlueprint* BP, const FSkeleton& Skeleton, const TArray<FChain>& Chains, const TArray<FName>& ChainModule,
 	const TArray<FString>& NotBuilt, int32 Required, int32 Unresolved, int32& OutControls)
 {
@@ -166,14 +178,14 @@ TSharedPtr<FJsonObject> ProveModularRig(UControlRigBlueprint* BP, const FSkeleto
 	// The root and one module per chain: a chain left without its module is not rigged, so it fails here rather than
 	// dropping out of the checks below.
 	const int32 Modules = Chains.Num() + 1;
-	Rules->SetObjectField(TEXT("modules"), McpCharJson::Rule(Modules, NotBuilt.Num(), NotBuilt.Num()
+	Rules->SetObjectField(TEXT("modules"), Rule(Modules, NotBuilt.Num(), NotBuilt.Num()
 		? FString::Printf(TEXT("%d of %d modules not built: %s"), NotBuilt.Num(), Modules, *FString::Join(NotBuilt, TEXT("; ")))
 		: FString::Printf(TEXT("all %d modules built"), Modules)));
-	Rules->SetObjectField(TEXT("connectors"), McpCharJson::Rule(Required, Unresolved, FString::Printf(TEXT("%d of %d required connectors unresolved"), Unresolved, Required)));
-	Rules->SetObjectField(TEXT("controls"), McpCharJson::Rule(1, Controls > 0 ? 0 : 1, FString::Printf(TEXT("%d controls built"), Controls)));
-	Rules->SetObjectField(TEXT("rest_pose"), McpCharJson::Rule(1, RestError > 1e-3 || RestTurn > 0.1 ? 1 : 0,
+	Rules->SetObjectField(TEXT("connectors"), Rule(Required, Unresolved, FString::Printf(TEXT("%d of %d required connectors unresolved"), Unresolved, Required)));
+	Rules->SetObjectField(TEXT("controls"), Rule(1, Controls > 0 ? 0 : 1, FString::Printf(TEXT("%d controls built"), Controls)));
+	Rules->SetObjectField(TEXT("rest_pose"), Rule(1, RestError > 1e-3 || RestTurn > 0.1 ? 1 : 0,
 		FString::Printf(TEXT("untouched, the rig holds the reference pose to %.5f cm and %.4f degrees (limits 0.001 cm, 0.1 degrees)"), RestError, RestTurn)));
-	Rules->SetObjectField(TEXT("drive"), McpCharJson::Rule(Checked, Checked - Driven, FString::Printf(TEXT("%d of %d modules' controls move their own bones"), Driven, Checked)));
+	Rules->SetObjectField(TEXT("drive"), Rule(Checked, Checked - Driven, FString::Printf(TEXT("%d of %d modules' controls move their own bones"), Driven, Checked)));
 	int32 Broken = 0;
 	for (const auto& R : Rules->Values) Broken += R.Value->AsObject()->GetNumberField(TEXT("failed")) > 0;
 	Proof->SetObjectField(TEXT("rules"), Rules);
@@ -184,5 +196,5 @@ TSharedPtr<FJsonObject> ProveModularRig(UControlRigBlueprint* BP, const FSkeleto
 	OutControls = Controls;
 	return Proof;
 }
-} // namespace McpAutoRig
+} // namespace McpModularRig
 #endif

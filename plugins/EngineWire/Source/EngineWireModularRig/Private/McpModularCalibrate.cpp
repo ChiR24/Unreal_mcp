@@ -3,14 +3,14 @@
 // assemble_modular_rig's module settings: those measured from the skeleton, each kept only where it brings the
 // untouched rig closer to the reference pose, and those the request gives.
 
-#include "Rig/McpModularRig.h"
+#include "McpModularRig.h"
 
 #if MCP_HAS_MODULAR_RIG
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "ControlRigOverride.h"
 
-namespace McpAutoRig
+namespace McpModularRig
 {
 void DescribeSettings(UClass* Class, const TSharedPtr<FJsonObject>& Row)
 {
@@ -207,5 +207,5 @@ void FModularAssembly::ApplyOverrides(const TSharedPtr<FJsonObject>& Payload, FN
 		BP->RecompileModularRig();
 	}
 }
-} // namespace McpAutoRig
+} // namespace McpModularRig
 #endif

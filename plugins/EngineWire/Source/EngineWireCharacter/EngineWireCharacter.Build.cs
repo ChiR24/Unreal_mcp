@@ -1,13 +1,12 @@
 // Copyright (c) 2025 EngineWire Contributors
 
-using System;
 using System.IO;
-using EpicGames.Core;
 using UnrealBuildTool;
 
 /**
  * The Character domain pack (v2 L3): facial animation (verify, clean, retarget and lip-sync: engine only), auto-rigging
- * and hard-surface modeling. Grooms
+ * and hard-surface modeling. The modular rig assembly and the foot lock's Full Body IK link Control Rig and the IK Rig,
+ * so their engine half is in the EngineWireModularRig and EngineWireFullBodyIK modules (Public/McpRigSolvers.h). Grooms
  * (animation_physics verify_groom, make_groom, bind_groom) and Mutable customizable objects (verify_customizable_object,
  * make_customizable_object) link their plugins, so they run in the EngineWireGroom and EngineWireMutable bridge
  * plugins, which list HairStrands and Mutable; this pack refuses them with GROOM_NOT_BUILT and MUTABLE_NOT_BUILT while
@@ -37,23 +36,10 @@ public class EngineWireCharacter : ModuleRules
                 break;
             }
         }
-        ProjectDescriptor Project = Target.ProjectFile == null ? null : ProjectDescriptor.FromFile(Target.ProjectFile);
-        // Modular Control Rig assembly (assemble_modular_rig): the controller API it uses (a module's connectors by its name,
-        // its settings as override values), where the project has Control Rig.
-        bool bHasModularRig = EngineWirePluginState.Enabled(Project, EngineDir, "ControlRig") && Detect(EngineDir, "MODULAR_RIG_MODULE_CONNECTORS") && Detect(EngineDir, "MODULAR_RIG_CONFIG_OVERRIDE");
-        if (bHasModularRig)
-        {
-            PrivateDependencyModuleNames.AddRange(new string[] { "ControlRig", "ControlRigDeveloper", "ControlRigEditor", "RigVM", "RigVMDeveloper" });
-        }
-        PrivateDefinitions.Add(bHasModularRig ? "MCP_HAS_MODULAR_RIG=1" : "MCP_HAS_MODULAR_RIG=0");
-        // The foot lock (compile_foot_lock) solves through the IK Rig's Full Body IK as a struct solver run by
-        // FIKRigProcessor, the API from UE 5.6 on, where the project has the IK Rig plugin.
-        bool bHasFbik = EngineWirePluginState.Enabled(Project, EngineDir, "IKRig") && Detect(EngineDir, "IKRIG_PROCESSOR_STRUCT") && Detect(EngineDir, "IKRIG_FBIK_STRUCT");
-        if (bHasFbik)
-        {
-            PrivateDependencyModuleNames.AddRange(new string[] { "IKRig", "IKRigEditor" });
-        }
-        PrivateDefinitions.Add(bHasFbik ? "MCP_HAS_FBIK=1" : "MCP_HAS_FBIK=0");
+        // Modular Control Rig assembly and the foot lock's Full Body IK link Control Rig and the IK Rig, so they are built in
+        // the EngineWireModularRig and EngineWireFullBodyIK modules, loaded only where those plugins load; this pack
+        // reaches them through McpRigSolvers.h and links neither plugin.
+
         // Facial curves: named by FName from 5.3, by smart name before.
         PrivateDefinitions.Add(Detect(EngineDir, "ANIM_CURVE_IDENTIFIER_BY_NAME") ? "MCP_HAS_ANIM_CURVE_IDENTIFIER_BY_NAME=1" : "MCP_HAS_ANIM_CURVE_IDENTIFIER_BY_NAME=0");
         // Ragdolls: motion-aware collision detection on a body, inertia conditioning, per-body solver iterations, a joint's
@@ -63,7 +49,6 @@ public class EngineWireCharacter : ModuleRules
         PrivateDefinitions.Add(Detect(EngineDir, "BODY_ITERATION_OVERRIDE") ? "MCP_HAS_BODY_ITERATION_OVERRIDE=1" : "MCP_HAS_BODY_ITERATION_OVERRIDE=0");
         PrivateDefinitions.Add(Detect(EngineDir, "CONSTRAINT_MASS_CONDITIONING") ? "MCP_HAS_CONSTRAINT_MASS_CONDITIONING=1" : "MCP_HAS_CONSTRAINT_MASS_CONDITIONING=0");
         PrivateDefinitions.Add(Detect(EngineDir, "PHYSICAL_ANIMATION_DRIVE_SCALE") ? "MCP_HAS_PHYSICAL_ANIMATION_DRIVE_SCALE=1" : "MCP_HAS_PHYSICAL_ANIMATION_DRIVE_SCALE=0");
-        Console.WriteLine("EngineWireCharacter: modular rigs " + (bHasModularRig ? "linked" : "absent (assemble_modular_rig refused)") + ", full body IK " + (bHasFbik ? "linked" : "absent (compile_foot_lock refused)"));
     }
 
     // A FeatureDetection.json row, as EngineWire.Build.cs's shared EngineWireFeatures reads it.

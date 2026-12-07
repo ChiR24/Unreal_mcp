@@ -1,12 +1,13 @@
 // Copyright (c) 2025 EngineWire Contributors
 #pragma once
 
-// assemble_modular_rig's pieces: the modules wired to their chains (McpModularWire, McpModularParent), their settings
-// calibrated against the reference pose (McpModularCalibrate), and the headless proof of the built rig
+// assemble_modular_rig's pieces, in the EngineWireModularRig module (the only one linking Control Rig's modular rig
+// controller): the assembly (McpModularAssemble), the modules wired to their chains (McpModularWire, McpModularParent),
+// their settings calibrated against the reference pose (McpModularCalibrate), and the headless proof of the built rig
 // (McpModularProof).
 
 #include "CoreMinimal.h"
-#include "Rig/McpAutoRig.h"
+#include "McpRigSolvers.h"
 
 #if MCP_HAS_MODULAR_RIG
 #include "ControlRig.h"
@@ -26,8 +27,12 @@
 
 class FJsonObject;
 
-namespace McpAutoRig
+namespace McpModularRig
 {
+using McpRig::FBone;
+using McpRig::FChain;
+using McpRig::FSkeleton;
+
 /** The engine's module asset for a chain kind. */
 const TCHAR* ModuleAssetFor(const FString& Kind);
 /** The module asset's class; none, with why in OutWhy, when the asset is missing or its graph does not compile. */
@@ -94,10 +99,14 @@ private:
 	void ConnectorRows(const FWireAt& W, const TArray<FRigElementKey>& Connectors);
 };
 
+/** assemble_modular_rig past the Character pack's reading of the mesh: the rig asset made from the mesh at In.OutPath, a
+ *  root module and one module per chain wired, calibrated and set from the request, then proved and saved. */
+bool Assemble(const McpRig::FModularRigRequest& In, McpRig::FModularRigResult& Out);
+
 /** The headless proof on a fresh instance: every module built (the root and one per chain; NotBuilt says why each
  *  missing one is), connectors resolved, controls built, the rest pose held untouched, and each module's controls
  *  moving its own bones. */
 TSharedPtr<FJsonObject> ProveModularRig(UControlRigBlueprint* BP, const FSkeleton& Skeleton, const TArray<FChain>& Chains, const TArray<FName>& ChainModule,
 	const TArray<FString>& NotBuilt, int32 Required, int32 Unresolved, int32& OutControls);
-} // namespace McpAutoRig
+} // namespace McpModularRig
 #endif

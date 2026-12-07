@@ -3,7 +3,7 @@
 // assemble_modular_rig's wiring: each module's primary connector, its bone connectors by role, its parent control
 // (McpModularParent), and the connectors' rows.
 
-#include "Rig/McpModularRig.h"
+#include "McpModularRig.h"
 
 #if MCP_HAS_MODULAR_RIG
 #include "AssetRegistry/IAssetRegistry.h"
@@ -11,7 +11,7 @@
 #include "Dom/JsonValue.h"
 #include "Misc/PackageName.h"
 
-namespace McpAutoRig
+namespace McpModularRig
 {
 const TCHAR* ModuleAssetFor(const FString& Kind)
 {
@@ -204,5 +204,5 @@ void FModularAssembly::ConnectorRows(const FWireAt& W, const TArray<FRigElementK
 	}
 	Row->SetArrayField(TEXT("connectors"), Rows);
 }
-} // namespace McpAutoRig
+} // namespace McpModularRig
 #endif

@@ -6,34 +6,6 @@
 
 namespace McpAutoRig
 {
-void FSkeleton::Resolve()
-{
-	for (int32 I = 0; I < Bones.Num(); ++I)
-	{
-		FBone& B = Bones[I];
-		B.Component = Bones.IsValidIndex(B.Parent) && B.Parent < I ? B.Local * Bones[B.Parent].Component : B.Local;
-	}
-}
-
-TArray<int32> FSkeleton::Children(int32 Bone) const
-{
-	TArray<int32> Out;
-	for (int32 I = 0; I < Bones.Num(); ++I)
-	{
-		if (Bones[I].Parent == Bone) Out.Add(I);
-	}
-	return Out;
-}
-
-int32 FSkeleton::Find(FName Name) const
-{
-	for (int32 I = 0; I < Bones.Num(); ++I)
-	{
-		if (Bones[I].Name == Name) return I;
-	}
-	return INDEX_NONE;
-}
-
 FMirror FindMirror(const FSurface& Surface, const FSkeleton& Skeleton, double MinMatched)
 {
 	FMirror Best;

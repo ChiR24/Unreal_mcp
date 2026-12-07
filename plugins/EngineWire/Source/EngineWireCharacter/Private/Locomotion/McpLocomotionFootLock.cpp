@@ -25,21 +25,22 @@
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
 #include "Misc/PackageName.h"
+#include "McpRigSolvers.h"
 #include "UObject/Package.h"
-#if MCP_HAS_FBIK
-#include "Rig/IKRigDefinition.h"
-#endif
 
 namespace McpLocomotion
 {
 bool HandleCompileFootLock(UEngineWireSubsystem& Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
-#if !MCP_HAS_FBIK
-	Self.SendAutomationError(Socket, RequestId,
-		TEXT("compile_foot_lock solves with the IK Rig's Full Body IK (FIKRigProcessor and the FBIK solver struct, UE 5.6 and later, with the IK Rig plugin on); this build has neither"),
-		TEXT("FBIK_NOT_BUILT"));
-	return true;
-#else
+	// The solve is EngineWireFullBodyIK's, loaded only where the IK Rig loads and registering its solver only where the
+	// engine has FIKRigProcessor and the FBIK solver struct.
+	if (!McpRig::FindSolver<McpRig::IFullBodyIKSolver>())
+	{
+		Self.SendAutomationError(Socket, RequestId,
+			TEXT("compile_foot_lock solves with the IK Rig's Full Body IK (FIKRigProcessor and the FBIK solver struct, UE 5.6 and later, with the IK Rig plugin on); neither is here"),
+			TEXT("FBIK_NOT_BUILT"));
+		return true;
+	}
 	FString SourcePath;
 	Payload->TryGetStringField(TEXT("animationPath"), SourcePath);
 	UAnimSequence* Source = Cast<UAnimSequence>(McpLoadAsset(SanitizeProjectRelativePath(SourcePath)));
@@ -256,6 +257,5 @@ bool HandleCompileFootLock(UEngineWireSubsystem& Self, const FString& RequestId,
 		FString::Printf(TEXT("Foot lock %s: %d plants, skate %d -> %d samples, IK residual %.2f cm; %s"), *Fixed->GetName(), Plan.Holds.Num(), Before.SkateSamples, After.SkateSamples, Solved.Residual, bPass ? TEXT("pass") : TEXT("fail")),
 		Result);
 	return true;
-#endif
 }
 } // namespace McpLocomotion

@@ -9,7 +9,6 @@
 #include "ReferenceSkeleton.h"
 
 class UAnimSequence;
-class UIKRigDefinition;
 class USkeletalMesh;
 
 namespace McpLocomotion
@@ -99,12 +98,12 @@ void PlanBody(const FFootInput& In, const FLegs& Legs, FFootPlan& Plan);
 /** The roll of the trunk about Forward, degrees: the angle of pelvis-to-top in the plane across the body. */
 double TrunkRollDeg(const FVector3d& Pelvis, const FVector3d& Top, const FVector2D& Forward);
 
-#if MCP_HAS_FBIK
 /** The solve: an IK Rig written at RigPath (the Full Body IK solver from the pelvis, one goal per foot on its ankle) run
- *  over every key of the plan's input pose. Output is per key, per bone, component space. */
+ *  over every key of the plan's input pose, by the EngineWireFullBodyIK module's solver (McpRigSolvers.h), the only one
+ *  linking the IK Rig. Output is per key, per bone, component space. */
 struct FSolved
 {
-	UIKRigDefinition* Rig = nullptr;
+	UObject* Rig = nullptr;               // the IK Rig asset written
 	TArray<TArray<FTransform>> Output;
 	int32 Goals = 0;
 	double Residual = 0.0;                // the farthest a fully held point ends from its target, cm
@@ -112,5 +111,4 @@ struct FSolved
 	FString Error, Code;
 };
 bool SolveFootLock(USkeletalMesh* Mesh, const FFootInput& In, const FLegs& Legs, const FFootPlan& Plan, int32 Iterations, const FString& RigPath, FSolved& Out);
-#endif
 } // namespace McpLocomotion

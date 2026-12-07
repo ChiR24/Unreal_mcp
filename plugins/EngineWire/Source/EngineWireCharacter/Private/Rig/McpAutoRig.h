@@ -17,28 +17,18 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "McpRigSolvers.h"
 #include "McpSpatialCore.h"
 
 class FJsonObject;
 
 namespace McpAutoRig
 {
-struct FBone
-{
-	FName Name;
-	int32 Parent = INDEX_NONE;
-	FTransform Local;       // reference pose, relative to the parent
-	FTransform Component;   // reference pose, in the mesh's space
-};
-
-/** A skeleton in reference pose; Component is filled from Local by Resolve. */
-struct FSkeleton
-{
-	TArray<FBone> Bones;
-	void Resolve();
-	TArray<int32> Children(int32 Bone) const;
-	int32 Find(FName Name) const;
-};
+// The skeleton in reference pose and its chains are the rig solvers' own types (McpRigSolvers.h), so the skeleton and
+// the chains found here go to the modular rig assembly as they are.
+using McpRig::FBone;
+using McpRig::FChain;
+using McpRig::FSkeleton;
 
 /** The mesh as skinning sees it: unique positions and the triangles over them (any winding). */
 struct FSurface
@@ -192,15 +182,6 @@ struct FAuditOptions
 
 /** Rules over a skin: partition, bounds, influences, unweighted, leak, symmetry and the ROM sweep. */
 TSharedPtr<FJsonObject> AuditSkin(const FSurface& Surface, const FSkeleton& Skeleton, const TArray<TArray<FInfluence>>& Weights, const FAuditOptions& Options);
-
-/** A limb of the skeleton, found by its shape: the chain of bones a rig module drives. */
-struct FChain
-{
-	FString Kind;               // spine, neck, shoulder, arm, leg, finger, tail, chain
-	TArray<int32> Bones;        // from its start to its end
-	int32 Parent = INDEX_NONE;  // the chain it hangs from
-	int32 Side = 0;             // -1, 0, 1 across the mirror plane (0: on it, or no plane)
-};
 
 /**
  * Anatomical classification of a skeleton's bone tree (deform bones only: those whose joints lie inside the solid,
