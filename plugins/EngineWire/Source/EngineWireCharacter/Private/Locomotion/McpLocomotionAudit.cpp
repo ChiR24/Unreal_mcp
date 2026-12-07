@@ -173,6 +173,14 @@ FClipAudit AuditClip(const FClip& Clip, const FBodyFrame& Body, const FAuditOpti
 	J->SetNumberField(TEXT("plantedSamples"), A.ContactSamples);
 	J->SetNumberField(TEXT("skateSamples"), A.SkateSamples);
 	J->SetBoolField(TEXT("pass"), A.bPass);
+	if (A.ContactSamples == 0)
+	{
+		// Nothing to prove skate-free: say why rather than count it as skating. A clip made for stairs or a slope
+		// carries its feet up or down the ground, so on flat ground they never come back to their rest height.
+		J->SetStringField(TEXT("why"), A.Ground.IsFlat()
+			? FString::Printf(TEXT("no contact point planted: none stayed within %.1f cm of its rest height on flat ground for %.2f s; a clip made for stairs or a slope is read with ground"), Options.Trigger.HeightOn, Options.Trigger.MinPlant)
+			: FString::Printf(TEXT("no contact point planted: none stayed within %.1f cm of the ground given for %.2f s"), Options.Trigger.HeightOn, Options.Trigger.MinPlant));
+	}
 	A.Json = J;
 	return A;
 }

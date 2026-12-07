@@ -101,7 +101,7 @@ bool HandleAuditLocomotion(UEngineWireSubsystem& Self, const FString& RequestId,
 	TArray<FClipMotion> Motions;
 	TMap<UAnimSequence*, FClipMotion> MotionOf;
 	TMap<UAnimSequence*, FVector2D> VelocityOf;
-	int32 SkateFailed = 0;
+	int32 SkateFailed = 0, Unplanted = 0; // clips that skate; clips no foot of which ever plants (they fail too)
 	for (UAnimSequence* S : Sequences)
 	{
 		FClip Clip;
@@ -111,7 +111,8 @@ bool HandleAuditLocomotion(UEngineWireSubsystem& Self, const FString& RequestId,
 			return true;
 		}
 		const FClipAudit A = AuditClip(Clip, Body, Options);
-		SkateFailed += A.bPass ? 0 : 1;
+		SkateFailed += !A.bPass && A.ContactSamples > 0 ? 1 : 0;
+		Unplanted += A.ContactSamples == 0 ? 1 : 0;
 		ClipRows.Add(MakeShared<FJsonValueObject>(A.Json));
 		Motions.Add(A.Motion);
 		MotionOf.Add(S, A.Motion);
@@ -139,8 +140,8 @@ bool HandleAuditLocomotion(UEngineWireSubsystem& Self, const FString& RequestId,
 		R->SetNumberField(TEXT("failed"), Failed);
 		Rules->SetObjectField(Name, R);
 	};
-	Rule(TEXT("skate"), Sequences.Num(), SkateFailed);
-	int32 Failed = SkateFailed;
+	Rule(TEXT("skate"), Sequences.Num(), SkateFailed + Unplanted);
+	int32 Failed = SkateFailed + Unplanted;
 	// Coverage: of a set, or of a blend space's clips.
 	bool bCover = Blend != nullptr || Sequences.Num() > 1;
 	Payload->TryGetBoolField(TEXT("coverage"), bCover);
@@ -237,7 +238,8 @@ bool HandleAuditLocomotion(UEngineWireSubsystem& Self, const FString& RequestId,
 	Result->SetObjectField(TEXT("rules"), Rules);
 	Result->SetStringField(TEXT("verdict"), Failed == 0 ? TEXT("pass") : TEXT("fail"));
 	Self.SendAutomationResponse(Socket, RequestId, true,
-		FString::Printf(TEXT("Locomotion of %d clip(s): %s (%d skating)"), Sequences.Num(), Failed == 0 ? TEXT("pass") : TEXT("fail"), SkateFailed), Result);
+		FString::Printf(TEXT("Locomotion of %d clip(s): %s (%d skating%s)"), Sequences.Num(), Failed == 0 ? TEXT("pass") : TEXT("fail"), SkateFailed,
+			Unplanted > 0 ? *FString::Printf(TEXT(", %d with no foot planted: see the clip's why"), Unplanted) : TEXT("")), Result);
 	return true;
 }
 } // namespace McpLocomotion

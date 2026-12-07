@@ -47,7 +47,7 @@ const ORACLE_INPUT: Record<string, JsonObject> = {
   trace: { type: 'boolean', description: 'Give each contact point\'s samples too: trace [[time, height, lift, speed, planted]] (default false).' },
 };
 
-const CLIP_OUTPUT = 'animation, rootMotion, loop, samples, sampleRate, motion {speed, directionDeg (0 forward, positive right), turnRateDeg, from: root motion, planted feet or given}, points [{bone, limb, point (ankle or ball), plantedSamples, plants, skateSamples, skateRatio, maxSpeed, p95Speed, meanSpeed, slideCm, worstTime, trace (with trace)}], plantedSamples, skateSamples, pass';
+const CLIP_OUTPUT = 'animation, rootMotion, loop, samples, sampleRate, motion {speed, directionDeg (0 forward, positive right), turnRateDeg, from: root motion, planted feet or given}, points [{bone, limb, point (ankle or ball), plantedSamples, plants, skateSamples, skateRatio, maxSpeed, p95Speed, meanSpeed, slideCm, worstTime, trace (with trace)}], plantedSamples, skateSamples, pass, why (when no contact point planted)';
 
 export const LOCOMOTION_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({

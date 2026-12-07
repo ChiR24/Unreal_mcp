@@ -5,6 +5,7 @@
 // walk ring's eight directions open. The foot lock then holds every plant, on flat ground, turning (banked into the
 // turn), on a slope and on stairs up and down, solved by the engine's Full Body IK, and the oracle proves each written
 // clip: no planted sample skates, every held point within 1 cm of its target and on its ground.
+// A clip made for a hill and read on flat ground plants no foot: it fails, told apart from skating, with the reason.
 // (tests/mcp-tools/gameplay/locomotion.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -67,6 +68,17 @@ const testCases = [
   { scenario: 'COMPILE: the walk turning, unbanked, keyed at 60 Hz with every solve setting named', toolName: 'animation_physics', arguments: { action: 'compile_foot_lock', animationPath: WALK, outputPath: `${DIR}/Walk_Settings`, turnRateDeg: 30, bank: false, maxBankDeg: 20, lockBlend: 0.05, releaseBlend: 0.1, tolerance: 1.5, keyRate: 60, ikIterations: 32 }, expected: 'success', awaitTask: true, timeoutMs: 900000, assertions: [
     { path: 'structuredContent.result.keyRate', equals: 60, label: 'keyed at 60 Hz' },
     { path: 'structuredContent.result.expectedBankDeg', equals: 0, label: 'no bank asked' },
+  ] },
+  { scenario: 'COMPILE: the walk up a 12 degree hill', toolName: 'animation_physics', arguments: { action: 'compile_foot_lock', animationPath: WALK, outputPath: `${DIR}/Walk_Up`, ground: { slopeDeg: 12 } }, expected: 'success', awaitTask: true, timeoutMs: 900000, assertions: proved('proved uphill') },
+  { scenario: 'AUDIT: the uphill walk read on flat ground plants no foot, and says so', toolName: 'animation_physics', arguments: { action: 'audit_locomotion', animationPath: `${DIR}/Walk_Up` }, expected: 'success', timeoutMs: 120000, assertions: [
+    { path: 'structuredContent.result.verdict', equals: 'fail', label: 'nothing proved' },
+    { path: 'structuredContent.result.clips.0.plantedSamples', equals: 0, label: 'its feet climb away from their rest height' },
+    { path: 'structuredContent.result.clips.0.why', includes: 'read with ground', label: 'told to give the ground' },
+    { path: 'structuredContent.message', includes: '0 skating, 1 with no foot planted', label: 'not counted as skating' },
+  ] },
+  { scenario: 'AUDIT: the uphill walk read on its hill holds where it lands', toolName: 'animation_physics', arguments: { action: 'audit_locomotion', animationPath: `${DIR}/Walk_Up`, ground: { slopeDeg: 12 } }, expected: 'success', timeoutMs: 120000, assertions: [
+    { path: 'structuredContent.result.rules.skate.failed', equals: 0, label: 'held where it lands' },
+    { path: 'structuredContent.result.clips.0.plantedSamples', gte: 1, label: 'planted on the hill' },
   ] },
   { scenario: 'AUDIT: the written flat walk no longer skates', toolName: 'animation_physics', arguments: { action: 'audit_locomotion', animationPath: `${DIR}/Walk_Flat`, velocity: [0, 190] }, expected: 'success', timeoutMs: 120000, assertions: [
     { path: 'structuredContent.result.rules.skate.failed', equals: 0, label: 'held where it lands' },
