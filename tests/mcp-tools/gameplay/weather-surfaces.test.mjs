@@ -18,7 +18,7 @@ import { runToolTests } from '../../test-runner.mjs';
 
 const ts = Date.now();
 const DIR = `/Game/WeatherSurfaces_${ts}`;
-const FLOOR = `WFloor_${ts}`, ROOF = `WRoof_${ts}`, BOX = `WBox_${ts}`, SLAB = `WSlab_${ts}`;
+const FLOOR = `WFloor_${ts}`, ROOF = `WRoof_${ts}`, BOX = `WBox_${ts}`, SLAB = `WSlab_${ts}`, BALL = `WBall_${ts}`;
 const ALL = [FLOOR, ROOF, BOX, SLAB];
 const Y = 60000;
 const R = 'structuredContent.result';
@@ -26,7 +26,7 @@ const CUBE = '/Engine/BasicShapes/Cube';
 const SAMPLE = { rays: 96, siteCm: 50 };
 const AT = {
   underRoof: { x: 0, y: Y, z: 0 }, open: { x: 0, y: Y + 700, z: 0 }, roof: { x: 0, y: Y, z: 310 }, boxTop: { x: 800, y: Y, z: 100 },
-  boxSide: { x: 850, y: Y, z: 50 }, slab: { x: -800, y: Y, z: 160 }, windward: { x: -150, y: Y, z: 0 }, leeward: { x: 150, y: Y, z: 0 },
+  boxSide: { x: 850, y: Y, z: 50 }, slab: { x: -800, y: Y, z: 160 }, windward: { x: -150, y: Y, z: 0 }, leeward: { x: 150, y: Y, z: 0 }, shade45: { x: 300, y: Y, z: 0 },
 };
 const SNOW_POINTS = [AT.underRoof, AT.open, AT.roof, AT.boxTop, AT.boxSide, AT.slab];
 
@@ -59,16 +59,18 @@ const testCases = [
     { path: `${R}.points.1.wetness`, equals: 1, label: 'the open floor is fully wet' }] },
   { scenario: 'AUDIT: a drizzle below the drying rate', toolName: 'animation_physics', arguments: { action: 'audit_weather_surfaces', actorNames: ALL, precipitation: 'rain', rateMmH: 0.1, hours: 3, ...SAMPLE, points: [AT.open] }, expected: 'success', timeoutMs: 600000, assertions: [
     { path: `${R}.points.0.wetness`, equals: 0, label: 'it dries as fast as it falls' }] },
+  { scenario: 'Setup: a ball, far off', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Sphere', actorName: BALL, location: { x: 0, y: Y + 4000, z: 50 } }, expected: 'success' },
+  { scenario: 'ERROR: a budget of fewer sites than the ball has triangles', toolName: 'animation_physics', arguments: { action: 'audit_weather_surfaces', actorNames: [BALL], precipitation: 'snow', maxSites: 100 }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: no such actor', toolName: 'animation_physics', arguments: { action: 'audit_weather_surfaces', actorNames: [`Nothing_${ts}`] }, expected: 'error|ACTOR_NOT_FOUND' },
   { scenario: 'AUDIT: powder (50 kg/m^3, a 25 degree angle of repose) lies twice as deep and slides off the 30 degree slab', toolName: 'animation_physics', arguments: { action: 'audit_weather_surfaces', actorNames: ALL, precipitation: 'snow', rateMmH: 2, hours: 2, snowDensity: 50, reposeDeg: 25, ...SAMPLE, points: [AT.open, AT.slab, AT.roof] }, expected: 'success', timeoutMs: 600000, assertions: [
     { path: `${R}.snow.openDepthCm`, approximately: 8, tolerance: 1e-6, label: '4 mm of water at 50 kg/m^3 is 8 cm' },
     { path: `${R}.points.0.snowCm`, approximately: 8, tolerance: 0.02, label: 'the open floor gets the open depth' },
     { path: `${R}.points.1.snowCm`, equals: 0, label: 'the 30 degree slab is steeper than powder\'s repose: it sheds' },
     { path: `${R}.points.2.snowCm`, approximately: 8, tolerance: 0.02, label: 'the flat roof keeps it' }] },
-  { scenario: 'AUDIT: flakes falling at 0.5 m/s in a 0.5 m/s wind come in at 45 degrees, within 5 degrees', toolName: 'animation_physics', arguments: { action: 'audit_weather_surfaces', actorNames: ALL, precipitation: 'snow', fallSpeedMs: 0.5, windMs: { x: 0.5, y: 0 }, coneDeg: 5, ...SAMPLE, points: [AT.windward, AT.leeward] }, expected: 'success', timeoutMs: 600000, assertions: [
+  { scenario: 'AUDIT: flakes falling at 0.5 m/s in a 0.5 m/s wind come in at 45 degrees, within 5 degrees', toolName: 'animation_physics', arguments: { action: 'audit_weather_surfaces', actorNames: ALL, precipitation: 'snow', fallSpeedMs: 0.5, windMs: { x: 0.5, y: 0 }, coneDeg: 5, ...SAMPLE, points: [AT.windward, AT.shade45] }, expected: 'success', timeoutMs: 600000, assertions: [
     { path: `${R}.fallDirection.0`, approximately: 0.7071, tolerance: 1e-4, label: 'the fall at 45 degrees' },
     { path: `${R}.points.0.exposure`, gte: 0.99, label: 'the windward part under the roof sees the whole tilted sky' },
-    { path: `${R}.points.1.exposure`, equals: 0, label: 'the leeward part none of it' }] },
+    { path: `${R}.points.1.exposure`, equals: 0, label: 'the floor the roof shades from 40 to 50 degrees none of it' }] },
   { scenario: 'AUDIT: sealed paving that holds a 0.25 mm film, a 0.3 mm/h drizzle drying at 0.1 mm/h', toolName: 'animation_physics', arguments: { action: 'audit_weather_surfaces', actorNames: ALL, precipitation: 'rain', rateMmH: 0.3, hours: 1, filmMm: 0.25, dryingMmH: 0.1, ...SAMPLE, points: [AT.open, AT.underRoof] }, expected: 'success', timeoutMs: 600000, assertions: [
     { path: `${R}.points.0.wetness`, approximately: 0.8, tolerance: 0.01, label: '(0.3 - 0.1) mm over the hour fills 0.8 of the film' },
     { path: `${R}.points.1.wetness`, equals: 0, label: 'the covered paving stays dry' }] },
@@ -116,7 +118,7 @@ const testCases = [
   ...[0, 1, 2, 3, 4].map(i => ({ scenario: `Cleanup: probe ${i}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: `WProbe_${ts}_${i}` }, expected: 'success|not found' })),
   { scenario: 'Cleanup: the overnight test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:heavyTest}' }, expected: 'success|not found' },
   ...[0, 1, 2, 3, 4].map(i => ({ scenario: `Cleanup: overnight probe ${i}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: `WProbeH_${ts}_${i}` }, expected: 'success|not found' })),
-  ...ALL.map(name => ({ scenario: `Cleanup: ${name}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: name }, expected: 'success|not found' })),
+  ...[...ALL, BALL].map(name => ({ scenario: `Cleanup: ${name}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: name }, expected: 'success|not found' })),
   { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', path: DIR, force: true }, expected: 'success|not found' },
 ];
 

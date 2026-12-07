@@ -59,6 +59,14 @@ void TrianglesOf(UStaticMeshComponent& Mesh, int32 Index, TArray<FTri>& Out)
     }
 }
 
+// A piece of the base cut: a triangle cut to the site size, or left whole when no fall direction reaches it.
+struct FPiece
+{
+    FVector A, B, C;
+    int32 Tri;
+    bool bFaces;
+};
+
 struct FCutter
 {
     const UWorld& World;
@@ -67,7 +75,7 @@ struct FCutter
     const TArray<FVector>& Dirs;
     double SkyZ;
     double SiteCm;
-    FThreadSafeCounter& Budget; // sites still allowed to refine
+    FThreadSafeCounter& Budget; // sites refinement may still add
     FThreadSafeCounter& Traces;
 
     void Sample(const FVector& P, const FVector& N, double& E, double& C) const
@@ -76,27 +84,36 @@ struct FCutter
         Traces.Add(Dirs.Num());
     }
 
-    void Cut(const FVector& A, const FVector& B, const FVector& C, const FTri& T, TArray<FSite>& Out) const
+    static double Longest(const FVector& A, const FVector& B, const FVector& C)
     {
-        const double Longest = FMath::Sqrt(FMath::Max3(FVector::DistSquared(A, B), FVector::DistSquared(B, C), FVector::DistSquared(C, A)));
-        const FVector AB = 0.5 * (A + B), BC = 0.5 * (B + C), CA = 0.5 * (C + A);
-        auto Split = [&]() {
-            Cut(A, AB, CA, T, Out);
-            Cut(AB, B, BC, T, Out);
-            Cut(CA, BC, C, T, Out);
-            Cut(AB, BC, CA, T, Out);
-        };
-        // a piece no fall direction reaches (it faces away from the whole cone) catches nothing: one site, uncut
+        return FMath::Sqrt(FMath::Max3(FVector::DistSquared(A, B), FVector::DistSquared(B, C), FVector::DistSquared(C, A)));
+    }
+
+    // The base cut, to the site size. A piece no fall direction reaches (it faces away from the whole cone) catches
+    // nothing: it stays one piece, uncut.
+    void Base(const FVector& A, const FVector& B, const FVector& C, const FTri& T, int32 Tri, TArray<FPiece>& Out) const
+    {
         bool bFaces = false;
         for (const FVector& Dir : Dirs)
         {
             bFaces |= FVector::DotProduct(T.N, Dir) > 0.0;
         }
-        if (Longest > SiteCm && bFaces)
+        if (Longest(A, B, C) > SiteCm && bFaces)
         {
-            Split();
+            const FVector AB = 0.5 * (A + B), BC = 0.5 * (B + C), CA = 0.5 * (C + A);
+            Base(A, AB, CA, T, Tri, Out);
+            Base(AB, B, BC, T, Tri, Out);
+            Base(CA, BC, C, T, Tri, Out);
+            Base(AB, BC, CA, T, Tri, Out);
             return;
         }
+        Out.Add({A, B, C, Tri, bFaces});
+    }
+
+    // A base piece sampled, and cut again while the exposure its corners and middle see differs by more than Refine
+    // and the budget holds the three sites each cut adds.
+    void Refine(const FVector& A, const FVector& B, const FVector& C, const FTri& T, bool bFaces, TArray<FSite>& Out) const
+    {
         FSite Site;
         Site.Pos = (A + B + C) / 3.0;
         Site.Normal = T.N;
@@ -111,9 +128,13 @@ struct FCutter
             Sample(B, T.N, E[2], K[2]);
             Sample(C, T.N, E[3], K[3]);
             const double Spread = FMath::Max(FMath::Max(E[0], E[1]), FMath::Max(E[2], E[3])) - FMath::Min(FMath::Min(E[0], E[1]), FMath::Min(E[2], E[3]));
-            if (Spread > Sampling.Refine && 0.5 * Longest >= Sampling.MinSiteCm && Budget.Decrement() >= 0)
+            if (Spread > Sampling.Refine && 0.5 * Longest(A, B, C) >= Sampling.MinSiteCm && Budget.Subtract(3) >= 3)
             {
-                Split();
+                const FVector AB = 0.5 * (A + B), BC = 0.5 * (B + C), CA = 0.5 * (C + A);
+                Refine(A, AB, CA, T, true, Out);
+                Refine(AB, B, BC, T, true, Out);
+                Refine(CA, BC, C, T, true, Out);
+                Refine(AB, BC, CA, T, true, Out);
                 return;
             }
             Site.Exposure = 0.5 * E[0] + (E[1] + E[2] + E[3]) / 6.0;
@@ -144,16 +165,36 @@ bool BuildSites(UWorld& World, const FPrecip& Precip, const FSampling& Sampling,
         Why = TEXT("none of the surfaces has a static mesh with render data to lay weather on");
         return false;
     }
-    // the base site size, raised so the uncut sites take at most half the budget (the rest goes to refinement); a
+    // the base site size, raised so the uncut sites take about half the budget (the rest goes to refinement); a
     // triangle cut to side s gives pieces of about s^2 / 2.3
     Field.Spacing = FMath::Max(Sampling.SiteCm, FMath::Sqrt(2.3 * Area / FMath::Max(1, Sampling.MaxSites / 2)));
     Field.SkyZ = Bounds.Max.Z + SkyMarginCm;
     const TArray<FVector> Dirs = SkyDirections(Precip, Sampling.Rays);
-    FThreadSafeCounter Budget(Sampling.MaxSites / 2), Traces(0);
+    FThreadSafeCounter Budget(0), Traces(0);
+    TArray<FPiece> Pieces;
+    // The estimate is about the cut's area alone: while the pieces are more than maxSites the size is raised, until
+    // each triangle is one piece. A mesh of more triangles the fall reaches than maxSites cannot be held to it.
+    for (bool bFits = false; !bFits;)
+    {
+        const FCutter Cut{World, Precip, Sampling, Dirs, Field.SkyZ, Field.Spacing, Budget, Traces};
+        Pieces.Reset();
+        for (int32 I = 0; I < Tris.Num(); ++I)
+        {
+            Cut.Base(Tris[I].A, Tris[I].B, Tris[I].C, Tris[I], I, Pieces);
+        }
+        bFits = Pieces.Num() <= Sampling.MaxSites;
+        if (!bFits && Pieces.Num() == Tris.Num())
+        {
+            Why = FString::Printf(TEXT("maxSites %d is fewer than the surfaces' %d triangles, each at least one launch site: raise maxSites"), Sampling.MaxSites, Tris.Num());
+            return false;
+        }
+        Field.Spacing *= bFits ? 1.0 : 1.5;
+    }
     const FCutter Cutter{World, Precip, Sampling, Dirs, Field.SkyZ, Field.Spacing, Budget, Traces};
+    Budget.Set(Sampling.MaxSites - Pieces.Num());
     TArray<TArray<FSite>> Per;
-    Per.SetNum(Tris.Num());
-    ParallelFor(Tris.Num(), [&](int32 I) { Cutter.Cut(Tris[I].A, Tris[I].B, Tris[I].C, Tris[I], Per[I]); });
+    Per.SetNum(Pieces.Num());
+    ParallelFor(Pieces.Num(), [&](int32 I) { Cutter.Refine(Pieces[I].A, Pieces[I].B, Pieces[I].C, Tris[Pieces[I].Tri], Pieces[I].bFaces, Per[I]); });
     for (TArray<FSite>& Each : Per)
     {
         Field.Sites.Append(MoveTemp(Each));

@@ -78,7 +78,7 @@ TSharedPtr<FJsonObject> Lay(UWorld& World, const TSharedPtr<FJsonObject>& Payloa
     TArray<FString> Skipped;
     if (!Gather(World, Payload, Field, Skipped, Why) || !BuildSites(World, Precip, Sampling, Field, Why))
     {
-        Code = Why.StartsWith(TEXT("No actor")) ? TEXT("ACTOR_NOT_FOUND") : TEXT("NO_SURFACES");
+        Code = Why.StartsWith(TEXT("No actor")) ? TEXT("ACTOR_NOT_FOUND") : Why.StartsWith(TEXT("maxSites")) ? TEXT("INVALID_ARGUMENT") : TEXT("NO_SURFACES");
         return nullptr;
     }
     Accumulate(World, Precip, Sampling, Field);
