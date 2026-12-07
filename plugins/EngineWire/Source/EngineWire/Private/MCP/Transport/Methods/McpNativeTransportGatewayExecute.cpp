@@ -20,13 +20,10 @@
 #include "MCP/Protocol/McpModernConsent.h"
 #include "Core/Security/McpConsentWindows.h"
 #include "Core/Security/McpPrequeueGate.h"
-#include "Foundation/McpIdempotencyLedger.h"
 #include "MCP/Ledger/McpReceiptLedger.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/App.h"
 #include "Misc/ScopeExit.h"
-#include "Serialization/JsonReader.h"
-#include "Serialization/JsonSerializer.h"
 
 void FMcpNativeTransport::HandleGatewayExecute(
 	const TSharedPtr<FJsonObject>& Params, const TSharedPtr<FJsonValue>& Id,
@@ -249,8 +246,9 @@ void FMcpNativeTransport::HandleGatewayExecute(
 	ON_SCOPE_EXIT { if (!bHandedOver) { McpPrequeueGate::ForgetRequestPrincipal(Context.QueueRequestId); } };
 
 	// Locally-handled tools (manage_tools) complete without queueing. This runs
-	// after validation so a local tool is held to the same canonical contract.
-	if (TryHandleLocalToolCall(
+	// after validation so a local tool is held to the same canonical contract; one the editor's state refuses goes on
+	// to that refusal (McpClaimIdempotencyKey).
+	if (!Plan.EditorStateRefusal.IsValid() && TryHandleLocalToolCall(
 			Plan.ParentTool, Plan.Arguments, Id, ClientSocket, SessionId, CorsOrigin))
 	{
 		return;
@@ -274,51 +272,14 @@ void FMcpNativeTransport::HandleGatewayExecute(
 	// completion funnel settles it. Engages only when a key was supplied.
 	if (!Context.IdempotencyId.IsEmpty())
 	{
-		const FString PrincipalIdentity = GetSessionPrincipal(SessionId).Identity;
 		// The assertions, the aggregate and select/omit are part of the call: a replay with others must not be served the
 		// first receipt.
 		const FString Fingerprint = McpCanonicalFingerprint(Plan.CapabilityId + McpExecuteContracts::FingerprintPart(ExecOptions) +
 			McpExecuteAggregate::FingerprintPart(ExecOptions) + McpExecuteSelect::FingerprintPart(ExecOptions), Plan.Arguments);
-		FString Slot;
-		FString ReplayReceiptJson;
-		const EMcpIdempotencyOutcome Outcome = FMcpIdempotencyLedger::Get().Begin(
-			PrincipalIdentity, Plan.CapabilityId, Context.IdempotencyId, Fingerprint, Slot, ReplayReceiptJson);
-		if (Outcome == EMcpIdempotencyOutcome::Replay)
+		if (const TSharedPtr<FJsonObject> Answer = McpClaimIdempotencyKey(GetSessionPrincipal(SessionId).Identity, Fingerprint, Plan, Context))
 		{
-			TSharedPtr<FJsonObject> Recorded;
-			const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(ReplayReceiptJson);
-			if (FJsonSerializer::Deserialize(Reader, Recorded) && Recorded.IsValid())
-			{
-				// The recorded receipt describes the FIRST call, so its correlation
-				// id names an exchange this client never made. Sent unchanged, a
-				// client joining on correlationId saw a mismatch it could not tell
-				// from a bug. The envelope names THIS call, `replayed` says why the
-				// body is the earlier one, and `replayedFrom` keeps the original
-				// joinable.
-				FString RecordedCorrelation;
-				if (Recorded->TryGetStringField(TEXT("correlationId"), RecordedCorrelation))
-				{
-					Recorded->SetStringField(TEXT("replayedFrom"), RecordedCorrelation);
-				}
-				Recorded->SetBoolField(TEXT("replayed"), true);
-				Recorded->SetStringField(TEXT("correlationId"), Context.CorrelationId);
-				SendReceipt(Recorded);
-				return;
-			}
-			FMcpIdempotencyLedger::Get().Abandon(Slot);
-		}
-		else if (Outcome == EMcpIdempotencyOutcome::InFlight || Outcome == EMcpIdempotencyOutcome::Conflict)
-		{
-			const FString Detail = Outcome == EMcpIdempotencyOutcome::InFlight
-				? TEXT("This idempotency key is already executing. Wait for the first call to finish and read its receipt; do not retry with the same key.")
-				: TEXT("This idempotency key was already used with different parameters. Use a new idempotency key, or resend the original parameters to replay the recorded receipt.");
-			SendReceipt(McpBuildErrorReceipt(
-				Plan.CapabilityId, McpExecutionError(TEXT("IDEMPOTENCY_CONFLICT"), Detail, false), Context));
+			SendReceipt(Answer);
 			return;
-		}
-		else if (Outcome == EMcpIdempotencyOutcome::First)
-		{
-			Context.IdempotencySlot = Slot;
 		}
 	}
 

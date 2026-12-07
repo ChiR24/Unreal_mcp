@@ -48,12 +48,19 @@ void McpSearchEmptyAdvice(FJsonObject& Out, const FString& Query);
 /** The filters a search applied, as sent. */
 TSharedPtr<FJsonObject> McpSearchFilters(const FMcpDiscoveryQuery& Input);
 
-// Refuses (OutCode and OutMessage set) a capability whose opt-in integration is off (SWITCHED_OFF, with how to turn
-// it on), one whose feature this build left out or one of whose engine roles nothing plays here (FEATURE_UNAVAILABLE,
-// naming it), one that is not a read while a Live Coding compile runs (LIVE_CODING_ACTIVE: the engine marks nothing
-// unsaved then), or one whose editorStates exclude "edit" while no Play-In-Editor world runs (EDITOR_STATE_MISMATCH).
-// Returns true when the call may proceed. Lives here so the execute validation file stays under the pure-line ceiling.
+// What McpCheckBuildGate and then McpCheckEditorStateGate refuse (OutCode and OutMessage set); true when the call may
+// proceed. Lives here so the execute validation file stays under the pure-line ceiling.
 bool McpCheckAvailabilityGate(const FMcpCapabilityRecord& Record, FString& OutCode, FString& OutMessage);
+
+// Refuses a capability whose opt-in integration is off (SWITCHED_OFF, with how to turn it on), or one whose feature
+// this build left out or one of whose engine roles nothing plays here (FEATURE_UNAVAILABLE, naming it).
+bool McpCheckBuildGate(const FMcpCapabilityRecord& Record, FString& OutCode, FString& OutMessage);
+
+// The part of that gate that depends on what the editor is doing now: refuses one that is not a read while a Live
+// Coding compile runs (LIVE_CODING_ACTIVE: the engine marks nothing unsaved then), a change while Play runs whose
+// editorStates leave Play out, and one whose editorStates exclude "edit" while no Play world runs (both
+// EDITOR_STATE_MISMATCH).
+bool McpCheckEditorStateGate(const FMcpCapabilityRecord& Record, FString& OutCode, FString& OutMessage);
 
 // Discovery (search/describe) is sourced from the generated capability store;
 // see McpNativeGatewaySearch.h and McpNativeGatewayDescribe.h.
