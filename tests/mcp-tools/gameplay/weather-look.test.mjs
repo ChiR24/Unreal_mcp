@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * compile_weather_surfaces seen in a rendered frame: a 10 m floor with a 3 m roof slab over its middle, lit by its own
- * sun and sky light. Looks are kept of the open floor and of the floor under the roof before any weather; after snow
- * (4 cm on open ground) the open view is changed around the floor and the covered view stays the same, and after rain
- * the open floor shows wet (changed again from the dry look) while the covered floor still looks dry. Needs an editor
- * that renders.
+ * compile_weather_surfaces seen in a rendered frame: a 10 m floor with a 3 m roof slab over its middle, in a level of its
+ * own lit by a sun, a sky atmosphere and a real-time sky light (outdoors by day, so a wet floor shows the sky in it).
+ * Looks are kept of the open floor and of the floor under the roof before any weather; after snow (4 cm on open ground)
+ * the open view is changed around the floor and the covered view stays the same, and after rain the open floor shows
+ * wet (changed again from the dry look) while the covered floor still looks dry. Needs an editor that renders.
  */
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -24,10 +24,9 @@ const diff = (name, camera, verdict, label) => ({ scenario: `READ: ${label}`, to
   { path: `${R}.verdict`, equals: verdict, label: verdict }] });
 
 const testCases = [
+  { scenario: 'Setup: a lit level of its own', toolName: 'build_environment', arguments: { action: 'create_lighting_enabled_level', path: `/Game/MCPTest/WeatherLookLevel_${ts}`, discardUnsaved: true }, options: { generateTest: false }, expected: 'success' },
   spawn(FLOOR, '/Engine/BasicShapes/Cube', { x: X, y: Y, z: -10 }, { scale: [10, 10, 0.2] }),
   spawn(ROOF, '/Engine/BasicShapes/Cube', { x: X, y: Y, z: 250 }, { scale: [3, 3, 0.1] }),
-  spawn(`WLSun_${ts}`, '/Script/Engine.DirectionalLight', { x: X, y: Y, z: 800 }, { rotation: { pitch: -55, yaw: 30, roll: 0 } }),
-  spawn(`WLSky_${ts}`, '/Script/Engine.SkyLight', { x: X, y: Y, z: 900 }),
   // the open floor from above one side, away from the roof; the covered floor straight down from low under the roof's
   // middle, so the view stays inside the part no flake reaches (the 15 degree cone reaches 66 cm in under the 3 m roof)
   spawn(OPEN, '/Script/Engine.CameraActor', { x: X + 350, y: Y - 350, z: 260 }, { rotation: { pitch: -70, yaw: 0, roll: 0 } }),
