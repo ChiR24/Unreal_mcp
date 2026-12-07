@@ -100,11 +100,11 @@ bool FireMaterial(UEngineWireSubsystem& Bridge, const FString& RequestId, const 
 bool ApplyLook(UEngineWireSubsystem& Bridge, const FString& RequestId, UWorld& World, const FGrid& G, const FString& Folder, const FString& Label, const TArray<double>& Preview,
                double TimeScale, double PreviewSeconds, FLook& Out, FString& Why, FString& Code)
 {
-    const FString Safe = McpPhysicsLook::AssetSafeName(Label);
+    const FString ClockName = McpPhysicsLook::AssetName(TEXT("MPC_Fire_") + Label), MaterialName = McpPhysicsLook::AssetName(TEXT("M_Fire_") + Label);
     // the clock, its default the preview time, so the editor shows the fire as it stands then
     const TSharedPtr<FJsonObject> Collection = MakeShared<FJsonObject>();
     Collection->SetStringField(TEXT("subAction"), TEXT("create_parameter_collection"));
-    Collection->SetStringField(TEXT("name"), TEXT("MPC_Fire_") + Safe);
+    Collection->SetStringField(TEXT("name"), ClockName);
     Collection->SetStringField(TEXT("path"), Folder);
     const TSharedPtr<FJsonObject> ClockRow = MakeShared<FJsonObject>();
     ClockRow->SetStringField(TEXT("name"), Vars::ClockName);
@@ -115,8 +115,7 @@ bool ApplyLook(UEngineWireSubsystem& Bridge, const FString& RequestId, UWorld& W
     {
         return false;
     }
-    Out.Clock = LoadMade<UMaterialParameterCollection>(Folder / (TEXT("MPC_Fire_") + Safe));
-    const FString MaterialName = TEXT("M_Fire_") + Safe;
+    Out.Clock = LoadMade<UMaterialParameterCollection>(Folder / ClockName);
     if (!Out.Clock || !FireMaterial(Bridge, RequestId, Folder, MaterialName, *Out.Clock, Why, Code))
     {
         Why = Out.Clock ? Why : TEXT("the fire clock's collection was made but does not load"), Code = Out.Clock ? Code : FString(FireLookFailed);

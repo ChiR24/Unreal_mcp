@@ -4,6 +4,7 @@
 
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "EngineWireSubsystem.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
 
 namespace McpPhysicsLook
 {
@@ -62,13 +63,9 @@ bool Run(UEngineWireSubsystem& Bridge, const FString& Id, const TSharedPtr<FJson
     return false;
 }
 
-FString AssetSafeName(const FString& In)
+FString AssetName(const FString& In)
 {
-    FString Out;
-    for (const TCHAR C : In)
-    {
-        Out.AppendChar(FChar::IsAlnum(C) ? C : TEXT('_'));
-    }
-    return Out;
+    const FString Kept = SanitizeAssetName(In);
+    return Kept.Len() < 64 ? Kept : SanitizeAssetName(Kept.Left(55) + FString::Printf(TEXT("_%08x"), FCrc::StrCrc32(*In)));
 }
 } // namespace McpPhysicsLook

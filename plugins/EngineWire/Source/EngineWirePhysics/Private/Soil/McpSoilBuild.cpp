@@ -31,7 +31,7 @@ FVector SoilColour(const FString& Name)
 
 UMaterial* SoilMaterial(UEngineWireSubsystem& Bridge, const FString& RequestId, const FString& Folder, const FString& Soil, FString& Why, FString& Code)
 {
-    const FString Name = TEXT("M_Soil_") + McpPhysicsLook::AssetSafeName(Soil), Path = Folder / Name;
+    const FString Name = McpPhysicsLook::AssetName(TEXT("M_Soil_") + Soil), Path = Folder / Name;
     auto Load = [&Path]() { return LoadObject<UMaterial>(nullptr, *(Path + TEXT(".") + FPackageName::GetShortName(Path)), nullptr, LOAD_NoWarn | LOAD_Quiet); };
     if (UMaterial* Made = Load())
     {

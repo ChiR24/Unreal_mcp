@@ -121,7 +121,7 @@ bool ApplyLook(UEngineWireSubsystem& Bridge, const FString& RequestId, const TAr
             return false;
         }
         AActor* Owner = B.Mesh->GetOwner();
-        const FString Name = FString::Printf(TEXT("MI_Weather_%s_%s"), *McpPhysicsLook::AssetSafeName(Owner ? Owner->GetActorLabel() : FString()), *McpPhysicsLook::AssetSafeName(B.Mesh->GetName()));
+        const FString Name = McpPhysicsLook::AssetName(FString::Printf(TEXT("MI_Weather_%s_%s"), Owner ? *Owner->GetActorLabel() : TEXT(""), *B.Mesh->GetName()));
         const FString Path = Folder / Name;
         UMaterialInstanceConstant* Instance = LoadObject<UMaterialInstanceConstant>(nullptr, *(Path + TEXT(".") + Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
         TArray<TSharedPtr<FJsonValue>> Params;

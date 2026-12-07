@@ -7,6 +7,7 @@
 // triangle are filled from their neighbours so filtering at chart edges reads no black.
 
 #include "Weather/McpWeather.h"
+#include "McpPhysicsLook.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Domains/Texture/McpTextureShared.h"
@@ -34,16 +35,6 @@ double WeatherAt(const FGrid& Grid, const FVector& P, const FVector& N, bool bSn
     });
     bFound = Weight > 0.0;
     return bFound ? Sum / Weight : 0.0;
-}
-
-FString AssetSafe(const FString& In)
-{
-    FString Out;
-    for (const TCHAR C : In)
-    {
-        Out.AppendChar(FChar::IsAlnum(C) ? C : TEXT('_'));
-    }
-    return Out;
 }
 
 uint8 Byte(double Value) { return static_cast<uint8>(FMath::Clamp(FMath::RoundToInt(Value * 255.0), 0, 255)); }
@@ -153,7 +144,7 @@ bool Bake(const FField& Field, const FPrecip& Precip, double DepthScaleCm, const
                     }
                 }
         }
-        const FString Name = FString::Printf(TEXT("T_Weather_%s_%s"), *AssetSafe(Mesh->GetOwner() ? Mesh->GetOwner()->GetActorLabel() : FString()), *AssetSafe(Mesh->GetName()));
+        const FString Name = McpPhysicsLook::AssetName(FString::Printf(TEXT("T_Weather_%s_%s"), Mesh->GetOwner() ? *Mesh->GetOwner()->GetActorLabel() : TEXT(""), *Mesh->GetName()));
         // the other channel kept from the map this mesh already has (snow and wetness are baked by separate calls)
         TArray<uint8> Pixels;
         Pixels.Init(0, N * N * 4);

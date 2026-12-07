@@ -25,6 +25,8 @@ TSharedPtr<FJsonValue> Math(const TCHAR* Id, const TCHAR* Operation, double Cons
  *  action named none). */
 bool Run(UEngineWireSubsystem& Bridge, const FString& Id, const TSharedPtr<FJsonObject>& Payload, const TCHAR* FailCode, FString& Why, FString& Code);
 
-/** In with every character that may not stand in an asset name made '_'. */
-FString AssetSafeName(const FString& In);
+/** The name a look's asset is made under and found again by: In as asset creation keeps it (SanitizeAssetName: a
+ *  character that may not stand in a name made '_', runs of '_' made one, at most 64 characters). A name that would be
+ *  cut at 64 ends in a hash of all of In, so two long names that share their first 64 characters stay two assets. */
+FString AssetName(const FString& In);
 } // namespace McpPhysicsLook
