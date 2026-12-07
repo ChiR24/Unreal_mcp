@@ -24,6 +24,7 @@
 #include "MCP/Ledger/McpReceiptLedger.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/App.h"
+#include "Misc/ScopeExit.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 
@@ -242,6 +243,11 @@ void FMcpNativeTransport::HandleGatewayExecute(
 		}
 	}
 
+	// The gate keeps the caller until the call ends. A call answered here (a local tool, a replayed receipt, a refusal)
+	// never reaches the queue, so it ends here; one handed to StreamToolCall ends at its reply or its queue refusal.
+	bool bHandedOver = false;
+	ON_SCOPE_EXIT { if (!bHandedOver) { McpPrequeueGate::ForgetRequestPrincipal(Context.QueueRequestId); } };
+
 	// Locally-handled tools (manage_tools) complete without queueing. This runs
 	// after validation so a local tool is held to the same canonical contract.
 	if (TryHandleLocalToolCall(
@@ -329,6 +335,7 @@ void FMcpNativeTransport::HandleGatewayExecute(
 	Origin.bGenerateTest = !(ExecOptions.IsValid() && ExecOptions->TryGetBoolField(TEXT("generateTest"), bGenerateTest)) || bGenerateTest;
 	McpContracts::Register(Context.QueueRequestId, McpExecuteContracts::Read(ExecOptions, TEXT("expect")),
 		McpExecuteContracts::Read(ExecOptions, TEXT("require")), Origin);
+	bHandedOver = true;
 	StreamToolCall(
 		Plan.ParentTool, Plan.DispatchAction, Plan.Arguments, Id, ClientSocket,
 		SessionId, CorsOrigin, ProgressToken, Plan.CapabilityId, Plan.OutputSchema,

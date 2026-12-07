@@ -126,7 +126,12 @@ bool FRunner::Dispatch(int32 Line, const FMcpGatewayExecutePlan& Plan, const FSt
     FMcpResponseCaptureRegistry& Capture = FMcpResponseCaptureRegistry::Get();
     // The caller's principal under the step's id too: work a step does later in a bracket of its own (RunLatentReply, as
     // an import does) is held to the caller's paths there, as the direct call's is.
-    McpPrequeueGate::RememberRequestPrincipal(StepId, Principal);
+    if (!McpPrequeueGate::RememberRequestPrincipal(StepId, Principal))
+    {
+        Steps.Last().ErrorCode = TEXT("AUTOMATION_QUEUE_FULL");
+        Steps.Last().Message = TEXT("too many calls are open in the editor to start it; nothing ran");
+        return Fail(Line, Steps.Last().ErrorCode, FString::Printf(TEXT("%s: %s."), *Plan.CapabilityId, *Steps.Last().Message));
+    }
     // Captured but no batch step: the handler opens its own undo step and recompiles, as for a direct call; placement
     // is checked once for the whole script by this request's change watch.
     Capture.Begin(StepId, false);
