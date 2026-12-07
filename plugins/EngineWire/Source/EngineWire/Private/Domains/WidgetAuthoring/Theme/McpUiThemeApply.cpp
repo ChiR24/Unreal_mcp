@@ -1,9 +1,12 @@
 // Copyright (c) 2025 EngineWire Contributors
 // The theme applied to a Widget Blueprint's tree. Text: its size to the nearest step of the type scale (by ratio), its
 // colour to its role (OnPrimary inside a button; a coloured text to the status colour nearest its hue; a grey one to
-// Text or TextMuted, whichever its lightness is nearer). Buttons: their four states to Primary, PrimaryHover,
-// PrimaryPressed and Surface (disabled), untinted otherwise. Borders to Surface. Progress bars: fill Primary, track
-// Surface. Slot padding to the nearest step of the spacing scale.
+// Text or TextMuted, whichever its lightness is nearer; on art, OnPrimary first when its lightness is nearer that than
+// Text, so ink on a light button stays ink). Buttons: their four states to Primary, PrimaryHover, PrimaryPressed and
+// Surface (disabled), untinted otherwise. Borders to Surface, at their own opacity. Progress bars: fill Primary, track
+// Surface. Slot padding to the nearest step of the spacing scale. A look drawn by art (a texture or material brush)
+// keeps its art: a tint would multiply it, so a gold button tinted Primary turned brown; a border that draws nothing
+// stays a layout border.
 #include "Domains/WidgetAuthoring/Support/McpWidgetBPLoading.h"
 #include "Domains/WidgetAuthoring/Layout/McpWidgetSlotAlignment.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
@@ -36,6 +39,15 @@ double Snap(double Value, const TArray<double> &Scale) {
 double HueGap(double A, double B) { return FMath::Abs(FMath::Fmod(A - B + 540.0, 360.0) - 180.0); }
 } // namespace
 
+bool DrawsArt(const FSlateBrush &Brush) { return Brush.DrawAs != ESlateBrushDrawType::NoDrawType && Brush.GetResourceObject() != nullptr; }
+
+bool ButtonDrawsArt(const UButton &Button) {
+  const FButtonStyle &Style = MCP_UBUTTON_GET_STYLE(&Button);
+  return DrawsArt(Style.Normal) || DrawsArt(Style.Hovered) || DrawsArt(Style.Pressed);
+}
+
+bool BorderDrawsNothing(const UBorder &Border) { return Border.Background.DrawAs == ESlateBrushDrawType::NoDrawType || MCP_UBORDER_GET_BRUSH_COLOR(&Border).A <= 0.f; }
+
 const UButton *ButtonOf(const UWidget &Widget) {
   for (const UWidget *At = Widget.GetParent(); At; At = At->GetParent()) {
     if (const UButton *Button = Cast<UButton>(At)) {
@@ -47,11 +59,14 @@ const UButton *ButtonOf(const UWidget &Widget) {
 
 TArray<FColor> BacksOf(const UWidget &Widget, const FTheme &Theme) {
   for (const UWidget *At = Widget.GetParent(); At; At = At->GetParent()) {
-    if (Cast<UButton>(At)) {
-      return {Theme[ERole::Primary], Theme[ERole::PrimaryHover], Theme[ERole::PrimaryPressed]};
+    if (const UButton *Button = Cast<UButton>(At)) {
+      return ButtonDrawsArt(*Button) ? TArray<FColor>() : TArray<FColor>{Theme[ERole::Primary], Theme[ERole::PrimaryHover], Theme[ERole::PrimaryPressed]};
     }
     if (const UBorder *Border = Cast<UBorder>(At)) {
-      if (MCP_UBORDER_GET_BRUSH_COLOR(Border).A >= 0.99f) {
+      if (DrawsArt(Border->Background)) {
+        return {};
+      }
+      if (!BorderDrawsNothing(*Border) && MCP_UBORDER_GET_BRUSH_COLOR(Border).A >= 0.99f) {
         return {MCP_UBORDER_GET_BRUSH_COLOR(Border).ToFColor(true)};
       }
     }
@@ -68,11 +83,17 @@ int32 SizeStep(double Points, const TArray<int32> &Scale) {
 }
 
 ERole TextRole(const UTextBlock &Text, const FTheme &Theme) {
-  if (ButtonOf(Text)) {
+  const UButton *Button = ButtonOf(Text);
+  if (Button && !ButtonDrawsArt(*Button)) {
     return ERole::OnPrimary;
   }
   const FSlateColor Slate = MCP_UTEXTBLOCK_GET_COLOR(&Text);
   const FLch Was = ToLch(Slate.IsColorSpecified() ? Slate.GetSpecifiedColor().ToFColor(true) : Theme[ERole::Text]);
+  // On art the text keeps its side of the art first: ink on a light button is OnPrimary when that is the theme's dark
+  // text (the light text roles of a dark page would wash it out), whatever tint the ink has.
+  if (BacksOf(Text, Theme).Num() == 0 && FMath::Abs(Was.L - ToLch(Theme[ERole::OnPrimary]).L) < FMath::Abs(Was.L - ToLch(Theme[ERole::Text]).L)) {
+    return ERole::OnPrimary;
+  }
   if (Was.C > 0.06) {
     ERole Best = ERole::Accent;
     for (const ERole Role : {ERole::Danger, ERole::Success, ERole::Warning}) {
@@ -84,7 +105,7 @@ ERole TextRole(const UTextBlock &Text, const FTheme &Theme) {
 }
 
 void Apply(UWidgetBlueprint &Widget, const FTheme &Theme, const TSharedPtr<FJsonObject> &Report) {
-  int32 Texts = 0, Sized = 0, Buttons = 0, Borders = 0, Bars = 0, Paddings = 0;
+  int32 Texts = 0, Sized = 0, Buttons = 0, Borders = 0, Bars = 0, Paddings = 0, Art = 0;
   TArray<UWidget *> All;
   if (Widget.WidgetTree) {
     Widget.WidgetTree->GetAllWidgets(All);
@@ -100,7 +121,9 @@ void Apply(UWidgetBlueprint &Widget, const FTheme &Theme, const TSharedPtr<FJson
       Text->SetFont(Font);
       Text->SetColorAndOpacity(FSlateColor(Lin(Theme[TextRole(*Text, Theme)])));
       ++Texts;
-    } else if (UButton *Button = Cast<UButton>(Each)) {
+    } else if (UButton *Button = Cast<UButton>(Each); Button && ButtonDrawsArt(*Button)) {
+      ++Art;
+    } else if (Button) {
       FButtonStyle Style = MCP_UBUTTON_GET_STYLE(Button);
       Style.Normal.TintColor = FSlateColor(Lin(Theme[ERole::Primary]));
       Style.Hovered.TintColor = FSlateColor(Lin(Theme[ERole::PrimaryHover]));
@@ -110,15 +133,25 @@ void Apply(UWidgetBlueprint &Widget, const FTheme &Theme, const TSharedPtr<FJson
       Button->SetBackgroundColor(FLinearColor::White);
       Button->SetColorAndOpacity(FLinearColor::White);
       ++Buttons;
-    } else if (UBorder *Border = Cast<UBorder>(Each)) {
-      Border->SetBrushColor(Lin(Theme[ERole::Surface]));
+    } else if (UBorder *Border = Cast<UBorder>(Each); Border && DrawsArt(Border->Background)) {
+      ++Art;
+    } else if (Border && !BorderDrawsNothing(*Border)) {
+      FLinearColor Color = Lin(Theme[ERole::Surface]);
+      Color.A = MCP_UBORDER_GET_BRUSH_COLOR(Border).A; // a glass panel stays glass
+      Border->SetBrushColor(Color);
       ++Borders;
     } else if (UProgressBar *Bar = Cast<UProgressBar>(Each)) {
       FProgressBarStyle Style = MCP_UPROGRESSBAR_GET_STYLE(Bar);
-      Style.BackgroundImage.TintColor = FSlateColor(Lin(Theme[ERole::Surface]));
-      MCP_UPROGRESSBAR_SET_STYLE(Bar, Style);
-      Bar->SetFillColorAndOpacity(Lin(Theme[ERole::Primary]));
-      ++Bars;
+      const bool bArtTrack = DrawsArt(Style.BackgroundImage), bArtFill = DrawsArt(Style.FillImage);
+      if (!bArtTrack) {
+        Style.BackgroundImage.TintColor = FSlateColor(Lin(Theme[ERole::Surface]));
+        MCP_UPROGRESSBAR_SET_STYLE(Bar, Style);
+      }
+      if (!bArtFill) {
+        Bar->SetFillColorAndOpacity(Lin(Theme[ERole::Primary]));
+      }
+      Art += bArtTrack || bArtFill ? 1 : 0;
+      Bars += bArtTrack && bArtFill ? 0 : 1;
     }
     if (FMargin *Pad = Each->Slot ? WidgetAuthoringHelpers::FindSlotPadding(Each->Slot) : nullptr) {
       const FMargin Was = *Pad;
@@ -129,7 +162,7 @@ void Apply(UWidgetBlueprint &Widget, const FTheme &Theme, const TSharedPtr<FJson
     }
   }
   const TPair<const TCHAR *, int32> Counts[] = {{TEXT("texts"), Texts}, {TEXT("textsResized"), Sized}, {TEXT("buttons"), Buttons}, {TEXT("borders"), Borders},
-                                                {TEXT("progressBars"), Bars}, {TEXT("paddingsSnapped"), Paddings}};
+                                                {TEXT("progressBars"), Bars}, {TEXT("paddingsSnapped"), Paddings}, {TEXT("keptArt"), Art}};
   for (const TPair<const TCHAR *, int32> &Each : Counts) {
     Report->SetNumberField(Each.Key, Each.Value);
   }

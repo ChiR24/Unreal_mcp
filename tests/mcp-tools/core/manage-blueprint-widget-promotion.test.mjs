@@ -150,7 +150,21 @@ const testCases = [
   { scenario: 'Setup: an icon past the right edge of a 1920 screen', toolName: 'manage_blueprint', arguments: auditTree(1850, 100, 120, 60, { type: 'Image', name: 'EdgeIcon' }), expected: 'success' },
   // A hidden part was skipped without a word: a menu whose panels show only at runtime read "no findings".
   { scenario: 'Setup: a collapsed tip', toolName: 'manage_blueprint', arguments: auditTree(400, 900, 300, 30, { type: 'TextBlock', name: 'HiddenTip', text: 'Shown later', visibility: 'Collapsed' }), expected: 'success' },
+  // Contrast is measured against what is drawn behind the letters: a label a panel is drawn over is covered (not judged
+  // against the panel), white on a white panel reads 1:1, and the same white text outlined in black reads on it.
+  // A tab's two states in one place: the resting label under the selected look, which carries its own dark label.
+  { scenario: 'Setup: a label with a panel drawn over it, and that panel\'s own label in the same place', toolName: 'manage_blueprint', arguments: auditTree(1200, 200, 300, 60, { type: 'Overlay', name: 'StateSwap', children: [
+    { type: 'TextBlock', name: 'CoveredLabel', text: 'Under the lid', fontSize: 24, color: [1, 1, 1, 1], slot: { hAlign: 'fill', vAlign: 'fill' } },
+    { type: 'Border', name: 'Lid', color: [0.9, 0.75, 0.1, 1], slot: { hAlign: 'fill', vAlign: 'fill' }, children: [
+      { type: 'TextBlock', name: 'LidLabel', text: 'Under the lid', fontSize: 24, color: [0.03, 0.03, 0.1, 1] }] }] }), expected: 'success' },
+  { scenario: 'Setup: white text on a white panel', toolName: 'manage_blueprint', arguments: auditTree(1200, 320, 300, 60, { type: 'Border', name: 'WhitePanel', color: [1, 1, 1, 1], children: [
+    { type: 'TextBlock', name: 'BareLabel', text: 'Snow', fontSize: 24, color: [1, 1, 1, 1] }] }), expected: 'success' },
+  { scenario: 'Setup: white text outlined in black on a white panel', toolName: 'manage_blueprint', arguments: auditTree(1200, 440, 300, 60, { type: 'Border', name: 'WhitePanel2', color: [1, 1, 1, 1], children: [
+    { type: 'TextBlock', name: 'HaloLabel', text: 'Snow', fontSize: 24, color: [1, 1, 1, 1], outline: 2, outlineColor: [0, 0, 0, 1] }] }), expected: 'success' },
   { scenario: 'READ: audit_widget finds each problem at two sizes', toolName: 'manage_blueprint', arguments: auditArgs('audit_widget', { resolutions: ['1920x1080', '1280x720'], touch: true, safeZone: 0.95, image: true }), expected: 'success', assertions: [
+    { path: 'structuredContent.result.findings', includesObject: { kind: 'covered_text', widget: 'CoveredLabel' }, label: 'the label under the lid is covered' },
+    { path: 'structuredContent.result.findings', includesObject: { kind: 'low_contrast', widget: 'BareLabel' }, label: 'white on white reads 1:1' },
+    { path: 'structuredContent.result.counts.low_contrast', equals: 2, label: 'only the faint and the bare labels read low: not the covered one, not the dark one on the lid, not the outlined one' },
     { path: 'structuredContent.result.counts.clipped_text', gte: 1, label: 'the narrow label is cut off' },
     { path: 'structuredContent.result.counts.overlap', gte: 1, label: 'the two buttons overlap' },
     { path: 'structuredContent.result.counts.small_target', gte: 1, label: 'the 30 px button is too small to touch' },

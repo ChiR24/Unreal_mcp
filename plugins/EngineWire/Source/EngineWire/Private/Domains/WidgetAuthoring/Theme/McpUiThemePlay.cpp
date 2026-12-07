@@ -2,7 +2,7 @@
 // compile_ui_theme's Play test (keepPlayTest, McpPlayTests::KeepCompiled): each themed Widget Blueprint put on the
 // player's screen, and what the theme says of it judged as the game draws it, once its Construct and any game code
 // have run: every text in its role's colour at its type step, every button's normal, hovered and pressed states, and
-// every border in theirs.
+// every border in theirs (a look drawn by art, which the theme leaves as drawn, is not).
 // A widget that a Blueprint restyles at run time, or a designer edit that leaves the theme, fails it.
 #include "Domains/WidgetAuthoring/Theme/McpUiTheme.h"
 
@@ -46,13 +46,13 @@ TArray<FString> PlayFacts(const TArray<UWidgetBlueprint *> &Widgets, TArray<McpP
       if (const UTextBlock *Text = Cast<UTextBlock>(Each)) {
         Rgb(At + TEXT(".ColorAndOpacity.SpecifiedColor"), MCP_UTEXTBLOCK_GET_COLOR(Text).GetSpecifiedColor(), Out);
         Out.Add(FString::Printf(TEXT("inPlay %s.Font.Size == %d"), *At, FMath::RoundToInt(double(McpTextBlockFont(Text).Size))));
-      } else if (const UButton *Button = Cast<UButton>(Each)) {
+      } else if (const UButton *Button = Cast<UButton>(Each); Button && !ButtonDrawsArt(*Button)) {
         // Each state the theme styles: what the button is drawn in at rest, under the pointer and held down.
         const FButtonStyle& Style = MCP_UBUTTON_GET_STYLE(Button);
         Rgb(At + TEXT(".WidgetStyle.Normal.TintColor.SpecifiedColor"), Style.Normal.TintColor.GetSpecifiedColor(), Out);
         Rgb(At + TEXT(".WidgetStyle.Hovered.TintColor.SpecifiedColor"), Style.Hovered.TintColor.GetSpecifiedColor(), Out);
         Rgb(At + TEXT(".WidgetStyle.Pressed.TintColor.SpecifiedColor"), Style.Pressed.TintColor.GetSpecifiedColor(), Out);
-      } else if (const UBorder *Border = Cast<UBorder>(Each)) {
+      } else if (const UBorder *Border = Cast<UBorder>(Each); Border && !DrawsArt(Border->Background) && !BorderDrawsNothing(*Border)) {
         Rgb(At + TEXT(".BrushColor"), MCP_UBORDER_GET_BRUSH_COLOR(Border), Out);
       }
       if (Out.Num() >= MaxFacts) {

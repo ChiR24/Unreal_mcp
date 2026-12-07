@@ -4,6 +4,7 @@
 
 #include "Blueprint/UserWidget.h"
 #include "Blueprint/WidgetTree.h"
+#include "Components/TextBlock.h"
 #include "Components/Widget.h"
 #include "Editor.h"
 #include "Engine/TextureRenderTarget2D.h"
@@ -23,9 +24,34 @@
 
 namespace WidgetAuthoringHelpers
 {
+namespace
+{
+// The text blocks drawn in Widget, those of the User Widgets nested in it too (a tree's walk does not enter them), by
+// the names audit_widget gives them.
+void McpShownTexts(const UUserWidget& Widget, const FString& Prefix, TArray<TPair<FString, UTextBlock*>>& Out)
+{
+    if (!Widget.WidgetTree)
+    {
+        return;
+    }
+    Widget.WidgetTree->ForEachWidget([&Out, &Prefix](UWidget* Child)
+    {
+        const TSharedPtr<SWidget> Cached = Child ? Child->GetCachedWidget() : nullptr;
+        if (UTextBlock* Text = Cast<UTextBlock>(Child); Text && Cached.IsValid() && Cached->GetVisibility().IsVisible())
+        {
+            Out.Add({Prefix + Text->GetName(), Text});
+        }
+        else if (const UUserWidget* Nested = Cast<UUserWidget>(Child))
+        {
+            McpShownTexts(*Nested, Prefix + Nested->GetName() + TEXT("."), Out);
+        }
+    });
+}
+} // namespace
+
 // The preview used to open and focus the Widget Blueprint editor and return no image at all.
 bool McpDrawWidget(UWidgetBlueprint* WidgetBP, FIntPoint Size, TArray<FColor>& OutPixels, FString& OutError,
-                   TFunctionRef<void(UUserWidget& Widget, float Scale)> Inspect)
+                   TFunctionRef<void(UUserWidget& Widget, float Scale)> Inspect, FMcpTextLayers* OutLayers)
 {
     UWorld* World = McpHandlerUtils::GetEditorWorld();
     UClass* Class = WidgetBP->GeneratedClass;
@@ -80,6 +106,33 @@ bool McpDrawWidget(UWidgetBlueprint* WidgetBP, FIntPoint Size, TArray<FColor>& O
     FTextureRenderTargetResource* Resource = Target->GameThread_GetRenderTargetResource();
     const bool bRead = Resource && Resource->ReadPixels(OutPixels) && OutPixels.Num() == Size.X * Size.Y;
     Inspect(*Widget, Scale);
+    if (bRead && OutLayers)
+    {
+        // This instance is the drawing's own (transient): recolouring and hiding its texts touches nothing saved.
+        TArray<TPair<FString, UTextBlock*>> Texts;
+        McpShownTexts(*Widget, FString(), Texts);
+        const auto Draw = [&](TArray<FColor>& Into)
+        {
+            Renderer->DrawWidget(Target, Slate, Scale, FVector2D(Size.X, Size.Y), 0.f);
+            FlushRenderingCommands();
+            if (!Resource->ReadPixels(Into) || Into.Num() != Size.X * Size.Y)
+            {
+                Into.Reset();
+            }
+        };
+        for (int32 I = 0; I < Texts.Num() && I < McpTextProbeCodes; ++I)
+        {
+            OutLayers->Codes.Add(Texts[I].Key, McpTextProbeCode(I));
+            Texts[I].Value->SetShadowColorAndOpacity(FLinearColor::Transparent);
+            Texts[I].Value->SetColorAndOpacity(FSlateColor(FLinearColor::FromSRGBColor(McpTextProbeCode(I))));
+        }
+        Draw(OutLayers->Probe);
+        for (const TPair<FString, UTextBlock*>& Text : Texts)
+        {
+            Text.Value->GetCachedWidget()->SetVisibility(EVisibility::Hidden);
+        }
+        Draw(OutLayers->Behind);
+    }
     BeginCleanup(Renderer);
     Widget->MarkAsGarbage();
     if (!bRead)

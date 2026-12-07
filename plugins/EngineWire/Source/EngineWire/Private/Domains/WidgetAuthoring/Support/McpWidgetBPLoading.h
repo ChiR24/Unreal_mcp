@@ -23,11 +23,27 @@ FMargin* FindSlotPadding(UPanelSlot* Slot);
 // LoadWidgetBlueprint, or null after refusing "Widget blueprint not found" (NOT_FOUND).
 UWidgetBlueprint* LoadWidgetBlueprintOrReply(UEngineWireSubsystem& Subsystem, const FString& RequestId,
                                              const TSharedPtr<FMcpBridgeWebSocket>& Socket, const FString& WidgetPath);
+// The same drawing twice more, for what is behind each text block: Probe with each text block in a probe colour of its
+// own (Codes, by the name audit_widget gives it: 'Outer.Inner' inside a nested User Widget) and no shadow, so its
+// glyphs show wherever they are not covered, whatever their own colour, and two texts drawn in one place are told
+// apart; Behind with every text block hidden (its room kept), so what each is drawn over shows. Raw pixels as
+// OutPixels; empty when not drawn. Text blocks past McpTextProbeCodes have no code (they are measured without layers).
+struct FMcpTextLayers
+{
+    TArray<FColor> Probe;
+    TArray<FColor> Behind;
+    TMap<FString, FColor> Codes;
+};
+constexpr int32 McpTextProbeCodes = 225;
+// The I-th probe colour: red and green 16 apart (15 x 15), blue full, so a pixel of one is never read as another's.
+inline FColor McpTextProbeCode(int32 I) { return FColor(uint8(16 + 16 * (I % 15)), uint8(16 + 16 * (I / 15 % 15)), 255, 255); }
+
 // Draws WidgetBP offscreen the way the game would at Size (the project's DPI curve applied, Scale), with the designer
 // flags of its thumbnail: Construct graphs do not run, and each widget keeps the visibility it is saved with.
-// OutPixels are the raw pixels (alpha 0 where nothing drew); Inspect sees the laid-out widget before it is dropped.
+// OutPixels are the raw pixels (alpha 0 where nothing drew); Inspect sees the laid-out widget before it is dropped;
+// OutLayers, when given, gets the text layers after it.
 bool McpDrawWidget(UWidgetBlueprint* WidgetBP, FIntPoint Size, TArray<FColor>& OutPixels, FString& OutError,
-                   TFunctionRef<void(UUserWidget& Widget, float Scale)> Inspect);
+                   TFunctionRef<void(UUserWidget& Widget, float Scale)> Inspect, FMcpTextLayers* OutLayers = nullptr);
 // A pixel of that picture over the preview's dark backdrop (24, 24, 28), by its alpha: white text on nothing still reads.
 inline FColor McpOverPreviewBackdrop(const FColor& Pixel, const FColor& Backdrop = FColor(24, 24, 28))
 {

@@ -13,8 +13,10 @@
 
 class FJsonObject;
 class UBlueprint;
+class UBorder;
 class UEngineWireSubsystem;
 class UButton;
+struct FSlateBrush;
 class UTextBlock;
 class UWidget;
 class UWidgetBlueprint;
@@ -76,8 +78,16 @@ TArray<FString> Misses(const FSpec &Spec, const FTheme &Theme);
 UBlueprint *WriteAsset(UEngineWireSubsystem &Bridge, const FString &RequestId, const FString &Path, const FSpec &Spec, const FTheme &Theme, FString &OutWhy);
 bool ReadAsset(const UBlueprint &Asset, FSpec &OutSpec, FTheme &OutTheme);
 
+// A look drawn by art (a texture or material brush): its colours are the art's, so the theme leaves it as drawn, and a
+// text on it is judged from the drawing (the render rule), not from the tree. A border that draws nothing (no draw
+// type, or a clear colour) is a layout border the theme leaves alone.
+bool DrawsArt(const FSlateBrush &Brush);
+bool ButtonDrawsArt(const UButton &Button); // its rest, hover or pressed look
+bool BorderDrawsNothing(const UBorder &Border);
+
 // How a widget sits in the theme: the button it is in, the colours a text is drawn on (its button's three states, its
-// opaque border's colour, else the theme's background), the type step nearest a size, and a text's colour role.
+// opaque border's colour, else the theme's background; none when that is art), the type step nearest a size, and a
+// text's colour role.
 const UButton *ButtonOf(const UWidget &Widget);
 TArray<FColor> BacksOf(const UWidget &Widget, const FTheme &Theme);
 int32 SizeStep(double Points, const TArray<int32> &Scale);
