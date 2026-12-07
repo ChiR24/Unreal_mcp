@@ -9,18 +9,54 @@ TArray<FVector3d> SkinSurface(const McpAutoRig::FTarget& T, const TArray<TArray<
 	const TArray<FVector3d>& From = Rest ? *Rest : T.Surface.Positions;
 	TArray<FVector3d> P;
 	P.SetNum(From.Num());
-	for (int32 V = 0; V < P.Num(); ++V)
-	{
-		FVector3d Sum = FVector3d::ZeroVector;
-		float Total = 0.f;
-		for (const McpAutoRig::FInfluence& I : W[V])
-		{
-			Sum += I.Weight * Comp[I.Bone].TransformPosition(T.Skeleton.Bones[I.Bone].Component.InverseTransformPosition(From[V]));
-			Total += I.Weight;
-		}
-		P[V] = Total > 0.f ? Sum / Total : From[V];
-	}
+	for (int32 V = 0; V < P.Num(); ++V) P[V] = SkinVertex(T, W[V], Comp, From[V]);
 	return P;
+}
+
+FVector3d SkinVertex(const McpAutoRig::FTarget& T, const TArray<McpAutoRig::FInfluence>& W, const TArray<FTransform>& Comp, const FVector3d& Rest)
+{
+	FVector3d Sum = FVector3d::ZeroVector;
+	float Total = 0.f;
+	for (const McpAutoRig::FInfluence& I : W)
+	{
+		Sum += I.Weight * Comp[I.Bone].TransformPosition(T.Skeleton.Bones[I.Bone].Component.InverseTransformPosition(Rest));
+		Total += I.Weight;
+	}
+	return Total > 0.f ? Sum / Total : Rest;
+}
+
+double RegionVolume(const McpAutoRig::FTarget& T, const TArray<TArray<McpAutoRig::FInfluence>>& W, const TArray<FTransform>& Comp, const TArray<int32>& Region, const FVector3d& O)
+{
+	TMap<int32, FVector3d> Posed;
+	auto At = [&](int32 V) -> FVector3d
+	{
+		if (const FVector3d* P = Posed.Find(V)) return *P;
+		return Posed.Add(V, SkinVertex(T, W[V], Comp, T.Surface.Positions[V]) - O);
+	};
+	const TArray<int32>& Tris = T.Surface.Triangles;
+	double Volume = 0.0;
+	for (const int32 Tr : Region) Volume += (At(Tris[3 * Tr]) | (At(Tris[3 * Tr + 1]) ^ At(Tris[3 * Tr + 2]))) / 6.0;
+	return Volume;
+}
+
+double HoldVolume(const TArray<int32>& Parents, const FChain& Chain, double S, const FVector3d& Axis, const TArray<FTransform>& Local, const TArray<FTransform>& Comp, TFunctionRef<double(const TArray<FTransform>&)> Change)
+{
+	constexpr double Tolerance = 1e-4, MaxThin = 3.0;
+	auto Try = [&](double Thin) { TArray<FTransform> L = Local, C = Comp; StretchPose(Parents, Chain, S, Axis, Thin, L, C); return Change(C); };
+	if (FMath::IsNearlyEqual(S, 1.0)) return 0.5;
+	double Lo = 0.5, FLo = Try(Lo);
+	if (FMath::Abs(FLo) <= Tolerance) return Lo;
+	// The region's volume moves one way with Thin (thinner across as the chain stretches): bracket the root from the
+	// rigid 1/2 towards the side it lies on, then bisect it.
+	double Hi = FLo * (S > 1.0 ? 1.0 : -1.0) > 0.0 ? MaxThin : 0.0, FHi = Try(Hi);
+	if (FLo * FHi > 0.0) return FMath::Abs(FHi) < FMath::Abs(FLo) ? Hi : Lo;   // out of reach: the nearest end
+	for (int32 It = 0; It < 40 && FMath::Abs(Hi - Lo) > 1e-6; ++It)
+	{
+		const double Mid = 0.5 * (Lo + Hi), FMid = Try(Mid);
+		if (FMath::Abs(FMid) <= Tolerance) return Mid;
+		if (FMid * FLo > 0.0) { Lo = Mid; FLo = FMid; } else { Hi = Mid; FHi = FMid; }
+	}
+	return FMath::Abs(FLo) < FMath::Abs(FHi) ? Lo : Hi;
 }
 
 void ComposePose(const TArray<int32>& Parents, const TArray<FTransform>& Local, TArray<FTransform>& Comp)
@@ -51,7 +87,7 @@ FTransform LocalUnder(const FTransform& Parent, const FQuat& Rotation, const FVe
 }
 } // namespace
 
-void StretchPose(const TArray<int32>& Parents, const FChain& Chain, double S, const FVector3d& AxisIn, bool bPreserve, TArray<FTransform>& Local, TArray<FTransform>& Comp)
+void StretchPose(const TArray<int32>& Parents, const FChain& Chain, double S, const FVector3d& AxisIn, double Thin, TArray<FTransform>& Local, TArray<FTransform>& Comp)
 {
 	const int32 N = Chain.Bones.Num();
 	if (N < 2 || S <= 0.0) return;
@@ -59,7 +95,7 @@ void StretchPose(const TArray<int32>& Parents, const FChain& Chain, double S, co
 	FVector3d A = AxisIn.GetSafeNormal();
 	if (A.IsNearlyZero()) A = (Comp[Chain.Bones.Last()].GetLocation() - P0).GetSafeNormal();
 	if (A.IsNearlyZero()) return;
-	const double Across = bPreserve ? 1.0 / FMath::Sqrt(S) : 1.0;
+	const double Across = FMath::Pow(S, -Thin);
 	auto Map = [&](const FVector3d& V) { const double Along = V | A; return S * Along * A + Across * (V - Along * A); };
 	TArray<FVector3d> P;
 	TArray<FQuat> R;
@@ -78,7 +114,7 @@ void StretchPose(const TArray<int32>& Parents, const FChain& Chain, double S, co
 		const FVector3d D2 = Map(D);
 		const double Sigma = D.Size() > 1e-6 ? D2.Size() / D.Size() : 1.0;
 		R.Add((FQuat::FindBetweenVectors(D, D2) * C.GetRotation()).GetNormalized());
-		const double Cross = bPreserve ? 1.0 / FMath::Sqrt(Sigma) : 1.0;
+		const double Cross = FMath::Pow(Sigma, -Thin);
 		FVector3d Sc(Cross);
 		Sc[AxisOf(Local[Chain.Bones[I + 1]].GetTranslation())] = Sigma;
 		Scale.Add(Sc);

@@ -3,7 +3,8 @@
 // animation_physics compile_squash_stretch: a clip's bone chains stretched and squashed key by key (StretchPose), by
 // keyed amounts or by how fast each chain moves, written as a new sequence with the bones' scale tracks, read back,
 // and proved on the mesh's own skin: each chain's region skinned in every key holds its volume, where the same
-// stretch without the cross-section's 1/sqrt(s) does not.
+// stretch without thinning across does not. The cross-section is s^-t with t solved per key on the skin itself
+// (HoldVolume): the rigid 1/sqrt(s) holds a region bound to its chain alone, not one smooth weights share.
 
 #include "Stylized/McpStylizedSkin.h"
 #include "Locomotion/McpLocomotionClip.h"
@@ -150,8 +151,9 @@ bool HandleCompileSquashStretch(UEngineWireSubsystem& Self, const FString& Reque
 	TArray<TArray<FTransform>> OutLocal, OutComp;
 	OutLocal.SetNum(NK);
 	OutComp.SetNum(NK);
-	TArray<double> MaxChange, MaxNaive, MaxStretch, Reached;
+	TArray<double> MaxChange, MaxNaive, MaxStretch, Reached, ThinLo, ThinHi;
 	MaxChange.Init(0.0, Chains.Num()); MaxNaive.Init(0.0, Chains.Num()); MaxStretch.Init(1.0, Chains.Num()); Reached.Init(0.0, Chains.Num());
+	ThinLo.Init(0.5, Chains.Num()); ThinHi.Init(0.5, Chains.Num());
 	for (int32 K = 0; K < NK; ++K)
 	{
 		TArray<FTransform> Local, Comp;
@@ -168,8 +170,14 @@ bool HandleCompileSquashStretch(UEngineWireSubsystem& Self, const FString& Reque
 			const double S = C.bVelocity ? FMath::Clamp(1.0 + C.Gain * Motion.Size() / 100.0, C.Min, C.Max) : StretchAt(C, K * Dt);
 			const FVector3d Axis = C.bAlongMotion ? Motion.GetSafeNormal() : FVector3d::ZeroVector;
 			const double Chord = FVector3d::Dist(Comp[C.Chain.Bones[0]].GetLocation(), Comp[C.Chain.Bones.Last()].GetLocation());
-			StretchPose(Parents, C.Chain, S, Axis, true, Local, Comp);
-			StretchPose(Parents, C.Chain, S, Axis, false, NaiveLocal, NaiveComp);
+			const FVector3d O = ClipComp[C.Chain.Bones[0]].GetLocation();
+			const double V0 = RegionVolume(T, W, ClipComp, C.Region, O);
+			const double Thin = FMath::Abs(V0) < 1e-6 ? 0.5 : HoldVolume(Parents, C.Chain, S, Axis, Local, Comp,
+				[&](const TArray<FTransform>& Posed) { return RegionVolume(T, W, Posed, C.Region, O) / V0 - 1.0; });
+			ThinLo[I] = FMath::Min(ThinLo[I], Thin);
+			ThinHi[I] = FMath::Max(ThinHi[I], Thin);
+			StretchPose(Parents, C.Chain, S, Axis, Thin, Local, Comp);
+			StretchPose(Parents, C.Chain, S, Axis, 0.0, NaiveLocal, NaiveComp);
 			if (FMath::Abs(S - 1.0) > FMath::Abs(MaxStretch[I] - 1.0))
 			{
 				MaxStretch[I] = S;
@@ -201,6 +209,7 @@ bool HandleCompileSquashStretch(UEngineWireSubsystem& Self, const FString& Reque
 			Row->SetNumberField(TEXT("reachedStretch"), Reached[I]);
 			Row->SetNumberField(TEXT("volumeChange"), MaxChange[I]);
 			Row->SetNumberField(TEXT("naiveVolumeChange"), MaxNaive[I]);
+			Row->SetArrayField(TEXT("crossExponent"), {MakeShared<FJsonValueNumber>(McpCharJson::RoundTo(ThinLo[I], 0.0001)), MakeShared<FJsonValueNumber>(McpCharJson::RoundTo(ThinHi[I], 0.0001))});
 			return MaxChange[I];
 		});
 }

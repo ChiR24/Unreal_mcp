@@ -2,8 +2,9 @@
 // Stylized rigging on a copy of the tutorial human: free-form deformation lattices written as basis morph targets
 // and proved against the Bernstein sum on what the mesh's build made (the engine's morph threshold explains the rest,
 // and a finer one closes it); volume-preserving squash and stretch baked into the walk, holding each chain's skinned
-// volume where the naive stretch does not; co-articulated speech with layers and blinks baked onto the rig's own
-// morph targets, every bilabial closing; and the whole rig swept through its range for faces pushed through each other.
+// volume where the naive stretch does not (on a smooth skin too, its cross-section solved on the skin); co-articulated
+// speech with layers and blinks baked onto the rig's own morph targets, every bilabial closing; and the whole rig swept
+// through its range for faces pushed through each other.
 // (tests/mcp-tools/gameplay/stylized-rig.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -62,6 +63,15 @@ const testCases = [
   { scenario: 'STRETCH: a leg squashed to 0.6 along its chord', toolName: 'animation_physics', arguments: { action: 'compile_squash_stretch', animationPath: WALK, chains: [{ start: 'thigh_r', end: 'foot_r', stretch: 0.6, axis: 'chord' }], outputPath: `${DIR}/Walk_Leg`, save: false }, expected: 'success', awaitTask: true, timeoutMs: 900000, assertions: [
     { path: `${R}.verdict`, equals: 'pass', label: 'kept' },
     { path: `${R}.chains.0.reachedStretch`, lte: 0.61, label: 'the leg is six tenths as long' },
+  ] },
+  { scenario: 'Setup: a third copy, its skin re-solved by bounded biharmonic weights (smooth, shared across the spine)', toolName: 'manage_asset', arguments: { action: 'duplicate', sourcePath: `${TUTORIAL}/TutorialTPP`, destinationPath: `${HERO}3` }, expected: 'success', timeoutMs: 60000 },
+  { scenario: 'Setup: the smooth skin', toolName: 'animation_physics', arguments: { action: 'solve_skin_weights', skeletalMeshPath: `${HERO}3`, save: true }, expected: 'success', awaitTask: true, timeoutMs: 900000, assertions: [
+    { path: `${R}.written`, equals: true, label: 'written' },
+  ] },
+  { scenario: 'STRETCH: the spine to 1.15 on the smooth skin: the cross-section solved past 1/sqrt(s) holds the volume', toolName: 'animation_physics', arguments: { action: 'compile_squash_stretch', animationPath: WALK, skeletalMeshPath: `${HERO}3`, outputPath: `${DIR}/Walk_Smooth`, save: false, chains: [{ name: 'spine', start: 'spine_01', end: 'head', stretch: [[0, 1], [0.3, 1.15], [0.6, 0.9], [0.9, 1]] }] }, expected: 'success', awaitTask: true, timeoutMs: 900000, assertions: [
+    { path: `${R}.verdict`, equals: 'pass', label: 'volume kept' },
+    { path: `${R}.chains.0.volumeChange`, lte: 0.03, label: 'the region keeps its volume' },
+    { path: `${R}.chains.0.crossExponent.1`, gte: 0.55, label: 'thinner across than the rigid 1/sqrt(s), which the shared weights soften' },
   ] },
   { scenario: 'ERROR: a chain whose end is not below its start', toolName: 'animation_physics', arguments: { action: 'compile_squash_stretch', animationPath: WALK, chains: [{ start: 'hand_l', end: 'head', stretch: 1.2 }] }, expected: 'error|BONE_NOT_FOUND' },
 

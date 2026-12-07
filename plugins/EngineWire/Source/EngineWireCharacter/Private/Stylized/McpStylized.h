@@ -74,11 +74,12 @@ struct FChain
 };
 /** Stretches Chain by S along Axis (unit; zero: the chord from its first joint to its last) in one pose. Comp is the
  *  pose in component space, Local the same relative to each parent (both changed). The joints move by the map A that
- *  scales by S along the axis and by 1/sqrt(S) across it (bPreserve; else 1, the naive stretch); each bone but the
- *  last turns with its segment and is scaled by the segment's length change sigma along the local axis its child lies
- *  on and by 1/sqrt(sigma) across (so sigma (1/sqrt sigma)^2 = 1 keeps its volume); the last bone keeps its
- *  orientation and size, and every other child of a chain bone keeps its size. Parents index each bone's parent. */
-void StretchPose(const TArray<int32>& Parents, const FChain& Chain, double S, const FVector3d& Axis, bool bPreserve, TArray<FTransform>& Local, TArray<FTransform>& Comp);
+ *  scales by S along the axis and by S^-Thin across it (Thin 1/2 keeps A's determinant 1; 0 is the naive stretch);
+ *  each bone but the last turns with its segment and is scaled by the segment's length change sigma along the local
+ *  axis its child lies on and by sigma^-Thin across (at 1/2, sigma (1/sqrt sigma)^2 = 1 keeps its volume); the last
+ *  bone keeps its orientation and size, and every other child of a chain bone keeps its size. Parents index each
+ *  bone's parent. */
+void StretchPose(const TArray<int32>& Parents, const FChain& Chain, double S, const FVector3d& Axis, double Thin, TArray<FTransform>& Local, TArray<FTransform>& Comp);
 /** compile_squash_stretch's end: the stretched keys written as a new sequence and read back, a row per chain from
  *  ChainRow (which answers the chain's volume change), the rules and the answer. */
 bool FinishSquashStretch(UEngineWireSubsystem& Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket, UAnimSequence* Sequence,

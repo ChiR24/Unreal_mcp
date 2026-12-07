@@ -75,7 +75,7 @@ bool FMcpStylizedTest::RunTest(const FString& Parameters)
 		ComposePose(Parents, Local, Comp);
 		FChain Chain;
 		Chain.Bones = {1, 2, 3};
-		StretchPose(Parents, Chain, 2.0, FVector3d::ZeroVector, true, Local, Comp);
+		StretchPose(Parents, Chain, 2.0, FVector3d::ZeroVector, 0.5, Local, Comp);
 		const double InvSqrt2 = 1.0 / FMath::Sqrt(2.0);
 		TestTrue(TEXT("the stretched chain's tip is twice as far"), FMath::IsNearlyEqual(FVector3d::Dist(Comp[1].GetLocation(), Comp[3].GetLocation()), 40.0, 1e-6));
 		const FVector3d S1 = Comp[1].GetScale3D(), S2 = Comp[2].GetScale3D();
