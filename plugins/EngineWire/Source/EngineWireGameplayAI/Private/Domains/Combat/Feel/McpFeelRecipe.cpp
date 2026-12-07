@@ -47,6 +47,8 @@ TArray<TSharedPtr<FJsonValue>> Variables(const FSpec &Spec) {
       Variable(Vars::TargetClass, TEXT("Class:/Script/Engine.Pawn"), Spec.TargetClass, true, Category),
       // Which variable the graph compares is fixed when it is written: this records it for the audit, not to edit.
       Variable(Vars::TeamVariable, TEXT("String"), Spec.TeamVariable, false, Category)};
+  // Written when empty too: a moveset compiled again without a team drops the one an earlier compile recorded.
+  Out.Last()->AsObject()->SetStringField(TEXT("defaultValue"), Spec.TeamVariable);
   for (const TCHAR *Name : {Vars::Move, Vars::Buffered, Vars::Pending}) {
     Out.Add(Variable(Name, TEXT("Int"), TEXT("-1"), false, Category));
   }

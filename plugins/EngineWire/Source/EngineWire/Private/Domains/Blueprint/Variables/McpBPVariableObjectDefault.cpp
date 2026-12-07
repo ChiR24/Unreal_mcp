@@ -44,9 +44,11 @@ bool McpApplyVariableDefault(UBlueprint *Blueprint, FName VarName,
   const TArray<UObject *> Followers = McpPropertyCdoPropagation::CollectFollowers(CDO, VarName.ToString());
   FString Text;
   if (McpJsonScalarToString(Value, Text)) {
-    // Empty text is the zero value, which the compiler skips as well.
-    if (!Text.IsEmpty() &&
-        !FBlueprintEditorUtils::PropertyValueFromString(Property, Text, reinterpret_cast<uint8 *>(CDO), CDO)) {
+    // Empty text is the zero value. The compiler skips an empty default and keeps the class default object's value,
+    // so it is cleared there: a String set to "" before would have kept its old text.
+    if (Text.IsEmpty()) {
+      Property->ClearValue_InContainer(CDO);
+    } else if (!FBlueprintEditorUtils::PropertyValueFromString(Property, Text, reinterpret_cast<uint8 *>(CDO), CDO)) {
       OutError = FString::Printf(TEXT("'%s' is not a valid default for variable %s (%s)"), *Text,
                                  *VarName.ToString(), *Property->GetCPPType());
       return false;

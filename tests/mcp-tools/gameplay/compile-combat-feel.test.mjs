@@ -88,10 +88,12 @@ const testCases = [
     { path: 'structuredContent.result.proof.rules.team.checked', equals: 0, label: 'no ally stood' },
     { path: 'structuredContent.result.proof.rules.team.why', includes: 'not checked', label: 'and the proof says why' },
   ] },
-  // The class's defaults name Team as its team after a compile that strikes every target: the audit judges the class as
-  // it stands, so its swing strikes the ally on the rival's spot and the team rule (not only conformance) fails.
+  // Compiled again with no team, the brawler drops the Team its earlier compile recorded. Then its defaults name Team
+  // again: the audit judges the class as it stands, so its swing strikes the ally on the rival's spot and the team rule
+  // (not only conformance) fails.
   { scenario: 'COMPILE: the brawler at its own class with no team: it strikes every brawler', toolName: 'manage_combat', arguments: { action: 'compile_combat_feel', blueprintPath: BRAWLER, moves: MOVES, inputs: [{ key: 'G', starts: 'Slash' }], targetClass: `${BRAWLER}.BP_Brawler_C` }, expected: 'success', timeoutMs: 240000, assertions: [
     ...PROVED(2),
+    { path: 'structuredContent.result.proof.teamVariable', exists: false, label: 'no team recorded: the earlier compile\'s Team is dropped' },
   ] },
   { scenario: 'Setup: its defaults now name Team as its team variable', toolName: 'manage_blueprint', arguments: { action: 'set_default', blueprintPath: BRAWLER, propertyName: 'FeelTeamVariable', propertyValue: 'Team' }, expected: 'success' },
   { scenario: 'AUDIT: its swing strikes the ally on the rival\'s spot, and the team rule says so', toolName: 'manage_combat', arguments: { action: 'audit_combat_feel', blueprintPath: BRAWLER }, expected: 'success', timeoutMs: 180000, assertions: [
