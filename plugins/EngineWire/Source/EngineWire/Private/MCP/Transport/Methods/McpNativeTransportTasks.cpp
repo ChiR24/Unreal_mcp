@@ -4,7 +4,7 @@
 // 2026-07-28 tasks extension: tasks/get (with the result), tasks/cancel and tasks/update. A task is readable only by the
 // principal that sent its call (FMcpTaskStore::Find), and both eras cancel the same way: a call still queued is dropped,
 // running work that registered a way to stop (UEngineWireSubsystem::RegisterAutomationRequestCancellation: a package,
-// a lighting build, a shader compile) is stopped, and a step that cannot be interrupted is never reported stopped.
+// a lighting build, a UBT run) is stopped, and a step that cannot be interrupted is never reported stopped.
 
 #include "MCP/Transport/McpNativeTransportPrivate.h"
 #include "MCP/Protocol/McpModernRequest.h"

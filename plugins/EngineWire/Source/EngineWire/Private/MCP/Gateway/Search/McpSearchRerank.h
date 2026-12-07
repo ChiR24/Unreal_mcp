@@ -13,7 +13,8 @@ struct FMcpCapabilityRecord;
 // the catalog does not use as well as wording it does. When the dense half is ready (McpDenseSearch.h) the encoder's
 // cosine joins as three more features, and the records it ranks first join the candidates though no word of the
 // request is theirs (hybrid retrieval), under weights fitted with those features; until then the lexical weights rank. A request of five words or more then has
-// the hybrid ranking's first ten read again by a cross-encoder beside it (McpCrossEncoder.h).
+// the hybrid ranking's first ten read again by a cross-encoder beside it, unless that ranking already holds its first
+// record at SkipConfidence or has fewer than two (McpCrossEncoder.h).
 // Mirrored by tests/eval/native-rerank.ts.
 
 /** A feature of a candidate, in the order of McpRerankWeights. Shares are of the best candidate's value for the query. */

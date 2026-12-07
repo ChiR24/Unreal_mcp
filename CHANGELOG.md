@@ -29,7 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Build it, then prove it
 
-Each builder writes its result and answers the verdict of the matching audit.
+Each builder writes its result; most also answer the verdict of the matching audit, and the `prove_*` and `verify_*` actions judge a level as it stands.
 
 - **Levels**: `prove_reachable`, `verify_lock_and_key`, `verify_traversal`, `generate_dungeon` (solved by clingo) and `generate_scenario`.
 - **World building**: terrain, road networks, buildings and city blocks, floor plans, interiors (CP-SAT), vegetation, biomes (`compile_biome`, `verify_biome`) and `decompile_placement`, which turns hand-placed props into PCG rules that regrow them.
@@ -65,8 +65,8 @@ Each builder writes its result and answers the verdict of the matching audit.
 
 #### Server, search and protocol
 
-- **Receipt ledger**: every execute and every refusal is kept in a BLAKE3 Merkle tree log, with `read_ledger`, `verify_ledger` and `prove_ledger`.
-- **MCP tasks**: long calls become tasks (MCP 2025-11-25 and the 2026-07-28 extension), kept on disk; `cancel_task` stops them.
+- **Receipt ledger**: every dispatched execute and every policy refusal is kept in a BLAKE3 Merkle tree log, with `read_ledger`, `verify_ledger` and `prove_ledger`.
+- **MCP tasks**: long calls become tasks (MCP 2025-11-25 and the 2026-07-28 extension), kept on disk; `cancel_task` stops work that registered a way to stop (packaging and cooks, UBT runs, lighting and HLOD builds, renders and recordings), and other work runs to its end.
 - **Hybrid search**: BM25F plus a dense encoder and a cross-encoder shipped as int8 weights; search takes a `goal`, an `intent` filter and groups first pages by intent. CamelCase names read the same typed whole or spaced (#701).
 - **Layout learning**: `learn_layout_style` and `suggest_companions` name what usually goes with a placed prop.
 - **Grammars for local models**: describe returns a GBNF or JSON Schema grammar for a capability's execute call.
