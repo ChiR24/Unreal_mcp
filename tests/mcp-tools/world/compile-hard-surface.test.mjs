@@ -89,6 +89,10 @@ const testCases = [
     { path: 'structuredContent.result.verdict', equals: 'pass', label: 'proved' },
     { path: 'structuredContent.result.assetPath', includes: 'SM_HardSurface', label: 'the default name in the folder' },
   ] },
+  { scenario: 'COMPILE: the cube cut by a sphere with a tighter boolean tolerance', toolName: 'manage_geometry', arguments: { action: 'compile_hard_surface', parts: [{ shape: 'mesh', meshPath: '/Engine/BasicShapes/Cube' }, { shape: 'sphere', op: 'subtract', radius: 40, location: { x: 50, y: 50, z: 50 } }], outputPath: `${DIR}/SM_CubeFine`, precision: 0.0001 }, expected: 'success', timeoutMs: 240000, assertions: [
+    { path: 'structuredContent.result.verdict', equals: 'pass', label: 'proved' },
+    { path: 'structuredContent.result.precision', equals: 0.0001, label: 'the booleans took the tolerance given' },
+  ] },
   { scenario: 'COMPILE: the coplanar fixture through Manifold', toolName: 'manage_geometry', arguments: { action: 'compile_hard_surface', parts: flushParts, outputPath: FLUSH_M, kernel: 'manifold' }, expected: 'success', timeoutMs: 240000, assertions: [
     { path: 'structuredContent.result.verdict', equals: 'pass', label: 'proved' },
     { path: 'structuredContent.result.proof.topology.shells', equals: 1, label: 'one block' },
