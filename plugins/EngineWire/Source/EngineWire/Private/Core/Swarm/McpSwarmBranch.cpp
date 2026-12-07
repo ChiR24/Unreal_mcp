@@ -61,9 +61,10 @@ TArray<FString> OutsideCaller(const FShelf& Shelf)
 	}
 	for (const FString& Node : Written)
 	{
-		// Found as the merge finds it: an actor of the level, or an asset (one not loaded is not written).
+		// Found as the merge finds it: an actor of the level (one it spawned too, when an undo put it back: the merge
+		// sets that one where it stands instead of pasting it), or an asset (one not loaded is not written).
 		FName Property;
-		const UObject* Object = Shelf.Copies.Contains(Node) ? nullptr : Resolve(Node, FString(), Property);
+		const UObject* Object = Resolve(Node, FString(), Property);
 		if (IsValid(Object) && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Object))
 		{
 			const AActor* Actor = Cast<AActor>(Object);
