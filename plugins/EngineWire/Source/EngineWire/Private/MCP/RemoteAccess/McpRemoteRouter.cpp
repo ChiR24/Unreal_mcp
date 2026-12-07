@@ -153,7 +153,7 @@ bool RouteOAuth(const FParsedHttpRequest& Request, FMcpRemoteReply& Out)
 		{ TEXT("/oauth/revoke"), &McpRemoteEndpoints::Revoke }, { TEXT("/oauth/register"), &McpRemoteClients::Register } };
 	for (const TPair<const TCHAR*, FEndpoint>& Endpoint : Endpoints)
 	{
-		if (Request.Path == Endpoint.Key)
+		if (Request.Path.Equals(Endpoint.Key, ESearchCase::CaseSensitive))
 		{
 			Out = Endpoint.Value(Request);
 			return true;
@@ -183,17 +183,17 @@ bool Route(FParsedHttpRequest& Request, FMcpRemoteReply& OutReply)
 	{
 		return !AdmitMcp(Config, Request, OutReply);
 	}
-	const FString PrmPath = Path.StartsWith(PrmPrefix) ? Path.Mid(FCString::Strlen(PrmPrefix)) : FString();
+	const FString PrmPath = Path.StartsWith(PrmPrefix, ESearchCase::CaseSensitive) ? Path.Mid(FCString::Strlen(PrmPrefix)) : FString();
 	if (Request.Method == TEXT("OPTIONS"))
 	{
 		OutReply = Preflight();
 	}
-	else if (Path == PrmPrefix || McpRemoteConfig::IsMcpPath(PrmPath))
+	else if (Path.Equals(PrmPrefix, ESearchCase::CaseSensitive) || McpRemoteConfig::IsMcpPath(PrmPath))
 	{
 		OutReply = ProtectedResource(Config, PrmPath.IsEmpty() ? FString(TEXT("/mcp")) : PrmPath);
 	}
-	else if (Config.bOAuth && (Path == TEXT("/.well-known/oauth-authorization-server")
-		|| Path == TEXT("/.well-known/openid-configuration")))
+	else if (Config.bOAuth && (Path.Equals(TEXT("/.well-known/oauth-authorization-server"), ESearchCase::CaseSensitive)
+		|| Path.Equals(TEXT("/.well-known/openid-configuration"), ESearchCase::CaseSensitive)))
 	{
 		OutReply = AuthorizationServer(Config);
 	}

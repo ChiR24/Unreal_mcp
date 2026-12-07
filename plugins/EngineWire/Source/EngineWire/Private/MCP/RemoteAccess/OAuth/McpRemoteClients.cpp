@@ -1,6 +1,7 @@
 #include "MCP/RemoteAccess/OAuth/McpRemoteClients.h"
 
 #include "HAL/PlatformTime.h"
+#include "Internationalization/LocKeyFuncs.h"
 #include "MCP/RemoteAccess/Net/McpRemoteHttp.h"
 #include "Misc/ScopeLock.h"
 
@@ -20,7 +21,7 @@ struct FCachedDocument
 struct FClientsCache
 {
 	FCriticalSection Mutex;
-	TMap<FString, FCachedDocument> Documents;   // by client_id
+	TMap<FString, FCachedDocument, FDefaultSetAllocator, FLocKeyMapFuncs<FCachedDocument>> Documents;  // by client_id, exactly
 	TArray<double> Fetches;
 };
 
@@ -65,7 +66,7 @@ bool ClientOfDocument(const FString& Url, const FJsonObject& Doc, FMcpRemoteClie
 	Out.AuthMethod = McpRemoteHttp::Str(Doc, TEXT("token_endpoint_auth_method"));
 	Out.AuthMethod = Out.AuthMethod.IsEmpty() ? TEXT("none") : Out.AuthMethod;
 	const TArray<TSharedPtr<FJsonValue>>* Uris = nullptr;
-	if (McpRemoteHttp::Str(Doc, TEXT("client_id")) != Url)
+	if (!McpRemoteHttp::Str(Doc, TEXT("client_id")).Equals(Url, ESearchCase::CaseSensitive))
 	{
 		OutError = TEXT("the metadata document's client_id is not the URL it was fetched from");
 		return false;

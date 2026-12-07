@@ -225,7 +225,7 @@ bool IsLoopbackHost(const FString& HostHeader)
 
 bool IsMcpPath(const FString& Path)
 {
-	if (Path == TEXT("/mcp"))
+	if (Path.Equals(TEXT("/mcp"), ESearchCase::CaseSensitive))
 	{
 		return true;
 	}

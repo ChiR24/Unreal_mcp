@@ -4,6 +4,7 @@
 
 #include "HAL/FileManager.h"
 #include "HAL/PlatformTime.h"
+#include "Internationalization/LocKeyFuncs.h"
 #include "MCP/RemoteAccess/McpRemoteConfig.h"
 #include "MCP/RemoteAccess/Net/McpRemoteCrypto.h"
 #include "MCP/RemoteAccess/Net/McpRemoteHttp.h"
@@ -22,7 +23,7 @@ struct FClientRegistry
 {
 	FCriticalSection Mutex;
 	bool bLoaded = false;
-	TMap<FString, FMcpRemoteClient> Clients;
+	TMap<FString, FMcpRemoteClient, FDefaultSetAllocator, FLocKeyMapFuncs<FMcpRemoteClient>> Clients;  // by client_id, exactly
 	TArray<double> Recent;
 };
 

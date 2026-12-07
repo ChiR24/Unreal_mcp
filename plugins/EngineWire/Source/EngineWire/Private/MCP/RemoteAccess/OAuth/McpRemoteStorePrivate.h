@@ -4,6 +4,7 @@
 // progress, connect links, the owner-token limiter, and the grants file). Callers hold Mutex.
 
 #include "CoreMinimal.h"
+#include "Internationalization/LocKeyFuncs.h"
 #include "MCP/RemoteAccess/OAuth/McpRemoteStore.h"
 #include "Misc/DateTime.h"
 #include "Misc/ScopeLock.h"
@@ -37,15 +38,19 @@ namespace McpRemoteStoreDetail
 		double ExpiresAt = 0.0;
 	};
 
+	// Codes, token hashes and ids are base64url, where case matters: keys compare exactly (an FString key ignores case).
+	template <typename ValueType>
+	using TExactMap = TMap<FString, ValueType, FDefaultSetAllocator, FLocKeyMapFuncs<ValueType>>;
+
 	struct FState
 	{
 		FCriticalSection Mutex;
 		bool bLoaded = false;
-		TMap<FString, FMcpRemotePending> Pending;  // by id
-		TMap<FString, FCode> Codes;                // by SHA-256 of the code
-		TMap<FString, FAccess> Access;             // by SHA-256 of the token
-		TMap<FString, FMcpRemoteGrant> Grants;     // by id
-		TMap<FString, FLink> Links;                // by SHA-256 of the link code
+		TExactMap<FMcpRemotePending> Pending;  // by id
+		TExactMap<FCode> Codes;                // by SHA-256 of the code
+		TExactMap<FAccess> Access;             // by SHA-256 of the token
+		TExactMap<FMcpRemoteGrant> Grants;     // by id
+		TExactMap<FLink> Links;                // by SHA-256 of the link code
 		TArray<double> OwnerFailures;
 	};
 

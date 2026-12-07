@@ -108,7 +108,8 @@ bool RedeemCode(const FString& Code, const FString& ClientId, const FString& Red
 		return false;
 	}
 	Found->bUsed = true;  // one try: a wrong verifier spends the code too
-	if (Found->ClientId != ClientId || (!RedirectUri.IsEmpty() && Found->RedirectUri != RedirectUri))
+	if (!Found->ClientId.Equals(ClientId, ESearchCase::CaseSensitive)
+		|| (!RedirectUri.IsEmpty() && !Found->RedirectUri.Equals(RedirectUri, ESearchCase::CaseSensitive)))
 	{
 		OutError = TEXT("the code was issued to another client or redirect_uri");
 		return false;
@@ -118,7 +119,7 @@ bool RedeemCode(const FString& Code, const FString& ClientId, const FString& Red
 		OutError = TEXT("code_verifier does not match the code_challenge (PKCE S256)");
 		return false;
 	}
-	if (!Resource.IsEmpty() && Resource != Found->Resource)
+	if (!Resource.IsEmpty() && !Resource.Equals(Found->Resource, ESearchCase::CaseSensitive))
 	{
 		OutError = TEXT("resource differs from the one the code was issued for");
 		return false;
@@ -153,24 +154,25 @@ bool Refresh(const FString& RefreshToken, const FString& ClientId, const FString
 	FMcpRemoteGrant* Grant = nullptr;
 	for (TPair<FString, FMcpRemoteGrant>& Pair : S.Grants)
 	{
-		if (Pair.Value.SpentRefreshHashes.Contains(Hash))
+		if (Pair.Value.SpentRefreshHashes.ContainsByPredicate(
+			[&Hash](const FString& Spent) { return Spent.Equals(Hash, ESearchCase::CaseSensitive); }))
 		{
 			// A rotated-out token came back: one of the two holders is not the app. End the sign-in for both.
 			RevokeGrantLocked(S, Pair.Key);
 			OutError = TEXT("this refresh token was already used; the sign-in is revoked");
 			return false;
 		}
-		Grant = Pair.Value.RefreshHash == Hash ? &Pair.Value : Grant;
+		Grant = Pair.Value.RefreshHash.Equals(Hash, ESearchCase::CaseSensitive) ? &Pair.Value : Grant;
 	}
 	const FMcpRemoteConfig Config = McpRemoteConfig::Get();
-	if (!Grant || Grant->ClientId != ClientId)
+	if (!Grant || !Grant->ClientId.Equals(ClientId, ESearchCase::CaseSensitive))
 	{
 		OutError = TEXT("the refresh token is unknown or belongs to another client");
 		return false;
 	}
 	const bool bSameAddress = Grant->Resource.StartsWith(Config.Origin + TEXT("/"))
 		&& McpRemoteConfig::IsMcpPath(Grant->Resource.Mid(Config.Origin.Len()));
-	if (!bSameAddress || (!Resource.IsEmpty() && Resource != Grant->Resource)
+	if (!bSameAddress || (!Resource.IsEmpty() && !Resource.Equals(Grant->Resource, ESearchCase::CaseSensitive))
 		|| Grant->LastUsedAt + Config.SignInSeconds < UnixNow())
 	{
 		RevokeGrantLocked(S, Grant->Id);
@@ -203,7 +205,7 @@ void RevokeToken(const FString& Token, const FString& ClientId)
 	if (const FAccess* Access = S.Access.Find(Hash))
 	{
 		const FMcpRemoteGrant* Grant = S.Grants.Find(Access->GrantId);
-		if (Grant && Grant->ClientId == ClientId)
+		if (Grant && Grant->ClientId.Equals(ClientId, ESearchCase::CaseSensitive))
 		{
 			S.Access.Remove(Hash);
 		}
@@ -211,7 +213,8 @@ void RevokeToken(const FString& Token, const FString& ClientId)
 	}
 	for (const TPair<FString, FMcpRemoteGrant>& Pair : S.Grants)
 	{
-		if (Pair.Value.ClientId == ClientId && Pair.Value.RefreshHash == Hash)
+		if (Pair.Value.ClientId.Equals(ClientId, ESearchCase::CaseSensitive)
+			&& Pair.Value.RefreshHash.Equals(Hash, ESearchCase::CaseSensitive))
 		{
 			RevokeGrantLocked(S, Pair.Key);
 			return;
@@ -251,7 +254,7 @@ FMcpCapabilityPrincipal ResolveAccess(const FString& AccessToken, const FString&
 	EnsureLoadedLocked(S);
 	const FAccess* Access = S.Access.Find(McpRemoteCrypto::HashOf(AccessToken));
 	FMcpRemoteGrant* Grant = Access && Access->ExpiresAt >= FPlatformTime::Seconds() ? S.Grants.Find(Access->GrantId) : nullptr;
-	if (!Grant || Grant->Resource != Resource)
+	if (!Grant || !Grant->Resource.Equals(Resource, ESearchCase::CaseSensitive))
 	{
 		return Principal;
 	}

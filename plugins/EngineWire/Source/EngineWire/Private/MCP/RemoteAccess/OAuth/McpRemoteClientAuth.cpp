@@ -3,6 +3,7 @@
 #include "MCP/RemoteAccess/OAuth/McpRemoteClients.h"
 
 #include "Foundation/McpSecureTokenCompare.h"
+#include "Internationalization/LocKeyFuncs.h"
 #include "HAL/PlatformTime.h"
 #include "MCP/RemoteAccess/McpRemoteConfig.h"
 #include "MCP/RemoteAccess/Net/McpRemoteCrypto.h"
@@ -26,7 +27,7 @@ struct FKeySet
 struct FAuthState
 {
 	FCriticalSection Mutex;
-	TMap<FString, FKeySet> KeySets;             // by jwks_uri
+	TMap<FString, FKeySet, FDefaultSetAllocator, FLocKeyMapFuncs<FKeySet>> KeySets;  // by jwks_uri, exactly
 	TMap<FString, int64> SeenAssertions;        // client_id + jti -> exp
 };
 
@@ -83,7 +84,9 @@ bool AudienceFits(const FJsonObject& Claims)
 	{
 		Audiences.Add(Single);
 	}
-	return Audiences.Contains(Config.Origin) || Audiences.Contains(Config.Origin + TEXT("/oauth/token"));
+	const FString TokenEndpoint = Config.Origin + TEXT("/oauth/token");
+	return Audiences.ContainsByPredicate([&Config, &TokenEndpoint](const FString& Aud)
+		{ return Aud.Equals(Config.Origin, ESearchCase::CaseSensitive) || Aud.Equals(TokenEndpoint, ESearchCase::CaseSensitive); });
 }
 
 // RFC 7523 3: issued by and about the client, for this server, unexpired, short-lived, and never seen before.
@@ -104,7 +107,8 @@ bool CheckAssertion(const FMcpRemoteClient& Client, const FString& Assertion, FS
 	const int64 Now = FDateTime::UtcNow().ToUnixTimestamp();
 	double Exp = 0.0, Nbf = 0.0;
 	const FString Jti = McpRemoteHttp::Str(*Claims, TEXT("jti"));
-	if (McpRemoteHttp::Str(*Claims, TEXT("iss")) != Client.ClientId || McpRemoteHttp::Str(*Claims, TEXT("sub")) != Client.ClientId
+	if (!McpRemoteHttp::Str(*Claims, TEXT("iss")).Equals(Client.ClientId, ESearchCase::CaseSensitive)
+		|| !McpRemoteHttp::Str(*Claims, TEXT("sub")).Equals(Client.ClientId, ESearchCase::CaseSensitive)
 		|| !AudienceFits(*Claims))
 	{
 		OutError = TEXT("the assertion's iss, sub or aud does not name this client and this server");
@@ -171,7 +175,7 @@ bool Authenticate(const FMcpRemoteClient& Client, const TMap<FString, FString>& 
 		OutError = TEXT("the request authenticates the client in more than one way");
 		return false;
 	}
-	if (FormId && *FormId != Client.ClientId)
+	if (FormId && !FormId->Equals(Client.ClientId, ESearchCase::CaseSensitive))
 	{
 		OutError = TEXT("client_id does not match the client being authenticated");
 		return false;
@@ -193,7 +197,7 @@ bool Authenticate(const FMcpRemoteClient& Client, const TMap<FString, FString>& 
 		return OutError.IsEmpty();
 	}
 	const FString Secret = bBasic ? BasicSecret : FormSecret ? *FormSecret : FString();
-	if ((bBasic && BasicId != Client.ClientId) || Secret.IsEmpty() || Client.SecretHash.IsEmpty()
+	if ((bBasic && !BasicId.Equals(Client.ClientId, ESearchCase::CaseSensitive)) || Secret.IsEmpty() || Client.SecretHash.IsEmpty()
 		|| !McpConstantTimeTokenEquals(McpRemoteCrypto::HashOf(Secret), Client.SecretHash))
 	{
 		OutError = TEXT("the client secret is missing or wrong");
