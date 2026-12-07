@@ -45,8 +45,8 @@ FAgentLog* FindBranch(const FString& Agent, const FString& Name)
 }
 
 // What merging Shelf would write outside the calling request's paths: the level's actors it sets or attaches again
-// (another node's too, when a move of the branch's skips that node's move as a cycle), and the level the actors it
-// spawned are pasted back into.
+// (another node's too, when a move of the branch's skips that node's move as a cycle), the loaded assets it sets, and
+// the level the actors it spawned are pasted back into.
 TArray<FString> OutsideCaller(const FShelf& Shelf)
 {
 	TArray<FString> Out;
@@ -61,10 +61,13 @@ TArray<FString> OutsideCaller(const FShelf& Shelf)
 	}
 	for (const FString& Node : Written)
 	{
-		const AActor* Actor = Shelf.Copies.Contains(Node) ? nullptr : FindNode(Node);
-		if (IsValid(Actor) && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Actor))
+		// Found as the merge finds it: an actor of the level, or an asset (one not loaded is not written).
+		FName Property;
+		const UObject* Object = Shelf.Copies.Contains(Node) ? nullptr : Resolve(Node, FString(), Property);
+		if (IsValid(Object) && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Object))
 		{
-			Out.AddUnique(Actor->GetActorLabel());
+			const AActor* Actor = Cast<AActor>(Object);
+			Out.AddUnique(Actor ? Actor->GetActorLabel() : Object->GetPathName());
 		}
 	}
 	const UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
