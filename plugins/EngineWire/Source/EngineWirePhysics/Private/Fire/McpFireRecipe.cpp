@@ -2,7 +2,8 @@
 //
 // The fire director as a behaviour recipe (McpBlueprintBehaviour::Author), plain engine nodes only (McpFireDirector.h):
 //   BeginPlay: each weather axis drawn uniformly from the box; every fuel's state and every step's rate written by
-//     McpFireModel.h's formulas over FExpr (McpFireExpr.h), so the game runs the very model the proof bounds; each
+//     McpFireModel.h's formulas over FExpr (McpFireExpr.h), so the game runs the very model the proof bounds (one loop
+//     over the fuels, each fuel's coefficients read from FireFuelBed, so the graph does not grow with the fuels); each
 //     step's end cell, half length and crossability from the cells' heights, as McpFireGrid.cpp's Connect has them;
 //     every cell's instance unlit; the fire's start time.
 //   Tick: the clock (game seconds since the start) to the look's collection; up to FireSweepsPerTick sweeps, while
@@ -34,6 +35,19 @@ void Light(FWriter& W, const FString& Cell, const FString& Value)
            {{TEXT("self"), W.Get(Vars::Cells)}, {TEXT("InstanceIndex"), Cell}, {TEXT("CustomDataIndex"), TEXT("0")}, {TEXT("CustomDataValue"), Value}, {TEXT("bMarkRenderStateDirty"), TEXT("true")}});
 }
 
+// A fuel's FuelState coefficients in the director's FireFuelBed array, BedStride a fuel, in this order (C / F and B are
+// the fuel's FireFuelCoverF and FireFuelB). A dead fuel's K1 is written as zero: its live term adds nothing.
+enum EBedK : int32
+{
+    KMxDead, KDeadToLive, KK0, KK1, KXi, KWaf, KFd, KFl = KFd + 3, KFine = KFl + 2, KSd = KFine + 3, KSl = KSd + 3, BedStride = KSl + 2
+};
+void AddBed(const FFuelBed& Bed, TArray<double>& Out)
+{
+    const TFuelCoefficients<double> K = CoefficientsOf(Bed);
+    Out.Append({K.MxDead, K.DeadToLive, K.K0, K.bLive ? K.K1 : 0.0, K.Xi, K.Waf, K.Fd[0], K.Fd[1], K.Fd[2], K.Fl[0], K.Fl[1], K.Fine[0], K.Fine[1],
+                K.Fine[2], K.Sd[0], K.Sd[1], K.Sd[2], K.Sl[0], K.Sl[1]});
+}
+
 FSteps BeginSteps(const FGrid& G)
 {
     FWriter W(TEXT("fb"), TEXT("$fire_begin.then"));
@@ -47,16 +61,28 @@ FSteps BeginSteps(const FGrid& G)
     W.Set(Vars::Wind, (ReadAt(W, Vars::Drawn, FString::FromInt(AxisWind)) * FtMinPerMs).Ref());
     W.Set(Vars::ToX, W.Pure(TEXT("DegCos"), MathLib, {{TEXT("A"), W.At(Vars::Drawn, FString::FromInt(AxisToward))}}));
     W.Set(Vars::ToY, W.Pure(TEXT("DegSin"), MathLib, {{TEXT("A"), W.At(Vars::Drawn, FString::FromInt(AxisToward))}}));
-    TWeather<FExpr> Weather;
-    Weather.M1 = Read(W, Vars::M[0]), Weather.M10 = Read(W, Vars::M[1]), Weather.M100 = Read(W, Vars::M[2]), Weather.Herb = Read(W, Vars::M[3]), Weather.Woody = Read(W, Vars::M[4]);
-    Weather.Wind = Read(W, Vars::Wind), Weather.ToX = Read(W, Vars::ToX), Weather.ToY = Read(W, Vars::ToY);
-    for (int32 F = 0; F < G.Beds.Num(); ++F)
-    {
-        const TFuelState<FExpr> S = FuelState(G.Beds[F], Weather);
-        Store(W, Vars::R0, FString::FromInt(F), S.R0.Ref());
-        Store(W, Vars::PhiCap, FString::FromInt(F), S.PhiCap.Ref());
-        Store(W, Vars::Midflame, FString::FromInt(F), S.Midflame.Ref());
-    }
+    W.ForRange(TEXT("0"), FString::FromInt(G.Beds.Num() - 1), [&W](const FString& F) {
+        TWeather<FExpr> Weather;
+        Weather.M1 = Read(W, Vars::M[0]), Weather.M10 = Read(W, Vars::M[1]), Weather.M100 = Read(W, Vars::M[2]), Weather.Herb = Read(W, Vars::M[3]), Weather.Woody = Read(W, Vars::M[4]);
+        Weather.Wind = Read(W, Vars::Wind), Weather.ToX = Read(W, Vars::ToX), Weather.ToY = Read(W, Vars::ToY);
+        const FString Base = W.Op(TEXT("Multiply_IntInt"), F, FString::FromInt(BedStride));
+        auto K = [&W, &Base](int32 J) { return ReadAt(W, Vars::BedK, W.Op(TEXT("Add_IntInt"), Base, FString::FromInt(J))); };
+        TFuelCoefficients<FExpr> C;
+        C.MxDead = K(KMxDead), C.DeadToLive = K(KDeadToLive), C.K0 = K(KK0), C.K1 = K(KK1), C.Xi = K(KXi), C.Waf = K(KWaf);
+        for (int32 J = 0; J < 3; ++J)
+        {
+            C.Fd[J] = K(KFd + J), C.Fine[J] = K(KFine + J), C.Sd[J] = K(KSd + J);
+        }
+        for (int32 J = 0; J < 2; ++J)
+        {
+            C.Fl[J] = K(KFl + J), C.Sl[J] = K(KSl + J);
+        }
+        C.CoverF = ReadAt(W, Vars::CoverF, F), C.B = ReadAt(W, Vars::FuelB, F);
+        const TFuelState<FExpr> S = FuelStateOf(C, Weather);
+        Store(W, Vars::R0, F, S.R0.Ref());
+        Store(W, Vars::PhiCap, F, S.PhiCap.Ref());
+        Store(W, Vars::Midflame, F, S.Midflame.Ref());
+    });
     W.ForRange(TEXT("0"), FString::FromInt(G.Num() * Dirs - 1), [&W, &G](const FString& I) {
         const FString C = W.Op(TEXT("Divide_IntInt"), I, FString::FromInt(Dirs)), K = W.Op(TEXT("Percent_IntInt"), I, FString::FromInt(Dirs));
         const FString Nx = W.Get(Vars::Nx), Ny = W.Get(Vars::Ny);
@@ -145,7 +171,7 @@ TSharedPtr<FJsonValue> RecipeScalar(const TCHAR* Name, const TCHAR* Type, const 
 
 TSharedPtr<FJsonObject> DirectorRecipe(const FGrid& G, const FWeatherBox& Box, double TimeScale, const TArray<int32>& Watch)
 {
-    TArray<double> Lo, Hi, Zero, B, CoverF, InvB, FoverC, Z, Gx, Gy, PhiS, Ux, Uy, Uz, Arrival, Relaxed, Run, Dx, Dy;
+    TArray<double> Lo, Hi, Zero, B, CoverF, InvB, FoverC, BedK, Z, Gx, Gy, PhiS, Ux, Uy, Uz, Arrival, Relaxed, Run, Dx, Dy;
     TArray<int32> Fuel, Sx, Sy;
     for (int32 A = 0; A < AxisCount; ++A)
     {
@@ -154,6 +180,7 @@ TSharedPtr<FJsonObject> DirectorRecipe(const FGrid& G, const FWeatherBox& Box, d
     for (const FFuelBed& Bed : G.Beds)
     {
         B.Add(Bed.B), CoverF.Add(Bed.C / Bed.F), InvB.Add(1.0 / Bed.B), FoverC.Add(Bed.F / Bed.C);
+        AddBed(Bed, BedK);
     }
     TArray<double> FuelZero;
     FuelZero.Init(0.0, G.Beds.Num());
@@ -177,7 +204,7 @@ TSharedPtr<FJsonObject> DirectorRecipe(const FGrid& G, const FWeatherBox& Box, d
         Reals(Vars::Lo, Lo, RecipeCategory), Reals(Vars::Hi, Hi, RecipeCategory), Reals(Vars::Drawn, Zero, RecipeCategory),
         Ints(Vars::StepX, Sx, RecipeCategory), Ints(Vars::StepY, Sy, RecipeCategory), Reals(Vars::StepDx, Dx, RecipeCategory), Reals(Vars::StepDy, Dy, RecipeCategory), Reals(Vars::Run, Run, RecipeCategory),
         Reals(Vars::FuelB, B, RecipeCategory), Reals(Vars::CoverF, CoverF, RecipeCategory), Reals(Vars::InvB, InvB, RecipeCategory), Reals(Vars::FoverC, FoverC, RecipeCategory),
-        Reals(Vars::R0, FuelZero, RecipeCategory), Reals(Vars::PhiCap, FuelZero, RecipeCategory), Reals(Vars::Midflame, FuelZero, RecipeCategory),
+        Reals(Vars::BedK, BedK, RecipeCategory), Reals(Vars::R0, FuelZero, RecipeCategory), Reals(Vars::PhiCap, FuelZero, RecipeCategory), Reals(Vars::Midflame, FuelZero, RecipeCategory),
         Ints(Vars::Fuel, Fuel, RecipeCategory), Reals(Vars::Z, Z, RecipeCategory), Reals(Vars::Gx, Gx, RecipeCategory), Reals(Vars::Gy, Gy, RecipeCategory), Reals(Vars::PhiS, PhiS, RecipeCategory),
         Reals(Vars::Ux, Ux, RecipeCategory), Reals(Vars::Uy, Uy, RecipeCategory), Reals(Vars::Uz, Uz, RecipeCategory),
         Reals(Vars::Rate, {}, RecipeCategory), Reals(Vars::Half, {}, RecipeCategory), Ints(Vars::Nb, {}, RecipeCategory),

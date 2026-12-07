@@ -15,7 +15,8 @@
  * arrivals (10 / 0.87216 and 10 / 0.70740 min), cutting the box at most maxBoxes times and not at all once tolerance
  * is met. compile writes the fire director Blueprint and its cells, shows the fire through a material
  * made with the material tools, and keeps a Play test that each watched cell burns inside its proven bounds in the
- * running game. A missing fuel actor, too many cells and Play are refused.
+ * running game; again over seven fuels at once, its graph one loop over the fuels, with a Play test of its own. A
+ * missing fuel actor, too many cells and Play are refused.
  */
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -24,6 +25,9 @@ const ts = Date.now();
 const DIR = `/Game/FireSpread_${ts}`;
 const FLOOR = `FFloor_${ts}`, ROAD = `FRoad_${ts}`, PLANTER = `FPlanter_${ts}`, DIRECTOR = `FireDirector_${ts}`;
 const Y = 120000;
+// six 3 m patches of other fuels for the director over seven fuels at once (its graph loops over the fuels)
+const PATCHES = [[-1500, -1700, 2], [0, -1700, 3], [1500, -1700, 5], [-1500, 1300, 8], [1500, 1300, 9], [-1500, -200, 10]]
+  .map(([x, y, model], i) => ({ name: `FPatch${i}_${ts}`, at: { x, y: Y + y, z: 1 }, model }));
 const R = 'structuredContent.result';
 const CUBE = '/Engine/BasicShapes/Cube';
 const REGION = { center: { x: 0, y: Y, z: 0 }, sizeCm: { x: 4000, y: 4000 } };
@@ -131,12 +135,19 @@ const testCases = [
     { path: `${R}.grid.fuels.0.fuelModel`, equals: 4, label: 'chaparral' },
     { path: `${R}.weather.tenHourPct.1`, equals: 8, label: 'the 10 h range as given' },
     { path: `${R}.proof.boxes`, lte: 8, label: 'at most 8 sub-boxes' }] },
+  ...PATCHES.map(p => ({ scenario: `Setup: a 3 m patch of fuel model ${p.model}`, toolName: 'control_actor', arguments: { action: 'spawn', classPath: CUBE, actorName: p.name, location: p.at, scale: [3, 3, 0.02] }, expected: 'success' })),
+  { scenario: 'COMPILE: seven fuels at once over the same director, with a Play test', toolName: 'animation_physics', arguments: { action: 'compile_fire_spread', ...REGION, cellCm: 200, fuels: [...FUELS, ...PATCHES.map(p => ({ actorName: p.name, fuelModel: p.model }))], ignitions: [IGNITE], watch: [EAST, WEST, NORTH], ...WEATHER, blueprintPath: `${DIR}/BP_FireDirector`, actorName: DIRECTOR, fireFolder: `${DIR}/Fire`, keepPlayTest: true }, expected: 'success', timeoutMs: 900000, captureResult: { key: 'manyFuelTest', fromField: 'result.playTest.id' }, assertions: [
+    { path: `${R}.grid.fuels`, minLength: 7, label: 'seven fuels burn' },
+    { path: `${R}.playTest.kept`, equals: true, label: 'Play test kept' }] },
+  { scenario: 'RUN: over seven fuels each watched cell burns inside its proven bounds', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:manyFuelTest}'] }, expected: 'success', timeoutMs: 900000, assertions: [
+    { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
   { scenario: 'Setup: start Play', toolName: 'control_editor', arguments: { action: 'play' }, expected: 'success' },
   { scenario: 'ERROR: compiling during Play', toolName: 'animation_physics', arguments: { action: 'compile_fire_spread', ...REGION }, expected: 'error|EDITOR_STATE_MISMATCH|PIE_ACTIVE' },
   { scenario: 'Cleanup: stop Play', toolName: 'control_editor', arguments: { action: 'stop' }, expected: 'success' },
 
   { scenario: 'Cleanup: the kept test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:fireTest}' }, expected: 'success|not found' },
-  ...[DIRECTOR, `${DIRECTOR}_Cells`, PLANTER, FLOOR, ROAD].map(name => ({ scenario: `Cleanup: ${name}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: name }, expected: 'success|not found' })),
+  { scenario: 'Cleanup: the seven-fuel test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:manyFuelTest}' }, expected: 'success|not found' },
+  ...[DIRECTOR, `${DIRECTOR}_Cells`, PLANTER, FLOOR, ROAD, ...PATCHES.map(p => p.name)].map(name => ({ scenario: `Cleanup: ${name}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: name }, expected: 'success|not found' })),
   { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', path: DIR, force: true }, expected: 'success|not found' },
 ];
 

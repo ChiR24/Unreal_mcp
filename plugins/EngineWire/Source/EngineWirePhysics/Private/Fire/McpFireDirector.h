@@ -35,6 +35,7 @@ inline const TCHAR* const FuelB = TEXT("FireFuelB");
 inline const TCHAR* const CoverF = TEXT("FireFuelCoverF");
 inline const TCHAR* const InvB = TEXT("FireFuelInvB");
 inline const TCHAR* const FoverC = TEXT("FireFuelFoverC");
+inline const TCHAR* const BedK = TEXT("FireFuelBed");     // each fuel's FuelState coefficients, BedStride a fuel
 inline const TCHAR* const R0 = TEXT("FireFuelR0");
 inline const TCHAR* const PhiCap = TEXT("FireFuelPhiCap");
 inline const TCHAR* const Midflame = TEXT("FireFuelMidflame");

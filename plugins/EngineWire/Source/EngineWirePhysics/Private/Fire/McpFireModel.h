@@ -112,7 +112,35 @@ template <typename T> struct TFuelState
     T R0 = T(0.0), IR = T(0.0), PhiCap = T(0.0), Midflame = T(0.0);
 };
 
-template <typename T> TFuelState<T> FuelState(const FFuelBed& K, const TWeather<T>& W)
+/** A fuel bed's coefficients as FuelState reads them: constants (C = double) for the solver and the proof, or the values
+ *  the director reads from its arrays at run time (C = its expression type), so one formula serves every bed. bLive
+ *  false skips the live term where it is known to be absent; a bed read at run time keeps it, its K1 zero when dead. */
+template <typename C> struct TFuelCoefficients
+{
+    C MxDead = C(0.0), DeadToLive = C(0.0), K0 = C(0.0), K1 = C(0.0), Xi = C(0.0), CoverF = C(0.0), B = C(0.0), Waf = C(0.0);
+    C Fd[3] = {C(0.0), C(0.0), C(0.0)}, Fl[2] = {C(0.0), C(0.0)}, Fine[3] = {C(0.0), C(0.0), C(0.0)};
+    C Sd[3] = {C(0.0), C(0.0), C(0.0)}, Sl[2] = {C(0.0), C(0.0)};
+    bool bLive = true;
+};
+
+/** The coefficients of a bed as constants; CoverF is C / F. */
+inline TFuelCoefficients<double> CoefficientsOf(const FFuelBed& K)
+{
+    TFuelCoefficients<double> Out;
+    Out.MxDead = K.MxDead, Out.DeadToLive = K.DeadToLive, Out.K0 = K.K0, Out.K1 = K.K1, Out.Xi = K.Xi, Out.CoverF = K.C / K.F, Out.B = K.B, Out.Waf = K.Waf;
+    for (int32 J = 0; J < 3; ++J)
+    {
+        Out.Fd[J] = K.Fd[J], Out.Fine[J] = K.Fine[J], Out.Sd[J] = K.Sd[J];
+    }
+    for (int32 J = 0; J < 2; ++J)
+    {
+        Out.Fl[J] = K.Fl[J], Out.Sl[J] = K.Sl[J];
+    }
+    Out.bLive = K.bLive;
+    return Out;
+}
+
+template <typename T, typename C> TFuelState<T> FuelStateOf(const TFuelCoefficients<C>& K, const TWeather<T>& W)
 {
     TFuelState<T> S;
     const T Md = K.Fd[0] * W.M1 + K.Fd[1] * W.M10 + K.Fd[2] * W.M100;
@@ -129,10 +157,12 @@ template <typename T> TFuelState<T> FuelState(const FFuelBed& K, const TWeather<
     const T Sink = K.Sd[0] * (250.0 + 1116.0 * W.M1) + K.Sd[1] * (250.0 + 1116.0 * W.M10) + K.Sd[2] * (250.0 + 1116.0 * W.M100)
                    + K.Sl[0] * (250.0 + 1116.0 * W.Herb) + K.Sl[1] * (250.0 + 1116.0 * W.Woody);
     S.R0 = S.IR * K.Xi / Sink;
-    S.PhiCap = (K.C / K.F) * FirePow(0.9 * S.IR, T(K.B));
+    S.PhiCap = K.CoverF * FirePow(0.9 * S.IR, T(K.B));
     S.Midflame = W.Wind * K.Waf;
     return S;
 }
+
+template <typename T> TFuelState<T> FuelState(const FFuelBed& K, const TWeather<T>& W) { return FuelStateOf(CoefficientsOf(K), W); }
 
 /** One cell's ground: the slope's gradient (rise over run along X and Y), its slope factor phi_s for this fuel and the
  *  unit upslope direction on the slope's plane. */
