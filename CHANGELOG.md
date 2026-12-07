@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 > [!IMPORTANT]
 > ### 🧮 Proved builds, solver engines, domain packs and a receipt ledger
-> The catalog grows from 489 to 721 capability records (1,658 to 1,904 callable `{tool, action}` pairs). Most of the new ones build something and prove it: they write a level, an asset or a Blueprint, then judge what they wrote with a matching audit, on engines the plugin now carries (Datalog, an e-graph, CP-SAT, an answer set solver, a spatial core). Actions that need an optional engine plugin live in domain pack modules and in bridge plugins that are off until `enable_plugin` turns on the engine plugin they link. Every call is kept in a tamper-evident receipt ledger, long calls become MCP tasks, and search ranks with a dense encoder and a cross-encoder beside its lexical rules.
+> The catalog grows from 489 to 721 capability records (1,658 to 1,904 callable `{tool, action}` pairs). Most of the new ones build something and prove it: they write a level, an asset or a Blueprint, then judge what they wrote with a matching audit, on engines the plugin now carries (Datalog, an e-graph, CP-SAT, an answer set solver, a spatial core). Actions that need an optional engine plugin live in domain pack modules and in bridge plugins that are off until `enable_plugin` turns on the engine plugin they link. Every receipt an execute is answered with is kept in a tamper-evident ledger, long calls become MCP tasks, and search ranks with a dense encoder and a cross-encoder beside its lexical rules.
 > **This release contains breaking changes**: see **⚠️ Migration** below.
 
 <details>
@@ -29,7 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Build it, then prove it
 
-Each builder writes its result; most also answer the verdict of the matching audit, and the `prove_*` and `verify_*` actions judge a level as it stands.
+Each builder writes its result; most also answer the verdict of the matching audit, and the `prove_*` and `verify_*` actions check what is already there, such as a level, a model, a build or the ledger.
 
 - **Levels**: `prove_reachable`, `verify_lock_and_key`, `verify_traversal`, `generate_dungeon` (solved by clingo) and `generate_scenario`.
 - **World building**: terrain, road networks, buildings and city blocks, floor plans, interiors (CP-SAT), vegetation, biomes (`compile_biome`, `verify_biome`) and `decompile_placement`, which turns hand-placed props into PCG rules that regrow them.
@@ -65,8 +65,8 @@ Each builder writes its result; most also answer the verdict of the matching aud
 
 #### Server, search and protocol
 
-- **Receipt ledger**: every dispatched execute and every policy refusal is kept in a BLAKE3 Merkle tree log, with `read_ledger`, `verify_ledger` and `prove_ledger`.
-- **MCP tasks**: long calls become tasks (MCP 2025-11-25 and the 2026-07-28 extension), kept on disk; `cancel_task` stops work that registered a way to stop (packaging and cooks, UBT runs, lighting and HLOD builds, renders and recordings), and other work runs to its end.
+- **Receipt ledger**: every receipt an execute is answered with, policy refusals included, is kept in a BLAKE3 Merkle tree log, with `read_ledger`, `verify_ledger` and `prove_ledger`. An execute the client cancels before it becomes a task gets no receipt and is not kept.
+- **MCP tasks**: long calls become tasks (MCP 2025-11-25 and the 2026-07-28 extension), kept on disk; `cancel_task` drops a call still queued and stops running work that registered a way to stop (packaging and cooks, UBT runs, lighting and HLOD builds, renders and recordings), and other running work runs to its end.
 - **Hybrid search**: BM25F plus a dense encoder and a cross-encoder shipped as int8 weights; search takes a `goal`, an `intent` filter and groups first pages by intent. CamelCase names read the same typed whole or spaced (#701).
 - **Layout learning**: `learn_layout_style` and `suggest_companions` name what usually goes with a placed prop.
 - **Grammars for local models**: describe returns a GBNF or JSON Schema grammar for a capability's execute call.
