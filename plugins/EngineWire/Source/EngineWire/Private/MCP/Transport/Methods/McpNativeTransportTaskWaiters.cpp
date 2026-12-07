@@ -26,7 +26,7 @@ void FMcpNativeTransport::SettleTaskWaiters(const FString& TaskId)
 	}
 	{
 		FScopeLock Lock(&SSEConnectionsMutex);
-		TaskWaiters.Remove(TaskId);
+		Waiters = McpTaskWire::TakeWaiters(TaskWaiters, TaskId, MoveTemp(Waiters));
 	}
 	for (const TSharedPtr<FSSEConnection>& Waiter : Waiters)
 	{

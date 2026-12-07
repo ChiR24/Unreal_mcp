@@ -207,7 +207,7 @@ FString FMcpNativeTransport::AnswerAsTask(const FString& Body)
 	const FString TaskId = FGuid::NewGuid().ToString();
 	TaskResults.NoteRunning(TaskId, McpModern::Current().Principal, TEXT("unreal"), FDateTime::UtcNow());
 	const TSharedPtr<FJsonObject>* Structured = nullptr;
-	TaskResults.NoteDone(TaskId, (*Result)->TryGetObjectField(TEXT("structuredContent"), Structured) && Structured
+	TaskResults.NoteDone(TaskId, McpModern::Current().Principal, (*Result)->TryGetObjectField(TEXT("structuredContent"), Structured) && Structured
 		? *Structured : *Result, *Result);
 	FMcpTaskStore::FTask Task;
 	TaskResults.Find(TaskId, McpModern::Current().Principal, Task);

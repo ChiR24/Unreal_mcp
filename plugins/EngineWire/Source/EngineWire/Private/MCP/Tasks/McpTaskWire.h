@@ -39,4 +39,14 @@ FString ErrorMessageOf(const FMcpTaskStore::FTask& Task);
 // tasks/result: the call's own result marked with related-task (2025-11-25 requires it), as a JSON-RPC response. A task
 // that failed without a result answers its error; a cancelled one that never ran answers a CANCELLED result.
 FString ResultBody(const TSharedPtr<FJsonValue>& Id, const FString& TaskId, const FMcpTaskStore::FTask& Task);
+
+// Of Copied (the tasks/result waiters a settle read for TaskId), those still held in Waiters, taken out of it: the ones
+// this settle answers. One that joined after the copy stays for the settle its own join runs, and one another settle took
+// already is not answered twice. Called under the lock that guards Waiters.
+template <typename WaiterType>
+TArray<WaiterType> TakeWaiters(TMultiMap<FString, WaiterType>& Waiters, const FString& TaskId, TArray<WaiterType> Copied)
+{
+	Copied.RemoveAll([&Waiters, &TaskId](const WaiterType& Each) { return Waiters.RemoveSingle(TaskId, Each) == 0; });
+	return Copied;
+}
 }
