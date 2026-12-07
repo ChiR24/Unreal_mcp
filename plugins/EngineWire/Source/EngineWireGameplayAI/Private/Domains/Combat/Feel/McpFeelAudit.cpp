@@ -101,8 +101,7 @@ AActor *SpawnBodyAt(UWorld &World, UClass *Class, const FVector &At) {
 }
 } // namespace
 
-TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TSharedPtr<FJsonObject> &Payload, FString &OutWhy, FString &OutCode) {
-  (void)Payload;
+TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TSharedPtr<FJsonObject> & /*Payload*/, FString &OutWhy, FString &OutCode) {
   UClass *Class = Blueprint.GeneratedClass;
   FSpec Spec;
   if (!Class || !ReadClass(*Class, Spec)) {
@@ -124,6 +123,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
   const TPair<int32, int32> *Chains = Judge.Rules.Find(TEXT("chains"));
   int32 Runs = 0, Steps = 0;
   FString TeamWhy, ReachWhy; // why a rule could not be checked
+  bool bTeamOpen = false;    // the team rule applies (an ally can be a target) and was not checked
   if (Chains && Chains->Value == 0 && Class->IsChildOf(APawn::StaticClass())) {
     UPackage *Package = World.PersistentLevel ? World.PersistentLevel->GetOutermost() : nullptr;
     const bool bWasDirty = Package && Package->IsDirty();
@@ -174,11 +174,12 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
       if (Ally) {
         SetTeam(Spec, *Pawn, *Ally, true);
         Spawned.Add(Ally);
-      } else if (Pawn && AllyClass) {
-        TeamWhy = FString::Printf(TEXT("not checked: an ally of %s could not be placed"), *AllyClass->GetName());
       }
       Allies.Add(Ally);
     }
+    // Where an ally could be a target but none stood on a move's rival spot, the team rule is open: not a pass.
+    bTeamOpen = AllyOf && Allies.Contains(nullptr);
+    TeamWhy = bTeamOpen && AllyClass ? FString::Printf(TEXT("not checked: an ally of %s could not be placed"), *AllyClass->GetName()) : TeamWhy;
     if (Pawn) {
       FHarness H{Spec, *Pawn, {}, {}, Judge};
       for (TActorIterator<AActor> It(&World, TargetClass); It; ++It) {
@@ -260,7 +261,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
       Package->SetDirtyFlag(bWasDirty);
     }
   }
-  Out->SetStringField(TEXT("verdict"), Judge.Failed() > 0 ? TEXT("fail") : Runs == 0 || !ReachWhy.IsEmpty() ? TEXT("inconclusive") : TEXT("pass"));
+  Out->SetStringField(TEXT("verdict"), Judge.Failed() > 0 ? TEXT("fail") : Runs == 0 || !ReachWhy.IsEmpty() || bTeamOpen ? TEXT("inconclusive") : TEXT("pass"));
   Out->SetNumberField(TEXT("moves"), Spec.Moves.Num());
   Out->SetNumberField(TEXT("inputs"), Spec.Keys.Num());
   if (!Spec.TeamVariable.IsEmpty()) {
