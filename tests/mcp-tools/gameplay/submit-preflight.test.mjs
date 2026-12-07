@@ -3,7 +3,7 @@
  * preflight_submit integration tests. With the Subversion provider on (the project inside a working copy), new assets
  * made with the tools are marked for add and make the change: a material and its instance added together are clean,
  * the instance's parent in its blast radius; the instance alone, named as the change, is blocked by its parent left
- * out. Roots that are not content paths and named packages that do not exist are refused. Conflicts that need a second
+ * out; the parent alone, named as one package, is clean. Roots that are not content paths and named packages that do not exist are refused. Conflicts that need a second
  * user (a lock, a newer revision, a newer referencer of a deleted asset) run outside this suite against a second
  * working copy.
  */
@@ -29,6 +29,10 @@ const testCases = [
   { scenario: 'PREFLIGHT: the instance alone leaves its new parent out', dependsOn: SVN, toolName: 'manage_asset', arguments: { action: 'preflight_submit', paths: [DIR], packages: [`${DIR}/MI_Pf`] }, expected: 'success', assertions: [
     { path: `${R}.verdict`, equals: 'blocked', label: 'blocked' },
     { path: `${R}.conflicts`, includesObject: { kind: 'missing_dependency', package: `${DIR}/MI_Pf`, other: `${DIR}/M_Pf` }, label: 'the parent left out' }] },
+  { scenario: 'PREFLIGHT: the parent alone, named as one package, needs nothing left out', dependsOn: SVN, toolName: 'manage_asset', arguments: { action: 'preflight_submit', paths: [DIR], package: `${DIR}/M_Pf` }, expected: 'success', assertions: [
+    { path: `${R}.verdict`, equals: 'clean', label: 'clean' },
+    { path: `${R}.change`, length: 1, label: 'one file' },
+    { path: `${R}.change`, includesObject: { package: `${DIR}/M_Pf`, op: 'add' }, label: 'the parent added' }] },
   { scenario: 'ERROR: a root that is not a content path', toolName: 'manage_asset', arguments: { action: 'preflight_submit', paths: ['Game Stuff'] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: a named package that does not exist', dependsOn: SVN, toolName: 'manage_asset', arguments: { action: 'preflight_submit', paths: [DIR], packages: [`${DIR}/M_None`] }, expected: 'error|ASSET_NOT_FOUND' },
 

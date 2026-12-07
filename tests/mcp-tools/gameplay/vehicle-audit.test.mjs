@@ -8,7 +8,10 @@
  * the front reaching its grip first, on tuned child wheel Blueprints read back by the audit and reused by a second compile. With more grip at the rear (so the front reaches its grip first and
  * the rear stays below its own), the spin proof at 80 km/h (Chaos's speed curve cutting the lock): no held steering input spins it, for all time. In Play, once the car has settled, the
  * spring forces come from Chaos's own wheel states: less than the weight's share, since Chaos's spring force is its rate
- * times compression while its PBD suspension constraint carries the rest, so the grip limit drops. A missing actor and an actor that is no vehicle are refused.
+ * times compression while its PBD suspension constraint carries the rest, so the grip limit drops. Staggered tyres (front
+ * and rear Magic Formulas of their own, graphs to 20 degrees) tuned to 2 deg/g at 60 km/h with the front held to 0.9 g:
+ * a named driver steps through two given inputs, each held turn within 8% of the model in the running game. A missing
+ * actor and an actor that is no vehicle are refused.
  */
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -23,6 +26,8 @@ const R = 'structuredContent.result';
 const MF = { B: 8.5, C: 1.4, D: 1.05, E: 0.6 };
 const mf = (deg) => { const a = Math.abs(deg) * Math.PI / 180, ba = MF.B * a; return Math.sign(deg) * MF.D * Math.sin(MF.C * Math.atan(ba - MF.E * (ba - Math.atan(ba)))); };
 const SAMPLES = Array.from({ length: 21 }, (_, i) => -20 + 2 * i).map(deg => [deg, Number(mf(deg).toFixed(6))]);
+// staggered tyres, as a road car on a wider rear: a sharper, lower-peaked front and a grippier rear
+const STAGGER = { front: { B: 10, C: 1.3, D: 1, E: 0.97 }, rear: { B: 9, C: 1.35, D: 1.1, E: 0.9 } };
 const WHEELS = { WheelFL: [130, -85, -10], WheelFR: [130, 85, -10], WheelRL: [-130, -85, -10], WheelRR: [-130, 85, -10] };
 
 const testCases = [
@@ -128,8 +133,28 @@ const testCases = [
     { path: `${R}.spin.verdict`, equals: 'proved', label: 'proved for all time' },
     { path: `${R}.spin.unprovedBoxes`, equals: 0, label: 'every input box' }] },
 
+  { scenario: 'COMPILE: staggered tyres (a sharper front, a grippier rear), the front held to 0.9 g, graphs to 20 degrees, a driver of its own', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: CAR, understeerDegPerG: 2, speedKmh: 60, frontTyre: STAGGER.front, rearTyre: STAGGER.rear, graphMaxDeg: 20, limitG: 0.9, staticLoadsN: '${captured:loads}', wheelClassPath: `${DIR}/Staggered`, keepPlayTest: true, driverBlueprintPath: `${DIR}/BP_Driver`, driverName: `${CAR}_Staggered`, playTestSteer: [0.03, 0.06], playTestTolerancePct: 8 }, expected: 'success', timeoutMs: 300000, captureResult: { key: 'staggerTest', fromField: 'result.playTest.id' }, assertions: [
+    { path: `${R}.tyres.graphMaxDeg`, equals: 20, label: 'the graphs written to 20 degrees' },
+    { path: `${R}.tyres.front.B`, approximately: STAGGER.front.B, tolerance: 1e-6, label: 'the front tyre as given' },
+    { path: `${R}.tyres.front.corneringStiffnessPerDeg`, approximately: STAGGER.front.B * STAGGER.front.C * STAGGER.front.D * Math.PI / 180, tolerance: 1e-4, label: 'its cornering stiffness, B C D per radian' },
+    { path: `${R}.tyres.rear.D`, approximately: STAGGER.rear.D, tolerance: 1e-6, label: 'the rear\'s higher peak' },
+    { path: `${R}.tuning.frontLimitG`, approximately: 0.9, tolerance: 0.002, label: 'the front axle held to 0.9 g' },
+    { path: `${R}.tuning.rearLimitG`, approximately: 0.99, tolerance: 0.003, label: 'the rear holding out the 10% margin longer' },
+    { path: `${R}.proof.speeds.0.understeerDegPerG`, approximately: 2, tolerance: 0.01, label: '2 deg/g at 60 km/h on the graphs Chaos runs' },
+    { path: `${R}.proof.speeds.0.firstToClip`, equals: 'front', label: 'the front reaches its grip first' },
+    { path: `${R}.drive.driver`, equals: `${CAR}_Staggered`, label: 'the driver named' },
+    { path: `${R}.drive.steps`, length: 2, label: 'the two held inputs given' },
+    { path: `${R}.drive.steps.1.input`, approximately: 0.06, tolerance: 1e-6, label: 'in order' },
+    { path: `${R}.drive.steps.1.steady`, equals: true, label: 'a steady turn predicted' },
+    { path: `${R}.playTest.kept`, equals: true, label: 'Play test kept' },
+    { path: `${R}.playTest.expect`, length: 2, label: 'one window per input' }] },
+  { scenario: 'RUN: the staggered car, driven in the running game, holds each predicted turn within 8%', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:staggerTest}'] }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
+
   { scenario: 'Cleanup: the kept test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:driveTest}' }, expected: 'success|not found' },
   { scenario: 'Cleanup: the driver', toolName: 'control_actor', arguments: { action: 'delete', actorName: `${CAR}_Driver` }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the staggered car\'s test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:staggerTest}' }, expected: 'success|not found' },
+  { scenario: 'Cleanup: its driver', toolName: 'control_actor', arguments: { action: 'delete', actorName: `${CAR}_Staggered` }, expected: 'success|not found' },
   { scenario: 'Cleanup: the car', toolName: 'control_actor', arguments: { action: 'delete', actorName: CAR }, expected: 'success|not found' },
   { scenario: 'Cleanup: the body', toolName: 'control_actor', arguments: { action: 'delete', actorName: BODY }, expected: 'success|not found' },
   { scenario: 'Cleanup: the floor', toolName: 'control_actor', arguments: { action: 'delete', actorName: FLOOR }, expected: 'success|not found' },
