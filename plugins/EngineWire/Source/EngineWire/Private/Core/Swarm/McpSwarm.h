@@ -70,6 +70,9 @@ TMap<FString, TArray<FAgentLog>>& Logs();
 /** Who modified Object after Clock other than Except (empty: no one). A branch shelved or merged counts as the write of
  *  the caller who shelved or merged it. */
 FString TouchedAfter(const UObject& Object, uint64 Clock, const FString& Except);
+/** TouchedAfter for the actor or any of its components: what removing the actor (a rollback, a shelve) takes with it.
+ *  A component edit stamps the component only. */
+FString ActorTouchedAfter(const AActor& Actor, uint64 Clock, const FString& Except);
 uint64 Now();
 /** Moves the shared clock up to Clock (a stamp read back from disk or another copy). */
 void Witness(uint64 Clock);

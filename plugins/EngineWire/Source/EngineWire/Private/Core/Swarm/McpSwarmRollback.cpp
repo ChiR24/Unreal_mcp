@@ -95,7 +95,7 @@ TArray<TSharedPtr<FJsonValue>> WrittenSince(const FAgentLog& Log, const FString&
 	for (const TPair<TWeakObjectPtr<AActor>, uint64>& Each : Log.Spawned)
 	{
 		const AActor* Actor = Each.Key.Get();
-		const FString By = IsValid(Actor) ? TouchedAfter(*Actor, Each.Value, Agent) : FString();
+		const FString By = IsValid(Actor) ? ActorTouchedAfter(*Actor, Each.Value, Agent) : FString();
 		if (!By.IsEmpty())
 		{
 			Out.Add(MakeShared<FJsonValueObject>(Conflict(Actor->GetActorLabel(), By)));
@@ -136,7 +136,7 @@ TSharedPtr<FJsonObject> Rollback(const FString& Agent, bool bForce, int32& OutUn
 			for (int32 At = Log.Spawned.Num() - 1; At >= 0; --At)
 			{
 				AActor* Actor = Log.Spawned[At].Key.Get();
-				const FString By = Actor ? TouchedAfter(*Actor, Log.Spawned[At].Value, Agent) : FString();
+				const FString By = Actor ? ActorTouchedAfter(*Actor, Log.Spawned[At].Value, Agent) : FString();
 				if (!IsValid(Actor) || !World)
 				{
 					continue;

@@ -283,4 +283,15 @@ FString TouchedAfter(const UObject& Object, uint64 Clock, const FString& Except)
 	return FString();
 }
 
+FString ActorTouchedAfter(const AActor& Actor, uint64 Clock, const FString& Except)
+{
+	FString Who = TouchedAfter(Actor, Clock, Except);
+	TInlineComponentArray<UActorComponent*> Components(&Actor);
+	for (int32 At = 0; Who.IsEmpty() && At < Components.Num(); ++At)
+	{
+		Who = Components[At] ? TouchedAfter(*Components[At], Clock, Except) : FString();
+	}
+	return Who;
+}
+
 } // namespace McpSwarm
