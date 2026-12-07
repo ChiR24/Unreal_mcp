@@ -41,6 +41,10 @@ bool McpWritePluginReference(const FString& PluginName, const TArray<EBuildTarge
 // plugin enables the bridges it leads, disabling one disables every bridge that needs it. Saves the project file; the
 // bridges switched, with OutError set when a switch or the save failed. Plugins/McpPluginProjectRefs.cpp.
 TArray<FString> McpSwitchPluginBridges(const FString& PluginName, bool bEnable, FString& OutError);
+// Why disabling PluginName would not hold: the plugins that load at the next start and list it (EngineWire's bridges
+// aside, which are switched with it), since the engine turns on what a loading plugin lists whatever the project file
+// says. Empty when the disable holds. Plugins/McpPluginProjectRefs.cpp.
+FString McpPluginKeptOnBy(const FString& PluginName);
 // A project file reference to an enabled Plugin whose platforms or marketplace link differ from the plugin's own (one
 // written by hand) is what the editor's "Project file is out of date" prompt asks to update at every start: it is
 // given the plugin's own two fields, as that prompt's Update does, and saved (bOutRefreshed). False with OutError when the save fails.

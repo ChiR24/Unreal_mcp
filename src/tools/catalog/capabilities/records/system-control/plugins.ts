@@ -214,7 +214,7 @@ export const PLUGIN_RECORDS: readonly CapabilityRecordSource[] = [
     domain: 'project',
     family: 'plugin',
     topics: ['turn off a plugin', 'stop a plugin loading'],
-    summary: 'Disable a plugin for this project by removing it from the .uproject. Assets that depend on it fail to load after the restart, so confirm dependents first (get_plugin_info lists the plugins that need it). EngineWire\'s bridge plugins that need it are disabled with it (bridgePlugins), since an enabled bridge would turn it back on.',
+    summary: 'Disable a plugin for this project by removing it from the .uproject. Assets that depend on it fail to load after the restart, so confirm dependents first (get_plugin_info lists the plugins that need it). EngineWire\'s bridge plugins that need it are disabled with it (bridgePlugins), since an enabled bridge would turn it back on. Any other plugin that loads at the next start and lists it (EngineWire included) would turn it back on too, since the engine turns on every plugin a loading plugin lists whatever the project file says: that is refused PLUGIN_STILL_NEEDED, naming them, and nothing is written.',
     whenToUse: ['A plugin enabled for a since-removed experiment should no longer load.'],
     whenNotToUse: ['Project content still references the plugin\'s classes or assets.'],
     inputProps: {

@@ -206,6 +206,12 @@ bool HandleManagePlugins(UEngineWireSubsystem* Self,
       Targets.AddUnique(Target);
     }
   }
+  // A plugin that another loading plugin lists comes back at the next start, whatever the project file says.
+  const FString KeptOn = bEnable ? FString() : McpPluginKeptOnBy(Plugin->GetName());
+  if (!KeptOn.IsEmpty()) {
+    Self->SendAutomationError(RequestingSocket, RequestId, KeptOn, TEXT("PLUGIN_STILL_NEEDED"));
+    return true;
+  }
   // EngineWire's bridge plugins go with the engine plugin they link (Public/McpActionPack.h).
   FString BridgeError;
   const TArray<FString> Bridges = McpSwitchPluginBridges(Plugin->GetName(), bEnable, BridgeError);

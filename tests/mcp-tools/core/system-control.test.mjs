@@ -105,6 +105,15 @@ const testCases = [
   ] },
   { scenario: 'ERROR: get_plugin_info on project content', toolName: 'system_control', arguments: { action: 'get_plugin_info', assetPath: '/Game/Maps' }, expected: 'error|PLUGIN_NOT_FOUND' },
   { scenario: 'ERROR: get_plugin_info on a plugin nobody installed', toolName: 'system_control', arguments: { action: 'get_plugin_info', pluginName: 'NoSuchPluginAnywhere' }, expected: 'error|PLUGIN_NOT_FOUND' },
+  // The engine turns on every plugin a loading plugin lists, whatever the project file says, so a disable that would not
+  // hold is refused with what keeps the plugin on, and nothing is written: enabling it again then has nothing to change.
+  { scenario: 'ERROR: disable_plugin on a plugin EngineWire lists', toolName: 'system_control', arguments: { action: 'disable_plugin', pluginName: 'OnlineSubsystem' }, expected: 'error|PLUGIN_STILL_NEEDED', assertions: [
+    { path: 'structuredContent.message', includes: 'EngineWire', label: 'names EngineWire as what keeps it on' },
+  ] },
+  { scenario: 'INFO: the refused disable wrote nothing', toolName: 'system_control', arguments: { action: 'enable_plugin', pluginName: 'OnlineSubsystem' }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.changed', equals: false, label: 'the project file already loads it' },
+    { path: 'structuredContent.result.restartRequired', equals: false, label: 'no restart needed' },
+  ] },
   // create_plugin makes a content-only plugin and enables it; remove_plugin deletes one that no longer loads (after
   // disable_plugin and an editor restart), so the first case clears the scratch plugin an earlier run left disabled.
   { scenario: 'CLEANUP: remove_plugin clears the scratch plugin an earlier run left', toolName: 'system_control', arguments: { action: 'remove_plugin', pluginName: 'McpScratchPlugin' }, expected: 'success|not found' },
