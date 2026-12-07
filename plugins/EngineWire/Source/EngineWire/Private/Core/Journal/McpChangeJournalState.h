@@ -6,6 +6,7 @@
 #include "UObject/WeakObjectPtrTemplates.h"
 
 class AActor;
+class FJsonObject;
 class FProperty;
 class UObject;
 class UWorld;
@@ -41,6 +42,14 @@ struct FJournalValue
     bool bTo = false;
 };
 
+/** A client whose calls through this server changed an object: its principal's identity, and its latest change. */
+struct FJournalClient
+{
+    FString Identity;
+    FString LastAction;
+    uint64 LastSeq = 0;
+};
+
 /** One changed object: a level actor, or an asset or level package by name. Every change to it merges here. */
 struct FJournalEntry
 {
@@ -61,6 +70,10 @@ struct FJournalEntry
     bool bStart = false;
     uint64 LastSeq = 0;
     uint64 LastUserSeq = 0;
+    /** The clients whose calls changed it (at most 8), each with its latest change. */
+    TArray<FJournalClient> Clients;
+    /** A package's change that saved it or opened it as a level: what changed after this is unsaved. */
+    uint64 CleanSeq = 0;
 };
 
 struct FJournalState
@@ -96,6 +109,15 @@ FJournalEntry& Touch(int32 Index, uint8 Event);
  * told what changed outside its prefixes.
  */
 bool CallerMaySee(const FJournalEntry& Entry);
+/**
+ * A change by a call through this server (McpChangeJournalClients.cpp): Action among the entry's actions, and the active
+ * request's client with this change as its latest.
+ */
+void NoteCaller(FJournalEntry& Entry, const FString& Action);
+/** The package was saved or opened just now (its latest change): nothing changed in it is unsaved. */
+void NoteClean(FJournalEntry& Entry);
+/** A changes_since row's clients (identities of those that changed it after After) and byYou (whether the asking client is one). */
+void AddClientFields(const TSharedPtr<FJsonObject>& Row, const FJournalEntry& Entry, uint64 After);
 /** Content a caller can name: not the engine's, a script, a temporary or an in-memory package, nor one actor's package. */
 bool IsJournalledPackage(const FString& Name);
 /** Drops the rows of World's actors: every one of them was made by the level opening. */

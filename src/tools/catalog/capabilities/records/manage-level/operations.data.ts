@@ -5,15 +5,16 @@
  */
 import type { CapabilityRecordSource } from '../../model.js';
 import { buildCoreRecord } from '../core/builder.js';
-import { P } from './properties.js';
+import { P, UNSAVED_BY } from './properties.js';
 import { D, OPERATIONS_POWER_RECORDS } from './operations-power.data.js';
 import { OPERATIONS_IO_RECORDS } from './operations-io.data.js';
 
-// Both readers answer whether the level (and anything else) is unsaved (AddUnsavedState).
+// Both readers answer whether the level (and anything else) is unsaved (AddUnsavedState), and whose changes those are.
 const UNSAVED_OUT = {
   unsaved: { type: 'boolean', description: 'Whether this level has changes that are not saved.' },
   unsavedPackages: { type: 'array', items: { type: 'string' }, description: 'Every level and asset package with unsaved changes, levels first (the first 100).' },
   unsavedPackageCount: { type: 'number', description: 'How many packages have unsaved changes.' },
+  unsavedBy: UNSAVED_BY,
 };
 
 // add_sublevel's reply, which load with streaming:true answers with too.
@@ -30,7 +31,7 @@ export const OPERATIONS_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
     parentTool: 'manage_level', action: 'get_current_level', dispatchAction: 'get_current_level',
     domain: D, family: 'query',
-    topics: ['current level', 'current map', 'which level is open', 'active level', 'level name', 'is the level saved', 'list unsaved changes', 'how many actors are in the level'],
+    topics: ['current level', 'current map', 'which level is open', 'active level', 'level name', 'is the level saved', 'list unsaved changes', 'how many actors are in the level', 'who changed the unsaved packages'],
     summary: 'Return the path of the level currently loaded in the editor.',
     whenToUse: ['The active level path must be inspected.'],
     whenNotToUse: ['All levels must be enumerated; use list_levels.'],

@@ -66,6 +66,7 @@ void OnSaved(const FString& /*Filename*/, UPackage* Package, FObjectPostSaveCont
     }
     FJournalEntry& Entry = Touch(PackageEntry(Package->GetFName()), JournalSaved);
     Entry.bLevel = Entry.bLevel || Package->HasAnyPackageFlags(PKG_ContainsMap);
+    NoteClean(Entry);
 }
 
 // Opening a level loads, fixes up and labels its actors, inside the request that opened it or none: no change of theirs
@@ -77,7 +78,9 @@ void OnMapOpened(const FString& Filename, bool bAsTemplate)
     if (!bAsTemplate && FPackageName::TryConvertFilenameToLongPackageName(Filename, PackageName) &&
         IsJournalledPackage(PackageName))
     {
-        Touch(PackageEntry(FName(*PackageName)), JournalOpened).bLevel = true;
+        FJournalEntry& Entry = Touch(PackageEntry(FName(*PackageName)), JournalOpened);
+        Entry.bLevel = true;
+        NoteClean(Entry);
     }
 }
 } // namespace

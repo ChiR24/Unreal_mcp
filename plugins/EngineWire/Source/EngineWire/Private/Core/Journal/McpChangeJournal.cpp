@@ -22,7 +22,6 @@ namespace
 {
 constexpr int32 MaxJournalEntries = 4096;
 constexpr int32 MaxJournalProperties = 8;
-constexpr int32 MaxJournalActions = 4;
 
 FDelegateHandle GModifiedHandle;
 FDelegateHandle GPropertyHandle;
@@ -236,9 +235,9 @@ FJournalEntry& Touch(int32 Index, uint8 Event)
     {
         Entry.LastUserSeq = State.Seq;
     }
-    if (By == JournalByMcp && Entry.Actions.Num() < MaxJournalActions)
+    if (By == JournalByMcp)
     {
-        Entry.Actions.AddUnique(State.Action);
+        NoteCaller(Entry, State.Action);
     }
     return Entry;
 }
