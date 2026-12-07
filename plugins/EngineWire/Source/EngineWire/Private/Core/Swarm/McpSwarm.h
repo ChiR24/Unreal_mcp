@@ -85,6 +85,13 @@ struct FReplaying
 /** The caller of RequestId (an error sent when there is none). */
 bool CallerOf(UEngineWireSubsystem& Subsystem, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, FString& OutIdentity);
 
+/** What undoing Log would write outside the calling request's paths (the actors it spawned and the objects it modified,
+ *  and the level its deleted actors are pasted back into), named; empty when none is. A path-restricted caller writes
+ *  only inside its prefixes, its rollback of another agent's changes included. */
+TArray<FString> OutsideCaller(const FAgentLog& Log);
+/** The objects of Log that anyone but Agent (another caller, or the editor's user) modified after Agent did. */
+TArray<TSharedPtr<FJsonValue>> WrittenSince(const FAgentLog& Log, const FString& Agent);
+
 /** Undoes an agent's changes (all, or those after its last mark), each object alone; returns the reply. */
 TSharedPtr<FJsonObject> Rollback(const FString& Agent, bool bForce, int32& OutUndone, int32& OutConflicts);
 
