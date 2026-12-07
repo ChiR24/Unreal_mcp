@@ -81,7 +81,7 @@ export const COMBAT_FEEL_RECORDS: readonly CapabilityRecordSource[] = [
       runs: { type: 'integer', description: 'Plays driven through the compiled CombatStep.' },
       frames: { type: 'integer', description: 'CombatStep calls held to the model.' },
       moveset: { type: 'array', items: { ...BOUNDARY }, description: '{name, frames (startup/active/recovery), hitstop, damage, comboDepth}.' },
-      rules: { ...BOUNDARY, description: 'frames, chains, hitstop, buffer, shake, wiring, reach, team, conformance and restored, each {checked, failed}; reach and team also give why when they could not be checked (no class of target or ally that can be placed is loaded, or no target can be on the pawn\'s side).' },
+      rules: { ...BOUNDARY, description: 'frames, chains, hitstop, buffer, shake, wiring, reach, team, conformance and restored, each {checked, failed}; reach and team also give why when they could not be checked (no class of target or ally that can be placed is loaded, one could not be placed, or no target can be on the pawn\'s side).' },
       teamVariable: { type: 'string', description: 'The team variable the moveset compares, when it has one.' },
       violations: { type: 'array', items: { ...BOUNDARY, description: '{rule, where}.' }, description: 'At most 50.' },
     },

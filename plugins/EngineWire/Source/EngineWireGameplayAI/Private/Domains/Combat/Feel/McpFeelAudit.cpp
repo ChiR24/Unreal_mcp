@@ -167,6 +167,8 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
           Inside.Last() = P == 0 ? Dummy : Inside.Last();
         }
       }
+      // Without the target straight ahead there is no reach to judge: a failed check would blame the move.
+      ReachWhy = Pawn && DummyClass && !Inside.Last() ? FString::Printf(TEXT("not checked: no %s could be placed %.0f cm in front for %s"), *DummyClass->GetName(), M.Range * 0.5, *M.Name) : ReachWhy;
       // An ally where the rival straight ahead stands: the swing that strikes the rival passes it by.
       AActor *Ally = Pawn && AllyClass ? SpawnBodyAt(World, AllyClass, Site + Probes[0]) : nullptr;
       if (Ally) {
@@ -215,7 +217,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
         if (bRan && Friend != INDEX_NONE) {
           H.Judge(TEXT("team"), bSpared, FString::Printf(TEXT("%s strikes an ally (same %s) %.0f cm in front"), *Spec.Moves[M].Name, *Spec.TeamVariable, Spec.Moves[M].Range * 0.5));
         }
-        if (bRan && DummyClass) {
+        if (bRan && Inside[M]) {
           H.Judge(TEXT("reach"), bStruck, FString::Printf(TEXT("%s, played from idle, does not strike a target %.0f cm in front"), *Spec.Moves[M].Name, Spec.Moves[M].Range * 0.5));
         }
         for (int32 Input = 0; Input < Spec.Keys.Num(); ++Input) {
