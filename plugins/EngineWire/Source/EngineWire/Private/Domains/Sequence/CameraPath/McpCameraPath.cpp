@@ -40,7 +40,11 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
     UMovieScene* Movie = Sequence.GetMovieScene();
     const FFrameRate Ticks = Movie->GetTickResolution(), Display = Movie->GetDisplayRate();
     const TRange<FFrameNumber> Range = Movie->GetPlaybackRange();
-    const double Length = Ticks.AsSeconds(Range.GetUpperBoundValue() - Range.GetLowerBoundValue());
+    // The range in whole display frames, as the path is keyed and proved: a key on the last frame grows the range by a
+    // tick to hold it (add_keyframe), which is no time to fly over and would add a sample.
+    const FFrameNumber FirstShown = FFrameRate::TransformTime(FFrameTime(Range.GetLowerBoundValue()), Ticks, Display).RoundToFrame();
+    const FFrameNumber EndShown = FFrameRate::TransformTime(FFrameTime(Range.GetUpperBoundValue()), Ticks, Display).RoundToFrame();
+    const double Length = Display.AsSeconds(FFrameTime(EndShown - FirstShown));
     FProblem Problem;
     Problem.Seconds = Length;
     double FocalLength = 35.0, TurnDegrees = 30.0;
