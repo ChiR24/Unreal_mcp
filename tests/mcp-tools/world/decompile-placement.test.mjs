@@ -55,7 +55,7 @@ const testCases = [
     { path: `${R}.proof.spawned`, equals: 30, label: 'not doubled' },
   ] },
   { scenario: 'ERROR: too few actors', toolName: 'manage_pcg', arguments: { action: 'decompile_placement', tag: `${TAG}_none` }, expected: 'error|NOT_ENOUGH_ACTORS' },
-  { scenario: 'REPLACE: the originals go once proved', toolName: 'manage_pcg', arguments: { action: 'decompile_placement', tag: TAG, name: `DPR_${ts}`, replace: true }, expected: 'success', timeoutMs: 120000, assertions: [
+  { scenario: 'REPLACE: the originals go once proved', toolName: 'manage_pcg', arguments: { action: 'decompile_placement', tag: TAG, name: `DPR_${ts}`, replace: true }, consent: { capability: 'manage_pcg.decompile_placement', acknowledge: 'explicit' }, expected: 'success', timeoutMs: 120000, assertions: [
     { path: `${R}.verdict`, equals: 'pass', label: 'proved' },
     { path: `${R}.replaced`, equals: 30, label: 'originals removed' },
   ] },
