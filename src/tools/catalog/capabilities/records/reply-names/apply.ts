@@ -65,18 +65,18 @@ function declare(output: Record<string, unknown>, capability: string, entry: Ent
   const node = container(output, capability, entry);
   if (!node) return;
   const properties = node.properties as Record<string, unknown>;
+  // A property is marked on a copy of its schema: a record may declare several properties with one schema object
+  // (structuredClone keeps that sharing), and marking it in place would retire every one of them.
   const old = properties[entry.alias];
   if (isObject(old) && !entry.keep) {
-    old.deprecated = true;
-    if (typeof old.description === 'string' && !old.description.includes(`use ${entry.canonical}`)) {
-      old.description = `${old.description} Deprecated: use ${entry.canonical}.`;
-    }
+    const said = typeof old.description === 'string' && !old.description.includes(`use ${entry.canonical}`);
+    properties[entry.alias] = { ...old, deprecated: true, ...(said ? { description: `${old.description} Deprecated: use ${entry.canonical}.` } : {}) };
   }
   const existing = properties[entry.canonical];
   if (isObject(existing)) {
     if (existing.deprecated === true) fail(capability, entry, `${entry.canonical} is itself deprecated`);
     const aliases = Array.isArray(existing['x-aliases']) ? (existing['x-aliases'] as string[]) : [];
-    if (!aliases.includes(entry.alias)) existing['x-aliases'] = [...aliases, entry.alias];
+    if (!aliases.includes(entry.alias)) properties[entry.canonical] = { ...existing, 'x-aliases': [...aliases, entry.alias] };
     return;
   }
   // A kept name only fills a declared canonical property (the unfolded form of a record may not declare it).

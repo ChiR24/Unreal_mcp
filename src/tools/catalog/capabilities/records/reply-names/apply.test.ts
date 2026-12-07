@@ -44,6 +44,18 @@ describe('reply names', () => {
     expect(new Set(aliases).size).toBe(aliases.length);
   });
 
+  it('marks only the old name when properties share one schema object', () => {
+    const record = byId.get('manage_gas.get_gas_info');
+    if (!record) throw new Error('manage_gas.get_gas_info is gone');
+    const shared = { type: 'string', description: 'A string.' };
+    const output = { type: 'object', properties: { durationPolicy: shared, gasType: shared } };
+    const named = withReplyNames({ ...record, schemas: { ...record.schemas, output } } as unknown as typeof record);
+    const properties = (named.schemas.output as unknown as Node).properties as Node;
+    expect((properties.durationPolicy as Node).deprecated).toBe(true);
+    expect((properties.gasType as Node).deprecated).toBeUndefined();
+    expect(shared).toEqual({ type: 'string', description: 'A string.' });
+  });
+
   it('is stable when applied again', () => {
     for (const id of REPLY_NAME_CAPABILITIES) {
       const record = byId.get(id);
