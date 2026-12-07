@@ -10,6 +10,7 @@
 #include "Domains/ControlActor/McpActorSupport.h"
 #include "Domains/ControlActor/Placement/McpPlacementTilt.h"
 #include "Editor.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Engine/Level.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -145,6 +146,15 @@ FSession::FSession(UWorld* World, bool bFull)
     if (bFull)
     {
         DropAll(TEXT("full requested"));
+    }
+    const FMcpCapabilityPrincipal* Caller = McpCapabilityPrincipal::ActiveRequestPrincipal();
+    TArray<FString> Prefixes = Caller && Caller->IsPathRestricted() ? Caller->AllowedPathPrefixes : TArray<FString>();
+    Prefixes.Sort();
+    const FString View = FString::Join(Prefixes, TEXT("\n"));
+    if (View != S.View)
+    {
+        S.View = View;
+        DropAll(TEXT("the last results were made for a caller with other paths"));
     }
     TArray<FBox> ChangeBoxes;
     TSet<TObjectKey<AActor>> ChangedKeys;
