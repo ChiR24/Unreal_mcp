@@ -43,7 +43,7 @@ bool HandleBakeMeshMaps(UEngineWireSubsystem& Self, const FString& RequestId, co
 	const double Diagonal = High.Bounds.GetSize().Size();
 	FOptions O;
 	O.Resolution = FMath::RoundUpToPowerOfTwo(uint32(McpCharJson::Number(Payload, TEXT("resolution"), 512, 64, 4096)));
-	O.Padding = int32(McpCharJson::Number(Payload, TEXT("padding"), 4, 0, 64));
+	O.Padding = int32(McpCharJson::Number(Payload, TEXT("padding"), FMath::Max(4, O.Resolution / 128), 0, 64));
 	O.Front = McpCharJson::Number(Payload, TEXT("front"), 0.03 * Diagonal, 0.0, 1e5);
 	O.Rear = McpCharJson::Number(Payload, TEXT("rear"), 0.03 * Diagonal, 0.0, 1e5);
 	O.AoRays = int32(McpCharJson::Number(Payload, TEXT("aoRays"), 16, 0, 256));

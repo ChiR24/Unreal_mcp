@@ -14,18 +14,12 @@ int32 Find(TArray<int32>& Parent, int32 X)
 
 double Cross(const FVector2d& O, const FVector2d& A, const FVector2d& B) { return (A.X - O.X) * (B.Y - O.Y) - (A.Y - O.Y) * (B.X - O.X); }
 
-FVector2d Rotate(const FVector2d& P, double Angle)
-{
-	const double C = FMath::Cos(Angle), S = FMath::Sin(Angle);
-	return FVector2d(C * P.X - S * P.Y, S * P.X + C * P.Y);
-}
-
 void Bounds(TArrayView<const FVector2d> Points, double Angle, FVector2d& OutMin, FVector2d& OutSize)
 {
 	FVector2d Lo(TNumericLimits<double>::Max()), Hi(-TNumericLimits<double>::Max());
 	for (const FVector2d& P : Points)
 	{
-		const FVector2d R = Rotate(P, Angle);
+		const FVector2d R = Turn(P, Angle);
 		Lo = FVector2d(FMath::Min(Lo.X, R.X), FMath::Min(Lo.Y, R.Y));
 		Hi = FVector2d(FMath::Max(Hi.X, R.X), FMath::Max(Hi.Y, R.Y));
 	}
@@ -67,7 +61,7 @@ double MinAreaRect(TArrayView<const FVector2d> Points, FVector2d& OutMin, FVecto
 		}
 	}
 	Bounds(Hull.Num() ? TArrayView<const FVector2d>(Hull) : Points, Best, OutMin, OutSize);
-	// Lying flat (wider than tall) packs onto shelves with less waste.
+	// Lying flat (wider than tall), the first of the four quarter turns packing tries.
 	if (OutSize.Y > OutSize.X)
 	{
 		Best += UE_DOUBLE_HALF_PI;
@@ -115,62 +109,16 @@ TArray<FChart> FindCharts(TArrayView<const FVector3d> Pos, TArrayView<const FVec
 	}
 	for (FChart& Chart : Charts)
 	{
-		TArray<FVector2d> Points;
-		for (const int32 T : Chart.Triangles) Points.Append({Uv[T * 3], Uv[T * 3 + 1], Uv[T * 3 + 2]});
-		Chart.Angle = MinAreaRect(Points, Chart.RectMin, Chart.RectSize);
+		for (const int32 T : Chart.Triangles) Chart.Points.Append({Uv[T * 3], Uv[T * 3 + 1], Uv[T * 3 + 2]});
+		Chart.Angle = Chart.Angle0 = MinAreaRect(Chart.Points, Chart.RectMin, Chart.RectSize);
 	}
 	return Charts;
-}
-
-bool Pack(TArray<FChart>& Charts, double Scale, int32 Tiles, double Margin)
-{
-	// Next-fit decreasing height: tallest first, left to right along shelves, shelves upward, then the next tile.
-	TArray<int32> Order;
-	for (int32 I = 0; I < Charts.Num(); ++I) Order.Add(I);
-	auto Size = [&](const FChart& C) { return C.RectSize * (Scale * FMath::Sqrt(C.SurfaceArea / C.UvArea)) + FVector2d(2.0 * Margin); };
-	Order.Sort([&](int32 A, int32 B) { return Size(Charts[A]).Y > Size(Charts[B]).Y; });
-	int32 Tile = 0;
-	double X = 0.0, ShelfY = 0.0, ShelfH = 0.0;
-	for (const int32 I : Order)
-	{
-		const FVector2d S = Size(Charts[I]);
-		if (S.X > 1.0 || S.Y > 1.0) return false;
-		if (X + S.X > 1.0)
-		{
-			X = 0.0;
-			ShelfY += ShelfH;
-			ShelfH = 0.0;
-		}
-		if (ShelfY + S.Y > 1.0)
-		{
-			if (++Tile >= Tiles) return false;
-			X = ShelfY = ShelfH = 0.0;
-		}
-		ShelfH = FMath::Max(ShelfH, S.Y);
-		Charts[I].Tile = Tile;
-		Charts[I].Offset = FVector2d(X + Margin, ShelfY + Margin);
-		X += S.X;
-	}
-	return true;
-}
-
-double FitScale(TArray<FChart>& Charts, int32 Tiles, double Margin)
-{
-	double Area = 0.0;
-	for (const FChart& C : Charts) Area += C.SurfaceArea;
-	double Lo = 0.0, Hi = FMath::Sqrt(Tiles / FMath::Max(Area, 1e-12));
-	for (int32 I = 0; I < 40; ++I)
-	{
-		const double Mid = 0.5 * (Lo + Hi);
-		(Pack(Charts, Mid, Tiles, Margin) ? Lo : Hi) = Mid;
-	}
-	return Lo > 0.0 && Pack(Charts, Lo, Tiles, Margin) ? Lo : 0.0;
 }
 
 FVector2d PackedUv(const FChart& Chart, double Scale, const FVector2d& Uv)
 {
 	const double F = Scale * FMath::Sqrt(Chart.SurfaceArea / Chart.UvArea);
-	return (Rotate(Uv, Chart.Angle) - Chart.RectMin) * F + Chart.Offset + FVector2d(Chart.Tile, 0.0);
+	return (Turn(Uv, Chart.Angle) - Chart.RectMin) * F + Chart.Offset + FVector2d(Chart.Tile, 0.0);
 }
 
 double DensityCv(TArrayView<const FVector3d> Pos, TArrayView<const FVector2d> Uv, double Resolution, double* OutMean)

@@ -15,9 +15,9 @@ bool FMcpBakeTest::RunTest(const FString& Parameters)
 	using namespace McpBake;
 	// The smallest rectangle round a turned 4 x 1 rectangle is that rectangle, lying flat.
 	TArray<FVector2d> Box;
-	const double Turn = 0.4;
+	const double Tilt = 0.4;
 	for (const FVector2d& P : {FVector2d(0, 0), FVector2d(4, 0), FVector2d(4, 1), FVector2d(0, 1), FVector2d(2, 0.5)})
-		Box.Add(FVector2d(P.X * FMath::Cos(Turn) - P.Y * FMath::Sin(Turn), P.X * FMath::Sin(Turn) + P.Y * FMath::Cos(Turn)));
+		Box.Add(FVector2d(P.X * FMath::Cos(Tilt) - P.Y * FMath::Sin(Tilt), P.X * FMath::Sin(Tilt) + P.Y * FMath::Cos(Tilt)));
 	FVector2d Min, Size;
 	MinAreaRect(Box, Min, Size);
 	TestTrue(FString::Printf(TEXT("min-area rectangle 4 x 1 (%.4f x %.4f)"), Size.X, Size.Y), FMath::IsNearlyEqual(Size.X, 4.0, 1e-9) && FMath::IsNearlyEqual(Size.Y, 1.0, 1e-9));
@@ -40,7 +40,7 @@ bool FMcpBakeTest::RunTest(const FString& Parameters)
 	TArray<FChart> Charts = FindCharts(Pos, Uv);
 	TestEqual(TEXT("two charts"), Charts.Num(), 2);
 	TestTrue(TEXT("before packing the densities differ threefold"), DensityCv(Pos, Uv, 512) > 0.3);
-	const double Scale = FitScale(Charts, 1, 4.0 / 512);
+	const double Scale = FitScale(Charts, 1, 4.0 / 512, 512);
 	TestTrue(TEXT("a scale fits one tile"), Scale > 0.0);
 	for (const FChart& C : Charts)
 		for (const int32 T : C.Triangles)
@@ -50,6 +50,36 @@ bool FMcpBakeTest::RunTest(const FString& Parameters)
 	for (const FVector2d& P : Uv) bInside &= P.X >= 0.0 && P.X <= 1.0 && P.Y >= 0.0 && P.Y <= 1.0;
 	TestTrue(TEXT("every packed UV lies on the tile"), bInside);
 	TestTrue(TEXT("the best scale fills a good share of the tile"), Scale * Scale * (100.0 + 900.0) > 0.4);
+	// Shapes, not rectangles: eight separate right triangles fill at most half the tile as rectangles; turned and
+	// dropped onto the horizon, pairs close into squares.
+	TArray<FVector3d> TriPos;
+	TArray<FVector2d> TriUv;
+	for (int32 I = 0; I < 8; ++I)
+	{
+		const double Z = 20.0 * I;
+		TriPos.Append({FVector3d(0, 0, Z), FVector3d(10, 0, Z), FVector3d(0, 10, Z)});
+		TriUv.Append({FVector2d(0, 0), FVector2d(1, 0), FVector2d(0, 1)});
+	}
+	TArray<FChart> Triangles = FindCharts(TriPos, TriUv);
+	const double TriScale = FitScale(Triangles, 1, 2.0 / 512, 512);
+	const double Fill = TriScale * TriScale * 8 * 50.0;
+	TestTrue(FString::Printf(TEXT("eight triangles fill %.3f of the tile, past the half rectangles allow"), Fill), Triangles.Num() == 8 && Fill > 0.6);
+	for (const FChart& C : Triangles)
+		for (const int32 T : C.Triangles)
+			for (int32 K = 0; K < 3; ++K) TriUv[T * 3 + K] = PackedUv(C, TriScale, TriUv[T * 3 + K]);
+	bool bApart = true;
+	for (int32 A = 0; A < 8; ++A)
+		for (int32 B = A + 1; B < 8; ++B)
+			for (int32 K = 0; K < 3; ++K)
+			{
+				// No corner of one triangle inside another (barycentric test with a little slack).
+				const FVector2d P = TriUv[B * 3 + K], P0 = TriUv[A * 3], P1 = TriUv[A * 3 + 1], P2 = TriUv[A * 3 + 2];
+				const double D = (P1.Y - P2.Y) * (P0.X - P2.X) + (P2.X - P1.X) * (P0.Y - P2.Y);
+				const double W0 = ((P1.Y - P2.Y) * (P.X - P2.X) + (P2.X - P1.X) * (P.Y - P2.Y)) / D;
+				const double W1 = ((P2.Y - P0.Y) * (P.X - P2.X) + (P0.X - P2.X) * (P.Y - P2.Y)) / D;
+				bApart &= !(W0 > 1e-6 && W1 > 1e-6 && 1.0 - W0 - W1 > 1e-6);
+			}
+	TestTrue(TEXT("no packed triangle reaches into another"), bApart);
 	// Mean curvature of a radius-30 sphere is 1/30 with the normal outward.
 	McpSculpt::FStroke Ball;
 	Ball.Points = {FVector3d::ZeroVector};

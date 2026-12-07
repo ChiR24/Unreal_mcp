@@ -4,9 +4,11 @@
 // High-to-low map baking, six maps over UDIM tiles at one texel density:
 // - Texel equalization: the low mesh's UV charts (triangles joined across edges whose two ends keep their UVs) are each
 //   scaled by sqrt(surface area / UV area), so every chart gets the same texels per cm; each turns to its smallest
-//   bounding rectangle (rotating calipers on its UV hull, Freeman and Shapira 1975) and the rectangles are packed onto
-//   a row of UDIM tiles (1001, 1002, ...) by shelves, tallest first, with the largest common scale that fits (bisected).
-//   Charts keep a gutter of twice the padding between them, so dilation never bleeds one into another.
+//   bounding rectangle (rotating calipers on its UV hull, Freeman and Shapira 1975), and the charts' own shapes are
+//   packed onto a row of UDIM tiles (1001, 1002, ...) by the Tetris-like horizon packing of Levy et al. 2002 (biggest
+//   first, four quarter turns, dropped where they leave the least area under them), at the largest common scale that
+//   fits (bisected). Charts keep a gutter of twice the padding between them, so dilation never bleeds one into another
+//   and the default padding (resolution / 128) keeps them apart down to the 128-texel mip.
 // - Tangent space: the low mesh's tangent frames are the ones the engine built for it (MikkTSpace, read from its render
 //   data), so the normal map decodes in the same basis the shader uses.
 // - Rays: from each texel's point on the low, the high mesh's surface nearest it along the normal line (two rays from
@@ -39,14 +41,25 @@ struct FLow
 	int32 NumTriangles() const { return Indices.Num() / 3; }
 };
 
+/** P turned by Angle (radians) about the origin. */
+inline FVector2d Turn(const FVector2d& P, double Angle)
+{
+	const double C = FMath::Cos(Angle), S = FMath::Sin(Angle);
+	return FVector2d(C * P.X - S * P.Y, S * P.X + C * P.Y);
+}
+
 /** A UV chart: its triangles, surface and UV areas, and where packing put it. */
 struct FChart
 {
 	TArray<int32> Triangles;
 	double SurfaceArea = 0.0;
 	double UvArea = 0.0;
-	/** Packing: the rotation (radians) to its smallest rectangle, that rectangle's size and lower corner after the
-	 *  density scale, the tile and its place on the tile. */
+	/** Its corner UVs as found, three per triangle. */
+	TArray<FVector2d> Points;
+	/** The rotation (radians) to its smallest rectangle and that rectangle's lower corner and size (before scaling). */
+	double Angle0 = 0.0;
+	/** Packing: the rotation it was packed at (Angle0 plus quarter turns), its turned lower corner (before scaling),
+	 *  the tile and its place on the tile. */
 	double Angle = 0.0;
 	FVector2d RectMin = FVector2d::ZeroVector;
 	FVector2d RectSize = FVector2d::ZeroVector;
@@ -58,11 +71,11 @@ struct FChart
 TArray<FChart> FindCharts(TArrayView<const FVector3d> Pos, TArrayView<const FVector2d> Uv);
 /** The angle that turns Points (a chart's UVs) to their smallest-area bounding rectangle, and that rectangle. */
 double MinAreaRect(TArrayView<const FVector2d> Points, FVector2d& OutMin, FVector2d& OutSize);
-/** Shelf-packs the charts (density-scaled by Scale) onto at most Tiles unit tiles with Margin (UV) round each;
- *  false when they do not fit. */
-bool Pack(TArray<FChart>& Charts, double Scale, int32 Tiles, double Margin);
+/** Packs the charts' shapes (each density-scaled by Scale) onto at most Tiles unit tiles of Cells x Cells cells, with
+ *  Margin (UV) clear round each; false when they do not fit. */
+bool Pack(TArray<FChart>& Charts, double Scale, int32 Tiles, double Margin, int32 Cells);
 /** The largest common scale (UV per cm) that packs onto Tiles, by bisection; 0 when none does. */
-double FitScale(TArray<FChart>& Charts, int32 Tiles, double Margin);
+double FitScale(TArray<FChart>& Charts, int32 Tiles, double Margin, int32 Cells);
 /** The packed UV of a corner of a chart: rotated, density-scaled, moved to its tile. */
 FVector2d PackedUv(const FChart& Chart, double Scale, const FVector2d& Uv);
 /** Texels per cm of each triangle (sqrt of UV area times Resolution^2 over surface area), and their area-weighted

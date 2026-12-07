@@ -43,7 +43,7 @@ UStaticMesh* Repack(UStaticMesh* Low, int32 Tiles, int32 Resolution, int32 Paddi
 			return nullptr;
 		}
 	// Charts keep Padding texels clear on every side, so two charts are 2 Padding apart and dilation never crosses.
-	const double Scale = FitScale(Charts, Tiles, double(Padding) / Resolution);
+	const double Scale = FitScale(Charts, Tiles, double(Padding) / Resolution, FMath::Min(Resolution, 512));
 	if (Scale <= 0.0)
 	{
 		Code = TEXT("ATLAS_FULL");
