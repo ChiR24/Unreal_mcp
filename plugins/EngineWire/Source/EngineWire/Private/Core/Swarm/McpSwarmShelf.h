@@ -57,6 +57,9 @@ AActor* PasteOne(const FString& CopyText);
 /** Merges a shelved branch into the level's graph and the level: prefer is later (the later write wins, the default),
  *  branch or level for a property both wrote. Returns the reply (counts and conflicts). */
 TSharedPtr<FJsonObject> MergeShelf(const FShelf& Shelf, const FString& Prefer, int32& OutSet, int32& OutConflicts);
+/** The nodes whose actors a merge of Shelf would attach again: the branch's moves, and other nodes' moves that the
+ *  branch's make a cycle of, or no longer do. Changes nothing. */
+TArray<FString> MergeReattaches(const FShelf& Shelf);
 
 /** The level's graph: every merged branch's operations and the level writes merges found; saved after each merge. */
 FShelf& LevelGraph();

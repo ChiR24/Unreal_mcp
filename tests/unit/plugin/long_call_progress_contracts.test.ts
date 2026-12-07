@@ -69,7 +69,7 @@ describe('an open call hears from the editor even while the game thread is held'
     expect(answer.indexOf('TaskResults.NoteRunning(')).toBeLessThan(answer.indexOf('SendSSEFrame('));
     expect(answer).toContain('manage_tools get_task_result taskId %s');
     const pending = code('Private/MCP/Transport/Methods/McpNativeTransportPendingRequests.cpp');
-    expect(pending).toContain('TaskResults.NoteDone(RequestId, McpTaskOutcome(bReportedSuccess, ReportedMessage, ReportedErrorCode, ReportedResult), ToolResult);');
+    expect(pending).toContain('TaskResults.NoteDone(RequestId, Conn->Principal, McpTaskOutcome(bReportedSuccess, ReportedMessage, ReportedErrorCode, ReportedResult), ToolResult);');
     const local = code('Private/MCP/Transport/Methods/McpNativeTransportDynamicTools.cpp');
     expect(local).toContain('if (Action == TEXT("get_task_result") || Action == TEXT("cancel_task"))');
     expect(local).toContain('TaskResults.Find(TaskId, Principal, Task)');

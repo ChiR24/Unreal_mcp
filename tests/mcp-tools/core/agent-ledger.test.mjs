@@ -2,7 +2,7 @@
 // system_control's agent bookkeeping: lease, branch, agent_changes, rollback_agent, reprove, and the receipt ledger
 // (read_ledger, verify_ledger, prove_ledger). A lease is taken on a folder and an actor, listed and released by id; a
 // branch is opened, an actor spawned in it, shelved off the level and merged back, and a second branch discarded, each
-// out-of-order step refused with its code; an agent with no changes on record has nothing to roll back; reprove runs a
+// out-of-order step refused with its code; a branch still shelves after its caller merged another over the same actor; an agent with no changes on record has nothing to roll back; reprove runs a
 // placement audit again on force and again after the level changed; and the ledger is read by capability, status and
 // principal, verified against a head kept from an earlier read, and proved for one entry and from that head.
 // (tests/mcp-tools/core/agent-ledger.test.mjs)
@@ -17,6 +17,8 @@ const BRANCH_ACTOR = `MCP_ALBranchCrate_${ts}`;
 const LATE_ACTOR = `MCP_ALLateCrate_${ts}`;
 const BRANCH = `mcp-branch-${ts}`;
 const SCRAP = `mcp-scrap-${ts}`;
+const MOVED = `mcp-moved-${ts}`;
+const OPEN = `mcp-open-${ts}`;
 const NOTE = `MCP lease ${ts}`;
 const NO_AGENT = `MCP_NoAgent_${ts}`;
 const R = 'structuredContent.result';
@@ -132,6 +134,18 @@ const testCases = [
     { path: 'structuredContent.message', includes: 'Discarded', label: 'dropped, not merged' },
   ] },
   { scenario: 'ERROR: branch discard a branch there is not', toolName: 'system_control', arguments: { action: 'branch', op: 'discard', name: `mcp-none-${ts}` }, expected: 'error|BRANCH_NOT_FOUND' },
+  // Merging one of your own shelved branches while another is open writes what both moved: that is your own write, so
+  // the open branch still shelves.
+  { scenario: 'ACTION: branch begin one that moves the crate', toolName: 'system_control', arguments: { action: 'branch', op: 'begin', name: MOVED }, expected: 'success' },
+  { scenario: 'Setup: the crate moved in it', toolName: 'control_actor', arguments: { action: 'set_transform', actorName: ACTOR, location: { x: 0, y: 2600, z: 100 } }, expected: 'success' },
+  { scenario: 'ACTION: branch shelve it', toolName: 'system_control', arguments: { action: 'branch', op: 'shelve', name: MOVED }, expected: 'success' },
+  { scenario: 'ACTION: branch begin another', toolName: 'system_control', arguments: { action: 'branch', op: 'begin', name: OPEN }, expected: 'success' },
+  { scenario: 'Setup: the same crate moved in that one', toolName: 'control_actor', arguments: { action: 'set_transform', actorName: ACTOR, location: { x: 0, y: 2800, z: 100 } }, expected: 'success' },
+  { scenario: 'ACTION: branch merge the first while the other is open', toolName: 'system_control', arguments: { action: 'branch', op: 'merge', name: MOVED, prefer: 'branch' }, expected: 'success' },
+  { scenario: 'ACTION: branch shelve the open one after your own merge', toolName: 'system_control', arguments: { action: 'branch', op: 'shelve', name: OPEN }, expected: 'success', assertions: [
+    { path: `${R}.conflicts`, equals: undefined, label: 'your own merge is no conflict' },
+  ] },
+  { scenario: 'ACTION: branch discard it', toolName: 'system_control', arguments: { action: 'branch', op: 'discard', name: OPEN }, expected: 'success' },
 
   // === ROLLBACK === only an agent with nothing on record: rolling back this caller would undo every suite's work.
   { scenario: 'ERROR: rollback_agent of an agent with no changes', toolName: 'system_control', arguments: { action: 'rollback_agent', agent: NO_AGENT }, expected: 'error|NOTHING_TO_ROLL_BACK' },

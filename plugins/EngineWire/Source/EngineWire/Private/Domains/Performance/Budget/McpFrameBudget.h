@@ -47,7 +47,7 @@ enum class EStep : uint8
     Chosen     // the picked knobs together
 };
 
-struct FRun
+struct FRun : TSharedFromThis<FRun>
 {
     TWeakObjectPtr<UEngineWireSubsystem> Self;
     FString RequestId;

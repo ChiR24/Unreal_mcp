@@ -32,24 +32,30 @@ bool FMcpTaskStoreLifecycleTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("principal match is case-sensitive"), Store.Find(TEXT("t1"), TEXT("writer"), Task));
 	TestTrue(TEXT("the sender reads its task"), Store.Find(TEXT("t1"), TEXT("Writer"), Task));
 	TestTrue(TEXT("created at the call's start, working"), Task.CreatedAt == Started && Task.Status == EMcpTaskStatus::Working);
-	Store.NoteDone(TEXT("t1"), MakeShared<FJsonObject>(), ToolResult(false));
+	Store.NoteDone(TEXT("t1"), TEXT("Writer"), MakeShared<FJsonObject>(), ToolResult(false));
 	TestFalse(TEXT("an ended task cannot be cancelled"), Store.NoteCancelled(TEXT("t1"), TEXT("no")));
 	Store.Find(TEXT("t1"), TEXT("Writer"), Task);
 	TestTrue(TEXT("a finished task stays finished"), Task.Status == EMcpTaskStatus::Completed && Task.ToolResult.IsValid());
 
 	Store.NoteRunning(TEXT("t2"), TEXT("Writer"), TEXT("x"), Started);
 	TestTrue(TEXT("a working task can be cancelled"), Store.NoteCancelled(TEXT("t2"), TEXT("Cancelled: x was stopped.")));
-	Store.NoteDone(TEXT("t2"), MakeShared<FJsonObject>(), ToolResult(true));
+	Store.NoteDone(TEXT("t2"), TEXT("Writer"), MakeShared<FJsonObject>(), ToolResult(true));
 	Store.Find(TEXT("t2"), TEXT("Writer"), Task);
 	TestTrue(TEXT("a cancelled task stays cancelled and keeps what its stopped work answered"),
 		Task.Status == EMcpTaskStatus::Cancelled && Task.ToolResult.IsValid());
+
+	// The work ends while its task answer is on the way out: the completion comes before the task is noted running.
+	Store.NoteDone(TEXT("t4"), TEXT("Writer"), MakeShared<FJsonObject>(), ToolResult(false));
+	Store.NoteRunning(TEXT("t4"), TEXT("Writer"), TEXT("x"), Started);
+	TestTrue(TEXT("an end before the task was noted running is kept, and stays ended"), Store.Find(TEXT("t4"), TEXT("Writer"), Task)
+		&& Task.Status == EMcpTaskStatus::Completed && Task.ToolResult.IsValid() && Task.Label == TEXT("x"));
 
 	Store.NoteRunning(TEXT("t3"), TEXT("Writer"), TEXT("x"), Started);
 	Store.NoteCancelRequested(TEXT("t3"));
 	Store.Find(TEXT("t3"), TEXT("Writer"), Task);
 	TestTrue(TEXT("a step that cannot stop stays working with the request noted"), !Task.IsTerminal() && Task.bCancelRequested);
 	Store.NoteRunning(TEXT("other"), TEXT("Reader"), TEXT("x"), Started);
-	TestEqual(TEXT("a list holds only the caller's tasks"), Store.List(TEXT("Writer")).Num(), 3);
+	TestEqual(TEXT("a list holds only the caller's tasks"), Store.List(TEXT("Writer")).Num(), 4);
 	TestEqual(TEXT("newest first"), Store.List(TEXT("Writer"))[0].Key, FString(TEXT("t3")));
 	for (int32 Index = 0; Index < FMcpTaskStore::MaxKept; ++Index)
 	{
@@ -73,13 +79,13 @@ bool FMcpTaskStorePerPrincipalTest::RunTest(const FString& Parameters)
 	const FDateTime Started = FDateTime::UtcNow();
 	Store.NoteRunning(TEXT("reader-running"), TEXT("Reader"), TEXT("system_control.package_project"), Started);
 	Store.NoteRunning(TEXT("reader-done"), TEXT("Reader"), TEXT("x"), Started);
-	Store.NoteDone(TEXT("reader-done"), MakeShared<FJsonObject>(), ToolResult(false));
+	Store.NoteDone(TEXT("reader-done"), TEXT("Reader"), MakeShared<FJsonObject>(), ToolResult(false));
 	// Another caller fills its own budget twice over, its tasks ending as they go.
 	for (int32 Index = 0; Index < 2 * FMcpTaskStore::MaxKept; ++Index)
 	{
 		const FString Id = FString::Printf(TEXT("w%d"), Index);
 		Store.NoteRunning(Id, TEXT("Writer"), TEXT("x"), Started);
-		Store.NoteDone(Id, MakeShared<FJsonObject>(), ToolResult(false));
+		Store.NoteDone(Id, TEXT("Writer"), MakeShared<FJsonObject>(), ToolResult(false));
 	}
 	FMcpTaskStore::FTask Task;
 	TestTrue(TEXT("one caller's tasks never drop another's running task"), Store.Find(TEXT("reader-running"), TEXT("Reader"), Task)
@@ -87,7 +93,7 @@ bool FMcpTaskStorePerPrincipalTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("nor its ended one"), Store.Find(TEXT("reader-done"), TEXT("Reader"), Task));
 	TestEqual(TEXT("each caller keeps up to MaxKept"), Store.List(TEXT("Writer")).Num(), FMcpTaskStore::MaxKept);
 	TestFalse(TEXT("its oldest ended task went first"), Store.Find(TEXT("w0"), TEXT("Writer"), Task));
-	Store.NoteDone(TEXT("reader-running"), MakeShared<FJsonObject>(), ToolResult(false));
+	Store.NoteDone(TEXT("reader-running"), TEXT("Reader"), MakeShared<FJsonObject>(), ToolResult(false));
 	TestTrue(TEXT("so the running task's end is still recorded"), Store.Find(TEXT("reader-running"), TEXT("Reader"), Task)
 		&& Task.Status == EMcpTaskStatus::Completed);
 	return true;
@@ -109,7 +115,7 @@ bool FMcpTaskStoreRestartTest::RunTest(const FString& Parameters)
 		Before.SetDirectory(Dir);
 		Before.NoteRunning(Running, TEXT("Writer"), TEXT("system_control.package_project"), FDateTime::UtcNow());
 		Before.NoteRunning(Finished, TEXT("Writer"), TEXT("build_environment.build_lighting"), FDateTime::UtcNow());
-		Before.NoteDone(Finished, MakeShared<FJsonObject>(), ToolResult(false));
+		Before.NoteDone(Finished, TEXT("Writer"), MakeShared<FJsonObject>(), ToolResult(false));
 	}
 	FMcpTaskStore After; // the editor started again
 	After.SetDirectory(Dir);
@@ -169,3 +175,37 @@ bool FMcpTaskWireTest::RunTest(const FString& Parameters)
 }
 
 #endif // WITH_DEV_AUTOMATION_TESTS
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FMcpTaskWaitersTakeTest,
+	"EngineWire.Protocol.Tasks.WaitersTakenOnce",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpTaskWaitersTakeTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	// Two settles of one task race a tasks/result that joins between them, as the end of the work and a join each run one.
+	TMultiMap<FString, int32> Waiters;
+	Waiters.Add(TEXT("t"), 1);
+	Waiters.Add(TEXT("other"), 9);
+	TArray<int32> First;
+	Waiters.MultiFind(TEXT("t"), First); // the first settle's copy: waiter 1
+	Waiters.Add(TEXT("t"), 2);           // waiter 2 joins after it
+	TArray<int32> Second;
+	Waiters.MultiFind(TEXT("t"), Second); // the join's own settle: waiters 1 and 2
+	const TArray<int32> ByJoin = McpTaskWire::TakeWaiters(Waiters, TEXT("t"), Second);
+	const TArray<int32> ByEnd = McpTaskWire::TakeWaiters(Waiters, TEXT("t"), First);
+	TestEqual(TEXT("the join's settle answers both waiters"), ByJoin.Num(), 2);
+	TestEqual(TEXT("the slower settle answers none twice"), ByEnd.Num(), 0);
+	TestEqual(TEXT("another task's waiter stays"), Waiters.Num(), 1);
+
+	Waiters.Add(TEXT("t"), 3);
+	TArray<int32> Copy;
+	Waiters.MultiFind(TEXT("t"), Copy);
+	Waiters.Add(TEXT("t"), 4); // joins after this settle's copy
+	TestTrue(TEXT("a settle answers the waiter it copied"), McpTaskWire::TakeWaiters(Waiters, TEXT("t"), Copy) == TArray<int32>{3});
+	TArray<int32> Left;
+	Waiters.MultiFind(TEXT("t"), Left);
+	TestTrue(TEXT("and leaves the one that joined after it for that one's own settle"), Left == TArray<int32>{4});
+	return true;
+}

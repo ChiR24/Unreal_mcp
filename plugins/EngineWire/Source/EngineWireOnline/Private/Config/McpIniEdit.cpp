@@ -34,6 +34,36 @@ bool IsHeader(const FString& Line, const FString& Section)
 }
 } // namespace
 
+bool FFileBefore::Take(const FString& File, FString& OutWhy)
+{
+	if (State == EState::Untaken)
+	{
+		Path = File;
+		State = !IFileManager::Get().FileExists(*File) ? EState::Absent : FFileHelper::LoadFileToArray(Bytes, *File) ? EState::Read : EState::Unreadable;
+	}
+	if (State == EState::Unreadable)
+	{
+		OutWhy = FString::Printf(TEXT("%s is there but could not be read (it could not have been put back if a later step failed)"), *Path);
+		return false;
+	}
+	return true;
+}
+
+bool FFileBefore::Restore(FString& OutWhy) const
+{
+	if (State == EState::Read && !FFileHelper::SaveArrayToFile(Bytes, *Path))
+	{
+		OutWhy = FString::Printf(TEXT("%s could not be written back as it was"), *Path);
+		return false;
+	}
+	if (State == EState::Absent && IFileManager::Get().FileExists(*Path) && !IFileManager::Get().Delete(*Path, false, true, true))
+	{
+		OutWhy = FString::Printf(TEXT("%s, which was not there before, could not be deleted"), *Path);
+		return false;
+	}
+	return true;
+}
+
 bool IsLineSafe(const FString& Text)
 {
 	for (const TCHAR Char : Text)

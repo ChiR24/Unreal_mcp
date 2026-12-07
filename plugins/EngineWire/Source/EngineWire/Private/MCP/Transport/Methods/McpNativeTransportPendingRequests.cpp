@@ -197,7 +197,7 @@ bool FMcpNativeTransport::CompletePendingRequest(
 	{
 		// The client was already told it was still running (AnswerStillRunning): the outcome is kept for
 		// manage_tools get_task_result and the tasks extension's tasks/get, and logged.
-		TaskResults.NoteDone(RequestId, McpTaskOutcome(bReportedSuccess, ReportedMessage, ReportedErrorCode, ReportedResult), ToolResult);
+		TaskResults.NoteDone(RequestId, Conn->Principal, McpTaskOutcome(bReportedSuccess, ReportedMessage, ReportedErrorCode, ReportedResult), ToolResult);
 		UE_LOG(LogMcpNativeTransport, Log, TEXT("tools/call %s finished after its task answer (tool=%s, success=%s): %s"),
 			*RequestId, *Conn->ToolName, bReportedSuccess ? TEXT("true") : TEXT("false"), *ReportedMessage.Left(400));
 		// A tasks/result held open for it is answered off the game thread, like every other write here.

@@ -10,9 +10,12 @@
 #include "Core/Swarm/McpSwarmShelf.h"
 
 #include "Editor.h"
+#include "Engine/Level.h"
 #include "Engine/Selection.h"
 #include "EngineUtils.h"
 #include "EngineWireSubsystem.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "GameFramework/Actor.h"
 #include "ScopedTransaction.h"
 
@@ -41,13 +44,49 @@ FAgentLog* FindBranch(const FString& Agent, const FString& Name)
 	return &Read;
 }
 
+// What merging Shelf would write outside the calling request's paths: the level's actors it sets or attaches again
+// (another node's too, when a move of the branch's skips that node's move as a cycle), the loaded assets it sets, and
+// the level the actors it spawned are pasted back into.
+TArray<FString> OutsideCaller(const FShelf& Shelf)
+{
+	TArray<FString> Out;
+	if (!McpCapabilityPrincipal::ActiveRequestIsPathRestricted())
+	{
+		return Out;
+	}
+	TArray<FString> Written = Shelf.Graph.Known();
+	for (const FString& Node : MergeReattaches(Shelf))
+	{
+		Written.AddUnique(Node);
+	}
+	for (const FString& Node : Written)
+	{
+		// Found as the merge finds it: an actor of the level (one it spawned too, when an undo put it back: the merge
+		// sets that one where it stands instead of pasting it), or an asset (one not loaded is not written).
+		FName Property;
+		const UObject* Object = Resolve(Node, FString(), Property);
+		if (IsValid(Object) && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Object))
+		{
+			const AActor* Actor = Cast<AActor>(Object);
+			Out.AddUnique(Actor ? Actor->GetActorLabel() : Object->GetPathName());
+		}
+	}
+	const UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	const ULevel* Into = World ? World->GetCurrentLevel() : nullptr;
+	if (!Shelf.Copies.IsEmpty() && Into && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Into))
+	{
+		Out.Add(Into->GetOutermost()->GetName());
+	}
+	return Out;
+}
+
 // The branch's changes as graph operations, then off the level: objects back to their values before, attachments back
 // to their parents before, spawned actors copied and removed, deleted ones pasted back.
 TSharedPtr<FShelf> Shelve(const FString& Agent, FAgentLog& Branch)
 {
 	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
 	const FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "ShelveBranch", "Shelve an agent's branch"));
-	const FReplaying Replaying;
+	const FReplaying Replaying(Agent);
 	TSharedPtr<FShelf> Shelf = MakeShared<FShelf>();
 	Shelf->Agent = Agent;
 	Shelf->Name = Branch.Branch;
@@ -171,6 +210,16 @@ bool HandleBranch(UEngineWireSubsystem& Subsystem, const FString& RequestId, con
 			Subsystem.SendAutomationError(Socket, RequestId, TEXT("Only the branch you are working in now can be shelved."), TEXT("BRANCH_NOT_OPEN"));
 			return true;
 		}
+		// Shelving sets each object back to its value before the branch: an edit another caller or the editor's user made
+		// to it since would go too, so the shelve is refused, with nothing taken off the level.
+		const TArray<TSharedPtr<FJsonValue>> Since = WrittenSince(*Branch, Agent);
+		if (!Since.IsEmpty())
+		{
+			Out->SetArrayField(TEXT("conflicts"), Since);
+			Subsystem.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("%d object(s) of %s were modified by another caller or the editor's user after you (conflicts[] names them); shelving would take their edits off the level too. Nothing was shelved."),
+				Since.Num(), *Name), Out, TEXT("BRANCH_CONFLICT"));
+			return true;
+		}
 		const TSharedPtr<FShelf> Shelf = Shelve(Agent, *Branch);
 		Out->SetNumberField(TEXT("objects"), Shelf->Graph.Known().Num() - Shelf->Copies.Num());
 		Out->SetNumberField(TEXT("actors"), Shelf->Copies.Num());
@@ -189,6 +238,14 @@ bool HandleBranch(UEngineWireSubsystem& Subsystem, const FString& RequestId, con
 			return true;
 		}
 		const TSharedPtr<FShelf> Shelf = Branch->Shelf;
+		const TArray<FString> Outside = Op == TEXT("merge") ? OutsideCaller(*Shelf) : TArray<FString>();
+		if (!Outside.IsEmpty())
+		{
+			Out->SetArrayField(TEXT("outside"), McpHandlerUtils::ToJsonStringArray(Outside));
+			Subsystem.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("Merging %s would write %d object(s) outside your allowed paths (outside[] names them). Nothing was merged; the branch stays shelved."),
+				*Name, Outside.Num()), Out, TEXT("PATH_NOT_PERMITTED"));
+			return true;
+		}
 		Logs.RemoveAll([&](const FAgentLog& Log) { return Log.Branch == Name; });
 		DropShelf(Agent, Name);
 		if (Op == TEXT("discard"))

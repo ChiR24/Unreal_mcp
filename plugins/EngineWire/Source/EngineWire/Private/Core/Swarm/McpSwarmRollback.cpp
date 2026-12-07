@@ -6,7 +6,10 @@
 #include "Core/Swarm/McpSwarm.h"
 
 #include "Editor.h"
+#include "Engine/Level.h"
 #include "EngineWireSubsystem.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "GameFramework/Actor.h"
 #include "ScopedTransaction.h"
 
@@ -51,6 +54,65 @@ TSharedPtr<FJsonObject> Summary(const FString& Agent, const TArray<FAgentLog>& L
 }
 } // namespace
 
+TArray<FString> OutsideCaller(const FAgentLog& Log)
+{
+	TArray<FString> Out;
+	if (Log.bShelved)
+	{
+		return Out; // off the level already: undoing it writes nothing there
+	}
+	for (const TPair<TWeakObjectPtr<AActor>, uint64>& Each : Log.Spawned)
+	{
+		const AActor* Actor = Each.Key.Get();
+		if (IsValid(Actor) && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Actor))
+		{
+			Out.AddUnique(Actor->GetActorLabel());
+		}
+	}
+	for (const FTouched& Each : Log.Touched)
+	{
+		const UObject* Object = Each.Object.Get();
+		if (IsValid(Object) && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Object))
+		{
+			Out.AddUnique(Each.Path);
+		}
+	}
+	const UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	const ULevel* Into = World ? World->GetCurrentLevel() : nullptr; // where Paste puts a deleted actor back
+	for (const FAgentLog::FDeleted& Gone : Log.Deleted)
+	{
+		if (Into && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Into))
+		{
+			Out.AddUnique(Gone.Label);
+		}
+	}
+	return Out;
+}
+
+TArray<TSharedPtr<FJsonValue>> WrittenSince(const FAgentLog& Log, const FString& Agent)
+{
+	TArray<TSharedPtr<FJsonValue>> Out;
+	for (const TPair<TWeakObjectPtr<AActor>, uint64>& Each : Log.Spawned)
+	{
+		const AActor* Actor = Each.Key.Get();
+		const FString By = IsValid(Actor) ? ActorTouchedAfter(*Actor, Each.Value, Agent) : FString();
+		if (!By.IsEmpty())
+		{
+			Out.Add(MakeShared<FJsonValueObject>(Conflict(Actor->GetActorLabel(), By)));
+		}
+	}
+	for (const FTouched& Each : Log.Touched)
+	{
+		const UObject* Object = Each.Object.Get();
+		const FString By = IsValid(Object) ? TouchedAfter(*Object, Each.Clock, Agent) : FString();
+		if (!By.IsEmpty())
+		{
+			Out.Add(MakeShared<FJsonValueObject>(Conflict(Each.Path, By)));
+		}
+	}
+	return Out;
+}
+
 TSharedPtr<FJsonObject> Rollback(const FString& Agent, bool bForce, int32& OutUndone, int32& OutConflicts)
 {
 	OutUndone = 0;
@@ -74,7 +136,7 @@ TSharedPtr<FJsonObject> Rollback(const FString& Agent, bool bForce, int32& OutUn
 			for (int32 At = Log.Spawned.Num() - 1; At >= 0; --At)
 			{
 				AActor* Actor = Log.Spawned[At].Key.Get();
-				const FString By = Actor ? TouchedAfter(*Actor, Log.Spawned[At].Value, Agent) : FString();
+				const FString By = Actor ? ActorTouchedAfter(*Actor, Log.Spawned[At].Value, Agent) : FString();
 				if (!IsValid(Actor) || !World)
 				{
 					continue;
@@ -150,6 +212,24 @@ bool HandleRollback(UEngineWireSubsystem& Subsystem, const FString& RequestId, c
 	if (!Logs().Contains(Agent))
 	{
 		Subsystem.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s changed nothing this session that is on record."), *Agent), TEXT("NOTHING_TO_ROLL_BACK"));
+		return true;
+	}
+	// A rollback that would write outside the caller's paths is refused whole, before anything is undone.
+	TArray<FString> Outside;
+	for (const FAgentLog& Log : LogsOf(Agent))
+	{
+		for (const FString& Each : OutsideCaller(Log))
+		{
+			Outside.AddUnique(Each);
+		}
+	}
+	if (!Outside.IsEmpty())
+	{
+		const TSharedPtr<FJsonObject> Refused = MakeShared<FJsonObject>();
+		Refused->SetStringField(TEXT("agent"), Agent);
+		Refused->SetArrayField(TEXT("outside"), McpHandlerUtils::ToJsonStringArray(Outside));
+		Subsystem.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("%d of the objects %s changed are outside your allowed paths (outside[] names them). Nothing was rolled back."),
+			Outside.Num(), *Agent), Refused, TEXT("PATH_NOT_PERMITTED"));
 		return true;
 	}
 	bool bForce = false;

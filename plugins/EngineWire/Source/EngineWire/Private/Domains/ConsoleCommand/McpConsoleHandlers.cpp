@@ -3,7 +3,7 @@
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Domains/ConsoleCommand/McpConsolePrivate.h"
-#include "Domains/ConsoleCommand/McpConsoleReadOnly.h"
+#include "Domains/ConsoleCommand/McpConsoleRefusal.h"
 #include "Core/Subsystem/EngineWireSubsystemResponseSanitization.h"
 #include "Dom/JsonObject.h"
 
@@ -243,17 +243,10 @@ bool UEngineWireSubsystem::HandleConsoleCommandAction(
 
         Command = Command.TrimStartAndEnd();
 
-        if (ConsoleCommandSecurity::IsBlockedCommand(Command))
+        FString Why, Code;
+        if (McpConsoleRefusal(Command, Why, Code))
         {
-            SendAutomationResponse(RequestingSocket, RequestId, false,
-                TEXT("Command blocked for security"),
-                nullptr, TEXT("COMMAND_BLOCKED"));
-            return true;
-        }
-
-        if (const FString ReadOnly = McpReadOnlyCvarRefusal(Command); !ReadOnly.IsEmpty())
-        {
-            SendAutomationResponse(RequestingSocket, RequestId, false, ReadOnly, nullptr, TEXT("CVAR_READ_ONLY")); return true;
+            SendAutomationResponse(RequestingSocket, RequestId, false, Why, nullptr, Code); return true;
         }
         UWorld* World = nullptr;
         if (GEditor)

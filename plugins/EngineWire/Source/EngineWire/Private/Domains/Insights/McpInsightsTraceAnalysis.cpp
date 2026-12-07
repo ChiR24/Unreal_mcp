@@ -59,7 +59,7 @@ bool HandleAnalyzeTrace(
         }
         if (Self)
         {
-            Self->RunLatentReply(RequestId, TEXT("system_control analyze_trace"), [&]()
+            Self->RunLatentReply(RequestId, TEXT("system_control analyze_trace"), [Self, RequestId, RequestingSocket, Path, Payload, Session]()
             {
                 const TSharedPtr<FJsonObject> Analysis = MakeShared<FJsonObject>();
                 FString AnalysisError;

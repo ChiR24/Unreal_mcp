@@ -112,13 +112,13 @@ void Finish(FRun& Run, const TCHAR* Code = nullptr, const FString& Why = FString
 	}
 	Self->ClearAutomationRequestCancellation(Run.RequestId);
 	Run.Call->MeasureSeconds = FPlatformTime::Seconds() - Run.Started;
-	Self->RunLatentReply(Run.RequestId, TEXT("system_control allocate_budgets"), [&]() {
+	Self->RunLatentReply(Run.RequestId, TEXT("system_control allocate_budgets"), [Self, Code, Why, RequestId = Run.RequestId, Socket = Run.Socket, Call = Run.Call]() {
 		if (Code)
 		{
-			Self->SendAutomationError(Run.Socket, Run.RequestId, Why, Code);
+			Self->SendAutomationError(Socket, RequestId, Why, Code);
 			return;
 		}
-		Answer(*Self, Run.RequestId, Run.Socket, *Run.Call);
+		Answer(*Self, RequestId, Socket, *Call);
 	});
 }
 

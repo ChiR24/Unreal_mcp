@@ -101,7 +101,7 @@ bool HandleSimulateTraffic(UEngineWireSubsystem& Bridge, const FString& RequestI
 		{
 			if (UEngineWireSubsystem* Self = Owner.Get())
 			{
-				Self->RunLatentReply(RequestId, TEXT("build_environment simulate_traffic"), [&]() { AnswerTraffic(*Self, RequestId, Socket, *Shared, *Run, StaleRows, Started); });
+				Self->RunLatentReply(RequestId, TEXT("build_environment simulate_traffic"), [Self, RequestId, Socket, Shared, Run, StaleRows, Started]() { AnswerTraffic(*Self, RequestId, Socket, *Shared, *Run, StaleRows, Started); });
 			}
 		});
 	});

@@ -156,10 +156,11 @@ bool HandlePackageProject(UEngineWireSubsystem* Self, const FString& RequestId,
 			}
 			UEngineWireSubsystem* Subsystem = WeakSelf.Get();
 			if (!Subsystem) { return; }
-			Subsystem->RunLatentReply(RequestId, TEXT("system_control package_project"), [&]()
+			Subsystem->RunLatentReply(RequestId, TEXT("system_control package_project"), [Subsystem, JobId, RequestId, RequestingSocket, Started, bCookOnly, Ended]()
 			{
+				McpPackageJobs::FJob* Job = McpPackageJobs::Registry().Find(JobId); // looked up again: a later tick may run this
 				TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>(*Started);
-				Result->SetStringField(TEXT("status"), Tracked ? McpPackageJobs::StatusOf(*Tracked) : TEXT("failed"));
+				Result->SetStringField(TEXT("status"), Job ? McpPackageJobs::StatusOf(*Job) : TEXT("failed"));
 				Result->SetStringField(TEXT("uatResult"), Ended.Result);
 				Result->SetNumberField(TEXT("returnCode"), Ended.ReturnCode);
 				Result->SetNumberField(TEXT("durationSeconds"), Ended.Seconds);
@@ -171,7 +172,7 @@ bool HandlePackageProject(UEngineWireSubsystem* Self, const FString& RequestId,
 					return;
 				}
 				Result->SetArrayField(TEXT("logTail"), TailOf(Ended.Tail));
-				if (Tracked) { McpPackageJobs::AppendOutputs(*Tracked, TEXT("failed"), Result); } // failure: the first line saying why
+				if (Job) { McpPackageJobs::AppendOutputs(*Job, TEXT("failed"), Result); } // failure: the first line saying why
 				const bool bCancelled = Ended.Result == TEXT("Canceled");
 				Subsystem->SendAutomationResponse(RequestingSocket, RequestId, false, bCancelled
 					? FString::Printf(TEXT("%s cancelled after %.0f s: UAT and the cook it started were stopped. Anything already written to the archive or cooked folders stays."), What, Ended.Seconds)

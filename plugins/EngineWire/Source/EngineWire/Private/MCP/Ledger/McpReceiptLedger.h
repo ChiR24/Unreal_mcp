@@ -91,6 +91,10 @@ public:
     /** Tests point the ledger at a folder of their own; an empty one goes back to the project's. */
     void SetDirectoryForTests(const FString& InDirectory);
 
+    /** Tests: the next append's write stops after BytesWritten bytes, as a full disk cuts it, and the part written cannot
+     *  be taken back off the log. */
+    void FailNextAppendForTests(int32 BytesWritten);
+
     /** BLAKE3 of the nonce's hex digits followed by the canonical JSON (sorted keys) of a call's parameters: what an
      *  entry records instead of their values. */
     static FString ParamsDigest(const TSharedPtr<FJsonObject>& Params, const FString& Nonce);
@@ -112,6 +116,7 @@ private:
     TArray<FString> Problems;  // distinct, in the order found
     FString DirectoryOverride;
     int64 LogBytes = 0;        // the log's length as this editor loaded and appended to it
+    int32 FailNextAppendBytes = INDEX_NONE;
     /** What Check judged line by line and found sound: the leaves of the log's first VerifiedBytes bytes and their
      *  digest so far (null before a first Check). */
     TArray<FBlake3Hash> VerifiedLeaves;

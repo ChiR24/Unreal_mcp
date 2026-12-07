@@ -66,10 +66,11 @@ jobs:
         run: |
           mkdir -p release-artifacts
 
-          # Pre-built archive (ready to run)
+          # Pre-built archive (ready to run), with the lockfile so npm install gets the tree this release was tested with
           tar -czvf release-artifacts/unreal-engine-mcp-server-${VERSION}.tar.gz \
             dist/ \
             package.json \
+            package-lock.json \
             README.md \
             CHANGELOG.md \
             LICENSE
@@ -77,6 +78,7 @@ jobs:
           zip -r release-artifacts/unreal-engine-mcp-server-${VERSION}.zip \
             dist/ \
             package.json \
+            package-lock.json \
             README.md \
             CHANGELOG.md \
             LICENSE
@@ -89,6 +91,7 @@ jobs:
           tar -czvf release-artifacts/unreal-engine-mcp-server-${VERSION}-source.tar.gz \
             dist/ \
             src/ \
+            scripts/ \
             package.json \
             package-lock.json \
             tsconfig.json \
@@ -101,6 +104,7 @@ jobs:
           zip -r release-artifacts/unreal-engine-mcp-server-${VERSION}-source.zip \
             dist/ \
             src/ \
+            scripts/ \
             package.json \
             package-lock.json \
             tsconfig.json \

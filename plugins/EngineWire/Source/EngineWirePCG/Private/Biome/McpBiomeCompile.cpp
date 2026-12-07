@@ -194,7 +194,7 @@ void BuildBiome(UEngineWireSubsystem* Bridge, const FString& RequestId, const TS
         Result->SetNumberField(TEXT("ms"), FMath::RoundToDouble((FPlatformTime::Seconds() - Start) * 1000.0));
         const FString Message = FString::Printf(TEXT("Compiled %.0f instance(s) into %s; proof: %s, %s."), Result->GetNumberField(TEXT("instances")),
                                                 *Result->GetStringField(TEXT("graphPath")), *Verdict, *Summary);
-        Self->RunLatentReply(RequestId, TEXT("manage_pcg compile_biome"), [&]() { Self->SendAutomationResponse(Socket, RequestId, true, Message, Result); });
+        Self->RunLatentReply(RequestId, TEXT("manage_pcg compile_biome"), [Self, Socket, RequestId, Message, Result]() { Self->SendAutomationResponse(Socket, RequestId, true, Message, Result); });
         return false;
     }), 0.0f);
 }
@@ -259,17 +259,18 @@ bool HandleCompileBiome(UEngineWireSubsystem* Bridge, const FString& RequestId, 
         Pending->Solved = Solve(Pending->Request);
         AsyncTask(ENamedThreads::GameThread, [Pending, Owner, RequestId, Payload, Socket]()
         {
-            if (UEngineWireSubsystem* Self = Owner.Get())
+            // The graph written holds the meshes from the build on; until it has run they stay rooted.
+            const auto Release = [Pending]() { for (const TWeakObjectPtr<UObject>& Mesh : Pending->Rooted) { if (UObject* Held = Mesh.Get()) Held->RemoveFromRoot(); } };
+            UEngineWireSubsystem* Self = Owner.Get();
+            if (!Self)
             {
-                BuildBiome(Self, RequestId, Payload, Socket, *Pending); // the graph written holds the meshes from here
+                Release();
+                return;
             }
-            for (const TWeakObjectPtr<UObject>& Mesh : Pending->Rooted)
-            {
-                if (UObject* Held = Mesh.Get())
-                {
-                    Held->RemoveFromRoot();
-                }
-            }
+            // Built as the request: the caller's paths, save checks, undo and change journal hold for what it writes. That
+            // may be on the editor's next tick, so the build holds what it uses.
+            Self->RunLatentReply(RequestId, TEXT("manage_pcg compile_biome"), [Self, RequestId, Payload, Socket, Pending, Release]()
+                                 { BuildBiome(Self, RequestId, Payload, Socket, *Pending); Release(); });
         });
     });
     return true;

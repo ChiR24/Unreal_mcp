@@ -125,11 +125,11 @@ bool HandleConfigureOnlineServices(UEngineWireSubsystem& Bridge, const FString& 
 		Key = bGenerate ? NewEncryptionKey() : Key;
 		if (bGenerate && Key.IsEmpty())
 		{
-			return Writer.Undo(), OsRefuse(Bridge, Socket, RequestId, TEXT("The system's secure random source gave no key. Nothing was changed."), TEXT("KEY_GENERATION_FAILED"));
+			return OsRefuse(Bridge, Socket, RequestId, TEXT("The system's secure random source gave no key. ") + Writer.UndoSaying(), TEXT("KEY_GENERATION_FAILED"));
 		}
 		if (!Key.IsEmpty() && !ValidEncryptionKey(Key))
 		{
-			return Writer.Undo(), OsRefuse(Bridge, Socket, RequestId, TEXT("encryptionKey must be 64 hexadecimal characters, or 'generate'. Nothing was changed."), TEXT("INVALID_ARGUMENT"));
+			return OsRefuse(Bridge, Socket, RequestId, TEXT("encryptionKey must be 64 hexadecimal characters, or 'generate'. ") + Writer.UndoSaying(), TEXT("INVALID_ARGUMENT"));
 		}
 		FArtifact* Into = Artifacts.FindByPredicate([&Name](const FArtifact& Each) { return Each.Name == Name; });
 		Into = Into ? Into : &Artifacts.Add_GetRef({Name});
@@ -190,8 +190,9 @@ bool HandleConfigureOnlineServices(UEngineWireSubsystem& Bridge, const FString& 
 	}
 	if (Writer.bFailed)
 	{
-		Writer.Undo();
-		return OsRefuse(Bridge, Socket, RequestId, FString::Printf(TEXT("Could not write %s (read-only or locked?), so every change before it was put back."), *Writer.Failure), TEXT("WRITE_FAILED"));
+		const FString What = !Writer.Unreadable.IsEmpty() ? Writer.Unreadable + TEXT(", so nothing was written to it.")
+		                                                  : FString::Printf(TEXT("Could not write %s (read-only or locked?)."), *Writer.Failure);
+		return OsRefuse(Bridge, Socket, RequestId, What + TEXT(" ") + Writer.UndoSaying(), Writer.Unreadable.IsEmpty() ? TEXT("WRITE_FAILED") : TEXT("CONFIG_UNREADABLE"));
 	}
 	const TSharedPtr<FJsonObject> Result = Verify(ReadFacts());
 	Result->SetArrayField(TEXT("changed"), Writer.Changed);

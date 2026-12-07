@@ -3,6 +3,9 @@
 // A log left by a write the disk cut short before the ledger took such writes back off: a load took the torn bytes
 // into the tree as an entry, and the next entry was appended to them with no newline between. The first check puts the
 // newline back (FMcpReceiptLedger::SplitTornLinesLocked) and the log reads intact, the torn entry listed as torn.
+//
+// And a write the disk cuts short now, whose part written cannot be taken back off either: the next append, in the same
+// editor, moves those bytes aside before it writes, so its line is a line of its own.
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -16,6 +19,20 @@
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
+
+namespace
+{
+FMcpLedgerHead AppendSpawn(FMcpReceiptLedger& Ledger, int32 I)
+{
+    FMcpLedgerEntryInput Input;
+    Input.CapabilityId = TEXT("control_actor.spawn");
+    Input.Principal = TEXT("test");
+    Input.Status = TEXT("ok");
+    Input.Params = MakeShared<FJsonObject>();
+    Input.Params->SetStringField(TEXT("actorName"), FString::Printf(TEXT("Cube%d"), I));
+    return Ledger.Append(Input);
+}
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpReceiptLedgerSplitTest, "EngineWire.Foundation.Ledger.TornLineSplit",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -31,16 +48,7 @@ bool FMcpReceiptLedgerSplitTest::RunTest(const FString&)
         Ledger.SetDirectoryForTests(FString());
         IFileManager::Get().DeleteDirectory(*Dir, false, true);
     };
-    const auto Spawn = [&Ledger](int32 I)
-    {
-        FMcpLedgerEntryInput Input;
-        Input.CapabilityId = TEXT("control_actor.spawn");
-        Input.Principal = TEXT("test");
-        Input.Status = TEXT("ok");
-        Input.Params = MakeShared<FJsonObject>();
-        Input.Params->SetStringField(TEXT("actorName"), FString::Printf(TEXT("Cube%d"), I));
-        return Ledger.Append(Input);
-    };
+    const auto Spawn = [&Ledger](int32 I) { return AppendSpawn(Ledger, I); };
     for (int32 I = 0; I < 4; ++I)
     {
         Spawn(I);
@@ -99,6 +107,44 @@ bool FMcpReceiptLedgerSplitTest::RunTest(const FString&)
     Check = Ledger.Check();
     TestFalse(TEXT("an edit of the torn entry is caught"), Check.bValid);
     TestTrue(TEXT("the edit was made"), Text.Contains(TEXT("\t") + TornJson + TEXT("\n")));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpReceiptLedgerFailedTakeBackTest, "EngineWire.Foundation.Ledger.FailedTakeBack",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpReceiptLedgerFailedTakeBackTest::RunTest(const FString&)
+{
+    AddExpectedError(TEXT("could not be taken back off"), EAutomationExpectedErrorFlags::Contains, 1);
+    AddExpectedError(TEXT("a line that was never finished"), EAutomationExpectedErrorFlags::Contains, 1);
+    const FString Dir = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("EngineWire"), TEXT("LedgerTest"), FGuid::NewGuid().ToString());
+    FMcpReceiptLedger& Ledger = FMcpReceiptLedger::Get();
+    Ledger.SetDirectoryForTests(Dir);
+    ON_SCOPE_EXIT
+    {
+        Ledger.FailNextAppendForTests(INDEX_NONE);
+        Ledger.SetDirectoryForTests(FString());
+        IFileManager::Get().DeleteDirectory(*Dir, false, true);
+    };
+    AppendSpawn(Ledger, 0);
+    // The disk fills 100 bytes into entry 1 (past its leaf hash, inside its JSON), and the cut cannot be undone.
+    Ledger.FailNextAppendForTests(100);
+    TestEqual(TEXT("the cut-short append reports no entry"), AppendSpawn(Ledger, 1).Index, static_cast<int64>(-1));
+    const FMcpLedgerHead Next = AppendSpawn(Ledger, 2);
+    TestEqual(TEXT("the next append, in the same editor, takes entry 1"), Next.Index, static_cast<int64>(1));
+    FMcpLedgerCheck Check = Ledger.Check();
+    TestTrue(TEXT("and the log reads intact"), Check.bValid);
+    TestTrue(TEXT("with two entries and the root handed out"), Check.Size == 2 && Check.Root == Next.Root);
+    TestTrue(TEXT("its line is a line of its own"), Check.Size == 2 && Check.Json(1).StartsWith(TEXT("{")) && Check.Json(1).Contains(TEXT("\"index\":1")));
+    TArray<FString> TornFiles;
+    IFileManager::Get().FindFiles(TornFiles, *FPaths::Combine(Dir, TEXT("receipts.torn-*.log")), true, false);
+    TestEqual(TEXT("the unfinished bytes are kept beside the log"), TornFiles.Num(), 1);
+    TestEqual(TEXT("all 100 of them"), TornFiles.Num() == 1 ? IFileManager::Get().FileSize(*FPaths::Combine(Dir, TornFiles[0])) : -1, static_cast<int64>(100));
+
+    // A restart reads the same head.
+    Ledger.SetDirectoryForTests(Dir);
+    Check = Ledger.Check();
+    TestTrue(TEXT("after a restart it still reads intact"), Check.bValid && Check.Size == 2 && Check.Root == Next.Root);
     return true;
 }
 

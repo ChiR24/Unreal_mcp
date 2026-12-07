@@ -244,7 +244,7 @@ bool HandleDecompilePlacement(UEngineWireSubsystem* Bridge, const FString& Reque
         Result->SetStringField(TEXT("verdict"), Verdict);
         Result->SetNumberField(TEXT("ms"), FMath::RoundToDouble((FPlatformTime::Seconds() - Began) * 1000.0));
         const FString Message = FString::Printf(TEXT("Decompiled %d actor(s) into %d part(s) in %s; proof: %s."), Originals.Num(), Rows.Num(), *Result->GetStringField(TEXT("graphPath")), *Verdict);
-        Self->RunLatentReply(RequestId, TEXT("manage_pcg decompile_placement"), [&]() { Self->SendAutomationResponse(Socket, RequestId, true, Message, Result); });
+        Self->RunLatentReply(RequestId, TEXT("manage_pcg decompile_placement"), [Self, Socket, RequestId, Message, Result]() { Self->SendAutomationResponse(Socket, RequestId, true, Message, Result); });
         return false;
     }), 0.0f);
     return true;

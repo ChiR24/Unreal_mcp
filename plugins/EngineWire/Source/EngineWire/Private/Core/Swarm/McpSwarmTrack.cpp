@@ -30,7 +30,8 @@ constexpr int32 MaxTouchedPerAgent = 8192;
 struct FTrack
 {
 	uint64 Clock = 0;
-	int32 Replaying = 0;
+	/** The callers replaying a branch now, innermost last. */
+	TArray<FString> Replaying;
 	/** Per object, each modifier's latest stamp. */
 	TMap<FObjectKey, TMap<FString, uint64>> Stamps;
 	TMap<FString, TArray<FAgentLog>> Logs;
@@ -60,13 +61,16 @@ bool Followed(const UObject* Object)
 	return Package != GetTransientPackage() && !Package->HasAnyPackageFlags(PKG_PlayInEditor) && !Package->GetName().StartsWith(TEXT("/Temp/"));
 }
 
+// A replay's stamp: the caller who shelved or merged, told apart from that caller's own edits.
+const TCHAR* const ReplayPrefix = TEXT("swarm:");
+
 // The caller of the request running now, else user (no request: the editor's own hand).
 FString Modifier(bool& bOutAgent)
 {
-	if (Track().Replaying > 0)
+	if (!Track().Replaying.IsEmpty())
 	{
 		bOutAgent = false;
-		return TEXT("swarm");
+		return ReplayPrefix + Track().Replaying.Last();
 	}
 	const McpChangeJournal::FJournalState& Journal = McpChangeJournal::JournalState();
 	FMcpCapabilityPrincipal Principal;
@@ -227,14 +231,14 @@ void Witness(uint64 Clock)
 	Track().Clock = FMath::Max(Track().Clock, Clock);
 }
 
-FReplaying::FReplaying()
+FReplaying::FReplaying(const FString& Agent)
 {
-	++Track().Replaying;
+	Track().Replaying.Add(Agent);
 }
 
 FReplaying::~FReplaying()
 {
-	--Track().Replaying;
+	Track().Replaying.Pop();
 }
 
 bool LatestWrite(const UObject& Object, uint64 Clock, const FString& Except, FString& OutWho, uint64& OutClock)
@@ -254,7 +258,7 @@ bool LatestWrite(const UObject& Object, uint64 Clock, const FString& Except, FSt
 		const TMap<FString, uint64>* Stamps = Track().Stamps.Find(FObjectKey(Each));
 		for (const TPair<FString, uint64>& Stamp : Stamps ? *Stamps : TMap<FString, uint64>())
 		{
-			if (Stamp.Key != Except && Stamp.Key != TEXT("swarm") && Stamp.Value > Clock && Stamp.Value > OutClock)
+			if (Stamp.Key != Except && !Stamp.Key.StartsWith(ReplayPrefix) && Stamp.Value > Clock && Stamp.Value > OutClock)
 			{
 				OutWho = Stamp.Key;
 				OutClock = Stamp.Value;
@@ -269,12 +273,25 @@ FString TouchedAfter(const UObject& Object, uint64 Clock, const FString& Except)
 	const TMap<FString, uint64>* Stamps = Track().Stamps.Find(FObjectKey(&Object));
 	for (const TPair<FString, uint64>& Stamp : Stamps ? *Stamps : TMap<FString, uint64>())
 	{
-		if (Stamp.Key != Except && Stamp.Value > Clock)
+		// A branch Except shelved or merged is its own write; another caller's is that caller's.
+		const FString Who = Stamp.Key.StartsWith(ReplayPrefix) ? Stamp.Key.RightChop(FCString::Strlen(ReplayPrefix)) : Stamp.Key;
+		if (Who != Except && Stamp.Value > Clock)
 		{
-			return Stamp.Key;
+			return Who;
 		}
 	}
 	return FString();
+}
+
+FString ActorTouchedAfter(const AActor& Actor, uint64 Clock, const FString& Except)
+{
+	FString Who = TouchedAfter(Actor, Clock, Except);
+	TInlineComponentArray<UActorComponent*> Components(&Actor);
+	for (int32 At = 0; Who.IsEmpty() && At < Components.Num(); ++At)
+	{
+		Who = Components[At] ? TouchedAfter(*Components[At], Clock, Except) : FString();
+	}
+	return Who;
 }
 
 } // namespace McpSwarm
