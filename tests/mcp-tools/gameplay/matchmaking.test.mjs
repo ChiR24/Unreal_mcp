@@ -5,12 +5,14 @@
  * query does not match; a session that is neither advertised nor a LAN match, or that has no public slot, is not
  * listed. In Play, with the game hosting as a LAN listen server, the round finds it with the game's port: ok; and a
  * second player joins it as a client process of the game, which the host sees connect, log in and acknowledge its pawn.
+ * Play hosts from a level of the suite's own, saved, whatever level the editor had open before.
  */
 
 import { runToolTests } from '../../test-runner.mjs';
 
 const ts = Date.now();
-const MAP = `/Game/MatchTest_${ts}/L_Match`;
+const FOLDER = `/Game/MatchTest_${ts}`;
+const MAP = `${FOLDER}/L_Match`;
 const R = 'structuredContent.result';
 const round = (scenario, args, assertions) => ({ scenario, toolName: 'manage_networking', arguments: { action: 'test_matchmaking', ...args }, expected: 'success', assertions, timeoutMs: 40000 });
 
@@ -35,7 +37,7 @@ const testCases = [
   round('VERIFY: no public slot is not listed', { maxPlayers: 0, joinInProgress: false }, [
     { path: `${R}.problems`, includesObject: { check: 'not_joinable' }, label: 'not joinable' },
     { path: `${R}.found`, equals: false, label: 'not found' }]),
-  { scenario: 'Setup: the level saved where Play can travel to it', toolName: 'manage_level', arguments: { action: 'save_level_as', savePath: MAP }, expected: 'success' },
+  { scenario: 'Setup: a level of its own, saved where Play can travel to it', toolName: 'manage_level', arguments: { action: 'create_level', discardUnsaved: true, levelName: 'L_Match', levelPath: FOLDER, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
   { scenario: 'Setup: start Play', toolName: 'control_editor', arguments: { action: 'play' }, expected: 'success', timeoutMs: 30000 },
   { scenario: 'Setup: the game hosts as a LAN listen server', toolName: 'manage_networking', arguments: { action: 'host_lan_server', mapName: MAP, executeTravel: true, maxPlayers: 4 }, expected: 'success' },
   { scenario: 'Setup: the travel lands', toolName: 'manage_networking', arguments: { action: 'get_sessions_info' }, expected: 'success', assertions: [
@@ -52,6 +54,7 @@ const testCases = [
     { path: `${R}.join.pawnAcknowledged`, equals: true, label: 'acknowledged its pawn' },
     { path: `${R}.join.actorChannels`, gte: 1, label: 'actor channels open to it' }] },
   { scenario: 'Cleanup: stop Play', toolName: 'control_editor', arguments: { action: 'stop' }, expected: 'success' },
+  { scenario: 'Cleanup: the level', toolName: 'manage_asset', arguments: { action: 'delete', paths: [MAP], force: true }, expected: 'success|not found' },
 ];
 
 runToolTests('matchmaking', testCases, { absentOn: ['ONLINE_INSTANCES_UNSUPPORTED'] });
