@@ -53,6 +53,13 @@ export function resendable(message: { method?: string; params?: Record<string, u
   return operation === 'search' || operation === 'describe';
 }
 
+/** The answer to a call that may have run on an editor that went away while a new one listens elsewhere: what happened,
+ * and where the next call goes (the new editor, which answers), or why nothing answers now. */
+export function outcomeUnknownText(failed: string, now: EndpointChoice): string {
+  const said = `The connection to the editor broke after this call was sent (${failed}), and the editor now listens on another port: the call may have run before it stopped, so it was not sent again. Check what it changed before sending it again.`;
+  return now.upstream ? `${said} The next call goes to the editor at ${now.upstream}.` : `${said} ${notConnectedText(now)}`;
+}
+
 /** The seconds to wait before sending again when the editor refused a call for its rate limit (HTTP 429 with the
  * RATE_LIMITED error and a retryAfterSeconds of at most a minute), else undefined. A session-limit 429 is not this. */
 export function rateLimitWait(res: Upstream): number | undefined {
@@ -345,7 +352,7 @@ export function startNativeProxy(options: NativeProxyOptions = {}): { close: () 
     // No editor to send to (endpoint.json says it closed or died): what the file says. Else why the send failed.
     const failed = typeof code === 'string' ? code : String(error);
     const why = code === 'NO_EDITOR' && choice ? notConnectedText(choice)
-      : outcomeUnknown ? `The connection to the editor broke after this call was sent (${failed}), and the editor now listens on another port: the call may have run before it stopped, so it was not sent again. Check what it changed before sending it again. ${notConnectedText(where())}`
+      : outcomeUnknown ? outcomeUnknownText(failed, where())
       : `${notConnectedText(where())} (${failed})`;
     const results: Record<string, unknown> = {
       'tools/list': { tools: servedTools },
