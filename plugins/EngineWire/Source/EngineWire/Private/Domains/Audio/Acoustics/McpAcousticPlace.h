@@ -29,7 +29,8 @@ T* FindOrCreate(const FString& Folder, const FString& Name, FString& OutError, F
 /** Destroys the Audio Volumes carrying Tag; how many. */
 int32 RemoveTagged(UWorld* World, const FName& Tag);
 
-/** An Audio Volume over Box (in the room grid's frame) with the room's interior settings, priority 1, and Tags. */
+/** An Audio Volume over Box (in the room grid's frame) with the room's interior settings and Tags, its priority 1 or
+ *  one over the highest volume it overlaps that does not carry all of Tags (another compile's), so it is what plays. */
 AAudioVolume* PlaceVolume(UWorld* World, const McpAcousticAnalysis::FResult& Result, const McpAcousticAnalysis::FRoomResult& Room, const FBox& Box,
                           const FString& Label, const TArray<FName>& Tags);
 

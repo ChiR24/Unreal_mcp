@@ -3,7 +3,9 @@
 // 1 x 2 m doorway, high above the level, floored with carpet and ceiled with acoustic tile. Each room's impulse
 // response is synthesized from its tracing and played through the engine's own convolution reverb, which must play
 // every band's decay, the clarity, the level and the first reflection as traced; the audit then fails coverage once
-// one room's volume is gone. Needs a running audio device (the convolution maps its channels with the mixer's).
+// one room's volume is gone. The rooms' algorithmic reverb is compiled first (compile_acoustics), as a designer may
+// have it before baking: the baked rooms' volumes go over those, so the convolution is what plays with no tie.
+// Needs a running audio device (the convolution maps its channels with the mixer's).
 // (tests/mcp-tools/core/bake-impulse-response.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -33,13 +35,15 @@ const REGION = { center: { x: 90610, y: 90250, z: 5150 }, size: { x: 1600, y: 90
 
 const testCases = [
   { scenario: 'Setup: two rooms and a doorway between them', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: CUBE, tags: [TAG, 'mcp.placement.ok'] }, actors: SCENE }, expected: 'success' },
+  { scenario: 'Setup: the rooms\' reverb compiled first, under a prefix of its own', toolName: 'manage_audio', arguments: { action: 'compile_acoustics', ...REGION, prefix: `${PREFIX}Plate`, folder: `${FOLDER}/Plate` }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: 'structuredContent.result.reverbEffects', length: 2, label: 'a reverb a room' }] },
   { scenario: 'WRITE: each room baked and played through the engine\'s convolution', toolName: 'manage_audio', arguments: { action: 'bake_impulse_response', ...REGION, prefix: PREFIX, folder: FOLDER }, expected: 'success', assertions: [
     { path: 'structuredContent.result.rooms', length: 3, label: 'two rooms beside the air round them' },
     { path: 'structuredContent.result.impulseResponses', length: 2, label: 'an impulse response a room' },
     { path: 'structuredContent.result.submixes', length: 2, label: 'and a submix running it' },
     { path: 'structuredContent.result.volumes', minLength: 2, label: 'volumes sending to them' },
     { path: 'structuredContent.result.rooms.1.played.t30.3', gte: 0.3, label: 'the played response rings' },
-    { path: 'structuredContent.result.proof.verdict', equals: 'pass', label: 'every band, the clarity, the level and the onset as traced' },
+    { path: 'structuredContent.result.proof.verdict', equals: 'pass', label: 'every band, the clarity, the level and the onset as traced, over the reverb volumes compiled first with no tie' },
   ] },
   { scenario: 'READ: the audit passes on what was baked', toolName: 'manage_audio', arguments: { action: 'audit_impulse_response', ...REGION }, expected: 'success', assertions: [
     { path: 'structuredContent.result.audit.verdict', equals: 'pass', label: 'every rule holds' },
@@ -50,6 +54,7 @@ const testCases = [
   ] },
   { scenario: 'ERROR: no region', toolName: 'manage_audio', arguments: { action: 'audit_impulse_response', yaw: 0 }, expected: 'error|MISSING_REQUIRED_PARAMETER' },
   { scenario: 'Cleanup: the volumes', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: `EngineWireConvolution:${PREFIX}` }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the reverb volumes', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: `EngineWireAcoustics:${PREFIX}Plate` }, expected: 'success|not found' },
   { scenario: 'Cleanup: the impulse responses, presets and submixes', toolName: 'manage_asset', arguments: { action: 'delete', path: FOLDER, force: true }, expected: 'success|not found' },
   { scenario: 'DELETE: the scene by its tag', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: TAG }, expected: 'success' },
 ];

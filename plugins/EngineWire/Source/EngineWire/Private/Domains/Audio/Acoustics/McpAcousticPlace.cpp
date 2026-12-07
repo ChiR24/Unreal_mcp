@@ -48,7 +48,23 @@ AAudioVolume* PlaceVolume(UWorld* World, const McpAcousticAnalysis::FResult& Res
     Interior.InteriorLPF = float(Room.ExteriorLpfHz);
     Interior.ExteriorTime = Interior.ExteriorLPFTime = Interior.InteriorTime = Interior.InteriorLPFTime = 0.5f;
     Volume->SetInteriorSettings(Interior);
-    Volume->SetPriority(1.0f);
+    // The engine applies only the highest priority volume a listener stands in, and leaves a tie to chance: the room is
+    // placed over every volume it overlaps that another compile placed (one without all of Tags), so it is what plays.
+    float Priority = 1.0f;
+    const FBox Bounds = FBox(-Size * 0.5, Size * 0.5).TransformBy(FTransform(FRotator(0.0, Yaw, 0.0), Centre));
+    for (TActorIterator<AAudioVolume> It(World); It; ++It)
+    {
+        bool bOwn = true;
+        for (const FName& Tag : Tags)
+        {
+            bOwn = bOwn && It->Tags.Contains(Tag);
+        }
+        if (*It != Volume && !bOwn && It->GetEnabled() && It->GetComponentsBoundingBox(true).Intersect(Bounds))
+        {
+            Priority = FMath::Max(Priority, It->GetPriority() + 1.0f);
+        }
+    }
+    Volume->SetPriority(Priority);
     Volume->Tags.Append(Tags);
     Volume->Tags.Add(FName(*FString::Printf(TEXT("EngineWireAcousticsRoom:%d"), Room.Index)));
     return Volume;
