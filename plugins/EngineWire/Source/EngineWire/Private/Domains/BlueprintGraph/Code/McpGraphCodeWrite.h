@@ -166,11 +166,17 @@ struct FGraphPlan
     TArray<int32> Forms;
     TArray<UEdGraphNode*> Entries;
     TArray<UEdGraphNode*> Old;
+    // Each Old node's id as read_graph_as_code prints it, for the nodes a refused write would have removed.
+    TMap<const UEdGraphNode*, FString> OldIds;
     // Old-body nodes the code kept by their ids (BuildForms takes them out of Old).
     int32 Kept = 0;
 };
 /** Fills Entries and Old for Plan.Forms of Forms; false with OutError when two forms name one entry. */
 bool PlanGraph(const TArray<FSExpr>& Forms, FGraphPlan& Plan, FString& OutError);
+
+/** A row per statement node the plans would remove (Old after BuildForms, less the value nodes and return nodes the
+ *  code makes again): id, nodeId and title (McpGraphCodeWritePlan.cpp). */
+TArray<TSharedPtr<FJsonValue>> RemovalRows(const TArray<FGraphPlan>& Plans);
 
 /** Plan's forms built into its graph: every entry, then the bodies, gotos, then each form laid out in columns at its entry (a
  *  made one below the graph). A custom event made regenerates the skeleton and gathers Candidates again, so its calls are on

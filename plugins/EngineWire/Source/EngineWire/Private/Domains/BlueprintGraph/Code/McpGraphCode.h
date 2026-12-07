@@ -118,6 +118,10 @@ bool IsSelfTarget(const UBlueprint* Blueprint, const UEdGraphPin* Pin);
 /** The name an (event ...) or (fn ...) head gives an entry of this type id: an event's id past AddEvent|, else its title. */
 FString EntryName(const FString& TypeId);
 
+/** The entry name of the event in Graphs whose function is Name (ReceiveHit for Collision|EventHit, as get_blueprint lists
+ *  events), so an event goes by either name; empty when no event has that function name (McpGraphCodeSnapshot.cpp). */
+FString EntryOfEventFunction(const TArray<UEdGraph*>& Graphs, const FString& Name);
+
 // ---- The action menu (McpGraphCodeCatalog.cpp) ----
 // The Blueprint action menu as Epic's list_available_nodes and create_node_from_name see it: each entry a spawner with
 // the id its menu shows, Category|Title with spaces removed. Walking the action database can crash the editor: a

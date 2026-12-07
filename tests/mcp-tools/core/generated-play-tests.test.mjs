@@ -110,7 +110,9 @@ const testCases = [
   { scenario: 'READ: the Play check spawns the Blueprint into Play only and sees BeginPlay print', toolName: 'control_editor', arguments: { action: 'run_play_tests', assertions: [`logged "${PRINTED}" >= 1`], spawn: [{ class: BP_PATH, location: [1500, 1700, 100] }], holdSeconds: 1 }, expected: 'success', timeoutMs: 180000, assertions: [
     { path: 'structuredContent.result.verdict', equals: 'pass', label: 'it ran in the game' },
   ] },
-  { scenario: 'READ: the spawn left nothing in the level', toolName: 'manage_blueprint', arguments: { action: 'write_graph_from_code', blueprintPath: BP_PATH, code: `(event EventBeginPlay\n  (Development|PrintString "${PRINTED}"))` }, expected: 'success', assertions: [
+  // The same code again, with no node ids in it: its PrintString is a new node, so the write removes the old one and
+  // needs replace (destructive scope, explicit consent).
+  { scenario: 'READ: the spawn left nothing in the level', toolName: 'manage_blueprint', arguments: { action: 'write_graph_from_code', replace: true, blueprintPath: BP_PATH, code: `(event EventBeginPlay\n  (Development|PrintString "${PRINTED}"))` }, consent: { capability: 'blueprint.write_graph_from_code', acknowledge: 'explicit' }, expected: 'success', assertions: [
     { path: 'structuredContent.result.checkInPlay.nextCall.params.spawn.0.class', includes: BP_NAME, label: 'still no instance in the level, so the check still brings one' },
   ] },
   { scenario: 'ERROR: spawn names a class that is no actor', toolName: 'control_editor', arguments: { action: 'run_play_tests', assertions: [`logged "${PRINTED}" >= 1`], spawn: [{ class: '/Script/Engine.StaticMesh' }] }, expected: 'error|INVALID_ARGUMENT' },

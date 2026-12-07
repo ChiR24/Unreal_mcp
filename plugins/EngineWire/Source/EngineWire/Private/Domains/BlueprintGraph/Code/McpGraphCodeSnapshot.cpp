@@ -11,6 +11,7 @@
 #include "K2Node_ConstructObjectFromClass.h"
 #include "K2Node_CustomEvent.h"
 #include "K2Node_DynamicCast.h"
+#include "K2Node_Event.h"
 #include "K2Node_FunctionResult.h"
 #include "K2Node_IfThenElse.h"
 #include "K2Node_Knot.h"
@@ -107,6 +108,22 @@ FString EntryName(const FString& TypeId)
     return TypeId.StartsWith(TEXT("AddEvent|"), ESearchCase::CaseSensitive) ? TypeId.Mid(9)
            : TypeId.StartsWith(TEXT("|"), ESearchCase::CaseSensitive)        ? TypeId.Mid(1)
                                                                              : TypeId;
+}
+
+FString EntryOfEventFunction(const TArray<UEdGraph*>& Graphs, const FString& Name)
+{
+    for (const UEdGraph* Graph : Graphs)
+    {
+        for (const UEdGraphNode* Node : Graph ? Graph->Nodes : TArray<UEdGraphNode*>())
+        {
+            const UK2Node_Event* Event = Cast<UK2Node_Event>(Node);
+            if (Event && !Name.IsEmpty() && Event->GetFunctionName().ToString().Equals(Name, ESearchCase::IgnoreCase))
+            {
+                return EntryName(TypeIdOf(Event));
+            }
+        }
+    }
+    return FString();
 }
 
 // Each id is n and the first hex digits of the node's GUID: enough to tell it from every other node read, 6 at least, so a

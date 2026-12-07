@@ -185,6 +185,22 @@ bool HandleWriteGraphFromCode(const McpBlueprintGraphHandlers::FActionContext& C
         }
         Plan.Old.RemoveAll([bReturns](const UEdGraphNode* Node) { return !bReturns && Node->IsA<UK2Node_FunctionResult>(); });
     }
+    // Removing nodes is a delete (replace, destructive scope and its consent); keeping every one is an edit, so the code
+    // adds and rewires under write scope. Refused before the compile: the editor's undo history is untouched.
+    bool bReplace = false;
+    Context.Payload->TryGetBoolField(TEXT("replace"), bReplace);
+    if (const TArray<TSharedPtr<FJsonValue>> Doomed = RemovalRows(Plans); Doomed.Num() > 0 && !bReplace)
+    {
+        Rollback(Blueprint, Before);
+        TSharedPtr<FJsonObject> Details = MakeShared<FJsonObject>();
+        Details->SetArrayField(TEXT("wouldRemove"), Doomed);
+        Context.SendErrorWithDetails(FString::Printf(TEXT("Nothing was written: this code would remove %d node(s) of the bodies it rewrites (wouldRemove). "
+                                                          "Keep a node by its id in the ; comment of the statement that stands for it, as read_graph_as_code "
+                                                          "prints it, or send replace true to remove them (destructive scope and an explicit consent grant)."),
+                                                     Doomed.Num()),
+                                     TEXT("REMOVES_NODES"), Details);
+        return Unchanged();
+    }
     // The old bodies sit out the compile (out of their graphs, links cut) and go only once the new code compiles, so a
     // refusal can put every node back.
     for (FGraphPlan& Plan : Plans)

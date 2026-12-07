@@ -1,8 +1,13 @@
 #include "Domains/BlueprintGraph/Code/McpGraphCodeWrite.h"
 
+#include "Dom/JsonObject.h"
+#include "Dom/JsonValue.h"
 #include "EdGraph/EdGraph.h"
 #include "Engine/Blueprint.h"
+#include "EdGraphSchema_K2.h"
+#include "K2Node_Event.h"
 #include "K2Node_FunctionEntry.h"
+#include "K2Node_FunctionResult.h"
 
 namespace McpGraphCode
 {
@@ -194,7 +199,11 @@ bool PlanGraph(const TArray<FSExpr>& Forms, FGraphPlan& Plan, FString& OutError)
         for (int32 At = 0; At < Read.Nodes.Num() && Found == INDEX_NONE; ++At)
         {
             const FString& TypeId = Read.Nodes[At].TypeId;
-            const bool bMatch = bFunction ? TypeId.StartsWith(TEXT("|")) : EntryName(TypeId).Equals(FormName(Form), ESearchCase::IgnoreCase);
+            // An event goes by its entry name or by its function's name (ReceiveHit), as get_blueprint lists it.
+            const UK2Node_Event* Event = bFunction ? nullptr : Cast<UK2Node_Event>(Live.FindRef(Read.Nodes[At].Guid));
+            const bool bMatch = bFunction ? TypeId.StartsWith(TEXT("|"))
+                                          : EntryName(TypeId).Equals(FormName(Form), ESearchCase::IgnoreCase) ||
+                                                (Event && Event->GetFunctionName().ToString().Equals(FormName(Form), ESearchCase::IgnoreCase));
             Found = IsEntry(Read.Nodes[At]) && bMatch ? At : INDEX_NONE;
         }
         if (Found != INDEX_NONE && EntryAt.Contains(Found))
@@ -207,6 +216,9 @@ bool PlanGraph(const TArray<FSExpr>& Forms, FGraphPlan& Plan, FString& OutError)
     }
     TSet<int32> Old;
     TSet<int32> Kept;
+    // The ids the reader gives this graph's nodes, so a refusal names a node as the code the caller read did.
+    TArray<FGraph> Ids{Read};
+    ShortenIds(Ids);
     for (int32 At = 0; At < Read.Nodes.Num(); ++At)
     {
         if (!IsEntry(Read.Nodes[At]))
@@ -224,9 +236,35 @@ bool PlanGraph(const TArray<FSExpr>& Forms, FGraphPlan& Plan, FString& OutError)
         if (Node && !Kept.Contains(At) && !IsEntry(Read.Nodes[At]))
         {
             Plan.Old.Add(Node);
+            Plan.OldIds.Add(Node, Ids[0].Nodes[At].Id);
         }
     }
     return true;
+}
+
+TArray<TSharedPtr<FJsonValue>> RemovalRows(const TArray<FGraphPlan>& Plans)
+{
+    TArray<TSharedPtr<FJsonValue>> Rows;
+    for (const FGraphPlan& Plan : Plans)
+    {
+        for (const UEdGraphNode* Node : Plan.Old)
+        {
+            // A value node (no exec pin) is an argument the code makes again from its inline expression, and an old
+            // return node is still in Old only when the code makes its own (return ...): both are remade, not removed.
+            const bool bRuns = Node->Pins.ContainsByPredicate([](const UEdGraphPin* Pin) { return Pin && Pin->PinType.PinCategory == UEdGraphSchema_K2::PC_Exec; });
+            if (!bRuns || Node->IsA<UK2Node_FunctionResult>())
+            {
+                continue;
+            }
+            TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
+            Row->SetStringField(TEXT("id"), Plan.OldIds.FindRef(Node));
+            Row->SetStringField(TEXT("nodeId"), Node->NodeGuid.ToString());
+            Row->SetStringField(TEXT("title"), Node->GetNodeTitle(ENodeTitleType::ListView).ToString());
+            Row->SetStringField(TEXT("graph"), Plan.Graph->GetName());
+            Rows.Add(MakeShared<FJsonValueObject>(Row));
+        }
+    }
+    return Rows;
 }
 } // namespace Write
 } // namespace McpGraphCode

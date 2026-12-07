@@ -4,7 +4,7 @@
 
 # Action reference
 
-Catalog revision: `f9b71d7abdc2f7dd`
+Catalog revision: `33d837d11527db69`
 
 Both transports expose exactly ONE public MCP tool, `unreal`, with the four
 operations `search` / `describe` / `execute` / `configure`. The parent tools
@@ -47,7 +47,7 @@ validates against, so `execute` cannot accept an action this table omits.
 | `manage_ai` | 41 | 17 | 24 | 0 | manage ai |
 | `manage_asset` | 76 | 23 | 48 | 5 | asset, datatable, enum, material, struct, texture |
 | `manage_audio` | 20 | 5 | 15 | 0 | audio |
-| `manage_blueprint` | 59 | 21 | 29 | 9 | blueprint, widget |
+| `manage_blueprint` | 59 | 21 | 30 | 8 | blueprint, widget |
 | `manage_character` | 15 | 4 | 11 | 0 | manage character |
 | `manage_combat` | 12 | 4 | 8 | 0 | manage combat |
 | `manage_effect` | 22 | 6 | 14 | 2 | manage effect |
@@ -65,7 +65,7 @@ validates against, so `execute` cannot accept an action this table omits.
 
 ## Capabilities requiring consent
 
-95 of 721 capabilities require consent.
+94 of 721 capabilities require consent.
 
 | Capability | Tool | Action | Effect | Consent |
 | --- | --- | --- | --- | --- |
@@ -108,7 +108,6 @@ validates against, so `execute` cannot accept an action this table omits.
 | `blueprint.remove_variable` | `manage_blueprint` | `remove_variable` | destructive | explicit |
 | `blueprint.remove_widget` | `manage_blueprint` | `remove_widget` | destructive | explicit |
 | `blueprint.remove_widget_viewmodel` | `manage_blueprint` | `remove_widget_viewmodel` | destructive | explicit |
-| `blueprint.write_graph_from_code` | `manage_blueprint` | `write_graph_from_code` | destructive | explicit |
 | `build_environment.delete` | `build_environment` | `delete` | destructive | explicit |
 | `build_environment.remove_foliage` | `build_environment` | `remove_foliage` | destructive | explicit |
 | `build_environment.remove_spline_point` | `build_environment` | `remove_spline_point` | destructive | explicit |
@@ -329,7 +328,7 @@ validates against, so `execute` cannot accept an action this table omits.
 | `blueprint.set_widget_layout` | `manage_blueprint` | `set_anchor` | write | write | none | `manage_blueprint.set_widget_layout` `manage_blueprint.set_anchor` `manage_blueprint.set_position` `manage_blueprint.set_size` `manage_blueprint.set_alignment` `manage_blueprint.set_padding` `manage_blueprint.set_z_order` `manage_blueprint.set_visibility` `manage_blueprint.set_clipping` `manage_blueprint.set_render_transform` `manage_blueprint.set_style` |
 | `blueprint.slice_function` | `manage_blueprint` | `slice_function` | read | read | none | `manage_blueprint.slice_function` |
 | `blueprint.slice_variable` | `manage_blueprint` | `slice_variable` | read | read | none | `manage_blueprint.slice_variable` |
-| `blueprint.write_graph_from_code` | `manage_blueprint` | `write_graph_from_code` | destructive | destructive | explicit | `manage_blueprint.write_graph_from_code` |
+| `blueprint.write_graph_from_code` | `manage_blueprint` | `write_graph_from_code` | write | write | none | `manage_blueprint.write_graph_from_code` |
 | `build_environment.add_foliage` | `build_environment` | `add_foliage` | write | write | none | `build_environment.add_foliage` `build_environment.add_foliage_instances` `build_environment.paint_foliage` |
 | `build_environment.assemble_modules` | `build_environment` | `assemble_modules` | write | write | none | `build_environment.assemble_modules` |
 | `build_environment.audit_archviz_views` | `build_environment` | `audit_archviz_views` | read | read | none | `build_environment.audit_archviz_views` |

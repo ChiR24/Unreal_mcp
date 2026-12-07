@@ -225,7 +225,9 @@ bool HandleReadGraphAsCode(const McpBlueprintGraphHandlers::FActionContext& Cont
     TArray<FString> Entries;
     if (Context.Payload->TryGetStringField(TEXT("entry"), Entry) && !Entry.IsEmpty())
     {
-        Entries.Add(Entry);
+        // An event also goes by its function's name, as get_blueprint lists events (ReceiveHit is Collision|EventHit).
+        const FString OfFunction = EntryOfEventFunction(Graphs, Entry);
+        Entries.Add(OfFunction.IsEmpty() ? Entry : OfFunction);
     }
     bool bCodeOnly = false;
     Context.Payload->TryGetBoolField(TEXT("codeOnly"), bCodeOnly);
