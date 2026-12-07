@@ -6,6 +6,8 @@
 #include "Domains/Combat/Feel/McpFeel.h"
 
 #include "GameFramework/Actor.h"
+#include "Kismet2/KismetEditorUtilities.h"
+#include "UObject/UObjectHash.h"
 #include "UObject/UnrealType.h"
 
 namespace McpFeel {
@@ -35,6 +37,23 @@ TPair<FString, FString> TeamDiffers(const FProperty &Team) {
 UClass *TeamClassOf(const FSpec &Spec, const AActor &Pawn) {
   const FProperty *Team = Spec.TeamVariable.IsEmpty() ? nullptr : Pawn.GetClass()->FindPropertyByName(*Spec.TeamVariable);
   return Team ? Team->GetOwnerClass() : nullptr;
+}
+
+UClass *PlaceableOf(UClass *Want, UClass &Pawn) {
+  const auto Placeable = [](const UClass &C) {
+    return !C.HasAnyClassFlags(CLASS_Abstract | CLASS_Deprecated | CLASS_NewerVersionExists) && !FKismetEditorUtilities::IsClassABlueprintSkeleton(&C);
+  };
+  if (!Want || !Want->HasAnyClassFlags(CLASS_Abstract)) {
+    return Want;
+  }
+  if (Pawn.IsChildOf(Want) && Placeable(Pawn)) {
+    return &Pawn;
+  }
+  TArray<UClass *> Under;
+  GetDerivedClasses(Want, Under, true);
+  Under.RemoveAll([&Placeable](const UClass *C) { return !Placeable(*C); });
+  Under.Sort([](const UClass &A, const UClass &B) { return A.GetPathName() < B.GetPathName(); });
+  return Under.Num() > 0 ? Under[0] : nullptr;
 }
 
 namespace {

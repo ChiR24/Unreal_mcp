@@ -6,8 +6,10 @@
 // Sides: a brawler with a Team variable compiled with teamVariable Team strikes rivals only; the audit's team rule puts an
 // ally on the rival's spot and the swing passes it by; aimed at every Pawn, team-less targets are rivals too, and aimed
 // at a child class of the brawler, the ally is one of that class; aimed at a class of no side of its own, the team rule
-// is not checked and says why. A team variable the Blueprint lacks, or of a type no team can be, is refused. Bad
-// requests are refused.
+// is not checked and says why. With the team variable on an abstract base, a fighter of it gets its allies (and, aimed at
+// the base, its targets) from its own class; aimed at an abstract line with nothing under it, reach and team are not
+// checked, the verdict is inconclusive and the proof says why. A team variable the Blueprint lacks, or of a type no team
+// can be, is refused. Bad requests are refused.
 // (tests/mcp-tools/gameplay/compile-combat-feel.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -20,6 +22,9 @@ const PLAIN = `${DIR}/BP_Plain`;
 const BARE = `${DIR}/BP_Bare`;
 const BRAWLER = `${DIR}/BP_Brawler`;
 const KID = `${DIR}/BP_BrawlerKid`;
+const BASE = `${DIR}/BP_FighterBase`;
+const FIGHTER = `${DIR}/BP_Fighter`;
+const FOE = `${DIR}/BP_FoeLine`;
 const MOVES = [
   { name: 'Slash', startup: 6, active: 4, recovery: 14, damage: 20, range: 200, arc: 120, height: 150, knockback: 400, lift: 100, shake: 0.3, chain: [{ input: 0, to: 'Spin' }] },
   { name: 'Spin', startup: 10, active: 6, recovery: 20, cancelFrom: 18, cancelTo: 30, damage: 35, range: 220, arc: 360, height: 150, knockback: 900, lift: 300, hitstop: 12, shake: 0.5 },
@@ -81,6 +86,37 @@ const testCases = [
     ...PROVED(2),
     { path: 'structuredContent.result.proof.rules.team.checked', equals: 0, label: 'no ally stood' },
     { path: 'structuredContent.result.proof.rules.team.why', includes: 'not checked', label: 'and the proof says why' },
+  ] },
+  // The team variable on an abstract base (Class Settings' Generate Abstract Class), as a game's fighter base often is.
+  { scenario: 'Setup: an abstract fighter base', toolName: 'manage_blueprint', arguments: { action: 'create', blueprintPath: BASE, blueprintType: 'Character' }, expected: 'success' },
+  { scenario: 'Setup: the base\'s team', toolName: 'manage_blueprint', arguments: { action: 'add_variable', blueprintPath: BASE, variableName: 'Team', variableType: 'Integer', isPublic: true }, expected: 'success' },
+  { scenario: 'Setup: the base is abstract', toolName: 'inspect', arguments: { action: 'set_property', objectPath: `${BASE}.BP_FighterBase`, propertyName: 'bGenerateAbstractClass', value: true }, expected: 'success' },
+  { scenario: 'Setup: the base compiled abstract', toolName: 'manage_blueprint', arguments: { action: 'compile', blueprintPath: BASE, saveAfterCompile: true }, expected: 'success' },
+  { scenario: 'Setup: the base class reads abstract', toolName: 'inspect', arguments: { action: 'inspect_class', classPath: `${BASE}.BP_FighterBase_C` }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.flags.abstract', equals: true, label: 'abstract' },
+  ] },
+  { scenario: 'Setup: a fighter of the base', toolName: 'manage_blueprint', arguments: { action: 'create', blueprintPath: FIGHTER, parentClass: `${BASE}.BP_FighterBase_C` }, expected: 'success' },
+  { scenario: 'COMPILE: the fighter at every Pawn by the base\'s Team: an ally of its own class stands, and is spared', toolName: 'manage_combat', arguments: { action: 'compile_combat_feel', blueprintPath: FIGHTER, moves: MOVES, inputs: [{ key: 'G', starts: 'Slash' }], teamVariable: 'Team' }, expected: 'success', timeoutMs: 240000, assertions: [
+    ...PROVED(2),
+    { path: 'structuredContent.result.proof.rules.team.checked', equals: 2, label: 'an ally on each move\'s rival spot, though the team class is abstract' },
+    { path: 'structuredContent.result.proof.rules.team.failed', equals: 0, label: 'every swing passes the ally by' },
+  ] },
+  { scenario: 'COMPILE: the fighter at the abstract base: its targets and allies are fighters', toolName: 'manage_combat', arguments: { action: 'compile_combat_feel', blueprintPath: FIGHTER, moves: MOVES, inputs: [{ key: 'G', starts: 'Slash' }], targetClass: `${BASE}.BP_FighterBase_C`, teamVariable: 'Team' }, expected: 'success', timeoutMs: 240000, assertions: [
+    ...PROVED(2),
+    { path: 'structuredContent.result.proof.rules.reach.checked', equals: 2, label: 'a target in front of each move' },
+    { path: 'structuredContent.result.proof.rules.team.checked', equals: 2, label: 'an ally on each move\'s rival spot' },
+    { path: 'structuredContent.result.proof.rules.team.failed', equals: 0, label: 'every swing passes the ally by' },
+  ] },
+  { scenario: 'Setup: an abstract line of foes under the base, with no class under it', toolName: 'manage_blueprint', arguments: { action: 'create', blueprintPath: FOE, parentClass: `${BASE}.BP_FighterBase_C` }, expected: 'success' },
+  { scenario: 'Setup: the foe line is abstract', toolName: 'inspect', arguments: { action: 'set_property', objectPath: `${FOE}.BP_FoeLine`, propertyName: 'bGenerateAbstractClass', value: true }, expected: 'success' },
+  { scenario: 'Setup: the foe line compiled abstract', toolName: 'manage_blueprint', arguments: { action: 'compile', blueprintPath: FOE, saveAfterCompile: true }, expected: 'success' },
+  { scenario: 'COMPILE: the fighter at the foe line: nothing can stand, so the proof is inconclusive and says why', toolName: 'manage_combat', arguments: { action: 'compile_combat_feel', blueprintPath: FIGHTER, moves: MOVES, inputs: [{ key: 'G', starts: 'Slash' }], targetClass: `${FOE}.BP_FoeLine_C`, teamVariable: 'Team' }, expected: 'success', timeoutMs: 240000, assertions: [
+    { path: 'structuredContent.result.verdict', equals: 'inconclusive', label: 'not a pass' },
+    { path: 'structuredContent.result.proof.rules.reach.checked', equals: 0, label: 'no target stood' },
+    { path: 'structuredContent.result.proof.rules.reach.why', includes: 'BP_FoeLine_C is abstract', label: 'the proof says why reach was not checked' },
+    { path: 'structuredContent.result.proof.rules.team.checked', equals: 0, label: 'no ally stood' },
+    { path: 'structuredContent.result.proof.rules.team.why', includes: 'BP_FoeLine_C is abstract', label: 'the proof says why team was not checked' },
+    { path: 'structuredContent.result.proof.rules.conformance.failed', equals: 0, label: 'the Blueprint still agrees with its model' },
   ] },
   { scenario: 'ERROR: a team variable the Blueprint lacks', toolName: 'manage_combat', arguments: { action: 'compile_combat_feel', blueprintPath: BRAWLER, moves: MOVES, inputs: [{ key: 'G', starts: 'Slash' }], teamVariable: 'Side' }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: a team variable no team can be', toolName: 'manage_combat', arguments: { action: 'compile_combat_feel', blueprintPath: BRAWLER, moves: MOVES, inputs: [{ key: 'G', starts: 'Slash' }], targetClass: `${BRAWLER}.BP_Brawler_C`, teamVariable: 'Aim' }, expected: 'error|INVALID_ARGUMENT' },

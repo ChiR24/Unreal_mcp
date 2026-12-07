@@ -123,7 +123,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
   const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
   const TPair<int32, int32> *Chains = Judge.Rules.Find(TEXT("chains"));
   int32 Runs = 0, Steps = 0;
-  bool bNoAlly = false; // a side no target can be on: the team rule has no ally to spare
+  FString TeamWhy, ReachWhy; // why a rule could not be checked
   if (Chains && Chains->Value == 0 && Class->IsChildOf(APawn::StaticClass())) {
     UPackage *Package = World.PersistentLevel ? World.PersistentLevel->GetOutermost() : nullptr;
     const bool bWasDirty = Package && Package->IsDirty();
@@ -132,18 +132,23 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
     const FClassProperty *TargetProp = CastField<FClassProperty>(Class->FindPropertyByName(Vars::TargetClass));
     UClass *TargetClass = TargetProp ? Cast<UClass>(TargetProp->GetObjectPropertyValue_InContainer(Class->GetDefaultObject())) : nullptr;
     TargetClass = TargetClass ? TargetClass : APawn::StaticClass();
-    // Dummies are Characters where the targets include them, else the target class itself.
-    UClass *DummyClass = ACharacter::StaticClass()->IsChildOf(TargetClass) ? ACharacter::StaticClass() : TargetClass;
+    // Dummies are Characters where the targets include them, else the target class itself (one under it when abstract).
+    UClass *DummyClass = PlaceableOf(ACharacter::StaticClass()->IsChildOf(TargetClass) ? ACharacter::StaticClass() : TargetClass, *Class);
     AActor *Pawn = SpawnAt(World, Class, Site);
     // With a team variable, dummies of the team class are made rivals, and an ally of the pawn's side stands on the spot
     // of the rival straight ahead: of the team class when it is a target, of the target class when that is of the side.
     UClass *Side = Pawn ? TeamClassOf(Spec, *Pawn) : nullptr;
-    UClass *AllyClass = !Side ? nullptr : Side->IsChildOf(TargetClass) ? Side : TargetClass->IsChildOf(Side) ? TargetClass : nullptr;
-    bNoAlly = Side && !AllyClass;
+    UClass *AllyOf = !Side ? nullptr : Side->IsChildOf(TargetClass) ? Side : TargetClass->IsChildOf(Side) ? TargetClass : nullptr;
+    UClass *AllyClass = PlaceableOf(AllyOf, *Class);
+    static constexpr TCHAR Abstract[] = TEXT("not checked: %s is abstract and no class under it that can be placed is loaded, so no %s can stand in front");
+    TeamWhy = !Side || AllyClass ? FString()
+              : !AllyOf ? FString(TEXT("not checked: the target class is neither the team class nor a parent or child of it, so no target can be on the pawn's side"))
+                        : FString::Printf(Abstract, *AllyOf->GetName(), TEXT("ally"));
+    ReachWhy = Pawn && !DummyClass ? FString::Printf(Abstract, *TargetClass->GetName(), TEXT("target")) : FString();
     TArray<AActor *> Spawned, Inside, Allies;
     // The dummies' body (range and height reach it, not its centre), read off one placed far below the probes.
     FVector Body = FVector::ZeroVector;
-    if (AActor *Sizer = Pawn ? SpawnAt(World, DummyClass, Site - FVector(0, 0, 10000.0)) : nullptr) {
+    if (AActor *Sizer = Pawn && DummyClass ? SpawnAt(World, DummyClass, Site - FVector(0, 0, 10000.0)) : nullptr) {
       Body = BodyOf(*Sizer);
       Sizer->Destroy();
     }
@@ -155,7 +160,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
                                 FVector(FMath::Cos(Edge + 0.035), FMath::Sin(Edge + 0.035), 0) * (M.Range * 0.5), {M.Range + Girth + 5.0, 0, 0},
                                 {M.Range * 0.5, 0, M.Height + Body.Z + 5.0}};
       Inside.Add(nullptr);
-      for (int32 P = 0; Pawn && P < UE_ARRAY_COUNT(Probes); ++P) {
+      for (int32 P = 0; Pawn && DummyClass && P < UE_ARRAY_COUNT(Probes); ++P) {
         if (AActor *Dummy = SpawnBodyAt(World, DummyClass, Site + Probes[P])) {
           SetTeam(Spec, *Pawn, *Dummy, false);
           Spawned.Add(Dummy);
@@ -167,6 +172,8 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
       if (Ally) {
         SetTeam(Spec, *Pawn, *Ally, true);
         Spawned.Add(Ally);
+      } else if (Pawn && AllyClass) {
+        TeamWhy = FString::Printf(TEXT("not checked: an ally of %s could not be placed"), *AllyClass->GetName());
       }
       Allies.Add(Ally);
     }
@@ -208,7 +215,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
         if (bRan && Friend != INDEX_NONE) {
           H.Judge(TEXT("team"), bSpared, FString::Printf(TEXT("%s strikes an ally (same %s) %.0f cm in front"), *Spec.Moves[M].Name, *Spec.TeamVariable, Spec.Moves[M].Range * 0.5));
         }
-        if (bRan) {
+        if (bRan && DummyClass) {
           H.Judge(TEXT("reach"), bStruck, FString::Printf(TEXT("%s, played from idle, does not strike a target %.0f cm in front"), *Spec.Moves[M].Name, Spec.Moves[M].Range * 0.5));
         }
         for (int32 Input = 0; Input < Spec.Keys.Num(); ++Input) {
@@ -251,7 +258,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
       Package->SetDirtyFlag(bWasDirty);
     }
   }
-  Out->SetStringField(TEXT("verdict"), Judge.Failed() > 0 ? TEXT("fail") : Runs == 0 ? TEXT("inconclusive") : TEXT("pass"));
+  Out->SetStringField(TEXT("verdict"), Judge.Failed() > 0 ? TEXT("fail") : Runs == 0 || !ReachWhy.IsEmpty() ? TEXT("inconclusive") : TEXT("pass"));
   Out->SetNumberField(TEXT("moves"), Spec.Moves.Num());
   Out->SetNumberField(TEXT("inputs"), Spec.Keys.Num());
   if (!Spec.TeamVariable.IsEmpty()) {
@@ -272,10 +279,13 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
   }
   Out->SetArrayField(TEXT("moveset"), Rows);
   Judge.WriteInto(Out, {TEXT("frames"), TEXT("chains"), TEXT("hitstop"), TEXT("buffer"), TEXT("shake"), TEXT("wiring"), TEXT("reach"), TEXT("team"), TEXT("conformance"), TEXT("restored")});
-  if (bNoAlly) {
-    Out->GetObjectField(TEXT("rules"))->GetObjectField(TEXT("team"))->SetStringField(
-        TEXT("why"), TEXT("not checked: the target class is neither the team class nor a parent or child of it, so no target can be on the pawn's side"));
-  }
+  const auto Unchecked = [&Out](const TCHAR *Rule, const FString &Why) {
+    if (!Why.IsEmpty()) {
+      Out->GetObjectField(TEXT("rules"))->GetObjectField(Rule)->SetStringField(TEXT("why"), Why);
+    }
+  };
+  Unchecked(TEXT("team"), TeamWhy);
+  Unchecked(TEXT("reach"), ReachWhy);
   return Out;
 }
 } // namespace McpFeel

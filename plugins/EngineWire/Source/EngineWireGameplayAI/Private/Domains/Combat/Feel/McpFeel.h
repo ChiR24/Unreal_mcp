@@ -88,6 +88,10 @@ UClass *TeamClassOf(const FSpec &Spec, const AActor &Pawn);
 bool Rivals(const FSpec &Spec, const AActor &Pawn, const AActor &Target);
 // Target's value of the team variable (when it is of the team class) made Pawn's own (bSame) or another one.
 void SetTeam(const FSpec &Spec, const AActor &Pawn, AActor &Target, bool bSame);
+// A class an actor of Want is placed from: Want itself, or where Want is abstract (a base that declares the team
+// variable, say) Pawn when it is one of Want, else the first loaded class under Want, by path, that is not abstract.
+// Null when Want is null or no such class is loaded.
+UClass *PlaceableOf(UClass *Want, UClass &Pawn);
 
 // The recipe; Camera is the component variable the shake turns (none when empty); Team is Spec's team variable on its team
 // class (null without one).
