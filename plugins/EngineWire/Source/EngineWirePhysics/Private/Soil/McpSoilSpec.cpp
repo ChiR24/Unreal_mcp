@@ -126,6 +126,23 @@ bool ReadSpec(UWorld& World, const TSharedPtr<FJsonObject>& Payload, FSpec& Out,
     {
         return false;
     }
+    // A value given in place of the named soil's: the name says which, so a report never names a soil it did not use.
+    TArray<FString> Given;
+    for (const TCHAR* Key : {TEXT("kc"), TEXT("kphi"), TEXT("n")})
+    {
+        if (Payload->HasField(Key))
+        {
+            Given.Add(Key);
+        }
+    }
+    if (Given.Num() == 3 && !Payload->HasField(TEXT("soil")))
+    {
+        Out.Soil.Name = TEXT("given");
+    }
+    else if (Given.Num() > 0)
+    {
+        Out.Soil.Name += FString::Printf(TEXT(" with %s given"), *FString::Join(Given, TEXT(", ")));
+    }
     if (Out.Soil.Kc.Lo + Out.Soil.Kphi.Lo <= 0.0)
     {
         Why = TEXT("kc and kphi cannot both reach 0.");

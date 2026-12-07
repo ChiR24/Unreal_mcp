@@ -20,6 +20,8 @@ const R = 'structuredContent.result';
 const spawn = (name, classPath, location, scale, extra = {}) => ({ scenario: `Setup: ${name}`, toolName: 'control_actor', arguments: { action: 'spawn', classPath, actorName: name, location, scale, ...extra }, options: { generateTest: false }, expected: 'success' });
 const BODIES = [{ actorName: CRATE, massKg: 400 }, { actorName: WHEEL, shape: 'wheel', massKg: 250 }];
 const SOIL = { ground: GROUND, bodies: BODIES, soil: 'snow_us' };
+// Wong's Michigan snow, a snow given by its own moduli: the plate sinks (W / ((kc / b + kphi) A))^(1/n) = 24.27 cm.
+const MICHIGAN = { soil: 'snow_us', kc: 10.55, kphi: 66.08, n: 1.44 };
 
 const testCases = [
   { scenario: 'Setup: a level of its own', toolName: 'manage_level', arguments: { action: 'create_level', levelName: `SoilSinkage_${ts}`, levelPath: DIR, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
@@ -50,6 +52,21 @@ const testCases = [
   { scenario: 'AUDIT: 5 cm of snow cannot carry them', toolName: 'animation_physics', arguments: { action: 'audit_soil_sinkage', ...SOIL, depthCm: 5 }, expected: 'success', assertions: [
     { path: `${R}.verdict`, equals: 'unbounded', label: 'unbounded' },
     { path: `${R}.bodies.0.bounded`, equals: false, label: 'the plate sinks through' }] },
+  { scenario: 'AUDIT: a measured soil given by its Bekker moduli (Wong\'s Michigan snow)', toolName: 'animation_physics', arguments: { action: 'audit_soil_sinkage', ground: GROUND, bodies: BODIES, ...MICHIGAN }, expected: 'success', assertions: [
+    { path: `${R}.verdict`, equals: 'proven', label: 'proven' },
+    { path: `${R}.soil.name`, equals: 'snow_us with kc, kphi, n given', label: 'the name says the moduli are given' },
+    { path: `${R}.soil.kc.0`, equals: 10.55, label: 'kc as given' },
+    { path: `${R}.soil.kphi.1`, equals: 66.08, label: 'kphi as given' },
+    { path: `${R}.soil.n.0`, equals: 1.44, label: 'n as given' },
+    { path: `${R}.bodies.0.sinkageCm.0`, gte: 24.22, label: 'plate at its closed form, 24.27 cm (below)' },
+    { path: `${R}.bodies.0.sinkageCm.1`, lte: 24.32, label: 'plate at its closed form (above)' }] },
+  { scenario: 'AUDIT: a measured soil known only within a range of each modulus', toolName: 'animation_physics', arguments: { action: 'audit_soil_sinkage', ground: GROUND, bodies: BODIES, kc: [9.5, 11.6], kphi: [60, 72], n: [1.4, 1.48], samples: 200 }, expected: 'success', assertions: [
+    { path: `${R}.verdict`, equals: 'proven', label: 'proven over the whole box' },
+    { path: `${R}.soil.name`, equals: 'given', label: 'no named soil used' },
+    { path: `${R}.soil.n.1`, equals: 1.48, label: 'the range as given' },
+    { path: `${R}.bodies.0.samplesOutside`, equals: 0, label: 'no sampled soil outside the proof' },
+    { path: `${R}.bodies.0.sinkageCm.0`, lte: 24.27, label: 'the range holds the nominal soil (below)' },
+    { path: `${R}.bodies.0.sinkageCm.1`, gte: 24.27, label: 'the range holds the nominal soil (above)' }] },
   { scenario: 'ERROR: compile on too shallow a soil', toolName: 'animation_physics', arguments: { action: 'compile_soil_sinkage', ...SOIL, depthCm: 5 }, expected: 'error|SOIL_UNBOUNDED' },
   { scenario: 'ERROR: a light crate on lean clay rings', toolName: 'animation_physics', arguments: { action: 'compile_soil_sinkage', ground: GROUND, bodies: [{ actorName: CRATE, massKg: 20 }], soil: 'lean_clay' }, expected: 'error|SOIL_TOO_STIFF' },
   { scenario: 'ERROR: an unknown soil', toolName: 'animation_physics', arguments: { action: 'audit_soil_sinkage', ...SOIL, soil: 'moon_dust' }, expected: 'error|INVALID_PARAMETER_VALUE' },
@@ -66,11 +83,16 @@ const testCases = [
     { path: `${R}.bodies.0.sinkageCm.1`, lte: 16.04, label: 'the plate proven to 0.04 cm' }] },
   { scenario: 'RUN: the crate rests at the closed form', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:soilTight}'] }, expected: 'success', timeoutMs: 900000, assertions: [
     { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
+  { scenario: 'COMPILE: rebuilt on Michigan snow given by its moduli', toolName: 'animation_physics', arguments: { action: 'compile_soil_sinkage', ground: GROUND, bodies: BODIES, ...MICHIGAN, blueprintPath: `${DIR}/BP_SoilDirector`, actorName: PREFIX, soilFolder: `${DIR}/Soil`, keepPlayTest: true }, expected: 'success', timeoutMs: 900000, captureResult: { key: 'soilModuli', fromField: 'result.playTest.id' }, assertions: [
+    { path: `${R}.verdict`, equals: 'proven', label: 'proven' },
+    { path: `${R}.bodies.0.sinkageCm.1`, lte: 24.32, label: 'the plate proven at its closed form' }] },
+  { scenario: 'RUN: the crate rests deeper in the softer snow, at the closed form', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:soilModuli}'] }, expected: 'success', timeoutMs: 900000, assertions: [
+    { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
   { scenario: 'Setup: start Play', toolName: 'control_editor', arguments: { action: 'play' }, expected: 'success' },
   { scenario: 'ERROR: compiling during Play', toolName: 'animation_physics', arguments: { action: 'compile_soil_sinkage', ...SOIL }, expected: 'error|EDITOR_STATE_MISMATCH|PIE_ACTIVE' },
   { scenario: 'Cleanup: stop Play', toolName: 'control_editor', arguments: { action: 'stop' }, expected: 'success' },
 
-  ...['soilTest', 'soilTight'].map(key => ({ scenario: `Cleanup: the kept test ${key}`, toolName: 'control_editor', arguments: { action: 'delete_play_test', id: `${'$'}{captured:${key}}` }, expected: 'success|not found' })),
+  ...['soilTest', 'soilTight', 'soilModuli'].map(key => ({ scenario: `Cleanup: the kept test ${key}`, toolName: 'control_editor', arguments: { action: 'delete_play_test', id: `${'$'}{captured:${key}}` }, expected: 'success|not found' })),
   { scenario: 'Cleanup: the soil', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: 'EngineWire physics soil' }, expected: 'success|not found' },
   ...[GROUND, CRATE, WHEEL, `SoilStart_${ts}`].map(name => ({ scenario: `Cleanup: ${name}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: name }, expected: 'success|not found' })),
   { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', path: DIR, force: true }, expected: 'success|not found' },
