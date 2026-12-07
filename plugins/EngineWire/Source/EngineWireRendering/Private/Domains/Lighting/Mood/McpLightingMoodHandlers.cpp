@@ -156,6 +156,14 @@ bool McpLightingHandlers::HandleLightingMood(UEngineWireSubsystem &Bridge, const
   // Past astronomical twilight (the sun 18 degrees down) no sunlight reaches the sky at all.
   Light(*Rig.Sun, 0, SunSky.Elevation < -18 ? 0 : SunLux, SunSky, Spec.Place.NorthYaw, 0);
   Light(*Rig.Moon, 1, MoonLux, MoonSky, Spec.Place.NorthYaw, 4100);
+  // Translucency, water and volumetric fog take one directional light. At equal priority the renderer picks the
+  // brighter and the editor puts "multiple directional lights are competing" over every view: the key (the sun while
+  // it is up, else the moon) is ranked first.
+  const bool bSunKeys = SunSky.Elevation > 0;
+#if MCP_HAS_DIRECTIONAL_LIGHT_FORWARD_SHADING_PRIORITY
+  Cast<UDirectionalLightComponent>(Rig.Sun->GetLightComponent())->SetForwardShadingPriority(bSunKeys ? 1 : 0);
+  Cast<UDirectionalLightComponent>(Rig.Moon->GetLightComponent())->SetForwardShadingPriority(bSunKeys ? 0 : 1);
+#endif
   USkyLightComponent &Sky = *Rig.Sky->GetLightComponent();
   Sky.Modify();
   Sky.SetMobility(EComponentMobility::Movable);
@@ -238,6 +246,9 @@ bool McpLightingHandlers::HandleLightingMood(UEngineWireSubsystem &Bridge, const
   const TSharedPtr<FJsonObject> MoonOut = Body(MoonSky, MoonLux);
   MoonOut->SetNumberField(TEXT("lit"), Lit);
   Report->SetObjectField(TEXT("moon"), MoonOut);
+#if MCP_HAS_DIRECTIONAL_LIGHT_FORWARD_SHADING_PRIORITY
+  Report->SetStringField(TEXT("forwardShading"), bSunKeys ? TEXT("sun") : TEXT("moon"));
+#endif
   Report->SetNumberField(TEXT("skyLightIntensity"), Sky.Intensity);
   Report->SetNumberField(TEXT("exposureBias"), Rig.Post->Settings.AutoExposureBias);
   Report->SetNumberField(TEXT("renders"), Renders);

@@ -25,6 +25,7 @@ const testCases = [
     { path: `${R}.sun.elevation`, gte: 5.9, lte: 6.1, label: 'the sun 6 degrees up' },
     { path: `${R}.sun.azimuth`, gte: 260, lte: 300, label: 'in the west' },
     { path: `${R}.hour`, gte: 19, lte: 20.5, label: 'in the evening' },
+    { path: `${R}.forwardShading`, equals: 'sun', label: 'the sun ranks first for fog and translucency' },
     { path: `${R}.verdict`, equals: 'pass', label: 'proved' },
     ruleClean(`${R}.proof`, 'exposure'), ruleClean(`${R}.proof`, 'ratio'), ruleClean(`${R}.proof`, 'warmth'), ruleClean(`${R}.proof`, 'rig'),
   ] },
@@ -106,6 +107,7 @@ const testCases = [
   { scenario: 'Cleanup: the kept test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:moodTest}' }, expected: 'success' },
   { scenario: 'COMPILE: an hour alone is a night', toolName: 'build_environment', arguments: { action: 'compile_lighting_mood', hour: 1, latitude: 48.86, longitude: 2.35, utcOffset: 2, date: '2026-09-01', ...VIEW }, expected: 'success', timeoutMs: 600000, assertions: [
     { path: `${R}.mood`, equals: 'night', label: 'night' },
+    { path: `${R}.forwardShading`, equals: 'moon', label: 'at night the moon ranks first' },
     { path: `${R}.sun.elevation`, lte: -18, label: 'the sun well down' },
     { path: `${R}.moon.lit`, gte: 0, lte: 1, label: 'the moon\'s phase' },
     { path: `${R}.sun.lux`, equals: 0, label: 'no sunlight past astronomical twilight' },
