@@ -35,8 +35,10 @@ describe('an undo step that holds an enum is refused from UE 5.7', () => {
 
   it('undo and redo refuse the step they would apply, before applying anything', () => {
     const source = read('McpEditorTransactions.cpp');
-    const check = source.indexOf('McpStepRestoresEnum(Trans->GetTransaction(Trans->GetQueueLength() - Trans->GetUndoCount() - (bUndo ? 1 : 0)))');
-    expect(check).toBeGreaterThan(0);
+    const step = source.indexOf('const FTransaction *Step = Trans->GetTransaction(Trans->GetQueueLength() - Trans->GetUndoCount() - (bUndo ? 1 : 0));');
+    expect(step).toBeGreaterThan(0);
+    const check = source.indexOf('McpStepRestoresEnum(Step)');
+    expect(check).toBeGreaterThan(step);
     expect(source.indexOf('TEXT("UNDO_WOULD_CRASH")')).toBeGreaterThan(check);
     expect(source.indexOf('GEditor->UndoTransaction()')).toBeGreaterThan(source.indexOf('TEXT("UNDO_WOULD_CRASH")'));
   });
