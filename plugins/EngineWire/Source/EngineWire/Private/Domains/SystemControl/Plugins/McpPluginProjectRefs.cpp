@@ -113,33 +113,45 @@ TArray<FString> McpSwitchPluginBridges(const FString& PluginName, bool bEnable, 
 	return Switched;
 }
 
-FString McpPluginKeptOnBy(const FString& PluginName)
+// The plugins that list PluginName and load now, or at the next start: as the project file asks, else as they load now.
+// EngineWire's bridges are left out on request (they are switched with the plugin they list, McpSwitchPluginBridges).
+static TArray<FString> McpPluginListers(const FString& PluginName, bool bNextStart, bool bBridges)
 {
-	// The engine turns on every plugin that a plugin it loads lists (optional or not), whatever the project file says
-	// of it. EngineWire's bridges that list it are switched off with it (McpSwitchPluginBridges), so they keep nothing on.
-	TArray<FString> Keepers;
+	TArray<FString> Listers;
 	const FProjectDescriptor* Project = IProjectManager::Get().GetCurrentProject();
 	for (const TSharedRef<IPlugin>& Other : IPluginManager::Get().GetDiscoveredPlugins())
 	{
 		const bool bLists = Other->GetDescriptor().Plugins.ContainsByPredicate(
 			[&PluginName](const FPluginReferenceDescriptor& Each) { return Each.bEnabled && Each.Name == PluginName; });
-		if (!bLists || Other->GetName() == PluginName || BridgeLead(*Other))
+		if (!bLists || Other->GetName() == PluginName || (!bBridges && BridgeLead(*Other)))
 		{
 			continue;
 		}
-		// Loaded at the next start: as the project file asks, else as it loads now.
-		const FPluginReferenceDescriptor* Ref = Project ? Project->Plugins.FindByPredicate(
+		const FPluginReferenceDescriptor* Ref = bNextStart && Project ? Project->Plugins.FindByPredicate(
 			[&Other](const FPluginReferenceDescriptor& Each) { return Each.Name == Other->GetName(); }) : nullptr;
 		if (Ref ? Ref->bEnabled : Other->IsEnabled())
 		{
-			Keepers.Add(Other->GetName());
+			Listers.Add(Other->GetName());
 		}
 	}
+	Listers.Sort();
+	return Listers;
+}
+
+bool McpPluginOnForAnother(const FString& PluginName)
+{
+	return McpPluginListers(PluginName, false, true).Num() > 0;
+}
+
+FString McpPluginKeptOnBy(const FString& PluginName)
+{
+	// The engine turns on every plugin that a plugin it loads lists (optional or not), whatever the project file says
+	// of it. EngineWire's bridges that list it are switched off with it (McpSwitchPluginBridges), so they keep nothing on.
+	const TArray<FString> Keepers = McpPluginListers(PluginName, true, false);
 	if (Keepers.Num() == 0)
 	{
 		return FString();
 	}
-	Keepers.Sort();
 	return FString::Printf(TEXT("Plugin '%s' would load again at the next start: %s list%s it, and the engine turns on every plugin a "
 	                            "loading plugin lists, whatever the project file says. %s Nothing was written."),
 		*PluginName, *FString::Join(Keepers, TEXT(", ")), Keepers.Num() == 1 ? TEXT("s") : TEXT(""),

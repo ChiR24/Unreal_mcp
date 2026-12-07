@@ -45,6 +45,9 @@ TArray<FString> McpSwitchPluginBridges(const FString& PluginName, bool bEnable, 
 // aside, which are switched with it), since the engine turns on what a loading plugin lists whatever the project file
 // says. Empty when the disable holds. Plugins/McpPluginProjectRefs.cpp.
 FString McpPluginKeptOnBy(const FString& PluginName);
+// Whether a plugin loaded now lists PluginName, which the engine then turns on whatever the project file says (EngineWire's
+// bridges included). Plugins/McpPluginProjectRefs.cpp.
+bool McpPluginOnForAnother(const FString& PluginName);
 // A project file reference to an enabled Plugin whose platforms or marketplace link differ from the plugin's own (one
 // written by hand) is what the editor's "Project file is out of date" prompt asks to update at every start: it is
 // given the plugin's own two fields, as that prompt's Update does, and saved (bOutRefreshed). False with OutError when the save fails.
