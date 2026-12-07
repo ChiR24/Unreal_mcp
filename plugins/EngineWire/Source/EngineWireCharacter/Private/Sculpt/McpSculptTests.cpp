@@ -1,0 +1,75 @@
+// Copyright (c) 2025 EngineWire Contributors
+
+#include "Sculpt/McpSculpt.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpSculptTest, "EngineWire.Character.Sculpt", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpSculptTest::RunTest(const FString& Parameters)
+{
+	using namespace McpSculpt;
+	TestTrue(TEXT("smooth min is the min far apart"), FMath::IsNearlyEqual(SmoothMin(1.0, 5.0, 2.0), 1.0));
+	TestTrue(TEXT("smooth min lies below the min where they meet"), SmoothMin(1.0, 1.0, 2.0) < 1.0 - 0.4);
+	TestTrue(TEXT("blend 0 is the min"), SmoothMin(3.0, -2.0, 0.0) == -2.0);
+	// A sphere stroke of radius 30 at 2 cm voxels: a closed manifold of the sphere's volume.
+	FStroke Ball;
+	Ball.Points = {FVector3d(0, 0, 0)};
+	Ball.Radii = {30.0};
+	const double Voxel = 2.0, Band = 6.0;
+	FGrid Grid;
+	Grid.Init(Ball.Bounds(), Voxel, 4, float(Band));
+	ApplyStroke(Ball, Band, Grid);
+	McpSpatial::FMesh Mesh = Extract(Grid);
+	McpSpatial::FTopology Top = McpSpatial::Analyze(Mesh, 1e-9, true);
+	TestTrue(TEXT("the sphere's zero set is a closed manifold with no crossing faces"), Top.bManifold && Top.SelfIntersections == 0 && Top.Components == 1 && Top.Genus == 0);
+	const double Exact = 4.0 / 3.0 * PI * 27000.0;
+	const double Raw = Volume(Mesh);
+	TestTrue(FString::Printf(TEXT("the extraction holds the sphere's volume (%.1f of %.1f)"), Raw, Exact), FMath::Abs(Raw - Exact) / Exact < 0.02);
+	// Taubin keeps the volume that Laplacian smoothing loses.
+	const TArray<TArray<int32>> Ring = Rings(Mesh);
+	McpSpatial::FMesh Lap = Mesh;
+	Smooth(Lap.Positions, Ring, 20, 0.5, 0.0);
+	Smooth(Mesh.Positions, Ring, 20, 0.5, TaubinMu(0.5, 0.1));
+	const double Taubin = FMath::Abs(Volume(Mesh) - Raw) / Raw, Laplace = FMath::Abs(Volume(Lap) - Raw) / Raw;
+	TestTrue(FString::Printf(TEXT("Taubin's change (%.4f) is under a third of Laplacian's (%.4f) and under 1%%"), Taubin, Laplace), Taubin < Laplace / 3.0 && Taubin < 0.01);
+	TestTrue(TEXT("mu for lambda 0.5 and pass band 0.1 is about -0.526"), FMath::IsNearlyEqual(TaubinMu(0.5, 0.1), -0.5263, 1e-3));
+	double Worst = 0.0;
+	for (const FVector3d& P : Mesh.Positions) Worst = FMath::Max(Worst, FMath::Abs(P.Size() - 30.0));
+	TestTrue(FString::Printf(TEXT("the smoothed sphere stays within a voxel of radius 30 (%.3f)"), Worst), Worst < Voxel);
+	Top = McpSpatial::Analyze(Mesh, 1e-9, true);
+	TestTrue(TEXT("the smoothed sphere is still a closed manifold with no crossing faces"), Top.bManifold && Top.SelfIntersections == 0);
+	// A capsule carved through it: one hole, genus 1.
+	FStroke Drill;
+	Drill.Op = FStroke::EOp::Carve;
+	Drill.Points = {FVector3d(0, 0, -50), FVector3d(0, 0, 50)};
+	Drill.Radii = {10.0, 10.0};
+	Drill.Blend = 3.0;
+	FGrid Holed;
+	Holed.Init(Ball.Bounds(), Voxel, 4, float(Band));
+	ApplyStroke(Ball, Band, Holed);
+	ApplyStroke(Drill, Band, Holed);
+	TestTrue(TEXT("the drill's axis is empty"), Holed.Sample(FVector3d(0, 0, 0)) > 0.0);
+	TestTrue(TEXT("the ball's side is solid"), Holed.Sample(FVector3d(20, 0, 0)) < 0.0);
+	const McpSpatial::FMesh Ring2 = Extract(Holed);
+	Top = McpSpatial::Analyze(Ring2, 1e-9, true);
+	TestTrue(FString::Printf(TEXT("the drilled ball is one closed manifold of genus 1 (genus %d)"), Top.Genus), Top.bManifold && Top.Genus == 1 && Top.Components == 1);
+	// Solidify an open soup: the drilled ball with its top cap's triangles dropped still reads as solid inside.
+	McpSpatial::FMesh Open = Mesh;
+	Open.Indices.Reset();
+	for (int32 T = 0; T < Mesh.NumTriangles(); ++T)
+	{
+		const FVector3d C = (Mesh.Positions[Mesh.Indices[T * 3]] + Mesh.Positions[Mesh.Indices[T * 3 + 1]] + Mesh.Positions[Mesh.Indices[T * 3 + 2]]) / 3.0;
+		if (C.Z < 27.0) Open.Indices.Append({Mesh.Indices[T * 3], Mesh.Indices[T * 3 + 1], Mesh.Indices[T * 3 + 2]});
+	}
+	FGrid Solid;
+	Solid.Init(Ball.Bounds(), Voxel, 4, float(Band));
+	Solidify(Open, Band, Solid);
+	const McpSpatial::FMesh Closed = Extract(Solid);
+	Top = McpSpatial::Analyze(Closed, 1e-9, false);
+	TestTrue(TEXT("an open soup solidifies into one closed manifold"), Top.bManifold && Top.Components == 1);
+	TestTrue(FString::Printf(TEXT("of about the sphere's volume (%.1f)"), Volume(Closed)), FMath::Abs(Volume(Closed) - Exact) / Exact < 0.05);
+	return true;
+}
+#endif

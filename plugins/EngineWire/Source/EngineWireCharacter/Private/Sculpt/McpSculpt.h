@@ -1,0 +1,82 @@
+// Copyright (c) 2025 EngineWire Contributors
+#pragma once
+
+// Voxel sculpting, the high-poly half of a sculpt-and-bake pipeline:
+// - Solidification: a source mesh (closed or not, a soup of parts) becomes a signed distance field on a voxel grid, its
+//   sign from the generalized winding number (Jacobson et al. 2013, by the fast winding numbers of Barill et al. 2018,
+//   inside where w >= 1/2) and its size from the distance to the nearest triangle, clamped to a narrow band.
+// - Strokes: capsule chains of varying radius added (smooth union) or carved (smooth subtraction) into the field with
+//   Quilez's polynomial smooth min of blend k, or inflated (the field lowered under a smooth falloff).
+// - Extraction: the zero set of the field's piecewise-linear interpolant over the Kuhn (Freudenthal) split of each
+//   voxel into six tetrahedra along its main diagonal. Every voxel splits its faces along the same diagonals, so the
+//   tetrahedra meet face to face across the grid and the zero set is a closed 2-manifold whenever no node is exactly
+//   zero (each node is nudged off zero) and the grid's border is outside (it is padded and held positive). Marching
+//   cubes' ambiguous faces, which can tear a surface, do not arise.
+// - Smoothing: Taubin's lambda|mu filter (1995), a positive step lambda then a negative mu with 1/lambda + 1/mu = kPB
+//   the pass band, on the umbrella Laplacian: low frequencies pass and the shape does not shrink as Laplacian
+//   smoothing does. The same number of plain Laplacian steps runs on a copy, so the answer shows what was kept.
+
+#include "CoreMinimal.h"
+#include "McpSpatialCore.h"
+
+class FJsonObject;
+class FMcpBridgeWebSocket;
+class UEngineWireSubsystem;
+
+namespace McpSculpt
+{
+/** A field sampled at the nodes Origin + (i, j, k) Voxel; negative inside. */
+struct FGrid
+{
+	FVector3d Origin = FVector3d::ZeroVector;
+	double Voxel = 1.0;
+	FIntVector Dims = FIntVector(0, 0, 0);
+	TArray<float> Phi;
+	int64 Index(int32 I, int32 J, int32 K) const { return (int64(K) * Dims.Y + J) * Dims.X + I; }
+	FVector3d Node(int32 I, int32 J, int32 K) const { return Origin + FVector3d(I, J, K) * Voxel; }
+	/** The trilinear interpolant at P (the border's value outside the grid). */
+	double Sample(const FVector3d& P) const;
+	/** Covers Box grown by Pad voxels, at Voxel, every node at Value. */
+	void Init(const FBox3d& Box, double InVoxel, int32 Pad, float Value);
+};
+
+/** A stroke: a chain of points with a radius each, added, carved or inflated with blend Blend (cm). */
+struct FStroke
+{
+	enum class EOp : uint8 { Add, Carve, Inflate };
+	EOp Op = EOp::Add;
+	TArray<FVector3d> Points;
+	TArray<double> Radii;
+	double Blend = 0.0;
+	/** Inflate: how far the surface moves out at the chain (in at a negative amount), falling to 0 at its radius. */
+	double Amount = 0.0;
+	/** The chain's signed distance at P: to the nearest segment, less its radius there (exact for one radius). */
+	double Distance(const FVector3d& P) const;
+	FBox3d Bounds() const;
+};
+
+/** Quilez's polynomial smooth minimum of blend K (the plain min at K = 0); SmoothMax(a, b) = -SmoothMin(-a, -b). */
+double SmoothMin(double A, double B, double K);
+
+/** The source's signed distance at each node: winding number for the sign, nearest triangle for the size, clamped to
+ *  Band. Returns the nodes the winding number put inside. */
+int64 Solidify(const McpSpatial::FMesh& Source, double Band, FGrid& Grid);
+/** Applies a stroke to the nodes within its reach. */
+void ApplyStroke(const FStroke& Stroke, double Band, FGrid& Grid);
+
+/** The zero set of Grid by Kuhn tetrahedra: positions, outward counter-clockwise triangles. */
+McpSpatial::FMesh Extract(FGrid& Grid);
+
+/** The vertex-to-vertex rings of a triangle mesh. */
+TArray<TArray<int32>> Rings(const McpSpatial::FMesh& Mesh);
+/** Iterations of Taubin lambda|mu smoothing (Mu = 0: plain Laplacian steps of Lambda). */
+void Smooth(TArray<FVector3d>& Positions, const TArray<TArray<int32>>& Rings, int32 Iterations, double Lambda, double Mu);
+/** Mu for a pass band: 1/lambda + 1/mu = kPB. */
+inline double TaubinMu(double Lambda, double PassBand) { return 1.0 / (PassBand - 1.0 / Lambda); }
+/** Area-weighted vertex normals written as the mesh's corner normals (with white colour, no UV channel). */
+void SetVertexNormals(McpSpatial::FMesh& Mesh);
+/** The signed volume (divergence theorem). */
+double Volume(const McpSpatial::FMesh& Mesh);
+
+bool HandleCompileSculpt(UEngineWireSubsystem& Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
+} // namespace McpSculpt

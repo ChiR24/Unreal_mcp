@@ -96,8 +96,12 @@ void DescribeCurrentException(std::string& errorCode, std::string& error);
 
 ManifoldResult ValidateManifold(const AttributedMesh& mesh);
 
-/** The CSG chain operand[0] op1 operand[1] op2 ...; all operands must have the same numCornerProps. */
-ManifoldResult Boolean(const std::vector<BoolOperand>& operands);
+/**
+ * The CSG chain operand[0] op1 operand[1] op2 ...; all operands must have the same numCornerProps. With tolerance > 0
+ * every operand carries it (Manifold::SetTolerance), so geometry closer than that counts as one: faces that are coplanar
+ * to within it meet as coplanar and the slivers between them are collapsed, keeping the result a closed manifold.
+ */
+ManifoldResult Boolean(const std::vector<BoolOperand>& operands, double tolerance = 0.0);
 
 /** The union of a manifold mesh's own shells: overlapping parts (after an append or an array) become one surface. */
 ManifoldResult SelfUnion(const AttributedMesh& mesh);

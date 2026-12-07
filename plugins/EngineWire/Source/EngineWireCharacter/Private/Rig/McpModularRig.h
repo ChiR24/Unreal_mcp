@@ -1,0 +1,101 @@
+// Copyright (c) 2025 EngineWire Contributors
+#pragma once
+
+// assemble_modular_rig's pieces: the modules wired to their chains (McpModularWire, McpModularParent), their settings
+// calibrated against the reference pose (McpModularCalibrate), and the headless proof of the built rig
+// (McpModularProof).
+
+#include "CoreMinimal.h"
+#include "Rig/McpAutoRig.h"
+
+#if MCP_HAS_MODULAR_RIG
+#include "ControlRig.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
+#include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "ModularRig.h"
+#include "ModularRigController.h"
+#include "ModularRigModel.h"
+#include "ModularRigRuleManager.h"
+#include "Rigs/RigHierarchy.h"
+#if __has_include("ControlRigBlueprintLegacy.h")
+#include "ControlRigBlueprintLegacy.h"
+#else
+#include "ControlRigBlueprint.h"
+#endif
+#include "ControlRigBlueprintGeneratedClass.h"
+
+class FJsonObject;
+
+namespace McpAutoRig
+{
+/** The engine's module asset for a chain kind. */
+const TCHAR* ModuleAssetFor(const FString& Kind);
+TSubclassOf<UControlRig> LoadModuleClass(const FString& Path);
+/** A connector's own name, without its module's path. */
+FString ConnectorName(const FRigElementKey& Key);
+/** The side of the body a name says: -1 left, 1 right, 0 neither. */
+int32 RigSideOfName(const FString& Name);
+/** The module's public settings (its instance-editable variables) and their default values, into Row. */
+void DescribeSettings(UClass* Class, const TSharedPtr<FJsonObject>& Row);
+
+/** One module being wired: its chain, its row, and its live instance the connectors resolve against. */
+struct FWireAt
+{
+	FName Module;
+	const TArray<int32>* Bones = nullptr;
+	TSharedPtr<FJsonObject> Row;
+	TArray<FString> Aliases;
+	UModularRig* Live = nullptr;
+	URigHierarchy* LiveHierarchy = nullptr;
+	UModularRigRuleManager* Rules = nullptr;
+	const FRigModuleInstance* Instance = nullptr;
+	TSet<FName> ChainBones;
+	TArray<FName> Above; // the chain's ancestors, nearest first
+	int32 Side = 0;
+};
+
+/** The rig being assembled, and what the modules wired so far tell the next. */
+struct FModularAssembly
+{
+	FModularAssembly(const FSkeleton& InSkeleton, UControlRigBlueprint* InBP, UModularRigController* InController, URigHierarchy* InHierarchy)
+		: Skeleton(InSkeleton), BP(InBP), Controller(InController), Hierarchy(InHierarchy)
+	{
+	}
+
+	const FSkeleton& Skeleton;
+	UControlRigBlueprint* BP = nullptr;
+	UModularRigController* Controller = nullptr;
+	URigHierarchy* Hierarchy = nullptr;
+	TMap<FString, TSet<FName>> BonesOfModule; // what each wired module's chain holds, for parent controls
+	TMap<FString, int32> SideOfModule;        // and its side of the body
+	FRigElementKey ParentConnector;           // the last wired module's parent control connector
+	TArray<FRigElementKey> ParentCandidates;  // and the controls it could take, best first, for the calibration
+	int32 Required = 0, Unresolved = 0;
+
+	/** Wires a module to its chain. The connectors resolve by the module's own rules (type, tag, child-of-primary)
+	 *  against its live instance: the rig the controller itself validates against, the one being debugged, else the
+	 *  generated class's default object. */
+	void Wire(FName Module, const TArray<int32>& Bones, const TSharedPtr<FJsonObject>& Row, int32 Side, const TArray<FString>& Aliases);
+	/** Sets one of a module's settings: a variable, or a member of a struct variable (Variable->Member, by the member's
+	 *  authored name), from its value as text. */
+	bool SetConfig(FName Module, UClass* Class, const FString& Variable, const FString& Member, const FString& Value);
+	/** Settings measured from the skeleton, each kept only where it brings the untouched rig closer to the reference pose,
+	 *  judged on a fresh rig over the bones the chain carries; the parent control chosen the same way. */
+	void Calibrate(FName Module, UClass* Class, const FChain& C, const TSharedPtr<FJsonObject>& Row);
+	/** Settings the request gives for this kind of module (moduleSettings {kind: {variable or variable->member: value}}),
+	 *  applied after the calibrated ones so they win. */
+	void ApplyOverrides(const TSharedPtr<FJsonObject>& Payload, FName Module, UClass* Class, const FString& Kind, const TSharedPtr<FJsonObject>& Row);
+
+private:
+	void WirePrimary(const FWireAt& W, const FRigElementKey& Key);
+	void WireByRole(const FWireAt& W, const TArray<FRigElementKey>& Secondary);
+	void WireParent(const FWireAt& W, const TArray<FRigElementKey>& Secondary);
+	void ConnectorRows(const FWireAt& W, const TArray<FRigElementKey>& Connectors);
+};
+
+/** The headless proof on a fresh instance: connectors resolved, controls built, the rest pose held untouched, and each
+ *  module's controls moving its own bones. */
+TSharedPtr<FJsonObject> ProveModularRig(UControlRigBlueprint* BP, const FSkeleton& Skeleton, const TArray<FChain>& Chains, const TArray<FName>& ChainModule, int32 Required,
+	int32 Unresolved, int32& OutControls);
+} // namespace McpAutoRig
+#endif
