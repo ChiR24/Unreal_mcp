@@ -63,6 +63,12 @@ bool FMcpFeelTest::RunTest(const FString &Parameters) {
   TestFalse(TEXT("just outside the edge is out"), InArc(Jab, FVector::ForwardVector, FVector(FMath::Cos(Edge + 0.01), FMath::Sin(Edge + 0.01), 0) * 50));
   TestFalse(TEXT("past the range is out"), InArc(Jab, FVector::ForwardVector, {Jab.Range + 1, 0, 0}));
   TestFalse(TEXT("behind is out"), InArc(Jab, FVector::ForwardVector, {-50, 0, 0}));
+  // A body 100 wide and 230 tall (a 2.6x hero): struck at its side and its middle, not only within reach of its centre.
+  const FVector Big(100, 100, 230);
+  TestTrue(TEXT("a big body whose centre is past the range is in"), InArc(Jab, FVector::ForwardVector, {Jab.Range + 90, 0, 0}, Big));
+  TestFalse(TEXT("but not past range and body"), InArc(Jab, FVector::ForwardVector, {Jab.Range + 110, 0, 0}, Big));
+  TestTrue(TEXT("a tall body whose centre is above the height is in"), InArc(Jab, FVector::ForwardVector, {50, 0, Jab.Height + 200}, Big));
+  TestFalse(TEXT("which a point there is not"), InArc(Jab, FVector::ForwardVector, {50, 0, Jab.Height + 200}));
 
   const TArray<FPath> Ways = Paths(Spec);
   TestTrue(TEXT("the hook is two chains from idle"), Ways[2].bReachable && Ways[2].Start == 0 && Ways[2].Hops.Num() == 2);

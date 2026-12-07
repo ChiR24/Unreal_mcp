@@ -73,6 +73,8 @@ struct FNode
     FString Id;
     FString Guid;
     int32 Y = 0;
+    // A cast (UK2Node_DynamicCast): its purity is not in its type id, and a bind writes one back as a step.
+    bool bCast = false;
     TArray<FPin> Ins;
     TArray<FPin> Outs;
 };

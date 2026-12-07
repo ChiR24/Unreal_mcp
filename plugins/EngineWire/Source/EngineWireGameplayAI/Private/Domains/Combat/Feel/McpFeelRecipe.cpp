@@ -1,9 +1,9 @@
 // Copyright (c) 2025 EngineWire Contributors
 // The combat feel as a behaviour recipe (McpBlueprintBehaviour::Author), with plain engine nodes only:
-//   FeelInArc(Target, Move) -> In: Target lies within the move's height, range and horizontal arc in front.
+//   FeelInArc(Target, Move) -> In: Target's body lies within the move's height and range, its centre in the horizontal arc in front.
 //   FeelStart(To): the move begins at its first frame; the buffer is spent and the swing has hit nothing yet.
 //   FeelUnfreeze: the pawn and every target the hit pause slowed run at full speed again.
-//   FeelStrike: every target in the arc the swing has not hit yet is hit: ApplyDamage, a launch for a Character,
+//   FeelStrike: every target in the arc the swing has not hit yet (with a team variable, not one of the pawn's side) is hit: ApplyDamage, a launch for a Character,
 //     OnCombatHit; then the pause (hitstop frames, the pawn and those hit slowed) and camera trauma.
 // CombatStep and the event graph that runs it are in McpFeelStep.cpp and McpFeelGraph.cpp.
 #include "Domains/Combat/Feel/McpFeel.h"
@@ -44,7 +44,11 @@ TArray<TSharedPtr<FJsonValue>> Variables(const FSpec &Spec) {
       Variable(Vars::ShakeAngle, TEXT("Double"), FString::SanitizeFloat(Spec.ShakeAngle), true, Category),
       Variable(Vars::ShakeDecay, TEXT("Double"), FString::SanitizeFloat(Spec.ShakeDecay), true, Category),
       Variable(Vars::FreezeDilation, TEXT("Double"), FString::SanitizeFloat(Spec.FreezeDilation), true, Category),
-      Variable(Vars::TargetClass, TEXT("Class:/Script/Engine.Pawn"), Spec.TargetClass, true, Category)};
+      Variable(Vars::TargetClass, TEXT("Class:/Script/Engine.Pawn"), Spec.TargetClass, true, Category),
+      // Which variable the graph compares is fixed when it is written: this records it for the audit, not to edit.
+      Variable(Vars::TeamVariable, TEXT("String"), Spec.TeamVariable, false, Category)};
+  // Written when empty too: a moveset compiled again without a team drops the one an earlier compile recorded.
+  Out.Last()->AsObject()->SetStringField(TEXT("defaultValue"), Spec.TeamVariable);
   for (const TCHAR *Name : {Vars::Move, Vars::Buffered, Vars::Pending}) {
     Out.Add(Variable(Name, TEXT("Int"), TEXT("-1"), false, Category));
   }
@@ -64,7 +68,10 @@ McpRecipeSteps::FSteps InArcSteps() {
   using namespace McpRecipeSteps;
   FWriter W(TEXT("ia"), TEXT("$fia.then"));
   const FString Move = TEXT("$fia.Move");
-  const FString Offset = W.Op(TEXT("Subtract_VectorVector"), W.Pure(TEXT("K2_GetActorLocation"), ActorClass, {{TEXT("self"), TEXT("$fia.Target")}}),
+  // The target's body: its root component's bounds (Get Component Bounds), as the model's CentreOf and BodyOf. The arc
+  // faces the body's centre, and range and height reach the body's box extent.
+  const FString Root = W.Pure(TEXT("K2_GetRootComponent"), ActorClass, {{TEXT("self"), TEXT("$fia.Target")}});
+  const FString Offset = W.Op(TEXT("Subtract_VectorVector"), W.Pure(TEXT("GetComponentBounds"), SystemLib, {{TEXT("Component"), Root}}, TEXT("Origin")),
                               W.Pure(TEXT("K2_GetActorLocation"), ActorClass, {}));
   const FString Forward = W.Pure(TEXT("Conv_VectorToVector2D"), MathLib, {{TEXT("InVector"), W.Pure(TEXT("GetActorForwardVector"), ActorClass, {})}});
   const FString Flat = W.Pure(TEXT("Conv_VectorToVector2D"), MathLib, {{TEXT("InVector"), Offset}});
@@ -72,8 +79,12 @@ McpRecipeSteps::FSteps InArcSteps() {
   const FString Cos = W.Pure(TEXT("DegCos"), MathLib, {{TEXT("A"), W.Op(TEXT("Divide_DoubleDouble"), W.At(Vars::Arc, Move), TEXT("2.0"))}});
   const FString Need = W.Op(TEXT("Multiply_DoubleDouble"), W.Op(TEXT("Multiply_DoubleDouble"), Cos, Distance), W.Pure(TEXT("VSize2D"), MathLib, {{TEXT("A"), Forward}}));
   const FString Facing = W.Op(TEXT("GreaterEqual_DoubleDouble"), W.Pure(TEXT("DotProduct2D"), MathLib, {{TEXT("A"), Forward}, {TEXT("B"), Flat}}), Need);
-  const FString Near = W.Op(TEXT("LessEqual_DoubleDouble"), Distance, W.At(Vars::Range, Move));
-  const FString Rise = W.Pure(TEXT("Abs"), MathLib, {{TEXT("A"), W.Pure(TEXT("BreakVector"), MathLib, {{TEXT("InVec"), Offset}}, TEXT("Z"))}});
+  const FString Body = W.Pure(TEXT("GetComponentBounds"), SystemLib, {{TEXT("Component"), Root}}, TEXT("BoxExtent"));
+  const FString Side = W.Pure(TEXT("FMin"), MathLib, {{TEXT("A"), W.Pure(TEXT("BreakVector"), MathLib, {{TEXT("InVec"), Body}}, TEXT("X"))},
+                                                      {TEXT("B"), W.Pure(TEXT("BreakVector"), MathLib, {{TEXT("InVec"), Body}}, TEXT("Y"))}});
+  const FString Near = W.Op(TEXT("LessEqual_DoubleDouble"), W.Op(TEXT("Subtract_DoubleDouble"), Distance, Side), W.At(Vars::Range, Move));
+  const FString Rise = W.Op(TEXT("Subtract_DoubleDouble"), W.Pure(TEXT("Abs"), MathLib, {{TEXT("A"), W.Pure(TEXT("BreakVector"), MathLib, {{TEXT("InVec"), Offset}}, TEXT("Z"))}}),
+                            W.Pure(TEXT("BreakVector"), MathLib, {{TEXT("InVec"), Body}}, TEXT("Z")));
   const FString Level = W.Op(TEXT("LessEqual_DoubleDouble"), Rise, W.At(Vars::Height, Move));
   W.S.Link(W.Op(TEXT("BooleanAND"), W.Op(TEXT("BooleanAND"), Facing, Near), Level), TEXT("$fia_return.In"));
   return W.S;
@@ -102,7 +113,7 @@ McpRecipeSteps::FSteps UnfreezeSteps() {
   return W.S;
 }
 
-McpRecipeSteps::FSteps StrikeSteps() {
+McpRecipeSteps::FSteps StrikeSteps(const FSpec &Spec, const FString &SideCast, const FString &TeamFn, const FString &TeamLib) {
   using namespace McpRecipeSteps;
   FWriter W(TEXT("sk"), TEXT("$fsk.then"));
   const FString Move = W.Get(Vars::Move);
@@ -113,6 +124,21 @@ McpRecipeSteps::FSteps StrikeSteps() {
     const FString Fresh = W.Pure(TEXT("Not_PreBool"), MathLib, {{TEXT("A"), W.Pure(TEXT("Array_Contains"), ArrayLib, {{TEXT("TargetArray"), W.Get(Vars::HitThisSwing)}, {TEXT("ItemToFind"), Each}})}});
     const FString In = W.Pure(TEXT("FeelInArc"), FString(), {{TEXT("Target"), Each}, {TEXT("Move"), Move}}, TEXT("In"));
     const FString Skip = W.If(W.Op(TEXT("BooleanAND"), W.Op(TEXT("BooleanAND"), Other, Fresh), In));
+    FString Ally, NoSide;
+    if (!Spec.TeamVariable.IsEmpty()) {
+      // A target of the team class is struck only when its value differs from the pawn's; any other has no side.
+      const FString AsSide = W.Id();
+      W.S.Node(AsSide, TEXT("Cast"))->SetStringField(TEXT("targetClass"), Spec.TeamClass);
+      W.S.Link(Each, FWriter::PinOf(AsSide, TEXT("Object")));
+      W.Join(AsSide);
+      W.Open = {FWriter::PinOf(AsSide, TEXT("then"))};
+      NoSide = FWriter::PinOf(AsSide, TEXT("CastFailed"));
+      const FString Theirs = W.Id();
+      W.S.Node(Theirs, TEXT("VariableGet"), Spec.TeamVariable, Spec.TeamClass);
+      W.S.Link(FWriter::PinOf(AsSide, SideCast), FWriter::PinOf(Theirs, TEXT("self")));
+      Ally = W.If(W.Pure(TeamFn, TeamLib, {{TEXT("A"), W.Get(Spec.TeamVariable)}, {TEXT("B"), FWriter::PinOf(Theirs, Spec.TeamVariable)}}));
+      W.Open.Add(NoSide);
+    }
     W.Call(TEXT("Array_Add"), ArrayLib, {{TEXT("TargetArray"), W.Get(Vars::HitThisSwing)}, {TEXT("NewItem"), Each}});
     W.Call(TEXT("Array_Add"), ArrayLib, {{TEXT("TargetArray"), W.Get(Vars::NewHits)}, {TEXT("NewItem"), Each}});
     W.Call(TEXT("ApplyDamage"), StaticsLib, {{TEXT("DamagedActor"), Each}, {TEXT("BaseDamage"), W.At(Vars::Damage, Move)},
@@ -138,6 +164,9 @@ McpRecipeSteps::FSteps StrikeSteps() {
                                                                      {TEXT("LaunchVelocity"), W.Op(TEXT("Add_VectorVector"), Away, Up)},
                                                                      {TEXT("bXYOverride"), TEXT("true")}, {TEXT("bZOverride"), TEXT("true")}});
     W.Open.Append({Failed, Skip});
+    if (!Ally.IsEmpty()) {
+      W.Open.Add(Ally);
+    }
   });
   const FString Count = W.Pure(TEXT("Array_Length"), ArrayLib, {{TEXT("TargetArray"), W.Get(Vars::NewHits)}});
   W.If(W.Op(TEXT("Greater_IntInt"), Count, TEXT("0")));
@@ -154,7 +183,7 @@ McpRecipeSteps::FSteps StrikeSteps() {
 }
 } // namespace
 
-TSharedPtr<FJsonObject> Recipe(const FSpec &Spec, const FString &Camera) {
+TSharedPtr<FJsonObject> Recipe(const FSpec &Spec, const FString &Camera, const FProperty *Team) {
   using namespace McpRecipeSteps;
   const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
   Out->SetStringField(TEXT("description"), TEXT("Combat feel: a frame-data moveset with combos, an input buffer, hit pause and camera shake."));
@@ -164,11 +193,15 @@ TSharedPtr<FJsonObject> Recipe(const FSpec &Spec, const FString &Camera) {
   Hit->SetStringField(TEXT("name"), TEXT("OnCombatHit"));
   Hit->SetArrayField(TEXT("parameters"), {Pin(TEXT("Victim"), ActorType), Pin(TEXT("Move"), TEXT("Int"))});
   Out->SetArrayField(TEXT("dispatchers"), {MakeShared<FJsonValueObject>(Hit)});
+  // The cast's output pin is named for the class as the editor shows it (UK2Node_DynamicCast).
+  const UClass *Side = Team ? LoadObject<UClass>(nullptr, *Spec.TeamClass) : nullptr;
+  const FString SideCast = Side ? TEXT("As") + Side->GetDisplayNameText().ToString() : FString();
+  const TPair<FString, FString> Differs = Team ? TeamDiffers(*Team) : TPair<FString, FString>();
   Out->SetArrayField(TEXT("functions"),
                      {Function(TEXT("fia"), TEXT("FeelInArc"), {Pin(TEXT("Target"), ActorType), Pin(TEXT("Move"), TEXT("Int"))}, {Pin(TEXT("In"), TEXT("Bool"))}, true, InArcSteps()),
                       Function(TEXT("fst"), TEXT("FeelStart"), {Pin(TEXT("To"), TEXT("Int"))}, {}, false, StartSteps()),
                       Function(TEXT("fuf"), TEXT("FeelUnfreeze"), {}, {}, false, UnfreezeSteps()),
-                      Function(TEXT("fsk"), TEXT("FeelStrike"), {}, {}, false, StrikeSteps()),
+                      Function(TEXT("fsk"), TEXT("FeelStrike"), {}, {}, false, StrikeSteps(Spec, SideCast, Differs.Key, Differs.Value)),
                       Function(TEXT("fcs"), TEXT("CombatStep"), {Pin(TEXT("Input"), TEXT("Int"))}, {}, false, StepFunction(Spec))});
   const TSharedPtr<FJsonObject> Hook = MakeShared<FJsonObject>();
   Hook->SetStringField(TEXT("id"), TEXT("fbBegin"));

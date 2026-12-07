@@ -12,6 +12,7 @@
 
 class AActor;
 class FJsonObject;
+class FProperty;
 class UBlueprint;
 class UClass;
 class UWorld;
@@ -38,6 +39,11 @@ struct FSpec {
   int32 Buffer = 8;      // frames a press waits
   double ShakeAngle = 4.0, ShakeDecay = 1.0, FreezeDilation = 0.05;
   FString TargetClass = TEXT("/Script/Engine.Pawn");
+  // A variable of the pawn (teamVariable): a target of the class that declares it (TeamClass, the pawn's side and its
+  // rivals' kind) is struck only when its value differs from the pawn's own, so a side never hits itself; a target not
+  // of that class has no side and is struck (a boss, a monster). Empty strikes every target.
+  FString TeamVariable;
+  FString TeamClass;
 };
 
 struct FState {
@@ -54,8 +60,15 @@ constexpr int32 MaxMoves = 12, MaxInputs = 4;
 using FShape = TFunctionRef<TArray<int32>(int32 Move)>;
 
 void Step(const FSpec &Spec, int32 Input, FShape InShape, FState &S);
-// Whether a target at Offset from the pawn (whose forward vector is Forward) lies in Move's arc.
-bool InArc(const FMove &Move, const FVector &Forward, const FVector &Offset);
+// Whether a target whose body's centre is at Offset from the pawn (whose forward vector is Forward) lies in Move's arc:
+// the arc faces that centre, and range and height are measured to the body, Body being its root component's box extent
+// (a boss twice a hero's size is struck at its side and its middle, not only where its centre is).
+bool InArc(const FMove &Move, const FVector &Forward, const FVector &Offset, const FVector &Body = FVector::ZeroVector);
+// A target's body for InArc: its root component's box extent, as Get Component Bounds reads it; none without a root.
+FVector BodyOf(const AActor &Target);
+// Where that body's centre is: its root component's bounds origin, which a mesh root with its pivot off its middle moves
+// off the actor's location; the actor's location without a root.
+FVector CentreOf(const AActor &Target);
 bool Same(const FState &Model, const FState &Real, FString &OutWhy);
 // The default moveset: a three-hit light string and a heavy finisher.
 FSpec Defaults();
@@ -64,8 +77,25 @@ bool ReadSpec(const TSharedPtr<FJsonObject> &Payload, FSpec &Out, FString &OutWh
 // The moveset the compiled class holds now (its defaults may have been edited); false when it holds none.
 bool ReadClass(const UClass &Class, FSpec &Out);
 
-// The recipe; Camera is the component variable the shake turns (none when empty).
-TSharedPtr<FJsonObject> Recipe(const FSpec &Spec, const FString &Camera);
+// The team variable Name of Class when it is one a team may be: an Int, Byte (no enum), Bool, Name or String variable the
+// Blueprint can read. Null otherwise, with the reason.
+const FProperty *TeamProperty(const UClass &Class, const FString &Name, FString &OutWhy);
+// The KismetMathLibrary/KismetStringLibrary function (and its library) that is true when two values of Team differ.
+TPair<FString, FString> TeamDiffers(const FProperty &Team);
+// The class that declares Pawn's team variable (its generated class when a Blueprint declares it); null without one.
+UClass *TeamClassOf(const FSpec &Spec, const AActor &Pawn);
+// Whether Pawn may strike Target: no team variable in Spec, Target is not of the team class, or its value differs.
+bool Rivals(const FSpec &Spec, const AActor &Pawn, const AActor &Target);
+// Target's value of the team variable (when it is of the team class) made Pawn's own (bSame) or another one.
+void SetTeam(const FSpec &Spec, const AActor &Pawn, AActor &Target, bool bSame);
+// A class an actor of Want is placed from: Want itself, or where Want is abstract (a base that declares the team
+// variable, say) Pawn when it is one of Want, else the first loaded class under Want, by path, that is not abstract.
+// Null when Want is null or no such class is loaded.
+UClass *PlaceableOf(UClass *Want, UClass &Pawn);
+
+// The recipe; Camera is the component variable the shake turns (none when empty); Team is Spec's team variable on its team
+// class (null without one).
+TSharedPtr<FJsonObject> Recipe(const FSpec &Spec, const FString &Camera, const FProperty *Team);
 // One input's recipe (its own tag): the key's press becomes the pending input Input.
 TSharedPtr<FJsonObject> InputRecipe(int32 Input, const FString &Key);
 

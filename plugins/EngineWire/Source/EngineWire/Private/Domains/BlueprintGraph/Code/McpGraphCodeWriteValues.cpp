@@ -25,6 +25,13 @@ const TCHAR* LiteralNode(FSExpr::EType Type)
     }
 }
 
+// An object, class or interface pin: compared with == or != only to another reference, or to "" (None).
+bool IsReference(FName Category)
+{
+    return Category == UEdGraphSchema_K2::PC_Object || Category == UEdGraphSchema_K2::PC_Class || Category == UEdGraphSchema_K2::PC_SoftObject
+        || Category == UEdGraphSchema_K2::PC_SoftClass || Category == UEdGraphSchema_K2::PC_Interface;
+}
+
 bool IsFloat(FName Category)
 {
     return Category == UEdGraphSchema_K2::PC_Real || Category == UEdGraphSchema_K2::PC_Float || Category == UEdGraphSchema_K2::PC_Double;
@@ -59,7 +66,9 @@ FString TypedOperator(const FString& Op, FName A, FName B)
              : A == UEdGraphSchema_K2::PC_Int64 || B == UEdGraphSchema_K2::PC_Int64 ? TEXT("Math|Integer64|%(integer64)")
                                                                                      : TEXT("Math|Integer|%(Integer)");
     }
-    if ((Op == TEXT("==") || Op == TEXT("!=")) && (A == UEdGraphSchema_K2::PC_String || B == UEdGraphSchema_K2::PC_String))
+    // A quoted value beside a reference is a null check, (!= Pawn ""): the operator, which takes on the reference's type and
+    // reads "" as None. read_graph_as_code prints an unwired object operand so.
+    if ((Op == TEXT("==") || Op == TEXT("!=")) && (A == UEdGraphSchema_K2::PC_String || B == UEdGraphSchema_K2::PC_String) && !IsReference(A) && !IsReference(B))
     {
         return Op == TEXT("==") ? TEXT("Utilities|String|EqualExactly(String)") : TEXT("Utilities|String|NotEqualExactly(String)");
     }
