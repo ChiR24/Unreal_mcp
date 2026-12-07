@@ -22,6 +22,7 @@
 #include "UObject/UObjectGlobals.h"
 #if WITH_LIVE_CODING
 #include "ILiveCodingModule.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #endif
 
 namespace McpSystemControlHandlers {
@@ -92,6 +93,9 @@ bool HandleEditCppClass(UEngineWireSubsystem* Self, const FString& RequestId, co
     Self->SendAutomationError(Socket, RequestId, Message, Code);
     return true;
   };
+  if (McpCapabilityPrincipal::ActiveRequestIsPathRestricted()) {
+    return Refuse(TEXT("A C++ class lives in the project's Source folder, under none of the caller's allowed paths, and compiled code is held to no path. Nothing was changed."), TEXT("PATH_NOT_PERMITTED"));
+  }
   FMcpClassFiles Found;
   FString Error, ErrorCode;
   if (!McpFindClassFiles(Payload, Found, Error, ErrorCode)) {
