@@ -343,7 +343,10 @@ void UEngineWireSubsystem::RunLatentReply(const FString &RequestId, const FStrin
   McpChangeJournal::BeginRequest(RequestId, Action);
   Work();
   McpUndoLedger::Flush();
-  if (FMcpInflightLedger::Get().IsOpen(RequestId)) HoldCapturedWarnings(RequestId); // still waiting: for a later step
+  if (FMcpInflightLedger::Get().IsOpen(RequestId)) {
+    HoldCapturedWarnings(RequestId); // still waiting: for a later step
+    McpUndoLedger::Park(RequestId);   // and its reply, in a later bracket, counts the steps this one left
+  }
   EndErrorCapture();
   McpChangeWatch::End();
   McpUndoLedger::End();

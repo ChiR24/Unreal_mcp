@@ -210,7 +210,9 @@ bool HandleMakeFleshAsset(UEngineWireSubsystem& Bridge, const FString& RequestId
 		{
 			if (UEngineWireSubsystem* Bridge = Owner.Get())
 			{
-				FinishFleshAsset(*Bridge, RequestId, Payload, Socket, MoveTemp(Collection), CellSize, MeshName, MeshPath);
+				// Made as the request: the caller's paths, save checks, undo and change journal hold for the asset it saves.
+				Bridge->RunLatentReply(RequestId, TEXT("animation_physics make_flesh_asset"), [&]()
+					{ FinishFleshAsset(*Bridge, RequestId, Payload, Socket, MoveTemp(Collection), CellSize, MeshName, MeshPath); });
 			}
 		});
 	});

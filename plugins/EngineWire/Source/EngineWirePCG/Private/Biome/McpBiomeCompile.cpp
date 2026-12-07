@@ -261,7 +261,9 @@ bool HandleCompileBiome(UEngineWireSubsystem* Bridge, const FString& RequestId, 
         {
             if (UEngineWireSubsystem* Self = Owner.Get())
             {
-                BuildBiome(Self, RequestId, Payload, Socket, *Pending); // the graph written holds the meshes from here
+                // Built as the request: the caller's paths, save checks, undo and change journal hold for what it writes.
+                // The graph written holds the meshes from here.
+                Self->RunLatentReply(RequestId, TEXT("manage_pcg compile_biome"), [&]() { BuildBiome(Self, RequestId, Payload, Socket, *Pending); });
             }
             for (const TWeakObjectPtr<UObject>& Mesh : Pending->Rooted)
             {
