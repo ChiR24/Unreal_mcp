@@ -53,6 +53,12 @@ void FMcpReceiptLedger::SetDirectoryForTests(const FString& InDirectory)
     bLoaded = false;
 }
 
+void FMcpReceiptLedger::FailNextAppendForTests(int32 BytesWritten)
+{
+    FScopeLock Lock(&Mutex);
+    FailNextAppendBytes = BytesWritten;
+}
+
 FString FMcpReceiptLedger::ParamsDigest(const TSharedPtr<FJsonObject>& Params, const FString& Nonce)
 {
     return Digest(Params, Nonce);
@@ -153,11 +159,21 @@ FMcpLedgerHead FMcpReceiptLedger::Append(const FMcpLedgerEntryInput& Input)
     const FString ReceiptLogFile = FPaths::Combine(Dir, McpLedgerLines::LogName);
     TUniquePtr<IFileHandle> File(FPlatformFileManager::Get().GetPlatformFile().OpenWrite(*ReceiptLogFile, /*bAppend=*/true, /*bAllowRead=*/false));
     const int64 Before = File ? File->Size() : -1;
-    if (!File || !File->Write(reinterpret_cast<const uint8*>(Written.Get()), Written.Length()) || !File->Flush())
+    const uint8* Bytes = reinterpret_cast<const uint8*>(Written.Get());
+    const int32 CutShort = FailNextAppendBytes;
+    FailNextAppendBytes = INDEX_NONE;
+    if (!File || CutShort != INDEX_NONE || !File->Write(Bytes, Written.Length()) || !File->Flush())
     {
-        const bool bTakenBack = File && Before >= 0 && File->Truncate(Before) && File->Flush();
+        if (File && CutShort != INDEX_NONE)
+        {
+            File->Write(Bytes, FMath::Clamp(CutShort, 0, Written.Length() - 1));
+        }
+        const bool bTakenBack = File && CutShort == INDEX_NONE && Before >= 0 && File->Truncate(Before) && File->Flush();
+        // When the part written stays, the log ends in bytes this editor does not count: the next call loads the ledger
+        // again, which moves them aside, so the next line is not joined to them.
+        bLoaded = bLoaded && (!File || bTakenBack);
         UE_LOG(LogEngineWireSubsystem, Warning, TEXT("Receipt ledger: could not append to %s%s"), *ReceiptLogFile,
-               File ? (bTakenBack ? TEXT(" (the part written was taken back off)") : TEXT(" and the part written could not be taken back off")) : TEXT(""));
+               File ? (bTakenBack ? TEXT(" (the part written was taken back off)") : TEXT(" and the part written could not be taken back off: the next append moves it aside")) : TEXT(""));
         return FMcpLedgerHead();
     }
     File.Reset();
