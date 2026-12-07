@@ -10,11 +10,13 @@
 
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Editor.h"
+#include "GameFramework/Actor.h"
 #include "Misc/PackageName.h"
 #include "Misc/ScopeLock.h"
 #include "Modules/ModuleManager.h"
 #include "UObject/ObjectSaveContext.h"
 #include "UObject/Package.h"
+#include "UObject/UObjectGlobals.h"
 
 #include <atomic>
 
@@ -38,6 +40,7 @@ FDelegateHandle GAssetRemovedHandle;
 FDelegateHandle GAssetRenamedHandle;
 FDelegateHandle GSavedHandle;
 FDelegateHandle GMapOpenedHandle;
+FDelegateHandle GReplacedHandle;
 
 // The registry reports every asset it finds while it scans at startup: only what it hears after that is a change.
 void OnAssetEvent(const FAssetData& Data, uint8 Event, const FString& OldPath)
@@ -67,6 +70,30 @@ void OnSaved(const FString& /*Filename*/, UPackage* Package, FObjectPostSaveCont
     FJournalEntry& Entry = Touch(PackageEntry(Package->GetFName()), JournalSaved);
     Entry.bLevel = Entry.bLevel || Package->HasAnyPackageFlags(PKG_ContainsMap);
     NoteClean(Entry);
+}
+
+// A compile replaces each placed instance of the Blueprint with a new actor at the same path, and the row follows it: a
+// drone whose Blueprint compiled six times read as seven rows, six of them for actors that no longer existed.
+void OnObjectsReplaced(const TMap<UObject*, UObject*>& Replaced)
+{
+    FJournalState& State = JournalState();
+    if (!IsInGameThread() || State.Entries.Num() == 0)
+    {
+        return;
+    }
+    for (const TPair<UObject*, UObject*>& Pair : Replaced)
+    {
+        const int32* Known = Pair.Key ? State.ByObject.Find(FObjectKey(Pair.Key)) : nullptr;
+        AActor* Actor = Cast<AActor>(Pair.Value);
+        if (!Known || *Known == INDEX_NONE || !Actor || !State.Entries[*Known].bActor || State.ByObject.Contains(FObjectKey(Actor)))
+        {
+            continue;
+        }
+        const int32 Index = *Known;
+        State.ByObject.Remove(FObjectKey(Pair.Key));
+        State.ByObject.Add(FObjectKey(Actor), Index);
+        State.Entries[Index].Actor = Actor;
+    }
 }
 
 // Opening a level loads, fixes up and labels its actors, inside the request that opened it or none: no change of theirs
@@ -125,6 +152,7 @@ void Start()
     BindValueEvents();
     GSavedHandle = UPackage::PackageSavedWithContextEvent.AddStatic(&OnSaved);
     GMapOpenedHandle = FEditorDelegates::OnMapOpened.AddStatic(&OnMapOpened);
+    GReplacedHandle = FCoreUObjectDelegates::OnObjectsReplaced.AddStatic(&OnObjectsReplaced);
     IAssetRegistry& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
     GAssetAddedHandle = Registry.OnAssetAdded().AddLambda([](const FAssetData& Data) { OnAssetEvent(Data, JournalAdded, FString()); });
     GAssetRemovedHandle = Registry.OnAssetRemoved().AddLambda([](const FAssetData& Data) { OnAssetEvent(Data, JournalRemoved, FString()); });
@@ -137,6 +165,7 @@ void Stop()
     UnbindValueEvents();
     UPackage::PackageSavedWithContextEvent.Remove(GSavedHandle);
     FEditorDelegates::OnMapOpened.Remove(GMapOpenedHandle);
+    FCoreUObjectDelegates::OnObjectsReplaced.Remove(GReplacedHandle);
     if (FAssetRegistryModule* Module = FModuleManager::GetModulePtr<FAssetRegistryModule>(TEXT("AssetRegistry")))
     {
         Module->Get().OnAssetAdded().Remove(GAssetAddedHandle);
