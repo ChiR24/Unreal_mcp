@@ -1,5 +1,6 @@
 #include "Core/Requests/McpUndoLedger.h"
 
+#include "Core/Requests/McpInflightLedger.h"
 #include "Editor.h"
 #include "Editor/TransBuffer.h"
 #include "Editor/Transactor.h"
@@ -29,10 +30,15 @@ TArray<FGuid> GOwned;            // oldest first, so the cap drops the oldest
 TMap<FGuid, FString> GOwners;
 TFunction<void()> GHeld; // the request's reply, sent inside its handler's open transaction, waiting for it to close
 bool GFlushing = false;
-// A request that answers in a later bracket (a script waiting on a step), and the top it began at: that bracket goes on
-// from there, so its reply counts every step the request left.
-FString GParkedId;
-FGuid GParkedTop;
+// Each request that answers in a later bracket (a script waiting on a step, a build waiting on its proof), and the top it
+// began at: that bracket goes on from there, so its reply counts every step the request left. Several wait at once.
+struct FParked
+{
+    FString RequestId;
+    FGuid Top;
+};
+TArray<FParked> GParked;
+constexpr int32 PruneParkedAt = 64; // past this many, those whose call answered without coming back (cancelled) go
 
 UTransBuffer* Buffer()
 {
@@ -117,10 +123,11 @@ void Begin(const FString& RequestId)
     // The top live step: an undone one above it is discarded by the next transaction, which is no clearing.
     const int32 Live = Trans ? Trans->GetQueueLength() - Trans->GetUndoCount() : 0;
     GTopAtBegin = Live > 0 ? IdAt(*Trans, Live - 1) : FGuid();
-    if (!GParkedId.IsEmpty() && GParkedId.Equals(RequestId, ESearchCase::CaseSensitive))
+    const auto Mine = [&RequestId](const FParked& Each) { return Each.RequestId.Equals(RequestId, ESearchCase::CaseSensitive); };
+    if (const int32 At = GParked.IndexOfByPredicate(Mine); At != INDEX_NONE)
     {
-        GTopAtBegin = GParkedTop; // a later bracket of a request that waited: it began where its first did
-        GParkedId.Reset();
+        GTopAtBegin = GParked[At].Top; // a later bracket of a request that waited: it began where its first did
+        GParked.RemoveAt(At);
     }
     if (Trans)
     {
@@ -175,8 +182,11 @@ void Park(const FString& RequestId)
 {
     if (GRecording && GRequestId.Equals(RequestId, ESearchCase::CaseSensitive))
     {
-        GParkedId = RequestId;
-        GParkedTop = GTopAtBegin;
+        if (GParked.Num() >= PruneParkedAt)
+        {
+            GParked.RemoveAll([](const FParked& Each) { return !FMcpInflightLedger::Get().IsOpen(Each.RequestId); });
+        }
+        GParked.Add({RequestId, GTopAtBegin});
     }
 }
 
