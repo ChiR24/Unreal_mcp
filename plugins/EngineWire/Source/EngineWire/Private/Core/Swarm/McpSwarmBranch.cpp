@@ -72,7 +72,7 @@ TSharedPtr<FShelf> Shelve(const FString& Agent, FAgentLog& Branch)
 {
 	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
 	const FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "ShelveBranch", "Shelve an agent's branch"));
-	const FReplaying Replaying;
+	const FReplaying Replaying(Agent);
 	TSharedPtr<FShelf> Shelf = MakeShared<FShelf>();
 	Shelf->Agent = Agent;
 	Shelf->Name = Branch.Branch;

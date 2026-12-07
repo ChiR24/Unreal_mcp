@@ -67,7 +67,8 @@ int32 Restore(UObject& Object, const FValues& Values, const TSet<FName>* Only = 
 /** Each agent's logs, oldest first; new changes go to the last (made on first use). */
 TArray<FAgentLog>& LogsOf(const FString& Agent);
 TMap<FString, TArray<FAgentLog>>& Logs();
-/** Who modified Object after Clock other than Except (empty: no one). */
+/** Who modified Object after Clock other than Except (empty: no one). A branch shelved or merged counts as the write of
+ *  the caller who shelved or merged it. */
 FString TouchedAfter(const UObject& Object, uint64 Clock, const FString& Except);
 uint64 Now();
 /** Moves the shared clock up to Clock (a stamp read back from disk or another copy). */
@@ -75,10 +76,11 @@ void Witness(uint64 Clock);
 /** The latest modification of Object (or, for an actor, of its components) after Clock by anyone but Except and the
  *  swarm's own replays; false when there is none. */
 bool LatestWrite(const UObject& Object, uint64 Clock, const FString& Except, FString& OutWho, uint64& OutClock);
-/** While held, modifications are the swarm replaying a branch: stamped as swarm, kept out of every agent's log. */
+/** While held, modifications are Agent's branch being shelved or merged: stamped as that replay, kept out of every
+ *  agent's log. */
 struct FReplaying
 {
-	FReplaying();
+	explicit FReplaying(const FString& Agent);
 	~FReplaying();
 };
 

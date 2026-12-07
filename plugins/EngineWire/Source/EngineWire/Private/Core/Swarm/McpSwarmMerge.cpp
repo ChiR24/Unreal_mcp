@@ -43,7 +43,7 @@ TSharedPtr<FJsonObject> MergeShelf(const FShelf& Shelf, const FString& Prefer, i
 {
 	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
 	const FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "MergeBranch", "Merge an agent's branch"));
-	const FReplaying Replaying;
+	const FReplaying Replaying(Shelf.Agent);
 	FShelf& Level = LevelGraph();
 	McpSceneCrdt::FReplica& Graph = Level.Graph;
 	Graph.Witness(Now());
