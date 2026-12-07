@@ -137,7 +137,7 @@ bool Judge(UMaterialInstanceConstant &Mi, const FMerl &Merl, const FSlab &Slab, 
   const FIntPoint Frame = Camera.Size();
   TArray<FLinearColor> Engine = Camera.Draw(SCS_SceneColorHDR, 3);
   if (Engine.IsEmpty()) {
-    OutWhy = TEXT("the frame could not be drawn");
+    OutWhy = TEXT("the frame could not be drawn: ") + Camera.NotDrawnWhy();
     return false;
   }
   const TArray<FLinearColor> Drawn = Engine; // as drawn, for the frames written; the judged frame keeps the mask's pixels only

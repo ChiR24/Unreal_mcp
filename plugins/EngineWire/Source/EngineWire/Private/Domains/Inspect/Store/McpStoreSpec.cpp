@@ -151,8 +151,8 @@ TSharedPtr<FJsonObject> AuditFiles(const TArray<FString>& Files, const FSpec& Sp
         TArray<FLinearColor> Pixels;
         FIntPoint Size;
         bool bFloat = false;
-        FString Error;
-        if (!McpLook::ReadImage(File, Pixels, Size, bFloat, Error))
+        FString Code, Error;
+        if (!McpLook::ReadImage(File, Pixels, Size, bFloat, Code, Error))
         {
             Findings.Add(MakeShared<FJsonValueObject>(Finding(Name, TEXT("unreadable"), Error)));
             Images.Add(MakeShared<FJsonValueObject>(Row));

@@ -96,8 +96,8 @@ FJudged JudgeFrame(ULevelSequence& Sequence, UWorld& World, const FCutRange& Cut
     TArray<FLinearColor> Rendered;
     FIntPoint Size;
     bool bFloat = false;
-    FString Error;
-    if (!McpLook::ReadImage(File, Rendered, Size, bFloat, Error))
+    FString Code, Error;
+    if (!McpLook::ReadImage(File, Rendered, Size, bFloat, Code, Error))
     {
         J.Why = Error;
         return J;
@@ -119,7 +119,7 @@ FJudged JudgeFrame(ULevelSequence& Sequence, UWorld& World, const FCutRange& Cut
         TArray<FLinearColor> Drawn = Capture.Draw(SCS_FinalColorLDR, 8);
         if (Drawn.Num() == 0 || Capture.Size() != Size)
         {
-            J.Why = Drawn.Num() == 0 ? FString(TEXT("this editor cannot render a capture"))
+            J.Why = Drawn.Num() == 0 ? Capture.NotDrawnWhy()
                                      : FString::Printf(TEXT("the render is %dx%d, which a capture cannot match (whole steps of 8)"), Size.X, Size.Y);
             break;
         }

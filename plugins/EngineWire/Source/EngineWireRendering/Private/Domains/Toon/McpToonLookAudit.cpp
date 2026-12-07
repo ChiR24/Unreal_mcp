@@ -146,7 +146,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, const TSharedPtr<FJsonObject> &Payl
   const int32 N = View.Size.X * View.Size.Y;
   if (Final.Num() != N || Paint.Num() != N || Dark.Num() != N || Light.Num() != N || Plain.Num() != N || Unpainted.Num() != N || Base.Num() != N ||
       Depth.Num() != N || Normal.Num() != N) {
-    OutWhy = TEXT("a frame could not be drawn");
+    OutWhy = TEXT("a frame could not be drawn: ") + (Exact->NotDrawnWhy().IsEmpty() ? Eye->NotDrawnWhy() : Exact->NotDrawnWhy());
     OutCode = TEXT("CAPTURE_FAILED");
     return nullptr;
   }

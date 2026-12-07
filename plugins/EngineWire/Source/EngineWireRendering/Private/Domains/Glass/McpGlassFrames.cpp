@@ -81,7 +81,7 @@ bool Measure(UWorld &World, const FVector &Location, const FRotator &Rotation, f
   const FIntPoint S = Camera.Size();
   const int32 N = S.X * S.Y;
   if (All.Num() != N || NoCaustic.Num() != N || Dark.Num() != N || Depth.Num() != N || Normal.Num() != N || Base.Num() != N) {
-    OutWhy = TEXT("a frame could not be drawn (an editor without rendering?)");
+    OutWhy = TEXT("a frame could not be drawn: ") + Camera.NotDrawnWhy();
     return false;
   }
   // Each pixel's world point: its view ray (horizontal field of view) scaled to the frame's depth along the view axis.

@@ -135,7 +135,7 @@ bool Probe(UWorld &World, APostProcessVolume &Volume, const FView &View, const F
   Volume.bUnbound = bWasUnbound;
   Volume.BlendWeight = WasWeight;
   if (First.Num() != N || Again.Num() != N || Second.Num() != N || Third.Num() != N) {
-    OutWhy = TEXT("the probe frame could not be drawn (an editor without rendering?)");
+    OutWhy = TEXT("the probe frame could not be drawn: ") + Eye->NotDrawnWhy();
     return false;
   }
   Out.Size = View.Size;

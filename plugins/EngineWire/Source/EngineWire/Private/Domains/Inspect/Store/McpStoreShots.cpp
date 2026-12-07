@@ -162,6 +162,7 @@ bool HandleCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, const
     // One small camera, moved to each view the lazy queue brings to the top: a cut each time, so eye adaptation snaps to
     // the view as a shot's first frame would, without a capture made and torn down for every frame graded.
     TUniquePtr<McpLook::FFrameCamera> Previewer;
+    FString NotGradedWhy; // a preview that could not be drawn: no view is then ranked by a grade the others lack
     if (Problem.Quality > 0.0)
     {
         Problem.Grade = [&](int32 V) {
@@ -172,13 +173,25 @@ bool HandleCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, const
                 Previewer = MakeUnique<McpLook::FFrameCamera>(*World, Views[V].Location, Views[V].Rotation, static_cast<float>(Fov), Preview, Options);
             }
             Previewer->MoveTo(Views[V].Location, Views[V].Rotation);
-            const FExposure Exposure = ExposureOf(Previewer->Draw(SCS_FinalColorLDR, 1));
+            const TArray<FLinearColor> Frame = NotGradedWhy.IsEmpty() ? Previewer->Draw(SCS_FinalColorLDR, 1) : TArray<FLinearColor>();
+            if (Frame.IsEmpty())
+            {
+                NotGradedWhy = NotGradedWhy.IsEmpty() ? Previewer->NotDrawnWhy() : NotGradedWhy;
+                return 0.0;
+            }
+            const FExposure Exposure = ExposureOf(Frame);
             Previews.Add(V, Exposure);
             return Exposure.Grade;
         };
     }
-    const FSelection Selection = Select(Problem);
+    FSelection Selection = Select(Problem);
     Previewer.Reset();
+    if (!NotGradedWhy.IsEmpty())
+    {
+        Problem.Quality = 0.0, Problem.Grade = nullptr; // chosen again on coverage and diversity alone
+        Previews.Reset();
+        Selection = Select(Problem);
+    }
 
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     Result->SetStringField(TEXT("name"), Name);
@@ -252,6 +265,11 @@ bool HandleCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, const
         Result->SetArrayField(TEXT("files"), Files);
         Result->SetStringField(TEXT("manifest"), WriteManifest(Folder, Name, World->GetOutermost()->GetName(), Size, Shots));
         Result->SetObjectField(TEXT("audit"), AuditFiles(Written, Spec, Findings));
+    }
+    if (!NotGradedWhy.IsEmpty())
+    {
+        McpHandlerUtils::AppendWarning(Result, FString::Printf(TEXT("No view was graded for exposure (a preview could not be drawn: %s): the "
+                                                                    "set was chosen on coverage and diversity alone."), *NotGradedWhy));
     }
     TSharedPtr<FJsonObject> Details = MakeShared<FJsonObject>();
     Details->SetNumberField(TEXT("ms"), FMath::RoundToInt((FPlatformTime::Seconds() - Began) * 1000.0));

@@ -6,19 +6,26 @@
 #include "Components/SceneCaptureComponent2D.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
+#include "HAL/PlatformTime.h"
 #include "Misc/App.h"
 #include "RenderingThread.h"
 #include "SceneInterface.h"
 #include "TextureResource.h"
 
 namespace McpLook {
+namespace {
+FString BuildCutWhy() {
+  return FString::Printf(TEXT("pipelines the frame needs were still being precached after %.0f s, so it would miss what they draw"), BuildWaitSeconds);
+}
+} // namespace
+
 FIntPoint FFrameCamera::ToTextureSteps(const FIntPoint &Size) {
   const auto Step = [](int32 Pixels) { return FMath::Max(1, FMath::RoundToInt(Pixels / 8.0)) * 8; };
   return FIntPoint(Step(Size.X), Step(Size.Y));
 }
 
 FFrameCamera::FFrameCamera(UWorld &InWorld, const FVector &Location, const FRotator &Rotation, float Fov, const FIntPoint &InSize, const FCameraOptions &Options)
-    : World(InWorld), FrameSize(ToTextureSteps(InSize)) {
+    : World(InWorld), FrameSize(ToTextureSteps(InSize)), Deadline(FPlatformTime::Seconds() + BuildWaitSeconds) {
   if (!FApp::CanEverRender()) {
     return;
   }
@@ -80,7 +87,7 @@ FFrameCamera::FFrameCamera(UWorld &InWorld, const FVector &Location, const FRota
   Camera->SetWorldLocationAndRotation(Location, Rotation);
   Camera->RegisterComponentWithWorld(&World);
   FlushRenderingCommands();
-  FinishBuilding(&World);
+  FinishBuilding(&World, Deadline, bBuildCut);
   if (!FrameSkyCaptured()) {
     FView Sky;
     Sky.Location = Location;
@@ -101,7 +108,13 @@ FFrameCamera::~FFrameCamera() {
 }
 
 TArray<FLinearColor> FFrameCamera::Draw(ESceneCaptureSource Source, int32 Frames) {
+  NotDrawn.Reset();
   if (!Camera.IsValid()) {
+    NotDrawn = TEXT("the editor cannot render");
+    return {};
+  }
+  if (bBuildCut) {
+    NotDrawn = BuildCutWhy(); // the camera's wait is spent: a later frame would miss the same draws
     return {};
   }
   Camera->CaptureSource = Source;
@@ -117,9 +130,13 @@ TArray<FLinearColor> FFrameCamera::Draw(ESceneCaptureSource Source, int32 Frames
   for (int32 Pass = 0; Pass < 16; ++Pass) {
     DrawFrame();
     FlushRenderingCommands();
-    if (!FinishBuilding(&World) && (!bFresh || Pass + 1 >= SceneTextureHistoryFrames)) {
+    if (!FinishBuilding(&World, Deadline, bBuildCut) && (!bFresh || Pass + 1 >= SceneTextureHistoryFrames)) {
       break;
     }
+  }
+  if (bBuildCut) {
+    NotDrawn = BuildCutWhy();
+    return {};
   }
   for (int32 Frame = 0; Frame < FMath::Clamp(Frames, 1, 64); ++Frame) {
     // The first frame the camera keeps is a cut: eye adaptation snaps to its target, as for a look (McpLookView.cpp).
@@ -130,7 +147,11 @@ TArray<FLinearColor> FFrameCamera::Draw(ESceneCaptureSource Source, int32 Frames
   }
   TArray<FLinearColor> Pixels;
   Target->GameThread_GetRenderTargetResource()->ReadLinearColorPixels(Pixels);
-  return Pixels.Num() == FrameSize.X * FrameSize.Y ? Pixels : TArray<FLinearColor>();
+  if (Pixels.Num() != FrameSize.X * FrameSize.Y) {
+    NotDrawn = TEXT("the editor cannot render (no frame was read back)");
+    return {};
+  }
+  return Pixels;
 }
 void FFrameCamera::MoveTo(const FVector &Location, const FRotator &Rotation) {
   if (Camera.IsValid()) {
