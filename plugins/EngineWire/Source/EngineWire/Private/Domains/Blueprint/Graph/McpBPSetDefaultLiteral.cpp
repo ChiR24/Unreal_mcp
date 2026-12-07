@@ -22,20 +22,24 @@ bool HandleBlueprintSetDefaultLiteral(const FBlueprintActionContext &Context) {
       return true;
     }
 
+    // variableName and defaultValue are what the family's other edits call a variable and its default.
     FString PropertyName;
-    LocalPayload->TryGetStringField(TEXT("propertyName"), PropertyName);
+    if (!LocalPayload->TryGetStringField(TEXT("propertyName"), PropertyName)) {
+      LocalPayload->TryGetStringField(TEXT("variableName"), PropertyName);
+    }
     if (PropertyName.TrimStartAndEnd().IsEmpty()) {
       Bridge.SendAutomationError(RequestingSocket, RequestId,
-                             TEXT("propertyName required"),
+                             TEXT("propertyName (or variableName) required"),
                              TEXT("INVALID_ARGUMENT"));
       return true;
     }
 
     TSharedPtr<FJsonValue> ValueField =
         LocalPayload->TryGetField(TEXT("propertyValue"));
+    ValueField = ValueField.IsValid() ? ValueField : LocalPayload->TryGetField(TEXT("defaultValue"));
     if (!ValueField.IsValid()) {
       Bridge.SendAutomationError(RequestingSocket, RequestId,
-                             TEXT("propertyValue field required"),
+                             TEXT("propertyValue (or defaultValue) required"),
                              TEXT("INVALID_ARGUMENT"));
       return true;
     }

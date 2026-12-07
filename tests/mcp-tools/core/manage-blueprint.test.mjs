@@ -172,6 +172,9 @@ const testCases = [
   // This variable will be renamed in the next step — do NOT delete it before rename.
   { scenario: 'ADD: add_variable', toolName: 'manage_blueprint', arguments: { action: 'add_variable', blueprintPath: BP_PATH, variableName: 'TestVariable', variableType: 'Boolean', category: 'MCP', isReplicated: true, isPublic: true }, expected: 'success|already exists' },
   { scenario: 'ADD: add_variable exposed on spawn', toolName: 'manage_blueprint', arguments: { action: 'add_variable', blueprintPath: BP_PATH, variableName: 'SpawnPower', variableType: 'Float', exposeOnSpawn: true }, expected: 'success|already exists' },
+  // add_variable's names for the same thing: set_default reads variableName as propertyName and defaultValue as propertyValue.
+  { scenario: 'CONFIG: set_default takes add_variable\'s variableName and defaultValue', toolName: 'manage_blueprint', arguments: { action: 'set_default', blueprintPath: BP_PATH, variableName: 'SpawnPower', defaultValue: 2.5 }, expected: 'success' },
+  { scenario: 'VERIFY: the default set by variableName reads back', toolName: 'manage_blueprint', arguments: { action: 'get_blueprint', blueprintPath: BP_PATH, propertyName: 'SpawnPower' }, expected: 'success', assertions: [{ path: 'structuredContent.result.propertyValue', includes: '2.5', label: 'the value sent as defaultValue' }] },
   // Expose to Cinematics (CPF_Interp) is what lets Sequencer key the variable on a placed actor.
   { scenario: 'ADD: add_variable exposed to cinematics', toolName: 'manage_blueprint', arguments: { action: 'add_variable', blueprintPath: BP_PATH, variableName: 'CineIntensity', variableType: 'Float', exposeToCinematics: true }, expected: 'success', assertions: [{ path: 'structuredContent.result.variable.exposeToCinematics', equals: true, label: 'the flag is read back from the variable' }, { path: 'structuredContent.result.undo.undoable', equals: true, label: 'the add and its flags are one undo step' }] },
   // instanceEditable is the editor's name for the flag isPublic sets (add_behaviour recipes use it); both mean the same.
@@ -1159,6 +1162,16 @@ const testCases = [
   }));
   screenCases.push({ scenario: 'SCREEN: create_shop_ui with its own items, prices and currency', toolName: 'manage_blueprint', arguments: { action: 'create_shop_ui', name: `WBP_TplWares_${ts}`, path: TEST_FOLDER, currency: 'Coins', items: [{ name: 'Sword', price: 250 }, { name: 'Shield', price: 180 }] }, expected: 'success', assertions: [{ path: 'structuredContent.result.buttons', length: 3, label: 'a Buy button per item, and Close' }, { path: 'structuredContent.result.buttons.1', equals: 'Item_2_Buy', label: 'the buttons count the items in order' }] });
   screenCases.push({ scenario: 'SCREEN: create_dialog_widget with its own line and choices', toolName: 'manage_blueprint', arguments: { action: 'create_dialog_widget', name: `WBP_TplChoice_${ts}`, path: TEST_FOLDER, text: 'Open the gate?', buttons: ['Yes', 'No'] }, expected: 'success', assertions: [{ path: 'structuredContent.result.buttons.0', equals: 'YesButton', label: 'each response is named after its label' }, { path: 'structuredContent.result.buttons', length: 2, label: 'one button per label' }] });
+  // A settings, inventory or shop screen takes its title, and a loading screen its line; each was fixed text before.
+  for (const [stem, action, extra, at, shown] of [
+    ['SetTitle', 'create_settings_menu', { title: 'Suit Settings' }, 5, 'Suit Settings'],
+    ['LoadLine', 'create_loading_screen', { text: 'Deploying to the city...' }, 2, 'Deploying to the city...'],
+    ['InvTitle', 'create_inventory_ui', { title: 'Armory' }, 4, 'Armory'],
+    ['ShopTitle', 'create_shop_ui', { title: 'Stark Store' }, 5, 'Stark Store'],
+  ]) {
+    screenCases.push({ scenario: `SCREEN: ${action} with its own ${extra.title ? 'title' : 'line'}`, toolName: 'manage_blueprint', arguments: { action, name: `WBP_Tpl${stem}_${ts}`, path: TEST_FOLDER, ...extra }, expected: 'success' });
+    screenCases.push({ scenario: `VERIFY: the ${action} screen shows it`, toolName: 'manage_blueprint', arguments: { action: 'get_widget_info', widgetPath: `${TEST_FOLDER}/WBP_Tpl${stem}_${ts}` }, expected: 'success', assertions: [{ path: `structuredContent.result.widgetInfo.widgets.${at}.text`, equals: shown, label: 'the text sent, not the default' }] });
+  }
 
   testCases.push(
     // === SETUP ===

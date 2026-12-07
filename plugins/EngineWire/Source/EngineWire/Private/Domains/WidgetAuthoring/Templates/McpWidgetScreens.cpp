@@ -48,7 +48,7 @@ TSharedPtr<FJsonObject> BuildPauseMenu(const TSharedPtr<FJsonObject>& Payload, F
 TSharedPtr<FJsonObject> BuildLoadingScreen(const TSharedPtr<FJsonObject>& Payload, FString&)
 {
     TSharedPtr<FJsonObject> Root = RootWithBackdrop(1.0);
-    TSharedPtr<FJsonObject> Text = SetSlot(Append(Root, Node(TEXT("TextBlock"), TEXT("LoadingText"), TEXT("Loading..."))),
+    TSharedPtr<FJsonObject> Text = SetSlot(Append(Root, Node(TEXT("TextBlock"), TEXT("LoadingText"), GetJsonStringField(Payload, TEXT("text"), TEXT("Loading...")))),
         TEXT(R"({"anchors":[0.5,0.62,0.5,0.62],"alignment":[0.5,0.5],"autoSize":true})"));
     Text->SetNumberField(TEXT("fontSize"), 32);
     if (GetJsonBoolField(Payload, TEXT("includeProgressBar"), true))
@@ -119,7 +119,7 @@ TSharedPtr<FJsonObject> BuildSettingsMenu(const TSharedPtr<FJsonObject>& Payload
     Panel->SetNumberField(TEXT("padding"), 32);
     TSharedPtr<FJsonObject> Width = Append(Panel, Valued(TEXT("SizeBox"), TEXT("SettingsWidth"), TEXT("width"), 640));
     TSharedPtr<FJsonObject> List = Append(Width, Node(TEXT("VerticalBox"), TEXT("SettingsList")));
-    Append(List, Valued(TEXT("TextBlock"), TEXT("TitleText"), TEXT("fontSize"), 40))->SetStringField(TEXT("text"), TEXT("Settings"));
+    Append(List, Valued(TEXT("TextBlock"), TEXT("TitleText"), TEXT("fontSize"), 40))->SetStringField(TEXT("text"), GetJsonStringField(Payload, TEXT("title"), TEXT("Settings")));
     if (Kind == TEXT("all") || Kind == TEXT("graphics"))
     {
         Section(List, TEXT("Graphics"));
