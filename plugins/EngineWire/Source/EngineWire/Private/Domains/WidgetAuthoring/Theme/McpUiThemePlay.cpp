@@ -46,7 +46,7 @@ TArray<FString> PlayFacts(const TArray<UWidgetBlueprint *> &Widgets, TArray<McpP
       if (const UTextBlock *Text = Cast<UTextBlock>(Each)) {
         Rgb(At + TEXT(".ColorAndOpacity.SpecifiedColor"), MCP_UTEXTBLOCK_GET_COLOR(Text).GetSpecifiedColor(), Out);
         Out.Add(FString::Printf(TEXT("inPlay %s.Font.Size == %d"), *At, FMath::RoundToInt(double(McpTextBlockFont(Text).Size))));
-      } else if (const UButton *Button = Cast<UButton>(Each); Button && !ButtonDrawsArt(*Button)) {
+      } else if (const UButton *Button = Cast<UButton>(Each); Button && !ButtonDrawsArt(*Button) && !ButtonDrawsNothing(*Button)) {
         // Each state the theme styles: what the button is drawn in at rest, under the pointer and held down.
         const FButtonStyle& Style = MCP_UBUTTON_GET_STYLE(Button);
         Rgb(At + TEXT(".WidgetStyle.Normal.TintColor.SpecifiedColor"), Style.Normal.TintColor.GetSpecifiedColor(), Out);
