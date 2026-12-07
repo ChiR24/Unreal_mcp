@@ -24,7 +24,7 @@ export const GLOBAL_RECORDS: readonly CapabilityRecordSource[] = [
     exampleOutput: {
       success: true, message: 'Project settings', projectName: 'Demo',
       engineVersion: '5.6.0-0+++UE5', buildConfig: 'Development',
-      projectDir: '../../../Demo/', projectVersion: '1.0.0.0', companyName: 'Acme',
+      projectDir: 'C:/Projects/Demo/', projectVersion: '1.0.0.0', companyName: 'Acme',
     },
     // Every field the handler produces must be declared or output projection
     // discards it and the capability answers with {success, message} only.
@@ -32,7 +32,7 @@ export const GLOBAL_RECORDS: readonly CapabilityRecordSource[] = [
       projectName: { type: 'string', description: 'Project name.' },
       engineVersion: { type: 'string', description: 'Unreal Engine version string.' },
       buildConfig: { type: 'string', description: 'Build configuration, e.g. Development.' },
-      projectDir: { type: 'string', description: 'Project directory on disk.' },
+      projectDir: { type: 'string', description: 'Project folder on disk, full path.' },
       description: { type: 'string', description: 'Project description.' },
       homepage: { type: 'string', description: 'Project homepage URL.' },
       supportContact: { type: 'string', description: 'Project support contact.' },
