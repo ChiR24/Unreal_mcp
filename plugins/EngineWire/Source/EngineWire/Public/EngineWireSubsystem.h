@@ -131,6 +131,9 @@ public:
     bool bWarningMessagesTruncated = false;
     uint32 CapturingThreadId = 0;
     bool bActive = false;
+    // A handled ensure's report being read (McpEnsureReport::Classify), and the warning it became.
+    uint8 EnsureReportState = 0;
+    int32 EnsureWarning = INDEX_NONE;
 
     void Reset();
   };

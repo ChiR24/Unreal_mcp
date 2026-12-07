@@ -2,6 +2,7 @@
 
 #include "HAL/PlatformTLS.h"
 #include "Core/Subsystem/EngineWireSubsystemResponseSanitization.h"
+#include "Core/Subsystem/McpEnsureReport.h"
 #include "Core/Subsystem/McpRequestErrorDevice.h"
 
 static constexpr int32 MaxCapturedRequestMessages = 32;
@@ -40,6 +41,19 @@ static bool IsHeadlessPlatformNoise(const FString& Message)
         || Message.StartsWith(TEXT("[LogInit] Querying IsUsingX11 before SDL is initialized"));
 }
 
+static void AddWarning(UEngineWireSubsystem::FRequestErrorCapture& Capture, const FString& Message)
+{
+    ++Capture.WarningCount;
+    if (Capture.WarningMessages.Num() < MaxCapturedRequestMessages)
+    {
+        Capture.WarningMessages.Add(Message);
+    }
+    else
+    {
+        Capture.bWarningMessagesTruncated = true;
+    }
+}
+
 FMcpRequestErrorDevice::FMcpRequestErrorDevice(
     UEngineWireSubsystem* InSubsystem)
     : Subsystem(InSubsystem)
@@ -66,6 +80,26 @@ void FMcpRequestErrorDevice::Serialize(
         Capture.CapturingThreadId != FPlatformTLS::GetCurrentThreadId())
     {
         return;
+    }
+
+    // A handled ensure's report is one warning naming the condition and the ensure's message (McpEnsureReport.h).
+    FString EnsureText;
+    switch (McpEnsureReport::Classify(V, Verbosity, Category, Capture.EnsureReportState, EnsureText))
+    {
+    case McpEnsureReport::ELine::Skip:
+        return;
+    case McpEnsureReport::ELine::Condition:
+        Capture.EnsureWarning = Capture.WarningMessages.Num();
+        AddWarning(Capture, TEXT("[ensure] the engine noted a failed assumption of its own and carried on: ") + EnsureText);
+        return;
+    case McpEnsureReport::ELine::Message:
+        if (Capture.WarningMessages.IsValidIndex(Capture.EnsureWarning))
+        {
+            Capture.WarningMessages[Capture.EnsureWarning] += TEXT(" ") + EnsureText;
+        }
+        return;
+    default:
+        break;
     }
 
     FString Message = FString::Printf(TEXT("[%s] %s"), *Category.ToString(), V);
@@ -95,15 +129,7 @@ void FMcpRequestErrorDevice::Serialize(
         return;
     }
 
-    ++Capture.WarningCount;
-    if (Capture.WarningMessages.Num() < MaxCapturedRequestMessages)
-    {
-        Capture.WarningMessages.Add(Message);
-    }
-    else
-    {
-        Capture.bWarningMessagesTruncated = true;
-    }
+    AddWarning(Capture, Message);
 }
 
 bool FMcpRequestErrorDevice::CanBeUsedOnAnyThread() const
@@ -126,6 +152,8 @@ void UEngineWireSubsystem::FRequestErrorCapture::Reset()
     bWarningMessagesTruncated = false;
     CapturingThreadId = 0;
     bActive = false;
+    EnsureReportState = 0;
+    EnsureWarning = INDEX_NONE;
 }
 
 void UEngineWireSubsystem::BeginErrorCapture()
