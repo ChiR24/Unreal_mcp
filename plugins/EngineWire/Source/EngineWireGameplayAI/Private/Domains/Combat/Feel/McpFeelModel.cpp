@@ -95,6 +95,11 @@ FVector BodyOf(const AActor &Target) {
   return Root ? FVector(Root->Bounds.BoxExtent) : FVector::ZeroVector;
 }
 
+FVector CentreOf(const AActor &Target) {
+  const USceneComponent *Root = Target.GetRootComponent();
+  return Root ? FVector(Root->Bounds.Origin) : Target.GetActorLocation();
+}
+
 bool Same(const FState &Model, const FState &Real, FString &OutWhy) {
   struct FField {
     const TCHAR *Name;

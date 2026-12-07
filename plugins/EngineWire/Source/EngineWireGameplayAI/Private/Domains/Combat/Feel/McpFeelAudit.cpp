@@ -89,6 +89,16 @@ AActor *SpawnAt(UWorld &World, UClass *Class, const FVector &At) {
   Params.ObjectFlags |= RF_Transient;
   return World.SpawnActor<AActor>(Class, At, FRotator::ZeroRotator, Params);
 }
+
+// A probe whose body's centre (CentreOf) stands at At: a root whose bounds sit off the actor's pivot is moved back by
+// that offset, so each probe is where its range, height and arc edge say.
+AActor *SpawnBodyAt(UWorld &World, UClass *Class, const FVector &At) {
+  AActor *Actor = SpawnAt(World, Class, At);
+  if (Actor) {
+    Actor->SetActorLocation(At - (CentreOf(*Actor) - Actor->GetActorLocation()));
+  }
+  return Actor;
+}
 } // namespace
 
 TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TSharedPtr<FJsonObject> &Payload, FString &OutWhy, FString &OutCode) {
@@ -113,6 +123,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
   const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
   const TPair<int32, int32> *Chains = Judge.Rules.Find(TEXT("chains"));
   int32 Runs = 0, Steps = 0;
+  bool bNoAlly = false; // a side no target can be on: the team rule has no ally to spare
   if (Chains && Chains->Value == 0 && Class->IsChildOf(APawn::StaticClass())) {
     UPackage *Package = World.PersistentLevel ? World.PersistentLevel->GetOutermost() : nullptr;
     const bool bWasDirty = Package && Package->IsDirty();
@@ -124,10 +135,11 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
     // Dummies are Characters where the targets include them, else the target class itself.
     UClass *DummyClass = ACharacter::StaticClass()->IsChildOf(TargetClass) ? ACharacter::StaticClass() : TargetClass;
     AActor *Pawn = SpawnAt(World, Class, Site);
-    // With a team variable, dummies of the team class are made rivals, and an ally of the pawn's side (the team class,
-    // when it is a target) stands on the spot of the rival straight ahead.
+    // With a team variable, dummies of the team class are made rivals, and an ally of the pawn's side stands on the spot
+    // of the rival straight ahead: of the team class when it is a target, of the target class when that is of the side.
     UClass *Side = Pawn ? TeamClassOf(Spec, *Pawn) : nullptr;
-    UClass *AllyClass = Side && Side->IsChildOf(TargetClass) ? Side : nullptr;
+    UClass *AllyClass = !Side ? nullptr : Side->IsChildOf(TargetClass) ? Side : TargetClass->IsChildOf(Side) ? TargetClass : nullptr;
+    bNoAlly = Side && !AllyClass;
     TArray<AActor *> Spawned, Inside, Allies;
     // The dummies' body (range and height reach it, not its centre), read off one placed far below the probes.
     FVector Body = FVector::ZeroVector;
@@ -144,14 +156,14 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
                                 {M.Range * 0.5, 0, M.Height + Body.Z + 5.0}};
       Inside.Add(nullptr);
       for (int32 P = 0; Pawn && P < UE_ARRAY_COUNT(Probes); ++P) {
-        if (AActor *Dummy = SpawnAt(World, DummyClass, Site + Probes[P])) {
+        if (AActor *Dummy = SpawnBodyAt(World, DummyClass, Site + Probes[P])) {
           SetTeam(Spec, *Pawn, *Dummy, false);
           Spawned.Add(Dummy);
           Inside.Last() = P == 0 ? Dummy : Inside.Last();
         }
       }
       // An ally where the rival straight ahead stands: the swing that strikes the rival passes it by.
-      AActor *Ally = Pawn && AllyClass ? SpawnAt(World, AllyClass, Site + Probes[0]) : nullptr;
+      AActor *Ally = Pawn && AllyClass ? SpawnBodyAt(World, AllyClass, Site + Probes[0]) : nullptr;
       if (Ally) {
         SetTeam(Spec, *Pawn, *Ally, true);
         Spawned.Add(Ally);
@@ -175,7 +187,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
       for (const FMove &M : Spec.Moves) {
         TArray<int32> &Shape = H.Shapes.AddDefaulted_GetRef();
         for (int32 T = 0; T < H.Targets.Num(); ++T) {
-          if (InArc(M, Pawn->GetActorForwardVector(), H.Targets[T]->GetActorLocation() - Pawn->GetActorLocation(), BodyOf(*H.Targets[T])) && Rivals(Spec, *Pawn, *H.Targets[T])) {
+          if (InArc(M, Pawn->GetActorForwardVector(), CentreOf(*H.Targets[T]) - Pawn->GetActorLocation(), BodyOf(*H.Targets[T])) && Rivals(Spec, *Pawn, *H.Targets[T])) {
             Shape.Add(T);
           }
         }
@@ -260,6 +272,10 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
   }
   Out->SetArrayField(TEXT("moveset"), Rows);
   Judge.WriteInto(Out, {TEXT("frames"), TEXT("chains"), TEXT("hitstop"), TEXT("buffer"), TEXT("shake"), TEXT("wiring"), TEXT("reach"), TEXT("team"), TEXT("conformance"), TEXT("restored")});
+  if (bNoAlly) {
+    Out->GetObjectField(TEXT("rules"))->GetObjectField(TEXT("team"))->SetStringField(
+        TEXT("why"), TEXT("not checked: the target class is neither the team class nor a parent or child of it, so no target can be on the pawn's side"));
+  }
   return Out;
 }
 } // namespace McpFeel

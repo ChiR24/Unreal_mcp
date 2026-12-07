@@ -61,14 +61,17 @@ void SetTeam(const FSpec &Spec, const AActor &Pawn, AActor &Target, bool bSame) 
   if (bSame) {
     return;
   }
+  // Any other value of the type: the next integer or byte (wrapping at the top), and for a name None or a short one,
+  // since a name of more than 1023 characters stops the editor.
   if (const FIntProperty *Int = CastField<FIntProperty>(Mine)) {
-    Int->SetPropertyValue(To, Int->GetPropertyValue(From) + 1);
+    const int32 Value = Int->GetPropertyValue(From);
+    Int->SetPropertyValue(To, Value == MAX_int32 ? MIN_int32 : Value + 1);
   } else if (const FByteProperty *Byte = CastField<FByteProperty>(Mine)) {
     Byte->SetPropertyValue(To, static_cast<uint8>(Byte->GetPropertyValue(From) + 1));
   } else if (const FBoolProperty *Bool = CastField<FBoolProperty>(Mine)) {
     Bool->SetPropertyValue(To, !Bool->GetPropertyValue(From));
   } else if (const FNameProperty *Name = CastField<FNameProperty>(Mine)) {
-    Name->SetPropertyValue(To, FName(Name->GetPropertyValue(From).ToString() + TEXT("Rival")));
+    Name->SetPropertyValue(To, Name->GetPropertyValue(From).IsNone() ? FName(TEXT("Rival")) : FName(NAME_None));
   } else if (const FStrProperty *Str = CastField<FStrProperty>(Mine)) {
     Str->SetPropertyValue(To, Str->GetPropertyValue(From) + TEXT("Rival"));
   }

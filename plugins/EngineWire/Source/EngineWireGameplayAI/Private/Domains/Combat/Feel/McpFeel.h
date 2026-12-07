@@ -60,12 +60,15 @@ constexpr int32 MaxMoves = 12, MaxInputs = 4;
 using FShape = TFunctionRef<TArray<int32>(int32 Move)>;
 
 void Step(const FSpec &Spec, int32 Input, FShape InShape, FState &S);
-// Whether a target at Offset from the pawn (whose forward vector is Forward) lies in Move's arc: range and height are
-// measured to the target's body, Body being its root component's box extent (a boss twice a hero's size is struck at
-// its side and its middle, not only where its centre is).
+// Whether a target whose body's centre is at Offset from the pawn (whose forward vector is Forward) lies in Move's arc:
+// the arc faces that centre, and range and height are measured to the body, Body being its root component's box extent
+// (a boss twice a hero's size is struck at its side and its middle, not only where its centre is).
 bool InArc(const FMove &Move, const FVector &Forward, const FVector &Offset, const FVector &Body = FVector::ZeroVector);
 // A target's body for InArc: its root component's box extent, as Get Component Bounds reads it; none without a root.
 FVector BodyOf(const AActor &Target);
+// Where that body's centre is: its root component's bounds origin, which a mesh root with its pivot off its middle moves
+// off the actor's location; the actor's location without a root.
+FVector CentreOf(const AActor &Target);
 bool Same(const FState &Model, const FState &Real, FString &OutWhy);
 // The default moveset: a three-hit light string and a heavy finisher.
 FSpec Defaults();

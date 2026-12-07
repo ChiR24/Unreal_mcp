@@ -4,8 +4,10 @@
 // with every move landing and the camera found for the shake. A custom two-move set (a slash that chains into a spin)
 // on one key passes too; a buffer past twelve frames fails the buffer rule while the Blueprint still matches its model.
 // Sides: a brawler with a Team variable compiled with teamVariable Team strikes rivals only; the audit's team rule puts an
-// ally on the rival's spot and the swing passes it by; aimed at every Pawn, team-less targets are rivals too. A team
-// variable the Blueprint lacks, or of a type no team can be, is refused. Bad requests are refused.
+// ally on the rival's spot and the swing passes it by; aimed at every Pawn, team-less targets are rivals too, and aimed
+// at a child class of the brawler, the ally is one of that class; aimed at a class of no side of its own, the team rule
+// is not checked and says why. A team variable the Blueprint lacks, or of a type no team can be, is refused. Bad
+// requests are refused.
 // (tests/mcp-tools/gameplay/compile-combat-feel.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -17,6 +19,7 @@ const CUSTOM = `${DIR}/BP_Blade`;
 const PLAIN = `${DIR}/BP_Plain`;
 const BARE = `${DIR}/BP_Bare`;
 const BRAWLER = `${DIR}/BP_Brawler`;
+const KID = `${DIR}/BP_BrawlerKid`;
 const MOVES = [
   { name: 'Slash', startup: 6, active: 4, recovery: 14, damage: 20, range: 200, arc: 120, height: 150, knockback: 400, lift: 100, shake: 0.3, chain: [{ input: 0, to: 'Spin' }] },
   { name: 'Spin', startup: 10, active: 6, recovery: 20, cancelFrom: 18, cancelTo: 30, damage: 35, range: 220, arc: 360, height: 150, knockback: 900, lift: 300, hitstop: 12, shake: 0.5 },
@@ -67,6 +70,17 @@ const testCases = [
     ...PROVED(2),
     { path: 'structuredContent.result.proof.rules.team.checked', equals: 2, label: 'an ally of its side on each move\'s rival spot' },
     { path: 'structuredContent.result.proof.rules.team.failed', equals: 0, label: 'every swing passes the ally by' },
+  ] },
+  { scenario: 'Setup: a brawler of a younger line, of the same side', toolName: 'manage_blueprint', arguments: { action: 'create', blueprintPath: KID, parentClass: `${BRAWLER}.BP_Brawler_C` }, expected: 'success' },
+  { scenario: 'COMPILE: the brawler at the younger line only: its ally is one of them, and spared', toolName: 'manage_combat', arguments: { action: 'compile_combat_feel', blueprintPath: BRAWLER, moves: MOVES, inputs: [{ key: 'G', starts: 'Slash' }], targetClass: `${KID}.BP_BrawlerKid_C`, teamVariable: 'Team' }, expected: 'success', timeoutMs: 240000, assertions: [
+    ...PROVED(2),
+    { path: 'structuredContent.result.proof.rules.team.checked', equals: 2, label: 'an ally of the target class on each move\'s rival spot' },
+    { path: 'structuredContent.result.proof.rules.team.failed', equals: 0, label: 'every swing passes the ally by' },
+  ] },
+  { scenario: 'COMPILE: the brawler at a class of no side of its own: no target can be an ally, and the proof says so', toolName: 'manage_combat', arguments: { action: 'compile_combat_feel', blueprintPath: BRAWLER, moves: MOVES, inputs: [{ key: 'G', starts: 'Slash' }], targetClass: `${BARE}.BP_Bare_C`, teamVariable: 'Team' }, expected: 'success', timeoutMs: 240000, assertions: [
+    ...PROVED(2),
+    { path: 'structuredContent.result.proof.rules.team.checked', equals: 0, label: 'no ally stood' },
+    { path: 'structuredContent.result.proof.rules.team.why', includes: 'not checked', label: 'and the proof says why' },
   ] },
   { scenario: 'ERROR: a team variable the Blueprint lacks', toolName: 'manage_combat', arguments: { action: 'compile_combat_feel', blueprintPath: BRAWLER, moves: MOVES, inputs: [{ key: 'G', starts: 'Slash' }], teamVariable: 'Side' }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: a team variable no team can be', toolName: 'manage_combat', arguments: { action: 'compile_combat_feel', blueprintPath: BRAWLER, moves: MOVES, inputs: [{ key: 'G', starts: 'Slash' }], targetClass: `${BRAWLER}.BP_Brawler_C`, teamVariable: 'Aim' }, expected: 'error|INVALID_ARGUMENT' },

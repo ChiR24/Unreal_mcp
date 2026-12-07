@@ -43,17 +43,21 @@ bool Driven(UWorld &World, const UClass &Class, FString &OutName, FVector &OutFr
 }
 
 // Whether a target's body could be in reach of the driven pawn: a pawn of the target class placed near where it begins, or a
-// Player Start near it where the game mode may spawn its default pawn.
+// Player Start near it where the game mode may spawn its default pawn. Near is any move's range and height to the body,
+// as the strike rule measures them (InArc, in any direction), with 300 cm of room on each for either to move.
 bool TargetNear(UWorld &World, const FSpec &Spec, const FString &Name, const FVector &From) {
-  double Reach = 0;
-  for (const FMove &M : Spec.Moves) {
-    Reach = FMath::Max(Reach, FMath::Max(M.Range, M.Height));
-  }
+  constexpr double Room = 300.0;
   UClass *Target = LoadObject<UClass>(nullptr, *Spec.TargetClass);
   for (TActorIterator<AActor> It(&World); It; ++It) {
     const bool bCandidate = (Target && It->IsA(Target)) || It->IsA<APlayerStart>();
-    if (bCandidate && It->GetActorLabel() != Name && FVector::Dist(It->GetActorLocation(), From) < Reach + BodyOf(**It).GetMax() + 300.0 && !(Name == TEXT("player") && It->IsA<APlayerStart>())) {
-      return true;
+    if (!bCandidate || It->GetActorLabel() == Name || (Name == TEXT("player") && It->IsA<APlayerStart>())) {
+      continue;
+    }
+    const FVector Offset = CentreOf(**It) - From, Body = BodyOf(**It);
+    for (const FMove &M : Spec.Moves) {
+      if (Offset.Size2D() - FMath::Min(Body.X, Body.Y) <= M.Range + Room && FMath::Abs(Offset.Z) - Body.Z <= M.Height + Room) {
+        return true;
+      }
     }
   }
   return false;

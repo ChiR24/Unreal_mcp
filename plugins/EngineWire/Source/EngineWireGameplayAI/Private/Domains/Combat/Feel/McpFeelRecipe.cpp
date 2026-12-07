@@ -66,7 +66,10 @@ McpRecipeSteps::FSteps InArcSteps() {
   using namespace McpRecipeSteps;
   FWriter W(TEXT("ia"), TEXT("$fia.then"));
   const FString Move = TEXT("$fia.Move");
-  const FString Offset = W.Op(TEXT("Subtract_VectorVector"), W.Pure(TEXT("K2_GetActorLocation"), ActorClass, {{TEXT("self"), TEXT("$fia.Target")}}),
+  // The target's body: its root component's bounds (Get Component Bounds), as the model's CentreOf and BodyOf. The arc
+  // faces the body's centre, and range and height reach the body's box extent.
+  const FString Root = W.Pure(TEXT("K2_GetRootComponent"), ActorClass, {{TEXT("self"), TEXT("$fia.Target")}});
+  const FString Offset = W.Op(TEXT("Subtract_VectorVector"), W.Pure(TEXT("GetComponentBounds"), SystemLib, {{TEXT("Component"), Root}}, TEXT("Origin")),
                               W.Pure(TEXT("K2_GetActorLocation"), ActorClass, {}));
   const FString Forward = W.Pure(TEXT("Conv_VectorToVector2D"), MathLib, {{TEXT("InVector"), W.Pure(TEXT("GetActorForwardVector"), ActorClass, {})}});
   const FString Flat = W.Pure(TEXT("Conv_VectorToVector2D"), MathLib, {{TEXT("InVector"), Offset}});
@@ -74,8 +77,6 @@ McpRecipeSteps::FSteps InArcSteps() {
   const FString Cos = W.Pure(TEXT("DegCos"), MathLib, {{TEXT("A"), W.Op(TEXT("Divide_DoubleDouble"), W.At(Vars::Arc, Move), TEXT("2.0"))}});
   const FString Need = W.Op(TEXT("Multiply_DoubleDouble"), W.Op(TEXT("Multiply_DoubleDouble"), Cos, Distance), W.Pure(TEXT("VSize2D"), MathLib, {{TEXT("A"), Forward}}));
   const FString Facing = W.Op(TEXT("GreaterEqual_DoubleDouble"), W.Pure(TEXT("DotProduct2D"), MathLib, {{TEXT("A"), Forward}, {TEXT("B"), Flat}}), Need);
-  // Range and height to the target's body: its root component's box extent (Get Component Bounds), as the model's BodyOf.
-  const FString Root = W.Pure(TEXT("K2_GetRootComponent"), ActorClass, {{TEXT("self"), TEXT("$fia.Target")}});
   const FString Body = W.Pure(TEXT("GetComponentBounds"), SystemLib, {{TEXT("Component"), Root}}, TEXT("BoxExtent"));
   const FString Side = W.Pure(TEXT("FMin"), MathLib, {{TEXT("A"), W.Pure(TEXT("BreakVector"), MathLib, {{TEXT("InVec"), Body}}, TEXT("X"))},
                                                       {TEXT("B"), W.Pure(TEXT("BreakVector"), MathLib, {{TEXT("InVec"), Body}}, TEXT("Y"))}});
