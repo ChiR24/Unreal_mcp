@@ -166,7 +166,7 @@ void SendStartRecordingResult(
                 if (!Recorder)
                 {
                     WaitState->bCompleted = true;
-                    Subsystem->RunLatentReply(RequestId, TEXT("manage_sequence start_recording"), [&]() {
+                    Subsystem->RunLatentReply(RequestId, TEXT("manage_sequence start_recording"), [Subsystem, Socket, RequestId, WaitState]() {
                         SendTakeRecorderStartFailure(
                             Subsystem,
                             Socket, RequestId,
@@ -179,10 +179,9 @@ void SendStartRecordingResult(
                 if (State == ETakeRecorderState::Started)
                 {
                     WaitState->bCompleted = true;
-                    Subsystem->RunLatentReply(RequestId, TEXT("manage_sequence start_recording"), [&]() {
-                        Subsystem->SendAutomationResponse(
-                            Socket, RequestId, true, TEXT("Take recording started"),
-                            MakeStartedRecordingResult(Recorder));
+                    const TSharedPtr<FJsonObject> Result = MakeStartedRecordingResult(Recorder);
+                    Subsystem->RunLatentReply(RequestId, TEXT("manage_sequence start_recording"), [Subsystem, Socket, RequestId, Result]() {
+                        Subsystem->SendAutomationResponse(Socket, RequestId, true, TEXT("Take recording started"), Result);
                     });
                     return false;
                 }
@@ -190,7 +189,7 @@ void SendStartRecordingResult(
                     State == ETakeRecorderState::Cancelled)
                 {
                     WaitState->bCompleted = true;
-                    Subsystem->RunLatentReply(RequestId, TEXT("manage_sequence start_recording"), [&]() {
+                    Subsystem->RunLatentReply(RequestId, TEXT("manage_sequence start_recording"), [Subsystem, Socket, RequestId, WaitState]() {
                         SendTakeRecorderStartFailure(
                             Subsystem,
                             Socket, RequestId,
@@ -209,7 +208,7 @@ void SendStartRecordingResult(
                         *GetRecorderStateName(Recorder), Recorder->GetCountdownSeconds());
                     if (UTakeRecorderBlueprintLibrary::GetActiveRecorder() == Recorder)
                         UTakeRecorderBlueprintLibrary::CancelRecording();
-                    Subsystem->RunLatentReply(RequestId, TEXT("manage_sequence start_recording"), [&]() {
+                    Subsystem->RunLatentReply(RequestId, TEXT("manage_sequence start_recording"), [Subsystem, Socket, RequestId, Stuck, WaitState]() {
                         SendTakeRecorderStartFailure(
                             Subsystem,
                             Socket, RequestId,

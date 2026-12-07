@@ -199,7 +199,7 @@ bool HandleRunUbt(UEngineWireSubsystem* Self, const FString& RequestId,
     if (!Subsystem) {
       return false;
     }
-    Subsystem->RunLatentReply(Run->RequestId, TEXT("system_control run_ubt"), [&]() {
+    Subsystem->RunLatentReply(Run->RequestId, TEXT("system_control run_ubt"), [Subsystem, Run, bStopped, bTimedOut, ReturnCode]() {
       TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
       // A whole build's output runs to hundreds of thousands of characters, past what a reply may carry: the reply
       // holds its last lines and every compiler error line, and says how many lines there were.

@@ -195,7 +195,7 @@ bool HandleBuildLighting(
             {
                 return;
             }
-            Self->RunLatentReply(RequestId, TEXT("manage_level build_lighting"), [&]()
+            Self->RunLatentReply(RequestId, TEXT("manage_level build_lighting"), [Self, RequestId, RequestingSocket, WeakWorld, QualityName, Ended]()
             {
                 ReplyBuildLighting(*Self, RequestId, RequestingSocket, WeakWorld.Get(), QualityName, Ended);
             });

@@ -108,7 +108,7 @@ bool HandleOptimizeShaders(const FPerformanceActionContext& Context)
             }
             return true;
         }
-        Bridge->RunLatentReply(RequestId, TEXT("system_control optimize_shaders"), [&]()
+        Bridge->RunLatentReply(RequestId, TEXT("system_control optimize_shaders"), [Bridge, RequestId, Socket, Wait]()
         {
             SendDone(*Bridge, RequestId, Socket, *Wait);
         });

@@ -133,7 +133,7 @@ bool HandleGenerateScenario(UEngineWireSubsystem* Bridge, const FString& Request
             if (UEngineWireSubsystem* Owner = WeakBridge.Get())
             {
                 // Spawned as the request: the caller's paths, save checks, undo and change journal hold for what it writes.
-                Owner->RunLatentReply(RequestId, TEXT("manage_level_structure generate_scenario"), [&]() { Finish(Owner, RequestId, Socket, Job, Solved); });
+                Owner->RunLatentReply(RequestId, TEXT("manage_level_structure generate_scenario"), [Owner, RequestId, Socket, Job, Solved]() { Finish(Owner, RequestId, Socket, Job, Solved); });
             }
         });
     });

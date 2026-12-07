@@ -192,7 +192,7 @@ bool Handle(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TSh
 		if (UEngineWireSubsystem* Self = Owner.Get())
 		{
 			// Applied as the request: the caller's paths, undo and change journal hold for the textures and meshes it sets.
-			Self->RunLatentReply(RequestId, TEXT("system_control allocate_budgets"), [&]() { Answer(*Self, RequestId, Socket, *Call); });
+			Self->RunLatentReply(RequestId, TEXT("system_control allocate_budgets"), [Self, RequestId, Socket, Call]() { Answer(*Self, RequestId, Socket, *Call); });
 		}
 	});
 	return true;

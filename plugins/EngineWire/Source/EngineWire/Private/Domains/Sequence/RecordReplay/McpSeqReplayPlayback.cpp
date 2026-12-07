@@ -187,7 +187,7 @@ bool SeekDemo(UEngineWireSubsystem* Subsystem, const FString& RequestId, const F
                     State->bCompleted = true;
                     if (CurrentSubsystem)
                     {
-                        CurrentSubsystem->RunLatentReply(RequestId, TEXT("manage_sequence ") + Action, [&]() {
+                        CurrentSubsystem->RunLatentReply(RequestId, TEXT("manage_sequence ") + Action, [CurrentSubsystem, Socket, RequestId]() {
                             CurrentSubsystem->SendAutomationError(
                                 Socket, RequestId,
                                 TEXT("Replay playback ended before the seek completed"),
@@ -214,7 +214,7 @@ bool SeekDemo(UEngineWireSubsystem* Subsystem, const FString& RequestId, const F
                         TEXT("seekToleranceSeconds"), SeekToleranceSeconds);
                     Result->SetBoolField(TEXT("seekCompleted"), true);
                     Result->SetBoolField(TEXT("seekPending"), false);
-                    CurrentSubsystem->RunLatentReply(RequestId, TEXT("manage_sequence ") + Action, [&]() {
+                    CurrentSubsystem->RunLatentReply(RequestId, TEXT("manage_sequence ") + Action, [CurrentSubsystem, Socket, RequestId, Action, Result]() {
                         CurrentSubsystem->SendAutomationResponse(
                             Socket, RequestId, true,
                             Action == TEXT("start_killcam")
@@ -237,7 +237,7 @@ bool SeekDemo(UEngineWireSubsystem* Subsystem, const FString& RequestId, const F
                         TEXT("actualTimeSeconds"), CurrentTime);
                     Result->SetBoolField(TEXT("seekCompleted"), false);
                     Result->SetBoolField(TEXT("seekPending"), false);
-                    CurrentSubsystem->RunLatentReply(RequestId, TEXT("manage_sequence ") + Action, [&]() {
+                    CurrentSubsystem->RunLatentReply(RequestId, TEXT("manage_sequence ") + Action, [CurrentSubsystem, Socket, RequestId, Result]() {
                         CurrentSubsystem->SendAutomationResponse(
                             Socket, RequestId, false,
                             TEXT("Timed out waiting for replay seek completion"),

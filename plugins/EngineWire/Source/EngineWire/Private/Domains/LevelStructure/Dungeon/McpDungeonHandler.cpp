@@ -258,7 +258,9 @@ bool HandleGenerateDungeon(UEngineWireSubsystem* Bridge, const FString& RequestI
             if (UEngineWireSubsystem* Owner = WeakBridge.Get())
             {
                 // Built as the request: the caller's paths, save checks, undo and change journal hold for what it writes.
-                Owner->RunLatentReply(RequestId, TEXT("manage_level_structure generate_dungeon"), [&]() { Reply(Owner, RequestId, Socket, Payload, Spec, Where, Kept, bBuild, Made); });
+                Owner->RunLatentReply(RequestId, TEXT("manage_level_structure generate_dungeon"), [Owner, RequestId, Socket, Payload, Spec, Where, Kept, bBuild, Made]() {
+                    Reply(Owner, RequestId, Socket, Payload, Spec, Where, Kept, bBuild, Made);
+                });
             }
         });
     });
