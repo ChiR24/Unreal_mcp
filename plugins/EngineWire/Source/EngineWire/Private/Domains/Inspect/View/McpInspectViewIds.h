@@ -26,7 +26,7 @@ FMcpViewProxy McpViewProxyOf(const FColor &Id);
 
 // Whether Component draws the sky: every material it draws with is marked Is Sky, as the engine's sky domes are (the
 // renderer then draws it as sky: behind everything, out of fog and shadow).
-bool McpDrawsSky(const UPrimitiveComponent &Component);
+ENGINEWIRE_API bool McpDrawsSky(const UPrimitiveComponent &Component);
 
 // The id a hit proxy colour stands for, to cache lookups by.
 inline uint32 McpViewIdKey(const FColor &Id)
@@ -88,8 +88,8 @@ bool McpCaptureView(const TSharedPtr<FJsonObject> &Payload, const TCHAR *What, b
                     FString &OutError, FString &OutCode);
 
 // A scene capture of World from the view into a float target of Size: SCS_SceneDepth (cm), SCS_Normal (world normal),
-// SCS_SceneColorHDR (the scene colour before tonemapping). An OrthoWidth above 0 makes it orthographic, that many cm
-// across; ShowOnly draws only those actors.
+// SCS_SceneColorHDR (the scene colour before tonemapping), SCS_FinalColorLDR (the frame as the screen gets it). An
+// OrthoWidth above 0 makes it orthographic, that many cm across; ShowOnly draws only those actors.
 ENGINEWIRE_API TArray<FLinearColor> McpCapturePass(UWorld *World, const FVector &Location, const FRotator &Rotation, float Fov,
                                     const FIntPoint &Size, ESceneCaptureSource Source, float OrthoWidth = 0.f,
                                     const TArray<AActor *> *ShowOnly = nullptr);
