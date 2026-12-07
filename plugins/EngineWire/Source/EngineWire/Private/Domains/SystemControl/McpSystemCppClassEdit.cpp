@@ -144,6 +144,13 @@ bool HandleEditCppClass(UEngineWireSubsystem* Self, const FString& RequestId, co
       return Refuse(FString::Printf(TEXT("edits[%d]: %s has no %s file."), At, *Found.BaseName, Slot == 0 ? TEXT(".h") : TEXT(".cpp")),
                     TEXT("FILE_NOT_FOUND"));
     }
+    // A file that ends its lines with \r\n (Windows) takes a find and a replacement written with \n, as read_cpp_class's
+    // lines are joined, with its own endings: otherwise a find over several lines never matched it, and a replacement
+    // left lines ending each way.
+    if (McpUsesCrlf(File.Text)) {
+      Find = Find.Replace(TEXT("\r\n"), TEXT("\n")).Replace(TEXT("\n"), TEXT("\r\n"));
+      Replace = Replace.Replace(TEXT("\r\n"), TEXT("\n")).Replace(TEXT("\n"), TEXT("\r\n"));
+    }
     const int32 Count = Occurrences(File.Text, Find);
     if (Count != 1) {
       return Refuse(FString::Printf(TEXT("edits[%d]: the text to find stands %d times in %s, not once: nothing was changed. Give "
