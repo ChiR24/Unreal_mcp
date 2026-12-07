@@ -170,6 +170,8 @@ bool Place(UWorld* World, const FOptions& Options, const FSite& Site, FPlacement
 
     // Lexicographic, phase by phase: each layer's coverage up to its share; then, holding it, the fewest leaks; then
     // the rest of the coverage; then the fewest emitters. Each phase holds what the last reached and starts from it.
+    // Nothing placed meets every constraint: the first phase starts from it, so one cut short still has a placement.
+    for (int32 V = 0; V < P.M.NumVars(); ++V) { P.M.Hint(V, 0); }
     const McpCpSat::FExpr* Phases[4] = {&P.Target, &P.Leaks, &P.Coverage, &P.Count};
     const TCHAR* PhaseNames[4] = {TEXT("coverage to share"), TEXT("leakage"), TEXT("coverage"), TEXT("emitters")};
     McpCpSat::FResult R;
@@ -193,8 +195,10 @@ bool Place(UWorld* World, const FOptions& Options, const FSite& Site, FPlacement
         {
             if (Phase == 0)
             {
-                OutError = FString::Printf(TEXT("CP-SAT found no placement (%s)%s%s."), McpCpSat::StatusName(Next.Status), Next.Why.IsEmpty() ? TEXT("") : TEXT(": "), *Next.Why);
-                OutCode = TEXT("NO_PLACEMENT");
+                const bool bLate = Next.Status == McpCpSat::EStatus::Unknown;
+                OutError = bLate ? FString::Printf(TEXT("CP-SAT found no placement in its %.1f s: give more seconds."), Params.Seconds)
+                                 : FString::Printf(TEXT("CP-SAT found no placement (%s)%s%s."), McpCpSat::StatusName(Next.Status), Next.Why.IsEmpty() ? TEXT("") : TEXT(": "), *Next.Why);
+                OutCode = bLate ? TEXT("TIMEOUT") : TEXT("NO_PLACEMENT");
                 return false;
             }
             bAllOptimal = false;
