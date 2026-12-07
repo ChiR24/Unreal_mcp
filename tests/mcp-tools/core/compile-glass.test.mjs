@@ -24,7 +24,7 @@ const drawnAsTraced = (prefix) => [
 ];
 
 const testCases = [
-  { scenario: 'Setup: an empty level', toolName: 'manage_level', arguments: { action: 'create_level', levelName: `Glass_${ts}`, levelPath: DIR, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
+  { scenario: 'Setup: an empty level', toolName: 'manage_level', arguments: { action: 'create_level', discardUnsaved: true, levelName: `Glass_${ts}`, levelPath: DIR, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
   { scenario: 'Setup: a floor', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Plane', actorName: `GlassFloor_${ts}`, location: { x: 0, y: 0, z: 0 }, scale: [40, 40, 1] }, expected: 'success' },
   { scenario: 'Setup: a ball', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Sphere', actorName: BALL, location: { x: 0, y: 0, z: 110 }, scale: [1, 1, 1] }, expected: 'success' },
   { scenario: 'ERROR: no sun yet', toolName: 'build_environment', arguments: { action: 'compile_glass', actor: BALL, name: NAME, photons: 20000, ...VIEW }, expected: 'error|NO_SUN' },

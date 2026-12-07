@@ -16,7 +16,7 @@ const VIEW = { viewLocation: [-700, -250, 300], viewRotation: [-18, 18, 0], fiel
 const rule = (prefix, name, failed) => ({ path: `${prefix}.rules.${name}.failed`, equals: failed, label: `${name} ${failed ? 'fails' : 'holds'}` });
 
 const testCases = [
-  { scenario: 'Setup: an empty level', toolName: 'manage_level', arguments: { action: 'create_level', levelName: `Toon_${ts}`, levelPath: DIR, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
+  { scenario: 'Setup: an empty level', toolName: 'manage_level', arguments: { action: 'create_level', discardUnsaved: true, levelName: `Toon_${ts}`, levelPath: DIR, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
   { scenario: 'Setup: a floor', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Plane', actorName: `ToonFloor_${ts}`, location: { x: 0, y: 0, z: 0 }, scale: [40, 40, 1] }, expected: 'success' },
   { scenario: 'Setup: a block', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: `ToonBlock_${ts}`, location: { x: 0, y: -150, z: 100 }, rotation: { pitch: 0, yaw: 30, roll: 0 }, scale: [2, 2, 2] }, expected: 'success' },
   { scenario: 'Setup: a ball', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Sphere', actorName: `ToonBall_${ts}`, location: { x: 50, y: 200, z: 120 }, scale: [2.4, 2.4, 2.4] }, expected: 'success' },
