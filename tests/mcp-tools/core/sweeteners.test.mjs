@@ -56,7 +56,7 @@ const LOCATIONS = [{ x: 0, y: 0, z: 300 }, { x: 800, y: 0, z: 300 }, { x: 0, y: 
 
 const testCases = [
   ...['Chirp_Up', 'Chirp_Down', 'Warble', 'Click'].map((n) => ({ scenario: `Setup: import ${n}`, toolName: 'manage_asset', arguments: { action: 'import', sourcePath: rel(`${n}.wav`), destinationPath: FOLDER }, expected: 'success' })),
-  { scenario: 'WRITE: the sweeteners as a MetaSound on three emitters, proven', toolName: 'manage_audio', arguments: { action: 'compile_sweeteners', ...SPEC, locations: LOCATIONS, seed: 7 }, expected: 'success', timeoutMs: 300000, assertions: [
+  { scenario: 'WRITE: the sweeteners as a MetaSound on three emitters, proven', toolName: 'manage_audio', arguments: { action: 'compile_sweeteners', ...SPEC, locations: LOCATIONS, seed: 7, radius: 350, falloff: 2500 }, expected: 'success', timeoutMs: 300000, assertions: [
     { path: 'structuredContent.result.emitters.2.actor', equals: `${PREFIX}_03`, label: 'three emitters placed' },
     { path: 'structuredContent.result.proof.graph.0.pass', equals: true, label: 'a looping stereo source' },
     { path: 'structuredContent.result.proof.heard.2.identified', gte: 1, label: 'rendered at each emitter\'s seed' },
@@ -69,6 +69,12 @@ const testCases = [
     { path: 'structuredContent.result.proof.statistics.3.pass', equals: true, label: 'no one-shot twice in a row' },
     { path: 'structuredContent.result.proof.statistics.4.pass', equals: true, label: 'the emitters are independent' },
     { path: 'structuredContent.result.proof.pass', equals: true, label: 'proof pass' },
+  ] },
+  { scenario: 'READ: each emitter attenuates from the asked inner radius over the asked falloff', toolName: 'control_actor', arguments: { action: 'get_component_property', actorName: `${PREFIX}_02`, componentName: 'AudioComponent0', propertyPath: 'AttenuationOverrides.FalloffDistance' }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.data.value', equals: 2500, label: 'falloff 2500 cm' },
+  ] },
+  { scenario: 'READ: and the inner radius as the sphere\'s extent', toolName: 'control_actor', arguments: { action: 'get_component_property', actorName: `${PREFIX}_02`, componentName: 'AudioComponent0', propertyPath: 'AttenuationOverrides.AttenuationShapeExtents' }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.data.value.0', equals: 350, label: 'radius 350 cm (the extent vector\'s X)' },
   ] },
   { scenario: 'READ: the audit passes for the graph\'s own spec', toolName: 'manage_audio', arguments: { action: 'audit_sweeteners', assetPath: SOUND, prefix: PREFIX }, expected: 'success', timeoutMs: 300000, assertions: [
     { path: 'structuredContent.result.audit.pass', equals: true, label: 'every rule holds' },
