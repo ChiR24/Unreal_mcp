@@ -20,7 +20,7 @@ import { runToolTests } from '../../test-runner.mjs';
 
 const ts = Date.now();
 const DIR = `/Game/WeatherSurfaces_${ts}`;
-const FLOOR = `WFloor_${ts}`, ROOF = `WRoof_${ts}`, BOX = `WBox_${ts}`, SLAB = `WSlab_${ts}`, BALL = `WBall_${ts}`, TABLE = `WTable_${ts}`;
+const FLOOR = `WFloor_${ts}`, ROOF = `WRoof_${ts}`, BOX = `WBox_${ts}`, SLAB = `WSlab_${ts}`, BALL = `WBall_${ts}`, TABLE = `WTable_${ts}`, SHED = `WShed_${ts}`, PORCH = `WPorch_${ts}`;
 const ALL = [FLOOR, ROOF, BOX, SLAB];
 const Y = 60000;
 const R = 'structuredContent.result';
@@ -65,6 +65,14 @@ const testCases = [
   { scenario: 'AUDIT: the table top keeps its snow and none pours through it onto the floor under it', toolName: 'animation_physics', arguments: { action: 'audit_weather_surfaces', actorNames: [FLOOR, TABLE], precipitation: 'snow', rateMmH: 2, hours: 2, rays: 96, siteCm: 60, points: [{ x: 500, y: Y - 600, z: 65 }, { x: 500, y: Y - 600, z: 0 }] }, expected: 'success', timeoutMs: 600000, assertions: [
     { path: `${R}.points.0.snowCm`, approximately: 4, tolerance: 0.2, label: 'the table top holds the open depth' },
     { path: `${R}.points.1.snowCm`, equals: 0, label: 'the floor under the table stays bare' }] },
+  // a shed 6 m long, 3 m deep and 2.6 m tall with a flat 3 x 2 m porch roof on its south side, its top flush with the
+  // shed's, read at a coarse 1.4 m site size: the walls' snow drops to their own foot, so the floor under the porch
+  // stays as bare as the roof keeps it, never fed by snow drifting in sideways from the walls beside it
+  { scenario: 'Setup: a shed, 6 x 3 m and 2.6 m tall, off by itself', toolName: 'control_actor', arguments: { action: 'spawn', classPath: CUBE, actorName: SHED, location: { x: -400, y: Y + 600, z: 130 }, scale: [6, 3, 2.6] }, expected: 'success' },
+  { scenario: 'Setup: a flat porch roof on its south side, 2.5 m up', toolName: 'control_actor', arguments: { action: 'spawn', classPath: CUBE, actorName: PORCH, location: { x: -400, y: Y + 350, z: 255 }, scale: [3, 2, 0.1] }, expected: 'success' },
+  { scenario: 'AUDIT: on a calm night the walls\' snow falls to their foot and none drifts in under the porch roof', toolName: 'animation_physics', arguments: { action: 'audit_weather_surfaces', actorNames: [FLOOR, SHED, PORCH], precipitation: 'snow', rateMmH: 2, hours: 2, rays: 96, siteCm: 50, maxSites: 12000, points: [{ x: -400, y: Y + 370, z: 0 }, { x: -400, y: Y - 700, z: 0 }] }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.points.0.snowCm`, lte: 0.5, label: 'the floor under the porch roof stays bare' },
+    { path: `${R}.points.1.snowCm`, approximately: 4, tolerance: 0.2, label: 'open ground the open depth' }] },
   { scenario: 'Setup: a ball, far off', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Sphere', actorName: BALL, location: { x: 0, y: Y + 4000, z: 50 } }, expected: 'success' },
   { scenario: 'ERROR: a budget of fewer sites than the ball has triangles', toolName: 'animation_physics', arguments: { action: 'audit_weather_surfaces', actorNames: [BALL], precipitation: 'snow', maxSites: 100 }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: no such actor', toolName: 'animation_physics', arguments: { action: 'audit_weather_surfaces', actorNames: [`Nothing_${ts}`] }, expected: 'error|ACTOR_NOT_FOUND' },
@@ -124,7 +132,7 @@ const testCases = [
   ...[0, 1, 2, 3, 4].map(i => ({ scenario: `Cleanup: probe ${i}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: `WProbe_${ts}_${i}` }, expected: 'success|not found' })),
   { scenario: 'Cleanup: the overnight test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:heavyTest}' }, expected: 'success|not found' },
   ...[0, 1, 2, 3, 4].map(i => ({ scenario: `Cleanup: overnight probe ${i}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: `WProbeH_${ts}_${i}` }, expected: 'success|not found' })),
-  ...[...ALL, BALL, TABLE].map(name => ({ scenario: `Cleanup: ${name}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: name }, expected: 'success|not found' })),
+  ...[...ALL, BALL, TABLE, SHED, PORCH].map(name => ({ scenario: `Cleanup: ${name}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: name }, expected: 'success|not found' })),
   { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', path: DIR, force: true }, expected: 'success|not found' },
 ];
 

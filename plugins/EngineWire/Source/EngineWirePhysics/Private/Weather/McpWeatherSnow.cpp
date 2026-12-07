@@ -1,10 +1,12 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // What falls, laid on the sites (McpWeather.h). Snow: the water equivalent each site catches, at the snow's density;
-// then Fearing's stability, by angle of repose. A site steeper than it holds no snow: its snow slides to the lowest
-// neighbour below it the way its face sheds (down its slope and off in front of it, never back under it), or falls
-// off the edge straight down onto whatever site lies under it (lost where none does), in one pass from the highest
-// site down since every move goes lower. Then neighbouring snow surfaces steeper than the
+// then Fearing's stability, by angle of repose. A site steeper than it holds no snow: its snow goes down its fall line
+// to the neighbour below it, on the side its face sheds to (down its slope and off in front of it, never back under
+// it), that it drops to most steeply: steepest descent over the snow surface, the D8 rule of flow routing, so snow
+// slides down a roof and drops off a wall to its foot rather than drifting sideways to whichever site in reach holds
+// least. With no such neighbour it falls off the edge straight down onto whatever site lies under it (lost where none
+// does). One pass from the highest site down, since every move goes lower. Then neighbouring snow surfaces steeper than the
 // angle of repose level out, their excess moved downhill, until none is. Snow moves only between neighbours it can
 // reach over the snow: a straight line between them, just above each surface, that no solid crosses (a table top's
 // snow does not pour through the table onto the ground under it). Rain: a water film filled by what each site catches
@@ -100,12 +102,19 @@ void Accumulate(UWorld& World, const FPrecip& Precip, const FSampling& Sampling,
         const double Volume = Sites[I].SnowCm * Sites[I].Area;
         const FVector2D Sheds(Sites[I].Normal.X, Sites[I].Normal.Y);   // downhill on a slope; out from a wall
         int32 To = -1;
+        double Steepest = 0.0;   // the angle below level from this site to the snow surface it drops to
         for (const int32 J : Near[I])
         {
             const FVector2D Way(Sites[J].Pos.X - Sites[I].Pos.X, Sites[J].Pos.Y - Sites[I].Pos.Y);
-            if (Sites[J].Pos.Z < Sites[I].Pos.Z && FVector2D::DotProduct(Way, Sheds) >= 0.0 && (To < 0 || Sites[J].Pos.Z + Sites[J].SnowCm < Sites[To].Pos.Z + Sites[To].SnowCm))
+            const double Drop = Sites[I].Pos.Z - (Sites[J].Pos.Z + Sites[J].SnowCm);
+            if (Sites[J].Pos.Z >= Sites[I].Pos.Z || Drop <= 0.0 || FVector2D::DotProduct(Way, Sheds) < 0.0)
             {
-                To = J;
+                continue;
+            }
+            const double Descent = FMath::Atan2(Drop, Way.Size());   // straight down a wall is 90 degrees
+            if (To < 0 || Descent > Steepest)
+            {
+                To = J, Steepest = Descent;
             }
         }
         To = To >= 0 ? To : Below(World, Grid, I, Sampling.Channel);
