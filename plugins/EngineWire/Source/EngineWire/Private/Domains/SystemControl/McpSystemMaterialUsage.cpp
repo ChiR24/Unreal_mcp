@@ -1,5 +1,6 @@
 #include "Domains/SystemControl/McpSystemPrivate.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
+#include "Domains/MaterialAuthoring/Properties/McpMatUsage.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SkinnedMeshComponent.h"
@@ -258,6 +259,13 @@ TArray<TSharedPtr<FJsonValue>> McpMissingMaterialUsage(UObject *Asset)
                     McpCheckComponent(Part, Node->GetVariableName().ToString(), Out);
                 }
             }
+        }
+        // What its graphs give a skeletal, instanced or spline mesh component at run time (a Set Material node).
+        for (const McpMaterialUsage::FRunTimeUse &Use : McpMaterialUsage::RunTimeUses(Blueprint))
+        {
+            McpCheckUsage(Use.Material,
+                          Use.Usage == MATUSAGE_SkeletalMesh ? McpSkeletalNeed : Use.Usage == MATUSAGE_SplineMesh ? McpSplineNeed : McpInstancedNeed,
+                          Use.Node, Out);
         }
     }
     return Out;

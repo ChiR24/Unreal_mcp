@@ -1,4 +1,5 @@
 #include "Domains/MaterialAuthoring/McpMatPrivate.h"
+#include "Domains/MaterialAuthoring/Properties/McpMatUsage.h"
 
 #include "Editor.h"
 #include "Materials/MaterialInstance.h"
@@ -238,3 +239,46 @@ bool HandleSetMaterialUsage(UEngineWireSubsystem* Bridge, const FString& Request
     return true;
 }
 } // namespace McpMaterialAuthoringHandlers
+
+namespace McpMaterialUsage
+{
+FEnsured Ensure(TConstArrayView<UMaterialInterface*> Materials, EMaterialUsage Usage)
+{
+    using namespace McpMaterialAuthoringHandlers;
+    FEnsured Out;
+    const bool bPlaying = GEditor && GEditor->IsPlayingSessionInEditor();
+    TSet<UMaterialInterface*> Seen;
+    for (UMaterialInterface* Material : Materials)
+    {
+        UMaterialInterface* Owner = Material ? FlagOwner(Material) : nullptr;
+        bool bSeen = false;
+        Seen.Add(Owner, &bSeen);
+        if (!Owner || bSeen || UsageFlag(Owner, Usage))
+        {
+            continue;
+        }
+        const UMaterial* Base = Owner->GetMaterial();
+        if (Base && Base->bUsedAsSpecialEngineMaterial)
+        {
+            continue;  // the engine's own fallbacks draw on every kind of mesh
+        }
+        FString Why = McpSafeOperations::IsEngineContentPackage(Owner->GetOutermost()->GetName()) ? TEXT("engine content is not changed")
+                      : bPlaying ? TEXT("usage flags change only while the editor is not playing") : TEXT("");
+        if (Why.IsEmpty())
+        {
+            SetFlag(Owner, Usage, true);
+            Why = UsageFlag(Owner, Usage) ? TEXT("")
+                  : Base && !Base->bAutomaticallySetUsageInEditor ? TEXT("Automatically Set Usage in Editor is off on its base material")
+                                                                  : TEXT("its material domain draws on no mesh");
+        }
+        if (Why.IsEmpty())
+        {
+            RefreshLoadedInstances(Owner);
+            Out.Set.Add(Owner);
+            continue;
+        }
+        Out.Missing.Add(FString::Printf(TEXT("%s (%s): %s"), *Owner->GetPathName(), *UsageName(Usage), *Why));
+    }
+    return Out;
+}
+} // namespace McpMaterialUsage
