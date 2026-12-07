@@ -1,0 +1,57 @@
+#include "Foundation/BridgeHelpers/Blueprints/McpBPDiag.h"
+
+#include "Editor.h"
+#include "Editor/TransBuffer.h"
+#include "UObject/Class.h"
+#include "UObject/UObjectGlobals.h"
+
+namespace
+{
+// The object itself or one of its outers is an instance of a class a compile replaced: a REINST_ widget, or a text
+// block inside its widget tree, which keeps that widget (and what it points at) alive just the same.
+const UObject* StaleSelfOrOuter(const UObject* Object)
+{
+    for (const UObject* At = Object; At; At = At->GetOuter())
+    {
+        if (!At->IsA<UClass>() && At->GetClass()->HasAnyClassFlags(CLASS_NewerVersionExists))
+        {
+            return At;
+        }
+    }
+    return nullptr;
+}
+}
+
+bool McpUndoHistoryHoldsStale(FString& OutHeld)
+{
+    if (!GEditor || !GEditor->Trans)
+    {
+        return false;
+    }
+    // The engine clears the history itself when play ends if it holds a play-session object; a play world torn down
+    // by the game's own OpenLevel before then is the one that leaks.
+    if (GEditor->Trans->ContainsPieObjects())
+    {
+        OutHeld = TEXT("an object of the running play session");
+        return true;
+    }
+    UTransBuffer* Buffer = Cast<UTransBuffer>(GEditor->Trans);
+    if (!Buffer)
+    {
+        return false;
+    }
+    // Every object the history keeps alive, as the garbage collector sees it.
+    TArray<UObject*> Held;
+    FReferenceFinder Finder(Held, nullptr, false, false, false, false);
+    UTransBuffer::AddReferencedObjects(Buffer, Finder);
+    for (const UObject* Object : Held)
+    {
+        if (const UObject* Stale = Object ? StaleSelfOrOuter(Object) : nullptr)
+        {
+            OutHeld = FString::Printf(TEXT("%s (an instance of %s, a class a compile replaced)"), *Stale->GetPathName(),
+                                      *Stale->GetClass()->GetName());
+            return true;
+        }
+    }
+    return false;
+}

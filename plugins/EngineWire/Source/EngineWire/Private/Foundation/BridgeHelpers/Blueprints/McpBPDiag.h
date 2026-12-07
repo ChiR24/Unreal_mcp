@@ -31,6 +31,10 @@ inline FString McpBlueprintStatusName(EBlueprintStatus Status) {
   return McpEnumName(Status).RightChop(3); // "BS_UpToDate" -> "UpToDate"
 }
 
+// Whether the editor's undo history still references an instance of a class a compile replaced (or an object inside
+// one) or an object of a running play session; OutHeld names the first one found. McpBPUndoPins.cpp.
+bool McpUndoHistoryHoldsStale(FString &OutHeld);
+
 // Compiles and fills Out with compilerStatus/compiled/errorCount/warningCount
 // and a `diagnostics` array of { severity, message }. OutFirstError receives the
 // first error text so a caller can put it straight into a refusal message.
@@ -81,42 +85,18 @@ inline bool McpCompileBlueprintWithDiagnostics(
     }
   }
 
-  // Compiling reinstances every live instance, and the stale ones are garbage
-  // the moment the new class exists. If the undo buffer still references this
-  // blueprint it pins those stale instances -- and anything that outers them (a
-  // designer preview world, a PIE world) can no longer be collected. The next
-  // full GC, which the game itself triggers on the first OpenLevel, then hits
-  // the engine's "Fatal World Leaks" check and takes the whole editor down,
-  // many calls after the compile that caused it. This is the engine's own
-  // remedy for the same situation (Kismet2.cpp, unloading a blueprint): clear
-  // the buffer, but only when the blueprint is actually pinned by it. Losing
-  // undo history beats losing the editor, and the receipt says which happened.
-  //
-  // Two different things can be pinned, and checking only the first is not
-  // enough: IsReferencedByUndoBuffer() asks about the UBlueprint, while the
-  // crash that prompted this pinned an INSTANCE -- a widget of a REINST_ class
-  // sitting in a transient world. So also treat "this class had live instances
-  // when we compiled" as pinned: those instances are exactly the ones the
-  // compile just turned into garbage, and any of them still in the buffer keeps
-  // its world alive.
-  bool bUndoBufferReset = false;
-  bool bHadLiveInstances = false;
-  if (GEditor && GEditor->Trans && Blueprint->GeneratedClass) {
-    for (TObjectIterator<UObject> ObjIt(
-             /*AdditionalExclusionFlags=*/RF_ClassDefaultObject);
-         ObjIt; ++ObjIt) {
-      if (ObjIt->IsA(Blueprint->GeneratedClass)) {
-        bHadLiveInstances = true;
-        break;
-      }
-    }
-  }
-  if (GEditor && GEditor->Trans &&
-      (bHadLiveInstances ||
-       FKismetEditorUtilities::IsReferencedByUndoBuffer(Blueprint))) {
+  // Compiling reinstances every live instance, and the replaced ones are garbage the moment the new class exists.
+  // Whatever the undo history references it keeps alive, and with it everything that object points at: the crash
+  // this guards against was a widget of a REINST_ class in the history holding its play world, which the game's first
+  // OpenLevel then found leaked ("Fatal World Leaks"), many calls after the compile. The engine moves its undo history
+  // onto the new instances as it reinstances them, so the history is cleared only when it still holds a replaced
+  // instance (or something inside one) or an object of a running play session; clearing it on every compile of a
+  // Blueprint with live instances took every editor user's undo history with it.
+  FString StaleHeld;
+  const bool bUndoBufferReset = McpUndoHistoryHoldsStale(StaleHeld);
+  if (bUndoBufferReset) {
     GEditor->Trans->Reset(NSLOCTEXT("EngineWire", "McpCompiledBlueprint",
                                     "Compiled Blueprint (automation)"));
-    bUndoBufferReset = true;
   }
 
   if (Out.IsValid()) {
@@ -130,9 +110,10 @@ inline bool McpCompileBlueprintWithDiagnostics(
         Undo->SetBoolField(TEXT("undoable"), false);
         Undo->SetStringField(TEXT("reasonCode"), TEXT("UNDO_CLEARED_BY_COMPILE"));
         Undo->SetStringField(TEXT("reason"),
-                             TEXT("The compile after this edit cleared the editor's undo history: a Blueprint the undo "
-                                  "history holds would keep its preview or play world alive and crash the editor at "
-                                  "the next full garbage collection."));
+                             FString::Printf(TEXT("The compile after this edit cleared the editor's undo history: it held "
+                                                  "%s, which would keep a replaced or play-session object alive and "
+                                                  "crash the editor at the next full garbage collection."),
+                                             *StaleHeld));
         Out->SetObjectField(TEXT("undo"), Undo);
       }
     }
