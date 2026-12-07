@@ -11,14 +11,16 @@
  * patches, and the exposed patches get their predicted share. Powder (50 kg/m^3, 25 degree repose) lies 8 cm and slides
  * off the 30 degree slab; flakes at 0.5 m/s in a 0.5 m/s wind come in at 45 degrees; a drizzle fills 0.8 of a 0.25 mm
  * film; a draft pass keeps to its site budget; a heavy wet snowfall (24 cm on the roof) is written at a 30 cm scale
- * with probes of its own. Missing actors and Play are refused.
+ * with probes of its own. A low table (a 5 cm top 60 cm up, closer to the floor than the snow's neighbour reach at a
+ * 60 cm site size) keeps its 4 cm, and the floor under it stays bare: snow moves only where no solid lies between.
+ * Missing actors and Play are refused.
  */
 
 import { runToolTests } from '../../test-runner.mjs';
 
 const ts = Date.now();
 const DIR = `/Game/WeatherSurfaces_${ts}`;
-const FLOOR = `WFloor_${ts}`, ROOF = `WRoof_${ts}`, BOX = `WBox_${ts}`, SLAB = `WSlab_${ts}`, BALL = `WBall_${ts}`;
+const FLOOR = `WFloor_${ts}`, ROOF = `WRoof_${ts}`, BOX = `WBox_${ts}`, SLAB = `WSlab_${ts}`, BALL = `WBall_${ts}`, TABLE = `WTable_${ts}`;
 const ALL = [FLOOR, ROOF, BOX, SLAB];
 const Y = 60000;
 const R = 'structuredContent.result';
@@ -59,6 +61,10 @@ const testCases = [
     { path: `${R}.points.1.wetness`, equals: 1, label: 'the open floor is fully wet' }] },
   { scenario: 'AUDIT: a drizzle below the drying rate', toolName: 'animation_physics', arguments: { action: 'audit_weather_surfaces', actorNames: ALL, precipitation: 'rain', rateMmH: 0.1, hours: 3, ...SAMPLE, points: [AT.open] }, expected: 'success', timeoutMs: 600000, assertions: [
     { path: `${R}.points.0.wetness`, equals: 0, label: 'it dries as fast as it falls' }] },
+  { scenario: 'Setup: a low table, 60 cm up, off by itself', toolName: 'control_actor', arguments: { action: 'spawn', classPath: CUBE, actorName: TABLE, location: { x: 500, y: Y - 600, z: 60 }, scale: [1.8, 0.8, 0.05] }, expected: 'success' },
+  { scenario: 'AUDIT: the table top keeps its snow and none pours through it onto the floor under it', toolName: 'animation_physics', arguments: { action: 'audit_weather_surfaces', actorNames: [FLOOR, TABLE], precipitation: 'snow', rateMmH: 2, hours: 2, rays: 96, siteCm: 60, points: [{ x: 500, y: Y - 600, z: 65 }, { x: 500, y: Y - 600, z: 0 }] }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.points.0.snowCm`, approximately: 4, tolerance: 0.2, label: 'the table top holds the open depth' },
+    { path: `${R}.points.1.snowCm`, equals: 0, label: 'the floor under the table stays bare' }] },
   { scenario: 'Setup: a ball, far off', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Sphere', actorName: BALL, location: { x: 0, y: Y + 4000, z: 50 } }, expected: 'success' },
   { scenario: 'ERROR: a budget of fewer sites than the ball has triangles', toolName: 'animation_physics', arguments: { action: 'audit_weather_surfaces', actorNames: [BALL], precipitation: 'snow', maxSites: 100 }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: no such actor', toolName: 'animation_physics', arguments: { action: 'audit_weather_surfaces', actorNames: [`Nothing_${ts}`] }, expected: 'error|ACTOR_NOT_FOUND' },
@@ -118,7 +124,7 @@ const testCases = [
   ...[0, 1, 2, 3, 4].map(i => ({ scenario: `Cleanup: probe ${i}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: `WProbe_${ts}_${i}` }, expected: 'success|not found' })),
   { scenario: 'Cleanup: the overnight test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:heavyTest}' }, expected: 'success|not found' },
   ...[0, 1, 2, 3, 4].map(i => ({ scenario: `Cleanup: overnight probe ${i}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: `WProbeH_${ts}_${i}` }, expected: 'success|not found' })),
-  ...[...ALL, BALL].map(name => ({ scenario: `Cleanup: ${name}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: name }, expected: 'success|not found' })),
+  ...[...ALL, BALL, TABLE].map(name => ({ scenario: `Cleanup: ${name}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: name }, expected: 'success|not found' })),
   { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', path: DIR, force: true }, expected: 'success|not found' },
 ];
 
