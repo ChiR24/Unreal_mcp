@@ -40,10 +40,11 @@ struct FGrid
 	void Init(const FBox3d& Box, double InVoxel, int32 Pad, float Value);
 };
 
-/** A stroke: a chain of points with a radius each, added, carved or inflated with blend Blend (cm). */
+/** A stroke: a chain of points with a radius each, added, carved or inflated with blend Blend (cm), or painted: the
+ *  surface inside the swept chain takes its material and the shape is left as it is. */
 struct FStroke
 {
-	enum class EOp : uint8 { Add, Carve, Inflate };
+	enum class EOp : uint8 { Add, Carve, Inflate, Paint };
 	EOp Op = EOp::Add;
 	TArray<FVector3d> Points;
 	TArray<double> Radii;

@@ -44,7 +44,7 @@ bool HandleCompileSculpt(UEngineWireSubsystem& Self, const FString& RequestId, c
 	bool bAdds = Source.NumTriangles() > 0;
 	for (const FStrokeSpec& S : Strokes)
 	{
-		if (S.Stroke.Op != FStroke::EOp::Carve) Box += S.Stroke.Bounds();
+		if (S.Stroke.Op != FStroke::EOp::Carve && S.Stroke.Op != FStroke::EOp::Paint) Box += S.Stroke.Bounds();
 		bAdds |= S.Stroke.Op == FStroke::EOp::Add;
 		MaxBlend = FMath::Max(MaxBlend, S.Stroke.Blend);
 	}
@@ -61,7 +61,10 @@ bool HandleCompileSculpt(UEngineWireSubsystem& Self, const FString& RequestId, c
 	FGrid Grid;
 	Grid.Init(Box, Voxel, Pad, float(Band));
 	const int64 Inside = Source.NumTriangles() > 0 ? Solidify(Source, Band, Grid) : 0;
-	for (const FStrokeSpec& S : Strokes) ApplyStroke(S.Stroke, Band, Grid);
+	for (const FStrokeSpec& S : Strokes)
+	{
+		if (S.Stroke.Op != FStroke::EOp::Paint) ApplyStroke(S.Stroke, Band, Grid);
+	}
 	McpSpatial::FMesh Mesh = Extract(Grid);
 	if (Mesh.NumTriangles() == 0) return Fail(TEXT("The sculpt leaves no solid (every stroke carves, or the source has no inside)."), TEXT("EMPTY_RESULT"));
 	const double RawVolume = Volume(Mesh);
@@ -82,7 +85,21 @@ bool HandleCompileSculpt(UEngineWireSubsystem& Self, const FString& RequestId, c
 	const double MaxVolumeChange = McpCharJson::Number(Payload, TEXT("maxVolumeChange"), 0.01, 0.0, 1.0);
 	int32 Failed = 0;
 	const TSharedPtr<FJsonObject> Rules = Prove(Mesh, Grid, Strokes, Tolerance, RawVolume, MaxVolumeChange, Failed);
-	AssignGroups(Mesh, Source.NumTriangles() > 0 ? &Source : nullptr, Strokes);
+	TArray<int32> Painted;
+	AssignGroups(Mesh, Source.NumTriangles() > 0 ? &Source : nullptr, Strokes, Painted);
+	// paint: each paint stroke reached some of the surface (one that reaches none marks nothing, which is a mistake).
+	int32 Paints = 0, PaintMissed = 0;
+	for (int32 S = 0; S < Strokes.Num(); ++S)
+	{
+		if (Strokes[S].Stroke.Op != FStroke::EOp::Paint) continue;
+		++Paints;
+		PaintMissed += Painted[S] == 0 ? 1 : 0;
+	}
+	if (Paints > 0)
+	{
+		Failed += PaintMissed;
+		Rules->SetObjectField(TEXT("paint"), McpCharJson::Rule(Paints, PaintMissed, FString::Printf(TEXT("%d paint strokes, %d reaching no surface"), Paints, PaintMissed)));
+	}
 	SetVertexNormals(Mesh);
 	int32 Slots = 1;
 	for (const int32 G : Mesh.TriGroups) Slots = FMath::Max(Slots, G + 1);
@@ -119,6 +136,15 @@ bool HandleCompileSculpt(UEngineWireSubsystem& Self, const FString& RequestId, c
 	Result->SetNumberField(TEXT("vertices"), Mesh.Positions.Num());
 	Result->SetNumberField(TEXT("triangles"), Mesh.NumTriangles());
 	Result->SetNumberField(TEXT("materialSlots"), Slots);
+	if (Paints > 0)
+	{
+		TArray<TSharedPtr<FJsonValue>> PaintedOut;
+		for (int32 S = 0; S < Strokes.Num(); ++S)
+		{
+			if (Strokes[S].Stroke.Op == FStroke::EOp::Paint) PaintedOut.Add(MakeShared<FJsonValueNumber>(Painted[S]));
+		}
+		Result->SetArrayField(TEXT("painted"), PaintedOut);
+	}
 	Result->SetNumberField(TEXT("mu"), Mu);
 	Result->SetNumberField(TEXT("extractedVolume"), RawVolume);
 	Result->SetNumberField(TEXT("volume"), FinalVolume);
@@ -126,8 +152,8 @@ bool HandleCompileSculpt(UEngineWireSubsystem& Self, const FString& RequestId, c
 	Result->SetNumberField(TEXT("laplacianVolumeChange"), RawVolume != 0.0 ? (LaplacianVolume - RawVolume) / RawVolume : 0.0);
 	Result->SetArrayField(TEXT("changedAssets"), {MakeShared<FJsonValueString>(Written->GetPathName())});
 	Result->SetNumberField(TEXT("seconds"), FPlatformTime::Seconds() - Start);
-	const FString Message = FString::Printf(TEXT("Sculpted %s: %d triangles on a %d x %d x %d grid, %s (%d failed)."), *Written->GetPathName(), Mesh.NumTriangles(), Grid.Dims.X, Grid.Dims.Y, Grid.Dims.Z,
-		Failed == 0 ? TEXT("every rule held") : TEXT("rules failed"), Failed);
+	const FString Verdict = Failed == 0 ? FString(TEXT("every rule held")) : FString::Printf(TEXT("%d check%s did not hold"), Failed, Failed == 1 ? TEXT("") : TEXT("s"));
+	const FString Message = FString::Printf(TEXT("Sculpted %s: %d triangles on a %d x %d x %d grid, %s."), *Written->GetPathName(), Mesh.NumTriangles(), Grid.Dims.X, Grid.Dims.Y, Grid.Dims.Z, *Verdict);
 	Self.SendAutomationResponse(Socket, RequestId, true, Message, Result);
 	return true;
 }

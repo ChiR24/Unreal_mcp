@@ -43,13 +43,15 @@ struct FOptions
 	double AoDistance = 0.0;
 	int32 Padding = 4;
 	double CurvatureScale = 0.0; // |H| that maps to full curvature (0: the 98th percentile)
+	TArray<FLinearColor> SlotColors; // linear colour per high slot: when given, the BaseColor map is baked too
 };
 
 /** One tile's maps, linear floats, before quantization: Normal (3, tangent space), Height (1, cm signed), AO (1),
- *  BentNormal (3, tangent space), Curvature (1, 1/cm signed), ID (3, linear colour); HitNormal (3, world) for the proof. */
+ *  BentNormal (3, tangent space), Curvature (1, 1/cm signed), ID (3, linear colour), with slot colours BaseColor (3,
+ *  linear: the colour of the high slot the ray found; empty without them); HitNormal (3, world) for the proof. */
 struct FTileMaps
 {
-	FBakeImage Normal, Height, Ao, Bent, Curvature, Id, HitNormal, Frame;
+	FBakeImage Normal, Height, Ao, Bent, Curvature, Id, Color, HitNormal, Frame;
 	int32 Texels = 0, Hits = 0;
 };
 

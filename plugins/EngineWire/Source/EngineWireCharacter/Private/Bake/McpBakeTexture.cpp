@@ -24,6 +24,7 @@ struct FMap
 constexpr FMap MapTable[] = {
 	{TEXT("Normal"), &FTileMaps::Normal, EEncoding::Vector}, {TEXT("AO"), &FTileMaps::Ao, EEncoding::Unit8}, {TEXT("Curvature"), &FTileMaps::Curvature, EEncoding::Signed8},
 	{TEXT("BentNormal"), &FTileMaps::Bent, EEncoding::Vector}, {TEXT("Height"), &FTileMaps::Height, EEncoding::Signed16}, {TEXT("ID"), &FTileMaps::Id, EEncoding::Srgb},
+	{TEXT("BaseColor"), &FTileMaps::Color, EEncoding::Srgb},
 };
 
 ETextureSourceFormat FormatOf(EEncoding E)
@@ -87,6 +88,7 @@ bool WriteTextures(const TArray<FTileMaps>& Tiles, const FString& Folder, const 
 	const int32 R = Tiles[0].Normal.W;
 	for (const FMap& Map : MapTable)
 	{
+		if ((Tiles[0].*Map.Image).W == 0) continue; // a map this bake was not asked for (BaseColor without slot colours)
 		const FString Name = FString::Printf(TEXT("T_%s_%s"), *Base, Map.Name), Path = Folder / Name;
 		const double Range = Map.Encoding == EEncoding::Signed16 ? HeightRange : CurvatureScale;
 		UTexture2D* Texture = LoadObject<UTexture2D>(nullptr, *(Path + TEXT(".") + Name), nullptr, LOAD_NoWarn | LOAD_Quiet);

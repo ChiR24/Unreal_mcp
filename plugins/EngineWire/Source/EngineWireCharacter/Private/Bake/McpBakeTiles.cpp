@@ -64,6 +64,7 @@ TArray<FTileMaps> BakeTiles(const FLow& Low, const FHigh& High, const FOptions& 
 		M.Bent.Init(R, R, 3);
 		M.Curvature.Init(R, R, 1);
 		M.Id.Init(R, R, 3);
+		if (O.SlotColors.Num()) M.Color.Init(R, R, 3);
 		M.HitNormal.Init(R, R, 3);
 		M.Frame.Init(R, R, 9);
 		// Which low triangle and where each texel centre falls (texel row y at v = (y + 0.5) / R, the engine's top-down V).
@@ -109,6 +110,12 @@ TArray<FTileMaps> BakeTiles(const FLow& Low, const FHigh& High, const FOptions& 
 			const FLinearColor Id = IdColor(High.Group(HitTri));
 			float* Pi = M.Id.At(I % R, I / R);
 			Pi[0] = Id.R, Pi[1] = Id.G, Pi[2] = Id.B;
+			if (M.Color.W)
+			{
+				const FLinearColor& Slot = O.SlotColors[FMath::Clamp(High.Group(HitTri), 0, O.SlotColors.Num() - 1)];
+				float* Pc = M.Color.At(I % R, I / R);
+				Pc[0] = Slot.R, Pc[1] = Slot.G, Pc[2] = Slot.B;
+			}
 			// Ambient occlusion and the bent normal: cosine-weighted rays over the high's hemisphere, the strata turned per texel.
 			FVector3d Hx, Hy, Open = FVector3d::ZeroVector;
 			Frame(Nh, Hx, Hy);
@@ -138,10 +145,12 @@ TArray<FTileMaps> BakeTiles(const FLow& Low, const FHigh& High, const FOptions& 
 		{
 			M.Texels += TexTri[I] != INDEX_NONE ? 1 : 0;
 			M.Hits += Hit[I];
-			for (FBakeImage* Image : {&M.Normal, &M.Height, &M.Ao, &M.Bent, &M.Curvature, &M.Id, &M.HitNormal, &M.Frame}) Image->Filled[I] = Hit[I];
+			for (FBakeImage* Image : {&M.Normal, &M.Height, &M.Ao, &M.Bent, &M.Curvature, &M.Id, &M.Color, &M.HitNormal, &M.Frame})
+				if (Image->W) Image->Filled[I] = Hit[I];
 		}
 		for (FBakeImage* Image : {&M.Normal, &M.Height, &M.Ao, &M.Bent, &M.Curvature}) Dilate(*Image, O.Padding, false);
 		Dilate(M.Id, O.Padding, true);
+		if (M.Color.W) Dilate(M.Color, O.Padding, true);
 	}
 	return Maps;
 }

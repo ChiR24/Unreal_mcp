@@ -50,6 +50,26 @@ bool HandleBakeMeshMaps(UEngineWireSubsystem& Self, const FString& RequestId, co
 	O.AoDistance = McpCharJson::Number(Payload, TEXT("aoDistance"), 0.1 * Diagonal, 1e-3, 1e6);
 	O.CurvatureScale = McpCharJson::Number(Payload, TEXT("curvatureScale"), 0.0, 0.0, 1e6);
 	const int32 Tiles = int32(McpCharJson::Number(Payload, TEXT("tiles"), 1, 1, 10));
+	// slotColors: one sRGB #RRGGBB per slot of the high mesh, baked into BaseColor (painted marks become texture).
+	const TArray<TSharedPtr<FJsonValue>>* Colors = nullptr;
+	if (Payload->TryGetArrayField(TEXT("slotColors"), Colors) && Colors->Num())
+	{
+		int32 Slots = 1;
+		for (const int32 Group : High.Groups) Slots = FMath::Max(Slots, Group + 1);
+		for (const TSharedPtr<FJsonValue>& Value : *Colors)
+		{
+			FString Hex;
+			bool bHex = Value.IsValid() && Value->TryGetString(Hex);
+			const FString Given = Hex;
+			Hex.RemoveFromStart(TEXT("#"));
+			bHex = bHex && Hex.Len() == 6;
+			for (const TCHAR Ch : Hex) bHex = bHex && FChar::IsHexDigit(Ch);
+			if (!bHex) return Fail(FString::Printf(TEXT("slotColors[%d] '%s' is not a #RRGGBB colour"), O.SlotColors.Num(), *Given), TEXT("INVALID_ARGUMENT"));
+			O.SlotColors.Add(FLinearColor::FromSRGBColor(FColor::FromHex(Hex)));
+		}
+		if (O.SlotColors.Num() < Slots)
+			return Fail(FString::Printf(TEXT("slotColors gives %d colours but the high mesh uses slots 0 to %d: give one per slot"), O.SlotColors.Num(), Slots - 1), TEXT("INVALID_ARGUMENT"));
+	}
 	const TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
 	UStaticMesh* Baked = Low;
 	const bool bRepack = McpCharJson::Flag(Payload, TEXT("repack"), true);
@@ -105,8 +125,9 @@ bool HandleBakeMeshMaps(UEngineWireSubsystem& Self, const FString& RequestId, co
 	Result->SetStringField(TEXT("lowMeshPath"), Baked->GetPathName());
 	Result->SetArrayField(TEXT("changedAssets"), Changed);
 	Result->SetNumberField(TEXT("seconds"), FPlatformTime::Seconds() - Start);
-	Self.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Baked six maps of %s onto %s over %d UDIM tile(s) at %d, %s (%d failed)."), *HighAsset->GetName(), *Baked->GetName(), Used,
-		O.Resolution, Failed == 0 ? TEXT("every rule held") : TEXT("rules failed"), Failed), Result);
+	const FString Verdict = Failed == 0 ? FString(TEXT("every rule held")) : FString::Printf(TEXT("%d check%s did not hold"), Failed, Failed == 1 ? TEXT("") : TEXT("s"));
+	Self.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Baked %d maps of %s onto %s over %d UDIM tile(s) at %d, %s."), Textures.Num(), *HighAsset->GetName(), *Baked->GetName(), Used,
+		O.Resolution, *Verdict), Result);
 	return true;
 }
 #else

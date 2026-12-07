@@ -40,6 +40,30 @@ const testCases = [
     { path: `${R}.voxelSize`, equals: 1.5, label: 'the voxel size asked for' },
     { path: `${R}.assetPath`, equals: `${DIR}/SM_Sculpt.SM_Sculpt`, label: 'the folder took the default name' },
   ] },
+  { scenario: 'SCULPT: paint marks an eye and a band on a ball and leaves its shape', toolName: 'manage_geometry', arguments: { action: 'compile_sculpt', strokes: [
+    { points: [{ x: 0, y: 0, z: 0 }], radius: 30, material: 0 },
+    { op: 'paint', points: [{ x: 29, y: 0, z: 8 }], radius: 7, material: 1 },
+    { op: 'paint', points: [{ x: 31, y: 0, z: 8 }], radius: 2.5, material: 2 },
+    { op: 'paint', points: [{ x: -40, y: 0, z: -12 }, { x: 40, y: 0, z: -12 }], radius: 2, material: 3 },
+  ], voxelSize: 0.75, outputPath: `${DIR}/SM_Painted` }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.verdict`, equals: 'pass', label: 'every rule held' },
+    { path: `${R}.rules.paint.checked`, equals: 3, label: 'three paint strokes' },
+    { path: `${R}.rules.paint.failed`, equals: 0, label: 'each reached the surface' },
+    { path: `${R}.materialSlots`, equals: 4, label: 'the ball, the eye, its pupil and the band' },
+    { path: `${R}.painted.0`, gte: 50, label: 'the eye painted' },
+    { path: `${R}.painted.1`, gte: 5, label: 'the pupil painted over the eye' },
+    { path: `${R}.painted.2`, gte: 50, label: 'the band painted' },
+    { path: `${R}.volume`, approximately: 113097, tolerance: 1700, label: 'the shape is the ball alone (4/3 pi 30^3 within 1.5%)' },
+    { path: `${R}.grid.0`, lte: 95, label: 'paint strokes do not grow the grid' },
+  ] },
+  { scenario: 'SCULPT: a paint stroke that reaches no surface fails its rule', toolName: 'manage_geometry', arguments: { action: 'compile_sculpt', strokes: [
+    { points: [{ x: 0, y: 0, z: 0 }], radius: 20, material: 0 },
+    { op: 'paint', points: [{ x: 0, y: 0, z: 200 }], radius: 5, material: 1 },
+  ], voxelSize: 1, outputPath: `${DIR}/SM_PaintMiss` }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.verdict`, equals: 'fail', label: 'the verdict fails' },
+    { path: `${R}.rules.paint.failed`, equals: 1, label: 'the stroke that touched nothing is named' },
+    { path: `${R}.painted.0`, equals: 0, label: 'it painted no triangle' },
+  ] },
   { scenario: 'unit: atlas packing, curvature, hemisphere rays, dilation', toolName: 'system_control', arguments: { action: 'run_tests', filter: 'EngineWire.Character.Bake', maxTests: 5, timeoutSeconds: 60 }, expected: 'success', timeoutMs: 100000, assertions: [{ path: `${R}.allPassed`, equals: true, label: 'every check passed' }] },
   { scenario: 'Setup: the high mesh to bake from', toolName: 'manage_geometry', arguments: { action: 'compile_sculpt', meshPath: SPHERE, strokes: HIGH_STROKES, resolution: 160, outputPath: `${DIR}/SM_Ball_High` }, expected: 'success', timeoutMs: 600000, assertions: [{ path: `${R}.verdict`, equals: 'pass', label: 'a proved sculpt' }] },
   { scenario: 'BAKE: six maps onto the sphere, its chart repacked at one texel density', toolName: 'manage_geometry', arguments: { action: 'bake_mesh_maps', lowMeshPath: SPHERE, highMeshPath: `${DIR}/SM_Ball_High`, name: 'Ball', outputPath: DIR, resolution: 256, padding: 4, aoRays: 16 }, expected: 'success', timeoutMs: 900000, assertions: [
@@ -52,6 +76,13 @@ const testCases = [
     { path: `${R}.textures.ID`, equals: `${DIR}/T_Ball_ID.T_Ball_ID`, label: 'the ID map' },
     { path: `${R}.meanAo`, lte: 0.999, label: 'the dent and ridge occlude' },
   ] },
+  { scenario: 'BAKE: the painted ball\'s slots baked as colour beside the six maps', toolName: 'manage_geometry', arguments: { action: 'bake_mesh_maps', lowMeshPath: SPHERE, highMeshPath: `${DIR}/SM_Painted`, name: 'Painted', outputPath: `${DIR}/Painted`, resolution: 128, rear: 25, slotColors: ['#F4C7A1', '#FAFAFA', '#141420', '#E64640'] }, expected: 'success', timeoutMs: 900000, assertions: [
+    { path: `${R}.verdict`, equals: 'pass', label: 'every rule held' },
+    { path: `${R}.textures.BaseColor`, equals: `${DIR}/Painted/T_Painted_BaseColor.T_Painted_BaseColor`, label: 'the base colour map' },
+    { path: `${R}.rules.stored.checked`, equals: 7, label: 'seven maps read back' },
+    { path: `${R}.coverage`, gte: 0.99, label: 'the rays found the ball inside the sphere' },
+  ] },
+  { scenario: 'ERROR: fewer slot colours than the high mesh has slots', toolName: 'manage_geometry', arguments: { action: 'bake_mesh_maps', lowMeshPath: SPHERE, highMeshPath: `${DIR}/SM_Painted`, outputPath: `${DIR}/Painted`, resolution: 64, rear: 25, slotColors: ['#FFFFFF', '#000000'] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'Setup: a sculpted cube to bake from', toolName: 'manage_geometry', arguments: { action: 'compile_sculpt', meshPath: CUBE, strokes: [{ op: 'carve', points: [{ x: 0, y: 0, z: 50 }], radius: 15, blend: 4 }, { op: 'add', points: [{ x: 50, y: -20, z: 0 }, { x: 50, y: 20, z: 0 }], radius: 4, blend: 3, material: 1 }], resolution: 128, outputPath: `${DIR}/SM_Box_High` }, expected: 'success', timeoutMs: 600000, assertions: [{ path: `${R}.verdict`, equals: 'pass', label: 'a proved sculpt' }] },
   { scenario: 'BAKE: the cube\'s charts equalized and packed over two UDIM tiles', toolName: 'manage_geometry', arguments: { action: 'bake_mesh_maps', lowMeshPath: CUBE, highMeshPath: `${DIR}/SM_Box_High`, name: 'Box', outputPath: DIR, tiles: 2, resolution: 256, rear: 20 }, expected: 'success', timeoutMs: 900000, assertions: [
     { path: `${R}.verdict`, equals: 'pass', label: 'every rule held' },
@@ -75,6 +106,7 @@ const testCases = [
   { scenario: 'ERROR: no high mesh', toolName: 'manage_geometry', arguments: { action: 'bake_mesh_maps', lowMeshPath: SPHERE, highMeshPath: '/Game/Nope/SM_Nope' }, expected: 'error|ASSET_NOT_FOUND' },
   { scenario: 'ERROR: maps outside the project', toolName: 'manage_geometry', arguments: { action: 'bake_mesh_maps', lowMeshPath: SPHERE, highMeshPath: `${DIR}/SM_Ball_High`, outputPath: '/Engine/Baked' }, expected: 'error|INVALID_PATH' },
   { scenario: 'ERROR: only carving leaves nothing to sculpt', toolName: 'manage_geometry', arguments: { action: 'compile_sculpt', strokes: [DRILL] }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: a paint stroke without a material', toolName: 'manage_geometry', arguments: { action: 'compile_sculpt', strokes: [{ points: [{ x: 0, y: 0, z: 0 }], radius: 20 }, { op: 'paint', points: [{ x: 20, y: 0, z: 0 }], radius: 5 }] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: an unknown stroke op', toolName: 'manage_geometry', arguments: { action: 'compile_sculpt', strokes: [{ op: 'smear', points: [{ x: 0, y: 0, z: 0 }] }] }, expected: 'error|INVALID_PARAMETER_VALUE' },
   { scenario: 'ERROR: output outside the project', toolName: 'manage_geometry', arguments: { action: 'compile_sculpt', meshPath: SPHERE, outputPath: '/Engine/SM_Sculpt' }, expected: 'error|INVALID_PATH' },
   { scenario: 'ERROR: a grid too large', toolName: 'manage_geometry', arguments: { action: 'compile_sculpt', meshPath: SPHERE, voxelSize: 0.1 }, expected: 'error|GRID_TOO_LARGE' },

@@ -46,9 +46,10 @@ bool ReadStrokes(const TSharedPtr<FJsonObject>& Payload, TArray<FStrokeSpec>& Ou
 		if (Op == TEXT("add")) Spec.Stroke.Op = FStroke::EOp::Add;
 		else if (Op == TEXT("carve")) Spec.Stroke.Op = FStroke::EOp::Carve;
 		else if (Op == TEXT("inflate")) Spec.Stroke.Op = FStroke::EOp::Inflate;
+		else if (Op == TEXT("paint")) Spec.Stroke.Op = FStroke::EOp::Paint;
 		else
 		{
-			Why = FString::Printf(TEXT("strokes[%d].op '%s' is not add, carve or inflate"), S, *Op);
+			Why = FString::Printf(TEXT("strokes[%d].op '%s' is not add, carve, inflate or paint"), S, *Op);
 			return false;
 		}
 		const TArray<TSharedPtr<FJsonValue>>* Points = nullptr;
@@ -84,6 +85,11 @@ bool ReadStrokes(const TSharedPtr<FJsonObject>& Payload, TArray<FStrokeSpec>& Ou
 			return false;
 		}
 		Spec.Material = int32(McpCharJson::Number(*O, TEXT("material"), -1, -1, 63));
+		if (Spec.Stroke.Op == FStroke::EOp::Paint && Spec.Material < 0)
+		{
+			Why = FString::Printf(TEXT("strokes[%d]: paint needs a material (the slot the surface inside it takes)"), S);
+			return false;
+		}
 		Out.Add(MoveTemp(Spec));
 	}
 	return true;

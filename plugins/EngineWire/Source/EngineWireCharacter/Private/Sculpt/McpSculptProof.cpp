@@ -8,8 +8,10 @@
 
 namespace McpSculpt
 {
-void AssignGroups(McpSpatial::FMesh& Mesh, const McpSpatial::FMesh* Source, TArrayView<const FStrokeSpec> Strokes)
+void AssignGroups(McpSpatial::FMesh& Mesh, const McpSpatial::FMesh* Source, TArrayView<const FStrokeSpec> Strokes, TArray<int32>& OutPainted)
 {
+	TArray<int32> PaintedBy;
+	PaintedBy.Init(INDEX_NONE, Mesh.NumTriangles());
 	McpSpatial::FWindingNumber Tree;
 	if (Source && Source->NumTriangles() > 0) Tree.Build(Source->Positions, Source->Indices);
 	Mesh.TriGroups.Init(0, Mesh.NumTriangles());
@@ -34,7 +36,20 @@ void AssignGroups(McpSpatial::FMesh& Mesh, const McpSpatial::FMesh* Source, TArr
 				Mesh.TriGroups[T] = S.Material;
 			}
 		}
+		for (int32 S = 0; S < Strokes.Num(); ++S)
+		{
+			if (Strokes[S].Stroke.Op == FStroke::EOp::Paint && Strokes[S].Stroke.Distance(C) <= 0.0)
+			{
+				Mesh.TriGroups[T] = Strokes[S].Material;
+				PaintedBy[T] = S;
+			}
+		}
 	});
+	OutPainted.Init(0, Strokes.Num());
+	for (const int32 S : PaintedBy)
+	{
+		if (S != INDEX_NONE) ++OutPainted[S];
+	}
 }
 
 TSharedPtr<FJsonObject> Prove(const McpSpatial::FMesh& Smoothed, const FGrid& Grid, TArrayView<const FStrokeSpec> Strokes, double Tolerance, double RawVolume, double MaxVolumeChange,
@@ -79,7 +94,7 @@ TSharedPtr<FJsonObject> Prove(const McpSpatial::FMesh& Smoothed, const FGrid& Gr
 	for (int32 S = 0; S < Strokes.Num(); ++S)
 	{
 		const FStroke& Stroke = Strokes[S].Stroke;
-		if (Stroke.Op == FStroke::EOp::Inflate) continue;
+		if (Stroke.Op == FStroke::EOp::Inflate || Stroke.Op == FStroke::EOp::Paint) continue;
 		for (int32 P = 0; P < Stroke.Points.Num(); ++P)
 		{
 			if (Stroke.Radii[P] < 1.5 * Grid.Voxel)
@@ -91,7 +106,7 @@ TSharedPtr<FJsonObject> Prove(const McpSpatial::FMesh& Smoothed, const FGrid& Gr
 			for (int32 Later = S + 1; Later < Strokes.Num(); ++Later)
 			{
 				const FStroke& L = Strokes[Later].Stroke;
-				if (L.Op != FStroke::EOp::Inflate && L.Distance(Stroke.Points[P]) < 0.0) bSolid = L.Op == FStroke::EOp::Add;
+				if ((L.Op == FStroke::EOp::Add || L.Op == FStroke::EOp::Carve) && L.Distance(Stroke.Points[P]) < 0.0) bSolid = L.Op == FStroke::EOp::Add;
 			}
 			++Checked;
 			Failed += (Solid.Query(Stroke.Points[P]) >= 0.5) != bSolid ? 1 : 0;

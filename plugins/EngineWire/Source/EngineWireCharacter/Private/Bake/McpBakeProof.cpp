@@ -81,7 +81,7 @@ TSharedPtr<FJsonObject> Prove(const FLow& Low, const TArray<FTileMaps>& Maps, co
 	// normal_decode and height_decode: the stored maps, decoded as a shader would, against what was baked.
 	TArray<double> Angles;
 	double HeightError = 0.0, AoSum = 0.0;
-	for (int32 Tile = 0; Tile < Maps.Num() && Stored.Num() == 6 && Stored[0].Num() == Maps.Num() && Stored[4].Num() == Maps.Num(); ++Tile)
+	for (int32 Tile = 0; Tile < Maps.Num() && Stored.Num() >= 6 && Stored[0].Num() == Maps.Num() && Stored[4].Num() == Maps.Num(); ++Tile)
 	{
 		const FTileMaps& M = Maps[Tile];
 		for (int32 I = 0; I < R * R; ++I)
@@ -106,7 +106,7 @@ TSharedPtr<FJsonObject> Prove(const FLow& Low, const TArray<FTileMaps>& Maps, co
 	Add(TEXT("height_decode"), Decoded, HeightError <= HeightStep ? 0 : 1, FString::Printf(TEXT("stored height off the baked one by at most %.6f cm (one 16-bit step is %.6f cm)"), HeightError, HeightStep));
 	int32 BadStore = 0;
 	for (const TArray<FBakeImage>& Map : Stored) BadStore += Map.Num() == Maps.Num() ? 0 : 1;
-	Add(TEXT("stored"), Stored.Num(), Stored.Num() == 6 ? BadStore : 1, FString::Printf(TEXT("%d textures read back with a block per tile (%d tiles)"), Stored.Num() - BadStore, Maps.Num()));
+	Add(TEXT("stored"), Stored.Num(), Stored.Num() >= 6 ? BadStore : 1, FString::Printf(TEXT("%d textures read back with a block per tile (%d tiles)"), Stored.Num() - BadStore, Maps.Num()));
 	Report->SetNumberField(TEXT("normalErrorP99"), P99);
 	Report->SetNumberField(TEXT("meanAo"), Decoded ? AoSum / Decoded : 0.0);
 	return Rules;

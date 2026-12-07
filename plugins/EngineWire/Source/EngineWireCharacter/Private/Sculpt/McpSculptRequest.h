@@ -21,8 +21,10 @@ bool ReadPoint(const TSharedPtr<FJsonValue>& V, FVector3d& Out);
 /** The payload's strokes (none: an empty list). */
 bool ReadStrokes(const TSharedPtr<FJsonObject>& Payload, TArray<FStrokeSpec>& Out, FString& Why);
 
-/** Each triangle's material: the nearest source triangle's group, or a material stroke's where its surface is nearer. */
-void AssignGroups(McpSpatial::FMesh& Mesh, const McpSpatial::FMesh* Source, TArrayView<const FStrokeSpec> Strokes);
+/** Each triangle's material: the nearest source triangle's group, or a material stroke's where its surface is nearer;
+ *  then each paint stroke in order gives its material to the triangles whose centre lies inside it. OutPainted holds,
+ *  per stroke, the triangles it painted (0 for any other stroke). */
+void AssignGroups(McpSpatial::FMesh& Mesh, const McpSpatial::FMesh* Source, TArrayView<const FStrokeSpec> Strokes, TArray<int32>& OutPainted);
 
 /** The sculpt's checks on the smoothed mesh: manifold (closed, oriented, no crossing faces), field (every vertex within
  *  Tolerance of the sculpted field's zero set), volume (Taubin's change within MaxVolumeChange of the extraction's
