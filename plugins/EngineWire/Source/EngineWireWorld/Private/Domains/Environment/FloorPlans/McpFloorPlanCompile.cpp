@@ -200,6 +200,33 @@ void CommitPlan(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedP
     Result->SetStringField(TEXT("verdict"), Verdict);
     Result->SetArrayField(TEXT("pieces"), Rows);
     Result->SetArrayField(TEXT("stairs"), Stairs);
+    // Each door and window as laid: the middle of its foot in the wall's middle, and how wide it was cut (a door given
+    // no width is made as wide as the level's nav agent passes), so a room can be furnished round its doors.
+    TArray<TSharedPtr<FJsonValue>> Openings;
+    static const TCHAR* const Sides[4] = {TEXT("+X"), TEXT("-X"), TEXT("+Y"), TEXT("-Y")};
+    for (const FOpening& O : Plan.Openings)
+    {
+        const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
+        Row->SetStringField(TEXT("kind"), O.bWindow ? TEXT("window") : TEXT("door"));
+        if (O.B != INDEX_NONE)
+        {
+            Row->SetArrayField(TEXT("between"), {MakeShared<FJsonValueString>(Plan.Rooms[O.A].Name), MakeShared<FJsonValueString>(Plan.Rooms[O.B].Name)});
+        }
+        else
+        {
+            Row->SetStringField(TEXT("room"), Plan.Rooms[O.A].Name);
+            if (O.Side >= 0 && O.Side < 4) Row->SetStringField(TEXT("side"), Sides[O.Side]);
+        }
+        const FVector2D Mid = O.Axis == 0 ? FVector2D(0.5 * (O.Lo + O.Hi), O.Line) : FVector2D(O.Line, 0.5 * (O.Lo + O.Hi));
+        Row->SetArrayField(TEXT("at"), Numbers(FVector(FVector2D(Plan.Origin) + Mid, Plan.Elevation(Plan.Rooms[O.A].Storey) + O.Sill)));
+        Row->SetStringField(TEXT("wallAlong"), O.Axis == 0 ? TEXT("X") : TEXT("Y"));
+        Row->SetNumberField(TEXT("widthCm"), FMath::RoundToDouble((O.Hi - O.Lo) * 10.0) / 10.0);
+        Row->SetNumberField(TEXT("heightCm"), O.Height);
+        if (O.bWindow) Row->SetNumberField(TEXT("sillCm"), O.Sill);
+        if (O.bAgentWidth) Row->SetBoolField(TEXT("widthForAgent"), true);
+        Openings.Add(MakeShared<FJsonValueObject>(Row));
+    }
+    Result->SetArrayField(TEXT("openings"), Openings);
     if (Layout.IsValid())
     {
         // The plan the program was laid into, so it can be built again or edited by hand as storeys.

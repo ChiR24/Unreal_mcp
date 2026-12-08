@@ -3,7 +3,7 @@
 // landing; an attic over the landing) with doors, a window, stairs from the living room and a ramp from the landing is
 // laid as floors, walls, ceilings, roofs and steps that share no volume, and every room is walked to from outside its
 // front door, built of cubes or of planes; labels follow the patterns given; a dry run lays nothing; a door wider than its wall, stairs in rooms too
-// small, a ramp that cuts its room apart, rooms that overlap and a mesh that is not there are refused; with solid the shell is one watertight Manifold mesh, its openings cut, walked on the level nav mesh, and a solid of planes is refused; a room program is laid by CP-SAT (every room joined to the entrance) and proved, and a program that cannot fill its footprint or be laid is refused. (tests/mcp-tools/world/compile-floor-plan.test.mjs)
+// small, a ramp that cuts its room apart, rooms that overlap and a mesh that is not there are refused; with solid the shell is one watertight Manifold mesh, its openings cut, walked on the level nav mesh, and a solid of planes is refused; a room program is laid by CP-SAT (every room joined to the entrance) and proved, and a program that cannot fill its footprint or be laid is refused; each opening comes back as cut, and a bath 2 m deep is walked to while a closet with no door is not. (tests/mcp-tools/world/compile-floor-plan.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
 
@@ -56,6 +56,13 @@ const testCases = [
     { path: 'structuredContent.result.counts.roof', gte: 2, label: 'a roof over the bedroom and one over the attic' },
     { path: 'structuredContent.result.pieces', includesObject: { label: `${HOUSE}_Wall_S1_001`, kind: 'wall', storey: 1 }, label: 'labelled by the pattern (the first wall laid: the footing where the stairwell meets the outer wall)' },
     { path: 'structuredContent.result.pieces', includesObject: { label: `${HOUSE}_Step_Living_1`, kind: 'stairs', room: 'Living' }, label: 'a step named for its room' },
+    { path: 'structuredContent.result.openings', length: 6, label: 'every opening as cut' },
+    { path: 'structuredContent.result.openings', includesObject: { kind: 'window', room: 'Living', side: '+Y', wallAlong: 'X', widthCm: 150, heightCm: 120, sillCm: 90 }, label: 'the window as asked' },
+    { path: 'structuredContent.result.openings', includesObject: { kind: 'door', between: { 0: 'Hall', 1: 'Kitchen' }, widthForAgent: true, wallAlong: 'Y' }, label: 'a door given no width made as wide as the nav agent passes' },
+    { path: 'structuredContent.result.openings.2.room', equals: 'Hall', label: 'the front door, in the order asked' },
+    { path: 'structuredContent.result.openings.2.at.0', equals: 1500300, label: 'in the middle of the hall\'s south wall' },
+    { path: 'structuredContent.result.openings.2.at.1', equals: -600000, label: 'on the wall line' },
+    { path: 'structuredContent.result.openings.2.at.2', equals: 0, label: 'at the floor' },
     { path: 'structuredContent.result.navigation.holds', equals: true, label: 'the level navigation holds the shell' },
     { path: 'structuredContent.result.navigation.layersPerTile', gte: 4, label: 'three storeys and a roof stack at least 4 layers' },
     { path: 'structuredContent.result.proof.rules.level_navigation.failed', equals: 0, label: 'judged' },
