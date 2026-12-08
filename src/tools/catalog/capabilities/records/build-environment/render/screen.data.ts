@@ -41,5 +41,5 @@ export const RENDER_SCREEN_RECORDS: readonly CapabilityRecordSource[] = [
   R('create_scene_capture_cube', 'Create a cube scene capture actor.', { name: P.name, location: P.location, rotation: P.rotation }),
   R('configure_capture_source', 'Configure scene capture source.', { captureSource: { type: 'string', description: 'What the capture renders: FinalColorLDR, SceneColorHDR, SceneDepth, BaseColor, Normal or an SCS_ value. Required.' } }, ['captureSource']),
   R('assign_render_target', 'Assign a render target to a scene capture.', { actorName: P.actorName, renderTargetPath: P.renderTargetPath }),
-  R('capture_scene', 'Trigger a scene capture on an actor.', { actorName: P.actorName }),
+  R('capture_scene', 'Trigger a scene capture on an actor. The textures it shows are first streamed in at the mips its own view needs (the streamer knows only viewports and players), waiting up to 10 s; texturesStillStreaming counts the requests that wait left unfinished.', { actorName: P.actorName }),
 ];
