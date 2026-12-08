@@ -107,6 +107,8 @@ const testCases = [
   { scenario: 'ERROR: get_plugin_info on a plugin nobody installed', toolName: 'system_control', arguments: { action: 'get_plugin_info', pluginName: 'NoSuchPluginAnywhere' }, expected: 'error|PLUGIN_NOT_FOUND' },
   // The engine turns on every plugin a loading plugin lists, whatever the project file says, so a disable that would not
   // hold is refused with what keeps the plugin on, and nothing is written: enabling it again then has nothing to change.
+  // It is enabled first, so the project file loads it whatever it said before the run.
+  { scenario: 'SETUP: enable_plugin on a plugin EngineWire lists', toolName: 'system_control', arguments: { action: 'enable_plugin', pluginName: 'OnlineSubsystem' }, expected: 'success' },
   { scenario: 'ERROR: disable_plugin on a plugin EngineWire lists', toolName: 'system_control', arguments: { action: 'disable_plugin', pluginName: 'OnlineSubsystem' }, expected: 'error|PLUGIN_STILL_NEEDED', assertions: [
     { path: 'structuredContent.message', includes: 'EngineWire', label: 'names EngineWire as what keeps it on' },
   ] },
