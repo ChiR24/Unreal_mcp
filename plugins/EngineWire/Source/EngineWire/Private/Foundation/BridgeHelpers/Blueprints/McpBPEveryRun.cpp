@@ -10,6 +10,8 @@
 #include "K2Node_ExecutionSequence.h"
 #include "K2Node_MacroInstance.h"
 #include "K2Node_MultiGate.h"
+#include "K2Node_Switch.h"
+#include "K2Node_SwitchEnum.h"
 #include "K2Node_Timeline.h"
 
 namespace
@@ -62,22 +64,70 @@ EMcpPassOn McpHowItGoesOn(const UEdGraphNode* Node, TArray<const UEdGraphPin*>& 
     const bool bOneOf = Name.Equals(TEXT("IsValid"), ESearchCase::IgnoreCase) || Name.Equals(TEXT("FlipFlop"), ESearchCase::IgnoreCase);
     return bOneOf ? EMcpPassOn::OneOf : EMcpPassOn::None;
   }
+  // A Switch without a Default exit runs no case when the value matches none; one on an enum has a case per value.
+  const UK2Node_Switch* Switch = Cast<UK2Node_Switch>(Node);
+  if (Switch && !Switch->bHasDefaultPin && !Switch->IsA<UK2Node_SwitchEnum>()) return EMcpPassOn::None;
   // A Branch, a Switch, an impure cast, a call whose enum is its exits: one of them each run.
   return Exits.Num() > 1 ? EMcpPassOn::OneOf : EMcpPassOn::All;
 }
 
-// What runs every time a node runs, each node's answer kept. A node reached again while its own answer is being worked
-// out (an exec loop) answers nothing: only what is sure without going round is kept.
+bool McpIsPure(const UEdGraphNode* Node)
+{
+  return Node && !Node->Pins.ContainsByPredicate([](const UEdGraphPin* Each) { return McpIsExec(Each); });
+}
+
+// The pure nodes Node reads, and those they read: each runs again for every node that reads it. An exec node's output
+// holds what its own run left there, so it is not followed.
+void McpAddReads(const UEdGraphNode* Node, TSet<const UEdGraphNode*>& Into)
+{
+  TArray<const UEdGraphNode*> Open = {Node};
+  while (Open.Num() > 0)
+  {
+    for (const UEdGraphPin* Pin : Open.Pop()->Pins)
+    {
+      if (!Pin || McpIsExec(Pin) || Pin->Direction != EGPD_Input) continue;
+      for (const UEdGraphPin* Link : Pin->LinkedTo)
+      {
+        const UEdGraphNode* Read = Link ? Link->GetOwningNode() : nullptr;
+        if (McpIsPure(Read) && !Into.Contains(Read))
+        {
+          Into.Add(Read);
+          Open.Add(Read);
+        }
+      }
+    }
+  }
+}
+
+// What runs every time a node runs. A node reached again while its own answer is being worked out (an exec loop)
+// answers nothing: only what is sure without going round is kept. An answer cut short by a loop back to a node further
+// up the walk holds only inside that walk, so it is kept for reuse only once the walk is back at that node; the same
+// graph then gives the same answer whichever way of a Branch is walked first. With reads, each node's answer holds the
+// pure nodes it reads, so a read on every way of a Branch is kept where the ways meet.
 struct FMcpEveryRun
 {
+  bool bWithReads = false;
   TMap<const UEdGraphNode*, TSet<const UEdGraphNode*>> Known;
-  TSet<const UEdGraphNode*> Walking;
+  TMap<const UEdGraphNode*, int32> Walking; // each node being worked out, with its depth in the walk
+  int32 Budget = 1000000;                   // walks past it answer nothing: fewer nodes named, never more
 
-  TSet<const UEdGraphNode*> Of(const UEdGraphNode* Node)
+  // OutCut: the shallowest depth of a node being worked out that this answer stopped at, MAX_int32 when none.
+  TSet<const UEdGraphNode*> Of(const UEdGraphNode* Node, int32& OutCut)
   {
+    OutCut = MAX_int32;
     if (const TSet<const UEdGraphNode*>* Done = Known.Find(Node)) return *Done;
-    if (Walking.Contains(Node) || Walking.Num() >= 2048) return {};
-    Walking.Add(Node);
+    if (const int32* Depth = Walking.Find(Node))
+    {
+      OutCut = *Depth;
+      return {};
+    }
+    if (Walking.Num() >= 2048 || --Budget < 0)
+    {
+      OutCut = 0;
+      return {};
+    }
+    const int32 Mine = Walking.Num();
+    Walking.Add(Node, Mine);
     TArray<const UEdGraphPin*> Exits;
     const EMcpPassOn How = McpHowItGoesOn(Node, Exits);
     TSet<const UEdGraphNode*> Runs;
@@ -87,15 +137,22 @@ struct FMcpEveryRun
       TSet<const UEdGraphNode*> Through;
       for (const UEdGraphPin* Link : Exit->LinkedTo)
       {
-        if (const UEdGraphNode* Next = Link ? Link->GetOwningNode() : nullptr) Through.Append(Of(Next));
+        int32 Cut = MAX_int32;
+        if (const UEdGraphNode* Next = Link ? Link->GetOwningNode() : nullptr) Through.Append(Of(Next, Cut));
+        OutCut = FMath::Min(OutCut, Cut);
       }
       // All: each exit's runs add up. OneOf: only what every exit leads to (an unwired exit leads to nothing).
       Runs = How == EMcpPassOn::All ? Runs.Union(Through) : (bFirst ? Through : Runs.Intersect(Through));
       bFirst = false;
     }
     Runs.Add(Node);
+    if (bWithReads) McpAddReads(Node, Runs);
     Walking.Remove(Node);
-    Known.Add(Node, Runs);
+    if (OutCut >= Mine)
+    {
+      Known.Add(Node, Runs);
+      OutCut = MAX_int32;
+    }
     return Runs;
   }
 };
@@ -113,30 +170,15 @@ TSet<const UEdGraphNode*> McpRunsEveryTime(const UEdGraphNode* Event)
 {
   if (!Event) return {};
   FMcpEveryRun EveryRun;
-  return EveryRun.Of(Event);
+  int32 Cut = MAX_int32;
+  return EveryRun.Of(Event, Cut);
 }
 
 TSet<const UEdGraphNode*> McpRunsEveryTimeWithReads(const UEdGraphNode* Event)
 {
-  TSet<const UEdGraphNode*> Runs = McpRunsEveryTime(Event);
-  TArray<const UEdGraphNode*> Open = Runs.Array();
-  while (Open.Num() > 0)
-  {
-    for (const UEdGraphPin* Pin : Open.Pop()->Pins)
-    {
-      if (!Pin || McpIsExec(Pin) || Pin->Direction != EGPD_Input) continue;
-      for (const UEdGraphPin* Link : Pin->LinkedTo)
-      {
-        const UEdGraphNode* Read = Link ? Link->GetOwningNode() : nullptr;
-        // Only a pure node runs because it is read; an exec node's output holds what its own run left there.
-        const bool bPure = Read && !Read->Pins.ContainsByPredicate([](const UEdGraphPin* Each) { return McpIsExec(Each); });
-        if (bPure && !Runs.Contains(Read))
-        {
-          Runs.Add(Read);
-          Open.Add(Read);
-        }
-      }
-    }
-  }
-  return Runs;
+  if (!Event) return {};
+  FMcpEveryRun EveryRun;
+  EveryRun.bWithReads = true;
+  int32 Cut = MAX_int32;
+  return EveryRun.Of(Event, Cut);
 }

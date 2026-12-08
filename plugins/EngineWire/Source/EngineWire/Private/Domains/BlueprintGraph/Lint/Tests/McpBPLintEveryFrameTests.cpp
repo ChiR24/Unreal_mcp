@@ -6,12 +6,15 @@
 #include "EdGraphSchema_K2.h"
 #include "Engine/Blueprint.h"
 #include "Engine/BlueprintGeneratedClass.h"
+#include "Engine/EngineTypes.h"
 #include "GameFramework/Actor.h"
 #include "K2Node_CallFunction.h"
 #include "K2Node_Event.h"
 #include "K2Node_ExecutionSequence.h"
 #include "K2Node_IfThenElse.h"
 #include "K2Node_SpawnActorFromClass.h"
+#include "K2Node_SwitchEnum.h"
+#include "K2Node_SwitchInteger.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Kismet2/KismetEditorUtilities.h"
@@ -20,6 +23,8 @@
 #include "UObject/Package.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpBPLintEveryFrameTest, "EngineWire.BlueprintGraph.Lint.EveryFrame",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpBPLintEveryFrameWaysTest, "EngineWire.BlueprintGraph.Lint.EveryFrameWays",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 namespace
@@ -47,6 +52,23 @@ UK2Node_CallFunction* AddCall(UEdGraph* Graph, UClass* Owner, FName Function)
 UEdGraphPin* Exec(UEdGraphNode* Node, FName Name)
 {
     return Node->FindPinChecked(Name);
+}
+
+// A Switch on Integer with one case, 0, and its Default exit on or off.
+UK2Node_SwitchInteger* AddSwitch(UEdGraph* Graph, bool bDefault)
+{
+    FGraphNodeCreator<UK2Node_SwitchInteger> Creator(*Graph);
+    UK2Node_SwitchInteger* Switch = Creator.CreateNode();
+    Switch->bHasDefaultPin = bDefault;
+    Switch->AllocateDefaultPins();
+    Creator.Finalize();
+    Switch->AddPinToSwitchNode();
+    return Switch;
+}
+
+UK2Node_CallFunction* AddPrint(UEdGraph* Graph)
+{
+    return AddCall(Graph, UKismetSystemLibrary::StaticClass(), GET_FUNCTION_NAME_CHECKED(UKismetSystemLibrary, PrintString));
 }
 } // namespace
 
@@ -113,6 +135,110 @@ bool FMcpBPLintEveryFrameTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("tick_heavy names two nodes"), Named.Num(), 2);
     TestTrue(TEXT("the search every frame and the spawn every frame"), Named.Contains(Search) && Named.Contains(Flood));
     TestFalse(TEXT("not the spawn behind the range check, nor the search after the wait"), Named.Contains(Fire) || Named.Contains(Later));
+    Package->MarkAsGarbage();
+    return true;
+}
+
+// The ways a run can leave a node, as a reviewer met them: a Switch whose value can match no case, a loop reached first
+// from either way of a Branch, a pure value read on both ways of a Branch.
+bool FMcpBPLintEveryFrameWaysTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    UPackage* Package = CreatePackage(*FString::Printf(TEXT("/Temp/McpLintEveryFrameWays_%s"), *FGuid::NewGuid().ToString(EGuidFormats::Digits)));
+    UBlueprint* Blueprint = FKismetEditorUtilities::CreateBlueprint(AActor::StaticClass(), Package, TEXT("BP_Ways"), BPTYPE_Normal,
+                                                                    UBlueprint::StaticClass(), UBlueprintGeneratedClass::StaticClass());
+    UEdGraph* Graph = Blueprint && Blueprint->UbergraphPages.Num() > 0 ? Blueprint->UbergraphPages[0] : nullptr;
+    if (!TestNotNull(TEXT("an Actor Blueprint with an event graph"), Graph))
+    {
+        Package->MarkAsGarbage();
+        return false;
+    }
+    const UEdGraphSchema* Schema = Graph->GetSchema();
+    const FName Then = UEdGraphSchema_K2::PN_Then;
+    const FName Execute = UEdGraphSchema_K2::PN_Execute;
+    const FName SearchName = GET_FUNCTION_NAME_CHECKED(UGameplayStatics, GetAllActorsOfClass);
+
+    // A Switch on Integer with only case 0: a value of 1 runs nothing, so the spawn on case 0 runs only some times.
+    UK2Node_CallFunction* Start = AddPrint(Graph);
+    UK2Node_SwitchInteger* NoDefault = AddSwitch(Graph, false);
+    UK2Node_SpawnActorFromClass* OnZero = AddNode<UK2Node_SpawnActorFromClass>(Graph);
+    Schema->TryCreateConnection(Exec(Start, Then), Exec(NoDefault, Execute));
+    Schema->TryCreateConnection(Exec(NoDefault, TEXT("0")), Exec(OnZero, Execute));
+    TestTrue(TEXT("no Default exit, one case: the Switch runs, the spawn on its case does not every time"),
+             McpRunsEveryTime(Start).Contains(NoDefault) && !McpRunsEveryTime(Start).Contains(OnZero));
+
+    // With the Default exit wired to where case 0 goes, that node runs every time.
+    UK2Node_CallFunction* StartDefault = AddPrint(Graph);
+    UK2Node_SwitchInteger* WithDefault = AddSwitch(Graph, true);
+    UK2Node_CallFunction* Met = AddCall(Graph, UGameplayStatics::StaticClass(), SearchName);
+    Schema->TryCreateConnection(Exec(StartDefault, Then), Exec(WithDefault, Execute));
+    Schema->TryCreateConnection(Exec(WithDefault, TEXT("0")), Exec(Met, Execute));
+    Schema->TryCreateConnection(WithDefault->GetDefaultPin(), Exec(Met, Execute));
+    TestTrue(TEXT("case 0 and Default meet: every time"), McpRunsEveryTime(StartDefault).Contains(Met));
+
+    // A Switch on an enum has a case for each value and no Default: where all its cases meet runs every time.
+    UK2Node_CallFunction* StartEnum = AddPrint(Graph);
+    FGraphNodeCreator<UK2Node_SwitchEnum> EnumCreator(*Graph);
+    UK2Node_SwitchEnum* OnEnum = EnumCreator.CreateNode();
+    OnEnum->SetEnum(StaticEnum<EComponentMobility::Type>());
+    OnEnum->AllocateDefaultPins();
+    EnumCreator.Finalize();
+    UK2Node_CallFunction* AllCases = AddCall(Graph, UGameplayStatics::StaticClass(), SearchName);
+    Schema->TryCreateConnection(Exec(StartEnum, Then), Exec(OnEnum, Execute));
+    int32 Cases = 0;
+    for (UEdGraphPin* Pin : OnEnum->Pins)
+    {
+        if (Pin->Direction == EGPD_Output && Pin->PinType.PinCategory == UEdGraphSchema_K2::PC_Exec)
+        {
+            Cases += Schema->TryCreateConnection(Pin, Exec(AllCases, Execute)) ? 1 : 0;
+        }
+    }
+    TestTrue(TEXT("an enum Switch's cases all lead to the search"), Cases >= 2);
+    TestTrue(TEXT("every case of an enum Switch meets: every time"), McpRunsEveryTime(StartEnum).Contains(AllCases));
+
+    // Start -> Branch: one way to B, the other to A, and A -> B; B -> C (a Branch) whose true way goes back to A. Every
+    // run reaches B, whichever way of the first Branch is walked first.
+    for (const bool bBFirst : {true, false})
+    {
+        UK2Node_CallFunction* Root = AddPrint(Graph);
+        UK2Node_IfThenElse* Split = AddNode<UK2Node_IfThenElse>(Graph);
+        UK2Node_CallFunction* A = AddPrint(Graph);
+        UK2Node_CallFunction* B = AddCall(Graph, UGameplayStatics::StaticClass(), SearchName);
+        UK2Node_IfThenElse* C = AddNode<UK2Node_IfThenElse>(Graph);
+        Schema->TryCreateConnection(Exec(Root, Then), Exec(Split, Execute));
+        Schema->TryCreateConnection(Split->GetThenPin(), Exec(bBFirst ? static_cast<UEdGraphNode*>(B) : A, Execute));
+        Schema->TryCreateConnection(Split->GetElsePin(), Exec(bBFirst ? static_cast<UEdGraphNode*>(A) : B, Execute));
+        Schema->TryCreateConnection(Exec(A, Then), Exec(B, Execute));
+        Schema->TryCreateConnection(Exec(B, Then), Exec(C, Execute));
+        Schema->TryCreateConnection(C->GetThenPin(), Exec(A, Execute));
+        const TSet<const UEdGraphNode*> Runs = McpRunsEveryTime(Root);
+        TestTrue(bBFirst ? TEXT("loop, B's way first: B and C run every time, A does not")
+                         : TEXT("loop, A's way first: B and C run every time, A does not"),
+                 Runs.Contains(B) && Runs.Contains(C) && !Runs.Contains(A));
+    }
+
+    // Start -> Branch: true -> Print X (reads the game name) -> Print Z (reads the user name); false -> Print Y (reads the
+    // game name). The game name is read every time; the user name only on one way.
+    UK2Node_CallFunction* ReadRoot = AddPrint(Graph);
+    UK2Node_IfThenElse* Ways = AddNode<UK2Node_IfThenElse>(Graph);
+    UK2Node_CallFunction* PrintX = AddPrint(Graph);
+    UK2Node_CallFunction* PrintY = AddPrint(Graph);
+    UK2Node_CallFunction* PrintZ = AddPrint(Graph);
+    UK2Node_CallFunction* GameName = AddCall(Graph, UKismetSystemLibrary::StaticClass(), GET_FUNCTION_NAME_CHECKED(UKismetSystemLibrary, GetGameName));
+    UK2Node_CallFunction* UserName = AddCall(Graph, UKismetSystemLibrary::StaticClass(), GET_FUNCTION_NAME_CHECKED(UKismetSystemLibrary, GetPlatformUserName));
+    Schema->TryCreateConnection(Exec(ReadRoot, Then), Exec(Ways, Execute));
+    Schema->TryCreateConnection(Ways->GetThenPin(), Exec(PrintX, Execute));
+    Schema->TryCreateConnection(Exec(PrintX, Then), Exec(PrintZ, Execute));
+    Schema->TryCreateConnection(Ways->GetElsePin(), Exec(PrintY, Execute));
+    const FName InString = TEXT("InString");
+    TestTrue(TEXT("the game name feeds both prints"), Schema->TryCreateConnection(GameName->GetReturnValuePin(), PrintX->FindPinChecked(InString)) &&
+                                                       Schema->TryCreateConnection(GameName->GetReturnValuePin(), PrintY->FindPinChecked(InString)));
+    TestTrue(TEXT("the user name feeds the print on one way"), Schema->TryCreateConnection(UserName->GetReturnValuePin(), PrintZ->FindPinChecked(InString)));
+    const TSet<const UEdGraphNode*> WithReads = McpRunsEveryTimeWithReads(ReadRoot);
+    TestTrue(TEXT("read on both ways: the game name runs every time"), WithReads.Contains(GameName));
+    TestFalse(TEXT("read on one way: the user name does not"), WithReads.Contains(UserName));
+    TestFalse(TEXT("neither print runs every time"), WithReads.Contains(PrintX) || WithReads.Contains(PrintY) || WithReads.Contains(PrintZ));
+    TestFalse(TEXT("without reads, no pure node is listed"), McpRunsEveryTime(ReadRoot).Contains(GameName));
     Package->MarkAsGarbage();
     return true;
 }
