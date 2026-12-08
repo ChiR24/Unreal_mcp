@@ -137,7 +137,8 @@ export type CapabilityPolicy = {
   readonly consent: (typeof CONSENT_MODES)[number];
   readonly dataAccess: (typeof DATA_ACCESS_CLASSES)[number];
   /** Input parameters that, when a call sends them, demand a stricter scope as well as requiredScope (never
-   *  instead: membership is exact-set): sample_motion's inputs press keys in the game, so they also need write. */
+   *  instead: membership is exact-set): sample_motion's inputs press keys in the game, so they also need write. A
+   *  parameter sent as nothing (false, null, an empty list or object) raises nothing, here and in consentRaisedBy. */
   readonly raisedBy?: Readonly<Record<string, (typeof POLICY_SCOPES)[number]>>;
   /** Input parameters that, when a call sends them, demand a stricter consent than the record's own: sample_motion's
    *  calls run functions as call_actor_function does, so they need its elevated grant (describe with that param mints

@@ -82,7 +82,7 @@ export const GRAPH_CODE_RECORDS: readonly CapabilityRecordSource[] = [
       code: { type: 'string', maxLength: CODE_MAX_LENGTH, description: 'One or more (event Name [(Params)] stmts...) and (fn Name (Params) stmts...) forms, as read_graph_as_code prints them; ; comments are ignored except the node ids gotos name.' },
       graphName: { type: 'string', description: 'The event graph (event) forms go into (default: the first). An (fn) form always goes into its own function.' },
       codeOnly: { type: 'boolean', description: 'Only the code in the reply (default true): nodes and links are left out, nodeCount and linkCount stay, as read_graph_as_code codeOnly does. The code carries every node id a later write or goto needs; false lists the nodes (with their GUIDs) and links too.' },
-      replace: { type: 'boolean', description: 'true lets the write remove statement nodes of the bodies it rewrites that the code does not keep by id (needs destructive scope and an explicit consent grant; leave it out otherwise). Without it a write that would remove any is refused with REMOVES_NODES, nothing changed, and wouldRemove lists them (id, nodeId, title).' },
+      replace: { type: 'boolean', description: 'true lets the write remove statement nodes of the bodies it rewrites that the code does not keep by id (needs destructive scope and an explicit consent grant; false or left out needs neither). Without it a write that would remove any is refused with REMOVES_NODES, nothing changed, and wouldRemove lists them (id, nodeId, title).' },
     },
     required: ['blueprintPath', 'code'],
     outputProps: {
