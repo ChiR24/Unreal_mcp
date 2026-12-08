@@ -7,6 +7,7 @@
 
 #include "Domains/ControlActor/Placement/McpPlacementMount.h"
 #include "Domains/ControlActor/Placement/Room/McpRoomShape.h"
+#include "Domains/ControlActor/Placement/Room/McpWalkFix.h"
 #include "Domains/ControlActor/Relations/McpRelations.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -233,6 +234,12 @@ bool HandleAuditInterior(UEngineWireSubsystem& Bridge, const FString& RequestId,
         {
             Actors.Add(*It);
         }
+    }
+    // With no frontAccess, each piece as declared on it (compile_interior declares each floor piece it lays, set_transform's
+    // access the others: McpWalkFix.h), so a room is audited as it was proved; one declaring nothing at a side.
+    for (AActor* Actor : Payload->HasField(TEXT("frontAccess")) ? TArray<AActor*>() : Actors)
+    {
+        if (McpPlacement::DeclaredAccess(*Actor) == McpPlacement::EAccess::Front) Front.Add(Actor);
     }
     // The user's brief (pinned for the room), each rule entailed by what this audit checks or named, and judged as it stands.
     TArray<FBriefRule> Given;

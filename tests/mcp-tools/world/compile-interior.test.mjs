@@ -7,7 +7,8 @@
 // pushed into the doorway fails the doors rule, furnishing again lays the same pieces rather than doubling them, a room
 // too small for what is asked is proved impossible with the conflicting rule named, a vase on a book on a desk named top
 // first stands supported, a chair 90 cm before a table that holds only on finer nav cells names them and is laid on
-// them, and bad requests (two items each on the other) are refused. An armchair walked to at its front within 70 cm of
+// them, and bad requests (two items each on the other) are refused. A chair with its front against a table is audited at
+// its front when asked or declared so, at any side otherwise. An armchair walked to at its front within 70 cm of
 // the table it faces comes back impossible with its nearest rooms (corrections): near loosened by a walkway, then walked
 // to at a side, each laid and walked on the nav mesh, and the first laid as its call asks.
 // (tests/mcp-tools/world/compile-interior.test.mjs)
@@ -194,6 +195,18 @@ const testCases = [
     { path: 'structuredContent.result.rules.reach.failed', equals: 1, label: 'the chair not reached at its front' },
     { path: 'structuredContent.result.verdict', equals: 'fail', label: 'failed' },
   ] },
+  // Given no frontAccess, the audit judges each piece as declared on it: nothing declared, the chair is walked to at a side;
+  // declared used from its front, at its front, against the table.
+  { scenario: 'AUDIT: given no frontAccess and nothing declared, the chair is walked to at a side', toolName: 'build_environment', arguments: { action: 'audit_interior', roomActor: N('Slab'), actors: [N('Armchair'), N('LowTable')] }, expected: 'success', timeoutMs: 120000, assertions: [
+    { path: 'structuredContent.result.rules.reach.failed', equals: 0, label: 'both reached' },
+    { path: 'structuredContent.result.verdict', equals: 'pass', label: 'pass' },
+  ] },
+  { scenario: 'Setup: the chair declared used from its front', toolName: 'control_actor', arguments: { action: 'set_transform', actorNames: [N('Armchair')], offset: [0, 0, 0], access: { [N('Armchair')]: 'front' } }, expected: 'success' },
+  { scenario: 'AUDIT: given no frontAccess, the chair is judged as declared: at its front, against the table', toolName: 'build_environment', arguments: { action: 'audit_interior', roomActor: N('Slab'), actors: [N('Armchair'), N('LowTable')] }, expected: 'success', timeoutMs: 120000, assertions: [
+    { path: 'structuredContent.result.rules.reach.failed', equals: 1, label: 'the chair not reached at its front' },
+    { path: 'structuredContent.result.verdict', equals: 'fail', label: 'failed' },
+  ] },
+  { scenario: 'Setup: the declaration cleared', toolName: 'control_actor', arguments: { action: 'set_transform', actorNames: [N('Armchair')], offset: [0, 0, 0], access: { [N('Armchair')]: 'shape' } }, expected: 'success' },
   { scenario: 'COMPILE: walked to at its front and within 70 cm of the table it faces cannot both hold', toolName: 'build_environment', arguments: { action: 'compile_interior', roomActor: N('Slab'), items: [
     { name: N('Armchair'), actor: N('Armchair') }, { name: N('LowTable'), actor: N('LowTable') }], relations: [`${N('Armchair')} facing ${N('LowTable')}`, `${N('Armchair')} near ${N('LowTable')} within 70`], correctionSeconds: 40, seed: 3 }, expected: 'success', timeoutMs: 120000, captureResult: [0, 1].flatMap((k) => ['items', 'relations', 'layoutHint'].map((f) => ({ key: `c${k}${f}`, fromField: `result.corrections.${k}.call.${f}` }))), assertions: [
     { path: 'structuredContent.result.outcome', equals: 'impossible', label: 'no layout: a person stands squarely before its front, not past a corner' },

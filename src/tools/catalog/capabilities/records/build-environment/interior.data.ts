@@ -55,7 +55,7 @@ export const INTERIOR_RECORDS: readonly CapabilityRecordSource[] = [
     inputProps: {
       ...ROOM,
       actors: { type: 'array', items: { type: 'string' }, description: 'The pieces (labels or names); default every piece compile_interior laid in the room.' },
-      frontAccess: { type: 'array', items: { type: 'string' }, description: 'Pieces reached at their front (+X) rather than any side.' },
+      frontAccess: { type: 'array', items: { type: 'string' }, description: 'Pieces reached at their front (+X) rather than any side. Left out: each piece as declared on it (compile_interior declares the pieces it lays, set_transform access the others), one declaring nothing at a side.' },
       relations: { type: 'array', items: { type: 'string' }, description: 'Relations to judge: "Lamp on Desk", "Chair facing Desk", "Sofa near TV within 300".' },
       ...BRIEF,
     },
