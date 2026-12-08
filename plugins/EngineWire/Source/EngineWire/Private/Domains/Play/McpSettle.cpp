@@ -59,8 +59,9 @@ bool Fail(UEngineWireSubsystem& Bridge, const FRun& Run, const FString& RequestI
 }
 
 // One editor frame of the run; false once it has answered.
-bool Step(UEngineWireSubsystem& Bridge, FRun& Run, const FString& RequestId, const TSharedPtr<FMcpBridgeWebSocket>& Socket)
+bool Step(UEngineWireSubsystem& Bridge, const TSharedRef<FRun>& Shared, const FString& RequestId, const TSharedPtr<FMcpBridgeWebSocket>& Socket)
 {
+    FRun& Run = *Shared;
     if (!GEditor)
     {
         // The editor is going away: the run's settings are put back and nothing is left to run or to answer.
@@ -108,17 +109,17 @@ bool Step(UEngineWireSubsystem& Bridge, FRun& Run, const FString& RequestId, con
     }
     // The edit happens now, long after the handler returned: inside the request's brackets again, so the reply gets
     // the undo block and the placement checks, and the journal says this server moved the actors.
-    Bridge.RunLatentReply(RequestId, TEXT("control_actor settle_physics"), [&Bridge, &Run, &RequestId, &Socket]() {
+    Bridge.RunLatentReply(RequestId, TEXT("control_actor settle_physics"), [Self = &Bridge, Shared, RequestId, Socket]() {
         FString Code;
         FString Message;
-        const int32 Kept = Keep(Run, Code, Message);
+        const int32 Kept = Keep(*Shared, Code, Message);
         if (Kept == INDEX_NONE)
         {
-            Bridge.SendAutomationError(Socket, RequestId, TEXT("The resting poses were not kept: ") + Message, Code);
+            Self->SendAutomationError(Socket, RequestId, TEXT("The resting poses were not kept: ") + Message, Code);
             return;
         }
-        const TSharedPtr<FJsonObject> Result = Reply(Run, Kept, Message);
-        Bridge.SendAutomationResponse(Socket, RequestId, true, Message, Result);
+        const TSharedPtr<FJsonObject> Result = Reply(*Shared, Kept, Message);
+        Self->SendAutomationResponse(Socket, RequestId, true, Message, Result);
     });
     return false;
 }
@@ -231,7 +232,7 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
     FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([WeakBridge, Run, RequestId, Socket](float) {
         UEngineWireSubsystem* Self = WeakBridge.Get();
         GSettling = GSettling && Self;
-        return Self && Step(*Self, *Run, RequestId, Socket);
+        return Self && Step(*Self, Run.ToSharedRef(), RequestId, Socket);
     }), 0.0f);
     return true;
 }

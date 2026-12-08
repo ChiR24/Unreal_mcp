@@ -61,6 +61,12 @@ bool FMcpRuntimeServerTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("a notification gets no answer"), McpRuntimeAnswer(TEXT(R"({"jsonrpc":"2.0","method":"notifications/initialized"})")).IsEmpty());
     TestTrue(TEXT("an unknown capability is an error result"),
              McpRuntimeAnswer(TEXT(R"({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"unreal","arguments":{"operation":"execute","capability":"runtime.nope"}}})")).Contains(TEXT("\"isError\":true")));
+    // A name past what an FName holds is refused before any read makes one of it (it would assert and end the game).
+    const FString LongKey = FString::ChrN(NAME_SIZE + 976, TEXT('K'));
+    const FString Refused = McpRuntimeAnswer(FString::Printf(TEXT(R"({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"unreal","arguments":{"operation":"execute","capability":"runtime.press_key","params":{"key":"%s"}}}})"), *LongKey));
+    TestTrue(TEXT("a key name longer than a name holds is refused"), Refused.Contains(TEXT("\"isError\":true")) && Refused.Contains(TEXT("INVALID_ARGUMENT: params.key is longer")));
+    const FString Nested = McpRuntimeAnswer(FString::Printf(TEXT(R"({"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"unreal","arguments":{"operation":"execute","capability":"runtime.get_transform","params":{"actorName":"Cube","extra":["a","%s"]}}}})"), *LongKey));
+    TestTrue(TEXT("so is one inside an array, named by where it is"), Nested.Contains(TEXT("INVALID_ARGUMENT: params.extra[1] is longer")));
     FString Error;
     const TSharedPtr<FJsonObject> Listed = McpRuntimeRead(TEXT("runtime.list_actors"), nullptr, Error);
     TestTrue(TEXT("list_actors reads the world it finds"), Listed.IsValid() && Listed->HasField(TEXT("totalCount")));

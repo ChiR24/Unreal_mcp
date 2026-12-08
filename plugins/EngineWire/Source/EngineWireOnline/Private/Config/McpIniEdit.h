@@ -23,6 +23,25 @@ FString DefaultFile(const TCHAR* Name);
  */
 bool Write(const FString& File, const FString& Branch, const FString& Section, const FString& Key, const TArray<FString>& Values, bool bArray = false);
 
+/**
+ * A config file as it was before a call wrote it, byte for byte, to put back when a later step fails. Whether the file
+ * was there is kept apart from whether it was read: Take refuses a file that is there and cannot be read (nothing may
+ * be written then, as it could not be put back), and Restore deletes only a file Take found absent.
+ */
+struct FFileBefore
+{
+	/** Reads File the first time (later calls answer as the first did); false, with OutWhy, for a file it cannot read. */
+	bool Take(const FString& File, FString& OutWhy);
+	/** File as Take found it: its bytes written back, or the file deleted when there was none. False, with OutWhy. */
+	bool Restore(FString& OutWhy) const;
+
+private:
+	enum class EState : uint8 { Untaken, Absent, Read, Unreadable };
+	EState State = EState::Untaken;
+	FString Path;
+	TArray<uint8> Bytes;
+};
+
 /** The string fields of a config struct value: (Name="A",Id=B) as Name -> A, Id -> B. */
 TMap<FString, FString> ParseStruct(const FString& Value);
 

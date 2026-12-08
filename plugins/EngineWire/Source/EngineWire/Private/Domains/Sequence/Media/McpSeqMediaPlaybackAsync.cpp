@@ -84,7 +84,7 @@ void FinishMediaPlayback(TSharedRef<FMediaPlaybackWaitState> State,
 
   // Inside the request's brackets (its principal, the change watch, the journal): from a ticker it was sent outside them.
   if (UEngineWireSubsystem *Subsystem = State->Subsystem.Get()) {
-    Subsystem->RunLatentReply(State->RequestId, TEXT("manage_sequence play_media"), [&]() {
+    Subsystem->RunLatentReply(State->RequestId, TEXT("manage_sequence play_media"), [Subsystem, State, bSuccess, Message, ErrorCode]() {
       Subsystem->SendAutomationResponse(State->Socket, State->RequestId, bSuccess, Message, State->Result, ErrorCode);
     });
   }

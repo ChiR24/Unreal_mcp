@@ -196,7 +196,7 @@ bool HandlePlanRoadNetwork(UEngineWireSubsystem& Bridge, const FString& RequestI
         Run->bStopped = !Live || FPlatformTime::Seconds() >= End;
         FString Message;
         const TSharedPtr<FJsonObject> Result = NetworkReply(*Run, Message);
-        Self->RunLatentReply(RequestId, TEXT("build_environment plan_road_network"), [&]() { Self->SendAutomationResponse(Socket, RequestId, true, Message, Result); });
+        Self->RunLatentReply(RequestId, TEXT("build_environment plan_road_network"), [Self, Socket, RequestId, Message, Result]() { Self->SendAutomationResponse(Socket, RequestId, true, Message, Result); });
         return false;
     }), 0.0f);
     return true;

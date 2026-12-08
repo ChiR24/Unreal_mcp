@@ -43,6 +43,23 @@ function waitUnlessAborted(ms: number, signal: AbortSignal): Promise<void> {
 }
 const isAbort = (error: unknown): boolean => error instanceof DOMException && error.name === 'AbortError';
 
+/** Whether a message whose send failed can go to the editor's new port: one the old editor refused the connection for
+ * never reached it, and one that changes nothing (a read, or the gateway's search and describe) is safe to send twice.
+ * Any other call may have run before the connection broke, so sending it again could run it twice. */
+export function resendable(message: { method?: string; params?: Record<string, unknown> }, error: unknown): boolean {
+  if ((error as { code?: unknown } | undefined)?.code === 'ECONNREFUSED') return true;
+  if (message.method !== 'tools/call') return true;
+  const operation = (message.params?.arguments as { operation?: unknown } | undefined)?.operation;
+  return operation === 'search' || operation === 'describe';
+}
+
+/** The answer to a call that may have run on an editor that went away while a new one listens elsewhere: what happened,
+ * and where the next call goes (the new editor, which answers), or why nothing answers now. */
+export function outcomeUnknownText(failed: string, now: EndpointChoice): string {
+  const said = `The connection to the editor broke after this call was sent (${failed}), and the editor now listens on another port: the call may have run before it stopped, so it was not sent again. Check what it changed before sending it again.`;
+  return now.upstream ? `${said} The next call goes to the editor at ${now.upstream}.` : `${said} ${notConnectedText(now)}`;
+}
+
 /** The seconds to wait before sending again when the editor refused a call for its rate limit (HTTP 429 with the
  * RATE_LIMITED error and a retryAfterSeconds of at most a minute), else undefined. A session-limit 429 is not this. */
 export function rateLimitWait(res: Upstream): number | undefined {
@@ -289,9 +306,13 @@ export function startNativeProxy(options: NativeProxyOptions = {}): { close: () 
         res = await post(message, current, relay);
       } catch (error) {
         if (session === current) { session = undefined; log.warn(`lost ${current.upstream}: ${String(error)}`); }
-        // The editor restarted on another port (endpoint.json moved): the call never reached it, so send it there.
+        // The editor restarted on another port (endpoint.json moved): a call the old one never took, or a read, goes there.
+        // One that may have run is answered as such instead of being sent again.
         const now = where().upstream;
-        if (!moved && now && now !== current.upstream && !isAbort(error)) { moved = true; continue; }
+        if (!moved && now && now !== current.upstream && !isAbort(error)) {
+          if (resendable(message, error)) { moved = true; continue; }
+          throw Object.assign(error instanceof Error ? error : new Error(String(error)), { outcomeUnknown: true });
+        }
         throw error;
       }
       // 404 = the editor restarted and forgot the session; the call never ran, so open a new one and resend.
@@ -327,10 +348,12 @@ export function startNativeProxy(options: NativeProxyOptions = {}): { close: () 
   };
 
   const offline = (message: Message, error: unknown): Message => {
-    const { code, choice } = (error ?? {}) as { code?: unknown; choice?: EndpointChoice };
+    const { code, choice, outcomeUnknown } = (error ?? {}) as { code?: unknown; choice?: EndpointChoice; outcomeUnknown?: boolean };
     // No editor to send to (endpoint.json says it closed or died): what the file says. Else why the send failed.
+    const failed = typeof code === 'string' ? code : String(error);
     const why = code === 'NO_EDITOR' && choice ? notConnectedText(choice)
-      : `${notConnectedText(where())} (${typeof code === 'string' ? code : String(error)})`;
+      : outcomeUnknown ? outcomeUnknownText(failed, where())
+      : `${notConnectedText(where())} (${failed})`;
     const results: Record<string, unknown> = {
       'tools/list': { tools: servedTools },
       'tools/call': { content: [{ type: 'text', text: why }], isError: true },

@@ -322,31 +322,3 @@ bool UEngineWireSubsystem::RunHandlerInProcess(const FString &RequestId, const F
   const FAutomationHandler *Handler = AutomationHandlers.Find(Action);
   return Handler && (*Handler)(RequestId, Action, Payload, Socket);
 }
-
-void UEngineWireSubsystem::RunLatentReply(const FString &RequestId, const FString &Action, TFunctionRef<void()> Work) {
-  if (bProcessingAutomationRequest) {
-    Work(); // inside a dispatch already: its brackets are open, and opening them again would end them
-    return;
-  }
-  // The caller's principal, as for a dispatch: the save and property sinks hold a latent edit to its paths too.
-  FMcpCapabilityPrincipal Caller;
-  const bool bKnownCaller = McpPrequeueGate::FindRequestPrincipal(RequestId, Caller);
-  const McpCapabilityPrincipal::FActiveRequestScope CallerScope(bKnownCaller ? &Caller : nullptr);
-  const FMcpSaveValidationScope SaveValidation;
-  // As for a dispatch: a dialog the edit raises answers its default instead of blocking the game thread.
-  TGuardValue<bool> UnattendedScriptGuard(GIsRunningUnattendedScript, true);
-  bProcessingAutomationRequest = true;
-  BeginErrorCapture();
-  ReturnHeldWarnings(RequestId);
-  McpChangeWatch::Begin(RequestId);
-  McpUndoLedger::Begin(RequestId);
-  McpChangeJournal::BeginRequest(RequestId, Action);
-  Work();
-  McpUndoLedger::Flush();
-  if (FMcpInflightLedger::Get().IsOpen(RequestId)) HoldCapturedWarnings(RequestId); // still waiting: for a later step
-  EndErrorCapture();
-  McpChangeWatch::End();
-  McpUndoLedger::End();
-  McpChangeJournal::EndRequest();
-  bProcessingAutomationRequest = false;
-}

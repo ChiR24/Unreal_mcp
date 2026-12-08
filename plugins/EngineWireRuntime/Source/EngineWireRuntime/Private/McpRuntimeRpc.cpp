@@ -43,6 +43,46 @@ TSharedPtr<FJsonObject> ReadOnGameThread(const FString& Capability, const TShare
     return Read->Data;
 }
 
+// The first string (or object key) in Value longer than an FName holds (NAME_SIZE - 1 characters), by where it is; empty
+// when none is. A capability builds names from its params (press_key's key, an actor name), and one past that length
+// asserts in FName and ends the game, so the reads are held to the bound the editor's execute holds every string to.
+FString TooLongName(const TSharedPtr<FJsonValue>& Value, const FString& Where)
+{
+    if (!Value.IsValid())
+    {
+        return FString();
+    }
+    if (Value->Type == EJson::String)
+    {
+        return Value->AsString().Len() >= NAME_SIZE ? Where : FString();
+    }
+    if (Value->Type == EJson::Array)
+    {
+        const TArray<TSharedPtr<FJsonValue>>& Items = Value->AsArray();
+        for (int32 At = 0; At < Items.Num(); ++At)
+        {
+            const FString Found = TooLongName(Items[At], FString::Printf(TEXT("%s[%d]"), *Where, At));
+            if (!Found.IsEmpty())
+            {
+                return Found;
+            }
+        }
+    }
+    if (Value->Type == EJson::Object && Value->AsObject().IsValid())
+    {
+        for (const auto& Field : Value->AsObject()->Values)
+        {
+            const FString Key(Field.Key.Len(), *Field.Key);
+            const FString Found = Key.Len() >= NAME_SIZE ? Where : TooLongName(Field.Value, Where + TEXT(".") + Key.Left(64));
+            if (!Found.IsEmpty())
+            {
+                return Found;
+            }
+        }
+    }
+    return FString();
+}
+
 FString Serialize(const TSharedRef<FJsonObject>& Object)
 {
     FString Out;
@@ -69,11 +109,16 @@ TSharedRef<FJsonObject> Call(const TSharedPtr<FJsonObject>& Params)
         (*Arguments)->TryGetStringField(TEXT("capability"), Capability);
         (*Arguments)->TryGetObjectField(TEXT("params"), ReadParams);
     }
-    const TSharedPtr<FJsonObject> Data = Name == TEXT("unreal")
+    const FString TooLong = ReadParams ? TooLongName(MakeShared<FJsonValueObject>(*ReadParams), TEXT("params")) : FString();
+    const TSharedPtr<FJsonObject> Data = Name == TEXT("unreal") && TooLong.IsEmpty()
         ? ReadOnGameThread(Capability, ReadParams ? *ReadParams : TSharedPtr<FJsonObject>(), Error) : TSharedPtr<FJsonObject>();
     if (Name != TEXT("unreal"))
     {
         Error = FString::Printf(TEXT("UNKNOWN_TOOL: '%s'; the only tool is unreal."), *Name);
+    }
+    else if (!TooLong.IsEmpty())
+    {
+        Error = FString::Printf(TEXT("INVALID_ARGUMENT: %s is longer than the %d characters a name holds."), *TooLong, NAME_SIZE - 1);
     }
     const TSharedRef<FJsonObject> Result = MakeShared<FJsonObject>();
     const TSharedRef<FJsonObject> Text = MakeShared<FJsonObject>();

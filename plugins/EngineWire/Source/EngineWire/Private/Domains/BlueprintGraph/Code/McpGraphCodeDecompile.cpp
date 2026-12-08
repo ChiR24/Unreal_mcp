@@ -59,10 +59,12 @@ TSet<FKey> FDecompiler::SharedPure(int32 Entry) const
             }
         }
     }
+    // A pure cast stays inline at each read: (bind name (CastTo...)) is written back as a cast that runs in the flow and
+    // stops it when the cast fails, so a hoisted one would not survive a round trip through write_graph_from_code.
     TSet<FKey> Shared;
     for (const TPair<FKey, int32>& Pair : Readers)
     {
-        if (Pair.Value >= 2)
+        if (Pair.Value >= 2 && !Graph.Nodes[Pair.Key.Key].bCast)
         {
             Shared.Add(Pair.Key);
         }

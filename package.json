@@ -29,7 +29,7 @@
     "lint:fix": "eslint . --fix",
     "lint:cpp": "echo \"Running C/C++ lint (cpplint)\" && (python -m cpplint --recursive plugins || echo 'cpplint not found; skipping C/C++ lint')",
     "clean": "node -e \"for (const p of ['dist','tsconfig.tsbuildinfo']) require('fs').rmSync(p,{recursive:true,force:true})\"",
-    "prepare": "npm run -s generate && node -e \"require('fs').existsSync('dist/cli.js')||require('child_process').execSync('npm run build',{stdio:'inherit'})\"",
+    "prepare": "node -e \"const fs=require('fs'),run=(c)=>require('child_process').execSync(c,{stdio:'inherit'});if(fs.existsSync('scripts/generate-canonical-registry.ts'))run('npm run -s generate');if(!fs.existsSync('dist/cli.js'))run('npm run build')\"",
     "automation:sync": "node scripts/sync-mcp-plugin.js",
     "clean:tmp": "node -e \"require('fs').rmSync('tmp',{recursive:true,force:true})\"",
     "test": "node tests/integration.mjs",

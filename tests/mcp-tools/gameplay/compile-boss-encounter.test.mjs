@@ -4,7 +4,7 @@
 // model and the fight explored against a player's damage. Encounters whose rules conflict are answered with the
 // conflict and nothing written; a placed boss whose middle phase is edited too thin is caught leaving that phase before
 // its loop is seen, with the trace; a fight won too fast fails its pacing; a custom encounter through every value
-// still proves; bad requests are refused.
+// still proves; phases that name no attacks schedule every attack; bad requests are refused.
 // (tests/mcp-tools/gameplay/compile-boss-encounter.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -42,6 +42,9 @@ const testCases = [
     { path: 'structuredContent.result.schedule.phases.0.loop', length: 2, label: 'the opening loops two attacks' },
     { path: 'structuredContent.result.proof.rules.showcase.failed', equals: 0, label: 'each phase shows its loop at 40 damage a second' },
     { path: 'structuredContent.result.proof.explored.0.complete', equals: true, label: 'every state explored' },
+  ] },
+  { scenario: 'INFO: the step reads back with its array reads named as array reads', toolName: 'manage_blueprint', arguments: { action: 'read_graph_as_code', blueprintPath: BOSS, graphName: 'BossStep' }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.code', notIncludes: 'MediaPlaylist', label: 'no array Get read as Media Playlist\'s Get' },
   ] },
   { scenario: 'IMPOSSIBLE: no attack can be punished', toolName: 'manage_combat', arguments: { action: 'compile_boss_encounter', blueprintPath: FRESH, attacks: PLAIN_ATTACKS }, expected: 'success', assertions: [
     { path: 'structuredContent.result.outcome', equals: 'impossible', label: 'impossible' },
@@ -93,6 +96,19 @@ const testCases = [
   { scenario: 'ERROR: an actor that is no pawn', toolName: 'manage_combat', arguments: { action: 'compile_boss_encounter', blueprintPath: PLAIN }, expected: 'error|NOT_A_PAWN_BLUEPRINT' },
   { scenario: 'ERROR: a phase with an attack that does not exist', toolName: 'manage_combat', arguments: { action: 'compile_boss_encounter', blueprintPath: FRESH, phases: [{ name: 'Only', attacks: ['Nothing'] }] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: a phase that begins above the one before', toolName: 'manage_combat', arguments: { action: 'compile_boss_encounter', blueprintPath: FRESH, phases: [{ name: 'A' }, { name: 'B', below: 0.3 }, { name: 'C', below: 0.6 }] }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'COMPILE: phases that name no attacks use every attack', toolName: 'manage_combat', arguments: { action: 'compile_boss_encounter', blueprintPath: FRESH, phases: [{ name: 'One' }, { name: 'Two', below: 0.5 }] }, expected: 'success', timeoutMs: 240000, assertions: [
+    ...PROVED,
+    { path: 'structuredContent.result.schedule.phases.0.loop', length: 4, label: 'four slots in the first loop' },
+    { path: 'structuredContent.result.schedule.phases.1.loop', length: 4, label: 'four slots in the second' },
+    { path: 'structuredContent.result.schedule.phases.0.loop', includesObject: { attack: 'Slam' }, label: 'the first phase uses Slam' },
+    { path: 'structuredContent.result.schedule.phases.0.loop', includesObject: { attack: 'Sweep' }, label: 'the first phase uses Sweep' },
+    { path: 'structuredContent.result.schedule.phases.0.loop', includesObject: { attack: 'Burst' }, label: 'the first phase uses Burst' },
+    { path: 'structuredContent.result.schedule.phases.0.loop', includesObject: { attack: 'Charge' }, label: 'the first phase uses Charge' },
+    { path: 'structuredContent.result.schedule.phases.1.loop', includesObject: { attack: 'Slam' }, label: 'the second phase uses Slam' },
+    { path: 'structuredContent.result.schedule.phases.1.loop', includesObject: { attack: 'Sweep' }, label: 'the second phase uses Sweep' },
+    { path: 'structuredContent.result.schedule.phases.1.loop', includesObject: { attack: 'Burst' }, label: 'the second phase uses Burst' },
+    { path: 'structuredContent.result.schedule.phases.1.loop', includesObject: { attack: 'Charge' }, label: 'the second phase uses Charge' },
+  ] },
   { scenario: 'Cleanup: the placed boss', toolName: 'control_actor', arguments: { action: 'delete', actorName: PLACED }, expected: 'success|not found' },
   { scenario: 'Cleanup: the Blueprints', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR] }, expected: 'success' },
 ];

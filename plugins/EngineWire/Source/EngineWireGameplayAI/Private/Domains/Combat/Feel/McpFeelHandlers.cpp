@@ -73,6 +73,25 @@ bool FCombatActionContext::HandleCombatFeel() const {
     return true;
   }
   Spec.TargetClass = Target->GetPathName();
+  Spec.TeamVariable = GetJsonStringField(Payload, TEXT("teamVariable"));
+  const FProperty *Team = nullptr;
+  if (!Spec.TeamVariable.IsEmpty()) {
+    // The pawn's own variable; the class that declares it is the side's kind, whose members are compared.
+    for (UClass *Own : {Blueprint->GeneratedClass.Get(), Blueprint->SkeletonGeneratedClass.Get()}) {
+      Team = Own && !Team ? Own->FindPropertyByName(*Spec.TeamVariable) : Team;
+    }
+    UClass *Side = Team ? Team->GetOwnerClass() : nullptr;
+    const UBlueprint *Declares = Side ? Cast<UBlueprint>(Side->ClassGeneratedBy) : nullptr;
+    Side = Declares && Declares->GeneratedClass ? Declares->GeneratedClass.Get() : Side;
+    Team = Side ? McpFeel::TeamProperty(*Side, Spec.TeamVariable, Why) : nullptr;
+    if (!Team) {
+      SendAutomationError(RequestingSocket, RequestId,
+                          Why.IsEmpty() ? FString::Printf(TEXT("%s has no compiled variable named %s"), *Blueprint->GetName(), *Spec.TeamVariable) : Why,
+                          TEXT("INVALID_ARGUMENT"));
+      return true;
+    }
+    Spec.TeamClass = Side->GetPathName();
+  }
   const FString Camera = CameraOf(*Blueprint, GetJsonStringField(Payload, TEXT("camera")), Why);
   if (!Why.IsEmpty()) {
     SendAutomationError(RequestingSocket, RequestId, Why, TEXT("COMPONENT_NOT_FOUND"));
@@ -82,7 +101,7 @@ bool FCombatActionContext::HandleCombatFeel() const {
   const McpBlueprintBehaviour::FSnapshot Before = McpBlueprintBehaviour::TakeSnapshot(Blueprint);
   TSharedPtr<FJsonObject> Report;
   for (int32 Part = -1; Part < Spec.Keys.Num(); ++Part) {
-    const TSharedPtr<FJsonObject> Recipe = Part < 0 ? McpFeel::Recipe(Spec, Camera) : McpFeel::InputRecipe(Part, Spec.Keys[Part]);
+    const TSharedPtr<FJsonObject> Recipe = Part < 0 ? McpFeel::Recipe(Spec, Camera, Team) : McpFeel::InputRecipe(Part, Spec.Keys[Part]);
     const McpBlueprintBehaviour::FAuthorResult Result = McpBlueprintBehaviour::Author(Bridge, RequestId, RequestingSocket, Blueprint->GetPathName(), Recipe, &Before);
     if (!Result.bApplied) {
       SendAutomationResponse(RequestingSocket, RequestId, false, Result.Message, Result.Report, Result.ErrorCode);

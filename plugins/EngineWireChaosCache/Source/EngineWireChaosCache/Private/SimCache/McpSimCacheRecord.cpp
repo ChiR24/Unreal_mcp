@@ -34,7 +34,7 @@ namespace
 {
 enum class EPhase : uint8 { Starting, Recording, Ending };
 
-struct FRun
+struct FRun : TSharedFromThis<FRun>
 {
 	TWeakObjectPtr<UEngineWireSubsystem> Bridge;
 	FString RequestId;
@@ -222,7 +222,11 @@ bool Step(FRun& Run, bool bCancelled)
 	}
 	EndEditorRunForMcp(Run.Hold);
 	GRecording = false;
-	Answer(Run);
+	// Saved (or put back) as the request: the caller's paths, save checks, undo and change journal hold for the collection.
+	if (UEngineWireSubsystem* Bridge = Run.Bridge.Get())
+	{
+		Bridge->RunLatentReply(Run.RequestId, TEXT("animation_physics record_sim_cache"), [Shared = Run.AsShared()]() { Answer(*Shared); });
+	}
 	return false;
 }
 

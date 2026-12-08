@@ -2,6 +2,9 @@
 // The combat feel model: one 60 Hz step of the moveset, as the Blueprint's CombatStep runs it.
 #include "Domains/Combat/Feel/McpFeel.h"
 
+#include "Components/SceneComponent.h"
+#include "GameFramework/Actor.h"
+
 namespace McpFeel {
 namespace {
 void Start(int32 To, FState &S) {
@@ -80,11 +83,21 @@ void Step(const FSpec &Spec, int32 Input, FShape InShape, FState &S) {
   Decay(Spec, S);
 }
 
-bool InArc(const FMove &Move, const FVector &Forward, const FVector &Offset) {
+bool InArc(const FMove &Move, const FVector &Forward, const FVector &Offset, const FVector &Body) {
   const double Distance = Offset.Size2D();
   const double Cos = FMath::Cos(UE_DOUBLE_PI / (180.0) * (Move.Arc / 2.0));
   const double Dot = FVector2D::DotProduct(FVector2D(Forward), FVector2D(Offset));
-  return FMath::Abs(Offset.Z) <= Move.Height && Distance <= Move.Range && Dot >= Cos * Distance * FVector2D(Forward).Size();
+  return FMath::Abs(Offset.Z) - Body.Z <= Move.Height && Distance - FMath::Min(Body.X, Body.Y) <= Move.Range && Dot >= Cos * Distance * FVector2D(Forward).Size();
+}
+
+FVector BodyOf(const AActor &Target) {
+  const USceneComponent *Root = Target.GetRootComponent();
+  return Root ? FVector(Root->Bounds.BoxExtent) : FVector::ZeroVector;
+}
+
+FVector CentreOf(const AActor &Target) {
+  const USceneComponent *Root = Target.GetRootComponent();
+  return Root ? FVector(Root->Bounds.Origin) : Target.GetActorLocation();
 }
 
 bool Same(const FState &Model, const FState &Real, FString &OutWhy) {

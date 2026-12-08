@@ -43,7 +43,19 @@ bool HandleBlueprintAddVariable(const FBlueprintActionContext &Context) {
     FString Category;
     LocalPayload->TryGetStringField(TEXT("category"), Category);
     const bool bReplicated = GetJsonBoolField(LocalPayload, TEXT("isReplicated"));
-    const bool bPublic = GetJsonBoolField(LocalPayload, TEXT("isPublic"));
+    // instanceEditable is the editor's name for the flag isPublic sets (the key add_behaviour recipes use for it), so a
+    // step written either way means the same; a call that gives both with different values is refused, not guessed.
+    const bool bHasPublic = LocalPayload->HasField(TEXT("isPublic"));
+    const bool bHasInstanceEditable = LocalPayload->HasField(TEXT("instanceEditable"));
+    if (bHasPublic && bHasInstanceEditable &&
+        GetJsonBoolField(LocalPayload, TEXT("isPublic")) != GetJsonBoolField(LocalPayload, TEXT("instanceEditable"))) {
+      Bridge.SendAutomationError(RequestingSocket, RequestId,
+                             TEXT("isPublic and instanceEditable name the same flag (Instance Editable) and disagree; give one"),
+                             TEXT("INVALID_ARGUMENT"));
+      return true;
+    }
+    const bool bPublic = bHasPublic ? GetJsonBoolField(LocalPayload, TEXT("isPublic"))
+                                    : GetJsonBoolField(LocalPayload, TEXT("instanceEditable"));
 
     // Validate variableType BEFORE checking existence to ensure parameter
     // validation occurs even if variable already exists. Route through the
@@ -172,7 +184,7 @@ bool HandleBlueprintAddVariable(const FBlueprintActionContext &Context) {
     // isPublic is the editor's eye toggle (Instance Editable). It was read and
     // then dropped, so isPublic:false still made every variable public. Only an
     // explicit false turns it off; callers that omit it keep the old default.
-    if (LocalPayload->HasField(TEXT("isPublic")) && !bPublic) {
+    if ((bHasPublic || bHasInstanceEditable) && !bPublic) {
       NewVar.PropertyFlags |= CPF_DisableEditOnInstance;
     }
     // Expose on Spawn makes the variable a pin on SpawnActor and Create Widget nodes for this class. A batch step

@@ -1,8 +1,28 @@
 #include "Domains/ControlEditor/McpEditorSupport.h"
 
 #include "Editor/Transactor.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 namespace {
+// Undo and redo name no path, so the gateway's path check never sees them: a path-limited caller applies a step only
+// when it may write every object the step holds (an actor or its component counts as its level's). The selection and
+// other editor state live in the transient package, which is no one's content.
+TArray<FString> OutsideCaller(const FTransaction *Step) {
+  TArray<FString> Out;
+  TArray<UObject *> Objects;
+  if (Step && McpCapabilityPrincipal::ActiveRequestIsPathRestricted()) {
+    Step->GetTransactionObjects(Objects);
+  }
+  for (const UObject *Object : Objects) {
+    if (Object && Object->GetOutermost() != GetTransientPackage() && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Object)) {
+      const UActorComponent *Component = Cast<UActorComponent>(Object);
+      const AActor *Actor = Component ? Component->GetOwner() : Cast<AActor>(Object);
+      Out.AddUnique(Actor ? Actor->GetActorLabel() : Object->GetOutermost()->GetName());
+    }
+  }
+  return Out;
+}
+
 // These handlers used to Exec the console text "Undo" / "Redo", which is not an
 // editor command (UNDO and REDO are TRANSACTION subcommands), so every call
 // answered "Undo executed" while nothing was undone. Drive the transactor
@@ -19,7 +39,19 @@ void RunUndoRedo(UEngineWireSubsystem *Bridge, const FString &RequestId,
     return;
   }
   const FString Title = (bUndo ? Trans->GetUndoContext() : Trans->GetRedoContext()).Title.ToString();
-  if (McpStepRestoresEnum(Trans->GetTransaction(Trans->GetQueueLength() - Trans->GetUndoCount() - (bUndo ? 1 : 0)))) {
+  const FTransaction *Step = Trans->GetTransaction(Trans->GetQueueLength() - Trans->GetUndoCount() - (bUndo ? 1 : 0));
+  if (const TArray<FString> Outside = OutsideCaller(Step); !Outside.IsEmpty()) {
+    TSharedPtr<FJsonObject> Refused = McpHandlerUtils::CreateResultObject();
+    Refused->SetStringField(TEXT("transaction"), Title);
+    Refused->SetArrayField(TEXT("outside"), McpHandlerUtils::ToJsonStringArray(Outside));
+    SendStandardErrorResponse(Bridge, Socket, RequestId, TEXT("PATH_NOT_PERMITTED"),
+                              FString::Printf(TEXT("'%s' changes %d object(s) outside your allowed paths (outside[] names "
+                                                   "them). Nothing was %s."),
+                                              *Title, Outside.Num(), bUndo ? TEXT("undone") : TEXT("redone")),
+                              Refused);
+    return;
+  }
+  if (McpStepRestoresEnum(Step)) {
     SendStandardErrorResponse(Bridge, Socket, RequestId, TEXT("UNDO_WOULD_CRASH"),
                               FString::Printf(TEXT("'%s' holds an enum's saved state (the enum editor records one), and "
                                                    "applying it crashes this engine version (it asserts when it restores the "

@@ -89,7 +89,7 @@ void LkWithTypes(UEngineWireSubsystem& Bridge, const FString& RequestId, const T
 			{
 				// The p4 commands can take a while: the plan is made from the states as they stand now.
 				Shared->Files = LkReread(*Shared);
-				Self->RunLatentReply(RequestId, Name, [&]() { Then(*Self, *Shared); });
+				Self->RunLatentReply(RequestId, Name, [Self, Then, Shared]() { Then(*Self, *Shared); });
 			}
 		});
 	});

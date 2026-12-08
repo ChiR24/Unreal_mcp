@@ -4,6 +4,8 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpBossTest, "EngineWire.Combat.BossEncounter", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
@@ -79,6 +81,28 @@ bool FMcpBossTest::RunTest(const FString &Parameters) {
             }),
             FString(TEXT("gap,idle")));
   TestEqual(TEXT("a telegraph under the bar"), Conflict([](FSpec &X) { X.Attacks[1].Tele = 2; }), FString(TEXT("telegraph")));
+
+  // A phase that names neither attacks nor a loop may use every attack, and its schedule covers them all.
+  TSharedPtr<FJsonObject> Payload;
+  const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(TEXT(
+      "{\"attacks\":[{\"name\":\"A\",\"punish\":true},{\"name\":\"B\"},{\"name\":\"C\"}],\"phases\":[{\"name\":\"One\"},{\"name\":\"Two\",\"below\":0.5}]}"));
+  FSpec Read;
+  FString Why;
+  TestTrue(TEXT("a payload whose phases list no attacks reads"), FJsonSerializer::Deserialize(Reader, Payload) && ReadSpec(Payload, Read, Why));
+  for (int32 P = 0; P < Read.Phases.Num(); ++P) {
+    TestEqual(TEXT("each phase without a list has every attack"), Read.Phases[P].Attacks.Num(), 3);
+  }
+  if (Plan(Read, 20).Outcome == EPlan::Solved) {
+    for (int32 P = 0; P < Read.Phases.Num(); ++P) {
+      TSet<int32> Used;
+      for (const FSlot &Step : Read.Phases[P].Loop) {
+        Used.Add(Step.Attack);
+      }
+      TestEqual(TEXT("each phase's loop uses all three attacks"), Used.Num(), 3);
+    }
+  } else {
+    AddError(TEXT("the read encounter schedules"));
+  }
 
   const FExplore E = Explore(Small(), 1.0, 100000);
   TestTrue(TEXT("hitting every step beats 10 health 1 s after the 1.5 s intro"), E.bComplete && E.Kill == 25 && E.Stuck == 0 && E.Reach[0] == 0);

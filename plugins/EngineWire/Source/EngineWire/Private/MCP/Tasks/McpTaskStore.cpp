@@ -58,12 +58,12 @@ void FMcpTaskStore::NoteRunning(const FString& TaskId, const FString& Principal,
 	SaveLocked(TaskId, Task);
 }
 
-void FMcpTaskStore::NoteDone(
-	const FString& TaskId, const TSharedPtr<FJsonObject>& Outcome, const TSharedPtr<FJsonObject>& ToolResult)
+void FMcpTaskStore::NoteDone(const FString& TaskId, const FString& Principal, const TSharedPtr<FJsonObject>& Outcome,
+	const TSharedPtr<FJsonObject>& ToolResult)
 {
 	FScopeLock Lock(&Mutex);
-	FTask* Task = Entries.Find(TaskId);
-	if (Task == nullptr || (Task->IsTerminal() && Task->Status != EMcpTaskStatus::Cancelled))
+	FTask* Task = &FindOrAddLocked(TaskId, Principal);
+	if (Task->IsTerminal() && Task->Status != EMcpTaskStatus::Cancelled)
 	{
 		return;
 	}

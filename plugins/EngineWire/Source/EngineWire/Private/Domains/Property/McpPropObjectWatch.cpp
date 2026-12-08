@@ -166,7 +166,7 @@ void SendAfterWatch(UEngineWireSubsystem& Bridge, const FString& RequestId, TSha
         WatchJson->SetBoolField(TEXT("changed"), Run->Samples.Num() > 1);
         WatchJson->SetNumberField(TEXT("frames"), Run->Frames);
         Run->Result->SetObjectField(TEXT("watch"), WatchJson);
-        Self->RunLatentReply(RequestId, TEXT("inspect set_property"), [Self, &Run, &RequestId, &Socket]() {
+        Self->RunLatentReply(RequestId, TEXT("inspect set_property"), [Self, Run, RequestId, Socket]() {
           Self->SendAutomationResponse(Socket, RequestId, true,
                                        FString::Printf(TEXT("Property value updated; the watched %s took %d value(s) in %.2f s."),
                                                        *Run->Watch.PropertyName, Run->Samples.Num(), Run->Watch.Duration),

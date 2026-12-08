@@ -72,13 +72,14 @@ void SendStartRenderCompletion(
   }
   // The teardown (the enabled flags onlyJob overrode) and the reply inside the request's brackets: from the executor's
   // delegates and core tickers they ran outside them, without the caller's principal or a journal entry.
-  Subsystem->RunLatentReply(RequestId, TEXT("manage_sequence start_render"), [&]() {
-    DiscardPreparedRenderStart(Executor, State);
+  Subsystem->RunLatentReply(RequestId, TEXT("manage_sequence start_render"), [Subsystem, State, WeakExecutor, WeakJob, WeakQueue, RequestId,
+                                                                              Socket, bSuccess, bWasTimedOut, bRenderStillActive]() {
+    DiscardPreparedRenderStart(WeakExecutor.Get(), State);
 
     bool bFinalSuccess = bSuccess && !State->bHadFatalError;
     int32 OutputFileCount = 0;
     TSharedPtr<FJsonObject> Result =
-        BuildRenderResult(Executor, WeakJob.Get(), WeakQueue.Get(), !bWasTimedOut,
+        BuildRenderResult(WeakExecutor.Get(), WeakJob.Get(), WeakQueue.Get(), !bWasTimedOut,
                           bFinalSuccess, bWasTimedOut, *State, OutputFileCount);
     if (State->bOutputPathInvalidated) {
       Result->SetBoolField(TEXT("renderSucceeded"), false);

@@ -38,7 +38,7 @@ struct FHeldVariable
     void Restore() const { if (Variable) { McpSetConsoleVariable(*Variable, Old); } }
 };
 
-struct FShot
+struct FShot : TSharedFromThis<FShot>
 {
     TWeakObjectPtr<UEngineWireSubsystem> Self;
     FString RequestId;
@@ -100,19 +100,20 @@ void Restore(FShot& Shot)
     EndEditorRunForMcp(Shot.Hold);
 }
 
-void Reply(FShot& Shot, const TFunctionRef<void(UEngineWireSubsystem&)> Send)
+void Reply(FShot& Shot, TFunction<void(UEngineWireSubsystem&, FShot&)> Send)
 {
     if (UEngineWireSubsystem* Self = Shot.Self.Get())
     {
-        Self->RunLatentReply(Shot.RequestId, TEXT("control_editor screenshot"), [&]() { Send(*Self); });
+        Self->RunLatentReply(Shot.RequestId, TEXT("control_editor screenshot"),
+                             [Self, Shared = Shot.AsShared(), Send = MoveTemp(Send)]() { Send(*Self, *Shared); });
     }
 }
 
 void Fail(FShot& Shot, const TCHAR* Code, const FString& Message)
 {
     Restore(Shot);
-    Reply(Shot, [&](UEngineWireSubsystem& Self) {
-        Self.SendAutomationError(Shot.Socket, Shot.RequestId, Message, Code);
+    Reply(Shot, [Code = FString(Code), Message](UEngineWireSubsystem& Self, FShot& Taken) {
+        Self.SendAutomationError(Taken.Socket, Taken.RequestId, Message, Code);
     });
 }
 
@@ -129,7 +130,7 @@ void Capture(FShot& Shot, uint32 Done)
     Restore(Shot);
     if (!bRead)
     {
-        Reply(Shot, [&](UEngineWireSubsystem& Self) { Self.SendAutomationResponse(Shot.Socket, Shot.RequestId, false, Error, nullptr, Code); });
+        Reply(Shot, [Error, Code](UEngineWireSubsystem& Self, FShot& Taken) { Self.SendAutomationResponse(Taken.Socket, Taken.RequestId, false, Error, nullptr, Code); });
         return;
     }
     FIntPoint OutputSize;
@@ -139,7 +140,7 @@ void Capture(FShot& Shot, uint32 Done)
     {
         // As the shot that is not traced answers: an empty PNG is no receipt.
         const FString Why = ResolutionError.IsEmpty() ? FString(TEXT("The path-traced frame could not be encoded as a PNG.")) : ResolutionError;
-        Reply(Shot, [&](UEngineWireSubsystem& Self) { Self.SendAutomationResponse(Shot.Socket, Shot.RequestId, false, Why, nullptr, TEXT("CAPTURE_FAILED")); });
+        Reply(Shot, [Why](UEngineWireSubsystem& Self, FShot& Taken) { Self.SendAutomationResponse(Taken.Socket, Taken.RequestId, false, Why, nullptr, TEXT("CAPTURE_FAILED")); });
         return;
     }
 
@@ -166,9 +167,9 @@ void Capture(FShot& Shot, uint32 Done)
             Done, Shot.Wanted, DeadlineSeconds)));
         Resp->SetArrayField(TEXT("warnings"), Warnings);
     }
-    Reply(Shot, [&](UEngineWireSubsystem& Self) {
-        SendScreenshotReceiptForMcp(&Self, Shot.Socket, Shot.RequestId, Shot.Payload, Resp, Png.GetData(), Png.Num(),
-                                    Shot.FullPath, TEXT("Path-traced screenshot"));
+    Reply(Shot, [Resp, Png = MoveTemp(Png)](UEngineWireSubsystem& Self, FShot& Taken) {
+        SendScreenshotReceiptForMcp(&Self, Taken.Socket, Taken.RequestId, Taken.Payload, Resp, Png.GetData(), Png.Num(),
+                                    Taken.FullPath, TEXT("Path-traced screenshot"));
     });
 }
 

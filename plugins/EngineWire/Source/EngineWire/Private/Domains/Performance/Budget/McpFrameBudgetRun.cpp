@@ -34,39 +34,40 @@ double LowQuartile(TArray<double> Values)
     return Values.Num() > 0 ? Values[Values.Num() / 4] : 0.0;
 }
 
-void Answer(FRun& Run, const TFunctionRef<void(UEngineWireSubsystem&)> Send)
+void Answer(FRun& Run, TFunction<void(UEngineWireSubsystem&, FRun&)> Send)
 {
     if (UEngineWireSubsystem* Self = Run.Self.Get())
     {
         Self->ClearAutomationRequestCancellation(Run.RequestId);
-        Self->RunLatentReply(Run.RequestId, TEXT("system_control fit_frame_budget"), [&]() { Send(*Self); });
+        Self->RunLatentReply(Run.RequestId, TEXT("system_control fit_frame_budget"),
+                             [Self, Shared = Run.AsShared(), Send = MoveTemp(Send)]() { Send(*Self, *Shared); });
     }
 }
 
-void Fail(FRun& Run, const TCHAR* Code, const FString& Message)
+void Fail(FRun& Run, const FString& Code, const FString& Message)
 {
     RestoreView(Run);
-    Answer(Run, [&](UEngineWireSubsystem& Self) { Self.SendAutomationError(Run.Socket, Run.RequestId, Message, Code); });
+    Answer(Run, [Code, Message](UEngineWireSubsystem& Self, FRun& Ended) { Self.SendAutomationError(Ended.Socket, Ended.RequestId, Message, Code); });
 }
 
 void Finish(FRun& Run)
 {
     RestoreView(Run);
-    Answer(Run, [&](UEngineWireSubsystem& Self) {
+    Answer(Run, [](UEngineWireSubsystem& Self, FRun& Ended) {
         int32 Kept = 0;
         FString Code, Detail;
-        if (!Run.bDryRun && Run.bReachable && Run.Chosen.Num() > 0)
+        if (!Ended.bDryRun && Ended.bReachable && Ended.Chosen.Num() > 0)
         {
-            Kept = KeepKnobs(Run, Code, Detail);
+            Kept = KeepKnobs(Ended, Code, Detail);
         }
         if (Kept == INDEX_NONE)
         {
-            Self.SendAutomationError(Run.Socket, Run.RequestId, Detail, Code);
+            Self.SendAutomationError(Ended.Socket, Ended.RequestId, Detail, Code);
             return;
         }
         FString Message;
-        const TSharedPtr<FJsonObject> Result = Reply(Run, Kept, Message);
-        Self.SendAutomationResponse(Run.Socket, Run.RequestId, true, Message, Result);
+        const TSharedPtr<FJsonObject> Result = Reply(Ended, Kept, Message);
+        Self.SendAutomationResponse(Ended.Socket, Ended.RequestId, true, Message, Result);
     });
 }
 
@@ -176,7 +177,7 @@ bool Tick(const TSharedRef<FRun>& RunRef)
     FString Code, Error;
     if (!Capture(Run, Frame, Code, Error))
     {
-        Fail(Run, *Code, Error);
+        Fail(Run, Code, Error);
         return false;
     }
     switch (Run.Step)

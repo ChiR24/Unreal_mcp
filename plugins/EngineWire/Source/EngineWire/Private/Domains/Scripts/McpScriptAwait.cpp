@@ -68,7 +68,7 @@ void Wait(UEngineWireSubsystem& Subsystem, const TSharedRef<FScriptRun>& Run)
         }
         // As RunOutsideTicker does: a step that pumps the ticks dispatches no queued request in the middle of the script.
         TGuardValue<bool> Drain(Self->QueueFairness.bDraining, true);
-        Self->RunLatentReply(Run->RequestId, Run->Label, [Self, &Run, &Capture, bCame, bFrame]() {
+        Self->RunLatentReply(Run->RequestId, Run->Label, [Self, Run, bCame, bFrame]() {
             if (bFrame)
             {
                 if (Run->Runner.ResumeFrame(bCame))
@@ -82,7 +82,7 @@ void Wait(UEngineWireSubsystem& Subsystem, const TSharedRef<FScriptRun>& Run)
                 return;
             }
             // None by the deadline: the capture stays open, so the reply that step still sends never reaches a transport.
-            const FMcpCapturedResponse Reply = bCame ? Capture.End(Run->Runner.Waiting) : FMcpCapturedResponse();
+            const FMcpCapturedResponse Reply = bCame ? FMcpResponseCaptureRegistry::Get().End(Run->Runner.Waiting) : FMcpCapturedResponse();
             if (Run->Runner.Resume(Reply))
             {
                 Pass(*Self, Run);

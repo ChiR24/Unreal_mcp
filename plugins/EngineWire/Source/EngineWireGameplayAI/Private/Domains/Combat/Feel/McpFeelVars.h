@@ -16,6 +16,7 @@ inline const TCHAR *const Knock = TEXT("FeelKnockback"), *const Lift = TEXT("Fee
 // Tunables.
 inline const TCHAR *const Buffer = TEXT("FeelBuffer"), *const ShakeAngle = TEXT("FeelShakeAngle"), *const ShakeDecay = TEXT("FeelShakeDecay");
 inline const TCHAR *const FreezeDilation = TEXT("FeelFreezeDilation"), *const TargetClass = TEXT("FeelTargetClass");
+inline const TCHAR *const TeamVariable = TEXT("FeelTeamVariable");
 // State.
 inline const TCHAR *const Move = TEXT("FeelMove"), *const Frame = TEXT("FeelFrame"), *const Buffered = TEXT("FeelBuffered"), *const BufferAge = TEXT("FeelBufferAge");
 inline const TCHAR *const Freeze = TEXT("FeelFreeze"), *const Hits = TEXT("FeelHits"), *const Trauma = TEXT("FeelTrauma"), *const Pending = TEXT("FeelPending");

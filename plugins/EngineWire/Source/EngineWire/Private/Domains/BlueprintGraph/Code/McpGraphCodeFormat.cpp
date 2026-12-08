@@ -36,7 +36,11 @@ const FOp Ops[] = {
     {TEXT("Math|Integer|GreaterEqual(Integer)"), TEXT(">=")}, {TEXT("Math|Float|Equal(Float)"), TEXT("==")},
     {TEXT("Math|Float|NotEqual(Float)"), TEXT("!=")}, {TEXT("Math|Float|Less(Float)"), TEXT("<")},
     {TEXT("Math|Float|LessEqual(Float)"), TEXT("<=")}, {TEXT("Math|Float|Greater(Float)"), TEXT(">")},
-    {TEXT("Math|Float|GreaterEqual(Float)"), TEXT(">=")}};
+    {TEXT("Math|Float|GreaterEqual(Float)"), TEXT(">=")},
+    // The typed compares the type-promotion menu hides: written back as the operator, which takes on their pin type.
+    {TEXT("Utilities|Equal(Object)"), TEXT("==")}, {TEXT("Utilities|NotEqual(Object)"), TEXT("!=")},
+    {TEXT("Math|Boolean|Equal(Boolean)"), TEXT("==")}, {TEXT("Math|Boolean|NotEqual(Boolean)"), TEXT("!=")},
+    {TEXT("Math|Byte|Equal(Byte)"), TEXT("==")}, {TEXT("Math|Byte|NotEqual(Byte)"), TEXT("!=")}};
 // Make Literal nodes collapse to their value.
 const TCHAR* const Literals[] = {TEXT("Math|Boolean|MakeLiteralBool"), TEXT("Math|Integer|MakeLiteralInt"),
                                  TEXT("Math|Float|MakeLiteralFloat"), TEXT("Utilities|String|MakeLiteralString")};

@@ -67,23 +67,35 @@ int32 Restore(UObject& Object, const FValues& Values, const TSet<FName>* Only = 
 /** Each agent's logs, oldest first; new changes go to the last (made on first use). */
 TArray<FAgentLog>& LogsOf(const FString& Agent);
 TMap<FString, TArray<FAgentLog>>& Logs();
-/** Who modified Object after Clock other than Except (empty: no one). */
+/** Who modified Object after Clock other than Except (empty: no one). A branch shelved or merged counts as the write of
+ *  the caller who shelved or merged it. */
 FString TouchedAfter(const UObject& Object, uint64 Clock, const FString& Except);
+/** TouchedAfter for the actor or any of its components: what removing the actor (a rollback, a shelve) takes with it.
+ *  A component edit stamps the component only. */
+FString ActorTouchedAfter(const AActor& Actor, uint64 Clock, const FString& Except);
 uint64 Now();
 /** Moves the shared clock up to Clock (a stamp read back from disk or another copy). */
 void Witness(uint64 Clock);
 /** The latest modification of Object (or, for an actor, of its components) after Clock by anyone but Except and the
  *  swarm's own replays; false when there is none. */
 bool LatestWrite(const UObject& Object, uint64 Clock, const FString& Except, FString& OutWho, uint64& OutClock);
-/** While held, modifications are the swarm replaying a branch: stamped as swarm, kept out of every agent's log. */
+/** While held, modifications are Agent's branch being shelved or merged: stamped as that replay, kept out of every
+ *  agent's log. */
 struct FReplaying
 {
-	FReplaying();
+	explicit FReplaying(const FString& Agent);
 	~FReplaying();
 };
 
 /** The caller of RequestId (an error sent when there is none). */
 bool CallerOf(UEngineWireSubsystem& Subsystem, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, FString& OutIdentity);
+
+/** What undoing Log would write outside the calling request's paths (the actors it spawned and the objects it modified,
+ *  and the level its deleted actors are pasted back into), named; empty when none is. A path-restricted caller writes
+ *  only inside its prefixes, its rollback of another agent's changes included. */
+TArray<FString> OutsideCaller(const FAgentLog& Log);
+/** The objects of Log that anyone but Agent (another caller, or the editor's user) modified after Agent did. */
+TArray<TSharedPtr<FJsonValue>> WrittenSince(const FAgentLog& Log, const FString& Agent);
 
 /** Undoes an agent's changes (all, or those after its last mark), each object alone; returns the reply. */
 TSharedPtr<FJsonObject> Rollback(const FString& Agent, bool bForce, int32& OutUndone, int32& OutConflicts);

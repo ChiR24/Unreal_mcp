@@ -46,6 +46,7 @@ export const P = {
   category: S('Category folder for the variable.'),
   isReplicated: B('Whether the variable is replicated.'),
   isPublic: B('Instance Editable (the editor\'s eye toggle): true, the default when left out, shows the variable on placed instances in the Details panel; false keeps it to the Blueprint itself.'),
+  instanceEditable: B('Instance Editable by the editor\'s own name (the key add_behaviour recipes use): the same flag as isPublic. Given with isPublic, both must agree (INVALID_ARGUMENT otherwise).'),
   // Metadata
   propertyName: S('Property name to set on the CDO or component.'),
   propertyValue: { description: 'Value to assign to the property. An object or class reference takes a path (a Blueprint class path ends in _C); null or "None" clears it.' },

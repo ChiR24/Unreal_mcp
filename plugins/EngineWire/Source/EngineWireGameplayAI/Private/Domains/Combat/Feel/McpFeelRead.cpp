@@ -146,6 +146,10 @@ bool ReadClass(const UClass &Class, FSpec &Out) {
       M.Chain.Add(Chain[I * Out.Keys.Num() + J]);
     }
   }
+  // A moveset compiled before teams existed has no team variable: it strikes every target.
+  if (const FStrProperty *Team = CastField<FStrProperty>(Class.FindPropertyByName(Vars::TeamVariable))) {
+    Out.TeamVariable = Team->GetPropertyValue_InContainer(Cdo);
+  }
   return bOk && V.Scalar(Vars::Buffer, Out.Buffer) && V.Scalar(Vars::ShakeAngle, Out.ShakeAngle) && V.Scalar(Vars::ShakeDecay, Out.ShakeDecay) &&
          V.Scalar(Vars::FreezeDilation, Out.FreezeDilation);
 }

@@ -180,7 +180,7 @@ bool HandleBuildHlods(UEngineWireSubsystem* Subsystem, const FString& RequestId,
             {
                 return;
             }
-            Self->RunLatentReply(RequestId, TEXT("manage_level_structure build_hlods"), [&]()
+            Self->RunLatentReply(RequestId, TEXT("manage_level_structure build_hlods"), [Self, RequestId, Socket, MapPackageName, LogPath, bDelete, bReopened, Ended]()
             {
                 TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
                 Resp->SetStringField(TEXT("levelPath"), MapPackageName);

@@ -1,5 +1,13 @@
 #include "EngineWireSubsystem.h"
 
+#include "Core/Journal/McpChangeJournal.h"
+#include "Core/Journal/McpChangeJournalState.h"
+#include "Core/Requests/McpInflightLedger.h"
+#include "Core/Requests/McpSaveValidationScope.h"
+#include "Core/Requests/McpUndoLedger.h"
+#include "Core/Security/McpPrequeueGate.h"
+#include "Domains/ControlActor/Placement/Audit/McpChangeWatch.h"
+
 #include "Editor.h"
 #include "TimerManager.h"
 #include "UObject/WeakObjectPtrTemplates.h"
@@ -21,4 +29,42 @@ void UEngineWireSubsystem::RunOutsideTicker(const FString &RequestId, const FStr
       Self->RunLatentReply(RequestId, Action, Work);
     }
   });
+}
+
+void UEngineWireSubsystem::RunLatentReply(const FString &RequestId, const FString &Action, TFunction<void()> Work) {
+  if (bProcessingAutomationRequest) {
+    const FString &Open = McpChangeJournal::JournalState().RequestId;
+    if (!GEditor || RequestId.Equals(Open, ESearchCase::CaseSensitive) || RequestId.StartsWith(Open + TEXT("#step"), ESearchCase::CaseSensitive)) {
+      Work(); // inside its own dispatch (or its script's): those brackets are open, and opening them again would end them
+      return;
+    }
+    // Inside another request's dispatch (an engine wait in it ran this continuation): its principal, undo ledger,
+    // journal and agent are that request's, so this work runs on the editor's next tick, in brackets of its own.
+    RunOutsideTicker(RequestId, Action, MoveTemp(Work));
+    return;
+  }
+  // The caller's principal, as for a dispatch: the save and property sinks hold a latent edit to its paths too.
+  FMcpCapabilityPrincipal Caller;
+  const bool bKnownCaller = McpPrequeueGate::FindRequestPrincipal(RequestId, Caller);
+  const McpCapabilityPrincipal::FActiveRequestScope CallerScope(bKnownCaller ? &Caller : nullptr);
+  const FMcpSaveValidationScope SaveValidation;
+  // As for a dispatch: a dialog the edit raises answers its default instead of blocking the game thread.
+  TGuardValue<bool> UnattendedScriptGuard(GIsRunningUnattendedScript, true);
+  bProcessingAutomationRequest = true;
+  BeginErrorCapture();
+  ReturnHeldWarnings(RequestId);
+  McpChangeWatch::Begin(RequestId);
+  McpUndoLedger::Begin(RequestId);
+  McpChangeJournal::BeginRequest(RequestId, Action);
+  Work();
+  McpUndoLedger::Flush();
+  if (FMcpInflightLedger::Get().IsOpen(RequestId)) {
+    HoldCapturedWarnings(RequestId); // still waiting: for a later step
+    McpUndoLedger::Park(RequestId);   // and its reply, in a later bracket, counts the steps this one left
+  }
+  EndErrorCapture();
+  McpChangeWatch::End();
+  McpUndoLedger::End();
+  McpChangeJournal::EndRequest();
+  bProcessingAutomationRequest = false;
 }

@@ -92,8 +92,11 @@ bool ReadPhases(const TArray<TSharedPtr<FJsonValue>> &List, FSpec &Out, FString 
     for (const int32 A : R.Attacks.Num() > 0 ? TArray<int32>() : R.Fixed.Num() > 0 ? R.Fixed : TArray<int32>()) {
       R.Attacks.AddUnique(A);
     }
-    for (int32 A = 0; R.Attacks.Num() == 0 && A < Out.Attacks.Num(); ++A) {
-      R.Attacks.Add(A);
+    // Neither attacks nor a loop: the phase may use every attack (testing the list inside the loop stopped at the first).
+    if (R.Attacks.Num() == 0) {
+      for (int32 A = 0; A < Out.Attacks.Num(); ++A) {
+        R.Attacks.Add(A);
+      }
     }
     R.Slots = R.Fixed.Num() > 0 ? R.Fixed.Num() : FMath::RoundToInt(GetJsonNumberField(P, TEXT("slots"), R.Attacks.Num()));
     if (P->TryGetArrayField(TEXT("idleSeconds"), Idle)) {

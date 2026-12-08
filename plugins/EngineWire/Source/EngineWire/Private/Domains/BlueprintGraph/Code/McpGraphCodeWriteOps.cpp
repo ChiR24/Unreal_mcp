@@ -128,11 +128,23 @@ bool FTranspiler::BinOp(const FSExpr& Call, const FBindings& Bindings, FFlow& Fl
         : TypedOperator(Op, OperandCategory(Call.Items[1], Pre[0], Bindings), OperandCategory(Call.Items[2], Pre[1], Bindings));
     UEdGraphNode* Node = Create(TypeId, true);
     const TArray<UEdGraphPin*> Ins = DataPins(Node, true);
-    for (int32 At = 0; Node && At < Pre.Num() && At < Ins.Num(); ++At)
+    // A comparison takes its type from what is wired into it, so its wired operands go first: a literal set before them
+    // ("" beside an object, (!= "" Pawn)) would type it by itself through a Make Literal node.
+    const bool bCompare = Op == TEXT("==") || Op == TEXT("!=");
+    for (const bool bLiterals : {false, true})
     {
-        if (!WireWithPre(Call.Items[At + 1], Ins[At], Pre[At], Bindings, Flow))
+        for (int32 At = 0; Node && At < Pre.Num() && At < Ins.Num(); ++At)
         {
-            return false;
+            const FSExpr& Value = Call.Items[At + 1];
+            const bool bLiteral = Value.Type != FSExpr::EType::List && Value.Type != FSExpr::EType::Symbol;
+            if (bCompare ? bLiteral != bLiterals : bLiterals)
+            {
+                continue;
+            }
+            if (!WireWithPre(Value, Ins[At], Pre[At], Bindings, Flow))
+            {
+                return false;
+            }
         }
     }
     const TArray<UEdGraphPin*> Outs = DataPins(Node, false);

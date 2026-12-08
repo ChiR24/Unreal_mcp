@@ -63,8 +63,12 @@ public:
 	/** The call, started at CreatedAt, became a task for this principal. */
 	void NoteRunning(const FString& TaskId, const FString& Principal, const FString& Label, const FDateTime& CreatedAt);
 
-	/** The work ended with this reply. A cancelled task stays cancelled and keeps the reply as what the work did. */
-	void NoteDone(const FString& TaskId, const TSharedPtr<FJsonObject>& Outcome, const TSharedPtr<FJsonObject>& ToolResult);
+	/**
+	 * The work ended with this reply. A cancelled task stays cancelled and keeps the reply as what the work did. A task not
+	 * noted running yet (the work ended while its task answer was on the way) is kept for Principal, ended, and
+	 * NoteRunning then only dates and names it.
+	 */
+	void NoteDone(const FString& TaskId, const FString& Principal, const TSharedPtr<FJsonObject>& Outcome, const TSharedPtr<FJsonObject>& ToolResult);
 
 	/** The work was stopped. False (and nothing changes) when the task is unknown or already ended. */
 	bool NoteCancelled(const FString& TaskId, const FString& Message);
