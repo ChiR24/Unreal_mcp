@@ -24,7 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Solvers and optimisers**: an incremental Datalog engine (clingo or Soufflé syntax; most audits' rules are `Resources/Rules/*.dl`), an e-graph with equality saturation, Google OR-Tools CP-SAT, clingo, Manifold booleans, simulated annealing, Nelder-Mead and knapsack solvers.
 - **Spatial memory**: `inspect query_world` answers spatial questions from a layered memory of the level kept between calls (objects, places, rooms).
-- **Scene branches**: `system_control branch` sets a run of changes aside on a conflict-free replicated scene graph and merges it back.
+- **Scene branches**: `system_control branch` sets a run of changes aside on a conflict-free replicated scene graph and merges it back. A shelve over a later edit by someone else is refused `BRANCH_CONFLICT`, naming who wrote it.
 - **Engine roles**: `Resources/EngineRoles/*.json` name what the plugin reaches by reflection, and the plugin finds each role on the running engine (`inspect describe_engine_roles`).
 
 #### Build it, then prove it
@@ -35,12 +35,12 @@ Each builder writes its result; most also answer the verdict of the matching aud
 - **World building**: terrain, road networks, buildings and city blocks, floor plans, interiors (CP-SAT), vegetation, biomes (`compile_biome`, `verify_biome`) and `decompile_placement`, which turns hand-placed props into PCG rules that regrow them.
 - **Water, lanes and streaming**: rivers, buoyancy, underwater swim distance and swimming setup on the Water plugin; lane graphs, traffic and lane agents on ZoneGraph and Mass; `predict_streaming` for World Partition.
 - **Light and atmosphere**: lighting moods, volumetric lighting, weather cycles, weathering decals and ArchViz camera views.
-- **Gameplay systems as Blueprints**: combat feel, weapon handling, boss encounters, squad tactics, stealth, companions, wanted systems, digital twins (MQTT), diegetic HUDs, UI themes, save systems, camera envelopes and hit feedback (`compile_juice`), each with its own `audit_*`.
+- **Gameplay systems as Blueprints**: combat feel (sides from a team variable, so a swing passes its own side, and reach measured to a target's body), weapon handling, boss encounters (a phase that lists no attacks may use them all), squad tactics, stealth, companions, wanted systems, digital twins (MQTT), diegetic HUDs, UI themes, save systems, camera envelopes and hit feedback (`compile_juice`), each with its own `audit_*`.
 - **AI and crowds**: flow fields, racing lines, smart objects, crowd schedules, parkour courses, a Go-Explore bot playtest (`run_bot_playtest`), State Tree, quest and dialogue checks, and `verify_nne_model`.
 - **Characters and animation**: Chaos Cloth, Flesh and caches, grooms, Mutable, destruction (`make_destructible`, `verify_destruction`, `test_collapse`), facial animation and lip sync, motion matching databases, gameplay camera tuning, MetaHuman audits and vertex animation baking.
 - **Effects and volumes**: Niagara modules written in HLSL, sparse volume textures and `audit_niagara`.
 - **Virtual production and replays**: nDisplay, DMX, Live Link, replay checks with a killcam and photo mode checks.
-- **Networking and live operations**: replication and input audits, Iris, lag compensation and rollback tests, online services, matchmaking tests and LiveOps hotfixes.
+- **Networking and live operations**: replication and input audits, Iris, lag compensation and rollback tests, online services (a `persist` write refuses an unreadable `DefaultEngine.ini` with `CONFIG_UNREADABLE`, and its undo deletes the file only when it was missing before), matchmaking tests and LiveOps hotfixes.
 - **Shipping**: ship readiness audits, `verify_platform` shader compiles, XR setup, PSO cache bundles, UGC packs, build distribution checks and `remove_build_output`.
 - **Budgets**: a budget manifest (`enginewire.manifest.json`), `audit_budgets`, and `allocate_budgets`, which picks texture mips, mesh LODs and cheaper material variants under every budget at once.
 
@@ -60,17 +60,17 @@ Each builder writes its result; most also answer the verdict of the matching aud
 - **Video**: `start_video_capture` records the Play window, optionally with sound, and encodes an mp4 with ffmpeg.
 - **Judging a run**: `sample_motion` takes `judge` clauses, watched actors, timed `calls` and `startPlay`.
 - **Why a Blueprint did not run**: `slice_function`, `slice_variable`, `explain_function` and `explain_variable`.
-- **A running game**: the separate `EngineWireRuntime` plugin serves `/mcp` from a Development game started with `-EngineWireRuntime`, and ships as its own archive.
+- **A running game**: the separate `EngineWireRuntime` plugin serves `/mcp` from a Development game started with `-EngineWireRuntime`, and ships as its own archive. A string of 1,024 characters or more in a call's params is refused `INVALID_ARGUMENT` before it can end the game.
 - **Profiling**: CSV profiles, `read_profile`, `analyze_trace` and `analyze_crashes`.
 
 #### Server, search and protocol
 
-- **Receipt ledger**: the editor tries to append every execute that reaches it or that the policy gate refuses to a BLAKE3 Merkle tree log, with `read_ledger`, `verify_ledger` and `prove_ledger`. A receipt carries its `ledger` block only when that append succeeded. If a failed append's bytes cannot be taken back off the log, they stay there: a torn line, or a whole line that the next load reads as an entry. Other calls answered before they reach the editor (such as an invalid request, a repeated failure, a later page or an idempotent replay) and a call the client cancels before it becomes a task leave no entry.
+- **Receipt ledger**: the editor tries to append every execute that reaches it or that the policy gate refuses to a BLAKE3 Merkle tree log, with `read_ledger`, `verify_ledger` and `prove_ledger`. A receipt carries its `ledger` block only when that append succeeded. If a failed append's bytes cannot be taken back off the log, the next append first moves a partial line aside to `receipts.torn-*.log`; a whole line stays, and the next load reads it as an entry. Other calls answered before they reach the editor (such as an invalid request, a repeated failure, a later page or an idempotent replay) and a call the client cancels before it becomes a task leave no entry.
 - **MCP tasks**: long calls become tasks (MCP 2025-11-25 and the 2026-07-28 extension), kept on disk; `cancel_task` drops a call still queued and stops running work that registered a way to stop (packaging and cooks, UBT runs, lighting and HLOD builds, renders and recordings), and other running work runs to its end.
 - **Hybrid search**: BM25F plus a dense encoder and a cross-encoder shipped as int8 weights; search takes a `goal`, an `intent` filter and groups first pages by intent. CamelCase names read the same typed whole or spaced (#701).
 - **Layout learning**: `learn_layout_style` and `suggest_companions` name what usually goes with a placed prop.
 - **Grammars for local models**: describe returns a GBNF or JSON Schema grammar for a capability's execute call.
-- **Agents sharing one editor**: `lease`, `agent_changes` and `rollback_agent`.
+- **Agents sharing one editor**: `lease`, `agent_changes` and `rollback_agent`, which leaves an actor that someone else edited since and names it as a conflict.
 - **Replies**: a missing asset names up to five near ones (`similarAssets`); long replies page at about 5,000 characters; writes answer `before`; `options.select`, `omit`, `maxReplyChars` and richer `expect` terms; `reprove` re-runs only the audits a change touched; a call that failed the same way three times is refused `REPEATED_FAILURE`.
 - **Subscriptions**: `subscriptions/listen` and `resources/subscribe` deliver `ue://changes` updates.
 - **Capabilities from other plugins**: `IEngineWireCapabilityProvider`, for plugins listed under **Trusted Extension Providers**; `samples/extension-provider` shows how.
@@ -89,8 +89,9 @@ Each builder writes its result; most also answer the verdict of the matching aud
 - **Error codes**: one case, one code (`MISSING_PARAMETER`, `PIE_ACTIVE`, `PIE_NOT_RUNNING`, `INVALID_SEQUENCE`, `INVALID_ARGUMENT`); an action limited to an editor state is refused first with `EDITOR_STATE_MISMATCH`.
 - **Undo**: sequence, mesh, environment, skin weight, Niagara and Movie Render Queue edits are one undo step each.
 - **Edits during Play**: editor changes are refused while Play runs (`EDITOR_STATE_MISMATCH`); reads still answer.
-- **Shorter search replies**, more audit kinds in `audit_placement`, `audit_materials` and `audit_widget`, and more inputs on existing actions (`generate_lods` for skeletal meshes, `package_project` that answers when UAT exits, `launch_build` on Linux, `play` with clients, and more).
-- **The stdio proxy** finds the editor through `UNREAL_MCP_URL`, else the project's `Saved/MCP/endpoint.json`, else port 3000, follows an editor that restarted on another port, and ends its session when its client goes.
+- **Shorter search replies**, more audit kinds in `audit_placement`, `audit_materials` and `audit_widget`, and more inputs on existing actions (`generate_lods` for skeletal meshes, `package_project` that answers when UAT exits, `launch_build` on Linux, `play` with clients, `add_variable` `instanceEditable`, and more).
+- **The stdio proxy** finds the editor through `UNREAL_MCP_URL`, else the project's `Saved/MCP/endpoint.json`, else port 3000, follows an editor that restarted on another port (sending a call there again only when it cannot have run on the old one), and ends its session when its client goes.
+- **Release archives** install with `npm install`: its `prepare` step runs the generators only where `scripts/` is (the source archive now holds it) and builds only when `dist/cli.js` is missing, and the ready-to-run archive holds `package-lock.json`.
 - **Saves inside a request** skip the engine's save-time Data Validation (no Message Log window opens) and warn about references that load as nothing.
 
 </details>
@@ -104,7 +105,7 @@ Each builder writes its result; most also answer the verdict of the matching aud
 - **Files stay in the project**: thumbnails write only `.png` files inside it, output files and `remove_build_output` refuse symbolic links and junctions, and save slots refuse device names.
 - **Secrets stay hidden**: secret settings read `<redacted>`, also when nested, and online service secrets are reported only as set or not.
 - **The capability token never goes to a closed editor's port**: the stdio proxy and `doctor` send nothing when `endpoint.json` says the editor is gone.
-- **Restricted callers** see only their levels' actors in listings, lookups and audits, and new writers check their paths before writing (`PATH_NOT_PERMITTED`).
+- **Restricted callers** see only their levels' actors in listings, lookups and audits, and new writers check their paths before writing (`PATH_NOT_PERMITTED`). Undo and redo, `rollback_agent`, branch merges and the writes six tools make after an async solve (`compile_biome`, `generate_dungeon`, `generate_scenario`, `make_flesh_asset`, `allocate_budgets`, `record_sim_cache`) keep to the caller's paths too, and for such a caller `console_command` runs only console variables and `stat`, `show` and `viewmode`.
 - **Consent**: extensions and consent windows are off until allowed; consent rises with what a call sends (`onlyWith`); `edit_cpp_class` and `test_matchmaking` need explicit consent; Play checks that drive the running game are writes; `make_destructible` is destructive.
 - **Git identity cannot carry options**: `userName` and `userEmail` with quotes, backslashes or line breaks are refused.
 - **Unattended editors never ask**: `-unattended` refuses a gated call without a grant.
@@ -119,7 +120,7 @@ Each builder writes its result; most also answer the verdict of the matching aud
 - **Deletes stay fast all session**, and level deletes clean the levels that stream them.
 - **Crashes**: dozens of editor crashes fixed, among them `-nullrhi` lighting builds and exports, oversized landscapes, long names, Niagara user parameters, widget animations, recursive subsequences, procedural animation and retargeting.
 - **Data**: integer sequence tracks no longer overwrite neighbouring bytes, GAS tags survive a save, widgets compile before they save, state machines keep their states, and asset creators never overwrite an occupied path or create in engine content (`ENGINE_CONTENT`).
-- **Blueprints**: graph code round-trips more node kinds, menu ids no longer depend on the editor language (#717), and node, event and function adds reuse or refuse instead of duplicating.
+- **Blueprints**: graph code round-trips more node kinds (a pure cast read twice stays inline, an array `Get` keeps its own node, typed object, Boolean and byte compares read as `==` and `!=`, and a null check writes an object compare), menu ids no longer depend on the editor language (#717), node, event and function adds reuse or refuse instead of duplicating, and an empty variable default clears the variable.
 - **Every domain**: geometry, landscape, foliage, materials, Niagara, animation, physics, audio, navigation, AI, widgets, sequences, lighting, levels, networking and source control each got fixes checked against the code, many refusing a bad input before anything changes, as one undo step.
 - **Search**: folded families no longer match word by word, and `line trace hit` finds `raycast_world` first.
 
@@ -159,10 +160,10 @@ Each builder writes its result; most also answer the verdict of the matching aud
 | Metric | Count |
 |--------|-------|
 | Diff range | `v0.6.1-beta-b..dev` |
-| Commits | 205 (179 without merge commits) |
-| Files changed | 4,199 (3,881 hand-written, not counting generated files, vendored third-party source or the search model files) |
-| Insertions / deletions | 443,009 / 237,641 (hand-written: 256,457 / 55,457; vendored clingo and Manifold: 152,503; untracked generated TypeScript: −182,184) |
-| Hand-written C++ in the plugins | 196,744 / 34,874 in 2,873 files, plus 20,013 / 277 in 254 C++ test files |
+| Commits | 241 (213 without merge commits) |
+| Files changed | 4,210 (3,886 hand-written, not counting generated files, vendored third-party source or the search model files) |
+| Insertions / deletions | 444,396 / 237,718 (hand-written: 257,571 / 55,534; vendored clingo and Manifold: 152,503 / 0; search model files: 30,794 / 0; generated files: 3,528 / 182,184, nearly all of it the TypeScript registry that is no longer tracked) |
+| Hand-written C++ in the plugins | 197,629 / 34,949 in 2,879 files, plus 20,277 / 279 in 257 C++ test files |
 | Capability records | 721 (was 489; 233 new, 1 folded into another) |
 | Callable `{tool, action}` pairs | 1,904 (was 1,658) |
 | C++ domain directories | 55 in the core module, 11 in the domain packs |
