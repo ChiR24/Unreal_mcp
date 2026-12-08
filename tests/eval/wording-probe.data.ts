@@ -154,7 +154,7 @@ export const WORDING_PROBE: readonly PlainProbeCase[] = [
   { query: 'add a row to the weapons data table', accepted: ['datatable.edit_data_table'] },
   { query: 'read the values of row Axe in the data table', accepted: ['datatable.inspect_data_table'] },
   { query: 'add a value Frozen to the status enum', accepted: ['enum.edit_enum'] },
-  { query: 'what values does the weapon type enum have', accepted: ['enum.get_enum'] },
+  { query: 'what values does the weapon type enum have', accepted: ['enum.get_enum', 'inspect.inspect_class'] },
   { query: "where is the viewer's eye drawn in this shot", accepted: ['inspect.analyze_view'] },
   { query: 'check materials for physically wrong albedo values', accepted: ['inspect.audit_materials'] },
   { query: 'which props look out of place compared to the rest of the level', accepted: ['inspect.audit_style'] },

@@ -23,11 +23,11 @@ DEFINE_LOG_CATEGORY_STATIC(LogMcpSearchHeldOut, Display, All);
 
 namespace
 {
-// Measured on the shipped search (5.8.3, warm, 2026-11-28, hybrid weights fitted on this catalogue): top-1 764 of
-// 960, MRR 0.8598 (held at 0.8597, under the printed rounding), and 268 confident rows of which 259 right (966 per
-// 1,000). Precision is held to the 95% the confident rows promise, as confident rows right per 1,000.
-constexpr int32 HeldOutTop1Floor = 764;
-constexpr double HeldOutMrrFloor = 0.8597;
+// Measured on the shipped search (5.8.3, warm, 2026-12-08, with the described-request weights and the cross-encoder's
+// gate): top-1 775 of 960, MRR 0.8690 (held at 0.8689, under the printed rounding), and 329 confident rows of which 317
+// right (963 per 1,000). Precision is held to the 95% the confident rows promise, as confident rows right per 1,000.
+constexpr int32 HeldOutTop1Floor = 775;
+constexpr double HeldOutMrrFloor = 0.8689;
 constexpr int32 HeldOutConfidentPrecisionPerMille = 950;
 
 struct FHeldOutCase

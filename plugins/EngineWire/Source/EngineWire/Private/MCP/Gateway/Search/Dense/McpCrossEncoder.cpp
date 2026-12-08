@@ -204,9 +204,9 @@ void Fuse(const FString& Request, const TArray<FMcpCapabilityRecord>& Records, c
 		Docs.Add(McpDenseSearch::DocText(Records[Candidates[At].Record]));
 		Hybrid.Add(Raw[At]);
 	}
-	// A ranking already sure of its first record is left as it is: the cross-encoder, read over the development sets,
-	// changed no pick where the first held SkipConfidence of the softmax over the rescored records, and skipping those
-	// spares most requests its cost.
+	// A ranking already sure of its first record is left as it is: over the development sets, reading the requests whose
+	// first held SkipConfidence of the softmax over the rescored records with the cross-encoder too lost more picks than
+	// it won, and skipping them spares most requests its cost.
 	double Mass = 0.0;
 	for (const double V : Hybrid) Mass += FMath::Exp(V - Hybrid[0]);
 	if (1.0 / Mass >= SkipConfidence) return;
