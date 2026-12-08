@@ -51,6 +51,9 @@ public:
   // Moves the camera for the next Draw, which then starts with a cut (eye adaptation snaps to the new view) but keeps
   // the scene texture history it has: many views of one size drawn by one camera, without a capture made for each.
   void MoveTo(const FVector &Location, const FRotator &Rotation);
+  // Draws the next frames at this exposure compensation (stops, as AutoExposureBias: over the metered exposure, or the
+  // manual exposure itself when the camera's is manual), starting with a cut so eye adaptation snaps to it.
+  void SetExposureBias(float Stops);
   FIntPoint Size() const { return FrameSize; }
   static FIntPoint ToTextureSteps(const FIntPoint &Size);
 

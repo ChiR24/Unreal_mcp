@@ -159,4 +159,12 @@ void FFrameCamera::MoveTo(const FVector &Location, const FRotator &Rotation) {
     bCut = true;
   }
 }
+void FFrameCamera::SetExposureBias(float Stops) {
+  if (Camera.IsValid()) {
+    Camera->PostProcessSettings.bOverride_AutoExposureBias = true;
+    Camera->PostProcessSettings.AutoExposureBias = Stops;
+    Camera->PostProcessBlendWeight = 1.f;
+    bCut = true;
+  }
+}
 } // namespace McpLook

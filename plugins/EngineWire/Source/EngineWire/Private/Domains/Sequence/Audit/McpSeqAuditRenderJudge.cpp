@@ -1,7 +1,8 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // audit_sequence's render readback (McpSeqAuditReadback.h): the cut track's cuts in display frames, the rendered frames
-// picked across each, and one frame judged: drawn again from every camera and compared by LDR-FLIP.
+// picked across each, and one frame judged: drawn again from every camera, each at the exposure that best explains the
+// render, and compared by LDR-FLIP.
 
 #include "Domains/Sequence/Audit/McpSeqAuditReadback.h"
 
@@ -9,6 +10,7 @@
 #include "Domains/Inspect/Look/McpLookCamera.h"
 #include "Foundation/Image/McpFlip.h"
 #include "GameFramework/Actor.h"
+#include "HAL/IConsoleManager.h"
 #include "LevelSequence.h"
 #include "Misc/Paths.h"
 #include "MovieScene.h"
@@ -85,6 +87,87 @@ TArray<int64> PickFrames(const FCutRange& Cut, const TMap<int64, FString>& Frame
     return Picked;
 }
 
+namespace
+{
+// The exposure compensation a camera draws at as it stands: its own when its post-process sets one, else the project's
+// default, which every view starts from (r.DefaultFeature.AutoExposure.Bias).
+float OwnBias(const TOptional<FPostProcessSettings>& Post)
+{
+    if (Post.IsSet() && Post->bOverride_AutoExposureBias)
+    {
+        return Post->AutoExposureBias;
+    }
+    const IConsoleVariable* Default = IConsoleManager::Get().FindConsoleVariable(TEXT("r.DefaultFeature.AutoExposure.Bias"));
+    return Default ? Default->GetFloat() : 0.f;
+}
+
+struct FFit
+{
+    TArray<FLinearColor> Drawn; // colour-matched to the render, as compared
+    double Mean = TNumericLimits<double>::Max();
+    double Stops = 0.0; // over the camera's own exposure compensation
+    FString Why;
+};
+
+// The camera's frame at the exposure that best explains the render, by mean LDR-FLIP. A movie render's auto exposure and
+// an editor capture's meter one view to exposures a stop and more apart (measured on a close shot: the render brighter,
+// its own camera at 0.21 against it, 0.08 with both exposures held), and an exposure seen through the tone curve is no
+// colour transfer's shift and scale. The compensation is walked from the camera's own in whole stops while the FLIP
+// falls (to four stops either way), then the parabola through the best stop and its neighbours gives the last draw.
+FFit FitExposure(McpLook::FFrameCamera& Capture, float Base, const TArray<FLinearColor>& Rendered, const FIntPoint& Size, double PixelsPerDegree)
+{
+    FFit Best;
+    TMap<int32, double> Tried; // by quarter stops
+    const auto Try = [&](double Stops) -> double {
+        const int32 Key = FMath::RoundToInt(Stops * 4.0);
+        if (const double* Seen = Tried.Find(Key))
+        {
+            return *Seen;
+        }
+        Capture.SetExposureBias(Base + Key / 4.f);
+        TArray<FLinearColor> Drawn = Capture.Draw(SCS_FinalColorLDR, 4);
+        double Mean = TNumericLimits<double>::Max();
+        McpFlip::FResult Flip;
+        FString Why;
+        if (Drawn.Num() != Size.X * Size.Y)
+        {
+            Why = Drawn.Num() == 0 ? Capture.NotDrawnWhy() : FString::Printf(TEXT("the render is %dx%d, which a capture cannot match (whole steps of 8)"), Size.X, Size.Y);
+        }
+        else
+        {
+            Drawn = MatchedTo(Drawn, Rendered);
+            Mean = McpFlip::Ldr(Rendered, Drawn, Size, PixelsPerDegree, Flip, Why) ? Flip.Stats.Mean : Mean;
+        }
+        Tried.Add(Key, Mean);
+        if (Mean < Best.Mean)
+        {
+            Best.Drawn = MoveTemp(Drawn), Best.Mean = Mean, Best.Stops = Key / 4.0;
+        }
+        else if (Best.Drawn.Num() == 0)
+        {
+            Best.Why = Why;
+        }
+        return Mean;
+    };
+    double At = 0.0, Here = Try(0.0);
+    if (Best.Drawn.Num() == 0)
+    {
+        return Best;
+    }
+    const double Step = Try(1.0) < Try(-1.0) ? 1.0 : -1.0;
+    while (FMath::Abs(At + Step) <= 4.0 && Try(At + Step) < Here)
+    {
+        At += Step, Here = Try(At);
+    }
+    const double Left = Try(At - 1.0), Right = Try(At + 1.0), Curve = Left - 2.0 * Here + Right;
+    if (Curve > 1e-9 && Left < TNumericLimits<double>::Max() && Right < TNumericLimits<double>::Max())
+    {
+        Try(At + FMath::Clamp(0.5 * (Left - Right) / Curve, -0.5, 0.5));
+    }
+    return Best;
+}
+} // namespace
+
 FJudged JudgeFrame(ULevelSequence& Sequence, UWorld& World, const FCutRange& Cut, const TArray<AActor*>& Cameras, int64 Frame, const FString& File)
 {
     const UMovieScene* Scene = Sequence.GetMovieScene();
@@ -116,25 +199,18 @@ FJudged JudgeFrame(ULevelSequence& Sequence, UWorld& World, const FCutRange& Cut
         Options.bTemporal = false;
         Options.PostProcess = View.PostProcess;
         McpLook::FFrameCamera Capture(World, View.Pose.GetLocation(), View.Pose.Rotator(), static_cast<float>(View.Fov), Size, Options);
-        TArray<FLinearColor> Drawn = Capture.Draw(SCS_FinalColorLDR, 8);
-        if (Drawn.Num() == 0 || Capture.Size() != Size)
+        FFit Fit = FitExposure(Capture, OwnBias(View.PostProcess), Rendered, Size, McpFlip::PixelsPerDegreeFromFov(Size.X, View.Fov));
+        if (Fit.Drawn.Num() == 0)
         {
-            J.Why = Drawn.Num() == 0 ? Capture.NotDrawnWhy()
-                                     : FString::Printf(TEXT("the render is %dx%d, which a capture cannot match (whole steps of 8)"), Size.X, Size.Y);
+            J.Why = Fit.Why;
             break;
         }
-        McpFlip::FResult Flip;
-        FString FlipError;
-        Drawn = MatchedTo(Drawn, Rendered);
-        if (!McpFlip::Ldr(Rendered, Drawn, Size, McpFlip::PixelsPerDegreeFromFov(Size.X, View.Fov), Flip, FlipError))
-        {
-            J.Why = FlipError;
-            break;
-        }
-        const double Mean = Flip.Stats.Mean;
+        const TArray<FLinearColor>& Drawn = Fit.Drawn;
+        const double Mean = Fit.Mean;
         TSharedPtr<FJsonObject> Score = MakeShared<FJsonObject>();
         Score->SetStringField(TEXT("camera"), Camera->GetActorLabel());
         Score->SetNumberField(TEXT("flip"), FMath::RoundToDouble(Mean * 10000.0) / 10000.0);
+        Score->SetNumberField(TEXT("exposureStops"), Fit.Stops);
         J.Scores.Add(MakeShared<FJsonValueObject>(Score));
         if (Camera == Cut.Camera)
         {
