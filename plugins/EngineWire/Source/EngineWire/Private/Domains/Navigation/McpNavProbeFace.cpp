@@ -27,6 +27,20 @@ TArray<FVector2D> ClipTo(TArray<FVector2D> Corners, const FBox2D &Clip) {
   }
   return Corners;
 }
+
+// The part of a polygon at floor height: below the plane Top, its height taken as straight along each edge. Beside a
+// piece lower than the agent is tall the nav mesh rises toward it (a corner on the piece's edge sits up at its top), so
+// a polygon of floor in front of a coffee table may have a corner higher than a step; the floor in it still counts.
+TArray<FVector2D> FloorPart(const TArray<FVector> &Verts, double Top) {
+  TArray<FVector2D> Out;
+  for (int32 V = 0; V < Verts.Num(); ++V) {
+    const FVector &A = Verts[V];
+    const FVector &B = Verts[(V + 1) % Verts.Num()];
+    if (A.Z <= Top) Out.Add(FVector2D(A));
+    if ((A.Z <= Top) != (B.Z <= Top)) Out.Add(FVector2D(FMath::Lerp(A, B, (Top - A.Z) / (B.Z - A.Z))));
+  }
+  return Out.Num() >= 3 ? Out : TArray<FVector2D>();
+}
 } // namespace
 
 bool FProbe::AtFace(const FVector2D &Center, const FVector2D &Half, double Yaw, int32 Face, double FloorZ, const TSet<uint64> *Polys, const FBox2D &Clip) const {
@@ -47,14 +61,9 @@ bool FProbe::AtFace(const FVector2D &Center, const FVector2D &Half, double Yaw, 
     TArray<FVector> Verts;
     if ((Polys && !Polys->Contains(Poly.Ref)) || !NavMesh->GetPolyVerts(Poly.Ref, Verts)) continue;
     // On the floor, not up on a low piece.
-    TArray<FVector2D> Corners;
-    bool bFloor = true;
-    for (const FVector &Vert : Verts) {
-      bFloor &= Vert.Z <= FloorZ + Agent.StepHeight;
-      Corners.Add(FVector2D(Vert));
-    }
-    if (bFloor && Clip.bIsValid) Corners = ClipTo(MoveTemp(Corners), Clip);
-    if (bFloor && Corners.Num() > 0 && McpBoxSat::Overlaps(Band, Corners)) return true;
+    TArray<FVector2D> Corners = FloorPart(Verts, FloorZ + Agent.StepHeight);
+    if (Corners.Num() > 0 && Clip.bIsValid) Corners = ClipTo(MoveTemp(Corners), Clip);
+    if (Corners.Num() > 0 && McpBoxSat::Overlaps(Band, Corners)) return true;
   }
   return false;
 }

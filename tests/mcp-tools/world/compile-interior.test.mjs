@@ -3,7 +3,7 @@
 // wardrobe against the walls, a desk with a chair facing it and a lamp on it, and a plant already in the level put in a
 // corner; CP-SAT keeps the door clear and a walkway before every piece, Unreal's nav mesh walks to each from the door,
 // and audit_interior proves it. A room split by a wall with one gap is furnished so that the nav mesh reaches every
-// piece through the gap. A wardrobe
+// piece through the gap. A coffee table lower than the agent is reached at its side, where the floor rises toward it. A wardrobe
 // pushed into the doorway fails the doors rule, furnishing again lays the same pieces rather than doubling them, a room
 // too small for what is asked is proved impossible with the conflicting rule named, a vase on a book on a desk named top
 // first stands supported, a chair 90 cm before a table that holds only on finer nav cells names them and is laid on
@@ -130,6 +130,16 @@ const testCases = [
     { meshPath: `${CUBE}.Cube`, actorName: N('WallE'), location: [x0 + 8510, y0 + 200, 125], scale: [0.2, 4, 2.5], tags: ['mcp.interior'] },
     { meshPath: `${CUBE}.Cube`, actorName: N('WallS1'), location: [x0 + 8090, y0 - 10, 125], scale: [2.2, 0.2, 2.5], tags: ['mcp.interior'] },
     { meshPath: `${CUBE}.Cube`, actorName: N('WallS2'), location: [x0 + 8415, y0 - 10, 125], scale: [1.9, 0.2, 2.5], tags: ['mcp.interior'] }] }, expected: 'success' },
+  // A coffee table 45 cm high (over the agent's 35 cm step, under its height) against the north wall, an armchair at its
+  // corner: beside the table the nav mesh's floor rises toward its top, and that floor is still where a person stands.
+  { scenario: 'Setup: a coffee table against the north wall, an armchair at its corner', toolName: 'control_actor', arguments: { action: 'spawn', spawnKind: 'batch', report: 'failures', actors: [
+    { meshPath: `${CUBE}.Cube`, actorName: N('CoffeeTable'), location: [x0 + 8250, y0 + 345, 22.5], scale: [0.6, 1.1, 0.45], tags: ['mcp.interior'] },
+    { meshPath: `${CUBE}.Cube`, actorName: N('Seat'), location: [x0 + 8177.5, y0 + 267.5, 45], scale: [0.85, 0.85, 0.9], tags: ['mcp.interior'] }] }, expected: 'success' },
+  { scenario: 'AUDIT: the low table is walked to at its free side, beside the armchair', toolName: 'build_environment', arguments: { action: 'audit_interior', roomActor: N('Slab'), actors: [N('CoffeeTable'), N('Seat')] }, expected: 'success', timeoutMs: 120000, assertions: [
+    { path: 'structuredContent.result.rules.reach.failed', equals: 0, label: 'both reached' },
+    { path: 'structuredContent.result.verdict', equals: 'pass', label: 'pass' },
+  ] },
+  { scenario: 'Cleanup: the coffee table and the armchair', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [N('CoffeeTable'), N('Seat')] }, expected: 'success' },
   { scenario: 'COMPILE: roomActor lays the pieces inside the walls, not over them', toolName: 'build_environment', arguments: { action: 'compile_interior', roomActor: N('Slab'), doors: [{ at: [x0 + 8260, y0], widthCm: 120 }], items: [
     { name: N('Table'), mesh: CUBE, size: { x: 80, y: 120, z: 75 }, place: 'wall' }, { name: N('Bench'), mesh: CUBE, size: { x: 40, y: 100, z: 45 }, place: 'wall' }], seed: 3 }, expected: 'success', timeoutMs: 120000, assertions: [
     { path: 'structuredContent.result.roomInsideWalls', length: 5, label: 'the five walls found' },
