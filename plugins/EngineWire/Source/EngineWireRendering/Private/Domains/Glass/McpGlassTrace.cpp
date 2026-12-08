@@ -1,80 +1,14 @@
 // Copyright (c) 2025 EngineWire Contributors
-// The caustic photon trace: the sun, the glass's triangles, photons through them and onto the level (McpGlass.h).
+// The caustic photon trace: photons from the sun through the glass's triangles and onto the level (McpGlass.h).
 #include "Domains/Glass/McpGlass.h"
 
 #include "Components/PrimitiveComponent.h"
-#include "Components/StaticMeshComponent.h"
-#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "HAL/PlatformTime.h"
 #include "Math/RandomStream.h"
-#include "MeshDescription.h"
-#include "StaticMeshAttributes.h"
 
 namespace McpGlass {
-const UPrimitiveComponent *SunBlocker(UWorld &World, const FVector3d &At, const FVector3d &ToSun, FCollisionQueryParams Query) {
-  // Collision that casts no shadow (a hidden volume, a trigger drawn without shadow) does not stop the sun: it is passed
-  // and the way traced on.
-  for (int32 Passed = 0; Passed < 32; ++Passed) {
-    FHitResult Hit;
-    if (!World.LineTraceSingleByChannel(Hit, At + ToSun * 0.5, At + ToSun * 1e6, ECC_Visibility, Query)) {
-      return nullptr;
-    }
-    const UPrimitiveComponent *P = Hit.GetComponent();
-    if (!P) {
-      return nullptr;
-    }
-    if (P->CastShadow && P->IsVisible()) {
-      return P;
-    }
-    Query.AddIgnoredComponent(P);
-  }
-  return nullptr;
-}
-
-bool GlassTriangles(AActor &Actor, McpGlassOptics::FTriangles &Out, double &OutVolume, double &OutArea, FString &OutWhy) {
-  Out = McpGlassOptics::FTriangles();
-  TArray<UStaticMeshComponent *> Meshes;
-  Actor.GetComponents(Meshes);
-  for (UStaticMeshComponent *M : Meshes) {
-    const FMeshDescription *Md = M->GetStaticMesh() ? M->GetStaticMesh()->GetMeshDescription(0) : nullptr;
-    if (!Md) {
-      continue;
-    }
-    const FTransform X = M->GetComponentTransform();
-    FStaticMeshConstAttributes Attributes(*Md);
-    const auto Positions = Attributes.GetVertexPositions();
-    for (const FTriangleID T : Md->Triangles().GetElementIDs()) {
-      const TArrayView<const FVertexID> V = Md->GetTriangleVertices(T);
-      Out.A.Add(X.TransformPosition(FVector(Positions[V[0]])));
-      Out.B.Add(X.TransformPosition(FVector(Positions[V[1]])));
-      Out.C.Add(X.TransformPosition(FVector(Positions[V[2]])));
-    }
-  }
-  if (Out.A.Num() == 0) {
-    OutWhy = FString::Printf(TEXT("%s has no static mesh with source geometry"), *Actor.GetActorNameOrLabel());
-    return false;
-  }
-  // The divergence theorem: V = sum over triangles of A . (B x C) / 6, positive when the triangles wind outward.
-  double Volume = 0, Area = 0;
-  for (int32 I = 0; I < Out.A.Num(); ++I) {
-    Volume += FVector3d::DotProduct(Out.A[I], FVector3d::CrossProduct(Out.B[I], Out.C[I])) / 6;
-    Area += 0.5 * FVector3d::CrossProduct(Out.B[I] - Out.A[I], Out.C[I] - Out.A[I]).Size();
-  }
-  if (Volume < 0) {
-    Swap(Out.B, Out.C);
-    Volume = -Volume;
-  }
-  if (Volume < 1e-6) {
-    OutWhy = FString::Printf(TEXT("%s encloses no volume: glass needs a closed mesh (a slab, not a plane)"), *Actor.GetActorNameOrLabel());
-    return false;
-  }
-  OutVolume = Volume;
-  OutArea = Area;
-  return true;
-}
-
 bool Trace(UWorld &World, AActor &Glass, const FSun &Sun, const FSpec &Spec, FCaustic &Out, FString &OutWhy) {
   const double Start = FPlatformTime::Seconds();
   McpGlassOptics::FGlass Kind;
@@ -111,11 +45,13 @@ bool Trace(UWorld &World, AActor &Glass, const FSun &Sun, const FSpec &Spec, FCa
   struct FLanding {
     double U, V, W;
     int32 C;
+    FVector3d At, Normal;
+    UPrimitiveComponent *On;
   };
   TArray<FLanding> Landings;
   FCollisionQueryParams Query(TEXT("McpGlassCaustics"), true, &Glass);
   TSet<UPrimitiveComponent *> Receivers;
-  TMap<FString, int32> Shade;
+  TMap<UObject *, int32> Shade; // the actor (or, with none, the component) that stops the sun before the glass
   double OnGlass = 0;
   Out.Emitted = Grid * Grid;
   for (int32 J = 0; J < Grid; ++J) {
@@ -135,7 +71,7 @@ bool Trace(UWorld &World, AActor &Glass, const FSun &Sun, const FSpec &Spec, FCa
       // person's or a wall's shade throws no caustic there (the engine's sun is stopped there too).
       if (const UPrimitiveComponent *By = SunBlocker(World, From + D * T, -D, Query)) {
         ++Out.Shaded;
-        ++Shade.FindOrAdd(By->GetOwner() ? By->GetOwner()->GetActorNameOrLabel() : By->GetName());
+        ++Shade.FindOrAdd(By->GetOwner() ? static_cast<UObject *>(By->GetOwner()) : const_cast<UPrimitiveComponent *>(By));
         continue;
       }
       ++Out.OnGlass;
@@ -148,18 +84,25 @@ bool Trace(UWorld &World, AActor &Glass, const FSun &Sun, const FSpec &Spec, FCa
           continue;
         }
         const FVector3d H = FVector3d(Hit.ImpactPoint) - Out.Origin;
-        Landings.Add({H | Out.U, H | Out.V, Cell * W.Power, C});
+        Landings.Add({H | Out.U, H | Out.V, Cell * W.Power, C, FVector3d(Hit.ImpactPoint), FVector3d(Hit.ImpactNormal), Hit.GetComponent()});
+        Out.Transmitted[C] += Cell * W.Power;
         ++Out.Landed;
-        if (UPrimitiveComponent *P = Hit.GetComponent()) {
-          Receivers.Add(P);
-        }
       }
     }
   }
-  for (const TPair<FString, int32> &S : Shade) {
-    Out.ShadedBy.Add(S);
+  TArray<TPair<UObject *, int32>> ByCount = Shade.Array();
+  ByCount.Sort([](const TPair<UObject *, int32> &A, const TPair<UObject *, int32> &B) { return A.Value > B.Value; });
+  FCollisionQueryParams PastShade = Query;
+  for (const TPair<UObject *, int32> &S : ByCount) {
+    AActor *A = Cast<AActor>(S.Key);
+    Out.ShadedBy.Emplace(A ? A->GetActorNameOrLabel() : S.Key->GetName(), S.Value);
+    Out.ShadeActors.Add(A);
+    if (A) {
+      PastShade.AddIgnoredActor(A);
+    } else {
+      PastShade.AddIgnoredComponent(Cast<UPrimitiveComponent>(S.Key));
+    }
   }
-  Out.ShadedBy.Sort([](const TPair<FString, int32> &A, const TPair<FString, int32> &B) { return A.Value > B.Value; });
   if (Out.OnGlass == 0 && Out.Shaded > 0) {
     FString By;
     for (int32 I = 0; I < FMath::Min(3, Out.ShadedBy.Num()); ++I) {
@@ -172,6 +115,32 @@ bool Trace(UWorld &World, AActor &Glass, const FSun &Sun, const FSpec &Spec, FCa
   if (Out.OnGlass == 0 || Landings.Num() == 0) {
     OutWhy = Out.OnGlass == 0 ? TEXT("no photon reached the glass") : TEXT("no light through the glass lands on anything with collision");
     return false;
+  }
+  for (int32 C = 0; C < 3; ++C) {
+    Out.Transmitted[C] /= OnGlass;
+  }
+  // What the lights along the sun can draw where it landed: a landing that faces the sun and sees it past the glass and
+  // its shade (the lights' shadow there is cast by the surfaces on channel 1, which are these landings' own). The rest
+  // (light reflected back onto the faces turned from the sun or onto what shades the glass, light under a table) would be
+  // drawn on another surface along the sun: it is left out of the texture, and reported.
+  const FVector3d ToSun = -L;
+  Landings.RemoveAll([&](const FLanding &P) {
+    const bool bShade = P.On && (Shade.Contains(P.On) || Shade.Contains(P.On->GetOwner()));
+    if (bShade || (P.Normal | ToSun) <= 0 || SunBlocker(World, P.At + P.Normal, ToSun, PastShade)) {
+      Out.Undrawn[P.C] += P.W / OnGlass;
+      return true;
+    }
+    return false;
+  });
+  if (Landings.Num() == 0) {
+    OutWhy = FString::Printf(TEXT("none of the light through the glass lands where lights along the sun can draw it: it all lands on faces turned from the sun, on what shades the glass, or under something else (%.0f%% of the light on the glass)"),
+                             100 * Out.Undrawn.Y);
+    return false;
+  }
+  for (const FLanding &P : Landings) {
+    if (P.On) {
+      Receivers.Add(P.On);
+    }
   }
   // The grid: square, over the landings' flux from its 1st to its 99th percentile on each axis, two empty texels each
   // side so the light function's clamped edge is dark. What lands beyond (light reflected off the glass, sprayed thin
@@ -214,7 +183,6 @@ bool Trace(UWorld &World, AActor &Glass, const FSun &Sun, const FSpec &Spec, FCa
   }
   for (const FLanding &P : Landings) {
     const double Fx = (P.U - Out.U0) / Texel, Fy = (P.V - Out.V0) / Texel;
-    Out.Transmitted[P.C] += P.W / OnGlass;
     if (Fx < 2 || Fy < 2 || Fx >= N - 2 || Fy >= N - 2) {
       Out.Outside[P.C] += P.W / OnGlass;
       continue;

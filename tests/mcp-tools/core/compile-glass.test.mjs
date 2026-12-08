@@ -94,8 +94,25 @@ const testCases = [
     { path: `${R}.caustics.onGlass`, gte: 20000, label: 'and photons through the sunlit half' },
     { path: `${R}.caustics.shadedBy.0.actor`, equals: BOARD, label: 'the board casts the shade' },
     { path: 'structuredContent.message', includes: `in the shade of ${BOARD}`, label: 'the reply says so' },
-    { path: `${R}.proof.frame.sunHiddenPixels`, gte: 1, label: 'the floor in the board\'s shadow is promised no caustic' },
-    rule(`${R}.proof`, 'caustics', false),
+    // The board's shade is in the trace: off the caustic lights' channel it neither takes their light nor shadows the
+    // light through the ball a second time where it lands in the board's shadow.
+    { path: `${R}.caustics.receivers`, notIncludes: `${BOARD}.StaticMeshComponent0`, label: 'the board takes no caustic' },
+    { path: `${R}.caustics.undrawn.1`, gte: 0, label: 'light the lights cannot draw where it landed is reported' },
+    { path: `${R}.proof.shade.0.actor`, equals: BOARD, label: 'the proof finds the board shading the ball' },
+    { path: `${R}.proof.shade.0.onCausticChannel`, equals: false, label: 'off the caustic channel' },
+    rule(`${R}.proof`, 'shade', false), rule(`${R}.proof`, 'caustics', false),
+    { path: `${R}.verdict`, equals: 'pass', label: 'proved' },
+  ] },
+  { scenario: 'Setup: the board put on the caustic lights\' channel by hand', toolName: 'control_actor', arguments: { action: 'set_component_property', actorName: BOARD, componentName: 'StaticMeshComponent0', propertyName: 'LightingChannels.bChannel1', value: true }, expected: 'success' },
+  { scenario: 'AUDIT: the board on channel 1 would shadow the light through the ball a second time', toolName: 'build_environment', arguments: { action: 'audit_glass', actor: BALL, name: NAME, looks: false, ...VIEW }, expected: 'success', timeoutMs: 600000, assertions: [
+    rule(R, 'shade', true),
+    { path: `${R}.shade.0.onCausticChannel`, equals: true, label: 'the board is on the caustic channel' },
+    { path: `${R}.rules.shade.detail`, includes: BOARD, label: 'names the board' },
+    { path: `${R}.verdict`, equals: 'fail', label: 'fail' },
+  ] },
+  { scenario: 'COMPILE: again, the board taken off the caustic channel', toolName: 'build_environment', arguments: { action: 'compile_glass', actor: BALL, name: NAME, glass: 'sf11', tint: [0.95, 0.8, 0.35], thicknessCm: 100, photons: 200000, looks: false, ...VIEW }, expected: 'success', timeoutMs: 900000, assertions: [
+    { path: `${R}.caustics.offCausticChannel`, includes: `${BOARD}.StaticMeshComponent0`, label: 'the board is taken off channel 1' },
+    rule(`${R}.proof`, 'shade', false), rule(`${R}.proof`, 'caustics', false),
     { path: `${R}.verdict`, equals: 'pass', label: 'proved' },
   ] },
   { scenario: 'Setup: the glass material swapped by hand', toolName: 'control_actor', arguments: { action: 'set_material', actorName: BALL, materialPath: '/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial' }, expected: 'success' },

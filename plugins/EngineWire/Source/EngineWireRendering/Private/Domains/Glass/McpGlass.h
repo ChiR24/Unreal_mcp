@@ -12,10 +12,16 @@
 //    share of the sun each point of that plane receives through the glass. That share, along the sun's direction, is
 //    exactly the irradiance ratio on any Lambertian surface it lands on, whatever the surface's slope, so three
 //    directional lights (red, green and blue, each the sun's channel through the atmosphere) on lighting channel 1 carry
-//    it: each a light function sampling its channel of the caustic texture, each cast shadowed. The glass is on
-//    channel 0 alone, so it neither receives nor shadows the caustics; every surface photons land on is put on channels
-//    0 and 1. Specular from the caustic lights is off: light that came through glass arrives from the glass, not the
-//    sun, so only its irradiance (what a diffuse surface shows) is exact.
+//    it: each a light function sampling its channel of the caustic texture, each cast shadowed. A light shadows and
+//    lights only primitives whose lighting channels meet its own (the renderer's AffectsPrimitive), so: the glass is on
+//    channel 0 alone, and neither receives nor shadows the caustics; what shades the glass is taken off channel 1, as its
+//    shade is in the trace already (on channel 1 it would shadow the light through the glass a second time, wherever that
+//    light lands in its shadow); every other surface photons land on is put on channels 0 and 1. A projector along the
+//    sun draws a photon where it landed only when the landing faces the sun and is the first surface along the sun past
+//    the glass and its shade: a photon landing anywhere else (light reflected back onto the faces turned from the sun,
+//    onto what shades the glass, or under something else) is left out of the texture and reported (Undrawn). Specular
+//    from the caustic lights is off: light that came through glass arrives from the glass, not the sun, so only its
+//    irradiance (what a diffuse surface shows) is exact.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -67,6 +73,7 @@ struct FCaustic {
   FVector3d Max = FVector3d::ZeroVector;
   FVector3d Transmitted = FVector3d::ZeroVector; // flux landed over flux onto the glass, per channel
   FVector3d Outside = FVector3d::ZeroVector;     // of that, landed beyond the grid (left out of the texture)
+  FVector3d Undrawn = FVector3d::ZeroVector;     // of that, landed where the lights along the sun cannot put it (left out)
   FVector3d Index = FVector3d::ZeroVector;
   double MeanChordCm = 0; // 4 V / S: the mean path through the glass of light crossing it from every direction
   int32 Emitted = 0, OnGlass = 0, Landed = 0, Lost = 0;
@@ -74,13 +81,17 @@ struct FCaustic {
   // it (actor label, photons stopped), most first. OnGlass counts only the photons that reach the glass.
   int32 Shaded = 0;
   TArray<TPair<FString, int32>> ShadedBy;
+  TArray<TWeakObjectPtr<AActor>> ShadeActors; // the actors ShadedBy names, in its order
   TArray<TWeakObjectPtr<UPrimitiveComponent>> Receivers;
   double Seconds = 0;
 };
 // What first stops the sun on the way from At towards it (ToSun, unit): a visible primitive that casts shadows, as the
 // engine's sun is stopped, found through the level's collision with Query's ignored actors left out; null when the sun
-// is seen.
-const UPrimitiveComponent *SunBlocker(UWorld &World, const FVector3d &At, const FVector3d &ToSun, FCollisionQueryParams Query);
+// is seen. With bCausticChannel only a primitive on lighting channel 1 stops it, as only those shadow the caustic lights.
+const UPrimitiveComponent *SunBlocker(UWorld &World, const FVector3d &At, const FVector3d &ToSun, FCollisionQueryParams Query, bool bCausticChannel = false);
+// What shades the glass now: the actors that stop the sun on its way to the glass along a Grid x Grid scan of the
+// glass's silhouette across the sun's centre, each with the share of the glass's silhouette it shades, most first.
+TArray<TPair<AActor *, double>> ShadeOf(UWorld &World, AActor &Glass, const McpGlassOptics::FBvh &Bvh, const FSun &Sun, int32 Grid = 64);
 // False with OutWhy when no photon reaches the glass: none meets it, or the sun is stopped before it everywhere (Shaded).
 bool Trace(UWorld &World, AActor &Glass, const FSun &Sun, const FSpec &Spec, FCaustic &Out, FString &OutWhy);
 // The share of the sun at world point P, per channel (not normalised); zero outside the grid.
@@ -106,11 +117,13 @@ void AimCausticLights(const TArray<ADirectionalLight *> &Lights, const FSun &Sun
 // the ground's departure from Lambert at the view, which the caustic lights share as they shine from the sun's own
 // direction); the caustic lights' difference is
 // held to what the traced share predicts at each pixel's world point (depth and normal from the frame) that sees the sun
-// past everything but the glass: the caustic lights are shadowed, so the share lands on the first surface along the sun.
+// past everything off channel 1: the caustic lights are shadowed by what is on it, so the share lands on the first
+// surface on channel 1 along the sun.
 struct FMeasure {
   int32 Pixels = 0, Footprint = 0, SunPixels = 0, UnderGlass = 0;
   FVector3d K = FVector3d::ZeroVector, Rendered = FVector3d::ZeroVector, Predicted = FVector3d::ZeroVector;
-  int32 Hidden = 0;           // pixels whose way to the sun something other than the glass stops (no caustic predicted)
+  int32 Hidden = 0;           // pixels whose way to the sun something on channel 1 stops (the caustic lights' shadow: none predicted)
+  int32 OffChannel = 0;       // pixels on a surface off channel 1, the sun not hidden (the caustic lights do not light it)
   double Correlation = 0;     // Pearson, luminance, over the footprint
   double ShadowLeft = -1;     // median share of the sun still drawn where the glass stands between it and the surface
 };

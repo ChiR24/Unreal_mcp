@@ -55,6 +55,7 @@ TSharedPtr<FJsonObject> Describe(const FSpec &Spec, const FCaustic &C) {
   O->SetNumberField(TEXT("lost"), C.Lost);
   O->SetField(TEXT("transmitted"), Json3(C.Transmitted));
   O->SetField(TEXT("outsideGrid"), Json3(C.Outside));
+  O->SetField(TEXT("undrawn"), Json3(C.Undrawn));
   O->SetField(TEXT("peakShare"), Json3(C.Max));
   O->SetNumberField(TEXT("texels"), C.Texels);
   O->SetNumberField(TEXT("gridCm"), C.Size);
@@ -131,6 +132,21 @@ bool McpGlassHandlers::HandleGlass(UEngineWireSubsystem &Bridge, const FString &
       Touched.Add(P.Get());
     }
   }
+  // What shades the glass leaves the caustic lights' channel (a glass compiled before may have lit it): its shade is in
+  // the trace, and on channel 1 it would shadow the light through the glass a second time.
+  TArray<UPrimitiveComponent *> OffChannel;
+  for (const TWeakObjectPtr<AActor> &A : Caustic.ShadeActors) {
+    TArray<UPrimitiveComponent *> Parts;
+    if (A.IsValid() && A.Get() != Glass) {
+      A->GetComponents(Parts);
+    }
+    for (UPrimitiveComponent *P : Parts) {
+      if (P->LightingChannels.bChannel1) {
+        OffChannel.Add(P);
+        Touched.Add(P);
+      }
+    }
+  }
   const FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Glass")), EMcpMutationDurability::EditorStateOnly, Touched);
   if (!Transaction.IsRecordingUndo()) {
     return Fail(Transaction.GetRefusalDetail(), Transaction.GetRefusalCode());
@@ -173,6 +189,12 @@ bool McpGlassHandlers::HandleGlass(UEngineWireSubsystem &Bridge, const FString &
     M->SetLightingChannels(true, false, false);
     M->SetCastShadow(true);
   }
+  TArray<TSharedPtr<FJsonValue>> OffNames;
+  for (UPrimitiveComponent *P : OffChannel) {
+    P->Modify();
+    P->SetLightingChannels(P->LightingChannels.bChannel0, false, P->LightingChannels.bChannel2);
+    OffNames.Add(MakeShared<FJsonValueString>(FString::Printf(TEXT("%s.%s"), *P->GetOwner()->GetActorNameOrLabel(), *P->GetName())));
+  }
   int32 Receivers = 0;
   for (const TWeakObjectPtr<UPrimitiveComponent> &P : Caustic.Receivers) {
     if (P.IsValid() && P->GetOwner() != Glass) {
@@ -208,6 +230,7 @@ bool McpGlassHandlers::HandleGlass(UEngineWireSubsystem &Bridge, const FString &
     }
   }
   Report->SetObjectField(TEXT("caustics"), Describe(Spec, Caustic));
+  Report->GetObjectField(TEXT("caustics"))->SetArrayField(TEXT("offCausticChannel"), OffNames);
   Report->SetStringField(TEXT("instance"), Mi->GetPathName());
   Report->SetStringField(TEXT("texture"), Texture->GetPathName());
   TArray<TSharedPtr<FJsonValue>> LightNames;

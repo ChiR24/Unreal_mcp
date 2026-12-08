@@ -83,6 +83,32 @@ void CheckAim(const TArray<ADirectionalLight *> &Lights, const FSun &Sun, const 
           Off.IsEmpty() ? FString(TEXT("the three caustic lights follow the sun (direction and each channel's peak) on channel 1, shadowed"))
                         : Off + TEXT(": the sun or the glass changed since compile_glass, compile it again"));
 }
+
+// What shades the glass off the caustic lights' channel: its shade is in the trace, so on channel 1 it would shadow the
+// light through the glass a second time wherever that light lands in its shadow.
+void CheckShade(UWorld &World, AActor &Glass, const McpGlassOptics::FBvh &Bvh, const FSun &Sun, FRules &R, const TSharedPtr<FJsonObject> &Out) {
+  FString On, All;
+  TArray<TSharedPtr<FJsonValue>> List;
+  for (const TPair<AActor *, double> &S : ShadeOf(World, Glass, Bvh, Sun)) {
+    TArray<UPrimitiveComponent *> Parts;
+    S.Key->GetComponents(Parts);
+    const bool bOn = Parts.ContainsByPredicate([](const UPrimitiveComponent *P) { return P->LightingChannels.bChannel1; });
+    const FString Name = S.Key->GetActorNameOrLabel();
+    All += FString::Printf(TEXT("%s%s %.0f%%"), All.IsEmpty() ? TEXT("") : TEXT(", "), *Name, 100 * S.Value);
+    On += bOn ? FString::Printf(TEXT("%s%s"), On.IsEmpty() ? TEXT("") : TEXT(", "), *Name) : FString();
+    const TSharedPtr<FJsonObject> E = MakeShared<FJsonObject>();
+    E->SetStringField(TEXT("actor"), Name);
+    E->SetNumberField(TEXT("share"), S.Value);
+    E->SetBoolField(TEXT("onCausticChannel"), bOn);
+    List.Add(MakeShared<FJsonValueObject>(E));
+  }
+  Out->SetArrayField(TEXT("shade"), List);
+  R.Check(TEXT("shade"), !All.IsEmpty(), On.IsEmpty(),
+          All.IsEmpty() ? FString(TEXT("nothing in the level shades the glass"))
+          : On.IsEmpty()
+              ? FString::Printf(TEXT("the glass's silhouette is shaded by %s, off channel 1: the caustic lights do not shadow the light through it a second time"), *All)
+              : FString::Printf(TEXT("on channel 1 while shading the glass: %s; the caustic lights shadow the light through it a second time there, compile_glass again"), *On));
+}
 } // namespace
 
 TSharedPtr<FJsonObject> Audit(UWorld &World, const TSharedPtr<FJsonObject> &Payload, FString &OutWhy, FString &OutCode) {
@@ -122,6 +148,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, const TSharedPtr<FJsonObject> &Payl
   FRules R;
   CheckGlass(*Glass, R);
   CheckAim(Lights, Sun, Caustic, R);
+  CheckShade(World, *Glass, Bvh, Sun, R, Out);
   if (!FApp::CanEverRender()) {
     R.Check(TEXT("shadow"), false, true, TEXT("this editor does not render (-nullrhi): nothing drawn to hold the glass to"));
     R.Check(TEXT("caustics"), false, true, TEXT("this editor does not render (-nullrhi): nothing drawn to hold the caustics to"));
@@ -137,6 +164,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, const TSharedPtr<FJsonObject> &Payl
     F->SetNumberField(TEXT("footprintPixels"), M.Footprint);
     F->SetNumberField(TEXT("underGlassPixels"), M.UnderGlass);
     F->SetNumberField(TEXT("sunHiddenPixels"), M.Hidden);
+    F->SetNumberField(TEXT("offChannelPixels"), M.OffChannel);
     F->SetField(TEXT("k"), Triple(M.K));
     F->SetField(TEXT("rendered"), Triple(M.Rendered));
     F->SetField(TEXT("predicted"), Triple(M.Predicted));

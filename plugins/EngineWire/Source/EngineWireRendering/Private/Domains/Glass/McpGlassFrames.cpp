@@ -116,13 +116,24 @@ bool Measure(UWorld &World, const FVector &Location, const FRotator &Rotation, f
     ++Out.Pixels;
     Index.Add(I);
     Unit.Add(U);
-    // The caustic lights are shadowed: their share, projected along the sun, falls on the first surface it meets. A
-    // point with something other than the glass between it and the sun (the floor under a table the caustic lies on)
-    // gets none of it. Traced from 2 cm off the surface along its normal: the point read back from the depth frame may lie
-    // a little under the surface it was drawn on.
-    const bool bHidden = SunBlocker(World, P + Nrm * 2.0, ToSun, PastGlass) != nullptr;
+    // The caustic lights are shadowed by what is on their channel: their share, projected along the sun, falls on the
+    // first surface on channel 1 it meets. A point with such a surface between it and the sun (the floor under a table
+    // the caustic lies on) gets none of it; what shades the glass is off the channel, its shade in the trace already.
+    // Traced from 2 cm off the surface along its normal: the point read back from the depth frame may lie a little under
+    // the surface it was drawn on.
+    const bool bHidden = SunBlocker(World, P + Nrm * 2.0, ToSun, PastGlass, true) != nullptr;
     Out.Hidden += bHidden;
-    Share.Add(bHidden ? FVector3d::ZeroVector : ShareAt(Caustic, P));
+    // Nor do they light a surface off their channel (what shades the glass): the surface the pixel shows, found along its
+    // view ray through the collision, within 10 cm of the depth frame's point (else the collision does not show it).
+    const UPrimitiveComponent *Shown = nullptr;
+    FHitResult ShownHit;
+    if (World.LineTraceSingleByChannel(ShownHit, Location, FVector(P + Ray.GetSafeNormal() * 10.0), ECC_Visibility, PastGlass) &&
+        FMath::Abs(ShownHit.Distance - Ray.Size()) <= 10.0) {
+      Shown = ShownHit.GetComponent();
+    }
+    const bool bOff = Shown && !Shown->LightingChannels.bChannel1;
+    Out.OffChannel += bOff && !bHidden;
+    Share.Add(bHidden || bOff ? FVector3d::ZeroVector : ShareAt(Caustic, P));
     double T;
     int32 Tri;
     const bool bUnder = Glass.Trace(P + ToSun * 0.5, ToSun, 0, T, Tri);
