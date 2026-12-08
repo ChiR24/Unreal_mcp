@@ -50,9 +50,8 @@ bool ResolveSourceFile(const FString& File, FString& OutPath, FString& OutError,
     OutCode = TEXT("FILE_NOT_FOUND");
     return false;
   }
-  if (McpCppSource::ReachedThroughLink(Full)) {
-    OutError = FString::Printf(TEXT("%s is reached through a symbolic link, which can lead out of the Source folder: it is not read."),
-                               *McpCppSource::ProjectRelative(Full));
+  if (const FString Refusal = McpCppSource::LinkRefusal(Full); !Refusal.IsEmpty()) {
+    OutError = Refusal;
     OutCode = TEXT("PATH_NOT_PERMITTED");
     return false;
   }
@@ -94,11 +93,7 @@ bool HandleReadCppClass(UEngineWireSubsystem* Self, const FString& RequestId, co
                    TEXT("AMBIGUOUS_CLASS"));
     }
     Path = Files[0];
-    if (McpCppSource::ReachedThroughLink(Path)) {
-      return Refuse(FString::Printf(TEXT("%s is reached through a symbolic link, which can lead out of the Source folder: it is not read."),
-                                    *McpCppSource::ProjectRelative(Path)),
-                    TEXT("PATH_NOT_PERMITTED"));
-    }
+    if (const FString Refusal = McpCppSource::LinkRefusal(Path); !Refusal.IsEmpty()) return Refuse(Refusal, TEXT("PATH_NOT_PERMITTED"));
   }
   FString Text;
   if (!FFileHelper::LoadFileToString(Text, *Path)) return Refuse(FString::Printf(TEXT("Could not read %s."), *Path), TEXT("READ_FAILED"));

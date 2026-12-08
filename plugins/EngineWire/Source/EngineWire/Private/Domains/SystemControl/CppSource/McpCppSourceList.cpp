@@ -58,15 +58,27 @@ const FModuleContextInfo* ModuleOf(const FString& FullPath) {
   }
   return Best;
 }
-bool ReachedThroughLink(const FString& FullPath) {
-  const FString Root = SourceDir();
-  FString Path = FullPath;
+FString LinkOnTheWay(const FString& FullPath) {
+  const FString Root = SourceDir().LeftChop(1);
+  FString Path = FullPath, Found;
   FPaths::NormalizeFilename(Path);
-  while (Path.Len() >= Root.Len() && !FPaths::IsSamePath(Path + TEXT("/"), Root)) {
-    if (McpIsLinkOnDisk(Path)) return true;
+  // From the file up to the Source folder, which is checked too: a linked Source folder leads out of the project as
+  // surely as a link below it.
+  while (Path.Len() >= Root.Len()) {
+    if (McpIsLinkOnDisk(Path)) Found = Path;
+    if (FPaths::IsSamePath(Path, Root)) break;
     Path = FPaths::GetPath(Path);
   }
-  return false;
+  return Found;
+}
+
+FString LinkRefusal(const FString& FullPath) {
+  const FString Link = LinkOnTheWay(FullPath);
+  if (Link.IsEmpty()) return FString();
+  return FPaths::IsSamePath(Link, FullPath)
+             ? FString::Printf(TEXT("%s is a symbolic link, which can lead out of the project: it is not read."), *ProjectRelative(FullPath))
+             : FString::Printf(TEXT("%s is reached through the symbolic link %s, which can lead out of the project: it is not read."),
+                               *ProjectRelative(FullPath), *ProjectRelative(Link));
 }
 
 FString PathRestrictedRefusal() {
@@ -124,6 +136,12 @@ bool HandleListCppClasses(UEngineWireSubsystem* Self, const FString& RequestId, 
     Self->SendAutomationError(Socket, RequestId, Refusal, TEXT("PATH_NOT_PERMITTED"));
     return true;
   }
+  const FString SourceDir = McpCppSource::SourceDir();
+  if (McpIsLinkOnDisk(SourceDir.LeftChop(1))) {
+    Self->SendAutomationError(Socket, RequestId, TEXT("The project's Source folder is a symbolic link, which can lead out of the project: "
+                                                      "nothing in it is listed."), TEXT("PATH_NOT_PERMITTED"));
+    return true;
+  }
   FString ModuleName, Filter;
   Payload->TryGetStringField(TEXT("moduleName"), ModuleName);
   Payload->TryGetStringField(TEXT("filter"), Filter);
@@ -137,7 +155,6 @@ bool HandleListCppClasses(UEngineWireSubsystem* Self, const FString& RequestId, 
     }
   }
   const auto Matches = [&Filter](const FString& Text) { return Filter.IsEmpty() || Text.Contains(Filter, ESearchCase::IgnoreCase); };
-  const FString SourceDir = McpCppSource::SourceDir();
   TArray<FString> Found;
   IFileManager::Get().FindFilesRecursive(Found, *SourceDir, TEXT("*"), true, false);
   Found.Sort();
@@ -148,7 +165,7 @@ bool HandleListCppClasses(UEngineWireSubsystem* Self, const FString& RequestId, 
     const FString Kind = McpCppSource::KindOf(Full);
     const FModuleContextInfo* Module = McpCppSource::ModuleOf(Full);
     if (Kind.IsEmpty() || (!ModuleName.IsEmpty() && (!Module || !Module->ModuleName.Equals(Modules[0].ModuleName)))) continue;
-    if (McpCppSource::ReachedThroughLink(Full)) continue;
+    if (!McpCppSource::LinkOnTheWay(Full).IsEmpty()) continue;
     const FString Relative = McpCppSource::ProjectRelative(Full);
     if (Module && Kind == TEXT("source")) CppsByName.FindOrAdd(Module->ModuleName + TEXT("/") + FPaths::GetBaseFilename(Full)).Add(Relative);
     if (!Matches(Relative)) continue;
