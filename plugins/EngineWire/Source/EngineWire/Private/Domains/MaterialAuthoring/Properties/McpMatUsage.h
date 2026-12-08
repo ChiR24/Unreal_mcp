@@ -5,6 +5,8 @@
 #include "Engine/Blueprint.h"
 #include "Materials/MaterialInterface.h"
 
+class UStaticMesh;
+
 // A material draws on a kind of mesh (skeletal, instanced, spline, ...) only with that usage flag. The editor sets a
 // missing flag when it draws such a mesh outside Play, but never saves it, so a mesh a tool made looked right in the
 // editor and drew the default material in Play and in a cooked game. A tool that gives a mesh its materials sets the
@@ -38,4 +40,10 @@ TArray<FRunTimeUse> RunTimeUses(const UBlueprint* Blueprint);
 // Ensure for each of the Blueprint's run-time uses; the owners that took a flag are saved when bSave. Out gets
 // materialUsageSet and materialUsageMissing when there are any.
 void EnsureRunTimeUses(const UBlueprint* Blueprint, bool bSave, FJsonObject& Out);
+
+// Ensure for every material in the static meshes' slots, for a tool that hands them to a kind of drawing the editor
+// never shows outside Play (the instances a Mass crowd is drawn with) or shows without saving what it set (instanced
+// components, foliage). The owners that took the flag are saved when bSave. Out gets materialUsageSet and
+// materialUsageMissing when there are any; the return is how many owners are still without the flag.
+ENGINEWIRE_API int32 EnsureForMeshes(TConstArrayView<const UStaticMesh*> Meshes, EMaterialUsage Usage, bool bSave, FJsonObject& Out);
 }

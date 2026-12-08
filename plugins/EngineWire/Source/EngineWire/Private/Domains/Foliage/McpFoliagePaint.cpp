@@ -146,6 +146,10 @@ bool UEngineWireSubsystem::HandlePaintFoliage(
   TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
   Transaction.DescribeInto(Resp);
   Resp->SetStringField(TEXT("foliageTypePath"), FoliageTypePath);
+  {
+    const UFoliageType *Drawn = FoliageType;
+    McpFoliageHandlers::EnsureInstancedUsage(MakeArrayView(&Drawn, 1), *Resp);
+  }
   Resp->SetNumberField(TEXT("instancesPlaced"), Placed.Num());
   Resp->SetNumberField(TEXT("brushRadius"), BrushRadius);
   Resp->SetNumberField(TEXT("requestedPoints"), Locations.Num());

@@ -261,6 +261,7 @@ bool HandlePopulateLanes(UEngineWireSubsystem& Bridge, const FString& RequestId,
 	Transaction.Keep();
 	const bool bSaved = McpSafeAssetSave(Tree) && McpSafeAssetSave(Config);
 	const TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
+	const int32 Unlit = EnsureLookUsage(Profile, *Result);  // instances the editor never draws outside Play
 	Result->SetStringField(TEXT("verdict"), Problems.IsEmpty() ? TEXT("ready") : TEXT("problems"));
 	Result->SetStringField(TEXT("agent"), Profile.Kind);
 	Result->SetNumberField(TEXT("count"), Count);
@@ -274,7 +275,8 @@ bool HandlePopulateLanes(UEngineWireSubsystem& Bridge, const FString& RequestId,
 	Result->SetBoolField(TEXT("saved"), bSaved);
 	Result->SetArrayField(TEXT("problems"), Problems);
 	Bridge.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("%d %s agents on %d lanes, spawned at Begin Play by %s; %s. Watch them in Play with verify_lane_agents."), Count, *Profile.Kind,
-		Graph.Lanes.Num(), *Label, Problems.IsEmpty() ? TEXT("ready") : *FString::Printf(TEXT("%d kinds of problem"), Problems.Num())), Result);
+		Graph.Lanes.Num(), *Label, Problems.IsEmpty() ? TEXT("ready") : *FString::Printf(TEXT("%d kinds of problem"), Problems.Num()))
+		+ (Unlit > 0 ? FString::Printf(TEXT(" %d of the mesh's materials lack the instanced mesh usage and draw the default material (materialUsageMissing)."), Unlit) : FString()), Result);
 	return true;
 }
 } // namespace McpLaneAgents

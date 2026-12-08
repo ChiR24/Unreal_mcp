@@ -97,6 +97,10 @@ bool UEngineWireSubsystem::HandleAddFoliageInstances(
   Resp->SetNumberField(TEXT("instancesPlaced"), Added);
   Resp->SetStringField(TEXT("foliageActorPath"), IFA->GetPathName());
   Resp->SetStringField(TEXT("foliageTypePath"), FoliageTypePath);
+  {
+    const UFoliageType *Drawn = FoliageType;
+    McpFoliageHandlers::EnsureInstancedUsage(MakeArrayView(&Drawn, 1), *Resp);
+  }
   McpFoliageHandlers::SetFoliageActorChanged(Resp, IFA);
   Resp->SetBoolField(TEXT("existsAfter"), true);
 

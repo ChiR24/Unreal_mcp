@@ -113,6 +113,7 @@ bool UEngineWireSubsystem::HandleCreateProceduralFoliage(
   int32 TypeIndex = 0;
   // The room one grown instance claims: no other lands within it, so a volume not much wider holds few or none.
   double ClaimRadius = 0.0;
+  TArray<const UFoliageType *> Made;
   for (const TPair<UStaticMesh *, double> &Type : Types) {
     // The next free <spawner>_FT_<n>: an asset left under that name was rebuilt over before.
     FString FTName;
@@ -138,6 +139,7 @@ bool UEngineWireSubsystem::HandleCreateProceduralFoliage(
     FTPackage->MarkPackageDirty();
     FAssetRegistryModule::AssetCreated(FT);
     McpSafeAssetSave(FT);
+    Made.Add(FT);
     if (FoliageTypesProp) {
       FScriptArrayHelper Helper(FoliageTypesProp, FoliageTypesProp->ContainerPtrToValuePtr<void>(Spawner));
       void *RawData = Helper.GetRawPtr(Helper.AddValue());
@@ -191,6 +193,7 @@ bool UEngineWireSubsystem::HandleCreateProceduralFoliage(
   Resp->SetBoolField(TEXT("resimulated"), bResimulated);
   Resp->SetNumberField(TEXT("claimRadius"), ClaimRadius);
   Resp->SetBoolField(TEXT("proceduralComponentConfigured"), true);
+  McpFoliageHandlers::EnsureInstancedUsage(Made, *Resp);
 
   McpHandlerUtils::AddVerification(Resp, Volume);
   McpHandlerUtils::AddVerification(Resp, Spawner);

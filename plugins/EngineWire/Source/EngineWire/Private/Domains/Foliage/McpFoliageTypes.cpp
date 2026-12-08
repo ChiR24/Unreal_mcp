@@ -155,6 +155,8 @@ bool UEngineWireSubsystem::HandleAddFoliageType(
   const bool bSaved = McpSafeAssetSave(FoliageType);
 
   TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
+  const UFoliageType *Made = FoliageType;
+  McpFoliageHandlers::EnsureInstancedUsage(MakeArrayView(&Made, 1), *Resp);
   Resp->SetBoolField(TEXT("created"), bCreated);
   Resp->SetBoolField(TEXT("saved"), bSaved);
   Resp->SetBoolField(TEXT("exists_after"), true);

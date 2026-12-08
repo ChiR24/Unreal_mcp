@@ -2,6 +2,7 @@
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
 #include "Domains/Foliage/McpFoliagePrivate.h"
+#include "Domains/MaterialAuthoring/Properties/McpMatUsage.h"
 
 namespace McpFoliageHandlers {
 
@@ -80,6 +81,16 @@ UFoliageType* ResolveFoliageTypeOrMesh(UEngineWireSubsystem& Bridge, const FStri
   }
   InOutPath = Type->GetPathName();
   return Type;
+}
+
+void EnsureInstancedUsage(TConstArrayView<const UFoliageType*> Types, FJsonObject& Out)
+{
+  TArray<const UStaticMesh*> Meshes;
+  for (const UFoliageType* Type : Types) {
+    const UFoliageType_InstancedStaticMesh* Instanced = Cast<UFoliageType_InstancedStaticMesh>(Type);
+    Meshes.Add(Instanced ? Instanced->GetStaticMesh() : nullptr);
+  }
+  McpMaterialUsage::EnsureForMeshes(Meshes, MATUSAGE_InstancedStaticMeshes, true, Out);
 }
 
 AInstancedFoliageActor* RequireFoliageActor(UEngineWireSubsystem& Bridge, const FString& RequestId,

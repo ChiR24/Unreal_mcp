@@ -7,6 +7,7 @@
 #include "Components/SplineMeshComponent.h"
 #include "EdGraph/EdGraph.h"
 #include "EdGraphSchema_K2.h"
+#include "Engine/StaticMesh.h"
 #include "K2Node_CallFunction.h"
 
 // Which usage a run-time material needs is the kind of component it goes on: the class of what the node's target pin
@@ -74,25 +75,26 @@ TArray<FRunTimeUse> RunTimeUses(const UBlueprint* Blueprint)
     return Out;
 }
 
-void EnsureRunTimeUses(const UBlueprint* Blueprint, bool bSave, FJsonObject& Out)
+namespace
 {
-    TArray<FString> Set, Missing;
-    for (const FRunTimeUse& Use : RunTimeUses(Blueprint))
+void Record(const FEnsured& Ensured, bool bSave, TArray<FString>& Set, TArray<FString>& Missing)
+{
+    for (UMaterialInterface* Owner : Ensured.Set)
     {
-        const FEnsured Ensured = Ensure(MakeArrayView(&Use.Material, 1), Use.Usage);
-        for (UMaterialInterface* Owner : Ensured.Set)
+        if (bSave)
         {
-            if (bSave)
-            {
-                SaveLoadedAssetThrottled(Owner);
-            }
-            Set.AddUnique(Owner->GetPathName());
+            SaveLoadedAssetThrottled(Owner);
         }
-        for (const FString& Why : Ensured.Missing)
-        {
-            Missing.AddUnique(Why);
-        }
+        Set.AddUnique(Owner->GetPathName());
     }
+    for (const FString& Why : Ensured.Missing)
+    {
+        Missing.AddUnique(Why);
+    }
+}
+
+void Write(const TArray<FString>& Set, const TArray<FString>& Missing, FJsonObject& Out)
+{
     if (Set.Num() > 0)
     {
         Out.SetArrayField(TEXT("materialUsageSet"), McpHandlerUtils::ToJsonStringArray(Set));
@@ -101,5 +103,36 @@ void EnsureRunTimeUses(const UBlueprint* Blueprint, bool bSave, FJsonObject& Out
     {
         Out.SetArrayField(TEXT("materialUsageMissing"), McpHandlerUtils::ToJsonStringArray(Missing));
     }
+}
+} // namespace
+
+void EnsureRunTimeUses(const UBlueprint* Blueprint, bool bSave, FJsonObject& Out)
+{
+    TArray<FString> Set, Missing;
+    for (const FRunTimeUse& Use : RunTimeUses(Blueprint))
+    {
+        Record(Ensure(MakeArrayView(&Use.Material, 1), Use.Usage), bSave, Set, Missing);
+    }
+    Write(Set, Missing, Out);
+}
+
+int32 EnsureForMeshes(TConstArrayView<const UStaticMesh*> Meshes, EMaterialUsage Usage, bool bSave, FJsonObject& Out)
+{
+    TArray<UMaterialInterface*> Materials;
+    for (const UStaticMesh* Mesh : Meshes)
+    {
+        if (!Mesh)
+        {
+            continue;
+        }
+        for (const FStaticMaterial& Slot : Mesh->GetStaticMaterials())
+        {
+            Materials.Add(Slot.MaterialInterface);
+        }
+    }
+    TArray<FString> Set, Missing;
+    Record(Ensure(Materials, Usage), bSave, Set, Missing);
+    Write(Set, Missing, Out);
+    return Missing.Num();
 }
 } // namespace McpMaterialUsage
