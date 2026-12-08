@@ -63,6 +63,10 @@ struct FRouteResult {
   double Cell = 0;
   TArray<FVector> Points; // the route's turns, on the nav mesh
   FString Note;
+  // With no route: how many cells a hidden walk from the start reached, and the one of them nearest the goal.
+  int32 Reached = 0;
+  FVector Closest = FVector::ZeroVector;
+  double ClosestCm = -1;
 };
 // The earliest route from Start to Goal (on the nav mesh) a crouching player walks in which no guard, its sight cone
 // widened by a margin, sees it at any search step or hears a step it takes; then replayed at 10 Hz through every guard's exact model.

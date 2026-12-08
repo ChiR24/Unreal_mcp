@@ -5,7 +5,8 @@
 // at 10 Hz without a guard growing suspicious, and has the upright walk straight across caught. A start in a guard's
 // view cannot be sneaked from; under a roof the guards see no one in the dark but hear the careless walker and
 // grow suspicious, never alerted, by sound alone; the placed guards kept as a Play test hold in the running game (and a guard moved off its
-// post fails it), a retune through every value still proves, and bad requests are refused.
+// post fails it), a retune through every value still proves, and bad requests are refused. Out of a hut with a roof a player can walk
+// on, the hidden route leaves by its door and goes round, never through a wall over the roof.
 // (tests/mcp-tools/gameplay/compile-stealth.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -18,6 +19,7 @@ const PLAIN = `${DIR}/BP_Plain`;
 const FRESH = `${DIR}/BP_Fresh`;
 const TAG = `MCP_Stealth_${ts}`;
 const BOUNDS = `MCP_StealthNav_${ts}`;
+const BOUNDS_HUT = `MCP_StealthNavHut_${ts}`;
 const STANDING = `MCP_GuardB_${ts}`;
 const SUN = `MCP_StealthSun_${ts}`;
 const ROOF = `MCP_StealthRoof_${ts}`;
@@ -149,8 +151,25 @@ const testCases = [
   { scenario: 'ERROR: a route leg of no length', toolName: 'manage_ai', arguments: { action: 'compile_stealth', blueprintPath: FRESH, route: [at(0, 0), at(0, 0)] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: a guard never compiled', toolName: 'manage_ai', arguments: { action: 'audit_stealth', blueprintPath: FRESH }, expected: 'error|NOT_COMPILED' },
   { scenario: 'ERROR: a start not in the level', toolName: 'manage_ai', arguments: { action: 'audit_stealth', blueprintPath: GUARD, start: `MCP_NoSuchStart_${ts}`, goal: GOAL }, expected: 'error|ACTOR_NOT_FOUND' },
+  // A hut 80 m east, out of both guards' range: walls 2.8 m high, a 1.2 m door on its south side, and a roof slab on top
+  // that the nav mesh covers too. From inside to just north of the hut the walk is out of the door and round it.
+  { scenario: 'Setup: a yard and a hut with a walkable roof', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: '/Engine/BasicShapes/Cube', tags: [TAG] }, actors: [
+    { actorName: `MCP_StealthYard_${ts}`, location: loc(8000, 0, -50), scale: [12, 12, 1] },
+    { actorName: `MCP_StealthHutW_${ts}`, location: loc(7690, 0, 140), scale: [0.2, 4.4, 2.8] }, { actorName: `MCP_StealthHutE_${ts}`, location: loc(8310, 0, 140), scale: [0.2, 4.4, 2.8] },
+    { actorName: `MCP_StealthHutN_${ts}`, location: loc(8000, 210, 140), scale: [6.4, 0.2, 2.8] },
+    { actorName: `MCP_StealthHutS0_${ts}`, location: loc(7915, -210, 140), scale: [4.7, 0.2, 2.8] }, { actorName: `MCP_StealthHutS1_${ts}`, location: loc(8295, -210, 140), scale: [0.5, 0.2, 2.8] },
+    { actorName: `MCP_StealthHutRoof_${ts}`, location: loc(8000, 0, 290), scale: [6.6, 4.6, 0.2] },
+  ] }, expected: 'success' },
+  { scenario: 'Setup: nav mesh bounds over the yard, the roof inside', toolName: 'manage_level_structure', arguments: { action: 'create_nav_mesh_bounds_volume', volumeName: BOUNDS_HUT, location: loc(8000, 0), extent: { x: 700, y: 700, z: 600 } }, expected: 'success' },
+  { scenario: 'Setup: build the nav mesh again', toolName: 'manage_ai', arguments: { action: 'rebuild_navigation' }, expected: 'success', timeoutMs: 120000 },
+  { scenario: 'AUDIT: out of the hut by its door, not over its roof', toolName: 'manage_ai', arguments: { action: 'audit_stealth', blueprintPath: GUARD, start: at(7800, 0), goal: at(7800, 400), requireChallenge: false }, expected: 'success', timeoutMs: 240000, assertions: [
+    { path: 'structuredContent.result.hiddenRoute.cell', equals: 50, label: 'on 50 cm cells, no wider than the passage the door leaves' },
+    { path: 'structuredContent.result.hiddenRoute.found', equals: true, label: 'a route out' },
+    { path: 'structuredContent.result.hiddenRoute.length', gte: 1500, label: 'out of the door and round the hut (through the north wall it is 4 m)' },
+  ] },
   { scenario: 'Cleanup: the scene', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: TAG }, expected: 'success|not found' },
   { scenario: 'Cleanup: the nav bounds', toolName: 'control_actor', arguments: { action: 'delete', actorName: BOUNDS }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the yard\'s nav bounds', toolName: 'control_actor', arguments: { action: 'delete', actorName: BOUNDS_HUT }, expected: 'success|not found' },
   { scenario: 'Cleanup: the Blueprints', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR] }, expected: 'success' },
 ];
 

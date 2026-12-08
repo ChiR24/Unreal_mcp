@@ -106,7 +106,7 @@ export const AI_STEALTH_RECORDS: readonly CapabilityRecordSource[] = [
       wallsHeardThrough: { type: 'integer', description: 'Most walls a noise the conformance rule judged came through.' },
       unreadLights: { type: 'array', items: { type: 'object', properties: { light: { type: 'string' }, why: { type: 'string' } }, required: ['light', 'why'], additionalProperties: false }, description: 'Lights whose brightness a Blueprint cannot read, so the guard leaves that part out: an IES profile (taken as the light\'s own intensity in every direction), a rect light\'s source texture (taken as evenly bright), a rect light on the engine\'s legacy EV formula.' },
       footstepSurfaces: { type: 'array', items: { type: 'string' }, description: 'The surface types (by the project\'s name, else SurfaceTypeN or Default; none over no floor) the floors under the judged footsteps carry, from their physical materials (create_physical_material surfaceType).' },
-      hiddenRoute: { ...BOUNDARY, description: '{found, seconds, length, peakAlertness, cell, walkableCells, cellsSeenAtStart, points}.' },
+      hiddenRoute: { ...BOUNDARY, description: '{found, timedOut, note, seconds, length, peakAlertness, cell, walkableCells, cellsSeenAtStart, points}; with no route, reachedCells (cells a hidden walk from the start reached), closest (the one of them nearest the goal) and closestCm.' },
       carelessWalk: { ...BOUNDARY, description: '{path, caught, seconds, caughtAt, suspectedAt, heardAt, peakAlertness, by}.' },
       rules: { ...BOUNDARY, description: 'data, wiring, conformance, sneak, challenge and restored, each {checked, failed}.' },
       violations: { type: 'array', items: { ...BOUNDARY, description: '{rule, where}.' }, description: 'At most 50.' },

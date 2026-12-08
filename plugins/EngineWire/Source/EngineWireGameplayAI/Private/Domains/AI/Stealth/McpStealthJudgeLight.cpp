@@ -137,6 +137,11 @@ TSharedPtr<FJsonObject> RouteJson(const FRouteResult &Route) {
     Points.Add(Vec(P));
   }
   R->SetArrayField(TEXT("points"), Points);
+  if (!Route.bFound && Route.Reached > 0) {
+    R->SetNumberField(TEXT("reachedCells"), Route.Reached);
+    R->SetArrayField(TEXT("closest"), Vec(Route.Closest)->AsArray());
+    R->SetNumberField(TEXT("closestCm"), FMath::RoundToDouble(Route.ClosestCm));
+  }
   return R;
 }
 
