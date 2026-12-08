@@ -16,6 +16,8 @@ const BP_PATH = `${TEST_FOLDER}/${BP_NAME}`;
 const TEST_MESH = '/Game/MCPTest/TestMesh';
 const TEST_MATERIAL = '/Game/MCPTest/TestMat';
 const ENGINE_DEFAULT_TEXTURE = '/Engine/EngineResources/DefaultTexture.DefaultTexture';
+const TEMPLATE_LEVEL = '/Engine/Maps/Templates/Template_Default';
+const OPEN_WORLD_LEVEL = '/Engine/Maps/Templates/OpenWorld';
 const INSIDE_OUT_BOX = `MCP_InsideOutBox_${ts}`;
 const INSIDE_OUT_MESH = `${TEST_FOLDER}/SM_InsideOut_${ts}`;
 const INSIDE_OUT_IMPORT = `${TEST_FOLDER}/SM_InsideOutImport_${ts}`;
@@ -39,7 +41,25 @@ const testCases = [
   { scenario: 'INFO: get_mesh_details', toolName: 'inspect', arguments: { action: 'get_mesh_details', objectPath: TEST_MESH }, expected: 'success', assertions: [{ path: 'structuredContent.result.materialSlots.0.triangles', gte: 1, label: 'slot 0 draws triangles in LOD0' }] },
   { scenario: 'INFO: get_texture_details', toolName: 'inspect', arguments: { action: 'get_texture_details', objectPath: ENGINE_DEFAULT_TEXTURE }, expected: 'success' },
   { scenario: 'INFO: get_material_details', toolName: 'inspect', arguments: { action: 'get_material_details', objectPath: TEST_MATERIAL }, expected: 'success' },
-  { scenario: 'INFO: get_level_details', toolName: 'inspect', arguments: { action: 'get_level_details' }, expected: 'success' },
+  { scenario: 'INFO: get_level_details', toolName: 'inspect', arguments: { action: 'get_level_details' }, expected: 'success', assertions: [{ path: 'structuredContent.result.open', equals: true, label: 'the open level' }] },
+  // A level named by objectPath that is not open is read from its file without opening it, then unloaded again.
+  { scenario: 'INFO: get_level_details reads a level that is not open', toolName: 'inspect', arguments: { action: 'get_level_details', objectPath: TEMPLATE_LEVEL }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.open', equals: false, label: 'not the open level' },
+    { path: 'structuredContent.result.packageName', equals: TEMPLATE_LEVEL, label: 'the level named' },
+    { path: 'structuredContent.result.readFrom', equals: 'file', label: 'read from its file' },
+    { path: 'structuredContent.result.actorCount', gte: 2, label: 'its actors counted' },
+    { path: 'structuredContent.result.actors.0.class', exists: true, label: 'and listed' },
+  ] },
+  { scenario: 'INFO: get_level_details reads it from its file again (the first read unloaded it)', toolName: 'inspect', arguments: { action: 'get_level_details', objectPath: `${TEMPLATE_LEVEL}.Template_Default` }, expected: 'success', assertions: [{ path: 'structuredContent.result.readFrom', equals: 'file', label: 'not left in memory' }] },
+  // A World Partition level: its actor files are counted from the asset registry and only the listed page is loaded.
+  { scenario: 'INFO: inspect_object level pages a World Partition level that is not open', toolName: 'inspect', arguments: { action: 'inspect_object', objectKind: 'level', objectPath: OPEN_WORLD_LEVEL, limit: 2, offset: 1 }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.isWorldPartition', equals: true, label: 'a World Partition level' },
+    { path: 'structuredContent.result.actors', length: 2, label: 'one page of two actors' },
+    { path: 'structuredContent.result.hasMore', equals: true, label: 'more to read' },
+    { path: 'structuredContent.result.nextOffset', equals: 3, label: 'from the next offset' },
+  ] },
+  { scenario: 'ERROR: get_level_details for a level that does not exist', toolName: 'inspect', arguments: { action: 'get_level_details', objectPath: `${TEST_FOLDER}/L_NoSuchLevel_${ts}` }, expected: 'error|LEVEL_NOT_FOUND' },
+  { scenario: 'ERROR: get_level_details for an asset that is not a level', toolName: 'inspect', arguments: { action: 'get_level_details', objectPath: TEST_MATERIAL }, expected: 'error|NOT_A_LEVEL' },
   { scenario: 'INFO: raycast_mesh meets the cube face and misses above it', toolName: 'inspect', arguments: { action: 'raycast_mesh', meshPath: '/Engine/BasicShapes/Cube', rays: [{ origin: { x: 200, y: 0, z: 0 }, direction: { x: -1, y: 0, z: 0 } }, { origin: { x: 200, y: 0, z: 200 }, direction: { x: -2, y: 0, z: 0 } }] }, expected: 'success', assertions: [{ path: 'structuredContent.result.hitCount', equals: 1, label: 'one ray hits' }, { path: 'structuredContent.result.hits.0.distance', approximately: 150, tolerance: 0.01, label: 'the +X face is 50 cm out' }, { path: 'structuredContent.result.hits.1.hit', equals: false, label: 'the ray above misses' }] },
   { scenario: 'INFO: raycast_mesh takes {start, end} lines and stops each at its end', toolName: 'inspect', arguments: { action: 'raycast_mesh', meshPath: '/Engine/BasicShapes/Cube', rays: [{ start: { x: 200, y: 0, z: 0 }, end: { x: -200, y: 0, z: 0 } }, { start: { x: 200, y: 0, z: 0 }, end: { x: 100, y: 0, z: 0 } }] }, expected: 'success', assertions: [{ path: 'structuredContent.result.hitCount', equals: 1, label: 'only the line that reaches the face hits' }, { path: 'structuredContent.result.hits.0.distance', approximately: 150, tolerance: 0.01, label: 'the +X face is 150 cm from start' }, { path: 'structuredContent.result.hits.1.hit', equals: false, label: 'the line ending short of the face misses' }] },
   { scenario: 'ERROR: raycast_mesh refuses a ray with neither form', toolName: 'inspect', arguments: { action: 'raycast_mesh', meshPath: '/Engine/BasicShapes/Cube', rays: [{ origin: { x: 200, y: 0, z: 0 } }] }, expected: 'error|INVALID_ARGUMENT' },
