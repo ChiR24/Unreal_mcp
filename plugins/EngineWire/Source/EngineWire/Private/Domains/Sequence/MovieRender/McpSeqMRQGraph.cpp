@@ -117,6 +117,7 @@ bool CompileRenderGraph(UMoviePipelineExecutorJob *Job, FString &OutMessage, FSt
   UMovieGraphDeferredRenderPassNode *Deferred = nullptr;
   TArray<UMovieGraphNode *> Outputs;
   TArray<FString> Unsupported;
+  bool bGameSetting = false;
   for (UMoviePipelineSetting *Setting : Config->GetUserSettings()) {
     if (!Setting || !Setting->IsEnabled() || Setting == Output)
       continue;
@@ -180,6 +181,7 @@ bool CompileRenderGraph(UMoviePipelineExecutorJob *Job, FString &OutMessage, FSt
 #endif
       }
     } else if (const UMoviePipelineGameOverrideSetting *Game = Cast<UMoviePipelineGameOverrideSetting>(Setting)) {
+      bGameSetting = true;
 #if MCP_HAS_MRQ_SOFT_GAME_MODE_OVERRIDE
       if (!Game->SoftGameModeOverride.IsNull()) {
         UMovieGraphGlobalGameOverridesNode *Overrides = NewNode<UMovieGraphGlobalGameOverridesNode>(*Graph);
@@ -195,6 +197,20 @@ bool CompileRenderGraph(UMoviePipelineExecutorJob *Job, FString &OutMessage, FSt
       Unsupported.Add(Setting->GetClass()->GetName());
     }
   }
+#if MCP_HAS_MRQ_SOFT_GAME_MODE_OVERRIDE
+  // A job without game overrides of its own renders, in the queue, under that setting's default (the movie pipeline's
+  // game mode: no pawn, no HUD), which the queue gives every job; a graph uses a game mode only when it names one, so
+  // the graph names the same default, or the level's own game mode spawns its default pawn into the frames.
+  if (!bGameSetting) {
+    const TSoftClassPtr<AGameModeBase> &Default = GetDefault<UMoviePipelineGameOverrideSetting>()->SoftGameModeOverride;
+    if (!Default.IsNull()) {
+      UMovieGraphGlobalGameOverridesNode *Overrides = NewNode<UMovieGraphGlobalGameOverridesNode>(*Graph);
+      Overrides->bOverride_SoftGameModeOverride = true;
+      Overrides->SoftGameModeOverride = Default;
+      GlobalNodes.Add(Overrides);
+    }
+  }
+#endif
   if (const UMoviePipelineAntiAliasingSetting *AA = Config->FindSetting<UMoviePipelineAntiAliasingSetting>()) {
     if (Deferred && AA->IsEnabled()) {
       Deferred->bOverride_SpatialSampleCount = true;
