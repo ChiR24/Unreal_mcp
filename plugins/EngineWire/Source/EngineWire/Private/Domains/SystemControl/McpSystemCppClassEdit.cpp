@@ -32,10 +32,12 @@ struct FFileEdit {
   bool bChanged = false;
 };
 
+// How many places Find stands in Text, overlapping ones too: a find that can stand at two overlapping places (two of
+// three equal lines) names no one place.
 int32 Occurrences(const FString& Text, const FString& Find) {
   int32 Count = 0;
   for (int32 At = Text.Find(Find, ESearchCase::CaseSensitive); At != INDEX_NONE;
-       At = Text.Find(Find, ESearchCase::CaseSensitive, ESearchDir::FromStart, At + Find.Len())) {
+       At = Text.Find(Find, ESearchCase::CaseSensitive, ESearchDir::FromStart, At + 1)) {
     ++Count;
   }
   return Count;
@@ -43,8 +45,8 @@ int32 Occurrences(const FString& Text, const FString& Find) {
 
 // Where Find stands in Text when each \n of Find stands for a line break of Text, \n or \r\n alike: read_cpp_class gives
 // a file's lines without their endings, so a find built from them carries \n where the file may have either, and a file
-// written on Windows and edited on Linux (or the other way) has both. OutCount is how often it stands there; the first
-// place is [OutStart, OutEnd) in Text.
+// written on Windows and edited on Linux (or the other way) has both. OutCount is how often it stands there, overlapping
+// places too; the first place is [OutStart, OutEnd) in Text.
 void FindAcrossLineEnds(const FString& Text, const FString& Find, int32& OutCount, int32& OutStart, int32& OutEnd) {
   // Text with each \r\n as \n, and where each of its characters starts in Text (one more entry for its end).
   FString Plain;
@@ -60,7 +62,7 @@ void FindAcrossLineEnds(const FString& Text, const FString& Find, int32& OutCoun
   const FString Wanted = Find.Replace(TEXT("\r\n"), TEXT("\n"));
   OutCount = 0;
   for (int32 At = Plain.Find(Wanted, ESearchCase::CaseSensitive); At != INDEX_NONE;
-       At = Plain.Find(Wanted, ESearchCase::CaseSensitive, ESearchDir::FromStart, At + Wanted.Len())) {
+       At = Plain.Find(Wanted, ESearchCase::CaseSensitive, ESearchDir::FromStart, At + 1)) {
     if (OutCount++ == 0) {
       OutStart = Origin[At];
       OutEnd = Origin[At + Wanted.Len()];
