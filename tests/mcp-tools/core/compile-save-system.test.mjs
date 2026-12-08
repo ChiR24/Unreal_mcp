@@ -3,7 +3,7 @@
 // version 1; version 2 renames Coins to Gold as a string, turns Score into a double in place, drops Name and adds Level,
 // and the version 1 golden save migrates into it; an unchanged re-run keeps the version; a Game Instance owner hooks
 // Init and Shutdown; a reused old name, a string turned into a number in place, a default changed under old saves, a
-// source the owner lacks and a schema never written are refused.
+// source the owner lacks, a second SaveGame on the hero's slot and a schema never written are refused.
 // (tests/mcp-tools/core/compile-save-system.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -14,6 +14,8 @@ const HERO = `${DIR}/BP_Hero`;
 const GAME = `${DIR}/BP_Game`;
 const SG = `${DIR}/SG_Hero`;
 const SG_GAME = `${DIR}/SG_Game`;
+const RIVAL = `${DIR}/BP_Rival`;
+const SG_RIVAL = `${DIR}/SG_Rival`;
 const R = 'structuredContent.result';
 const clean = (prefix, rule) => ({ path: `${prefix}.rules.${rule}.failed`, equals: 0, label: `${rule} holds` });
 const variable = (blueprintPath, variableName, variableType, defaultValue) => ({
@@ -39,6 +41,7 @@ const testCases = [
     { path: `${R}.version`, equals: 1, label: 'version 1' },
     { path: `${R}.fields`, length: 4, label: 'four fields' },
     { path: `${R}.ownerReport.compiled`, equals: true, label: 'the owner compiled' },
+    { path: `${R}.goldenSave`, includes: `Tests/SaveFixtures/Game/MCPTest/SaveSystem_${ts}/SG_Hero/v1.sav`, label: 'its golden save under its own path' },
     clean(R + '.proof', 'roundtrip'),
     clean(R + '.proof', 'owner'),
   ] },
@@ -65,7 +68,17 @@ const testCases = [
     { path: `${R}.history`, length: 2, label: 'two versions' },
     clean(R, 'schema'),
     clean(R, 'portable'),
+    clean(R, 'slot'),
+    { path: `${R}.slotUsers`, length: 0, label: 'the slot is the hero\'s alone' },
   ] },
+  // A second save system on the hero's slot with a SaveGame of its own would write over the hero's saves: refused, and
+  // nothing is written.
+  { scenario: 'Setup: a rival', toolName: 'manage_blueprint', arguments: { action: 'create', blueprintPath: RIVAL, blueprintType: 'Actor' }, expected: 'success' },
+  variable(RIVAL, 'Coins', 'Int', '0'),
+  { scenario: 'ERROR: another SaveGame on the hero\'s slot', toolName: 'system_control', arguments: { action: 'compile_save_system', saveGamePath: SG_RIVAL, ownerPath: RIVAL, slotName: `Hero_${ts}`, fields: [{ name: 'Coins' }] },
+    expected: 'error|SLOT_IN_USE', timeoutMs: 120000 },
+  { scenario: 'ERROR: the refused SaveGame was not made', toolName: 'manage_asset', arguments: { action: 'exists', assetPath: SG_RIVAL }, expected: 'success',
+    assertions: [{ path: `${R}.exists`, equals: false, label: 'nothing created' }] },
   // Kept as a Play test: the placed hero loads on BeginPlay and saves on EndPlay, so in the running game it holds what
   // it was placed with: the first run finds no slot and writes one, the next loads it back through MigrateSave.
   { scenario: 'Setup: place the hero', toolName: 'control_actor', arguments: { action: 'spawn', classPath: HERO, actorName: `MCP_SaveHero_${ts}`, location: { x: 0, y: 0, z: 100 } }, expected: 'success' },
