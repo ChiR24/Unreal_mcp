@@ -3,11 +3,12 @@
 // list_cpp_classes: the project's own C++ code. Its modules, the classes, structs and enums each loaded module
 // declares (from reflection: the header is the ModuleRelativePath UHT records, so a header that declares several types
 // names each of them), and every C++ source file under the project's Source folder. Paths are project-relative, as
-// read_cpp_class takes them. Engine and plugin code is never listed.
+// read_cpp_class takes them. Engine and plugin code is never listed, nor a file reached through a symbolic link.
 
 #include "Domains/SystemControl/CppSource/McpCppSource.h"
 #include "Domains/SystemControl/McpSystemPrivate.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
+#include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 
 #include "Dom/JsonObject.h"
@@ -57,6 +58,17 @@ const FModuleContextInfo* ModuleOf(const FString& FullPath) {
   }
   return Best;
 }
+bool ReachedThroughLink(const FString& FullPath) {
+  const FString Root = SourceDir();
+  FString Path = FullPath;
+  FPaths::NormalizeFilename(Path);
+  while (Path.Len() >= Root.Len() && !FPaths::IsSamePath(Path + TEXT("/"), Root)) {
+    if (McpIsLinkOnDisk(Path)) return true;
+    Path = FPaths::GetPath(Path);
+  }
+  return false;
+}
+
 FString PathRestrictedRefusal() {
   return McpCapabilityPrincipal::ActiveRequestIsPathRestricted()
              ? TEXT("The project's C++ source lies in its Source folder, under none of the caller's allowed paths. Nothing was read.")
@@ -136,6 +148,7 @@ bool HandleListCppClasses(UEngineWireSubsystem* Self, const FString& RequestId, 
     const FString Kind = McpCppSource::KindOf(Full);
     const FModuleContextInfo* Module = McpCppSource::ModuleOf(Full);
     if (Kind.IsEmpty() || (!ModuleName.IsEmpty() && (!Module || !Module->ModuleName.Equals(Modules[0].ModuleName)))) continue;
+    if (McpCppSource::ReachedThroughLink(Full)) continue;
     const FString Relative = McpCppSource::ProjectRelative(Full);
     if (Module && Kind == TEXT("source")) CppsByName.FindOrAdd(Module->ModuleName + TEXT("/") + FPaths::GetBaseFilename(Full)).Add(Relative);
     if (!Matches(Relative)) continue;

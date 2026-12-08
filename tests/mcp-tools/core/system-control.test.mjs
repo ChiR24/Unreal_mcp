@@ -282,6 +282,9 @@ const testCases = [
       { path: 'structuredContent.result.startLine', equals: 1, label: 'from line 1' },
       { path: 'structuredContent.result.totalLines', gte: 1, label: 'the whole file counted' },
     ] },
+  { scenario: 'INFO: read_cpp_class from line 2 with a lineCount past the end reads to the end', toolName: 'system_control', arguments: { action: 'read_cpp_class', className: '${captured:cppModule}', moduleName: '${captured:cppModule}', part: 'source', startLine: 2, lineCount: 2147483647 }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.lines', minLength: 1, label: 'the lines to the end, not none' },
+    ] },
   { scenario: 'INFO: read_cpp_class reads the module\'s own .cpp by className', toolName: 'system_control', arguments: { action: 'read_cpp_class', className: '${captured:cppModule}', moduleName: '${captured:cppModule}', part: 'source' }, expected: 'success', assertions: [
       { path: 'structuredContent.result.file', includes: '.cpp', label: 'the .cpp' },
       { path: 'structuredContent.result.lines', minLength: 1, label: 'its lines' },

@@ -50,6 +50,12 @@ bool ResolveSourceFile(const FString& File, FString& OutPath, FString& OutError,
     OutCode = TEXT("FILE_NOT_FOUND");
     return false;
   }
+  if (McpCppSource::ReachedThroughLink(Full)) {
+    OutError = FString::Printf(TEXT("%s is reached through a symbolic link, which can lead out of the Source folder: it is not read."),
+                               *McpCppSource::ProjectRelative(Full));
+    OutCode = TEXT("PATH_NOT_PERMITTED");
+    return false;
+  }
   OutPath = Full;
   return true;
 }
@@ -88,6 +94,11 @@ bool HandleReadCppClass(UEngineWireSubsystem* Self, const FString& RequestId, co
                    TEXT("AMBIGUOUS_CLASS"));
     }
     Path = Files[0];
+    if (McpCppSource::ReachedThroughLink(Path)) {
+      return Refuse(FString::Printf(TEXT("%s is reached through a symbolic link, which can lead out of the Source folder: it is not read."),
+                                    *McpCppSource::ProjectRelative(Path)),
+                    TEXT("PATH_NOT_PERMITTED"));
+    }
   }
   FString Text;
   if (!FFileHelper::LoadFileToString(Text, *Path)) return Refuse(FString::Printf(TEXT("Could not read %s."), *Path), TEXT("READ_FAILED"));
@@ -98,15 +109,18 @@ bool HandleReadCppClass(UEngineWireSubsystem* Self, const FString& RequestId, co
   double StartNumber = 1.0, CountNumber = 0.0;
   Payload->TryGetNumberField(TEXT("startLine"), StartNumber);
   const bool bCount = Payload->TryGetNumberField(TEXT("lineCount"), CountNumber);
-  const int32 Start = static_cast<int32>(StartNumber);
-  if ((bCount && CountNumber < 1.0) || Start < 1) {
+  if (!(StartNumber >= 1.0) || (bCount && !(CountNumber >= 1.0))) {
     return Refuse(TEXT("startLine and lineCount are 1 or more."), TEXT("INVALID_ARGUMENT"));
   }
-  if (Start > FMath::Max(Lines.Num(), 1)) {
-    return Refuse(FString::Printf(TEXT("startLine %d is past the end: %s has %d lines."), Start, *McpCppSource::ProjectRelative(Path), Lines.Num()),
+  // Both are compared as sent before either becomes an int32, so a count past the end (2147483647) reads to the end.
+  if (StartNumber > FMath::Max(Lines.Num(), 1)) {
+    return Refuse(FString::Printf(TEXT("startLine %.0f is past the end: %s has %d lines."), StartNumber, *McpCppSource::ProjectRelative(Path),
+                                  Lines.Num()),
                   TEXT("INVALID_ARGUMENT"));
   }
-  const int32 End = bCount ? FMath::Min(Lines.Num(), Start - 1 + static_cast<int32>(CountNumber)) : Lines.Num();
+  const int32 Start = static_cast<int32>(StartNumber);
+  const int32 Left = Lines.Num() - (Start - 1);
+  const int32 End = Start - 1 + (bCount && CountNumber < Left ? static_cast<int32>(CountNumber) : Left);
   TArray<TSharedPtr<FJsonValue>> Rows;
   for (int32 At = Start - 1; At < End; ++At) Rows.Add(MakeShared<FJsonValueString>(Lines[At]));
   const FString Relative = McpCppSource::ProjectRelative(Path);

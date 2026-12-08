@@ -22,4 +22,7 @@ const FModuleContextInfo* ModuleOf(const FString& FullPath);
 // Why a caller held to path prefixes is refused (PATH_NOT_PERMITTED), or empty for any other caller: the Source folder
 // lies under none of its prefixes.
 FString PathRestrictedRefusal();
+// Whether FullPath, a path under the Source folder, or any folder between it and the Source folder is a symbolic link
+// (or a Windows reparse point): such a file is neither listed nor read, since a link can lead out of the folder.
+bool ReachedThroughLink(const FString& FullPath);
 } // namespace McpCppSource
