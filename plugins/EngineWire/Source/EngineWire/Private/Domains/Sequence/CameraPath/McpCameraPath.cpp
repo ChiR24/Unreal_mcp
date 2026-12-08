@@ -80,6 +80,15 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
     {
         Error = TEXT("side is left, right (of the line from the first subject to the second, seen from above) or either.");
     }
+    else if ((Side == TEXT("left") && Problem.ScreenA.X < Problem.ScreenB.X) || (Side == TEXT("right") && Problem.ScreenA.X > Problem.ScreenB.X))
+    {
+        // Seen from the right of the line from A to B, A stands left of B in the frame; from the left, right of it.
+        const bool bLeft = Side == TEXT("left");
+        Error = FString::Printf(TEXT("side %s cannot frame the first subject %s of the second: from the %s of the line from the first subject to the second ")
+                                    TEXT("it stands on the %s of the frame, and holding it %s would turn the camera upside down. Ask for side %s, or swap screenA and screenB."),
+                                *Side, bLeft ? TEXT("left") : TEXT("right"), *Side, bLeft ? TEXT("right") : TEXT("left"),
+                                bLeft ? TEXT("left") : TEXT("right"), bLeft ? TEXT("right") : TEXT("left"));
+    }
     AActor* Existing = Find(CameraName);
     if (Error.IsEmpty() && Existing && !Existing->FindComponentByClass<UCineCameraComponent>())
     {
@@ -90,7 +99,7 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
         Bridge.SendAutomationError(Socket, RequestId, Error, TEXT("INVALID_ARGUMENT"));
         return true;
     }
-    Problem.Side = Side == TEXT("left") ? -1 : Side == TEXT("right") ? 1 : 0;
+    Problem.Side = Problem.ScreenA.X < Problem.ScreenB.X ? 1 : -1; // the one side the screens are seen upright from
     Problem.MaxTurnPerSecond = FMath::DegreesToRadians(TurnDegrees);
     Problem.Lens = CineLens(FocalLength, Existing);
     TArray<AActor*> Ignored;

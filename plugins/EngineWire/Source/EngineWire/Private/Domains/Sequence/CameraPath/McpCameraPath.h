@@ -54,7 +54,7 @@ struct FProblem
     FVector2D ScreenA = FVector2D(-1.0 / 3.0, 0.1);
     FVector2D ScreenB = FVector2D(1.0 / 3.0, 0.1);
     McpFrameShot::FLens Lens;
-    int32 Side = 0;                          // +1 right of A->B, -1 left, 0 either (chosen once: the path never crosses)
+    int32 Side = 0;                          // +1 right of A->B, -1 left, 0 the side the screens are upright from (the path never crosses)
     double PreferredBeta = 0.5;              // the share of (0, pi - alpha): 0.5 sees both from as far
     double PreferredPhi = FMath::DegreesToRadians(12.0); // above the level of the subjects, radians
     double MaxTurnPerSecond = FMath::DegreesToRadians(30.0); // how far each angle may move in a second

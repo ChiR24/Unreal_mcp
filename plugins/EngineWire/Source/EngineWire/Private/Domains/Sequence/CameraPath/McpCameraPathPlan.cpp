@@ -168,22 +168,8 @@ FPath PlanSide(const FWorld& World, const FProblem& Problem, int32 Side)
 
 FPath Plan(const FWorld& World, const FProblem& Problem)
 {
-    if (Problem.Side != 0)
-    {
-        return PlanSide(World, Problem, Problem.Side);
-    }
-    FPath Right = PlanSide(World, Problem, 1);
-    FPath Left = PlanSide(World, Problem, -1);
-    if (!Right.Error.IsEmpty() && !Left.Error.IsEmpty())
-    {
-        Right.Error = FString::Printf(TEXT("right of the line: %s; left of it: %s"), *Right.Error, *Left.Error);
-        Right.States += Left.States;
-        Right.Blocked += Left.Blocked;
-        return Right;
-    }
-    FPath& Chosen = !Right.Error.IsEmpty() ? Left : !Left.Error.IsEmpty() ? Right : (Left.Cost < Right.Cost ? Left : Right);
-    Chosen.States = Right.States + Left.States;
-    Chosen.Blocked = Right.Blocked + Left.Blocked;
-    return MoveTemp(Chosen);
+    // From the right of the line from A to B, A stands left of B in the frame; from the left, right of it: the other side
+    // holds the screens only with the camera upside down.
+    return PlanSide(World, Problem, Problem.Side != 0 ? Problem.Side : Problem.ScreenA.X < Problem.ScreenB.X ? 1 : -1);
 }
 } // namespace McpCameraPath

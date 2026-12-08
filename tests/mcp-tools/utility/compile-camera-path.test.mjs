@@ -3,7 +3,8 @@
 // cut whose route runs in toric space round a pillar standing where the calm route would go, proved frame by frame by
 // the model checker with the walkers' timing drifting; then seeded unsafe fixtures (generate_scenario drops a crate
 // between the camera and the walkers) that the audit must catch with the shortest failing play, and that passes once
-// any hiding is allowed. A steadier camera (15 deg/s, 2 degrees of roll, half-second keys, 10% hidden) is planned too.
+// any hiding is allowed. A steadier camera (15 deg/s, 2 degrees of roll, half-second keys, 10% hidden) is planned too,
+// and the left of the line only with the screen points swapped (with the hero framed left it is refused).
 // (tests/mcp-tools/utility/compile-camera-path.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -50,6 +51,17 @@ const testCases = [
   // Screen points 1.8 apart through an 18 mm lens see the walkers 61 degrees apart: every such camera is within 3.4 m
   // of one of them, so none keeps 5 m from both.
   { scenario: 'ERROR: wide screen points no camera can hold five metres off', toolName: 'manage_sequence', arguments: { action: 'compile_camera_path', sequencePath: SEQ, subjects: WALKERS, screenA: [-0.9, 0], screenB: [0.9, 0], focalLength: 18, clearanceCm: 500, dryRun: true }, expected: 'error|NO_SAFE_PATH' },
+  // From the right of the line from the hero to the rival the hero stands left of the rival in the frame, from the left
+  // right of it: the left side with the hero framed left only exists upside down, so it is refused up front, and swapping
+  // the screen points plans the left side (behind the walkers, away from the pillar).
+  { scenario: 'ERROR: the left side with the hero framed left of the rival', toolName: 'manage_sequence', arguments: { action: 'compile_camera_path', sequencePath: SEQ, subjects: WALKERS, side: 'left', dryRun: true }, expected: 'error|INVALID_ARGUMENT', assertions: [
+    { path: 'structuredContent.message', includes: 'swap screenA and screenB', label: 'the reply says how to get the left side' },
+  ] },
+  { scenario: 'READ: the left side with the screen points swapped', toolName: 'manage_sequence', arguments: { action: 'compile_camera_path', sequencePath: SEQ, subjects: WALKERS, side: 'left', screenA: [0.333, 0.1], screenB: [-0.333, 0.1], camera: CAM, dryRun: true }, expected: 'success', timeoutMs: 300000, assertions: [
+    { path: `${R}.side`, equals: 'left', label: 'the side asked' },
+    { path: `${R}.maxRollDegrees`, lte: 5, label: 'upright' },
+    { path: `${R}.dryRun`, equals: true, label: 'nothing written' },
+  ] },
   { scenario: 'READ: dryRun plans round the pillar without writing', toolName: 'manage_sequence', arguments: { action: 'compile_camera_path', sequencePath: SEQ, subjects: WALKERS, side: 'right', camera: CAM, dryRun: true }, expected: 'success', timeoutMs: 300000, assertions: [
     { path: `${R}.dryRun`, equals: true, label: 'nothing written' },
     { path: `${R}.minClearanceCm`, gte: 40, label: 'never nearer than the clearance' },
