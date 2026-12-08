@@ -9,8 +9,10 @@
 #include "Domains/Inspect/Look/McpLook.h"
 #include "Domains/Inspect/Look/McpLookCamera.h"
 #include "Foundation/Image/McpFlip.h"
+#include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "HAL/IConsoleManager.h"
+#include "Interfaces/Interface_PostProcessVolume.h"
 #include "LevelSequence.h"
 #include "Misc/Paths.h"
 #include "MovieScene.h"
@@ -89,30 +91,65 @@ TArray<int64> PickFrames(const FCutRange& Cut, const TMap<int64, FString>& Frame
 
 namespace
 {
-// The exposure compensation a camera draws at as it stands: its own when its post-process sets one, else the project's
-// default, which every view starts from (r.DefaultFeature.AutoExposure.Bias).
-float OwnBias(const TOptional<FPostProcessSettings>& Post)
+// The exposure compensation a camera draws at where it stands, as the engine blends it for a view: the project's default
+// (r.DefaultFeature.AutoExposure.Bias, which every view starts from), then the level's post-process volumes in ascending
+// priority (an unbound one at its blend weight, a bound one fading out over its blend radius from its edge), then the
+// lens's own on top. The capture's walk sets the compensation outright, so it starts here or it throws a volume's away
+// (a lighting mood's manual exposure holds a sunny courtyard at -12.5 stops).
+float ViewBias(UWorld& World, const FVector& At, const TOptional<FPostProcessSettings>& Post)
 {
+    const IConsoleVariable* Default = IConsoleManager::Get().FindConsoleVariable(TEXT("r.DefaultFeature.AutoExposure.Bias"));
+    float Bias = Default ? Default->GetFloat() : 0.f;
+    const auto Blend = [&](IInterface_PostProcessVolume& Volume) {
+        const FPostProcessVolumeProperties Properties = Volume.GetProperties();
+        if (!Properties.bIsEnabled || !Properties.Settings || !Properties.Settings->bOverride_AutoExposureBias)
+        {
+            return;
+        }
+        float Weight = FMath::Clamp(Properties.BlendWeight, 0.f, 1.f);
+        if (!Properties.bIsUnbound)
+        {
+            float Distance = 0.f;
+            Volume.EncompassesPoint(At, 0.f, &Distance);
+            Weight = Distance < 0.f || Distance > Properties.BlendRadius ? 0.f
+                   : Properties.BlendRadius >= 1.f                     ? Weight * (1.f - Distance / Properties.BlendRadius)
+                                                                       : Weight;
+        }
+        Bias = FMath::Lerp(Bias, Properties.Settings->AutoExposureBias, Weight);
+    };
+#if MCP_HAS_POST_PROCESS_VOLUME_ITERATOR
+    for (IInterface_PostProcessVolume& Volume : World.GetPostProcessVolumeIterator())
+    {
+        Blend(Volume);
+    }
+#else
+    for (IInterface_PostProcessVolume* Volume : World.PostProcessVolumes)
+    {
+        if (Volume)
+        {
+            Blend(*Volume);
+        }
+    }
+#endif
     if (Post.IsSet() && Post->bOverride_AutoExposureBias)
     {
-        return Post->AutoExposureBias;
+        Bias = Post->AutoExposureBias; // the frame camera draws the lens's settings at full weight
     }
-    const IConsoleVariable* Default = IConsoleManager::Get().FindConsoleVariable(TEXT("r.DefaultFeature.AutoExposure.Bias"));
-    return Default ? Default->GetFloat() : 0.f;
+    return Bias;
 }
 
 struct FFit
 {
     TArray<FLinearColor> Drawn; // colour-matched to the render, as compared
     double Mean = TNumericLimits<double>::Max();
-    double Stops = 0.0; // over the camera's own exposure compensation
+    double Stops = 0.0; // over the compensation the camera draws at where it stands (ViewBias)
     FString Why;
 };
 
 // The camera's frame at the exposure that best explains the render, by mean LDR-FLIP. A movie render's auto exposure and
 // an editor capture's meter one view to exposures a stop and more apart (measured on a close shot: the render brighter,
 // its own camera at 0.21 against it, 0.08 with both exposures held), and an exposure seen through the tone curve is no
-// colour transfer's shift and scale. The compensation is walked from the camera's own in whole stops while the FLIP
+// colour transfer's shift and scale. The compensation is walked from the one it draws at in whole stops while the FLIP
 // falls (to four stops either way), then the parabola through the best stop and its neighbours gives the last draw.
 FFit FitExposure(McpLook::FFrameCamera& Capture, float Base, const TArray<FLinearColor>& Rendered, const FIntPoint& Size, double PixelsPerDegree)
 {
@@ -199,7 +236,7 @@ FJudged JudgeFrame(ULevelSequence& Sequence, UWorld& World, const FCutRange& Cut
         Options.bTemporal = false;
         Options.PostProcess = View.PostProcess;
         McpLook::FFrameCamera Capture(World, View.Pose.GetLocation(), View.Pose.Rotator(), static_cast<float>(View.Fov), Size, Options);
-        FFit Fit = FitExposure(Capture, OwnBias(View.PostProcess), Rendered, Size, McpFlip::PixelsPerDegreeFromFov(Size.X, View.Fov));
+        FFit Fit = FitExposure(Capture, ViewBias(World, View.Pose.GetLocation(), View.PostProcess), Rendered, Size, McpFlip::PixelsPerDegreeFromFov(Size.X, View.Fov));
         if (Fit.Drawn.Num() == 0)
         {
             J.Why = Fit.Why;

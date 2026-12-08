@@ -4,7 +4,8 @@
 // rules, and again by audit_sequence on the written sequence; then rendered through the Movie Render Graph and read back,
 // each cut's frame matched to its own camera. Two posts facing each other, a post shut in a box no camera sees, and a
 // twelve-second sequence of this run's own, in a lit level of its own (a sun, a sky atmosphere and a real-time sky
-// light). Setups priced high keep the edit to one or two; free, each beat gets its own best.
+// light) under an afternoon lighting mood (its manual exposure is what the render and the read-back captures draw at).
+// Setups priced high keep the edit to one or two; free, each beat gets its own best.
 // (tests/mcp-tools/utility/compile-coverage.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -48,6 +49,11 @@ const testCases = [
     { actorName: SHUT, location: { x: 71500, y: 71500, z: 60 }, scale: [0.4, 0.4, 0.8] },
     { actorName: BOX, classPath: '/Engine/BasicShapes/Cube', location: { x: 71500, y: 71500, z: 160 }, scale: [3, 3, 3] },
   ] }, expected: 'success' },
+  // A lighting mood holds the level at a manual exposure (a sun of tens of thousands of lux, about -12 stops): the render
+  // draws at it, and the read-back captures must too, so the readback below proves them drawn at the level's exposure.
+  { scenario: 'Setup: an afternoon light over the posts, at a manual exposure every view of the level draws at', toolName: 'build_environment', arguments: { action: 'compile_lighting_mood', mood: 'afternoon', latitude: 45, date: '2026-06-21', viewLocation: [69300, 69700, 300], viewRotation: [-12, 25, 0], fieldOfView: 60 }, expected: 'success', timeoutMs: 900000, assertions: [
+    { path: `${R}.exposureBias`, lte: -6, label: 'a manual exposure far from the project default' },
+  ] },
   { scenario: 'Setup: a twelve-second sequence', toolName: 'manage_sequence', arguments: { action: 'create', name: SEQ_NAME, path: FOLDER, frameRate: 24, durationFrames: 288 }, expected: 'success' },
   { scenario: 'ERROR: a beat past the playback range', toolName: 'manage_sequence', arguments: { action: 'compile_coverage', sequencePath: SEQ, subjects: [HERO, RIVAL], beats: [{ start: 10, end: 14 }] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: a beat subject not in the scene', toolName: 'manage_sequence', arguments: { action: 'compile_coverage', sequencePath: SEQ, subjects: [HERO, RIVAL], beats: [{ start: 0, end: 2, subjects: [SHUT] }] }, expected: 'error|INVALID_ARGUMENT' },
