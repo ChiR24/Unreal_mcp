@@ -39,9 +39,9 @@ void McpAddTimerNameWarnings(const UBlueprint* Blueprint, TArray<TSharedPtr<FJso
 // wave of enemies spawned one second apart spawned one enemy, a second after the loop.
 void McpAddLoopLatentWarnings(const UBlueprint* Blueprint, TArray<TSharedPtr<FJsonValue>>& Diagnostics, int32 MaxDiagnostics);
 
-// A timer set again, or a Retriggerable Delay called again, starts its wait over. Reached from Event Tick with no
-// branch, switch or gate between, it runs every frame, so a wait longer than a frame never ends: a one-second timer
-// set from Tick never fired.
+// A timer set again, or a Retriggerable Delay called again, starts its wait over. Run by Event Tick each time it runs
+// (no branch, switch or gate between, or past one whose ways all meet again; McpBPEveryRun.h), it runs every frame, so
+// a wait longer than a frame never ends: a one-second timer set from Tick never fired.
 void McpAddTickRestartWarnings(const UBlueprint* Blueprint, TArray<TSharedPtr<FJsonValue>>& Diagnostics, int32 MaxDiagnostics);
 
 // An event's own values (its parameters, a Cast's result, a spawned actor) live in one slot each, and every run of the

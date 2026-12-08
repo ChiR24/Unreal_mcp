@@ -1,12 +1,13 @@
 // manage_networking audit_replication: the replication mistakes a read of a Blueprint finds before a multiplayer test
 // does, each with the node to fix. rpc_not_replicated: an RPC on an actor that does not replicate, so a Server or
-// Multicast call never leaves the machine it is made on. reliable_on_tick: Event Tick reaches a reliable RPC, every
-// frame, which fills the reliable buffer and drops the client. polled_on_tick: Event Tick reads a replicated variable
-// with no RepNotify, polling every frame for a change a RepNotify would report once. Reads only.
+// Multicast call never leaves the machine it is made on. reliable_on_tick: Event Tick runs a reliable RPC on every
+// frame (no Branch or gate between), which fills the reliable buffer and drops the client. polled_on_tick: Event Tick
+// reads a replicated variable with no RepNotify, polling every frame for a change a RepNotify would report once. Reads
+// only.
 
 #include "Domains/Networking/McpNetPrivate.h"
 
-#include "Domains/BlueprintGraph/Lint/McpBPLintFlow.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpBPEveryRun.h"
 #include "K2Node_CallFunction.h"
 #include "K2Node_CustomEvent.h"
 #include "K2Node_Event.h"
@@ -33,35 +34,27 @@ uint32 RpcFlags(const UEdGraphNode* Node)
     return Flags & FUNC_Net ? Flags : 0;
 }
 
-// Every node Event Tick runs, and the pure nodes feeding them.
-TSet<const UEdGraphNode*> TickRuns(const UEdGraph* Graph)
+// What Event Tick runs on every frame, and the pure nodes those read, in the graph's order. A call behind a Branch on a
+// change runs only on the frames that let it through, the fix the finding itself names.
+TArray<const UEdGraphNode*> TickRuns(const UEdGraph* Graph)
 {
-    static const FName TickEvent(TEXT("ReceiveTick"));
-    TArray<const UEdGraphNode*> Ticks;
+    TSet<const UEdGraphNode*> Runs;
     for (const UEdGraphNode* Node : Graph->Nodes)
     {
-        const UK2Node_Event* Event = Cast<UK2Node_Event>(Node);
-        if (Event && Event->EventReference.GetMemberName() == TickEvent)
+        if (McpIsEveryFrameEvent(Node))
         {
-            Ticks.Add(Event);
+            Runs.Append(McpRunsEveryTimeWithReads(Node));
         }
     }
-    TSet<const UEdGraphNode*> Runs = McpBPLint::Flood(Ticks);
-    for (const UEdGraphNode* Ran : Runs.Array())
+    TArray<const UEdGraphNode*> InOrder;
+    for (const UEdGraphNode* Node : Graph->Nodes)
     {
-        for (const UEdGraphPin* Pin : Ran->Pins)
+        if (Runs.Contains(Node))
         {
-            if (McpBPLint::IsExecPin(Pin) || Pin->Direction != EGPD_Input)
-            {
-                continue;
-            }
-            for (const UEdGraphPin* Linked : Pin->LinkedTo)
-            {
-                Runs.Add(Linked->GetOwningNode());
-            }
+            InOrder.Add(Node);
         }
     }
-    return Runs;
+    return InOrder;
 }
 
 TArray<FFinding> Audit(const UBlueprint* Blueprint, bool bReplicates, int32& OutRpcs)

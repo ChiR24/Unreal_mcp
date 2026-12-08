@@ -2,6 +2,7 @@
 
 #include "Domains/BlueprintGraph/Lint/Interp/McpBPLintEval.h"
 #include "Domains/BlueprintGraph/Lint/McpBPLintFlow.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpBPEveryRun.h"
 #include "EdGraph/EdGraph.h"
 #include "EdGraphSchema_K2.h"
 #include "Engine/Blueprint.h"
@@ -53,46 +54,37 @@ TSet<const UEdGraphNode*> Flood(const TArray<const UEdGraphNode*>& Starts)
     return Seen;
 }
 
-// Event Tick, and the pure nodes feeding what it runs, reaching a level search or a spawn: every frame. A component
+// A level search or a spawn that runs on every frame: what an every-frame event (Tick, Update Animation) runs each time
+// it runs, and the pure nodes those read. One past a Branch, a Switch, a cast, a gate or a wait runs only on the frames
+// that let it through: a spawn behind a range check and a fire-rate check was named as spawning every frame. A component
 // lookup reads the actor's own few components, not the level: it was warned of as a search, and failed noWarnings.
 void TickHeavy(const UEdGraph* Graph, TArray<FFinding>& Out)
 {
     static const TSet<FName> Heavy = {TEXT("GetAllActorsOfClass"), TEXT("GetAllActorsWithTag"), TEXT("GetAllActorsWithInterface"),
         TEXT("GetAllActorsOfClassWithTag"), TEXT("GetActorOfClass")};
-    static const FName TickEvent(TEXT("ReceiveTick"));
     for (const UEdGraphNode* Node : Graph->Nodes)
     {
-        const UK2Node_Event* Event = Cast<UK2Node_Event>(Node);
-        if (!Event || Event->EventReference.GetMemberName() != TickEvent)
+        if (!McpIsEveryFrameEvent(Node))
         {
             continue;
         }
-        TSet<const UEdGraphNode*> Runs = Flood({Event});
-        // One step back along the data wires: a pure search feeding what Tick runs runs every frame too.
-        for (const UEdGraphNode* Ran : Runs.Array())
+        const FString Event = Node->GetNodeTitle(ENodeTitleType::ListView).ToString();
+        const TSet<const UEdGraphNode*> Runs = McpRunsEveryTimeWithReads(Node);
+        // In the graph's own order, so the findings come back the same way each time.
+        for (const UEdGraphNode* Ran : Graph->Nodes)
         {
-            for (const UEdGraphPin* Pin : Ran->Pins)
+            if (!Runs.Contains(Ran))
             {
-                if (IsExecPin(Pin) || Pin->Direction != EGPD_Input)
-                {
-                    continue;
-                }
-                for (const UEdGraphPin* Linked : Pin->LinkedTo)
-                {
-                    Runs.Add(Linked->GetOwningNode());
-                }
+                continue;
             }
-        }
-        for (const UEdGraphNode* Ran : Runs)
-        {
             const FName Called = FunctionName(Cast<UK2Node_CallFunction>(Ran));
             if (Heavy.Contains(Called))
             {
-                Out.Add({TEXT("tick_heavy"), TEXT("warning"), Ran, FString::Printf(TEXT("Event Tick runs %s every frame, which searches the level; find it once (BeginPlay) and keep it in a variable."), *Called.ToString())});
+                Out.Add({TEXT("tick_heavy"), TEXT("warning"), Ran, FString::Printf(TEXT("%s runs %s every frame, which searches the level; find it once (BeginPlay) and keep it in a variable."), *Event, *Called.ToString())});
             }
             else if (Cast<UK2Node_SpawnActorFromClass>(Ran))
             {
-                Out.Add({TEXT("tick_heavy"), TEXT("warning"), Ran, TEXT("Event Tick spawns an actor every frame; spawn on an event, or check a condition first.")});
+                Out.Add({TEXT("tick_heavy"), TEXT("warning"), Ran, FString::Printf(TEXT("%s spawns an actor every frame; spawn on an event, or check a condition first."), *Event)});
             }
         }
     }
