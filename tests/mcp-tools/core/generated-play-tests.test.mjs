@@ -19,7 +19,7 @@ const BP_PATH = `${BP_FOLDER}/${BP_NAME}`;
 const PRINTED = `PlayCheck ran ${ts}`;
 
 const testCases = [
-  { scenario: 'Setup: a level of its own, saved', toolName: 'manage_level', arguments: { action: 'create_level', discardUnsaved: true, levelName: `PlayTests_${ts}`, levelPath: BP_FOLDER, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
+  { scenario: 'Setup: a level of its own, saved', toolName: 'manage_level', arguments: { action: 'create_level', discardUnsaved: true, levelName: `PlayTests_${ts}`, levelPath: BP_FOLDER, useWorldPartition: false }, expected: 'success' },
   { scenario: 'Setup: a floor and a table on it', toolName: 'control_actor', arguments: { action: 'spawn', defaults: { classPath: '/Engine/BasicShapes/Cube', tags: [TAG] }, actors: [
     { actorName: FLOOR, location: { x: 1500, y: 1500, z: 0 }, scale: [10, 10, 0.2] },
     { actorName: TABLE, location: { x: 1500, y: 1500, z: 50 }, scale: [2, 1, 0.8] },

@@ -37,7 +37,7 @@ const testCases = [
   round('VERIFY: no public slot is not listed', { maxPlayers: 0, joinInProgress: false }, [
     { path: `${R}.problems`, includesObject: { check: 'not_joinable' }, label: 'not joinable' },
     { path: `${R}.found`, equals: false, label: 'not found' }]),
-  { scenario: 'Setup: a level of its own, saved where Play can travel to it', toolName: 'manage_level', arguments: { action: 'create_level', discardUnsaved: true, levelName: 'L_Match', levelPath: FOLDER, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
+  { scenario: 'Setup: a level of its own, saved where Play can travel to it', toolName: 'manage_level', arguments: { action: 'create_level', discardUnsaved: true, levelName: 'L_Match', levelPath: FOLDER, useWorldPartition: false }, expected: 'success' },
   { scenario: 'Setup: start Play', toolName: 'control_editor', arguments: { action: 'play' }, expected: 'success', timeoutMs: 30000 },
   { scenario: 'Setup: the game hosts as a LAN listen server', toolName: 'manage_networking', arguments: { action: 'host_lan_server', mapName: MAP, executeTravel: true, maxPlayers: 4 }, expected: 'success' },
   { scenario: 'Setup: the travel lands', toolName: 'manage_networking', arguments: { action: 'get_sessions_info' }, expected: 'success', assertions: [
