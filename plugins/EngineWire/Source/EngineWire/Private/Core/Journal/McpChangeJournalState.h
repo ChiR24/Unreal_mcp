@@ -70,10 +70,10 @@ struct FJournalEntry
     bool bStart = false;
     uint64 LastSeq = 0;
     uint64 LastUserSeq = 0;
-    /** The clients whose calls changed it (at most 8), each with its latest change. */
+    /** The clients whose calls changed it (at most 8, the oldest given up), each with its latest change. */
     TArray<FJournalClient> Clients;
-    /** A package's change that saved it or opened it as a level: what changed after this is unsaved. */
-    uint64 CleanSeq = 0;
+    /** An actor's package when the journal first saw it (a World Partition actor's own): a deleted actor's stays known. */
+    FName Package;
 };
 
 struct FJournalState
@@ -86,6 +86,8 @@ struct FJournalState
     /** Level actors, and every package already judged (INDEX_NONE: not journalled), by object. */
     TMap<FObjectKey, int32> ByObject;
     TMap<FName, int32> ByPackage;
+    /** The change each package was last saved or opened (as a level) at: what changed in it after that is unsaved. */
+    TMap<FName, uint64> CleanByPackage;
     int32 RequestDepth = 0;
     FString RequestId;
     FString Action;
@@ -114,8 +116,12 @@ bool CallerMaySee(const FJournalEntry& Entry);
  * request's client with this change as its latest.
  */
 void NoteCaller(FJournalEntry& Entry, const FString& Action);
-/** The package was saved or opened just now (its latest change): nothing changed in it is unsaved. */
-void NoteClean(FJournalEntry& Entry);
+/** Package was saved, or opened as a level, just now: nothing changed in it so far is unsaved. */
+void NoteClean(FName Package);
+/** The change Package was last saved or opened at (0: neither since the editor started). */
+uint64 CleanSeqOf(FName Package);
+/** A renamed asset's unsaved changes move with it: From's clients and user change after After join Into. */
+void CarryClients(FJournalEntry& Into, const FJournalEntry& From, uint64 After);
 /** A changes_since row's clients (identities of those that changed it after After) and byYou (whether the asking client is one). */
 void AddClientFields(const TSharedPtr<FJsonObject>& Row, const FJournalEntry& Entry, uint64 After);
 /** Content a caller can name: not the engine's, a script, a temporary or an in-memory package, nor one actor's package. */

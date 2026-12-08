@@ -33,13 +33,6 @@ struct FUnsavedChanges
     bool bUser = false;
 };
 
-// The change that last saved the package, or opened it as a level (0: neither since the editor started).
-uint64 CleanSeqOf(const FJournalState& State, FName Package)
-{
-    const int32* Index = State.ByPackage.Find(Package);
-    return Index ? State.Entries[*Index].CleanSeq : 0;
-}
-
 void Merge(FUnsavedChanges& Into, const FJournalEntry& Entry, uint64 CleanSeq)
 {
     for (const FJournalClient& Client : Entry.Clients)
@@ -59,19 +52,24 @@ void Merge(FUnsavedChanges& Into, const FJournalEntry& Entry, uint64 CleanSeq)
     Into.bUser = Into.bUser || Entry.LastUserSeq > CleanSeq;
 }
 
-// The package an actor's row changes and the level whose save cleans it: a live actor's own package (its level's, or a
-// World Partition actor's external one) and its level's; a deleted actor's, the level its path names.
-void ActorPackages(const FJournalEntry& Entry, FName& OutPackage, FName& OutLevel)
+// The package an actor's row changes, whose save cleans it: its level's, or a World Partition actor's own. A deleted
+// actor's is the one it had (a World Partition actor's path names the level, not the package its deletion dirtied).
+FName ActorPackage(const FJournalEntry& Entry)
 {
     if (const AActor* Actor = Entry.Actor.Get())
     {
-        OutPackage = Actor->GetPackage()->GetFName();
-        const ULevel* Level = Actor->GetLevel();
-        OutLevel = Level ? Level->GetOutermost()->GetFName() : OutPackage;
-        return;
+        return Actor->GetPackage()->GetFName();
     }
-    OutPackage = FName(*FPackageName::ObjectPathToPackageName(Entry.Path));
-    OutLevel = OutPackage;
+    return Entry.Package.IsNone() ? FName(*FPackageName::ObjectPathToPackageName(Entry.Path)) : Entry.Package;
+}
+
+// The level package an actor's row belongs to: a World Partition actor's own package is not its level's (and on recent
+// engines GetOutermost answers the actor's own package too, so the level's is asked of the level).
+FName LevelPackageOf(const FJournalEntry& Entry)
+{
+    const AActor* Actor = Entry.Actor.Get();
+    const ULevel* Level = Actor ? Actor->GetLevel() : nullptr;
+    return Level ? Level->GetPackage()->GetFName() : FName(*FPackageName::ObjectPathToPackageName(Entry.Path));
 }
 
 // kind (level, actor for a level's external actor or object package, asset), inOpenLevel and an actor package's level.
@@ -106,27 +104,34 @@ TArray<TSharedPtr<FJsonValue>> UnsavedBy(const TArray<UPackage*>& Packages, int3
     {
         Changes.Add(Packages[Index]->GetFName());
     }
-    // An asset's or a level's own row, then each actor row under the package it changes, judged against its level's save.
+    // An asset's or a level's own row, then each actor row under the package it changes, each judged against that
+    // package's latest save.
     for (const TPair<FName, int32>& Kept : State.ByPackage)
     {
         FUnsavedChanges* Into = Changes.Find(Kept.Key);
         const FJournalEntry& Entry = State.Entries[Kept.Value];
         if (Into && CallerMaySee(Entry))
         {
-            Merge(*Into, Entry, Entry.CleanSeq);
+            Merge(*Into, Entry, CleanSeqOf(Kept.Key));
         }
     }
     for (const FJournalEntry& Entry : State.Entries)
     {
-        FName Package;
-        FName Level;
-        if (Entry.bActor && CallerMaySee(Entry))
+        if (!Entry.bActor || !CallerMaySee(Entry))
         {
-            ActorPackages(Entry, Package, Level);
-            if (FUnsavedChanges* Into = Changes.Find(Package))
-            {
-                Merge(*Into, Entry, CleanSeqOf(State, Level));
-            }
+            continue;
+        }
+        // A World Partition actor whose own file is not listed goes under its level, unless that file was saved since:
+        // an untitled level's actor files are not listed apart, and the level's loss takes them with it.
+        const FName Own = ActorPackage(Entry);
+        const FName Level = LevelPackageOf(Entry);
+        if (FUnsavedChanges* Into = Changes.Find(Own))
+        {
+            Merge(*Into, Entry, CleanSeqOf(Own));
+        }
+        else if (FUnsavedChanges* InLevel = Changes.Find(Level))
+        {
+            Merge(*InLevel, Entry, FMath::Max(CleanSeqOf(Own), CleanSeqOf(Level)));
         }
     }
     const UWorld* Open = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;

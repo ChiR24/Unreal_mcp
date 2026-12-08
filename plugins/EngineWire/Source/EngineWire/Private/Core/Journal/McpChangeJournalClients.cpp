@@ -16,6 +16,28 @@ namespace
 {
 constexpr int32 MaxJournalActions = 4;
 constexpr int32 MaxJournalClients = 8;
+
+// Identity's place among the entry's clients. A full list gives up the client whose latest change is oldest: a ninth
+// app's change went unrecorded, and its own unsaved work read as another's.
+FJournalClient& ClientOf(FJournalEntry& Entry, const FString& Identity)
+{
+    if (FJournalClient* Kept = Entry.Clients.FindByPredicate([&Identity](const FJournalClient& Each) { return Each.Identity == Identity; }))
+    {
+        return *Kept;
+    }
+    if (Entry.Clients.Num() >= MaxJournalClients)
+    {
+        int32 Oldest = 0;
+        for (int32 At = 1; At < Entry.Clients.Num(); ++At)
+        {
+            Oldest = Entry.Clients[At].LastSeq < Entry.Clients[Oldest].LastSeq ? At : Oldest;
+        }
+        Entry.Clients.RemoveAt(Oldest);
+    }
+    FJournalClient& Made = Entry.Clients.AddDefaulted_GetRef();
+    Made.Identity = Identity;
+    return Made;
+}
 } // namespace
 
 void NoteCaller(FJournalEntry& Entry, const FString& Action)
@@ -29,26 +51,40 @@ void NoteCaller(FJournalEntry& Entry, const FString& Action)
     {
         return;
     }
-    FJournalClient* Client = Entry.Clients.FindByPredicate([Caller](const FJournalClient& Kept) { return Kept.Identity == Caller->Identity; });
-    if (!Client && Entry.Clients.Num() < MaxJournalClients)
+    FJournalClient& Client = ClientOf(Entry, Caller->Identity);
+    Client.LastSeq = Entry.LastSeq;
+    // OnObjectModified fires thousands of times in one compile: the action is copied only when it changes.
+    if (!Client.LastAction.Equals(Action, ESearchCase::CaseSensitive))
     {
-        Client = &Entry.Clients.AddDefaulted_GetRef();
-        Client->Identity = Caller->Identity;
-    }
-    if (Client)
-    {
-        Client->LastSeq = Entry.LastSeq;
-        // OnObjectModified fires thousands of times in one compile: the action is copied only when it changes.
-        if (!Client->LastAction.Equals(Action, ESearchCase::CaseSensitive))
-        {
-            Client->LastAction = Action;
-        }
+        Client.LastAction = Action;
     }
 }
 
-void NoteClean(FJournalEntry& Entry)
+// Kept by package name, beside the entries: a full journal drops its older half, and a level's mark went with its entry,
+// so changes saved long ago read as unsaved again. A World Partition actor's own package is marked too.
+void NoteClean(FName Package)
 {
-    Entry.CleanSeq = Entry.LastSeq;
+    FJournalState& State = JournalState();
+    State.CleanByPackage.Add(Package, State.Seq);
+}
+
+uint64 CleanSeqOf(FName Package)
+{
+    return JournalState().CleanByPackage.FindRef(Package);
+}
+
+void CarryClients(FJournalEntry& Into, const FJournalEntry& From, uint64 After)
+{
+    for (const FJournalClient& Client : From.Clients)
+    {
+        FJournalClient* Kept = Client.LastSeq > After ? &ClientOf(Into, Client.Identity) : nullptr;
+        if (Kept && Client.LastSeq > Kept->LastSeq)
+        {
+            Kept->LastSeq = Client.LastSeq;
+            Kept->LastAction = Client.LastAction;
+        }
+    }
+    Into.LastUserSeq = From.LastUserSeq > After ? FMath::Max(Into.LastUserSeq, From.LastUserSeq) : Into.LastUserSeq;
 }
 
 void AddClientFields(const TSharedPtr<FJsonObject>& Row, const FJournalEntry& Entry, uint64 After)

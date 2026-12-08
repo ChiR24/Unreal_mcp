@@ -167,10 +167,7 @@ bool FMcpChangeJournalClientsTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("with its call"), Row->GetStringField(TEXT("lastAction")), FString(TEXT("physics set_restitution")));
     TestEqual(TEXT("an asset"), Row->GetStringField(TEXT("kind")), FString(TEXT("asset")));
 
-    if (const int32* Index = State.ByPackage.Find(Package->GetFName()))
-    {
-        NoteClean(State.Entries[*Index]);
-    }
+    NoteClean(Package->GetFName());
     Row = Unsaved(AppB);
     TestFalse(TEXT("after a save nothing kept is unsaved"), Row->GetBoolField(TEXT("journalled")));
     const uint64 Cursor = State.Seq;
@@ -194,6 +191,7 @@ bool FMcpChangeJournalClientsTest::RunTest(const FString& Parameters)
 
     State.Entries.RemoveAll([](const FJournalEntry& Kept) { return Kept.Path == Path; });
     Reindex(State);
+    State.CleanByPackage.Remove(Package->GetFName());
     Package->SetDirtyFlag(false);
     Material->MarkAsGarbage();
     Package->MarkAsGarbage();

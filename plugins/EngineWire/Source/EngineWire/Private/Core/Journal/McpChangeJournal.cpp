@@ -67,6 +67,7 @@ int32 ActorEntry(AActor* Actor)
     Entry.bActor = true;
     Entry.Actor = Actor;
     Entry.Path = Actor->GetPathName();
+    Entry.Package = Actor->GetPackage()->GetFName();
     // Modify comes before the edit, so this is where it stood; read against where it is when listed.
     Entry.Start = Actor->GetActorTransform();
     Entry.bStart = true;
@@ -235,7 +236,8 @@ FJournalEntry& Touch(int32 Index, uint8 Event)
     {
         Entry.LastUserSeq = State.Seq;
     }
-    if (By == JournalByMcp)
+    // Saving or opening a package changes nothing in it: the client that saved another's edit did not make it.
+    if (By == JournalByMcp && !(Event & (JournalSaved | JournalOpened)))
     {
         NoteCaller(Entry, State.Action);
     }

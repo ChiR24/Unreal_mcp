@@ -50,8 +50,16 @@ void OnAssetEvent(const FAssetData& Data, uint8 Event, const FString& OldPath)
     {
         return;
     }
-    FJournalEntry& Entry = Touch(PackageEntry(Data.PackageName), Event);
+    FJournalState& State = JournalState();
+    const int32 Index = PackageEntry(Data.PackageName);
+    FJournalEntry& Entry = Touch(Index, Event);
     Entry.OldPath = OldPath.IsEmpty() ? Entry.OldPath : OldPath;
+    // A rename takes its asset's unsaved changes to the new package: the clients that made them stay theirs.
+    const FName From = OldPath.IsEmpty() ? NAME_None : FName(*FPackageName::ObjectPathToPackageName(OldPath));
+    if (const int32* Old = From.IsNone() || From == Data.PackageName ? nullptr : State.ByPackage.Find(From))
+    {
+        CarryClients(State.Entries[Index], State.Entries[*Old], CleanSeqOf(From));
+    }
 }
 
 void OnAssetRenamed(const FAssetData& Data, const FString& OldObjectPath)
@@ -59,17 +67,22 @@ void OnAssetRenamed(const FAssetData& Data, const FString& OldObjectPath)
     OnAssetEvent(Data, JournalRenamed, OldObjectPath);
 }
 
-// An autosave writes a backup, not the asset.
+// An autosave writes a backup, not the asset. A World Partition actor's own package is no journal row, yet saving it
+// saves that actor's changes: its mark is kept all the same.
 void OnSaved(const FString& /*Filename*/, UPackage* Package, FObjectPostSaveContext Context)
 {
+    const bool bJournalled = Package && IsJournalledPackage(Package->GetName());
     if (!IsInGameThread() || !Package || (Context.GetSaveFlags() & SAVE_FromAutosave) || Context.IsProceduralSave() ||
-        Package->HasAnyPackageFlags(PKG_PlayInEditor) || !IsJournalledPackage(Package->GetName()))
+        Package->HasAnyPackageFlags(PKG_PlayInEditor) || (!bJournalled && !Package->GetName().Contains(TEXT("/__External"))))
     {
         return;
     }
-    FJournalEntry& Entry = Touch(PackageEntry(Package->GetFName()), JournalSaved);
-    Entry.bLevel = Entry.bLevel || Package->HasAnyPackageFlags(PKG_ContainsMap);
-    NoteClean(Entry);
+    if (bJournalled)
+    {
+        FJournalEntry& Entry = Touch(PackageEntry(Package->GetFName()), JournalSaved);
+        Entry.bLevel = Entry.bLevel || Package->HasAnyPackageFlags(PKG_ContainsMap);
+    }
+    NoteClean(Package->GetFName());
 }
 
 // A compile replaces each placed instance of the Blueprint with a new actor at the same path, and the row follows it: a
@@ -105,9 +118,8 @@ void OnMapOpened(const FString& Filename, bool bAsTemplate)
     if (!bAsTemplate && FPackageName::TryConvertFilenameToLongPackageName(Filename, PackageName) &&
         IsJournalledPackage(PackageName))
     {
-        FJournalEntry& Entry = Touch(PackageEntry(FName(*PackageName)), JournalOpened);
-        Entry.bLevel = true;
-        NoteClean(Entry);
+        Touch(PackageEntry(FName(*PackageName)), JournalOpened).bLevel = true;
+        NoteClean(FName(*PackageName));
     }
 }
 } // namespace
