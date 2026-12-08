@@ -93,6 +93,9 @@ bool UEngineWireSubsystem::HandleSystemControlAction(
     return McpSystemControlHandlers::HandleListOutputFiles(this, RequestId, Payload,
                                                            RequestingSocket);
   }
+  if (Lower == TEXT("read_output_file")) {
+    return McpSystemControlHandlers::HandleReadOutputFile(this, RequestId, Payload, RequestingSocket);
+  }
   if (Lower == TEXT("delete_output_file")) {
     return McpSystemControlHandlers::HandleDeleteOutputFile(this, RequestId, Payload,
                                                             RequestingSocket);

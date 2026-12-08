@@ -341,7 +341,7 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
       shown: { type: 'array', items: { type: 'string' }, description: 'The other actors drawn: those whose boxes come within reach of the actor\'s (up to 63).' },
       width: { type: 'number', description: 'Sheet width in pixels.' },
       height: { type: 'number', description: 'Sheet height in pixels.' },
-      imageBase64: { type: 'string', description: 'The sheet as a PNG, base64, returned as an image; left out past 3 MB (the file has it).' },
+      imageBase64: { type: 'string', description: 'The sheet as a PNG, base64, returned as an image; left out past 3 MB (the file has it: system_control read_output_file shows it at a smaller resolution).' },
       mimeType: { type: 'string', description: 'image/png, with imageBase64.' },
     },
     outputRequired: ['size', 'views', 'width', 'height'],

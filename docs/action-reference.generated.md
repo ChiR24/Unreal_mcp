@@ -4,7 +4,7 @@
 
 # Action reference
 
-Catalog revision: `e7f50688ec2bdda6`
+Catalog revision: `55f2fe8ec7bab9d5`
 
 Both transports expose exactly ONE public MCP tool, `unreal`, with the four
 operations `search` / `describe` / `execute` / `configure`. The parent tools
@@ -13,7 +13,7 @@ by `tools/list` and a direct `tools/call` on one returns a
 `DIRECT_TOOL_CALL_REMOVED` receipt rather than executing
 (`src/server/gateway/direct-call-migration.ts`).
 
-The catalog declares 721 capabilities across
+The catalog declares 722 capabilities across
 23 internal parent tools.
 Every row is derived from the capability record that the gateway actually
 validates against, so `execute` cannot accept an action this table omits.
@@ -61,11 +61,11 @@ validates against, so `execute` cannot accept an action this table omits.
 | `manage_pcg` | 6 | 1 | 5 | 0 | world |
 | `manage_sequence` | 33 | 6 | 26 | 1 | cinematics, manage sequence, media, movie_render, replay, sequence, take_recorder |
 | `manage_tools` | 14 | 7 | 7 | 0 | tools |
-| `system_control` | 72 | 31 | 33 | 8 | audio, build, console, insights, logs, performance, project, python, render, security, system, viewport, widget |
+| `system_control` | 73 | 32 | 33 | 8 | audio, build, console, insights, logs, performance, project, python, render, security, system, viewport, widget |
 
 ## Capabilities requiring consent
 
-95 of 721 capabilities require consent.
+95 of 722 capabilities require consent.
 
 | Capability | Tool | Action | Effect | Consent |
 | --- | --- | --- | --- | --- |
@@ -861,6 +861,7 @@ validates against, so `execute` cannot accept an action this table omits.
 | `system_control.prove_ledger` | `system_control` | `prove_ledger` | read | read | none | `system_control.prove_ledger` |
 | `system_control.read_ledger` | `system_control` | `read_ledger` | read | read | none | `system_control.read_ledger` |
 | `system_control.read_log` | `system_control` | `manage_logs` | read | read | none | `system_control.read_log` |
+| `system_control.read_output_file` | `system_control` | `read_output_file` | read | read | none | `system_control.read_output_file` |
 | `system_control.read_profile` | `system_control` | `read_profile` | read | read | none | `system_control.read_profile` |
 | `system_control.remove_build_output` | `system_control` | `system_control` | destructive | destructive | explicit | `system_control.remove_build_output` |
 | `system_control.remove_cpp_class` | `system_control` | `remove_cpp_class` | destructive | destructive | explicit | `system_control.remove_cpp_class` |

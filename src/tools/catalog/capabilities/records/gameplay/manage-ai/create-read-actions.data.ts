@@ -384,7 +384,7 @@ export const AI_CREATE_READ_RECORDS: readonly CapabilityRecordSource[] = [
       unreachable: { type: 'array', items: { type: 'string' }, description: 'With a start: spaces it cannot walk to.' },
       samples: { type: 'number', description: 'Nav mesh samples read.' },
       cellCm: { type: 'number', description: 'The sample spacing used.' },
-      imagePath: { type: 'string', description: 'With image: the PNG written.' },
+      imagePath: { type: 'string', description: 'With image: the PNG written; system_control read_output_file shows it.' },
     },
     example: { startActor: 'PlayerStart', goalActor: 'Exit', image: true },
     result: '2 room(s) and 2 corridor(s) over 152 m2 of nav mesh (152 samples every 100 cm). Top choke: Corridor 1, on 92% of the routes between the other spaces. Dead ends: Corridor 2. Loops: 0.',
