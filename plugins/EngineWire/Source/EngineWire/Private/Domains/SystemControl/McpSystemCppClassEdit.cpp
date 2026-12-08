@@ -32,14 +32,18 @@ struct FFileEdit {
   bool bChanged = false;
 };
 
+// The first place Find stands in Text at or after From; INDEX_NONE once From is past the end. FString::Find clamps a
+// start past the last character back onto it, so a search from Text.Len() would find a match at the last character
+// again and a loop stepping one past each match would never end.
+int32 FindFrom(const FString& Text, const FString& Find, int32 From) {
+  return From < Text.Len() ? Text.Find(Find, ESearchCase::CaseSensitive, ESearchDir::FromStart, From) : INDEX_NONE;
+}
+
 // How many places Find stands in Text, overlapping ones too: a find that can stand at two overlapping places (two of
 // three equal lines) names no one place.
 int32 Occurrences(const FString& Text, const FString& Find) {
   int32 Count = 0;
-  for (int32 At = Text.Find(Find, ESearchCase::CaseSensitive); At != INDEX_NONE;
-       At = Text.Find(Find, ESearchCase::CaseSensitive, ESearchDir::FromStart, At + 1)) {
-    ++Count;
-  }
+  for (int32 At = FindFrom(Text, Find, 0); At != INDEX_NONE; At = FindFrom(Text, Find, At + 1)) ++Count;
   return Count;
 }
 
@@ -61,8 +65,7 @@ void FindAcrossLineEnds(const FString& Text, const FString& Find, int32& OutCoun
   Origin.Add(Text.Len());
   const FString Wanted = Find.Replace(TEXT("\r\n"), TEXT("\n"));
   OutCount = 0;
-  for (int32 At = Plain.Find(Wanted, ESearchCase::CaseSensitive); At != INDEX_NONE;
-       At = Plain.Find(Wanted, ESearchCase::CaseSensitive, ESearchDir::FromStart, At + 1)) {
+  for (int32 At = FindFrom(Plain, Wanted, 0); At != INDEX_NONE; At = FindFrom(Plain, Wanted, At + 1)) {
     if (OutCount++ == 0) {
       OutStart = Origin[At];
       OutEnd = Origin[At + Wanted.Len()];
