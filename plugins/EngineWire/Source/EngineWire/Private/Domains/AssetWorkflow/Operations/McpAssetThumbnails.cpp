@@ -9,7 +9,7 @@
 
 #include "Dom/JsonObject.h"
 #include "ImageUtils.h"
-#include "Misc/CommandLine.h"
+#include "Misc/App.h"
 #include "Misc/ObjectThumbnail.h"
 #include "Misc/Paths.h"
 
@@ -82,20 +82,14 @@ bool UEngineWireSubsystem::HandleGenerateThumbnail(
     return true;
   }
 
-  if (FParse::Param(FCommandLine::Get(), TEXT("NullRHI"))) {
-    TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
-    Result->SetStringField(TEXT("assetPath"), SafeAssetPath);
-    Result->SetStringField(TEXT("assetClass"), Asset->GetClass()->GetName());
-    Result->SetNumberField(TEXT("width"), Width);
-    Result->SetNumberField(TEXT("height"), Height);
-    Result->SetBoolField(TEXT("thumbnailRendered"), false);
-    Result->SetBoolField(TEXT("headlessSafe"), true);
-    if (!OutputPath.IsEmpty()) {
-      Result->SetStringField(TEXT("outputPath"), OutputPath);
-    }
-    SendAutomationResponse(RequestingSocket, RequestId, true,
-                           TEXT("Asset verified; thumbnail rendering skipped under NullRHI"),
-                           Result, FString());
+  // A thumbnail is drawn by the renderer: an editor that does not render (-nullrhi) draws none, since the engine's
+  // RenderThumbnail returns without a picture there. It answered success with nothing made, its receipt naming the
+  // asset as changed.
+  if (!FApp::CanEverRender()) {
+    SendAutomationError(RequestingSocket, RequestId,
+        TEXT("This editor does not render (it was started with -nullrhi), so it cannot draw a thumbnail; the asset is unchanged. "
+             "The thumbnail stored in its package, if it has one, is what asset.thumbnail_sheet shows. Thumbnails need an editor that renders."),
+        TEXT("NO_RENDERER"));
     return true;
   }
 
