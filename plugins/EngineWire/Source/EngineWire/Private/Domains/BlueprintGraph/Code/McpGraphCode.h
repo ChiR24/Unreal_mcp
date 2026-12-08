@@ -91,6 +91,13 @@ FGraph Snapshot(UEdGraph* Graph);
 /** Each node's id: n and the fewest leading hex digits of its GUID (6 at least) that no other node read shares. */
 void ShortenIds(TArray<FGraph>& Graphs);
 
+/** The graphs read_graph_as_code reads when no graphName is given: every event graph, then every function (McpGraphCodeRead.cpp). */
+TArray<UEdGraph*> ReadGraphs(const UBlueprint* Blueprint);
+
+/** Each node's id by GUID, as read_graph_as_code gives it reading the whole Blueprint of Graph (its default): shortened
+ *  over one graph alone, an id can come out shorter than the one the caller read. */
+TMap<FString, FString> IdsAsRead(UEdGraph* Graph);
+
 /** Gives each call node the id its graph's menu shows: its own when the menu has it, else the menu id ending in its
  *  title, as Epic's reader fills '|Name' ids (Reads[i] is Graphs[i]). */
 void ExpandTypeIds(UBlueprint* Blueprint, const TArray<UEdGraph*>& Graphs, TArray<FGraph>& Reads);
@@ -118,8 +125,9 @@ bool IsSelfTarget(const UBlueprint* Blueprint, const UEdGraphPin* Pin);
 /** The name an (event ...) or (fn ...) head gives an entry of this type id: an event's id past AddEvent|, else its title. */
 FString EntryName(const FString& TypeId);
 
-/** The entry name of the event in Graphs whose function is Name (ReceiveHit for Collision|EventHit, as get_blueprint lists
- *  events), so an event goes by either name; empty when no event has that function name (McpGraphCodeSnapshot.cpp). */
+/** The entry name of the event in Graphs that Name names: the event whose entry name is Name, else the first whose function
+ *  is Name (ReceiveHit for Collision|EventHit, as get_blueprint lists events), so an event goes by either name; empty when
+ *  no event has that name (McpGraphCodeSnapshot.cpp). */
 FString EntryOfEventFunction(const TArray<UEdGraph*>& Graphs, const FString& Name);
 
 // ---- The action menu (McpGraphCodeCatalog.cpp) ----

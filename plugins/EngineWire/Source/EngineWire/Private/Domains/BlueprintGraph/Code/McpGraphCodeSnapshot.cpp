@@ -112,18 +112,23 @@ FString EntryName(const FString& TypeId)
 
 FString EntryOfEventFunction(const TArray<UEdGraph*>& Graphs, const FString& Name)
 {
+    // An event's own entry name wins over another event's function name: Name is that event's either way.
+    FString OfFunction;
     for (const UEdGraph* Graph : Graphs)
     {
         for (const UEdGraphNode* Node : Graph ? Graph->Nodes : TArray<UEdGraphNode*>())
         {
             const UK2Node_Event* Event = Cast<UK2Node_Event>(Node);
-            if (Event && !Name.IsEmpty() && Event->GetFunctionName().ToString().Equals(Name, ESearchCase::IgnoreCase))
+            const FString Entry = Event && !Name.IsEmpty() ? EntryName(TypeIdOf(Event)) : FString();
+            if (!Entry.IsEmpty() && Entry.Equals(Name, ESearchCase::IgnoreCase))
             {
-                return EntryName(TypeIdOf(Event));
+                return Entry;
             }
+            const bool bOfFunction = !Entry.IsEmpty() && Event->GetFunctionName().ToString().Equals(Name, ESearchCase::IgnoreCase);
+            OfFunction = OfFunction.IsEmpty() && bOfFunction ? Entry : OfFunction;
         }
     }
-    return FString();
+    return OfFunction;
 }
 
 // Each id is n and the first hex digits of the node's GUID: enough to tell it from every other node read, 6 at least, so a

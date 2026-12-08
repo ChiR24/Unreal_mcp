@@ -3,6 +3,7 @@
 #include "Domains/BlueprintGraph/McpBPGraphPrivate.h"
 #include "EdGraph/EdGraph.h"
 #include "Engine/Blueprint.h"
+#include "Kismet2/BlueprintEditorUtils.h"
 
 namespace McpGraphCode
 {
@@ -75,6 +76,35 @@ FString KeepEntry(const FString& Text, const TArray<FString>& Entries, TSet<FStr
     return Kept;
 }
 } // namespace
+
+TArray<UEdGraph*> ReadGraphs(const UBlueprint* Blueprint)
+{
+    TArray<UEdGraph*> Graphs;
+    Graphs.Append(Blueprint->UbergraphPages);
+    Graphs.Append(Blueprint->FunctionGraphs);
+    Graphs.RemoveAll([](const UEdGraph* Graph) { return Graph == nullptr; });
+    return Graphs;
+}
+
+TMap<FString, FString> IdsAsRead(UEdGraph* Graph)
+{
+    const UBlueprint* Blueprint = FBlueprintEditorUtils::FindBlueprintForGraph(Graph);
+    TArray<FGraph> Reads;
+    for (UEdGraph* Each : Blueprint ? ReadGraphs(Blueprint) : TArray<UEdGraph*>{Graph})
+    {
+        Reads.Add(Snapshot(Each));
+    }
+    ShortenIds(Reads);
+    TMap<FString, FString> Ids;
+    for (const FGraph& Read : Reads)
+    {
+        for (const FNode& Node : Read.Nodes)
+        {
+            Ids.Add(Node.Guid, Node.Id);
+        }
+    }
+    return Ids;
+}
 
 int32 ReadAsCode(UBlueprint* Blueprint, const TArray<UEdGraph*>& Graphs, const TArray<FString>& Entries, bool bCodeOnly,
                  FJsonObject& Result, TArray<FString>& OutNames)
@@ -210,16 +240,8 @@ bool HandleReadGraphAsCode(const McpBlueprintGraphHandlers::FActionContext& Cont
         return false;
     }
     UBlueprint* Blueprint = Context.Blueprint;
-    TArray<UEdGraph*> Graphs;
-    if (Context.Payload->HasField(TEXT("graphName")))
-    {
-        Graphs.Add(Context.TargetGraph);
-    }
-    else
-    {
-        Graphs.Append(Blueprint->UbergraphPages);
-        Graphs.Append(Blueprint->FunctionGraphs);
-    }
+    TArray<UEdGraph*> Graphs =
+        Context.Payload->HasField(TEXT("graphName")) ? TArray<UEdGraph*>{Context.TargetGraph} : ReadGraphs(Blueprint);
     Graphs.RemoveAll([](const UEdGraph* Graph) { return Graph == nullptr; });
     FString Entry;
     TArray<FString> Entries;
