@@ -15,8 +15,9 @@ import { runToolTests } from '../../test-runner.mjs';
 
 const ts = Date.now();
 const R = 'structuredContent.result';
+// The editor reads the measurements here and writes its proof frames here, and may run as another user than the test.
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'merl-'));
-fs.chmodSync(dir, 0o755);
+fs.chmodSync(dir, 0o777);
 
 // A MERL file: three int32 sizes (90, 90, 180), then every red, green and blue sample as float64, each stored over its
 // channel's published scale (1, 1.15, 1.66 over 1500). Lambertian: f = albedo / pi everywhere.
