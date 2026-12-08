@@ -60,6 +60,14 @@ void OnAssetEvent(const FAssetData& Data, uint8 Event, const FString& OldPath)
     {
         CarryClients(State.Entries[Index], State.Entries[*Old], CleanSeqOf(From));
     }
+    // The registry also adds an asset when it finds its file: a Blueprint's create saves it and then scans the folder.
+    // A package on disk with no unsaved edit in memory holds no change, so the call running now (the creator's) is no
+    // unsaved change of it: another app's later edit read as both apps' work, and a restart as both apps' loss.
+    const UPackage* Loaded = Event == JournalAdded ? FindObject<UPackage>(nullptr, *Data.PackageName.ToString()) : nullptr;
+    if (Event == JournalAdded && !(Loaded && Loaded->IsDirty()) && FPackageName::DoesPackageExist(Data.PackageName.ToString()))
+    {
+        NoteClean(Data.PackageName);
+    }
 }
 
 void OnAssetRenamed(const FAssetData& Data, const FString& OldObjectPath)
