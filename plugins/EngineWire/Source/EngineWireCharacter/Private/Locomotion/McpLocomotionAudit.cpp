@@ -62,24 +62,44 @@ FClipAudit AuditClip(const FClip& Clip, const FBodyFrame& Body, const FAuditOpti
 	const int32 NP = Clip.Paths.Num();
 	const int32 N = Clip.Root.Num();
 	TArray<TArray<double>> Heights;
-	auto PlantedBy = [&](const TArray<TArray<FVector3d>>& Paths, bool bGround)
+	// Contacts of each path read as heights over Floor (and their rate): a planted point rests on the floor it is read on.
+	auto PlantedBy = [&](const TArray<TArray<FVector3d>>& Paths, TFunctionRef<double(const FVector3d&)> Floor)
 	{
 		TArray<TArray<bool>> C;
 		Heights.Reset();
 		for (int32 P = 0; P < NP; ++P)
 		{
 			TArray<double> H;
+			TArray<FVector3d> OverFloor;
 			double Rest = TNumericLimits<double>::Max();
 			for (const FVector3d& X : Paths[P])
 			{
-				H.Add(X.Z - (bGround ? A.Ground.HeightAt(FVector2D(X.X, X.Y)) : 0.0));
+				H.Add(X.Z - Floor(X));
+				OverFloor.Add(FVector3d(X.X, X.Y, H.Last()));
 				Rest = FMath::Min(Rest, H.Last());
 			}
 			for (double& Each : H) Each -= Rest;
 			Heights.Add(H);
-			C.Add(Contacts(H, VerticalSpeed(Paths[P], Clip.Dt), TArray<double>(), Options.Trigger, Clip.Dt, Clip.bLoop));
+			C.Add(Contacts(H, VerticalSpeed(OverFloor, Clip.Dt), TArray<double>(), Options.Trigger, Clip.Dt, Clip.bLoop));
 		}
 		return C;
+	};
+	const auto Level = [](const FVector3d&) { return 0.0; };
+	const auto OnGround = [&](const FVector3d& X) { return A.Ground.HeightAt(FVector2D(X.X, X.Y)); };
+	// The in-place clip carried at Carry over the ground: the capsule rides the ground under the carried origin.
+	const auto Carried = [&]()
+	{
+		A.World.SetNum(NP);
+		for (int32 P = 0; P < NP; ++P)
+		{
+			A.World[P].Reset();
+			for (int32 I = 0; I < N; ++I)
+			{
+				const double T = I * Clip.Dt;
+				const FVector3d O = CarryOffset(A.Carry, T);
+				A.World[P].Add(ToWorld(A.Carry, T, Clip.Paths[P][I]) + FVector3d(0.0, 0.0, A.Ground.HeightAt(FVector2D(O.X, O.Y))));
+			}
+		}
 	};
 	if (Clip.bRootMotion)
 	{
@@ -94,29 +114,40 @@ FClipAudit AuditClip(const FClip& Clip, const FBodyFrame& Body, const FAuditOpti
 	{
 		A.Carry.TurnRate = Options.TurnRate;
 		if (Options.bVelocity) A.Carry.Velocity = Options.Velocity;
-		else
+		else if (Options.Ground.IsFlat())
 		{
 			// In component space a planted foot of an in-place clip slides back at the ground speed: that is the carry.
-			A.Carry.Velocity = FitCarry(Clip.Paths, PlantedBy(Clip.Paths, false), Clip.Dt, Options.TurnRate);
+			A.Carry.Velocity = FitCarry(Clip.Paths, PlantedBy(Clip.Paths, Level), Clip.Dt, Options.TurnRate);
+			A.bFitted = true;
+		}
+		else
+		{
+			// Over a slope or stairs a planted foot also sinks in component space as the capsule climbs, so the plants and
+			// the carry are found together. First read against the ground's mean grade through the capsule (rise over run
+			// for stairs), climbing the way the walk faces unless the ground's direction was given; then, until the carry
+			// holds, the plants of the world paths that carry gives, and the carry their slide gives.
+			const FGround Facing = Options.Ground.Toward(FVector2D::ZeroVector, Body.Forward);
+			const double Grade = Facing.Run > 0.0 ? Facing.Rise / Facing.Run : FMath::Tan(FMath::DegreesToRadians(Facing.SlopeDeg));
+			const auto Graded = [&](const FVector3d& X) { return Grade * FVector2D::DotProduct(FVector2D(X.X, X.Y), Facing.Along); };
+			A.Carry.Velocity = FitCarry(Clip.Paths, PlantedBy(Clip.Paths, Graded), Clip.Dt, Options.TurnRate);
+			for (int32 It = 0; It < 8; ++It)
+			{
+				A.Ground = Options.Ground.Toward(A.Carry.Velocity, Body.Forward);
+				Carried();
+				const FVector2D Next = FitCarry(Clip.Paths, PlantedBy(A.World, OnGround), Clip.Dt, Options.TurnRate);
+				const bool bHeld = (Next - A.Carry.Velocity).Size() < 0.5;
+				A.Carry.Velocity = Next;
+				if (bHeld) break;
+			}
 			A.bFitted = true;
 		}
 		A.Ground = Options.Ground.Toward(A.Carry.Velocity, Body.Forward);
-		A.World.SetNum(NP);
-		for (int32 P = 0; P < NP; ++P)
-		{
-			for (int32 I = 0; I < N; ++I)
-			{
-				const double T = I * Clip.Dt;
-				// The capsule rides the ground: the clip is lifted by the ground under the carried origin.
-				const FVector3d O = CarryOffset(A.Carry, T);
-				A.World[P].Add(ToWorld(A.Carry, T, Clip.Paths[P][I]) + FVector3d(0.0, 0.0, A.Ground.HeightAt(FVector2D(O.X, O.Y))));
-			}
-		}
+		Carried();
 		A.Motion.Speed = A.Carry.Velocity.Size();
 		A.Motion.DirectionDeg = DirectionOf(A.Carry.Velocity, Body.Forward);
 	}
 	A.Motion.Name = Clip.Sequence ? Clip.Sequence->GetName() : FString();
-	A.Contact = PlantedBy(A.World, true);
+	A.Contact = PlantedBy(A.World, OnGround);
 	TArray<TSharedPtr<FJsonValue>> Rows;
 	for (int32 P = 0; P < NP; ++P)
 	{
