@@ -167,13 +167,14 @@ bool Score(const FString& Request, const TArray<FString>& Docs, TArray<float>& O
 	if (!M) return false;
 	const TArray<int32> Asked = Pieces(*M, Request);
 	OutScores.SetNumZeroed(Docs.Num());
-	// One pair a task: the pairs are short, so each core reads its own through.
+	// One pair a task, handed out one at a time as cores come free (pairs differ in length); each pair also spreads
+	// its rows and heads over the cores, so cores whose pairs are done help with the last ones.
 	ParallelFor(Docs.Num(), [&](int32 At)
 	{
 		TArray<int32> Ids;
 		TArray<int32> Segments;
 		Pair(*M, Asked, Docs[At], Ids, Segments);
-		const TArray<float> Cls = M->Encoder.Cls(Ids, &Segments, false);
+		const TArray<float> Cls = M->Encoder.Cls(Ids, &Segments, true);
 		const int32 H = M->Hidden;
 		double Logit = M->ClassBias;
 		for (int32 O = 0; O < H; ++O)
@@ -184,7 +185,7 @@ bool Score(const FString& Request, const TArray<FString>& Docs, TArray<float>& O
 			Logit += M->ClassWeights[O] * std::tanh(Sum);
 		}
 		OutScores[At] = static_cast<float>(Logit);
-	});
+	}, EParallelForFlags::Unbalanced);
 	return true;
 }
 
