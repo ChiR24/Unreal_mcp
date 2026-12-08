@@ -118,7 +118,8 @@ FReachProof Prove(UWorld* World, const FPlan& Plan, const TArray<FPiece>& Pieces
     }
     Out.Start = Starts[0];
     const TSet<uint64> Walked = Probe.Reachable(Starts, FVector(60.0, 60.0, 120.0));
-    // Each room's floor, less its stairwells and the flights standing in it, a standoff in from its walls.
+    // Each room's floor, less its stairwells and the flights standing in it, where the agent's middle can stand: a
+    // radius in from the faces of its walls (no further, or a room under two walkways deep is never found reached).
     for (int32 R = 0; R < Plan.Rooms.Num(); ++R)
     {
         const FRoom& Room = Plan.Rooms[R];
@@ -131,7 +132,7 @@ FReachProof Prove(UWorld* World, const FPlan& Plan, const TArray<FPiece>& Pieces
             Flights.Add(FRect{FVector2D::Min(A, B), FVector2D::Max(A, B)});
         }
         const double Floor = Plan.Elevation(Room.Storey);
-        for (const FRect& Part : Subtract(Room.Rect.Grown(-0.5 * Plan.Thickness - Gap), Flights))
+        for (const FRect& Part : Subtract(Room.Rect.Grown(-0.5 * Plan.Thickness - Agent.Radius), Flights))
         {
             const FBox Box(FVector(At + Part.Min, Floor - 30.0), FVector(At + Part.Max, Floor + 60.0));
             if (Probe.PolysIn(Box, Walked).Num() > 0)

@@ -114,6 +114,16 @@ const testCases = [
     { path: 'structuredContent.result.counts.roof', gte: 2, label: 'the roofs laid' },
     { path: 'structuredContent.result.proof.rules.no_overlap.failed', equals: 0, label: 'eaves overlapping nothing' },
   ] },
+  // A bath 2 m deep (1.8 m inside its walls) is walked to through its door; a closet with none is not.
+  { scenario: 'DRY RUN: a bath 2 m deep off the hall is walked to', toolName: 'build_environment', arguments: { action: 'compile_floor_plan', name: `${HOUSE}_Bath`, location: { x: 1500000, y: -540000, z: 0 }, storeys: [{ rooms: [room('Hall', 0, 0, 400, 300), room('Bath', 0, 300, 400, 500)] }], openings: [{ room: 'Hall', side: '-Y' }, { between: ['Hall', 'Bath'] }], dryRun: true }, expected: 'success', assertions: [
+    roomRow('Bath'),
+    { path: 'structuredContent.result.proof.rules.reach.failed', equals: 0, label: 'both rooms reached' },
+  ] },
+  { scenario: 'DRY RUN: a closet with no door is not walked to', toolName: 'build_environment', arguments: { action: 'compile_floor_plan', name: `${HOUSE}_Closet`, location: { x: 1500000, y: -540000, z: 0 }, storeys: [{ rooms: [room('Hall', 0, 0, 400, 300), room('Closet', 0, 300, 400, 500)] }], openings: [{ room: 'Hall', side: '-Y' }], dryRun: true }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.proof.rooms', includesObject: { room: 'Closet', reached: false }, label: 'the closet shut' },
+    { path: 'structuredContent.result.proof.rules.reach.failed', equals: 1, label: 'named as the one room not reached' },
+    { path: 'structuredContent.result.verdict', equals: 'fail', label: 'fail' },
+  ] },
   { scenario: 'ERROR: a tread shallower than 15 cm', toolName: 'build_environment', arguments: { ...house, treadCm: 10, dryRun: true }, expected: 'error' },
   { scenario: 'ERROR: a solid house of planes', toolName: 'build_environment', arguments: { ...house, name: `${HOUSE}_SolidPlanes`, meshPath: '/Engine/BasicShapes/Plane.Plane', solid: true }, expected: 'error|SOLID_FAILED' },
   { scenario: 'ERROR: a door wider than its wall', toolName: 'build_environment', arguments: { ...house, openings: [{ between: ['Hall', 'Kitchen'], widthCm: 400 }], stairs: [], dryRun: true }, expected: 'error|OPENING_DOES_NOT_FIT' },
