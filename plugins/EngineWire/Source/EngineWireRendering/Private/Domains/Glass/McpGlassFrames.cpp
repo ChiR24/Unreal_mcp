@@ -54,7 +54,7 @@ struct FHidden {
 } // namespace
 
 bool Measure(UWorld &World, const FVector &Location, const FRotator &Rotation, float Fov, const FIntPoint &Size, const FSun &Sun, const FCaustic &Caustic,
-             const TArray<ADirectionalLight *> &Lights, const McpGlassOptics::FBvh &Glass, FMeasure &Out, FString &OutWhy) {
+             const TArray<ADirectionalLight *> &Lights, const AActor &GlassActor, const McpGlassOptics::FBvh &Glass, FMeasure &Out, FString &OutWhy) {
   McpLook::FCameraOptions Options;
   Options.bTemporal = false;
   Options.bLensEffects = false;
@@ -95,6 +95,7 @@ bool Measure(UWorld &World, const FVector &Location, const FRotator &Rotation, f
   TArray<FVector3d> Sunlit;
   TArray<bool> Under;
   TArray<double> Ratios[3];
+  const FCollisionQueryParams PastGlass(TEXT("McpGlassMeasure"), true, &GlassActor);
   for (int32 I = 0; I < N; ++I) {
     const double Z = Depth[I].R;
     const FVector3d Nrm = Rgb(Normal[I]).GetSafeNormal();
@@ -115,7 +116,13 @@ bool Measure(UWorld &World, const FVector &Location, const FRotator &Rotation, f
     ++Out.Pixels;
     Index.Add(I);
     Unit.Add(U);
-    Share.Add(ShareAt(Caustic, P));
+    // The caustic lights are shadowed: their share, projected along the sun, falls on the first surface it meets. A
+    // point with something other than the glass between it and the sun (the floor under a table the caustic lies on)
+    // gets none of it. Traced from 2 cm off the surface along its normal: the point read back from the depth frame may lie
+    // a little under the surface it was drawn on.
+    const bool bHidden = SunBlocker(World, P + Nrm * 2.0, ToSun, PastGlass) != nullptr;
+    Out.Hidden += bHidden;
+    Share.Add(bHidden ? FVector3d::ZeroVector : ShareAt(Caustic, P));
     double T;
     int32 Tri;
     const bool bUnder = Glass.Trace(P + ToSun * 0.5, ToSun, 0, T, Tri);

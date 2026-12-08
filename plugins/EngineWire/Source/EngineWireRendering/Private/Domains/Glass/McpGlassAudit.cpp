@@ -127,7 +127,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, const TSharedPtr<FJsonObject> &Payl
     R.Check(TEXT("caustics"), false, true, TEXT("this editor does not render (-nullrhi): nothing drawn to hold the caustics to"));
   } else {
     FMeasure M;
-    if (!Measure(World, View.Location, View.Rotation, float(View.Fov), View.Size, Sun, Caustic, Lights, Bvh, M, OutWhy)) {
+    if (!Measure(World, View.Location, View.Rotation, float(View.Fov), View.Size, Sun, Caustic, Lights, *Glass, Bvh, M, OutWhy)) {
       OutCode = TEXT("CAPTURE_FAILED");
       return nullptr;
     }
@@ -136,6 +136,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, const TSharedPtr<FJsonObject> &Payl
     F->SetNumberField(TEXT("sunlitPixels"), M.SunPixels);
     F->SetNumberField(TEXT("footprintPixels"), M.Footprint);
     F->SetNumberField(TEXT("underGlassPixels"), M.UnderGlass);
+    F->SetNumberField(TEXT("sunHiddenPixels"), M.Hidden);
     F->SetField(TEXT("k"), Triple(M.K));
     F->SetField(TEXT("rendered"), Triple(M.Rendered));
     F->SetField(TEXT("predicted"), Triple(M.Predicted));

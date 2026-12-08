@@ -2,15 +2,37 @@
 // The caustic photon trace: the sun, the glass's triangles, photons through them and onto the level (McpGlass.h).
 #include "Domains/Glass/McpGlass.h"
 
+#include "Components/PrimitiveComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "GameFramework/Actor.h"
 #include "HAL/PlatformTime.h"
 #include "Math/RandomStream.h"
 #include "MeshDescription.h"
 #include "StaticMeshAttributes.h"
 
 namespace McpGlass {
+const UPrimitiveComponent *SunBlocker(UWorld &World, const FVector3d &At, const FVector3d &ToSun, FCollisionQueryParams Query) {
+  // Collision that casts no shadow (a hidden volume, a trigger drawn without shadow) does not stop the sun: it is passed
+  // and the way traced on.
+  for (int32 Passed = 0; Passed < 32; ++Passed) {
+    FHitResult Hit;
+    if (!World.LineTraceSingleByChannel(Hit, At + ToSun * 0.5, At + ToSun * 1e6, ECC_Visibility, Query)) {
+      return nullptr;
+    }
+    const UPrimitiveComponent *P = Hit.GetComponent();
+    if (!P) {
+      return nullptr;
+    }
+    if (P->CastShadow && P->IsVisible()) {
+      return P;
+    }
+    Query.AddIgnoredComponent(P);
+  }
+  return nullptr;
+}
+
 bool GlassTriangles(AActor &Actor, McpGlassOptics::FTriangles &Out, double &OutVolume, double &OutArea, FString &OutWhy) {
   Out = McpGlassOptics::FTriangles();
   TArray<UStaticMeshComponent *> Meshes;
@@ -93,6 +115,7 @@ bool Trace(UWorld &World, AActor &Glass, const FSun &Sun, const FSpec &Spec, FCa
   TArray<FLanding> Landings;
   FCollisionQueryParams Query(TEXT("McpGlassCaustics"), true, &Glass);
   TSet<UPrimitiveComponent *> Receivers;
+  TMap<FString, int32> Shade;
   double OnGlass = 0;
   Out.Emitted = Grid * Grid;
   for (int32 J = 0; J < Grid; ++J) {
@@ -107,6 +130,13 @@ bool Trace(UWorld &World, AActor &Glass, const FSun &Sun, const FSpec &Spec, FCa
       int32 Tri;
       if (!Bvh.Trace(From, D, 0, T, Tri)) {
         continue; // straight past the glass: the sun's own light
+      }
+      // The sun reaches the glass along this direction only where nothing in the level stands in its way: a glass in a
+      // person's or a wall's shade throws no caustic there (the engine's sun is stopped there too).
+      if (const UPrimitiveComponent *By = SunBlocker(World, From + D * T, -D, Query)) {
+        ++Out.Shaded;
+        ++Shade.FindOrAdd(By->GetOwner() ? By->GetOwner()->GetActorNameOrLabel() : By->GetName());
+        continue;
       }
       ++Out.OnGlass;
       OnGlass += Cell;
@@ -125,6 +155,19 @@ bool Trace(UWorld &World, AActor &Glass, const FSun &Sun, const FSpec &Spec, FCa
         }
       }
     }
+  }
+  for (const TPair<FString, int32> &S : Shade) {
+    Out.ShadedBy.Add(S);
+  }
+  Out.ShadedBy.Sort([](const TPair<FString, int32> &A, const TPair<FString, int32> &B) { return A.Value > B.Value; });
+  if (Out.OnGlass == 0 && Out.Shaded > 0) {
+    FString By;
+    for (int32 I = 0; I < FMath::Min(3, Out.ShadedBy.Num()); ++I) {
+      By += FString::Printf(TEXT("%s%s"), I ? TEXT(", ") : TEXT(""), *Out.ShadedBy[I].Key);
+    }
+    OutWhy = FString::Printf(TEXT("the sun never reaches %s: all %d photons onto its silhouette are stopped before it by %s; move the glass into the sun or turn the sun"),
+                             *Glass.GetActorNameOrLabel(), Out.Shaded, *By);
+    return false;
   }
   if (Out.OnGlass == 0 || Landings.Num() == 0) {
     OutWhy = Out.OnGlass == 0 ? TEXT("no photon reached the glass") : TEXT("no light through the glass lands on anything with collision");

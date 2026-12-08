@@ -3,7 +3,9 @@
 // is compiled (Sellmeier indices, photon-traced caustics drawn by three light-function lights) and proved against the
 // frame: the drawn caustic follows the trace in shape and flux, the glass leaves no sun behind it. Kept as a look, it
 // audits clean; the sun turned fails aim; an amber SF11 ball recompiled for the new sun absorbs blue and bends it more;
-// a finer caustic (512 texels, 800k photons, 32 neighbours) proves against bars of its own; the glass's material swapped
+// a finer caustic (512 texels, 800k photons, 32 neighbours) proves against bars of its own; a board over the ball puts it
+// in shade (refused, naming the board), moved half aside it shades half the ball, whose caustic is traced and drawn from
+// the sunlit half alone and still proves; the glass's material swapped
 // by hand fails material. An audit held to a product-shot bar reports against the bars given. Bad requests are refused. Needs an editor that renders.
 // (tests/mcp-tools/core/compile-glass.test.mjs)
 
@@ -14,6 +16,7 @@ const DIR = `/Game/MCPTest/Glass_${ts}`;
 const R = 'structuredContent.result';
 const BALL = `GlassBall_${ts}`;
 const NAME = `G${ts}`;
+const BOARD = `GlassBoard_${ts}`;
 const VIEW = { viewLocation: [-450, 0, 380], viewRotation: [-40, 0, 0], fieldOfView: 70 };
 const rule = (prefix, name, failed) => ({ path: `${prefix}.rules.${name}.failed`, equals: failed, label: `${name} ${failed ? 'fails' : 'holds'}` });
 const drawnAsTraced = (prefix) => [
@@ -82,6 +85,19 @@ const testCases = [
     rule(`${R}.proof`, 'caustics', false), rule(`${R}.proof`, 'shadow', false),
     { path: `${R}.verdict`, equals: 'pass', label: 'proved' },
   ] },
+  // The sun turned above travels (-0.497, 0.287, -0.819): 300 cm back along it from the ball's centre is (149, -86, 356).
+  { scenario: 'Setup: a board over the ball, across its way to the sun', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: BOARD, location: { x: 149, y: -86, z: 356 }, scale: [3, 3, 0.05] }, expected: 'success' },
+  { scenario: 'ERROR: the ball in the board\'s shade throws no caustic', toolName: 'build_environment', arguments: { action: 'compile_glass', actor: BALL, name: NAME, glass: 'sf11', tint: [0.95, 0.8, 0.35], thicknessCm: 100, photons: 20000, looks: false, ...VIEW }, expected: 'error|GLASS_IN_SHADE' },
+  { scenario: 'Setup: the board moved aside, its edge across the middle of the ball\'s way to the sun', toolName: 'control_actor', arguments: { action: 'set_transform', actorName: BOARD, location: { x: 299, y: -86, z: 356 } }, expected: 'success' },
+  { scenario: 'COMPILE: half the ball in the board\'s shade, its caustic from the sunlit half alone', toolName: 'build_environment', arguments: { action: 'compile_glass', actor: BALL, name: NAME, glass: 'sf11', tint: [0.95, 0.8, 0.35], thicknessCm: 100, photons: 200000, looks: false, ...VIEW }, expected: 'success', timeoutMs: 900000, assertions: [
+    { path: `${R}.caustics.shaded`, gte: 20000, label: 'photons stopped by the board' },
+    { path: `${R}.caustics.onGlass`, gte: 20000, label: 'and photons through the sunlit half' },
+    { path: `${R}.caustics.shadedBy.0.actor`, equals: BOARD, label: 'the board casts the shade' },
+    { path: 'structuredContent.message', includes: `in the shade of ${BOARD}`, label: 'the reply says so' },
+    { path: `${R}.proof.frame.sunHiddenPixels`, gte: 1, label: 'the floor in the board\'s shadow is promised no caustic' },
+    rule(`${R}.proof`, 'caustics', false),
+    { path: `${R}.verdict`, equals: 'pass', label: 'proved' },
+  ] },
   { scenario: 'Setup: the glass material swapped by hand', toolName: 'control_actor', arguments: { action: 'set_material', actorName: BALL, materialPath: '/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial' }, expected: 'success' },
   { scenario: 'AUDIT: a ball no longer glass fails material', toolName: 'build_environment', arguments: { action: 'audit_glass', actor: BALL, name: NAME, looks: false, ...VIEW }, expected: 'success', timeoutMs: 600000, assertions: [
     rule(R, 'material', true),
@@ -94,6 +110,7 @@ const testCases = [
   { scenario: 'ERROR: too few photons', toolName: 'build_environment', arguments: { action: 'compile_glass', actor: BALL, photons: 10, ...VIEW }, expected: 'error' },
   { scenario: 'ERROR: a tint above 1', toolName: 'build_environment', arguments: { action: 'compile_glass', actor: BALL, tint: [1.2, 1, 1], ...VIEW }, expected: 'error' },
   { scenario: 'ERROR: a name with a space', toolName: 'build_environment', arguments: { action: 'compile_glass', actor: BALL, name: 'bad name', ...VIEW }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'Cleanup: the board', toolName: 'control_actor', arguments: { action: 'delete', actorName: BOARD }, expected: 'success|not found' },
   { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR, `/Game/EngineWire/Glass/MI_Glass_${NAME}`, `/Game/EngineWire/Glass/T_Caustic_${NAME}`, ...['R', 'G', 'B'].map((c) => `/Game/EngineWire/Glass/MI_GlassCaustic_${NAME}_${c}`)] }, expected: 'success|not found' },
 ];
 

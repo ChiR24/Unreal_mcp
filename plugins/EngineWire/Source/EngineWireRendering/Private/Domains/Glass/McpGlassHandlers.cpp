@@ -42,6 +42,15 @@ TSharedPtr<FJsonObject> Describe(const FSpec &Spec, const FCaustic &C) {
   O->SetNumberField(TEXT("meanChordCm"), C.MeanChordCm);
   O->SetNumberField(TEXT("photons"), C.Emitted);
   O->SetNumberField(TEXT("onGlass"), C.OnGlass);
+  O->SetNumberField(TEXT("shaded"), C.Shaded);
+  TArray<TSharedPtr<FJsonValue>> Shade;
+  for (const TPair<FString, int32> &S : C.ShadedBy) {
+    const TSharedPtr<FJsonObject> By = MakeShared<FJsonObject>();
+    By->SetStringField(TEXT("actor"), S.Key);
+    By->SetNumberField(TEXT("photons"), S.Value);
+    Shade.Add(MakeShared<FJsonValueObject>(By));
+  }
+  O->SetArrayField(TEXT("shadedBy"), Shade);
   O->SetNumberField(TEXT("landed"), C.Landed);
   O->SetNumberField(TEXT("lost"), C.Lost);
   O->SetField(TEXT("transmitted"), Json3(C.Transmitted));
@@ -104,7 +113,7 @@ bool McpGlassHandlers::HandleGlass(UEngineWireSubsystem &Bridge, const FString &
     return Fail(Why, TEXT("NO_SUN"));
   }
   if (!Trace(*World, *Glass, Sun, Spec, Caustic, Why)) {
-    return Fail(Why, TEXT("TRACE_FAILED"));
+    return Fail(Why, Caustic.OnGlass == 0 && Caustic.Shaded > 0 ? TEXT("GLASS_IN_SHADE") : TEXT("TRACE_FAILED"));
   }
   UMaterial *GlassMaterial = GlassParent(Why);
   UMaterial *Function = GlassMaterial ? CausticParent(Why) : nullptr;
@@ -214,9 +223,12 @@ bool McpGlassHandlers::HandleGlass(UEngineWireSubsystem &Bridge, const FString &
   } else {
     Report->SetStringField(TEXT("proofError"), FString::Printf(TEXT("%s: %s"), *Code, *Why));
   }
+  const FString Shade = Caustic.Shaded > 0 ? FString::Printf(TEXT(", %.0f%% of its silhouette in the shade of %s"), 100.0 * Caustic.Shaded / (Caustic.Shaded + Caustic.OnGlass),
+                                                             *Caustic.ShadedBy[0].Key)
+                                            : FString();
   Bridge.SendAutomationResponse(Socket, RequestId, true,
-                                FString::Printf(TEXT("Glass %s (%s): %d of %d photons on the glass landed on %d surfaces, %.0f%% of its light through; proof %s."), *Spec.Name,
-                                                *Spec.Glass, Caustic.Landed / 3, Caustic.OnGlass, Receivers, 100 * Caustic.Transmitted.Y, *Verdict),
+                                FString::Printf(TEXT("Glass %s (%s): %d of %d photons on the glass landed on %d surfaces, %.0f%% of its light through%s; proof %s."), *Spec.Name,
+                                                *Spec.Glass, Caustic.Landed / 3, Caustic.OnGlass, Receivers, 100 * Caustic.Transmitted.Y, *Shade, *Verdict),
                                 Report);
   return true;
 }

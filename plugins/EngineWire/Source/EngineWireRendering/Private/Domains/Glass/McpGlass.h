@@ -5,7 +5,8 @@
 //    is Beer-Lambert's over the mesh's mean chord (4 V / S, Cauchy's formula for a convex body), and whose shadow is
 //    cast as masked: the sun does not pass through the glass in the engine, all light through it comes as caustics.
 //  - The caustics: photons from the level's sun over the glass's silhouette, each direction drawn over the sun's disc
-//    (its light source angle), each traced per channel at that channel's index through the glass (McpGlassOptics::Walk)
+//    (its light source angle), each stopped by whatever in the level's collision stands between the sun and the glass
+//    (the glass's shade), each traced per channel at that channel's index through the glass (McpGlassOptics::Walk)
 //    and from where it leaves through the level's collision to the surface it lands on. Landing points are projected
 //    along the sun onto a plane across it; their density there (k nearest neighbours) over the sun's irradiance is the
 //    share of the sun each point of that plane receives through the glass. That share, along the sun's direction, is
@@ -18,6 +19,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "CollisionQueryParams.h"
 #include "Domains/Glass/McpGlassOptics.h"
 
 class AActor;
@@ -68,9 +70,18 @@ struct FCaustic {
   FVector3d Index = FVector3d::ZeroVector;
   double MeanChordCm = 0; // 4 V / S: the mean path through the glass of light crossing it from every direction
   int32 Emitted = 0, OnGlass = 0, Landed = 0, Lost = 0;
+  // Photons whose line meets the glass but that something in the level stops before it: the glass's shade, by what casts
+  // it (actor label, photons stopped), most first. OnGlass counts only the photons that reach the glass.
+  int32 Shaded = 0;
+  TArray<TPair<FString, int32>> ShadedBy;
   TArray<TWeakObjectPtr<UPrimitiveComponent>> Receivers;
   double Seconds = 0;
 };
+// What first stops the sun on the way from At towards it (ToSun, unit): a visible primitive that casts shadows, as the
+// engine's sun is stopped, found through the level's collision with Query's ignored actors left out; null when the sun
+// is seen.
+const UPrimitiveComponent *SunBlocker(UWorld &World, const FVector3d &At, const FVector3d &ToSun, FCollisionQueryParams Query);
+// False with OutWhy when no photon reaches the glass: none meets it, or the sun is stopped before it everywhere (Shaded).
 bool Trace(UWorld &World, AActor &Glass, const FSun &Sun, const FSpec &Spec, FCaustic &Out, FString &OutWhy);
 // The share of the sun at world point P, per channel (not normalised); zero outside the grid.
 FVector3d ShareAt(const FCaustic &C, const FVector3d &P);
@@ -94,15 +105,17 @@ void AimCausticLights(const TArray<ADirectionalLight *> &Lights, const FSun &Sun
 // frame's value of a white Lambertian surface under the sun's irradiance over pi; with Substrate's rough diffuse on, also
 // the ground's departure from Lambert at the view, which the caustic lights share as they shine from the sun's own
 // direction); the caustic lights' difference is
-// held to what the traced share predicts at each pixel's world point (depth and normal from the frame).
+// held to what the traced share predicts at each pixel's world point (depth and normal from the frame) that sees the sun
+// past everything but the glass: the caustic lights are shadowed, so the share lands on the first surface along the sun.
 struct FMeasure {
   int32 Pixels = 0, Footprint = 0, SunPixels = 0, UnderGlass = 0;
   FVector3d K = FVector3d::ZeroVector, Rendered = FVector3d::ZeroVector, Predicted = FVector3d::ZeroVector;
+  int32 Hidden = 0;           // pixels whose way to the sun something other than the glass stops (no caustic predicted)
   double Correlation = 0;     // Pearson, luminance, over the footprint
   double ShadowLeft = -1;     // median share of the sun still drawn where the glass stands between it and the surface
 };
 bool Measure(UWorld &World, const FVector &Location, const FRotator &Rotation, float Fov, const FIntPoint &Size, const FSun &Sun, const FCaustic &Caustic,
-             const TArray<ADirectionalLight *> &Lights, const McpGlassOptics::FBvh &Glass, FMeasure &Out, FString &OutWhy);
+             const TArray<ADirectionalLight *> &Lights, const AActor &GlassActor, const McpGlassOptics::FBvh &Glass, FMeasure &Out, FString &OutWhy);
 
 // The glass actor a spec or payload names (label first, then object name).
 AActor *FindGlass(UWorld &World, const FString &Name);
