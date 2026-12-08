@@ -400,6 +400,9 @@ const testCases = [
   // get_navigation_path: an open floor with a walled room on it, far from everything else.
   const PATH_TAG = `MCPPathTag_${ts}`;
   const PATH_BOUNDS = `MCP_PathBounds_${ts}`;
+  // The nav settings live on the level's RecastNavMesh: a floor and bounds of the suite's own give it one to configure.
+  const CONFIG_TAG = `MCPNavConfigTag_${ts}`;
+  const CONFIG_BOUNDS = `MCP_NavConfigBounds_${ts}`;
   const PATH_MARK = `MCP_PathMark_${ts}`;
   const wall = (side, x, y, sx, sy) => ({ actorName: `MCP_PathWall${side}_${ts}`, location: { x, y, z: 150 }, scale: [sx, sy, 3] });
   // analyze_level_layout: floor slabs far from everything else, read as spaces. A 10 m room joined by a 3 m wide
@@ -449,14 +452,18 @@ const testCases = [
     // === SETUP ===
     { scenario: 'Setup: create test folder', toolName: 'manage_asset', arguments: { action: 'create_folder', path: TEST_FOLDER }, expected: 'success|already exists' },
     { scenario: 'Setup: create navigation blueprint', toolName: 'manage_blueprint', arguments: { action: 'create', name: NAV_BLUEPRINT, savePath: TEST_FOLDER, parentClass: 'Actor' }, expected: 'success', captureResult: { key: 'navBlueprintPath', fromField: 'result.blueprintPath' } },
+    { scenario: 'Setup: a floor of its own for the level nav mesh', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: `MCP_NavConfigFloor_${ts}`, location: { x: 20000, y: -20000, z: -50 }, scale: { x: 10, y: 10, z: 1 }, tags: [CONFIG_TAG] }, expected: 'success' },
+    { scenario: 'Setup: nav mesh bounds over it', toolName: 'manage_level_structure', arguments: { action: 'create_nav_mesh_bounds_volume', volumeName: CONFIG_BOUNDS, location: { x: 20000, y: -20000, z: 0 }, extent: { x: 600, y: 600, z: 300 } }, expected: 'success' },
+    { scenario: 'Setup: the nav mesh built there', toolName: 'manage_ai', arguments: { action: 'rebuild_navigation' }, expected: 'success' },
     // === CONFIG ===
     { scenario: 'CONFIG: configure_nav_mesh_settings', toolName: 'manage_ai', arguments: {"action": "configure_nav_mesh_settings", "cellSize": 19, "cellHeight": 10, "tileSizeUU": 1000, "minRegionArea": 0, "mergeRegionSize": 400, "maxSimplificationError": 1.3}, expected: 'success' },
     { scenario: 'CONFIG: set_nav_agent_properties', toolName: 'manage_ai', arguments: {"action": "set_nav_agent_properties", "agentRadius": 35, "agentHeight": 144, "agentStepHeight": 35, "agentMaxSlope": 44}, expected: 'success' },
     { scenario: 'ERROR: configure_nav_mesh_settings refuses a cell size the engine does not take', toolName: 'manage_ai', arguments: {"action": "configure_nav_mesh_settings", "cellSize": 0}, expected: 'error' },
     { scenario: 'ERROR: set_nav_agent_properties refuses a slope past 89 degrees', toolName: 'manage_ai', arguments: {"action": "set_nav_agent_properties", "agentMaxSlope": 95}, expected: 'error' },
     // === ACTION ===
-    // The level may have no nav mesh bounds here: there is nowhere to build, which is refused instead of answered.
-    { scenario: 'ACTION: rebuild_navigation', toolName: 'manage_ai', arguments: {"action": "rebuild_navigation"}, expected: 'success|NO_NAV_BOUNDS' },
+    { scenario: 'ACTION: rebuild_navigation', toolName: 'manage_ai', arguments: {"action": "rebuild_navigation"}, expected: 'success' },
+    { scenario: 'Cleanup: the nav config floor', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: CONFIG_TAG }, expected: 'success|not found' },
+    { scenario: 'Cleanup: the nav config bounds', toolName: 'control_actor', arguments: { action: 'delete', actorName: CONFIG_BOUNDS }, expected: 'success|not found' },
     // === CREATE ===
     { scenario: 'CREATE: create_nav_modifier_component', toolName: 'manage_ai', arguments: {"action": "create_nav_modifier_component", "blueprintPath": "${captured:navBlueprintPath}", "componentName": NAV_MODIFIER, "areaClass": OBSTACLE_AREA, "failsafeExtent": {"x": 120, "y": 80, "z": 60}, "save": true}, expected: 'success' },
     { scenario: 'Setup: spawn nav test actor', toolName: 'control_actor', arguments: { action: 'spawn_blueprint', blueprintPath: '${captured:navBlueprintPath}', actorName: NAV_ACTOR, location: { x: 0, y: 0, z: 100 } }, expected: 'success' },
