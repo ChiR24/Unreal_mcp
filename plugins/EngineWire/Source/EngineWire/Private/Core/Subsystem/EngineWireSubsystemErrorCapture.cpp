@@ -264,3 +264,11 @@ TArray<FString> UEngineWireSubsystem::GetCapturedErrorMessages() const
     AppendSanitized(SanitizedMessages, CurrentErrorCapture.ErrorMessages);
     return SanitizedMessages;
 }
+
+TArray<FString> UEngineWireSubsystem::GetCapturedWarningMessages() const
+{
+    FScopeLock Lock(&ErrorCaptureMutex);
+    TArray<FString> SanitizedMessages;
+    AppendSanitized(SanitizedMessages, CurrentErrorCapture.WarningMessages);
+    return SanitizedMessages;
+}

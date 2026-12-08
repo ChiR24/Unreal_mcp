@@ -147,6 +147,8 @@ public:
   bool HasCapturedErrors() const;
   int32 GetCapturedErrorCount() const;
   TArray<FString> GetCapturedErrorMessages() const;
+  // The warnings captured so far, sanitized as a reply lists them: a step that answers later carries them to its script.
+  TArray<FString> GetCapturedWarningMessages() const;
   // What the request running now captured so far: a script that waits on a step keeps what this bracket's reply would
   // have said of it, for the reply a later bracket sends.
   FRequestErrorCapture CopyErrorCapture() const;
