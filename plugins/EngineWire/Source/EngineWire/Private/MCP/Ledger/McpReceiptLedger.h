@@ -6,6 +6,8 @@
 #include "Foundation/Ledger/McpMerkle.h"
 #include "HAL/CriticalSection.h"
 
+class IFileHandle;
+
 // The receipt ledger: every execute that reaches the editor, and every call the policy gate refuses, appended as one
 // line to <Project>/Saved/EngineWire/Ledger/receipts.log and folded into a BLAKE3 Merkle tree (McpMerkle.h). Each
 // receipt names its entry and the tree head after it ({index, size, root}), so a client that keeps one root can later
@@ -20,6 +22,10 @@
 // subtrees), so an editor carries the tree on without reading the log and a cut-off tail shows; and the distinct problems
 // found, which stay once seen. Someone able to rewrite both files can forge a new history, which only a root held outside
 // the machine (a receipt a client kept) exposes: that is the guarantee.
+//
+// Every editor of the project shares the one log. An editor holds it open to append while it loads, appends or checks
+// it, which the engine allows one process at a time, and first folds in the lines the others appended since it last
+// read it: each entry names the position it takes, whichever editor wrote it.
 //
 // Check reads the log whole, since an edit anywhere must show, but judges line by line only what it has not judged
 // before: the bytes it judged are kept as their BLAKE3 digest with their leaves, and while they read the same only the
@@ -101,6 +107,9 @@ public:
 
 private:
     void LoadLocked();
+    /** Folds in the whole lines appended after the LogBytes this editor knows of (by another editor of the project),
+     *  read through Held when this editor holds the log, else from the file. */
+    void CatchUpLocked(IFileHandle* Held);
     /** The tree head from the log itself, every line read: when head.json gives no frontier to carry on from. */
     void RebuildLocked(const FString& Dir, bool bHead, int64 HeadSize, const FString& HeadRoot, TArray<FString>& OutFound);
     FString DirectoryLocked() const;
