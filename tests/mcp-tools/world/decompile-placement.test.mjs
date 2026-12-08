@@ -63,6 +63,9 @@ const testCases = [
     { path: `${R}.totalCount`, equals: 0, label: 'none' },
   ] },
   { scenario: 'Cleanup: the rules', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [`DP_${ts}`, `DPR_${ts}`] }, expected: 'success' },
+  { scenario: 'Cleanup: the two graphs the rules were written as, and the level', toolName: 'manage_asset', arguments: { action: 'delete', paths: [`/Game/PCG/DP_${ts}_Rules`, `/Game/PCG/DPR_${ts}_Rules`, `/Game/MCPTest/Levels/DecompileLevel_${ts}`], force: true }, expected: 'success', assertions: [
+    { path: 'structuredContent.data.details.deletedCount', equals: 3, label: 'all three are gone' },
+  ] },
 ];
 
 runToolTests('decompile-placement', testCases, {});

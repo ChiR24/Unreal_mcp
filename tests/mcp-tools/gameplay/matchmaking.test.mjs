@@ -57,4 +57,5 @@ const testCases = [
   { scenario: 'Cleanup: the level', toolName: 'manage_asset', arguments: { action: 'delete', paths: [MAP], force: true }, expected: 'success|not found' },
 ];
 
-runToolTests('matchmaking', testCases, { absentOn: ['ONLINE_INSTANCES_UNSUPPORTED'] });
+// The suite's folder goes with it, once the level in it is deleted.
+runToolTests('matchmaking', testCases, { folder: FOLDER, absentOn: ['ONLINE_INSTANCES_UNSUPPORTED'] });

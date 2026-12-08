@@ -143,7 +143,9 @@ const testCases = [
   { scenario: 'DELETE: the crate test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:crateTest}' }, expected: 'success' },
   { scenario: 'ERROR: a deleted test is gone', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:lampTest}' }, expected: 'error|NOT_FOUND' },
   { scenario: 'DELETE: the scene by its tag', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: TAG }, expected: 'success' },
-  { scenario: 'DELETE: the Blueprint and the level', toolName: 'manage_asset', arguments: { action: 'delete', paths: [BP_PATH, `${BP_FOLDER}/PlayTests_${ts}`], force: true }, expected: 'success|not found' },
+  { scenario: 'DELETE: the Blueprint and the level', toolName: 'manage_asset', arguments: { action: 'delete', paths: [BP_PATH, `${BP_FOLDER}/PlayTests_${ts}`], force: true }, expected: 'success', assertions: [
+    { path: 'structuredContent.data.details.deletedCount', equals: 2, label: 'both are gone' },
+  ] },
 ];
 
 runToolTests('generated-play-tests', testCases, {});
