@@ -148,6 +148,7 @@ void UEngineWireSubsystem::SendAutomationResponse(
         McpChangeWatch::AddWarnings(RequestId, EffectiveResult);
         McpUndoLedger::Describe(RequestId, EffectiveResult);
         McpChangeJournal::AddUserChangeWarning(RequestId, EffectiveResult);
+        McpChangeJournal::AddRestartNotice(RequestId, EffectiveResult);
         McpValidateDelta::AddWarnings(RequestId, EffectiveResult);
         McpChangeJournal::AddChangedPackages(RequestId, EffectiveResult);
         // A play world paused by the game (a title screen, a pause menu) or by control_editor pause moves nothing: a

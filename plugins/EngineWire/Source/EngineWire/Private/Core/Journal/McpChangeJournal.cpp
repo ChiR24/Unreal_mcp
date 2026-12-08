@@ -286,25 +286,4 @@ void UnbindObjectEvents()
         GEngine->OnLevelActorDeleted().Remove(GActorDeletedHandle);
     }
 }
-
-void BeginRequest(const FString& RequestId, const FString& Action)
-{
-    FJournalState& State = JournalState();
-    if (State.RequestDepth++ == 0)
-    {
-        State.RequestId = RequestId;
-        State.Action = Action;
-        State.WarnUntil = State.Seq;
-    }
-}
-
-void EndRequest()
-{
-    FJournalState& State = JournalState();
-    if (State.RequestDepth > 0 && --State.RequestDepth == 0)
-    {
-        State.RequestId.Reset();
-        State.Action.Reset();
-    }
-}
 } // namespace McpChangeJournal

@@ -177,10 +177,12 @@ void Start()
     GAssetAddedHandle = Registry.OnAssetAdded().AddLambda([](const FAssetData& Data) { OnAssetEvent(Data, JournalAdded, FString()); });
     GAssetRemovedHandle = Registry.OnAssetRemoved().AddLambda([](const FAssetData& Data) { OnAssetEvent(Data, JournalRemoved, FString()); });
     GAssetRenamedHandle = Registry.OnAssetRenamed().AddStatic(&OnAssetRenamed);
+    StartRunRecord();
 }
 
 void Stop()
 {
+    StopRunRecord(true);
     UnbindObjectEvents();
     UnbindValueEvents();
     UPackage::PackageSavedWithContextEvent.Remove(GSavedHandle);

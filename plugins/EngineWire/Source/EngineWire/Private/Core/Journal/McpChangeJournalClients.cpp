@@ -3,7 +3,9 @@
 // Which client changed what: each call through this server runs for a principal (the project's token, a scoped token's
 // profile, a remote app's sign-in, a loopback caller), and its identity is kept on what the call changed, with the call
 // that changed it last. Two apps sharing one editor could not tell whose unsaved change a package held: both read "mcp".
+// A request's bracket notes its client as it opens, for the record an editor restart leaves (McpChangeJournalRestart.cpp).
 
+#include "Core/Journal/McpChangeJournal.h"
 #include "Core/Journal/McpChangeJournalState.h"
 
 #include "Dom/JsonObject.h"
@@ -53,6 +55,7 @@ void NoteCaller(FJournalEntry& Entry, const FString& Action)
     }
     FJournalClient& Client = ClientOf(Entry, Caller->Identity);
     Client.LastSeq = Entry.LastSeq;
+    MarkRunRecordDirty();
     // OnObjectModified fires thousands of times in one compile: the action is copied only when it changes.
     if (!Client.LastAction.Equals(Action, ESearchCase::CaseSensitive))
     {
@@ -66,6 +69,7 @@ void NoteClean(FName Package)
 {
     FJournalState& State = JournalState();
     State.CleanByPackage.Add(Package, State.Seq);
+    MarkRunRecordDirty();
 }
 
 uint64 CleanSeqOf(FName Package)
@@ -107,6 +111,28 @@ void AddClientFields(const TSharedPtr<FJsonObject>& Row, const FJournalEntry& En
     if (const FMcpCapabilityPrincipal* Caller = McpCapabilityPrincipal::ActiveRequestPrincipal())
     {
         Row->SetBoolField(TEXT("byYou"), Identities.Contains(Caller->Identity));
+    }
+}
+
+void BeginRequest(const FString& RequestId, const FString& Action)
+{
+    FJournalState& State = JournalState();
+    if (State.RequestDepth++ == 0)
+    {
+        State.RequestId = RequestId;
+        State.Action = Action;
+        State.WarnUntil = State.Seq;
+        NoteRequestClient(RequestId);
+    }
+}
+
+void EndRequest()
+{
+    FJournalState& State = JournalState();
+    if (State.RequestDepth > 0 && --State.RequestDepth == 0)
+    {
+        State.RequestId.Reset();
+        State.Action.Reset();
     }
 }
 } // namespace McpChangeJournal

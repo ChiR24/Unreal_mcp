@@ -39,6 +39,12 @@ void EndRequest();
 /** One warning in Result when the user changed something in the editor since the previous request (once per change). */
 void AddUserChangeWarning(const FString& RequestId, const TSharedPtr<FJsonObject>& Result);
 
+/**
+ * On a client's first reply after the editor restarted (once per client and run): one warning saying so, when its
+ * previous call was, and which packages it had left unsaved then, each back at its last save or gone if never saved.
+ */
+void AddRestartNotice(const FString& RequestId, const TSharedPtr<FJsonObject>& Result);
+
 /** The asset packages the running request RequestId changed so far (made, edited, saved, renamed); none for another. */
 void AssetsChangedBy(const FString& RequestId, TArray<FString>& OutPackages);
 /** Those packages as Result's changedPackages (none: no field), which the receipt adds to its changes and the reply
