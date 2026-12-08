@@ -151,9 +151,10 @@ bool HandleCompileSquashStretch(UEngineWireSubsystem& Self, const FString& Reque
 	TArray<TArray<FTransform>> OutLocal, OutComp;
 	OutLocal.SetNum(NK);
 	OutComp.SetNum(NK);
-	TArray<double> MaxChange, MaxNaive, MaxStretch, Reached, ThinLo, ThinHi;
-	MaxChange.Init(0.0, Chains.Num()); MaxNaive.Init(0.0, Chains.Num()); MaxStretch.Init(1.0, Chains.Num()); Reached.Init(0.0, Chains.Num());
-	ThinLo.Init(0.5, Chains.Num()); ThinHi.Init(0.5, Chains.Num());
+	TArray<double> MaxChange, MaxNaive, MaxRigid, MaxStretch, Reached, ThinLo, ThinHi;
+	MaxChange.Init(0.0, Chains.Num()); MaxNaive.Init(0.0, Chains.Num()); MaxRigid.Init(0.0, Chains.Num()); MaxStretch.Init(1.0, Chains.Num()); Reached.Init(0.0, Chains.Num());
+	// The range of t over the keys that stretch or squash the chain (at s = 1 any t is the same pose).
+	ThinLo.Init(TNumericLimits<double>::Max(), Chains.Num()); ThinHi.Init(TNumericLimits<double>::Lowest(), Chains.Num());
 	for (int32 K = 0; K < NK; ++K)
 	{
 		TArray<FTransform> Local, Comp;
@@ -161,7 +162,7 @@ bool HandleCompileSquashStretch(UEngineWireSubsystem& Self, const FString& Reque
 		for (int32 B = 0; B < Ref.GetNum(); ++B) Local[B] = Parents[B] == INDEX_NONE ? Clip[K][B] : Clip[K][B].GetRelativeTransform(Clip[K][Parents[B]]);
 		ComposePose(Parents, Local, Comp);
 		const TArray<FTransform> ClipComp = Comp;
-		TArray<FTransform> NaiveLocal = Local, NaiveComp = Comp;
+		TArray<FTransform> NaiveLocal = Local, NaiveComp = Comp, RigidLocal = Local, RigidComp = Comp;
 		for (int32 I = 0; I < Chains.Num(); ++I)
 		{
 			const FAskedChain& C = Chains[I];
@@ -174,17 +175,21 @@ bool HandleCompileSquashStretch(UEngineWireSubsystem& Self, const FString& Reque
 			const double V0 = RegionVolume(T, W, ClipComp, C.Region, O);
 			const double Thin = FMath::Abs(V0) < 1e-6 ? 0.5 : HoldVolume(Parents, C.Chain, S, Axis, Local, Comp,
 				[&](const TArray<FTransform>& Posed) { return RegionVolume(T, W, Posed, C.Region, O) / V0 - 1.0; });
-			ThinLo[I] = FMath::Min(ThinLo[I], Thin);
-			ThinHi[I] = FMath::Max(ThinHi[I], Thin);
+			if (!FMath::IsNearlyEqual(S, 1.0))
+			{
+				ThinLo[I] = FMath::Min(ThinLo[I], Thin);
+				ThinHi[I] = FMath::Max(ThinHi[I], Thin);
+			}
 			StretchPose(Parents, C.Chain, S, Axis, Thin, Local, Comp);
 			StretchPose(Parents, C.Chain, S, Axis, 0.0, NaiveLocal, NaiveComp);
+			StretchPose(Parents, C.Chain, S, Axis, 0.5, RigidLocal, RigidComp);
 			if (FMath::Abs(S - 1.0) > FMath::Abs(MaxStretch[I] - 1.0))
 			{
 				MaxStretch[I] = S;
 				Reached[I] = Chord > 0.0 ? FVector3d::Dist(Comp[C.Chain.Bones[0]].GetLocation(), Comp[C.Chain.Bones.Last()].GetLocation()) / Chord : 1.0;
 			}
 		}
-		const TArray<FVector3d> Base = SkinSurface(T, W, ClipComp), Ours = SkinSurface(T, W, Comp), Naive = SkinSurface(T, W, NaiveComp);
+		const TArray<FVector3d> Base = SkinSurface(T, W, ClipComp), Ours = SkinSurface(T, W, Comp), Naive = SkinSurface(T, W, NaiveComp), Rigid = SkinSurface(T, W, RigidComp);
 		for (int32 I = 0; I < Chains.Num(); ++I)
 		{
 			const FVector3d O = ClipComp[Chains[I].Chain.Bones[0]].GetLocation();
@@ -192,6 +197,7 @@ bool HandleCompileSquashStretch(UEngineWireSubsystem& Self, const FString& Reque
 			if (FMath::Abs(V0) < 1e-6) continue;
 			MaxChange[I] = FMath::Max(MaxChange[I], FMath::Abs(Volume(Ours, T.Surface.Triangles, Chains[I].Region, O) / V0 - 1.0));
 			MaxNaive[I] = FMath::Max(MaxNaive[I], FMath::Abs(Volume(Naive, T.Surface.Triangles, Chains[I].Region, O) / V0 - 1.0));
+			MaxRigid[I] = FMath::Max(MaxRigid[I], FMath::Abs(Volume(Rigid, T.Surface.Triangles, Chains[I].Region, O) / V0 - 1.0));
 		}
 		OutLocal[K] = Local;
 		OutComp[K] = Comp;
@@ -209,7 +215,10 @@ bool HandleCompileSquashStretch(UEngineWireSubsystem& Self, const FString& Reque
 			Row->SetNumberField(TEXT("reachedStretch"), Reached[I]);
 			Row->SetNumberField(TEXT("volumeChange"), MaxChange[I]);
 			Row->SetNumberField(TEXT("naiveVolumeChange"), MaxNaive[I]);
-			Row->SetArrayField(TEXT("crossExponent"), {MakeShared<FJsonValueNumber>(McpCharJson::RoundTo(ThinLo[I], 0.0001)), MakeShared<FJsonValueNumber>(McpCharJson::RoundTo(ThinHi[I], 0.0001))});
+			Row->SetNumberField(TEXT("rigidVolumeChange"), MaxRigid[I]);
+			const bool bSolved = ThinLo[I] <= ThinHi[I];
+			Row->SetArrayField(TEXT("crossExponent"), {MakeShared<FJsonValueNumber>(McpCharJson::RoundTo(bSolved ? ThinLo[I] : 0.5, 0.0001)),
+				MakeShared<FJsonValueNumber>(McpCharJson::RoundTo(bSolved ? ThinHi[I] : 0.5, 0.0001))});
 			return MaxChange[I];
 		});
 }

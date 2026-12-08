@@ -121,7 +121,7 @@ export const STYLIZED_RIG_RECORDS: readonly CapabilityRecordSource[] = [
       saved: { type: 'boolean', description: 'It was saved.' },
       keys: NUM('Keys written.'),
       rate: NUM('Keys per second.'),
-      chains: ROWS('One per chain: name, bones, axis, regionTriangles, peakStretch (the s furthest from 1), reachedStretch (the chord\'s length change there), volumeChange (the most its region\'s volume changed in a key), naiveVolumeChange (the same without thinning across), crossExponent [least, most t over the keys] (0.5: 1/sqrt(s)).'),
+      chains: ROWS('One per chain: name, bones, axis, regionTriangles, peakStretch (the s furthest from 1), reachedStretch (the chord\'s length change there), volumeChange (the most its region\'s volume changed in a key), naiveVolumeChange (the same without thinning across), rigidVolumeChange (the same thinned by the rigid 1/sqrt(s)), crossExponent [least, most t over the keys that stretch or squash it] (0.5: 1/sqrt(s)).'),
       writeError: NUM('The farthest a bone of the clip read back is from the stretched pose, cm.'),
       scaleError: NUM('and in scale.'),
       rules: BOUNDARY('volume, written: each {checked, failed, text}.'),

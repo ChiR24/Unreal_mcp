@@ -68,10 +68,11 @@ const testCases = [
   { scenario: 'Setup: the smooth skin', toolName: 'animation_physics', arguments: { action: 'solve_skin_weights', skeletalMeshPath: `${HERO}3`, save: true }, expected: 'success', awaitTask: true, timeoutMs: 900000, assertions: [
     { path: `${R}.written`, equals: true, label: 'written' },
   ] },
-  { scenario: 'STRETCH: the spine to 1.15 on the smooth skin: the cross-section solved past 1/sqrt(s) holds the volume', toolName: 'animation_physics', arguments: { action: 'compile_squash_stretch', animationPath: WALK, skeletalMeshPath: `${HERO}3`, outputPath: `${DIR}/Walk_Smooth`, save: false, chains: [{ name: 'spine', start: 'spine_01', end: 'head', stretch: [[0, 1], [0.3, 1.15], [0.6, 0.9], [0.9, 1]] }] }, expected: 'success', awaitTask: true, timeoutMs: 900000, assertions: [
+  { scenario: 'STRETCH: the spine to 1.15 on the smooth skin: the cross-section solved on the skin holds the volume the rigid 1/sqrt(s) misses', toolName: 'animation_physics', arguments: { action: 'compile_squash_stretch', animationPath: WALK, skeletalMeshPath: `${HERO}3`, outputPath: `${DIR}/Walk_Smooth`, save: false, chains: [{ name: 'spine', start: 'spine_01', end: 'head', stretch: [[0, 1], [0.3, 1.15], [0.6, 0.9], [0.9, 1]] }] }, expected: 'success', awaitTask: true, timeoutMs: 900000, assertions: [
     { path: `${R}.verdict`, equals: 'pass', label: 'volume kept' },
     { path: `${R}.chains.0.volumeChange`, lte: 0.03, label: 'the region keeps its volume' },
-    { path: `${R}.chains.0.crossExponent.1`, gte: 0.55, label: 'thinner across than the rigid 1/sqrt(s), which the shared weights soften' },
+    { path: `${R}.chains.0.rigidVolumeChange`, gte: 0.01, label: 'the rigid 1/sqrt(s) leaves the region shared with bones off the chain more than 1% off' },
+    { path: `${R}.chains.0.volumeChange`, lte: 0.002, label: 'the solved cross-section holds it' },
   ] },
   { scenario: 'ERROR: a chain whose end is not below its start', toolName: 'animation_physics', arguments: { action: 'compile_squash_stretch', animationPath: WALK, chains: [{ start: 'hand_l', end: 'head', stretch: 1.2 }] }, expected: 'error|BONE_NOT_FOUND' },
 
