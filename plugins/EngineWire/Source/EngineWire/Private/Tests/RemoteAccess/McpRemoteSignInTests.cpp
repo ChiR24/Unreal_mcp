@@ -6,63 +6,10 @@
 
 #include "MCP/RemoteAccess/McpRemoteConfig.h"
 #include "MCP/RemoteAccess/OAuth/McpRemoteStore.h"
+#include "Tests/RemoteAccess/McpRemoteSignInTesting.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
-#include "Misc/Guid.h"
-
-namespace McpRemoteSignInTest
-{
-// RFC 7636 Appendix B: this verifier's S256 challenge is that string, so the store's hash is checked against the RFC.
-const TCHAR* const RfcVerifier = TEXT("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk");
-const TCHAR* const RfcChallenge = TEXT("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
-const TCHAR* const Redirect = TEXT("https://app.example.test/callback");
-
-FString NewClientId()
-{
-	return FString::Printf(TEXT("https://app.example.test/%s/client.json"), *FGuid::NewGuid().ToString(EGuidFormats::Digits));
-}
-
-FMcpRemoteChoice ReadWriteIn(const TCHAR* Folder)
-{
-	FMcpRemoteChoice Choice;
-	Choice.Scopes = { TEXT("read"), TEXT("write") };
-	Choice.Paths = { Folder };
-	return Choice;
-}
-
-// A sign-in approved with Choice; its authorization code, or empty when the store refused a step.
-FString ApprovedCode(const FString& ClientId, const FString& Resource, const FMcpRemoteChoice& Choice)
-{
-	FMcpRemotePending Pending;
-	Pending.ClientId = ClientId;
-	Pending.ClientName = TEXT("Sign-in test app");
-	Pending.RedirectUri = Redirect;
-	Pending.State = TEXT("state-1");
-	Pending.CodeChallenge = RfcChallenge;
-	Pending.Resource = Resource;
-	const FString Id = McpRemoteStore::AddPending(Pending);
-	FMcpRemotePending Approved;
-	if (Id.IsEmpty() || !McpRemoteStore::Approve(Id, TEXT("test"), Choice) || !McpRemoteStore::GetPending(Id, Approved))
-	{
-		return FString();
-	}
-	return Approved.Code;
-}
-
-// A sign-in made the way an app makes one; false when a step was refused.
-bool SignedInAt(const FString& ClientId, const FString& Resource, FMcpRemoteTokens& Out)
-{
-	FString Error;
-	return McpRemoteStore::RedeemCode(ApprovedCode(ClientId, Resource, ReadWriteIn(TEXT("/Game/RefreshTest"))), ClientId,
-		Redirect, RfcVerifier, Resource, Out, Error);
-}
-
-bool HasGrantFor(const FString& ClientId)
-{
-	return McpRemoteStore::ListGrants().ContainsByPredicate([&ClientId](const FMcpRemoteGrant& Grant) { return Grant.ClientId == ClientId; });
-}
-}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FMcpRemoteSignInCodeTest,
@@ -207,6 +154,7 @@ bool FMcpRemoteSignInLinkTest::RunTest(const FString& Parameters)
 	using namespace McpRemoteSignInTest;
 	const McpRemoteStore::FTestScope Isolated;
 	TestTrue(TEXT("a link that allows nothing is not made"), McpRemoteStore::CreateLink(FMcpRemoteChoice(), 600).IsEmpty());
+	TestTrue(TEXT("nor one limited to a folder that is not one"), McpRemoteStore::CreateLink(ReadWriteIn(TEXT("Game/NoSlash")), 600).IsEmpty());
 
 	const FString Code = McpRemoteStore::CreateLink(ReadWriteIn(TEXT("/Game/LinkTest")), 600);
 	if (!TestFalse(TEXT("a connect link is made"), Code.IsEmpty()))
@@ -240,11 +188,28 @@ bool FMcpRemoteSignInChoiceTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("scope words become read, write and destructive, each once; admin and unknown words are dropped"), Scopes
 		== TArray<EMcpCapabilityScope>{ EMcpCapabilityScope::Read, EMcpCapabilityScope::Write, EMcpCapabilityScope::Destructive });
 
-	const TArray<FString> Paths = McpRemoteStore::CleanPaths(
-		TEXT(" /Game/Levels/ , /Game//Twice, Game/NoSlash, /Game/Bad Name, /Game/../Engine, /, /Game/Ok_1-2,/Game/Levels"));
-	TestTrue(TEXT("typed folders keep only clean /Root/... paths, once each, trailing slash off"), Paths
-		== TArray<FString>{ TEXT("/Game/Levels"), TEXT("/Game/Ok_1-2") });
-	TestEqual(TEXT("nothing typed is no folder limit"), McpRemoteStore::CleanPaths(TEXT("  ")).Num(), 0);
+	TArray<FString> Paths;
+	FString Problem;
+	TestTrue(TEXT("typed folders are taken as clean /Root/... paths, once each, trailing slash off"), McpRemoteStore::ParsePaths(
+		TEXT(" /Game/Levels/ , /Game/Ok_1-2,/Game/Levels, "), Paths, Problem));
+	TestTrue(TEXT("in the order typed"), Paths == TArray<FString>{ TEXT("/Game/Levels"), TEXT("/Game/Ok_1-2") });
+	TestTrue(TEXT("nothing typed is no folder limit"), McpRemoteStore::ParsePaths(TEXT("  "), Paths, Problem) && Paths.Num() == 0);
+	// A folder limit the owner typed is refused whole, never dropped: dropping the last one would leave the whole project.
+	for (const TCHAR* Typed : { TEXT("/Game/Props/*"), TEXT("Game/NoSlash"), TEXT("/Game/Ok, /Game//Twice"), TEXT("/Game/Bad Name"),
+		TEXT("/Game/../Engine"), TEXT("/") })
+	{
+		TestFalse(FString::Printf(TEXT("'%s' is refused"), Typed), McpRemoteStore::ParsePaths(Typed, Paths, Problem));
+		TestEqual(FString::Printf(TEXT("'%s' leaves no folder taken"), Typed), Paths.Num(), 0);
+		TestEqual(FString::Printf(TEXT("'%s' gives CleanPaths no folder either"), Typed), McpRemoteStore::CleanPaths(Typed).Num(), 0);
+	}
+	TestTrue(TEXT("and the reason names it"), McpRemoteStore::ParsePaths(TEXT("/Game/A, Game/B"), Paths, Problem) == false
+		&& Problem.Contains(TEXT("'Game/B'")));
+	FString Seventeen;
+	for (int32 Index = 0; Index < 17; ++Index)
+	{
+		Seventeen += FString::Printf(TEXT("/Game/F%d,"), Index);
+	}
+	TestFalse(TEXT("more than 16 folders are refused, not cut to 16"), McpRemoteStore::ParsePaths(Seventeen, Paths, Problem));
 	return true;
 }
 

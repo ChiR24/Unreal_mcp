@@ -31,27 +31,29 @@ FMcpRemoteReply BackToApp(const FMcpRemotePending& Pending, FParams Params)
 	return McpRemoteHttp::Redirect(McpRemoteHttp::WithQuery(Pending.RedirectUri, Params));
 }
 
+FMcpRemoteReply EndedPage()
+{
+	return ProblemPage(400, TEXT("This sign-in has ended"), TEXT("Start again from the app: sign-ins last 10 minutes."));
+}
+
 // Hands an approved sign-in's code to the app once; a denied one returns access_denied.
 FMcpRemoteReply Finish(const FString& Id)
 {
 	FMcpRemotePending Pending;
-	FString Code;
-	McpRemoteStore::EditPending(Id, [&Pending, &Code](FMcpRemotePending& Live)
+	if (!McpRemoteStore::TakeCode(Id, Pending))
 	{
-		Pending = Live;
-		Code = Live.Code;
-		Live.Code.Reset();
-	});
+		return EndedPage();
+	}
 	if (Pending.Status == FMcpRemotePending::EState::Denied)
 	{
 		return BackToApp(Pending, { { TEXT("error"), TEXT("access_denied") },
 			{ TEXT("error_description"), TEXT("The editor's owner did not approve this app") } });
 	}
-	if (Code.IsEmpty())
+	if (Pending.Code.IsEmpty())
 	{
 		return ProblemPage(200, TEXT("Done"), TEXT("This sign-in is complete. You can close this window."));
 	}
-	return BackToApp(Pending, { { TEXT("code"), Code } });
+	return BackToApp(Pending, { { TEXT("code"), Pending.Code } });
 }
 
 TArray<FString> ScopeWords(const FString& Text)
@@ -69,18 +71,17 @@ TArray<FString> ScopeWords(const FString& Text)
 	return Known;
 }
 
-FMcpRemoteChoice ChoiceOfForm(const TMap<FString, FString>& Form)
+TArray<FString> ScopesOfForm(const TMap<FString, FString>& Form)
 {
-	FMcpRemoteChoice Choice;
+	TArray<FString> Scopes;
 	for (const TCHAR* Scope : { TEXT("read"), TEXT("write"), TEXT("destructive") })
 	{
 		if (Form.Contains(FString(TEXT("scope_")) + Scope))
 		{
-			Choice.Scopes.Add(Scope);
+			Scopes.Add(Scope);
 		}
 	}
-	Choice.Paths = McpRemoteStore::CleanPaths(Form.FindRef(TEXT("paths")));
-	return Choice;
+	return Scopes;
 }
 
 FMcpRemoteReply ConsentReply(const FMcpRemotePending& Pending, const FString& Error)
@@ -153,33 +154,37 @@ FMcpRemoteReply Authorize(const FParsedHttpRequest& Request)
 	}
 	const TArray<FString> Asked = ScopeWords(Params.FindRef(TEXT("scope")));
 	Pending.Choice.Scopes = Asked.Num() > 0 ? Asked : TArray<FString>{ TEXT("read"), TEXT("write") };
+	// A connect link is the owner's approval, made in the editor before the app asked: the first sign-in through it is
+	// approved with the link's choice (narrowed to what the app asked for), and the link is spent. A spent or expired
+	// link is no approval: the owner approves on the page instead, which says why it asks.
+	FMcpRemoteChoice LinkChoice;
+	const FString LinkCode = ResourcePath.StartsWith(TEXT("/connect/")) ? ResourcePath.Mid(9) : FString();
+	const bool bLink = !LinkCode.IsEmpty() && McpRemoteStore::TakeLink(LinkCode, LinkChoice);
+	Pending.bSpentLink = !LinkCode.IsEmpty() && !bLink;
 	const FString Id = McpRemoteStore::AddPending(Pending);
 	if (Id.IsEmpty() || !McpRemoteStore::GetPending(Id, Pending))
 	{
 		return BackToApp(Pending, { { TEXT("error"), TEXT("server_error") } });
 	}
-	// A connect link is the owner's approval, made in the editor before the app asked: the first sign-in through it is
-	// approved with the link's choice (narrowed to what the app asked for), and the link is spent.
-	FMcpRemoteChoice LinkChoice;
-	const FString LinkCode = ResourcePath.StartsWith(TEXT("/connect/")) ? ResourcePath.Mid(9) : FString();
-	if (!LinkCode.IsEmpty() && McpRemoteStore::TakeLink(LinkCode, LinkChoice))
+	if (!bLink)
 	{
-		FMcpRemoteChoice Granted = LinkChoice;
-		Granted.Scopes = Asked.Num() > 0 ? LinkChoice.Scopes.FilterByPredicate([&Asked](const FString& S) { return Asked.Contains(S); })
-			: LinkChoice.Scopes;
-		if (Granted.Scopes.Num() == 0 || !McpRemoteStore::Approve(Id, TEXT("link"), Granted))
-		{
-			return BackToApp(Pending, { { TEXT("error"), TEXT("access_denied") },
-				{ TEXT("error_description"), TEXT("The connect link does not allow the scopes the app asked for") } });
-		}
-		UE_LOG(LogMcpRemoteAccess, Log, TEXT("Remote access: %s signed in through a connect link (%s)"), *Client.Name,
-			*FString::Join(Granted.Scopes, TEXT(", ")));
-		return Finish(Id);
+		return ConsentReply(Pending, FString());
 	}
-	// A spent or expired link is no approval: the owner approves here instead, and the page says why it asks.
-	Pending.bSpentLink = !LinkCode.IsEmpty();
-	McpRemoteStore::EditPending(Id, [&Pending](FMcpRemotePending& Live) { Live.bSpentLink = Pending.bSpentLink; });
-	return ConsentReply(Pending, FString());
+	FMcpRemoteChoice Granted = LinkChoice;
+	Granted.Scopes = Asked.Num() > 0 ? LinkChoice.Scopes.FilterByPredicate([&Asked](const FString& S) { return Asked.Contains(S); })
+		: LinkChoice.Scopes;
+	if (Granted.Scopes.Num() == 0)
+	{
+		return BackToApp(Pending, { { TEXT("error"), TEXT("access_denied") },
+			{ TEXT("error_description"), TEXT("The connect link does not allow the scopes the app asked for") } });
+	}
+	if (!McpRemoteStore::Approve(Id, TEXT("link"), Granted))
+	{
+		return BackToApp(Pending, { { TEXT("error"), TEXT("server_error") } });
+	}
+	UE_LOG(LogMcpRemoteAccess, Log, TEXT("Remote access: %s signed in through a connect link (%s)"), *Client.Name,
+		*FString::Join(Granted.Scopes, TEXT(", ")));
+	return Finish(Id);
 }
 
 FMcpRemoteReply Decide(const FParsedHttpRequest& Request)
@@ -192,7 +197,7 @@ FMcpRemoteReply Decide(const FParsedHttpRequest& Request)
 	FMcpRemotePending Pending;
 	if (Request.Method != TEXT("POST") || !McpRemoteStore::GetPending(Id, Pending))
 	{
-		return ProblemPage(400, TEXT("This sign-in has ended"), TEXT("Start again from the app: sign-ins last 10 minutes."));
+		return EndedPage();
 	}
 	if (Pending.Status == FMcpRemotePending::EState::Approved || Pending.Status == FMcpRemotePending::EState::Denied)
 	{
@@ -200,10 +205,18 @@ FMcpRemoteReply Decide(const FParsedHttpRequest& Request)
 	}
 	if (Action == TEXT("deny"))
 	{
-		McpRemoteStore::EditPending(Id, [](FMcpRemotePending& Live) { Live.Status = FMcpRemotePending::EState::Denied; });
+		McpRemoteStore::Deny(Id);  // changes nothing once the editor answered: Finish says what holds
 		return Finish(Id);
 	}
-	Pending.Choice = ChoiceOfForm(Form);
+	const FString TypedPaths = Form.FindRef(TEXT("paths"));
+	FString PathProblem;
+	Pending.Choice.Scopes = ScopesOfForm(Form);
+	if (!McpRemoteStore::ParsePaths(TypedPaths, Pending.Choice.Paths, PathProblem))
+	{
+		// The page shows the folders as typed, to correct: emptied, the field would mean the whole project.
+		Pending.Choice.Paths = { TypedPaths.Left(4096) };
+		return ConsentReply(Pending, PathProblem);
+	}
 	if (Pending.Choice.Scopes.Num() == 0)
 	{
 		return ConsentReply(Pending, TEXT("Choose at least one scope."));
@@ -221,14 +234,20 @@ FMcpRemoteReply Decide(const FParsedHttpRequest& Request)
 				*Pending.ClientName);
 			return ConsentReply(Pending, TEXT("That is not this project's capability token."));
 		}
-		McpRemoteStore::Approve(Id, TEXT("token"), Pending.Choice);
+		FMcpRemotePending Live;
+		if (!McpRemoteStore::Approve(Id, TEXT("token"), Pending.Choice) && McpRemoteStore::GetPending(Id, Live)
+			&& Live.Status != FMcpRemotePending::EState::Approved && Live.Status != FMcpRemotePending::EState::Denied)
+		{
+			// Still undecided, so the approval itself failed (no random bytes): the owner can try again here.
+			return ConsentReply(Pending, TEXT("The editor could not approve this sign-in. Try again."));
+		}
 		return Finish(Id);
 	}
-	McpRemoteStore::EditPending(Id, [&Pending](FMcpRemotePending& Live)
+	// Answered in the editor since the page was read, or ended: this changes nothing.
+	if (!McpRemoteStore::AskOwner(Id, Pending.Choice))
 	{
-		Live.Choice = Pending.Choice;
-		Live.Status = FMcpRemotePending::EState::Waiting;
-	});
+		return Finish(Id);
+	}
 	Pending.Status = FMcpRemotePending::EState::Waiting;
 	AskOwnerInEditor(Pending);
 	return McpRemoteHttp::Redirect(McpRemoteConfig::Get().Origin + TEXT("/oauth/wait?id=") + McpRemoteHttp::UrlEncode(Id));
@@ -240,7 +259,7 @@ FMcpRemoteReply Wait(const FParsedHttpRequest& Request)
 	FMcpRemotePending Pending;
 	if (!McpRemoteStore::GetPending(Id, Pending))
 	{
-		return ProblemPage(400, TEXT("This sign-in has ended"), TEXT("Start again from the app: sign-ins last 10 minutes."));
+		return EndedPage();
 	}
 	switch (Pending.Status)
 	{

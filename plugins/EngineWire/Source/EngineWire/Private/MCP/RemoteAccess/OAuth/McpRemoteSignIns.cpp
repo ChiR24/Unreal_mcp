@@ -57,6 +57,15 @@ FString NewPairCode()
 	}
 	return Out;
 }
+
+// The live sign-in Id names while it is undecided (Open or Waiting): a status, once Approved or Denied, never changes.
+FMcpRemotePending* FindUndecidedLocked(FState& S, const FString& Id)
+{
+	SweepSignInsLocked(S);
+	FMcpRemotePending* Found = Id.IsEmpty() ? nullptr : S.Pending.Find(Id);
+	return Found && Found->Status != FMcpRemotePending::EState::Approved && Found->Status != FMcpRemotePending::EState::Denied
+		? Found : nullptr;
+}
 }
 }
 
@@ -105,7 +114,7 @@ bool GetPending(const FString& Id, FMcpRemotePending& Out)
 	return Found != nullptr;
 }
 
-bool EditPending(const FString& Id, TFunctionRef<void(FMcpRemotePending&)> Edit)
+bool TakeCode(const FString& Id, FMcpRemotePending& Out)
 {
 	FState& S = State();
 	FScopeLock Lock(&S.Mutex);
@@ -113,7 +122,8 @@ bool EditPending(const FString& Id, TFunctionRef<void(FMcpRemotePending&)> Edit)
 	FMcpRemotePending* Found = Id.IsEmpty() ? nullptr : S.Pending.Find(Id);
 	if (Found)
 	{
-		Edit(*Found);
+		Out = *Found;
+		Found->Code.Reset();
 	}
 	return Found != nullptr;
 }
@@ -139,14 +149,8 @@ bool Approve(const FString& Id, const FString& ApprovedBy, const FMcpRemoteChoic
 	FState& S = State();
 	FScopeLock Lock(&S.Mutex);
 	EnsureLoadedLocked(S);
-	SweepSignInsLocked(S);
-	FMcpRemotePending* Found = S.Pending.Find(Id);
-	if (!Found || Found->Status == FMcpRemotePending::EState::Approved || Found->Status == FMcpRemotePending::EState::Denied
-		|| Choice.Scopes.Num() == 0)
-	{
-		return false;
-	}
-	const FString Code = McpRemoteCrypto::NewSecret(TEXT("ewc_"));
+	FMcpRemotePending* Found = FindUndecidedLocked(S, Id);
+	const FString Code = Found && IsApprovable(Choice) ? McpRemoteCrypto::NewSecret(TEXT("ewc_")) : FString();
 	if (Code.IsEmpty())
 	{
 		return false;
@@ -167,10 +171,35 @@ bool Approve(const FString& Id, const FString& ApprovedBy, const FMcpRemoteChoic
 	return true;
 }
 
+bool Deny(const FString& Id)
+{
+	FState& S = State();
+	FScopeLock Lock(&S.Mutex);
+	FMcpRemotePending* Found = FindUndecidedLocked(S, Id);
+	if (Found)
+	{
+		Found->Status = FMcpRemotePending::EState::Denied;
+	}
+	return Found != nullptr;
+}
+
+bool AskOwner(const FString& Id, const FMcpRemoteChoice& Choice)
+{
+	FState& S = State();
+	FScopeLock Lock(&S.Mutex);
+	FMcpRemotePending* Found = FindUndecidedLocked(S, Id);
+	if (Found)
+	{
+		Found->Choice = Choice;
+		Found->Status = FMcpRemotePending::EState::Waiting;
+	}
+	return Found != nullptr;
+}
+
 FString CreateLink(const FMcpRemoteChoice& Choice, int32 Seconds)
 {
 	const FString Code = McpRemoteCrypto::NewSecret(TEXT(""), 24);
-	if (Code.IsEmpty() || Choice.Scopes.Num() == 0)
+	if (Code.IsEmpty() || !IsApprovable(Choice))
 	{
 		return FString();
 	}

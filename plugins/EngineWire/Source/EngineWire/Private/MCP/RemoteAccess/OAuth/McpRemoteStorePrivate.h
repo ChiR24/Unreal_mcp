@@ -67,6 +67,9 @@ namespace McpRemoteStoreDetail
 		return FDateTime::UtcNow().ToUnixTimestamp();
 	}
 
+	/** Whether an approval may hold Choice: scopes, each read, write or destructive once, and folders each one already
+	 *  in McpRemoteStore::ParsePaths' clean form. */
+	bool IsApprovable(const FMcpRemoteChoice& Choice);
 	/** Reads the grants file once; expired grants are dropped. */
 	void EnsureLoadedLocked(FState& S);
 	/** Writes the grants file (atomically: a temporary file moved over it). */

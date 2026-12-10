@@ -27,6 +27,26 @@ bool TakeNotificationSlot()
 	Shown.Add(Now);
 	return true;
 }
+
+// What a click that changed nothing says: the sign-in was answered already (in the browser, or on another notification
+// for it), has ended, or could not be approved.
+FString UnchangedText(const FString& Id)
+{
+	FMcpRemotePending Live;
+	if (!McpRemoteStore::GetPending(Id, Live))
+	{
+		return TEXT("This sign-in already ended.");
+	}
+	switch (Live.Status)
+	{
+	case FMcpRemotePending::EState::Approved:
+		return TEXT("This sign-in was already approved: the app is connecting.");
+	case FMcpRemotePending::EState::Denied:
+		return TEXT("This sign-in was already denied.");
+	default:
+		return TEXT("The editor could not approve this sign-in. Start it again from the app.");
+	}
+}
 }
 
 namespace McpRemoteEndpoints
@@ -56,16 +76,13 @@ void AskOwnerInEditor(const FMcpRemotePending& Pending)
 		const TSharedRef<TWeakPtr<SNotificationItem>> Item = MakeShared<TWeakPtr<SNotificationItem>>();
 		const auto Answer = [Id, Choice, Item](bool bApprove)
 		{
-			const bool bDone = bApprove ? McpRemoteStore::Approve(Id, TEXT("editor"), Choice)
-				: McpRemoteStore::EditPending(Id, [](FMcpRemotePending& Live)
-					{
-						Live.Status = Live.Status == FMcpRemotePending::EState::Approved ? Live.Status
-							: FMcpRemotePending::EState::Denied;
-					});
+			// The store changes a sign-in only while it is undecided, so a Deny after an Approve (or the browser's answer)
+			// changes nothing and says so.
+			const bool bDone = bApprove ? McpRemoteStore::Approve(Id, TEXT("editor"), Choice) : McpRemoteStore::Deny(Id);
 			if (const TSharedPtr<SNotificationItem> Shown = Item->Pin())
 			{
-				Shown->SetText(FText::FromString(bDone ? (bApprove ? TEXT("Approved: the app is connecting.")
-					: TEXT("Denied.")) : TEXT("This sign-in already ended.")));
+				Shown->SetText(FText::FromString(!bDone ? UnchangedText(Id)
+					: FString(bApprove ? TEXT("Approved: the app is connecting.") : TEXT("Denied."))));
 				Shown->SetCompletionState(bApprove && bDone ? SNotificationItem::CS_Success : SNotificationItem::CS_Fail);
 				Shown->ExpireAndFadeout();
 			}
