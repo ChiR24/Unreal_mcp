@@ -217,7 +217,11 @@ cached under `Saved/EngineWire/Search`, keyed by the encoder and each record's
 text; until they are ready, search ranks by words alone. Each search reply says which
 in `ranking` (`hybrid` or `lexical`, with `rankingDetail` when the encoder is
 still warming or failed to load).
-A request of five words or more is then read once more: a small cross-encoder
+A request of five words or more, one that describes what it wants rather than
+naming it, takes the reranker's own weights for such requests, which lean more
+on the encoder's cosine and less on the match rules.
+A request of four words or more whose hybrid ranking is unsure of its first
+record is then read once more: a small cross-encoder
 (ms-marco-MiniLM-L-6-v2 tuned for this catalogue, int8, in the same folder)
 reads the request beside each of the hybrid ranking's first ten records and its
 score is fused with theirs, which tells apart records that share the request's
@@ -238,13 +242,16 @@ request is the whole job, describe and execute the planner instead.
 
 ### A clear first hit can skip describe
 
-When search's first row is clear (the runner-up scores at most 30% of it) and
-needs no consent, it also carries `signature` and `executeCall`. `signature`
+When search's first row is clear (the runner-up scores at most 30% of it when
+search ranks by words alone, 3% when it ranks `hybrid`) and needs no consent, it
+also carries `signature` and `executeCall`. `signature`
 holds the `required` parameters' types (or values), an `oneOf` group, a
 family's `selector` (`name`, `values`, `default`) and one `example`;
 `executeCall` is the execute call describe would hand over. Fill `params` from
 the signature and send `executeCall`, or describe first for the full contract.
-`tests/eval/confident-hit.test.ts` holds that rule to 95% precision.
+`tests/eval/confident-hit.test.ts` holds the word ranking's rule to 95%
+precision, and the `EngineWire.Gateway.SearchHeldOut` automation test the
+hybrid one's.
 
 ### A typo is read as the word it was meant to be
 

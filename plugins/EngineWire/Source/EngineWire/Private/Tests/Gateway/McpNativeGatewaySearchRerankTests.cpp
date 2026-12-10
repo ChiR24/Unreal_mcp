@@ -106,7 +106,10 @@ bool FMcpSearchRerankWordingTest::RunTest(const FString& Parameters)
 	// Requests worded in a user's own words, which the catalog's names do not hold (tests/eval/wording-probe.data.ts).
 	TestEqual(TEXT("an icy floor is a physical material"), RerankTestFirst(TEXT("make the floor icy so things slide on it")),
 		FString(TEXT("animation_physics.create_physical_material")));
-	TestEqual(TEXT("a read question reads"), RerankTestFirst(TEXT("what values does the weapon type enum have")), FString(TEXT("enum.get_enum")));
+	// Two capabilities read an enum's values: get_enum a Blueprint enum, inspect_class (kind struct) any enum.
+	const FString EnumReader = RerankTestFirst(TEXT("what values does the weapon type enum have"));
+	TestTrue(*FString::Printf(TEXT("a read question reads (%s)"), *EnumReader),
+		EnumReader == TEXT("enum.get_enum") || EnumReader == TEXT("inspect.inspect_class"));
 	TestEqual(TEXT("flickering is z-fighting"), RerankTestFirst(TEXT("stop the flickering z fighting")), FString(TEXT("control_actor.fix_coplanar")));
 	TestEqual(TEXT("a delete deletes"), RerankTestFirst(TEXT("delete the row named Sword from the item table")), FString(TEXT("datatable.delete_data_table_row")));
 	// And the catalog's own words still name the capability.

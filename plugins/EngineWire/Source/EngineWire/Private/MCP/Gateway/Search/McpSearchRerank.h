@@ -11,11 +11,14 @@ struct FMcpCapabilityRecord;
 // weights are a listwise softmax model (ListNet: Cao et al., ICML 2007) fitted to labelled search requests, so the
 // match rules, BM25 and the request's intent each count as much as they predict the capability asked for, on wording
 // the catalog does not use as well as wording it does. When the dense half is ready (McpDenseSearch.h) the encoder's
-// cosine joins as three more features, and the records it ranks first join the candidates though no word of the
-// request is theirs (hybrid retrieval), under weights fitted with those features; until then the lexical weights rank. A request of five words or more then has
-// the hybrid ranking's first ten read again by a cross-encoder beside it, unless that ranking already holds its first
-// record at SkipConfidence or has fewer than two (McpCrossEncoder.h).
-// Mirrored by tests/eval/native-rerank.ts.
+// cosine joins as two more features, and the records it ranks first join the candidates though no word of the
+// request is theirs (hybrid retrieval), under weights fitted with those features; until then the lexical weights rank.
+// The hybrid weights come in two sets: a search of a few words that name what it wants ("set walk speed") and a
+// request that describes it (McpRerankDescribedWords or more: "my character walks too slowly, make her faster") weigh
+// the same features differently, so each kind is ranked by weights that fit it (McpSearchRerank.cpp). A request of
+// McpCrossEncoder::MinRequestWords or more then has the hybrid ranking's first ten read again by a cross-encoder beside
+// it when that ranking is unsure (McpCrossEncoder.h).
+// The lexical half is mirrored by tests/eval/native-rerank.ts.
 
 /** A feature of a candidate, in the order of McpRerankWeights. Shares are of the best candidate's value for the query. */
 enum class EMcpRerankFeature : uint8
@@ -45,6 +48,10 @@ constexpr int32 McpRerankFeatureCount = static_cast<int32>(EMcpRerankFeature::Co
 constexpr int32 McpRerankLexicalFeatureCount = static_cast<int32>(EMcpRerankFeature::DenseCosine);
 /** A record no lexical signal finds still joins the candidates when the encoder ranks it this high. */
 constexpr int32 McpRerankDenseCandidates = 10;
+/** Words (McpSearchWords) from which a request describes what it wants rather than naming it, and the hybrid ranking
+ *  takes the described-request weights (McpSearchRerank.cpp). Chosen on the development sets with the weights: at four,
+ *  agent searches of four keywords ("set scene capture resolution") ranked worse under the described-request weights. */
+constexpr int32 McpRerankDescribedWords = 5;
 
 struct FMcpRerankCandidate
 {

@@ -21,8 +21,9 @@ public:
 	int32 MaxPositions() const { return Positions; }
 
 	/** The normalised [CLS] vector of Ids (a [CLS] ... [SEP] sequence, at most MaxPositions). Thread-safe: it reads
-	 *  the weights only. bParallel spreads each layer's rows over the cores (one request); false runs on the calling
-	 *  thread alone (many records encoded side by side). */
+	 *  the weights only. bParallel spreads each layer's rows and attention heads over the cores (a request, or a few
+	 *  pairs side by side); false runs on the calling thread alone (many records encoded side by side). Either way
+	 *  the vector is the same to the bit. */
 	TArray<float> Encode(const TArray<int32>& Ids, bool bParallel = true) const;
 	/** The last layer's [CLS] vector as it is (not normalised), each token of segment SegmentIds[t] (0 when null): a
 	 *  pair [CLS] a [SEP] b [SEP] takes 0 over a and 1 over b, as a cross-encoder reads it (McpCrossEncoder.h). */
@@ -52,8 +53,12 @@ private:
 	TArray<float> EmbeddingNormGain, EmbeddingNormBias;
 	TArray<FLayer> Layers;
 
-	/** Out[t] = W In[t] + Bias for each of T rows of In (T x W.Cols), Out T x W.Rows. */
-	static void Linear(const FMatrix& W, const TArray<float>& Bias, const float* In, int32 T, float* Out, bool bParallel);
+	/** Out[t] = W In[t] + Bias for each of T rows of In (T x W.Cols), Out T x W.Rows; GELU(erf) of it when bGelu
+	 *  (McpDenseKernels.cpp, as Attend). */
+	static void Linear(const FMatrix& W, const TArray<float>& Bias, const float* In, int32 T, float* Out, bool bParallel, bool bGelu = false);
+	/** Multi-head self-attention: Ctx's first Asking rows from those of Q, over all T rows of K and V (each T x
+	 *  Hidden); one sequence, no padding, so every token attends to every token. */
+	void Attend(const float* Q, const float* K, const float* V, int32 T, int32 Asking, float* Ctx, bool bParallel) const;
 	void Norm(float* Rows, int32 T, const TArray<float>& Gain, const TArray<float>& Bias) const;
 	static void Row(const FMatrix& M, int32 Index, float* Out);
 };
