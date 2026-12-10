@@ -56,7 +56,10 @@ private:
 	/** Sends end, or reset with Code, for a connection. */
 	bool SendControl(const FString& Type, uint32 Conn, const FString& Code = FString());
 	void CloseChannels();
+	/** Applies a finished renewal of this identity, and starts the next check when it is due. */
 	void KeepCertificate(double Now);
+	/** Ends the renewal in flight and waits for it, so it can change neither the identity nor its files after this. */
+	void StopCertificateCheck();
 	bool Sleep(double Seconds) const;
 	void SetState(const FString& State, const FString& Error = FString());
 	static void SetConnections(int32 Count);
@@ -71,6 +74,7 @@ private:
 	ssl_ctx_st* Context = nullptr;
 	double NextCertificateCheck = 0.0;
 	TFuture<FMcpTunnelIdentity> CertificateCheck;
+	/** Stops the renewal in flight; each identity's renewals get a flag of their own (StopCertificateCheck). */
 	TSharedRef<std::atomic<bool>> CheckStop = MakeShared<std::atomic<bool>>(false);
 	TUniquePtr<FMcpTunnelWebSocket> Socket;
 	TMap<uint32, TUniquePtr<FMcpTunnelChannel>> Channels;

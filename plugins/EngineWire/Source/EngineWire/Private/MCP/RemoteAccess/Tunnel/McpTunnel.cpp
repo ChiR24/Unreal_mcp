@@ -42,11 +42,7 @@ FMcpTunnel::~FMcpTunnel()
 		Thread->WaitForCompletion();
 		delete Thread;
 	}
-	CheckStop->store(true);
-	if (CertificateCheck.IsValid())
-	{
-		CertificateCheck.Wait();
-	}
+	StopCertificateCheck();
 	CloseChannels();
 	Socket.Reset();
 	McpTunnelKeys::FreeServerContext(Context);
@@ -129,6 +125,7 @@ uint32 FMcpTunnel::Run()
 		if (End == EEnd::Reprovision)
 		{
 			// bad_token: the server no longer knows this tunnel. A new one has a new address, so apps sign in again.
+			StopCertificateCheck();
 			const bool bRecently = FPlatformTime::Seconds() - LastReprovision < 600.0;
 			SetState(TEXT("failed"), Error + (bRecently ? TEXT("; trying again in 10 minutes") : TEXT("; making a new tunnel")));
 			if (bRecently && !Sleep(600.0))
@@ -158,7 +155,9 @@ void FMcpTunnel::KeepCertificate(double Now)
 	{
 		FMcpTunnelIdentity Fresh = CertificateCheck.Get();
 		CertificateCheck = TFuture<FMcpTunnelIdentity>();
-		const bool bRenewed = Fresh.CertificatePem != Identity.CertificatePem || Fresh.ChainPem != Identity.ChainPem;
+		// Only a renewal of the identity in use replaces it, and only when its certificate or chain changed.
+		const bool bRenewed = Fresh.Id == Identity.Id
+			&& (Fresh.CertificatePem != Identity.CertificatePem || Fresh.ChainPem != Identity.ChainPem);
 		FString Error;
 		ssl_ctx_st* Renewed = bRenewed ? McpTunnelKeys::MakeServerContext(Fresh, Error) : nullptr;
 		if (Renewed)
@@ -182,4 +181,16 @@ void FMcpTunnel::KeepCertificate(double Now)
 		McpTunnelIdentity::RefreshCertificate(ServerApi, Copy, State, [StopFlag] { return StopFlag->load(); });
 		return Copy;
 	});
+}
+
+void FMcpTunnel::StopCertificateCheck()
+{
+	CheckStop->store(true);
+	if (CertificateCheck.IsValid())
+	{
+		CertificateCheck.Wait();
+	}
+	CertificateCheck = TFuture<FMcpTunnelIdentity>();
+	// The next identity's renewals get a new flag: this one stays set, and each renewal it was handed to stops.
+	CheckStop = MakeShared<std::atomic<bool>>(false);
 }
