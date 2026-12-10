@@ -7,6 +7,28 @@
 // The bookkeeping that holds what apps can cost the authorization server, apart from any I/O so a test can drive it
 // with its own clock. It does not lock: its owner does.
 
+/** Outbound fetches of client documents (metadata documents, JWK sets) in the last minute: 30 in all, whoever asks.
+ *  Anyone may name any URL as a client_id, so documents of apps no live sign-in names (unknown apps) may take only 20 of
+ *  them: the rest stay for apps the owner signed in, however many unknown ones are tried. */
+class FMcpRemoteFetchBudget
+{
+public:
+	explicit FMcpRemoteFetchBudget(int32 InPerMinute = 30, int32 InUnknownPerMinute = 20)
+		: PerMinute(InPerMinute), UnknownPerMinute(InUnknownPerMinute)
+	{
+	}
+
+	/** Takes one fetch at Now (seconds): false when the minute's fetches are spent, or, for an unknown app's document
+	 *  (bSignedIn false), the unknown apps' share is. */
+	bool Take(bool bSignedIn, double Now);
+
+private:
+	int32 PerMinute;
+	int32 UnknownPerMinute;
+	TArray<double> All;       // when each fetch of the last minute was taken
+	TArray<double> Unknown;   // the ones of those for unknown apps
+};
+
 /** Signed client assertions already used (RFC 7523 3: each jti once). A marker is kept until its assertion's exp is 30
  *  seconds past, when the same time check refuses the assertion anyway, and is never dropped earlier to make room.
  *  Room is per client, so one client's assertions never take another's. */

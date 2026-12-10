@@ -3,8 +3,6 @@
 #include "MCP/RemoteAccess/OAuth/McpRemoteClients.h"
 
 #include "Foundation/McpSecureTokenCompare.h"
-#include "Internationalization/LocKeyFuncs.h"
-#include "HAL/PlatformTime.h"
 #include "MCP/RemoteAccess/McpRemoteConfig.h"
 #include "MCP/RemoteAccess/Net/McpRemoteCrypto.h"
 #include "MCP/RemoteAccess/Net/McpRemoteHttp.h"
@@ -16,18 +14,10 @@
 namespace
 {
 constexpr double KeySetLifeSeconds = 600.0;
-constexpr int32 MaxKeySetBytes = 16384;
-
-struct FKeySet
-{
-	TSharedPtr<FJsonObject> Keys;
-	double FetchedAt = 0.0;
-};
 
 struct FAuthState
 {
 	FCriticalSection Mutex;
-	TMap<FString, FKeySet, FDefaultSetAllocator, FLocKeyMapFuncs<FKeySet>> KeySets;  // by jwks_uri, exactly
 	FMcpRemoteAssertionLedger Assertions;
 };
 
@@ -45,33 +35,12 @@ TSharedPtr<FJsonObject> ClientKeySet(const FMcpRemoteClient& Client, bool bFresh
 	{
 		return Client.Jwks;
 	}
-	FAuthState& A = AuthState();
-	{
-		FScopeLock Lock(&A.Mutex);
-		const FKeySet* Found = A.KeySets.Find(Client.JwksUri);
-		const double Age = Found ? FPlatformTime::Seconds() - Found->FetchedAt : KeySetLifeSeconds;
-		if (Found && Age < KeySetLifeSeconds && (!bFresh || Age < 60.0))
-		{
-			return Found->Keys;
-		}
-	}
-	if (!McpRemoteClients::TakeFetchBudget())
-	{
-		OutError = TEXT("too many client documents fetched in the last minute");
-		return nullptr;
-	}
-	TSharedPtr<FJsonObject> Keys;
-	if (!McpRemoteHttp::FetchJson(Client.JwksUri, MaxKeySetBytes, Keys, OutError))
+	const TSharedPtr<FJsonObject> Keys = McpRemoteClients::FetchDocument(Client.JwksUri, Client.ClientId,
+		bFresh ? 60.0 : KeySetLifeSeconds, OutError);
+	if (!Keys.IsValid())
 	{
 		OutError = TEXT("the client's jwks_uri: ") + OutError;
-		return nullptr;
 	}
-	FScopeLock Lock(&A.Mutex);
-	if (A.KeySets.Num() >= 64)
-	{
-		A.KeySets.Empty();
-	}
-	A.KeySets.Add(Client.JwksUri, FKeySet{ Keys, FPlatformTime::Seconds() });
 	return Keys;
 }
 

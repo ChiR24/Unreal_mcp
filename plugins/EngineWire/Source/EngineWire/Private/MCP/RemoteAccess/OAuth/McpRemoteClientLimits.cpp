@@ -1,5 +1,21 @@
 #include "MCP/RemoteAccess/OAuth/McpRemoteClientLimits.h"
 
+bool FMcpRemoteFetchBudget::Take(bool bSignedIn, double Now)
+{
+	All.RemoveAll([Now](double At) { return At + 60.0 <= Now; });
+	Unknown.RemoveAll([Now](double At) { return At + 60.0 <= Now; });
+	if (All.Num() >= PerMinute || (!bSignedIn && Unknown.Num() >= UnknownPerMinute))
+	{
+		return false;
+	}
+	All.Add(Now);
+	if (!bSignedIn)
+	{
+		Unknown.Add(Now);
+	}
+	return true;
+}
+
 bool FMcpRemoteAssertionLedger::Take(const FString& ClientId, const FString& Jti, double Exp, const TOptional<double>& Nbf,
 	int64 UnixNow, FString& OutError)
 {

@@ -1,36 +1,13 @@
 #include "MCP/RemoteAccess/OAuth/McpRemoteClients.h"
 
-#include "HAL/PlatformTime.h"
-#include "Internationalization/LocKeyFuncs.h"
 #include "MCP/RemoteAccess/McpRemoteConfig.h"
 #include "MCP/RemoteAccess/Net/McpRemoteHttp.h"
-#include "Misc/ScopeLock.h"
+#include "MCP/RemoteAccess/OAuth/McpRemoteStore.h"
+#include "Misc/DateTime.h"
 
 namespace
 {
-constexpr double DocumentLifeSeconds = 600.0;
-constexpr int32 MaxDocumentBytes = 16384;
-constexpr int32 MaxCached = 64;
-constexpr int32 MaxFetchesPerMinute = 30;
-
-struct FCachedDocument
-{
-	FMcpRemoteClient Client;
-	double FetchedAt = 0.0;
-};
-
-struct FClientsCache
-{
-	FCriticalSection Mutex;
-	TMap<FString, FCachedDocument, FDefaultSetAllocator, FLocKeyMapFuncs<FCachedDocument>> Documents;  // by client_id, exactly
-	TArray<double> Fetches;
-};
-
-FClientsCache& ClientsCache()
-{
-	static FClientsCache Instance;
-	return Instance;
-}
+constexpr double MetadataLifeSeconds = 600.0;
 
 // Draft-ietf-oauth-client-id-metadata-document 3: https, a path, no fragment, user info, query, or dot segments.
 bool IsMetadataUrl(const FString& Url)
@@ -47,22 +24,9 @@ bool IsMetadataUrl(const FString& Url)
 	return !Segments.ContainsByPredicate([](const FString& S) { return S == TEXT(".") || S == TEXT(".."); });
 }
 
-// A shared budget on fetches a sign-in can cause: a stranger can make the editor fetch any public URL by naming it as
-// a client_id, so not without limit.
-bool TakeFetchLocked(FClientsCache& C)
-{
-	const double Now = FPlatformTime::Seconds();
-	C.Fetches.RemoveAll([Now](double At) { return At + 60.0 < Now; });
-	if (C.Fetches.Num() >= MaxFetchesPerMinute)
-	{
-		return false;
-	}
-	C.Fetches.Add(Now);
-	return true;
-}
-
 bool ClientOfDocument(const FString& Url, const FJsonObject& Doc, FMcpRemoteClient& Out, FString& OutError)
 {
+	Out = FMcpRemoteClient();
 	Out.ClientId = Url;
 	Out.AuthMethod = McpRemoteHttp::Str(Doc, TEXT("token_endpoint_auth_method"));
 	Out.AuthMethod = Out.AuthMethod.IsEmpty() ? TEXT("none") : Out.AuthMethod;
@@ -144,40 +108,27 @@ bool Resolve(const FString& ClientId, FMcpRemoteClient& Out, FString& OutError)
 		OutError = TEXT("a client_id URL must be https with a path, and no query, fragment or user info");
 		return false;
 	}
-	FClientsCache& C = ClientsCache();
-	{
-		FScopeLock Lock(&C.Mutex);
-		const FCachedDocument* Found = C.Documents.Find(ClientId);
-		if (Found && Found->FetchedAt + DocumentLifeSeconds > FPlatformTime::Seconds())
-		{
-			Out = Found->Client;
-			return true;
-		}
-		if (!TakeFetchLocked(C))
-		{
-			OutError = TEXT("too many client documents fetched in the last minute");
-			return false;
-		}
-	}
-	TSharedPtr<FJsonObject> Doc;
-	if (!McpRemoteHttp::FetchJson(ClientId, MaxDocumentBytes, Doc, OutError) || !ClientOfDocument(ClientId, *Doc, Out, OutError))
+	const TSharedPtr<FJsonObject> Doc = FetchDocument(ClientId, ClientId, MetadataLifeSeconds, OutError);
+	if (!Doc.IsValid() || !ClientOfDocument(ClientId, *Doc, Out, OutError))
 	{
 		OutError = TEXT("the client's metadata document: ") + OutError;
 		return false;
 	}
-	FScopeLock Lock(&C.Mutex);
-	if (C.Documents.Num() >= MaxCached)
-	{
-		C.Documents.Empty();
-	}
-	C.Documents.Add(ClientId, FCachedDocument{ Out, FPlatformTime::Seconds() });
 	return true;
 }
 
-bool TakeFetchBudget()
+TArray<FString> SignedInClients()
 {
-	FClientsCache& C = ClientsCache();
-	FScopeLock Lock(&C.Mutex);
-	return TakeFetchLocked(C);
+	// A grant unused for Sign-In Days can no longer renew (McpRemoteStore::Refresh revokes it then).
+	const int64 Oldest = FDateTime::UtcNow().ToUnixTimestamp() - McpRemoteConfig::Get().SignInSeconds;
+	TArray<FString> Out;
+	for (const FMcpRemoteGrant& Grant : McpRemoteStore::ListGrants())
+	{
+		if (Grant.LastUsedAt >= Oldest)
+		{
+			Out.Add(Grant.ClientId);
+		}
+	}
+	return Out;
 }
 }

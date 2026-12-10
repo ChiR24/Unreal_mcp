@@ -39,13 +39,19 @@ namespace McpRemoteClients
 	/** POST /oauth/register: Dynamic Client Registration (RFC 7591). */
 	FMcpRemoteReply Register(const FParsedHttpRequest& Request);
 
-	/** Takes one fetch from the budget sign-ins share (30 a minute): anyone may name any public URL as a client_id. */
-	bool TakeFetchBudget();
-
 	/** A client registered here; false when there is none by that id. */
 	bool FindRegistered(const FString& ClientId, FMcpRemoteClient& Out);
 
 	/** A client's name as the pages show it and the log writes it: at most 100 characters, each control character and
 	 *  line break (C0, DEL, C1, U+2028, U+2029) turned into a space, trimmed. Whatever an app calls itself stays one line. */
 	FString PrintableName(const FString& Name);
+
+	/** The client ids a live sign-in still renews with: those of the grants used within Sign-In Days. */
+	TArray<FString> SignedInClients();
+
+	/** A JSON document client ClientId publishes at Url (its metadata document, or its JWK set): from the cache when
+	 *  fetched within MaxAgeSeconds (10 minutes at most), else fetched once for all the requests asking for it meanwhile,
+	 *  within FMcpRemoteFetchBudget (anyone may name any public URL as a client_id). A failed fetch is answered from the
+	 *  cache for 30 seconds. Null with OutError when there is none. */
+	TSharedPtr<FJsonObject> FetchDocument(const FString& Url, const FString& ClientId, double MaxAgeSeconds, FString& OutError);
 }

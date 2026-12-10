@@ -1,7 +1,7 @@
 // McpRemoteClientTests.cpp — how the authorization server treats the apps that sign in: the name an app gives is shown
-// and logged as one line, a client with a secret authenticates only the way it registered, and a signed assertion is
-// taken once, with room kept per client. Every case builds its own values and never reaches the editor's grants,
-// clients or files.
+// and logged as one line, a client with a secret authenticates only the way it registered, a signed assertion is
+// taken once, with room kept per client, and fetches of unknown apps' documents leave room for signed-in apps. Every
+// case builds its own values and never reaches the editor's grants, clients or files.
 
 #include "MCP/RemoteAccess/OAuth/McpRemoteClients.h"
 
@@ -157,6 +157,46 @@ bool FMcpRemoteAssertionLedgerTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("room comes back as markers expire"), Ledger.Take(TEXT("busy"), TEXT("3"), Exp + 700.0, NoNbf, T + 631, Error));
 		TestEqual(TEXT("only the expired ones went"), Ledger.Num(), 1);
 	}
+	return true;
+}
+namespace McpRemoteClientTest
+{
+// How many fetches a fresh default budget gives within one moment.
+int32 FetchesInOneMinute(bool bSignedIn)
+{
+	FMcpRemoteFetchBudget Budget;
+	int32 Taken = 0;
+	while (Taken < 100 && Budget.Take(bSignedIn, 0.0))
+	{
+		++Taken;
+	}
+	return Taken;
+}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FMcpRemoteFetchBudgetTest,
+	"EngineWire.RemoteAccess.Clients.FetchBudget",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpRemoteFetchBudgetTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	TestEqual(TEXT("the default budget is 30 a minute"), McpRemoteClientTest::FetchesInOneMinute(true), 30);
+	TestEqual(TEXT("of which unknown apps take 20"), McpRemoteClientTest::FetchesInOneMinute(false), 20);
+
+	FMcpRemoteFetchBudget Budget(5, 3);
+	const double T = 1000.0;
+	for (int32 Index = 0; Index < 3; ++Index)
+	{
+		TestTrue(TEXT("unknown apps' documents are fetched up to their share"), Budget.Take(false, T + Index));
+	}
+	TestFalse(TEXT("past it, another unknown app waits"), Budget.Take(false, T + 3.0));
+	TestTrue(TEXT("while a signed-in app's document is still fetched"), Budget.Take(true, T + 3.0));
+	TestTrue(TEXT("up to the minute's total"), Budget.Take(true, T + 4.0));
+	TestFalse(TEXT("which holds for everyone"), Budget.Take(true, T + 5.0));
+	TestFalse(TEXT("a fetch is counted for a whole minute"), Budget.Take(false, T + 59.5));
+	TestTrue(TEXT("and then given back"), Budget.Take(false, T + 60.0));
 	return true;
 }
 #endif
