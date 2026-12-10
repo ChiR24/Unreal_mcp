@@ -126,11 +126,8 @@ bool HandleInspectCapturePassesAction(
             : Fail(TEXT("capture_passes draws the level viewport's id, depth and normal passes, and this editor does not render "
                         "(it was started with -nullrhi). Run it in an editor that renders."), TEXT("NO_RENDERER"));
     }
-    FString Name = GetJsonStringField(Payload, TEXT("name"));
-    if (Name.IsEmpty())
-    {
-        Name = FDateTime::Now().ToString(TEXT("Passes_%Y%m%d_%H%M%S"));
-    }
+    const FString Given = GetJsonStringField(Payload, TEXT("name"));
+    const FString Name = Given.IsEmpty() ? FDateTime::Now().ToString(TEXT("Passes_%Y%m%d_%H%M%S")) : Given;
     const FString Folder = GetJsonStringField(Payload, TEXT("outputPath"), TEXT("Saved/Captures"));
     FString Probe, PathError;
     if (!McpResolveProjectFilePath(Folder / (Name + TEXT("_id.png")), Probe, PathError))
