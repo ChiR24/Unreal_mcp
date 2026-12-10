@@ -182,7 +182,8 @@ Blueprint, struct and enum lookups by name resolve only to content inside the
 prefixes or the engine's own, and their not-found listings and the receipt's
 `similarAssets` name nothing else. A property write that adds a reference
 outside the prefixes and the engine's own anywhere in its value (a struct's
-fields, a container element, a soft path) is put back and refused.
+fields, a container element, a soft path, a redirector whose chain leads out) is put back and refused, whether the
+write succeeded or not.
 
 What a request changes is judged too, whatever named it (`McpWriteBarrier`).
 A handler also writes where no value points: the level open in the editor (a

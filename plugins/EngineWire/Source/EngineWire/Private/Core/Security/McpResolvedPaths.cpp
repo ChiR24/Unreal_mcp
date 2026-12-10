@@ -2,25 +2,21 @@
 
 #include "Foundation/BridgeHelpers/Security/McpAssetPathCanonical.h"
 #include "Foundation/BridgeHelpers/Security/McpContentReference.h"
+#include "Foundation/BridgeHelpers/Security/McpRedirectChain.h"
 #include "Foundation/McpCapabilityAuthorization.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 
-#include "AssetRegistry/AssetData.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "HAL/FileManager.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "Modules/ModuleManager.h"
-#include "UObject/ObjectRedirector.h"
 #include "UObject/Package.h"
 
 namespace McpResolvedPaths
 {
 namespace
 {
-// A redirector to a redirector is followed this many hops; the editor keeps chains short, a cycle never ends.
-constexpr int32 MaxRedirectHops = 8;
-
 struct FWalk
 {
 	int32 Budget = McpMaxPayloadScanNodes;
@@ -57,25 +53,6 @@ bool FolderExists(const FString& Folder)
 		(FPackageName::TryConvertLongPackageNameToFilename(Folder + TEXT("/"), Directory) && IFileManager::Get().DirectoryExists(*Directory));
 }
 
-// Where a redirector at Package points (its package), or "" when no redirector is there. The registry keeps the
-// destination as the DestinationObject tag (export text); a redirector made in this session is read from memory.
-FString RedirectTarget(const FString& Package)
-{
-	TArray<FAssetData> Assets;
-	Registry().GetAssetsByPackageName(FName(*Package), Assets, false);
-	for (const FAssetData& Asset : Assets)
-	{
-		FString Destination;
-		if (Asset.IsRedirector() && Asset.GetTagValue(FName(TEXT("DestinationObject")), Destination) && Destination != TEXT("None"))
-		{
-			return FPackageName::ObjectPathToPackageName(McpContentReference::UnwrapExportText(Destination));
-		}
-	}
-	const FString ObjectPath = Package + TEXT(".") + FPackageName::GetShortName(Package);
-	const UObjectRedirector* Loaded = FindObject<UObjectRedirector>(nullptr, *ObjectPath);
-	return Loaded && Loaded->DestinationObject ? Loaded->DestinationObject->GetOutermost()->GetName() : FString();
-}
-
 // Why Value, naming content at Package, is refused, or "". A redirector there is followed, and each package on the way
 // must be inside the prefixes too; where it points is not said, since that is content the caller may not see.
 FString CheckPackage(const FString& Value, const FString& Key, const FString& Package)
@@ -85,23 +62,15 @@ FString CheckPackage(const FString& Value, const FString& Key, const FString& Pa
 	{
 		return FString::Printf(TEXT("'%s'%s names %s, outside the paths this caller may use."), *Value, *Under, *Package);
 	}
-	FString Hop = Package;
-	for (int32 Index = 0; Index < MaxRedirectHops; ++Index)
+	switch (McpRedirectChain::Follow(Package, [](const FString& Hop) { return McpCapabilityPrincipal::ActiveRequestPermitsPath(Hop); }))
 	{
-		Hop = RedirectTarget(Hop);
-		if (Hop.IsEmpty())
-		{
-			return FString();
-		}
-		if (!McpCapabilityPrincipal::ActiveRequestPermitsPath(Hop))
-		{
-			return FString::Printf(TEXT("'%s'%s is a redirector to content outside the paths this caller may use."), *Value, *Under);
-		}
+	case McpRedirectChain::EVerdict::LeavesPaths:
+		return FString::Printf(TEXT("'%s'%s is a redirector to content outside the paths this caller may use."), *Value, *Under);
+	case McpRedirectChain::EVerdict::TooLong:
+		return FString::Printf(TEXT("'%s'%s is a redirector chain longer than %d hops."), *Value, *Under, McpRedirectChain::MaxHops);
+	default:
+		return FString();
 	}
-	// A chain still redirecting after the last hop checked (a long chain or a loop) leads somewhere unchecked.
-	return RedirectTarget(Hop).IsEmpty()
-		? FString()
-		: FString::Printf(TEXT("'%s'%s is a redirector chain longer than %d hops."), *Value, *Under, MaxRedirectHops);
 }
 
 // A file path inside a mounted content folder (an absolute one, or one relative to the project: Content/TeamB/X.uasset)

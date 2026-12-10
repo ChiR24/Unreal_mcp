@@ -60,5 +60,8 @@ describe('path confinement reads values as handlers read them', () => {
     }
     // A soft path written as a struct is read as its path, not walked as the names it is stored in.
     expect(code('Foundation/BridgeHelpers/Properties/McpPropRefGuard.h')).toContain('IsChildOf(TBaseStructure<FSoftObjectPath>::Get())');
+    // A reference to a redirector is judged by where its chain leads, by the same walk as a request value.
+    expect(code('Foundation/BridgeHelpers/Properties/McpPropRefGuard.h')).toContain('McpRedirectChain::Follow(Package');
+    expect(code('Core/Security/McpResolvedPaths.cpp')).toContain('McpRedirectChain::Follow(Package');
   });
 });
