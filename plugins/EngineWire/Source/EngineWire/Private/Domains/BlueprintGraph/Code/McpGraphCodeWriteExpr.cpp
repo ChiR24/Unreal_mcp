@@ -111,7 +111,7 @@ bool AddPin(UEdGraphNode* Node, const FString& Name)
 UEdGraphPin* GrownExecPin(UEdGraphNode* Node, const FString& Name)
 {
     UEdGraphPin* Exec = ExecPin(Node, false, Name);
-    for (int32 Grown = 0; !Exec && Grown < 64 && AddPin(Node, Name); ++Grown)
+    for (int32 Grown = 0; !Exec && Grown < MaxGrownPins && AddPin(Node, Name); ++Grown)
     {
         Exec = ExecPin(Node, false, Name);
     }

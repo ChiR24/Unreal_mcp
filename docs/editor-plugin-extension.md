@@ -4,7 +4,7 @@ How to add editor behaviour to the plugin in `plugins/EngineWire/`. Every capabi
 
 ## How a request reaches a handler
 
-1. **Transport.** The WebSocket listener (`Private/Transport/`, used by the stdio server) or the native MCP server (`Private/MCP/`, whose gateway validates calls against the generated records in `Private/MCP/Generated/`).
+1. **Transport.** The native MCP server (`Private/MCP/`, whose gateway validates calls against the generated records in `Private/MCP/Generated/`; the stdio server is a proxy in front of it), or the WebSocket listener (`Private/Transport/`, which nothing in this repository uses any more).
 2. **Pre-queue gate.** `Private/Core/Security/McpPrequeueGate` checks scope, consent, paths and quota on both transports before anything is queued. The plugin is the security authority; the TypeScript side only fails fast.
 3. **Queue.** `QueueAutomationRequest()` appends the request, and the game thread drains up to 16 per tick in `ProcessPendingAutomationRequests()`. There is exactly one dequeuer.
 4. **Handler table.** `InitializeHandlers()` in `Private/Core/Subsystem/EngineWireSubsystemHandlerRegistration.cpp` maps each of the 23 parent tools, plus `console_command`, to a domain handler. `Route(Parent, Fallback, { FSubRoute... })` sends the sub-actions a sibling domain claims to that domain.

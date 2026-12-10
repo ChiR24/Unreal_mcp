@@ -69,7 +69,8 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
   }
   TArray<FVector> Points;
   FBox Area(ForceInit);
-  if (!StandPoints(World, Blueprint, Payload, Points, Area, OutWhy, OutCode)) {
+  FStandNote Note;
+  if (!StandPoints(World, Blueprint, Payload, Points, Area, OutWhy, OutCode, &Note)) {
     return nullptr;
   }
   const FRig Rig = RigOf(Blueprint, *Arm);
@@ -117,6 +118,12 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
   Out->SetNumberField(TEXT("armLength"), Rig.ArmLength);
   Out->SetNumberField(TEXT("probeSize"), Rig.Probe);
   Out->SetNumberField(TEXT("points"), T.Points);
+  TArray<TSharedPtr<FJsonValue>> From;
+  for (const FString &Name : Note.From) {
+    From.Add(MakeShared<FJsonValueString>(Name));
+  }
+  Out->SetArrayField(TEXT("from"), From);
+  Out->SetNumberField(TEXT("unreached"), Note.Unreached);
   Out->SetNumberField(TEXT("views"), T.Views);
   Out->SetNumberField(TEXT("kept"), FMath::RoundToDouble(T.Kept() * 1000.0) / 1000.0);
   Out->SetNumberField(TEXT("meanArm"), FMath::RoundToDouble(T.MeanLength));

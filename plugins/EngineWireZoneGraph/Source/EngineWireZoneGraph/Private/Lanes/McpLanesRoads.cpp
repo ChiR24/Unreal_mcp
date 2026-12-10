@@ -17,7 +17,8 @@ void PlanRoads(const TArray<FRoad>& InRoads, double JoinCm, double TrimCm, FPlan
 	{
 		if (Road.bClosed && Road.Points.Num() > 2)
 		{
-			Road.Points.Add(Road.Points[0]);
+			const FVector First = Road.Points[0];  // an element of the array it grows would dangle once the array moves
+			Road.Points.Add(First);
 		}
 		D.Add(Along(Road.Points));
 		Cuts.AddDefaulted();
@@ -59,7 +60,11 @@ void PlanRoads(const TArray<FRoad>& InRoads, double JoinCm, double TrimCm, FPlan
 						continue;
 					}
 					const double SR = D[R][I - 1] + T * (D[R][I] - D[R][I - 1]), SB = D[B][J - 1] + U * (D[B][J] - D[B][J - 1]);
-					if (Interior(R, SR) && Interior(B, SB) && !(B == R && FMath::Abs(SR - SB) < 2.0 * JoinCm))
+					// A road meeting itself near the same place is its own bend, and a closed road's last segment ends where its
+					// first begins: around the loop that is no distance, and it cut a promenade at its seam into a false crossing.
+					const double Apart = FMath::Abs(SR - SB);
+					const double Gap = Roads[R].bClosed ? FMath::Min(Apart, D[R].Last() - Apart) : Apart;
+					if (Interior(R, SR) && Interior(B, SB) && !(B == R && Gap < 2.0 * JoinCm))
 					{
 						Cuts[R].Add(SR);
 						Cuts[B].Add(SB);

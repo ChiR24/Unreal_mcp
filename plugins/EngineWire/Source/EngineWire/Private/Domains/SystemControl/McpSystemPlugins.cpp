@@ -206,6 +206,12 @@ bool HandleManagePlugins(UEngineWireSubsystem* Self,
       Targets.AddUnique(Target);
     }
   }
+  // A plugin that another loading plugin lists comes back at the next start, whatever the project file says.
+  const FString KeptOn = bEnable ? FString() : McpPluginKeptOnBy(Plugin->GetName());
+  if (!KeptOn.IsEmpty()) {
+    Self->SendAutomationError(RequestingSocket, RequestId, KeptOn, TEXT("PLUGIN_STILL_NEEDED"));
+    return true;
+  }
   // EngineWire's bridge plugins go with the engine plugin they link (Public/McpActionPack.h).
   FString BridgeError;
   const TArray<FString> Bridges = McpSwitchPluginBridges(Plugin->GetName(), bEnable, BridgeError);
@@ -217,8 +223,10 @@ bool HandleManagePlugins(UEngineWireSubsystem* Self,
     return McpSendPluginReference(Self, RequestId, RequestingSocket, *Plugin, Targets, Bridges);
   }
   // On only because another plugin needs it: the project file is what keeps it on once that plugin goes or is
-  // limited to the editor, and it had said nothing.
-  if (bEnable && Plugin->IsEnabled() && !Plugin->IsEnabledByDefault(true) && !McpProjectEnablesPlugin(PluginName)) {
+  // limited to the editor, and it had said nothing. One the file turned off since this start, which nothing lists (the
+  // engine drops the reference of a plugin off by default), is written back below.
+  if (bEnable && Plugin->IsEnabled() && !Plugin->IsEnabledByDefault(true) && !McpProjectEnablesPlugin(PluginName) &&
+      McpPluginOnForAnother(PluginName)) {
     return McpSendPluginReference(Self, RequestId, RequestingSocket, *Plugin, {}, Bridges);
   }
   // What the project file asks for is what the next start loads: a plugin enabled or disabled there since this start
@@ -271,14 +279,17 @@ bool HandleManagePlugins(UEngineWireSubsystem* Self,
   Result->SetBoolField(TEXT("enabled"), bEnable);
   Result->SetBoolField(TEXT("changed"), true);
   const FString BridgeNote = McpNoteBridges(*Result, Bridges);
-  // The .uproject is updated now, but module load/unload and content mounting
-  // only happen at startup. Saying otherwise would have callers immediately
-  // query for classes the process cannot yet see.
-  Result->SetBoolField(TEXT("restartRequired"), true);
+  // The .uproject is updated now, but module load/unload and content mounting only happen at startup, so a plugin
+  // this editor runs otherwise waits on a restart. One the file had switched since this start is back to how it runs.
+  const bool bRestart = Plugin->IsEnabled() != bEnable;
+  Result->SetBoolField(TEXT("restartRequired"), bRestart || Bridges.Num() > 0);
   Self->SendAutomationResponse(
       RequestingSocket, RequestId, true,
-      FString::Printf(TEXT("Plugin '%s' %s in the project file. Restart the editor for it to take effect.%s"),
-                      *PluginName, bEnable ? TEXT("enabled") : TEXT("disabled"), *BridgeNote),
+      FString::Printf(TEXT("Plugin '%s' %s in the project file%s.%s"), *PluginName,
+                      bEnable ? TEXT("enabled") : TEXT("disabled"),
+                      bRestart ? TEXT(". Restart the editor for it to take effect")
+                      : bEnable ? TEXT(", as this editor already runs it") : TEXT(", as this editor already runs without it"),
+                      *BridgeNote),
       Result);
   return true;
 }

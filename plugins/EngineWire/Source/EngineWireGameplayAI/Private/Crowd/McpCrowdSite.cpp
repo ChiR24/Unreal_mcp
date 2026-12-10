@@ -217,4 +217,12 @@ TArray<FVector> HomesAround(UWorld* World, const FVector& Centre, int32 Count, d
 	}
 	return Out;
 }
+
+FString HomesShortWhy(const FVector& Centre, int32 Found, int32 Agents, double Spacing)
+{
+	const FString Home = FString::Printf(TEXT("home (%.0f, %.0f, %.0f)"), Centre.X, Centre.Y, Centre.Z);
+	return Found == 0
+		? FString::Printf(TEXT("No agent finds room round %s: no navmesh within %.0f cm of it across or 500 cm up or down (inside a solid, or off the nav mesh bounds?). Pick a point on open walkable floor."), *Home, Spacing)
+		: FString::Printf(TEXT("Only %d of %d agents find room round %s: the navmesh joined to it has room for %d, %.0f cm apart. Pick a point with more open floor round it, or fewer agents."), Found, Agents, *Home, Found, Spacing);
+}
 } // namespace McpCrowd

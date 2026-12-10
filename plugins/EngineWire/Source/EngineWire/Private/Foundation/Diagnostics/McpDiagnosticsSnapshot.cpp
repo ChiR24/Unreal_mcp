@@ -72,13 +72,17 @@ void FMcpDiagnosticsSnapshot::InitializeFromGameThread()
 
 void FMcpDiagnosticsSnapshot::EnsureInstanceAttributionLocked()
 {
-	if (!InstanceId.IsEmpty())
+	if (InstanceId.IsEmpty())
 	{
-		return;
+		Pid = static_cast<int32>(FPlatformProcess::GetCurrentProcessId());
+		InstanceId = FSHA256TruncatedDigest(FString::Printf(TEXT("mcp-instance|%d|%.3f"), Pid, Now()), 32);
+		StartTimeUtc = FDateTime::UtcNow().ToIso8601();
 	}
-	Pid = static_cast<int32>(FPlatformProcess::GetCurrentProcessId());
-	InstanceId = FSHA256TruncatedDigest(FString::Printf(TEXT("mcp-instance|%d|%.3f"), Pid, Now()), 32);
-	StartTimeUtc = FDateTime::UtcNow().ToIso8601();
+	// The record written to disk and shown by ue://health is State: the run that wrote it names itself there, so a
+	// reader tells this editor run from the one before it (which an event-less run leaves in place).
+	State.InstanceId = InstanceId;
+	State.Pid = Pid;
+	State.StartTimeUtc = StartTimeUtc;
 }
 
 void FMcpDiagnosticsSnapshot::RecordAdmission(const FString& RequestId, const FString& CorrelationId, const FString& CanonicalAction, const FString& Origin, int32 QueueDepth)

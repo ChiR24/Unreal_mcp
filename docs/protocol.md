@@ -24,10 +24,12 @@ resends once; a 401 at `initialize` answers `TOKEN_REFUSED`: the editor runs and
 refused the token, with which one was sent and what to change. SSE notifications
 reach the client as they stream.
 
-The plugin binds loopback-first by default. Its `bAllowNonLoopback` project
-setting governs **both** server-side listeners it owns — the WebSocket bridge
-listen socket and the native MCP HTTP/SSE transport; when enabled, also enable
-`bRequireCapabilityToken`.
+The plugin binds loopback by default. The native MCP HTTP/SSE transport never
+binds anything else: it has no TLS, so a capability token would cross the
+network in clear text; reach it from another machine through an SSH tunnel or a
+TLS proxy to loopback. The WebSocket bridge's listen socket binds a non-loopback
+host only with `bAllowNonLoopback`, `bRequireCapabilityToken` and `bEnableTls`
+all on.
 
 ## Permanent single-tool surface
 

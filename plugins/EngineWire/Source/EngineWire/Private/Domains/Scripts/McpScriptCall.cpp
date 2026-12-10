@@ -178,6 +178,15 @@ bool FRunner::Resume(const FMcpCapturedResponse& Reply)
     McpPrequeueGate::ForgetRequestPrincipal(StepId);
     // A reply sent outside every request's brackets: what made it was no request's, so undo may not reach it.
     bOutside |= !Reply.bInRequest;
+    // What the engine warned of in those brackets (an ensure on the way, an asset it could not find), which this request's
+    // reply cannot see: kept by line, as the step's own warnings are.
+    for (const FString& Warning : Reply.LoggedWarnings)
+    {
+        if (Warnings.Num() < MaxWarnings)
+        {
+            Warnings.AddUnique(FString::Printf(TEXT("line %d (%s): %s"), Step.Line, *Step.Capability, *Warning));
+        }
+    }
     // Judged by the errors the engine logged in the brackets the reply came in, as an in-process step is by this one's.
     TSharedPtr<FJsonValue> Out;
     if (!Settle(Reply, Reply.LoggedErrors.Num(), Reply.LoggedErrors, WaitSchema, Out))

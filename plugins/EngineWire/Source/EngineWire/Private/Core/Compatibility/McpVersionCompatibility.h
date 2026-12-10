@@ -792,6 +792,20 @@ auto CustomVersionFormat(int32 Value)
 #define MCP_UPROGRESSBAR_SET_STYLE(Bar, Style) ((Bar)->WidgetStyle = (Style), (Bar)->GetCachedWidget().IsValid() ? (Bar)->SynchronizeProperties() : void())
 #define MCP_UPROGRESSBAR_GET_FILL_COLOR(Bar) (Bar)->FillColorAndOpacity
 #endif
+#if MCP_HAS_UMG_SLIDER_STYLE_ACCESSORS
+#define MCP_USLIDER_GET_STYLE(Slider) (Slider)->GetWidgetStyle()
+#define MCP_USLIDER_SET_STYLE(Slider, Style) (Slider)->SetWidgetStyle(Style)
+#else
+#define MCP_USLIDER_GET_STYLE(Slider) (Slider)->WidgetStyle
+#define MCP_USLIDER_SET_STYLE(Slider, Style) ((Slider)->WidgetStyle = (Style), (Slider)->GetCachedWidget().IsValid() ? (Slider)->SynchronizeProperties() : void())
+#endif
+#if MCP_HAS_UMG_CHECKBOX_STYLE_ACCESSORS
+#define MCP_UCHECKBOX_GET_STYLE(Check) (Check)->GetWidgetStyle()
+#define MCP_UCHECKBOX_SET_STYLE(Check, Style) (Check)->SetWidgetStyle(Style)
+#else
+#define MCP_UCHECKBOX_GET_STYLE(Check) (Check)->WidgetStyle
+#define MCP_UCHECKBOX_SET_STYLE(Check, Style) ((Check)->WidgetStyle = (Style), (Check)->GetCachedWidget().IsValid() ? (Check)->SynchronizeProperties() : void())
+#endif
 
 // A skinned mesh following another's pose.
 #if MCP_HAS_SKINNED_LEADER_POSE
