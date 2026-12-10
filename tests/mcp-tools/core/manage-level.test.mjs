@@ -145,6 +145,12 @@ const testCases = [
   // === REMOVE ===
   { scenario: 'ERROR: remove_sublevel refuses a level that is not a sublevel of the open one', toolName: 'manage_level', arguments: { action: 'remove_sublevel', subLevelPath: `${TEST_FOLDER}/NoSuchSub_${ts}` }, expected: 'error|SUBLEVEL_NOT_FOUND' },
   { scenario: 'ERROR: remove_sublevel refuses the open level itself', toolName: 'manage_level', arguments: { action: 'remove_sublevel', subLevelPath: MAIN_LEVEL }, expected: 'error|INVALID_ARGUMENT' },
+  // The cube spawned into the sublevel is unsaved: the removal would drop it, so it is refused, saying whose change it is.
+  { scenario: 'ERROR: remove_sublevel refuses a sublevel with unsaved changes and says whose they are', toolName: 'manage_level', arguments: { action: 'remove_sublevel', subLevelPath: SUB_LEVEL }, expected: 'error|DIRTY_PACKAGES', assertions: [
+    { path: 'structuredContent.typedError.unrealDetail.unsavedPackages', includes: SUB_LEVEL, label: 'the sublevel is listed' },
+    { path: 'structuredContent.typedError.unrealDetail.unsavedBy.0.package', equals: SUB_LEVEL, label: 'its row names it' },
+    { path: 'structuredContent.typedError.unrealDetail.unsavedBy.0.byYou', equals: true, label: 'the change is this client\'s' },
+  ] },
   { scenario: 'ACTION: remove_sublevel takes the sublevel out of the open level', toolName: 'manage_level', arguments: { action: 'remove_sublevel', subLevelPath: SUB_LEVEL, discardUnsaved: true }, expected: 'success', assertions: [{ path: 'structuredContent.result.subLevelPath', equals: SUB_LEVEL, label: 'the sublevel removed' }, { path: 'structuredContent.result.wasLoaded', equals: true, label: 'it was loaded in the editor' }] },
   { scenario: 'INFO: the removed sublevel no longer streams', toolName: 'manage_level', arguments: { action: 'stream', levelPath: SUB_LEVEL }, expected: 'error|STREAMING_LEVEL_NOT_FOUND' },
   { scenario: 'Setup: add the sublevel back', toolName: 'manage_level', arguments: { action: 'add_sublevel', subLevelPath: SUB_LEVEL }, expected: 'success' },
