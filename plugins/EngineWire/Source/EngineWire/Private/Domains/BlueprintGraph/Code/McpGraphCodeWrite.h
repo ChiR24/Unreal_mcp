@@ -143,7 +143,9 @@ void OperatorHeadsToForms(TArray<FSExpr>& Exprs);
 /** One more exec output: the case Name on a switch on string or name, the next case on another switch, the next output
  *  on a sequence; false when the node takes none. */
 bool AddPin(UEdGraphNode* Node, const FString& Name);
-/** Node's exec output Name, the node grown (AddPin, 64 times at most) until it has one; null when it never does. */
+/** The most exec outputs GrownExecPin adds to reach one. */
+constexpr int32 MaxGrownPins = 64;
+/** Node's exec output Name, the node grown (AddPin, MaxGrownPins times at most) until it has one; null when it never does. */
 UEdGraphPin* GrownExecPin(UEdGraphNode* Node, const FString& Name);
 
 // ---- McpGraphCodeWritePlan.cpp ----

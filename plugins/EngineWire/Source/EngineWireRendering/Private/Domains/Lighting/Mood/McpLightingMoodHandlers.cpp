@@ -191,6 +191,13 @@ bool McpLightingHandlers::HandleLightingMood(UEngineWireSubsystem &Bridge, const
     if (FMath::Abs(Off) > 0.1) {
       Notes.Add(FString::Printf(TEXT("the exposure stopped %+.2f stops from the key: the tone curve cannot reach it in this view"), Off));
     }
+    double Clipped = 0;
+    const double AtKey = Off;
+    if (!HoldClipping(*World, Rig, View, Mood.Key, Off, Clipped, Renders)) {
+      Notes.Add(FString::Printf(TEXT("%.1f%% of the surfaces clip (a colour channel at its top) even a third of a stop under the key: the brightest ones are too bright for this mood (a darker or less saturated albedo, the sun turned off the view's axis with northYaw, or a lower exposureKey)"), 100 * Clipped));
+    } else if (Off != AtKey) {
+      Notes.Add(FString::Printf(TEXT("the exposure sits %+.2f stops from the key so no more than 1%% of the surfaces clip"), Off));
+    }
   }
   WriteMoodTags(Rig, Spec);
 

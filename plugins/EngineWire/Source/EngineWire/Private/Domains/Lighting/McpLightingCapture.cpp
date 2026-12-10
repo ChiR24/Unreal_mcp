@@ -1,5 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 #include "Domains/Lighting/McpLightingCapture.h"
+#include "Domains/Inspect/Look/McpLook.h"
 
 #include "Components/SceneCaptureComponent2D.h"
 #include "Engine/TextureRenderTarget2D.h"
@@ -31,11 +32,17 @@ TArray<FLinearColor> Steady(UWorld &World, const FVector &Location, const FRotat
     return Frame.Num() > 0 ? Sum / Frame.Num() : 0.0;
   };
   double Last = -1;
+  bool bCut = false;
+  // What the level has asked to build is finished first, and again after each frame: a material, mesh or texture this
+  // view draws for the first time is drawn as the engine's stand-in until it is built, so a frame that asked for one
+  // is not a settled frame (a lighting solve once measured 11% of a view lit, then 66% once the shaders were done).
+  McpLook::FinishBuilding(&World, FPlatformTime::Seconds() + 30.0, bCut);
   for (int32 Frame = 0; Resource && Frame < 16; ++Frame) {
     Camera->CaptureScene();
     Resource->ReadLinearColorPixels(Pixels);
+    const bool bBuilt = McpLook::FinishBuilding(&World, FPlatformTime::Seconds() + 30.0, bCut);
     const double Now = Mean(Pixels);
-    if (Frame > 0 && FMath::Abs(Now - Last) <= 0.005 * FMath::Max(Last, 1e-6)) {
+    if (!bBuilt && Frame > 0 && FMath::Abs(Now - Last) <= 0.005 * FMath::Max(Last, 1e-6)) {
       break;
     }
     Last = Now;

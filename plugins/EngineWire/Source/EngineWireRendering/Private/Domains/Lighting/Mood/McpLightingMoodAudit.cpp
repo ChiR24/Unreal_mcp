@@ -1,7 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 // audit_lighting_mood: the level rendered from the view and held to its mood, writing nothing. exposure: the frame's
 // log-average within a third of a stop of the key; ratio: the measured lighting ratio within a quarter of the mood's
-// (when a key light is up and lights some of the frame); clipping: at most 1% of the surfaces in view at white (a sky
+// (when a key light is up and lights some of the frame); clipping: at most 1% of the surfaces in view with a colour channel at its top (a sky
 // blown out round the sun is no fault); shadows: at most 5% of them crushed to black (20% at night); warmth: in a
 // warm mood the key at least 500 K warmer than the fill; sun: its height in the mood's band; rig: one sun and one moon
 // on the atmosphere, a real-time Sky Light and a manual, unbound exposure volume; looks: the mood's kept looks (or those
@@ -107,12 +107,12 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, const TSharedPtr<FJsonObject> &Payl
   const bool bFrame = bRenders && F.LogAverage > 0;
   const bool bMeasured = bFrame && MeasureRatio(World, Rig, View, F);
   const double Stops = bFrame ? FMath::Log2(F.LogAverage / KeyTarget(Mood.Key)) : 0;
-  R.Check(TEXT("exposure"), bFrame, FMath::Abs(Stops) <= 1.0 / 3.0, FString::Printf(TEXT("the frame sits %+.2f stops from the key %+g"), Stops, Mood.Key));
+  R.Check(TEXT("exposure"), bFrame, FMath::Abs(Stops) <= KeyToleranceStops, FString::Printf(TEXT("the frame sits %+.2f stops from the key %+g"), Stops, Mood.Key));
   const double KeyUp = FMath::Max(Up(Rig.Sun), Rig.Moon && Rig.Moon->GetLightComponent()->Intensity > 0 ? Up(Rig.Moon) : -90);
   const bool bKeyed = bMeasured && KeyUp > 0 && F.LitShare >= 0.02 && Mood.Ratio > 1.05;
   R.Check(TEXT("ratio"), bKeyed, FMath::Abs(F.Ratio / Mood.Ratio - 1) <= 0.25,
           FString::Printf(TEXT("lighting ratio %.2f:1 over %.0f%% of the frame; %s asks %g:1"), F.Ratio, 100 * F.LitShare, *Mood.Name, Mood.Ratio));
-  R.Check(TEXT("clipping"), bFrame, F.Clipped <= 0.01, FString::Printf(TEXT("%.1f%% of the surfaces at white"), 100 * F.Clipped));
+  R.Check(TEXT("clipping"), bFrame, F.Clipped <= MaxClippedShare, FString::Printf(TEXT("%.1f%% of the surfaces clipped (a colour channel at its top)"), 100 * F.Clipped));
   const double Crush = Mood.bMidnight ? 0.2 : 0.05;
   R.Check(TEXT("shadows"), bFrame, F.Crushed <= Crush, FString::Printf(TEXT("%.1f%% of the surfaces crushed to black (at most %g%%)"), 100 * F.Crushed, 100 * Crush));
   R.Check(TEXT("warmth"), bKeyed && Mood.bWarm, F.KeyCct < F.FillCct - 500,
