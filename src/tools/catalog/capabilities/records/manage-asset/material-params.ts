@@ -4,7 +4,7 @@
 // The material reads and the compile read BOTH (assetPath, then materialPath), so they declare both.
 
 import type { RecordSpec } from './builder.js';
-import { arr, arrObj, BLEND_MODE, bool, ex, LOW, MATERIAL_DOMAIN, num, READ, READ_POLICY, r, SHADING_MODEL, str, WRITE, WRITE_POLICY } from './builder.js';
+import { arr, arrObj, BLEND_MODE, bool, ex, LOW, MATERIAL_DOMAIN, num, READ, READ_POLICY, r, refObj, SHADING_MODEL, str, WRITE, WRITE_POLICY } from './builder.js';
 import { schema } from '../shared/record-presets.js';
 
 const MAT = str('Material /Game asset path.');
@@ -52,10 +52,13 @@ const MATERIAL_INFO_OK = schema({
   domain: str('Material domain, e.g. Surface, PostProcess, UI.'),
   blendMode: str('Blend mode, e.g. Opaque, Masked, Translucent.'),
   twoSided: bool('Whether the material renders two-sided.'),
+  shadingModel: str('Material: its shading model, or FromMaterialExpression when a graph node picks it.'),
+  propertyOverrides: refObj('MaterialInstance: the base properties it overrides (blendMode, shadingModel, twoSided), each only when overridden.'),
   description: str('Material function description.'),
   exposeToLibrary: bool('Whether a material function is exposed to the library.'),
   parameters: arrObj('Material parameters of every kind (name, type, nodeId). A texture parameter also carries texture (its default texture path, empty while none is set) and samplerType (Color, Normal, Masks, ...); a runtime virtual texture parameter carries its virtual texture under texture.'),
   inputs: arrObj('Material function inputs (name, type, nodeId).'),
+  expressions: arrObj('With filter all (the default) or expressions: every node of the graph (nodeId, type: its class, desc, x, y); a parameter, function input or function output also has name, a Custom node code, inputCount and additionalOutputCount. A reply over its size may page: page.field alone when the largest list is enough (every other list then comes whole on each page), page.lists when every list pages in turn. One node too large for a reply of its own (a Custom node with long code) is still refused with RESULT_TOO_LARGE.'),
 }, ['success']);
 
 const M = '/Game/Materials/M_Base';
