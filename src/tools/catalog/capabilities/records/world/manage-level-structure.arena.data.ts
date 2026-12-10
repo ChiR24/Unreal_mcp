@@ -7,7 +7,7 @@ import { ENVELOPE_AREA_PROPS } from '../gameplay/manage-character/camera-envelop
 import { buildWorldRecord } from './builder.js';
 
 const BOUNDARY = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } as const;
-const { maxPoints: _maxPoints, ...AREA } = ENVELOPE_AREA_PROPS;
+const { maxPoints: _maxPoints, from: _from, ...AREA } = ENVELOPE_AREA_PROPS;
 
 export const LEVEL_ARENA_RECORDS: readonly CapabilityRecordSource[] = [
   buildWorldRecord({

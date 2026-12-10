@@ -6,6 +6,7 @@
 #include "CollisionShape.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/ShapeComponent.h"
+#include "Components/SkinnedMeshComponent.h"
 #include "Components/SplineMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -45,15 +46,17 @@ bool McpIsSolidBody(const UPrimitiveComponent *Comp) {
 
 namespace {
 
-// Only a plain static mesh is checked shape to shape; instanced and skeletal
-// bodies need other paths.
+// A body with one body setup is checked shape to shape: a static mesh, a dynamic or procedural mesh, a box, sphere or
+// capsule component (a character's capsule against a mesh read "intersects by" the boxes' overlap: every pawn standing
+// inside a kerb ring round a square was "in" the kerb). Instanced and skeletal bodies need other paths.
 const UBodySetup *McpMeshBodySetup(const UPrimitiveComponent *Comp) {
-  const UStaticMeshComponent *Mesh = Cast<UStaticMeshComponent>(Comp);
-  if (!Mesh || Mesh->IsA<UInstancedStaticMeshComponent>() || !Mesh->GetStaticMesh() ||
-      !Comp->GetBodyInstance() || !Comp->GetBodyInstance()->IsValidBodyInstance()) {
+  if (Comp->IsA<UInstancedStaticMeshComponent>() || Comp->IsA<USkinnedMeshComponent>() || !Comp->GetBodyInstance() ||
+      !Comp->GetBodyInstance()->IsValidBodyInstance()) {
     return nullptr;
   }
-  return Mesh->GetStaticMesh()->GetBodySetup();
+  const UStaticMeshComponent *Mesh = Cast<UStaticMeshComponent>(Comp);
+  return Mesh ? (Mesh->GetStaticMesh() ? Mesh->GetStaticMesh()->GetBodySetup() : nullptr)
+              : const_cast<UPrimitiveComponent *>(Comp)->GetBodySetup();
 }
 
 // The engine queries with a body's convex shapes only, and a complex-as-simple

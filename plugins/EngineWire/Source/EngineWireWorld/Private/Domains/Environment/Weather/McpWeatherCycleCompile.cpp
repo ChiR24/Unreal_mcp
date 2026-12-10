@@ -53,13 +53,31 @@ T* Named(UWorld* World, const FString& Name, TFunctionRef<bool(T*)> Prefer)
     return First;
 }
 
-// A float property track of the binding, replaced by one that spans the day.
-FMovieSceneFloatChannel* FreshFloat(UMovieScene& Scene, const FGuid& Guid, const TCHAR* Name, FFrameNumber End)
+// A float property track of the actor binding's light or fog, replaced by one that spans the day. The property is its
+// component's, so the track goes on the component's own binding; an earlier compile's track of it on the actor's
+// binding (a path through RootComponent, which play wrote over the actor's RootComponent pointer) goes too.
+FMovieSceneFloatChannel* FreshFloat(ULevelSequence& Sequence, const FGuid& ActorGuid, const TCHAR* Name, FFrameNumber End)
 {
+    UMovieScene& Scene = *Sequence.GetMovieScene();
     FString Path = Name, Error;
-    const FProperty* Property = McpSequenceCinematics::ResolveBoundPropertyPath(&Scene, Guid, Path, Error);
+    FGuid Guid;
+    McpSequenceCinematics::FNewBinding Made;
+    const FProperty* Property = McpSequenceCinematics::ResolveBoundProperty(&Sequence, ActorGuid, Path, Guid, Made, Error);
     if (!Property || !Property->IsA<FFloatProperty>()) return nullptr;
-    if (UMovieSceneFloatTrack* Old = Scene.FindTrack<UMovieSceneFloatTrack>(Guid, Property->GetFName())) Scene.RemoveTrack(*Old);
+    Made.Keep();
+    // Found by property name, not FindTrack's path: the actor binding's tracks have the path RootComponent.<name>, and
+    // each of those compiles added another, its earlier one never found.
+    TArray<UMovieSceneFloatTrack*> Old;
+    for (const FGuid& Each : {ActorGuid, Guid})
+    {
+        const FMovieSceneBinding* Binding = Scene.FindBinding(Each);
+        for (UMovieSceneTrack* Track : Binding ? Binding->GetTracks() : TArray<UMovieSceneTrack*>())
+        {
+            UMovieSceneFloatTrack* Float = Cast<UMovieSceneFloatTrack>(Track);
+            if (Float && Float->GetPropertyName() == Property->GetFName()) Old.AddUnique(Float);
+        }
+    }
+    for (UMovieSceneFloatTrack* Track : Old) Scene.RemoveTrack(*Track);
     UMovieSceneFloatTrack* Track = Scene.AddTrack<UMovieSceneFloatTrack>(Guid);
     if (!Track) return nullptr;
     Track->SetPropertyNameAndPath(Property->GetFName(), Path);
@@ -149,6 +167,8 @@ bool HandleCompileWeatherCycle(UEngineWireSubsystem& Bridge, const FString& Requ
     const FString Path = GetJsonStringField(Payload, TEXT("sequencePath"), TEXT(""));
     if (!Path.StartsWith(TEXT("/"))) return Fail(TEXT("sequencePath names the level sequence to write, such as /Game/Weather/LS_Day."), TEXT("INVALID_ARGUMENT"));
     const double DayLength = FMath::Clamp(GetJsonNumberField(Payload, TEXT("dayLengthSeconds"), 600.0), 10.0, 86400.0);
+    // The hour play starts at, so the day can begin where the level's other clocks do (a crowd schedule's startHour).
+    const double StartHour = FMath::Fmod(FMath::Clamp(GetJsonNumberField(Payload, TEXT("startHour"), 0.0), 0.0, 24.0), 24.0);
     const TArray<EState> Day = States(Spec);
     double Sunrise = -1.0, Sunset = -1.0;
     const TArray<double> Hours = KeyHours(Spec, Day.Num(), GetJsonNumberField(Payload, TEXT("keyMinutes"), 30.0), Sunrise, Sunset);
@@ -193,11 +213,11 @@ bool HandleCompileWeatherCycle(UEngineWireSubsystem& Bridge, const FString& Requ
     Turned->SetMask(FMovieSceneTransformMask(EMovieSceneTransformChannel::Rotation));
     Turn->AddSection(*Turned);
     TArrayView<FMovieSceneDoubleChannel*> Rotation = Turned->GetChannelProxy().GetChannels<FMovieSceneDoubleChannel>();
-    FMovieSceneFloatChannel* SunPower = FreshFloat(*Scene, SunId, TEXT("Intensity"), End);
-    FMovieSceneFloatChannel* SunWarmth = FreshFloat(*Scene, SunId, TEXT("Temperature"), End);
+    FMovieSceneFloatChannel* SunPower = FreshFloat(*Sequence, SunId, TEXT("Intensity"), End);
+    FMovieSceneFloatChannel* SunWarmth = FreshFloat(*Sequence, SunId, TEXT("Temperature"), End);
     const FGuid SkyId = Sky ? McpSequenceCinematics::ResolveOrCreateBinding(Sequence, Sky) : FGuid();
-    FMovieSceneFloatChannel* SkyPower = Sky ? FreshFloat(*Scene, SkyId, TEXT("Intensity"), End) : nullptr;
-    FMovieSceneFloatChannel* FogDensity = Fog ? FreshFloat(*Scene, McpSequenceCinematics::ResolveOrCreateBinding(Sequence, Fog), TEXT("FogDensity"), End) : nullptr;
+    FMovieSceneFloatChannel* SkyPower = Sky ? FreshFloat(*Sequence, SkyId, TEXT("Intensity"), End) : nullptr;
+    FMovieSceneFloatChannel* FogDensity = Fog ? FreshFloat(*Sequence, McpSequenceCinematics::ResolveOrCreateBinding(Sequence, Fog), TEXT("FogDensity"), End) : nullptr;
     FMovieSceneBoolChannel* RainShown = Rain ? FreshVisibility(*Scene, McpSequenceCinematics::ResolveOrCreateBinding(Sequence, Rain), End) : nullptr;
     FMovieSceneBoolChannel* SnowShown = Snow ? FreshVisibility(*Scene, McpSequenceCinematics::ResolveOrCreateBinding(Sequence, Snow), End) : nullptr;
     double Yaw = 0.0;
@@ -241,7 +261,7 @@ bool HandleCompileWeatherCycle(UEngineWireSubsystem& Bridge, const FString& Requ
         Segments.Add(MakeShared<FJsonValueObject>(Row));
     }
     Scene->Modify();
-    // Played looping from the start of play.
+    // Played looping from the start of play, entering the day at startHour; each loop then runs the whole day.
     FString PlayerName;
     if (GetJsonBoolField(Payload, TEXT("playInGame"), true))
     {
@@ -255,6 +275,7 @@ bool HandleCompileWeatherCycle(UEngineWireSubsystem& Bridge, const FString& Requ
             Player->SetSequence(Sequence);
             Player->PlaybackSettings.bAutoPlay = true;
             Player->PlaybackSettings.LoopCount.Value = -1;
+            Player->PlaybackSettings.StartTime = static_cast<float>(DayLength * StartHour / 24.0);
             PlayerName = Label;
         }
     }
@@ -266,6 +287,7 @@ bool HandleCompileWeatherCycle(UEngineWireSubsystem& Bridge, const FString& Requ
     if (Sunrise >= 0.0) Result->SetNumberField(TEXT("sunriseHour"), FMath::RoundToDouble(Sunrise * 100.0) / 100.0);
     if (Sunset >= 0.0) Result->SetNumberField(TEXT("sunsetHour"), FMath::RoundToDouble(Sunset * 100.0) / 100.0);
     if (!PlayerName.IsEmpty()) Result->SetStringField(TEXT("player"), PlayerName);
+    if (!PlayerName.IsEmpty()) Result->SetNumberField(TEXT("startHour"), StartHour);
     Transaction.DescribeInto(Result);
     const TSharedPtr<FJsonObject> Proof = AuditCycle(*Sequence, World, Payload);
     Result->SetObjectField(TEXT("proof"), Proof);

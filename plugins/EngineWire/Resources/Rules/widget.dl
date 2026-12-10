@@ -1,8 +1,9 @@
 // audit_widget (McpWidgetAudit.h): a Widget Blueprint's layout at one screen size, the contrast of its texts, and its
 // MVVM bindings, judged. The widgets as drawn enter as facts (their boxes in screen pixels, how far each pokes out of
 // the screen and of the title-safe area, the size its text asks for against its box); so does each text's contrast
-// ratio, which k-means clustering of the pixels behind it measures in C++. Which widgets leave the screen, cut their
-// text, sit on one another or almost line up, and which texts read too faint, are rules. Two orders come from C++ in a
+// ratio, which C++ measures against what is drawn behind its glyphs, and each text none of whose glyphs show
+// (covered). Which widgets leave the screen, cut their text, sit on one another or almost line up, and which texts read
+// too faint or are covered, are rules. Two orders come from C++ in a
 // second pass the engine keeps up incrementally: the sweep along x the overlap check walks (sweep, from the candidates
 // derived here) and the closest near misses kept (kept, from the misses derived here), each sorted the way the C++
 // audit sorted them, so ties fall the same way. A binding's end is walked field by field in C++; whether its types
@@ -18,6 +19,7 @@
 .decl ancestor(i: number, a: number)
 .decl setting(name: symbol, value: float)            // safe_zone, min_target, near_miss
 .decl contrast(i: number, ratio: float, font: float, bold: number)
+.decl covered(i: number)                             // a text drawn under something opaque
 .decl sweep(p: number, i: number)
 .decl kept(rank: number, a: number, b: number)
 
@@ -117,6 +119,9 @@ large(i) :- contrast(i, _, f, 1), f >= 14.0.
 need(i, 3.0) :- large(i).
 need(i, 4.5) :- contrast(i, _, _, _), !large(i).
 finding(3, i, 0, "low_contrast", 2) :- contrast(i, r, _, _), need(i, n), r < n.
+// A text none of whose letters show, under a panel or button drawn over it: no contrast is judged (what covers it is
+// not what it is drawn on), and it is said, as a state the game swaps in later or a label hidden by mistake.
+finding(3, i, 1, "covered_text", 1) :- covered(i).
 
 // Section 4, per binding: a disabled one is only noted; a path whose head or a field is gone fails to compile; ends of
 // types that do not convert need a conversion function (a to_source binding converts the other way); a one-way or

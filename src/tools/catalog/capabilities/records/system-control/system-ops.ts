@@ -90,7 +90,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     domain: 'build',
     family: 'build',
     topics: ['write c++ code', 'write code in c++', 'c++ code', 'c++ actor code', 'c++ component code', 'write source file', 'write code to a file', 'write a .cpp file', 'write a header file', 'c++ source file', 'c++ header file', 'implement a c++ class', 'fill in a c++ class', 'add a function to a c++ class', 'gameplay logic in c++', 'edit c++ class', 'change c++ code', 'add a uproperty', 'add a ufunction', 'edit header', 'edit source file', 'live coding compile', 'recompile module', 'change native class'],
-    summary: 'Write or edit a C++ class in a project module and compile it in the editor: header and source give a file\'s whole new text (a class create_cpp_class made gets its body this way), and each edit replaces one exact piece of text in its header or .cpp (<Name>.h, <Name>.cpp, as create_cpp_class names them), which must stand there exactly once (TEXT_NOT_FOUND, TEXT_NOT_UNIQUE); every edit is checked before a file is written, so a refused one changes nothing. Then the module compiles as the editor compiles it: Live Coding where the session has it, else the engine\'s hot reload (recompile, reload, re-instance what used the old class). compile false only writes the files, for a build outside the editor (run_ubt). A failed compile (COMPILE_FAILED) leaves the edits written and lists the compiler\'s error lines under errors. Needs an explicit consent grant, as execute_python does: the compiled code runs in the editor.',
+    summary: 'Write or edit a C++ class in a project module and compile it in the editor: header and source give a file\'s whole new text (a class create_cpp_class made gets its body this way), and each edit replaces one exact piece of text in its header or .cpp (<Name>.h, <Name>.cpp, as create_cpp_class names them), which must stand there exactly once (TEXT_NOT_FOUND, TEXT_NOT_UNIQUE); every edit is checked before a file is written, so a refused one changes nothing. Then the module compiles as the editor compiles it: Live Coding where the session has it, else the engine\'s hot reload (recompile, reload, re-instance what used the old class). compile false only writes the files, for a build outside the editor (run_ubt). A failed compile (COMPILE_FAILED) leaves the edits written and lists the compiler\'s error lines under errors. Needs an explicit consent grant, as execute_python does: the compiled code runs in the editor. Sending header, source or edits needs Destructive scope as well as Write, and a caller held to path prefixes is refused (PATH_NOT_PERMITTED): the Source folder is under none of them.',
     whenToUse: ['A project C++ class needs its body written, a new property or function, or other code changes, and the editor must pick it up.', 'A class create_cpp_class just made must get its real header and .cpp.'],
     whenNotToUse: [
       'A new class is wanted (use create_cpp_class).',
@@ -106,7 +106,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
           type: 'object',
           properties: {
             file: { type: 'string', enum: ['header', 'source'], description: 'header (<Name>.h) or source (<Name>.cpp).' },
-            find: { type: 'string', description: 'Non-empty text that stands exactly once in that file, as the edits before this one left it.' },
+            find: { type: 'string', description: 'Non-empty text that stands exactly once in that file, as the edits before this one left it (read_cpp_class shows it). A find over several lines that stands nowhere as written is matched with each \\n standing for the line break there, \\n or \\r\\n, and its replace takes the line ending most of the matched lines have.' },
             replace: { type: 'string', description: 'Its replacement; empty removes it.' },
           },
           required: ['file', 'find', 'replace'],
@@ -133,8 +133,9 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     },
     outputRequired: [],
     effect: 'write',
-    // Compiled into the editor, the code runs with the editor's full rights, as a Python script does: the same consent.
-    policyOverride: { consent: 'explicit' },
+    // Compiled into the editor, the code runs with the editor's full rights, as a Python script does: the same consent,
+    // and new code needs Destructive as well as Write, since it can delete what Write cannot.
+    policyOverride: { consent: 'explicit', raisedBy: { header: 'destructive', source: 'destructive', edits: 'destructive' } },
     behavior: { longRunning: true },
     costLatency: 'long-running',
     costResources: 'high',
@@ -658,7 +659,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     // The capabilities do the editor's work with what Python cannot give a caller: a receipt naming each actor and
     // asset changed, one undo step, placement and data checks, expectations and the ledger. Python is for what no
     // capability does yet, and each run says which capabilities cover the calls it made.
-    summary: 'Run Python in the editor, for what no capability does: inline code (1 MB at most) or a .py file inside the project (a path outside it, or reached through a symlink, is SECURITY_VIOLATION). Needs the Python Editor Script Plugin (PYTHON_NOT_AVAILABLE otherwise) and an explicit consent grant; dialogs answer their default. The reply gives what the script printed (output), the traceback when it raised (error), and coveredBy: the capabilities that do what each of its editor calls did, which answer with receipts, undo and checks a script does not get.',
+    summary: 'Run Python in the editor, for what no capability does: inline code (1 MB at most) or a .py file inside the project (a path outside it, or reached through a symlink, is SECURITY_VIOLATION). Needs the Python Editor Script Plugin (PYTHON_NOT_AVAILABLE otherwise), Write and Destructive scope and an explicit consent grant; a caller held to path prefixes is refused (PATH_NOT_PERMITTED), since a script is held to no path. Dialogs answer their default. The reply gives what the script printed (output), the traceback when it raised (error), and coveredBy: the capabilities that do what each of its editor calls did, which answer with receipts, undo and checks a script does not get.',
     whenToUse: [
       'No capability does the editor work (search found none that fits): the run is kept as a capability gap (list_capability_gaps) so one can be built.',
     ],
@@ -692,8 +693,9 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     // The one capability that can do anything at all was also the least gated:
     // creating a material needed a single-use explicit grant while running
     // arbitrary editor-side Python needed none. Requiring a grant here puts the
-    // gate back where the blast radius actually is.
-    policyOverride: { consent: 'explicit' },
+    // gate back where the blast radius actually is. A script can delete what Write
+    // cannot, so code or a file needs Destructive as well.
+    policyOverride: { consent: 'explicit', raisedBy: { code: 'destructive', file: 'destructive' } },
     behavior: { longRunning: true },
     costLatency: 'long-running',
     costResources: 'medium',
@@ -876,7 +878,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       path: { type: 'string', description: 'Another single asset or folder path; validated alongside assetPath when both are given.' },
       recursive: { type: 'boolean', description: 'For a folder path, include its subfolders (default true).' },
       dataValidation: { type: 'boolean', description: 'Also run Data Validation on every asset that loads (default false): an asset row gains dataValidation (valid, invalid or notValidated, the last when no validator checks that kind of asset) with its errors and warnings, a folder row the count of each verdict and issues (up to 20 assets with errors or warnings). An invalid asset makes its row invalid. Blueprints are also read by lint_blueprint\'s rules (lines starting EngineWire lint; a While Loop that never ends is an error). Refused (DATAVALIDATION_PLUGIN_NOT_ENABLED, nothing checked) where the project has turned the Data Validation plugin off.' },
-      materialUsage: { type: 'boolean', description: 'Also list the material usage flags the assets\' meshes need and their materials lack (default false): a Nanite static mesh\'s slots, a skeletal mesh\'s, and a Blueprint\'s mesh components (Nanite, instanced, spline or skeletal), as materialUsage [{material, usage, property, unsaved, component, asset}] (a folder: at most 40, with materialUsageCount). The editor sets such a flag only while it draws the mesh outside play, so a mesh that only appears in play draws the default material there and in a cooked game; set property true on the material (inspect set_property) to fix one. unsaved true: the editor set the flag (drawing a preview or loading a mesh sets it) but it is not on disk yet; save that material (control_editor save_all with assetPaths). On UE 5.8 a material instance holds its own flags, so material can name the instance. A missing flag makes its row invalid.' },
+      materialUsage: { type: 'boolean', description: 'Also list the material usage flags the assets\' meshes need and their materials lack (default false): a Nanite static mesh\'s slots, a skeletal mesh\'s, a Blueprint\'s mesh components and a map\'s placed actors\' components (Nanite, instanced, spline or skeletal; a map\'s rows name the component as <actor label>.<component>), as materialUsage [{material, usage, property, unsaved, component, asset}] (a folder: at most 40, with materialUsageCount). The editor sets such a flag only while it draws the mesh outside play, so a mesh that only appears in play draws the default material there and in a cooked game; set property true on the material (inspect set_property) to fix one. unsaved true: the editor set the flag (drawing a preview or loading a mesh sets it) but it is not on disk yet; save that material (control_editor save_all with assetPaths). On UE 5.8 a material instance holds its own flags, so material can name the instance. A missing flag makes its row invalid.' },
     },
     required: [],
     outputProps: {

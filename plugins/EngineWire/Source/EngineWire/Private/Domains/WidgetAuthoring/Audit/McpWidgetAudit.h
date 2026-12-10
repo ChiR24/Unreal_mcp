@@ -5,6 +5,7 @@
 class FJsonValue;
 class UUserWidget;
 class UWidgetBlueprint;
+namespace WidgetAuthoringHelpers { struct FMcpTextLayers; }
 
 // manage_blueprint audit_widget: a Widget Blueprint laid out offscreen at several screen sizes (the preview's draw) and
 // checked the way a UI reviewer would: what leaves the screen or the safe area, text cut off by its box, widgets on top
@@ -37,7 +38,10 @@ struct FItem
     float FontSize = 0.f;
     bool bBold = false;
     bool bColorSet = false; // Color is the text's own (not inherited from its parent)
+    bool bTextBlock = false; // a text block (not a rich text): the drawing's text layers hold it
     FLinearColor Color = FLinearColor::White;
+    float OutlineSize = 0.f; // the font's outline, Slate units: one this wide is the halo the letters read against
+    FLinearColor OutlineColor = FLinearColor::Black;
     bool bFocusable = false; // takes keyboard and gamepad focus (and is enabled)
     // Navigation per direction (left, right, up, down): escape (empty), explicit, wrap, stop or custom, and for explicit
     // the name of the widget it goes to.
@@ -68,10 +72,12 @@ TArray<FItem> Collect(UUserWidget& Widget, TArray<FString>* OutHidden = nullptr)
 
 /** Layout and contrast findings for Items on a screen of Size pixels, judged by rule set widget (Resources/Rules/
  *  widget.dl): off_screen, clipped_text, unsafe, small_target, overlap, misaligned, and low_contrast for each text
- *  against the pixels around it (Pixels raw, alpha 0 where nothing drew; none: contrast is not checked). False with
- *  OutError when the rule set did not load or refused a fact. */
+ *  against the pixels around it (Pixels raw, alpha 0 where nothing drew; none: contrast is not checked). With Layers
+ *  (McpDrawWidget's text layers) a text block is measured against what is drawn behind its glyphs, and one drawn under
+ *  something opaque is covered_text, not judged against what covers it. False with OutError when the rule set did not
+ *  load or refused a fact. */
 bool CheckScreen(const TArray<FItem>& Items, const TArray<FColor>& Pixels, FIntPoint Size, const FOptions& Options, TArray<FFinding>& Out,
-                 FString* OutError = nullptr);
+                 FString* OutError = nullptr, const WidgetAuthoringHelpers::FMcpTextLayers* Layers = nullptr);
 
 /** unreachable_focus and focus_trap findings (McpWidgetAuditFocus.cpp): gamepad and arrow-key navigation from the first
  *  focusable widget, searched with McpModelCheck. False when a custom navigation rule leaves it unmodelled, or the model

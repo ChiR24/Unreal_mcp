@@ -40,6 +40,7 @@ TArray<FLinearColor> McpCapturePass(UWorld *World, const FVector &Location, cons
     // asserts before), and half floats would round depth to tens of cm.
     Target->RenderTargetFormat = RTF_RGBA32f;
     Target->InitAutoFormat(Size.X, Size.Y);
+    EncodeAsDisplayForMcp(*Target); // a final colour as the screen gets it
     Target->UpdateResourceImmediate(true);
     USceneCaptureComponent2D *Capture = NewObject<USceneCaptureComponent2D>(GetTransientPackage());
     Capture->bCaptureEveryFrame = false;

@@ -166,6 +166,11 @@ bool UEngineWireSubsystem::HandleControlActorGetComponents(
       continue;
     TSharedPtr<FJsonObject> Entry = McpHandlerUtils::CreateResultObject();
     Entry->SetStringField(TEXT("name"), Comp->GetName());
+    // The actor's property that holds it, where that is another name (PointLightComponent holds LightComponent0).
+    const FName Held = McpComponentPropertyName(Found, Comp);
+    if (!Held.IsNone() && !Held.ToString().Equals(Comp->GetName(), ESearchCase::IgnoreCase)) {
+      Entry->SetStringField(TEXT("property"), Held.ToString());
+    }
     Entry->SetStringField(TEXT("class"), Comp->GetClass()
                                              ? Comp->GetClass()->GetPathName()
                                              : TEXT(""));
@@ -237,14 +242,12 @@ bool UEngineWireSubsystem::HandleControlActorRemoveComponent(
 
   // Only the component the caller named: the lookup also accepts a prefix or part of the path, which for a removal
   // took "Mesh" to StaticMeshComponent0. A near miss is named back instead.
-  UActorComponent* Component = FindComponentByName(Actor, ComponentName);
-  const bool bExact = Component && (Component->GetName().Equals(ComponentName, ESearchCase::IgnoreCase) ||
-                                    Component->GetPathName().EndsWith(TEXT(".") + ComponentName, ESearchCase::IgnoreCase) ||
-                                    Component->GetPathName().EndsWith(TEXT(":") + ComponentName, ESearchCase::IgnoreCase));
-  if (!bExact) {
+  UActorComponent* Component = McpFindComponentExactly(Actor, ComponentName);
+  if (!Component) {
+    const UActorComponent* Near = FindComponentByName(Actor, ComponentName);
     SendAutomationError(Socket, RequestId,
-                        Component ? FString::Printf(TEXT("No component named %s; did you mean %s?"), *ComponentName, *Component->GetName())
-                                  : FString::Printf(TEXT("Component not found: %s"), *ComponentName),
+                        Near ? FString::Printf(TEXT("No component named %s; did you mean %s?"), *ComponentName, *Near->GetName())
+                             : McpNoComponentMessage(Actor, ComponentName),
                         TEXT("COMPONENT_NOT_FOUND"));
     return true;
   }

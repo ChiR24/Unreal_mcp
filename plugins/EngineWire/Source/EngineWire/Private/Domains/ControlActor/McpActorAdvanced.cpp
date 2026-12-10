@@ -229,7 +229,7 @@ bool UEngineWireSubsystem::HandleControlActorCallFunction(
     AActor* Owner = Cast<AActor>(Target);
     UActorComponent* Component = Owner ? FindComponentByName(Owner, ComponentName) : nullptr;
     if (!Component) {
-      SendAutomationError(Socket, RequestId, FString::Printf(TEXT("Component not found on %s: %s"), *ActorName, *ComponentName), TEXT("COMPONENT_NOT_FOUND"));
+      SendAutomationError(Socket, RequestId, McpNoComponentMessage(Owner, ComponentName), TEXT("COMPONENT_NOT_FOUND"));
       return true;
     }
     Target = Component;

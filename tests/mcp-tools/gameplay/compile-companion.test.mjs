@@ -5,7 +5,7 @@
 // teleports on the nav mesh. A leader faster than the companion runs fails the follow, a retune through every value
 // still proves, the mount gets its controls and its key, and bad requests are refused.
 // The placed pet is kept as a Play test and holds in the running game, following the player from the level's one
-// Player Start.
+// Player Start; in Play get_live_ai_state reads where its path following takes it, though it runs no tree.
 // (tests/mcp-tools/gameplay/compile-companion.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -71,6 +71,15 @@ const testCases = [
     { path: 'structuredContent.result.results.0.verdict', equals: 'pass', label: 'pass' },
   ] },
   { scenario: 'Cleanup: the kept test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:petTest}' }, expected: 'success' },
+  // In Play the pet runs no Behavior Tree: its live state is where its path following takes it and how it moves.
+  { scenario: 'Setup: start Play with the pet', toolName: 'control_editor', arguments: { action: 'play' }, expected: 'success', timeoutMs: 40000 },
+  { scenario: 'READ: get_live_ai_state reads the pet\'s movement though it runs no tree', toolName: 'manage_ai', arguments: { action: 'get_live_ai_state', actorName: `MCP_Pet_${ts}` }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.treeRunning', equals: false, label: 'no tree' },
+    { path: 'structuredContent.result.movement.status', exists: true, label: 'its path following read' },
+    { path: 'structuredContent.result.movement.speed', gte: 0, label: 'its speed read' },
+    { path: 'structuredContent.result.movement.movementMode', equals: 'Walking', label: 'walking' },
+  ] },
+  { scenario: 'Cleanup: stop Play', toolName: 'control_editor', arguments: { action: 'stop' }, expected: 'success' },
   { scenario: 'AUDIT: a leader faster than it runs leaves it behind', toolName: 'manage_ai', arguments: { action: 'audit_companion', blueprintPath: PET, start: START, leaderSpeed: 900, leaderHalfHeight: 90, routeRadius: 2000, stops: 2, seed: 5, settleSeconds: 3 }, expected: 'success', timeoutMs: 240000, assertions: [
     { path: 'structuredContent.result.verdict', equals: 'fail', label: 'fail' },
     { path: 'structuredContent.result.rules.follow.failed', gte: 1, label: 'the follow fails' },

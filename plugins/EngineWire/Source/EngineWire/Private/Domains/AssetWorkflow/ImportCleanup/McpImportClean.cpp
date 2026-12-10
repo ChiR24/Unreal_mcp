@@ -12,6 +12,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
 #include "EngineWireSubsystem.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "ObjectTools.h"
@@ -79,7 +80,14 @@ bool HandleCleanImport(UEngineWireSubsystem *Bridge, const FString &RequestId, c
   const FSpec Spec = SpecOf(Payload);
   const TSet<FString> Asked = RulesAsked(Payload);
   const bool bSave = GetJsonBoolField(Payload, TEXT("save"), true);
-  // A duplicate is fixed by deleting it from disk and saving what referred to it, so it cannot be done unsaved.
+  // A duplicate is fixed by deleting it from disk: Destructive scope as well as the record's Write, judged before anything
+  // changes.
+  if (Asked.Contains(TEXT("duplicate")) && !McpCapabilityPrincipal::ActiveRequestHoldsScope(EMcpCapabilityScope::Destructive)) {
+    Bridge->SendAutomationError(Socket, RequestId, TEXT("Fixing duplicates deletes them, which needs Destructive scope; this "
+                                "caller does not hold it. Nothing was changed: leave duplicate out of fix."), TEXT("SCOPE_NOT_GRANTED"));
+    return true;
+  }
+  // It also saves what referred to it, so it cannot be done unsaved.
   if (!bSave && Asked.Contains(TEXT("duplicate"))) {
     Bridge->SendAutomationError(Socket, RequestId, TEXT("Fixing duplicates deletes them and saves the assets that referred to them, "
                                 "which save false forbids: pass save true, or leave duplicate out of fix."), TEXT("INVALID_ARGUMENT"));

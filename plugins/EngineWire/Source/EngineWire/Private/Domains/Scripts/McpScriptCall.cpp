@@ -126,7 +126,12 @@ bool FRunner::Dispatch(int32 Line, const FMcpGatewayExecutePlan& Plan, const FSt
     FMcpResponseCaptureRegistry& Capture = FMcpResponseCaptureRegistry::Get();
     // The caller's principal under the step's id too: work a step does later in a bracket of its own (RunLatentReply, as
     // an import does) is held to the caller's paths there, as the direct call's is.
-    McpPrequeueGate::RememberRequestPrincipal(StepId, Principal);
+    if (!McpPrequeueGate::RememberRequestPrincipal(StepId, Principal))
+    {
+        Steps.Last().ErrorCode = TEXT("AUTOMATION_QUEUE_FULL");
+        Steps.Last().Message = TEXT("too many calls are open in the editor to start it; nothing ran");
+        return Fail(Line, Steps.Last().ErrorCode, FString::Printf(TEXT("%s: %s."), *Plan.CapabilityId, *Steps.Last().Message));
+    }
     // Captured but no batch step: the handler opens its own undo step and recompiles, as for a direct call; placement
     // is checked once for the whole script by this request's change watch.
     Capture.Begin(StepId, false);
@@ -160,6 +165,12 @@ bool FRunner::Resume(const FMcpCapturedResponse& Reply)
         // Still running at the deadline: its work goes on past this reply and past the rollback (an import's asset lands
         // afterwards), so running the call again unread repeats it: say what to read back first.
         bDeferred = true;
+        // No longer awaited: the reply it still sends ends the call then, and its caller with it (kept till then for
+        // the work it does on the way); one already over ends now.
+        if (FMcpResponseCaptureRegistry::Get().Abandon(StepId))
+        {
+            McpPrequeueGate::ForgetRequestPrincipal(StepId);
+        }
         Step.ErrorCode = TEXT("STEP_DEFERRED");
         Step.Message = TEXT("it answers later and was still running at the deadline (deadlineMs), so the script stopped here, but its work goes on and may finish after the script returns (an import still lands its assets): read back what it makes, such as asset.list on its folder, before running it again as its own call");
         return Fail(Step.Line, TEXT("SCRIPT_DEADLINE"), FString::Printf(TEXT("%s: %s."), *Step.Capability, *Step.Message));
@@ -167,6 +178,15 @@ bool FRunner::Resume(const FMcpCapturedResponse& Reply)
     McpPrequeueGate::ForgetRequestPrincipal(StepId);
     // A reply sent outside every request's brackets: what made it was no request's, so undo may not reach it.
     bOutside |= !Reply.bInRequest;
+    // What the engine warned of in those brackets (an ensure on the way, an asset it could not find), which this request's
+    // reply cannot see: kept by line, as the step's own warnings are.
+    for (const FString& Warning : Reply.LoggedWarnings)
+    {
+        if (Warnings.Num() < MaxWarnings)
+        {
+            Warnings.AddUnique(FString::Printf(TEXT("line %d (%s): %s"), Step.Line, *Step.Capability, *Warning));
+        }
+    }
     // Judged by the errors the engine logged in the brackets the reply came in, as an in-process step is by this one's.
     TSharedPtr<FJsonValue> Out;
     if (!Settle(Reply, Reply.LoggedErrors.Num(), Reply.LoggedErrors, WaitSchema, Out))
