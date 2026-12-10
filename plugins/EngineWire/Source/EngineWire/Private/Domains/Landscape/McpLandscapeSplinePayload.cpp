@@ -262,7 +262,7 @@ bool McpApplyLandscapeSplinesToTerrain(ALandscape *Landscape, const TSharedPtr<F
 #endif
         Layer = McpFindLandscapeSplinesLayer(Landscape);
     }
-    const TCHAR *Note = nullptr;
+    FString Note;
     if (!Layer)
     {
         Note = bCreated ? TEXT("The engine refused to add a Splines edit layer, the only layer splines shape the terrain through.")
@@ -274,7 +274,7 @@ bool McpApplyLandscapeSplinesToTerrain(ALandscape *Landscape, const TSharedPtr<F
     }
     else if (!FApp::CanEverRender())
     {
-        Note = TEXT("The editor runs without rendering, so the edit layers are never merged into the terrain.");
+        Note = LandscapeUnmergedNote(Landscape, TEXT("The splines shape the terrain when the layers merge (saving the level keeps them)"));
     }
     if (Layer)
     {
@@ -286,11 +286,11 @@ bool McpApplyLandscapeSplinesToTerrain(ALandscape *Landscape, const TSharedPtr<F
         Resp->SetBoolField(TEXT("splinesLayerCreated"), bCreated);
         Landscape->RequestSplineLayerUpdate();
     }
-    if (Note)
+    if (!Note.IsEmpty())
     {
         Resp->SetStringField(TEXT("terrainNote"), Note);
     }
-    bOutMerge = Layer && !Note;
+    bOutMerge = Layer && Note.IsEmpty();
     return bOutMerge;
 }
 

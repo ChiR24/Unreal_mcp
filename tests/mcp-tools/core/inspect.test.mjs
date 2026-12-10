@@ -7,6 +7,7 @@ const ts = Date.now();
 
 const ACTOR = `MCP_InspectActor_${ts}`;
 const DELETE_ACTOR = `MCP_InspectDelete_${ts}`;
+const CAPTURE = `MCP_InspectCapture_${ts}`;
 const COMPONENT = `MCPInspectLight_${ts}`;
 const TAG = `MCPInspectTag_${ts}`;
 const SNAPSHOT = `MCPInspectSnapshot_${ts}`;
@@ -16,6 +17,8 @@ const BP_PATH = `${TEST_FOLDER}/${BP_NAME}`;
 const TEST_MESH = '/Game/MCPTest/TestMesh';
 const TEST_MATERIAL = '/Game/MCPTest/TestMat';
 const ENGINE_DEFAULT_TEXTURE = '/Engine/EngineResources/DefaultTexture.DefaultTexture';
+const TEMPLATE_LEVEL = '/Engine/Maps/Templates/Template_Default';
+const OPEN_WORLD_LEVEL = '/Engine/Maps/Templates/OpenWorld';
 const INSIDE_OUT_BOX = `MCP_InsideOutBox_${ts}`;
 const INSIDE_OUT_MESH = `${TEST_FOLDER}/SM_InsideOut_${ts}`;
 const INSIDE_OUT_IMPORT = `${TEST_FOLDER}/SM_InsideOutImport_${ts}`;
@@ -39,7 +42,25 @@ const testCases = [
   { scenario: 'INFO: get_mesh_details', toolName: 'inspect', arguments: { action: 'get_mesh_details', objectPath: TEST_MESH }, expected: 'success', assertions: [{ path: 'structuredContent.result.materialSlots.0.triangles', gte: 1, label: 'slot 0 draws triangles in LOD0' }] },
   { scenario: 'INFO: get_texture_details', toolName: 'inspect', arguments: { action: 'get_texture_details', objectPath: ENGINE_DEFAULT_TEXTURE }, expected: 'success' },
   { scenario: 'INFO: get_material_details', toolName: 'inspect', arguments: { action: 'get_material_details', objectPath: TEST_MATERIAL }, expected: 'success' },
-  { scenario: 'INFO: get_level_details', toolName: 'inspect', arguments: { action: 'get_level_details' }, expected: 'success' },
+  { scenario: 'INFO: get_level_details', toolName: 'inspect', arguments: { action: 'get_level_details' }, expected: 'success', assertions: [{ path: 'structuredContent.result.open', equals: true, label: 'the open level' }] },
+  // A level named by objectPath that is not open is read from its file without opening it, then unloaded again.
+  { scenario: 'INFO: get_level_details reads a level that is not open', toolName: 'inspect', arguments: { action: 'get_level_details', objectPath: TEMPLATE_LEVEL }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.open', equals: false, label: 'not the open level' },
+    { path: 'structuredContent.result.packageName', equals: TEMPLATE_LEVEL, label: 'the level named' },
+    { path: 'structuredContent.result.readFrom', equals: 'file', label: 'read from its file' },
+    { path: 'structuredContent.result.actorCount', gte: 2, label: 'its actors counted' },
+    { path: 'structuredContent.result.actors.0.class', exists: true, label: 'and listed' },
+  ] },
+  { scenario: 'INFO: get_level_details reads it from its file again (the first read unloaded it)', toolName: 'inspect', arguments: { action: 'get_level_details', objectPath: `${TEMPLATE_LEVEL}.Template_Default` }, expected: 'success', assertions: [{ path: 'structuredContent.result.readFrom', equals: 'file', label: 'not left in memory' }] },
+  // A World Partition level: its actor files are counted from the asset registry and only the listed page is loaded.
+  { scenario: 'INFO: inspect_object level pages a World Partition level that is not open', toolName: 'inspect', arguments: { action: 'inspect_object', objectKind: 'level', objectPath: OPEN_WORLD_LEVEL, limit: 2, offset: 1 }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.isWorldPartition', equals: true, label: 'a World Partition level' },
+    { path: 'structuredContent.result.actors', length: 2, label: 'one page of two actors' },
+    { path: 'structuredContent.result.hasMore', equals: true, label: 'more to read' },
+    { path: 'structuredContent.result.nextOffset', equals: 3, label: 'from the next offset' },
+  ] },
+  { scenario: 'ERROR: get_level_details for a level that does not exist', toolName: 'inspect', arguments: { action: 'get_level_details', objectPath: `${TEST_FOLDER}/L_NoSuchLevel_${ts}` }, expected: 'error|LEVEL_NOT_FOUND' },
+  { scenario: 'ERROR: get_level_details for an asset that is not a level', toolName: 'inspect', arguments: { action: 'get_level_details', objectPath: TEST_MATERIAL }, expected: 'error|NOT_A_LEVEL' },
   { scenario: 'INFO: raycast_mesh meets the cube face and misses above it', toolName: 'inspect', arguments: { action: 'raycast_mesh', meshPath: '/Engine/BasicShapes/Cube', rays: [{ origin: { x: 200, y: 0, z: 0 }, direction: { x: -1, y: 0, z: 0 } }, { origin: { x: 200, y: 0, z: 200 }, direction: { x: -2, y: 0, z: 0 } }] }, expected: 'success', assertions: [{ path: 'structuredContent.result.hitCount', equals: 1, label: 'one ray hits' }, { path: 'structuredContent.result.hits.0.distance', approximately: 150, tolerance: 0.01, label: 'the +X face is 50 cm out' }, { path: 'structuredContent.result.hits.1.hit', equals: false, label: 'the ray above misses' }] },
   { scenario: 'INFO: raycast_mesh takes {start, end} lines and stops each at its end', toolName: 'inspect', arguments: { action: 'raycast_mesh', meshPath: '/Engine/BasicShapes/Cube', rays: [{ start: { x: 200, y: 0, z: 0 }, end: { x: -200, y: 0, z: 0 } }, { start: { x: 200, y: 0, z: 0 }, end: { x: 100, y: 0, z: 0 } }] }, expected: 'success', assertions: [{ path: 'structuredContent.result.hitCount', equals: 1, label: 'only the line that reaches the face hits' }, { path: 'structuredContent.result.hits.0.distance', approximately: 150, tolerance: 0.01, label: 'the +X face is 150 cm from start' }, { path: 'structuredContent.result.hits.1.hit', equals: false, label: 'the line ending short of the face misses' }] },
   { scenario: 'ERROR: raycast_mesh refuses a ray with neither form', toolName: 'inspect', arguments: { action: 'raycast_mesh', meshPath: '/Engine/BasicShapes/Cube', rays: [{ origin: { x: 200, y: 0, z: 0 } }] }, expected: 'error|INVALID_ARGUMENT' },
@@ -97,6 +118,14 @@ const testCases = [
     { path: 'structuredContent.result.targets', length: 2, label: 'one row per target' },
   ] },
   { scenario: 'ERROR: set_property refuses a watch that does not resolve, before writing', toolName: 'inspect', arguments: inspectActor('set_property', { propertyName: 'InitialLifeSpan', value: 0, markDirty: false, watch: { propertyName: 'NoSuchWatchedProperty' } }), expected: 'error|PROPERTY_NOT_FOUND' },
+  // An actor reference, or a list of them, is set by the name every other action gives an actor; an element naming no
+  // actor is refused instead of written as None.
+  { scenario: 'Setup: a scene capture to show only chosen actors', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Script/Engine.SceneCapture2D', actorName: CAPTURE, location: { x: -400, y: 0, z: 200 } }, expected: 'success|already exists' },
+  { scenario: 'CONFIG: set_property sets ShowOnlyActors by actor label', toolName: 'inspect', arguments: { action: 'set_property', actorName: CAPTURE, propertyName: 'CaptureComponent2D.ShowOnlyActors', value: [ACTOR] }, expected: 'success' },
+  { scenario: 'VERIFY: ShowOnlyActors holds the actor, not None', toolName: 'inspect', arguments: { action: 'get_property', actorName: CAPTURE, propertyName: 'CaptureComponent2D.ShowOnlyActors' }, expected: 'success', assertions: [{ path: 'structuredContent.result.value', length: 1, label: 'one actor' }, { path: 'structuredContent.result.value.0', notIncludes: 'None', label: 'the label resolved to the actor' }] },
+  { scenario: 'ERROR: set_property refuses a ShowOnlyActors name that is no actor', toolName: 'inspect', arguments: { action: 'set_property', actorName: CAPTURE, propertyName: 'CaptureComponent2D.ShowOnlyActors', value: [ACTOR, `MCP_NoSuchActor_${ts}`] }, expected: 'error|element 1' },
+  { scenario: 'VERIFY: the refused write left ShowOnlyActors as it was', toolName: 'inspect', arguments: { action: 'get_property', actorName: CAPTURE, propertyName: 'CaptureComponent2D.ShowOnlyActors' }, expected: 'success', assertions: [{ path: 'structuredContent.result.value', length: 1, label: 'still the one actor' }] },
+  { scenario: 'Cleanup: delete the scene capture', toolName: 'control_actor', arguments: { action: 'delete', actorName: CAPTURE }, expected: 'success|not found' },
   { scenario: 'INFO: get_property via name/propertyPath aliases', toolName: 'inspect', arguments: { action: 'get_property', name: ACTOR, propertyPath: 'InitialLifeSpan' }, expected: 'success', assertions: [{ path: 'structuredContent.result.value', equals: 0, label: 'propertyPath alias reads property set through propertyName' }] },
   { scenario: 'INFO: get_components', toolName: 'inspect', arguments: inspectActor('get_components'), expected: 'success' },
   { scenario: 'INFO: get_components narrowed by componentNames', toolName: 'inspect', arguments: inspectActor('get_components', { componentNames: ['NoSuchComponent'] }), expected: 'success', assertions: [{ path: 'structuredContent.result.missingComponents.0', equals: 'NoSuchComponent', label: 'a name no component has is reported' }] },
@@ -144,7 +173,11 @@ const testCases = [
     { path: 'structuredContent.result.targets', length: 3, label: 'one row per object asked' },
     { path: 'structuredContent.result.targets.1.objectPath', equals: BP_PATH, label: 'in the order given' },
     { path: 'structuredContent.result.targets.2.error', exists: true, label: 'an object that cannot be read says why, the others still answer' },
+    { path: 'structuredContent.result.targets.2.errorCode', equals: 'OBJECT_NOT_FOUND', label: 'and carries its code' },
   ] },
+  { scenario: 'ERROR: get_property objectPaths that are all missing is OBJECT_NOT_FOUND, not PROPERTY_NOT_FOUND', toolName: 'inspect', arguments: { action: 'get_property', objectPaths: [`MCP_NoSuchActor_${ts}`, `${TEST_FOLDER}/MCP_NoSuchAsset_${ts}`], propertyName: 'InitialLifeSpan' }, expected: 'error', assertions: [{ path: 'structuredContent.errorCode', equals: 'OBJECT_NOT_FOUND', label: 'the targets\' shared reason' }] },
+  { scenario: 'ERROR: set_property on an asset path that does not exist is OBJECT_NOT_FOUND, not a property missing on a Package', toolName: 'inspect', arguments: { action: 'set_property', objectPath: `${TEST_FOLDER}/MCP_NoSuchAsset_${ts}`, propertyName: 'InitialLifeSpan', value: 1, markDirty: false }, expected: 'error', assertions: [{ path: 'structuredContent.errorCode', equals: 'OBJECT_NOT_FOUND', label: 'the lookup made no empty package to answer with' }] },
+  { scenario: 'ERROR: get_property propertyNames on a missing actor is refused once as OBJECT_NOT_FOUND', toolName: 'inspect', arguments: { action: 'get_property', actorName: `MCP_NoSuchActor_${ts}`, propertyNames: ['InitialLifeSpan', 'ActorLabel'] }, expected: 'error', assertions: [{ path: 'structuredContent.errorCode', equals: 'OBJECT_NOT_FOUND', label: 'the target is checked before its names' }] },
   // A map default is a JSON object of key: value and reads back with each value; a set default is a JSON array.
   { scenario: 'Setup: add a map variable with a default', toolName: 'manage_blueprint', arguments: { action: 'add_variable', blueprintPath: BP_PATH, variableName: 'CdoStock', variableType: 'Map<Name,Integer>', defaultValue: { Apple: 3, Pear: 5 } }, expected: 'success' },
   { scenario: 'VERIFY: the map default reads back with its values', toolName: 'inspect', arguments: { action: 'get_property', blueprintPath: BP_PATH, propertyName: 'CdoStock' }, expected: 'success', assertions: [{ path: 'structuredContent.result.value.Pear', equals: 5, label: 'each value is read, not 0' }] },

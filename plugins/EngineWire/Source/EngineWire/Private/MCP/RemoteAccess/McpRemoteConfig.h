@@ -1,0 +1,68 @@
+#pragma once
+
+#include "CoreMinimal.h"
+
+/** Remote access as the settings, the ENGINEWIRE_REMOTE_URL environment variable and the running tunnel have it now. */
+struct FMcpRemoteConfig
+{
+	bool bEnabled = false;       // asked for and usable: remote clients on and a valid public address
+	FString Origin;              // scheme://host[:port], host lower-case, no path: the OAuth issuer
+	FString Authority;           // host[:port] as a Host header names it, the default port left out
+	int32 Port = 0;              // the remote door's loopback port
+	bool bTunnel = false;        // the built-in tunnel should run (remote access asked for, no Public URL of its own)
+	FString TunnelApi;           // its server's origin
+	bool bOAuth = false;
+	bool bDynamicRegistration = false;
+	bool bScopedTokens = false;
+	int32 AccessTokenSeconds = 3600;
+	int64 SignInSeconds = 30 * 86400;
+	int64 Edits = 0;             // settings edits seen (both settings objects): what failed is tried again after one
+	FString Problem;             // why remote access is off although it was asked for; empty otherwise
+
+	/** The protected resource: the MCP endpoint every token is bound to. */
+	FString ResourceUrl() const { return Origin + TEXT("/mcp"); }
+};
+
+namespace McpRemoteConfig
+{
+	/** The configuration now; rebuilt after an edit of either settings object, a new tunnel address, or another native
+	 *  MCP port, cheap otherwise. */
+	FMcpRemoteConfig Get();
+
+	/** Called after each edit of the settings (Project Settings, the Connect AI Apps window). An edit that leaves Allow
+	 *  Remote Clients off ends every connect link not used yet. */
+	void NoteSettingsEdited();
+
+	/** Called once when the editor starts serving: ENGINEWIRE_REMOTE_URL set to a URL switches Allow Remote Clients on
+	 *  for this run (not saved), so the switch shows it and switching it off still turns remote access off. */
+	void ApplyEnvironment();
+
+	/** The address the built-in tunnel was given (an origin), used when Public URL is empty; empty once it stops. */
+	void SetTunnelOrigin(const FString& Origin);
+
+	/** Parses an https origin (http only for a loopback host), with no path but "/", query, fragment or user info. A
+	 *  port is digits only, 1-65535; the authority names it as a plain number, and not at all when it is the default. */
+	bool ParsePublicUrl(const FString& In, FString& OutOrigin, FString& OutAuthority, FString& OutError);
+
+	/** Parses Tunnel Server: an https origin, loopback included, since the built-in tunnel speaks only TLS to it. */
+	bool ParseTunnelServer(const FString& In, FString& OutOrigin, FString& OutError);
+
+	/** Whether a Host header names the public address (host case-insensitive, its port read as ParsePublicUrl reads
+	 *  one, the default port optional). */
+	bool HostMatches(const FString& HostHeader, const FMcpRemoteConfig& Config);
+
+	/** Whether a request that reached the local door was meant for the remote door: it names the public address. A
+	 *  direct client on this machine names a loopback public address too, so there only a forwarded request counts. */
+	bool NamesRemoteDoor(const FString& HostHeader, bool bForwarded, const FMcpRemoteConfig& Config);
+
+	/** Whether Path is an MCP endpoint on the remote door: /mcp, or /connect/<code>, the address an app that paired
+	 *  through a connect link keeps (its sign-in is bound to it). */
+	bool IsMcpPath(const FString& Path);
+
+	/** The one connect link rule, for routing and for the request log: where a code starts in Path, just after the
+	 *  first "/connect/" in any letter case, or INDEX_NONE. A connect link's path has it at its start. */
+	int32 FindConnectCode(const FString& Path);
+
+	/** Whether a Host header names this machine's loopback (localhost, 127.x.x.x, [::1]), with or without a port. */
+	bool IsLoopbackHost(const FString& HostHeader);
+}

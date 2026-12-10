@@ -113,10 +113,10 @@ constexpr int32 McpSearchConfidentRatioPercent = 30;
  * The same ratio once the dense half and the cross-encoder rank too (hybrid). Their fused probabilities sit closer
  * together for a right first hit and a wrong one, so the lexical 30% let 883 per 1,000 confident rows be right on
  * requests nothing was fitted on. Chosen on the training requests (8,875, written by another model than the probes):
- * the largest ratio whose confident rows are right at least 95% of the time there, 2% (954 per 1,000, a quarter of
- * them confident). Held on the held-out requests by EngineWire.Gateway.SearchHeldOut.
+ * the largest ratio whose confident rows are right at least 95% of the time there, 3% (952 per 1,000, nearly a third
+ * of them confident). Held on the held-out requests by EngineWire.Gateway.SearchHeldOut.
  */
-constexpr int32 McpSearchHybridConfidentRatioPercent = 2;
+constexpr int32 McpSearchHybridConfidentRatioPercent = 3;
 // A first page stops at the first row scoring under this share of the top one (after 3 rows); the rest pages on. As a
 // probability ratio, 1% keeps the rows a request can still mean and drops the long tail (tests/eval/wording-probe.test.ts).
 constexpr int32 McpSearchKeepRatioPercent = 1;

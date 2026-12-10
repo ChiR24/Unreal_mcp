@@ -93,6 +93,9 @@ bool UEngineWireSubsystem::HandleSystemControlAction(
     return McpSystemControlHandlers::HandleListOutputFiles(this, RequestId, Payload,
                                                            RequestingSocket);
   }
+  if (Lower == TEXT("read_output_file")) {
+    return McpSystemControlHandlers::HandleReadOutputFile(this, RequestId, Payload, RequestingSocket);
+  }
   if (Lower == TEXT("delete_output_file")) {
     return McpSystemControlHandlers::HandleDeleteOutputFile(this, RequestId, Payload,
                                                             RequestingSocket);
@@ -118,6 +121,12 @@ bool UEngineWireSubsystem::HandleSystemControlAction(
   }
   if (Lower == TEXT("edit_cpp_class")) {
     return McpSystemControlHandlers::HandleEditCppClass(this, RequestId, Payload, RequestingSocket);
+  }
+  if (Lower == TEXT("list_cpp_classes")) {
+    return McpSystemControlHandlers::HandleListCppClasses(this, RequestId, Payload, RequestingSocket);
+  }
+  if (Lower == TEXT("read_cpp_class")) {
+    return McpSystemControlHandlers::HandleReadCppClass(this, RequestId, Payload, RequestingSocket);
   }
   if (Lower == TEXT("remove_cpp_class")) {
     return McpSystemControlHandlers::HandleRemoveCppClass(this, RequestId, Payload,

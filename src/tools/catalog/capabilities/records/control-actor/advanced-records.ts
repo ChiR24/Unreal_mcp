@@ -22,7 +22,7 @@ export const ADVANCED_RECORDS: readonly CapabilityRecordSource[] = [
     domain: DOMAIN,
     family: FAMILY_ATTACH,
     topics: ['attach actor', 'parent actor', 'attach to actor', 'child actor', 'attach to socket', 'set actor parent'],
-    summary: 'Attach a child actor to a parent actor in the scene hierarchy, or to a bone or socket of one of its components (a weapon or a case to a hand).',
+    summary: 'Attach a child actor to a parent actor in the scene hierarchy, or to a bone or socket of one of its components (a weapon or a case to a hand). Both must stand in one level, as the editor requires: across levels neither level could be saved again, so the call is refused with DIFFERENT_LEVELS (manage_level move_actors_to_level moves one first).',
     whenToUse: ['An actor must follow another actor transform.', 'Many actors must be grouped under one parent (childActors).', 'A prop must ride a character\'s hand, head or other bone: socketName with snapToTarget, then tune the grip with relativeLocation/relativeRotation.'],
     whenNotToUse: ['The actor should remain independent (use detach).'],
     inputProps: {

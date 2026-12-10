@@ -647,6 +647,11 @@ const testCases = [
       { actorName: crowdName('Floor'), location: { x: CO, y: CO, z: -50 }, scale: [40, 40, 1] },
       { actorName: crowdName('Cafe'), location: { x: CO + 800, y: CO, z: 50 }, scale: [2, 2, 1] },
       { actorName: crowdName('Bench'), location: { x: CO - 800, y: CO, z: 25 }, scale: [3, 0.6, 0.5] },
+      // A kiosk with a walled pocket on its +x side (where the search ring starts): no way out of it to the floor.
+      { actorName: crowdName('Kiosk'), location: { x: CO, y: CO + 1200, z: 100 }, scale: [2, 2, 2] },
+      { actorName: crowdName('PocketN'), location: { x: CO + 180, y: CO + 1320, z: 100 }, scale: [2.4, 0.4, 2] },
+      { actorName: crowdName('PocketS'), location: { x: CO + 180, y: CO + 1080, z: 100 }, scale: [2.4, 0.4, 2] },
+      { actorName: crowdName('PocketE'), location: { x: CO + 280, y: CO + 1200, z: 100 }, scale: [0.4, 2.8, 2] },
     ] }, expected: 'success' },
     { scenario: 'Setup: nav mesh bounds around the crowd floor', toolName: 'manage_level_structure', arguments: { action: 'create_nav_mesh_bounds_volume', volumeName: crowdName('Bounds'), location: { x: CO, y: CO, z: 100 }, extent: { x: 2050, y: 2050, z: 400 } }, expected: 'success' },
     { scenario: 'Setup: build the crowd nav mesh', toolName: 'manage_ai', arguments: { action: 'rebuild_navigation' }, expected: 'success' },
@@ -657,6 +662,22 @@ const testCases = [
       { path: 'structuredContent.result.verdict', equals: 'ok', label: 'every slot can be used' },
       { path: 'structuredContent.result.verify.usable', equals: 7, label: 'seven usable slots' },
     ] },
+    { scenario: 'CREATE: place_smart_objects leaves the walled pocket behind the kiosk out', toolName: 'manage_ai', arguments: { action: 'place_smart_objects', definitionFolder: `${TEST_FOLDER}/SmartObjects`, objects: [
+      { actor: crowdName('Kiosk'), activity: 'Crowd.Shop', slots: 3 },
+    ] }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.verdict', equals: 'ok', label: 'its slots can be used' },
+    ] },
+    { scenario: 'READ: verify_smart_objects from the open floor reaches every kiosk slot', toolName: 'manage_ai', arguments: { action: 'verify_smart_objects', objects: [crowdName('Kiosk')], from: [CO - 400, CO + 600, 0] }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.verdict', equals: 'ok', label: 'none is in the pocket' },
+      { path: 'structuredContent.result.usable', equals: 3, label: 'three usable slots' },
+    ] },
+    { scenario: 'CREATE: place_smart_objects with from walks in from the floor', toolName: 'manage_ai', arguments: { action: 'place_smart_objects', definitionFolder: `${TEST_FOLDER}/SmartObjects`, from: [CO - 400, CO + 600, 0], objects: [
+      { actor: crowdName('Kiosk'), activity: 'Crowd.Shop', slots: 3 },
+    ] }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.verdict', equals: 'ok', label: 'judged from the floor, every slot reached' },
+      { path: 'structuredContent.result.verify.usable', equals: 3, label: 'three usable slots' },
+    ] },
+    { scenario: 'ERROR: place_smart_objects from an actor that is not there', toolName: 'manage_ai', arguments: { action: 'place_smart_objects', from: crowdName('Nowhere'), objects: [{ actor: crowdName('Kiosk'), activity: 'Crowd.Shop' }] }, expected: 'error|ACTOR_NOT_FOUND' },
     { scenario: 'CREATE: place_smart_objects again with the behaviour class and agent size given', toolName: 'manage_ai', arguments: { action: 'place_smart_objects', definitionFolder: `${TEST_FOLDER}/SmartObjects`, objects: [
       { actor: crowdName('Cafe'), activity: 'Crowd.Eat', slots: 4 }, { actor: crowdName('Bench'), activity: 'Crowd.Rest', slots: 3 },
     ], behaviorClass: '/Script/GameplayBehaviorSmartObjectsModule.GameplayBehaviorSmartObjectBehaviorDefinition', agentRadiusCm: 34, agentHalfHeightCm: 88 }, expected: 'success', assertions: [
@@ -686,6 +707,8 @@ const testCases = [
       { path: 'structuredContent.result.compiled', equals: true, label: 'the plan Blueprint compiles' },
       { path: 'structuredContent.result.agent.compiled', equals: true, label: 'the walker compiles with its behaviour' },
       { path: 'structuredContent.result.spawned', equals: 4, label: 'four agents placed' },
+      { path: 'structuredContent.result.agent.navmesh', includes: 'Dynamic', label: 'the navmesh cuts seated agents out at runtime' },
+      { path: 'structuredContent.result.agent.obstacle', includes: `/BP_CrowdWalker_${ts}_Obstacle.`, label: 'the walker\'s seat obstacle is its own, kept beside it' },
       { path: 'structuredContent.result.verdict', equals: 'ok', label: 'the placed plan verifies' },
     ] },
     { scenario: 'READ: verify_crowd_schedule reads the stored plan back', toolName: 'manage_ai', arguments: { action: 'verify_crowd_schedule', name: CROWD, objects: CROWD_OBJECTS }, expected: 'success', assertions: [
@@ -697,11 +720,27 @@ const testCases = [
       { path: 'structuredContent.result.spawned', equals: 0, label: 'no agent placed' },
       { path: 'structuredContent.result.verdict', equals: 'ok', label: 'the replaced plan verifies' },
     ] },
+    // A second crowd, of wider ogres, planned on the same plan Blueprint gets a seat obstacle of its own: the walkers'
+    // keeps the walker's capsule. A plan Blueprint where the walker's obstacle is kept is refused before anything is written.
+    { scenario: 'Setup: an ogre with a wider, taller capsule', toolName: 'manage_blueprint', arguments: { action: 'create', name: `BP_CrowdOgre_${ts}`, savePath: TEST_FOLDER, parentClass: 'Character',
+      properties: { 'CollisionCylinder.CapsuleRadius': 60, 'CollisionCylinder.CapsuleHalfHeight': 120 } }, expected: 'success' },
+    { scenario: 'CREATE: plan_crowd_schedule a crowd of ogres on the same plan Blueprint', toolName: 'manage_ai', arguments: { action: 'plan_crowd_schedule', schedule: CROWD_DAY, home: CROWD_HOME, objects: CROWD_OBJECTS, name: `${CROWD}Ogres`,
+      blueprintPath: `${TEST_FOLDER}/BP_CrowdSchedule`, agentBlueprint: `${TEST_FOLDER}/BP_CrowdOgre_${ts}`, spawnAgents: false }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.agent.obstacle', includes: `/BP_CrowdOgre_${ts}_Obstacle.`, label: 'the ogres\' seat obstacle is their own' },
+    ] },
+    { scenario: 'READ: the walkers\' seat obstacle keeps the walker\'s capsule', toolName: 'inspect', arguments: { action: 'get_component_details', blueprintPath: `${TEST_FOLDER}/BP_CrowdWalker_${ts}_Obstacle`,
+      componentName: 'CrowdObstacle', propertyNames: ['FailsafeExtent'] }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.properties.FailsafeExtent', equals: '(X=34.000000,Y=34.000000,Z=88.000000)', label: 'the walker\'s 34 x 88 capsule, not the ogre\'s' },
+    ] },
+    { scenario: 'ERROR: plan_crowd_schedule on the plan Blueprint where the walker\'s obstacle is kept', toolName: 'manage_ai', arguments: { action: 'plan_crowd_schedule', schedule: CROWD_DAY, home: CROWD_HOME, objects: CROWD_OBJECTS, name: CROWD,
+      blueprintPath: `${TEST_FOLDER}/BP_CrowdWalker_${ts}_Obstacle`, agentBlueprint: `${TEST_FOLDER}/BP_CrowdWalker_${ts}` }, expected: 'error|INVALID_ARGUMENT' },
+    { scenario: 'ERROR: verify_crowd_schedule with home high above the floor', toolName: 'manage_ai', arguments: { action: 'verify_crowd_schedule', schedule: CROWD_DAY, home: [CO, CO + 1500, 3000], objects: CROWD_OBJECTS }, expected: 'error|HOME_OFF_NAVMESH' },
     { scenario: 'ERROR: verify_crowd_schedule on an actor that holds no plan', toolName: 'manage_ai', arguments: { action: 'verify_crowd_schedule', plan: crowdName('Floor') }, expected: 'error|NOT_A_CROWD_SCHEDULE' },
     { scenario: 'ERROR: plan_crowd_schedule with an agent that is no Character', toolName: 'manage_ai', arguments: { action: 'plan_crowd_schedule', schedule: CROWD_DAY, home: CROWD_HOME, agentBlueprint: `${TEST_FOLDER}/BP_CrowdSchedule` }, expected: 'error|NOT_A_CHARACTER' },
     { scenario: 'ERROR: place_smart_objects on an actor that is not there', toolName: 'manage_ai', arguments: { action: 'place_smart_objects', objects: [{ actor: crowdName('Nowhere'), activity: 'Crowd.Eat' }] }, expected: 'error|ACTOR_NOT_FOUND' },
     { scenario: 'Cleanup: the crowd scene', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: CROWD_TAG }, expected: 'success|not found' },
     { scenario: 'Cleanup: the crowd plan', toolName: 'control_actor', arguments: { action: 'delete', actorName: `CrowdSchedule_${CROWD}` }, expected: 'success|not found' },
+    { scenario: 'Cleanup: the ogres\' plan', toolName: 'control_actor', arguments: { action: 'delete', actorName: `CrowdSchedule_${CROWD}Ogres` }, expected: 'success|not found' },
     ...[0, 1, 2, 3].map((index) => ({ scenario: `Cleanup: crowd agent ${index}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: `Crowd_${CROWD}_${index}` }, expected: 'success|not found' })),
     { scenario: 'Cleanup: the crowd nav bounds', toolName: 'control_actor', arguments: { action: 'delete', actorName: crowdName('Bounds') }, expected: 'success|not found' },
 
@@ -770,12 +809,24 @@ const testCases = [
       { actorName: playtestName('Step'), location: { x: PT - 600, y: PT, z: 20 }, scale: [2, 2, 0.4] },
       { actorName: playtestName('Tower'), location: { x: PT, y: PT - 600, z: 150 }, scale: [2, 2, 3] },
     ] }, expected: 'success' },
+    // A Target Point marks the lamp on the tower's top (300 cm): nothing of it collides, so its bounding box is empty.
+    { scenario: 'Setup: a target point on the tower', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: '/Script/Engine.TargetPoint', tags: [PLAYTEST_TAG] }, actors: [
+      { actorName: playtestName('Lamp'), location: { x: PT, y: PT - 600, z: 300 } },
+    ] }, expected: 'success' },
     { scenario: 'ERROR: run_bot_playtest outside Play', toolName: 'manage_ai', arguments: { action: 'run_bot_playtest', from: [PT, PT, 0] }, expected: 'error|EDITOR_STATE_MISMATCH' },
     { scenario: 'Setup: start Play for the playtest', toolName: 'control_editor', arguments: { action: 'play' }, expected: 'success', timeoutMs: 30000 },
     { scenario: 'READ: run_bot_playtest reaches the step and not the tower', toolName: 'manage_ai', arguments: { action: 'run_bot_playtest', from: [PT, PT, 0], goals: [playtestName('Step'), playtestName('Tower')], seconds: 300, actionsPerRound: 10, goalRadiusCm: 100, seed: 1, stopAtGoals: true, compareTraversal: true, maxWallSeconds: 120,
       area: { min: [PT - 1100, PT - 1100, -500], max: [PT + 1100, PT + 1100, 1500] } }, expected: 'success', timeoutMs: 120000, assertions: [
       { path: 'structuredContent.result.goals', includesObject: { reached: true, replayed: true }, label: 'the step is reached, and again by its actions alone' },
       { path: 'structuredContent.result.problems', includesObject: { check: 'goal_unreached' }, label: 'the tower is not' },
+    ] },
+    { scenario: 'READ: run_bot_playtest starts on top of the actor named as from', toolName: 'manage_ai', arguments: { action: 'run_bot_playtest', from: playtestName('Step'), goals: [[PT, PT, 0]], seconds: 120, actionsPerRound: 10, goalRadiusCm: 150, seed: 2, maxWallSeconds: 60,
+      area: { min: [PT - 1100, PT - 1100, -500], max: [PT + 1100, PT + 1100, 1500] } }, expected: 'success', timeoutMs: 90000, assertions: [
+      { path: 'structuredContent.result.goals', includesObject: { reached: true }, label: 'it steps down off the step onto the floor' },
+    ] },
+    { scenario: 'READ: run_bot_playtest aims at a target point where it stands', toolName: 'manage_ai', arguments: { action: 'run_bot_playtest', from: [PT, PT, 0], goals: [playtestName('Lamp')], seconds: 5, actionsPerRound: 10, seed: 3, maxWallSeconds: 30,
+      area: { min: [PT - 1100, PT - 1100, -500], max: [PT + 1100, PT + 1100, 1500] } }, expected: 'success', timeoutMs: 60000, assertions: [
+      { path: 'structuredContent.result.goals.0.z', equals: 300, label: 'the goal is the target point\'s own height, not the empty box\'s 0' },
     ] },
     { scenario: 'ERROR: run_bot_playtest with a bot that is no Character', toolName: 'manage_ai', arguments: { action: 'run_bot_playtest', from: [PT, PT, 0], bot: '/Script/Engine.Actor' }, expected: 'error|NOT_A_CHARACTER' },
     { scenario: 'Cleanup: stop Play after the playtest', toolName: 'control_editor', arguments: { action: 'stop' }, expected: 'success' },

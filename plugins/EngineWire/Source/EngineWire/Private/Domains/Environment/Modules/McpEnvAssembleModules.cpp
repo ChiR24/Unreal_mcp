@@ -7,6 +7,7 @@
 // adjacencies are authored by hand where these are read from the meshes.
 
 #include "Domains/Environment/Modules/McpModuleKit.h"
+#include "Domains/MaterialAuthoring/Properties/McpMatUsage.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsTransforms.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
@@ -160,6 +161,18 @@ bool HandleAssembleModules(UEngineWireSubsystem& Bridge, const FString& RequestI
             ++Counts[Module];
         }
     }
+    // The editor sets the placed pieces' materials' instanced mesh usage as it draws them, but never saves it: a cooked
+    // game drew the default material. It is set and saved here, after the layout's undo step closed (no undo reverts a
+    // save), and only for the pieces the layout placed.
+    TArray<const UStaticMesh*> Meshes;
+    for (int32 Index = 0; !bDryRun && Index < Request.Pieces.Num(); ++Index)
+    {
+        if (Counts[Index] > 0)
+        {
+            Meshes.Add(Request.Pieces[Index].Mesh);
+        }
+    }
+    McpMaterialUsage::EnsureForMeshes(Meshes, MATUSAGE_InstancedStaticMeshes, true, *Result);
     TArray<TSharedPtr<FJsonValue>> Rows;
     int32 Filled = 0, Used = 0;
     for (int32 Index = 0; Index < Request.Pieces.Num(); ++Index)

@@ -64,7 +64,7 @@ void FMcpNativeTransport::HandleToolsCall(
 		McpModern::FCall Call;
 		Call.bCreateTask = true;
 		Call.Method = TEXT("tools/call");
-		Call.Principal = GetSessionPrincipal(SessionId).Identity;
+		Call.Principal = McpNativeCallOwner(GetSessionPrincipal(SessionId));
 		const McpModern::FScope Scope(Call);
 		HandleGatewayModePreDispatch(ToolName, Arguments, Id, ClientSocket, SessionId, CorsOrigin, ProgressToken);
 		return;

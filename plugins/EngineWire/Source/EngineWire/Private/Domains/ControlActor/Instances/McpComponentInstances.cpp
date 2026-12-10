@@ -2,6 +2,7 @@
 #include "Domains/ControlActor/Instances/McpComponentInstances.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Domains/MaterialAuthoring/Properties/McpMatUsage.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
@@ -104,6 +105,13 @@ bool Handle(UEngineWireSubsystem* Bridge, const FString& RequestId, const TShare
         Transaction.DescribeInto(Result);
     }
     Actor->MarkPackageDirty();
+    // Instances draw only with their materials' instanced mesh usage, which the editor sets as it draws them and never
+    // saves: set and saved here, as for foliage (Result's materialUsageSet / materialUsageMissing).
+    if (Part->GetInstanceCount() > 0)
+    {
+        const UInstancedStaticMeshComponent* Drawn = Part;
+        McpMaterialUsage::EnsureForInstances(MakeArrayView(&Drawn, 1), true, *Result);
+    }
     Result->SetStringField(TEXT("actorName"), Actor->GetActorLabel());
     Result->SetStringField(TEXT("componentName"), Part->GetName());
     Result->SetNumberField(TEXT("added"), Transforms.Num());

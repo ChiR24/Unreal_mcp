@@ -9,7 +9,7 @@
  * twice and compared byte-for-byte.
  *
  * Hard rules (a non-empty violation list FAILS the audit):
- *   C1  read-effect invariants
+ *   C1  read-effect invariants (scope read, or admin for the owner's security state)
  *   C2  destructive-effect consent/scope
  *   C3  async/longRunning consistency (behavior.longRunning === cost.latency==='long-running')
  *   C4  no-op / unreachable / manual-only / unsupported markers must not claim mutation
@@ -83,7 +83,9 @@ export function auditCapabilityMetadata(
       const acts = p.raisedBy !== undefined;
       if (!acts && b.idempotency !== 'idempotent') push(r.id, 'C1', `read effect idempotency=${b.idempotency} (expected idempotent)`);
       if (!acts && b.safeToRetry !== true) push(r.id, 'C1', `read effect safeToRetry=${b.safeToRetry} (expected true)`);
-      if (p.requiredScope !== 'read') push(r.id, 'C1', `read effect requiredScope=${p.requiredScope} (expected read)`);
+      // Admin is stricter than read: a read of the owner's own security state (who may reach the editor remotely) asks
+      // for it, so no scoped or remote caller sees it.
+      if (p.requiredScope !== 'read' && p.requiredScope !== 'admin') push(r.id, 'C1', `read effect requiredScope=${p.requiredScope} (expected read or admin)`);
       if (p.consent !== 'none') push(r.id, 'C1', `read effect consent=${p.consent} (expected none)`);
       if (p.dataAccess !== 'project-read') push(r.id, 'C1', `read effect dataAccess=${p.dataAccess} (expected project-read)`);
     }

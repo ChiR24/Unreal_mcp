@@ -1,29 +1,21 @@
 #include "MCP/Transport/McpNativeTransportPrivate.h"
 #include "MCP/Protocol/McpModernRequest.h"
 #include "Foundation/BridgeHelpers/Security/McpCapToken.h"
+#include "MCP/RemoteAccess/McpRemoteAccess.h"
 
 bool FMcpNativeTransport::SendHttpResponse(FSocket* Socket, int32 StatusCode,
 	const FString& ContentType, const FString& Body,
 	const TMap<FString, FString>& ExtraHeaders,
 	const FString& CorsOrigin)
 {
-	FString StatusText;
-	switch (StatusCode)
-	{
-	case 200: StatusText = TEXT("OK"); break;
-	case 202: StatusText = TEXT("Accepted"); break;
-	case 204: StatusText = TEXT("No Content"); break;
-	case 400: StatusText = TEXT("Bad Request"); break;
-	case 403: StatusText = TEXT("Forbidden"); break;
-	case 404: StatusText = TEXT("Not Found"); break;
-	case 405: StatusText = TEXT("Method Not Allowed"); break;
-	case 401: StatusText = TEXT("Unauthorized"); break;
-	case 406: StatusText = TEXT("Not Acceptable"); break;
-	case 429: StatusText = TEXT("Too Many Requests"); break;
-	case 500: StatusText = TEXT("Internal Server Error"); break;
-	case 503: StatusText = TEXT("Service Unavailable"); break;
-	default:  StatusText = TEXT("Unknown"); break;
-	}
+	static const TMap<int32, const TCHAR*> StatusTexts = { { 200, TEXT("OK") }, { 201, TEXT("Created") },
+		{ 202, TEXT("Accepted") }, { 204, TEXT("No Content") }, { 302, TEXT("Found") }, { 303, TEXT("See Other") },
+		{ 400, TEXT("Bad Request") }, { 401, TEXT("Unauthorized") }, { 403, TEXT("Forbidden") }, { 404, TEXT("Not Found") },
+		{ 405, TEXT("Method Not Allowed") }, { 406, TEXT("Not Acceptable") }, { 421, TEXT("Misdirected Request") },
+		{ 429, TEXT("Too Many Requests") }, { 500, TEXT("Internal Server Error") }, { 503, TEXT("Service Unavailable") } };
+	McpRemoteDoor::NoteStatus(StatusCode);
+	const TCHAR* const* Known = StatusTexts.Find(StatusCode);
+	const FString StatusText = Known ? *Known : TEXT("Unknown");
 
 	// Every JSON answer to a 2026-07-28 request carries the result fields that revision requires.
 	const McpModern::FCall& Modern = McpModern::Current();
@@ -78,6 +70,7 @@ bool FMcpNativeTransport::SendAndClose(FSocket* ClientSocket, int32 StatusCode,
 bool FMcpNativeTransport::SendSSEHeaders(FSocket* Socket, const FString& SessionId,
 	const FString& CorsOrigin)
 {
+	McpRemoteDoor::NoteStatus(200);
 	FString Headers = TEXT("HTTP/1.1 200 OK\r\n")
 		TEXT("Content-Type: text/event-stream\r\n")
 		TEXT("Cache-Control: no-cache\r\n")
@@ -112,6 +105,12 @@ bool FMcpNativeTransport::IsCorsEnabled() const
 
 bool FMcpNativeTransport::IsAllowedCorsOrigin(const FString& Origin) const
 {
+	// Through the remote door every request carries its own Bearer token (no cookie rides along), so any https page may
+	// call it; the local door keeps its localhost-only rule.
+	if (McpRemoteDoor::IsRemoteRequest())
+	{
+		return McpRemoteAccess::IsAllowedRemoteOrigin(Origin);
+	}
 	if (!IsCorsEnabled())
 	{
 		return false;
@@ -224,8 +223,8 @@ void FMcpNativeTransport::AppendCorsHeaders(FString& Response, const FString& Or
 	Response += FString::Printf(TEXT("Access-Control-Allow-Origin: %s\r\n"), *Origin.TrimStartAndEnd());
 	Response += TEXT("Vary: Origin\r\n");
 	Response += TEXT("Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS\r\n");
-	Response += TEXT("Access-Control-Allow-Headers: Content-Type, Accept, Mcp-Session-Id, MCP-Protocol-Version, Mcp-Method, Mcp-Name, X-MCP-Capability-Token\r\n");
-	Response += TEXT("Access-Control-Expose-Headers: Mcp-Session-Id, MCP-Protocol-Version\r\n");
+	Response += TEXT("Access-Control-Allow-Headers: Content-Type, Accept, Mcp-Session-Id, MCP-Protocol-Version, Mcp-Method, Mcp-Name, X-MCP-Capability-Token, Authorization\r\n");
+	Response += TEXT("Access-Control-Expose-Headers: Mcp-Session-Id, MCP-Protocol-Version, WWW-Authenticate\r\n");
 }
 
 bool FMcpNativeTransport::WriteSSEEvent(FSSEConnection& Conn, const FString& EventData)

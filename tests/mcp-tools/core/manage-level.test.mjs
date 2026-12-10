@@ -21,6 +21,9 @@ const MOVED_LEVEL = `${TEST_FOLDER}/LevelMoved_${ts}`;
 const SAVE_VIA_SAVE_LEVEL = `${TEST_FOLDER}/LevelSaveViaSave_${ts}`;
 const TEST_ACTOR = `LevelActor_${ts}`;
 const MOVE_ACTOR = `LevelMoveCube_${ts}`;
+const MOVE_SIGN = `LevelMoveSign_${ts}`;
+const HANG_SYSTEM_NAME = `NS_LevelHang_${ts}`;
+const HANG_SYSTEM = `${TEST_FOLDER}/${HANG_SYSTEM_NAME}.${HANG_SYSTEM_NAME}`;
 // A second level named as the sublevel, in another folder: the bare name then names two sublevels.
 const TWIN_LEVEL = `${TEST_FOLDER}/Twin_${ts}/LevelSub_${ts}`;
 const CURRENT_ACTOR = `LevelCurrentCube_${ts}`;
@@ -79,9 +82,22 @@ const testCases = [
     { path: 'structuredContent.result.alreadyThere', includes: MOVE_ACTOR, label: 'already there' },
     { path: 'structuredContent.result.moved', length: 0, label: 'nothing moved' },
   ] },
+  // An actor hangs only on one in its own level: across levels each level holds a private reference into the other,
+  // and neither saves again. The open level is current, so whatever a call places goes there.
+  { scenario: 'Setup: a sign in the open level', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: MOVE_SIGN, location: { x: 0, y: 1100, z: 50 } }, expected: 'success' },
+  { scenario: 'ERROR: attach refuses a parent in another level', toolName: 'control_actor', arguments: { action: 'attach', childActor: MOVE_SIGN, parentActor: MOVE_ACTOR }, expected: 'error|DIFFERENT_LEVELS' },
+  { scenario: 'ERROR: add_trigger_volume refuses a target outside the current level', toolName: 'manage_level_structure', arguments: { action: 'add_trigger_volume', actorPath: MOVE_ACTOR, volumeName: `LevelHangTrigger_${ts}` }, expected: 'error|DIFFERENT_LEVELS' },
+  { scenario: 'Setup: a Niagara system to place', toolName: 'manage_effect', arguments: { action: 'create_niagara_system', name: HANG_SYSTEM_NAME, path: TEST_FOLDER, save: false }, expected: 'success' },
+  { scenario: 'ERROR: spawn_niagara refuses a parent outside the current level', toolName: 'manage_effect', arguments: { action: 'spawn_niagara', systemPath: HANG_SYSTEM, actorName: `LevelHangEffect_${ts}`, attachToActor: MOVE_ACTOR, location: { x: 0, y: 900, z: 150 } }, expected: 'error|DIFFERENT_LEVELS' },
+  { scenario: 'INFO: the refused effect placed nothing', toolName: 'control_actor', arguments: { action: 'find_by_name', name: `LevelHangEffect_${ts}` }, expected: 'success', assertions: [{ path: 'structuredContent.result.count', equals: 0, label: 'refused before the spawn' }] },
   { scenario: 'ACTION: move_actors_to_level persistent brings it back', toolName: 'manage_level', arguments: { action: 'move_actors_to_level', actorNames: [MOVE_ACTOR], levelPath: 'persistent' }, expected: 'success', assertions: [
     { path: 'structuredContent.result.levelPath', equals: MAIN_LEVEL, label: 'the open level' },
   ] },
+  { scenario: 'ACTION: attach in one level hangs the sign on the cube', toolName: 'control_actor', arguments: { action: 'attach', childActor: MOVE_SIGN, parentActor: MOVE_ACTOR }, expected: 'success' },
+  { scenario: 'ACTION: spawn_niagara on the cube in the current level', toolName: 'manage_effect', arguments: { action: 'spawn_niagara', systemPath: HANG_SYSTEM, actorName: `LevelHangEffect_${ts}`, attachToActor: MOVE_ACTOR, location: { x: 0, y: 900, z: 150 } }, expected: 'success', assertions: [{ path: 'structuredContent.result.attachedTo', equals: MOVE_ACTOR, label: 'the effect hangs on the cube' }] },
+  { scenario: 'ACTION: save holds the sign and the effect on the cube', toolName: 'manage_level', arguments: { action: 'save' }, expected: 'success' },
+  { scenario: 'Cleanup: delete the effect', toolName: 'control_actor', arguments: { action: 'delete', actorName: `LevelHangEffect_${ts}` }, expected: 'success|not found' },
+  { scenario: 'Cleanup: delete the sign', toolName: 'control_actor', arguments: { action: 'delete', actorName: MOVE_SIGN }, expected: 'success|not found' },
   { scenario: 'ERROR: move_actors_to_level into a level that is not a sublevel', toolName: 'manage_level', arguments: { action: 'move_actors_to_level', actorNames: [MOVE_ACTOR], levelPath: `${TEST_FOLDER}/NoSuchSub_${ts}` }, expected: 'error|SUBLEVEL_NOT_FOUND' },
   { scenario: 'ERROR: move_actors_to_level names an actor that is not there', toolName: 'manage_level', arguments: { action: 'move_actors_to_level', actorNames: [`NoSuchActor_${ts}`], levelPath: SUB_LEVEL }, expected: 'error|ACTOR_NOT_FOUND' },
   { scenario: 'Cleanup: delete the moved cube', toolName: 'control_actor', arguments: { action: 'delete', actorName: MOVE_ACTOR }, expected: 'success|not found' },
