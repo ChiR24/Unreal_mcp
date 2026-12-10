@@ -39,8 +39,10 @@ void SetLook(UMassEntityTraitBase& Trait, UStaticMesh& Mesh, const FProfile& Pro
 	}
 	// The representation parameters are a protected struct of the trait, not exported: their LOD table is set by reflection.
 	const FStructProperty* Params = CastField<FStructProperty>(Class->FindPropertyByName(TEXT("Params")));
+	// EMassRepresentationType is a uint8 enum, which reflection holds as a byte (FProperty::GetElementSize is 5.5 on).
+	static_assert(sizeof(EMassRepresentationType) == 1, "the LOD table is read as one byte an entry");
 	const FEnumProperty* Lods = Params ? CastField<FEnumProperty>(Params->Struct->FindPropertyByName(TEXT("LODRepresentation"))) : nullptr;
-	if (!Lods || Lods->GetElementSize() != sizeof(EMassRepresentationType))
+	if (!Lods || !CastField<FByteProperty>(Lods->GetUnderlyingProperty()))
 	{
 		return;
 	}
