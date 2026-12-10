@@ -11,6 +11,7 @@
 #include "Domains/Environment/Buildings/McpBuilding.h"
 
 #include "Dom/JsonObject.h"
+#include "Domains/Geometry/McpGeometryScriptGuard.h"
 #include "Domains/Geometry/Spatial/McpSpatialMeshes.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
@@ -48,6 +49,12 @@ FKitSolid MergeKit(const McpModuleAssembly::FModuleRequest& Request, const TArra
 {
     FKitSolid Out;
 #if MCP_HAS_FULL_GEOMETRY_SCRIPT
+    if (!McpGeometryScriptReady())
+    {
+        Out.bUnavailable = true;
+        Out.Why = McpGeometryScriptOffReason;
+        return Out;
+    }
     // The same instance transforms SpawnLayout gives each piece, in the building's own frame (Where is applied to the
     // result: a turned building's faces would not meet exactly).
     const FIntVector& Size = Request.In.Size;

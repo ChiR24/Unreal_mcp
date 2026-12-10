@@ -15,6 +15,7 @@
 #include "Engine/Texture.h"
 #include "EngineWireSubsystem.h"
 #include "Domains/Performance/Manifest/McpPerfBudgetLevel.h"
+#include "Foundation/BridgeHelpers/Assets/McpTextureBuilds.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsResponses.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsTransforms.h"
@@ -109,6 +110,9 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
 			++Holders.FindOrAdd(Texture);
 		}
 	});
+	TArray<const UTexture*> Referenced;
+	Holders.GetKeys(Referenced);
+	McpFinishTextureBuilds(Referenced);
 	TArray<FHeld> Rows;
 	double Resident = 0.0, Full = 0.0;
 	TSet<FString> Found;
@@ -143,6 +147,7 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
 		}
 		if (const UTexture* Loaded = FindObject<UTexture>(nullptr, *Path))
 		{
+			McpFinishTextureBuilds({Loaded});
 			const FHeld Held{Loaded, 0, double(Loaded->CalcTextureMemorySizeEnum(TMC_ResidentMips)), double(Loaded->CalcTextureMemorySizeEnum(TMC_AllMips))};
 			Unheld += Held.ResidentBytes;
 			Missing.Add(MakeShared<FJsonValueObject>(RowOf(Held)));
