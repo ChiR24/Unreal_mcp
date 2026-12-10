@@ -7,7 +7,8 @@ struct FMcpSemanticError;
 
 // options.maxReplyChars (McpExecuteBudget.cpp): the caller's ceiling on one reply's size, for a client with a small
 // context. Over it, the reply shrinks in a fixed order: its details and examples go, then its largest list goes out a
-// page at a time (the gateway's own pager, so nothing is lost), then its longest strings are cut, each marked. Every cut
+// page at a time, or every list in turn when the others alone are too large (the gateway's own pager, so nothing is
+// lost), then its longest strings are cut, each marked. Every cut
 // is named in the reply's cuts. Measured on the result as the handler sent it, before select and omit.
 namespace McpExecuteBudget
 {

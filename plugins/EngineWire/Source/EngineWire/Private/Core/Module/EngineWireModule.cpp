@@ -81,6 +81,16 @@ public:
         {
             FModuleManager::Get().LoadModule(TEXT("EngineWireOnlineSessions"));
         }
+        // The Character pack's solvers whose code links Control Rig or the IK Rig (Public/McpRigSolvers.h), each loaded only
+        // where that plugin's module loads; the pack refuses their actions while no solver is registered.
+        if (FModuleManager::Get().ModuleExists(TEXT("EngineWireModularRig")) && McpLoadOptionalModule(TEXT("ControlRig")))
+        {
+            FModuleManager::Get().LoadModule(TEXT("EngineWireModularRig"));
+        }
+        if (FModuleManager::Get().ModuleExists(TEXT("EngineWireFullBodyIK")) && McpLoadOptionalModule(TEXT("IKRig")))
+        {
+            FModuleManager::Get().LoadModule(TEXT("EngineWireFullBodyIK"));
+        }
         // The L3 domain packs reach their engine plugins by reflection, so each loads in every project and refuses an
         // action whose plugin is off (Public/McpActionPack.h); actions whose code links a plugin (ZoneGraph, OpenUSD, DMX...)
         // live in bridge plugins beside EngineWire, which load themselves where they are on.

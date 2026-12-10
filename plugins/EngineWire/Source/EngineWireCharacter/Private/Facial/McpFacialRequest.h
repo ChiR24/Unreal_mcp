@@ -6,6 +6,7 @@
 
 #include "Facial/McpFacial.h"
 #include "Animation/AnimSequence.h"
+#include "Animation/Skeleton.h"
 #include "AssetToolsModule.h"
 #include "Dom/JsonObject.h"
 #include "Domains/Animation/Assets/McpAnimProceduralTracks.h"

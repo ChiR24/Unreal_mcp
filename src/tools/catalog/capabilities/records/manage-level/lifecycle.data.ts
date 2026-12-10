@@ -3,7 +3,7 @@
  */
 import type { CapabilityRecordSource } from '../../model.js';
 import { buildCoreRecord } from '../core/builder.js';
-import { P } from './properties.js';
+import { P, UNSAVED_BY } from './properties.js';
 import { ADD_SUBLEVEL_OUT } from './operations.data.js';
 
 const F = 'lifecycle';
@@ -24,6 +24,7 @@ export const LOAD_LEVEL_OUT = {
   unsaved: { type: 'boolean', description: 'alreadyLoaded only: whether the open level (or one of its external actor packages) still has unsaved changes after any save the call made.' },
   unsavedPackages: { type: 'array', items: { type: 'string' }, description: 'alreadyLoaded only: the packages with unsaved changes (the first 100).' },
   unsavedPackageCount: { type: 'number', description: 'alreadyLoaded only: how many packages have unsaved changes.' },
+  unsavedBy: { ...UNSAVED_BY, description: `alreadyLoaded only (a DIRTY_PACKAGES refusal carries it too): ${UNSAVED_BY.description}` },
   settledSeconds: { type: 'number', description: 'How long the reply waited for the level to settle (its water, streamed textures and effects drawn), so a screenshot right after shows the level as it looks.' }, texturesStillStreaming: { type: 'number', description: 'Textures still streaming in when the wait ended at its cap; absent when streaming had gone quiet.' },
 };
 
@@ -35,7 +36,7 @@ export const LIFECYCLE_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['A level must be opened or streamed into the current session.'],
     // No standalone "load" here: the fold drops a line that names its own action.
     whenNotToUse: ['The level is already the open one: the call reloads nothing and keeps its unsaved changes (the reply says alreadyLoaded and reports the unsaved state); to drop them, open another level with discardUnsaved true, to keep them use save.',
-      'Open levels have unsaved changes that opening another level would drop: the call is refused with DIRTY_PACKAGES, listing them in unsavedPackages, until saveDirtyPackages or discardUnsaved says what to do with them.'],
+      'Open levels have unsaved changes that opening another level would drop: the call is refused with DIRTY_PACKAGES, listing them in unsavedPackages and who changed each in unsavedBy, until saveDirtyPackages or discardUnsaved says what to do with them.'],
     inputProps: {
       levelPath: P.levelPath, streaming: P.streaming, ...LOAD_LEVEL_INPUTS,
     },
@@ -86,7 +87,7 @@ export const LIFECYCLE_RECORDS: readonly CapabilityRecordSource[] = [
     parentTool: 'manage_level', action: 'create_level', dispatchAction: 'manage_level_structure',
     domain: D, family: F,
     topics: ['new level', 'new map', 'create map', 'empty level', 'make a new map', 'add a second level or another map'],
-    summary: 'Create a new empty level map, save it and open it in the editor in place of the open one: levelName in the levelPath folder (default /Game/Maps). A level already at that path is opened instead, not replaced (alreadyExists). Open levels with unsaved changes refuse the call (DIRTY_PACKAGES, listed in unsavedPackages; nothing is created) unless saveDirtyPackages saves them or discardUnsaved drops them (both: saved where they can be, the rest, such as an untitled level, dropped); a package that will not save (the unsaved Open World template under /Temp has nowhere to go) is named in failedPackages. The new level has no light, sky or floor, so it renders black until some are added. useWorldPartition makes it a World Partition level (default off); when that fails the reply warns and worldPartitionEnabled is false.',
+    summary: 'Create a new empty level map, save it and open it in the editor in place of the open one: levelName in the levelPath folder (default /Game/Maps). A level already at that path is opened instead, not replaced (alreadyExists). Open levels with unsaved changes refuse the call (DIRTY_PACKAGES, listed in unsavedPackages with who changed each in unsavedBy; nothing is created) unless saveDirtyPackages saves them or discardUnsaved drops them (both: saved where they can be, the rest, such as an untitled level, dropped); a package that will not save (the unsaved Open World template under /Temp has nowhere to go) is named in failedPackages. The new level has no light, sky or floor, so it renders black until some are added. useWorldPartition makes it a World Partition level (default off); when that fails the reply warns and worldPartitionEnabled is false.',
     whenToUse: ['A brand-new level must be created and opened.'],
     whenNotToUse: ['An existing level should be loaded instead.', 'A copy of an existing level is wanted; use duplicate_level.'],
     inputProps: {
@@ -96,7 +97,7 @@ export const LIFECYCLE_RECORDS: readonly CapabilityRecordSource[] = [
       levelPath: { ...P.levelPath, description: 'Folder the new level goes in (e.g. /Game/Maps, combined with levelName), or its full path; omitted, the level lands in /Game/Maps.' },
       savePath: { ...P.savePath, description: 'Alias of levelPath.' },
       useWorldPartition: P.useWorldPartition,
-      saveDirtyPackages: { ...P.saveDirtyPackages, description: 'Save every dirty level and asset package first: the new level replaces the open one. Without it, open levels with unsaved changes refuse the call with DIRTY_PACKAGES (listing them in unsavedPackages) and nothing is created.' },
+      saveDirtyPackages: { ...P.saveDirtyPackages, description: 'Save every dirty level and asset package first: the new level replaces the open one. Without it, open levels with unsaved changes refuse the call with DIRTY_PACKAGES (listing them in unsavedPackages, and who changed each in unsavedBy) and nothing is created.' },
       discardUnsaved: { type: 'boolean', description: 'Create and open the level even though open levels have unsaved changes, dropping them (ignored when saveDirtyPackages is true).' },
     },
     required: ['levelName'],

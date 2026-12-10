@@ -1,0 +1,175 @@
+// Copyright (c) 2025 EngineWire Contributors
+
+#include "Rig/McpRigActions.h"
+
+#include "Dom/JsonObject.h"
+#include "Dom/JsonValue.h"
+#include "EngineWireSubsystem.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
+#include "HAL/PlatformTime.h"
+#include "Misc/PackageName.h"
+#include "Safety/McpSafeOperationsAssetSave.h"
+#include "Sound/SoundWave.h"
+#include "UObject/UnrealType.h"
+
+namespace McpRig
+{
+namespace
+{
+/** One UFUNCTION of Target called through reflection: Set fills each parameter (not the return value), Get reads the
+ *  return value. MetaHuman Animator's performance is reached this way so the bridge builds whether or not its plugin
+ *  is on, and only this action asks for it. */
+bool CallReflected(UObject* Target, const TCHAR* Name, TFunctionRef<void(FProperty*, void*)> Set, TFunctionRef<void(FProperty*, void*)> Get)
+{
+	UFunction* Fn = Target->FindFunction(Name);
+	if (!Fn) return false;
+	uint8* Params = static_cast<uint8*>(FMemory::Malloc(FMath::Max<int32>(Fn->ParmsSize, 1), Fn->GetMinAlignment()));
+	FMemory::Memzero(Params, Fn->ParmsSize);
+	Fn->InitializeStruct(Params);
+	for (TFieldIterator<FProperty> It(Fn); It && It->HasAnyPropertyFlags(CPF_Parm); ++It)
+		if (!It->HasAnyPropertyFlags(CPF_ReturnParm)) Set(*It, It->ContainerPtrToValuePtr<void>(Params));
+	Target->ProcessEvent(Fn, Params);
+	if (FProperty* Return = Fn->GetReturnProperty()) Get(Return, Return->ContainerPtrToValuePtr<void>(Params));
+	Fn->DestroyStruct(Params);
+	FMemory::Free(Params);
+	return true;
+}
+
+/** An enum-typed property (enum class or byte enum) set to the named entry; false when it has no such entry. */
+bool SetEnum(FProperty* Property, void* Value, const TCHAR* Entry)
+{
+	if (FEnumProperty* E = CastField<FEnumProperty>(Property))
+	{
+		const int64 V = E->GetEnum()->GetValueByNameString(Entry);
+		if (V == INDEX_NONE) return false;
+		E->GetUnderlyingProperty()->SetIntPropertyValue(Value, V);
+		return true;
+	}
+	if (FByteProperty* B = CastField<FByteProperty>(Property); B && B->Enum)
+	{
+		const int64 V = B->Enum->GetValueByNameString(Entry);
+		if (V == INDEX_NONE) return false;
+		B->SetIntPropertyValue(Value, V);
+		return true;
+	}
+	return false;
+}
+
+FString EnumName(FProperty* Property, const void* Value)
+{
+	if (FEnumProperty* E = CastField<FEnumProperty>(Property)) return E->GetEnum()->GetNameStringByValue(E->GetUnderlyingProperty()->GetSignedIntPropertyValue(Value));
+	if (FByteProperty* B = CastField<FByteProperty>(Property); B && B->Enum) return B->Enum->GetNameStringByValue(B->GetPropertyValue(Value));
+	return FString();
+}
+
+bool SetBool(UObject* Target, const TCHAR* Name, bool bValue)
+{
+	FBoolProperty* P = CastField<FBoolProperty>(Target->GetClass()->FindPropertyByName(Name));
+	if (P) P->SetPropertyValue_InContainer(Target, bValue);
+	return P != nullptr;
+}
+} // namespace
+
+bool HandleProcessFacePerformance(UEngineWireSubsystem& Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
+{
+	const double Start = FPlatformTime::Seconds();
+	auto Fail = [&](const FString& Message, const FString& ErrorCode)
+	{
+		Self.SendAutomationError(Socket, RequestId, Message, ErrorCode);
+		return true;
+	};
+	FString AudioPath, OutputPath;
+	Payload->TryGetStringField(TEXT("audioPath"), AudioPath);
+	Payload->TryGetStringField(TEXT("outputPath"), OutputPath);
+	if (AudioPath.IsEmpty()) return Fail(TEXT("audioPath names the sound wave to animate from"), TEXT("INVALID_ARGUMENT"));
+	OutputPath.RemoveFromEnd(TEXT("/"));
+	if (OutputPath.Contains(TEXT("."))) OutputPath = OutputPath.Left(OutputPath.Find(TEXT(".")));
+	if (!OutputPath.StartsWith(TEXT("/Game/")) || !FPackageName::IsValidLongPackageName(OutputPath))
+		return Fail(FString::Printf(TEXT("outputPath %s is no package path under /Game"), *OutputPath), TEXT("INVALID_PATH"));
+	USoundWave* Audio = LoadObject<USoundWave>(nullptr, *AudioPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (!Audio && !AudioPath.Contains(TEXT("."))) Audio = LoadObject<USoundWave>(nullptr, *(AudioPath + TEXT(".") + FPackageName::GetShortName(AudioPath)), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (!Audio) return Fail(FString::Printf(TEXT("no sound wave at %s"), *AudioPath), TEXT("ASSET_NOT_FOUND"));
+	UClass* Class = FindObject<UClass>(nullptr, TEXT("/Script/MetaHumanPerformance.MetaHumanPerformance"));
+	if (!Class) return Fail(TEXT("MetaHuman Animator's performance class is not loaded (its plugin MetaHuman must be on)"), TEXT("PLUGIN_DISABLED"));
+	const FString Name = FPackageName::GetShortName(OutputPath);
+	UObject* Performance = LoadObject<UObject>(nullptr, *(OutputPath + TEXT(".") + Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	const bool bReplaced = Performance != nullptr;
+	if (Performance && !Performance->IsA(Class))
+		return Fail(FString::Printf(TEXT("%s holds a %s, not a MetaHuman Performance; it is not replaced"), *OutputPath, *Performance->GetClass()->GetName()), TEXT("ASSET_EXISTS"));
+	if (!Performance)
+	{
+		if (FPackageName::DoesPackageExist(OutputPath))
+			return Fail(FString::Printf(TEXT("%s holds an asset that is not a MetaHuman Performance; it is not replaced"), *OutputPath), TEXT("ASSET_EXISTS"));
+		FString Why, Code;
+		UPackage* Package = McpCreatePackageForNewAsset(OutputPath, Why, Code);
+		if (!Package) return Fail(Why, Code);
+		Performance = NewObject<UObject>(Package, Class, FName(*Name), RF_Public | RF_Standalone | RF_Transactional);
+	}
+	// Audio in, through the performance's own setters (each clears the state the previous input left), processed
+	// blocking on this thread by MetaHuman Animator's audio pipeline (Speech2Face's NNE models on the CPU runtime).
+	bool bTyped = false, bGenerateBlinks = true, bDownmix = true;
+	Payload->TryGetBoolField(TEXT("generateBlinks"), bGenerateBlinks);
+	Payload->TryGetBoolField(TEXT("downmixChannels"), bDownmix);
+	auto None = [](FProperty*, void*) {};
+	CallReflected(Performance, TEXT("SetInputType"), [&](FProperty* P, void* V) { bTyped = SetEnum(P, V, TEXT("Audio")); }, None);
+	if (!bTyped) return Fail(TEXT("this engine's MetaHuman Performance takes no Audio input type"), TEXT("UNSUPPORTED"));
+	CallReflected(Performance, TEXT("SetAudio"), [&](FProperty* P, void* V) { if (FObjectPropertyBase* O = CastField<FObjectPropertyBase>(P)) O->SetObjectPropertyValue(V, Audio); }, None);
+	SetBool(Performance, TEXT("bGenerateBlinks"), bGenerateBlinks);
+	SetBool(Performance, TEXT("bDownmixChannels"), bDownmix);
+	CallReflected(Performance, TEXT("SetBlockingProcessing"), [](FProperty* P, void* V) { if (FBoolProperty* B = CastField<FBoolProperty>(P)) B->SetPropertyValue(V, true); }, None);
+	// The audio pipeline solves through the performance's default face animation solver, which it loads from
+	// MetaHuman Animator's content; without it StartPipeline dereferences nothing, so it is checked first.
+	FObjectPropertyBase* SolverProperty = CastField<FObjectPropertyBase>(Class->FindPropertyByName(TEXT("DefaultSolver")));
+	if (!SolverProperty || !SolverProperty->GetObjectPropertyValue_InContainer(Performance))
+		return Fail(TEXT("MetaHuman Animator's default face animation solver (/MetaHuman/Solver/GenericFaceAnimationSolver) is not loaded, so the audio pipeline cannot run: its content is missing from this engine install"), TEXT("CONTENT_MISSING"));
+	bool bCan = false;
+	CallReflected(Performance, TEXT("CanProcess"), None, [&](FProperty* P, void* V) { if (FBoolProperty* B = CastField<FBoolProperty>(P)) bCan = B->GetPropertyValue(V); });
+	if (!bCan) return Fail(FString::Printf(TEXT("MetaHuman Animator cannot process %s from %s (another performance is processing, or the audio is unusable)"), *Performance->GetPathName(), *Audio->GetPathName()), TEXT("CANNOT_PROCESS"));
+	FString Started;
+	const double ProcessStart = FPlatformTime::Seconds();
+	CallReflected(Performance, TEXT("StartPipeline"), [](FProperty* P, void* V) { if (FBoolProperty* B = CastField<FBoolProperty>(P)) B->SetPropertyValue(V, true); },
+		[&](FProperty* P, void* V) { Started = EnumName(P, V); });
+	const double ProcessSeconds = FPlatformTime::Seconds() - ProcessStart;
+	if (!Started.EndsWith(TEXT("None"))) return Fail(FString::Printf(TEXT("MetaHuman Animator refused to start processing %s (%s)"), *Performance->GetPathName(), *Started), TEXT("PROCESSING_FAILED"));
+	bool bBusy = true;
+	CallReflected(Performance, TEXT("IsProcessing"), None, [&](FProperty* P, void* V) { if (FBoolProperty* B = CastField<FBoolProperty>(P)) bBusy = B->GetPropertyValue(V); });
+	if (bBusy) return Fail(FString::Printf(TEXT("%s was still processing after the blocking run returned"), *Performance->GetPathName()), TEXT("PROCESSING_FAILED"));
+	// What it produced: frames, the processed ones (any control curve) and the curves they carry.
+	int32 Frames = 0, Processed = 0;
+	TSet<FString> Curves;
+	UFunction* Get = Performance->FindFunction(TEXT("GetAnimationData"));
+	FArrayProperty* Return = Get ? CastField<FArrayProperty>(Get->GetReturnProperty()) : nullptr;
+	FStructProperty* Inner = Return ? CastField<FStructProperty>(Return->Inner) : nullptr;
+	FMapProperty* Values = Inner ? CastField<FMapProperty>(Inner->Struct->FindPropertyByName(TEXT("AnimationData"))) : nullptr;
+	if (!Values) return Fail(TEXT("this engine's MetaHuman Performance returns no frames of animation curves"), TEXT("UNSUPPORTED"));
+	CallReflected(Performance, TEXT("GetAnimationData"), [](FProperty* P, void* V) { if (FIntProperty* I = CastField<FIntProperty>(P)) I->SetPropertyValue(V, P->GetName().Contains(TEXT("End")) ? -1 : 0); },
+		[&](FProperty*, void* V)
+		{
+			FScriptArrayHelper Array(Return, V);
+			Frames = Array.Num();
+			for (int32 F = 0; F < Frames; ++F)
+			{
+				FScriptMapHelper Map(Values, Values->ContainerPtrToValuePtr<void>(Array.GetRawPtr(F)));
+				Processed += Map.Num() ? 1 : 0;
+				if (F == 0 || Curves.Num() == 0)
+					for (FScriptMapHelper::FIterator It(Map); It; ++It) Curves.Add(*reinterpret_cast<const FString*>(Map.GetKeyPtr(It)));
+			}
+		});
+	if (Processed == 0) return Fail(FString::Printf(TEXT("MetaHuman Animator produced no animated frames from %s"), *Audio->GetPathName()), TEXT("PROCESSING_FAILED"));
+	if (!McpSafeOperations::McpSafeAssetSave(Performance)) return Fail(FString::Printf(TEXT("%s could not be saved"), *Performance->GetPathName()), TEXT("SAVE_FAILED"));
+	TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
+	Result->SetStringField(TEXT("performancePath"), Performance->GetPathName());
+	Result->SetStringField(TEXT("audioPath"), Audio->GetPathName());
+	Result->SetBoolField(TEXT("replaced"), bReplaced);
+	Result->SetNumberField(TEXT("audioSeconds"), Audio->Duration);
+	Result->SetNumberField(TEXT("frames"), Frames);
+	Result->SetNumberField(TEXT("processedFrames"), Processed);
+	Result->SetNumberField(TEXT("curves"), Curves.Num());
+	Result->SetNumberField(TEXT("processSeconds"), ProcessSeconds);
+	Result->SetArrayField(TEXT("changedAssets"), {MakeShared<FJsonValueString>(Performance->GetPathName())});
+	Result->SetNumberField(TEXT("seconds"), FPlatformTime::Seconds() - Start);
+	Self.SendAutomationResponse(Socket, RequestId, true,
+		FString::Printf(TEXT("Processed %s from %s: %d of %d frames animated on %d control curves."), *Performance->GetPathName(), *Audio->GetName(), Processed, Frames, Curves.Num()), Result);
+	return true;
+}
+} // namespace McpRig
