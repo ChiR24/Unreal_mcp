@@ -12,6 +12,9 @@ void FMcpNativeTransport::HandleConnection(FSocket* ClientSocket, bool bRemote)
 	FParsedHttpRequest HttpReq;
 	if (!ReadHttpRequest(ClientSocket, HttpReq))
 	{
+		// A request whose line was read (a body cut short, a bad header) is logged like any other; a connection that sent
+		// no request line stays the idle one it is. The path is the part before '?', its connect code redacted.
+		if (!HttpReq.Method.IsEmpty()) McpRemoteDoor::NoteRequest(HttpReq);
 		SendAndClose(ClientSocket, 400, TEXT("text/plain"), TEXT("Bad Request"));
 		return;
 	}
