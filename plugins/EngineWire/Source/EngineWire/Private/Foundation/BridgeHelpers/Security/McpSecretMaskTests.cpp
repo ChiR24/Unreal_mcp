@@ -28,6 +28,9 @@ bool FMcpSecretMaskHeaderTest::RunTest(const FString &Parameters) {
   TestEqual(TEXT("Digest's quoted values are all masked"),
             McpMaskSecrets(TEXT("Authorization: Digest username=\"ops\", realm=\"builds\", response=\"6629fae4\"\nHost: x")),
             FString(TEXT("Authorization: Digest [REDACTED]\nHost: x")));
+  TestEqual(TEXT("Digest with blanks around each ="),
+            McpMaskSecrets(TEXT("Authorization: Digest username = \"qa\", response = \"6629fae4\"\nHost: x")),
+            FString(TEXT("Authorization: Digest [REDACTED]\nHost: x")));
   TestEqual(TEXT("base64 padding before the closing quote"), McpMaskSecrets(TEXT("{\"Authorization\": \"Basic dXNlcg=\"}")),
             FString(TEXT("{\"Authorization\": \"Basic [REDACTED]\"}")));
   // A file of JSON holding a script or JSON as a string: the quotes and line ends in it are escaped.
@@ -83,6 +86,28 @@ bool FMcpSecretMaskMarkerStartTest::RunTest(const FString &Parameters) {
   TestEqual(TEXT("an Authorization credential"), McpMaskSecrets(TEXT("Authorization: Basic [REDAC\nnext")),
             FString(TEXT("Authorization: Basic [REDACTED]\nnext")));
   TestEqual(TEXT("the whole mask stays"), McpMaskSecrets(TEXT("token=[REDACTED] next")), FString(TEXT("token=[REDACTED] next")));
+  return true;
+}
+
+// A backslash is read as an escape only inside a double-quoted string (JSON, a .t3d's names): in plain text, as in an
+// .ini file or a log line, it is part of the credential, so `\n` or `\t` in a password does not end its mask.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FMcpSecretMaskBackslashTest,
+    "EngineWire.Foundation.SecretMask.BackslashInPlainText",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpSecretMaskBackslashTest::RunTest(const FString &Parameters) {
+  (void)Parameters;
+  TestEqual(TEXT("an .ini password with a backslash and t"), McpMaskSecrets(TEXT("[Vault]\nPassword=k9\\tR4x\nHost=x")),
+            FString(TEXT("[Vault]\nPassword=[REDACTED]\nHost=x")));
+  TestEqual(TEXT("a log line's token with a backslash and n"), McpMaskSecrets(TEXT("login token=ab\\ncd ok")),
+            FString(TEXT("login token=[REDACTED] ok")));
+  TestEqual(TEXT("an Authorization credential in plain text"), McpMaskSecrets(TEXT("Authorization: Basic ab\\ncd\nnext")),
+            FString(TEXT("Authorization: Basic [REDACTED]\nnext")));
+  TestEqual(TEXT("in a JSON string an escaped line end still ends the value"),
+            McpMaskSecrets(TEXT("{\"script\": \"(x token=abc\\n(y))\"}")), FString(TEXT("{\"script\": \"(x token=[REDACTED]\\n(y))\"}")));
+  TestEqual(TEXT("a .t3d name keeps its escaped backslash in the mask"),
+            McpMaskSecrets(TEXT("Tags(0)=\"vault password=k9\\\\tR4\"")), FString(TEXT("Tags(0)=\"vault password=[REDACTED]\"")));
   return true;
 }
 

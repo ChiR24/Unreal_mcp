@@ -24,7 +24,7 @@ namespace McpSystemControlHandlers {
 namespace {
 
 constexpr int64 MaxReadBytes = 64LL * 1024 * 1024;
-constexpr int64 MaxPicturePixels = 4096LL * 4096LL;
+constexpr int32 MaxPictureSide = 4096;
 constexpr int64 MaxInlinePngBytes = 3LL * 1024 * 1024;  // the screenshot's own inline cap
 constexpr int32 DefaultTextChars = 20000;
 constexpr int32 MaxTextChars = 60000;
@@ -69,12 +69,15 @@ bool SendPicture(const FReadReply& Reply, const TSharedPtr<FJsonObject>& Payload
   if (!Wrapper.IsValid() || !Wrapper->SetCompressed(Bytes.GetData(), Bytes.Num())) {
     return Reply.Fail(FString::Printf(TEXT("%s looks like a picture but could not be read."), *Path), TEXT("IMAGE_DECODE_FAILED"));
   }
-  // The size from the header, refused before any pixel is decoded.
-  const FIntPoint Source(int32(Wrapper->GetWidth()), int32(Wrapper->GetHeight()));
-  if (Source.X <= 0 || Source.Y <= 0 || int64(Source.X) * Source.Y > MaxPicturePixels) {
-    return Reply.Fail(FString::Printf(TEXT("%s is %dx%d; a picture of at most 4096x4096 pixels is read."), *Path,
-                                      Source.X, Source.Y), TEXT("IMAGE_TOO_LARGE"));
+  // The size from the header, refused before any pixel is decoded. Each side is held to 4096, as the refusal says: a
+  // limit on the pixel count alone let a 50000x300 strip through.
+  const int64 Width = Wrapper->GetWidth();
+  const int64 Height = Wrapper->GetHeight();
+  if (Width <= 0 || Height <= 0 || Width > MaxPictureSide || Height > MaxPictureSide) {
+    return Reply.Fail(FString::Printf(TEXT("%s is %lldx%lld; a picture of at most 4096x4096 pixels is read."), *Path,
+                                      Width, Height), TEXT("IMAGE_TOO_LARGE"));
   }
+  const FIntPoint Source(static_cast<int32>(Width), static_cast<int32>(Height));
   // The box is resolution alone (the screenshot inputs width, height and returnBase64 are not this reader's): an
   // image is always handed back, so without one it fits the inline box a screenshot's image does.
   FString Resolution;

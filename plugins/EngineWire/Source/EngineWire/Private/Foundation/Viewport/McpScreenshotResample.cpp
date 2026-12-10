@@ -127,15 +127,14 @@ void ResampleBitmapForMcp(const TArray<FColor> &SrcBitmap, FIntPoint SrcSize,
   // 4K viewport needs to fit the base64 budget, dropping pixels aliases thin
   // geometry -- track kerbs, wires, text -- into noise.
   for (int32 DstY = 0; DstY < DstSize.Y; ++DstY) {
-    const int32 SrcY0 = (DstY * SrcSize.Y) / DstSize.Y;
-    const int32 SrcY1 =
-        FMath::Min(SrcSize.Y, FMath::Max(SrcY0 + 1,
-                                         ((DstY + 1) * SrcSize.Y) / DstSize.Y));
+    // In 64 bits: a destination index times a source side outgrows 32 bits once a side passes about 46000.
+    const int32 SrcY0 = int32((int64(DstY) * SrcSize.Y) / DstSize.Y);
+    const int32 SrcY1 = FMath::Min(
+        SrcSize.Y, FMath::Max(SrcY0 + 1, int32((int64(DstY + 1) * SrcSize.Y) / DstSize.Y)));
     for (int32 DstX = 0; DstX < DstSize.X; ++DstX) {
-      const int32 SrcX0 = (DstX * SrcSize.X) / DstSize.X;
-      const int32 SrcX1 =
-          FMath::Min(SrcSize.X, FMath::Max(SrcX0 + 1, ((DstX + 1) * SrcSize.X) /
-                                                          DstSize.X));
+      const int32 SrcX0 = int32((int64(DstX) * SrcSize.X) / DstSize.X);
+      const int32 SrcX1 = FMath::Min(
+          SrcSize.X, FMath::Max(SrcX0 + 1, int32((int64(DstX + 1) * SrcSize.X) / DstSize.X)));
 
       uint32 SumR = 0;
       uint32 SumG = 0;

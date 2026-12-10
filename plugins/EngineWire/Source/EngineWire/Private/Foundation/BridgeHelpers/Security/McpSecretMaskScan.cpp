@@ -13,9 +13,9 @@ int32 BackslashRunAt(const FString& Text, int32 Index)
 }
 
 // Whether a quote starts at Index (its backslashes included).
-bool ReadQuoteAt(const FString& Text, int32 Index, FMcpQuote& Quote)
+bool ReadQuoteAt(const FString& Text, int32 Index, FMcpQuote& Quote, bool bEscapes)
 {
-	const int32 Run = BackslashRunAt(Text, Index);
+	const int32 Run = bEscapes ? BackslashRunAt(Text, Index) : 0;
 	if (Index + Run >= Text.Len() || (Text[Index + Run] != '"' && Text[Index + Run] != '\''))
 	{
 		return false;
@@ -34,15 +34,21 @@ bool IsEscapeOf(const FString& Text, int32 Index, TCHAR Letter)
 }
 
 // A line ends at CR or LF, or at their escapes in JSON text.
-bool IsLineEndAt(const FString& Text, int32 Index)
+bool IsLineEndAt(const FString& Text, int32 Index, bool bEscapes)
 {
-	return Text[Index] == '\r' || Text[Index] == '\n' || IsEscapeOf(Text, Index, 'n') || IsEscapeOf(Text, Index, 'r');
+	return Text[Index] == '\r' || Text[Index] == '\n'
+		|| (bEscapes && (IsEscapeOf(Text, Index, 'n') || IsEscapeOf(Text, Index, 'r')));
+}
+
+bool ReadsEscapes(const FMcpQuote* String)
+{
+	return String && (String->Char == '"' || String->Depth > 0);
 }
 
 // How far one step goes from Index: one character, or a run of backslashes with the character an odd run escapes.
-int32 StepAt(const FString& Text, int32 Index)
+int32 StepAt(const FString& Text, int32 Index, bool bEscapes = true)
 {
-	if (Text[Index] != '\\')
+	if (!bEscapes || Text[Index] != '\\')
 	{
 		return 1;
 	}
@@ -62,15 +68,15 @@ bool SkipOptionalQuote(const FString& Text, int32& Cursor, FMcpQuote& Quote)
 	return true;
 }
 
-// The end of a plain value: it stops at whitespace, at a quote (escaped ones with their backslashes), and at an
-// escaped line end or tab.
-int32 PlainValueEnd(const FString& Text, int32 Cursor)
+// The end of a plain value: it stops at whitespace and at a quote, and where escapes are read at an escaped quote
+// (with its backslashes), line end or tab.
+int32 PlainValueEnd(const FString& Text, int32 Cursor, bool bEscapes)
 {
 	FMcpQuote Quote;
-	while (Cursor < Text.Len() && !FChar::IsWhitespace(Text[Cursor]) && !ReadQuoteAt(Text, Cursor, Quote)
-		&& !IsLineEndAt(Text, Cursor) && !IsEscapeOf(Text, Cursor, 't'))
+	while (Cursor < Text.Len() && !FChar::IsWhitespace(Text[Cursor]) && !ReadQuoteAt(Text, Cursor, Quote, bEscapes)
+		&& !IsLineEndAt(Text, Cursor, bEscapes) && !(bEscapes && IsEscapeOf(Text, Cursor, 't')))
 	{
-		Cursor += StepAt(Text, Cursor);
+		Cursor += StepAt(Text, Cursor, bEscapes);
 	}
 	return Cursor;
 }
@@ -80,15 +86,15 @@ int32 PlainValueEnd(const FString& Text, int32 Cursor)
 // quote of that form, and quotes of other forms (Digest's, escaped once more) are part of it. Otherwise it runs to the
 // end of the line, taking each quoted value that follows `=` and closes on the same line whole; any other quote ends
 // it. Blanks before the end are not part of it.
-int32 HeaderCredentialEnd(const FString& Text, int32 Start, const FMcpQuote* Enclosing)
+int32 HeaderCredentialEnd(const FString& Text, int32 Start, const FMcpQuote* Enclosing, bool bEscapes)
 {
 	int32 Cursor = Start;
-	while (Cursor < Text.Len() && !IsLineEndAt(Text, Cursor))
+	while (Cursor < Text.Len() && !IsLineEndAt(Text, Cursor, bEscapes))
 	{
 		FMcpQuote Quote;
-		if (!ReadQuoteAt(Text, Cursor, Quote))
+		if (!ReadQuoteAt(Text, Cursor, Quote, bEscapes))
 		{
-			Cursor += StepAt(Text, Cursor);
+			Cursor += StepAt(Text, Cursor, bEscapes);
 			continue;
 		}
 		if (Enclosing)
@@ -100,14 +106,20 @@ int32 HeaderCredentialEnd(const FString& Text, int32 Start, const FMcpQuote* Enc
 			Cursor += Quote.Length;
 			continue;
 		}
-		if (Cursor > Start && Text[Cursor - 1] == '=')
+		// RFC 9110 allows blanks on either side of an auth-param's `=` (`response = "6629"`).
+		int32 Before = Cursor;
+		while (Before > Start && (Text[Before - 1] == ' ' || Text[Before - 1] == '\t'))
+		{
+			--Before;
+		}
+		if (Before > Start && Text[Before - 1] == '=')
 		{
 			int32 Close = Cursor + Quote.Length;
 			bool bClosed = false;
-			while (Close < Text.Len() && !IsLineEndAt(Text, Close))
+			while (Close < Text.Len() && !IsLineEndAt(Text, Close, bEscapes))
 			{
 				FMcpQuote Next;
-				if (ReadQuoteAt(Text, Close, Next))
+				if (ReadQuoteAt(Text, Close, Next, bEscapes))
 				{
 					Close += Next.Length;
 					if (Next.IsSameAs(Quote))
@@ -117,7 +129,7 @@ int32 HeaderCredentialEnd(const FString& Text, int32 Start, const FMcpQuote* Enc
 					}
 					continue;
 				}
-				Close += StepAt(Text, Close);
+				Close += StepAt(Text, Close, bEscapes);
 			}
 			if (bClosed)
 			{

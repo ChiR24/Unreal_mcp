@@ -127,15 +127,11 @@ void MaskAfterMarker(FString& Text, const FString& Marker, bool bAssignment)
 				}
 			}
 			const int32 ValueStart = Cursor;
-			if (bHeader)
-			{
-				LineQuotes.AdvanceTo(Text, ValueStart);
-				Cursor = HeaderCredentialEnd(Text, ValueStart, bOpened ? &Opening : LineQuotes.Enclosing());
-			}
-			else
-			{
-				Cursor = PlainValueEnd(Text, ValueStart);
-			}
+			LineQuotes.AdvanceTo(Text, ValueStart);
+			// The string the value sits in, if any: escapes are read only inside one (ReadsEscapes).
+			const FMcpQuote* Within = bOpened ? &Opening : LineQuotes.Enclosing();
+			Cursor = bHeader ? HeaderCredentialEnd(Text, ValueStart, Within, ReadsEscapes(Within))
+							 : PlainValueEnd(Text, ValueStart, ReadsEscapes(Within));
 			if (Cursor > ValueStart && !IsMaskedAlready(Text, ValueStart, Cursor))
 			{
 				if (!bChanged)

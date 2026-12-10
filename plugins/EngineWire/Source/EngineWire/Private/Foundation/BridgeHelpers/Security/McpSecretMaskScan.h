@@ -22,26 +22,31 @@ struct FMcpQuote
 	}
 };
 
-// Whether a quote starts at Index (its backslashes included).
-bool ReadQuoteAt(const FString& Text, int32 Index, FMcpQuote& Quote);
+// Whether a quote starts at Index (its backslashes included). Without escapes only a bare quote is one.
+bool ReadQuoteAt(const FString& Text, int32 Index, FMcpQuote& Quote, bool bEscapes = true);
 
-// A line ends at CR or LF, or at their escapes in JSON text.
-bool IsLineEndAt(const FString& Text, int32 Index);
+// A line ends at CR or LF, or, where escapes are read, at their escapes.
+bool IsLineEndAt(const FString& Text, int32 Index, bool bEscapes = true);
+
+// Whether backslash escapes are read in a value: inside a double-quoted string (JSON, a .t3d's names and strings, C
+// and Python string literals), and inside any string escaped once more, \n, \r, \t and \" are one character each.
+// Anywhere else a backslash is a character like any other, as in a password in an .ini file or a log line.
+bool ReadsEscapes(const FMcpQuote* String);
 
 // Skip a single optional surrounding quote so JSON-like `"token":"x"` is masked, and `\"token\":\"x\"` inside a JSON
 // string as well. Returns whether one was skipped, and which.
 bool SkipOptionalQuote(const FString& Text, int32& Cursor, FMcpQuote& Quote);
 
-// The end of a plain value: it stops at whitespace, at a quote (escaped ones with their backslashes), and at an
-// escaped line end or tab.
-int32 PlainValueEnd(const FString& Text, int32 Cursor);
+// The end of a plain value: it stops at whitespace and at a quote, and where escapes are read at an escaped quote
+// (with its backslashes), line end or tab.
+int32 PlainValueEnd(const FString& Text, int32 Cursor, bool bEscapes);
 
 // The end of an Authorization header's credential (RFC 9110: a token68, or auth-params `name=value` or
 // `name="value"` joined by commas and blanks). In a string (Enclosing: the quote that opened it), it ends at the next
 // quote of that form, and quotes of other forms (Digest's, escaped once more) are part of it. Otherwise it runs to the
-// end of the line, taking each quoted value that follows `=` and closes on the same line whole; any other quote ends
-// it. Blanks before the end are not part of it.
-int32 HeaderCredentialEnd(const FString& Text, int32 Start, const FMcpQuote* Enclosing);
+// end of the line, taking each quoted value that follows `=` (blanks between them allowed) and closes on the same
+// line whole; any other quote ends it. Blanks before the end are not part of it. Escapes are read as bEscapes says.
+int32 HeaderCredentialEnd(const FString& Text, int32 Start, const FMcpQuote* Enclosing, bool bEscapes);
 
 // Which string, if any, a position on a line sits in: the last quote before it on that line, when the line holds an
 // odd count of quotes of its form up to there. It reads forward only, as the masker finds headers in order, so a

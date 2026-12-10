@@ -77,6 +77,19 @@ describe('output files', () => {
     expect(source).toMatch(/if \(Same == Page\.Len\(\) && Again\.EndsWith\(Masked, ESearchCase::CaseSensitive\)\) \{\s*Same = Again\.Len\(\) - Masked\.Len\(\);/u);
   });
 
+  // Only the pixel count was held to 4096x4096, so a 50000x300 strip passed, and fitting it multiplied a destination
+  // index by a source side in 32 bits. Each side is held to 4096 now, and the resampler counts in 64 bits.
+  it('a picture past 4096 on either side is refused before it is decoded, and the resampler index math is 64-bit', () => {
+    const source = code(join(DIR, 'McpSystemOutputFileRead.cpp'));
+    const refusal = source.indexOf('Width > MaxPictureSide || Height > MaxPictureSide');
+    expect(refusal).toBeGreaterThan(0);
+    expect(refusal).toBeLessThan(source.indexOf('DecodePicture(*Wrapper'));
+    const resample = code(join('plugins', 'EngineWire', 'Source', 'EngineWire', 'Private', 'Foundation', 'Viewport', 'McpScreenshotResample.cpp'));
+    expect(resample).toContain('int32((int64(DstX) * SrcSize.X) / DstSize.X)');
+    expect(resample).toContain('int32((int64(DstY) * SrcSize.Y) / DstSize.Y)');
+    expect(resample).not.toMatch(/\(Dst[XY] \* SrcSize/u);
+  });
+
   // The picture path read width, height and returnBase64 through the screenshot resolver, inputs its record does not
   // declare (the gateway refuses them). It reads resolution alone, the box it declares.
   it('a picture is fitted inside the declared resolution alone', () => {
