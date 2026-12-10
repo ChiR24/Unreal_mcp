@@ -264,6 +264,34 @@ const testCases = [
   { scenario: 'ERROR: remove_cpp_class refuses a class name that is no C++ identifier', toolName: 'system_control', arguments: { action: 'remove_cpp_class', className: 'Bad Name' }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: remove_cpp_class names the modules when the one asked for does not exist', toolName: 'system_control', arguments: { action: 'remove_cpp_class', className: 'NoSuchClass_MCP', moduleName: 'NoSuchModule_MCP' }, expected: 'error|MODULE_NOT_FOUND' },
   { scenario: 'ERROR: remove_cpp_class leaves engine classes alone: only the project\'s own Source is searched', toolName: 'system_control', arguments: { action: 'remove_cpp_class', className: 'AActor' }, expected: 'error|CLASS_NOT_FOUND' },
+  // list_cpp_classes and read_cpp_class only read: the project's own Source folder, nothing outside it.
+  { scenario: 'INFO: list_cpp_classes lists the project\'s modules and source files', toolName: 'system_control', arguments: { action: 'list_cpp_classes' }, expected: 'success',
+    captureResult: [{ key: 'cppModule', fromField: 'result.modules.0.name' }, { key: 'cppFile', fromField: 'result.files.0.path' }], assertions: [
+      { path: 'structuredContent.result.modules.0.sourceFolder', exists: true, label: 'each module with its source folder' },
+      { path: 'structuredContent.result.files', minLength: 1, label: 'its source files' },
+      { path: 'structuredContent.result.projectDir', notIncludes: '..', label: 'the project folder as a full path' },
+    ] },
+  { scenario: 'INFO: list_cpp_classes of one module, filtered to its Build.cs', toolName: 'system_control', arguments: { action: 'list_cpp_classes', moduleName: '${captured:cppModule}', filter: 'Build.cs' }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.modules', length: 1, label: 'that module only' },
+      { path: 'structuredContent.result.files', length: 1, label: 'its Build.cs only' },
+      { path: 'structuredContent.result.files.0.kind', equals: 'rules', label: 'a rules file' },
+    ] },
+  { scenario: 'ERROR: list_cpp_classes names the modules when the one asked for does not exist', toolName: 'system_control', arguments: { action: 'list_cpp_classes', moduleName: 'NoSuchModule_MCP' }, expected: 'error|MODULE_NOT_FOUND' },
+  { scenario: 'INFO: read_cpp_class reads one line of a source file list_cpp_classes gave', toolName: 'system_control', arguments: { action: 'read_cpp_class', file: '${captured:cppFile}', startLine: 1, lineCount: 1 }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.lines', length: 1, label: 'one line' },
+      { path: 'structuredContent.result.startLine', equals: 1, label: 'from line 1' },
+      { path: 'structuredContent.result.totalLines', gte: 1, label: 'the whole file counted' },
+    ] },
+  { scenario: 'INFO: read_cpp_class from line 2 with a lineCount past the end reads to the end', toolName: 'system_control', arguments: { action: 'read_cpp_class', className: '${captured:cppModule}', moduleName: '${captured:cppModule}', part: 'source', startLine: 2, lineCount: 2147483647 }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.lines', minLength: 1, label: 'the lines to the end, not none' },
+    ] },
+  { scenario: 'INFO: read_cpp_class reads the module\'s own .cpp by className', toolName: 'system_control', arguments: { action: 'read_cpp_class', className: '${captured:cppModule}', moduleName: '${captured:cppModule}', part: 'source' }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.file', includes: '.cpp', label: 'the .cpp' },
+      { path: 'structuredContent.result.lines', minLength: 1, label: 'its lines' },
+    ] },
+  { scenario: 'ERROR: read_cpp_class reads nothing outside the project\'s Source folder', toolName: 'system_control', arguments: { action: 'read_cpp_class', file: 'Source/../Saved/MCP/capability-token' }, expected: 'error|PATH_NOT_PERMITTED' },
+  { scenario: 'ERROR: read_cpp_class takes className or file, not both', toolName: 'system_control', arguments: { action: 'read_cpp_class', className: 'AMcpNoSuchClass', file: '${captured:cppFile}' }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: read_cpp_class of a class the project has not', toolName: 'system_control', arguments: { action: 'read_cpp_class', className: 'AMcpNoSuchClass' }, expected: 'error|CLASS_NOT_FOUND' },
   { scenario: 'ACTION: validate_assets dataValidation', toolName: 'system_control', arguments: { action: 'validate_assets', assetPath: VALIDATION_MATERIAL, dataValidation: true }, expected: 'success', assertions: [{ path: 'structuredContent.result.results', includesObject: { kind: 'asset', isValid: true }, label: 'the material loads and passes its validators' }] },
   { scenario: 'ACTION: validate_assets dataValidation folder', toolName: 'system_control', arguments: { action: 'validate_assets', path: TEST_FOLDER, recursive: false, dataValidation: true }, expected: 'success', assertions: [{ path: 'structuredContent.result.results', includesObject: { kind: 'directory' }, label: 'the folder row carries the verdict counts' }] },
   { scenario: 'ACTION: validate_assets materialUsage folder', toolName: 'system_control', arguments: { action: 'validate_assets', path: TEST_FOLDER, recursive: false, materialUsage: true }, expected: 'success', assertions: [{ path: 'structuredContent.result.results.0.materialUsageCount', gte: 0, label: 'the folder row counts the missing usage flags' }] },

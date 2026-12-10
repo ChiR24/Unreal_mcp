@@ -8,6 +8,7 @@
 
 #include "Domains/Perception/McpPerception.h"
 #include "Foundation/Budget/McpBudgetManifest.h"
+#include "Foundation/BridgeHelpers/Assets/McpTextureBuilds.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/BridgeHelpers/Responses/McpResponseVerify.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsTransforms.h"
@@ -57,7 +58,9 @@ void TexelSlotsOf(const AActor* Actor, TArray<FTexelSlot>& Out)
             const FMeshUVChannelInfo* Uv = Mesh->GetUVChannelData(Slot);
             const UMaterialInterface* Material = Component->GetMaterial(Slot);
             FTexelSlot Best;
-            for (const UTexture* Texture : Uv && Uv->bInitialized && Material ? UsedTexturesOf(Material) : TArray<UTexture*>())
+            const TArray<UTexture*> Textures = Uv && Uv->bInitialized && Material ? UsedTexturesOf(Material) : TArray<UTexture*>();
+            McpFinishTextureBuilds(Textures);
+            for (const UTexture* Texture : Textures)
             {
                 const UTexture2D* Texture2D = Cast<UTexture2D>(Texture);
                 double Sampling = 1.0;

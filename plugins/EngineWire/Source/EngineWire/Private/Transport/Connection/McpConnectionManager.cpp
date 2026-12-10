@@ -75,6 +75,11 @@ void FMcpConnectionManager::Start() {
   TimeUntilReconnect = 0.0f;
   UE_LOG(LogEngineWireSubsystem, Log,
          TEXT("Starting MCP connection manager."));
+  if (const UEngineWireSettings *Settings = GetDefault<UEngineWireSettings>(); Settings && !Settings->bAlwaysListen) {
+    UE_LOG(LogEngineWireSubsystem, Log,
+           TEXT("The WebSocket listener is off (Project Settings > Plugins > EngineWire > Always Listen); MCP clients "
+                "use the native MCP server at /mcp."));
+  }
   AttemptConnection();
   SubscribeContentRootChanges();
 }

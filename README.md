@@ -309,7 +309,8 @@ Most setups touch one setting: `UE_PROJECT_PATH` for Route B; Route A needs none
 | --- | --- | --- |
 | Enable Native MCP Server | on | Serve MCP over HTTP at `/mcp` (both routes use it) |
 | Native MCP Port | `3000` | The `MCP_NATIVE_PORT` environment variable of the editor process overrides it. `0` gives the project a port of its own (49152-65535); the editor writes the port it bound to `Saved/MCP/endpoint.json` |
-| Listen Ports | `8090,8091` | The plugin's WebSocket listener; neither route uses it |
+| Always Listen | off | Start the plugin's WebSocket listener when the editor starts, for a client of that protocol (such as another plugin's client of its own actions); neither route uses it |
+| Listen Ports | `8090,8091` | The WebSocket listener's ports |
 | Require Capability Token | on | Both routes refuse clients without the token |
 | Allow Non Loopback | off | LAN access for both listeners. See [Security](https://github.com/ChiR24/Unreal_mcp/wiki/Security#lan-access). |
 | Use Epic's Unreal MCP | off | Work with Epic's own Unreal MCP (UE 5.8 and later): Epic's editor toolsets in EngineWire's catalog, and an EngineWire toolset in Epic's Toolset Registry (with **EngineWire Toolset Profile**). Off, the two servers stay apart. Takes effect at once. The editor's `ENGINEWIRE_EPIC_MCP` environment variable (`1` or `0`) overrides it |
