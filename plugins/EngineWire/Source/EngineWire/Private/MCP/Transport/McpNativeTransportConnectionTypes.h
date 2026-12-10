@@ -37,7 +37,8 @@ struct FParsedHttpRequest
 	int32 ContentLength = 0;
 };
 
-/** The session bookkeeping the transport keeps per session and per client (rate windows). */
+/** The session bookkeeping the transport keeps per session and per client (rate windows). An app signed in from
+ *  outside has one rate window for all its sessions, keyed by its principal alone (McpRemoteClientRateKey). */
 struct FMcpNativeSessionRateState
 {
 	double InitializationCompletedAt = 0.0;

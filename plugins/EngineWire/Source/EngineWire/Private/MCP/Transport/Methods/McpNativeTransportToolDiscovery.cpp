@@ -44,7 +44,7 @@ bool FMcpNativeTransport::RehydrateColdBootSessionLocked(
 	}
 	ActiveSessions.Add(SessionId, FPlatformTime::Seconds());
 	FSessionRateState Adopted;
-	Adopted.ClientRateKey = TEXT("rehydrated:") + SessionId;
+	Adopted.ClientRateKey = Caller.bRemote ? McpRemoteClientRateKey(Caller) : TEXT("rehydrated:") + SessionId;
 	SessionRateStates.Add(SessionId, Adopted);
 	// Bind the principal this request resolved, exactly as initialize does.
 	// Without it GetSessionPrincipal returns the empty principal, whose scope
@@ -105,9 +105,10 @@ FString FMcpNativeTransport::HandleInitialize(
 	// will to bypass the per-client cap. The remote address changes only on
 	// reconnect, which is the right granularity for session-creation rate
 	// limiting. Falls back to clientInfo if the remote address is unknown
-	// (e.g. a test transport that does not bind a real socket).
-	const FString ClientRateKey = BuildClientRateKey(
-		ConnectionRemoteAddr, ClientName, ClientVersion);
+	// (e.g. a test transport that does not bind a real socket). An app signed
+	// in from outside is keyed by its principal alone (McpRemoteClientRateKey).
+	const FString ClientRateKey = Caller.bRemote ? McpRemoteClientRateKey(Caller)
+		: BuildClientRateKey(ConnectionRemoteAddr, ClientName, ClientVersion);
 	{
 		FScopeLock Lock(&SessionMutex);
 		FString RateLimitError;

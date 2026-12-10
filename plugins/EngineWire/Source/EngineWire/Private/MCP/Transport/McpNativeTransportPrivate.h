@@ -62,6 +62,14 @@ inline bool McpIsSupportedProtocolVersion(const FString& Version)
     return McpSupportedProtocolVersions().Contains(Version);
 }
 
+// The rate-limit key of an app signed in from outside: its principal alone. Every remote request arrives from the
+// tunnel on 127.0.0.1, and what an app says about itself (clientInfo) is its own to change, so neither may give it a
+// fresh budget; all of its sessions, implicit ones included, share this one.
+inline FString McpRemoteClientRateKey(const FMcpCapabilityPrincipal& Principal)
+{
+    return TEXT("remote:") + Principal.Identity;
+}
+
 // The principal the request this thread serves was resolved to, and the session it was checked against. While it is
 // in place, FMcpNativeTransport::GetSessionPrincipal answers with it for that session, so the request is authorized and
 // dispatched as itself, never as what a concurrent request on the same session stored. Scopes nest: the previous one

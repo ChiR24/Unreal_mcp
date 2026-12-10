@@ -242,9 +242,7 @@ void FMcpNativeTransport::HandleConnection(FSocket* ClientSocket, bool bRemote)
 				ConnectionRemoteAddr = RemoteAddr->ToString(true);
 			}
 		}
-		// Every remote client arrives from the tunnel on 127.0.0.1: its own identity keeps its rate window apart.
-		ConnectionRemoteAddr = bRemote ? TEXT("remote:") + Caller.Identity : ConnectionRemoteAddr;
-		// The session opens bound to this request's principal.
+		// The session opens bound to this request's principal (an app signed in from outside is rate-limited by it alone).
 		FString ResponseBody = HandleInitialize(
 			Rpc.Params, Rpc.Id, Caller, NewSessionId, ConnectionRemoteAddr);
 		if (NewSessionId.IsEmpty())

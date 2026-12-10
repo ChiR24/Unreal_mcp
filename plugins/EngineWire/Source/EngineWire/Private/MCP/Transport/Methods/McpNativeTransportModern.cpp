@@ -118,6 +118,7 @@ FString FMcpNativeTransport::EnsureModernSession(const FMcpCapabilityPrincipal& 
 	static const FString Salt = FGuid::NewGuid().ToString();
 	const FString SessionId = TEXT("modern-") + FMD5::HashAnsiString(
 		*(Salt + (Caller.bRemote ? TEXT("remote\x1f") : TEXT("local\x1f")) + Caller.Identity));
-	// One implicit session per principal, so modern clients sharing a token share its rate and pending-call limits.
-	return OpenSession(Caller, SessionId, SessionId, OutError);
+	// One implicit session per principal, so modern clients sharing a token share its rate and pending-call limits; an
+	// app signed in from outside shares one rate window across all its sessions.
+	return OpenSession(Caller, Caller.bRemote ? McpRemoteClientRateKey(Caller) : SessionId, SessionId, OutError);
 }
