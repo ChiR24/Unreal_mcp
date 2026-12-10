@@ -1,8 +1,9 @@
 // manage_networking audit_replication: the replication mistakes a read of a Blueprint finds before a multiplayer test
 // does, each with the node to fix. rpc_not_replicated: an RPC on an actor that does not replicate, so a Server or
-// Multicast call never leaves the machine it is made on. reliable_on_tick: Event Tick runs a reliable RPC on every
-// frame, which fills the reliable buffer and drops the client. polled_on_tick: Event Tick reads a replicated variable
-// with no RepNotify, polling on the frames that reach the read for a change a RepNotify would report once. Reads only.
+// Multicast call never leaves the machine it is made on. reliable_on_tick: an every-frame event (Tick, Update Animation)
+// runs a reliable RPC on every frame, which fills the reliable buffer and drops the client. polled_on_tick: one reads a
+// replicated variable with no RepNotify, polling on the frames that reach the read for a change a RepNotify would report
+// once. Each finding names the event that runs the node. Reads only.
 
 #include "Domains/Networking/McpNetPrivate.h"
 
@@ -33,27 +34,42 @@ uint32 RpcFlags(const UEdGraphNode* Node)
     return Flags & FUNC_Net ? Flags : 0;
 }
 
-// What the every-frame events may run, with the pure nodes those read, in the graph's order; OutEvery holds what they
-// run on every frame. A reliable RPC sent only on the frames a Branch lets through (on a change) is the fix
-// reliable_on_tick names, so only OutEvery counts for it; a replicated variable read behind a Branch is still polled on
-// the frames that reach it.
-TArray<const UEdGraphNode*> TickRuns(const UEdGraph* Graph, TSet<const UEdGraphNode*>& OutEvery)
+// What the every-frame events may run, with the pure nodes those read, in the graph's order, each with the title of the
+// event that runs it: a finding names that event, as an Animation Blueprint's Update Animation is no Event Tick. OutEvery
+// holds what they run on every frame, with its event too. A reliable RPC sent only on the frames a Branch lets through
+// (on a change) is the fix reliable_on_tick names, so only OutEvery counts for it; a replicated variable read behind a
+// Branch is still polled on the frames that reach it.
+TArray<TPair<const UEdGraphNode*, FString>> TickRuns(const UEdGraph* Graph, TMap<const UEdGraphNode*, FString>& OutEvery)
 {
-    TSet<const UEdGraphNode*> May;
+    TMap<const UEdGraphNode*, FString> May;
     for (const UEdGraphNode* Node : Graph->Nodes)
     {
-        if (McpIsEveryFrameEvent(Node))
+        if (!McpIsEveryFrameEvent(Node))
         {
-            May.Append(McpMayRunWithReads(Node));
-            OutEvery.Append(McpRunsEveryTimeWithReads(Node));
+            continue;
+        }
+        const FString Event = Node->GetNodeTitle(ENodeTitleType::ListView).ToString();
+        for (const UEdGraphNode* Ran : McpMayRunWithReads(Node))
+        {
+            if (!May.Contains(Ran))
+            {
+                May.Add(Ran, Event);
+            }
+        }
+        for (const UEdGraphNode* Ran : McpRunsEveryTimeWithReads(Node))
+        {
+            if (!OutEvery.Contains(Ran))
+            {
+                OutEvery.Add(Ran, Event);
+            }
         }
     }
-    TArray<const UEdGraphNode*> InOrder;
+    TArray<TPair<const UEdGraphNode*, FString>> InOrder;
     for (const UEdGraphNode* Node : Graph->Nodes)
     {
-        if (May.Contains(Node))
+        if (const FString* Event = May.Find(Node))
         {
-            InOrder.Add(Node);
+            InOrder.Emplace(Node, *Event);
         }
     }
     return InOrder;
@@ -90,23 +106,25 @@ TArray<FFinding> Audit(const UBlueprint* Blueprint, bool bReplicates, int32& Out
                 }
             }
         }
-        TSet<const UEdGraphNode*> Every;
-        for (const UEdGraphNode* Ran : TickRuns(Graph, Every))
+        TMap<const UEdGraphNode*, FString> Every;
+        for (const TPair<const UEdGraphNode*, FString>& Run : TickRuns(Graph, Every))
         {
+            const UEdGraphNode* Ran = Run.Key;
             const UK2Node_CallFunction* Call = Cast<UK2Node_CallFunction>(Ran);
             const UFunction* Function = Call ? Call->GetTargetFunction() : nullptr;
             const UK2Node_VariableGet* Get = Cast<UK2Node_VariableGet>(Ran);
             if (Function && Function->HasAllFunctionFlags(FUNC_Net | FUNC_NetReliable))
             {
-                if (!Every.Contains(Ran))
+                const FString* EveryEvent = Every.Find(Ran);
+                if (!EveryEvent)
                 {
                     continue;
                 }
-                Findings.Add({TEXT("reliable_on_tick"), Ran, FString::Printf(TEXT("Event Tick calls the reliable RPC %s every frame: reliable calls are resent until they arrive, so the buffer fills and the client is dropped. Make it unreliable (manage_networking configure_rpc, setting reliability), or call it only when the value changes."), *Function->GetName())});
+                Findings.Add({TEXT("reliable_on_tick"), Ran, FString::Printf(TEXT("%s calls the reliable RPC %s every frame: reliable calls are resent until they arrive, so the buffer fills and the client is dropped. Make it unreliable (manage_networking configure_rpc, setting reliability), or call it only when the value changes."), **EveryEvent, *Function->GetName())});
             }
             else if (Get && Get->VariableReference.IsSelfContext() && Polled.Contains(Get->GetVarName()))
             {
-                Findings.Add({TEXT("polled_on_tick"), Ran, FString::Printf(TEXT("Event Tick reads the replicated variable %s on the frames that reach this read, to see whether it changed: give it a RepNotify (manage_networking configure_replication, setting rep_notify) and react there, once per change."), *Get->GetVarName().ToString())});
+                Findings.Add({TEXT("polled_on_tick"), Ran, FString::Printf(TEXT("%s reads the replicated variable %s on the frames that reach this read, to see whether it changed: give it a RepNotify (manage_networking configure_replication, setting rep_notify) and react there, once per change."), *Run.Value, *Get->GetVarName().ToString())});
             }
         }
     }
