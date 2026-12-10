@@ -106,6 +106,17 @@ const testCases = [
   ] },
   { scenario: 'ERROR: get_plugin_info on project content', toolName: 'system_control', arguments: { action: 'get_plugin_info', assetPath: '/Game/Maps' }, expected: 'error|PLUGIN_NOT_FOUND' },
   { scenario: 'ERROR: get_plugin_info on a plugin nobody installed', toolName: 'system_control', arguments: { action: 'get_plugin_info', pluginName: 'NoSuchPluginAnywhere' }, expected: 'error|PLUGIN_NOT_FOUND' },
+  // The engine turns on every plugin a loading plugin lists, whatever the project file says, so a disable that would not
+  // hold is refused with what keeps the plugin on, and nothing is written: enabling it again then has nothing to change.
+  // It is enabled first, so the project file loads it whatever it said before the run.
+  { scenario: 'SETUP: enable_plugin on a plugin EngineWire lists', toolName: 'system_control', arguments: { action: 'enable_plugin', pluginName: 'OnlineSubsystem' }, expected: 'success' },
+  { scenario: 'ERROR: disable_plugin on a plugin EngineWire lists', toolName: 'system_control', arguments: { action: 'disable_plugin', pluginName: 'OnlineSubsystem' }, expected: 'error|PLUGIN_STILL_NEEDED', assertions: [
+    { path: 'structuredContent.message', includes: 'EngineWire', label: 'names EngineWire as what keeps it on' },
+  ] },
+  { scenario: 'INFO: the refused disable wrote nothing', toolName: 'system_control', arguments: { action: 'enable_plugin', pluginName: 'OnlineSubsystem' }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.changed', equals: false, label: 'the project file already loads it' },
+    { path: 'structuredContent.result.restartRequired', equals: false, label: 'no restart needed' },
+  ] },
   // create_plugin makes a content-only plugin and enables it; remove_plugin deletes one that no longer loads (after
   // disable_plugin and an editor restart), so the first case clears the scratch plugin an earlier run left disabled.
   { scenario: 'CLEANUP: remove_plugin clears the scratch plugin an earlier run left', toolName: 'system_control', arguments: { action: 'remove_plugin', pluginName: 'McpScratchPlugin' }, expected: 'success|not found' },
@@ -121,6 +132,16 @@ const testCases = [
   { scenario: 'ERROR: create_plugin with a name that is no identifier', toolName: 'system_control', arguments: { action: 'create_plugin', pluginName: '9 bad name' }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: remove_plugin on a plugin still loaded', toolName: 'system_control', arguments: { action: 'remove_plugin', pluginName: 'McpScratchPlugin' }, expected: 'error|PLUGIN_LOADED' },
   { scenario: 'ERROR: remove_plugin on an engine plugin', toolName: 'system_control', arguments: { action: 'remove_plugin', pluginName: 'Niagara' }, expected: 'error|PLUGIN_NOT_REMOVABLE' },
+  // Turned off and then on again before a restart: the project file is back to what this editor runs, so the second
+  // write needs no restart.
+  { scenario: 'WRITE: disable_plugin on the scratch plugin waits on a restart', toolName: 'system_control', arguments: { action: 'disable_plugin', pluginName: 'McpScratchPlugin' }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.restartRequired', equals: true, label: 'this editor still runs it' },
+  ] },
+  { scenario: 'WRITE: enable_plugin on it again before the restart', toolName: 'system_control', arguments: { action: 'enable_plugin', pluginName: 'McpScratchPlugin' }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.changed', equals: true, label: 'the project file enables it again' },
+    { path: 'structuredContent.result.restartRequired', equals: false, label: 'nothing waits on a restart' },
+    { path: 'structuredContent.message', notIncludes: 'another plugin needs it', label: 'no other plugin is said to keep it on' },
+  ] },
   { scenario: 'CLEANUP: disable_plugin so the next run removes the scratch plugin', toolName: 'system_control', arguments: { action: 'disable_plugin', pluginName: 'McpScratchPlugin' }, expected: 'success' },
   // A game feature plugin needs the GameFeatures plugin, which a new project leaves off: there each game feature call
   // answers GAME_FEATURES_DISABLED. Where it is on, the plugin is made and activated, read back, deactivated, and turned
