@@ -17,6 +17,12 @@ inline constexpr int32 McpMaxReplyTreeDepth = 100;
 /** Mask secret-looking assignments and Bearer tokens in free text. */
 FString McpMaskSecrets(const FString& Value);
 
+/** How many characters of a masked text, from Offset and at most MaxChars, make a page that McpMaskSecrets leaves as
+ *  it is. Every reply string is masked once more on its way out: a page cut between a name and its masked value
+ *  ("Authorization: Ba") or inside one ("token=[RED") would change and outgrow its count, so the page ends before the
+ *  first text that pass would change, and the next page starts there. At least one character while any is left. */
+int32 McpMaskedPageLength(const FString& Masked, int32 Offset, int32 MaxChars);
+
 /** True when an object KEY names a credential. Defined in McpSecretKeys.cpp.
  *  Value-only masking cannot see a credential that arrives as a real JSON value,
  *  because no `keyword<sep>value` context survives — the key name is the only signal. */

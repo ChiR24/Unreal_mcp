@@ -10,99 +10,6 @@ TSharedPtr<FJsonValue> MaskValue(const TSharedPtr<FJsonValue>& Value, int32 Dept
 
 void MaskSecretsDeepInternal(const TSharedPtr<FJsonObject>& Object, int32 Depth);
 
-// Skip a single optional surrounding quote so JSON-like `"token":"x"` is masked.
-void SkipOptionalQuote(const FString& Text, int32& Cursor)
-{
-	if (Cursor < Text.Len() && (Text[Cursor] == '"' || Text[Cursor] == '\''))
-	{
-		++Cursor;
-	}
-}
-
-// Skip an optional `Bearer ` auth scheme so `Authorization: Bearer <token>` masks
-// the TOKEN, not the scheme word (the earlier form left the credential exposed).
-void SkipOptionalBearerScheme(const FString& Text, int32& Cursor)
-{
-	static const FString Scheme(TEXT("Bearer"));
-	if (!Text.Mid(Cursor, Scheme.Len()).Equals(Scheme, ESearchCase::IgnoreCase))
-	{
-		return;
-	}
-	const int32 AfterScheme = Cursor + Scheme.Len();
-	if (AfterScheme < Text.Len() && FChar::IsWhitespace(Text[AfterScheme]))
-	{
-		Cursor = AfterScheme;
-		while (Cursor < Text.Len() && FChar::IsWhitespace(Text[Cursor]))
-		{
-			++Cursor;
-		}
-	}
-}
-
-// Mask the value token following `Marker`. In
-// assignment mode the marker may be followed by an optional quote, then a ':'/'='
-// separator, then an optional quote and an optional `Bearer ` scheme, then the
-// value. In Bearer mode the marker must sit at a word boundary and be followed by
-// whitespace. The value run stops at whitespace OR a quote so JSON stays intact
-// and the trailing quote survives; the run is replaced by [REDACTED].
-void MaskAfterMarker(FString& Text, const FString& Marker, bool bAssignment)
-{
-	int32 Search = 0;
-	while (Search < Text.Len())
-	{
-		const int32 Found = Text.Find(Marker, ESearchCase::IgnoreCase, ESearchDir::FromStart, Search);
-		if (Found == INDEX_NONE)
-		{
-			return;
-		}
-		int32 Cursor = Found + Marker.Len();
-		bool bMatched = false;
-		if (bAssignment)
-		{
-			SkipOptionalQuote(Text, Cursor);
-			while (Cursor < Text.Len() && (Text[Cursor] == ' ' || Text[Cursor] == '\t'))
-			{
-				++Cursor;
-			}
-			if (Cursor < Text.Len() && (Text[Cursor] == ':' || Text[Cursor] == '='))
-			{
-				++Cursor;
-				bMatched = true;
-			}
-		}
-		else
-		{
-			const bool bBoundary = (Found == 0) || !FChar::IsAlnum(Text[Found - 1]);
-			bMatched = bBoundary && Cursor < Text.Len() && FChar::IsWhitespace(Text[Cursor]);
-		}
-		if (bMatched)
-		{
-			while (Cursor < Text.Len() && FChar::IsWhitespace(Text[Cursor]))
-			{
-				++Cursor;
-			}
-			if (bAssignment)
-			{
-				SkipOptionalQuote(Text, Cursor);
-				SkipOptionalBearerScheme(Text, Cursor);
-			}
-			const int32 ValueStart = Cursor;
-			while (Cursor < Text.Len() && !FChar::IsWhitespace(Text[Cursor])
-				&& Text[Cursor] != '"' && Text[Cursor] != '\'')
-			{
-				++Cursor;
-			}
-			if (Cursor > ValueStart)
-			{
-				Text = Text.Left(ValueStart) + TEXT("[REDACTED]") + Text.Mid(Cursor);
-				Search = ValueStart + 10;
-				continue;
-			}
-		}
-		Search = Found + Marker.Len();
-	}
-}
-
 TSharedPtr<FJsonValue> MaskValue(const TSharedPtr<FJsonValue>& Value, int32 Depth)
 {
 	if (!Value.IsValid())
@@ -186,25 +93,35 @@ void MaskSecretsDeepInternal(const TSharedPtr<FJsonObject>& Object, int32 Depth)
 }
 }  // namespace
 
-FString McpMaskSecrets(const FString& Value)
-{
-	if (Value.IsEmpty())
-	{
-		return Value;
-	}
-	FString Text = Value;
-	static const TArray<FString> Keywords = {
-		TEXT("token"), TEXT("secret"), TEXT("password"), TEXT("passwd"), TEXT("pwd"),
-		TEXT("api_key"), TEXT("api-key"), TEXT("apikey"), TEXT("authorization")};
-	for (const FString& Keyword : Keywords)
-	{
-		MaskAfterMarker(Text, Keyword, true);
-	}
-	MaskAfterMarker(Text, TEXT("Bearer"), false);
-	return Text;
-}
-
 void McpMaskSecretsDeep(const TSharedPtr<FJsonObject>& Object)
 {
 	MaskSecretsDeepInternal(Object, 0);
+}
+
+int32 McpMaskedPageLength(const FString& Masked, int32 Offset, int32 MaxChars)
+{
+	static const FString Marker(TEXT("[REDACTED]"));
+	int32 Count = FMath::Clamp(Masked.Len() - Offset, 0, FMath::Max(MaxChars, 1));
+	FString Page = Masked.Mid(Offset, Count);
+	for (FString Again = McpMaskSecrets(Page); Again != Page; Again = McpMaskSecrets(Page))
+	{
+		int32 Same = 0;
+		while (Same < Page.Len() && Same < Again.Len() && Page[Same] == Again[Same])
+		{
+			++Same;
+		}
+		// All of the page is the start of what the second pass gives: its last value is a cut "[REDACTED]", masked whole
+		// again. The page ends before that value.
+		if (Same == Page.Len() && Again.EndsWith(Marker, ESearchCase::CaseSensitive))
+		{
+			Same = Again.Len() - Marker.Len();
+		}
+		if (Same <= 0 || Same >= Count)
+		{
+			break;
+		}
+		Count = Same;
+		Page.LeftInline(Count);
+	}
+	return Count;
 }
