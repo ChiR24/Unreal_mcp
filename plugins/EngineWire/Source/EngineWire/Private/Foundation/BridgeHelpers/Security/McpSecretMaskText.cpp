@@ -54,12 +54,12 @@ void SkipAuthorizationScheme(const FString& Text, int32& Cursor)
 	}
 }
 
-// A value that is "[REDACTED]", or the start of it where a page of masked text was cut, is masked already: masking it
-// again would grow a page past the length its offsets count.
+// A value that is the whole "[REDACTED]" is masked already. The start of it ("[RED") is not: a credential can be those
+// very characters, so it is masked like any other value.
 bool IsMaskedAlready(const FString& Text, int32 Start, int32 End)
 {
 	static const FString Marker(TEXT("[REDACTED]"));
-	return End - Start <= Marker.Len() && FCString::Strncmp(*Text + Start, *Marker, End - Start) == 0;
+	return End - Start == Marker.Len() && FCString::Strncmp(*Text + Start, *Marker, Marker.Len()) == 0;
 }
 
 // Mask the value token following `Marker`. In

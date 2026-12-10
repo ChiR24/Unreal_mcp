@@ -48,8 +48,8 @@ bool FMcpSecretMaskHeaderTest::RunTest(const FString &Parameters) {
   return true;
 }
 
-// Masked text masked again is unchanged, and so is a page cut inside a masked value: the reply's own pass over a page
-// must not grow it past the length its offsets count.
+// Masked text masked again is unchanged: the reply's own pass over a page must not grow it past the length its offsets
+// count.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
     FMcpSecretMaskStableTest,
     "EngineWire.Foundation.SecretMask.MaskedTextStaysAsItIs",
@@ -66,9 +66,23 @@ bool FMcpSecretMaskStableTest::RunTest(const FString &Parameters) {
     TestNotEqual(TEXT("the sample holds credentials"), Once, Sample);
     TestEqual(TEXT("masked twice is masked once"), McpMaskSecrets(Once), Once);
   }
-  TestEqual(TEXT("a page cut inside [REDACTED]"), McpMaskSecrets(TEXT("token=[R")), FString(TEXT("token=[R")));
-  TestEqual(TEXT("a header page cut inside [REDACTED]"), McpMaskSecrets(TEXT("Authorization: Basic [REDAC")),
-            FString(TEXT("Authorization: Basic [REDAC")));
+  return true;
+}
+
+// A credential that is the start of the mask ("[RED") is no mask: only the whole "[REDACTED]" is left as it is.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FMcpSecretMaskMarkerStartTest,
+    "EngineWire.Foundation.SecretMask.StartOfTheMaskIsMasked",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpSecretMaskMarkerStartTest::RunTest(const FString &Parameters) {
+  (void)Parameters;
+  TestEqual(TEXT("password=[RED"), McpMaskSecrets(TEXT("password=[RED next")), FString(TEXT("password=[REDACTED] next")));
+  TestEqual(TEXT("token=[R at the end"), McpMaskSecrets(TEXT("token=[R")), FString(TEXT("token=[REDACTED]")));
+  TestEqual(TEXT("in JSON"), McpMaskSecrets(TEXT("{\"secret\": \"[REDACTE\"}")), FString(TEXT("{\"secret\": \"[REDACTED]\"}")));
+  TestEqual(TEXT("an Authorization credential"), McpMaskSecrets(TEXT("Authorization: Basic [REDAC\nnext")),
+            FString(TEXT("Authorization: Basic [REDACTED]\nnext")));
+  TestEqual(TEXT("the whole mask stays"), McpMaskSecrets(TEXT("token=[REDACTED] next")), FString(TEXT("token=[REDACTED] next")));
   return true;
 }
 

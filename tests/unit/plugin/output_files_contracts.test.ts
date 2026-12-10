@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 const DIR = join('plugins', 'EngineWire', 'Source', 'EngineWire', 'Private', 'Domains', 'SystemControl');
 const FILE = join(DIR, 'McpSystemOutputFiles.cpp');
+const SECURITY_DIR = join('plugins', 'EngineWire', 'Source', 'EngineWire', 'Private', 'Foundation', 'BridgeHelpers', 'Security');
 /** Block and line comments removed, so no assertion can be satisfied by prose. */
 const code = (file = FILE): string => readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//gu, ' ').replace(/\/\/[^\n]*/gu, ' ');
 
@@ -65,6 +66,15 @@ describe('output files', () => {
     expect(again).toBeLessThan(source.indexOf('SetStringField(TEXT("text"), Page)'));
     expect(source.indexOf('Page.LeftInline(Count);')).toBeGreaterThan(again);
     expect(source.indexOf('SetNumberField(TEXT("returned"), Count)')).toBeGreaterThan(source.indexOf('Page.LeftInline(Count);'));
+  });
+
+  // The start of the mask ("token=[R") counted as masked, so a credential that was those characters ("password=[RED")
+  // was left in the file and the page. Only the whole mask counts; a page cut inside one ends before that value.
+  it('only the whole [REDACTED] counts as masked, and a page cut inside one ends before it', () => {
+    const masker = code(join(SECURITY_DIR, 'McpSecretMaskText.cpp'));
+    expect(masker).toContain('return End - Start == Marker.Len() && FCString::Strncmp(*Text + Start, *Marker, Marker.Len()) == 0;');
+    const source = code(join(DIR, 'McpSystemOutputFileRead.cpp'));
+    expect(source).toMatch(/if \(Same == Page\.Len\(\) && Again\.EndsWith\(Masked, ESearchCase::CaseSensitive\)\) \{\s*Same = Again\.Len\(\) - Masked\.Len\(\);/u);
   });
 
   // The picture path read width, height and returnBase64 through the screenshot resolver, inputs its record does not
