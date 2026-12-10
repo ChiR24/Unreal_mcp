@@ -65,7 +65,7 @@ Each builder writes its result; most also answer the verdict of the matching aud
 
 #### Server, search and protocol
 
-- **Receipt ledger**: the editor tries to append every execute that reaches it or that the policy gate refuses to a BLAKE3 Merkle tree log, with `read_ledger`, `verify_ledger` and `prove_ledger`. A receipt carries its `ledger` block only when that append succeeded. If a failed append's bytes cannot be taken back off the log, the next append first moves a partial line aside to `receipts.torn-*.log`; a whole line stays, and the next load reads it as an entry. Other calls answered before they reach the editor (such as an invalid request, a repeated failure, a later page or an idempotent replay) and a call the client cancels before it becomes a task leave no entry.
+- **Receipt ledger**: the editor tries to append every execute that reaches it or that the policy gate refuses to a BLAKE3 Merkle tree log, with `read_ledger`, `verify_ledger` and `prove_ledger`. A receipt carries its `ledger` block only when that append succeeded. Every editor of a project appends to the one log in turn, each entry at the position it names. A partial line at the log's end (a failed append's bytes that could not be taken back off, or an editor that stopped mid-write) is moved aside to `receipts.torn-*.log` by the next append; a whole line stays and is read as an entry. Other calls answered before they reach the editor (such as an invalid request, a repeated failure, a later page or an idempotent replay) and a call the client cancels before it becomes a task leave no entry.
 - **MCP tasks**: long calls become tasks (MCP 2025-11-25 and the 2026-07-28 extension), kept on disk; `cancel_task` drops a call still queued and stops running work that registered a way to stop (packaging and cooks, UBT runs, lighting and HLOD builds, renders and recordings), and other running work runs to its end.
 - **Hybrid search**: BM25F plus a dense encoder and a cross-encoder shipped as int8 weights; search takes a `goal`, an `intent` filter and groups first pages by intent. CamelCase names read the same typed whole or spaced (#701).
 - **Layout learning**: `learn_layout_style` and `suggest_companions` name what usually goes with a placed prop.
@@ -162,10 +162,10 @@ Each builder writes its result; most also answer the verdict of the matching aud
 | Metric | Count |
 |--------|-------|
 | Diff range | `v0.6.1-beta-b..dev` |
-| Commits | 441 (371 without merge commits) |
-| Files changed | 4,240 (3,916 hand-written, not counting generated files, vendored third-party source or the search model files) |
-| Insertions / deletions | 449,012 / 238,024 (hand-written: 262,178 / 55,840; vendored clingo and Manifold: 152,503 / 0; search model files: 30,794 / 0; generated files: 3,537 / 182,184, nearly all of it the TypeScript registry that is no longer tracked) |
-| Hand-written C++ in the plugins | 202,368 / 36,552 in 2,963 files, plus 20,623 / 279 in 261 C++ test files |
+| Commits | 446 (373 without merge commits) |
+| Files changed | 4,241 (3,917 hand-written, not counting generated files, vendored third-party source or the search model files) |
+| Insertions / deletions | 449,239 / 238,024 (hand-written: 262,405 / 55,840; vendored clingo and Manifold: 152,503 / 0; search model files: 30,794 / 0; generated files: 3,537 / 182,184, nearly all of it the TypeScript registry that is no longer tracked) |
+| Hand-written C++ in the plugins | 202,488 / 36,552 in 2,963 files, plus 20,729 / 279 in 262 C++ test files |
 | Capability records | 723 (was 489; 235 new, 1 folded into another) |
 | Callable `{tool, action}` pairs | 1,906 (was 1,658) |
 | C++ domain directories | 55 in the core module, 11 in the domain packs |
