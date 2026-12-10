@@ -32,6 +32,7 @@ const AUDIT_OUTPUT = {
   points: { type: 'integer', description: 'Stand points.' },
   from: { type: 'array', items: { type: 'string' }, description: 'What the stand points were reached from (from, or the player starts in the area); empty: every surface was judged.' },
   unreached: { type: 'integer', description: 'Surfaces in the area the pawn never reaches from there, left unjudged.' },
+  budgetExhausted: { type: 'boolean', description: 'Present when the time ran out before every jump between surfaces was tried: no surface is then left out as unreached, every one in the area is judged as with no start, and from is empty.' },
   views: { type: 'integer', description: 'Views judged.' },
   kept: { type: 'number', description: 'Share of views not crushed.' },
   meanArm: { type: 'number', description: 'Mean arm length kept, cm.' },

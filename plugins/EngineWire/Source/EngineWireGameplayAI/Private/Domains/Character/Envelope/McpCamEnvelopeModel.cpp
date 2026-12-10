@@ -148,6 +148,27 @@ bool AreaOf(UWorld &World, const TSharedPtr<FJsonObject> &Payload, FBox &OutArea
   return false;
 }
 
+TArray<bool> Reached(const McpReach::FGraph &Graph, const TArray<int32> &From) {
+  TArray<bool> Out;
+  Out.Init(From.Num() == 0 || Graph.bBudget, Graph.GroupCount);
+  TArray<int32> Queue;
+  for (const int32 Node : From) {
+    if (!Out[Graph.Group[Node]]) {
+      Out[Graph.Group[Node]] = true;
+      Queue.Add(Graph.Group[Node]);
+    }
+  }
+  for (int32 Head = 0; Head < Queue.Num(); ++Head) {
+    for (const TPair<int32, McpReach::FJump> &Move : Graph.Out[Queue[Head]]) {
+      if (!Out[Move.Key]) {
+        Out[Move.Key] = true;
+        Queue.Add(Move.Key);
+      }
+    }
+  }
+  return Out;
+}
+
 namespace {
 // The graph's nodes where the pawn starts: from (an actor or [x, y, z]) or the player starts in Area, each on the floor
 // under its feet (McpReach::StartNode); false with why when from stands on nothing the graph sampled.
@@ -200,28 +221,16 @@ bool StandPoints(UWorld &World, UBlueprint &Blueprint, const TSharedPtr<FJsonObj
     OutCode = TEXT("INVALID_ARGUMENT");
     return false;
   }
-  // The groups a walk, fall or jump from a start reaches, breadth first; with no start, all of them.
-  TArray<bool> Reached;
-  Reached.Init(From.Num() == 0, Graph.GroupCount);
-  TArray<int32> Queue;
-  for (const int32 Node : From) {
-    if (!Reached[Graph.Group[Node]]) {
-      Reached[Graph.Group[Node]] = true;
-      Queue.Add(Graph.Group[Node]);
-    }
-  }
-  for (int32 Head = 0; Head < Queue.Num(); ++Head) {
-    for (const TPair<int32, McpReach::FJump> &Move : Graph.Out[Queue[Head]]) {
-      if (!Reached[Move.Key]) {
-        Reached[Move.Key] = true;
-        Queue.Add(Move.Key);
-      }
-    }
-  }
+  const TArray<bool> Reach = Reached(Graph, From);
   for (int32 Node = 0; Node < Graph.Feet.Num(); ++Node) {
-    if (Reached[Graph.Group[Node]]) {
+    if (Reach[Graph.Group[Node]]) {
       Out.Add(Graph.Feet[Node] + FVector(0, 0, Mover.HalfHeight + 2.0));
     }
+  }
+  if (Graph.bBudget) {
+    // Every surface was judged, as with no start: from comes back empty.
+    Note.From.Reset();
+    Note.bBudget = true;
   }
   Note.Unreached = Graph.Feet.Num() - Out.Num();
   if (OutNote) {
