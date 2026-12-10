@@ -89,6 +89,9 @@ static FParameterWrite WriteParameter(UNiagaraSystem* System, const FString& Emi
     const FNiagaraVariableWithOffset* UserVar = FindUserParameter(System, ParamName);
     if (UserVar)
     {
+        // The user store is the system's own member: Modify, as SetModuleInputValue does for each script it writes,
+        // so the value is one undo step and the journal sees the system modified.
+        System->Modify();
         Write.bApplied = WriteRapidIterationValue(System->GetExposedParameters(), FNiagaraVariable(*UserVar), Entry);
         if (!Write.bApplied)
         {
