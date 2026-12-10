@@ -4,7 +4,8 @@
 // two-sided, translucent, no collision or shadow, at the offset, scaled to the solved size. Then the recipe: its
 // tuning as variables, and on Tick, from the first player's camera: the distance, an opacity that falls from 1 at
 // ReadDistance to 0 at FadeDistance (hidden at 0), and, unless Facing is 0 (fixed), the component turned to face the
-// camera about the vertical axis (1) or fully (2).
+// camera about the vertical axis (1) or fully (2). On the screen (space screen) it is drawn by Slate, which the tint
+// never reaches: the widget's own render opacity fades it, and nothing turns it.
 #include "Domains/BlueprintGraph/Behaviour/McpBPRecipeWriter.h"
 #include "Domains/WidgetAuthoring/Diegetic/McpDiegetic.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpScsLookup.h"
@@ -36,7 +37,8 @@ TSharedPtr<FJsonObject> Recipe(const FSpec &Spec, const FOptics &Optics, double 
                                          Variable(Var(C, TEXT("MinTextPixels")), TEXT("Double"), Num(Spec.MinTextPixels), true, Category),
                                          Variable(Var(C, TEXT("FieldOfView")), TEXT("Double"), Num(Optics.Fov), true, Category),
                                          Variable(Var(C, TEXT("CameraAspect")), TEXT("Double"), Num(Optics.Aspect), true, Category),
-                                         Variable(Var(C, TEXT("Scale")), TEXT("Double"), Num(Scale), false, Category)});
+                                         Variable(Var(C, TEXT("Scale")), TEXT("Double"), Num(Scale), false, Category),
+                                         Variable(Var(C, TEXT("Space")), TEXT("Int"), Spec.bScreen ? TEXT("1") : TEXT("0"), false, Category)});
   const TSharedPtr<FJsonObject> Hook = MakeShared<FJsonObject>();
   Hook->SetStringField(TEXT("id"), TEXT("dgTick"));
   Hook->SetStringField(TEXT("event"), TEXT("Tick"));
@@ -50,9 +52,16 @@ TSharedPtr<FJsonObject> Recipe(const FSpec &Spec, const FOptics &Optics, double 
   const FString Away = W.Pure(TEXT("Vector_Distance"), MathLib, {{TEXT("V1"), Here}, {TEXT("V2"), Eye}});
   const FString Alpha = W.Pure(TEXT("MapRangeClamped"), MathLib, {{TEXT("Value"), Away}, {TEXT("InRangeA"), W.Get(Var(C, TEXT("ReadDistance")))},
                                                                   {TEXT("InRangeB"), W.Get(Var(C, TEXT("FadeDistance")))}, {TEXT("OutRangeA"), TEXT("1")}, {TEXT("OutRangeB"), TEXT("0")}});
+  W.Call(TEXT("SetVisibility"), SceneClass, {{TEXT("self"), Panel}, {TEXT("bNewVisibility"), W.Op(TEXT("Greater_DoubleDouble"), Alpha, TEXT("0"))}, {TEXT("bPropagateToChildren"), TEXT("true")}});
+  if (Spec.bScreen) {
+    const FString Shown = W.Pure(TEXT("GetUserWidgetObject"), WidgetComponentClass, {{TEXT("self"), Panel}});
+    W.If(W.Pure(TEXT("IsValid"), SystemLib, {{TEXT("Object"), Shown}}));
+    W.Call(TEXT("SetRenderOpacity"), TEXT("/Script/UMG.Widget"), {{TEXT("self"), Shown}, {TEXT("InOpacity"), Alpha}});
+    Out->SetArrayField(TEXT("eventGraph"), W.S.Out);
+    return Out;
+  }
   W.Call(TEXT("SetTintColorAndOpacity"), WidgetComponentClass,
          {{TEXT("self"), Panel}, {TEXT("NewTintColorAndOpacity"), W.Pure(TEXT("MakeColor"), MathLib, {{TEXT("R"), TEXT("1")}, {TEXT("G"), TEXT("1")}, {TEXT("B"), TEXT("1")}, {TEXT("A"), Alpha}})}});
-  W.Call(TEXT("SetVisibility"), SceneClass, {{TEXT("self"), Panel}, {TEXT("bNewVisibility"), W.Op(TEXT("Greater_DoubleDouble"), Alpha, TEXT("0"))}, {TEXT("bPropagateToChildren"), TEXT("true")}});
   const FString Facing = W.Get(Var(C, TEXT("Facing")));
   W.If(W.Op(TEXT("Greater_IntInt"), Facing, TEXT("0")));
   const FString Look = W.Pure(TEXT("FindLookAtRotation"), MathLib, {{TEXT("Start"), Here}, {TEXT("Target"), Eye}});
@@ -120,11 +129,11 @@ bool WriteComponent(UBlueprint &Actor, UWidgetBlueprint &Widget, const FSpec &Sp
     return false;
   }
   Panel->Modify();
-  Panel->SetWidgetSpace(EWidgetSpace::World);
+  Panel->SetWidgetSpace(Spec.bScreen ? EWidgetSpace::Screen : EWidgetSpace::World);
   Panel->SetWidgetClass(Widget.GeneratedClass.Get());
   Panel->SetDrawAtDesiredSize(false);
   Panel->SetDrawSize(FVector2D(DrawSize));
-  Panel->SetPivot(FVector2D(0.5, 0.5));
+  Panel->SetPivot(FVector2D(0.5, Spec.bScreen ? 1.0 : 0.5)); // on the screen it stands on the point
   Panel->SetTwoSided(true);
   Panel->SetBlendMode(EWidgetBlendMode::Transparent);
   Panel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
