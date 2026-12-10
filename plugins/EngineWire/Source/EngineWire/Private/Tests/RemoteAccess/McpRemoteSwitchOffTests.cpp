@@ -1,0 +1,98 @@
+#include "EngineWireRemoteAccessSettings.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Dom/JsonObject.h"
+#include "HAL/PlatformMisc.h"
+#include "MCP/RemoteAccess/McpRemoteAccess.h"
+#include "MCP/RemoteAccess/McpRemoteConfig.h"
+#include "MCP/RemoteAccess/OAuth/McpRemoteClients.h"
+#include "MCP/RemoteAccess/OAuth/McpRemoteStore.h"
+#include "MCP/Transport/McpNativeTransportConnectionTypes.h"
+#include "Misc/AutomationTest.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "Tests/AutomationCommon.h"
+
+// What an owner switches off holds at once: an app that registered itself can no longer sign in or renew, and a connect
+// link made before remote access was switched off no longer signs anyone in when it is switched on again.
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpRemoteSwitchOffSelfRegisteredTest, "EngineWire.RemoteAccess.SwitchOff.SelfRegisteredApps",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpRemoteSwitchOffSelfRegisteredTest::RunTest(const FString& Parameters)
+{
+	UEngineWireRemoteAccessSettings* Settings = GetMutableDefault<UEngineWireRemoteAccessSettings>();
+	if (!McpRemoteConfig::Get().bDynamicRegistration)
+	{
+		AddInfo(TEXT("Allow Self-Registered Apps is off in this editor: no app can register to be switched off."));
+		return true;
+	}
+	FParsedHttpRequest Request;
+	Request.Method = TEXT("POST");
+	Request.Path = TEXT("/oauth/register");
+	Request.ContentType = TEXT("application/json");
+	Request.Body = TEXT("{\"client_name\":\"Switch-off test\",\"redirect_uris\":[\"https://switch-off.example.test/callback\"],")
+		TEXT("\"token_endpoint_auth_method\":\"none\"}");
+	const FMcpRemoteReply Registered = McpRemoteClients::Register(Request);
+	TSharedPtr<FJsonObject> Body;
+	FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Registered.Body), Body);
+	const FString ClientId = Body.IsValid() ? Body->GetStringField(TEXT("client_id")) : FString();
+	if (!TestEqual(TEXT("an app registers itself"), Registered.Status, 201) || !TestFalse(TEXT("with a client id"), ClientId.IsEmpty()))
+	{
+		return false;
+	}
+	FMcpRemoteClient Client;
+	FString Error;
+	TestTrue(TEXT("while the setting is on, its client id is taken"), McpRemoteClients::Resolve(ClientId, Client, Error));
+
+	Settings->bAllowDynamicRegistration = false;
+	McpRemoteConfig::NoteSettingsEdited();
+	const bool bTakenWhenOff = McpRemoteClients::Resolve(ClientId, Client, Error);
+	Settings->bAllowDynamicRegistration = true;
+	McpRemoteConfig::NoteSettingsEdited();
+	// Resolve is what both a sign-in (authorize) and a renewal (the token endpoint) ask first.
+	TestFalse(TEXT("switched off, the app can neither sign in nor renew"), bTakenWhenOff);
+	TestTrue(TEXT("and is told why"), Error.Contains(TEXT("Allow Self-Registered Apps")));
+	TestTrue(TEXT("switched on again, it is taken again"), McpRemoteClients::Resolve(ClientId, Client, Error));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpRemoteSwitchOffLinksTest, "EngineWire.RemoteAccess.SwitchOff.ConnectLinks",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// Switches remote access off for about three seconds (the transport's keepalive loop closes the door within one).
+bool FMcpRemoteSwitchOffLinksTest::RunTest(const FString& Parameters)
+{
+	if (!McpRemoteConfig::Get().bEnabled || !FPlatformMisc::GetEnvironmentVariable(TEXT("ENGINEWIRE_REMOTE_URL")).IsEmpty())
+	{
+		AddInfo(TEXT("Remote access is not on through its setting here, so it cannot be switched off and on."));
+		return true;
+	}
+	FMcpRemoteChoice Choice;
+	Choice.Scopes = { TEXT("read") };
+	const FString Code = McpRemoteStore::CreateLink(Choice, 300);
+	if (!TestTrue(TEXT("a connect link is live"), McpRemoteStore::PeekLink(Code)))
+	{
+		return false;
+	}
+	GetMutableDefault<UEngineWireRemoteAccessSettings>()->bAllowRemoteClients = false;
+	McpRemoteConfig::NoteSettingsEdited();
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(3.0f));
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Code]() {
+		GetMutableDefault<UEngineWireRemoteAccessSettings>()->bAllowRemoteClients = true;
+		McpRemoteConfig::NoteSettingsEdited();
+		TestFalse(TEXT("switching remote access off ended the link"), McpRemoteStore::PeekLink(Code));
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(3.0f));
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Code]() {
+		TestTrue(TEXT("remote access is on again"), McpRemoteConfig::Get().bEnabled);
+		TestFalse(TEXT("and the old link stays ended"), McpRemoteStore::PeekLink(Code));
+		const FString Fresh = McpRemoteStore::CreateLink(FMcpRemoteChoice{ { TEXT("read") }, {} }, 60);
+		TestTrue(TEXT("while a new link works"), McpRemoteStore::PeekLink(Fresh));
+		McpRemoteStore::ClearLinks();
+		return true;
+	}));
+	return true;
+}
+#endif
