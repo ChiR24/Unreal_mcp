@@ -2,6 +2,7 @@
 
 #include "Dom/JsonObject.h"
 #include "MCP/RemoteAccess/McpRemoteConfig.h"
+#include "MCP/RemoteAccess/McpRemoteDoor.h"
 #include "MCP/RemoteAccess/OAuth/McpRemoteStore.h"
 #include "MCP/RemoteAccess/Tunnel/McpTunnel.h"
 
@@ -29,6 +30,21 @@ TArray<TSharedPtr<FJsonValue>> RemoteToolStrings(const TArray<FString>& Values)
 	return Out;
 }
 
+// The remote door as it is, beside the configuration: usable settings can still have nothing listening for them.
+TSharedPtr<FJsonObject> ListenerStatus(const FMcpRemoteConfig& Config, FString& OutProblem)
+{
+	const FMcpRemoteDoorStatus Door = FMcpRemoteDoor::GetStatus();
+	const TCHAR* State = Door.Port > 0 ? TEXT("listening") : !Door.Problem.IsEmpty() ? TEXT("failed")
+		: !Door.bRunning ? TEXT("stopped") : Config.bEnabled ? TEXT("starting") : TEXT("closed");
+	OutProblem = !Door.Problem.IsEmpty() ? Door.Problem : !Door.bRunning && Config.bEnabled
+		? FString(TEXT("Native MCP is not serving in this editor, so nothing listens on the Remote Access Port.")) : FString();
+	const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
+	Out->SetStringField(TEXT("state"), State);
+	Out->SetNumberField(TEXT("port"), Door.Port);
+	Out->SetStringField(TEXT("problem"), OutProblem);
+	return Out;
+}
+
 TSharedPtr<FJsonObject> RemoteAccessStatus()
 {
 	const FMcpRemoteConfig Config = McpRemoteConfig::Get();
@@ -37,18 +53,25 @@ TSharedPtr<FJsonObject> RemoteAccessStatus()
 	TunnelJson->SetStringField(TEXT("state"), Tunnel.State);
 	TunnelJson->SetStringField(TEXT("error"), Tunnel.Error);
 	TunnelJson->SetNumberField(TEXT("connections"), Tunnel.Connections);
+	FString ListenerProblem;
+	const TSharedPtr<FJsonObject> Listener = ListenerStatus(Config, ListenerProblem);
+	const bool bListening = Listener->GetStringField(TEXT("state")) == TEXT("listening");
 	const FString Url = Config.bEnabled ? Config.ResourceUrl() : FString();
+	const FString Problem = Config.bEnabled ? ListenerProblem : Config.Problem;
 	const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
 	Out->SetBoolField(TEXT("success"), true);
 	Out->SetBoolField(TEXT("enabled"), Config.bEnabled);
-	Out->SetStringField(TEXT("problem"), Config.Problem);
+	Out->SetStringField(TEXT("problem"), Problem);
+	Out->SetObjectField(TEXT("listener"), Listener);
 	Out->SetStringField(TEXT("mcpUrl"), Url);
 	Out->SetObjectField(TEXT("tunnel"), TunnelJson);
 	Out->SetNumberField(TEXT("apps"), McpRemoteStore::ListGrants().Num());
 	Out->SetNumberField(TEXT("waiting"), McpRemoteStore::ListWaiting().Num());
-	Out->SetStringField(TEXT("message"), Config.bEnabled ? FString::Printf(TEXT("Remote access is on at %s."), *Url)
-		: Config.Problem.IsEmpty() ? FString(TEXT("Remote access is off (Project Settings > Plugins > EngineWire Remote Access)."))
-		: TEXT("Remote access is not usable: ") + Config.Problem);
+	Out->SetStringField(TEXT("message"), Config.bEnabled && bListening ? FString::Printf(TEXT("Remote access is on at %s."), *Url)
+		: Config.bEnabled && !Problem.IsEmpty() ? FString::Printf(TEXT("Remote access is set up for %s but cannot be reached: %s"), *Url, *Problem)
+		: Config.bEnabled ? FString::Printf(TEXT("Remote access is starting at %s."), *Url)
+		: Problem.IsEmpty() ? FString(TEXT("Remote access is off (Project Settings > Plugins > EngineWire Remote Access)."))
+		: TEXT("Remote access is not usable: ") + Problem);
 	return Out;
 }
 

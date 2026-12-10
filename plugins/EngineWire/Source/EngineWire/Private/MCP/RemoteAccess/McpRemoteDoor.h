@@ -11,6 +11,14 @@ class FRunnableThread;
 class FSocket;
 struct FMcpRemoteConfig;
 
+/** What the remote door is doing, for get_remote_access and Tools > Connect AI Apps. One door runs at a time. */
+struct FMcpRemoteDoorStatus
+{
+	bool bRunning = false;   // a door exists: native MCP serves in this editor
+	int32 Port = 0;          // where it listens; 0 while it does not
+	FString Problem;         // why it could not listen; it tries again after a wait, at once after a settings edit
+};
+
 /** The remote door: a second listener, on 127.0.0.1 at the Remote Access Port, for the tunnel to forward to. It only
  *  accepts: each connection goes to OnClient, which the native transport serves as a remote one. It listens only while
  *  remote access is on and usable, and follows the port when the setting changes. It also runs the built-in tunnel
@@ -28,8 +36,8 @@ public:
 	void Close();
 	/** The port it listens on; 0 when closed. */
 	int32 GetPort() const { return BoundPort.load(); }
-	/** Why it is not listening although remote access is asked for; empty otherwise. */
-	FString GetProblem() const;
+	/** The door's state now; bRunning is false while no door exists. */
+	static FMcpRemoteDoorStatus GetStatus();
 
 	virtual uint32 Run() override;
 	virtual void Stop() override { bStopping.store(true); }
@@ -37,6 +45,7 @@ public:
 private:
 	void CloseLocked();
 	void FailLocked(int32 Port, int64 Edits, const FString& Why);
+	void PublishLocked() const;
 	void SyncTunnel(const FMcpRemoteConfig& Config, double Now);
 	void EndTunnel();
 	/** Whether the tunnel ended last has finished ending; with bWait, waits until it has. */

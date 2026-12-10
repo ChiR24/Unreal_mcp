@@ -81,14 +81,19 @@ void SMcpConnectAppsPanel::Construct(const FArguments& InArgs)
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 12.f)
 			[ ConnectAppsText(TAttribute<FText>::CreateLambda([this]()
 				{
+					// The problem covers the settings and, once they are usable, the listener: "On" only while it listens.
 					const FString Problem = ConnectAppsField(Status, TEXT("problem"));
 					const FString Url = ConnectAppsField(Status, TEXT("mcpUrl"));
 					const TSharedPtr<FJsonObject>* Tunnel = nullptr;
 					const bool bTunnel = Status.IsValid() && Status->TryGetObjectField(TEXT("tunnel"), Tunnel) && Tunnel;
 					const FString State = bTunnel ? ConnectAppsField(*Tunnel, TEXT("state")) : FString();
 					const FString TunnelError = bTunnel ? ConnectAppsField(*Tunnel, TEXT("error")) : FString();
-					const FString Line = !Url.IsEmpty() ? FString::Printf(TEXT("On. Address: %s (tunnel %s)"), *Url, *State)
-						: !Problem.IsEmpty() ? Problem : FString(TEXT("Off."));
+					const TSharedPtr<FJsonObject>* Listener = nullptr;
+					const bool bListening = Status.IsValid() && Status->TryGetObjectField(TEXT("listener"), Listener) && Listener
+						&& ConnectAppsField(*Listener, TEXT("state")) == TEXT("listening");
+					const FString Line = !Problem.IsEmpty() ? Problem
+						: Url.IsEmpty() ? FString(TEXT("Off."))
+						: FString::Printf(TEXT("%s Address: %s (tunnel %s)"), bListening ? TEXT("On.") : TEXT("Starting."), *Url, *State);
 					// A tunnel that cannot get or keep its address says why (it keeps trying meanwhile).
 					const bool bTrouble = !TunnelError.IsEmpty() && State != TEXT("online") && State != TEXT("off");
 					return FText::FromString(bTrouble ? FString::Printf(TEXT("%s Tunnel: %s"), *Line, *TunnelError) : Line);

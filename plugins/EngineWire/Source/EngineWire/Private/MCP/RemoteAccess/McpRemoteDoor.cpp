@@ -7,6 +7,7 @@
 #include "MCP/RemoteAccess/McpRemoteAccess.h"
 #include "MCP/RemoteAccess/McpRemoteConfig.h"
 #include "MCP/RemoteAccess/Tunnel/McpTunnel.h"
+#include "Misc/ScopeExit.h"
 #include "Misc/ScopeLock.h"
 #include "SocketSubsystem.h"
 #include "Sockets.h"
@@ -38,6 +39,9 @@ namespace
 // settings edit.
 constexpr double DoorRetrySeconds = 10.0;
 
+FCriticalSection GDoorStatusMutex;
+FMcpRemoteDoorStatus GDoorStatus;
+
 #if !PLATFORM_WINDOWS
 	/** True when a program already listens on Address. The door reuses its address (which on Linux and Mac also lets a
 	 *  second listener with the same option share the port), so it asks first: a second editor's door must not split
@@ -68,6 +72,8 @@ constexpr double DoorRetrySeconds = 10.0;
 FMcpRemoteDoor::FMcpRemoteDoor(TFunction<void(FSocket*)> InOnClient)
 	: OnClient(MoveTemp(InOnClient))
 {
+	FScopeLock Lock(&Mutex);
+	PublishLocked();
 }
 
 FMcpRemoteDoor::~FMcpRemoteDoor()
@@ -76,12 +82,24 @@ FMcpRemoteDoor::~FMcpRemoteDoor()
 	Tunnel.Reset();
 	TunnelEnded(true);
 	Close();
+	FScopeLock Lock(&GDoorStatusMutex);
+	GDoorStatus = FMcpRemoteDoorStatus();
 }
 
-FString FMcpRemoteDoor::GetProblem() const
+FMcpRemoteDoorStatus FMcpRemoteDoor::GetStatus()
 {
-	FScopeLock Lock(&Mutex);
-	return Problem;
+	FScopeLock Lock(&GDoorStatusMutex);
+	return GDoorStatus;
+}
+
+void FMcpRemoteDoor::PublishLocked() const
+{
+	FMcpRemoteDoorStatus Now;
+	Now.bRunning = true;
+	Now.Port = BoundPort.load();
+	Now.Problem = Problem;
+	FScopeLock Lock(&GDoorStatusMutex);
+	GDoorStatus = MoveTemp(Now);
 }
 
 void FMcpRemoteDoor::SyncTunnel(const FMcpRemoteConfig& Config, double Now)
@@ -145,6 +163,7 @@ void FMcpRemoteDoor::Sync()
 	SyncTunnel(Config, Now);
 	const int32 Want = Config.bEnabled ? Config.Port : 0;
 	FScopeLock Lock(&Mutex);
+	ON_SCOPE_EXIT { PublishLocked(); };
 	if (Want == 0 || Want != FailedPort || Config.Edits != FailedEdits)
 	{
 		// What failed is tried again at once on another port or after a settings edit, and forgotten when switched off.
@@ -217,6 +236,7 @@ void FMcpRemoteDoor::Close()
 {
 	FScopeLock Lock(&Mutex);
 	CloseLocked();
+	PublishLocked();
 }
 
 void FMcpRemoteDoor::CloseLocked()
