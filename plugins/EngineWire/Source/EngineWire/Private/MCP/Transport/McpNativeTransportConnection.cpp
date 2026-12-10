@@ -46,7 +46,8 @@ void FMcpNativeTransport::HandleConnection(FSocket* ClientSocket, bool bRemote)
 			const FMcpCapabilityPrincipal Principal =
 				McpResolveNativePrincipal(HttpReq.CapabilityToken);
 			McpRemoteDoor::NoteCaller(Principal);
-			if (EffectiveToken.IsEmpty() || HttpReq.CapabilityToken.IsEmpty() || !Principal.bAuthenticated)
+			// The remote door never takes the capability token, so an editor without one still serves signed-in apps.
+			if ((!bRemote && EffectiveToken.IsEmpty()) || HttpReq.CapabilityToken.IsEmpty() || !Principal.bAuthenticated)
 			{
 				UE_LOG(LogMcpNativeTransport, Warning, TEXT("Capability token mismatch - rejecting connection"));
 				SendAndClose(ClientSocket, 401, TEXT("application/json"), FMcpJsonRpc::BuildError(MakeShared<FJsonValueNull>(), FMcpJsonRpc::ErrorInvalidRequest, TEXT("Invalid capability token")), {}, HttpReq.Origin);
