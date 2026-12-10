@@ -19,7 +19,7 @@
 import { runToolTests } from '../../test-runner.mjs';
 
 const ts = Date.now();
-const DIR = `/Game/WeatherSurfaces_${ts}`;
+const DIR = `/Game/MCPTest/WeatherSurfaces_${ts}`;
 const FLOOR = `WFloor_${ts}`, ROOF = `WRoof_${ts}`, BOX = `WBox_${ts}`, SLAB = `WSlab_${ts}`, BALL = `WBall_${ts}`, TABLE = `WTable_${ts}`, SHED = `WShed_${ts}`, PORCH = `WPorch_${ts}`;
 const ALL = [FLOOR, ROOF, BOX, SLAB];
 const Y = 60000;

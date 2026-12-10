@@ -17,7 +17,7 @@
 import { runToolTests } from '../../test-runner.mjs';
 
 const ts = Date.now();
-const DIR = `/Game/PhysicsPuzzle_${ts}`;
+const DIR = `/Game/MCPTest/PhysicsPuzzle_${ts}`;
 const P = (n) => `PZ${n}_${ts}`;
 const [A, B, C, D, F] = ['A', 'B', 'C', 'D', 'F'].map(P);
 const PREFIX = `PZ_${ts}`;

@@ -14,7 +14,7 @@
 import { runToolTests } from '../../test-runner.mjs';
 
 const ts = Date.now();
-const DIR = `/Game/SoilSinkage_${ts}`;
+const DIR = `/Game/MCPTest/SoilSinkage_${ts}`;
 const GROUND = `SoilField_${ts}`, CRATE = `SoilCrate_${ts}`, WHEEL = `SoilWheel_${ts}`, PREFIX = `Soil_${ts}`;
 const R = 'structuredContent.result';
 const spawn = (name, classPath, location, scale, extra = {}) => ({ scenario: `Setup: ${name}`, toolName: 'control_actor', arguments: { action: 'spawn', classPath, actorName: name, location, scale, ...extra }, options: { generateTest: false }, expected: 'success' });

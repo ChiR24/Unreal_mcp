@@ -22,7 +22,7 @@
 import { runToolTests } from '../../test-runner.mjs';
 
 const ts = Date.now();
-const DIR = `/Game/FireSpread_${ts}`;
+const DIR = `/Game/MCPTest/FireSpread_${ts}`;
 const FLOOR = `FFloor_${ts}`, ROAD = `FRoad_${ts}`, PLANTER = `FPlanter_${ts}`, DIRECTOR = `FireDirector_${ts}`;
 const Y = 120000;
 // six 3 m patches of other fuels for the director over seven fuels at once (its graph loops over the fuels)

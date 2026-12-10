@@ -17,7 +17,7 @@
 import { runToolTests } from '../../test-runner.mjs';
 
 const ts = Date.now();
-const DIR = `/Game/VehicleAudit_${ts}`;
+const DIR = `/Game/MCPTest/VehicleAudit_${ts}`;
 const CAR = `AuditCar_${ts}`;
 const BODY = `AuditBody_${ts}`;
 const FLOOR = `AuditFloor_${ts}`;

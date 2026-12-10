@@ -11,7 +11,7 @@ import { runToolTests } from '../../test-runner.mjs';
 
 const ts = Date.now();
 const TAG = `MCPFireLook_${ts}`;
-const DIR = `/Game/FireLook_${ts}`;
+const DIR = `/Game/MCPTest/FireLook_${ts}`;
 const FLOOR = `FLFloor_${ts}`, ROAD = `FLRoad_${ts}`, FAR = `FLFar_${ts}`, DIRECTOR = `FLDirector_${ts}`;
 const WIDE = `FLWideCam_${ts}`, ACROSS = `FLAcrossCam_${ts}`;
 const X = 64000, Y = 64000;
