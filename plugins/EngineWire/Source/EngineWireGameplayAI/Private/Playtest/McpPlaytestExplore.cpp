@@ -4,8 +4,9 @@
 // still, facing as it did) and plays up to ActionsPerRound random actions, each repeated from the last half the time
 // (Go-Explore's sticky exploration). Whenever the bot stands on a floor its cell is recorded, or its way there replaced
 // when this one is shorter. Leaving the area or falling below KillZ ends the round and is kept as out of bounds (the
-// last floor stood on); a bot the world destroys is placed again at the start. A goal reached is then replayed from
-// the start by its action list alone.
+// last floor stood on). Each return spawns a fresh bot at the cell, as a checkpoint would: whatever the game did to the
+// last one (killed it, turned its collision off, took its lives) does not carry over. A goal reached is then replayed
+// from the start by its action list alone, by a fresh bot too.
 
 #include "Playtest/McpPlaytest.h"
 
@@ -18,41 +19,6 @@
 
 namespace McpPlaytest
 {
-FIntVector CellKey(const FVector& Feet, const FOptions& Options)
-{
-	return FIntVector(FMath::FloorToInt(Feet.X / Options.CellCm), FMath::FloorToInt(Feet.Y / Options.CellCm), FMath::FloorToInt(Feet.Z / Options.CellZCm));
-}
-
-int32 Pick(const TArray<FCell>& Cells, FRandomStream& Random)
-{
-	const auto Weight = [](const FCell& C) { return 1.0 / FMath::Sqrt(1.0 + C.Chosen) + 0.5 / FMath::Sqrt(1.0 + C.Seen); };
-	double Sum = 0.0;
-	for (const FCell& Cell : Cells)
-	{
-		Sum += Weight(Cell);
-	}
-	double Draw = Random.FRand() * Sum;
-	for (int32 Index = 0; Index < Cells.Num(); ++Index)
-	{
-		Draw -= Weight(Cells[Index]);
-		if (Draw <= 0.0)
-		{
-			return Index;
-		}
-	}
-	return Cells.Num() - 1;
-}
-
-TArray<FAction> PathTo(const TArray<FCell>& Cells, int32 Cell)
-{
-	TArray<FAction> Path;
-	for (int32 At = Cell; Cells.IsValidIndex(At); At = Cells[At].Parent)
-	{
-		Path.Insert(Cells[At].Actions, 0);
-	}
-	return Path;
-}
-
 FRun Explore(UWorld* World, UClass* BotClass, const FVector& Start, const FOptions& O)
 {
 	FScopedConditionalWorldSwitcher Switch(World);
@@ -64,8 +30,24 @@ FRun Explore(UWorld* World, UClass* BotClass, const FVector& Start, const FOptio
 	}
 	ACharacter* Bot = nullptr;
 	double Half = 88.0;
-	const auto Place = [&](const FVector& Feet, const FRotator& Facing)
+	const auto Retire = [&]()
 	{
+		if (IsValid(Bot))
+		{
+			if (AController* Controller = Bot->GetController())
+			{
+				Controller->Destroy();
+			}
+			Bot->Destroy();
+		}
+		Bot = nullptr;
+	};
+	const auto Place = [&](const FVector& Feet, const FRotator& Facing, bool bFresh)
+	{
+		if (bFresh)
+		{
+			Retire();
+		}
 		if (!IsValid(Bot))
 		{
 			FActorSpawnParameters Params;
@@ -137,7 +119,7 @@ FRun Explore(UWorld* World, UClass* BotClass, const FVector& Start, const FOptio
 		}
 		return IsValid(Bot) && Bot->GetCharacterMovement()->IsMovingOnGround();
 	};
-	if (!Place(Start, FRotator::ZeroRotator))
+	if (!Place(Start, FRotator::ZeroRotator, false))
 	{
 		Run.bSpawnFailed = Run.bBotLost = true;
 		return Run;
@@ -211,7 +193,7 @@ FRun Explore(UWorld* World, UClass* BotClass, const FVector& Start, const FOptio
 		const int32 From = Pick(Run.Cells, Random);
 		++Run.Cells[From].Chosen;
 		++Run.Rounds;
-		if (!Place(Run.Cells[From].Feet, Run.Cells[From].Facing) || !Settle())
+		if (!Place(Run.Cells[From].Feet, Run.Cells[From].Facing, true) || !Settle())
 		{
 			Run.bBotLost = !IsValid(Bot);
 			if (Run.bBotLost)
@@ -243,7 +225,7 @@ FRun Explore(UWorld* World, UClass* BotClass, const FVector& Start, const FOptio
 	// Each goal reached, replayed from the start by its actions alone.
 	for (FGoal& Goal : Run.Goals)
 	{
-		if (Goal.Cell == INDEX_NONE || !Place(Run.Cells[0].Feet, Run.Cells[0].Facing) || !Settle())
+		if (Goal.Cell == INDEX_NONE || !Place(Run.Cells[0].Feet, Run.Cells[0].Facing, true) || !Settle())
 		{
 			continue;
 		}
@@ -257,14 +239,7 @@ FRun Explore(UWorld* World, UClass* BotClass, const FVector& Start, const FOptio
 			Goal.bReplayed |= Bot->GetCharacterMovement()->IsMovingOnGround() && FVector::Dist2D(Goal.At, Feet) <= O.GoalRadiusCm && FMath::Abs(Goal.At.Z - Feet.Z) <= Half;
 		}
 	}
-	if (IsValid(Bot))
-	{
-		if (AController* Controller = Bot->GetController())
-		{
-			Controller->Destroy();
-		}
-		Bot->Destroy();
-	}
+	Retire();
 	return Run;
 }
 } // namespace McpPlaytest

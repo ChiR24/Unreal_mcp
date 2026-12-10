@@ -1,5 +1,6 @@
 // manage_ai get_live_ai_state: what an AI is doing in Play right now, in one read: the Behavior Tree node it runs, the
-// tasks active, and every blackboard key's value. The calls are exported and the same in every 5.x.
+// tasks active, and every blackboard key's value; and for any AI, tree or not (one moved by MoveTo calls from timers or
+// events), where its path following is taking it and how it moves. The calls are exported and the same in every 5.x.
 
 #include "Domains/AI/McpAIContext.h"
 
@@ -9,7 +10,58 @@
 #include "BehaviorTree/BlackboardComponent.h"
 #include "BehaviorTree/BTNode.h"
 #include "Editor.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Pawn.h"
+#include "NavigationData.h"
+#include "Navigation/PathFollowingComponent.h"
+
+namespace
+{
+const TCHAR* LiveMoveStatusName(EPathFollowingStatus::Type Status)
+{
+    switch (Status)
+    {
+    case EPathFollowingStatus::Waiting: return TEXT("waiting");
+    case EPathFollowingStatus::Paused: return TEXT("paused");
+    case EPathFollowingStatus::Moving: return TEXT("moving");
+    default: return TEXT("idle");
+    }
+}
+
+// Where the controller's path following takes the pawn (status, destination, path left) and how the pawn moves (speed,
+// movement mode); OutSay the short form for the reply's message.
+TSharedPtr<FJsonObject> LiveMovement(const AAIController& Controller, FString& OutSay)
+{
+    const TSharedPtr<FJsonObject> Move = MakeShared<FJsonObject>();
+    const APawn* Pawn = Controller.GetPawn();
+    const UPathFollowingComponent* Follow = Controller.GetPathFollowingComponent();
+    const EPathFollowingStatus::Type Status = Follow ? Follow->GetStatus() : EPathFollowingStatus::Idle;
+    Move->SetStringField(TEXT("status"), LiveMoveStatusName(Status));
+    OutSay = FString::Printf(TEXT("its path following is %s"), LiveMoveStatusName(Status));
+    if (Follow && Pawn && Status != EPathFollowingStatus::Idle)
+    {
+        const FVector Goal = Follow->GetPathDestination();
+        const FNavPathSharedPtr Path = Follow->GetPath();
+        const double Left = Path.IsValid() && Path->IsValid() ? double(Path->GetLengthFromPosition(Pawn->GetActorLocation(), Follow->GetNextPathIndex())) : FVector::Dist(Pawn->GetActorLocation(), Goal);
+        Move->SetArrayField(TEXT("destination"), {MakeShared<FJsonValueNumber>(FMath::RoundToDouble(Goal.X)), MakeShared<FJsonValueNumber>(FMath::RoundToDouble(Goal.Y)),
+                                                  MakeShared<FJsonValueNumber>(FMath::RoundToDouble(Goal.Z))});
+        Move->SetNumberField(TEXT("pathLeft"), FMath::RoundToDouble(Left));
+        Move->SetNumberField(TEXT("pathPoints"), Path.IsValid() ? Path->GetPathPoints().Num() : 0);
+        OutSay = FString::Printf(TEXT("it is %s to (%.0f, %.0f, %.0f), %.0f cm of path left"), LiveMoveStatusName(Status), Goal.X, Goal.Y, Goal.Z, Left);
+    }
+    if (Pawn)
+    {
+        Move->SetNumberField(TEXT("speed"), FMath::RoundToDouble(Pawn->GetVelocity().Size()));
+        const ACharacter* Character = Cast<ACharacter>(Pawn);
+        if (const UCharacterMovementComponent* Moves = Character ? Character->GetCharacterMovement() : nullptr)
+        {
+            Move->SetStringField(TEXT("movementMode"), Moves->GetMovementName());
+        }
+    }
+    return Move;
+}
+} // namespace
 
 namespace McpAIHandlers
 {
@@ -62,9 +114,11 @@ bool HandleGetLiveAIState(UEngineWireSubsystem* Self, const FString& RequestId, 
         Result->SetStringField(TEXT("blackboard"), Board->GetBlackboardAsset()->GetPathName());
         Result->SetObjectField(TEXT("keys"), Keys);
     }
+    FString Say;
+    Result->SetObjectField(TEXT("movement"), LiveMovement(*Controller, Say));
     Self->SendAutomationResponse(Socket, RequestId, true, Tree && Tree->IsRunning()
-        ? FString::Printf(TEXT("%s runs %s"), *Controller->GetName(), Tree->GetActiveNode() ? *Tree->GetActiveNode()->GetNodeName() : TEXT("no node"))
-        : FString::Printf(TEXT("%s runs no Behavior Tree"), *Controller->GetName()), Result);
+        ? FString::Printf(TEXT("%s runs %s; %s"), *Controller->GetName(), Tree->GetActiveNode() ? *Tree->GetActiveNode()->GetNodeName() : TEXT("no node"), *Say)
+        : FString::Printf(TEXT("%s runs no Behavior Tree; %s"), *Controller->GetName(), *Say), Result);
     return true;
 }
 } // namespace McpAIHandlers

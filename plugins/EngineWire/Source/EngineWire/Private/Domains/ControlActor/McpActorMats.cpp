@@ -184,7 +184,9 @@ bool UEngineWireSubsystem::HandleControlActorSetMaterial(
     UPrimitiveComponent *PrimitiveComponent = Cast<UPrimitiveComponent>(Component);
     if (!PrimitiveComponent) {
       SendStandardErrorResponse(this, Socket, RequestId, TEXT("COMPONENT_NOT_FOUND"),
-                                TEXT("Primitive component not found"), nullptr);
+                                Component ? FString::Printf(TEXT("%s is a %s, not a primitive component"), *Component->GetName(),
+                                                            *Component->GetClass()->GetName())
+                                          : McpNoComponentMessage(Found, ComponentName), nullptr);
       return true;
     }
     TargetComponents.Add(PrimitiveComponent);

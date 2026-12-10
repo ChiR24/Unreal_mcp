@@ -29,6 +29,7 @@ namespace McpCrowd
 namespace
 {
 const FName AgentTag(TEXT("McpCrowdAgent"));
+
 } // namespace
 
 bool HandlePlanCrowdSchedule(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
@@ -105,7 +106,7 @@ bool HandlePlanCrowdSchedule(UEngineWireSubsystem& Bridge, const FString& Reques
 	const TArray<FVector> Homes = HomesAround(World, Centre, Agents, FMath::Max(2.5 * Site.RadiusCm, 80.0));
 	if (Homes.Num() < Agents)
 	{
-		return Refuse(TEXT("HOME_OFF_NAVMESH"), FString::Printf(TEXT("Only %d of %d agents find room on the navmesh round home."), Homes.Num(), Agents));
+		return Refuse(TEXT("HOME_OFF_NAVMESH"), HomesShortWhy(Centre, Homes.Num(), Agents, FMath::Max(2.5 * Site.RadiusCm, 80.0)));
 	}
 	if (Site.Level.Objects.IsEmpty())
 	{
@@ -149,9 +150,15 @@ bool HandlePlanCrowdSchedule(UEngineWireSubsystem& Bridge, const FString& Reques
 	if (Agent)
 	{
 		const FString ClassPath = PlanBlueprint->GeneratedClass->GetPathName();
+		const UBlueprint* Obstacle = SeatObstacleBlueprint(PlanBlueprint, Agent, Error);
+		if (!Obstacle)
+		{
+			return Refuse(TEXT("WRITE_FAILED"), Error);
+		}
 		const TMap<FString, TSharedPtr<FJsonValue>> Values = {
 			{TEXT("ScheduleType"), MakeShared<FJsonValueString>(TEXT("Object:") + ClassPath)},
 			{TEXT("ScheduleClass"), MakeShared<FJsonValueString>(ClassPath)},
+			{TEXT("ObstacleClass"), MakeShared<FJsonValueString>(Obstacle->GeneratedClass->GetPathName())},
 		};
 		const TSharedPtr<FJsonObject> AgentReport = MakeShared<FJsonObject>();
 		if (!McpBlueprintBehaviour::AuthorRecipeFile(Bridge, RequestId, Socket, Agent, TEXT("AI"), TEXT("FollowCrowdSchedule"), Values, AgentReport))
@@ -159,6 +166,8 @@ bool HandlePlanCrowdSchedule(UEngineWireSubsystem& Bridge, const FString& Reques
 			return true;
 		}
 		AgentReport->SetStringField(TEXT("blueprint"), Agent->GetPathName());
+		AgentReport->SetStringField(TEXT("navmesh"), CrowdNavmeshCutsObstacles(World));
+		AgentReport->SetStringField(TEXT("obstacle"), Obstacle->GetPathName());
 		AgentReport->SetBoolField(TEXT("saved"), McpSafeAssetSave(Agent));
 		Result->SetObjectField(TEXT("agent"), AgentReport);
 		if (GetJsonBoolField(Options, TEXT("spawnAgents"), true))

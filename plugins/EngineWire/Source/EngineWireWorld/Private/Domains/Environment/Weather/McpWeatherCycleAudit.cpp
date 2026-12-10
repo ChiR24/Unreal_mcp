@@ -1,7 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // audit_weather_cycle (McpWeatherCycle.h): a day-cycle sequence sampled across its playback range and judged, writing
-// nothing. Rules: resolves (each binding finds its actor in the level), sun_path (with a latitude: the sun's turn stands
+// nothing. Rules: resolves (each binding finds its actor or component in the level, and no keyed path steps into an object), sun_path (with a latitude: the sun's turn stands
 // where the solar position puts it, within 1 degree of elevation and 2 of azimuth), night (no direct sun while it is down,
 // some while it is up), continuous (no channel jumps: a step that stays as large however finely its interval is halved),
 // loop (each channel ends where it starts, so the day loops without a seam) and precipitation (in each marked weather
@@ -13,6 +13,9 @@
 #include "Channels/MovieSceneDoubleChannel.h"
 #include "Channels/MovieSceneFloatChannel.h"
 #include "Domains/Sequence/Cinematics/McpSeqCine.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
+#include "Components/SkyLightComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/ExponentialHeightFog.h"
 #include "Engine/SkyLight.h"
@@ -87,19 +90,28 @@ TSharedPtr<FJsonObject> AuditCycle(ULevelSequence& Sequence, UWorld* World, cons
     {
         const FMovieScenePossessable& Possessable = Scene->GetPossessable(Index);
         const FGuid Guid = Possessable.GetGuid();
-        TArray<UObject*, TInlineAllocator<1>> Found;
-        McpSequenceCinematics::LocateBindingObjects(&Sequence, Guid, World, Found);
-        Tally.Note(TEXT("resolves"), Found.Num() > 0, FString::Printf(TEXT("'%s' is bound to no actor in the level"), *Possessable.GetName()));
+        // A component's binding is found through its actor's.
+        TArray<UObject*, TInlineAllocator<1>> Found, Parent;
+        if (Possessable.GetParent().IsValid()) McpSequenceCinematics::LocateBindingObjects(&Sequence, Possessable.GetParent(), World, Parent);
+        McpSequenceCinematics::LocateBindingObjects(&Sequence, Guid, Possessable.GetParent().IsValid() ? (Parent.Num() > 0 ? Parent[0] : nullptr) : World, Found);
+        Tally.Note(TEXT("resolves"), Found.Num() > 0, FString::Printf(TEXT("'%s' is bound to nothing in the level"), *Possessable.GetName()));
         const AActor* Actor = Found.Num() > 0 ? Cast<AActor>(Found[0]) : nullptr;
         const UClass* Class = Possessable.GetPossessedObjectClass();
-        const FString Role = Class && Class->IsChildOf(ADirectionalLight::StaticClass()) ? TEXT("sun")
-                           : Class && Class->IsChildOf(ASkyLight::StaticClass()) ? TEXT("sky")
-                           : Class && Class->IsChildOf(AExponentialHeightFog::StaticClass()) ? TEXT("fog") : Possessable.GetName();
+        const auto Is = [Class](const UClass* Holder, const UClass* Part) { return Class && (Class->IsChildOf(Holder) || Class->IsChildOf(Part)); };
+        const FString Role = Is(ADirectionalLight::StaticClass(), UDirectionalLightComponent::StaticClass()) ? TEXT("sun")
+                           : Is(ASkyLight::StaticClass(), USkyLightComponent::StaticClass()) ? TEXT("sky")
+                           : Is(AExponentialHeightFog::StaticClass(), UExponentialHeightFogComponent::StaticClass()) ? TEXT("fog") : Possessable.GetName();
         const FMovieSceneBinding* Binding = Scene->FindBinding(Guid);
         for (const UMovieSceneTrack* Track : Binding ? Binding->GetTracks() : TArray<UMovieSceneTrack*>())
         {
             if (const UMovieSceneFloatTrack* Float = Cast<UMovieSceneFloatTrack>(Track))
             {
+                // A path through an object (an earlier compile's RootComponent.Intensity on the actor) resolves to the
+                // pointer itself, and play writes the keyed value over it.
+                FString Head;
+                const FString Path = Float->GetPropertyPath().ToString();
+                const bool bIntoObject = Class && Path.Split(TEXT("."), &Head, nullptr) && FindFProperty<FObjectPropertyBase>(Class, FName(*Head));
+                Tally.Note(TEXT("resolves"), !bIntoObject, FString::Printf(TEXT("'%s' keys %s through an object, which play writes over that pointer: compile the cycle again"), *Possessable.GetName(), *Path));
                 const FMovieSceneFloatChannel* Channel = FirstChannel<FMovieSceneFloatChannel, UMovieSceneFloatSection>(Float);
                 if (!Channel) continue;
                 const FString Name = Role + TEXT(".") + Float->GetPropertyName().ToString();
