@@ -9,16 +9,17 @@ namespace
 constexpr int32 McpDeleteBlockerRounds = 8;
 constexpr int32 McpDeleteBlockerNames = 5;
 
-// What holds a pending delete from outside the batch: objects referencing it in memory whose package is not itself
-// being deleted (undo excluded: a delete clears the undo buffer's hold, as the engine's own dialog does), then packages
+// What holds a pending delete from outside the batch: objects referencing it in memory that are not themselves being
+// deleted (undo excluded: a delete clears the undo buffer's hold, as the engine's own dialog does), then packages
 // outside the batch that reference it on disk. A reference from another asset of the batch holds nothing: it goes too.
+// Judged as the engine's model counts RemainingMemoryReferences (IsObjectInPendingDeletes), so what it refuses is named.
 TArray<FString> McpOutsideHolders(const FPendingDelete &Pending, const FAssetDeleteModel &Model)
 {
   TArray<FString> Holders;
   for (const FReferencerInformation &Reference : Pending.MemoryReferences.ExternalReferences)
   {
     const UObject *Referencer = Reference.Referencer;
-    if (Referencer && !Model.IsAssetInPendingDeletes(Referencer->GetOutermost()->GetFName()))
+    if (Referencer && !Model.IsObjectInPendingDeletes(Referencer))
     {
       Holders.AddUnique(Referencer->GetPathName());
     }
@@ -56,7 +57,11 @@ TArray<FMcpDeleteBlocker> McpTakeOutDeleteBlockers(TArray<UObject *> &Objects)
     for (const TSharedPtr<FPendingDelete> &Pending : *Model.GetPendingDeletedAssets())
     {
       UObject *Object = Pending.IsValid() ? Pending->GetObject() : nullptr;
-      if (!Object || (!Pending->IsReferencedInMemoryByNonUndo() && Pending->RemainingDiskReferences <= 0))
+      // The engine refuses the batch on RemainingMemoryReferences, the external referencers counted before its own
+      // reachability walk; IsReferencedInMemoryByNonUndo comes after that walk and can read false (a walk that ends
+      // only at the undo buffer). Skipping on it left no asset to take out: the engine then deleted none of the batch
+      // and the reply named nothing held.
+      if (!Object || (Pending->RemainingMemoryReferences <= 0 && Pending->RemainingDiskReferences <= 0))
       {
         continue;
       }
