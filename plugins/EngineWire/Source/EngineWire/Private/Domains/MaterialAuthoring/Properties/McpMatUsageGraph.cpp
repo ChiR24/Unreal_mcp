@@ -78,15 +78,23 @@ TArray<FRunTimeUse> RunTimeUses(const UBlueprint* Blueprint)
     return Out;
 }
 
+bool SaveOwner(UMaterialInterface* Owner)
+{
+    Owner->MarkPackageDirty();
+    return SaveLoadedAssetThrottled(Owner);
+}
+
 namespace
 {
+// An owner whose asset could not be saved holds the flag in memory only, so it is named with those left without it.
 void Record(const FEnsured& Ensured, bool bSave, TArray<FString>& Set, TArray<FString>& Missing)
 {
     for (UMaterialInterface* Owner : Ensured.Set)
     {
-        if (bSave)
+        if (bSave && !SaveOwner(Owner))
         {
-            SaveLoadedAssetThrottled(Owner);
+            Missing.AddUnique(FString::Printf(TEXT("%s (%s): set in memory only, its asset could not be saved"), *Owner->GetPathName(), *Ensured.Usage));
+            continue;
         }
         Set.AddUnique(Owner->GetPathName());
     }

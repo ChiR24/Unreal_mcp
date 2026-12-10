@@ -193,12 +193,13 @@ bool UEngineWireSubsystem::HandleCreateProceduralFoliage(
   Resp->SetBoolField(TEXT("resimulated"), bResimulated);
   Resp->SetNumberField(TEXT("claimRadius"), ClaimRadius);
   Resp->SetBoolField(TEXT("proceduralComponentConfigured"), true);
-  McpFoliageHandlers::EnsureInstancedUsage(Made, *Resp);
 
   McpHandlerUtils::AddVerification(Resp, Volume);
   McpHandlerUtils::AddVerification(Resp, Spawner);
 
   SpawnStep.Reset();
+  // Saved after the volume's undo step closed, as the spawner was saved before it opened: no undo reverts a save.
+  McpFoliageHandlers::EnsureInstancedUsage(Made, *Resp);
   // A simulation that failed placed nothing; it used to be reported as a success.
   SendAutomationResponse(RequestingSocket, RequestId, bResimulated,
                          bResimulated ? FString(TEXT("Procedural foliage created"))

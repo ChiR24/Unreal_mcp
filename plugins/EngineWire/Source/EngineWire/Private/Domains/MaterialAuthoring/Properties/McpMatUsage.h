@@ -16,6 +16,8 @@ namespace McpMaterialUsage
 {
 struct FEnsured
 {
+    // The usage's name, for a reply.
+    FString Usage;
     // Flag owners that took the flag now, or held it unsaved, and are not saved yet (the material, or before UE 5.8 an
     // instance's base).
     TArray<UMaterialInterface*> Set;
@@ -27,6 +29,11 @@ struct FEnsured
 // of the caller whose request runs are left as they are and named in Missing, as is an owner the engine refuses (a domain that draws on no mesh, or Automatically Set Usage in
 // Editor turned off on its base material).
 FEnsured Ensure(TConstArrayView<UMaterialInterface*> Materials, EMaterialUsage Usage);
+
+// Saves an owner Ensure gave the flag, marking its package dirty first: the engine sets a missing flag while a mesh loads
+// without being able to mark the package, and a save that passes over clean packages left that flag in memory only.
+// False when the asset could not be saved.
+ENGINEWIRE_API bool SaveOwner(UMaterialInterface* Owner);
 
 // Whether Owner holds the flag in memory while its asset file lacks it: the editor sets a missing flag while it draws
 // outside Play and leaves it unsaved, so Ensure saves such an owner too (system_control validate_assets reads the same).
