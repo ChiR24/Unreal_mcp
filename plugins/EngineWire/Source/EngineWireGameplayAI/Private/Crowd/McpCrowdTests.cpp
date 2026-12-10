@@ -102,4 +102,34 @@ bool FMcpCrowdTest::RunTest(const FString& Parameters)
 	}
 	return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpCrowdHomesShortTest, "EngineWire.GameplayAI.Crowd.HomesShort",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// Too few homes found round a point: the refusal states how far the bounded search looked (its last ring, 63 spacings
+// of 100 cm out), not that the navmesh holds no more, which a long corridor past that ring does.
+bool FMcpCrowdHomesShortTest::RunTest(const FString& Parameters)
+{
+	const FString Why = McpCrowd::HomesShortWhy(FVector::ZeroVector, 64, 80, 100.0);
+	TestTrue(TEXT("homes: the search's reach is stated"), Why.Contains(TEXT("out to 6300 cm each way, found 64")));
+	TestFalse(TEXT("homes: no capacity is claimed for the navmesh"), Why.Contains(TEXT("has room for")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpCrowdSeatObstaclesTest, "EngineWire.GameplayAI.Crowd.SeatObstacles",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// Each agent Blueprint keeps its own seat obstacle beside it, the size of its own capsule: two crowds of different
+// agents planned on one plan Blueprint no longer share one, and no agent's obstacle is the agent itself.
+bool FMcpCrowdSeatObstaclesTest::RunTest(const FString& Parameters)
+{
+	using namespace McpCrowd;
+	const FString Villager = SeatObstaclePath(TEXT("/Game/NPC/BP_Villager.BP_Villager"));
+	TestEqual(TEXT("obstacle: beside the agent"), Villager, FString(TEXT("/Game/NPC/BP_Villager_Obstacle")));
+	TestEqual(TEXT("obstacle: the same agent named by its package reuses it"), SeatObstaclePath(TEXT("/Game/NPC/BP_Villager")), Villager);
+	TestNotEqual(TEXT("obstacle: another agent has its own"), SeatObstaclePath(TEXT("/Game/NPC/BP_Ogre.BP_Ogre")), Villager);
+	TestNotEqual(TEXT("obstacle: an agent named like a plan's obstacle is not its own obstacle"),
+		SeatObstaclePath(TEXT("/Game/AI/BP_Plan_Obstacle")), FString(TEXT("/Game/AI/BP_Plan_Obstacle")));
+	return true;
+}
 #endif
