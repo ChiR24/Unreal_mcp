@@ -156,18 +156,20 @@ TSharedPtr<FJsonObject> McpBuildGatewayExecuteReceipt(
 	}
 	if (!PageBlock.IsValid() && McpSerializedResultExceeds(Published, ResultCharBudget, &SerializedChars))
 	{
-		// One top-level array that carries the size goes out a page at a time instead (McpNativeResultPages.cpp). Under
-		// options.maxReplyChars, when an item alone is too large to page, long strings are cut and the cut result is paged.
+		// The top-level array that carries the size goes out a page at a time instead, or every array in turn when the
+		// others alone are too large (McpNativeResultPages.cpp). Under options.maxReplyChars, when an item alone is too
+		// large to page, long strings are cut and the cut result is paged.
 		const auto Page = [&]()
 		{
 			FMcpResultPage Paged;
-			if (!bPayloadOk || !Context.PageOwner.IsValid() || !McpFirstResultPage(Published, ResultCharBudget, *Context.PageOwner, Paged))
+			if (!bPayloadOk || !Context.PageOwner.IsValid() || !McpFirstResultPage(Published, ResultCharBudget, *Context.PageOwner, Paged, true))
 			{
 				return false;
 			}
 			Published = Paged.Result;
 			PageBlock = Paged.Page;
-			if (Budget > 0) Cuts.Add(TEXT("paged the largest list (page.nextCall reads on)"));
+			if (Budget > 0) Cuts.Add(Paged.Page->HasField(TEXT("lists")) ? TEXT("paged its lists in turn (page.nextCall reads on)")
+				: TEXT("paged the largest list (page.nextCall reads on)"));
 			return true;
 		};
 		if (!Page() && !(Budget > 0 && bPayloadOk && (McpExecuteBudget::CutStrings(Published, Budget, Cuts) || Page())))

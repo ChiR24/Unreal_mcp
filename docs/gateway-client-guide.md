@@ -440,7 +440,13 @@ limit.
 characters, for a client with a small context. Over it, the reply shrinks in a
 fixed order: its `details` and `examples` go (unless its output contract
 requires them), then its largest list goes out a page at a time (the `page`
-block's `nextCall` reads on, so nothing is lost). When one item alone is too
+block's `nextCall` reads on, so nothing is lost). When the other lists alone are
+still too large (a material's `parameters`, `expressions` and `connections`
+together), every top-level list goes out in turn, in the reply's own order: each
+page carries every list, empty where the page has none of its rows, and the
+`page` block's `lists` gives each one's `field`, `offset`, `returned` and
+`total`, while `field`, `offset`, `returned` and `total` name the first list the
+page has rows of. The same holds for a reply over the 100k safety limit. When one item alone is too
 large for a page, its longest strings are cut to 4000, 1000 or 200 characters,
 each ending with how many characters were cut, and the cut reply is paged. The
 reply's `cuts` names every step taken. A reply that cannot fit is
@@ -534,7 +540,7 @@ wrapper flattened (top-level keys win) and the control fields `action`,
 | `UNDECLARED_PARAMETER`, `MISSING_REQUIRED_PARAMETER`, `INVALID_PARAMETER_VALUE` | schema validation |
 | `NOT_CONNECTED` | the editor is unreachable |
 | `TOKEN_REFUSED` | the stdio proxy: the editor runs and refused its capability token (HTTP 401); the text names the token sent and where it came from |
-| `UNREAL_EXECUTION_ERROR` (or the handler's own code), `OUTPUT_SCHEMA_VIOLATION`, `RESULT_TOO_LARGE` | dispatch and output validation; a result over 100k chars whose size is one top-level list comes in pages instead (over about 5,000 when the call sets no `maxReplyChars`), each reply's `page.nextCall` reading the next |
+| `UNREAL_EXECUTION_ERROR` (or the handler's own code), `OUTPUT_SCHEMA_VIOLATION`, `RESULT_TOO_LARGE` | dispatch and output validation; a result over 100k chars comes in pages instead, its largest top-level list or every list in turn (over about 5,000 when the call sets no `maxReplyChars` and its size is one list), each reply's `page.nextCall` reading the next |
 | `PAGE_CURSOR_EXPIRED`, `PAGE_CURSOR_MISMATCH` | `options.pageCursor` unread for 5 minutes or never issued; or sent with another capability or params |
 | `DIRECT_TOOL_CALL_REMOVED` | a `tools/call` on a name other than `unreal` and `unreal_look` |
 
