@@ -12,7 +12,11 @@ package is a stdio proxy that relays to it. There is no opt-out: the native
 `bEnableNativeGateway` project setting was removed.
 
 `tools/list` returns `{ "unreal" }` and never changes shape
-(`Private/MCP/Gateway/McpNativeGatewayDefinition.cpp`).
+(`Private/MCP/Gateway/McpNativeGatewayDefinition.cpp`). An app signed in from
+outside this machine through remote access is also listed `unreal_look`: search,
+describe, and execute of capabilities whose effect is `read`, annotated
+`readOnlyHint` (a change sent there is refused with `READ_ONLY_TOOL` and the same
+call as `nextCall`, with `nextTool: "unreal"`). See [`remote-access.md`](remote-access.md).
 
 The 23 canonical parent tools are an **internal routing boundary**: `execute`
 runs `{ action, ...params }` on the record's parent tool
@@ -497,11 +501,11 @@ Three distinct removal behaviors exist. They are not interchangeable.
 
 ### 1. A direct call to a canonical tool name
 
-A `tools/call` whose `name` is not `unreal` is **not routed**. It returns a
-bounded, copy-paste-executable `DIRECT_TOOL_CALL_REMOVED` receipt
-(`McpNativeGatewayDirectCallMigration.cpp`, sent from
-`McpNativeTransportGateway.cpp`). The receipt's `nextCall`
-drills exactly one level:
+A `tools/call` whose `name` is neither `unreal` nor `unreal_look` is **not
+routed**. It returns a bounded, copy-paste-executable `DIRECT_TOOL_CALL_REMOVED`
+receipt (`McpNativeGatewayDirectCallMigration.cpp`, sent from
+`McpNativeTransportGateway.cpp`). The receipt's `nextCall` drills exactly one
+level:
 
 | Situation | `nextCall` |
 | --- | --- |
@@ -525,7 +529,7 @@ wrapper flattened (top-level keys win) and the control fields `action`,
 | `TOKEN_REFUSED` | the stdio proxy: the editor runs and refused its capability token (HTTP 401); the text names the token sent and where it came from |
 | `UNREAL_EXECUTION_ERROR` (or the handler's own code), `OUTPUT_SCHEMA_VIOLATION`, `RESULT_TOO_LARGE` | dispatch and output validation; a result over 100k chars whose size is one top-level list comes in pages instead (over about 5,000 when the call sets no `maxReplyChars`), each reply's `page.nextCall` reading the next |
 | `PAGE_CURSOR_EXPIRED`, `PAGE_CURSOR_MISMATCH` | `options.pageCursor` unread for 5 minutes or never issued; or sent with another capability or params |
-| `DIRECT_TOOL_CALL_REMOVED` | a `tools/call` on a non-`unreal` name |
+| `DIRECT_TOOL_CALL_REMOVED` | a `tools/call` on a name other than `unreal` and `unreal_look` |
 
 A refused call's own reason is `errorCode` (`OBJECT_NOT_FOUND`,
 `PROPERTY_NOT_FOUND`, a code above). `typedError` classes the same refusal:

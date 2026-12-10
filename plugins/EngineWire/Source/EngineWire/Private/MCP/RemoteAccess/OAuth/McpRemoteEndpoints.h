@@ -1,0 +1,39 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "MCP/RemoteAccess/McpRemoteAccess.h"
+
+struct FMcpRemoteClient;
+struct FMcpRemoteConfig;
+struct FMcpRemotePending;
+struct FParsedHttpRequest;
+
+// The authorization server's endpoints (OAuth 2.1 with PKCE, RFC 8707 resources, RFC 9207 iss), each answering one
+// request on the remote door.
+namespace McpRemoteEndpoints
+{
+	/** GET /oauth/authorize: a sign-in through a live connect link is approved at once; any other shows the approval page. */
+	FMcpRemoteReply Authorize(const FParsedHttpRequest& Request);
+	/** POST /oauth/decide: the approval page's answer (ask in the editor, the owner's capability token, or deny). */
+	FMcpRemoteReply Decide(const FParsedHttpRequest& Request);
+	/** GET /oauth/wait: the page that waits for the click in the editor, then returns to the app. */
+	FMcpRemoteReply Wait(const FParsedHttpRequest& Request);
+	/** POST /oauth/token: authorization_code and refresh_token grants. */
+	FMcpRemoteReply Token(const FParsedHttpRequest& Request);
+	/** POST /oauth/revoke (RFC 7009). */
+	FMcpRemoteReply Revoke(const FParsedHttpRequest& Request);
+
+	/** Shows the owner a notification in the editor, with the sign-in's code, to approve or deny it. */
+	void AskOwnerInEditor(const FMcpRemotePending& Pending);
+}
+
+// The HTML pages of the sign-in, built without script (the pages' policy allows none).
+namespace McpRemotePages
+{
+	FString Consent(const FMcpRemotePending& Pending, bool bSelfRegistered, const FString& Error);
+	FString Waiting(const FMcpRemotePending& Pending);
+	FString Message(const FString& Title, const FString& Text);
+	FString Home(const FMcpRemoteConfig& Config);
+	/** Turns a browser's GET of a link or the MCP address (Accept: text/html) into a page that says what it is for. */
+	void ShowToBrowser(const FParsedHttpRequest& Request, FMcpRemoteReply& Reply);
+}

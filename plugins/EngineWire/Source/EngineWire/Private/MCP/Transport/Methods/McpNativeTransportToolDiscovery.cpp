@@ -36,23 +36,22 @@ FString BuildClientRateKey(
 // existing expiry and cap semantics are preserved. Caller holds SessionMutex:
 // this is deliberately the Locked form, mirroring ConsumeClientRequestBudget.
 bool FMcpNativeTransport::RehydrateColdBootSessionLocked(
-	const FString& SessionId, const FString& PresentedToken)
+	const FString& SessionId, const FMcpCapabilityPrincipal& Caller)
 {
-	if (SessionId.IsEmpty() || SessionId.Len() > 128 ||
-		!ActiveSessions.IsEmpty() || ActiveSessions.Num() >= MaxActiveSessions)
+	if (SessionId.IsEmpty() || SessionId.Len() > 128 || !ActiveSessions.IsEmpty())
 	{
 		return false;
 	}
 	ActiveSessions.Add(SessionId, FPlatformTime::Seconds());
 	FSessionRateState Adopted;
-	Adopted.ClientRateKey = TEXT("rehydrated:") + SessionId;
+	Adopted.ClientRateKey = Caller.bRemote ? McpRemoteClientRateKey(Caller) : TEXT("rehydrated:") + SessionId;
 	SessionRateStates.Add(SessionId, Adopted);
-	// Bind the principal from the token this request presented, exactly as
-	// initialize does. Without it GetSessionPrincipal returns the empty
-	// principal, whose scope set is empty, and every write capability is then
-	// refused with SCOPE_NOT_GRANTED. Binding also arms the token-swap guard
-	// for the adopted session, so it ends up no weaker than an initialized one.
-	SessionPrincipals.Add(SessionId, McpResolveNativePrincipal(PresentedToken));
+	// Bind the principal this request resolved, exactly as initialize does.
+	// Without it GetSessionPrincipal returns the empty principal, whose scope
+	// set is empty, and every write capability is then refused with
+	// SCOPE_NOT_GRANTED. Binding also arms the token-swap guard for the adopted
+	// session, so it ends up no weaker than an initialized one.
+	SessionPrincipals.Add(SessionId, Caller);
 	UE_LOG(LogMcpNativeTransport, Warning,
 		TEXT("Rehydrated a native MCP session that predates this transport instance"));
 	return true;
@@ -60,7 +59,7 @@ bool FMcpNativeTransport::RehydrateColdBootSessionLocked(
 
 FString FMcpNativeTransport::HandleInitialize(
 	const TSharedPtr<FJsonObject>& Params, const TSharedPtr<FJsonValue>& Id,
-	FString& OutSessionId, const FString& ConnectionRemoteAddr)
+	const FMcpCapabilityPrincipal& Caller, FString& OutSessionId, const FString& ConnectionRemoteAddr)
 {
 	// Negotiate the protocol version before allocating any session state.
 	// Echo a supported version; for any well-formed (non-empty string) request
@@ -106,107 +105,33 @@ FString FMcpNativeTransport::HandleInitialize(
 	// will to bypass the per-client cap. The remote address changes only on
 	// reconnect, which is the right granularity for session-creation rate
 	// limiting. Falls back to clientInfo if the remote address is unknown
-	// (e.g. a test transport that does not bind a real socket).
-	const FString ClientRateKey = BuildClientRateKey(
-		ConnectionRemoteAddr, ClientName, ClientVersion);
-
-	// Gathered BEFORE SessionMutex: the second-tier reclaim below must not
-	// evict a session that still owns an SSE call or a notification stream, and
-	// the collection mutexes are never taken while the session map is locked.
-	TSet<FString> SessionsWithLiveConnections;
-	CollectSessionsWithLiveConnections(SessionsWithLiveConnections);
-
-	int32 CurrentSessionCount;
-	FString EvictedSessionId;
+	// (e.g. a test transport that does not bind a real socket). An app signed
+	// in from outside is keyed by its principal alone (McpRemoteClientRateKey).
+	const FString ClientRateKey = Caller.bRemote ? McpRemoteClientRateKey(Caller)
+		: BuildClientRateKey(ConnectionRemoteAddr, ClientName, ClientVersion);
 	{
 		FScopeLock Lock(&SessionMutex);
-		const double Now = FPlatformTime::Seconds();
 		FString RateLimitError;
 		int32 RetryAfter = 0;
-		if (!ConsumeClientRequestBudgetLocked(
-				ClientRateKey, false, RateLimitError, &RetryAfter))
+		if (!ConsumeClientRequestBudgetLocked(ClientRateKey, false, RateLimitError, &RetryAfter))
 		{
 			OutSessionId.Reset();
 			return FMcpJsonRpc::BuildRateLimitError(Id, RateLimitError, RetryAfter);
 		}
-		if (ActiveSessions.Num() >= MaxActiveSessions)
-		{
-			double OldestUnusedActivity = TNumericLimits<double>::Max();
-			for (const TPair<FString, double>& Entry : ActiveSessions)
-			{
-				const FSessionRateState* RateState =
-					SessionRateStates.Find(Entry.Key);
-				if (RateState && !RateState->bHasClientActivity &&
-					RateState->InitializationCompletedAt > 0.0 &&
-					Now - RateState->InitializationCompletedAt >=
-						AbandonedSessionGraceSeconds &&
-					!SessionsWithLiveConnections.Contains(Entry.Key) &&
-					Entry.Value < OldestUnusedActivity)
-				{
-					EvictedSessionId = Entry.Key;
-					OldestUnusedActivity = Entry.Value;
-				}
-			}
-			if (EvictedSessionId.IsEmpty())
-			{
-				// Second tier. The abandoned-session pass above also excludes
-				// live streams, but it only accepts sessions that NEVER made a
-				// request, so a client that issued even one call and then
-				// vanished without DELETE (crash, Ctrl-C, container stop) kept
-				// its slot until the 1-hour inactivity timer — and once every
-				// slot was held that way, initialize hard-failed for everyone.
-				// Reclaim the least-recently-active session that is meaningfully
-				// idle AND owns no live stream, so nothing in flight is ever
-				// cancelled to make room.
-				double OldestIdleActivity = TNumericLimits<double>::Max();
-				for (const TPair<FString, double>& Entry : ActiveSessions)
-				{
-					if (SessionsWithLiveConnections.Contains(Entry.Key) ||
-						Now - Entry.Value < IdleSessionReclaimSeconds ||
-						Entry.Value >= OldestIdleActivity)
-					{
-						continue;
-					}
-					EvictedSessionId = Entry.Key;
-					OldestIdleActivity = Entry.Value;
-				}
-			}
-			if (EvictedSessionId.IsEmpty())
-			{
-				OutSessionId.Reset();
-				return FMcpJsonRpc::BuildError(
-					Id, FMcpJsonRpc::ErrorInvalidRequest,
-					TEXT("Native MCP session limit reached: every session is "
-						"active or streaming. Close a session with HTTP DELETE "
-						"and its Mcp-Session-Id, or retry shortly."));
-			}
-			ForgetSessionLocked(EvictedSessionId);
-			// Evictions were the one session close that left no trace, which made
-			// the lifecycle unreadable from the log: initialize was logged, the
-			// matching close never was, so a churning client looked like a leak.
-			UE_LOG(LogMcpNativeTransport, Log,
-				TEXT("Session evicted at cap (idle slot reclaimed; remaining: %d)"),
-				ActiveSessions.Num());
-		}
-		OutSessionId = FGuid::NewGuid().ToString();
-		ActiveSessions.Add(OutSessionId, Now);
-		FSessionRateState RateState;
-		RateState.ClientRateKey = ClientRateKey;
-		SessionRateStates.Add(OutSessionId, RateState);
-		CurrentSessionCount = ActiveSessions.Num();
 	}
-	// Record the native session create AFTER the SessionMutex scope closes
-	// (the store's own mutex protects the memory record; only a truncated
-	// SHA-256 identity of the raw session id is stored - never the raw value).
-	// The disk write is deferred to the game thread.
+	// Admitted under the caps with its principal bound in the same step (McpNativeTransportAdmission.cpp).
+	FString AdmissionError;
+	OutSessionId = OpenSession(Caller, ClientRateKey, FString(), AdmissionError);
+	if (OutSessionId.IsEmpty())
+	{
+		return FMcpJsonRpc::BuildError(Id, FMcpJsonRpc::ErrorInvalidRequest, AdmissionError);
+	}
+	// Record the native session create outside SessionMutex (the store's own
+	// mutex protects the memory record; only a truncated SHA-256 identity of
+	// the raw session id is stored - never the raw value). The disk write is
+	// deferred to the game thread.
 	FMcpDiagnosticsSnapshot::Get().RecordSessionCreated(OutSessionId);
 	FMcpDiagnosticsSnapshot::PersistCurrentAsync();
-	if (!EvictedSessionId.IsEmpty())
-	{
-		CloseSessionConnections(EvictedSessionId);
-		UE_LOG(LogMcpNativeTransport, Log,
-			TEXT("Evicted abandoned native MCP session before initialize"));
-	}
 
 	auto Result = MakeShared<FJsonObject>();
 	Result->SetStringField(TEXT("protocolVersion"), NegotiatedVersion);
@@ -230,7 +155,7 @@ FString FMcpNativeTransport::HandleInitialize(
 
 	UE_LOG(LogMcpNativeTransport, Log,
 		TEXT("MCP session initialized (active sessions: %d)"),
-		CurrentSessionCount);
+		GetActiveSessionCount());
 
 	return FMcpJsonRpc::BuildResponse(Id, Result);
 }
@@ -302,19 +227,24 @@ FString FMcpNativeTransport::HandleToolsList(
 		return Refusal;
 	}
 
-	// The public surface is permanently the single static 'unreal' gateway tool;
-	// the canonical 23 tools stay registered and reachable through it.
+	// A local client is listed the single static 'unreal' gateway tool; an app signed in from outside this machine is
+	// also listed its read-only twin (BuildRemoteGatewayToolDefinitions). The canonical 23 tools stay registered and
+	// reachable through them.
 	auto Result = MakeShared<FJsonObject>();
 	TArray<TSharedPtr<FJsonValue>> Tools;
-	const TSharedPtr<FJsonObject> Gateway = BuildUnrealGatewayToolDefinition();
-	if (!McpModern::Current().bActive)
+	const TArray<TSharedPtr<FJsonObject>> Gateways = GetSessionPrincipal(SessionId).bRemote
+		? BuildRemoteGatewayToolDefinitions() : TArray<TSharedPtr<FJsonObject>>{ BuildUnrealGatewayToolDefinition() };
+	for (const TSharedPtr<FJsonObject>& Gateway : Gateways)
 	{
-		// Any call may run as a 2025-11-25 task; a long one (a package, a lighting build) is best run as one.
-		const TSharedPtr<FJsonObject> Execution = MakeShared<FJsonObject>();
-		Execution->SetStringField(TEXT("taskSupport"), TEXT("optional"));
-		Gateway->SetObjectField(TEXT("execution"), Execution);
+		if (!McpModern::Current().bActive)
+		{
+			// Any call may run as a 2025-11-25 task; a long one (a package, a lighting build) is best run as one.
+			const TSharedPtr<FJsonObject> Execution = MakeShared<FJsonObject>();
+			Execution->SetStringField(TEXT("taskSupport"), TEXT("optional"));
+			Gateway->SetObjectField(TEXT("execution"), Execution);
+		}
+		Tools.Add(MakeShared<FJsonValueObject>(Gateway));
 	}
-	Tools.Add(MakeShared<FJsonValueObject>(Gateway));
 	Result->SetArrayField(TEXT("tools"), Tools);
 	return FMcpJsonRpc::BuildResponse(Id, Result);
 }

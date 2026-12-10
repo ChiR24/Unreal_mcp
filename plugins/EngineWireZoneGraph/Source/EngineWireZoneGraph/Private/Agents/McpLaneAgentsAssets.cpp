@@ -184,14 +184,16 @@ UMassEntityConfigAsset* MakeConfig(const FString& PackageName, UStateTree* Tree,
 	}
 	FMassEntityConfig& Config = Asset->GetMutableConfig();
 	// A rerun's traits are made anew: the ones it had leave the package (else each run orphans a set in it, and a stale
-	// visualization trait goes on being saved with its old mesh).
+	// visualization trait goes on being saved with its old mesh). The move is recorded in the open undo step, as the
+	// editor's own replacement of an instanced object is, so undoing it (a refused rerun's, or the user's) puts them back
+	// in the package along with the config's list of them.
 	TArray<UObject*> Old;
 	GetObjectsWithOuter(Asset, Old);
 	for (UObject* Each : Old)
 	{
 		if (Each->IsA<UMassEntityTraitBase>())
 		{
-			Each->Rename(nullptr, GetTransientPackage(), REN_DontCreateRedirectors | REN_NonTransactional);
+			Each->Rename(nullptr, GetTransientPackage(), REN_DontCreateRedirectors);
 		}
 	}
 	if (const FArrayProperty* Traits = CastField<FArrayProperty>(FMassEntityConfig::StaticStruct()->FindPropertyByName(TEXT("Traits"))))

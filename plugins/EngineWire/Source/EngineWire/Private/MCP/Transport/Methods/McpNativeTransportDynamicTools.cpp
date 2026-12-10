@@ -67,7 +67,7 @@ bool FMcpNativeTransport::TryHandleLocalToolCall(
 TSharedPtr<FJsonObject> FMcpNativeTransport::DescribeTask(const FString& TaskId, const FString& SessionId, FString* OutCancelId)
 {
 	TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
-	const FString Principal = GetSessionPrincipal(SessionId).Identity;
+	const FString Principal = McpNativeCallOwner(GetSessionPrincipal(SessionId));
 	FMcpTaskStore::FTask Task;
 	if (!TaskResults.Find(TaskId, Principal, Task))
 	{

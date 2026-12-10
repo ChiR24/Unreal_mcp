@@ -1,6 +1,7 @@
 #include "Domains/BlueprintGraph/Code/McpGraphCodeWrite.h"
 #include "EngineUtils.h"
 
+#include "Core/Security/McpCodeRunningCalls.h"
 #include "Core/Security/McpPrequeueGate.h"
 #include "Domains/BlueprintGraph/Behaviour/McpBPBehaviour.h"
 #include "Domains/BlueprintGraph/McpBPGraphPrivate.h"
@@ -185,6 +186,16 @@ bool HandleWriteGraphFromCode(const McpBlueprintGraphHandlers::FActionContext& C
             bReturns = bReturns || (Each.Key->IsA<UK2Node_FunctionResult>() && Each.Key->GetGraph() == Plan.Graph);
         }
         Plan.Old.RemoveAll([bReturns](const UEdGraphNode* Node) { return !bReturns && Node->IsA<UK2Node_FunctionResult>(); });
+    }
+    TArray<UEdGraphNode*> MadeNodes;
+    Made.GetKeys(MadeNodes);
+    const UEdGraphNode* Brought = nullptr;
+    FString Why, WhyCode;
+    if (McpCodeRunningCalls::RefuseMade(MadeNodes, Why, WhyCode, Brought))
+    {
+        Rollback(Blueprint, Before);
+        Context.SendError(FString::Printf(TEXT("Line %d: %s"), Made.FindRef(const_cast<UEdGraphNode*>(Brought)), *Why), WhyCode);
+        return Unchanged();
     }
     // The old bodies sit out the compile (out of their graphs, links cut) and go only once the new code compiles, so a
     // refusal can put every node back.

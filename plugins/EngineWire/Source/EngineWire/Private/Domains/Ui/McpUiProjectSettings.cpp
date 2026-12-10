@@ -1,4 +1,5 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
+#include "Core/Security/McpCodeRunningCalls.h"
 
 #include "Domains/Ui/McpUiPrivate.h"
 #include "Domains/Ui/McpUiConfigLayers.h"
@@ -230,7 +231,10 @@ bool HandleProjectSettingsAction(const FString &LowerSub,
   if (UEngineWireSettings::IsAutomationTarget(NormalizedSection, Class)) {
     return Refuse(Resp, Message, ErrorCode, TEXT("set_project_setting cannot target the EngineWire settings section"), TEXT("SETTING_NOT_PERMITTED"));
   }
-  FString Why;
+  FString Why, WhyCode;
+  if (McpCodeRunningCalls::RefuseSetting(NormalizedSection, Key, Why, WhyCode)) {
+    return Refuse(Resp, Message, ErrorCode, Why, *WhyCode);
+  }
   if (!McpExternalCommandSettings::PermitsWrite(NormalizedSection, Key, Value, Why)) {
     return Refuse(Resp, Message, ErrorCode, Why, TEXT("SETTING_NOT_PERMITTED"));
   }

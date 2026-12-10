@@ -21,8 +21,8 @@ FMcpCapabilityPrincipal McpResolveNativePrincipal(const FString& PresentedToken)
 void McpSetNativeListenerLoopback(bool bLoopback);
 
 // True when the presented token resolves to a DIFFERENT principal than the one
-// bound to the session — a token swap, which is refused with 401 before the
-// session is used for anything.
+// bound to the session — a token swap, or the same token through the other door
+// (local or remote) — which is refused with 401 before the session is used for anything.
 bool McpIsNativePrincipalSwap(
 	const FMcpCapabilityPrincipal& Bound, const FMcpCapabilityPrincipal& Presented);
 
