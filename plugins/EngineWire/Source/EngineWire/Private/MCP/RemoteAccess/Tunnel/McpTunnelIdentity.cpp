@@ -110,14 +110,17 @@ bool AllocateTunnel(const FString& Api, FMcpTunnelIdentity& Out, FString& OutErr
 	return true;
 }
 
-// A saved certificate serves while the server cannot be asked, until it expires.
+// The saved certificate serves while the server cannot be asked, but never once it has expired.
 bool KeepSavedCertificate(const FString& Api, const FString& Directory, FMcpTunnelIdentity& Out, FString& OutError,
 	TFunctionRef<bool()> ShouldStop)
 {
 	FString State;
-	if (!McpTunnelIdentity::RefreshCertificate(Api, Out, State, ShouldStop) && Out.CertificateExpiry <= FDateTime::UtcNow())
+	const bool bAnswered = McpTunnelIdentity::RefreshCertificate(Api, Out, State, ShouldStop);
+	if (Out.CertificateExpiry <= FDateTime::UtcNow())
 	{
-		OutError = TEXT("the tunnel's certificate expired and the tunnel server cannot be reached");
+		OutError = bAnswered
+			? FString::Printf(TEXT("the tunnel's certificate expired and the tunnel server has no usable newer one (its state: %s)"), *State)
+			: FString(TEXT("the tunnel's certificate expired and the tunnel server cannot be reached"));
 		return false;
 	}
 	if (!McpTunnelStore::EnsureRoute(Directory, Out))
@@ -192,6 +195,11 @@ bool LoadOrProvision(const FString& Api, FMcpTunnelIdentity& InOut, FString& Out
 		{
 			return false;
 		}
+	}
+	if (Out.CertificateExpiry <= FDateTime::UtcNow())
+	{
+		OutError = TEXT("the tunnel server issued a certificate that has already expired");
+		return false;
 	}
 	if (!McpTunnelStore::SaveCertificate(Directory, Out) || !McpTunnelStore::EnsureRoute(Directory, Out))
 	{
