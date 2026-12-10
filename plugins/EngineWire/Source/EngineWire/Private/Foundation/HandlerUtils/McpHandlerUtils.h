@@ -9,6 +9,7 @@ class UStaticMesh;
 
 namespace McpHandlerUtils
 {
-// NumLODs source models, each LOD halving the previous one's triangle budget; builds and saves.
-void ApplyProgressiveLods(UStaticMesh* Mesh, int32 NumLODs);
+// NumLODs source models, each LOD halving the previous one's triangle budget; builds and saves. False: the save failed,
+// so the LODs are only in memory.
+bool ApplyProgressiveLods(UStaticMesh* Mesh, int32 NumLODs);
 }
