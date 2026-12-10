@@ -1,9 +1,15 @@
 // Copyright (c) 2025 EngineWire Contributors
 // The probe world against Recast itself: a wall across a floor with one gap in it, walked through or not, for the
 // level's agent and for a finer one. PassableGap must be wide enough wherever the gap falls on the nav mesh's cells.
-// Ground given as triangles, with the agent's steepest slope.
+// Ground given as triangles, with the agent's steepest slope. The worlds probes are built in (McpNavProbeWorld.cpp).
 #include "Domains/Navigation/McpNavProbe.h"
+#include "Domains/Navigation/McpNavProbeWorld.h"
 
+#include "AI/NavigationSystemBase.h"
+#include "Editor.h"
+#include "Engine/Engine.h"
+#include "Engine/Level.h"
+#include "Engine/World.h"
 #include "Misc/AutomationTest.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -98,6 +104,59 @@ bool FMcpNavProbeSurfaceTest::RunTest(const FString& Parameters)
         const McpNavProbe::FReach Up = Probe.Path(FVector(-400.0, 0.0, 40.0), FVector(400.0, 0.0, Rise + 40.0), Extent);
         TestEqual(FString::Printf(TEXT("a %.0f deg ramp under a 30 deg agent (%s)"), Ramp, *Up.Reason), Up.bReached, Ramp < 30.0);
         TestFalse(TEXT("no nav mesh off the surface"), Probe.OnMesh(FVector(0.0, 380.0, Rise + 40.0), FVector(10.0, 10.0, 50.0)));
+    }
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpNavProbeWorldTest, "EngineWire.Navigation.Probe.World", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A probe's world is an editor world (navigation's world subsystems are made for those) with no scene and no undo; closed,
+// it keeps nothing of its probe (no actor or navigation system) and the next probe has it; two probes at once have two.
+// A wall a probe built does not stand in the next probe's nav mesh.
+bool FMcpNavProbeWorldTest::RunTest(const FString &Parameters)
+{
+    UWorld *First = McpNavProbe::OpenWorld();
+    if (!TestNotNull(TEXT("a probe world opens"), First)) return false;
+    TestEqual(TEXT("it is an editor world"), static_cast<int32>(First->WorldType.GetValue()), static_cast<int32>(EWorldType::Editor));
+    TestTrue(TEXT("it is initialised"), First->IsInitialized());
+    TestTrue(TEXT("it has a world context of its own"), GEngine->GetWorldContextFromWorld(First) != nullptr);
+    TestTrue(TEXT("the editor's world is still the level"), GEditor->GetEditorWorldContext().World() != First);
+    TestFalse(TEXT("it never enters an undo step"), First->HasAnyFlags(RF_Transactional) || First->PersistentLevel->HasAnyFlags(RF_Transactional));
+    TestTrue(TEXT("it is in the transient package (a map load unloads every other package holding a world)"), First->GetOutermost() == GetTransientPackage());
+    TestNull(TEXT("it has no render scene"), First->Scene);
+    const int32 Made = First->PersistentLevel->Actors.Num();
+    FActorSpawnParameters Params;
+    Params.ObjectFlags = RF_Transient;
+    const AActor *Added = First->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity, Params);
+    FNavigationSystem::AddNavigationSystemToWorld(*First, FNavigationSystemRunMode::EditorMode, nullptr, true);
+    UWorld *Second = McpNavProbe::OpenWorld();
+    TestTrue(TEXT("two probes at once have two worlds"), Second != nullptr && Second != First);
+    McpNavProbe::CloseWorld(First);
+    TestTrue(TEXT("a closed world keeps its world context (a map load counts an editor world without one as leaked)"), GEngine->GetWorldContextFromWorld(First) != nullptr);
+    TestTrue(TEXT("and is kept"), IsValid(First) && First->IsInitialized());
+    TestFalse(TEXT("without the actors its probe added"), IsValid(Added));
+    TestEqual(TEXT("or their slots in its level's list"), First->PersistentLevel->Actors.Num(), Made);
+    TestNull(TEXT("or its probe's navigation system"), First->GetNavigationSystem());
+    McpNavProbe::CloseWorld(Second);
+    UWorld *Next = McpNavProbe::OpenWorld();
+    UWorld *After = McpNavProbe::OpenWorld();
+    TestTrue(TEXT("the next probes have the kept worlds"), Next == Second && After == First);
+    McpNavProbe::CloseWorld(Next);
+    McpNavProbe::CloseWorld(After);
+    const FBox Bounds(FVector(-300.0, -300.0, 0.0), FVector(300.0, 300.0, 250.0));
+    for (const bool bWall : {true, false})
+    {
+        McpNavProbe::FProbe Probe;
+        FString Why;
+        if (!TestTrue(TEXT("the probe begins"), Probe.Begin(Bounds, McpNavProbe::LevelAgent(nullptr), Why)))
+        {
+            AddError(Why);
+            return false;
+        }
+        if (bWall) Probe.AddBox(FVector(0.0, 0.0, 100.0), FVector(10.0, 400.0, 100.0), 0.0);
+        TestTrue(TEXT("the probe builds"), Probe.Build(Why));
+        const bool bWalks = Probe.Path(FVector(-200.0, 0.0, 40.0), FVector(200.0, 0.0, 40.0), FVector(50.0, 50.0, 200.0)).bReached;
+        TestEqual(bWall ? TEXT("no one walks through a wall") : TEXT("the next probe in that world has no wall"), bWalks, !bWall);
     }
     return true;
 }

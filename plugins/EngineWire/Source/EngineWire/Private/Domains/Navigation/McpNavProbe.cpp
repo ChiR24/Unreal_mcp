@@ -1,12 +1,14 @@
 // Copyright (c) 2025 EngineWire Contributors
-// The probe world (McpNavProbe.h): created as the editor creates a preview world, with a navigation system run as the
-// editor runs it; the nav mesh's agent and cell set before its first full build, which UNavigationSystemV1::Build waits for.
+// The probe world (McpNavProbe.h): an editor world kept for probes (McpNavProbeWorld.cpp), with a navigation system
+// run as the editor runs it; the nav mesh's agent and cell set before its first full build, which
+// UNavigationSystemV1::Build waits for.
 #include "Domains/Navigation/McpNavProbe.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Domains/ControlActor/Placement/McpPlacementMount.h"
 #include "Domains/Navigation/McpNavPath.h"
 #include "Domains/Navigation/McpNavPrivate.h"
+#include "Domains/Navigation/McpNavProbeWorld.h"
 #include "Domains/Volume/McpVolumeGeometry.h"
 #include "Engine/Engine.h"
 #include "Engine/StaticMesh.h"
@@ -17,7 +19,6 @@
 #include "NavMesh/RecastNavMesh.h"
 #include "NavigationSystem.h"
 #include "PhysicsEngine/BodySetup.h"
-#include "UObject/Package.h"
 
 namespace McpNavProbe {
 namespace {
@@ -77,25 +78,19 @@ bool FProbe::Begin(const FBox &Bounds, const FAgent &InAgent, FString &OutWhy) {
   }
   Agent = InAgent;
   Area = Bounds;
-  const FName Name = MakeUniqueObjectName(GetTransientPackage(), UWorld::StaticClass(), TEXT("McpNavProbe"));
-  World = UWorld::CreateWorld(EWorldType::Editor, false, Name, nullptr, true);
+  World = OpenWorld();
   if (!World) {
     OutWhy = TEXT("the probe world was not created");
     return false;
   }
-  // The probe world is never saved, so its package is transient: the editor's unsaved-assets tracker walks every
-  // non-transient world package for dirty ones and, on 5.3, asserted on this one's level once the world was destroyed.
-  World->GetOutermost()->SetFlags(RF_Transient);
-  FWorldContext &Context = GEngine->CreateNewWorldContext(EWorldType::Editor);
-  Context.SetCurrentWorld(World);
   FNavigationSystem::AddNavigationSystemToWorld(*World, FNavigationSystemRunMode::EditorMode, nullptr, true);
   UNavigationSystemV1 *Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(World);
   if (!Nav) {
     OutWhy = TEXT("the probe world has no navigation system (is the NavigationSystem module's config set?)");
     return false;
   }
-  // An editor world starts locked until its level's assets have loaded (a ticker lifts it later); this one loads none,
-  // so every lock is lifted now (Build ignores the editor's own no-auto-update lock).
+  // Navigation run as the editor runs it starts locked until the level's assets have loaded (a ticker lifts it later);
+  // this world loads none, so every lock is lifted now (Build ignores the editor's own no-auto-update lock).
   for (int32 Bit = 0; Bit < 8; ++Bit) {
     if (Nav->IsNavigationBuildingLocked(static_cast<uint8>(1 << Bit))) {
       Nav->RemoveNavigationBuildLock(static_cast<uint8>(1 << Bit), UNavigationSystemV1::ELockRemovalRebuildAction::NoRebuild);
@@ -122,17 +117,7 @@ bool FProbe::Begin(const FBox &Bounds, const FAgent &InAgent, FString &OutWhy) {
   return true;
 }
 
-FProbe::~FProbe() {
-  if (World) {
-    World->DestroyWorld(false);
-    if (GEngine) {
-      GEngine->DestroyWorldContext(World);
-    }
-    World->RemoveFromRoot();
-    World->GetOutermost()->MarkAsGarbage();
-    World->MarkAsGarbage();
-  }
-}
+FProbe::~FProbe() { CloseWorld(World); }
 
 int32 FProbe::AddBox(const FVector &Center, const FVector &Half, double Yaw) {
   UStaticMesh *Box = Cube();
