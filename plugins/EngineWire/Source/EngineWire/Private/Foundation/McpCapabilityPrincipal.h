@@ -101,4 +101,11 @@ namespace McpCapabilityPrincipal
 	// Whether the active principal holds Scope (true with none active). For an action that does more than its
 	// record's scope only in some calls, inside a folded family where policy.raisedBy would raise every sibling too.
 	bool ActiveRequestHoldsScope(EMcpCapabilityScope Scope);
+
+	// Whose a call is: the principal's identity, marked with the remote door for an app signed in from outside, so a
+	// scoped token sent through both doors is two callers (tasks, result pages, a Play a call started).
+	inline FString CallOwner(const FMcpCapabilityPrincipal& Principal)
+	{
+		return Principal.bRemote ? TEXT("remote:") + Principal.Identity : Principal.Identity;
+	}
 }
