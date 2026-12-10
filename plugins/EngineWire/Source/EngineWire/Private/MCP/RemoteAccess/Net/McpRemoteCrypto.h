@@ -15,8 +15,11 @@ namespace McpRemoteCrypto
 
 	TArray<uint8> Sha256(const uint8* Data, int32 Length);
 
-	/** base64url(SHA-256(UTF-8 text)), no padding: PKCE's S256 and the only form in which a token is kept. */
+	/** base64url(SHA-256(UTF-8 text)), no padding: PKCE's S256 and the only form in which a token is kept. Empty when the
+	 *  digest failed: where a hash is stored or looked up, TryHashOf says so instead. */
 	FString HashOf(const FString& Text);
+	/** HashOf, false when the digest could not be made (then no secret may be stored or looked up by it). */
+	bool TryHashOf(const FString& Text, FString& OutHash);
 
 	FString Base64UrlEncode(const uint8* Data, int32 Length);
 	bool Base64UrlDecode(const FString& In, TArray<uint8>& Out);

@@ -29,13 +29,15 @@ inline FMcpRemoteChoice ReadWriteIn(const TCHAR* Folder)
 	return Choice;
 }
 
-/** A sign-in from ClientId, not yet approved; its id. */
-inline FString OpenSignIn(const FString& ClientId, const FString& Resource)
+/** A sign-in from ClientId, not yet approved; its id. bRedirectUriGiven: the authorization request named Redirect (else
+ *  the client's only registered URI stood in for it). */
+inline FString OpenSignIn(const FString& ClientId, const FString& Resource, bool bRedirectUriGiven = true)
 {
 	FMcpRemotePending Pending;
 	Pending.ClientId = ClientId;
 	Pending.ClientName = TEXT("Sign-in test app");
 	Pending.RedirectUri = Redirect;
+	Pending.bRedirectUriGiven = bRedirectUriGiven;
 	Pending.State = TEXT("state-1");
 	Pending.CodeChallenge = RfcChallenge;
 	Pending.Resource = Resource;
@@ -43,9 +45,10 @@ inline FString OpenSignIn(const FString& ClientId, const FString& Resource)
 }
 
 /** A sign-in approved with Choice; its authorization code, or empty when the store refused a step. */
-inline FString ApprovedCode(const FString& ClientId, const FString& Resource, const FMcpRemoteChoice& Choice)
+inline FString ApprovedCode(const FString& ClientId, const FString& Resource, const FMcpRemoteChoice& Choice,
+	bool bRedirectUriGiven = true)
 {
-	const FString Id = OpenSignIn(ClientId, Resource);
+	const FString Id = OpenSignIn(ClientId, Resource, bRedirectUriGiven);
 	FMcpRemotePending Approved;
 	if (Id.IsEmpty() || !McpRemoteStore::Approve(Id, TEXT("test"), Choice) || !McpRemoteStore::GetPending(Id, Approved))
 	{
@@ -57,7 +60,7 @@ inline FString ApprovedCode(const FString& ClientId, const FString& Resource, co
 /** A sign-in made the way an app makes one; false when a step was refused. */
 inline bool SignedInAt(const FString& ClientId, const FString& Resource, FMcpRemoteTokens& Out)
 {
-	FString Error;
+	FMcpRemoteTokenError Error;
 	return McpRemoteStore::RedeemCode(ApprovedCode(ClientId, Resource, ReadWriteIn(TEXT("/Game/RefreshTest"))), ClientId,
 		Redirect, RfcVerifier, Resource, Out, Error);
 }

@@ -147,9 +147,16 @@ TArray<uint8> Sha256(const uint8* Data, int32 Length)
 
 FString HashOf(const FString& Text)
 {
+	FString Hash;
+	return TryHashOf(Text, Hash) ? Hash : FString();
+}
+
+bool TryHashOf(const FString& Text, FString& OutHash)
+{
 	const FTCHARToUTF8 Utf8(*Text);
 	const TArray<uint8> Digest = Sha256(reinterpret_cast<const uint8*>(Utf8.Get()), Utf8.Length());
-	return Digest.Num() == 32 ? Base64UrlEncode(Digest.GetData(), Digest.Num()) : FString();
+	OutHash = Digest.Num() == 32 ? Base64UrlEncode(Digest.GetData(), Digest.Num()) : FString();
+	return !OutHash.IsEmpty();
 }
 
 FString Base64UrlEncode(const uint8* Data, int32 Length)

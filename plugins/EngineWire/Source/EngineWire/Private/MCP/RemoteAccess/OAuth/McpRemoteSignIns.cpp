@@ -151,7 +151,8 @@ bool Approve(const FString& Id, const FString& ApprovedBy, const FMcpRemoteChoic
 	EnsureLoadedLocked(S);
 	FMcpRemotePending* Found = FindUndecidedLocked(S, Id);
 	const FString Code = Found && IsApprovable(Choice) ? McpRemoteCrypto::NewSecret(TEXT("ewc_")) : FString();
-	if (Code.IsEmpty())
+	FString CodeHash;
+	if (Code.IsEmpty() || !McpRemoteCrypto::TryHashOf(Code, CodeHash))
 	{
 		return false;
 	}
@@ -159,12 +160,13 @@ bool Approve(const FString& Id, const FString& ApprovedBy, const FMcpRemoteChoic
 	Issued.ClientId = Found->ClientId;
 	Issued.ClientName = Found->ClientName;
 	Issued.RedirectUri = Found->RedirectUri;
+	Issued.bRedirectUriGiven = Found->bRedirectUriGiven;
 	Issued.Challenge = Found->CodeChallenge;
 	Issued.Resource = Found->Resource;
 	Issued.ApprovedBy = ApprovedBy;
 	Issued.Choice = Choice;
 	Issued.ExpiresAt = FPlatformTime::Seconds() + CodeLifeSeconds;
-	S.Codes.Add(McpRemoteCrypto::HashOf(Code), MoveTemp(Issued));
+	S.Codes.Add(CodeHash, MoveTemp(Issued));
 	Found->Choice = Choice;
 	Found->Code = Code;
 	Found->Status = FMcpRemotePending::EState::Approved;
@@ -199,7 +201,8 @@ bool AskOwner(const FString& Id, const FMcpRemoteChoice& Choice)
 FString CreateLink(const FMcpRemoteChoice& Choice, int32 Seconds)
 {
 	const FString Code = McpRemoteCrypto::NewSecret(TEXT(""), 24);
-	if (Code.IsEmpty() || !IsApprovable(Choice))
+	FString CodeHash;
+	if (Code.IsEmpty() || !McpRemoteCrypto::TryHashOf(Code, CodeHash) || !IsApprovable(Choice))
 	{
 		return FString();
 	}
@@ -217,7 +220,7 @@ FString CreateLink(const FMcpRemoteChoice& Choice, int32 Seconds)
 		}
 		S.Links.Remove(Soonest);
 	}
-	S.Links.Add(McpRemoteCrypto::HashOf(Code), FLink{ Choice, FPlatformTime::Seconds() + FMath::Clamp(Seconds, 60, 3600) });
+	S.Links.Add(CodeHash, FLink{ Choice, FPlatformTime::Seconds() + FMath::Clamp(Seconds, 60, 3600) });
 	return Code;
 }
 
@@ -227,7 +230,8 @@ bool TakeLink(const FString& Code, FMcpRemoteChoice& OutChoice)
 	FScopeLock Lock(&S.Mutex);
 	SweepSignInsLocked(S);
 	FLink Link;
-	if (Code.IsEmpty() || !S.Links.RemoveAndCopyValue(McpRemoteCrypto::HashOf(Code), Link))
+	FString CodeHash;
+	if (Code.IsEmpty() || !McpRemoteCrypto::TryHashOf(Code, CodeHash) || !S.Links.RemoveAndCopyValue(CodeHash, Link))
 	{
 		return false;
 	}
@@ -240,7 +244,8 @@ bool PeekLink(const FString& Code)
 	FState& S = State();
 	FScopeLock Lock(&S.Mutex);
 	SweepSignInsLocked(S);
-	return !Code.IsEmpty() && S.Links.Contains(McpRemoteCrypto::HashOf(Code));
+	FString CodeHash;
+	return !Code.IsEmpty() && McpRemoteCrypto::TryHashOf(Code, CodeHash) && S.Links.Contains(CodeHash);
 }
 
 void ClearLinks()

@@ -1,7 +1,8 @@
 #pragma once
 
-// The store's state, shared by McpRemoteStore.cpp (codes, tokens, grants) and McpRemoteStoreFile.cpp (sign-ins in
-// progress, connect links, the owner-token limiter, and the grants file). Callers hold Mutex.
+// The store's state, shared by McpRemoteStore.cpp (codes, access tokens, grants), McpRemoteRefresh.cpp (minting and
+// refresh rotation), McpRemoteSignIns.cpp (sign-ins in progress, connect links, the owner-token limiter) and
+// McpRemoteStoreFile.cpp (the grants file). Callers hold Mutex.
 
 #include "CoreMinimal.h"
 #include "Internationalization/LocKeyFuncs.h"
@@ -16,6 +17,7 @@ namespace McpRemoteStoreDetail
 		FString ClientId;
 		FString ClientName;
 		FString RedirectUri;
+		bool bRedirectUriGiven = false;  // the authorization request named RedirectUri: the exchange must repeat it
 		FString Challenge;
 		FString Resource;
 		FString ApprovedBy;
@@ -67,6 +69,13 @@ namespace McpRemoteStoreDetail
 		return FDateTime::UtcNow().ToUnixTimestamp();
 	}
 
+	inline bool Refuse(FMcpRemoteTokenError& Out, FMcpRemoteTokenError::EKind Kind, const FString& Text)
+	{
+		Out.Kind = Kind;
+		Out.Text = Text;
+		return false;
+	}
+
 	/** Whether an approval may hold Choice: scopes, each read, write or destructive once, and folders each one already
 	 *  in McpRemoteStore::ParsePaths' clean form. */
 	bool IsApprovable(const FMcpRemoteChoice& Choice);
@@ -79,4 +88,9 @@ namespace McpRemoteStoreDetail
 	void RevokeGrantLocked(FState& S, FString GrantId);
 	/** Keeps at most 256 grants: the longest unused go first. */
 	void TrimGrantsLocked(FState& S);
+	/** Ends expired access tokens, and codes 10 minutes past their life. */
+	void SweepTokensLocked(FState& S);
+	/** New tokens for a grant: the access token kept by its hash, the refresh token rotated (the old one spent). Nothing
+	 *  changes when it returns false (no random bytes, or no digest). */
+	bool MintLocked(FState& S, FMcpRemoteGrant& Grant, const TArray<FString>& Scopes, FMcpRemoteTokens& Out);
 }

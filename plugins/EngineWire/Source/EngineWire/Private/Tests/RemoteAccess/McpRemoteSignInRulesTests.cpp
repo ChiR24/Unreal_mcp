@@ -1,6 +1,8 @@
 // McpRemoteSignInRulesTests.cpp — the rules a sign-in keeps on the way to tokens: its status only moves on from undecided,
-// and an approval holds only clean folders. Each case runs on a store of its own (McpRemoteStore::FTestScope).
+// an approval holds only clean folders, and the token request repeats the redirect_uri the authorization request named.
+// Each case runs on a store of its own (McpRemoteStore::FTestScope).
 
+#include "MCP/RemoteAccess/Net/McpRemoteCrypto.h"
 #include "MCP/RemoteAccess/OAuth/McpRemoteStore.h"
 #include "Tests/RemoteAccess/McpRemoteSignInTesting.h"
 
@@ -61,6 +63,50 @@ bool FMcpRemoteSignInStatusTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("so is one with a scope beyond read, write and destructive"), McpRemoteStore::Approve(Open, TEXT("editor"), Admin));
 	TestTrue(TEXT("and the sign-in is still undecided"), StatusOf(Open) == EState::Open);
 	TestTrue(TEXT("for an approval it may hold"), McpRemoteStore::Approve(Open, TEXT("editor"), ReadWriteIn(TEXT("/Game/A"))));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpRemoteSignInRedirectTest, "EngineWire.RemoteAccess.SignIn.RedirectUri",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpRemoteSignInRedirectTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	using namespace McpRemoteSignInTest;
+	const McpRemoteStore::FTestScope Isolated;
+	const FString Client = NewClientId();
+	const FString Resource = TEXT("https://editor.example.test/mcp");
+	const FMcpRemoteChoice Choice = ReadWriteIn(TEXT("/Game/RedirectTest"));
+	FMcpRemoteTokens Tokens;
+	FMcpRemoteTokenError Error;
+
+	// RFC 6749 4.1.3: an authorization request that named redirect_uri needs it again, the same, in the token request.
+	TestFalse(TEXT("a code asked for with redirect_uri is refused without it"), McpRemoteStore::RedeemCode(
+		ApprovedCode(Client, Resource, Choice), Client, FString(), RfcVerifier, Resource, Tokens, Error));
+	TestTrue(TEXT("as a request missing it"), Error.Kind == FMcpRemoteTokenError::EKind::InvalidRequest);
+	TestFalse(TEXT("and with another one"), McpRemoteStore::RedeemCode(ApprovedCode(Client, Resource, Choice), Client,
+		TEXT("https://app.example.test/elsewhere"), RfcVerifier, Resource, Tokens, Error));
+	TestTrue(TEXT("and is taken with the same one"), McpRemoteStore::RedeemCode(ApprovedCode(Client, Resource, Choice), Client,
+		Redirect, RfcVerifier, Resource, Tokens, Error));
+	// One the authorization request left out (the client's only registered URI stood in) may come or not.
+	TestTrue(TEXT("a code asked for without redirect_uri is taken without it"), McpRemoteStore::RedeemCode(
+		ApprovedCode(Client, Resource, Choice, false), Client, FString(), RfcVerifier, Resource, Tokens, Error));
+	TestTrue(TEXT("or with that URI"), McpRemoteStore::RedeemCode(ApprovedCode(Client, Resource, Choice, false), Client,
+		Redirect, RfcVerifier, Resource, Tokens, Error));
+	TestFalse(TEXT("but not with another"), McpRemoteStore::RedeemCode(ApprovedCode(Client, Resource, Choice, false), Client,
+		TEXT("https://app.example.test/elsewhere"), RfcVerifier, Resource, Tokens, Error));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpRemoteDigestTest, "EngineWire.RemoteAccess.SignIn.Digests",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpRemoteDigestTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	FString Digest;
+	TestTrue(TEXT("SHA-256 is made"), McpRemoteCrypto::TryHashOf(McpRemoteSignInTest::RfcVerifier, Digest));
+	TestEqual(TEXT("as RFC 7636 Appendix B gives it"), Digest, FString(McpRemoteSignInTest::RfcChallenge));
 	return true;
 }
 

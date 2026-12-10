@@ -37,6 +37,23 @@ bool ReadClientRequest(const FParsedHttpRequest& Request, TMap<FString, FString>
 	}
 	return true;
 }
+
+// RFC 6749 5.2. The editor's own failure is a 503, which leaves the app its refresh token to try again with.
+FMcpRemoteReply TokenRefusal(const FMcpRemoteTokenError& Error)
+{
+	switch (Error.Kind)
+	{
+	case FMcpRemoteTokenError::EKind::InvalidRequest:
+		return McpRemoteHttp::OAuthError(400, TEXT("invalid_request"), Error.Text);
+	case FMcpRemoteTokenError::EKind::InvalidScope:
+		return McpRemoteHttp::OAuthError(400, TEXT("invalid_scope"), Error.Text);
+	case FMcpRemoteTokenError::EKind::Unavailable:
+		return McpRemoteHttp::OAuthError(503, TEXT("temporarily_unavailable"), Error.Text);
+	case FMcpRemoteTokenError::EKind::InvalidGrant:
+		break;
+	}
+	return McpRemoteHttp::OAuthError(400, TEXT("invalid_grant"), Error.Text);
+}
 }
 
 namespace McpRemoteEndpoints
@@ -52,7 +69,7 @@ FMcpRemoteReply Token(const FParsedHttpRequest& Request)
 	}
 	const FString GrantType = Form.FindRef(TEXT("grant_type"));
 	FMcpRemoteTokens Tokens;
-	FString Error;
+	FMcpRemoteTokenError Error;
 	bool bIssued = false;
 	if (GrantType == TEXT("authorization_code"))
 	{
@@ -73,8 +90,9 @@ FMcpRemoteReply Token(const FParsedHttpRequest& Request)
 	}
 	if (!bIssued)
 	{
-		UE_LOG(LogMcpRemoteAccess, Warning, TEXT("Remote access: %s's %s grant was refused: %s"), *Client.Name, *GrantType, *Error);
-		return McpRemoteHttp::OAuthError(400, Error.Contains(TEXT("scope")) ? TEXT("invalid_scope") : TEXT("invalid_grant"), Error);
+		UE_LOG(LogMcpRemoteAccess, Warning, TEXT("Remote access: %s's %s grant was refused: %s"), *Client.Name, *GrantType,
+			*Error.Text);
+		return TokenRefusal(Error);
 	}
 	const TSharedRef<FJsonObject> Reply = MakeShared<FJsonObject>();
 	Reply->SetStringField(TEXT("access_token"), Tokens.AccessToken);

@@ -120,6 +120,7 @@ FMcpRemoteReply Authorize(const FParsedHttpRequest& Request)
 	// RFC 6749 4.1.2.1: with a redirect URI the app never registered, nothing may be sent to it.
 	FMcpRemotePending Pending;
 	Pending.RedirectUri = Params.FindRef(TEXT("redirect_uri"));
+	Pending.bRedirectUriGiven = !Pending.RedirectUri.IsEmpty();  // RFC 6749 4.1.3: the token request must then repeat it
 	if (Pending.RedirectUri.IsEmpty() && Client.RedirectUris.Num() == 1)
 	{
 		Pending.RedirectUri = Client.RedirectUris[0];

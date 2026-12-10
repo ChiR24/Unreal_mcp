@@ -24,7 +24,7 @@ bool FMcpRemoteSignInCodeTest::RunTest(const FString& Parameters)
 	const FString Client = NewClientId();
 	const FString Resource = TEXT("https://editor.example.test/mcp");
 	FMcpRemoteTokens Tokens;
-	FString Error;
+	FMcpRemoteTokenError Error;
 
 	FMcpRemotePending Unapproved;
 	Unapproved.ClientId = Client;
@@ -37,7 +37,8 @@ bool FMcpRemoteSignInCodeTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("a sign-in was approved"), Spent.IsEmpty());
 	TestFalse(TEXT("a wrong PKCE verifier is refused"), McpRemoteStore::RedeemCode(Spent, Client, Redirect,
 		TEXT("wrong-verifier-wrong-verifier-wrong-verifier-0"), Resource, Tokens, Error));
-	TestTrue(TEXT("as a PKCE mismatch"), Error.Contains(TEXT("PKCE")));
+	TestTrue(TEXT("as a PKCE mismatch"), Error.Text.Contains(TEXT("PKCE")));
+	TestTrue(TEXT("named invalid_grant"), Error.Kind == FMcpRemoteTokenError::EKind::InvalidGrant);
 	TestFalse(TEXT("the code is spent by that try"), McpRemoteStore::RedeemCode(Spent, Client, Redirect, RfcVerifier, Resource, Tokens, Error));
 
 	const FString OtherClient = ApprovedCode(Client, Resource, ReadWriteIn(TEXT("/Game/SignInTest")));
@@ -46,7 +47,7 @@ bool FMcpRemoteSignInCodeTest::RunTest(const FString& Parameters)
 	const FString OtherResource = ApprovedCode(Client, Resource, ReadWriteIn(TEXT("/Game/SignInTest")));
 	TestFalse(TEXT("a code asked for another address is refused"), McpRemoteStore::RedeemCode(OtherResource, Client, Redirect,
 		RfcVerifier, TEXT("https://other.example.test/mcp"), Tokens, Error));
-	TestTrue(TEXT("as a resource mismatch"), Error.Contains(TEXT("resource")));
+	TestTrue(TEXT("as a resource mismatch"), Error.Text.Contains(TEXT("resource")));
 	const FString CaseOnly = ApprovedCode(Client, Resource, ReadWriteIn(TEXT("/Game/SignInTest")));
 	TestFalse(TEXT("a client id that differs only in case is another client"),
 		McpRemoteStore::RedeemCode(CaseOnly, Client.ToUpper(), Redirect, RfcVerifier, Resource, Tokens, Error));
@@ -56,7 +57,7 @@ bool FMcpRemoteSignInCodeTest::RunTest(const FString& Parameters)
 	if (!TestTrue(TEXT("the RFC 7636 verifier opens its S256 challenge"),
 		McpRemoteStore::RedeemCode(Code, Client, Redirect, RfcVerifier, Resource, Tokens, Error)))
 	{
-		AddError(Error);
+		AddError(Error.Text);
 		return false;
 	}
 	TestTrue(TEXT("an access token"), Tokens.AccessToken.StartsWith(TEXT("ewa_")));
@@ -77,7 +78,7 @@ bool FMcpRemoteSignInCodeTest::RunTest(const FString& Parameters)
 
 	// RFC 9700 4.2.1: a code that comes back means someone else holds it; the sign-in it made ends.
 	TestFalse(TEXT("the code works once"), McpRemoteStore::RedeemCode(Code, Client, Redirect, RfcVerifier, Resource, Tokens, Error));
-	TestTrue(TEXT("its second use is named"), Error.Contains(TEXT("already used")));
+	TestTrue(TEXT("its second use is named"), Error.Text.Contains(TEXT("already used")));
 	TestFalse(TEXT("and signs that app out"), McpRemoteStore::ResolveAccess(Tokens.AccessToken, Resource).bAuthenticated);
 	TestFalse(TEXT("its grant is gone"), HasGrantFor(Client));
 	return true;
@@ -96,7 +97,7 @@ bool FMcpRemoteSignInRefreshTest::RunTest(const FString& Parameters)
 	const FString Client = NewClientId();
 	FMcpRemoteTokens First;
 	FMcpRemoteTokens Next;
-	FString Error;
+	FMcpRemoteTokenError Error;
 
 	// A sign-in bound to an address this editor does not have ends on its first refresh (the store removes the grant
 	// while that grant's own id names it).
@@ -109,7 +110,7 @@ bool FMcpRemoteSignInRefreshTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("and trying leaves the sign-in alone"), HasGrantFor(Client));
 	TestFalse(TEXT("a sign-in made at another address does not refresh"),
 		McpRemoteStore::Refresh(First.RefreshToken, Client, FString(), {}, Next, Error));
-	TestTrue(TEXT("the app is told to sign in again"), Error.Contains(TEXT("sign in again")));
+	TestTrue(TEXT("the app is told to sign in again"), Error.Text.Contains(TEXT("sign in again")));
 	TestFalse(TEXT("and is signed out"), HasGrantFor(Client));
 
 	const FMcpRemoteConfig Config = McpRemoteConfig::Get();
@@ -129,6 +130,7 @@ bool FMcpRemoteSignInRefreshTest::RunTest(const FString& Parameters)
 	FMcpRemoteTokens Narrow;
 	TestFalse(TEXT("a refresh cannot add a scope"),
 		McpRemoteStore::Refresh(Next.RefreshToken, Client, Resource, { TEXT("destructive") }, Narrow, Error));
+	TestTrue(TEXT("which is invalid_scope, whatever its text"), Error.Kind == FMcpRemoteTokenError::EKind::InvalidScope);
 	TestTrue(TEXT("but may narrow them"), McpRemoteStore::Refresh(Next.RefreshToken, Client, Resource, { TEXT("read") }, Narrow, Error));
 	TestTrue(TEXT("to reading only"), McpRemoteStore::ResolveAccess(Narrow.AccessToken, Resource).Scopes
 		== TArray<EMcpCapabilityScope>{ EMcpCapabilityScope::Read });
@@ -136,7 +138,8 @@ bool FMcpRemoteSignInRefreshTest::RunTest(const FString& Parameters)
 	// RFC 9700 4.14.2: a rotated-out refresh token coming back means two holders, and one is not the app.
 	FMcpRemoteTokens Reused;
 	TestFalse(TEXT("a spent refresh token is refused"), McpRemoteStore::Refresh(First.RefreshToken, Client, Resource, {}, Reused, Error));
-	TestTrue(TEXT("as reused"), Error.Contains(TEXT("already used")));
+	TestTrue(TEXT("as reused"), Error.Text.Contains(TEXT("already used")));
+	TestTrue(TEXT("named invalid_grant"), Error.Kind == FMcpRemoteTokenError::EKind::InvalidGrant);
 	TestFalse(TEXT("and the sign-in ends for both holders"), HasGrantFor(Client));
 	TestFalse(TEXT("its newest refresh token with it"), McpRemoteStore::Refresh(Narrow.RefreshToken, Client, Resource, {}, Reused, Error));
 	TestFalse(TEXT("and its access token"), McpRemoteStore::ResolveAccess(Narrow.AccessToken, Resource).bAuthenticated);

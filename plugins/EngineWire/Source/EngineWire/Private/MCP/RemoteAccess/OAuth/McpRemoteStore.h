@@ -39,6 +39,7 @@ struct FMcpRemotePending
 	FString ClientId;
 	FString ClientName;
 	FString RedirectUri;
+	bool bRedirectUriGiven = false;  // the authorization request named it, so the token request must repeat it
 	FString State;
 	FString CodeChallenge;
 	FString Resource;
@@ -58,6 +59,16 @@ struct FMcpRemoteTokens
 	FString RefreshToken;
 	FString Scope;
 	int32 ExpiresIn = 0;
+};
+
+/** Why a token exchange was refused, as the token endpoint names it (RFC 6749 5.2). Unavailable is the editor's own
+ *  failure (no random bytes, no digest, the grants file not written): nothing changed, and the app may try again. */
+struct FMcpRemoteTokenError
+{
+	enum class EKind : uint8 { InvalidRequest, InvalidGrant, InvalidScope, Unavailable };
+
+	EKind Kind = EKind::InvalidGrant;
+	FString Text;
 };
 
 namespace McpRemoteStore
@@ -83,11 +94,11 @@ namespace McpRemoteStore
 	/** Exchanges an authorization code (RFC 6749 4.1.3 with PKCE S256). A code presented twice revokes the grant the
 	 *  first use made (RFC 9700 4.2.1). */
 	bool RedeemCode(const FString& Code, const FString& ClientId, const FString& RedirectUri, const FString& Verifier,
-		const FString& Resource, FMcpRemoteTokens& Out, FString& OutError);
+		const FString& Resource, FMcpRemoteTokens& Out, FMcpRemoteTokenError& OutError);
 
 	/** Exchanges a refresh token for new tokens and a new refresh token; Scopes, when given, may only narrow. */
 	bool Refresh(const FString& RefreshToken, const FString& ClientId, const FString& Resource,
-		const TArray<FString>& Scopes, FMcpRemoteTokens& Out, FString& OutError);
+		const TArray<FString>& Scopes, FMcpRemoteTokens& Out, FMcpRemoteTokenError& OutError);
 
 	/** RFC 7009: a refresh token ends its grant, an access token itself. Unknown tokens are ignored. */
 	void RevokeToken(const FString& Token, const FString& ClientId);
