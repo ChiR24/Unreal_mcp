@@ -135,6 +135,12 @@ bool UEngineWireSubsystem::HandlePaintFoliage(
     return true;
   }
 
+  // The materials' usage is set and saved before the undo step opens: no undo reverts a save.
+  TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
+  {
+    const UFoliageType *Drawn = FoliageType;
+    McpFoliageHandlers::EnsureInstancedUsage(MakeArrayView(&Drawn, 1), *Resp);
+  }
   // One undo step, opened once every point is known to land: the actor is recorded before any instance is added.
   // Modify() after the adds recorded the state with the new instances already in it, so undo kept them.
   const FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Paint Foliage")),
@@ -143,7 +149,6 @@ bool UEngineWireSubsystem::HandlePaintFoliage(
     McpFoliageHandlers::AddFoliageInstance(IFA, FoliageType, Instance);
   }
 
-  TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
   Transaction.DescribeInto(Resp);
   Resp->SetStringField(TEXT("foliageTypePath"), FoliageTypePath);
   Resp->SetNumberField(TEXT("instancesPlaced"), Placed.Num());
