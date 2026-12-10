@@ -31,6 +31,9 @@ struct FState
     TMap<TObjectKey<AActor>, FCached> Cache;
     TSet<TObjectKey<AActor>> Dirty; // told modified by the editor since the last call
     FString DropWhy = TEXT("first run");
+    // The paths of the caller the results were made for: a check leaves out actors outside them (McpActorPlacementCheck),
+    // so results are kept for one view only, and a caller with other paths starts again.
+    FString View;
     bool bComputing = false; // the checks themselves are running: what they touch is no edit
     TArray<FDelegateHandle> Hooks;
 };

@@ -556,7 +556,8 @@ function createRenderingHappyCases(ctx) {
     }, {
       expected: successExpected('not available'),
       assertions: [
-        { path: 'structuredContent.result.captured', equals: true, label: 'capture scene reports a completed capture' }
+        { path: 'structuredContent.result.captured', equals: true, label: 'capture scene reports a completed capture' },
+        { path: 'structuredContent.result.texturesStillStreaming', equals: 0, label: 'capture scene drew nothing still streaming' }
       ]
     })
   ];

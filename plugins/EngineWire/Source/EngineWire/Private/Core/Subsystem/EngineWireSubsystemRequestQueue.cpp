@@ -3,6 +3,7 @@
 #include "Async/Async.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Core/Requests/McpRequestOriginRegistry.h"
+#include "Core/Security/McpPrequeueGate.h"
 #include "Foundation/Diagnostics/McpDiagnosticsSnapshot.h"
 #include "Foundation/McpLiveStateRevisions.h"
 #include "Foundation/McpTelemetryRegistry.h"
@@ -246,6 +247,7 @@ void UEngineWireSubsystem::ProcessPendingAutomationRequests()
         }
         if (bSkip)
         {
+            McpPrequeueGate::ForgetRequestPrincipal(Req.RequestId); // cancelled before it ran: the call ends here
             continue;
         }
         // Authoritative precondition gate. It runs HERE — on the game
