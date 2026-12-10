@@ -112,6 +112,24 @@ bool WaitForTraceClose(double TimeoutSeconds)
     return true;
 }
 
+bool RequestTraceStop(double TimeoutSeconds)
+{
+    bool bRequested = FTraceAuxiliary::Stop();
+#if MCP_HAS_TRACE_CONNECTION_QUERY
+    // A trace started a moment ago is still connecting: TraceLog takes its new file or socket on its next update and
+    // refuses a stop until then (Writer_Stop answers false while a handle is pending), which left a capture stopped
+    // straight after its start running. Ask again once it has connected, driving the updates as WaitForTraceClose does.
+    const double Deadline = FPlatformTime::Seconds() + TimeoutSeconds;
+    while (!bRequested && FTraceAuxiliary::IsConnected() && FPlatformTime::Seconds() < Deadline)
+    {
+        UE::Trace::Update();
+        FPlatformProcess::Sleep(0.002f);
+        bRequested = FTraceAuxiliary::Stop();
+    }
+#endif
+    return bRequested;
+}
+
 bool HasActiveTrace()
 {
 #if MCP_HAS_TRACE_CONNECTION_QUERY

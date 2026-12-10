@@ -23,7 +23,7 @@ bool HandleStopSession(
 #else
     const bool bWasConnected = false;
 #endif
-    const bool bStopRequested = FTraceAuxiliary::Stop();
+    const bool bStopRequested = RequestTraceStop(2.0);
     if (!bStopRequested && !bWasConnected)
     {
         Result->SetStringField(TEXT("status"), TEXT("not_active"));

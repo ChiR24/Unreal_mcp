@@ -27,6 +27,9 @@ struct FTraceStartRequest
 
 // The payload's subAction (or action), lower-cased, with start_unreal_insights/capture_insights_trace -> start_session.
 FString NormalizeSubAction(const TSharedPtr<FJsonObject>& Payload);
+// FTraceAuxiliary::Stop, asked again (up to TimeoutSeconds) while a trace just started is still connecting: it refuses a
+// stop until then.
+bool RequestTraceStop(double TimeoutSeconds);
 // Waits, up to TimeoutSeconds, for a stopped trace's writer to close; false when it is still connected then.
 bool WaitForTraceClose(double TimeoutSeconds);
 // Whether a trace consumer is connected, after waiting out a stop still closing (always false before 5.3, which cannot tell).
