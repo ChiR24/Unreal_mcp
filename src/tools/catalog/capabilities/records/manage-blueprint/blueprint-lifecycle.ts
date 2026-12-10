@@ -92,7 +92,7 @@ export const BLUEPRINT_LIFECYCLE_RECORDS: readonly CapabilityRecordSource[] = [
       hasCompileErrors: { type: 'boolean', description: 'Whether the last compile reported errors.' },
       variables: { type: 'array', description: 'Blueprint variables (NewVariables).', items: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'Variable entry: name, type, category, replication, default value.' } },
       functions: { type: 'array', description: 'User function graphs with parameters.', items: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'Function entry: name, parameters, nodeCount.' } },
-      events: { type: 'array', description: 'Event graph entry points.', items: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'Event entry: name, eventType.' } },
+      events: { type: 'array', description: 'Event graph entry points.', items: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'Event entry: name (the event function, ReceiveHit), eventType, and entry, the name read_graph_as_code and write_graph_from_code give it (Collision|EventHit).' } },
       functionGraphs: { type: 'array', description: 'Names of function graphs.', items: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'Graph entry.' } },
       eventGraphs: { type: 'array', description: 'Names of event graphs.', items: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'Graph entry.' } },
       defaults: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'Class default values keyed by variable name: a bool as true/false, anything else as its property text.' },

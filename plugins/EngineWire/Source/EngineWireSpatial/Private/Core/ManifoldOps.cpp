@@ -55,7 +55,7 @@ ManifoldResult ValidateManifold(const AttributedMesh& mesh)
     return r;
 }
 
-ManifoldResult Boolean(const std::vector<BoolOperand>& operands)
+ManifoldResult Boolean(const std::vector<BoolOperand>& operands, double tolerance)
 {
     using manifold::Manifold;
     using namespace detail;
@@ -108,6 +108,7 @@ ManifoldResult Boolean(const std::vector<BoolOperand>& operands)
                 r.seconds = Now() - start;
                 return r;
             }
+            if (tolerance > 0.0) m = m.SetTolerance(tolerance);
             if (i == 0) acc = m;
             else if (operands[i].op == BoolOp::Union) acc = acc + m;
             else if (operands[i].op == BoolOp::Difference) acc = acc - m;

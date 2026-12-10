@@ -66,6 +66,14 @@ struct FMcpCsgResult
 ENGINEWIRE_API FMcpCsgResult McpRunCsg(TArrayView<const FMcpCsgOperand> Operands, bool bRepair = true);
 
 /**
+ * A chain of meshes through the engine's own mesh boolean instead (Geometry Script ApplyMeshBoolean over FMeshBoolean),
+ * for comparison with Manifold: Meshes[0], then each next one united with, cut from or intersected with everything
+ * before it by Ops[I] (Ops[0] is not read). Positions, triangles and groups as the engine leaves them; empty when the
+ * two lists differ in length. A domain pack links none of Geometry Script and reaches it through this.
+ */
+ENGINEWIRE_API McpSpatial::FMesh McpEngineBooleanChain(TArrayView<const McpSpatial::FMesh* const> Meshes, TArrayView<const McpSpatial::EBoolOp> Ops);
+
+/**
  * Writes a world-space mesh as the static mesh asset at AssetPath (created, or replaced when a static mesh is there),
  * with its pivot at PivotWorld, the materials in its slots and Collision (box, complex or none). Saved to disk.
  */

@@ -77,8 +77,9 @@ private:
 
     // McpGraphCodeWriteNodes.cpp
     bool Fail(const FString& Message);
-    /** The Reusable node StatementTag names when it is of TypeId's kind: kept, its links cut and its inputs reset to
-     *  their defaults so the statement wires it afresh (McpGraphCodeWriteForm.cpp). */
+    /** The Reusable node StatementTag names when it is of TypeId's kind, else null (McpGraphCodeWriteForm.cpp). */
+    UEdGraphNode* ReusableOf(const FString& TypeId) const;
+    /** ReusableOf(TypeId), kept: its links cut and its inputs reset to their defaults so the statement wires it afresh. */
     UEdGraphNode* Reuse(const FString& TypeId);
     /** bValue: the node gives a value, so a menu entry calling a function with a result goes first (FindMenuEntry). */
     // First: the pin the first positional argument comes from, when known; among menu entries sharing TypeId it picks the
@@ -185,11 +186,21 @@ struct FGraphPlan
     TArray<int32> Forms;
     TArray<UEdGraphNode*> Entries;
     TArray<UEdGraphNode*> Old;
+    // Each Old node's id as read_graph_as_code prints it, for the nodes a refused write would have removed.
+    TMap<const UEdGraphNode*, FString> OldIds;
     // Old-body nodes the code kept by their ids (BuildForms takes them out of Old).
     int32 Kept = 0;
 };
 /** Fills Entries and Old for Plan.Forms of Forms; false with OutError when two forms name one entry. */
 bool PlanGraph(const TArray<FSExpr>& Forms, FGraphPlan& Plan, FString& OutError);
+
+/** The entries the plans wrote, read back into Result as read_graph_as_code reads them by entry: code, nodes and links (not
+ *  with bCodeOnly) and their counts (McpGraphCodeRead.cpp). */
+void ReadBack(UBlueprint* Blueprint, const TArray<FGraphPlan>& Plans, bool bCodeOnly, FJsonObject& Result);
+
+/** A row per statement node the plans would remove (Old after BuildForms, less the value nodes and return nodes the
+ *  code makes again): id, nodeId and title (McpGraphCodeWritePlan.cpp). */
+TArray<TSharedPtr<FJsonValue>> RemovalRows(const TArray<FGraphPlan>& Plans);
 
 /** Plan's forms built into its graph: every entry, then the bodies, gotos, then each form laid out in columns at its entry (a
  *  made one below the graph). A custom event made regenerates the skeleton and gathers Candidates again, so its calls are on
@@ -210,9 +221,9 @@ void PureCastAsValue(UEdGraphNode* Node, bool bValue);
 const FMenuEntry* ByFirstArgument(const TArray<FMenuEntry>& Menu, const FMenuEntry* Found, const UEdGraphPin* First, const UClass* Self = nullptr);
 /** The runtime check of what Forms write: run_play_tests with assertions `logged "<text>" >= 1` for each literal a PrintString
  *  in an (event ...) form prints (at most 8), so the logic is seen to run in the game and not only to compile; null when
- *  the code prints no literal (McpGraphCodeWriteValues.cpp). Instances counts the Blueprint's actors in the open level:
- *  with none, the check spawns one of SpawnClass (the Blueprint, when it is an actor) into the Play world only, so it
- *  needs no level edit; with none and no SpawnClass it says to place one first. */
-TSharedPtr<FJsonObject> PlayCheck(const TArray<FSExpr>& Forms, int32 Instances, const FString& SpawnClass = FString());
+ *  the code prints no literal (McpGraphCodeWriteValues.cpp). With none of Blueprint's actors in the open level, the check
+ *  spawns one of the Blueprint (when it is an actor) into the Play world only, so it needs no level edit; else it says to
+ *  place one first. */
+TSharedPtr<FJsonObject> PlayCheck(const TArray<FSExpr>& Forms, const UBlueprint* Blueprint);
 } // namespace Write
 } // namespace McpGraphCode

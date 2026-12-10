@@ -101,6 +101,14 @@ bool Read(USkeletalMesh* Mesh, int32 LOD, bool bWithMorphs, FSourceMesh& Out, FS
             }
         }
     }
+    TMap<int32, int32> IndexOfId;
+    for (int32 Index = 0; Index < Out.VertexIds.Num(); ++Index) IndexOfId.Add(Out.VertexIds[Index], Index);
+    for (const FTriangleID Triangle : Description->Triangles().GetElementIDs())
+    {
+        const TArrayView<const FVertexID> Corners = Description->GetTriangleVertices(Triangle);
+        if (Corners.Num() != 3) continue;
+        for (const FVertexID Corner : Corners) Out.Triangles.Add(IndexOfId.FindRef(Corner.GetValue()));
+    }
     if (bWithMorphs)
     {
         for (const FName MorphName : Attributes.GetMorphTargetNames())
@@ -125,6 +133,14 @@ bool Read(USkeletalMesh* Mesh, int32 LOD, bool bWithMorphs, FSourceMesh& Out, FS
     for (int32 Index = 0; Index < Data.Points.Num(); ++Index)
     {
         Out.VertexIds.Add(Index);
+    }
+    for (const SkeletalMeshImportData::FTriangle& Face : Data.Faces)
+    {
+        for (int32 Corner = 0; Corner < 3; ++Corner)
+        {
+            const int32 Wedge = static_cast<int32>(Face.WedgeIndex[Corner]);
+            Out.Triangles.Add(Data.Wedges.IsValidIndex(Wedge) ? static_cast<int32>(Data.Wedges[Wedge].VertexIndex) : 0);
+        }
     }
     for (const SkeletalMeshImportData::FRawBoneInfluence& Influence : Data.Influences)
     {

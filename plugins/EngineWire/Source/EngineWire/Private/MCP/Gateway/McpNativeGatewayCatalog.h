@@ -59,8 +59,10 @@ bool McpCheckBuildGate(const FMcpCapabilityRecord& Record, FString& OutCode, FSt
 // The part of that gate that depends on what the editor is doing now: refuses one that is not a read while a Live
 // Coding compile runs (LIVE_CODING_ACTIVE: the engine marks nothing unsaved then), a change while Play runs whose
 // editorStates leave Play out, and one whose editorStates exclude "edit" while no Play world runs (both
-// EDITOR_STATE_MISMATCH).
-bool McpCheckEditorStateGate(const FMcpCapabilityRecord& Record, FString& OutCode, FString& OutMessage);
+// EDITOR_STATE_MISMATCH). Refused because of Play, the message says whose Play it is (McpPlaySession::WhosePlay): Caller
+// is the call's owner (McpCapabilityPrincipal::CallOwner), so a caller's own Play reads as its own.
+bool McpCheckEditorStateGate(const FMcpCapabilityRecord& Record, FString& OutCode, FString& OutMessage,
+	const FString& Caller = FString());
 
 // Discovery (search/describe) is sourced from the generated capability store;
 // see McpNativeGatewaySearch.h and McpNativeGatewayDescribe.h.
