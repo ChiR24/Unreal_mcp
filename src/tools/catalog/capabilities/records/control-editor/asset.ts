@@ -69,9 +69,9 @@ export const ASSET_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
     parentTool: 'control_editor', action: 'open_asset', domain: D, family: F,
     topics: ['open blueprint editor', 'open asset editor', 'open in editor'],
-    summary: 'Open an asset\'s editor (a Blueprint, a material, a widget, a sequence, a skeletal mesh in Persona) by asset path, loading the asset first; it must be known to the asset registry (ASSET_NOT_FOUND).',
+    summary: 'Open an asset\'s editor (a Blueprint, a material, a widget, a sequence, a skeletal mesh in Persona) by asset path, loading the asset first; it must be known to the asset registry (ASSET_NOT_FOUND). A level is refused (LEVEL_ASSET): opening it would replace the open level, so it opens with manage_level load_level.',
     whenToUse: ['An asset must be opened for the user to look at or edit by hand, or so focus reads what is open.'],
-    whenNotToUse: ['The asset is already open.'],
+    whenNotToUse: ['The asset is already open.', 'The asset is a level (use manage_level load_level).'],
     inputProps: { assetPath: P.assetPath },
     required: ['assetPath'],
     effect: 'read',

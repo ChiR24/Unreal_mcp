@@ -28,9 +28,19 @@ bool UEngineWireSubsystem::HandleControlEditorOpenAsset(
     return true;
   }
 
-  if (!McpAssetExists(AssetPath)) {
+  FAssetData Found;
+  if (!McpAssetExists(AssetPath, &Found)) {
     SendStandardErrorResponse(this, Socket, RequestId, TEXT("ASSET_NOT_FOUND"),
                               TEXT("Asset not found"), nullptr);
+    return true;
+  }
+  // A level's editor is the level editor: opening one replaces the open level (LoadMap), past load_level's guard for
+  // unsaved changes, so this read leaves levels to manage_level load_level.
+  if (McpSafeOperations::IsWorldAsset(Found)) {
+    SendStandardErrorResponse(this, Socket, RequestId, TEXT("LEVEL_ASSET"),
+                              FString::Printf(TEXT("%s is a level: opening it would replace the level open in the editor. "
+                                                   "Open it with manage_level load_level, which keeps unsaved changes from "
+                                                   "being lost. Nothing was opened."), *AssetPath), nullptr);
     return true;
   }
 
