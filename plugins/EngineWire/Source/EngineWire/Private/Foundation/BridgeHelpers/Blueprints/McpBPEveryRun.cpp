@@ -38,28 +38,19 @@ bool McpIsStandardLoop(const FString& Macro)
   return false;
 }
 
-// A wait: a latent call (Delay), a timeline or an async task runs its exits on a later frame, not in this run.
-bool McpWaits(const UEdGraphNode* Node)
-{
-  const UK2Node_CallFunction* Call = Cast<UK2Node_CallFunction>(Node);
-  return (Call && Call->IsLatentFunction()) || Node->IsA<UK2Node_Timeline>() || Node->IsA<UK2Node_BaseAsyncTask>();
-}
-
+// The exits a run leaves Node by in this frame: every exec output but those that wait (McpWaitsThrough).
 void McpExecExits(const UEdGraphNode* Node, TArray<const UEdGraphPin*>& Exits)
 {
   for (const UEdGraphPin* Pin : Node->Pins)
   {
-    if (McpIsExec(Pin) && Pin->Direction == EGPD_Output) Exits.Add(Pin);
+    if (McpIsExec(Pin) && Pin->Direction == EGPD_Output && !McpWaitsThrough(Node, Pin)) Exits.Add(Pin);
   }
 }
 
 EMcpPassOn McpHowItGoesOn(const UEdGraphNode* Node, TArray<const UEdGraphPin*>& Exits)
 {
   McpExecExits(Node, Exits);
-  if (McpWaits(Node) || Node->IsA<UK2Node_MultiGate>())
-  {
-    return EMcpPassOn::None;
-  }
+  if (Node->IsA<UK2Node_MultiGate>()) return EMcpPassOn::None;
   if (Node->IsA<UK2Node_ExecutionSequence>()) return EMcpPassOn::All;
   if (const UK2Node_MacroInstance* Macro = Cast<UK2Node_MacroInstance>(Node))
   {
@@ -77,7 +68,8 @@ EMcpPassOn McpHowItGoesOn(const UEdGraphNode* Node, TArray<const UEdGraphPin*>& 
   // A Switch without a Default exit runs no case when the value matches none; one on an enum has a case per value.
   const UK2Node_Switch* Switch = Cast<UK2Node_Switch>(Node);
   if (Switch && !Switch->bHasDefaultPin && !Switch->IsA<UK2Node_SwitchEnum>()) return EMcpPassOn::None;
-  // A Branch, a Switch, an impure cast, a call whose enum is its exits: one of them each run.
+  // A Branch, a Switch, an impure cast, a call whose enum is its exits: one of them each run. A latent call or a
+  // timeline is left with no exit for this run, an async task with its then.
   return Exits.Num() > 1 ? EMcpPassOn::OneOf : EMcpPassOn::All;
 }
 
@@ -168,6 +160,14 @@ struct FMcpEveryRun
 };
 } // namespace
 
+bool McpWaitsThrough(const UEdGraphNode* Node, const UEdGraphPin* Out)
+{
+  const UK2Node_CallFunction* Call = Cast<UK2Node_CallFunction>(Node);
+  if ((Call && Call->IsLatentFunction()) || (Node && Node->IsA<UK2Node_Timeline>())) return true;
+  // The engine runs an async task's then right after starting it, and when it could not start: only the others wait.
+  return Node && Node->IsA<UK2Node_BaseAsyncTask>() && Out && Out->PinName != UEdGraphSchema_K2::PN_Then;
+}
+
 bool McpIsEveryFrameEvent(const UEdGraphNode* Node)
 {
   const UK2Node_Event* Event = Cast<UK2Node_Event>(Node);
@@ -206,7 +206,7 @@ TSet<const UEdGraphNode*> McpMayRunWithReads(const UEdGraphNode* Event)
     McpAddReads(Node, Runs);
     TArray<const UEdGraphPin*> Exits;
     McpExecExits(Node, Exits);
-    for (const UEdGraphPin* Exit : McpWaits(Node) ? TArray<const UEdGraphPin*>() : Exits)
+    for (const UEdGraphPin* Exit : Exits)
     {
       for (const UEdGraphPin* Link : Exit->LinkedTo)
       {

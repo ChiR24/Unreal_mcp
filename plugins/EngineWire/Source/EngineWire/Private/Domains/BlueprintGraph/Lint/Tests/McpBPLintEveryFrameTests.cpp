@@ -2,12 +2,16 @@
 #include "Foundation/BridgeHelpers/Blueprints/McpBPEveryRun.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "BlueprintActionDatabase.h"
+#include "BlueprintFunctionNodeSpawner.h"
 #include "EdGraph/EdGraph.h"
 #include "EdGraphSchema_K2.h"
 #include "Engine/Blueprint.h"
 #include "Engine/BlueprintGeneratedClass.h"
 #include "Engine/EngineTypes.h"
 #include "GameFramework/Actor.h"
+#include "GameFramework/AsyncActionHandleSaveGame.h"
+#include "K2Node_BaseAsyncTask.h"
 #include "K2Node_CallFunction.h"
 #include "K2Node_Event.h"
 #include "K2Node_ExecutionSequence.h"
@@ -69,6 +73,24 @@ UK2Node_SwitchInteger* AddSwitch(UEdGraph* Graph, bool bDefault)
 UK2Node_CallFunction* AddPrint(UEdGraph* Graph)
 {
     return AddCall(Graph, UKismetSystemLibrary::StaticClass(), GET_FUNCTION_NAME_CHECKED(UKismetSystemLibrary, PrintString));
+}
+
+// The editor's own node for an async action's factory (Async Save Game to Slot), made by the palette's spawner.
+UEdGraphNode* AddAsync(UEdGraph* Graph, const UFunction* Factory)
+{
+    for (const auto& Entry : FBlueprintActionDatabase::Get().GetAllActions())
+    {
+        for (UBlueprintNodeSpawner* Raw : Entry.Value)
+        {
+            const UBlueprintFunctionNodeSpawner* Spawner = Cast<UBlueprintFunctionNodeSpawner>(Raw);
+            UClass* NodeClass = Spawner ? Spawner->NodeClass.Get() : nullptr;
+            if (Factory && NodeClass && Spawner->GetFunction() == Factory && NodeClass->IsChildOf(UK2Node_BaseAsyncTask::StaticClass()))
+            {
+                return Spawner->Invoke(Graph, IBlueprintNodeBinder::FBindingSet(), FVector2D::ZeroVector);
+            }
+        }
+    }
+    return nullptr;
 }
 } // namespace
 
@@ -143,7 +165,7 @@ bool FMcpBPLintEveryFrameTest::RunTest(const FString& Parameters)
 }
 
 // The ways a run can leave a node, as a reviewer met them: a Switch whose value can match no case, a loop reached first
-// from either way of a Branch, a pure value read on both ways of a Branch.
+// from either way of a Branch, a pure value read on both ways of a Branch, an async task's then and its Completed.
 bool FMcpBPLintEveryFrameWaysTest::RunTest(const FString& Parameters)
 {
     (void)Parameters;
@@ -245,6 +267,30 @@ bool FMcpBPLintEveryFrameWaysTest::RunTest(const FString& Parameters)
     const TSet<const UEdGraphNode*> MayRead = McpMayRunWithReads(ReadRoot);
     TestTrue(TEXT("may run: both reads and all three prints"), MayRead.Contains(GameName) && MayRead.Contains(UserName) &&
                                                                    MayRead.Contains(PrintX) && MayRead.Contains(PrintY) && MayRead.Contains(PrintZ));
+
+    // Start -> Async Save Game to Slot: its then -> a print of the game name (runs now, every time the save starts); its
+    // Completed -> a print of the user name (runs on a later frame, once the save is written).
+    UK2Node_CallFunction* AsyncRoot = AddPrint(Graph);
+    UEdGraphNode* Save = AddAsync(Graph, UAsyncActionHandleSaveGame::StaticClass()->FindFunctionByName(
+                                             GET_FUNCTION_NAME_CHECKED(UAsyncActionHandleSaveGame, AsyncSaveGameToSlot)));
+    UEdGraphPin* Completed = Save ? Save->FindPin(TEXT("Completed")) : nullptr;
+    if (TestNotNull(TEXT("an Async Save Game to Slot node with a Completed exit"), Completed))
+    {
+        UK2Node_CallFunction* OnThen = AddPrint(Graph);
+        UK2Node_CallFunction* OnDone = AddPrint(Graph);
+        Schema->TryCreateConnection(Exec(AsyncRoot, Then), Exec(Save, Execute));
+        Schema->TryCreateConnection(Exec(Save, Then), Exec(OnThen, Execute));
+        Schema->TryCreateConnection(Completed, Exec(OnDone, Execute));
+        Schema->TryCreateConnection(GameName->GetReturnValuePin(), OnThen->FindPinChecked(InString));
+        Schema->TryCreateConnection(UserName->GetReturnValuePin(), OnDone->FindPinChecked(InString));
+        const TSet<const UEdGraphNode*> AsyncEvery = McpRunsEveryTimeWithReads(AsyncRoot);
+        TestTrue(TEXT("every time: the save, the print on its then and the game name it reads"),
+                 AsyncEvery.Contains(Save) && AsyncEvery.Contains(OnThen) && AsyncEvery.Contains(GameName));
+        const TSet<const UEdGraphNode*> AsyncMay = McpMayRunWithReads(AsyncRoot);
+        TestTrue(TEXT("may run: the print on then"), AsyncMay.Contains(OnThen));
+        TestFalse(TEXT("not in this run: the print on Completed and the user name it reads"),
+                  AsyncEvery.Contains(OnDone) || AsyncMay.Contains(OnDone) || AsyncMay.Contains(UserName));
+    }
     Package->MarkAsGarbage();
     return true;
 }
