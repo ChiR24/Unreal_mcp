@@ -21,9 +21,10 @@ public:
 	FMcpTlsClient(const FMcpTlsClient&) = delete;
 	FMcpTlsClient& operator=(const FMcpTlsClient&) = delete;
 
-	/** Resolves Host, connects to it on Port (TLS 1.2 or later) and verifies its certificate. With bPublicOnly, a host
-	 *  that resolves to any loopback, private, link-local or reserved address is refused (a URL anyone may name must
-	 *  not reach this machine's network), and the address checked is the one connected to. */
+	/** Resolves Host, connects to it on Port (TLS 1.2 or later) and verifies its certificate. Every address the name
+	 *  resolves to is checked first; then each is tried in turn, all within one deadline. With bPublicOnly, a host that
+	 *  resolves to any address that is not globally reachable is refused (a URL anyone may name must not reach this
+	 *  machine's network), and only an address checked is connected to. */
 	bool Connect(const FString& Host, int32 Port, bool bPublicOnly, FString& OutError);
 
 	/** Sends every byte, or fails, within TimeoutSeconds. */
@@ -35,9 +36,6 @@ public:
 
 	void Close();
 	bool IsOpen() const { return Ssl != nullptr; }
-
-	/** Whether a resolved address is public unicast (IPv4-mapped IPv6 judged as IPv4). */
-	static bool IsPublicAddress(const TArray<uint8>& Raw);
 
 private:
 	bool FlushOut(double Deadline);

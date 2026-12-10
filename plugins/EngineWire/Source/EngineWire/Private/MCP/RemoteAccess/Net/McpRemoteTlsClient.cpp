@@ -1,7 +1,7 @@
 #include "MCP/RemoteAccess/Net/McpRemoteTlsClient.h"
 
 #include "HAL/PlatformTime.h"
-#include "IPAddress.h"
+#include "MCP/RemoteAccess/Net/McpRemoteAddress.h"
 #include "Interfaces/ISslCertificateManager.h"
 #include "SocketSubsystem.h"
 #include "Sockets.h"
@@ -26,64 +26,15 @@ FMcpTlsClient::~FMcpTlsClient()
 	Close();
 }
 
-bool FMcpTlsClient::IsPublicAddress(const TArray<uint8>& Raw)
-{
-	if (Raw.Num() == 16)
-	{
-		if (FMemory::Memcmp(Raw.GetData(), "\0\0\0\0\0\0\0\0\0\0\xff\xff", 12) == 0)
-		{
-			return IsPublicAddress(TArray<uint8>(Raw.GetData() + 12, 4));
-		}
-		// Global unicast 2000::/3 only, without the documentation prefix 2001:db8::/32.
-		return (Raw[0] & 0xE0) == 0x20 && !(Raw[0] == 0x20 && Raw[1] == 0x01 && Raw[2] == 0x0d && Raw[3] == 0xb8);
-	}
-	if (Raw.Num() != 4)
-	{
-		return false;
-	}
-	const uint8 A = Raw[0], B = Raw[1];
-	return !(A == 0 || A == 10 || A == 127 || A >= 224 || (A == 100 && (B & 0xC0) == 64) || (A == 169 && B == 254)
-		|| (A == 172 && (B & 0xF0) == 16) || (A == 192 && B == 168) || (A == 192 && B == 0 && Raw[2] == 0)
-		|| (A == 198 && (B & 0xFE) == 18));
-}
-
 #if WITH_SSL
 bool FMcpTlsClient::Connect(const FString& Host, int32 Port, bool bPublicOnly, FString& OutError)
 {
 	Close();
-	ISocketSubsystem* Sockets = ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM);
-	const FAddressInfoResult Resolved = Sockets ? Sockets->GetAddressInfo(*Host, nullptr, EAddressInfoFlags::Default, NAME_None)
-		: FAddressInfoResult(nullptr, nullptr);
-	TSharedPtr<FInternetAddr> Target;
-	for (const FAddressInfoResultData& Result : Resolved.Results)
-	{
-		if (bPublicOnly && !IsPublicAddress(Result.Address->GetRawIp()))
-		{
-			OutError = FString::Printf(TEXT("%s resolves to a non-public address"), *Host);
-			return false;
-		}
-		Target = Target.IsValid() ? Target : Result.Address->Clone();
-	}
-	if (!Target.IsValid())
-	{
-		OutError = FString::Printf(TEXT("%s does not resolve"), *Host);
-		return false;
-	}
-	Target->SetPort(Port);
-	Socket = Sockets->CreateSocket(NAME_Stream, TEXT("McpTlsClient"), Target->GetProtocolType());
-	Context = SSL_CTX_new(TLS_client_method());
+	Socket = McpRemoteAddress::Dial(Host, Port, bPublicOnly, OutError);
+	Context = Socket ? SSL_CTX_new(TLS_client_method()) : nullptr;
 	if (!Socket || !Context)
 	{
-		OutError = TEXT("could not create a socket or TLS context");
-		Close();
-		return false;
-	}
-	Socket->SetNonBlocking(true);
-	Socket->SetNoDelay(true);
-	Socket->Connect(*Target);
-	if (!Socket->Wait(ESocketWaitConditions::WaitForWrite, FTimespan::FromSeconds(5.0)) || Socket->GetConnectionState() != SCS_Connected)
-	{
-		OutError = FString::Printf(TEXT("could not connect to %s:%d"), *Host, Port);
+		OutError = Socket ? TEXT("could not create a TLS context") : OutError;
 		Close();
 		return false;
 	}
