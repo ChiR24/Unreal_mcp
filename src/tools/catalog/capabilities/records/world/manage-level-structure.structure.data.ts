@@ -156,7 +156,6 @@ export const LEVEL_STRUCTURE_RECORDS: readonly CapabilityRecordSource[] = [
       blueprintCreated: { type: 'boolean', description: 'True when the Blueprint was new.' },
       ismComponentCount: { type: 'number', description: 'Instanced static mesh components on the Blueprint.' },
       instanceCount: { type: 'number', description: 'Mesh instances across those components.' },
-      probeLeft: { type: 'string', description: 'Only when a repack\'s counting probe Blueprint (McpPackProbe_<guid>, beside the target) could not be deleted: its path.' },
       blueprintSaved: { type: 'boolean', description: 'Whether the Blueprint was saved.' },
       actorName: { type: 'string', description: 'The placed actor, when spawn is true.' },
       saved: { type: 'boolean', description: 'Whether the open level was saved.' },
