@@ -196,7 +196,20 @@ bool Authenticate(const FMcpRemoteClient& Client, const TMap<FString, FString>& 
 			: FormId ? FString() : TEXT("client_id is missing");
 		return OutError.IsEmpty();
 	}
-	const FString Secret = bBasic ? BasicSecret : FormSecret ? *FormSecret : FString();
+	// The secret comes the way the client registered it (RFC 7591 2): HTTP Basic, or the body.
+	const bool bBasicMethod = Client.AuthMethod == TEXT("client_secret_basic");
+	if (!bBasicMethod && Client.AuthMethod != TEXT("client_secret_post"))
+	{
+		OutError = TEXT("this client's registered authentication method is not supported");
+		return false;
+	}
+	if (bBasicMethod ? !bBasic : !FormSecret)
+	{
+		OutError = bBasicMethod ? TEXT("this client registered client_secret_basic: send its secret with HTTP Basic")
+			: TEXT("this client registered client_secret_post: send its secret as client_secret in the body");
+		return false;
+	}
+	const FString Secret = bBasic ? BasicSecret : *FormSecret;
 	if ((bBasic && !BasicId.Equals(Client.ClientId, ESearchCase::CaseSensitive)) || Secret.IsEmpty() || Client.SecretHash.IsEmpty()
 		|| !McpConstantTimeTokenEquals(McpRemoteCrypto::HashOf(Secret), Client.SecretHash))
 	{

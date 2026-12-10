@@ -27,8 +27,9 @@ namespace McpRemoteClients
 	 *  must be a client registered here. False with OutError when it is neither, or its document is not valid. */
 	bool Resolve(const FString& ClientId, FMcpRemoteClient& Out, FString& OutError);
 
-	/** Authenticates a token request's client by its declared method: none, a signed assertion (private_key_jwt, RFC
-	 *  7523, each assertion once), or a registered secret (in the body or HTTP Basic). */
+	/** Authenticates a token request's client by its declared method, and only that one: none, a signed assertion
+	 *  (private_key_jwt, RFC 7523, each assertion once), or its registered secret in the body (client_secret_post) or
+	 *  with HTTP Basic (client_secret_basic). A request that authenticates in more than one way is refused. */
 	bool Authenticate(const FMcpRemoteClient& Client, const TMap<FString, FString>& Form, const FString& Authorization,
 		FString& OutError);
 
