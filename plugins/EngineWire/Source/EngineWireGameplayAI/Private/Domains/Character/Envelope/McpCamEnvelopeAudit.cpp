@@ -124,6 +124,9 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
   }
   Out->SetArrayField(TEXT("from"), From);
   Out->SetNumberField(TEXT("unreached"), Note.Unreached);
+  if (Note.bBudget) {
+    Out->SetBoolField(TEXT("budgetExhausted"), true);
+  }
   Out->SetNumberField(TEXT("views"), T.Views);
   Out->SetNumberField(TEXT("kept"), FMath::RoundToDouble(T.Kept() * 1000.0) / 1000.0);
   Out->SetNumberField(TEXT("meanArm"), FMath::RoundToDouble(T.MeanLength));

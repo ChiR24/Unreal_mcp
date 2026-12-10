@@ -4,6 +4,7 @@
 
 #include "Domains/AI/Reach/McpReach.h"
 
+#include "CollisionQueryParams.h"
 #include "Domains/AI/Reach/McpReachGraph.h"
 #include "Editor.h"
 #include "EngineUtils.h"
@@ -46,6 +47,19 @@ TArray<FVector> Arc(const FMover& Mover, const FVector& From, const FVector& To,
         Points.Add(From + Flat * (static_cast<double>(Index) / Count) + FVector(0.0, 0.0, Z));
     }
     return Points;
+}
+
+int32 StartNode(UWorld* World, const FGraph& Graph, const FMover& Mover, const FVector& Point, const TArray<const AActor*>& Ignore)
+{
+    // A start over nothing is no start, though a node of the floor beside it lies within NearestNode's reach; nor is a
+    // node beyond a wall, or a step too high, from the floor the feet are on.
+    const FCollisionQueryParams Query = McpReachGraphDetail::Params(Ignore);
+    FHitResult Floor;
+    const bool bOn = World->LineTraceSingleByChannel(Floor, Point + FVector(0.0, 0.0, 2.0), Point - FVector(0.0, 0.0, 2.5 * Mover.HalfHeight), ECC_Pawn, Query);
+    const int32 Node = bOn ? NearestNode(Graph, Floor.ImpactPoint, Mover.HalfHeight) : INDEX_NONE;
+    const bool bWalk = Node != INDEX_NONE && (Floor.bStartPenetrating || (Graph.Feet[Node].Z - Floor.ImpactPoint.Z <= Mover.Step + 1.0 &&
+        McpReachGraphDetail::WalkClear(World, Mover, Floor.ImpactPoint, Graph.Feet[Node], Query)));
+    return bWalk ? Node : INDEX_NONE;
 }
 } // namespace McpReach
 
