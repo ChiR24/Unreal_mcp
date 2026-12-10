@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // manage_asset thumbnail_sheet, caption_assets and find_assets_like: assets found by what they show and what they are.
 // Two cubes in a Rocks folder and a sphere in a Props folder, copied from the engine's basic shapes into a folder of this
-// run's own, each given a thumbnail; the caption kept for the sphere is taken away again at the end.
+// run's own, each given a thumbnail; the caption kept for the sphere is taken away again at the end. An editor that does
+// not render (-nullrhi) draws no thumbnail and refuses NO_RENDERER: those setup cases, and the one reading a thumbnail
+// back, are counted skipped there.
 // (tests/mcp-tools/utility/asset-retrieval.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -22,9 +24,11 @@ const testCases = [
   { scenario: 'READ: a page of two of the three meshes, with their thumbnails', toolName: 'manage_asset', arguments: { action: 'thumbnail_sheet', folder: FOLDER, class: 'StaticMesh', uncaptionedOnly: false, offset: 0, limit: 2, keepFile: false }, expected: 'success', assertions: [
     { path: 'structuredContent.result.total', equals: 3, label: 'three meshes in the folder' },
     { path: 'structuredContent.result.assets', length: 2, label: 'two on the page' },
-    { path: 'structuredContent.result.assets.0.thumbnail', equals: true, label: 'drawn from its thumbnail' },
     { path: 'structuredContent.result.file', exists: false, label: 'keepFile false leaves no file' },
     { path: 'structuredContent.result.nextOffset', equals: 2, label: 'the next page starts at the third' },
+  ] },
+  { scenario: 'READ: the first tile is drawn from the thumbnail made for it', dependsOn: 'Setup: the first rock\'s thumbnail', toolName: 'manage_asset', arguments: { action: 'thumbnail_sheet', folder: FOLDER, class: 'StaticMesh', uncaptionedOnly: false, offset: 0, limit: 2, keepFile: false }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.assets.0.thumbnail', equals: true, label: 'drawn from its thumbnail' },
   ] },
   { scenario: 'UPDATE: the ball is captioned', toolName: 'manage_asset', arguments: { action: 'caption_assets', captions: [{ assetPath: BALL, caption: 'a smooth round ball', tags: ['sphere', 'toy'] }] }, expected: 'success', assertions: [
     { path: 'structuredContent.result.captioned', equals: 1, label: 'one caption kept' },
@@ -55,4 +59,4 @@ const testCases = [
   ] },
 ];
 
-runToolTests('asset-retrieval', testCases, {});
+runToolTests('asset-retrieval', testCases, { absentOn: ['NO_RENDERER'] });
