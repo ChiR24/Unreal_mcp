@@ -112,7 +112,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpReachColumnsTest, "EngineWire.AI.ReachColum
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 // Each column finds the floors in the area, whatever stands over it: the floor of a hollow building made as one mesh
-// under its roof over the area; a floor under more blockers than a column passes.
+// under its roof, whether the roof is over the area or in it; a floor under more blockers than a column passes; never a
+// point inside a closed solid of one mesh, though the same mesh goes on over it.
 bool FMcpReachColumnsTest::RunTest(const FString& Parameters)
 {
     (void)Parameters;
@@ -123,10 +124,23 @@ bool FMcpReachColumnsTest::RunTest(const FString& Parameters)
         return false;
     }
     TArray<AActor*> Made;
-    // A shop as one mesh: a floor (top at 20) and a roof 3 m over it (320 to 340).
-    Made.Add(ReachTestShell(World, {FBox(FVector(-300, -300, 0), FVector(300, 300, 20)), FBox(FVector(-300, -300, 320), FVector(300, 300, 340))}));
-    const FVector ShopFloor(-300, -300, 19), ShopFloorTop(300, 300, 21);
-    TestTrue(TEXT("the shop's floor, its roof over the area"), ReachTestFeet(ReachTestGraph(World, FVector(-250, -250, -50), FVector(250, 250, 250)), ShopFloor, ShopFloorTop) > 0);
+    // A shop as one mesh: a floor (top at 20), a roof 3 m over it (320 to 340) and a solid core 2 m square between
+    // them; in the same mesh, 18 m off, a closed block 2 m on a side, standing on a slab.
+    Made.Add(ReachTestShell(World, {FBox(FVector(-300, -300, 0), FVector(300, 300, 20)), FBox(FVector(-300, -300, 320), FVector(300, 300, 340)),
+                                    FBox(FVector(-100, -100, 20), FVector(100, 100, 320)), FBox(FVector(1700, -100, 20), FVector(1900, 100, 220))}));
+    Made.Add(ReachTestBox(World, Cube, FVector(1800, 0, 10), FVector(600, 600, 20)));
+    const FVector ShopFloor(-300, -300, 19), ShopFloorTop(300, 300, 21), Core(-100, -100, 0), CoreTop(100, 100, 318);
+    const McpReach::FGraph Under = ReachTestGraph(World, FVector(-250, -250, -50), FVector(250, 250, 250));
+    TestTrue(TEXT("the shop's floor, its roof over the area"), ReachTestFeet(Under, ShopFloor, ShopFloorTop) > 0);
+    TestEqual(TEXT("nobody inside the core"), ReachTestFeet(Under, Core, CoreTop), 0);
+    const McpReach::FGraph Whole = ReachTestGraph(World, FVector(-250, -250, -50), FVector(250, 250, 400));
+    TestTrue(TEXT("the shop's floor, its roof in the area"), ReachTestFeet(Whole, ShopFloor, ShopFloorTop) > 0);
+    TestTrue(TEXT("and the roof's top"), ReachTestFeet(Whole, FVector(-300, -300, 339), FVector(300, 300, 341)) > 0);
+    TestEqual(TEXT("nobody inside the core, the roof in the area"), ReachTestFeet(Whole, Core, CoreTop), 0);
+    const McpReach::FGraph Block = ReachTestGraph(World, FVector(1550, -250, -50), FVector(2050, 250, 400));
+    TestTrue(TEXT("the slab round the block"), ReachTestFeet(Block, FVector(1500, -300, 19), FVector(2100, 300, 21)) > 0);
+    TestTrue(TEXT("the block's top"), ReachTestFeet(Block, FVector(1700, -100, 219), FVector(1900, 100, 221)) > 0);
+    TestEqual(TEXT("nobody inside the block"), ReachTestFeet(Block, FVector(1700, -100, 0), FVector(1900, 100, 218)), 0);
 
     // A floor under thirteen slabs stacked over the area, more than a column passes.
     Made.Add(ReachTestBox(World, Cube, FVector(0, 4000, 10), FVector(400, 400, 20)));

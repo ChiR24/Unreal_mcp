@@ -6,6 +6,7 @@ class AActor;
 class ACharacter;
 class FJsonObject;
 class FJsonValue;
+class UPrimitiveComponent;
 class UWorld;
 
 // The surfaces a pawn stands on and the moves between them (McpReachGraph.cpp), for prove_reachable.
@@ -41,6 +42,20 @@ ENGINEWIRE_API FGraph Build(UWorld* World, const FMover& Mover, const FBox& Boun
 /** The node nearest Point that stands within a cell and a capsule height of it; INDEX_NONE when none does. */
 ENGINEWIRE_API int32 NearestNode(const FGraph& Graph, const FVector& Point, double HalfHeight);
 } // namespace McpReach
+
+// What a column judges the surfaces it meets by (McpReachSolids.cpp).
+namespace McpReachGraphDetail
+{
+/** Whether a component's collision is its own one-sided triangles (complex as simple, not double-sided), as a hollow
+ *  building's shell or a block made in the editor has: a line from inside one of its solids meets none of its faces. */
+bool OneSided(UPrimitiveComponent& Component);
+
+/** Whether Feet lies under each blocker in Above and inside none of them. A blocker of one-sided triangles is judged by
+ *  how many of its solids stand round Feet: those over Feet show a face turned down to a line going up from it, and one
+ *  turned up to a line coming down from High; those round it only the latter. Any other blocker has to show a line up
+ *  from Feet its underside (a face turned down); started inside a convex shape, the line meets that shape at once. */
+bool UnderAll(const TArray<TWeakObjectPtr<UPrimitiveComponent>, TInlineAllocator<4>>& Above, const FVector& Feet, double High);
+} // namespace McpReachGraphDetail
 
 // The pawn and the points prove_reachable and verify_lock_and_key read (McpReach.cpp).
 namespace McpReachDetail

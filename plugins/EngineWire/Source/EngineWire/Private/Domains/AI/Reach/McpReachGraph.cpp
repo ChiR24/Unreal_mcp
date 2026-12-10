@@ -21,25 +21,6 @@ int32 Root(TArray<int32>& Parent, int32 At)
     return At;
 }
 
-bool UnderAll(const TArray<TWeakObjectPtr<UPrimitiveComponent>, TInlineAllocator<4>>& Above, const FVector& Feet, double High)
-{
-    for (const TWeakObjectPtr<UPrimitiveComponent>& Blocker : Above)
-    {
-        if (Blocker.IsValid() && Blocker->Bounds.GetBox().Min.Z > Feet.Z)
-        {
-            continue; // wholly above the point: it can be a ceiling, never a solid the point is in
-        }
-        FHitResult Up;
-        const FCollisionQueryParams Alone(SCENE_QUERY_STAT(McpReachUnder), false);
-        if (!Blocker.IsValid() || !Blocker->LineTraceComponent(Up, Feet + FVector(0.0, 0.0, 2.0), FVector(Feet.X, Feet.Y, High + 100.0), Alone) ||
-            Up.bStartPenetrating || Up.ImpactNormal.Z >= 0.0)
-        {
-            return false;
-        }
-    }
-    return true;
-}
-
 FCollisionQueryParams Params(const TArray<const AActor*>& Ignore)
 {
     FCollisionQueryParams Out(SCENE_QUERY_STAT(McpProveReachable), false);
@@ -98,7 +79,9 @@ FGraph Build(UWorld* World, const FMover& Mover, const FBox& Bounds, int32 MaxCe
     // the column inside it unseen. Then the area itself from just over its top with nothing passed over it ignored: a
     // mesh whose roof stands over the area still gives the floor inside it, and what stands over the area never uses up
     // the area's own layers. Past each blocker the column is traced on below it, so a floor under a ceiling, a bridge or
-    // a balcony is sampled too (MaxLayers in the area at most).
+    // a balcony is sampled too (MaxLayers in the area at most): through the rest of a mesh whose collision is its own
+    // one-sided triangles (a hollow building's floor under its roof), as a line from inside it meets none of its faces;
+    // any other blocker is passed whole, as a line started inside a convex shape meets that shape at once.
     constexpr int32 MaxLayers = 4;
     constexpr int32 MaxHits = 12;
     TArray<TArray<int32, TInlineAllocator<2>>> At;
@@ -128,10 +111,8 @@ FGraph Build(UWorld* World, const FMover& Mover, const FBox& Bounds, int32 MaxCe
                 }
                 // A surface the pawn can stand on and fit above; one under a blocker it needs a capsule's height below it
                 // (a surface coincident with the one above, such as two overlapping slabs, is that same floor).
-                // And it must be under each blocker the column passed, not inside one: a line up from it, against that
-                // blocker alone, meets its underside (a face turned down). Inside a closed solid, such as a building block
-                // whose collision is its triangle mesh, it meets nothing (the solid's faces turn away), or starts inside
-                // a convex shape; the capsule overlap cannot see a capsule wholly inside a triangle mesh.
+                // And it must be under each blocker the column passed, not inside one (UnderAll): the capsule overlap
+                // cannot see a capsule wholly inside a triangle mesh.
                 const bool bInArea = Hit.ImpactPoint.Z <= Bounds.Max.Z;
                 Layer += bInArea ? 1 : 0;
                 const bool bUnder = bInArea && UnderAll(Above, Hit.ImpactPoint, Sky);
@@ -148,10 +129,14 @@ FGraph Build(UWorld* World, const FMover& Mover, const FBox& Bounds, int32 MaxCe
                 {
                     break;
                 }
-                Below.AddIgnoredComponent(Hit.Component.Get());
+                const bool bThrough = OneSided(*Hit.Component);
+                if (!bThrough)
+                {
+                    Below.AddIgnoredComponent(Hit.Component.Get());
+                }
                 Above.AddUnique(Hit.Component);
                 Top = Hit.ImpactPoint.Z;
-                From = Top;
+                From = Top - (bThrough ? 1.0 : 0.0);
             }
         }
     }
