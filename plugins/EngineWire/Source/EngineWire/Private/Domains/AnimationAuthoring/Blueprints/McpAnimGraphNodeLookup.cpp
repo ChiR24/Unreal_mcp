@@ -1,6 +1,7 @@
 #include "Domains/AnimationAuthoring/McpAnimSupport.h"
 
 #include "AnimGraphNode_AssetPlayerBase.h"
+#include "AnimGraphNode_Base.h"
 
 // What set_anim_graph_node_value needs to find a node and to write one of its settings, beside the other
 // Anim Blueprint graph authors.
@@ -8,6 +9,12 @@ namespace McpAnimationAuthoring
 {
 namespace
 {
+// The prefix NameAnimGraphNode puts before a caller's name, the one the engine's own node names carry
+// (AnimGraphNode_TwoWayBlend_0). The Anim Blueprint compiler names the generated class member for each node after the
+// node's object name, so a bare caller name (Speed) could clash with a variable of the Blueprint; under the prefix it
+// cannot, as the engine's names never do.
+const TCHAR* const AnimNodeNamePrefix = TEXT("AnimGraphNode_");
+
 // The AnimGraph and every graph under it: its state machines and their states, where most Sequence Players live.
 TArray<UEdGraph*> AnimGraphsOf(UAnimBlueprint* AnimBP)
 {
@@ -55,6 +62,7 @@ UEdGraphNode* FindAnimGraphNode(UAnimBlueprint* AnimBP, const FString& Requested
 {
     FGuid Guid;
     const bool bIsGuid = FGuid::Parse(Requested, Guid);
+    const int32 PrefixLen = FCString::Strlen(AnimNodeNamePrefix);
     TArray<UEdGraphNode*> ByComment;
     TArray<UEdGraphNode*> ByTitle;
     for (UEdGraph* Graph : AnimGraphsOf(AnimBP))
@@ -65,12 +73,17 @@ UEdGraphNode* FindAnimGraphNode(UAnimBlueprint* AnimBP, const FString& Requested
             {
                 continue;
             }
-            // What the caller was handed (the object name, the nodeId) wins outright.
-            if (Node->GetName().Equals(Requested, ESearchCase::IgnoreCase) || (bIsGuid && Node->NodeGuid == Guid))
+            // What the caller was handed (the object name, the nodeId) wins outright, as does the name add_blend_node was
+            // given, which NameAnimGraphNode keeps under the prefix.
+            const FString ObjectName = Node->GetName();
+            if (ObjectName.Equals(Requested, ESearchCase::IgnoreCase) || (bIsGuid && Node->NodeGuid == Guid) ||
+                (ObjectName.StartsWith(AnimNodeNamePrefix) && ObjectName.Len() == PrefixLen + Requested.Len() &&
+                 ObjectName.EndsWith(Requested, ESearchCase::IgnoreCase)))
             {
                 return Node;
             }
-            // A custom name (NodeComment, set by add_blend_node) outranks the title, which many nodes share.
+            // A custom name in NodeComment outranks the title, which many nodes share. add_blend_node now names the node
+            // object itself (NameAnimGraphNode), so this is for nodes it made before that and for comments set by hand.
             if (Node->NodeComment.Contains(Requested))
             {
                 ByComment.Add(Node);
@@ -90,6 +103,33 @@ UEdGraphNode* FindAnimGraphNode(UAnimBlueprint* AnimBP, const FString& Requested
     return nullptr;
 }
 
+FString NameAnimGraphNode(UEdGraphNode& Node, const FString& Wanted)
+{
+    FString Safe = Wanted.TrimStartAndEnd();
+    for (const TCHAR* Bad = INVALID_OBJECTNAME_CHARACTERS; *Bad; ++Bad)
+    {
+        Safe.ReplaceCharInline(*Bad, TEXT('_'));
+    }
+    if (!Safe.IsEmpty() && !Safe.StartsWith(AnimNodeNamePrefix))
+    {
+        Safe = AnimNodeNamePrefix + Safe;
+    }
+    // A name another object in the graph holds stays with it: MakeUniqueObjectName would number it (Blend_0 -> Blend_1)
+    // into a name the caller may ask for next, so the node keeps the engine's name, which the reply reports.
+    UObject* Graph = Node.GetOuter();
+    if (!Safe.IsEmpty() && Graph && !FindObject<UObject>(Graph, *Safe))
+    {
+        Node.Rename(*Safe, nullptr, REN_DontCreateRedirectors | REN_NonTransactional);
+    }
+    return Node.GetName();
+}
+
+FStructProperty* AnimNodeStructProperty(const UEdGraphNode* Node)
+{
+    const UAnimGraphNode_Base* AnimNode = Cast<UAnimGraphNode_Base>(Node);
+    return AnimNode ? AnimNode->GetFNodeProperty() : nullptr;
+}
+
 FProperty* ResolveAnimNodeProperty(UEdGraphNode* Node, const FString& Path, void*& OutContainer, FString& OutMissing)
 {
     TArray<FString> Parts;
@@ -102,8 +142,10 @@ FProperty* ResolveAnimNodeProperty(UEdGraphNode* Node, const FString& Path, void
         Property = Scope->FindPropertyByName(FName(*Parts[Index]));
         if (!Property && Index == 0)
         {
-            // AnimGraph nodes keep their runtime settings (Alpha, BlendTime, Sequence ...) in the embedded `Node` struct.
-            if (FStructProperty* NodeStruct = CastField<FStructProperty>(Node->GetClass()->FindPropertyByName(TEXT("Node"))))
+            // AnimGraph nodes keep their runtime settings (Alpha, BlendTime, Sequence ...) in an embedded FAnimNode_Base
+            // struct. Its member name is the node class's choice (`Node` on most, `BlendNode` on a Two Way Blend), so the
+            // engine's own finder names it rather than a guess at one.
+            if (FStructProperty* NodeStruct = AnimNodeStructProperty(Node))
             {
                 OutContainer = NodeStruct->ContainerPtrToValuePtr<void>(Node);
                 Scope = NodeStruct->Struct;

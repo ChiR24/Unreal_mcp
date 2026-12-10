@@ -6,6 +6,7 @@
 
 #include "EdGraphSchema_K2.h"
 #include "Engine/Blueprint.h"
+#include "HAL/IConsoleManager.h"
 #include "Kismet2/BlueprintEditorUtils.h"
 
 namespace McpGASHandlers
@@ -40,7 +41,10 @@ bool SetAbilityPolicy(const FGASRequestContext& Context, const TCHAR* Field, con
         return true;
     }
     const TEnumAsByte<TEnum> Wanted(Value);
-    if (!SetAbilityPropertyValue(AbilityCDO, FName(Property), Wanted))
+    // The value held before, put back if the compile refuses the new one: a refusal left it in the open Blueprint,
+    // unsaved, whenever the Blueprint could not simply be read back from disk.
+    TEnumAsByte<TEnum> Before{};
+    if (!GetAbilityPropertyValue(AbilityCDO, FName(Property), Before) || !SetAbilityPropertyValue(AbilityCDO, FName(Property), Wanted))
     {
         Context.Subsystem->SendAutomationError(Context.RequestingSocket, Context.RequestId,
             FString::Printf(TEXT("This ability class has no %s property. Nothing was changed."), Property), TEXT("PROPERTY_NOT_FOUND"));
@@ -50,6 +54,12 @@ bool SetAbilityPolicy(const FGASRequestContext& Context, const TCHAR* Field, con
         {
             TEnumAsByte<TEnum> Held;
             return ReadCompiledAbilityValue(Blueprint, FName(Property), Held) && Held == Wanted;
+        },
+        [&]
+        {
+            // Compiling reinstanced the default object, so the one loaded above may be gone: write the current one.
+            UGameplayAbility* Current = Blueprint->GeneratedClass ? Cast<UGameplayAbility>(Blueprint->GeneratedClass->GetDefaultObject()) : nullptr;
+            return SetAbilityPropertyValue(Current, FName(Property), Before);
         }))
     {
         return true;
@@ -60,6 +70,19 @@ bool SetAbilityPolicy(const FGASRequestContext& Context, const TCHAR* Field, con
     Context.Subsystem->SendAutomationResponse(Context.RequestingSocket, Context.RequestId, true, FString::Printf(TEXT("%s set"), What),
                                               Result);
     return true;
+}
+
+// Whether this engine still runs NonInstanced abilities. UE 5.5 deprecated the policy: an ability that uses it fails
+// data validation, so its Blueprint does not compile, unless the engine's fix-up switch
+// AbilitySystem.Fix.AllowNonInstancedAbilities is on. Older engines take it as a policy like the others.
+bool EngineTakesNonInstanced()
+{
+#if ENGINE_MAJOR_VERSION > 5 || (ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 5)
+    const IConsoleVariable* Allow = IConsoleManager::Get().FindConsoleVariable(TEXT("AbilitySystem.Fix.AllowNonInstancedAbilities"));
+    return Allow && Allow->GetInt() != 0;
+#else
+    return true;
+#endif
 }
 } // namespace
 
@@ -73,8 +96,22 @@ bool HandleGASAbilityPolicies(const FGASRequestContext& Context, const FString& 
     if (SubAction == TEXT("set_instancing_policy"))
     {
         // NonInstanced is deprecated on newer engines: matched by name, so the deprecated enumerator is never named in code.
+        // Where the engine refuses it, it is refused here before anything is written: it used to be set, fail the
+        // compile and stay in the open Blueprint.
+        const bool bNonInstanced = EngineTakesNonInstanced();
+        if (!bNonInstanced &&
+            GetJsonStringField(Context.Payload, TEXT("instancingPolicy"), TEXT("")).Equals(TEXT("NonInstanced"), ESearchCase::IgnoreCase))
+        {
+            Context.Subsystem->SendAutomationError(Context.RequestingSocket, Context.RequestId,
+                TEXT("NonInstanced is deprecated on this engine (UE 5.5 and later): an ability that uses it does not compile unless "
+                     "AbilitySystem.Fix.AllowNonInstancedAbilities is on. Use InstancedPerActor (one instance per actor, the "
+                     "closest) or InstancedPerExecution. Nothing was changed."),
+                TEXT("INVALID_ARGUMENT"));
+            return true;
+        }
         return SetAbilityPolicy<EGameplayAbilityInstancingPolicy::Type>(Context, TEXT("instancingPolicy"), TEXT("InstancedPerActor"),
-            TEXT("InstancingPolicy"), TEXT("Instancing policy"), TEXT("NonInstanced, InstancedPerActor or InstancedPerExecution"));
+            TEXT("InstancingPolicy"), TEXT("Instancing policy"),
+            bNonInstanced ? TEXT("NonInstanced, InstancedPerActor or InstancedPerExecution") : TEXT("InstancedPerActor or InstancedPerExecution"));
     }
     return false;
 }
