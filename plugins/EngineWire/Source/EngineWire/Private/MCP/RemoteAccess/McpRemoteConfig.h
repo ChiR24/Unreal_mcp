@@ -27,8 +27,13 @@ namespace McpRemoteConfig
 	/** The configuration now; rebuilt after a settings edit or a new tunnel address, cheap otherwise. */
 	FMcpRemoteConfig Get();
 
-	/** Called by the settings object after each edit in Project Settings. */
+	/** Called after each edit of the settings (Project Settings, the Connect AI Apps window). An edit that leaves Allow
+	 *  Remote Clients off ends every connect link not used yet. */
 	void NoteSettingsEdited();
+
+	/** Called once when the editor starts serving: ENGINEWIRE_REMOTE_URL set to a URL switches Allow Remote Clients on
+	 *  for this run (not saved), so the switch shows it and switching it off still turns remote access off. */
+	void ApplyEnvironment();
 
 	/** The address the built-in tunnel was given (an origin), used when Public URL is empty; empty once it stops. */
 	void SetTunnelOrigin(const FString& Origin);

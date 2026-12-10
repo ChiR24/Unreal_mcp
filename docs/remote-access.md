@@ -62,8 +62,11 @@ page says so, and a new link avoids the approval.
   transparency log. TLS ends inside the editor: the tunnel service relays ciphertext only. The tunnel's key, token and
   name are kept in `Saved/MCP/tunnel/<server>/` (owner-only file permissions on Linux and macOS) and survive restarts.
 - **Two doors**: the tunnel forwards only to the **Remote Access Port** (3001, loopback). Everything that arrives there is
-  treated as the internet: it needs a Bearer token (an OAuth access token, or a scoped token as an API key), the
-  capability token is refused there, and a request naming another host is refused (421). The local port (3000) refuses
+  treated as the internet: an MCP request (`/mcp`, or the `/connect/<code>` address an app paired through) needs a
+  Bearer token (an OAuth access token, or a scoped token as an API key), the capability token is refused there, and a
+  request naming another host is refused (421). What OAuth needs before an app holds a token answers without one: the
+  metadata under `/.well-known/`, the sign-in routes under `/oauth/` (registration, authorization with its approval
+  page, token, revocation) and the home page `/`. The local port (3000) refuses
   a token-free request that a proxy forwarded or that names another host (DNS rebinding), and any request that names the
   public address.
 - **OAuth 2.1**: protected resource metadata (RFC 9728), authorization server metadata (RFC 8414, with RFC 9207 `iss`),
@@ -80,7 +83,7 @@ Project Settings, Plugins, **EngineWire Remote Access** (yours alone: no automat
 
 | Setting | Default | |
 | --- | --- | --- |
-| Allow Remote Clients | off | The switch in the window. `ENGINEWIRE_REMOTE_URL` set to a URL also turns it on, with that address. Switching it off ends every connect link not used yet |
+| Allow Remote Clients | off | The switch in the window. `ENGINEWIRE_REMOTE_URL` set to a URL switches it on when the editor starts, with that address; switching it off still turns remote access off. Switching it off ends every connect link not used yet |
 | Use Built-In Tunnel | on | Used while Public URL is empty |
 | Tunnel Server | `https://opentunnel.xyz` | The free hosted OpenTunnel server, or your own |
 | Public URL | empty | Your own tunnel's https address (Cloudflare Tunnel, ngrok, the OpenTunnel CLI) forwarding to the Remote Access Port |

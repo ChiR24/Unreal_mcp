@@ -2,7 +2,6 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Dom/JsonObject.h"
-#include "HAL/PlatformMisc.h"
 #include "HAL/PlatformTime.h"
 #include "IPAddress.h"
 #include "MCP/RemoteAccess/McpRemoteAccess.h"
@@ -115,9 +114,9 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpRemoteSwitchOffLinksTest, "EngineWire.Remot
 // door listens again within a second of being switched on, although its port still holds the connections it closed.
 bool FMcpRemoteSwitchOffLinksTest::RunTest(const FString& Parameters)
 {
-	if (!McpRemoteConfig::Get().bEnabled || !FPlatformMisc::GetEnvironmentVariable(TEXT("ENGINEWIRE_REMOTE_URL")).IsEmpty())
+	if (!McpRemoteConfig::Get().bEnabled)
 	{
-		AddInfo(TEXT("Remote access is not on through its setting here, so it cannot be switched off and on."));
+		AddInfo(TEXT("Remote access is not on here, so it cannot be switched off and on."));
 		return true;
 	}
 	FMcpRemoteChoice Choice;

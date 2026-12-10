@@ -3,6 +3,7 @@
 #include "EngineWireRemoteAccessSettings.h"
 #include "EngineWireSettings.h"
 #include "HAL/PlatformMisc.h"
+#include "MCP/RemoteAccess/OAuth/McpRemoteStore.h"
 #include "Misc/ScopeLock.h"
 
 #include <atomic>
@@ -66,7 +67,7 @@ FMcpRemoteConfig BuildRemoteConfig()
 		FScopeLock Lock(&GTunnelMutex);
 		Url = GTunnelOrigin;
 	}
-	const bool bAsked = Settings->bAllowRemoteClients || !EnvUrl.IsEmpty();
+	const bool bAsked = Settings->bAllowRemoteClients;
 	Config.Port = Settings->RemoteAccessPort;
 	Config.bOAuth = Settings->bAllowOAuth;
 	Config.bDynamicRegistration = Settings->bAllowOAuth && Settings->bAllowDynamicRegistration;
@@ -133,7 +134,25 @@ FMcpRemoteConfig Get()
 
 void NoteSettingsEdited()
 {
+	// Off, no link can be made; one made before must not sign anyone in when it is switched on again, whether or not
+	// the door ever listened (a port another program holds keeps it closed while links can still be made).
+	const UEngineWireRemoteAccessSettings* Settings = GetDefault<UEngineWireRemoteAccessSettings>();
+	if (Settings && !Settings->bAllowRemoteClients)
+	{
+		McpRemoteStore::ClearLinks();
+	}
 	GEdits.fetch_add(1);
+}
+
+void ApplyEnvironment()
+{
+	static std::atomic<bool> bApplied{ false };
+	if (bApplied.exchange(true) || FPlatformMisc::GetEnvironmentVariable(TEXT("ENGINEWIRE_REMOTE_URL")).TrimStartAndEnd().IsEmpty())
+	{
+		return;
+	}
+	GetMutableDefault<UEngineWireRemoteAccessSettings>()->bAllowRemoteClients = true;
+	NoteSettingsEdited();
 }
 
 void SetTunnelOrigin(const FString& Origin)

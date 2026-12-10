@@ -4,6 +4,7 @@
 #include "MCP/Extensions/McpExtensions.h"
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
 #include "MCP/Gateway/Search/Dense/McpDenseSearch.h"
+#include "MCP/RemoteAccess/McpRemoteConfig.h"
 #include "MCP/RemoteAccess/McpRemoteDoor.h"
 
 DEFINE_LOG_CATEGORY(LogMcpNativeTransport);
@@ -149,6 +150,7 @@ bool FMcpNativeTransport::Start(int32 Port, const FString& PluginDir, bool bLoad
 	// stalls (recompile, PIE, modal, blocking import) instead of starving with the
 	// subsystem ticker that drives CleanupStaleRequests.
 	// The remote door: opened by the keepalive loop while remote access is on, closed in Shutdown before this goes.
+	McpRemoteConfig::ApplyEnvironment();
 	RemoteDoor = MakeUnique<FMcpRemoteDoor>([this](FSocket* Client) { ServeRemote(Client); });
 	KeepaliveLoopFuture = Async(EAsyncExecution::Thread, [this]() { RunKeepaliveLoop(); });
 

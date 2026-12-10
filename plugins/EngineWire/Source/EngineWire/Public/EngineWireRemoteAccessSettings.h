@@ -20,8 +20,8 @@ public:
      *  this machine only; point the tunnel there, never at the Native MCP Port. Everything that arrives on that port is
      *  treated as coming from the internet: it signs in with OAuth (you approve each app) or sends a scoped token, and
      *  the all-powerful capability token never works there. Turning it off also ends every connect link not used yet.
-     *  Off by default. The editor's ENGINEWIRE_REMOTE_URL environment variable, set to a URL, turns it on with that
-     *  Public URL. */
+     *  Off by default. The editor's ENGINEWIRE_REMOTE_URL environment variable, set to a URL, switches it on when the
+     *  editor starts, with that Public URL; switching it off still turns remote access off. */
     UPROPERTY(config, EditAnywhere, Category = "Remote Access", meta = (DisplayName = "Allow Remote Clients"))
     bool bAllowRemoteClients = false;
 

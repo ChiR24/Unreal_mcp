@@ -6,7 +6,6 @@
 #include "IPAddress.h"
 #include "MCP/RemoteAccess/McpRemoteAccess.h"
 #include "MCP/RemoteAccess/McpRemoteConfig.h"
-#include "MCP/RemoteAccess/OAuth/McpRemoteStore.h"
 #include "MCP/RemoteAccess/Tunnel/McpTunnel.h"
 #include "Misc/ScopeLock.h"
 #include "SocketSubsystem.h"
@@ -86,8 +85,6 @@ void FMcpRemoteDoor::Sync()
 	FailedPort = 0;
 	if (Want == 0)
 	{
-		// Remote access was switched off: a link made before must not open the door when it is switched on again.
-		McpRemoteStore::ClearLinks();
 		return;
 	}
 	ISocketSubsystem* Sockets = ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM);
