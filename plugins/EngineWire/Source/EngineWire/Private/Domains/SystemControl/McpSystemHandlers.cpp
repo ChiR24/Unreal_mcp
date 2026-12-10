@@ -119,6 +119,12 @@ bool UEngineWireSubsystem::HandleSystemControlAction(
   if (Lower == TEXT("edit_cpp_class")) {
     return McpSystemControlHandlers::HandleEditCppClass(this, RequestId, Payload, RequestingSocket);
   }
+  if (Lower == TEXT("list_cpp_classes")) {
+    return McpSystemControlHandlers::HandleListCppClasses(this, RequestId, Payload, RequestingSocket);
+  }
+  if (Lower == TEXT("read_cpp_class")) {
+    return McpSystemControlHandlers::HandleReadCppClass(this, RequestId, Payload, RequestingSocket);
+  }
   if (Lower == TEXT("remove_cpp_class")) {
     return McpSystemControlHandlers::HandleRemoveCppClass(this, RequestId, Payload,
                                                           RequestingSocket);
