@@ -74,7 +74,7 @@ TArray<uint8> SpkiOf(const FJsonObject& Jwk, const FString& Alg)
 	TArray<uint8> Algorithm;
 	TArray<uint8> Key;
 	const FString Kty = JwkField(Jwk, TEXT("kty"));
-	if (Alg == TEXT("RS256") && Kty == TEXT("RSA"))
+	if (Alg.Equals(TEXT("RS256"), ESearchCase::CaseSensitive) && Kty.Equals(TEXT("RSA"), ESearchCase::CaseSensitive))
 	{
 		TArray<uint8> N, E;
 		if (!McpRemoteCrypto::Base64UrlDecode(JwkField(Jwk, TEXT("n")), N)
@@ -88,7 +88,8 @@ TArray<uint8> SpkiOf(const FJsonObject& Jwk, const FString& Alg)
 		Ints.Append(DerUnsigned(E.GetData(), E.Num()));
 		Key = DerTlv(0x30, Ints);
 	}
-	else if (Alg == TEXT("ES256") && Kty == TEXT("EC") && JwkField(Jwk, TEXT("crv")) == TEXT("P-256"))
+	else if (Alg.Equals(TEXT("ES256"), ESearchCase::CaseSensitive) && Kty.Equals(TEXT("EC"), ESearchCase::CaseSensitive)
+		&& JwkField(Jwk, TEXT("crv")).Equals(TEXT("P-256"), ESearchCase::CaseSensitive))
 	{
 		TArray<uint8> X, Y;
 		if (!McpRemoteCrypto::Base64UrlDecode(JwkField(Jwk, TEXT("x")), X)
@@ -224,7 +225,7 @@ bool VerifyWithJwk(const FJsonObject& Jwk, const FString& Alg, const FString& Si
 #if WITH_SSL
 	const TArray<uint8> Spki = SpkiOf(Jwk, Alg);
 	TArray<uint8> Sig = Signature;
-	if (Alg == TEXT("ES256"))
+	if (Alg.Equals(TEXT("ES256"), ESearchCase::CaseSensitive))
 	{
 		// JWS carries r||s raw (RFC 7518 3.4); OpenSSL verifies the DER ECDSA-Sig-Value.
 		if (Signature.Num() != 64)

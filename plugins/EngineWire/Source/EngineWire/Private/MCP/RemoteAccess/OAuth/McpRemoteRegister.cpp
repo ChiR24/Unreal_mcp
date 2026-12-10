@@ -57,12 +57,15 @@ FMcpRemoteReply Register(const FParsedHttpRequest& Request)
 	Client.ClientId = McpRemoteCrypto::NewSecret(TEXT("ewd_"), 16);
 	Client.Name = PrintableName(McpRemoteHttp::Str(*Body, TEXT("client_name")));
 	Client.Name = Client.Name.IsEmpty() ? TEXT("Unnamed app") : Client.Name;
-	Client.SecretHash = Secret.IsEmpty() ? FString() : McpRemoteCrypto::HashOf(Secret);
 	Client.RegisteredAt = FDateTime::UtcNow().ToUnixTimestamp();
 	Client.bSelfRegistered = true;
 	if (Client.ClientId.IsEmpty() || (Client.AuthMethod != TEXT("none") && Secret.IsEmpty()))
 	{
 		return McpRemoteHttp::OAuthError(500, TEXT("server_error"), TEXT("the editor could not draw random bytes"));
+	}
+	if (!Secret.IsEmpty() && !McpRemoteCrypto::TryHashOf(Secret, Client.SecretHash))
+	{
+		return McpRemoteHttp::OAuthError(500, TEXT("server_error"), TEXT("the editor could not hash the client secret"));
 	}
 	switch (McpRemoteRegistry::Add(Client))
 	{

@@ -66,7 +66,7 @@ page says so, and a new link avoids the approval.
 - **The address**: the built-in tunnel client is OpenTunnel's protocol written into the plugin (nothing to install). The
   public name is a random 26-character label under the tunnel's own certificate, so it appears in no certificate
   transparency log. TLS ends inside the editor: the tunnel service relays ciphertext only. The tunnel's key, token and
-  name are kept in `Saved/MCP/tunnel/<server>/` (owner-only file permissions on Linux and macOS) and survive restarts.
+  name are kept in `Saved/MCP/tunnel/<server>/` (each file created readable by your account only, on Windows too) and survive restarts.
 - **Two doors**: the tunnel forwards only to the **Remote Access Port** (3001, loopback). Everything that arrives there is
   treated as the internet: an MCP request (`/mcp`, or the `/connect/<code>` address an app paired through) needs a
   Bearer token (an OAuth access token, or a scoped token as an API key), the capability token is refused there, and a
@@ -81,7 +81,9 @@ page says so, and a new link avoids the approval.
   refresh token names its sign-in and is signed with that sign-in's own key, so no list of old tokens is kept). Apps
   identify themselves with a client metadata document (ChatGPT, claude.ai; `private_key_jwt` signed with the keys the
   document publishes is checked), or register themselves (Dynamic Client Registration; the page then says the name is
-  not verified). Every secret the server hands out is stored only as its SHA-256.
+  not verified; the editor keeps 64 such apps and refuses a new one while all 64 are signed in; an app that registered
+  with a secret sends it the way it registered, HTTP Basic unless it named `client_secret_post`). Every secret the
+  server hands out is saved only as its SHA-256.
 - **Links**: one-time, 10 minutes by default (1 to 60), at most 4 open at once.
 
 ## Settings
@@ -92,7 +94,7 @@ Project Settings, Plugins, **EngineWire Remote Access** (yours alone: no automat
 | --- | --- | --- |
 | Allow Remote Clients | off | The switch in the window. `ENGINEWIRE_REMOTE_URL` set to a URL switches it on when the editor starts, with that address; switching it off still turns remote access off. Switching it off ends every connect link not used yet |
 | Use Built-In Tunnel | on | Used while Public URL is empty |
-| Tunnel Server | `https://opentunnel.xyz` | The free hosted OpenTunnel server, or your own |
+| Tunnel Server | `https://opentunnel.xyz` | The free hosted OpenTunnel server, or your own (https only) |
 | Public URL | empty | Your own tunnel's https address (Cloudflare Tunnel, ngrok, the OpenTunnel CLI) forwarding to the Remote Access Port |
 | Remote Access Port | 3001 | Loopback only; never point a tunnel at the native MCP port |
 | Allow OAuth Sign-In | on | ChatGPT needs it |
@@ -104,5 +106,5 @@ Project Settings, Plugins, **EngineWire Remote Access** (yours alone: no automat
 ## Owner tools
 
 Through `manage_tools` (needs `admin`, so only the capability token on this machine): `get_remote_access` (state,
-address, tunnel, apps), `create_connect_link` (scopes, folders, minutes; needs an elevated consent grant),
+address, tunnel, whether the Remote Access Port is listening, apps), `create_connect_link` (scopes, folders, minutes; needs an elevated consent grant),
 `list_remote_apps`, `revoke_remote_app` (one app by id, or every app and every open link).
