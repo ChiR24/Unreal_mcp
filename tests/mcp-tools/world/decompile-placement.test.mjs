@@ -55,7 +55,7 @@ const testCases = [
     { path: `${R}.proof.spawned`, equals: 30, label: 'not doubled' },
   ] },
   { scenario: 'ERROR: too few actors', toolName: 'manage_pcg', arguments: { action: 'decompile_placement', tag: `${TAG}_none` }, expected: 'error|NOT_ENOUGH_ACTORS' },
-  { scenario: 'REPLACE: the originals go once proved', toolName: 'manage_pcg', arguments: { action: 'decompile_placement', tag: TAG, name: `DPR_${ts}`, replace: true }, expected: 'success', timeoutMs: 120000, assertions: [
+  { scenario: 'REPLACE: the originals go once proved', toolName: 'manage_pcg', arguments: { action: 'decompile_placement', tag: TAG, name: `DPR_${ts}`, replace: true }, consent: { capability: 'manage_pcg.decompile_placement', acknowledge: 'explicit' }, expected: 'success', timeoutMs: 120000, assertions: [
     { path: `${R}.verdict`, equals: 'pass', label: 'proved' },
     { path: `${R}.replaced`, equals: 30, label: 'originals removed' },
   ] },
@@ -63,6 +63,9 @@ const testCases = [
     { path: `${R}.totalCount`, equals: 0, label: 'none' },
   ] },
   { scenario: 'Cleanup: the rules', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [`DP_${ts}`, `DPR_${ts}`] }, expected: 'success' },
+  { scenario: 'Cleanup: the two graphs the rules were written as, and the level', toolName: 'manage_asset', arguments: { action: 'delete', paths: [`/Game/PCG/DP_${ts}_Rules`, `/Game/PCG/DPR_${ts}_Rules`, `/Game/MCPTest/Levels/DecompileLevel_${ts}`], force: true }, expected: 'success', assertions: [
+    { path: 'structuredContent.data.details.deletedCount', equals: 3, label: 'all three are gone' },
+  ] },
 ];
 
 runToolTests('decompile-placement', testCases, {});

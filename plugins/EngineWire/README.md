@@ -154,7 +154,8 @@ Both routes negotiate MCP protocol versions `2025-11-25`, `2025-06-18` and `2025
 | **Load All Tools on Start** | on | When off, only the `core` internal tools start enabled; `configure` can enable the rest |
 | **Server Instructions** | empty | Text appended to the instructions native clients receive when they connect |
 | **Listen Host** | `127.0.0.1` | Bind address for both listeners |
-| **Listen Ports** | `8090,8091` | The plugin's WebSocket listener; neither route uses it |
+| **Always Listen** | off | Start the WebSocket listener when the editor starts, for a client of that protocol (`bridge_hello`, then `automation_request`), such as another plugin's client of actions it registered with `RegisterHandler`; neither route uses it |
+| **Listen Ports** | `8090,8091` | The WebSocket listener's ports |
 | **Require Capability Token** | on | Both routes refuse clients without the token |
 | **Capability Token** | empty | Your own token. When empty, the plugin generates one in `Saved/MCP/capability-token`. |
 | **Allow Non Loopback** | off | Let **Listen Host** be a LAN address |
@@ -224,7 +225,7 @@ LogEngineWireSubsystem: execute_python begin: executionId=<guid> requestId=<id> 
 
 Tools & Plugins
 ---------------------
-- **Features:** Editor automation bridge for Model Context Protocol clients. Includes a native MCP Streamable HTTP server, a WebSocket bridge for the optional Node.js stdio server, a single gateway tool with search, describe, execute and configure, asset/actor/editor/level automation, Blueprint and graph authoring, Niagara/material/audio/AI/PCG/Sequencer helpers, project and system controls, and security settings for loopback binding, capability tokens, consent, TLS and rate limits.
+- **Features:** Editor automation bridge for Model Context Protocol clients. Includes a native MCP Streamable HTTP server (the optional Node.js stdio server is a proxy in front of it), a WebSocket listener, a single gateway tool with search, describe, execute and configure, asset/actor/editor/level automation, Blueprint and graph authoring, Niagara/material/audio/AI/PCG/Sequencer helpers, project and system controls, and security settings for loopback binding, capability tokens, consent, TLS and rate limits.
 - **Code Modules:** `EngineWire` - Editor module; `EngineWireFab` - Editor module (delay-loaded Fab asset-store adapter, optional); `EngineWireValidation` - Editor module (Blueprint lint rules as a Data Validation validator); `EngineWireGameFeatures` - Editor module (game feature plugin actions, loaded only where the GameFeatures plugin is on).
 - **Number of Blueprints:** 0.
 - **Network Replicated:** No. This is an editor-only automation and MCP transport plugin; it does not add gameplay replication.
