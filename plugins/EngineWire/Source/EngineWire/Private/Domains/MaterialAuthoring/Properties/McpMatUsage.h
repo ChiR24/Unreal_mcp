@@ -5,6 +5,9 @@
 #include "Engine/Blueprint.h"
 #include "Materials/MaterialInterface.h"
 
+class UInstancedStaticMeshComponent;
+class UStaticMesh;
+
 // A material draws on a kind of mesh (skeletal, instanced, spline, ...) only with that usage flag. The editor sets a
 // missing flag when it draws such a mesh outside Play, but never saves it, so a mesh a tool made looked right in the
 // editor and drew the default material in Play and in a cooked game. A tool that gives a mesh its materials sets the
@@ -13,6 +16,8 @@ namespace McpMaterialUsage
 {
 struct FEnsured
 {
+    // The usage's name, for a reply.
+    FString Usage;
     // Flag owners that took the flag now, or held it unsaved, and are not saved yet (the material, or before UE 5.8 an
     // instance's base).
     TArray<UMaterialInterface*> Set;
@@ -24,6 +29,11 @@ struct FEnsured
 // of the caller whose request runs are left as they are and named in Missing, as is an owner the engine refuses (a domain that draws on no mesh, or Automatically Set Usage in
 // Editor turned off on its base material).
 FEnsured Ensure(TConstArrayView<UMaterialInterface*> Materials, EMaterialUsage Usage);
+
+// Saves an owner Ensure gave the flag, marking its package dirty first: the engine sets a missing flag while a mesh loads
+// without being able to mark the package, and a save that passes over clean packages left that flag in memory only.
+// False when the asset could not be saved.
+ENGINEWIRE_API bool SaveOwner(UMaterialInterface* Owner);
 
 // Whether Owner holds the flag in memory while its asset file lacks it: the editor sets a missing flag while it draws
 // outside Play and leaves it unsaved, so Ensure saves such an owner too (system_control validate_assets reads the same).
@@ -40,7 +50,27 @@ struct FRunTimeUse
 };
 TArray<FRunTimeUse> RunTimeUses(const UBlueprint* Blueprint);
 
-// Ensure for each of the Blueprint's run-time uses; the owners that took a flag are saved when bSave. Out gets
-// materialUsageSet and materialUsageMissing when there are any.
+// Ensure for each of the Blueprint's run-time uses, and the instanced mesh usage for what its instanced components draw
+// (EnsureForInstances); the owners that took a flag are saved when bSave. Out gets materialUsageSet and
+// materialUsageMissing when there are any.
 void EnsureRunTimeUses(const UBlueprint* Blueprint, bool bSave, FJsonObject& Out);
+
+// Ensure for every material in the static meshes' slots, for a tool that hands them to a kind of drawing the editor
+// never shows outside Play (the instances a Mass crowd is drawn with) or shows without saving what it set (instanced
+// components, foliage). The owners that took the flag are saved when bSave. Out gets materialUsageSet and
+// materialUsageMissing when there are any; the return is how many owners are still without the flag.
+ENGINEWIRE_API int32 EnsureForMeshes(TConstArrayView<const UStaticMesh*> Meshes, EMaterialUsage Usage, bool bSave, FJsonObject& Out);
+
+// The same for the materials themselves (a foliage type's overrides, a slot's override).
+ENGINEWIRE_API int32 EnsureForMaterials(TConstArrayView<UMaterialInterface*> Materials, EMaterialUsage Usage, bool bSave, FJsonObject& Out);
+
+// The instanced mesh usage for every material the instanced components draw (each slot's override, or the mesh's own):
+// they draw only instanced, and the editor sets that flag as it draws them but never saves it. For a tool that gives a
+// component instances, a mesh or a material, or packs a level into a Blueprint's instanced components. Out and the
+// return as EnsureForMeshes.
+ENGINEWIRE_API int32 EnsureForInstances(TConstArrayView<const UInstancedStaticMeshComponent*> Parts, bool bSave, FJsonObject& Out);
+
+// EnsureForInstances for the instanced components a Blueprint makes: its construction script's and those on its class
+// default object.
+ENGINEWIRE_API int32 EnsureForBlueprintInstances(const UBlueprint* Blueprint, bool bSave, FJsonObject& Out);
 }

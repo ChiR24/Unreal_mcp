@@ -246,7 +246,7 @@ namespace McpMaterialUsage
 FEnsured Ensure(TConstArrayView<UMaterialInterface*> Materials, EMaterialUsage Usage)
 {
     using namespace McpMaterialAuthoringHandlers;
-    FEnsured Out;
+    FEnsured Out{UsageName(Usage)};
     const bool bPlaying = GEditor && GEditor->IsPlayingSessionInEditor();
     TSet<UMaterialInterface*> Seen;
     for (UMaterialInterface* Material : Materials)

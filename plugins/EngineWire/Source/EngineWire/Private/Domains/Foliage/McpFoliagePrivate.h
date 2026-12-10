@@ -51,6 +51,11 @@ inline TArray<AInstancedFoliageActor*> AllFoliageActors(UWorld* World)
 ENGINEWIRE_API UFoliageType* ResolveFoliageTypeOrMesh(UEngineWireSubsystem& Bridge, const FString& RequestId,
                                        TSharedPtr<FMcpBridgeWebSocket> Socket, FString& InOutPath, bool bMayCreate = true);
 
+// Foliage draws as instances: the editor gives the mesh's materials that usage while it draws them but never saves it,
+// so a cooked game drew the default material. Set and saved by every write that makes a foliage type or places foliage;
+// Out gets materialUsageSet and materialUsageMissing (McpMatUsage.h).
+ENGINEWIRE_API void EnsureInstancedUsage(TConstArrayView<const UFoliageType*> Types, FJsonObject& Out);
+
 // The editor world's foliage actor, created when missing; replies and returns null without one.
 ENGINEWIRE_API AInstancedFoliageActor* RequireFoliageActor(UEngineWireSubsystem& Bridge, const FString& RequestId,
                                             TSharedPtr<FMcpBridgeWebSocket> Socket);
