@@ -113,7 +113,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpReachColumnsTest, "EngineWire.AI.ReachColum
 
 // Each column finds the floors in the area, whatever stands over it: the floor of a hollow building made as one mesh
 // under its roof, whether the roof is over the area or in it; a floor under more blockers than a column passes; never a
-// point inside a closed solid of one mesh, though the same mesh goes on over it.
+// point inside a closed solid of one mesh, though the same mesh goes on over it. A start stands on the floor under it,
+// not on a node beside a void.
 bool FMcpReachColumnsTest::RunTest(const FString& Parameters)
 {
     (void)Parameters;
@@ -151,6 +152,23 @@ bool FMcpReachColumnsTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("the floor under thirteen slabs"),
              ReachTestFeet(ReachTestGraph(World, FVector(-150, 3850, -50), FVector(150, 4150, 300)), FVector(-200, 3800, 19), FVector(200, 4200, 21)) > 0);
 
+    // A platform 4 m wide, its top at 20, with nothing round it: a start past its edge, within a cell of its last node,
+    // stands on nothing.
+    Made.Add(ReachTestBox(World, Cube, FVector(0, 8000, 10), FVector(400, 400, 20)));
+    const McpReach::FGraph Platform = ReachTestGraph(World, FVector(-400, 7600, -50), FVector(400, 8400, 300));
+    int32 Edge = INDEX_NONE;
+    for (int32 Node = 0; Node < Platform.Feet.Num(); ++Node)
+    {
+        Edge = (Edge == INDEX_NONE || Platform.Feet[Node].X > Platform.Feet[Edge].X) ? Node : Edge;
+    }
+    if (TestTrue(TEXT("the platform is sampled"), Edge != INDEX_NONE))
+    {
+        const FVector Past = Platform.Feet[Edge] + FVector(1.2 * Platform.Cell, 0.0, 0.0);
+        TestTrue(TEXT("the point past the edge is over the void"), Past.X > ReachTestOrigin.X + 200.0);
+        TestTrue(TEXT("the nearest node takes it"), McpReach::NearestNode(Platform, Past, 88.0) != INDEX_NONE);
+        TestEqual(TEXT("no start there"), McpReach::StartNode(World, Platform, McpReach::FMover(), Past, {}), INDEX_NONE);
+        TestTrue(TEXT("a start on the platform"), McpReach::StartNode(World, Platform, McpReach::FMover(), ReachTestOrigin + FVector(0, 8000, 20), {}) != INDEX_NONE);
+    }
     for (AActor* Actor : Made)
     {
         World->DestroyActor(Actor);

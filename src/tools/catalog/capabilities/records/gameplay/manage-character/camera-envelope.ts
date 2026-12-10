@@ -16,7 +16,7 @@ export const ENVELOPE_AREA_PROPS = {
   center: { ...VEC, description: 'The area\'s centre.' },
   extent: { ...VEC, description: 'Its half size (default 1500, 1500, 500).' },
   maxPoints: { type: 'integer', minimum: 16, maximum: 4000, description: 'Most grid cells sampled for stand points (default 400).' },
-  from: { 'x-unreal-reflection-boundary': true, description: 'Where the player starts: an actor label, [x, y, z] or {x, y, z}. Only the surfaces it reaches from there (walking, falling, jumping with its own movement) are judged, not a roof or tree top it never gets to. Default the player starts in the area; with none, every surface.' },
+  from: { 'x-unreal-reflection-boundary': true, description: 'Where the player starts: an actor label, [x, y, z] or {x, y, z}, standing on the floor under it: refused (INVALID_ARGUMENT) when no floor lies under it, or no surface sampled is a walk or a drop from that floor. Only the surfaces it reaches from there (walking, falling, jumping with its own movement) are judged, not a roof or tree top it never gets to. Default the player starts in the area; with none, every surface.' },
   pitches: { type: 'array', items: { type: 'number', minimum: -89, maximum: 89 }, description: 'View pitches judged, degrees, negative looking down (default -45, -20, 0, 20).' },
   yaws: { type: 'integer', minimum: 4, maximum: 64, description: 'Headings all round (default 12).' },
   minArmFraction: { type: 'number', minimum: 0.05, maximum: 1, description: 'A view is crushed when the arm keeps less than this share of its length (default 0.4).' },

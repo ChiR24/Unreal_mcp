@@ -149,17 +149,19 @@ bool AreaOf(UWorld &World, const TSharedPtr<FJsonObject> &Payload, FBox &OutArea
 }
 
 namespace {
-// The graph's nodes where the pawn starts: from (an actor or [x, y, z]) or the player starts in Area; false with why
-// when from stands on no surface sampled.
-bool Starts(UWorld &World, const McpReach::FGraph &Graph, const FBox &Area, double HalfHeight, const TSharedPtr<FJsonObject> &Payload, TArray<int32> &Out,
-            FStandNote &Note, FString &OutWhy) {
+// The graph's nodes where the pawn starts: from (an actor or [x, y, z]) or the player starts in Area, each on the floor
+// under its feet (McpReach::StartNode); false with why when from stands on nothing the graph sampled.
+bool Starts(UWorld &World, const McpReach::FGraph &Graph, const FBox &Area, const McpReach::FMover &Mover, const TSharedPtr<FJsonObject> &Payload,
+            TArray<int32> &Out, FStandNote &Note, FString &OutWhy) {
   const TSharedPtr<FJsonValue> From = Payload->TryGetField(TEXT("from"));
   if (From.IsValid()) {
     FVector Point;
     FString Name;
-    const int32 Node = McpReachDetail::PointOf(&World, From, Point, Name) ? McpReach::NearestNode(Graph, Point, HalfHeight) : INDEX_NONE;
+    const int32 Node = McpReachDetail::PointOf(&World, From, Point, Name) ? McpReach::StartNode(&World, Graph, Mover, Point, {}) : INDEX_NONE;
     if (Node == INDEX_NONE) {
-      OutWhy = FString::Printf(TEXT("from (%s) stands on no surface in the area"), Name.IsEmpty() ? TEXT("?") : *Name);
+      OutWhy = FString::Printf(TEXT("from (%s) stands on no surface in the area: nothing lies within %.0f cm under it, or no surface sampled is a walk "
+                                    "from where it stands"),
+                               Name.IsEmpty() ? TEXT("?") : *Name, 2.5 * Mover.HalfHeight);
       return false;
     }
     Out.Add(Node);
@@ -169,7 +171,7 @@ bool Starts(UWorld &World, const McpReach::FGraph &Graph, const FBox &Area, doub
   for (TActorIterator<APlayerStart> It(&World); It; ++It) {
     FVector Bottom, Top;
     McpReachDetail::FeetOf(**It, Bottom, Top);
-    const int32 Node = Area.ExpandBy(FVector(0, 0, HalfHeight * 2)).IsInside(Bottom) ? McpReach::NearestNode(Graph, Bottom, HalfHeight) : INDEX_NONE;
+    const int32 Node = Area.ExpandBy(FVector(0, 0, Mover.HalfHeight * 2)).IsInside(Bottom) ? McpReach::StartNode(&World, Graph, Mover, Bottom, {}) : INDEX_NONE;
     if (Node != INDEX_NONE) {
       Out.Add(Node);
       Note.From.Add(It->GetActorLabel());
@@ -194,7 +196,7 @@ bool StandPoints(UWorld &World, UBlueprint &Blueprint, const TSharedPtr<FJsonObj
   const McpReach::FGraph Graph = McpReach::Build(&World, Mover, OutArea, FMath::Clamp(GetJsonIntField(Payload, TEXT("maxPoints"), 400), 16, 4000), FPlatformTime::Seconds() + 10.0, {});
   FStandNote Note;
   TArray<int32> From;
-  if (!Starts(World, Graph, OutArea, Mover.HalfHeight, Payload, From, Note, OutWhy)) {
+  if (!Starts(World, Graph, OutArea, Mover, Payload, From, Note, OutWhy)) {
     OutCode = TEXT("INVALID_ARGUMENT");
     return false;
   }

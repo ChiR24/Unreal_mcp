@@ -8,6 +8,7 @@ class FJsonObject;
 class FJsonValue;
 class UPrimitiveComponent;
 class UWorld;
+struct FCollisionQueryParams;
 
 // The surfaces a pawn stands on and the moves between them (McpReachGraph.cpp), for prove_reachable.
 namespace McpReach
@@ -41,11 +42,24 @@ ENGINEWIRE_API FGraph Build(UWorld* World, const FMover& Mover, const FBox& Boun
 
 /** The node nearest Point that stands within a cell and a capsule height of it; INDEX_NONE when none does. */
 ENGINEWIRE_API int32 NearestNode(const FGraph& Graph, const FVector& Point, double HalfHeight);
+
+/** The node a pawn whose feet are at Point starts from: the floor under them, no deeper than NearestNode reaches, and
+ *  the nearest node the pawn walks or drops to from that floor; INDEX_NONE when nothing is under the feet or no node is
+ *  a walk away. Feet inside a solid (the bottom of an actor named as the start) take the nearest node, as NearestNode. */
+ENGINEWIRE_API int32 StartNode(UWorld* World, const FGraph& Graph, const FMover& Mover, const FVector& Point, const TArray<const AActor*>& Ignore);
 } // namespace McpReach
 
-// What a column judges the surfaces it meets by (McpReachSolids.cpp).
 namespace McpReachGraphDetail
 {
+// The graph's own queries (McpReachGraph.cpp), for the start StartNode resolves.
+/** A query on the pawn's channel past the actors given. */
+FCollisionQueryParams Params(const TArray<const AActor*>& Ignore);
+
+/** Whether the pawn walks from A to B (feet in neighbouring columns): its body, from a step over the higher foot to its
+ *  top, swept between them hits nothing. */
+bool WalkClear(UWorld* World, const McpReach::FMover& Mover, const FVector& A, const FVector& B, const FCollisionQueryParams& Query);
+
+// What a column judges the surfaces it meets by (McpReachSolids.cpp).
 /** Whether a component's collision is its own one-sided triangles (complex as simple, not double-sided), as a hollow
  *  building's shell or a block made in the editor has: a line from inside one of its solids meets none of its faces. */
 bool OneSided(UPrimitiveComponent& Component);
