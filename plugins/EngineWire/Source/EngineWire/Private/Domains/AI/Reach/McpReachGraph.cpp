@@ -93,10 +93,12 @@ FGraph Build(UWorld* World, const FMover& Mover, const FBox& Bounds, int32 MaxCe
     const int32 Ny = FMath::Max(1, FMath::CeilToInt(Size.Y / Graph.Cell));
     const FCollisionQueryParams Query = Params(Ignore);
     const FCollisionShape Capsule = FCollisionShape::MakeCapsule(Mover.Radius, Mover.HalfHeight);
-    // Every floor in a column, top down: past each blocker hit, the column is traced on below it, so a floor under a
-    // ceiling, a bridge or a balcony is sampled too (MaxLayers in the area at most). A column starts well above the area,
-    // so that an area whose top cuts through a building does not start a column inside it: what stands above the area
-    // is passed like any blocker and only floors inside the area are kept.
+    // Every floor in a column, top down, in two passes. First what stands over the area, from well above it, each
+    // blocker passed to see the next (MaxHits at most), so that an area whose top cuts through a building does not start
+    // the column inside it unseen. Then the area itself from just over its top with nothing passed over it ignored: a
+    // mesh whose roof stands over the area still gives the floor inside it, and what stands over the area never uses up
+    // the area's own layers. Past each blocker the column is traced on below it, so a floor under a ceiling, a bridge or
+    // a balcony is sampled too (MaxLayers in the area at most).
     constexpr int32 MaxLayers = 4;
     constexpr int32 MaxHits = 12;
     TArray<TArray<int32, TInlineAllocator<2>>> At;
@@ -106,14 +108,21 @@ FGraph Build(UWorld* World, const FMover& Mover, const FBox& Bounds, int32 MaxCe
         for (int32 X = 0; X < Nx; ++X)
         {
             const FVector Column(Bounds.Min.X + (X + 0.5) * Graph.Cell, Bounds.Min.Y + (Y + 0.5) * Graph.Cell, 0.0);
-            FCollisionQueryParams Below = Query;
             TArray<TWeakObjectPtr<UPrimitiveComponent>, TInlineAllocator<4>> Above;
-            const double Sky = Bounds.Max.Z + 100000.0;
-            double Top = Sky;
+            const double Sky = Bounds.Max.Z + 100000.0, Lid = Bounds.Max.Z + 1.0;
+            double Top = Sky, From = Lid;
+            FCollisionQueryParams Over = Query, Below = Query;
+            FHitResult Hit;
+            for (int32 Hits = 0; Hits < MaxHits && World->LineTraceSingleByChannel(Hit, FVector(Column.X, Column.Y, Top), FVector(Column.X, Column.Y, Lid), ECC_Pawn, Over) &&
+                 Hit.Component.IsValid(); ++Hits)
+            {
+                Over.AddIgnoredComponent(Hit.Component.Get());
+                Above.Add(Hit.Component);
+                Top = Hit.ImpactPoint.Z;
+            }
             for (int32 Layer = 0, Hits = 0; Layer < MaxLayers && Hits < MaxHits; ++Hits)
             {
-                FHitResult Hit;
-                if (!World->LineTraceSingleByChannel(Hit, FVector(Column.X, Column.Y, Top), FVector(Column.X, Column.Y, Bounds.Min.Z), ECC_Pawn, Below))
+                if (!World->LineTraceSingleByChannel(Hit, FVector(Column.X, Column.Y, From), FVector(Column.X, Column.Y, Bounds.Min.Z), ECC_Pawn, Below))
                 {
                     break;
                 }
@@ -140,8 +149,9 @@ FGraph Build(UWorld* World, const FMover& Mover, const FBox& Bounds, int32 MaxCe
                     break;
                 }
                 Below.AddIgnoredComponent(Hit.Component.Get());
-                Above.Add(Hit.Component);
+                Above.AddUnique(Hit.Component);
                 Top = Hit.ImpactPoint.Z;
+                From = Top;
             }
         }
     }
