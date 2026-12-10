@@ -21,6 +21,7 @@ enum class ELine : uint8
 };
 
 // What a log line is to an ensure report. State carries the report from line to line: 0 outside one, set by its first
-// line, back to 0 at a line of any other category or verbosity (the editor's copy aside).
+// line, back to 0 at the first line after its call stack, or at a line of any other category or verbosity (the editor's
+// copy aside).
 ELine Classify(const TCHAR* Line, ELogVerbosity::Type Verbosity, const FName& Category, uint8& State, FString& Text);
 }

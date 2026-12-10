@@ -8,8 +8,9 @@ enum : uint8
 {
     Outside = 0,
     Started = 1,   // "=== Handled ensure: ===" seen
-    Named = 2,     // its condition seen
-    Explained = 3, // its message seen
+    Named = 2,     // its condition seen; the ensure's message comes before "Stack:"
+    Explained = 3, // its message seen; any more lines of it, up to "Stack:"
+    Stack = 4,     // "Stack:" seen; the call stack, a frame a line
 };
 }
 
@@ -44,22 +45,47 @@ ELine Classify(const TCHAR* Line, ELogVerbosity::Type Verbosity, const FName& Ca
         State = Started;
         return ELine::Skip;
     }
-    if (State == Outside)
+    // The engine prints the report as "Ensure condition failed: <condition> [File:..] [Line: ..]", the ensure's message
+    // (empty when it has none), "Stack:", then one line a frame, each starting "[Callstack]". Nothing marks its end, and
+    // the capture never sees the Log lines around it, so the report ends at the first line that is not one of these.
+    switch (State)
     {
+    case Started:
+        if (Trimmed.IsEmpty())
+        {
+            return ELine::Skip;
+        }
+        if (Trimmed.StartsWith(ConditionPrefix))
+        {
+            State = Named;
+            Text = Trimmed.RightChop(FCString::Strlen(ConditionPrefix)).TrimStart();
+            return ELine::Condition;
+        }
+        break;
+    case Named:
+    case Explained:
+        if (Trimmed.StartsWith(TEXT("Stack:")))
+        {
+            State = Stack;
+            return ELine::Skip;
+        }
+        if (State == Named && !Trimmed.IsEmpty())
+        {
+            State = Explained;
+            Text = Trimmed;
+            return ELine::Message;
+        }
+        return ELine::Skip;
+    case Stack:
+        if (Trimmed.IsEmpty() || Trimmed.StartsWith(TEXT("[Callstack]")))
+        {
+            return ELine::Skip;
+        }
+        break;
+    default:
         return ELine::Other;
     }
-    if (State == Started && Trimmed.StartsWith(ConditionPrefix))
-    {
-        State = Named;
-        Text = Trimmed.RightChop(FCString::Strlen(ConditionPrefix)).TrimStart();
-        return ELine::Condition;
-    }
-    if (State == Named && !Trimmed.IsEmpty() && !Trimmed.StartsWith(TEXT("Stack:")) && !Trimmed.StartsWith(TEXT("[Callstack]")))
-    {
-        State = Explained;
-        Text = Trimmed;
-        return ELine::Message;
-    }
-    return ELine::Skip;
+    State = Outside;
+    return ELine::Other;
 }
 } // namespace McpEnsureReport
