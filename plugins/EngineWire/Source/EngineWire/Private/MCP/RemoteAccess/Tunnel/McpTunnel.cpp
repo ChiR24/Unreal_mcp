@@ -113,6 +113,9 @@ uint32 FMcpTunnel::Run()
 			}
 			McpRemoteConfig::SetTunnelOrigin(Origin);
 		}
+		// Certificate upkeep runs between attach attempts as well as inside a session: a relay that refuses every attach
+		// (cert_not_ready) never lets a session reach it. A renewal started after one attempt is applied before the next.
+		KeepCertificate(FPlatformTime::Seconds());
 		SetState(TEXT("connecting"));
 		bool bAttached = false;
 		const EEnd End = RunSession(Error, bAttached);
@@ -142,6 +145,7 @@ uint32 FMcpTunnel::Run()
 		// docs/protocol.md "Reconnect": 250 ms doubling to 30 s with jitter, from the start again after an attach.
 		Backoff = bAttached ? 0.25 : FMath::Min(Backoff * 2.0, 30.0);
 		SetState(TEXT("reconnecting"), Error);
+		KeepCertificate(FPlatformTime::Seconds());
 		Sleep(FMath::FRandRange(Backoff / 2.0, Backoff));
 	}
 	return 0;
