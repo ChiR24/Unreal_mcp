@@ -285,4 +285,41 @@ bool FMcpWriteLinearSupportTest::RunTest(const FString& Parameters)
     }
     return true;
 }
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpWriteNotSentConstantTest, "EngineWire.Debug.WriteContracts.NotSentConstant",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpWriteNotSentConstantTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    // A widget's anchor reads back the anchors sent; where none are sent the panel fills the canvas (anchor 1). The
+    // read-back does not say the fill: the constant guarded on the anchors not being sent stays.
+    const TCHAR* Anchor = TEXT("@in.tree.name/Slot.LayoutData.Anchors.Maximum.Y");
+    FContract ReadBack;
+    ReadBack.Kind = TEXT("equal");
+    ReadBack.Var = Anchor;
+    ReadBack.Other = TEXT("in.tree.slot.anchors[1]");
+    FContract Fill;
+    Fill.Kind = TEXT("const");
+    Fill.Var = Anchor;
+    Fill.Value = MakeShared<FJsonValueNumber>(1);
+    Fill.Guard = TEXT("@in.widgetPath/pre/WidgetTree.RootWidget.Slots#");
+    Fill.GuardValue = MakeShared<FJsonValueNumber>(0);
+    Fill.AndGuard = FString::Join(TArray<FString>{TEXT("in.positionX"), TEXT("in.tree.slot.alignment#")}, GuardSeparator);
+    Fill.AndGuardValue = MakeShared<FJsonValueNull>();
+    TestFalse(TEXT("a constant where the read-back's request object is not sent is not implied"), Mining::Implied(Fill, {ReadBack, Fill}));
+
+    FContract Colour = Fill;
+    Colour.AndGuard = TEXT("in.tree.color#");
+    TestTrue(TEXT("a constant whose not-sent guard is another request object is the read-back's constancy"), Mining::Implied(Colour, {ReadBack, Colour}));
+    FContract Plain = Fill;
+    Plain.AndGuard.Reset();
+    Plain.AndGuardValue.Reset();
+    TestTrue(TEXT("and so is one with no not-sent guard"), Mining::Implied(Plain, {ReadBack, Plain}));
+
+    TestTrue(TEXT("a field of the same request object is covered"), Mining::NotSentCovers(TEXT("in.tree.slot.alignment#"), MakeShared<FJsonValueNull>(), TEXT("in.tree.slot.anchors[1]")));
+    TestTrue(TEXT("an element of the field is covered"), Mining::NotSentCovers(TEXT("in.sizes#"), MakeShared<FJsonValueNull>(), TEXT("in.sizes[0]")));
+    TestFalse(TEXT("a top-level field covers only itself"), Mining::NotSentCovers(TEXT("in.positionX"), MakeShared<FJsonValueNull>(), TEXT("in.positionY")));
+    TestFalse(TEXT("a guard on a value is no not-sent guard"), Mining::NotSentCovers(TEXT("in.tree.slot.anchors[1]"), MakeShared<FJsonValueNumber>(0), TEXT("in.tree.slot.anchors[1]")));
+    return true;
+}
+
 #endif

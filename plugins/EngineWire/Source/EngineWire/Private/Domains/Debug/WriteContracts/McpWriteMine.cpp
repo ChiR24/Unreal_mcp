@@ -9,6 +9,7 @@
 
 #include "Domains/Debug/WriteContracts/McpWriteMineParts.h"
 
+#include "Algo/AnyOf.h"
 #include "Async/ParallelFor.h"
 #include "HAL/FileManager.h"
 #include "Misc/EngineVersion.h"
@@ -27,6 +28,26 @@ FString Identity(const FContract& C)
     if (C.Value.IsValid()) { const TSharedRef<TJsonWriter<>> W = TJsonWriterFactory<>::Create(&Value); FJsonSerializer::Serialize(C.Value, FString(), W); }
     return FString::Printf(TEXT("%s|%s|%s|%s|%s|%g|%g"), *C.Scope, *C.Kind, *C.Var, *C.Other, *Value, C.A, C.B);
 }
+} // namespace
+
+namespace Mining
+{
+bool NotSentCovers(const FString& Guard, const TSharedPtr<FJsonValue>& Value, const FString& Other)
+{
+    if (Guard.IsEmpty() || !Value.IsValid() || Value->Type != EJson::Null) return false;
+    TArray<FString> Fields;
+    Guard.ParseIntoArray(Fields, GuardSeparator);
+    return Algo::AnyOf(Fields, [&Other](const FString& Field) {
+        // The field itself, an element or member of it, or (for a field of a request object: in.tree.slot.anchors#)
+        // another field of that object: the guard names one field per object for all of the object's fields.
+        FString Bare = Field;
+        Bare.RemoveFromEnd(TEXT("#"));
+        if (Other == Bare || Other.StartsWith(Bare + TEXT("[")) || Other.StartsWith(Bare + TEXT("."))) return true;
+        const auto ObjectOf = [](const FString& Name) { int32 Dot = INDEX_NONE; return Name.FindLastChar(TEXT('.'), Dot) ? Name.Left(Dot) : FString(); };
+        const FString Object = ObjectOf(Bare);
+        return Object.Contains(TEXT(".")) && Object == ObjectOf(Other);
+    });
+}
 
 bool Implied(const FContract& C, const TArray<FContract>& All)
 {
@@ -43,15 +64,17 @@ bool Implied(const FContract& C, const TArray<FContract>& All)
     }
     // A constant over a value that reads a request value back (unguarded) is that request value's constancy over the
     // calls that held it (every coloured button sent one child), not something the call keeps: the relation says it.
+    // Not where the constant holds only while that request value is not sent (the panel fills the canvas when no slot
+    // anchors are given): there the relation has nothing to read back and the constant is what the call does.
     if (C.Kind == TEXT("const"))
     {
         return All.ContainsByPredicate([&](const FContract& O) {
-            return Same(O) && O.Guard.IsEmpty() && (O.Kind == TEXT("equal") || O.Kind == TEXT("linear")) && O.Other.StartsWith(TEXT("in.")); });
+            return Same(O) && O.Guard.IsEmpty() && (O.Kind == TEXT("equal") || O.Kind == TEXT("linear")) && O.Other.StartsWith(TEXT("in.")) &&
+                   !NotSentCovers(C.Guard, C.GuardValue, O.Other) && !NotSentCovers(C.AndGuard, C.AndGuardValue, O.Other); });
     }
     return false;
 }
-
-} // namespace
+} // namespace Mining
 
 void MineCapability(const Mining::FScopes& Scopes, const FMineOptions& Options, TArray<FContract>& Out)
 {
@@ -95,7 +118,7 @@ void MineCapability(const Mining::FScopes& Scopes, const FMineOptions& Options, 
         TBitArray<> Keep(false, Whole.Num()); // decided over the whole list before any is moved out of it
         for (int32 Index = 0; Index < Whole.Num(); ++Index)
         {
-            Keep[Index] = !Twice[Index] && !Implied(Whole[Index], Whole) && !Aliases.Contains(Whole[Index].Var) && !Mining::SamePackageReference(Whole[Index], Samples);
+            Keep[Index] = !Twice[Index] && !Mining::Implied(Whole[Index], Whole) && !Aliases.Contains(Whole[Index].Var) && !Mining::SamePackageReference(Whole[Index], Samples);
         }
         for (int32 Index = 0; Index < Whole.Num(); ++Index)
         {
