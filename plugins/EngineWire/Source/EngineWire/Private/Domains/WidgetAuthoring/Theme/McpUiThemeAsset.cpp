@@ -1,7 +1,8 @@
 // Copyright (c) 2025 EngineWire Contributors
 // The theme kept as a Blueprint of variables, made beside the UI when missing: a Linear Color per role (Theme<Role>),
 // ThemeTypeScale (points, Caption to Display), ThemeSpacing, and the contrast targets it was solved for. A widget
-// graph reads them with Get Class Defaults; audit_ui_theme and a later compile read them back.
+// graph reads them with Get Class Defaults; audit_ui_theme and a later compile read them back. A theme written before
+// the Secondary family is read with that family solved from its own Surface and Text.
 #include "Domains/BlueprintGraph/Behaviour/McpBPBehaviour.h"
 #include "Domains/BlueprintGraph/Behaviour/McpBPRecipeWriter.h"
 #include "Domains/WidgetAuthoring/Theme/McpUiTheme.h"
@@ -65,23 +66,33 @@ UBlueprint *WriteAsset(UEngineWireSubsystem &Bridge, const FString &RequestId, c
   return R.bApplied ? Asset : nullptr;
 }
 
-bool ReadAsset(const UBlueprint &Asset, FSpec &OutSpec, FTheme &OutTheme) {
+bool ReadAsset(const UBlueprint &Asset, FSpec &OutSpec, FTheme &OutTheme, bool *OutDerived) {
   const UClass *Class = Asset.GeneratedClass;
   const UObject *Defaults = Class ? Class->GetDefaultObject() : nullptr;
   if (!Defaults) {
     return false;
   }
-  bool bAll = true;
+  bool bAll = true, bDerive = false;
   for (int32 R = 0; R < RoleCount; ++R) {
-    const FStructProperty *P = CastField<FStructProperty>(Class->FindPropertyByName(*VarOf(static_cast<ERole>(R))));
-    bAll = bAll && P && P->Struct == TBaseStructure<FLinearColor>::Get();
-    OutTheme.Colors[R] = bAll ? P->ContainerPtrToValuePtr<FLinearColor>(Defaults)->ToFColor(true) : FColor::Black;
+    const ERole Role = static_cast<ERole>(R);
+    const FStructProperty *P = CastField<FStructProperty>(Class->FindPropertyByName(*VarOf(Role)));
+    const bool bHas = P && P->Struct == TBaseStructure<FLinearColor>::Get();
+    const bool bSecondary = Role == ERole::Secondary || Role == ERole::SecondaryHover || Role == ERole::SecondaryPressed;
+    bDerive = bDerive || (!bHas && bSecondary);
+    bAll = bAll && (bHas || bSecondary);
+    OutTheme.Colors[R] = bHas ? P->ContainerPtrToValuePtr<FLinearColor>(Defaults)->ToFColor(true) : FColor::Black;
   }
   const McpRecipeSteps::FVars V(*Class, Defaults);
   bAll = V.Ints(TypeVar, OutTheme.TypeScale) && V.ArrayOf<FDoubleProperty>(SpaceVar, OutTheme.SpacingScale) && bAll;
   for (const TPair<const TCHAR *, double FSpec::*> &Each : Targets) {
     bAll = V.Scalar(Each.Key, OutSpec.*Each.Value) && bAll;
   }
-  return V.Scalar(DarkVar, OutSpec.bDark) && V.Scalar(BodyVar, OutTheme.bBodyAchieved) && bAll;
+  bAll = V.Scalar(DarkVar, OutSpec.bDark) && V.Scalar(BodyVar, OutTheme.bBodyAchieved) && bAll;
+  FString Why;
+  bAll = bAll && (!bDerive || SolveSecondary(OutSpec, OutTheme, Why));
+  if (OutDerived) {
+    *OutDerived = bAll && bDerive;
+  }
+  return bAll;
 }
 } // namespace McpUiTheme

@@ -1,17 +1,21 @@
 // Copyright (c) 2025 EngineWire Contributors
 // A theme solved from a request: each colour role keeps its hue and chroma and moves its OKLCH lightness away from the
 // colours it is drawn on, the least it must, until every pair meets its contrast; the type scale is a modular scale
-// in whole points over a floor; the spacing scale is multiples of a unit.
+// in whole points over a floor; the spacing scale is multiples of a unit. The Secondary family is the surface raised
+// one step further off the page, moved back toward it until Text holds on its three states.
 #include "Domains/WidgetAuthoring/Theme/McpUiTheme.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 
 namespace McpUiTheme {
 namespace {
 const TCHAR *const Names[] = {TEXT("Background"), TEXT("Surface"), TEXT("Text"), TEXT("TextMuted"), TEXT("Primary"), TEXT("PrimaryHover"),
-                              TEXT("PrimaryPressed"), TEXT("OnPrimary"), TEXT("Accent"), TEXT("Danger"), TEXT("Success"), TEXT("Warning")};
+                              TEXT("PrimaryPressed"), TEXT("OnPrimary"), TEXT("Secondary"), TEXT("SecondaryHover"), TEXT("SecondaryPressed"),
+                              TEXT("Accent"), TEXT("Danger"), TEXT("Success"), TEXT("Warning")};
+static_assert(UE_ARRAY_COUNT(Names) == RoleCount, "a name per role");
 const TCHAR *const Types[] = {TEXT("Caption"), TEXT("Small"), TEXT("Body"), TEXT("Subtitle"), TEXT("Title"), TEXT("Headline"), TEXT("Display")};
 constexpr double Step = 0.0025; // lightness step of the search
 constexpr double StateShift = 0.05;
+double Lift(const FSpec &S) { return S.bDark ? 0.06 : -0.035; } // a surface's step off what it lies on
 
 using FAgainst = TArray<TPair<FColor, double>>;
 
@@ -49,7 +53,8 @@ TArray<FPair> Pairs(const FSpec &S, bool bBody) {
                        {ERole::OnPrimary, ERole::Primary, S.MinContrast}, {ERole::OnPrimary, ERole::PrimaryHover, S.MinContrast},
                        {ERole::OnPrimary, ERole::PrimaryPressed, S.MinContrast}, {ERole::Primary, ERole::Background, S.UiContrast},
                        {ERole::Primary, ERole::Surface, S.UiContrast}, {ERole::PrimaryHover, ERole::Background, S.UiContrast},
-                       {ERole::PrimaryPressed, ERole::Background, S.UiContrast}};
+                       {ERole::PrimaryPressed, ERole::Background, S.UiContrast}, {ERole::Text, ERole::Secondary, S.MinContrast},
+                       {ERole::Text, ERole::SecondaryHover, S.MinContrast}, {ERole::Text, ERole::SecondaryPressed, S.MinContrast}};
   for (const ERole Role : {ERole::TextMuted, ERole::Accent, ERole::Danger, ERole::Success, ERole::Warning}) {
     Out.Append({{Role, ERole::Background, S.MinContrast}, {Role, ERole::Surface, S.MinContrast}});
   }
@@ -105,7 +110,7 @@ bool Solve(const FSpec &S, FTheme &T, FString &OutWhy) {
   const double Away = S.bDark ? 1.0 : -1.0;
   T[ERole::Background] = S.bBackground ? S.Background : ToSrgb(S.bDark ? FLch{0.17, 0.015, P.H} : FLch{0.985, 0.005, P.H});
   const FLch Bg = ToLch(T[ERole::Background]);
-  T[ERole::Surface] = ToSrgb({Bg.L + (S.bDark ? 0.06 : -0.035), Bg.C * 1.2, Bg.H});
+  T[ERole::Surface] = ToSrgb({Bg.L + Lift(S), Bg.C * 1.2, Bg.H});
   const FColor Back = T[ERole::Background], Surface = T[ERole::Surface];
   const FLch TextWant{S.bDark ? 0.96 : 0.18, 0.012, P.H};
   T.bBodyAchieved = S.BodyContrast > S.MinContrast && Fit(TextWant, Away, {{Back, S.BodyContrast}, {Surface, S.BodyContrast}}, T[ERole::Text]);
@@ -145,6 +150,9 @@ bool Solve(const FSpec &S, FTheme &T, FString &OutWhy) {
                              *Hex(S.Primary), S.UiContrast, S.MinContrast);
     return false;
   }
+  if (!SolveSecondary(S, T, OutWhy)) {
+    return false;
+  }
   const FLch AccentWant = S.bAccent ? ToLch(S.Accent) : FLch{P.L, FMath::Max(P.C, 0.1), FMath::Fmod(P.H + 180.0, 360.0)};
   const TPair<ERole, FLch> Status[] = {{ERole::Accent, AccentWant}, {ERole::Danger, FLch{S.bDark ? 0.7 : 0.52, 0.17, 27}}, {ERole::Success, FLch{S.bDark ? 0.72 : 0.5, 0.15, 150}},
                                        {ERole::Warning, FLch{S.bDark ? 0.8 : 0.55, 0.14, 85}}};
@@ -165,5 +173,26 @@ bool Solve(const FSpec &S, FTheme &T, FString &OutWhy) {
   const TArray<FString> Missed = Misses(S, T);
   OutWhy = Missed.Num() > 0 ? FString::Join(Missed, TEXT("; ")) : FString();
   return Missed.Num() == 0;
+}
+
+bool SolveSecondary(const FSpec &S, FTheme &T, FString &OutWhy) {
+  const double Away = S.bDark ? 1.0 : -1.0;
+  const FLch Raised = ToLch(T[ERole::Surface]);
+  const FColor Text = T[ERole::Text];
+  // Hover steps off the page as the primary's does, pressed back toward it; the three move back toward the page together
+  // until Text reads on all of them.
+  for (int32 K = 0; K <= 400; ++K) {
+    const double L = Raised.L + Lift(S) - Away * Step * K;
+    if (FMath::Min(L, L - Away * StateShift) < 0.0 || FMath::Max(L, L + Away * StateShift) > 1.0) {
+      continue;
+    }
+    const FColor Base = ToSrgb({L, Raised.C, Raised.H}), Hover = ToSrgb({L + Away * StateShift, Raised.C, Raised.H}), Pressed = ToSrgb({L - Away * StateShift, Raised.C, Raised.H});
+    if (Worst(Text, {Base, Hover, Pressed}) >= S.MinContrast) {
+      T[ERole::Secondary] = Base, T[ERole::SecondaryHover] = Hover, T[ERole::SecondaryPressed] = Pressed;
+      return true;
+    }
+  }
+  OutWhy = FString::Printf(TEXT("no secondary button near the surface %s holds the text %s at %.2f:1 in all three states"), *Hex(T[ERole::Surface]), *Hex(Text), S.MinContrast);
+  return false;
 }
 } // namespace McpUiTheme
