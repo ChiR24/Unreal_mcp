@@ -31,13 +31,21 @@ bool PlainName(const FString& Name)
 }
 } // namespace
 
-bool Write(const TSharedPtr<FJsonObject>& Payload, FString& OutSourcePath, FString& OutWhy, FString& OutCode)
+FStaged::~FStaged()
 {
-    const auto Refuse = [&](const FString& Why, const TCHAR* Code)
+    if (!bKeep)
+    {
+        IFileManager::Get().DeleteDirectory(*Folder, false, true);
+    }
+}
+
+TSharedPtr<FStaged> Write(const TSharedPtr<FJsonObject>& Payload, FString& OutSourcePath, FString& OutWhy, FString& OutCode)
+{
+    const auto Refuse = [&](const FString& Why, const TCHAR* Code) -> TSharedPtr<FStaged>
     {
         OutWhy = Why;
         OutCode = Code;
-        return false;
+        return nullptr;
     };
     FString Data, Name;
     Payload->TryGetStringField(TEXT("sourceData"), Data);
@@ -64,10 +72,11 @@ bool Write(const TSharedPtr<FJsonObject>& Payload, FString& OutSourcePath, FStri
     }
     const FString Folder = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("MCP"), TEXT("Imports"), FGuid::NewGuid().ToString(EGuidFormats::Digits));
     OutSourcePath = FPaths::ConvertRelativePathToFull(FPaths::Combine(Folder, Name));
+    TSharedPtr<FStaged> Staged = MakeShared<FStaged>(FPaths::ConvertRelativePathToFull(Folder));
     if (!IFileManager::Get().MakeDirectory(*Folder, true) || !FFileHelper::SaveArrayToFile(Bytes, *OutSourcePath))
     {
         return Refuse(FString::Printf(TEXT("Could not write the file sent to %s."), *OutSourcePath), TEXT("WRITE_FAILED"));
     }
-    return true;
+    return Staged;
 }
 } // namespace McpImportUpload

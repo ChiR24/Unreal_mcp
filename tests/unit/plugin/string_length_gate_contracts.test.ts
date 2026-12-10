@@ -13,6 +13,7 @@ import {
   CODE_MAX_LENGTH,
   DEFAULT_STRING_MAX_LENGTH,
   PROSE_MAX_LENGTH,
+  UPLOAD_MAX_LENGTH,
 } from '../../../src/tools/catalog/capabilities/constants.js';
 import { capabilityIndex } from '../support/capability-index.js';
 import { isRecord } from '../../../src/utils/validation/type-guards.js';
@@ -67,9 +68,23 @@ describe('execute holds every input string to the FName limit unless its schema 
     ['blueprint.create_widget_template', ['text'], PROSE_MAX_LENGTH],
     ['system_control.create_widget', ['text'], PROSE_MAX_LENGTH],
     ['system_control.create_widget', ['message'], PROSE_MAX_LENGTH],
+    ['asset.import', ['sourceData'], UPLOAD_MAX_LENGTH],
   ] as const)('%s %j takes long text', (id, path, maxLength) => {
     expect(schemaAt(id, path)?.maxLength).toBe(maxLength);
     expect(maxLength).toBeGreaterThan(DEFAULT_STRING_MAX_LENGTH);
+  });
+
+  it('holds an uploaded file to what one call can carry', () => {
+    // sourceData is the base64 of at most McpImportUpload::MaxBytes, and the call around it must fit the native
+    // transport's body: a larger maxLength would only move the refusal from the schema to the transport.
+    const upload = readFileSync(join('plugins', 'EngineWire', 'Source', 'EngineWire', 'Private', 'Domains', 'AssetWorkflow',
+      'Operations', 'McpAssetImportUpload.h'), 'utf8');
+    const body = readFileSync(join('plugins', 'EngineWire', 'Source', 'EngineWire', 'Private', 'MCP', 'Transport',
+      'McpNativeTransportHttpBody.h'), 'utf8');
+    const maxBytes = Number(/MaxBytes = (\d+)ll \* 1024 \* 1024;/u.exec(upload)?.[1]) * 1024 * 1024;
+    const maxBody = Number(/MaxBodySize = (\d+) \* 1024 \* 1024;/u.exec(body)?.[1]) * 1024 * 1024;
+    expect(UPLOAD_MAX_LENGTH).toBe(Math.ceil(maxBytes / 3) * 4);
+    expect(UPLOAD_MAX_LENGTH + 64 * 1024).toBeLessThanOrEqual(maxBody);
   });
 
   it('leaves a name at the default', () => {

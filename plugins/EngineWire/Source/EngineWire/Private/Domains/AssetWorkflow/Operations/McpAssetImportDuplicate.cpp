@@ -28,11 +28,16 @@ bool UEngineWireSubsystem::HandleImportAsset(
   Payload->TryGetStringField(TEXT("destinationPath"), DestinationPath);
   FString SourcePath, UploadWhy, UploadCode;
   Payload->TryGetStringField(TEXT("sourcePath"), SourcePath);
-  // A file sent with the call (sourceData) is written under the project first, and imported from there.
-  if (Payload->HasField(TEXT("sourceData")) && (!SourcePath.IsEmpty() || !McpImportUpload::Write(Payload, SourcePath, UploadWhy, UploadCode))) {
-    SendAutomationError(Socket, RequestId, UploadWhy.IsEmpty() ? TEXT("Give sourcePath or sourceData, not both.") : *UploadWhy,
-                        UploadCode.IsEmpty() ? TEXT("INVALID_ARGUMENT") : *UploadCode);
-    return true;
+  // A file sent with the call (sourceData) is written under the project first, and imported from there. Its folder goes
+  // again with the last copy of Staged, unless the import made an asset (the file is then its source for reimport).
+  TSharedPtr<McpImportUpload::FStaged> Staged;
+  if (Payload->HasField(TEXT("sourceData"))) {
+    Staged = SourcePath.IsEmpty() ? McpImportUpload::Write(Payload, SourcePath, UploadWhy, UploadCode) : nullptr;
+    if (!Staged) {
+      SendAutomationError(Socket, RequestId, UploadWhy.IsEmpty() ? TEXT("Give sourcePath or sourceData, not both.") : *UploadWhy,
+                          UploadCode.IsEmpty() ? TEXT("INVALID_ARGUMENT") : *UploadCode);
+      return true;
+    }
   }
   if (DestinationPath.IsEmpty() || SourcePath.IsEmpty()) {
     SendAutomationError(Socket, RequestId, TEXT("destinationPath and sourcePath (or sourceData with fileName) required"), TEXT("INVALID_ARGUMENT"));
@@ -90,7 +95,7 @@ bool UEngineWireSubsystem::HandleImportAsset(
     TWeakObjectPtr<UEngineWireSubsystem> WeakThis(this);
     RunOutsideTicker(RequestId, TEXT("manage_asset import"),
         [WeakThis, RequestId, ResolvedSourcePath, DestPath, DestName, Socket,
-         FbxOptions, bOverwrite, bSave]() {
+         FbxOptions, bOverwrite, bSave, Staged]() {
           UEngineWireSubsystem *StrongThis = WeakThis.Get();
           if (!StrongThis) {
             return;
@@ -125,6 +130,9 @@ bool UEngineWireSubsystem::HandleImportAsset(
           UObject *Asset = McpPickPrimaryImport(ImportedAssets);
 
           if (Asset) {
+            if (Staged) {
+              Staged->Keep();
+            }
             // A take asked alone that came out as something else keeps its own name (a mesh took the take's), and a
             // rename the editor refused fails the call: both answered success.
             FString Code;

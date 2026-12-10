@@ -122,6 +122,7 @@ const testCases = [
   { scenario: 'ERROR: import refuses sourcePath and sourceData together', toolName: 'manage_asset', arguments: { action: 'import', sourcePath: relativeImportSource, sourceData: UPLOAD_OBJ, fileName: 'Both.obj', destinationPath: TEST_FOLDER }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'SECURITY: import refuses a sent file name with folders', toolName: 'manage_asset', arguments: { action: 'import', sourceData: UPLOAD_OBJ, fileName: '../../Escape.obj', destinationPath: TEST_FOLDER }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: import refuses sourceData that is not base64', toolName: 'manage_asset', arguments: { action: 'import', sourceData: '%%% not base64 %%%', fileName: 'Bad.obj', destinationPath: TEST_FOLDER }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: import refuses a file over the 3 MB one call may carry', toolName: 'manage_asset', arguments: { action: 'import', sourceData: 'A'.repeat(4194308), fileName: 'Big.obj', destinationPath: TEST_FOLDER }, expected: 'error|OUT_OF_RANGE' },
   { scenario: 'ACTION: duplicate', toolName: 'manage_asset', arguments: { action: 'duplicate', sourcePath: DUPLICATE_SOURCE, destinationPath: DUPLICATE_DEST }, expected: 'success' },
   // A mesh the delete itself loads from disk is still held by its load request (LoaderImport on HiResMeshDescription and
   // RB_BodySetup_0). Deleting it then made the engine's two reference checks disagree, and the engine ran every later
