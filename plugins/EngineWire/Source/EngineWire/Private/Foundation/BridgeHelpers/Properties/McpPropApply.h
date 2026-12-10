@@ -65,7 +65,9 @@ static inline bool McpApplyJsonValueUnheld(void *TargetContainer, FProperty *Pro
 static inline bool ApplyJsonValueToProperty(void *TargetContainer, FProperty *Property,
                                             const TSharedPtr<FJsonValue> &ValueField,
                                             FString &OutError) {
-  // A reference the write adds anywhere in the value (a struct's export text, an element) is held to the caller.
+  // A reference the write adds anywhere in the value (a struct's export text, an element) is held to the caller,
+  // a failed write's too: the engine's struct converter keeps the fields it set before the one it could not.
   const McpPropRefGuard::FGuard Refs(TargetContainer, Property);
-  return McpApplyJsonValueUnheld(TargetContainer, Property, ValueField, OutError) && Refs.Held(OutError);
+  const bool bWritten = McpApplyJsonValueUnheld(TargetContainer, Property, ValueField, OutError);
+  return Refs.Held(OutError) && bWritten;
 }

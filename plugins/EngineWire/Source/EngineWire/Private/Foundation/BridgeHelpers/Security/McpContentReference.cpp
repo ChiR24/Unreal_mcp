@@ -38,7 +38,7 @@ FString CutKindPrefix(const FString& Token)
 	return Token.Mid(Colon + 1);
 }
 
-void AddRooted(const FString& Raw, TArray<FString>& Out)
+void AddRooted(const FString& Raw, TArray<FString>& Out, TSet<FString>& Seen)
 {
 	FString Token = CutKindPrefix(Raw);
 	// A URL's or a network share's double separator is not a content path, whichever slash it is written with.
@@ -61,9 +61,16 @@ void AddRooted(const FString& Raw, TArray<FString>& Out)
 	{
 		return;
 	}
-	if (McpIsUnrealRootedCandidate(Token))
+	if (!McpIsUnrealRootedCandidate(Token))
 	{
-		Out.AddUnique(Token);
+		return;
+	}
+	// A set beside the ordered list: a search of the list per path was quadratic in a long script or comment.
+	bool bSeen = false;
+	Seen.Add(Token, &bSeen);
+	if (!bSeen)
+	{
+		Out.Add(Token);
 	}
 }
 } // namespace
@@ -92,6 +99,7 @@ FString UnwrapExportText(const FString& Value)
 TArray<FString> EmbeddedRootedPaths(const FString& Value)
 {
 	TArray<FString> Paths;
+	TSet<FString> Seen;
 	int32 Start = 0;
 	for (int32 Index = 0; Index <= Value.Len(); ++Index)
 	{
@@ -101,7 +109,7 @@ TArray<FString> EmbeddedRootedPaths(const FString& Value)
 		}
 		if (Index > Start)
 		{
-			AddRooted(Value.Mid(Start, Index - Start), Paths);
+			AddRooted(Value.Mid(Start, Index - Start), Paths, Seen);
 		}
 		Start = Index + 1;
 	}
@@ -123,6 +131,18 @@ TArray<FString> ListPieces(const FString& Value)
 	}
 	Pieces.RemoveAll([](const FString& Piece) { return Piece.IsEmpty(); });
 	return Pieces;
+}
+
+bool IsOnePath(const FString& Value)
+{
+	for (const TCHAR Char : Value)
+	{
+		if (FChar::IsWhitespace(Char) || FCString::Strchr(TEXT(",;|'\"<>*?"), Char))
+		{
+			return false;
+		}
+	}
+	return !Value.IsEmpty();
 }
 
 bool IsUnderFixedRoot(const FString& CanonicalPath)

@@ -68,7 +68,8 @@ void CollectString(const FString& Text, const FString& Key, FScanState& State)
 	const FString Canonical = McpCanonicalizeContentPath(Trimmed, false);
 	if (!Canonical.IsEmpty())
 	{
-		AddPath(Canonical, State);
+		// Checked whole either way, but a list ("/Game/TeamA/X, /Game/TeamA/Y") is no one path a handler targets.
+		AddPath(Canonical, State, McpContentReference::IsOnePath(Canonical));
 	}
 	// Paths written inside the value: a type spec (Object:/Game/X/BP_A), a list, a command, code or prose. A handler
 	// that parses the value reaches them, so each is held to the prefixes like a whole value, whatever the key. Here

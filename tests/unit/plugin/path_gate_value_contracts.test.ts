@@ -9,6 +9,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { sliceBetween } from './plugin-contract-fixtures.js';
 
 const privateRoot = resolve(process.cwd(), 'plugins/EngineWire/Source/EngineWire/Private');
 const code = (file: string): string =>
@@ -44,8 +45,7 @@ describe('path confinement reads values as handlers read them', () => {
     expect(code('Foundation/BridgeHelpers/Assets/McpAssetResolve.h')).toContain(RULE);
     const classes = code('Foundation/BridgeHelpers/Reflection/McpClassResolve.h');
     for (const lookup of ['ResolveUClass', 'McpFindTypeQuiet', 'McpSameNamedAssetPaths', 'ResolveClassByName', 'McpResolveStructByName', 'McpResolveEnumByName']) {
-      const start = classes.indexOf(`${lookup}(const`);
-      const body = classes.slice(start, classes.indexOf('\n}\n', start));
+      const body = sliceBetween(classes, `${lookup}(const`, '\n}\n');
       expect(/ActiveRequestPermitsReference|McpHeldType|McpHeldPath/u.test(body), lookup).toBe(true);
     }
     expect(code('MCP/Execute/Guidance/McpAssetNotFoundGuidance.cpp')).toContain('ActiveRequestPermitsPath');
@@ -55,7 +55,10 @@ describe('path confinement reads values as handlers read them', () => {
   it('both property writers hold the references a write adds', () => {
     for (const file of ['Foundation/BridgeHelpers/Properties/McpPropApply.h', 'Foundation/Reflection/McpPropertyReflectionUtilities.cpp']) {
       expect(code(file), file).toContain('McpPropRefGuard::FGuard Refs(TargetContainer, Property)');
-      expect(code(file), file).toContain('Refs.Held(OutError)');
+      // Held after every write, a failed one too: the engine's struct converter keeps the fields it set first.
+      expect(code(file), file).toMatch(/const bool bWritten = [^;]+;\s*return Refs\.Held\(OutError\) && bWritten;/u);
     }
+    // A soft path written as a struct is read as its path, not walked as the names it is stored in.
+    expect(code('Foundation/BridgeHelpers/Properties/McpPropRefGuard.h')).toContain('IsChildOf(TBaseStructure<FSoftObjectPath>::Get())');
   });
 });

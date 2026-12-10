@@ -98,7 +98,10 @@ FString CheckPackage(const FString& Value, const FString& Key, const FString& Pa
 			return FString::Printf(TEXT("'%s'%s is a redirector to content outside the paths this caller may use."), *Value, *Under);
 		}
 	}
-	return FString();
+	// A chain still redirecting after the last hop checked (a long chain or a loop) leads somewhere unchecked.
+	return RedirectTarget(Hop).IsEmpty()
+		? FString()
+		: FString::Printf(TEXT("'%s'%s is a redirector chain longer than %d hops."), *Value, *Under, MaxRedirectHops);
 }
 
 // A file path inside a mounted content folder (an absolute one, or one relative to the project: Content/TeamB/X.uasset)

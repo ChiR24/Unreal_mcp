@@ -5,6 +5,7 @@
 #include "EngineWireSettings.h"
 #include "Components/ActorComponent.h"
 #include "Engine/Level.h"
+#include "Engine/World.h"
 #include "Foundation/McpCapabilityAuthorization.h"
 #include "Foundation/McpSecureTokenCompare.h"
 #include "GameFramework/Actor.h"
@@ -210,7 +211,10 @@ bool ActiveRequestPermitsObject(const UObject* Object)
 	const UActorComponent* Component = Cast<UActorComponent>(Object);
 	const AActor* Actor = Component ? Component->GetOwner() : Cast<AActor>(Object);
 	const UObject* Packaged = Actor && Actor->GetLevel() ? static_cast<const UObject*>(Actor->GetLevel()) : Object;
-	return ActiveRequestPermitsPath(Packaged->GetOutermost()->GetName());
+	const UPackage* Package = Packaged->GetOutermost();
+	// Play In Editor copies a map as UEDPIE_<n>_<Map> beside it; the copy is held to the map it was made from.
+	const FString Name = Package->GetName();
+	return ActiveRequestPermitsPath(Package->HasAnyPackageFlags(PKG_PlayInEditor) ? UWorld::RemovePIEPrefix(Name) : Name);
 }
 
 bool ActiveRequestPermitsReference(const FString& PackageName)

@@ -49,6 +49,16 @@ inline void CollectValue(const FProperty* Property, const void* Value, TMap<FStr
 	}
 	else if (const FStructProperty* Struct = CastField<FStructProperty>(Property))
 	{
+		// A soft path written as a struct (FSoftObjectPath, FSoftClassPath) keeps its path in names, not references.
+		if (Struct->Struct && Struct->Struct->IsChildOf(TBaseStructure<FSoftObjectPath>::Get()))
+		{
+			const FString Path = static_cast<const FSoftObjectPath*>(Value)->ToString();
+			if (!Path.IsEmpty())
+			{
+				Out.Add(Path, FRef{nullptr, Path});
+			}
+			return;
+		}
 		for (TFieldIterator<FProperty> It(Struct->Struct); It; ++It)
 		{
 			Collect(*It, Value, Out);
@@ -113,8 +123,8 @@ struct FGuard
 	FGuard(const FGuard&) = delete;
 	FGuard& operator=(const FGuard&) = delete;
 
-	// After a write that succeeded: false, with the property put back as it was and OutError naming the reference,
-	// when the write added a reference the caller may not reach.
+	// After a write, whether it succeeded or not: false, with the property put back as it was and OutError naming the
+	// reference, when the write added a reference the caller may not reach.
 	bool Held(FString& OutError) const
 	{
 		if (!Saved)

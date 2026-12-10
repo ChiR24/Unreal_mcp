@@ -22,6 +22,10 @@ TArray<FString> EmbeddedRootedPaths(const FString& Value);
 // the whole value, trimmed, when it holds no separator.
 TArray<FString> ListPieces(const FString& Value);
 
+// True when a rooted value is one path as a whole: it holds no list separator (',', ';', '|', a line break) and none
+// of the characters no package or object path may hold (whitespace, a quote, '<', '>', '*', '?').
+bool IsOnePath(const FString& Value);
+
 // True when a canonical path lies under a content root every editor has (/Game, /Engine, /Temp, /Niagara), so a
 // thread that cannot read mount state may still take it as content.
 bool IsUnderFixedRoot(const FString& CanonicalPath);

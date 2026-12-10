@@ -29,6 +29,8 @@ bool FMcpPathGateContentReferenceTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("a list's paths"), EmbeddedRootedPaths(TEXT("/Game/A/X, /Game/B/Y")).Num(), 2);
 	TestEqual(TEXT("no URL, share or native type"), EmbeddedRootedPaths(TEXT("https://x.y/Game/B //host/Game /Script/Engine.Actor")).Num(), 0);
 	TestEqual(TEXT("list pieces"), ListPieces(TEXT(" a, b;c|d\ne ")).Num(), 5);
+	TestTrue(TEXT("one path is one path"), IsOnePath(TEXT("/Game/B/Maps/L_B.L_B:PersistentLevel.Rock_1")));
+	TestFalse(TEXT("a list is not"), IsOnePath(TEXT("/Game/A/X,/Game/A/Y")) || IsOnePath(TEXT("/Game/A/X /Game/A/Y")));
 	TestTrue(TEXT("a relative path is path-shaped"), IsPathShaped(TEXT("TeamB/SM_Rock")));
 	TestFalse(TEXT("prose is not"), IsPathShaped(TEXT("image of a rock")));
 	TestTrue(TEXT("/Game is a fixed root"), IsUnderFixedRoot(TEXT("/Game/B/X")));
@@ -62,6 +64,10 @@ bool FMcpPathGatePrequeueScanTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("a type spec's path is read, not a target"), Spec.Paths.Contains(TEXT("/Game/TeamB/BP_B")) && Spec.Targets == 0);
 	TestFalse(TEXT("and refused"), CheckPaths(TeamA, Spec.Paths).bAllowed);
 	TestTrue(TEXT("a path inside a list under any key"), Scan(TEXT("assets"), TEXT("/Game/TeamA/X, /Game/TeamB/Y")).Paths.Contains(TEXT("/Game/TeamB/Y")));
+	const FMcpPayloadPathScan List = Scan(TEXT("assets"), TEXT("/Game/TeamA/X, /Game/TeamA/Y"));
+	TestTrue(TEXT("a list of the caller's own paths is checked"), List.Paths.Contains(TEXT("/Game/TeamA/Y")) && CheckPaths(TeamA, List.Paths).bAllowed);
+	TestEqual(TEXT("but is no target"), List.Targets, 0);
+	TestEqual(TEXT("one path is"), Scan(TEXT("assets"), TEXT("/Game/TeamA/X")).Targets, 1);
 	TSharedPtr<FJsonObject> Remap = MakeShared<FJsonObject>();
 	Remap->SetStringField(TEXT("/Game/TeamB/M_B"), TEXT("/Game/TeamA/M_A"));
 	TSharedPtr<FJsonObject> Keyed = MakeShared<FJsonObject>();
@@ -85,6 +91,17 @@ bool FMcpPathGateResolvedValuesTest::RunTest(const FString& Parameters)
 	UMaterial* Theirs = Fixture.Make<UMaterial>(Fixture.TeamB, TEXT("M_PathGateProbe"));
 	UObjectRedirector* Redirector = Fixture.Make<UObjectRedirector>(Fixture.TeamA, TEXT("R_PathGateProbe"));
 	Redirector->DestinationObject = Theirs;
+	// A chain inside the caller's own folder longer than the hops checked ends where no check judged it. (Not a loop:
+	// the engine's own resolve of a redirector follows it without end.)
+	UObject* ChainEnd = Fixture.Make<UMaterial>(Fixture.TeamA, TEXT("M_PathGateChainEnd"));
+	for (int32 Hop = 9; Hop >= 1; --Hop)
+	{
+		UObjectRedirector* Link = Fixture.Make<UObjectRedirector>(Fixture.TeamA, FString::Printf(TEXT("R_PathGateChain%d"), Hop));
+		Link->DestinationObject = ChainEnd;
+		ChainEnd = Link;
+	}
+	UObjectRedirector* ToOwn = Fixture.Make<UObjectRedirector>(Fixture.TeamA, TEXT("R_PathGateOwn"));
+	ToOwn->DestinationObject = Fixture.Make<UMaterial>(Fixture.TeamA, TEXT("M_PathGateOwn"));
 	const FString RelativeB = FMcpPathGateFixture::Relative(Fixture.TeamB);
 	const auto Refusal = [](const FString& Key, const FString& Value)
 	{
@@ -101,6 +118,9 @@ bool FMcpPathGateResolvedValuesTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("one rooted at its mount, existing or not"), Refusal(TEXT("parentClass"), TEXT("Game/") + RelativeB + TEXT("/Nothing")).IsEmpty());
 		TestFalse(TEXT("a redirector in the caller's folder to theirs"), Refusal(TEXT("objectPath"), FMcpPathGateFixture::PathOf(Redirector)).IsEmpty());
 		TestTrue(TEXT("without naming where it points"), !Refusal(TEXT("objectPath"), FMcpPathGateFixture::PathOf(Redirector)).Contains(TEXT("TeamB")));
+		TestTrue(TEXT("a chain of nine redirectors in the caller's folder"),
+			Refusal(TEXT("objectPath"), FMcpPathGateFixture::PathOf(ChainEnd)).Contains(TEXT("redirector chain longer than")));
+		TestTrue(TEXT("a redirector to the caller's own content"), Refusal(TEXT("objectPath"), FMcpPathGateFixture::PathOf(ToOwn)).IsEmpty());
 		TestTrue(TEXT("a relative path naming nothing"), Refusal(TEXT("name"), RelativeB + TEXT("/M_New")).IsEmpty());
 		TestTrue(TEXT("a bare name"), Refusal(TEXT("name"), TEXT("M_PathGateProbe")).IsEmpty());
 		TestTrue(TEXT("free text and a MIME type"), Refusal(TEXT("note"), TEXT("a rock, image/png")).IsEmpty());
