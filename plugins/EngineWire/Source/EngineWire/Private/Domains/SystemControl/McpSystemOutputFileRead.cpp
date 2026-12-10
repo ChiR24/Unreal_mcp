@@ -144,9 +144,24 @@ bool SendText(const FReadReply& Reply, const TSharedPtr<FJsonObject>& Payload, c
   Payload->TryGetNumberField(TEXT("offset"), OffsetNumber);
   Payload->TryGetNumberField(TEXT("maxChars"), MaxNumber);
   const int32 Offset = int32(FMath::Clamp(OffsetNumber, 0.0, double(Text.Len())));
-  const int32 Count = FMath::Min(int32(FMath::Clamp(MaxNumber, 1.0, double(MaxTextChars))), Text.Len() - Offset);
+  int32 Count = FMath::Min(int32(FMath::Clamp(MaxNumber, 1.0, double(MaxTextChars))), Text.Len() - Offset);
+  // The reply masks every string once more. A page cut between a marker and its masked value ("Authorization: Ba")
+  // would be masked again and outgrow its count, so the next page would repeat text: the page ends where that second
+  // pass would first change it, and the next one starts there.
+  FString Page = Text.Mid(Offset, Count);
+  for (FString Again = McpMaskSecrets(Page); Again != Page; Again = McpMaskSecrets(Page)) {
+    int32 Same = 0;
+    while (Same < Page.Len() && Same < Again.Len() && Page[Same] == Again[Same]) {
+      ++Same;
+    }
+    if (Same == 0 || Same >= Count) {
+      break;
+    }
+    Count = Same;
+    Page.LeftInline(Count);
+  }
   Resp->SetStringField(TEXT("kind"), TEXT("text"));
-  Resp->SetStringField(TEXT("text"), Text.Mid(Offset, Count));
+  Resp->SetStringField(TEXT("text"), Page);
   Resp->SetNumberField(TEXT("offset"), Offset);
   Resp->SetNumberField(TEXT("returned"), Count);
   Resp->SetNumberField(TEXT("totalChars"), Text.Len());

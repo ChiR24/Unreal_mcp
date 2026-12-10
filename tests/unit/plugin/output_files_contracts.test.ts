@@ -56,6 +56,17 @@ describe('output files', () => {
     expect(masked).toBeLessThan(source.indexOf('SetNumberField(TEXT("totalChars"), Text.Len())'));
   });
 
+  // Every reply string is masked once more on its way out. A page cut between a name and its masked value
+  // ("token=[R") was masked again and outgrew its count, so returned and nextOffset no longer matched the text sent.
+  it('a page ends before any text the reply\'s own masking pass would change', () => {
+    const source = code(join(DIR, 'McpSystemOutputFileRead.cpp'));
+    const again = source.indexOf('McpMaskSecrets(Page)');
+    expect(again).toBeGreaterThan(source.indexOf('FString Page = Text.Mid(Offset, Count);'));
+    expect(again).toBeLessThan(source.indexOf('SetStringField(TEXT("text"), Page)'));
+    expect(source.indexOf('Page.LeftInline(Count);')).toBeGreaterThan(again);
+    expect(source.indexOf('SetNumberField(TEXT("returned"), Count)')).toBeGreaterThan(source.indexOf('Page.LeftInline(Count);'));
+  });
+
   // The picture path read width, height and returnBase64 through the screenshot resolver, inputs its record does not
   // declare (the gateway refuses them). It reads resolution alone, the box it declares.
   it('a picture is fitted inside the declared resolution alone', () => {
