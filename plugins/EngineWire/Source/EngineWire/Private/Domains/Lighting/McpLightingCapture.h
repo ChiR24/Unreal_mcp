@@ -1,10 +1,10 @@
 // Copyright (c) 2025 EngineWire Contributors
-// A scene capture that renders as the level's own view does. A scene capture keeps no view state unless asked, and
-// without one it has no eye adaptation (the exposure volume is ignored: the frame is drawn at an exposure of 1) and no
-// history for temporal effects such as volumetric fog. This one keeps its state and renders until two frames in a row
-// agree (their mean brightness within 0.5%, at most 16 frames) with nothing left building (shaders, meshes, textures:
-// McpLook::FinishBuilding): eye adaptation moves at its own speed, so a fixed number
-// of frames would not say it has settled. The last frame is returned; empty when the target has no resource.
+// A frame of the view drawn as the player's own screen draws it, for the lighting tools to measure: the look's capture
+// (McpLook::Capture), which keeps its view state (eye adaptation, temporal history, volumetric fog), sizes the scene
+// textures to the frame, holds the world's clock, captures the real-time sky light whole, waits for what the scene
+// still builds, and writes the final colour as the screen gets it (sRGB of the light). A capture of its own lacked
+// those, and a 256x144 frame read about half a stop darker than the same view on screen. Source is SCS_FinalColorLDR
+// (the final colour) or SCS_SceneColorHDR (the scene's light before the tone mapper); empty when nothing renders.
 #pragma once
 
 #include "CoreMinimal.h"

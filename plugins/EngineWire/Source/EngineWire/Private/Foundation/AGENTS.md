@@ -48,6 +48,7 @@ domain-local copy of reflection, path, JSON, or response helpers.
 | Make a folder and a name into a new asset's package path, refusing a bad name (`ValidateAssetCreationPath` rewrites one) | `BridgeHelpers/Assets/McpAssetCreation.h` `McpBuildValidatedAssetPath` |
 | Spawn an actor; the level's actor of a class by label or name, or spawned when missing | `BridgeHelpers/Actors/McpActorSpawnHelpers.h` (`SpawnActorInActiveWorld`, `McpFindActorByNameOrClass`, `McpFindOrSpawnActor`) |
 | An actor's component by its object name or the property that holds it; the event a Blueprint can override under a name | `BridgeHelpers/Blueprints/McpBPActorBinding.h` (`McpFindActorComponent`, `McpFindComponentProperty`, `McpFindOverridableEvent`) |
+| The component a caller named (object name or path, the actor's property that holds it, or a class it has one of), and the refusal listing the actor's components | `BridgeHelpers/Properties/McpComponentNames.h` (`McpFindComponentExactly`, `McpNoComponentMessage`); `FindComponentByName` (`McpComponentLookup.h`) adds the prefix and path fallbacks |
 | Find an actor by name or label | `HandlerUtils/McpHandlerUtilsActionsPaths.h` `McpHandlerUtils::FindActorByName` |
 | The editor and engine headers the Environment and Inspect domains build on, as one include set | `BridgeHelpers/McpEditorIncludeSet.h` |
 | Load / compile BP, SCS lookup, BP paths | `BridgeHelpers/Blueprints/{McpBPAssetLoad,McpBPCompileHelpers,McpScsLookup,McpBPPaths}.h` |

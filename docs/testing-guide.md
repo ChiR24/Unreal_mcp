@@ -76,7 +76,7 @@ A capability that needs consent carries it on the case, not in `arguments`:
 }
 ```
 
-Optional fields: `assertions` (checks on response paths such as `structuredContent.result.assetPath`, with the operators `equals`, `approximately`, `includes`, `notIncludes`, `length`, `minLength`, `includesObject` and `gte`), `captureResult` (save a value for later cases as `${captured:key}`; with `optional: true` a field the reply lacks leaves out any argument that is just that placeholder), and `timeoutMs`. Use unique names and clean up what a suite creates. Suites end with `runToolTests('<suite-name>', cases)`.
+Optional fields: `assertions` (checks on response paths such as `structuredContent.result.assetPath`, with the operators `equals`, `approximately`, `includes`, `notIncludes`, `length`, `minLength`, `includesObject`, `notIncludesObject` and `gte`), `captureResult` (save a value for later cases as `${captured:key}`; with `optional: true` a field the reply lacks leaves out any argument that is just that placeholder), and `timeoutMs`. Use unique names and clean up what a suite creates. Suites end with `runToolTests('<suite-name>', cases)`.
 
 ### Expectations
 
