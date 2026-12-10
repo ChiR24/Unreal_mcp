@@ -16,6 +16,12 @@ import { GROOM_RECORDS } from './groom.data.js';
 import { CLOTH_DATAFLOW_RECORDS } from './cloth-dataflow.data.js';
 import { MUTABLE_RECORDS } from './mutable.data.js';
 import { FACIAL_RECORDS } from './facial.data.js';
+import { AUTO_RIG_RECORDS } from './auto-rig.data.js';
+import { RAGDOLL_RECORDS } from './ragdoll.data.js';
+import { LOCOMOTION_RECORDS } from './locomotion.data.js';
+import { PHYSICS_ANIMATION_RECORDS } from './physics-animation.data.js';
+import { STYLIZED_RIG_RECORDS } from './stylized-rig.data.js';
+import { METAHUMAN_RIG_RECORDS } from './metahuman-rig.data.js';
 import { applyFolds } from '../../shared/fold.js';
 import { ANIMATION_PHYSICS_FOLDS } from '../../folds/animation-physics.folds.js';
 
@@ -32,6 +38,12 @@ export const ANIMATION_PHYSICS_UNFOLDED_SOURCES: readonly CapabilityRecordSource
   ...CLOTH_DATAFLOW_RECORDS,
   ...MUTABLE_RECORDS,
   ...FACIAL_RECORDS,
+  ...AUTO_RIG_RECORDS,
+  ...RAGDOLL_RECORDS,
+  ...LOCOMOTION_RECORDS,
+  ...PHYSICS_ANIMATION_RECORDS,
+  ...STYLIZED_RIG_RECORDS,
+  ...METAHUMAN_RIG_RECORDS,
 ];
 
 export const ANIMATION_PHYSICS_SOURCES: readonly CapabilityRecordSource[] = applyFolds(ANIMATION_PHYSICS_UNFOLDED_SOURCES, ANIMATION_PHYSICS_FOLDS, 'animation_physics');
