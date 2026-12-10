@@ -29,7 +29,10 @@ TSharedPtr<FJsonValue> ToPath(UWorld* World, const TSharedPtr<FJsonValue>& Value
     {
         return Value;
     }
-    const AActor* Actor = McpActorAnsweringTo(World, Name);
+    // Only an actor the caller may see answers: one in a level outside a path-restricted caller's prefixes is no actor
+    // to it, so the name stays as given and is refused as a name no actor has. Resolved there, its full path reached
+    // the caller in the refusal of the write.
+    const AActor* Actor = FindActorByNameInWorldForMcp(World, Name, true);
     return Actor ? MakeShared<FJsonValueString>(Actor->GetPathName()) : Value;
 }
 }
