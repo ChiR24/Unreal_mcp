@@ -35,15 +35,21 @@ const FName MmSession(TEXT("EngineWireMatchmakingTest"));
 int32 GMmRounds = 0; // rounds running: their instances are shut down only when none is
 
 // The round's own instances shut down once its session is gone (or after 10 s), unless another round has started.
-void ShutDownInstances(IOnlineSessionPtr Host, const TArray<FName>& Names)
+// The wait holds the host weakly: a subsystem's Shutdown ensures it is the last owner of each interface, and rounds run
+// back to back left one wait holding the host while an earlier one destroyed it.
+void ShutDownInstances(const IOnlineSessionPtr& Host, const TArray<FName>& Names)
 {
 	const double Until = FPlatformTime::Seconds() + 10.0;
-	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Host, Names, Until](float) mutable {
-		if (Host.IsValid() && Host->GetNamedSession(MmSession) && FPlatformTime::Seconds() < Until)
+	const TWeakPtr<IOnlineSession, ESPMode::ThreadSafe> WeakHost = Host;
+	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([WeakHost, Names, Until](float) {
+		if (FPlatformTime::Seconds() < Until)
 		{
-			return true;
+			const IOnlineSessionPtr Pinned = WeakHost.Pin();
+			if (Pinned.IsValid() && Pinned->GetNamedSession(MmSession))
+			{
+				return true;
+			}
 		}
-		Host.Reset();
 		FOnlineSubsystemModule* Module = FModuleManager::GetModulePtr<FOnlineSubsystemModule>(TEXT("OnlineSubsystem"));
 		for (const FName& Name : Names)
 		{
