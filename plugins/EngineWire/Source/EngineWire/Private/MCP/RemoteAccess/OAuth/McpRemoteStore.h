@@ -3,9 +3,11 @@
 #include "CoreMinimal.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 
-// The authorization server's state. Every secret it hands out (code, access token, refresh token, connect link) is kept
-// only as its SHA-256; grants and registered clients persist in Saved/MCP/remote-access.json, access tokens and codes
-// live in memory (a restart costs an app one refresh).
+// The authorization server's state. Codes, access tokens, refresh tokens and connect links are looked up only by their
+// SHA-256; the one raw secret it holds is an approved sign-in's code, in memory until the sign-in page hands it to the
+// app's redirect (FMcpRemotePending::Code). Grants persist in Saved/MCP/remote-access.json (McpRemoteStoreFile.cpp) and
+// apps that registered themselves in Saved/MCP/remote-clients.json (McpRemoteRegister.cpp); sign-ins, links, codes and
+// access tokens live in memory (a restart costs an app one refresh).
 
 /** What an approval lets an app do: scopes from read, write and destructive (never admin, as for scoped tokens), and
  *  the folders it may touch (none: everywhere). */
