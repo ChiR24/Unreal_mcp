@@ -35,7 +35,9 @@ void FMcpNativeTransport::HandleConnection(FSocket* ClientSocket, bool bRemote)
 		{
 			// Route through the store so auto-generation and token-file persistence
 			// are handled consistently and the effective token is fail-closed.
-			const FString EffectiveToken = McpCapabilityTokenStore::ResolveEffectiveToken(Settings);
+			// The capability token belongs to the local door: the remote door never
+			// takes it, so a remote caller is held only to its own principal.
+			const FString EffectiveToken = bRemote ? FString() : McpCapabilityTokenStore::ResolveEffectiveToken(Settings);
 
 			// Empty client token is rejected outright; the remaining comparison
 			// is constant-time so a timing oracle cannot leak how much of the
@@ -44,12 +46,13 @@ void FMcpNativeTransport::HandleConnection(FSocket* ClientSocket, bool bRemote)
 			// so a scoped token authenticates here with narrower authority.
 			// CRITICAL: EffectiveToken.IsEmpty() is checked FIRST so an empty
 			// store (e.g. write-failed) rejects before empty-vs-empty could pass.
-			const bool bLegacyTokenMatch =
+			const bool bLegacyTokenMatch = !bRemote &&
 				McpConstantTimeTokenEquals(HttpReq.CapabilityToken, EffectiveToken);
 			const FMcpCapabilityPrincipal Principal =
 				McpResolveNativePrincipal(HttpReq.CapabilityToken);
 			McpRemoteDoor::NoteCaller(Principal);
-			// The remote door never takes the capability token, so an editor without one still serves signed-in apps.
+			// The local door needs its capability token to exist (fail closed); the remote door needs an authenticated
+			// remote principal, so an editor without a capability token still serves signed-in apps.
 			if ((!bRemote && EffectiveToken.IsEmpty()) || HttpReq.CapabilityToken.IsEmpty() || !Principal.bAuthenticated)
 			{
 				UE_LOG(LogMcpNativeTransport, Warning, TEXT("Capability token mismatch - rejecting connection"));
