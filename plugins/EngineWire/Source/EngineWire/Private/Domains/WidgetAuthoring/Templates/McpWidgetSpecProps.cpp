@@ -16,7 +16,6 @@
 #include "Domains/WidgetAuthoring/Styling/McpWidgetStyleColor.h"
 #include "Engine/Texture2D.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
-#include "Materials/MaterialInterface.h"
 
 // The widget-level props of a widget spec node (see ...Spec.h); the tree walk and slots
 // live in ...Spec.cpp and ...SpecPlacement.cpp.
@@ -211,16 +210,8 @@ FString McpApplySpecWidgetProps(UWidget* Widget, const TSharedPtr<FJsonObject>& 
     if (TryParseVisibility(GetJsonStringField(Node, TEXT("visibility")), Visibility)) { Widget->SetVisibility(Visibility); }
     ApplyPanelProps(Widget, Node);
     ApplyInputProps(Widget, Node);
-    // A UI material draws the whole widget (its shape, rim and gradient), so it takes a plain image
-    // brush in place of any rounded box; callers validated the path (McpLoadSpecMaterial).
-    if (UMaterialInterface* Material = McpLoadSpecMaterial(GetJsonStringField(Node, TEXT("material"))))
-    {
-        FSlateBrush Brush;
-        Brush.SetResourceObject(Material);
-        Brush.DrawAs = ESlateBrushDrawType::Image;
-        if (UBorder* Border = Cast<UBorder>(Widget)) { Border->SetBrush(Brush); Border->SetBrushColor(FLinearColor::White); }
-        if (UImage* MaterialImage = Cast<UImage>(Widget)) { MaterialImage->SetBrush(Brush); }
-    }
+    // UI materials draw the whole widget in place of any rounded box; callers validated them (McpCheckSpecLooks).
+    McpApplySpecLooks(Widget, Node);
     UImage* Image = Cast<UImage>(Widget);
     FVector2D ImageSize;
     if (Image && PropPair(Node, TEXT("imageSize"), ImageSize))
