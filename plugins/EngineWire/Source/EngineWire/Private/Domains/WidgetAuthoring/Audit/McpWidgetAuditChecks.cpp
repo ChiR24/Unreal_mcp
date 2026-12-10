@@ -68,7 +68,7 @@ FFinding AuditFinding(const FString& Kind, int32 Severity, const FItem& Item, co
 } // namespace
 
 bool CheckScreen(const TArray<FItem>& Items, const TArray<FColor>& Pixels, FIntPoint Size, const FOptions& Options, TArray<FFinding>& Out,
-                 FString* OutError)
+                 FString* OutError, const WidgetAuthoringHelpers::FMcpTextLayers* Layers)
 {
     using McpDatalog::FValue;
     const FBox2D Screen(FVector2D::ZeroVector, FVector2D(Size));
@@ -104,7 +104,7 @@ bool CheckScreen(const TArray<FItem>& Items, const TArray<FColor>& Pixels, FIntP
     Facts.Add(TEXT("setting"), {FValue::Symbol(TEXT("min_target")), FValue::Float(Options.MinTarget)});
     Facts.Add(TEXT("setting"), {FValue::Symbol(TEXT("near_miss")), FValue::Float(Options.NearMissPx)});
     TMap<int32, FContrast> Contrast;
-    ReadContrast(Items, Pixels, Size, Facts, Contrast);
+    ReadContrast(Items, Pixels, Layers, Size, Facts, Contrast);
 
     McpDatalog::FEngine Rules;
     FString Error;
@@ -176,11 +176,15 @@ bool CheckScreen(const TArray<FItem>& Items, const TArray<FColor>& Pixels, FIntP
         }
         const FItem& Item = Items[I];
         FString Detail;
-        if (Section == 3)
+        if (Kind == TEXT("covered_text"))
+        {
+            Detail = TEXT("drawn under something opaque: none of its letters show");
+        }
+        else if (Section == 3)
         {
             const FContrast& Measured = Contrast[I];
-            Detail = FString::Printf(TEXT("%.1f:1 (%s on %s), under the %.1f:1 %s text needs"), Measured.Ratio, *Hex(Measured.Fore), *Hex(Measured.Back),
-                                     Need[I], Need[I] < 4.5 ? TEXT("large") : TEXT("normal"));
+            Detail = FString::Printf(TEXT("%.1f:1 (%s on %s%s), under the %.1f:1 %s text needs"), Measured.Ratio, *Hex(Measured.Fore), *Hex(Measured.Back),
+                                     Measured.bHalo ? TEXT(", its outline") : TEXT(""), Need[I], Need[I] < 4.5 ? TEXT("large") : TEXT("normal"));
         }
         else if (Kind == TEXT("off_screen"))
         {

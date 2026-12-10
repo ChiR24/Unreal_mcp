@@ -15,15 +15,16 @@ const HEX_LIST = { type: 'array', items: { type: 'string' } } as const;
 
 const LEDGER_SHAPE =
   'Each line is the leaf hash, a tab, and the entry as canonical JSON (keys sorted): index, time, principal, capability, tool, action, effect, status (ok, error, refused), errorCode, correlationId, paramKeys, params (BLAKE3 of the call\'s own 64-hex-digit nonce followed by the canonical JSON of the parameters it sent: their values never enter the log, and only the caller, given the nonce, can check them against it) and receipt (BLAKE3 of the receipt). ' +
-  'A leaf is BLAKE3(0x00 || entry bytes), an inner node BLAKE3(0x01 || left || right), split at the largest power of two as RFC 6962 does. Every execute receipt carries ledger {index, size, root, paramsNonce}: a client that keeps one root can later have any edit, removal or reordering of what came before it shown.';
+  'A leaf is BLAKE3(0x00 || entry bytes), an inner node BLAKE3(0x01 || left || right), split at the largest power of two as RFC 6962 does. Every execute receipt carries ledger {index, size, root, paramsNonce}: a client that keeps one root can later have any edit, removal or reordering of what came before it shown. ' +
+  'Every editor of the project writes the one log, in turn, each entry at the position it names, whichever editor wrote it.';
 
 const SUMMARY_OUT = {
   path: { type: 'string', description: 'The log file, absolute.' },
   size: { type: 'integer', description: 'Entries on disk.' },
   root: { type: 'string', description: 'The Merkle root of the entries as they read now (64 hex digits).' },
-  liveSize: { type: 'integer', description: 'Entries this editor holds in its own head (all it loaded and appended).' },
+  liveSize: { type: 'integer', description: 'Entries this editor holds in its own head: all it loaded and appended, and those the project\'s other editors appended since.' },
   liveRoot: { type: 'string', description: 'The root of this editor\'s own head: what the last receipt it sent named.' },
-  valid: { type: 'boolean', description: 'False when an entry no longer matches its leaf, entries were removed, reordered or added from outside, the disk no longer gives the head this editor holds, head.json is ahead of the log, or (verify_ledger) the anchor is not a prefix.' },
+  valid: { type: 'boolean', description: 'False when an entry no longer matches its leaf, entries were removed or reordered, the disk no longer gives the head this editor holds, head.json is ahead of the log, or (verify_ledger) the anchor is not a prefix.' },
   firstBadIndex: { type: 'integer', description: 'The first entry found wrong, when one is.' },
   problem: { type: 'string', description: 'What broke, in words, when valid is false.' },
   tornEntries: { type: 'array', items: { type: 'integer' }, description: 'Entries a full disk cut short before the ledger took such writes back off: the tree holds them as the bytes that reached the disk, so they still check against the root, but they are not whole entries. A line where such an entry ran into the next one gets its newline back the first time the log is checked.' },

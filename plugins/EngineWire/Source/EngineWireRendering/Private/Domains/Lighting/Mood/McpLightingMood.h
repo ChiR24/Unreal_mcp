@@ -9,7 +9,7 @@
 // until the frame's log-average brightness sits at the mood's key, and the Sky Light is scaled until the lighting
 // ratio (key plus fill over fill, per lit pixel, from a render with only the key and one with only the fill) is the
 // mood's. The audit renders again and holds the frame to the mood: its key, its ratio, clipped highlights and
-// crushed shadows, the key's warmth against the fill's, the sun's height, and one rig.
+// crushed shadows, the key's warmth against the fill's, a day sky not drawn as night, the sun's height, and one rig.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -95,10 +95,31 @@ struct FView {
   FVector Location;
   FRotator Rotation;
   double Fov = 90;
-  FIntPoint Size = FIntPoint(256, 144);
+  // A frame of a game window's size: rendered smaller, the same view reads darker than on screen (an arena's
+  // log-average 0.213 at 256x144, 0.233 at 640x360, 0.242 at 1280x720 against 0.239 on a 1280x720 screen).
+  FIntPoint Size = FIntPoint(1280, 720);
 };
 bool ResolveView(const FSpec &Spec, FView &Out, FString &OutWhy);
-double MeasureLogAverage(UWorld &World, const FView &View, double *OutClipped = nullptr, double *OutCrushed = nullptr);
+// Scene depth past this (cm) is the sky.
+constexpr float SkyDepth = 1.0e7f;
+// What the final frame shows beyond its log-average: the sky's share of the frame, the luminance of its darker fifth
+// (display-linear, as the frame's: clouds lit white over a sky drawn black lift an average, not this) and the actors
+// that draw a sky material over the Sky Atmosphere there ("SkyDome (M_SkyDome)"); and the surface pixels with a colour
+// channel at its top, by index (row by row at View.Size).
+struct FFrameRead {
+  double SkyShare = 0, SkyDarkerFifth = 0;
+  TArray<FString> SkyDrawnBy;
+  TArray<int32> ClippedAt;
+};
+// The frame's sky pixels: no surface within SkyDepth, or a primitive drawn as the sky (McpDrawsSky: a dome or sphere
+// with sky materials) nearest the camera there. Depth is the view's SCS_SceneDepth capture at View.Size.
+TBitArray<> SkyPixels(UWorld &World, const FView &View, const TArray<FLinearColor> &Depth, TArray<FString> &OutDrawn);
+// Which actors draw Pixels of View (indices row by row at View.Size), by share ("Floor (MI_Floor) 62%", the material
+// named where the actor draws with one): at most Max of them, each at least a tenth (McpLightingMoodPixels.cpp).
+TArray<FString> DrawnAt(UWorld &World, const FView &View, const TArray<int32> &Pixels, int32 Max = 3);
+// The frame's log-average; clipped and crushed shares are of the surfaces in view, the sky left out.
+double MeasureLogAverage(UWorld &World, const FView &View, double *OutClipped = nullptr, double *OutCrushed = nullptr,
+                         FFrameRead *OutRead = nullptr);
 // Renders the view lit by the key alone and by the fill alone. False when the scene shows no surface.
 bool MeasureRatio(UWorld &World, FRig &Rig, const FView &View, FFrame &Out);
 double Cct(const FLinearColor &LinearRgb);
@@ -107,6 +128,8 @@ inline double KeyTarget(double Key) { return 0.18 * FMath::Pow(2.0, Key); }
 // The audit's bounds: the frame within a third of a stop of the key, at most 1% of the surfaces in view clipped.
 constexpr double KeyToleranceStops = 1.0 / 3.0;
 constexpr double MaxClippedShare = 0.01;
+// In daylight the darker fifth of the sky in view sits at most this many stops under the key: darker, it reads as night.
+constexpr double MaxSkyStopsUnderKey = 2.0;
 // Sets the volume to manual exposure and solves its bias until the frame's log-average sits at Key; returns the stops off.
 double SolveExposure(UWorld &World, FRig &Rig, const FView &View, double Key, int32 &OutRenders);
 // Where the frame at the key clips more surfaces than the audit allows, lowers the bias within the key's tolerance to the

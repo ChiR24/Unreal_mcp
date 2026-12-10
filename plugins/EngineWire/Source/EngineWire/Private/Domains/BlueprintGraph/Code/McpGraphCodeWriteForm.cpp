@@ -114,7 +114,8 @@ bool FTranspiler::Body(const FSExpr& Form, UEdGraphNode* InEntry)
         }
         Bindings.Add(TEXT("self"), Self[0]);
     }
-    return EntryBody(InEntry, Form, Start, Bindings);
+    // A Select of literals whose result nothing wired still gets them (Make Literal nodes).
+    return EntryBody(InEntry, Form, Start, Bindings) && SetWaitingLiterals(nullptr);
 }
 
 // A return node is matched by class: the menu calls it Add Return Node..., the node itself Return Node.

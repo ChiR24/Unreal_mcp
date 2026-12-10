@@ -129,6 +129,14 @@ FString FDecompiler::CallInner(int32 NodeIndex, const FBindings& Bindings)
     {
         Args.Pop();
     }
+    // A Create Event names the function it binds, which no pin holds; without it the writer made one that bound nothing.
+    if (!Node.Function.IsEmpty())
+    {
+        FPin Name;
+        Name.bText = true;
+        Name.Value = Node.Function;
+        Args.Add(TEXT(":Function ") + FormatDefault(Name));
+    }
     return Args.Num() > 0 ? Node.TypeId + TEXT(" ") + FString::Join(Args, TEXT(" ")) : Node.TypeId;
 }
 

@@ -522,12 +522,15 @@ uint32 GetTypeHash(const TArray<InElementType, InAllocatorType>& A)
     (EnumPtr)->SetEnums((Names), (CppForm))
 #endif
 
-// UImage::GetBrush and UButton::GetStyle arrive in 5.2; earlier engines expose the UPROPERTYs directly.
+// UImage::GetBrush, UImage::GetColorAndOpacity and UButton::GetStyle arrive in 5.2; earlier engines expose the
+// UPROPERTYs directly.
 #if ENGINE_MAJOR_VERSION > 5 || ENGINE_MINOR_VERSION >= 2
 #define MCP_UIMAGE_GET_BRUSH(Image) (Image)->GetBrush()
+#define MCP_UIMAGE_GET_COLOR(Image) (Image)->GetColorAndOpacity()
 #define MCP_UBUTTON_GET_STYLE(Button) (Button)->GetStyle()
 #else
 #define MCP_UIMAGE_GET_BRUSH(Image) (Image)->Brush
+#define MCP_UIMAGE_GET_COLOR(Image) (Image)->ColorAndOpacity
 #define MCP_UBUTTON_GET_STYLE(Button) (Button)->WidgetStyle
 #endif
 

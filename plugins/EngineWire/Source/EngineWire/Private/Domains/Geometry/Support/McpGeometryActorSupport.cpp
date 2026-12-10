@@ -13,6 +13,15 @@ AActor* SpawnPrimitiveOrReply(UEngineWireSubsystem* Self, const FString& Request
     const FTransform Transform = ReadTransformFromPayload(Payload);
     const FString GivenName = GetJsonStringField(Payload, TEXT("name"));
     const FString Name = GivenName.IsEmpty() ? FString(DefaultName) : GivenName;
+    // A name another actor answers to is refused, as spawn refuses it: a second actor under it leaves every later call
+    // by that name reaching one of the two (set_material by the name went to the old one, and the new one stood over it
+    // in the default material).
+    if (const AActor* Taken = GivenName.IsEmpty() ? nullptr : McpActorAnsweringTo(McpHandlerUtils::GetPlayOrEditorWorld(), GivenName))
+    {
+        DynMesh->MarkAsGarbage();
+        Self->SendAutomationError(Socket, RequestId, McpActorNameTakenMessage(GivenName, *Taken), TEXT("ACTOR_NAME_TAKEN"));
+        return nullptr;
+    }
     // One undo step: control_editor undo takes the new actor back out of the level.
     const FMcpScopedEditorTransaction Transaction(FText::Format(NSLOCTEXT("McpGeometry", "CreatePrimitive", "Create {0}"), FText::FromString(Name)),
                                                   EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
@@ -25,8 +34,8 @@ AActor* SpawnPrimitiveOrReply(UEngineWireSubsystem* Self, const FString& Request
     }
     OutResult = McpHandlerUtils::CreateResultObject();
     Transaction.DescribeInto(OutResult);
-    // A label another actor already carries stays ambiguous: the reply names this actor by its unique object name,
-    // and says why, so a later call by the label does not reach the older actor.
+    // The default label another actor may already carry: the reply names this actor by its unique object name, and
+    // says why, so a later call by the label does not reach the older actor.
     const FString Ref = McpActorRef(NewActor);
     OutResult->SetStringField(TEXT("name"), Ref);
     if (!Name.IsEmpty() && !Ref.Equals(Name, ESearchCase::IgnoreCase))
