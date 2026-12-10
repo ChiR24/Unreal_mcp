@@ -225,7 +225,7 @@ still warming or failed to load).
 A request of five words or more, one that describes what it wants rather than
 naming it, takes the reranker's own weights for such requests, which lean more
 on the encoder's cosine and less on the match rules.
-A request of four words or more whose hybrid ranking is unsure of its first
+A request of three words or more whose hybrid ranking is unsure of its first
 record is then read once more: a small cross-encoder
 (ms-marco-MiniLM-L-6-v2 tuned for this catalogue, int8, in the same folder)
 reads the request beside each of the hybrid ranking's first ten records and its
