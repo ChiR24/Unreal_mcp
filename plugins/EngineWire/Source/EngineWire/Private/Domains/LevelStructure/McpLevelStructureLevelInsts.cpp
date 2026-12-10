@@ -20,6 +20,8 @@
 #include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "PackedLevelActor/PackedLevelActor.h"
 #include "PackedLevelActor/PackedLevelActorBuilder.h"
+#include "UObject/Package.h"
+#include "UObject/StrongObjectPtr.h"
 #define MCP_HAS_PACKED_LEVEL_BUILDER 1
 #else
 #define MCP_HAS_PACKED_LEVEL_BUILDER 0
@@ -104,26 +106,31 @@ UBlueprint* NewPackedBlueprint(const TSoftObjectPtr<UBlueprint>& BPAsset, const 
     return BP;
 }
 
-// Packs the level into a throwaway Blueprint and counts what it holds, so an existing Blueprint is only
-// rewritten when the pack will really fill it (the builder empties and saves the target before it knows).
-// The throwaway Blueprint goes beside the target: asset creation refuses /Temp ("Path does not start with a valid root",
-// shown as a modal dialog), so a probe there always counted 0 and every repack of an existing Blueprint was refused.
-// OutLeft names the probe when it could not be deleted, so the reply says what was left in the folder.
-int32 ProbePackedInstanceCount(FPackedLevelActorBuilder& Builder, const TSoftObjectPtr<UWorld>& WorldAsset, const FString& Folder, FString& OutLeft)
+// Packs the level into a throwaway Blueprint and counts what it holds, so an existing Blueprint is only rewritten when
+// the pack will really fill it (the builder empties and saves the target before it knows). The throwaway lives in the
+// transient package, never as an asset: it needs no path the caller may write (a caller allowed only the level and the
+// Blueprint repacks too), nothing of it reaches a folder, and it goes when the count is read. Unset, with OutError,
+// when the probe could not pack: a failed probe is never taken for a level with nothing to pack.
+TOptional<int32> ProbePackedInstanceCount(FPackedLevelActorBuilder& Builder, const TSoftObjectPtr<UWorld>& WorldAsset, FString& OutError)
 {
-    const FString ProbeName = TEXT("McpPackProbe_") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
-    const FString ProbePath = Folder / ProbeName + TEXT(".") + ProbeName;
-    const TSoftObjectPtr<UBlueprint> Probe{FSoftObjectPath(ProbePath)};
-    FString Unused, UnusedCode;
-    UBlueprint* ProbeBP = NewPackedBlueprint(Probe, WorldAsset, Unused, UnusedCode);
-    int32 IsmComponents = 0;
-    // Counted on the Blueprint the update leaves (read back as the real call does), not the pointer taken before it.
-    const int32 Instances = ProbeBP && Builder.CreateOrUpdateBlueprint(WorldAsset, Probe, false, false)
-        ? CountPackedBlueprintInstances(Probe.LoadSynchronous(), IsmComponents) : 0;
-    if (ProbeBP && !McpSafeOperations::McpDeleteAssetAndFile(ProbePath))
+    UPackage* Transient = GetTransientPackage();
+    const TStrongObjectPtr<UBlueprint> Probe(McpNewBlueprint(Transient, MakeUniqueObjectName(Transient, UBlueprint::StaticClass(), TEXT("McpPackProbe")),
+                                                             APackedLevelActor::StaticClass()));
+    if (!Probe || !Probe->GeneratedClass)
     {
-        OutLeft = ProbePath;
+        OutError = TEXT("the Blueprint factory made no probe Blueprint");
+        return {};
     }
+    Probe->ClearFlags(RF_Standalone | RF_Transactional);
+    Probe->SetFlags(RF_Transient);
+    CastChecked<APackedLevelActor>(Probe->GeneratedClass->GetDefaultObject())->SetWorldAsset(WorldAsset);
+    // Counted on the Blueprint the update leaves (read back by its path, as the real call does).
+    const TSoftObjectPtr<UBlueprint> ProbeAsset(Probe.Get());
+    int32 IsmComponents = 0;
+    const bool bPacked = Builder.CreateOrUpdateBlueprint(WorldAsset, ProbeAsset, false, false);
+    const TOptional<int32> Instances = bPacked ? TOptional<int32>(CountPackedBlueprintInstances(ProbeAsset.Get(), IsmComponents)) : TOptional<int32>();
+    OutError = bPacked ? FString() : FString(TEXT("the engine's packer did not pack the level"));
+    Probe->MarkAsGarbage();
     return Instances;
 }
 #endif
@@ -235,13 +242,14 @@ bool HandleCreatePackedLevelActor(UEngineWireSubsystem* Subsystem, const FString
         return true;
     }
     const TSharedPtr<FPackedLevelActorBuilder> Builder = FPackedLevelActorBuilder::CreateDefaultBuilder();
-    FString ProbeLeft;
-    if (bExisted && ProbePackedInstanceCount(*Builder, WorldAsset, FPackageName::GetLongPackagePath(BPPackage), ProbeLeft) == 0)
+    FString ProbeError;
+    const TOptional<int32> Probed = bExisted ? ProbePackedInstanceCount(*Builder, WorldAsset, ProbeError) : TOptional<int32>();
+    if (bExisted && Probed.Get(0) == 0)
     {
-        Subsystem->SendAutomationError(Socket, RequestId, FString::Printf(
-            TEXT("%s has nothing to pack (no static meshes would reach the Blueprint), so the existing Blueprint '%s' was left unchanged%s."),
-            *Package, *BPPackage, ProbeLeft.IsEmpty() ? TEXT("") : *FString::Printf(TEXT("; the probe Blueprint %s could not be deleted"), *ProbeLeft)),
-            TEXT("NOTHING_TO_PACK"));
+        Subsystem->SendAutomationError(Socket, RequestId, Probed.IsSet()
+            ? FString::Printf(TEXT("%s has nothing to pack (no static meshes would reach the Blueprint), so the existing Blueprint '%s' was left unchanged."), *Package, *BPPackage)
+            : FString::Printf(TEXT("%s could not be packed to count what it holds (%s), so the existing Blueprint '%s' was left unchanged."), *Package, *ProbeError, *BPPackage),
+            Probed.IsSet() ? TEXT("NOTHING_TO_PACK") : TEXT("PACK_FAILED"));
         return true;
     }
     // Created here so the builder never opens its save-as dialog for a missing Blueprint.
@@ -273,10 +281,6 @@ bool HandleCreatePackedLevelActor(UEngineWireSubsystem* Subsystem, const FString
     // The level's meshes now draw as instances: their materials need the instanced mesh usage, saved
     // (materialUsageSet / materialUsageMissing).
     McpMaterialUsage::EnsureForBlueprintInstances(BP, true, *Result);
-    if (!ProbeLeft.IsEmpty())
-    {
-        Result->SetStringField(TEXT("probeLeft"), ProbeLeft); // the counting probe its delete did not remove
-    }
     Result->SetBoolField(TEXT("blueprintSaved"), bSave && !BP->GetOutermost()->IsDirty());
     const FString Message = FString::Printf(TEXT("Packed %s into %s (%d ISM components, %d instances)"), *Package, *BPObjectPath, IsmComponents, Instances);
     if (!GetJsonBoolField(Payload, TEXT("spawn"), true))

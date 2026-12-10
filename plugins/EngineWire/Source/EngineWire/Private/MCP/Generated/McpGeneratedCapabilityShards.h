@@ -87,5 +87,5 @@ inline const FMcpCapabilityShard& At(int32 Index)
 
 inline int32 TotalRecordCount() { return 727; }
 
-inline const TCHAR* CatalogRevision() { return TEXT("50264ea97693e28e"); }
+inline const TCHAR* CatalogRevision() { return TEXT("d786f5f226a467d7"); }
 }
