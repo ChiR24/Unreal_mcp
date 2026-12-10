@@ -158,7 +158,7 @@ Both routes negotiate MCP protocol versions `2025-11-25`, `2025-06-18` and `2025
 | **Listen Ports** | `8090,8091` | The WebSocket listener's ports |
 | **Require Capability Token** | on | Both routes refuse clients without the token |
 | **Capability Token** | empty | Your own token. When empty, the plugin generates one in `Saved/MCP/capability-token`. |
-| **Allow Non Loopback** | off | Let the WebSocket listener bind a LAN **Listen Host** (with **Require Capability Token** and **Enable Tls** on); the native server never leaves this machine and does not start on a LAN host |
+| **Allow Non Loopback** | off | Let the WebSocket listener bind a LAN **Listen Host** (with **Require Capability Token** and **Enable Tls** on). The native server never leaves this machine: with a LAN **Listen Host** it does not start, so keep **Listen Host** on loopback to use native MCP |
 | **Enable TLS** | off | `wss://` for the WebSocket listener, from PEM certificate and key files. UE 5.7 and later; on earlier engines a TLS listener refuses every connection |
 | **Max Client Requests / Tool Calls Per Minute** | `600` / `120` | Native HTTP limits per session; `0` disables |
 | **Max Messages / Automation Requests Per Minute** | `0` (off) | WebSocket limits per client |
