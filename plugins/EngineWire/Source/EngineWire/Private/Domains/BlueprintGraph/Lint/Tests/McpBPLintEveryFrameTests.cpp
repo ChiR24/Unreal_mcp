@@ -70,7 +70,7 @@ UK2Node_SwitchInteger* AddSwitch(UEdGraph* Graph, bool bDefault)
     return Switch;
 }
 
-UK2Node_CallFunction* AddPrint(UEdGraph* Graph)
+UK2Node_CallFunction* AddLintPrint(UEdGraph* Graph)
 {
     return AddCall(Graph, UKismetSystemLibrary::StaticClass(), GET_FUNCTION_NAME_CHECKED(UKismetSystemLibrary, PrintString));
 }
@@ -184,7 +184,7 @@ bool FMcpBPLintEveryFrameWaysTest::RunTest(const FString& Parameters)
     const FName SearchName = GET_FUNCTION_NAME_CHECKED(UGameplayStatics, GetAllActorsOfClass);
 
     // A Switch on Integer with only case 0: a value of 1 runs nothing, so the spawn on case 0 runs only some times.
-    UK2Node_CallFunction* Start = AddPrint(Graph);
+    UK2Node_CallFunction* Start = AddLintPrint(Graph);
     UK2Node_SwitchInteger* NoDefault = AddSwitch(Graph, false);
     UK2Node_SpawnActorFromClass* OnZero = AddNode<UK2Node_SpawnActorFromClass>(Graph);
     Schema->TryCreateConnection(Exec(Start, Then), Exec(NoDefault, Execute));
@@ -193,7 +193,7 @@ bool FMcpBPLintEveryFrameWaysTest::RunTest(const FString& Parameters)
              McpRunsEveryTime(Start).Contains(NoDefault) && !McpRunsEveryTime(Start).Contains(OnZero));
 
     // With the Default exit wired to where case 0 goes, that node runs every time.
-    UK2Node_CallFunction* StartDefault = AddPrint(Graph);
+    UK2Node_CallFunction* StartDefault = AddLintPrint(Graph);
     UK2Node_SwitchInteger* WithDefault = AddSwitch(Graph, true);
     UK2Node_CallFunction* Met = AddCall(Graph, UGameplayStatics::StaticClass(), SearchName);
     Schema->TryCreateConnection(Exec(StartDefault, Then), Exec(WithDefault, Execute));
@@ -202,7 +202,7 @@ bool FMcpBPLintEveryFrameWaysTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("case 0 and Default meet: every time"), McpRunsEveryTime(StartDefault).Contains(Met));
 
     // A Switch on an enum has a case for each value and no Default: where all its cases meet runs every time.
-    UK2Node_CallFunction* StartEnum = AddPrint(Graph);
+    UK2Node_CallFunction* StartEnum = AddLintPrint(Graph);
     FGraphNodeCreator<UK2Node_SwitchEnum> EnumCreator(*Graph);
     UK2Node_SwitchEnum* OnEnum = EnumCreator.CreateNode();
     OnEnum->SetEnum(StaticEnum<EComponentMobility::Type>());
@@ -225,9 +225,9 @@ bool FMcpBPLintEveryFrameWaysTest::RunTest(const FString& Parameters)
     // run reaches B, whichever way of the first Branch is walked first.
     for (const bool bBFirst : {true, false})
     {
-        UK2Node_CallFunction* Root = AddPrint(Graph);
+        UK2Node_CallFunction* Root = AddLintPrint(Graph);
         UK2Node_IfThenElse* Split = AddNode<UK2Node_IfThenElse>(Graph);
-        UK2Node_CallFunction* A = AddPrint(Graph);
+        UK2Node_CallFunction* A = AddLintPrint(Graph);
         UK2Node_CallFunction* B = AddCall(Graph, UGameplayStatics::StaticClass(), SearchName);
         UK2Node_IfThenElse* C = AddNode<UK2Node_IfThenElse>(Graph);
         Schema->TryCreateConnection(Exec(Root, Then), Exec(Split, Execute));
@@ -244,11 +244,11 @@ bool FMcpBPLintEveryFrameWaysTest::RunTest(const FString& Parameters)
 
     // Start -> Branch: true -> Print X (reads the game name) -> Print Z (reads the user name); false -> Print Y (reads the
     // game name). The game name is read every time; the user name only on one way.
-    UK2Node_CallFunction* ReadRoot = AddPrint(Graph);
+    UK2Node_CallFunction* ReadRoot = AddLintPrint(Graph);
     UK2Node_IfThenElse* Ways = AddNode<UK2Node_IfThenElse>(Graph);
-    UK2Node_CallFunction* PrintX = AddPrint(Graph);
-    UK2Node_CallFunction* PrintY = AddPrint(Graph);
-    UK2Node_CallFunction* PrintZ = AddPrint(Graph);
+    UK2Node_CallFunction* PrintX = AddLintPrint(Graph);
+    UK2Node_CallFunction* PrintY = AddLintPrint(Graph);
+    UK2Node_CallFunction* PrintZ = AddLintPrint(Graph);
     UK2Node_CallFunction* GameName = AddCall(Graph, UKismetSystemLibrary::StaticClass(), GET_FUNCTION_NAME_CHECKED(UKismetSystemLibrary, GetGameName));
     UK2Node_CallFunction* UserName = AddCall(Graph, UKismetSystemLibrary::StaticClass(), GET_FUNCTION_NAME_CHECKED(UKismetSystemLibrary, GetPlatformUserName));
     Schema->TryCreateConnection(Exec(ReadRoot, Then), Exec(Ways, Execute));
@@ -270,14 +270,14 @@ bool FMcpBPLintEveryFrameWaysTest::RunTest(const FString& Parameters)
 
     // Start -> Async Save Game to Slot: its then -> a print of the game name (runs now, every time the save starts); its
     // Completed -> a print of the user name (runs on a later frame, once the save is written).
-    UK2Node_CallFunction* AsyncRoot = AddPrint(Graph);
+    UK2Node_CallFunction* AsyncRoot = AddLintPrint(Graph);
     UEdGraphNode* Save = AddAsync(Graph, UAsyncActionHandleSaveGame::StaticClass()->FindFunctionByName(
                                              GET_FUNCTION_NAME_CHECKED(UAsyncActionHandleSaveGame, AsyncSaveGameToSlot)));
     UEdGraphPin* Completed = Save ? Save->FindPin(TEXT("Completed")) : nullptr;
     if (TestNotNull(TEXT("an Async Save Game to Slot node with a Completed exit"), Completed))
     {
-        UK2Node_CallFunction* OnThen = AddPrint(Graph);
-        UK2Node_CallFunction* OnDone = AddPrint(Graph);
+        UK2Node_CallFunction* OnThen = AddLintPrint(Graph);
+        UK2Node_CallFunction* OnDone = AddLintPrint(Graph);
         Schema->TryCreateConnection(Exec(AsyncRoot, Then), Exec(Save, Execute));
         Schema->TryCreateConnection(Exec(Save, Then), Exec(OnThen, Execute));
         Schema->TryCreateConnection(Completed, Exec(OnDone, Execute));
