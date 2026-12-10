@@ -1,5 +1,5 @@
 // The tunnel's files in Saved/MCP/tunnel/<server host>/. Each one is written whole to <name>.tmp and moved over the old
-// one.
+// one; a secret is created readable by this account only, before any of its bytes are written.
 #include "MCP/RemoteAccess/Tunnel/McpTunnelIdentity.h"
 
 #include "HAL/FileManager.h"
@@ -8,8 +8,16 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 
-#if PLATFORM_LINUX || PLATFORM_MAC
+#if PLATFORM_WINDOWS
+#include "Windows/WindowsHWrapper.h"
+#include "Windows/AllowWindowsPlatformTypes.h"
+#include <sddl.h>
+#include "Windows/HideWindowsPlatformTypes.h"
+#elif PLATFORM_LINUX || PLATFORM_MAC
+#include <errno.h>
+#include <fcntl.h>
 #include <sys/stat.h>
+#include <unistd.h>
 #endif
 
 namespace
@@ -21,6 +29,51 @@ FString ReadPart(const FString& Directory, const TCHAR* Name)
 	return Text;
 }
 
+// Creates Path, which must not exist, so that only this account can open it, and writes Bytes. The restriction comes
+// with the file: a handle another account opened before it was set would still read what is written after.
+bool WriteOwnerOnly(const FString& Path, const FTCHARToUTF8& Bytes)
+{
+#if PLATFORM_WINDOWS
+	// A protected DACL with a single entry, full access for the file's owner: nothing is inherited from Saved, which may
+	// sit on a drive every local account can read.
+	PSECURITY_DESCRIPTOR Descriptor = nullptr;
+	if (!::ConvertStringSecurityDescriptorToSecurityDescriptorW(L"D:P(A;;FA;;;OW)", SDDL_REVISION_1, &Descriptor, nullptr))
+	{
+		return false;
+	}
+	SECURITY_ATTRIBUTES Attributes;
+	Attributes.nLength = static_cast<DWORD>(sizeof(Attributes));
+	Attributes.lpSecurityDescriptor = Descriptor;
+	Attributes.bInheritHandle = 0;
+	const HANDLE File = ::CreateFileW(*Path, GENERIC_WRITE, 0, &Attributes, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+	::LocalFree(Descriptor);
+	if (File == INVALID_HANDLE_VALUE)
+	{
+		return false;
+	}
+	DWORD Written = 0;
+	const bool bWritten = ::WriteFile(File, Bytes.Get(), static_cast<DWORD>(Bytes.Length()), &Written, nullptr) != 0
+		&& Written == static_cast<DWORD>(Bytes.Length());
+	return ::CloseHandle(File) != 0 && bWritten;
+#elif PLATFORM_LINUX || PLATFORM_MAC
+	const int File = open(TCHAR_TO_UTF8(*Path), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, S_IRUSR | S_IWUSR);
+	if (File < 0)
+	{
+		return false;
+	}
+	bool bWritten = true;
+	for (int32 At = 0; bWritten && At < Bytes.Length();)
+	{
+		const ssize_t Count = write(File, Bytes.Get() + At, static_cast<size_t>(Bytes.Length() - At));
+		bWritten = Count > 0 || (Count < 0 && errno == EINTR);
+		At += Count > 0 ? static_cast<int32>(Count) : 0;
+	}
+	return close(File) == 0 && bWritten;
+#else
+	return false;   // no editor platform lands here; a secret is never written unrestricted
+#endif
+}
+
 // Secrets (the token, the private key, the route) are readable by this account only, as OpenTunnel's own clients keep
 // them. A failed write leaves the file before it as it was.
 bool WritePart(const FString& Directory, const TCHAR* Name, const FString& Text, bool bSecret = false)
@@ -28,18 +81,16 @@ bool WritePart(const FString& Directory, const TCHAR* Name, const FString& Text,
 	IFileManager& Files = IFileManager::Get();
 	const FString Path = FPaths::Combine(Directory, Name);
 	const FString Temp = Path + TEXT(".tmp");
-	if (!Files.MakeDirectory(*Directory, true) || !FFileHelper::SaveStringToFile(Text, *Temp, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+	Files.Delete(*Temp, false, true, true);
+	const bool bWritten = Files.MakeDirectory(*Directory, true) && (bSecret
+		? WriteOwnerOnly(FPaths::ConvertRelativePathToFull(Temp), FTCHARToUTF8(*Text))
+		: FFileHelper::SaveStringToFile(Text, *Temp, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM));
+	if (!bWritten || !Files.Move(*Path, *Temp, true, true))
 	{
+		Files.Delete(*Temp, false, true, true);
 		return false;
 	}
-#if PLATFORM_LINUX || PLATFORM_MAC
-	if (bSecret && chmod(TCHAR_TO_UTF8(*FPaths::ConvertRelativePathToFull(Temp)), S_IRUSR | S_IWUSR) != 0)
-	{
-		Files.Delete(*Temp);
-		return false;
-	}
-#endif
-	return Files.Move(*Path, *Temp, true, true);
+	return true;
 }
 
 bool DeletePart(const FString& Directory, const TCHAR* Name)
