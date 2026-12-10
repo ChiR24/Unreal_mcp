@@ -522,12 +522,15 @@ uint32 GetTypeHash(const TArray<InElementType, InAllocatorType>& A)
     (EnumPtr)->SetEnums((Names), (CppForm))
 #endif
 
-// UImage::GetBrush and UButton::GetStyle arrive in 5.2; earlier engines expose the UPROPERTYs directly.
+// UImage::GetBrush, UImage::GetColorAndOpacity and UButton::GetStyle arrive in 5.2; earlier engines expose the
+// UPROPERTYs directly.
 #if ENGINE_MAJOR_VERSION > 5 || ENGINE_MINOR_VERSION >= 2
 #define MCP_UIMAGE_GET_BRUSH(Image) (Image)->GetBrush()
+#define MCP_UIMAGE_GET_COLOR(Image) (Image)->GetColorAndOpacity()
 #define MCP_UBUTTON_GET_STYLE(Button) (Button)->GetStyle()
 #else
 #define MCP_UIMAGE_GET_BRUSH(Image) (Image)->Brush
+#define MCP_UIMAGE_GET_COLOR(Image) (Image)->ColorAndOpacity
 #define MCP_UBUTTON_GET_STYLE(Button) (Button)->WidgetStyle
 #endif
 
@@ -791,6 +794,20 @@ auto CustomVersionFormat(int32 Value)
 // As SetWidgetStyle does: the live Slate bar, when there is one, is brought up to date (a designer-only bar has none).
 #define MCP_UPROGRESSBAR_SET_STYLE(Bar, Style) ((Bar)->WidgetStyle = (Style), (Bar)->GetCachedWidget().IsValid() ? (Bar)->SynchronizeProperties() : void())
 #define MCP_UPROGRESSBAR_GET_FILL_COLOR(Bar) (Bar)->FillColorAndOpacity
+#endif
+#if MCP_HAS_UMG_SLIDER_STYLE_ACCESSORS
+#define MCP_USLIDER_GET_STYLE(Slider) (Slider)->GetWidgetStyle()
+#define MCP_USLIDER_SET_STYLE(Slider, Style) (Slider)->SetWidgetStyle(Style)
+#else
+#define MCP_USLIDER_GET_STYLE(Slider) (Slider)->WidgetStyle
+#define MCP_USLIDER_SET_STYLE(Slider, Style) ((Slider)->WidgetStyle = (Style), (Slider)->GetCachedWidget().IsValid() ? (Slider)->SynchronizeProperties() : void())
+#endif
+#if MCP_HAS_UMG_CHECKBOX_STYLE_ACCESSORS
+#define MCP_UCHECKBOX_GET_STYLE(Check) (Check)->GetWidgetStyle()
+#define MCP_UCHECKBOX_SET_STYLE(Check, Style) (Check)->SetWidgetStyle(Style)
+#else
+#define MCP_UCHECKBOX_GET_STYLE(Check) (Check)->WidgetStyle
+#define MCP_UCHECKBOX_SET_STYLE(Check, Style) ((Check)->WidgetStyle = (Style), (Check)->GetCachedWidget().IsValid() ? (Check)->SynchronizeProperties() : void())
 #endif
 
 // A skinned mesh following another's pose.

@@ -242,7 +242,7 @@ export const CINEMATIC_RECORDS: readonly CapabilityRecordSource[] = [
     'Add an event track to trigger events at specific frames.',
     { actorName: P.actorName, bindingGuid: A.bindingGuid, ...SECTION_RANGE }),
   trackRecord('sequence.cinematic.add_property_track', 'add_property_track',
-    'Add a property track to animate a specific property on a bound actor.',
+    'Add a property track to animate a specific property on a bound actor. A property of one of its components (a path through the component, or one only its root component has, such as a light\'s Intensity) is keyed on that component\'s own binding under the actor\'s, found or made, as Sequencer binds a component: the reply\'s bindingGuid is that binding and parentBindingGuid the actor\'s. A path into any other object is refused with PROPERTY_NOT_FOUND.',
     { property: { ...P.property, description: 'Property to animate, by name (Transform, Intensity...); required, or send it as propertyName (refused with INVALID_ARGUMENT when neither is sent).' }, actorName: P.actorName, bindingGuid: A.bindingGuid, propertyName: A.propertyName, propertyPath: A.propertyPath, propertyType: A.propertyType, ...SECTION_RANGE },
     { required: ['path'], example: { actorName: 'CineCameraActor_1', property: 'Transform' }, requiredOneOf: ['actorName', 'bindingGuid'] }),
 ];

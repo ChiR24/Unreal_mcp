@@ -22,6 +22,8 @@ struct FMcpCapturedResponse
 	bool bInRequest = false;
 	/** The errors the engine logged in those brackets before it was sent (a step that answers later is judged by them). */
 	TArray<FString> LoggedErrors;
+	/** And the warnings: the reply is taken before they are added to it, so a step that answers later carries them here. */
+	TArray<FString> LoggedWarnings;
 	/** When it arrived (FPlatformTime::Seconds): a step that answers later took until then, not until it was collected. */
 	double CapturedSeconds = 0.0;
 };
@@ -39,7 +41,8 @@ public:
 	/** True when `RequestId` is being captured; the reply is stored and must not be delivered. */
 	bool TryCapture(const FString& RequestId, bool bSuccess, const FString& Message,
 	                const TSharedPtr<FJsonObject>& Result, const FString& ErrorCode, bool bInRequest = false,
-	                const TArray<FString>& LoggedErrors = TArray<FString>());
+	                const TArray<FString>& LoggedErrors = TArray<FString>(),
+	                const TArray<FString>& LoggedWarnings = TArray<FString>());
 
 	/** Stop capturing and hand back what arrived (bCaptured false when nothing did). */
 	FMcpCapturedResponse End(const FString& RequestId);

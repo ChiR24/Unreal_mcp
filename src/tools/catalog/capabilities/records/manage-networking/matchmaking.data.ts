@@ -1,6 +1,6 @@
 /**
- * Matchmaking record (1 action), answered by the EngineWireOnline domain pack
- * (plugins/EngineWire/Source/EngineWireOnline/Private/Matchmaking/): test_matchmaking.
+ * Matchmaking record (1 action), answered by the EngineWireOnlineSessions domain pack
+ * (plugins/EngineWire/Source/EngineWireOnlineSessions/Private/Matchmaking/): test_matchmaking.
  */
 import type { CapabilityRecordSource, JsonObject } from '../../model.js';
 import { buildCoreRecord } from '../core/builder.js';

@@ -7,6 +7,8 @@
 // what a game window of that size shows.
 #include "Foundation/Viewport/McpEditorScreenshotSupport.h"
 
+#include "Engine/Engine.h"
+#include "Engine/TextureRenderTarget2D.h"
 #include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
 #include "HighResScreenshot.h"
@@ -167,4 +169,9 @@ bool ReadViewFrameForMcp(FViewport* Viewport, const TSharedPtr<FJsonObject>& Pay
         Pixel.A = 255;
     }
     return true;
+}
+
+void EncodeAsDisplayForMcp(UTextureRenderTarget2D& Target)
+{
+    Target.TargetGamma = GEngine ? GEngine->GetDisplayGamma() : 2.2f; // the viewport's own (FRenderTarget::GetDisplayGamma)
 }

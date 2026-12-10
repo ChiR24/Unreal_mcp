@@ -26,21 +26,23 @@ struct FTrack
 // Stuck: through the second half of the watch it stayed within a disc of StuckCm (or two agent widths) about where it
 // was on average then, and ended that half no farther than the disc's radius from where it began it: standing, or pushed
 // to and fro in a pile-up, which a path length would count as moving. A walker that kept going one way is not stuck
-// however short the half: a watch cut short on a slow renderer (4.8 s, 2.4 s a half) kept every steady walker inside
-// the disc, 370 cm from end to end.
+// however short the half: its way from first to last sample is most of the path it walked, at a walking pace. A watch
+// cut to 1.1 s on a slow renderer (0.55 s a half, 80 cm at 150 cm/s) called all thirty walkers of a promenade stuck.
 bool Stuck(const FTrack& Track, double From, double StuckCm)
 {
 	FVector Mean = FVector::ZeroVector;
-	const FVector* First = nullptr;
-	const FVector* Last = nullptr;
+	const TPair<double, FVector>* First = nullptr;
+	const TPair<double, FVector>* Last = nullptr;
+	double PathCm = 0.0;
 	int32 Count = 0;
 	for (const TPair<double, FVector>& Each : Track.Seen)
 	{
 		if (Each.Key >= From)
 		{
 			Mean += Each.Value;
-			First = First ? First : &Each.Value;
-			Last = &Each.Value;
+			PathCm += Last ? FVector::Dist2D(Last->Value, Each.Value) : 0.0;
+			First = First ? First : &Each;
+			Last = &Each;
 			++Count;
 		}
 	}
@@ -49,8 +51,14 @@ bool Stuck(const FTrack& Track, double From, double StuckCm)
 		return false;
 	}
 	Mean /= Count;
+	const double NetCm = FVector::Dist2D(First->Value, Last->Value);
+	const double Seconds = FMath::Max(Last->Key - First->Key, KINDA_SMALL_NUMBER);
+	if (NetCm >= 0.7 * PathCm && NetCm / Seconds >= 20.0)
+	{
+		return false;  // kept going one way
+	}
 	const double Reach = FMath::Max(StuckCm, 4.0 * Track.RadiusCm);
-	return FVector::Dist2D(*First, *Last) <= Reach &&
+	return NetCm <= Reach &&
 		!Track.Seen.ContainsByPredicate([&](const TPair<double, FVector>& Each) { return Each.Key >= From && FVector::Dist2D(Each.Value, Mean) > Reach; });
 }
 

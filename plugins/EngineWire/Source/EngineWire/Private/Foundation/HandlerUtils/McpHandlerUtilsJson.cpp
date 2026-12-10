@@ -75,7 +75,12 @@ void FilterRowsByListedNames(
         {
             continue;
         }
-        const int32 Match = Wanted.IndexOfByPredicate([&Name](const FString& W) { return W.Equals(Name, ESearchCase::IgnoreCase); });
+        // A row may also carry the name its owner's property gives it (a component's `property`).
+        FString Alias;
+        (*Object)->TryGetStringField(TEXT("property"), Alias);
+        const int32 Match = Wanted.IndexOfByPredicate([&Name, &Alias](const FString& W) {
+            return W.Equals(Name, ESearchCase::IgnoreCase) || (!Alias.IsEmpty() && W.Equals(Alias, ESearchCase::IgnoreCase));
+        });
         if (Match != INDEX_NONE)
         {
             Kept.Add(Row);

@@ -1,4 +1,5 @@
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "EngineUtils.h"
 #include "Serialization/JsonSerializer.h"
@@ -67,6 +68,16 @@ UObject* ResolveRuntimeRole(const FString& Role)
     return nullptr;
 }
 
+// A package that is on disk or holds an object. A load of an asset that does not exist leaves its package behind in
+// memory, empty, and a later lookup of that path answered with it: a property "not found on Package" for an asset that
+// was never there.
+static bool IsRealPackage(const UPackage* Package)
+{
+    bool bHolds = false;
+    ForEachObjectWithPackage(Package, [&bHolds](UObject*) { bHolds = true; return false; }, MCP_GET_OBJECTS_NO_NESTED);
+    return bHolds || FPackageName::DoesPackageExist(Package->GetName());
+}
+
 UObject* ResolveObjectFromPath(const FString& ObjectPath, FString* OutResolvedPath)
 {
     if (ObjectPath.IsEmpty())
@@ -116,6 +127,13 @@ UObject* ResolveObjectFromPath(const FString& ObjectPath, FString* OutResolvedPa
     if (Path.StartsWith(TEXT("/Game/")) || Path.StartsWith(TEXT("/Engine/")) || Path.StartsWith(TEXT("/Script/")) ||
         FPackageName::IsValidLongPackageName(FPackageName::ObjectPathToPackageName(Path), true))
     {
+        // Nothing is loaded from a package that is neither in memory nor on disk: the load would only make it, empty.
+        const FString PackageName = FPackageName::ObjectPathToPackageName(Path);
+        if (!FindPackage(nullptr, *PackageName) &&
+            !(FPackageName::IsValidLongPackageName(PackageName) && FPackageName::DoesPackageExist(PackageName)))
+        {
+            return nullptr;
+        }
         // Canonical asset resolution FIRST: LoadObject auto-resolves PackageName ->
         // PackageName.AssetName, returning a real asset (DataAsset/GE/...) as the object instead of
         // falling through to the UPackage fallback below. Additive: pure-package callers still reach
@@ -156,14 +174,16 @@ UObject* ResolveObjectFromPath(const FString& ObjectPath, FString* OutResolvedPa
             // Only a caller who named the package itself gets the package. A
             // missing object inside it answered as the package, so the next
             // error blamed a property "not found on Package".
-            if (PackagePath == Path)
+            if (PackagePath == Path && IsRealPackage(LoadedPackage))
             {
                 return Resolved(LoadedPackage);
             }
         }
 
         // Try StaticFindObject for engine assets that may not need package loading
-        if (UObject* Found = FindObject<UObject>(nullptr, *Path))
+        UObject* Found = FindObject<UObject>(nullptr, *Path);
+        const UPackage* FoundPackage = Cast<UPackage>(Found);
+        if (Found && (!FoundPackage || IsRealPackage(FoundPackage)))
         {
             return Resolved(Found);
         }

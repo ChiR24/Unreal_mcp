@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "Foundation/BridgeHelpers/Properties/McpComponentNames.h"
 
 #include "ComponentReregisterContext.h"
 #include "Components/ActorComponent.h"
@@ -16,41 +17,28 @@
 #include "GameFramework/Actor.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
 
+// The component ComponentName names (McpFindComponentExactly: object name or path, the actor's property that holds it,
+// or its class), else the first whose object name starts with it, else the first whose path contains it.
 static inline UActorComponent *
 FindComponentByName(AActor *Actor, const FString &ComponentName) {
-  if (!Actor || ComponentName.IsEmpty()) {
-    return nullptr;
+  if (UActorComponent *Exact = McpFindComponentExactly(Actor, ComponentName)) {
+    return Exact;
   }
-
   const ESearchCase::Type Ci = ESearchCase::IgnoreCase;
   UActorComponent *ContainsMatch = nullptr;
-  UActorComponent *StartsWithMatch = nullptr;
-
   TArray<UActorComponent *> Components;
-  Actor->GetComponents(Components);
-
+  if (Actor && !ComponentName.IsEmpty()) {
+    Actor->GetComponents(Components);
+  }
   for (UActorComponent *Component : Components) {
-    if (!Component) {
-      continue;
-    }
-    const FString Name = Component->GetName();
-    const FString Path = Component->GetPathName();
-    // Exact name, exact path, or a path ending in ".Needle" / ":Needle".
-    const int32 Sep = Path.Len() - ComponentName.Len() - 1;
-    if (Name.Equals(ComponentName, Ci) || Path.Equals(ComponentName, Ci) ||
-        (Sep >= 0 && Path.EndsWith(ComponentName, Ci) &&
-         (Path[Sep] == TEXT('.') || Path[Sep] == TEXT(':')))) {
+    if (Component && Component->GetName().StartsWith(ComponentName, Ci)) {
       return Component;
     }
-    if (!StartsWithMatch && Name.StartsWith(ComponentName, Ci)) {
-      StartsWithMatch = Component;
-    }
-    if (!ContainsMatch && Path.Contains(ComponentName, Ci)) {
+    if (Component && !ContainsMatch && Component->GetPathName().Contains(ComponentName, Ci)) {
       ContainsMatch = Component;
     }
   }
-
-  return StartsWithMatch ? StartsWithMatch : ContainsMatch;
+  return ContainsMatch;
 }
 
 /**

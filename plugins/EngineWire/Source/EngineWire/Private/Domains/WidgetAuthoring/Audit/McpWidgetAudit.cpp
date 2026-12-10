@@ -148,14 +148,16 @@ bool HandleWidgetAuthoringAudit(UEngineWireSubsystem& Subsystem, const FString& 
     {
         TArray<McpWidgetAudit::FItem> Items;
         TArray<FColor> Pixels;
+        FMcpTextLayers Layers;
         TArray<FString>* HiddenOut = FirstPixels.Num() == 0 ? &Hidden : nullptr;
-        if (!McpDrawWidget(WidgetBP, Size, Pixels, Error, [&Items, HiddenOut](UUserWidget& Widget, float) { Items = McpWidgetAudit::Collect(Widget, HiddenOut); }))
+        if (!McpDrawWidget(WidgetBP, Size, Pixels, Error, [&Items, HiddenOut](UUserWidget& Widget, float) { Items = McpWidgetAudit::Collect(Widget, HiddenOut); },
+                           &Layers))
         {
             Subsystem.SendAutomationError(Socket, RequestId, Error, TEXT("AUDIT_FAILED"));
             return true;
         }
         TArray<McpWidgetAudit::FFinding> Findings;
-        if (!McpWidgetAudit::CheckScreen(Items, Pixels, Size, Options, Findings, &Error))
+        if (!McpWidgetAudit::CheckScreen(Items, Pixels, Size, Options, Findings, &Error, &Layers))
         {
             Subsystem.SendAutomationError(Socket, RequestId, Error, TEXT("INTERNAL_ERROR"));
             return true;
