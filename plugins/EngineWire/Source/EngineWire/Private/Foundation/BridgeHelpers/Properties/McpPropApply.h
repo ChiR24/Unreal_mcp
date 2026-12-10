@@ -11,10 +11,12 @@ static inline bool ApplyJsonValueToProperty(void *TargetContainer, FProperty *Pr
 
 #include "Foundation/BridgeHelpers/Properties/McpPropApplyObjects.h"
 #include "Foundation/BridgeHelpers/Properties/McpPropApplyArrays.h"
+#include "Foundation/BridgeHelpers/Properties/McpPropRefGuard.h"
 
-static inline bool ApplyJsonValueToProperty(void *TargetContainer, FProperty *Property,
-                                            const TSharedPtr<FJsonValue> &ValueField,
-                                            FString &OutError) {
+// The write itself; ApplyJsonValueToProperty below holds what it references to the caller's paths.
+static inline bool McpApplyJsonValueUnheld(void *TargetContainer, FProperty *Property,
+                                           const TSharedPtr<FJsonValue> &ValueField,
+                                           FString &OutError) {
   OutError.Empty();
   if (!TargetContainer || !Property || !ValueField) {
     OutError = TEXT("Invalid target, property or value");
@@ -58,4 +60,12 @@ static inline bool ApplyJsonValueToProperty(void *TargetContainer, FProperty *Pr
   }
   OutError = TEXT("Unsupported property type for JSON assignment");
   return false;
+}
+
+static inline bool ApplyJsonValueToProperty(void *TargetContainer, FProperty *Property,
+                                            const TSharedPtr<FJsonValue> &ValueField,
+                                            FString &OutError) {
+  // A reference the write adds anywhere in the value (a struct's export text, an element) is held to the caller.
+  const McpPropRefGuard::FGuard Refs(TargetContainer, Property);
+  return McpApplyJsonValueUnheld(TargetContainer, Property, ValueField, OutError) && Refs.Held(OutError);
 }

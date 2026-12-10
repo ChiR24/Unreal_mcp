@@ -11,7 +11,8 @@ namespace McpAssetNotFoundGuidance
 /** The long package names among Arguments' path values that name no package on disk or in memory. */
 TArray<FString> MissingPaths(const TSharedPtr<FJsonObject>& Arguments);
 /** Up to Max asset object paths whose asset names come nearest Wanted's last path segment (case, separators and the
- *  usual prefixes such as WBP_ or SM_ ignored), nearest first; those holding it, or held by it, before edit distance. */
+ *  usual prefixes such as WBP_ or SM_ ignored), nearest first; those holding it, or held by it, before edit distance.
+ *  Only assets the active caller may reach (McpCapabilityPrincipal::ActiveRequestPermitsPath). */
 TArray<FString> Nearest(const FString& Wanted, int32 Max = 5);
 /** On a Receipt refused as not found (an errorCode holding NOT_FOUND or LOAD_FAILED, or INVALID_ASSET), for each missing
  *  path: a suggestion naming it and its nearest assets, under similarAssets. */

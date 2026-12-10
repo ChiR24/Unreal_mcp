@@ -1,6 +1,7 @@
 #include "Foundation/McpCapabilityAuthorization.h"
 
 #include "Foundation/BridgeHelpers/Security/McpAssetPathCanonical.h"
+#include "Foundation/BridgeHelpers/Security/McpContentReference.h"
 
 // Payload path collection for the pre-queue gate.
 //
@@ -37,7 +38,7 @@ struct FScanState
 	TSet<FString> Seen;
 };
 
-void AddPath(const FString& Path, FScanState& State)
+void AddPath(const FString& Path, FScanState& State, bool bTarget = true)
 {
 	// A set beside the ordered list: AddUnique searched the whole list per value, quadratic in a large payload.
 	bool bSeen = false;
@@ -46,28 +47,44 @@ void AddPath(const FString& Path, FScanState& State)
 	{
 		State.Out->Paths.Add(Path);
 	}
+	State.Out->Targets += bTarget ? 1 : 0;
 }
 
 void CollectString(const FString& Text, const FString& Key, FScanState& State)
 {
+	// Export text (StaticMesh'/Game/X/A.A') names the path inside its quotes, as the engine reads it.
+	const FString Trimmed = McpContentReference::UnwrapExportText(Text);
 	const bool bAssumeGameRoot = State.bStrict && IsPathParameterKey(Key);
 	// A RELATIVE value under a path parameter is rooted by the handler against the engine's mounted roots
 	// (McpRootedContentPath: Game/TeamB/X is /Game/TeamB/X, Engine/X is /Engine/X), which this socket-thread stage
 	// may not read, and a bare name may be looked up anywhere in the registry. So for a restricted principal it is
-	// carried raw and containment refuses it, rather than checking a path the handler might not use.
-	const FString Trimmed = Text.TrimStartAndEnd();
+	// carried raw and containment refuses it, rather than checking a path the handler might not use. A relative
+	// value under any other key is read on the game thread, where the roots are known (McpResolvedPaths).
 	if (bAssumeGameRoot && !Trimmed.IsEmpty() && !Trimmed.StartsWith(TEXT("/")) && !Trimmed.StartsWith(TEXT("\\")))
 	{
 		AddPath(Trimmed, State);
 		return;
 	}
-	const FString Canonical = McpCanonicalizeContentPath(Text, false);
+	const FString Canonical = McpCanonicalizeContentPath(Trimmed, false);
 	if (!Canonical.IsEmpty())
 	{
 		AddPath(Canonical, State);
-		return;
 	}
-	if (!State.bStrict)
+	// Paths written inside the value: a type spec (Object:/Game/X/BP_A), a list, a command, code or prose. A handler
+	// that parses the value reaches them, so each is held to the prefixes like a whole value, whatever the key. Here
+	// only under the engine's fixed roots: "/2" in prose is no path, and whether a plugin's root is mounted is read on
+	// the game thread, where McpResolvedPaths reads the rest.
+	// A value that is a path as a whole may still hold another after it ("/Game/TeamA/X, /Game/TeamB/Y" starts inside
+	// the prefix), so its pieces are read too.
+	for (const FString& Embedded : McpContentReference::EmbeddedRootedPaths(Trimmed))
+	{
+		const FString EmbeddedCanonical = McpCanonicalizeContentPath(Embedded, false);
+		if (McpContentReference::IsUnderFixedRoot(EmbeddedCanonical))
+		{
+			AddPath(EmbeddedCanonical, State, false);
+		}
+	}
+	if (!Canonical.IsEmpty() || !State.bStrict)
 	{
 		return;
 	}
@@ -76,9 +93,9 @@ void CollectString(const FString& Text, const FString& Key, FScanState& State)
 	// instead of dropping it and admitting the request by default.
 	// A value already absolute under a non-UE root (an OS import source) never
 	// becomes a content path, so it stays outside confinement.
-	if (McpIsUnrealRootedCandidate(Text))
+	if (McpIsUnrealRootedCandidate(Trimmed))
 	{
-		AddPath(Text, State);
+		AddPath(Trimmed, State);
 	}
 }
 
@@ -103,6 +120,8 @@ void ScanObject(const TSharedPtr<FJsonObject>& Object, int32 Depth, FScanState& 
 			State.Out->bTruncated = true;
 			return;
 		}
+		// A key can name content too (a map from one asset to another): it is read as a value is, under no key.
+		CollectString(FString(*Pair.Key), FString(), State);
 		ScanValue(Pair.Value, FString(*Pair.Key), Depth + 1, State);
 	}
 }

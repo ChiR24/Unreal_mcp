@@ -1,0 +1,151 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Foundation/McpCapabilityPrincipal.h"
+#include "UObject/SoftObjectPtr.h"
+#include "UObject/UnrealType.h"
+
+// A property write a path-restricted caller makes adds no reference to content it may not reach, however the value
+// was written: export text or a JSON object for a struct ((Mesh=SM_Rock)), an array, set or map element, a soft path.
+// The object branch of the property walk checks the one object it loads; a struct or container imports its nested
+// references inside the engine's importer, which looks a short name up in memory wherever it lies. So the property's
+// references are read before the write and after it, and a write that added one outside the caller's paths is put
+// back and refused. An unrestricted caller pays nothing.
+namespace McpPropRefGuard
+{
+struct FRef
+{
+	TWeakObjectPtr<const UObject> Object; // a hard, weak or lazy reference's object
+	FString Path;                         // its path, or a soft reference's
+};
+
+inline void CollectValue(const FProperty* Property, const void* Value, TMap<FString, FRef>& Out);
+
+// Every reference Container holds through Property, each element of a static array included.
+inline void Collect(const FProperty* Property, const void* Container, TMap<FString, FRef>& Out)
+{
+	for (int32 Index = 0; Property && Container && Index < Property->ArrayDim; ++Index)
+	{
+		CollectValue(Property, Property->ContainerPtrToValuePtr<void>(Container, Index), Out);
+	}
+}
+
+inline void CollectValue(const FProperty* Property, const void* Value, TMap<FString, FRef>& Out)
+{
+	if (const FSoftObjectProperty* Soft = CastField<FSoftObjectProperty>(Property))
+	{
+		const FString Path = static_cast<const FSoftObjectPtr*>(Value)->ToSoftObjectPath().ToString();
+		if (!Path.IsEmpty())
+		{
+			Out.Add(Path, FRef{nullptr, Path});
+		}
+	}
+	else if (const FObjectPropertyBase* Hard = CastField<FObjectPropertyBase>(Property))
+	{
+		if (const UObject* Object = Hard->GetObjectPropertyValue(Value))
+		{
+			Out.Add(Object->GetPathName(), FRef{Object, Object->GetPathName()});
+		}
+	}
+	else if (const FStructProperty* Struct = CastField<FStructProperty>(Property))
+	{
+		for (TFieldIterator<FProperty> It(Struct->Struct); It; ++It)
+		{
+			Collect(*It, Value, Out);
+		}
+	}
+	else if (const FArrayProperty* Array = CastField<FArrayProperty>(Property))
+	{
+		FScriptArrayHelper Helper(Array, Value);
+		for (int32 Index = 0; Index < Helper.Num(); ++Index)
+		{
+			CollectValue(Array->Inner, Helper.GetRawPtr(Index), Out);
+		}
+	}
+	else if (const FSetProperty* Set = CastField<FSetProperty>(Property))
+	{
+		FScriptSetHelper Helper(Set, Value);
+		for (int32 Index = 0; Index < Helper.GetMaxIndex(); ++Index)
+		{
+			if (Helper.IsValidIndex(Index))
+			{
+				CollectValue(Set->ElementProp, Helper.GetElementPtr(Index), Out);
+			}
+		}
+	}
+	else if (const FMapProperty* Map = CastField<FMapProperty>(Property))
+	{
+		FScriptMapHelper Helper(Map, Value);
+		for (int32 Index = 0; Index < Helper.GetMaxIndex(); ++Index)
+		{
+			if (Helper.IsValidIndex(Index))
+			{
+				CollectValue(Map->KeyProp, Helper.GetKeyPtr(Index), Out);
+				CollectValue(Map->ValueProp, Helper.GetValuePtr(Index), Out);
+			}
+		}
+	}
+}
+
+// Taken before a write: the property's value and references, when the active caller is path-restricted.
+struct FGuard
+{
+	FGuard(void* InContainer, FProperty* InProperty)
+		: Container(InContainer), Property(InProperty)
+	{
+		if (!Container || !Property || !McpCapabilityPrincipal::ActiveRequestIsPathRestricted())
+		{
+			return;
+		}
+		Saved = FMemory::Malloc(Property->GetSize(), Property->GetMinAlignment());
+		Property->InitializeValue(Saved);
+		Property->CopyCompleteValue(Saved, Property->ContainerPtrToValuePtr<void>(Container));
+		Collect(Property, Container, Before);
+	}
+	~FGuard()
+	{
+		if (Saved)
+		{
+			Property->DestroyValue(Saved);
+			FMemory::Free(Saved);
+		}
+	}
+	FGuard(const FGuard&) = delete;
+	FGuard& operator=(const FGuard&) = delete;
+
+	// After a write that succeeded: false, with the property put back as it was and OutError naming the reference,
+	// when the write added a reference the caller may not reach.
+	bool Held(FString& OutError) const
+	{
+		if (!Saved)
+		{
+			return true;
+		}
+		TMap<FString, FRef> After;
+		Collect(Property, Container, After);
+		for (const TPair<FString, FRef>& Each : After)
+		{
+			const UObject* Object = Each.Value.Object.Get();
+			// As the resolvers that read a name: inside the caller's paths (an actor by its level), or the engine's own
+			// classes and content, which every team may name.
+			const bool bPermitted = Before.Contains(Each.Key) ||
+				(Object ? McpCapabilityPrincipal::ActiveRequestPermitsObject(Object) ||
+						McpCapabilityPrincipal::ActiveRequestPermitsReferenceTo(Object)
+						: McpCapabilityPrincipal::ActiveRequestPermitsReference(FSoftObjectPath(Each.Value.Path).GetLongPackageName()));
+			if (!bPermitted)
+			{
+				Property->CopyCompleteValue(Property->ContainerPtrToValuePtr<void>(Container), Saved);
+				OutError = FString::Printf(TEXT("%s would reference %s, outside the paths this caller may use; it was left as it was."),
+					*Property->GetName(), *Each.Key);
+				return false;
+			}
+		}
+		return true;
+	}
+
+	void* Container = nullptr;
+	FProperty* Property = nullptr;
+	void* Saved = nullptr;
+	TMap<FString, FRef> Before;
+};
+} // namespace McpPropRefGuard

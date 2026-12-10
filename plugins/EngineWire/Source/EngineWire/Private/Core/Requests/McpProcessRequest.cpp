@@ -6,6 +6,7 @@
 #include "Core/Requests/McpSaveValidationScope.h"
 #include "Core/Requests/McpUndoLedger.h"
 #include "Core/Security/McpPrequeueGate.h"
+#include "Core/Security/McpResolvedPaths.h"
 #include "Domains/ControlActor/Placement/Audit/McpChangeWatch.h"
 #include "Domains/Debug/Contracts/McpContracts.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
@@ -295,6 +296,14 @@ void UEngineWireSubsystem::ProcessAutomationRequest(
       return SendAutomationError(RequestingSocket, RequestId, TEXT("No caller is on record for this call, so it was not run."), TEXT("SCOPE_NOT_GRANTED"));
     }
 
+    // Every value as the handler will read it, under any key: a relative path, a content file, a redirector. The
+    // socket-thread gate could not root them; nothing has run, so a refusal refunds a consent grant like the gate's.
+    const FString OutsidePaths = McpResolvedPaths::Refusal(Payload);
+    if (!OutsidePaths.IsEmpty()) {
+      bDispatchHandled = true;
+      return SendAutomationError(RequestingSocket, RequestId, OutsidePaths, McpResolvedPaths::RefusalCode());
+    }
+
     // What the call requires (options.require) is judged here, inside the request's brackets, so a refusal is
     // answered like any reply and nothing has run.
     if (!McpContracts::Admit(*this, RequestId, RequestingSocket)) {
@@ -326,5 +335,14 @@ bool UEngineWireSubsystem::RunHandlerInProcess(const FString &RequestId, const F
                                                const TSharedPtr<FJsonObject> &Payload,
                                                TSharedPtr<FMcpBridgeWebSocket> Socket) {
   const FAutomationHandler *Handler = AutomationHandlers.Find(Action);
-  return Handler && (*Handler)(RequestId, Action, Payload, Socket);
+  if (!Handler) {
+    return false;
+  }
+  // A script step's values are held as a direct call's are, under the script caller's principal.
+  const FString OutsidePaths = McpResolvedPaths::Refusal(Payload);
+  if (!OutsidePaths.IsEmpty()) {
+    SendAutomationError(Socket, RequestId, OutsidePaths, McpResolvedPaths::RefusalCode());
+    return true;
+  }
+  return (*Handler)(RequestId, Action, Payload, Socket);
 }

@@ -8,6 +8,7 @@
 #include "Foundation/McpCapabilityAuthorization.h"
 #include "Foundation/McpSecureTokenCompare.h"
 #include "GameFramework/Actor.h"
+#include "Safety/McpSafeOperationsAssetClassification.h"
 
 bool FMcpCapabilityPrincipal::IsScopeAuthorized(EMcpCapabilityScope Required) const
 {
@@ -210,6 +211,17 @@ bool ActiveRequestPermitsObject(const UObject* Object)
 	const AActor* Actor = Component ? Component->GetOwner() : Cast<AActor>(Object);
 	const UObject* Packaged = Actor && Actor->GetLevel() ? static_cast<const UObject*>(Actor->GetLevel()) : Object;
 	return ActiveRequestPermitsPath(Packaged->GetOutermost()->GetName());
+}
+
+bool ActiveRequestPermitsReference(const FString& PackageName)
+{
+	return ActiveRequestPermitsPath(PackageName) || PackageName.StartsWith(TEXT("/Script/")) ||
+		McpSafeOperations::IsEngineContentPackage(PackageName);
+}
+
+bool ActiveRequestPermitsReferenceTo(const UObject* Object)
+{
+	return !Object || ActiveRequestPermitsReference(Object->GetOutermost()->GetName());
 }
 
 bool ActiveRequestIsPathRestricted()

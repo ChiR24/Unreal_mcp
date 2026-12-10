@@ -4,6 +4,7 @@
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "AssetRegistry/IAssetRegistry.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
 #include "Misc/PackageName.h"
 #include "Modules/ModuleManager.h"
@@ -98,7 +99,8 @@ TArray<FString> Nearest(const FString& Wanted, int32 Max)
 	for (const FAssetData& Asset : Assets)
 	{
 		const FString Have = Loose(Asset.AssetName.ToString());
-		if (Have.Len() < 3) continue;
+		// A path-restricted caller is told only of assets inside its prefixes: the rest are absent to it.
+		if (Have.Len() < 3 || !McpCapabilityPrincipal::ActiveRequestPermitsPath(Asset.PackageName.ToString())) continue;
 		const bool bHolds = Have.Contains(Want) || Want.Contains(Have);
 		const int32 Distance = bHolds ? FMath::Abs(Have.Len() - Want.Len()) - 1000 : EditDistance(Want, Have);
 		if (bHolds || Distance <= Allowed)

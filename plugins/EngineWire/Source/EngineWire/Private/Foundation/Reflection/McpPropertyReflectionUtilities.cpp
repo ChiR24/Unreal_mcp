@@ -48,6 +48,13 @@ FString GetPropertyValueAsString(UObject* Object, FProperty* Property)
     return Result;
 }
 
+bool ApplyJsonValueToProperty(void* TargetContainer, FProperty* Property, const TSharedPtr<FJsonValue>& ValueField, FString& OutError)
+{
+    // A struct's JSON can set object references nested in it, which the engine's converter looks up by name.
+    const McpPropRefGuard::FGuard Refs(TargetContainer, Property);
+    return ApplyJsonValueUnheld(TargetContainer, Property, ValueField, OutError) && Refs.Held(OutError);
+}
+
 bool ApplyJsonValueToAnyProperty(void* TargetContainer, FProperty* Property, const TSharedPtr<FJsonValue>& ValueField, FString& OutError)
 {
     return ::ApplyJsonValueToProperty(TargetContainer, Property, ValueField, OutError);

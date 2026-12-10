@@ -136,7 +136,7 @@ bool JsonNumberOrStringToEnumValue(
 }
 }
 
-bool ApplyJsonValueToProperty(void* TargetContainer, FProperty* Property, const TSharedPtr<FJsonValue>& ValueField, FString& OutError)
+bool ApplyJsonValueUnheld(void* TargetContainer, FProperty* Property, const TSharedPtr<FJsonValue>& ValueField, FString& OutError)
 {
     OutError.Empty();
     if (!TargetContainer || !Property || !ValueField.IsValid())

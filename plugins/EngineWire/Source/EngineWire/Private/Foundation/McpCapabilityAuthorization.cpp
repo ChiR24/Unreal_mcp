@@ -223,7 +223,7 @@ FMcpAuthorizationDecision CheckPathCoverage(
 		return Scope == EMcpCapabilityScope::Write || Scope == EMcpCapabilityScope::Destructive;
 	};
 	const bool bMutating = Mutates(Demand.RequiredScope) || Demand.AlsoRequiredScopes.ContainsByPredicate(Mutates);
-	if (!bMutating || !Demand.bDeclaresPathParameter || Scan.Paths.Num() > 0)
+	if (!bMutating || !Demand.bDeclaresPathParameter || Scan.Targets > 0)
 	{
 		return FMcpAuthorizationDecision::Allow();
 	}

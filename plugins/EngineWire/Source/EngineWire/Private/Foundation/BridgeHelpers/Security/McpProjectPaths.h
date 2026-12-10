@@ -16,6 +16,7 @@
 #include "Windows/WindowsHWrapper.h"
 #endif
 #include "Foundation/BridgeHelpers/Security/McpAssetPathCanonical.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 
@@ -32,6 +33,8 @@ enum class EMcpPathRejection : uint8 {
   NotAMountedRoot,
   // Under a mounted root, but not a valid package path: a character a package name cannot carry.
   InvalidName,
+  // Relative, and rooted where the active path-restricted caller may not reach (McpClassifyProjectPath).
+  OutsideCallerPaths,
 };
 
 /**
@@ -126,6 +129,7 @@ static inline FString McpClassifyProjectPath(
 
   // A path with no leading slash is rooted as every handler roots one (McpRootedContentPath): rooting it at "/" here
   // and at /Game/ there made "Engine/X" the engine's asset in one tool and /Game/Engine/X in its sibling.
+  const bool bRelative = !CleanPath.StartsWith(TEXT("/"));
   CleanPath = McpRootedContentPath(CleanPath);
   if (OutNormalized)
     *OutNormalized = CleanPath;
@@ -153,6 +157,13 @@ static inline FString McpClassifyProjectPath(
     }
   }
 
+  // Rooting is where a handler reads a relative value or a bare name as content (Props/Crate, BP_Door), whatever key
+  // carried it, so it is held here as the gate holds a full path: a path-restricted caller's lies inside its prefixes
+  // or is the engine's own. Off the game thread no caller is active and nothing changes.
+  if (bRelative && !McpCapabilityPrincipal::ActiveRequestPermitsReference(FPackageName::ObjectPathToPackageName(CleanPath))) {
+    return Refuse(EMcpPathRejection::OutsideCallerPaths,
+                  NSLOCTEXT("Mcp", "PathOutsideCaller", "It names content outside the paths this caller may use."));
+  }
   return CleanPath;
 }
 

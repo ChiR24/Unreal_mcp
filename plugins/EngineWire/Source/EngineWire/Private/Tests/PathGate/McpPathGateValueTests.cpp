@@ -1,0 +1,115 @@
+#include "Core/Security/McpResolvedPaths.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Dom/JsonValue.h"
+#include "Foundation/BridgeHelpers/Security/McpContentReference.h"
+#include "Foundation/McpCapabilityAuthorization.h"
+#include "Materials/Material.h"
+#include "Misc/AutomationTest.h"
+#include "Tests/PathGate/McpPathGateFixture.h"
+#include "UObject/ObjectRedirector.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPathGateContentReferenceTest, "EngineWire.PathGate.ContentReference",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// One string read as content the way handlers read it: export text unwrapped, the paths a type spec, a list or a
+// command holds, and no path where there is none.
+bool FMcpPathGateContentReferenceTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	using namespace McpContentReference;
+	const auto Only = [](const TArray<FString>& Paths, const TCHAR* Path) { return Paths.Num() == 1 && Paths[0] == Path; };
+	TestEqual(TEXT("export text names the path inside its quotes"), UnwrapExportText(TEXT("StaticMesh'/Game/B/SM.SM'")), FString(TEXT("/Game/B/SM.SM")));
+	TestEqual(TEXT("a class path before the quotes too"), UnwrapExportText(TEXT(" /Script/Engine.StaticMesh\"/Game/B/SM\" ")), FString(TEXT("/Game/B/SM")));
+	TestEqual(TEXT("prose with quotes is left as it is"), UnwrapExportText(TEXT("say 'hello'")), FString(TEXT("say 'hello'")));
+	TestTrue(TEXT("a type spec's path"), Only(EmbeddedRootedPaths(TEXT("Object:/Game/B/BP_X")), TEXT("/Game/B/BP_X")));
+	TestTrue(TEXT("a map spec's value type"), Only(EmbeddedRootedPaths(TEXT("Map<Name,Object:/Game/B/S_Row>")), TEXT("/Game/B/S_Row")));
+	TestTrue(TEXT("a sub-object is cut"), Only(EmbeddedRootedPaths(TEXT("/Game/B/A.A:Sub")), TEXT("/Game/B/A.A")));
+	TestTrue(TEXT("a command's path"), Only(EmbeddedRootedPaths(TEXT("open /Game/B/Maps/L_B")), TEXT("/Game/B/Maps/L_B")));
+	TestEqual(TEXT("a list's paths"), EmbeddedRootedPaths(TEXT("/Game/A/X, /Game/B/Y")).Num(), 2);
+	TestEqual(TEXT("no URL, share or native type"), EmbeddedRootedPaths(TEXT("https://x.y/Game/B //host/Game /Script/Engine.Actor")).Num(), 0);
+	TestEqual(TEXT("list pieces"), ListPieces(TEXT(" a, b;c|d\ne ")).Num(), 5);
+	TestTrue(TEXT("a relative path is path-shaped"), IsPathShaped(TEXT("TeamB/SM_Rock")));
+	TestFalse(TEXT("prose is not"), IsPathShaped(TEXT("image of a rock")));
+	TestTrue(TEXT("/Game is a fixed root"), IsUnderFixedRoot(TEXT("/Game/B/X")));
+	TestFalse(TEXT("/GameX is not"), IsUnderFixedRoot(TEXT("/GameX/B")));
+	TestFalse(TEXT("nor is a number after a slash"), IsUnderFixedRoot(TEXT("/2")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPathGatePrequeueScanTest, "EngineWire.PathGate.PrequeueScan",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// The socket-thread gate holds a path to the prefixes whatever key carries it: export text, a type spec, a JSON key.
+// A path written inside a value is checked but proves no target; prose with a slash in it is no path.
+bool FMcpPathGatePrequeueScanTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	using namespace McpCapabilityAuthorization;
+	FMcpCapabilityPrincipal TeamA;
+	TeamA.Scopes = {EMcpCapabilityScope::Write};
+	TeamA.AllowedPathPrefixes = {TEXT("/Game/TeamA")};
+	const auto Scan = [](const FString& Key, const FString& Value)
+	{
+		TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
+		Payload->SetStringField(Key, Value);
+		return CollectPayloadPaths(Payload, true);
+	};
+	const FMcpPayloadPathScan Export = Scan(TEXT("meshPath"), TEXT("StaticMesh'/Game/TeamB/SM_B.SM_B'"));
+	TestTrue(TEXT("export text is its path, a target"), Export.Paths.Contains(TEXT("/Game/TeamB/SM_B.SM_B")) && Export.Targets == 1);
+	TestFalse(TEXT("and refused"), CheckPaths(TeamA, Export.Paths).bAllowed);
+	const FMcpPayloadPathScan Spec = Scan(TEXT("variableType"), TEXT("Object:/Game/TeamB/BP_B"));
+	TestTrue(TEXT("a type spec's path is read, not a target"), Spec.Paths.Contains(TEXT("/Game/TeamB/BP_B")) && Spec.Targets == 0);
+	TestFalse(TEXT("and refused"), CheckPaths(TeamA, Spec.Paths).bAllowed);
+	TestTrue(TEXT("a path inside a list under any key"), Scan(TEXT("assets"), TEXT("/Game/TeamA/X, /Game/TeamB/Y")).Paths.Contains(TEXT("/Game/TeamB/Y")));
+	TSharedPtr<FJsonObject> Remap = MakeShared<FJsonObject>();
+	Remap->SetStringField(TEXT("/Game/TeamB/M_B"), TEXT("/Game/TeamA/M_A"));
+	TSharedPtr<FJsonObject> Keyed = MakeShared<FJsonObject>();
+	Keyed->SetObjectField(TEXT("remap"), Remap);
+	TestTrue(TEXT("a JSON key names content too"), CollectPayloadPaths(Keyed, true).Paths.Contains(TEXT("/Game/TeamB/M_B")));
+	TestEqual(TEXT("prose with a slash is no path"), Scan(TEXT("note"), TEXT("half is 1 /2 of it")).Paths.Num(), 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPathGateResolvedValuesTest, "EngineWire.PathGate.ResolvedValues",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// The game-thread stage reads every value as a handler roots it, under any key: another team's content named by a
+// relative path, under its mount, or through a redirector inside the caller's folder is refused; a bare name (the
+// resolvers' to judge), a relative path naming nothing and free text pass; an unrestricted caller and the folder's
+// own team pass.
+bool FMcpPathGateResolvedValuesTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	FMcpPathGateFixture Fixture;
+	UMaterial* Theirs = Fixture.Make<UMaterial>(Fixture.TeamB, TEXT("M_PathGateProbe"));
+	UObjectRedirector* Redirector = Fixture.Make<UObjectRedirector>(Fixture.TeamA, TEXT("R_PathGateProbe"));
+	Redirector->DestinationObject = Theirs;
+	const FString RelativeB = FMcpPathGateFixture::Relative(Fixture.TeamB);
+	const auto Refusal = [](const FString& Key, const FString& Value)
+	{
+		TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
+		TSharedPtr<FJsonObject> Nested = MakeShared<FJsonObject>();
+		Nested->SetStringField(Key, Value);
+		Payload->SetArrayField(TEXT("items"), {MakeShared<FJsonValueObject>(Nested)});
+		return McpResolvedPaths::Refusal(Payload);
+	};
+	{
+		const McpCapabilityPrincipal::FActiveRequestScope Caller(&Fixture.A);
+		TestTrue(TEXT("a relative path to their asset, under a key no gate reads"),
+			Refusal(TEXT("assets"), RelativeB + TEXT("/M_PathGateProbe")).Contains(TEXT("outside the paths")));
+		TestFalse(TEXT("one rooted at its mount, existing or not"), Refusal(TEXT("parentClass"), TEXT("Game/") + RelativeB + TEXT("/Nothing")).IsEmpty());
+		TestFalse(TEXT("a redirector in the caller's folder to theirs"), Refusal(TEXT("objectPath"), FMcpPathGateFixture::PathOf(Redirector)).IsEmpty());
+		TestTrue(TEXT("without naming where it points"), !Refusal(TEXT("objectPath"), FMcpPathGateFixture::PathOf(Redirector)).Contains(TEXT("TeamB")));
+		TestTrue(TEXT("a relative path naming nothing"), Refusal(TEXT("name"), RelativeB + TEXT("/M_New")).IsEmpty());
+		TestTrue(TEXT("a bare name"), Refusal(TEXT("name"), TEXT("M_PathGateProbe")).IsEmpty());
+		TestTrue(TEXT("free text and a MIME type"), Refusal(TEXT("note"), TEXT("a rock, image/png")).IsEmpty());
+	}
+	{
+		const McpCapabilityPrincipal::FActiveRequestScope Caller(&Fixture.B);
+		TestTrue(TEXT("their own team"), Refusal(TEXT("assets"), RelativeB + TEXT("/M_PathGateProbe")).IsEmpty());
+	}
+	TestTrue(TEXT("an unrestricted caller"), Refusal(TEXT("assets"), RelativeB + TEXT("/M_PathGateProbe")).IsEmpty());
+	return true;
+}
+#endif

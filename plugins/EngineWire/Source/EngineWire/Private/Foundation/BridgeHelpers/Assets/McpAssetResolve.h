@@ -88,15 +88,19 @@ static inline FString ResolveAssetPath(const FString &InputPath) {
   if (InputPath.IsEmpty())
     return FString();
 
+  // What the active caller may not reach resolves to nothing, as if absent (ActiveRequestPermitsReference).
+  const auto Held = [](const FString &Path) {
+    return McpAssetExists(Path) && McpCapabilityPrincipal::ActiveRequestPermitsReference(FPackageName::ObjectPathToPackageName(Path));
+  };
   // 1. Exact match check
-  if (McpAssetExists(InputPath)) {
+  if (Held(InputPath)) {
     return InputPath;
   }
 
   // 2. A relative path, rooted as every handler roots one
   if (!InputPath.StartsWith(TEXT("/"))) {
     const FString RootedPath = McpRootedContentPath(InputPath);
-    if (McpAssetExists(RootedPath)) {
+    if (Held(RootedPath)) {
       return RootedPath;
     }
   }
@@ -134,6 +138,10 @@ static inline FString ResolveAssetPath(const FString &InputPath) {
 template <typename T>
 T *McpLoadCanonicalAsset(const FString &SafePath, FString &OutResolvedPath) {
   OutResolvedPath = SafePath;
+  // Nothing the active caller may not reach is loaded (McpLoadAsset holds the registry step; these loads too).
+  if (!McpCapabilityPrincipal::ActiveRequestPermitsReference(FPackageName::ObjectPathToPackageName(SafePath))) {
+    return nullptr;
+  }
   T *Asset = Cast<T>(McpLoadAsset(SafePath));
   if (!Asset) {
     Asset = LoadObject<T>(nullptr, *SafePath);

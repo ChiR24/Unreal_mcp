@@ -88,7 +88,15 @@ Every domain that touches properties funnels through it.
 - `McpCapabilityPrincipal.h`: the principal of the request whose handler runs now (`ActiveRequestPrincipal`,
   set by `FActiveRequestScope` around each dispatch). A handler that reaches a package the request did not name
   asks `ActiveRequestPermitsPath` / `ActiveRequestPermitsObject` (an actor counts as its level's map) or
-  `ActiveRequestHoldsScope`; the save, delete and reflection sinks already do.
+  `ActiveRequestHoldsScope`; the save, delete and reflection sinks already do. What a name or relative path resolves
+  to asks `ActiveRequestPermitsReference` (inside the prefixes, or the engine's own: `/Script`, `/Engine`, engine
+  plugins): path rooting (`McpClassifyProjectPath`), `McpLoadAsset`, `McpLoadCanonicalAsset`, `ResolveAssetPath`,
+  `LoadBlueprintAsset` and the class, struct and enum lookups of `McpClassResolve.h` pass over the rest as absent.
+- `BridgeHelpers/Security/McpContentReference.h`: one string read as content (export text unwrapped, the paths a
+  type spec, list or command holds, list pieces), shared by the pre-queue scan and `Core/Security/McpResolvedPaths`.
+- `BridgeHelpers/Properties/McpPropRefGuard.h`: both property writers (`ApplyJsonValueToProperty`, the reflection
+  one) put a property back and refuse when a write adds a reference outside a path-restricted caller's paths and the
+  engine's own (a struct's export text or JSON, a container element, a soft path).
 - `BridgeHelpers/Security/McpSecretMask.h`: `McpMaskSecrets` (free text) and `McpMaskSecretsDeep` (a JSON tree,
   a secret-named key's whole value) mask credentials before a reply, receipt or log line leaves; the key-name
   classifiers live in `McpSecretKeys.cpp`. Mask through these, never a local keyword list.
