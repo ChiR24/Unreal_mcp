@@ -73,17 +73,29 @@ FTransform SocketInParent(const USceneComponent* Parent, FName Socket) {
 }
 
 // Where an actor stands as its file holds it: no world was made, so no component was registered and none has a world
-// transform yet; it is each attachment's relative transform, composed up to the root of its parents, through the bone
-// or socket each is attached at.
-FTransform SavedWorldTransform(const USceneComponent* Component) {
-  FTransform World = FTransform::Identity;
-  for (int32 Depth = 0; Component && Depth < 64; ++Depth) {
-    World = World * Component->GetRelativeTransform();
-    const USceneComponent* Parent = Component->IsUsingAbsoluteLocation() ? nullptr : Component->GetAttachParent();
-    if (Parent) {
-      World = World * SocketInParent(Parent, Component->GetAttachSocketName());
-    }
-    Component = Parent;
+// transform yet. It is composed the way USceneComponent composes it once registered: the relative transform on top of
+// the parent's world transform at the bone or socket it is attached at, then each of absolute location, rotation and
+// scale, where set, taken from the relative transform alone, apart from the other two.
+FTransform SavedWorldTransform(const USceneComponent* Component, int32 Depth = 0) {
+  if (!Component) {
+    return FTransform::Identity;
+  }
+  const FTransform Relative = Component->GetRelativeTransform();
+  const USceneComponent* Parent = Component->GetAttachParent();
+  if (!Parent || Depth >= 64) {
+    return Relative;
+  }
+  const FTransform ParentSocket =
+      SocketInParent(Parent, Component->GetAttachSocketName()) * SavedWorldTransform(Parent, Depth + 1);
+  FTransform World = Relative * ParentSocket;
+  if (Component->IsUsingAbsoluteLocation()) {
+    World.CopyTranslation(Relative);
+  }
+  if (Component->IsUsingAbsoluteRotation()) {
+    World.CopyRotation(Relative);
+  }
+  if (Component->IsUsingAbsoluteScale()) {
+    World.CopyScale3D(Relative);
   }
   return World;
 }
