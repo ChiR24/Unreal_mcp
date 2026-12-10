@@ -4,6 +4,15 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+#if MCP_HAS_ZONEGRAPH && MCP_HAS_MASS
+#include "Agents/McpLaneAgentsAssets.h"
+#include "Editor.h"
+#include "Editor/TransBuffer.h"
+#include "Foundation/McpOwnTransaction.h"
+#include "MassEntityConfigAsset.h"
+#include "Misc/Guid.h"
+#include "Safety/McpSafeOperationsAssetDelete.h"
+#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpLaneAgentsTest, "EngineWire.ZoneGraph.LaneAgents",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -91,4 +100,45 @@ bool FMcpLaneAgentsTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("none: no agents"), Has(None, TEXT("no_agents"), 1));
 	return true;
 }
+
+#if MCP_HAS_ZONEGRAPH && MCP_HAS_MASS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpLaneAgentsRerunUndoTest, "EngineWire.ZoneGraph.LaneAgents.RefusedRerunKeepsTraits",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// populate_lanes run again replaces the config's traits inside its undo step, and a refusal after that (a mesh that is
+// not there, a template the engine cannot build, no spawner) undoes the step. The config then holds its earlier traits,
+// each back in the config's package rather than left in the transient package the rerun moved it to.
+bool FMcpLaneAgentsRerunUndoTest::RunTest(const FString& Parameters)
+{
+	using namespace McpLaneAgents;
+	if (!GEditor || !GEditor->Trans)
+	{
+		AddError(TEXT("No editor transaction buffer: the rerun's undo cannot be proven here."));
+		return false;
+	}
+	GEditor->Trans->Reset(FText::FromString(TEXT("Mcp lane agents rerun test")));
+	const FString Path = TEXT("/Game/_McpScratch/DA_LaneRerun_") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
+	TArray<FString> Errors;
+	UMassEntityConfigAsset* Config = MakeConfig(Path, nullptr, FProfile(), Errors);
+	const TArray<UMassEntityTraitBase*> Before = Config ? TArray<UMassEntityTraitBase*>(Config->GetConfig().GetTraits()) : TArray<UMassEntityTraitBase*>();
+	if (!TestTrue(TEXT("the first run makes the config with its traits"), !Before.IsEmpty()))
+	{
+		AddInfo(FString::Join(Errors, TEXT(" ")));
+		return false;
+	}
+	{
+		FMcpOwnTransaction Transaction(FText::FromString(TEXT("Populate Lanes")));
+		TestTrue(TEXT("the rerun makes new traits"), MakeConfig(Path, nullptr, FProfile(), Errors) == Config && !Before.Contains(Config->GetConfig().GetTraits()[0]));
+		TestTrue(TEXT("the refusal undoes the rerun"), Transaction.Undo());
+	}
+	TestTrue(TEXT("the config lists its earlier traits again"), TArray<UMassEntityTraitBase*>(Config->GetConfig().GetTraits()) == Before);
+	for (const UMassEntityTraitBase* Trait : Config->GetConfig().GetTraits())
+	{
+		TestTrue(FString::Printf(TEXT("%s is back in the config's package"), *GetPathNameSafe(Trait)), Trait && Trait->GetOuter() == Config);
+	}
+	GEditor->Trans->Reset(FText::FromString(TEXT("Mcp lane agents rerun test")));
+	McpSafeOperations::McpDeleteAssetAndFile(Path + TEXT(".") + FPackageName::GetLongPackageAssetName(Path));
+	return true;
+}
+#endif // MCP_HAS_ZONEGRAPH && MCP_HAS_MASS
 #endif
