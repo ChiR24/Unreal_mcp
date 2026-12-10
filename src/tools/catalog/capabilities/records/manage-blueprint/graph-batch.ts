@@ -10,7 +10,7 @@
  * recipes through this same batch.
  */
 import type { CapabilityRecordSource } from '../../model.js';
-import { BP_PLUGINS, buildRecord } from './helpers.js';
+import { BP_PLUGINS, RUN_TIME_USAGE_OUT, buildRecord } from './helpers.js';
 import { P } from './properties.js';
 
 const ITEM = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } as const;
@@ -83,6 +83,7 @@ export const GRAPH_BATCH_RECORDS: readonly CapabilityRecordSource[] = [
       compilerStatus: { type: 'string', description: 'Blueprint status after the final compile.' },
       diagnostics: { type: 'array', items: ITEM, 'x-unreal-reflection-boundary': true, description: 'Compile messages: { severity, message }.' },
       saved: { type: 'boolean', description: 'Whether the Blueprint was saved after the batch.' },
+      ...RUN_TIME_USAGE_OUT,
       dryRun: { type: 'boolean', description: 'True when nothing ran (dryRun).' },
       checked: { type: 'number', description: 'dryRun: the steps checked.' },
       wouldCreate: { type: 'number', description: 'dryRun: the nodes the batch would create.' },

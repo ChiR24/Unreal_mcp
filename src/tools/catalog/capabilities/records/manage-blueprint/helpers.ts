@@ -9,6 +9,13 @@ import { buildCoreRecord, type CoreRecordSpec } from '../core/builder.js';
 export const BP_PLUGINS = ['EditorScriptingUtilities'];
 export const WIDGET_PLUGINS = ['EditorScriptingUtilities', 'UMG'];
 
+// The materials a Blueprint gives a mesh component at run time, whose usage flags a graph write sets (build_graph and
+// write_graph_from_code answer the same two fields).
+export const RUN_TIME_USAGE_OUT = {
+  materialUsageSet: { type: 'array', items: { type: 'string' }, description: 'Materials the Blueprint gives a skeletal, instanced or spline mesh component at run time (a component function such as Set Material given the material as its own value, its target wired from such a component) that lacked that usage flag: it is set and they are saved, since the editor never draws them there outside Play, and Play or a cooked game would draw the default material. On UE 5.8 a material instance holds its own flags; before, its base material. Absent when none lacked one.' },
+  materialUsageMissing: { type: 'array', items: { type: 'string' }, description: 'Such materials left without the flag, each "<material> (<usage>): why": engine content, Play running, or a material whose domain or base material takes no usage. Absent when none.' },
+} as const;
+
 export type RecordSpec = Omit<CoreRecordSpec, 'parentTool' | 'bareInput' | 'costLatency' | 'costResources' | 'id'> & {
   readonly id: string;
   readonly latency: NonNullable<CoreRecordSpec['costLatency']>;
