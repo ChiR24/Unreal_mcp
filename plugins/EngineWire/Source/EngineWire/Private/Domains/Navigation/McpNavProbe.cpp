@@ -38,6 +38,28 @@ AStaticMeshActor *Spawn(UWorld &World, UStaticMesh &Mesh, const FTransform &Tran
   }
   return Actor;
 }
+// The plan area of Outline (a nav mesh polygon, convex) inside Box's plan rectangle: the polygon clipped by each of the
+// rectangle's sides in turn (Sutherland-Hodgman), then the shoelace sum.
+double AreaIn(const TArray<FVector> &Outline, const FBox &Box) {
+  TArray<FVector2D> Poly;
+  for (const FVector &V : Outline) Poly.Add(FVector2D(V.X, V.Y));
+  for (int32 Side = 0; Side < 4 && Poly.Num() > 2; ++Side) {
+    const int32 Axis = Side % 2;
+    const bool bMin = Side < 2;
+    const double Edge = bMin ? Box.Min[Axis] : Box.Max[Axis];
+    const auto Inside = [Axis, bMin, Edge](const FVector2D &P) { return bMin ? P[Axis] >= Edge : P[Axis] <= Edge; };
+    TArray<FVector2D> Kept;
+    for (int32 I = 0; I < Poly.Num(); ++I) {
+      const FVector2D A = Poly[I], B = Poly[(I + 1) % Poly.Num()];
+      if (Inside(A)) Kept.Add(A);
+      if (Inside(A) != Inside(B)) Kept.Add(A + (B - A) * ((Edge - A[Axis]) / (B[Axis] - A[Axis])));
+    }
+    Poly = MoveTemp(Kept);
+  }
+  double Twice = 0.0;
+  for (int32 I = 0; Poly.Num() > 2 && I < Poly.Num(); ++I) Twice += FVector2D::CrossProduct(Poly[I], Poly[(I + 1) % Poly.Num()]);
+  return 0.5 * FMath::Abs(Twice);
+}
 } // namespace
 
 FAgent LevelAgent(UWorld *World) {
@@ -258,9 +280,11 @@ TArray<TArray<FVector>> FProbe::PolysIn(const FBox &Box, const TSet<uint64> &Pol
   TArray<TArray<FVector>> Out;
   TArray<FNavPoly> Found;
   if (!NavMesh || !NavMesh->GetPolysInBox(Box, Found)) return Out;
+  // The engine finds polygons by their bounds; a polygon wrapping a corner has bounds over floor it never covers.
+  const double Cell = FMath::Max(1.0, Agent.CellSize);
   for (const FNavPoly &Poly : Found) {
     TArray<FVector> Verts;
-    if (Polys.Contains(Poly.Ref) && NavMesh->GetPolyVerts(Poly.Ref, Verts)) Out.Add(MoveTemp(Verts));
+    if (Polys.Contains(Poly.Ref) && NavMesh->GetPolyVerts(Poly.Ref, Verts) && AreaIn(Verts, Box) >= Cell * Cell) Out.Add(MoveTemp(Verts));
   }
   return Out;
 }

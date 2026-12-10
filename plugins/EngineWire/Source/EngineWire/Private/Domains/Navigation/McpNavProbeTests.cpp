@@ -161,4 +161,25 @@ bool FMcpNavProbeWorldTest::RunTest(const FString &Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpNavProbePolysInTest, "EngineWire.Navigation.Probe.PolysIn", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A block standing in a corner of the floor: the floor walked round it is an L, and a polygon of the L can have bounds over
+// the block's footprint. No walked polygon covers that footprint, so none is found in it; the open floor has some.
+bool FMcpNavProbePolysInTest::RunTest(const FString &Parameters)
+{
+    McpNavProbe::FProbe Probe;
+    FString Why;
+    if (!TestTrue(TEXT("the probe begins"), Probe.Begin(FBox(FVector(-400.0, -400.0, 0.0), FVector(400.0, 400.0, 350.0)), McpNavProbe::LevelAgent(nullptr), Why)))
+    {
+        AddError(Why);
+        return false;
+    }
+    Probe.AddBox(FVector(-200.0, -200.0, 150.0), FVector(200.0, 200.0, 150.0), 0.0);
+    if (!TestTrue(TEXT("the probe builds"), Probe.Build(Why))) return false;
+    const TSet<uint64> Walked = Probe.Reachable({FVector(200.0, 200.0, 40.0)}, FVector(60.0, 60.0, 120.0));
+    TestTrue(TEXT("the open floor is walked"), Probe.PolysIn(FBox(FVector(100.0, 100.0, -30.0), FVector(300.0, 300.0, 60.0)), Walked).Num() > 0);
+    TestEqual(TEXT("no walked polygon is under the block"), Probe.PolysIn(FBox(FVector(-350.0, -350.0, -30.0), FVector(-50.0, -50.0, 60.0)), Walked).Num(), 0);
+    return true;
+}
+
 #endif

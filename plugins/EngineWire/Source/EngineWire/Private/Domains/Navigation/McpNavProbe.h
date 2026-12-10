@@ -63,7 +63,7 @@ public:
   FReach Path(const FVector &From, const FVector &To, const FVector &Extent) const;
   // The nav mesh's polygons a person reaches from any of Starts (each found within Extent of the mesh).
   TSet<uint64> Reachable(const TArray<FVector> &Starts, const FVector &Extent) const;
-  // The outlines of those of Polys whose bounds meet Box.
+  // The outlines of those of Polys that cover at least a cell of Box's plan, within its height.
   TArray<TArray<FVector>> PolysIn(const FBox &Box, const TSet<uint64> &Polys) const;
   // The layers the built nav mesh stacks (a storey, a roof, a landing over another): the most in any one tile and the
   // tile layers in all. A level nav mesh holds AverageLayersPerTile times the tiles its bounds span by its own count,
