@@ -25,14 +25,16 @@ public class EngineWireCharacter : ModuleRules
         PrivateDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "Json", "Projects", "UnrealEd", "AssetRegistry", "AssetTools", "EditorScriptingUtilities", "MeshDescription", "StaticMeshDescription", "EngineWire", "GeometryCore", "DynamicMesh", "GeometryFramework", "EngineWireSpatial", "Eigen", "AnimationBlueprintLibrary", "PhysicsCore", "RenderCore" });
 
         string EngineDir = Path.GetFullPath(Target.RelativeEnginePath);
-        // Hard-surface modeling reads and writes meshes through core's spatial helpers, which compile in Geometry Script
-        // where its headers are on the path: link it where the engine has it (Runtime in 5.1 and later, Experimental before).
+        // Hard-surface modeling, sculpting and baking read and write meshes through core's spatial helpers, declared where
+        // Geometry Script's headers are on the path: the pack takes those headers where the engine has the plugin (Runtime
+        // in 5.1 and later, Experimental before) and links none of it, since core makes every Geometry Script call (the
+        // engine boolean too), so the pack loads where the plugin is off and those actions refuse GEOMETRYSCRIPTING_PLUGIN_NOT_ENABLED.
         string[] GeometryScriptRoots = { "Runtime", string.Concat("Exper", "imental") };
         foreach (string Root in GeometryScriptRoots)
         {
             if (Directory.Exists(Path.Combine(EngineDir, "Plugins", Root, "GeometryScripting", "Source", "GeometryScriptingCore")))
             {
-                PrivateDependencyModuleNames.AddRange(new string[] { "GeometryScriptingCore", "GeometryScriptingEditor" });
+                PrivateIncludePathModuleNames.AddRange(new string[] { "GeometryScriptingCore", "GeometryScriptingEditor" });
                 break;
             }
         }

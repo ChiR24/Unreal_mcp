@@ -10,10 +10,6 @@
 #include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 
-#if MCP_HAS_FULL_GEOMETRY_SCRIPT
-#include "GeometryScript/MeshBooleanFunctions.h"
-#include "UDynamicMesh.h"
-#endif
 
 namespace McpHardSurface
 {

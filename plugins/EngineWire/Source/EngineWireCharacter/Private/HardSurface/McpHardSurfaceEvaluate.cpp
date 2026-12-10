@@ -10,10 +10,6 @@
 #include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 
-#if MCP_HAS_FULL_GEOMETRY_SCRIPT
-#include "GeometryScript/MeshBooleanFunctions.h"
-#include "UDynamicMesh.h"
-#endif
 
 namespace McpHardSurface
 {
@@ -67,20 +63,16 @@ bool Evaluate(const FProgram& Program, TArray<FInstance>& Instances, bool bEngin
 	else
 	{
 #if MCP_HAS_FULL_GEOMETRY_SCRIPT
-		// The engine's own mesh boolean (Geometry Script ApplyMeshBoolean over FMeshBoolean), chained the same way.
-		UDynamicMesh* Acc = NewObject<UDynamicMesh>(GetTransientPackage());
-		Acc->EditMesh([&](UE::Geometry::FDynamicMesh3& M) { McpSpatialMeshes::ToDynamicMesh(Instances[0].Mesh, FTransform::Identity, M); });
-		for (int32 I = 1; I < Instances.Num(); ++I)
+		// The engine's own mesh boolean (Geometry Script ApplyMeshBoolean over FMeshBoolean), chained the same way through
+		// core, since the pack links none of Geometry Script.
+		TArray<const McpSpatial::FMesh*> Meshes;
+		TArray<McpSpatial::EBoolOp> Ops;
+		for (const FInstance& Instance : Instances)
 		{
-			UDynamicMesh* Tool = NewObject<UDynamicMesh>(GetTransientPackage());
-			Tool->EditMesh([&](UE::Geometry::FDynamicMesh3& M) { McpSpatialMeshes::ToDynamicMesh(Instances[I].Mesh, FTransform::Identity, M); });
-			const McpSpatial::EBoolOp Op = Program.Parts[Instances[I].Part].Op;
-			const EGeometryScriptBooleanOperation EngineOp = Op == McpSpatial::EBoolOp::Union ? EGeometryScriptBooleanOperation::Union
-				: Op == McpSpatial::EBoolOp::Difference ? EGeometryScriptBooleanOperation::Subtract : EGeometryScriptBooleanOperation::Intersection;
-			FGeometryScriptMeshBooleanOptions Options;
-			UGeometryScriptLibrary_MeshBooleanFunctions::ApplyMeshBoolean(Acc, FTransform::Identity, Tool, FTransform::Identity, EngineOp, Options, nullptr);
+			Meshes.Add(&Instance.Mesh);
+			Ops.Add(Program.Parts[Instance.Part].Op);
 		}
-		Acc->ProcessMesh([&](const UE::Geometry::FDynamicMesh3& M) { OutMesh = McpSpatialMeshes::FromDynamicMesh(M, FTransform::Identity); });
+		OutMesh = McpEngineBooleanChain(Meshes, Ops);
 		// The engine result carries the conversion's own layout; the program's is normal, colour, one UV channel.
 		McpSpatial::FMesh Bare;
 		Bare.Positions = OutMesh.Positions;
