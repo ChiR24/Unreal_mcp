@@ -5,7 +5,7 @@
 #include "MCP/Transport/McpNativeTransportTimeoutPolicy.h"
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
 #include "MCP/Protocol/McpModernRequest.h"
-#include "Misc/ScopeExit.h"
+#include "MCP/RemoteAccess/McpRemoteAccess.h"
 
 void FMcpNativeTransport::StreamToolCall(
 	const FString& ToolName, const FString& DispatchAction,
@@ -19,18 +19,6 @@ void FMcpNativeTransport::StreamToolCall(
 	const FString RequestId = Context.QueueRequestId.IsEmpty()
 		? FGuid::NewGuid().ToString()
 		: Context.QueueRequestId;
-	// The gate keeps the caller until the call ends, and a call this does not hand to the queue ends here: a closed
-	// session, the per-session pending limit (TOO_MANY_PENDING_TOOL_CALLS), a client gone before its headers, a queue
-	// refusal. Only the last two forgot it, so a client past its pending limit filled the gate's 512 places and every
-	// later call, from any app, was refused AUTOMATION_QUEUE_FULL until the editor restarted.
-	bool bHandedToQueue = false;
-	ON_SCOPE_EXIT
-	{
-		if (!bHandedToQueue)
-		{
-			McpPrequeueGate::ForgetRequestPrincipal(RequestId);
-		}
-	};
 	TSharedPtr<FSSEConnection> Conn = MakeShared<FSSEConnection>();
 	Conn->Socket = ClientSocket;
 	Conn->JsonRpcId = Id;
@@ -63,18 +51,16 @@ void FMcpNativeTransport::StreamToolCall(
 	Conn->Aggregate = Context.Aggregate;
 	Conn->Shape = Context.Shape;
 	Conn->Params = Context.Params;
+	// A call that ends before it is queued never reaches a handler: what the gate kept for it (its caller, a consent grant
+	// it spent) is released as for a queue refusal.
+	const auto EndUnqueued = [&RequestId]()
+	{
+		McpPrequeueGate::RefundConsentForRequest(RequestId);
+		McpPrequeueGate::ForgetRequestPrincipal(RequestId);
+	};
 	bool bPendingLimitReached = false;
-	bool bSessionInvalid = false;
+	Conn->Principal = McpNativeCallOwner(GetSessionPrincipal(SessionId)); // before the call is visible: a task may outlive its session
 	{
-		FScopeLock SessionLock(&SessionMutex);
-		if (!ActiveSessions.Contains(SessionId))
-		{
-			bSessionInvalid = true;
-		}
-	}
-	if (!bSessionInvalid)
-	{
-		Conn->Principal = GetSessionPrincipal(SessionId).Identity; // before the call is visible: a task may outlive its session
 		FScopeLock ConnectionLock(&SSEConnectionsMutex);
 		int32 SessionPendingCount = 0;
 		for (const TPair<FString, TSharedPtr<FSSEConnection>>& Entry :
@@ -96,15 +82,39 @@ void FMcpNativeTransport::StreamToolCall(
 			SSEConnections.Add(RequestId, Conn);
 		}
 	}
+	// Listed above first, then admitted on its session here: OpenSession reads CallAdmissions before it lists the open
+	// calls, so a session that admits this call is either seen busy there (never replaced) or already ended, and then
+	// the call is refused below before anything is queued.
+	bool bSessionInvalid = false;
+	if (!bPendingLimitReached)
+	{
+		FScopeLock SessionLock(&SessionMutex);
+		FSessionRateState* State = ActiveSessions.Contains(SessionId) ? SessionRateStates.Find(SessionId) : nullptr;
+		if (State)
+		{
+			State->LastCallSeq = ++CallAdmissions;
+		}
+		bSessionInvalid = State == nullptr;
+	}
 	if (bSessionInvalid)
 	{
+		// A close that took the call off the list first (its session's) owns the socket and has closed it.
+		bool bOwned = false;
+		{
+			FScopeLock ConnectionLock(&SSEConnectionsMutex);
+			bOwned = SSEConnections.Remove(RequestId) > 0;
+		}
 		// Every exit that abandons the request must also release the ledger slot
 		// claimed for it. The ledger evicts only COMPLETED entries, so a slot
 		// left in-flight here is never reclaimed and that idempotency key
 		// answers IDEMPOTENCY_CONFLICT for the rest of the process lifetime.
 		McpSettleIdempotency(Conn->IdempotencySlot, false, nullptr);
 		Conn->IdempotencySlot.Reset();
-		SendSessionExpired(Id, ClientSocket, CorsOrigin);
+		EndUnqueued();
+		if (bOwned)
+		{
+			SendSessionExpired(Id, ClientSocket, CorsOrigin);
+		}
 		return;
 	}
 	if (bPendingLimitReached)
@@ -114,6 +124,7 @@ void FMcpNativeTransport::StreamToolCall(
 		// slot would wedge that key permanently for a call that never ran.
 		McpSettleIdempotency(Conn->IdempotencySlot, false, nullptr);
 		Conn->IdempotencySlot.Reset();
+		EndUnqueued();
 		TSharedPtr<FJsonObject> ToolResult =
 			FMcpJsonRpc::BuildToolResult(
 				false, TEXT("Native MCP pending tool-call limit reached"),
@@ -148,10 +159,12 @@ void FMcpNativeTransport::StreamToolCall(
 		// the slot must go back rather than pin the key forever.
 		McpSettleIdempotency(Conn->IdempotencySlot, false, nullptr);
 		Conn->IdempotencySlot.Reset();
+		EndUnqueued();
 		UE_LOG(LogMcpNativeTransport, Warning,
 			TEXT("Failed to send SSE headers for tool %s"), *ToolName);
 		return;
 	}
+	McpRemoteDoor::NoteStreamed(RequestId);
 
 	// Log the capability being dispatched, not just the parent tool. A silent
 	// editor death leaves only this line behind, and "tool=control_editor" is
@@ -205,12 +218,12 @@ void FMcpNativeTransport::StreamToolCall(
 			SessionId, CapturedRequestId, CapturedDispatchAction,
 			CapturedArguments, bSessionActive, QueueRejection,
 			Context.ExpectedRevisions);
-		bHandedToQueue = bQueued;
 		if (!bQueued)
 		{
 			// No handler ran, so the consent grant the gate burned goes back, as the subsystem's reply funnel does for a
 			// refusal it sends (EDITOR_BLOCKED says to send the same call again).
 			McpPrequeueGate::RefundConsentForRequest(CapturedRequestId);
+			McpPrequeueGate::ForgetRequestPrincipal(CapturedRequestId); // answered below, never queued: the call ends
 		}
 		if (!bSessionActive)
 		{
@@ -234,6 +247,7 @@ void FMcpNativeTransport::StreamToolCall(
 	}
 	else
 	{
+		McpPrequeueGate::ForgetRequestPrincipal(CapturedRequestId);
 		CompletePendingRequest(
 			CapturedRequestId, false,
 			TEXT("Automation subsystem is unavailable"), nullptr,

@@ -6,6 +6,7 @@
 #include "K2Node_VariableSet.h"
 #include "ScopedTransaction.h"
 #include "UObject/Package.h"
+#include "Core/Security/McpCodeRunningCalls.h"
 
 namespace McpBlueprintGraphHandlers
 {
@@ -114,6 +115,19 @@ static bool ConnectPins(FActionContext& Context)
             if (Pin && Pin->Direction == EGPD_Output && Pin->PinType == FromPin->PinType) SameTypeOutputs.Add(Pin);
         }
         if (SameTypeOutputs.Num() == 1) FromPin = SameTypeOutputs[0];
+    }
+
+    // A wire into a call that runs code (Python, a console command, a program) chooses what it runs, or when.
+    FString Why, Code;
+    if (McpCodeRunningCalls::RefuseInput(FromPin, Why, Code) || McpCodeRunningCalls::RefuseInput(ToPin, Why, Code))
+    {
+        Transaction.Cancel();
+        if (!bWasDirty)
+        {
+            Package->SetDirtyFlag(false);
+        }
+        Context.SendError(Why, Code);
+        return true;
     }
 
     // Snapshot node GUIDs so we can detect an auto-inserted conversion node.

@@ -2,12 +2,8 @@
 
 #include "MCP/Gateway/Search/Dense/McpDenseEncoder.h"
 
-#include "Async/ParallelFor.h"
-#include "Math/VectorRegister.h"
 #include "Misc/FileHelper.h"
 #include "Misc/SecureHash.h"
-
-#include <cmath>
 
 namespace
 {
@@ -28,15 +24,6 @@ struct FReader
 	int32 Int() { int32 V = 0; Take(&V, 4); return V; }
 	float Float() { float V = 0.f; Take(&V, 4); return V; }
 };
-
-constexpr int32 MaxParallelRows = 64; // output rows a ParallelFor task takes at once
-
-float Lanes(const VectorRegister4Float& V)
-{
-	alignas(16) float L[4];
-	VectorStoreAligned(V, L);
-	return (L[0] + L[1]) + (L[2] + L[3]);
-}
 }
 
 void FMcpDenseEncoder::Row(const FMatrix& M, int32 Index, float* Out)
@@ -127,56 +114,6 @@ bool FMcpDenseEncoder::Load(const FString& Path, FString& OutError, FString* Out
 	return true;
 }
 
-void FMcpDenseEncoder::Linear(const FMatrix& W, const TArray<float>& Bias, const float* In, int32 T, float* Out, const bool bParallel)
-{
-	const int32 Cols = W.Cols;
-	const int32 Rows = W.Rows;
-	const int32 Tasks = (Rows + MaxParallelRows - 1) / MaxParallelRows;
-	// Each task dequantizes its rows once and takes them against every token: the int8 weights are read once a call.
-	ParallelFor(Tasks, [&](int32 Task)
-	{
-		TArray<float, TInlineAllocator<1536>> Weights;
-		Weights.SetNumUninitialized(Cols);
-		const int32 First = Task * MaxParallelRows;
-		const int32 Last = FMath::Min(Rows, First + MaxParallelRows);
-		for (int32 O = First; O < Last; ++O)
-		{
-			Row(W, O, Weights.GetData());
-			const float* Wr = Weights.GetData();
-			// Four tokens a pass, each with its own vector accumulator: the weight row is loaded once for the four,
-			// and the sums run in SIMD lanes (a float reduction written as one scalar sum does not vectorize).
-			int32 Tok = 0;
-			for (; Tok + 4 <= T; Tok += 4)
-			{
-				const float* X0 = In + static_cast<int64>(Tok) * Cols;
-				const float* X1 = X0 + Cols;
-				const float* X2 = X1 + Cols;
-				const float* X3 = X2 + Cols;
-				VectorRegister4Float A0 = VectorZeroFloat(), A1 = VectorZeroFloat(), A2 = VectorZeroFloat(), A3 = VectorZeroFloat();
-				for (int32 C = 0; C < Cols; C += 4)
-				{
-					const VectorRegister4Float Wv = VectorLoad(Wr + C);
-					A0 = VectorMultiplyAdd(Wv, VectorLoad(X0 + C), A0);
-					A1 = VectorMultiplyAdd(Wv, VectorLoad(X1 + C), A1);
-					A2 = VectorMultiplyAdd(Wv, VectorLoad(X2 + C), A2);
-					A3 = VectorMultiplyAdd(Wv, VectorLoad(X3 + C), A3);
-				}
-				Out[static_cast<int64>(Tok) * Rows + O] = Lanes(A0) + Bias[O];
-				Out[static_cast<int64>(Tok + 1) * Rows + O] = Lanes(A1) + Bias[O];
-				Out[static_cast<int64>(Tok + 2) * Rows + O] = Lanes(A2) + Bias[O];
-				Out[static_cast<int64>(Tok + 3) * Rows + O] = Lanes(A3) + Bias[O];
-			}
-			for (; Tok < T; ++Tok)
-			{
-				const float* X = In + static_cast<int64>(Tok) * Cols;
-				VectorRegister4Float A = VectorZeroFloat();
-				for (int32 C = 0; C < Cols; C += 4) A = VectorMultiplyAdd(VectorLoad(Wr + C), VectorLoad(X + C), A);
-				Out[static_cast<int64>(Tok) * Rows + O] = Lanes(A) + Bias[O];
-			}
-		}
-	}, Tasks < 2 || !bParallel ? EParallelForFlags::ForceSingleThread : EParallelForFlags::None);
-}
-
 void FMcpDenseEncoder::Norm(float* Rows, int32 T, const TArray<float>& Gain, const TArray<float>& Bias) const
 {
 	for (int32 Tok = 0; Tok < T; ++Tok)
@@ -209,7 +146,6 @@ TArray<float> FMcpDenseEncoder::Cls(const TArray<int32>& Ids, const TArray<int32
 	if (!IsLoaded() || Ids.Num() == 0) return Out;
 	const int32 T = FMath::Min(Ids.Num(), Positions);
 	const int32 H = Hidden;
-	const int32 HeadSize = H / Heads;
 	TArray<float> X, Q, K, V, Ctx, Tmp, Wide;
 	X.SetNumZeroed(T * H);
 	TArray<float> Buffer;
@@ -226,50 +162,23 @@ TArray<float> FMcpDenseEncoder::Cls(const TArray<int32>& Ids, const TArray<int32
 	Norm(X.GetData(), T, EmbeddingNormGain, EmbeddingNormBias);
 	Q.SetNumUninitialized(T * H); K.SetNumUninitialized(T * H); V.SetNumUninitialized(T * H);
 	Ctx.SetNumUninitialized(T * H); Tmp.SetNumUninitialized(T * H); Wide.SetNumUninitialized(T * Inner);
-	const float Scale = 1.f / FMath::Sqrt(static_cast<float>(HeadSize));
-	TArray<float> Scores;
-	Scores.SetNumUninitialized(T);
-	for (const FLayer& L : Layers)
+	for (int32 Layer = 0; Layer < Layers.Num(); ++Layer)
 	{
-		Linear(L.Query, L.QueryBias, X.GetData(), T, Q.GetData(), bParallel);
+		const FLayer& L = Layers[Layer];
+		// Only the [CLS] row leaves the last layer, so there only it asks (its query, attention and feed-forward) while
+		// every token still answers (keys and values). Each row is made as in a full pass: the vector is the same.
+		const int32 Asking = Layer + 1 < Layers.Num() ? T : 1;
+		Linear(L.Query, L.QueryBias, X.GetData(), Asking, Q.GetData(), bParallel);
 		Linear(L.Key, L.KeyBias, X.GetData(), T, K.GetData(), bParallel);
 		Linear(L.Value, L.ValueBias, X.GetData(), T, V.GetData(), bParallel);
-		// One sequence, no padding: every token attends to every token.
-		for (int32 Head = 0; Head < Heads; ++Head)
-		{
-			const int32 Off = Head * HeadSize;
-			for (int32 I = 0; I < T; ++I)
-			{
-				const float* Qi = Q.GetData() + I * H + Off;
-				float Top = -FLT_MAX;
-				for (int32 J = 0; J < T; ++J)
-				{
-					const float* Kj = K.GetData() + J * H + Off;
-					float Dot = 0.f;
-					for (int32 C = 0; C < HeadSize; ++C) Dot += Qi[C] * Kj[C];
-					Scores[J] = Dot * Scale;
-					Top = FMath::Max(Top, Scores[J]);
-				}
-				double Sum = 0.0;
-				for (int32 J = 0; J < T; ++J) { Scores[J] = FMath::Exp(Scores[J] - Top); Sum += Scores[J]; }
-				float* C_ = Ctx.GetData() + I * H + Off;
-				for (int32 C = 0; C < HeadSize; ++C) C_[C] = 0.f;
-				for (int32 J = 0; J < T; ++J)
-				{
-					const float P = static_cast<float>(Scores[J] / Sum);
-					const float* Vj = V.GetData() + J * H + Off;
-					for (int32 C = 0; C < HeadSize; ++C) C_[C] += P * Vj[C];
-				}
-			}
-		}
-		Linear(L.AttentionOut, L.AttentionOutBias, Ctx.GetData(), T, Tmp.GetData(), bParallel);
-		for (int32 At = 0; At < T * H; ++At) X[At] += Tmp[At];
-		Norm(X.GetData(), T, L.AttentionNormGain, L.AttentionNormBias);
-		Linear(L.Intermediate, L.IntermediateBias, X.GetData(), T, Wide.GetData(), bParallel);
-		for (float& W : Wide) W = 0.5f * W * (1.f + static_cast<float>(std::erf(W * 0.70710678118654752)));
-		Linear(L.Output, L.OutputBias, Wide.GetData(), T, Tmp.GetData(), bParallel);
-		for (int32 At = 0; At < T * H; ++At) X[At] += Tmp[At];
-		Norm(X.GetData(), T, L.OutputNormGain, L.OutputNormBias);
+		Attend(Q.GetData(), K.GetData(), V.GetData(), T, Asking, Ctx.GetData(), bParallel);
+		Linear(L.AttentionOut, L.AttentionOutBias, Ctx.GetData(), Asking, Tmp.GetData(), bParallel);
+		for (int32 At = 0; At < Asking * H; ++At) X[At] += Tmp[At];
+		Norm(X.GetData(), Asking, L.AttentionNormGain, L.AttentionNormBias);
+		Linear(L.Intermediate, L.IntermediateBias, X.GetData(), Asking, Wide.GetData(), bParallel, true);
+		Linear(L.Output, L.OutputBias, Wide.GetData(), Asking, Tmp.GetData(), bParallel);
+		for (int32 At = 0; At < Asking * H; ++At) X[At] += Tmp[At];
+		Norm(X.GetData(), Asking, L.OutputNormGain, L.OutputNormBias);
 	}
 	Out.Append(X.GetData(), H); // [CLS]
 	return Out;

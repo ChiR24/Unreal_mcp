@@ -1,7 +1,9 @@
 #include "Domains/BlueprintGraph/McpBPGraphPrivate.h"
 #include "Domains/BlueprintGraph/Expression/McpBPGraphMathExpr.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
+#include "Core/Security/McpCodeRunningCalls.h"
 
+#include "K2Node_CallFunction.h"
 #include "K2Node_Knot.h"
 #include "ScopedTransaction.h"
 
@@ -88,6 +90,10 @@ static bool SetNodeProperty(FActionContext& Context)
         Context.SendNodeNotFound(NodeId);
         return true;
     }
+    // A reflected FunctionReference points a call node at any function: one that runs code is checked below, after the set.
+    UK2Node_CallFunction* Call = Cast<UK2Node_CallFunction>(TargetNode);
+    const FMemberReference CalledBefore = Call ? Call->FunctionReference : FMemberReference();
+    const UFunction* FunctionBefore = Call ? Call->GetTargetFunction() : nullptr;
 
     // Read before the transaction opens: these refusals left the Blueprint marked changed.
     const bool bEnabledState = PropertyName.Equals(TEXT("EnabledState"), ESearchCase::IgnoreCase) ||
@@ -250,6 +256,14 @@ static bool SetNodeProperty(FActionContext& Context)
         return true;
     }
 
+    FString Why, Code;
+    if (Call && Call->GetTargetFunction() != FunctionBefore && McpCodeRunningCalls::Refuse(Call, Why, Code))
+    {
+        Call->FunctionReference = CalledBefore;
+        Call->ReconstructNode();
+        Context.SendError(Why, Code);
+        return true;
+    }
     Context.TargetGraph->NotifyGraphChanged();
     FBlueprintEditorUtils::MarkBlueprintAsModified(Context.Blueprint);
     SaveLoadedAssetThrottled(Context.Blueprint);

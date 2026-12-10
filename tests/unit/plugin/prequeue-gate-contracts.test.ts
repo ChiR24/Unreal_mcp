@@ -97,22 +97,6 @@ describe('Task 40 — both transports gate before anything is enqueued', () => {
   });
 });
 
-// The gate keeps each call's caller until the call ends, in at most 512 places. A call the native stream answers
-// without queueing it (a closed session, the per-session pending limit, a client gone before its headers) left its
-// place taken, so a client past its pending limit filled them and every later call was refused until a restart.
-describe('the native stream frees the caller of every call it does not queue', () => {
-  it('one guard forgets the caller on each exit unless the call was queued', () => {
-    const source = privateSource('MCP', 'Transport', 'Methods', 'McpNativeTransportGatewayStream.cpp');
-    const guardAt = source.indexOf('if (!bHandedToQueue)');
-    expect(guardAt).toBeGreaterThan(source.indexOf('ON_SCOPE_EXIT'));
-    expect(source.slice(guardAt, guardAt + 120)).toContain('McpPrequeueGate::ForgetRequestPrincipal(RequestId);');
-    expect(guardAt).toBeLessThan(source.indexOf('if (bSessionInvalid)'));
-    expect(guardAt).toBeLessThan(source.indexOf('if (bPendingLimitReached)'));
-    expect(source).toContain('bHandedToQueue = bQueued;');
-    expect(source.match(/^\s*bHandedToQueue = /gmu)).toHaveLength(1);
-  });
-});
-
 describe('Task 40 Blocker 1 — the gate and the dispatcher resolve the SAME action', () => {
   it('demand resolution reuses the canonical shared normalizer', () => {
     expect(gateDemand()).toContain('McpHandlerUtils::NormalizeAction');

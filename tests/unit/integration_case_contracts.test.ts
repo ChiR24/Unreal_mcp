@@ -87,4 +87,21 @@ describe('canonical integration case contracts', () => {
 
     expect(violations).toEqual([]);
   }, 60_000);
+
+  // Suites run against the owner's own editor. A connect link made there can end a link the owner is waiting to use
+  // (at most 4 wait), and the reply holding it, which the runner prints and saves, signs an app in until it is used.
+  // So a suite may name create_connect_link only in a case that expects it refused.
+  it('never makes a connect link in the shared editor', () => {
+    const violations = suiteFiles().flatMap((file) =>
+      readFileSync(file, 'utf8').split('\n').flatMap((line, index) => {
+        if (!/\baction:\s*'create_connect_link'/.test(line)) return [];
+        const where = `${relative(process.cwd(), file).replace(/\\/g, '/')}:${index + 1}`;
+        const [expectation] = expectationsOf(line);
+        const primary = expectation === undefined ? undefined : splitExpectedConditions(expectation.text)[0];
+        return primary === 'error' ? [] : [`${where} create_connect_link must expect a refusal, got '${expectation?.text ?? 'none'}'`];
+      }),
+    );
+
+    expect(violations).toEqual([]);
+  });
 });

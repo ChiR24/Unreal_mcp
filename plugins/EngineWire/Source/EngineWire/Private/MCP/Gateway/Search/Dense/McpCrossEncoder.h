@@ -17,15 +17,16 @@ namespace McpCrossEncoder
 {
 /** Records the hybrid ranking puts first that the cross-encoder rescores. */
 constexpr int32 Rescored = 10;
-/** Words a request holds before the cross-encoder rescores it: a request of a few words names what it wants, and the
- *  hybrid ranking finds it better alone (chosen on the development sets, as the weight below). */
-constexpr int32 MinRequestWords = 5;
+/** Words a request holds before the cross-encoder rescores it: a request of two or three words names what it wants,
+ *  and the hybrid ranking finds it better alone (chosen on the development sets, with the weight and share below, by
+ *  the most requests ranked first over them; the hybrid weights scored out of fold where they were fitted). */
+constexpr int32 MinRequestWords = 4;
 /** The cross-encoder's z-score is added at this weight to the hybrid ranking's z-score over the rescored records. */
-constexpr double FusionWeight = 0.75;
+constexpr double FusionWeight = 1.0;
 /** The hybrid ranking's softmax share for its first record over the rescored ones at which the cross-encoder is not
- *  run: chosen with the weight and word count above on the development sets, where it leaves the hybrid pick alone
- *  for nine in ten requests of five words or more, the ones it was nearly always right on already. */
-constexpr double SkipConfidence = 0.5;
+ *  run: chosen with the weight and word count above, where it leaves the hybrid pick alone for about four in five
+ *  requests of four words or more, the ones it was nearly always right on already. */
+constexpr double SkipConfidence = 0.65;
 /** Tokens a pair is cut to, [CLS] and both [SEP]s counted, the longer side first (as it was trained). */
 constexpr int32 MaxPairTokens = 256;
 

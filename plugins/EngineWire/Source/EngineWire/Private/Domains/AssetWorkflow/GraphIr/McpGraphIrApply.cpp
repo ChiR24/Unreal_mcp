@@ -163,7 +163,8 @@ bool HandleApply(UEngineWireSubsystem* Bridge, const FString& RequestId, const T
 			OpName(Ops[Result.FailedOp].Op), *Result.Error, Result.Applied, *Asset->GetName())
 		: FString::Printf(TEXT("Applied %d of %d op(s) to %s; op %d (%s) failed: %s. The ops before it were not undone here (inside a batch, the batch's rollback owns them)."), Result.Applied,
 			Ops.Num(), *Asset->GetName(), Result.FailedOp, OpName(Ops[Result.FailedOp].Op), *Result.Error);
-	Bridge->SendAutomationResponse(Socket, RequestId, bApplied, Message, Out, bApplied ? FString() : FString(TEXT("APPLY_FAILED")));
+	Bridge->SendAutomationResponse(Socket, RequestId, bApplied, Message, Out,
+		bApplied ? FString() : !Result.ErrorCode.IsEmpty() ? Result.ErrorCode : FString(TEXT("APPLY_FAILED")));
 	return true;
 }
 } // namespace McpGraphIr
