@@ -162,10 +162,10 @@ TSharedPtr<FJsonObject> ValidateAndResolveGatewayExecute(
 			GatewaySchemaViolationGuidance(ParentTool, LegacyAction, Violation.Pointer, InputSchema));
 	}
 
-	// Availability gate (McpCheckAvailabilityGate): an integration switched off, a feature the record's compiled list
-	// names that this build left out, an engine role nothing plays on this engine, a change (any effect but read) while
-	// Live Coding compiles or while Play runs when its editorStates name no play state, and a capability that needs a
-	// running world in plain edit mode; refused up front instead of failing deep in a handler.
+	// Availability gate: McpCheckBuildGate refuses an integration switched off, a feature the record's compiled list names
+	// that this build left out, or an engine role nothing plays on this engine; McpCheckEditorStateGate refuses a change
+	// (any effect but read) while Live Coding compiles or while Play runs when its editorStates name no play state, and a
+	// capability that needs a running world in plain edit mode; refused up front instead of failing deep in a handler.
 	{
 		FString GateCode;
 		FString GateMessage;
