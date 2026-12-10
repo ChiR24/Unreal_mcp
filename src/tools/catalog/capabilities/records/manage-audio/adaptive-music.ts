@@ -43,7 +43,7 @@ export const ADAPTIVE_MUSIC_RECORDS: readonly CapabilityRecordSource[] = [
     parentTool: 'manage_audio', action: 'analyze_music', dispatchAction: 'manage_audio', domain: 'audio', family: 'authoring',
     editorStates: ['edit'],
     summary: 'Find the tempo, beats and bars of music from its Sound Waves, by Ellis\'s dynamic-programming beat tracker (2007): onset strength from a 40-band Mel spectrogram\'s rectified rise, the tempo from its autocorrelation weighted around 120 BPM (duple or triple metre), the beats by dynamic programming between onset strength and a steady period, then the tempo read to a fraction of a sample by least squares through the beats and the grid set on the attacks to a sample; the first beat of the bar by Davies and Plumbley\'s beat-synchronous spectral difference (chords and bass move at the bar line) with the low-frequency accent. Each stem\'s loop is planned as compile_adaptive_music would: a whole number of bars from the first downbeat, a stem that is itself whole bars looping whole, otherwise moved within the tempo\'s uncertainty to where the audio after the end best matches the start. Reads only.',
-    topics: ['find the tempo of music', 'beat tracking', 'BPM detection', 'downbeat', 'bar length', 'loop points for music'],
+    topics: ['find the tempo of music', 'beat tracking', 'BPM detection', 'downbeat', 'bar length'],
     whenToUse: ['The tempo, beats, first downbeat or loop points of a music asset or a set of stems.'],
     whenNotToUse: ['Making the adaptive score: use compile_adaptive_music.'],
     inputProps: { stems: STEMS, bpm: SCORE.bpm, ...QUANTUM },
