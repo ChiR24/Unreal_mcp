@@ -163,7 +163,7 @@ Each builder writes its result; most also answer the verdict of the matching aud
 | Metric | Count |
 |--------|-------|
 | Diff range | `v0.6.1-beta-b..dev` |
-| Commits | 492 (399 without merge commits) |
+| Commits | 495 (400 without merge commits) |
 | Files changed | 4,261 (3,937 hand-written, not counting generated files, vendored third-party source or the search model files) |
 | Insertions / deletions | 451,651 / 238,191 (hand-written: 264,814 / 56,007; vendored clingo and Manifold: 152,503 / 0; search model files: 30,794 / 0; generated files: 3,540 / 182,184, nearly all of it the TypeScript registry that is no longer tracked) |
 | Hand-written C++ in the plugins | 204,095 / 36,690 in 2,974 files, plus 21,141 / 279 in 266 C++ test files |
