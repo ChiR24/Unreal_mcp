@@ -53,6 +53,13 @@ void ReadSystem(UNiagaraSystem& System, FRead& Read)
     const int32 S = Read.Systems.Add(System.GetPathName());
     const bool bSystemFixed = Member(UNiagaraSystem::StaticClass(), &System, TEXT("bFixedBounds")) == TEXT("1");
     Read.Facts.Add(TEXT("system"), {N(S), FValue::Bool(System.GetEffectType() != nullptr), FValue::Bool(bSystemFixed)});
+    // A fixed box as the engine makes it, a 2 m cube about the system: nobody sized it to the effect (-1: the system's).
+    const auto Unsized = [](const FBox& Box) { return Box.Min.Equals(FVector(-100.0)) && Box.Max.Equals(FVector(100.0)); };
+    const FStructProperty* SystemBox = FindFProperty<FStructProperty>(UNiagaraSystem::StaticClass(), TEXT("FixedBounds"));
+    if (SystemBox && SystemBox->Struct->GetFName() == NAME_Box && Unsized(*SystemBox->ContainerPtrToValuePtr<FBox>(&System)))
+    {
+        Read.Facts.Add(TEXT("default_box"), {N(S), N(-1)});
+    }
     if (System.GetEffectType())
     {
         const FNiagaraSystemScalabilitySettings& Settings = System.GetScalabilitySettings();
@@ -71,6 +78,7 @@ void ReadSystem(UNiagaraSystem& System, FRead& Read)
         const FString Bounds = Member(Type, Data, TEXT("CalculateBoundsMode"));
         Read.Facts.Add(TEXT("emitter"), {N(S), N(E), FValue::Bool(Data->SimTarget == ENiagaraSimTarget::GPUComputeSim), FValue::Symbol(Bounds),
                                          FValue::Bool(Member(Type, Data, TEXT("bFixedBounds")) == TEXT("1"))});
+        if (Unsized(Data->FixedBounds)) Read.Facts.Add(TEXT("default_box"), {N(S), N(E)});
         Read.Emitters.Add({S, E}, {Handles[E].GetName().ToString(), Bounds});
     }
 }
@@ -109,6 +117,11 @@ TArray<FFinding> Judge(const FRead& Read, FString* OutError)
             const TPair<FString, FString>& Emitter = Read.Emitters.FindChecked({I, int32(Row[2].Int) - 1});
             Out.Add({TEXT("gpu_bounds"), Kind, Read.Systems[I], FString::Printf(TEXT("emitter %s simulates on the GPU with %s bounds: the CPU cannot read its particles back, so it is culled by a box that does not follow them; give the system or emitter fixed bounds"),
                      *Emitter.Key, Emitter.Value.IsEmpty() ? TEXT("dynamic") : *Emitter.Value.ToLower())});
+        }
+        else if (Kind == TEXT("gpu_bounds_unsized"))
+        {
+            const TPair<FString, FString>& Emitter = Read.Emitters.FindChecked({I, int32(Row[2].Int) - 1});
+            Out.Add({TEXT("gpu_bounds"), Kind, Read.Systems[I], FString::Printf(TEXT("emitter %s simulates on the GPU and is culled by a fixed box nobody sized, the engine's 2 m cube about the system: the effect vanishes once that cube leaves the view, however far its particles reach; give the box the extent they fill (bounds)"), *Emitter.Key)});
         }
         else
         {

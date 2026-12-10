@@ -179,7 +179,13 @@ void Dispatch(UEngineWireSubsystem& Subsystem, const FMcpCapabilityPrincipal& Pr
 	TSharedPtr<FMcpBridgeWebSocket> Socket, FAuditRun& Run)
 {
 	FMcpResponseCaptureRegistry& Capture = FMcpResponseCaptureRegistry::Get();
-	McpPrequeueGate::RememberRequestPrincipal(StepId, Principal);
+	if (!McpPrequeueGate::RememberRequestPrincipal(StepId, Principal))
+	{
+		Run.bSuccess = false;
+		Run.ErrorCode = TEXT("AUTOMATION_QUEUE_FULL");
+		Run.Message = TEXT("too many calls are open in the editor to start it; nothing ran");
+		return;
+	}
 	Capture.Begin(StepId, false);
 	Run.StartSeconds = FPlatformTime::Seconds();
 	const bool bTaken = Subsystem.RunHandlerInProcess(StepId, Run.DispatchAction, Run.Arguments, Socket);

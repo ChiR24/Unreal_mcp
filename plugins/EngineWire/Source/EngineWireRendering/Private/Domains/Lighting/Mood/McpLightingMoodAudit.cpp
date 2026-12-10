@@ -1,11 +1,13 @@
 // Copyright (c) 2025 EngineWire Contributors
 // audit_lighting_mood: the level rendered from the view and held to its mood, writing nothing. exposure: the frame's
 // log-average within a third of a stop of the key; ratio: the measured lighting ratio within a quarter of the mood's
-// (when a key light is up and lights some of the frame); clipping: at most 1% of the surfaces in view at white (a sky
-// blown out round the sun is no fault); shadows: at most 5% of them crushed to black (20% at night); warmth: in a
-// warm mood the key at least 500 K warmer than the fill; sun: its height in the mood's band; rig: one sun and one moon
-// on the atmosphere, a real-time Sky Light and a manual, unbound exposure volume; looks: the mood's kept looks (or those
-// in lookNames) drawn again and judged with FLIP as visual regressions (McpLightingMoodLook.cpp).
+// (when a key light is up and lights some of the frame); clipping: at most 1% of the surfaces in view with a colour
+// channel at its top (a sky blown out round the sun is no fault), naming where most of them are (DrawnAt); shadows: at
+// most 5% of them crushed to black (20% at night); warmth: in a warm mood the key at least 500 K warmer than the fill;
+// sun: its height in the mood's band; rig: one sun and one moon on the atmosphere, a real-time Sky Light and a manual,
+// unbound exposure volume; looks: the mood's kept looks (or those in lookNames) drawn again and judged with FLIP as
+// visual regressions (McpLightingMoodLook.cpp); sky: with the sun up, the darker fifth of the sky in view at most two
+// stops under the key, naming a sky material drawn over it (McpLightingMoodPixels.cpp).
 #include "Domains/Lighting/Mood/McpLightingMood.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 
@@ -103,18 +105,27 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, const TSharedPtr<FJsonObject> &Payl
     Settle(World); // the sky as the lights stand now
   }
   FFrame F;
-  F.LogAverage = bRenders ? MeasureLogAverage(World, View, &F.Clipped, &F.Crushed) : 0;
+  FFrameRead Read;
+  F.LogAverage = bRenders ? MeasureLogAverage(World, View, &F.Clipped, &F.Crushed, &Read) : 0;
   const bool bFrame = bRenders && F.LogAverage > 0;
   const bool bMeasured = bFrame && MeasureRatio(World, Rig, View, F);
   const double Stops = bFrame ? FMath::Log2(F.LogAverage / KeyTarget(Mood.Key)) : 0;
-  R.Check(TEXT("exposure"), bFrame, FMath::Abs(Stops) <= 1.0 / 3.0, FString::Printf(TEXT("the frame sits %+.2f stops from the key %+g"), Stops, Mood.Key));
+  R.Check(TEXT("exposure"), bFrame, FMath::Abs(Stops) <= KeyToleranceStops, FString::Printf(TEXT("the frame sits %+.2f stops from the key %+g"), Stops, Mood.Key));
   const double KeyUp = FMath::Max(Up(Rig.Sun), Rig.Moon && Rig.Moon->GetLightComponent()->Intensity > 0 ? Up(Rig.Moon) : -90);
   const bool bKeyed = bMeasured && KeyUp > 0 && F.LitShare >= 0.02 && Mood.Ratio > 1.05;
   R.Check(TEXT("ratio"), bKeyed, FMath::Abs(F.Ratio / Mood.Ratio - 1) <= 0.25,
           FString::Printf(TEXT("lighting ratio %.2f:1 over %.0f%% of the frame; %s asks %g:1"), F.Ratio, 100 * F.LitShare, *Mood.Name, Mood.Ratio));
-  R.Check(TEXT("clipping"), bFrame, F.Clipped <= 0.01, FString::Printf(TEXT("%.1f%% of the surfaces at white"), 100 * F.Clipped));
+  const TArray<FString> ClipsOn = F.Clipped > MaxClippedShare ? DrawnAt(World, View, Read.ClippedAt) : TArray<FString>();
+  R.Check(TEXT("clipping"), bFrame, F.Clipped <= MaxClippedShare,
+          FString::Printf(TEXT("%.1f%% of the surfaces clipped (a colour channel at its top)%s"), 100 * F.Clipped,
+                          *(ClipsOn.Num() ? TEXT("; most on ") + FString::Join(ClipsOn, TEXT(", ")) : FString())));
   const double Crush = Mood.bMidnight ? 0.2 : 0.05;
   R.Check(TEXT("shadows"), bFrame, F.Crushed <= Crush, FString::Printf(TEXT("%.1f%% of the surfaces crushed to black (at most %g%%)"), 100 * F.Crushed, 100 * Crush));
+  const double SkyStops = Read.SkyDarkerFifth > 0 ? FMath::Log2(Read.SkyDarkerFifth / KeyTarget(Mood.Key)) : -99;
+  const FString DrawnBy = Read.SkyDrawnBy.Num() ? TEXT("; drawn by ") + FString::Join(Read.SkyDrawnBy, TEXT(", ")) : FString();
+  R.Check(TEXT("sky"), bFrame && Rig.Sun && Elevation > 0 && Read.SkyShare >= 0.02, SkyStops >= -MaxSkyStopsUnderKey,
+          FString::Printf(TEXT("the sky's darker fifth (the sky is %.0f%% of the frame) sits %+.1f stops from the key, at most %g under in daylight%s"),
+                          100 * Read.SkyShare, SkyStops, MaxSkyStopsUnderKey, *DrawnBy));
   R.Check(TEXT("warmth"), bKeyed && Mood.bWarm, F.KeyCct < F.FillCct - 500,
           FString::Printf(TEXT("key %.0f K against fill %.0f K"), F.KeyCct, F.FillCct));
 
@@ -133,6 +144,8 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, const TSharedPtr<FJsonObject> &Payl
   M->SetNumberField(TEXT("stopsFromKey"), Stops);
   M->SetNumberField(TEXT("clipped"), F.Clipped);
   M->SetNumberField(TEXT("crushed"), F.Crushed);
+  M->SetNumberField(TEXT("skyShare"), Read.SkyShare);
+  M->SetNumberField(TEXT("skyStopsFromKey"), Read.SkyDarkerFifth > 0 ? SkyStops : 0);
   M->SetNumberField(TEXT("ratio"), F.Ratio);
   M->SetNumberField(TEXT("litShare"), F.LitShare);
   M->SetNumberField(TEXT("keyCct"), F.KeyCct);

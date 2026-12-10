@@ -72,15 +72,25 @@ bool HandleWidgetAuthoringDiegetic(UEngineWireSubsystem &Bridge, const FString &
   if (!ReadOptics(Spec, Optics, Why)) {
     return Fail(Why, TEXT("INVALID_ARGUMENT"));
   }
-  // The screen that shows the text smallest sets the scale, rounded up so the text is never under the size asked.
-  double Scale = Texts.Smallest > 0 ? 0.0 : 1.0;
+  // On the screen the text keeps its size: its points and the DPI scale decide, and a font too small is refused.
+  for (const FIntPoint &Screen : Spec.bScreen && Texts.Smallest > 0 ? Spec.Resolutions : TArray<FIntPoint>()) {
+    const double Px = ScreenTextPixels(Texts.Smallest, Screen);
+    if (Px + 1e-6 < Spec.MinTextPixels) {
+      return Fail(FString::Printf(TEXT("%s (%g pt) is %.1f px on a %dx%d screen (the project's DPI scale there is %.2f), under minTextPixels %g: make it at least %g pt"),
+                                  *Texts.SmallestName, Texts.Smallest, Px, Screen.X, Screen.Y, DpiScale(Screen), Spec.MinTextPixels,
+                                  FMath::CeilToDouble(Spec.MinTextPixels / ScreenTextPixels(1.0, Screen))),
+                  TEXT("TEXT_TOO_SMALL"));
+    }
+  }
+  // In the world the screen that shows the text smallest sets the scale, rounded up so the text is never under the size asked.
+  double Scale = Texts.Smallest > 0 && !Spec.bScreen ? 0.0 : 1.0;
   FIntPoint Worst = Spec.Resolutions[0];
-  for (const FIntPoint &Screen : Texts.Smallest > 0 ? Spec.Resolutions : TArray<FIntPoint>()) {
+  for (const FIntPoint &Screen : Texts.Smallest > 0 && !Spec.bScreen ? Spec.Resolutions : TArray<FIntPoint>()) {
     const double Need = FMath::CeilToDouble(ScaleFor(Texts.Smallest, Spec.MinTextPixels, Spec.ReadDistance, Optics, Screen) * 1e4) / 1e4;
     Worst = Need > Scale ? Screen : Worst;
     Scale = FMath::Max(Scale, Need);
   }
-  if (Draw.X * Scale > Spec.MaxWidth) {
+  if (!Spec.bScreen && Draw.X * Scale > Spec.MaxWidth) {
     return Fail(FString::Printf(TEXT("To read %s (%g pt) at %g px from %g cm on a %dx%d screen, the panel must be %.0f cm wide, over maxWidth %g: give a shorter "
                                      "readDistance, larger text, a smaller widget or a larger maxWidth"),
                                 *Texts.SmallestName, Texts.Smallest, Spec.MinTextPixels, Spec.ReadDistance, Worst.X, Worst.Y, Draw.X * Scale, Spec.MaxWidth),
@@ -103,7 +113,7 @@ bool HandleWidgetAuthoringDiegetic(UEngineWireSubsystem &Bridge, const FString &
   for (const TCHAR *Field : {TEXT("results"), TEXT("nodeIds"), TEXT("stepCount"), TEXT("succeeded")}) {
     Report->RemoveField(Field);
   }
-  for (const TCHAR *Field : {TEXT("component"), TEXT("widgetPath"), TEXT("facing"), TEXT("scale"), TEXT("drawSize"), TEXT("panelSize"), TEXT("readDistance"), TEXT("fadeDistance"),
+  for (const TCHAR *Field : {TEXT("component"), TEXT("widgetPath"), TEXT("space"), TEXT("facing"), TEXT("scale"), TEXT("drawSize"), TEXT("panelSize"), TEXT("readDistance"), TEXT("fadeDistance"),
                              TEXT("smallestText"), TEXT("smallestPoints"), TEXT("legible"), TEXT("fieldOfView"), TEXT("cameraAspectRatio"),
                              TEXT("keeps")}) {
     if (Proof->HasField(Field)) {
@@ -114,9 +124,10 @@ bool HandleWidgetAuthoringDiegetic(UEngineWireSubsystem &Bridge, const FString &
   Report->SetStringField(TEXT("verdict"), Verdict);
   Report->SetObjectField(TEXT("proof"), Proof);
   McpPlayTests::KeepCompiledInto(*Report, Payload, TEXT("manage_blueprint.compile_diegetic_hud"), Actor->GeneratedClass ? McpDiegetic::PlayFacts(*World, *Actor->GeneratedClass.Get(), Spec) : TArray<FString>(), 3.0);
+  const FString Shown = Spec.bScreen ? FString::Printf(TEXT("on the screen, shown to %g cm"), Spec.ReadDistance)
+                                      : FString::Printf(TEXT("scaled %g (%.0f x %.0f cm), read to %g cm, %s"), Scale, Draw.X * Scale, Draw.Y * Scale, Spec.ReadDistance, FacingName(Spec.Facing));
   Bridge.SendAutomationResponse(Socket, RequestId, true,
-                                FString::Printf(TEXT("Diegetic HUD %s on %s: %s at %dx%d, scaled %g (%.0f x %.0f cm), read to %g cm, %s; proof %s."), *Spec.Component, *Actor->GetName(),
-                                                *Widget->GetName(), Draw.X, Draw.Y, Scale, Draw.X * Scale, Draw.Y * Scale, Spec.ReadDistance, FacingName(Spec.Facing), *Verdict),
+                                FString::Printf(TEXT("Diegetic HUD %s on %s: %s at %dx%d, %s; proof %s."), *Spec.Component, *Actor->GetName(), *Widget->GetName(), Draw.X, Draw.Y, *Shown, *Verdict),
                                 Report);
   return true;
 }

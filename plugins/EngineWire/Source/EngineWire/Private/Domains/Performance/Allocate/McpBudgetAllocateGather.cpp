@@ -69,14 +69,16 @@ void SamplingOf(const UMaterialInterface& Material, const UTexture& Texture, dou
 }
 
 // Bytes of each mip as built for the running platform, from its size and pixel format's blocks (an editor's mips may
-// sit in the derived data cache, their bulk data not loaded); false when it has no built data.
-bool MipsOf(UTexture2D& Texture, TArray<double>& Out)
+// sit in the derived data cache, their bulk data not loaded), and the built top mip's side (until the texture compiler
+// finishes a texture just loaded, GetSizeX answers the engine's stand-in texture's size); false when it has no built data.
+bool MipsOf(UTexture2D& Texture, TArray<double>& Out, int32& OutSide)
 {
 	const FTexturePlatformData* Data = Texture.GetPlatformData();
 	if (!Data || Data->Mips.IsEmpty() || Data->PixelFormat == PF_Unknown)
 	{
 		return false;
 	}
+	OutSide = FMath::Max(Data->SizeX, Data->SizeY);
 	const FPixelFormatInfo& Format = GPixelFormats[Data->PixelFormat];
 	for (const FTexture2DMipMap& Mip : Data->Mips)
 	{
@@ -124,14 +126,13 @@ int32 MaterialOf(FGathering& Gathering, FProblem& Problem, UMaterialInterface& M
 		if (!At)
 		{
 			FTexture Built;
-			if (!MipsOf(*Texture, Built.MipBytes))
+			if (!MipsOf(*Texture, Built.MipBytes, Built.Side))
 			{
 				Gathering.Unbuilt.Add(Texture);
 				continue;
 			}
 			Built.Texture = Texture;
 			Built.Path = Texture->GetPathName();
-			Built.Side = FMath::Max(Texture->GetSizeX(), Texture->GetSizeY());
 			Built.LODBias = Texture->LODBias;
 #if WITH_EDITORONLY_DATA
 			Built.Content = Texture->Source.GetId();

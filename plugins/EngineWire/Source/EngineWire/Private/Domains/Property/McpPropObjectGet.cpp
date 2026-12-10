@@ -18,6 +18,20 @@
 #include "Components/ActorComponent.h"
 #include "Engine/Blueprint.h"
 
+namespace {
+// A batch read that read nothing answers with the code every item failed with: objects that are all missing are
+// OBJECT_NOT_FOUND, not PROPERTY_NOT_FOUND. Items that failed for different reasons answer PROPERTY_BATCH_INCOMPLETE,
+// as a write batch does, each naming its own. An item that failed without a code counts as PROPERTY_NOT_FOUND.
+FString BatchFailureCode(const TArray<FString> &Codes) {
+  const auto Of = [](const FString &Code) { return Code.IsEmpty() ? FString(TEXT("PROPERTY_NOT_FOUND")) : Code; };
+  const FString First = Codes.Num() > 0 ? Of(Codes[0]) : Of(FString());
+  for (const FString &Code : Codes) {
+    if (Of(Code) != First) return TEXT("PROPERTY_BATCH_INCOMPLETE");
+  }
+  return First;
+}
+}
+
 bool UEngineWireSubsystem::HandleGetObjectProperty(
     const FString &RequestId, const FString &Action,
     const TSharedPtr<FJsonObject> &Payload,
@@ -27,6 +41,7 @@ bool UEngineWireSubsystem::HandleGetObjectProperty(
   const TArray<TSharedPtr<FJsonValue>> *Paths = nullptr;
   if (Payload->TryGetArrayField(TEXT("objectPaths"), Paths) && Paths->Num() > 0) {
     TArray<TSharedPtr<FJsonValue>> Targets;
+    TArray<FString> Codes;
     int32 Read = 0;
     for (const TSharedPtr<FJsonValue> &Entry : *Paths) {
       FString Path;
@@ -34,9 +49,11 @@ bool UEngineWireSubsystem::HandleGetObjectProperty(
       Path.TrimStartAndEndInline();
       TSharedPtr<FJsonObject> Row = McpHandlerUtils::CreateResultObject();
       Row->SetStringField(TEXT("objectPath"), Path);
-      // An object that is not there says so once, not once per property under propertyNames.
+      // An object that is not there says so once, not once per property under propertyNames. A row that could not be
+      // read carries its code beside the reason, so a missing object and a missing property tell apart without the text.
       if (!McpHandlerUtils::ResolveObjectFromPath(Path)) {
         Row->SetStringField(TEXT("error"), McpHandlerUtils::DescribeObjectNotFound(Path));
+        Row->SetStringField(TEXT("errorCode"), Codes.Add_GetRef(TEXT("OBJECT_NOT_FOUND")));
         Targets.Add(MakeShared<FJsonValueObject>(Row));
         continue;
       }
@@ -53,15 +70,20 @@ bool UEngineWireSubsystem::HandleGetObjectProperty(
         const TSharedPtr<FJsonValue> Value = Reply.Result.IsValid() ? Reply.Result->TryGetField(Field) : nullptr;
         if (Value.IsValid()) Row->SetField(Field, Value);
       }
-      if (Reply.bSuccess) ++Read;
-      else Row->SetStringField(TEXT("error"), Reply.Message);
+      if (Reply.bSuccess) {
+        ++Read;
+      } else {
+        Row->SetStringField(TEXT("error"), Reply.Message);
+        if (!Reply.ErrorCode.IsEmpty()) Row->SetStringField(TEXT("errorCode"), Reply.ErrorCode);
+        Codes.Add(Reply.ErrorCode);
+      }
       Targets.Add(MakeShared<FJsonValueObject>(Row));
     }
     TSharedPtr<FJsonObject> Data = McpHandlerUtils::CreateResultObject();
     Data->SetArrayField(TEXT("targets"), Targets);
     SendAutomationResponse(RequestingSocket, RequestId, Read > 0,
         FString::Printf(TEXT("Read %d of %d objects."), Read, Paths->Num()), Data,
-        Read > 0 ? FString() : FString(TEXT("PROPERTY_NOT_FOUND")));
+        Read > 0 ? FString() : BatchFailureCode(Codes));
     return true;
   }
 
@@ -69,7 +91,24 @@ bool UEngineWireSubsystem::HandleGetObjectProperty(
   // does not resolve is listed under missingProperties with its reason; the others still answer.
   const TArray<TSharedPtr<FJsonValue>> *Names = nullptr;
   if (Payload->TryGetArrayField(TEXT("propertyNames"), Names) && Names->Num() > 0) {
+    // The target is checked once, before its names: a missing or refused object answered PROPERTY_NOT_FOUND with its
+    // own reason repeated under every name.
+    FString First;
+    for (const TSharedPtr<FJsonValue> &Name : *Names) {
+      First = Name.IsValid() ? Name->AsString().TrimStartAndEnd() : FString();
+      if (!First.IsEmpty()) break;
+    }
+    if (!First.IsEmpty()) {
+      TSharedPtr<FJsonObject> Probe = MakeShared<FJsonObject>();
+      Probe->Values = Payload->Values;
+      Probe->SetStringField(TEXT("propertyName"), First);
+      McpPropertyTarget::FPropertyTarget Checked;
+      if (!McpPropertyTarget::ResolvePropertyTarget(*this, RequestId, Probe, RequestingSocket, Checked)) {
+        return true;
+      }
+    }
     TArray<TSharedPtr<FJsonValue>> Rows, Missing;
+    TArray<FString> Codes;
     for (const TSharedPtr<FJsonValue> &Name : *Names) {
       const FString Wanted = Name.IsValid() ? Name->AsString() : FString();
       TSharedPtr<FJsonObject> One = MakeShared<FJsonObject>();
@@ -85,6 +124,7 @@ bool UEngineWireSubsystem::HandleGetObjectProperty(
       FString Resolved;
       if (!Reply.bSuccess || !Value.IsValid() || !Reply.Result->TryGetStringField(TEXT("propertyName"), Resolved)) {
         Missing.Add(MakeShared<FJsonValueString>(FString::Printf(TEXT("%s: %s"), *Wanted, *Reply.Message)));
+        Codes.Add(Reply.bSuccess ? FString() : Reply.ErrorCode);
         continue;
       }
       // The resolved name, never the caller's spelling: the receipt redactor judges a value by its sibling name.
@@ -103,7 +143,7 @@ bool UEngineWireSubsystem::HandleGetObjectProperty(
     if (Missing.Num() > 0) Data->SetArrayField(TEXT("missingProperties"), Missing);
     SendAutomationResponse(RequestingSocket, RequestId, Rows.Num() > 0,
         FString::Printf(TEXT("Read %d of %d properties."), Rows.Num(), Names->Num()), Data,
-        Rows.Num() > 0 ? FString() : FString(TEXT("PROPERTY_NOT_FOUND")));
+        Rows.Num() > 0 ? FString() : BatchFailureCode(Codes));
     return true;
   }
 

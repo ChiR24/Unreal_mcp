@@ -102,10 +102,23 @@ bool HandleStructImportActions(UEngineWireSubsystem& Bridge, const FString& Requ
 
         const FString AssetPath = PackageName + TEXT(".") + FinalName;
         const FName SelfPath = StructPath.IsEmpty() ? FName(*AssetPath) : FName(*StructPath);
+        const bool bCreatedNew = StructPath.IsEmpty();
+        // A struct this call made and never registered goes when the call fails, so the name stays free for the next
+        // try: left in its package, it held the path and the next import_struct of that name was ASSET_ALREADY_EXISTS.
+        auto DropNewStruct = [S, bCreatedNew]()
+        {
+            if (bCreatedNew)
+            {
+                S->ClearFlags(RF_Public | RF_Standalone);
+                S->MarkAsGarbage();
+            }
+        };
         TArray<FParsedMember> ParsedMembers;
         TArray<FString> Failures;
-        if (!ValidateStructMembers(*MembersArr, SelfPath, ParsedMembers, Failures))
+        const bool bValid = ValidateStructMembers(*MembersArr, SelfPath, ParsedMembers, Failures);
+        if (!bValid || !CheckStructMembersFit(S, ParsedMembers, false, Failures))
         {
+            DropNewStruct();
             TSharedPtr<FJsonObject> ValidationResult = McpHandlerUtils::CreateResultObject();
             ValidationResult->SetStringField(TEXT("assetPath"), AssetPath);
             ValidationResult->SetStringField(TEXT("structName"), FinalName);
@@ -113,56 +126,67 @@ bool HandleStructImportActions(UEngineWireSubsystem& Bridge, const FString& Requ
             ValidationResult->SetNumberField(TEXT("failed"), Failures.Num());
             ValidationResult->SetArrayField(TEXT("failures"), McpHandlerUtils::ToJsonStringArray(Failures));
             Bridge.SendAutomationResponse(RequestingSocket, RequestId, false,
-                FString::Printf(TEXT("Struct import validation failed: %d member(s) rejected"), Failures.Num()),
+                FString::Printf(TEXT("Struct import validation failed: %d member(s) rejected; nothing was changed"), Failures.Num()),
                 ValidationResult);
             return true;
         }
 
-        // Snapshot the existing members BEFORE mutation so a failed import can
-        // be rolled back to the exact pre-import state.
-        TArray<FStructVariableDescription> Snapshot = FStructureEditorUtils::GetVarDesc(S);
-
-        const bool bCreatedNew = StructPath.IsEmpty();
-
-        // Wrap the remove-then-add sequence in a transaction. Each
-        // FStructureEditorUtils::RemoveVariable/AddVariable opens its own nested
-        // transaction that merges into this one, so cancelling it atomically
-        // undoes the whole replace on a partial apply failure.
+        // The members as they were, which a failed import puts back: a cancelled transaction undoes nothing, and the
+        // members it removed and added stayed under a "rolled back" reply.
+        const TArray<FStructVariableDescription> Snapshot = FStructureEditorUtils::GetVarDesc(S);
         FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "ImportStruct", "Import Struct Members"));
 
-        TArray<FGuid> Existing;
-        for (const FStructVariableDescription& Var : FStructureEditorUtils::GetVarDesc(S))
+        // The old members step aside under names no import asks for, so the new ones take their names, and go once the
+        // new ones hold the struct: the engine never lets a struct go empty, and removing them first kept the last one.
+        for (const FStructVariableDescription& Var : Snapshot)
         {
-            Existing.Add(Var.VarGuid);
+            FStructureEditorUtils::RenameVariable(S, Var.VarGuid, TEXT("McpReplaced_") + Var.VarGuid.ToString());
         }
-        for (const FGuid& G : Existing)
-        {
-            FStructureEditorUtils::RemoveVariable(S, G);
-        }
-
         TArray<FString> ApplyFailures;
-        int32 Applied = ApplyParsedStructMembers(S, ParsedMembers, ApplyFailures);
-        // A new struct's placeholder, which the import's members replace.
-        DropSeededMember(S);
-
-        if (Applied < ParsedMembers.Num())
+        const int32 Applied = ApplyParsedStructMembers(S, ParsedMembers, ApplyFailures);
+        bool bReplaced = Applied == ParsedMembers.Num();
+        const FGuid Seed = SeededMember(S);
+        for (const FStructVariableDescription& Var : Snapshot)
         {
-            // Partial failure: roll back the mutation so the struct is left
-            // intact, then report the rejected members. Do NOT compile, dirty,
-            // register, or save a half-mutated struct.
-            Transaction.Cancel();
+            bReplaced = bReplaced && (Var.VarGuid == Seed ? DropSeededMember(S) : FStructureEditorUtils::RemoveVariable(S, Var.VarGuid));
+        }
+        const TArray<FStructVariableDescription>& Now = FStructureEditorUtils::GetVarDesc(S);
+        bReplaced = bReplaced && Now.Num() == ParsedMembers.Num();
+        for (int32 i = 0; bReplaced && i < Now.Num(); ++i)
+        {
+            bReplaced = Now[i].FriendlyName.Equals(ParsedMembers[i].Name, ESearchCase::IgnoreCase) && FStructureEditorUtils::GetPropertyByGuid(S, Now[i].VarGuid);
+        }
 
+        if (!bReplaced)
+        {
             TSharedPtr<FJsonObject> FailureResult = McpHandlerUtils::CreateResultObject();
-            FailureResult->SetStringField(TEXT("assetPath"), AssetPath);
             FailureResult->SetStringField(TEXT("structName"), FinalName);
-            FailureResult->SetNumberField(TEXT("imported"), Applied);
-            FailureResult->SetNumberField(TEXT("failed"), ApplyFailures.Num());
-            FailureResult->SetNumberField(TEXT("restoredMembers"), Snapshot.Num());
+            FailureResult->SetNumberField(TEXT("imported"), 0);
+            FailureResult->SetNumberField(TEXT("failed"), ParsedMembers.Num() - Applied);
             FailureResult->SetArrayField(TEXT("failures"), McpHandlerUtils::ToJsonStringArray(ApplyFailures));
+            const FString What = FString::Printf(TEXT("Struct import failed: %d of %d member(s) could be added"), Applied, ParsedMembers.Num());
+            if (bCreatedNew)
+            {
+                DropNewStruct();
+                Bridge.SendAutomationResponse(RequestingSocket, RequestId, false, What + TEXT("; the struct was not created."), FailureResult, TEXT("STRUCT_IMPORT_FAILED"));
+                return true;
+            }
+            // Reached only past CheckStructMembersFit, on a refusal the engine gave no sign of beforehand. The members
+            // come back with their guids, names, types and defaults; values other assets stored for them (DataTable rows,
+            // Blueprint defaults) were cleared when they were removed and are not brought back.
+            FailureResult->SetStringField(TEXT("assetPath"), AssetPath);
+            const bool bRestored = RestoreStructMembers(S, Snapshot);
+            McpRefreshStructDependents(S);
+            FailureResult->SetBoolField(TEXT("restored"), bRestored);
+            FailureResult->SetArrayField(TEXT("members"), StructMembersToJson(S));
+            if (bRestored)
+            {
+                FailureResult->SetNumberField(TEXT("restoredMembers"), Snapshot.Num());
+            }
             Bridge.SendAutomationResponse(RequestingSocket, RequestId, false,
-                FString::Printf(TEXT("Struct import partially failed: %d of %d member(s) applied, %d rejected (struct rolled back)"),
-                    Applied, ParsedMembers.Num(), ApplyFailures.Num()),
-                FailureResult);
+                What + (bRestored ? FString::Printf(TEXT("; the struct holds its %d earlier member(s) again, and values other assets stored in them may be back at their defaults. It was not saved."), Snapshot.Num())
+                                  : FString(TEXT("; the struct could not be put back as it was, and holds the members listed. It was not saved."))),
+                FailureResult, bRestored ? TEXT("STRUCT_IMPORT_FAILED") : TEXT("STRUCT_RESTORE_FAILED"));
             return true;
         }
 

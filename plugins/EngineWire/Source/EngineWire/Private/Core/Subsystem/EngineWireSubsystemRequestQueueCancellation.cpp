@@ -1,5 +1,7 @@
 #include "EngineWireSubsystem.h"
 
+#include "Core/Security/McpPrequeueGate.h"
+
 #include "Async/Async.h"
 #include "HAL/PlatformProcess.h"
 
@@ -30,7 +32,10 @@ bool UEngineWireSubsystem::CancelAutomationRequests(
         RemovedCount = PendingAutomationRequests.RemoveAll(
             [&UniqueRequestIds](const FPendingAutomationRequest& Request)
             {
-                return UniqueRequestIds.Contains(Request.RequestId);
+                // Dropped before it ran, it never replies: its caller is forgotten here.
+                const bool bDrop = UniqueRequestIds.Contains(Request.RequestId);
+                if (bDrop) { McpPrequeueGate::ForgetRequestPrincipal(Request.RequestId); }
+                return bDrop;
             });
         for (const FString& RequestId : UniqueRequestIds)
         {
@@ -138,6 +143,7 @@ bool UEngineWireSubsystem::TryCancelWaitingAutomationRequest(
                 return Request.RequestId == RequestId;
             }) > 0)
     {
+        McpPrequeueGate::ForgetRequestPrincipal(RequestId); // dropped before it ran: it never replies
         return true;
     }
     // Taken into a batch but not started: the drain checks this marker under

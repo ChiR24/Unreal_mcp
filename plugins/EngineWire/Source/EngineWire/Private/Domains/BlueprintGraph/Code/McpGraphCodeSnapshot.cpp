@@ -9,6 +9,7 @@
 #include "EdGraphSchema_K2.h"
 #include "Engine/Blueprint.h"
 #include "K2Node_ConstructObjectFromClass.h"
+#include "K2Node_CreateDelegate.h"
 #include "K2Node_CustomEvent.h"
 #include "K2Node_DynamicCast.h"
 #include "K2Node_FunctionResult.h"
@@ -166,6 +167,8 @@ FGraph Snapshot(UEdGraph* Graph)
         Row.TypeId = TypeIdOf(Node);
         Row.Kind = SnapshotParts::KindOf(Node);
         Row.bCast = Node->IsA<UK2Node_DynamicCast>();
+        const UK2Node_CreateDelegate* CreateEvent = Cast<UK2Node_CreateDelegate>(Node);
+        Row.Function = CreateEvent && !CreateEvent->GetFunctionName().IsNone() ? CreateEvent->GetFunctionName().ToString() : FString();
         for (const UEdGraphPin* Pin : Node->Pins)
         {
             if (!Pin || Pin->bHidden)

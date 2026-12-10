@@ -2,6 +2,8 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Safety/McpSafeOperations.h"
+#include "Domains/MaterialAuthoring/Properties/McpMatUsage.h"
+#include "Foundation/HandlerUtils/McpHandlerUtils.h"
 
 #include "Animation/Skeleton.h"
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -176,15 +178,35 @@ bool HandleAnimationSkinMeshToSkeletonAction(FActionContext &Context,
   Skinned->PostEditChange();
   FAssetRegistryModule::AssetCreated(Skinned);
   Skinned->MarkPackageDirty();
+  // A material a static mesh used has never drawn on a skeletal mesh: without
+  // that usage flag Play and a cooked game draw the default material there.
+  TArray<UMaterialInterface *> SlotMaterials;
+  for (const FSkeletalMaterial &Slot : Skinned->GetMaterials()) {
+    SlotMaterials.Add(Slot.MaterialInterface);
+  }
+  const McpMaterialUsage::FEnsured Usage =
+      McpMaterialUsage::Ensure(SlotMaterials, MATUSAGE_SkeletalMesh);
   bool bSave = true;
   Payload->TryGetBoolField(TEXT("save"), bSave);
   if (bSave) {
     McpSafeOperations::McpSafeAssetSave(Skinned);
     McpSkeletonHandlers::SaveSkeletonWithDependent(Skeleton, Context.Resp);
+    for (UMaterialInterface *Owner : Usage.Set) {
+      McpSafeOperations::McpSafeAssetSave(Owner);
+    }
   }
+  TArray<FString> UsageSet;
+  for (const UMaterialInterface *Owner : Usage.Set) {
+    UsageSet.Add(Owner->GetPathName());
+  }
+  Context.Resp->SetArrayField(TEXT("skeletalUsageSet"), McpHandlerUtils::ToJsonStringArray(UsageSet));
+  Context.Resp->SetArrayField(TEXT("skeletalUsageMissing"), McpHandlerUtils::ToJsonStringArray(Usage.Missing));
 
   Context.bSuccess = true;
-  Context.Message = TEXT("Mesh skinned to skeleton");
+  Context.Message = Usage.Missing.Num() == 0
+      ? FString(TEXT("Mesh skinned to skeleton"))
+      : FString::Printf(TEXT("Mesh skinned to skeleton; %d material(s) still lack the skeletal mesh usage and draw the default material in Play: %s"),
+                        Usage.Missing.Num(), *FString::Join(Usage.Missing, TEXT("; ")));
   Context.Resp->SetStringField(TEXT("assetPath"), Skinned->GetPathName());
   Context.Resp->SetStringField(TEXT("skeletonPath"), Skeleton->GetPathName());
   Context.Resp->SetStringField(TEXT("weights"),

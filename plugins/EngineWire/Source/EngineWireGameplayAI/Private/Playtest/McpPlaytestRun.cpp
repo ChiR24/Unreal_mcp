@@ -120,6 +120,11 @@ bool HandleRunBotPlaytest(UEngineWireSubsystem& Bridge, const FString& RequestId
 		{
 			return Refuse(TEXT("ACTOR_NOT_FOUND"), FString::Printf(TEXT("from: %s"), *Error));
 		}
+		// An actor is stood on, as a goal is: its top; a Player Start marks a standing capsule's middle, so its feet.
+		if (From.Actor)
+		{
+			From.At.Z = From.Actor->IsA<APlayerStart>() ? From.At.Z - 88.0 : From.Actor->GetComponentsBoundingBox(false, true).Max.Z;
+		}
 	}
 	else
 	{

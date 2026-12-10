@@ -246,7 +246,7 @@ const testCases = [
   // The game steps 1/30 s a frame however slow the machine draws: at a software renderer's second-long frames Mass
   // steering overshoots and every walker stalls in a pile-up, which says nothing about the lanes.
   { scenario: 'Setup: a fixed 30 fps step for the walkers', toolName: 'control_editor', arguments: { action: 'set_fixed_delta_time', deltaTime: 0.0333 }, expected: 'success' },
-  { scenario: 'VERIFY: verify_lane_agents sees the walkers walk the lanes', toolName: 'build_environment', arguments: { action: 'verify_lane_agents', seconds: 10 }, expected: 'success', timeoutMs: 600000, assertions: [
+  { scenario: 'VERIFY: verify_lane_agents sees the walkers walk the lanes', toolName: 'build_environment', arguments: { action: 'verify_lane_agents', seconds: 10, maxRealSeconds: 500 }, expected: 'success', timeoutMs: 600000, assertions: [
     { path: 'structuredContent.result.verdict', equals: 'ok', label: 'every walker moves, on its lane' },
     { path: 'structuredContent.result.agents', equals: 30, label: 'all 30 spawned' },
     { path: 'structuredContent.result.moving', equals: 30, label: 'all 30 move' },

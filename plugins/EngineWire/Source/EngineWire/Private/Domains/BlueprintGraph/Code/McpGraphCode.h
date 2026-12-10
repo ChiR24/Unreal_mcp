@@ -75,6 +75,8 @@ struct FNode
     int32 Y = 0;
     // A cast (UK2Node_DynamicCast): its purity is not in its type id, and a bind writes one back as a step.
     bool bCast = false;
+    // The function a Create Event binds (UK2Node_CreateDelegate), which no pin holds: printed as :Function "Name".
+    FString Function;
     TArray<FPin> Ins;
     TArray<FPin> Outs;
 };

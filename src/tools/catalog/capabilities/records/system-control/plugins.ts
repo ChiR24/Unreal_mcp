@@ -174,7 +174,7 @@ export const PLUGIN_RECORDS: readonly CapabilityRecordSource[] = [
     action: 'enable_plugin',
     domain: 'project',
     family: 'plugin',
-    summary: 'Enable a plugin for this project by writing it into the .uproject, or limit it to some build targets (targets ["Editor"] keeps an editor-only plugin out of a packaged game). A plugin on only because another plugin needs it is written into the project file. A plugin the editor has not loaded yet needs a restart, so the response reports restartRequired. A plugin already on whose project file reference lacks its platforms (the editor\'s "Project file is out of date" prompt at every start) has that reference brought up to date (referenceUpdated). EngineWire\'s bridge plugin for it (EngineWireDMX for DMXEngine, EngineWireLiveLink, EngineWireNDisplay, EngineWireMutable, EngineWireGroom for HairStrands, EngineWireFlesh for ChaosFlesh, EngineWireChaosCache for ChaosCaching, EngineWireCloth for ChaosClothAsset, EngineWireGameFeatures, EngineWirePlanarCut, EngineWireZoneGraph for ZoneGraph, EngineWireUSD for USDCore, EngineWireUSDStage for USDImporter, EngineWireEpicMcp for ModelContextProtocol), which runs the actions that link it, is enabled with it (bridgePlugins).',
+    summary: 'Enable a plugin for this project by writing it into the .uproject, or limit it to some build targets (targets ["Editor"] keeps an editor-only plugin out of a packaged game). A plugin on only because another plugin needs it is written into the project file. A plugin the editor has not loaded yet needs a restart, so the response reports restartRequired; one turned off in the project file since this editor started is written back on with no restart needed. A plugin already on whose project file reference lacks its platforms (the editor\'s "Project file is out of date" prompt at every start) has that reference brought up to date (referenceUpdated). EngineWire\'s bridge plugin for it (EngineWireDMX for DMXEngine, EngineWireLiveLink, EngineWireNDisplay, EngineWireMutable, EngineWireGroom for HairStrands, EngineWireFlesh for ChaosFlesh, EngineWireChaosCache for ChaosCaching, EngineWireCloth for ChaosClothAsset, EngineWireGameFeatures, EngineWirePlanarCut, EngineWireZoneGraph for ZoneGraph, EngineWireUSD for USDCore, EngineWireUSDStage for USDImporter, EngineWireEpicMcp for ModelContextProtocol), which runs the actions that link it, is enabled with it (bridgePlugins).',
     whenToUse: [
       'Migrated content depends on a plugin that is installed but disabled (for example ChaosVehicles for the advanced vehicle template).',
       'A plugin used only in the editor should stay out of the packaged game (targets ["Editor"]), or one the game uses must stay on when the plugin that brought it in is limited to the editor.',
@@ -214,7 +214,7 @@ export const PLUGIN_RECORDS: readonly CapabilityRecordSource[] = [
     domain: 'project',
     family: 'plugin',
     topics: ['turn off a plugin', 'stop a plugin loading'],
-    summary: 'Disable a plugin for this project by removing it from the .uproject. Assets that depend on it fail to load after the restart, so confirm dependents first (get_plugin_info lists the plugins that need it). EngineWire\'s bridge plugins that need it are disabled with it (bridgePlugins), since an enabled bridge would turn it back on.',
+    summary: 'Disable a plugin for this project by removing it from the .uproject. Assets that depend on it fail to load after the restart, so confirm dependents first (get_plugin_info lists the plugins that need it). EngineWire\'s bridge plugins that need it are disabled with it (bridgePlugins), since an enabled bridge would turn it back on. Any other plugin that loads at the next start and lists it (EngineWire included) would turn it back on too, since the engine turns on every plugin a loading plugin lists whatever the project file says: that is refused PLUGIN_STILL_NEEDED, naming them, and nothing is written.',
     whenToUse: ['A plugin enabled for a since-removed experiment should no longer load.'],
     whenNotToUse: ['Project content still references the plugin\'s classes or assets.'],
     inputProps: {
@@ -224,14 +224,16 @@ export const PLUGIN_RECORDS: readonly CapabilityRecordSource[] = [
       pluginName: { type: 'string', description: 'Plugin acted on.' },
       enabled: { type: 'boolean', description: 'Enabled state now recorded in the .uproject.' },
       changed: { type: 'boolean', description: 'False when the plugin was already disabled and nothing was written.' },
-      restartRequired: { type: 'boolean', description: 'True whenever the project file changed.' },
+      restartRequired: { type: 'boolean', description: 'True when this editor drops the plugin only at its next start, or a bridge plugin was switched; false for a plugin it already runs without (one enabled in the project file since it started).' },
       bridgePlugins: { type: 'array', items: { type: 'string' }, description: 'EngineWire\'s bridge plugins disabled with it; absent when none was switched.' },
     },
     required: ['pluginName'],
     effect: 'write',
     costLatency: 'interactive',
     dispatchAction: 'system_control',
-    exampleInput: { action: 'disable_plugin', pluginName: 'ChaosVehiclesPlugin' },
-    exampleOutput: { success: true, enabled: false, restartRequired: true },
+    // EngineWire.uplugin lists ChaosVehiclesPlugin, so disabling it is refused PLUGIN_STILL_NEEDED: the example is an
+    // engine plugin nothing loaded lists, off by default and safe to turn off again.
+    exampleInput: { action: 'disable_plugin', pluginName: 'OnlineSubsystemEOS' },
+    exampleOutput: { success: true, pluginName: 'OnlineSubsystemEOS', enabled: false, changed: true, restartRequired: true },
   }),
 ];
