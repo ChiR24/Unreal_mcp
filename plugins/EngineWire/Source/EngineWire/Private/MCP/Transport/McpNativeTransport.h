@@ -147,9 +147,10 @@ private:
 	// server/discover (MCP 2026-07-28): versions, capabilities, identity and instructions with no session.
 	FString HandleServerDiscover(const TSharedPtr<FJsonValue>& Id) const;
 	// A 2026-07-28 request (its _meta names the version): no initialize and no session id, served on one implicit
-	// session per principal that is never shown to the client (Methods/McpNativeTransportModern.cpp).
-	void HandleModernRequest(FSocket* ClientSocket, const FParsedHttpRequest& HttpReq, const FMcpJsonRpcRequest& Rpc);
-	FString EnsureModernSession(const FString& PresentedToken);
+	// session per principal and door that is never shown to the client (Methods/McpNativeTransportModern.cpp).
+	void HandleModernRequest(FSocket* ClientSocket, const FParsedHttpRequest& HttpReq, const FMcpJsonRpcRequest& Rpc,
+		const FMcpCapabilityPrincipal& Caller);
+	FString EnsureModernSession(const FMcpCapabilityPrincipal& Caller);
 	// subscriptions/listen (2026-07-28): an SSE answer that stays open, acknowledged first, then told when ue://changes
 	// moves; resources/subscribe and unsubscribe (earlier versions) do the same on the session's GET stream. The
 	// keepalive thread sends the updates (SweepChangeNotifications); ListenEndFrame closes a listen at shutdown
@@ -221,17 +222,20 @@ private:
 		const FMcpReceiptContext& Context);
 
 	// Session validation
-	// Session principal. Bound once at initialize from the presented
-	// capability token, then re-verified on every later request so a client can
-	// never present one token at initialize and a different one afterwards.
-	void BindSessionPrincipal(const FString& SessionId, const FString& PresentedToken);
+	// Session principal. Bound once at initialize to the principal the request
+	// resolved, then re-verified on every later request so a client can never
+	// present one token at initialize and a different one afterwards, nor use
+	// the session through the other door. GetSessionPrincipal answers the
+	// request this thread serves with its own principal (FMcpNativeRequestScope),
+	// never with what a concurrent request on the same session stored.
+	void BindSessionPrincipal(const FString& SessionId, const FMcpCapabilityPrincipal& Caller);
 	FMcpCapabilityPrincipal GetSessionPrincipal(const FString& SessionId);
-	bool VerifySessionPrincipal(const FString& SessionId, const FString& PresentedToken);
+	bool VerifySessionPrincipal(const FString& SessionId, const FMcpCapabilityPrincipal& Presented);
 
 	ESessionValidationResult ValidateSession(
-		const FString& SessionId, const FString& PresentedToken, FString& OutError);
+		const FString& SessionId, const FMcpCapabilityPrincipal& Caller, FString& OutError);
 	bool RehydrateColdBootSessionLocked(
-		const FString& SessionId, const FString& PresentedToken);
+		const FString& SessionId, const FMcpCapabilityPrincipal& Caller);
 	static int32 GetSessionValidationStatusCode(ESessionValidationResult Result);
 	void TouchSession(const FString& SessionId);
 	void MarkSessionInitializationComplete(const FString& SessionId);

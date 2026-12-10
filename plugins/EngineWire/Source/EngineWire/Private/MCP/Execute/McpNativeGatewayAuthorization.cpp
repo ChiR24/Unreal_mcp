@@ -43,8 +43,12 @@ bool McpIsNativePrincipalSwap(
 {
 	// Identity is the stable, non-secret principal name. Comparing identities
 	// rather than tokens detects a swap without ever storing a token on a session.
+	// The door is part of who calls: a scoped token may be sent to both, and a
+	// session opened through one is never used through the other, so a remote
+	// session never acts as a local caller (Python, C++, no folder limits).
 	return Bound.Identity != Presented.Identity ||
-	       Bound.bAuthenticated != Presented.bAuthenticated;
+	       Bound.bAuthenticated != Presented.bAuthenticated ||
+	       Bound.bRemote != Presented.bRemote;
 }
 
 FMcpSemanticError McpAuthorizationSemanticError(const FMcpAuthorizationDecision& Decision)

@@ -24,6 +24,10 @@ void FMcpNativeTransport::HandleConnection(FSocket* ClientSocket, bool bRemote)
 		return;
 	}
 
+	// The principal this request acts as, resolved once: its session is checked against it, a session it opens is bound
+	// to it, and everything it does is authorized and dispatched as it (FMcpNativeRequestScope).
+	const FMcpCapabilityPrincipal Caller = McpResolveNativePrincipal(HttpReq.CapabilityToken);
+
 	// Capability token validation (mirrors McpConnectionManager logic)
 	{
 		const UEngineWireSettings* Settings = GetDefault<UEngineWireSettings>();
@@ -48,12 +52,10 @@ void FMcpNativeTransport::HandleConnection(FSocket* ClientSocket, bool bRemote)
 			// store (e.g. write-failed) rejects before empty-vs-empty could pass.
 			const bool bLegacyTokenMatch = !bRemote &&
 				McpConstantTimeTokenEquals(HttpReq.CapabilityToken, EffectiveToken);
-			const FMcpCapabilityPrincipal Principal =
-				McpResolveNativePrincipal(HttpReq.CapabilityToken);
-			McpRemoteDoor::NoteCaller(Principal);
+			McpRemoteDoor::NoteCaller(Caller);
 			// The local door needs its capability token to exist (fail closed); the remote door needs an authenticated
 			// remote principal, so an editor without a capability token still serves signed-in apps.
-			if ((!bRemote && EffectiveToken.IsEmpty()) || HttpReq.CapabilityToken.IsEmpty() || !Principal.bAuthenticated)
+			if ((!bRemote && EffectiveToken.IsEmpty()) || HttpReq.CapabilityToken.IsEmpty() || !Caller.bAuthenticated)
 			{
 				UE_LOG(LogMcpNativeTransport, Warning, TEXT("Capability token mismatch - rejecting connection"));
 				SendAndClose(ClientSocket, 401, TEXT("application/json"), FMcpJsonRpc::BuildError(MakeShared<FJsonValueNull>(), FMcpJsonRpc::ErrorInvalidRequest, TEXT("Invalid capability token")), {}, HttpReq.Origin);
@@ -63,7 +65,7 @@ void FMcpNativeTransport::HandleConnection(FSocket* ClientSocket, bool bRemote)
 			// (each SSE poll included), so a per-call warning buried the log under
 			// hundreds of identical lines. This is a standing configuration fact.
 			static FThreadSafeCounter DeprecatedTokenWarned;
-			if (bLegacyTokenMatch && Principal.bDeprecated && DeprecatedTokenWarned.Increment() == 1)
+			if (bLegacyTokenMatch && Caller.bDeprecated && DeprecatedTokenWarned.Increment() == 1)
 			{
 				UE_LOG(LogMcpNativeTransport, Warning,
 					TEXT("Native /mcp authenticated with the deprecated all-or-nothing "
@@ -74,20 +76,22 @@ void FMcpNativeTransport::HandleConnection(FSocket* ClientSocket, bool bRemote)
 	}
 
 	// A token swap on an established session is refused before the session is
-	// used for anything, so one token can never initialize and another act.
+	// used for anything, so one token can never initialize and another act, and
+	// a session opened through one door is never used through the other.
 	if (!HttpReq.SessionId.IsEmpty()
-		&& !VerifySessionPrincipal(HttpReq.SessionId, HttpReq.CapabilityToken))
+		&& !VerifySessionPrincipal(HttpReq.SessionId, Caller))
 	{
 		UE_LOG(LogMcpNativeTransport, Warning, TEXT("Session principal mismatch - rejecting request"));
 		SendAndClose(ClientSocket, 401, TEXT("application/json"), FMcpJsonRpc::BuildError(MakeShared<FJsonValueNull>(), FMcpJsonRpc::ErrorInvalidRequest, TEXT("Capability token does not match this session")), {}, HttpReq.Origin);
 		return;
 	}
+	const FMcpNativeRequestScope RequestScope(Caller, HttpReq.SessionId);
 
 	// ── DELETE /mcp — session termination ──
 	if (HttpReq.Method == TEXT("DELETE"))
 	{
 		FString SessionError;
-		ESessionValidationResult SessionStatus = ValidateSession(HttpReq.SessionId, HttpReq.CapabilityToken, SessionError);
+		ESessionValidationResult SessionStatus = ValidateSession(HttpReq.SessionId, Caller, SessionError);
 		if (SessionStatus != ESessionValidationResult::Valid)
 		{
 			SendAndClose(ClientSocket, GetSessionValidationStatusCode(SessionStatus),
@@ -122,7 +126,7 @@ void FMcpNativeTransport::HandleConnection(FSocket* ClientSocket, bool bRemote)
 			return;
 		}
 		FString SessionError;
-		ESessionValidationResult SessionStatus = ValidateSession(HttpReq.SessionId, HttpReq.CapabilityToken, SessionError);
+		ESessionValidationResult SessionStatus = ValidateSession(HttpReq.SessionId, Caller, SessionError);
 		if (SessionStatus != ESessionValidationResult::Valid)
 		{
 			SendAndClose(ClientSocket, GetSessionValidationStatusCode(SessionStatus),
@@ -162,7 +166,7 @@ void FMcpNativeTransport::HandleConnection(FSocket* ClientSocket, bool bRemote)
 	// A 2026-07-28 request names its version in _meta and has no session: served apart, after the token check.
 	if (McpModern::IsModern(Rpc.Params))
 	{
-		HandleModernRequest(ClientSocket, HttpReq, Rpc);
+		HandleModernRequest(ClientSocket, HttpReq, Rpc, Caller);
 		return;
 	}
 
@@ -178,7 +182,7 @@ void FMcpNativeTransport::HandleConnection(FSocket* ClientSocket, bool bRemote)
 	if (!bSessionless)
 	{
 		FString SessionError;
-		ESessionValidationResult SessionStatus = ValidateSession(HttpReq.SessionId, HttpReq.CapabilityToken, SessionError);
+		ESessionValidationResult SessionStatus = ValidateSession(HttpReq.SessionId, Caller, SessionError);
 		if (SessionStatus != ESessionValidationResult::Valid)
 		{
 			const FString ErrorBody = FMcpJsonRpc::BuildError(
@@ -239,8 +243,7 @@ void FMcpNativeTransport::HandleConnection(FSocket* ClientSocket, bool bRemote)
 			}
 		}
 		// Every remote client arrives from the tunnel on 127.0.0.1: its own identity keeps its rate window apart.
-		ConnectionRemoteAddr = bRemote ? TEXT("remote:") + McpResolveNativePrincipal(HttpReq.CapabilityToken).Identity
-			: ConnectionRemoteAddr;
+		ConnectionRemoteAddr = bRemote ? TEXT("remote:") + Caller.Identity : ConnectionRemoteAddr;
 		FString ResponseBody = HandleInitialize(
 			Rpc.Params, Rpc.Id, NewSessionId, ConnectionRemoteAddr);
 		if (NewSessionId.IsEmpty())
@@ -251,7 +254,7 @@ void FMcpNativeTransport::HandleConnection(FSocket* ClientSocket, bool bRemote)
 		}
 		// Bind the principal for the life of the session; every later request on
 		// this session is verified against it.
-		BindSessionPrincipal(NewSessionId, HttpReq.CapabilityToken);
+		BindSessionPrincipal(NewSessionId, Caller);
 		TMap<FString, FString> Headers;
 		Headers.Add(TEXT("Mcp-Session-Id"), NewSessionId);
 		const bool bResponseSent = SendAndClose(

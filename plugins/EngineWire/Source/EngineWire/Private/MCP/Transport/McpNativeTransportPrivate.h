@@ -62,6 +62,24 @@ inline bool McpIsSupportedProtocolVersion(const FString& Version)
     return McpSupportedProtocolVersions().Contains(Version);
 }
 
+// The principal the request this thread serves was resolved to, and the session it was checked against. While it is
+// in place, FMcpNativeTransport::GetSessionPrincipal answers with it for that session, so the request is authorized and
+// dispatched as itself, never as what a concurrent request on the same session stored. Scopes nest: the previous one
+// comes back (McpNativeTransportSessionPrincipals.cpp).
+struct FMcpNativeRequestScope
+{
+    FMcpNativeRequestScope(const FMcpCapabilityPrincipal& InPrincipal, const FString& InSessionId);
+    ~FMcpNativeRequestScope();
+    FMcpNativeRequestScope(const FMcpNativeRequestScope&) = delete;
+    FMcpNativeRequestScope& operator=(const FMcpNativeRequestScope&) = delete;
+
+    const FMcpCapabilityPrincipal& Principal;
+    const FString SessionId;
+    FMcpNativeRequestScope* const Previous;
+    // The principal of the innermost scope for SessionId on this thread; null when there is none.
+    static const FMcpCapabilityPrincipal* Find(const FString& SessionId);
+};
+
 // The receipt context of the call a pending connection carries: its join keys and timing, the gateway's warnings and
 // provenance, who may page its result and how it is aggregated.
 inline FMcpReceiptContext McpReceiptContextOf(const FSSEConnection& Conn)

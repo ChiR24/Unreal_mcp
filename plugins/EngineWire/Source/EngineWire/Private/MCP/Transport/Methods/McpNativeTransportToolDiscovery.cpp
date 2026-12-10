@@ -37,7 +37,7 @@ FString BuildClientRateKey(
 // existing expiry and cap semantics are preserved. Caller holds SessionMutex:
 // this is deliberately the Locked form, mirroring ConsumeClientRequestBudget.
 bool FMcpNativeTransport::RehydrateColdBootSessionLocked(
-	const FString& SessionId, const FString& PresentedToken)
+	const FString& SessionId, const FMcpCapabilityPrincipal& Caller)
 {
 	if (SessionId.IsEmpty() || SessionId.Len() > 128 ||
 		!ActiveSessions.IsEmpty() || ActiveSessions.Num() >= MaxActiveSessions)
@@ -48,12 +48,12 @@ bool FMcpNativeTransport::RehydrateColdBootSessionLocked(
 	FSessionRateState Adopted;
 	Adopted.ClientRateKey = TEXT("rehydrated:") + SessionId;
 	SessionRateStates.Add(SessionId, Adopted);
-	// Bind the principal from the token this request presented, exactly as
-	// initialize does. Without it GetSessionPrincipal returns the empty
-	// principal, whose scope set is empty, and every write capability is then
-	// refused with SCOPE_NOT_GRANTED. Binding also arms the token-swap guard
-	// for the adopted session, so it ends up no weaker than an initialized one.
-	SessionPrincipals.Add(SessionId, McpResolveNativePrincipal(PresentedToken));
+	// Bind the principal this request resolved, exactly as initialize does.
+	// Without it GetSessionPrincipal returns the empty principal, whose scope
+	// set is empty, and every write capability is then refused with
+	// SCOPE_NOT_GRANTED. Binding also arms the token-swap guard for the adopted
+	// session, so it ends up no weaker than an initialized one.
+	SessionPrincipals.Add(SessionId, Caller);
 	UE_LOG(LogMcpNativeTransport, Warning,
 		TEXT("Rehydrated a native MCP session that predates this transport instance"));
 	return true;
