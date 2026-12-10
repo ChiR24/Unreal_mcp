@@ -41,6 +41,13 @@ bool McpWritePluginReference(const FString& PluginName, const TArray<EBuildTarge
 // plugin enables the bridges it leads, disabling one disables every bridge that needs it. Saves the project file; the
 // bridges switched, with OutError set when a switch or the save failed. Plugins/McpPluginProjectRefs.cpp.
 TArray<FString> McpSwitchPluginBridges(const FString& PluginName, bool bEnable, FString& OutError);
+// Why disabling PluginName would not hold: the plugins that load at the next start and list it (EngineWire's bridges
+// aside, which are switched with it), since the engine turns on what a loading plugin lists whatever the project file
+// says. Empty when the disable holds. Plugins/McpPluginProjectRefs.cpp.
+FString McpPluginKeptOnBy(const FString& PluginName);
+// Whether a plugin loaded now lists PluginName, which the engine then turns on whatever the project file says (EngineWire's
+// bridges included). Plugins/McpPluginProjectRefs.cpp.
+bool McpPluginOnForAnother(const FString& PluginName);
 // A project file reference to an enabled Plugin whose platforms or marketplace link differ from the plugin's own (one
 // written by hand) is what the editor's "Project file is out of date" prompt asks to update at every start: it is
 // given the plugin's own two fields, as that prompt's Update does, and saved (bOutRefreshed). False with OutError when the save fails.
@@ -160,6 +167,14 @@ struct FMcpClassFiles {
   TArray<FString> Cpps;
 };
 bool McpFindClassFiles(const TSharedPtr<FJsonObject>& Payload, FMcpClassFiles& Out, FString& OutError, FString& OutCode);
+// list_cpp_classes and read_cpp_class: the project's own C++ source read (CppSource/McpCppSourceList.cpp, McpCppSourceRead.cpp).
+bool HandleListCppClasses(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
+                          FSystemControlSocket RequestingSocket);
+bool HandleReadCppClass(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
+                        FSystemControlSocket RequestingSocket);
+// Whether Text ends most of its lines with \r\n: read_cpp_class reports it, and edit_cpp_class writes a find and its
+// replacement that way into such a file.
+bool McpUsesCrlf(const FString& Text);
 // Shared by both: a C++ identifier (letters, digits, _, not leading with a digit, at most 64); the project module of
 // that name (or, with none asked for, the one named after the project, else its first runtime module); their names.
 bool McpIsCppIdentifier(const FString& Name);

@@ -105,6 +105,17 @@ const testCases = [
   ] },
   { scenario: 'ERROR: get_plugin_info on project content', toolName: 'system_control', arguments: { action: 'get_plugin_info', assetPath: '/Game/Maps' }, expected: 'error|PLUGIN_NOT_FOUND' },
   { scenario: 'ERROR: get_plugin_info on a plugin nobody installed', toolName: 'system_control', arguments: { action: 'get_plugin_info', pluginName: 'NoSuchPluginAnywhere' }, expected: 'error|PLUGIN_NOT_FOUND' },
+  // The engine turns on every plugin a loading plugin lists, whatever the project file says, so a disable that would not
+  // hold is refused with what keeps the plugin on, and nothing is written: enabling it again then has nothing to change.
+  // It is enabled first, so the project file loads it whatever it said before the run.
+  { scenario: 'SETUP: enable_plugin on a plugin EngineWire lists', toolName: 'system_control', arguments: { action: 'enable_plugin', pluginName: 'OnlineSubsystem' }, expected: 'success' },
+  { scenario: 'ERROR: disable_plugin on a plugin EngineWire lists', toolName: 'system_control', arguments: { action: 'disable_plugin', pluginName: 'OnlineSubsystem' }, expected: 'error|PLUGIN_STILL_NEEDED', assertions: [
+    { path: 'structuredContent.message', includes: 'EngineWire', label: 'names EngineWire as what keeps it on' },
+  ] },
+  { scenario: 'INFO: the refused disable wrote nothing', toolName: 'system_control', arguments: { action: 'enable_plugin', pluginName: 'OnlineSubsystem' }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.changed', equals: false, label: 'the project file already loads it' },
+    { path: 'structuredContent.result.restartRequired', equals: false, label: 'no restart needed' },
+  ] },
   // create_plugin makes a content-only plugin and enables it; remove_plugin deletes one that no longer loads (after
   // disable_plugin and an editor restart), so the first case clears the scratch plugin an earlier run left disabled.
   { scenario: 'CLEANUP: remove_plugin clears the scratch plugin an earlier run left', toolName: 'system_control', arguments: { action: 'remove_plugin', pluginName: 'McpScratchPlugin' }, expected: 'success|not found' },
@@ -120,6 +131,16 @@ const testCases = [
   { scenario: 'ERROR: create_plugin with a name that is no identifier', toolName: 'system_control', arguments: { action: 'create_plugin', pluginName: '9 bad name' }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: remove_plugin on a plugin still loaded', toolName: 'system_control', arguments: { action: 'remove_plugin', pluginName: 'McpScratchPlugin' }, expected: 'error|PLUGIN_LOADED' },
   { scenario: 'ERROR: remove_plugin on an engine plugin', toolName: 'system_control', arguments: { action: 'remove_plugin', pluginName: 'Niagara' }, expected: 'error|PLUGIN_NOT_REMOVABLE' },
+  // Turned off and then on again before a restart: the project file is back to what this editor runs, so the second
+  // write needs no restart.
+  { scenario: 'WRITE: disable_plugin on the scratch plugin waits on a restart', toolName: 'system_control', arguments: { action: 'disable_plugin', pluginName: 'McpScratchPlugin' }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.restartRequired', equals: true, label: 'this editor still runs it' },
+  ] },
+  { scenario: 'WRITE: enable_plugin on it again before the restart', toolName: 'system_control', arguments: { action: 'enable_plugin', pluginName: 'McpScratchPlugin' }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.changed', equals: true, label: 'the project file enables it again' },
+    { path: 'structuredContent.result.restartRequired', equals: false, label: 'nothing waits on a restart' },
+    { path: 'structuredContent.message', notIncludes: 'another plugin needs it', label: 'no other plugin is said to keep it on' },
+  ] },
   { scenario: 'CLEANUP: disable_plugin so the next run removes the scratch plugin', toolName: 'system_control', arguments: { action: 'disable_plugin', pluginName: 'McpScratchPlugin' }, expected: 'success' },
   // A game feature plugin needs the GameFeatures plugin, which a new project leaves off: there each game feature call
   // answers GAME_FEATURES_DISABLED. Where it is on, the plugin is made and activated, read back, deactivated, and turned
@@ -284,6 +305,34 @@ const testCases = [
   { scenario: 'ERROR: remove_cpp_class refuses a class name that is no C++ identifier', toolName: 'system_control', arguments: { action: 'remove_cpp_class', className: 'Bad Name' }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: remove_cpp_class names the modules when the one asked for does not exist', toolName: 'system_control', arguments: { action: 'remove_cpp_class', className: 'NoSuchClass_MCP', moduleName: 'NoSuchModule_MCP' }, expected: 'error|MODULE_NOT_FOUND' },
   { scenario: 'ERROR: remove_cpp_class leaves engine classes alone: only the project\'s own Source is searched', toolName: 'system_control', arguments: { action: 'remove_cpp_class', className: 'AActor' }, expected: 'error|CLASS_NOT_FOUND' },
+  // list_cpp_classes and read_cpp_class only read: the project's own Source folder, nothing outside it.
+  { scenario: 'INFO: list_cpp_classes lists the project\'s modules and source files', toolName: 'system_control', arguments: { action: 'list_cpp_classes' }, expected: 'success',
+    captureResult: [{ key: 'cppModule', fromField: 'result.modules.0.name' }, { key: 'cppFile', fromField: 'result.files.0.path' }], assertions: [
+      { path: 'structuredContent.result.modules.0.sourceFolder', exists: true, label: 'each module with its source folder' },
+      { path: 'structuredContent.result.files', minLength: 1, label: 'its source files' },
+      { path: 'structuredContent.result.projectDir', notIncludes: '..', label: 'the project folder as a full path' },
+    ] },
+  { scenario: 'INFO: list_cpp_classes of one module, filtered to its Build.cs', toolName: 'system_control', arguments: { action: 'list_cpp_classes', moduleName: '${captured:cppModule}', filter: 'Build.cs' }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.modules', length: 1, label: 'that module only' },
+      { path: 'structuredContent.result.files', length: 1, label: 'its Build.cs only' },
+      { path: 'structuredContent.result.files.0.kind', equals: 'rules', label: 'a rules file' },
+    ] },
+  { scenario: 'ERROR: list_cpp_classes names the modules when the one asked for does not exist', toolName: 'system_control', arguments: { action: 'list_cpp_classes', moduleName: 'NoSuchModule_MCP' }, expected: 'error|MODULE_NOT_FOUND' },
+  { scenario: 'INFO: read_cpp_class reads one line of a source file list_cpp_classes gave', toolName: 'system_control', arguments: { action: 'read_cpp_class', file: '${captured:cppFile}', startLine: 1, lineCount: 1 }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.lines', length: 1, label: 'one line' },
+      { path: 'structuredContent.result.startLine', equals: 1, label: 'from line 1' },
+      { path: 'structuredContent.result.totalLines', gte: 1, label: 'the whole file counted' },
+    ] },
+  { scenario: 'INFO: read_cpp_class from line 2 with a lineCount past the end reads to the end', toolName: 'system_control', arguments: { action: 'read_cpp_class', className: '${captured:cppModule}', moduleName: '${captured:cppModule}', part: 'source', startLine: 2, lineCount: 2147483647 }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.lines', minLength: 1, label: 'the lines to the end, not none' },
+    ] },
+  { scenario: 'INFO: read_cpp_class reads the module\'s own .cpp by className', toolName: 'system_control', arguments: { action: 'read_cpp_class', className: '${captured:cppModule}', moduleName: '${captured:cppModule}', part: 'source' }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.file', includes: '.cpp', label: 'the .cpp' },
+      { path: 'structuredContent.result.lines', minLength: 1, label: 'its lines' },
+    ] },
+  { scenario: 'ERROR: read_cpp_class reads nothing outside the project\'s Source folder', toolName: 'system_control', arguments: { action: 'read_cpp_class', file: 'Source/../Saved/MCP/capability-token' }, expected: 'error|PATH_NOT_PERMITTED' },
+  { scenario: 'ERROR: read_cpp_class takes className or file, not both', toolName: 'system_control', arguments: { action: 'read_cpp_class', className: 'AMcpNoSuchClass', file: '${captured:cppFile}' }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: read_cpp_class of a class the project has not', toolName: 'system_control', arguments: { action: 'read_cpp_class', className: 'AMcpNoSuchClass' }, expected: 'error|CLASS_NOT_FOUND' },
   { scenario: 'ACTION: validate_assets dataValidation', toolName: 'system_control', arguments: { action: 'validate_assets', assetPath: VALIDATION_MATERIAL, dataValidation: true }, expected: 'success', assertions: [{ path: 'structuredContent.result.results', includesObject: { kind: 'asset', isValid: true }, label: 'the material loads and passes its validators' }] },
   { scenario: 'ACTION: validate_assets dataValidation folder', toolName: 'system_control', arguments: { action: 'validate_assets', path: TEST_FOLDER, recursive: false, dataValidation: true }, expected: 'success', assertions: [{ path: 'structuredContent.result.results', includesObject: { kind: 'directory' }, label: 'the folder row carries the verdict counts' }] },
   { scenario: 'ACTION: validate_assets materialUsage folder', toolName: 'system_control', arguments: { action: 'validate_assets', path: TEST_FOLDER, recursive: false, materialUsage: true }, expected: 'success', assertions: [{ path: 'structuredContent.result.results.0.materialUsageCount', gte: 0, label: 'the folder row counts the missing usage flags' }] },
