@@ -17,7 +17,7 @@
  * because it creates a foliage volume. generate_lods is in the landscape family.
  */
 import type { CapabilityRecordSource } from '../../model.js';
-import { buildRecord } from './helpers.js';
+import { buildRecord, INSTANCED_USAGE_OUT } from './helpers.js';
 import { P } from './properties.js';
 import { bool, int, num, str } from '../shared/schema-props.js';
 
@@ -114,6 +114,7 @@ export const PROCEDURAL_RECORDS: readonly CapabilityRecordSource[] = [
       dryRun: bool('Lay the kit out and report it, spawning nothing (default false).'),
     },
     outputProps: {
+      ...INSTANCED_USAGE_OUT,
       actorName: str('Label of the spawned actor (absent under dryRun).'),
       placed: { type: 'array', description: 'Each piece and how many cells it fills.', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: '{meshPath, count}.' } },
       cells: int('Cells in the grid.'),

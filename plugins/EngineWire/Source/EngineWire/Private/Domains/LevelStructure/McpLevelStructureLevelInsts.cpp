@@ -1,5 +1,6 @@
 #include "Domains/LevelStructure/McpLevelStructureActions.h"
 #include "Domains/LevelStructure/McpLevelStructureEditorWorld.h"
+#include "Domains/MaterialAuthoring/Properties/McpMatUsage.h"
 
 #include "Engine/Blueprint.h"
 #include "Engine/Level.h"
@@ -245,6 +246,9 @@ bool HandleCreatePackedLevelActor(UEngineWireSubsystem* Subsystem, const FString
     Result->SetBoolField(TEXT("blueprintCreated"), !bExisted);
     Result->SetNumberField(TEXT("ismComponentCount"), IsmComponents);
     Result->SetNumberField(TEXT("instanceCount"), Instances);
+    // The level's meshes now draw as instances: their materials need the instanced mesh usage, saved
+    // (materialUsageSet / materialUsageMissing).
+    McpMaterialUsage::EnsureForBlueprintInstances(BP, true, *Result);
     if (!ProbeLeft.IsEmpty())
     {
         Result->SetStringField(TEXT("probeLeft"), ProbeLeft); // the counting probe its delete did not remove

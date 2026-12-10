@@ -12,6 +12,7 @@
 import type { CapabilityRecordSource, JsonObject } from '../../model.js';
 import { BP_PLUGINS, buildRecord } from './helpers.js';
 import { P } from './properties.js';
+import { INSTANCED_USAGE_OUT } from '../shared/instanced-usage.js';
 
 const FAMILY = 'scs';
 const DOMAIN = 'blueprint';
@@ -66,7 +67,7 @@ export const SCS_COMPONENTS_RECORDS: readonly CapabilityRecordSource[] = [
     domain: DOMAIN,
     topics: ['add component', 'attach component', 'static mesh component', 'mesh component', 'component template', 'add mesh to blueprint', 'add camera component', 'add component to blueprint', 'blueprint component'],
     aliases: ['blueprint.add_component_to_blueprint'],
-    summary: 'Add a component named componentName of componentClass (a component class name such as StaticMeshComponent, or its /Script path) to a Blueprint, under parentComponent (attachTo): its own part, a parent Blueprint\'s, or the native root, by default the root. meshPath and materialPath give a mesh component its mesh and first material and are refused, adding nothing, when they do not load or the class shows none; location, rotation, scale and properties set the template, and a property that does not take fails the call. A taken name is refused. The Blueprint compiles and saves unless save is false (compiled, saved); the reply names the parent the component got, and meshApplied and materialApplied.',
+    summary: 'Add a component named componentName of componentClass (a component class name such as StaticMeshComponent, or its /Script path) to a Blueprint, under parentComponent (attachTo): its own part, a parent Blueprint\'s, or the native root, by default the root. meshPath and materialPath give a mesh component its mesh and first material and are refused, adding nothing, when they do not load or the class shows none; location, rotation, scale and properties set the template, and a property that does not take fails the call. A taken name is refused. The Blueprint compiles and saves unless save is false (compiled, saved); the reply names the parent the component got, and meshApplied and materialApplied. An instanced static mesh component\'s materials get the instanced static mesh usage and are saved (materialUsageSet; materialUsageMissing).',
     whenToUse: ['A component template must be owned by the SCS tree for instanced property overrides.'],
     whenNotToUse: ['Several components or other SCS edits must be batched (use modify_scs).', 'One placed actor needs the component, not every copy of the Blueprint (use control_actor.edit_component with edit=add).'],
     inputProps: {
@@ -84,6 +85,7 @@ export const SCS_COMPONENTS_RECORDS: readonly CapabilityRecordSource[] = [
       scsVerification: { type: 'object', description: 'SCS node verification (exists, parent matches).', additionalProperties: true, 'x-unreal-reflection-boundary': true },
       appliedProperties: { type: 'array', items: { type: 'string' }, description: 'The names in properties that took their value; one that did not apply fails the call and is named in the error.' },
       partWarnings: PART_WARNINGS,
+      ...INSTANCED_USAGE_OUT,
     },
     outputRequired: ['componentName'],
     effect: 'write',
@@ -240,7 +242,7 @@ export const SCS_COMPONENTS_RECORDS: readonly CapabilityRecordSource[] = [
     // SCSHandlersSetProperty re-reads the property after writing and returns it
     // as verifiedValue, but only when the value exports to JSON, so it is
     // declared optional (not required).
-    outputProps: { verifiedValue: P.propertyValue, partWarnings: PART_WARNINGS },
+    outputProps: { verifiedValue: P.propertyValue, partWarnings: PART_WARNINGS, ...INSTANCED_USAGE_OUT },
     effect: 'write',
     behavior: { idempotency: 'idempotent', safeToRetry: true },
     latency: 'instant',
