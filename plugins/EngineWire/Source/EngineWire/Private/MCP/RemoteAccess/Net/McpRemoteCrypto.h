@@ -20,6 +20,8 @@ namespace McpRemoteCrypto
 	FString HashOf(const FString& Text);
 	/** HashOf, false when the digest could not be made (then no secret may be stored or looked up by it). */
 	bool TryHashOf(const FString& Text, FString& OutHash);
+	/** base64url(HMAC-SHA-256 of Text's UTF-8 under Key's UTF-8), no padding; false when the digest could not be made. */
+	bool TryMacOf(const FString& Key, const FString& Text, FString& OutMac);
 
 	FString Base64UrlEncode(const uint8* Data, int32 Length);
 	bool Base64UrlDecode(const FString& In, TArray<uint8>& Out);

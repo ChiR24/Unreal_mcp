@@ -112,7 +112,12 @@ FMcpRemoteReply Revoke(const FParsedHttpRequest& Request)
 	{
 		return Refused;
 	}
-	McpRemoteStore::RevokeToken(Form.FindRef(TEXT("token")), Client.ClientId);
+	if (!McpRemoteStore::RevokeToken(Form.FindRef(TEXT("token")), Client.ClientId))
+	{
+		// RFC 7009 2.2.1: after a 503 the app takes the token as still valid and may revoke it again.
+		return McpRemoteHttp::OAuthError(503, TEXT("temporarily_unavailable"),
+			TEXT("the sign-out is in effect but could not be saved yet; revoke again"));
+	}
 	return McpRemoteHttp::Json(200, MakeShared<FJsonObject>());
 }
 }

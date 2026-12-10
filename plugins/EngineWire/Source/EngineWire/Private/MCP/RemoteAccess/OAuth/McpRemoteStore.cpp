@@ -109,19 +109,36 @@ bool RedeemCode(const FString& Code, const FString& ClientId, const FString& Red
 	Grant.Choice = Found->Choice;
 	Grant.ApprovedBy = Found->ApprovedBy;
 	Grant.CreatedAt = UnixNow();
-	if (Grant.Id.IsEmpty() || !MintLocked(S, Grant, Grant.Choice.Scopes, Out))
+	FString AccessHash;
+	if (Grant.Id.IsEmpty() || !MintLocked(S, Grant, Grant.Choice.Scopes, Out, AccessHash))
 	{
 		Found->bUsed = false;  // nothing was issued: the app may exchange the code again within its minute
 		return Refuse(OutError, EKind::Unavailable, TEXT("the editor could not draw random bytes for the tokens; try again"));
 	}
-	Found->GrantId = Grant.Id;
 	S.Grants.Add(Grant.Id, Grant);
-	SaveLocked(S);
-	TrimGrantsLocked(S);
+	const TArray<FMcpRemoteGrant> Dropped = TrimGrantsLocked(S, Grant.Id);
+	if (!SaveLocked(S))
+	{
+		// Tokens a restart would forget are never handed out: the store is as it was, and the code works once more.
+		S.Grants.Remove(Grant.Id);
+		S.Access.Remove(AccessHash);
+		for (const FMcpRemoteGrant& Kept : Dropped)
+		{
+			S.Grants.Add(Kept.Id, Kept);
+		}
+		Found->bUsed = false;
+		Out = FMcpRemoteTokens();
+		return Refuse(OutError, EKind::Unavailable, TEXT("the editor could not save the sign-in; try again"));
+	}
+	for (const FMcpRemoteGrant& Gone : Dropped)
+	{
+		DropAccessLocked(S, Gone.Id);
+	}
+	Found->GrantId = Grant.Id;
 	return true;
 }
 
-void RevokeToken(const FString& Token, const FString& ClientId)
+bool RevokeToken(const FString& Token, const FString& ClientId)
 {
 	FState& S = State();
 	FScopeLock Lock(&S.Mutex);
@@ -129,7 +146,7 @@ void RevokeToken(const FString& Token, const FString& ClientId)
 	FString Hash;
 	if (!McpRemoteCrypto::TryHashOf(Token, Hash))
 	{
-		return;
+		return false;
 	}
 	if (const FAccess* Access = S.Access.Find(Hash))
 	{
@@ -138,26 +155,34 @@ void RevokeToken(const FString& Token, const FString& ClientId)
 		{
 			S.Access.Remove(Hash);
 		}
-		return;
+		return true;
 	}
-	for (const TPair<FString, FMcpRemoteGrant>& Pair : S.Grants)
+	// A grant whose sign-out is not saved yet is still found by its refresh token, so revoking again tries again.
+	for (const TExactMap<FMcpRemoteGrant>* Grants : { &S.Grants, &S.Revoked })
 	{
-		if (Pair.Value.ClientId.Equals(ClientId, ESearchCase::CaseSensitive)
-			&& Pair.Value.RefreshHash.Equals(Hash, ESearchCase::CaseSensitive))
+		for (const TPair<FString, FMcpRemoteGrant>& Pair : *Grants)
 		{
-			RevokeGrantLocked(S, Pair.Key);
-			return;
+			if (Pair.Value.ClientId.Equals(ClientId, ESearchCase::CaseSensitive)
+				&& Pair.Value.RefreshHash.Equals(Hash, ESearchCase::CaseSensitive))
+			{
+				return RevokeGrantLocked(S, Pair.Key);
+			}
 		}
 	}
+	return true;
 }
 
-bool RevokeGrant(const FString& GrantId)
+bool RevokeGrant(const FString& GrantId, bool* bOutSaved)
 {
 	FState& S = State();
 	FScopeLock Lock(&S.Mutex);
 	EnsureLoadedLocked(S);
-	const bool bFound = S.Grants.Contains(GrantId);
-	RevokeGrantLocked(S, GrantId);
+	const bool bFound = !GrantId.IsEmpty() && (S.Grants.Contains(GrantId) || S.Revoked.Contains(GrantId));
+	const bool bSaved = !bFound || RevokeGrantLocked(S, GrantId);
+	if (bOutSaved)
+	{
+		*bOutSaved = bSaved;
+	}
 	return bFound;
 }
 
@@ -168,6 +193,10 @@ TArray<FMcpRemoteGrant> ListGrants()
 	EnsureLoadedLocked(S);
 	TArray<FMcpRemoteGrant> Out;
 	S.Grants.GenerateValueArray(Out);
+	for (const TPair<FString, FMcpRemoteGrant>& Pair : S.Revoked)
+	{
+		Out.Add(Pair.Value);
+	}
 	return Out;
 }
 

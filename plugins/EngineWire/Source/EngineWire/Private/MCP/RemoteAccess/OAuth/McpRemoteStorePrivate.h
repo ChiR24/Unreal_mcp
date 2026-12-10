@@ -53,6 +53,7 @@ namespace McpRemoteStoreDetail
 		TExactMap<FCode> Codes;                // by SHA-256 of the code
 		TExactMap<FAccess> Access;             // by SHA-256 of the token
 		TExactMap<FMcpRemoteGrant> Grants;     // by id
+		TExactMap<FMcpRemoteGrant> Revoked;    // signed out, while the grants file may still hold them: by id
 		TExactMap<FLink> Links;                // by SHA-256 of the link code
 		TArray<double> OwnerFailures;
 	};
@@ -81,16 +82,23 @@ namespace McpRemoteStoreDetail
 	bool IsApprovable(const FMcpRemoteChoice& Choice);
 	/** Reads the grants file once; expired grants are dropped. */
 	void EnsureLoadedLocked(FState& S);
-	/** Writes the grants file (atomically: a temporary file moved over it). */
-	void SaveLocked(const FState& S);
-	/** Drops a grant, every access token it issued, and saves. The id is a copy: callers pass the key or the Id field of
-	 *  the very grant this removes, and a reference to it would dangle once the grant is gone. */
-	void RevokeGrantLocked(FState& S, FString GrantId);
-	/** Keeps at most 256 grants: the longest unused go first. */
-	void TrimGrantsLocked(FState& S);
+	/** Writes Grants to the grants file (atomically: a temporary file moved over it); true when it did. When it cannot
+	 *  while the file may still hold a revoked grant, the file is deleted instead, so no restart brings that grant back
+	 *  (the apps still signed in then sign in again, unless a later save succeeds first). Either empties Revoked. */
+	bool SaveLocked(FState& S);
+	/** Takes a grant and every access token it issued out of use, then saves: true when no restart can bring it back.
+	 *  Until then it waits in Revoked, and revoking it again tries again. The id is a copy: callers pass the key or the
+	 *  Id field of the very grant this removes, and a reference to it would dangle once the grant is gone. */
+	bool RevokeGrantLocked(FState& S, FString GrantId);
+	/** Ends every access token a grant issued. */
+	void DropAccessLocked(FState& S, const FString& GrantId);
+	/** Takes the longest unused grants beyond 256 out (never Keep) and returns them unsaved: the caller saves, then
+	 *  drops their access tokens, or puts them back when the save failed. */
+	TArray<FMcpRemoteGrant> TrimGrantsLocked(FState& S, const FString& Keep);
 	/** Ends expired access tokens, and codes 10 minutes past their life. */
 	void SweepTokensLocked(FState& S);
-	/** New tokens for a grant: the access token kept by its hash, the refresh token rotated (the old one spent). Nothing
-	 *  changes when it returns false (no random bytes, or no digest). */
-	bool MintLocked(FState& S, FMcpRemoteGrant& Grant, const TArray<FString>& Scopes, FMcpRemoteTokens& Out);
+	/** New tokens for a grant: an access token, kept by its hash (OutAccessHash), and a signed refresh token rotated in.
+	 *  Grant changes only when it returns true; the caller saves, and takes both back when the save fails. */
+	bool MintLocked(FState& S, FMcpRemoteGrant& Grant, const TArray<FString>& Scopes, FMcpRemoteTokens& Out,
+		FString& OutAccessHash);
 }

@@ -144,21 +144,34 @@ TSharedPtr<FJsonObject> RevokeRemoteApp(const TSharedPtr<FJsonObject>& Args)
 		Args->TryGetStringField(TEXT("id"), Id);
 	}
 	int32 Revoked = 0;
+	int32 Unsaved = 0;
+	bool bSaved = true;
 	if (!Id.IsEmpty())
 	{
-		if (!McpRemoteStore::RevokeGrant(Id))
+		if (!McpRemoteStore::RevokeGrant(Id, &bSaved))
 		{
 			return RemoteToolRefusal(TEXT("APP_NOT_FOUND"), FString::Printf(TEXT("No app %s is signed in (list_remote_apps lists them)."), *Id.Left(64)));
 		}
 		Revoked = 1;
+		Unsaved = bSaved ? 0 : 1;
 	}
 	else
 	{
 		for (const FMcpRemoteGrant& Grant : McpRemoteStore::ListGrants())
 		{
-			Revoked += McpRemoteStore::RevokeGrant(Grant.Id) ? 1 : 0;
+			Revoked += McpRemoteStore::RevokeGrant(Grant.Id, &bSaved) ? 1 : 0;
+			Unsaved += bSaved ? 0 : 1;
 		}
 		McpRemoteStore::ClearLinks();
+	}
+	if (Unsaved > 0)
+	{
+		// Out of use here already, but a restart would read them from the grants file again: the owner retries.
+		const FString Text = FString::Printf(TEXT("%d app(s) are signed out in this editor, but Saved/MCP/remote-access.json could ")
+			TEXT("not be written, so a restart would sign them in again. Free the file (disk space, permissions) and run this again."), Unsaved);
+		const TSharedPtr<FJsonObject> Refused = RemoteToolRefusal(TEXT("SIGN_OUT_NOT_SAVED"), Text);
+		Refused->SetStringField(TEXT("message"), Text);
+		return Refused;
 	}
 	const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
 	Out->SetBoolField(TEXT("success"), true);

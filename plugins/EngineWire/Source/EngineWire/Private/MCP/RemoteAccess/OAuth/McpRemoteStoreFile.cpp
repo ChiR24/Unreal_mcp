@@ -1,5 +1,5 @@
 // The grants file (Saved/MCP/remote-access.json, or a test store's own) the store reads once and writes after each
-// change to a grant.
+// change to a grant, and the grants a sign-out takes out of use.
 #include "MCP/RemoteAccess/OAuth/McpRemoteStorePrivate.h"
 
 #include "Dom/JsonObject.h"
@@ -61,6 +61,7 @@ TSharedRef<FJsonObject> GrantJson(const FMcpRemoteGrant& Grant)
 	Out->SetNumberField(TEXT("createdAt"), static_cast<double>(Grant.CreatedAt));
 	Out->SetNumberField(TEXT("lastUsedAt"), static_cast<double>(Grant.LastUsedAt));
 	Out->SetStringField(TEXT("refreshHash"), Grant.RefreshHash);
+	Out->SetStringField(TEXT("refreshKey"), Grant.RefreshKey);
 	Out->SetArrayField(TEXT("spentRefreshHashes"), JsonStrings(Grant.SpentRefreshHashes));
 	return Out;
 }
@@ -81,6 +82,7 @@ bool GrantOf(const FJsonObject& Object, FMcpRemoteGrant& Out)
 	Out.CreatedAt = static_cast<int64>(CreatedAt);
 	Out.LastUsedAt = static_cast<int64>(LastUsedAt);
 	Out.RefreshHash = McpRemoteHttp::Str(Object, TEXT("refreshHash"));
+	Out.RefreshKey = McpRemoteHttp::Str(Object, TEXT("refreshKey"));  // none in a grant saved before tokens were signed
 	Out.SpentRefreshHashes = StringsAt(Object, TEXT("spentRefreshHashes"));
 	return !Out.Id.IsEmpty() && !Out.ClientId.IsEmpty() && !Out.RefreshHash.IsEmpty() && Out.Choice.Scopes.Num() > 0;
 }
@@ -130,7 +132,7 @@ void EnsureLoadedLocked(FState& S)
 	}
 }
 
-void SaveLocked(const FState& S)
+bool SaveLocked(FState& S)
 {
 	TArray<const FMcpRemoteGrant*> Ordered;
 	for (const TPair<FString, FMcpRemoteGrant>& Pair : S.Grants)
@@ -148,47 +150,74 @@ void SaveLocked(const FState& S)
 	Root->SetArrayField(TEXT("grants"), Grants);
 	const FString Path = GrantsFilePath(S);
 	const FString Temp = Path + TEXT(".tmp");
-	if (!FFileHelper::SaveStringToFile(McpRemoteHttp::JsonText(Root), *Temp, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)
-		|| !IFileManager::Get().Move(*Path, *Temp, true, true))
+	if (FFileHelper::SaveStringToFile(McpRemoteHttp::JsonText(Root), *Temp, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)
+		&& IFileManager::Get().Move(*Path, *Temp, true, true))
 	{
-		IFileManager::Get().Delete(*Temp, false, true, true);
-		UE_LOG(LogMcpRemoteAccess, Warning, TEXT("EngineWire remote access: could not write %s; connected apps sign in again after a restart"),
-			*Path);
+		S.Revoked.Empty();
+		return true;
 	}
+	IFileManager::Get().Delete(*Temp, false, true, true);
+	if (S.Revoked.Num() > 0 && IFileManager::Get().Delete(*Path, false, true, true))
+	{
+		S.Revoked.Empty();
+		UE_LOG(LogMcpRemoteAccess, Warning, TEXT("EngineWire remote access: could not write %s, so it was deleted: a signed-out app ")
+			TEXT("stays signed out; if the editor restarts before the next save, connected apps sign in again"), *Path);
+		return false;
+	}
+	UE_LOG(LogMcpRemoteAccess, Warning, TEXT("EngineWire remote access: could not write %s (disk full, read-only, or held by ")
+		TEXT("another program?)"), *Path);
+	return false;
 }
 
-void RevokeGrantLocked(FState& S, FString GrantId)
+void DropAccessLocked(FState& S, const FString& GrantId)
 {
-	if (GrantId.IsEmpty() || S.Grants.Remove(GrantId) == 0)
-	{
-		return;
-	}
 	for (auto It = S.Access.CreateIterator(); It; ++It)
 	{
-		if (It.Value().GrantId == GrantId)
+		if (It.Value().GrantId.Equals(GrantId, ESearchCase::CaseSensitive))
 		{
 			It.RemoveCurrent();
 		}
 	}
-	SaveLocked(S);
 }
 
-void TrimGrantsLocked(FState& S)
+bool RevokeGrantLocked(FState& S, FString GrantId)
 {
+	FMcpRemoteGrant Grant;
+	if (!GrantId.IsEmpty() && S.Grants.RemoveAndCopyValue(GrantId, Grant))
+	{
+		DropAccessLocked(S, GrantId);
+		S.Revoked.Add(GrantId, MoveTemp(Grant));
+	}
+	if (S.Revoked.Contains(GrantId) && !SaveLocked(S) && S.Revoked.Contains(GrantId))
+	{
+		UE_LOG(LogMcpRemoteAccess, Warning, TEXT("Remote access: app %s is signed out in this editor, but the grants file ")
+			TEXT("still names it; signing it out again retries"), *GrantId);
+	}
+	return !S.Revoked.Contains(GrantId);
+}
+
+TArray<FMcpRemoteGrant> TrimGrantsLocked(FState& S, const FString& Keep)
+{
+	TArray<FMcpRemoteGrant> Dropped;
 	while (S.Grants.Num() > MaxGrantsKept)
 	{
 		FString Oldest;
 		int64 OldestUse = MAX_int64;
 		for (const TPair<FString, FMcpRemoteGrant>& Pair : S.Grants)
 		{
-			if (Pair.Value.LastUsedAt < OldestUse)
+			if (Pair.Value.LastUsedAt < OldestUse && !Pair.Key.Equals(Keep, ESearchCase::CaseSensitive))
 			{
 				OldestUse = Pair.Value.LastUsedAt;
 				Oldest = Pair.Key;
 			}
 		}
-		RevokeGrantLocked(S, Oldest);
+		FMcpRemoteGrant Grant;
+		if (Oldest.IsEmpty() || !S.Grants.RemoveAndCopyValue(Oldest, Grant))
+		{
+			break;
+		}
+		Dropped.Add(MoveTemp(Grant));
 	}
+	return Dropped;
 }
 }
-

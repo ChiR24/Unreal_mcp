@@ -70,11 +70,12 @@ page says so, and a new link avoids the approval.
   a token-free request that a proxy forwarded or that names another host (DNS rebinding), and any request that names the
   public address.
 - **OAuth 2.1**: protected resource metadata (RFC 9728), authorization server metadata (RFC 8414, with RFC 9207 `iss`),
-  PKCE S256 only, tokens bound to the address they were issued for (RFC 8707), refresh tokens rotated, and a rotated-out
-  refresh token presented again ends the whole sign-in (RFC 9700). Apps identify themselves with a client metadata
-  document (ChatGPT, claude.ai; `private_key_jwt` signed with the keys the document publishes is checked), or register
-  themselves (Dynamic Client Registration; the page then says the name is not verified). Every secret the server hands
-  out is stored only as its SHA-256.
+  PKCE S256 only, tokens bound to the address they were issued for (RFC 8707), refresh tokens rotated, and any refresh
+  token a sign-in rotated out, however many renewals ago, ends the whole sign-in when presented again (RFC 9700: each
+  refresh token names its sign-in and is signed with that sign-in's own key, so no list of old tokens is kept). Apps
+  identify themselves with a client metadata document (ChatGPT, claude.ai; `private_key_jwt` signed with the keys the
+  document publishes is checked), or register themselves (Dynamic Client Registration; the page then says the name is
+  not verified). Every secret the server hands out is stored only as its SHA-256.
 - **Links**: one-time, 10 minutes by default (1 to 60), at most 4 open at once.
 
 ## Settings

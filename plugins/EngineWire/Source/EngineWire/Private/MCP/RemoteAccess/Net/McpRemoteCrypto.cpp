@@ -6,6 +6,7 @@
 #include "Windows/AllowWindowsPlatformTypes.h"
 #endif
 #include <openssl/evp.h>
+#include <openssl/hmac.h>
 #include <openssl/rand.h>
 #include <openssl/x509.h>
 #undef UI
@@ -157,6 +158,23 @@ bool TryHashOf(const FString& Text, FString& OutHash)
 	const TArray<uint8> Digest = Sha256(reinterpret_cast<const uint8*>(Utf8.Get()), Utf8.Length());
 	OutHash = Digest.Num() == 32 ? Base64UrlEncode(Digest.GetData(), Digest.Num()) : FString();
 	return !OutHash.IsEmpty();
+}
+
+bool TryMacOf(const FString& Key, const FString& Text, FString& OutMac)
+{
+	OutMac.Reset();
+#if WITH_SSL
+	const FTCHARToUTF8 KeyUtf8(*Key);
+	const FTCHARToUTF8 TextUtf8(*Text);
+	uint8 Mac[EVP_MAX_MD_SIZE];
+	unsigned int Size = 0;
+	if (HMAC(EVP_sha256(), KeyUtf8.Get(), KeyUtf8.Length(), reinterpret_cast<const uint8*>(TextUtf8.Get()),
+		static_cast<size_t>(TextUtf8.Length()), Mac, &Size) && Size == 32)
+	{
+		OutMac = Base64UrlEncode(Mac, 32);
+	}
+#endif
+	return !OutMac.IsEmpty();
 }
 
 FString Base64UrlEncode(const uint8* Data, int32 Length)
