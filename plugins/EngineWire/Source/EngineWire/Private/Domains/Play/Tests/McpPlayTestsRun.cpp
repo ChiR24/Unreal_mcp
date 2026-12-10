@@ -40,6 +40,7 @@ struct FRun
     TArray<FSpec> Specs;
     TArray<FResult> Results;
     TFunction<void(const TArray<FResult>&)> OnDone;
+    FString RequestId; // the call running them, noted with each Play (McpPlaySession::NoteStarted)
     int32 Index = -1;
     EPhase Phase = EPhase::Next;
     double PhaseStartReal = 0.0;
@@ -182,7 +183,7 @@ bool Tick(const TSharedPtr<FRun>& RunPtr)
         UWorld* Play = GEditor->PlayWorld.Get();
         if (Play && Play->HasBegunPlay())
         {
-            McpPlaySession::NoteStarted(Play);
+            McpPlaySession::NoteStarted(Play, Run.RequestId, TEXT("control_editor run_play_tests"));
             Run.World = Play;
             Run.StartGame = Play->GetTimeSeconds();
             Run.NextSample = Run.FirstSample;
@@ -260,7 +261,7 @@ bool IsRunning()
     return GRunning;
 }
 
-bool Run(const TArray<FSpec>& Specs, TFunction<void(const TArray<FResult>&)> OnDone, FString& OutError)
+bool Run(const TArray<FSpec>& Specs, TFunction<void(const TArray<FResult>&)> OnDone, FString& OutError, const FString& RequestId)
 {
     if (GRunning)
     {
@@ -276,6 +277,7 @@ bool Run(const TArray<FSpec>& Specs, TFunction<void(const TArray<FResult>&)> OnD
     RunPtr->Specs = Specs;
     RunPtr->Results.SetNum(Specs.Num());
     RunPtr->OnDone = MoveTemp(OnDone);
+    RunPtr->RequestId = RequestId;
     GRunning = true;
     FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([RunPtr](float) { return Tick(RunPtr); }), 0.0f);
     return true;

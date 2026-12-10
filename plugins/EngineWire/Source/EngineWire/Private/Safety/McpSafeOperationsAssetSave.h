@@ -8,7 +8,9 @@
 #include "PackageTools.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
+#include "ContentStreaming.h"
 #include "CoreGlobals.h"
+#include "Engine/Texture.h"
 #include "FileHelpers.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformFileManager.h"
@@ -111,6 +113,37 @@ inline void McpAnnounceIfNew(UObject* Asset)
     }
 }
 
+// Whether Package holds a texture asset.
+inline bool McpPackageHoldsTexture(const UPackage* Package)
+{
+    bool bHoldsTexture = false;
+    ForEachObjectWithPackage(Package, [&bHoldsTexture](UObject* Object) -> bool
+    {
+        bHoldsTexture = Object && Object->IsA<UTexture>();
+        return !bHoldsTexture;
+    }, MCP_GET_OBJECTS_NO_NESTED);
+    return bHoldsTexture;
+}
+
+// Saving a texture draws its thumbnail, and the thumbnail waits for the texture to stream. That wait applies the
+// removals the texture streamer has queued (a level change or a garbage collection queues them) partway through the
+// streamer's update, which runs over several frames; the update's last frame then reads its list of loading textures
+// by their old places. On UE 5.8.3 a texture saved right after create_level stopped the editor with "Array index out
+// of bounds: 47 into an array of size 47" in FRenderAssetStreamingManager::UpdateResourceStreaming. A full update
+// applies the queued removals first and leaves the streamer at the start of its next update, where the wait is safe.
+inline void McpSettleTextureStreamingBeforeSave(const UPackage* Package)
+{
+    if (!Package || IStreamingManager::HasShutdown())
+    {
+        return;
+    }
+    FStreamingManagerCollection& Streaming = IStreamingManager::Get();
+    if (Streaming.IsStreamingEnabled() && Streaming.IsTextureStreamingEnabled() && McpPackageHoldsTexture(Package))
+    {
+        Streaming.GetRenderAssetStreamingManager().UpdateResourceStreaming(0.0f, true);
+    }
+}
+
 inline bool McpSafeAssetSave(UObject* Asset)
 {
     if (!Asset)
@@ -177,6 +210,7 @@ inline bool McpSafeAssetSave(UObject* Asset)
     // process was killed (seen in a build_graph batch).
     // Unattended, PromptForCheckoutAndSave saves directly and a dialog only logs.
     TGuardValue<bool> UnattendedSave(GIsRunningUnattendedScript, true);
+    McpSettleTextureStreamingBeforeSave(Package);
     if (AssetToSave && AssetToSave != Package)
     {
         TArray<UObject*> ObjectsToSave;

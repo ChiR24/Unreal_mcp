@@ -44,7 +44,7 @@ void McpSampleMotionInOwnPlay(UEngineWireSubsystem* Self, const FString& Request
                                       TEXT("startPlay asked for Play In Editor, but no play world began within 20 s."));
             return false;
         }
-        McpPlaySession::NoteStarted(World);
+        McpPlaySession::NoteStarted(World, RequestId, TEXT("a control_actor call with startPlay"));
         Run();
         // Still marked: the handler refused before its run took the Play over, so nothing else will end it.
         if (GOwnPlay.Remove(RequestId) > 0 && GEditor)

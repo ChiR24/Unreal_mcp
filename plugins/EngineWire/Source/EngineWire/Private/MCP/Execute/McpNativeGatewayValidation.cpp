@@ -185,12 +185,15 @@ TSharedPtr<FJsonObject> ValidateAndResolveGatewayExecute(
 			return McpBuildErrorReceipt(Request.CapabilityId, McpValidationError(GateCode, GateMessage), Context, nullptr);
 		}
 		// A retry under an idempotency key is answered by the key's earlier call first: one still running holds Play
-		// (a settle simulates), and a finished one is replayed whatever the editor is doing now.
-		if (!McpCheckEditorStateGate(*Request.Record, GateCode, GateMessage))
+		// (a settle simulates), and a finished one is replayed whatever the editor is doing now. The plan names the call
+		// either way, for the ledger row of a refusal that is sent.
+		if (!McpCheckEditorStateGate(*Request.Record, GateCode, GateMessage, Context.Caller))
 		{
 			OutPlan.EditorStateRefusal = McpBuildErrorReceipt(Request.CapabilityId, McpValidationError(GateCode, GateMessage), Context, nullptr);
 			if (Context.IdempotencyId.IsEmpty())
 			{
+				OutPlan.CapabilityId = Request.CapabilityId;
+				OutPlan.Arguments = Request.Params;
 				return OutPlan.EditorStateRefusal;
 			}
 		}
