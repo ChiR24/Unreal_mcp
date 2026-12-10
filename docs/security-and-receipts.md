@@ -172,11 +172,18 @@ the prefixes. An actor counts as its level's map package.
 The socket-thread scan cannot read the editor's mounted roots, so values it
 cannot root are read again on the game thread just before the handler, or a
 script step, runs (`McpResolvedPaths`): every value under any key and every JSON
-object key, rooted as handlers root it. A relative path (`TeamB/SM_Rock`,
-`Game/TeamB/SM_Rock`), a file inside a content folder, export text
+object key, rooted as handlers root it. A path under a mount (`Game/TeamB/SM_Rock`),
+a file inside a content folder, export text
 (`StaticMesh'/Game/...'`), a path inside a type spec or list
 (`Object:/Game/...`), and a redirector's destination are held to the prefixes,
-refused with `PATH_NOT_PERMITTED` before anything runs. A bare name is judged
+refused with `PATH_NOT_PERMITTED` before anything runs. A redirector on disk
+that the asset registry has not read yet (asset discovery after the editor
+starts) is read from its file before it is judged, or refused while it cannot
+be. A relative path under `/Game` (`TeamB/SM_Rock`) may as well be a label, a
+ratio or a MIME type, so it is held where a handler reads it as content: the
+shared rooting (`McpRootedContentPath`) roots it only inside the prefixes or
+the engine's own, whether or not anything is there, and no reply turns on what
+exists outside. A bare name is judged
 where a handler resolves it: path rooting, the asset loaders, and the class,
 Blueprint, struct and enum lookups by name resolve only to content inside the
 prefixes or the engine's own, and their not-found listings and the receipt's

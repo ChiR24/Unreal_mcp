@@ -130,7 +130,7 @@ static inline FString McpClassifyProjectPath(
   // A path with no leading slash is rooted as every handler roots one (McpRootedContentPath): rooting it at "/" here
   // and at /Game/ there made "Engine/X" the engine's asset in one tool and /Game/Engine/X in its sibling.
   const bool bRelative = !CleanPath.StartsWith(TEXT("/"));
-  CleanPath = McpRootedContentPath(CleanPath);
+  CleanPath = McpRootedContentPathUnheld(CleanPath);
   if (OutNormalized)
     *OutNormalized = CleanPath;
 

@@ -22,7 +22,7 @@ FString ResolveLoadLevelPath(const FString& Requested, bool bLogRefusal) {
   FString Path = Requested;
   // A bare map name ("Arena") is looked for in /Game/Maps first, then read as /Game/Arena; a path that starts at a
   // mounted root ("Game/Maps/Arena") is that path.
-  if (!Path.StartsWith(TEXT("/")) && McpRootedContentPath(Path) == TEXT("/Game/") + Path) {
+  if (!Path.StartsWith(TEXT("/")) && McpRootedContentPathUnheld(Path) == TEXT("/Game/") + Path) {
     const FString UnderMaps = Probe(TEXT("/Game/Maps/") + Path);
     const McpSafeOperations::FMcpLevelFile MapsFile = UnderMaps.IsEmpty()
         ? McpSafeOperations::FMcpLevelFile()

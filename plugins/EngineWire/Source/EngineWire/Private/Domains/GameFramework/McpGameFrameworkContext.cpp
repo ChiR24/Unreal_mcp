@@ -144,6 +144,11 @@ UBlueprint* CreateGameFrameworkBlueprint(const FString& Path, const FString& Nam
     {
         McpAssetPathCanonical::MapContentRootInline(FullPath);
         FullPath = McpRootedContentPath(FullPath);
+        if (FullPath.IsEmpty())
+        {
+            OutError = McpPathRefusalMessage(TEXT("path"), Path);
+            return nullptr;
+        }
     }
     if (FullPath.EndsWith(TEXT("/"))) FullPath = FullPath.LeftChop(1);
 

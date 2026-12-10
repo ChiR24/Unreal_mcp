@@ -80,10 +80,11 @@ bool FMcpPathGatePrequeueScanTest::RunTest(const FString& Parameters)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPathGateResolvedValuesTest, "EngineWire.PathGate.ResolvedValues",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
-// The game-thread stage reads every value as a handler roots it, under any key: another team's content named by a
-// relative path, under its mount, or through a redirector inside the caller's folder is refused; a bare name (the
-// resolvers' to judge), a relative path naming nothing and free text pass; an unrestricted caller and the folder's
-// own team pass.
+// The game-thread stage reads every value as a handler roots it, under any key: another team's content named under its
+// mount, or through a redirector inside the caller's folder (by a full or a relative path), is refused. A relative
+// path under /Game outside the caller's paths is left to the rooting a handler reads it with (Rooting), so the stage
+// answers the same whether anything is there or not: the reply is no test of what exists outside. A bare name (the
+// resolvers' to judge) and free text pass; an unrestricted caller and the folder's own team pass.
 bool FMcpPathGateResolvedValuesTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
@@ -113,8 +114,10 @@ bool FMcpPathGateResolvedValuesTest::RunTest(const FString& Parameters)
 	};
 	{
 		const McpCapabilityPrincipal::FActiveRequestScope Caller(&Fixture.A);
-		TestTrue(TEXT("a relative path to their asset, under a key no gate reads"),
-			Refusal(TEXT("assets"), RelativeB + TEXT("/M_PathGateProbe")).Contains(TEXT("outside the paths")));
+		TestEqual(TEXT("a relative path to their asset is answered as one to nothing there"),
+			Refusal(TEXT("searchText"), RelativeB + TEXT("/M_PathGateProbe")), Refusal(TEXT("searchText"), RelativeB + TEXT("/M_New")));
+		TestFalse(TEXT("a relative path to the caller's redirector to theirs"),
+			Refusal(TEXT("assets"), FMcpPathGateFixture::Relative(Fixture.TeamA) + TEXT("/R_PathGateProbe")).IsEmpty());
 		TestFalse(TEXT("one rooted at its mount, existing or not"), Refusal(TEXT("parentClass"), TEXT("Game/") + RelativeB + TEXT("/Nothing")).IsEmpty());
 		TestFalse(TEXT("a redirector in the caller's folder to theirs"), Refusal(TEXT("objectPath"), FMcpPathGateFixture::PathOf(Redirector)).IsEmpty());
 		TestTrue(TEXT("without naming where it points"), !Refusal(TEXT("objectPath"), FMcpPathGateFixture::PathOf(Redirector)).Contains(TEXT("TeamB")));

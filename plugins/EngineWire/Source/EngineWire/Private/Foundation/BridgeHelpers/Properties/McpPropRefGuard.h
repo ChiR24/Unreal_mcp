@@ -158,6 +158,8 @@ struct FGuard
 				const FString Why = !bPermitted ? FString(TEXT("outside the paths this caller may use"))
 					: Chain == McpRedirectChain::EVerdict::LeavesPaths
 					? FString(TEXT("a redirector to content outside the paths this caller may use"))
+					: Chain == McpRedirectChain::EVerdict::Unread
+					? FString(TEXT("a package the editor could not read yet, so where it leads is unknown"))
 					: FString::Printf(TEXT("a redirector chain longer than %d hops"), McpRedirectChain::MaxHops);
 				OutError = FString::Printf(TEXT("%s would reference %s, %s; it was left as it was."), *Property->GetName(), *Each.Key, *Why);
 				return false;
