@@ -2,6 +2,7 @@
 
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Safety/McpSafeOperationsAssetClassification.h"
 
@@ -154,6 +155,14 @@ bool UEngineWireSubsystem::HandleGenerateLODs(
   TArray<FString> EnginePaths;
   TArray<FString> FailedPaths;
   TArray<TSharedPtr<FJsonValue>> MeshDetails;
+  // The gate checks the paths a request names under its declared parameters. The WebSocket bridge also takes the
+  // legacy "assets" list, which it does not read as paths, so each mesh is held to the caller's paths here, before
+  // it is changed: a refused save would leave the rebuild in memory.
+  const auto Permits = [&FailedPaths](const FString &Path, const UObject *Asset) {
+    if (McpCapabilityPrincipal::ActiveRequestPermitsPath(Asset->GetOutermost()->GetName())) return true;
+    FailedPaths.Add(Path + TEXT(": outside the paths this caller may change, so it was not changed"));
+    return false;
+  };
   // ProcessAutomationRequest already runs on the game thread; wrapping this in AsyncTask(GameThread)
   // queued it behind the current dispatch cycle and the reply missed the 30-second timeout.
   for (const FString &Path : Paths) {
@@ -162,7 +171,12 @@ bool UEngineWireSubsystem::HandleGenerateLODs(
       FString Error;
       if (McpSafeOperations::IsEngineContentPackage(Skeletal->GetOutermost()->GetName())) {
         EnginePaths.Add(Path);
-      } else if (ApplySkeletalLodsForMcp(Skeletal, NumLODs, Error)) {
+        continue;
+      }
+      if (!Permits(Path, Skeletal)) {
+        continue;
+      }
+      if (ApplySkeletalLodsForMcp(Skeletal, NumLODs, Error)) {
         ++SuccessCount;
         MeshDetails.Add(MakeShared<FJsonValueObject>(LodsOf(Path, Skeletal->GetClass()->GetName(), Skeletal->GetLODNum())));
       } else {
@@ -179,6 +193,9 @@ bool UEngineWireSubsystem::HandleGenerateLODs(
     // the engine's own content.
     if (McpSafeOperations::IsEngineContentPackage(Mesh->GetOutermost()->GetName())) {
       EnginePaths.Add(Path);
+      continue;
+    }
+    if (!Permits(Path, Mesh)) {
       continue;
     }
     SendProgressUpdate(RequestId, -1.0f,
