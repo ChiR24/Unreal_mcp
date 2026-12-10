@@ -17,8 +17,9 @@ bool ParseChannelMask(const FString& Pin, bool (&OutChannels)[4])
       OutChannels[Channel] = false;
     }
     for (int32 Index = 0; bValid && Index < Pin.Len(); ++Index) {
+      // Strchr finds a NUL in the pin at the set's own terminator, one past the last channel: it is no channel.
       const TCHAR* Found = FCString::Strchr(Set, FChar::ToUpper(Pin[Index]));
-      const int32 Channel = Found ? static_cast<int32>(Found - Set) : INDEX_NONE;
+      const int32 Channel = Found && *Found ? static_cast<int32>(Found - Set) : INDEX_NONE;
       bValid = Channel > Last;
       if (bValid) {
         OutChannels[Channel] = true;
