@@ -60,14 +60,17 @@ bool FMcpTlsClient::Connect(const FString& Host, int32 Port, bool bPublicOnly, F
 	SSL_set1_host(Ssl, HostUtf8.Get());
 	SSL_set_connect_state(Ssl);
 	const double Deadline = FPlatformTime::Seconds() + 10.0;
-	for (;;)
+	for (int32 Step = 1; Step > 0;)
 	{
+		// OpenSSL reads its error queue to classify a result: empty before the call, nothing in between after it.
+		ERR_clear_error();
 		const int32 Result = SSL_do_handshake(Ssl);
-		if (!FlushOut(Deadline))
+		const int32 Error = SSL_get_error(Ssl, Result);
+		if (FlushOut(Deadline) != EFlush::Sent)
 		{
 			break;
 		}
-		if (Result == 1)
+		if (Error == SSL_ERROR_NONE)
 		{
 			if (SSL_get_verify_result(Ssl) == X509_V_OK)
 			{
@@ -75,41 +78,41 @@ bool FMcpTlsClient::Connect(const FString& Host, int32 Port, bool bPublicOnly, F
 			}
 			break;
 		}
-		if (SSL_get_error(Ssl, Result) != SSL_ERROR_WANT_READ || FillIn(Deadline) <= 0)
-		{
-			break;
-		}
+		Step = AfterWant(Error, Deadline);
 	}
 	OutError = FString::Printf(TEXT("TLS with %s failed or its certificate did not verify"), *Host);
 	Close();
 	return false;
 }
 
-bool FMcpTlsClient::FlushOut(double Deadline)
+FMcpTlsClient::EFlush FMcpTlsClient::FlushOut(double Deadline)
 {
 	uint8 Buffer[16384];
-	for (int32 Read = BIO_read(Out, Buffer, sizeof(Buffer)); Read > 0; Read = BIO_read(Out, Buffer, sizeof(Buffer)))
+	for (int32 Taken = BIO_read(Out, Buffer, sizeof(Buffer)); Taken > 0; Taken = BIO_read(Out, Buffer, sizeof(Buffer)))
 	{
-		for (int32 Sent = 0; Sent < Read;)
-		{
-			int32 Now = 0;
-			const double Left = Deadline - FPlatformTime::Seconds();
-			if (Left <= 0.0 || !Socket->Wait(ESocketWaitConditions::WaitForWrite, FTimespan::FromSeconds(FMath::Min(Left, 1.0))))
-			{
-				if (Left <= 0.0)
-				{
-					return false;
-				}
-				continue;
-			}
-			if (!Socket->Send(Buffer + Sent, Read - Sent, Now) || Now < 0)
-			{
-				return false;
-			}
-			Sent += Now;
-		}
+		Unsent.Append(Buffer, Taken);
 	}
-	return true;
+	while (Unsent.Num() > 0)
+	{
+		// Past the deadline the socket is still offered what it can take at once.
+		const double Left = Deadline - FPlatformTime::Seconds();
+		if (!Socket->Wait(ESocketWaitConditions::WaitForWrite, FTimespan::FromSeconds(FMath::Clamp(Left, 0.0, 1.0))))
+		{
+			if (Left <= 0.0)
+			{
+				return EFlush::Pending;
+			}
+			continue;
+		}
+		int32 Sent = 0;
+		if (!Socket->Send(Unsent.GetData(), Unsent.Num(), Sent) || Sent < 0)
+		{
+			bEnded = true;
+			return EFlush::Failed;
+		}
+		Unsent.RemoveAt(0, Sent);
+	}
+	return EFlush::Sent;
 }
 
 // Moves what the socket has into OpenSSL: bytes moved, 0 when nothing came before Deadline, -1 when the peer closed.
@@ -124,60 +127,79 @@ int32 FMcpTlsClient::FillIn(double Deadline)
 			continue;
 		}
 		int32 Read = 0;
-		if (!Socket->Recv(Buffer, sizeof(Buffer), Read) || Read <= 0)
+		if (!Socket->Recv(Buffer, sizeof(Buffer), Read))
 		{
 			return -1;
 		}
-		return BIO_write(In, Buffer, Read) == Read ? Read : -1;
+		if (Read > 0)   // a wake with nothing to read yet (would block) waits on
+		{
+			return BIO_write(In, Buffer, Read) == Read ? Read : -1;
+		}
 	} while (FPlatformTime::Seconds() < Deadline);
 	return 0;
+}
+
+// What a TLS call that did not finish waits for: 1 when it may run again (the peer's bytes came in, or its own output
+// went out), 0 when nothing came before Deadline, -1 when the connection ended or failed.
+int32 FMcpTlsClient::AfterWant(int32 Error, double Deadline)
+{
+	if (Error == SSL_ERROR_WANT_WRITE)
+	{
+		return FPlatformTime::Seconds() < Deadline ? 1 : 0;
+	}
+	const int32 Filled = Error == SSL_ERROR_WANT_READ ? FillIn(Deadline) : -1;
+	bClosedCleanly = Error == SSL_ERROR_ZERO_RETURN;
+	bEnded = Filled < 0;
+	return Filled > 0 ? 1 : Filled;
 }
 
 bool FMcpTlsClient::Write(const void* Data, int32 Size, double TimeoutSeconds)
 {
 	const double Deadline = FPlatformTime::Seconds() + TimeoutSeconds;
 	const uint8* Bytes = static_cast<const uint8*>(Data);
-	for (int32 Done = 0; Ssl && Done < Size;)
+	for (int32 Done = 0; IsOpen() && Done < Size;)
 	{
+		ERR_clear_error();
 		const int32 Result = SSL_write(Ssl, Bytes + Done, Size - Done);
-		if (!FlushOut(Deadline))
+		const int32 Error = SSL_get_error(Ssl, Result);
+		if (FlushOut(Deadline) != EFlush::Sent)
 		{
 			return false;
 		}
-		if (Result > 0)
+		if (Error == SSL_ERROR_NONE)
 		{
 			Done += Result;
 		}
-		else if (SSL_get_error(Ssl, Result) != SSL_ERROR_WANT_READ || FillIn(Deadline) <= 0)
+		else if (AfterWant(Error, Deadline) <= 0)
 		{
 			return false;
 		}
 	}
-	return Ssl != nullptr;
+	return IsOpen();
 }
 
 int32 FMcpTlsClient::Read(uint8* Buffer, int32 Size, double WaitSeconds)
 {
 	const double Deadline = FPlatformTime::Seconds() + WaitSeconds;
-	while (Ssl)
+	while (IsOpen())
 	{
+		ERR_clear_error();
 		const int32 Result = SSL_read(Ssl, Buffer, Size);
-		if (!FlushOut(Deadline + 5.0))
+		const int32 Error = SSL_get_error(Ssl, Result);
+		// What the read wrote (an alert, a key update) goes out within the same deadline; what the socket cannot take
+		// yet stays in Unsent for the next call.
+		if (FlushOut(Deadline) == EFlush::Failed)
 		{
 			return -1;
 		}
-		if (Result > 0)
+		if (Error == SSL_ERROR_NONE)
 		{
 			return Result;
 		}
-		if (SSL_get_error(Ssl, Result) != SSL_ERROR_WANT_READ)
+		const int32 Step = AfterWant(Error, Deadline);
+		if (Step <= 0)
 		{
-			return -1;
-		}
-		const int32 Filled = FillIn(Deadline);
-		if (Filled <= 0)
-		{
-			return Filled;
+			return Step;
 		}
 	}
 	return -1;
@@ -192,6 +214,9 @@ void FMcpTlsClient::Close()
 	Ssl = nullptr;
 	In = nullptr;
 	Out = nullptr;
+	Unsent.Reset();
+	bEnded = false;
+	bClosedCleanly = false;
 	if (Context)
 	{
 		SSL_CTX_free(Context);
@@ -214,6 +239,4 @@ bool FMcpTlsClient::Connect(const FString&, int32, bool, FString& OutError)
 bool FMcpTlsClient::Write(const void*, int32, double) { return false; }
 int32 FMcpTlsClient::Read(uint8*, int32, double) { return -1; }
 void FMcpTlsClient::Close() {}
-bool FMcpTlsClient::FlushOut(double) { return false; }
-int32 FMcpTlsClient::FillIn(double) { return -1; }
 #endif
