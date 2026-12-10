@@ -36,7 +36,7 @@ export const ASSET_RETRIEVAL_RECORDS: readonly RecordSpec[] = [
       file: str('The picture\'s file under Saved/Captures; absent with keepFile false.'),
       width: num('Picture width in pixels.'),
       height: num('Picture height in pixels.'),
-      imageBase64: str('The picture as a PNG, base64, returned as an image; left out past 3 MB (the file has it).'),
+      imageBase64: str('The picture as a PNG, base64, returned as an image; left out past 3 MB (the file has it: system_control read_output_file shows it at a smaller resolution).'),
       mimeType: str('image/png, with imageBase64.'),
     }, ['success']),
     READ, READ_POLICY, MEDIUM,

@@ -1,6 +1,7 @@
 // McpNativeResultPagesTests.cpp — a result too large for one reply is paged, not refused (McpNativeResultPages.cpp).
 
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
+#include "MCP/Execute/McpNativeReceiptRedaction.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
@@ -157,6 +158,76 @@ bool FMcpNativeResultPagesImageOnceTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("the next page follows on"), McpNextResultPage(Page.Page->GetStringField(TEXT("cursor")), Owner, PagesTestBudget, Page), FString());
 	TestFalse(TEXT("later pages leave the image out"), Page.Result->HasField(TEXT("imageBase64")));
 	TestTrue(TEXT("later pages keep their whole budget"), PagesTestNumber(Page.Page, TEXT("returned")) >= FirstReturned);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FMcpNativeResultPagesSeveralListsTest,
+	"EngineWire.Gateway.ResultPages.SeveralLists",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A material's parameters, expressions and connections: no one list carries the size, so with the largest paged the
+// other two were still over the ceiling, and the reply was refused.
+bool FMcpNativeResultPagesSeveralListsTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	const FMcpPageOwner Owner = PagesTestOwner(TEXT("scoped:reader"));
+	const TSharedPtr<FJsonObject> Result = PagesTestResult(20, 150);
+	const TCHAR* const Fields[] = {TEXT("assets"), TEXT("parameters"), TEXT("expressions")};
+	Result->SetArrayField(Fields[1], PagesTestResult(20, 150)->GetArrayField(Fields[0]));
+	Result->SetArrayField(Fields[2], PagesTestResult(20, 150)->GetArrayField(Fields[0]));
+	// A [width, height] pair the output schema holds to two items is no list of rows: it goes whole on every page.
+	TArray<TSharedPtr<FJsonValue>> Resolution;
+	Resolution.Add(MakeShared<FJsonValueNumber>(1920));
+	Resolution.Add(MakeShared<FJsonValueNumber>(1080));
+	Result->SetArrayField(TEXT("outputResolution"), Resolution);
+	const TSharedPtr<FJsonObject> Pair = MakeShared<FJsonObject>();
+	Pair->SetStringField(TEXT("type"), TEXT("array"));
+	Pair->SetNumberField(TEXT("minItems"), 2);
+	Pair->SetNumberField(TEXT("maxItems"), 2);
+	const TSharedPtr<FJsonObject> Properties = MakeShared<FJsonObject>();
+	Properties->SetObjectField(TEXT("outputResolution"), Pair);
+	const TSharedPtr<FJsonObject> Schema = MakeShared<FJsonObject>();
+	Schema->SetObjectField(TEXT("properties"), Properties);
+	FMcpResultPage Page;
+	TestFalse(TEXT("the largest list alone leaves too much"), McpFirstResultPage(Result, 4000, Owner, Page, false, Schema));
+	if (!TestTrue(TEXT("every list pages in turn"), McpFirstResultPage(Result, 4000, Owner, Page, true, Schema)))
+	{
+		return false;
+	}
+	TestEqual(TEXT("the page names the first list it has rows of"), Page.Page->GetStringField(TEXT("field")), FString(Fields[0]));
+	TMap<FString, int32> Read;
+	for (int32 Pages = 1; Pages <= 40; ++Pages)
+	{
+		TestFalse(TEXT("each page keeps to the ceiling"), McpSerializedResultExceeds(Page.Result, 4000));
+		TestTrue(TEXT("the rest of the result is kept"), Page.Result->HasField(TEXT("message")));
+		TestEqual(TEXT("lists has a row for each list, the pair not among them"), Page.Page->GetArrayField(TEXT("lists")).Num(), 3);
+		TestEqual(TEXT("the pair is whole on every page"), Page.Result->GetArrayField(TEXT("outputResolution")).Num(), 2);
+		for (const TCHAR* Field : Fields)
+		{
+			const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
+			if (!TestTrue(TEXT("every list is on every page"), Page.Result->TryGetArrayField(Field, Rows) && Rows))
+			{
+				return false;
+			}
+			for (const TSharedPtr<FJsonValue>& Row : *Rows)
+			{
+				TestEqual(TEXT("rows come in order, each once"), static_cast<int32>(Row->AsObject()->GetNumberField(TEXT("index"))), Read.FindOrAdd(Field)++);
+			}
+		}
+		if (!Page.Page->HasField(TEXT("cursor")))
+		{
+			break;
+		}
+		if (!TestEqual(TEXT("the next page reads on"), McpNextResultPage(Page.Page->GetStringField(TEXT("cursor")), Owner, McpReplyCharBudget, Page), FString()))
+		{
+			return false;
+		}
+	}
+	for (const TCHAR* Field : Fields)
+	{
+		TestEqual(TEXT("every row of every list is read"), Read.FindRef(Field), 20);
+	}
 	return true;
 }
 

@@ -3,6 +3,7 @@
 // What a level load would lose: the unsaved changes of the open levels, an untitled one's included, refused before
 // any load replaces them (McpSafeOperationsMapLoad.h loads).
 
+#include "Core/Journal/McpChangeJournal.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "Editor.h"
@@ -81,6 +82,7 @@ inline FString McpRefuseLoadOverUnsavedLevels(const FString& MapPath, const TCHA
     TArray<UPackage*> Dirty;
     FEditorFileUtils::GetDirtyWorldPackages(Dirty);
     TArray<TSharedPtr<FJsonValue>> Names;
+    TArray<UPackage*> Lost;
     FString Untitled;
     for (UPackage* Package : Dirty)
     {
@@ -93,6 +95,7 @@ inline FString McpRefuseLoadOverUnsavedLevels(const FString& MapPath, const TCHA
             continue;
         }
         Names.Add(MakeShared<FJsonValueString>(Package->GetName()));
+        Lost.Add(Package);
         if (Untitled.IsEmpty() && Package->GetName().StartsWith(TEXT("/Temp/")))
         {
             Untitled = Package->GetName();
@@ -106,6 +109,9 @@ inline FString McpRefuseLoadOverUnsavedLevels(const FString& MapPath, const TCHA
     OutDetails->SetStringField(TEXT("levelPath"), MapPath);
     OutDetails->SetArrayField(TEXT("unsavedPackages"), Names);
     OutDetails->SetNumberField(TEXT("unsavedPackageCount"), Names.Num());
+    // Whose change each one holds, as the headless refusal says: two apps sharing the editor could not tell their own
+    // unsaved work from the other's.
+    OutDetails->SetArrayField(TEXT("unsavedBy"), McpChangeJournal::UnsavedBy(Lost, 100));
     if (!Untitled.IsEmpty())
     {
         OutDetails->SetStringField(TEXT("untitledLevel"), Untitled);

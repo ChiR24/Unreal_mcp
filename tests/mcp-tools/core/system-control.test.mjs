@@ -202,6 +202,26 @@ const testCases = [
   // them through the tool instead of leaving them in Saved/Screenshots.
   { scenario: 'READ: list_output_files', toolName: 'system_control', arguments: { action: 'list_output_files' }, expected: 'success' },
   { scenario: 'READ: list_output_files one page of screenshots', toolName: 'system_control', arguments: { action: 'list_output_files', root: 'Saved/Screenshots', extension: 'png', limit: 5, offset: 0 }, expected: 'success', assertions: [{ path: 'structuredContent.result.returned', gte: 0 }] },
+  // A picture the MCP saved is handed back as an image, by the path its reply named; a text file as text.
+  { scenario: 'Setup: a thumbnail sheet saved as a file', toolName: 'manage_asset', arguments: { action: 'thumbnail_sheet', folder: TEST_FOLDER, uncaptionedOnly: false, keepFile: true }, expected: 'success', captureResult: { key: 'sheetFile', fromField: 'result.file' } },
+  { scenario: 'READ: read_output_file hands the sheet back as it was saved', toolName: 'system_control', arguments: { action: 'read_output_file', path: '${captured:sheetFile}' }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.kind', equals: 'picture', label: 'a picture' },
+    { path: 'structuredContent.result.asSaved', equals: true, label: 'the file itself' },
+    { path: 'structuredContent.result.mimeType', equals: 'image/png', label: 'as a PNG image' },
+  ] },
+  { scenario: 'READ: read_output_file fits the sheet inside a smaller box', toolName: 'system_control', arguments: { action: 'read_output_file', path: '${captured:sheetFile}', resolution: '64x64' }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.width', lte: 64, label: 'no wider than the box' },
+    { path: 'structuredContent.result.asSaved', equals: false, label: 'fitted, not the file' },
+  ] },
+  { scenario: 'READ: read_output_file reads a text file a page at a time', toolName: 'system_control', arguments: { action: 'read_output_file', path: 'Saved/EngineWire/Ledger/head.json', offset: 0, maxChars: 10 }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.kind', equals: 'text', label: 'text' },
+    { path: 'structuredContent.result.returned', equals: 10, label: 'the characters asked for' },
+    { path: 'structuredContent.result.nextOffset', equals: 10, label: 'and where the next page starts' },
+  ] },
+  { scenario: 'ERROR: read_output_file refuses a project file', toolName: 'system_control', arguments: { action: 'read_output_file', path: 'Config/DefaultGame.ini' }, expected: 'error', assertions: [{ path: 'structuredContent.errorCode', equals: 'PATH_OUTSIDE_OUTPUT_ROOTS', label: 'only what the MCP writes' }] },
+  { scenario: 'ERROR: read_output_file refuses a path that climbs out', toolName: 'system_control', arguments: { action: 'read_output_file', path: 'Saved/Screenshots/../../Config/DefaultGame.ini' }, expected: 'error', assertions: [{ path: 'structuredContent.errorCode', equals: 'INVALID_ARGUMENT', label: 'no ..' }] },
+  { scenario: 'ERROR: read_output_file on a file that is not there', toolName: 'system_control', arguments: { action: 'read_output_file', path: 'Saved/Screenshots/NoSuchFile_MCP.png' }, expected: 'error', assertions: [{ path: 'structuredContent.errorCode', equals: 'FILE_NOT_FOUND', label: 'said so' }] },
+  { scenario: 'CLEANUP: delete_output_file the sheet by the absolute path its reply named', toolName: 'system_control', arguments: { action: 'delete_output_file', path: '${captured:sheetFile}' }, expected: 'success', assertions: [{ path: 'structuredContent.result.deleted', equals: true }] },
   // An editor that does not render took no viewport screenshot (NO_RENDERER above), so there may be none to delete.
   { scenario: 'CLEANUP: delete_output_file paths the suite screenshot', toolName: 'system_control', arguments: { action: 'delete_output_file', paths: ['Saved/Screenshots/SystemControl_NullRHI.png'] }, expected: 'success|not found' },
   { scenario: 'CLEANUP: delete_output_file the suite screenshot', toolName: 'system_control', arguments: { action: 'delete_output_file', path: 'Saved/Screenshots/SystemControl_NullRHI.png' }, expected: 'success|not found' },
