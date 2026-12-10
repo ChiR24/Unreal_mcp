@@ -80,10 +80,11 @@ struct FMcpResultPage
 };
 
 /** The first page of an oversized result: its largest top-level array of two or more items, or with bAcrossArrays,
- *  when the rest is too large for that, every top-level array in turn. False when it cannot be paged (no such array,
+ *  when the rest is too large for that, every top-level array in turn. An array OutputSchema holds to a length
+ *  (minItems, a tuple) is never sliced: it goes whole on every page. False when it cannot be paged (no such array,
  *  the rest alone too large, or one item too large for a reply of its own). */
 bool McpFirstResultPage(const TSharedPtr<FJsonObject>& Result, int64 Budget, const FMcpPageOwner& Owner, FMcpResultPage& Out,
-                        bool bAcrossArrays = false);
+                        bool bAcrossArrays = false, const TSharedPtr<FJsonObject>& OutputSchema = nullptr);
 
 /** The next page for a cursor, or why there is none: PAGE_CURSOR_EXPIRED (expired, read to the end or never issued)
  *  or PAGE_CURSOR_MISMATCH (another principal, capability or params). */

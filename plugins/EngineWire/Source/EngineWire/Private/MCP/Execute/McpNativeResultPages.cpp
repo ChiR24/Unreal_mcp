@@ -171,10 +171,28 @@ void McpSlicePage(FMcpKeptResult& Entry, const FString& Id, int32 Offset, int64 
 	}
 	Entry.Expires = Now + McpPageTtlSeconds;
 }
+// An array the output schema holds to a length (a [width, height] pair, a tuple, a list of at least N) is no list of
+// rows: a slice of it would break the contract every page has to meet, so it stays whole on every page. A slice of the
+// largest list has one item at least; a list paged in turn can have none on a page.
+bool McpArrayPageable(const TSharedPtr<FJsonObject>& OutputSchema, const FString& Field, bool bSliceMayBeEmpty)
+{
+	const TSharedPtr<FJsonObject>* Properties = nullptr;
+	const TSharedPtr<FJsonObject>* Property = nullptr;
+	if (!OutputSchema.IsValid() || !OutputSchema->TryGetObjectField(TEXT("properties"), Properties) || !Properties
+		|| !(*Properties)->TryGetObjectField(Field, Property) || !Property)
+	{
+		return true;
+	}
+	const TArray<TSharedPtr<FJsonValue>>* Tuple = nullptr;
+	double MinItems = 0.0;
+	(*Property)->TryGetNumberField(TEXT("minItems"), MinItems);
+	return !(*Property)->HasField(TEXT("prefixItems")) && !(*Property)->TryGetArrayField(TEXT("items"), Tuple)
+		&& MinItems < (bSliceMayBeEmpty ? 1.0 : 2.0);
+}
 } // namespace
 
 bool McpFirstResultPage(const TSharedPtr<FJsonObject>& Result, int64 Budget, const FMcpPageOwner& Owner, FMcpResultPage& Out,
-                        bool bAcrossArrays)
+                        bool bAcrossArrays, const TSharedPtr<FJsonObject>& OutputSchema)
 {
 	if (!Result.IsValid())
 	{
@@ -190,16 +208,20 @@ bool McpFirstResultPage(const TSharedPtr<FJsonObject>& Result, int64 Budget, con
 		{
 			continue;
 		}
-		Arrays.Add(McpJsonKey(Pair.Key));
-		const int64 Chars = Array->Num() < 2 ? -1 : McpArrayChars(*Array);
+		const FString Key = McpJsonKey(Pair.Key);
+		if (McpArrayPageable(OutputSchema, Key, true))
+		{
+			Arrays.Add(Key);
+		}
+		const int64 Chars = Array->Num() < 2 || !McpArrayPageable(OutputSchema, Key, false) ? -1 : McpArrayChars(*Array);
 		if (Chars > LargestChars)
 		{
 			LargestChars = Chars;
-			Largest = McpJsonKey(Pair.Key);
+			Largest = Key;
 		}
 	}
 	// The largest array of two or more items pages alone. When the rest is still too large for a reply, every array
-	// pages in turn (bAcrossArrays: where the result would otherwise be refused).
+	// pages in turn (bAcrossArrays: where the result would otherwise be refused). Arrays held to a length stay whole.
 	FMcpKeptResult Entry;
 	bool bKept = !Largest.IsEmpty() && McpKeepArrays(Result, {Largest}, Budget, Owner, Entry);
 	if (!bKept && bAcrossArrays && Arrays.Num() > 1)

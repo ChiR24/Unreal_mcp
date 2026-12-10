@@ -176,9 +176,22 @@ bool FMcpNativeResultPagesSeveralListsTest::RunTest(const FString& Parameters)
 	const TCHAR* const Fields[] = {TEXT("assets"), TEXT("parameters"), TEXT("expressions")};
 	Result->SetArrayField(Fields[1], PagesTestResult(20, 150)->GetArrayField(Fields[0]));
 	Result->SetArrayField(Fields[2], PagesTestResult(20, 150)->GetArrayField(Fields[0]));
+	// A [width, height] pair the output schema holds to two items is no list of rows: it goes whole on every page.
+	TArray<TSharedPtr<FJsonValue>> Resolution;
+	Resolution.Add(MakeShared<FJsonValueNumber>(1920));
+	Resolution.Add(MakeShared<FJsonValueNumber>(1080));
+	Result->SetArrayField(TEXT("outputResolution"), Resolution);
+	const TSharedPtr<FJsonObject> Pair = MakeShared<FJsonObject>();
+	Pair->SetStringField(TEXT("type"), TEXT("array"));
+	Pair->SetNumberField(TEXT("minItems"), 2);
+	Pair->SetNumberField(TEXT("maxItems"), 2);
+	const TSharedPtr<FJsonObject> Properties = MakeShared<FJsonObject>();
+	Properties->SetObjectField(TEXT("outputResolution"), Pair);
+	const TSharedPtr<FJsonObject> Schema = MakeShared<FJsonObject>();
+	Schema->SetObjectField(TEXT("properties"), Properties);
 	FMcpResultPage Page;
-	TestFalse(TEXT("the largest list alone leaves too much"), McpFirstResultPage(Result, 4000, Owner, Page));
-	if (!TestTrue(TEXT("every list pages in turn"), McpFirstResultPage(Result, 4000, Owner, Page, true)))
+	TestFalse(TEXT("the largest list alone leaves too much"), McpFirstResultPage(Result, 4000, Owner, Page, false, Schema));
+	if (!TestTrue(TEXT("every list pages in turn"), McpFirstResultPage(Result, 4000, Owner, Page, true, Schema)))
 	{
 		return false;
 	}
@@ -188,7 +201,8 @@ bool FMcpNativeResultPagesSeveralListsTest::RunTest(const FString& Parameters)
 	{
 		TestFalse(TEXT("each page keeps to the ceiling"), McpSerializedResultExceeds(Page.Result, 4000));
 		TestTrue(TEXT("the rest of the result is kept"), Page.Result->HasField(TEXT("message")));
-		TestEqual(TEXT("lists has a row for each list"), Page.Page->GetArrayField(TEXT("lists")).Num(), 3);
+		TestEqual(TEXT("lists has a row for each list, the pair not among them"), Page.Page->GetArrayField(TEXT("lists")).Num(), 3);
+		TestEqual(TEXT("the pair is whole on every page"), Page.Result->GetArrayField(TEXT("outputResolution")).Num(), 2);
 		for (const TCHAR* Field : Fields)
 		{
 			const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;

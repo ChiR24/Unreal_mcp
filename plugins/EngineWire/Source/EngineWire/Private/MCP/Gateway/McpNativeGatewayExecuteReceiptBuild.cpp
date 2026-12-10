@@ -148,7 +148,7 @@ TSharedPtr<FJsonObject> McpBuildGatewayExecuteReceipt(
 	if (Budget == 0 && ImageBase64.IsEmpty() && bPayloadOk && Context.PageOwner.IsValid() && McpSerializedResultExceeds(Published, PageChars))
 	{
 		FMcpResultPage Paged;
-		if (McpFirstResultPage(Published, PageChars, *Context.PageOwner, Paged))
+		if (McpFirstResultPage(Published, PageChars, *Context.PageOwner, Paged, false, OutputSchema))
 		{
 			Published = Paged.Result;
 			PageBlock = Paged.Page;
@@ -162,7 +162,7 @@ TSharedPtr<FJsonObject> McpBuildGatewayExecuteReceipt(
 		const auto Page = [&]()
 		{
 			FMcpResultPage Paged;
-			if (!bPayloadOk || !Context.PageOwner.IsValid() || !McpFirstResultPage(Published, ResultCharBudget, *Context.PageOwner, Paged, true))
+			if (!bPayloadOk || !Context.PageOwner.IsValid() || !McpFirstResultPage(Published, ResultCharBudget, *Context.PageOwner, Paged, true, OutputSchema))
 			{
 				return false;
 			}

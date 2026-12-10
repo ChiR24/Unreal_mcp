@@ -58,7 +58,7 @@ const MATERIAL_INFO_OK = schema({
   exposeToLibrary: bool('Whether a material function is exposed to the library.'),
   parameters: arrObj('Material parameters of every kind (name, type, nodeId). A texture parameter also carries texture (its default texture path, empty while none is set) and samplerType (Color, Normal, Masks, ...); a runtime virtual texture parameter carries its virtual texture under texture.'),
   inputs: arrObj('Material function inputs (name, type, nodeId).'),
-  expressions: arrObj('With filter all (the default) or expressions: every node of the graph (nodeId, type: its class, desc, x, y); a parameter, function input or function output also has name, a Custom node code, inputCount and additionalOutputCount. Under options.maxReplyChars it pages with the other lists.'),
+  expressions: arrObj('With filter all (the default) or expressions: every node of the graph (nodeId, type: its class, desc, x, y); a parameter, function input or function output also has name, a Custom node code, inputCount and additionalOutputCount. A reply over its size pages: page.field alone when the largest list is enough (every other list then comes whole on each page), page.lists when every list pages in turn.'),
 }, ['success']);
 
 const M = '/Game/Materials/M_Base';

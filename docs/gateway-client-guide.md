@@ -446,7 +446,9 @@ together), every top-level list goes out in turn, in the reply's own order: each
 page carries every list, empty where the page has none of its rows, and the
 `page` block's `lists` gives each one's `field`, `offset`, `returned` and
 `total`, while `field`, `offset`, `returned` and `total` name the first list the
-page has rows of. The same holds for a reply over the 100k safety limit. When one item alone is too
+page has rows of. A list the output schema holds to a length (a `[width, height]`
+pair) is never cut: it comes whole on every page, as every other field does. The
+same holds for a reply over the 100k safety limit. When one item alone is too
 large for a page, its longest strings are cut to 4000, 1000 or 200 characters,
 each ending with how many characters were cut, and the cut reply is paged. The
 reply's `cuts` names every step taken. A reply that cannot fit is
