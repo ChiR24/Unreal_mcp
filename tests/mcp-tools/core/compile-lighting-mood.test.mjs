@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // build_environment compile_lighting_mood and audit_lighting_mood: an empty level with a floor and a block is lit as
-// golden hour in Paris (the rig made, the exposure and ratio solved from renders, proved), relit as noon and as a
-// night by the hour alone (the rig reused), audited again, and knocked off its exposure by hand, which the audit
-// fails. Golden hour's frame is kept as a look, judged again with FLIP (it holds), and a block put in the view is
-// caught by it. Bad requests are refused. Needs an editor that renders.
+// golden hour in Paris (the rig made, the exposure and ratio solved from renders, proved), relit as noon and as a night
+// by the hour alone (the rig reused), audited again, and knocked off its exposure by hand, which the audit fails.
+// Golden hour's frame is kept as a look, judged again with FLIP (it holds), and a block put in the view is caught by
+// it. A black sky dome round the view at noon fails the sky rule, and four stops of exposure set by hand clip the
+// surfaces, which the audit places on the floor. Bad requests are refused. Needs an editor that renders.
 // (tests/mcp-tools/core/compile-lighting-mood.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -24,6 +25,7 @@ const testCases = [
     { path: `${R}.sun.elevation`, gte: 5.9, lte: 6.1, label: 'the sun 6 degrees up' },
     { path: `${R}.sun.azimuth`, gte: 260, lte: 300, label: 'in the west' },
     { path: `${R}.hour`, gte: 19, lte: 20.5, label: 'in the evening' },
+    { path: `${R}.forwardShading`, equals: 'sun', label: 'the sun ranks first for fog and translucency' },
     { path: `${R}.verdict`, equals: 'pass', label: 'proved' },
     ruleClean(`${R}.proof`, 'exposure'), ruleClean(`${R}.proof`, 'ratio'), ruleClean(`${R}.proof`, 'warmth'), ruleClean(`${R}.proof`, 'rig'),
   ] },
@@ -81,7 +83,23 @@ const testCases = [
     { path: `${R}.sun.elevation`, gte: 48, lte: 50, label: 'the September noon sun' },
     { path: `${R}.proof.targets.lightingRatio`, equals: 6, label: 'the ratio kept' },
     { path: `${R}.verdict`, equals: 'pass', label: 'proved' },
+    { path: `${R}.proof.rules.sky.checked`, equals: true, label: 'the sky in view is judged' },
+    ruleClean(`${R}.proof`, 'sky'),
   ] },
+  // A painted dome made for a dim rig: an unlit sky material with nothing on its emissive draws a black sky over the
+  // Sky Atmosphere at noon. The audit fails the sky and names the dome.
+  { scenario: 'Setup: an unlit material', toolName: 'manage_asset', arguments: { action: 'create_material', name: 'M_MoodDome', path: DIR, shadingModel: 'Unlit' }, expected: 'success' },
+  { scenario: 'Setup: drawn as the sky', toolName: 'inspect', arguments: { action: 'set_property', objectPath: `${DIR}/M_MoodDome`, propertyName: 'bIsSky', value: true }, expected: 'success' },
+  { scenario: 'Setup: compiled', toolName: 'manage_asset', arguments: { action: 'compile_material', assetPath: `${DIR}/M_MoodDome`, save: true }, expected: 'success' },
+  { scenario: 'Setup: a dome round the view', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Sphere', actorName: `MoodDome_${ts}`, location: { x: 0, y: 0, z: 0 }, scale: [600, 600, 600] }, expected: 'success' },
+  { scenario: 'Setup: drawn with the sky material', toolName: 'control_actor', arguments: { action: 'set_material', actorName: `MoodDome_${ts}`, materialPath: `${DIR}/M_MoodDome` }, expected: 'success' },
+  { scenario: 'AUDIT: the noon sky drawn black by the dome fails', toolName: 'build_environment', arguments: { action: 'audit_lighting_mood', looks: false, ...VIEW }, expected: 'success', timeoutMs: 300000, assertions: [
+    { path: `${R}.rules.sky.failed`, equals: true, label: 'the sky reads as night' },
+    { path: `${R}.rules.sky.detail`, includes: `MoodDome_${ts} (M_MoodDome)`, label: 'drawn by the dome' },
+    { path: `${R}.measured.skyStopsFromKey`, lte: -2, label: 'more than two stops under the key' },
+    { path: `${R}.verdict`, equals: 'fail', label: 'fail' },
+  ] },
+  { scenario: 'Setup: the dome taken out', toolName: 'control_actor', arguments: { action: 'delete', actorName: `MoodDome_${ts}` }, expected: 'success' },
   { scenario: 'RUN: at noon the kept golden hour no longer holds in the running game', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:moodTest}'], holdSeconds: 1.5 }, expected: 'success', timeoutMs: 600000, assertions: [
     { path: `${R}.results.0.verdict`, equals: 'fail', label: 'fail' },
     { path: `${R}.results.0.message`, includes: 'Mood_golden_hour', label: 'on the look' },
@@ -89,6 +107,7 @@ const testCases = [
   { scenario: 'Cleanup: the kept test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:moodTest}' }, expected: 'success' },
   { scenario: 'COMPILE: an hour alone is a night', toolName: 'build_environment', arguments: { action: 'compile_lighting_mood', hour: 1, latitude: 48.86, longitude: 2.35, utcOffset: 2, date: '2026-09-01', ...VIEW }, expected: 'success', timeoutMs: 600000, assertions: [
     { path: `${R}.mood`, equals: 'night', label: 'night' },
+    { path: `${R}.forwardShading`, equals: 'moon', label: 'at night the moon ranks first' },
     { path: `${R}.sun.elevation`, lte: -18, label: 'the sun well down' },
     { path: `${R}.moon.lit`, gte: 0, lte: 1, label: 'the moon\'s phase' },
     { path: `${R}.sun.lux`, equals: 0, label: 'no sunlight past astronomical twilight' },
@@ -107,6 +126,8 @@ const testCases = [
     { path: `${R}.verdict`, equals: 'fail', label: 'fail' },
     { path: `${R}.rules.exposure.failed`, equals: true, label: 'off its key' },
     { path: `${R}.rules.clipping.detail`, includes: 'a colour channel at its top', label: 'clipping is told as a channel at its top' },
+    { path: `${R}.rules.clipping.failed`, equals: true, label: 'four stops over, the surfaces clip' },
+    { path: `${R}.rules.clipping.detail`, includes: `most on MoodFloor_${ts} (`, label: 'most of them on the floor, its material named' },
   ] },
   { scenario: 'ERROR: no golden hour at the pole in June', toolName: 'build_environment', arguments: { action: 'compile_lighting_mood', mood: 'golden_hour', latitude: 89.9, date: '2026-06-21' }, expected: 'error|MOOD_UNREACHABLE' },
   { scenario: 'ERROR: an unknown mood', toolName: 'build_environment', arguments: { action: 'compile_lighting_mood', mood: 'teatime' }, expected: 'error' },
