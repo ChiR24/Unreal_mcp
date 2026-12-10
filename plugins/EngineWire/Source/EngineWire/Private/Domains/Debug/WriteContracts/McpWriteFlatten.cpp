@@ -2,7 +2,8 @@
 //
 // Objects and JSON read as variables (McpWriteContractsTypes.h). Every reflected property counts, transient ones too:
 // a Blueprint's compile Status is transient and is what a write that broke the graph leaves behind. Delegates and field
-// paths are left out (no value to compare), and so is any value past the budget. A GUID reads as assigned or not.
+// paths are left out (no value to compare), and so is any value past the budget. A GUID reads as assigned or not. An
+// object that contains the one being read (a slot's panel) is named, not read.
 
 #include "Domains/Debug/WriteContracts/McpWriteContractsTypes.h"
 
@@ -28,6 +29,7 @@ struct FWalk
     const UObject* Root = nullptr;
     bool bPersistentOnly = false;
     TSet<const UObject*> Visited;
+    const UObject* Current = nullptr; // the object whose properties are being read
 
     void Put(const FString& Name, TSharedPtr<FJsonValue> Value)
     {
@@ -109,7 +111,10 @@ void WalkValue(FWalk& Walk, FProperty* Property, const void* Value, const FStrin
         }
         // A subobject it owns, or one an instanced property holds (a widget's slot, outered to the panel): its state is
         // the owner's.
+        // What contains the object being read is not its state (a slot's Parent is the panel that holds the slot, and
+        // the panel's other slots with it: a widget's read was nine tenths its parent and siblings).
         else if (Walk.Root && Target != Walk.Root && ObjectDepth < MaxObjectDepth && !Walk.Visited.Contains(Target) &&
+                 !(Walk.Current && Walk.Current->IsIn(Target)) &&
                  (Target->IsIn(Walk.Root) || (Property->HasAnyPropertyFlags(CPF_InstancedReference) && Target->GetOutermost() == Walk.Root->GetOutermost())))
         {
             WalkObject(Walk, Target, Name + TEXT("."), ObjectDepth + 1);
@@ -166,6 +171,7 @@ void WalkValue(FWalk& Walk, FProperty* Property, const void* Value, const FStrin
 
 void WalkObject(FWalk& Walk, UObject* Object, const FString& Prefix, int32 Depth)
 {
+    TGuardValue<const UObject*> Reading(Walk.Current, Object);
     Walk.Visited.Add(Object);
     Walk.Put(Prefix + TEXT("@class"), Text(Object->GetClass()->GetName()));
     if (!Prefix.IsEmpty())

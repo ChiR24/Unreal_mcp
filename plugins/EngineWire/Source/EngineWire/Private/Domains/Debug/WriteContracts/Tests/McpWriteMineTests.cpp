@@ -9,6 +9,8 @@
 #include "Domains/Debug/WriteContracts/McpWriteMineParts.h"
 
 #include "Core/Journal/McpChangeJournal.h"
+#include "Components/CanvasPanel.h"
+#include "Components/TextBlock.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
@@ -252,6 +254,19 @@ bool FMcpWriteScopesTest::RunTest(const FString& Parameters)
     FFlat Flat;
     FlattenObject(GetMutableDefault<UObject>(), Flat);
     TestTrue(TEXT("an object reads its class"), Flat.Contains(TEXT("@class")));
+    {
+        // A widget reads its own slot, not the panel that holds the slot (nor that panel's other slots).
+        UCanvasPanel* Panel = NewObject<UCanvasPanel>(GetTransientPackage());
+        UTextBlock* Text = NewObject<UTextBlock>(Panel);
+        UTextBlock* Sibling = NewObject<UTextBlock>(Panel);
+        Panel->AddChild(Sibling);
+        Panel->AddChild(Text);
+        FFlat Widget;
+        FlattenObject(Text, Widget);
+        const TSharedPtr<FJsonValue>* Parent = Widget.Find(TEXT("Slot.Parent"));
+        TestTrue(TEXT("the slot is read"), Widget.Contains(TEXT("Slot.LayoutData.Offsets.Left")));
+        TestTrue(TEXT("the panel holding it is named, not read"), Parent && (*Parent)->Type == EJson::String && !Widget.Contains(TEXT("Slot.Parent.@class")));
+    }
     return true;
 }
 #endif
