@@ -8,6 +8,7 @@
 #include "MCP/RemoteAccess/McpRemoteConfig.h"
 #include "MCP/RemoteAccess/Net/McpRemoteCrypto.h"
 #include "MCP/RemoteAccess/Net/McpRemoteHttp.h"
+#include "MCP/RemoteAccess/OAuth/McpRemoteClientLimits.h"
 #include "Misc/Base64.h"
 #include "Misc/DateTime.h"
 #include "Misc/ScopeLock.h"
@@ -16,7 +17,6 @@ namespace
 {
 constexpr double KeySetLifeSeconds = 600.0;
 constexpr int32 MaxKeySetBytes = 16384;
-constexpr int32 MaxRememberedAssertions = 4096;
 
 struct FKeySet
 {
@@ -28,7 +28,7 @@ struct FAuthState
 {
 	FCriticalSection Mutex;
 	TMap<FString, FKeySet, FDefaultSetAllocator, FLocKeyMapFuncs<FKeySet>> KeySets;  // by jwks_uri, exactly
-	TMap<FString, int64> SeenAssertions;        // client_id + jti -> exp
+	FMcpRemoteAssertionLedger Assertions;
 };
 
 FAuthState& AuthState()
@@ -104,7 +104,6 @@ bool CheckAssertion(const FMcpRemoteClient& Client, const FString& Assertion, FS
 	{
 		return false;
 	}
-	const int64 Now = FDateTime::UtcNow().ToUnixTimestamp();
 	double Exp = 0.0, Nbf = 0.0;
 	const FString Jti = McpRemoteHttp::Str(*Claims, TEXT("jti"));
 	if (!McpRemoteHttp::Str(*Claims, TEXT("iss")).Equals(Client.ClientId, ESearchCase::CaseSensitive)
@@ -114,10 +113,9 @@ bool CheckAssertion(const FMcpRemoteClient& Client, const FString& Assertion, FS
 		OutError = TEXT("the assertion's iss, sub or aud does not name this client and this server");
 		return false;
 	}
-	if (!Claims->TryGetNumberField(TEXT("exp"), Exp) || Exp + 30.0 < Now || Exp > Now + 900.0
-		|| (Claims->TryGetNumberField(TEXT("nbf"), Nbf) && Nbf > Now + 30.0))
+	if (!Claims->TryGetNumberField(TEXT("exp"), Exp))
 	{
-		OutError = TEXT("the assertion is expired, not yet valid, or valid for over 15 minutes");
+		OutError = TEXT("the assertion has no exp");
 		return false;
 	}
 	if (Jti.IsEmpty() || Jti.Len() > 256)
@@ -125,23 +123,11 @@ bool CheckAssertion(const FMcpRemoteClient& Client, const FString& Assertion, FS
 		OutError = TEXT("the assertion has no jti");
 		return false;
 	}
+	const TOptional<double> NotBefore = Claims->TryGetNumberField(TEXT("nbf"), Nbf) ? TOptional<double>(Nbf) : TOptional<double>();
 	FAuthState& A = AuthState();
 	FScopeLock Lock(&A.Mutex);
-	for (auto It = A.SeenAssertions.CreateIterator(); It; ++It)
-	{
-		if (It.Value() + 30 < Now)
-		{
-			It.RemoveCurrent();
-		}
-	}
-	const FString Key = Client.ClientId + TEXT(" ") + Jti;
-	if (A.SeenAssertions.Contains(Key) || A.SeenAssertions.Num() >= MaxRememberedAssertions)
-	{
-		OutError = TEXT("this assertion was already used");
-		return false;
-	}
-	A.SeenAssertions.Add(Key, static_cast<int64>(Exp));
-	return true;
+	// The time is read under the lock: the window check, the replay check and the marker all see the same moment.
+	return A.Assertions.Take(Client.ClientId, Jti, Exp, NotBefore, FDateTime::UtcNow().ToUnixTimestamp(), OutError);
 }
 
 bool ParseBasic(const FString& Authorization, FString& OutId, FString& OutSecret)

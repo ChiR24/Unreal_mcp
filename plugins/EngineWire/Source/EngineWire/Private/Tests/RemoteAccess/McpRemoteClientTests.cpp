@@ -1,13 +1,17 @@
 // McpRemoteClientTests.cpp — how the authorization server treats the apps that sign in: the name an app gives is shown
-// and logged as one line, and a client with a secret authenticates only the way it registered. Every case builds its
-// own values and never reaches the editor's grants, clients or files.
+// and logged as one line, a client with a secret authenticates only the way it registered, and a signed assertion is
+// taken once, with room kept per client. Every case builds its own values and never reaches the editor's grants,
+// clients or files.
 
 #include "MCP/RemoteAccess/OAuth/McpRemoteClients.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "MCP/RemoteAccess/Net/McpRemoteCrypto.h"
+#include "MCP/RemoteAccess/OAuth/McpRemoteClientLimits.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/Base64.h"
+
+#include <limits>
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FMcpRemoteClientNameTest,
@@ -84,6 +88,75 @@ bool FMcpRemoteClientSecretMethodTest::RunTest(const FString& Parameters)
 
 	Client.AuthMethod = TEXT("client_secret_jwt");
 	TestFalse(TEXT("a method this server does not take is refused"), McpRemoteClients::Authenticate(Client, InBody, FString(), Error));
+	return true;
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FMcpRemoteAssertionLedgerTest,
+	"EngineWire.RemoteAccess.Clients.AssertionReplay",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpRemoteAssertionLedgerTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	const TOptional<double> NoNbf;
+	const int64 T = 1800000000;
+	FString Error;
+	{
+		FMcpRemoteAssertionLedger Ledger;
+		const double Exp = static_cast<double>(T + 300);
+		TestTrue(TEXT("a fresh assertion is taken"), Ledger.Take(TEXT("https://a.example/c"), TEXT("j1"), Exp, NoNbf, T, Error));
+		TestFalse(TEXT("the same one again is refused"), Ledger.Take(TEXT("https://a.example/c"), TEXT("j1"), Exp, NoNbf, T + 1, Error));
+		TestTrue(TEXT("as already used"), Error.Contains(TEXT("already used")));
+		TestTrue(TEXT("another client's jti of the same text is its own"),
+			Ledger.Take(TEXT("https://b.example/c"), TEXT("j1"), Exp, NoNbf, T + 1, Error));
+		TestFalse(TEXT("refused at the last second its time check passes"),
+			Ledger.Take(TEXT("https://a.example/c"), TEXT("j1"), Exp, NoNbf, T + 330, Error));
+		TestTrue(TEXT("still as already used: its marker is live"), Error.Contains(TEXT("already used")));
+		TestFalse(TEXT("a second later the time check refuses it"),
+			Ledger.Take(TEXT("https://a.example/c"), TEXT("j1"), Exp, NoNbf, T + 331, Error));
+		TestTrue(TEXT("as expired"), Error.Contains(TEXT("expired")));
+		TestTrue(TEXT("another assertion then"), Ledger.Take(TEXT("https://c.example/c"), TEXT("j9"), static_cast<double>(T + 1000),
+			NoNbf, T + 331, Error));
+		TestEqual(TEXT("sweeps the markers whose assertions can no longer pass"), Ledger.Num(), 1);
+		TestFalse(TEXT("a wall clock set back does not bring the swept one back"),
+			Ledger.Take(TEXT("https://a.example/c"), TEXT("j1"), Exp, NoNbf, T + 10, Error));
+		TestTrue(TEXT("as expired, not as new"), Error.Contains(TEXT("expired")));
+	}
+	{
+		FMcpRemoteAssertionLedger Ledger;
+		TestFalse(TEXT("an assertion valid for over 15 minutes is refused"),
+			Ledger.Take(TEXT("c"), TEXT("j"), static_cast<double>(T + 901), NoNbf, T, Error));
+		TestFalse(TEXT("one not valid yet is refused"),
+			Ledger.Take(TEXT("c"), TEXT("j"), static_cast<double>(T + 300), TOptional<double>(static_cast<double>(T + 31)), T, Error));
+		TestFalse(TEXT("an exp that is not a number is refused"),
+			Ledger.Take(TEXT("c"), TEXT("j"), std::numeric_limits<double>::quiet_NaN(), NoNbf, T, Error));
+		TestEqual(TEXT("and none of them left a marker"), Ledger.Num(), 0);
+	}
+	{
+		FMcpRemoteAssertionLedger::FLimits Limits;
+		Limits.PerClient = 3;
+		Limits.Shared = 4;
+		Limits.Floor = 1;
+		Limits.Ceiling = 6;
+		FMcpRemoteAssertionLedger Ledger(Limits);
+		const double Exp = static_cast<double>(T + 600);
+		for (int32 Index = 0; Index < 3; ++Index)
+		{
+			TestTrue(TEXT("a client takes up to its own room"), Ledger.Take(TEXT("busy"), FString::FromInt(Index), Exp, NoNbf, T, Error));
+		}
+		TestFalse(TEXT("past its room it is refused"), Ledger.Take(TEXT("busy"), TEXT("3"), Exp, NoNbf, T, Error));
+		TestTrue(TEXT("as this client's"), Error.Contains(TEXT("this client")));
+		TestFalse(TEXT("its markers were not dropped to make room"), Ledger.Take(TEXT("busy"), TEXT("0"), Exp, NoNbf, T, Error));
+		TestTrue(TEXT("another client still signs in"), Ledger.Take(TEXT("quiet"), TEXT("0"), Exp, NoNbf, T, Error));
+		TestTrue(TEXT("past the shared size, a client holding none is still taken"),
+			Ledger.Take(TEXT("third"), TEXT("0"), Exp, NoNbf, T, Error));
+		TestFalse(TEXT("but one already holding its floor waits"), Ledger.Take(TEXT("quiet"), TEXT("1"), Exp, NoNbf, T, Error));
+		TestTrue(TEXT("a fourth client is taken up to the ceiling"), Ledger.Take(TEXT("fourth"), TEXT("0"), Exp, NoNbf, T, Error));
+		TestFalse(TEXT("and nobody past it"), Ledger.Take(TEXT("fifth"), TEXT("0"), Exp, NoNbf, T, Error));
+		TestEqual(TEXT("every live marker is kept"), Ledger.Num(), 6);
+		TestTrue(TEXT("room comes back as markers expire"), Ledger.Take(TEXT("busy"), TEXT("3"), Exp + 700.0, NoNbf, T + 631, Error));
+		TestEqual(TEXT("only the expired ones went"), Ledger.Num(), 1);
+	}
 	return true;
 }
 #endif
