@@ -71,7 +71,7 @@ Each builder writes its result; most also answer the verdict of the matching aud
 - **Layout learning**: `learn_layout_style` and `suggest_companions` name what usually goes with a placed prop.
 - **Grammars for local models**: describe returns a GBNF or JSON Schema grammar for a capability's execute call.
 - **Agents sharing one editor**: `lease`, `agent_changes` and `rollback_agent`, which leaves an actor that someone else edited since and names it as a conflict.
-- **Replies**: a missing asset names up to five near ones (`similarAssets`); long replies page at about 5,000 characters; writes answer `before`; `options.select`, `omit`, `maxReplyChars` and richer `expect` terms; `reprove` re-runs only the audits a change touched; a call that failed the same way three times is refused `REPEATED_FAILURE`.
+- **Replies**: a missing asset names up to five near ones (`similarAssets`); `list_content_sources` says why each missing root is missing (`missingRootReasons`); long replies page at about 5,000 characters; writes answer `before`; `options.select`, `omit`, `maxReplyChars` and richer `expect` terms; `reprove` re-runs only the audits a change touched; a call that failed the same way three times is refused `REPEATED_FAILURE`.
 - **Subscriptions**: `subscriptions/listen` and `resources/subscribe` deliver `ue://changes` updates.
 - **Capabilities from other plugins**: `IEngineWireCapabilityProvider`, for plugins listed under **Trusted Extension Providers**; `samples/extension-provider` shows how.
 - **ChatGPT and claude.ai**: remote access, off by default (**Tools > Connect AI Apps**, the **EngineWire Remote Access** settings or `ENGINEWIRE_REMOTE_URL`), gives the editor a public https address through a built-in tunnel or your own (**Public URL**). An app signs in with OAuth 2.1 through a one-time connect link or your approval, or sends a scoped token as Bearer. It is also listed `unreal_look`, which runs only reads (`READ_ONLY_TOOL`). `manage_tools` adds `get_remote_access`, `create_connect_link`, `list_remote_apps` and `revoke_remote_app` (`docs/remote-access.md`).
@@ -166,10 +166,10 @@ Each builder writes its result; most also answer the verdict of the matching aud
 | Metric | Count |
 |--------|-------|
 | Diff range | `v0.6.1-beta-b..dev` |
-| Commits | 648 (516 without merge commits) |
+| Commits | 657 (520 without merge commits) |
 | Files changed | 4,376 (4,052 hand-written, not counting generated files, vendored third-party source or the search model files) |
-| Insertions / deletions | 468,499 / 238,968 (hand-written: 281,641 / 56,780; vendored clingo and Manifold: 152,503 / 0; search model files: 30,794 / 0; generated files: 3,561 / 182,188, nearly all of it the TypeScript registry that is no longer tracked) |
-| Hand-written C++ in the plugins | 216,247 / 37,395 in 3,055 files, plus 25,174 / 279 in 291 C++ test files |
+| Insertions / deletions | 468,634 / 238,974 (hand-written: 281,773 / 56,786; vendored clingo and Manifold: 152,503 / 0; search model files: 30,797 / 0; generated files: 3,561 / 182,188, nearly all of it the TypeScript registry that is no longer tracked) |
+| Hand-written C++ in the plugins | 216,317 / 37,400 in 3,055 files, plus 25,185 / 279 in 291 C++ test files |
 | Capability records | 728 (was 489; 240 new, 1 folded into another) |
 | Callable `{tool, action}` pairs | 1,911 (was 1,658) |
 | C++ domain directories | 55 in the core module, 11 in the domain packs |
