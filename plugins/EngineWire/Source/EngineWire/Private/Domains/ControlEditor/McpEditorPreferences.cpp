@@ -1,4 +1,5 @@
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "Core/Security/McpCodeRunningCalls.h"
 #include "Domains/ControlEditor/McpEditorSupport.h"
 
 #include "Foundation/BridgeHelpers/Reflection/McpClassResolve.h"
@@ -92,11 +93,18 @@ bool UEngineWireSubsystem::HandleControlEditorSetPreferences(
   Payload->TryGetStringField(TEXT("category"), Category);
 
   UObject* SettingsObject = ResolveSettingsObjectForMcp(Category);
+  FString RefusedCode;
 
   const TSharedPtr<FJsonObject>* PrefsPtr = nullptr;
   if (Payload->TryGetObjectField(TEXT("preferences"), PrefsPtr) && PrefsPtr && (*PrefsPtr).IsValid()) {
     for (const auto& Pair : (*PrefsPtr)->Values) {
       const FString PreferenceName(*Pair.Key);
+      // Python's settings and the console variables a remote app may not set: McpCodeRunningCalls.
+      FString Why;
+      if (McpCodeRunningCalls::RefuseSetting(SettingsObject ? SettingsObject->GetClass()->GetPathName() : FString(), PreferenceName, Why, RefusedCode)) {
+        FailedSettings.Add(FString::Printf(TEXT("%s (%s)"), *PreferenceName, *Why));
+        continue;
+      }
       // Try to set via console variable first
       IConsoleVariable* CVar = IConsoleManager::Get().FindConsoleVariable(*PreferenceName);
       if (CVar) {
@@ -172,7 +180,8 @@ bool UEngineWireSubsystem::HandleControlEditorSetPreferences(
   }
   const FString ResponseErrorCode = bPreferencesUpdated
       ? FString()
-      : (bAnyPreferenceApplied ? FString(TEXT("PREFERENCES_PARTIALLY_APPLIED")) : FString(TEXT("PREFERENCES_NOT_APPLIED")));
+      : (bAnyPreferenceApplied ? FString(TEXT("PREFERENCES_PARTIALLY_APPLIED"))
+         : !RefusedCode.IsEmpty() ? RefusedCode : FString(TEXT("PREFERENCES_NOT_APPLIED")));
   SendAutomationResponse(Socket, RequestId, bPreferencesUpdated,
                          ResponseMessage, Resp, ResponseErrorCode);
   return true;

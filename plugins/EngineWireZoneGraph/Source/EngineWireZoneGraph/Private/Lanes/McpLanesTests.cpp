@@ -91,6 +91,32 @@ bool FMcpLanesTest::RunTest(const FString& Parameters)
 	}
 	TestEqual(TEXT("roads: the first half of Main runs into the intersection, the rest out"), Junction ? Junction->Connectors.FilterByPredicate([](const FConnector& C) { return C.bEnters; }).Num() : 0, 1);
 	TestEqual(TEXT("roads: three dead ends"), Plan.Nodes.FilterByPredicate([](const FNode& N) { return N.Ends.Num() == 1; }).Num(), 3);
+	// A closed loop (a promenade round a square) crossed by a straight walk: the loop is cut in two where the walk crosses
+	// it, the walk in three, and the two crossings are intersections of four connectors; only the walk has dead ends.
+	FPlan Square;
+	TArray<FRoad> Walks;
+	const FVector Corner[4] = {FVector(0, 0, 0), FVector(5000, 0, 0), FVector(5000, 5000, 0), FVector(0, 5000, 0)};
+	FRoad Promenade{TEXT("Loop"), {}, true};
+	for (int32 Side = 0; Side < 4; ++Side)
+	{
+		for (int32 I = 0; I < 25; ++I)
+		{
+			Promenade.Points.Add(FMath::Lerp(Corner[Side], Corner[(Side + 1) % 4], I / 25.0));
+		}
+	}
+	Promenade.Points.Shrink();  // full, as a copy of the caller's array is: closing it must not read from the array it grows
+	FRoad Walk{TEXT("Walk"), {}, false};
+	for (int32 I = 0; I <= 70; ++I)
+	{
+		Walk.Points.Add(FVector(-1000.0 + 100.0 * I, 2500.0, 0.0));
+	}
+	Walks.Add(Promenade);
+	Walks.Add(Walk);
+	PlanRoads(Walks, 300.0, 400.0, Square);
+	TestEqual(TEXT("roads: a loop crossed by a walk makes five pieces"), Square.Pieces.Num(), 5);
+	const TArray<FNode> Crossings = Square.Nodes.FilterByPredicate([](const FNode& N) { return N.bJunction; });
+	TestTrue(TEXT("roads: two crossings of four connectors"), Crossings.Num() == 2 && Crossings[0].Connectors.Num() == 4 && Crossings[1].Connectors.Num() == 4);
+	TestEqual(TEXT("roads: the walk's two ends are the only dead ends"), Square.Nodes.FilterByPredicate([](const FNode& N) { return N.Ends.Num() == 1; }).Num(), 2);
 	// Traffic: cars circle the ring forever; on the spur they are stranded.
 	FTrafficOptions O;
 	O.Vehicles = 3;

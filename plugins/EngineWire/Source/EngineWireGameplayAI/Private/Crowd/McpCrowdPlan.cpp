@@ -20,6 +20,7 @@
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "Misc/PackageName.h"
 #include "Safety/McpSafeOperations.h"
 #include "ScopedTransaction.h"
 #include "Components/CapsuleComponent.h"
@@ -29,6 +30,7 @@ namespace McpCrowd
 namespace
 {
 const FName AgentTag(TEXT("McpCrowdAgent"));
+
 } // namespace
 
 bool HandlePlanCrowdSchedule(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
@@ -54,6 +56,7 @@ bool HandlePlanCrowdSchedule(UEngineWireSubsystem& Bridge, const FString& Reques
 	// The agent Blueprint: a Character, whose capsule and walk speed the plan uses.
 	UBlueprint* Agent = nullptr;
 	const FString AgentPath = GetJsonStringField(Payload, TEXT("agentBlueprint"));
+	const FString PlanPath = GetJsonStringField(Payload, TEXT("blueprintPath"), TEXT("/Game/AI/BP_CrowdSchedule"));
 	double Walk = 600.0, Radius = 0.0, HalfHeight = 0.0;
 	if (!AgentPath.IsEmpty())
 	{
@@ -62,6 +65,11 @@ bool HandlePlanCrowdSchedule(UEngineWireSubsystem& Bridge, const FString& Reques
 		if (!Default)
 		{
 			return Refuse(TEXT("NOT_A_CHARACTER"), FString::Printf(TEXT("agentBlueprint names %s, which is no Character Blueprint."), *AgentPath));
+		}
+		// The agent's seat obstacle is kept beside it: a plan Blueprint there would be given the obstacle's nav modifier.
+		if (FPackageName::ObjectPathToPackageName(PlanPath) == SeatObstaclePath(Agent->GetPathName()))
+		{
+			return Refuse(TEXT("INVALID_ARGUMENT"), FString::Printf(TEXT("blueprintPath %s is where agentBlueprint's seat obstacle is kept: name another plan Blueprint."), *PlanPath));
 		}
 		Walk = Default->GetCharacterMovement() ? Default->GetCharacterMovement()->MaxWalkSpeed : Walk;
 		Radius = Default->GetCapsuleComponent() ? Default->GetCapsuleComponent()->GetUnscaledCapsuleRadius() : 0.0;
@@ -105,7 +113,7 @@ bool HandlePlanCrowdSchedule(UEngineWireSubsystem& Bridge, const FString& Reques
 	const TArray<FVector> Homes = HomesAround(World, Centre, Agents, FMath::Max(2.5 * Site.RadiusCm, 80.0));
 	if (Homes.Num() < Agents)
 	{
-		return Refuse(TEXT("HOME_OFF_NAVMESH"), FString::Printf(TEXT("Only %d of %d agents find room on the navmesh round home."), Homes.Num(), Agents));
+		return Refuse(TEXT("HOME_OFF_NAVMESH"), HomesShortWhy(Centre, Homes.Num(), Agents, FMath::Max(2.5 * Site.RadiusCm, 80.0)));
 	}
 	if (Site.Level.Objects.IsEmpty())
 	{
@@ -119,7 +127,7 @@ bool HandlePlanCrowdSchedule(UEngineWireSubsystem& Bridge, const FString& Reques
 	const FString Name = GetJsonStringField(Options, TEXT("name"), TEXT("Crowd"));
 	// One undo step for what the level gets: the plan actor, the earlier agents removed and the new ones placed.
 	const FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "PlanCrowdSchedule", "Plan Crowd Schedule"));
-	UBlueprint* PlanBlueprint = McpActorStore::ActorBlueprint(GetJsonStringField(Options, TEXT("blueprintPath"), TEXT("/Game/AI/BP_CrowdSchedule")), TEXT("a crowd schedule"), Error);
+	UBlueprint* PlanBlueprint = McpActorStore::ActorBlueprint(PlanPath, TEXT("a crowd schedule"), Error);
 	if (!PlanBlueprint)
 	{
 		return Refuse(TEXT("INVALID_ARGUMENT"), Error);
@@ -149,9 +157,15 @@ bool HandlePlanCrowdSchedule(UEngineWireSubsystem& Bridge, const FString& Reques
 	if (Agent)
 	{
 		const FString ClassPath = PlanBlueprint->GeneratedClass->GetPathName();
+		const UBlueprint* Obstacle = SeatObstacleBlueprint(Agent, Error);
+		if (!Obstacle)
+		{
+			return Refuse(TEXT("WRITE_FAILED"), Error);
+		}
 		const TMap<FString, TSharedPtr<FJsonValue>> Values = {
 			{TEXT("ScheduleType"), MakeShared<FJsonValueString>(TEXT("Object:") + ClassPath)},
 			{TEXT("ScheduleClass"), MakeShared<FJsonValueString>(ClassPath)},
+			{TEXT("ObstacleClass"), MakeShared<FJsonValueString>(Obstacle->GeneratedClass->GetPathName())},
 		};
 		const TSharedPtr<FJsonObject> AgentReport = MakeShared<FJsonObject>();
 		if (!McpBlueprintBehaviour::AuthorRecipeFile(Bridge, RequestId, Socket, Agent, TEXT("AI"), TEXT("FollowCrowdSchedule"), Values, AgentReport))
@@ -159,6 +173,8 @@ bool HandlePlanCrowdSchedule(UEngineWireSubsystem& Bridge, const FString& Reques
 			return true;
 		}
 		AgentReport->SetStringField(TEXT("blueprint"), Agent->GetPathName());
+		AgentReport->SetStringField(TEXT("navmesh"), CrowdNavmeshCutsObstacles(World));
+		AgentReport->SetStringField(TEXT("obstacle"), Obstacle->GetPathName());
 		AgentReport->SetBoolField(TEXT("saved"), McpSafeAssetSave(Agent));
 		Result->SetObjectField(TEXT("agent"), AgentReport);
 		if (GetJsonBoolField(Options, TEXT("spawnAgents"), true))

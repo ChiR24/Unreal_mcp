@@ -14,6 +14,9 @@ const ICON = `${FOLDER}/T_Icon`;
 const ICON_WIDE = `${FOLDER}/T_IconWide`;
 const NOISE = `${FOLDER}/T_Noise`;
 const RT = `${FOLDER}/RT_Alpha`;
+// export_texture's default file is Saved/TextureExports/<asset name>.png: a name of this run's own, so the default
+// export and its cleanup never touch a file a developer exported.
+const DEFAULT_EXPORT = `T_Default_${ts}`;
 const EXPORT_DIR = `Saved/Exports/MCPTextureExport_${ts}`;
 const R = 'structuredContent.result';
 const SHAPES = [
@@ -97,8 +100,24 @@ const testCases = [
   { scenario: 'ERROR: export_texture of an asset that is no texture', toolName: 'manage_asset', arguments: { action: 'export_texture', assetPath: '/Engine/BasicShapes/Cube', outputFile: `${EXPORT_DIR}/cube.png` }, expected: 'error', assertions: [
     { path: 'structuredContent.message', includes: 'no 2D texture', label: 'only a texture or render target' },
   ] },
-  { scenario: 'Cleanup: the exported files', toolName: 'system_control', arguments: { action: 'delete_output_file', paths: [`${EXPORT_DIR}/icon.png`, `${EXPORT_DIR}/noise.jpg`] }, expected: 'success', assertions: [
-    { path: `${R}.deletedCount`, equals: 2, label: 'both exports deleted' },
+  { scenario: 'READ: the exported jpg is handed back as a PNG image', toolName: 'system_control', arguments: { action: 'read_output_file', path: `${EXPORT_DIR}/noise.jpg` }, expected: 'success', assertions: [
+    { path: `${R}.kind`, equals: 'picture', label: 'read as a picture' },
+    { path: `${R}.asSaved`, equals: false, label: 'decoded, not the JPEG bytes' },
+    { path: `${R}.mimeType`, equals: 'image/png', label: 'sent as PNG' },
+  ] },
+  { scenario: 'ACTION: export_texture as exr', toolName: 'manage_asset', arguments: { action: 'export_texture', assetPath: ICON, outputFile: `${EXPORT_DIR}/icon.exr` }, expected: 'success' },
+  { scenario: 'READ: the exported exr is handed back for display', toolName: 'system_control', arguments: { action: 'read_output_file', path: `${EXPORT_DIR}/icon.exr` }, expected: 'success', assertions: [
+    { path: `${R}.sourceWidth`, equals: 64, label: 'its own size' },
+    { path: `${R}.mimeType`, equals: 'image/png', label: 'sent as PNG' },
+  ] },
+  { scenario: 'Setup: a texture of its own for the default export', toolName: 'manage_asset', arguments: { action: 'create_noise_texture', outputPath: `${FOLDER}/${DEFAULT_EXPORT}`, width: 32, height: 32 }, expected: 'success' },
+  { scenario: 'ACTION: export_texture to its default file', toolName: 'manage_asset', arguments: { action: 'export_texture', assetPath: `${FOLDER}/${DEFAULT_EXPORT}` }, expected: 'success' },
+  { scenario: 'READ: the default export is reached as an output file', toolName: 'system_control', arguments: { action: 'read_output_file', path: `Saved/TextureExports/${DEFAULT_EXPORT}.png` }, expected: 'success', assertions: [
+    { path: `${R}.kind`, equals: 'picture', label: 'read as a picture' },
+    { path: `${R}.asSaved`, equals: true, label: 'the PNG itself' },
+  ] },
+  { scenario: 'Cleanup: the exported files', toolName: 'system_control', arguments: { action: 'delete_output_file', paths: [`${EXPORT_DIR}/icon.png`, `${EXPORT_DIR}/noise.jpg`, `${EXPORT_DIR}/icon.exr`, `Saved/TextureExports/${DEFAULT_EXPORT}.png`] }, expected: 'success', assertions: [
+    { path: `${R}.deletedCount`, equals: 4, label: 'all four exports deleted' },
   ] },
 ];
 

@@ -14,6 +14,9 @@ namespace McpCrowd
 {
 namespace
 {
+// How far HomesAround looks: this many rings of its grid round the centre, the last HomeRings - 1 spacings out.
+constexpr int32 HomeRings = 64;
+
 // The two ends to the centimetre, whole: a hash of them could collide and answer another pair's length.
 TPair<FIntVector, FIntVector> PathKey(const FVector& A, const FVector& B)
 {
@@ -186,7 +189,7 @@ TArray<FVector> HomesAround(UWorld* World, const FVector& Centre, int32 Count, d
 	}
 	// Rings of a square grid outward from the centre; each point kept once it is on the navmesh, joined to the centre,
 	// and Spacing from every point kept before.
-	for (int32 Ring = 0; Out.Num() < Count && Ring < 64; ++Ring)
+	for (int32 Ring = 0; Out.Num() < Count && Ring < HomeRings; ++Ring)
 	{
 		for (int32 Dy = -Ring; Dy <= Ring && Out.Num() < Count; ++Dy)
 		{
@@ -216,5 +219,13 @@ TArray<FVector> HomesAround(UWorld* World, const FVector& Centre, int32 Count, d
 		}
 	}
 	return Out;
+}
+
+FString HomesShortWhy(const FVector& Centre, int32 Found, int32 Agents, double Spacing)
+{
+	const FString Home = FString::Printf(TEXT("home (%.0f, %.0f, %.0f)"), Centre.X, Centre.Y, Centre.Z);
+	return Found == 0
+		? FString::Printf(TEXT("No agent finds room round %s: no navmesh within %.0f cm of it across or 500 cm up or down (inside a solid, or off the nav mesh bounds?). Pick a point on open walkable floor."), *Home, Spacing)
+		: FString::Printf(TEXT("Only %d of %d agents find room round %s: the search of the navmesh joined to it, points %.0f cm apart out to %.0f cm each way, found %d. Pick a point with more open floor round it, or fewer agents."), Found, Agents, *Home, Spacing, (HomeRings - 1) * Spacing, Found);
 }
 } // namespace McpCrowd

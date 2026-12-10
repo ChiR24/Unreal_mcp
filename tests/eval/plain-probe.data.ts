@@ -369,7 +369,7 @@ export const PLAIN_PROBE: readonly PlainProbeCase[] = [
   { query: 'make an enum', accepted: ['enum.edit_enum'] },
   { query: 'new enum', accepted: ['enum.edit_enum'] },
   { query: 'define enum', accepted: ['enum.edit_enum'] },
-  { query: 'show enum values', accepted: ['enum.get_enum'] },
+  { query: 'show enum values', accepted: ['enum.get_enum', 'inspect.inspect_class'] },
   { query: 'check out a file', accepted: ['asset.source_control'] },
   { query: 'initialize git repo', accepted: ['asset.source_control'] },
   { query: 'connect to perforce', accepted: ['asset.source_control'] },

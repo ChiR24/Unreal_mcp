@@ -218,6 +218,12 @@ bool ActiveRequestIsPathRestricted()
 	return Principal && Principal->IsPathRestricted();
 }
 
+bool ActiveRequestIsRemote()
+{
+	const FMcpCapabilityPrincipal* Principal = ActiveRequestPrincipal();
+	return Principal && Principal->bRemote;
+}
+
 bool ActiveRequestHoldsScope(EMcpCapabilityScope Scope)
 {
 	const FMcpCapabilityPrincipal* Principal = ActiveRequestPrincipal();

@@ -1,14 +1,9 @@
 #include "Foundation/BridgeHelpers/Blueprints/McpBPGraphChecks.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpBPEveryRun.h"
 
 #include "EdGraph/EdGraph.h"
-#include "EdGraphSchema_K2.h"
 #include "Engine/Blueprint.h"
 #include "K2Node_CallFunction.h"
-#include "K2Node_Event.h"
-#include "K2Node_IfThenElse.h"
-#include "K2Node_MacroInstance.h"
-#include "K2Node_MultiGate.h"
-#include "K2Node_Switch.h"
 #include "Kismet/KismetSystemLibrary.h"
 
 namespace
@@ -24,34 +19,14 @@ bool McpRestartsWait(const UK2Node_CallFunction* Call)
          Name == GET_FUNCTION_NAME_CHECKED(UKismetSystemLibrary, RetriggerableDelay);
 }
 
-// A node that may let only some frames through: a branch, a switch, a gate or Do Once macro, or a wait.
-bool McpMayHoldBack(const UEdGraphNode* Node)
+// The first call, in the graph's order, that an every-frame event runs each time it runs and that starts its wait over.
+const UK2Node_CallFunction* McpFindEveryFrameRestart(const UEdGraph* Graph, const UEdGraphNode* Event)
 {
-  const UK2Node_CallFunction* Call = Cast<UK2Node_CallFunction>(Node);
-  return Node->IsA<UK2Node_IfThenElse>() || Node->IsA<UK2Node_Switch>() || Node->IsA<UK2Node_MacroInstance>() ||
-         Node->IsA<UK2Node_MultiGate>() || (Call && Call->IsLatentFunction());
-}
-
-// The first call reached from Tick through nodes that pass every frame on, that starts its wait over.
-const UK2Node_CallFunction* McpFindEveryFrameRestart(const UEdGraphNode* Tick)
-{
-  TArray<const UEdGraphNode*> Queue{Tick};
-  TSet<const UEdGraphNode*> Seen{Tick};
-  while (Queue.Num() > 0 && Seen.Num() < 512)
+  const TSet<const UEdGraphNode*> Runs = McpRunsEveryTime(Event);
+  for (const UEdGraphNode* Node : Graph->Nodes)
   {
-    for (const UEdGraphPin* Pin : Queue.Pop()->Pins)
-    {
-      if (!Pin || Pin->Direction != EGPD_Output || Pin->PinType.PinCategory != UEdGraphSchema_K2::PC_Exec) continue;
-      for (const UEdGraphPin* Link : Pin->LinkedTo)
-      {
-        const UEdGraphNode* Node = Link ? Link->GetOwningNode() : nullptr;
-        if (!Node || Seen.Contains(Node)) continue;
-        Seen.Add(Node);
-        const UK2Node_CallFunction* Call = Cast<UK2Node_CallFunction>(Node);
-        if (McpRestartsWait(Call)) return Call;
-        if (!McpMayHoldBack(Node)) Queue.Add(Node);
-      }
-    }
+    const UK2Node_CallFunction* Call = Cast<UK2Node_CallFunction>(Node);
+    if (Runs.Contains(Node) && McpRestartsWait(Call)) return Call;
   }
   return nullptr;
 }
@@ -67,17 +42,14 @@ void McpAddTickRestartWarnings(const UBlueprint* Blueprint, TArray<TSharedPtr<FJ
     if (!Graph) continue;
     for (const UEdGraphNode* Node : Graph->Nodes)
     {
-      // An actor's or component's Event Tick, or a widget's; a custom event is no override.
-      const UK2Node_Event* Tick = Cast<UK2Node_Event>(Node);
-      const FName Event = Tick && Tick->bOverrideFunction ? Tick->EventReference.GetMemberName() : NAME_None;
-      if (Event != FName(TEXT("ReceiveTick")) && Event != FName(TEXT("Tick"))) continue;
-      const UK2Node_CallFunction* Restart = McpFindEveryFrameRestart(Tick);
+      if (!McpIsEveryFrameEvent(Node)) continue;
+      const UK2Node_CallFunction* Restart = McpFindEveryFrameRestart(Graph, Node);
       if (!Restart || Diagnostics.Num() >= MaxDiagnostics) continue;
       McpAddCheckWarning(Diagnostics, FString::Printf(
           TEXT("%s in %s runs on every frame from %s, and each call starts its wait over, so a wait longer than a frame "
                "never ends: the timer never fires, or nothing after the delay runs. Start it once, from BeginPlay or "
                "behind a Do Once or a Branch on a flag."),
-          *McpNodeLabel(Restart), *Graph->GetName(), *McpNodeLabel(Tick)));
+          *McpNodeLabel(Restart), *Graph->GetName(), *McpNodeLabel(Node)));
     }
   }
 }

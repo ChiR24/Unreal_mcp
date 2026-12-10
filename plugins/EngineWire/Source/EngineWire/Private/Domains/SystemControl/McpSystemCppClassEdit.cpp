@@ -9,6 +9,7 @@
 
 #include "Domains/SystemControl/McpSystemPrivate.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
@@ -22,7 +23,6 @@
 #include "UObject/UObjectGlobals.h"
 #if WITH_LIVE_CODING
 #include "ILiveCodingModule.h"
-#include "Foundation/McpCapabilityPrincipal.h"
 #endif
 
 namespace McpSystemControlHandlers {
@@ -33,13 +33,45 @@ struct FFileEdit {
   bool bChanged = false;
 };
 
+// The first place Find stands in Text at or after From; INDEX_NONE once From is past the end. FString::Find clamps a
+// start past the last character back onto it, so a search from Text.Len() would find a match at the last character
+// again and a loop stepping one past each match would never end.
+int32 FindFrom(const FString& Text, const FString& Find, int32 From) {
+  return From < Text.Len() ? Text.Find(Find, ESearchCase::CaseSensitive, ESearchDir::FromStart, From) : INDEX_NONE;
+}
+
+// How many places Find stands in Text, overlapping ones too: a find that can stand at two overlapping places (two of
+// three equal lines) names no one place.
 int32 Occurrences(const FString& Text, const FString& Find) {
   int32 Count = 0;
-  for (int32 At = Text.Find(Find, ESearchCase::CaseSensitive); At != INDEX_NONE;
-       At = Text.Find(Find, ESearchCase::CaseSensitive, ESearchDir::FromStart, At + Find.Len())) {
-    ++Count;
-  }
+  for (int32 At = FindFrom(Text, Find, 0); At != INDEX_NONE; At = FindFrom(Text, Find, At + 1)) ++Count;
   return Count;
+}
+
+// Where Find stands in Text when each \n of Find stands for a line break of Text, \n or \r\n alike: read_cpp_class gives
+// a file's lines without their endings, so a find built from them carries \n where the file may have either, and a file
+// written on Windows and edited on Linux (or the other way) has both. OutCount is how often it stands there, overlapping
+// places too; the first place is [OutStart, OutEnd) in Text.
+void FindAcrossLineEnds(const FString& Text, const FString& Find, int32& OutCount, int32& OutStart, int32& OutEnd) {
+  // Text with each \r\n as \n, and where each of its characters starts in Text (one more entry for its end).
+  FString Plain;
+  TArray<int32> Origin;
+  Plain.Reserve(Text.Len());
+  Origin.Reserve(Text.Len() + 1);
+  for (int32 At = 0; At < Text.Len(); ++At) {
+    Origin.Add(At);
+    if (Text[At] == TEXT('\r') && At + 1 < Text.Len() && Text[At + 1] == TEXT('\n')) ++At;
+    Plain.AppendChar(Text[At]);
+  }
+  Origin.Add(Text.Len());
+  const FString Wanted = Find.Replace(TEXT("\r\n"), TEXT("\n"));
+  OutCount = 0;
+  for (int32 At = FindFrom(Plain, Wanted, 0); At != INDEX_NONE; At = FindFrom(Plain, Wanted, At + 1)) {
+    if (OutCount++ == 0) {
+      OutStart = Origin[At];
+      OutEnd = Origin[At + Wanted.Len()];
+    }
+  }
 }
 
 // The compiler's error lines while the compile runs (UBT's output reaches the log), at most 40.
@@ -93,6 +125,9 @@ bool HandleEditCppClass(UEngineWireSubsystem* Self, const FString& RequestId, co
     Self->SendAutomationError(Socket, RequestId, Message, Code);
     return true;
   };
+  if (McpCapabilityPrincipal::ActiveRequestIsRemote()) {
+    return Refuse(TEXT("An app signed in from outside this machine cannot write, compile or remove C++ code: compiled code runs on this computer. Nothing was changed."), TEXT("REMOTE_NOT_PERMITTED"));
+  }
   if (McpCapabilityPrincipal::ActiveRequestIsPathRestricted()) {
     return Refuse(TEXT("A C++ class lives in the project's Source folder, under none of the caller's allowed paths, and compiled code is held to no path. Nothing was changed."), TEXT("PATH_NOT_PERMITTED"));
   }
@@ -148,13 +183,23 @@ bool HandleEditCppClass(UEngineWireSubsystem* Self, const FString& RequestId, co
       return Refuse(FString::Printf(TEXT("edits[%d]: %s has no %s file."), At, *Found.BaseName, Slot == 0 ? TEXT(".h") : TEXT(".cpp")),
                     TEXT("FILE_NOT_FOUND"));
     }
-    const int32 Count = Occurrences(File.Text, Find);
+    // A find that stands as written is edited as written. One over several lines that stands nowhere as written (built
+    // from read_cpp_class's lines, joined with \n, in a file whose lines end with \r\n, wholly or in part) is matched with
+    // each \n standing for the line break there, and its replacement takes the line ending most of that block has.
+    int32 Count = Occurrences(File.Text, Find), Start = File.Text.Find(Find, ESearchCase::CaseSensitive), End = Start + Find.Len();
+    if (Count == 0 && Find.Contains(TEXT("\n"))) {
+      FindAcrossLineEnds(File.Text, Find, Count, Start, End);
+      if (Count == 1) {
+        Replace = Replace.Replace(TEXT("\r\n"), TEXT("\n"));
+        if (McpUsesCrlf(File.Text.Mid(Start, End - Start))) Replace = Replace.Replace(TEXT("\n"), TEXT("\r\n"));
+      }
+    }
     if (Count != 1) {
       return Refuse(FString::Printf(TEXT("edits[%d]: the text to find stands %d times in %s, not once: nothing was changed. Give "
                                          "more of the surrounding text so it names one place."), At, Count, *File.Path),
                     Count == 0 ? TEXT("TEXT_NOT_FOUND") : TEXT("TEXT_NOT_UNIQUE"));
     }
-    File.Text = File.Text.Replace(*Find, *Replace, ESearchCase::CaseSensitive);
+    File.Text = File.Text.Left(Start) + Replace + File.Text.Mid(End);
     File.bChanged = true;
   }
   TArray<FString> Written;

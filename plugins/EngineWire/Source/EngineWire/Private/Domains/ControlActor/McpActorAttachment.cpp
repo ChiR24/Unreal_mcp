@@ -1,4 +1,5 @@
 #include "Domains/ControlActor/McpActorSupport.h"
+#include "Foundation/BridgeHelpers/Actors/McpActorLevels.h"
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 
@@ -91,6 +92,12 @@ bool UEngineWireSubsystem::HandleControlActorAttach(
                               TEXT("Cannot attach actor to itself"), nullptr);
     return true;
   }
+  FString OtherLevel;
+  if (!McpCanHangInLevel(Child->GetLevel(), Child->GetActorLabel(), *Parent,
+                         TEXT("Move one into the other's level first (manage_level move_actors_to_level)."), OtherLevel)) {
+    SendStandardErrorResponse(this, Socket, RequestId, TEXT("DIFFERENT_LEVELS"), OtherLevel, nullptr);
+    return true;
+  }
 
   // A prop in a hand rides a bone or socket of one of the parent's components, not the actor's root.
   FString ComponentName;
@@ -105,7 +112,7 @@ bool UEngineWireSubsystem::HandleControlActorAttach(
   if (!ChildRoot || !ParentRoot) {
     const FString Why = ComponentName.IsEmpty()
                             ? FString(TEXT("Actor missing root component"))
-                            : FString::Printf(TEXT("%s has no scene component named %s"), *ParentName, *ComponentName);
+                            : McpNoComponentMessage(Parent, ComponentName);
     SendStandardErrorResponse(this, Socket, RequestId,
                               ComponentName.IsEmpty() ? TEXT("ROOT_MISSING") : TEXT("COMPONENT_NOT_FOUND"), Why,
                               nullptr);

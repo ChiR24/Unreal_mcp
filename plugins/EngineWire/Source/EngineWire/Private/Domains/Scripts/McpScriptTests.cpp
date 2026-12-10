@@ -1,11 +1,14 @@
 #include "Domains/Scripts/McpScript.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Core/Requests/McpResponseCaptureRegistry.h"
+#include "Core/Security/McpPrequeueGate.h"
 #include "Editor.h"
 #include "Engine/World.h"
 #include "EngineWireSubsystem.h"
 #include "GameFramework/Actor.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/ScopeExit.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpScriptTest, "EngineWire.Scripts.CheckAndRun",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -155,11 +158,95 @@ bool FMcpScriptTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("on the line of the false one"), Cond.Error.Contains(TEXT("Line 3")));
     }
 
+    // A step that answered later: the warnings the engine logged in its own brackets come with its reply, kept by line.
+    {
+        FRunLimits Soon;
+        Soon.DeadlineSeconds = FPlatformTime::Seconds() + 5.0;
+        FRunner Waited(*Subsystem, TEXT("script-test-waited"), nullptr, FMcpCapabilityPrincipal(), None, Soon);
+        FStep& Step = Waited.Steps.AddDefaulted_GetRef();
+        Step.Line = 2;
+        Step.Capability = TEXT("asset.import");
+        Waited.Waiting = TEXT("script-test-waited#step1");
+        FMcpCapturedResponse Reply;
+        Reply.bCaptured = Reply.bSuccess = Reply.bInRequest = true;
+        Reply.Result = MakeShared<FJsonObject>();
+        Reply.LoggedWarnings.Add(TEXT("[ensure] the engine noted a failed assumption of its own and carried on: UVs.IsValidIndex"));
+        TestTrue(TEXT("the step that answered later succeeds"), Waited.Resume(Reply) && Step.bSuccess);
+        TestEqual(TEXT("and its engine warning is the script's"), Waited.Warnings.Num(), 1);
+        TestEqual(TEXT("by line"), Waited.Warnings.Num() == 1 ? Waited.Warnings[0] : FString(),
+                  FString(TEXT("line 2 (asset.import): [ensure] the engine noted a failed assumption of its own and carried on: UVs.IsValidIndex")));
+    }
+
     // A deadline already past stops at the first statement, call or not.
     Limits.DeadlineSeconds = FPlatformTime::Seconds() - 1.0;
     FRunner Late(*Subsystem, TEXT("script-test-late"), nullptr, FMcpCapabilityPrincipal(), None, Limits);
     TestFalse(TEXT("a past deadline stops the script"), Late.Run(Forms));
     TestEqual(TEXT("with SCRIPT_DEADLINE"), Late.ErrorCode, FString(TEXT("SCRIPT_DEADLINE")));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpScriptDeferredStepTest, "EngineWire.Scripts.DeferredStepEnds",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A step still running at the script's deadline keeps its caller (its late work stays held to that caller's paths) only
+// until the reply it still sends: that reply ends the call, unread and undelivered. Before, it was taken into a capture
+// no one ended, so the caller stayed on record for good, and each such run held one of the editor's open calls.
+bool FMcpScriptDeferredStepTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    using namespace McpScript;
+    UEngineWireSubsystem* Subsystem = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
+    if (!TestNotNull(TEXT("subsystem"), Subsystem))
+    {
+        return false;
+    }
+    FMcpResponseCaptureRegistry& Capture = FMcpResponseCaptureRegistry::Get();
+    FMcpCapabilityPrincipal Caller;
+    Caller.Identity = TEXT("test:deferred-step");
+    const FString Late = TEXT("script-test-deferred#step1");
+    const FString Over = TEXT("script-test-deferred#step2");
+    ON_SCOPE_EXIT
+    {
+        for (const FString& Id : {Late, Over})
+        {
+            McpPrequeueGate::ForgetRequestPrincipal(Id);
+            Capture.End(Id);
+        }
+    };
+    const int32 OpenBefore = McpPrequeueGate::RememberedRequestPrincipals();
+    FMcpCapabilityPrincipal Found;
+
+    // As Dispatch leaves a step that answers later: its caller on record, its capture open, the run waiting on it.
+    TestTrue(TEXT("the step's caller is kept"), McpPrequeueGate::RememberRequestPrincipal(Late, Caller));
+    Capture.Begin(Late, false);
+    FRunLimits Limits;
+    Limits.DeadlineSeconds = FPlatformTime::Seconds() - 1.0;
+    FRunner Runner(*Subsystem, TEXT("script-test-deferred"), nullptr, Caller, TSet<FString>(), Limits);
+    FStep& Step = Runner.Steps.AddDefaulted_GetRef();
+    Step.Line = 1;
+    Step.Capability = TEXT("inspect.set_property");
+    Runner.Waiting = Late;
+    TestFalse(TEXT("none by the deadline: the run stops"), Runner.Resume(FMcpCapturedResponse()));
+    TestEqual(TEXT("with SCRIPT_DEADLINE"), Runner.ErrorCode, FString(TEXT("SCRIPT_DEADLINE")));
+    TestEqual(TEXT("the step STEP_DEFERRED"), Step.ErrorCode, FString(TEXT("STEP_DEFERRED")));
+    TestTrue(TEXT("its caller is kept while it still works"), McpPrequeueGate::FindRequestPrincipal(Late, Found));
+    TestTrue(TEXT("its capture stays open, so its reply reaches no transport"), Capture.IsCapturing(Late));
+
+    Subsystem->SendAutomationResponse(nullptr, Late, true, TEXT("watched"), MakeShared<FJsonObject>());
+    TestFalse(TEXT("its late reply ends the call: the caller is let go"), McpPrequeueGate::FindRequestPrincipal(Late, Found));
+    TestFalse(TEXT("and the capture is gone"), Capture.IsCapturing(Late));
+    TestFalse(TEXT("with no reply left behind"), Capture.HasReply(Late));
+
+    // A step that answered just as it was given up is over: it ends at once.
+    TestTrue(TEXT("a second step's caller is kept"), McpPrequeueGate::RememberRequestPrincipal(Over, Caller));
+    Capture.Begin(Over, false);
+    TestTrue(TEXT("its reply is held"), Capture.TryCapture(Over, true, TEXT("done"), MakeShared<FJsonObject>(), FString()));
+    TestTrue(TEXT("given up with its reply in: over now"), Capture.Abandon(Over));
+    TestFalse(TEXT("its capture is gone"), Capture.IsCapturing(Over));
+    McpPrequeueGate::ForgetRequestPrincipal(Over);
+    TestFalse(TEXT("a reply after that is no abandoned step's"), Capture.DropAbandoned(Over));
+
+    TestEqual(TEXT("no call is left open"), McpPrequeueGate::RememberedRequestPrincipals(), OpenBefore);
     return true;
 }
 #endif

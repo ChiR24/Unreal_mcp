@@ -8,6 +8,7 @@
 
 #include "Core/Journal/McpChangeJournal.h"
 #include "MCP/Execute/McpNativeGatewayAuthorization.h"
+#include "MCP/RemoteAccess/McpRemoteAccess.h"
 #include "MCP/Resources/McpResourceCatalog.h"
 
 namespace
@@ -99,6 +100,7 @@ void FMcpNativeTransport::HandleSubscriptionsListen(FSocket* ClientSocket, const
 	Stream->StreamId = FGuid::NewGuid().ToString();
 	Stream->StartTime = Stream->LastKeepaliveTime = FPlatformTime::Seconds();
 	Stream->ListenId = Rpc.Id;
+	Stream->bRemote = McpRemoteDoor::IsRemoteRequest();
 	Stream->bListenChanges = Uris.Contains(McpResourceCatalog::ChangesUri());
 	Stream->ChangesSeq = McpChangeJournal::LatestSeq();
 	bool bPublished = false;
@@ -118,7 +120,7 @@ void FMcpNativeTransport::HandleSubscriptionsListen(FSocket* ClientSocket, const
 				}
 			}
 		}
-		bPublished = Total < MaxTotalNotificationStreams && Mine < MaxNotificationStreamsPerSession;
+		bPublished = Total < MaxTotalNotificationStreams && Mine < MaxNotificationStreamsPerSession && !RemoteStreamsFullLocked(*Stream);
 		if (bPublished)
 		{
 			NotificationStreams.Add(Stream->StreamId, Stream);

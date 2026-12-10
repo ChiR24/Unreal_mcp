@@ -53,6 +53,8 @@ struct FCall
     // owned by Principal, whether it streams or answers at once.
     bool bCreateTask = false;
     FString Principal;
+    // A tools/call of the read-only unreal_look tool: execute runs only capabilities whose effect is read.
+    bool bReadOnlyTool = false;
 };
 const FCall& Current();
 

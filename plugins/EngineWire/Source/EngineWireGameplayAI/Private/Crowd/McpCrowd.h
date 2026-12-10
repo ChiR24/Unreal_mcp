@@ -18,6 +18,8 @@ class UWorld;
 // home, chosen by McpCrowdFlow from where the period before left them so that period's slowest walk is as short as it
 // can be (each period in turn, not the day as one; the walk back to the first period is checked, not chosen). Walks are navmesh paths at the agents' walk
 // speed, and a walk that takes more than arriveWithinPercent of its period arrives late.
+class UBlueprint;
+
 namespace McpCrowd
 {
 inline const TCHAR* PlanTag = TEXT("McpCrowdSchedule");
@@ -101,6 +103,8 @@ int32 PeriodAt(const FSchedule& Schedule, int32 Minute);
 
 /** Up to Count standing points on the navmesh round Centre, at least Spacing apart. */
 TArray<FVector> HomesAround(UWorld* World, const FVector& Centre, int32 Count, double Spacing);
+/** Why fewer than Agents homes were found round Centre (Found of them, Spacing apart), for HOME_OFF_NAVMESH. */
+FString HomesShortWhy(const FVector& Centre, int32 Found, int32 Agents, double Spacing);
 
 /** A plan as the game holds it: an actor of a Blueprint with the CrowdSchedule behaviour
  *  (Resources/Recipes/AI/CrowdSchedule.json), whose ScheduleTargetAt(Index, Seconds) gives agent Index its place. */
@@ -140,6 +144,15 @@ struct FJudged
 bool Judge(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FJudged& Out);
 /** verify_smart_objects on the open level. */
 bool JudgeObjects(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FJudged& Out);
+
+/** Where an agent Blueprint's seat obstacle is kept: beside it, <agent>_Obstacle (AgentPath an asset or object path). */
+FString SeatObstaclePath(const FString& AgentPath);
+/** The agent's seat obstacle Blueprint (at SeatObstaclePath: a CrowdObstacle nav modifier, Null area, the agent capsule's
+ *  size), made or updated, compiled and saved; FollowCrowdSchedule spawns one where its agent settles. Null, Error. */
+UBlueprint* SeatObstacleBlueprint(const UBlueprint* Agent, FString& Error);
+/** Switches each Static navmesh of the level to Dynamic Modifiers Only, so those holes are cut in the game; returns
+ *  each navmesh's mode by label. */
+FString CrowdNavmeshCutsObstacles(UWorld* World);
 
 bool HandleVerifySmartObjects(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
 	TSharedPtr<FMcpBridgeWebSocket> Socket);

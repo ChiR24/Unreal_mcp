@@ -45,7 +45,7 @@ bool Handle(UEngineWireSubsystem &Bridge, const FString &RequestId, const FStrin
     if (!SaveGame) {
       return Fail(Why, TEXT("NOT_FOUND"));
     }
-    const TSharedPtr<FJsonObject> Audit = McpSaveSystem::Audit(*SaveGame, Owner, FixtureDir(*SaveGame), Why, Code);
+    const TSharedPtr<FJsonObject> Audit = McpSaveSystem::Audit(*SaveGame, Owner, ReadFixtureDir(*SaveGame), Why, Code);
     if (Audit) {
       McpHandlerUtils::MarkNoAssetsChanged(Audit);
     }
@@ -71,6 +71,19 @@ bool Handle(UEngineWireSubsystem &Bridge, const FString &RequestId, const FStrin
   UBlueprint *Existing = SaveGameAsset(Spec.SaveGamePath, false, NotFound);
   if (Existing && Existing == Owner) {
     return Fail(TEXT("ownerPath is the Blueprint whose state is saved, not the SaveGame"), TEXT("INVALID_ARGUMENT"));
+  }
+  // Another Blueprint on the owner's slot: with another SaveGame class the two write over each other's saves and each
+  // one's load of the other's fails its cast, so nothing is written; with this SaveGame the last to save wins (a warning).
+  const UClass *Ours = Existing ? Existing->GeneratedClass.Get() : nullptr;
+  TArray<FString> Others, Sharing;
+  for (const FSlotUse &Use : Owner ? SlotUses(Spec.SlotName, Spec.UserIndex, Owner) : TArray<FSlotUse>()) {
+    (Use.SaveClass && Use.SaveClass != Ours ? Others : Sharing).Add(DescribeUse(Use));
+  }
+  if (Others.Num() > 0) {
+    return Fail(FString::Printf(TEXT("Slot %s (user %d) is another save system's: %s. Two SaveGame classes in one slot write over each other's saves, and each one's load ")
+                                TEXT("of the other's fails its cast. Nothing was written: give slotName a slot of its own, or compile the save system that slot has."),
+                                *Spec.SlotName, Spec.UserIndex, *FString::Join(Others, TEXT("; "))),
+                TEXT("SLOT_IN_USE"));
   }
   TArray<FVersion> History, Planned;
   const bool bHasSchema = Existing && Existing->GeneratedClass && Existing->GeneratedClass->FindPropertyByName(HistoryVar);
@@ -108,6 +121,8 @@ bool Handle(UEngineWireSubsystem &Bridge, const FString &RequestId, const FStrin
     Report->SetObjectField(TEXT("ownerReport"), Trimmed(Written.Report));
   }
   const FString Dir = FixtureDir(*SaveGame);
+  FString MoveWhy;
+  const TArray<FString> Moved = AdoptOldFixtures(*SaveGame, MoveWhy);
   if (!WriteFixture(*SaveClass, Dir, Planned.Last(), Why)) {
     return Fail(FString::Printf(TEXT("The save system was written, but %s"), *Why), TEXT("GOLDEN_SAVE_FAILED"));
   }
@@ -134,6 +149,15 @@ bool Handle(UEngineWireSubsystem &Bridge, const FString &RequestId, const FStrin
   }
   Report->SetStringField(TEXT("verdict"), Verdict);
   Report->SetObjectField(TEXT("proof"), Proof);
+  if (Moved.Num() > 0 || !MoveWhy.IsEmpty()) {
+    McpHandlerUtils::AppendWarning(Report, MoveWhy.IsEmpty() ? FString::Printf(TEXT("The golden saves %s moved to %s, a folder of this SaveGame's own: keep it under source control."),
+                                                                             *FString::Join(Moved, TEXT(", ")), *Dir)
+                                                             : FString::Printf(TEXT("The earlier golden saves stay where they were: %s."), *MoveWhy));
+  }
+  if (Sharing.Num() > 0) {
+    McpHandlerUtils::AppendWarning(Report, FString::Printf(TEXT("Slot %s (user %d) is also used by %s: each save writes every field, so the last to save wins."),
+                                                           *Spec.SlotName, Spec.UserIndex, *FString::Join(Sharing, TEXT("; "))));
+  }
   UWorld *World = McpHandlerUtils::GetEditorWorld();
   McpPlayTests::KeepCompiledInto(*Report, Payload, TEXT("system_control.compile_save_system"), World && Owner && Owner->GeneratedClass ? PlayFacts(*World, *Owner->GeneratedClass.Get(), Spec) : TArray<FString>(), 2.0);
   Bridge.SendAutomationResponse(Socket, RequestId, true,

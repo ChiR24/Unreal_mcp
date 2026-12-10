@@ -7,6 +7,7 @@
 .decl scalability(s: number, cull_distance: number, max_distance: float, cull_instances: number, max_instances: number,
                   cull_system_instances: number, max_system_instances: number)
 .decl emitter(s: number, e: number, gpu: number, bounds: symbol, fixed: number) // bounds: CalculateBoundsMode, "" none
+.decl default_box(s: number, e: number)  // a fixed box as the engine makes it, a 2 m cube; e -1: the system's own
 .decl channel(c: number)
 .decl reader(c: number, who: symbol)
 .decl writer(c: number, who: symbol)
@@ -25,6 +26,13 @@ capped(s) :- scalability(s, _, _, 1, n, _, _), n > 0.
 capped(s) :- scalability(s, _, _, _, _, 1, n), n > 0.
 finding(0, s, 0, "no_instance_cap") :- system(s, 1, _), !capped(s).
 finding(0, s, 1 + e, "gpu_dynamic_bounds") :- system(s, _, 0), emitter(s, e, 1, b, 0), b != "Fixed".
+// Fixed bounds that nobody sized cull a GPU emitter by a 2 m cube: the system's box when its bounds are fixed, else the
+// emitter's own when it is the fixed one.
+.decl fixed_emitter(s: number, e: number)
+fixed_emitter(s, e) :- emitter(s, e, _, "Fixed", _).
+fixed_emitter(s, e) :- emitter(s, e, _, _, 1).
+finding(0, s, 1 + e, "gpu_bounds_unsized") :- system(s, _, 1), default_box(s, -1), emitter(s, e, 1, _, _).
+finding(0, s, 1 + e, "gpu_bounds_unsized") :- system(s, _, 0), fixed_emitter(s, e), emitter(s, e, 1, _, _), default_box(s, e).
 
 .decl read(c: number)
 read(c) :- reader(c, _).

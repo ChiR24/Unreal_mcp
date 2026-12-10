@@ -23,13 +23,23 @@ const double McpRerankWeights[McpRerankFeatureCount] = {
 	-1.266892, 0.834433, 0.123753, 2.496736, 0.351676, 2.129128, 1.694566, -0.119226, 0.0, 0.0,
 };
 
-// The same model with the dense features, fitted with the encoder's cosines on the same probes and on two requests
-// per capability written from its summary alone (a short one and an outcome or symptom sentence, labelled with every
-// capability that does the whole job): fitted on the probes only, the weights ranked such requests first 65% of the time.
+// The same model with the dense features, fitted with the encoder's cosines on the same probes and on requests written
+// for each capability from its summary and when-to-use lines alone (development set F, labelled with every capability
+// that does the whole job). These rank a search of fewer than McpRerankDescribedWords words.
 // (A cosine less the best one's would be no feature: the softmax over one request's candidates ignores a shift.)
 const double McpRerankHybridWeights[McpRerankFeatureCount] = {
 	1.410311, -0.043805, 0.882656, -1.494808, -0.144918, -0.385574, 0.565480, -0.097645, -0.294215,
 	-0.800856, 0.134525, -0.067168, 2.509730, 3.402311, 2.120674, -0.911829, 0.518880, 8.393754, 2.564395,
+};
+
+// The weights of a request that describes what it wants (McpRerankDescribedWords words or more). Fitted on the same
+// requests as one model of two kinds of request: weights every request takes plus an offset only described requests
+// take, both under the same L2, so where described requests say little they keep to the shared ones; these are that
+// model's described-request weights. They lean more on the encoder's cosine and less on the match rules. (That model's
+// own weights for a few words ranked the agents' recorded searches worse than the weights above, which stay for them.)
+const double McpRerankDescribedWeights[McpRerankFeatureCount] = {
+	1.458803, -0.022433, 0.636694, -1.335074, -0.353366, -0.486705, 0.691838, -0.141823, -0.536352,
+	-1.175724, 0.014144, -0.111880, 1.968057, 2.983036, 2.064177, -0.856240, 0.131292, 11.143447, 2.266140,
 };
 
 double Best(const TArray<double>& Values)
@@ -49,7 +59,10 @@ void McpSearchRerank(const FMcpSearchBm25Index& Index, const TArray<FMcpCapabili
 	const TArray<FString>& ContentWords, TArray<FMcpRerankCandidate>& Candidates, const TArray<float>* DenseCosines)
 {
 	const bool bDense = DenseCosines && DenseCosines->Num() == Records.Num();
-	const double* Weights = bDense ? McpRerankHybridWeights : McpRerankWeights;
+	TArray<FString> RequestWords;
+	McpSearchWords(LowerQuery, RequestWords);
+	const double* Weights = !bDense ? McpRerankWeights
+		: RequestWords.Num() >= McpRerankDescribedWords ? McpRerankDescribedWeights : McpRerankHybridWeights;
 	const TArray<FMcpSearchBm25Record>& Indexed = Index.GetRecords();
 	TArray<double> Totals;
 	Totals.Reserve(Candidates.Num());

@@ -165,7 +165,7 @@ export const OPERATIONS_RECORDS: readonly CapabilityRecordSource[] = [
     inputProps: {
       subLevelPath: { ...P.subLevelPath, description: 'The sublevel to remove: its /Game package path (an object path or .umap name is cut to the package), or a name only one sublevel\'s path ends with.' },
       levelPath: { ...P.levelPath, description: 'Alias of subLevelPath, read when subLevelPath is absent.' },
-      discardUnsaved: { type: 'boolean', description: 'Remove it even though its level (or its actors\' own files) has unsaved changes, which are lost (default false: refused with DIRTY_PACKAGES).' },
+      discardUnsaved: { type: 'boolean', description: 'Remove it even though its level (or its actors\' own files) has unsaved changes, which are lost (default false: refused with DIRTY_PACKAGES, listing them in unsavedPackages and who changed each in unsavedBy).' },
     },
     required: [],
     requiredOneOf: ['subLevelPath', 'levelPath'],

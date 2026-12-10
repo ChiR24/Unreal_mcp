@@ -8,11 +8,11 @@
 // The owner Blueprint (a Game Instance, a player, any Blueprint holding the state) gets SaveGameState and
 // LoadGameState: the fields copied to and from its own variables, through a slot, migrated on load.
 //
-// Each compile also writes a golden save of the version it made (Tests/SaveFixtures/<SaveGame>/v<N>.sav, every field
-// set to a known value, with that value's text beside it), written by the class as it is then. The audit loads every
-// golden save of every earlier version into the class as it is now, runs the compiled MigrateSave on it, and checks
-// each field against the value the schema's history says it must hold: real old saves, read the way the game reads
-// them, not a model of them.
+// Each compile also writes a golden save of the version it made (Tests/SaveFixtures/<the SaveGame's package
+// path>/v<N>.sav, every field set to a known value, with that value's text beside it), written by the class as it is
+// then. The audit loads every golden save of every earlier version into the class as it is now, runs the compiled
+// MigrateSave on it, and checks each field against the value the schema's history says it must hold: real old saves,
+// read the way the game reads them, not a model of them.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -56,7 +56,7 @@ struct FVersion {
 };
 
 struct FSpec {
-  FString SaveGamePath, OwnerPath, SlotName = TEXT("Save"), FixtureDir;
+  FString SaveGamePath, OwnerPath, SlotName = TEXT("Save");
   int32 UserIndex = 0;
   bool bAutoLoad = false, bAutoSave = false;
   TArray<FSaveField> Fields; // types may be empty until the owner fills them
@@ -112,7 +112,27 @@ FString Export(const FProperty &Property, const void *Container);
 // Hard object references (an actor, a component) do not survive a session.
 bool Portable(const FProperty &Property);
 
+// Tests/SaveFixtures/<the SaveGame's package path>, where a compile writes its golden saves (McpSaveSystemFixtureDir.cpp).
 FString FixtureDir(const UBlueprint &SaveGame);
+// Where the audit reads them: FixtureDir, or, while that has none, the folder earlier compiles named for the SaveGame
+// alone, when every save in it is this class's.
+FString ReadFixtureDir(const UBlueprint &SaveGame);
+// A compile moves this class's golden saves from that older folder into an empty FixtureDir: the files moved. OutWhy
+// says what could not be moved.
+TArray<FString> AdoptOldFixtures(const UBlueprint &SaveGame, FString &OutWhy);
+
+// A Blueprint that saves to or loads from a slot (McpSaveSystemSlots.cpp).
+struct FSlotUse {
+  UBlueprint *Blueprint = nullptr;
+  UClass *SaveClass = nullptr; // the SaveGame class it writes, or casts a load to; null when its graph does not say
+  bool bSaves = false;
+  bool bLoads = false;
+};
+// Every Blueprint other than Except that saves to or loads from Slot under UserIndex, one row per SaveGame class: the
+// Blueprints that reference a SaveGame Blueprint, read for their SaveGameToSlot and LoadGameFromSlot calls.
+TArray<FSlotUse> SlotUses(const FString &Slot, int32 UserIndex, const UBlueprint *Except);
+// "<Blueprint> saves and loads it with <SaveGame class>".
+FString DescribeUse(const FSlotUse &Use);
 // Writes v<N>.sav and v<N>.json (each field's text) for History's last version. False with OutWhy.
 bool WriteFixture(UClass &SaveClass, const FString &Dir, const FVersion &Version, FString &OutWhy);
 // A golden save's bytes and its values' text.

@@ -60,7 +60,7 @@ function matchesObjectSubset(candidate, expectedSubset) {
 /** Operators evaluateAssertions actually honours. Anything else is a typo. */
 const ASSERTION_OPERATORS = new Set([
   'equals', 'approximately', 'includes', 'notIncludes',
-  'length', 'minLength', 'includesObject', 'gte', 'lte', 'exists'
+  'length', 'minLength', 'includesObject', 'notIncludesObject', 'gte', 'lte', 'exists'
 ]);
 
 export function evaluateAssertions(testCase, response) {
@@ -180,6 +180,15 @@ export function evaluateAssertions(testCase, response) {
     if (assertion.includesObject) {
       if (!Array.isArray(actual) || !actual.some((entry) => matchesObjectSubset(entry, assertion.includesObject))) {
         return { passed: false, reason: `${label}: no array item matched ${JSON.stringify(assertion.includesObject)}` };
+      }
+    }
+
+    // No item of the array matches the subset (an array the reply leaves out has none); anything else is no array.
+    if (assertion.notIncludesObject) {
+      const items = actual === undefined ? [] : actual;
+      const hit = Array.isArray(items) ? items.find((entry) => matchesObjectSubset(entry, assertion.notIncludesObject)) : undefined;
+      if (!Array.isArray(items) || hit !== undefined) {
+        return { passed: false, reason: `${label}: ${Array.isArray(items) ? `an item matched ${JSON.stringify(assertion.notIncludesObject)}: ${JSON.stringify(hit)}` : `expected an array, got ${typeof actual}`}` };
       }
     }
   }

@@ -1,5 +1,6 @@
 #include "Domains/Landscape/McpLandscapeLookup.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
+#include "Domains/ConsoleCommand/McpConsolePrivate.h"
 
 #include "EngineUtils.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
@@ -7,6 +8,7 @@
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "Landscape.h"
 #include "LandscapeInfo.h"
+#include "HAL/IConsoleManager.h"
 #include "Misc/App.h"
 #include "EngineWireSubsystem.h"
 #if MCP_HAS_LANDSCAPE_EDIT_LAYER_CONST
@@ -56,8 +58,35 @@ FMcpLandscapeEditScope::~FMcpLandscapeEditScope() {
   }
 }
 
+FString LandscapeUnmergedNote(const ALandscape *Landscape, const TCHAR *Kept) {
+  // The engine's console command (5.0 has none) merges all of a landscape it names by label, and with no label every
+  // landscape. The label is named only where console_command takes it: whitespace would split it into two names, and a
+  // separator or a blocked word would get the command refused (COMMAND_BLOCKED).
+  FString Merge = TEXT("the next edit of this landscape merges the parts that edit touches");
+  if (IConsoleManager::Get().FindConsoleObject(TEXT("landscape.ForceLayersFullUpdate"))) {
+    const FString Label = Landscape->GetActorLabel();
+    bool bNameIt = !Label.IsEmpty() && !ConsoleCommandSecurity::IsBlockedCommand(TEXT("landscape.ForceLayersFullUpdate ") + Label);
+    for (const TCHAR Ch : Label) {
+      bNameIt &= !FChar::IsWhitespace(Ch);
+    }
+    Merge = FString::Printf(TEXT("the console command landscape.ForceLayersFullUpdate%s (system_control console_command) "
+                                 "merges all of it"),
+                            *(bNameIt ? TEXT(" ") + Label : FString()));
+  }
+  return FString::Printf(
+      TEXT("This editor does not render (-nullrhi), so the landscape's edit layers were not merged. %s, but the terrain "
+           "that is drawn, collides and is read back (export_heightmap) stays as it was, here and in any editor, until an "
+           "editor that renders merges the layers, which opening the level does not always do. There %s."),
+      Kept, *Merge);
+}
+
 void FMcpLandscapeEditScope::DescribeInto(const TSharedPtr<FJsonObject> &Result) const {
   Transaction->DescribeInto(Result);
+  if (bLayered && !FApp::CanEverRender()) {
+    Result->SetBoolField(TEXT("terrainMerged"), false);
+    McpHandlerUtils::AppendWarning(
+        Result, LandscapeUnmergedNote(Landscape, TEXT("The edit is in the edit layer it wrote (saving the level keeps it)")));
+  }
 }
 
 // The editor world's landscape labelled Name, or whose package or object path is Path; with neither, the only one the
