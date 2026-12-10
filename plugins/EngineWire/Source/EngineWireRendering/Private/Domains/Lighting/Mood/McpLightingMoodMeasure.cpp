@@ -234,4 +234,36 @@ double SolveExposure(UWorld &World, FRig &Rig, const FView &View, double Key, in
   }
   return F1;
 }
+
+bool HoldClipping(UWorld &World, FRig &Rig, const FView &View, double Key, double &Off, double &OutClipped, int32 &OutRenders) {
+  APostProcessVolume &Post = *Rig.Post;
+  const double Target = FMath::Log2(KeyTarget(Key)), AtKey = Post.Settings.AutoExposureBias;
+  const auto Measure = [&](double Bias, double &OutStops) {
+    SetBias(Post, Bias);
+    ++OutRenders;
+    double Share = 0;
+    OutStops = FMath::Log2(FMath::Max(MeasureLogAverage(World, View, &Share), Floor)) - Target;
+    return Share;
+  };
+  double Stops = Off;
+  OutClipped = Measure(AtKey, Stops);
+  if (OutClipped <= MaxClippedShare) {
+    return true;
+  }
+  // Down in tenths of a stop while the frame stays inside the key's band: the tone curve's shoulder makes the clipped
+  // share fall faster than the frame darkens, so the first step that holds is the brightest that does.
+  for (double Bias = AtKey - 0.1; Bias >= AtKey - KeyToleranceStops; Bias -= 0.1) {
+    const double Clipped = Measure(Bias, Stops);
+    if (Stops < -(KeyToleranceStops - 0.02)) {
+      break;
+    }
+    if (Clipped <= MaxClippedShare) {
+      Off = Stops;
+      OutClipped = Clipped;
+      return true;
+    }
+  }
+  SetBias(Post, AtKey);
+  return false;
+}
 } // namespace McpLightingMood
