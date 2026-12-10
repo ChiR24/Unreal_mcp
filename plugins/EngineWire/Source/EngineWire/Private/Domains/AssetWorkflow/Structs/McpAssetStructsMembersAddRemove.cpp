@@ -104,6 +104,14 @@ bool HandleStructMemberAddRemoveActions(UEngineWireSubsystem& Bridge, const FStr
             return true;
         }
 
+        // The engine keeps member names unique: a taken name was not given, and the member answered as added under it
+        // held a name of the engine's making.
+        if (!FStructureEditorUtils::IsUniqueVariableFriendlyName(S, MemberName))
+        {
+            Bridge.SendAutomationError(RequestingSocket, RequestId,
+                FString::Printf(TEXT("The struct already has a member named %s; nothing was added."), *MemberName), TEXT("MEMBER_NAME_TAKEN"));
+            return true;
+        }
         if (!FStructureEditorUtils::AddVariable(S, PinType))
         {
             Bridge.SendAutomationError(RequestingSocket, RequestId,
@@ -197,7 +205,20 @@ bool HandleStructMemberAddRemoveActions(UEngineWireSubsystem& Bridge, const FStr
             return true;
         }
 
-        FStructureEditorUtils::RenameVariable(S, G, NewMemberName);
+        const FStructVariableDescription* Var = FStructureEditorUtils::GetVarDescByGuid(S, G);
+        const bool bAlreadyNamed = Var && Var->FriendlyName.Equals(NewMemberName, ESearchCase::CaseSensitive);
+        if (Var && !bAlreadyNamed && Var->FriendlyName.Equals(NewMemberName, ESearchCase::IgnoreCase))
+        {
+            // The engine compares names without case, so a change of case alone goes through a name of its own.
+            FStructureEditorUtils::RenameVariable(S, G, TEXT("McpRenaming_") + G.ToString());
+        }
+        if (!bAlreadyNamed && !FStructureEditorUtils::RenameVariable(S, G, NewMemberName))
+        {
+            // Answered as renamed while the member kept its name.
+            Bridge.SendAutomationError(RequestingSocket, RequestId,
+                FString::Printf(TEXT("The struct already has a member named %s; the member keeps its name."), *NewMemberName), TEXT("MEMBER_NAME_TAKEN"));
+            return true;
+        }
         FinishStructEdit(S, bSave);
 
         TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
