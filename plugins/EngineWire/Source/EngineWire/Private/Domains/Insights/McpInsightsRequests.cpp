@@ -7,8 +7,11 @@
 #include "Dom/JsonValue.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/BridgeHelpers/Security/McpCommandValidate.h"
+#include "HAL/PlatformProcess.h"
+#include "HAL/PlatformTime.h"
 #include "Misc/Paths.h"
 #include "ProfilingDebugging/TraceAuxiliary.h"
+#include "Trace/Trace.h"
 
 namespace McpInsights
 {
@@ -87,10 +90,44 @@ FString NormalizeSubAction(const TSharedPtr<FJsonObject>& Payload)
         : SubAction;
 }
 
+bool WaitForTraceClose(double TimeoutSeconds)
+{
+#if MCP_HAS_TRACE_CONNECTION_QUERY
+    // FTraceAuxiliary::Stop only asks TraceLog to close: its writer closes the file or socket a couple of updates later
+    // (it keeps some inertia to capture the events around the stop). Until then IsConnected stays true, and
+    // FTraceAuxiliary::Start answers "Already tracing!" without starting anything. Where TraceLog has no worker thread
+    // its updates come from the end of each frame, which this wait would block, so it drives them itself
+    // (UE::Trace::Update does nothing while the worker thread runs).
+    const double Deadline = FPlatformTime::Seconds() + TimeoutSeconds;
+    while (FTraceAuxiliary::IsConnected())
+    {
+        if (FPlatformTime::Seconds() >= Deadline)
+        {
+            return false;
+        }
+        UE::Trace::Update();
+        FPlatformProcess::Sleep(0.002f);
+    }
+#endif
+    return true;
+}
+
 bool HasActiveTrace()
 {
 #if MCP_HAS_TRACE_CONNECTION_QUERY
-    return FTraceAuxiliary::IsConnected();
+    if (!FTraceAuxiliary::IsConnected())
+    {
+        return false;
+    }
+    // Stop clears the connection type at once while the writer is still closing, so a connected trace with no
+    // connection type is usually one being stopped: judged by IsConnected alone it read as running (start_session
+    // answered already_started with nothing behind it, and a capture right after a stop was refused). Wait for that
+    // close; a trace that stays connected was started outside FTraceAuxiliary (Insights' remote control) and is real.
+    if (FTraceAuxiliary::GetConnectionType() == FTraceAuxiliary::EConnectionType::None)
+    {
+        return !WaitForTraceClose(0.25);
+    }
+    return true;
 #else
     return false;
 #endif

@@ -17,12 +17,30 @@ bool HandleStopSession(
 {
     TSharedPtr<FJsonObject> Result =
         McpHandlerUtils::CreateResultObject();
-    const bool bStopped = FTraceAuxiliary::Stop();
-    Result->SetStringField(TEXT("status"), bStopped ? TEXT("stopped") : TEXT("not_active"));
+    // Stop also answers false for a trace whose stop is still closing; that trace is stopping, not absent.
+#if MCP_HAS_TRACE_CONNECTION_QUERY
+    const bool bWasConnected = FTraceAuxiliary::IsConnected();
+#else
+    const bool bWasConnected = false;
+#endif
+    const bool bStopRequested = FTraceAuxiliary::Stop();
+    if (!bStopRequested && !bWasConnected)
+    {
+        Result->SetStringField(TEXT("status"), TEXT("not_active"));
+        AddTraceStatus(Result);
+        Bridge->SendAutomationResponse(RequestingSocket, RequestId, true,
+            TEXT("Trace session was not active."), Result);
+        return true;
+    }
+    // The writer closes a few of its updates after Stop: answering at once left the trace connected for the next call,
+    // which then refused a capture as TRACE_ALREADY_ACTIVE or read the closing trace as already started. Answer
+    // stopped only once it is closed.
+    const bool bClosed = WaitForTraceClose(2.0);
+    Result->SetStringField(TEXT("status"), bClosed ? TEXT("stopped") : TEXT("stopping"));
     AddTraceStatus(Result);
-    Bridge->SendAutomationResponse(RequestingSocket, RequestId, true,
-        bStopped ? TEXT("Trace session stopped.") : TEXT("Trace session was not active."),
-        Result);
+    Bridge->SendAutomationResponse(RequestingSocket, RequestId, bClosed,
+        bClosed ? TEXT("Trace session stopped.") : TEXT("Trace stop requested, but the trace was still connected 2 s later."),
+        Result, bClosed ? FString() : TEXT("TRACE_STOP_PENDING"));
     return true;
 }
 
