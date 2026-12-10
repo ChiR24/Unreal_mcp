@@ -91,6 +91,9 @@ public:
 	void SweepRequestProgress();
 	// bCreate: the client asked for a task (2025-11-25 params.task), answered at once with { task } instead of at 27 s.
 	void AnswerStillRunning(const FString& RequestId, bool bCreate = false);
+	// A call whose client stopped reading before it was answered while Unreal runs it: kept as a task with no answer
+	// sent, so its outcome lands in get_task_result and its idempotency slot settles with what it really did.
+	void KeepRunningAsTask(const FString& RequestId);
 
 	// FRunnable interface
 	virtual bool Init() override { return true; }

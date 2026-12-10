@@ -61,7 +61,7 @@ FMcpSemanticError McpAuthorizationSemanticError(const FMcpAuthorizationDecision&
 	};
 	const TCHAR* const* Kind = KindByCode.Find(Decision.ErrorCode);
 	Error.Kind = Kind ? *Kind : TEXT("validation");
-	if (Decision.ErrorCode == McpAuthorizationCodes::QuotaExceeded)
+	if (Decision.ErrorCode == McpAuthorizationCodes::QuotaExceeded || Decision.bRetryable)
 	{
 		Error.bHasRetryable = true;
 		Error.bRetryable = Decision.bRetryable;

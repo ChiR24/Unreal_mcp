@@ -5,8 +5,9 @@
 // and back); migration (every golden save of an earlier version, loaded into the class as it is now and migrated by
 // its own MigrateSave, holds what the history says, at the current version, with the old names cleared; the current
 // version's golden save reads back as written); guarded (a save from a newer schema is refused, not misread); owner
-// (its SaveGameState writes every field and LoadGameState reads every field back); slots (every save on disk of this
-// class migrates, in memory: nothing is written).
+// (its SaveGameState writes every field and LoadGameState reads every field back); slot (no other Blueprint saves another
+// SaveGame class through the owner's slot); slots (every save on disk of this class migrates, in memory: nothing is
+// written).
 #include "Domains/BlueprintGraph/Behaviour/McpBPBehaviour.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Domains/SystemControl/SaveSystem/McpSaveSystem.h"
@@ -26,6 +27,8 @@
 namespace McpSaveSystem {
 namespace {
 TSharedPtr<FJsonValue> Str(const FString &S) { return MakeShared<FJsonValueString>(S); }
+
+const UClass *OwnerClassOf(const UBlueprint *Owner) { return Owner ? Owner->GeneratedClass.Get() : nullptr; }
 
 // The names Owner's function Fn reads (bSet false) or writes on SaveClass.
 TSet<FString> Touched(const UBlueprint &Owner, const TCHAR *Fn, const UClass &SaveClass, bool bSet) {
@@ -170,6 +173,25 @@ TSharedPtr<FJsonObject> Audit(UBlueprint &SaveGame, UBlueprint *Owner, const FSt
     Out->SetStringField(TEXT("owner"), Owner->GetPathName());
   }
 
+  // No other Blueprint saves another SaveGame class through the owner's slot (each would write over the other's saves).
+  const FStrProperty *SlotProp = OwnerClassOf(Owner) ? CastField<FStrProperty>(OwnerClassOf(Owner)->FindPropertyByName(SlotVar)) : nullptr;
+  const FIntProperty *UserProp = SlotProp ? CastField<FIntProperty>(OwnerClassOf(Owner)->FindPropertyByName(UserVar)) : nullptr;
+  if (SlotProp && UserProp) {
+    const UObject *OwnerDefaults = OwnerClassOf(Owner)->GetDefaultObject();
+    const FString Slot = SlotProp->GetPropertyValue_InContainer(OwnerDefaults);
+    const int32 User = UserProp->GetPropertyValue_InContainer(OwnerDefaults);
+    TArray<TSharedPtr<FJsonValue>> Users;
+    for (const FSlotUse &Use : SlotUses(Slot, User, Owner)) {
+      Users.Add(Str(DescribeUse(Use)));
+      Judge(TEXT("slot"), !Use.SaveClass || Use.SaveClass == Class,
+            FString::Printf(TEXT("%s: another SaveGame class in slot %s (user %d) writes over this one's saves"), *DescribeUse(Use), *Slot, User));
+    }
+    if (Users.Num() == 0) {
+      Judge(TEXT("slot"), true, FString()); // checked: the slot is the owner's alone
+    }
+    Out->SetArrayField(TEXT("slotUsers"), Users);
+  }
+
   // Saves on disk of this class, migrated in memory.
   TArray<FString> Files;
   IFileManager::Get().FindFiles(Files, *(FPaths::ProjectSavedDir() / TEXT("SaveGames") / TEXT("*.sav")), true, false);
@@ -218,7 +240,7 @@ TSharedPtr<FJsonObject> Audit(UBlueprint &SaveGame, UBlueprint *Owner, const FSt
   Out->SetArrayField(TEXT("missingGoldenSaves"), Missing);
   Out->SetStringField(TEXT("goldenSaveDir"), Dir);
   Out->SetArrayField(TEXT("slots"), Slots);
-  Judge.WriteInto(Out, {TEXT("schema"), TEXT("portable"), TEXT("roundtrip"), TEXT("migration"), TEXT("guarded"), TEXT("owner"), TEXT("slots")});
+  Judge.WriteInto(Out, {TEXT("schema"), TEXT("portable"), TEXT("roundtrip"), TEXT("migration"), TEXT("guarded"), TEXT("owner"), TEXT("slot"), TEXT("slots")});
   return Out;
 }
 } // namespace McpSaveSystem

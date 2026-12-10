@@ -188,7 +188,7 @@ bool HandleChangesSince(UEngineWireSubsystem& Subsystem, const FString& RequestI
     TArray<const FJournalEntry*> Changed;
     for (const FJournalEntry& Entry : State.Entries)
     {
-        if (Entry.LastSeq > After)
+        if (Entry.LastSeq > After && CallerMaySee(Entry))
         {
             Changed.Add(&Entry);
         }
@@ -232,7 +232,8 @@ void AddUserChangeWarning(const FString& RequestId, const TSharedPtr<FJsonObject
     int32 Count = 0;
     for (const FJournalEntry& Entry : State.Entries)
     {
-        if (Entry.LastUserSeq > State.WarnedThrough && Entry.LastUserSeq <= State.WarnUntil && ++Count <= MaxWarningNames)
+        if (Entry.LastUserSeq > State.WarnedThrough && Entry.LastUserSeq <= State.WarnUntil && CallerMaySee(Entry) &&
+            ++Count <= MaxWarningNames)
         {
             Named.Add(JournalObjectName(Entry));
         }

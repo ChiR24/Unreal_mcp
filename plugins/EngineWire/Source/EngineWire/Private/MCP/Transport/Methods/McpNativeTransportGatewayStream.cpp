@@ -197,6 +197,7 @@ void FMcpNativeTransport::StreamToolCall(
 			// No handler ran, so the consent grant the gate burned goes back, as the subsystem's reply funnel does for a
 			// refusal it sends (EDITOR_BLOCKED says to send the same call again).
 			McpPrequeueGate::RefundConsentForRequest(CapturedRequestId);
+			McpPrequeueGate::ForgetRequestPrincipal(CapturedRequestId); // answered below, never queued: the call ends
 		}
 		if (!bSessionActive)
 		{
@@ -220,6 +221,7 @@ void FMcpNativeTransport::StreamToolCall(
 	}
 	else
 	{
+		McpPrequeueGate::ForgetRequestPrincipal(CapturedRequestId);
 		CompletePendingRequest(
 			CapturedRequestId, false,
 			TEXT("Automation subsystem is unavailable"), nullptr,

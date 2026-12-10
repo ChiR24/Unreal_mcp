@@ -1,8 +1,9 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // FMcpReceiptLedger::Check (McpReceiptLedger.h): the log re-read from disk and judged line by line, then as a tree
-// against the head this editor holds. The bytes an earlier Check judged sound are hashed whole and, while they read the
-// same, keep their leaves: only the lines after them are hashed and parsed again.
+// against the head this editor holds, with the lines the project's other editors appended folded in first. The bytes an
+// earlier Check judged sound are hashed whole and, while they read the same, keep their leaves: only the lines after
+// them are hashed and parsed again.
 
 #include "MCP/Ledger/McpReceiptLedger.h"
 #include "MCP/Ledger/McpReceiptLedgerLines.h"
@@ -24,9 +25,13 @@ FMcpLedgerCheck FMcpReceiptLedger::Check()
 {
     FScopeLock Lock(&Mutex);
     LoadLocked();
+    // Held while read, and while a line is split, so no other editor appends meanwhile and the log ends at a line this
+    // editor has folded in.
+    const TUniquePtr<IFileHandle> Held = McpLedgerLines::OpenToAppend(FPaths::Combine(DirectoryLocked(), McpLedgerLines::LogName));
+    CatchUpLocked(Held.Get());
     FMcpLedgerCheck Out = CheckLocked();
     // A line that holds a torn entry and the whole one written after it is split once, and the log judged again.
-    if (!Out.SplitAt.IsEmpty() && SplitTornLinesLocked(Out))
+    if (!Out.SplitAt.IsEmpty() && SplitTornLinesLocked(Out, Held.Get()))
     {
         Out = CheckLocked();
     }
@@ -40,7 +45,14 @@ FMcpLedgerCheck FMcpReceiptLedger::CheckLocked()
     Out.Path = FPaths::Combine(Dir, McpLedgerLines::LogName);
     Out.LiveSize = Frontier.Num();
     Out.LiveRoot = McpMerkle::ToHex(Frontier.Root());
-    FFileHelper::LoadFileToArray(Out.Bytes, *Out.Path, FILEREAD_Silent);
+    FFileHelper::LoadFileToArray(Out.Bytes, *Out.Path, FILEREAD_Silent | FILEREAD_AllowWrite);
+    // Whole lines only: bytes after the last are an append not finished, never an entry, moved aside by the next load.
+    int32 Whole = Out.Bytes.Num();
+    while (Whole > 0 && Out.Bytes[Whole - 1] != '\n')
+    {
+        --Whole;
+    }
+    Out.Bytes.SetNum(Whole);
     const uint8* Data = Out.Bytes.GetData();
     auto Fail = [&Out](int64 Index, const FString& Problem)
     {
@@ -116,9 +128,17 @@ FMcpLedgerCheck FMcpReceiptLedger::CheckLocked()
     {
         Fail(-1, TEXT("the log no longer gives the root this editor holds: entries were rewritten"));
     }
-    else if (Out.Size > Out.LiveSize)
+    else if (Out.Size > Out.LiveSize && bLinesSound)
     {
-        Fail(Out.LiveSize, FString::Printf(TEXT("%lld entries after the %lld this editor wrote were added by something else"), Out.Size - Out.LiveSize, Out.LiveSize));
+        // Appended by another editor of the project after this one read the log: judged line by line above, as every
+        // entry is, and taken into the tree.
+        for (int64 I = Out.LiveSize; I < Out.Size; ++I)
+        {
+            Frontier.Append(Out.Leaves[I]);
+        }
+        LogBytes = Out.Bytes.Num();
+        Out.LiveSize = Frontier.Num();
+        Out.LiveRoot = McpMerkle::ToHex(Frontier.Root());
     }
     if (Out.bValid && !Problems.IsEmpty())
     {

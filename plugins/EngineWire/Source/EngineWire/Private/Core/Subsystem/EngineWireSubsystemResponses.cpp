@@ -87,6 +87,9 @@ void UEngineWireSubsystem::SendAutomationResponse(
     // the engine logged in them, and the warnings when those brackets are its own: in its script's, the script's reply
     // has them.
     FMcpResponseCaptureRegistry& Capture = FMcpResponseCaptureRegistry::Get();
+    // A step its script stopped waiting for at the deadline answers now: the call ends here, unread, and the caller kept
+    // for it until now (its late work stayed held to that caller's paths) goes with it.
+    if (Capture.DropAbandoned(RequestId)) { McpPrequeueGate::ForgetRequestPrincipal(RequestId); return; }
     if (Capture.IsCapturing(RequestId))
     {
         const bool bOwnBrackets = bProcessingAutomationRequest && McpChangeJournal::JournalState().RequestId == RequestId;
