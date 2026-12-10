@@ -16,6 +16,7 @@ struct FMcpRemoteConfig
 	bool bScopedTokens = false;
 	int32 AccessTokenSeconds = 3600;
 	int64 SignInSeconds = 30 * 86400;
+	int64 Edits = 0;             // settings edits seen (both settings objects): what failed is tried again after one
 	FString Problem;             // why remote access is off although it was asked for; empty otherwise
 
 	/** The protected resource: the MCP endpoint every token is bound to. */
@@ -24,7 +25,8 @@ struct FMcpRemoteConfig
 
 namespace McpRemoteConfig
 {
-	/** The configuration now; rebuilt after a settings edit or a new tunnel address, cheap otherwise. */
+	/** The configuration now; rebuilt after an edit of either settings object, a new tunnel address, or another native
+	 *  MCP port, cheap otherwise. */
 	FMcpRemoteConfig Get();
 
 	/** Called after each edit of the settings (Project Settings, the Connect AI Apps window). An edit that leaves Allow

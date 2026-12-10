@@ -46,7 +46,8 @@ public:
     UPROPERTY(config, EditAnywhere, Category = "Remote Access", meta = (DisplayName = "Public URL", EditCondition = "bAllowRemoteClients"))
     FString PublicUrl;
 
-    /** The port the tunnel forwards to, on 127.0.0.1. Must differ from the Native MCP Port and the WebSocket ports. */
+    /** The port the tunnel forwards to, on 127.0.0.1. Must differ from the WebSocket ports and from native MCP's port:
+     *  the Native MCP Port, or MCP_NATIVE_PORT where the editor's environment sets it. */
     UPROPERTY(config, EditAnywhere, Category = "Remote Access",
         meta = (DisplayName = "Remote Access Port", EditCondition = "bAllowRemoteClients", ClampMin = "1", ClampMax = "65535"))
     int32 RemoteAccessPort = 3001;
