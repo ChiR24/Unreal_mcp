@@ -20,6 +20,10 @@ namespace McpMissingRefs
 // Each reference found is counted; the first ten are logged by name and the rest as one count line.
 constexpr int32 MaxWarnings = 10;
 
+// FMcpCheckReferencesAfterSaves: how many are alive, and the packages whose check waits for the last of them.
+int32 SavesHeld = 0;
+TArray<TWeakObjectPtr<UPackage>> SavedMeanwhile;
+
 // Content a project or plugin mounts: not native classes, scratch memory or the transient package.
 bool Judged(const FString& Package)
 {
@@ -158,6 +162,11 @@ void McpWarnMissingReferences(UObject* Asset, EMcpMissingReferenceCheck Check)
     {
         return;
     }
+    if (Check == EMcpMissingReferenceCheck::Save && McpMissingRefs::SavesHeld > 0)
+    {
+        McpMissingRefs::SavedMeanwhile.AddUnique(Package);
+        return;
+    }
     McpMissingRefs::FWalk Walk;
     Walk.Self = Package;
     Walk.Check = Check;
@@ -186,5 +195,27 @@ void McpWarnMissingReferences(UObject* Asset, EMcpMissingReferenceCheck Check)
     {
         UE_LOG(LogMcpSafeOperations, Warning, TEXT("%s holds %d more references like these."), *Name,
             Walk.Found.Num() - McpMissingRefs::MaxWarnings);
+    }
+}
+
+FMcpCheckReferencesAfterSaves::FMcpCheckReferencesAfterSaves()
+{
+    ++McpMissingRefs::SavesHeld;
+}
+
+FMcpCheckReferencesAfterSaves::~FMcpCheckReferencesAfterSaves()
+{
+    if (--McpMissingRefs::SavesHeld > 0)
+    {
+        return;
+    }
+    const TArray<TWeakObjectPtr<UPackage>> Saved = MoveTemp(McpMissingRefs::SavedMeanwhile);
+    McpMissingRefs::SavedMeanwhile.Reset();
+    for (const TWeakObjectPtr<UPackage>& Package : Saved)
+    {
+        if (UPackage* Live = Package.Get())
+        {
+            McpWarnMissingReferences(Live, EMcpMissingReferenceCheck::Save);
+        }
     }
 }

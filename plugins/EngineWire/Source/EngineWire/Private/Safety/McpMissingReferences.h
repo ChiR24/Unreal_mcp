@@ -15,3 +15,14 @@ enum class EMcpMissingReferenceCheck : uint8
 };
 
 ENGINEWIRE_API void McpWarnMissingReferences(UObject* Asset, EMcpMissingReferenceCheck Check);
+
+// While one lives, a save's Save check waits: every package saved meanwhile is checked once the outermost one ends,
+// when all of them are on disk. Assets saved one by one that refer to each other (an import's mesh and the material it
+// made) were each warned of as never saved by whichever was saved first. Game thread only, as saves are.
+struct ENGINEWIRE_API FMcpCheckReferencesAfterSaves
+{
+    FMcpCheckReferencesAfterSaves();
+    ~FMcpCheckReferencesAfterSaves();
+    FMcpCheckReferencesAfterSaves(const FMcpCheckReferencesAfterSaves&) = delete;
+    FMcpCheckReferencesAfterSaves& operator=(const FMcpCheckReferencesAfterSaves&) = delete;
+};
