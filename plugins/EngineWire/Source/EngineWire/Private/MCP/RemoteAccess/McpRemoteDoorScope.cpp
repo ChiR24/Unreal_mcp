@@ -4,6 +4,7 @@
 #include "Dom/JsonObject.h"
 #include "HAL/PlatformTime.h"
 #include "MCP/RemoteAccess/McpRemoteAccess.h"
+#include "MCP/RemoteAccess/McpRemoteConfig.h"
 #include "MCP/RemoteAccess/OAuth/McpRemoteStore.h"
 #include "MCP/Transport/McpNativeTransportConnectionTypes.h"
 
@@ -28,13 +29,13 @@ FString Printable(const FString& Text, int32 Max)
 	return Out;
 }
 
-// A connect link's code is a secret until it is spent: the path keeps only where it was. A query never gets here (the
-// request's Path is what comes before its '?').
+// A connect link's code is a secret until it is spent: the path keeps only where it was, found by the rule routing
+// reads it by (any letter case), so no spelling that reaches the connect route logs its code. A query never gets here
+// (the request's Path is what comes before its '?').
 FString LoggedPath(const FString& Path)
 {
-	const FString Kept = Printable(Path, 256);
-	const int32 Link = Kept.Find(TEXT("/connect/"), ESearchCase::CaseSensitive);
-	return Link == INDEX_NONE ? Kept : Kept.Left(Link + 9) + TEXT("...");
+	const int32 Code = McpRemoteConfig::FindConnectCode(Path);
+	return Code == INDEX_NONE ? Printable(Path, 256) : Printable(Path.Left(Code), 256) + TEXT("...");
 }
 
 // An app signed in with OAuth by the name it gave, beside its sign-in; a scoped token by its profile.

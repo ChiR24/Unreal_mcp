@@ -38,15 +38,28 @@ namespace McpRemoteConfig
 	/** The address the built-in tunnel was given (an origin), used when Public URL is empty; empty once it stops. */
 	void SetTunnelOrigin(const FString& Origin);
 
-	/** Parses an https origin (http only for a loopback host), with no path but "/", query, fragment or user info. */
+	/** Parses an https origin (http only for a loopback host), with no path but "/", query, fragment or user info. A
+	 *  port is digits only, 1-65535; the authority names it as a plain number, and not at all when it is the default. */
 	bool ParsePublicUrl(const FString& In, FString& OutOrigin, FString& OutAuthority, FString& OutError);
 
-	/** Whether a Host header names the public address (host case-insensitive, the default port optional). */
+	/** Parses Tunnel Server: an https origin, loopback included, since the built-in tunnel speaks only TLS to it. */
+	bool ParseTunnelServer(const FString& In, FString& OutOrigin, FString& OutError);
+
+	/** Whether a Host header names the public address (host case-insensitive, its port read as ParsePublicUrl reads
+	 *  one, the default port optional). */
 	bool HostMatches(const FString& HostHeader, const FMcpRemoteConfig& Config);
+
+	/** Whether a request that reached the local door was meant for the remote door: it names the public address. A
+	 *  direct client on this machine names a loopback public address too, so there only a forwarded request counts. */
+	bool NamesRemoteDoor(const FString& HostHeader, bool bForwarded, const FMcpRemoteConfig& Config);
 
 	/** Whether Path is an MCP endpoint on the remote door: /mcp, or /connect/<code>, the address an app that paired
 	 *  through a connect link keeps (its sign-in is bound to it). */
 	bool IsMcpPath(const FString& Path);
+
+	/** The one connect link rule, for routing and for the request log: where a code starts in Path, just after the
+	 *  first "/connect/" in any letter case, or INDEX_NONE. A connect link's path has it at its start. */
+	int32 FindConnectCode(const FString& Path);
 
 	/** Whether a Host header names this machine's loopback (localhost, 127.x.x.x, [::1]), with or without a port. */
 	bool IsLoopbackHost(const FString& HostHeader);

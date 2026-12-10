@@ -32,8 +32,9 @@ public:
     UPROPERTY(config, EditAnywhere, Category = "Remote Access", meta = (DisplayName = "Use Built-In Tunnel", EditCondition = "bAllowRemoteClients"))
     bool bUseBuiltInTunnel = true;
 
-    /** The OpenTunnel server the built-in tunnel uses: the free hosted one, or one you run yourself. A new server gives a
-     *  new address, and connected apps sign in again. */
+    /** The OpenTunnel server the built-in tunnel uses: the free hosted one, or one you run yourself, at an https address
+     *  (also on this machine: the tunnel reaches its server only over TLS). A new server gives a new address, and
+     *  connected apps sign in again. */
     UPROPERTY(config, EditAnywhere, Category = "Remote Access",
         meta = (DisplayName = "Tunnel Server", EditCondition = "bAllowRemoteClients && bUseBuiltInTunnel"))
     FString TunnelServer = TEXT("https://opentunnel.xyz");

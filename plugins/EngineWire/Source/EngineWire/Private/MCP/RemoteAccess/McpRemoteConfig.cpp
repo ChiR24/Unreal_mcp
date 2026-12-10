@@ -14,41 +14,6 @@ std::atomic<int32> GEdits{0};
 FCriticalSection GTunnelMutex;
 FString GTunnelOrigin;
 
-bool IsHostChar(TCHAR Ch)
-{
-	return FChar::IsAlnum(Ch) || Ch == TEXT('.') || Ch == TEXT('-');
-}
-
-// The host part of a Host header or authority: "[::1]:3000" -> "[::1]", "a.b:443" -> "a.b".
-FString RemoteHostOnly(const FString& Authority, FString* OutPort = nullptr)
-{
-	FString Host = Authority;
-	FString Port;
-	if (Host.StartsWith(TEXT("[")))
-	{
-		int32 End = INDEX_NONE;
-		if (Host.FindChar(TEXT(']'), End))
-		{
-			Port = Host.Mid(End + 1);
-			Host = Host.Left(End + 1);
-			Port.RemoveFromStart(TEXT(":"));
-		}
-	}
-	else
-	{
-		Authority.Split(TEXT(":"), &Host, &Port);
-		if (Host.IsEmpty())
-		{
-			Host = Authority;
-		}
-	}
-	if (OutPort)
-	{
-		*OutPort = Port;
-	}
-	return Host.ToLower();
-}
-
 FMcpRemoteConfig BuildRemoteConfig()
 {
 	FMcpRemoteConfig Config;
@@ -79,7 +44,6 @@ FMcpRemoteConfig BuildRemoteConfig()
 		return Config;
 	}
 	FString Error;
-	FString ServerAuthority;
 	if (Config.Port < 1 || Config.Port > 65535 || Config.Port == Main->NativeMCPPort)
 	{
 		Config.Problem = TEXT("Remote Access Port must be a port of its own (1-65535), not the Native MCP Port.");
@@ -92,7 +56,7 @@ FMcpRemoteConfig BuildRemoteConfig()
 	{
 		Config.Problem = TEXT("Remote access needs OAuth sign-in or scoped tokens; both are off.");
 	}
-	else if (bTunnelWanted && !McpRemoteConfig::ParsePublicUrl(Settings->TunnelServer.TrimStartAndEnd(), Config.TunnelApi, ServerAuthority, Error))
+	else if (bTunnelWanted && !McpRemoteConfig::ParseTunnelServer(Settings->TunnelServer.TrimStartAndEnd(), Config.TunnelApi, Error))
 	{
 		Config.Problem = FString::Printf(TEXT("Tunnel Server '%s' is not usable: %s"), *Settings->TunnelServer, *Error);
 	}
@@ -166,94 +130,5 @@ void SetTunnelOrigin(const FString& Origin)
 		GTunnelOrigin = Origin;
 	}
 	GEdits.fetch_add(1);
-}
-
-bool ParsePublicUrl(const FString& In, FString& OutOrigin, FString& OutAuthority, FString& OutError)
-{
-	FString Scheme;
-	FString Rest;
-	if (!In.Split(TEXT("://"), &Scheme, &Rest))
-	{
-		OutError = TEXT("it must start with https://");
-		return false;
-	}
-	Scheme = Scheme.ToLower();
-	Rest.RemoveFromEnd(TEXT("/"));
-	if (Rest.IsEmpty() || Rest.Contains(TEXT("/")) || Rest.Contains(TEXT("?")) || Rest.Contains(TEXT("#"))
-		|| Rest.Contains(TEXT("@")))
-	{
-		OutError = TEXT("give the address alone, with no path, query or user name");
-		return false;
-	}
-	FString Port;
-	const FString Host = RemoteHostOnly(Rest, &Port);
-	if (Host.IsEmpty() || Host.StartsWith(TEXT("[")) || Host.StartsWith(TEXT(".")) || Host.StartsWith(TEXT("-")))
-	{
-		OutError = TEXT("the host name is missing or not a DNS name");
-		return false;
-	}
-	for (const TCHAR Ch : Host)
-	{
-		if (!IsHostChar(Ch))
-		{
-			OutError = TEXT("the host name may hold only letters, digits, dots and hyphens");
-			return false;
-		}
-	}
-	int32 PortNumber = 0;
-	if (!Port.IsEmpty() && (!LexTryParseString(PortNumber, *Port) || PortNumber < 1 || PortNumber > 65535))
-	{
-		OutError = TEXT("the port is not a number from 1 to 65535");
-		return false;
-	}
-	// OAuth 2.1 requires https for every endpoint but a loopback one, which never leaves this machine.
-	if (Scheme != TEXT("https") && !(Scheme == TEXT("http") && IsLoopbackHost(Host)))
-	{
-		OutError = TEXT("it must be https (http only for localhost)");
-		return false;
-	}
-	const bool bDefaultPort = Port.IsEmpty() || (Scheme == TEXT("https") ? PortNumber == 443 : PortNumber == 80);
-	OutAuthority = bDefaultPort ? Host : FString::Printf(TEXT("%s:%d"), *Host, PortNumber);
-	OutOrigin = Scheme + TEXT("://") + OutAuthority;
-	return true;
-}
-
-bool HostMatches(const FString& HostHeader, const FMcpRemoteConfig& Config)
-{
-	if (!Config.bEnabled)
-	{
-		return false;
-	}
-	FString Port;
-	const FString Host = RemoteHostOnly(HostHeader.TrimStartAndEnd(), &Port);
-	const FString Default = Config.Origin.StartsWith(TEXT("https:")) ? TEXT("443") : TEXT("80");
-	const FString Named = Port.IsEmpty() || Port == Default ? Host : Host + TEXT(":") + Port;
-	return Named.Equals(Config.Authority, ESearchCase::CaseSensitive);
-}
-
-bool IsLoopbackHost(const FString& HostHeader)
-{
-	const FString Host = RemoteHostOnly(HostHeader.TrimStartAndEnd());
-	bool bDotted = Host.StartsWith(TEXT("127.")) && Host.Len() <= 15;
-	for (const TCHAR Ch : Host)
-	{
-		bDotted = bDotted && (FChar::IsDigit(Ch) || Ch == TEXT('.'));
-	}
-	return Host.IsEmpty() || Host == TEXT("localhost") || Host == TEXT("[::1]") || Host == TEXT("::1") || bDotted;
-}
-
-bool IsMcpPath(const FString& Path)
-{
-	if (Path.Equals(TEXT("/mcp"), ESearchCase::CaseSensitive))
-	{
-		return true;
-	}
-	const FString Code = Path.StartsWith(TEXT("/connect/")) ? Path.Mid(9) : FString();
-	bool bCode = Code.Len() >= 16 && Code.Len() <= 64;
-	for (const TCHAR Ch : Code)
-	{
-		bCode &= (FChar::IsAlnum(Ch) && Ch < 128) || Ch == TEXT('-') || Ch == TEXT('_');
-	}
-	return bCode;
 }
 }

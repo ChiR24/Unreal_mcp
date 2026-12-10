@@ -243,8 +243,10 @@ bool IsAllowedRemoteOrigin(const FString& Origin)
 
 bool RefuseOnLocalDoor(const FParsedHttpRequest& Request, bool bTokenPresented, FMcpRemoteReply& OutReply)
 {
+	// A request that names the public address was sent here by a tunnel pointed at the wrong port. A loopback public
+	// address is named by direct clients on this machine too, so there only a forwarded request is turned away here.
 	const FMcpRemoteConfig Config = McpRemoteConfig::Get();
-	if (!Config.Authority.IsEmpty() && McpRemoteConfig::HostMatches(Request.Host, Config))
+	if (McpRemoteConfig::NamesRemoteDoor(Request.Host, Request.bForwarded, Config))
 	{
 		OutReply = TextReply(421, FString::Printf(TEXT("This is the editor's local MCP port. Point the tunnel at the Remote ")
 			TEXT("Access Port (%d) instead."), Config.Port));
