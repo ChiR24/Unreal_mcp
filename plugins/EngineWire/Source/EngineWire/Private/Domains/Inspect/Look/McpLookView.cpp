@@ -5,6 +5,7 @@
 
 #include "Domains/Inspect/Look/McpLook.h"
 #include "Domains/Inspect/Look/McpLookCaptureScope.h"
+#include "Domains/Render/McpRenderCaptureStreaming.h"
 
 #include "AssetCompilingManager.h"
 #include "Camera/CameraComponent.h"
@@ -254,6 +255,9 @@ TArray<FLinearColor> Capture(UWorld* World, const FView& View, int32 WarmupFrame
     };
     FlushRenderingCommands();
     FinishBuilding(World, Deadline, bOutBuildCut);
+    // The streamer is told about this view too, as capture_scene does: a subject no editor view is near is drawn at the
+    // mips this view needs, not the few still resident (a wait of 0 would have no limit, so at least 0.1 s).
+    McpRenderHandlers::StreamForCapture(Camera, nullptr, FMath::Clamp(float(Deadline - FPlatformTime::Seconds()), 0.1f, 10.0f));
     if (!FrameSkyCaptured())
     {
         // Calls and runners draw a look in a frame that captured its sky (McpLookFrameSky.cpp); anything else captures

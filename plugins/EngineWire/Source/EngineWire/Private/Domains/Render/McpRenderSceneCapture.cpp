@@ -1,3 +1,4 @@
+#include "Domains/Render/McpRenderCaptureStreaming.h"
 #include "Domains/Render/McpRenderPrivate.h"
 #include "Domains/Render/McpRenderSupport.h"
 #include "Domains/Render/McpRenderSupportSettings.h"
@@ -141,6 +142,7 @@ bool HandleRenderSceneCaptureAction(
     {
         CaptureComponent->Modify();
     }
+    int32 StillStreaming = 0;
     if (SubAction == TEXT("configure_capture_source"))
     {
         FString Error;
@@ -219,6 +221,7 @@ bool HandleRenderSceneCaptureAction(
                 TEXT("RENDER_TARGET_NOT_ASSIGNED"));
             return true;
         }
+        StillStreaming = StreamForCapture(Capture2D, CaptureCube, 10.0f);
         if (Capture2D)
         {
             Capture2D->CaptureScene();
@@ -249,6 +252,7 @@ bool HandleRenderSceneCaptureAction(
     if (SubAction == TEXT("capture_scene"))
     {
         Result->SetBoolField(TEXT("captured"), true);
+        Result->SetNumberField(TEXT("texturesStillStreaming"), StillStreaming);
     }
     if (Capture2D && Capture2D->TextureTarget)
     {
