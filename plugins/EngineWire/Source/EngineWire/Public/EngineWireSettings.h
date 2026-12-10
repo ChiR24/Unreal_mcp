@@ -17,7 +17,10 @@ class ENGINEWIRE_API UEngineWireSettings : public UDeveloperSettings
 public:
     UEngineWireSettings();
 
-    /** If true, the plugin will always start a listening WebSocket server on startup and accept inbound MCP connections. */
+    /** If true, the plugin starts its WebSocket listener (Listen Ports) when the editor starts, for clients of that
+     *  protocol (bridge_hello, then automation_request), such as another plugin's client of actions it registered with
+     *  RegisterHandler. Off by default: MCP clients and the stdio proxy use the native MCP server at /mcp, which does
+     *  not need it. Takes effect when the editor starts. */
     UPROPERTY(config, EditAnywhere, Category = "Connection")
     bool bAlwaysListen;
 

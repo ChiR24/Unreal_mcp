@@ -28,12 +28,9 @@ bool HandleInspectStructAction(
     }
 
     UScriptStruct* Struct = McpResolveStructByName(StructPath);
-    // An enum by path or name (EGameplayModOp): its values, which a small model otherwise went to engine source for.
-    UEnum* Enum = Struct || !StructPath.StartsWith(TEXT("/")) ? nullptr : FindObject<UEnum>(nullptr, *StructPath);
-    for (TObjectIterator<UEnum> It; !Struct && It && !Enum; ++It)
-    {
-        Enum = It->GetName().Equals(StructPath, ESearchCase::IgnoreCase) ? *It : nullptr;
-    }
+    // An enum by path or name (EGameplayModOp, or a Blueprint enum's /Game path): its values, which a small model
+    // otherwise went to engine source for.
+    UEnum* Enum = Struct ? nullptr : McpResolveEnumByName(StructPath);
     if (Enum)
     {
         TArray<TSharedPtr<FJsonValue>> Values;
