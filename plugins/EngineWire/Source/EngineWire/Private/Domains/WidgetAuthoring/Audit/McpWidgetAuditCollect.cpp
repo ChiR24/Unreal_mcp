@@ -68,10 +68,13 @@ void AuditText(const UWidget* Widget, FItem& Item)
         return;
     }
     Item.Text = Text->GetText().ToString();
+    Item.bTextBlock = true;
     if (const FSlateFontInfo* Font = AuditProperty<FSlateFontInfo>(Text, TEXT("Font")))
     {
         Item.FontSize = Font->Size;
         Item.bBold = Font->TypefaceFontName.ToString().Contains(TEXT("Bold"));
+        Item.OutlineSize = float(Font->OutlineSettings.OutlineSize);
+        Item.OutlineColor = Font->OutlineSettings.OutlineColor;
     }
     if (const FSlateColor* Color = AuditProperty<FSlateColor>(Text, TEXT("ColorAndOpacity")))
     {

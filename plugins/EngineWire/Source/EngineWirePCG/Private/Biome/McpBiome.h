@@ -97,6 +97,7 @@ struct FSpeciesResult
     EStop Stop = EStop::Reached;
     int32 Rejected[static_cast<int32>(ERule::Count)] = {};
     int32 Evicted = 0; // its instances a larger, less-filled species' dart took the place of
+    int32 OffGround = 0; // solved, then dropped: the level's own ground under it broke a rule the samples held
     /** The rule that turned most of its darts away (with Room), else none. */
     const TCHAR* StoppedBy() const;
 };
@@ -126,6 +127,8 @@ double SlopeDeg(const FVector& Normal);
 double DistanceToPolyline2D(const FVector2D& At, const TArray<FVector>& Points);
 /** Whether an instance (footprint Radius, from Bottom to Top over Location) stands in the sightline's way. */
 bool BlocksSightline(const FSightline& Line, const FVector& Location, double RadiusCm, double BottomCm, double TopCm);
+/** The least distance between the segment Start-End and the box (0 when they meet). */
+double SegmentToBoxDistance(const FBox& Box, const FVector& Start, const FVector& End);
 /** A smooth field in [0, 1] (value noise, one octave), the same for the same seed. */
 double ClumpField(const FVector2D& At, double SizeCm, int32 Seed);
 const TCHAR* StopName(EStop Stop);

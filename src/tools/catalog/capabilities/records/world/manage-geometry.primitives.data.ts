@@ -13,7 +13,7 @@ const PLUGIN = ['GeometryScripting'] as const;
 // declared here but silently ignored, which read as an asset-creation
 // contract. Removed — pass `name` only, then use convert_to_static_mesh to
 // persist an asset.
-const IDENT = { name: P.name };
+const IDENT = { name: { ...P.name, description: 'Label for the new actor (default Generated<Shape>). A name an actor in the level already answers to (its label or object name, ignoring case) is refused (ACTOR_NAME_TAKEN), so later calls by it find one actor.' } };
 // Read by the shared ReadTransformFromPayload helper on every create_* action.
 const XFORM = { location: P.location, rotation: P.rotation, scale: P.scale };
 

@@ -76,6 +76,11 @@ public:
         {
             FModuleManager::Get().LoadModule(TEXT("EngineWirePCG"));
         }
+        if (FModuleManager::Get().ModuleExists(TEXT("EngineWireOnlineSessions")) && McpLoadOptionalModule(TEXT("OnlineSubsystem"))
+            && McpLoadOptionalModule(TEXT("OnlineSubsystemUtils")))
+        {
+            FModuleManager::Get().LoadModule(TEXT("EngineWireOnlineSessions"));
+        }
         // The L3 domain packs reach their engine plugins by reflection, so each loads in every project and refuses an
         // action whose plugin is off (Public/McpActionPack.h); actions whose code links a plugin (ZoneGraph, OpenUSD, DMX...)
         // live in bridge plugins beside EngineWire, which load themselves where they are on.

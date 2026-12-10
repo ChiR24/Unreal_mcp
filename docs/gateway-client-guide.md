@@ -531,6 +531,16 @@ wrapper flattened (top-level keys win) and the control fields `action`,
 | `PAGE_CURSOR_EXPIRED`, `PAGE_CURSOR_MISMATCH` | `options.pageCursor` unread for 5 minutes or never issued; or sent with another capability or params |
 | `DIRECT_TOOL_CALL_REMOVED` | a `tools/call` on a non-`unreal` name |
 
+A refused call's own reason is `errorCode` (`OBJECT_NOT_FOUND`,
+`PROPERTY_NOT_FOUND`, a code above). `typedError` classes the same refusal:
+`kind` is its category (`validation`, `execution`, `authorization`, ...) and
+`code` is a general error label for where it was refused, such as
+`UNREAL_ENGINE_ERROR` for every refusal from an editor handler, whatever the
+handler said, or `EXECUTION_ERROR` for an expired page cursor. One kind can carry
+different codes, so do not infer `code` from `kind`; match on `errorCode`. The
+handler's code is `typedError.handlerCode`, left out of a reply where it would
+only repeat `errorCode`.
+
 Authorization refusal codes are shared verbatim with the plugin and are
 documented in [`security-and-receipts.md`](security-and-receipts.md).
 

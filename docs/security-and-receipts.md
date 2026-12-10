@@ -14,7 +14,7 @@ no socket of its own: it is an HTTP client of the native `/mcp`.
 
 | Surface | Non-loopback opt-in | Notes |
 | --- | --- | --- |
-| Plugin WebSocket listener | `bAllowNonLoopback`, `bRequireCapabilityToken` **and** `bEnableTls` | **refuses to bind** non-loopback without the token requirement, and without TLS: the token travels in `bridge_hello` |
+| Plugin WebSocket listener | `bAllowNonLoopback`, `bRequireCapabilityToken` **and** `bEnableTls` | off unless `bAlwaysListen` is on; **refuses to bind** non-loopback without the token requirement, and without TLS: the token travels in `bridge_hello` |
 | Plugin native `/mcp` transport | none | **never binds** non-loopback: it is plain HTTP, so a token sent over a network is readable by anyone on the path. A remote client comes in through an SSH tunnel (`ssh -L 3000:127.0.0.1:3000`) or a TLS proxy that forwards to loopback |
 | stdio proxy (`UNREAL_MCP_URL`) | `UNREAL_MCP_ALLOW_REMOTE_TOKEN=1` | sends the capability token only to a loopback upstream unless this is set |
 | Remote access door (cloud AI apps) | Allow Remote Clients (off by default) | a second loopback port (3001) that a tunnel forwards to: TLS ends in the editor (built-in tunnel) or at your own tunnel; only OAuth access tokens or scoped tokens as Bearer, never the capability token; never `admin`, Python or C++. See [`remote-access.md`](remote-access.md) |

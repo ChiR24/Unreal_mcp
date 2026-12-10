@@ -156,6 +156,14 @@ bool McpLightingHandlers::HandleLightingMood(UEngineWireSubsystem &Bridge, const
   // Past astronomical twilight (the sun 18 degrees down) no sunlight reaches the sky at all.
   Light(*Rig.Sun, 0, SunSky.Elevation < -18 ? 0 : SunLux, SunSky, Spec.Place.NorthYaw, 0);
   Light(*Rig.Moon, 1, MoonLux, MoonSky, Spec.Place.NorthYaw, 4100);
+  // Translucency, water and volumetric fog take one directional light. At equal priority the renderer picks the
+  // brighter and the editor puts "multiple directional lights are competing" over every view: the key (the sun while
+  // it is up, else the moon) is ranked first.
+  const bool bSunKeys = SunSky.Elevation > 0;
+#if MCP_HAS_DIRECTIONAL_LIGHT_FORWARD_SHADING_PRIORITY
+  Cast<UDirectionalLightComponent>(Rig.Sun->GetLightComponent())->SetForwardShadingPriority(bSunKeys ? 1 : 0);
+  Cast<UDirectionalLightComponent>(Rig.Moon->GetLightComponent())->SetForwardShadingPriority(bSunKeys ? 0 : 1);
+#endif
   USkyLightComponent &Sky = *Rig.Sky->GetLightComponent();
   Sky.Modify();
   Sky.SetMobility(EComponentMobility::Movable);
@@ -190,6 +198,13 @@ bool McpLightingHandlers::HandleLightingMood(UEngineWireSubsystem &Bridge, const
     Renders += ExposureRenders;
     if (FMath::Abs(Off) > 0.1) {
       Notes.Add(FString::Printf(TEXT("the exposure stopped %+.2f stops from the key: the tone curve cannot reach it in this view"), Off));
+    }
+    double Clipped = 0;
+    const double AtKey = Off;
+    if (!HoldClipping(*World, Rig, View, Mood.Key, Off, Clipped, Renders)) {
+      Notes.Add(FString::Printf(TEXT("%.1f%% of the surfaces clip (a colour channel at its top) even a third of a stop under the key: the brightest ones are too bright for this mood (a darker or less saturated albedo, the sun turned off the view's axis with northYaw, or a lower exposureKey)"), 100 * Clipped));
+    } else if (Off != AtKey) {
+      Notes.Add(FString::Printf(TEXT("the exposure sits %+.2f stops from the key so no more than 1%% of the surfaces clip"), Off));
     }
   }
   WriteMoodTags(Rig, Spec);
@@ -231,6 +246,9 @@ bool McpLightingHandlers::HandleLightingMood(UEngineWireSubsystem &Bridge, const
   const TSharedPtr<FJsonObject> MoonOut = Body(MoonSky, MoonLux);
   MoonOut->SetNumberField(TEXT("lit"), Lit);
   Report->SetObjectField(TEXT("moon"), MoonOut);
+#if MCP_HAS_DIRECTIONAL_LIGHT_FORWARD_SHADING_PRIORITY
+  Report->SetStringField(TEXT("forwardShading"), bSunKeys ? TEXT("sun") : TEXT("moon"));
+#endif
   Report->SetNumberField(TEXT("skyLightIntensity"), Sky.Intensity);
   Report->SetNumberField(TEXT("exposureBias"), Rig.Post->Settings.AutoExposureBias);
   Report->SetNumberField(TEXT("renders"), Renders);
