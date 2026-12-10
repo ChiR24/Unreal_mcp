@@ -26,7 +26,7 @@ const MATERIAL_INPUT = {
 const COMPONENT_PROPERTY_INPUT = {
   inputProps: {
     actorName: P.actorName,
-    actorNames: { type: 'array', items: { type: 'string' }, description: 'Several actors whose component of componentName takes the same properties in one call and one undo step, in place of actorName (a row of point lights, each LightComponent0). The actors changed are counted in updatedActors and listed under affectedActors (which the receipt lists as changes), names that matched no actor come back in missing, and an actor whose component did not take everything is a results row {actorName, error} that fails the call PARTIAL_FAILURE.' },
+    actorNames: { type: 'array', items: { type: 'string' }, description: 'Several actors whose component of componentName takes the same properties in one call and one undo step, in place of actorName (a row of point lights, each its PointLightComponent). The actors changed are counted in updatedActors and listed under affectedActors (which the receipt lists as changes), names that matched no actor come back in missing, and an actor whose component did not take everything is a results row {actorName, error} that fails the call PARTIAL_FAILURE.' },
     componentName: P.componentName, properties: P.properties, propertyName: P.propertyName, value: P.value,
   },
   required: ['componentName'],
@@ -57,7 +57,7 @@ export const COMPONENT_RECORDS: readonly CapabilityRecordSource[] = [
     action: 'remove_component',
     domain: DOMAIN,
     family: FAMILY_COMPONENT,
-    summary: 'Remove a component that was added to this actor (add_component, or by hand in the editor), by its exact name, in one undo step, leaving the level unsaved. A near miss is refused with COMPONENT_NOT_FOUND naming the closest component; a component of the actor class or its Blueprint, or the root, is refused with COMPONENT_NOT_REMOVABLE (a Blueprint one comes out with edit_scs).',
+    summary: 'Remove a component that was added to this actor (add_component, or by hand in the editor), by its exact name (its object name, the actor\'s property that holds it, or its class when the actor has one of that class), in one undo step, leaving the level unsaved. A near miss is refused with COMPONENT_NOT_FOUND naming the closest component; a component of the actor class or its Blueprint, or the root, is refused with COMPONENT_NOT_REMOVABLE (a Blueprint one comes out with edit_scs).',
     whenToUse: ['A component must be permanently detached and removed from an actor.'],
     whenNotToUse: ['The component should only be reconfigured (use set_component_property).'],
     inputProps: { actorName: P.actorName, componentName: P.componentName },

@@ -32,6 +32,9 @@ const MASTER_PATH = `${TEST_FOLDER}/${MASTER_NAME}`;
 const MASTER_PATH_2 = `${TEST_FOLDER}/${MASTER_NAME_2}`;
 const SUB_PATH = `${SEQUENCE_PATH}_Sub_${ts}`;
 const SUB_PATH_2 = `${SEQUENCE_PATH}_SubB_${ts}`;
+const LIGHT_SEQ_NAME = `SEQ_Light_${ts}`;
+const LIGHT_SEQ_PATH = `${TEST_FOLDER}/${LIGHT_SEQ_NAME}`;
+const LIGHT_ACTOR = `SeqLight_${ts}`;
 const CINE_CAM = `CineCam_${ts}`;
 const CINE_CAM_2 = `CineCamB_${ts}`;
 const RIG_NAME = `CameraRig_${ts}`;
@@ -243,6 +246,23 @@ const testCases = [
   // add_property_track
   { scenario: 'CINEMATICS: add_property_track', toolName: 'manage_sequence', arguments: { action: 'add_property_track', path: SEQUENCE_PATH, actorName: ACTOR_A, property: 'bHidden', propertyType: 'bool' }, expected: 'success|already exists' },
   { scenario: 'CINEMATICS: add_property_track optional', toolName: 'manage_sequence', arguments: { action: 'add_property_track', path: SEQUENCE_PATH, actorName: ACTOR_A, property: 'Location', propertyName: 'Location', propertyPath: 'Location', startFrame: 0, durationFrames: 48, endFrame: 48, rowIndex: 2, save: true }, expected: 'success|already exists' },
+  // A light's Intensity is its component's: keyed on the actor as RootComponent.Intensity, playing the sequence wrote the
+  // float over the actor's RootComponent pointer. It goes on the component's own binding, which the preview then drives.
+  { scenario: 'Setup: create the light sequence', toolName: 'manage_sequence', arguments: { action: 'create', name: LIGHT_SEQ_NAME, path: TEST_FOLDER }, expected: 'success' },
+  { scenario: 'Setup: spawn the keyed light', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Script/Engine.PointLight', actorName: LIGHT_ACTOR, location: { x: 0, y: 300, z: 200 } }, expected: 'success' },
+  { scenario: "CINEMATICS: add_property_track of a light's Intensity goes on its component's binding", toolName: 'manage_sequence', arguments: { action: 'add_property_track', path: LIGHT_SEQ_PATH, actorName: LIGHT_ACTOR, property: 'Intensity' }, expected: 'success', assertions: [{ path: 'structuredContent.result.parentBindingGuid', exists: true, label: 'the track is on a binding under the actor\'s' }, { path: 'structuredContent.result.propertyPath', equals: 'Intensity', label: 'the path is the component\'s own' }] },
+  { scenario: 'ADD: add_keyframe Intensity keys that same track', toolName: 'manage_sequence', arguments: { action: 'add_keyframe', path: LIGHT_SEQ_PATH, actorName: LIGHT_ACTOR, property: 'Intensity', keys: [{ frame: 0, value: 1234 }, { frame: 30, value: 4321 }] }, expected: 'success' },
+  { scenario: 'ADD: add_keyframe LightComponent.Intensity names the same track', toolName: 'manage_sequence', arguments: { action: 'add_keyframe', path: LIGHT_SEQ_PATH, actorName: LIGHT_ACTOR, property: 'LightComponent.Intensity', frame: 60, value: 2000 }, expected: 'success' },
+  { scenario: 'VERIFY: one Intensity track, on the light component binding', toolName: 'manage_sequence', arguments: { action: 'list_tracks', path: LIGHT_SEQ_PATH }, expected: 'success', assertions: [{ path: 'structuredContent.result.trackCount', equals: 1 }, { path: 'structuredContent.result.tracks.0.bindingName', includes: `${LIGHT_ACTOR}/`, label: 'bound as Actor/Component' }] },
+  { scenario: 'ERROR: a path through a component into its mesh asset is refused', toolName: 'manage_sequence', arguments: { action: 'add_property_track', path: LIGHT_SEQ_PATH, actorName: ACTOR_A, property: 'StaticMeshComponent.StaticMesh.LightMapResolution' }, expected: 'error|PROPERTY_NOT_FOUND', assertions: [{ path: 'structuredContent.message', includes: "steps into the object 'StaticMesh'", label: 'the object it cannot reach named' }] },
+  { scenario: 'VERIFY: the refused call left the light sequence as it was', toolName: 'manage_sequence', arguments: { action: 'get_bindings', path: LIGHT_SEQ_PATH }, expected: 'success', assertions: [{ path: 'structuredContent.result.bindings', length: 2, label: 'the light and its component only' }] },
+  { scenario: 'PLAYBACK: preview the light sequence', toolName: 'manage_sequence', arguments: { action: 'play', path: LIGHT_SEQ_PATH, startTime: 0, loopMode: 'once' }, expected: 'success' },
+  { scenario: 'PLAYBACK: hold the light sequence at its first key', toolName: 'manage_sequence', arguments: { action: 'pause', path: LIGHT_SEQ_PATH, startTime: 0 }, expected: 'success' },
+  { scenario: 'VERIFY: the preview drives the light component', toolName: 'inspect', arguments: { action: 'get_property', name: LIGHT_ACTOR, propertyPath: 'LightComponent.Intensity' }, expected: 'success', assertions: [{ path: 'structuredContent.result.value', equals: 1234, label: 'the first key reached the component' }] },
+  { scenario: 'VERIFY: the light still has its root component', toolName: 'inspect', arguments: { action: 'get_property', name: LIGHT_ACTOR, propertyPath: 'RootComponent' }, expected: 'success', assertions: [{ path: 'structuredContent.result.value', includes: 'LightComponent0', label: 'the root pointer was not written over' }] },
+  { scenario: 'PLAYBACK: stop the light sequence', toolName: 'manage_sequence', arguments: { action: 'stop', path: LIGHT_SEQ_PATH }, expected: 'success' },
+  { scenario: 'Cleanup: delete the keyed light', toolName: 'control_actor', arguments: { action: 'delete', actorName: LIGHT_ACTOR }, expected: 'success|not found' },
+  { scenario: 'Cleanup: delete the light sequence', toolName: 'manage_asset', arguments: { action: 'delete', path: LIGHT_SEQ_PATH, force: true }, expected: 'success|not found' },
 
   // === CINEMATICS (L1) CLEANUP ===
   { scenario: 'Cleanup: delete master sequence B', toolName: 'manage_asset', arguments: { action: 'delete', path: MASTER_PATH_2, force: true }, expected: 'success|not found' },
