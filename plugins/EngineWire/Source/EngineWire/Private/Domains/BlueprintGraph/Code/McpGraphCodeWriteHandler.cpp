@@ -1,5 +1,4 @@
 #include "Domains/BlueprintGraph/Code/McpGraphCodeWrite.h"
-#include "EngineUtils.h"
 
 #include "Core/Security/McpCodeRunningCalls.h"
 #include "Core/Security/McpPrequeueGate.h"
@@ -46,40 +45,32 @@ TArray<TSharedPtr<FJsonValue>> MessagesByLine(const TMap<UEdGraphNode*, int32>& 
     return Rows;
 }
 
-// The entries the code wrote read back into Result as read_graph_as_code reads them by entry (code, nodes, links and their
-// counts): the whole graphs read back made a one-form edit of a 64-node event graph answer with all 64 nodes. codeOnly
-// leaves nodes and links out, as it does for read_graph_as_code: a 200-node function wrote back 25 KB of them.
-void ReadBack(UBlueprint* Blueprint, const TArray<Write::FGraphPlan>& Plans, bool bCodeOnly, FJsonObject& Result)
-{
-    TArray<UEdGraph*> Graphs;
-    TArray<FString> Written;
-    for (const Write::FGraphPlan& Plan : Plans)
-    {
-        Graphs.Add(Plan.Graph);
-        for (const UEdGraphNode* Entry : Plan.Entries)
-        {
-            if (const UK2Node* Node = Cast<UK2Node>(Entry))
-            {
-                Written.Add(EntryName(TypeIdOf(Node)));
-            }
-        }
-    }
-    const TSharedPtr<FJsonObject> Read = MakeShared<FJsonObject>();
-    TArray<FString> Names;
-    ReadAsCode(Blueprint, Graphs, Written, bCodeOnly, *Read, Names);
-    for (const TCHAR* Field : {TEXT("code"), TEXT("nodes"), TEXT("links"), TEXT("nodeCount"), TEXT("linkCount"), TEXT("truncated")})
-    {
-        if (const TSharedPtr<FJsonValue> Value = Read->TryGetField(Field))
-        {
-            Result.SetField(Field, Value);
-        }
-    }
-}
-
-void Rollback(UBlueprint* Blueprint, const McpBlueprintBehaviour::FSnapshot& Before)
+// Puts the Blueprint back as Before. Its compile can clear the editor's undo history (it held an object of a class the
+// compile replaced): Details, made when none is given, then gets undoBufferReset and the undo block saying so.
+TSharedPtr<FJsonObject> Rollback(UBlueprint* Blueprint, const McpBlueprintBehaviour::FSnapshot& Before, TSharedPtr<FJsonObject> Details = nullptr)
 {
     TArray<TSharedPtr<FJsonValue>> Results;
-    McpBlueprintBehaviour::UndoBatch(Blueprint, Before, TArray<TSharedPtr<FJsonValue>>(), Results);
+    const TSharedPtr<FJsonObject> Report = MakeShared<FJsonObject>();
+    McpBlueprintBehaviour::UndoBatch(Blueprint, Before, TArray<TSharedPtr<FJsonValue>>(), Results, Report);
+    if (Report->HasField(TEXT("undoBufferReset")))
+    {
+        Details = Details.IsValid() ? Details : TSharedPtr<FJsonObject>(MakeShared<FJsonObject>());
+        Details->SetBoolField(TEXT("undoBufferReset"), true);
+        Details->SetObjectField(TEXT("undo"), Report->GetObjectField(TEXT("undo")));
+    }
+    return Details;
+}
+
+// A refusal after Rollback, with its details when it has any.
+void RefuseRolledBack(const McpBlueprintGraphHandlers::FActionContext& Context, const FString& Message, const FString& Code,
+                      const TSharedPtr<FJsonObject>& Details)
+{
+    if (Details.IsValid())
+    {
+        Context.SendErrorWithDetails(Message, Code, Details);
+        return;
+    }
+    Context.SendError(Message, Code);
 }
 
 // The graph each form goes to: an (event) to graphName's event graph (the first by default), an (fn) to its function.
@@ -175,8 +166,7 @@ bool HandleWriteGraphFromCode(const McpBlueprintGraphHandlers::FActionContext& C
     {
         if (!BuildForms(Blueprint, Forms, Candidates, Titles, Plan, Made, FormRows, Error))
         {
-            Rollback(Blueprint, Before);
-            Context.SendError(Error + TEXT(" Nothing was written."), TEXT("CODE_INVALID"));
+            RefuseRolledBack(Context, Error + TEXT(" Nothing was written."), TEXT("CODE_INVALID"), Rollback(Blueprint, Before));
             return Unchanged();
         }
         // A function keeps its old return nodes when the code makes none: they hold its return values.
@@ -193,8 +183,24 @@ bool HandleWriteGraphFromCode(const McpBlueprintGraphHandlers::FActionContext& C
     FString Why, WhyCode;
     if (McpCodeRunningCalls::RefuseMade(MadeNodes, Why, WhyCode, Brought))
     {
-        Rollback(Blueprint, Before);
-        Context.SendError(FString::Printf(TEXT("Line %d: %s"), Made.FindRef(const_cast<UEdGraphNode*>(Brought)), *Why), WhyCode);
+        const int32 Line = Made.FindRef(const_cast<UEdGraphNode*>(Brought));
+        RefuseRolledBack(Context, FString::Printf(TEXT("Line %d: %s"), Line, *Why), WhyCode, Rollback(Blueprint, Before));
+        return Unchanged();
+    }
+    // Removing nodes is a delete (replace, destructive scope and its consent); keeping every one is an edit, so the code
+    // adds and rewires under write scope. Refused before the write's compile; the compile that puts the Blueprint back can
+    // still clear the editor's undo history, and the refusal then says so (Rollback).
+    bool bReplace = false;
+    Context.Payload->TryGetBoolField(TEXT("replace"), bReplace);
+    if (const TArray<TSharedPtr<FJsonValue>> Doomed = RemovalRows(Plans); Doomed.Num() > 0 && !bReplace)
+    {
+        const TSharedPtr<FJsonObject> Details = Rollback(Blueprint, Before, MakeShared<FJsonObject>());
+        Details->SetArrayField(TEXT("wouldRemove"), Doomed);
+        Context.SendErrorWithDetails(FString::Printf(TEXT("Nothing was written: this code would remove %d node(s) of the bodies it rewrites (wouldRemove). "
+                                                          "Keep a node by its id in the ; comment of the statement that stands for it, as read_graph_as_code "
+                                                          "prints it, or send replace true to remove them (destructive scope and an explicit consent grant)."),
+                                                     Doomed.Num()),
+                                     TEXT("REMOVES_NODES"), Details);
         return Unchanged();
     }
     // The old bodies sit out the compile (out of their graphs, links cut) and go only once the new code compiles, so a
@@ -220,7 +226,7 @@ bool HandleWriteGraphFromCode(const McpBlueprintGraphHandlers::FActionContext& C
     }
     if (!bCompiled && Before.bCompiled)
     {
-        Rollback(Blueprint, Before);
+        Rollback(Blueprint, Before, Result);
         Result->SetArrayField(TEXT("compileMessages"), Messages);
         Context.SendErrorWithDetails(FString::Printf(TEXT("Nothing was written: the Blueprint compiled before and would not with this code: %s"),
                                                      FirstError.IsEmpty() ? TEXT("no compiler message") : *FirstError),
@@ -259,14 +265,7 @@ bool HandleWriteGraphFromCode(const McpBlueprintGraphHandlers::FActionContext& C
     McpMaterialUsage::EnsureRunTimeUses(Blueprint, true, *Result);
     Context.NameBlueprint(Result, true);
     // What proves the events run, not only compile: a Play check of what they print, ready to send (checkInPlay).
-    int32 Instances = 0;
-    UWorld* EditorWorld = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
-    if (EditorWorld && Blueprint->GeneratedClass && Blueprint->GeneratedClass->IsChildOf(AActor::StaticClass()))
-    {
-        for (TActorIterator<AActor> It(EditorWorld, TSubclassOf<AActor>(Blueprint->GeneratedClass.Get())); It; ++It) ++Instances;
-    }
-    const bool bActor = Blueprint->GeneratedClass && Blueprint->GeneratedClass->IsChildOf(AActor::StaticClass());
-    if (const TSharedPtr<FJsonObject> Check = bCompiled ? PlayCheck(Forms, Instances, bActor ? Blueprint->GetPathName() : FString()) : nullptr)
+    if (const TSharedPtr<FJsonObject> Check = bCompiled ? PlayCheck(Forms, Blueprint) : nullptr)
     {
         Result->SetObjectField(TEXT("checkInPlay"), Check);
     }

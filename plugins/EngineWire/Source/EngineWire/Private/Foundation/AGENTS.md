@@ -11,7 +11,7 @@ domain-local copy of reflection, path, JSON, or response helpers.
 | `Reflection/` | 12 files | UE property <-> JSON serialization boundary (`McpPropertyReflection*`), calls by reflection (`McpReflectedInvoke`), `McpInstancedStructView.h` |
 | `Reflect/` | 6 files | the engine adapter (`McpEngineRoles`): what plays each role of `Resources/EngineRoles/*.json` on the running engine (exact name, engine rename, the same native name in another module, the one member whose type fits, closest name by a margin); `.compat/check-roles.mjs` runs the same stages over the 5.0-5.9 header trees into `resolved.generated.json` |
 | `HandlerUtils/` | 7 .h, 5 .cpp | action normalization, JSON/path/response/transform helpers, actor lookup by name, project config reads |
-| `Blueprint/` | 4 .cpp, 1 .h | BP pin/type introspection and struct nodes, declared in `McpBlueprintUtils.h` |
+| `Blueprint/` | 5 .cpp, 1 .h | BP pin/type introspection and struct nodes, declared in `McpBlueprintUtils.h`; `McpBlueprintUndoHistory.cpp`, whether the editor's undo history holds an object a compile replaced (declared in `BridgeHelpers/Blueprints/McpBPDiag.h`) |
 | `Diagnostics/` | 8 files | diagnostics snapshot capture/load/rotation + file-name/schema helpers, `McpWorldTickTimer` |
 | `GraphLayout/` | 6 files | graph node extent geometry, overlap tests, the layered layout (`McpLayered`) with its known-answer test |
 | `Solvers/` | 16 files + `LockKey/`, `Pratt/` | general algorithms, one per file (a long one split), each with a known-answer test: `Pratt/` `McpPratt` (the assertion language of execute's `expect`/`require`, with value terms over the Play clock `t` and the time windows `at`, `during`, `eventually`), `McpBoxSat` (boxes turned about Z: separation, depth, containment), `McpKMeans` (weighted k-means, fixed seed), `McpWatershed` (basins of a height over a graph, merged across high saddles), `McpBetweenness` (Brandes route shares of weighted nodes and edges), `McpCassowary` (linear constraints, required or preferred by strength, solved by the incremental simplex Kiwi builds), `McpUnionFind` (the root of a union-find set, halving the path; checked through `McpWatershed`'s test); `LockKey/` (5 files) `McpLockKey` (lock-and-key reachability: an exhaustive search over room, locks opened, keys taken and goals reached for the shortest play reaching every goal, and a soft-lock proof with its shortest trace) |
@@ -90,7 +90,9 @@ Every domain that touches properties funnels through it.
   asks `ActiveRequestPermitsPath` / `ActiveRequestPermitsObject` (an actor counts as its level's map) or
   `ActiveRequestHoldsScope`; the save, delete and reflection sinks already do. What a name or relative path resolves
   to asks `ActiveRequestPermitsReference` (inside the prefixes, or the engine's own: `/Script`, `/Engine`, engine
-  plugins): path rooting (`McpClassifyProjectPath`), `McpLoadAsset`, `McpLoadCanonicalAsset`, `ResolveAssetPath`,
+  plugins): path rooting (`McpClassifyProjectPath`, and `McpRootedContentPath`, which answers "" for a relative
+  value outside, whatever is there; `McpRootedContentPathUnheld` is for code that judges itself or reads no request
+  value), `McpLoadAsset`, `McpLoadCanonicalAsset`, `ResolveAssetPath`,
   `LoadBlueprintAsset` and the class, struct and enum lookups of `McpClassResolve.h` pass over the rest as absent.
 - `BridgeHelpers/Security/McpContentReference.h`: one string read as content (export text unwrapped, the paths a
   type spec, list or command holds, where each is written, list pieces), shared by the pre-queue scan,
@@ -98,8 +100,9 @@ Every domain that touches properties funnels through it.
 - `BridgeHelpers/Properties/McpPropRefGuard.h`: both property writers (`ApplyJsonValueToProperty`, the reflection
   one) put a property back and refuse when a write adds a reference outside a path-restricted caller's paths and the
   engine's own (a struct's export text or JSON, a container element, a soft path), following a redirector's chain.
-- `BridgeHelpers/Security/McpRedirectChain.h`: where a reference to a package leads through redirectors (`Target`,
-  `Follow` up to `MaxHops`), shared by `Core/Security/McpResolvedPaths` and the reference guard.
+- `BridgeHelpers/Security/McpRedirectChain.h`: where a reference to a package leads through redirectors (`Read`, which
+  reads a file the registry has not yet, `Follow` up to `MaxHops`), shared by `Core/Security/McpResolvedPaths` and the
+  reference guard; a package it cannot read is `Unread`, refused like a chain that leaves the prefixes.
 - `BridgeHelpers/Security/McpSecretMask.h`: `McpMaskSecrets` (free text) and `McpMaskSecretsDeep` (a JSON tree,
   a secret-named key's whole value) mask credentials before a reply, receipt or log line leaves; the key-name
   classifiers live in `McpSecretKeys.cpp`. Mask through these, never a local keyword list.

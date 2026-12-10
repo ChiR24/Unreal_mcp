@@ -1,5 +1,7 @@
 #include "Domains/LevelStructure/McpLevelStructureActions.h"
 #include "Foundation/BridgeHelpers/Security/McpAssetPathCanonical.h"
+#include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
+#include "Foundation/McpCapabilityAuthorization.h"
 #include "Domains/LevelStructure/McpLevelStructureEditorWorld.h"
 
 #include "Components/ActorComponent.h"
@@ -82,6 +84,11 @@ bool HandleCreateSublevel(
     {
         FString NormalizedParentPath = FPackageName::ObjectPathToPackageName(ParentLevel);
         NormalizedParentPath = McpRootedContentPath(NormalizedParentPath);
+        if (NormalizedParentPath.IsEmpty())
+        {
+            Subsystem->SendAutomationError(Socket, RequestId, McpPathRefusalMessage(TEXT("parentLevel"), ParentLevel), McpAuthorizationCodes::PathNotPermitted);
+            return true;
+        }
         if (!NormalizedParentPath.Equals(OpenLevel, ESearchCase::IgnoreCase))
         {
             Subsystem->SendAutomationError(Socket, RequestId,

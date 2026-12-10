@@ -18,16 +18,32 @@ const code = (file: string): string =>
     .replace(/^[ \t]*\/\/.*$/gmu, '');
 const RULE = 'McpCapabilityPrincipal::ActiveRequestPermitsReference';
 
+// Where, in Body, a refusal from the value stage ends the function: the result is tested, sent as the error with the
+// stage's code, and returned on. The end of that block, so what follows it is shown to come only after a pass.
+const refusalReturns = (body: string): number => {
+  const tested = /const FString (\w+) = McpResolvedPaths::Refusal\(Payload\);\s*if \(!\1\.IsEmpty\(\)\) \{([^{}]*)\}/u.exec(body);
+  expect(tested, 'the stage result decides the branch').not.toBeNull();
+  if (!tested) {
+    return -1;
+  }
+  const [whole, name, block] = tested;
+  expect(block).toMatch(new RegExp(`SendAutomationError\\([^;]*\\b${name}\\b[^;]*McpResolvedPaths::RefusalCode\\(\\)`, 'u'));
+  expect(block).toMatch(/\breturn\b/u);
+  return tested.index + whole.length;
+};
+
 describe('path confinement reads values as handlers read them', () => {
-  it('the value stage runs before a dispatch is admitted and before a script step runs', () => {
+  it('the value stage runs before a dispatch is admitted and before a script step runs, and a refusal ends it', () => {
     const dispatch = code('Core/Requests/McpProcessRequest.cpp');
-    const stage = dispatch.indexOf('McpResolvedPaths::Refusal(Payload)');
-    expect(stage).toBeGreaterThan(dispatch.indexOf('CallerScope('));
-    expect(stage).toBeLessThan(dispatch.indexOf('McpContracts::Admit('));
-    expect(stage).toBeLessThan(dispatch.indexOf('NoteDispatchStarted('));
-    const inProcess = dispatch.slice(dispatch.indexOf('UEngineWireSubsystem::RunHandlerInProcess'));
-    expect(inProcess.indexOf('McpResolvedPaths::Refusal(Payload)')).toBeGreaterThan(-1);
-    expect(inProcess.indexOf('McpResolvedPaths::Refusal(Payload)')).toBeLessThan(inProcess.indexOf('(*Handler)('));
+    const handlerAt = dispatch.indexOf('UEngineWireSubsystem::RunHandlerInProcess');
+    const direct = dispatch.slice(0, handlerAt);
+    const stage = direct.indexOf('McpResolvedPaths::Refusal(Payload)');
+    expect(stage).toBeGreaterThan(direct.indexOf('CallerScope('));
+    const passed = refusalReturns(direct);
+    expect(passed).toBeLessThan(direct.indexOf('McpContracts::Admit('));
+    expect(passed).toBeLessThan(direct.indexOf('NoteDispatchStarted('));
+    const inProcess = dispatch.slice(handlerAt);
+    expect(refusalReturns(inProcess)).toBeLessThan(inProcess.indexOf('(*Handler)('));
   });
 
   it('the socket-thread scan reads export text, paths inside values and JSON keys', () => {
@@ -40,6 +56,10 @@ describe('path confinement reads values as handlers read them', () => {
 
   it('rooting and the shared name lookups resolve only what the caller may reach', () => {
     expect(code('Foundation/BridgeHelpers/Security/McpProjectPaths.h')).toContain(RULE);
+    // The rooting every handler shares holds a relative value by the prefixes alone, whatever exists there.
+    const rooting = sliceBetween(code('Foundation/BridgeHelpers/Security/McpAssetPathCanonical.h'), 'inline FString McpRootedContentPath(', '\n}\n');
+    expect(rooting).toContain(RULE);
+    expect(rooting).not.toMatch(/DoesPackageExist|PathExists|McpAssetExists/u);
     expect(code('Foundation/BridgeHelpers/Blueprints/McpBPPaths.h')).toContain(RULE);
     expect(code('Foundation/BridgeHelpers/Blueprints/McpBPAssetLoad.h')).toContain(RULE);
     expect(code('Foundation/BridgeHelpers/Assets/McpAssetResolve.h')).toContain(RULE);
@@ -63,5 +83,11 @@ describe('path confinement reads values as handlers read them', () => {
     // A reference to a redirector is judged by where its chain leads, by the same walk as a request value.
     expect(code('Foundation/BridgeHelpers/Properties/McpPropRefGuard.h')).toContain('McpRedirectChain::Follow(Package');
     expect(code('Core/Security/McpResolvedPaths.cpp')).toContain('McpRedirectChain::Follow(Package');
+    // Nor does the stage turn on what exists outside the caller's paths: no reply is a test of it.
+    expect(code('Core/Security/McpResolvedPaths.cpp')).not.toMatch(/DoesPackageExist|PathExists|DirectoryExists/u);
+    // A package on disk the registry has not read is read before it is judged, never taken for the end of a chain.
+    const chain = code('Foundation/BridgeHelpers/Security/McpRedirectChain.cpp');
+    expect(chain).toMatch(/DoesPackageExist\(Package, &Filename\)[\s\S]*ScanFilesSynchronous\(\{Filename\}/u);
+    expect(chain).toContain('EVerdict::Unread');
   });
 });

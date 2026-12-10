@@ -1,11 +1,17 @@
 #include "Foundation/BridgeHelpers/Properties/McpPropApply.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "AssetRegistry/AssetRegistryModule.h"
+#include "Core/Security/McpResolvedPaths.h"
 #include "Dom/JsonValue.h"
+#include "Foundation/BridgeHelpers/Security/McpRedirectChain.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "GameMapsSettings.h"
+#include "HAL/FileManager.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/ScopeExit.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
+#include "Safety/McpSafeOperationsAssetSave.h"
 #include "Slate/SlateBrushAsset.h"
 #include "Tests/PathGate/McpPathGateFixture.h"
 #include "UObject/ObjectRedirector.h"
@@ -97,6 +103,63 @@ bool FMcpPathGatePlayInEditorMapTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("another team's play copy"), McpCapabilityPrincipal::ActiveRequestPermitsObject(InCopy));
 	}
 	InCopy->GetOutermost()->ClearPackageFlags(PKG_PlayInEditor);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPathGateRedirectorOnDiskTest, "EngineWire.PathGate.RedirectorOnDisk",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A redirector on disk that neither the asset registry nor memory holds, as while asset discovery runs after the editor
+// starts: the chain reads its file before it judges it, so it is followed to the content outside the caller's paths
+// and refused, never taken for the end of the chain.
+bool FMcpPathGateRedirectorOnDiskTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	FMcpPathGateFixture Fixture;
+	UPhysicalMaterial* Theirs = Fixture.Make<UPhysicalMaterial>(Fixture.TeamB, TEXT("PM_PathGateDisk"));
+	const FString PackageName = Fixture.TeamA + TEXT("/R_PathGateDisk");
+	const FString File = FPackageName::LongPackageNameToFilename(PackageName, FPackageName::GetAssetPackageExtension());
+	IAssetRegistry& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
+	UPackage* Package = CreatePackage(*PackageName);
+	UObjectRedirector* OnDisk = NewObject<UObjectRedirector>(Package, TEXT("R_PathGateDisk"), RF_Public | RF_Standalone);
+	OnDisk->DestinationObject = Theirs;
+	ON_SCOPE_EXIT
+	{
+		FAssetRegistryModule::AssetDeleted(OnDisk);
+		OnDisk->ClearFlags(RF_Public | RF_Standalone);
+		OnDisk->MarkAsGarbage();
+		Package->SetDirtyFlag(false);
+		Package->MarkAsGarbage();
+		IFileManager::Get().DeleteDirectory(*FPaths::GetPath(FPackageName::LongPackageNameToFilename(Fixture.Root + TEXT("/X"))), false, true);
+		Registry.ScanModifiedAssetFiles({File}); // the file is gone: so is what the registry read from it
+	};
+	TestTrue(TEXT("the redirector is saved"), McpSafeOperations::McpSafeAssetSave(OnDisk) && IFileManager::Get().FileExists(*File));
+	// Out of memory and out of the registry under its name: only its file is left, as before discovery reads it. The
+	// registry is told of a rename, not a delete (a deleted asset's package is kept as an empty one, which hides its file),
+	// and forgets what it read from the file while the file is moved aside.
+	const FString OldObjectPath = OnDisk->GetPathName();
+	const FString Gone = FString::Printf(TEXT("/Temp/McpPathGateGone_%s"), *FGuid::NewGuid().ToString(EGuidFormats::Digits));
+	Package->Rename(*Gone, nullptr, REN_DontCreateRedirectors | REN_NonTransactional | REN_DoNotDirty);
+	FAssetRegistryModule::AssetRenamed(OnDisk, OldObjectPath);
+	const FString Aside = File + TEXT(".aside");
+	TestTrue(TEXT("its file is moved aside"), IFileManager::Get().Move(*Aside, *File));
+	Registry.ScanModifiedAssetFiles({File});
+	TestTrue(TEXT("and back"), IFileManager::Get().Move(*File, *Aside));
+	TArray<FAssetData> Listed;
+	Registry.GetAssetsByPackageName(FName(*PackageName), Listed, false);
+	TestTrue(TEXT("nothing in memory or the registry names it"), !FindPackage(nullptr, *PackageName) && Listed.Num() == 0);
+	{
+		const McpCapabilityPrincipal::FActiveRequestScope Caller(&Fixture.A);
+		const McpRedirectChain::EVerdict Verdict = McpRedirectChain::Follow(PackageName,
+			[](const FString& Hop) { return McpCapabilityPrincipal::ActiveRequestPermitsPath(Hop); });
+		TestTrue(TEXT("its file is read and the chain leaves the caller's paths"), Verdict == McpRedirectChain::EVerdict::LeavesPaths);
+		TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
+		Payload->SetStringField(TEXT("objectPath"), PackageName);
+		TestTrue(TEXT("a value naming it is refused"), McpResolvedPaths::Refusal(Payload).Contains(TEXT("redirector to content outside")));
+	}
+	Listed.Reset();
+	Registry.GetAssetsByPackageName(FName(*PackageName), Listed, false);
+	TestTrue(TEXT("read from its file, the registry lists it now"), Listed.Num() == 1 && Listed[0].IsRedirector());
 	return true;
 }
 #endif

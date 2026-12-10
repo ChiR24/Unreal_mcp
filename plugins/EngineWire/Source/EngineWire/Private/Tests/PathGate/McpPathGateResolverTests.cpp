@@ -21,12 +21,14 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPathGateRootingTest, "EngineWire.PathGate.R
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 // Rooting is where a handler reads a relative value or a bare name as content: a path-restricted caller's roots inside
-// its folder or the engine's own, or is refused with a reason a message names. A full path is the gate's to judge.
+// its folder or the engine's own, or is refused with a reason a message names, whether or not anything is there. A
+// full path is the gate's to judge.
 bool FMcpPathGateRootingTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
 	FMcpPathGateFixture Fixture;
 	const FString Theirs = FMcpPathGateFixture::Relative(Fixture.TeamB) + TEXT("/M_Theirs");
+	const FString Material = FMcpPathGateFixture::PathOf(Fixture.Make<UMaterial>(Fixture.TeamB, TEXT("M_PathGateRooted")));
 	const FString Ours = FMcpPathGateFixture::Relative(Fixture.TeamA) + TEXT("/M_Ours");
 	{
 		const McpCapabilityPrincipal::FActiveRequestScope Caller(&Fixture.A);
@@ -38,8 +40,17 @@ bool FMcpPathGateRootingTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("its own folder"), SanitizeProjectRelativePath(Ours), Fixture.TeamA + TEXT("/M_Ours"));
 		TestEqual(TEXT("the engine's own content"), SanitizeProjectRelativePath(TEXT("Engine/BasicShapes/Cube")), FString(TEXT("/Engine/BasicShapes/Cube")));
 		TestEqual(TEXT("a full path is left to the gate"), SanitizeProjectRelativePath(Fixture.TeamB + TEXT("/M_Theirs")), Fixture.TeamB + TEXT("/M_Theirs"));
+		// The rooting every handler shares holds the same: their asset or nothing there, neither is rooted.
+		TestTrue(TEXT("their folder is not rooted, asset there or not"),
+			McpRootedContentPath(Theirs).IsEmpty() && McpRootedContentPath(FMcpPathGateFixture::Relative(Material)).IsEmpty());
+		TestEqual(TEXT("its own folder is"), McpRootedContentPath(Ours), Fixture.TeamA + TEXT("/M_Ours"));
+		TestEqual(TEXT("the engine's own content is"), McpRootedContentPath(TEXT("Engine/BasicShapes/Cube")), FString(TEXT("/Engine/BasicShapes/Cube")));
+		TestEqual(TEXT("a full path is as it was"), McpRootedContentPath(Fixture.TeamB + TEXT("/M_Theirs")), Fixture.TeamB + TEXT("/M_Theirs"));
+		TestTrue(TEXT("nor is a canonical path a handler roots"), McpCanonicalizeContentPath(Theirs, true).IsEmpty());
+		TestEqual(TEXT("a path read from a project setting is rooted"), McpRootedContentPathUnheld(Theirs), Fixture.TeamB + TEXT("/M_Theirs"));
 	}
 	TestEqual(TEXT("an unrestricted caller roots it"), SanitizeProjectRelativePath(Theirs), Fixture.TeamB + TEXT("/M_Theirs"));
+	TestEqual(TEXT("through the shared rooting too"), McpRootedContentPath(Theirs), Fixture.TeamB + TEXT("/M_Theirs"));
 	return true;
 }
 
