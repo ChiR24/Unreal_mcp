@@ -67,7 +67,7 @@ Each builder writes its result; most also answer the verdict of the matching aud
 
 - **Receipt ledger**: the editor tries to append every execute that reaches it or that the policy gate refuses to a BLAKE3 Merkle tree log, with `read_ledger`, `verify_ledger` and `prove_ledger`. A receipt carries its `ledger` block only when that append succeeded. Every editor of a project appends to the one log in turn, each entry at the position it names. A partial line at the log's end (a failed append's bytes that could not be taken back off, or an editor that stopped mid-write) is moved aside to `receipts.torn-*.log` by the next append; a whole line stays and is read as an entry. Other calls answered before they reach the editor (such as an invalid request, a repeated failure, a later page or an idempotent replay) and a call the client cancels before it becomes a task leave no entry.
 - **MCP tasks**: long calls become tasks (MCP 2025-11-25 and the 2026-07-28 extension), kept on disk; `cancel_task` drops a call still queued and stops running work that registered a way to stop (packaging and cooks, UBT runs, lighting and HLOD builds, renders and recordings), and other running work runs to its end. A call Unreal still runs when its client stops waiting is kept as a task, and a `TIMEOUT` says whether the call started and still runs (`started`, `stillRunning`).
-- **Hybrid search**: BM25F plus a dense encoder and a cross-encoder shipped as int8 weights; search takes a `goal`, an `intent` filter and groups first pages by intent. CamelCase names read the same typed whole or spaced (#701).
+- **Hybrid search**: BM25F plus a dense encoder and a cross-encoder shipped as int8 weights; a request that describes what it wants rather than naming it is ranked with weights fitted to such requests; search takes a `goal`, an `intent` filter and groups first pages by intent. CamelCase names read the same typed whole or spaced (#701).
 - **Layout learning**: `learn_layout_style` and `suggest_companions` name what usually goes with a placed prop.
 - **Grammars for local models**: describe returns a GBNF or JSON Schema grammar for a capability's execute call.
 - **Agents sharing one editor**: `lease`, `agent_changes` and `rollback_agent`, which leaves an actor that someone else edited since and names it as a conflict.
@@ -165,10 +165,10 @@ Each builder writes its result; most also answer the verdict of the matching aud
 | Metric | Count |
 |--------|-------|
 | Diff range | `v0.6.1-beta-b..dev` |
-| Commits | 601 (492 without merge commits) |
-| Files changed | 4,366 (4,042 hand-written, not counting generated files, vendored third-party source or the search model files) |
-| Insertions / deletions | 467,099 / 238,759 (hand-written: 280,244 / 56,571; vendored clingo and Manifold: 152,503 / 0; search model files: 30,794 / 0; generated files: 3,558 / 182,188, nearly all of it the TypeScript registry that is no longer tracked) |
-| Hand-written C++ in the plugins | 215,322 / 37,222 in 3,050 files, plus 24,889 / 279 in 288 C++ test files |
+| Commits | 606 (494 without merge commits) |
+| Files changed | 4,367 (4,043 hand-written, not counting generated files, vendored third-party source or the search model files) |
+| Insertions / deletions | 467,188 / 238,762 (hand-written: 280,333 / 56,574; vendored clingo and Manifold: 152,503 / 0; search model files: 30,794 / 0; generated files: 3,558 / 182,188, nearly all of it the TypeScript registry that is no longer tracked) |
+| Hand-written C++ in the plugins | 215,398 / 37,222 in 3,051 files, plus 24,892 / 279 in 288 C++ test files |
 | Capability records | 727 (was 489; 239 new, 1 folded into another) |
 | Callable `{tool, action}` pairs | 1,910 (was 1,658) |
 | C++ domain directories | 55 in the core module, 11 in the domain packs |
