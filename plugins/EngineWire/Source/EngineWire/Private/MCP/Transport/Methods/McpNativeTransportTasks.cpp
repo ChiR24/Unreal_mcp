@@ -95,7 +95,7 @@ bool FMcpNativeTransport::HandleTaskRequest(const FString& Method, const TShared
 		return false;
 	}
 	const McpTaskWire::EEra Era = bSpec2025 ? McpTaskWire::EEra::Spec2025 : McpTaskWire::EEra::Extension;
-	const FString Principal = GetSessionPrincipal(SessionId).Identity;
+	const FString Principal = McpNativeCallOwner(GetSessionPrincipal(SessionId));
 	const auto Reply = [&](const FString& Body) { SendAndClose(Socket, 200, TEXT("application/json"), Body, {}, Origin); };
 	const auto Invalid = [&](const FString& Message) { Reply(FMcpJsonRpc::BuildError(Id, FMcpJsonRpc::ErrorInvalidParams, Message)); };
 	FString TaskId;

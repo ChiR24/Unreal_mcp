@@ -70,6 +70,14 @@ inline FString McpRemoteClientRateKey(const FMcpCapabilityPrincipal& Principal)
     return TEXT("remote:") + Principal.Identity;
 }
 
+// Whose a call's task, idempotency slot and result pages are: the principal's identity, marked with the remote door for
+// an app signed in from outside. A scoped token sent through both doors is two callers, so neither lists, reads, cancels
+// or replays what the other started. A local caller's key is its identity, as before.
+inline FString McpNativeCallOwner(const FMcpCapabilityPrincipal& Principal)
+{
+    return Principal.bRemote ? TEXT("remote:") + Principal.Identity : Principal.Identity;
+}
+
 // The principal the request this thread serves was resolved to, and the session it was checked against. While it is
 // in place, FMcpNativeTransport::GetSessionPrincipal answers with it for that session, so the request is authorized and
 // dispatched as itself, never as what a concurrent request on the same session stored. Scopes nest: the previous one

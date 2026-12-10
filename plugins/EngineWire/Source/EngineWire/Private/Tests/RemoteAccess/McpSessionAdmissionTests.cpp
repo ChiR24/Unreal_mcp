@@ -156,6 +156,10 @@ bool FMcpSessionPrincipalTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("an app from outside has one rate window, whatever its sessions or client says"),
 		McpRemoteClientRateKey(Narrowed), McpRemoteClientRateKey(Remote));
 	TestNotEqual(TEXT("and its own"), McpRemoteClientRateKey(Principal(TEXT("oauth:grant-b"), true)), McpRemoteClientRateKey(Remote));
+
+	TestEqual(TEXT("this machine's calls belong to its identity, as before"), McpNativeCallOwner(Local), Local.Identity);
+	TestNotEqual(TEXT("the same token through the remote door owns its calls apart"),
+		McpNativeCallOwner(Remote), McpNativeCallOwner(Local));
 	return true;
 }
 #endif

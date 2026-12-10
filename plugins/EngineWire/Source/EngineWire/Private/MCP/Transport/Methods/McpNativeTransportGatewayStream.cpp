@@ -59,7 +59,7 @@ void FMcpNativeTransport::StreamToolCall(
 		McpPrequeueGate::ForgetRequestPrincipal(RequestId);
 	};
 	bool bPendingLimitReached = false;
-	Conn->Principal = GetSessionPrincipal(SessionId).Identity; // before the call is visible: a task may outlive its session
+	Conn->Principal = McpNativeCallOwner(GetSessionPrincipal(SessionId)); // before the call is visible: a task may outlive its session
 	{
 		FScopeLock ConnectionLock(&SSEConnectionsMutex);
 		int32 SessionPendingCount = 0;
