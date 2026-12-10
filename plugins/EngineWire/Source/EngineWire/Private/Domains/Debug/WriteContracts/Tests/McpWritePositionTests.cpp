@@ -161,6 +161,27 @@ bool FMcpWritePositionTest::RunTest(const FString& Parameters)
         TestFalse(TEXT("a setting every call that read settings met the same way splits nothing"), Mined.ContainsByPredicate([](const FContract& C) { return C.Guard == TEXT("@env/r.Editor.Theme"); }));
     }
     {
+        // As many mobilities asked for as a quarter of the calls that asked for none: still calls outside the claim's
+        // domain, not a split of it (the claim stands where no mobility is asked for).
+        TArray<FStoredSample> Rigs = Graphs(true, 40);
+        for (int32 I = 0; I < Rigs.Num(); ++I)
+        {
+            const bool bLumen = I % 2 == 0;
+            Rigs[I].Vars.Add(EnvRead, MakeShared<FJsonValueNumber>(bLumen ? 2 : 1));
+            if (bLumen) Rigs[I].Vars.Add(TEXT("@env/r.DynamicGlobalIlluminationMethod"), MakeShared<FJsonValueString>(TEXT("1")));
+            const bool bAsked = I % 8 == 0 || I % 8 == 2;
+            if (bAsked) Rigs[I].Vars.Add(TEXT("in.lightMobility"), MakeShared<FJsonValueString>(I % 16 < 8 ? TEXT("static") : TEXT("stationary")));
+            Rigs[I].Objects[0].Set.Add(TEXT("Mobility"), MakeShared<FJsonValueString>(bAsked ? (I % 16 < 8 ? TEXT("Static") : TEXT("Stationary")) : bLumen ? TEXT("Movable") : TEXT("Stationary")));
+        }
+        Mining::FScopes Scopes;
+        Scopes.Add(FString(), Rigs);
+        FMineOptions Options;
+        TArray<FContract> Mined;
+        MineCapability(Scopes, Options, Mined);
+        const FContract* Movable = Mined.FindByPredicate([](const FContract& C) { return C.Kind == TEXT("const") && C.Var == TEXT("@in.blueprintPath/Mobility") && C.Value.IsValid() && C.Value->AsString() == TEXT("Movable"); });
+        TestTrue(TEXT("many mobilities asked for lie outside the movable claim, which stands"), Movable && Movable->Guard == TEXT("@env/r.DynamicGlobalIlluminationMethod"));
+    }
+    {
         // A parent panel the walk reached through a widget's slot: its opacity 1 is the panel class's own default, so no
         // call established it; its 0.5 visibility opacity is not.
         TArray<FStoredSample> Children = Graphs(true);
