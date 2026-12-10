@@ -116,6 +116,8 @@ struct FMcpIrApplyResult
 	/** The op that failed (-1 when all applied) and why. */
 	int32 FailedOp = -1;
 	FString Error;
+	/** The failed op's error code when it was refused rather than failing (REMOTE_NOT_PERMITTED, ...); empty otherwise. */
+	FString ErrorCode;
 
 	/** An op's node id as the family knows it: the id an earlier AddNode of this apply made for it, else the id itself. */
 	FString Resolve(const FString& Id) const

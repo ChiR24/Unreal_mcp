@@ -49,6 +49,17 @@ page says so, and a new link avoids the approval.
   run its C# build rules, `.Build.cs` and `.Target.cs`); and the console commands that compile or load native code
   (`LiveCoding` and its `LiveCoding.*` commands and variables, `Module`). Blueprints and materials it edits still
   compile in the editor, as they do for any client.
+- For the same reason it cannot place, retarget or wire a Blueprint call that runs code of its choosing whenever the
+  Blueprint runs (a construction script as soon as its actor is placed): Python's `Execute Python Command`, its
+  advanced form, `Execute Python Script` and its node, `Force Enable Python At Runtime`; `Execute Console Command` and
+  the Console Variables Editor's calls that run commands or set variables by name; `Launch URL` and `Launch External
+  Url`; and `Execute Tool` of the AI assistant toolsets (`REMOTE_NOT_PERMITTED`). That holds in every graph edit: adding a node, a node written from code or a
+  graph patch, a node pointed at another function, and a value or wire given to such a call's inputs. A local caller
+  needs what `execute_python` needs: no folder limit (`PATH_NOT_PERMITTED`) and the `destructive` scope
+  (`SCOPE_NOT_GRANTED`).
+- Python's own settings (startup scripts, script folders, remote execution) are held to the same rule in
+  `set_project_setting` and `set_preferences`, and neither sets a `LiveCoding` or `Module` console variable for a remote
+  app, as `console_command` does not.
 - It cannot make links, list or sign out apps, or change settings: those need `admin`, which only your own token holds.
 - It is listed two tools: `unreal` (marked as changing the editor) and `unreal_look` (marked `readOnlyHint`; search,
   describe, and execute of capabilities whose effect is `read`). ChatGPT uses `readOnlyHint` to classify a tool: by

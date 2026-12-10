@@ -2,6 +2,7 @@
 
 #include "Domains/AssetWorkflow/GraphIr/McpGraphIrEdGraph.h"
 
+#include "Core/Security/McpCodeRunningCalls.h"
 #include "Domains/AssetWorkflow/GraphIr/McpGraphIrCore.h"
 #include "EdGraph/EdGraph.h"
 #include "EdGraph/EdGraphNode.h"
@@ -87,6 +88,12 @@ bool FMcpEdGraphIrAdapter::ApplyOne(UObject& Asset, UEdGraph& Graph, const FMcpI
 	if (Op.Op == EMcpIrOp::AddNode)
 	{
 		UEdGraphNode* Node = Add(Asset, Graph, Op, Result.Error);
+		// A call that runs code (pasted or named) is held to what that code takes: McpCodeRunningCalls.
+		if (Node && McpCodeRunningCalls::Refuse(Node, Result.Error, Result.ErrorCode))
+		{
+			Remove(Asset, Graph, *Node);
+			return false;
+		}
 		if (Node)
 		{
 			Result.Added.Add(Op.Node, Node->NodeGuid.ToString(EGuidFormats::Digits));
@@ -97,6 +104,12 @@ bool FMcpEdGraphIrAdapter::ApplyOne(UObject& Asset, UEdGraph& Graph, const FMcpI
 	if (!Node)
 	{
 		Result.Error = FString::Printf(TEXT("no node %s in %s"), *Op.Node, *Graph.GetName());
+		return false;
+	}
+	// Its value or wire chooses what such a call runs.
+	UEdGraphNode* Fed = Op.Op == EMcpIrOp::SetDefault ? Node : Op.Op == EMcpIrOp::Connect ? FindNode(Graph, Result.Resolve(Op.ToNode)) : nullptr;
+	if (Fed && McpCodeRunningCalls::Refuse(Fed, Result.Error, Result.ErrorCode))
+	{
 		return false;
 	}
 	Node->Modify();
