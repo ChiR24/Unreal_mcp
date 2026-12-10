@@ -131,6 +131,9 @@ public:
     bool bWarningMessagesTruncated = false;
     uint32 CapturingThreadId = 0;
     bool bActive = false;
+    // A handled ensure's report being read (McpEnsureReport::Classify), and the warning it became.
+    uint8 EnsureReportState = 0;
+    int32 EnsureWarning = INDEX_NONE;
 
     void Reset();
   };
@@ -144,6 +147,8 @@ public:
   bool HasCapturedErrors() const;
   int32 GetCapturedErrorCount() const;
   TArray<FString> GetCapturedErrorMessages() const;
+  // The warnings captured so far, sanitized as a reply lists them: a step that answers later carries them to its script.
+  TArray<FString> GetCapturedWarningMessages() const;
   // What the request running now captured so far: a script that waits on a step keeps what this bracket's reply would
   // have said of it, for the reply a later bracket sends.
   FRequestErrorCapture CopyErrorCapture() const;

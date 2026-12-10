@@ -184,7 +184,7 @@ bool HandleProjectSettingsAction(const FString &LowerSub,
         TEXT("engineVersion"),
         FEngineVersion::Current().ToString(EVersionComponent::Minor));
     SettingsObj->SetStringField(TEXT("projectName"), FApp::GetProjectName());
-    SettingsObj->SetStringField(TEXT("projectDir"), FPaths::ProjectDir());
+    SettingsObj->SetStringField(TEXT("projectDir"), FPaths::ConvertRelativePathToFull(FPaths::ProjectDir()));
     if (UClass *MapsClass = ResolveSettingsClass(TEXT("/Script/EngineSettings.GameMapsSettings"))) {
       int32 Count = 0;
       SettingsObj->SetObjectField(TEXT("maps"), ExportConfigProperties(MapsClass, Count));

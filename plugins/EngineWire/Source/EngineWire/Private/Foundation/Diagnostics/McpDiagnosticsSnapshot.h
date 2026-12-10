@@ -137,6 +137,7 @@ private:
 	FString CachedRoot;
 	bool bRootCached = false;
 
+	// This editor run, made once; EnsureInstanceAttributionLocked stamps it on State, which is what is written and shown.
 	FString InstanceId;
 	int32 Pid = 0;
 	FString StartTimeUtc;

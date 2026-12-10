@@ -1,6 +1,7 @@
 #include "Domains/Scripts/McpScript.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Editor.h"
 #include "Engine/World.h"
 #include "EngineWireSubsystem.h"
@@ -153,6 +154,25 @@ bool FMcpScriptTest::RunTest(const FString& Parameters)
         TestFalse(TEXT("the false condition stops it"), Cond.Run(Held));
         TestEqual(TEXT("with EXPECTATION_FAILED"), Cond.ErrorCode, FString(TEXT("EXPECTATION_FAILED")));
         TestTrue(TEXT("on the line of the false one"), Cond.Error.Contains(TEXT("Line 3")));
+    }
+
+    // A step that answered later: the warnings the engine logged in its own brackets come with its reply, kept by line.
+    {
+        FRunLimits Soon;
+        Soon.DeadlineSeconds = FPlatformTime::Seconds() + 5.0;
+        FRunner Waited(*Subsystem, TEXT("script-test-waited"), nullptr, FMcpCapabilityPrincipal(), None, Soon);
+        FStep& Step = Waited.Steps.AddDefaulted_GetRef();
+        Step.Line = 2;
+        Step.Capability = TEXT("asset.import");
+        Waited.Waiting = TEXT("script-test-waited#step1");
+        FMcpCapturedResponse Reply;
+        Reply.bCaptured = Reply.bSuccess = Reply.bInRequest = true;
+        Reply.Result = MakeShared<FJsonObject>();
+        Reply.LoggedWarnings.Add(TEXT("[ensure] the engine noted a failed assumption of its own and carried on: UVs.IsValidIndex"));
+        TestTrue(TEXT("the step that answered later succeeds"), Waited.Resume(Reply) && Step.bSuccess);
+        TestEqual(TEXT("and its engine warning is the script's"), Waited.Warnings.Num(), 1);
+        TestEqual(TEXT("by line"), Waited.Warnings.Num() == 1 ? Waited.Warnings[0] : FString(),
+                  FString(TEXT("line 2 (asset.import): [ensure] the engine noted a failed assumption of its own and carried on: UVs.IsValidIndex")));
     }
 
     // A deadline already past stops at the first statement, call or not.

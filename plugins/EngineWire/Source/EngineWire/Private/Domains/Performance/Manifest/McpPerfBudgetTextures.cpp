@@ -10,6 +10,7 @@
 #include "Components/PrimitiveComponent.h"
 #include "Engine/Texture.h"
 #include "Foundation/Budget/McpBudgetManifest.h"
+#include "Foundation/BridgeHelpers/Assets/McpTextureBuilds.h"
 #include "Foundation/BridgeHelpers/Responses/McpResponseVerify.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsTransforms.h"
 #include "Materials/MaterialInterface.h"
@@ -81,6 +82,9 @@ void AuditTextures(FBudgetRead& Read, UWorld* World, const McpBudgetManifest::FR
             Used.FindOrAdd(Texture, Actor);
         }
     });
+    TArray<const UTexture*> Referenced;
+    Used.GetKeys(Referenced);
+    McpFinishTextureBuilds(Referenced);
     TArray<FEntry> Entries;
     int32 NotBuilt = 0;
     double TotalBytes = 0.0;
