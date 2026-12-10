@@ -40,10 +40,21 @@ describe('intent families', () => {
   it('places every read that audits, verifies or proves under verify.prove', () => {
     for (const record of ALL_CAPABILITY_RECORDS) {
       const action = String(record.id).slice(String(record.id).lastIndexOf('.') + 1);
-      if (record.behavior.effect === 'read' && /^(?:audit|verify|prove|validate|lint|check)_/u.test(action)) {
+      if (record.behavior.effect === 'read' && /^(?:audit|verify|prove|validate|lint|check|test)_/u.test(action)) {
         expect(record.discovery.intent, record.id).toBe('verify.prove');
       }
     }
+  });
+
+  it('keeps a check that changes only the running game under verify.prove', () => {
+    const playOnly = ALL_CAPABILITY_RECORDS.filter((record) => record.availability.editorStates.length > 0
+      && record.availability.editorStates.every((state) => state === 'pie')
+      && /\.(?:audit|verify|prove|validate|lint|check|test)_|_playtest$/u.test(String(record.id)));
+    expect(playOnly.map((record) => String(record.id))).toEqual(expect.arrayContaining([
+      'manage_ai.run_bot_playtest', 'manage_character.verify_gameplay_camera', 'manage_sequence.verify_photo_mode',
+      'manage_networking.test_rollback', 'manage_networking.test_corrections', 'animation_physics.test_collapse',
+    ]));
+    for (const record of playOnly) expect(record.discovery.intent, record.id).toBe('verify.prove');
   });
 
   it('derives the same family a record carries', () => {
