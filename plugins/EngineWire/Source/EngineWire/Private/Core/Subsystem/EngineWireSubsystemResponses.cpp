@@ -168,6 +168,8 @@ void UEngineWireSubsystem::SendAutomationResponse(
             EffectiveResult->SetBoolField(TEXT("gamePaused"), true);
         }
     }
+    // A reply sent after its handler returned (explore_level's, from a ticker) can be the client's first successful one too.
+    else if (bSuccess) { EffectiveResult = McpChangeJournal::WithRestartNotice(RequestId, EffectiveResult); }
     // What the call expects (options.expect) is judged once its own warnings are in; a failed call judges nothing.
     if (bSuccess) { McpContracts::AddExpectations(RequestId, EffectiveResult); }
     else { McpContracts::Forget(RequestId); }

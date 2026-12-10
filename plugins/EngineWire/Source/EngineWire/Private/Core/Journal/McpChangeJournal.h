@@ -40,10 +40,13 @@ void EndRequest();
 void AddUserChangeWarning(const FString& RequestId, const TSharedPtr<FJsonObject>& Result);
 
 /**
- * On a client's first reply after the editor restarted (once per client and run): one warning saying so, when its
- * previous call was, and which packages it had left unsaved then, each back at its last save or gone if never saved.
+ * On a client's first successful reply after the editor restarted (once per client and run): one warning saying so, when
+ * its previous call was, and which packages it had left unsaved then, each back at its last save or gone if never saved.
  */
 void AddRestartNotice(const FString& RequestId, const TSharedPtr<FJsonObject>& Result);
+/** The same for a reply sent after its request's handler returned (a ticker's, a delegate's): Result itself when no notice
+ *  is due, else a copy of it (or a result of its own) that carries one. */
+TSharedPtr<FJsonObject> WithRestartNotice(const FString& RequestId, const TSharedPtr<FJsonObject>& Result);
 
 /** The asset packages the running request RequestId changed so far (made, edited, saved, renamed); none for another. */
 void AssetsChangedBy(const FString& RequestId, TArray<FString>& OutPackages);

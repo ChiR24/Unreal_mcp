@@ -4,8 +4,11 @@
 // it lost, a client with none hears of the restart alone, a client two gone processes both left hears what each took, a
 // client new to this run hears nothing, this process's own record carries a client not heard from yet and replaces the
 // gone processes' records at once, a record an earlier process with this pid left or one a stopped editor had taken is
-// told too, one this run took already is not told twice, and the same process starting the journal again tells no one.
-// Which program runs at a record's pid is matched by name, so an editor's command-line variant is another program.
+// told too, and a reply sent after its handler returned tells as well. The same process starting the journal again (the
+// subsystem made anew) tells no client twice and still tells one whose replies failed, keeps what its clients left
+// unsaved until it is saved, tells a record it took that its own record does not hold yet and drops one it holds, and
+// takes a record whose taker's pid another program runs now. Which program runs at a record's pid is matched by name,
+// so an editor's command-line variant is another program.
 
 #include "Core/Journal/McpChangeJournal.h"
 
@@ -21,6 +24,9 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Guid.h"
 #include "Misc/Paths.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "UObject/Package.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpChangeJournalRestartNoticeTest, "EngineWire.Core.ChangeJournal.RestartNotice",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -41,6 +47,42 @@ TArray<FString> Call(const FString& Identity, const FString& RequestId)
     TArray<FString> Warnings;
     Result->TryGetStringArrayField(TEXT("warnings"), Warnings);
     return Warnings;
+}
+
+// One request by Identity that failed: its reply carried nothing.
+void Fail(const FString& Identity, const FString& RequestId)
+{
+    FMcpCapabilityPrincipal Principal;
+    Principal.Identity = Identity;
+    const McpCapabilityPrincipal::FActiveRequestScope Scope(&Principal);
+    McpChangeJournal::BeginRequest(RequestId, TEXT("inspect get_editor_state"));
+    McpChangeJournal::EndRequest();
+}
+
+// A change by Identity's call to the package Package.
+void Change(const FString& Identity, FName Package)
+{
+    using namespace McpChangeJournal;
+    FMcpCapabilityPrincipal Principal;
+    Principal.Identity = Identity;
+    const McpCapabilityPrincipal::FActiveRequestScope Scope(&Principal);
+    BeginRequest(TEXT("restart-notice-change"), TEXT("manage_asset set_metadata"));
+    Touch(PackageEntry(Package), JournalModified);
+    EndRequest();
+}
+
+// The record at File, with Taken named as records it holds.
+void NameTaken(const FString& File, const FString& Taken)
+{
+    FString Text;
+    TSharedPtr<FJsonObject> Json;
+    if (FFileHelper::LoadFileToString(Text, *File) && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Json) && Json.IsValid())
+    {
+        Json->SetArrayField(TEXT("taken"), {MakeShared<FJsonValueString>(Taken)});
+        Text.Reset();
+        FJsonSerializer::Serialize(Json.ToSharedRef(), TJsonWriterFactory<>::Create(&Text));
+        FFileHelper::SaveStringToFile(Text, *File);
+    }
 }
 
 FString Row(const TCHAR* Identity, const TCHAR* Unsaved, int32 Count, const TCHAR* LastCall = TEXT("2026-01-01T09:30:00.000Z"))
@@ -71,21 +113,27 @@ bool FMcpChangeJournalRestartNoticeTest::RunTest(const FString& Parameters)
     State.RequestDepth = 0;
     State.RequestId.Reset();
     StopRunRecord(true); // the editor's own record is written now and read back at the end
+    // The test runs on a journal of its own, as a subsystem made anew would: the editor's is put back at the end.
+    FJournalState Live = MoveTemp(State);
+    State = FJournalState();
 
     const FString Dir = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("MCP"), TEXT("Tests"),
         FString::Printf(TEXT("restart-notice-%s"), *FGuid::NewGuid().ToString(EGuidFormats::Digits)));
     const FString Own = FPaths::Combine(Dir, FString::Printf(TEXT("%u.json"), FPlatformProcess::GetCurrentProcessId()));
-    // An earlier editor process left three clients: one with unsaved work, one with none, one silent. Another gone
-    // process left a fourth client that the first one also had.
+    // An earlier editor process left clients: one with unsaved work, one with none, one silent, one whose first reply
+    // fails and one answered late. Another gone process left a client that the first one also had.
     using McpRestartNoticeTest::Row;
     const FString Gone = McpRestartNoticeTest::GoneRun(Dir, 2147483646u, FString::Join(TArray<FString>{
         Row(TEXT("scoped:restart-a"), TEXT("\"/Game/_McpScratch/McpRestartNeverSaved\",\"/Engine/BasicShapes/Cube\""), 3),
         Row(TEXT("scoped:restart-b"), TEXT(""), 0),
         Row(TEXT("scoped:restart-d"), TEXT("\"/Game/_McpScratch/McpRestartLater\""), 1),
-        Row(TEXT("scoped:restart-e"), TEXT("\"/Game/_McpScratch/McpRestartFirst\""), 1) }, TEXT(",")));
+        Row(TEXT("scoped:restart-e"), TEXT("\"/Game/_McpScratch/McpRestartFirst\""), 1),
+        Row(TEXT("scoped:restart-k"), TEXT("\"/Game/_McpScratch/McpRestartFailed\""), 1),
+        Row(TEXT("scoped:restart-m"), TEXT("\"/Game/_McpScratch/McpRestartLate\""), 1) }, TEXT(",")));
     const FString Gone2 = McpRestartNoticeTest::GoneRun(Dir, 2147483645u,
         Row(TEXT("scoped:restart-e"), TEXT("\"/Game/_McpScratch/McpRestartSecond\""), 1, TEXT("2026-01-01T09:45:00.000Z")));
-    // An earlier process that had this pid; a record a stopped editor had taken; one this run has taken already.
+    // An earlier process that had this pid; a record a stopped editor had taken; one this run has taken already, that its
+    // own record does not hold yet.
     const uint32 Pid = FPlatformProcess::GetCurrentProcessId();
     const FString Mine = FApp::GetInstanceId().ToString(EGuidFormats::Digits);
     McpRestartNoticeTest::GoneRun(Dir, Pid, Row(TEXT("scoped:restart-f"), TEXT("\"/Game/_McpScratch/McpRestartSamePid\""), 1));
@@ -122,7 +170,27 @@ bool FMcpChangeJournalRestartNoticeTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("a client of an earlier process that had this pid is told"), SamePid.Num() == 1 && SamePid[0].Contains(TEXT("McpRestartSamePid")));
     const TArray<FString> Taken = Call(TEXT("scoped:restart-g"), TEXT("restart-notice-g1"));
     TestTrue(TEXT("a client of a record a stopped editor had taken is told"), Taken.Num() == 1 && Taken[0].Contains(TEXT("McpRestartTaken")));
-    TestEqual(TEXT("a client of a record this run took already is not told again"), Call(TEXT("scoped:restart-h"), TEXT("restart-notice-h1")).Num(), 0);
+    const TArray<FString> NotHeld = Call(TEXT("scoped:restart-h"), TEXT("restart-notice-h1"));
+    TestTrue(TEXT("a client of a record this run took that its own record did not hold yet is told"),
+        NotHeld.Num() == 1 && NotHeld[0].Contains(TEXT("You had left nothing unsaved then.")));
+
+    // A reply sent after its handler returned (a ticker's) carries the notice, on a result of its own; the next does not.
+    McpRestartNoticeTest::Fail(TEXT("scoped:restart-m"), TEXT("restart-notice-m1"));
+    const TSharedPtr<FJsonObject> Sent = MakeShared<FJsonObject>();
+    Sent->SetStringField(TEXT("stopped"), TEXT("seconds"));
+    const TSharedPtr<FJsonObject> Late = WithRestartNotice(TEXT("restart-notice-m1"), Sent);
+    TArray<FString> LateWarnings;
+    TestTrue(TEXT("a reply sent later tells of the restart"), Late.IsValid() && Late->TryGetStringArrayField(TEXT("warnings"), LateWarnings) &&
+        LateWarnings.Num() == 1 && LateWarnings[0].Contains(TEXT("McpRestartLate (never saved: gone)")) && Late->HasField(TEXT("stopped")));
+    TestFalse(TEXT("on a copy: the handler's result is left as it was"), Sent->HasField(TEXT("warnings")));
+    McpRestartNoticeTest::Fail(TEXT("scoped:restart-m"), TEXT("restart-notice-m2"));
+    TestTrue(TEXT("a later reply sent late carries none"), WithRestartNotice(TEXT("restart-notice-m2"), nullptr) == nullptr);
+
+    // A client whose first reply failed, and one whose call left a package unsaved, before the journal starts again.
+    McpRestartNoticeTest::Fail(TEXT("scoped:restart-k"), TEXT("restart-notice-k1"));
+    UPackage* Kept = CreatePackage(*FString::Printf(TEXT("/Game/_McpScratch/McpRestartKept%s"), *FGuid::NewGuid().ToString(EGuidFormats::Digits)));
+    Kept->SetDirtyFlag(true);
+    McpRestartNoticeTest::Change(TEXT("scoped:restart-a"), Kept->GetFName());
 
     // The program at a record's pid: matched by name, folder, extension and case aside; a name the system would not
     // give counts as the same program.
@@ -143,15 +211,57 @@ bool FMcpChangeJournalRestartNoticeTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("the record names this run's clients"), Written.Contains(TEXT("scoped:restart-a")) && Written.Contains(TEXT("scoped:restart-c")));
     TestTrue(TEXT("and carries the client not heard from yet"), Written.Contains(TEXT("/Game/_McpScratch/McpRestartLater")));
     TestTrue(TEXT("with what it lost then, not what this run told"), !Written.Contains(TEXT("McpRestartNeverSaved")));
+    TestTrue(TEXT("and the package this run's client left unsaved, with its file"), Written.Contains(TEXT("\"files\"")) && Written.Contains(Kept->GetName()));
 
-    // This process starting the journal again goes on with the same run: its clients hear nothing, the silent one still will.
+    // This process starting the journal again (a journal of its own again) goes on with the same run: its clients hear
+    // nothing, the silent one and the one whose reply failed still will. A record this run took that its own record
+    // names is held there; a record taken by a pid another program runs now is no live editor's.
+    State = FJournalState();
+    const FString Held = McpRestartNoticeTest::GoneRun(Dir, 2147483641u, Row(TEXT("scoped:restart-i"), TEXT(""), 0),
+        TEXT("0"), FString::Printf(TEXT("2147483641.json.taken-%u-%s-%s"), Pid, *Mine, *RestartParts::OwnProgram()));
+    McpRestartNoticeTest::NameTaken(Own, FPaths::GetCleanFilename(Held));
+#if PLATFORM_LINUX || PLATFORM_MAC
+    uint32 OtherPid = 0;
+    FProcHandle Other = FPlatformProcess::CreateProc(TEXT("/bin/sleep"), TEXT("60"), false, true, true, &OtherPid, 0, nullptr, nullptr);
+    const FString Reused = McpRestartNoticeTest::GoneRun(Dir, 2147483640u, Row(TEXT("scoped:restart-j"), TEXT(""), 0),
+        TEXT("0"), FString::Printf(TEXT("2147483640.json.taken-%u-0-UnrealEditor"), OtherPid));
+    const FString Running = McpRestartNoticeTest::GoneRun(Dir, 2147483639u, Row(TEXT("scoped:restart-l"), TEXT(""), 0),
+        TEXT("0"), FString::Printf(TEXT("2147483639.json.taken-%u-0-sleep"), OtherPid));
+#endif
     StartRunRecord(Dir);
     TestEqual(TEXT("the same process starting again tells its own clients nothing"), Call(TEXT("scoped:restart-a"), TEXT("restart-notice-a3")).Num(), 0);
     const TArray<FString> Later = Call(TEXT("scoped:restart-d"), TEXT("restart-notice-d1"));
     TestTrue(TEXT("the client not told yet still is"), Later.Num() == 1 && Later[0].Contains(TEXT("McpRestartLater (never saved: gone)")));
+    const TArray<FString> Failed = Call(TEXT("scoped:restart-k"), TEXT("restart-notice-k2"));
+    TestTrue(TEXT("so is the one whose first reply failed"), Failed.Num() == 1 && Failed[0].Contains(TEXT("McpRestartFailed (never saved: gone)")));
+    TestEqual(TEXT("a client of a record this run took and holds is not told again"), Call(TEXT("scoped:restart-i"), TEXT("restart-notice-i1")).Num(), 0);
+    TestFalse(TEXT("and that record goes"), FPaths::FileExists(Held));
+#if PLATFORM_LINUX || PLATFORM_MAC
+    TestEqual(TEXT("a client of a record a live editor took is left to it"), Call(TEXT("scoped:restart-l"), TEXT("restart-notice-l1")).Num(), 0);
+    TestTrue(TEXT("with its record"), FPaths::FileExists(Running));
+    TestEqual(TEXT("a client of a record taken by a pid another program runs now is told"), Call(TEXT("scoped:restart-j"), TEXT("restart-notice-j1")).Num(), 1);
+    TestFalse(TEXT("and that record is this run's"), FPaths::FileExists(Reused));
+    FPlatformProcess::TerminateProc(Other);
+    FPlatformProcess::WaitForProc(Other);
+    FPlatformProcess::CloseProc(Other);
+#endif
 
-    StopRunRecord(false);
+    // What this run's client left unsaved before the journal started again stays in the record until it is saved.
+    StopRunRecord(true);
+    Written.Reset();
+    FFileHelper::LoadFileToString(Written, *Own);
+    TestTrue(TEXT("the package left unsaved before the journal started again stays in the record"), Written.Contains(Kept->GetName()));
+    StartRunRecord(Dir);
+    Kept->SetDirtyFlag(false); // saved
+    NoteClean(Kept->GetFName());
+    StopRunRecord(true);
+    Written.Reset();
+    FFileHelper::LoadFileToString(Written, *Own);
+    TestTrue(TEXT("and goes once it is saved"), !Written.IsEmpty() && !Written.Contains(Kept->GetName()));
+
     IFileManager::Get().DeleteDirectory(*Dir, false, true);
+    State = MoveTemp(Live);
+    PublishSeq(State.Seq);
     StartRunRecord();
     State.RequestDepth = Depth;
     State.RequestId = RequestId;

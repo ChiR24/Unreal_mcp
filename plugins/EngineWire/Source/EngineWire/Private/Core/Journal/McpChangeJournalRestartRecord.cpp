@@ -2,7 +2,8 @@
 //
 // Reading the restart records: one file per editor process in Saved/MCP/unsaved-by-client/. A record of a process that is
 // gone holds clients to tell, and one editor alone takes it; one of another editor of the project still running is that
-// editor's own.
+// editor's own. A record taken is renamed <pid>.json.taken-<taker pid>-<taker instance>-<taker program> until the
+// taker's own record holds its clients and names it.
 
 #include "Core/Journal/McpChangeJournalRestartRecord.h"
 
@@ -34,6 +35,17 @@ FClientWork ReadWork(const TSharedPtr<FJsonObject>& Row)
     Row->TryGetStringArrayField(TEXT("unsaved"), Work.Unsaved);
     double Count = 0.0;
     Work.UnsavedCount = Row->TryGetNumberField(TEXT("unsavedCount"), Count) ? static_cast<int32>(Count) : Work.Unsaved.Num();
+    const TArray<TSharedPtr<FJsonValue>>* Files = nullptr;
+    for (const TSharedPtr<FJsonValue>& Value : Row->TryGetArrayField(TEXT("files"), Files) && Files ? *Files : TArray<TSharedPtr<FJsonValue>>())
+    {
+        const TSharedPtr<FJsonObject>* File = nullptr;
+        FUnsavedPlace Place;
+        if (Value.IsValid() && Value->TryGetObject(File) && File && (*File)->TryGetStringField(TEXT("place"), Place.Place) &&
+            (*File)->TryGetStringField(TEXT("file"), Place.File))
+        {
+            Work.Files.Add(Place);
+        }
+    }
     return Work;
 }
 
@@ -45,6 +57,18 @@ TSharedRef<FJsonObject> WriteWork(const FString& Identity, const FClientWork& Wo
     Row->SetStringField(TEXT("runStartUtc"), Work.RunStartUtc);
     Row->SetArrayField(TEXT("unsaved"), McpHandlerUtils::ToJsonStringArray(Work.Unsaved));
     Row->SetNumberField(TEXT("unsavedCount"), Work.UnsavedCount);
+    if (Work.Files.Num() > 0)
+    {
+        TArray<TSharedPtr<FJsonValue>> Files;
+        for (const FUnsavedPlace& Place : Work.Files)
+        {
+            const TSharedRef<FJsonObject> File = MakeShared<FJsonObject>();
+            File->SetStringField(TEXT("place"), Place.Place);
+            File->SetStringField(TEXT("file"), Place.File);
+            Files.Add(MakeShared<FJsonValueObject>(File));
+        }
+        Row->SetArrayField(TEXT("files"), Files);
+    }
     return Row;
 }
 
@@ -82,6 +106,11 @@ FString OwnInstance()
     return FApp::GetInstanceId().ToString(EGuidFormats::Digits);
 }
 
+FString OwnProgram()
+{
+    return FPaths::GetBaseFilename(FPlatformProcess::ExecutablePath());
+}
+
 // The process that wrote a record still runs it: another process, running, and still the program that wrote it (a pid
 // the system has given to another program since is no editor). A record without its program was written by this
 // program.
@@ -99,13 +128,16 @@ void AddRows(FRunRecord& Run, const TArray<TSharedPtr<FJsonValue>>& Rows, const 
         FString Identity;
         if (Value.IsValid() && Value->TryGetObject(Row) && Row && (*Row)->TryGetStringField(TEXT("identity"), Identity) && !Identity.IsEmpty())
         {
-            const FClientWork Work = ReadWork(*Row);
+            FClientWork Work = ReadWork(*Row);
+            // This run's own client, with what it left unsaved (its packages are still loaded); an earlier run's, to tell.
             if (!SameRunStart.IsEmpty() && Work.RunStartUtc == SameRunStart)
             {
                 Run.Seen.Add(Identity, Work.LastCallUtc);
+                Run.Kept.FindOrAdd(Identity).Append(Work.Files);
             }
             else
             {
+                Work.Files.Reset();
                 Merge(Run.Previous, Identity, Work);
             }
         }
@@ -115,7 +147,7 @@ void AddRows(FRunRecord& Run, const TArray<TSharedPtr<FJsonValue>>& Rows, const 
 // One record: this process's own (the run goes on), one a gone process left (taken, so that one editor alone tells its
 // clients), or a live editor's (left alone). File is the record's own name; Taken, where a record already taken lies,
 // with the editor that took it.
-void Load(FRunRecord& Run, const FString& File, const FString& Taken, uint32 Taker, const FString& TakerInstance)
+void Load(FRunRecord& Run, const FString& File, const FString& Taken, uint32 Taker, const FString& TakerInstance, const FString& TakerProgram)
 {
     const FString& From = Taken.IsEmpty() ? File : Taken;
     FString Text;
@@ -147,6 +179,9 @@ void Load(FRunRecord& Run, const FString& File, const FString& Taken, uint32 Tak
         if (static_cast<uint32>(Pid) == Own && Instance == OwnInstance() && Old->TryGetStringField(TEXT("runStartUtc"), RunStart))
         {
             Run.StartUtc = RunStart;
+            TArray<FString> Held;
+            Old->TryGetStringArrayField(TEXT("taken"), Held);
+            Run.Held.Append(Held);
             AddRows(Run, *Rows, RunStart);
             return;
         }
@@ -156,17 +191,25 @@ void Load(FRunRecord& Run, const FString& File, const FString& Taken, uint32 Tak
             return;
         }
     }
-    else if (Taker == Own ? TakerInstance == OwnInstance() : FPlatformProcess::IsApplicationRunning(Taker))
+    else if (Taker != Own && OwnerLives(Taker, TakerProgram))
     {
-        // Taken by an editor that still runs, or by this run already (its record holds those clients now).
-        if (Taker == Own)
+        return; // taken by an editor that still runs (a pid the system has given to another program since is none)
+    }
+    else if (Taker == Own && TakerInstance == OwnInstance())
+    {
+        // Taken by this run already: gone once its own record holds those clients and names it, else they are told
+        // from here and it stays until that record is written.
+        if (Run.Held.Contains(FPaths::GetCleanFilename(Taken)))
         {
             IFileManager::Get().Delete(*Taken, false, false, true);
+            return;
         }
+        Run.Taken.Add(Taken);
+        AddRows(Run, *Rows, FString());
         return;
     }
     // Taken by a rename, which one editor alone wins: another editor starting now reads the record no more.
-    const FString Mine = FString::Printf(TEXT("%s.taken-%u-%s"), *File, Own, *OwnInstance());
+    const FString Mine = FString::Printf(TEXT("%s.taken-%u-%s-%s"), *File, Own, *OwnInstance(), *OwnProgram());
     if (!IFileManager::Get().Move(*Mine, *From, false, false, false, true))
     {
         return;
@@ -178,26 +221,32 @@ void Load(FRunRecord& Run, const FString& File, const FString& Taken, uint32 Tak
 
 void LoadFolder(FRunRecord& Run, const FString& Dir)
 {
-    // First a record taken by an editor that stopped before its own record held those clients:
-    // <pid>.json.taken-<taker pid>-<taker instance>. Then the records themselves.
+    // The records first (this run's own names the records it has taken and holds), then the records already taken, as
+    // they were before this run took any: one an editor took that stopped before its own record held those clients.
     TArray<FString> Taken;
     IFileManager::Get().FindFiles(Taken, *FPaths::Combine(Dir, TEXT("*.json.taken-*")), true, false);
     Taken.Sort();
-    for (const FString& Name : Taken)
-    {
-        FString Record, By, Pid, Instance;
-        if (Name.Split(TEXT(".taken-"), &Record, &By) && By.Split(TEXT("-"), &Pid, &Instance) && Pid.IsNumeric())
-        {
-            Load(Run, FPaths::Combine(Dir, Record), FPaths::Combine(Dir, Name), static_cast<uint32>(FCString::Atoi64(*Pid)), Instance);
-        }
-    }
     TArray<FString> Files;
     IFileManager::Get().FindFiles(Files, *FPaths::Combine(Dir, TEXT("*.json")), true, false);
     Files.Sort();
     for (const FString& File : Files)
     {
-        Load(Run, FPaths::Combine(Dir, File), FString(), 0, FString());
+        Load(Run, FPaths::Combine(Dir, File), FString(), 0, FString(), FString());
     }
+    for (const FString& Name : Taken)
+    {
+        // <pid>.json.taken-<taker pid>-<taker instance>[-<taker program>]: an instance has no '-', a program may.
+        FString Record, By, Pid, Rest, Instance, Program;
+        if (Name.Split(TEXT(".taken-"), &Record, &By) && By.Split(TEXT("-"), &Pid, &Rest) && Pid.IsNumeric())
+        {
+            if (!Rest.Split(TEXT("-"), &Instance, &Program))
+            {
+                Instance = Rest;
+            }
+            Load(Run, FPaths::Combine(Dir, Record), FPaths::Combine(Dir, Name), static_cast<uint32>(FCString::Atoi64(*Pid)), Instance, Program);
+        }
+    }
+    Run.Held.Reset();
 }
 
 } // namespace RestartParts

@@ -96,22 +96,29 @@ void AddPlace(const TSharedPtr<FJsonObject>& Row, UPackage* Package, const UWorl
 }
 } // namespace
 
-TMap<FString, TArray<FString>> UnsavedByClient()
+TMap<FString, TArray<FUnsavedPlace>> UnsavedByClient()
 {
     const FJournalState& State = JournalState();
-    TMap<FString, TArray<FString>> Out;
-    const auto Add = [&Out](const FJournalEntry& Entry, FName Package, uint64 CleanSeq, const FString& Place)
+    TMap<FString, TArray<FUnsavedPlace>> Out;
+    TSet<FString> Listed; // client, place and file: a level's thousand actors in one file are one row
+    const auto Add = [&Out, &Listed](const FJournalEntry& Entry, FName Package, uint64 CleanSeq, const FString& Place)
     {
-        const UPackage* Loaded = FindObject<UPackage>(nullptr, *Package.ToString());
+        const FString File = Package.ToString();
+        const UPackage* Loaded = FindObject<UPackage>(nullptr, *File);
         if (!Loaded || !Loaded->IsDirty())
         {
             return;
         }
         for (const FJournalClient& Client : Entry.Clients)
         {
+            bool bListed = true;
             if (Client.LastSeq > CleanSeq)
             {
-                Out.FindOrAdd(Client.Identity).AddUnique(Place);
+                Listed.Add(Client.Identity + TEXT("\n") + Place + TEXT("\n") + File, &bListed);
+            }
+            if (!bListed)
+            {
+                Out.FindOrAdd(Client.Identity).Add({Place, File});
             }
         }
     };

@@ -7,6 +7,7 @@
 
 #include "CoreMinimal.h"
 #include "Containers/Ticker.h"
+#include "Core/Journal/McpChangeJournalState.h"
 #include "Dom/JsonObject.h"
 
 namespace McpChangeJournal
@@ -15,24 +16,29 @@ namespace RestartParts
 {
 constexpr int32 MaxPlacesKept = 20;
 constexpr int32 MaxPlacesNamed = 8;
+constexpr int32 MaxFilesKept = 200;
 constexpr double RefreshSeconds = 10.0;
 
-// A client as a run left it: its latest call, when that run started, and the packages it had left unsaved.
+// A client as a run left it: its latest call, when that run started, and the packages it had left unsaved. This run's
+// own rows also keep the file each place's change is in, for this process starting the journal again.
 struct FClientWork
 {
     FString LastCallUtc;
     FString RunStartUtc;
     TArray<FString> Unsaved;
     int32 UnsavedCount = 0;
+    TArray<FUnsavedPlace> Files;
 };
 
 struct FRunRecord
 {
     FString Path;
     TArray<FString> Taken;               // gone processes' records this run took: removed once its own record holds their clients
+    TSet<FString> Held;                  // as the run is read: the taken records its own record names, by file name
     FString StartUtc;
-    TMap<FString, FClientWork> Previous; // what earlier runs left, by client identity
+    TMap<FString, FClientWork> Previous; // what earlier runs left, by client identity, until the client is told
     TMap<FString, FString> Seen;         // this run's clients, by identity: their latest call
+    TMap<FString, TArray<FUnsavedPlace>> Kept; // what this run's clients left unsaved before the journal started again
     TMap<FString, FString> Pending;      // a client told of nothing yet: the request whose reply tells it
     TSet<FString> Told;
     FString Written;
@@ -48,6 +54,8 @@ TSharedRef<FJsonObject> WriteWork(const FString& Identity, const FClientWork& Wo
  *  extension aside, case ignored; a program the system would not name counts as the same, so no live editor's record is
  *  taken from it. */
 bool SameProgram(const FString& Running, const FString& Recorded);
+/** This process's program, as a record and a taken record's name give it. */
+FString OwnProgram();
 /** Reads the records in the folder: this process's own (the run goes on), those gone processes left (taken by a rename
  *  that one editor alone wins; their clients are to be told), and live editors' (left alone). */
 void LoadFolder(FRunRecord& Run, const FString& Dir);

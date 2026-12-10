@@ -5,8 +5,8 @@
 // their last save (or gone, if never saved), and nothing told it. Each editor process keeps its clients' latest calls and
 // the packages each left unsaved in Saved/MCP/unsaved-by-client/<pid>.json while it runs. The next run takes the records
 // of processes that are gone (never one of another editor of the project still running, and one editor alone takes each),
-// tells each of their clients once, on its first reply, what the restart took, and carries the clients it has not told
-// yet in its own record.
+// tells each of their clients once, on its first successful reply, what the restart took, and carries the clients it has
+// not told yet in its own record, as the earlier run left them.
 
 #include "Core/Journal/McpChangeJournal.h"
 
@@ -31,53 +31,71 @@
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonSerializer.h"
+#include "UObject/Package.h"
 #include "UObject/UObjectGlobals.h"
 
 namespace McpChangeJournal
 {
 namespace RestartParts // named: a unity blob merges files, and anonymous helper names collide
 {
-// This run's clients with what they leave unsaved now, and every earlier client not heard from since. A client that
-// called again but was not told yet (its replies failed) keeps what the earlier restart took beside this run's work.
+// Whether a place this run's client left unsaved before the journal started again still is: its file not saved or
+// opened since, and loaded and unsaved.
+bool StillUnsaved(const FUnsavedPlace& Kept)
+{
+    const UPackage* Loaded = JournalState().CleanByPackage.Contains(FName(*Kept.File)) ? nullptr : FindObject<UPackage>(nullptr, *Kept.File);
+    return Loaded && Loaded->IsDirty();
+}
+
+// This run's clients with what they leave unsaved now, each place with its file; and each earlier run's client not told
+// yet (not heard from since, or its replies failed) as that run left it, in a row of its own: this process starting the
+// journal again reads that row as one to tell still, and this run's as its own.
 TSharedRef<FJsonObject> Build()
 {
     FRunRecord& Run = Record();
-    const TMap<FString, TArray<FString>> Unsaved = UnsavedByClient();
+    const TMap<FString, TArray<FUnsavedPlace>> Unsaved = UnsavedByClient();
     TArray<TSharedPtr<FJsonValue>> Rows;
     for (const TPair<FString, FString>& Client : Run.Seen)
     {
         FClientWork Work;
         Work.LastCallUtc = Client.Value;
         Work.RunStartUtc = Run.StartUtc;
-        const FClientWork* Earlier = Run.Told.Contains(Client.Key) ? nullptr : Run.Previous.Find(Client.Key);
-        if (Earlier)
+        Work.Files = Unsaved.FindRef(Client.Key);
+        if (TArray<FUnsavedPlace>* Kept = Run.Kept.Find(Client.Key))
         {
-            Work.Unsaved = Earlier->Unsaved;
-        }
-        if (const TArray<FString>* Now = Unsaved.Find(Client.Key))
-        {
-            for (const FString& Place : *Now)
+            Kept->RemoveAll([](const FUnsavedPlace& Place) { return !StillUnsaved(Place); });
+            for (const FUnsavedPlace& Place : *Kept)
             {
-                Work.Unsaved.AddUnique(Place);
+                Work.Files.AddUnique(Place);
             }
         }
-        Work.UnsavedCount = Work.Unsaved.Num() + (Earlier ? FMath::Max(0, Earlier->UnsavedCount - Earlier->Unsaved.Num()) : 0);
+        for (const FUnsavedPlace& Place : Work.Files)
+        {
+            Work.Unsaved.AddUnique(Place.Place);
+        }
+        Work.UnsavedCount = Work.Unsaved.Num();
         Work.Unsaved.SetNum(FMath::Min(Work.Unsaved.Num(), MaxPlacesKept));
+        Work.Files.SetNum(FMath::Min(Work.Files.Num(), MaxFilesKept));
         Rows.Add(MakeShared<FJsonValueObject>(WriteWork(Client.Key, Work)));
     }
     for (const TPair<FString, FClientWork>& Client : Run.Previous)
     {
-        if (!Run.Seen.Contains(Client.Key))
+        if (!Run.Told.Contains(Client.Key))
         {
             Rows.Add(MakeShared<FJsonValueObject>(WriteWork(Client.Key, Client.Value)));
         }
     }
+    TArray<FString> Taken;
+    for (const FString& File : Run.Taken)
+    {
+        Taken.Add(FPaths::GetCleanFilename(File));
+    }
     const TSharedRef<FJsonObject> Json = MakeShared<FJsonObject>();
     Json->SetNumberField(TEXT("pid"), static_cast<double>(FPlatformProcess::GetCurrentProcessId()));
     Json->SetStringField(TEXT("instanceId"), FApp::GetInstanceId().ToString(EGuidFormats::Digits));
-    Json->SetStringField(TEXT("program"), FPaths::GetBaseFilename(FPlatformProcess::ExecutablePath()));
+    Json->SetStringField(TEXT("program"), OwnProgram());
     Json->SetStringField(TEXT("runStartUtc"), Run.StartUtc);
     Json->SetArrayField(TEXT("clients"), Rows);
+    Json->SetArrayField(TEXT("taken"), McpHandlerUtils::ToJsonStringArray(Taken));
     return Json;
 }
 
@@ -101,11 +119,19 @@ void Flush(bool bForce)
     {
         Run.Written = MoveTemp(Text);
     }
-    // The gone processes' clients are in this record now. A record that would not go stays listed, for the next write.
+    // The taken records' clients are in this record now, which names them. One that would not go stays listed, for the
+    // next write.
     if (!Run.Written.IsEmpty())
     {
         Run.Taken.RemoveAll([](const FString& File) { return IFileManager::Get().Delete(*File, false, false, true); });
     }
+}
+
+// The client RequestId's reply tells of the restart (game thread: the record is its state), unless a script awaits it.
+const FString* NoticeDue(const FString& RequestId)
+{
+    const FString* Identity = IsInGameThread() && !RequestId.IsEmpty() ? Record().Pending.FindKey(RequestId) : nullptr;
+    return Identity && !FMcpResponseCaptureRegistry::Get().IsCapturing(RequestId) ? Identity : nullptr;
 }
 
 FString Places(const FClientWork& Work)
@@ -180,8 +206,8 @@ void NoteRequestClient(const FString& RequestId)
 void AddRestartNotice(const FString& RequestId, const TSharedPtr<FJsonObject>& Result)
 {
     RestartParts::FRunRecord& Run = RestartParts::Record();
-    const FString* Identity = Run.Pending.FindKey(RequestId);
-    if (!Identity || !Result.IsValid() || RequestId.IsEmpty() || FMcpResponseCaptureRegistry::Get().IsCapturing(RequestId))
+    const FString* Identity = RestartParts::NoticeDue(RequestId);
+    if (!Identity || !Result.IsValid())
     {
         return;
     }
@@ -199,5 +225,20 @@ void AddRestartNotice(const FString& RequestId, const TSharedPtr<FJsonObject>& R
     Run.Told.Add(Client);
     Run.Pending.Remove(Client);
     Run.bDirty = true;
+}
+
+TSharedPtr<FJsonObject> WithRestartNotice(const FString& RequestId, const TSharedPtr<FJsonObject>& Result)
+{
+    if (!RestartParts::NoticeDue(RequestId))
+    {
+        return Result;
+    }
+    const TSharedPtr<FJsonObject> Told = MakeShared<FJsonObject>();
+    if (Result.IsValid())
+    {
+        Told->Values = Result->Values;
+    }
+    AddRestartNotice(RequestId, Told);
+    return Told;
 }
 } // namespace McpChangeJournal

@@ -130,9 +130,16 @@ bool IsJournalledPackage(const FString& Name);
 void ForgetActorsOf(const UWorld* World);
 /** Hands Seq to the transports' threads (LatestSeq); the journal itself stays game-thread state. */
 void PublishSeq(uint64 Seq);
+/** A place a client left unsaved (a package, an actor's named by its level) and the file its change is in. */
+struct FUnsavedPlace
+{
+    FString Place;
+    FString File;
+    bool operator==(const FUnsavedPlace& Other) const { return Place == Other.Place && File == Other.File; }
+};
 /** Each client's unsaved changes now (McpChangeJournalUnsaved.cpp): the packages, by name, that a call of theirs changed
- *  since the package was last saved, an actor's named by its level. */
-TMap<FString, TArray<FString>> UnsavedByClient();
+ *  since the package was last saved, an actor's named by its level, each with the file whose save takes it back. */
+TMap<FString, TArray<FUnsavedPlace>> UnsavedByClient();
 /**
  * What each client left unsaved, kept on disk for the next editor run (McpChangeJournalRestart.cpp), one record per
  * editor process: Start takes the records of processes that are gone (Folder, for tests: another folder), writes this
