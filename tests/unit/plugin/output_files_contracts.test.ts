@@ -56,6 +56,15 @@ describe('output files', () => {
     expect(masked).toBeLessThan(source.indexOf('SetNumberField(TEXT("totalChars"), Text.Len())'));
   });
 
+  // The picture path read width, height and returnBase64 through the screenshot resolver, inputs its record does not
+  // declare (the gateway refuses them). It reads resolution alone, the box it declares.
+  it('a picture is fitted inside the declared resolution alone', () => {
+    const source = code(join(DIR, 'McpSystemOutputFileRead.cpp'));
+    expect(source).not.toContain('ResolveScreenshotResolutionForMcp');
+    expect(source).toContain('Payload->TryGetStringField(TEXT("resolution"), Resolution);');
+    expect(source).toContain('FitInsideResolutionForMcp(Resolution, Source, Size, Error)');
+  });
+
   it('a delete takes the folders it leaves empty, never the root and never a folder still holding something', () => {
     const source = code();
     expect(source).toMatch(/for \(FString Dir = FPaths::GetPath\(Full\); !bExistsAfter && Dir\.Len\(\) > RootFull\.Len\(\) &&\s*IFileManager::Get\(\)\.DeleteDirectory\(\*Dir, false, false\);/u);

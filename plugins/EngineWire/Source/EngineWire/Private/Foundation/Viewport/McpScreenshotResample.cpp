@@ -73,6 +73,13 @@ bool ResolveScreenshotResolutionForMcp(const TSharedPtr<FJsonObject> &Payload,
   if (Resolution.IsEmpty() && McpScreenshotReturnsImage(Payload)) {
     Resolution = McpInlineScreenshotBox;
   }
+  return FitInsideResolutionForMcp(Resolution, SourceSize, OutSize, OutError);
+}
+
+bool FitInsideResolutionForMcp(const FString &InResolution, FIntPoint SourceSize,
+                               FIntPoint &OutSize, FString &OutError) {
+  OutSize = SourceSize;
+  const FString Resolution = InResolution.TrimStartAndEnd().ToLower();
   if (Resolution.IsEmpty()) {
     return true;
   }

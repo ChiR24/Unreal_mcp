@@ -75,9 +75,16 @@ bool SendPicture(const FReadReply& Reply, const TSharedPtr<FJsonObject>& Payload
     return Reply.Fail(FString::Printf(TEXT("%s is %dx%d; a picture of at most 4096x4096 pixels is read."), *Path,
                                       Source.X, Source.Y), TEXT("IMAGE_TOO_LARGE"));
   }
+  // The box is resolution alone (the screenshot inputs width, height and returnBase64 are not this reader's): an
+  // image is always handed back, so without one it fits the inline box a screenshot's image does.
+  FString Resolution;
+  Payload->TryGetStringField(TEXT("resolution"), Resolution);
+  if (Resolution.TrimStartAndEnd().IsEmpty()) {
+    Resolution = McpInlineScreenshotBox;
+  }
   FIntPoint Size = Source;
   FString Error;
-  if (!ResolveScreenshotResolutionForMcp(Payload, Source, Size, Error)) {
+  if (!FitInsideResolutionForMcp(Resolution, Source, Size, Error)) {
     return Reply.Fail(Error, TEXT("INVALID_ARGUMENT"));
   }
   const bool bAsSaved = Format == EImageFormat::PNG && Size == Source && Bytes.Num() <= MaxInlinePngBytes;
@@ -161,7 +168,7 @@ bool HandleReadOutputFile(UEngineWireSubsystem* Self, const FString& RequestId, 
   // The output folders lie in the project's Saved (or tmp, temp) folder, under none of the paths a caller held to some
   // of the project's content is allowed: they hold other apps' screenshots and exports, and EngineWire's own records.
   if (McpCapabilityPrincipal::ActiveRequestIsPathRestricted()) {
-    return Reply.Fail(TEXT("The MCP's output files lie in the project's Saved folder, under none of the caller's allowed paths. Nothing was read."),
+    return Reply.Fail(TEXT("The MCP's output files lie in the project's Saved, tmp or temp folder, under none of the caller's allowed paths. Nothing was read."),
                       TEXT("PATH_NOT_PERMITTED"));
   }
   FString Path;

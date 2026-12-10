@@ -5,6 +5,7 @@
 #include "MCP/Transport/McpNativeTransportTimeoutPolicy.h"
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
 #include "MCP/Protocol/McpModernRequest.h"
+#include "Misc/ScopeExit.h"
 
 void FMcpNativeTransport::StreamToolCall(
 	const FString& ToolName, const FString& DispatchAction,
@@ -18,6 +19,18 @@ void FMcpNativeTransport::StreamToolCall(
 	const FString RequestId = Context.QueueRequestId.IsEmpty()
 		? FGuid::NewGuid().ToString()
 		: Context.QueueRequestId;
+	// The gate keeps the caller until the call ends, and a call this does not hand to the queue ends here: a closed
+	// session, the per-session pending limit (TOO_MANY_PENDING_TOOL_CALLS), a client gone before its headers, a queue
+	// refusal. Only the last two forgot it, so a client past its pending limit filled the gate's 512 places and every
+	// later call, from any app, was refused AUTOMATION_QUEUE_FULL until the editor restarted.
+	bool bHandedToQueue = false;
+	ON_SCOPE_EXIT
+	{
+		if (!bHandedToQueue)
+		{
+			McpPrequeueGate::ForgetRequestPrincipal(RequestId);
+		}
+	};
 	TSharedPtr<FSSEConnection> Conn = MakeShared<FSSEConnection>();
 	Conn->Socket = ClientSocket;
 	Conn->JsonRpcId = Id;
@@ -192,12 +205,12 @@ void FMcpNativeTransport::StreamToolCall(
 			SessionId, CapturedRequestId, CapturedDispatchAction,
 			CapturedArguments, bSessionActive, QueueRejection,
 			Context.ExpectedRevisions);
+		bHandedToQueue = bQueued;
 		if (!bQueued)
 		{
 			// No handler ran, so the consent grant the gate burned goes back, as the subsystem's reply funnel does for a
 			// refusal it sends (EDITOR_BLOCKED says to send the same call again).
 			McpPrequeueGate::RefundConsentForRequest(CapturedRequestId);
-			McpPrequeueGate::ForgetRequestPrincipal(CapturedRequestId); // answered below, never queued: the call ends
 		}
 		if (!bSessionActive)
 		{
@@ -221,7 +234,6 @@ void FMcpNativeTransport::StreamToolCall(
 	}
 	else
 	{
-		McpPrequeueGate::ForgetRequestPrincipal(CapturedRequestId);
 		CompletePendingRequest(
 			CapturedRequestId, false,
 			TEXT("Automation subsystem is unavailable"), nullptr,

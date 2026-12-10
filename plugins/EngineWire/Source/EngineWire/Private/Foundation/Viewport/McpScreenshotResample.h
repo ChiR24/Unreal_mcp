@@ -27,6 +27,14 @@ bool ResolveScreenshotResolutionForMcp(const TSharedPtr<FJsonObject> &Payload,
                                        FString &OutError);
 
 /**
+ * Fit SourceSize inside a "WxH" box: aspect kept, never enlarged. An empty Resolution keeps SourceSize. Returns false
+ * and fills OutError when Resolution is not WxH with positive numbers. ResolveScreenshotResolutionForMcp ends here;
+ * a reader that takes only a WxH box (system_control read_output_file) calls it with that box alone.
+ */
+bool FitInsideResolutionForMcp(const FString &Resolution, FIntPoint SourceSize,
+                               FIntPoint &OutSize, FString &OutError);
+
+/**
  * Whether the capture hands its PNG back inline (returnBase64, true unless the
  * caller says false). A caller on the far side of the bridge is usually a model
  * that cannot open the saved file, so a plain "take a screenshot" must show it.
