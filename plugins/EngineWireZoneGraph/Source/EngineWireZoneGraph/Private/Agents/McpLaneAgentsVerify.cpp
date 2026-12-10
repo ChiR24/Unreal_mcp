@@ -33,6 +33,7 @@ struct FWatch
 	TSharedPtr<FMcpBridgeWebSocket> Socket;
 	TWeakObjectPtr<UWorld> World;
 	double Seconds = 10.0;
+	double MaxRealSeconds = 160.0;
 	double StartedWall = 0.0;
 	double StartedGame = 0.0;
 	int32 LanesTotal = 0;
@@ -162,7 +163,7 @@ bool Tick(const TSharedRef<FWatch>& Watch)
 	}
 	const bool bNone = Watch->Snapshots.IsEmpty() && Now - Watch->StartedGame >= 5.0;
 	const bool bDone = !Watch->Snapshots.IsEmpty() && Watch->Snapshots.Last().Seconds - Watch->Snapshots[0].Seconds >= Watch->Seconds;
-	const bool bSlow = FPlatformTime::Seconds() - Watch->StartedWall > Watch->Seconds * 10.0 + 60.0;
+	const bool bSlow = FPlatformTime::Seconds() - Watch->StartedWall > Watch->MaxRealSeconds;
 	if (bNone || bDone || bSlow)
 	{
 		Finish(*Watch, bSlow && !bDone && !bNone);
@@ -186,6 +187,8 @@ bool HandleVerifyLaneAgents(UEngineWireSubsystem& Bridge, const FString& Request
 	Watch->Socket = Socket;
 	Watch->World = World;
 	Watch->Seconds = FMath::Clamp(GetJsonNumberField(Payload, TEXT("seconds"), 10.0), 1.0, 600.0);
+	// A slow renderer can take minutes of real time for seconds of game time; past this the watch ends with what it saw.
+	Watch->MaxRealSeconds = FMath::Clamp(GetJsonNumberField(Payload, TEXT("maxRealSeconds"), Watch->Seconds * 10.0 + 60.0), 10.0, 3600.0);
 	Watch->StartedWall = FPlatformTime::Seconds();
 	Watch->StartedGame = World->GetTimeSeconds();
 	McpLanes::FGraph Graph;

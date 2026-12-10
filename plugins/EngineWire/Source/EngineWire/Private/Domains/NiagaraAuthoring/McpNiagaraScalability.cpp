@@ -2,16 +2,58 @@
 //
 // What decides how much a Niagara effect costs where it plays, as the editor's asset and system details set it:
 // create_niagara_effect_type makes a Niagara Effect Type asset with its system scalability (distance culling, the
-// instance caps across all systems of the type and per system); set_system_properties gives a system its effect type
-// and its fixed bounds and determinism switches; set_emitter_simulation picks one emitter's simulation target (CPU or
-// GPU) and how its bounds are found (dynamic, fixed or programmable). Each saves unless save is false and reads back.
+// instance caps across all systems of the type and per system); set_system_properties gives a system its effect type,
+// its fixed bounds and determinism switches and its fixed box; set_emitter_simulation picks one emitter's simulation
+// target (CPU or GPU), how its bounds are found (dynamic, fixed or programmable) and its fixed box. Each saves unless
+// save is false and reads back.
 
 #include "Domains/NiagaraAuthoring/McpNiagaraContext.h"
+#include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "NiagaraEffectType.h"
 #include "NiagaraSystem.h"
 
 namespace McpNiagaraAuthoringHandlers
 {
+bool ReadFixedBox(FActionContext& Context, FBox& OutBox, bool& bOutRefused)
+{
+    bOutRefused = false;
+    const TSharedPtr<FJsonValue> Given = Context.Payload->TryGetField(TEXT("bounds"));
+    if (!Given.IsValid() || Given->IsNull()) return false;
+    static const TCHAR* const Keys[3] = {TEXT("x"), TEXT("y"), TEXT("z")};
+    double Min[3] = {NAN, NAN, NAN}, Max[3] = {NAN, NAN, NAN};
+    const TSharedPtr<FJsonObject>* Box = nullptr;
+    const bool bRead = Given->TryGetObject(Box) && Box && (*Box).IsValid() && ReadJsonTriple((*Box)->TryGetField(TEXT("min")), Keys, Min) &&
+                       ReadJsonTriple((*Box)->TryGetField(TEXT("max")), Keys, Max);
+    bool bOrdered = bRead;
+    for (int32 I = 0; I < 3 && bOrdered; ++I) bOrdered = FMath::IsFinite(Min[I]) && FMath::IsFinite(Max[I]) && Min[I] <= Max[I];
+    if (!bOrdered)
+    {
+        // A box the culling would read inside out (or not at all) is refused rather than written.
+        Context.SendError(TEXT("bounds needs min and max, each [x,y,z] or {x,y,z} in cm, with min no larger than max on every axis."), TEXT("INVALID_ARGUMENT"));
+        bOutRefused = true;
+        return false;
+    }
+    OutBox = FBox(FVector(Min[0], Min[1], Min[2]), FVector(Max[0], Max[1], Max[2]));
+    return true;
+}
+
+FBox* SystemFixedBox(UNiagaraSystem& System)
+{
+    // A UPROPERTY on every engine version, public C++ access not.
+    const FStructProperty* Property = FindFProperty<FStructProperty>(UNiagaraSystem::StaticClass(), TEXT("FixedBounds"));
+    return Property && Property->Struct->GetFName() == NAME_Box ? Property->ContainerPtrToValuePtr<FBox>(&System) : nullptr;
+}
+
+TSharedPtr<FJsonObject> FixedBoxJson(const FBox& Box)
+{
+    TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
+    for (const TPair<const TCHAR*, FVector>& Corner : {TPair<const TCHAR*, FVector>(TEXT("min"), Box.Min), TPair<const TCHAR*, FVector>(TEXT("max"), Box.Max)})
+    {
+        Out->SetArrayField(Corner.Key, {MakeShared<FJsonValueNumber>(Corner.Value.X), MakeShared<FJsonValueNumber>(Corner.Value.Y), MakeShared<FJsonValueNumber>(Corner.Value.Z)});
+    }
+    return Out;
+}
+
 namespace
 {
 // The effect type's one scalability entry (it applies to every quality level), reached by reflection: the array is
@@ -92,7 +134,18 @@ bool SetSystemProperties(FActionContext& Context)
             return true;
         }
     }
+    FBox Box(ForceInit);
+    bool bRefused = false;
+    const bool bBox = ReadFixedBox(Context, Box, bRefused);
+    FBox* SystemBox = SystemFixedBox(*System);
+    if (bRefused) return true;
+    if (bBox && !SystemBox)
+    {
+        Context.SendError(TEXT("This engine's Niagara systems hold no fixed box to set."), TEXT("UNSUPPORTED"));
+        return true;
+    }
     System->Modify();
+    if (bBox && SystemBox) *SystemBox = Box;
     if (bType)
     {
         System->SetEffectType(Type); // none clears it: the system then has no culling or instance caps of its own
@@ -109,6 +162,7 @@ bool SetSystemProperties(FActionContext& Context)
         Context.Result->SetBoolField(Flag.Key, Property && Property->GetPropertyValue_InContainer(System));
     }
     MarkDirtyAndVerify(Context, System);
+    if (SystemBox) Context.Result->SetObjectField(TEXT("bounds"), FixedBoxJson(*SystemBox));
     Context.Result->SetStringField(TEXT("effectTypePath"), System->GetEffectType() ? System->GetEffectType()->GetPathName() : FString());
     Context.SendSuccess(true, TEXT("System properties set."));
     return true;
@@ -121,10 +175,14 @@ bool SetEmitterSimulation(FActionContext& Context)
     Context.Payload->TryGetStringField(TEXT("boundsMode"), Bounds);
     Target = Target.ToLower();
     Bounds = Bounds.ToLower();
-    if ((Target.IsEmpty() && Bounds.IsEmpty()) || (!Target.IsEmpty() && Target != TEXT("cpu") && Target != TEXT("gpu")) ||
+    FBox Box(ForceInit);
+    bool bRefused = false;
+    const bool bBox = ReadFixedBox(Context, Box, bRefused);
+    if (bRefused) return true;
+    if ((Target.IsEmpty() && Bounds.IsEmpty() && !bBox) || (!Target.IsEmpty() && Target != TEXT("cpu") && Target != TEXT("gpu")) ||
         (!Bounds.IsEmpty() && Bounds != TEXT("dynamic") && Bounds != TEXT("fixed") && Bounds != TEXT("programmable")))
     {
-        Context.SendError(TEXT("simTarget (cpu or gpu) and/or boundsMode (dynamic, fixed or programmable) is required."), TEXT("INVALID_ARGUMENT"));
+        Context.SendError(TEXT("simTarget (cpu or gpu), boundsMode (dynamic, fixed or programmable) and/or bounds is required."), TEXT("INVALID_ARGUMENT"));
         return true;
     }
 #if !MCP_HAS_NIAGARA_EMITTER_BOUNDS_MODE
@@ -140,6 +198,8 @@ bool SetEmitterSimulation(FActionContext& Context)
     Emitter.System->Modify();
     Emitter.Emitter->Modify();
     if (!Target.IsEmpty()) Emitter.EmitterData->SimTarget = Target == TEXT("gpu") ? ENiagaraSimTarget::GPUComputeSim : ENiagaraSimTarget::CPUSim;
+    // The box fixed bounds cull by: left as made, it is the engine's 2 m cube around the system whatever the effect spans.
+    if (bBox) Emitter.EmitterData->FixedBounds = Box;
 #if MCP_HAS_NIAGARA_EMITTER_BOUNDS_MODE
     if (!Bounds.IsEmpty())
     {
@@ -162,6 +222,7 @@ bool SetEmitterSimulation(FActionContext& Context)
 #endif
     Context.Result->SetStringField(TEXT("simTarget"), Emitter.EmitterData->SimTarget == ENiagaraSimTarget::GPUComputeSim ? TEXT("gpu") : TEXT("cpu"));
     Context.Result->SetStringField(TEXT("boundsMode"), ModeName);
+    Context.Result->SetObjectField(TEXT("bounds"), FixedBoxJson(Emitter.EmitterData->FixedBounds));
     Context.SendSuccess(true, FString::Printf(TEXT("Emitter '%s' simulation set."), *Context.EmitterName));
     return true;
 }

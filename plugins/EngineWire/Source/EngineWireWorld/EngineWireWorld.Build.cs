@@ -25,9 +25,10 @@ public class EngineWireWorld : ModuleRules
         // The weather cycle writes its Level Sequence through core's sequence helpers, whose header names the Level Sequence
         // editor's types; the pack calls only core's functions, so it takes that module's headers and links none of it.
         PrivateIncludePathModuleNames.Add("LevelSequenceEditor");
-        // The floor plan's one watertight shell reads and writes meshes through core's spatial helpers, which compile in
-        // Geometry Script where its headers are on the path: link it where the engine has it, as EngineWire does (an
-        // engine plugin, Runtime in 5.1 and later, Experimental before).
+        // The floor plan's one watertight shell reads and writes meshes through core's spatial helpers, declared where
+        // Geometry Script's headers are on the path: the pack takes those headers where the engine has the plugin
+        // (Runtime in 5.1 and later, Experimental before) and links none of it, since core does every Geometry Script
+        // call.
         string EngineDir = Path.GetFullPath(Target.RelativeEnginePath);
         // The engine's Experimental plugin folder is spelled in two parts on purpose, as in EngineWire.Build.cs, since
         // the distribution packaging pass.
@@ -36,7 +37,7 @@ public class EngineWireWorld : ModuleRules
         {
             if (Directory.Exists(Path.Combine(EngineDir, "Plugins", Root, "GeometryScripting", "Source", "GeometryScriptingCore")))
             {
-                PrivateDependencyModuleNames.AddRange(new string[] { "GeometryScriptingCore", "GeometryScriptingEditor" });
+                PrivateIncludePathModuleNames.AddRange(new string[] { "GeometryScriptingCore", "GeometryScriptingEditor" });
                 break;
             }
         }

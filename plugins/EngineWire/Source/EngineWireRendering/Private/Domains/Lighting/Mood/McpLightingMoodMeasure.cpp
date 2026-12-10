@@ -22,7 +22,6 @@
 
 namespace McpLightingMood {
 namespace {
-constexpr float FarDepth = 1.0e7f; // scene depth past this (cm) is the sky
 constexpr double Floor = 1e-5;     // the log-average's floor: black pixels do not drag it to minus infinity
 
 double Linear(float Encoded) {
@@ -109,28 +108,43 @@ bool ResolveView(const FSpec &Spec, FView &Out, FString &OutWhy) {
   return true;
 }
 
-double MeasureLogAverage(UWorld &World, const FView &View, double *OutClipped, double *OutCrushed) {
+double MeasureLogAverage(UWorld &World, const FView &View, double *OutClipped, double *OutCrushed, FFrameRead *OutRead) {
   const TArray<FLinearColor> Pixels = Capture(World, View, SCS_FinalColorLDR);
   // Clipping and crushing are judged on surfaces: a sky blown out round the sun, or black at night, is no fault.
-  const TArray<FLinearColor> Depth = OutClipped || OutCrushed ? Capture(World, View, SCS_SceneDepth) : TArray<FLinearColor>();
+  const bool bDepth = OutClipped || OutCrushed || OutRead;
+  const TArray<FLinearColor> Depth = bDepth ? Capture(World, View, SCS_SceneDepth) : TArray<FLinearColor>();
+  TArray<FString> Drawn;
+  const TBitArray<> Sky = Depth.Num() == Pixels.Num() ? SkyPixels(World, View, Depth, Drawn) : TBitArray<>(false, Pixels.Num());
   double LogSum = 0;
-  int32 Clipped = 0, Crushed = 0, Surfaces = 0;
+  TArray<double> Skies;
+  TArray<int32> ClippedAt;
+  int32 Crushed = 0, Surfaces = 0;
   for (int32 I = 0; I < Pixels.Num(); ++I) {
     const FLinearColor &P = Pixels[I];
-    if (Depth.IsValidIndex(I) && Depth[I].R < FarDepth) {
+    const double Y = FMath::Max(Luminance(FLinearColor(Linear(P.R), Linear(P.G), Linear(P.B))), Floor);
+    LogSum += FMath::Loge(Y);
+    if (Sky[I]) {
+      Skies.Add(Y);
+    } else if (Depth.IsValidIndex(I)) {
       const float Top = FMath::Max3(P.R, P.G, P.B);
       ++Surfaces;
-      Clipped += Top >= 0.995f;
+      if (Top >= 0.995f) {
+        ClippedAt.Add(I);
+      }
       Crushed += Top <= 4.f / 255.f;
     }
-    LogSum += FMath::Loge(FMath::Max(Luminance(FLinearColor(Linear(P.R), Linear(P.G), Linear(P.B))), Floor));
   }
   const int32 N = FMath::Max(Surfaces, 1);
   if (OutClipped) {
-    *OutClipped = double(Clipped) / N;
+    *OutClipped = double(ClippedAt.Num()) / N;
   }
   if (OutCrushed) {
     *OutCrushed = double(Crushed) / N;
+  }
+  if (OutRead) {
+    Skies.Sort();
+    *OutRead = {Pixels.Num() ? double(Skies.Num()) / Pixels.Num() : 0, Skies.Num() ? Skies[Skies.Num() / 5] : 0,
+                MoveTemp(Drawn), MoveTemp(ClippedAt)};
   }
   return Pixels.Num() ? FMath::Exp(LogSum / Pixels.Num()) : 0;
 }
@@ -156,7 +170,7 @@ bool MeasureRatio(UWorld &World, FRig &Rig, const FView &View, FFrame &Out) {
   }
   TArray<double> Lit;
   for (int32 I = 0; I < Depth.Num(); ++I) {
-    if (Depth[I].R < FarDepth) {
+    if (Depth[I].R < SkyDepth) {
       Lit.Add(Luminance(Key[I]));
     }
   }
@@ -170,7 +184,7 @@ bool MeasureRatio(UWorld &World, FRig &Rig, const FView &View, FFrame &Out) {
   FLinearColor KeySum = FLinearColor::Black, FillSum = FLinearColor::Black;
   for (int32 I = 0; I < Depth.Num(); ++I) {
     const double K = Luminance(Key[I]), F = Luminance(Fill[I]);
-    if (Depth[I].R >= FarDepth || Bright <= 0 || K <= 0.25 * Bright || F <= 0) {
+    if (Depth[I].R >= SkyDepth || Bright <= 0 || K <= 0.25 * Bright || F <= 0) {
       continue;
     }
     Ratios.Add((K + F) / F);
@@ -233,5 +247,37 @@ double SolveExposure(UWorld &World, FRig &Rig, const FView &View, double Key, in
     F1 = Off(B0);
   }
   return F1;
+}
+
+bool HoldClipping(UWorld &World, FRig &Rig, const FView &View, double Key, double &Off, double &OutClipped, int32 &OutRenders) {
+  APostProcessVolume &Post = *Rig.Post;
+  const double Target = FMath::Log2(KeyTarget(Key)), AtKey = Post.Settings.AutoExposureBias;
+  const auto Measure = [&](double Bias, double &OutStops) {
+    SetBias(Post, Bias);
+    ++OutRenders;
+    double Share = 0;
+    OutStops = FMath::Log2(FMath::Max(MeasureLogAverage(World, View, &Share), Floor)) - Target;
+    return Share;
+  };
+  double Stops = Off;
+  OutClipped = Measure(AtKey, Stops);
+  if (OutClipped <= MaxClippedShare) {
+    return true;
+  }
+  // Down in tenths of a stop while the frame stays inside the key's band: the tone curve's shoulder makes the clipped
+  // share fall faster than the frame darkens, so the first step that holds is the brightest that does.
+  for (double Bias = AtKey - 0.1; Bias >= AtKey - KeyToleranceStops; Bias -= 0.1) {
+    const double Clipped = Measure(Bias, Stops);
+    if (Stops < -(KeyToleranceStops - 0.02)) {
+      break;
+    }
+    if (Clipped <= MaxClippedShare) {
+      Off = Stops;
+      OutClipped = Clipped;
+      return true;
+    }
+  }
+  SetBias(Post, AtKey);
+  return false;
 }
 } // namespace McpLightingMood

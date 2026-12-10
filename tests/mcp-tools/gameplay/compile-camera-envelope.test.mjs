@@ -2,7 +2,7 @@
 // manage_character compile_camera_envelope and audit_camera_envelope: a Character with no camera, in a walled 30 m
 // room, gets a spring arm and camera fitted to the room, and the proof finds the arm kept, the pawn in view, no
 // clipping and no pops, with the engine's own spring arm agreeing with the model. The same camera in a corridor too
-// narrow for it fails. Bad requests are refused.
+// narrow for it fails, and a pawn is never placed inside a solid block, even one with a roof set into it or cut by the top of the area, nor on a floor marked Unwalkable, and only surfaces reachable from the start are judged. Bad requests are refused.
 // (tests/mcp-tools/gameplay/compile-camera-envelope.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -58,10 +58,30 @@ const testCases = [
     { path: 'structuredContent.result.socketOffset.2', equals: 40, label: 'at the socket height asked' },
     { path: 'structuredContent.result.proof.views', gte: 16, label: 'eight yaws at two pitches' },
   ] },
+  { scenario: 'Setup: a solid block sunk into the room floor, its collision its own triangles', toolName: 'manage_geometry', arguments: { action: 'create_primitive', primitive: 'box', name: `CEBlock_${ts}`, location: { x: X, y: Y, z: Z + 150 }, dimensions: { x: 600, y: 600, z: 400 } }, expected: 'success' },
+  { scenario: 'Setup: a roof slab set into the top of the block', toolName: 'manage_geometry', arguments: { action: 'create_primitive', primitive: 'box', name: `CERoof_${ts}`, location: { x: X, y: Y, z: Z + 350 }, dimensions: { x: 700, y: 700, z: 40 } }, expected: 'success' },
+  { scenario: 'AUDIT: nobody stands inside the solid block, so no view hides the pawn in it', toolName: 'manage_character', arguments: { action: 'audit_camera_envelope', blueprintPath: HERO, ...ROOM }, expected: 'success', timeoutMs: 180000, assertions: [
+    { path: 'structuredContent.result.occluded', equals: 0, label: 'the pawn always in view' },
+    { path: 'structuredContent.result.clipping', equals: 0, label: 'no clipping' },
+  ] },
+  { scenario: 'AUDIT: an area whose top cuts through the block still places nobody inside it', toolName: 'manage_character', arguments: { action: 'audit_camera_envelope', blueprintPath: HERO, ...ROOM, extent: { x: 1400, y: 1400, z: 200 } }, expected: 'success', timeoutMs: 180000, assertions: [
+    { path: 'structuredContent.result.occluded', equals: 0, label: 'the pawn always in view' },
+    { path: 'structuredContent.result.clipping', equals: 0, label: 'no clipping' },
+  ] },
+  { scenario: 'AUDIT: from the room floor, the top of the block (3.5 m up, out of jump reach) is not judged', toolName: 'manage_character', arguments: { action: 'audit_camera_envelope', blueprintPath: HERO, ...ROOM, from: [X + 1000, Y + 1000, Z + 10] }, expected: 'success', timeoutMs: 180000, assertions: [
+    { path: 'structuredContent.result.unreached', gte: 1, label: 'the block top left unjudged' },
+    { path: 'structuredContent.result.from.0', includes: `X=${X + 1000}`, label: 'reached from the point named' },
+    { path: 'structuredContent.result.occluded', equals: 0, label: 'the pawn always in view' },
+  ] },
+  { scenario: 'ERROR: a start that stands on nothing', toolName: 'manage_character', arguments: { action: 'audit_camera_envelope', blueprintPath: HERO, ...ROOM, from: [X, Y - 20000, Z + 20000] }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'Cleanup: the block', toolName: 'control_actor', arguments: { action: 'delete', actorName: `CEBlock_${ts}` }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the roof', toolName: 'control_actor', arguments: { action: 'delete', actorName: `CERoof_${ts}` }, expected: 'success|not found' },
   { scenario: 'ERROR: an actor that is no character', toolName: 'manage_character', arguments: { action: 'compile_camera_envelope', blueprintPath: PLAIN, ...ROOM }, expected: 'error|NOT_A_CHARACTER_BLUEPRINT' },
   { scenario: 'ERROR: a character with no spring arm to audit', toolName: 'manage_character', arguments: { action: 'audit_camera_envelope', blueprintPath: BARE, ...ROOM }, expected: 'error|NO_SPRING_ARM' },
   { scenario: 'ERROR: an area that is no actor', toolName: 'manage_character', arguments: { action: 'audit_camera_envelope', blueprintPath: HERO, area: `Nowhere_${ts}` }, expected: 'error|ACTOR_NOT_FOUND' },
   { scenario: 'ERROR: an area where nothing stands', toolName: 'manage_character', arguments: { action: 'audit_camera_envelope', blueprintPath: HERO, center: { x: X, y: Y - 20000, z: Z + 20000 }, extent: { x: 500, y: 500, z: 200 } }, expected: 'error|NO_STAND_POINTS' },
+  { scenario: 'Setup: the corridor floor marked Unwalkable', toolName: 'inspect', arguments: { action: 'set_property', actorName: `CEHallFloor_${ts}`, properties: { 'StaticMeshComponent.BodyInstance.bOverrideWalkableSlopeOnInstance': true, 'StaticMeshComponent.BodyInstance.WalkableSlopeOverride.WalkableSlopeBehavior': 'WalkableSlope_Unwalkable' } }, expected: 'success' },
+  { scenario: 'ERROR: nobody stands on a floor marked Unwalkable', toolName: 'manage_character', arguments: { action: 'audit_camera_envelope', blueprintPath: HERO, ...HALL }, expected: 'error|NO_STAND_POINTS' },
   { scenario: 'Cleanup: the room', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: TAG }, expected: 'success' },
   { scenario: 'Cleanup: the Blueprints', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR] }, expected: 'success' },
 ];

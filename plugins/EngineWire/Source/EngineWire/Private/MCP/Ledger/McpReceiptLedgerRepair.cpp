@@ -14,35 +14,57 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 
-bool FMcpReceiptLedger::SplitTornLinesLocked(const FMcpLedgerCheck& Check)
+bool FMcpReceiptLedger::SplitTornLinesLocked(const FMcpLedgerCheck& Check, IFileHandle* Held)
 {
-    const TArray<uint8>& Bytes = Check.Bytes;
-    TArray<uint8> Rewritten;
-    Rewritten.Reserve(Bytes.Num() + Check.SplitAt.Num());
-    int64 Copied = 0;
-    for (const int64 At : Check.SplitAt)
+    // Only the bytes from the first split on change: read through the held log, any unfinished append after its last
+    // line included, so that stays where it is for the next load to move aside.
+    const int64 First = Check.SplitAt.IsEmpty() ? 0 : Check.SplitAt[0];
+    TArray<uint8> Was;
+    if (!Held || First <= 0 || !McpLedgerLines::ReadFrom(Held, First, Was) || First + Was.Num() < Check.Bytes.Num())
     {
-        if (At <= Copied || At >= Bytes.Num())
+        return false;
+    }
+    TArray<uint8> Rewritten;
+    Rewritten.Reserve(Was.Num() + Check.SplitAt.Num());
+    int64 Copied = First;
+    for (int32 I = 0; I < Check.SplitAt.Num(); ++I)
+    {
+        const int64 At = Check.SplitAt[I];
+        if ((I > 0 && At <= Copied) || At >= Check.Bytes.Num())
         {
             return false;
         }
-        Rewritten.Append(Bytes.GetData() + Copied, static_cast<int32>(At - Copied));
+        Rewritten.Append(Was.GetData() + (Copied - First), static_cast<int32>(At - Copied));
         Rewritten.Add('\n');
         Copied = At;
     }
-    Rewritten.Append(Bytes.GetData() + Copied, static_cast<int32>(Bytes.Num() - Copied));
+    Rewritten.Append(Was.GetData() + (Copied - First), static_cast<int32>(Was.Num() - (Copied - First)));
 
-    // Written aside and moved over, so a failure leaves the log as it was.
-    const FString Dir = DirectoryLocked();
-    const FString LedgerLogPath = FPaths::Combine(Dir, McpLedgerLines::LogName);
-    const FString Temp = LedgerLogPath + TEXT(".split");
-    if (!FFileHelper::SaveArrayToFile(Rewritten, *Temp) || !IFileManager::Get().Move(*LedgerLogPath, *Temp, /*Replace=*/true))
+    // Written in place through the held log, not as a new file moved over it: another editor of the project waiting to
+    // append holds the file it opened, and a line it appended to a file moved away would reach no log. The bytes from the
+    // first split on are kept beside the log first, so a write cut short is put back, or, failing that, they are kept.
+    const FString LedgerLogPath = FPaths::Combine(DirectoryLocked(), McpLedgerLines::LogName);
+    const FString Aside = LedgerLogPath + TEXT(".split");
+    if (!FFileHelper::SaveArrayToFile(Was, *Aside))
     {
-        IFileManager::Get().Delete(*Temp, false, false, true);
+        IFileManager::Get().Delete(*Aside, false, false, true);
         UE_LOG(LogEngineWireSubsystem, Warning, TEXT("Receipt ledger: %d line(s) holding a torn entry and the next one could not be split"), Check.SplitAt.Num());
         return false;
     }
-    LogBytes = Rewritten.Num();
+    if (!Held->Seek(First) || !Held->Write(Rewritten.GetData(), Rewritten.Num()) || !Held->Flush())
+    {
+        const bool bPutBack = Held->Seek(First) && Held->Write(Was.GetData(), Was.Num()) && Held->Truncate(First + Was.Num()) && Held->Flush();
+        if (bPutBack)
+        {
+            IFileManager::Get().Delete(*Aside, false, false, true);
+        }
+        UE_LOG(LogEngineWireSubsystem, Warning, TEXT("Receipt ledger: %d line(s) holding a torn entry and the next one could not be split%s"), Check.SplitAt.Num(),
+               bPutBack ? TEXT("") : *FString::Printf(TEXT(", and the log from byte %lld could not be put back: those bytes are kept in %s"), First, *Aside));
+        bLoaded = bLoaded && bPutBack;
+        return false;
+    }
+    IFileManager::Get().Delete(*Aside, false, false, true);
+    LogBytes = Check.Bytes.Num() + Check.SplitAt.Num();
     VerifiedDigest.Reset();
     VerifiedBytes = 0;
     VerifiedLeaves.Reset();

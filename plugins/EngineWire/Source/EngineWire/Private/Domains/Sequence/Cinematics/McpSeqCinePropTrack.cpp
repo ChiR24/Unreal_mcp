@@ -2,12 +2,7 @@
 
 #include "Domains/Sequence/McpSeqEditorSupport.h"
 
-#include "Components/SceneComponent.h"
-#include "Foundation/BridgeHelpers/Properties/McpNestedPropPath.h"
-#include "GameFramework/Actor.h"
 #include "MovieScene.h"
-#include "MovieScenePossessable.h"
-#include "MovieSceneSpawnable.h"
 #include "Sections/MovieScene3DTransformSection.h"
 #include "Tracks/MovieScene3DTransformTrack.h"
 #include "Tracks/MovieSceneBoolTrack.h"
@@ -18,32 +13,6 @@
 #include "UObject/UnrealType.h"
 
 namespace McpSequenceCinematics {
-FProperty *ResolveBoundPropertyPath(UMovieScene *MovieScene, const FGuid &Guid,
-                                    FString &InOutPath, FString &OutError) {
-  UObject *DefaultObject = GetBindingTemplate(MovieScene, Guid);
-  if (!DefaultObject) {
-    OutError = TEXT("Binding has no resolvable object template");
-    return nullptr;
-  }
-  void *Container = nullptr;
-  if (FProperty *Property =
-          ResolveNestedPropertyPath(DefaultObject, InOutPath, Container, OutError)) {
-    return Property;
-  }
-  // Component-owned properties (RelativeScale3D, bVisible, ...) live on the root
-  // component, not the actor; re-root the path there so the track can bind it.
-  const AActor *DefaultActor = Cast<AActor>(DefaultObject);
-  USceneComponent *Root = DefaultActor ? DefaultActor->GetRootComponent() : nullptr;
-  FString RootError;
-  FProperty *RootProperty =
-      Root ? ResolveNestedPropertyPath(Root, InOutPath, Container, RootError)
-           : nullptr;
-  if (RootProperty) {
-    InOutPath = TEXT("RootComponent.") + InOutPath;
-  }
-  return RootProperty;
-}
-
 namespace {
 bool IsTransformPropertyName(const FString &Name,
                              EMovieSceneTransformChannel &OutChannels) {
@@ -179,9 +148,11 @@ bool HandleAddPropertyTrack(const TSharedPtr<FJsonObject> &Params,
     return AddTransformPropertyTrack(Sequence, Guid, Params, RequestedName,
                                      TransformChannels, OutResult, NewBinding);
   }
+  // A component's property is keyed on the component's own binding (TrackGuid), made under the actor's when missing.
   FString PathError;
-  FProperty *Property = ResolveBoundPropertyPath(
-      Sequence->GetMovieScene(), Guid, PropertyPath, PathError);
+  FGuid TrackGuid;
+  FNewBinding ComponentBinding;
+  FProperty *Property = ResolveBoundProperty(Sequence, Guid, PropertyPath, TrackGuid, ComponentBinding, PathError);
   if (!Property) {
     OutResult = MakeResult(
         false, TEXT("add_property_track"),
@@ -208,7 +179,7 @@ bool HandleAddPropertyTrack(const TSharedPtr<FJsonObject> &Params,
   // The binding's track of this property path gains a section; another path of the same name gets its own track. Every
   // track of the binding is looked at: the first of that name may be another path's, with this path's after it.
   UMovieScenePropertyTrack *Track = nullptr;
-  if (const FMovieSceneBinding *Binding = Sequence->GetMovieScene()->FindBinding(Guid)) {
+  if (const FMovieSceneBinding *Binding = Sequence->GetMovieScene()->FindBinding(TrackGuid)) {
     for (UMovieSceneTrack *Each : Binding->GetTracks()) {
       UMovieScenePropertyTrack *Candidate = Cast<UMovieScenePropertyTrack>(Each);
       if (!Track && Candidate && Candidate->GetClass() == TrackClass && Candidate->GetPropertyPath().ToString() == PropertyPath) {
@@ -218,7 +189,7 @@ bool HandleAddPropertyTrack(const TSharedPtr<FJsonObject> &Params,
   }
   bool bCreatedTrack = false;
   if (!Track) {
-    Track = Cast<UMovieScenePropertyTrack>(AddTrackForBinding(Sequence->GetMovieScene(), TrackClass, Guid));
+    Track = Cast<UMovieScenePropertyTrack>(AddTrackForBinding(Sequence->GetMovieScene(), TrackClass, TrackGuid));
     bCreatedTrack = true;
   }
   if (!Track) {
@@ -239,10 +210,14 @@ bool HandleAddPropertyTrack(const TSharedPtr<FJsonObject> &Params,
   Sequence->GetMovieScene()->Modify();
   Sequence->MarkPackageDirty();
   NewBinding.Keep();
+  ComponentBinding.Keep();
   if (!MaybeSaveSequence(Sequence, Params, OutResult)) return true;
   OutResult = MakeResult(true, TEXT("add_property_track"),
                          TEXT("Property track added"));
-  OutResult->SetStringField(TEXT("bindingGuid"), Guid.ToString());
+  OutResult->SetStringField(TEXT("bindingGuid"), TrackGuid.ToString());
+  if (TrackGuid != Guid) {
+    OutResult->SetStringField(TEXT("parentBindingGuid"), Guid.ToString());
+  }
   OutResult->SetStringField(TEXT("propertyName"), Property->GetName());
   OutResult->SetStringField(TEXT("requestedPropertyName"), RequestedName);
   OutResult->SetStringField(TEXT("propertyPath"), PropertyPath);

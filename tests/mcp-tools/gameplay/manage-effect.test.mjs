@@ -118,6 +118,20 @@ const testCases = [
     { path: 'structuredContent.result.simTarget', equals: 'cpu', label: 'the target left as it was' },
   ] },
   { scenario: 'ERROR: set_emitter_simulation with neither a target nor a bounds mode', toolName: 'manage_effect', arguments: { action: 'set_emitter_simulation', systemPath: SYSTEM_PATH, emitterName: DEFAULT_EMITTER, save: false }, expected: 'error|INVALID_ARGUMENT' },
+  // Fixed bounds cull by a box: left as made it is the engine's 2 m cube, and rain falling over a 60 m square vanished
+  // whenever that cube left the view. bounds gives the box its extent.
+  { scenario: 'CONFIG: set_emitter_simulation gives the fixed box the extent the particles fill', toolName: 'manage_effect', arguments: { action: 'set_emitter_simulation', systemPath: SYSTEM_PATH, emitterName: DEFAULT_EMITTER, boundsMode: 'fixed', bounds: { min: [-3200, -2600, -100], max: [3200, 2600, 1500] }, save: false }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.boundsMode', equals: 'fixed', label: 'fixed' },
+    { path: 'structuredContent.result.bounds.min.0', equals: -3200, label: 'the box reaches 32 m back' },
+    { path: 'structuredContent.result.bounds.max.2', equals: 1500, label: 'and 15 m up' },
+  ] },
+  { scenario: 'ERROR: set_emitter_simulation refuses a box whose min lies above its max', toolName: 'manage_effect', arguments: { action: 'set_emitter_simulation', systemPath: SYSTEM_PATH, emitterName: DEFAULT_EMITTER, bounds: { min: [0, 0, 500], max: [100, 100, 0] }, save: false }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'CONFIG: set_niagara_system_properties sizes the system\'s fixed box', toolName: 'manage_effect', arguments: { action: 'set_niagara_system_properties', systemPath: SYSTEM_PATH, bounds: { min: [-500, -500, 0], max: [500, 500, 800] }, save: false }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.bounds.max.2', equals: 800, label: 'the system box is 8 m tall' },
+  ] },
+  { scenario: 'CONFIG: set_niagara_system_properties puts the box back to the engine\'s cube', toolName: 'manage_effect', arguments: { action: 'set_niagara_system_properties', systemPath: SYSTEM_PATH, bounds: { min: [-100, -100, -100], max: [100, 100, 100] }, save: false }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.bounds.min.0', equals: -100, label: 'back to the 2 m cube, for the audit below' },
+  ] },
   { scenario: 'CONFIG: set_emitter_properties refuses an unsupported key',toolName: 'manage_effect', arguments: { action: 'set_emitter_properties', systemPath: SYSTEM_PATH, emitterName: DEFAULT_EMITTER, emitterProperties: { enabled: true, localSpace: true }, save: false }, expected: 'error|UNSUPPORTED_PROPERTY' },
   { scenario: 'ADD: add_spawn_rate_module', toolName: 'manage_effect', arguments: { action: 'add_spawn_rate_module', systemPath: SYSTEM_PATH, emitter: DEFAULT_EMITTER, save: false }, expected: 'success|already exists', assertions: [{ path: 'structuredContent.result.moduleAdded', equals: true, label: 'spawn_rate module added to the stack' }], captureResult: { key: 'spawnRateModuleName', fromField: 'result.moduleName' } },
   { scenario: 'ADD: add_spawn_burst_module', toolName: 'manage_effect', arguments: { action: 'add_spawn_burst_module', systemPath: SYSTEM_PATH, emitterName: DEFAULT_EMITTER, save: false }, expected: 'success|already exists', assertions: [{ path: 'structuredContent.result.moduleAdded', equals: true, label: 'spawn_burst module added to the stack' }] },
@@ -205,7 +219,17 @@ const testCases = [
 
   // === CLEANUP ===
   { scenario: 'ERROR: remove_niagara_node refuses a dynamic input node (a module goes with its inputs)', toolName: 'manage_effect', arguments: { action: 'remove_niagara_node', assetPath: SYSTEM_PATH, systemPath: SYSTEM_PATH, emitterName: DEFAULT_EMITTER, scriptType: 'Update', nodeId: '${captured:niagaraDynamicInputNodeId}' }, expected: 'error|REMOVE_FAILED' },
-  { scenario: 'AUDIT: audit_niagara judges the test systems', toolName: 'manage_effect', arguments: { action: 'audit_niagara', path: TEST_FOLDER }, expected: 'success', assertions: [{ path: 'structuredContent.result.systems', gte: 1, label: 'the test system is read' }] },
+  // The emitter runs on the GPU (enable_gpu_simulation) inside a system whose bounds are fixed with the engine's cube.
+  { scenario: 'AUDIT: audit_niagara judges the test systems', toolName: 'manage_effect', arguments: { action: 'audit_niagara', path: TEST_FOLDER }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.systems', gte: 1, label: 'the test system is read' },
+    { path: 'structuredContent.result.findings', includesObject: { check: 'gpu_bounds', kind: 'gpu_bounds_unsized' }, label: 'the GPU emitter culled by the unsized 2 m cube is named' },
+  ] },
+  { scenario: 'CONFIG: enable_gpu_simulation sizes the system box it fixes', toolName: 'manage_effect', arguments: { action: 'enable_gpu_simulation', systemPath: SYSTEM_PATH, emitterName: DEFAULT_EMITTER, fixedBoundsEnabled: true, bounds: { min: [-800, -800, 0], max: [800, 800, 600] }, save: false }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.bounds.max.0', equals: 800, label: 'the box sized' },
+  ] },
+  { scenario: 'AUDIT: audit_niagara no longer names the sized box', toolName: 'manage_effect', arguments: { action: 'audit_niagara', path: TEST_FOLDER }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.findings', notIncludesObject: { kind: 'gpu_bounds_unsized' }, label: 'no unsized box' },
+  ] },
   { scenario: 'Cleanup: remove dynamic input test module', toolName: 'manage_effect', arguments: { action: 'remove_niagara_node', assetPath: SYSTEM_PATH, systemPath: SYSTEM_PATH, emitterName: DEFAULT_EMITTER, scriptType: 'Update', nodeId: '${captured:niagaraDIModuleNodeId}' }, expected: 'success|not found' },
   { scenario: 'Cleanup: delete spawned Niagara actor', toolName: 'control_actor', arguments: { action: 'delete', actorName: SPAWNED_EFFECT_ACTOR }, expected: 'success|not found' },
   { scenario: 'Cleanup: delete the switched-off Niagara actor', toolName: 'control_actor', arguments: { action: 'delete', actorName: `${EFFECT_ACTOR}_Cued` }, expected: 'success|not found' },

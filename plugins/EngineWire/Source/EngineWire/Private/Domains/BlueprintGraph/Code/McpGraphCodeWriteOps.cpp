@@ -119,7 +119,8 @@ bool FTranspiler::BinOp(const FSExpr& Call, const FBindings& Bindings, FFlow& Fl
     for (int32 At = 1; At < Call.Items.Num(); ++At)
     {
         UEdGraphPin*& Value = Pre.AddDefaulted_GetRef();
-        if (Call.Items[At].Type == FSExpr::EType::List && !Expr(Call.Items[At], Bindings, Flow, Value))
+        // An operator is typed by its operands: a Select of literals is typed by them first (Make Literal nodes).
+        if (Call.Items[At].Type == FSExpr::EType::List && (!Expr(Call.Items[At], Bindings, Flow, Value) || (Value && !SetWaitingLiterals(Value->GetOwningNode()))))
         {
             return false;
         }
@@ -181,53 +182,6 @@ bool FTranspiler::Component(const FSExpr& Call, const FBindings& Bindings, FFlow
         return false;
     }
     Out = DataPin(Node, false, Found[2]);
-    return true;
-}
-
-// Epic's _eval_select: (select cond a b) is a when cond holds; the Select node picks Option 1 when its index is true.
-bool FTranspiler::Select(const FSExpr& Call, const FBindings& Bindings, FFlow& Flow, UEdGraphPin*& Out)
-{
-    if (Call.Items.Num() != 4)
-    {
-        return Fail(FString::Printf(TEXT("(select ...) takes exactly 3 arguments (cond a b), got %d."), Call.Items.Num() - 1));
-    }
-    TArray<UEdGraphPin*> Pre;
-    for (int32 At = 1; At < 4; ++At)
-    {
-        UEdGraphPin*& Value = Pre.AddDefaulted_GetRef();
-        if (Call.Items[At].Type == FSExpr::EType::List && !Expr(Call.Items[At], Bindings, Flow, Value))
-        {
-            return false;
-        }
-    }
-    UEdGraphNode* Node = Create(TEXT("Utilities|Select"));
-    UEdGraphPin* Condition = nullptr;
-    TArray<UEdGraphPin*> Values;
-    for (UEdGraphPin* Pin : DataPins(Node, true))
-    {
-        const FString Lower = Pin->PinName.ToString().ToLower();
-        if (!Condition && (Lower == TEXT("condition") || Lower == TEXT("bpicka") || Lower == TEXT("option") || Lower == TEXT("index")))
-        {
-            Condition = Pin;
-        }
-        else
-        {
-            Values.Add(Pin);
-        }
-    }
-    if (!Node || (Condition && !WireWithPre(Call.Items[1], Condition, Pre[0], Bindings, Flow)))
-    {
-        return false;
-    }
-    for (int32 At = 0; At < Values.Num() && At < 2; ++At)
-    {
-        if (!WireWithPre(Call.Items[2 + At], Values[Values.Num() - 1 - At], Pre[1 + At], Bindings, Flow))
-        {
-            return false;
-        }
-    }
-    const TArray<UEdGraphPin*> Outs = DataPins(Node, false);
-    Out = Outs.Num() > 0 ? Outs[0] : nullptr;
     return true;
 }
 

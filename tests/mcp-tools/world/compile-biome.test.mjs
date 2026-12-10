@@ -13,6 +13,10 @@ const FOLDER = `/Game/MCPTest/Biome_${ts}`;
 const LANDSCAPE = `BiomeLandscape_${ts}`;
 const ROAD = `BiomeRoad_${ts}`;
 const BIOME = `Biome_${ts}`;
+const PILLAR = `BiomePillar_${ts}`;
+const WALL = `BiomeWall_${ts}`;
+const DECK = `BiomeDeck_${ts}`;
+const BIOME3 = `BiomeDeckPlants_${ts}`;
 const at = { x: 700000, y: 700000, z: 0 };
 // 2 x 2 components of 63 quads: 126 m a side, a metre a quad; a hill in one corner, the road across the middle.
 const bounds = { min: { x: at.x + 500, y: at.y + 500 }, max: { x: at.x + 12100, y: at.y + 12100 } };
@@ -48,6 +52,21 @@ const testCases = [
   { scenario: 'VERIFY: the same rules hold', toolName: 'manage_pcg', arguments: { action: 'verify_biome', ...rules, actorName: BIOME }, expected: 'success', assertions: [
     { path: 'structuredContent.result.verdict', equals: 'pass', label: 'pass' },
   ] },
+  // A sightline from a 6 m pillar's top over a 5 m wall: from its pivot (3 m up) the wall would be in the way.
+  { scenario: 'Setup: a pillar to look from', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: PILLAR, location: { x: at.x + 1000, y: at.y + 9500, z: 300 }, scale: { x: 1, y: 1, z: 6 } }, expected: 'success' },
+  { scenario: 'Setup: a wall across the view, 5 m high', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: WALL, location: { x: at.x + 6300, y: at.y + 9500, z: 250 }, scale: { x: 0.5, y: 4, z: 5 } }, expected: 'success' },
+  { scenario: 'VERIFY: a sightline from an actor starts on its top and passes through it', toolName: 'manage_pcg', arguments: { action: 'verify_biome', ...rules, sightlines: [{ from: PILLAR, to: { x: at.x + 11600, y: at.y + 9500, z: 600 }, radiusCm: 20 }], actorName: BIOME }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.sightlines.0.status', equals: 'clear', label: 'over the wall, the pillar not in its own way' },
+  ] },
+  // A 40 cm deck as ground, 12 m wide, sampled only every 5 m: at its edges the samples' blend is off the ground by up to
+  // 40 cm, so the plants solved there are dropped on the ground traced under them before the graph is written.
+  { scenario: 'Setup: a low deck that counts as ground', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: DECK, location: { x: at.x + 4000, y: at.y + 3000, z: 20 }, scale: { x: 12, y: 12, z: 0.4 } }, expected: 'success' },
+  { scenario: 'COMPILE: on ground sampled coarser than its edges, the plants the real ground fails are dropped', toolName: 'manage_pcg', arguments: { action: 'compile_biome', bounds: { min: { x: at.x + 1500, y: at.y + 500 }, max: { x: at.x + 6500, y: at.y + 5500 } }, species: [{ ...shrub, densityPerHa: 2000, spacingCm: 60 }], groundActors: [LANDSCAPE, DECK], actorName: BIOME3, graphPath: `${FOLDER}/PCG_Deck`, cellCm: 500, seed: 2, save: false }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.species.0.offGround', gte: 1, label: 'some dropped at the deck\'s edges' },
+    { path: 'structuredContent.result.verdict', equals: 'pass', label: 'every one left stands on the ground' },
+  ] },
+  { scenario: 'Cleanup: deck and its biome', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [DECK, BIOME3] }, expected: 'success' },
+  { scenario: 'Cleanup: pillar and wall', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [PILLAR, WALL] }, expected: 'success' },
   { scenario: 'VERIFY: a wider road clearance than the biome kept fails', toolName: 'manage_pcg', arguments: { action: 'verify_biome', ...rules, roads: [{ actor: ROAD, clearanceCm: 3000 }], actorName: BIOME, groundActors: [LANDSCAPE] }, expected: 'success', assertions: [
     { path: 'structuredContent.result.verdict', equals: 'fail', label: 'fail' },
     { path: 'structuredContent.result.rules.road.failed', gte: 1, label: 'on the road rule' },

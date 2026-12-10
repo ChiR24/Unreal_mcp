@@ -143,6 +143,12 @@ inline void SaveNiagaraGraphEdit(UNiagaraSystem* System, const TSharedPtr<FJsonO
 }
 // SaveNiagaraGraphEdit for the action's system, then the verification block.
 void MarkDirtyAndVerify(FActionContext& Context, UNiagaraSystem* System);
+// The box a system or emitter with fixed bounds is culled by (McpNiagaraScalability.cpp): `bounds` {min, max} in cm,
+// the system's own space, each [x,y,z] or {x,y,z}. False when it is not sent; when it is malformed or min lies above
+// max, INVALID_ARGUMENT is sent and bOutRefused set. The system's own box is reached by reflection (SystemFixedBox).
+bool ReadFixedBox(FActionContext& Context, FBox& OutBox, bool& bOutRefused);
+FBox* SystemFixedBox(UNiagaraSystem& System);
+TSharedPtr<FJsonObject> FixedBoxJson(const FBox& Box);
 ENGINEWIRE_API UNiagaraNodeFunctionCall* AddModuleToEmitterStack(
     FNiagaraEmitterHandle* Handle,
     const FString& ModuleScriptPath,
