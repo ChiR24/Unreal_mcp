@@ -6,6 +6,7 @@
 #include "HAL/PlatformTime.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "EngineWireSubsystem.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Misc/Paths.h"
 
 namespace McpSystemControlHandlers {
@@ -13,6 +14,14 @@ namespace McpSystemControlHandlers {
 bool HandleRunUbt(UEngineWireSubsystem* Self, const FString& RequestId,
                   const TSharedPtr<FJsonObject>& Payload,
                   FSystemControlSocket RequestingSocket) {
+  // UBT compiles the project's C++ and compiles and runs its C# build rules (.Build.cs, .Target.cs) on this computer.
+  if (McpCapabilityPrincipal::ActiveRequestIsRemote()) {
+    Self->SendAutomationError(RequestingSocket, RequestId,
+                              TEXT("An app signed in from outside this machine cannot run UnrealBuildTool: it compiles the project's C++ and runs its C# build rules on this computer. Nothing was started."),
+                              TEXT("REMOTE_NOT_PERMITTED"));
+    return true;
+  }
+
   FString Target;
   Payload->TryGetStringField(TEXT("target"), Target);
 

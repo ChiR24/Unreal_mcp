@@ -2,7 +2,7 @@
 // manage_character compile_camera_envelope and audit_camera_envelope: a Character with no camera, in a walled 30 m
 // room, gets a spring arm and camera fitted to the room, and the proof finds the arm kept, the pawn in view, no
 // clipping and no pops, with the engine's own spring arm agreeing with the model. The same camera in a corridor too
-// narrow for it fails, and a pawn is never placed inside a solid block, even one with a roof set into it or cut by the top of the area, nor on a floor marked Unwalkable, and only surfaces reachable from the start are judged. Bad requests are refused.
+// narrow for it fails, and a pawn is never placed inside a solid block, even one with a roof set into it or cut by the top of the area, nor on a floor marked Unwalkable, and only surfaces reachable from the start are judged. A start past a ledge's edge stands on nothing. Bad requests are refused.
 // (tests/mcp-tools/gameplay/compile-camera-envelope.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -74,6 +74,8 @@ const testCases = [
     { path: 'structuredContent.result.occluded', equals: 0, label: 'the pawn always in view' },
   ] },
   { scenario: 'ERROR: a start that stands on nothing', toolName: 'manage_character', arguments: { action: 'audit_camera_envelope', blueprintPath: HERO, ...ROOM, from: [X, Y - 20000, Z + 20000] }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'Setup: a ledge 6 m wide with nothing round it', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: CUBE, tags: [TAG] }, actors: [box('Ledge', X, Y - 4000, Z, 6, 6, 0.2)] }, expected: 'success' },
+  { scenario: 'ERROR: a start 40 cm past the ledge\'s edge stands on nothing, though a stand point on the ledge is within a cell of it', toolName: 'manage_character', arguments: { action: 'audit_camera_envelope', blueprintPath: HERO, center: { x: X, y: Y - 4000, z: Z + 100 }, extent: { x: 500, y: 500, z: 300 }, from: [X + 340, Y - 4000, Z + 10] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'Cleanup: the block', toolName: 'control_actor', arguments: { action: 'delete', actorName: `CEBlock_${ts}` }, expected: 'success|not found' },
   { scenario: 'Cleanup: the roof', toolName: 'control_actor', arguments: { action: 'delete', actorName: `CERoof_${ts}` }, expected: 'success|not found' },
   { scenario: 'ERROR: an actor that is no character', toolName: 'manage_character', arguments: { action: 'compile_camera_envelope', blueprintPath: PLAIN, ...ROOM }, expected: 'error|NOT_A_CHARACTER_BLUEPRINT' },

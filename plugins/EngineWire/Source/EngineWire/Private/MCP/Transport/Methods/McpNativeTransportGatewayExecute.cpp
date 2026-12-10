@@ -91,7 +91,7 @@ void FMcpNativeTransport::HandleGatewayExecute(
 	}
 	// Who may page through the result if it is too large for one reply: this principal, capability and params.
 	Context.PageOwner = MakeShared<FMcpPageOwner>();
-	Context.PageOwner->Principal = GetSessionPrincipal(SessionId).Identity;
+	Context.PageOwner->Principal = McpNativeCallOwner(GetSessionPrincipal(SessionId));
 	Context.PageOwner->CapabilityId = Plan.CapabilityId;
 	Context.PageOwner->Fingerprint = McpCanonicalFingerprint(Plan.CapabilityId, Plan.Arguments);
 	// The continuation repeats this call's own routing, so it resolves to the same plan: sent by capability, a folded
@@ -225,7 +225,7 @@ void FMcpNativeTransport::HandleGatewayExecute(
 				Decision.ErrorCode == McpAuthorizationCodes::ConsentRequired ? McpPrequeueGate::ResolveDemand(AuthRequest).ConsentRaisedBy : FString()));
 			const TSharedPtr<FJsonObject> Refusal = McpBuildErrorReceipt(Plan.CapabilityId, McpAuthorizationSemanticError(Decision), Context,
 				Asked.Declined.IsEmpty() ? Guidance : TSharedPtr<FJsonObject>());
-			McpLedgerRecord(Plan.CapabilityId, GetSessionPrincipal(SessionId).Identity, Plan.Arguments, TEXT("refused"), Refusal);
+			McpLedgerRecord(Plan.CapabilityId, McpNativeCallOwner(GetSessionPrincipal(SessionId)), Plan.Arguments, TEXT("refused"), Refusal);
 			SendReceipt(Refusal);
 			return;
 		}
@@ -276,7 +276,7 @@ void FMcpNativeTransport::HandleGatewayExecute(
 		// first receipt.
 		const FString Fingerprint = McpCanonicalFingerprint(Plan.CapabilityId + McpExecuteContracts::FingerprintPart(ExecOptions) +
 			McpExecuteAggregate::FingerprintPart(ExecOptions) + McpExecuteSelect::FingerprintPart(ExecOptions), Plan.Arguments);
-		if (const TSharedPtr<FJsonObject> Answer = McpClaimIdempotencyKey(GetSessionPrincipal(SessionId).Identity, Fingerprint, Plan, Context))
+		if (const TSharedPtr<FJsonObject> Answer = McpClaimIdempotencyKey(McpNativeCallOwner(GetSessionPrincipal(SessionId)), Fingerprint, Plan, Context))
 		{
 			SendReceipt(Answer);
 			return;

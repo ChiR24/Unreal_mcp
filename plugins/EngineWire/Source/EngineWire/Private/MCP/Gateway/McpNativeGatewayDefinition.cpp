@@ -145,3 +145,51 @@ TSharedPtr<FJsonObject> BuildUnrealGatewayToolDefinition()
 	Tool->SetObjectField(TEXT("inputSchema"), InputSchema);
 	return Tool;
 }
+
+namespace
+{
+TSharedPtr<FJsonObject> GatewayAnnotations(const FString& Title, bool bReadOnly)
+{
+	auto Annotations = MakeShared<FJsonObject>();
+	Annotations->SetStringField(TEXT("title"), Title);
+	Annotations->SetBoolField(TEXT("readOnlyHint"), bReadOnly);
+	// Hints say what the tool may do at worst: 'unreal' can delete assets and actors.
+	Annotations->SetBoolField(TEXT("destructiveHint"), !bReadOnly);
+	Annotations->SetBoolField(TEXT("idempotentHint"), bReadOnly);
+	Annotations->SetBoolField(TEXT("openWorldHint"), false);
+	return Annotations;
+}
+}
+
+TArray<TSharedPtr<FJsonObject>> BuildRemoteGatewayToolDefinitions()
+{
+	const TSharedPtr<FJsonObject> Unreal = BuildUnrealGatewayToolDefinition();
+	Unreal->SetStringField(TEXT("title"), TEXT("Unreal editor"));
+	Unreal->SetObjectField(TEXT("annotations"), GatewayAnnotations(TEXT("Unreal editor"), false));
+
+	const TSharedPtr<FJsonObject> Look = BuildUnrealGatewayToolDefinition();
+	Look->SetStringField(TEXT("name"), UnrealLookToolName);
+	Look->SetStringField(TEXT("title"), TEXT("Look in the Unreal editor"));
+	Look->SetObjectField(TEXT("annotations"), GatewayAnnotations(TEXT("Look in the Unreal editor"), true));
+	Look->SetStringField(TEXT("description"),
+		TEXT("Read-only Unreal Engine editor access: the same search, describe and execute as the unreal tool, but execute "
+			"runs only capabilities whose effect is read (find actors, read properties, list assets, inspect a level). Search "
+			"and describe here, then send each read's nextCall here and each change's nextCall to the unreal tool. A change "
+			"sent here is refused with READ_ONLY_TOOL and changes nothing."));
+	// configure changes which tool groups are enabled: not a read.
+	const TSharedPtr<FJsonObject>* Properties = nullptr;
+	const TSharedPtr<FJsonObject>* Operation = nullptr;
+	if (Look->GetObjectField(TEXT("inputSchema"))->TryGetObjectField(TEXT("properties"), Properties) && Properties
+		&& (*Properties)->TryGetObjectField(TEXT("operation"), Operation) && Operation)
+	{
+		TArray<TSharedPtr<FJsonValue>> Reads;
+		for (const TCHAR* Name : { TEXT("search"), TEXT("describe"), TEXT("execute") })
+		{
+			Reads.Add(MakeShared<FJsonValueString>(Name));
+		}
+		(*Operation)->SetArrayField(TEXT("enum"), Reads);
+		(*Operation)->SetStringField(TEXT("description"), TEXT("search finds capabilities by plain words. describe returns one "
+			"capability's exact contract, or browses one level when given no selector. execute runs one validated read."));
+	}
+	return { Unreal, Look };
+}

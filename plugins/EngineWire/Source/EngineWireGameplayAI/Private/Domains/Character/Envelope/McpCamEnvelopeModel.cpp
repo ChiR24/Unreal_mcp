@@ -148,18 +148,41 @@ bool AreaOf(UWorld &World, const TSharedPtr<FJsonObject> &Payload, FBox &OutArea
   return false;
 }
 
+TArray<bool> Reached(const McpReach::FGraph &Graph, const TArray<int32> &From) {
+  TArray<bool> Out;
+  Out.Init(From.Num() == 0 || Graph.bBudget, Graph.GroupCount);
+  TArray<int32> Queue;
+  for (const int32 Node : From) {
+    if (!Out[Graph.Group[Node]]) {
+      Out[Graph.Group[Node]] = true;
+      Queue.Add(Graph.Group[Node]);
+    }
+  }
+  for (int32 Head = 0; Head < Queue.Num(); ++Head) {
+    for (const TPair<int32, McpReach::FJump> &Move : Graph.Out[Queue[Head]]) {
+      if (!Out[Move.Key]) {
+        Out[Move.Key] = true;
+        Queue.Add(Move.Key);
+      }
+    }
+  }
+  return Out;
+}
+
 namespace {
-// The graph's nodes where the pawn starts: from (an actor or [x, y, z]) or the player starts in Area; false with why
-// when from stands on no surface sampled.
-bool Starts(UWorld &World, const McpReach::FGraph &Graph, const FBox &Area, double HalfHeight, const TSharedPtr<FJsonObject> &Payload, TArray<int32> &Out,
-            FStandNote &Note, FString &OutWhy) {
+// The graph's nodes where the pawn starts: from (an actor or [x, y, z]) or the player starts in Area, each on the floor
+// under its feet (McpReach::StartNode); false with why when from stands on nothing the graph sampled.
+bool Starts(UWorld &World, const McpReach::FGraph &Graph, const FBox &Area, const McpReach::FMover &Mover, const TSharedPtr<FJsonObject> &Payload,
+            TArray<int32> &Out, FStandNote &Note, FString &OutWhy) {
   const TSharedPtr<FJsonValue> From = Payload->TryGetField(TEXT("from"));
   if (From.IsValid()) {
     FVector Point;
     FString Name;
-    const int32 Node = McpReachDetail::PointOf(&World, From, Point, Name) ? McpReach::NearestNode(Graph, Point, HalfHeight) : INDEX_NONE;
+    const int32 Node = McpReachDetail::PointOf(&World, From, Point, Name) ? McpReach::StartNode(&World, Graph, Mover, Point, {}) : INDEX_NONE;
     if (Node == INDEX_NONE) {
-      OutWhy = FString::Printf(TEXT("from (%s) stands on no surface in the area"), Name.IsEmpty() ? TEXT("?") : *Name);
+      OutWhy = FString::Printf(TEXT("from (%s) stands on no surface in the area: nothing lies within %.0f cm under it, or no surface sampled is a walk "
+                                    "from where it stands"),
+                               Name.IsEmpty() ? TEXT("?") : *Name, 2.5 * Mover.HalfHeight);
       return false;
     }
     Out.Add(Node);
@@ -169,7 +192,7 @@ bool Starts(UWorld &World, const McpReach::FGraph &Graph, const FBox &Area, doub
   for (TActorIterator<APlayerStart> It(&World); It; ++It) {
     FVector Bottom, Top;
     McpReachDetail::FeetOf(**It, Bottom, Top);
-    const int32 Node = Area.ExpandBy(FVector(0, 0, HalfHeight * 2)).IsInside(Bottom) ? McpReach::NearestNode(Graph, Bottom, HalfHeight) : INDEX_NONE;
+    const int32 Node = Area.ExpandBy(FVector(0, 0, Mover.HalfHeight * 2)).IsInside(Bottom) ? McpReach::StartNode(&World, Graph, Mover, Bottom, {}) : INDEX_NONE;
     if (Node != INDEX_NONE) {
       Out.Add(Node);
       Note.From.Add(It->GetActorLabel());
@@ -194,32 +217,20 @@ bool StandPoints(UWorld &World, UBlueprint &Blueprint, const TSharedPtr<FJsonObj
   const McpReach::FGraph Graph = McpReach::Build(&World, Mover, OutArea, FMath::Clamp(GetJsonIntField(Payload, TEXT("maxPoints"), 400), 16, 4000), FPlatformTime::Seconds() + 10.0, {});
   FStandNote Note;
   TArray<int32> From;
-  if (!Starts(World, Graph, OutArea, Mover.HalfHeight, Payload, From, Note, OutWhy)) {
+  if (!Starts(World, Graph, OutArea, Mover, Payload, From, Note, OutWhy)) {
     OutCode = TEXT("INVALID_ARGUMENT");
     return false;
   }
-  // The groups a walk, fall or jump from a start reaches, breadth first; with no start, all of them.
-  TArray<bool> Reached;
-  Reached.Init(From.Num() == 0, Graph.GroupCount);
-  TArray<int32> Queue;
-  for (const int32 Node : From) {
-    if (!Reached[Graph.Group[Node]]) {
-      Reached[Graph.Group[Node]] = true;
-      Queue.Add(Graph.Group[Node]);
-    }
-  }
-  for (int32 Head = 0; Head < Queue.Num(); ++Head) {
-    for (const TPair<int32, McpReach::FJump> &Move : Graph.Out[Queue[Head]]) {
-      if (!Reached[Move.Key]) {
-        Reached[Move.Key] = true;
-        Queue.Add(Move.Key);
-      }
-    }
-  }
+  const TArray<bool> Reach = Reached(Graph, From);
   for (int32 Node = 0; Node < Graph.Feet.Num(); ++Node) {
-    if (Reached[Graph.Group[Node]]) {
+    if (Reach[Graph.Group[Node]]) {
       Out.Add(Graph.Feet[Node] + FVector(0, 0, Mover.HalfHeight + 2.0));
     }
+  }
+  if (Graph.bBudget) {
+    // Every surface was judged, as with no start: from comes back empty.
+    Note.From.Reset();
+    Note.bBudget = true;
   }
   Note.Unreached = Graph.Feet.Num() - Out.Num();
   if (OutNote) {
