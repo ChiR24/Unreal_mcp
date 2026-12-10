@@ -64,7 +64,7 @@ bool SetParam(UTG_Node* Node, const FString& Key, const FString& Text, FString& 
 	{
 		TArray<FString> Names;
 		for (int32 I = 0; I + 1 < Enum->NumEnums(); ++I) Names.Add(Enum->GetNameStringByIndex(I));
-		Code = TEXT("INVALID_PARAM");
+		Code = TEXT("INVALID_ARGUMENT");
 		Why = FString::Printf(TEXT("%s.%s: '%s' is not one of %s"), *Node->GetNodeName().ToString(), *Key, *Value, *FString::Join(Names, TEXT(", ")));
 		return false;
 	}
@@ -101,7 +101,7 @@ bool SetOutput(UTG_Node* Node, const FNodeSpec& Spec, const FString& Folder, con
 			const int32 N = int32(Size);
 			if (N < 8 || N > 8192 || !FMath::IsPowerOfTwo(N))
 			{
-				Code = TEXT("INVALID_PARAM");
+				Code = TEXT("INVALID_ARGUMENT");
 				Why = FString::Printf(TEXT("%s settings.%s %d: a power of two from 8 to 8192"), *Spec.Id, Axis, N);
 				return false;
 			}
@@ -113,7 +113,7 @@ bool SetOutput(UTG_Node* Node, const FNodeSpec& Spec, const FString& Folder, con
 		const int64 V = StaticEnum<ETG_TextureFormat>()->GetValueByNameString(Format);
 		if (V == INDEX_NONE)
 		{
-			Code = TEXT("INVALID_PARAM");
+			Code = TEXT("INVALID_ARGUMENT");
 			Why = FString::Printf(TEXT("%s settings.format '%s' is no texture graph format"), *Spec.Id, *Format);
 			return false;
 		}

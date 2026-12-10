@@ -24,7 +24,7 @@ struct FBuilt
 };
 
 /** Writes the graph at AssetPath (replacing a texture graph there), its outputs exporting to ExportFolder as
- *  T_<graph>_<output>. False with Code (UNKNOWN_TYPE, UNKNOWN_PIN, INVALID_PARAM, ASSET_NOT_FOUND, TYPE_MISMATCH)
+ *  T_<graph>_<output>. False with Code (UNKNOWN_TYPE, UNKNOWN_PIN, INVALID_ARGUMENT, ASSET_NOT_FOUND, TYPE_MISMATCH)
  *  and the reason. */
 bool Build(const FCompiled& Compiled, const FString& AssetPath, const FString& ExportFolder, FBuilt& Out, FString& Code, FString& Why);
 
