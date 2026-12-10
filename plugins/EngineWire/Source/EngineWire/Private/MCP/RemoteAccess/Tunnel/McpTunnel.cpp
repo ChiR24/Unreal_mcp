@@ -20,6 +20,16 @@ FMcpTunnelStatus GTunnelStatus;
 // server limits tunnels per address).
 constexpr double TunnelFirstProvisionWait = 15.0;
 constexpr double TunnelLastProvisionWait = 300.0;
+
+// The public address, for the status and for the remote access configuration (links, OAuth); empty withdraws it.
+void PublishTunnelOrigin(const FString& Origin)
+{
+	{
+		FScopeLock Lock(&GTunnelStatusMutex);
+		GTunnelStatus.Origin = Origin;
+	}
+	McpRemoteConfig::SetTunnelOrigin(Origin);
+}
 }
 
 FMcpTunnel::FMcpTunnel(const FString& InApi, TFunction<int32()> InDoorPort)
@@ -106,12 +116,7 @@ uint32 FMcpTunnel::Run()
 			}
 			ProvisionWait = TunnelFirstProvisionWait;
 			NextCertificateCheck = FPlatformTime::Seconds() + 12.0 * 3600.0;
-			const FString Origin = FString::Printf(TEXT("https://%s.%s"), *Identity.Route, *Identity.Hostname);
-			{
-				FScopeLock Lock(&GTunnelStatusMutex);
-				GTunnelStatus.Origin = Origin;
-			}
-			McpRemoteConfig::SetTunnelOrigin(Origin);
+			PublishTunnelOrigin(FString::Printf(TEXT("https://%s.%s"), *Identity.Route, *Identity.Hostname));
 		}
 		// Certificate upkeep runs between attach attempts as well as inside a session: a relay that refuses every attach
 		// (cert_not_ready) never lets a session reach it. A renewal started after one attempt is applied before the next.
@@ -127,7 +132,9 @@ uint32 FMcpTunnel::Run()
 		}
 		if (End == EEnd::Reprovision)
 		{
-			// bad_token: the server no longer knows this tunnel. A new one has a new address, so apps sign in again.
+			// bad_token: the server no longer knows this tunnel, so its address is withdrawn at once (a link made for it
+			// could not reach this editor). A new tunnel has a new address, so apps sign in again.
+			PublishTunnelOrigin(FString());
 			StopCertificateCheck();
 			const bool bRecently = FPlatformTime::Seconds() - LastReprovision < 600.0;
 			SetState(TEXT("failed"), Error + (bRecently ? TEXT("; trying again in 10 minutes") : TEXT("; making a new tunnel")));
