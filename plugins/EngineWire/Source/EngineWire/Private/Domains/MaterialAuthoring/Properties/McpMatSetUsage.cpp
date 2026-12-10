@@ -253,8 +253,18 @@ FEnsured Ensure(TConstArrayView<UMaterialInterface*> Materials, EMaterialUsage U
         UMaterialInterface* Owner = Material ? FlagOwner(Material) : nullptr;
         bool bSeen = false;
         Seen.Add(Owner, &bSeen);
-        if (!Owner || bSeen || UsageFlag(Owner, Usage))
+        if (!Owner || bSeen)
         {
+            continue;
+        }
+        if (UsageFlag(Owner, Usage))
+        {
+            // Held, but maybe only in memory: the editor sets a missing flag while it draws outside Play and never saves
+            // it, and the owner was passed over here, so a cooked game drew the default material.
+            if (Pending(Owner, Usage))
+            {
+                Out.Set.Add(Owner);
+            }
             continue;
         }
         const UMaterial* Base = Owner->GetMaterial();

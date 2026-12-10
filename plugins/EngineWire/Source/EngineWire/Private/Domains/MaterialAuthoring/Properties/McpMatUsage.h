@@ -13,7 +13,8 @@ namespace McpMaterialUsage
 {
 struct FEnsured
 {
-    // Flag owners that took the flag now and are not saved yet (the material, or before UE 5.8 an instance's base).
+    // Flag owners that took the flag now, or held it unsaved, and are not saved yet (the material, or before UE 5.8 an
+    // instance's base).
     TArray<UMaterialInterface*> Set;
     // "<flag owner> (<usage>): why" for each owner left without the flag.
     TArray<FString> Missing;
@@ -23,6 +24,10 @@ struct FEnsured
 // named in Missing, as is an owner the engine refuses (a domain that draws on no mesh, or Automatically Set Usage in
 // Editor turned off on its base material).
 FEnsured Ensure(TConstArrayView<UMaterialInterface*> Materials, EMaterialUsage Usage);
+
+// Whether Owner holds the flag in memory while its asset file lacks it: the editor sets a missing flag while it draws
+// outside Play and leaves it unsaved, so Ensure saves such an owner too (system_control validate_assets reads the same).
+bool Pending(UMaterialInterface* Owner, EMaterialUsage Usage);
 
 // A material a Blueprint gives a mesh component at run time (Set Material, Set Material By Name, Create Dynamic
 // Material Instance: a component function with a material as the node's own value) is never drawn there by the editor

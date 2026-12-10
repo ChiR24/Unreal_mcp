@@ -271,3 +271,11 @@ TArray<TSharedPtr<FJsonValue>> McpMissingMaterialUsage(UObject *Asset)
     return Out;
 }
 } // namespace McpSystemControlHandlers
+
+namespace McpMaterialUsage
+{
+bool Pending(UMaterialInterface* Owner, EMaterialUsage Usage)
+{
+    return Owner && McpSystemControlHandlers::McpUsagePending(Owner, Usage);
+}
+} // namespace McpMaterialUsage
