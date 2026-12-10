@@ -8,6 +8,7 @@
 #include "Domains/Sequence/Planner/McpFrameShotCamera.h"
 #include "GameFramework/Actor.h"
 #include "LevelSequence.h"
+#include "MovieScene.h"
 
 namespace McpCoverage
 {
