@@ -22,7 +22,8 @@ bool FMcpResponseCaptureRegistry::TryCapture(const FString& RequestId, bool bSuc
                                              const FString& Message,
                                              const TSharedPtr<FJsonObject>& Result,
                                              const FString& ErrorCode, bool bInRequest,
-                                             const TArray<FString>& LoggedErrors)
+                                             const TArray<FString>& LoggedErrors,
+                                             const TArray<FString>& LoggedWarnings)
 {
 	FScopeLock Lock(&Mutex);
 	FMcpCapturedResponse* Slot = Pending.Find(RequestId);
@@ -37,6 +38,7 @@ bool FMcpResponseCaptureRegistry::TryCapture(const FString& RequestId, bool bSuc
 	Slot->Result = Result;
 	Slot->bInRequest = bInRequest;
 	Slot->LoggedErrors = LoggedErrors;
+	Slot->LoggedWarnings = LoggedWarnings;
 	Slot->CapturedSeconds = FPlatformTime::Seconds();
 	return true;
 }
