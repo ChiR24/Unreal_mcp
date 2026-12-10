@@ -5,6 +5,7 @@
 #include "MCP/RemoteAccess/Net/McpRemoteHttp.h"
 #include "MCP/RemoteAccess/Tunnel/McpTunnelChannel.h"
 #include "MCP/RemoteAccess/Tunnel/McpTunnelWebSocket.h"
+#include "MCP/RemoteAccess/Tunnel/McpTunnelWire.h"
 
 // The bridge session of the built-in tunnel (docs/protocol.md "Bridge"): attach, control messages, heartbeats, and the
 // data frames of each public connection.
@@ -85,8 +86,9 @@ void FMcpTunnel::OnControl(const FString& Text, EEnd& OutEnd, FString& OutError,
 	const TSharedPtr<FJsonObject> Message = McpRemoteHttp::ParseJsonObject(Text);
 	const FString Type = Message.IsValid() ? McpRemoteHttp::Str(*Message, TEXT("type")) : FString();
 	double Number = 0.0;
-	const uint32 Conn = Message.IsValid() && Message->TryGetNumberField(TEXT("conn"), Number) ? static_cast<uint32>(Number) : 0;
-	TUniquePtr<FMcpTunnelChannel>* Channel = Channels.Find(Conn);
+	int64 TimeSent = 0;
+	uint32 Conn = 0;
+	TUniquePtr<FMcpTunnelChannel>* Channel = Message.IsValid() && McpTunnelWire::ConnId(*Message, Conn) ? Channels.Find(Conn) : nullptr;
 	if (Type == TEXT("attached") && !bOutAttached)
 	{
 		bOutAttached = true;
@@ -106,9 +108,9 @@ void FMcpTunnel::OnControl(const FString& Text, EEnd& OutEnd, FString& OutError,
 	{
 		OutError = TEXT("the tunnel server is moving this bridge: ") + McpRemoteHttp::Str(*Message, TEXT("reason")).Left(100);
 	}
-	else if (Type == TEXT("ping") && Message->TryGetNumberField(TEXT("time_sent"), Number))
+	else if (Type == TEXT("ping") && McpTunnelWire::WholeNumber(*Message, TEXT("time_sent"), TimeSent))
 	{
-		Socket->SendText(FString::Printf(TEXT("{\"type\":\"pong\",\"time_sent\":%lld}"), static_cast<int64>(Number)));
+		Socket->SendText(FString::Printf(TEXT("{\"type\":\"pong\",\"time_sent\":%lld}"), TimeSent));
 	}
 	else if (Type == TEXT("open") && bOutAttached)
 	{
@@ -139,12 +141,11 @@ void FMcpTunnel::OnData(TArrayView<const uint8> Frame)
 
 void FMcpTunnel::OpenChannel(const FJsonObject& Message)
 {
-	double Number = -1.0;
-	if (!Message.TryGetNumberField(TEXT("conn"), Number) || Number < 0.0 || Number > 4294967295.0)
+	uint32 Conn = 0;
+	if (!McpTunnelWire::ConnId(Message, Conn))
 	{
 		return;
 	}
-	const uint32 Conn = static_cast<uint32>(Number);
 	// The route is claimed by name, so the server sends only its visitors; the SNI is checked all the same.
 	const FString Sni = McpRemoteHttp::Str(Message, TEXT("sni")).ToLower();
 	if (Sni != Identity.Route + TEXT(".") + Identity.Hostname)

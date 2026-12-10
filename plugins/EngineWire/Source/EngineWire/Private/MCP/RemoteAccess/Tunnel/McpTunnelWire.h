@@ -2,8 +2,11 @@
 
 #include "CoreMinimal.h"
 
+class FJsonObject;
+
 /**
- * The bridge's wire format with no socket in it: the WebSocket upgrade answer and frames (RFC 6455).
+ * The bridge's wire format with no socket in it: the WebSocket upgrade answer and frames (RFC 6455), and the numbers in
+ * the relay's control messages (docs/protocol.md "Bridge").
  */
 namespace McpTunnelWire
 {
@@ -17,6 +20,11 @@ namespace McpTunnelWire
 
 	/** A whole client frame (FIN set) of Opcode carrying Data, masked with the 4 bytes at Mask (RFC 6455 5.2, 5.3). */
 	void EncodeFrame(uint8 Opcode, const uint8* Data, int32 Size, const uint8* Mask, TArray<uint8>& Out);
+
+	/** The message's connection id: a whole JSON number from 0 to 2^32 - 1. */
+	bool ConnId(const FJsonObject& Message, uint32& OutConn);
+	/** A whole JSON number in Field that fits in int64 (a ping's time_sent). */
+	bool WholeNumber(const FJsonObject& Message, const TCHAR* Field, int64& OutValue);
 }
 
 /**

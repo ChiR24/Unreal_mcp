@@ -1,10 +1,12 @@
 // McpTunnelWireTests.cpp — the tunnel bridge's wire format: the server's frames are read whole and joined under the
-// 1 MiB message limit, anything RFC 6455 forbids is malformed, client frames are masked with the key given, and the
-// upgrade answer is accepted only when it confirms the upgrade in full.
+// 1 MiB message limit, anything RFC 6455 forbids is malformed, client frames are masked with the key given, the upgrade
+// answer is accepted only when it confirms the upgrade in full, and a control message's numbers are whole and in range.
 
 #include "MCP/RemoteAccess/Tunnel/McpTunnelWire.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Dom/JsonObject.h"
+#include "MCP/RemoteAccess/Net/McpRemoteHttp.h"
 #include "Misc/AutomationTest.h"
 
 namespace
@@ -175,6 +177,30 @@ bool FMcpTunnelWireTest::RunTest(const FString& Parameters)
 	for (const FTunnelAnswerCase& Case : Refused)
 	{
 		TestFalse(*FString::Printf(TEXT("an answer with %s is refused"), Case.What), McpTunnelWire::AcceptsUpgrade(Case.Head, Key, TEXT("opentunnel")));
+	}
+
+	uint32 Conn = 0;
+	int64 TimeSent = 0;
+	auto Json = [](const TCHAR* Text)
+	{
+		const TSharedPtr<FJsonObject> Object = McpRemoteHttp::ParseJsonObject(Text);
+		return Object.IsValid() ? Object.ToSharedRef() : MakeShared<FJsonObject>();
+	};
+	TestTrue(TEXT("conn 0 is an id"), McpTunnelWire::ConnId(*Json(TEXT("{\"conn\":0}")), Conn) && Conn == 0);
+	TestTrue(TEXT("conn 2^32 - 1 is an id"), McpTunnelWire::ConnId(*Json(TEXT("{\"conn\":4294967295}")), Conn) && Conn == 4294967295u);
+	const TCHAR* const BadConns[] = { TEXT("{\"conn\":-1}"), TEXT("{\"conn\":4294967296}"), TEXT("{\"conn\":1.5}"), TEXT("{\"conn\":\"7\"}"),
+		TEXT("{\"conn\":true}"), TEXT("{\"conn\":null}"), TEXT("{\"conn\":1e300}"), TEXT("{}") };
+	for (const TCHAR* Text : BadConns)
+	{
+		TestFalse(*FString::Printf(TEXT("%s has no connection id"), Text), McpTunnelWire::ConnId(*Json(Text), Conn));
+	}
+	TestTrue(TEXT("a millisecond time is whole"), McpTunnelWire::WholeNumber(*Json(TEXT("{\"time_sent\":1733800000000}")), TEXT("time_sent"), TimeSent)
+		&& TimeSent == 1733800000000LL);
+	TestTrue(TEXT("-2^63 fits"), McpTunnelWire::WholeNumber(*Json(TEXT("{\"t\":-9223372036854775808}")), TEXT("t"), TimeSent) && TimeSent == MIN_int64);
+	const TCHAR* const BadTimes[] = { TEXT("{\"t\":0.5}"), TEXT("{\"t\":9223372036854775808}"), TEXT("{\"t\":1e19}"), TEXT("{\"t\":\"12\"}") };
+	for (const TCHAR* Text : BadTimes)
+	{
+		TestFalse(*FString::Printf(TEXT("%s is not a whole int64"), Text), McpTunnelWire::WholeNumber(*Json(Text), TEXT("t"), TimeSent));
 	}
 	return true;
 }

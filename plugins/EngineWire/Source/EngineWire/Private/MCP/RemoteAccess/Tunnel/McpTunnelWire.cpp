@@ -1,11 +1,20 @@
 #include "MCP/RemoteAccess/Tunnel/McpTunnelWire.h"
 
+#include "Dom/JsonObject.h"
 #include "Misc/Base64.h"
 #include "Misc/SecureHash.h"
 
 namespace
 {
 const ANSICHAR* const WebSocketAcceptGuid = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
+
+// A whole JSON number (a string or a bool that reads as one is not).
+bool TunnelWholeNumber(const FJsonObject& Message, const TCHAR* Field, double& OutNumber)
+{
+	const TSharedPtr<FJsonValue> Value = Message.TryGetField(Field);
+	return Value.IsValid() && Value->Type == EJson::Number && Value->TryGetNumber(OutNumber) && FMath::IsFinite(OutNumber)
+		&& FMath::FloorToDouble(OutNumber) == OutNumber;
+}
 }
 
 namespace McpTunnelWire
@@ -96,6 +105,29 @@ void EncodeFrame(uint8 Opcode, const uint8* Data, int32 Size, const uint8* Mask,
 	{
 		Out[Start + Index] ^= Mask[Index & 3];
 	}
+}
+
+bool ConnId(const FJsonObject& Message, uint32& OutConn)
+{
+	double Number = 0.0;
+	if (!TunnelWholeNumber(Message, TEXT("conn"), Number) || Number < 0.0 || Number > 4294967295.0)
+	{
+		return false;
+	}
+	OutConn = static_cast<uint32>(Number);
+	return true;
+}
+
+bool WholeNumber(const FJsonObject& Message, const TCHAR* Field, int64& OutValue)
+{
+	// -2^63 and 2^63 are exact doubles; 2^63 itself does not fit.
+	double Number = 0.0;
+	if (!TunnelWholeNumber(Message, Field, Number) || Number < -9223372036854775808.0 || Number >= 9223372036854775808.0)
+	{
+		return false;
+	}
+	OutValue = static_cast<int64>(Number);
+	return true;
 }
 }
 
