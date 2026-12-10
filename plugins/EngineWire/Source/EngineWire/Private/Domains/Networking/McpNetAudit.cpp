@@ -1,9 +1,8 @@
 // manage_networking audit_replication: the replication mistakes a read of a Blueprint finds before a multiplayer test
 // does, each with the node to fix. rpc_not_replicated: an RPC on an actor that does not replicate, so a Server or
 // Multicast call never leaves the machine it is made on. reliable_on_tick: Event Tick runs a reliable RPC on every
-// frame (no Branch or gate between), which fills the reliable buffer and drops the client. polled_on_tick: Event Tick
-// reads a replicated variable with no RepNotify, polling every frame for a change a RepNotify would report once. Reads
-// only.
+// frame, which fills the reliable buffer and drops the client. polled_on_tick: Event Tick reads a replicated variable
+// with no RepNotify, polling on the frames that reach the read for a change a RepNotify would report once. Reads only.
 
 #include "Domains/Networking/McpNetPrivate.h"
 
@@ -34,22 +33,25 @@ uint32 RpcFlags(const UEdGraphNode* Node)
     return Flags & FUNC_Net ? Flags : 0;
 }
 
-// What Event Tick runs on every frame, and the pure nodes those read, in the graph's order. A call behind a Branch on a
-// change runs only on the frames that let it through, the fix the finding itself names.
-TArray<const UEdGraphNode*> TickRuns(const UEdGraph* Graph)
+// What the every-frame events may run, with the pure nodes those read, in the graph's order; OutEvery holds what they
+// run on every frame. A reliable RPC sent only on the frames a Branch lets through (on a change) is the fix
+// reliable_on_tick names, so only OutEvery counts for it; a replicated variable read behind a Branch is still polled on
+// the frames that reach it.
+TArray<const UEdGraphNode*> TickRuns(const UEdGraph* Graph, TSet<const UEdGraphNode*>& OutEvery)
 {
-    TSet<const UEdGraphNode*> Runs;
+    TSet<const UEdGraphNode*> May;
     for (const UEdGraphNode* Node : Graph->Nodes)
     {
         if (McpIsEveryFrameEvent(Node))
         {
-            Runs.Append(McpRunsEveryTimeWithReads(Node));
+            May.Append(McpMayRunWithReads(Node));
+            OutEvery.Append(McpRunsEveryTimeWithReads(Node));
         }
     }
     TArray<const UEdGraphNode*> InOrder;
     for (const UEdGraphNode* Node : Graph->Nodes)
     {
-        if (Runs.Contains(Node))
+        if (May.Contains(Node))
         {
             InOrder.Add(Node);
         }
@@ -88,18 +90,23 @@ TArray<FFinding> Audit(const UBlueprint* Blueprint, bool bReplicates, int32& Out
                 }
             }
         }
-        for (const UEdGraphNode* Ran : TickRuns(Graph))
+        TSet<const UEdGraphNode*> Every;
+        for (const UEdGraphNode* Ran : TickRuns(Graph, Every))
         {
             const UK2Node_CallFunction* Call = Cast<UK2Node_CallFunction>(Ran);
             const UFunction* Function = Call ? Call->GetTargetFunction() : nullptr;
             const UK2Node_VariableGet* Get = Cast<UK2Node_VariableGet>(Ran);
             if (Function && Function->HasAllFunctionFlags(FUNC_Net | FUNC_NetReliable))
             {
+                if (!Every.Contains(Ran))
+                {
+                    continue;
+                }
                 Findings.Add({TEXT("reliable_on_tick"), Ran, FString::Printf(TEXT("Event Tick calls the reliable RPC %s every frame: reliable calls are resent until they arrive, so the buffer fills and the client is dropped. Make it unreliable (manage_networking configure_rpc, setting reliability), or call it only when the value changes."), *Function->GetName())});
             }
             else if (Get && Get->VariableReference.IsSelfContext() && Polled.Contains(Get->GetVarName()))
             {
-                Findings.Add({TEXT("polled_on_tick"), Ran, FString::Printf(TEXT("Event Tick reads the replicated variable %s every frame to see whether it changed: give it a RepNotify (manage_networking configure_replication, setting rep_notify) and react there, once per change."), *Get->GetVarName().ToString())});
+                Findings.Add({TEXT("polled_on_tick"), Ran, FString::Printf(TEXT("Event Tick reads the replicated variable %s on the frames that reach this read, to see whether it changed: give it a RepNotify (manage_networking configure_replication, setting rep_notify) and react there, once per change."), *Get->GetVarName().ToString())});
             }
         }
     }

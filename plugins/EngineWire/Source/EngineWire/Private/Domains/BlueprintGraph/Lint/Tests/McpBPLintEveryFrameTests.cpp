@@ -124,6 +124,9 @@ bool FMcpBPLintEveryFrameTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("not every frame: the spawn behind the range check"), Runs.Contains(Fire));
     TestFalse(TEXT("not every frame: the print on one way only"), Runs.Contains(Print));
     TestFalse(TEXT("not every frame: the search past the Delay"), Runs.Contains(Later));
+    const TSet<const UEdGraphNode*> May = McpMayRunWithReads(Tick);
+    TestTrue(TEXT("may run: the spawn behind the range check and the print on one way"), May.Contains(Fire) && May.Contains(Print));
+    TestFalse(TEXT("may not run in Tick's own run: the search past the Delay"), May.Contains(Later));
 
     TArray<McpBPLint::FFinding> Findings;
     McpBPLint::TickHeavy(Graph, Findings);
@@ -239,6 +242,9 @@ bool FMcpBPLintEveryFrameWaysTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("read on one way: the user name does not"), WithReads.Contains(UserName));
     TestFalse(TEXT("neither print runs every time"), WithReads.Contains(PrintX) || WithReads.Contains(PrintY) || WithReads.Contains(PrintZ));
     TestFalse(TEXT("without reads, no pure node is listed"), McpRunsEveryTime(ReadRoot).Contains(GameName));
+    const TSet<const UEdGraphNode*> MayRead = McpMayRunWithReads(ReadRoot);
+    TestTrue(TEXT("may run: both reads and all three prints"), MayRead.Contains(GameName) && MayRead.Contains(UserName) &&
+                                                                   MayRead.Contains(PrintX) && MayRead.Contains(PrintY) && MayRead.Contains(PrintZ));
     Package->MarkAsGarbage();
     return true;
 }

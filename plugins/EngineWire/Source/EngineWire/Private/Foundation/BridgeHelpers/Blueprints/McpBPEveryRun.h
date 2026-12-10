@@ -23,3 +23,9 @@ TSet<const UEdGraphNode*> McpRunsEveryTime(const UEdGraphNode* Event);
 /** McpRunsEveryTime, and the pure nodes those read (a pure node runs again for each node that reads it), a pure node
  * read on every way of a Branch included. */
 TSet<const UEdGraphNode*> McpRunsEveryTimeWithReads(const UEdGraphNode* Event);
+
+/** What may run when Event runs, Event included, and the pure nodes those read: every way out of every node is
+ * followed (both ways of a Branch, every case, a loop's body, Do Once and Gate), except out of a wait (a latent call, a
+ * timeline, an async task), whose exits run on a later frame. A replicated variable read there is read on the frames
+ * that reach it. */
+TSet<const UEdGraphNode*> McpMayRunWithReads(const UEdGraphNode* Event);

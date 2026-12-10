@@ -38,15 +38,25 @@ bool McpIsStandardLoop(const FString& Macro)
   return false;
 }
 
-EMcpPassOn McpHowItGoesOn(const UEdGraphNode* Node, TArray<const UEdGraphPin*>& Exits)
+// A wait: a latent call (Delay), a timeline or an async task runs its exits on a later frame, not in this run.
+bool McpWaits(const UEdGraphNode* Node)
+{
+  const UK2Node_CallFunction* Call = Cast<UK2Node_CallFunction>(Node);
+  return (Call && Call->IsLatentFunction()) || Node->IsA<UK2Node_Timeline>() || Node->IsA<UK2Node_BaseAsyncTask>();
+}
+
+void McpExecExits(const UEdGraphNode* Node, TArray<const UEdGraphPin*>& Exits)
 {
   for (const UEdGraphPin* Pin : Node->Pins)
   {
     if (McpIsExec(Pin) && Pin->Direction == EGPD_Output) Exits.Add(Pin);
   }
-  const UK2Node_CallFunction* Call = Cast<UK2Node_CallFunction>(Node);
-  if ((Call && Call->IsLatentFunction()) || Node->IsA<UK2Node_Timeline>() || Node->IsA<UK2Node_BaseAsyncTask>() ||
-      Node->IsA<UK2Node_MultiGate>())
+}
+
+EMcpPassOn McpHowItGoesOn(const UEdGraphNode* Node, TArray<const UEdGraphPin*>& Exits)
+{
+  McpExecExits(Node, Exits);
+  if (McpWaits(Node) || Node->IsA<UK2Node_MultiGate>())
   {
     return EMcpPassOn::None;
   }
@@ -181,4 +191,28 @@ TSet<const UEdGraphNode*> McpRunsEveryTimeWithReads(const UEdGraphNode* Event)
   EveryRun.bWithReads = true;
   int32 Cut = MAX_int32;
   return EveryRun.Of(Event, Cut);
+}
+
+TSet<const UEdGraphNode*> McpMayRunWithReads(const UEdGraphNode* Event)
+{
+  TSet<const UEdGraphNode*> Runs;
+  TArray<const UEdGraphNode*> Open;
+  if (Event) Open.Add(Event);
+  while (Open.Num() > 0)
+  {
+    const UEdGraphNode* Node = Open.Pop();
+    if (!Node || Runs.Contains(Node)) continue;
+    Runs.Add(Node);
+    McpAddReads(Node, Runs);
+    TArray<const UEdGraphPin*> Exits;
+    McpExecExits(Node, Exits);
+    for (const UEdGraphPin* Exit : McpWaits(Node) ? TArray<const UEdGraphPin*>() : Exits)
+    {
+      for (const UEdGraphPin* Link : Exit->LinkedTo)
+      {
+        if (Link) Open.Add(Link->GetOwningNode());
+      }
+    }
+  }
+  return Runs;
 }
