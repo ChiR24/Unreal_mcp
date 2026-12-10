@@ -51,7 +51,8 @@ UEdGraphPin* ExecPin(UEdGraphNode* Node, EEdGraphPinDirection Direction)
 // shares the first print's leading GUID digits, so the reader (the whole Blueprint, its default) gives that print a longer
 // id than this graph alone would: the refusal must name it by the id the caller read. The reroute is no statement (the code
 // never prints it), so it is never listed as a node the write would remove. And an event whose entry name a name is wins
-// over another event whose function goes by that name.
+// over another event whose function goes by that name, and reads that event alone. A read of one graph names each node
+// by the id the whole Blueprint's read gives it.
 bool FMcpGraphCodePlanTest::RunTest(const FString& Parameters)
 {
     (void)Parameters;
@@ -91,6 +92,16 @@ bool FMcpGraphCodePlanTest::RunTest(const FString& Parameters)
     }
     TestEqual(TEXT("the first print's id as the whole Blueprint reads it"), IdsAsRead(Events).FindRef(First->NodeGuid.ToString()),
               FString(TEXT("nabcdef10")));
+    // A read of the event graph alone gives it that id too: one id for a node, whichever graphs a read takes.
+    const TSharedPtr<FJsonObject> Scoped = MakeShared<FJsonObject>();
+    TArray<FString> Names;
+    ReadAsCode(Blueprint, {Events}, {}, false, *Scoped, Names);
+    FString ScopedId;
+    for (const TSharedPtr<FJsonValue>& Row : Scoped->GetArrayField(TEXT("nodes")))
+    {
+        ScopedId = Row->AsObject()->GetStringField(TEXT("nodeId")) == First->NodeGuid.ToString() ? Row->AsObject()->GetStringField(TEXT("id")) : ScopedId;
+    }
+    TestEqual(TEXT("the event graph read alone names the first print as the whole Blueprint's read does"), ScopedId, FString(TEXT("nabcdef10")));
 
     // Fire rewritten with no statement kept: the plan would remove both prints, named by the ids read, and not the reroute.
     TArray<FSExpr> Forms;
@@ -131,6 +142,13 @@ bool FMcpGraphCodePlanTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("BeginPlay's entry name finds BeginPlay, not the custom event whose function has that name"),
               EntryOfEventFunction({Events}, Entry), Entry);
     TestEqual(TEXT("its function's name still finds it"), EntryOfEventFunction({Events}, TEXT("ReceiveBeginPlay")), Entry);
+    // Read by that entry, BeginPlay comes back alone: the custom event whose own name the entry is stays out.
+    const TSharedPtr<FJsonObject> ByEntry = MakeShared<FJsonObject>();
+    Names.Reset();
+    ReadAsCode(Blueprint, {Events}, {Entry}, true, *ByEntry, Names);
+    const FString Code = ByEntry->GetStringField(TEXT("code"));
+    TestTrue(FString::Printf(TEXT("BeginPlay's entry reads BeginPlay alone, not Custom|%s:\n%s"), *Entry, *Code),
+             Code.Contains(TEXT("(event ") + Entry) && !Code.Contains(TEXT("Custom|") + Entry));
     Package->MarkAsGarbage();
     return true;
 }

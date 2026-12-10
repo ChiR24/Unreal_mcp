@@ -77,8 +77,9 @@ private:
 
     // McpGraphCodeWriteNodes.cpp
     bool Fail(const FString& Message);
-    /** The Reusable node StatementTag names when it is of TypeId's kind: kept, its links cut and its inputs reset to
-     *  their defaults so the statement wires it afresh (McpGraphCodeWriteForm.cpp). */
+    /** The Reusable node StatementTag names when it is of TypeId's kind, else null (McpGraphCodeWriteForm.cpp). */
+    UEdGraphNode* ReusableOf(const FString& TypeId) const;
+    /** ReusableOf(TypeId), kept: its links cut and its inputs reset to their defaults so the statement wires it afresh. */
     UEdGraphNode* Reuse(const FString& TypeId);
     /** bValue: the node gives a value, so a menu entry calling a function with a result goes first (FindMenuEntry). */
     // First: the pin the first positional argument comes from, when known; among menu entries sharing TypeId it picks the
@@ -192,6 +193,10 @@ struct FGraphPlan
 };
 /** Fills Entries and Old for Plan.Forms of Forms; false with OutError when two forms name one entry. */
 bool PlanGraph(const TArray<FSExpr>& Forms, FGraphPlan& Plan, FString& OutError);
+
+/** The entries the plans wrote, read back into Result as read_graph_as_code reads them by entry: code, nodes and links (not
+ *  with bCodeOnly) and their counts (McpGraphCodeRead.cpp). */
+void ReadBack(UBlueprint* Blueprint, const TArray<FGraphPlan>& Plans, bool bCodeOnly, FJsonObject& Result);
 
 /** A row per statement node the plans would remove (Old after BuildForms, less the value nodes and return nodes the
  *  code makes again): id, nodeId and title (McpGraphCodeWritePlan.cpp). */

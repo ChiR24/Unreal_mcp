@@ -14,7 +14,7 @@ authored, and never add a second mechanism for something this folder does (hooks
 
 Read this whole file before writing a recipe. Source of truth when in doubt: the code in this folder.
 
-## FILES (15 of 25; each <= 250 pure lines)
+## FILES (16 of 25; each <= 250 pure lines)
 
 | File | Holds |
 |------|-------|
@@ -28,6 +28,7 @@ Read this whole file before writing a recipe. Source of truth when in doubt: the
 | `...Input.cpp` | the `input` section: host class, assets, key, node, registration, key mapping |
 | `...InputAssets.cpp` | Enhanced Input module and default-class checks, the context resolver, asset creation |
 | `...Snapshot.cpp` | `TakeSnapshot`, `Restore` |
+| `...NodeShape.cpp` | what `Restore` puts back on a node that was there: pins grown on it, taken off by the node's own remover, and a variable node's reference |
 | `...Ownership.cpp` | owner tags, `FindOwned`, `RemoveOwned`, `CheckRemovable`, `TagNew` |
 | `...Nodes.h/.cpp` | create_node kinds CallDelegate, Message, AsyncTask (also reached by direct create_node and build_graph) |
 | `...BindNodes.cpp` | create_node kind BindEvent: the Bind Event node and the custom event it binds |
@@ -376,9 +377,12 @@ comment bubble, every pin's links and defaults, member graphs by object, NewVari
 defaults), the SCS node set, whether it compiled, whether its package was dirty.
 
 Any failure after planning (a step, a variable default, a Blueprint that compiled before and does not
-now, the key mapping) restores it: new graphs, nodes, hub pins, variables and SCS nodes are removed,
-links, defaults, node states and variables are put back, the Blueprint is recompiled
-(`report.afterRollback`, `rolledBack: true`) and saved when its package was clean before, so the disk
+now, the key mapping) restores it: new graphs, nodes, variables and SCS nodes are removed, pins grown
+on nodes that were there (a hub's `then_N`, a switch's case, a Make Array's input) are taken off by
+each node's own remover, so its pin count or case list goes back too, links, defaults, node states,
+a variable node's reference and variables are put back, the Blueprint is recompiled
+(`report.afterRollback`, `rolledBack: true`; `undoBufferReset` and an `undo` block when that compile
+cleared the editor's undo history) and saved when its package was clean before, so the disk
 matches the pre-call state. Rollback does not use editor undo (compiles can clear the undo buffer).
 Exception: after a replace removed the previous version (`previousRemoved` > 0) nothing is saved,
 because the disk copy is then the only one that still has that version.
@@ -439,6 +443,7 @@ Each member step compiles once (variables, dispatchers, functions), plus the fin
 | `nextCall` | ENHANCED_INPUT_NOT_DEFAULT | The call that fixes the project setting |
 | `functions`, `dispatchers`, `customEvents` | applied | Names the recipe declared |
 | `rolledBack`, `afterRollback` | always, failure | Whether Restore ran, and the compile after it |
+| `undoBufferReset`, `undo` | failure | The compile after Restore cleared the editor's undo history (`undo.reasonCode` `UNDO_CLEARED_BY_COMPILE`) |
 | `saved` | applied, or rolled back | The one save |
 
 ## ERROR CODES (`R.ErrorCode`)
