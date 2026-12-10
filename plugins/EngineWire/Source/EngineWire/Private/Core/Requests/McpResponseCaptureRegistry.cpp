@@ -49,6 +49,31 @@ FMcpCapturedResponse FMcpResponseCaptureRegistry::End(const FString& RequestId)
 	return Captured;
 }
 
+bool FMcpResponseCaptureRegistry::Abandon(const FString& RequestId)
+{
+	FScopeLock Lock(&Mutex);
+	FMcpCapturedResponse* Slot = Pending.Find(RequestId);
+	if (Slot == nullptr || Slot->bCaptured)
+	{
+		Pending.Remove(RequestId);
+		return true;
+	}
+	Slot->bAbandoned = true;
+	return false;
+}
+
+bool FMcpResponseCaptureRegistry::DropAbandoned(const FString& RequestId)
+{
+	FScopeLock Lock(&Mutex);
+	const FMcpCapturedResponse* Slot = Pending.Find(RequestId);
+	if (Slot == nullptr || !Slot->bAbandoned)
+	{
+		return false;
+	}
+	Pending.Remove(RequestId);
+	return true;
+}
+
 bool FMcpResponseCaptureRegistry::HasReply(const FString& RequestId) const
 {
 	FScopeLock Lock(&Mutex);

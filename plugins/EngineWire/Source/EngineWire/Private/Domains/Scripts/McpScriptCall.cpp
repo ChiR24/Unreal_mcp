@@ -165,6 +165,12 @@ bool FRunner::Resume(const FMcpCapturedResponse& Reply)
         // Still running at the deadline: its work goes on past this reply and past the rollback (an import's asset lands
         // afterwards), so running the call again unread repeats it: say what to read back first.
         bDeferred = true;
+        // No longer awaited: the reply it still sends ends the call then, and its caller with it (kept till then for
+        // the work it does on the way); one already over ends now.
+        if (FMcpResponseCaptureRegistry::Get().Abandon(StepId))
+        {
+            McpPrequeueGate::ForgetRequestPrincipal(StepId);
+        }
         Step.ErrorCode = TEXT("STEP_DEFERRED");
         Step.Message = TEXT("it answers later and was still running at the deadline (deadlineMs), so the script stopped here, but its work goes on and may finish after the script returns (an import still lands its assets): read back what it makes, such as asset.list on its folder, before running it again as its own call");
         return Fail(Step.Line, TEXT("SCRIPT_DEADLINE"), FString::Printf(TEXT("%s: %s."), *Step.Capability, *Step.Message));

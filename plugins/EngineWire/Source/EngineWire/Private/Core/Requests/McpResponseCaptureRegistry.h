@@ -24,6 +24,8 @@ struct FMcpCapturedResponse
 	TArray<FString> LoggedErrors;
 	/** When it arrived (FPlatformTime::Seconds): a step that answers later took until then, not until it was collected. */
 	double CapturedSeconds = 0.0;
+	/** Its caller stopped waiting (Abandon): the reply it still sends is dropped, and the slot with it (DropAbandoned). */
+	bool bAbandoned = false;
 };
 
 class ENGINEWIRE_API FMcpResponseCaptureRegistry
@@ -46,6 +48,15 @@ public:
 
 	/** True once a reply for `RequestId` arrived; it is held until End. A step that answers later is awaited by this. */
 	bool HasReply(const FString& RequestId) const;
+
+	/** The caller stops waiting for `RequestId` (a script's deadline passed while the step ran). True when the step is
+	 *  over already (its reply came, or nothing captures it): the slot is gone. False while it still runs: the slot stays
+	 *  open, so the reply it sends later reaches no transport, and goes with that reply (DropAbandoned). */
+	bool Abandon(const FString& RequestId);
+
+	/** True when `RequestId` was abandoned and is still open: the slot is removed, and the reply now being sent ends the
+	 *  call unread. */
+	bool DropAbandoned(const FString& RequestId);
 
 	/** True between Begin and End of `RequestId`: the handler runs as a step of a bigger call. */
 	bool IsCapturing(const FString& RequestId) const;

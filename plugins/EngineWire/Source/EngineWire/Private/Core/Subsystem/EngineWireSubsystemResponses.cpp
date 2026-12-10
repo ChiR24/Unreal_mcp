@@ -85,6 +85,9 @@ void UEngineWireSubsystem::SendAutomationResponse(
     // answers later also learns whether it came inside a request's brackets (what made it was attributed) and the errors
     // the engine logged in them.
     FMcpResponseCaptureRegistry& Capture = FMcpResponseCaptureRegistry::Get();
+    // A step its script stopped waiting for at the deadline answers now: the call ends here, unread, and the caller kept
+    // for it until now (its late work stayed held to that caller's paths) goes with it.
+    if (Capture.DropAbandoned(RequestId)) { McpPrequeueGate::ForgetRequestPrincipal(RequestId); return; }
     if (Capture.IsCapturing(RequestId) && Capture.TryCapture(RequestId, bSuccess, Message, Result, ErrorCode,
         bProcessingAutomationRequest, bProcessingAutomationRequest ? GetCapturedErrorMessages() : TArray<FString>())) { return; }
     // A reply sent inside the handler's still-open transaction waits until the handler returns (McpUndoLedger::Hold).
