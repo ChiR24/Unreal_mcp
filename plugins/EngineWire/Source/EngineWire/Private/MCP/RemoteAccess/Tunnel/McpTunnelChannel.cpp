@@ -216,8 +216,16 @@ bool FMcpTunnelChannel::WriteDoor()
 	}
 	if (bVisitorEnded && ToDoor.Num() == 0 && !bDoorWriteShut && ResetCode.IsEmpty())
 	{
-		Door->Shutdown(ESocketShutdownMode::Write);
-		bDoorWriteShut = true;
+		// The door hears the end of the request only from a shutdown that went through; shutdown has no error worth
+		// trying again, so a failed one resets the visitor rather than leave the door waiting.
+		if (Door->Shutdown(ESocketShutdownMode::Write))
+		{
+			bDoorWriteShut = true;
+		}
+		else
+		{
+			FailWith(TEXT("upstream_io_error"));
+		}
 	}
 	return bMoved;
 }
