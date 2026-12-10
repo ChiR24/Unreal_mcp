@@ -48,6 +48,22 @@ void Drop(UEngineWireSubsystem& Bridge, FRun& Run, const FString& RequestId, con
     Bridge.SendAutomationError(Socket, RequestId, Message, Code);
 }
 
+// Whether the game's nav mesh is still building under the leg's way: a leg asked for then waits for it.
+bool NavStillBuilding(const FRun& Run)
+{
+    UWorld* World = Run.World.Get();
+    const APawn* Pawn = Run.Pawn.Get();
+    if (!World || !Pawn || !Run.Controller.IsValid())
+    {
+        return false;
+    }
+    McpNavigationHandlers::FMcpNavPath Path;
+    FString Code;
+    FString Error;
+    return !McpNavigationHandlers::FindNavPath(World, Pawn->GetActorLocation(), Run.Goal, McpNavigationHandlers::McpNavPathExtent, Path, Code, Error)
+        && Code == TEXT("NAV_BUILD_IN_PROGRESS");
+}
+
 // Starts the leg: false while the nav mesh is still building and it can wait longer, else true once it replied or set
 // the pawn walking (ticked to its verdict).
 bool TryBegin(UEngineWireSubsystem& Bridge, const TSharedPtr<FRun>& Run, const FString& RequestId,
@@ -135,12 +151,16 @@ bool TryBegin(UEngineWireSubsystem& Bridge, const TSharedPtr<FRun>& Run, const F
         }
         EndEditorRunForMcp(Run->Hold);
         GRunning = false;
-        FString Verdict;
-        FString Message;
-        const TSharedPtr<FJsonObject> Result = Judge(*Run, Ended.IsEmpty() ? FString(TEXT("world_ended")) : Ended, Verdict, Message);
         if (UEngineWireSubsystem* Self = WeakBridge.Get())
         {
-            Self->SendAutomationResponse(Socket, RequestId, true, Message, Result);
+            // The leg ends on a later tick, after the dispatch: judged and answered inside the request's brackets again
+            // (principal, change watch, undo block, journal), which a reply sent straight from the ticker would skip.
+            Self->RunLatentReply(RequestId, TEXT("control_editor playtest"), [Self, Run, RequestId, Socket, Ended]() {
+                FString Verdict;
+                FString Message;
+                const TSharedPtr<FJsonObject> Result = Judge(*Run, Ended.IsEmpty() ? FString(TEXT("world_ended")) : Ended, Verdict, Message);
+                Self->SendAutomationResponse(Socket, RequestId, true, Message, Result);
+            });
         }
         return false;
     }), 0.0f);
@@ -218,7 +238,16 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
             GRunning = false;
             return false;
         }
-        return !TryBegin(*Self, Run, RequestId, Socket, FPlatformTime::Seconds() >= GiveUp);
+        if (FPlatformTime::Seconds() < GiveUp && NavStillBuilding(*Run))
+        {
+            return true;
+        }
+        // Begun (or refused) from the core ticker, after the dispatch ended: inside the request's brackets again
+        // (principal, change watch, undo block, journal), which a reply sent straight from here would skip.
+        Self->RunLatentReply(RequestId, TEXT("control_editor playtest"), [Self, Run, RequestId, Socket]() {
+            TryBegin(*Self, Run, RequestId, Socket, true);
+        });
+        return false;
     }), 0.1f);
     return true;
 }

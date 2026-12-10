@@ -92,14 +92,21 @@ void FProbe::Finish(bool bOk, const FString& Message, const TCHAR* Code, const T
 	FTSTicker::GetCoreTicker().RemoveTicker(Handle);
 	if (UEngineWireSubsystem* Live = Bridge.Get())
 	{
-		if (bOk)
-		{
-			Live->SendAutomationResponse(Socket, RequestId, true, Message, Result);
-		}
-		else
-		{
-			Live->SendAutomationError(Socket, RequestId, Message, Code);
-		}
+		// Mostly answered from the core ticker, after the dispatch ended: inside the request's brackets again (principal,
+		// change watch, undo block, journal), which a reply sent straight from here would skip. From Start, still inside
+		// the dispatch, it runs at once.
+		Live->RunLatentReply(RequestId, TEXT("manage_sequence verify_replay"),
+			[Live, Socket = Socket, RequestId = RequestId, bOk, Message, Result, ErrorCode = FString(Code ? Code : TEXT(""))]()
+			{
+				if (bOk)
+				{
+					Live->SendAutomationResponse(Socket, RequestId, true, Message, Result);
+				}
+				else
+				{
+					Live->SendAutomationError(Socket, RequestId, Message, ErrorCode);
+				}
+			});
 	}
 }
 

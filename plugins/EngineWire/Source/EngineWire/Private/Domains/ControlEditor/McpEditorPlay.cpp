@@ -68,19 +68,26 @@ bool UEngineWireSubsystem::HandleControlEditorPlay(
     if (!WeakThis.IsValid() || (!bStarted && FPlatformTime::Seconds() < Deadline)) {
       return WeakThis.IsValid();
     }
-    // What drives the running game (playtest) drives only a session started here: one the user started may be played.
-    if (bStarted) { McpPlaySession::NoteStarted(World, RequestId, TEXT("control_editor play")); }
-    TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
-    Resp->SetBoolField(TEXT("success"), bStarted);
-    if (World) { Resp->SetStringField(TEXT("pieWorld"), World->GetOutermost()->GetName()); }
-    Resp->SetStringField(TEXT("netMode"), NetMode);
-    Resp->SetNumberField(TEXT("clientsJoined"), Joined);
-    Resp->SetBoolField(TEXT("separateProcesses"), bSeparate);
-    McpPlaySession::NoteEngineContentNotSaved(Resp, EngineContentNotSaved);
-    if (bStarted) { McpPlaySession::NoteMinimizedEditor(Resp); }
-    WeakThis->SendAutomationResponse(Socket, RequestId, bStarted,
-        bStarted ? TEXT("Play in Editor started") : FString::Printf(TEXT("Play in Editor was requested but within %.0f s %s"), WaitSeconds, World && World->HasBegunPlay() ? *FString::Printf(TEXT("only %d of %d clients joined"), Joined, ClientsWanted) : TEXT("no play world began")),
-        Resp, bStarted ? FString() : TEXT("PIE_START_TIMEOUT"));
+    // Answered from the core ticker, after the dispatch ended: inside the request's brackets again (principal, change
+    // watch, undo block, journal), which a reply sent straight from here would skip.
+    UEngineWireSubsystem *Self = WeakThis.Get();
+    const TWeakObjectPtr<UWorld> WeakWorld(World);
+    Self->RunLatentReply(RequestId, TEXT("control_editor play"), [Self, Socket, RequestId, WaitSeconds, ClientsWanted, NetMode, bSeparate, EngineContentNotSaved, WeakWorld, Joined, bStarted]() {
+      UWorld *Started = WeakWorld.Get();
+      // What drives the running game (playtest) drives only a session started here: one the user started may be played.
+      if (bStarted && Started) { McpPlaySession::NoteStarted(Started, RequestId, TEXT("control_editor play")); }
+      TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
+      Resp->SetBoolField(TEXT("success"), bStarted);
+      if (Started) { Resp->SetStringField(TEXT("pieWorld"), Started->GetOutermost()->GetName()); }
+      Resp->SetStringField(TEXT("netMode"), NetMode);
+      Resp->SetNumberField(TEXT("clientsJoined"), Joined);
+      Resp->SetBoolField(TEXT("separateProcesses"), bSeparate);
+      McpPlaySession::NoteEngineContentNotSaved(Resp, EngineContentNotSaved);
+      if (bStarted) { McpPlaySession::NoteMinimizedEditor(Resp); }
+      Self->SendAutomationResponse(Socket, RequestId, bStarted,
+          bStarted ? TEXT("Play in Editor started") : FString::Printf(TEXT("Play in Editor was requested but within %.0f s %s"), WaitSeconds, Started && Started->HasBegunPlay() ? *FString::Printf(TEXT("only %d of %d clients joined"), Joined, ClientsWanted) : TEXT("no play world began")),
+          Resp, bStarted ? FString() : TEXT("PIE_START_TIMEOUT"));
+    });
     return false;
   }), 0.0f);
   return true;
@@ -107,11 +114,16 @@ bool UEngineWireSubsystem::HandleControlEditorStop(
     if (!WeakThis.IsValid() || (!bStopped && FPlatformTime::Seconds() < Deadline)) {
       return WeakThis.IsValid();
     }
-    TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
-    Resp->SetBoolField(TEXT("success"), bStopped);
-    WeakThis->SendAutomationResponse(Socket, RequestId, bStopped,
-        bStopped ? TEXT("Play in Editor stopped") : TEXT("Play in Editor was asked to stop but still ran after 20 s"),
-        Resp, bStopped ? FString() : TEXT("PIE_STOP_TIMEOUT"));
+    // Answered from the core ticker, after the dispatch ended: inside the request's brackets again (principal, change
+    // watch, undo block, journal), which a reply sent straight from here would skip.
+    UEngineWireSubsystem *Self = WeakThis.Get();
+    Self->RunLatentReply(RequestId, TEXT("control_editor stop"), [Self, Socket, RequestId, bStopped]() {
+      TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
+      Resp->SetBoolField(TEXT("success"), bStopped);
+      Self->SendAutomationResponse(Socket, RequestId, bStopped,
+          bStopped ? TEXT("Play in Editor stopped") : TEXT("Play in Editor was asked to stop but still ran after 20 s"),
+          Resp, bStopped ? FString() : TEXT("PIE_STOP_TIMEOUT"));
+    });
     return false;
   }), 0.0f);
   return true;
@@ -298,7 +310,13 @@ bool UEngineWireSubsystem::HandleControlEditorStepFrame(
         }
         // Finished, or PIE ended early -- either way report the frames that
         // actually advanced rather than the count that was asked for.
-        SendStepped(WeakThis.Get(), Socket, RequestId, *Stepped, Since);
+        // From the core ticker, after the dispatch ended: inside the request's brackets again (principal, change watch,
+        // undo block, journal), which a reply sent straight from here would skip.
+        UEngineWireSubsystem *Self = WeakThis.Get();
+        const int32 Done = *Stepped;
+        Self->RunLatentReply(RequestId, TEXT("control_editor step_frame"), [Self, Socket, RequestId, Done, SendStepped, Since]() {
+          SendStepped(Self, Socket, RequestId, Done, Since);
+        });
         return false;
       }),
       0.0f);
