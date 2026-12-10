@@ -20,8 +20,8 @@ struct FEnsured
     TArray<FString> Missing;
 };
 
-// Gives every material's flag owner the usage. Engine content and a running Play session are left as they are and
-// named in Missing, as is an owner the engine refuses (a domain that draws on no mesh, or Automatically Set Usage in
+// Gives every material's flag owner the usage. Engine content, a running Play session and an owner outside the paths
+// of the caller whose request runs are left as they are and named in Missing, as is an owner the engine refuses (a domain that draws on no mesh, or Automatically Set Usage in
 // Editor turned off on its base material).
 FEnsured Ensure(TConstArrayView<UMaterialInterface*> Materials, EMaterialUsage Usage);
 

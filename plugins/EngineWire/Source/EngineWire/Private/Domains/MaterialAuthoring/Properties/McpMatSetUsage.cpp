@@ -2,6 +2,7 @@
 #include "Domains/MaterialAuthoring/Properties/McpMatUsage.h"
 
 #include "Editor.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Materials/MaterialInstance.h"
 #include "UObject/Package.h"
 #include "UObject/UObjectIterator.h"
@@ -257,13 +258,25 @@ FEnsured Ensure(TConstArrayView<UMaterialInterface*> Materials, EMaterialUsage U
         {
             continue;
         }
+        // A caller held to its own folders reaches other folders' materials with no path the gate checks (a Set Material
+        // pin's default, a source mesh's slot): one of those is left as it is and named, not changed in memory and then
+        // refused at its save while the reply said it was set.
+        const bool bPermitted = McpCapabilityPrincipal::ActiveRequestPermitsObject(Owner);
         if (UsageFlag(Owner, Usage))
         {
             // Held, but maybe only in memory: the editor sets a missing flag while it draws outside Play and never saves
             // it, and the owner was passed over here, so a cooked game drew the default material.
             if (Pending(Owner, Usage))
             {
-                Out.Set.Add(Owner);
+                if (bPermitted)
+                {
+                    Out.Set.Add(Owner);
+                }
+                else
+                {
+                    Out.Missing.Add(FString::Printf(TEXT("%s (%s): set in memory only, and it is outside the paths this caller may change"),
+                                                    *Owner->GetPathName(), *UsageName(Usage)));
+                }
             }
             continue;
         }
@@ -273,7 +286,8 @@ FEnsured Ensure(TConstArrayView<UMaterialInterface*> Materials, EMaterialUsage U
             continue;  // the engine's own fallbacks draw on every kind of mesh
         }
         FString Why = McpSafeOperations::IsEngineContentPackage(Owner->GetOutermost()->GetName()) ? TEXT("engine content is not changed")
-                      : bPlaying ? TEXT("usage flags change only while the editor is not playing") : TEXT("");
+                      : bPlaying ? TEXT("usage flags change only while the editor is not playing")
+                      : !bPermitted ? TEXT("it is outside the paths this caller may change") : TEXT("");
         if (Why.IsEmpty())
         {
             SetFlag(Owner, Usage, true);
