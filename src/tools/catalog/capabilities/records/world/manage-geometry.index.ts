@@ -1,8 +1,8 @@
 /**
  * manage_geometry capability record catalog.
  *
- * 95 authored CapabilityRecordSource entries -- primitives 15, operations 21,
- * deform 13, optimize 29, dynamicmesh 13, spatial 4 -- in manage_geometry action-enum
+ * 97 authored CapabilityRecordSource entries -- primitives 15, operations 21,
+ * deform 13, optimize 29, dynamicmesh 13, spatial 4, hard_surface 2 -- in manage_geometry action-enum
  * order, folded by MANAGE_GEOMETRY_FOLDS into the shipped records (counted by
  * ALL_CAPABILITY_RECORD_COUNT in records/aggregate.ts). Every authored action stays
  * callable as a folded legacy pair. Each record requires the GeometryScripting
@@ -17,6 +17,8 @@ import { GEOMETRY_DEFORM_RECORDS } from './manage-geometry.deform.data.js';
 import { GEOMETRY_OPTIMIZE_RECORDS } from './manage-geometry.optimize.data.js';
 import { GEOMETRY_DYNAMICMESH_RECORDS } from './manage-geometry.dynamicmesh.data.js';
 import { GEOMETRY_SPATIAL_RECORDS } from './manage-geometry.spatial.data.js';
+import { GEOMETRY_HARD_SURFACE_RECORDS } from './manage-geometry.hard-surface.data.js';
+import { GEOMETRY_SCULPT_RECORDS } from './manage-geometry.sculpt.data.js';
 import { applyFolds } from '../shared/fold.js';
 import { MANAGE_GEOMETRY_FOLDS } from '../folds/manage-geometry.folds.js';
 
@@ -38,6 +40,8 @@ export const MANAGE_GEOMETRY_UNFOLDED_SOURCES: readonly CapabilityRecordSource[]
   ...GEOMETRY_OPTIMIZE_RECORDS,
   ...GEOMETRY_DYNAMICMESH_RECORDS,
   ...GEOMETRY_SPATIAL_RECORDS,
+  ...GEOMETRY_HARD_SURFACE_RECORDS,
+  ...GEOMETRY_SCULPT_RECORDS,
 ].map(withGeometryScript);
 
 export const MANAGE_GEOMETRY_SOURCES: readonly CapabilityRecordSource[] = applyFolds(MANAGE_GEOMETRY_UNFOLDED_SOURCES, MANAGE_GEOMETRY_FOLDS, 'manage_geometry');

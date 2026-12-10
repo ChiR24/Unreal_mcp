@@ -59,7 +59,43 @@ TSharedPtr<FJsonObject> HandleGetControlRig(const TSharedPtr<FJsonObject>& Param
         ANIM_ERROR_RESPONSE(Error, TEXT("NOT_FOUND"));
     }
     const FString Only = GetJsonStringField(Params, TEXT("node"));
+    // The graph to read: the main event graph by default, or one named by graph (the construction graph, an event
+    // graph, a collapsed node's or a library function's contained graph), by its name or its node path.
     URigVMGraph* Graph = Rig->GetModel();
+    const FString GraphName = GetJsonStringField(Params, TEXT("graph"));
+    if (!GraphName.IsEmpty())
+    {
+        Graph = nullptr;
+        TArray<TSharedPtr<FJsonValue>> GraphNames;
+        for (URigVMGraph* Candidate : Rig->GetAllModels())
+        {
+            if (!Candidate)
+            {
+                continue;
+            }
+            FString Label = Candidate->GetNodePath();
+            if (const URigVMNode* Owner = Cast<URigVMNode>(Candidate->GetOuter()))
+            {
+                Label = Owner->GetName();
+            }
+            else if (Label.IsEmpty())
+            {
+                Label = Candidate->GetName();
+            }
+            GraphNames.Add(MakeShared<FJsonValueString>(Label));
+            if (!Graph && (Label.Equals(GraphName, ESearchCase::IgnoreCase) || Candidate->GetName().Equals(GraphName, ESearchCase::IgnoreCase)
+                || Candidate->GetNodePath().Equals(GraphName, ESearchCase::IgnoreCase)))
+            {
+                Graph = Candidate;
+            }
+        }
+        if (!Graph)
+        {
+            Response->SetArrayField(TEXT("graphs"), GraphNames);
+            ANIM_ERROR_RESPONSE(FString::Printf(TEXT("graph '%s' is not in the rig; graphs lists its graphs."), *GraphName), TEXT("GRAPH_NOT_FOUND"));
+        }
+        Response->SetStringField(TEXT("graph"), GraphName);
+    }
     TArray<TSharedPtr<FJsonValue>> Nodes;
     TArray<TSharedPtr<FJsonValue>> Names;
     for (URigVMNode* Node : Graph ? Graph->GetNodes() : TArray<URigVMNode*>())

@@ -218,8 +218,8 @@ describe('phrases on word boundaries', () => {
 describe('generic action words', () => {
   it('reads these words as too common to set an action apart: a word joins when more tools name actions with it', () => {
     expect([...nativeGenericWords()].sort()).toEqual([
-      'actor', 'add', 'asset', 'audit', 'component', 'configure', 'create', 'delete', 'edit', 'get', 'info', 'list', 'mesh', 'property',
-      'set', 'setting', 'to', 'verify',
+      'actor', 'add', 'asset', 'audit', 'compile', 'component', 'configure', 'create', 'delete', 'edit', 'get', 'info', 'list', 'mesh',
+      'property', 'set', 'setting', 'to', 'verify',
     ]);
   });
 

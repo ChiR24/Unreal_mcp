@@ -1,8 +1,10 @@
-#include "Domains/BlueprintGraph/Code/McpGraphCode.h"
+#include "Domains/BlueprintGraph/Code/McpGraphCodeWrite.h"
 
 #include "Domains/BlueprintGraph/McpBPGraphPrivate.h"
 #include "EdGraph/EdGraph.h"
 #include "Engine/Blueprint.h"
+#include "K2Node.h"
+#include "Kismet2/BlueprintEditorUtils.h"
 
 namespace McpGraphCode
 {
@@ -13,68 +15,51 @@ constexpr int32 MaxListedNodes = 500;
 constexpr int32 MaxListedLinks = 1000;
 } // namespace ReadLimits
 
-namespace
+TArray<UEdGraph*> ReadGraphs(const UBlueprint* Blueprint)
 {
-// The node ids a line of code names: its statement tags ("; n1bd9aa") and the nodes it goes to ("(goto n1bd9aa").
-void TagsOf(const FString& Line, TSet<FString>& OutIds)
-{
-    for (const TCHAR* Marker : {TEXT("; n"), TEXT("(goto n")})
-    {
-        for (int32 At = Line.Find(Marker); At != INDEX_NONE; At = Line.Find(Marker, ESearchCase::CaseSensitive, ESearchDir::FromStart, At + 1))
-        {
-            int32 End = At + FCString::Strlen(Marker);
-            while (End < Line.Len() && FChar::IsHexDigit(Line[End])) ++End;
-            OutIds.Add(Line.Mid(At + FCString::Strlen(Marker) - 1, End - At - FCString::Strlen(Marker) + 1));
-        }
-    }
+    TArray<UEdGraph*> Graphs;
+    Graphs.Append(Blueprint->UbergraphPages);
+    Graphs.Append(Blueprint->FunctionGraphs);
+    Graphs.RemoveAll([](const UEdGraph* Graph) { return Graph == nullptr; });
+    return Graphs;
 }
 
-// The forms of Text whose (event Name / (fn Name is one of Entries (a custom event's Custom|Name too), each after its
-// graph's comment line, and the ids their head lines name (the entry nodes); empty when no form is, OutNames then listing
-// every entry there is. A 543-node event graph read whole to see one custom event cost tens of thousands of characters.
-FString KeepEntry(const FString& Text, const TArray<FString>& Entries, TSet<FString>& OutHeads, TArray<FString>& OutNames)
+namespace
 {
-    TArray<FString> Lines;
-    Text.ParseIntoArrayLines(Lines, false);
-    FString Kept, GraphLine;
-    bool bKeep = false;
-    for (const FString& Line : Lines)
+// Reads[i] is Graphs[i]; each id is shortened over every node of the Blueprint's whole read (ReadGraphs) as well, so a read
+// of one graph or entry, a write's read-back and a refused write's rows name a node as a read of the whole Blueprint does.
+// Shortened over the graphs read alone, an id could come out shorter than the one a whole read gave.
+void ShortenIdsAsRead(const UBlueprint* Blueprint, const TArray<UEdGraph*>& Graphs, TArray<FGraph>& Reads)
+{
+    const int32 Read = Reads.Num();
+    FGraph& Others = Reads.AddDefaulted_GetRef();
+    for (const UEdGraph* Graph : Blueprint ? ReadGraphs(Blueprint) : TArray<UEdGraph*>())
     {
-        if (Line.StartsWith(TEXT("(event ")) || Line.StartsWith(TEXT("(fn ")))
+        for (const UEdGraphNode* Node : !Graphs.Contains(Graph) ? Graph->Nodes : TArray<UEdGraphNode*>())
         {
-            // The name runs to the first space; a body-less "(event EventBeginPlay)" closes on it, a widget's
-            // "OnClicked(BackButton)" keeps its own parentheses.
-            FString Name = Line.Mid(Line.Find(TEXT(" ")) + 1);
-            Name.LeftInline(Name.Find(TEXT(" ")) == INDEX_NONE ? Name.Len() : Name.Find(TEXT(" ")));
-            while (Name.EndsWith(TEXT(")")) && Name.Len() - Name.Replace(TEXT(")"), TEXT("")).Len() > Name.Len() - Name.Replace(TEXT("("), TEXT("")).Len())
+            // The nodes Snapshot reads: every K2 node.
+            if (Cast<UK2Node>(Node))
             {
-                Name.LeftChopInline(1);
+                Others.Nodes.AddDefaulted_GetRef().Guid = Node->NodeGuid.ToString();
             }
-            FString Short = Name;
-            Name.Split(TEXT("|"), nullptr, &Short, ESearchCase::IgnoreCase, ESearchDir::FromEnd);
-            OutNames.Add(Name);
-            bKeep = Entries.ContainsByPredicate([&Name, &Short](const FString& Entry)
-                                                { return Name.Equals(Entry, ESearchCase::IgnoreCase) || Short.Equals(Entry, ESearchCase::IgnoreCase); });
-            Kept += bKeep && !GraphLine.IsEmpty() ? GraphLine + TEXT("\n") : FString();
-            GraphLine = bKeep ? FString() : GraphLine;
-            if (bKeep)
-            {
-                TagsOf(Line, OutHeads);
-            }
-        }
-        else if (Line.StartsWith(TEXT("; graph ")))
-        {
-            bKeep = false;
-            GraphLine = Line;
-        }
-        if (bKeep)
-        {
-            Kept += Line + TEXT("\n");
         }
     }
-    return Kept;
+    ShortenIds(Reads);
+    Reads.SetNum(Read);
 }
 } // namespace
+
+TMap<FString, FString> IdsAsRead(UEdGraph* Graph)
+{
+    TArray<FGraph> Reads = {Snapshot(Graph)};
+    ShortenIdsAsRead(FBlueprintEditorUtils::FindBlueprintForGraph(Graph), {Graph}, Reads);
+    TMap<FString, FString> Ids;
+    for (const FNode& Node : Reads[0].Nodes)
+    {
+        Ids.Add(Node.Guid, Node.Id);
+    }
+    return Ids;
+}
 
 int32 ReadAsCode(UBlueprint* Blueprint, const TArray<UEdGraph*>& Graphs, const TArray<FString>& Entries, bool bCodeOnly,
                  FJsonObject& Result, TArray<FString>& OutNames)
@@ -92,7 +77,7 @@ int32 ReadAsCode(UBlueprint* Blueprint, const TArray<UEdGraph*>& Graphs, const T
     {
         Reads.Add(Snapshot(Graph));
     }
-    ShortenIds(Reads);
+    ShortenIdsAsRead(Blueprint, Graphs, Reads);
     ExpandTypeIds(Blueprint, Graphs, Reads);
     TArray<TSet<int32>> PlacedIn;
     for (int32 GraphAt = 0; GraphAt < Graphs.Num(); ++GraphAt)
@@ -207,6 +192,39 @@ int32 ReadAsCode(UBlueprint* Blueprint, const TArray<UEdGraph*>& Graphs, const T
     return NotInCode;
 }
 
+namespace Write
+{
+// The entries the code wrote read back into Result as read_graph_as_code reads them by entry (code, nodes, links and their
+// counts): the whole graphs read back made a one-form edit of a 64-node event graph answer with all 64 nodes. codeOnly
+// leaves nodes and links out, as it does for read_graph_as_code: a 200-node function wrote back 25 KB of them.
+void ReadBack(UBlueprint* Blueprint, const TArray<FGraphPlan>& Plans, bool bCodeOnly, FJsonObject& Result)
+{
+    TArray<UEdGraph*> Graphs;
+    TArray<FString> Written;
+    for (const FGraphPlan& Plan : Plans)
+    {
+        Graphs.Add(Plan.Graph);
+        for (const UEdGraphNode* Entry : Plan.Entries)
+        {
+            if (const UK2Node* Node = Cast<UK2Node>(Entry))
+            {
+                Written.Add(EntryName(TypeIdOf(Node)));
+            }
+        }
+    }
+    const TSharedPtr<FJsonObject> Read = MakeShared<FJsonObject>();
+    TArray<FString> Names;
+    ReadAsCode(Blueprint, Graphs, Written, bCodeOnly, *Read, Names);
+    for (const TCHAR* Field : {TEXT("code"), TEXT("nodes"), TEXT("links"), TEXT("nodeCount"), TEXT("linkCount"), TEXT("truncated")})
+    {
+        if (const TSharedPtr<FJsonValue> Value = Read->TryGetField(Field))
+        {
+            Result.SetField(Field, Value);
+        }
+    }
+}
+} // namespace Write
+
 bool HandleReadGraphAsCode(const McpBlueprintGraphHandlers::FActionContext& Context)
 {
     if (Context.SubAction != TEXT("read_graph_as_code"))
@@ -214,22 +232,16 @@ bool HandleReadGraphAsCode(const McpBlueprintGraphHandlers::FActionContext& Cont
         return false;
     }
     UBlueprint* Blueprint = Context.Blueprint;
-    TArray<UEdGraph*> Graphs;
-    if (Context.Payload->HasField(TEXT("graphName")))
-    {
-        Graphs.Add(Context.TargetGraph);
-    }
-    else
-    {
-        Graphs.Append(Blueprint->UbergraphPages);
-        Graphs.Append(Blueprint->FunctionGraphs);
-    }
+    TArray<UEdGraph*> Graphs =
+        Context.Payload->HasField(TEXT("graphName")) ? TArray<UEdGraph*>{Context.TargetGraph} : ReadGraphs(Blueprint);
     Graphs.RemoveAll([](const UEdGraph* Graph) { return Graph == nullptr; });
     FString Entry;
     TArray<FString> Entries;
     if (Context.Payload->TryGetStringField(TEXT("entry"), Entry) && !Entry.IsEmpty())
     {
-        Entries.Add(Entry);
+        // An event also goes by its function's name, as get_blueprint lists events (ReceiveHit is Collision|EventHit).
+        const FString OfFunction = EntryOfEventFunction(Graphs, Entry);
+        Entries.Add(OfFunction.IsEmpty() ? Entry : OfFunction);
     }
     bool bCodeOnly = false;
     Context.Payload->TryGetBoolField(TEXT("codeOnly"), bCodeOnly);

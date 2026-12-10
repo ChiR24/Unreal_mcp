@@ -1,0 +1,180 @@
+// Copyright (c) 2025 EngineWire Contributors
+#pragma once
+
+#include "CoreMinimal.h"
+#include "McpSpatialCore.h"
+
+class FJsonObject;
+class UStaticMesh;
+
+// Hard-surface modeling (manage_geometry compile_hard_surface, audit_hard_surface). A model is a program: parts
+// (boxes with rounded edges, cylinders, spheres, capsules, extruded profiles, subdivision cages, existing meshes), each
+// placed, repeated in a line or around an axis, and united with, cut from or intersected with everything before it.
+// The program is evaluated twice, independently:
+// - as a mesh: each part tessellated within the chord tolerance (a cage refined by Catmull-Clark with DeRose's
+//   semi-sharp creases), the chain run exactly through Manifold, normals split at hard edges;
+// - as a signed distance: the exact SDF of each primitive (Quilez), folded by min/max. Every fold keeps the function
+//   1-Lipschitz, so |f(p)| never exceeds p's distance to the program's surface: a surface point of the mesh with |f| >
+//   tolerance proves the mesh is that far off, and a point the mesh and the sign of f classify differently, with |f| >
+//   tolerance, proves a missing or extra piece of solid.
+namespace McpHardSurface
+{
+enum class EShape : uint8
+{
+	Box,      // size (full extents), bevel (edge radius)
+	Cylinder, // radius, height, along local Z
+	Sphere,   // radius
+	Capsule,  // radius, height (end to end, caps included), along local Z
+	Prism,    // profile (a simple polygon in local XY, counter-clockwise), height along Z, centred
+	Cage,     // a polygon cage refined by Catmull-Clark: cageVertices, cageFaces, creases, corners, levels
+	Mesh      // a static mesh asset (LOD 0), closed by the exact repair when it is not a closed manifold
+};
+
+struct FCrease
+{
+	int32 A = 0;
+	int32 B = 0;
+	double Sharpness = 0.0; // 0 smooth; each level of refinement takes one off; >= 10 counts as infinitely sharp
+};
+
+struct FPart
+{
+	FString Name;
+	EShape Shape = EShape::Box;
+	McpSpatial::EBoolOp Op = McpSpatial::EBoolOp::Union;
+	FTransform Placement = FTransform::Identity; // rotation and location only
+	FVector3d Size = FVector3d(100.0);
+	double Bevel = 0.0;
+	double Radius = 50.0;
+	double Height = 100.0;
+	TArray<FVector2d> Profile;
+	// Cage
+	TArray<FVector3d> CageVertices;
+	TArray<TArray<int32>> CageFaces;
+	TArray<FCrease> Creases;
+	TMap<int32, double> Corners; // vertex sharpness
+	int32 Levels = 2;
+	// Mesh
+	FString MeshPath;
+	UStaticMesh* StaticMesh = nullptr;
+	// Repetition: Count copies Step apart, then RadialCount copies turned evenly about RadialAxis through RadialCenter.
+	int32 Count = 1;
+	FVector3d Step = FVector3d::ZeroVector;
+	int32 RadialCount = 1;
+	FVector3d RadialAxis = FVector3d::UnitZ();
+	FVector3d RadialCenter = FVector3d::ZeroVector;
+	int32 Material = 0;
+};
+
+struct FProgram
+{
+	TArray<FPart> Parts;
+	double Tolerance = 0.05;    // chord tolerance of the tessellation, in cm
+	double HardAngleDeg = 30.0; // edges sharper than this get split normals
+	double UvScale = 100.0;     // cm per UV unit of the box projection
+	double Precision = -1.0;    // the booleans' tolerance in cm (< 0: 2e-6 of the model's size)
+	bool bRepair = true;        // collapse or turn the degenerate and sliver triangles the booleans leave
+};
+
+/** One placed copy of a part (repetitions expanded), with its tessellated mesh in model space. */
+struct FInstance
+{
+	int32 Part = 0;
+	FTransform Placement;
+	McpSpatial::FMesh Mesh;
+	double ChordError = 0.0; // the most the tessellation lies from the exact surface
+	// For a cage or mesh part: its surface as a winding-number tree, for the signed distance.
+	TSharedPtr<McpSpatial::FWindingNumber> Surface;
+};
+
+/** Reads a program from JSON ({parts, tolerance, hardAngle, uvScale}); false with OutError on a bad one. */
+bool ParseProgram(const TSharedPtr<FJsonObject>& Json, FProgram& Out, FString& OutError, FString& OutCode);
+
+/** The parts tessellated and repetitions expanded; false with an error when a cage is not a closed oriented surface. */
+bool Expand(const FProgram& Program, TArray<FInstance>& Out, FString& OutError, FString& OutCode);
+
+/** Circle segments that keep a circle of Radius within Tolerance of its polygon (the sagitta). */
+int32 SegmentsFor(double Radius, double Tolerance);
+
+/** Primitive meshes (right-hand outward, 9 corner props: normal, colour, one UV channel), in the part's own space. */
+McpSpatial::FMesh MakeBox(const FVector3d& Size, double Bevel, double Tolerance, double& OutChord);
+McpSpatial::FMesh MakeCylinder(double Radius, double Height, double Tolerance, double& OutChord);
+McpSpatial::FMesh MakeSphere(double Radius, double Tolerance, double& OutChord);
+McpSpatial::FMesh MakeCapsule(double Radius, double Height, double Tolerance, double& OutChord);
+McpSpatial::FMesh MakePrism(const TArray<FVector2d>& Profile, double Height, FString& OutError);
+
+/** A polygon cage (faces counter-clockwise seen from outside). */
+struct FCage
+{
+	TArray<FVector3d> Vertices;
+	TArray<TArray<int32>> Faces;
+	TMap<TPair<int32, int32>, double> EdgeSharpness; // keyed (min, max)
+	TMap<int32, double> VertexSharpness;
+};
+
+/** Whether every edge of the cage joins exactly two faces running opposite ways (a closed oriented surface). */
+bool CheckCage(const FCage& Cage, FString& OutProblem);
+
+/**
+ * One level of Catmull-Clark refinement with semi-sharp creases (DeRose, Kass and Truong, SIGGRAPH 1998): face, edge
+ * and vertex points; an edge of sharpness s >= 1 takes the crease rule, 0 < s < 1 blends the smooth and crease rules
+ * by s; a vertex on two sharp edges takes the crease rule (blended by their mean sharpness), on three or more (or a
+ * sharp corner) stays put. Every child edge's sharpness is its parent's less one. Returns an all-quad cage.
+ */
+FCage CatmullClarkStep(const FCage& Cage);
+
+/** Levels of refinement, then the quads split along the shorter diagonal, as a mesh. */
+McpSpatial::FMesh SubdivideCage(const FCage& Cage, int32 Levels);
+
+/** The exact signed distance of a part's own shape at a point in the part's space (negative inside). */
+double PrimitiveDistance(const FPart& Part, const FInstance& Instance, const FVector3d& Local);
+
+/** The program's signed distance at a model-space point: the chain folded by min (union) and max (cut, intersect). */
+double ProgramDistance(const FProgram& Program, TArrayView<const FInstance> Instances, const FVector3d& P);
+
+/**
+ * The faces around each vertex split into wedges by hard edges (an edge of two faces whose normals differ by more than
+ * HardAngleDeg, or any edge not shared by exactly two): OutWedge holds one id per triangle corner, equal for corners
+ * smoothed together. OutWeldId maps each vertex to one id per distinct position.
+ */
+void HardEdgeWedges(const McpSpatial::FMesh& Mesh, double HardAngleDeg, TArray<int32>& OutWedge, TArray<FVector3d>& OutFaceNormal, TArray<int32>& OutWeldId);
+
+/** Corner normals: one per wedge (HardEdgeWedges), its faces' normals weighted by the angle each spans there. */
+void SplitHardNormals(McpSpatial::FMesh& Mesh, double HardAngleDeg);
+
+/**
+ * Removes what a boolean leaves degenerate, keeping a closed manifold closed: an edge shorter than MinEdge is collapsed
+ * (refused where it would pinch the surface), and a cap (a corner within MinEdge of the opposite edge) has that edge
+ * flipped. Returns the edits made; corner props are reset (normals and UVs are made after).
+ */
+int32 CleanDegenerates(McpSpatial::FMesh& Mesh, double MinEdge, double MaxMove = 0.0, double SliverWidth = 0.0, double SliverAngleDeg = 1.0);
+
+/** Box-projected UVs (by each triangle's dominant axis), UvScale cm per unit, into the mesh's first UV channel. */
+void BoxProjectUvs(McpSpatial::FMesh& Mesh, double UvScale);
+
+/** Fills a mesh's 9 corner props: the face normal, white, and UV 0. */
+void FillCornerProps(McpSpatial::FMesh& Mesh);
+
+struct FAuditOptions
+{
+	int32 SurfaceSamples = 4096;
+	int32 VolumeSamples = 20000;
+	double Tolerance = -1.0;     // < 0: the program's chord tolerance plus 1e-4 of the size
+	double HardAngleDeg = 30.0;
+	double MinThickness = 0.0;   // 0: not checked
+	double MinAngleDeg = 1.0;    // triangles with a smaller angle are slivers
+	double MaxSliverShare = 0.02;
+};
+
+/**
+ * The checks of a built mesh (model space, corner normals in props 0-2): manifold (closed, oriented, no crossing
+ * triangles), program (surface within tolerance of the program's surface, solid where the program is solid),
+ * hard_edges (split normals across edges sharper than the hard angle, shared across gentle ones), slivers, thickness.
+ * Program and Instances may be null/empty: the program rules are then not checked.
+ */
+TSharedPtr<FJsonObject> Audit(const McpSpatial::FMesh& Mesh, const FProgram* Program, TArrayView<const FInstance> Instances, const FAuditOptions& Options);
+
+/** The chain through Manifold (or, with bEngineKernel, through the engine's own mesh boolean), materials by group. */
+bool Evaluate(const FProgram& Program, TArray<FInstance>& Instances, bool bEngineKernel, McpSpatial::FMesh& OutMesh, TSharedPtr<FJsonObject>& OutStats,
+	FString& OutError, FString& OutCode);
+} // namespace McpHardSurface
