@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 > [!IMPORTANT]
 > ### 🧮 Proved builds, solver engines, domain packs and a receipt ledger
-> The catalog grows from 489 to 727 capability records (1,658 to 1,910 callable `{tool, action}` pairs). Most of the new ones build something and prove it: they write a level, an asset or a Blueprint, then judge what they wrote with a matching audit, on engines the plugin now carries (Datalog, an e-graph, CP-SAT, an answer set solver, a spatial core). Actions that need an optional engine plugin live in domain pack modules and in bridge plugins that are off until `enable_plugin` turns on the engine plugin they link. The editor tries to append every execute that reaches it or that the policy gate refuses to a tamper-evident ledger (not a call the client cancels before it becomes a task), and a receipt names its entry only when that append succeeded; long calls become MCP tasks, and search ranks with a dense encoder and a cross-encoder beside its lexical rules.
+> The catalog grows from 489 to 728 capability records (1,658 to 1,911 callable `{tool, action}` pairs). Most of the new ones build something and prove it: they write a level, an asset or a Blueprint, then judge what they wrote with a matching audit, on engines the plugin now carries (Datalog, an e-graph, CP-SAT, an answer set solver, a spatial core). Actions that need an optional engine plugin live in domain pack modules and in bridge plugins that are off until `enable_plugin` turns on the engine plugin they link. The editor tries to append every execute that reaches it or that the policy gate refuses to a tamper-evident ledger (not a call the client cancels before it becomes a task), and a receipt names its entry only when that append succeeded; long calls become MCP tasks, and search ranks with a dense encoder and a cross-encoder beside its lexical rules.
 > **This release contains breaking changes**: see **⚠️ Migration** below.
 
 <details>
@@ -75,7 +75,7 @@ Each builder writes its result; most also answer the verdict of the matching aud
 - **Subscriptions**: `subscriptions/listen` and `resources/subscribe` deliver `ue://changes` updates.
 - **Capabilities from other plugins**: `IEngineWireCapabilityProvider`, for plugins listed under **Trusted Extension Providers**; `samples/extension-provider` shows how.
 - **ChatGPT and claude.ai**: remote access, off by default (**Tools > Connect AI Apps**, the **EngineWire Remote Access** settings or `ENGINEWIRE_REMOTE_URL`), gives the editor a public https address through a built-in tunnel or your own (**Public URL**). An app signs in with OAuth 2.1 through a one-time connect link or your approval, or sends a scoped token as Bearer. It is also listed `unreal_look`, which runs only reads (`READ_ONLY_TOOL`). `manage_tools` adds `get_remote_access`, `create_connect_link`, `list_remote_apps` and `revoke_remote_app` (`docs/remote-access.md`).
-- **Editor tooling**: opt-in consent windows, `get_playbook`, recipes proposed from your last calls and tested before saving, `list_capability_gaps` for what `execute_python` did, `endpoint.json` and crash reports for the stdio proxy and `doctor`, and `epic_mcp_status`.
+- **Editor tooling**: opt-in consent windows, `get_playbook`, recipes proposed from your last calls and tested before saving, `list_capability_gaps` for what `execute_python` did, `endpoint.json` and crash reports for the stdio proxy and `doctor`, `epic_mcp_status`, and `read_output_file`, which hands back a picture (as PNG) or text file the MCP saved, credentials masked; the output-file actions also reach texture exports and video captures.
 
 </details>
 
@@ -105,7 +105,7 @@ Each builder writes its result; most also answer the verdict of the matching aud
 - **A narrowed profile applies at once** to sessions already open.
 - **Executables**: Movie Render Queue's encoder and `start_video_capture` run only an ffmpeg outside the project.
 - **Files stay in the project**: `read_cpp_class` reads only the project's `Source` folder, never through a symbolic link; thumbnails write only `.png` files inside it, output files and `remove_build_output` refuse symbolic links and junctions, and save slots refuse device names.
-- **Secrets stay hidden**: secret settings read `<redacted>`, also when nested, and online service secrets are reported only as set or not.
+- **Secrets stay hidden**: secret settings read `<redacted>`, also when nested, and online service secrets are reported only as set or not; reply text masks a quoted credential to its closing quote and an `Authorization` header's whole credential after its scheme word (`Basic`, `Digest` and the rest), where only a `Bearer` token was masked whole.
 - **The capability token never goes to a closed editor's port**: the stdio proxy and `doctor` send nothing when `endpoint.json` says the editor is gone.
 - **Restricted callers** see only their levels' actors in listings, lookups (actor names given to `set_property` too) and audits, and only changes inside their paths in `changes_since` and in a reply's warning about edits made in the editor; new writers check their paths before writing (`PATH_NOT_PERMITTED`). Undo and redo, `rollback_agent`, branch merges and the writes six tools make after an async solve (`compile_biome`, `generate_dungeon`, `generate_scenario`, `make_flesh_asset`, `allocate_budgets`, `record_sim_cache`) keep to the caller's paths too, and for such a caller `console_command` runs only console variables and `stat`, `show` and `viewmode`, while `execute_python`, the C++ class tools and Blueprint calls that run code refuse it. Every call keeps its caller until it ends; with 512 calls open the next is refused `AUTOMATION_QUEUE_FULL`.
 - **Consent**: extensions and consent windows are off until allowed; consent rises with what a call sends (`onlyWith`); `edit_cpp_class` and `test_matchmaking` need explicit consent; `execute_python`, `edit_cpp_class` with code and `clean_import` fixing `duplicate` need Destructive scope, as do placing, wiring or setting a Blueprint call that runs Python, a console command or a program and writing Python's plugin settings; Play checks that drive the running game are writes; `make_destructible` is destructive.
@@ -166,12 +166,12 @@ Each builder writes its result; most also answer the verdict of the matching aud
 | Metric | Count |
 |--------|-------|
 | Diff range | `v0.6.1-beta-b..dev` |
-| Commits | 631 (508 without merge commits) |
-| Files changed | 4,369 (4,045 hand-written, not counting generated files, vendored third-party source or the search model files) |
-| Insertions / deletions | 467,368 / 238,894 (hand-written: 280,512 / 56,706; vendored clingo and Manifold: 152,503 / 0; search model files: 30,794 / 0; generated files: 3,559 / 182,188, nearly all of it the TypeScript registry that is no longer tracked) |
-| Hand-written C++ in the plugins | 215,518 / 37,339 in 3,051 files, plus 24,929 / 279 in 289 C++ test files |
-| Capability records | 727 (was 489; 239 new, 1 folded into another) |
-| Callable `{tool, action}` pairs | 1,910 (was 1,658) |
+| Commits | 648 (516 without merge commits) |
+| Files changed | 4,376 (4,052 hand-written, not counting generated files, vendored third-party source or the search model files) |
+| Insertions / deletions | 468,499 / 238,968 (hand-written: 281,641 / 56,780; vendored clingo and Manifold: 152,503 / 0; search model files: 30,794 / 0; generated files: 3,561 / 182,188, nearly all of it the TypeScript registry that is no longer tracked) |
+| Hand-written C++ in the plugins | 216,247 / 37,395 in 3,055 files, plus 25,174 / 279 in 291 C++ test files |
+| Capability records | 728 (was 489; 240 new, 1 folded into another) |
+| Callable `{tool, action}` pairs | 1,911 (was 1,658) |
 | C++ domain directories | 55 in the core module, 11 in the domain packs |
 | Plugin modules / bridge plugins | 17 modules in EngineWire (was 4), 14 bridge plugins and the EngineWireRuntime plugin |
 
