@@ -16,6 +16,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/SCS_Node.h"
 #include "Engine/SimpleConstructionScript.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "PackedLevelActor/PackedLevelActor.h"
 #include "PackedLevelActor/PackedLevelActorBuilder.h"
 #define MCP_HAS_PACKED_LEVEL_BUILDER 1
@@ -81,6 +82,27 @@ int32 CountPackedBlueprintInstances(const UBlueprint* BP, int32& OutIsmComponent
     return Instances;
 }
 
+// A new Packed Level Blueprint at BPAsset showing WorldAsset, as the builder's CreatePackedLevelActorBlueprint makes it
+// (the Blueprint factory over APackedLevelActor, the level set on its defaults) but without that call's Content Browser
+// sync: with no Content Browser docked, the sync opens the Content Drawer, whose opening holds Slate's responsive mode
+// until a painted frame ends it, and the editor ticks neither its level nor Play meanwhile (for good in an editor that
+// never paints). Null with OutError and OutCode when the path is refused or the factory makes nothing.
+UBlueprint* NewPackedBlueprint(const TSoftObjectPtr<UBlueprint>& BPAsset, const TSoftObjectPtr<UWorld>& WorldAsset, FString& OutError, FString& OutCode)
+{
+    UPackage* Package = McpCreatePackageForNewAsset(BPAsset.GetLongPackageName(), OutError, OutCode);
+    UBlueprint* BP = Package ? McpNewBlueprint(Package, FName(*BPAsset.GetAssetName()), APackedLevelActor::StaticClass()) : nullptr;
+    if (!BP)
+    {
+        OutError = OutError.IsEmpty() ? FString::Printf(TEXT("The Blueprint factory made no Blueprint at %s."), *BPAsset.GetLongPackageName()) : OutError;
+        OutCode = OutCode.IsEmpty() ? FString(TEXT("CREATE_FAILED")) : OutCode;
+        return nullptr;
+    }
+    FAssetRegistryModule::AssetCreated(BP);
+    BP->MarkPackageDirty();
+    CastChecked<APackedLevelActor>(BP->GeneratedClass->GetDefaultObject())->SetWorldAsset(WorldAsset);
+    return BP;
+}
+
 // Packs the level into a throwaway Blueprint and counts what it holds, so an existing Blueprint is only
 // rewritten when the pack will really fill it (the builder empties and saves the target before it knows).
 // The throwaway Blueprint goes beside the target: asset creation refuses /Temp ("Path does not start with a valid root",
@@ -91,7 +113,8 @@ int32 ProbePackedInstanceCount(FPackedLevelActorBuilder& Builder, const TSoftObj
     const FString ProbeName = TEXT("McpPackProbe_") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
     const FString ProbePath = Folder / ProbeName + TEXT(".") + ProbeName;
     const TSoftObjectPtr<UBlueprint> Probe{FSoftObjectPath(ProbePath)};
-    UBlueprint* ProbeBP = FPackedLevelActorBuilder::CreatePackedLevelActorBlueprint(Probe, WorldAsset, false);
+    FString Unused, UnusedCode;
+    UBlueprint* ProbeBP = NewPackedBlueprint(Probe, WorldAsset, Unused, UnusedCode);
     int32 IsmComponents = 0;
     // Counted on the Blueprint the update leaves (read back as the real call does), not the pointer taken before it.
     const int32 Instances = ProbeBP && Builder.CreateOrUpdateBlueprint(WorldAsset, Probe, false, false)
@@ -221,9 +244,10 @@ bool HandleCreatePackedLevelActor(UEngineWireSubsystem* Subsystem, const FString
         return true;
     }
     // Created here so the builder never opens its save-as dialog for a missing Blueprint.
-    if (!BP && !FPackedLevelActorBuilder::CreatePackedLevelActorBlueprint(BPAsset, WorldAsset, false))
+    FString CreateError, CreateCode;
+    if (!BP && !NewPackedBlueprint(BPAsset, WorldAsset, CreateError, CreateCode))
     {
-        Subsystem->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("Could not create the Blueprint '%s'."), *BPPackage), TEXT("CREATE_FAILED"));
+        Subsystem->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("Could not create the Blueprint '%s': %s"), *BPPackage, *CreateError), CreateCode);
         return true;
     }
     const bool bSave = GetJsonBoolField(Payload, TEXT("save"), true);
