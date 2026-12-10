@@ -172,6 +172,16 @@
       ]
     },
     {
+      "Name": "EngineWireOnlineSessions",
+      "Type": "Editor",
+      "LoadingPhase": "None",
+      "PlatformAllowList": [
+        "Win64",
+        "Mac",
+        "Linux"
+      ]
+    },
+    {
       "Name": "EngineWireInfra",
       "Type": "Editor",
       "LoadingPhase": "None",

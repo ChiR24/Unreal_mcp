@@ -1,4 +1,5 @@
 #include "Domains/Texture/McpTextureShared.h"
+#include "Foundation/BridgeHelpers/Assets/McpTextureBuilds.h"
 #include "Foundation/BridgeHelpers/Reflection/McpEnumName.h"
 
 namespace McpTextureHandlers
@@ -18,6 +19,7 @@ TSharedPtr<FJsonObject> HandleTextureInfoAction(const TSharedPtr<FJsonObject>& P
     {
         TEXTURE_ERROR_RESPONSE(Error);
     }
+    McpFinishTextureBuilds({Texture});
 
     TSharedPtr<FJsonObject> TextureInfo = McpHandlerUtils::CreateResultObject();
     TextureInfo->SetNumberField(TEXT("width"), Texture->GetSizeX());

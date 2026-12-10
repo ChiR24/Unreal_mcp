@@ -1,4 +1,5 @@
 #include "Domains/Inspect/McpInspectShared.h"
+#include "Foundation/BridgeHelpers/Assets/McpTextureBuilds.h"
 #include "Foundation/BridgeHelpers/Reflection/McpEnumName.h"
 
 #include "Engine/Texture.h"
@@ -100,6 +101,7 @@ void McpDescribeTextureAsset(UTexture *Texture, TSharedPtr<FJsonObject> Resp)
     {
         return;
     }
+    McpFinishTextureBuilds({Texture});
     Resp->SetStringField(TEXT("assetType"), TEXT("Texture"));
     Resp->SetNumberField(TEXT("width"), Texture->GetSurfaceWidth());
     Resp->SetNumberField(TEXT("height"), Texture->GetSurfaceHeight());
