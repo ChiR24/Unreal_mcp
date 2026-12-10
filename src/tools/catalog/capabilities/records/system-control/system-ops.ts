@@ -147,7 +147,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     action: 'run_ubt',
     domain: 'build',
     family: 'build',
-    summary: 'Run UnrealBuildTool for a target/platform/configuration, spawning UBT locally with a manage_pipeline bridge fallback.',
+    summary: 'Run UnrealBuildTool for a target/platform/configuration, spawning UBT locally. An app signed in from outside this machine is refused (REMOTE_NOT_PERMITTED): UBT compiles the project\'s C++ and runs its C# build rules on this computer.',
     whenToUse: ['The project must be built via UnrealBuildTool.'],
     whenNotToUse: ['Only a console command or CVar is needed.'],
     inputProps: {
@@ -187,7 +187,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     // never matches "package", and cooking had no name of its own.
     aliases: ['system_control.cook_maps'],
     topics: ['package project', 'packaging the game', 'build game', 'maps to cook', 'shipping build', 'package for windows', 'cook content', 'name the game executable', 'exe name', 'make an exe', 'cook dlc', 'dlc pack', 'release version'],
-    summary: 'Package the project (cook, stage, pak, archive), or with cookOnly just cook its content, optionally under its own executable name, as a named release (releaseVersion), or as a DLC pack of one plugin on a release (dlcName with basedOnReleaseVersion); answers when UAT ends, as a task past the client\'s time limit (manage_tools get_task_result reads it, cancel_task stops UAT and its cook).',
+    summary: 'Package the project (cook, stage, pak, archive), or with cookOnly just cook its content, optionally under its own executable name, as a named release (releaseVersion), or as a DLC pack of one plugin on a release (dlcName with basedOnReleaseVersion); answers when UAT ends, as a task past the client\'s time limit (manage_tools get_task_result reads it, cancel_task stops UAT and its cook). An app signed in from outside this machine is refused (REMOTE_NOT_PERMITTED): the Automation Tool compiles and runs the project\'s C# build rules and its C++ on this computer.',
     whenToUse: ['A cooked, staged, archived build of the project is needed.', 'Content must be cooked for a platform without packaging it (cookOnly).'],
     whenNotToUse: ['Only a code target must be compiled (use run_ubt).', 'The result of an already-started package is wanted (use package_status).'],
     inputProps: {

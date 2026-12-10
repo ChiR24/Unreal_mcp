@@ -23,7 +23,8 @@ struct FMcpCapabilityPrincipal
 	bool bAuthenticated = false;
 	bool bDeprecated = false;
 	// Signed in from outside this machine, through the remote access door (an OAuth app, or a scoped token sent there).
-	// Such a caller never runs code on this computer: no Python, no C++ class written, compiled or removed.
+	// Such a caller never runs code on this computer: no Python, no C++ class written, compiled or removed, no build
+	// (UBT, UAT) and no Live Coding or Module console command.
 	bool bRemote = false;
 
 	// Exact-set membership with an Admin wildcard. NOT rank-based: holding Write

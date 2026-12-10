@@ -43,8 +43,12 @@ page says so, and a new link avoids the approval.
 
 - It gets the scopes and folder you chose: `read`, `write` and `destructive`, never `admin`. A call outside them is
   refused (`SCOPE_NOT_GRANTED`, `PATH_NOT_PERMITTED`).
-- It never runs Python or writes, compiles or removes C++ (`REMOTE_NOT_PERMITTED`), whatever its scopes: that code would
-  run on your computer with your rights.
+- Whatever its scopes, it is refused these, since each makes the editor run or compile code on your computer with your
+  rights (`REMOTE_NOT_PERMITTED`): `execute_python`; `create_cpp_class`, `edit_cpp_class` and `remove_cpp_class`;
+  `run_ubt` and `package_project` (UnrealBuildTool and the Automation Tool compile the project's C++ and compile and
+  run its C# build rules, `.Build.cs` and `.Target.cs`); and the console commands that compile or load native code
+  (`LiveCoding` and its `LiveCoding.*` commands and variables, `Module`). Blueprints and materials it edits still
+  compile in the editor, as they do for any client.
 - It cannot make links, list or sign out apps, or change settings: those need `admin`, which only your own token holds.
 - It is listed two tools: `unreal` (marked as changing the editor) and `unreal_look` (marked `readOnlyHint`; search,
   describe, and execute of capabilities whose effect is `read`). ChatGPT asks you to confirm each call of a tool without
