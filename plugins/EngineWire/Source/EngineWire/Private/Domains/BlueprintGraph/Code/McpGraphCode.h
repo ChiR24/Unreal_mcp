@@ -75,6 +75,8 @@ struct FNode
     int32 Y = 0;
     // A cast (UK2Node_DynamicCast): its purity is not in its type id, and a bind writes one back as a step.
     bool bCast = false;
+    // The function a Create Event binds (UK2Node_CreateDelegate), which no pin holds: printed as :Function "Name".
+    FString Function;
     TArray<FPin> Ins;
     TArray<FPin> Outs;
 };
@@ -127,7 +129,7 @@ FString EntryName(const FString& TypeId);
 
 /** The entry name of the event in Graphs that Name names: the event whose entry name is Name, else the first whose function
  *  is Name (ReceiveHit for Collision|EventHit, as get_blueprint lists events), so an event goes by either name; empty when
- *  no event has that name (McpGraphCodeSnapshot.cpp). */
+ *  no event has that name (McpGraphCodeMenuTitle.cpp). */
 FString EntryOfEventFunction(const TArray<UEdGraph*>& Graphs, const FString& Name);
 
 // ---- The action menu (McpGraphCodeCatalog.cpp) ----

@@ -43,14 +43,45 @@ inline FString McpPathLimitedConsoleRefusal(const FString& Command)
                            TEXT("the dedicated tool, which keeps to them. Nothing was run."), *Name);
 }
 
-// Whether console_command refuses Command before it runs: blocked for security, a read-only variable assigned, or a
-// command a path-limited caller may not run. OutWhy and OutCode say which.
+// Why an app signed in from outside this machine may not run Command, or an empty string. Live Coding (LiveCoding,
+// LiveCoding.Compile, and LiveCoding.ConsolePath, the program it starts) compiles C++, and Module (Load, Unload, Reload,
+// Recompile) loads or compiles native modules: code that runs on this computer.
+inline FString McpRemoteConsoleRefusal(const FString& Command)
+{
+    if (!McpCapabilityPrincipal::ActiveRequestIsRemote())
+    {
+        return FString();
+    }
+    // The name up to its first character that is not a letter or digit: LiveCoding.Compile is a LiveCoding command.
+    const FString Trimmed = Command.TrimStartAndEnd();
+    int32 End = 0;
+    while (End < Trimmed.Len() && FChar::IsAlnum(Trimmed[End]))
+    {
+        ++End;
+    }
+    const FString Name = Trimmed.Left(End);
+    if (!Name.Equals(TEXT("LiveCoding"), ESearchCase::IgnoreCase) && !Name.Equals(TEXT("Module"), ESearchCase::IgnoreCase))
+    {
+        return FString();
+    }
+    return FString::Printf(TEXT("An app signed in from outside this machine cannot run %s commands: they compile or load native ")
+                           TEXT("code on this computer. Nothing was run."), *Name);
+}
+
+// Whether console_command refuses Command before it runs: blocked for security, a read-only variable assigned, a
+// command that compiles or loads native code sent by a remote app, or a command a path-limited caller may not run.
+// OutWhy and OutCode say which.
 inline bool McpConsoleRefusal(const FString& Command, FString& OutWhy, FString& OutCode)
 {
     if (ConsoleCommandSecurity::IsBlockedCommand(Command))
     {
         OutWhy = TEXT("Command blocked for security");
         OutCode = TEXT("COMMAND_BLOCKED");
+    }
+    else if (const FString Remote = McpRemoteConsoleRefusal(Command); !Remote.IsEmpty())
+    {
+        OutWhy = Remote;
+        OutCode = TEXT("REMOTE_NOT_PERMITTED");
     }
     else if (const FString ReadOnly = McpReadOnlyCvarRefusal(Command); !ReadOnly.IsEmpty())
     {

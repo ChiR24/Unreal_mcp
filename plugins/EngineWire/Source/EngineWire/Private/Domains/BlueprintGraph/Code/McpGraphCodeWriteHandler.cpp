@@ -1,9 +1,10 @@
 #include "Domains/BlueprintGraph/Code/McpGraphCodeWrite.h"
-#include "EngineUtils.h"
 
+#include "Core/Security/McpCodeRunningCalls.h"
 #include "Core/Security/McpPrequeueGate.h"
 #include "Domains/BlueprintGraph/Behaviour/McpBPBehaviour.h"
 #include "Domains/BlueprintGraph/McpBPGraphPrivate.h"
+#include "Domains/MaterialAuthoring/Properties/McpMatUsage.h"
 #include "EdGraph/EdGraph.h"
 #include "Editor.h"
 #include "Engine/Blueprint.h"
@@ -185,6 +186,16 @@ bool HandleWriteGraphFromCode(const McpBlueprintGraphHandlers::FActionContext& C
         }
         Plan.Old.RemoveAll([bReturns](const UEdGraphNode* Node) { return !bReturns && Node->IsA<UK2Node_FunctionResult>(); });
     }
+    TArray<UEdGraphNode*> MadeNodes;
+    Made.GetKeys(MadeNodes);
+    const UEdGraphNode* Brought = nullptr;
+    FString Why, WhyCode;
+    if (McpCodeRunningCalls::RefuseMade(MadeNodes, Why, WhyCode, Brought))
+    {
+        Rollback(Blueprint, Before);
+        Context.SendError(FString::Printf(TEXT("Line %d: %s"), Made.FindRef(const_cast<UEdGraphNode*>(Brought)), *Why), WhyCode);
+        return Unchanged();
+    }
     // Removing nodes is a delete (replace, destructive scope and its consent); keeping every one is an edit, so the code
     // adds and rewires under write scope. Refused before the compile: the editor's undo history is untouched.
     bool bReplace = false;
@@ -259,16 +270,11 @@ bool HandleWriteGraphFromCode(const McpBlueprintGraphHandlers::FActionContext& C
     Result->SetNumberField(TEXT("kept"), Kept);
     Result->SetNumberField(TEXT("removed"), Removed);
     Result->SetBoolField(TEXT("saved"), SaveLoadedAssetThrottled(Blueprint));
+    // A material the code gives a skeletal mesh at run time is never drawn there in the editor to get its usage flag.
+    McpMaterialUsage::EnsureRunTimeUses(Blueprint, true, *Result);
     Context.NameBlueprint(Result, true);
     // What proves the events run, not only compile: a Play check of what they print, ready to send (checkInPlay).
-    int32 Instances = 0;
-    UWorld* EditorWorld = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
-    if (EditorWorld && Blueprint->GeneratedClass && Blueprint->GeneratedClass->IsChildOf(AActor::StaticClass()))
-    {
-        for (TActorIterator<AActor> It(EditorWorld, TSubclassOf<AActor>(Blueprint->GeneratedClass.Get())); It; ++It) ++Instances;
-    }
-    const bool bActor = Blueprint->GeneratedClass && Blueprint->GeneratedClass->IsChildOf(AActor::StaticClass());
-    if (const TSharedPtr<FJsonObject> Check = bCompiled ? PlayCheck(Forms, Instances, bActor ? Blueprint->GetPathName() : FString()) : nullptr)
+    if (const TSharedPtr<FJsonObject> Check = bCompiled ? PlayCheck(Forms, Blueprint) : nullptr)
     {
         Result->SetObjectField(TEXT("checkInPlay"), Check);
     }

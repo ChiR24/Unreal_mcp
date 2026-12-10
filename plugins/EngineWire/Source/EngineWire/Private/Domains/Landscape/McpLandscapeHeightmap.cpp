@@ -1,7 +1,6 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 
 #include "Domains/Landscape/McpLandscapeLookup.h"
-#include "Domains/Landscape/McpLandscapeHeightmapNullRhi.h"
 #include "Domains/Landscape/McpLandscapeShared.h"
 
 #include "Dom/JsonObject.h"
@@ -11,8 +10,6 @@
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
-#include "Misc/CommandLine.h"
-#include "Misc/Parse.h"
 
 bool UEngineWireSubsystem::HandleModifyHeightmap(
     const FString &RequestId, const FString &Action,
@@ -104,12 +101,6 @@ bool UEngineWireSubsystem::HandleModifyHeightmap(
   if (Operation == TEXT("set") && HeightValues.Num() != 1 && HeightValues.Num() != RegionSize) {
     SendAutomationError(RequestingSocket, RequestId, FString::Printf(TEXT("heightData has %d values; the region (%d x %d) takes 1 for all of "
         "it or %d, one per vertex row by row. Nothing was changed."), HeightValues.Num(), SizeX, SizeY, RegionSize), TEXT("INVALID_ARGUMENT"));
-    return true;
-  }
-  // Under NullRHI the write is skipped, but only once the call has passed every check a real write makes: the region
-  // and the heightData count were never read there, so a call the write refuses was answered as validated.
-  if (FParse::Param(FCommandLine::Get(), TEXT("NullRHI"))) {
-    McpLandscapeHeightmap::SendNullRhiValidatedResponse(*this, RequestId, RequestingSocket, Landscape, Operation, SizeX, SizeY);
     return true;
   }
   const McpLandscapeHandlers::FMcpLandscapeEditScope Edit(Landscape, TEXT("Modify Landscape Heightmap"), bSkipFlush);

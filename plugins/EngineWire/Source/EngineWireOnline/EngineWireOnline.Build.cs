@@ -1,13 +1,12 @@
 // Copyright (c) 2025 EngineWire Contributors
 
-using System;
 using System.IO;
 using System.Linq;
 using UnrealBuildTool;
 
 /**
- * The Online domain pack (v2 L3): Iris replication, lag compensation and rollback, online services and matchmaking, LiveOps
- * remote config and hotfixes, UGC packs.
+ * The Online domain pack (v2 L3): Iris replication, lag compensation and rollback, online services, LiveOps remote
+ * config and hotfixes, UGC packs. Matchmaking, which links the Online Subsystem, is the EngineWireOnlineSessions pack.
  * Iris's NetSerializer registry is linked where the engine has it (FeatureDetection.json IRIS_STRUCT_REGISTRY) and the
  * target compiles Iris in (bUseIris where the target rules have it, every target where they do not), so the Iris checks
  * judge structs with their own net serialization; elsewhere they skip that one check.
@@ -54,16 +53,6 @@ public class EngineWireOnline : ModuleRules
         }
         PrivateDefinitions.Add(bWithIris ? "MCP_WITH_IRIS=1" : "MCP_WITH_IRIS=0");
         PrivateDefinitions.Add(bStructCheck ? "MCP_IRIS_STRUCT_CHECK=1" : "MCP_IRIS_STRUCT_CHECK=0");
-        // Matchmaking runs on the OnlineSubsystem and OnlineSubsystemUtils plugins (on by default, optional dependencies of
-        // EngineWire): linked unless the project turns OnlineSubsystem off.
-        ProjectDescriptor Project = Target.ProjectFile == null ? null : ProjectDescriptor.FromFile(Target.ProjectFile);
-        bool bOssOff = Project?.Plugins?.Any(Reference => string.Equals(Reference.Name, "OnlineSubsystem", StringComparison.OrdinalIgnoreCase) && !Reference.bEnabled) ?? false;
-        bool bOss = !bOssOff && Directory.Exists(Path.Combine(Path.GetFullPath(Target.RelativeEnginePath), "Plugins", "Online", "OnlineSubsystem"));
-        if (bOss)
-        {
-            PrivateDependencyModuleNames.AddRange(new string[] { "OnlineSubsystem", "OnlineSubsystemUtils" });
-        }
-        PrivateDefinitions.Add(bOss ? "MCP_HAS_ONLINE_SESSIONS=1" : "MCP_HAS_ONLINE_SESSIONS=0");
     }
 
     // A FeatureDetection.json row, as EngineWire.Build.cs's shared EngineWireFeatures reads it.

@@ -5,6 +5,7 @@
 #include "Domains/AI/Reach/McpReachGraph.h"
 
 #include "CollisionQueryParams.h"
+#include "Components/PrimitiveComponent.h"
 #include "Engine/World.h"
 #include "HAL/PlatformTime.h"
 
@@ -73,9 +74,16 @@ FGraph Build(UWorld* World, const FMover& Mover, const FBox& Bounds, int32 MaxCe
     const int32 Ny = FMath::Max(1, FMath::CeilToInt(Size.Y / Graph.Cell));
     const FCollisionQueryParams Query = Params(Ignore);
     const FCollisionShape Capsule = FCollisionShape::MakeCapsule(Mover.Radius, Mover.HalfHeight);
-    // Every floor in a column, top down: past each blocker hit, the column is traced on below it, so a floor under a
-    // ceiling, a bridge or a balcony is sampled too (MaxLayers at most).
+    // Every floor in a column, top down, in two passes. First what stands over the area, from well above it, each
+    // blocker passed to see the next (MaxHits at most), so that an area whose top cuts through a building does not start
+    // the column inside it unseen. Then the area itself from just over its top with nothing passed over it ignored: a
+    // mesh whose roof stands over the area still gives the floor inside it, and what stands over the area never uses up
+    // the area's own layers. Past each blocker the column is traced on below it, so a floor under a ceiling, a bridge or
+    // a balcony is sampled too (MaxLayers in the area at most): through the rest of a mesh whose collision is its own
+    // one-sided triangles (a hollow building's floor under its roof), as a line from inside it meets none of its faces;
+    // any other blocker is passed whole, as a line started inside a convex shape meets that shape at once.
     constexpr int32 MaxLayers = 4;
+    constexpr int32 MaxHits = 12;
     TArray<TArray<int32, TInlineAllocator<2>>> At;
     At.SetNum(Nx * Ny);
     for (int32 Y = 0; Y < Ny; ++Y)
@@ -83,19 +91,36 @@ FGraph Build(UWorld* World, const FMover& Mover, const FBox& Bounds, int32 MaxCe
         for (int32 X = 0; X < Nx; ++X)
         {
             const FVector Column(Bounds.Min.X + (X + 0.5) * Graph.Cell, Bounds.Min.Y + (Y + 0.5) * Graph.Cell, 0.0);
-            FCollisionQueryParams Below = Query;
-            double Top = Bounds.Max.Z;
-            for (int32 Layer = 0; Layer < MaxLayers; ++Layer)
+            TArray<TWeakObjectPtr<UPrimitiveComponent>, TInlineAllocator<4>> Above;
+            const double Sky = Bounds.Max.Z + 100000.0, Lid = Bounds.Max.Z + 1.0;
+            double Top = Sky, From = Lid;
+            FCollisionQueryParams Over = Query, Below = Query;
+            FHitResult Hit;
+            for (int32 Hits = 0; Hits < MaxHits && World->LineTraceSingleByChannel(Hit, FVector(Column.X, Column.Y, Top), FVector(Column.X, Column.Y, Lid), ECC_Pawn, Over) &&
+                 Hit.Component.IsValid(); ++Hits)
             {
-                FHitResult Hit;
-                if (!World->LineTraceSingleByChannel(Hit, FVector(Column.X, Column.Y, Top), FVector(Column.X, Column.Y, Bounds.Min.Z), ECC_Pawn, Below))
+                Over.AddIgnoredComponent(Hit.Component.Get());
+                Above.Add(Hit.Component);
+                Top = Hit.ImpactPoint.Z;
+            }
+            for (int32 Layer = 0, Hits = 0; Layer < MaxLayers && Hits < MaxHits; ++Hits)
+            {
+                if (!World->LineTraceSingleByChannel(Hit, FVector(Column.X, Column.Y, From), FVector(Column.X, Column.Y, Bounds.Min.Z), ECC_Pawn, Below))
                 {
                     break;
                 }
                 // A surface the pawn can stand on and fit above; one under a blocker it needs a capsule's height below it
                 // (a surface coincident with the one above, such as two overlapping slabs, is that same floor).
-                const bool bRoom = Layer == 0 || Top - Hit.ImpactPoint.Z >= 2.0 * Mover.HalfHeight;
-                if (bRoom && Hit.ImpactNormal.Z >= Mover.WalkableZ &&
+                // And it must be under each blocker the column passed, not inside one (UnderAll): the capsule overlap
+                // cannot see a capsule wholly inside a triangle mesh.
+                const bool bInArea = Hit.ImpactPoint.Z <= Bounds.Max.Z;
+                Layer += bInArea ? 1 : 0;
+                const bool bUnder = bInArea && UnderAll(Above, Hit.ImpactPoint, Sky);
+                const bool bRoom = bUnder && (Above.Num() == 0 || Top - Hit.ImpactPoint.Z >= 2.0 * Mover.HalfHeight);
+                // Walkable as the character movement judges it: the surface's own slope override (a prop marked
+                // Unwalkable) changes the pawn's floor angle there.
+                const double WalkableZ = Hit.Component.IsValid() ? Hit.Component->GetWalkableSlopeOverride().ModifyWalkableFloorZ(Mover.WalkableZ) : Mover.WalkableZ;
+                if (bRoom && Hit.ImpactNormal.Z >= WalkableZ &&
                     !World->OverlapBlockingTestByChannel(Hit.ImpactPoint + FVector(0.0, 0.0, Mover.HalfHeight + 3.0), FQuat::Identity, ECC_Pawn, Capsule, Query))
                 {
                     At[Y * Nx + X].Add(Graph.Feet.Add(Hit.ImpactPoint));
@@ -104,8 +129,14 @@ FGraph Build(UWorld* World, const FMover& Mover, const FBox& Bounds, int32 MaxCe
                 {
                     break;
                 }
-                Below.AddIgnoredComponent(Hit.Component.Get());
+                const bool bThrough = OneSided(*Hit.Component);
+                if (!bThrough)
+                {
+                    Below.AddIgnoredComponent(Hit.Component.Get());
+                }
+                Above.AddUnique(Hit.Component);
                 Top = Hit.ImpactPoint.Z;
+                From = Top - (bThrough ? 1.0 : 0.0);
             }
         }
     }

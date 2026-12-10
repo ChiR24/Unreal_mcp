@@ -3,6 +3,7 @@
 
 #include "CoreMinimal.h"
 
+class AActor;
 class ACharacter;
 class FJsonObject;
 class FMcpBridgeWebSocket;
@@ -81,6 +82,10 @@ int32 Pick(const TArray<FCell>& Cells, FRandomStream& Random);
 
 /** The actions from the start to Cell. */
 TArray<FAction> PathTo(const TArray<FCell>& Cells, int32 Cell);
+
+/** The height a bot stands at on Actor: the top of its colliding components, or its location's when none collides (a
+ *  Target Point, an empty actor), whose bounding box is empty. */
+double StandHeight(const AActor& Actor);
 
 /** Go-Explore in the play world with a bot of BotClass placed at Start. */
 FRun Explore(UWorld* World, UClass* BotClass, const FVector& Start, const FOptions& Options);

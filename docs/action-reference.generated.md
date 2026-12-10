@@ -4,16 +4,18 @@
 
 # Action reference
 
-Catalog revision: `f2858a3927a36130`
+Catalog revision: `2db5caec9602d21a`
 
 Both transports expose exactly ONE public MCP tool, `unreal`, with the four
-operations `search` / `describe` / `execute` / `configure`. The parent tools
-named in these tables are an INTERNAL routing boundary: they are never listed
-by `tools/list` and a direct `tools/call` on one returns a
+operations `search` / `describe` / `execute` / `configure`; an app signed in
+through remote access is also listed `unreal_look`: `search`, `describe` and
+`execute`, with `execute` held to capabilities whose effect is `read`. The
+parent tools named in these tables are an INTERNAL routing boundary: they are
+never listed by `tools/list` and a direct `tools/call` on one returns a
 `DIRECT_TOOL_CALL_REMOVED` receipt rather than executing
-(`src/server/gateway/direct-call-migration.ts`).
+(`McpNativeGatewayDirectCallMigration.cpp`).
 
-The catalog declares 721 capabilities across
+The catalog declares 728 capabilities across
 23 internal parent tools.
 Every row is derived from the capability record that the gateway actually
 validates against, so `execute` cannot accept an action this table omits.
@@ -60,12 +62,12 @@ validates against, so `execute` cannot accept an action this table omits.
 | `manage_networking` | 34 | 11 | 20 | 3 | networking |
 | `manage_pcg` | 6 | 1 | 5 | 0 | world |
 | `manage_sequence` | 33 | 6 | 26 | 1 | cinematics, manage sequence, media, movie_render, replay, sequence, take_recorder |
-| `manage_tools` | 14 | 7 | 7 | 0 | tools |
-| `system_control` | 72 | 31 | 33 | 8 | audio, build, console, insights, logs, performance, project, python, render, security, system, viewport, widget |
+| `manage_tools` | 18 | 9 | 9 | 0 | tools |
+| `system_control` | 75 | 34 | 33 | 8 | audio, build, console, insights, logs, performance, project, python, render, security, system, viewport, widget |
 
 ## Capabilities requiring consent
 
-94 of 721 capabilities require consent.
+95 of 728 capabilities require consent.
 
 | Capability | Tool | Action | Effect | Consent |
 | --- | --- | --- | --- | --- |
@@ -133,6 +135,7 @@ validates against, so `execute` cannot accept an action this table omits.
 | `manage_networking.remove_local_player` | `manage_networking` | `manage_sessions` | destructive | explicit |
 | `manage_networking.remove_mapping` | `manage_networking` | `manage_input` | destructive | explicit |
 | `manage_networking.test_matchmaking` | `manage_networking` | `test_matchmaking` | write | explicit |
+| `manage_tools.create_connect_link` | `manage_tools` | `create_connect_link` | write | elevated |
 | `material.add_function_io` | `manage_asset` | `add_function_input` | write | explicit |
 | `material.add_material_node` | `manage_asset` | `add_material_node` | write | explicit |
 | `material.compile_material` | `manage_asset` | `compile_material` | write | explicit |
@@ -758,19 +761,23 @@ validates against, so `execute` cannot accept an action this table omits.
 | `manage_sequence.verify_photo_mode` | `manage_sequence` | `verify_photo_mode` | write | write | none | `manage_sequence.verify_photo_mode` |
 | `manage_sequence.verify_replay` | `manage_sequence` | `verify_replay` | write | write | none | `manage_sequence.verify_replay` |
 | `manage_tools.cancel_task` | `manage_tools` | `cancel_task` | write | write | none | `manage_tools.cancel_task` |
+| `manage_tools.create_connect_link` | `manage_tools` | `create_connect_link` | write | admin | elevated | `manage_tools.create_connect_link` |
 | `manage_tools.disable_category` | `manage_tools` | `disable_category` | write | write | none | `manage_tools.disable_category` |
 | `manage_tools.disable_tools` | `manage_tools` | `disable_tools` | write | write | none | `manage_tools.disable_tools` |
 | `manage_tools.enable_category` | `manage_tools` | `enable_category` | write | write | none | `manage_tools.enable_category` |
 | `manage_tools.enable_tools` | `manage_tools` | `enable_tools` | write | write | none | `manage_tools.enable_tools` |
 | `manage_tools.get_playbook` | `manage_tools` | `get_playbook` | read | read | none | `manage_tools.get_playbook` |
+| `manage_tools.get_remote_access` | `manage_tools` | `get_remote_access` | read | admin | none | `manage_tools.get_remote_access` |
 | `manage_tools.get_status` | `manage_tools` | `get_status` | read | read | none | `manage_tools.get_status` |
 | `manage_tools.get_task_result` | `manage_tools` | `get_task_result` | read | read | none | `manage_tools.get_task_result` |
 | `manage_tools.list_categories` | `manage_tools` | `list_categories` | read | read | none | `manage_tools.list_categories` |
 | `manage_tools.list_consent_windows` | `manage_tools` | `list_consent_windows` | read | read | none | `manage_tools.list_consent_windows` |
 | `manage_tools.list_extensions` | `manage_tools` | `list_extensions` | read | read | none | `manage_tools.list_extensions` |
+| `manage_tools.list_remote_apps` | `manage_tools` | `list_remote_apps` | read | admin | none | `manage_tools.list_remote_apps` |
 | `manage_tools.list_tools` | `manage_tools` | `list_tools` | read | read | none | `manage_tools.list_tools` |
 | `manage_tools.reset` | `manage_tools` | `reset` | write | write | none | `manage_tools.reset` |
 | `manage_tools.revoke_consent_window` | `manage_tools` | `revoke_consent_window` | write | write | none | `manage_tools.revoke_consent_window` |
+| `manage_tools.revoke_remote_app` | `manage_tools` | `revoke_remote_app` | write | admin | none | `manage_tools.revoke_remote_app` |
 | `material.add_function_io` | `manage_asset` | `add_function_input` | write | write | explicit | `manage_asset.add_function_io` `manage_asset.add_function_input` `manage_asset.add_function_output` |
 | `material.add_material_node` | `manage_asset` | `add_material_node` | write | write | explicit | `manage_asset.add_material_node` `manage_asset.add_custom_expression` `manage_asset.add_fresnel` `manage_asset.add_if` `manage_asset.add_math_node` `manage_asset.add_noise` `manage_asset.add_panner` `manage_asset.add_pixel_depth` `manage_asset.add_reflection_vector` `manage_asset.add_rotator` `manage_asset.add_scalar_parameter` `manage_asset.add_static_switch_parameter` `manage_asset.add_switch` `manage_asset.add_texture_coordinate` `manage_asset.add_texture_sample` `manage_asset.add_vector_parameter` `manage_asset.add_vertex_normal` `manage_asset.add_voronoi` `manage_asset.add_world_position` `manage_asset.use_material_function` `manage_asset.add_landscape_layer` `manage_asset.build_material_graph` |
 | `material.compile_material` | `manage_asset` | `compile_material` | write | write | explicit | `manage_asset.compile_material` `manage_asset.rebuild_material` |
@@ -844,6 +851,7 @@ validates against, so `execute` cannot accept an action this table omits.
 | `system_control.launch_build` | `system_control` | `system_control` | write | write | none | `system_control.launch_build` |
 | `system_control.lease` | `system_control` | `lease` | write | write | none | `system_control.lease` |
 | `system_control.list_capability_gaps` | `system_control` | `list_capability_gaps` | read | read | none | `system_control.list_capability_gaps` |
+| `system_control.list_cpp_classes` | `system_control` | `list_cpp_classes` | read | read | none | `system_control.list_cpp_classes` |
 | `system_control.list_game_features` | `system_control` | `system_control` | read | read | none | `system_control.list_game_features` |
 | `system_control.list_output_files` | `system_control` | `list_output_files` | read | read | none | `system_control.list_output_files` |
 | `system_control.list_plugins` | `system_control` | `system_control` | read | read | none | `system_control.list_plugins` |
@@ -858,8 +866,10 @@ validates against, so `execute` cannot accept an action this table omits.
 | `system_control.profile_performance` | `system_control` | `start_profiling` | write | write | none | `system_control.profile_performance` `system_control.start_profiling` `system_control.stop_profiling` `system_control.run_benchmark` `system_control.generate_memory_report` `system_control.show_stats` |
 | `system_control.propose_recipe` | `system_control` | `propose_recipe` | read | read | none | `system_control.propose_recipe` |
 | `system_control.prove_ledger` | `system_control` | `prove_ledger` | read | read | none | `system_control.prove_ledger` |
+| `system_control.read_cpp_class` | `system_control` | `read_cpp_class` | read | read | none | `system_control.read_cpp_class` |
 | `system_control.read_ledger` | `system_control` | `read_ledger` | read | read | none | `system_control.read_ledger` |
 | `system_control.read_log` | `system_control` | `manage_logs` | read | read | none | `system_control.read_log` |
+| `system_control.read_output_file` | `system_control` | `read_output_file` | read | read | none | `system_control.read_output_file` |
 | `system_control.read_profile` | `system_control` | `read_profile` | read | read | none | `system_control.read_profile` |
 | `system_control.remove_build_output` | `system_control` | `system_control` | destructive | destructive | explicit | `system_control.remove_build_output` |
 | `system_control.remove_cpp_class` | `system_control` | `remove_cpp_class` | destructive | destructive | explicit | `system_control.remove_cpp_class` |

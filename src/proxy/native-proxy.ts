@@ -68,6 +68,13 @@ export function rateLimitWait(res: Upstream): number | undefined {
   const seconds = Number(data?.retryAfterSeconds);
   return data?.errorCode === 'RATE_LIMITED' && Number.isFinite(seconds) && seconds > 0 && seconds <= 60 ? seconds : undefined;
 }
+
+/** The seconds to wait before a call the rate limit refused is sent again, after `retries` sends again that waited
+ * `waited` seconds in all; undefined hands the refusal to the client (no wait asked, or past the retries or the cap). */
+export function rateLimitRetry(res: Upstream, retries: number, waited: number): number | undefined {
+  const wait = rateLimitWait(res);
+  return wait !== undefined && retries < RATE_LIMIT_RETRIES && waited + wait <= RATE_LIMIT_MAX_TOTAL_SECONDS ? wait : undefined;
+}
 interface Cache { tools?: unknown[]; instructions?: string; capabilities?: Record<string, unknown> }
 
 /** The versions the native endpoint negotiates; a client asking for another gets the newest. */
@@ -374,8 +381,8 @@ export function startNativeProxy(options: NativeProxyOptions = {}): { close: () 
       // The editor's per-client rate limit refused the call before it ran and said when to come back: wait that long
       // and send it again, as the error asks, instead of handing every client a failure to retry by hand. The wait is
       // reported as progress, ends on the client's notifications/cancelled or close(), and stops at the total cap.
-      const wait = rateLimitWait(res);
-      if (wait !== undefined && rateRetries < RATE_LIMIT_RETRIES && waited + wait <= RATE_LIMIT_MAX_TOTAL_SECONDS) {
+      const wait = rateLimitRetry(res, rateRetries, waited);
+      if (wait !== undefined) {
         rateRetries += 1;
         const note = `Rate limited by the editor: sending the call again in ${wait} s.`;
         log.info(note);

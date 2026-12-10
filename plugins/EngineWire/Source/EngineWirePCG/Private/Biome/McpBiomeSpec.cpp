@@ -40,8 +40,11 @@ double BiomeNumber(const TSharedPtr<FJsonObject>& Object, const TCHAR* Field, do
 }
 
 // An end of a sightline: {x, y, z}, or an actor (its location; eyeHeightCm above it for a PlayerStart's floor).
-bool BiomePoint(UWorld* World, const TSharedPtr<FJsonObject>& Line, const TCHAR* Field, FVector& Out, FString& OutName)
+// A sightline's end: a point, or an actor's top (the centre of the top of its bounds, where one stands on a pillar to look),
+// not its pivot, which is often inside it.
+bool BiomePoint(UWorld* World, const TSharedPtr<FJsonObject>& Line, const TCHAR* Field, FVector& Out, FString& OutName, const AActor*& OutActor)
 {
+    OutActor = nullptr;
     const TSharedPtr<FJsonObject>* Point = nullptr;
     FString ActorName;
     if (Line->TryGetObjectField(Field, Point) && Point && (*Point)->TryGetNumberField(TEXT("x"), Out.X) && (*Point)->TryGetNumberField(TEXT("y"), Out.Y)
@@ -54,8 +57,10 @@ bool BiomePoint(UWorld* World, const TSharedPtr<FJsonObject>& Line, const TCHAR*
     {
         if (const AActor* Actor = FindActorByNameInWorldForMcp(World, ActorName, true))
         {
-            Out = Actor->GetActorLocation();
+            const FBox Box = Actor->GetComponentsBoundingBox(true);
+            Out = Box.IsValid ? FVector(Box.GetCenter().X, Box.GetCenter().Y, Box.Max.Z) : Actor->GetActorLocation();
             OutName = Actor->GetActorLabel();
+            OutActor = Actor;
             return true;
         }
     }
@@ -165,7 +170,10 @@ bool ReadSpec(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FSpec& OutS
         const TSharedPtr<FJsonObject> Entry = Value->AsObject();
         FSightline Line;
         FString FromName, ToName;
-        if (!Entry.IsValid() || !BiomePoint(World, Entry, TEXT("from"), Line.From, FromName) || !BiomePoint(World, Entry, TEXT("to"), Line.To, ToName))
+        const AActor* FromActor = nullptr;
+        const AActor* ToActor = nullptr;
+        if (!Entry.IsValid() || !BiomePoint(World, Entry, TEXT("from"), Line.From, FromName, FromActor)
+            || !BiomePoint(World, Entry, TEXT("to"), Line.To, ToName, ToActor))
         {
             OutError = TEXT("sightlines: each is {from, to, radiusCm}, from and to an {x, y, z} or an actor in the level.");
             OutCode = TEXT("ACTOR_NOT_FOUND");
@@ -174,6 +182,8 @@ bool ReadSpec(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FSpec& OutS
         Line.RadiusCm = FMath::Clamp(BiomeNumber(Entry, TEXT("radiusCm"), 50.0), 1.0, 5000.0);
         OutSpec.Sightlines.Add(Line);
         OutSpec.SightlineNames.Add(FromName + TEXT(" -> ") + ToName);
+        OutSpec.SightlineEnds.Add(FromActor);
+        OutSpec.SightlineEnds.Add(ToActor);
     }
     const TArray<TSharedPtr<FJsonValue>>* Ground = nullptr;
     for (const TSharedPtr<FJsonValue>& Value : Payload->TryGetArrayField(TEXT("groundActors"), Ground) ? *Ground : TArray<TSharedPtr<FJsonValue>>())

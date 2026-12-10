@@ -51,6 +51,8 @@ const MESH_MATERIALS_OUT = schema({
   refused: arrObj('Entries that were refused, each {list (materials, addSlots or lodSections), index (its position in that list), slot (as given), materialPath, code, reason}: a slot index out of range, an unknown slot name, a material that does not load. A refused entry changes nothing, the call fails (MATERIAL_SLOTS_PARTIAL, or MATERIAL_SLOTS_REFUSED when no entry was valid) and the valid entries stay applied.'),
   saved: bool('Whether the mesh was saved.'),
   saveSkippedReason: str('Why nothing was saved: save was false, or the mesh is engine content, which is never written.'),
+  skeletalUsageSet: arr('On a skeletal mesh, the materials set into its slots that lacked the skeletal mesh usage flag: it is set and they are saved with the mesh (on UE 5.8 a material instance holds its own flags; before, its base material), since the editor sets a missing one only while it draws the mesh outside Play and never saves it. With assetPaths each mesh row carries its own.'),
+  skeletalUsageMissing: arr('Such materials left without the flag, each "<material> (SkeletalMesh): why" (engine content, Play running, a material whose domain or base material takes no usage, or one whose asset could not be saved, set in memory only): Play and a cooked game draw the default material in those slots.'),
   details: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'Operation details.' },
 }, ['success']);
 
@@ -83,7 +85,7 @@ export const ASSET_ADVANCED_RECORDS: readonly RecordSpec[] = [
       ],
       examples: [ex('Create a 1024x1024 HDR render target', { name: 'RT_SceneCapture', packagePath: '/Game/RenderTargets', width: 1024, height: 1024, format: 'RTF_RGBA16f', save: true }, { success: true })] }
   ),
-  r('generate_lods', 'asset', 'Give one or several static mesh assets lodCount LODs in all (default 4, 1 to 50, LOD 0 included): each LOD keeps half the triangles of the one before (50%, 25%, ...), LODs past the count and the hand-tuned settings of the others are replaced, and each mesh is rebuilt and saved. Engine meshes are not changed: they are listed under engineContentPaths (ENGINE_CONTENT when nothing else was given), so duplicate one into /Game first. The reply counts processed out of requested and lists notFoundPaths and notMeshPaths; in a headless editor the build is skipped and each mesh is only checked.',
+  r('generate_lods', 'asset', 'Give one or several static mesh assets lodCount LODs in all (default 4, 1 to 50, LOD 0 included): each LOD keeps half the triangles of the one before (50%, 25%, ...), LODs past the count and the hand-tuned settings of the others are replaced, and each mesh is rebuilt and saved. Engine meshes are not changed: they are listed under engineContentPaths (ENGINE_CONTENT when nothing else was given), so duplicate one into /Game first. The reply counts processed out of requested, lists each processed mesh with its LOD count read back (meshes[].lodCountAfter), and lists notFoundPaths and notMeshPaths. The build runs on the CPU, so an editor that does not render (-nullrhi) builds the LODs too.',
     schema({ assetPath: ASSET_PATH, assetPaths: ASSET_PATHS, lodCount: num('Number of LOD levels to generate (1-50, default 4).') }, [], ['assetPath', 'assetPaths']),
     OK, { ...WRITE, longRunning: true }, WRITE_POLICY, HIGH,
     { whenToUse: ['One or several static meshes need LOD levels generated so distant copies render cheaper.'],

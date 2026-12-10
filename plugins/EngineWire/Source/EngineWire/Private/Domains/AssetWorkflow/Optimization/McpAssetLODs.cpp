@@ -2,11 +2,11 @@
 
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Safety/McpSafeOperationsAssetClassification.h"
 
 #include "Dom/JsonObject.h"
-#include "Misc/CommandLine.h"
 
 #include "Engine/SkeletalMesh.h"
 #if __has_include("Engine/SkinnedAssetCommon.h") // FSkeletalMeshLODInfo on 5.1+; SkeletalMesh.h includes it only from 5.5
@@ -64,6 +64,15 @@ static bool ApplySkeletalLodsForMcp(USkeletalMesh *Mesh, int32 NumLODs, FString 
     return false;
   }
   return true;
+}
+
+// A processed mesh as the reply lists it: its path, its class and how many LODs it has now, read back from the mesh.
+static TSharedPtr<FJsonObject> LodsOf(const FString &Path, const FString &Class, int32 LodCount) {
+  TSharedPtr<FJsonObject> Info = MakeShared<FJsonObject>();
+  Info->SetStringField(TEXT("assetPath"), Path);
+  Info->SetStringField(TEXT("assetClass"), Class);
+  Info->SetNumberField(TEXT("lodCountAfter"), LodCount);
+  return Info;
 }
 
 bool UEngineWireSubsystem::HandleGenerateLODs(
@@ -138,14 +147,22 @@ bool UEngineWireSubsystem::HandleGenerateLODs(
     return true;
   }
 
-  // A headless (NullRHI) editor cannot build LODs: each mesh is verified and reported instead.
-  const bool bHeadless = FParse::Param(FCommandLine::Get(), TEXT("NullRHI"));
+  // The reduction and the rebuild run on the CPU, so an editor that does not render (-nullrhi) builds LODs too: it
+  // used to skip them and answer success ("LOD build skipped"), the meshes unchanged.
   int32 SuccessCount = 0;
   TArray<FString> NotFoundPaths;
   TArray<FString> NotMeshPaths;
   TArray<FString> EnginePaths;
   TArray<FString> FailedPaths;
   TArray<TSharedPtr<FJsonValue>> MeshDetails;
+  // The gate checks the paths a request names under its declared parameters. The WebSocket bridge also takes the
+  // legacy "assets" list, which it does not read as paths, so each mesh is held to the caller's paths here, before
+  // it is changed: a refused save would leave the rebuild in memory.
+  const auto Permits = [&FailedPaths](const FString &Path, const UObject *Asset) {
+    if (McpCapabilityPrincipal::ActiveRequestPermitsPath(Asset->GetOutermost()->GetName())) return true;
+    FailedPaths.Add(Path + TEXT(": outside the paths this caller may change, so it was not changed"));
+    return false;
+  };
   // ProcessAutomationRequest already runs on the game thread; wrapping this in AsyncTask(GameThread)
   // queued it behind the current dispatch cycle and the reply missed the 30-second timeout.
   for (const FString &Path : Paths) {
@@ -154,8 +171,14 @@ bool UEngineWireSubsystem::HandleGenerateLODs(
       FString Error;
       if (McpSafeOperations::IsEngineContentPackage(Skeletal->GetOutermost()->GetName())) {
         EnginePaths.Add(Path);
-      } else if (bHeadless || ApplySkeletalLodsForMcp(Skeletal, NumLODs, Error)) {
+        continue;
+      }
+      if (!Permits(Path, Skeletal)) {
+        continue;
+      }
+      if (ApplySkeletalLodsForMcp(Skeletal, NumLODs, Error)) {
         ++SuccessCount;
+        MeshDetails.Add(MakeShared<FJsonValueObject>(LodsOf(Path, Skeletal->GetClass()->GetName(), Skeletal->GetLODNum())));
       } else {
         FailedPaths.Add(Path + TEXT(": ") + Error);
       }
@@ -172,32 +195,26 @@ bool UEngineWireSubsystem::HandleGenerateLODs(
       EnginePaths.Add(Path);
       continue;
     }
-    if (bHeadless) {
-      TSharedPtr<FJsonObject> MeshInfo = MakeShared<FJsonObject>();
-      MeshInfo->SetStringField(TEXT("assetPath"), Path);
-      MeshInfo->SetStringField(TEXT("assetClass"), Mesh->GetClass()->GetName());
-      MeshInfo->SetNumberField(TEXT("currentLODCount"), Mesh->GetNumLODs());
-      MeshInfo->SetNumberField(TEXT("requestedLODCount"), NumLODs);
-      MeshDetails.Add(MakeShared<FJsonValueObject>(MeshInfo));
-    } else {
-      SendProgressUpdate(RequestId, -1.0f,
-          FString::Printf(TEXT("Processing LOD generation for: %s"), *Path), true);
-      McpHandlerUtils::ApplyProgressiveLods(Mesh, NumLODs);
+    if (!Permits(Path, Mesh)) {
+      continue;
     }
+    SendProgressUpdate(RequestId, -1.0f,
+        FString::Printf(TEXT("Processing LOD generation for: %s"), *Path), true);
+    if (!McpHandlerUtils::ApplyProgressiveLods(Mesh, NumLODs)) {
+      FailedPaths.Add(Path + TEXT(": has its LODs generated, but the save failed, so they are only in memory"));
+      continue;
+    }
+    MeshDetails.Add(MakeShared<FJsonValueObject>(LodsOf(Path, Mesh->GetClass()->GetName(), Mesh->GetNumLODs())));
     ++SuccessCount;
   }
 
   // success reflects what actually happened: it used to be true even when no mesh was processed.
   const bool bSuccess = SuccessCount > 0;
   TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
-  Resp->SetNumberField(bHeadless ? TEXT("verified") : TEXT("processed"), SuccessCount);
+  Resp->SetNumberField(TEXT("processed"), SuccessCount);
   Resp->SetNumberField(TEXT("requested"), Paths.Num());
   Resp->SetNumberField(TEXT("lodCount"), NumLODs);
-  if (bHeadless) {
-    Resp->SetBoolField(TEXT("headlessSafe"), true);
-    Resp->SetBoolField(TEXT("lodBuildSkipped"), true);
-    Resp->SetArrayField(TEXT("meshes"), MeshDetails);
-  }
+  Resp->SetArrayField(TEXT("meshes"), MeshDetails);
   if (NotFoundPaths.Num() > 0) {
     Resp->SetArrayField(TEXT("notFoundPaths"), McpHandlerUtils::ToJsonStringArray(NotFoundPaths));
     Resp->SetNumberField(TEXT("notFoundCount"), NotFoundPaths.Num());
@@ -216,15 +233,14 @@ bool UEngineWireSubsystem::HandleGenerateLODs(
   FString Message;
   FString ErrorCode;
   if (bSuccess) {
-    Message = bHeadless
-        ? FString::Printf(TEXT("Verified %d mesh(es); LOD build skipped under NullRHI"), SuccessCount)
-        : FString::Printf(TEXT("Generated LODs for %d mesh(es)"), SuccessCount);
+    Message = FString::Printf(TEXT("Generated LODs for %d mesh(es)"), SuccessCount);
     if (FailedPaths.Num() > 0) Message += FString::Printf(TEXT("; %d failed (failed)"), FailedPaths.Num());
-  } else if (EnginePaths.Num() > 0 && NotFoundPaths.Num() == 0 && NotMeshPaths.Num() == 0) {
+  } else if (EnginePaths.Num() > 0 && NotFoundPaths.Num() == 0 && NotMeshPaths.Num() == 0 && FailedPaths.Num() == 0) {
     Message = TEXT("Engine content is not changed: duplicate the mesh into /Game and generate the LODs of the copy.");
     ErrorCode = TEXT("ENGINE_CONTENT");
   } else if (FailedPaths.Num() > 0) {
-    Message = FString::Printf(TEXT("No LODs generated: %s"), *FString::Join(FailedPaths, TEXT("; ")));
+    Message = FString::Printf(TEXT("No LODs saved: %s"), *FString::Join(FailedPaths, TEXT("; ")));
+    if (EnginePaths.Num() > 0) Message += FString::Printf(TEXT("; %d engine mesh(es) not changed (engineContentPaths)"), EnginePaths.Num());
     ErrorCode = TEXT("LOD_GENERATION_FAILED");
   } else if (NotMeshPaths.Num() == 0 && EnginePaths.Num() == 0) {
     Message = FString::Printf(TEXT("No assets found. %d path(s) not found."), NotFoundPaths.Num());

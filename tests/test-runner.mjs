@@ -1246,23 +1246,93 @@ export async function runToolTests(toolName, suiteCases, { folder, absentOn = []
       throw lastError;
     }
 
+    // The actors the setup below places in the harness level. They are removed before the run and again after it, every
+    // copy of each (a run that stopped early left one more each time), so a suite leaves the level as it found it.
+    const SETUP_ACTORS = ['TestBox', 'TestSphere', 'TestActor', 'ParentActor', 'ChildActor', 'NavTestActor', 'TestSpline',
+      'SplineControlPoints', 'NavLinkProxy_Test', 'SmartNavLink_Test', 'TestNavMeshBounds'];
+    /** Removes them from the open level; returns how many it removed. */
+    async function removeSetupActors() {
+      let removed = 0;
+      for (const actorName of SETUP_ACTORS) {
+        for (let copy = 0; copy < 32; copy++) {
+          const response = await callToolOnce({ name: 'control_actor', arguments: { action: 'delete', actorName } }, 5000).catch(() => null);
+          if (!response || !getResponseOutcome(response).actualSuccess) break;
+          removed++;
+        }
+      }
+      return removed;
+    }
+
+    // The setup actors go in a level of the harness's own (/Game/MCPTest/MainLevel, also the level the
+    // manage_level_structure suite streams from), never in the level that was open: a suite that saves the packages
+    // it dirtied would write them into that level for good. Unsaved changes there stop the run, unless they are the
+    // harness's own (under /Game/MCPTest), which are dropped. An untitled level (/Temp) is listed only once something was
+    // done in it, never the one the editor starts in, so before the run it holds someone's work and stops the run too.
+    // At the end of the run (endOfRun) an untitled level is one the run's own cases opened, since the run started in
+    // MainLevel (deleting the level that is open opens one), and it is dropped. Returns the unsaved packages that are
+    // not the harness's own, when there are any (MainLevel was not opened then).
+    const HARNESS_LEVEL = '/Game/MCPTest/MainLevel';
+    async function openHarnessLevel(endOfRun) {
+      const open = (discardUnsaved) => callToolOnce({
+        name: 'manage_level_structure',
+        arguments: { action: 'create_level', levelName: 'MainLevel', levelPath: '/Game/MCPTest', bCreateWorldPartition: false, save: true, loadAfterCreate: true, discardUnsaved }
+      }, 30000);
+      const first = getResponseOutcome(await open(false));
+      if (first.actualSuccess) return [];
+      const unsaved = [];
+      const collect = (value) => {
+        if (Array.isArray(value)) { value.forEach(collect); return; }
+        if (!isRecord(value)) return;
+        if (Array.isArray(value.unsavedPackages)) unsaved.push(...value.unsavedPackages.map(String));
+        Object.values(value).forEach(collect);
+      };
+      collect(first.structuredContent);
+      if (unsaved.length === 0) throw new Error(`Could not open the harness level ${HARNESS_LEVEL}: ${first.actualMessage ?? first.actualError ?? 'no reason given'}`);
+      const foreign = [...new Set(unsaved)].filter((name) => !name.startsWith('/Game/MCPTest/') && !(endOfRun && name.startsWith('/Temp/')));
+      if (foreign.length > 0) return foreign;
+      const second = getResponseOutcome(await open(true));
+      if (!second.actualSuccess) throw new Error(`Could not open the harness level ${HARNESS_LEVEL}: ${second.actualMessage ?? second.actualError ?? 'no reason given'}`);
+      return [];
+    }
+
+    // After the run the setup actors are removed from MainLevel, wherever the run ended. A suite that opens a level of
+    // its own often saves MainLevel first, setup actors and all (create_level with saveDirtyPackages), so removing them
+    // from the level open at the end left them in MainLevel on disk. The editor goes back to MainLevel, and the removal
+    // is saved when it is the only change MainLevel has: read back from disk because the run had left it, or kept open
+    // with nothing unsaved. Kept open with the run's unsaved changes, it is not saved, so none of those is written.
+    async function cleanHarnessLevel() {
+      // The map open: the reply names it as persistentLevelPath only when the current level is a streamed sublevel of
+      // it; otherwise the current level is the map, and levelPath is its path.
+      const openLevel = async () => {
+        const reply = normalizeResponseForEvaluation(await callToolOnce({ name: 'manage_level', arguments: { action: 'get_current_level' } }, 10000));
+        const map = resolveResponsePath(reply, 'structuredContent.result.persistentLevelPath') ?? resolveResponsePath(reply, 'structuredContent.result.levelPath');
+        return { map, unsaved: resolveResponsePath(reply, 'structuredContent.result.unsaved') };
+      };
+      const endedIn = (await openLevel()).map;
+      const left = typeof endedIn === 'string' && endedIn !== HARNESS_LEVEL;
+      const foreign = await openHarnessLevel(true);
+      if (foreign.length > 0) {
+        console.warn(`⚠️  The setup actors stay in ${HARNESS_LEVEL}: going back to it would drop unsaved changes that are not the harness's own (${foreign.join(', ')}).`);
+        return;
+      }
+      const back = await openLevel();
+      const onlyRemoval = back.map === HARNESS_LEVEL && (left || back.unsaved === false);
+      if (await removeSetupActors() === 0 || !onlyRemoval) return;
+      const saved = getResponseOutcome(await callToolOnce({ name: 'manage_level', arguments: { action: 'save', levelPath: HARNESS_LEVEL } }, 30000));
+      if (!saved.actualSuccess) console.warn(`⚠️  ${HARNESS_LEVEL} keeps the setup actors on disk: ${saved.actualMessage ?? saved.actualError ?? 'the save failed'}`);
+    }
+
+    console.log(`🗺️  Opening the harness level ${HARNESS_LEVEL}...`);
+    const foreignUnsaved = await openHarnessLevel(false);
+    if (foreignUnsaved.length > 0) {
+      const untitled = foreignUnsaved.some((name) => name.startsWith('/Temp/')) ? ' An untitled level is kept with manage_level save_as.' : '';
+      throw new Error(`The open level has unsaved changes (${foreignUnsaved.join(', ')}). Save or discard them before running the suites, so the harness's setup actors stay out of that level.${untitled}`);
+    }
+
     // === CLEANUP: Delete existing test assets from previous runs ===
     console.log('🧹 Cleaning up existing test assets...');
     try {
-      // Delete test levels
-      await callToolOnce({ name: 'manage_level', arguments: { action: 'unload', levelName: 'MainLevel' } }, 10000).catch(() => {});
-
-      // Delete geometry actors
-      await callToolOnce({ name: 'control_actor', arguments: { action: 'delete', actorName: 'TestBox' } }, 5000).catch(() => {});
-      await callToolOnce({ name: 'control_actor', arguments: { action: 'delete', actorName: 'TestSphere' } }, 5000).catch(() => {});
-      await callToolOnce({ name: 'control_actor', arguments: { action: 'delete', actorName: 'TestActor' } }, 5000).catch(() => {});
-      await callToolOnce({ name: 'control_actor', arguments: { action: 'delete', actorName: 'ParentActor' } }, 5000).catch(() => {});
-      await callToolOnce({ name: 'control_actor', arguments: { action: 'delete', actorName: 'ChildActor' } }, 5000).catch(() => {});
-      await callToolOnce({ name: 'control_actor', arguments: { action: 'delete', actorName: 'NavTestActor' } }, 5000).catch(() => {});
-      await callToolOnce({ name: 'control_actor', arguments: { action: 'delete', actorName: 'TestSpline' } }, 5000).catch(() => {});
-      await callToolOnce({ name: 'control_actor', arguments: { action: 'delete', actorName: 'SplineControlPoints' } }, 5000).catch(() => {});
-      await callToolOnce({ name: 'control_actor', arguments: { action: 'delete', actorName: 'NavLinkProxy_Test' } }, 5000).catch(() => {});
-      await callToolOnce({ name: 'control_actor', arguments: { action: 'delete', actorName: 'SmartNavLink_Test' } }, 5000).catch(() => {});
+      await removeSetupActors();
 
       // Delete test assets (blueprints, materials)
       await callToolOnce({ name: 'manage_asset', arguments: { action: 'delete_asset', path: '/Game/MCPTest/BP_Test' } }, 10000).catch(() => {});
@@ -1275,9 +1345,6 @@ export async function runToolTests(toolName, suiteCases, { folder, absentOn = []
       // Delete foliage types
       await callToolOnce({ name: 'manage_asset', arguments: { action: 'delete_asset', path: '/Game/Foliage/Grass' } }, 10000).catch(() => {});
       await callToolOnce({ name: 'manage_asset', arguments: { action: 'delete_asset', path: '/Game/Foliage/Tree' } }, 10000).catch(() => {});
-
-      // Delete NavMeshBoundsVolume
-      await callToolOnce({ name: 'control_actor', arguments: { action: 'delete', actorName: 'NavMeshBoundsVolume' } }, 5000).catch(() => {});
 
       console.log('✅ Cleanup complete\n');
     } catch (cleanupErr) {
@@ -1474,21 +1541,6 @@ export async function runToolTests(toolName, suiteCases, { folder, absentOn = []
       }, 15000).catch(err => console.warn('⚠️  TestSpline may already exist:', err?.message || err));
 
       // === End Spline Setup ===
-
-      // === Level Structure Setup for manage_level_structure tests ===
-      // Create MainLevel for streaming/sublevel tests
-      await callWithRetry({
-        name: 'manage_level_structure',
-        arguments: {
-          action: 'create_level',
-          levelName: 'MainLevel',
-          levelPath: '/Game/MCPTest',
-          bCreateWorldPartition: false,
-          save: true
-        }
-      }, { maxRetries: 5, timeoutMs: 20000, operationName: 'create MainLevel' }).catch(err => console.warn('⚠️  MainLevel creation failed after retries:', err?.message || err));
-
-      // === End Level Structure Setup ===
 
       console.log('✅ Test assets setup complete\n');
     } catch (setupErr) {
@@ -1772,6 +1824,9 @@ export async function runToolTests(toolName, suiteCases, { folder, absentOn = []
         }
       }
     }
+
+    console.log(`🧹 Removing the setup actors from ${HARNESS_LEVEL}...`);
+    await cleanHarnessLevel().catch((err) => console.warn('⚠️  Removing the setup actors had issues:', err?.message || err));
 
     const resultsPath = await persistResults(toolName, results);
     summarize(toolName, results, resultsPath);

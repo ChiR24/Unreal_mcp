@@ -47,14 +47,16 @@ void SetOnOneOfMany(const FString& Path, const TArray<TPair<TSharedPtr<FJsonValu
         Assignments.Add(Assignment);
         Used[Entry] = true;
     }
+    McpMaterialUsage::FEnsured Usage;
     if (Changed > 0)
     {
-        ApplyAssignments(Slots, Assignments);
+        Usage = ApplyAssignments(Slots, Assignments);
         Asset->MarkPackageDirty();
     }
     Row->SetNumberField(TEXT("changed"), Changed);
     TotalChanged += Changed;
     const bool bWritable = bSave && !McpSafeOperations::IsEngineContentPackage(Asset->GetOutermost()->GetName());
+    ReportUsage(Usage, bWritable, *Row);
     if (bWritable && !SaveLoadedAssetThrottled(Asset))
     {
         Row->SetBoolField(TEXT("saved"), false);

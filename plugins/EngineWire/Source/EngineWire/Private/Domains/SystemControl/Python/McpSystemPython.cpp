@@ -21,8 +21,10 @@ bool HandleExecutePython(UEngineWireSubsystem* Self,
                          const FString& RequestId,
                          const TSharedPtr<FJsonObject>& Payload,
                          FSystemControlSocket RequestingSocket) {
-  if (McpCapabilityPrincipal::ActiveRequestIsPathRestricted()) { // no path prefix holds a script
-    Self->SendAutomationError(RequestingSocket, RequestId, TEXT("Python reaches every package and file the editor can, so a caller held to path prefixes cannot run it. Nothing ran."), TEXT("PATH_NOT_PERMITTED"));
+  // No path prefix holds a script, and an app outside this machine never runs code on it.
+  if (const bool bRemote = McpCapabilityPrincipal::ActiveRequestIsRemote(); bRemote || McpCapabilityPrincipal::ActiveRequestIsPathRestricted()) {
+    Self->SendAutomationError(RequestingSocket, RequestId, bRemote ? TEXT("An app signed in from outside this machine cannot run Python: a script reaches this whole computer, not only the editor. Nothing ran.")
+      : TEXT("Python reaches every package and file the editor can, so a caller held to path prefixes cannot run it. Nothing ran."), bRemote ? TEXT("REMOTE_NOT_PERMITTED") : TEXT("PATH_NOT_PERMITTED"));
     return true;
   }
   FString Code;

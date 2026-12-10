@@ -44,6 +44,46 @@ TSharedPtr<FJsonObject> BiomeViolation(const FPlaced& Placed, const FSpec& Spec,
 
 } // namespace
 
+// The ground under one instance as the level itself has it (the actor Ignore passed through), judged by its species' rules
+// with 2 degrees and 15 cm of slack: the solve blends the ground between samples a cell apart, the trace reads one face.
+FGroundUnder TraceGroundUnder(UWorld* World, const FVector& At, const AActor* Ignore)
+{
+    FCollisionObjectQueryParams Solids;
+    Solids.AddObjectTypesToQuery(ECC_WorldStatic);
+    Solids.AddObjectTypesToQuery(ECC_WorldDynamic);
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(McpBiomeVerify), true);
+    Params.AddIgnoredActor(Ignore);
+    FHitResult Hit;
+    FGroundUnder Out;
+    Out.bHit = World->LineTraceSingleByObjectType(Hit, FVector(At.X, At.Y, At.Z + 100000.0), FVector(At.X, At.Y, At.Z - 100000.0), Solids, Params);
+    Out.Z = Hit.ImpactPoint.Z;
+    Out.SlopeDeg = Out.bHit ? SlopeDeg(Hit.ImpactNormal) : 0.0;
+    Out.bOnGround = Out.bHit && FMath::Abs(At.Z - Out.Z) <= 15.0;
+    return Out;
+}
+bool SlopeHolds(const FSpecies& Species, const FGroundUnder& Ground) { return Ground.SlopeDeg >= Species.SlopeDeg.X - 2.0 && Ground.SlopeDeg <= Species.SlopeDeg.Y + 2.0; }
+bool HeightHolds(const FSpecies& Species, const FGroundUnder& Ground) { return Ground.Z >= Species.HeightCm.X - 15.0 && Ground.Z <= Species.HeightCm.Y + 15.0; }
+
+void KeepOnGround(UWorld* World, const FSpec& Spec, const FString& ActorName, FResult& Solved)
+{
+    // The biome's own actor (compiled again, its old instances still stand) is passed through, as verify_biome does.
+    const AActor* Own = World ? FindActorByNameInWorldForMcp(World, ActorName, true) : nullptr;
+    TArray<FInstance> Kept;
+    Kept.Reserve(Solved.Instances.Num());
+    for (const FInstance& Each : Solved.Instances)
+    {
+        const FGroundUnder Ground = World ? TraceGroundUnder(World, Each.Location, Own) : FGroundUnder();
+        if (!World || (Ground.bOnGround && SlopeHolds(Spec.Species[Each.Species], Ground) && HeightHolds(Spec.Species[Each.Species], Ground)))
+        {
+            Kept.Add(Each);
+            continue;
+        }
+        --Solved.Species[Each.Species].Placed;
+        ++Solved.Species[Each.Species].OffGround;
+    }
+    Solved.Instances = MoveTemp(Kept);
+}
+
 TSharedPtr<FJsonObject> Verify(UWorld* World, const FSpec& Spec, AActor* Actor, FString& OutVerdict, FString& OutSummary)
 {
     TArray<FPlaced> Placed;
@@ -82,11 +122,6 @@ TSharedPtr<FJsonObject> Verify(UWorld* World, const FSpec& Spec, AActor* Actor, 
     };
 
     // The ground where each one stands, traced past the biome's own instances.
-    FCollisionObjectQueryParams Solids;
-    Solids.AddObjectTypesToQuery(ECC_WorldStatic);
-    Solids.AddObjectTypesToQuery(ECC_WorldDynamic);
-    FCollisionQueryParams Params(SCENE_QUERY_STAT(McpBiomeVerify), true);
-    Params.AddIgnoredActor(Actor);
     // Each road measured in plan, as the solve measures it (the spline's 3D-closest point on a raised or sloping road is
     // not the nearest in plan): the live spline read again every 50 cm.
     TArray<TArray<FVector>> RoadLines;
@@ -106,17 +141,15 @@ TSharedPtr<FJsonObject> Verify(UWorld* World, const FSpec& Spec, AActor* Actor, 
     {
         const FSpecies& Species = Spec.Species[Each.Species];
         const FVector At = Each.Transform.GetLocation();
-        FHitResult Hit;
-        if (!World->LineTraceSingleByObjectType(Hit, FVector(At.X, At.Y, At.Z + 100000.0), FVector(At.X, At.Y, At.Z - 100000.0), Solids, Params))
+        const FGroundUnder Ground = TraceGroundUnder(World, At, Actor);
+        if (!Ground.bHit)
         {
             ++Unjudged;
             continue;
         }
-        const double Slope = SlopeDeg(Hit.ImpactNormal);
-        // 2 degrees and 15 cm of slack: the solve blends the ground between samples a cell apart, the trace reads one face.
-        Judge(Each, TEXT("on_ground"), FMath::Abs(At.Z - Hit.ImpactPoint.Z) <= 15.0, FString::Printf(TEXT("%.0f cm %s the ground"), FMath::Abs(At.Z - Hit.ImpactPoint.Z), At.Z > Hit.ImpactPoint.Z ? TEXT("above") : TEXT("below")));
-        Judge(Each, TEXT("slope"), Slope >= Species.SlopeDeg.X - 2.0 && Slope <= Species.SlopeDeg.Y + 2.0, FString::Printf(TEXT("ground at %.1f degrees, rule %.0f-%.0f"), Slope, Species.SlopeDeg.X, Species.SlopeDeg.Y));
-        Judge(Each, TEXT("height"), Hit.ImpactPoint.Z >= Species.HeightCm.X - 15.0 && Hit.ImpactPoint.Z <= Species.HeightCm.Y + 15.0, FString::Printf(TEXT("ground at %.0f cm"), Hit.ImpactPoint.Z));
+        Judge(Each, TEXT("on_ground"), Ground.bOnGround, FString::Printf(TEXT("%.0f cm %s the ground"), FMath::Abs(At.Z - Ground.Z), At.Z > Ground.Z ? TEXT("above") : TEXT("below")));
+        Judge(Each, TEXT("slope"), SlopeHolds(Species, Ground), FString::Printf(TEXT("ground at %.1f degrees, rule %.0f-%.0f"), Ground.SlopeDeg, Species.SlopeDeg.X, Species.SlopeDeg.Y));
+        Judge(Each, TEXT("height"), HeightHolds(Species, Ground), FString::Printf(TEXT("ground at %.0f cm"), Ground.Z));
         for (int32 Road = 0; Road < Spec.Roads.Num(); ++Road)
         {
             const double Distance = RoadLines[Road].Num() > 0 ? DistanceToPolyline2D(FVector2D(At), RoadLines[Road]) : 0.0;

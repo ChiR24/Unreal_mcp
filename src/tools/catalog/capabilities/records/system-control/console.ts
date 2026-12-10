@@ -94,7 +94,7 @@ export const CONSOLE_RECORDS: readonly CapabilityRecordSource[] = [
     family: 'console',
     summary: 'Execute a validated, non-empty console command (empty input is rejected).',
     topics: ['active sounds', 'live coding', 'compile c++', 'recompile code', 'hot reload'],
-    whenToUse: ['A console command must be run with explicit empty-input rejection.', 'The sounds playing right now must be listed (is the music still on, did a loop stop): au.DumpActiveSounds puts each one with its asset, owner and volume in log; filter with a sound\'s name to find one.', 'C++ must be recompiled while the editor runs: LiveCoding.Compile (read_log shows the result; a Live Coding patch is lost when the editor restarts, so a lasting change needs a full build with the editor closed).'],
+    whenToUse: ['A console command must be run with explicit empty-input rejection.', 'The sounds playing right now must be listed (is the music still on, did a loop stop): au.DumpActiveSounds puts each one with its asset, owner and volume in log; filter with a sound\'s name to find one.', 'C++ must be recompiled while the editor runs: LiveCoding.Compile (read_log shows the result; a Live Coding patch is lost when the editor restarts, so a lasting change needs a full build with the editor closed). Not for an app signed in from outside this machine (REMOTE_NOT_PERMITTED).'],
     whenNotToUse: ['The command is empty or whitespace-only.'],
     inputProps: { command: { type: 'string', description: 'The non-empty console command to execute.' }, filter: CONSOLE_FILTER },
     required: ['command'],

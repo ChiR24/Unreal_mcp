@@ -2,7 +2,7 @@
 #include "Foundation/Diagnostics/McpDiagnosticsSnapshot.h"
 
 FMcpNativeTransport::ESessionValidationResult FMcpNativeTransport::ValidateSession(
-	const FString& SessionId, const FString& PresentedToken, FString& OutError)
+	const FString& SessionId, const FMcpCapabilityPrincipal& Caller, FString& OutError)
 {
 	if (SessionId.IsEmpty())
 	{
@@ -16,7 +16,7 @@ FMcpNativeTransport::ESessionValidationResult FMcpNativeTransport::ValidateSessi
 		if (!LastActivity)
 		{
 			OutError = McpSessionExpiredMessage;
-			return RehydrateColdBootSessionLocked(SessionId, PresentedToken) ? ESessionValidationResult::Valid : ESessionValidationResult::Invalid;
+			return RehydrateColdBootSessionLocked(SessionId, Caller) ? ESessionValidationResult::Valid : ESessionValidationResult::Invalid;
 		}
 
 		const double Now = FPlatformTime::Seconds();

@@ -143,7 +143,7 @@ bool Judge(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FJudged& Out)
 		if (Homes.Num() < Agents)
 		{
 			Out.ErrorCode = TEXT("HOME_OFF_NAVMESH");
-			Out.Message = FString::Printf(TEXT("Only %d of %d agents find room on the navmesh round home."), Homes.Num(), Agents);
+			Out.Message = HomesShortWhy(Centre, Homes.Num(), Agents, FMath::Max(2.5 * Site.RadiusCm, 80.0));
 			return false;
 		}
 	}

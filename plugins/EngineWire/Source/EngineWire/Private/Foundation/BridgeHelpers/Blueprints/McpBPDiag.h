@@ -32,7 +32,7 @@ inline FString McpBlueprintStatusName(EBlueprintStatus Status) {
 }
 
 // Whether the editor's undo history still references an instance of a class a compile replaced (or an object inside
-// one) or an object of a running play session; OutHeld names the first one found. McpBPUndoPins.cpp.
+// one) or an object of a running play session; OutHeld names the first one found. Foundation/Blueprint/McpBlueprintUndoHistory.cpp.
 bool McpUndoHistoryHoldsStale(FString &OutHeld);
 
 // Compiles and fills Out with compilerStatus/compiled/errorCount/warningCount

@@ -182,6 +182,10 @@ int32 ReadAsCode(UBlueprint* Blueprint, const TArray<UEdGraph*>& Graphs, const T
                 Row->SetStringField(TEXT("id"), Node.Id);
                 Row->SetStringField(TEXT("nodeId"), Node.Guid);
                 Row->SetStringField(TEXT("type"), Node.TypeId);
+                if (!Node.Function.IsEmpty())
+                {
+                    Row->SetStringField(TEXT("function"), Node.Function);
+                }
                 NodeRows.Add(MakeShared<FJsonValueObject>(Row));
             }
             for (const FPin& Pin : Node.Outs)

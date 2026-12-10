@@ -5,13 +5,6 @@
 #include "Safety/McpSafeOperationsAssetClassification.h"
 #include "Safety/McpSafeOperationsRenderGuard.h"
 
-namespace {
-// A headless editor (-nullrhi) opens no editor window: open_asset there only loads the asset. What it "opened" is kept
-// here so close_asset answers as it does with windows: the asset open_asset named closes once, anything else is
-// EDITOR_NOT_OPEN.
-TSet<FString> GMcpHeadlessOpenAssets;
-} // namespace
-
 bool UEngineWireSubsystem::HandleControlEditorOpenAsset(
     const FString &RequestId, const TSharedPtr<FJsonObject> &Payload,
     TSharedPtr<FMcpBridgeWebSocket> Socket) {
@@ -35,9 +28,19 @@ bool UEngineWireSubsystem::HandleControlEditorOpenAsset(
     return true;
   }
 
-  if (!McpAssetExists(AssetPath)) {
+  FAssetData Found;
+  if (!McpAssetExists(AssetPath, &Found)) {
     SendStandardErrorResponse(this, Socket, RequestId, TEXT("ASSET_NOT_FOUND"),
                               TEXT("Asset not found"), nullptr);
+    return true;
+  }
+  // A level's editor is the level editor: opening one replaces the open level (LoadMap), past open_level's write scope
+  // and its guard for unsaved changes, so this read leaves levels to control_editor open_level.
+  if (McpSafeOperations::IsWorldAsset(Found)) {
+    SendStandardErrorResponse(this, Socket, RequestId, TEXT("LEVEL_ASSET"),
+                              FString::Printf(TEXT("%s is a level: opening it would replace the level open in the editor. "
+                                                   "Open it with control_editor open_level, which keeps unsaved changes from "
+                                                   "being lost. Nothing was opened."), *AssetPath), nullptr);
     return true;
   }
 
@@ -48,20 +51,8 @@ bool UEngineWireSubsystem::HandleControlEditorOpenAsset(
     return true;
   }
 
-  if (FParse::Param(FCommandLine::Get(), TEXT("NullRHI"))) {
-    TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
-    Resp->SetStringField(TEXT("assetPath"), AssetPath);
-    Resp->SetStringField(TEXT("assetClass"), Asset->GetClass()->GetName());
-    Resp->SetBoolField(TEXT("loaded"), true);
-    Resp->SetBoolField(TEXT("editorOpened"), false);
-    Resp->SetBoolField(TEXT("headlessSafe"), true);
-    GMcpHeadlessOpenAssets.Add(McpToObjectPath(AssetPath)); // by object path, as close_asset looks it up
-    SendAutomationResponse(Socket, RequestId, true,
-                           TEXT("Asset loaded; editor window skipped under NullRHI"), Resp,
-                           FString());
-    return true;
-  }
-
+  // An editor started with -nullrhi opens asset editors too (its windows are drawn by the null renderer): it used to
+  // load the asset only and answer success ("editor window skipped"), keeping a list of its own for close_asset.
   const bool bOpened = AssetEditorSS->OpenEditorForAsset(Asset);
 
   TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
@@ -102,15 +93,11 @@ bool UEngineWireSubsystem::HandleControlEditorCloseAsset(
 
   // Only an asset already in memory can have an editor open, so it is found,
   // never loaded: loading it just to close it cost a full load for nothing.
-  // A headless editor (-nullrhi) closes what open_asset opened there, once: it used to answer success ("nothing to
-  // close") for any asset, open or not, where the record says EDITOR_NOT_OPEN.
   const FString ObjectPath = McpToObjectPath(AssetPath);
   UObject* Asset = FindObject<UObject>(nullptr, *ObjectPath);
-  const bool bHeadless = FParse::Param(FCommandLine::Get(), TEXT("NullRHI"));
   // CloseAllEditorsForAsset returns how many it closed; "Asset editor closed"
   // used to come back whether or not one was open.
-  const int32 Closed = bHeadless ? GMcpHeadlessOpenAssets.Remove(ObjectPath)
-                                 : (Asset ? AssetEditorSS->CloseAllEditorsForAsset(Asset) : 0);
+  const int32 Closed = Asset ? AssetEditorSS->CloseAllEditorsForAsset(Asset) : 0;
   if (Closed == 0) {
     SendStandardErrorResponse(this, Socket, RequestId, TEXT("EDITOR_NOT_OPEN"),
                               FString::Printf(TEXT("No editor is open for %s; nothing was closed"), *AssetPath),
@@ -121,7 +108,6 @@ bool UEngineWireSubsystem::HandleControlEditorCloseAsset(
   TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
   Resp->SetStringField(TEXT("assetPath"), AssetPath);
   Resp->SetNumberField(TEXT("editorsClosed"), Closed);
-  if (bHeadless) Resp->SetBoolField(TEXT("headlessSafe"), true);
   SendAutomationResponse(Socket, RequestId, true, TEXT("Asset editor closed"), Resp, FString());
   return true;
 }

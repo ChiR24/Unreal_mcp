@@ -12,6 +12,7 @@
 #include "HAL/PlatformTime.h"
 
 #include "Domains/SystemControl/McpSystemProcessRun.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Misc/MonitoredProcess.h"
 
 namespace McpSystemControlHandlers {
@@ -28,6 +29,16 @@ TArray<TSharedPtr<FJsonValue>> TailOf(const TArray<FString>& Lines)
 bool HandlePackageProject(UEngineWireSubsystem* Self, const FString& RequestId,
                           const TSharedPtr<FJsonObject>& Payload, FSystemControlSocket RequestingSocket)
 {
+	// UAT compiles and runs the project's C# build rules and scripts, and its build and cook compile and load the
+	// project's C++, all on this computer.
+	if (McpCapabilityPrincipal::ActiveRequestIsRemote())
+	{
+		Self->SendAutomationError(RequestingSocket, RequestId,
+			TEXT("An app signed in from outside this machine cannot package or cook the project: the Automation Tool compiles and runs the project's C# build rules and its C++ on this computer. Nothing was started."),
+			TEXT("REMOTE_NOT_PERMITTED"));
+		return true;
+	}
+
 	const FString ProjectPath = FPaths::ConvertRelativePathToFull(FPaths::GetProjectFilePath());
 	if (ProjectPath.IsEmpty() || !FPaths::FileExists(ProjectPath))
 	{

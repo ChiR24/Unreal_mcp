@@ -10,6 +10,7 @@
 #include "EdGraph/EdGraphNode.h"
 #include "Foundation/GraphLayout/McpGraphOverlap.h"
 #include "Kismet2/BlueprintEditorUtils.h"
+#include "Core/Security/McpCodeRunningCalls.h"
 
 namespace McpBlueprintHandlers {
 bool HandleBlueprintAddNode(const FBlueprintActionContext &Context) {
@@ -118,6 +119,15 @@ bool HandleBlueprintAddNode(const FBlueprintActionContext &Context) {
       return true;
     }
 
+    // A call that runs code (Python, a console command, a program) is held to what that code takes, before it is placed.
+    {
+      FString Why, Code;
+      if (McpCodeRunningCalls::Refuse(NewNode, Why, Code)) {
+        NewNode->MarkAsGarbage();
+        Bridge.SendAutomationError(RequestingSocket, RequestId, Why, Code);
+        return true;
+      }
+    }
     TargetGraph->Modify();
     TargetGraph->AddNode(NewNode, true, false);
     NewNode->SetFlags(RF_Transactional);

@@ -2,8 +2,8 @@
 // Play tests generated from a call's expect and require (McpContracts, McpPlayTests): when every expectation of a call
 // that changes the level holds in the editor, the statement is kept as a test of the running game, and control_editor
 // run_play_tests plays the level at a fixed step and judges it at every sample. A table with a lamp on it, which keeps
-// holding in the game, and a crate that stands high in the editor and falls once the game simulates it. Near the
-// player start, so World Partition streams the actors into Play.
+// holding in the game, and a crate that stands high in the editor and falls once the game simulates it. In a level of
+// its own, saved, so a check can be kept as a test of it whatever level the editor had open before.
 
 import { runToolTests } from '../../test-runner.mjs';
 
@@ -19,6 +19,7 @@ const BP_PATH = `${BP_FOLDER}/${BP_NAME}`;
 const PRINTED = `PlayCheck ran ${ts}`;
 
 const testCases = [
+  { scenario: 'Setup: a level of its own, saved', toolName: 'manage_level', arguments: { action: 'create_level', discardUnsaved: true, levelName: `PlayTests_${ts}`, levelPath: BP_FOLDER, useWorldPartition: false }, expected: 'success' },
   { scenario: 'Setup: a floor and a table on it', toolName: 'control_actor', arguments: { action: 'spawn', defaults: { classPath: '/Engine/BasicShapes/Cube', tags: [TAG] }, actors: [
     { actorName: FLOOR, location: { x: 1500, y: 1500, z: 0 }, scale: [10, 10, 0.2] },
     { actorName: TABLE, location: { x: 1500, y: 1500, z: 50 }, scale: [2, 1, 0.8] },
@@ -144,7 +145,9 @@ const testCases = [
   { scenario: 'DELETE: the crate test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:crateTest}' }, expected: 'success' },
   { scenario: 'ERROR: a deleted test is gone', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:lampTest}' }, expected: 'error|NOT_FOUND' },
   { scenario: 'DELETE: the scene by its tag', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: TAG }, expected: 'success' },
-  { scenario: 'DELETE: the Blueprint', toolName: 'manage_asset', arguments: { action: 'delete', paths: [BP_PATH], force: true }, expected: 'success|not found' },
+  { scenario: 'DELETE: the Blueprint and the level', toolName: 'manage_asset', arguments: { action: 'delete', paths: [BP_PATH, `${BP_FOLDER}/PlayTests_${ts}`], force: true }, expected: 'success', assertions: [
+    { path: 'structuredContent.data.details.deletedCount', equals: 2, label: 'both are gone' },
+  ] },
 ];
 
 runToolTests('generated-play-tests', testCases, {});

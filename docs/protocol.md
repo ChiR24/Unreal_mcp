@@ -24,10 +24,12 @@ resends once; a 401 at `initialize` answers `TOKEN_REFUSED`: the editor runs and
 refused the token, with which one was sent and what to change. SSE notifications
 reach the client as they stream.
 
-The plugin binds loopback-first by default. Its `bAllowNonLoopback` project
-setting governs **both** server-side listeners it owns — the WebSocket bridge
-listen socket and the native MCP HTTP/SSE transport; when enabled, also enable
-`bRequireCapabilityToken`.
+The plugin binds loopback by default. The native MCP HTTP/SSE transport never
+binds anything else: it has no TLS, so a capability token would cross the
+network in clear text; reach it from another machine through an SSH tunnel or a
+TLS proxy to loopback. The WebSocket bridge's listen socket binds a non-loopback
+host only with `bAllowNonLoopback`, `bRequireCapabilityToken` and `bEnableTls`
+all on.
 
 ## Permanent single-tool surface
 
@@ -36,14 +38,26 @@ native `bEnableNativeGateway` project setting has been removed, and there is no
 legacy 23-tool direct listing to restore. The 23 canonical parent tools stay
 registered privately and are reachable only through `unreal.execute`.
 
-`tools/list` always returns only `{ "unreal" }`. The proxy announces
+`tools/list` returns only `{ "unreal" }` to every client on this machine. An app
+signed in through remote access ([`remote-access.md`](remote-access.md)) is also
+listed `unreal_look`: search, describe and execute, with execute restricted to
+capabilities whose effect is `read`, annotated `readOnlyHint`. ChatGPT uses that
+annotation to classify a tool: by default it asks the user to confirm a call of
+a tool without it (`unreal`) and runs `unreal_look` calls without asking. The
+annotation is no confirmation guarantee: an approval the user let ChatGPT
+remember for the conversation, or an app or workspace policy, can let `unreal`
+calls run without a prompt. The proxy announces
 `notifications/tools/list_changed` once, when the editor's real listing replaces
 the placeholder or cached one it started with.
 
-A `tools/call` whose name is not `unreal` is **not routed**. It returns a
-bounded, copy-paste-executable `DIRECT_TOOL_CALL_REMOVED` receipt instead of
-executing. The receipt carries a `nextCall` that drills exactly one level, never
-a full schema dump:
+`unreal_look` is routed for any caller, listed or not: it runs search, describe
+and execute like `unreal`, and refuses with `READ_ONLY_TOOL`, before anything is
+queued, `configure` and an execute of a capability whose effect is not `read`.
+
+A `tools/call` whose name is neither `unreal` nor `unreal_look` is **not
+routed**. It returns a bounded, copy-paste-executable `DIRECT_TOOL_CALL_REMOVED`
+receipt instead of executing. The receipt carries a `nextCall` that drills
+exactly one level, never a full schema dump:
 
 - unknown tool name -> `{ "operation": "search" }`
 - known tool, no action supplied -> `{ "operation": "describe", "tool": "<tool>" }`

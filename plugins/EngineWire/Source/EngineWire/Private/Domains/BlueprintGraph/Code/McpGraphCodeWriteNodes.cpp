@@ -186,9 +186,17 @@ void PureCastAsValue(UEdGraphNode* Node, bool bValue)
 
 bool FTranspiler::Connect(UEdGraphPin* Out, UEdGraphPin* In)
 {
+    // A Select waiting with literal options (Select) takes In's type and then sets them; into a pin with no type of its
+    // own, they type it first, but into another Select's option it waits with that Select.
+    UEdGraphNode* Waiting = Out && In && WaitingLiterals.Contains(Out->GetOwningNode()) ? Out->GetOwningNode() : nullptr;
+    const bool bTyped = In && In->PinType.PinCategory != UEdGraphSchema_K2::PC_Wildcard;
+    if (Waiting && !bTyped && !IsSelectOption(In) && !SetWaitingLiterals(Waiting))
+    {
+        return false;
+    }
     if (Out && In && Graph->GetSchema()->TryCreateConnection(Out, In))
     {
-        return true;
+        return !Waiting || !bTyped || SetWaitingLiterals(Waiting);
     }
     return Fail(FString::Printf(TEXT("%s.%s cannot be wired to %s.%s."), Out ? *Out->GetOwningNode()->GetNodeTitle(ENodeTitleType::ListView).ToString() : TEXT("?"),
                                 Out ? *Out->PinName.ToString() : TEXT("?"), In ? *In->GetOwningNode()->GetNodeTitle(ENodeTitleType::ListView).ToString() : TEXT("?"),

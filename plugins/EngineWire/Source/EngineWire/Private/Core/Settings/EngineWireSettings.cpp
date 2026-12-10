@@ -86,15 +86,14 @@ void UEngineWireSettings::PostInitProperties()
  * @brief Initializes EngineWire settings with practical defaults for editor use.
  *
  * Sets sensible out-of-the-box values for connectivity, listening behavior, runtime timing, and logging
- * so the plugin runs in server/listen mode by default and presents a usable configuration in Project Settings.
+ * so the native MCP server runs by default and Project Settings presents a usable configuration.
  */
 UEngineWireSettings::UEngineWireSettings()
 {
     // Provide practical defaults so the Project Settings UI shows a usable out-of-the-box configuration.
-    // By default the plugin runs in server/listen mode, so a bridge client can connect to it.
     CapabilityToken = TEXT("");
     AutoReconnectDelay = 5.0f; // listeners down after an error or the last close are opened again after 5 s
-    bAlwaysListen = true; // Start a listening server by default in the Editor
+    bAlwaysListen = false; // The WebSocket listener only for a client of it; MCP clients use native /mcp
     ListenHost = TEXT("127.0.0.1");
     ListenPorts = TEXT("8090,8091");
     bMultiListen = true;

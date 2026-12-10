@@ -8,12 +8,13 @@ class UEdGraphPin;
 
 // The writer behind write_graph_from_code: a port of Transpiler in Epic's blueprint_dsl.py (UE 5.8), making live nodes
 // through the action menu (McpGraphCodeCatalog.cpp) as Epic's create_node does, so each step reads the pins the node
-// really has (a wildcard taking a MakeLiteral, a switch growing case pins). Nodes in McpGraphCodeWriteNodes.cpp, literals
-// and typed operators in McpGraphCodeWriteValues.cpp,
-// expressions in McpGraphCodeWriteExpr.cpp and McpGraphCodeWriteOps.cpp, statements in McpGraphCodeWriteStmts.cpp and
-// McpGraphCodeWriteFlow.cpp, which graph and entry each form goes to in McpGraphCodeWritePlan.cpp, a form's entry and
-// body in McpGraphCodeWriteForm.cpp, the request in McpGraphCodeWriteHandler.cpp. A step that fails sets Error (with
-// its line) and the caller puts the Blueprint back.
+// really has (a wildcard taking a MakeLiteral, a switch growing case pins). Nodes in McpGraphCodeWriteNodes.cpp,
+// literals and typed operators in McpGraphCodeWriteValues.cpp, expressions in McpGraphCodeWriteExpr.cpp and
+// McpGraphCodeWriteOps.cpp, a Select and delegates as values (an event, a Create Event) in
+// McpGraphCodeWriteFedValues.cpp, statements in McpGraphCodeWriteStmts.cpp and McpGraphCodeWriteFlow.cpp, which graph
+// and entry each form goes to in McpGraphCodeWritePlan.cpp, a form's entry and body in McpGraphCodeWriteForm.cpp, the
+// request in McpGraphCodeWriteHandler.cpp. A step that fails sets Error (with its line) and the caller puts the
+// Blueprint back.
 namespace McpGraphCode
 {
 namespace Write
@@ -70,6 +71,9 @@ private:
         int32 Line = 0;
     };
     TArray<FGoto> Gotos;
+    // The literal options of a Select whose options are literals only: they wait until its result is wired, so a
+    // typed pin types it first (an enum's value, a colour), and are set then (SetWaitingLiterals).
+    TMap<UEdGraphNode*, TArray<TPair<UEdGraphPin*, FSExpr>>> WaitingLiterals;
 
     // McpGraphCodeWriteNodes.cpp
     bool Fail(const FString& Message);
@@ -99,13 +103,21 @@ private:
     bool WireWithPre(const FSExpr& Value, UEdGraphPin* Pin, UEdGraphPin* Pre, const FBindings& Bindings, FFlow& Flow);
     UEdGraphPin* Bound(const FString& Name, const FBindings& Bindings);
 
-    // McpGraphCodeWriteExpr.cpp and McpGraphCodeWriteOps.cpp
+    // McpGraphCodeWriteExpr.cpp and McpGraphCodeWriteOps.cpp; Select and what feeds an input's type or signature in
+    // McpGraphCodeWriteFedValues.cpp
     bool Expr(const FSExpr& Value, const FBindings& Bindings, FFlow& Flow, UEdGraphPin*& Out);
     UEdGraphNode* CallNode(const FSExpr& Call, const FBindings& Bindings, FFlow& Flow, const TArray<FString>& BindNames, bool bValue = false);
     bool BinOp(const FSExpr& Call, const FBindings& Bindings, FFlow& Flow, UEdGraphPin*& Out);
     bool Component(const FSExpr& Call, const FBindings& Bindings, FFlow& Flow, UEdGraphPin*& Out);
-    bool Select(const FSExpr& Call, const FBindings& Bindings, FFlow& Flow, UEdGraphPin*& Out);
     bool Negate(const FSExpr& Value, const FBindings& Bindings, FFlow& Flow, UEdGraphPin*& Out);
+    bool Select(const FSExpr& Call, const FBindings& Bindings, FFlow& Flow, UEdGraphPin*& Out);
+    /** Sets the literals a Select waits with (every waiting Select's when Node is null), and those of the Selects waiting
+     *  as its options; false with Error. */
+    bool SetWaitingLiterals(UEdGraphNode* Node);
+    // (AddEvent|...) as a value, its event's delegate; a Create Event's :Function "Name"
+    // taken out of Args and checked against what the Blueprint can bind (NAME_None for another node or none given).
+    bool EventValue(const FString& TypeId, UEdGraphPin*& Out);
+    bool TakeFunction(UEdGraphNode* Node, const FString& TypeId, TArray<FArg>& Args, FName& OutFunction);
 
     // McpGraphCodeWriteStmts.cpp
     bool Stmts(const TArray<FSExpr>& Body, int32 From, FBindings Bindings, FFlow& Flow);
@@ -125,6 +137,11 @@ private:
 TArray<UEdGraphPin*> DataPins(UEdGraphNode* Node, bool bInputs);
 /** A visible data pin of a node by name, or null. */
 UEdGraphPin* DataPin(UEdGraphNode* Node, bool bInput, const TCHAR* Name);
+/** A Select's option pin, its index aside (McpGraphCodeWriteFedValues.cpp). */
+bool IsSelectOption(const UEdGraphPin* Pin);
+/** A Create Event bound to Function once its inputs are wired; and its delegate, null for another node (McpGraphCodeWriteFedValues.cpp). */
+void BindFunction(UEdGraphNode* Node, FName Function);
+UEdGraphPin* CreatedDelegate(UEdGraphNode* Node);
 /** A node's exec output by name, or its first exec input when Name is empty. */
 UEdGraphPin* ExecPin(UEdGraphNode* Node, bool bInput, const FString& Name);
 /** A list headed by the symbol Word (McpGraphCodeWriteStmts.cpp). */
@@ -143,7 +160,9 @@ void OperatorHeadsToForms(TArray<FSExpr>& Exprs);
 /** One more exec output: the case Name on a switch on string or name, the next case on another switch, the next output
  *  on a sequence; false when the node takes none. */
 bool AddPin(UEdGraphNode* Node, const FString& Name);
-/** Node's exec output Name, the node grown (AddPin, 64 times at most) until it has one; null when it never does. */
+/** The most exec outputs GrownExecPin adds to reach one. */
+constexpr int32 MaxGrownPins = 64;
+/** Node's exec output Name, the node grown (AddPin, MaxGrownPins times at most) until it has one; null when it never does. */
 UEdGraphPin* GrownExecPin(UEdGraphNode* Node, const FString& Name);
 
 // ---- McpGraphCodeWritePlan.cpp ----
@@ -197,9 +216,9 @@ void PureCastAsValue(UEdGraphNode* Node, bool bValue);
 const FMenuEntry* ByFirstArgument(const TArray<FMenuEntry>& Menu, const FMenuEntry* Found, const UEdGraphPin* First, const UClass* Self = nullptr);
 /** The runtime check of what Forms write: run_play_tests with assertions `logged "<text>" >= 1` for each literal a PrintString
  *  in an (event ...) form prints (at most 8), so the logic is seen to run in the game and not only to compile; null when
- *  the code prints no literal (McpGraphCodeWriteValues.cpp). Instances counts the Blueprint's actors in the open level:
- *  with none, the check spawns one of SpawnClass (the Blueprint, when it is an actor) into the Play world only, so it
- *  needs no level edit; with none and no SpawnClass it says to place one first. */
-TSharedPtr<FJsonObject> PlayCheck(const TArray<FSExpr>& Forms, int32 Instances, const FString& SpawnClass = FString());
+ *  the code prints no literal (McpGraphCodeWriteValues.cpp). With none of Blueprint's actors in the open level, the check
+ *  spawns one of the Blueprint (when it is an actor) into the Play world only, so it needs no level edit; else it says to
+ *  place one first. */
+TSharedPtr<FJsonObject> PlayCheck(const TArray<FSExpr>& Forms, const UBlueprint* Blueprint);
 } // namespace Write
 } // namespace McpGraphCode

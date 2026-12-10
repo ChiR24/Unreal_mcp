@@ -13,6 +13,7 @@ const VALIDATION_MATERIAL = `${TEST_FOLDER}/M_SystemControlValidation`;
 const SAVE_BP_PATH = `${TEST_FOLDER}/BP_SuiteSave`;
 const SAVE_CLASS = `${SAVE_BP_PATH}.BP_SuiteSave_C`;
 const PYTHON_TEST_ID = Date.now();
+const USAGE_ACTOR = `UsageProbe_${PYTHON_TEST_ID}`;
 const PYTHON_FILE_RELATIVE = `Saved/MCPTests/system-control-${PYTHON_TEST_ID}.py`;
 const PYTHON_HELPER_RELATIVE = `Saved/MCPTests/system-control-${PYTHON_TEST_ID}-helper.txt`;
 const PYTHON_FILE_LITERAL = JSON.stringify(PYTHON_FILE_RELATIVE);
@@ -105,6 +106,17 @@ const testCases = [
   ] },
   { scenario: 'ERROR: get_plugin_info on project content', toolName: 'system_control', arguments: { action: 'get_plugin_info', assetPath: '/Game/Maps' }, expected: 'error|PLUGIN_NOT_FOUND' },
   { scenario: 'ERROR: get_plugin_info on a plugin nobody installed', toolName: 'system_control', arguments: { action: 'get_plugin_info', pluginName: 'NoSuchPluginAnywhere' }, expected: 'error|PLUGIN_NOT_FOUND' },
+  // The engine turns on every plugin a loading plugin lists, whatever the project file says, so a disable that would not
+  // hold is refused with what keeps the plugin on, and nothing is written: enabling it again then has nothing to change.
+  // It is enabled first, so the project file loads it whatever it said before the run.
+  { scenario: 'SETUP: enable_plugin on a plugin EngineWire lists', toolName: 'system_control', arguments: { action: 'enable_plugin', pluginName: 'OnlineSubsystem' }, expected: 'success' },
+  { scenario: 'ERROR: disable_plugin on a plugin EngineWire lists', toolName: 'system_control', arguments: { action: 'disable_plugin', pluginName: 'OnlineSubsystem' }, expected: 'error|PLUGIN_STILL_NEEDED', assertions: [
+    { path: 'structuredContent.message', includes: 'EngineWire', label: 'names EngineWire as what keeps it on' },
+  ] },
+  { scenario: 'INFO: the refused disable wrote nothing', toolName: 'system_control', arguments: { action: 'enable_plugin', pluginName: 'OnlineSubsystem' }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.changed', equals: false, label: 'the project file already loads it' },
+    { path: 'structuredContent.result.restartRequired', equals: false, label: 'no restart needed' },
+  ] },
   // create_plugin makes a content-only plugin and enables it; remove_plugin deletes one that no longer loads (after
   // disable_plugin and an editor restart), so the first case clears the scratch plugin an earlier run left disabled.
   { scenario: 'CLEANUP: remove_plugin clears the scratch plugin an earlier run left', toolName: 'system_control', arguments: { action: 'remove_plugin', pluginName: 'McpScratchPlugin' }, expected: 'success|not found' },
@@ -120,6 +132,16 @@ const testCases = [
   { scenario: 'ERROR: create_plugin with a name that is no identifier', toolName: 'system_control', arguments: { action: 'create_plugin', pluginName: '9 bad name' }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: remove_plugin on a plugin still loaded', toolName: 'system_control', arguments: { action: 'remove_plugin', pluginName: 'McpScratchPlugin' }, expected: 'error|PLUGIN_LOADED' },
   { scenario: 'ERROR: remove_plugin on an engine plugin', toolName: 'system_control', arguments: { action: 'remove_plugin', pluginName: 'Niagara' }, expected: 'error|PLUGIN_NOT_REMOVABLE' },
+  // Turned off and then on again before a restart: the project file is back to what this editor runs, so the second
+  // write needs no restart.
+  { scenario: 'WRITE: disable_plugin on the scratch plugin waits on a restart', toolName: 'system_control', arguments: { action: 'disable_plugin', pluginName: 'McpScratchPlugin' }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.restartRequired', equals: true, label: 'this editor still runs it' },
+  ] },
+  { scenario: 'WRITE: enable_plugin on it again before the restart', toolName: 'system_control', arguments: { action: 'enable_plugin', pluginName: 'McpScratchPlugin' }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.changed', equals: true, label: 'the project file enables it again' },
+    { path: 'structuredContent.result.restartRequired', equals: false, label: 'nothing waits on a restart' },
+    { path: 'structuredContent.message', notIncludes: 'another plugin needs it', label: 'no other plugin is said to keep it on' },
+  ] },
   { scenario: 'CLEANUP: disable_plugin so the next run removes the scratch plugin', toolName: 'system_control', arguments: { action: 'disable_plugin', pluginName: 'McpScratchPlugin' }, expected: 'success' },
   // A game feature plugin needs the GameFeatures plugin, which a new project leaves off: there each game feature call
   // answers GAME_FEATURES_DISABLED. Where it is on, the plugin is made and activated, read back, deactivated, and turned
@@ -180,6 +202,26 @@ const testCases = [
   // them through the tool instead of leaving them in Saved/Screenshots.
   { scenario: 'READ: list_output_files', toolName: 'system_control', arguments: { action: 'list_output_files' }, expected: 'success' },
   { scenario: 'READ: list_output_files one page of screenshots', toolName: 'system_control', arguments: { action: 'list_output_files', root: 'Saved/Screenshots', extension: 'png', limit: 5, offset: 0 }, expected: 'success', assertions: [{ path: 'structuredContent.result.returned', gte: 0 }] },
+  // A picture the MCP saved is handed back as an image, by the path its reply named; a text file as text.
+  { scenario: 'Setup: a thumbnail sheet saved as a file', toolName: 'manage_asset', arguments: { action: 'thumbnail_sheet', folder: TEST_FOLDER, uncaptionedOnly: false, keepFile: true }, expected: 'success', captureResult: { key: 'sheetFile', fromField: 'result.file' } },
+  { scenario: 'READ: read_output_file hands the sheet back as it was saved', toolName: 'system_control', arguments: { action: 'read_output_file', path: '${captured:sheetFile}' }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.kind', equals: 'picture', label: 'a picture' },
+    { path: 'structuredContent.result.asSaved', equals: true, label: 'the file itself' },
+    { path: 'structuredContent.result.mimeType', equals: 'image/png', label: 'as a PNG image' },
+  ] },
+  { scenario: 'READ: read_output_file fits the sheet inside a smaller box', toolName: 'system_control', arguments: { action: 'read_output_file', path: '${captured:sheetFile}', resolution: '64x64' }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.width', lte: 64, label: 'no wider than the box' },
+    { path: 'structuredContent.result.asSaved', equals: false, label: 'fitted, not the file' },
+  ] },
+  { scenario: 'READ: read_output_file reads a text file a page at a time', toolName: 'system_control', arguments: { action: 'read_output_file', path: 'Saved/EngineWire/Ledger/head.json', offset: 0, maxChars: 10 }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.kind', equals: 'text', label: 'text' },
+    { path: 'structuredContent.result.returned', equals: 10, label: 'the characters asked for' },
+    { path: 'structuredContent.result.nextOffset', equals: 10, label: 'and where the next page starts' },
+  ] },
+  { scenario: 'ERROR: read_output_file refuses a project file', toolName: 'system_control', arguments: { action: 'read_output_file', path: 'Config/DefaultGame.ini' }, expected: 'error', assertions: [{ path: 'structuredContent.errorCode', equals: 'PATH_OUTSIDE_OUTPUT_ROOTS', label: 'only what the MCP writes' }] },
+  { scenario: 'ERROR: read_output_file refuses a path that climbs out', toolName: 'system_control', arguments: { action: 'read_output_file', path: 'Saved/Screenshots/../../Config/DefaultGame.ini' }, expected: 'error', assertions: [{ path: 'structuredContent.errorCode', equals: 'INVALID_ARGUMENT', label: 'no ..' }] },
+  { scenario: 'ERROR: read_output_file on a file that is not there', toolName: 'system_control', arguments: { action: 'read_output_file', path: 'Saved/Screenshots/NoSuchFile_MCP.png' }, expected: 'error', assertions: [{ path: 'structuredContent.errorCode', equals: 'FILE_NOT_FOUND', label: 'said so' }] },
+  { scenario: 'CLEANUP: delete_output_file the sheet by the absolute path its reply named', toolName: 'system_control', arguments: { action: 'delete_output_file', path: '${captured:sheetFile}' }, expected: 'success', assertions: [{ path: 'structuredContent.result.deleted', equals: true }] },
   // An editor that does not render took no viewport screenshot (NO_RENDERER above), so there may be none to delete.
   { scenario: 'CLEANUP: delete_output_file paths the suite screenshot', toolName: 'system_control', arguments: { action: 'delete_output_file', paths: ['Saved/Screenshots/SystemControl_NullRHI.png'] }, expected: 'success|not found' },
   { scenario: 'CLEANUP: delete_output_file the suite screenshot', toolName: 'system_control', arguments: { action: 'delete_output_file', path: 'Saved/Screenshots/SystemControl_NullRHI.png' }, expected: 'success|not found' },
@@ -264,8 +306,45 @@ const testCases = [
   { scenario: 'ERROR: remove_cpp_class refuses a class name that is no C++ identifier', toolName: 'system_control', arguments: { action: 'remove_cpp_class', className: 'Bad Name' }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: remove_cpp_class names the modules when the one asked for does not exist', toolName: 'system_control', arguments: { action: 'remove_cpp_class', className: 'NoSuchClass_MCP', moduleName: 'NoSuchModule_MCP' }, expected: 'error|MODULE_NOT_FOUND' },
   { scenario: 'ERROR: remove_cpp_class leaves engine classes alone: only the project\'s own Source is searched', toolName: 'system_control', arguments: { action: 'remove_cpp_class', className: 'AActor' }, expected: 'error|CLASS_NOT_FOUND' },
+  // list_cpp_classes and read_cpp_class only read: the project's own Source folder, nothing outside it.
+  { scenario: 'INFO: list_cpp_classes lists the project\'s modules and source files', toolName: 'system_control', arguments: { action: 'list_cpp_classes' }, expected: 'success',
+    captureResult: [{ key: 'cppModule', fromField: 'result.modules.0.name' }, { key: 'cppFile', fromField: 'result.files.0.path' }], assertions: [
+      { path: 'structuredContent.result.modules.0.sourceFolder', exists: true, label: 'each module with its source folder' },
+      { path: 'structuredContent.result.files', minLength: 1, label: 'its source files' },
+      { path: 'structuredContent.result.projectDir', notIncludes: '..', label: 'the project folder as a full path' },
+    ] },
+  { scenario: 'INFO: list_cpp_classes of one module, filtered to its Build.cs', toolName: 'system_control', arguments: { action: 'list_cpp_classes', moduleName: '${captured:cppModule}', filter: 'Build.cs' }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.modules', length: 1, label: 'that module only' },
+      { path: 'structuredContent.result.files', length: 1, label: 'its Build.cs only' },
+      { path: 'structuredContent.result.files.0.kind', equals: 'rules', label: 'a rules file' },
+    ] },
+  { scenario: 'ERROR: list_cpp_classes names the modules when the one asked for does not exist', toolName: 'system_control', arguments: { action: 'list_cpp_classes', moduleName: 'NoSuchModule_MCP' }, expected: 'error|MODULE_NOT_FOUND' },
+  { scenario: 'INFO: read_cpp_class reads one line of a source file list_cpp_classes gave', toolName: 'system_control', arguments: { action: 'read_cpp_class', file: '${captured:cppFile}', startLine: 1, lineCount: 1 }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.lines', length: 1, label: 'one line' },
+      { path: 'structuredContent.result.startLine', equals: 1, label: 'from line 1' },
+      { path: 'structuredContent.result.totalLines', gte: 1, label: 'the whole file counted' },
+    ] },
+  { scenario: 'INFO: read_cpp_class from line 2 with a lineCount past the end reads to the end', toolName: 'system_control', arguments: { action: 'read_cpp_class', className: '${captured:cppModule}', moduleName: '${captured:cppModule}', part: 'source', startLine: 2, lineCount: 2147483647 }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.lines', minLength: 1, label: 'the lines to the end, not none' },
+    ] },
+  { scenario: 'INFO: read_cpp_class reads the module\'s own .cpp by className', toolName: 'system_control', arguments: { action: 'read_cpp_class', className: '${captured:cppModule}', moduleName: '${captured:cppModule}', part: 'source' }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.file', includes: '.cpp', label: 'the .cpp' },
+      { path: 'structuredContent.result.lines', minLength: 1, label: 'its lines' },
+    ] },
+  { scenario: 'ERROR: read_cpp_class reads nothing outside the project\'s Source folder', toolName: 'system_control', arguments: { action: 'read_cpp_class', file: 'Source/../Saved/MCP/capability-token' }, expected: 'error|PATH_NOT_PERMITTED' },
+  { scenario: 'ERROR: read_cpp_class takes className or file, not both', toolName: 'system_control', arguments: { action: 'read_cpp_class', className: 'AMcpNoSuchClass', file: '${captured:cppFile}' }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: read_cpp_class of a class the project has not', toolName: 'system_control', arguments: { action: 'read_cpp_class', className: 'AMcpNoSuchClass' }, expected: 'error|CLASS_NOT_FOUND' },
   { scenario: 'ACTION: validate_assets dataValidation', toolName: 'system_control', arguments: { action: 'validate_assets', assetPath: VALIDATION_MATERIAL, dataValidation: true }, expected: 'success', assertions: [{ path: 'structuredContent.result.results', includesObject: { kind: 'asset', isValid: true }, label: 'the material loads and passes its validators' }] },
   { scenario: 'ACTION: validate_assets dataValidation folder', toolName: 'system_control', arguments: { action: 'validate_assets', path: TEST_FOLDER, recursive: false, dataValidation: true }, expected: 'success', assertions: [{ path: 'structuredContent.result.results', includesObject: { kind: 'directory' }, label: 'the folder row carries the verdict counts' }] },
+  // A map's own actors: an instanced mesh placed in the level with a new material the instanced usage was never saved on.
+  { scenario: 'Setup: a material for instances', toolName: 'manage_asset', arguments: { action: 'create_material', name: `M_UsageProbe_${PYTHON_TEST_ID}`, path: TEST_FOLDER }, expected: 'success' },
+  { scenario: 'Setup: an actor in the level for the instances', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: USAGE_ACTOR, location: { x: 90000, y: 90000, z: 100 } }, expected: 'success' },
+  { scenario: 'Setup: its instanced mesh component', toolName: 'control_actor', arguments: { action: 'add_component', actorName: USAGE_ACTOR, componentType: '/Script/Engine.InstancedStaticMeshComponent', componentName: 'Probe', meshPath: '/Engine/BasicShapes/Cube' }, expected: 'success' },
+  { scenario: 'Setup: the new material on it', toolName: 'control_actor', arguments: { action: 'set_material', actorName: USAGE_ACTOR, componentName: 'Probe', materialPath: `${TEST_FOLDER}/M_UsageProbe_${PYTHON_TEST_ID}` }, expected: 'success' },
+  { scenario: 'ACTION: validate_assets materialUsage on the open map lists its placed instances\' missing flag', toolName: 'system_control', arguments: { action: 'validate_assets', path: '/Game/MCPTest/MainLevel', materialUsage: true }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.results.0.materialUsage', includesObject: { component: `${USAGE_ACTOR}.Probe`, usage: 'InstancedStaticMeshes' }, label: 'the instanced component, named by its actor' },
+  ] },
+  { scenario: 'Cleanup: the instances actor', toolName: 'control_actor', arguments: { action: 'delete', actorName: USAGE_ACTOR }, expected: 'success' },
   { scenario: 'ACTION: validate_assets materialUsage folder', toolName: 'system_control', arguments: { action: 'validate_assets', path: TEST_FOLDER, recursive: false, materialUsage: true }, expected: 'success', assertions: [{ path: 'structuredContent.result.results.0.materialUsageCount', gte: 0, label: 'the folder row counts the missing usage flags' }] },
   // === CONFIG ===
   { scenario: 'CONFIG: set_project_setting', toolName: 'system_control', arguments: { action: 'set_project_setting', section: PROJECT_SETTING_SECTION, key: PROJECT_SETTING_KEY, value: '1' }, expected: 'success' },

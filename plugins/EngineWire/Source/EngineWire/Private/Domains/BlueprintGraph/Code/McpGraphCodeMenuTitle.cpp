@@ -1,14 +1,17 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// The menu title a snapshot names a node by (McpGraphCode.h, MenuTitleOf).
+// The menu title a snapshot names a node by (McpGraphCode.h, MenuTitleOf), and the event entry a name finds
+// (EntryOfEventFunction).
 
 #include "Domains/BlueprintGraph/Code/McpGraphCode.h"
 
 #include "BlueprintActionDatabase.h"
 #include "BlueprintActionFilter.h"
 #include "BlueprintNodeSpawner.h"
+#include "EdGraph/EdGraph.h"
 #include "Engine/Blueprint.h"
 #include "K2Node_ConstructObjectFromClass.h"
+#include "K2Node_Event.h"
 #include "K2Node_VariableGet.h"
 #include "K2Node_VariableSet.h"
 
@@ -51,5 +54,26 @@ FString MenuTitleOf(const UK2Node* Node)
         }
     }
     return Listed;
+}
+
+FString EntryOfEventFunction(const TArray<UEdGraph*>& Graphs, const FString& Name)
+{
+    // An event's own entry name wins over another event's function name: Name is that event's either way.
+    FString OfFunction;
+    for (const UEdGraph* Graph : Graphs)
+    {
+        for (const UEdGraphNode* Node : Graph ? Graph->Nodes : TArray<UEdGraphNode*>())
+        {
+            const UK2Node_Event* Event = Cast<UK2Node_Event>(Node);
+            const FString Entry = Event && !Name.IsEmpty() ? EntryName(TypeIdOf(Event)) : FString();
+            if (!Entry.IsEmpty() && Entry.Equals(Name, ESearchCase::IgnoreCase))
+            {
+                return Entry;
+            }
+            const bool bOfFunction = !Entry.IsEmpty() && Event->GetFunctionName().ToString().Equals(Name, ESearchCase::IgnoreCase);
+            OfFunction = OfFunction.IsEmpty() && bOfFunction ? Entry : OfFunction;
+        }
+    }
+    return OfFunction;
 }
 } // namespace McpGraphCode

@@ -22,7 +22,7 @@ export const P = {
   // get_property and set_property alone take an entry of a list, map or set in brackets (McpNestedPropElements.cpp).
   propertyNameWithElements: str('Property to read or write: a name, or a dotted path through structs and object references at any depth (BodyInstance.CollisionEnabled), where one entry of a list, map or set is named in brackets: by index (Items[2].Damage), by a field of the entry (ScalarParameterValues[ParameterInfo.Name=Roughness].ParameterValue; a value with spaces in double quotes) or by a map key (Tags[Boss]). Matching is exact and case-sensitive: a miss lists the entries there are, several matches are refused (AMBIGUOUS_KEY_MATCH), and a set\'s entry is read-only. On an actor the path may start with a component\'s name, including one added in the level (MyAudio.VolumeMultiplier). A bare name that is not on the object itself resolves to the one struct member carrying it. Give this or propertyPath.'),
   propertyPath: str('Same as propertyName (a name or dotted path); used when propertyName is absent. Give this or propertyName.'),
-  componentName: str('Component name on the actor.'),
+  componentName: str('Component on the actor: its object name (LightComponent0), the actor\'s property that holds it (PointLightComponent), or its class when the actor has one of that class.'),
   className: str('Class name or /Script/ class path to inspect.'),
   classPath: str('Class asset path (alias of className).'),
   tag: str('Actor tag to match.'),

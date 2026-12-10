@@ -32,11 +32,13 @@ const GENERATED_HEADER = (source: string): readonly string[] => [
 // lands on a table cannot mistake the internal parents for a public listing.
 const SURFACE_NOTE: readonly string[] = [
   'Both transports expose exactly ONE public MCP tool, `unreal`, with the four',
-  'operations `search` / `describe` / `execute` / `configure`. The parent tools',
-  'named in these tables are an INTERNAL routing boundary: they are never listed',
-  'by `tools/list` and a direct `tools/call` on one returns a',
+  'operations `search` / `describe` / `execute` / `configure`; an app signed in',
+  'through remote access is also listed `unreal_look`: `search`, `describe` and',
+  '`execute`, with `execute` held to capabilities whose effect is `read`. The',
+  'parent tools named in these tables are an INTERNAL routing boundary: they are',
+  'never listed by `tools/list` and a direct `tools/call` on one returns a',
   '`DIRECT_TOOL_CALL_REMOVED` receipt rather than executing',
-  '(`src/server/gateway/direct-call-migration.ts`).',
+  '(`McpNativeGatewayDirectCallMigration.cpp`).',
   '',
 ];
 

@@ -189,10 +189,6 @@ void Sample(USaveGame &Save, const TArray<TPair<FString, FString>> &Fields, int3
   }
 }
 
-FString FixtureDir(const UBlueprint &SaveGame) {
-  return FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("Tests/SaveFixtures") / SaveGame.GetName());
-}
-
 bool WriteFixture(UClass &SaveClass, const FString &Dir, const FVersion &Version, FString &OutWhy) {
   USaveGame *Save = NewObject<USaveGame>(GetTransientPackage(), &SaveClass);
   Sample(*Save, Version.Fields, Version.Version);

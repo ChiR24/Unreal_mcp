@@ -6,6 +6,7 @@
 import type { CapabilityRecordSource } from '../../model.js';
 import { buildCoreRecord } from '../core/builder.js';
 import { DOMAIN, P } from './properties.js';
+import { INSTANCED_USAGE_OUT } from '../shared/instanced-usage.js';
 
 const FAMILY_COMPONENT = 'component';
 const FAMILY_MATERIAL = 'material';
@@ -26,7 +27,7 @@ const MATERIAL_INPUT = {
 const COMPONENT_PROPERTY_INPUT = {
   inputProps: {
     actorName: P.actorName,
-    actorNames: { type: 'array', items: { type: 'string' }, description: 'Several actors whose component of componentName takes the same properties in one call and one undo step, in place of actorName (a row of point lights, each LightComponent0). The actors changed are counted in updatedActors and listed under affectedActors (which the receipt lists as changes), names that matched no actor come back in missing, and an actor whose component did not take everything is a results row {actorName, error} that fails the call PARTIAL_FAILURE.' },
+    actorNames: { type: 'array', items: { type: 'string' }, description: 'Several actors whose component of componentName takes the same properties in one call and one undo step, in place of actorName (a row of point lights, each its PointLightComponent). The actors changed are counted in updatedActors and listed under affectedActors (which the receipt lists as changes), names that matched no actor come back in missing, and an actor whose component did not take everything is a results row {actorName, error} that fails the call PARTIAL_FAILURE.' },
     componentName: P.componentName, properties: P.properties, propertyName: P.propertyName, value: P.value,
   },
   required: ['componentName'],
@@ -57,7 +58,7 @@ export const COMPONENT_RECORDS: readonly CapabilityRecordSource[] = [
     action: 'remove_component',
     domain: DOMAIN,
     family: FAMILY_COMPONENT,
-    summary: 'Remove a component that was added to this actor (add_component, or by hand in the editor), by its exact name, in one undo step, leaving the level unsaved. A near miss is refused with COMPONENT_NOT_FOUND naming the closest component; a component of the actor class or its Blueprint, or the root, is refused with COMPONENT_NOT_REMOVABLE (a Blueprint one comes out with edit_scs).',
+    summary: 'Remove a component that was added to this actor (add_component, or by hand in the editor), by its exact name (its object name, the actor\'s property that holds it, or its class when the actor has one of that class), in one undo step, leaving the level unsaved. A near miss is refused with COMPONENT_NOT_FOUND naming the closest component; a component of the actor class or its Blueprint, or the root, is refused with COMPONENT_NOT_REMOVABLE (a Blueprint one comes out with edit_scs).',
     whenToUse: ['A component must be permanently detached and removed from an actor.'],
     whenNotToUse: ['The component should only be reconfigured (use set_component_property).'],
     inputProps: { actorName: P.actorName, componentName: P.componentName },
@@ -137,7 +138,7 @@ export const COMPONENT_RECORDS: readonly CapabilityRecordSource[] = [
     domain: DOMAIN,
     family: FAMILY_COMPONENT,
     topics: ['add instances to an instanced static mesh', 'instanced mesh instances', 'place many copies of a mesh in one component', 'clear the instances of an instanced mesh'],
-    summary: 'Add instances to a placed instanced static mesh component (InstancedStaticMeshComponent or HierarchicalInstancedStaticMeshComponent, as edit add makes one), as its Details panel\'s Instances array does: each of transforms is {location, rotation, scale}, each [x, y, z] (rotation pitch, yaw, roll; scale defaults to 1), in the component\'s space or, with worldSpace, the world\'s; clear first removes every instance it has (clear alone empties it). The reply gives added, removed and instanceCount. One undo step; the level is left unsaved. Refusals: ACTOR_NOT_FOUND, COMPONENT_NOT_FOUND (no instanced component, or none named componentName), AMBIGUOUS_COMPONENT (several: name one).',
+    summary: 'Add instances to a placed instanced static mesh component (InstancedStaticMeshComponent or HierarchicalInstancedStaticMeshComponent, as edit add makes one), as its Details panel\'s Instances array does: each of transforms is {location, rotation, scale}, each [x, y, z] (rotation pitch, yaw, roll; scale defaults to 1), in the component\'s space or, with worldSpace, the world\'s; clear first removes every instance it has (clear alone empties it). The reply gives added, removed and instanceCount. The materials the instances draw get the instanced static mesh usage and are saved (materialUsageSet; materialUsageMissing names any left without it). One undo step; the level is left unsaved. Refusals: ACTOR_NOT_FOUND, COMPONENT_NOT_FOUND (no instanced component, or none named componentName), AMBIGUOUS_COMPONENT (several: name one).',
     whenToUse: ['An instanced static mesh component needs its instances: a row of fence posts, a field of rocks, tiles drawn in one component.'],
     whenNotToUse: ['Foliage painted over the ground (build_environment.add_foliage).', 'Separate actors each with their own mesh (control_actor.spawn batch).'],
     inputProps: {
@@ -151,6 +152,7 @@ export const COMPONENT_RECORDS: readonly CapabilityRecordSource[] = [
       clear: { type: 'boolean', description: 'Remove every instance the component has before adding (default false).' },
     },
     required: ['actorName'],
+    outputProps: INSTANCED_USAGE_OUT,
     effect: 'write',
     behavior: { idempotency: 'non-idempotent' },
     exampleInput: { action: 'set_component_instances', actorName: 'Fence', componentName: 'Posts', transforms: [{ location: [0, 0, 0] }, { location: [200, 0, 0] }] },

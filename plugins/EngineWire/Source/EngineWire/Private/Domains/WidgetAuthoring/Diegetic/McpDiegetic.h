@@ -6,7 +6,9 @@
 // engine projects it (the camera's field of view, and its aspect ratio where the project keeps the vertical field of
 // view); a panel that would have to grow past MaxWidth for that is refused. Each frame
 // it fades out between ReadDistance and FadeDistance (unreadable text is not shown) and, unless fixed, turns to face the
-// player's camera, about the vertical axis or fully. Written as plain Blueprint nodes from a recipe.
+// player's camera, about the vertical axis or fully. Written as plain Blueprint nodes from a recipe. With space screen it
+// is drawn on the screen instead, over the point, at its draw size scaled as the game's widgets are (the project's DPI
+// curve): a name tag that keeps its size however far its actor is, faded out past ReadDistance as the world one is.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -30,6 +32,7 @@ struct FSpec {
   FString CameraBlueprint;     // the player's pawn, whose camera component sees the HUD
   TArray<FIntPoint> Resolutions; // the narrowest sets the size
   FIntPoint DrawSize = FIntPoint::ZeroValue; // zero: the widget's own desired size
+  bool bScreen = false; // space screen: drawn on the screen, its bottom centre on the point; never turned or scaled
 };
 
 bool ReadSpec(const TSharedPtr<FJsonObject> &Payload, FSpec &Out, FString &OutWhy);
@@ -53,6 +56,10 @@ double TextPixels(double Points, double Scale, double Distance, const FOptics &O
 // The scale (cm per Slate unit) that puts Points text at Pixels at Distance; and the farthest it stays that tall.
 double ScaleFor(double Points, double Pixels, double Distance, const FOptics &Optics, FIntPoint Screen);
 double LegibleTo(double Points, double Scale, double Pixels, const FOptics &Optics, FIntPoint Screen);
+// On the screen: the game layer that draws screen-space widgets applies the viewport's DPI scale (the project's DPI
+// curve at that size), so text of Points is Points * 96 / 72 * DpiScale pixels tall at any distance.
+double DpiScale(FIntPoint Screen);
+double ScreenTextPixels(double Points, FIntPoint Screen);
 
 // What a widget holds: its smallest visible text (0 when none), and the texts that stand on nothing opaque and carry
 // neither outline nor shadow (the world behind them is unknown).

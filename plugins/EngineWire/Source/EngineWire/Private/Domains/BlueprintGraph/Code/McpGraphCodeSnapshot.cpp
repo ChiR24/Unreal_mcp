@@ -9,9 +9,9 @@
 #include "EdGraphSchema_K2.h"
 #include "Engine/Blueprint.h"
 #include "K2Node_ConstructObjectFromClass.h"
+#include "K2Node_CreateDelegate.h"
 #include "K2Node_CustomEvent.h"
 #include "K2Node_DynamicCast.h"
-#include "K2Node_Event.h"
 #include "K2Node_FunctionResult.h"
 #include "K2Node_IfThenElse.h"
 #include "K2Node_Knot.h"
@@ -110,27 +110,6 @@ FString EntryName(const FString& TypeId)
                                                                              : TypeId;
 }
 
-FString EntryOfEventFunction(const TArray<UEdGraph*>& Graphs, const FString& Name)
-{
-    // An event's own entry name wins over another event's function name: Name is that event's either way.
-    FString OfFunction;
-    for (const UEdGraph* Graph : Graphs)
-    {
-        for (const UEdGraphNode* Node : Graph ? Graph->Nodes : TArray<UEdGraphNode*>())
-        {
-            const UK2Node_Event* Event = Cast<UK2Node_Event>(Node);
-            const FString Entry = Event && !Name.IsEmpty() ? EntryName(TypeIdOf(Event)) : FString();
-            if (!Entry.IsEmpty() && Entry.Equals(Name, ESearchCase::IgnoreCase))
-            {
-                return Entry;
-            }
-            const bool bOfFunction = !Entry.IsEmpty() && Event->GetFunctionName().ToString().Equals(Name, ESearchCase::IgnoreCase);
-            OfFunction = OfFunction.IsEmpty() && bOfFunction ? Entry : OfFunction;
-        }
-    }
-    return OfFunction;
-}
-
 // Each id is n and the first hex digits of the node's GUID: enough to tell it from every other node read, 6 at least, so a
 // node keeps its id from one read to the next.
 void ShortenIds(TArray<FGraph>& Graphs)
@@ -188,6 +167,8 @@ FGraph Snapshot(UEdGraph* Graph)
         Row.TypeId = TypeIdOf(Node);
         Row.Kind = SnapshotParts::KindOf(Node);
         Row.bCast = Node->IsA<UK2Node_DynamicCast>();
+        const UK2Node_CreateDelegate* CreateEvent = Cast<UK2Node_CreateDelegate>(Node);
+        Row.Function = CreateEvent && !CreateEvent->GetFunctionName().IsNone() ? CreateEvent->GetFunctionName().ToString() : FString();
         for (const UEdGraphPin* Pin : Node->Pins)
         {
             if (!Pin || Pin->bHidden)
