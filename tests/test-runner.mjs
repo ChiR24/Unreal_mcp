@@ -1301,8 +1301,14 @@ export async function runToolTests(toolName, suiteCases, { folder, absentOn = []
     // is saved when it is the only change MainLevel has: read back from disk because the run had left it, or kept open
     // with nothing unsaved. Kept open with the run's unsaved changes, it is not saved, so none of those is written.
     async function cleanHarnessLevel() {
-      const openLevel = async () => normalizeResponseForEvaluation(await callToolOnce({ name: 'manage_level', arguments: { action: 'get_current_level' } }, 10000));
-      const endedIn = resolveResponsePath(await openLevel(), 'structuredContent.result.persistentLevelPath');
+      // The map open: the reply names it as persistentLevelPath only when the current level is a streamed sublevel of
+      // it; otherwise the current level is the map, and levelPath is its path.
+      const openLevel = async () => {
+        const reply = normalizeResponseForEvaluation(await callToolOnce({ name: 'manage_level', arguments: { action: 'get_current_level' } }, 10000));
+        const map = resolveResponsePath(reply, 'structuredContent.result.persistentLevelPath') ?? resolveResponsePath(reply, 'structuredContent.result.levelPath');
+        return { map, unsaved: resolveResponsePath(reply, 'structuredContent.result.unsaved') };
+      };
+      const endedIn = (await openLevel()).map;
       const left = typeof endedIn === 'string' && endedIn !== HARNESS_LEVEL;
       const foreign = await openHarnessLevel(true);
       if (foreign.length > 0) {
@@ -1310,8 +1316,7 @@ export async function runToolTests(toolName, suiteCases, { folder, absentOn = []
         return;
       }
       const back = await openLevel();
-      const onlyRemoval = resolveResponsePath(back, 'structuredContent.result.persistentLevelPath') === HARNESS_LEVEL
-        && (left || resolveResponsePath(back, 'structuredContent.result.unsaved') === false);
+      const onlyRemoval = back.map === HARNESS_LEVEL && (left || back.unsaved === false);
       if (await removeSetupActors() === 0 || !onlyRemoval) return;
       const saved = getResponseOutcome(await callToolOnce({ name: 'manage_level', arguments: { action: 'save', levelPath: HARNESS_LEVEL } }, 30000));
       if (!saved.actualSuccess) console.warn(`⚠️  ${HARNESS_LEVEL} keeps the setup actors on disk: ${saved.actualMessage ?? saved.actualError ?? 'the save failed'}`);
