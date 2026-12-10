@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 > [!IMPORTANT]
 > ### 🧮 Proved builds, solver engines, domain packs and a receipt ledger
-> The catalog grows from 489 to 721 capability records (1,658 to 1,904 callable `{tool, action}` pairs). Most of the new ones build something and prove it: they write a level, an asset or a Blueprint, then judge what they wrote with a matching audit, on engines the plugin now carries (Datalog, an e-graph, CP-SAT, an answer set solver, a spatial core). Actions that need an optional engine plugin live in domain pack modules and in bridge plugins that are off until `enable_plugin` turns on the engine plugin they link. The editor tries to append every execute that reaches it or that the policy gate refuses to a tamper-evident ledger (not a call the client cancels before it becomes a task), and a receipt names its entry only when that append succeeded; long calls become MCP tasks, and search ranks with a dense encoder and a cross-encoder beside its lexical rules.
+> The catalog grows from 489 to 723 capability records (1,658 to 1,906 callable `{tool, action}` pairs). Most of the new ones build something and prove it: they write a level, an asset or a Blueprint, then judge what they wrote with a matching audit, on engines the plugin now carries (Datalog, an e-graph, CP-SAT, an answer set solver, a spatial core). Actions that need an optional engine plugin live in domain pack modules and in bridge plugins that are off until `enable_plugin` turns on the engine plugin they link. The editor tries to append every execute that reaches it or that the policy gate refuses to a tamper-evident ledger (not a call the client cancels before it becomes a task), and a receipt names its entry only when that append succeeded; long calls become MCP tasks, and search ranks with a dense encoder and a cross-encoder beside its lexical rules.
 > **This release contains breaking changes**: see **⚠️ Migration** below.
 
 <details>
@@ -32,11 +32,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Each builder writes its result; most also answer the verdict of the matching audit, and the `prove_*` and `verify_*` actions check what is already there, such as a level, a model, a build or the ledger.
 
 - **Levels**: `prove_reachable`, `verify_lock_and_key`, `verify_traversal`, `generate_dungeon` (solved by clingo) and `generate_scenario`.
-- **World building**: terrain, road networks, buildings and city blocks, floor plans, interiors (CP-SAT), vegetation, biomes (`compile_biome`, `verify_biome`) and `decompile_placement`, which turns hand-placed props into PCG rules that regrow them.
+- **World building**: terrain, road networks, buildings and city blocks, floor plans, interiors (CP-SAT), vegetation, biomes (`compile_biome`, which drops a plant the ground traced under it fails, and `verify_biome`) and `decompile_placement`, which turns hand-placed props into PCG rules that regrow them.
 - **Water, lanes and streaming**: rivers, buoyancy, underwater swim distance and swimming setup on the Water plugin; lane graphs, traffic and lane agents on ZoneGraph and Mass; `predict_streaming` for World Partition.
-- **Light and atmosphere**: lighting moods, volumetric lighting, weather cycles, weathering decals and ArchViz camera views.
-- **Gameplay systems as Blueprints**: combat feel (sides from a team variable, so a swing passes its own side, and reach measured to a target's body), weapon handling, boss encounters (a phase that lists no attacks may use them all), squad tactics, stealth, companions, wanted systems, digital twins (MQTT), diegetic HUDs, UI themes, save systems, camera envelopes and hit feedback (`compile_juice`), each with its own `audit_*`.
-- **AI and crowds**: flow fields, racing lines, smart objects, crowd schedules, parkour courses, a Go-Explore bot playtest (`run_bot_playtest`), State Tree, quest and dialogue checks, and `verify_nne_model`.
+- **Light and atmosphere**: lighting moods (exposure held so at most 1% of surfaces clip), volumetric lighting, weather cycles, weathering decals and ArchViz camera views.
+- **Gameplay systems as Blueprints**: combat feel (sides from a team variable, so a swing passes its own side, reach measured to a target's body, and less launch for a target heavier than the pawn), weapon handling, boss encounters (a phase that lists no attacks may use them all), squad tactics, stealth, companions, wanted systems, digital twins (MQTT), diegetic HUDs (in the world, or on the screen at one size), UI themes (a quiet Secondary button family, and texture or material art left as drawn), save systems, camera envelopes (judged where the player can get to) and hit feedback (`compile_juice`), each with its own `audit_*`.
+- **AI and crowds**: flow fields, racing lines, smart objects, crowd schedules, parkour courses, a Go-Explore bot playtest (`run_bot_playtest`), State Tree, quest and dialogue checks, `verify_nne_model`, and `get_live_ai_state`, which reads a running AI's tree and where it is walking.
 - **Characters and animation**: Chaos Cloth, Flesh and caches, grooms, Mutable, destruction (`make_destructible`, `verify_destruction`, `test_collapse`), facial animation and lip sync, motion matching databases, gameplay camera tuning, MetaHuman audits and vertex animation baking.
 - **Effects and volumes**: Niagara modules written in HLSL, sparse volume textures and `audit_niagara`.
 - **Virtual production and replays**: nDisplay, DMX, Live Link, replay checks with a killcam and photo mode checks.
@@ -52,7 +52,7 @@ Each builder writes its result; most also answer the verdict of the matching aud
 - **Smaller graphs, proved equal**: `simplify_material_graph`, `simplify_blueprint_graph`, `find_equivalent_materials`, `share_material_parents` and `suggest_material_functions`.
 - **Meshes**: `check_manifold`, `repair_manifold`, `winding_number`, booleans on Manifold and `harden_mesh`.
 - **USD and source control**: `verify_usd`, `open_usd_stage` and `sync_usd_stage`; asset locks over an edit's whole closure of files, with Perforce through `p4`.
-- **More assets and classes**: `create_data_asset`, `set_blueprint_parent_class`, `edit_cpp_class` (Live Coding or hot reload), `check_reload`, `register_gameplay_tags`, `export_texture`, upscaler setup and `build_hlods`.
+- **More assets and classes**: `create_data_asset`, `set_blueprint_parent_class`, `edit_cpp_class` (Live Coding or hot reload), `list_cpp_classes` and `read_cpp_class` for the project's own C++ source (#219), `inspect_struct` on an enum by path or by name with or without its `E`, `check_reload`, `register_gameplay_tags`, `export_texture`, upscaler setup and `build_hlods`.
 
 #### Play, test and record
 
@@ -85,13 +85,14 @@ Each builder writes its result; most also answer the verdict of the matching aud
 - **Availability from the build, not the version**: a capability whose handler this build did not compile reads `not_compiled` and execute refuses `FEATURE_UNAVAILABLE`.
 - **Epic's toolsets are opt-in**: `list_editor_toolsets` and `call_editor_tool` answer `SWITCHED_OFF` until **Use Epic's Unreal MCP** is on.
 - **Merged actions**: inspect listings are the `control_actor` listings, level Blueprint node actions are the Blueprint graph ones, `manage_level build_lighting` is `build_environment build_lighting`, and several siblings answer alike. Many small actions were folded into existing ones as inputs.
-- **Replies and refusals**: each value is answered once; writers answer `saved`; calls that change actors or assets list them; each refusal has its own code and names the next step.
-- **Error codes**: one case, one code (`MISSING_PARAMETER`, `PIE_ACTIVE`, `PIE_NOT_RUNNING`, `INVALID_SEQUENCE`, `INVALID_ARGUMENT`); an action limited to an editor state is refused first with `EDITOR_STATE_MISMATCH`.
+- **Replies and refusals**: each value is answered once; writers answer `saved`; calls that change actors or assets list them; each refusal has its own code and names the next step; an engine ensure during a call is one warning, not engine errors that fail it; `get_project_settings` answers `projectDir` as a full path (#219).
+- **Error codes**: one case, one code (`MISSING_PARAMETER`, `PIE_ACTIVE`, `PIE_NOT_RUNNING`, `INVALID_SEQUENCE`, `INVALID_ARGUMENT`); an action limited to an editor state is refused first with `EDITOR_STATE_MISMATCH`; a property call on an object that does not exist is `OBJECT_NOT_FOUND`, also on each failed row of a batch read.
 - **Undo**: sequence, mesh, environment, skin weight, Niagara and Movie Render Queue edits are one undo step each.
 - **Edits during Play**: editor changes are refused while Play runs (`EDITOR_STATE_MISMATCH`); reads still answer.
-- **Shorter search replies**, more audit kinds in `audit_placement`, `audit_materials` and `audit_widget`, and more inputs on existing actions (`generate_lods` for skeletal meshes, `package_project` that answers when UAT exits, `launch_build` on Linux, `play` with clients, `add_variable` `instanceEditable`, and more).
+- **Shorter search replies**, more audit kinds in `audit_placement`, `audit_materials` and `audit_widget` (`covered_text`, and contrast read behind each text's own letters), and more inputs on existing actions (`generate_lods` for skeletal meshes, `package_project` that answers when UAT exits, `launch_build` on Linux, `play` with clients, `add_variable` `instanceEditable`, `configure_jump` by apex height, `add_widget_tree` materials on buttons, progress bars, sliders and check boxes, `set_property` actor references by actor name, `validate_assets` `materialUsage` on a map's actors, and more).
 - **The stdio proxy** finds the editor through `UNREAL_MCP_URL`, else the project's `Saved/MCP/endpoint.json`, else port 3000, follows an editor that restarted on another port (sending a call there again only when it cannot have run on the old one), and ends its session when its client goes.
 - **Release archives** install with `npm install`: its `prepare` step runs the generators only where `scripts/` is (the source archive now holds it) and builds only when `dist/cli.js` is missing, and the ready-to-run archive holds `package-lock.json`.
+- **The WebSocket listener is off by default** (**Always Listen**); MCP clients and the stdio proxy use `/mcp`.
 - **Saves inside a request** skip the engine's save-time Data Validation (no Message Log window opens) and warn about references that load as nothing.
 
 </details>
@@ -102,7 +103,7 @@ Each builder writes its result; most also answer the verdict of the matching aud
 - **Ledger entries hold no parameter values**, only a BLAKE3 commitment over a nonce only the caller receives.
 - **A narrowed profile applies at once** to sessions already open.
 - **Executables**: Movie Render Queue's encoder and `start_video_capture` run only an ffmpeg outside the project.
-- **Files stay in the project**: thumbnails write only `.png` files inside it, output files and `remove_build_output` refuse symbolic links and junctions, and save slots refuse device names.
+- **Files stay in the project**: `read_cpp_class` reads only the project's `Source` folder, never through a symbolic link; thumbnails write only `.png` files inside it, output files and `remove_build_output` refuse symbolic links and junctions, and save slots refuse device names.
 - **Secrets stay hidden**: secret settings read `<redacted>`, also when nested, and online service secrets are reported only as set or not.
 - **The capability token never goes to a closed editor's port**: the stdio proxy and `doctor` send nothing when `endpoint.json` says the editor is gone.
 - **Restricted callers** see only their levels' actors in listings, lookups and audits, and new writers check their paths before writing (`PATH_NOT_PERMITTED`). Undo and redo, `rollback_agent`, branch merges and the writes six tools make after an async solve (`compile_biome`, `generate_dungeon`, `generate_scenario`, `make_flesh_asset`, `allocate_budgets`, `record_sim_cache`) keep to the caller's paths too, and for such a caller `console_command` runs only console variables and `stat`, `show` and `viewmode`.
@@ -118,9 +119,9 @@ Each builder writes its result; most also answer the verdict of the matching aud
 - **Builds**: zero errors and zero warnings on every engine from UE 5.0.0 to 5.8.4, including the old include order on UE 5.2 (#727), clang before 5.8 (#716) and Windows links on 5.3 and 5.4.
 - **Long work**: packages, cooks and lighting builds are no longer cut off at 60 minutes, and `build_lighting` no longer holds the editor.
 - **Deletes stay fast all session**, and level deletes clean the levels that stream them.
-- **Crashes**: dozens of editor crashes fixed, among them `-nullrhi` lighting builds and exports, oversized landscapes, long names, Niagara user parameters, widget animations, recursive subsequences, procedural animation and retargeting.
-- **Data**: integer sequence tracks no longer overwrite neighbouring bytes, GAS tags survive a save, widgets compile before they save, state machines keep their states, and asset creators never overwrite an occupied path or create in engine content (`ENGINE_CONTENT`).
-- **Blueprints**: graph code round-trips more node kinds (a pure cast read twice stays inline, an array `Get` keeps its own node, typed object, Boolean and byte compares read as `==` and `!=`, and a null check writes an object compare), menu ids no longer depend on the editor language (#717), node, event and function adds reuse or refuse instead of duplicating, and an empty variable default clears the variable.
+- **Crashes**: dozens of editor crashes fixed, among them `-nullrhi` lighting builds and exports, oversized landscapes, long names, Niagara user parameters, widget animations, recursive subsequences, procedural animation, retargeting, and a generated texture written over a loaded one at another size.
+- **Data**: integer sequence tracks no longer overwrite neighbouring bytes, GAS tags survive a save, widgets compile before they save, state machines keep their states, a texture just loaded is read at its own size, format and mips, an object array element that loads nothing is refused instead of kept as None, and asset creators never overwrite an occupied path or create in engine content (`ENGINE_CONTENT`).
+- **Blueprints**: graph code round-trips more node kinds (a pure cast read twice stays inline, an array `Get` keeps its own node, typed object, Boolean and byte compares read as `==` and `!=`, a null check writes an object compare, a Create Event keeps the function it binds, and a Select of literals takes the type of the pin it feeds), menu ids no longer depend on the editor language (#717), node, event and function adds reuse or refuse instead of duplicating, `add_variable` refuses a name a widget or component already holds, an empty variable default clears the variable, and duplicating a Blueprint whose Math Expression ends in `{` no longer hangs the editor.
 - **Every domain**: geometry, landscape, foliage, materials, Niagara, animation, physics, audio, navigation, AI, widgets, sequences, lighting, levels, networking and source control each got fixes checked against the code, many refusing a bad input before anything changes, as one undo step.
 - **Search**: folded families no longer match word by word, and `line trace hit` finds `raycast_world` first.
 
@@ -129,12 +130,13 @@ Each builder writes its result; most also answer the verdict of the matching aud
 <details>
 <summary><b>⚠️ Migration</b></summary>
 
-- **Building from a clone**: run `npm install` (it generates the TypeScript registry, which is no longer tracked) and `npm run ortools:fetch` before building the plugin. Release archives already hold both.
+- **Building from a clone**: run `npm install` (it generates the TypeScript registry, which is no longer tracked) and `npm run ortools:fetch` (it tries a cut-off download again) before building the plugin. Release archives already hold both.
 - **Bridge plugins**: put the bridge plugin folders beside `EngineWire` in `Plugins/` and run `enable_plugin` on the engine plugin an action needs. `EngineWire.uplugin` no longer lists `GameFeatures`, `PropertyBindingUtils` or `StructUtils`.
+- **WebSocket listener**: turn on **Always Listen** and restart the editor to keep a client of its protocol (`bridge_hello`, `automation_request`) connecting on **Listen Ports**.
 - **Epic's toolsets**: turn on **Use Epic's Unreal MCP** (or `ENGINEWIRE_EPIC_MCP=1`) to keep using `list_editor_toolsets` and `call_editor_tool`.
-- **Error codes**: expect `MISSING_PARAMETER`, `PIE_ACTIVE`, `PIE_NOT_RUNNING`, `INVALID_SEQUENCE` and `INVALID_ARGUMENT` instead of `MISSING_PARAM`, `PIE_RUNNING`/`PLAY_RUNNING`, `NOT_IN_PIE`/`NOT_IN_PLAY`, `SEQUENCE_NOT_FOUND`/`INVALID_SEQUENCE_TYPE` and `INVALID_PARAM`; `EDITOR_STATE_MISMATCH` comes first for actions limited to an editor state; `FEATURE_UNAVAILABLE` and `SWITCHED_OFF` replace the gateway's `ENGINE_VERSION_UNSUPPORTED`, and records no longer carry `minEngineVersion`.
+- **Error codes**: expect `MISSING_PARAMETER`, `PIE_ACTIVE`, `PIE_NOT_RUNNING`, `INVALID_SEQUENCE` and `INVALID_ARGUMENT` instead of `MISSING_PARAM`, `PIE_RUNNING`/`PLAY_RUNNING`, `NOT_IN_PIE`/`NOT_IN_PLAY`, `SEQUENCE_NOT_FOUND`/`INVALID_SEQUENCE_TYPE` and `INVALID_PARAM`; `EDITOR_STATE_MISMATCH` comes first for actions limited to an editor state; `OBJECT_NOT_FOUND` instead of `PROPERTY_NOT_FOUND` for a property call on a missing object; `FEATURE_UNAVAILABLE` and `SWITCHED_OFF` replace the gateway's `ENGINE_VERSION_UNSUPPORTED`, and records no longer carry `minEngineVersion`.
 - **Renamed or removed fields and inputs**: many replies dropped echoes and duplicate fields, and inputs no record declared are no longer read. Notable: `find_by_class` answers `actors`, `find_by_tag` rows answer the object name in `name`, `cleanup` answers `deleted`, `get_material_info` node fields, widget replies (`saved`, `layout`, `WIDGET_NOT_FOUND`, `NAME_CONFLICT`), `set_display_rate` `frameRate`, `simplify_mesh` `trianglesBefore`/`trianglesAfter`, `delete_socket` (use `remove_socket`), `deactivate_effect` and `reset_effect` (use `reset`), and `create_render_job` `control: cancel` (use `cancel_render`).
-- **Stricter calls**: stop Play before editor edits; copy an engine material into `/Game` before editing it; `spawn` refuses an `actorName` already in use (`ACTOR_NAME_TAKEN`); `create_level` and `create_sublevel` refuse `save: false`; `save_recipe` needs `tests` (`RECIPE_UNTESTED`); `configure_push_model` and `enable_voice_chat` answer `NOT_SUPPORTED`; a call that failed the same way three times is refused `REPEATED_FAILURE` until it changes.
+- **Stricter calls**: stop Play before editor edits; copy an engine material into `/Game` before editing it; `spawn` refuses an `actorName` already in use (`ACTOR_NAME_TAKEN`); `create_level` and `create_sublevel` refuse `save: false`; `save_recipe` needs `tests` (`RECIPE_UNTESTED`); `configure_push_model` and `enable_voice_chat` answer `NOT_SUPPORTED`; `disable_plugin` refuses a plugin that another loading plugin lists, EngineWire included (`PLUGIN_STILL_NEEDED`); a call that failed the same way three times is refused `REPEATED_FAILURE` until it changes.
 
 </details>
 
@@ -160,14 +162,14 @@ Each builder writes its result; most also answer the verdict of the matching aud
 | Metric | Count |
 |--------|-------|
 | Diff range | `v0.6.1-beta-b..dev` |
-| Commits | 241 (213 without merge commits) |
-| Files changed | 4,210 (3,886 hand-written, not counting generated files, vendored third-party source or the search model files) |
-| Insertions / deletions | 444,396 / 237,718 (hand-written: 257,571 / 55,534; vendored clingo and Manifold: 152,503 / 0; search model files: 30,794 / 0; generated files: 3,528 / 182,184, nearly all of it the TypeScript registry that is no longer tracked) |
-| Hand-written C++ in the plugins | 197,629 / 34,949 in 2,879 files, plus 20,277 / 279 in 257 C++ test files |
-| Capability records | 721 (was 489; 233 new, 1 folded into another) |
-| Callable `{tool, action}` pairs | 1,904 (was 1,658) |
+| Commits | 428 (364 without merge commits) |
+| Files changed | 4,234 (3,910 hand-written, not counting generated files, vendored third-party source or the search model files) |
+| Insertions / deletions | 448,231 / 237,924 (hand-written: 261,397 / 55,740; vendored clingo and Manifold: 152,503 / 0; search model files: 30,794 / 0; generated files: 3,537 / 182,184, nearly all of it the TypeScript registry that is no longer tracked) |
+| Hand-written C++ in the plugins | 201,782 / 36,470 in 2,959 files, plus 20,623 / 279 in 261 C++ test files |
+| Capability records | 723 (was 489; 235 new, 1 folded into another) |
+| Callable `{tool, action}` pairs | 1,906 (was 1,658) |
 | C++ domain directories | 55 in the core module, 11 in the domain packs |
-| Plugin modules / bridge plugins | 16 modules in EngineWire (was 4), 14 bridge plugins and the EngineWireRuntime plugin |
+| Plugin modules / bridge plugins | 17 modules in EngineWire (was 4), 14 bridge plugins and the EngineWireRuntime plugin |
 
 </details>
 
