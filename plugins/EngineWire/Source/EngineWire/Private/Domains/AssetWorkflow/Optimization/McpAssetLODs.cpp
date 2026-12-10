@@ -218,11 +218,12 @@ bool UEngineWireSubsystem::HandleGenerateLODs(
   if (bSuccess) {
     Message = FString::Printf(TEXT("Generated LODs for %d mesh(es)"), SuccessCount);
     if (FailedPaths.Num() > 0) Message += FString::Printf(TEXT("; %d failed (failed)"), FailedPaths.Num());
-  } else if (EnginePaths.Num() > 0 && NotFoundPaths.Num() == 0 && NotMeshPaths.Num() == 0) {
+  } else if (EnginePaths.Num() > 0 && NotFoundPaths.Num() == 0 && NotMeshPaths.Num() == 0 && FailedPaths.Num() == 0) {
     Message = TEXT("Engine content is not changed: duplicate the mesh into /Game and generate the LODs of the copy.");
     ErrorCode = TEXT("ENGINE_CONTENT");
   } else if (FailedPaths.Num() > 0) {
     Message = FString::Printf(TEXT("No LODs generated: %s"), *FString::Join(FailedPaths, TEXT("; ")));
+    if (EnginePaths.Num() > 0) Message += FString::Printf(TEXT("; %d engine mesh(es) not changed (engineContentPaths)"), EnginePaths.Num());
     ErrorCode = TEXT("LOD_GENERATION_FAILED");
   } else if (NotMeshPaths.Num() == 0 && EnginePaths.Num() == 0) {
     Message = FString::Printf(TEXT("No assets found. %d path(s) not found."), NotFoundPaths.Num());
