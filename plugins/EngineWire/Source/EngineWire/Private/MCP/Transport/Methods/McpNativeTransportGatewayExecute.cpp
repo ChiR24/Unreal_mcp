@@ -6,6 +6,7 @@
 
 #include "MCP/Transport/McpNativeTransportPrivate.h"
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "MCP/Execute/McpNativeGatewayValidation.h"
 #include "MCP/Execute/McpNativeReceiptEnrichment.h"
 #include "MCP/Execute/McpNativeGatewayAuthorization.h"
@@ -36,6 +37,7 @@ void FMcpNativeTransport::HandleGatewayExecute(
 	Context.CorrelationId = FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphens);
 	Context.RequestId = McpCanonicalizeRequestId(Id);
 	Context.QueueRequestId = FGuid::NewGuid().ToString();
+	Context.Caller = McpNativeCallOwner(GetSessionPrincipal(SessionId));
 	Context.StartTimeSeconds = FPlatformTime::Seconds();
 	TSharedPtr<FJsonObject> ExecOptions;
 	{
@@ -72,6 +74,11 @@ void FMcpNativeTransport::HandleGatewayExecute(
 	{
 		UE_LOG(LogMcpNativeTransport, Verbose,
 			TEXT("gateway execute rejected before dispatch (correlationId=%s)"), *Context.CorrelationId);
+		// What the editor is doing refused it, as a policy refusal is recorded: it never reaches the handler.
+		if (ValidationError == Plan.EditorStateRefusal)
+		{
+			McpLedgerRecord(Plan.CapabilityId, Context.Caller, Plan.Arguments, TEXT("refused"), ValidationError);
+		}
 		SendReceipt(ValidationError);
 		return;
 	}
@@ -219,10 +226,29 @@ void FMcpNativeTransport::HandleGatewayExecute(
 				*Decision.ErrorCode, *Context.CorrelationId);
 			// Not after the user said no: describe's
 			// grant would run what they just refused.
-			// A consent a parameter raised (sample_motion's calls) is minted by describing that parameter.
+			// A consent refusal's next call is the small describe that mints a fresh grant: the capability with one
+			// parameter, the one that raised the consent (sample_motion's calls) or else one the call sent, instead of the
+			// whole contract of the old name the call came under.
 			TSharedPtr<FJsonObject> Guidance = MakeShared<FJsonObject>();
-			Guidance->SetObjectField(TEXT("nextCall"), GatewayBuildNextCall(TEXT("describe"), Plan.ParentTool, Plan.LegacyAction,
-				Decision.ErrorCode == McpAuthorizationCodes::ConsentRequired ? McpPrequeueGate::ResolveDemand(AuthRequest).ConsentRaisedBy : FString()));
+			const bool bConsent = Decision.ErrorCode == McpAuthorizationCodes::ConsentRequired
+				|| Decision.ErrorCode == McpAuthorizationCodes::ConsentReused || Decision.ErrorCode == McpAuthorizationCodes::ConsentNotIssued;
+			FString Param = bConsent ? McpPrequeueGate::ResolveDemand(AuthRequest).ConsentRaisedBy : FString();
+			if (bConsent && Param.IsEmpty() && Plan.Arguments.IsValid())
+			{
+				for (const auto& Pair : Plan.Arguments->Values)
+				{
+					const FString Key = McpJsonKey(Pair.Key);
+					if (Key != TEXT("action") && Key != TEXT("subAction"))
+					{
+						Param = Key;
+						break;
+					}
+				}
+			}
+			const TSharedPtr<FJsonObject> Next = GatewayBuildNextCall(TEXT("describe"), bConsent ? FString() : Plan.ParentTool,
+				bConsent ? FString() : Plan.LegacyAction, Param);
+			if (bConsent) Next->SetStringField(TEXT("capability"), Plan.CapabilityId);
+			Guidance->SetObjectField(TEXT("nextCall"), Next);
 			const TSharedPtr<FJsonObject> Refusal = McpBuildErrorReceipt(Plan.CapabilityId, McpAuthorizationSemanticError(Decision), Context,
 				Asked.Declined.IsEmpty() ? Guidance : TSharedPtr<FJsonObject>());
 			McpLedgerRecord(Plan.CapabilityId, McpNativeCallOwner(GetSessionPrincipal(SessionId)), Plan.Arguments, TEXT("refused"), Refusal);
@@ -276,8 +302,12 @@ void FMcpNativeTransport::HandleGatewayExecute(
 		// first receipt.
 		const FString Fingerprint = McpCanonicalFingerprint(Plan.CapabilityId + McpExecuteContracts::FingerprintPart(ExecOptions) +
 			McpExecuteAggregate::FingerprintPart(ExecOptions) + McpExecuteSelect::FingerprintPart(ExecOptions), Plan.Arguments);
-		if (const TSharedPtr<FJsonObject> Answer = McpClaimIdempotencyKey(McpNativeCallOwner(GetSessionPrincipal(SessionId)), Fingerprint, Plan, Context))
+		if (const TSharedPtr<FJsonObject> Answer = McpClaimIdempotencyKey(Context.Caller, Fingerprint, Plan, Context))
 		{
+			if (Answer == Plan.EditorStateRefusal)
+			{
+				McpLedgerRecord(Plan.CapabilityId, Context.Caller, Plan.Arguments, TEXT("refused"), Answer);
+			}
 			SendReceipt(Answer);
 			return;
 		}
