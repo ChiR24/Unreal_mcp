@@ -1,6 +1,7 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 
 #include "Domains/Effect/McpEffectPrivate.h"
+#include "Foundation/BridgeHelpers/Actors/McpActorLevels.h"
 
 #include "Editor.h"
 #include "NiagaraActor.h"
@@ -53,6 +54,15 @@ bool HandleSpawnNiagara(const FEffectActionContext& Context)
         return true;
     }
 
+    // The effect is placed in the current level and hangs on its parent, so in the editor they must be one level.
+    FString OtherLevel;
+    const UWorld* SpawnWorld = McpHandlerUtils::GetPlayOrEditorWorld();
+    if (Parent && SpawnWorld && !McpCanHangInLevel(SpawnWorld->GetCurrentLevel(), TEXT("The new effect (placed in the current level)"), *Parent,
+                                                   TEXT("Make the parent's level current first (manage_level set_current_level)."), OtherLevel))
+    {
+        Context.SendError(OtherLevel, TEXT("DIFFERENT_LEVELS"));
+        return true;
+    }
     const TUniquePtr<FMcpScopedEditorTransaction> SpawnStep = McpBeginSpawnTransaction(Context.RequestId);
     AActor* Spawned = SpawnActorInActiveWorld<AActor>(
         ANiagaraActor::StaticClass(),

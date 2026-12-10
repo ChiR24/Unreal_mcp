@@ -51,6 +51,8 @@ const MESH_MATERIALS_OUT = schema({
   refused: arrObj('Entries that were refused, each {list (materials, addSlots or lodSections), index (its position in that list), slot (as given), materialPath, code, reason}: a slot index out of range, an unknown slot name, a material that does not load. A refused entry changes nothing, the call fails (MATERIAL_SLOTS_PARTIAL, or MATERIAL_SLOTS_REFUSED when no entry was valid) and the valid entries stay applied.'),
   saved: bool('Whether the mesh was saved.'),
   saveSkippedReason: str('Why nothing was saved: save was false, or the mesh is engine content, which is never written.'),
+  skeletalUsageSet: arr('On a skeletal mesh, the materials set into its slots that lacked the skeletal mesh usage flag: it is set and they are saved with the mesh (on UE 5.8 a material instance holds its own flags; before, its base material), since the editor sets a missing one only while it draws the mesh outside Play and never saves it. With assetPaths each mesh row carries its own.'),
+  skeletalUsageMissing: arr('Such materials left without the flag, each "<material> (SkeletalMesh): why" (engine content, Play running, or a material whose domain or base material takes no usage): Play and a cooked game draw the default material in those slots.'),
   details: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'Operation details.' },
 }, ['success']);
 

@@ -1,6 +1,8 @@
 #include "Domains/MaterialAuthoring/McpMatPrivate.h"
+#include "Domains/MaterialAuthoring/Properties/McpMatUsage.h"
 
 #include "Editor.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Materials/MaterialInstance.h"
 #include "UObject/Package.h"
 #include "UObject/UObjectIterator.h"
@@ -238,3 +240,68 @@ bool HandleSetMaterialUsage(UEngineWireSubsystem* Bridge, const FString& Request
     return true;
 }
 } // namespace McpMaterialAuthoringHandlers
+
+namespace McpMaterialUsage
+{
+FEnsured Ensure(TConstArrayView<UMaterialInterface*> Materials, EMaterialUsage Usage)
+{
+    using namespace McpMaterialAuthoringHandlers;
+    FEnsured Out;
+    const bool bPlaying = GEditor && GEditor->IsPlayingSessionInEditor();
+    TSet<UMaterialInterface*> Seen;
+    for (UMaterialInterface* Material : Materials)
+    {
+        UMaterialInterface* Owner = Material ? FlagOwner(Material) : nullptr;
+        if (!Owner || Seen.Contains(Owner))
+        {
+            continue;
+        }
+        Seen.Add(Owner);
+        // A caller held to its own folders reaches other folders' materials with no path the gate checks (a Set Material
+        // pin's default, a source mesh's slot): one of those is left as it is and named, not changed in memory and then
+        // refused at its save while the reply said it was set.
+        const bool bPermitted = McpCapabilityPrincipal::ActiveRequestPermitsObject(Owner);
+        if (UsageFlag(Owner, Usage))
+        {
+            // Held, but maybe only in memory: the editor sets a missing flag while it draws outside Play and never saves
+            // it, and the owner was passed over here, so a cooked game drew the default material.
+            if (Pending(Owner, Usage))
+            {
+                if (bPermitted)
+                {
+                    Out.Set.Add(Owner);
+                }
+                else
+                {
+                    Out.Missing.Add(FString::Printf(TEXT("%s (%s): set in memory only, and it is outside the paths this caller may change"),
+                                                    *Owner->GetPathName(), *UsageName(Usage)));
+                }
+            }
+            continue;
+        }
+        const UMaterial* Base = Owner->GetMaterial();
+        if (Base && Base->bUsedAsSpecialEngineMaterial)
+        {
+            continue;  // the engine's own fallbacks draw on every kind of mesh
+        }
+        FString Why = McpSafeOperations::IsEngineContentPackage(Owner->GetOutermost()->GetName()) ? TEXT("engine content is not changed")
+                      : bPlaying ? TEXT("usage flags change only while the editor is not playing")
+                      : !bPermitted ? TEXT("it is outside the paths this caller may change") : TEXT("");
+        if (Why.IsEmpty())
+        {
+            SetFlag(Owner, Usage, true);
+            Why = UsageFlag(Owner, Usage) ? TEXT("")
+                  : Base && !Base->bAutomaticallySetUsageInEditor ? TEXT("Automatically Set Usage in Editor is off on its base material")
+                                                                  : TEXT("its material domain draws on no mesh");
+        }
+        if (Why.IsEmpty())
+        {
+            RefreshLoadedInstances(Owner);
+            Out.Set.Add(Owner);
+            continue;
+        }
+        Out.Missing.Add(FString::Printf(TEXT("%s (%s): %s"), *Owner->GetPathName(), *UsageName(Usage), *Why));
+    }
+    return Out;
+}
+} // namespace McpMaterialUsage
