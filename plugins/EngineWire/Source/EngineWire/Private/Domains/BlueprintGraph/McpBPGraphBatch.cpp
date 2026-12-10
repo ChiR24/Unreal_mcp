@@ -4,6 +4,7 @@
 #include "Domains/Blueprint/McpBPActionContext.h"
 #include "Domains/BlueprintGraph/Behaviour/McpBPBehaviour.h"
 #include "Domains/BlueprintGraph/Behaviour/McpBPBehaviourNodes.h"
+#include "Domains/MaterialAuthoring/Properties/McpMatUsage.h"
 #include "K2Node_FunctionEntry.h"
 #include "Domains/BlueprintGraph/McpBPGraphBatchSteps.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPDiag.h"
@@ -289,6 +290,7 @@ bool RunGraphBatch(FActionContext& Context, int32 MaxSteps, bool bCompile)
     FString FirstError;
     const bool bCompiled = McpCompileBlueprintWithDiagnostics(Context.Blueprint, Result, FirstError, 12);
     Result->SetBoolField(TEXT("saved"), SaveLoadedAssetThrottled(Context.Blueprint));
+    McpMaterialUsage::EnsureRunTimeUses(Context.Blueprint, true, *Result);  // a Set Material given a skeletal mesh at run time
     // A compile with warnings said only "the blueprint compiles" over a node the compiler pruned, which never runs.
     const FString Warned = Result->HasField(TEXT("warnings")) ? FString(TEXT(", with warnings (see the receipt's warnings)"))
                                                               : FString();

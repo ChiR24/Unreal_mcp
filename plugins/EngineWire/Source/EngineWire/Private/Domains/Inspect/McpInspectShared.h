@@ -53,6 +53,7 @@ TArray<TSharedPtr<FJsonValue>> McpCollectBlueprintComponents(UBlueprint *Bluepri
 TArray<TSharedPtr<FJsonValue>> McpCollectBlueprintVariables(UBlueprint *Blueprint);
 bool HandleInspectLevelDetailsAction(
     UEngineWireSubsystem &Bridge, const FString &RequestId,
+    const TSharedPtr<FJsonObject> &Payload,
     TSharedPtr<FMcpBridgeWebSocket> RequestingSocket);
 bool HandleInspectBlueprintDetailsAction(
     UEngineWireSubsystem &Bridge, const FString &RequestId,
