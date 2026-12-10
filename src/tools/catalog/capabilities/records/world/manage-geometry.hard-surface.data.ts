@@ -90,7 +90,7 @@ export const GEOMETRY_HARD_SURFACE_RECORDS: readonly CapabilityRecordSource[] = 
       ...PROGRAM_INPUT,
       uvScale: { type: 'number', minimum: 0.001, description: 'cm per UV unit of the box projection (default 100).' },
       materials: { type: 'array', items: { type: 'string' }, description: 'Material per slot (by part material index).' },
-      outputPath: { type: 'string', description: 'Where the asset is written: a full /Game path or a folder ending in / (default /Game/GeneratedMeshes/SM_HardSurface).' },
+      outputPath: { type: 'string', description: 'Where the asset is written: a full /Game path or a folder ending in / (default /Game/GeneratedMeshes/SM_HardSurface). A static mesh there is replaced in place; any other asset there is refused (ASSET_EXISTS) before anything is built.' },
       collision: { type: 'string', enum: ['box', 'complex', 'none'], description: 'Collision of the asset (default complex).' },
       repair: { type: 'boolean', description: 'Collapse or turn the degenerate and sliver triangles the booleans leave, each change within half the tolerance and the sliver pass kept only where it adds no open, non-manifold or crossing edge (default true). False keeps the kernel\'s raw output, to audit a kernel by itself.' },
       precision: { type: 'number', minimum: 0.0000001, maximum: 1, description: 'The booleans\' tolerance in cm (default 2e-6 of the model\'s size): faces coplanar to within it meet as coplanar, and slivers thinner are collapsed.' },

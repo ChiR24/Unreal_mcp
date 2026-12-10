@@ -112,7 +112,7 @@ export const STYLIZED_RIG_RECORDS: readonly CapabilityRecordSource[] = [
       chains: { type: 'array', items: CHAIN, minItems: 1, description: 'The chains to stretch, applied in order.' },
       rate: { type: 'integer', minimum: 10, maximum: 120, description: 'Keys per second (default 30).' },
       maxVolumeChange: { type: 'number', minimum: 0, maximum: 1, description: 'Largest share a chain\'s region volume may change in a key (default 0.03).' },
-      outputPath: STR('The sequence written (default beside the clip as <clip>_Squash, or /Game/Animation for engine content); replaced when it exists.'),
+      outputPath: STR('The sequence written (default beside the clip as <clip>_Squash, or /Game/Animation for engine content); a sequence there is replaced (REPLACE_FAILED while another asset uses it); any other asset there is refused (ASSET_EXISTS), and so is the clip itself (INVALID_ARGUMENT).'),
       save: { type: 'boolean', description: 'Save the sequence (default true).' },
     },
     required: ['animationPath', 'chains'],

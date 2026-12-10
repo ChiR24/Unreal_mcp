@@ -51,7 +51,7 @@ export const PHYSICS_ANIMATION_RECORDS: readonly CapabilityRecordSource[] = [
       recoveryTolerance: { type: 'number', minimum: 0.1, maximum: 90, description: 'Degrees above the deviation before a hit that counts as recovered (default 3).' },
       recoveryFactor: { type: 'number', minimum: 1, maximum: 20, description: 'Times the slowest drive\'s settling time a hit may take to recover from, plus 0.1 s (default 3).' },
       maxTracking: { type: 'number', minimum: 0, maximum: 180, description: 'Largest RMS deviation from the clip away from the hits, degrees (default 0: measured only).' },
-      outputPath: STR('The sequence written (default beside the clip as <clip>_Physics, or /Game/Animation for engine content); replaced when it exists.'),
+      outputPath: STR('The sequence written (default beside the clip as <clip>_Physics, or /Game/Animation for engine content); a sequence there is replaced (REPLACE_FAILED while another asset uses it); any other asset there is refused (ASSET_EXISTS), and so is the clip itself (INVALID_ARGUMENT).'),
       save: { type: 'boolean', description: 'Save the sequence (default true).' },
       trace: { type: 'boolean', description: 'Give each key too: trace [[time, deviationDeg, energy, clipEnergy]] (default false).' },
     },

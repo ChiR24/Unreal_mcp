@@ -90,7 +90,7 @@ export const LOCOMOTION_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['Only checking for skate (audit_locomotion).', 'Runtime foot placement in an Animation Blueprint (the IK Rig it writes can drive one).'],
     inputProps: {
       animationPath: STR('The clip.'),
-      outputPath: STR('The sequence written (default beside the clip as <clip>_FootLock, or /Game/Locomotion for engine content); replaced when it exists.'),
+      outputPath: STR('The sequence written (default beside the clip as <clip>_FootLock, or /Game/Locomotion for engine content); a sequence there is replaced (REPLACE_FAILED while another asset uses it); any other asset there is refused (ASSET_EXISTS), and so is the clip itself (INVALID_ARGUMENT). The IK Rig it solves through is written beside it as <outputPath>_IKRig, held to the same rule.'),
       lockBlend: { type: 'number', minimum: 0, maximum: 1, description: 'Seconds a lock eases in before the foot lands (default 0.06).' },
       releaseBlend: { type: 'number', minimum: 0, maximum: 1, description: 'Seconds a released lock eases back to the animation (default 0.12).' },
       bank: { type: 'boolean', description: 'Bank into turns (default true).' },

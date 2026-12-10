@@ -34,14 +34,14 @@ export const METAHUMAN_RIG_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['Checking a rig without changing it (verify_rig_performance).', 'Editing the face\'s shape or expressions (the MetaHuman Character editor).'],
     inputProps: {
       ...SOURCE,
-      outputPath: STR('The DNA asset written (default /Game/MetaHumans/DNA/DNA_<name>_Profile); a DNA asset there is replaced.'),
+      outputPath: STR('The DNA asset written (default /Game/MetaHumans/DNA/DNA_<name>_Profile); a DNA asset there is replaced, any other asset there refused (ASSET_EXISTS) before anything is written.'),
       dnaFile: STR('The .dna file written, inside the project (default Saved/EngineWire/DNA/<name>_Profile.dna).'),
       tolerances: { type: 'array', items: { type: 'number', minimum: 0 }, maxItems: 16, description: 'Largest movement per LOD, cm (missing LODs: tolerance x lodGrowth^l).' },
       tolerance: { type: 'number', minimum: 0, maximum: 10, description: 'LOD 0 tolerance, cm (default 0.01).' },
       lodGrowth: { type: 'number', minimum: 1, maximum: 10, description: 'Tolerance factor per LOD (default 2).' },
       samples: { type: 'integer', minimum: 0, maximum: 512, description: 'Random control settings per LOD in the proof (default 32).' },
       seed: { type: 'integer', minimum: 0, description: 'Random seed (default 1).' },
-      skeletalMeshPath: STR('Also build a skeletal mesh from the pruned DNA here (a /Game path; a skeletal mesh there is replaced). Needs the MetaHuman SDK.'),
+      skeletalMeshPath: STR('Also build a skeletal mesh from the pruned DNA here (a /Game path; a skeletal mesh there is replaced, any other asset there refused (ASSET_EXISTS) before anything is written). Needs the MetaHuman SDK.'),
     },
     required: [], requiredOneOf: ['archetype', 'dnaPath', 'dnaAssetPath'],
     outputProps: {
