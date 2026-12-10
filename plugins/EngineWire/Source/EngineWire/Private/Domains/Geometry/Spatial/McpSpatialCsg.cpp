@@ -1,15 +1,39 @@
 // Copyright (c) 2025 EngineWire Contributors
 
-// The CSG chain through Manifold, and its result written as a static mesh asset.
+// The CSG chain through Manifold (and through the engine's own boolean, for comparison), and its result written as a
+// static mesh asset.
 
 #include "Domains/Geometry/Spatial/McpSpatialMeshes.h"
 
 #if MCP_HAS_FULL_GEOMETRY_SCRIPT
 
+#include "GeometryScript/MeshBooleanFunctions.h"
 #include "Materials/MaterialInterface.h"
 #include "Safety/McpSafeOperationsAssetSave.h"
 #include "Safety/McpSafeOperationsAssetDelete.h"
 #include "PackageTools.h"
+
+McpSpatial::FMesh McpEngineBooleanChain(TArrayView<const McpSpatial::FMesh* const> Meshes, TArrayView<const McpSpatial::EBoolOp> Ops)
+{
+    McpSpatial::FMesh Out;
+    if (Meshes.Num() < 1 || Ops.Num() != Meshes.Num())
+    {
+        return Out;
+    }
+    UDynamicMesh* Acc = NewObject<UDynamicMesh>(GetTransientPackage());
+    Acc->EditMesh([&](UE::Geometry::FDynamicMesh3& M) { McpSpatialMeshes::ToDynamicMesh(*Meshes[0], FTransform::Identity, M); });
+    for (int32 I = 1; I < Meshes.Num(); ++I)
+    {
+        UDynamicMesh* Tool = NewObject<UDynamicMesh>(GetTransientPackage());
+        Tool->EditMesh([&](UE::Geometry::FDynamicMesh3& M) { McpSpatialMeshes::ToDynamicMesh(*Meshes[I], FTransform::Identity, M); });
+        const EGeometryScriptBooleanOperation EngineOp = Ops[I] == McpSpatial::EBoolOp::Union ? EGeometryScriptBooleanOperation::Union
+            : Ops[I] == McpSpatial::EBoolOp::Difference ? EGeometryScriptBooleanOperation::Subtract : EGeometryScriptBooleanOperation::Intersection;
+        FGeometryScriptMeshBooleanOptions Options;
+        UGeometryScriptLibrary_MeshBooleanFunctions::ApplyMeshBoolean(Acc, FTransform::Identity, Tool, FTransform::Identity, EngineOp, Options, nullptr);
+    }
+    Acc->ProcessMesh([&](const UE::Geometry::FDynamicMesh3& M) { Out = McpSpatialMeshes::FromDynamicMesh(M, FTransform::Identity); });
+    return Out;
+}
 
 FMcpCsgResult McpRunCsg(TArrayView<const FMcpCsgOperand> Operands, bool bRepair)
 {

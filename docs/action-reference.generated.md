@@ -4,7 +4,7 @@
 
 # Action reference
 
-Catalog revision: `cd6dd6b0ce0cbdb6`
+Catalog revision: `33f9b1fa9818b710`
 
 Both transports expose exactly ONE public MCP tool, `unreal`, with the four
 operations `search` / `describe` / `execute` / `configure`; an app signed in
@@ -15,7 +15,7 @@ never listed by `tools/list` and a direct `tools/call` on one returns a
 `DIRECT_TOOL_CALL_REMOVED` receipt rather than executing
 (`McpNativeGatewayDirectCallMigration.cpp`).
 
-The catalog declares 728 capabilities across
+The catalog declares 749 capabilities across
 23 internal parent tools.
 Every row is derived from the capability record that the gateway actually
 validates against, so `execute` cannot accept an action this table omits.
@@ -41,7 +41,7 @@ validates against, so `execute` cannot accept an action this table omits.
 
 | Parent tool | Capabilities | read | write | destructive | Domains |
 | --- | --- | --- | --- | --- | --- |
-| `animation_physics` | 57 | 16 | 38 | 3 | animation physics |
+| `animation_physics` | 73 | 21 | 49 | 3 | animation physics |
 | `build_environment` | 78 | 22 | 53 | 3 | environment |
 | `control_actor` | 38 | 10 | 25 | 3 | actor |
 | `control_editor` | 36 | 13 | 20 | 3 | editor |
@@ -49,12 +49,12 @@ validates against, so `execute` cannot accept an action this table omits.
 | `manage_ai` | 41 | 17 | 24 | 0 | manage ai |
 | `manage_asset` | 76 | 23 | 48 | 5 | asset, datatable, enum, material, struct, texture |
 | `manage_audio` | 20 | 5 | 15 | 0 | audio |
-| `manage_blueprint` | 59 | 21 | 29 | 9 | blueprint, widget |
+| `manage_blueprint` | 59 | 21 | 30 | 8 | blueprint, widget |
 | `manage_character` | 15 | 4 | 11 | 0 | manage character |
 | `manage_combat` | 12 | 4 | 8 | 0 | manage combat |
 | `manage_effect` | 22 | 6 | 14 | 2 | manage effect |
 | `manage_gas` | 9 | 3 | 6 | 0 | manage gas |
-| `manage_geometry` | 19 | 4 | 15 | 0 | world |
+| `manage_geometry` | 24 | 5 | 19 | 0 | world |
 | `manage_interaction` | 4 | 2 | 2 | 0 | manage interaction |
 | `manage_inventory` | 7 | 2 | 5 | 0 | manage inventory |
 | `manage_level` | 20 | 4 | 13 | 3 | level |
@@ -67,7 +67,7 @@ validates against, so `execute` cannot accept an action this table omits.
 
 ## Capabilities requiring consent
 
-96 of 728 capabilities require consent.
+95 of 749 capabilities require consent.
 
 | Capability | Tool | Action | Effect | Consent |
 | --- | --- | --- | --- | --- |
@@ -110,7 +110,6 @@ validates against, so `execute` cannot accept an action this table omits.
 | `blueprint.remove_variable` | `manage_blueprint` | `remove_variable` | destructive | explicit |
 | `blueprint.remove_widget` | `manage_blueprint` | `remove_widget` | destructive | explicit |
 | `blueprint.remove_widget_viewmodel` | `manage_blueprint` | `remove_widget_viewmodel` | destructive | explicit |
-| `blueprint.write_graph_from_code` | `manage_blueprint` | `write_graph_from_code` | destructive | explicit |
 | `build_environment.delete` | `build_environment` | `delete` | destructive | explicit |
 | `build_environment.remove_foliage` | `build_environment` | `remove_foliage` | destructive | explicit |
 | `build_environment.remove_spline_point` | `build_environment` | `remove_spline_point` | destructive | explicit |
@@ -174,12 +173,22 @@ validates against, so `execute` cannot accept an action this table omits.
 | --- | --- | --- | --- | --- | --- | --- |
 | `animation_physics.add_pose_search_entry` | `animation_physics` | `add_pose_search_entry` | write | write | none | `animation_physics.add_pose_search_entry` |
 | `animation_physics.analyze_animation` | `animation_physics` | `analyze_animation` | read | read | none | `animation_physics.analyze_animation` |
+| `animation_physics.assemble_modular_rig` | `animation_physics` | `assemble_modular_rig` | write | write | none | `animation_physics.assemble_modular_rig` |
+| `animation_physics.audit_locomotion` | `animation_physics` | `audit_locomotion` | read | read | none | `animation_physics.audit_locomotion` |
+| `animation_physics.audit_skin_weights` | `animation_physics` | `audit_skin_weights` | read | read | none | `animation_physics.audit_skin_weights` |
 | `animation_physics.auto_blend_space` | `animation_physics` | `auto_blend_space` | write | write | none | `animation_physics.auto_blend_space` |
+| `animation_physics.bake_facial_layers` | `animation_physics` | `bake_facial_layers` | write | write | none | `animation_physics.bake_facial_layers` |
 | `animation_physics.bind_cloth_to_skeletal_mesh` | `animation_physics` | `bind_cloth_to_skeletal_mesh` | write | write | none | `animation_physics.bind_cloth_to_skeletal_mesh` `animation_physics.assign_cloth_asset_to_mesh` |
 | `animation_physics.bind_groom` | `animation_physics` | `bind_groom` | write | write | none | `animation_physics.bind_groom` |
 | `animation_physics.clean_facial_animation` | `animation_physics` | `clean_facial_animation` | write | write | none | `animation_physics.clean_facial_animation` |
 | `animation_physics.cleanup` | `animation_physics` | `cleanup` | destructive | destructive | explicit | `animation_physics.cleanup` |
 | `animation_physics.compare_sim_cache` | `animation_physics` | `compare_sim_cache` | read | read | none | `animation_physics.compare_sim_cache` |
+| `animation_physics.compile_foot_lock` | `animation_physics` | `compile_foot_lock` | write | write | none | `animation_physics.compile_foot_lock` |
+| `animation_physics.compile_physics_animation` | `animation_physics` | `compile_physics_animation` | write | write | none | `animation_physics.compile_physics_animation` |
+| `animation_physics.compile_ragdoll` | `animation_physics` | `compile_ragdoll` | write | write | none | `animation_physics.compile_ragdoll` |
+| `animation_physics.compile_rig_profile` | `animation_physics` | `compile_rig_profile` | write | write | none | `animation_physics.compile_rig_profile` |
+| `animation_physics.compile_squash_stretch` | `animation_physics` | `compile_squash_stretch` | write | write | none | `animation_physics.compile_squash_stretch` |
+| `animation_physics.compile_stylized_rig` | `animation_physics` | `compile_stylized_rig` | write | write | none | `animation_physics.compile_stylized_rig` |
 | `animation_physics.configure_anim_graph_node` | `animation_physics` | `add_layered_blend_per_bone` | write | write | none | `animation_physics.configure_anim_graph_node` `animation_physics.add_layered_blend_per_bone` `animation_physics.set_anim_graph_node_value` |
 | `animation_physics.configure_socket` | `animation_physics` | `configure_socket` | write | write | none | `animation_physics.configure_socket` `animation_physics.add_socket` `animation_physics.create_socket` `animation_physics.modify_socket` |
 | `animation_physics.configure_vehicle` | `animation_physics` | `configure_vehicle` | write | write | none | `animation_physics.configure_vehicle` |
@@ -198,6 +207,7 @@ validates against, so `execute` cannot accept an action this table omits.
 | `animation_physics.edit_physics_asset` | `animation_physics` | `create_physics_asset` | write | write | none | `animation_physics.edit_physics_asset` `animation_physics.create_physics_asset` `animation_physics.add_physics_body` `animation_physics.configure_physics_body` `animation_physics.modify_physics_body` `animation_physics.add_physics_constraint` `animation_physics.set_physics_constraint` `animation_physics.configure_constraint_limits` `animation_physics.set_physics_asset` |
 | `animation_physics.edit_skeleton` | `animation_physics` | `add_bone` | write | write | none | `animation_physics.edit_skeleton` `animation_physics.add_bone` `animation_physics.rename_bone` `animation_physics.set_bone_parent` `animation_physics.set_bone_transform` `animation_physics.create_virtual_bone` |
 | `animation_physics.edit_skin_weights` | `animation_physics` | `auto_skin_weights` | write | write | none | `animation_physics.edit_skin_weights` `animation_physics.auto_skin_weights` `animation_physics.set_vertex_weights` `animation_physics.copy_weights` `animation_physics.mirror_weights` `animation_physics.prune_weights` |
+| `animation_physics.fit_skeleton` | `animation_physics` | `fit_skeleton` | write | write | none | `animation_physics.fit_skeleton` |
 | `animation_physics.get_animation_info` | `animation_physics` | `get_animation_info` | read | read | none | `animation_physics.get_animation_info` |
 | `animation_physics.get_chooser_table` | `animation_physics` | `get_chooser_table` | read | read | none | `animation_physics.get_chooser_table` |
 | `animation_physics.get_control_rig` | `animation_physics` | `get_control_rig` | read | read | none | `animation_physics.get_control_rig` |
@@ -212,6 +222,8 @@ validates against, so `execute` cannot accept an action this table omits.
 | `animation_physics.make_groom` | `animation_physics` | `make_groom` | write | write | none | `animation_physics.make_groom` |
 | `animation_physics.make_lipsync` | `animation_physics` | `make_lipsync` | write | write | none | `animation_physics.make_lipsync` |
 | `animation_physics.play_montage` | `animation_physics` | `play_montage` | write | write | none | `animation_physics.play_montage` `animation_physics.play_anim_montage` |
+| `animation_physics.process_face_performance` | `animation_physics` | `process_face_performance` | write | write | none | `animation_physics.process_face_performance` |
+| `animation_physics.prove_ragdoll` | `animation_physics` | `prove_ragdoll` | read | read | none | `animation_physics.prove_ragdoll` |
 | `animation_physics.record_sim_cache` | `animation_physics` | `record_sim_cache` | write | write | none | `animation_physics.record_sim_cache` |
 | `animation_physics.remove_skeleton_element` | `animation_physics` | `remove_bone` | destructive | destructive | explicit | `animation_physics.remove_skeleton_element` `animation_physics.remove_bone` `animation_physics.remove_socket` `animation_physics.remove_physics_body` `animation_physics.delete_virtual_bone` `animation_physics.delete_morph_target` |
 | `animation_physics.retarget_facial_animation` | `animation_physics` | `retarget_facial_animation` | write | write | none | `animation_physics.retarget_facial_animation` |
@@ -220,6 +232,7 @@ validates against, so `execute` cannot accept an action this table omits.
 | `animation_physics.setup_ragdoll` | `animation_physics` | `setup_ragdoll` | write | write | none | `animation_physics.setup_ragdoll` `animation_physics.activate_ragdoll` |
 | `animation_physics.setup_retargeting` | `animation_physics` | `setup_retargeting` | write | write | none | `animation_physics.setup_retargeting` |
 | `animation_physics.skin_mesh_to_skeleton` | `animation_physics` | `skin_mesh_to_skeleton` | write | write | none | `animation_physics.skin_mesh_to_skeleton` |
+| `animation_physics.solve_skin_weights` | `animation_physics` | `solve_skin_weights` | write | write | none | `animation_physics.solve_skin_weights` |
 | `animation_physics.test_collapse` | `animation_physics` | `test_collapse` | write | write | none | `animation_physics.test_collapse` |
 | `animation_physics.verify_cloth_asset` | `animation_physics` | `verify_cloth_asset` | read | read | none | `animation_physics.verify_cloth_asset` |
 | `animation_physics.verify_cloth_dataflow` | `animation_physics` | `verify_cloth_dataflow` | read | read | none | `animation_physics.verify_cloth_dataflow` |
@@ -228,7 +241,9 @@ validates against, so `execute` cannot accept an action this table omits.
 | `animation_physics.verify_facial_animation` | `animation_physics` | `verify_facial_animation` | read | read | none | `animation_physics.verify_facial_animation` |
 | `animation_physics.verify_flesh_asset` | `animation_physics` | `verify_flesh_asset` | read | read | none | `animation_physics.verify_flesh_asset` |
 | `animation_physics.verify_groom` | `animation_physics` | `verify_groom` | read | read | none | `animation_physics.verify_groom` |
+| `animation_physics.verify_rig_performance` | `animation_physics` | `verify_rig_performance` | read | read | none | `animation_physics.verify_rig_performance` |
 | `animation_physics.verify_sim_cache` | `animation_physics` | `verify_sim_cache` | read | read | none | `animation_physics.verify_sim_cache` |
+| `animation_physics.verify_stylized_rom` | `animation_physics` | `verify_stylized_rom` | read | read | none | `animation_physics.verify_stylized_rom` |
 | `asset.acquire_asset_locks` | `manage_asset` | `acquire_asset_locks` | write | write | explicit | `manage_asset.acquire_asset_locks` |
 | `asset.apply_graph_ir` | `manage_asset` | `apply_graph_ir` | write | write | explicit | `manage_asset.apply_graph_ir` |
 | `asset.audit_import` | `manage_asset` | `audit_import` | read | read | none | `manage_asset.audit_import` |
@@ -332,7 +347,7 @@ validates against, so `execute` cannot accept an action this table omits.
 | `blueprint.set_widget_layout` | `manage_blueprint` | `set_anchor` | write | write | none | `manage_blueprint.set_widget_layout` `manage_blueprint.set_anchor` `manage_blueprint.set_position` `manage_blueprint.set_size` `manage_blueprint.set_alignment` `manage_blueprint.set_padding` `manage_blueprint.set_z_order` `manage_blueprint.set_visibility` `manage_blueprint.set_clipping` `manage_blueprint.set_render_transform` `manage_blueprint.set_style` |
 | `blueprint.slice_function` | `manage_blueprint` | `slice_function` | read | read | none | `manage_blueprint.slice_function` |
 | `blueprint.slice_variable` | `manage_blueprint` | `slice_variable` | read | read | none | `manage_blueprint.slice_variable` |
-| `blueprint.write_graph_from_code` | `manage_blueprint` | `write_graph_from_code` | destructive | destructive | explicit | `manage_blueprint.write_graph_from_code` |
+| `blueprint.write_graph_from_code` | `manage_blueprint` | `write_graph_from_code` | write | write | none | `manage_blueprint.write_graph_from_code` |
 | `build_environment.add_foliage` | `build_environment` | `add_foliage` | write | write | none | `build_environment.add_foliage` `build_environment.add_foliage_instances` `build_environment.paint_foliage` |
 | `build_environment.assemble_modules` | `build_environment` | `assemble_modules` | write | write | none | `build_environment.assemble_modules` |
 | `build_environment.audit_archviz_views` | `build_environment` | `audit_archviz_views` | read | read | none | `build_environment.audit_archviz_views` |
@@ -650,8 +665,13 @@ validates against, so `execute` cannot accept an action this table omits.
 | `manage_gas.get_live_gas_state` | `manage_gas` | `get_live_gas_state` | read | read | none | `manage_gas.get_live_gas_state` |
 | `manage_gas.register_gameplay_tags` | `manage_gas` | `register_gameplay_tags` | write | write | none | `manage_gas.register_gameplay_tags` |
 | `manage_geometry.array_mesh` | `manage_geometry` | `array_linear` | write | write | none | `manage_geometry.array_mesh` `manage_geometry.array_linear` `manage_geometry.array_radial` |
+| `manage_geometry.audit_hard_surface` | `manage_geometry` | `audit_hard_surface` | read | read | none | `manage_geometry.audit_hard_surface` |
+| `manage_geometry.bake_mesh_maps` | `manage_geometry` | `bake_mesh_maps` | write | write | none | `manage_geometry.bake_mesh_maps` |
 | `manage_geometry.boolean_mesh` | `manage_geometry` | `boolean_union` | write | write | none | `manage_geometry.boolean_mesh` `manage_geometry.boolean_union` `manage_geometry.boolean_subtract` `manage_geometry.boolean_intersection` `manage_geometry.boolean_trim` `manage_geometry.self_union` `manage_geometry.mesh_boolean` |
 | `manage_geometry.check_manifold` | `manage_geometry` | `check_manifold` | read | read | none | `manage_geometry.check_manifold` |
+| `manage_geometry.compile_hard_surface` | `manage_geometry` | `compile_hard_surface` | write | write | none | `manage_geometry.compile_hard_surface` |
+| `manage_geometry.compile_sculpt` | `manage_geometry` | `compile_sculpt` | write | write | none | `manage_geometry.compile_sculpt` |
+| `manage_geometry.compile_texture_graph` | `manage_geometry` | `compile_texture_graph` | write | write | none | `manage_geometry.compile_texture_graph` |
 | `manage_geometry.configure_mesh_collision` | `manage_geometry` | `generate_collision` | write | write | none | `manage_geometry.configure_mesh_collision` `manage_geometry.generate_collision` `manage_geometry.generate_complex_collision` `manage_geometry.simplify_collision` |
 | `manage_geometry.configure_mesh_lods` | `manage_geometry` | `generate_lods` | write | write | none | `manage_geometry.configure_mesh_lods` `manage_geometry.generate_lods` `manage_geometry.set_lod_settings` `manage_geometry.set_lod_screen_sizes` |
 | `manage_geometry.convert_to_nanite` | `manage_geometry` | `convert_to_nanite` | write | write | none | `manage_geometry.convert_to_nanite` |

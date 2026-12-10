@@ -5,6 +5,7 @@
 #include "Dom/JsonValue.h"
 #include "EdGraph/EdGraphNode.h"
 #include "Engine/Blueprint.h"
+#include "Engine/MemberReference.h"
 
 #include <initializer_list>
 
@@ -51,6 +52,7 @@ struct FNodeState
     ENodeEnabledState EnabledState = ENodeEnabledState::Enabled;
     bool bUserSetEnabledState = false;
     bool bCommentBubbleVisible = false;
+    TOptional<FMemberReference> Variable; // a variable node's reference: its own Blueprint's member or another object's
 };
 
 /** What Restore puts back. Pointers are only compared, never kept past the request. */
@@ -79,9 +81,10 @@ ENGINEWIRE_API bool RestoreSnapshot(UBlueprint* Blueprint, const FSnapshot& Befo
 
 /** Puts a Blueprint back after a build_graph batch failed (Before taken before step 0), and saves it when its package
  *  was clean before, so the disk matches too. Results holds a row per step up to the failed one, which it cuts to that
- *  row (the others name undone nodes). Returns the reply's sentence on what remains. */
+ *  row (the others name undone nodes). Report, when given, gets what Restore reports. Returns the reply's sentence on
+ *  what remains. */
 FString UndoBatch(UBlueprint* Blueprint, const FSnapshot& Before, const TArray<TSharedPtr<FJsonValue>>& Steps,
-                  TArray<TSharedPtr<FJsonValue>>& Results);
+                  TArray<TSharedPtr<FJsonValue>>& Results, const TSharedPtr<FJsonObject>& Report = nullptr);
 
 struct FAuthorResult
 {
@@ -230,7 +233,14 @@ bool IsBehaviourOwned(const UEdGraphNode& Node);
 bool IsFunctionOwnedBy(const UEdGraph* Graph, const FString& Tag);
 FString CheckRemovable(UBlueprint* Blueprint, const FString& Tag, const TSet<FName>& Rebuilt);
 int32 RemoveOwned(UBlueprint* Blueprint, const FString& Tag);
+/** Puts the Blueprint back as Before and compiles it: Report gets afterRollback and rolledBack, and undoBufferReset with
+ *  an undo block when that compile cleared the editor's undo history. */
 void Restore(UBlueprint* Blueprint, const FSnapshot& Before, const TSharedPtr<FJsonObject>& Report);
+// NodeShape.cpp: a node's pins whose ids Known lacks (a write grew them) taken off by the node's own remover, and a
+// variable node's reference as State had it.
+void RemoveGrownPins(UEdGraphNode& Node, const TSet<FGuid>& Known);
+TOptional<FMemberReference> VariableOf(const UEdGraphNode& Node);
+void RestoreVariable(UEdGraphNode& Node, const FNodeState& State);
 void TagNew(UBlueprint* Blueprint, const FSnapshot& Before, const FString& Tag, const TMap<FGuid, FString>& SharedTags);
 /** The first node added since Before with an exec input nothing is wired to (one the compiler prunes), or empty. */
 FString NeverRuns(UBlueprint* Blueprint, const FSnapshot& Before);

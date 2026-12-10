@@ -1,0 +1,157 @@
+// Copyright (c) 2025 EngineWire Contributors
+// audit_hard_surface's checks of the mesh alone: hard edges and outward normals, slivers, wall thickness.
+
+#include "HardSurface/McpHardSurfaceAuditChecks.h"
+
+#include "Dom/JsonObject.h"
+#include "DynamicMesh/DynamicMesh3.h"
+#include "DynamicMesh/DynamicMeshAABBTree3.h"
+#include "Foundation/BridgeHelpers/Responses/McpRuleJudge.h"
+#include "Algo/BinarySearch.h"
+#include "Async/ParallelFor.h"
+#include "Math/RandomStream.h"
+#include "Dom/JsonValue.h"
+
+namespace McpHardSurface
+{
+FString AuditAt(const FVector3d& P) { return FString::Printf(TEXT("(%.2f, %.2f, %.2f)"), P.X, P.Y, P.Z); }
+
+TArray<TSharedPtr<FJsonValue>> AuditVec(const FVector3d& P)
+{
+	return {MakeShared<FJsonValueNumber>(FMath::RoundToDouble(P.X * 1000.0) / 1000.0), MakeShared<FJsonValueNumber>(FMath::RoundToDouble(P.Y * 1000.0) / 1000.0),
+		MakeShared<FJsonValueNumber>(FMath::RoundToDouble(P.Z * 1000.0) / 1000.0)};
+}
+
+FVector3d HsCornerNormal(const McpSpatial::FMesh& Mesh, int32 Corner)
+{
+	const double* P = &Mesh.CornerProps[Corner * Mesh.NumCornerProps + FMath::Max(0, Mesh.NormalProp)];
+	return FVector3d(P[0], P[1], P[2]).GetSafeNormal();
+}
+
+void AuditHardEdges(const McpSpatial::FMesh& Mesh, const FAuditOptions& Options, FMcpRuleJudge& Judge, const TSharedPtr<FJsonObject>& Out)
+{
+	TArray<int32> Wedge, WeldId;
+	TArray<FVector3d> FaceNormal;
+	HardEdgeWedges(Mesh, Options.HardAngleDeg, Wedge, FaceNormal, WeldId);
+	const double CosSame = FMath::Cos(FMath::DegreesToRadians(1.0));
+	int32 Smoothed = 0, Split = 0, Inward = 0, Checked = 0;
+	// A triangle with next to no area has no direction to judge its normals by (the slivers rule counts it).
+	TArray<bool> Flat;
+	Flat.SetNum(Mesh.NumTriangles());
+	for (int32 T = 0; T < Mesh.NumTriangles(); ++T)
+	{
+		const FVector3d& A = Mesh.Positions[Mesh.Indices[3 * T]];
+		const FVector3d& B = Mesh.Positions[Mesh.Indices[3 * T + 1]];
+		const FVector3d& C = Mesh.Positions[Mesh.Indices[3 * T + 2]];
+		const double Longest2 = FMath::Max3(FVector3d::DistSquared(A, B), FVector3d::DistSquared(B, C), FVector3d::DistSquared(C, A));
+		Flat[T] = ((B - A) ^ (C - A)).Size() <= 1e-6 * Longest2;
+	}
+	TMap<TPair<int32, int32>, TArray<TPair<int32, int32>>> EdgeCorners;
+	for (int32 T = 0; T < Mesh.NumTriangles(); ++T)
+	{
+		for (int32 K = 0; K < 3; ++K)
+		{
+			const int32 CA = 3 * T + K, CB = 3 * T + (K + 1) % 3;
+			const int32 A = WeldId[Mesh.Indices[CA]], B = WeldId[Mesh.Indices[CB]];
+			if (A != B) EdgeCorners.FindOrAdd(A < B ? TPair<int32, int32>(A, B) : TPair<int32, int32>(B, A)).Add(A < B ? TPair<int32, int32>(CA, CB) : TPair<int32, int32>(CB, CA));
+			if (!Flat[T] && (HsCornerNormal(Mesh, CA) | FaceNormal[T]) <= 0.0 && Inward++ < 4)
+			{
+				Judge(TEXT("normals_outward"), false, FString::Printf(TEXT("a corner normal at %s points into the solid"), *AuditAt(Mesh.Positions[Mesh.Indices[CA]])));
+			}
+		}
+	}
+	Judge(TEXT("normals_outward"), Inward == 0, FString::Printf(TEXT("%d corner normals point into the solid"), Inward));
+	const double CosHard = FMath::Cos(FMath::DegreesToRadians(Options.HardAngleDeg));
+	for (const TPair<TPair<int32, int32>, TArray<TPair<int32, int32>>>& Edge : EdgeCorners)
+	{
+		if (Edge.Value.Num() != 2) continue;
+		const int32 T0 = Edge.Value[0].Key / 3, T1 = Edge.Value[1].Key / 3;
+		if (Flat[T0] || Flat[T1]) continue;
+		const bool bHard = (FaceNormal[T0] | FaceNormal[T1]) < CosHard;
+		for (int32 End = 0; End < 2; ++End)
+		{
+			const int32 C0 = End == 0 ? Edge.Value[0].Key : Edge.Value[0].Value;
+			const int32 C1 = End == 0 ? Edge.Value[1].Key : Edge.Value[1].Value;
+			const bool bSame = (HsCornerNormal(Mesh, C0) | HsCornerNormal(Mesh, C1)) >= CosSame;
+			++Checked;
+			if (!bHard && !bSame)
+			{
+				if (Split++ < 4) Judge(TEXT("hard_edges"), false, FString::Printf(TEXT("normals split across a gentle edge at %s (a visible facet)"), *AuditAt(Mesh.Positions[Mesh.Indices[C0]])));
+			}
+			else if (bHard && Wedge[C0] != Wedge[C1] && bSame)
+			{
+				if (Smoothed++ < 4) Judge(TEXT("hard_edges"), false, FString::Printf(TEXT("normals smoothed across a hard edge at %s (it shades as a blur)"), *AuditAt(Mesh.Positions[Mesh.Indices[C0]])));
+			}
+		}
+	}
+	Judge(TEXT("hard_edges"), Smoothed == 0 && Split == 0, FString::Printf(TEXT("%d hard edge ends smoothed, %d gentle edge ends split"), Smoothed, Split));
+	Out->SetNumberField(TEXT("hardEdgeEndsChecked"), Checked);
+}
+
+// A long strip of a tessellated curve (a cylinder's wall) is a needle by angle but centimetres wide, and draws right.
+void AuditSlivers(const McpSpatial::FMesh& Mesh, double Diagonal, const FAuditOptions& Options, FMcpRuleJudge& Judge, const TSharedPtr<FJsonObject>& Out)
+{
+	int32 Slivers = 0, Needles = 0;
+	const double MinRad = FMath::DegreesToRadians(Options.MinAngleDeg);
+	const double Thin = 1e-3 * FMath::Max(Diagonal, 1e-6);
+	for (int32 T = 0; T < Mesh.NumTriangles(); ++T)
+	{
+		double Smallest = PI, Longest2 = 0.0;
+		for (int32 K = 0; K < 3; ++K)
+		{
+			const FVector3d& P = Mesh.Positions[Mesh.Indices[3 * T + K]];
+			const FVector3d& Q = Mesh.Positions[Mesh.Indices[3 * T + (K + 1) % 3]];
+			Longest2 = FMath::Max(Longest2, FVector3d::DistSquared(P, Q));
+			const FVector3d E1 = (Q - P).GetSafeNormal();
+			const FVector3d E2 = (Mesh.Positions[Mesh.Indices[3 * T + (K + 2) % 3]] - P).GetSafeNormal();
+			Smallest = FMath::Min(Smallest, FMath::Acos(FMath::Clamp(E1 | E2, -1.0, 1.0)));
+		}
+		if (Smallest >= MinRad) continue;
+		++Needles;
+		const FVector3d& A = Mesh.Positions[Mesh.Indices[3 * T]];
+		const double TwiceArea = ((Mesh.Positions[Mesh.Indices[3 * T + 1]] - A) ^ (Mesh.Positions[Mesh.Indices[3 * T + 2]] - A)).Size();
+		Slivers += Longest2 > 0.0 && TwiceArea / FMath::Sqrt(Longest2) < Thin;
+	}
+	const double Share = Mesh.NumTriangles() ? double(Slivers) / Mesh.NumTriangles() : 0.0;
+	Judge(TEXT("slivers"), Share <= Options.MaxSliverShare, FString::Printf(TEXT("%.1f%% of triangles are slivers: under %.2f degrees and under %.4f cm across (allowed %.1f%%)"),
+		100.0 * Share, Options.MinAngleDeg, Thin, 100.0 * Options.MaxSliverShare));
+	Out->SetNumberField(TEXT("sliverShare"), Share);
+	Out->SetNumberField(TEXT("needles"), Needles);
+}
+
+void AuditThickness(const McpSpatial::FMesh& Mesh, const TArray<FVector3d>& Points, const TArray<FVector3d>& Normals, double Diagonal, const FAuditOptions& Options,
+	FMcpRuleJudge& Judge, const TSharedPtr<FJsonObject>& Out)
+{
+	UE::Geometry::FDynamicMesh3 Dyn;
+	for (const FVector3d& P : Mesh.Positions) Dyn.AppendVertex(P);
+	for (int32 T = 0; T < Mesh.NumTriangles(); ++T) Dyn.AppendTriangle(Mesh.Indices[3 * T], Mesh.Indices[3 * T + 1], Mesh.Indices[3 * T + 2]);
+	UE::Geometry::FDynamicMeshAABBTree3 Tree(&Dyn);
+	double Thinnest = TNumericLimits<double>::Max();
+	FVector3d ThinAt = FVector3d::ZeroVector;
+	int32 Thin = 0;
+	const double Eps = 1e-4 * FMath::Max(Diagonal, 1.0);
+	for (int32 I = 0; I < Points.Num(); ++I)
+	{
+		const FRay3d Ray(Points[I] - Normals[I] * Eps, -Normals[I]);
+		double Hit = TNumericLimits<double>::Max();
+		int32 HitTri = INDEX_NONE;
+		if (!Tree.FindNearestHitTriangle(Ray, Hit, HitTri)) continue;
+		const double Depth = Hit + Eps;
+		if (Depth < Thinnest)
+		{
+			Thinnest = Depth;
+			ThinAt = Points[I];
+		}
+		if (Depth < Options.MinThickness && Thin++ < 4)
+		{
+			Judge(TEXT("thickness"), false, FString::Printf(TEXT("the wall at %s is %.3f cm thick (at least %.3f asked)"), *AuditAt(Points[I]), Depth, Options.MinThickness));
+		}
+	}
+	Judge(TEXT("thickness"), Thin == 0, FString::Printf(TEXT("%d of %d samples are thinner than %.3f cm"), Thin, Points.Num(), Options.MinThickness));
+	if (Thinnest < TNumericLimits<double>::Max())
+	{
+		Out->SetNumberField(TEXT("thinnest"), Thinnest);
+		Out->SetArrayField(TEXT("thinnestAt"), AuditVec(ThinAt));
+	}
+}
+} // namespace McpHardSurface

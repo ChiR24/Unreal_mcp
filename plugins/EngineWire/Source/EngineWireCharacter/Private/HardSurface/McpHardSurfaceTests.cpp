@@ -1,0 +1,166 @@
+// Copyright (c) 2025 EngineWire Contributors
+
+#include "HardSurface/McpHardSurface.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Dom/JsonObject.h"
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpHardSurfaceTest, "EngineWire.Character.HardSurface", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+namespace
+{
+McpHardSurface::FCage HsCube(double Sharpness)
+{
+	McpHardSurface::FCage Cage;
+	for (int32 I = 0; I < 8; ++I) Cage.Vertices.Add(FVector3d((I & 1) ? 1 : -1, (I & 2) ? 1 : -1, (I & 4) ? 1 : -1));
+	// Counter-clockwise from outside.
+	Cage.Faces = {{0, 2, 3, 1}, {4, 5, 7, 6}, {0, 1, 5, 4}, {2, 6, 7, 3}, {0, 4, 6, 2}, {1, 3, 7, 5}};
+	if (Sharpness > 0.0)
+	{
+		for (const TArray<int32>& Face : Cage.Faces)
+		{
+			for (int32 I = 0; I < 4; ++I)
+			{
+				const int32 A = Face[I], B = Face[(I + 1) % 4];
+				Cage.EdgeSharpness.Add(A < B ? TPair<int32, int32>(A, B) : TPair<int32, int32>(B, A), Sharpness);
+			}
+		}
+	}
+	return Cage;
+}
+
+double HsVolume(const McpSpatial::FMesh& Mesh)
+{
+	double V = 0.0;
+	for (int32 T = 0; T < Mesh.NumTriangles(); ++T)
+	{
+		V += (Mesh.Positions[Mesh.Indices[3 * T]] | (Mesh.Positions[Mesh.Indices[3 * T + 1]] ^ Mesh.Positions[Mesh.Indices[3 * T + 2]])) / 6.0;
+	}
+	return V;
+}
+} // namespace
+
+bool FMcpHardSurfaceTest::RunTest(const FString& Parameters)
+{
+	using namespace McpHardSurface;
+	FString Problem;
+	TestTrue(TEXT("the cube cage is closed and oriented"), CheckCage(HsCube(0.0), Problem));
+	McpHardSurface::FCage Open = HsCube(0.0);
+	Open.Faces.Pop();
+	TestFalse(TEXT("a cage with a face missing is refused"), CheckCage(Open, Problem));
+
+	// Infinitely sharp creases on every edge keep the cube exactly.
+	const McpSpatial::FMesh Sharp = SubdivideCage(HsCube(1e9), 3);
+	TestTrue(TEXT("a fully creased cube keeps its volume"), FMath::IsNearlyEqual(HsVolume(Sharp), 8.0, 1e-9));
+	// Smooth refinement shrinks the cube inside itself, stays closed and symmetric.
+	const McpSpatial::FMesh Smooth = SubdivideCage(HsCube(0.0), 3);
+	// Known answer: three smooth levels of the 2 cm cube, each quad fanned from its first corner, enclose 2.66462478968
+	// (an independent Catmull-Clark in Python gives 3.3333, 2.8009, 2.6646 for one, two and three levels).
+	FCage Three = HsCube(0.0);
+	for (int32 L = 0; L < 3; ++L) Three = CatmullClarkStep(Three);
+	double FanVolume = 0.0;
+	for (const TArray<int32>& Face : Three.Faces)
+	{
+		for (int32 I = 1; I + 1 < Face.Num(); ++I)
+		{
+			FanVolume += (Three.Vertices[Face[0]] | (Three.Vertices[Face[I]] ^ Three.Vertices[Face[I + 1]])) / 6.0;
+		}
+	}
+	TestTrue(TEXT("three smooth levels match the reference volume"), FMath::IsNearlyEqual(FanVolume, 2.6646247896794604, 1e-9));
+	const double SmoothVolume = HsVolume(Smooth);
+	TestTrue(TEXT("a smooth cube shrinks inside its cage"), SmoothVolume > 2.5 && SmoothVolume < 2.8);
+	const McpSpatial::FTopology SmoothTopology = McpSpatial::Analyze(Smooth, 1e-9, true);
+	TestTrue(TEXT("the smooth cube is a closed manifold"), SmoothTopology.bManifold && SmoothTopology.SelfIntersections == 0);
+	TestEqual(TEXT("three levels make 6 * 4^3 quads"), Smooth.NumTriangles(), 2 * 6 * 64);
+	// Sharpness one: the first level takes the crease rules, the second the smooth ones (DeRose 1998).
+	const FCage OneLevelSharp = CatmullClarkStep(HsCube(1e9));
+	const FCage OneLevelS1 = CatmullClarkStep(HsCube(1.0));
+	bool bSame = true;
+	for (int32 I = 0; I < OneLevelSharp.Vertices.Num(); ++I) bSame &= FVector3d::DistSquared(OneLevelSharp.Vertices[I], OneLevelS1.Vertices[I]) < 1e-20;
+	TestTrue(TEXT("sharpness 1 refines like a crease once"), bSame);
+	TestEqual(TEXT("and leaves no sharpness after"), OneLevelS1.EdgeSharpness.Num(), 0);
+	// Sharpness one half: an edge point lies half way between the smooth and the crease rule.
+	const FCage OneLevelSmooth = CatmullClarkStep(HsCube(0.0));
+	const FCage OneLevelHalf = CatmullClarkStep(HsCube(0.5));
+	const int32 FirstEdgePoint = 8;
+	TestTrue(TEXT("sharpness 0.5 blends the edge rules evenly"),
+		FVector3d::DistSquared(OneLevelHalf.Vertices[FirstEdgePoint], (OneLevelSmooth.Vertices[FirstEdgePoint] + OneLevelSharp.Vertices[FirstEdgePoint]) * 0.5) < 1e-20);
+
+	// Exact distances.
+	FPart Box;
+	Box.Shape = EShape::Box;
+	Box.Size = FVector3d(2.0);
+	FInstance None;
+	TestTrue(TEXT("box distance outside a face"), FMath::IsNearlyEqual(PrimitiveDistance(Box, None, FVector3d(3, 0, 0)), 2.0, 1e-12));
+	TestTrue(TEXT("box distance past a corner"), FMath::IsNearlyEqual(PrimitiveDistance(Box, None, FVector3d(2, 2, 2)), FMath::Sqrt(3.0), 1e-12));
+	TestTrue(TEXT("box distance inside"), FMath::IsNearlyEqual(PrimitiveDistance(Box, None, FVector3d(0.5, 0, 0)), -0.5, 1e-12));
+	FPart Prism;
+	Prism.Shape = EShape::Prism;
+	Prism.Profile = {FVector2d(-1, -1), FVector2d(1, -1), FVector2d(1, 1), FVector2d(-1, 1)};
+	Prism.Height = 2.0;
+	bool bPrismIsBox = true;
+	for (const FVector3d& P : {FVector3d(3, 0, 0), FVector3d(2, 2, 2), FVector3d(0.5, 0.2, -0.1), FVector3d(0, 0, 5)})
+	{
+		bPrismIsBox &= FMath::IsNearlyEqual(PrimitiveDistance(Prism, None, P), PrimitiveDistance(Box, None, P), 1e-9);
+	}
+	TestTrue(TEXT("a square prism is the box"), bPrismIsBox);
+
+	// Tessellation within its tolerance.
+	double Chord = 0.0;
+	const McpSpatial::FMesh Cylinder = MakeCylinder(20.0, 50.0, 0.05, Chord);
+	TestTrue(TEXT("cylinder chord error within tolerance"), Chord <= 0.05 + 1e-9);
+	const McpSpatial::FTopology CylinderTopology = McpSpatial::Analyze(Cylinder, 1e-9, true);
+	TestTrue(TEXT("the cylinder is a closed manifold"), CylinderTopology.bManifold);
+	double BevelChord = 0.0;
+	const McpSpatial::FMesh Rounded = MakeBox(FVector3d(100, 60, 40), 8.0, 0.05, BevelChord);
+	TestTrue(TEXT("the rounded box is a closed manifold"), McpSpatial::Analyze(Rounded, 1e-9, true).bManifold);
+	TestTrue(TEXT("rounded box chord error near tolerance"), BevelChord < 0.1);
+
+	// A block with a hole drilled through, through Manifold, then audited against its program.
+	TSharedPtr<FJsonObject> Json = MakeShared<FJsonObject>();
+	TArray<TSharedPtr<FJsonValue>> Parts;
+	TSharedPtr<FJsonObject> Block = MakeShared<FJsonObject>();
+	Block->SetStringField(TEXT("shape"), TEXT("box"));
+	TSharedPtr<FJsonObject> Size = MakeShared<FJsonObject>();
+	Size->SetNumberField(TEXT("x"), 100);
+	Size->SetNumberField(TEXT("y"), 100);
+	Size->SetNumberField(TEXT("z"), 100);
+	Block->SetObjectField(TEXT("size"), Size);
+	Block->SetNumberField(TEXT("bevel"), 5.0);
+	Parts.Add(MakeShared<FJsonValueObject>(Block));
+	TSharedPtr<FJsonObject> Hole = MakeShared<FJsonObject>();
+	Hole->SetStringField(TEXT("shape"), TEXT("cylinder"));
+	Hole->SetStringField(TEXT("op"), TEXT("subtract"));
+	Hole->SetNumberField(TEXT("radius"), 20.0);
+	Hole->SetNumberField(TEXT("height"), 140.0);
+	Parts.Add(MakeShared<FJsonValueObject>(Hole));
+	Json->SetArrayField(TEXT("parts"), Parts);
+	FProgram Program;
+	FString Why, Code;
+	TestTrue(TEXT("the program parses"), ParseProgram(Json, Program, Why, Code));
+	TArray<FInstance> Instances;
+	TestTrue(TEXT("the program expands"), Expand(Program, Instances, Why, Code));
+	McpSpatial::FMesh Built;
+	TSharedPtr<FJsonObject> Stats;
+	TestTrue(TEXT("the chain evaluates through Manifold"), Evaluate(Program, Instances, false, Built, Stats, Why, Code));
+	FAuditOptions Options;
+	Options.VolumeSamples = 20000;
+	Options.MinThickness = 10.0;
+	const TSharedPtr<FJsonObject> Proof = Audit(Built, &Program, Instances, Options);
+	TestEqual(TEXT("the drilled block passes its audit"), Proof->GetStringField(TEXT("verdict")), FString(TEXT("pass")));
+	// Audited against the block alone, the hole is solid the program does not have.
+	FProgram Solid = Program;
+	Solid.Parts.SetNum(1);
+	TArray<FInstance> SolidInstances;
+	Expand(Solid, SolidInstances, Why, Code);
+	const TSharedPtr<FJsonObject> Wrong = Audit(Built, &Solid, SolidInstances, Options);
+	TestEqual(TEXT("the drilled block fails against an undrilled program"), Wrong->GetStringField(TEXT("verdict")), FString(TEXT("fail")));
+	TestTrue(TEXT("and the solid rule names it"), Wrong->GetObjectField(TEXT("rules"))->GetObjectField(TEXT("program_solid"))->GetNumberField(TEXT("failed")) > 0);
+	// Walls thinner than asked fail thickness.
+	Options.MinThickness = 40.0;
+	const TSharedPtr<FJsonObject> Thin = Audit(Built, &Program, Instances, Options);
+	TestTrue(TEXT("a 30 cm wall fails a 40 cm minimum"), Thin->GetObjectField(TEXT("rules"))->GetObjectField(TEXT("thickness"))->GetNumberField(TEXT("failed")) > 0);
+	return true;
+}
+#endif

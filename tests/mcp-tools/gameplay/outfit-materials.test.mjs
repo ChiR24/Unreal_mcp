@@ -60,7 +60,7 @@ const testCases = [
     { path: `${R}.results.0.isValid`, equals: false, label: 'the Blueprint is flagged' },
     { path: `${R}.results.0.materialUsage.0.usage`, equals: 'SkeletalMesh', label: 'the skeletal mesh usage' },
     { path: `${R}.results.0.materialUsage.0.component`, includes: 'SetMaterial', label: 'on the node that sets it (its title: SetMaterial on 5.8)' }] },
-  { scenario: 'ACTION: the same code written again sets it back', toolName: 'manage_blueprint', arguments: { action: 'write_graph_from_code', blueprintPath: BP, code: SET_C }, expected: 'success', assertions: [
+  { scenario: 'ACTION: the same code written again sets it back', toolName: 'manage_blueprint', arguments: { action: 'write_graph_from_code', replace: true, blueprintPath: BP, code: SET_C }, consent: { capability: 'blueprint.write_graph_from_code', acknowledge: 'explicit' }, expected: 'success', assertions: [
     { path: `${R}.materialUsageSet`, includes: MI('MI_Outfit_C'), label: 'flagged again' }] },
 
   { scenario: 'ACTION: a graph batch that puts a fourth outfit on gives it the usage too', toolName: 'manage_blueprint', arguments: { action: 'build_graph', blueprintPath: BP, graphName: 'EventGraph', operations: [

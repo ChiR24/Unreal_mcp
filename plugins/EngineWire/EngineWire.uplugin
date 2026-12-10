@@ -152,6 +152,26 @@
       ]
     },
     {
+      "Name": "EngineWireModularRig",
+      "Type": "Editor",
+      "LoadingPhase": "None",
+      "PlatformAllowList": [
+        "Win64",
+        "Mac",
+        "Linux"
+      ]
+    },
+    {
+      "Name": "EngineWireFullBodyIK",
+      "Type": "Editor",
+      "LoadingPhase": "None",
+      "PlatformAllowList": [
+        "Win64",
+        "Mac",
+        "Linux"
+      ]
+    },
+    {
       "Name": "EngineWireRendering",
       "Type": "Editor",
       "LoadingPhase": "None",

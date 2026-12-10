@@ -192,6 +192,11 @@ bool UEngineWireSubsystem::HandleAddPhysicsConstraint(
         {
             ApplyMcpConstraintLimits(Constraint->DefaultInstance, *LimitsObj);
         }
+        // A constraint template saves its default profile over the instance's limits (PhysicsConstraintTemplate.cpp
+        // Serialize): without this the limits were gone once the asset was saved and loaded.
+#if WITH_EDITOR
+        Constraint->SetDefaultProfile(Constraint->DefaultInstance);
+#endif
 
         PhysicsAsset->UpdateBodySetupIndexMap();
     }
@@ -254,6 +259,9 @@ bool UEngineWireSubsystem::HandleConfigureConstraintLimits(
         const TSharedPtr<FJsonObject>* LimitsObj = nullptr;
         const bool bHasLimits = Payload->TryGetObjectField(TEXT("limits"), LimitsObj) && LimitsObj;
         ApplyMcpConstraintLimits(Constraint->DefaultInstance, bHasLimits ? *LimitsObj : Payload);
+#if WITH_EDITOR
+        Constraint->SetDefaultProfile(Constraint->DefaultInstance); // saved over the instance's otherwise
+#endif
     }
     Result->SetStringField(TEXT("bodyA"), BodyA);
     Result->SetStringField(TEXT("bodyB"), BodyB);

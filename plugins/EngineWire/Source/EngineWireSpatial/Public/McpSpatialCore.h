@@ -95,11 +95,21 @@ struct FResult
 /** Measures the mesh: holes, fins, flipped faces, repeats, shells, volume, genus, optionally crossing triangles. */
 ENGINEWIRESPATIAL_API FTopology Analyze(const FMesh& Mesh, double WeldTolerance, bool bCheckSelfIntersections);
 
+/**
+ * The pairs of triangles that cross each other (sharing no corner once positions within WeldTolerance are welded), by
+ * the mesh's own triangle indices, at most MaxPairs. The same BVH sweep and exact test Analyze counts with.
+ */
+ENGINEWIRESPATIAL_API TArray<TPair<int32, int32>> CrossingTriangles(const FMesh& Mesh, double WeldTolerance, int32 MaxPairs = 100000);
+
 /** Whether Manifold accepts the mesh as it is (coincident open edges merged). */
 ENGINEWIRESPATIAL_API FResult Validate(const FMesh& Mesh);
 
-/** Operand[0] op1 Operand[1] op2 ... through Manifold. Every operand must carry the same corner attributes. */
-ENGINEWIRESPATIAL_API FResult Boolean(TArrayView<const FBoolOperand> Operands);
+/**
+ * Operand[0] op1 Operand[1] op2 ... through Manifold. Every operand must carry the same corner attributes. Tolerance > 0:
+ * geometry closer than that counts as one (coplanar to within it is coplanar, slivers thinner are collapsed); 0 keeps
+ * Manifold's own precision (exact, with symbolic perturbation).
+ */
+ENGINEWIRESPATIAL_API FResult Boolean(TArrayView<const FBoolOperand> Operands, double Tolerance = 0.0);
 
 /** The union of a manifold mesh's own shells (overlapping parts after an append or array become one surface). */
 ENGINEWIRESPATIAL_API FResult SelfUnion(const FMesh& Mesh);

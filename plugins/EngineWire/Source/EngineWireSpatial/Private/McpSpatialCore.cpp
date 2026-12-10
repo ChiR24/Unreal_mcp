@@ -183,7 +183,7 @@ FResult Validate(const FMesh& Mesh)
     }
 }
 
-FResult Boolean(TArrayView<const FBoolOperand> Operands)
+FResult Boolean(TArrayView<const FBoolOperand> Operands, double Tolerance)
 {
     for (int32 I = 0; I < Operands.Num(); ++I)
     {
@@ -205,7 +205,7 @@ FResult Boolean(TArrayView<const FBoolOperand> Operands)
                  : Operands[I].Op == EBoolOp::Difference ? ewspatial::BoolOp::Difference : ewspatial::BoolOp::Intersection;
             Core.push_back(O);
         }
-        return FromCore(ewspatial::Boolean(Core));
+        return FromCore(ewspatial::Boolean(Core, Tolerance));
     }
     catch (...)
     {
