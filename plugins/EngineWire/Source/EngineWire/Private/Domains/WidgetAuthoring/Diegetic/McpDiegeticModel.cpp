@@ -21,6 +21,7 @@
 #include "Components/Border.h"
 #include "Components/Button.h"
 #include "Components/TextBlock.h"
+#include "Engine/UserInterfaceSettings.h"
 #include "WidgetBlueprint.h"
 
 namespace McpDiegetic {
@@ -87,7 +88,20 @@ bool ReadSpec(const TSharedPtr<FJsonObject> &Payload, FSpec &Out, FString &OutWh
     OutWhy = FString::Printf(TEXT("facing '%s' is not fixed, camera_yaw or camera"), *Facing);
     return false;
   }
-  Out.Facing = Found->Value;
+  const FString Space = GetJsonStringField(Payload, TEXT("space"), TEXT("world"));
+  Out.bScreen = Space == TEXT("screen");
+  if (!Out.bScreen && Space != TEXT("world")) {
+    OutWhy = FString::Printf(TEXT("space '%s' is not world or screen"), *Space);
+    return false;
+  }
+  // A panel on the screen faces it and keeps its size: what turns or sizes one in the world would be dropped unsaid.
+  for (const TCHAR *Field : {TEXT("facing"), TEXT("rotation"), TEXT("maxWidth"), TEXT("fieldOfView"), TEXT("cameraAspectRatio"), TEXT("cameraBlueprintPath")}) {
+    if (Out.bScreen && Payload->HasField(Field)) {
+      OutWhy = FString::Printf(TEXT("%s turns or sizes a panel in the world; space screen draws it on the screen at its draw size, facing the player"), Field);
+      return false;
+    }
+  }
+  Out.Facing = Out.bScreen ? EFacing::Fixed : Found->Value;
   FVector Turn(0, 0, 0);
   if (!ReadVector(Payload, TEXT("offset"), Out.Offset, OutWhy) || !ReadVector(Payload, TEXT("rotation"), Turn, OutWhy)) {
     return false;
@@ -175,6 +189,8 @@ double TextPixels(double Points, double Scale, double Distance, const FOptics &O
 }
 double ScaleFor(double Points, double Pixels, double Distance, const FOptics &Optics, FIntPoint Screen) { return Pixels / TextPixels(Points, 1.0, Distance, Optics, Screen); }
 double LegibleTo(double Points, double Scale, double Pixels, const FOptics &Optics, FIntPoint Screen) { return TextPixels(Points, Scale, 1.0, Optics, Screen) / Pixels; }
+double DpiScale(FIntPoint Screen) { return GetDefault<UUserInterfaceSettings>()->GetDPIScaleBasedOnSize(Screen); }
+double ScreenTextPixels(double Points, FIntPoint Screen) { return Points * SlateUnitsPerPoint * DpiScale(Screen); }
 
 FTextScan ReadTexts(const UWidgetBlueprint &Widget) {
   FTextScan Out;

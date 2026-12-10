@@ -4,6 +4,7 @@
 #include "MCP/Transport/McpNativeTransport.h"
 #include "Foundation/BridgeHelpers/Security/McpSecretMask.h"
 #include "Core/Journal/McpChangeJournal.h"
+#include "Core/Journal/McpChangeJournalState.h"
 #include "Core/Requests/McpInflightLedger.h"
 #include "Core/Requests/McpRequestOriginRegistry.h"
 #include "Core/Requests/McpResponseCaptureRegistry.h"
@@ -83,10 +84,16 @@ void UEngineWireSubsystem::SendAutomationResponse(
     using namespace EngineWireSubsystemResponse;
     // A batch running this handler in-process wants the reply as data, not on a wire. A script awaiting a step that
     // answers later also learns whether it came inside a request's brackets (what made it was attributed) and the errors
-    // the engine logged in them.
+    // the engine logged in them, and the warnings when those brackets are its own: in its script's, the script's reply
+    // has them.
     FMcpResponseCaptureRegistry& Capture = FMcpResponseCaptureRegistry::Get();
-    if (Capture.IsCapturing(RequestId) && Capture.TryCapture(RequestId, bSuccess, Message, Result, ErrorCode,
-        bProcessingAutomationRequest, bProcessingAutomationRequest ? GetCapturedErrorMessages() : TArray<FString>())) { return; }
+    if (Capture.IsCapturing(RequestId))
+    {
+        const bool bOwnBrackets = bProcessingAutomationRequest && McpChangeJournal::JournalState().RequestId == RequestId;
+        if (Capture.TryCapture(RequestId, bSuccess, Message, Result, ErrorCode, bProcessingAutomationRequest,
+                               bProcessingAutomationRequest ? GetCapturedErrorMessages() : TArray<FString>(),
+                               bOwnBrackets ? GetCapturedWarningMessages() : TArray<FString>())) { return; }
+    }
     // A reply sent inside the handler's still-open transaction waits until the handler returns (McpUndoLedger::Hold).
     if (McpUndoLedger::Hold(RequestId, [this, TargetSocket, RequestId, bSuccess, Message, Result, ErrorCode, Origin]()
         { SendAutomationResponse(TargetSocket, RequestId, bSuccess, Message, Result, ErrorCode, Origin); })) { return; }

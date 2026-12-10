@@ -85,7 +85,7 @@ bool ReadMoodTags(const FRig &Rig, FMood &Out, double &OutElevation);
 // One frame of the view, measured.
 struct FFrame {
   double LogAverage = 0;     // display-linear log-average luminance of the final frame
-  double Clipped = 0, Crushed = 0; // shares of the surfaces in the final frame at white or at black
+  double Clipped = 0, Crushed = 0; // shares of the surfaces in the final frame with a channel at its top, or black
   double Ratio = 0;          // median of (key + fill) / fill over lit pixels; 0: no lit pixels
   double KeyOverFill = 0;    // median of key / fill over lit pixels: what the fill must be scaled by
   double LitShare = 0;       // share of the frame the key lights
@@ -104,8 +104,15 @@ bool MeasureRatio(UWorld &World, FRig &Rig, const FView &View, FFrame &Out);
 double Cct(const FLinearColor &LinearRgb);
 // Middle grey 0.18, Key stops up.
 inline double KeyTarget(double Key) { return 0.18 * FMath::Pow(2.0, Key); }
+// The audit's bounds: the frame within a third of a stop of the key, at most 1% of the surfaces in view clipped.
+constexpr double KeyToleranceStops = 1.0 / 3.0;
+constexpr double MaxClippedShare = 0.01;
 // Sets the volume to manual exposure and solves its bias until the frame's log-average sits at Key; returns the stops off.
 double SolveExposure(UWorld &World, FRig &Rig, const FView &View, double Key, int32 &OutRenders);
+// Where the frame at the key clips more surfaces than the audit allows, lowers the bias within the key's tolerance to the
+// brightest exposure that clips no more than that; returns the stops then off the key (Off unchanged where nothing had
+// to move). OutClipped: the share clipped as left; false when no exposure in the band holds it (the key's bias kept).
+bool HoldClipping(UWorld &World, FRig &Rig, const FView &View, double Key, double &Off, double &OutClipped, int32 &OutRenders);
 // Draws the level viewport a few frames so the real-time sky capture and the lighting settle after a change.
 void Settle(UWorld &World);
 

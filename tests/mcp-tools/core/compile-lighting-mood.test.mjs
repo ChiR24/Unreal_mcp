@@ -106,6 +106,7 @@ const testCases = [
   { scenario: 'AUDIT: the hand-set exposure fails', toolName: 'build_environment', arguments: { action: 'audit_lighting_mood', mood: 'dawn', ...VIEW }, expected: 'success', timeoutMs: 300000, assertions: [
     { path: `${R}.verdict`, equals: 'fail', label: 'fail' },
     { path: `${R}.rules.exposure.failed`, equals: true, label: 'off its key' },
+    { path: `${R}.rules.clipping.detail`, includes: 'a colour channel at its top', label: 'clipping is told as a channel at its top' },
   ] },
   { scenario: 'ERROR: no golden hour at the pole in June', toolName: 'build_environment', arguments: { action: 'compile_lighting_mood', mood: 'golden_hour', latitude: 89.9, date: '2026-06-21' }, expected: 'error|MOOD_UNREACHABLE' },
   { scenario: 'ERROR: an unknown mood', toolName: 'build_environment', arguments: { action: 'compile_lighting_mood', mood: 'teatime' }, expected: 'error' },

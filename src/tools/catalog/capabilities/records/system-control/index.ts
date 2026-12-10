@@ -5,6 +5,7 @@ import { type CapabilityRecordSource } from '../../model.js';
 
 import { BUDGET_RECORDS } from './budgets.js';
 import { CONSOLE_RECORDS } from './console.js';
+import { CPP_SOURCE_RECORDS } from './cpp-source.js';
 import { GAME_FEATURE_RECORDS } from './game-features.js';
 import { INSIGHTS_RECORDS } from './insights.js';
 import { LEDGER_RECORDS } from './ledger.js';
@@ -31,6 +32,7 @@ export const SYSTEM_CONTROL_UNFOLDED_SOURCES: readonly CapabilityRecordSource[] 
   ...BUDGET_RECORDS,
   ...RESIDENCY_RECORDS,
   ...SYSTEM_OPS_RECORDS,
+  ...CPP_SOURCE_RECORDS,
   ...SAVE_SYSTEM_RECORDS,
   ...PLUGIN_RECORDS,
   ...GAME_FEATURE_RECORDS,
