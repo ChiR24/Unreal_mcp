@@ -137,7 +137,13 @@ bool MakeProfile(const TSharedPtr<FJsonObject>& Payload, FProfile& Out, FString&
 	Out.SpeedCmS = FMath::Clamp(GetJsonNumberField(Payload, TEXT("speedCmS"), Out.SpeedCmS), 10.0, 10000.0);
 	Out.SpeedVariance = FMath::Clamp(GetJsonNumberField(Payload, TEXT("speedVariance"), Out.SpeedVariance), 0.0, 1.0);
 	Out.TurnRadiusCm = FMath::Clamp(GetJsonNumberField(Payload, TEXT("turnRadiusCm"), Out.TurnRadiusCm), 0.0, 100000.0);
-	Out.Mesh = GetJsonStringField(Payload, TEXT("mesh"), Out.Mesh);
+	// The scale shapes the engine's basic cylinder or cube into a walker or a car; a mesh of the caller's own (a character
+	// drawn as a static mesh) was stretched by it to 1.8 times its height. It is drawn at its own size.
+	if (Payload->HasTypedField<EJson::String>(TEXT("mesh")))
+	{
+		Out.Mesh = GetJsonStringField(Payload, TEXT("mesh"), Out.Mesh);
+		Out.MeshScale = FVector::OneVector;
+	}
 	return true;
 }
 
