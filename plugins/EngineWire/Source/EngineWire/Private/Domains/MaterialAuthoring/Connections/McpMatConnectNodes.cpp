@@ -45,6 +45,10 @@ bool HandleConnectNodes(UEngineWireSubsystem* Bridge, const FString& RequestId, 
     // The record publishes the target pin as targetPin; inputName is the name it had before.
     InputName = McpGetFirstStringField(Payload, {TEXT("inputName"), TEXT("targetPin")});
     Payload->TryGetStringField(TEXT("sourcePin"), SourcePin);
+    if (McpRefuseNameHoldingNul(Bridge, RequestId, Socket, {{TEXT("sourceNodeId"), SourceNodeId}, {TEXT("targetNodeId"), TargetNodeId},
+                                                            {TEXT("targetPin (inputName)"), InputName}, {TEXT("sourcePin"), SourcePin}})) {
+      return true;
+    }
 
     UMaterialExpression *SourceExpr = FIND_EXPR_IN_HOST(SourceNodeId);
     if (!SourceExpr) {
