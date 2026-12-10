@@ -70,7 +70,7 @@ Each builder writes its result; most also answer the verdict of the matching aud
 - **Hybrid search**: BM25F plus a dense encoder and a cross-encoder shipped as int8 weights; a request that describes what it wants rather than naming it is ranked with weights fitted to such requests; search takes a `goal`, an `intent` filter and groups first pages by intent. CamelCase names read the same typed whole or spaced (#701).
 - **Layout learning**: `learn_layout_style` and `suggest_companions` name what usually goes with a placed prop.
 - **Grammars for local models**: describe returns a GBNF or JSON Schema grammar for a capability's execute call.
-- **Agents sharing one editor**: `lease`, `agent_changes` and `rollback_agent`, which leaves an actor that someone else edited since and names it as a conflict.
+- **Agents sharing one editor**: `lease`, `agent_changes` and `rollback_agent`, which leaves an actor that someone else edited since and names it as a conflict; `unsavedBy` and `changes_since` name the client behind each unsaved package or change.
 - **Replies**: a missing asset names up to five near ones (`similarAssets`); `list_content_sources` says why each missing root is missing (`missingRootReasons`); long replies page at about 5,000 characters; writes answer `before`; `options.select`, `omit`, `maxReplyChars` and richer `expect` terms; `reprove` re-runs only the audits a change touched; a call that failed the same way three times is refused `REPEATED_FAILURE`.
 - **Subscriptions**: `subscriptions/listen` and `resources/subscribe` deliver `ue://changes` updates.
 - **Capabilities from other plugins**: `IEngineWireCapabilityProvider`, for plugins listed under **Trusted Extension Providers**; `samples/extension-provider` shows how.
@@ -166,10 +166,10 @@ Each builder writes its result; most also answer the verdict of the matching aud
 | Metric | Count |
 |--------|-------|
 | Diff range | `v0.6.1-beta-b..dev` |
-| Commits | 667 (524 without merge commits) |
-| Files changed | 4,379 (4,055 hand-written, not counting generated files, vendored third-party source or the search model files) |
-| Insertions / deletions | 468,965 / 238,985 (hand-written: 282,104 / 56,797; vendored clingo and Manifold: 152,503 / 0; search model files: 30,797 / 0; generated files: 3,561 / 182,188, nearly all of it the TypeScript registry that is no longer tracked) |
-| Hand-written C++ in the plugins | 216,543 / 37,407 in 3,056 files, plus 25,279 / 279 in 293 C++ test files |
+| Commits | 676 (530 without merge commits) |
+| Files changed | 4,383 (4,059 hand-written, not counting generated files, vendored third-party source or the search model files) |
+| Insertions / deletions | 469,589 / 239,013 (hand-written: 282,725 / 56,825; vendored clingo and Manifold: 152,503 / 0; search model files: 30,797 / 0; generated files: 3,564 / 182,188, nearly all of it the TypeScript registry that is no longer tracked) |
+| Hand-written C++ in the plugins | 216,948 / 37,422 in 3,058 files, plus 25,450 / 279 in 295 C++ test files |
 | Capability records | 728 (was 489; 240 new, 1 folded into another) |
 | Callable `{tool, action}` pairs | 1,911 (was 1,658) |
 | C++ domain directories | 55 in the core module, 11 in the domain packs |
