@@ -4,6 +4,7 @@
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
 #include "Core/Requests/McpResponseCaptureRegistry.h"
+#include "Core/Security/McpPrequeueGate.h"
 #include "McpConnectionManager.h"
 #include "Transport/WebSocket/McpBridgeWebSocket.h"
 
@@ -180,6 +181,26 @@ bool FMcpAutomationSaturationRecoveryTest::RunTest(const FString &Parameters) {
   constexpr int32 SessionCap =
       FMcpQueueFairnessState::MaxPendingRequestsPerSession;
   const FString SessionKey = TEXT("native:sessionA");
+  // A native call reaches the queue only past the gate, which keeps its caller until the call ends, and dispatch
+  // refuses one with none on record (McpProcessRequest.cpp): this caller stands in for the gate's.
+  TArray<FString> Ids = {TEXT("sat-over"), TEXT("other-0"), TEXT("sat-after")};
+  for (int32 Index = 0; Index < SessionCap; ++Index)
+  {
+    Ids.Add(FString::Printf(TEXT("sat-%d"), Index));
+  }
+  FMcpCapabilityPrincipal Caller;
+  Caller.Identity = TEXT("test:saturation");
+  Caller.Scopes = {EMcpCapabilityScope::Admin};
+  for (const FString &Id : Ids)
+  {
+    McpPrequeueGate::RememberRequestPrincipal(Id, Caller);
+  }
+  ON_SCOPE_EXIT {
+    for (const FString &Id : Ids)
+    {
+      McpPrequeueGate::ForgetRequestPrincipal(Id);
+    }
+  };
   for (int32 Index = 0; Index < SessionCap; ++Index)
   {
     TestEqual(

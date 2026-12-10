@@ -13,6 +13,7 @@
 
 #include "IPythonScriptPlugin.h"
 #include "Modules/ModuleManager.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 namespace McpSystemControlHandlers {
 
@@ -20,6 +21,10 @@ bool HandleExecutePython(UEngineWireSubsystem* Self,
                          const FString& RequestId,
                          const TSharedPtr<FJsonObject>& Payload,
                          FSystemControlSocket RequestingSocket) {
+  if (McpCapabilityPrincipal::ActiveRequestIsPathRestricted()) { // no path prefix holds a script
+    Self->SendAutomationError(RequestingSocket, RequestId, TEXT("Python reaches every package and file the editor can, so a caller held to path prefixes cannot run it. Nothing ran."), TEXT("PATH_NOT_PERMITTED"));
+    return true;
+  }
   FString Code;
   Payload->TryGetStringField(TEXT("code"), Code);
   FString File;
@@ -28,15 +33,9 @@ bool HandleExecutePython(UEngineWireSubsystem* Self,
   const bool bHasCode = !Code.TrimStartAndEnd().IsEmpty();
   const bool bHasFile = !File.TrimStartAndEnd().IsEmpty();
 
-  if (!bHasCode && !bHasFile) {
+  if (bHasCode == bHasFile) {
     Self->SendAutomationError(RequestingSocket, RequestId,
-                              TEXT("'code' or 'file' parameter is required"),
-                              TEXT("INVALID_ARGUMENT"));
-    return true;
-  }
-  if (bHasCode && bHasFile) {
-    Self->SendAutomationError(RequestingSocket, RequestId,
-                              TEXT("Provide either 'code' or 'file', not both"),
+                              bHasCode ? TEXT("Provide either 'code' or 'file', not both") : TEXT("'code' or 'file' parameter is required"),
                               TEXT("INVALID_ARGUMENT"));
     return true;
   }

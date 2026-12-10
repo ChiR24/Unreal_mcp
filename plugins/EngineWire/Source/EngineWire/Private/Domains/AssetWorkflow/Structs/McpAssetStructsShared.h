@@ -119,15 +119,31 @@ bool ValidateStructMembers(
     TArray<FString>& Failures);
 
 /**
+ * What the engine would refuse while adding Parsed to S, found before anything changes: a type S cannot hold (S or a
+ * struct holding it, a struct that does not compile, an exec, wildcard or delegate), a name given twice and, with
+ * bBesideExisting, a name a member of S already has. Each goes into OutFailures; true when there is none.
+ */
+bool CheckStructMembersFit(UUserDefinedStruct* S, const TArray<FParsedMember>& Parsed, bool bBesideExisting, TArray<FString>& OutFailures);
+
+/**
  * Apply the output of ValidateStructMembers to a UserDefinedStruct. The struct
  * is mutated in place; the caller owns compile/save. Returns the count of
- * members that were actually applied (will equal OutParsed.Num() unless an
- * unexpected AddVariable failure happens — those go into Failures).
+ * members that were actually applied; a member the engine would not add, or whose
+ * name another member of the struct already has, is left out and goes into Failures.
  */
 int32 ApplyParsedStructMembers(
     UUserDefinedStruct* S,
     const TArray<FParsedMember>& Parsed,
     TArray<FString>& Failures);
+
+// True when S compiled and holds exactly Expected (a copy of GetVarDesc), member for member: guid, property name, name,
+// type and default, each with its compiled property.
+bool StructHoldsMembers(UUserDefinedStruct* S, const TArray<FStructVariableDescription>& Expected);
+// Puts S's members back to Snapshot, taken before an edit, and compiles S: a cancelled transaction undoes nothing, and
+// the members an edit removed and added stayed. True when S then holds exactly the snapshot (StructHoldsMembers).
+bool RestoreStructMembers(UUserDefinedStruct* S, const TArray<FStructVariableDescription>& Snapshot);
+// The members S holds now, as VariableDescriptionToJson writes each.
+TArray<TSharedPtr<FJsonValue>> StructMembersToJson(UUserDefinedStruct* S);
 
 /**
  * add_struct_member's own contract declares a `members` array, but the handler

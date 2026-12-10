@@ -81,6 +81,11 @@ bool McpRunsOnThisEngine(const FMcpCapabilityRecord& Record)
 
 bool McpCheckAvailabilityGate(const FMcpCapabilityRecord& Record, FString& OutCode, FString& OutMessage)
 {
+	return McpCheckBuildGate(Record, OutCode, OutMessage) && McpCheckEditorStateGate(Record, OutCode, OutMessage);
+}
+
+bool McpCheckBuildGate(const FMcpCapabilityRecord& Record, FString& OutCode, FString& OutMessage)
+{
 	// An opt-in integration a person has not turned on is not part of EngineWire.
 	const FString Off = McpSwitchedOff(Record);
 	if (!Off.IsEmpty())
@@ -109,6 +114,11 @@ bool McpCheckAvailabilityGate(const FMcpCapabilityRecord& Record, FString& OutCo
 			"inspect describe_engine_roles lists every role and what was searched."), *Record.Id, *Role, *RoleWhy);
 		return false;
 	}
+	return true;
+}
+
+bool McpCheckEditorStateGate(const FMcpCapabilityRecord& Record, FString& OutCode, FString& OutMessage)
+{
 	// While Live Coding compiles, the engine marks no package dirty (MarkPackageDirty skips while a reload is active):
 	// moves, spawns and mesh swaps made then read "nothing unsaved", save_all wrote nothing, and a level load dropped them.
 	if (IsReloadActive() && !Record.Effect.Equals(TEXT("read"), ESearchCase::IgnoreCase))
