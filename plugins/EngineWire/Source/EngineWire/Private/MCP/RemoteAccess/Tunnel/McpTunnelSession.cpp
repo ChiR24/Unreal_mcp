@@ -123,6 +123,7 @@ void FMcpTunnel::OnControl(const FString& Text, EEnd& OutEnd, FString& OutError,
 	else if (Type == TEXT("reset") && Channel)
 	{
 		Channels.Remove(Conn);
+		SetConnections(Channels.Num());
 	}
 }
 
@@ -165,6 +166,7 @@ void FMcpTunnel::OpenChannel(const FJsonObject& Message)
 		return;
 	}
 	Channels.Add(Conn, MoveTemp(Channel));
+	SetConnections(Channels.Num());
 }
 
 bool FMcpTunnel::SendControl(const FString& Type, uint32 Conn, const FString& Code)
