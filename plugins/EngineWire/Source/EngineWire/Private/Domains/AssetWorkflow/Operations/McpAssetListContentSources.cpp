@@ -3,9 +3,11 @@
 #include "EngineWireSubsystem.h"
 #include "Domains/AssetWorkflow/Operations/McpAssetContentSourceRoots.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "McpFabProvider.h"
 
 #include "Dom/JsonObject.h"
 #include "HAL/FileManager.h"
+#include "HAL/PlatformMisc.h"
 
 namespace
 {
@@ -56,6 +58,42 @@ TSharedPtr<FJsonObject> DescribeEntry(const FContentSourceEntry& Entry, bool bIn
 		Json->SetNumberField(TEXT("packageCount"), PackageCount);
 	}
 	return Json;
+}
+
+/**
+ * Why a root's directory is not on this machine, from what this editor can check: an override that names nothing,
+ * a plugin the engine does not have, or an install that leaves the folder out. A caller that cannot look at the
+ * disk otherwise cannot tell a wrong path from content that was never there.
+ */
+FString MissingRootReason(const FString& Root, const FString& Dir)
+{
+	const TCHAR* Override = Root == TEXT("fabLibrary") ? TEXT("MCP_FAB_LIBRARY_DIR")
+		: Root == TEXT("megascansLibrary") ? TEXT("MCP_MEGASCANS_LIBRARY_DIR") : nullptr;
+	if (Override && !FPlatformMisc::GetEnvironmentVariable(Override).IsEmpty())
+	{
+		return FString::Printf(TEXT("%s names %s, which does not exist."), Override, *Dir);
+	}
+	const IMcpFabProvider* Provider = GetMcpFabProvider();
+	if (Root == TEXT("fabLibrary"))
+	{
+		return Provider && Provider->IsFabAvailable()
+			? FString::Printf(TEXT("Fab has downloaded nothing to this machine yet: its cache folder %s does not exist."), *Dir)
+			: FString(TEXT("This editor has no Fab plugin, so nothing downloads Fab content to this machine. Set MCP_FAB_LIBRARY_DIR to a folder of Fab packs downloaded elsewhere to use them here."));
+	}
+	if (Root == TEXT("megascansLibrary"))
+	{
+		return FString::Printf(TEXT("%s no Quixel Bridge library at %s. Set MCP_MEGASCANS_LIBRARY_DIR when one is elsewhere."),
+			Provider && Provider->IsMegascansAvailable() ? TEXT("Nothing has been downloaded with Quixel Bridge here:")
+				: TEXT("This editor has no Quixel Bridge plugin and there is"), *Dir);
+	}
+	if (Root == TEXT("engineTemplates") || Root == TEXT("engineFeaturePacks"))
+	{
+		const FString Leaf = Root == TEXT("engineTemplates") ? TEXT("Templates") : TEXT("FeaturePacks");
+		return FString::Printf(TEXT("This engine install has no %s folder (looked in %s and %s): engines built from source or for containers often leave it out."),
+			*Leaf, *FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::EngineDir(), Leaf)), *Dir);
+	}
+	return Root == TEXT("projectPlugins") ? FString(TEXT("This project has no Plugins folder."))
+		: FString::Printf(TEXT("%s does not exist."), *Dir);
 }
 
 void CollectSubdirectories(const FString& RootDir, TArray<FString>& OutNames)
@@ -118,12 +156,14 @@ bool UEngineWireSubsystem::HandleListContentSources(
   TArray<FContentSourceEntry> Entries;
   TSharedPtr<FJsonObject> RootDirs = MakeShared<FJsonObject>();
   TArray<TSharedPtr<FJsonValue>> MissingRoots;
+  TSharedPtr<FJsonObject> MissingReasons = MakeShared<FJsonObject>();
 
   for (const FString &Root : Roots) {
     const FString RootDir = McpContentSources::ResolveRootDir(Root);
     RootDirs->SetStringField(Root, RootDir);
     if (!IFileManager::Get().DirectoryExists(*RootDir)) {
       MissingRoots.Add(MakeShared<FJsonValueString>(Root));
+      MissingReasons->SetStringField(Root, MissingRootReason(Root, RootDir));
       continue;
     }
 
@@ -183,10 +223,12 @@ bool UEngineWireSubsystem::HandleListContentSources(
   Result->SetNumberField(TEXT("nextOffset"), bHasMore ? End : -1);
   Result->SetObjectField(TEXT("rootDirectories"), RootDirs);
   Result->SetArrayField(TEXT("missingRoots"), MissingRoots);
-  SendAutomationResponse(
-      Socket, RequestId, true,
-      FString::Printf(TEXT("Returned %d of %d content source(s) across %d root(s)."),
-                      Sources.Num(), Entries.Num(), Roots.Num()),
-      Result);
+  FString Message = FString::Printf(TEXT("Returned %d of %d content source(s) across %d root(s)."),
+                                    Sources.Num(), Entries.Num(), Roots.Num());
+  if (MissingRoots.Num() > 0) {
+    Result->SetObjectField(TEXT("missingRootReasons"), MissingReasons);
+    Message += FString::Printf(TEXT(" %d root(s) are not on this machine: missingRootReasons says why."), MissingRoots.Num());
+  }
+  SendAutomationResponse(Socket, RequestId, true, Message, Result);
   return true;
 }
