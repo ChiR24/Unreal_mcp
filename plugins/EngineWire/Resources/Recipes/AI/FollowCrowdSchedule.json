@@ -1,9 +1,10 @@
 {
-  "description": "An agent that lives a crowd's day: every tick it asks its CrowdSchedule actor where agent CrowdIndex should be at this game time (ScheduleTargetAt), walks there with SimpleMoveToLocation when the place changes, and asks again once a second while it stands still short of it (a move refused for want of a path, or a place at the world origin, is retried), keeps the activity it is there for in CrowdActivity (for animation or other behaviour to read; None at home), and once within 60 cm turns to face the way the slot faces. CrowdSchedule and CrowdIndex are instance editable; BeginPlay takes the level's first schedule actor when CrowdSchedule is not set. The pawn needs an AI controller (Auto Possess AI) with path following, as a Character's default AI controller has, and a navmesh.",
+  "description": "An agent that lives a crowd's day: every tick it asks its CrowdSchedule actor where agent CrowdIndex should be at this game time (ScheduleTargetAt), walks there with SimpleMoveToLocation when the place changes, and asks again once a second while it stands still short of it (a move refused for want of a path, or a place at the world origin, is retried), keeps the activity it is there for in CrowdActivity (for animation or other behaviour to read; None at home), and once within 60 cm turns to face the way the slot faces and spawns CrowdObstacleClass where it stands (the plan's obstacle: a nav modifier the size of its capsule, Null area), destroying it again before its next move, so the others walk round it instead of being pinned against it at a bench or counter; the navmesh must rebuild modifiers at runtime (Dynamic Modifiers Only or Dynamic). CrowdSchedule and CrowdIndex are instance editable; BeginPlay takes the level's first schedule actor when CrowdSchedule is not set. The pawn needs an AI controller (Auto Possess AI) with path following, as a Character's default AI controller has, and a navmesh.",
   "tag": "FollowCrowdSchedule",
   "placeholders": {
     "ScheduleType": "The CrowdSchedule variable's type: Object:<the schedule Blueprint's generated class path>.",
-    "ScheduleClass": "The schedule Blueprint's generated class path (/Game/.../BP_CrowdSchedule.BP_CrowdSchedule_C)."
+    "ScheduleClass": "The schedule Blueprint's generated class path (/Game/.../BP_CrowdSchedule.BP_CrowdSchedule_C).",
+    "ObstacleClass": "The obstacle Blueprint's generated class path: an actor whose nav modifier marks the place a settled agent takes."
   },
   "variables": [
     {
@@ -33,6 +34,18 @@
       "variableName": "CrowdRetryAt",
       "variableType": "Float",
       "defaultValue": 0,
+      "category": "Crowd"
+    },
+    {
+      "variableName": "CrowdObstacleClass",
+      "variableType": "Class:/Script/Engine.Actor",
+      "defaultValue": "{{ObstacleClass}}",
+      "category": "Crowd",
+      "instanceEditable": true
+    },
+    {
+      "variableName": "CrowdSeatObstacle",
+      "variableType": "Object:/Script/Engine.Actor",
       "category": "Crowd"
     }
   ],
@@ -482,8 +495,100 @@
       "to": "$fcWait.CrowdRetryAt"
     },
     {
+      "edit": "create_node",
+      "id": "fcHeld",
+      "nodeType": "VariableGet",
+      "memberName": "CrowdSeatObstacle"
+    },
+    {
+      "edit": "create_node",
+      "id": "fcHeldValid",
+      "nodeType": "CallFunction",
+      "memberName": "IsValid",
+      "memberClass": "/Script/Engine.KismetSystemLibrary"
+    },
+    {
+      "edit": "create_node",
+      "id": "fcLeaveBranch",
+      "nodeType": "Branch"
+    },
+    {
+      "edit": "create_node",
+      "id": "fcFree",
+      "nodeType": "CallFunction",
+      "memberName": "K2_DestroyActor",
+      "memberClass": "/Script/Engine.Actor"
+    },
+    {
+      "edit": "create_node",
+      "id": "fcSettledBranch",
+      "nodeType": "Branch"
+    },
+    {
+      "edit": "create_node",
+      "id": "fcObstacleClass",
+      "nodeType": "VariableGet",
+      "memberName": "CrowdObstacleClass"
+    },
+    {
+      "edit": "create_node",
+      "id": "fcSpot",
+      "nodeType": "CallFunction",
+      "memberName": "GetTransform",
+      "memberClass": "/Script/Engine.Actor"
+    },
+    {
+      "edit": "create_node",
+      "id": "fcSelf",
+      "nodeType": "Self"
+    },
+    {
+      "edit": "create_node",
+      "id": "fcBlock",
+      "nodeType": "SpawnActorFromClass",
+      "pinDefaults": {
+        "CollisionHandlingOverride": "AlwaysSpawn"
+      }
+    },
+    {
+      "edit": "create_node",
+      "id": "fcHold",
+      "nodeType": "VariableSet",
+      "memberName": "CrowdSeatObstacle"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcHeld.CrowdSeatObstacle",
+      "to": "$fcHeldValid.Object"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcHeldValid.ReturnValue",
+      "to": "$fcLeaveBranch.Condition"
+    },
+    {
       "edit": "connect_pins",
       "from": "$fcWait.then",
+      "to": "$fcLeaveBranch.execute"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcLeaveBranch.then",
+      "to": "$fcFree.execute"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcHeld.CrowdSeatObstacle",
+      "to": "$fcFree.self"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcFree.then",
+      "to": "$fcMove.execute"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcLeaveBranch.else",
       "to": "$fcMove.execute"
     },
     {
@@ -560,6 +665,46 @@
       "edit": "connect_pins",
       "from": "$fcFacing.ReturnValue",
       "to": "$fcFace.NewRotation"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcFace.then",
+      "to": "$fcSettledBranch.execute"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcHeldValid.ReturnValue",
+      "to": "$fcSettledBranch.Condition"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcSettledBranch.else",
+      "to": "$fcBlock.execute"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcObstacleClass.CrowdObstacleClass",
+      "to": "$fcBlock.Class"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcSpot.ReturnValue",
+      "to": "$fcBlock.SpawnTransform"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcSelf.self",
+      "to": "$fcBlock.Owner"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcBlock.then",
+      "to": "$fcHold.execute"
+    },
+    {
+      "edit": "connect_pins",
+      "from": "$fcBlock.ReturnValue",
+      "to": "$fcHold.CrowdSeatObstacle"
     }
   ]
 }

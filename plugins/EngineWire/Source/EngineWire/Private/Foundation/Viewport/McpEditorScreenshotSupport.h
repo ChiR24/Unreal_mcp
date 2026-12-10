@@ -165,6 +165,11 @@ bool RefuseRenderSizeForMcp(UEngineWireSubsystem *Bridge, TSharedPtr<FMcpBridgeW
 // size, alpha opaque; InOutSize comes back as the frame's size. False with a code and message when no frame came back.
 bool ReadViewFrameForMcp(FViewport *Viewport, const TSharedPtr<FJsonObject> &Payload, TArray<FColor> &OutPixels,
                          FIntPoint &InOutSize, FString &OutCode, FString &OutError);
+// Camera/McpViewRender.cpp: a scene capture into Target draws its final colour as the screen gets it, sRGB of the
+// light, whatever tone mapping method the view uses. The tone mapper raises its filmic curve to 2.2 over the target's
+// display gamma (1 over it when tone mapping is off), and a float target is gamma 1 unless told otherwise: its
+// capture held about sRGB(light ^ 2.2), which read back as sRGB made a frame about a stop darker than the player's.
+ENGINEWIRE_API void EncodeAsDisplayForMcp(class UTextureRenderTarget2D &Target);
 // Resolves a window by list index or case-insensitive title substring.
 TSharedPtr<SWindow> FindEditorSlateWindowForMcp(const FString &Query,
                                                 FString &OutResolvedTitle,

@@ -1,4 +1,5 @@
 #include "Domains/Property/McpPropTarget.h"
+#include "Domains/Property/McpPropActorRefs.h"
 #include "Safety/McpSafeOperationsAssetClassification.h"
 
 #include "Core/Compatibility/McpVersionCompatibility.h"
@@ -221,11 +222,12 @@ bool WriteValue(UObject* Root, const FString& Path, FProperty* Property, void* C
   if (!Component) {
     Component = PathComponent(Root, Path, Key);
   }
+  const TSharedPtr<FJsonValue> Written = ActorNamesToPaths(Root, Property, Value);
   if (!Component || !McpIsComponentSetterKey(Component, Key)) {
-    return ApplyJsonValueToProperty(Container, Property, Value, OutError);
+    return ApplyJsonValueToProperty(Container, Property, Written, OutError);
   }
   TSharedPtr<FJsonObject> Bag = MakeShared<FJsonObject>();
-  Bag->SetField(Key, Value);
+  Bag->SetField(Key, Written);
   TArray<FString> Applied, Warnings;
   McpApplyComponentProperties(Component, Bag, Applied, Warnings);
   OutError = FString::Join(Warnings, TEXT("; "));

@@ -112,7 +112,7 @@ bool UEngineWireSubsystem::HandleControlActorAttach(
   if (!ChildRoot || !ParentRoot) {
     const FString Why = ComponentName.IsEmpty()
                             ? FString(TEXT("Actor missing root component"))
-                            : FString::Printf(TEXT("%s has no scene component named %s"), *ParentName, *ComponentName);
+                            : McpNoComponentMessage(Parent, ComponentName);
     SendStandardErrorResponse(this, Socket, RequestId,
                               ComponentName.IsEmpty() ? TEXT("ROOT_MISSING") : TEXT("COMPONENT_NOT_FOUND"), Why,
                               nullptr);

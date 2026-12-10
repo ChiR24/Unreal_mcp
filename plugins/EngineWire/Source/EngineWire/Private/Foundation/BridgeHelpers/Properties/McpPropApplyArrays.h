@@ -19,8 +19,12 @@ static inline FString McpFillArrayFromJson(FArrayProperty *AP, void *ArrayValue,
   for (int32 i = 0; i < Src.Num(); ++i) {
     void *ElemPtr = Helper.GetRawPtr(Helper.AddValue());
     FString Error;
+    // The engine's text import leaves an object reference it cannot resolve as None and only logs it: an element that
+    // named an object and imported as None is refused with the loader's reason, not kept as an empty slot.
+    const FObjectPropertyBase *ObjectInner = CastField<FObjectPropertyBase>(AP->Inner);
     if (ApplyJsonValueToProperty(ElemPtr, AP->Inner, Src[i], Error) ||
-        (Src[i]->Type == EJson::String && ImportExportTextIntoValue(ElemPtr, AP->Inner, Src[i]->AsString()))) {
+        (Src[i]->Type == EJson::String && ImportExportTextIntoValue(ElemPtr, AP->Inner, Src[i]->AsString()) &&
+         (!ObjectInner || ObjectInner->GetObjectPropertyValue(ElemPtr)))) {
       continue;
     }
     return FString::Printf(TEXT("Could not convert element %d of array property '%s' (element type '%s'): %s"), i,
