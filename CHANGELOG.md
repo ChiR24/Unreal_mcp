@@ -163,10 +163,10 @@ Each builder writes its result; most also answer the verdict of the matching aud
 | Metric | Count |
 |--------|-------|
 | Diff range | `v0.6.1-beta-b..dev` |
-| Commits | 513 (411 without merge commits) |
-| Files changed | 4,271 (3,947 hand-written, not counting generated files, vendored third-party source or the search model files) |
-| Insertions / deletions | 452,635 / 238,268 (hand-written: 265,795 / 56,084; vendored clingo and Manifold: 152,503 / 0; search model files: 30,794 / 0; generated files: 3,543 / 182,184, nearly all of it the TypeScript registry that is no longer tracked) |
-| Hand-written C++ in the plugins | 204,687 / 36,762 in 2,980 files, plus 21,498 / 279 in 268 C++ test files |
+| Commits | 530 (426 without merge commits) |
+| Files changed | 4,272 (3,948 hand-written, not counting generated files, vendored third-party source or the search model files) |
+| Insertions / deletions | 453,194 / 238,268 (hand-written: 266,354 / 56,084; vendored clingo and Manifold: 152,503 / 0; search model files: 30,794 / 0; generated files: 3,543 / 182,184, nearly all of it the TypeScript registry that is no longer tracked) |
+| Hand-written C++ in the plugins | 204,847 / 36,762 in 2,981 files, plus 21,823 / 279 in 268 C++ test files |
 | Capability records | 723 (was 489; 235 new, 1 folded into another) |
 | Callable `{tool, action}` pairs | 1,906 (was 1,658) |
 | C++ domain directories | 55 in the core module, 11 in the domain packs |
