@@ -1,6 +1,6 @@
 // McpCrossEncoderTests.cpp — search's cross-encoder (Search/Dense/McpCrossEncoder.h): a pair is framed, cut and
 // segmented as Hugging Face's tokenizer frames it for the model, the C++ forward pass and head give the score the Python
-// reference of the same int8 model gives, and a request of five words or more is ranked with it.
+// reference of the same int8 model gives, and a request of four words or more is ranked with it.
 
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
 #include "MCP/Gateway/Search/Dense/McpCrossEncoder.h"
