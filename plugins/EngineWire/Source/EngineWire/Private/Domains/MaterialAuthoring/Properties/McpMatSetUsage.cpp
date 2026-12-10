@@ -252,12 +252,11 @@ FEnsured Ensure(TConstArrayView<UMaterialInterface*> Materials, EMaterialUsage U
     for (UMaterialInterface* Material : Materials)
     {
         UMaterialInterface* Owner = Material ? FlagOwner(Material) : nullptr;
-        bool bSeen = false;
-        Seen.Add(Owner, &bSeen);
-        if (!Owner || bSeen)
+        if (!Owner || Seen.Contains(Owner))
         {
             continue;
         }
+        Seen.Add(Owner);
         // A caller held to its own folders reaches other folders' materials with no path the gate checks (a Set Material
         // pin's default, a source mesh's slot): one of those is left as it is and named, not changed in memory and then
         // refused at its save while the reply said it was set.
