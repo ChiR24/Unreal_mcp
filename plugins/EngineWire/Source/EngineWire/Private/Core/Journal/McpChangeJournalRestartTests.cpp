@@ -191,6 +191,14 @@ bool FMcpChangeJournalRestartNoticeTest::RunTest(const FString& Parameters)
     UPackage* Kept = CreatePackage(*FString::Printf(TEXT("/Game/_McpScratch/McpRestartKept%s"), *FGuid::NewGuid().ToString(EGuidFormats::Digits)));
     Kept->SetDirtyFlag(true);
     McpRestartNoticeTest::Change(TEXT("scoped:restart-a"), Kept->GetFName());
+    // And a client that left many files unsaved: every one is kept, not the first ones alone.
+    TArray<UPackage*> Many;
+    for (int32 Index = 0; Index < 240; ++Index)
+    {
+        Many.Add(CreatePackage(*FString::Printf(TEXT("/Game/_McpScratch/McpRestartMany%s_%d"), *FGuid::NewGuid().ToString(EGuidFormats::Digits), Index)));
+        Many.Last()->SetDirtyFlag(true);
+        McpRestartNoticeTest::Change(TEXT("scoped:restart-n"), Many.Last()->GetFName());
+    }
 
     // The program at a record's pid: matched by name, folder, extension and case aside; a name the system would not
     // give counts as the same program.
@@ -251,6 +259,16 @@ bool FMcpChangeJournalRestartNoticeTest::RunTest(const FString& Parameters)
     Written.Reset();
     FFileHelper::LoadFileToString(Written, *Own);
     TestTrue(TEXT("the package left unsaved before the journal started again stays in the record"), Written.Contains(Kept->GetName()));
+    TestTrue(TEXT("and every one of the many files another client left unsaved"),
+        !Many.ContainsByPredicate([&Written](const UPackage* Each) { return !Written.Contains(Each->GetName()); }));
+    for (UPackage* Each : Many)
+    {
+        if (Each != Many.Last())
+        {
+            Each->SetDirtyFlag(false); // saved, all but one
+            NoteClean(Each->GetFName());
+        }
+    }
     StartRunRecord(Dir);
     Kept->SetDirtyFlag(false); // saved
     NoteClean(Kept->GetFName());
@@ -258,6 +276,9 @@ bool FMcpChangeJournalRestartNoticeTest::RunTest(const FString& Parameters)
     Written.Reset();
     FFileHelper::LoadFileToString(Written, *Own);
     TestTrue(TEXT("and goes once it is saved"), !Written.IsEmpty() && !Written.Contains(Kept->GetName()));
+    TestTrue(TEXT("the one of the many files not saved still is in the record, and the saved ones are not"),
+        Written.Contains(Many.Last()->GetName()) && !Written.Contains(Many[0]->GetName()));
+    Many.Last()->SetDirtyFlag(false);
 
     IFileManager::Get().DeleteDirectory(*Dir, false, true);
     State = MoveTemp(Live);

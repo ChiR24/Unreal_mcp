@@ -74,7 +74,6 @@ TSharedRef<FJsonObject> Build()
         }
         Work.UnsavedCount = Work.Unsaved.Num();
         Work.Unsaved.SetNum(FMath::Min(Work.Unsaved.Num(), MaxPlacesKept));
-        Work.Files.SetNum(FMath::Min(Work.Files.Num(), MaxFilesKept));
         Rows.Add(MakeShared<FJsonValueObject>(WriteWork(Client.Key, Work)));
     }
     for (const TPair<FString, FClientWork>& Client : Run.Previous)

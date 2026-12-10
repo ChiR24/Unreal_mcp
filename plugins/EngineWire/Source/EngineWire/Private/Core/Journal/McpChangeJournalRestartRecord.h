@@ -16,11 +16,11 @@ namespace RestartParts
 {
 constexpr int32 MaxPlacesKept = 20;
 constexpr int32 MaxPlacesNamed = 8;
-constexpr int32 MaxFilesKept = 200;
 constexpr double RefreshSeconds = 10.0;
 
 // A client as a run left it: its latest call, when that run started, and the packages it had left unsaved. This run's
-// own rows also keep the file each place's change is in, for this process starting the journal again.
+// own rows also keep the file each place's change is in, every one (as many as the journal keeps rows for), for this
+// process starting the journal again.
 struct FClientWork
 {
     FString LastCallUtc;
