@@ -52,7 +52,7 @@ const MESH_MATERIALS_OUT = schema({
   saved: bool('Whether the mesh was saved.'),
   saveSkippedReason: str('Why nothing was saved: save was false, or the mesh is engine content, which is never written.'),
   skeletalUsageSet: arr('On a skeletal mesh, the materials set into its slots that lacked the skeletal mesh usage flag: it is set and they are saved with the mesh (on UE 5.8 a material instance holds its own flags; before, its base material), since the editor sets a missing one only while it draws the mesh outside Play and never saves it. With assetPaths each mesh row carries its own.'),
-  skeletalUsageMissing: arr('Such materials left without the flag, each "<material> (SkeletalMesh): why" (engine content, Play running, or a material whose domain or base material takes no usage): Play and a cooked game draw the default material in those slots.'),
+  skeletalUsageMissing: arr('Such materials left without the flag, each "<material> (SkeletalMesh): why" (engine content, Play running, a material whose domain or base material takes no usage, or one whose asset could not be saved, set in memory only): Play and a cooked game draw the default material in those slots.'),
   details: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'Operation details.' },
 }, ['success']);
 
