@@ -97,3 +97,31 @@ void McpMaskSecretsDeep(const TSharedPtr<FJsonObject>& Object)
 {
 	MaskSecretsDeepInternal(Object, 0);
 }
+
+int32 McpMaskedPageLength(const FString& Masked, int32 Offset, int32 MaxChars)
+{
+	static const FString Marker(TEXT("[REDACTED]"));
+	int32 Count = FMath::Clamp(Masked.Len() - Offset, 0, FMath::Max(MaxChars, 1));
+	FString Page = Masked.Mid(Offset, Count);
+	for (FString Again = McpMaskSecrets(Page); Again != Page; Again = McpMaskSecrets(Page))
+	{
+		int32 Same = 0;
+		while (Same < Page.Len() && Same < Again.Len() && Page[Same] == Again[Same])
+		{
+			++Same;
+		}
+		// All of the page is the start of what the second pass gives: its last value is a cut "[REDACTED]", masked whole
+		// again. The page ends before that value.
+		if (Same == Page.Len() && Again.EndsWith(Marker, ESearchCase::CaseSensitive))
+		{
+			Same = Again.Len() - Marker.Len();
+		}
+		if (Same <= 0 || Same >= Count)
+		{
+			break;
+		}
+		Count = Same;
+		Page.LeftInline(Count);
+	}
+	return Count;
+}

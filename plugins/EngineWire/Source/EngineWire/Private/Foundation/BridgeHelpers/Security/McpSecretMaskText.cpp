@@ -66,8 +66,9 @@ bool IsMaskedAlready(const FString& Text, int32 Start, int32 End)
 // assignment mode the marker may be followed by an optional quote, then a ':'/'='
 // separator, then an optional quote and an optional `Bearer ` scheme, then the
 // value. In Bearer mode the marker must sit at a word boundary and be followed by
-// whitespace. The value run stops at whitespace OR a quote so JSON stays intact
-// and the trailing quote survives; the run is replaced by [REDACTED]. An
+// whitespace. A value that opened with a quote runs to its closing quote, which
+// survives, so JSON stays intact; any other value stops at whitespace or a quote.
+// The run is replaced by [REDACTED]. An
 // Authorization header's credential can hold blanks and quoted values (Digest's
 // comma list), so after its scheme word it runs as HeaderCredentialEnd says.
 // The text is copied once per marker, not once per value: a file of many short
@@ -130,8 +131,15 @@ void MaskAfterMarker(FString& Text, const FString& Marker, bool bAssignment)
 			LineQuotes.AdvanceTo(Text, ValueStart);
 			// The string the value sits in, if any: escapes are read only inside one (ReadsEscapes).
 			const FMcpQuote* Within = bOpened ? &Opening : LineQuotes.Enclosing();
-			Cursor = bHeader ? HeaderCredentialEnd(Text, ValueStart, Within, ReadsEscapes(Within))
-							 : PlainValueEnd(Text, ValueStart, ReadsEscapes(Within));
+			// A value that opened with a quote runs to its closing quote: blanks and escaped quotes are part of it.
+			if (bHeader)
+			{
+				Cursor = HeaderCredentialEnd(Text, ValueStart, Within, ReadsEscapes(Within));
+			}
+			else
+			{
+				Cursor = bOpened ? QuotedValueEnd(Text, ValueStart, Opening) : PlainValueEnd(Text, ValueStart, ReadsEscapes(Within));
+			}
 			if (Cursor > ValueStart && !IsMaskedAlready(Text, ValueStart, Cursor))
 			{
 				if (!bChanged)

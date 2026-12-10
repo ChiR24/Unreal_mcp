@@ -8,7 +8,6 @@ import { describe, expect, it } from 'vitest';
 
 const DIR = join('plugins', 'EngineWire', 'Source', 'EngineWire', 'Private', 'Domains', 'SystemControl');
 const FILE = join(DIR, 'McpSystemOutputFiles.cpp');
-const SECURITY_DIR = join('plugins', 'EngineWire', 'Source', 'EngineWire', 'Private', 'Foundation', 'BridgeHelpers', 'Security');
 /** Block and line comments removed, so no assertion can be satisfied by prose. */
 const code = (file = FILE): string => readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//gu, ' ').replace(/\/\/[^\n]*/gu, ' ');
 
@@ -57,37 +56,24 @@ describe('output files', () => {
     expect(masked).toBeLessThan(source.indexOf('SetNumberField(TEXT("totalChars"), Text.Len())'));
   });
 
-  // Every reply string is masked once more on its way out. A page cut between a name and its masked value
-  // ("token=[R") was masked again and outgrew its count, so returned and nextOffset no longer matched the text sent.
-  it('a page ends before any text the reply\'s own masking pass would change', () => {
+  // Every reply string is masked once more on its way out. A page cut between a name and its masked value ("token=[R")
+  // was masked again and outgrew its count, so returned and nextOffset no longer matched the text sent. The page is cut
+  // where that pass leaves it as it is; the behaviour is EngineWire.Foundation.SecretMask.PagesJoinAndStayMasked.
+  it('a page is cut where the reply\'s own masking pass leaves it as it is', () => {
     const source = code(join(DIR, 'McpSystemOutputFileRead.cpp'));
-    const again = source.indexOf('McpMaskSecrets(Page)');
-    expect(again).toBeGreaterThan(source.indexOf('FString Page = Text.Mid(Offset, Count);'));
-    expect(again).toBeLessThan(source.indexOf('SetStringField(TEXT("text"), Page)'));
-    expect(source.indexOf('Page.LeftInline(Count);')).toBeGreaterThan(again);
-    expect(source.indexOf('SetNumberField(TEXT("returned"), Count)')).toBeGreaterThan(source.indexOf('Page.LeftInline(Count);'));
+    const cut = source.indexOf('McpMaskedPageLength(Text, Offset,');
+    expect(cut).toBeGreaterThan(source.indexOf('Text = McpMaskSecrets(Text);'));
+    expect(cut).toBeLessThan(source.indexOf('Text.Mid(Offset, Count)'));
   });
 
-  // The start of the mask ("token=[R") counted as masked, so a credential that was those characters ("password=[RED")
-  // was left in the file and the page. Only the whole mask counts; a page cut inside one ends before that value.
-  it('only the whole [REDACTED] counts as masked, and a page cut inside one ends before it', () => {
-    const masker = code(join(SECURITY_DIR, 'McpSecretMaskText.cpp'));
-    expect(masker).toContain('return End - Start == Marker.Len() && FCString::Strncmp(*Text + Start, *Marker, Marker.Len()) == 0;');
+  // Only the pixel count was held to 4096x4096, so a 50000x300 strip passed and its resample read outside the strip.
+  // Each side is refused past 4096 from the header, before any pixel is decoded; the resampler's own wide-strip
+  // behaviour is EngineWire.Foundation.ScreenshotResample.WideSource.
+  it('a picture past 4096 on either side is refused before it is decoded', () => {
     const source = code(join(DIR, 'McpSystemOutputFileRead.cpp'));
-    expect(source).toMatch(/if \(Same == Page\.Len\(\) && Again\.EndsWith\(Masked, ESearchCase::CaseSensitive\)\) \{\s*Same = Again\.Len\(\) - Masked\.Len\(\);/u);
-  });
-
-  // Only the pixel count was held to 4096x4096, so a 50000x300 strip passed, and fitting it multiplied a destination
-  // index by a source side in 32 bits. Each side is held to 4096 now, and the resampler counts in 64 bits.
-  it('a picture past 4096 on either side is refused before it is decoded, and the resampler index math is 64-bit', () => {
-    const source = code(join(DIR, 'McpSystemOutputFileRead.cpp'));
-    const refusal = source.indexOf('Width > MaxPictureSide || Height > MaxPictureSide');
+    const refusal = source.indexOf('TEXT("IMAGE_TOO_LARGE")');
     expect(refusal).toBeGreaterThan(0);
     expect(refusal).toBeLessThan(source.indexOf('DecodePicture(*Wrapper'));
-    const resample = code(join('plugins', 'EngineWire', 'Source', 'EngineWire', 'Private', 'Foundation', 'Viewport', 'McpScreenshotResample.cpp'));
-    expect(resample).toContain('int32((int64(DstX) * SrcSize.X) / DstSize.X)');
-    expect(resample).toContain('int32((int64(DstY) * SrcSize.Y) / DstSize.Y)');
-    expect(resample).not.toMatch(/\(Dst[XY] \* SrcSize/u);
   });
 
   // The picture path read width, height and returnBase64 through the screenshot resolver, inputs its record does not

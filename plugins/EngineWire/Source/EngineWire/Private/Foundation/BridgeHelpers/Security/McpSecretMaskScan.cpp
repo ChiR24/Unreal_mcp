@@ -81,18 +81,42 @@ int32 PlainValueEnd(const FString& Text, int32 Cursor, bool bEscapes)
 	return Cursor;
 }
 
+// The end of a value that opened with a quote: the next quote of that form; an escaped quote, a blank and a quote of
+// another form are part of it. It stops at the end of its line, and inside a string escaped once more at an escaped
+// line end of the text around it (a run of backslashes no longer than the opening quote's).
+int32 QuotedValueEnd(const FString& Text, int32 Cursor, const FMcpQuote& Opening)
+{
+	while (Cursor < Text.Len() && Text[Cursor] != '\r' && Text[Cursor] != '\n')
+	{
+		const int32 Run = BackslashRunAt(Text, Cursor);
+		if (Run > 0 && Run <= Opening.Depth && (IsEscapeOf(Text, Cursor, 'n') || IsEscapeOf(Text, Cursor, 'r')))
+		{
+			break;
+		}
+		FMcpQuote Quote;
+		if (ReadQuoteAt(Text, Cursor, Quote) && Quote.IsSameAs(Opening))
+		{
+			return Cursor + Quote.Length - 1 - Opening.Depth;  // escaped backslashes before it (`"ab\\"`) are the value's
+		}
+		Cursor += StepAt(Text, Cursor);
+	}
+	return Cursor;
+}
+
 // The end of an Authorization header's credential (RFC 9110: a token68, or auth-params `name=value` or
 // `name="value"` joined by commas and blanks). In a string (Enclosing: the quote that opened it), it ends at the next
 // quote of that form, and quotes of other forms (Digest's, escaped once more) are part of it. Otherwise it runs to the
 // end of the line, taking each quoted value that follows `=` and closes on the same line whole; any other quote ends
-// it. Blanks before the end are not part of it.
+// it. Blanks before the end are not part of it. A quote is read with its backslashes whether or not the text around
+// it reads escapes: inside a quoted value `\"` is a quoted-pair (RFC 9110), part of the value, and a log line can
+// hold a header whose quotes were escaped when it was written.
 int32 HeaderCredentialEnd(const FString& Text, int32 Start, const FMcpQuote* Enclosing, bool bEscapes)
 {
 	int32 Cursor = Start;
 	while (Cursor < Text.Len() && !IsLineEndAt(Text, Cursor, bEscapes))
 	{
 		FMcpQuote Quote;
-		if (!ReadQuoteAt(Text, Cursor, Quote, bEscapes))
+		if (!ReadQuoteAt(Text, Cursor, Quote))
 		{
 			Cursor += StepAt(Text, Cursor, bEscapes);
 			continue;
@@ -101,6 +125,7 @@ int32 HeaderCredentialEnd(const FString& Text, int32 Start, const FMcpQuote* Enc
 		{
 			if (Quote.IsSameAs(*Enclosing))
 			{
+				Cursor += Quote.Length - 1 - Enclosing->Depth;  // escaped backslashes before it are the credential's
 				break;
 			}
 			Cursor += Quote.Length;
@@ -119,7 +144,7 @@ int32 HeaderCredentialEnd(const FString& Text, int32 Start, const FMcpQuote* Enc
 			while (Close < Text.Len() && !IsLineEndAt(Text, Close, bEscapes))
 			{
 				FMcpQuote Next;
-				if (ReadQuoteAt(Text, Close, Next, bEscapes))
+				if (ReadQuoteAt(Text, Close, Next))
 				{
 					Close += Next.Length;
 					if (Next.IsSameAs(Quote))
@@ -152,27 +177,34 @@ void FMcpLineQuotes::AdvanceTo(const FString& Text, int32 Target)
 	{
 		if (Text[Scanned] == '\r' || Text[Scanned] == '\n')
 		{
-			Counts.Reset();
-			bHasLast = false;
+			Open.Reset();
 			++Scanned;
 			continue;
 		}
 		FMcpQuote Quote;
 		if (ReadQuoteAt(Text, Scanned, Quote))
 		{
-			++Counts.FindOrAdd(KeyOf(Quote));
-			Last = Quote;
-			bHasLast = true;
+			int32 Same = Open.Num() - 1;
+			while (Same >= 0 && !Open[Same].IsSameAs(Quote))
+			{
+				--Same;
+			}
+			// A quote of another form at the open string's own depth is a character of it (`"it's"`, `'say "hi"'`), and
+			// so is a single quote right after a letter or digit (`Don't`, `StaticMesh'/Game/X'`); a deeper one opens a
+			// string inside it.
+			const bool bApostrophe = Quote.Char == '\'' && Scanned > 0 && FChar::IsAlnum(Text[Scanned - 1]);
+			if (Same >= 0)
+			{
+				Open.SetNum(Same);
+			}
+			else if (!bApostrophe && (Open.Num() == 0 || Quote.Depth > Open.Last().Depth))
+			{
+				Open.Add(Quote);
+			}
 			Scanned += Quote.Length;
 			continue;
 		}
 		Scanned += StepAt(Text, Scanned);
 	}
-}
-
-const FMcpQuote* FMcpLineQuotes::Enclosing() const
-{
-	const int32* Count = bHasLast ? Counts.Find(KeyOf(Last)) : nullptr;
-	return Count && *Count % 2 == 1 ? &Last : nullptr;
 }
 }  // namespace McpSecretMaskScan

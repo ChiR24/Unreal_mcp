@@ -41,30 +41,35 @@ bool SkipOptionalQuote(const FString& Text, int32& Cursor, FMcpQuote& Quote);
 // (with its backslashes), line end or tab.
 int32 PlainValueEnd(const FString& Text, int32 Cursor, bool bEscapes);
 
+// The end of a value that opened with a quote (`password="a b"`, `"password": "a\"b"`): the next quote of that form,
+// blanks and quotes of other forms included. A backslash escapes the character after it, as in the strings these
+// values are written in, so an escaped quote is part of the value. It stops at the end of its line, and inside a
+// string escaped once more (Opening.Depth > 0) at an escaped line end of the text around it.
+int32 QuotedValueEnd(const FString& Text, int32 Cursor, const FMcpQuote& Opening);
+
 // The end of an Authorization header's credential (RFC 9110: a token68, or auth-params `name=value` or
 // `name="value"` joined by commas and blanks). In a string (Enclosing: the quote that opened it), it ends at the next
 // quote of that form, and quotes of other forms (Digest's, escaped once more) are part of it. Otherwise it runs to the
 // end of the line, taking each quoted value that follows `=` (blanks between them allowed) and closes on the same
-// line whole; any other quote ends it. Blanks before the end are not part of it. Escapes are read as bEscapes says.
+// line whole; any other quote ends it. Blanks before the end are not part of it. Line ends are read as bEscapes
+// says; a quote is always read with its backslashes (RFC 9110's quoted-pair: `\"` inside a quoted value is part of it).
 int32 HeaderCredentialEnd(const FString& Text, int32 Start, const FMcpQuote* Enclosing, bool bEscapes);
 
-// Which string, if any, a position on a line sits in: the last quote before it on that line, when the line holds an
-// odd count of quotes of its form up to there. It reads forward only, as the masker finds headers in order, so a
-// pass over the text reads each character once.
+// Which string, if any, a position on a line sits in: the innermost one still open there. A quote closes the string
+// of its form that is open (and any opened inside it), or opens one, outside any string or escaped deeper than the
+// open one: so after `"print(\"x\"); ` the outer string is still the one around what follows. Inside a string a quote
+// of another form at its depth is a character of it, and a single quote right after a letter or digit is an
+// apostrophe. It reads forward only, as the masker finds values in order, so a pass reads each character once.
 struct FMcpLineQuotes
 {
 	int32 Scanned = 0;
-	TMap<uint32, int32> Counts;
-	FMcpQuote Last;
-	bool bHasLast = false;
-
-	static uint32 KeyOf(const FMcpQuote& Quote)
-	{
-		return (uint32(Quote.Depth) << 16) ^ uint32(Quote.Char);
-	}
+	TArray<FMcpQuote> Open;
 
 	void AdvanceTo(const FString& Text, int32 Target);
 
-	const FMcpQuote* Enclosing() const;
+	const FMcpQuote* Enclosing() const
+	{
+		return Open.Num() > 0 ? &Open.Last() : nullptr;
+	}
 };
 }  // namespace McpSecretMaskScan

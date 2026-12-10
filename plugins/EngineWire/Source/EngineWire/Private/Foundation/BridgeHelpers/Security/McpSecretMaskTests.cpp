@@ -111,6 +111,77 @@ bool FMcpSecretMaskBackslashTest::RunTest(const FString &Parameters) {
   return true;
 }
 
+// A value that opens with a quote runs to its closing quote: blanks and escaped quotes are part of it. A quote in an
+// Authorization header is read with its backslashes (a quoted-pair), and the string a header sits in is the one still
+// open there, so a quoted word earlier in that string does not hide it.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FMcpSecretMaskQuotedTest,
+    "EngineWire.Foundation.SecretMask.QuotedValues",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpSecretMaskQuotedTest::RunTest(const FString &Parameters) {
+  (void)Parameters;
+  TestEqual(TEXT("a quoted .ini value with blanks"), McpMaskSecrets(TEXT("ApiPassword=\"Mx7 rT9 pQ2w\"\nServer=x")),
+            FString(TEXT("ApiPassword=\"[REDACTED]\"\nServer=x")));
+  TestEqual(TEXT("a JSON value with an escaped quote"), McpMaskSecrets(TEXT("{\"password\": \"Hv4\\\"Lq8z\", \"n\": 3}")),
+            FString(TEXT("{\"password\": \"[REDACTED]\", \"n\": 3}")));
+  TestEqual(TEXT("a JSON value ending in an escaped backslash"), McpMaskSecrets(TEXT("{\"password\": \"ab\\\\\", \"n\": 3}")),
+            FString(TEXT("{\"password\": \"[REDACTED]\", \"n\": 3}")));
+  TestEqual(TEXT("a single-quoted value with a blank"), McpMaskSecrets(TEXT("{'password': 'p q', 'n': 1}")),
+            FString(TEXT("{'password': '[REDACTED]', 'n': 1}")));
+  TestEqual(TEXT("a quoted value in escaped JSON ends at the inner line end"),
+            McpMaskSecrets(TEXT("{\"s\": \"(x \\\"token=abc\\n(y \\\"z\\\")\"}")),
+            FString(TEXT("{\"s\": \"(x \\\"token=[REDACTED]\\n(y \\\"z\\\")\"}")));
+  TestEqual(TEXT("an unquoted value still stops at a blank"), McpMaskSecrets(TEXT("password: hunter2 is weak")),
+            FString(TEXT("password: [REDACTED] is weak")));
+  TestEqual(TEXT("a Digest username with an escaped quote"),
+            McpMaskSecrets(TEXT("Authorization: Digest username=\"a\\\"b\", response=\"6629\"\nHost: x")),
+            FString(TEXT("Authorization: Digest [REDACTED]\nHost: x")));
+  TestEqual(TEXT("a log line whose quotes were escaped"),
+            McpMaskSecrets(TEXT("sent Authorization: Digest username=\\\"qa\\\", response=\\\"6629\\\"\nnext")),
+            FString(TEXT("sent Authorization: Digest [REDACTED]\nnext")));
+  TestEqual(TEXT("the outer string after an inner one closes"),
+            McpMaskSecrets(TEXT("{\"note\":\"Don't share \\\"x\\\". Authorization: Digest username=\\\"qa\\\", response=\\\"66\\\"\"}")),
+            FString(TEXT("{\"note\":\"Don't share \\\"x\\\". Authorization: Digest [REDACTED]\"}")));
+  return true;
+}
+
+// The read hands a masked file back a page at a time, and the reply masks each page once more: pages cut at every
+// size must stay as they are under that pass and join into the whole masked text.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FMcpSecretMaskPagesTest,
+    "EngineWire.Foundation.SecretMask.PagesJoinAndStayMasked",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpSecretMaskPagesTest::RunTest(const FString &Parameters) {
+  (void)Parameters;
+  const FString Masked = McpMaskSecrets(TEXT(
+      "recipe password=[RED and token=[R then secret: [REDACTE\nAuthorization: Basic [REDAC\nApiPassword=\"Mx7 rT9\"\n"
+      "{\"script\": \"(let a \\\"Authorization: Basic dXBs\\\")\\n(x token=abc password: hunter2)\", \"password\": \"a\\\"b\"}\n"
+      "Authorization: Digest username = \"q\\\"a\", response = \"6629\"\nBearer xyz token=ab\\ncd ok\n"));
+  int32 Changed = 0, Joined = 0, Stuck = 0;
+  for (int32 MaxChars = 1; MaxChars <= 40; ++MaxChars) {
+    FString Pages;
+    for (int32 Offset = 0; Offset < Masked.Len();) {
+      const int32 Count = McpMaskedPageLength(Masked, Offset, MaxChars);
+      const FString Page = Masked.Mid(Offset, Count);
+      Changed += McpMaskSecrets(Page) != Page ? 1 : 0;
+      if (Count <= 0) {
+        ++Stuck;
+        break;
+      }
+      Pages += Page;
+      Offset += Count;
+    }
+    Joined += Pages == Masked ? 1 : 0;
+  }
+  TestEqual(TEXT("no page is changed by the reply's pass"), Changed, 0);
+  TestEqual(TEXT("every page size joins into the whole"), Joined, 40);
+  TestEqual(TEXT("every page holds at least one character"), Stuck, 0);
+  TestFalse(TEXT("no credential is left"), Masked.Contains(TEXT("hunter2")) || Masked.Contains(TEXT("6629")) || Masked.Contains(TEXT("rT9")));
+  return true;
+}
+
 // A file of many short values is masked in one pass per name: it used to copy the whole text for every value, so a
 // megabyte of `token=ab` held the editor for minutes however small the page asked for.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
