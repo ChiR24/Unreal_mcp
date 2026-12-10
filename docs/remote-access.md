@@ -80,13 +80,13 @@ Project Settings, Plugins, **EngineWire Remote Access** (yours alone: no automat
 
 | Setting | Default | |
 | --- | --- | --- |
-| Allow Remote Clients | off | The switch in the window. `ENGINEWIRE_REMOTE_URL` set to a URL also turns it on, with that address |
+| Allow Remote Clients | off | The switch in the window. `ENGINEWIRE_REMOTE_URL` set to a URL also turns it on, with that address. Switching it off ends every connect link not used yet |
 | Use Built-In Tunnel | on | Used while Public URL is empty |
 | Tunnel Server | `https://opentunnel.xyz` | The free hosted OpenTunnel server, or your own |
 | Public URL | empty | Your own tunnel's https address (Cloudflare Tunnel, ngrok, the OpenTunnel CLI) forwarding to the Remote Access Port |
 | Remote Access Port | 3001 | Loopback only; never point a tunnel at the native MCP port |
 | Allow OAuth Sign-In | on | ChatGPT needs it |
-| Allow Self-Registered Apps | on | Dynamic Client Registration |
+| Allow Self-Registered Apps | on | Dynamic Client Registration. Off, an app that registered itself can neither sign in nor renew (it stops within Access Token Minutes; Sign out ends it at once) |
 | Accept Scoped Tokens | on | A scoped token as `Authorization: Bearer` (claude.ai's API key option, API agents) |
 | Access Token Minutes | 60 | |
 | Sign-In Days | 30 | Counted from each use |
