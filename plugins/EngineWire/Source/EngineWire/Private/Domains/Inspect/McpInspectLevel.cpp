@@ -1,5 +1,6 @@
 #include "Domains/Inspect/McpInspectShared.h"
 #include "Domains/Level/World/McpLevelFileRead.h"
+#include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
 
 #include "Engine/Level.h"
 #include "Engine/LevelStreaming.h"
@@ -113,9 +114,11 @@ bool HandleInspectLevelDetailsAction(
         Payload->TryGetStringField(TEXT("objectPath"), Named);
     }
     Named.TrimStartAndEndInline();
+    // Rooted as the reader roots it, so Game/Maps/L_City names the open /Game/Maps/L_City too.
     const UWorld *Open = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
-    const bool bNamesOpen = Open && Open->GetOutermost()->GetName().Equals(
-        FPackageName::ObjectPathToPackageName(Named), ESearchCase::IgnoreCase);
+    const FString Rooted = Named.IsEmpty() ? FString() : SanitizeProjectRelativePath(Named);
+    const bool bNamesOpen = Open && !Rooted.IsEmpty() && Open->GetOutermost()->GetName().Equals(
+        FPackageName::ObjectPathToPackageName(Rooted), ESearchCase::IgnoreCase);
     if (!Named.IsEmpty() && !bNamesOpen)
     {
         double Offset = 0;
@@ -125,8 +128,10 @@ bool HandleInspectLevelDetailsAction(
         TSharedPtr<FJsonObject> Read = McpHandlerUtils::CreateResultObject();
         FString Code;
         FString Message;
-        const int32 Page = FMath::Clamp(static_cast<int32>(Limit), 1, 500);
-        if (!McpLevelHandlers::McpReadLevelNotOpen(Named, static_cast<int32>(Offset), Page, Read, Code, Message))
+        // Bounded before the cast: a number past int32 (1e20) has no int32 value.
+        const int32 Page = static_cast<int32>(FMath::Clamp(Limit, 1.0, 500.0));
+        const int32 From = static_cast<int32>(FMath::Clamp(Offset, 0.0, static_cast<double>(MAX_int32)));
+        if (!McpLevelHandlers::McpReadLevelNotOpen(Named, From, Page, Read, Code, Message))
         {
             Bridge.SendAutomationError(RequestingSocket, RequestId, Message, Code);
             return true;

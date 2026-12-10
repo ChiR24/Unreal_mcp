@@ -516,11 +516,11 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
   }),
   buildCoreRecord({
     parentTool: 'inspect', action: 'get_level_details', dispatchAction: 'get_world_settings', domain: D, family: 'object',
-    summary: 'Read a level: the open one by default (world, actor counts, streaming levels, world settings, whether its lighting is built), or another level named by objectPath, read without opening it, so the open level, its selection and every unsaved change stay as they are. A level that is not open answers open false, readFrom (memory for a loaded sublevel, its unsaved changes included; file otherwise, loaded on its own and unloaded again), unsaved, isWorldPartition, usesExternalActors, worldSettings (class, gameModeOverride, killZ), streamingLevels, actorCount, actorClasses (every actor counted by class; a World Partition level\'s actor files counted from the asset registry) and actors from offset, at most limit (default 100, at most 500): name, label, class, location, rotation and scale as saved, attachedTo, external; hasMore and nextOffset page on. Refused: LEVEL_NOT_FOUND, NOT_A_LEVEL, PATH_NOT_PERMITTED, INVALID_ARGUMENT.',
+    summary: 'Read a level: the open one by default (world, actor counts, streaming levels, world settings, whether its lighting is built), or another level named by objectPath, read without opening it, so the open level, its selection and every unsaved change stay as they are. A level that is not open answers open false, readFrom (memory for a loaded sublevel, its unsaved changes included; file otherwise, loaded on its own and unloaded again), unsaved, isWorldPartition, usesExternalActors, worldSettings (class, gameModeOverride, killZ), streamingLevels, actorCount, actorClasses (every actor counted by class; a World Partition level\'s actor files counted from the asset registry) and actors from offset, at most limit (default 100, at most 500): name, label, class, location, rotation and scale as saved (through the bone or socket an actor is attached at, a skeletal mesh\'s in its reference pose), attachedTo, external; hasMore and nextOffset page on. Refused: LEVEL_NOT_FOUND, NOT_A_LEVEL, PATH_NOT_PERMITTED, INVALID_ARGUMENT.',
     whenToUse: ['The open level\'s summary must be read.', 'The actors, game mode or sublevels of a level that is not open must be read without opening it (another app may be working in the open one).'],
     whenNotToUse: ['A specific actor is in scope; use inspect_object.', 'Only a level\'s registry facts are needed: manage_level get_summary with levelPath reads them without loading it.'],
     inputProps: {
-      objectPath: { type: 'string', description: 'The level to read: a map\'s package or object path (/Game/Maps/City or /Game/Maps/City.City). Default the open level.' },
+      objectPath: { type: 'string', description: 'The level to read: a map\'s package or object path (/Game/Maps/City or /Game/Maps/City.City; Game/Maps/City is rooted the same way). Default the open level.' },
       limit: { type: 'number', description: 'For a level that is not open: at most this many actors listed (default 100, at most 500).' },
       offset: { type: 'number', description: 'For a level that is not open: actors to skip before the first one listed (default 0); nextOffset gives the next page.' },
     },
@@ -534,7 +534,7 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
       packageName: { type: 'string', description: 'The level\'s package (its map).' },
       open: { type: 'boolean', description: 'True for the open level; false for a level read without opening it.' },
       readFrom: { type: 'string', description: 'A level not open: memory (a loaded sublevel) or file.' },
-      unsaved: { type: 'boolean', description: 'A level not open: it is in memory with unsaved changes.' },
+      unsaved: { type: 'boolean', description: 'A level not open: it is in memory with unsaved changes, in its map or in an actor saved in a file of its own.' },
       isWorldPartition: { type: 'boolean' },
       usesExternalActors: { type: 'boolean' },
       actorCount: { type: 'number', description: 'Every actor of the level.' },

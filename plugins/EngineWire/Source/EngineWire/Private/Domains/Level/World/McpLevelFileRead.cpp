@@ -8,9 +8,15 @@
 
 #include "AssetRegistry/IAssetRegistry.h"
 #include "Components/SceneComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Dom/JsonValue.h"
 #include "Engine/Level.h"
 #include "Engine/LevelStreaming.h"
+#include "Engine/SkeletalMesh.h"
+#include "Engine/SkeletalMeshSocket.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshSocket.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/WorldSettings.h"
@@ -30,13 +36,54 @@ struct FLevelActorEntry {
   FName ExternalPackage;
 };
 
+// A bone in its mesh's space as the mesh's reference pose holds it: a component no world has never ran a pose.
+FTransform RefPoseBone(const FReferenceSkeleton& Skeleton, int32 Bone) {
+  FTransform Out = FTransform::Identity;
+  const TArray<FTransform>& Pose = Skeleton.GetRefBonePose();
+  for (int32 Depth = 0; Pose.IsValidIndex(Bone) && Depth < 1024; ++Depth) {
+    Out = Out * Pose[Bone];
+    Bone = Skeleton.GetParentIndex(Bone);
+  }
+  return Out;
+}
+
+// Where a bone or socket of Parent sits in Parent's own space, read from the mesh: a child attached there holds its
+// relative transform in that space (control_actor attach with socketName).
+FTransform SocketInParent(const USceneComponent* Parent, FName Socket) {
+  if (Socket.IsNone()) {
+    return FTransform::Identity;
+  }
+  if (const UStaticMeshComponent* Static = Cast<UStaticMeshComponent>(Parent)) {
+    const UStaticMesh* Mesh = Static->GetStaticMesh();
+    const UStaticMeshSocket* Found = Mesh ? Mesh->FindSocket(Socket) : nullptr;
+    return Found ? FTransform(Found->RelativeRotation, Found->RelativeLocation, Found->RelativeScale) : FTransform::Identity;
+  }
+  if (const USkeletalMeshComponent* Skinned = Cast<USkeletalMeshComponent>(Parent)) {
+    const USkeletalMesh* Mesh = MCP_SKELETAL_MESH_ASSET(Skinned);
+    if (!Mesh) {
+      return FTransform::Identity;
+    }
+    const FReferenceSkeleton& Skeleton = Mesh->GetRefSkeleton();
+    if (const USkeletalMeshSocket* Found = Mesh->FindSocket(Socket)) {
+      return Found->GetSocketLocalTransform() * RefPoseBone(Skeleton, Skeleton.FindBoneIndex(Found->BoneName));
+    }
+    return RefPoseBone(Skeleton, Skeleton.FindBoneIndex(Socket));
+  }
+  return Parent->GetSocketTransform(Socket, RTS_Component);
+}
+
 // Where an actor stands as its file holds it: no world was made, so no component was registered and none has a world
-// transform yet; it is each attachment's relative transform, composed up to the root of its parents.
+// transform yet; it is each attachment's relative transform, composed up to the root of its parents, through the bone
+// or socket each is attached at.
 FTransform SavedWorldTransform(const USceneComponent* Component) {
   FTransform World = FTransform::Identity;
   for (int32 Depth = 0; Component && Depth < 64; ++Depth) {
     World = World * Component->GetRelativeTransform();
-    Component = Component->IsUsingAbsoluteLocation() ? nullptr : Component->GetAttachParent();
+    const USceneComponent* Parent = Component->IsUsingAbsoluteLocation() ? nullptr : Component->GetAttachParent();
+    if (Parent) {
+      World = World * SocketInParent(Parent, Component->GetAttachSocketName());
+    }
+    Component = Parent;
   }
   return World;
 }
@@ -199,7 +246,12 @@ bool McpReadLevelNotOpen(const FString& LevelPath, int32 Offset, int32 Limit, co
   Out->SetStringField(TEXT("packageName"), PackageName);
   Out->SetBoolField(TEXT("open"), false);
   Out->SetStringField(TEXT("readFrom"), bInMemory ? TEXT("memory") : TEXT("file"));
-  Out->SetBoolField(TEXT("unsaved"), bInMemory && Package->IsDirty());
+  // The map, or an actor of the level saved in a file of its own, changed and not saved.
+  bool bUnsaved = bInMemory && Package->IsDirty();
+  for (const AActor* Actor : Level->Actors) {
+    bUnsaved = bUnsaved || (bInMemory && Actor && Actor->GetPackage()->IsDirty());
+  }
+  Out->SetBoolField(TEXT("unsaved"), bUnsaved);
   AddWorldFacts(World, Out);
   Out->SetNumberField(TEXT("actorCount"), Entries.Num());
   Out->SetArrayField(TEXT("actorClasses"), ClassCounts(Entries));
