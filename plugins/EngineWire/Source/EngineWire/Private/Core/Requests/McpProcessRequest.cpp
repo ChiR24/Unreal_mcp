@@ -288,6 +288,12 @@ void UEngineWireSubsystem::ProcessAutomationRequest(
     const bool bKnownCaller = McpPrequeueGate::FindRequestPrincipal(RequestId, Caller);
     const McpCapabilityPrincipal::FActiveRequestScope CallerScope(bKnownCaller ? &Caller : nullptr);
     const FMcpSaveValidationScope SaveValidation; // the reply validates; no Message Log window per save
+    // A client's call (a socket's, or the native endpoint's) passed the gate, which keeps its caller until the call
+    // ends. None on record means it was lost: the call is refused, never run as nobody, whom no path limit holds.
+    if (!bKnownCaller && (Origin == ERequestOrigin::NativeHTTP || RequestingSocket.IsValid())) {
+      bDispatchHandled = true;
+      return SendAutomationError(RequestingSocket, RequestId, TEXT("No caller is on record for this call, so it was not run."), TEXT("SCOPE_NOT_GRANTED"));
+    }
 
     // What the call requires (options.require) is judged here, inside the request's brackets, so a refusal is
     // answered like any reply and nothing has run.

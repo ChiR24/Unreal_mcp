@@ -31,7 +31,7 @@ bool AddStructMembersFromArray(
     // Refuse the whole batch on a bad entry rather than half-building a struct:
     // a partially applied member list is worse than none, because the caller
     // cannot tell which half landed.
-    if (!ValidateStructMembers(*MembersArr, FName(*StructPath), Parsed, Failures))
+    if (!ValidateStructMembers(*MembersArr, FName(*StructPath), Parsed, Failures) || !CheckStructMembersFit(S, Parsed, true, Failures))
     {
         Bridge.SendAutomationError(RequestingSocket, RequestId,
             FString::Printf(TEXT("No member was added; %d of %d entries are invalid: %s"),
@@ -40,7 +40,20 @@ bool AddStructMembersFromArray(
         return true;
     }
 
+    // Reached only on a refusal CheckStructMembersFit saw no sign of: the members added before it go again, so the
+    // batch stays all or nothing.
+    const TArray<FStructVariableDescription> Snapshot = FStructureEditorUtils::GetVarDesc(S);
     const int32 Applied = ApplyParsedStructMembers(S, Parsed, Failures);
+    if (Applied < Parsed.Num())
+    {
+        const bool bRestored = RestoreStructMembers(S, Snapshot);
+        Bridge.SendAutomationError(RequestingSocket, RequestId,
+            FString::Printf(TEXT("%s; %d of %d entries could not be added: %s"),
+                bRestored ? TEXT("No member was added") : TEXT("The struct could not be put back as it was and was not saved"),
+                Parsed.Num() - Applied, Parsed.Num(), *FString::Join(Failures, TEXT("; "))),
+            bRestored ? TEXT("MEMBER_NOT_ADDED") : TEXT("STRUCT_RESTORE_FAILED"));
+        return true;
+    }
     // The placeholder create_struct left goes once real members hold the struct, as for one member added.
     const bool bPlaceholderReplaced = DropSeededMember(S);
     const bool bSave = GetJsonBoolField(Payload, TEXT("save"), true);

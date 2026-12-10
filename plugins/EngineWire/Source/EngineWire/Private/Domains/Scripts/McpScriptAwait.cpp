@@ -81,8 +81,10 @@ void Wait(UEngineWireSubsystem& Subsystem, const TSharedRef<FScriptRun>& Run)
                 }
                 return;
             }
-            // None by the deadline: the capture stays open, so the reply that step still sends never reaches a transport.
-            const FMcpCapturedResponse Reply = bCame ? FMcpResponseCaptureRegistry::Get().End(Run->Runner.Waiting) : FMcpCapturedResponse();
+            // Read again: this may run a tick after the check (RunLatentReply inside another request's dispatch), and a reply
+            // that came meanwhile is the step's answer. None: Resume gives the step up (its reply is dropped when it comes).
+            FMcpResponseCaptureRegistry& Captured = FMcpResponseCaptureRegistry::Get();
+            const FMcpCapturedResponse Reply = Captured.HasReply(Run->Runner.Waiting) ? Captured.End(Run->Runner.Waiting) : FMcpCapturedResponse();
             if (Run->Runner.Resume(Reply))
             {
                 Pass(*Self, Run);
