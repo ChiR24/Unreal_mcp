@@ -67,14 +67,18 @@ McpMaterialUsage::FEnsured ApplyAssignments(const FMeshSlots& Slots, const TArra
 
 void ReportUsage(const McpMaterialUsage::FEnsured& Usage, bool bSave, FJsonObject& Out)
 {
-    TArray<FString> Set;
+    TArray<FString> Set, Missing = Usage.Missing;
     for (UMaterialInterface* Owner : Usage.Set)
     {
-        if (bSave) SaveLoadedAssetThrottled(Owner);
+        if (bSave && !McpMaterialUsage::SaveOwner(Owner))
+        {
+            Missing.Add(FString::Printf(TEXT("%s (%s): set in memory only, its asset could not be saved"), *Owner->GetPathName(), *Usage.Usage));
+            continue;
+        }
         Set.Add(Owner->GetPathName());
     }
     if (Set.Num() > 0) Out.SetArrayField(TEXT("skeletalUsageSet"), McpHandlerUtils::ToJsonStringArray(Set));
-    if (Usage.Missing.Num() > 0) Out.SetArrayField(TEXT("skeletalUsageMissing"), McpHandlerUtils::ToJsonStringArray(Usage.Missing));
+    if (Missing.Num() > 0) Out.SetArrayField(TEXT("skeletalUsageMissing"), McpHandlerUtils::ToJsonStringArray(Missing));
 }
 
 bool HandleSetMeshMaterials(UEngineWireSubsystem* Bridge, const FString& RequestId,

@@ -10,7 +10,7 @@
  * build_environment.
  */
 import type { CapabilityRecordSource } from '../../model.js';
-import { buildRecord } from './helpers.js';
+import { buildRecord, INSTANCED_USAGE_OUT } from './helpers.js';
 import { P } from './properties.js';
 
 const F = 'foliage';
@@ -33,6 +33,7 @@ export const FOLIAGE_RECORDS: readonly CapabilityRecordSource[] = [
       alignToNormal: P.alignToNormal, randomYaw: P.randomYaw, cullDistance: P.cullDistance,
       locations: P.locations, location: P.location, radius: P.radius, position: P.position,
       area: P.area, snapToSurface: P.snapToSurface },
+    outputProps: INSTANCED_USAGE_OUT,
     effect: 'write', latency: 'interactive', resources: 'medium',
     dispatchAction: 'add_foliage',
     exampleInput: { action: 'add_foliage', meshPath: '/Game/Meshes/SM_Bush', name: 'Bush_Type' },
@@ -45,6 +46,7 @@ export const FOLIAGE_RECORDS: readonly CapabilityRecordSource[] = [
       meshPath: { ...P.meshPath, description: 'StaticMesh to place when no foliage type is named; its /Game/Foliage/Auto_<mesh> type is made once and reused.' },
       locations: P.locations, transforms: P.transforms,
       minScale: P.minScale, maxScale: P.maxScale, randomYaw: P.randomYaw },
+    outputProps: INSTANCED_USAGE_OUT,
     effect: 'write', latency: 'interactive', resources: 'medium',
     dispatchAction: 'add_foliage_instances',
     exampleInput: { action: 'add_foliage_instances', foliageType: 'Bush_Type', transforms: [{ location: { x: 0, y: 0, z: 0 } }] },
@@ -79,6 +81,7 @@ export const FOLIAGE_RECORDS: readonly CapabilityRecordSource[] = [
       locations: P.locations, position: P.position, location: P.location, radius: P.radius,
       density: P.density, area: P.area, count: P.count, snapToSurface: P.snapToSurface,
       minScale: P.minScale, maxScale: P.maxScale, randomYaw: P.randomYaw, alignToNormal: P.alignToNormal },
+    outputProps: INSTANCED_USAGE_OUT,
     effect: 'write', latency: 'interactive', resources: 'low',
     dispatchAction: 'paint_foliage',
     exampleInput: { action: 'paint_foliage', foliageType: '/Game/Foliage/FT_Grass', area: { min: { x: 0, y: -150, z: 0 }, max: { x: 5000, y: -100, z: 0 } }, count: 40, minScale: 0.8, maxScale: 1.4, randomYaw: true },
@@ -91,6 +94,7 @@ export const FOLIAGE_RECORDS: readonly CapabilityRecordSource[] = [
       locations: P.locations, position: P.position, radius: P.radius, density: P.density,
       area: P.area, count: P.count, snapToSurface: P.snapToSurface,
       minScale: P.minScale, maxScale: P.maxScale, randomYaw: P.randomYaw, alignToNormal: P.alignToNormal },
+    outputProps: INSTANCED_USAGE_OUT,
     effect: 'write', latency: 'interactive', resources: 'low',
     exampleInput: { action: 'paint_foliage_instances', foliageType: 'Bush_Type', position: { x: 0, y: 0, z: 0 } },
   }),
@@ -101,6 +105,7 @@ export const FOLIAGE_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['An existing foliage type should be reused.'],
     inputProps: { name: P.name, meshPath: P.meshPath, path: P.path, density: P.density, minScale: P.minScale, maxScale: P.maxScale,
       alignToNormal: P.alignToNormal, randomYaw: P.randomYaw, cullDistance: P.cullDistance },
+    outputProps: INSTANCED_USAGE_OUT,
     effect: 'write', latency: 'interactive', resources: 'low',
     dispatchAction: 'add_foliage_type',
     exampleInput: { action: 'create_foliage_type', name: 'Bush_Type', meshPath: '/Game/Meshes/SM_Bush' },
@@ -119,6 +124,7 @@ export const FOLIAGE_RECORDS: readonly CapabilityRecordSource[] = [
       previousMesh: { type: 'string', description: 'Mesh assignment: the mesh the type used before this call (empty when it had none).' },
       placedInstances: { type: 'number', description: 'Mesh assignment: instances of this type placed in the level (its foliage actor).' },
       instancesShowingNewMesh: { type: 'number', description: 'Mesh assignment: how many of the placed instances now draw the new mesh, read back off their component; below placedInstances means some did not follow.' },
+      ...INSTANCED_USAGE_OUT,
     },
     effect: 'write', behavior: { idempotency: 'idempotent' }, latency: 'interactive', resources: 'low',
     exampleInput: { action: 'configure_foliage_mesh', foliageType: 'Bush_Type', meshPath: '/Game/Meshes/SM_Bush_v2' },
@@ -170,6 +176,7 @@ export const FOLIAGE_RECORDS: readonly CapabilityRecordSource[] = [
     inputProps: { name: P.name, volumeName: { ...P.volumeName, description: 'Label of the procedural foliage volume (name is accepted too).' },
       path: { ...P.path, description: 'Folder for the spawner and its foliage type assets (default /Game/ProceduralFoliage).' },
       foliageTypes: { ...P.foliageTypes, description: 'At least one {meshPath, density}: the static mesh to scatter and its density, the seeds per 10 m x 10 m the simulation starts from (default 10). Its steps then spread, age and thin them (instances keep a collision radius apart), so the count placed differs; get_foliage_instances reads it.' }, bounds: { ...P.bounds, description: 'The area {location, size}: a box of size (default 1000 on each axis) centred on location (default the origin); it must enclose a surface to place on.' }, seed: { ...P.seed, description: 'Random seed of the scatter (default 12345); the same seed gives the same placement.' }, tileSize: { ...P.tileSize, description: 'Side of one simulated tile in world units (default 1000); the scatter repeats 10 unique tiles across the area.' } },
+    outputProps: INSTANCED_USAGE_OUT,
     effect: 'write', latency: 'interactive', resources: 'medium',
     dispatchAction: 'create_procedural_foliage',
     exampleInput: { action: 'create_procedural_foliage', name: 'PFV_1', foliageTypes: [{ meshPath: '/Game/Meshes/SM_Bush', density: 0.5 }] },

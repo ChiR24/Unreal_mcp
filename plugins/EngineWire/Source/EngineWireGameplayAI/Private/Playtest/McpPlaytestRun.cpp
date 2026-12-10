@@ -82,6 +82,12 @@ TSharedPtr<FJsonObject> Compare(UWorld* World, UClass* BotClass, const FRun& Run
 }
 } // namespace
 
+double StandHeight(const AActor& Actor)
+{
+	const FBox Box = Actor.GetComponentsBoundingBox(false, true);
+	return Box.IsValid ? Box.Max.Z : Actor.GetActorLocation().Z;
+}
+
 bool HandleRunBotPlaytest(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
 	const auto Refuse = [&](const FString& Code, const FString& Message)
@@ -123,7 +129,7 @@ bool HandleRunBotPlaytest(UEngineWireSubsystem& Bridge, const FString& RequestId
 		// An actor is stood on, as a goal is: its top; a Player Start marks a standing capsule's middle, so its feet.
 		if (From.Actor)
 		{
-			From.At.Z = From.Actor->IsA<APlayerStart>() ? From.At.Z - 88.0 : From.Actor->GetComponentsBoundingBox(false, true).Max.Z;
+			From.At.Z = From.Actor->IsA<APlayerStart>() ? From.At.Z - 88.0 : StandHeight(*From.Actor);
 		}
 	}
 	else
@@ -156,7 +162,7 @@ bool HandleRunBotPlaytest(UEngineWireSubsystem& Bridge, const FString& RequestId
 				return Refuse(TEXT("ACTOR_NOT_FOUND"), FString::Printf(TEXT("goals: %s"), *Error));
 			}
 			// An actor is a place to stand on: its top.
-			O.Goals.Add(Goal.Actor ? FVector(Goal.At.X, Goal.At.Y, Goal.Actor->GetComponentsBoundingBox(false, true).Max.Z) : Goal.At);
+			O.Goals.Add(Goal.Actor ? FVector(Goal.At.X, Goal.At.Y, StandHeight(*Goal.Actor)) : Goal.At);
 		}
 	}
 	O.BudgetSeconds = FMath::Clamp(GetJsonNumberField(Payload, TEXT("seconds"), 600.0), 1.0, 36000.0);
