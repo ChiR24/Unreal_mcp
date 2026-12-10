@@ -7,7 +7,10 @@
 #include "Components/SplineMeshComponent.h"
 #include "EdGraph/EdGraph.h"
 #include "EdGraphSchema_K2.h"
+#include "Engine/SCS_Node.h"
+#include "Engine/SimpleConstructionScript.h"
 #include "Engine/StaticMesh.h"
+#include "GameFramework/Actor.h"
 #include "K2Node_CallFunction.h"
 
 // Which usage a run-time material needs is the kind of component it goes on: the class of what the node's target pin
@@ -104,6 +107,44 @@ void Write(const TArray<FString>& Set, const TArray<FString>& Missing, FJsonObje
         Out.SetArrayField(TEXT("materialUsageMissing"), McpHandlerUtils::ToJsonStringArray(Missing));
     }
 }
+
+// What the components draw: each slot's override, or the mesh's own material.
+TArray<UMaterialInterface*> DrawnBy(TConstArrayView<const UInstancedStaticMeshComponent*> Parts)
+{
+    TArray<UMaterialInterface*> Materials;
+    for (const UInstancedStaticMeshComponent* Part : Parts)
+    {
+        for (int32 Slot = 0; Part && Slot < Part->GetNumMaterials(); ++Slot)
+        {
+            Materials.Add(Part->GetMaterial(Slot));
+        }
+    }
+    return Materials;
+}
+
+TArray<const UInstancedStaticMeshComponent*> InstancedParts(const UBlueprint* Blueprint)
+{
+    TArray<const UInstancedStaticMeshComponent*> Parts;
+    if (const AActor* Defaults = Blueprint && Blueprint->GeneratedClass ? Cast<AActor>(Blueprint->GeneratedClass->GetDefaultObject()) : nullptr)
+    {
+        TInlineComponentArray<UInstancedStaticMeshComponent*> Native(Defaults);
+        for (const UInstancedStaticMeshComponent* Part : Native)
+        {
+            Parts.Add(Part);
+        }
+    }
+    if (const USimpleConstructionScript* Script = Blueprint ? Blueprint->SimpleConstructionScript : nullptr)
+    {
+        for (const USCS_Node* Node : Script->GetAllNodes())
+        {
+            if (const UInstancedStaticMeshComponent* Part = Node ? Cast<UInstancedStaticMeshComponent>(Node->ComponentTemplate) : nullptr)
+            {
+                Parts.Add(Part);
+            }
+        }
+    }
+    return Parts;
+}
 } // namespace
 
 void EnsureRunTimeUses(const UBlueprint* Blueprint, bool bSave, FJsonObject& Out)
@@ -113,7 +154,28 @@ void EnsureRunTimeUses(const UBlueprint* Blueprint, bool bSave, FJsonObject& Out
     {
         Record(Ensure(MakeArrayView(&Use.Material, 1), Use.Usage), bSave, Set, Missing);
     }
+    // An instanced component draws only instanced, whatever gives it its instances (this graph, the level, a construction
+    // script).
+    Record(Ensure(DrawnBy(InstancedParts(Blueprint)), MATUSAGE_InstancedStaticMeshes), bSave, Set, Missing);
     Write(Set, Missing, Out);
+}
+
+int32 EnsureForMaterials(TConstArrayView<UMaterialInterface*> Materials, EMaterialUsage Usage, bool bSave, FJsonObject& Out)
+{
+    TArray<FString> Set, Missing;
+    Record(Ensure(Materials, Usage), bSave, Set, Missing);
+    Write(Set, Missing, Out);
+    return Missing.Num();
+}
+
+int32 EnsureForInstances(TConstArrayView<const UInstancedStaticMeshComponent*> Parts, bool bSave, FJsonObject& Out)
+{
+    return EnsureForMaterials(DrawnBy(Parts), MATUSAGE_InstancedStaticMeshes, bSave, Out);
+}
+
+int32 EnsureForBlueprintInstances(const UBlueprint* Blueprint, bool bSave, FJsonObject& Out)
+{
+    return EnsureForInstances(InstancedParts(Blueprint), bSave, Out);
 }
 
 int32 EnsureForMeshes(TConstArrayView<const UStaticMesh*> Meshes, EMaterialUsage Usage, bool bSave, FJsonObject& Out)
@@ -130,9 +192,6 @@ int32 EnsureForMeshes(TConstArrayView<const UStaticMesh*> Meshes, EMaterialUsage
             Materials.Add(Slot.MaterialInterface);
         }
     }
-    TArray<FString> Set, Missing;
-    Record(Ensure(Materials, Usage), bSave, Set, Missing);
-    Write(Set, Missing, Out);
-    return Missing.Num();
+    return EnsureForMaterials(Materials, Usage, bSave, Out);
 }
 } // namespace McpMaterialUsage

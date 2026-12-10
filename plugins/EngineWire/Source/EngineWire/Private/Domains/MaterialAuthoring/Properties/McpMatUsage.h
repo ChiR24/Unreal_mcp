@@ -5,6 +5,7 @@
 #include "Engine/Blueprint.h"
 #include "Materials/MaterialInterface.h"
 
+class UInstancedStaticMeshComponent;
 class UStaticMesh;
 
 // A material draws on a kind of mesh (skeletal, instanced, spline, ...) only with that usage flag. The editor sets a
@@ -37,8 +38,9 @@ struct FRunTimeUse
 };
 TArray<FRunTimeUse> RunTimeUses(const UBlueprint* Blueprint);
 
-// Ensure for each of the Blueprint's run-time uses; the owners that took a flag are saved when bSave. Out gets
-// materialUsageSet and materialUsageMissing when there are any.
+// Ensure for each of the Blueprint's run-time uses, and the instanced mesh usage for what its instanced components draw
+// (EnsureForInstances); the owners that took a flag are saved when bSave. Out gets materialUsageSet and
+// materialUsageMissing when there are any.
 void EnsureRunTimeUses(const UBlueprint* Blueprint, bool bSave, FJsonObject& Out);
 
 // Ensure for every material in the static meshes' slots, for a tool that hands them to a kind of drawing the editor
@@ -46,4 +48,17 @@ void EnsureRunTimeUses(const UBlueprint* Blueprint, bool bSave, FJsonObject& Out
 // components, foliage). The owners that took the flag are saved when bSave. Out gets materialUsageSet and
 // materialUsageMissing when there are any; the return is how many owners are still without the flag.
 ENGINEWIRE_API int32 EnsureForMeshes(TConstArrayView<const UStaticMesh*> Meshes, EMaterialUsage Usage, bool bSave, FJsonObject& Out);
+
+// The same for the materials themselves (a foliage type's overrides, a slot's override).
+ENGINEWIRE_API int32 EnsureForMaterials(TConstArrayView<UMaterialInterface*> Materials, EMaterialUsage Usage, bool bSave, FJsonObject& Out);
+
+// The instanced mesh usage for every material the instanced components draw (each slot's override, or the mesh's own):
+// they draw only instanced, and the editor sets that flag as it draws them but never saves it. For a tool that gives a
+// component instances, a mesh or a material, or packs a level into a Blueprint's instanced components. Out and the
+// return as EnsureForMeshes.
+ENGINEWIRE_API int32 EnsureForInstances(TConstArrayView<const UInstancedStaticMeshComponent*> Parts, bool bSave, FJsonObject& Out);
+
+// EnsureForInstances for the instanced components a Blueprint makes: its construction script's and those on its class
+// default object.
+ENGINEWIRE_API int32 EnsureForBlueprintInstances(const UBlueprint* Blueprint, bool bSave, FJsonObject& Out);
 }

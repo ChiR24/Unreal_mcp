@@ -10,6 +10,7 @@
 import type { CapabilityRecordSource } from '../../model.js';
 import { buildWorldRecord } from './builder.js';
 import { P } from './properties.js';
+import { INSTANCED_USAGE_OUT } from '../shared/instanced-usage.js';
 
 const F = 'structure';
 // The loaded level whose level blueprint an edit targets; omit for the persistent level.
@@ -140,7 +141,7 @@ export const LEVEL_STRUCTURE_RECORDS: readonly CapabilityRecordSource[] = [
   buildWorldRecord({
     parentTool: 'manage_level_structure', action: 'create_packed_level_actor', dispatchAction: 'create_packed_level_actor',
     topics: ['packed level actor', 'packed level blueprint', 'bake level into instanced meshes'],
-    family: F, summary: 'Bake the static meshes of a level into a Packed Level Blueprint (instanced static mesh components) and optionally place it (UE 5.3 or later).',
+    family: F, summary: 'Bake the static meshes of a level into a Packed Level Blueprint (instanced static mesh components) and optionally place it (UE 5.3 or later). The materials its instances draw get the instanced static mesh usage and are saved (materialUsageSet; materialUsageMissing names any left without it).',
     whenToUse: ['A level of repeated static meshes must become one cheap, reusable Blueprint actor.'], whenNotToUse: ['The level has gameplay actors that must stay live; use create_level_instance.'],
     inputProps: {
       levelAssetPath: LEVEL_ASSET,
@@ -159,6 +160,7 @@ export const LEVEL_STRUCTURE_RECORDS: readonly CapabilityRecordSource[] = [
       blueprintSaved: { type: 'boolean', description: 'Whether the Blueprint was saved.' },
       actorName: { type: 'string', description: 'The placed actor, when spawn is true.' },
       saved: { type: 'boolean', description: 'Whether the open level was saved.' },
+      ...INSTANCED_USAGE_OUT,
     },
     exampleInput: { action: 'create_packed_level_actor', levelAssetPath: '/Game/Maps/Room01', location: { x: 0, y: 2000, z: 0 } },
   }),
