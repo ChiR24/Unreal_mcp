@@ -1,5 +1,7 @@
 #include "MCP/Transport/McpNativeTransportPrivate.h"
 
+#include "Core/Requests/McpInflightLedger.h"
+
 // Lives beside the reclaim paths rather than in Sessions.cpp: it is only ever
 // used to decide what may be recycled, and Sessions.cpp is at its line ceiling.
 void FMcpNativeTransport::CollectSessionsWithLiveConnections(
@@ -41,6 +43,7 @@ void FMcpNativeTransport::CleanupStaleRequests()
 	// always answers, so past its answer the lifetime does not cut it off: an hour-long package was killed at 60 min.
 	TMap<FString, double> Expired;
 	TMap<FString, double> Overdue;
+	TSet<FString> Cancelled; // by its client (notifications/cancelled): ended here, with no answer, as before
 	{
 		FScopeLock Lock(&SSEConnectionsMutex);
 		for (const auto& [RequestId, Conn] : SSEConnections)
@@ -51,15 +54,19 @@ void FMcpNativeTransport::CleanupStaleRequests()
 			}
 			const double LastSeen = Conn->LastProgressTime > 0.0
 				? Conn->LastProgressTime : Conn->StartTime;
+			if (Conn->bCancelled.load())
+			{
+				Cancelled.Add(RequestId);
+			}
 			if (Now - Conn->StartTime > Conn->MaxLifetimeSeconds && Conn->bAnsweredRunning.load())
 			{
-				Overdue.Add(RequestId, Conn->MaxLifetimeSeconds);
+				Overdue.Add(RequestId, Now - Conn->StartTime);
 			}
 			else if (Now - Conn->StartTime > Conn->MaxLifetimeSeconds
 				|| (!Conn->bAnsweredRunning.load()
 					&& (Now - LastSeen > Conn->TimeoutSeconds || Conn->bMarkedForRemoval.load())))
 			{
-				Expired.Add(RequestId, Conn->TimeoutSeconds);
+				Expired.Add(RequestId, Now - Conn->StartTime); // how long the call has been open
 			}
 		}
 	}
@@ -72,17 +79,36 @@ void FMcpNativeTransport::CleanupStaleRequests()
 		}
 	}
 
+	// A TIMEOUT answer says what became of the call: "Request timed out" was sent for a call still running, which went
+	// on to change the project, and its idempotency key was freed for a retry that ran it a second time.
 	for (const TPair<FString, double>& Entry : Expired)
 	{
-		UE_LOG(LogMcpNativeTransport, Warning,
-			TEXT("SSE request %s timed out after %.0f seconds"),
-				*Entry.Key, Entry.Value);
+		const FString& Id = Entry.Key;
+		UE_LOG(LogMcpNativeTransport, Warning, TEXT("SSE request %s timed out after %.0f seconds"), *Id, Entry.Value);
+		TSharedPtr<FJsonObject> Data = MakeShared<FJsonObject>();
+		if (Subsystem && Subsystem->TryCancelWaitingAutomationRequest(Id))
+		{
+			Data->SetBoolField(TEXT("started"), false);
+			CompletePendingRequest(Id, false, FString::Printf(
+				TEXT("Timed out after %.0f s before Unreal started it: nothing ran, and it can be sent again."), Entry.Value), Data, TEXT("TIMEOUT"));
+			continue;
+		}
+		const bool bRunning = FMcpInflightLedger::Get().IsOpen(Id);
+		if (bRunning && !Overdue.Contains(Id) && !Cancelled.Contains(Id))
+		{
+			KeepRunningAsTask(Id);
+			continue;
+		}
 		if (Subsystem)
 		{
-			Subsystem->CancelAutomationRequest(Entry.Key);
+			Subsystem->CancelAutomationRequest(Id);
 		}
-		CompletePendingRequest(Entry.Key, false, TEXT("Request timed out"),
-			nullptr, TEXT("TIMEOUT"));
+		Data->SetBoolField(TEXT("started"), bRunning);
+		Data->SetBoolField(TEXT("stillRunning"), bRunning);
+		CompletePendingRequest(Id, false, bRunning
+			? FString::Printf(TEXT("Stopped waiting after %.0f s while Unreal was still running it: it may still finish and change the project, and that result will not be reported. Check the project before sending it again."), Entry.Value)
+			: FString::Printf(TEXT("Timed out after %.0f s; Unreal is not running it."), Entry.Value),
+			Data, TEXT("TIMEOUT"));
 	}
 
 	// Clean up inactive sessions

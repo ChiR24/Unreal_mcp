@@ -91,6 +91,11 @@ uint8 CurrentBy();
 int32 PackageEntry(FName PackageName);
 /** Merges one change into the entry at Index, marked by who made it; the reference holds until the next new entry. */
 FJournalEntry& Touch(int32 Index, uint8 Event);
+/**
+ * Whether the calling request may be told of this row (McpChangeJournalVisibility.cpp): a path-restricted caller is not
+ * told what changed outside its prefixes.
+ */
+bool CallerMaySee(const FJournalEntry& Entry);
 /** Content a caller can name: not the engine's, a script, a temporary or an in-memory package, nor one actor's package. */
 bool IsJournalledPackage(const FString& Name);
 /** Drops the rows of World's actors: every one of them was made by the level opening. */

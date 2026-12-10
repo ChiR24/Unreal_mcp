@@ -52,10 +52,29 @@ void ApplyToSkeletalMesh(USkeletalMesh* Mesh, const TArray<FAssignment>& Assignm
 }
 } // namespace
 
-void ApplyAssignments(const FMeshSlots& Slots, const TArray<FAssignment>& Assignments)
+McpMaterialUsage::FEnsured ApplyAssignments(const FMeshSlots& Slots, const TArray<FAssignment>& Assignments)
 {
-    if (Slots.Static) ApplyToStaticMesh(Slots.Static, Assignments);
-    else ApplyToSkeletalMesh(Slots.Skeletal, Assignments);
+    if (Slots.Static)
+    {
+        ApplyToStaticMesh(Slots.Static, Assignments);
+        return {};
+    }
+    ApplyToSkeletalMesh(Slots.Skeletal, Assignments);
+    TArray<UMaterialInterface*> Given;
+    for (const FAssignment& Assignment : Assignments) Given.Add(Assignment.Material);
+    return McpMaterialUsage::Ensure(Given, MATUSAGE_SkeletalMesh);
+}
+
+void ReportUsage(const McpMaterialUsage::FEnsured& Usage, bool bSave, FJsonObject& Out)
+{
+    TArray<FString> Set;
+    for (UMaterialInterface* Owner : Usage.Set)
+    {
+        if (bSave) SaveLoadedAssetThrottled(Owner);
+        Set.Add(Owner->GetPathName());
+    }
+    if (Set.Num() > 0) Out.SetArrayField(TEXT("skeletalUsageSet"), McpHandlerUtils::ToJsonStringArray(Set));
+    if (Usage.Missing.Num() > 0) Out.SetArrayField(TEXT("skeletalUsageMissing"), McpHandlerUtils::ToJsonStringArray(Usage.Missing));
 }
 
 bool HandleSetMeshMaterials(UEngineWireSubsystem* Bridge, const FString& RequestId,
@@ -153,9 +172,10 @@ bool HandleSetMeshMaterials(UEngineWireSubsystem* Bridge, const FString& Request
     {
         bAnyChange = bAnyChange || Before[Assignment.Index] != Assignment.Material;
     }
+    McpMaterialUsage::FEnsured Usage;
     if (bAnyChange)
     {
-        ApplyAssignments(Slots, Assignments);
+        Usage = ApplyAssignments(Slots, Assignments);
         Asset->MarkPackageDirty();
     }
     TSet<int32> Changed;
@@ -180,6 +200,7 @@ bool HandleSetMeshMaterials(UEngineWireSubsystem* Bridge, const FString& Request
     Resp->SetArrayField(TEXT("refused"), Refused);
     Resp->SetBoolField(TEXT("saved"), bSaved);
     if (!SaveSkippedReason.IsEmpty()) Resp->SetStringField(TEXT("saveSkippedReason"), SaveSkippedReason);
+    ReportUsage(Usage, SaveSkippedReason.IsEmpty(), *Resp);
     McpHandlerUtils::AddVerification(Resp, Asset);
 
     if (Refused.Num() > 0)

@@ -90,11 +90,15 @@ FMcpAuthorizationDecision Authorize(const FMcpPrequeueRequest& Request);
 // nonce and records nothing, so RequestId stays empty.
 FMcpAuthorizationDecision AuthorizeStep(const FMcpPrequeueRequest& Request);
 
-// The principal Authorize allowed a request for, kept from the gate until its reply (McpRequestPrincipals.cpp), so
-// what the request runs in-process is authorized for the same caller. False for a request never authorized.
-void RememberRequestPrincipal(const FString& RequestId, const FMcpCapabilityPrincipal& Principal);
+// The principal Authorize allowed a request for, kept from the gate until the request ends (McpRequestPrincipals.cpp),
+// so what the request runs, now or in a later continuation, is authorized for the same caller. Remember is false when
+// MaxRemembered requests are open already: the call is refused, never another's entry dropped. Find is false for a
+// request never authorized. Forget at every end: the reply, and any refusal or drop before a handler took it.
+bool RememberRequestPrincipal(const FString& RequestId, const FMcpCapabilityPrincipal& Principal);
 bool FindRequestPrincipal(const FString& RequestId, FMcpCapabilityPrincipal& OutPrincipal);
 void ForgetRequestPrincipal(const FString& RequestId);
+// How many requests hold a principal now (tests, and the busy refusal's message).
+int32 RememberedRequestPrincipals();
 
 // The BOUNDED telemetry action class for a dispatch action, resolved
 // from the same catalogue demand the gate uses, so "how dangerous was it" is

@@ -85,7 +85,7 @@ void McpSetComponentPropertiesOnActors(UEngineWireSubsystem &Bridge, TSharedPtr<
     TSharedPtr<FJsonObject> Row = McpHandlerUtils::CreateResultObject();
     Row->SetStringField(TEXT("actorName"), Actors[Index]->GetActorLabel());
     Row->SetStringField(TEXT("error"), Component ? FString::Join(Warnings, TEXT("; "))
-                                                 : FString::Printf(TEXT("no component %s"), *ComponentName));
+                                                 : McpNoComponentMessage(Actors[Index], ComponentName));
     Rows.Add(MakeShared<FJsonValueObject>(Row));
   }
   TSharedPtr<FJsonObject> Data = McpHandlerUtils::CreateResultObject();

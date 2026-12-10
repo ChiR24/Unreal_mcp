@@ -4,6 +4,7 @@
 #include "Core/Security/McpPrequeueGate.h"
 #include "Domains/BlueprintGraph/Behaviour/McpBPBehaviour.h"
 #include "Domains/BlueprintGraph/McpBPGraphPrivate.h"
+#include "Domains/MaterialAuthoring/Properties/McpMatUsage.h"
 #include "EdGraph/EdGraph.h"
 #include "Editor.h"
 #include "Engine/Blueprint.h"
@@ -243,6 +244,8 @@ bool HandleWriteGraphFromCode(const McpBlueprintGraphHandlers::FActionContext& C
     Result->SetNumberField(TEXT("kept"), Kept);
     Result->SetNumberField(TEXT("removed"), Removed);
     Result->SetBoolField(TEXT("saved"), SaveLoadedAssetThrottled(Blueprint));
+    // A material the code gives a skeletal mesh at run time is never drawn there in the editor to get its usage flag.
+    McpMaterialUsage::EnsureRunTimeUses(Blueprint, true, *Result);
     Context.NameBlueprint(Result, true);
     // What proves the events run, not only compile: a Play check of what they print, ready to send (checkInPlay).
     int32 Instances = 0;

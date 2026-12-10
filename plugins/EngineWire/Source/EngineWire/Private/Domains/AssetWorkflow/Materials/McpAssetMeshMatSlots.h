@@ -7,6 +7,7 @@
 
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Domains/MaterialAuthoring/Properties/McpMatUsage.h"
 
 #include "Dom/JsonObject.h"
 #include "Engine/SkeletalMesh.h"
@@ -95,8 +96,12 @@ struct FAssignment
     UMaterialInterface* Material = nullptr;
 };
 
-// Writes the assignments into the mesh asset in one rebuild of its render data (McpAssetMeshMats.cpp).
-void ApplyAssignments(const FMeshSlots& Slots, const TArray<FAssignment>& Assignments);
+// Writes the assignments into the mesh asset in one rebuild of its render data (McpAssetMeshMats.cpp). A skeletal mesh's
+// new materials also get the skeletal mesh usage (McpMatUsage.h); the flag owners that took it come back unsaved.
+McpMaterialUsage::FEnsured ApplyAssignments(const FMeshSlots& Slots, const TArray<FAssignment>& Assignments);
+
+// The usage flags ApplyAssignments set, saved when bSave, named on Out (skeletalUsageSet, skeletalUsageMissing).
+void ReportUsage(const McpMaterialUsage::FEnsured& Usage, bool bSave, FJsonObject& Out);
 
 // addSlots and lodSections of a static mesh (McpAssetMeshLodMats.cpp): true when the mesh changed.
 bool ApplySlotStructure(FMeshSlots& Slots, const TSharedPtr<FJsonObject>& Payload, TArray<TSharedPtr<FJsonValue>>& Refused, TArray<FString>& Lines);
