@@ -4,8 +4,9 @@
  * skeleton; a second outfit is set into the skeletal mesh's slot, and a third is put on by the Character Blueprint at
  * run time (Set Material on Get Mesh). None of those instances had ever drawn on a skeletal mesh, and the editor sets
  * the skeletal mesh usage only while it draws one outside Play and never saves it: without it Play and a cooked game
- * draw the default material on the body. Each tool that gives the mesh a material sets the flag and saves it, and
- * validate_assets materialUsage finds a run-time one whose flag was taken away again.
+ * draw the default material on the body. Each tool that gives the mesh a material sets the flag and saves it, a flag
+ * the editor set in memory but never saved included, and validate_assets materialUsage finds a run-time one whose flag
+ * was taken away again.
  */
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -20,7 +21,7 @@ const SET_C = `(event EventBeginPlay
 
 const testCases = [
   { scenario: 'Setup: the outfit material', toolName: 'manage_asset', arguments: { action: 'create_material', name: 'M_Outfit', path: DIR }, expected: 'success' },
-  { scenario: 'Setup: four outfits of it', toolName: 'manage_asset', arguments: { action: 'create_material_instance', parentMaterial: `${DIR}/M_Outfit`, savePath: DIR, instances: [{ name: 'MI_Outfit_A' }, { name: 'MI_Outfit_B' }, { name: 'MI_Outfit_C' }, { name: 'MI_Outfit_D' }] }, expected: 'success' },
+  { scenario: 'Setup: five outfits of it', toolName: 'manage_asset', arguments: { action: 'create_material_instance', parentMaterial: `${DIR}/M_Outfit`, savePath: DIR, instances: [{ name: 'MI_Outfit_A' }, { name: 'MI_Outfit_B' }, { name: 'MI_Outfit_C' }, { name: 'MI_Outfit_D' }, { name: 'MI_Outfit_E' }] }, expected: 'success' },
   { scenario: 'Setup: a body mesh', toolName: 'manage_asset', arguments: { action: 'duplicate', sourcePath: '/Engine/EngineMeshes/Cube', destinationPath: `${DIR}/SM_Body` }, expected: 'success' },
   { scenario: 'ACTION: the first outfit on the static body asks for no skeletal usage', toolName: 'manage_asset', arguments: { action: 'set_mesh_materials', assetPath: `${DIR}/SM_Body`, materials: [{ slot: 0, materialPath: `${DIR}/MI_Outfit_A` }] }, expected: 'success', assertions: [
     { path: `${R}.changed`, equals: 1, label: 'the slot took it' },
@@ -41,6 +42,12 @@ const testCases = [
   { scenario: 'ACTION: over many meshes, each row names what it set', toolName: 'manage_asset', arguments: { action: 'set_mesh_materials', assetPaths: [`${DIR}/SKM_Body_Again`], materials: [{ slot: 0, materialPath: `${DIR}/MI_Outfit_B` }] }, expected: 'success', assertions: [
     { path: `${R}.meshes.0.changed`, equals: 1, label: 'the slot changed' },
     { path: `${R}.meshes.0.skeletalUsageSet`, exists: false, label: 'the outfit already carries the flag' }] },
+  { scenario: 'Setup: a fifth outfit flagged in memory only, as the editor flags what it draws', toolName: 'manage_asset', arguments: { action: 'set_material_usage', assetPath: `${DIR}/MI_Outfit_E`, usage: 'SkeletalMesh', value: true, save: false }, expected: 'success' },
+  { scenario: 'ACTION: an outfit flagged but never saved is saved when set into the skeletal mesh', toolName: 'manage_asset', arguments: { action: 'set_mesh_materials', assetPath: `${DIR}/SKM_Body`, materials: [{ slot: 0, materialPath: `${DIR}/MI_Outfit_E` }] }, expected: 'success', assertions: [
+    { path: `${R}.skeletalUsageSet`, includes: MI('MI_Outfit_E'), label: 'the unsaved flag saved' }] },
+  { scenario: 'ACTION: set into the other mesh, its flag is on disk already', toolName: 'manage_asset', arguments: { action: 'set_mesh_materials', assetPath: `${DIR}/SKM_Body_Again`, materials: [{ slot: 0, materialPath: `${DIR}/MI_Outfit_E` }] }, expected: 'success', assertions: [
+    { path: `${R}.changed`, equals: 1, label: 'the slot changed' },
+    { path: `${R}.skeletalUsageSet`, exists: false, label: 'nothing left to save' }] },
 
   { scenario: 'Setup: the hero Character Blueprint', toolName: 'manage_blueprint', arguments: { action: 'create', name: 'BP_Outfit', savePath: DIR, parentClass: 'Character' }, expected: 'success' },
   { scenario: 'ACTION: code that puts the third outfit on at run time gives it the usage', toolName: 'manage_blueprint', arguments: { action: 'write_graph_from_code', blueprintPath: BP, code: SET_C }, expected: 'success', assertions: [

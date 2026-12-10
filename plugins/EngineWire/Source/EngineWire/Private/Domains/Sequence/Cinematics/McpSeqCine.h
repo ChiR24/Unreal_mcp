@@ -85,9 +85,6 @@ bool CheckRequestedBinding(const TSharedPtr<FJsonObject> &Params, UMovieScene *M
                            TSharedPtr<FJsonObject> &OutResult);
 // A possessable's class default object, else a spawnable's template; null when neither resolves.
 UObject *GetBindingTemplate(UMovieScene *MovieScene, const FGuid &Guid);
-// InOutPath resolved on the binding's template; a component property is re-rooted to RootComponent, the path gaining
-// "RootComponent.". Null with OutError when the binding has no such property.
-ENGINEWIRE_API FProperty *ResolveBoundPropertyPath(UMovieScene *MovieScene, const FGuid &Guid, FString &InOutPath, FString &OutError);
 // Params[Field] (a finite number) written to Object's nested PropertyPath; recorded in Applied.
 bool ApplyNumber(UObject *Object, const TSharedPtr<FJsonObject> &Params,
                  const TCHAR *Field, const TCHAR *PropertyPath, TArray<FString> &Applied);
@@ -96,7 +93,7 @@ ENGINEWIRE_API FGuid ResolveOrCreateBinding(ULevelSequence *Sequence, AActor *Ac
 // A binding this call made for an actor the sequence did not bind yet. Unless the handler calls Keep() at its
 // success, it is taken back out (its objects unbound, the possessable and its tracks removed) when this goes out of
 // scope: every refusal after the binding was made used to leave it in the sequence.
-struct FNewBinding {
+struct ENGINEWIRE_API FNewBinding {
   ULevelSequence *Sequence = nullptr;
   FGuid Guid;
   FNewBinding() = default;
@@ -105,6 +102,13 @@ struct FNewBinding {
   ~FNewBinding();
   void Keep() { Sequence = nullptr; }
 };
+// The property InOutPath names on the binding Guid's object, and the binding a property track of it goes on (OutGuid)
+// with InOutPath made relative to that binding (McpSeqCineBoundProperty.cpp). The engine's property path steps through
+// structs and arrays only, so a component's property (a path through a component, or one only the actor's root
+// component has) goes on the component's own binding under the actor's, found or made (OutMade, taken back unless kept);
+// a path into any other object is refused. Null with OutError when the binding has no such property.
+ENGINEWIRE_API FProperty *ResolveBoundProperty(ULevelSequence *Sequence, const FGuid &Guid, FString &InOutPath, FGuid &OutGuid,
+                                               FNewBinding &OutMade, FString &OutError);
 // ResolveOrCreateBinding, noting in New a binding it had to make.
 FGuid BindActor(ULevelSequence *Sequence, AActor *Actor, FNewBinding &New);
 // A new possessable for Component, a child of ParentGuid's binding, bound through Context (its actor, or the template

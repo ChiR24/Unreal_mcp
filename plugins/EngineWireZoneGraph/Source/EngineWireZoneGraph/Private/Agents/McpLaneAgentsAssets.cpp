@@ -24,6 +24,7 @@
 #include "StateTreeState.h"
 #include "StructUtils/InstancedStruct.h"
 #include "UObject/Package.h"
+#include "UObject/UObjectHash.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
 
 namespace McpLaneAgents
@@ -182,6 +183,17 @@ UMassEntityConfigAsset* MakeConfig(const FString& PackageName, UStateTree* Tree,
 		return nullptr;
 	}
 	FMassEntityConfig& Config = Asset->GetMutableConfig();
+	// A rerun's traits are made anew: the ones it had leave the package (else each run orphans a set in it, and a stale
+	// visualization trait goes on being saved with its old mesh).
+	TArray<UObject*> Old;
+	GetObjectsWithOuter(Asset, Old);
+	for (UObject* Each : Old)
+	{
+		if (Each->IsA<UMassEntityTraitBase>())
+		{
+			Each->Rename(nullptr, GetTransientPackage(), REN_DontCreateRedirectors | REN_NonTransactional);
+		}
+	}
 	if (const FArrayProperty* Traits = CastField<FArrayProperty>(FMassEntityConfig::StaticStruct()->FindPropertyByName(TEXT("Traits"))))
 	{
 		FScriptArrayHelper(Traits, Traits->ContainerPtrToValuePtr<void>(&Config)).EmptyValues();
@@ -196,9 +208,10 @@ UMassEntityConfigAsset* MakeConfig(const FString& PackageName, UStateTree* Tree,
 	for (const TCHAR* Path : Classes)
 	{
 		UClass* Class = FindObject<UClass>(nullptr, Path);
-		// Made and set up before it joins the config: the visualization trait reports a missing mesh whenever it is
-		// serialized (as an undo record is) without one.
-		UMassEntityTraitBase* Trait = Class && Class->IsChildOf<UMassEntityTraitBase>() ? NewObject<UMassEntityTraitBase>(Asset, Class, NAME_None, RF_Transactional) : nullptr;
+		// Made and set up before it joins the config: the visualization trait logs an error for a missing mesh whenever
+		// it is serialized without one, and an object made transactional inside a transaction is written to the undo
+		// buffer as it is made. So it becomes transactional, and is recorded as made, once its mesh is set.
+		UMassEntityTraitBase* Trait = Class && Class->IsChildOf<UMassEntityTraitBase>() ? NewObject<UMassEntityTraitBase>(Asset, Class) : nullptr;
 		if (!Trait)
 		{
 			Errors.Add(FString::Printf(TEXT("This engine has no Mass trait %s."), Path));
@@ -240,6 +253,13 @@ UMassEntityConfigAsset* MakeConfig(const FString& PackageName, UStateTree* Tree,
 			{
 				Errors.Add(FString::Printf(TEXT("No static mesh at %s."), *Profile.Mesh));
 			}
+		}
+		Trait->SetFlags(RF_Transactional);
+		if (GUndo)
+		{
+			Trait->MarkAsGarbage();  // as NewObject records a new object: an undo marks it gone
+			SaveToTransactionBuffer(Trait, false);
+			Trait->ClearGarbage();
 		}
 		Config.AddTrait(*Trait);
 	}

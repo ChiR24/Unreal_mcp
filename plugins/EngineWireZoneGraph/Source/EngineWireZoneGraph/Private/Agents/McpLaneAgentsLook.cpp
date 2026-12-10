@@ -29,7 +29,7 @@ void SetLook(UMassEntityTraitBase& Trait, UStaticMesh& Mesh, const FProfile& Pro
 		Visual->Meshes.Reset();
 		FMassStaticMeshInstanceVisualizationMeshDesc& Drawn = Visual->Meshes.AddDefaulted_GetRef();
 		Drawn.Mesh = &Mesh;
-		const FTransform Placed(FRotator::ZeroRotator, FVector(0.0, 0.0, 50.0 * Profile.MeshScale.Z), Profile.MeshScale);
+		const FTransform Placed(FRotator::ZeroRotator, FVector(0.0, 0.0, -Mesh.GetBoundingBox().Min.Z * Profile.MeshScale.Z), Profile.MeshScale);  // its bottom on the ground
 #if MCP_HAS_MASS_MESH_DESC_LOCAL_TRANSFORM
 		Drawn.LocalTransform = Placed;
 #else

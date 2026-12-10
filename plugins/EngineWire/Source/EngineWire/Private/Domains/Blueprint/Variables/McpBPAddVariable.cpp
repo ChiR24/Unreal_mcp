@@ -16,6 +16,7 @@
 #include "EdGraphSchema_K2.h"
 #include "Engine/Blueprint.h"
 #include "Kismet2/BlueprintEditorUtils.h"
+#include "Kismet2/Kismet2NameValidators.h"
 #include "UObject/UnrealType.h"
 
 namespace McpBlueprintHandlers {
@@ -165,6 +166,22 @@ bool HandleBlueprintAddVariable(const FBlueprintActionContext &Context) {
                           *VarName, *Blueprint->ParentClass->GetName(),
                           Owner ? *Owner->GetName() : *Blueprint->ParentClass->GetName(),
                           *Inherited->GetCPPType(), *Inherited->GetName()),
+          TEXT("VARIABLE_NAME_CONFLICT"));
+      return true;
+    }
+    // The editor's Add Variable refuses a name the Blueprint already uses (AddMemberVariable reads the class's
+    // variables, where a Widget Blueprint's widgets are). Added to NewVariables directly, a variable named like a
+    // widget shared that name with it, and Set nodes for the variable wrote the widget.
+    if (FKismetNameValidator(Blueprint).IsValid(FName(*VarName)) != EValidatorResult::Ok) {
+      const FProperty *Member = Blueprint->SkeletonGeneratedClass
+          ? FindFProperty<FProperty>(Blueprint->SkeletonGeneratedClass, FName(*VarName)) : nullptr;
+      const FString Holder = Member ? FString::Printf(TEXT("a member of type %s (a widget, component or variable)"),
+                                                      *Member->GetCPPType())
+                                    : FString(TEXT("a function, event, graph or component"));
+      Bridge.SendAutomationError(
+          RequestingSocket, RequestId,
+          FString::Printf(TEXT("'%s' is already used in %s by %s, so it cannot be a new variable. Pick another "
+                               "variableName."), *VarName, *Blueprint->GetName(), *Holder),
           TEXT("VARIABLE_NAME_CONFLICT"));
       return true;
     }

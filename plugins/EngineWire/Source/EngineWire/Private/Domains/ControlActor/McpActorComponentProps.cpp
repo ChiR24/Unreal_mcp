@@ -147,7 +147,7 @@ FString McpApplySpawnItemProperties(AActor *Actor, const TSharedPtr<FJsonObject>
       ComponentName.IsEmpty() ? Actor->GetRootComponent() : FindComponentByName(Actor, ComponentName);
   if (!Component) {
     return ComponentName.IsEmpty() ? FString(TEXT("the actor has no root component to take properties"))
-                                   : FString::Printf(TEXT("no component %s to take properties"), *ComponentName);
+                                   : McpNoComponentMessage(Actor, ComponentName);
   }
   TArray<FString> Applied, Warnings;
   Component->Modify();
@@ -231,11 +231,10 @@ bool UEngineWireSubsystem::HandleControlActorSetComponentProperties(
   if (!Found)
     return true;
 
-  // FindComponentByName supports fuzzy matching (numeric suffixes).
   UActorComponent *TargetComponent = FindComponentByName(Found, ComponentName);
   if (!TargetComponent) {
     SendStandardErrorResponse(this, Socket, RequestId, TEXT("COMPONENT_NOT_FOUND"),
-                              TEXT("Component not found"), nullptr);
+                              McpNoComponentMessage(Found, ComponentName), nullptr);
     return true;
   }
 

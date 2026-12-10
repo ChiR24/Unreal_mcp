@@ -92,8 +92,7 @@ bool HandleInspectComponentDetailsAction(
         Component = FindComponentByName(Actor, ComponentName);
         if (!Component)
         {
-            return Fail(FString::Printf(TEXT("Component not found: %s on actor %s"), *ComponentName, *Actor->GetActorLabel()),
-                        TEXT("COMPONENT_NOT_FOUND"));
+            return Fail(McpNoComponentMessage(Actor, ComponentName), TEXT("COMPONENT_NOT_FOUND"));
         }
         Resp->SetStringField(TEXT("actorName"), McpActorRef(Actor));
         Resp->SetStringField(TEXT("actorPath"), Actor->GetPathName());

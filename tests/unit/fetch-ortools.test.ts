@@ -5,15 +5,25 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { FOLDER, TARGETS_FOR, missingOrTools, resolveTargets } from '../../scripts/fetch-ortools.mjs';
+import { FOLDER, TARGETS_FOR, download, missingOrTools, resolveTargets } from '../../scripts/fetch-ortools.mjs';
 
 const repo = process.cwd();
 const read = (path: string): string => readFileSync(resolve(repo, path), 'utf8');
 
 let folder = '';
-afterEach(() => { if (folder) rmSync(folder, { recursive: true, force: true }); folder = ''; });
+afterEach(() => {
+  if (folder) rmSync(folder, { recursive: true, force: true });
+  folder = '';
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+// A response whose body arrives, or whose connection is closed part way through it as undici reports it.
+const body = (bytes: string) => ({ ok: true, status: 200, arrayBuffer: async () => new TextEncoder().encode(bytes).buffer });
+const cutOff = () => ({ ok: true, status: 200, arrayBuffer: async () => { throw new TypeError('terminated'); } });
+const status = (code: number) => ({ ok: false, status: code, arrayBuffer: async () => new ArrayBuffer(0) });
 
 describe('OR-Tools in the plugin', () => {
   it('names a platform missing until its library is at the path the plugin loads it from', () => {
@@ -63,5 +73,29 @@ describe('OR-Tools in the plugin', () => {
     expect(fetched).toBeLessThan(release.indexOf('- name: Create Plugin archive'));
     for (const name of Object.values(FOLDER) as string[]) expect(release).toContain(`${name}/ortools/.libs/`);
     expect(read('.github/workflows/ci.yml')).toContain('node scripts/fetch-ortools.mjs --check all');
+  });
+});
+
+describe('fetching a wheel', () => {
+  it('fetches the whole wheel again when the connection is closed part way through it', async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(cutOff()).mockResolvedValueOnce(status(503)).mockResolvedValueOnce(body('wheel'));
+    vi.stubGlobal('fetch', fetch);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const zip = await download('https://wheels.test/a.whl', 'a.whl', { attempts: 3, pauseMs: 0 });
+    expect(zip.toString()).toBe('wheel');
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('names the wheel and the attempts when every one is cut off', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(cutOff()));
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await expect(download('https://wheels.test/a.whl', 'a.whl', { attempts: 2, pauseMs: 0 })).rejects.toThrow('a.whl: terminated (attempt 2 of 2)');
+  });
+
+  it('does not ask again for a wheel the index does not have', async () => {
+    const fetch = vi.fn().mockResolvedValue(status(404));
+    vi.stubGlobal('fetch', fetch);
+    await expect(download('https://wheels.test/a.whl', 'a.whl', { attempts: 4, pauseMs: 0 })).rejects.toThrow('a.whl: HTTP 404');
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });
