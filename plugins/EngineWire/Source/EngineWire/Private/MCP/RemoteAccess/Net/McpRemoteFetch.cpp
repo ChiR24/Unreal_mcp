@@ -3,49 +3,9 @@
 #include "HAL/PlatformTime.h"
 #include "MCP/RemoteAccess/Net/McpRemoteTlsClient.h"
 
-// One HTTPS request on a connection of its own, read to its end. A client document (CIMD, a JWK set) comes from a URL
-// anyone may name, so it is fetched with bPublicOnly and nothing is followed: the engine's HTTP module would follow
-// redirects and resolve the host again, past the check.
-namespace
-{
-// An HTTP/1.1 answer read to the end of the connection: its status, head and body (de-chunked).
-bool ParseAnswer(const TArray<uint8>& Raw, McpRemoteHttp::FAnswer& Out)
-{
-	const FUTF8ToTCHAR Text(reinterpret_cast<const ANSICHAR*>(Raw.GetData()), FMath::Min(Raw.Num(), 16384));
-	const FString Head(Text.Length(), Text.Get());
-	const int32 End = Head.Find(TEXT("\r\n\r\n"));
-	if (End == INDEX_NONE || !Head.StartsWith(TEXT("HTTP/1.")) || !LexTryParseString(Out.Status, *Head.Mid(9, 3)))
-	{
-		return false;
-	}
-	Out.Head = Head.Left(End);
-	const int32 Start = FTCHARToUTF8(*Head.Left(End + 4)).Length();
-	TArray<uint8> Body(Raw.GetData() + Start, Raw.Num() - Start);
-	if (!Out.Head.Contains(TEXT("\r\nTransfer-Encoding: chunked"), ESearchCase::IgnoreCase))
-	{
-		Out.Body = MoveTemp(Body);
-		return true;
-	}
-	for (int32 At = 0;;)
-	{
-		int32 LineEnd = At;
-		while (LineEnd + 1 < Body.Num() && !(Body[LineEnd] == '\r' && Body[LineEnd + 1] == '\n'))
-		{
-			++LineEnd;
-		}
-		const FString SizeText(LineEnd - At, reinterpret_cast<const ANSICHAR*>(Body.GetData() + At));
-		const int32 Size = static_cast<int32>(FParse::HexNumber(*SizeText));
-		At = LineEnd + 2;
-		if (Size <= 0 || At + Size > Body.Num())
-		{
-			return Size == 0;
-		}
-		Out.Body.Append(Body.GetData() + At, Size);
-		At += Size + 2;
-	}
-}
-}
-
+// One HTTPS request on a connection of its own, read until its framing says the answer is whole. A client document
+// (CIMD, a JWK set) comes from a URL anyone may name, so it is fetched with bPublicOnly and nothing is followed: the
+// engine's HTTP module would follow redirects and resolve the host again, past the check.
 namespace McpRemoteHttp
 {
 FString FAnswer::Header(const TCHAR* Name) const
@@ -108,27 +68,37 @@ bool Send(const FRequest& Request, FAnswer& Out, FString& OutError)
 		Head += FString::Printf(TEXT("Content-Length: %d\r\n"), Body.Length());
 	}
 	const FTCHARToUTF8 HeadUtf8(*(Head + TEXT("\r\n")));
-	TArray<uint8> Raw;
 	const double Deadline = FPlatformTime::Seconds() + Request.TimeoutSeconds;
-	bool bEnded = !Client.Write(HeadUtf8.Get(), HeadUtf8.Length()) || (Body.Length() > 0 && !Client.Write(Body.Get(), Body.Length()));
+	if (!Client.Write(HeadUtf8.Get(), HeadUtf8.Length(), Request.TimeoutSeconds)
+		|| (Body.Length() > 0 && !Client.Write(Body.Get(), Body.Length(), Deadline - FPlatformTime::Seconds())))
+	{
+		OutError = FString::Printf(TEXT("could not send the request to %s"), *Host);
+		return false;
+	}
+	// Read until the answer's own framing says it is whole; a short or broken answer is never handed on.
+	TArray<uint8> Raw;
 	uint8 Buffer[16384];
-	while (!bEnded && Raw.Num() <= Request.MaxBytes + 16384 && FPlatformTime::Seconds() < Deadline)
+	EFraming Framing = EFraming::NeedMore;
+	bool bEnded = false;
+	FString FramingError;
+	while (Framing == EFraming::NeedMore && !bEnded && Raw.Num() <= Request.MaxBytes + 16384 && FPlatformTime::Seconds() < Deadline)
 	{
 		const int32 Read = Client.Read(Buffer, sizeof(Buffer), Deadline - FPlatformTime::Seconds());
 		bEnded = Read < 0;
 		Raw.Append(Buffer, FMath::Max(Read, 0));
+		Framing = Read != 0 ? FrameAnswer(Raw, bEnded && Client.ClosedCleanly(), Out, FramingError) : Framing;
 	}
-	if (Raw.Num() == 0 || !ParseAnswer(Raw, Out))
+	if (Framing == EFraming::Complete && Out.Body.Num() <= Request.MaxBytes)
 	{
-		OutError = FString::Printf(TEXT("%s sent no HTTP answer"), *Host);
-		return false;
+		return true;
 	}
-	if (Out.Body.Num() > Request.MaxBytes)
-	{
-		OutError = FString::Printf(TEXT("the answer is over %d bytes"), Request.MaxBytes);
-		return false;
-	}
-	return true;
+	Out = FAnswer();
+	OutError = Framing == EFraming::Invalid ? FString::Printf(TEXT("%s sent a malformed HTTP answer: %s"), *Host, *FramingError)
+		: Framing == EFraming::Complete || Raw.Num() > Request.MaxBytes + 16384 ? FString::Printf(TEXT("the answer is over %d bytes"), Request.MaxBytes)
+		: Raw.Num() == 0 ? FString::Printf(TEXT("%s sent no HTTP answer"), *Host)
+		: bEnded ? FString::Printf(TEXT("the connection to %s ended before the whole answer came"), *Host)
+		: FString::Printf(TEXT("%s did not send the whole answer in time"), *Host);
+	return false;
 }
 
 bool FetchJson(const FString& Url, int32 MaxBytes, TSharedPtr<FJsonObject>& OutObject, FString& OutError)

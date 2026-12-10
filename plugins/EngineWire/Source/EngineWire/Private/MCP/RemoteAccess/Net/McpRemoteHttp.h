@@ -63,9 +63,22 @@ namespace McpRemoteHttp
 		FString Text() const;
 	};
 
-	/** Sends Request and reads its whole answer; false when no HTTP answer came (OutError says why). Redirects are not
-	 *  followed. */
+	/** Sends Request and reads its whole answer; false when no whole HTTP answer came (OutError says why), and then Out
+	 *  holds nothing of it. Redirects are not followed. */
 	bool Send(const FRequest& Request, FAnswer& Out, FString& OutError);
+
+	enum class EFraming : uint8
+	{
+		Complete,   // the whole answer is in: Out holds it
+		NeedMore,   // the answer is not whole yet
+		Invalid,    // its framing is broken (OutError says how)
+	};
+
+	/** Frames an HTTP/1.1 answer from the bytes read so far (RFC 9112 6): interim 1xx answers skipped, the body by
+	 *  Transfer-Encoding chunked (no other coding is taken), else Content-Length, else up to the connection's end, which
+	 *  counts only when bClosedCleanly (the server ended TLS with close_notify, not a bare close or a failure). Out is
+	 *  written only when Complete. */
+	EFraming FrameAnswer(TArrayView<const uint8> Raw, bool bClosedCleanly, FAnswer& Out, FString& OutError);
 
 	/** GETs a small JSON document over https from a public address: the host must resolve only to public addresses and
 	 *  is connected at the address checked, the certificate is verified against the host, redirects are not followed,

@@ -1,7 +1,9 @@
 // McpRemoteFetchTests.cpp — the rules an outbound fetch of a client's documents stands on: a URL anyone may name reaches
-// only globally reachable addresses (IANA's special-purpose registries, IPv4 inside IPv6 judged as IPv4).
+// only globally reachable addresses (IANA's special-purpose registries, IPv4 inside IPv6 judged as IPv4), and an answer
+// is handed on only once its HTTP/1.1 framing (Content-Length, chunked, or a clean close) says it is whole.
 
 #include "MCP/RemoteAccess/Net/McpRemoteAddress.h"
+#include "MCP/RemoteAccess/Net/McpRemoteHttp.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
@@ -22,6 +24,15 @@ TArray<uint8> V6(std::initializer_list<uint16> Groups)
 		Raw.Append({ static_cast<uint8>(Group >> 8), static_cast<uint8>(Group & 0xFF) });
 	}
 	return Raw;
+}
+
+using McpRemoteHttp::EFraming;
+
+EFraming Frame(const ANSICHAR* Text, bool bClosedCleanly, McpRemoteHttp::FAnswer& Out)
+{
+	FString Error;
+	return McpRemoteHttp::FrameAnswer(TArrayView<const uint8>(reinterpret_cast<const uint8*>(Text), FCStringAnsi::Strlen(Text)),
+		bClosedCleanly, Out, Error);
 }
 }
 
@@ -88,6 +99,92 @@ bool FMcpRemoteFetchAddressesTest::RunTest(const FString& Parameters)
 	{
 		TestFalse(*FString::Printf(TEXT("%s is not globally reachable"), Case.Key), McpRemoteAddress::IsGloballyReachable(Case.Value));
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FMcpRemoteFetchFramingTest,
+	"EngineWire.RemoteAccess.Fetch.Framing",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpRemoteFetchFramingTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	using namespace McpRemoteFetchTest;
+	// Whole answers, each with the body {}.
+	const ANSICHAR* const Whole[] = {
+		"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}",
+		"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}left over",
+		"HTTP/1.1 200 OK\r\nContent-Length: 2\r\ncontent-length: 2, 2\r\n\r\n{}",
+		"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n0\r\n\r\n",
+		"HTTP/1.1 200 OK\r\nTransfer-Encoding:chunked\r\n\r\n1\r\n{\r\n1\r\n}\r\n0\r\n\r\n",
+		"HTTP/1.1 200 OK\r\ntransfer-encoding:  Chunked \r\n\r\n2;name=value\r\n{}\r\n0\r\nX-Sum: 1\r\n\r\n",
+		"HTTP/1.1 200 OK\r\nTransfer-Encoding: , chunked\r\n\r\n02 ;x\r\n{}\r\n000\r\n\r\n",
+		"HTTP/1.1 200 OK\r\nContent-Length: 99\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n0\r\n\r\n",
+		"HTTP/1.1 200 OK\r\nTransfer-Encoding:\r\n chunked\r\n\r\n2\r\n{}\r\n0\r\n\r\n",
+		"HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 103 Early Hints\r\nLink: </a>\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}" };
+	for (const ANSICHAR* Text : Whole)
+	{
+		McpRemoteHttp::FAnswer Answer;
+		const FString Name = FString(ANSI_TO_TCHAR(Text)).Replace(TEXT("\r\n"), TEXT("|"));
+		TestTrue(*FString::Printf(TEXT("'%s' is whole"), *Name), Frame(Text, false, Answer) == EFraming::Complete);
+		TestTrue(*FString::Printf(TEXT("'%s' is 200 with the body {}"), *Name), Answer.Status == 200 && Answer.Text() == TEXT("{}"));
+	}
+	McpRemoteHttp::FAnswer Final;
+	Frame(Whole[9], false, Final);
+	TestEqual(TEXT("the head kept is the final answer's"), Final.Header(TEXT("Content-Length")), FString(TEXT("2")));
+
+	// Not whole yet, even when the connection then ends: the body is never handed on short.
+	const ANSICHAR* const Short[] = {
+		"HTTP/1.1 200 OK\r\nContent-Le",
+		"HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\n{}",
+		"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{}",
+		"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{}\r",
+		"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n",
+		"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n0\r\n" };
+	for (const ANSICHAR* Text : Short)
+	{
+		McpRemoteHttp::FAnswer Answer;
+		Answer.Status = 999;
+		const FString Name = FString(ANSI_TO_TCHAR(Text)).Replace(TEXT("\r\n"), TEXT("|"));
+		TestTrue(*FString::Printf(TEXT("'%s' needs more"), *Name), Frame(Text, false, Answer) == EFraming::NeedMore);
+		TestTrue(*FString::Printf(TEXT("'%s' needs more after a clean close"), *Name), Frame(Text, true, Answer) == EFraming::NeedMore);
+		TestEqual(*FString::Printf(TEXT("'%s' leaves the answer untouched"), *Name), Answer.Status, 999);
+	}
+
+	// Broken framing.
+	const ANSICHAR* const Broken[] = {
+		"SSH-2.0-OpenSSH_9.6\r\n\r\n", "HTTP/2 200\r\n\r\n", "HTTP/1.1 2OO OK\r\n\r\n", "HTTP/1.1 700 Odd\r\n\r\n",
+		"HTTP/1.1 200 OK\r\nNo colon here\r\n\r\n",
+		"HTTP/1.1 200 OK\r\nContent-Length: 2, 3\r\n\r\n{}", "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nContent-Length: 3\r\n\r\n{}",
+		"HTTP/1.1 200 OK\r\nContent-Length: -2\r\n\r\n{}", "HTTP/1.1 200 OK\r\nContent-Length: two\r\n\r\n{}",
+		"HTTP/1.1 200 OK\r\nContent-Length:\r\n\r\n{}", "HTTP/1.1 200 OK\r\nContent-Length: 99999999999\r\n\r\n{}",
+		"HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip\r\n\r\n{}", "HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip, chunked\r\n\r\n0\r\n\r\n",
+		"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked, chunked\r\n\r\n0\r\n\r\n",
+		"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nTransfer-Encoding: identity\r\n\r\n0\r\n\r\n",
+		"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked;q=1\r\n\r\n0\r\n\r\n",
+		"HTTP/1.0 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n0\r\n\r\n",
+		"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{}XY0\r\n\r\n",
+		"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\n{}\r\n0\r\n\r\n",
+		"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n{}\r\n0\r\n\r\n",
+		"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n-2\r\n{}\r\n0\r\n\r\n",
+		"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nFFFFFFFFFF\r\n{}\r\n0\r\n\r\n" };
+	for (const ANSICHAR* Text : Broken)
+	{
+		McpRemoteHttp::FAnswer Answer;
+		const FString Name = FString(ANSI_TO_TCHAR(Text)).Replace(TEXT("\r\n"), TEXT("|"));
+		TestTrue(*FString::Printf(TEXT("'%s' is refused"), *Name), Frame(Text, true, Answer) == EFraming::Invalid);
+	}
+
+	// A body framed by the connection's end is whole only after a clean close.
+	const ANSICHAR* const Closed = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{}";
+	McpRemoteHttp::FAnswer Answer;
+	TestTrue(TEXT("a close-framed body needs the close"), Frame(Closed, false, Answer) == EFraming::NeedMore);
+	TestTrue(TEXT("and is whole after a clean close"), Frame(Closed, true, Answer) == EFraming::Complete && Answer.Text() == TEXT("{}"));
+	TestTrue(TEXT("204 has no body"), Frame("HTTP/1.1 204 No Content\r\n\r\n", false, Answer) == EFraming::Complete
+		&& Answer.Status == 204 && Answer.Body.Num() == 0);
+	TestTrue(TEXT("304 has no body"), Frame("HTTP/1.1 304 Not Modified\r\nContent-Length: 50\r\n\r\n", false, Answer) == EFraming::Complete
+		&& Answer.Body.Num() == 0);
 	return true;
 }
 
