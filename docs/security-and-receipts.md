@@ -182,7 +182,17 @@ Blueprint, struct and enum lookups by name resolve only to content inside the
 prefixes or the engine's own, and their not-found listings and the receipt's
 `similarAssets` name nothing else. A property write that adds a reference
 outside the prefixes and the engine's own anywhere in its value (a struct's
-fields, a container element, a soft path) is put back and refused. An action whose effect
+fields, a container element, a soft path) is put back and refused.
+
+What a request changes is judged too, whatever named it (`McpWriteBarrier`).
+A handler also writes where no value points: the level open in the editor (a
+spawn, a placed brush, a world setting) or what an edit spreads to. While a
+path-restricted caller's request runs, every package it marks dirty is held to
+the prefixes (an actor by its level's map, wherever its own file is), and its
+reply waits until the handler has returned. A request that changed content
+outside them has the undo steps it left undone, and its reply becomes
+`PATH_NOT_PERMITTED`, saying how many steps were undone and whether any change
+had no undo step to take it back. An action whose effect
 spreads past what it names refuses before changing anything when the spread
 leaves the prefixes (`recompile_struct` with a user of the struct elsewhere),
 and `save_all` leaves another prefix's dirty packages unsaved, counted but not

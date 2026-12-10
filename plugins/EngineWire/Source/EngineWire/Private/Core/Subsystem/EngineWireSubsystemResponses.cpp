@@ -10,6 +10,7 @@
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Core/Requests/McpUndoLedger.h"
 #include "Core/Security/McpPrequeueGate.h"
+#include "Core/Security/McpWriteBarrier.h"
 #include "Core/Subsystem/EngineWireSubsystemResponseEnrichment.h"
 #include "Domains/ControlActor/Placement/Audit/McpChangeWatch.h"
 #include "Domains/Debug/Contracts/McpContracts.h"
@@ -100,6 +101,9 @@ void UEngineWireSubsystem::SendAutomationResponse(
     // A reply sent inside the handler's still-open transaction waits until the handler returns (McpUndoLedger::Hold).
     if (McpUndoLedger::Hold(RequestId, [this, TargetSocket, RequestId, bSuccess, Message, Result, ErrorCode, Origin]()
         { SendAutomationResponse(TargetSocket, RequestId, bSuccess, Message, Result, ErrorCode, Origin); })) { return; }
+    // A path-restricted caller's call that changed content outside its paths: its steps undone, its reply a refusal.
+    if (McpWriteBarrier::Rollback(RequestId, [&](const FString& Why, const TSharedPtr<FJsonObject>& Undone, const FString& Code)
+        { SendAutomationResponse(TargetSocket, RequestId, false, Why, Undone, Code, Origin); })) { return; }
 
     ClearAutomationRequestCancellation(RequestId);
 

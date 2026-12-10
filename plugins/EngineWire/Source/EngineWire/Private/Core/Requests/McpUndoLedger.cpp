@@ -30,6 +30,7 @@ TArray<FGuid> GOwned;            // oldest first, so the cap drops the oldest
 TMap<FGuid, FString> GOwners;
 TFunction<void()> GHeld; // the request's reply, sent inside its handler's open transaction, waiting for it to close
 bool GFlushing = false;
+bool GHoldAll = false; // HoldUntilReturn: every reply of the request waits for Flush
 // Each request that answers in a later bracket (a script waiting on a step, a build waiting on its proof), and the top it
 // began at: that bracket goes on from there, so its reply counts every step the request left. Several wait at once.
 struct FParked
@@ -157,6 +158,12 @@ void End()
     }
     GStateHandle.Reset();
     GRecording = false;
+    GHoldAll = false;
+}
+
+void HoldUntilReturn()
+{
+    GHoldAll = GRecording;
 }
 
 bool IsMcpStep(const FGuid& TransactionId)
@@ -193,7 +200,7 @@ void Park(const FString& RequestId)
 bool Hold(const FString& RequestId, TFunction<void()> Send)
 {
     UTransBuffer* Trans = GBound.Get();
-    if (!GRecording || GFlushing || RequestId != GRequestId || !Trans || !Trans->IsActive())
+    if (!GRecording || GFlushing || RequestId != GRequestId || !Trans || (!Trans->IsActive() && !GHoldAll))
     {
         return false;
     }

@@ -45,6 +45,12 @@ void Park(const FString& RequestId);
  */
 bool Hold(const FString& RequestId, TFunction<void()> Send);
 
+/**
+ * Every reply of the request being recorded waits for Flush, transaction or not: a path-restricted caller's, so what it
+ * changed is judged whole before it goes (McpWriteBarrier). Until End.
+ */
+void HoldUntilReturn();
+
 /** Sends the held reply, if any. Called first on every exit of the request, while its captures still run. */
 void Flush();
 } // namespace McpUndoLedger
