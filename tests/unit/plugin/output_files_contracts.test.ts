@@ -37,6 +37,17 @@ describe('output files', () => {
     expect(code(join(DIR, 'McpSystemOutputFileRead.cpp'))).toContain('if (!ResolveOutputFile(Path, Full, RootFull, ErrorCode, Error))');
   });
 
+  // A caller held to some of the project's content paths (a team's scoped token) could read every output file:
+  // other apps' screenshots and exports and EngineWire's own records under Saved/EngineWire. The read refuses it
+  // before any file is resolved, as read_cpp_class does.
+  it('a read refuses a path-restricted caller before it resolves any file', () => {
+    const source = code(join(DIR, 'McpSystemOutputFileRead.cpp'));
+    const refusal = source.indexOf('McpCapabilityPrincipal::ActiveRequestIsPathRestricted()');
+    expect(refusal).toBeGreaterThan(source.indexOf('bool HandleReadOutputFile('));
+    expect(refusal).toBeLessThan(source.indexOf('ResolveOutputFile(Path, Full, RootFull, ErrorCode, Error)'));
+    expect(source.slice(refusal, refusal + 400)).toContain('TEXT("PATH_NOT_PERMITTED")');
+  });
+
   it('a delete takes the folders it leaves empty, never the root and never a folder still holding something', () => {
     const source = code();
     expect(source).toMatch(/for \(FString Dir = FPaths::GetPath\(Full\); !bExistsAfter && Dir\.Len\(\) > RootFull\.Len\(\) &&\s*IFileManager::Get\(\)\.DeleteDirectory\(\*Dir, false, false\);/u);

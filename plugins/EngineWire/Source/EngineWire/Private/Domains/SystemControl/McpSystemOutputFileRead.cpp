@@ -3,6 +3,7 @@
 #include "Dom/JsonObject.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/Viewport/McpScreenshotResample.h"
 #include "HAL/FileManager.h"
 #include "IImageWrapper.h"
@@ -151,6 +152,12 @@ bool SendText(const FReadReply& Reply, const TSharedPtr<FJsonObject>& Payload, c
 bool HandleReadOutputFile(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
                           FSystemControlSocket RequestingSocket) {
   const FReadReply Reply{Self, RequestId, RequestingSocket};
+  // The output folders lie in the project's Saved (or tmp, temp) folder, under none of the paths a caller held to some
+  // of the project's content is allowed: they hold other apps' screenshots and exports, and EngineWire's own records.
+  if (McpCapabilityPrincipal::ActiveRequestIsPathRestricted()) {
+    return Reply.Fail(TEXT("The MCP's output files lie in the project's Saved folder, under none of the caller's allowed paths. Nothing was read."),
+                      TEXT("PATH_NOT_PERMITTED"));
+  }
   FString Path;
   Payload->TryGetStringField(TEXT("path"), Path);
   FString Full;
