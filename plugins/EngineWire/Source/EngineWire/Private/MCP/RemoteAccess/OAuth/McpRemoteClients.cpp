@@ -102,8 +102,8 @@ bool ClientOfDocument(const FString& Url, const FJsonObject& Doc, FMcpRemoteClie
 	}
 	FString Host = Url.Mid(8);
 	Host.Split(TEXT("/"), &Host, nullptr);
-	Out.Name = McpRemoteHttp::Str(Doc, TEXT("client_name")).Left(100);
-	Out.Name = Out.Name.TrimStartAndEnd().IsEmpty() ? Host : Out.Name.TrimStartAndEnd();
+	Out.Name = McpRemoteClients::PrintableName(McpRemoteHttp::Str(Doc, TEXT("client_name")));
+	Out.Name = Out.Name.IsEmpty() ? McpRemoteClients::PrintableName(Host) : Out.Name;
 	return true;
 }
 
@@ -111,6 +111,17 @@ bool ClientOfDocument(const FString& Url, const FJsonObject& Doc, FMcpRemoteClie
 
 namespace McpRemoteClients
 {
+FString PrintableName(const FString& Name)
+{
+	FString Out;
+	for (const TCHAR Ch : Name.Left(100))
+	{
+		const uint32 Code = static_cast<uint32>(Ch);
+		Out.AppendChar(Code < 32 || (Code >= 127 && Code < 160) || Code == 0x2028 || Code == 0x2029 ? TEXT(' ') : Ch);
+	}
+	return Out.TrimStartAndEnd();
+}
+
 bool Resolve(const FString& ClientId, FMcpRemoteClient& Out, FString& OutError)
 {
 	if (!ClientId.StartsWith(TEXT("https://")))

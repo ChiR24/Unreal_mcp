@@ -43,4 +43,8 @@ namespace McpRemoteClients
 
 	/** A client registered here; false when there is none by that id. */
 	bool FindRegistered(const FString& ClientId, FMcpRemoteClient& Out);
+
+	/** A client's name as the pages show it and the log writes it: at most 100 characters, each control character and
+	 *  line break (C0, DEL, C1, U+2028, U+2029) turned into a space, trimmed. Whatever an app calls itself stays one line. */
+	FString PrintableName(const FString& Name);
 }

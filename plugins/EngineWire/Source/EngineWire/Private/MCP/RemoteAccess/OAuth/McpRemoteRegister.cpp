@@ -95,7 +95,7 @@ void LoadRegistryLocked(FClientRegistry& R)
 		if (bValid)
 		{
 			Client.ClientId = McpRemoteHttp::Str(**Object, TEXT("client_id"));
-			Client.Name = McpRemoteHttp::Str(**Object, TEXT("client_name"));
+			Client.Name = McpRemoteClients::PrintableName(McpRemoteHttp::Str(**Object, TEXT("client_name")));
 			Client.RedirectUris = RegisteredStrings(**Object, TEXT("redirect_uris"), bValid);
 			Client.AuthMethod = McpRemoteHttp::Str(**Object, TEXT("token_endpoint_auth_method"));
 			Client.SecretHash = McpRemoteHttp::Str(**Object, TEXT("secret_hash"));
@@ -138,15 +138,6 @@ FMcpRemoteReply MetadataError(const TCHAR* Error, const FString& Description)
 	return McpRemoteHttp::OAuthError(400, Error, Description);
 }
 
-FString PrintableName(const FString& In)
-{
-	FString Out;
-	for (const TCHAR Ch : In.Left(100))
-	{
-		Out.AppendChar(Ch < 32 || Ch == 127 ? TEXT(' ') : Ch);
-	}
-	return Out.TrimStartAndEnd();
-}
 }
 
 namespace McpRemoteClients
