@@ -10,6 +10,9 @@
 #include "Core/Journal/McpChangeJournalState.h"
 
 #include "Core/Compatibility/McpVersionCompatibility.h"
+#include "Dom/JsonObject.h"
+#include "Dom/JsonValue.h"
+#include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "UObject/PropertyPortFlags.h"
 #include "UObject/UnrealType.h"
 #include "UObject/UObjectGlobals.h"
@@ -127,6 +130,38 @@ void NoteValue(int32 Index, UObject* Object, const FProperty* Member, bool bBefo
     {
         Value->To = Text;
         Value->bTo = true;
+    }
+}
+
+void AddValueFields(FJsonObject& Row, const FJournalEntry& Entry)
+{
+    TArray<TSharedPtr<FJsonValue>> Values;
+    for (const FJournalValue& Value : Entry.Values)
+    {
+        if (Value.bTo && !(Value.bFrom && Value.From == Value.To))
+        {
+            TSharedPtr<FJsonObject> Changed = MakeShared<FJsonObject>();
+            Changed->SetStringField(TEXT("property"), Value.Property.ToString());
+            if (Value.bFrom)
+            {
+                Changed->SetStringField(TEXT("from"), Value.From);
+            }
+            Changed->SetStringField(TEXT("to"), Value.To);
+            Values.Add(MakeShared<FJsonValueObject>(Changed));
+        }
+    }
+    if (Values.Num() > 0)
+    {
+        Row.SetArrayField(TEXT("values"), Values);
+    }
+    if (Entry.ValuesOmitted.Num() > 0)
+    {
+        TArray<FString> Omitted;
+        for (const FName& Property : Entry.ValuesOmitted)
+        {
+            Omitted.Add(Property.ToString());
+        }
+        Row.SetArrayField(TEXT("valuesOmitted"), McpHandlerUtils::ToJsonStringArray(Omitted));
     }
 }
 

@@ -145,4 +145,7 @@ void NoteValue(int32 Index, UObject* Object, const FProperty* Member, bool bBefo
 /** The event announcing a property about to change (McpChangeJournalValues.cpp), bound beside the object events. */
 void BindValueEvents();
 void UnbindValueEvents();
+/** Entry's changed values (values: property, from, to) and the properties it kept no value for (valuesOmitted), written
+ *  into its journal row (McpChangeJournalValues.cpp). */
+void AddValueFields(FJsonObject& Row, const FJournalEntry& Entry);
 } // namespace McpChangeJournal

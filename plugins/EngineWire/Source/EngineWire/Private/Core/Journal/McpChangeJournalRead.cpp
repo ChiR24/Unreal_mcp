@@ -112,31 +112,7 @@ TSharedPtr<FJsonObject> JournalRow(const FJournalEntry& Entry, uint64 After)
     {
         Row->SetStringField(TEXT("oldPath"), Entry.OldPath);
     }
-    TArray<TSharedPtr<FJsonValue>> Values;
-    for (const FJournalValue& Value : Entry.Values)
-    {
-        if (Value.bTo && !(Value.bFrom && Value.From == Value.To))
-        {
-            TSharedPtr<FJsonObject> Changed = MakeShared<FJsonObject>();
-            Changed->SetStringField(TEXT("property"), Value.Property.ToString());
-            if (Value.bFrom)
-            {
-                Changed->SetStringField(TEXT("from"), Value.From);
-            }
-            Changed->SetStringField(TEXT("to"), Value.To);
-            Values.Add(MakeShared<FJsonValueObject>(Changed));
-        }
-    }
-    if (Values.Num() > 0)
-    {
-        Row->SetArrayField(TEXT("values"), Values);
-    }
-    if (Entry.ValuesOmitted.Num() > 0)
-    {
-        TArray<FString> Omitted;
-        for (const FName& Property : Entry.ValuesOmitted) Omitted.Add(Property.ToString());
-        Row->SetArrayField(TEXT("valuesOmitted"), McpHandlerUtils::ToJsonStringArray(Omitted));
-    }
+    AddValueFields(*Row, Entry);
     const AActor* Actor = Entry.Actor.Get();
     if (Actor && Entry.bStart)
     {
