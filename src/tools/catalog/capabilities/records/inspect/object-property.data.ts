@@ -23,6 +23,10 @@ const CAMERA_VIEW = {
  * `{success, message}` and nothing else, for a capability whose whole purpose is
  * "returning detailed properties".
  */
+// An actor's saved place in a level read without opening it, in the shape control_actor list gives the open level's.
+const XYZ = { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } }, additionalProperties: false } as const;
+const PITCH_YAW_ROLL = { type: 'object', properties: { pitch: { type: 'number' }, yaw: { type: 'number' }, roll: { type: 'number' } }, additionalProperties: false } as const;
+
 const INSPECT_OBJECT_OUTPUT = {
   objectName: { type: 'string', description: 'Object name.' },
   objectPath: { type: 'string', description: 'Full object path of the inspected object.' },
@@ -512,15 +516,66 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
   }),
   buildCoreRecord({
     parentTool: 'inspect', action: 'get_level_details', dispatchAction: 'get_world_settings', domain: D, family: 'object',
-    summary: 'Inspect the current level/world summary (TS normalizes to get_world_settings).',
-    whenToUse: ['The current level\'s world settings summary must be read.'],
-    whenNotToUse: ['A specific actor is in scope; use inspect_object.'],
-    inputProps: {},
+    summary: 'Read a level: the open one by default (world, actor counts, streaming levels, world settings, whether its lighting is built), or another level named by objectPath, read without opening it, so the open level, its selection and every unsaved change stay as they are. A level that is not open answers open false, readFrom (memory for a loaded sublevel, its unsaved changes included; file otherwise, loaded on its own and unloaded again), unsaved, isWorldPartition, usesExternalActors, worldSettings (class, gameModeOverride, killZ), streamingLevels, actorCount, actorClasses (every actor counted by class; a World Partition level\'s actor files counted from the asset registry) and actors from offset, at most limit (default 100, at most 500): name, label, class, location, rotation and scale as saved (through the bone or socket an actor is attached at, a skeletal mesh\'s in its reference pose; an absolute location, rotation or scale kept as set, each apart from the others), attachedTo, external; hasMore and nextOffset page on. Refused: LEVEL_NOT_FOUND, NOT_A_LEVEL, PATH_NOT_PERMITTED, INVALID_ARGUMENT.',
+    whenToUse: ['The open level\'s summary must be read.', 'The actors, game mode or sublevels of a level that is not open must be read without opening it (another app may be working in the open one).'],
+    whenNotToUse: ['A specific actor is in scope; use inspect_object.', 'Only a level\'s registry facts are needed: manage_level get_summary with levelPath reads them without loading it.'],
+    inputProps: {
+      objectPath: { type: 'string', description: 'The level to read: a map\'s package or object path (/Game/Maps/City or /Game/Maps/City.City; Game/Maps/City is rooted the same way). Default the open level.' },
+      limit: { type: 'number', description: 'For a level that is not open: at most this many actors listed (default 100, at most 500).' },
+      offset: { type: 'number', description: 'For a level that is not open: actors to skip before the first one listed (default 0); nextOffset gives the next page.' },
+    },
     required: [],
     effect: 'read',
-    exampleInput: { action: 'get_level_details' },
-    exampleOutput: { success: true, message: 'World settings', worldName: 'Demo' },
-    outputProps: { worldName: { type: 'string', description: 'Current world name.' } },
+    exampleInput: { action: 'get_level_details', objectPath: '/Game/Maps/City' },
+    exampleOutput: { success: true, message: 'Level /Game/Maps/City read without opening it: 2 actor(s)', levelPath: '/Game/Maps/City.City', packageName: '/Game/Maps/City', open: false, readFrom: 'file', actorCount: 2, actorClasses: [{ class: '/Script/Engine.StaticMeshActor', count: 1 }, { class: '/Script/Engine.WorldSettings', count: 1 }], actors: [{ name: 'StaticMeshActor_0', label: 'Crate', class: '/Script/Engine.StaticMeshActor', external: false, location: { x: 0, y: 0, z: 50 }, rotation: { pitch: 0, yaw: 0, roll: 0 }, scale: { x: 1, y: 1, z: 1 } }], hasMore: true, nextOffset: 1 },
+    outputProps: {
+      worldName: { type: 'string', description: 'The open editor world, which the call ran in (a level read without opening it is named by levelPath).' },
+      levelPath: { type: 'string', description: 'The level read: its world\'s object path.' },
+      packageName: { type: 'string', description: 'The level\'s package (its map).' },
+      open: { type: 'boolean', description: 'True for the open level; false for a level read without opening it.' },
+      readFrom: { type: 'string', description: 'A level not open: memory (a loaded sublevel) or file.' },
+      unsaved: { type: 'boolean', description: 'A level not open: it is in memory with unsaved changes, in its map or in an actor saved in a file of its own.' },
+      isWorldPartition: { type: 'boolean' },
+      usesExternalActors: { type: 'boolean' },
+      actorCount: { type: 'number', description: 'Every actor of the level.' },
+      actorClasses: { type: 'array', items: { type: 'object', properties: { class: { type: 'string' }, count: { type: 'number' } }, additionalProperties: false }, description: 'A level not open: each actor class and how many of the level\'s actors are of it, most first.' },
+      actors: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            name: { type: 'string' }, label: { type: 'string' }, class: { type: 'string' }, external: { type: 'boolean', description: 'In an actor file of its own.' },
+            location: XYZ, rotation: PITCH_YAW_ROLL, scale: XYZ,
+            attachedTo: { type: 'string', description: 'The label of the actor it is attached to.' },
+          },
+          additionalProperties: false,
+        },
+        description: 'A level not open: the actors listed from offset, by name. An actor whose file would not load has name, class and external only.',
+      },
+      streamingLevels: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            packageName: { type: 'string' }, name: { type: 'string' }, class: { type: 'string' }, isLoaded: { type: 'boolean' }, isVisible: { type: 'boolean' },
+            shouldBeLoaded: { type: 'boolean' }, shouldBeVisible: { type: 'boolean' }, actorCount: { type: 'number' },
+          },
+          additionalProperties: false,
+        },
+        description: 'The levels it streams (a level not open: packageName and class).',
+      },
+      worldSettings: {
+        type: 'object',
+        properties: {
+          worldPartitionEnabled: { type: 'boolean' }, class: { type: 'string' }, gameModeOverride: { type: 'string', description: 'The game mode the level overrides the project\'s with; empty for none.' },
+          killZ: { type: 'number' }, worldGravityZ: { type: 'number' }, timeDilation: { type: 'number' }, enableWorldBoundsChecks: { type: 'boolean' }, forceNoPrecomputedLighting: { type: 'boolean' },
+        },
+        additionalProperties: false,
+        description: 'Its world settings.',
+      },
+      hasMore: { type: 'boolean' },
+      nextOffset: { type: 'number' },
+    },
   }),
   buildCoreRecord({
     parentTool: 'inspect', action: 'get_property', dispatchAction: 'get_property', domain: D, family: 'property',
