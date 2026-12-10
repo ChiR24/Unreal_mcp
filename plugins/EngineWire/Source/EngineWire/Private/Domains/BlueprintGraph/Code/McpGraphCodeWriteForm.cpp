@@ -119,24 +119,28 @@ bool FTranspiler::Body(const FSExpr& Form, UEdGraphNode* InEntry)
 }
 
 // A return node is matched by class: the menu calls it Add Return Node..., the node itself Return Node.
-UEdGraphNode* FTranspiler::Reuse(const FString& TypeId)
+UEdGraphNode* FTranspiler::ReusableOf(const FString& TypeId) const
 {
     if (StatementTag.IsEmpty())
     {
         return nullptr;
     }
     const FString Prefix = StatementTag.Mid(1).ToLower();
-    UEdGraphNode* Found = nullptr;
     for (UEdGraphNode* Node : Reusable)
     {
         // The id first: a variable's kind is a menu lookup (TypeIdOf).
         const UK2Node* K2 = Node->NodeGuid.ToString().ToLower().StartsWith(Prefix) ? Cast<UK2Node>(Node) : nullptr;
         if (K2 && (K2->IsA<UK2Node_FunctionResult>() ? TypeId == TEXT("|AddReturnNode...") : MenuTitleKey(TypeIdOf(K2)) == MenuTitleKey(TypeId)))
         {
-            Found = Node;
-            break;
+            return Node;
         }
     }
+    return nullptr;
+}
+
+UEdGraphNode* FTranspiler::Reuse(const FString& TypeId)
+{
+    UEdGraphNode* Found = ReusableOf(TypeId);
     if (!Found)
     {
         return nullptr;

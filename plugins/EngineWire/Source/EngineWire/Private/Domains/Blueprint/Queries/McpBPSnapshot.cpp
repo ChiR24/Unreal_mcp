@@ -1,6 +1,7 @@
 #include "Domains/Blueprint/McpBPSnapshot.h"
 
 #include "Domains/Blueprint/McpBPActionContext.h"
+#include "Domains/BlueprintGraph/Code/McpGraphCode.h"
 #include "K2Node_CustomEvent.h"
 #include "K2Node_Event.h"
 #include "K2Node_FunctionEntry.h"
@@ -58,6 +59,8 @@ FEngineWire_CollectBlueprintEvents(UBlueprint *Blueprint) {
     TSharedPtr<FJsonObject> EventJson = McpHandlerUtils::CreateResultObject();
     EventJson->SetStringField(TEXT("name"), EventName);
     EventJson->SetStringField(TEXT("eventType"), EventType);
+    // The name read_graph_as_code and write_graph_from_code give this event (Collision|EventHit for ReceiveHit).
+    EventJson->SetStringField(TEXT("entry"), McpGraphCode::EntryName(McpGraphCode::TypeIdOf(SourceNode)));
 
     TArray<TSharedPtr<FJsonValue>> Params;
     FEngineWire_CollectEventPins(SourceNode, Params);

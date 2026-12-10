@@ -99,6 +99,9 @@ bool FTranspiler::For(const FSExpr& Statement, const FBindings& Bindings, FFlow&
     const FString Var = Statement.Items[1].Text;
     const FSExpr& Over = Statement.Items[2];
     const bool bBreak = HasBreak(Statement.Items, 3);
+    // A loop kept by its ; nID keeps its kind: a loop with break whose Break nothing wires reads back as a plain (for), and
+    // writing that back made a plain loop in its place, so the kept loop was a node the write would remove.
+    const auto Kind = [this, bBreak](const FString& Plain) { return bBreak || ReusableOf(Plain + TEXT("WithBreak")) ? Plain + TEXT("WithBreak") : Plain; };
     if (!IsHead(Over, TEXT("range")))
     {
         // Epic's _process_for_each over the array the expression gives.
@@ -107,7 +110,7 @@ bool FTranspiler::For(const FSExpr& Statement, const FBindings& Bindings, FFlow&
         {
             return false;
         }
-        UEdGraphNode* Loop = Create(bBreak ? TEXT("Utilities|Array|ForEachLoopWithBreak") : TEXT("Utilities|Array|ForEachLoop"));
+        UEdGraphNode* Loop = Create(Kind(TEXT("Utilities|Array|ForEachLoop")));
         UEdGraphPin* In = DataPin(Loop, true, TEXT("Array"));
         UEdGraphPin* Element = DataPin(Loop, false, TEXT("Array Element"));
         if (!Loop)
@@ -136,7 +139,7 @@ bool FTranspiler::For(const FSExpr& Statement, const FBindings& Bindings, FFlow&
     {
         return false;
     }
-    UEdGraphNode* Loop = Create(bBreak ? TEXT("Utilities|FlowControl|ForLoopWithBreak") : TEXT("Utilities|FlowControl|ForLoop"));
+    UEdGraphNode* Loop = Create(Kind(TEXT("Utilities|FlowControl|ForLoop")));
     if (!Loop)
     {
         return false;
