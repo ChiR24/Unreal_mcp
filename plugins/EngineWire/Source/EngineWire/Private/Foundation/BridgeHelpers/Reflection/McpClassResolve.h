@@ -228,6 +228,33 @@ static inline UScriptStruct *McpResolveStructByName(const FString &Identifier) {
   return Found;
 }
 
+// An enum from any spelling a request uses: a /Script path (/Script/Engine.EMovementMode), a Blueprint enum's object path
+// (/Game/Enums/E_Weapon.E_Weapon) or package path (/Game/Enums/E_Weapon), or the short name of a loaded enum with or
+// without the E a C++ name carries (EMovementMode, MovementMode, E_Weapon), a native one first. Null when none resolves;
+// a miss logs nothing.
+static inline UEnum *McpResolveEnumByName(const FString &Identifier) {
+  const FString Name = Identifier.TrimStartAndEnd();
+  if (Name.IsEmpty())
+    return nullptr;
+  if (!FPackageName::IsShortPackageName(Name)) {
+    if (UEnum *Enum = LoadObject<UEnum>(nullptr, *Name, nullptr, LOAD_NoWarn | LOAD_Quiet))
+      return Enum;
+    return Name.Contains(TEXT(".")) ? nullptr
+                                    : LoadObject<UEnum>(nullptr, *(Name + TEXT(".") + FPackageName::GetShortName(Name)),
+                                                        nullptr, LOAD_NoWarn | LOAD_Quiet);
+  }
+  const FString Prefixed = TEXT("E") + Name;
+  UEnum *Found = nullptr;
+  for (TObjectIterator<UEnum> It; It; ++It) {
+    if (It->GetName().Equals(Name, ESearchCase::IgnoreCase) || It->GetName().Equals(Prefixed, ESearchCase::IgnoreCase)) {
+      if (It->GetPathName().StartsWith(TEXT("/Script/")))
+        return *It;
+      Found = Found ? Found : *It;
+    }
+  }
+  return Found;
+}
+
 // Why ClassName names no class, as a find says it: the forms a class takes, and where an asset of that name lives
 // (a wrong folder was the usual miss). A find that answered 0 for a class that does not exist read like a level
 // with none of them.
