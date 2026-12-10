@@ -72,8 +72,67 @@ TSharedRef<FJsonValue> SentOf(const TMap<FString, TSharedPtr<FJsonValue>>& Vars)
     return MakeShared<FJsonValueArray>(Out);
 }
 
+// The reply's envelope (its ledger, receipt, undo handle, the editor details) is the funnel's, not the handler's branch.
+// The journal counts AddTouchCounts writes at the root: all of them zero is a call that changed nothing.
+TSharedRef<FJsonValue> RepliedOf(const TMap<FString, TSharedPtr<FJsonValue>>& Vars)
+{
+    static const TCHAR* const Envelope[] = {TEXT("out.success"), TEXT("out.ledger"), TEXT("out.receipt"), TEXT("out.undo"),
+                                            TEXT("out.details"), TEXT("out.task"), TEXT("out.contractViolations")};
+    static const TCHAR* const Journal[] = {TEXT("@touch/added#"), TEXT("@touch/addedAssets#"), TEXT("@touch/modified#"),
+                                           TEXT("@touch/deleted#"), TEXT("@touch/saved#")};
+    TSet<FString> Names;
+    for (const auto& Pair : Vars)
+    {
+        if (!Pair.Key.StartsWith(TEXT("out.")) || !Pair.Value.IsValid()) continue;
+        int32 End = 4;
+        while (End < Pair.Key.Len() && Pair.Key[End] != TEXT('.') && Pair.Key[End] != TEXT('[') && Pair.Key[End] != TEXT('#')) ++End;
+        const FString Name = Pair.Key.Left(End);
+        bool bEnvelope = false;
+        for (const TCHAR* Prefix : Envelope) bEnvelope |= Name.StartsWith(Prefix);
+        if (bEnvelope) continue;
+        // A flag answered at the top (alreadyExisted, reusedExisting, created) names the branch the handler took: the
+        // same field at its other value is another answer. Deeper flags are items of what it made, not its branch.
+        bool bFlag = false;
+        const bool bTopFlag = End == Pair.Key.Len() && Pair.Value->Type == EJson::Boolean && Pair.Value->TryGetBool(bFlag);
+        Names.Add(bTopFlag ? Name + (bFlag ? TEXT("=true") : TEXT("=false")) : Name);
+    }
+    int32 Counted = 0, Touched = 0;
+    for (const TCHAR* Count : Journal)
+    {
+        const TSharedPtr<FJsonValue>* Value = Vars.Find(Count);
+        double Number = 0;
+        if (!Value || !Value->IsValid() || !(*Value)->TryGetNumber(Number)) continue;
+        ++Counted;
+        Touched += FMath::IsNearlyZero(Number) ? 0 : 1;
+    }
+    if (Counted > 0 && Touched == 0) Names.Add(QuietReply);
+    TArray<FString> Sorted = Names.Array();
+    Sorted.Sort();
+    TArray<TSharedPtr<FJsonValue>> Out;
+    for (const FString& Name : Sorted) Out.Add(MakeShared<FJsonValueString>(Name));
+    return MakeShared<FJsonValueArray>(Out);
+}
+
+void ObserveReplied(const TSharedPtr<FJsonValue>* Shape, FContract& Contract)
+{
+    const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
+    if (!Shape || !Shape->IsValid() || !(*Shape)->TryGetArray(List) || !List) return;
+    Contract.bReplied = true;
+    for (const TSharedPtr<FJsonValue>& Name : *List) Contract.Replied.AddUnique(Name->AsString());
+    Contract.Replied.Sort();
+}
+
 bool InDomain(const FContract& Contract, FGetVar Vars)
 {
+    // A reply none of the supporting runs gave (the create that found the asset there, the stop with nothing running, a
+    // journal with nothing in it) is another branch of the handler: whatever kind the claim is, its runs never saw it.
+    const TSharedPtr<FJsonValue>* Replied = Contract.bReplied ? Vars(RepliedVar) : nullptr;
+    const TArray<TSharedPtr<FJsonValue>>* Answered = nullptr;
+    if (Replied && Replied->IsValid() && (*Replied)->TryGetArray(Answered) && Answered &&
+        Answered->ContainsByPredicate([&Contract](const TSharedPtr<FJsonValue>& Name) { return !Contract.Replied.Contains(Name->AsString()); }))
+    {
+        return false;
+    }
     const bool bRelation = Contract.Kind == TEXT("equal") || Contract.Kind == TEXT("linear") || Contract.Kind == TEXT("shape");
     const TSharedPtr<FJsonValue>* Shape = Contract.bSent && !bRelation ? Vars(SentVar) : nullptr;
     const TArray<TSharedPtr<FJsonValue>>* Names = nullptr;
@@ -114,6 +173,12 @@ void DomainToJson(const FContract& Contract, const TSharedPtr<FJsonObject>& Out)
         for (const FString& Name : Contract.Sent) Names.Add(MakeShared<FJsonValueString>(Name));
         Out->SetArrayField(TEXT("sent"), Names);
     }
+    if (Contract.bReplied)
+    {
+        TArray<TSharedPtr<FJsonValue>> Names;
+        for (const FString& Name : Contract.Replied) Names.Add(MakeShared<FJsonValueString>(Name));
+        Out->SetArrayField(TEXT("replied"), Names);
+    }
 }
 
 void DomainFromJson(const TSharedPtr<FJsonObject>& Object, FContract& Out)
@@ -135,5 +200,9 @@ void DomainFromJson(const TSharedPtr<FJsonObject>& Object, FContract& Out)
     const TArray<TSharedPtr<FJsonValue>>* Sent = nullptr;
     Out.bSent = Object->TryGetArrayField(TEXT("sent"), Sent) && Sent;
     for (const TSharedPtr<FJsonValue>& Name : Out.bSent ? *Sent : TArray<TSharedPtr<FJsonValue>>()) Out.Sent.Add(Name->AsString());
+    // A file mined before reply shapes were kept has none: its claims judge every reply, as they did.
+    const TArray<TSharedPtr<FJsonValue>>* Replied = nullptr;
+    Out.bReplied = Object->TryGetArrayField(TEXT("replied"), Replied) && Replied;
+    for (const TSharedPtr<FJsonValue>& Name : Out.bReplied ? *Replied : TArray<TSharedPtr<FJsonValue>>()) Out.Replied.Add(Name->AsString());
 }
 } // namespace McpWriteContracts

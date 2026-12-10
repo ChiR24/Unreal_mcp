@@ -138,14 +138,17 @@ bool Judge(const FString& Capability, const TArray<FScopeRead>& Scopes, TArray<T
     const TArray<FContract>& Contracts = ContractsOf(Capability);
     TArray<FFlat> Samples;
     Samples.SetNum(Scopes.Num());
+    TSharedPtr<FJsonValue> Replied; // the root's reply, each element's branch too (as the miner reads a trace)
     for (int32 Index = 0; Index < Scopes.Num(); ++Index)
     {
         SampleOf(Scopes[Index], Samples[Index]);
+        if (Index == 0) Replied = RepliedOf(Samples[Index]);
         for (const auto& Pair : Index > 0 ? Scopes[0].Vars : FFlat())
         {
             if (Pair.Key.StartsWith(TEXT("in."))) Samples[Index].Add(TEXT("root.") + Pair.Key, Pair.Value); // what an element's shape may name
         }
         Samples[Index].Add(SentVar, SentOf(Samples[Index]));
+        Samples[Index].Add(RepliedVar, Replied);
     }
     for (const FContract& Contract : Contracts)
     {

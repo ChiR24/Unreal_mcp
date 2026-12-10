@@ -47,6 +47,13 @@ struct FContract
      *  another field is a request of a shape never observed, and a constant says nothing of it. */
     bool bSent = false;
     TArray<FString> Sent;
+    /** The reply shapes the claim was observed on (RepliedOf): bReplied says Replied was mined, Replied names each
+     *  top-level reply field, each top-level reply flag with its value, and a journal that read nothing touched, that
+     *  some supporting run answered with. A call answered another way (alreadyExisted true, nothing touched) took a
+     *  branch of the handler none of them took, and no claim of any kind says anything of it. Contracts mined before
+     *  this have no Replied and judge every reply. */
+    bool bReplied = false;
+    TArray<FString> Replied;
     int32 Samples = 0;
     double Chance = 1.0;
 };
@@ -69,6 +76,15 @@ FString ShapeOf(const FString& Path, TArray<TPair<FString, FString>> Parts, TSet
 /** The top-level request fields a sample's variables sent, as the @sent variable: in.x and root.in.x names, sorted. */
 TSharedRef<FJsonValue> SentOf(const TMap<FString, TSharedPtr<FJsonValue>>& Vars);
 inline constexpr const TCHAR* SentVar = TEXT("@sent");
+/** The reply's shape as a sample's @replied variable (InDomain): its top-level fields, sorted, a top-level flag written
+ *  with its value (out.alreadyExisted=true), and QuietReply when the journal counted nothing touched. The root's reply
+ *  is each element scope's too. A trace without journal counts (@touch/...) has no QuietReply either way. */
+TSharedRef<FJsonValue> RepliedOf(const TMap<FString, TSharedPtr<FJsonValue>>& Vars);
+/** Adds one supporting call's @replied (Shape, null for none) to Contract.Replied, kept sorted. A support read from
+ *  traces with no reply keeps none (bReplied false), and judges every reply as before. */
+void ObserveReplied(const TSharedPtr<FJsonValue>* Shape, FContract& Contract);
+inline constexpr const TCHAR* RepliedVar = TEXT("@replied");
+inline constexpr const TCHAR* QuietReply = TEXT("@touch/none");
 /** The editor settings a call met, one console variable each (@env/<name>), as the project, its ini files, the command
  *  line or the console set them: read before the call, a condition of a rule and never a rule of their own. */
 inline constexpr const TCHAR* EnvPrefix = TEXT("@env/");

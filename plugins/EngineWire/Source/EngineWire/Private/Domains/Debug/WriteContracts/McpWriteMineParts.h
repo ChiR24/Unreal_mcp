@@ -82,6 +82,22 @@ const TSharedPtr<FJsonValue>* InnerDefault(const FStoredSample& Sample, const FS
 /** Removes Values' transient entries. */
 void DropTransient(const FString& ClassKey, FFlat& Values, const FFlat* Defaults = nullptr);
 
+/** The request fields that named an object the call made (a request name nothing answered to before the call):
+ *  names the caller made up, left out of a sample's signature (McpWriteMineLoad.cpp). */
+TSet<FString> MadeUpNames(const FStoredSample& Sample);
+/** A sample's request values (in. and @env/ fields) but MadeUp, as one hash: FStoredSample::Signature. */
+uint32 SignatureOf(const FFlat& Vars, const TSet<FString>& MadeUp);
+
+/** Whether a call moved one value of an object it names (McpWriteMineCandidates.cpp): Yes where it read otherwise
+ *  before or the call made the object, No where it read the same before, Unknown where the trace did not keep it. */
+enum class EMoved : uint8
+{
+    Yes,
+    No,
+    Unknown,
+};
+EMoved Moved(const FStoredSample& Sample, const FString& Key, const FString& Sub, const TSharedPtr<FJsonValue>& Value);
+
 /** The class defaults of classes.jsonl, keyed as the traces name them. */
 void LoadClasses(const FString& File, TMap<FString, FFlat>& Out);
 /** Reads one run's traces into Out by capability and scope (McpWriteMineLoad.cpp). */

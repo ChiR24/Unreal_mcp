@@ -27,6 +27,9 @@ TArray<FStoredSample> Graphs(bool bSameLength, int32 Count = 10)
         Sample.Vars.Add(TEXT("@in.blueprintPath/@exists"), MakeShared<FJsonValueBoolean>(true));
         Sample.Vars.Add(TEXT("out.warningCount"), MakeShared<FJsonValueNumber>(0));
         Sample.Signature = 700 + I;
+        // Three runs (fixtures) take turns, uncorrelated with the splits below: a constant on an object's state needs
+        // two of them (Constants).
+        Sample.Run = FString::Printf(TEXT("run%d"), I % 3);
         FStoredObject& Object = Sample.Objects.AddDefaulted_GetRef();
         Object.Key = TEXT("@in.blueprintPath");
         Object.Path = FString::Printf(TEXT("/Game/BP_%d.BP_%d"), I, I);

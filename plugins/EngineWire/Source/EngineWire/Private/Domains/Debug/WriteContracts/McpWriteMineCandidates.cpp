@@ -102,21 +102,38 @@ double RepeatChance(const TSet<T>& Distinct)
 
 // A value some call moved (it read otherwise before, or the object was not there) is the call's doing; a value every
 // call found already there is the object's, a frame condition rather than the write's postcondition. Numbers were
-// always read before; other values only in traces that kept every value, and are judged over those calls alone.
+// always read before. Other values only in traces that kept every value (bPreAll): before those, whether a call moved
+// one is unknown, and unknown is not moved. An object with nothing read before is one the call made when a request name
+// binds it (the observer looked that name up before the call, McpWriteObserve.cpp Bind, and found nothing), or when the
+// journal says the call added one; a name only the reply gives was never looked up before, so the object may have been
+// there all along. Numbers keep their older reading (nothing before: new), which the traces have always kept.
+EMoved Moved(const FStoredSample& Sample, const FString& Key, const FString& Sub, const TSharedPtr<FJsonValue>& Value)
+{
+    const FStoredObject* Object = ObjectOf(Sample, Key);
+    if (!Object || !Value.IsValid()) return EMoved::Unknown;
+    const bool bNumber = Value->Type == EJson::Number;
+    if (!Object->bHasPre)
+    {
+        double Added = 0, AddedAssets = 0;
+        const TSharedPtr<FJsonValue>* Actors = Sample.Get(TEXT("@touch/added#"));
+        const TSharedPtr<FJsonValue>* Assets = Sample.Get(TEXT("@touch/addedAssets#"));
+        const bool bAdded = (Actors && Actors->IsValid() && (*Actors)->TryGetNumber(Added) && Added > 0) ||
+                            (Assets && Assets->IsValid() && (*Assets)->TryGetNumber(AddedAssets) && AddedAssets > 0);
+        return bNumber || Key.StartsWith(TEXT("@in.")) || bAdded ? EMoved::Yes : EMoved::Unknown;
+    }
+    if (!bNumber && !Object->bPreAll) return EMoved::Unknown;
+    const TSharedPtr<FJsonValue>* Before = Sample.Get(Key + TEXT("/pre/") + Sub);
+    return Before && SameValue(*Before, Value) ? EMoved::No : EMoved::Yes;
+}
+
+// Established when at least MinSamples calls are seen to move it, the support any claim takes: a value no call was seen
+// to move (every call found it there, or the traces cannot tell) is no postcondition of the write.
 bool Established(const TArray<const FStoredSample*>& Applicable, const FString& Key, const FString& Sub, const TSharedPtr<FJsonValue>& Value)
 {
     if (!Value.IsValid()) return true;
-    const bool bNumber = Value->Type == EJson::Number;
-    int32 Known = 0;
-    for (const FStoredSample* Sample : Applicable)
-    {
-        const FStoredObject* Object = ObjectOf(*Sample, Key);
-        if (!bNumber && !(Object && Object->bPreAll)) continue;
-        ++Known;
-        const TSharedPtr<FJsonValue>* Before = Object && Object->bHasPre ? Sample->Get(Key + TEXT("/pre/") + Sub) : nullptr;
-        if (!Before || !SameValue(*Before, Value)) return true;
-    }
-    return Known < MinSamples;
+    int32 Changed = 0;
+    for (const FStoredSample* Sample : Applicable) Changed += Moved(*Sample, Key, Sub, Value) == EMoved::Yes ? 1 : 0;
+    return Changed >= MinSamples;
 }
 
 // Tallies a contract over the samples: false on the first sample it breaks; Applicable counts where it held.
@@ -197,12 +214,18 @@ void Constants(const FString& Scope, const TArray<const FStoredSample*>& Samples
     if (!HeldEverywhere(Contract, Samples, Applicable) && (Contract.Kind != TEXT("const") || Key.IsEmpty() || !Explain(Contract, Samples, Applicable))) return;
     if (!Key.IsEmpty() && (!Established(Applicable, Key, Sub, First) || !FixedPositions(Applicable, Key, Sub))) return;
     TSet<uint32> Signatures;
-    TSet<FString> Objects;
+    TSet<FString> Objects, Runs;
     for (const FStoredSample* Sample : Applicable)
     {
         Signatures.Add(Sample->Signature);
+        Runs.Add(Sample->Run);
         if (const FStoredObject* Object = Key.IsEmpty() ? nullptr : ObjectOf(*Sample, Key)) Objects.Add(Object->Path);
     }
+    // A run is one fixture: one blackboard, one skeleton, one landscape every call of it met. What an object reads that
+    // no request value decides (a reference, a fixture's count) may be that fixture's, however many calls repeat it, and
+    // only a second fixture can tell. So a constant over an object's state needs two runs, the fewest that are
+    // independent; derived counts and reply values are the call's own and need not.
+    if (!Key.IsEmpty() && Contract.Kind == TEXT("const") && Runs.Num() < 2) return;
     // An object's value repeated over calls on that one object is one observation of it, however the requests differ.
     Keep(Contract, Applicable.Num(), FMath::Max(RepeatChance(Signatures), Key.IsEmpty() ? 0.0 : RepeatChance(Objects)), Alpha, Out);
 }

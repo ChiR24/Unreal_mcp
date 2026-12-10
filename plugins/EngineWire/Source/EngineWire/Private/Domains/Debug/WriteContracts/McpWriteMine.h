@@ -35,8 +35,10 @@ struct FStoredSample
 {
     FFlat Vars;
     TSharedPtr<FJsonValue> SentValue; // @sent: the top-level request fields this sample sent
+    TSharedPtr<FJsonValue> RepliedValue; // @replied: the reply's shape (RepliedOf), the root's for an element scope
     TArray<FStoredObject> Objects;
-    /** The request values of the sample, as one text: samples with the same one are the same call made again. */
+    /** The request values of the sample but the names it made up (Mining::MadeUpNames), as one text: samples with the
+     *  same one are the same call made again, whatever the new object was called. */
     uint32 Signature = 0;
     FString Run;
     /** The traced call the sample is a scope of (its line among the observations read). */

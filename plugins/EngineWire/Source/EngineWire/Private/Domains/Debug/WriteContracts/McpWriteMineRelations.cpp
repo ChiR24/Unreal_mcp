@@ -12,6 +12,11 @@
 
 namespace McpWriteContracts::Mining
 {
+namespace
+{
+constexpr int32 MinDistinctX = 3; // a line through two points always fits; the third is the first that can fail it
+} // namespace
+
 void Equalities(const FString& Scope, const TArray<const FStoredSample*>& Samples, const FVars& Vars, double Alpha, TArray<FContract>& Out)
 {
     for (const TPair<FString, FString>& State : Vars.State)
@@ -54,6 +59,20 @@ void Equalities(const FString& Scope, const TArray<const FStoredSample*>& Sample
                 }
             }
             if (bLater) continue;
+            // An element read by position is one element over calls only where its list held one number (Daikon
+            // compares sequence elements by index over sequences of one length), as for a constant.
+            if (!FixedPositions(Applicable, State.Key, State.Value)) continue;
+            // A read-back is the write's only where the call wrote it: a value every call found there already (a text
+            // block named like its widget, a binding at [0] the sequence had before) agrees with the request by the
+            // fixture, not by the write. As Carries keeps the side the call left alone out, and as a constant must be
+            // established, it takes MinSamples calls seen to move it; a trace that cannot tell does not count.
+            int32 Written = 0;
+            for (const FStoredSample* Sample : Applicable)
+            {
+                const TSharedPtr<FJsonValue>* Now = Sample->Get(Var);
+                Written += Now && Moved(*Sample, State.Key, State.Value, *Now) == EMoved::Yes ? 1 : 0;
+            }
+            if (Written < MinSamples) continue;
             TArray<FString> Texts;
             for (const FStoredSample* Sample : Applicable) Texts.Add(TextOf(*Sample->Get(In)));
             Keep(Contract, Applicable.Num(), FrequencyChance(Texts), Alpha, Out);
@@ -85,6 +104,12 @@ void Linears(const FString& Scope, const TArray<const FStoredSample*>& Samples, 
     }
     for (const TPair<FString, TArray<FString>>& Pair : Pairs)
     {
+        // A flag is no amount: read as 0 and 1 it fits a line through any two x (saved = 2 - targetVoices#) that says
+        // nothing of a third. A flag that follows a request value is a guarded constant (Guards), not a slope.
+        if (Samples.ContainsByPredicate([&Pair](const FStoredSample* S) { const TSharedPtr<FJsonValue>* Y = S->Get(Pair.Key); return Y && Y->IsValid() && (*Y)->Type == EJson::Boolean; }))
+        {
+            continue;
+        }
         for (const FString& X : Pair.Value)
         {
             double X1 = 0, Y1 = 0, X2 = 0, Y2 = 0;
@@ -109,7 +134,11 @@ void Linears(const FString& Scope, const TArray<const FStoredSample*>& Samples, 
             TArray<const FStoredSample*> Applicable;
             if (!HeldEverywhere(Contract, Samples, Applicable)) continue;
             TArray<FString> Texts;
-            for (const FStoredSample* Sample : Applicable) Texts.Add(TextOf(*Sample->Get(X)));
+            TSet<FString> DistinctX;
+            for (const FStoredSample* Sample : Applicable) DistinctX.Add(Texts.Add_GetRef(TextOf(*Sample->Get(X))));
+            // Two distinct x fix the line the fit was drawn through: every sample at them lies on it whatever y does, so
+            // only a third x can falsify it. Fewer is no test of the relation, however many samples repeat the two.
+            if (DistinctX.Num() < MinDistinctX) continue;
             Keep(Contract, Applicable.Num(), FrequencyChance(Texts), Alpha, Out);
         }
     }

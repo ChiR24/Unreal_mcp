@@ -59,12 +59,28 @@ bool BoundByClassLabel(const FString& Value, const FString& ClassKey, const FStr
            !Value.Equals(Path, ESearchCase::IgnoreCase);
 }
 
-uint32 SignatureOf(const FFlat& Vars)
+TSet<FString> MadeUpNames(const FStoredSample& Sample)
+{
+    // The observer looks a request name up before the call (McpWriteObserve.cpp Bind) and keeps what it found as the
+    // object's "pre": a request name bound after the call with nothing read before named nothing then, so the call made
+    // the object under a name the caller made up. A reply's names were never looked up before: unknown, kept.
+    TSet<FString> Names;
+    for (const FStoredObject& Object : Sample.Objects)
+    {
+        if (!Object.bHasPre && Object.Key.StartsWith(TEXT("@in."))) Names.Add(Object.Key.Mid(1));
+    }
+    return Names;
+}
+
+uint32 SignatureOf(const FFlat& Vars, const TSet<FString>& MadeUp)
 {
     TArray<FString> Parts;
     for (const auto& Pair : Vars)
     {
         FString Text;
+        // A name made up for what the call makes is new every call by construction: eight requests that differ only by
+        // it are one request made eight times over one fixture, and say no more of a constant than one does.
+        if (MadeUp.Contains(Pair.Key)) continue;
         if ((Pair.Key.StartsWith(TEXT("in.")) || Pair.Key.StartsWith(EnvPrefix)) && Pair.Value.IsValid()) // the same request under other settings is another call
         {
             const TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&Text);
@@ -122,6 +138,7 @@ void LoadRun(const FString& Run, const FString& Dir, const TMap<FString, FFlat>&
             ++Report.Lines;
             uint32 RootSignature = 0;
             FFlat RootIn;
+            TSharedPtr<FJsonValue> RootReplied;
             for (const TSharedPtr<FJsonValue>& ScopeValue : *Scopes)
             {
                 const TSharedPtr<FJsonObject> Scope = ScopeValue.IsValid() ? ScopeValue->AsObject() : nullptr;
@@ -189,9 +206,14 @@ void LoadRun(const FString& Run, const FString& Dir, const TMap<FString, FFlat>&
                 }
                 if (!Path.IsEmpty()) Sample.Vars.Append(RootIn);
                 Sample.SentValue = SentOf(Sample.Vars);
+                // The reply is the root's (out.* and the journal are read there only); an element took the branch its
+                // request did.
+                if (Path.IsEmpty()) RootReplied = RepliedOf(Sample.Vars);
+                Sample.RepliedValue = RootReplied;
                 // An element's call is the request it sits in: same request, same element, same call made again.
                 Sample.Call = Report.Lines;
-                Sample.Signature = Path.IsEmpty() ? (RootSignature = SignatureOf(Sample.Vars)) : HashCombine(RootSignature, SignatureOf(Sample.Vars));
+                const uint32 Own = SignatureOf(Sample.Vars, MadeUpNames(Sample));
+                Sample.Signature = Path.IsEmpty() ? (RootSignature = Own) : HashCombine(RootSignature, Own);
                 Out.FindOrAdd(Capability).FindOrAdd(Path).Add(MoveTemp(Sample));
                 ++Report.Samples;
             }
@@ -233,6 +255,10 @@ const TSharedPtr<FJsonValue>* FStoredSample::Get(const FString& Var) const
     if (Var == SentVar)
     {
         return SentValue.IsValid() ? &SentValue : nullptr;
+    }
+    if (Var == RepliedVar)
+    {
+        return RepliedValue.IsValid() ? &RepliedValue : nullptr;
     }
     for (const FStoredObject& Object : Objects)
     {

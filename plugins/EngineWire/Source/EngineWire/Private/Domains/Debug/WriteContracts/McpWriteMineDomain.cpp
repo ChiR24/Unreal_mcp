@@ -152,6 +152,8 @@ TSet<FString> ListsBefore(const TArray<const FStoredSample*>& Samples)
 void AssignDomain(const TArray<FString>& Fields, const TArray<const FStoredSample*>& Samples, FContract& Contract)
 {
     Contract.Domain.Reset();
+    Contract.bReplied = false; // the support is every call the claim holds on, whatever it answered
+    Contract.Replied.Reset();
     TArray<const FStoredSample*> Support;
     for (const FStoredSample* Sample : Samples)
     {
@@ -184,6 +186,9 @@ void AssignDomain(const TArray<FString>& Fields, const TArray<const FStoredSampl
     }
     Contract.Sent = Sent.Array();
     Contract.Sent.Sort();
+    // And the replies it was observed on (RepliedOf): a branch of the handler none of them took (the asset already
+    // there, nothing to remove, nothing touched) is outside what the claim was mined from, as a choice never made is.
+    for (const FStoredSample* Sample : Support) ObserveReplied(Sample->Get(RepliedVar), Contract);
 }
 // The request's own conditions over a scope's samples, both branches of each (Daikon splits on a condition and its
 // negation): each field some samples send and others do not; each field with two to four values (a flag, a short choice).
