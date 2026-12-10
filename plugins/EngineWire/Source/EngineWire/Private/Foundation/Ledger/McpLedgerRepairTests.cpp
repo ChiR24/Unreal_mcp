@@ -2,7 +2,8 @@
 //
 // A log left by a write the disk cut short before the ledger took such writes back off: a load took the torn bytes
 // into the tree as an entry, and the next entry was appended to them with no newline between. The first check puts the
-// newline back (FMcpReceiptLedger::SplitTornLinesLocked) and the log reads intact, the torn entry listed as torn.
+// newline back (FMcpReceiptLedger::SplitTornLinesLocked) and the log reads intact, the torn entry listed as torn. The
+// split writes the log in place, so a file another editor opened on it before reads the split log.
 //
 // And a write the disk cuts short now, whose part written cannot be taken back off either: the next append, in the same
 // editor, moves those bytes aside before it writes, so its line is a line of its own.
@@ -12,7 +13,9 @@
 #include "MCP/Ledger/McpReceiptLedger.h"
 #include "Foundation/Ledger/McpMerkle.h"
 
+#include "GenericPlatform/GenericPlatformFile.h"
 #include "HAL/FileManager.h"
+#include "HAL/PlatformFileManager.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Guid.h"
@@ -86,9 +89,26 @@ bool FMcpReceiptLedgerSplitTest::RunTest(const FString&)
     FJsonSerializer::Serialize(Head.ToSharedRef(), TJsonWriterFactory<>::Create(&HeadText));
     FFileHelper::SaveStringToFile(HeadText, *FPaths::Combine(Dir, TEXT("head.json")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
     Ledger.SetDirectoryForTests(Dir);
+    // Another editor of the project that opened the log before the split, to append to it once it may, holds that file:
+    // the split writes the log in place, so that file is the log, not one moved away.
+    TUniquePtr<IFileHandle> Earlier(FPlatformFileManager::Get().GetPlatformFile().OpenRead(*LogFile, /*bAllowWrite=*/true));
+    TArray<uint8> BeforeSplit;
+    FFileHelper::LoadFileToArray(BeforeSplit, *LogFile);
 
     FMcpLedgerCheck Check = Ledger.Check();
     TestTrue(TEXT("after the split the log reads intact"), Check.bValid);
+    // A read handle keeps the size the file had when it opened (Unix), so it is compared with that much of the log: the
+    // same file, it reads the newline the split put back; a file moved over the log left it reading the old bytes.
+    TArray<uint8> OnDisk, ThroughEarlier;
+    FFileHelper::LoadFileToArray(OnDisk, *LogFile);
+    const int32 Seen = Earlier ? static_cast<int32>(FMath::Min3<int64>(Earlier->Size(), OnDisk.Num(), BeforeSplit.Num())) : 0;
+    TestTrue(TEXT("the split changed bytes that file had seen"), Seen > 0 && FMemory::Memcmp(BeforeSplit.GetData(), OnDisk.GetData(), Seen) != 0);
+    ThroughEarlier.SetNumUninitialized(Seen);
+    TestTrue(TEXT("a file opened on the log before the split reads the split log"),
+             Earlier && Seen > 0 && Earlier->Seek(0) && Earlier->Read(ThroughEarlier.GetData(), Seen) &&
+                 FMemory::Memcmp(ThroughEarlier.GetData(), OnDisk.GetData(), Seen) == 0);
+    Earlier.Reset();
+    TestFalse(TEXT("and nothing is left beside the log"), IFileManager::Get().FileExists(*(LogFile + TEXT(".split"))));
     TestEqual(TEXT("four entries again"), Check.Size, static_cast<int64>(4));
     TestEqual(TEXT("with the root head.json holds"), Check.Root, McpMerkle::ToHex(Tree.Root()));
     TestTrue(TEXT("the torn entry is listed as torn"), Check.Torn.Num() == 1 && Check.Torn[0] == 2);

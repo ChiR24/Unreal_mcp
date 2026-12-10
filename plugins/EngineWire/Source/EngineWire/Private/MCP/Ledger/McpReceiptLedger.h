@@ -115,8 +115,8 @@ private:
     FString DirectoryLocked() const;
     FMcpLedgerCheck CheckLocked();
     /** Puts back the newline missing at each of Check.SplitAt, so a torn entry and the whole one written after it are
-     *  lines of their own again; true when the log was rewritten. */
-    bool SplitTornLinesLocked(const FMcpLedgerCheck& Check);
+     *  lines of their own again, through Held, the log this editor holds; true when the log was rewritten. */
+    bool SplitTornLinesLocked(const FMcpLedgerCheck& Check, IFileHandle* Held);
     void WriteHeadLocked();
 
     FCriticalSection Mutex;

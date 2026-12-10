@@ -25,15 +25,13 @@ FMcpLedgerCheck FMcpReceiptLedger::Check()
 {
     FScopeLock Lock(&Mutex);
     LoadLocked();
-    FMcpLedgerCheck Out;
-    {
-        // Held while read, so no other editor appends meanwhile and the log ends at a line this editor has folded in.
-        const TUniquePtr<IFileHandle> Held = McpLedgerLines::OpenToAppend(FPaths::Combine(DirectoryLocked(), McpLedgerLines::LogName));
-        CatchUpLocked(Held.Get());
-        Out = CheckLocked();
-    }
+    // Held while read, and while a line is split, so no other editor appends meanwhile and the log ends at a line this
+    // editor has folded in.
+    const TUniquePtr<IFileHandle> Held = McpLedgerLines::OpenToAppend(FPaths::Combine(DirectoryLocked(), McpLedgerLines::LogName));
+    CatchUpLocked(Held.Get());
+    FMcpLedgerCheck Out = CheckLocked();
     // A line that holds a torn entry and the whole one written after it is split once, and the log judged again.
-    if (!Out.SplitAt.IsEmpty() && SplitTornLinesLocked(Out))
+    if (!Out.SplitAt.IsEmpty() && SplitTornLinesLocked(Out, Held.Get()))
     {
         Out = CheckLocked();
     }
