@@ -178,7 +178,8 @@ void SolveJob(FCompileJob& Job)
     if (Job.Layout.Outcome == EOutcome::Impossible) Job.Cell = CellThatHolds(Spec, Job.AskedWalkway, FPlatformTime::Seconds() + Left(2.0 * B), Job.Walkway);
     if (Job.bFit && Job.Cell > 0.0)
     {
-        McpAnytime::OnGameThread([&Job]() { Job.bFitted = FitCells(Job.Spec, Job.Cell, Job.AskedWalkway, Job.FitWhy); });
+        // The level's nav mesh is rebuilt on the fitted cells, which finishes every asset compile still running first.
+        McpAnytime::OnGameThreadSettled([&Job]() { Job.bFitted = FitCells(Job.Spec, Job.Cell, Job.AskedWalkway, Job.FitWhy); });
         if (Job.bFitted)
         {
             Spec.BudgetSeconds = FMath::Max(0.5, Left(B));

@@ -116,11 +116,12 @@ void SolvePlan(FPlanJob& Job)
     if (!PlaceOpenings(Plan, Why)) return Fail(Why, TEXT("OPENING_DOES_NOT_FIT"));
     if (!PlaceStairs(Plan, Why)) return Fail(Why, TEXT("STAIRS_DO_NOT_FIT"));
     const auto Lay = [](const FPlan& P) { TArray<FPiece> Out; LaySlabs(P, Out); LayWalls(P, Out); LayStairs(P, Out); return Out; };
-    // The proof on the shell as it will be laid, its probe world built on the game thread.
+    // The proof on the shell as it will be laid, its probe world built on the game thread once the editor's asset compiles
+    // are done (OnGameThreadSettled).
     const auto Proved = [&Job](const FPlan& P, const TArray<FPiece>& Pieces) {
         FReachProof Proof;
         bool bLevel = false;
-        if (!McpAnytime::OnGameThread([&]() {
+        if (!McpAnytime::OnGameThreadSettled([&]() {
                 bLevel = McpHandlerUtils::GetEditorWorld() == Job.World; // the level read is still open
                 if (bLevel) Proof = Prove(Job.World, P, Pieces, *Job.Mesh);
             }) || !bLevel)

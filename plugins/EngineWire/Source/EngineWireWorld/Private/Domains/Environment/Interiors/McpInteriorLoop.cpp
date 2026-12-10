@@ -36,7 +36,7 @@ FLayout SolveInEngine(const FLayoutSpec& Asks, const TArray<FAsked>& Asked, cons
     using namespace Nav;
     // The room and its obstacles on their own first: the floor no door reaches is kept from every walkway. The probe
     // world is the engine's, so it is built, changed and torn down on the game thread in short hops (McpAnytime.h) while
-    // this solve may run on a worker.
+    // this solve may run on a worker; a hop that builds waits first for the editor's asset compiles (OnGameThreadSettled).
     FLayoutSpec Spec = Asks;
     TUniquePtr<McpNavProbe::FProbe> Probe;
     ON_SCOPE_EXIT
@@ -45,7 +45,7 @@ FLayout SolveInEngine(const FLayoutSpec& Asks, const TArray<FAsked>& Asked, cons
     };
     bool bProbe = false;
     const auto Hop = [&Check](TFunctionRef<void()> Fn) {
-        if (McpAnytime::OnGameThread(Fn)) return true;
+        if (McpAnytime::OnGameThreadSettled(Fn)) return true;
         Check.Why = TEXT("the game thread did not take the nav mesh build (the editor is closing)");
         return false;
     };

@@ -17,6 +17,7 @@ struct ENGINEWIRE_API FMeter
     double TotalMs = 0.0;
     double WaitMs = 0.0;    // the worker's wait for the game thread to take its hops, the hops' own time apart
     double MaxWaitMs = 0.0;
+    double SettleMs = 0.0;  // the worker's wait for the engine's asset compiles before its build hops (OnGameThreadSettled)
     double HardEnd = 0.0;   // FPlatformTime: no solve runs past it (0: none)
     void Add(double Ms);
     void AddWait(double Ms);
@@ -36,8 +37,16 @@ private:
 /** Runs Fn on the game thread and waits for it (directly when already there), timed into the scope's meter. False, with Fn
     never run, when the game thread does not take it within TimeoutSeconds (the editor closing). */
 ENGINEWIRE_API bool OnGameThread(TFunctionRef<void()> Fn, double TimeoutSeconds = 120.0);
-/** Seconds this thread's meter has waited for the game thread so far (0 with no meter): a budget for solving alone
-    leaves it out. */
+/** The longest one meter's build hops wait in all for the engine's asset compiles (OnGameThreadSettled). */
+constexpr double SettleSeconds = 5.0;
+/** OnGameThread for a hop that builds a nav mesh or reads a level's meshes. A nav mesh build first finishes every asset
+    compile still running, the level's own included (ANavigationData::RebuildAll), and reading a mesh that is still
+    compiling finishes it, both on the game thread. So the worker waits until the engine has none running, looking in
+    short hops while the editor's tick finishes them, and Fn runs in the hop that finds none. Past WaitSeconds for this
+    meter in all, or its HardEnd, Fn runs at once. The wait is the meter's SettleMs. On the game thread Fn runs at once. */
+ENGINEWIRE_API bool OnGameThreadSettled(TFunctionRef<void()> Fn, double WaitSeconds = SettleSeconds);
+/** Seconds this thread's meter has waited for the game thread and the engine's asset compiles so far (0 with no
+    meter): a budget for solving alone leaves it out. */
 ENGINEWIRE_API double WaitedSeconds();
 /** Seconds left to solve before Ends, fixed when this thread had waited WaitedAt: the game thread's waits since are
     given back, so a solve's budget is solving time whatever the editor's frame rate, though never past the meter's
