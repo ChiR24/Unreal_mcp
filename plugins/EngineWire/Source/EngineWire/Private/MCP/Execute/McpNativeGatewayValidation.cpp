@@ -12,6 +12,7 @@
 #include "MCP/Execute/McpNativeGatewaySchemaValidation.h"
 #include "MCP/Execute/Request/McpFoldVariantRules.h"
 #include "MCP/Execute/Request/McpNativeGatewayStringLimits.h"
+#include "MCP/Protocol/McpModernRequest.h"
 #include "MCP/DynamicTools/McpDynamicToolManager.h"
 #include "MCP/Registry/McpToolDefinition.h"
 #include "MCP/Registry/McpToolRegistry.h"
@@ -59,6 +60,16 @@ TSharedPtr<FJsonObject> ValidateAndResolveGatewayExecute(
 	if (!bParsed)
 	{
 		return McpBuildErrorReceipt(Request.CapabilityId, Error, Context, Guidance);
+	}
+	// The read-only tool runs reads only; a change goes to 'unreal', which a chat app may ask its user to confirm.
+	if (McpModern::Current().bReadOnlyTool && !Request.Record->Effect.Equals(TEXT("read"), ESearchCase::IgnoreCase))
+	{
+		const TSharedPtr<FJsonObject> ToUnreal = MakeShared<FJsonObject>();
+		ToUnreal->SetStringField(TEXT("nextTool"), TEXT("unreal"));
+		ToUnreal->SetObjectField(TEXT("nextCall"), GatewayParams);
+		return McpBuildErrorReceipt(Request.CapabilityId, McpValidationError(TEXT("READ_ONLY_TOOL"),
+			FString::Printf(TEXT("'%s' changes the editor (effect: %s), and unreal_look only reads. Send this same call to "
+				"the unreal tool. Nothing was changed."), *Request.CapabilityId, *Request.Record->Effect)), Context, ToUnreal);
 	}
 
 	const FMcpCanonicalRecordIndex& Index = FMcpCanonicalRecordIndex::Get();
@@ -168,9 +179,19 @@ TSharedPtr<FJsonObject> ValidateAndResolveGatewayExecute(
 	{
 		FString GateCode;
 		FString GateMessage;
-		if (!McpCheckAvailabilityGate(*Request.Record, GateCode, GateMessage))
+		if (!McpCheckBuildGate(*Request.Record, GateCode, GateMessage))
 		{
 			return McpBuildErrorReceipt(Request.CapabilityId, McpValidationError(GateCode, GateMessage), Context, nullptr);
+		}
+		// A retry under an idempotency key is answered by the key's earlier call first: one still running holds Play
+		// (a settle simulates), and a finished one is replayed whatever the editor is doing now.
+		if (!McpCheckEditorStateGate(*Request.Record, GateCode, GateMessage))
+		{
+			OutPlan.EditorStateRefusal = McpBuildErrorReceipt(Request.CapabilityId, McpValidationError(GateCode, GateMessage), Context, nullptr);
+			if (Context.IdempotencyId.IsEmpty())
+			{
+				return OutPlan.EditorStateRefusal;
+			}
 		}
 	}
 	// Pre-dispatch policy seam: a client that pinned the catalog revision

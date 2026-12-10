@@ -1,4 +1,5 @@
 #include "MCP/Transport/McpNativeTransportPrivate.h"
+#include "MCP/RemoteAccess/McpRemoteAccess.h"
 
 namespace
 {
@@ -89,6 +90,7 @@ void FMcpNativeTransport::HandleGetMcp(FSocket* ClientSocket, const FString& Ses
 	Stream->StreamId = FGuid::NewGuid().ToString();
 	Stream->StartTime = Now;
 	Stream->LastKeepaliveTime = Now;
+	Stream->bRemote = McpRemoteDoor::IsRemoteRequest();
 
 	bool bStreamLimitReached = false;
 	bool bSessionStreamLimitReached = false;
@@ -124,7 +126,7 @@ void FMcpNativeTransport::HandleGetMcp(FSocket* ClientSocket, const FString& Ses
 				++SessionStreamCount;
 			}
 		}
-		if (ActiveStreamCount >= MaxTotalNotificationStreams)
+		if (ActiveStreamCount >= MaxTotalNotificationStreams || RemoteStreamsFullLocked(*Stream))
 		{
 			bStreamLimitReached = true;
 		}

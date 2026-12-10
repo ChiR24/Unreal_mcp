@@ -58,6 +58,10 @@ const testCases = [
     ...PROVED(2),
     { path: 'structuredContent.result.camera', equals: '', label: 'no camera, no shake' },
   ] },
+  { scenario: 'INFO: the strike launches a heavier target less, by its mass over the pawn\'s', toolName: 'manage_blueprint', arguments: { action: 'read_graph_as_code', blueprintPath: CUSTOM, graphName: 'FeelStrike' }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.code', includes: '(Math|Float|Min(Float) (/ (Class|CharacterMovementComponent|GetMass (Variables|Character|GetCharacterMovement))', label: 'the launch is scaled by the pawn\'s mass over the target\'s, at most 1' },
+    { path: 'structuredContent.result.code', includes: '1e-8', label: 'the target\'s mass is only kept off zero, not floored at 1: two Characters lighter than 1 launch in full' },
+  ] },
   { scenario: 'COMPILE: a buffer past twelve frames fails the buffer rule', toolName: 'manage_combat', arguments: { action: 'compile_combat_feel', blueprintPath: CUSTOM, moves: MOVES, inputs: [{ key: 'F', starts: 'Slash' }], buffer: 20 }, expected: 'success', timeoutMs: 240000, assertions: [
     { path: 'structuredContent.result.verdict', equals: 'fail', label: 'fail' },
     { path: 'structuredContent.result.proof.rules.buffer.failed', equals: 1, label: 'the buffer rule' },

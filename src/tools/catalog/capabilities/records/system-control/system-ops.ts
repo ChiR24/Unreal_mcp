@@ -20,7 +20,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     family: 'build',
     // No "add code to project": it took "add file to project" from asset import on the TS door.
     topics: ['create c++ class', 'new c++ class', 'add c++ class', 'create cpp file', 'new native class', 'c++ actor class', 'c++ component class', 'native class file pair'],
-    summary: 'Create a new C++ class in a project module, as the editor\'s New C++ Class does: a header and a .cpp from a parent class (Actor, Character, ActorComponent, Object ..., or None for a plain class), then the editor\'s own compile. The files hold only the wizard\'s skeleton: write the class\'s code (properties, functions, logic) with edit_cpp_class, which the reply names as nextCall.',
+    summary: 'Create a new C++ class in a project module, as the editor\'s New C++ Class does: a header and a .cpp from a parent class (Actor, Character, ActorComponent, Object ..., or None for a plain class), then the editor\'s own compile. The files hold only the wizard\'s skeleton: write the class\'s code (properties, functions, logic) with edit_cpp_class, which the reply names as nextCall. An app signed in from outside this machine is refused (REMOTE_NOT_PERMITTED): compiled code runs on this computer.',
     whenToUse: ['Gameplay logic or a base class belongs in C++: a new class file pair must be added to the project source.'],
     whenNotToUse: ['Writing or changing the code of a C++ class that exists, including one just created (use edit_cpp_class).', 'A Blueprint class is enough (use manage_blueprint create).', 'Existing C++ only needs compiling (use run_ubt, or console_command LiveCoding.Compile).'],
     inputProps: {
@@ -57,7 +57,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     domain: 'build',
     family: 'build',
     topics: ['remove c++ class', 'delete c++ class', 'delete cpp file', 'remove native class', 'delete c++ source files', 'remove an unused c++ class'],
-    summary: 'Remove a C++ class from a project module once nothing uses it: its header and .cpp (<Name>.h and <Name>.cpp, as create_cpp_class names them) are deleted. Refused, nothing deleted, while something uses it (CLASS_IN_USE, the users named): an object of it is loaded (an actor placed in an open level), a Blueprint or a C++ class derives from it, an asset on disk points at it (the packages that use its module are loaded and searched), or another source file of the project includes its header or names it. A header that declares other reflected types too is refused (FILE_HOLDS_MORE), and so is a module more than 50 packages use (TOO_MANY_PACKAGES). The class stays loaded in this editor until the editor target is built with the editor closed and the editor opens again.',
+    summary: 'Remove a C++ class from a project module once nothing uses it: its header and .cpp (<Name>.h and <Name>.cpp, as create_cpp_class names them) are deleted. Refused, nothing deleted, while something uses it (CLASS_IN_USE, the users named): an object of it is loaded (an actor placed in an open level), a Blueprint or a C++ class derives from it, an asset on disk points at it (the packages that use its module are loaded and searched), or another source file of the project includes its header or names it. A header that declares other reflected types too is refused (FILE_HOLDS_MORE), and so is a module more than 50 packages use (TOO_MANY_PACKAGES). An app signed in from outside this machine is refused (REMOTE_NOT_PERMITTED). The class stays loaded in this editor until the editor target is built with the editor closed and the editor opens again.',
     whenToUse: ['A C++ class made to try something, or no longer wanted, must leave the project source.'],
     whenNotToUse: [
       'An engine or plugin class: only the project\'s own Source modules are searched (CLASS_NOT_FOUND).',
@@ -90,7 +90,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     domain: 'build',
     family: 'build',
     topics: ['write c++ code', 'write code in c++', 'c++ code', 'c++ actor code', 'c++ component code', 'write source file', 'write code to a file', 'write a .cpp file', 'write a header file', 'c++ source file', 'c++ header file', 'implement a c++ class', 'fill in a c++ class', 'add a function to a c++ class', 'gameplay logic in c++', 'edit c++ class', 'change c++ code', 'add a uproperty', 'add a ufunction', 'edit header', 'edit source file', 'live coding compile', 'recompile module', 'change native class'],
-    summary: 'Write or edit a C++ class in a project module and compile it in the editor: header and source give a file\'s whole new text (a class create_cpp_class made gets its body this way), and each edit replaces one exact piece of text in its header or .cpp (<Name>.h, <Name>.cpp, as create_cpp_class names them), which must stand there exactly once (TEXT_NOT_FOUND, TEXT_NOT_UNIQUE); every edit is checked before a file is written, so a refused one changes nothing. Then the module compiles as the editor compiles it: Live Coding where the session has it, else the engine\'s hot reload (recompile, reload, re-instance what used the old class). compile false only writes the files, for a build outside the editor (run_ubt). A failed compile (COMPILE_FAILED) leaves the edits written and lists the compiler\'s error lines under errors. Needs an explicit consent grant, as execute_python does: the compiled code runs in the editor.',
+    summary: 'Write or edit a C++ class in a project module and compile it in the editor: header and source give a file\'s whole new text (a class create_cpp_class made gets its body this way), and each edit replaces one exact piece of text in its header or .cpp (<Name>.h, <Name>.cpp, as create_cpp_class names them), which must stand there exactly once (TEXT_NOT_FOUND, TEXT_NOT_UNIQUE); every edit is checked before a file is written, so a refused one changes nothing. Then the module compiles as the editor compiles it: Live Coding where the session has it, else the engine\'s hot reload (recompile, reload, re-instance what used the old class). compile false only writes the files, for a build outside the editor (run_ubt). A failed compile (COMPILE_FAILED) leaves the edits written and lists the compiler\'s error lines under errors. Needs an explicit consent grant, as execute_python does: the compiled code runs in the editor. Sending header, source or edits needs Destructive scope as well as Write, and a caller held to path prefixes is refused (PATH_NOT_PERMITTED): the Source folder is under none of them; an app signed in from outside this machine is refused too (REMOTE_NOT_PERMITTED).',
     whenToUse: ['A project C++ class needs its body written, a new property or function, or other code changes, and the editor must pick it up.', 'A class create_cpp_class just made must get its real header and .cpp.'],
     whenNotToUse: [
       'A new class is wanted (use create_cpp_class).',
@@ -133,8 +133,9 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     },
     outputRequired: [],
     effect: 'write',
-    // Compiled into the editor, the code runs with the editor's full rights, as a Python script does: the same consent.
-    policyOverride: { consent: 'explicit' },
+    // Compiled into the editor, the code runs with the editor's full rights, as a Python script does: the same consent,
+    // and new code needs Destructive as well as Write, since it can delete what Write cannot.
+    policyOverride: { consent: 'explicit', raisedBy: { header: 'destructive', source: 'destructive', edits: 'destructive' } },
     behavior: { longRunning: true },
     costLatency: 'long-running',
     costResources: 'high',
@@ -146,7 +147,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     action: 'run_ubt',
     domain: 'build',
     family: 'build',
-    summary: 'Run UnrealBuildTool for a target/platform/configuration, spawning UBT locally with a manage_pipeline bridge fallback.',
+    summary: 'Run UnrealBuildTool for a target/platform/configuration, spawning UBT locally. An app signed in from outside this machine is refused (REMOTE_NOT_PERMITTED): UBT compiles the project\'s C++ and runs its C# build rules on this computer.',
     whenToUse: ['The project must be built via UnrealBuildTool.'],
     whenNotToUse: ['Only a console command or CVar is needed.'],
     inputProps: {
@@ -186,7 +187,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     // never matches "package", and cooking had no name of its own.
     aliases: ['system_control.cook_maps'],
     topics: ['package project', 'packaging the game', 'build game', 'maps to cook', 'shipping build', 'package for windows', 'cook content', 'name the game executable', 'exe name', 'make an exe', 'cook dlc', 'dlc pack', 'release version'],
-    summary: 'Package the project (cook, stage, pak, archive), or with cookOnly just cook its content, optionally under its own executable name, as a named release (releaseVersion), or as a DLC pack of one plugin on a release (dlcName with basedOnReleaseVersion); answers when UAT ends, as a task past the client\'s time limit (manage_tools get_task_result reads it, cancel_task stops UAT and its cook).',
+    summary: 'Package the project (cook, stage, pak, archive), or with cookOnly just cook its content, optionally under its own executable name, as a named release (releaseVersion), or as a DLC pack of one plugin on a release (dlcName with basedOnReleaseVersion); answers when UAT ends, as a task past the client\'s time limit (manage_tools get_task_result reads it, cancel_task stops UAT and its cook). An app signed in from outside this machine is refused (REMOTE_NOT_PERMITTED): the Automation Tool compiles and runs the project\'s C# build rules and its C++ on this computer.',
     whenToUse: ['A cooked, staged, archived build of the project is needed.', 'Content must be cooked for a platform without packaging it (cookOnly).'],
     whenNotToUse: ['Only a code target must be compiled (use run_ubt).', 'The result of an already-started package is wanted (use package_status).'],
     inputProps: {
@@ -658,7 +659,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     // The capabilities do the editor's work with what Python cannot give a caller: a receipt naming each actor and
     // asset changed, one undo step, placement and data checks, expectations and the ledger. Python is for what no
     // capability does yet, and each run says which capabilities cover the calls it made.
-    summary: 'Run Python in the editor, for what no capability does: inline code (1 MB at most) or a .py file inside the project (a path outside it, or reached through a symlink, is SECURITY_VIOLATION). Needs the Python Editor Script Plugin (PYTHON_NOT_AVAILABLE otherwise) and an explicit consent grant; dialogs answer their default. The reply gives what the script printed (output), the traceback when it raised (error), and coveredBy: the capabilities that do what each of its editor calls did, which answer with receipts, undo and checks a script does not get.',
+    summary: 'Run Python in the editor, for what no capability does: inline code (1 MB at most) or a .py file inside the project (a path outside it, or reached through a symlink, is SECURITY_VIOLATION). Needs the Python Editor Script Plugin (PYTHON_NOT_AVAILABLE otherwise), Write and Destructive scope and an explicit consent grant; a caller held to path prefixes is refused (PATH_NOT_PERMITTED), since a script is held to no path, and so is an app signed in from outside this machine (REMOTE_NOT_PERMITTED), since a script reaches the whole computer. Dialogs answer their default. The reply gives what the script printed (output), the traceback when it raised (error), and coveredBy: the capabilities that do what each of its editor calls did, which answer with receipts, undo and checks a script does not get.',
     whenToUse: [
       'No capability does the editor work (search found none that fits): the run is kept as a capability gap (list_capability_gaps) so one can be built.',
     ],
@@ -692,8 +693,9 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     // The one capability that can do anything at all was also the least gated:
     // creating a material needed a single-use explicit grant while running
     // arbitrary editor-side Python needed none. Requiring a grant here puts the
-    // gate back where the blast radius actually is.
-    policyOverride: { consent: 'explicit' },
+    // gate back where the blast radius actually is. A script can delete what Write
+    // cannot, so code or a file needs Destructive as well.
+    policyOverride: { consent: 'explicit', raisedBy: { code: 'destructive', file: 'destructive' } },
     behavior: { longRunning: true },
     costLatency: 'long-running',
     costResources: 'medium',
@@ -876,7 +878,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       path: { type: 'string', description: 'Another single asset or folder path; validated alongside assetPath when both are given.' },
       recursive: { type: 'boolean', description: 'For a folder path, include its subfolders (default true).' },
       dataValidation: { type: 'boolean', description: 'Also run Data Validation on every asset that loads (default false): an asset row gains dataValidation (valid, invalid or notValidated, the last when no validator checks that kind of asset) with its errors and warnings, a folder row the count of each verdict and issues (up to 20 assets with errors or warnings). An invalid asset makes its row invalid. Blueprints are also read by lint_blueprint\'s rules (lines starting EngineWire lint; a While Loop that never ends is an error). Refused (DATAVALIDATION_PLUGIN_NOT_ENABLED, nothing checked) where the project has turned the Data Validation plugin off.' },
-      materialUsage: { type: 'boolean', description: 'Also list the material usage flags the assets\' meshes need and their materials lack (default false): a Nanite static mesh\'s slots, a skeletal mesh\'s, and a Blueprint\'s mesh components (Nanite, instanced, spline or skeletal), as materialUsage [{material, usage, property, unsaved, component, asset}] (a folder: at most 40, with materialUsageCount). The editor sets such a flag only while it draws the mesh outside play, so a mesh that only appears in play draws the default material there and in a cooked game; set property true on the material (inspect set_property) to fix one. unsaved true: the editor set the flag (drawing a preview or loading a mesh sets it) but it is not on disk yet; save that material (control_editor save_all with assetPaths). On UE 5.8 a material instance holds its own flags, so material can name the instance. A missing flag makes its row invalid.' },
+      materialUsage: { type: 'boolean', description: 'Also list the material usage flags the assets\' meshes need and their materials lack (default false): a Nanite static mesh\'s slots, a skeletal mesh\'s, a Blueprint\'s mesh components and a map\'s placed actors\' components (Nanite, instanced, spline or skeletal; a map\'s rows name the component as <actor label>.<component>), the materials a Blueprint\'s graphs give a skeletal, instanced or spline mesh component at run time (a Set Material node and the like, given the material as its own value; the row names the node as <graph>.<node title> in component), as materialUsage [{material, usage, property, unsaved, component, asset}] (a folder: at most 40, with materialUsageCount). The editor sets such a flag only while it draws the mesh outside play, so a mesh that only appears in play draws the default material there and in a cooked game; set property true on the material (inspect set_property) to fix one. unsaved true: the editor set the flag (drawing a preview or loading a mesh sets it) but it is not on disk yet; save that material (control_editor save_all with assetPaths). On UE 5.8 a material instance holds its own flags, so material can name the instance. A missing flag makes its row invalid.' },
     },
     required: [],
     outputProps: {

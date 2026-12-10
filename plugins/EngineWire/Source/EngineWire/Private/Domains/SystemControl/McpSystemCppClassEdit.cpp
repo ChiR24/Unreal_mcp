@@ -9,6 +9,7 @@
 
 #include "Domains/SystemControl/McpSystemPrivate.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
@@ -124,6 +125,12 @@ bool HandleEditCppClass(UEngineWireSubsystem* Self, const FString& RequestId, co
     Self->SendAutomationError(Socket, RequestId, Message, Code);
     return true;
   };
+  if (McpCapabilityPrincipal::ActiveRequestIsRemote()) {
+    return Refuse(TEXT("An app signed in from outside this machine cannot write, compile or remove C++ code: compiled code runs on this computer. Nothing was changed."), TEXT("REMOTE_NOT_PERMITTED"));
+  }
+  if (McpCapabilityPrincipal::ActiveRequestIsPathRestricted()) {
+    return Refuse(TEXT("A C++ class lives in the project's Source folder, under none of the caller's allowed paths, and compiled code is held to no path. Nothing was changed."), TEXT("PATH_NOT_PERMITTED"));
+  }
   FMcpClassFiles Found;
   FString Error, ErrorCode;
   if (!McpFindClassFiles(Payload, Found, Error, ErrorCode)) {

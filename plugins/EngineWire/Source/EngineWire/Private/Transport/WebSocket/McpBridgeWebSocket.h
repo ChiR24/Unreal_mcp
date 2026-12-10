@@ -144,6 +144,8 @@ private:
     bool bStopping = false;
     TAtomic<bool> bCloseStarted{false};
     TAtomic<bool> bCloseFrameSent{false};
+    // Set by the first failed send: the connection is ending, and nothing more is sent to it.
+    TAtomic<bool> bSendFailed{false};
     // Run() is executing: the worker owns Socket and the TLS state until it returns.
     TAtomic<bool> bWorkerRunning{false};
 

@@ -1,6 +1,6 @@
 // McpNativeGatewayValidation.h — canonical execute validation for the unreal gateway
 //
-// Stage order is normative: resolve form and alias ->
+// Stage order is normative: resolve form and alias -> read-only tool (unreal_look runs reads only) ->
 // registry -> dynamic enabled state -> options -> defaults -> exact per-action
 // input schema. Nothing reaches the subsystem queue until every stage passes.
 
@@ -38,6 +38,12 @@ struct FMcpGatewayExecutePlan
 
 	/** Parameters the call sent that only other variants of its folded family read. */
 	TArray<FString> Warnings;
+
+	/**
+	 * The refusal for what the editor is doing now (Play, a Live Coding compile), put off when the call carries an
+	 * idempotency key: McpClaimIdempotencyKey sends it unless the key's earlier call answers for this one.
+	 */
+	TSharedPtr<FJsonObject> EditorStateRefusal;
 };
 
 /**

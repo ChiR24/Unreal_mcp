@@ -113,6 +113,7 @@ bool UEngineWireSubsystem::HandleCreateProceduralFoliage(
   int32 TypeIndex = 0;
   // The room one grown instance claims: no other lands within it, so a volume not much wider holds few or none.
   double ClaimRadius = 0.0;
+  TArray<const UFoliageType *> Made;
   for (const TPair<UStaticMesh *, double> &Type : Types) {
     // The next free <spawner>_FT_<n>: an asset left under that name was rebuilt over before.
     FString FTName;
@@ -138,6 +139,7 @@ bool UEngineWireSubsystem::HandleCreateProceduralFoliage(
     FTPackage->MarkPackageDirty();
     FAssetRegistryModule::AssetCreated(FT);
     McpSafeAssetSave(FT);
+    Made.Add(FT);
     if (FoliageTypesProp) {
       FScriptArrayHelper Helper(FoliageTypesProp, FoliageTypesProp->ContainerPtrToValuePtr<void>(Spawner));
       void *RawData = Helper.GetRawPtr(Helper.AddValue());
@@ -196,6 +198,8 @@ bool UEngineWireSubsystem::HandleCreateProceduralFoliage(
   McpHandlerUtils::AddVerification(Resp, Spawner);
 
   SpawnStep.Reset();
+  // Saved after the volume's undo step closed, as the spawner was saved before it opened: no undo reverts a save.
+  McpFoliageHandlers::EnsureInstancedUsage(Made, *Resp);
   // A simulation that failed placed nothing; it used to be reported as a success.
   SendAutomationResponse(RequestingSocket, RequestId, bResimulated,
                          bResimulated ? FString(TEXT("Procedural foliage created"))

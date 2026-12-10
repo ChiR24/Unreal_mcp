@@ -160,8 +160,23 @@ McpRecipeSteps::FSteps StrikeSteps(const FSpec &Spec, const FString &SideCast, c
                                                               {TEXT("Y"), W.Pure(TEXT("BreakVector"), MathLib, {{TEXT("InVec"), Offset}}, TEXT("Y"))}, {TEXT("Z"), TEXT("0.0")}});
     const FString Away = W.Pure(TEXT("Multiply_VectorFloat"), MathLib, {{TEXT("A"), W.Pure(TEXT("Normal"), MathLib, {{TEXT("A"), Flat}})}, {TEXT("B"), W.At(Vars::Knock, Move)}});
     const FString Up = W.Pure(TEXT("MakeVector"), MathLib, {{TEXT("X"), TEXT("0.0")}, {TEXT("Y"), TEXT("0.0")}, {TEXT("Z"), W.At(Vars::Lift, Move)}});
+    // Scaled down by how much heavier the target is than the pawn (CharacterMovement Mass): a boss is staggered, not thrown.
+    // Their mass is only kept off zero (UE_SMALL_NUMBER, the least CharacterMovement divides an impulse by), so a target no
+    // heavier than the pawn is launched in full whatever the two weigh, both under 1 included.
+    const auto Mass = [&W](const FString &Of) {
+      const FString Move = W.Id(), Weight = W.Id();
+      W.S.Node(Move, TEXT("VariableGet"), TEXT("CharacterMovement"), TEXT("/Script/Engine.Character"));
+      if (!Of.IsEmpty()) {
+        W.S.Link(Of, FWriter::PinOf(Move, TEXT("self")));
+      }
+      W.S.Node(Weight, TEXT("VariableGet"), TEXT("Mass"), TEXT("/Script/Engine.CharacterMovementComponent"));
+      W.S.Link(FWriter::PinOf(Move, TEXT("CharacterMovement")), FWriter::PinOf(Weight, TEXT("self")));
+      return FWriter::PinOf(Weight, TEXT("Mass"));
+    };
+    const FString Theirs = W.Pure(TEXT("FMax"), MathLib, {{TEXT("A"), Mass(FWriter::PinOf(AsCharacter, TEXT("AsCharacter")))}, {TEXT("B"), TEXT("1e-8")}});
+    const FString Scale = W.Pure(TEXT("FMin"), MathLib, {{TEXT("A"), W.Op(TEXT("Divide_DoubleDouble"), Mass(FString()), Theirs)}, {TEXT("B"), TEXT("1.0")}});
     W.Call(TEXT("LaunchCharacter"), TEXT("/Script/Engine.Character"), {{TEXT("self"), FWriter::PinOf(AsCharacter, TEXT("AsCharacter"))},
-                                                                     {TEXT("LaunchVelocity"), W.Op(TEXT("Add_VectorVector"), Away, Up)},
+                                                                     {TEXT("LaunchVelocity"), W.Pure(TEXT("Multiply_VectorFloat"), MathLib, {{TEXT("A"), W.Op(TEXT("Add_VectorVector"), Away, Up)}, {TEXT("B"), Scale}})},
                                                                      {TEXT("bXYOverride"), TEXT("true")}, {TEXT("bZOverride"), TEXT("true")}});
     W.Open.Append({Failed, Skip});
     if (!Ally.IsEmpty()) {

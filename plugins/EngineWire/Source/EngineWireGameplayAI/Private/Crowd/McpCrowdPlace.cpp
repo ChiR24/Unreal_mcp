@@ -3,109 +3,27 @@
 // manage_ai place_smart_objects: gives actors smart object slots for activities. Each actor named gets a Smart Object
 // component with its own definition asset (SOD_<label>); its slots are the spots given, or, given a count, spots found
 // round the actor: candidates every 5 degrees on a ring just outside its bounds, kept where the navmesh is under them,
-// an agent's capsule fits and the navmesh joins them, then the count chosen spread out (farthest-point sampling) and
-// facing the actor. The result is proven with verify_smart_objects.
+// an agent's capsule fits and an agent can walk to them from `from` (default the level's first Player Start; with
+// neither, the largest group of them the navmesh joins), then the count chosen spread out (farthest-point sampling)
+// and facing the actor. The result is proven with verify_smart_objects.
 
 #include "Crowd/McpCrowd.h"
+#include "Crowd/McpCrowdPlaceSpots.h"
 
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "Editor.h"
-#include "EngineUtils.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
-#include "GameFramework/Pawn.h"
+#include "EngineUtils.h"
+#include "GameFramework/PlayerStart.h"
 #include "NavMesh/RecastNavMesh.h"
-#include "NavigationPath.h"
 #include "NavigationSystem.h"
 #include "ScopedTransaction.h"
 
 namespace McpCrowd
 {
-namespace
-{
-struct FSpot
-{
-	FVector At;
-	double Yaw;
-};
-
-// Why candidate spots were turned down, for the refusal.
-struct FTurnedDown
-{
-	int32 OffNavmesh = 0, Blocked = 0, Cut = 0;
-};
-
-// Clear standing spots round Owner, Count of them as far apart as they go.
-TArray<FSpot> Around(UWorld* World, AActor* Owner, int32 Count, double Radius, double HalfHeight, FTurnedDown& Down)
-{
-	UNavigationSystemV1* NavSys = FNavigationSystem::GetCurrent<UNavigationSystemV1>(World);
-	FVector Centre, Extent;
-	Owner->GetActorBounds(true, Centre, Extent);
-	const double Ring = FMath::Max(Extent.X, Extent.Y) + Radius + 10.0;
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(McpCrowdPlace), false);
-	Params.AddIgnoredActor(Owner);
-	for (TActorIterator<APawn> It(World); It; ++It)
-	{
-		Params.AddIgnoredActor(*It);
-	}
-	const FCollisionShape Capsule = FCollisionShape::MakeCapsule(static_cast<float>(Radius * 0.9), static_cast<float>(FMath::Max(Radius, HalfHeight - 2.0)));
-	TArray<FSpot> Candidates;
-	for (int32 Step = 0; Step < 72 && NavSys; ++Step)
-	{
-		const double Angle = FMath::DegreesToRadians(Step * 5.0);
-		const FVector Want = Centre + FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.0) * Ring - FVector(0.0, 0.0, Extent.Z);
-		FNavLocation On;
-		if (!NavSys->ProjectPointToNavigation(Want, On, FVector(Radius, Radius, Extent.Z + HalfHeight * 2.0)) || FVector::Dist2D(On.Location, Want) > Radius)
-		{
-			++Down.OffNavmesh;
-			continue;
-		}
-		if (World->OverlapBlockingTestByChannel(On.Location + FVector(0.0, 0.0, HalfHeight + 10.0), FQuat::Identity, ECC_Pawn, Capsule, Params))
-		{
-			++Down.Blocked;
-			continue;
-		}
-		if (Candidates.Num())
-		{
-			const UNavigationPath* Path = UNavigationSystemV1::FindPathToLocationSynchronously(World, Candidates[0].At, On.Location);
-			if (!(Path && Path->IsValid() && !Path->IsPartial()))
-			{
-				++Down.Cut;
-				continue;
-			}
-		}
-		Candidates.Add({On.Location, (Centre - On.Location).Rotation().Yaw});
-	}
-	// Farthest-point sampling: start at the first, then each time the candidate farthest from those taken.
-	TArray<FSpot> Out;
-	TArray<double> Near;
-	Near.Init(TNumericLimits<double>::Max(), Candidates.Num());
-	for (int32 Pick = 0; Pick < Count && Pick < Candidates.Num(); ++Pick)
-	{
-		int32 Best = 0;
-		if (Pick)
-		{
-			for (int32 C = 1; C < Candidates.Num(); ++C)
-			{
-				Best = Near[C] > Near[Best] ? C : Best;
-			}
-			if (Near[Best] < 2.0 * Radius * 0.9)
-			{
-				break;  // no room for one more agent
-			}
-		}
-		Out.Add(Candidates[Best]);
-		for (int32 C = 0; C < Candidates.Num(); ++C)
-		{
-			Near[C] = FMath::Min(Near[C], FVector::Dist2D(Candidates[C].At, Candidates[Best].At));
-		}
-	}
-	return Out;
-}
-} // namespace
-
 bool HandlePlaceSmartObjects(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
 	TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
@@ -129,6 +47,22 @@ bool HandlePlaceSmartObjects(UEngineWireSubsystem& Bridge, const FString& Reques
 	const double Radius = FMath::Clamp(GetJsonNumberField(Payload, TEXT("agentRadiusCm"), NavMesh ? NavMesh->AgentRadius : 34.0), 1.0, 500.0);
 	const double HalfHeight = FMath::Clamp(GetJsonNumberField(Payload, TEXT("agentHalfHeightCm"), NavMesh ? 0.5 * NavMesh->AgentHeight : 88.0), 1.0, 500.0);
 	const FString Folder = GetJsonStringField(Payload, TEXT("definitionFolder"), TEXT("/Game/AI/SmartObjects"));
+	FString Error;
+	FVector FromPoint;
+	const FVector* From = nullptr;
+	if (const TSharedPtr<FJsonValue> FromField = Payload->TryGetField(TEXT("from")))
+	{
+		if (!Point(World, FromField, FromPoint, Error))
+		{
+			return Refuse(TEXT("ACTOR_NOT_FOUND"), FString::Printf(TEXT("from: %s"), *Error));
+		}
+		From = &FromPoint;
+	}
+	else if (TActorIterator<APlayerStart> Start(World); Start)
+	{
+		FromPoint = Start->GetActorLocation(); // where players come in: the walkable world joined to it is the one in use
+		From = &FromPoint;
+	}
 
 	// Everything is checked before anything changes.
 	struct FWork
@@ -139,7 +73,6 @@ bool HandlePlaceSmartObjects(UEngineWireSubsystem& Bridge, const FString& Reques
 		FString Path;
 	};
 	TArray<FWork> Work;
-	FString Error;
 	for (int32 Index = 0; Index < Entries->Num(); ++Index)
 	{
 		const TSharedPtr<FJsonObject>* Entry = nullptr;
@@ -212,14 +145,15 @@ bool HandlePlaceSmartObjects(UEngineWireSubsystem& Bridge, const FString& Reques
 		else
 		{
 			const int32 Count = FMath::Clamp(static_cast<int32>(GetJsonNumberField(*Entry, TEXT("slots"), 1.0)), 1, 64);
-			FTurnedDown Down;
-			const TArray<FSpot> Found = Around(World, Owner, Count, Radius, HalfHeight, Down);
+			FRingTurnedDown Down;
+			const TArray<FRingSpot> Found = RingSpots(World, Owner, Count, Radius, HalfHeight, From, Down);
 			if (Found.Num() < Count)
 			{
-				return Refuse(TEXT("NO_ROOM"), FString::Printf(TEXT("Only %d of %d agents find a clear spot round %s: of 72 spots on a ring %.0f cm out, %d have no navmesh, %d have no room for the agent's capsule and %d are not joined to the rest."),
-					Found.Num(), Count, *Owner->GetActorLabel(), Radius + 10.0, Down.OffNavmesh, Down.Blocked, Down.Cut));
+				return Refuse(TEXT("NO_ROOM"), FString::Printf(TEXT("Only %d of %d agents find a clear spot round %s: of 72 spots on a ring %.0f cm out, %d have no navmesh, %d have no room for the agent's capsule and %d %s."),
+					Found.Num(), Count, *Owner->GetActorLabel(), Radius + 10.0, Down.OffNavmesh, Down.Blocked, Down.Cut,
+					From ? TEXT("cannot be walked to from from") : TEXT("are not joined to the largest group of them")));
 			}
-			for (const FSpot& Spot : Found)
+			for (const FRingSpot& Spot : Found)
 			{
 				AddSlot(Spot.At, Spot.Yaw);
 			}
@@ -270,6 +204,10 @@ bool HandlePlaceSmartObjects(UEngineWireSubsystem& Bridge, const FString& Reques
 		Only.Add(MakeShared<FJsonValueString>(Label));
 	}
 	Check->SetArrayField(TEXT("objects"), Only);
+	if (From)
+	{
+		Check->SetArrayField(TEXT("from"), {MakeShared<FJsonValueNumber>(FromPoint.X), MakeShared<FJsonValueNumber>(FromPoint.Y), MakeShared<FJsonValueNumber>(FromPoint.Z)});
+	}
 	FJudged Judged;
 	if (!JudgeObjects(World, Check, Judged))
 	{

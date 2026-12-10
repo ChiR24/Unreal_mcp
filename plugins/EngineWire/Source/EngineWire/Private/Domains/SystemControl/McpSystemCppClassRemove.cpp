@@ -17,6 +17,7 @@
 #include "UObject/Package.h"
 #include "UObject/UObjectGlobals.h"
 #include "UObject/UObjectHash.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 // remove_cpp_class: the way back out for a class create_cpp_class added. Without it a class made to try the tool stayed
 // in the project's C++ Classes until someone deleted its files by hand, outside the tool.
@@ -137,6 +138,12 @@ bool HandleRemoveCppClass(UEngineWireSubsystem* Self, const FString& RequestId, 
     Self->SendAutomationError(Socket, RequestId, Message, Code);
     return true;
   };
+  if (McpCapabilityPrincipal::ActiveRequestIsRemote()) {
+    return Refuse(TEXT("An app signed in from outside this machine cannot write, compile or remove C++ code: compiled code runs on this computer. Nothing was changed."), TEXT("REMOTE_NOT_PERMITTED"));
+  }
+  if (McpCapabilityPrincipal::ActiveRequestIsPathRestricted()) {
+    return Refuse(TEXT("A C++ class lives in the project's Source folder, under none of the caller's allowed paths, and compiled code is held to no path. Nothing was changed."), TEXT("PATH_NOT_PERMITTED"));
+  }
   FMcpClassFiles Found;
   FString Error, ErrorCode;
   if (!McpFindClassFiles(Payload, Found, Error, ErrorCode)) {

@@ -1,4 +1,6 @@
 #include "Domains/Inspect/McpInspectShared.h"
+#include "Domains/Level/World/McpLevelFileRead.h"
+#include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
 
 #include "Engine/Level.h"
 #include "Engine/LevelStreaming.h"
@@ -34,6 +36,7 @@ void McpAppendLevelDetails(UWorld *World, TSharedPtr<FJsonObject> Resp)
         return;
     }
     Resp->SetStringField(TEXT("worldName"), World->GetName());
+    Resp->SetBoolField(TEXT("open"), true);
     Resp->SetStringField(TEXT("worldType"), McpGetWorldTypeName(World));
     Resp->SetStringField(TEXT("levelPath"), World->GetPathName());
     Resp->SetStringField(TEXT("packageName"), World->GetOutermost()->GetName());
@@ -100,8 +103,45 @@ void McpAppendLevelDetails(UWorld *World, TSharedPtr<FJsonObject> Resp)
 
 bool HandleInspectLevelDetailsAction(
     UEngineWireSubsystem &Bridge, const FString &RequestId,
+    const TSharedPtr<FJsonObject> &Payload,
     TSharedPtr<FMcpBridgeWebSocket> RequestingSocket)
 {
+    // A level named by objectPath that is not the open one is read without opening it: the open world's details
+    // answered for a map the caller had named.
+    FString Named;
+    if (Payload.IsValid())
+    {
+        Payload->TryGetStringField(TEXT("objectPath"), Named);
+    }
+    Named.TrimStartAndEndInline();
+    // Rooted as the reader roots it, so Game/Maps/L_City names the open /Game/Maps/L_City too.
+    const UWorld *Open = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+    const FString Rooted = Named.IsEmpty() ? FString() : SanitizeProjectRelativePath(Named);
+    const bool bNamesOpen = Open && !Rooted.IsEmpty() && Open->GetOutermost()->GetName().Equals(
+        FPackageName::ObjectPathToPackageName(Rooted), ESearchCase::IgnoreCase);
+    if (!Named.IsEmpty() && !bNamesOpen)
+    {
+        double Offset = 0;
+        double Limit = 100;
+        Payload->TryGetNumberField(TEXT("offset"), Offset);
+        Payload->TryGetNumberField(TEXT("limit"), Limit);
+        TSharedPtr<FJsonObject> Read = McpHandlerUtils::CreateResultObject();
+        FString Code;
+        FString Message;
+        // Bounded before the cast: a number past int32 (1e20) has no int32 value.
+        const int32 Page = static_cast<int32>(FMath::Clamp(Limit, 1.0, 500.0));
+        const int32 From = static_cast<int32>(FMath::Clamp(Offset, 0.0, static_cast<double>(MAX_int32)));
+        if (!McpLevelHandlers::McpReadLevelNotOpen(Named, From, Page, Read, Code, Message))
+        {
+            Bridge.SendAutomationError(RequestingSocket, RequestId, Message, Code);
+            return true;
+        }
+        const FString Said = FString::Printf(TEXT("Level %s read without opening it: %d actor(s)"),
+                                             *Read->GetStringField(TEXT("packageName")),
+                                             static_cast<int32>(Read->GetNumberField(TEXT("actorCount"))));
+        Bridge.SendAutomationResponse(RequestingSocket, RequestId, true, Said, Read, FString());
+        return true;
+    }
     UWorld *World = McpHandlerUtils::GetPlayOrEditorWorld();
     if (!World)
     {

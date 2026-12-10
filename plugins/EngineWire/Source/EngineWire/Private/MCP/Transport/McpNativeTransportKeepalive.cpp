@@ -1,4 +1,5 @@
 #include "MCP/Transport/McpNativeTransportPrivate.h"
+#include "MCP/RemoteAccess/McpRemoteDoor.h"
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
 #include "MCP/Protocol/McpModernRequest.h"
 #include "MCP/Tasks/McpTaskWire.h"
@@ -20,6 +21,27 @@ constexpr double AnswerRunningAfterSeconds = 27.0;
 static_assert(AnswerRunningAfterSeconds >= McpShaderWaitMaxSeconds + 2.0, "a shader-waiting capture must answer first");
 // The longest an open call goes without hearing from the editor.
 constexpr double PingSeconds = 8.0;
+
+// A notification stream's client sends nothing after its request, so its socket turning readable means the client
+// closed its side or reset the connection. Writes alone do not show it: a client that shut only its sending side takes
+// every keepalive, and through the built-in tunnel a visitor's leave reaches the remote door as just that (the relay's
+// end shuts the write side of the door connection).
+bool StreamClientLeft(FNotificationStream& Stream)
+{
+	FScopeLock Lock(&Stream.WriteMutex);
+	if (!Stream.Socket)
+	{
+		return true;
+	}
+	if (!Stream.Socket->Wait(ESocketWaitConditions::WaitForRead, FTimespan::Zero()))
+	{
+		return false;
+	}
+	uint8 Byte = 0;
+	int32 Read = 0;
+	// False at the end of the stream and on a reset; true with the byte left in place when the client did send one.
+	return !Stream.Socket->Recv(&Byte, 1, Read, ESocketReceiveFlags::Peek);
+}
 }
 
 void FMcpNativeTransport::RunKeepaliveLoop()
@@ -45,6 +67,10 @@ void FMcpNativeTransport::RunKeepaliveLoop()
 		SweepChangeNotifications();
 		SweepRequestProgress();
 		SweepTaskWaiters();
+		if (RemoteDoor)
+		{
+			RemoteDoor->Sync();  // opens, moves or closes the remote door as the remote access settings say now
+		}
 	}
 }
 
@@ -52,25 +78,32 @@ void FMcpNativeTransport::SweepNotificationKeepalives()
 {
 	const double Now = FPlatformTime::Seconds();
 
-	// Snapshot living streams under the map lock, then write outside it — the socket
-	// write takes each stream's WriteMutex, so the two locks are never nested.
+	// Snapshot living streams under the map lock, then check and write outside it — both take each stream's
+	// WriteMutex, so the two locks are never nested.
 	TArray<TSharedPtr<FNotificationStream>> AliveSnapshot;
 	{
 		FScopeLock Lock(&NotificationStreamsMutex);
 		for (auto& [StreamId, Stream] : NotificationStreams)
 		{
-			if (Stream.IsValid() && !Stream->bMarkedForRemoval.load()
-				&& Now - Stream->LastKeepaliveTime >= KeepaliveIntervalSeconds
-				&& Stream->bReady.load())
+			if (Stream.IsValid() && !Stream->bMarkedForRemoval.load() && Stream->bReady.load())
 			{
 				AliveSnapshot.Add(Stream);
 			}
 		}
 	}
 
+	// Every tick a stream whose client left ends (cleanup closes it); the others get their keepalive when it is due.
 	for (const auto& Stream : AliveSnapshot)
 	{
-		if (!WriteNotificationKeepalive(*Stream))
+		if (StreamClientLeft(*Stream))
+		{
+			Stream->bMarkedForRemoval.store(true);
+		}
+		else if (Now - Stream->LastKeepaliveTime < KeepaliveIntervalSeconds)
+		{
+			continue;
+		}
+		else if (!WriteNotificationKeepalive(*Stream))
 		{
 			Stream->bMarkedForRemoval.store(true);
 		}
@@ -193,4 +226,27 @@ void FMcpNativeTransport::AnswerStillRunning(const FString& RequestId, bool bCre
 	UE_LOG(LogMcpNativeTransport, Log, TEXT("tools/call %s answered %s while %s after %.0f s (tool=%s): %s"),
 		*RequestId, bCreate ? TEXT("with a task") : TEXT("early"), bWaiting ? TEXT("queued") : TEXT("running"), Elapsed,
 		*Conn->ToolName, *Work);
+}
+
+void FMcpNativeTransport::KeepRunningAsTask(const FString& RequestId)
+{
+	TSharedPtr<FSSEConnection> Conn;
+	{
+		FScopeLock Lock(&SSEConnectionsMutex);
+		const TSharedPtr<FSSEConnection>* Found = SSEConnections.Find(RequestId);
+		if (!Found || !Found->IsValid() || (*Found)->bCancelled.load() || (*Found)->bAnsweredRunning.exchange(true))
+		{
+			return;
+		}
+		Conn = *Found;
+	}
+	const double Elapsed = FPlatformTime::Seconds() - Conn->StartTime;
+	TaskResults.NoteRunning(RequestId, Conn->Principal, Conn->CapabilityId.IsEmpty() ? Conn->ToolName : Conn->CapabilityId,
+		FDateTime::UtcNow() - FTimespan::FromSeconds(Elapsed));
+	{
+		FScopeLock WriteLock(&Conn->WriteMutex);
+		CloseSocket(Conn->Socket);
+	}
+	UE_LOG(LogMcpNativeTransport, Log, TEXT("tools/call %s kept as a task after %.0f s: its client stopped reading while Unreal runs it (tool=%s)"),
+		*RequestId, Elapsed, *Conn->ToolName);
 }

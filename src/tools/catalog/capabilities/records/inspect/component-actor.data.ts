@@ -19,14 +19,14 @@ export const COMPONENT_ACTOR_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['A single component\'s properties are needed; use get_component_property.'],
     inputProps: {
       objectPath: P.objectPath, actorName: P.actorName, name: P.name, blueprintPath: P.blueprintPath,
-      componentNames: { type: 'array', items: { type: 'string' }, description: 'Return only these components, by name (case-insensitive); a name that matches none is listed under missingComponents.' },
+      componentNames: { type: 'array', items: { type: 'string' }, description: 'Return only these components, by name or by the actor\'s property that holds one (case-insensitive); a name that matches none is listed under missingComponents.' },
     },
     required: [],
     effect: 'read',
     exampleInput: { action: 'get_components', actorName: 'PlayerStart_1' },
     exampleOutput: { success: true, message: 'Components listed', components: [] },
     outputProps: {
-      components: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'Component info objects: name, class, parent, source. A mesh component also carries staticMesh and materials (the material drawn in each slot, overrides included); a Blueprint component also carries its relative location/rotation/scale and visible.' },
+      components: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'Component info objects: name, class, parent, source; property, the actor\'s property that holds the component where its name differs (PointLightComponent holds LightComponent0). A mesh component also carries staticMesh and materials (the material drawn in each slot, overrides included); a Blueprint component also carries its relative location/rotation/scale and visible.' },
       missingComponents: { type: 'array', items: { type: 'string' }, description: 'componentNames that matched no component.' },
     },
   }),

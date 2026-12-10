@@ -15,6 +15,7 @@ struct FMcpReceiptContext;
 struct FMcpJsonRpcRequest;
 
 class UEngineWireSubsystem;
+class FMcpRemoteDoor;
 class FSocket;
 class FRunnableThread;
 class FEvent;
@@ -91,6 +92,9 @@ public:
 	void SweepRequestProgress();
 	// bCreate: the client asked for a task (2025-11-25 params.task), answered at once with { task } instead of at 27 s.
 	void AnswerStillRunning(const FString& RequestId, bool bCreate = false);
+	// A call whose client stopped reading before it was answered while Unreal runs it: kept as a task with no answer
+	// sent, so its outcome lands in get_task_result and its idempotency slot settles with what it really did.
+	void KeepRunningAsTask(const FString& RequestId);
 
 	// FRunnable interface
 	virtual bool Init() override { return true; }
@@ -106,7 +110,12 @@ private:
 	};
 
 	// Accept loop: handle one client connection (runs on ThreadPool)
-	void HandleConnection(FSocket* ClientSocket);
+	// bRemote: the connection came through the remote door (the tunnel's port), so it is from the internet.
+	void HandleConnection(FSocket* ClientSocket, bool bRemote = false);
+	/** Path, door, CORS and token checks before any method runs; false once it has answered and closed the socket. */
+	bool AdmitRequest(FSocket* ClientSocket, FParsedHttpRequest& HttpReq);
+	/** A connection the remote door accepted: served like a local one, under its own cap. */
+	void ServeRemote(FSocket* ClientSocket);
 
 	// Low-level socket helpers
 	static bool SendAllBytes(FSocket* Socket, const uint8* Data, int32 Length);
@@ -133,14 +142,16 @@ private:
 
 	// JSON-RPC method handlers (return response body string)
 	FString HandleInitialize(const TSharedPtr<FJsonObject>& Params,
-		const TSharedPtr<FJsonValue>& Id, FString& OutSessionId,
+		const TSharedPtr<FJsonValue>& Id, const FMcpCapabilityPrincipal& Caller, FString& OutSessionId,
 		const FString& ConnectionRemoteAddr);
 	// server/discover (MCP 2026-07-28): versions, capabilities, identity and instructions with no session.
 	FString HandleServerDiscover(const TSharedPtr<FJsonValue>& Id) const;
 	// A 2026-07-28 request (its _meta names the version): no initialize and no session id, served on one implicit
-	// session per principal that is never shown to the client (Methods/McpNativeTransportModern.cpp).
-	void HandleModernRequest(FSocket* ClientSocket, const FParsedHttpRequest& HttpReq, const FMcpJsonRpcRequest& Rpc);
-	FString EnsureModernSession(const FString& PresentedToken);
+	// session per principal and door that is never shown to the client (Methods/McpNativeTransportModern.cpp).
+	void HandleModernRequest(FSocket* ClientSocket, const FParsedHttpRequest& HttpReq, const FMcpJsonRpcRequest& Rpc,
+		const FMcpCapabilityPrincipal& Caller);
+	// The implicit session's id, admitted by OpenSession when it is not open; empty with OutError when admission refused.
+	FString EnsureModernSession(const FMcpCapabilityPrincipal& Caller, FString& OutError);
 	// subscriptions/listen (2026-07-28): an SSE answer that stays open, acknowledged first, then told when ue://changes
 	// moves; resources/subscribe and unsubscribe (earlier versions) do the same on the session's GET stream. The
 	// keepalive thread sends the updates (SweepChangeNotifications); ListenEndFrame closes a listen at shutdown
@@ -212,17 +223,17 @@ private:
 		const FMcpReceiptContext& Context);
 
 	// Session validation
-	// Session principal. Bound once at initialize from the presented
-	// capability token, then re-verified on every later request so a client can
-	// never present one token at initialize and a different one afterwards.
-	void BindSessionPrincipal(const FString& SessionId, const FString& PresentedToken);
+	// Session principal. Bound when the session opens (OpenSession) to the principal the request resolved, then
+	// re-verified on every later request so a client can never present one token at initialize and a different one
+	// afterwards, nor use the session through the other door. GetSessionPrincipal answers the request this thread
+	// serves with its own principal (FMcpNativeRequestScope), never with what a concurrent request stored.
 	FMcpCapabilityPrincipal GetSessionPrincipal(const FString& SessionId);
-	bool VerifySessionPrincipal(const FString& SessionId, const FString& PresentedToken);
+	bool VerifySessionPrincipal(const FString& SessionId, const FMcpCapabilityPrincipal& Presented);
 
 	ESessionValidationResult ValidateSession(
-		const FString& SessionId, const FString& PresentedToken, FString& OutError);
+		const FString& SessionId, const FMcpCapabilityPrincipal& Caller, FString& OutError);
 	bool RehydrateColdBootSessionLocked(
-		const FString& SessionId, const FString& PresentedToken);
+		const FString& SessionId, const FMcpCapabilityPrincipal& Caller);
 	static int32 GetSessionValidationStatusCode(ESessionValidationResult Result);
 	void TouchSession(const FString& SessionId);
 	void MarkSessionInitializationComplete(const FString& SessionId);
@@ -244,8 +255,8 @@ private:
 	// WITHOUT SessionMutex held: its two collection-mutex scopes are sequential
 	// (Notification, then SSE — same relative order as CloseSessionConnections),
 	// and no path in this file takes a collection mutex while holding
-	// SessionMutex.
-	void CollectSessionsWithLiveConnections(TSet<FString>& OutSessionIds) const;
+	// SessionMutex. Without notification streams: only sessions with a call in flight.
+	void CollectSessionsWithLiveConnections(TSet<FString>& OutSessionIds, bool bNotificationStreams = true) const;
 
 	// ─── MCP protocol-version negotiation (spec 2025-11-25 lifecycle) ───
 	// Negotiate the initialize protocolVersion: echo a supported version, or
@@ -310,51 +321,35 @@ private:
 	std::atomic<bool> bStopping{false};
 	std::atomic<bool> bBindSuccess{false};
 	std::atomic<int32> ActiveConnectionCount{0};
+	std::atomic<int32> ActiveRemoteCount{0};  // the remote door's share of ActiveConnectionCount
+	TUniquePtr<FMcpRemoteDoor> RemoteDoor;  // listens only while remote access is on; synced by the keepalive loop
 	std::atomic<int32> PendingAsyncWrites{0};  // tracks in-flight SSE progress/complete writes
 	std::atomic<double> LastGameThreadHeartbeat{0.0};  // GameThread cleanup pass timestamp; stale => modal/blocking op
 	static constexpr int32 MaxConcurrentConnections = 32;
-	static constexpr int32 MaxActiveSessions = 16;
 	static constexpr int32 MaxPendingToolCalls = 16;
 	static constexpr int32 MaxPendingToolCallsPerSession = 4;
 
 	// Session state (multi-session, with activity tracking)
 	TMap<FString, double> ActiveSessions;  // SessionId → LastActivityTime
 	/** Drops every per-session map entry; true when the session was active. Caller holds SessionMutex. */
-	bool ForgetSessionLocked(const FString& SessionId)
-	{
-		SessionRateStates.Remove(SessionId);
-		SessionPrincipals.Remove(SessionId);
-		return ActiveSessions.Remove(SessionId) > 0;
-	}
+	bool ForgetSessionLocked(const FString& SessionId);
+	// Admits a session for Caller under the caps (McpSessionAdmission::Decide) and binds Caller to it in the same
+	// SessionMutex hold, so it counts as what it is from the start. ImplicitId: an implicit session, reused while open
+	// (no new slot). Returns the session id, or empty with OutError. Called without SessionMutex held: it takes it, and
+	// the collection mutexes between (McpNativeTransportAdmission.cpp).
+	FString OpenSession(const FMcpCapabilityPrincipal& Caller, const FString& ClientRateKey, const FString& ImplicitId,
+		FString& OutError);
+	// tools/call admissions so far (StreamToolCall stamps each on its session's LastCallSeq). Guarded by SessionMutex.
+	uint64 CallAdmissions = 0;
 	// SessionId → bound principal. The presented token is never stored here.
 	TMap<FString, FMcpCapabilityPrincipal> SessionPrincipals;
-	struct FSessionRateState
-	{
-		double InitializationCompletedAt = 0.0;
-		bool bHasClientActivity = false;
-		FString ClientRateKey;
-	};
-	struct FClientRateState
-	{
-		double WindowStart = 0.0;
-		double LastActivity = 0.0;
-		int32 RequestCount = 0;
-		int32 ToolCallCount = 0;
-	};
+	using FSessionRateState = FMcpNativeSessionRateState;
+	using FClientRateState = FMcpNativeClientRateState;
 	TMap<FString, FSessionRateState> SessionRateStates;
 	TMap<FString, FClientRateState> ClientRateStates;
 	mutable FCriticalSection SessionMutex;
 
 	static constexpr double SessionTimeoutSeconds = 3600.0;  // 1 hour
-	static constexpr double AbandonedSessionGraceSeconds = 5.0;
-	// Second-tier reclaim threshold at the session cap. Eviction used to accept
-	// ONLY never-used sessions, so once MaxActiveSessions clients had each made
-	// a single request, initialize hard-failed for every new client until the
-	// 1-hour inactivity timer reclaimed a slot — a client that exits without
-	// DELETE (crash, Ctrl-C, container stop) held its slot for the full hour.
-	// A session idle this long with no live SSE or notification stream has no
-	// work to lose, so it is reclaimable well before the inactivity timeout.
-	static constexpr double IdleSessionReclaimSeconds = 120.0;
 	static constexpr double SessionRateWindowSeconds = 60.0;
 	static constexpr int32 MaxClientRequestsPerMinute = 600;
 	static constexpr int32 MaxClientToolCallsPerMinute = 120;
@@ -418,6 +413,9 @@ private:
 
 	static constexpr int32 MaxNotificationStreamsPerSession = 4;
 	static constexpr int32 MaxTotalNotificationStreams = 16;
+	/** Whether a stream opened through the remote door would pass the remote apps' half of the streams. Caller holds
+	 *  NotificationStreamsMutex. */
+	bool RemoteStreamsFullLocked(const FNotificationStream& Opening) const;
 	static constexpr int32 MaxPendingNotificationWrites =
 		MaxTotalNotificationStreams * 4;
 	static constexpr double NotificationStreamTimeoutSeconds = 3600.0;  // 1 hour

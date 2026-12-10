@@ -11,6 +11,7 @@
 #include "Misc/Paths.h"
 #include "ModuleDescriptor.h"
 #include "Modules/ModuleManager.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 // create_cpp_class: the editor's New C++ Class, without its dialog. There was no way to add code to a project through
 // the tool at all, so every C++ gameplay class meant leaving it for the editor's wizard or an IDE.
@@ -79,6 +80,12 @@ bool HandleCreateCppClass(UEngineWireSubsystem *Self, const FString &RequestId,
     Self->SendAutomationError(Socket, RequestId, Message, Code);
     return true;
   };
+  if (McpCapabilityPrincipal::ActiveRequestIsRemote()) {
+    return Refuse(TEXT("An app signed in from outside this machine cannot write, compile or remove C++ code: compiled code runs on this computer. Nothing was changed."), TEXT("REMOTE_NOT_PERMITTED"));
+  }
+  if (McpCapabilityPrincipal::ActiveRequestIsPathRestricted()) {
+    return Refuse(TEXT("A C++ class lives in the project's Source folder, under none of the caller's allowed paths, and compiled code is held to no path. Nothing was changed."), TEXT("PATH_NOT_PERMITTED"));
+  }
   if (!McpIsCppIdentifier(ClassName)) {
     return Refuse(FString::Printf(TEXT("className '%s' is not a C++ class name: letters, digits and _, not starting "
                                        "with a digit, without the prefix (MyActor makes AMyActor)."), *ClassName),

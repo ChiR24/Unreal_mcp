@@ -406,6 +406,19 @@ const testCases = [
     { path: 'structuredContent.result.flagged', equals: 0, label: 'the same findings' },
   ] },
   { scenario: 'DELETE: the incremental pair', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: `MCPIncremental_${ts}` }, expected: 'success' },
+  // A character standing inside a kerb ring round a square is judged on its capsule against the ring's own shape, not
+  // on the boxes (the ring's box holds the whole square); one standing in the ring's wall still overlaps it. The square
+  // is paved, so the character inside stands on something and any finding for it is the overlap, whatever its kind.
+  { scenario: 'Setup: a kerb ring apart from the level', toolName: 'manage_geometry', arguments: { action: 'create_primitive', primitive: 'pipe', name: `MCP_KerbRing_${ts}`, location: { x: 52000, y: -52000, z: 0 }, innerRadius: 600, outerRadius: 700, height: 60, numSides: 48 }, expected: 'success' },
+  { scenario: 'Setup: the square\'s paving under the ring, its top at the ring\'s base', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: `MCP_KerbSquare_${ts}`, location: { x: 52000, y: -52000, z: -10 }, scale: [16, 16, 0.2], tags: [`MCPKerb_${ts}`] }, expected: 'success' },
+  { scenario: 'Setup: a character inside the ring and one in its wall', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: '/Script/Engine.Character', tags: [`MCPKerb_${ts}`] }, actors: [
+    { actorName: `MCP_KerbInside_${ts}`, location: { x: 52000, y: -52000, z: 100 } }, { actorName: `MCP_KerbWall_${ts}`, location: { x: 52650, y: -52000, z: 100 } },
+  ] }, expected: 'success' },
+  { scenario: 'AUDIT: the character inside the kerb ring does not overlap it', toolName: 'control_actor', arguments: { action: 'audit_placement', nameFilter: `MCP_KerbInside_${ts}` }, expected: 'success', assertions: [{ path: 'structuredContent.result.flagged', equals: 0, label: 'its capsule is clear of the ring, and it stands on the paving' }] },
+  // Its capsule bottom is also below the kerb's top, so the finding's kind is sunk; the overlap rides on it.
+  { scenario: 'AUDIT: the character in the ring wall overlaps it', toolName: 'control_actor', arguments: { action: 'audit_placement', nameFilter: `MCP_KerbWall_${ts}` }, expected: 'success', assertions: [{ path: 'structuredContent.result.flagged', equals: 1, label: 'it is flagged' }, { path: 'structuredContent.result.problems.0.overlappingActors.0.actorName', equals: `MCP_KerbRing_${ts}`, label: 'its capsule is in the ring wall' }] },
+  { scenario: 'Cleanup: the kerb characters and the paving', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: `MCPKerb_${ts}` }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the kerb ring', toolName: 'control_actor', arguments: { action: 'delete', actorName: `MCP_KerbRing_${ts}` }, expected: 'success|not found' },
   { scenario: 'AUDIT: audit_placement filtered and capped', toolName: 'control_actor', arguments: { action: 'audit_placement', nameFilter: 'MCP', limit: 5 }, expected: 'success' },
   { scenario: 'AUDIT: audit_placement drops findings below a severity floor', toolName: 'control_actor', arguments: { action: 'audit_placement', minSeverity: 50, limit: 5 }, expected: 'success' },
   { scenario: 'FIX: fix_coplanar previews its moves', toolName: 'control_actor', arguments: { action: 'fix_coplanar', dryRun: true }, expected: 'success' },

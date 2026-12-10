@@ -5,6 +5,7 @@
 
 #include "Domains/Inspect/Look/McpLook.h"
 #include "Domains/Inspect/Look/McpLookCaptureScope.h"
+#include "Domains/Render/McpRenderCaptureStreaming.h"
 
 #include "AssetCompilingManager.h"
 #include "Camera/CameraComponent.h"
@@ -219,10 +220,11 @@ TArray<FLinearColor> Capture(UWorld* World, const FView& View, int32 WarmupFrame
     UTextureRenderTarget2D* Target = NewObject<UTextureRenderTarget2D>(GetTransientPackage());
     Target->ClearColor = FLinearColor::Black;
     // 32-bit float through the render target format (InitCustomFormat takes PF_A32B32G32R32F only from 5.2), linear so
-    // the final colour is read as the tone mapper wrote it.
+    // the values are kept as written, and the final colour written as the screen gets it (sRGB of the light).
     Target->RenderTargetFormat = RTF_RGBA32f;
     Target->bForceLinearGamma = true;
     Target->InitAutoFormat(View.Size.X, View.Size.Y);
+    EncodeAsDisplayForMcp(*Target);
     Target->UpdateResourceImmediate(true);
     USceneCaptureComponent2D* Camera = NewObject<USceneCaptureComponent2D>(GetTransientPackage());
     Camera->bCaptureEveryFrame = false;
@@ -253,6 +255,9 @@ TArray<FLinearColor> Capture(UWorld* World, const FView& View, int32 WarmupFrame
     };
     FlushRenderingCommands();
     FinishBuilding(World, Deadline, bOutBuildCut);
+    // The streamer is told about this view too, as capture_scene does: a subject no editor view is near is drawn at the
+    // mips this view needs, not the few still resident (a wait of 0 would have no limit, so at least 0.1 s).
+    McpRenderHandlers::StreamForCapture(Camera, nullptr, FMath::Clamp(float(Deadline - FPlatformTime::Seconds()), 0.1f, 10.0f));
     if (!FrameSkyCaptured())
     {
         // Calls and runners draw a look in a frame that captured its sky (McpLookFrameSky.cpp); anything else captures

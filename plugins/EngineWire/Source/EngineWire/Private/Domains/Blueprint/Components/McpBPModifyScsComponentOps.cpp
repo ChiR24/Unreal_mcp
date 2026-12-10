@@ -5,6 +5,7 @@
 #include "Foundation/BridgeHelpers/Blueprints/McpScsLookup.h"
 #include "Domains/Blueprint/Components/McpBPScsOpFields.h"
 #include "Domains/Blueprint/Components/McpBPScsTemplateAssets.h"
+#include "Domains/MaterialAuthoring/Properties/McpMatUsage.h"
 #include "Domains/SCS/McpSCSParentResolve.h"
 #include "Domains/SCS/McpSCSPropagate.h"
 #include "Domains/Blueprint/Components/McpBPScsPropBag.h"
@@ -13,6 +14,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 
 #include "Components/ActorComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "Engine/Blueprint.h"
 #include "Engine/Engine.h"
@@ -79,6 +81,8 @@ if (Rejected.Num() > 0) {
   TArray<TSharedPtr<FJsonValue>> Values = McpHandlerUtils::ToJsonStringArray(Rejected);
   OpSummary->SetArrayField(TEXT("rejectedProperties"), Values);
 }
+// A mesh or material given to an instanced component: its materials get the instanced mesh usage, saved.
+if (bAnySuccess && Template->IsA<UInstancedStaticMeshComponent>()) { McpMaterialUsage::EnsureForBlueprintInstances(LocalBP, true, *OpSummary); }
 const FString HiddenHint = bAssetsApplied ? McpScsHiddenHint(Template, ComponentName) : FString();
 if (!HiddenHint.IsEmpty()) { OpSummary->SetStringField(TEXT("hint"), HiddenHint); }
 McpScsPropagate::PropagateAndReport(Defaults, OpSummary);

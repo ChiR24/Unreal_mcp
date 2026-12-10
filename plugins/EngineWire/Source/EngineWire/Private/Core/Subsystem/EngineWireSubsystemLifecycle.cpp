@@ -7,6 +7,7 @@
 #include "McpConnectionManager.h"
 #include "Core/Subsystem/McpRequestErrorDevice.h"
 #include "Core/Subsystem/McpEndpointFile.h"
+#include "Core/Subsystem/McpNativePort.h"
 #include "Core/Requests/McpInflightLedger.h"
 #include "Core/Journal/McpChangeJournal.h"
 #include "Foundation/Diagnostics/McpDiagnosticsSnapshot.h"
@@ -158,6 +159,7 @@ void UEngineWireSubsystem::Deinitialize()
     {
         NativeTransport->Shutdown();
         NativeTransport.Reset();
+        McpNativePort::SetListening(0);
         McpEndpointFile::WriteClosed();
     }
 
@@ -222,35 +224,20 @@ void UEngineWireSubsystem::StartNativeTransport()
     const TSharedPtr<IPlugin> Plugin = McpOwnPlugin();
     const FString PluginDir = Plugin.IsValid() ? Plugin->GetBaseDir() : FString();
 
-    // Allow an environment-variable override of the native MCP port, mirroring the
-    // plugin's existing MCP_MAX_* env overrides. This lets a project select a per-
-    // instance port (e.g. to run several editors at once on distinct ports) without
-    // editing committed ini — set MCP_NATIVE_PORT in the editor's environment. Falls
-    // back to the NativeMCPPort project setting when the var is unset or invalid.
-    int32 NativePort = Settings->NativeMCPPort;
+    // MCP_NATIVE_PORT picks a per-instance port (several editors at once on distinct ports) without editing committed
+    // ini; McpNativePort::Requested is the one rule, shared with the remote door's check of its own port.
+    int32 NativePort = McpNativePort::Requested(*Settings);
     const FString EnvNativePort = FPlatformMisc::GetEnvironmentVariable(TEXT("MCP_NATIVE_PORT"));
-    if (!EnvNativePort.IsEmpty())
+    int32 EnvPort = 0;
+    if (McpNativePort::ParseOverride(EnvNativePort, EnvPort))
     {
-        int32 ParsedNativePort = 0;
-        if (LexTryParseString(ParsedNativePort, *EnvNativePort) && ParsedNativePort > 0 && ParsedNativePort <= 65535)
-        {
-            NativePort = ParsedNativePort;
-            UE_LOG(
-                LogEngineWireSubsystem,
-                Log,
-                TEXT("Native MCP port overridden by env MCP_NATIVE_PORT=%d (project setting NativeMCPPort=%d)"),
-                NativePort,
-                Settings->NativeMCPPort);
-        }
-        else
-        {
-            UE_LOG(
-                LogEngineWireSubsystem,
-                Warning,
-                TEXT("Ignoring invalid MCP_NATIVE_PORT='%s' (expected an integer 1-65535); using NativeMCPPort=%d"),
-                *EnvNativePort,
-                Settings->NativeMCPPort);
-        }
+        UE_LOG(LogEngineWireSubsystem, Log, TEXT("Native MCP port overridden by env MCP_NATIVE_PORT=%d (project setting NativeMCPPort=%d)"),
+            NativePort, Settings->NativeMCPPort);
+    }
+    else if (!EnvNativePort.IsEmpty())
+    {
+        UE_LOG(LogEngineWireSubsystem, Warning, TEXT("Ignoring invalid MCP_NATIVE_PORT='%s' (expected an integer 1-65535); using NativeMCPPort=%d"),
+            *EnvNativePort, Settings->NativeMCPPort);
     }
 
     // Port 0: this project's own port, so editors of several projects never meet on one; a taken one moves up.
@@ -266,6 +253,7 @@ void UEngineWireSubsystem::StartNativeTransport()
             FMcpReadinessState::Get().SetTransportReady(true);
             // Where the stdio proxy finds this server (Saved/MCP/endpoint.json).
             McpEndpointFile::WriteListening(NativePort);
+            McpNativePort::SetListening(NativePort);
             return;
         }
     }

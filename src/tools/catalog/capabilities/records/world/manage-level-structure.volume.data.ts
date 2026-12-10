@@ -92,7 +92,8 @@ const actorPath: JsonObject = {
   type: 'string',
   description:
     'Attach the new volume to this actor instead of placing it standalone. Honoured for TriggerVolume, '
-    + 'BlockingVolume, KillZVolume, PhysicsVolume, CullDistanceVolume and PostProcessVolume.',
+    + 'BlockingVolume, KillZVolume, PhysicsVolume, CullDistanceVolume and PostProcessVolume. The volume is placed in the '
+    + 'current level, which must be the actor\'s own (DIFFERENT_LEVELS otherwise: manage_level set_current_level first).',
 };
 
 export const LEVEL_VOLUME_RECORDS: readonly CapabilityRecordSource[] = [

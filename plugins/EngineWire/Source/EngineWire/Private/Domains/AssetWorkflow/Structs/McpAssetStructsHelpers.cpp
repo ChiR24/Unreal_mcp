@@ -146,7 +146,15 @@ int32 ApplyParsedStructMembers(
             continue;
         }
         const FGuid G = FStructureEditorUtils::GetVarDesc(S).Last().VarGuid;
-        FStructureEditorUtils::RenameVariable(S, G, V.Name);
+        // The engine keeps member names unique: a name another member holds was not taken, and the member kept a name
+        // of the engine's making, under which it was counted as added.
+        if (!FStructureEditorUtils::GetVarDesc(S).Last().FriendlyName.Equals(V.Name, ESearchCase::IgnoreCase) &&
+            !FStructureEditorUtils::RenameVariable(S, G, V.Name))
+        {
+            FStructureEditorUtils::RemoveVariable(S, G);
+            OutFailures.Add(FString::Printf(TEXT("member '%s' was not added: another member of the struct has that name"), *V.Name));
+            continue;
+        }
 
         if (FStructVariableDescription* NewVar = FStructureEditorUtils::GetVarDescByGuid(S, G))
         {

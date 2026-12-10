@@ -20,6 +20,7 @@ struct FSpec
     TArray<FString> RoadActors;
     TArray<FSightline> Sightlines;
     TArray<FString> SightlineNames;  // "from -> to", as the reply names them
+    TArray<const AActor*> SightlineEnds; // each line's from and to actor (null for a point): the scene check passes through them
     TSet<const AActor*> GroundActors;
     TArray<FLandmark> Landmarks;     // laid before the plants, by relations (McpBiomeLandmarks.h)
     TArray<UStaticMesh*> LandmarkMeshes;

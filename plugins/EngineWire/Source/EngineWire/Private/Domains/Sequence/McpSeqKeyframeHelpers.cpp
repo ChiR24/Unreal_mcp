@@ -3,6 +3,7 @@
 
 #include "Components/SceneComponent.h"
 #include "Domains/Sequence/Cinematics/McpSeqCine.h"
+#include "LevelSequence.h"
 #include "Tracks/MovieSceneVisibilityTrack.h"
 #include "UObject/UnrealType.h"
 
@@ -75,11 +76,15 @@ bool AddPropertyKeyframe(UMovieScene *MovieScene, const FGuid &BindingGuid,
   // Any other name is a property of the binding, looked up first: a float track writes a float and a bool track a
   // bool at the property's offset whatever it is (four bytes over an int, or past a byte, an enum or a bitfield up
   // to 5.6; an assert on 5.8).
+  // A component's property is keyed on the component's own binding (TrackGuid), made under the actor's when missing.
   FString Path = PropertyName;
   FProperty *Property = nullptr;
+  FGuid TrackGuid = BindingGuid;
+  McpSequenceCinematics::FNewBinding ComponentBinding;
   if ((bNumber || bBool) && !bVisibility) {
     FString PathError;
-    Property = McpSequenceCinematics::ResolveBoundPropertyPath(MovieScene, BindingGuid, Path, PathError);
+    Property = McpSequenceCinematics::ResolveBoundProperty(MovieScene->GetTypedOuter<ULevelSequence>(), BindingGuid, Path,
+                                                           TrackGuid, ComponentBinding, PathError);
     if (!Property || !(bNumber ? Property->IsA<FFloatProperty>() || Property->IsA<FDoubleProperty>()
                                : Property->IsA<FBoolProperty>())) {
       OutErrorCode = Property ? TEXT("PROPERTY_TYPE_MISMATCH") : TEXT("PROPERTY_NOT_FOUND");
@@ -90,9 +95,11 @@ bool AddPropertyKeyframe(UMovieScene *MovieScene, const FGuid &BindingGuid,
     }
   }
   if (bNumber) {
-    UMovieSceneFloatTrack *Track = MovieScene->FindTrack<UMovieSceneFloatTrack>(BindingGuid, Property->GetFName());
+    // A property track's name is its path (FindTrack by the property's name missed a nested path's track, and every key
+    // added another track).
+    UMovieSceneFloatTrack *Track = MovieScene->FindTrack<UMovieSceneFloatTrack>(TrackGuid, FName(*Path));
     if (!Track) {
-      Track = MovieScene->AddTrack<UMovieSceneFloatTrack>(BindingGuid);
+      Track = MovieScene->AddTrack<UMovieSceneFloatTrack>(TrackGuid);
       if (Track)
         Track->SetPropertyNameAndPath(Property->GetFName(), Path);
     }
@@ -113,10 +120,10 @@ bool AddPropertyKeyframe(UMovieScene *MovieScene, const FGuid &BindingGuid,
     // From 5.4 the Visibility track is no bool track, so the two meet at the property track.
     UMovieScenePropertyTrack *Track =
         bVisibility ? static_cast<UMovieScenePropertyTrack *>(MovieScene->FindTrack<UMovieSceneVisibilityTrack>(BindingGuid))
-                    : MovieScene->FindTrack<UMovieSceneBoolTrack>(BindingGuid, Property->GetFName());
+                    : MovieScene->FindTrack<UMovieSceneBoolTrack>(TrackGuid, FName(*Path));
     if (!Track) {
       Track = bVisibility ? static_cast<UMovieScenePropertyTrack *>(MovieScene->AddTrack<UMovieSceneVisibilityTrack>(BindingGuid))
-                          : MovieScene->AddTrack<UMovieSceneBoolTrack>(BindingGuid);
+                          : MovieScene->AddTrack<UMovieSceneBoolTrack>(TrackGuid);
       // Named as Sequencer names its own: an actor's bHidden, a component's bHiddenInGame.
       const bool bComponent = Cast<USceneComponent>(McpSequenceCinematics::GetBindingTemplate(MovieScene, BindingGuid)) != nullptr;
       const FString Name = !bVisibility ? Path : FString(bComponent ? TEXT("bHiddenInGame") : TEXT("bHidden"));
@@ -133,6 +140,7 @@ bool AddPropertyKeyframe(UMovieScene *MovieScene, const FGuid &BindingGuid,
   } else {
     return false;
   }
+  ComponentBinding.Keep();
   MovieScene->Modify();
   MovieScene->MarkPackageDirty();
   return true;
