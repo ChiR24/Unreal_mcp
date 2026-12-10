@@ -182,7 +182,8 @@ Blueprint, struct and enum lookups by name resolve only to content inside the
 prefixes or the engine's own, and their not-found listings and the receipt's
 `similarAssets` name nothing else. A property write that adds a reference
 outside the prefixes and the engine's own anywhere in its value (a struct's
-fields, a container element, a soft path) is put back and refused. An action whose effect
+fields, a container element, a soft path, a redirector whose chain leads out) is put back and refused, whether the
+write succeeded or not. An action whose effect
 spreads past what it names refuses before changing anything when the spread
 leaves the prefixes (`recompile_struct` with a user of the struct elsewhere),
 and `save_all` leaves another prefix's dirty packages unsaved, counted but not

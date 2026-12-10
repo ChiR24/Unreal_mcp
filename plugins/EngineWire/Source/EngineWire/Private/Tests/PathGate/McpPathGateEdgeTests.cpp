@@ -8,18 +8,25 @@
 #include "PhysicalMaterials/PhysicalMaterial.h"
 #include "Slate/SlateBrushAsset.h"
 #include "Tests/PathGate/McpPathGateFixture.h"
+#include "UObject/ObjectRedirector.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPathGatePropertyWriteEdgesTest, "EngineWire.PathGate.PropertyWriteEdges",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 // The reference guard on both property writers, where a write leaves a reference without succeeding or without an
 // object reference: a struct whose later field fails keeps the fields set before it, and a soft path written as a
-// struct (FSoftObjectPath) is stored as names. Another team's content is put back and refused either way.
+// struct (FSoftObjectPath) is stored as names, and a soft path to a redirector in the caller's own folder stands for where
+// it points. Another team's content is put back and refused each way; a redirector to the caller's own content is set.
 bool FMcpPathGatePropertyWriteEdgesTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
 	FMcpPathGateFixture Fixture;
 	UPhysicalMaterial* Theirs = Fixture.Make<UPhysicalMaterial>(Fixture.TeamB, TEXT("PM_PathGateEdge"));
+	UObjectRedirector* ToTheirs = Fixture.Make<UObjectRedirector>(Fixture.TeamA, TEXT("R_PathGateEdge"));
+	ToTheirs->DestinationObject = Theirs;
+	UObjectRedirector* ToOwn = Fixture.Make<UObjectRedirector>(Fixture.TeamA, TEXT("R_PathGateEdgeOwn"));
+	ToOwn->DestinationObject = Fixture.Make<UPhysicalMaterial>(Fixture.TeamA, TEXT("PM_PathGateEdgeOwn"));
+	const auto SoftTo = [](const UObject* Object) { return MakeShared<FJsonValueString>(Object->GetPathName()); };
 	USlateBrushAsset* BrushAsset = NewObject<USlateBrushAsset>(GetTransientPackage());
 	UGameMapsSettings* Maps = NewObject<UGameMapsSettings>(GetTransientPackage());
 	FProperty* Brush = USlateBrushAsset::StaticClass()->FindPropertyByName(TEXT("Brush"));
@@ -51,6 +58,10 @@ bool FMcpPathGatePropertyWriteEdgesTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("through the reflection writer too"),
 			McpPropertyReflection::ApplyJsonValueToProperty(Maps, StartupMap, SoftPath, Error));
 		TestTrue(TEXT("put back there too"), Maps->EditorStartupMap == StartupBefore);
+		TestFalse(TEXT("a soft path to the caller's redirector to their asset"), ApplyJsonValueToProperty(Maps, StartupMap, SoftTo(ToTheirs), Error));
+		TestTrue(TEXT("refused as a redirector"), Error.Contains(TEXT("a redirector to content outside")) && Maps->EditorStartupMap == StartupBefore);
+		TestTrue(TEXT("a soft path to the caller's redirector to its own asset"), ApplyJsonValueToProperty(Maps, StartupMap, SoftTo(ToOwn), Error));
+		TestEqual(TEXT("is set"), Maps->EditorStartupMap.ToString(), ToOwn->GetPathName());
 	}
 	{
 		const McpCapabilityPrincipal::FActiveRequestScope Caller(&Fixture.B);

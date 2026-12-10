@@ -96,7 +96,9 @@ Every domain that touches properties funnels through it.
   type spec, list or command holds, list pieces), shared by the pre-queue scan and `Core/Security/McpResolvedPaths`.
 - `BridgeHelpers/Properties/McpPropRefGuard.h`: both property writers (`ApplyJsonValueToProperty`, the reflection
   one) put a property back and refuse when a write adds a reference outside a path-restricted caller's paths and the
-  engine's own (a struct's export text or JSON, a container element, a soft path).
+  engine's own (a struct's export text or JSON, a container element, a soft path), following a redirector's chain.
+- `BridgeHelpers/Security/McpRedirectChain.h`: where a reference to a package leads through redirectors (`Target`,
+  `Follow` up to `MaxHops`), shared by `Core/Security/McpResolvedPaths` and the reference guard.
 - `BridgeHelpers/Security/McpSecretMask.h`: `McpMaskSecrets` (free text) and `McpMaskSecretsDeep` (a JSON tree,
   a secret-named key's whole value) mask credentials before a reply, receipt or log line leaves; the key-name
   classifiers live in `McpSecretKeys.cpp`. Mask through these, never a local keyword list.

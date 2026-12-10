@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Foundation/BridgeHelpers/Security/McpRedirectChain.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "UObject/SoftObjectPtr.h"
 #include "UObject/UnrealType.h"
@@ -135,18 +136,30 @@ struct FGuard
 		Collect(Property, Container, After);
 		for (const TPair<FString, FRef>& Each : After)
 		{
+			if (Before.Contains(Each.Key))
+			{
+				continue;
+			}
 			const UObject* Object = Each.Value.Object.Get();
 			// As the resolvers that read a name: inside the caller's paths (an actor by its level), or the engine's own
 			// classes and content, which every team may name.
-			const bool bPermitted = Before.Contains(Each.Key) ||
-				(Object ? McpCapabilityPrincipal::ActiveRequestPermitsObject(Object) ||
-						McpCapabilityPrincipal::ActiveRequestPermitsReferenceTo(Object)
-						: McpCapabilityPrincipal::ActiveRequestPermitsReference(FSoftObjectPath(Each.Value.Path).GetLongPackageName()));
-			if (!bPermitted)
+			const FString Package = Object ? Object->GetOutermost()->GetName() : FSoftObjectPath(Each.Value.Path).GetLongPackageName();
+			const bool bPermitted = Object ? McpCapabilityPrincipal::ActiveRequestPermitsObject(Object) ||
+					McpCapabilityPrincipal::ActiveRequestPermitsReferenceTo(Object)
+				: McpCapabilityPrincipal::ActiveRequestPermitsReference(Package);
+			// A redirector stands for where it points (a soft path keeps it, a hard one may hold the redirector itself),
+			// so each package on the way is held the same way.
+			const McpRedirectChain::EVerdict Chain = bPermitted
+				? McpRedirectChain::Follow(Package, [](const FString& Hop) { return McpCapabilityPrincipal::ActiveRequestPermitsReference(Hop); })
+				: McpRedirectChain::EVerdict::Ends;
+			if (!bPermitted || Chain != McpRedirectChain::EVerdict::Ends)
 			{
 				Property->CopyCompleteValue(Property->ContainerPtrToValuePtr<void>(Container), Saved);
-				OutError = FString::Printf(TEXT("%s would reference %s, outside the paths this caller may use; it was left as it was."),
-					*Property->GetName(), *Each.Key);
+				const FString Why = !bPermitted ? FString(TEXT("outside the paths this caller may use"))
+					: Chain == McpRedirectChain::EVerdict::LeavesPaths
+					? FString(TEXT("a redirector to content outside the paths this caller may use"))
+					: FString::Printf(TEXT("a redirector chain longer than %d hops"), McpRedirectChain::MaxHops);
+				OutError = FString::Printf(TEXT("%s would reference %s, %s; it was left as it was."), *Property->GetName(), *Each.Key, *Why);
 				return false;
 			}
 		}
