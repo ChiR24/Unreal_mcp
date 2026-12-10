@@ -154,7 +154,8 @@ Both routes negotiate MCP protocol versions `2025-11-25`, `2025-06-18` and `2025
 | **Load All Tools on Start** | on | When off, only the `core` internal tools start enabled; `configure` can enable the rest |
 | **Server Instructions** | empty | Text appended to the instructions native clients receive when they connect |
 | **Listen Host** | `127.0.0.1` | Bind address for both listeners |
-| **Listen Ports** | `8090,8091` | The plugin's WebSocket listener; neither route uses it |
+| **Always Listen** | off | Start the WebSocket listener when the editor starts, for a client of that protocol (`bridge_hello`, then `automation_request`), such as another plugin's client of actions it registered with `RegisterHandler`; neither route uses it |
+| **Listen Ports** | `8090,8091` | The WebSocket listener's ports |
 | **Require Capability Token** | on | Both routes refuse clients without the token |
 | **Capability Token** | empty | Your own token. When empty, the plugin generates one in `Saved/MCP/capability-token`. |
 | **Allow Non Loopback** | off | Let **Listen Host** be a LAN address |
