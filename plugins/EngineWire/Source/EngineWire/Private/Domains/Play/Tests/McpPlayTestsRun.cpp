@@ -190,7 +190,7 @@ bool Tick(const TSharedPtr<FRun>& RunPtr)
             Run.NextSample = Run.FirstSample;
             Run.LogSince = FMcpLogHistory::Now();
             Run.Phase = FRun::EPhase::Sampling;
-            Run.Stall.Start(Real);
+            Run.Stall.Start(Real, Play->GetRealTimeSeconds());
             // After LogSince: what a spawned actor prints from its BeginPlay is the run's.
             const FString Failed = SpawnInPlay(Play, Run.Specs[Run.Index].Spawns);
             if (!Failed.IsEmpty()) Finish(Run, TEXT("error"), Failed);
@@ -210,7 +210,10 @@ bool Tick(const TSharedPtr<FRun>& RunPtr)
             Finish(Run, TEXT("error"), TEXT("Error: the game left the level during the test (Play stopped or the level changed)."));
             return true;
         }
-        ++Result.Frames;
+        if (Run.Stall.Stepped(Play->GetRealTimeSeconds()))
+        {
+            ++Result.Frames;
+        }
         const double Now = Play->GetTimeSeconds() - Run.StartGame;
         Result.GameSeconds = McpRoundTo(Now, 100.0);
         const FSpec& Spec = Run.Specs[Run.Index];
