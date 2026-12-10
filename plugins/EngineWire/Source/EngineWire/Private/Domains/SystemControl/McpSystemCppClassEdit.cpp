@@ -9,6 +9,7 @@
 
 #include "Domains/SystemControl/McpSystemPrivate.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
@@ -22,7 +23,6 @@
 #include "UObject/UObjectGlobals.h"
 #if WITH_LIVE_CODING
 #include "ILiveCodingModule.h"
-#include "Foundation/McpCapabilityPrincipal.h"
 #endif
 
 namespace McpSystemControlHandlers {
