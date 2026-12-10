@@ -13,6 +13,7 @@ const VALIDATION_MATERIAL = `${TEST_FOLDER}/M_SystemControlValidation`;
 const SAVE_BP_PATH = `${TEST_FOLDER}/BP_SuiteSave`;
 const SAVE_CLASS = `${SAVE_BP_PATH}.BP_SuiteSave_C`;
 const PYTHON_TEST_ID = Date.now();
+const USAGE_ACTOR = `UsageProbe_${PYTHON_TEST_ID}`;
 const PYTHON_FILE_RELATIVE = `Saved/MCPTests/system-control-${PYTHON_TEST_ID}.py`;
 const PYTHON_HELPER_RELATIVE = `Saved/MCPTests/system-control-${PYTHON_TEST_ID}-helper.txt`;
 const PYTHON_FILE_LITERAL = JSON.stringify(PYTHON_FILE_RELATIVE);
@@ -315,6 +316,15 @@ const testCases = [
   { scenario: 'ERROR: read_cpp_class of a class the project has not', toolName: 'system_control', arguments: { action: 'read_cpp_class', className: 'AMcpNoSuchClass' }, expected: 'error|CLASS_NOT_FOUND' },
   { scenario: 'ACTION: validate_assets dataValidation', toolName: 'system_control', arguments: { action: 'validate_assets', assetPath: VALIDATION_MATERIAL, dataValidation: true }, expected: 'success', assertions: [{ path: 'structuredContent.result.results', includesObject: { kind: 'asset', isValid: true }, label: 'the material loads and passes its validators' }] },
   { scenario: 'ACTION: validate_assets dataValidation folder', toolName: 'system_control', arguments: { action: 'validate_assets', path: TEST_FOLDER, recursive: false, dataValidation: true }, expected: 'success', assertions: [{ path: 'structuredContent.result.results', includesObject: { kind: 'directory' }, label: 'the folder row carries the verdict counts' }] },
+  // A map's own actors: an instanced mesh placed in the level with a new material the instanced usage was never saved on.
+  { scenario: 'Setup: a material for instances', toolName: 'manage_asset', arguments: { action: 'create_material', name: `M_UsageProbe_${PYTHON_TEST_ID}`, path: TEST_FOLDER }, expected: 'success' },
+  { scenario: 'Setup: an actor in the level for the instances', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: USAGE_ACTOR, location: { x: 90000, y: 90000, z: 100 } }, expected: 'success' },
+  { scenario: 'Setup: its instanced mesh component', toolName: 'control_actor', arguments: { action: 'add_component', actorName: USAGE_ACTOR, componentType: '/Script/Engine.InstancedStaticMeshComponent', componentName: 'Probe', meshPath: '/Engine/BasicShapes/Cube' }, expected: 'success' },
+  { scenario: 'Setup: the new material on it', toolName: 'control_actor', arguments: { action: 'set_material', actorName: USAGE_ACTOR, componentName: 'Probe', materialPath: `${TEST_FOLDER}/M_UsageProbe_${PYTHON_TEST_ID}` }, expected: 'success' },
+  { scenario: 'ACTION: validate_assets materialUsage on the open map lists its placed instances\' missing flag', toolName: 'system_control', arguments: { action: 'validate_assets', path: '/Game/MCPTest/MainLevel', materialUsage: true }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.results.0.materialUsage', includesObject: { component: `${USAGE_ACTOR}.Probe`, usage: 'InstancedStaticMeshes' }, label: 'the instanced component, named by its actor' },
+  ] },
+  { scenario: 'Cleanup: the instances actor', toolName: 'control_actor', arguments: { action: 'delete', actorName: USAGE_ACTOR }, expected: 'success' },
   { scenario: 'ACTION: validate_assets materialUsage folder', toolName: 'system_control', arguments: { action: 'validate_assets', path: TEST_FOLDER, recursive: false, materialUsage: true }, expected: 'success', assertions: [{ path: 'structuredContent.result.results.0.materialUsageCount', gte: 0, label: 'the folder row counts the missing usage flags' }] },
   // === CONFIG ===
   { scenario: 'CONFIG: set_project_setting', toolName: 'system_control', arguments: { action: 'set_project_setting', section: PROJECT_SETTING_SECTION, key: PROJECT_SETTING_KEY, value: '1' }, expected: 'success' },
