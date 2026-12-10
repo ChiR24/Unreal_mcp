@@ -36,6 +36,8 @@ public:
 	virtual ~FMcpTunnel() override;
 
 	const FString& GetApi() const { return Api; }
+	/** Whether its thread started; one that did not does nothing. */
+	bool IsRunning() const { return Thread != nullptr; }
 
 	virtual uint32 Run() override;
 	virtual void Stop() override { bStopping.store(true); }

@@ -6,6 +6,7 @@
 #include <atomic>
 
 class FMcpTunnel;
+class FMcpTunnelEnding;
 class FRunnableThread;
 class FSocket;
 struct FMcpRemoteConfig;
@@ -20,7 +21,8 @@ public:
 	explicit FMcpRemoteDoor(TFunction<void(FSocket*)> InOnClient);
 	virtual ~FMcpRemoteDoor() override;
 
-	/** Opens, moves or closes the listener to match the configuration now; the keepalive loop calls it each second. */
+	/** Opens, moves or closes the listener to match the configuration now; the keepalive loop calls it each second and
+	 *  it never waits for the tunnel. */
 	void Sync();
 	/** Closes the listener and waits for its thread to end. */
 	void Close();
@@ -34,10 +36,19 @@ public:
 
 private:
 	void CloseLocked();
-	void SyncTunnel(const FMcpRemoteConfig& Config);
+	void FailLocked(int32 Port, int64 Edits, const FString& Why);
+	void SyncTunnel(const FMcpRemoteConfig& Config, double Now);
+	void EndTunnel();
+	/** Whether the tunnel ended last has finished ending; with bWait, waits until it has. */
+	bool TunnelEnded(bool bWait);
 
 	TFunction<void(FSocket*)> OnClient;
-	TUniquePtr<FMcpTunnel> Tunnel;   // touched only by Sync and the destructor
+	// The tunnel members are touched only by Sync and the destructor.
+	TUniquePtr<FMcpTunnel> Tunnel;
+	TUniquePtr<FMcpTunnelEnding> Ending;   // a tunnel being ended on EndingThread; it reads this door's port meanwhile
+	FRunnableThread* EndingThread = nullptr;
+	int64 TunnelEdits = 0;
+	double TunnelRetryAt = 0.0;
 	mutable FCriticalSection Mutex;
 	FSocket* ListenSocket = nullptr;
 	FRunnableThread* Thread = nullptr;
@@ -45,5 +56,6 @@ private:
 	std::atomic<int32> BoundPort{ 0 };
 	FString Problem;
 	int32 FailedPort = 0;
+	int64 FailedEdits = 0;
 	double RetryAt = 0.0;
 };
