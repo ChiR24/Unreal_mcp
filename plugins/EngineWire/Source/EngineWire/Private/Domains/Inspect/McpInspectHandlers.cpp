@@ -57,7 +57,7 @@ bool UEngineWireSubsystem::HandleInspectAction(
     // generic object path (each lives in its own Inspection/*.cpp).
     if (LowerSubAction.Equals(TEXT("get_level_details")))
     {
-        return McpInspectHandlers::HandleInspectLevelDetailsAction(*this, RequestId, RequestingSocket);
+        return McpInspectHandlers::HandleInspectLevelDetailsAction(*this, RequestId, Payload, RequestingSocket);
     }
     if (LowerSubAction.Equals(TEXT("describe_engine_roles")))
     {

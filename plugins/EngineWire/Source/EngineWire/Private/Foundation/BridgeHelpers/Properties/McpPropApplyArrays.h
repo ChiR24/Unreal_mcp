@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Dom/JsonValue.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -20,11 +21,18 @@ static inline FString McpFillArrayFromJson(FArrayProperty *AP, void *ArrayValue,
     void *ElemPtr = Helper.GetRawPtr(Helper.AddValue());
     FString Error;
     // The engine's text import leaves an object reference it cannot resolve as None and only logs it: an element that
-    // named an object and imported as None is refused with the loader's reason, not kept as an empty slot.
+    // named an object and imported as None is refused with the loader's reason, not kept as an empty slot. It also
+    // finds an object by its bare name or path in any package, the one the loader just refused as outside a
+    // path-restricted caller's prefixes included: what it found is held to those prefixes as the loader's is, so such
+    // an element is refused with the loader's reason, as one that names nothing is.
     const FObjectPropertyBase *ObjectInner = CastField<FObjectPropertyBase>(AP->Inner);
+    const auto Permitted = [ObjectInner, ElemPtr]() {
+      const UObject *Object = ObjectInner->GetObjectPropertyValue(ElemPtr);
+      return Object && McpCapabilityPrincipal::ActiveRequestPermitsObject(Object);
+    };
     if (ApplyJsonValueToProperty(ElemPtr, AP->Inner, Src[i], Error) ||
         (Src[i]->Type == EJson::String && ImportExportTextIntoValue(ElemPtr, AP->Inner, Src[i]->AsString()) &&
-         (!ObjectInner || ObjectInner->GetObjectPropertyValue(ElemPtr)))) {
+         (!ObjectInner || Permitted()))) {
       continue;
     }
     return FString::Printf(TEXT("Could not convert element %d of array property '%s' (element type '%s'): %s"), i,
