@@ -112,7 +112,7 @@ TSharedPtr<FJsonObject> BuildUnrealGatewayToolDefinition()
 						.StringArray(TEXT("select"),
 							TEXT("Keep only these fields of the reply's data: dotted paths that cross lists (actors.label)."), 1, 32, 128)
 						.StringArray(TEXT("omit"), TEXT("Drop these fields of the reply's data, named as select names them; after select."), 1, 32, 128)
-						.Integer(TEXT("maxReplyChars"), TEXT("Keep the reply under this many characters: details go first, then the largest list pages, then long strings are cut; cuts names each."), 1000, 100000)
+						.Integer(TEXT("maxReplyChars"), TEXT("Keep the reply under this many characters: details go first, then the largest list pages (every list in turn when the others alone are too large), then long strings are cut; cuts names each."), 1000, 100000)
 						.Boolean(TEXT("verify"), TEXT("false skips comparing a write's read-back with what it sent (receipt.verified, mismatches); on by default."))
 						.Boolean(TEXT("generateTest"), TEXT("A write whose expectations all hold in the editor keeps them (with the requirements still true after it) "
 							"as a play test, judged in the running game by control_editor run_play_tests and as Unreal Automation test "
