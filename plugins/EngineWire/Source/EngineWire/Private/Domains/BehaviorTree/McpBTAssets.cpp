@@ -1,5 +1,6 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Foundation/BridgeHelpers/Security/McpAssetPathCanonical.h"
+#include "Foundation/McpCapabilityAuthorization.h"
 #include "Domains/BehaviorTree/McpBTPrivate.h"
 #include "Domains/BehaviorTree/McpBTSerializers.h"
 
@@ -27,7 +28,13 @@ bool HandleCreate(UEngineWireSubsystem* Subsystem,
       SavePath.IsEmpty()) {
     SavePath = TEXT("/Game");
   }
-  SavePath = McpRootedContentPath(SavePath);
+  const FString SaveGiven = SavePath;
+  SavePath = McpRootedContentPath(SaveGiven);
+  if (SavePath.IsEmpty()) {
+    Subsystem->SendAutomationError(Context.RequestingSocket, Context.RequestId, McpPathRefusalMessage(TEXT("savePath"), SaveGiven),
+                                   McpAuthorizationCodes::PathNotPermitted);
+    return true;
+  }
 
   const FString PackagePath = SavePath / Name;
   if (!IsValidAssetPath(PackagePath)) {

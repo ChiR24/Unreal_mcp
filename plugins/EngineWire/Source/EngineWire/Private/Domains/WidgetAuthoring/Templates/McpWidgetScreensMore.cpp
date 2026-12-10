@@ -105,7 +105,7 @@ TSharedPtr<FJsonObject> BuildInventory(const TSharedPtr<FJsonObject>& Payload, F
     }
     TSharedPtr<FJsonObject> Root = RootWithBackdrop(0.7);
     TSharedPtr<FJsonObject> Box = Append(CenterPanel(Root, TEXT("InventoryPanel")), Node(TEXT("VerticalBox"), TEXT("InventoryBox")));
-    SetSlot(AddText(Box, TEXT("InventoryTitle"), TEXT("Inventory"), 32), TEXT(R"({"padding":[0,0,0,12]})"));
+    SetSlot(AddText(Box, TEXT("InventoryTitle"), GetJsonStringField(Payload, TEXT("title"), TEXT("Inventory")), 32), TEXT(R"({"padding":[0,0,0,12]})"));
     TSharedPtr<FJsonObject> Grid = Numbers(Append(Box, Node(TEXT("UniformGridPanel"), TEXT("InventoryGrid"))), TEXT("slotPadding"), { 4, 4, 4, 4 });
     for (int32 Row = 0; Row < Rows; ++Row)
     {
@@ -228,7 +228,7 @@ TSharedPtr<FJsonObject> BuildShop(const TSharedPtr<FJsonObject>& Payload, FStrin
     TSharedPtr<FJsonObject> Root = RootWithBackdrop(0.7);
     TSharedPtr<FJsonObject> Box = Append(CenterPanel(Root, TEXT("ShopPanel")), Node(TEXT("VerticalBox"), TEXT("ShopBox")));
     TSharedPtr<FJsonObject> Header = Append(Box, Node(TEXT("HorizontalBox"), TEXT("ShopHeader")));
-    SetSlot(AddText(Header, TEXT("ShopTitle"), TEXT("Shop"), 32), TEXT(R"({"fill":1})"));
+    SetSlot(AddText(Header, TEXT("ShopTitle"), GetJsonStringField(Payload, TEXT("title"), TEXT("Shop")), 32), TEXT(R"({"fill":1})"));
     const FString Currency = GetJsonStringField(Payload, TEXT("currency"), TEXT("Gold"));
     SetSlot(Gold(AddText(Header, TEXT("CurrencyDisplay"), Currency + TEXT(": 0"), 22)), TEXT(R"({"vAlign":"center"})"));
     TSharedPtr<FJsonObject> Area = SetSlot(Append(Box, Node(TEXT("SizeBox"), TEXT("ItemsArea"))), TEXT(R"({"padding":[0,12,0,12]})"));

@@ -28,19 +28,20 @@ struct FSourceMesh
     TArray<TArray<FInfluence>> Weights;   // per vertex
     TArray<FName> Bones;                  // bones the source data can hold, in its own index order
     TMap<FName, TArray<FVector3f>> Morphs; // per-vertex position deltas, zero where a morph leaves a vertex alone
+    TArray<int32> Triangles;              // 3 per triangle, indices into VertexIds (the surface the vertices make)
 };
 
 // Reads LOD of Mesh. False, with OutCode and OutError, when the mesh has no source data there. With a Profile, the
 // weights are that skin weight profile's when the source data has it, else the default ones (UE 5.4+ only: before,
 // the source data keeps no profile this can write, PROFILE_UNSUPPORTED).
-bool Read(USkeletalMesh* Mesh, int32 LOD, bool bWithMorphs, FSourceMesh& Out, FString& OutCode, FString& OutError, FName Profile = NAME_None);
+ENGINEWIRE_API bool Read(USkeletalMesh* Mesh, int32 LOD, bool bWithMorphs, FSourceMesh& Out, FString& OutCode, FString& OutError, FName Profile = NAME_None);
 // The checks Read and Write share: LOD exists and has source data, and the source data can hold Profile.
 bool CheckSourceLod(USkeletalMesh* Mesh, int32 LOD, FString& OutCode, FString& OutError);
 bool CheckProfile(FName Profile, FString& OutCode, FString& OutError);
 // Writes In.Weights (when bWeights; into skin weight profile Profile when one is named, registered when missing) and
 // the Morphs named in MorphNames into the source data, rebuilds the mesh (which normalizes and caps the influences)
 // and waits for the build. Positions are never written.
-bool Write(USkeletalMesh* Mesh, int32 LOD, const FSourceMesh& In, bool bWeights, const TArray<FName>& MorphNames, FString& OutError, FName Profile = NAME_None);
+ENGINEWIRE_API bool Write(USkeletalMesh* Mesh, int32 LOD, const FSourceMesh& In, bool bWeights, const TArray<FName>& MorphNames, FString& OutError, FName Profile = NAME_None);
 // The bone of TargetBones that stands in for SourceBone: the same name, else the nearest ancestor in
 // SourceRef that TargetBones has, else the first target bone (the root).
 FName MapBone(const FReferenceSkeleton& SourceRef, const TArray<FName>& TargetBones, FName SourceBone);
@@ -48,7 +49,7 @@ FName MapBone(const FReferenceSkeleton& SourceRef, const TArray<FName>& TargetBo
 TSharedPtr<FJsonObject> BoneVertexCounts(const FSourceMesh& Mesh);
 // Morph targets the mesh renders that its source data lacks (Source read with morphs): a rebuild drops them.
 // Call before any Write: false, with OutError naming them, when there are some and bAllowDrop is false.
-bool CheckRenderOnlyMorphs(USkeletalMesh* Mesh, const FSourceMesh& Source, bool bAllowDrop, TArray<TSharedPtr<FJsonValue>>& OutDropped, FString& OutError);
+ENGINEWIRE_API bool CheckRenderOnlyMorphs(USkeletalMesh* Mesh, const FSourceMesh& Source, bool bAllowDrop, TArray<TSharedPtr<FJsonValue>>& OutDropped, FString& OutError);
 // Length of the diagonal of the bounds of Positions.
 float BoundsDiagonal(const TArray<FVector3f>& Positions);
 

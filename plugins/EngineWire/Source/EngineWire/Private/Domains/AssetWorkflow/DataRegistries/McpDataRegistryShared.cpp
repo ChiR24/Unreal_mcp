@@ -97,7 +97,7 @@ TArray<FString> ScanDirectories(bool& bOutAllLoaded)
 		Directory.RemoveFromEnd(TEXT("/"));
 		if (!Directory.IsEmpty())
 		{
-			Directories.Add(McpRootedContentPath(Directory));
+			Directories.Add(McpRootedContentPathUnheld(Directory));
 		}
 	}
 	return Directories;

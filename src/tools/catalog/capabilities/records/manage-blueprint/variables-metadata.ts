@@ -206,11 +206,14 @@ export const VARIABLES_METADATA_RECORDS: readonly CapabilityRecordSource[] = [
     domain: DOMAIN,
     topics: ['default value', 'cdo default', 'variable default', 'set property default'],
     aliases: ['blueprint.set_default_value'],
-    summary: 'Set a default property value on the Blueprint CDO (Class Default Object).',
+    summary: 'Set a default property value on the Blueprint CDO (Class Default Object): propertyName (a variable of the Blueprint, an inherited property, or Component.Property) takes propertyValue. variableName and defaultValue, the names add_variable gives the same two things, are read as propertyName and propertyValue.',
     whenToUse: ['A default property must be set on the CDO; if the property denotes a component, the component CDO is targeted.'],
     whenNotToUse: ['An SCS component template property is the target (use set_scs_property).'],
-    inputProps: { blueprintPath: P.blueprintPath, propertyName: P.propertyName, propertyValue: P.propertyValue },
-    required: ['blueprintPath', 'propertyName'],
+    // variableName and defaultValue: the edit_variable family's other edits name a variable and its default so, and a
+    // caller sent them to set_default first (MISSING_REQUIRED_PARAMETER propertyName).
+    inputProps: { blueprintPath: P.blueprintPath, propertyName: P.propertyName, propertyValue: P.propertyValue, variableName: P.variableName, defaultValue: P.defaultValue },
+    required: ['blueprintPath'],
+    requiredOneOf: ['propertyName', 'variableName'],
     // The literal set_default path re-reads the CDO property after the write and
     // returns it as `value`, but only when it exports to JSON; the object path
     // returns neither value. `value` is therefore an optional output, and

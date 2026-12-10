@@ -60,7 +60,13 @@ static inline FNormalizedAssetPath NormalizeAssetPath(const FString &InPath) {
   }
 
   // If path doesn't start with '/', try prepending /Game/
-  CleanPath = McpRootedContentPath(CleanPath);
+  const FString Given = CleanPath;
+  CleanPath = McpRootedContentPath(Given);
+  if (CleanPath.IsEmpty()) {
+    Result.Path = Given;
+    Result.ErrorMessage = McpPathRefusalMessage(TEXT("asset path"), Given);
+    return Result;
+  }
 
   // Validate using engine API
   FText Reason;

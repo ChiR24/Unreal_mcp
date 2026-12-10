@@ -6,12 +6,8 @@
 #include "Foundation/McpCapabilityAuthorization.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 
-#include "AssetRegistry/AssetRegistryModule.h"
-#include "HAL/FileManager.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
-#include "Modules/ModuleManager.h"
-#include "UObject/Package.h"
 
 namespace McpResolvedPaths
 {
@@ -24,11 +20,6 @@ struct FWalk
 	FString Refusal;
 };
 
-IAssetRegistry& Registry()
-{
-	return FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
-}
-
 // The package an object path, package path or folder names, with no trailing separator: "" when the engine would not
 // take it as a package name under a mounted root.
 FString PackageOf(const FString& RootedPath)
@@ -39,18 +30,6 @@ FString PackageOf(const FString& RootedPath)
 		Package.LeftChopInline(1);
 	}
 	return FPackageName::IsValidLongPackageName(Package, true) ? Package : FString();
-}
-
-bool PackageExists(const FString& Package)
-{
-	return FindPackage(nullptr, *Package) != nullptr || FPackageName::DoesPackageExist(Package);
-}
-
-bool FolderExists(const FString& Folder)
-{
-	FString Directory;
-	return Registry().PathExists(Folder) ||
-		(FPackageName::TryConvertLongPackageNameToFilename(Folder + TEXT("/"), Directory) && IFileManager::Get().DirectoryExists(*Directory));
 }
 
 // Why Value, naming content at Package, is refused, or "". A redirector there is followed, and each package on the way
@@ -68,6 +47,8 @@ FString CheckPackage(const FString& Value, const FString& Key, const FString& Pa
 		return FString::Printf(TEXT("'%s'%s is a redirector to content outside the paths this caller may use."), *Value, *Under);
 	case McpRedirectChain::EVerdict::TooLong:
 		return FString::Printf(TEXT("'%s'%s is a redirector chain longer than %d hops."), *Value, *Under, McpRedirectChain::MaxHops);
+	case McpRedirectChain::EVerdict::Unread:
+		return FString::Printf(TEXT("'%s'%s names a package the editor could not read yet, so where it leads is unknown; try again once the editor has finished loading its assets."), *Value, *Under);
 	default:
 		return FString();
 	}
@@ -108,16 +89,18 @@ FString CheckRelative(const FString& Piece, const FString& Key)
 			return File;
 		}
 	}
-	// Rooted at a mount by its first segment (Game/TeamB/X, Engine/X): a content path whatever exists there. Rooted
-	// under /Game: content when something is at that path, so a label or a MIME type ("image/png") is never refused.
-	const FString Rooted = McpRootedContentPath(Value);
+	// Rooted at a mount by its first segment (Game/TeamB/X, Engine/X): a content path, whatever exists there. Rooted
+	// under /Game it may as well be a label, a ratio or a MIME type ("image/png"): one inside the caller's paths is
+	// followed through any redirector there; one outside is held where a handler roots it as content
+	// (McpRootedContentPath, McpClassifyProjectPath), by the prefixes alone, so no reply turns on what exists outside.
+	const FString Rooted = McpRootedContentPathUnheld(Value);
 	const FString Package = PackageOf(Rooted);
 	if (Package.IsEmpty())
 	{
 		return FString();
 	}
 	const bool bAtMount = Rooted.Equals(TEXT("/") + Value);
-	return bAtMount || PackageExists(Package) || FolderExists(Package) ? CheckPackage(Piece, Key, Package) : FString();
+	return bAtMount || McpCapabilityPrincipal::ActiveRequestPermitsPath(Package) ? CheckPackage(Piece, Key, Package) : FString();
 }
 
 FString CheckString(const FString& Text, const FString& Key)

@@ -2,6 +2,8 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Domains/BlueprintCreation/McpBPCreateHandlers.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
+#include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
+#include "Foundation/McpCapabilityAuthorization.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 
 namespace McpBlueprintHandlers {
@@ -44,6 +46,10 @@ bool HandleBlueprintEnsureProbe(const FBlueprintActionContext &Context) {
 
     // Check if blueprint exists using lightweight check
     const FString CheckPath = McpBlueprintCheckPath(Path);
+    if (CheckPath.IsEmpty()) {
+      Bridge.SendAutomationError(RequestingSocket, RequestId, McpPathRefusalMessage(TEXT("blueprintPath"), Path), McpAuthorizationCodes::PathNotPermitted);
+      return true;
+    }
 
     const bool bExists = McpAssetExists(CheckPath);
 
