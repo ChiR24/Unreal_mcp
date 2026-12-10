@@ -30,6 +30,9 @@ bool FMcpRemoteSwitchOffSelfRegisteredTest::RunTest(const FString& Parameters)
 		AddInfo(TEXT("Allow Self-Registered Apps is off in this editor: no app can register to be switched off."));
 		return true;
 	}
+	// The app registers into a registry of this test's own, so the editor's registered apps and its
+	// Saved/MCP/remote-clients.json are neither added to nor evicted from, whichever way the test ends.
+	TUniquePtr<FMcpRemoteTestClientRegistry> TestRegistry = MakeUnique<FMcpRemoteTestClientRegistry>();
 	FParsedHttpRequest Request;
 	Request.Method = TEXT("POST");
 	Request.Path = TEXT("/oauth/register");
@@ -57,6 +60,8 @@ bool FMcpRemoteSwitchOffSelfRegisteredTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("switched off, the app can neither sign in nor renew"), bTakenWhenOff);
 	TestTrue(TEXT("and is told why"), Error.Contains(TEXT("Allow Self-Registered Apps")));
 	TestTrue(TEXT("switched on again, it is taken again"), McpRemoteClients::Resolve(ClientId, Client, Error));
+	TestRegistry.Reset();
+	TestFalse(TEXT("the editor's own registry never had the test's app"), McpRemoteClients::FindRegistered(ClientId, Client));
 	return true;
 }
 

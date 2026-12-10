@@ -1,36 +1,52 @@
 // The registry of self-registered apps: read once from Saved/MCP/remote-clients.json, and written whole (a temporary
-// file moved over it) before any change to it is kept.
+// file moved over it) before any change to it is kept. An automation test swaps in a registry of its own, on its
+// thread only (FMcpRemoteTestClientRegistry).
 #include "MCP/RemoteAccess/OAuth/McpRemoteRegistry.h"
 
 #include "HAL/FileManager.h"
+#include "HAL/PlatformProcess.h"
 #include "HAL/PlatformTime.h"
 #include "MCP/RemoteAccess/Net/McpRemoteHttp.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Misc/ScopeLock.h"
 
-namespace
-{
-constexpr int32 MaxRegisteredClients = 64;
-constexpr int32 MaxRegistrationsPerHour = 20;
-
-struct FClientRegistry
+struct McpRemoteClients::FRegistry
 {
 	FCriticalSection Mutex;
+	FString File;            // empty for the editor's own: Saved/MCP/remote-clients.json
 	bool bLoaded = false;
 	FMcpRegisteredClients Clients;
 	TArray<double> Recent;   // when the last hour's registrations came
 };
 
+namespace
+{
+using FClientRegistry = McpRemoteClients::FRegistry;
+
+constexpr int32 MaxRegisteredClients = 64;
+constexpr int32 MaxRegistrationsPerHour = 20;
+
+#if WITH_DEV_AUTOMATION_TESTS
+thread_local FClientRegistry* TestClientRegistry = nullptr;   // a test's, on the thread it runs on
+#endif
+
+// The registry this thread uses: the editor's, unless a test on this thread swapped in its own.
 FClientRegistry& ClientRegistry()
 {
+#if WITH_DEV_AUTOMATION_TESTS
+	if (TestClientRegistry)
+	{
+		return *TestClientRegistry;
+	}
+#endif
 	static FClientRegistry Instance;
 	return Instance;
 }
 
-FString ClientRegistryPath()
+FString ClientRegistryPath(const FClientRegistry& R)
 {
-	return FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("MCP"), TEXT("remote-clients.json"));
+	return R.File.IsEmpty() ? FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("MCP"), TEXT("remote-clients.json")) : R.File;
 }
 
 void LoadRegistryLocked(FClientRegistry& R)
@@ -41,7 +57,7 @@ void LoadRegistryLocked(FClientRegistry& R)
 	}
 	R.bLoaded = true;
 	FString Text;
-	const TSharedPtr<FJsonObject> Root = FFileHelper::LoadFileToString(Text, *ClientRegistryPath())
+	const TSharedPtr<FJsonObject> Root = FFileHelper::LoadFileToString(Text, *ClientRegistryPath(R))
 		? McpRemoteHttp::ParseJsonObject(Text) : nullptr;
 	const TArray<TSharedPtr<FJsonValue>>* Clients = nullptr;
 	if (!Root.IsValid() || !Root->TryGetArrayField(TEXT("clients"), Clients))
@@ -72,8 +88,8 @@ void LoadRegistryLocked(FClientRegistry& R)
 	}
 }
 
-// Writes Clients as the registry's file; false when it could not, and then the file is as it was.
-bool SaveRegistryLocked(const FMcpRegisteredClients& Clients)
+// Writes Clients as R's file; false when it could not, and then the file is as it was.
+bool SaveRegistryLocked(const FClientRegistry& R, const FMcpRegisteredClients& Clients)
 {
 	TArray<TSharedPtr<FJsonValue>> Values;
 	for (const TPair<FString, FMcpRemoteClient>& Pair : Clients)
@@ -85,7 +101,7 @@ bool SaveRegistryLocked(const FMcpRegisteredClients& Clients)
 	const TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
 	Root->SetNumberField(TEXT("version"), 1);
 	Root->SetArrayField(TEXT("clients"), Values);
-	const FString Path = ClientRegistryPath();
+	const FString Path = ClientRegistryPath(R);
 	const FString Temp = Path + TEXT(".tmp");
 	if (!FFileHelper::SaveStringToFile(McpRemoteHttp::JsonText(Root), *Temp, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)
 		|| !IFileManager::Get().Move(*Path, *Temp, true, true))
@@ -176,7 +192,7 @@ EAdded Add(const FMcpRemoteClient& Client)
 		Candidate.Remove(Spare);
 	}
 	Candidate.Add(Client.ClientId, Client);
-	if (!SaveRegistryLocked(Candidate))
+	if (!SaveRegistryLocked(R, Candidate))
 	{
 		return EAdded::NotSaved;
 	}
@@ -200,3 +216,22 @@ bool FindRegistered(const FString& ClientId, FMcpRemoteClient& Out)
 	return Found != nullptr;
 }
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+FMcpRemoteTestClientRegistry::FMcpRemoteTestClientRegistry(const FString& InFile)
+	: File(InFile.IsEmpty() ? FPaths::CreateTempFilename(FPlatformProcess::UserTempDir(), TEXT("EngineWireClients"), TEXT(".json"))
+		: InFile)
+	, Registry(MakeUnique<McpRemoteClients::FRegistry>())
+	, Previous(TestClientRegistry)
+{
+	Registry->File = File;
+	TestClientRegistry = Registry.Get();
+}
+
+FMcpRemoteTestClientRegistry::~FMcpRemoteTestClientRegistry()
+{
+	TestClientRegistry = Previous;
+	IFileManager::Get().Delete(*File, false, true, true);
+	IFileManager::Get().Delete(*(File + TEXT(".tmp")), false, true, true);
+}
+#endif

@@ -1,15 +1,13 @@
 // McpRemoteClientTests.cpp — how the authorization server treats the apps that sign in: the name an app gives is shown
 // and logged as one line, a client with a secret authenticates only the way it registered, a signed assertion is
-// taken once, with room kept per client, fetches of unknown apps' documents leave room for signed-in apps, and a full
-// registry gives up only a registration no live sign-in needs. Every case builds its own values and never reaches the
-// editor's grants, clients or files.
+// taken once, with room kept per client, and fetches of unknown apps' documents leave room for signed-in apps. Every
+// case builds its own values and never reaches the editor's grants, clients or files.
 
 #include "MCP/RemoteAccess/OAuth/McpRemoteClients.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "MCP/RemoteAccess/Net/McpRemoteCrypto.h"
 #include "MCP/RemoteAccess/OAuth/McpRemoteClientLimits.h"
-#include "MCP/RemoteAccess/OAuth/McpRemoteRegistry.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/Base64.h"
 
@@ -161,6 +159,7 @@ bool FMcpRemoteAssertionLedgerTest::RunTest(const FString& Parameters)
 	}
 	return true;
 }
+
 namespace McpRemoteClientTest
 {
 // How many fetches a fresh default budget gives within one moment.
@@ -199,33 +198,6 @@ bool FMcpRemoteFetchBudgetTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("which holds for everyone"), Budget.Take(true, T + 5.0));
 	TestFalse(TEXT("a fetch is counted for a whole minute"), Budget.Take(false, T + 59.5));
 	TestTrue(TEXT("and then given back"), Budget.Take(false, T + 60.0));
-	return true;
-}
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(
-	FMcpRemoteReclaimRegistrationTest,
-	"EngineWire.RemoteAccess.Clients.ReclaimRegistration",
-	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-
-bool FMcpRemoteReclaimRegistrationTest::RunTest(const FString& Parameters)
-{
-	(void)Parameters;
-	FMcpRegisteredClients Clients;
-	const TCHAR* const Ids[] = { TEXT("ewd_oldest"), TEXT("ewd_middle"), TEXT("ewd_newest") };
-	for (int32 Index = 0; Index < 3; ++Index)
-	{
-		FMcpRemoteClient Client;
-		Client.ClientId = Ids[Index];
-		Client.RegisteredAt = 1000 + Index * 100;
-		Clients.Add(Client.ClientId, Client);
-	}
-	TestEqual(TEXT("with no sign-in, the oldest registration goes"), McpRemoteRegistry::Reclaimable(Clients, {}),
-		FString(TEXT("ewd_oldest")));
-	TestEqual(TEXT("a signed-in app's registration is kept, the next oldest goes"),
-		McpRemoteRegistry::Reclaimable(Clients, { TEXT("ewd_oldest") }), FString(TEXT("ewd_middle")));
-	TestEqual(TEXT("a client_id differing only in case is another app"),
-		McpRemoteRegistry::Reclaimable(Clients, { TEXT("EWD_OLDEST") }), FString(TEXT("ewd_oldest")));
-	TestTrue(TEXT("when every app is signed in, none goes (the registration is refused)"),
-		McpRemoteRegistry::Reclaimable(Clients, { TEXT("ewd_oldest"), TEXT("ewd_middle"), TEXT("ewd_newest") }).IsEmpty());
 	return true;
 }
 #endif

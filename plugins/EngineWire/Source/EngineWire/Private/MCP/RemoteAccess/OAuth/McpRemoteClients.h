@@ -54,4 +54,31 @@ namespace McpRemoteClients
 	 *  within FMcpRemoteFetchBudget (anyone may name any public URL as a client_id). A failed fetch is answered from the
 	 *  cache for 30 seconds. Null with OutError when there is none. */
 	TSharedPtr<FJsonObject> FetchDocument(const FString& Url, const FString& ClientId, double MaxAgeSeconds, FString& OutError);
+
+	/** The registry of self-registered clients (McpRemoteRegistry.cpp). */
+	struct FRegistry;
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+/** For automation tests: while one lives, the client registry the calling thread registers into and finds clients in
+ *  is an empty one of its own, written to File (by default a new file in the user's temporary folder). The editor's
+ *  registry and Saved/MCP/remote-clients.json are neither read nor written through it, and other threads (the door's)
+ *  keep the editor's registry meanwhile. However the test leaves its scope, its end gives the thread back the registry
+ *  it had and deletes File. */
+class FMcpRemoteTestClientRegistry
+{
+public:
+	explicit FMcpRemoteTestClientRegistry(const FString& InFile = FString());
+	~FMcpRemoteTestClientRegistry();
+	FMcpRemoteTestClientRegistry(const FMcpRemoteTestClientRegistry&) = delete;
+	FMcpRemoteTestClientRegistry& operator=(const FMcpRemoteTestClientRegistry&) = delete;
+
+	/** Where this registry is written. */
+	const FString& GetFile() const { return File; }
+
+private:
+	FString File;
+	TUniquePtr<McpRemoteClients::FRegistry> Registry;
+	McpRemoteClients::FRegistry* Previous = nullptr;
+};
+#endif
