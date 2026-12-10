@@ -18,16 +18,23 @@ TSharedPtr<FJsonObject> DecodeJsonPart(const FString& Part)
 	return FJsonSerializer::Deserialize(Reader, Object) ? Object : nullptr;
 }
 
+// JOSE names and values (alg, kid, kty, use) compare exactly (RFC 7515 4.1, RFC 7517 4); FString's == ignores case.
+bool JoseEquals(const FString& A, const TCHAR* B)
+{
+	return A.Equals(B, ESearchCase::CaseSensitive);
+}
+
 // Whether a JWK may verify this header's signature: its type fits the algorithm, and the kid, alg and use it declares
 // (each optional) agree with the header.
 bool KeyFits(const FJsonObject& Key, const FString& Alg, const FString& Kid)
 {
 	FString Kty, KeyKid, KeyAlg, Use;
 	Key.TryGetStringField(TEXT("kty"), Kty);
-	const bool bType = (Alg == TEXT("RS256") && Kty == TEXT("RSA")) || (Alg == TEXT("ES256") && Kty == TEXT("EC"));
-	const bool bKid = Kid.IsEmpty() || (Key.TryGetStringField(TEXT("kid"), KeyKid) && KeyKid == Kid);
-	const bool bAlg = !Key.TryGetStringField(TEXT("alg"), KeyAlg) || KeyAlg == Alg;
-	const bool bUse = !Key.TryGetStringField(TEXT("use"), Use) || Use == TEXT("sig");
+	const bool bType = (JoseEquals(Alg, TEXT("RS256")) && JoseEquals(Kty, TEXT("RSA")))
+		|| (JoseEquals(Alg, TEXT("ES256")) && JoseEquals(Kty, TEXT("EC")));
+	const bool bKid = Kid.IsEmpty() || (Key.TryGetStringField(TEXT("kid"), KeyKid) && JoseEquals(KeyKid, *Kid));
+	const bool bAlg = !Key.TryGetStringField(TEXT("alg"), KeyAlg) || JoseEquals(KeyAlg, *Alg);
+	const bool bUse = !Key.TryGetStringField(TEXT("use"), Use) || JoseEquals(Use, TEXT("sig"));
 	return bType && bKid && bAlg && bUse;
 }
 }
@@ -56,7 +63,7 @@ bool VerifyJws(const FString& Compact, const FJsonObject& Jwks, TSharedPtr<FJson
 	OutHeader->TryGetStringField(TEXT("alg"), Alg);
 	OutHeader->TryGetStringField(TEXT("kid"), Kid);
 	// A critical extension this server does not know must not be ignored (RFC 7515 4.1.11).
-	if ((Alg != TEXT("RS256") && Alg != TEXT("ES256")) || OutHeader->HasField(TEXT("crit")))
+	if ((!JoseEquals(Alg, TEXT("RS256")) && !JoseEquals(Alg, TEXT("ES256"))) || OutHeader->HasField(TEXT("crit")))
 	{
 		OutError = FString::Printf(TEXT("assertion algorithm '%s' is not accepted (RS256 or ES256)"), *Alg.Left(16));
 		return false;
