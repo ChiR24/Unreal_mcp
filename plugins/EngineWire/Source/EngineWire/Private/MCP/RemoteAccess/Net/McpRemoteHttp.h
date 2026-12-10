@@ -33,9 +33,11 @@ namespace McpRemoteHttp
 	/** scheme://host[:port] of a URL, lower-cased; empty when it has none. */
 	FString OriginOf(const FString& Url);
 
-	/** A redirect URI a client may use: https, or http on a loopback host; absolute, no fragment, no user info. */
+	/** A redirect URI a client may use: https, or http on a loopback host; absolute, no fragment, no user info, and an
+	 *  authority a browser can open (a host, then a port of 1 to 65535 when one is named). */
 	bool IsAcceptableRedirect(const FString& Uri);
-	/** Exact match, except that http on a loopback host matches on any port (RFC 8252 7.3: native apps take a free port). */
+	/** Exact match, except that http on a loopback host matches on any port (RFC 8252 7.3: native apps take a free port).
+	 *  Presented must itself be acceptable. */
 	bool RedirectMatches(const FString& Registered, const FString& Presented);
 	/** Whether a redirect URI goes to this machine (the sign-in page warns: an app there is not a cloud service). */
 	bool IsLoopbackRedirect(const FString& Uri);

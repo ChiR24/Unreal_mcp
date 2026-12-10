@@ -1,6 +1,5 @@
 #include "MCP/RemoteAccess/Net/McpRemoteHttp.h"
 
-#include "MCP/RemoteAccess/McpRemoteConfig.h"
 #include "Policies/CondensedJsonPrintPolicy.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -13,25 +12,6 @@ int32 HexValue(TCHAR Ch)
 	return FChar::IsDigit(Ch) ? Ch - TEXT('0')
 		: (Ch >= TEXT('a') && Ch <= TEXT('f')) ? Ch - TEXT('a') + 10
 		: (Ch >= TEXT('A') && Ch <= TEXT('F')) ? Ch - TEXT('A') + 10 : -1;
-}
-
-// Splits an absolute URL into scheme, authority and the rest; false when it is not one.
-bool SplitUrl(const FString& Url, FString& OutScheme, FString& OutAuthority, FString& OutRest)
-{
-	if (!Url.Split(TEXT("://"), &OutScheme, &OutAuthority) || OutScheme.IsEmpty())
-	{
-		return false;
-	}
-	OutScheme = OutScheme.ToLower();
-	int32 Cut = INDEX_NONE;
-	for (int32 Index = 0; Index < OutAuthority.Len() && Cut == INDEX_NONE; ++Index)
-	{
-		const TCHAR Ch = OutAuthority[Index];
-		Cut = (Ch == TEXT('/') || Ch == TEXT('?') || Ch == TEXT('#')) ? Index : INDEX_NONE;
-	}
-	OutRest = Cut == INDEX_NONE ? FString() : OutAuthority.Mid(Cut);
-	OutAuthority = Cut == INDEX_NONE ? OutAuthority : OutAuthority.Left(Cut);
-	return !OutAuthority.IsEmpty();
 }
 }
 
@@ -191,62 +171,5 @@ FString WithQuery(const FString& Location, const TArray<TPair<FString, FString>>
 		Out += (Out.Contains(TEXT("?")) ? TEXT("&") : TEXT("?")) + UrlEncode(Param.Key) + TEXT("=") + UrlEncode(Param.Value);
 	}
 	return Out;
-}
-
-FString OriginOf(const FString& Url)
-{
-	FString Scheme, Authority, Rest;
-	return SplitUrl(Url, Scheme, Authority, Rest) ? Scheme + TEXT("://") + Authority.ToLower() : FString();
-}
-
-bool IsAcceptableRedirect(const FString& Uri)
-{
-	FString Scheme, Authority, Rest;
-	if (Uri.Len() > 2048 || !SplitUrl(Uri, Scheme, Authority, Rest) || Uri.Contains(TEXT("#")) || Authority.Contains(TEXT("@")))
-	{
-		return false;
-	}
-	for (const TCHAR Ch : Uri)
-	{
-		if (Ch <= 32 || Ch == TEXT('<') || Ch == TEXT('>') || Ch == TEXT('"') || Ch == 127)
-		{
-			return false;
-		}
-	}
-	return Scheme == TEXT("https") || (Scheme == TEXT("http") && McpRemoteConfig::IsLoopbackHost(Authority));
-}
-
-bool IsLoopbackRedirect(const FString& Uri)
-{
-	FString Scheme, Authority, Rest;
-	return SplitUrl(Uri, Scheme, Authority, Rest) && McpRemoteConfig::IsLoopbackHost(Authority);
-}
-
-bool RedirectMatches(const FString& Registered, const FString& Presented)
-{
-	if (Registered.Equals(Presented, ESearchCase::CaseSensitive))
-	{
-		return true;
-	}
-	FString SchemeA, AuthA, RestA, SchemeB, AuthB, RestB;
-	if (!SplitUrl(Registered, SchemeA, AuthA, RestA) || !SplitUrl(Presented, SchemeB, AuthB, RestB)
-		|| SchemeA != TEXT("http") || SchemeB != TEXT("http") || !McpRemoteConfig::IsLoopbackHost(AuthA))
-	{
-		return false;
-	}
-	// The loopback host must be the same one (localhost is not 127.0.0.1); only the port may differ.
-	const auto HostOf = [](const FString& Authority)
-	{
-		int32 End = INDEX_NONE;
-		if (Authority.StartsWith(TEXT("[")))
-		{
-			return Authority.FindChar(TEXT(']'), End) ? Authority.Left(End + 1) : Authority;
-		}
-		FString Host = Authority, Port;
-		Authority.Split(TEXT(":"), &Host, &Port);
-		return Host;
-	};
-	const FString HostA = HostOf(AuthA), HostB = HostOf(AuthB);
-	return HostA.Equals(HostB, ESearchCase::IgnoreCase) && RestA.Equals(RestB, ESearchCase::CaseSensitive);
 }
 }

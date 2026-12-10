@@ -1,5 +1,6 @@
-// McpRemoteClientRulesTests.cpp — rules an app's key is held to: a signed assertion's alg and kid are matched exactly,
-// case included (RFC 7515), checked against the RS256 and ES256 examples of RFC 7515 Appendix A.
+// McpRemoteClientRulesTests.cpp — rules an app's registration and key are held to: a redirect URI has an authority a
+// browser can open (a loopback callback on any numeric port included), and a signed assertion's alg and kid are matched
+// exactly, case included (RFC 7515), checked against the RS256 and ES256 examples of RFC 7515 Appendix A.
 
 #include "MCP/RemoteAccess/Net/McpRemoteCrypto.h"
 #include "MCP/RemoteAccess/Net/McpRemoteHttp.h"
@@ -50,6 +51,51 @@ bool Verifies(const FString& Compact, const FString& Keys, FString& OutError)
 	OutError.Reset();
 	return Set.IsValid() && McpRemoteCrypto::VerifyJws(Compact, *Set, Header, Claims, OutError);
 }
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FMcpRemoteRedirectUriTest,
+	"EngineWire.RemoteAccess.Clients.RedirectUris",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpRemoteRedirectUriTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	const TCHAR* const Acceptable[] = {
+		TEXT("https://app.example.test/callback"), TEXT("https://App.Example.Test:8443/callback?x=1"),
+		TEXT("https://[2001:db8::1]/callback"), TEXT("http://localhost/callback"), TEXT("http://localhost:51234/callback"),
+		TEXT("http://127.0.0.1:1/cb"), TEXT("http://127.0.0.1:65535/cb"), TEXT("http://[::1]:3000/cb") };
+	for (const TCHAR* Uri : Acceptable)
+	{
+		TestTrue(*FString::Printf(TEXT("'%s' may be registered"), Uri), McpRemoteHttp::IsAcceptableRedirect(Uri));
+	}
+	const TCHAR* const Refused[] = {
+		TEXT("http://localhost:abc/callback"), TEXT("http://localhost:/callback"), TEXT("http://localhost:0/callback"),
+		TEXT("http://localhost:65536/callback"), TEXT("http://localhost:123456/callback"), TEXT("https://app.example.test:-1/cb"),
+		TEXT("https://app.example.test:80:80/cb"), TEXT("https://user@app.example.test/cb"), TEXT("https://[::1/cb"),
+		TEXT("http://[::1]x/cb"), TEXT("https://[gggg::1]/cb"), TEXT("https://[]/cb"), TEXT("https://-app.example.test/cb"),
+		TEXT("https://app.example.test/cb#part"), TEXT("http://app.example.test/cb"), TEXT("https:///cb") };
+	for (const TCHAR* Uri : Refused)
+	{
+		TestFalse(*FString::Printf(TEXT("'%s' is refused"), Uri), McpRemoteHttp::IsAcceptableRedirect(Uri));
+	}
+
+	// A loopback callback matches on any numeric port; anything else matches exactly, and only an address a browser can
+	// open matches at all.
+	TestTrue(TEXT("a loopback callback on a chosen port"), McpRemoteHttp::RedirectMatches(TEXT("http://localhost/callback"),
+		TEXT("http://localhost:51234/callback")));
+	TestTrue(TEXT("on another port than registered"), McpRemoteHttp::RedirectMatches(TEXT("http://127.0.0.1:3000/cb"),
+		TEXT("http://127.0.0.1:4000/cb")));
+	TestFalse(TEXT("not on a port that is not a number"), McpRemoteHttp::RedirectMatches(TEXT("http://localhost/callback"),
+		TEXT("http://localhost:abc/callback")));
+	TestFalse(TEXT("not one registered with a bad port, even exactly"), McpRemoteHttp::RedirectMatches(
+		TEXT("http://localhost:abc/callback"), TEXT("http://localhost:abc/callback")));
+	TestFalse(TEXT("not another loopback host"), McpRemoteHttp::RedirectMatches(TEXT("http://localhost/callback"),
+		TEXT("http://127.0.0.1:51234/callback")));
+	TestTrue(TEXT("https exactly"), McpRemoteHttp::RedirectMatches(TEXT("https://app.example.test/cb"), TEXT("https://app.example.test/cb")));
+	TestFalse(TEXT("https on another port"), McpRemoteHttp::RedirectMatches(TEXT("https://app.example.test/cb"),
+		TEXT("https://app.example.test:8443/cb")));
+	return true;
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
