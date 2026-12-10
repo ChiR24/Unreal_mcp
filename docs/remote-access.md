@@ -51,10 +51,12 @@ page says so, and a new link avoids the approval.
   compile in the editor, as they do for any client.
 - It cannot make links, list or sign out apps, or change settings: those need `admin`, which only your own token holds.
 - It is listed two tools: `unreal` (marked as changing the editor) and `unreal_look` (marked `readOnlyHint`; search,
-  describe, and execute of capabilities whose effect is `read`). ChatGPT asks you to confirm each call of a tool without
-  `readOnlyHint`, so looking around needs no confirmation and every change still does. A change sent to `unreal_look`
-  is refused with `READ_ONLY_TOOL` and the same call to send to `unreal`. Clients on this machine keep the one `unreal`
-  tool.
+  describe, and execute of capabilities whose effect is `read`). ChatGPT uses `readOnlyHint` to classify a tool: by
+  default it asks you to confirm a call of `unreal` and runs `unreal_look` calls without asking. That confirmation is
+  ChatGPT's, not the editor's, and it can be skipped: an approval you let ChatGPT remember for the conversation, or an
+  app or workspace policy that allows the tool, lets later changes run without a prompt. The scopes and folder above
+  are what the editor itself enforces. A change sent to `unreal_look` is refused with `READ_ONLY_TOOL` and the same call
+  to send to `unreal`. Clients on this machine keep the one `unreal` tool.
 - Remote apps hold at most half of the editor's sessions (8 of 16) and notification streams (8 of 16). At that share,
   a new remote session ends the least recently used remote one without a call running (that app gets HTTP 404 and starts
   a new session, as MCP says), so remote apps never lock out the clients on this machine.

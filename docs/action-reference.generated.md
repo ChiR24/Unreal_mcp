@@ -7,11 +7,13 @@
 Catalog revision: `5e67b9e5f9ffb940`
 
 Both transports expose exactly ONE public MCP tool, `unreal`, with the four
-operations `search` / `describe` / `execute` / `configure`. The parent tools
-named in these tables are an INTERNAL routing boundary: they are never listed
-by `tools/list` and a direct `tools/call` on one returns a
+operations `search` / `describe` / `execute` / `configure`; an app signed in
+through remote access is also listed `unreal_look`: `search`, `describe` and
+`execute`, with `execute` held to capabilities whose effect is `read`. The
+parent tools named in these tables are an INTERNAL routing boundary: they are
+never listed by `tools/list` and a direct `tools/call` on one returns a
 `DIRECT_TOOL_CALL_REMOVED` receipt rather than executing
-(`src/server/gateway/direct-call-migration.ts`).
+(`McpNativeGatewayDirectCallMigration.cpp`).
 
 The catalog declares 727 capabilities across
 23 internal parent tools.
