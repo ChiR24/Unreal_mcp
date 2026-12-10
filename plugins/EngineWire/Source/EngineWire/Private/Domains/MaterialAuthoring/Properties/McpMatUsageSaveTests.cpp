@@ -11,6 +11,7 @@
 #include "Misc/ScopeExit.h"
 #include "Safety/McpSafeOperationsAssetSave.h"
 #include "UObject/Package.h"
+#include "UObject/UnrealType.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMaterialUsageSavesPendingTest, "EngineWire.MaterialAuthoring.UsageSavesPending",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -36,7 +37,12 @@ bool FMcpMaterialUsageSavesPendingTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("the material is saved without the flag"), McpSafeOperations::McpSafeAssetSave(Material) && IFileManager::Get().FileExists(*File));
     const FDateTime Saved = IFileManager::Get().GetTimeStamp(*File);
     // As the engine leaves it while a mesh loads: the flag set, the package not marked.
+#if MCP_HAS_MATERIAL_INSTANCE_USAGE_FLAGS
     Material->SetUsageByFlag(MATUSAGE_InstancedStaticMeshes, true);
+#else
+    // Before 5.8 the engine's setter is private: the flag is set through its property.
+    FindFProperty<FBoolProperty>(UMaterial::StaticClass(), TEXT("bUsedWithInstancedStaticMeshes"))->SetPropertyValue_InContainer(Material, true);
+#endif
     Package->SetDirtyFlag(false);
     TestTrue(TEXT("the flag waits for a save"), McpMaterialUsage::Pending(Material, MATUSAGE_InstancedStaticMeshes));
 
