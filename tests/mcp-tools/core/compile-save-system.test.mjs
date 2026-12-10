@@ -3,7 +3,8 @@
 // version 1; version 2 renames Coins to Gold as a string, turns Score into a double in place, drops Name and adds Level,
 // and the version 1 golden save migrates into it; an unchanged re-run keeps the version; a Game Instance owner hooks
 // Init and Shutdown; a reused old name, a string turned into a number in place, a default changed under old saves, a
-// source the owner lacks, a second SaveGame on the hero's slot and a schema never written are refused.
+// source the owner lacks, a second SaveGame on the hero's slot or on one an Async Save Game to Slot node writes, and a
+// schema never written are refused.
 // (tests/mcp-tools/core/compile-save-system.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -15,6 +16,7 @@ const GAME = `${DIR}/BP_Game`;
 const SG = `${DIR}/SG_Hero`;
 const SG_GAME = `${DIR}/SG_Game`;
 const RIVAL = `${DIR}/BP_Rival`;
+const SETTINGS = `${DIR}/BP_Settings`;
 const SG_RIVAL = `${DIR}/SG_Rival`;
 const R = 'structuredContent.result';
 const clean = (prefix, rule) => ({ path: `${prefix}.rules.${rule}.failed`, equals: 0, label: `${rule} holds` });
@@ -79,6 +81,21 @@ const testCases = [
     expected: 'error|SLOT_IN_USE', timeoutMs: 120000 },
   { scenario: 'ERROR: the refused SaveGame was not made', toolName: 'manage_asset', arguments: { action: 'exists', assetPath: SG_RIVAL }, expected: 'success',
     assertions: [{ path: `${R}.exists`, equals: false, label: 'nothing created' }] },
+  // A settings screen that writes the hero's SaveGame into its own slot with the engine's Async Save Game to Slot node:
+  // that slot is taken as well.
+  { scenario: 'Setup: a settings screen', toolName: 'manage_blueprint', arguments: { action: 'create', blueprintPath: SETTINGS, blueprintType: 'Actor' }, expected: 'success' },
+  { scenario: 'Setup: it saves with Async Save Game to Slot', toolName: 'manage_blueprint', arguments: { action: 'build_graph', blueprintPath: SETTINGS, graphName: 'EventGraph', operations: [
+    { edit: 'create_node', id: 'begin', nodeType: 'Event', eventName: 'BeginPlay' },
+    { edit: 'create_node', id: 'make', nodeType: 'CallFunction', memberName: 'CreateSaveGameObject', memberClass: 'GameplayStatics', pinDefaults: { SaveGameClass: `${SG}.SG_Hero_C` } },
+    { edit: 'create_node', id: 'save', menuId: 'SaveGame|AsyncSaveGametoSlot', pinDefaults: { SlotName: `Settings_${ts}`, UserIndex: 0 } },
+    { edit: 'connect_pins', from: '$begin.then', to: '$save.execute' },
+    { edit: 'connect_pins', from: '$make.ReturnValue', to: '$save.SaveGameObject' },
+  ] }, expected: 'success' },
+  { scenario: 'ERROR: another SaveGame on a slot an Async save node writes', toolName: 'system_control', arguments: { action: 'compile_save_system', saveGamePath: SG_RIVAL, ownerPath: RIVAL, slotName: `Settings_${ts}`, fields: [{ name: 'Coins' }] },
+    expected: 'error|SLOT_IN_USE', timeoutMs: 120000, assertions: [
+      { path: 'structuredContent.errorCode', equals: 'SLOT_IN_USE', label: 'SLOT_IN_USE' },
+      { path: 'structuredContent.message', includes: 'BP_Settings saves it with', label: 'names the settings screen' },
+    ] },
   // Kept as a Play test: the placed hero loads on BeginPlay and saves on EndPlay, so in the running game it holds what
   // it was placed with: the first run finds no slot and writes one, the next loads it back through MigrateSave.
   { scenario: 'Setup: place the hero', toolName: 'control_actor', arguments: { action: 'spawn', classPath: HERO, actorName: `MCP_SaveHero_${ts}`, location: { x: 0, y: 0, z: 100 } }, expected: 'success' },

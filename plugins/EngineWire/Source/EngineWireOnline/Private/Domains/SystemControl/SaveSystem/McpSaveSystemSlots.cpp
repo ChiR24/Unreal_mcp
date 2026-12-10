@@ -3,16 +3,18 @@
 // different SaveGame classes each one's load of the other's save fails its cast, so the player's progress is lost.
 // The Blueprints that can use a slot are the ones that reference a SaveGame Blueprint (a Blueprint that saves or loads
 // one names its class), found from the asset registry without loading anything else; each is read for its
-// SaveGameToSlot and LoadGameFromSlot calls: the slot and user index on the pins (a literal, or the Blueprint's own
-// variable read straight into the pin, as compile_save_system's SaveSlotName is), and the SaveGame class written, or
-// the one a load is cast to.
+// SaveGameToSlot and LoadGameFromSlot calls and their Async nodes: the slot and user index on the pins (a literal, or
+// the Blueprint's own variable read straight into the pin, as compile_save_system's SaveSlotName is), and the SaveGame
+// class written, or the one a load is cast to. A slot used only from C++ is not seen.
 #include "Domains/SystemControl/SaveSystem/McpSaveSystem.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "EdGraph/EdGraph.h"
 #include "Engine/Blueprint.h"
+#include "GameFramework/AsyncActionHandleSaveGame.h"
 #include "GameFramework/SaveGame.h"
+#include "K2Node_BaseAsyncTask.h"
 #include "K2Node_CallFunction.h"
 #include "K2Node_DynamicCast.h"
 #include "K2Node_VariableGet.h"
@@ -56,14 +58,36 @@ bool PinText(const UEdGraphPin *Pin, const UClass *Class, FString &Out) {
   return true;
 }
 
-// The SaveGame class a call writes (the object on its SaveGameObject pin), or casts what it loads to. Null when the
+// A node that saves or loads through a slot: Save Game to Slot, Load Game from Slot, or their Async nodes (whose pins
+// are their factory function's: SaveGameObject, SlotName, UserIndex). OutLoaded is the pin a load's SaveGame comes out
+// of: the call's return value, or the Async node's SaveGame output.
+bool IsSlotNode(const UEdGraphNode *Node, bool &bOutSave, const UEdGraphPin *&OutLoaded) {
+  const UK2Node_CallFunction *Call = Cast<UK2Node_CallFunction>(Node);
+  const UK2Node_BaseAsyncTask *Async = Cast<UK2Node_BaseAsyncTask>(Node);
+  const UFunction *Fn = Call ? Call->GetTargetFunction() : Async ? Async->GetFactoryFunction() : nullptr;
+  const UClass *Owner = Fn ? Fn->GetOwnerClass() : nullptr;
+  const FName Name = Fn ? Fn->GetFName() : NAME_None;
+  if (Call && Owner == UGameplayStatics::StaticClass()) {
+    bOutSave = Name == GET_FUNCTION_NAME_CHECKED(UGameplayStatics, SaveGameToSlot);
+    OutLoaded = Call->GetReturnValuePin();
+    return bOutSave || Name == GET_FUNCTION_NAME_CHECKED(UGameplayStatics, LoadGameFromSlot);
+  }
+  if (Async && Owner && Owner->IsChildOf(UAsyncActionHandleSaveGame::StaticClass())) {
+    bOutSave = Name == GET_FUNCTION_NAME_CHECKED(UAsyncActionHandleSaveGame, AsyncSaveGameToSlot);
+    OutLoaded = Async->FindPin(TEXT("SaveGame"), EGPD_Output);
+    return bOutSave || Name == GET_FUNCTION_NAME_CHECKED(UAsyncActionHandleSaveGame, AsyncLoadGameFromSlot);
+  }
+  return false;
+}
+
+// The SaveGame class a node writes (the object on its SaveGameObject pin), or casts what it loads to. Null when the
 // graph does not say (an object of the base SaveGame class).
-UClass *SaveClassOf(const UK2Node_CallFunction &Call, bool bSave) {
+UClass *SaveClassOf(const UEdGraphNode &Node, bool bSave, const UEdGraphPin *Loaded) {
   UClass *Found = nullptr;
   if (bSave) {
-    const UEdGraphPin *Object = Call.FindPin(TEXT("SaveGameObject"));
+    const UEdGraphPin *Object = Node.FindPin(TEXT("SaveGameObject"));
     Found = Object && Object->LinkedTo.Num() > 0 ? Cast<UClass>(Object->LinkedTo[0]->PinType.PinSubCategoryObject.Get()) : nullptr;
-  } else if (const UEdGraphPin *Loaded = Call.GetReturnValuePin()) {
+  } else if (Loaded) {
     for (const UEdGraphPin *To : Loaded->LinkedTo) {
       const UK2Node_DynamicCast *CastNode = To ? Cast<UK2Node_DynamicCast>(To->GetOwningNode()) : nullptr;
       Found = CastNode && CastNode->TargetType ? CastNode->TargetType.Get() : Found;
@@ -78,18 +102,17 @@ void ReadUses(UBlueprint &Blueprint, const FString &Slot, int32 UserIndex, TArra
   Blueprint.GetAllGraphs(Graphs);
   for (const UEdGraph *Graph : Graphs) {
     for (const UEdGraphNode *Node : Graph ? Graph->Nodes : TArray<UEdGraphNode *>()) {
-      const UK2Node_CallFunction *Call = Cast<UK2Node_CallFunction>(Node);
-      const UFunction *Fn = Call ? Call->GetTargetFunction() : nullptr;
-      const bool bSave = Fn && Fn->GetFName() == GET_FUNCTION_NAME_CHECKED(UGameplayStatics, SaveGameToSlot);
-      if (!Fn || Fn->GetOwnerClass() != UGameplayStatics::StaticClass() || (!bSave && Fn->GetFName() != GET_FUNCTION_NAME_CHECKED(UGameplayStatics, LoadGameFromSlot))) {
+      bool bSave = false;
+      const UEdGraphPin *Loaded = nullptr;
+      if (!Node || !IsSlotNode(Node, bSave, Loaded)) {
         continue;
       }
       FString Name, Index;
-      if (!PinText(Call->FindPin(TEXT("SlotName")), Blueprint.GeneratedClass, Name) || !PinText(Call->FindPin(TEXT("UserIndex")), Blueprint.GeneratedClass, Index) ||
+      if (!PinText(Node->FindPin(TEXT("SlotName")), Blueprint.GeneratedClass, Name) || !PinText(Node->FindPin(TEXT("UserIndex")), Blueprint.GeneratedClass, Index) ||
           Name != Slot || FCString::Atoi(*Index) != UserIndex) {
         continue;
       }
-      UClass *Class = SaveClassOf(*Call, bSave);
+      UClass *Class = SaveClassOf(*Node, bSave, Loaded);
       FSlotUse *Row = Out.FindByPredicate([&](const FSlotUse &U) { return U.Blueprint == &Blueprint && U.SaveClass == Class; });
       Row = Row ? Row : &Out.Add_GetRef(FSlotUse{&Blueprint, Class});
       (bSave ? Row->bSaves : Row->bLoads) = true;
