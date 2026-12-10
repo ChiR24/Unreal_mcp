@@ -107,14 +107,19 @@ bool FMcpPathGateReplyScopeTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("a reply inside the caller's paths is not touched"), McpReplyScope::Confine(Fixture.A, TEXT("reply-scope-own"), Plain, Same));
 	TestTrue(TEXT("it is the handler's object"), Same == Own);
 
-	// What the request named itself is said back to it (a refusal naming what it refused); what it did not name is not.
+	// What the request named itself is said back to it (a refusal naming what it refused); what it did not name is not,
+	// nor a relative name outside its paths, typed as a search or under any key: rooted as a handler roots it, it is no
+	// name the caller may reach, so a listing of what matched it stays confined.
 	const TSharedPtr<FJsonObject> Asked = Reply.Json(TEXT(R"({"assetPath": "{B}/SM_Asked", "query": "TeamB_Other/SM_Typed"})"));
-	McpReplyScope::Remember(TEXT("reply-scope-named"), Asked);
+	{
+		const McpCapabilityPrincipal::FActiveRequestScope Caller(&Fixture.A); // as the dispatch remembers it
+		McpReplyScope::Remember(TEXT("reply-scope-named"), Asked);
+	}
 	FString Refusal = Reply.Fill(TEXT("{B}/SM_Asked and /Game/TeamB_Other/SM_Typed are not found; {B}/SM_Near is."));
 	TSharedPtr<FJsonObject> None;
 	McpReplyScope::Confine(Fixture.A, TEXT("reply-scope-named"), Refusal, None);
 	TestEqual(TEXT("a refusal names what the caller named, and nothing else of Team B's"), Refusal,
-		Reply.Fill(TEXT("{B}/SM_Asked and /Game/TeamB_Other/SM_Typed are not found; ")) + Shown + TEXT(" is."));
+		Reply.Fill(TEXT("{B}/SM_Asked and ")) + Shown + TEXT(" are not found; ") + Shown + TEXT(" is."));
 	FString Again = Reply.Fill(TEXT("{B}/SM_Asked"));
 	McpReplyScope::Confine(Fixture.A, TEXT("reply-scope-named"), Again, None);
 	TestEqual(TEXT("and only in that request's own reply"), Again, Shown);

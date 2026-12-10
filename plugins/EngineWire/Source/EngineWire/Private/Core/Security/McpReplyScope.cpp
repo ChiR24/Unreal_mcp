@@ -24,7 +24,8 @@ TMap<FString, TSet<FString>> GNamed;
 TArray<FString> GOrder;
 
 // The packages Text names as the request's handlers read it: each rooted path in it, and each relative piece rooted the
-// way a handler roots one (Props/Crate under /Game, Engine/X at its mount).
+// way a handler roots one (Props/Crate under /Game, Engine/X at its mount), which roots none outside the caller's
+// paths: a relative name typed as a search is no key to a listing of what matches it.
 void AddNamed(const FString& Text, TSet<FString>& Named)
 {
 	const FString Value = McpContentReference::UnwrapExportText(Text);
