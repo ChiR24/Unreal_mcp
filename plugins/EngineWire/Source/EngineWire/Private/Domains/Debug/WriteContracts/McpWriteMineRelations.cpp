@@ -127,10 +127,14 @@ void Linears(const FString& Scope, const TArray<const FStoredSample*>& Samples, 
             // y = orig(y) says the call left it alone: a frame condition, not what the write does.
             const bool bFrame = X.Contains(TEXT("/pre/")) && FMath::IsNearlyEqual(A, 1.0) && FMath::IsNearlyZero(Y1 - X1);
             if (Points < 2 || FMath::IsNearlyZero(A) || bFrame) continue;
+            // A count grows by whole elements: one per unit asked for, or several (two nodes per pin). A count that rises
+            // one node per 300 units of a position sent is the fixtures' layout repeating, not what the call does.
+            const double B = Y1 - A * X1;
+            if (Pair.Key.EndsWith(TEXT("#")) && (!FMath::IsNearlyEqual(A, FMath::RoundToDouble(A)) || !FMath::IsNearlyEqual(B, FMath::RoundToDouble(B)))) continue;
             FContract Contract = Make(Scope, TEXT("linear"), Pair.Key);
             Contract.Other = X;
             Contract.A = A;
-            Contract.B = Y1 - A * X1;
+            Contract.B = B;
             TArray<const FStoredSample*> Applicable;
             if (!HeldEverywhere(Contract, Samples, Applicable)) continue;
             TArray<FString> Texts;

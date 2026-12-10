@@ -283,6 +283,20 @@ bool FMcpWriteLinearSupportTest::RunTest(const FString& Parameters)
         const FContract* Line = Mined.FindByPredicate([](const FContract& C) { return C.Kind == TEXT("linear") && C.Var == TEXT("@touch/added#") && C.Other == TEXT("in.points#"); });
         TestTrue(TEXT("three distinct x on the line: kept"), Line && FMath::IsNearlyEqual(Line->A, 2.0) && FMath::IsNearlyEqual(Line->B, 1.0));
     }
+    {
+        // A node count that rises one per 300 units of the position each node was placed at: a layout, not a count rule.
+        TArray<FStoredSample> Placed = Counts(3);
+        for (int32 I = 0; I < Placed.Num(); ++I)
+        {
+            const int32 X = I % 3;
+            Placed[I].Vars.Add(TEXT("in.positionX"), RuleNum(300 * X));
+            Placed[I].Vars.Add(TEXT("@touch/modified#"), RuleNum(2 + X));
+        }
+        TArray<FContract> Mined;
+        MineScope(FString(), RulePointers(Placed), 0.01, Mined);
+        TestFalse(TEXT("a count is no fraction of a position"), RuleHas(Mined, TEXT("linear"), TEXT("@touch/modified#"), TEXT("in.positionX")));
+        TestTrue(TEXT("a count a whole step per element sent stays"), RuleHas(Mined, TEXT("linear"), TEXT("@touch/modified#"), TEXT("in.points#")));
+    }
     return true;
 }
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpWriteNotSentConstantTest, "EngineWire.Debug.WriteContracts.NotSentConstant",
