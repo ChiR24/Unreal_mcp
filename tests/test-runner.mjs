@@ -1246,30 +1246,36 @@ export async function runToolTests(toolName, suiteCases, { folder, absentOn = []
       throw lastError;
     }
 
-    // The actors the setup below places in the open level. They are removed before the run and again after it, every
+    // The actors the setup below places in the harness level. They are removed before the run and again after it, every
     // copy of each (a run that stopped early left one more each time), so a suite leaves the level as it found it.
     const SETUP_ACTORS = ['TestBox', 'TestSphere', 'TestActor', 'ParentActor', 'ChildActor', 'NavTestActor', 'TestSpline',
       'SplineControlPoints', 'NavLinkProxy_Test', 'SmartNavLink_Test', 'TestNavMeshBounds'];
+    /** Removes them from the open level; returns how many it removed. */
     async function removeSetupActors() {
+      let removed = 0;
       for (const actorName of SETUP_ACTORS) {
         for (let copy = 0; copy < 32; copy++) {
           const response = await callToolOnce({ name: 'control_actor', arguments: { action: 'delete', actorName } }, 5000).catch(() => null);
           if (!response || !getResponseOutcome(response).actualSuccess) break;
+          removed++;
         }
       }
+      return removed;
     }
 
     // The setup actors go in a level of the harness's own (/Game/MCPTest/MainLevel, also the level the
     // manage_level_structure suite streams from), never in the level that was open: a suite that saves the packages
     // it dirtied would write them into that level for good. Unsaved changes there stop the run, unless they are the
-    // harness's own (under /Game/MCPTest, or an untitled level under /Temp), which are dropped.
+    // harness's own (under /Game/MCPTest, or an untitled level under /Temp), which are dropped. Returns the unsaved
+    // packages that are not the harness's own, when there are any (MainLevel was not opened then).
+    const HARNESS_LEVEL = '/Game/MCPTest/MainLevel';
     async function openHarnessLevel() {
       const open = (discardUnsaved) => callToolOnce({
         name: 'manage_level_structure',
         arguments: { action: 'create_level', levelName: 'MainLevel', levelPath: '/Game/MCPTest', bCreateWorldPartition: false, save: true, loadAfterCreate: true, discardUnsaved }
       }, 30000);
       const first = getResponseOutcome(await open(false));
-      if (first.actualSuccess) return;
+      if (first.actualSuccess) return [];
       const unsaved = [];
       const collect = (value) => {
         if (Array.isArray(value)) { value.forEach(collect); return; }
@@ -1278,17 +1284,41 @@ export async function runToolTests(toolName, suiteCases, { folder, absentOn = []
         Object.values(value).forEach(collect);
       };
       collect(first.structuredContent);
-      if (unsaved.length === 0) throw new Error(`Could not open the harness level /Game/MCPTest/MainLevel: ${first.actualMessage ?? first.actualError ?? 'no reason given'}`);
+      if (unsaved.length === 0) throw new Error(`Could not open the harness level ${HARNESS_LEVEL}: ${first.actualMessage ?? first.actualError ?? 'no reason given'}`);
       const foreign = [...new Set(unsaved)].filter((name) => !name.startsWith('/Game/MCPTest/') && !name.startsWith('/Temp/'));
-      if (foreign.length > 0) {
-        throw new Error(`The open level has unsaved changes (${foreign.join(', ')}). Save or discard them before running the suites, so the harness's setup actors stay out of that level.`);
-      }
+      if (foreign.length > 0) return foreign;
       const second = getResponseOutcome(await open(true));
-      if (!second.actualSuccess) throw new Error(`Could not open the harness level /Game/MCPTest/MainLevel: ${second.actualMessage ?? second.actualError ?? 'no reason given'}`);
+      if (!second.actualSuccess) throw new Error(`Could not open the harness level ${HARNESS_LEVEL}: ${second.actualMessage ?? second.actualError ?? 'no reason given'}`);
+      return [];
     }
 
-    console.log('🗺️  Opening the harness level /Game/MCPTest/MainLevel...');
-    await openHarnessLevel();
+    // After the run the setup actors are removed from MainLevel, wherever the run ended. A suite that opens a level of
+    // its own often saves MainLevel first, setup actors and all (create_level with saveDirtyPackages), so removing them
+    // from the level open at the end left them in MainLevel on disk. The editor goes back to MainLevel, and the removal
+    // is saved when it is the only change MainLevel has: read back from disk because the run had left it, or kept open
+    // with nothing unsaved. Kept open with the run's unsaved changes, it is not saved, so none of those is written.
+    async function cleanHarnessLevel() {
+      const openLevel = async () => normalizeResponseForEvaluation(await callToolOnce({ name: 'manage_level', arguments: { action: 'get_current_level' } }, 10000));
+      const endedIn = resolveResponsePath(await openLevel(), 'structuredContent.result.persistentLevelPath');
+      const left = typeof endedIn === 'string' && endedIn !== HARNESS_LEVEL;
+      const foreign = await openHarnessLevel();
+      if (foreign.length > 0) {
+        console.warn(`⚠️  The setup actors stay in ${HARNESS_LEVEL}: going back to it would drop unsaved changes that are not the harness's own (${foreign.join(', ')}).`);
+        return;
+      }
+      const back = await openLevel();
+      const onlyRemoval = resolveResponsePath(back, 'structuredContent.result.persistentLevelPath') === HARNESS_LEVEL
+        && (left || resolveResponsePath(back, 'structuredContent.result.unsaved') === false);
+      if (await removeSetupActors() === 0 || !onlyRemoval) return;
+      const saved = getResponseOutcome(await callToolOnce({ name: 'manage_level', arguments: { action: 'save', levelPath: HARNESS_LEVEL } }, 30000));
+      if (!saved.actualSuccess) console.warn(`⚠️  ${HARNESS_LEVEL} keeps the setup actors on disk: ${saved.actualMessage ?? saved.actualError ?? 'the save failed'}`);
+    }
+
+    console.log(`🗺️  Opening the harness level ${HARNESS_LEVEL}...`);
+    const foreignUnsaved = await openHarnessLevel();
+    if (foreignUnsaved.length > 0) {
+      throw new Error(`The open level has unsaved changes (${foreignUnsaved.join(', ')}). Save or discard them before running the suites, so the harness's setup actors stay out of that level.`);
+    }
 
     // === CLEANUP: Delete existing test assets from previous runs ===
     console.log('🧹 Cleaning up existing test assets...');
@@ -1786,8 +1816,8 @@ export async function runToolTests(toolName, suiteCases, { folder, absentOn = []
       }
     }
 
-    console.log('🧹 Removing the setup actors from the level...');
-    await removeSetupActors();
+    console.log(`🧹 Removing the setup actors from ${HARNESS_LEVEL}...`);
+    await cleanHarnessLevel().catch((err) => console.warn('⚠️  Removing the setup actors had issues:', err?.message || err));
 
     const resultsPath = await persistResults(toolName, results);
     summarize(toolName, results, resultsPath);
