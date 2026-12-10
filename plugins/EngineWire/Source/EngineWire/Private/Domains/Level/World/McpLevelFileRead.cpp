@@ -19,6 +19,7 @@
 #include "Engine/StaticMeshSocket.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
+#include "GameFramework/GameModeBase.h"
 #include "GameFramework/WorldSettings.h"
 #include "Misc/PackageName.h"
 #include "PackageTools.h"
