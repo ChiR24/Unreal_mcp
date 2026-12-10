@@ -8,6 +8,7 @@
 #include "Dom/JsonObject.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformMisc.h"
+#include "Interfaces/IPluginManager.h"
 
 namespace
 {
@@ -61,9 +62,29 @@ TSharedPtr<FJsonObject> DescribeEntry(const FContentSourceEntry& Entry, bool bIn
 }
 
 /**
+ * Where the store plugin that holds Module stands in this editor. The provider only says whether EngineWire can call
+ * the module now, which is false for a plugin that is absent, installed but not enabled, or enabled but out of the
+ * reach of this EngineWire build; the plugin list tells those apart.
+ */
+FString StorePluginState(const TCHAR* Store, const FName Module)
+{
+	for (const TSharedRef<IPlugin>& Plugin : IPluginManager::Get().GetDiscoveredPlugins())
+	{
+		if (!Plugin->GetDescriptor().Modules.ContainsByPredicate([Module](const FModuleDescriptor& M) { return M.Name == Module; }))
+		{
+			continue;
+		}
+		return Plugin->IsEnabled()
+			? FString::Printf(TEXT("The %s plugin is enabled, but this EngineWire build cannot reach it (EngineWireFab was built without it or is not loaded)"), Store)
+			: FString::Printf(TEXT("The %s plugin (%s) is installed but not enabled in this editor"), Store, *Plugin->GetName());
+	}
+	return FString::Printf(TEXT("This editor has no %s plugin"), Store);
+}
+
+/**
  * Why a root's directory is not on this machine, from what this editor can check: an override that names nothing,
- * a plugin the engine does not have, or an install that leaves the folder out. A caller that cannot look at the
- * disk otherwise cannot tell a wrong path from content that was never there.
+ * a store plugin that is absent, not enabled or out of reach, or an install that leaves the folder out. A caller
+ * that cannot look at the disk otherwise cannot tell a wrong path from content that was never there.
  */
 FString MissingRootReason(const FString& Root, const FString& Dir)
 {
@@ -78,13 +99,15 @@ FString MissingRootReason(const FString& Root, const FString& Dir)
 	{
 		return Provider && Provider->IsFabAvailable()
 			? FString::Printf(TEXT("Fab has downloaded nothing to this machine yet: its cache folder %s does not exist."), *Dir)
-			: FString(TEXT("This editor has no Fab plugin, so nothing downloads Fab content to this machine. Set MCP_FAB_LIBRARY_DIR to a folder of Fab packs downloaded elsewhere to use them here."));
+			: FString::Printf(TEXT("%s, so EngineWire downloads no Fab content here, and there is no Fab cache folder at %s. Set MCP_FAB_LIBRARY_DIR to a folder of Fab packs downloaded elsewhere to use them here."),
+				*StorePluginState(TEXT("Fab"), TEXT("Fab")), *Dir);
 	}
 	if (Root == TEXT("megascansLibrary"))
 	{
-		return FString::Printf(TEXT("%s no Quixel Bridge library at %s. Set MCP_MEGASCANS_LIBRARY_DIR when one is elsewhere."),
-			Provider && Provider->IsMegascansAvailable() ? TEXT("Nothing has been downloaded with Quixel Bridge here:")
-				: TEXT("This editor has no Quixel Bridge plugin and there is"), *Dir);
+		const FString Lead = Provider && Provider->IsMegascansAvailable()
+			? FString(TEXT("Nothing has been downloaded with Quixel Bridge here:"))
+			: StorePluginState(TEXT("Quixel Bridge"), TEXT("MegascansPlugin")) + TEXT(", and there is");
+		return FString::Printf(TEXT("%s no Quixel Bridge library at %s. Set MCP_MEGASCANS_LIBRARY_DIR when one is elsewhere."), *Lead, *Dir);
 	}
 	if (Root == TEXT("engineTemplates") || Root == TEXT("engineFeaturePacks"))
 	{
