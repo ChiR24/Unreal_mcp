@@ -119,8 +119,11 @@ describe('Task 40 Blocker 1 — the gate and the dispatcher resolve the SAME act
     expect(transform?.behavior.safeToRetry, 'a retry presses the keys again').toBe(false);
     const source = gateDemand();
     // The payload is asked for each raisedBy key itself: the loop's key as an FString (before 5.8), through *Key
-    // (UE::FSharedString from 5.8), or a local FString made from it. A check of any other field does not count.
-    expect(source).toMatch(/for \([^)]*?\b(\w+) : \(\*RaisedBy\)->Values\)\s*\{\s*(?:const FString (\w+)\(\*\1\.Key\);\s*if \(!Payload->HasField\(\2\)\)|if \(!Payload->HasField\((?:\*?\1\.Key|FString\(\*\1\.Key\))\)\))/u);
+    // (UE::FSharedString from 5.8), or a local FString made from it. A check of any other field does not count. A key
+    // sent as nothing (false, null, [] or {}) raises nothing (AsksFor); any other value does.
+    expect(source).toMatch(/for \([^)]*?\b(\w+) : \(\*RaisedBy\)->Values\)\s*\{\s*(?:const FString (\w+)\(\*\1\.Key\);\s*if \(!AsksFor\(Payload->TryGetField\(\2\)\)\)|if \(!AsksFor\(Payload->TryGetField\((?:\*?\1\.Key|FString\(\*\1\.Key\))\)\)\))/u);
+    const asksFor = /bool AsksFor\(const TSharedPtr<FJsonValue>& Sent\)\s*\{([^}]*)\}/u.exec(source)?.[1] ?? '';
+    expect(asksFor, 'only an empty value asks for nothing').toMatch(/^\s*return Sent\.IsValid\(\) && Sent->Type != EJson::Null && !\(Sent->Type == EJson::Boolean && !Sent->AsBool\(\)\) &&\s*!\(Sent->Type == EJson::Array && Sent->AsArray\(\)\.Num\(\) == 0\) && !\(Sent->Type == EJson::Object && Sent->AsObject\(\)->Values\.Num\(\) == 0\);\s*$/u);
     expect(source).toMatch(/ReadPolicy\(Record, OutDemand\.RequiredScope, OutDemand\.ConsentMode\);\s*RaiseForPayload\(Record, Payload, OutDemand\.AlsoRequiredScopes\);/u);
     expect(source).toMatch(/ReadPolicy\(\*Record, Scope, Consent\);\s*RaiseForPayload\(\*Record, Request\.Payload, Demand\.AlsoRequiredScopes\);/u);
     expect(source).toContain('FindById(Request.CapabilityId, Request.Payload, Store, Demand);');
