@@ -28,17 +28,17 @@ UObject *McpLoadSoftMember(const UStruct *Struct, const void *Container, const T
     return Property ? Property->GetPropertyValue_InContainer(Container).LoadSynchronous() : nullptr;
 }
 
-// Sets one material the body's component lacks, with the change notice the details panel sends so the
-// water mesh is rebuilt with it.
-bool McpFillWaterMaterial(UObject *Component, const TCHAR *Name, UObject *Material)
+// Sets one default (a material, or a custom body's mesh) the body's component lacks, with the change notice the
+// details panel sends so the water body is rebuilt with it.
+bool McpFillWaterDefault(UObject *Component, const TCHAR *Name, UObject *Value)
 {
     FObjectProperty *Property = CastField<FObjectProperty>(Component->GetClass()->FindPropertyByName(FName(Name)));
-    if (!Property || !Material || !Material->IsA(Property->PropertyClass) || Property->GetObjectPropertyValue_InContainer(Component))
+    if (!Property || !Value || !Value->IsA(Property->PropertyClass) || Property->GetObjectPropertyValue_InContainer(Component))
     {
         return false;
     }
     Component->Modify();
-    Property->SetObjectPropertyValue_InContainer(Component, Material);
+    Property->SetObjectPropertyValue_InContainer(Component, Value);
     FPropertyChangedEvent Event(Property);
     Component->PostEditChangeProperty(Event);
     return true;
@@ -152,13 +152,20 @@ void McpApplyWaterBodyDefaults(AActor *WaterActor, TSharedPtr<FJsonObject> Resp)
     TArray<FString> Filled;
     for (const TCHAR *Name : {TEXT("WaterMaterial"), TEXT("WaterStaticMeshMaterial"), TEXT("WaterHLODMaterial"), TEXT("UnderwaterPostProcessMaterial")})
     {
-        if (McpFillWaterMaterial(Component, Name, McpLoadSoftMember(DefaultsProperty->Struct, Defaults, Name)))
+        if (McpFillWaterDefault(Component, Name, McpLoadSoftMember(DefaultsProperty->Struct, Defaults, Name)))
         {
             Filled.Add(Name);
         }
     }
+    // A custom body draws only its WaterMeshOverride, which the factory sets from these defaults' WaterMesh (the Water
+    // plugin's S_WaterPlane_256). Without it the body answered created while drawing nothing, and Map Check said it
+    // "requires a static mesh to be rendered". Ocean, lake and river defaults have no WaterMesh: nothing is filled.
+    if (McpFillWaterDefault(Component, TEXT("WaterMeshOverride"), McpLoadSoftMember(DefaultsProperty->Struct, Defaults, TEXT("WaterMesh"))))
+    {
+        Filled.Add(TEXT("WaterMeshOverride"));
+    }
     UClass *RuntimeClass = FindObject<UClass>(nullptr, TEXT("/Script/Water.WaterRuntimeSettings"));
-    if (RuntimeClass && McpFillWaterMaterial(Component, TEXT("WaterInfoMaterial"),
+    if (RuntimeClass && McpFillWaterDefault(Component, TEXT("WaterInfoMaterial"),
             McpLoadSoftMember(RuntimeClass, RuntimeClass->GetDefaultObject(), TEXT("DefaultWaterInfoMaterial"))))
     {
         Filled.Add(TEXT("WaterInfoMaterial"));

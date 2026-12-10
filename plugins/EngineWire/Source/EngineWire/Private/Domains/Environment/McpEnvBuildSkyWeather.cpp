@@ -83,12 +83,35 @@ void SetRigLightMobility(FEnvironmentBuildContext &Context, const TCHAR *ClassPa
                                  StaticEnum<EComponentMobility::Type>()->GetNameStringByValue(Mobility));
 }
 
+// The label of the level's own actor of ClassPath when none carries RigLabel, else RigLabel. A world draws one sky
+// atmosphere and one sky light (Map Check MultipleSkyAtmospheres / MultipleSkyLights): the rig spawned a second beside
+// one labelled otherwise, a success the level's Map Check then failed. Reused labels are listed in Reused.
+FString LevelSkyActorLabel(const TCHAR *ClassPath, const FString &RigLabel, TArray<FString> &Reused)
+{
+    UClass *Class = LoadClass<AActor>(nullptr, ClassPath);
+    if (!Class || McpFindActorByNameOrClass(Class, RigLabel))
+    {
+        return RigLabel;
+    }
+    const AActor *LevelOwn = McpFindActorByNameOrClass(Class, FString());
+    if (!LevelOwn)
+    {
+        return RigLabel;
+    }
+    Reused.Add(LevelOwn->GetActorLabel());
+    return LevelOwn->GetActorLabel();
+}
+
 bool CreateSkySphereRig(FEnvironmentBuildContext &Context)
 {
     const FString BaseName = GetJsonStringField(Context.Payload, TEXT("name"));
-    const FString AtmosphereName = BaseName.IsEmpty() ? TEXT("SkyAtmosphere") : BaseName + TEXT("_Atmosphere");
+    TArray<FString> Reused;
+    const FString AtmosphereName = LevelSkyActorLabel(TEXT("/Script/Engine.SkyAtmosphere"),
+        BaseName.IsEmpty() ? TEXT("SkyAtmosphere") : BaseName + TEXT("_Atmosphere"), Reused);
     const FString DirectionalName = BaseName.IsEmpty() ? TEXT("DirectionalLight") : BaseName + TEXT("_Sun");
-    const FString SkyLightName = BaseName.IsEmpty() ? TEXT("SkyLight") : BaseName + TEXT("_SkyLight");
+    const FString SkyLightName = LevelSkyActorLabel(TEXT("/Script/Engine.SkyLight"),
+        BaseName.IsEmpty() ? TEXT("SkyLight") : BaseName + TEXT("_SkyLight"), Reused);
+    Context.Resp->SetArrayField(TEXT("reusedLevelActors"), McpHandlerUtils::ToJsonStringArray(Reused));
 
     bool bAtmosphereCreated = false;
     bool bDirectionalCreated = false;
@@ -141,7 +164,9 @@ bool CreateSkySphereRig(FEnvironmentBuildContext &Context)
         bAtmosphereConfigured && bDirectionalConfigured && bSkyLightConfigured;
     if (Context.bSuccess)
     {
-        Context.Message = TEXT("Sky atmosphere, directional light, and skylight configured");
+        Context.Message = Reused.IsEmpty() ? FString(TEXT("Sky atmosphere, directional light, and skylight configured"))
+            : FString::Printf(TEXT("Sky atmosphere, directional light, and skylight configured, using the level's own %s (a world draws one sky atmosphere and one sky light)"),
+                              *FString::Join(Reused, TEXT(" and ")));
         Context.ErrorCode.Empty();
     }
     else if (!bAtmosphereConfigured)
