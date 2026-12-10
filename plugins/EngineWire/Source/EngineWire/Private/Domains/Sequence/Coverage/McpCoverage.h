@@ -23,7 +23,7 @@ class UWorld;
 //    line between the scene's first two subjects), each assignment held to the side its camera stands on there, so no
 //    cut crosses the line; and every pair of assignments on consecutive beats that the sequence rule set judges a jump
 //    cut, a crossing or a screen-direction flip forbidden. The objective: a cost per setup used (a setup is a camera
-//    to light and move) plus each beat's framing cost.
+//    to light and move) plus each beat's framing cost; among edits of equal cost, the one with the fewest cuts.
 //  - Written: one CineCameraActor per setup used, bound to the sequence, and the camera cut track one section per run
 //    of beats on one setup; proved by the same rules on the written cuts and each beat's shot judged again.
 namespace McpCoverage

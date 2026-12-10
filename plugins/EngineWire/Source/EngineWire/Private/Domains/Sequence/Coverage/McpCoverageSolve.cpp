@@ -94,7 +94,33 @@ bool SolveCover(const FCoverModel& Model, FCoverPlan& Out, FString& OutCode, FSt
             }
         }
     }
-    M.Minimize(Objective);
+    // Among edits of equal cost, the one with the fewest cuts: a cut literal per pair of consecutive beats, forced on
+    // when the setup changes, and the cost scaled past the most cuts an edit can have, so cuts only order edits whose
+    // cost is the same (to the thousandth) and the edit never cuts where no framing asks it to.
+    const int64 CutScale = FMath::Max(Model.Beats, 1);
+    McpCpSat::FExpr Total;
+    for (int32 I = 0; I < Objective.Vars.Num(); ++I)
+    {
+        Total.Add(Objective.Vars[I], Objective.Coeffs[I] * CutScale);
+    }
+    for (int32 B = 0; B + 1 < Model.Beats; ++B)
+    {
+        const int32 Cut = M.NewBool(FString::Printf(TEXT("cut%d"), B));
+        for (const int32 I : ByBeat[B])
+        {
+            TArray<int32> Clause = {McpCpSat::Not(A[I]), Cut}; // a[b][k] and not a[b+1][k] => cut
+            for (const int32 J : ByBeat[B + 1])
+            {
+                if (Model.Covers[J].Setup == Model.Covers[I].Setup)
+                {
+                    Clause.Add(A[J]);
+                }
+            }
+            M.BoolOr(Clause);
+        }
+        Total.Add(Cut, 1);
+    }
+    M.Minimize(Total);
     McpCpSat::FParams Params;
     Params.Seconds = Model.Seconds;
     Params.Workers = 8;
@@ -111,7 +137,7 @@ bool SolveCover(const FCoverModel& Model, FCoverPlan& Out, FString& OutCode, FSt
         return false;
     }
     Out.bOptimal = R.Status == McpCpSat::EStatus::Optimal;
-    Out.Objective = R.Objective / CostScale;
+    Out.Objective = R.Evaluate(Objective) / CostScale;
     Out.Side = R.True(Side) ? 1 : -1;
     Out.Setup.Init(INDEX_NONE, Model.Beats);
     for (int32 I = 0; I < Model.Covers.Num(); ++I)

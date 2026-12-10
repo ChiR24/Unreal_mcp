@@ -80,6 +80,7 @@ const testCases = [
     { path: `${R}.proof.asWritten`, equals: true, label: 'the written cameras judged' },
     { path: `${R}.setupsUsed`, gte: 2, label: 'more than one setup' },
     { path: `${R}.setupsUsed`, lte: BEATS.length, label: 'no more setups than beats' },
+    { path: `${R}.cuts`, equals: 2, label: 'cut only where a beat asks for another framing: to the hero close and back' },
     { path: `${R}.shots.0.camera`, includes: PREFIX, label: 'cameras spawned under the prefix' },
     { path: `${R}.undo.undoable`, equals: true, label: 'one undo step' },
     ...proved(R),
@@ -96,7 +97,7 @@ const testCases = [
   { scenario: 'ERROR: frames from a folder that is not there', toolName: 'manage_sequence', arguments: { action: 'audit_sequence', sequencePath: SEQ, checks: ['render'], framesDir: `{project_dir}/Saved/MCPTest/NoSuch_${ts}` }, expected: 'error|FRAMES_NOT_FOUND' },
   { scenario: 'READBACK: each cut renders from its own camera', toolName: 'manage_sequence', arguments: { action: 'audit_sequence', sequencePath: SEQ, checks: ['render'], framesDir: FRAMES }, expected: 'success', timeoutMs: 600000, assertions: [
     { path: `${R}.verdict`, equals: 'clean', label: 'every cut read back' },
-    { path: 'structuredContent.message', includes: '5 cut(s) read back from the render', label: 'all five cuts compared (the rows page past the first)' },
+    { path: 'structuredContent.message', includes: '3 cut(s) read back from the render', label: 'all three shots compared, the camera that plays twice both times' },
     { path: `${R}.defects`, equals: 0, label: 'no cut reads as another camera or differs' },
     { path: `${R}.renders.0.matched`, equals: true, label: 'the first cut is its own camera' },
     { path: `${R}.renders.0.frames`, length: 3, label: 'three frames of the cut judged' },

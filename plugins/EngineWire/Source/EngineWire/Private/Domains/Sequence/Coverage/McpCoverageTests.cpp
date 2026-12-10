@@ -10,8 +10,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpCoverageSolveTest, "EngineWire.Sequence.Cov
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 // The set cover on small instances with known answers: one setup that covers everything beats a setup per beat when
-// setups cost; the side of the line holds across beats; a cut the rules forbid is never made; an edit that would have to
-// cross is infeasible; a beat no setup covers is named.
+// setups cost; among edits of equal cost the one with the fewest cuts; the side of the line holds across beats; a cut
+// the rules forbid is never made; an edit that would have to cross is infeasible; a beat no setup covers is named.
 bool FMcpCoverageSolveTest::RunTest(const FString&)
 {
     using namespace McpCoverage;
@@ -40,6 +40,26 @@ bool FMcpCoverageSolveTest::RunTest(const FString&)
         M.SetupCost = 0.2;
         TestTrue(TEXT("cheap setups solve"), Solve(M, Plan, Code));
         TestEqual(TEXT("cheap setups: one per beat (0.6 against 1.7)"), Plan.Used.Num(), 3);
+    }
+    {
+        // A two-shot (0) that frames beats 0, 1, 3 and 4 as well as a close single (1) frames 0, 2 and 4: every edit on
+        // the two costs the same, and the one kept holds the two-shot rather than cutting to the single and back.
+        FCoverModel M;
+        M.Beats = 5;
+        M.Setups = 2;
+        M.SetupCost = 1.0;
+        for (const int32 B : {0, 1, 3, 4})
+        {
+            M.Covers.Add({B, 0, 0.0, 0});
+        }
+        for (const int32 B : {0, 2, 4})
+        {
+            M.Covers.Add({B, 1, 0.0, 0});
+        }
+        FCoverPlan Plan;
+        TestTrue(TEXT("tied edits solve"), Solve(M, Plan, Code));
+        TestTrue(TEXT("the fewest cuts: two-shot, two-shot, single, two-shot, two-shot"), Plan.Setup == TArray<int32>({0, 0, 1, 0, 0}));
+        TestTrue(TEXT("the objective is the edit's cost alone"), Plan.bOptimal && FMath::IsNearlyEqual(Plan.Objective, 2.0, 1e-6));
     }
     {
         FCoverModel M;
