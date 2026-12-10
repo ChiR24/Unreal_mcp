@@ -90,4 +90,14 @@ describe('actor finders keep a path-restricted caller inside its prefixes', () =
     expect(volumes).not.toContain('EndsWith(');
     expect(code('Domains/Performance/McpPerfActorMerge.cpp')).toContain('FindActorByNameInWorldForMcp(');
   });
+
+  it('set_property turns an actor name into a path only for an actor the caller may see', () => {
+    // McpActorAnsweringTo searches every level for every caller (spawn's name-taken check): resolved through it, a
+    // refused write named the full path of an actor in a level outside the caller's prefixes.
+    const refs = code('Domains/Property/McpPropActorRefs.cpp');
+    expect(refs).toContain('FindActorByNameInWorldForMcp(');
+    expect(refs).not.toContain('McpActorAnsweringTo(');
+    // A list element the engine's text import resolves after the loader refused it is held to the same rule.
+    expect(code('Foundation/BridgeHelpers/Properties/McpPropApplyArrays.h')).toContain(`${RULE}(Object)`);
+  });
 });
