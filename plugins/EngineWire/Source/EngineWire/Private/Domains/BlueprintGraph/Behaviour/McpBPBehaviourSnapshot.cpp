@@ -53,6 +53,7 @@ void SnapshotNode(UEdGraphNode& Node, FSnapshot& Out)
     State.EnabledState = Node.GetDesiredEnabledState();
     State.bUserSetEnabledState = Node.HasUserSetTheEnabledState();
     State.bCommentBubbleVisible = Node.bCommentBubbleVisible != 0;
+    State.Variable = Detail::VariableOf(Node);
     for (UEdGraphPin* Pin : Node.Pins)
     {
         if (!Pin)
@@ -166,8 +167,8 @@ void Restore(UBlueprint* Blueprint, const FSnapshot& Before, const TSharedPtr<FJ
             }
         }
     }
-    // The then_N pin a hook added to an event hub that was already there. Pin ids
-    // survive node reconstruction, so an id missing from the snapshot is a new pin.
+    // A pin added to a node that was already there: the then_N a hook took on an event hub, a case a write gave a kept
+    // switch. Pin ids survive node reconstruction, so an id missing from the snapshot is a new pin.
     TSet<FGuid> PinIds;
     for (const FPinState& State : Before.Pins)
     {
@@ -175,13 +176,7 @@ void Restore(UBlueprint* Blueprint, const FSnapshot& Before, const TSharedPtr<FJ
     }
     for (const TPair<FGuid, UEdGraphNode*>& Pair : Live)
     {
-        for (UEdGraphPin* Pin : TArray<UEdGraphPin*>(Pair.Value->Pins))
-        {
-            if (Pin && Pair.Value->NodeComment == HubTag && !PinIds.Contains(Pin->PinId))
-            {
-                Pair.Value->RemovePin(Pin);
-            }
-        }
+        RemoveGrownPins(*Pair.Value, PinIds);
     }
     // Links first: linking a ghost event makes it a real node and clears its
     // comment, and the node states below put that back.
@@ -211,6 +206,7 @@ void Restore(UBlueprint* Blueprint, const FSnapshot& Before, const TSharedPtr<FJ
             (*Node)->NodeComment = State.Comment;
             (*Node)->SetEnabledState(State.EnabledState, State.bUserSetEnabledState);
             (*Node)->bCommentBubbleVisible = State.bCommentBubbleVisible;
+            RestoreVariable(**Node, State);
         }
     }
     for (int32 Index = Blueprint->NewVariables.Num() - 1; Index >= 0; --Index)
@@ -240,19 +236,28 @@ void Restore(UBlueprint* Blueprint, const FSnapshot& Before, const TSharedPtr<FJ
     }
     FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
     TSharedPtr<FJsonObject> After = MakeShared<FJsonObject>();
+    After->SetObjectField(TEXT("undo"), MakeShared<FJsonObject>()); // the compile fills it when it clears the history
     FString FirstError;
     McpCompileBlueprintWithDiagnostics(Blueprint, After, FirstError, 6);
+    // That compile clears the editor's undo history when it holds an object of a class the compile replaced (McpBPDiag.h):
+    // the reply says so, as a write's own compile does.
+    if (After->HasField(TEXT("undoBufferReset")))
+    {
+        Report->SetBoolField(TEXT("undoBufferReset"), true);
+        Report->SetObjectField(TEXT("undo"), After->GetObjectField(TEXT("undo")));
+    }
+    After->RemoveField(TEXT("undo"));
     Report->SetObjectField(TEXT("afterRollback"), After);
     Report->SetBoolField(TEXT("rolledBack"), true);
 }
 } // namespace Detail
 
 FString UndoBatch(UBlueprint* Blueprint, const FSnapshot& Before, const TArray<TSharedPtr<FJsonValue>>& Steps,
-                  TArray<TSharedPtr<FJsonValue>>& Results)
+                  TArray<TSharedPtr<FJsonValue>>& Results, const TSharedPtr<FJsonObject>& Report)
 {
     const int32 FailedIndex = FMath::Max(Results.Num() - 1, 0);
     Results.RemoveAt(0, FailedIndex); // success rows naming nodes the undo removed
-    Detail::Restore(Blueprint, Before, MakeShared<FJsonObject>());
+    Detail::Restore(Blueprint, Before, Report.IsValid() ? Report : TSharedPtr<FJsonObject>(MakeShared<FJsonObject>()));
     if (!Before.bPackageDirty)
     {
         SaveLoadedAssetThrottled(Blueprint, true); // a package that was already dirty keeps its unsaved work unsaved

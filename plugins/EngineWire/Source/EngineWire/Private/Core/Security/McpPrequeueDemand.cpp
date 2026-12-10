@@ -90,9 +90,17 @@ void ReadPolicy(const FMcpCapabilityRecord& Record, EMcpCapabilityScope& OutScop
 	}
 }
 
+// A parameter sent as nothing asks for nothing: false (replace false removes no node), null, or an empty list or object
+// (save_recipe's destructive [] lists no step). Any other value asks, a string or a number included, so "false" does.
+bool AsksFor(const TSharedPtr<FJsonValue>& Sent)
+{
+	return Sent.IsValid() && Sent->Type != EJson::Null && !(Sent->Type == EJson::Boolean && !Sent->AsBool()) &&
+		!(Sent->Type == EJson::Array && Sent->AsArray().Num() == 0) && !(Sent->Type == EJson::Object && Sent->AsObject()->Values.Num() == 0);
+}
+
 // A parameter the record lists under policy.raisedBy turns the call into more than its own scope: sample_motion
-// watches (read), but its inputs press keys in the game, and Escape stops Play. Sending one demands that scope as
-// well as the record's own (CheckScope needs every one). Presence counts, an empty value included.
+// watches (read), but its inputs press keys in the game, and Escape stops Play. Sending one that asks for something
+// (AsksFor) demands that scope as well as the record's own (CheckScope needs every one).
 void RaiseForPayload(const FMcpCapabilityRecord& Record, const TSharedPtr<FJsonObject>& Payload,
                      TArray<EMcpCapabilityScope>& OutAlsoRequired)
 {
@@ -104,10 +112,7 @@ void RaiseForPayload(const FMcpCapabilityRecord& Record, const TSharedPtr<FJsonO
 	}
 	for (const auto& Pair : (*RaisedBy)->Values)
 	{
-		if (!Payload->HasField(FString(*Pair.Key)))
-		{
-			continue;
-		}
+		if (!AsksFor(Payload->TryGetField(FString(*Pair.Key)))) continue;
 		// An unreadable entry demands Admin, as an unknown scope string does.
 		FString ScopeText;
 		OutAlsoRequired.AddUnique(Pair.Value.IsValid() && Pair.Value->TryGetString(ScopeText)
@@ -118,7 +123,7 @@ void RaiseForPayload(const FMcpCapabilityRecord& Record, const TSharedPtr<FJsonO
 
 // A parameter the record lists under policy.consentRaisedBy raises the consent the call needs: sample_motion's calls
 // run functions as call_actor_function does, so they need its elevated grant. An entry that is no mode demands elevated.
-// A parameter sent empty (null, an empty list or object) asks for nothing: save_recipe's destructive [] lists no step.
+// A parameter sent as nothing (AsksFor) raises nothing.
 void RaiseConsentForPayload(const FMcpCapabilityRecord& Record, const TSharedPtr<FJsonObject>& Payload, FString& InOutConsent,
                             FString& OutRaisedBy)
 {
@@ -127,10 +132,7 @@ void RaiseConsentForPayload(const FMcpCapabilityRecord& Record, const TSharedPtr
 	for (const auto& Pair : (*RaisedBy)->Values)
 	{
 		FString Mode;
-		const TSharedPtr<FJsonValue> Sent = Payload->TryGetField(FString(*Pair.Key));
-		if (!Sent.IsValid() || Sent->Type == EJson::Null) continue;
-		if (Sent->Type == EJson::Array && Sent->AsArray().Num() == 0) continue;
-		if (Sent->Type == EJson::Object && Sent->AsObject()->Values.Num() == 0) continue;
+		if (!AsksFor(Payload->TryGetField(FString(*Pair.Key)))) continue;
 		if (!Pair.Value.IsValid() || Pair.Value->Type != EJson::String || !Pair.Value->TryGetString(Mode)) Mode = TEXT("elevated");
 		if (ConsentStrictness(Mode) > ConsentStrictness(InOutConsent)) { InOutConsent = Mode; OutRaisedBy = FString(*Pair.Key); }
 	}

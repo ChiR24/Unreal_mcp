@@ -149,7 +149,12 @@ Full negotiation and header-guard behavior: [`protocol.md`](protocol.md).
 A consent grant from `describe` carries a single-use `nonce`, minted for that
 capability and required: the same grant sent again is refused with
 `CONSENT_REUSED`, and a grant whose nonce this server did not mint for the
-capability (missing, made up, or too old) with `CONSENT_NOT_ISSUED`. A call
+capability (missing, made up, or too old) with `CONSENT_NOT_ISSUED`. Nonces
+live in the editor's memory, so an editor restart ends every grant; the refusal
+says which case it is (no nonce, minted for another capability, minted before
+the editor last started, no longer held, never minted here), and every consent
+refusal's `nextCall` is the small `describe { capability, param }` for the
+capability that was sent (`McpConsentLedger.cpp`). A call
 refused before its handler runs (an unmet `options.require`, a dialog in the
 way) gets its grant back; once the handler starts, the grant is spent whatever
 the call answers. A fresh grant needs no full contract: `describe { capability,
@@ -220,7 +225,7 @@ still warming or failed to load).
 A request of five words or more, one that describes what it wants rather than
 naming it, takes the reranker's own weights for such requests, which lean more
 on the encoder's cosine and less on the match rules.
-A request of four words or more whose hybrid ranking is unsure of its first
+A request of three words or more whose hybrid ranking is unsure of its first
 record is then read once more: a small cross-encoder
 (ms-marco-MiniLM-L-6-v2 tuned for this catalogue, int8, in the same folder)
 reads the request beside each of the hybrid ranking's first ten records and its
@@ -440,7 +445,15 @@ limit.
 characters, for a client with a small context. Over it, the reply shrinks in a
 fixed order: its `details` and `examples` go (unless its output contract
 requires them), then its largest list goes out a page at a time (the `page`
-block's `nextCall` reads on, so nothing is lost). When one item alone is too
+block's `nextCall` reads on, so nothing is lost). When the other lists alone are
+still too large (a material's `parameters`, `expressions` and `connections`
+together), every top-level list goes out in turn, in the reply's own order: each
+page carries every list, empty where the page has none of its rows, and the
+`page` block's `lists` gives each one's `field`, `offset`, `returned` and
+`total`, while `field`, `offset`, `returned` and `total` name the first list the
+page has rows of. A list the output schema holds to a length (a `[width, height]`
+pair) is never cut: it comes whole on every page, as every other field does. The
+same holds for a reply over the 100k safety limit. When one item alone is too
 large for a page, its longest strings are cut to 4000, 1000 or 200 characters,
 each ending with how many characters were cut, and the cut reply is paged. The
 reply's `cuts` names every step taken. A reply that cannot fit is
@@ -534,7 +547,7 @@ wrapper flattened (top-level keys win) and the control fields `action`,
 | `UNDECLARED_PARAMETER`, `MISSING_REQUIRED_PARAMETER`, `INVALID_PARAMETER_VALUE` | schema validation |
 | `NOT_CONNECTED` | the editor is unreachable |
 | `TOKEN_REFUSED` | the stdio proxy: the editor runs and refused its capability token (HTTP 401); the text names the token sent and where it came from |
-| `UNREAL_EXECUTION_ERROR` (or the handler's own code), `OUTPUT_SCHEMA_VIOLATION`, `RESULT_TOO_LARGE` | dispatch and output validation; a result over 100k chars whose size is one top-level list comes in pages instead (over about 5,000 when the call sets no `maxReplyChars`), each reply's `page.nextCall` reading the next |
+| `UNREAL_EXECUTION_ERROR` (or the handler's own code), `OUTPUT_SCHEMA_VIOLATION`, `RESULT_TOO_LARGE` | dispatch and output validation; a result over 100k chars comes in pages instead, its largest top-level list or every list in turn (over about 5,000 when the call sets no `maxReplyChars` and its size is one list), each reply's `page.nextCall` reading the next |
 | `PAGE_CURSOR_EXPIRED`, `PAGE_CURSOR_MISMATCH` | `options.pageCursor` unread for 5 minutes or never issued; or sent with another capability or params |
 | `DIRECT_TOOL_CALL_REMOVED` | a `tools/call` on a name other than `unreal` and `unreal_look` |
 

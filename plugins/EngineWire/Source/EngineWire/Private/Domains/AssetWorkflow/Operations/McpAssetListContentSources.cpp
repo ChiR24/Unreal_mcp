@@ -3,9 +3,12 @@
 #include "EngineWireSubsystem.h"
 #include "Domains/AssetWorkflow/Operations/McpAssetContentSourceRoots.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "McpFabProvider.h"
 
 #include "Dom/JsonObject.h"
 #include "HAL/FileManager.h"
+#include "HAL/PlatformMisc.h"
+#include "Interfaces/IPluginManager.h"
 
 namespace
 {
@@ -56,6 +59,64 @@ TSharedPtr<FJsonObject> DescribeEntry(const FContentSourceEntry& Entry, bool bIn
 		Json->SetNumberField(TEXT("packageCount"), PackageCount);
 	}
 	return Json;
+}
+
+/**
+ * Where the store plugin that holds Module stands in this editor. The provider only says whether EngineWire can call
+ * the module now, which is false for a plugin that is absent, installed but not enabled, or enabled but out of the
+ * reach of this EngineWire build; the plugin list tells those apart.
+ */
+FString StorePluginState(const TCHAR* Store, const FName Module)
+{
+	for (const TSharedRef<IPlugin>& Plugin : IPluginManager::Get().GetDiscoveredPlugins())
+	{
+		if (!Plugin->GetDescriptor().Modules.ContainsByPredicate([Module](const FModuleDescriptor& M) { return M.Name == Module; }))
+		{
+			continue;
+		}
+		return Plugin->IsEnabled()
+			? FString::Printf(TEXT("The %s plugin is enabled, but this EngineWire build cannot reach it (EngineWireFab was built without it or is not loaded)"), Store)
+			: FString::Printf(TEXT("The %s plugin (%s) is installed but not enabled in this editor"), Store, *Plugin->GetName());
+	}
+	return FString::Printf(TEXT("This editor has no %s plugin"), Store);
+}
+
+/**
+ * Why a root's directory is not on this machine, from what this editor can check: an override that names nothing,
+ * a store plugin that is absent, not enabled or out of reach, or an install that leaves the folder out. A caller
+ * that cannot look at the disk otherwise cannot tell a wrong path from content that was never there.
+ */
+FString MissingRootReason(const FString& Root, const FString& Dir)
+{
+	const TCHAR* Override = Root == TEXT("fabLibrary") ? TEXT("MCP_FAB_LIBRARY_DIR")
+		: Root == TEXT("megascansLibrary") ? TEXT("MCP_MEGASCANS_LIBRARY_DIR") : nullptr;
+	if (Override && !FPlatformMisc::GetEnvironmentVariable(Override).IsEmpty())
+	{
+		return FString::Printf(TEXT("%s names %s, which does not exist."), Override, *Dir);
+	}
+	const IMcpFabProvider* Provider = GetMcpFabProvider();
+	if (Root == TEXT("fabLibrary"))
+	{
+		return Provider && Provider->IsFabAvailable()
+			? FString::Printf(TEXT("Fab has downloaded nothing to this machine yet: its cache folder %s does not exist."), *Dir)
+			: FString::Printf(TEXT("%s, so EngineWire downloads no Fab content here, and there is no Fab cache folder at %s. Set MCP_FAB_LIBRARY_DIR to a folder of Fab packs downloaded elsewhere to use them here."),
+				*StorePluginState(TEXT("Fab"), TEXT("Fab")), *Dir);
+	}
+	if (Root == TEXT("megascansLibrary"))
+	{
+		const FString Lead = Provider && Provider->IsMegascansAvailable()
+			? FString(TEXT("Nothing has been downloaded with Quixel Bridge here:"))
+			: StorePluginState(TEXT("Quixel Bridge"), TEXT("MegascansPlugin")) + TEXT(", and there is");
+		return FString::Printf(TEXT("%s no Quixel Bridge library at %s. Set MCP_MEGASCANS_LIBRARY_DIR when one is elsewhere."), *Lead, *Dir);
+	}
+	if (Root == TEXT("engineTemplates") || Root == TEXT("engineFeaturePacks"))
+	{
+		const FString Leaf = Root == TEXT("engineTemplates") ? TEXT("Templates") : TEXT("FeaturePacks");
+		return FString::Printf(TEXT("This engine install has no %s folder (looked in %s and %s): engines built from source or for containers often leave it out."),
+			*Leaf, *FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::EngineDir(), Leaf)), *Dir);
+	}
+	return Root == TEXT("projectPlugins") ? FString(TEXT("This project has no Plugins folder."))
+		: FString::Printf(TEXT("%s does not exist."), *Dir);
 }
 
 void CollectSubdirectories(const FString& RootDir, TArray<FString>& OutNames)
@@ -118,12 +179,14 @@ bool UEngineWireSubsystem::HandleListContentSources(
   TArray<FContentSourceEntry> Entries;
   TSharedPtr<FJsonObject> RootDirs = MakeShared<FJsonObject>();
   TArray<TSharedPtr<FJsonValue>> MissingRoots;
+  TSharedPtr<FJsonObject> MissingReasons = MakeShared<FJsonObject>();
 
   for (const FString &Root : Roots) {
     const FString RootDir = McpContentSources::ResolveRootDir(Root);
     RootDirs->SetStringField(Root, RootDir);
     if (!IFileManager::Get().DirectoryExists(*RootDir)) {
       MissingRoots.Add(MakeShared<FJsonValueString>(Root));
+      MissingReasons->SetStringField(Root, MissingRootReason(Root, RootDir));
       continue;
     }
 
@@ -183,10 +246,12 @@ bool UEngineWireSubsystem::HandleListContentSources(
   Result->SetNumberField(TEXT("nextOffset"), bHasMore ? End : -1);
   Result->SetObjectField(TEXT("rootDirectories"), RootDirs);
   Result->SetArrayField(TEXT("missingRoots"), MissingRoots);
-  SendAutomationResponse(
-      Socket, RequestId, true,
-      FString::Printf(TEXT("Returned %d of %d content source(s) across %d root(s)."),
-                      Sources.Num(), Entries.Num(), Roots.Num()),
-      Result);
+  FString Message = FString::Printf(TEXT("Returned %d of %d content source(s) across %d root(s)."),
+                                    Sources.Num(), Entries.Num(), Roots.Num());
+  if (MissingRoots.Num() > 0) {
+    Result->SetObjectField(TEXT("missingRootReasons"), MissingReasons);
+    Message += FString::Printf(TEXT(" %d root(s) are not on this machine: missingRootReasons says why."), MissingRoots.Num());
+  }
+  SendAutomationResponse(Socket, RequestId, true, Message, Result);
   return true;
 }

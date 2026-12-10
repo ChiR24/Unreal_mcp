@@ -135,7 +135,9 @@ FMcpAuthorizationDecision AuthorizeWithDemand(
 		if (Nonce == EMcpConsentNonce::NotIssued)
 		{
 			FMcpAuthorizationDecision NotIssued = FMcpAuthorizationDecision::Deny(McpAuthorizationCodes::ConsentNotIssued,
-				TEXT("This consent grant's nonce was not minted by describe for this capability (missing, made up, or too old). Run describe for the capability and send its consentGrant back unchanged, nonce included."));
+				FString::Printf(TEXT("This consent grant's nonce was not minted by describe for '%s'. %s Run describe for the capability "
+					"(with param, the reply is small) and send its consentGrant back unchanged, nonce included."),
+					*Demand.CapabilityId, *FMcpConsentLedger::Get().WhyNotIssued(Grant.ConsentNonce, Demand.CapabilityId)));
 			NotIssued.ConsentScope = Demand.ConsentMode;
 			return NotIssued;
 		}

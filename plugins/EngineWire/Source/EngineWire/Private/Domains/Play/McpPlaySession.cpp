@@ -22,9 +22,6 @@ namespace McpPlaySession
 {
 namespace
 {
-// The session's game instance, not its world: a level change inside the session (a restart, an OpenLevel) makes a new
-// world, while the game instance lives from Play's start to its end.
-TWeakObjectPtr<UGameInstance> GStarted;
 double GPlayLogSince = -1.0;
 FDelegateHandle GPreBeginPie;
 }
@@ -245,16 +242,6 @@ bool RequestPlayInWindow(const FString& WindowSize, FString& OutError)
     Params.EditorPlaySettings = Settings; // no DestinationSlateViewport: the session opens its own window
     GEditor->RequestPlaySession(Params);
     return true;
-}
-
-void NoteStarted(UWorld* PlayWorld)
-{
-    GStarted = PlayWorld ? PlayWorld->GetGameInstance() : nullptr;
-}
-
-bool StartedByMcp(const UWorld* PlayWorld)
-{
-    return PlayWorld && PlayWorld->GetGameInstance() && GStarted.Get() == PlayWorld->GetGameInstance();
 }
 
 APawn* ResolvePawn(UWorld* World, const FString& Name)

@@ -84,7 +84,7 @@ void AddTransform(const TSharedPtr<FJsonObject>& Row, const FTransform& From, co
     }
 }
 
-TSharedPtr<FJsonObject> JournalRow(const FJournalEntry& Entry)
+TSharedPtr<FJsonObject> JournalRow(const FJournalEntry& Entry, uint64 After)
 {
     TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
     Row->SetStringField(TEXT("object"), JournalObjectName(Entry));
@@ -94,6 +94,7 @@ TSharedPtr<FJsonObject> JournalRow(const FJournalEntry& Entry)
         JournalWords(Entry.Events, JournalEventWords, UE_ARRAY_COUNT(JournalEventWords))));
     Row->SetArrayField(TEXT("by"), McpHandlerUtils::ToJsonStringArray(
         JournalWords(Entry.By, JournalByWords, UE_ARRAY_COUNT(JournalByWords))));
+    AddClientFields(Row, Entry, After);
     if (Entry.Properties.Num() > 0)
     {
         TArray<FString> Properties;
@@ -202,7 +203,7 @@ bool HandleChangesSince(UEngineWireSubsystem& Subsystem, const FString& RequestI
     TArray<TSharedPtr<FJsonValue>> Rows;
     for (int32 Index = First; Index < End; ++Index)
     {
-        Rows.Add(MakeShared<FJsonValueObject>(JournalRow(*Changed[Index])));
+        Rows.Add(MakeShared<FJsonValueObject>(JournalRow(*Changed[Index], After)));
     }
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     Result->SetStringField(TEXT("cursor"), JournalCursor(bTruncated ? Changed[End - 1]->LastSeq : State.Seq));

@@ -750,7 +750,7 @@ export const PLAIN_PROBE: readonly PlainProbeCase[] = [
   { query: 'build the navmesh', accepted: ['manage_ai.configure_navigation'] },
   { query: 'ai patrol', accepted: ['blueprint.add_behaviour', 'manage_ai.compile_stealth'] },
   { query: 'check performance', accepted: ['inspect.get_stats'] },
-  { query: 'fix foot sliding', accepted: ['animation_physics.auto_blend_space'] },
+  { query: 'fix foot sliding', accepted: ['animation_physics.auto_blend_space', 'animation_physics.compile_foot_lock'] },
   { query: 'make the metal shiny', accepted: ['material.create_material'] },
   { query: 'emissive glow', accepted: ['material.create_material'] },
   { query: 'spawn sparks', accepted: ['manage_effect.create_effect'] },

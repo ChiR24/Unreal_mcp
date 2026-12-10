@@ -6,6 +6,7 @@
 #include "UObject/WeakObjectPtrTemplates.h"
 
 class AActor;
+class FJsonObject;
 class FProperty;
 class UObject;
 class UWorld;
@@ -41,6 +42,14 @@ struct FJournalValue
     bool bTo = false;
 };
 
+/** A client whose calls through this server changed an object: its principal's identity, and its latest change. */
+struct FJournalClient
+{
+    FString Identity;
+    FString LastAction;
+    uint64 LastSeq = 0;
+};
+
 /** One changed object: a level actor, or an asset or level package by name. Every change to it merges here. */
 struct FJournalEntry
 {
@@ -61,6 +70,10 @@ struct FJournalEntry
     bool bStart = false;
     uint64 LastSeq = 0;
     uint64 LastUserSeq = 0;
+    /** The clients whose calls changed it (at most 8, the oldest given up), each with its latest change. */
+    TArray<FJournalClient> Clients;
+    /** An actor's package when the journal first saw it (a World Partition actor's own): a deleted actor's stays known. */
+    FName Package;
 };
 
 struct FJournalState
@@ -73,6 +86,8 @@ struct FJournalState
     /** Level actors, and every package already judged (INDEX_NONE: not journalled), by object. */
     TMap<FObjectKey, int32> ByObject;
     TMap<FName, int32> ByPackage;
+    /** The change each package was last saved or opened (as a level) at: what changed in it after that is unsaved. */
+    TMap<FName, uint64> CleanByPackage;
     int32 RequestDepth = 0;
     FString RequestId;
     FString Action;
@@ -96,6 +111,19 @@ FJournalEntry& Touch(int32 Index, uint8 Event);
  * told what changed outside its prefixes.
  */
 bool CallerMaySee(const FJournalEntry& Entry);
+/**
+ * A change by a call through this server (McpChangeJournalClients.cpp): Action among the entry's actions, and the active
+ * request's client with this change as its latest.
+ */
+void NoteCaller(FJournalEntry& Entry, const FString& Action);
+/** Package was saved, or opened as a level, just now: nothing changed in it so far is unsaved. */
+void NoteClean(FName Package);
+/** The change Package was last saved or opened at (0: neither since the editor started). */
+uint64 CleanSeqOf(FName Package);
+/** A renamed asset's unsaved changes move with it: From's clients and user change after After join Into. */
+void CarryClients(FJournalEntry& Into, const FJournalEntry& From, uint64 After);
+/** A changes_since row's clients (identities of those that changed it after After) and byYou (whether the asking client is one). */
+void AddClientFields(const TSharedPtr<FJsonObject>& Row, const FJournalEntry& Entry, uint64 After);
 /** Content a caller can name: not the engine's, a script, a temporary or an in-memory package, nor one actor's package. */
 bool IsJournalledPackage(const FString& Name);
 /** Drops the rows of World's actors: every one of them was made by the level opening. */

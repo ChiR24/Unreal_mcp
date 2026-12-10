@@ -49,7 +49,8 @@ export const CONTENT_SOURCE_RECORDS: readonly RecordSpec[] = [
       // Keyed by root token, so the property set is the root list rather than a
       // fixed shape.
       rootDirectories: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'Absolute directory each root token resolved to, so an operator can confirm where the Bridge library was found.' },
-      missingRoots: arr('Root tokens whose directory does not exist on this machine.')
+      missingRoots: arr('Root tokens whose directory does not exist on this machine.'),
+      missingRootReasons: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'Present when a root is missing: why, keyed by root token. It says when this editor has no Fab or Quixel Bridge plugin, when the engine install has no Templates or FeaturePacks folder, and when MCP_FAB_LIBRARY_DIR or MCP_MEGASCANS_LIBRARY_DIR names a folder that does not exist, so a caller can tell a wrong path from content that is not on this machine.' }
     }, ['success']),
     READ, READ_POLICY, MEDIUM,
     { dispatchAction: 'list_content_sources', 

@@ -3,6 +3,11 @@
 #include "Algo/AllOf.h"
 #include "EdGraph/EdGraph.h"
 #include "EdGraphSchema_K2.h"
+#include "Editor.h"
+#include "Engine/Blueprint.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/Actor.h"
 #include "K2Node_AddPinInterface.h"
 #include "K2Node_Variable.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
@@ -236,7 +241,7 @@ UEdGraphPin* FTranspiler::MakeLiteral(const FSExpr& Value)
     }
     return Outs.Num() > 0 ? Outs[0] : nullptr;
 }
-TSharedPtr<FJsonObject> PlayCheck(const TArray<FSExpr>& Forms, int32 Instances, const FString& SpawnClass)
+TSharedPtr<FJsonObject> PlayCheck(const TArray<FSExpr>& Forms, const UBlueprint* Blueprint)
 {
     TArray<FString> Expect;
     TFunction<void(const FSExpr&)> Walk = [&](const FSExpr& E) {
@@ -253,6 +258,15 @@ TSharedPtr<FJsonObject> PlayCheck(const TArray<FSExpr>& Forms, int32 Instances, 
         if (Form.Items.Num() > 0 && Form.Items[0].Text == TEXT("event")) Walk(Form);
     }
     if (Expect.Num() == 0) return nullptr;
+    // The Blueprint's actors in the open level: with none, an actor Blueprint is spawned into the Play world for the check.
+    UClass* Class = Blueprint ? Blueprint->GeneratedClass.Get() : nullptr;
+    const FString SpawnClass = Class && Class->IsChildOf(AActor::StaticClass()) ? Blueprint->GetPathName() : FString();
+    UWorld* EditorWorld = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+    int32 Instances = 0;
+    if (EditorWorld && !SpawnClass.IsEmpty())
+    {
+        for (TActorIterator<AActor> It(EditorWorld, TSubclassOf<AActor>(Class)); It; ++It) ++Instances;
+    }
     TSharedPtr<FJsonObject> Params = MakeShared<FJsonObject>();
     Params->SetArrayField(TEXT("assertions"), McpHandlerUtils::ToJsonStringArray(Expect));
     // With no instance placed, the check brings one into the Play world alone: placing one was a level edit that a task

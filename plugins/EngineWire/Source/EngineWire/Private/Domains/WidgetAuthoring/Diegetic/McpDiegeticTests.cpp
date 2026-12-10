@@ -64,8 +64,16 @@ bool FMcpDiegeticTest::RunTest(const FString &) {
   const TSharedPtr<FJsonObject> Recipe = McpDiegetic::Recipe(Spec, FOptics(), 1.25);
   const TArray<TSharedPtr<FJsonValue>> *Vars = nullptr;
   TestTrue(TEXT("the recipe is tagged for its component"), Recipe->GetStringField(TEXT("tag")) == TEXT("DiegeticNamePlate"));
-  TestTrue(TEXT("its variables are named for it"), Recipe->TryGetArrayField(TEXT("variables"), Vars) && Vars->Num() == 7 &&
+  TestTrue(TEXT("its variables are named for it"), Recipe->TryGetArrayField(TEXT("variables"), Vars) && Vars->Num() == 8 &&
                                                        (*Vars)[0]->AsObject()->GetStringField(TEXT("variableName")) == TEXT("NamePlateReadDistance"));
+  // The last says which space the panel draws in (0 world, 1 screen): the fade picks the tint or the render opacity by it.
+  TestTrue(TEXT("a world panel's space is 0"), Vars && Vars->Num() == 8 &&
+                                                   (*Vars)[7]->AsObject()->GetStringField(TEXT("variableName")) == TEXT("NamePlateSpace") &&
+                                                   (*Vars)[7]->AsObject()->GetStringField(TEXT("defaultValue")) == TEXT("0"));
+  Spec.bScreen = true;
+  const TSharedPtr<FJsonObject> Screen = McpDiegetic::Recipe(Spec, FOptics(), 1.0);
+  TestTrue(TEXT("a screen panel's space is 1"), Screen->TryGetArrayField(TEXT("variables"), Vars) && Vars->Num() == 8 &&
+                                                    (*Vars)[7]->AsObject()->GetStringField(TEXT("defaultValue")) == TEXT("1"));
   return true;
 }
 #endif

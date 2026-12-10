@@ -1,5 +1,5 @@
 {
-"about": "Held-out search requests: never used to fit a weight, choose a constant or edit a label. Written by a different model and prompt from the training requests, one request in the user's words per capability case; accepted lists every capability that does the whole job. Measured by EngineWire.Gateway.SearchHeldOut.",
+"about": "Held-out search requests: never used to fit a weight, choose a constant or edit a label. The one exception is a capability added after the set was written: it joins a request's accepted list only when two judges, each working alone from the request, its accepted list and the new records' text, never from search results, both say it does the whole job. Every new capability is judged against every request; acceptedLater names each such label and the pack that added it. Written by a different model and prompt from the training requests, one request in the user's words per capability case; accepted lists every capability that does the whole job. Measured by EngineWire.Gateway.SearchHeldOut.",
 "requests": [
 {
 "query": "I'm about to change a bunch of assets in our shared project and want to reserve all the files involved so nobody else can touch them, and if any can't be reserved I want none grabbed.",
@@ -942,7 +942,14 @@
 "query": "I moved some ledges around and I'm worried the character can no longer jump up to the pickups or the finish line.",
 "accepted": [
 "manage_ai.prove_reachable",
-"manage_ai.verify_traversal"
+"manage_ai.verify_traversal",
+"animation_physics.audit_physics_puzzle"
+],
+"acceptedLater": [
+{
+"capability": "animation_physics.audit_physics_puzzle",
+"pack": "physics"
+}
 ]
 },
 {
@@ -1017,7 +1024,14 @@
 {
 "query": "Fix my character's skinning",
 "accepted": [
-"animation_physics.edit_skin_weights"
+"animation_physics.edit_skin_weights",
+"animation_physics.solve_skin_weights"
+],
+"acceptedLater": [
+{
+"capability": "animation_physics.solve_skin_weights",
+"pack": "character"
+}
 ]
 },
 {
@@ -2491,14 +2505,28 @@
 "query": "Can my character make these jumps?",
 "accepted": [
 "manage_ai.prove_reachable",
-"manage_ai.verify_traversal"
+"manage_ai.verify_traversal",
+"animation_physics.audit_physics_puzzle"
+],
+"acceptedLater": [
+{
+"capability": "animation_physics.audit_physics_puzzle",
+"pack": "physics"
+}
 ]
 },
 {
 "query": "I built a platforming section and want to confirm the player can actually reach every ledge with their current jump height, speed, and gravity.",
 "accepted": [
 "manage_ai.prove_reachable",
-"manage_ai.verify_traversal"
+"manage_ai.verify_traversal",
+"animation_physics.audit_physics_puzzle"
+],
+"acceptedLater": [
+{
+"capability": "animation_physics.audit_physics_puzzle",
+"pack": "physics"
+}
 ]
 },
 {
@@ -3977,13 +4005,27 @@
 {
 "query": "Set up a control rig",
 "accepted": [
-"animation_physics.create_control_rig"
+"animation_physics.create_control_rig",
+"animation_physics.assemble_modular_rig"
+],
+"acceptedLater": [
+{
+"capability": "animation_physics.assemble_modular_rig",
+"pack": "character"
+}
 ]
 },
 {
 "query": "I want to animate my character with IK handles and custom controls instead of baked clips, so I need a fresh rig made for its mesh.",
 "accepted": [
-"animation_physics.create_control_rig"
+"animation_physics.create_control_rig",
+"animation_physics.assemble_modular_rig"
+],
+"acceptedLater": [
+{
+"capability": "animation_physics.assemble_modular_rig",
+"pack": "character"
+}
 ]
 },
 {
@@ -4334,7 +4376,14 @@
 {
 "query": "My character's skeleton has no collision shapes or joints, so when it falls it just stays stiff instead of flopping around.",
 "accepted": [
-"animation_physics.edit_physics_asset"
+"animation_physics.edit_physics_asset",
+"animation_physics.compile_ragdoll"
+],
+"acceptedLater": [
+{
+"capability": "animation_physics.compile_ragdoll",
+"pack": "character"
+}
 ]
 },
 {

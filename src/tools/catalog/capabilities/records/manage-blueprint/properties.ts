@@ -252,7 +252,7 @@ export const P = {
   right: N('Right margin in slate units.'),
   bottom: N('Bottom margin in slate units.'),
   // Ready-made HUD pieces (add_game_widget) and screens (create_widget_template)
-  title: S('Title text: the heading of a menu, credits screen or tracker.'),
+  title: S('Title text: the heading of a menu, settings, inventory, shop or credits screen, or a tracker.'),
   keyLabel: S('Key shown in the interaction prompt badge, such as E.'),
   items: { type: 'array', items: S('Row text.'), description: 'Rows the objective or quest tracker lists, top to bottom.' },
   maxVisibleObjectives: N('Rows the objective tracker shows (1-12, default 3); longer items lists are cut to this.'),

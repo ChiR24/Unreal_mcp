@@ -69,7 +69,7 @@ bool UEngineWireSubsystem::HandleControlEditorPlay(
       return WeakThis.IsValid();
     }
     // What drives the running game (playtest) drives only a session started here: one the user started may be played.
-    if (bStarted) { McpPlaySession::NoteStarted(World); }
+    if (bStarted) { McpPlaySession::NoteStarted(World, RequestId, TEXT("control_editor play")); }
     TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
     Resp->SetBoolField(TEXT("success"), bStarted);
     if (World) { Resp->SetStringField(TEXT("pieWorld"), World->GetOutermost()->GetName()); }

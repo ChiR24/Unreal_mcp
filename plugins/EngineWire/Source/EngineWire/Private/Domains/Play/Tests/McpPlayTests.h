@@ -198,8 +198,10 @@ bool IsRunning();
 
 /** Runs each spec in a Play session of its own on the open level, one after another, and calls OnDone on the game
  *  thread with a result for each. A spec of another level is not_run (the open level is never changed, so nothing
- *  unsaved is lost). Refused (OnDone not called, false with OutError) while Play runs or a run is going on. */
-bool Run(const TArray<FSpec>& Specs, TFunction<void(const TArray<FResult>&)> OnDone, FString& OutError);
+ *  unsaved is lost). Refused (OnDone not called, false with OutError) while Play runs or a run is going on. RequestId,
+ *  the call running them, is noted with each Play, so a call refused meanwhile is told whose Play it is. */
+bool Run(const TArray<FSpec>& Specs, TFunction<void(const TArray<FResult>&)> OnDone, FString& OutError,
+         const FString& RequestId = FString());
 
 /** control_editor run_play_tests, list_play_tests and delete_play_test. */
 bool HandleRun(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);

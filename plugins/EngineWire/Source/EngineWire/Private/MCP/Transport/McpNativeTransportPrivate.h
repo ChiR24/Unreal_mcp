@@ -75,7 +75,7 @@ inline FString McpRemoteClientRateKey(const FMcpCapabilityPrincipal& Principal)
 // or replays what the other started. A local caller's key is its identity, as before.
 inline FString McpNativeCallOwner(const FMcpCapabilityPrincipal& Principal)
 {
-    return Principal.bRemote ? TEXT("remote:") + Principal.Identity : Principal.Identity;
+    return McpCapabilityPrincipal::CallOwner(Principal);
 }
 
 // The principal the request this thread serves was resolved to, and the session it was checked against. While it is
