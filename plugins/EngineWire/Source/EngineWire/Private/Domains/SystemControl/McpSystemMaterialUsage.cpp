@@ -16,6 +16,8 @@
 #include "Engine/SkinnedAssetCommon.h"
 #endif
 #include "Engine/StaticMesh.h"
+#include "Engine/Level.h"
+#include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "HAL/FileManager.h"
 #include "Misc/OutputDevice.h"
@@ -227,6 +229,18 @@ TArray<TSharedPtr<FJsonValue>> McpMissingMaterialUsage(UObject *Asset)
         for (const FSkeletalMaterial &Slot : Skeletal->GetMaterials())
         {
             McpCheckUsage(Slot.MaterialInterface, McpSkeletalNeed, FString(), Out);
+        }
+    }
+    else if (const UWorld *Level = Cast<UWorld>(Asset))
+    {
+        // A map: what its placed actors draw (a PCG biome's or a foliage actor's instances appear nowhere else).
+        for (const AActor *Actor : Level->PersistentLevel ? Level->PersistentLevel->Actors : TArray<AActor *>())
+        {
+            TInlineComponentArray<UPrimitiveComponent *> Parts(Actor);
+            for (const UPrimitiveComponent *Part : Parts)
+            {
+                McpCheckComponent(Part, Actor->GetActorLabel() + TEXT(".") + Part->GetName(), Out);
+            }
         }
     }
     else if (const AActor *Actor = Cast<AActor>(Asset))

@@ -106,9 +106,9 @@ bool HandleWidgetAuthoringTheme(UEngineWireSubsystem &Bridge, const FString &Req
   }
   FSpec Spec;
   FTheme Theme;
-  bool bReused = false;
+  bool bReused = false, bDerived = false;
   if (Asset && !Algo::AnyOf(SpecFields, [&Payload](const TCHAR *Field) { return Payload->HasField(Field); })) {
-    bReused = ReadAsset(*Asset, Spec, Theme);
+    bReused = ReadAsset(*Asset, Spec, Theme, &bDerived);
     // Its scales are applied as they stand: one edited by hand off the shape it was written with is refused, not read.
     if (bReused && (Theme.TypeScale.Num() != 7 || Theme.SpacingScale.Num() == 0)) {
       return Fail(FString::Printf(TEXT("The theme Blueprint %s has %d type steps and %d spacing steps where compile_ui_theme writes 7 and 9: "
@@ -123,7 +123,8 @@ bool HandleWidgetAuthoringTheme(UEngineWireSubsystem &Bridge, const FString &Req
   if (!bReused && !Solve(Spec, Theme, Why)) {
     return Fail(FString::Printf(TEXT("No theme meets the contrast asked: %s"), *Why), TEXT("THEME_IMPOSSIBLE"));
   }
-  Asset = bReused ? Asset : WriteAsset(Bridge, RequestId, ThemePath, Spec, Theme, Why);
+  // A reused theme read with a family it lacked is written back whole, so widget graphs can read that family too.
+  Asset = bReused && !bDerived ? Asset : WriteAsset(Bridge, RequestId, ThemePath, Spec, Theme, Why);
   if (!Asset) {
     return Fail(FString::Printf(TEXT("The theme was solved but its Blueprint could not be written: %s"), *Why), TEXT("WRITE_FAILED"));
   }

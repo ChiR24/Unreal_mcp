@@ -74,6 +74,19 @@ bool FMcpLaneAgentsTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("bad: one without a lane"), Has(Problems, TEXT("no_lane"), 1));
 	TestTrue(TEXT("bad: one pair through each other"), Has(Problems, TEXT("overlap"), 1));
 
+	// A watch cut short (three samples, 1 s): a walker going one way at 150 cm/s is moving; one standing is stuck.
+	TArray<FSnapshot> Short;
+	for (int32 Step = 0; Step <= 2; ++Step)
+	{
+		FSnapshot& Snapshot = Short.AddDefaulted_GetRef();
+		Snapshot.Seconds = Step * 0.5;
+		Snapshot.Agents.Add(Agent(1, FVector(75.0 * Step, 0.0, 0.0), 1));
+		Snapshot.Agents.Add(Agent(2, FVector(0.0, 3000.0, 0.0), 2));
+	}
+	const TSharedPtr<FJsonObject> Brief = Judge(Short, 4, FJudgeOptions());
+	TestEqual(TEXT("short: the steady walker moves"), static_cast<int32>(Brief->GetNumberField(TEXT("moving"))), 1);
+	TestTrue(TEXT("short: the one standing is stuck"), Has(Brief, TEXT("stuck"), 1));
+
 	const TSharedPtr<FJsonObject> None = Judge({}, 4, FJudgeOptions());
 	TestTrue(TEXT("none: no agents"), Has(None, TEXT("no_agents"), 1));
 	return true;

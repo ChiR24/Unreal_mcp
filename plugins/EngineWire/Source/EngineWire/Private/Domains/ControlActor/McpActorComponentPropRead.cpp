@@ -53,13 +53,9 @@ bool UEngineWireSubsystem::HandleControlActorGetComponentProperty(
       return true;
     }
 
-    // CRITICAL FIX: Use FindComponentByName helper which supports fuzzy matching
-    // This handles cases where component names have numeric suffixes (e.g., "StaticMeshComponent0")
     Component = FindComponentByName(Actor, ComponentName);
     if (!Component) {
-      SendAutomationError(Socket, RequestId,
-          FString::Printf(TEXT("Component not found: %s on actor: %s"), *ComponentName, *ActorName),
-          TEXT("COMPONENT_NOT_FOUND"));
+      SendAutomationError(Socket, RequestId, McpNoComponentMessage(Actor, ComponentName), TEXT("COMPONENT_NOT_FOUND"));
       return true;
     }
   }

@@ -13,6 +13,8 @@ const MENU = `${DIR}/WBP_Menu`;
 const HUD = `${DIR}/WBP_Hud`;
 const THEME = `${DIR}/BP_UITheme`;
 const LIGHT = `${DIR}/BP_UIThemeLight`;
+const ART = `${DIR}/WBP_Art`;
+const LOOK = '/Engine/EngineMaterials/WorldGridMaterial';
 const R = 'structuredContent.result';
 const ruleClean = (prefix, rule) => ({ path: `${prefix}.rules.${rule}.failed`, equals: 0, label: `${rule} holds` });
 
@@ -86,6 +88,93 @@ const testCases = [
     { path: `${R}.rules.conformance.failed`, equals: 3, label: 'off the type scale, off the text colours, off the spacing scale' },
     { path: `${R}.rules.contrast.failed`, gte: 1, label: 'dark grey on the dark surface' },
     ruleClean(R, 'theme'),
+  ] },
+  // A screen drawn by art: a button and a panel whose looks are materials keep them (a tint would multiply the art),
+  // the navy ink label on the art button stays dark (OnPrimary, not the blue-green Accent its tint is nearest), a
+  // clear layout border stays clear, a glass panel keeps its opacity in Surface. A dark tab button is styled as the
+  // quiet Secondary family with a Text label, a clear hit area is left as it is, and dark ink over a picture (earlier
+  // in an Overlay, or under it in the canvas) stays dark as on art.
+  { scenario: 'Setup: a screen drawn by art', toolName: 'manage_blueprint', arguments: { action: 'create_widget_blueprint', widgetPath: ART }, expected: 'success' },
+  { scenario: 'Setup: its art button, art panel, layout border and glass panel', toolName: 'manage_blueprint', arguments: { action: 'add_panel_widget', widgetKind: 'widget_tree', widgetPath: ART, tree: {
+    type: 'VerticalBox', name: 'ArtStack', slot: { anchors: [0.5, 0.5, 0.5, 0.5], alignment: [0.5, 0.5], autoSize: true }, children: [
+      { type: 'Button', name: 'ArtButton', material: LOOK, children: [{ type: 'TextBlock', name: 'ArtLabel', text: 'BUY', fontSize: 24, color: [0.03, 0.03, 0.1, 1] }] },
+      { type: 'Border', name: 'ArtPanel', material: LOOK, padding: [8, 8, 8, 8], children: [{ type: 'TextBlock', name: 'ArtNote', text: 'New outfit', fontSize: 18, color: [1, 1, 1, 1] }] },
+      { type: 'Border', name: 'Spacer', color: [0, 0, 0, 0], padding: [8, 8, 8, 8], children: [{ type: 'TextBlock', name: 'SpacerNote', text: 'Season two', fontSize: 18, color: [0.9, 0.9, 0.9, 1] }] },
+      { type: 'Border', name: 'Glass', color: [0.2, 0.2, 0.25, 0.5], padding: [8, 8, 8, 8], children: [{ type: 'TextBlock', name: 'GlassNote', text: 'Ranked', fontSize: 18, color: [0.9, 0.9, 0.9, 1] }] },
+      { type: 'Button', name: 'TabButton', color: [0.03, 0.03, 0.05, 1], children: [{ type: 'TextBlock', name: 'TabLabel', text: 'HEROES', fontSize: 18, color: [0.6, 0.6, 0.65, 1] }] },
+      { type: 'Button', name: 'HitArea', color: [1, 1, 1, 0], children: [{ type: 'TextBlock', name: 'HitLabel', text: 'Skip', fontSize: 18, color: [0.8, 0.8, 0.8, 1] }] },
+      { type: 'Overlay', name: 'Card', children: [
+        { type: 'Image', name: 'CardArt', material: LOOK },
+        { type: 'TextBlock', name: 'CardName', text: 'Storm Titan', fontSize: 24, color: [0.05, 0.05, 0.08, 1] },
+      ] },
+    ] } }, expected: 'success' },
+  { scenario: 'Setup: a banner picture on the canvas', toolName: 'manage_blueprint', arguments: { action: 'add_panel_widget', widgetKind: 'widget_tree', widgetPath: ART, tree: {
+    type: 'Image', name: 'BannerArt', material: LOOK, slot: { anchors: [0, 0, 0, 0], position: [40, 40], size: [320, 90] } } }, expected: 'success' },
+  { scenario: 'Setup: dark ink over the banner', toolName: 'manage_blueprint', arguments: { action: 'add_panel_widget', widgetKind: 'widget_tree', widgetPath: ART, tree: {
+    type: 'TextBlock', name: 'BannerName', text: 'SEASON TWO', fontSize: 24, color: [0.05, 0.05, 0.08, 1], slot: { anchors: [0, 0, 0, 0], position: [60, 60], size: [240, 50] } } }, expected: 'success' },
+  // Type in a box of its own: a 40 pt line in a 65-high canvas box would grow to the 44 pt step and overflow it, so it
+  // takes 35; so does one in a 66-high pill (a Border) and one in an 82-high button whose own padding leaves it 66; the
+  // same line in a box sized to it grows to 44.
+  { scenario: 'Setup: a line in a box of its own', toolName: 'manage_blueprint', arguments: { action: 'add_panel_widget', widgetKind: 'widget_tree', widgetPath: ART, tree: {
+    type: 'TextBlock', name: 'BoxedNote', text: 'Season', fontSize: 40, color: [0.9, 0.9, 0.9, 1], slot: { anchors: [0, 0, 0, 0], position: [40, 400], size: [600, 65] } } }, expected: 'success' },
+  { scenario: 'Setup: a line in a pill', toolName: 'manage_blueprint', arguments: { action: 'add_panel_widget', widgetKind: 'widget_tree', widgetPath: ART, tree: {
+    type: 'Border', name: 'Pill', color: [0.2, 0.2, 0.3, 1], padding: [8, 0, 8, 0], slot: { anchors: [0, 0, 0, 0], position: [40, 600], size: [300, 66] },
+    children: [{ type: 'TextBlock', name: 'PillPrice', text: '1200', fontSize: 40, color: [0.9, 0.9, 0.9, 1] }] } }, expected: 'success' },
+  { scenario: 'Setup: a label in a button', toolName: 'manage_blueprint', arguments: { action: 'add_panel_widget', widgetKind: 'widget_tree', widgetPath: ART, tree: {
+    type: 'Button', name: 'Apply', color: [0.9, 0.35, 0.2, 1], padding: [16, 8, 16, 8], slot: { anchors: [0, 0, 0, 0], position: [400, 600], size: [300, 82] },
+    children: [{ type: 'TextBlock', name: 'ApplyLabel', text: 'APPLY', fontSize: 40, color: [0.03, 0.03, 0.1, 1], slot: { hAlign: 'center', vAlign: 'center' } }] } }, expected: 'success' },
+  { scenario: 'Setup: a line sized to its text', toolName: 'manage_blueprint', arguments: { action: 'add_panel_widget', widgetKind: 'widget_tree', widgetPath: ART, tree: {
+    type: 'TextBlock', name: 'FreeNote', text: 'Season', fontSize: 40, color: [0.9, 0.9, 0.9, 1], slot: { anchors: [0, 0, 0, 0], position: [40, 500], autoSize: true } } }, expected: 'success' },
+  // A theme written before the Secondary roles existed: they are solved from its own colours and written back.
+  { scenario: 'Setup: the theme without its Secondary roles', toolName: 'manage_blueprint', arguments: { action: 'remove_variable', blueprintPath: THEME, variableNames: ['ThemeSecondary', 'ThemeSecondaryHover', 'ThemeSecondaryPressed'] }, expected: 'success' },
+  { scenario: 'COMPILE: the theme keeps the art', toolName: 'manage_blueprint', arguments: { action: 'compile_ui_theme', themePath: THEME, widgetPaths: [ART] }, expected: 'success', timeoutMs: 120000, assertions: [
+    { path: `${R}.reused`, equals: true, label: 'the dark theme reused' },
+    { path: `${R}.theme.colors.Secondary`, exists: true, label: 'the missing Secondary roles solved' },
+    { path: `${R}.widgets.0.keptArt`, equals: 2, label: 'the art button and the art panel keep their art' },
+    { path: `${R}.widgets.0.buttons`, equals: 2, label: 'the tab and the apply button are tinted: the art button and the clear hit area are not' },
+    { path: `${R}.widgets.0.secondaryButtons`, equals: 1, label: 'the dark tab is a Secondary button' },
+    { path: `${R}.widgets.0.textsHeldInBox`, equals: 3, label: 'the boxed line, the pill price and the button label are held to their room' },
+    { path: `${R}.widgets.0.borders`, equals: 2, label: 'the glass panel and the pill take Surface: the layout border stays clear' },
+    ruleClean(`${R}.proof`, 'conformance'), ruleClean(`${R}.proof`, 'contrast'),
+  ] },
+  { scenario: 'VERIFY: the glass panel kept its opacity', toolName: 'inspect', arguments: { action: 'get_property', objectPath: `${ART}.WBP_Art:WidgetTree.Glass`, propertyName: 'BrushColor.A' }, expected: 'success', assertions: [
+    { path: `${R}.value`, approximately: 0.5, tolerance: 0.01, label: 'glass at its own opacity' },
+  ] },
+  { scenario: 'VERIFY: the art button kept its untinted look', toolName: 'inspect', arguments: { action: 'get_property', objectPath: `${ART}.WBP_Art:WidgetTree.ArtButton`, propertyName: 'WidgetStyle.Normal.TintColor.SpecifiedColor.G' }, expected: 'success', assertions: [
+    { path: `${R}.value`, approximately: 1, tolerance: 0.001, label: 'white: the material draws as made' },
+  ] },
+  { scenario: 'VERIFY: the dark label on the art button stayed dark', toolName: 'inspect', arguments: { action: 'get_property', objectPath: `${ART}.WBP_Art:WidgetTree.ArtLabel`, propertyName: 'ColorAndOpacity.SpecifiedColor.R' }, expected: 'success', assertions: [
+    { path: `${R}.value`, lte: 0.1, label: 'OnPrimary, dark' },
+  ] },
+  { scenario: 'VERIFY: the solved Secondary roles were written back', toolName: 'inspect', arguments: { action: 'get_property', objectPath: `${THEME}.Default__BP_UITheme_C`, propertyName: 'ThemeSecondary.R' }, expected: 'success', assertions: [
+    { path: `${R}.value`, lte: 0.1, label: 'a dark Secondary on the theme Blueprint' },
+  ] },
+  { scenario: 'VERIFY: the boxed line took the step below', toolName: 'inspect', arguments: { action: 'get_property', objectPath: `${ART}.WBP_Art:WidgetTree.BoxedNote`, propertyName: 'Font.Size' }, expected: 'success', assertions: [
+    { path: `${R}.value`, equals: 35, label: '35, not 44: it stays in its box' },
+  ] },
+  { scenario: 'VERIFY: the pill price took the step below', toolName: 'inspect', arguments: { action: 'get_property', objectPath: `${ART}.WBP_Art:WidgetTree.PillPrice`, propertyName: 'Font.Size' }, expected: 'success', assertions: [
+    { path: `${R}.value`, equals: 35, label: '35, not 44: it stays in its pill' },
+  ] },
+  { scenario: 'VERIFY: the button label took the step below', toolName: 'inspect', arguments: { action: 'get_property', objectPath: `${ART}.WBP_Art:WidgetTree.ApplyLabel`, propertyName: 'Font.Size' }, expected: 'success', assertions: [
+    { path: `${R}.value`, equals: 35, label: '35, not 44: it stays inside the button and its padding' },
+  ] },
+  { scenario: 'VERIFY: the free line took the nearest step', toolName: 'inspect', arguments: { action: 'get_property', objectPath: `${ART}.WBP_Art:WidgetTree.FreeNote`, propertyName: 'Font.Size' }, expected: 'success', assertions: [
+    { path: `${R}.value`, equals: 44, label: '44, the nearest step' },
+  ] },
+  { scenario: 'VERIFY: the tab took the quiet Secondary colour', toolName: 'inspect', arguments: { action: 'get_property', objectPath: `${ART}.WBP_Art:WidgetTree.TabButton`, propertyName: 'WidgetStyle.Normal.TintColor.SpecifiedColor.R' }, expected: 'success', assertions: [
+    { path: `${R}.value`, lte: 0.1, label: 'dark, not the bright Primary' },
+  ] },
+  { scenario: 'VERIFY: the tab label is Text', toolName: 'inspect', arguments: { action: 'get_property', objectPath: `${ART}.WBP_Art:WidgetTree.TabLabel`, propertyName: 'ColorAndOpacity.SpecifiedColor.R' }, expected: 'success', assertions: [
+    { path: `${R}.value`, gte: 0.7, label: 'light text on the dark tab' },
+  ] },
+  { scenario: 'VERIFY: the clear hit area stayed clear', toolName: 'inspect', arguments: { action: 'get_property', objectPath: `${ART}.WBP_Art:WidgetTree.HitArea`, propertyName: 'BackgroundColor.A' }, expected: 'success', assertions: [
+    { path: `${R}.value`, equals: 0, label: 'still draws nothing' },
+  ] },
+  { scenario: 'VERIFY: ink over the picture in the overlay stayed dark', toolName: 'inspect', arguments: { action: 'get_property', objectPath: `${ART}.WBP_Art:WidgetTree.CardName`, propertyName: 'ColorAndOpacity.SpecifiedColor.R' }, expected: 'success', assertions: [
+    { path: `${R}.value`, lte: 0.1, label: 'OnPrimary, dark: read as on art, not on the page' },
+  ] },
+  { scenario: 'VERIFY: ink over the banner on the canvas stayed dark', toolName: 'inspect', arguments: { action: 'get_property', objectPath: `${ART}.WBP_Art:WidgetTree.BannerName`, propertyName: 'ColorAndOpacity.SpecifiedColor.R' }, expected: 'success', assertions: [
+    { path: `${R}.value`, lte: 0.1, label: 'OnPrimary, dark: read as on art, not on the page' },
   ] },
   { scenario: 'ERROR: no text holds 7:1 on a mid-grey page', toolName: 'manage_blueprint', arguments: { action: 'compile_ui_theme', themePath: `${DIR}/BP_Grey`, backgroundColor: '#777777', minContrast: 7 }, expected: 'error|THEME_IMPOSSIBLE' },
   { scenario: 'ERROR: a colour that is no #RRGGBB', toolName: 'manage_blueprint', arguments: { action: 'compile_ui_theme', themePath: `${DIR}/BP_Bad`, primaryColor: 'blue' }, expected: 'error|INVALID_ARGUMENT' },

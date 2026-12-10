@@ -238,9 +238,15 @@ bool FTranspiler::Switch(const FSExpr& Statement, const FBindings& Bindings, FFl
         }
         const FString PinName = Case.Items[0].Text.Mid(1);
         UEdGraphPin* Exec = GrownExecPin(Node, PinName);
+        // A Switch on Int has a case pin for every number from its start index up, so a case far past the others
+        // needs all the pins between: the refusal says so instead of only naming the case.
         if (!Exec)
         {
-            return Fail(FString::Printf(TEXT("%s has no case %s."), *TypeId, *PinName));
+            return Fail(Type == TEXT("int") && PinName.IsNumeric()
+                ? FString::Printf(TEXT("%s has no case %s: a Switch on Int has a case pin for every number from its start "
+                                       "index up, and the writer adds at most %d to reach one. Number the cases closer "
+                                       "together."), *TypeId, *PinName, MaxGrownPins)
+                : FString::Printf(TEXT("%s has no case %s."), *TypeId, *PinName));
         }
         FFlow Inside{{Exec}, Flow.BreakPin};
         if (!Stmts(Case.Items, 1, Bindings, Inside))
