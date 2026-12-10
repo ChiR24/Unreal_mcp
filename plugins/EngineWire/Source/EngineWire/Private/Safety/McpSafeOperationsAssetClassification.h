@@ -105,11 +105,18 @@ inline bool IsMixedAnimationRigCluster(const TArray<FAssetData>& Assets)
     return ClusterTypes.Num() >= 2;
 }
 
+// An asset's class as the asset registry names it: a full path ("/Script/Engine.World") from 5.1 on, the bare class
+// name ("World") on 5.0.
+inline bool IsWorldClassName(const FString& ClassName)
+{
+    int32 Dot = INDEX_NONE;
+    const FString Short = ClassName.FindLastChar(TEXT('.'), Dot) ? ClassName.Mid(Dot + 1) : ClassName;
+    return Short.Equals(TEXT("World"), ESearchCase::IgnoreCase);
+}
+
 inline bool IsWorldAsset(const FAssetData& AssetData)
 {
-    FString ClassName = MCP_ASSET_DATA_GET_CLASS_PATH(AssetData);
-    return ClassName.Equals(TEXT("/Script/Engine.World"), ESearchCase::IgnoreCase) ||
-           ClassName.EndsWith(TEXT(".World"), ESearchCase::IgnoreCase);
+    return IsWorldClassName(MCP_ASSET_DATA_GET_CLASS_PATH(AssetData));
 }
 
 

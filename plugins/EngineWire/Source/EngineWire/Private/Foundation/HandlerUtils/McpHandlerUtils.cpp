@@ -2,7 +2,7 @@
 #include "Safety/McpSafeOperations.h"
 #include "Engine/StaticMesh.h"
 
-void McpHandlerUtils::ApplyProgressiveLods(UStaticMesh* Mesh, int32 NumLODs)
+bool McpHandlerUtils::ApplyProgressiveLods(UStaticMesh* Mesh, int32 NumLODs)
 {
     Mesh->Modify();
     Mesh->SetNumSourceModels(NumLODs);
@@ -18,5 +18,5 @@ void McpHandlerUtils::ApplyProgressiveLods(UStaticMesh* Mesh, int32 NumLODs)
         SourceModel.BuildSettings.bUseMikkTSpace = true;
     }
     Mesh->PostEditChange(); // rebuilds the render data once
-    McpSafeOperations::McpSafeAssetSave(Mesh);
+    return McpSafeOperations::McpSafeAssetSave(Mesh);
 }

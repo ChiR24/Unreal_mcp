@@ -36,13 +36,19 @@ ALandscape *McpFindLandscape(const TSharedPtr<FJsonObject> &Payload, FString *Ou
 // The edit layer an edit writes: the one being edited, else the first (an invalid guid without edit layers).
 ENGINEWIRE_API FGuid LandscapeWriteLayer(const ALandscape *Landscape);
 
+// Why an edit of Landscape's edit layers did not reach its terrain in an editor that does not render (-nullrhi): the
+// merge runs on the GPU, opening the level later need not run it, and an editor that renders runs it on request. Kept
+// is the sentence's start: what the edit left for that merge.
+ENGINEWIRE_API FString LandscapeUnmergedNote(const ALandscape *Landscape, const TCHAR *Kept);
+
 class ENGINEWIRE_API FMcpLandscapeEditScope {
 public:
   FMcpLandscapeEditScope(ALandscape *InLandscape, const TCHAR *Title, bool bInDeferMerge);
   ~FMcpLandscapeEditScope();
   FMcpLandscapeEditScope(const FMcpLandscapeEditScope &) = delete;
   FMcpLandscapeEditScope &operator=(const FMcpLandscapeEditScope &) = delete;
-  // The reply's undo block.
+  // The reply's undo block; in an editor that does not render, terrainMerged false and a warning: the layers were not
+  // merged, so what is drawn, collides and is read back does not show the edit yet.
   void DescribeInto(const TSharedPtr<FJsonObject> &Result) const;
 
 private:
