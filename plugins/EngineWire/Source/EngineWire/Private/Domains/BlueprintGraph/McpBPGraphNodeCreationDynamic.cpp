@@ -9,6 +9,7 @@
 #include "K2Node_DynamicCast.h"
 #include "K2Node_MakeStruct.h"
 #include "K2Node_StructOperation.h"
+#include "Core/Security/McpCodeRunningCalls.h"
 
 namespace McpBlueprintGraphHandlers
 {
@@ -159,6 +160,14 @@ void CreateDynamicNode(
     if (UK2Node_StructOperation* StructNode = Cast<UK2Node_StructOperation>(NewNode))
     {
         StructNode->StructType = StructType;
+    }
+    // A node class named outright (Python's K2Node_ExecutePythonScript) is held to what its code takes, before it is placed.
+    FString Why, Code;
+    if (McpCodeRunningCalls::Refuse(NewNode, Why, Code))
+    {
+        NewNode->MarkAsGarbage();
+        Context.SendError(Why, Code);
+        return;
     }
 
     Context.TargetGraph->AddNode(NewNode, false, false);

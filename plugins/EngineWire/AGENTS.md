@@ -22,7 +22,7 @@ Editor-only UE 5.0-5.8 plugin. It owns the native `/mcp` HTTP/SSE server (the on
 | Hazardous UE ops | `Private/Safety/` (20) | Save/load/delete wrappers — nested `AGENTS.md` |
 | WebSocket transport | `Private/Transport/` (24) | Auth, sockets, framing, TLS, rate limits — nested `AGENTS.md` |
 | Native C++ tests | `Private/Tests/` (43) | Automation tests |
-| Status UI | `Private/UI/` (2) | Thin Slate presentation |
+| Editor UI | `Private/UI/` (4) | Thin Slate presentation: the status bar item, Tools > Connect AI Apps (remote access) |
 
 ## CROSS-SURFACE RULES
 - Both transports authorize through the pre-queue gate, enqueue into `UEngineWireSubsystem`, and resolve through the handler table in `Core/Subsystem/...HandlerRegistration.cpp`.

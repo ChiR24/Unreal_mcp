@@ -27,11 +27,13 @@ FString ProjectRootFull() {
 
 // The screenshot folder, the captures folder (contact sheets, capture passes), EngineWire's own folder (recipes,
 // the asset index and captions, level layout images, plugins remove_plugin moved aside), the exports folder
-// (export_mesh writes there unless told otherwise), the thumbnails folder (process_asset thumbnail's outputPath) and
-// the three snapshot roots the snapshot path check accepts (EnvironmentSnapshotPaths), project-relative.
+// (export_mesh writes there unless told otherwise), the thumbnails folder (process_asset thumbnail's outputPath), the
+// texture exports folder (export_texture's default), the video captures folder (start_video_capture's frames and
+// video) and the three snapshot roots the snapshot path check accepts (EnvironmentSnapshotPaths), project-relative.
 const TCHAR* const OutputRoots[] = {TEXT("Saved/Screenshots"), TEXT("Saved/Captures"), TEXT("Saved/EngineWire"),
-                                    TEXT("Saved/Exports"), TEXT("Saved/Thumbnails"), TEXT("Saved/unreal-mcp"),
-                                    TEXT("tmp/unreal-mcp"), TEXT("temp/unreal-mcp")};
+                                    TEXT("Saved/Exports"), TEXT("Saved/Thumbnails"), TEXT("Saved/TextureExports"),
+                                    TEXT("Saved/VideoCaptures"), TEXT("Saved/unreal-mcp"), TEXT("tmp/unreal-mcp"),
+                                    TEXT("temp/unreal-mcp")};
 
 FString RootsText() {
   TArray<FString> Roots;
@@ -53,56 +55,77 @@ int32 ReadClampedInt(const TSharedPtr<FJsonObject>& Payload, const TCHAR* Field,
   return static_cast<int32>(FMath::Clamp(Value, static_cast<double>(Min), static_cast<double>(Max)));
 }
 
-// Deletes one project-relative output file and describes the outcome. An
-// empty ErrorCode on the returned entry means the file is gone.
-TSharedPtr<FJsonObject> DeleteOneOutputFile(const FString& Project, FString Path, FString& OutErrorCode,
-                                            FString& OutError) {
+}  // namespace
+
+bool ResolveOutputFile(FString& Path, FString& OutFull, FString& OutRootFull, FString& OutErrorCode, FString& OutError) {
   Path.TrimStartAndEndInline();
   Path.ReplaceInline(TEXT("\\"), TEXT("/"));
+  OutErrorCode.Reset();
+  OutError.Reset();
+  OutRootFull.Reset();
+  // An absolute path inside the project, as a capture's reply names its file (thumbnail_sheet's file), is the
+  // project-relative path it stands for.
+  const FString Project = ProjectRootFull();
+  if (!Path.IsEmpty() && !FPaths::IsRelative(Path)) {
+    FString Absolute = FPaths::ConvertRelativePathToFull(Path);
+    FPaths::NormalizeFilename(Absolute);
+    if (Absolute.StartsWith(Project + TEXT("/"), McpFileNameCase)) {
+      Path = Absolute.RightChop(Project.Len() + 1);
+    }
+  }
+  if (Path.IsEmpty() || Path.Contains(TEXT("..")) || FPaths::IsDrive(Path.Left(2)) || Path.StartsWith(TEXT("/"))) {
+    OutErrorCode = TEXT("INVALID_ARGUMENT");
+    OutError = FString::Printf(TEXT("`%s` must be a file under %s: project-relative as list_output_files shows it, or absolute inside the project."),
+                               *Path, *RootsText());
+    return false;
+  }
+  // Through the shared project-file resolver, which refuses a symbolic link or junction on the way: a link inside an
+  // output root sent the delete, and the walk that removes emptied folders, outside the project.
+  FString& Full = OutFull;
+  FString ResolveError;
+  const bool bResolved = McpResolveProjectFilePath(Path, Full, ResolveError);
+  for (const TCHAR* Root : OutputRoots) {
+    if (bResolved && Full.StartsWith(Project / Root + TEXT("/"), McpFileNameCase)) OutRootFull = Project / Root;
+  }
+  if (!bResolved) {
+    OutErrorCode = TEXT("PATH_OUTSIDE_OUTPUT_ROOTS");
+    OutError = FString::Printf(TEXT("%s does not resolve inside the project: %s"), *Path, *ResolveError);
+  } else if (OutRootFull.IsEmpty()) {
+    OutErrorCode = TEXT("PATH_OUTSIDE_OUTPUT_ROOTS");
+    OutError = FString::Printf(TEXT("Only files the MCP writes are reached here (%s); %s is outside them."),
+                               *RootsText(), *Path);
+  } else if (!IFileManager::Get().FileExists(*Full)) {
+    OutErrorCode = TEXT("FILE_NOT_FOUND");
+    OutError = FString::Printf(TEXT("No file at %s; list_output_files shows what exists."), *Path);
+  }
+  return OutErrorCode.IsEmpty();
+}
+
+namespace {
+
+// Deletes one project-relative output file and describes the outcome. An
+// empty ErrorCode on the returned entry means the file is gone.
+TSharedPtr<FJsonObject> DeleteOneOutputFile(FString Path, FString& OutErrorCode, FString& OutError) {
+  FString Full;
+  FString RootFull;
+  const bool bFound = ResolveOutputFile(Path, Full, RootFull, OutErrorCode, OutError);
   TSharedPtr<FJsonObject> Entry = MakeShared<FJsonObject>();
   Entry->SetStringField(TEXT("path"), Path);
   Entry->SetBoolField(TEXT("deleted"), false);
-  OutErrorCode.Reset();
-  OutError.Reset();
-  FString Full;
-  if (Path.IsEmpty() || Path.Contains(TEXT("..")) || FPaths::IsDrive(Path.Left(2)) || Path.StartsWith(TEXT("/"))) {
-    OutErrorCode = TEXT("INVALID_ARGUMENT");
-    OutError = FString::Printf(TEXT("`%s` must be a project-relative file under %s, as list_output_files shows it."),
-                               *Path, *RootsText());
-  } else {
-    // Through the shared project-file resolver, which refuses a symbolic link or junction on the way: a link inside an
-    // output root sent the delete, and the walk that removes emptied folders, outside the project.
-    FString ResolveError;
-    const bool bResolved = McpResolveProjectFilePath(Path, Full, ResolveError);
-    FString RootFull;
-    for (const TCHAR* Root : OutputRoots) {
-      RootFull = bResolved && Full.StartsWith(Project / Root + TEXT("/"), McpFileNameCase) ? Project / Root : RootFull;
+  if (bFound) {
+    const bool bDeleted = IFileManager::Get().Delete(*Full, false, false, true);
+    const bool bExistsAfter = IFileManager::Get().FileExists(*Full);
+    // A folder the delete leaves empty goes too, up to its root: a moved-aside plugin's folders went with its last
+    // file. A folder still holding anything refuses a delete that is not a tree delete, which ends the walk.
+    for (FString Dir = FPaths::GetPath(Full); !bExistsAfter && Dir.Len() > RootFull.Len() &&
+                                              IFileManager::Get().DeleteDirectory(*Dir, false, false);
+         Dir = FPaths::GetPath(Dir)) {
     }
-    if (!bResolved) {
-      OutErrorCode = TEXT("PATH_OUTSIDE_OUTPUT_ROOTS");
-      OutError = FString::Printf(TEXT("%s does not resolve inside the project: %s"), *Path, *ResolveError);
-    } else if (RootFull.IsEmpty()) {
-      OutErrorCode = TEXT("PATH_OUTSIDE_OUTPUT_ROOTS");
-      OutError = FString::Printf(TEXT("Only files the MCP writes can be deleted here (%s); %s is outside them."),
-                                 *RootsText(), *Path);
-    } else if (!IFileManager::Get().FileExists(*Full)) {
-      OutErrorCode = TEXT("FILE_NOT_FOUND");
-      OutError = FString::Printf(TEXT("No file at %s; list_output_files shows what exists."), *Path);
-    } else {
-      const bool bDeleted = IFileManager::Get().Delete(*Full, false, false, true);
-      const bool bExistsAfter = IFileManager::Get().FileExists(*Full);
-      // A folder the delete leaves empty goes too, up to its root: a moved-aside plugin's folders went with its last
-      // file. A folder still holding anything refuses a delete that is not a tree delete, which ends the walk.
-      for (FString Dir = FPaths::GetPath(Full); !bExistsAfter && Dir.Len() > RootFull.Len() &&
-                                                IFileManager::Get().DeleteDirectory(*Dir, false, false);
-           Dir = FPaths::GetPath(Dir)) {
-      }
-      Entry->SetBoolField(TEXT("deleted"), bDeleted && !bExistsAfter);
-      Entry->SetBoolField(TEXT("existsAfter"), bExistsAfter);
-      if (!bDeleted || bExistsAfter) {
-        OutErrorCode = TEXT("DELETE_FAILED");
-        OutError = FString::Printf(TEXT("Could not delete %s (read-only or in use)."), *Path);
-      }
+    Entry->SetBoolField(TEXT("deleted"), bDeleted && !bExistsAfter);
+    Entry->SetBoolField(TEXT("existsAfter"), bExistsAfter);
+    if (!bDeleted || bExistsAfter) {
+      OutErrorCode = TEXT("DELETE_FAILED");
+      OutError = FString::Printf(TEXT("Could not delete %s (read-only or in use)."), *Path);
     }
   }
   if (!OutErrorCode.IsEmpty()) {
@@ -206,14 +229,13 @@ bool HandleListOutputFiles(UEngineWireSubsystem* Self, const FString& RequestId,
 bool HandleDeleteOutputFile(UEngineWireSubsystem* Self, const FString& RequestId,
                             const TSharedPtr<FJsonObject>& Payload,
                             FSystemControlSocket RequestingSocket) {
-  const FString Project = ProjectRootFull();
   const TArray<TSharedPtr<FJsonValue>>* PathValues = nullptr;
   if (!Payload->TryGetArrayField(TEXT("paths"), PathValues) || PathValues == nullptr) {
     FString Path;
     Payload->TryGetStringField(TEXT("path"), Path);
     FString ErrorCode;
     FString Error;
-    TSharedPtr<FJsonObject> Resp = DeleteOneOutputFile(Project, Path, ErrorCode, Error);
+    TSharedPtr<FJsonObject> Resp = DeleteOneOutputFile(Path, ErrorCode, Error);
     if (!ErrorCode.IsEmpty()) {
       Self->SendAutomationError(RequestingSocket, RequestId, Error, ErrorCode);
       return true;
@@ -241,7 +263,7 @@ bool HandleDeleteOutputFile(UEngineWireSubsystem* Self, const FString& RequestId
     }
     FString ErrorCode;
     FString Error;
-    const TSharedPtr<FJsonObject> Entry = DeleteOneOutputFile(Project, Path, ErrorCode, Error);
+    const TSharedPtr<FJsonObject> Entry = DeleteOneOutputFile(Path, ErrorCode, Error);
     Results.Add(MakeShared<FJsonValueObject>(Entry));
     if (ErrorCode.IsEmpty()) {
       DeletedPaths.Add(MakeShared<FJsonValueString>(Entry->GetStringField(TEXT("path"))));

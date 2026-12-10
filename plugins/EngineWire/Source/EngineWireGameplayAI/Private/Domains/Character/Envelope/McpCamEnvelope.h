@@ -19,6 +19,9 @@ class FJsonObject;
 class UBlueprint;
 class USpringArmComponent;
 class UWorld;
+namespace McpReach {
+struct FGraph;
+}
 
 namespace McpCamEnvelope {
 struct FRig {
@@ -54,11 +57,18 @@ USpringArmComponent *ArmOf(UBlueprint &Blueprint, FString &OutWhy, bool *bOutOwn
 FRig RigOf(UBlueprint &Blueprint, const USpringArmComponent &Arm);
 
 // Where the stand points were reached from: the actors or points named (from, else the area's player starts), and how
-// many surfaces in the area no move from them reaches (left unjudged).
+// many surfaces in the area no move from them reaches (left unjudged). bBudget: the time ran out before every jump
+// between surfaces was tried, so every surface was judged and From is empty.
 struct FStandNote {
   TArray<FString> From;
   int32 Unreached = 0;
+  bool bBudget = false;
 };
+
+// Per walk group of Graph: whether a walk, fall or jump from the nodes From reaches it, breadth first. Every group when
+// From is empty, or when the time ran out before every jump was tried (Graph.bBudget): a group no move was found to may
+// still be reached, and leaving it out would pass a camera, or fit an arm, without judging it.
+TArray<bool> Reached(const McpReach::FGraph &Graph, const TArray<int32> &From);
 
 // The area the payload names: area (an actor's or volume's bounds), else center and extent; false with why and code.
 bool AreaOf(UWorld &World, const TSharedPtr<FJsonObject> &Payload, FBox &OutArea, FString &OutWhy, FString &OutCode);

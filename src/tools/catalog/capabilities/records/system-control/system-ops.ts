@@ -1,7 +1,7 @@
 /**
  * System operations records (25): run_ubt, package_project, package_status, remove_build_output,
  * launch_build, bundle_pipeline_cache, run_tests, subscribe, unsubscribe, read_log, list_output_files,
- * delete_output_file, list_save_games, edit_save_game, audit_save_games, spawn_category, execute_python, list_capability_gaps,
+ * read_output_file, delete_output_file, list_save_games, edit_save_game, audit_save_games, spawn_category, execute_python, list_capability_gaps,
  * set_project_setting, set_project_thumbnail, get_project_settings, validate_assets, lumen_update_scene,
  * create_cpp_class, remove_cpp_class.
  */
@@ -20,7 +20,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     family: 'build',
     // No "add code to project": it took "add file to project" from asset import on the TS door.
     topics: ['create c++ class', 'new c++ class', 'add c++ class', 'create cpp file', 'new native class', 'c++ actor class', 'c++ component class', 'native class file pair'],
-    summary: 'Create a new C++ class in a project module, as the editor\'s New C++ Class does: a header and a .cpp from a parent class (Actor, Character, ActorComponent, Object ..., or None for a plain class), then the editor\'s own compile. The files hold only the wizard\'s skeleton: write the class\'s code (properties, functions, logic) with edit_cpp_class, which the reply names as nextCall.',
+    summary: 'Create a new C++ class in a project module, as the editor\'s New C++ Class does: a header and a .cpp from a parent class (Actor, Character, ActorComponent, Object ..., or None for a plain class), then the editor\'s own compile. The files hold only the wizard\'s skeleton: write the class\'s code (properties, functions, logic) with edit_cpp_class, which the reply names as nextCall. An app signed in from outside this machine is refused (REMOTE_NOT_PERMITTED): compiled code runs on this computer.',
     whenToUse: ['Gameplay logic or a base class belongs in C++: a new class file pair must be added to the project source.'],
     whenNotToUse: ['Writing or changing the code of a C++ class that exists, including one just created (use edit_cpp_class).', 'A Blueprint class is enough (use manage_blueprint create).', 'Existing C++ only needs compiling (use run_ubt, or console_command LiveCoding.Compile).'],
     inputProps: {
@@ -57,7 +57,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     domain: 'build',
     family: 'build',
     topics: ['remove c++ class', 'delete c++ class', 'delete cpp file', 'remove native class', 'delete c++ source files', 'remove an unused c++ class'],
-    summary: 'Remove a C++ class from a project module once nothing uses it: its header and .cpp (<Name>.h and <Name>.cpp, as create_cpp_class names them) are deleted. Refused, nothing deleted, while something uses it (CLASS_IN_USE, the users named): an object of it is loaded (an actor placed in an open level), a Blueprint or a C++ class derives from it, an asset on disk points at it (the packages that use its module are loaded and searched), or another source file of the project includes its header or names it. A header that declares other reflected types too is refused (FILE_HOLDS_MORE), and so is a module more than 50 packages use (TOO_MANY_PACKAGES). The class stays loaded in this editor until the editor target is built with the editor closed and the editor opens again.',
+    summary: 'Remove a C++ class from a project module once nothing uses it: its header and .cpp (<Name>.h and <Name>.cpp, as create_cpp_class names them) are deleted. Refused, nothing deleted, while something uses it (CLASS_IN_USE, the users named): an object of it is loaded (an actor placed in an open level), a Blueprint or a C++ class derives from it, an asset on disk points at it (the packages that use its module are loaded and searched), or another source file of the project includes its header or names it. A header that declares other reflected types too is refused (FILE_HOLDS_MORE), and so is a module more than 50 packages use (TOO_MANY_PACKAGES). An app signed in from outside this machine is refused (REMOTE_NOT_PERMITTED). The class stays loaded in this editor until the editor target is built with the editor closed and the editor opens again.',
     whenToUse: ['A C++ class made to try something, or no longer wanted, must leave the project source.'],
     whenNotToUse: [
       'An engine or plugin class: only the project\'s own Source modules are searched (CLASS_NOT_FOUND).',
@@ -90,7 +90,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     domain: 'build',
     family: 'build',
     topics: ['write c++ code', 'write code in c++', 'c++ code', 'c++ actor code', 'c++ component code', 'write source file', 'write code to a file', 'write a .cpp file', 'write a header file', 'c++ source file', 'c++ header file', 'implement a c++ class', 'fill in a c++ class', 'add a function to a c++ class', 'gameplay logic in c++', 'edit c++ class', 'change c++ code', 'add a uproperty', 'add a ufunction', 'edit header', 'edit source file', 'live coding compile', 'recompile module', 'change native class'],
-    summary: 'Write or edit a C++ class in a project module and compile it in the editor: header and source give a file\'s whole new text (a class create_cpp_class made gets its body this way), and each edit replaces one exact piece of text in its header or .cpp (<Name>.h, <Name>.cpp, as create_cpp_class names them), which must stand there exactly once (TEXT_NOT_FOUND, TEXT_NOT_UNIQUE); every edit is checked before a file is written, so a refused one changes nothing. Then the module compiles as the editor compiles it: Live Coding where the session has it, else the engine\'s hot reload (recompile, reload, re-instance what used the old class). compile false only writes the files, for a build outside the editor (run_ubt). A failed compile (COMPILE_FAILED) leaves the edits written and lists the compiler\'s error lines under errors. Needs an explicit consent grant, as execute_python does: the compiled code runs in the editor. Sending header, source or edits needs Destructive scope as well as Write, and a caller held to path prefixes is refused (PATH_NOT_PERMITTED): the Source folder is under none of them.',
+    summary: 'Write or edit a C++ class in a project module and compile it in the editor: header and source give a file\'s whole new text (a class create_cpp_class made gets its body this way), and each edit replaces one exact piece of text in its header or .cpp (<Name>.h, <Name>.cpp, as create_cpp_class names them), which must stand there exactly once (TEXT_NOT_FOUND, TEXT_NOT_UNIQUE); every edit is checked before a file is written, so a refused one changes nothing. Then the module compiles as the editor compiles it: Live Coding where the session has it, else the engine\'s hot reload (recompile, reload, re-instance what used the old class). compile false only writes the files, for a build outside the editor (run_ubt). A failed compile (COMPILE_FAILED) leaves the edits written and lists the compiler\'s error lines under errors. Needs an explicit consent grant, as execute_python does: the compiled code runs in the editor. Sending header, source or edits needs Destructive scope as well as Write, and a caller held to path prefixes is refused (PATH_NOT_PERMITTED): the Source folder is under none of them; an app signed in from outside this machine is refused too (REMOTE_NOT_PERMITTED).',
     whenToUse: ['A project C++ class needs its body written, a new property or function, or other code changes, and the editor must pick it up.', 'A class create_cpp_class just made must get its real header and .cpp.'],
     whenNotToUse: [
       'A new class is wanted (use create_cpp_class).',
@@ -147,7 +147,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     action: 'run_ubt',
     domain: 'build',
     family: 'build',
-    summary: 'Run UnrealBuildTool for a target/platform/configuration, spawning UBT locally with a manage_pipeline bridge fallback.',
+    summary: 'Run UnrealBuildTool for a target/platform/configuration, spawning UBT locally. An app signed in from outside this machine is refused (REMOTE_NOT_PERMITTED): UBT compiles the project\'s C++ and runs its C# build rules on this computer.',
     whenToUse: ['The project must be built via UnrealBuildTool.'],
     whenNotToUse: ['Only a console command or CVar is needed.'],
     inputProps: {
@@ -187,7 +187,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     // never matches "package", and cooking had no name of its own.
     aliases: ['system_control.cook_maps'],
     topics: ['package project', 'packaging the game', 'build game', 'maps to cook', 'shipping build', 'package for windows', 'cook content', 'name the game executable', 'exe name', 'make an exe', 'cook dlc', 'dlc pack', 'release version'],
-    summary: 'Package the project (cook, stage, pak, archive), or with cookOnly just cook its content, optionally under its own executable name, as a named release (releaseVersion), or as a DLC pack of one plugin on a release (dlcName with basedOnReleaseVersion); answers when UAT ends, as a task past the client\'s time limit (manage_tools get_task_result reads it, cancel_task stops UAT and its cook).',
+    summary: 'Package the project (cook, stage, pak, archive), or with cookOnly just cook its content, optionally under its own executable name, as a named release (releaseVersion), or as a DLC pack of one plugin on a release (dlcName with basedOnReleaseVersion); answers when UAT ends, as a task past the client\'s time limit (manage_tools get_task_result reads it, cancel_task stops UAT and its cook). An app signed in from outside this machine is refused (REMOTE_NOT_PERMITTED): the Automation Tool compiles and runs the project\'s C# build rules and its C++ on this computer.',
     whenToUse: ['A cooked, staged, archived build of the project is needed.', 'Content must be cooked for a platform without packaging it (cookOnly).'],
     whenNotToUse: ['Only a code target must be compiled (use run_ubt).', 'The result of an already-started package is wanted (use package_status).'],
     inputProps: {
@@ -482,18 +482,18 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     domain: 'logs',
     family: 'output-files',
     topics: ['list screenshots', 'screenshot files', 'snapshot files', 'output files', 'contact sheet files', 'removed plugin folders'],
-    summary: 'List the files the MCP itself wrote: screenshots (Saved/Screenshots), captures and contact sheets (Saved/Captures), EngineWire\'s own files (Saved/EngineWire: recipes, the asset index and captions, level layout images, plugins remove_plugin moved aside), mesh exports (Saved/Exports, export_mesh\'s default), thumbnails (Saved/Thumbnails) and environment snapshots (Saved/unreal-mcp, tmp/unreal-mcp, temp/unreal-mcp).',
-    whenToUse: ['Screenshots or snapshots taken during a task must be found or cleaned up.'],
+    summary: 'List the files the MCP itself wrote: screenshots (Saved/Screenshots), captures and contact sheets (Saved/Captures), EngineWire\'s own files (Saved/EngineWire: recipes, the asset index and captions, level layout images, plugins remove_plugin moved aside), mesh exports (Saved/Exports, export_mesh\'s default), thumbnails (Saved/Thumbnails), texture exports (Saved/TextureExports, export_texture\'s default), video captures (Saved/VideoCaptures: start_video_capture\'s frames and video) and environment snapshots (Saved/unreal-mcp, tmp/unreal-mcp, temp/unreal-mcp).',
+    whenToUse: ['Screenshots or snapshots taken during a task must be found, looked at again (read_output_file) or cleaned up.'],
     whenNotToUse: ['Project assets are wanted (use manage_asset list or query_asset).'],
     inputProps: {
       limit: { type: 'integer', minimum: 1, maximum: 500, description: 'How many files to return (default 100, max 500).' },
       offset: { type: 'integer', minimum: 0, description: 'How many of the newest matching files to skip (default 0); pass the previous reply\'s nextOffset to read the next page.' },
-      root: { type: 'string', enum: ['Saved/Screenshots', 'Saved/Captures', 'Saved/EngineWire', 'Saved/Exports', 'Saved/Thumbnails', 'Saved/unreal-mcp', 'tmp/unreal-mcp', 'temp/unreal-mcp'], description: 'Search only this output folder (default all eight).' },
+      root: { type: 'string', enum: ['Saved/Screenshots', 'Saved/Captures', 'Saved/EngineWire', 'Saved/Exports', 'Saved/Thumbnails', 'Saved/TextureExports', 'Saved/VideoCaptures', 'Saved/unreal-mcp', 'tmp/unreal-mcp', 'temp/unreal-mcp'], description: 'Search only this output folder (default all ten).' },
       extension: { type: 'string', description: 'Only files with this extension, e.g. png or json (a leading dot is ignored, case-insensitive).' },
     },
     required: [],
     outputProps: {
-      files: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'Each file: path (project-relative, what delete_output_file takes), sizeBytes, modified (ISO 8601). Newest first.' },
+      files: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'Each file: path (project-relative, what read_output_file and delete_output_file take), sizeBytes, modified (ISO 8601). Newest first.' },
       total: { type: 'number', description: 'How many files match the root and extension filters, across all pages.' },
       returned: { type: 'number', description: 'How many files this page lists.' },
       offset: { type: 'number', description: 'The offset this page starts at.' },
@@ -505,18 +505,59 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     exampleInput: { action: 'list_output_files', root: 'Saved/Screenshots', extension: 'png', limit: 20 },
     exampleOutput: { success: true, message: '1 of 1 MCP output file(s), newest first', files: [{ path: 'Saved/Screenshots/check.png', sizeBytes: 193744, modified: '2026-09-27T21:11:05.000Z' }], total: 1, returned: 1, offset: 0, hasMore: false, roots: 'Saved/Screenshots' },
   }),
+  // A screenshot taken with returnBase64 false, a level layout map or a thumbnail sheet past the inline cap was only a
+  // path: an app on the far side of the bridge cannot open the project's Saved folder, so it could never see it.
+  buildCoreRecord({
+    parentTool: PT,
+    action: 'read_output_file',
+    domain: 'logs',
+    family: 'output-files',
+    topics: ['view saved screenshot', 'open screenshot file', 'see saved picture', 'show layout image', 'read output file', 'fetch screenshot', 'read recipe file', 'read exported text'],
+    summary: 'Hand back one file the MCP wrote, from the folders list_output_files lists: a picture (PNG, JPEG, BMP, TGA, EXR) as an image, the file itself when it is a PNG that fits resolution and 3 MB, else fitted inside resolution (aspect kept, never enlarged, transparency kept; an EXR clamped to 0..1 and sRGB-encoded) and sent as PNG; any other file without NUL bytes as text, maxChars characters from offset, with each credential value in it (after a token, secret, password or API key name, and an Authorization header\'s whole credential after its scheme word) masked as [REDACTED] across the whole file before the page is cut, so no page shows any of one; a page may hold fewer than maxChars characters where its end would cut into a masked value, and the pages still join into the masked text. A binary file that is not a picture is refused (UNSUPPORTED_FILE), as is a file past 64 MB (FILE_TOO_LARGE) or a picture past 4096 x 4096 pixels or 3 MB of PNG at the size asked (IMAGE_TOO_LARGE). A caller held to some of the project\'s paths reads none of these files (PATH_NOT_PERMITTED): they lie in Saved, tmp or temp, under none of its paths.',
+    whenToUse: ['A screenshot saved with returnBase64 false, a level layout image (analyze_level_layout image), a thumbnail sheet too large to return, a capture under Saved/Captures, an exported texture or a frame of a video capture must be looked at.', 'A recipe, snapshot or export the MCP wrote must be read.'],
+    whenNotToUse: ['A new picture of the level is wanted (use control_editor screenshot).', 'A project asset is wanted (use manage_asset or inspect).'],
+    inputProps: {
+      path: { type: 'string', description: 'The file: project-relative as list_output_files shows it (Saved/Screenshots/check.png), or the absolute path inside the project a reply named (thumbnail_sheet\'s file).' },
+      resolution: { type: 'string', description: 'A picture: the box it is fitted inside, WxH (default 1600x900); a box at least as large as the picture returns it at its own size, as saved when it is a PNG of at most 3 MB.' },
+      offset: { type: 'integer', minimum: 0, description: 'Text: the first character returned (default 0); the previous reply\'s nextOffset reads the next page.' },
+      maxChars: { type: 'integer', minimum: 1, maximum: 60000, description: 'Text: how many characters to return (default 20000, at most 60000).' },
+    },
+    required: ['path'],
+    outputProps: {
+      path: { type: 'string', description: 'The file read, project-relative.' },
+      kind: { type: 'string', enum: ['picture', 'text'], description: 'picture: returned as an image; text: under text.' },
+      sizeBytes: { type: 'number', description: 'The file\'s size in bytes.' },
+      modified: { type: 'string', description: 'When the file was last written (ISO 8601).' },
+      sourceWidth: { type: 'number', description: 'A picture: its width in the file.' },
+      sourceHeight: { type: 'number', description: 'A picture: its height in the file.' },
+      width: { type: 'number', description: 'A picture: the width of the image returned.' },
+      height: { type: 'number', description: 'A picture: the height of the image returned.' },
+      asSaved: { type: 'boolean', description: 'A picture: true when the image returned is the file\'s own bytes; false when it was fitted or encoded as PNG.' },
+      imageBase64: { type: 'string', description: 'A picture: the PNG, base64; returned as an image.' },
+      mimeType: { type: 'string', description: 'A picture: image/png.' },
+      text: { type: 'string', description: 'Text: the characters from offset, credential values masked as [REDACTED].' },
+      offset: { type: 'number', description: 'Text: the offset this page starts at.' },
+      returned: { type: 'number', description: 'Text: how many characters this page holds; can be fewer than maxChars before a masked value.' },
+      totalChars: { type: 'number', description: 'Text: how many characters the file holds once its credential values are masked; offsets count these.' },
+      hasMore: { type: 'boolean', description: 'Text: true when more characters follow this page.' },
+      nextOffset: { type: 'number', description: 'Text: the offset of the next page; present only when hasMore is true.' },
+    },
+    effect: 'read',
+    exampleInput: { action: 'read_output_file', path: 'Saved/Screenshots/check.png' },
+    exampleOutput: { success: true, message: 'Saved/Screenshots/check.png: a 1280x720 picture, as saved.', path: 'Saved/Screenshots/check.png', kind: 'picture', sizeBytes: 193744, modified: '2026-09-27T21:11:05.000Z', sourceWidth: 1280, sourceHeight: 720, width: 1280, height: 720, asSaved: true, mimeType: 'image/png' },
+  }),
   buildCoreRecord({
     parentTool: PT,
     action: 'delete_output_file',
     domain: 'logs',
     family: 'output-files',
     topics: ['delete screenshot', 'remove screenshot file', 'delete snapshot file', 'clean up output files'],
-    summary: 'Delete files the MCP wrote (screenshots, captures, EngineWire\'s own files, mesh exports, thumbnails, environment snapshots), one path or a list of paths; a folder a delete leaves empty goes too, so deleting every file of a plugin remove_plugin moved aside removes its folder. Nothing outside Saved/Screenshots, Saved/Captures, Saved/EngineWire, Saved/Exports, Saved/Thumbnails, Saved/unreal-mcp, tmp/unreal-mcp or temp/unreal-mcp can be reached.',
+    summary: 'Delete files the MCP wrote (screenshots, captures, EngineWire\'s own files, mesh and texture exports, thumbnails, video captures, environment snapshots), one path or a list of paths; a folder a delete leaves empty goes too, so deleting every file of a plugin remove_plugin moved aside removes its folder. Nothing outside Saved/Screenshots, Saved/Captures, Saved/EngineWire, Saved/Exports, Saved/Thumbnails, Saved/TextureExports, Saved/VideoCaptures, Saved/unreal-mcp, tmp/unreal-mcp or temp/unreal-mcp can be reached.',
     whenToUse: ['A screenshot or snapshot the task created is no longer needed.'],
     whenNotToUse: ['A project asset must go (use manage_asset delete).', 'The screenshot is not taken yet (pass keepFile: false to screenshot instead).'],
     inputProps: {
-      path: { type: 'string', description: 'Project-relative file path exactly as list_output_files shows it, e.g. Saved/Screenshots/check.png.' },
-      paths: { type: 'array', minItems: 1, items: { type: 'string' }, description: 'Several project-relative file paths to delete in one call; each gets its own entry in results. Takes precedence over path.' },
+      path: { type: 'string', description: 'The file: project-relative as list_output_files shows it (Saved/Screenshots/check.png), or the absolute path inside the project a reply named.' },
+      paths: { type: 'array', minItems: 1, items: { type: 'string' }, description: 'Several files, each as path takes it, deleted in one call; each gets its own entry in results. Takes precedence over path.' },
     },
     required: [],
     requiredOneOf: ['path', 'paths'],
@@ -659,7 +700,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     // The capabilities do the editor's work with what Python cannot give a caller: a receipt naming each actor and
     // asset changed, one undo step, placement and data checks, expectations and the ledger. Python is for what no
     // capability does yet, and each run says which capabilities cover the calls it made.
-    summary: 'Run Python in the editor, for what no capability does: inline code (1 MB at most) or a .py file inside the project (a path outside it, or reached through a symlink, is SECURITY_VIOLATION). Needs the Python Editor Script Plugin (PYTHON_NOT_AVAILABLE otherwise), Write and Destructive scope and an explicit consent grant; a caller held to path prefixes is refused (PATH_NOT_PERMITTED), since a script is held to no path. Dialogs answer their default. The reply gives what the script printed (output), the traceback when it raised (error), and coveredBy: the capabilities that do what each of its editor calls did, which answer with receipts, undo and checks a script does not get.',
+    summary: 'Run Python in the editor, for what no capability does: inline code (1 MB at most) or a .py file inside the project (a path outside it, or reached through a symlink, is SECURITY_VIOLATION). Needs the Python Editor Script Plugin (PYTHON_NOT_AVAILABLE otherwise), Write and Destructive scope and an explicit consent grant; a caller held to path prefixes is refused (PATH_NOT_PERMITTED), since a script is held to no path, and so is an app signed in from outside this machine (REMOTE_NOT_PERMITTED), since a script reaches the whole computer. Dialogs answer their default. The reply gives what the script printed (output), the traceback when it raised (error), and coveredBy: the capabilities that do what each of its editor calls did, which answer with receipts, undo and checks a script does not get.',
     whenToUse: [
       'No capability does the editor work (search found none that fits): the run is kept as a capability gap (list_capability_gaps) so one can be built.',
     ],

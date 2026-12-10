@@ -145,9 +145,11 @@ bool Judge(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FJudged& Out);
 /** verify_smart_objects on the open level. */
 bool JudgeObjects(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FJudged& Out);
 
-/** The plan's seat obstacle Blueprint (<plan>_Obstacle: a CrowdObstacle nav modifier, Null area, the agent capsule's
+/** Where an agent Blueprint's seat obstacle is kept: beside it, <agent>_Obstacle (AgentPath an asset or object path). */
+FString SeatObstaclePath(const FString& AgentPath);
+/** The agent's seat obstacle Blueprint (at SeatObstaclePath: a CrowdObstacle nav modifier, Null area, the agent capsule's
  *  size), made or updated, compiled and saved; FollowCrowdSchedule spawns one where its agent settles. Null, Error. */
-UBlueprint* SeatObstacleBlueprint(const UBlueprint* PlanBlueprint, const UBlueprint* Agent, FString& Error);
+UBlueprint* SeatObstacleBlueprint(const UBlueprint* Agent, FString& Error);
 /** Switches each Static navmesh of the level to Dynamic Modifiers Only, so those holes are cut in the game; returns
  *  each navmesh's mode by label. */
 FString CrowdNavmeshCutsObstacles(UWorld* World);

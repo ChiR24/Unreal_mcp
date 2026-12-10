@@ -27,6 +27,14 @@ bool ResolveScreenshotResolutionForMcp(const TSharedPtr<FJsonObject> &Payload,
                                        FString &OutError);
 
 /**
+ * Fit SourceSize inside a "WxH" box: aspect kept, never enlarged. An empty Resolution keeps SourceSize. Returns false
+ * and fills OutError when Resolution is not WxH with positive numbers. ResolveScreenshotResolutionForMcp ends here;
+ * a reader that takes only a WxH box (system_control read_output_file) calls it with that box alone.
+ */
+bool FitInsideResolutionForMcp(const FString &Resolution, FIntPoint SourceSize,
+                               FIntPoint &OutSize, FString &OutError);
+
+/**
  * Whether the capture hands its PNG back inline (returnBase64, true unless the
  * caller says false). A caller on the far side of the bridge is usually a model
  * that cannot open the saved file, so a plain "take a screenshot" must show it.
@@ -42,9 +50,12 @@ bool McpScreenshotGoesNowhere(const TSharedPtr<FJsonObject> &Payload);
  *  once busy, while 1600x900 stays well under it. */
 constexpr const TCHAR *McpInlineScreenshotBox = TEXT("1600x900");
 
-/** Area-average resample of a BGRA bitmap. Alpha is forced opaque. */
+/** Area-average resample of a BGRA bitmap. Alpha is forced opaque (a capture's alpha is not coverage), unless
+ *  bKeepAlpha: then alpha is averaged too and each colour weighted by its alpha, so a clear pixel's hidden colour
+ *  does not bleed into an edge. */
 void ResampleBitmapForMcp(const TArray<FColor> &SrcBitmap, FIntPoint SrcSize,
-                          TArray<FColor> &OutBitmap, FIntPoint DstSize);
+                          TArray<FColor> &OutBitmap, FIntPoint DstSize,
+                          bool bKeepAlpha = false);
 
 /**
  * The directory a capture is saved in: the payload's "path" (a directory inside

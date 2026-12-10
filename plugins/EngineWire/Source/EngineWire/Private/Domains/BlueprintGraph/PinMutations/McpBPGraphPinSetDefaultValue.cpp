@@ -8,6 +8,7 @@
 #include "Engine/Blueprint.h"
 #include "ScopedTransaction.h"
 #include "Domains/BlueprintGraph/PinMutations/McpBPGraphPinLiterals.h"
+#include "Core/Security/McpCodeRunningCalls.h"
 
 namespace McpBlueprintGraphHandlers
 {
@@ -109,6 +110,13 @@ bool SetPinDefaultValue(FActionContext& Context)
         Context.SendError(
             TEXT("Can only set default values on input pins."),
             TEXT("INVALID_PIN_DIRECTION"));
+        return true;
+    }
+    // The value chooses what a call that runs code (Python, a console command, a program) runs.
+    FString Why, Code;
+    if (McpCodeRunningCalls::RefuseInput(Pin, Why, Code))
+    {
+        Context.SendError(Why, Code);
         return true;
     }
     // A const-reference parameter (TextRender's SetText takes `const FText&`) or

@@ -12,7 +12,11 @@ package is a stdio proxy that relays to it. There is no opt-out: the native
 `bEnableNativeGateway` project setting was removed.
 
 `tools/list` returns `{ "unreal" }` and never changes shape
-(`Private/MCP/Gateway/McpNativeGatewayDefinition.cpp`).
+(`Private/MCP/Gateway/McpNativeGatewayDefinition.cpp`). An app signed in from
+outside this machine through remote access is also listed `unreal_look`: search,
+describe, and execute of capabilities whose effect is `read`, annotated
+`readOnlyHint` (a change sent there is refused with `READ_ONLY_TOOL` and the same
+call as `nextCall`, with `nextTool: "unreal"`). See [`remote-access.md`](remote-access.md).
 
 The 23 canonical parent tools are an **internal routing boundary**: `execute`
 runs `{ action, ...params }` on the record's parent tool
@@ -213,7 +217,11 @@ cached under `Saved/EngineWire/Search`, keyed by the encoder and each record's
 text; until they are ready, search ranks by words alone. Each search reply says which
 in `ranking` (`hybrid` or `lexical`, with `rankingDetail` when the encoder is
 still warming or failed to load).
-A request of five words or more is then read once more: a small cross-encoder
+A request of five words or more, one that describes what it wants rather than
+naming it, takes the reranker's own weights for such requests, which lean more
+on the encoder's cosine and less on the match rules.
+A request of three words or more whose hybrid ranking is unsure of its first
+record is then read once more: a small cross-encoder
 (ms-marco-MiniLM-L-6-v2 tuned for this catalogue, int8, in the same folder)
 reads the request beside each of the hybrid ranking's first ten records and its
 score is fused with theirs, which tells apart records that share the request's
@@ -234,13 +242,16 @@ request is the whole job, describe and execute the planner instead.
 
 ### A clear first hit can skip describe
 
-When search's first row is clear (the runner-up scores at most 30% of it) and
-needs no consent, it also carries `signature` and `executeCall`. `signature`
+When search's first row is clear (the runner-up scores at most 30% of it when
+search ranks by words alone, 3% when it ranks `hybrid`) and needs no consent, it
+also carries `signature` and `executeCall`. `signature`
 holds the `required` parameters' types (or values), an `oneOf` group, a
 family's `selector` (`name`, `values`, `default`) and one `example`;
 `executeCall` is the execute call describe would hand over. Fill `params` from
 the signature and send `executeCall`, or describe first for the full contract.
-`tests/eval/confident-hit.test.ts` holds that rule to 95% precision.
+`tests/eval/confident-hit.test.ts` holds the word ranking's rule to 95%
+precision, and the `EngineWire.Gateway.SearchHeldOut` automation test the
+hybrid one's.
 
 ### A typo is read as the word it was meant to be
 
@@ -497,11 +508,11 @@ Three distinct removal behaviors exist. They are not interchangeable.
 
 ### 1. A direct call to a canonical tool name
 
-A `tools/call` whose `name` is not `unreal` is **not routed**. It returns a
-bounded, copy-paste-executable `DIRECT_TOOL_CALL_REMOVED` receipt
-(`McpNativeGatewayDirectCallMigration.cpp`, sent from
-`McpNativeTransportGateway.cpp`). The receipt's `nextCall`
-drills exactly one level:
+A `tools/call` whose `name` is neither `unreal` nor `unreal_look` is **not
+routed**. It returns a bounded, copy-paste-executable `DIRECT_TOOL_CALL_REMOVED`
+receipt (`McpNativeGatewayDirectCallMigration.cpp`, sent from
+`McpNativeTransportGateway.cpp`). The receipt's `nextCall` drills exactly one
+level:
 
 | Situation | `nextCall` |
 | --- | --- |
@@ -525,7 +536,7 @@ wrapper flattened (top-level keys win) and the control fields `action`,
 | `TOKEN_REFUSED` | the stdio proxy: the editor runs and refused its capability token (HTTP 401); the text names the token sent and where it came from |
 | `UNREAL_EXECUTION_ERROR` (or the handler's own code), `OUTPUT_SCHEMA_VIOLATION`, `RESULT_TOO_LARGE` | dispatch and output validation; a result over 100k chars whose size is one top-level list comes in pages instead (over about 5,000 when the call sets no `maxReplyChars`), each reply's `page.nextCall` reading the next |
 | `PAGE_CURSOR_EXPIRED`, `PAGE_CURSOR_MISMATCH` | `options.pageCursor` unread for 5 minutes or never issued; or sent with another capability or params |
-| `DIRECT_TOOL_CALL_REMOVED` | a `tools/call` on a non-`unreal` name |
+| `DIRECT_TOOL_CALL_REMOVED` | a `tools/call` on a name other than `unreal` and `unreal_look` |
 
 A refused call's own reason is `errorCode` (`OBJECT_NOT_FOUND`,
 `PROPERTY_NOT_FOUND`, a code above). `typedError` classes the same refusal:

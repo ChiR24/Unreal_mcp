@@ -73,6 +73,13 @@ bool ResolveScreenshotResolutionForMcp(const TSharedPtr<FJsonObject> &Payload,
   if (Resolution.IsEmpty() && McpScreenshotReturnsImage(Payload)) {
     Resolution = McpInlineScreenshotBox;
   }
+  return FitInsideResolutionForMcp(Resolution, SourceSize, OutSize, OutError);
+}
+
+bool FitInsideResolutionForMcp(const FString &InResolution, FIntPoint SourceSize,
+                               FIntPoint &OutSize, FString &OutError) {
+  OutSize = SourceSize;
+  const FString Resolution = InResolution.TrimStartAndEnd().ToLower();
   if (Resolution.IsEmpty()) {
     return true;
   }
@@ -112,42 +119,61 @@ bool ResolveScreenshotResolutionForMcp(const TSharedPtr<FJsonObject> &Payload,
 }
 
 void ResampleBitmapForMcp(const TArray<FColor> &SrcBitmap, FIntPoint SrcSize,
-                          TArray<FColor> &OutBitmap, FIntPoint DstSize) {
+                          TArray<FColor> &OutBitmap, FIntPoint DstSize,
+                          bool bKeepAlpha) {
   OutBitmap.SetNumUninitialized(DstSize.X * DstSize.Y);
 
   // Area average rather than a nearest-neighbour pick: at the 3x-plus factors a
   // 4K viewport needs to fit the base64 budget, dropping pixels aliases thin
   // geometry -- track kerbs, wires, text -- into noise.
   for (int32 DstY = 0; DstY < DstSize.Y; ++DstY) {
-    const int32 SrcY0 = (DstY * SrcSize.Y) / DstSize.Y;
-    const int32 SrcY1 =
-        FMath::Min(SrcSize.Y, FMath::Max(SrcY0 + 1,
-                                         ((DstY + 1) * SrcSize.Y) / DstSize.Y));
+    // In 64 bits: a destination index times a source side outgrows 32 bits once a side passes about 46000.
+    const int32 SrcY0 = int32((int64(DstY) * SrcSize.Y) / DstSize.Y);
+    const int32 SrcY1 = FMath::Min(
+        SrcSize.Y, FMath::Max(SrcY0 + 1, int32((int64(DstY + 1) * SrcSize.Y) / DstSize.Y)));
     for (int32 DstX = 0; DstX < DstSize.X; ++DstX) {
-      const int32 SrcX0 = (DstX * SrcSize.X) / DstSize.X;
-      const int32 SrcX1 =
-          FMath::Min(SrcSize.X, FMath::Max(SrcX0 + 1, ((DstX + 1) * SrcSize.X) /
-                                                          DstSize.X));
+      const int32 SrcX0 = int32((int64(DstX) * SrcSize.X) / DstSize.X);
+      const int32 SrcX1 = FMath::Min(
+          SrcSize.X, FMath::Max(SrcX0 + 1, int32((int64(DstX + 1) * SrcSize.X) / DstSize.X)));
 
       uint32 SumR = 0;
       uint32 SumG = 0;
       uint32 SumB = 0;
       uint32 Count = 0;
+      // Alpha-weighted sums: 255 * 255 per pixel over up to 4096 x 4096 of them outgrows 32 bits.
+      uint64 SumA = 0;
+      uint64 WeightedR = 0;
+      uint64 WeightedG = 0;
+      uint64 WeightedB = 0;
       for (int32 SrcY = SrcY0; SrcY < SrcY1; ++SrcY) {
         for (int32 SrcX = SrcX0; SrcX < SrcX1; ++SrcX) {
           const FColor &Pixel = SrcBitmap[SrcY * SrcSize.X + SrcX];
           SumR += Pixel.R;
           SumG += Pixel.G;
           SumB += Pixel.B;
+          SumA += Pixel.A;
+          WeightedR += uint64(Pixel.R) * Pixel.A;
+          WeightedG += uint64(Pixel.G) * Pixel.A;
+          WeightedB += uint64(Pixel.B) * Pixel.A;
           ++Count;
         }
       }
 
-      OutBitmap[DstY * DstSize.X + DstX] =
-          Count > 0 ? FColor(static_cast<uint8>(SumR / Count),
-                             static_cast<uint8>(SumG / Count),
-                             static_cast<uint8>(SumB / Count), 255)
-                    : FColor(0, 0, 0, 255);
+      FColor &Out = OutBitmap[DstY * DstSize.X + DstX];
+      if (Count == 0) {
+        Out = FColor(0, 0, 0, bKeepAlpha ? 0 : 255);
+      } else if (!bKeepAlpha) {
+        Out = FColor(static_cast<uint8>(SumR / Count),
+                     static_cast<uint8>(SumG / Count),
+                     static_cast<uint8>(SumB / Count), 255);
+      } else if (SumA == 0) {
+        Out = FColor(0, 0, 0, 0);
+      } else {
+        Out = FColor(static_cast<uint8>(WeightedR / SumA),
+                     static_cast<uint8>(WeightedG / SumA),
+                     static_cast<uint8>(WeightedB / SumA),
+                     static_cast<uint8>((SumA + Count / 2) / Count));
+      }
     }
   }
 }

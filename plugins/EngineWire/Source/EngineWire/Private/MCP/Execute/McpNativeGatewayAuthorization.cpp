@@ -1,6 +1,7 @@
 #include "MCP/Execute/McpNativeGatewayAuthorization.h"
 
 #include "Core/Security/McpPrequeueGate.h"
+#include "MCP/RemoteAccess/McpRemoteAccess.h"
 #include "MCP/Transport/McpNativeTransportPrivate.h"
 #include "EngineWireSettings.h"
 
@@ -21,6 +22,12 @@ void McpSetNativeListenerLoopback(bool bLoopback)
 
 FMcpCapabilityPrincipal McpResolveNativePrincipal(const FString& PresentedToken)
 {
+	// A request from the remote door is from the internet: its token is an OAuth access token or a scoped token, never
+	// the capability token, and no token is nobody (the loopback principal is for this machine's clients).
+	if (McpRemoteDoor::IsRemoteRequest())
+	{
+		return McpRemoteAccess::ResolvePrincipal(PresentedToken);
+	}
 	const UEngineWireSettings* Settings = GetDefault<UEngineWireSettings>();
 
 	FMcpPrincipalResolveRequest Request;
@@ -36,8 +43,12 @@ bool McpIsNativePrincipalSwap(
 {
 	// Identity is the stable, non-secret principal name. Comparing identities
 	// rather than tokens detects a swap without ever storing a token on a session.
+	// The door is part of who calls: a scoped token may be sent to both, and a
+	// session opened through one is never used through the other, so a remote
+	// session never acts as a local caller (Python, C++, no folder limits).
 	return Bound.Identity != Presented.Identity ||
-	       Bound.bAuthenticated != Presented.bAuthenticated;
+	       Bound.bAuthenticated != Presented.bAuthenticated ||
+	       Bound.bRemote != Presented.bRemote;
 }
 
 FMcpSemanticError McpAuthorizationSemanticError(const FMcpAuthorizationDecision& Decision)

@@ -23,11 +23,14 @@ DEFINE_LOG_CATEGORY_STATIC(LogMcpSearchHeldOut, Display, All);
 
 namespace
 {
-// Measured on the shipped search (5.8.3, warm, 2026-11-28, hybrid weights fitted on this catalogue): top-1 764 of
-// 960, MRR 0.8598 (held at 0.8597, under the printed rounding), and 268 confident rows of which 259 right (966 per
-// 1,000). Precision is held to the 95% the confident rows promise, as confident rows right per 1,000.
-constexpr int32 HeldOutTop1Floor = 764;
-constexpr double HeldOutMrrFloor = 0.8597;
+// Measured on the shipped search (5.8.3, warm, 2026-12-10, with the retrained cross-encoder reading unsure requests of
+// three words or more): top-1 789 of 960, MRR 0.8770, and 336 confident rows of which 324 right (964 per 1,000). With
+// the 64 actions the audio, physics, rendering, character and interior packs add to the catalogue, and the 7 labels
+// acceptedLater gives them: top-1 787, MRR 0.8756 (324 confident rows, 311 right). The floors hold that second
+// measurement (MRR under the printed rounding), the score the catalogue keeps once those actions are in it. Precision
+// is held to the 95% the confident rows promise, as confident rows right per 1,000.
+constexpr int32 HeldOutTop1Floor = 787;
+constexpr double HeldOutMrrFloor = 0.8755;
 constexpr int32 HeldOutConfidentPrecisionPerMille = 950;
 
 struct FHeldOutCase
