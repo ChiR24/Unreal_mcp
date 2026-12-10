@@ -22,8 +22,11 @@ int32 RebindDuplicatedExpressions(UBlueprint& Source, UBlueprint& Copy)
   {
     FString Text = Node->Expression;
     bool bChanged = false;
+    // FString::Find clamps a start past the last character back onto it: a "{" ending the text (a half-typed
+    // expression the node keeps as typed) would be found again and again, so the search stops at the end.
     for (int32 Open = Text.Find(TEXT("{")); Open != INDEX_NONE;
-         Open = Text.Find(TEXT("{"), ESearchCase::CaseSensitive, ESearchDir::FromStart, Open + 1))
+         Open = Open + 1 < Text.Len() ? Text.Find(TEXT("{"), ESearchCase::CaseSensitive, ESearchDir::FromStart, Open + 1)
+                                      : INDEX_NONE)
     {
       // The source still holds the old GUIDs; the variable's name is the same in the copy.
       const int32 Close = Text.Find(TEXT("}"), ESearchCase::CaseSensitive, ESearchDir::FromStart, Open);

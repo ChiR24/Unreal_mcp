@@ -4,7 +4,7 @@
 
 # Action reference
 
-Catalog revision: `50fcb4be8a55f8c3`
+Catalog revision: `c57978482eec4d19`
 
 Both transports expose exactly ONE public MCP tool, `unreal`, with the four
 operations `search` / `describe` / `execute` / `configure`. The parent tools
@@ -13,7 +13,7 @@ by `tools/list` and a direct `tools/call` on one returns a
 `DIRECT_TOOL_CALL_REMOVED` receipt rather than executing
 (`src/server/gateway/direct-call-migration.ts`).
 
-The catalog declares 721 capabilities across
+The catalog declares 723 capabilities across
 23 internal parent tools.
 Every row is derived from the capability record that the gateway actually
 validates against, so `execute` cannot accept an action this table omits.
@@ -61,11 +61,11 @@ validates against, so `execute` cannot accept an action this table omits.
 | `manage_pcg` | 6 | 1 | 5 | 0 | world |
 | `manage_sequence` | 33 | 6 | 26 | 1 | cinematics, manage sequence, media, movie_render, replay, sequence, take_recorder |
 | `manage_tools` | 14 | 7 | 7 | 0 | tools |
-| `system_control` | 72 | 31 | 33 | 8 | audio, build, console, insights, logs, performance, project, python, render, security, system, viewport, widget |
+| `system_control` | 74 | 33 | 33 | 8 | audio, build, console, insights, logs, performance, project, python, render, security, system, viewport, widget |
 
 ## Capabilities requiring consent
 
-95 of 721 capabilities require consent.
+95 of 723 capabilities require consent.
 
 | Capability | Tool | Action | Effect | Consent |
 | --- | --- | --- | --- | --- |
@@ -845,6 +845,7 @@ validates against, so `execute` cannot accept an action this table omits.
 | `system_control.launch_build` | `system_control` | `system_control` | write | write | none | `system_control.launch_build` |
 | `system_control.lease` | `system_control` | `lease` | write | write | none | `system_control.lease` |
 | `system_control.list_capability_gaps` | `system_control` | `list_capability_gaps` | read | read | none | `system_control.list_capability_gaps` |
+| `system_control.list_cpp_classes` | `system_control` | `list_cpp_classes` | read | read | none | `system_control.list_cpp_classes` |
 | `system_control.list_game_features` | `system_control` | `system_control` | read | read | none | `system_control.list_game_features` |
 | `system_control.list_output_files` | `system_control` | `list_output_files` | read | read | none | `system_control.list_output_files` |
 | `system_control.list_plugins` | `system_control` | `system_control` | read | read | none | `system_control.list_plugins` |
@@ -859,6 +860,7 @@ validates against, so `execute` cannot accept an action this table omits.
 | `system_control.profile_performance` | `system_control` | `start_profiling` | write | write | none | `system_control.profile_performance` `system_control.start_profiling` `system_control.stop_profiling` `system_control.run_benchmark` `system_control.generate_memory_report` `system_control.show_stats` |
 | `system_control.propose_recipe` | `system_control` | `propose_recipe` | read | read | none | `system_control.propose_recipe` |
 | `system_control.prove_ledger` | `system_control` | `prove_ledger` | read | read | none | `system_control.prove_ledger` |
+| `system_control.read_cpp_class` | `system_control` | `read_cpp_class` | read | read | none | `system_control.read_cpp_class` |
 | `system_control.read_ledger` | `system_control` | `read_ledger` | read | read | none | `system_control.read_ledger` |
 | `system_control.read_log` | `system_control` | `manage_logs` | read | read | none | `system_control.read_log` |
 | `system_control.read_profile` | `system_control` | `read_profile` | read | read | none | `system_control.read_profile` |
