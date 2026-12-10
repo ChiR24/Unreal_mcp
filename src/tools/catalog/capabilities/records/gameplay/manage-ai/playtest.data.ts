@@ -21,7 +21,7 @@ export const AI_PLAYTEST_RECORDS: readonly CapabilityRecordSource[] = [
     inputProps: {
       bot: { type: 'string', description: 'The Character Blueprint or class the bot is (default a plain Character).' },
       from: POINT('Where the bot starts: an actor (its top, as for goals; a Player Start, the feet of the capsule it marks) or [x, y, z] of the feet (default the first Player Start).'),
-      goals: { type: 'array', items: { 'x-unreal-reflection-boundary': true }, description: 'Places to reach: actors (their tops) or [x, y, z].' },
+      goals: { type: 'array', items: { 'x-unreal-reflection-boundary': true }, description: 'Places to reach: actors (their tops; where they are when nothing of them collides, as a Target Point) or [x, y, z].' },
       seconds: { type: 'number', minimum: 1, maximum: 36000, description: 'Game seconds to play (default 600).' },
       maxWallSeconds: { type: 'number', minimum: 1, maximum: 600, description: 'Real seconds the run may hold the editor (default 120): it stops there with stoppedByWallTime, whatever game time is left.' },
       cellCm: { type: 'number', minimum: 10, description: 'Cell size across (default 100; 50 cm high).' },

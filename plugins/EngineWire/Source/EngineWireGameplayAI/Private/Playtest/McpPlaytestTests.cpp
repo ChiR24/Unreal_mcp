@@ -3,6 +3,10 @@
 #include "Playtest/McpPlaytest.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Editor.h"
+#include "Engine/TargetPoint.h"
+#include "Engine/TriggerBox.h"
+#include "Engine/World.h"
 #include "Misc/AutomationTest.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPlaytestTest, "EngineWire.GameplayAI.Playtest",
@@ -35,6 +39,35 @@ bool FMcpPlaytestTest::RunTest(const FString& Parameters)
 	}
 	// Cell 0 weighs 0.15, the others 1.5 each: about 95 in 100 draws go to them.
 	TestTrue(FString::Printf(TEXT("pick: fresh cells drawn %d of 3000"), Fresh), Fresh > 2700 && Fresh < 2950);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPlaytestStandHeightTest, "EngineWire.GameplayAI.Playtest.StandHeight",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A from or goal actor with nothing that collides (a Target Point) is stood at its own height, not at the empty
+// bounding box's 0; an actor that collides (a Trigger Box, 40 cm half height) is stood on its top.
+bool FMcpPlaytestStandHeightTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	if (!TestNotNull(TEXT("an editor world"), World))
+	{
+		return false;
+	}
+	ATargetPoint* Marker = World->SpawnActor<ATargetPoint>(FVector(5.0e6, 5.0e6, 300.0), FRotator::ZeroRotator);
+	ATriggerBox* Ledge = World->SpawnActor<ATriggerBox>(FVector(5.0e6, 5.0e6 + 500.0, 300.0), FRotator::ZeroRotator);
+	if (TestNotNull(TEXT("a target point"), Marker) && TestNotNull(TEXT("a trigger box"), Ledge))
+	{
+		TestEqual(TEXT("nothing collides: its own height"), McpPlaytest::StandHeight(*Marker), 300.0, 1.0);
+		TestEqual(TEXT("a colliding box: its top"), McpPlaytest::StandHeight(*Ledge), 340.0, 1.0);
+	}
+	for (AActor* Each : {static_cast<AActor*>(Marker), static_cast<AActor*>(Ledge)})
+	{
+		if (Each)
+		{
+			World->EditorDestroyActor(Each, true);
+		}
+	}
 	return true;
 }
 #endif

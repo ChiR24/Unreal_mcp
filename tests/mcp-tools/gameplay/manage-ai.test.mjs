@@ -809,6 +809,10 @@ const testCases = [
       { actorName: playtestName('Step'), location: { x: PT - 600, y: PT, z: 20 }, scale: [2, 2, 0.4] },
       { actorName: playtestName('Tower'), location: { x: PT, y: PT - 600, z: 150 }, scale: [2, 2, 3] },
     ] }, expected: 'success' },
+    // A Target Point marks the lamp on the tower's top (300 cm): nothing of it collides, so its bounding box is empty.
+    { scenario: 'Setup: a target point on the tower', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: '/Script/Engine.TargetPoint', tags: [PLAYTEST_TAG] }, actors: [
+      { actorName: playtestName('Lamp'), location: { x: PT, y: PT - 600, z: 300 } },
+    ] }, expected: 'success' },
     { scenario: 'ERROR: run_bot_playtest outside Play', toolName: 'manage_ai', arguments: { action: 'run_bot_playtest', from: [PT, PT, 0] }, expected: 'error|EDITOR_STATE_MISMATCH' },
     { scenario: 'Setup: start Play for the playtest', toolName: 'control_editor', arguments: { action: 'play' }, expected: 'success', timeoutMs: 30000 },
     { scenario: 'READ: run_bot_playtest reaches the step and not the tower', toolName: 'manage_ai', arguments: { action: 'run_bot_playtest', from: [PT, PT, 0], goals: [playtestName('Step'), playtestName('Tower')], seconds: 300, actionsPerRound: 10, goalRadiusCm: 100, seed: 1, stopAtGoals: true, compareTraversal: true, maxWallSeconds: 120,
@@ -819,6 +823,10 @@ const testCases = [
     { scenario: 'READ: run_bot_playtest starts on top of the actor named as from', toolName: 'manage_ai', arguments: { action: 'run_bot_playtest', from: playtestName('Step'), goals: [[PT, PT, 0]], seconds: 120, actionsPerRound: 10, goalRadiusCm: 150, seed: 2, maxWallSeconds: 60,
       area: { min: [PT - 1100, PT - 1100, -500], max: [PT + 1100, PT + 1100, 1500] } }, expected: 'success', timeoutMs: 90000, assertions: [
       { path: 'structuredContent.result.goals', includesObject: { reached: true }, label: 'it steps down off the step onto the floor' },
+    ] },
+    { scenario: 'READ: run_bot_playtest aims at a target point where it stands', toolName: 'manage_ai', arguments: { action: 'run_bot_playtest', from: [PT, PT, 0], goals: [playtestName('Lamp')], seconds: 5, actionsPerRound: 10, seed: 3, maxWallSeconds: 30,
+      area: { min: [PT - 1100, PT - 1100, -500], max: [PT + 1100, PT + 1100, 1500] } }, expected: 'success', timeoutMs: 60000, assertions: [
+      { path: 'structuredContent.result.goals.0.z', equals: 300, label: 'the goal is the target point\'s own height, not the empty box\'s 0' },
     ] },
     { scenario: 'ERROR: run_bot_playtest with a bot that is no Character', toolName: 'manage_ai', arguments: { action: 'run_bot_playtest', from: [PT, PT, 0], bot: '/Script/Engine.Actor' }, expected: 'error|NOT_A_CHARACTER' },
     { scenario: 'Cleanup: stop Play after the playtest', toolName: 'control_editor', arguments: { action: 'stop' }, expected: 'success' },
