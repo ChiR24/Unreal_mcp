@@ -4,7 +4,7 @@
 
 # Action reference
 
-Catalog revision: `cda964fa4d9629ce`
+Catalog revision: `3bb6218f9d7772bc`
 
 Both transports expose exactly ONE public MCP tool, `unreal`, with the four
 operations `search` / `describe` / `execute` / `configure`. The parent tools
