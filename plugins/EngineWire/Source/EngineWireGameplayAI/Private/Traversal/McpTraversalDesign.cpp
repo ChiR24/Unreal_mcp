@@ -61,13 +61,14 @@ double FootprintGround(UWorld* World, const FVector& Top, double Yaw, double Hal
 		FCollisionShape::MakeBox(FVector(Half, Half, 1.0)), Params) ? Hit.Location.Z - 1.0 : TNumericLimits<double>::Lowest();
 }
 
-// What hangs over a pillar's top within a standing capsule's height (a top inside a closed mesh meets its roof too).
+// What the top itself passes through, or hangs over it within a standing capsule's height (a top inside a closed mesh
+// meets its roof too): the box starts overlapping FootprintGround's, so a ledge thinner than both boxes, at the top's own
+// height, cannot pass between them.
 const AActor* Covered(UWorld* World, const FVector& Top, double Yaw, double Half, double Height, const FCollisionQueryParams& Params)
 {
 	FHitResult Hit;
-	const FVector From = Top + FVector(0.0, 0.0, 3.0);
-	const bool bHit = World->SweepSingleByChannel(Hit, From, From + FVector(0.0, 0.0, Height), FRotator(0.0, Yaw, 0.0).Quaternion(), ECC_Pawn,
-		FCollisionShape::MakeBox(FVector(Half, Half, 1.0)), Params);
+	const bool bHit = World->SweepSingleByChannel(Hit, Top - FVector(0.0, 0.0, 2.5), Top + FVector(0.0, 0.0, 3.0 + Height), FRotator(0.0, Yaw, 0.0).Quaternion(),
+		ECC_Pawn, FCollisionShape::MakeBox(FVector(Half, Half, 1.0)), Params);
 	return bHit ? Hit.GetActor() : nullptr;
 }
 } // namespace

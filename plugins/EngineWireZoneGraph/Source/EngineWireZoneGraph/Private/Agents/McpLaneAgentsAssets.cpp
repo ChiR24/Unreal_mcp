@@ -15,7 +15,6 @@
 #include "MassEntityConfigAsset.h"
 #include "MassEntityTraitBase.h"
 #include "MassMovementFragments.h"
-#include "MassRepresentationTypes.h"
 #include "Misc/OutputDeviceRedirector.h"
 #include "StateTree.h"
 #include "StateTreeCompilerLog.h"
@@ -185,14 +184,16 @@ UMassEntityConfigAsset* MakeConfig(const FString& PackageName, UStateTree* Tree,
 	}
 	FMassEntityConfig& Config = Asset->GetMutableConfig();
 	// A rerun's traits are made anew: the ones it had leave the package (else each run orphans a set in it, and a stale
-	// visualization trait goes on being saved with its old mesh).
+	// visualization trait goes on being saved with its old mesh). The move is recorded in the open undo step, as the
+	// editor's own replacement of an instanced object is, so undoing it (a refused rerun's, or the user's) puts them back
+	// in the package along with the config's list of them.
 	TArray<UObject*> Old;
 	GetObjectsWithOuter(Asset, Old);
 	for (UObject* Each : Old)
 	{
 		if (Each->IsA<UMassEntityTraitBase>())
 		{
-			Each->Rename(nullptr, GetTransientPackage(), REN_DontCreateRedirectors | REN_NonTransactional);
+			Each->Rename(nullptr, GetTransientPackage(), REN_DontCreateRedirectors);
 		}
 	}
 	if (const FArrayProperty* Traits = CastField<FArrayProperty>(FMassEntityConfig::StaticStruct()->FindPropertyByName(TEXT("Traits"))))
@@ -244,19 +245,13 @@ UMassEntityConfigAsset* MakeConfig(const FString& PackageName, UStateTree* Tree,
 		{
 			State->SetObjectPropertyValue_InContainer(Trait, Tree);
 		}
-		if (FStaticMeshInstanceVisualizationDesc* Visual = StructField<FStaticMeshInstanceVisualizationDesc>(Trait, Class, TEXT("StaticMeshInstanceDesc")))
+		if (Class->FindPropertyByName(TEXT("StaticMeshInstanceDesc")))
 		{
-			Visual->Meshes.Reset();
-			FMassStaticMeshInstanceVisualizationMeshDesc& Mesh = Visual->Meshes.AddDefaulted_GetRef();
-			Mesh.Mesh = LoadObject<UStaticMesh>(nullptr, *Profile.Mesh);
-			const FTransform Placed(FRotator::ZeroRotator, FVector(0.0, 0.0, (Mesh.Mesh ? -Mesh.Mesh->GetBoundingBox().Min.Z : 50.0) * Profile.MeshScale.Z), Profile.MeshScale);  // its bottom on the ground
-#if MCP_HAS_MASS_MESH_DESC_LOCAL_TRANSFORM
-			Mesh.LocalTransform = Placed;
-#else
-			Visual->bUseTransformOffset = true; // one mesh, so the visualization's own offset places it
-			Visual->TransformOffset = Placed;
-#endif
-			if (!Mesh.Mesh)
+			if (UStaticMesh* MeshAsset = LoadObject<UStaticMesh>(nullptr, *Profile.Mesh))
+			{
+				SetLook(*Trait, *MeshAsset, Profile);
+			}
+			else
 			{
 				Errors.Add(FString::Printf(TEXT("No static mesh at %s."), *Profile.Mesh));
 			}

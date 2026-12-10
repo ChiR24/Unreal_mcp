@@ -1,9 +1,10 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // Seated agents as navmesh obstacles for plan_crowd_schedule: a seated agent stands on the line the navmesh path hugs
-// along a bench or counter, and a walker heading past it was pinned there between the bench and the sitter. The plan
-// gets an obstacle Blueprint (a nav modifier, Null area, the agent capsule's size) that FollowCrowdSchedule spawns where
-// the agent settles and destroys before its next move; the level's navmesh must rebuild modifiers at runtime for that.
+// along a bench or counter, and a walker heading past it was pinned there between the bench and the sitter. Each agent
+// Blueprint gets an obstacle Blueprint beside it (a nav modifier, Null area, its capsule's size; one per agent, as two
+// crowds of differently sized agents need two) that FollowCrowdSchedule spawns where the agent settles and destroys
+// before its next move; the level's navmesh must rebuild modifiers at runtime for that.
 // A component on the agent itself would cut holes in the editor's navmesh too, round agents waiting at home.
 
 #include "Crowd/McpCrowd.h"
@@ -25,10 +26,15 @@
 
 namespace McpCrowd
 {
-UBlueprint* SeatObstacleBlueprint(const UBlueprint* PlanBlueprint, const UBlueprint* Agent, FString& Error)
+FString SeatObstaclePath(const FString& AgentPath)
+{
+	return FPackageName::ObjectPathToPackageName(AgentPath) + TEXT("_Obstacle");
+}
+
+UBlueprint* SeatObstacleBlueprint(const UBlueprint* Agent, FString& Error)
 {
 	const ACharacter* Default = Agent && Agent->GeneratedClass ? Cast<ACharacter>(Agent->GeneratedClass->GetDefaultObject()) : nullptr;
-	const FString Path = FPackageName::ObjectPathToPackageName(PlanBlueprint->GetPathName()) + TEXT("_Obstacle");
+	const FString Path = Default ? SeatObstaclePath(Agent->GetPathName()) : FString();
 	UBlueprint* Obstacle = Default ? McpActorStore::ActorBlueprint(Path, TEXT("a seated agent's nav obstacle"), Error) : nullptr;
 	USimpleConstructionScript* SCS = Obstacle ? Obstacle->SimpleConstructionScript : nullptr;
 	if (!SCS)

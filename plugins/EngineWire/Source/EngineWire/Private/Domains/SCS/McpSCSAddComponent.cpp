@@ -1,5 +1,6 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 
+#include "Domains/MaterialAuthoring/Properties/McpMatUsage.h"
 #include "Domains/SCS/McpSCSParentResolve.h"
 #include "Domains/SCS/McpSCSHandlers.h"
 #include "Domains/SCS/McpSCSSupport.h"
@@ -10,6 +11,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 
 #include "Components/ActorComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -229,6 +231,10 @@ TSharedPtr<FJsonObject> FSCSHandlers::AddSCSComponent(
   McpSCSHandlers::AddSCSNodeVerification(Result, SCS, VerifiedNode);
   Result->SetBoolField(TEXT("meshApplied"), bMeshApplied);
   Result->SetBoolField(TEXT("materialApplied"), bMaterialApplied);
+  // An instanced component draws only instanced: its materials get that usage, saved (materialUsageSet).
+  if ((bMeshApplied || bMaterialApplied) && CompClass->IsChildOf(UInstancedStaticMeshComponent::StaticClass())) {
+    McpMaterialUsage::EnsureForBlueprintInstances(Blueprint, true, *Result);
+  }
   McpHandlerUtils::AddVerification(Result, Blueprint);
 
   return Result;

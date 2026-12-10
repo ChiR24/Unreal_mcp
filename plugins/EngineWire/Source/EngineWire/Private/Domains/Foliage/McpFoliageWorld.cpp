@@ -2,6 +2,7 @@
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
 #include "Domains/Foliage/McpFoliagePrivate.h"
+#include "Domains/MaterialAuthoring/Properties/McpMatUsage.h"
 
 namespace McpFoliageHandlers {
 
@@ -80,6 +81,25 @@ UFoliageType* ResolveFoliageTypeOrMesh(UEngineWireSubsystem& Bridge, const FStri
   }
   InOutPath = Type->GetPathName();
   return Type;
+}
+
+void EnsureInstancedUsage(TConstArrayView<const UFoliageType*> Types, FJsonObject& Out)
+{
+  // What each type draws: its override for a slot, or the mesh's own material.
+  TArray<UMaterialInterface*> Materials;
+  for (const UFoliageType* Type : Types) {
+    const UFoliageType_InstancedStaticMesh* Instanced = Cast<UFoliageType_InstancedStaticMesh>(Type);
+    const UStaticMesh* Mesh = Instanced ? Instanced->GetStaticMesh() : nullptr;
+    for (int32 Slot = 0; Mesh && Slot < Mesh->GetStaticMaterials().Num(); ++Slot) {
+      UMaterialInterface* Override = nullptr;
+      if (Instanced->OverrideMaterials.IsValidIndex(Slot)) {
+        Override = Instanced->OverrideMaterials[Slot];
+      }
+      UMaterialInterface* Own = Mesh->GetStaticMaterials()[Slot].MaterialInterface;
+      Materials.Add(Override ? Override : Own);
+    }
+  }
+  McpMaterialUsage::EnsureForMaterials(Materials, MATUSAGE_InstancedStaticMeshes, true, Out);
 }
 
 AInstancedFoliageActor* RequireFoliageActor(UEngineWireSubsystem& Bridge, const FString& RequestId,

@@ -1,5 +1,6 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 
+#include "Domains/MaterialAuthoring/Properties/McpMatUsage.h"
 #include "Domains/SCS/McpSCSHandlers.h"
 #include "Domains/SCS/McpSCSSupport.h"
 #include "Domains/SCS/McpSCSPropagate.h"
@@ -8,6 +9,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 
 #include "Foundation/BridgeHelpers/Blueprints/McpPropCdoComponents.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/Blueprint.h"
 #include "Engine/SCS_Node.h"
 #include "Engine/SimpleConstructionScript.h"
@@ -170,6 +172,10 @@ TSharedPtr<FJsonObject> FSCSHandlers::SetSCSComponentProperty(
   McpSCSHandlers::AddSCSNodeVerification(Result, SCS, VerifiedNode);
   if (VerifiedValue.IsValid()) {
     Result->SetField(TEXT("verifiedValue"), VerifiedValue);
+  }
+  // A mesh or material given to an instanced component: its materials get the instanced mesh usage, saved.
+  if (VerifiedTemplate->IsA<UInstancedStaticMeshComponent>()) {
+    McpMaterialUsage::EnsureForBlueprintInstances(Blueprint, true, *Result);
   }
   McpHandlerUtils::AddVerification(Result, Blueprint);
 

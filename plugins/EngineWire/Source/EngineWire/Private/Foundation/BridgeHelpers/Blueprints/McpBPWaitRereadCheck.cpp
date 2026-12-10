@@ -1,13 +1,12 @@
 #include "Foundation/BridgeHelpers/Blueprints/McpBPGraphChecks.h"
 
+#include "Foundation/BridgeHelpers/Blueprints/McpBPEveryRun.h"
+
 #include "EdGraph/EdGraph.h"
 #include "EdGraphSchema_K2.h"
 #include "Engine/Blueprint.h"
-#include "K2Node_BaseAsyncTask.h"
-#include "K2Node_CallFunction.h"
 #include "K2Node_Event.h"
 #include "K2Node_MacroInstance.h"
-#include "K2Node_Timeline.h"
 #include "K2Node_VariableGet.h"
 #include "K2Node_VariableSet.h"
 
@@ -22,14 +21,6 @@ bool McpHasExecPin(const UEdGraphNode* Node)
     if (McpIsExecPin(Pin)) return true;
   }
   return false;
-}
-
-// Leaving Node through Out runs later: every output of a latent call or a timeline, an async task's besides then.
-bool McpWaitsThrough(const UEdGraphNode* Node, const UEdGraphPin* Out)
-{
-  const UK2Node_CallFunction* Call = Cast<UK2Node_CallFunction>(Node);
-  if ((Call && Call->IsLatentFunction()) || Node->IsA<UK2Node_Timeline>()) return true;
-  return Node->IsA<UK2Node_BaseAsyncTask>() && Out->PinName != UEdGraphSchema_K2::PN_Then;
 }
 
 // What every run of the event executes before anything can stop it: the event, then its one-way chain up to and

@@ -142,6 +142,8 @@ bool McpConfigureFoliageType(const TSharedPtr<FJsonObject> &Payload, TSharedPtr<
     // type draw it now is read back off their component, so a count below placedInstances says some did not follow.
     if (NewMesh)
     {
+        const UFoliageType *Drawn = FoliageType;
+        McpFoliageHandlers::EnsureInstancedUsage(MakeArrayView(&Drawn, 1), *Resp);
         int32 Placed = 0;
         int32 Showing = 0;
         UWorld *World = McpHandlerUtils::GetEditorWorld();
