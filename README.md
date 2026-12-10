@@ -312,7 +312,7 @@ Most setups touch one setting: `UE_PROJECT_PATH` for Route B; Route A needs none
 | Always Listen | off | Start the plugin's WebSocket listener when the editor starts, for a client of that protocol (such as another plugin's client of its own actions); neither route uses it |
 | Listen Ports | `8090,8091` | The WebSocket listener's ports |
 | Require Capability Token | on | Both routes refuse clients without the token |
-| Allow Non Loopback | off | LAN access for both listeners. See [Security](https://github.com/ChiR24/Unreal_mcp/wiki/Security#lan-access). |
+| Allow Non Loopback | off | Let the WebSocket listener bind a LAN **Listen Host** (it also needs **Require Capability Token** and **Enable Tls**). **Listen Host** applies to the native server too, which never leaves this machine: with a LAN host it does not start and nothing answers on its port. Keep **Listen Host** on loopback to use native MCP, and reach it from another machine through an SSH tunnel or a TLS proxy. See [Security](https://github.com/ChiR24/Unreal_mcp/wiki/Security#lan-access). |
 | Use Epic's Unreal MCP | off | Work with Epic's own Unreal MCP (UE 5.8 and later): Epic's editor toolsets in EngineWire's catalog, and an EngineWire toolset in Epic's Toolset Registry (with **EngineWire Toolset Profile**). Off, the two servers stay apart. Takes effect at once. The editor's `ENGINEWIRE_EPIC_MCP` environment variable (`1` or `0`) overrides it |
 
 **Environment variables** (Route B only, in the client's `env` block):
