@@ -30,7 +30,7 @@ public:
 
 	/** Bytes the visitor sent: TLS records. */
 	void FromVisitor(TArrayView<const uint8> Data);
-	/** The visitor will send nothing more. */
+	/** The visitor will send nothing more: what it sent still reaches the door, then the door's write side is shut. */
 	void VisitorEnded() { bVisitorEnded = true; }
 
 	/** Moves what is ready in both directions; true when anything moved. */

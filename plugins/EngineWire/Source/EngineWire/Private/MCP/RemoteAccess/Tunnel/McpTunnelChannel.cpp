@@ -159,7 +159,9 @@ bool FMcpTunnelChannel::ReadVisitor()
 #if WITH_SSL
 	bool bMoved = false;
 	uint8 Buffer[16384];
-	while (ResetCode.IsEmpty() && !bVisitorEnded)
+	// Reads until OpenSSL holds no whole record and no plaintext, also once the visitor has ended: the relay can send the
+	// last data and the end in one read, and every byte must reach the door before its write side is shut.
+	while (ResetCode.IsEmpty())
 	{
 		ERR_clear_error();
 		const int32 Read = SSL_read(Ssl, Buffer, sizeof(Buffer));
