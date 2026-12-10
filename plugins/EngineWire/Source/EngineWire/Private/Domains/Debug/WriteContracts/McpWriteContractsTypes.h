@@ -6,6 +6,9 @@
 #include "Dom/JsonValue.h"
 #include "UObject/WeakObjectPtr.h"
 
+class AActor;
+class UWorld;
+
 namespace McpChangeJournal
 {
 struct FRequestTouch;
@@ -57,9 +60,17 @@ struct FScope
  *  (tree.children[].children[] is tree.children[]); at most MaxScopes. */
 void CollectScopes(const TSharedPtr<FJsonObject>& Payload, TArray<FScope>& Out, int32 MaxScopes = 64);
 
-/** The object Name means: an asset or object path, else an actor of the editor world by label or name, else (in an
- *  element scope) a subobject named Name inside one of Within. */
+/** The object Name means: an asset or object path, else an actor of the world the request ran against by name, path
+ *  or a label someone gave it (NamingWorlds, ActorNamed), else (in an element scope) a subobject named Name inside one
+ *  of Within. */
 UObject* ResolveName(const FString& Name, const TArray<UObject*>& Within);
+/** ResolveName over the given worlds, first match wins. */
+UObject* ResolveNameIn(const FString& Name, const TArray<UObject*>& Within, const TArray<UWorld*>& Worlds);
+/** The worlds a name is looked for in, in order: the Play In Editor world while one runs, then the editor world. */
+TArray<UWorld*> NamingWorlds();
+/** The actor of World whose name or path is Name, or whose label is Name where the label is not its class's default
+ *  (an actor never labelled reads its class name, so a class name or a choice spelling one names no actor). */
+AActor* ActorNamed(UWorld* World, const FString& Name);
 
 /** Whether Name could name an object at all (not a number, a bool word, a short code or a sentence). */
 bool CouldName(const FString& Name);
@@ -98,8 +109,10 @@ void WriteTrace(const FString& Capability, const TArray<FScopeRead>& Scopes);
  *  kept when mined. */
 constexpr int32 FrameRule = 3;
 /** The rule the root scope's names were bound by: 2 looks for a name no asset or actor answers to inside the ones that
- *  do. An older line's @exists false is unknown under it. */
-constexpr int32 BindRule = 2;
+ *  do (an older line's @exists false is unknown under it); 3 binds an actor by a label only where it is not its class's
+ *  default (ActorNamed) and looks in the play world first (NamingWorlds): an older line's object bound by its class's
+ *  name, or an editor actor read beside one of the play world, is not what this rule binds and is set aside. */
+constexpr int32 BindRule = 3;
 /** The rule inlined objects are named by: 1 records each one's path at <prefix>.@id. A line without it cannot tell one
  *  object read under two names from two alike objects. */
 constexpr int32 IdRule = 1;

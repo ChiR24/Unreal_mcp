@@ -118,41 +118,45 @@ bool HandleMine(UEngineWireSubsystem& Subsystem, const FString& RequestId, const
             UEngineWireSubsystem* Bridge = Weak.Get();
             if (!Bridge) return;
             Bridge->ClearAutomationRequestCancellation(RequestId);
-            if (bStopped)
-            {
-                Bridge->SendAutomationError(Socket, RequestId, TEXT("The mine was cancelled; nothing was written."), TEXT("CANCELLED"));
-                return;
-            }
-            if (!bWritten)
-            {
-                Bridge->SendAutomationError(Socket, RequestId, Error, TEXT("WRITE_FAILED"));
-                return;
-            }
-            if (!bDryRun) ReloadContracts();
-            TSharedPtr<FJsonObject> Data = McpHandlerUtils::CreateResultObject();
-            Data->SetNumberField(TEXT("observations"), Report.Lines);
-            Data->SetNumberField(TEXT("samples"), Report.Samples);
-            Data->SetNumberField(TEXT("capabilities"), Report.Capabilities);
-            Data->SetNumberField(TEXT("contracts"), Report.Contracts);
-            TSharedRef<FJsonObject> Kinds = MakeShared<FJsonObject>();
-            for (const auto& Pair : Report.ByKind) Kinds->SetNumberField(Pair.Key, Pair.Value);
-            Data->SetObjectField(TEXT("byKind"), Kinds);
-            TArray<TSharedPtr<FJsonValue>> Runs;
-            for (const FString& Run : Report.Runs) Runs.Add(MakeShared<FJsonValueString>(Run));
-            Data->SetArrayField(TEXT("runs"), Runs);
-            if (!bDryRun) Data->SetStringField(TEXT("path"), Path);
-            FString Judged;
-            const FEvaluation& Eval = Report.Evaluation;
-            if (Eval.Runs.Num() > 0)
-            {
-                Data->SetObjectField(TEXT("evaluation"), EvaluationToJson(Eval));
-                Judged = FString::Printf(TEXT(" Held out %s: %d of %d call(s) break a contract."), *FString::Join(Eval.Runs, TEXT(", ")),
-                                         Eval.FlaggedCalls, Eval.Calls);
-            }
-            Bridge->SendAutomationResponse(Socket, RequestId, true,
-                FString::Printf(TEXT("%d contract(s) mined for %d capabilities from %d observed call(s)%s.%s"), Report.Contracts,
-                    Report.Capabilities, Report.Lines, bDryRun ? TEXT(" (dry run: nothing written)") : TEXT(""), *Judged),
-                Data);
+            // Back on the game thread after the dispatch ended: the reload and the reply run inside the request's brackets
+            // again (principal, change watch, undo block, journal), which a reply sent straight from here would skip.
+            Bridge->RunLatentReply(RequestId, TEXT("system_control mine_write_contracts"), [Bridge, RequestId, Socket, Report, Path, bWritten, bDryRun, bStopped, Error]() {
+                if (bStopped)
+                {
+                    Bridge->SendAutomationError(Socket, RequestId, TEXT("The mine was cancelled; nothing was written."), TEXT("CANCELLED"));
+                    return;
+                }
+                if (!bWritten)
+                {
+                    Bridge->SendAutomationError(Socket, RequestId, Error, TEXT("WRITE_FAILED"));
+                    return;
+                }
+                if (!bDryRun) ReloadContracts();
+                TSharedPtr<FJsonObject> Data = McpHandlerUtils::CreateResultObject();
+                Data->SetNumberField(TEXT("observations"), Report.Lines);
+                Data->SetNumberField(TEXT("samples"), Report.Samples);
+                Data->SetNumberField(TEXT("capabilities"), Report.Capabilities);
+                Data->SetNumberField(TEXT("contracts"), Report.Contracts);
+                TSharedRef<FJsonObject> Kinds = MakeShared<FJsonObject>();
+                for (const auto& Pair : Report.ByKind) Kinds->SetNumberField(Pair.Key, Pair.Value);
+                Data->SetObjectField(TEXT("byKind"), Kinds);
+                TArray<TSharedPtr<FJsonValue>> Runs;
+                for (const FString& Run : Report.Runs) Runs.Add(MakeShared<FJsonValueString>(Run));
+                Data->SetArrayField(TEXT("runs"), Runs);
+                if (!bDryRun) Data->SetStringField(TEXT("path"), Path);
+                FString Judged;
+                const FEvaluation& Eval = Report.Evaluation;
+                if (Eval.Runs.Num() > 0)
+                {
+                    Data->SetObjectField(TEXT("evaluation"), EvaluationToJson(Eval));
+                    Judged = FString::Printf(TEXT(" Held out %s: %d of %d call(s) break a contract."), *FString::Join(Eval.Runs, TEXT(", ")),
+                                             Eval.FlaggedCalls, Eval.Calls);
+                }
+                Bridge->SendAutomationResponse(Socket, RequestId, true,
+                    FString::Printf(TEXT("%d contract(s) mined for %d capabilities from %d observed call(s)%s.%s"), Report.Contracts,
+                        Report.Capabilities, Report.Lines, bDryRun ? TEXT(" (dry run: nothing written)") : TEXT(""), *Judged),
+                    Data);
+            });
         });
     });
     return true;

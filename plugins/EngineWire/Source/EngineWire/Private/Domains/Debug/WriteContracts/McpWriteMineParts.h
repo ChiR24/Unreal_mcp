@@ -87,6 +87,10 @@ void LoadClasses(const FString& File, TMap<FString, FFlat>& Out);
 /** Reads one run's traces into Out by capability and scope (McpWriteMineLoad.cpp). */
 void LoadRun(const FString& Run, const FString& Dir, const TMap<FString, FFlat>& Classes, const FMineOptions& Options,
              TMap<FString, FScopes>& Out, FMineReport& Report);
+/** Whether a line recorded before BindRule 3 bound the object stored under ClassKey at Path by a value (Value, as sent)
+ *  that is only its class's default label: no path, not the object's own name, but its class's name (Default__Actor
+ *  read "Actor"). The rule now binds no object there (ActorNamed). */
+bool BoundByClassLabel(const FString& Value, const FString& ClassKey, const FString& Path);
 /** Sets aside an older rule's readings of a variable in each capability where any of them was set aside. */
 void DropCensored(TMap<FString, FScopes>& ByCapability);
 /** Judges the held-out samples with the mined contracts (McpWriteMineEvaluate.cpp). */

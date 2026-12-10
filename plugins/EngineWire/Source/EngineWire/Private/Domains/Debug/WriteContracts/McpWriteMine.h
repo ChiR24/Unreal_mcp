@@ -21,6 +21,7 @@ struct FStoredObject
     FString Path;
     TSharedPtr<FJsonValue> PathValue; // Path as a value, for @<key>/@path
     const FFlat* Defaults = nullptr;
+    FString ClassKey; // as classes.jsonl keys it: the archetype's path and a hash (Mining::BoundByClassLabel)
     FFlat Set;
     TSet<FString> Missing;
     FFlat Pre;

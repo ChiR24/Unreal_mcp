@@ -41,6 +41,24 @@ void LoadClasses(const FString& File, TMap<FString, FFlat>& Out)
     }
 }
 
+bool BoundByClassLabel(const FString& Value, const FString& ClassKey, const FString& Path)
+{
+    // A class key is the archetype's path and a hash (/Script/Engine.Default__Actor#1a2b3c4d); an actor that is no
+    // class's instance straight (a template's copy) has no default label to read off it.
+    FString Archetype = ClassKey;
+    int32 Hash = INDEX_NONE;
+    if (Archetype.FindLastChar(TEXT('#'), Hash)) Archetype.LeftInline(Hash);
+    int32 Dot = INDEX_NONE;
+    if (!Archetype.FindLastChar(TEXT('.'), Dot)) return false;
+    FString Label = Archetype.Mid(Dot + 1);
+    if (!Label.RemoveFromStart(TEXT("Default__"))) return false;
+    Label.RemoveFromEnd(TEXT("_C"), ESearchCase::CaseSensitive); // AActor::GetDefaultActorLabel drops a Blueprint's suffix
+    int32 Last = INDEX_NONE;
+    const FString Own = Path.FindLastChar(TEXT('.'), Last) ? Path.Mid(Last + 1) : Path;
+    return !Value.Contains(TEXT("/")) && Value.Equals(Label, ESearchCase::IgnoreCase) && !Value.Equals(Own, ESearchCase::IgnoreCase) &&
+           !Value.Equals(Path, ESearchCase::IgnoreCase);
+}
+
 uint32 SignatureOf(const FFlat& Vars)
 {
     TArray<FString> Parts;
@@ -57,6 +75,29 @@ uint32 SignatureOf(const FFlat& Vars)
     Parts.Sort();
     return FCrc::StrCrc32(*FString::Join(Parts, TEXT("\n")));
 }
+
+namespace
+{
+// Bind rule 3 (McpWriteContractsTypes.h BindRule) binds less than the rule an older line was read by, so what it bound
+// the newer rule would not is taken out of the sample (its state is none of the call's) and its @exists set aside:
+// an object bound only by its class's default label, and an editor actor read where the call's own objects were the
+// play world's (the request's actor name found the editor's copy, the reply's path the one the call moved).
+void SetAsideMisbound(FStoredSample& Sample)
+{
+    const bool bPlay = Sample.Objects.ContainsByPredicate([](const FStoredObject& O) { return O.Path.Contains(TEXT("/UEDPIE_")); });
+    Sample.Objects.RemoveAll([&Sample, bPlay](const FStoredObject& Object) {
+        const TSharedPtr<FJsonValue>* Sent = Sample.Vars.Find(Object.Key.Mid(1)); // @in.actorName names in.actorName
+        FString Value;
+        if (!Sent || !Sent->IsValid() || !(*Sent)->TryGetString(Value)) return false;
+        const bool bEditorCopy = bPlay && !Value.StartsWith(TEXT("/")) && Object.Path.Contains(TEXT(":PersistentLevel.")) &&
+                                 !Object.Path.Contains(TEXT("/UEDPIE_"));
+        if (!bEditorCopy && !BoundByClassLabel(Value, Object.ClassKey, Object.Path)) return false;
+        Sample.SetAside.Add(Object.Key + TEXT("/@exists"));
+        return true;
+    });
+    for (const FString& Var : Sample.SetAside) Sample.Vars.Remove(Var);
+}
+} // namespace
 
 void LoadRun(const FString& Run, const FString& Dir, const TMap<FString, FFlat>& Classes, const FMineOptions& Options,
              TMap<FString, FScopes>& Out, FMineReport& Report)
@@ -97,7 +138,8 @@ void LoadRun(const FString& Run, const FString& Dir, const TMap<FString, FFlat>&
                 const TSharedPtr<FJsonValue>* Unnamed = Sample.Vars.Find(TEXT("@frame/unnamed#"));
                 if (Sample.bOlderFrame && Unnamed && (*Unnamed)->AsNumber() != 0) Sample.SetAside.Add(TEXT("@frame/unnamed#"));
                 bool bExists = true;
-                for (const auto& Pair : Sample.bOlderBind && Scope->GetStringField(TEXT("path")).IsEmpty() ? Sample.Vars : FFlat())
+                // Bind rule 2's change: a root name found by it was found before it too; one not found might be now.
+                for (const auto& Pair : Bind < 2 && Scope->GetStringField(TEXT("path")).IsEmpty() ? Sample.Vars : FFlat())
                 {
                     if (Pair.Key.EndsWith(TEXT("/@exists")) && Pair.Value.IsValid() && Pair.Value->TryGetBool(bExists) && !bExists) Sample.SetAside.Add(Pair.Key);
                 }
@@ -114,6 +156,7 @@ void LoadRun(const FString& Run, const FString& Dir, const TMap<FString, FFlat>&
                         Stored->TryGetStringField(TEXT("path"), Object.Path);
                         const FString Class = Stored->GetStringField(TEXT("class"));
                         Object.Defaults = Classes.Find(Class);
+                        Object.ClassKey = Class;
                         ReadFlat(Stored->GetObjectField(TEXT("set")), Object.Set);
                         for (auto It = Object.Set.CreateIterator(); It; ++It)
                         {
@@ -136,6 +179,7 @@ void LoadRun(const FString& Run, const FString& Dir, const TMap<FString, FFlat>&
                         Object.bPreAll = Stored->HasTypedField<EJson::Boolean>(TEXT("preAll")) && Stored->GetBoolField(TEXT("preAll"));
                     }
                 }
+                if (Sample.bOlderBind) SetAsideMisbound(Sample);
                 const FString Path = Scope->GetStringField(TEXT("path"));
                 for (FStoredObject& Object : Sample.Objects) Object.PathValue = MakeShared<FJsonValueString>(Object.Path);
                 if (Path.IsEmpty()) RootIn.Reset();

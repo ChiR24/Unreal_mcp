@@ -8,7 +8,10 @@
 #include "Domains/Debug/WriteContracts/McpWriteContractsTypes.h"
 
 #include "Core/Compatibility/McpVersionCompatibility.h"
+#include "Editor.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/BridgeHelpers/Security/McpAssetPathCanonical.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 #include "GameFramework/Actor.h"
@@ -120,7 +123,69 @@ bool InsideTransient(const UObject* Inner, const UObject* Owner)
 }
 } // namespace
 
-UObject* ResolveName(const FString& Name, const TArray<UObject*>& Within)
+AActor* ActorNamed(UWorld* World, const FString& Name)
+{
+    if (!World || Name.IsEmpty())
+    {
+        return nullptr;
+    }
+    // The levels FindActorByNameInWorldForMcp looks in: every loaded level of an editor world, the active ones of a game.
+    const EActorIteratorFlags Flags = World->WorldType == EWorldType::Editor ? EActorIteratorFlags::SkipPendingKill
+                                                                            : EActorIteratorFlags::OnlyActiveLevels | EActorIteratorFlags::SkipPendingKill;
+    for (TActorIterator<AActor> It(World, AActor::StaticClass(), Flags); It; ++It)
+    {
+        AActor* Actor = *It;
+        if (!Actor || !McpCapabilityPrincipal::ActiveRequestPermitsObject(Actor))
+        {
+            continue;
+        }
+        if (Actor->GetName().Equals(Name, ESearchCase::IgnoreCase) || Actor->GetPathName().Equals(Name, ESearchCase::IgnoreCase))
+        {
+            return Actor;
+        }
+#if WITH_EDITOR
+        // A label names an actor only where someone gave it one. An actor never labelled reads its class's name as its
+        // label (AActor::GetDefaultActorLabel: the ChaosDebugDrawActor every level spawns reads "Actor"), so a class name
+        // or a choice that spells one (parentClass "Actor", kind "actor", a reply's actorClass) bound that actor and
+        // its unrelated state was mined as the write's. The name and the path above still name it.
+        const FString& Label = Actor->GetActorLabel();
+        if (!Label.IsEmpty() && Label.Equals(Name, ESearchCase::IgnoreCase) && !Label.Equals(Actor->GetDefaultActorLabel(), ESearchCase::IgnoreCase))
+        {
+            return Actor;
+        }
+#endif
+    }
+    return nullptr;
+}
+
+TArray<UWorld*> NamingWorlds()
+{
+    // The world the request ran against, as the reply funnel names it (EngineWireSubsystemResponses.cpp): while Play In
+    // Editor runs, the play world, and the handlers' own lookup (McpHandlerUtils::FindActorByName) finds the play
+    // world's actor first too. Looked up in the editor world only, control_actor apply_force or set_owner during play
+    // bound the editor's copy, whose state the call never changed, and had no true values before. The editor world
+    // follows: an actor placed in the editor after play began is only there.
+    TArray<UWorld*> Out;
+#if WITH_EDITOR
+    if (GEditor)
+    {
+        if (const FWorldContext* Play = GEditor->GetPIEWorldContext())
+        {
+            if (UWorld* World = Play->World())
+            {
+                Out.Add(World);
+            }
+        }
+    }
+#endif
+    if (UWorld* Editor = McpHandlerUtils::GetEditorWorld())
+    {
+        Out.AddUnique(Editor);
+    }
+    return Out;
+}
+
+UObject* ResolveNameIn(const FString& Name, const TArray<UObject*>& Within, const TArray<UWorld*>& Worlds)
 {
     // A content path without its leading slash (Game/Meshes/SM_A) is rooted the way every handler roots one
     // (McpRootedContentPath), so the object bound is the one the call wrote.
@@ -134,9 +199,9 @@ UObject* ResolveName(const FString& Name, const TArray<UObject*>& Within)
         UObject* Found = FPackageName::IsValidObjectPath(Path) ? StaticFindObject(UObject::StaticClass(), nullptr, *Path) : nullptr;
         if (Found || Name.StartsWith(TEXT("/"))) return Found;
     }
-    if (UWorld* World = McpHandlerUtils::GetEditorWorld())
+    for (UWorld* World : Worlds)
     {
-        if (AActor* Actor = FindActorByNameInWorldForMcp(World, Name, true))
+        if (AActor* Actor = ActorNamed(World, Name))
         {
             return Actor;
         }
@@ -160,6 +225,11 @@ UObject* ResolveName(const FString& Name, const TArray<UObject*>& Within)
         }
     }
     return nullptr;
+}
+
+UObject* ResolveName(const FString& Name, const TArray<UObject*>& Within)
+{
+    return ResolveNameIn(Name, Within, NamingWorlds());
 }
 
 FString ObjectKeyOf(const FString& Var)
