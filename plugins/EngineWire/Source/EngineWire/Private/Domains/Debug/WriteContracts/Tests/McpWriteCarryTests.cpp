@@ -39,6 +39,7 @@ bool FMcpWriteCarryTest::RunTest(const FString& Parameters)
         Sample.Vars.Add(TEXT("in.actorName"), MakeShared<FJsonValueString>(FString::Printf(TEXT("Crate%d"), I)));
         Sample.Vars.Add(TEXT("in.outputPath"), MakeShared<FJsonValueString>(FString::Printf(TEXT("/Game/G/SM_%d"), I)));
         Sample.Signature = 900 + I;
+        Sample.NamedSignature = Sample.Signature;
         Bound(Sample, TEXT("@in.actorName"), FString::Printf(TEXT("/Game/Map.Map:PersistentLevel.Crate%d"), I))
             .Set.Add(TEXT("Mesh.OverrideMaterials[0]"), MakeShared<FJsonValueString>(Material));
         FStoredObject& Mesh = Bound(Sample, TEXT("@in.outputPath"), FString::Printf(TEXT("/Game/G/SM_%d.SM_%d"), I, I));

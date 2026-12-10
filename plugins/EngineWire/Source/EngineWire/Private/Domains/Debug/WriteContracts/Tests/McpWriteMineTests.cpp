@@ -38,6 +38,7 @@ TArray<FStoredSample> Widgets(int32 Count, const FFlat& Defaults, int32 BrokenAt
         Sample.Vars.Add(TEXT("@in.name/@exists"), MakeShared<FJsonValueBoolean>(true));
         Sample.Vars.Add(TEXT("@touch/added#"), N(I % 5 + 1));
         Sample.Signature = 1000 + I;
+        Sample.NamedSignature = Sample.Signature;
         // Three runs (fixtures) take turns: a constant on an object's state needs two of them (Constants), and these
         // claims are about the write, not one fixture.
         Sample.Run = FString::Printf(TEXT("run%d"), I % 3);

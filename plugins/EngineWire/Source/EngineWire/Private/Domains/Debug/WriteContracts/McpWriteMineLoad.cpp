@@ -108,10 +108,10 @@ void SetAsideMisbound(FStoredSample& Sample)
         const bool bEditorCopy = bPlay && !Value.StartsWith(TEXT("/")) && Object.Path.Contains(TEXT(":PersistentLevel.")) &&
                                  !Object.Path.Contains(TEXT("/UEDPIE_"));
         if (!bEditorCopy && !BoundByClassLabel(Value, Object.ClassKey, Object.Path)) return false;
-        Sample.SetAside.Add(Object.Key + TEXT("/@exists"));
+        Sample.SetAside.Add(Object.Key + TEXT("/@exists"), 3);
         return true;
     });
-    for (const FString& Var : Sample.SetAside) Sample.Vars.Remove(Var);
+    for (const TPair<FString, int32>& Var : Sample.SetAside) Sample.Vars.Remove(Var.Key);
 }
 } // namespace
 
@@ -136,7 +136,7 @@ void LoadRun(const FString& Run, const FString& Dir, const TMap<FString, FFlat>&
                 continue;
             }
             ++Report.Lines;
-            uint32 RootSignature = 0;
+            uint32 RootSignature = 0, RootNamed = 0;
             FFlat RootIn;
             TSharedPtr<FJsonValue> RootReplied;
             for (const TSharedPtr<FJsonValue>& ScopeValue : *Scopes)
@@ -150,17 +150,17 @@ void LoadRun(const FString& Run, const FString& Dir, const TMap<FString, FFlat>&
                 // that was found) and set aside where it might not (DropCensored then sets aside the rest of it too).
                 int32 Frame = 0, Bind = 0, Ids = 0;
                 Sample.bIds = Row->TryGetNumberField(TEXT("ids"), Ids) && Ids >= IdRule;
-                Sample.bOlderFrame = !Row->TryGetNumberField(TEXT("frame"), Frame) || Frame < FrameRule;
-                Sample.bOlderBind = !Row->TryGetNumberField(TEXT("bind"), Bind) || Bind < BindRule;
+                Sample.FrameRead = Row->TryGetNumberField(TEXT("frame"), Frame) ? Frame : 0;
+                Sample.BindRead = Row->TryGetNumberField(TEXT("bind"), Bind) ? Bind : 0;
                 const TSharedPtr<FJsonValue>* Unnamed = Sample.Vars.Find(TEXT("@frame/unnamed#"));
-                if (Sample.bOlderFrame && Unnamed && (*Unnamed)->AsNumber() != 0) Sample.SetAside.Add(TEXT("@frame/unnamed#"));
+                if (Sample.FrameRead < FrameRule && Unnamed && (*Unnamed)->AsNumber() != 0) Sample.SetAside.Add(TEXT("@frame/unnamed#"), FrameRule);
                 bool bExists = true;
                 // Bind rule 2's change: a root name found by it was found before it too; one not found might be now.
-                for (const auto& Pair : Bind < 2 && Scope->GetStringField(TEXT("path")).IsEmpty() ? Sample.Vars : FFlat())
+                for (const auto& Pair : Sample.BindRead < 2 && Scope->GetStringField(TEXT("path")).IsEmpty() ? Sample.Vars : FFlat())
                 {
-                    if (Pair.Key.EndsWith(TEXT("/@exists")) && Pair.Value.IsValid() && Pair.Value->TryGetBool(bExists) && !bExists) Sample.SetAside.Add(Pair.Key);
+                    if (Pair.Key.EndsWith(TEXT("/@exists")) && Pair.Value.IsValid() && Pair.Value->TryGetBool(bExists) && !bExists) Sample.SetAside.Add(Pair.Key, 2);
                 }
-                for (const FString& Var : Sample.SetAside) Sample.Vars.Remove(Var);
+                for (const TPair<FString, int32>& Var : Sample.SetAside) Sample.Vars.Remove(Var.Key);
                 const TSharedPtr<FJsonObject>* Objects = nullptr;
                 if (Scope->TryGetObjectField(TEXT("objects"), Objects) && Objects)
                 {
@@ -196,7 +196,7 @@ void LoadRun(const FString& Run, const FString& Dir, const TMap<FString, FFlat>&
                         Object.bPreAll = Stored->HasTypedField<EJson::Boolean>(TEXT("preAll")) && Stored->GetBoolField(TEXT("preAll"));
                     }
                 }
-                if (Sample.bOlderBind) SetAsideMisbound(Sample);
+                if (Sample.BindRead < 3) SetAsideMisbound(Sample);
                 const FString Path = Scope->GetStringField(TEXT("path"));
                 for (FStoredObject& Object : Sample.Objects) Object.PathValue = MakeShared<FJsonValueString>(Object.Path);
                 if (Path.IsEmpty()) RootIn.Reset();
@@ -214,6 +214,8 @@ void LoadRun(const FString& Run, const FString& Dir, const TMap<FString, FFlat>&
                 Sample.Call = Report.Lines;
                 const uint32 Own = SignatureOf(Sample.Vars, MadeUpNames(Sample));
                 Sample.Signature = Path.IsEmpty() ? (RootSignature = Own) : HashCombine(RootSignature, Own);
+                const uint32 Named = SignatureOf(Sample.Vars, TSet<FString>());
+                Sample.NamedSignature = Path.IsEmpty() ? (RootNamed = Named) : HashCombine(RootNamed, Named);
                 Out.FindOrAdd(Capability).FindOrAdd(Path).Add(MoveTemp(Sample));
                 ++Report.Samples;
             }
@@ -224,18 +226,26 @@ void LoadRun(const FString& Run, const FString& Dir, const TMap<FString, FFlat>&
 void DropCensored(TMap<FString, FScopes>& ByCapability)
 {
     // An older reading kept only where it read one way leaves the runs selected by their outcome ("always 0", "always
-    // there" would be read off them): wherever any was set aside, the capability keeps none of that rule's readings of it.
+    // there" would be read off them): wherever any was set aside, the capability keeps none of the readings of it made
+    // by the rules before the one whose change set it aside. Lines of that rule or later read it as now and stay.
     for (TPair<FString, FScopes>& Capability : ByCapability)
     {
         TArray<FStoredSample>* Roots = Capability.Value.Find(FString());
         if (!Roots) continue;
-        TSet<FString> Censored;
-        for (const FStoredSample& Sample : *Roots) Censored.Append(Sample.SetAside);
+        TMap<FString, int32> Censored;
+        for (const FStoredSample& Sample : *Roots)
+        {
+            for (const TPair<FString, int32>& Var : Sample.SetAside)
+            {
+                int32& Rule = Censored.FindOrAdd(Var.Key, 0);
+                Rule = FMath::Max(Rule, Var.Value);
+            }
+        }
         for (FStoredSample& Sample : *Roots)
         {
-            for (const FString& Var : Censored)
+            for (const TPair<FString, int32>& Var : Censored)
             {
-                if (Var == TEXT("@frame/unnamed#") ? Sample.bOlderFrame : Sample.bOlderBind) Sample.Vars.Remove(Var);
+                if ((Var.Key == TEXT("@frame/unnamed#") ? Sample.FrameRead : Sample.BindRead) < Var.Value) Sample.Vars.Remove(Var.Key);
             }
         }
     }

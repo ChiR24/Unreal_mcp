@@ -128,8 +128,13 @@ bool InDomain(const FContract& Contract, FGetVar Vars)
     // journal with nothing in it) is another branch of the handler: whatever kind the claim is, its runs never saw it.
     const TSharedPtr<FJsonValue>* Replied = Contract.bReplied ? Vars(RepliedVar) : nullptr;
     const TArray<TSharedPtr<FJsonValue>>* Answered = nullptr;
+    // Only the branch markers count: a top-level flag at a value the runs never answered, or a journal with nothing in it.
+    // A field the reply never carried before is not a branch: a newer build adds fields to a reply whose writes the
+    // contract still describes, and a call judged nowhere because its reply grew would hide the very regressions mined for.
+    const auto Branch = [](const FString& Name) { return Name.Contains(TEXT("=")) || Name == QuietReply; };
     if (Replied && Replied->IsValid() && (*Replied)->TryGetArray(Answered) && Answered &&
-        Answered->ContainsByPredicate([&Contract](const TSharedPtr<FJsonValue>& Name) { return !Contract.Replied.Contains(Name->AsString()); }))
+        Answered->ContainsByPredicate([&Contract, &Branch](const TSharedPtr<FJsonValue>& Name) {
+            return Branch(Name->AsString()) && !Contract.Replied.Contains(Name->AsString()); }))
     {
         return false;
     }

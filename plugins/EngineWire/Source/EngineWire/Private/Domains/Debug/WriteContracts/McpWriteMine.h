@@ -40,17 +40,22 @@ struct FStoredSample
     /** The request values of the sample but the names it made up (Mining::MadeUpNames), as one text: samples with the
      *  same one are the same call made again, whatever the new object was called. */
     uint32 Signature = 0;
+    /** The same with the made-up names kept: a new object under a new name is a new observation of what the call writes
+     *  into the object it makes, though not of what a fixture lends it (Mining::Constants). */
+    uint32 NamedSignature = 0;
     FString Run;
     /** The traced call the sample is a scope of (its line among the observations read). */
     int32 Call = 0;
-    /** Its line counted @frame/unnamed# by an older frame rule (McpWriteContractsTypes.h FrameRule). */
-    bool bOlderFrame = false;
-    /** Its line bound the root's names by an older rule (McpWriteContractsTypes.h BindRule). */
-    bool bOlderBind = false;
+    /** The frame rule its line counted @frame/unnamed# by (McpWriteContractsTypes.h FrameRule; 0 before lines said). */
+    int32 FrameRead = FrameRule;
+    /** The rule its line bound the root's names by (McpWriteContractsTypes.h BindRule; 0 before lines said). */
+    int32 BindRead = BindRule;
     /** Its objects record which object each inlined prefix is (McpWriteContractsTypes.h IdRule). */
     bool bIds = false;
-    /** Variables an older rule read that this one might read otherwise, set aside as unknown. */
-    TSet<FString> SetAside;
+    /** Variables an older rule read that this one might read otherwise, set aside as unknown, each with the rule whose
+     *  change it is: what the rules before that one read of it is unknown (DropCensored), what it and later ones read is
+     *  not (bind rule 3's change leaves a rule 2 line's @exists as it was, rule 2's change does not). */
+    TMap<FString, int32> SetAside;
 
     const TSharedPtr<FJsonValue>* Get(const FString& Var) const;
 };

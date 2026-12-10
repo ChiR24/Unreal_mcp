@@ -55,8 +55,8 @@ bool FMcpWriteFrameTest::RunTest(const FString& Parameters)
     TMap<FString, Mining::FScopes> ByCapability;
     const auto Add = [&ByCapability](const TCHAR* Capability, bool bOlder, bool bSetAside) {
         FStoredSample& Sample = ByCapability.FindOrAdd(Capability).FindOrAdd(FString()).AddDefaulted_GetRef();
-        Sample.bOlderFrame = bOlder;
-        if (bSetAside) Sample.SetAside.Add(TEXT("@frame/unnamed#"));
+        Sample.FrameRead = bOlder ? FrameRule - 1 : FrameRule;
+        if (bSetAside) Sample.SetAside.Add(TEXT("@frame/unnamed#"), FrameRule);
         else Sample.Vars.Add(TEXT("@frame/unnamed#"), MakeShared<FJsonValueNumber>(0));
     };
     Add(TEXT("asset.delete"), true, true);
@@ -68,6 +68,25 @@ bool FMcpWriteFrameTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("a censored capability's older zero is set aside"), !Deletes[1].Vars.Contains(TEXT("@frame/unnamed#")));
     TestTrue(TEXT("its current-rule count stays"), Deletes[2].Vars.Contains(TEXT("@frame/unnamed#")));
     TestTrue(TEXT("an uncensored capability keeps its older zeros"), ByCapability[TEXT("asset.rename")][FString()][0].Vars.Contains(TEXT("@frame/unnamed#")));
+
+    // A reading is set aside only from the lines read before the rule whose change set it aside: a later rule's change
+    // (BindRule 3) does not take from its predecessor's lines what an earlier one's change (2) set aside.
+    const TCHAR* Exists = TEXT("@in.tree.name/@exists");
+    TArray<FStoredSample>& Widgets = ByCapability.FindOrAdd(TEXT("blueprint.add_panel_widget")).FindOrAdd(FString());
+    const auto AddBound = [&Widgets, Exists](int32 Bind, bool bSetAside) {
+        FStoredSample& Sample = Widgets.AddDefaulted_GetRef();
+        Sample.BindRead = Bind;
+        if (bSetAside) Sample.SetAside.Add(Exists, 2);
+        else Sample.Vars.Add(Exists, MakeShared<FJsonValueBoolean>(true));
+    };
+    AddBound(0, true);
+    AddBound(0, false);
+    AddBound(2, false);
+    AddBound(BindRule, false);
+    Mining::DropCensored(ByCapability);
+    TestFalse(TEXT("a line before rule 2 loses what rule 2's change set aside"), Widgets[1].Vars.Contains(Exists));
+    TestTrue(TEXT("a rule 2 line keeps it under a later rule"), Widgets[2].Vars.Contains(Exists));
+    TestTrue(TEXT("and so does a current line"), Widgets[3].Vars.Contains(Exists));
     return true;
 }
 #endif

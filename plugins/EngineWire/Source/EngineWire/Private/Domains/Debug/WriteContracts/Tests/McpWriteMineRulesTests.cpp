@@ -94,6 +94,14 @@ bool FMcpWriteNoOpReplyTest::RunTest(const FString& Parameters)
     Unsaved.Add(RepliedVar, RepliedOf(Unsaved));
     TestTrue(TEXT("the same answer with nothing saved: judged, and broken"), Holds(Saved, Unsaved) == EHolds::No);
 
+    // A newer build's reply that names one more thing (the level actors it reused) is the same branch: still judged.
+    FFlat Grown = Samples[0].Vars;
+    RuleJournal(Grown, 1, 0);
+    Grown.Add(TEXT("out.reusedLevelActors[0]"), RuleStr(TEXT("SkyLight")));
+    Grown.Add(SentVar, SentOf(Grown));
+    Grown.Add(RepliedVar, RepliedOf(Grown));
+    TestTrue(TEXT("a reply grown by a field: judged, and broken"), Holds(Saved, Grown) == EHolds::No);
+
     FFlat Quiet = Samples[0].Vars;
     RuleJournal(Quiet, 0, 0);
     Quiet.Add(SentVar, SentOf(Quiet));
@@ -134,6 +142,7 @@ bool FMcpWriteFixtureConstantTest::RunTest(const FString& Parameters)
             Tree.Path = FString::Printf(TEXT("/Game/AI/BT_%d.BT_%d"), I, I);
             Tree.Set.Add(TEXT("BlackboardAsset"), RuleStr(TEXT("/Game/AI/BB_Soldier.BB_Soldier")));
             Sample.Signature = Mining::SignatureOf(Sample.Vars, Mining::MadeUpNames(Sample));
+            Sample.NamedSignature = Mining::SignatureOf(Sample.Vars, TSet<FString>());
         }
         return Out;
     };
@@ -155,6 +164,16 @@ bool FMcpWriteFixtureConstantTest::RunTest(const FString& Parameters)
         TArray<FContract> Mined;
         MineScope(FString(), RulePointers(Varied), 0.01, Mined);
         TestTrue(TEXT("two runs over varied requests: kept"), RuleHas(Mined, TEXT("const"), TEXT("@in.name/BlackboardAsset")));
+    }
+    {
+        // What the call writes into each object it makes (a sun's mobility) is seen anew in every new object, though the
+        // requests differ only by the name: one run of such calls establishes it, unlike a reference the fixture lends.
+        TArray<FStoredSample> Suns = Trees(1, true);
+        for (FStoredSample& Sample : Suns) Sample.Objects[0].Set.Add(TEXT("Mobility"), RuleStr(TEXT("Movable")));
+        TArray<FContract> Mined;
+        MineScope(FString(), RulePointers(Suns), 0.01, Mined);
+        TestTrue(TEXT("a value written into each new object: kept from one run"), RuleHas(Mined, TEXT("const"), TEXT("@in.name/Mobility")));
+        TestFalse(TEXT("the fixture's reference beside it: not"), RuleHas(Mined, TEXT("const"), TEXT("@in.name/BlackboardAsset")));
     }
     {
         // A name that found the object there before the call is not made up: the repeat on it is another request.
@@ -183,6 +202,7 @@ bool FMcpWriteUnwrittenReadBackTest::RunTest(const FString& Parameters)
             FStoredSample& Sample = Out.AddDefaulted_GetRef();
             Sample.Run = FString::Printf(TEXT("run%d"), I % 2);
             Sample.Signature = 300 + I;
+            Sample.NamedSignature = Sample.Signature;
             const FString Name = FString::Printf(TEXT("Label%d"), I);
             Sample.Vars.Add(TEXT("in.slotName"), RuleStr(Name));
             Sample.Vars.Add(TEXT("in.size"), RuleNum(10 + I));
@@ -237,6 +257,7 @@ bool FMcpWriteLinearSupportTest::RunTest(const FString& Parameters)
             FStoredSample& Sample = Out.AddDefaulted_GetRef();
             Sample.Run = FString::Printf(TEXT("run%d"), I % 2);
             Sample.Signature = 100 + I;
+            Sample.NamedSignature = Sample.Signature;
             const int32 X = 1 + I % DistinctX;
             Sample.Vars.Add(TEXT("in.name"), RuleStr(FString::Printf(TEXT("A%d"), I)));
             Sample.Vars.Add(TEXT("in.points#"), RuleNum(X));

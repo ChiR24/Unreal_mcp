@@ -213,19 +213,20 @@ void Constants(const FString& Scope, const TArray<const FStoredSample*>& Samples
     TArray<const FStoredSample*> Applicable;
     if (!HeldEverywhere(Contract, Samples, Applicable) && (Contract.Kind != TEXT("const") || Key.IsEmpty() || !Explain(Contract, Samples, Applicable))) return;
     if (!Key.IsEmpty() && (!Established(Applicable, Key, Sub, First) || !FixedPositions(Applicable, Key, Sub))) return;
+    // What a fixture lends the object (a reference to an asset it already had, how many of something it holds) is the
+    // fixture's, however many calls repeat it: names the caller made up for new objects do not make those calls
+    // different, and only a second run (another fixture) can tell. A value the call itself writes into the object it
+    // makes (a mobility, an anchor) is observed anew in each new object, so a new name is a new observation of it.
+    const bool bLent = !Key.IsEmpty() && Contract.Kind == TEXT("const") && (bAllRefs || Sub.EndsWith(TEXT("#")));
     TSet<uint32> Signatures;
     TSet<FString> Objects, Runs;
     for (const FStoredSample* Sample : Applicable)
     {
-        Signatures.Add(Sample->Signature);
+        Signatures.Add(bLent || Key.IsEmpty() ? Sample->Signature : Sample->NamedSignature);
         Runs.Add(Sample->Run);
         if (const FStoredObject* Object = Key.IsEmpty() ? nullptr : ObjectOf(*Sample, Key)) Objects.Add(Object->Path);
     }
-    // A run is one fixture: one blackboard, one skeleton, one landscape every call of it met. What an object reads that
-    // no request value decides (a reference, a fixture's count) may be that fixture's, however many calls repeat it, and
-    // only a second fixture can tell. So a constant over an object's state needs two runs, the fewest that are
-    // independent; derived counts and reply values are the call's own and need not.
-    if (!Key.IsEmpty() && Contract.Kind == TEXT("const") && Runs.Num() < 2) return;
+    if (bLent && Runs.Num() < 2) return;
     // An object's value repeated over calls on that one object is one observation of it, however the requests differ.
     Keep(Contract, Applicable.Num(), FMath::Max(RepeatChance(Signatures), Key.IsEmpty() ? 0.0 : RepeatChance(Objects)), Alpha, Out);
 }

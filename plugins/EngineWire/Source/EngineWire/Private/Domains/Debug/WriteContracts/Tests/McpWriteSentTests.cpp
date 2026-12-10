@@ -33,6 +33,7 @@ bool FMcpWriteSentTest::RunTest(const FString& Parameters)
         Sample.Vars.Add(TEXT("out.exposed"), MakeShared<FJsonValueBoolean>(false));
         Sample.Vars.Add(TEXT("out.count"), Num(I + 1));
         Sample.Signature = 500 + I;
+        Sample.NamedSignature = Sample.Signature;
         Sample.SentValue = SentOf(Sample.Vars);
     }
     const TArray<FString> Names = [&Samples]() {
