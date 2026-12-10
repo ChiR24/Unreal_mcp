@@ -77,10 +77,6 @@ namespace McpRemoteAccess
 	/** Any https page may call the remote /mcp: its token is a header the page must hold, never a cookie. */
 	bool IsAllowedRemoteOrigin(const FString& Origin);
 
-	/** For an OAuth app's tool call refused for want of Scope: the WWW-Authenticate challenge that asks it to sign in again
-	 *  with that scope (ChatGPT reads it from the result's _meta["mcp/www_authenticate"]). Empty for anyone else. */
-	FString StepUpChallenge(const FMcpCapabilityPrincipal& Principal, const FString& Scope);
-
 	/** manage_tools' remote access actions (get_remote_access, create_connect_link, list_remote_apps,
 	 *  revoke_remote_app); null for any other action. The gate already required admin (and the elevated grant). */
 	TSharedPtr<FJsonObject> ToolReply(const FString& Action, const TSharedPtr<FJsonObject>& Args);

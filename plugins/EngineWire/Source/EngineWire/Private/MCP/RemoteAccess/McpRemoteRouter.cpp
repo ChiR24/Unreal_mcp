@@ -241,25 +241,6 @@ bool IsAllowedRemoteOrigin(const FString& Origin)
 		&& (Clean.StartsWith(TEXT("https://")) || McpRemoteConfig::IsLoopbackHost(Host));
 }
 
-FString StepUpChallenge(const FMcpCapabilityPrincipal& Principal, const FString& Scope)
-{
-	const FMcpRemoteConfig Config = McpRemoteConfig::Get();
-	const FString Resource = McpRemoteDoor::CurrentResource();
-	if (!Principal.Identity.StartsWith(TEXT("oauth:")) || !Resource.StartsWith(Config.Origin + TEXT("/")))
-	{
-		return FString();
-	}
-	TArray<FString> Scopes;
-	for (const EMcpCapabilityScope Held : Principal.Scopes)
-	{
-		Scopes.AddUnique(McpCapabilityPrincipal::ScopeToString(Held));
-	}
-	Scopes.AddUnique(Scope);
-	return FString::Printf(TEXT("Bearer error=\"insufficient_scope\", scope=\"%s\", resource_metadata=\"%s\", ")
-		TEXT("error_description=\"This call needs the %s scope\""), *FString::Join(Scopes, TEXT(" ")),
-		*MetadataUrl(Config, Resource.Mid(Config.Origin.Len())), *Scope);
-}
-
 bool RefuseOnLocalDoor(const FParsedHttpRequest& Request, bool bTokenPresented, FMcpRemoteReply& OutReply)
 {
 	const FMcpRemoteConfig Config = McpRemoteConfig::Get();
