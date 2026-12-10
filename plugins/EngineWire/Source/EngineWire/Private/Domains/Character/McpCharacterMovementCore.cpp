@@ -1,13 +1,34 @@
 #include "Domains/Character/McpCharacterHandlers.h"
+#include "PhysicsEngine/PhysicsSettings.h"
 
 namespace McpCharacterHandlers
 {
 namespace
 {
+// The pull a jump rises against: the project's world gravity times the gravity scale the fields leave.
+double JumpPull(const TSharedPtr<FJsonObject>& Payload, const UCharacterMovementComponent* Movement)
+{
+    const double Scale = Payload->HasField(TEXT("gravityScale")) ? GetJsonNumberField(Payload, TEXT("gravityScale"), 1.0) : Movement->GravityScale;
+    return -GetDefault<UPhysicsSettings>()->DefaultGravityZ * Scale;
+}
+
+// Why the jump fields cannot be written, checked before anything is: empty when they can.
+FString JumpFieldsProblem(const TSharedPtr<FJsonObject>& Payload, const UCharacterMovementComponent* Movement)
+{
+    if (!Payload->HasField(TEXT("jumpApexCm"))) return FString();
+    if (Payload->HasField(TEXT("jumpHeight"))) return TEXT("Send jumpApexCm (the height) or jumpHeight (the launch speed), not both.");
+    if (GetJsonNumberField(Payload, TEXT("jumpApexCm"), 0.0) <= 0.0) return TEXT("jumpApexCm must be above 0 cm.");
+    if (JumpPull(Payload, Movement) <= 0.0) return TEXT("jumpApexCm needs gravity pulling down (world gravity times gravityScale); with none a jump has no apex.");
+    return FString();
+}
+
 // The jump fields configure_jump and configure_movement_speeds take, each written only when sent.
+// jumpApexCm is turned into the launch speed that rises that far: v = sqrt(2 * pull * apex).
 void ApplyJumpFields(const TSharedPtr<FJsonObject>& Payload, ACharacter* CharCDO, UCharacterMovementComponent* Movement)
 {
+    const double Pull = JumpPull(Payload, Movement);
     if (Payload->HasField(TEXT("jumpHeight"))) Movement->JumpZVelocity = static_cast<float>(GetJsonNumberField(Payload, TEXT("jumpHeight"), 600.0));
+    if (Payload->HasField(TEXT("jumpApexCm"))) Movement->JumpZVelocity = static_cast<float>(FMath::Sqrt(2.0 * Pull * GetJsonNumberField(Payload, TEXT("jumpApexCm"), 0.0)));
     if (Payload->HasField(TEXT("airControl"))) Movement->AirControl = static_cast<float>(GetJsonNumberField(Payload, TEXT("airControl"), 0.35));
     if (Payload->HasField(TEXT("gravityScale"))) Movement->GravityScale = static_cast<float>(GetJsonNumberField(Payload, TEXT("gravityScale"), 1.0));
     if (Payload->HasField(TEXT("fallingLateralFriction"))) Movement->FallingLateralFriction = static_cast<float>(GetJsonNumberField(Payload, TEXT("fallingLateralFriction"), 0.0));
@@ -19,6 +40,9 @@ void ApplyJumpFields(const TSharedPtr<FJsonObject>& Payload, ACharacter* CharCDO
 void ReportJumpFields(const TSharedPtr<FJsonObject>& Result, const ACharacter* CharCDO, const UCharacterMovementComponent* Applied)
 {
     Result->SetNumberField(TEXT("jumpZVelocity"), Applied->JumpZVelocity);
+    // How high that speed rises with no hold time, at the project's world gravity.
+    const double Pull = -GetDefault<UPhysicsSettings>()->DefaultGravityZ * Applied->GravityScale;
+    if (Pull > 0.0) Result->SetNumberField(TEXT("jumpApexCm"), FMath::RoundToDouble(FMath::Square(Applied->JumpZVelocity) / (2.0 * Pull)));
     Result->SetNumberField(TEXT("airControl"), Applied->AirControl);
     Result->SetNumberField(TEXT("gravityScale"), Applied->GravityScale);
     Result->SetNumberField(TEXT("fallingLateralFriction"), Applied->FallingLateralFriction);
@@ -43,6 +67,8 @@ bool HandleConfigureMovementSpeeds(UEngineWireSubsystem* Self, const FString& Re
     if (CharCDO && CharCDO->GetCharacterMovement())
     {
         UCharacterMovementComponent* Movement = CharCDO->GetCharacterMovement();
+        const FString Problem = JumpFieldsProblem(Payload, Movement);
+        if (!Problem.IsEmpty()) { Self->SendAutomationError(Socket, RequestId, Problem + TEXT(" Nothing was changed."), TEXT("INVALID_ARGUMENT")); return true; }
         if (Payload->HasField(TEXT("walkSpeed")))
         {
             Movement->MaxWalkSpeed = static_cast<float>(GetJsonNumberField(Payload, TEXT("walkSpeed"), 600.0));
@@ -123,6 +149,8 @@ bool HandleConfigureJump(UEngineWireSubsystem* Self, const FString& RequestId, c
     if (CharCDO && CharCDO->GetCharacterMovement())
     {
         UCharacterMovementComponent* Movement = CharCDO->GetCharacterMovement();
+        const FString Problem = JumpFieldsProblem(Payload, Movement);
+        if (!Problem.IsEmpty()) { Self->SendAutomationError(Socket, RequestId, Problem + TEXT(" Nothing was changed."), TEXT("INVALID_ARGUMENT")); return true; }
         ApplyJumpFields(Payload, CharCDO, Movement);
     }
 

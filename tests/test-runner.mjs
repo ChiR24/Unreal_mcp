@@ -1246,23 +1246,54 @@ export async function runToolTests(toolName, suiteCases, { folder, absentOn = []
       throw lastError;
     }
 
+    // The actors the setup below places in the open level. They are removed before the run and again after it, every
+    // copy of each (a run that stopped early left one more each time), so a suite leaves the level as it found it.
+    const SETUP_ACTORS = ['TestBox', 'TestSphere', 'TestActor', 'ParentActor', 'ChildActor', 'NavTestActor', 'TestSpline',
+      'SplineControlPoints', 'NavLinkProxy_Test', 'SmartNavLink_Test', 'TestNavMeshBounds'];
+    async function removeSetupActors() {
+      for (const actorName of SETUP_ACTORS) {
+        for (let copy = 0; copy < 32; copy++) {
+          const response = await callToolOnce({ name: 'control_actor', arguments: { action: 'delete', actorName } }, 5000).catch(() => null);
+          if (!response || !getResponseOutcome(response).actualSuccess) break;
+        }
+      }
+    }
+
+    // The setup actors go in a level of the harness's own (/Game/MCPTest/MainLevel, also the level the
+    // manage_level_structure suite streams from), never in the level that was open: a suite that saves the packages
+    // it dirtied would write them into that level for good. Unsaved changes there stop the run, unless they are the
+    // harness's own (under /Game/MCPTest, or an untitled level under /Temp), which are dropped.
+    async function openHarnessLevel() {
+      const open = (discardUnsaved) => callToolOnce({
+        name: 'manage_level_structure',
+        arguments: { action: 'create_level', levelName: 'MainLevel', levelPath: '/Game/MCPTest', bCreateWorldPartition: false, save: true, loadAfterCreate: true, discardUnsaved }
+      }, 30000);
+      const first = getResponseOutcome(await open(false));
+      if (first.actualSuccess) return;
+      const unsaved = [];
+      const collect = (value) => {
+        if (Array.isArray(value)) { value.forEach(collect); return; }
+        if (!isRecord(value)) return;
+        if (Array.isArray(value.unsavedPackages)) unsaved.push(...value.unsavedPackages.map(String));
+        Object.values(value).forEach(collect);
+      };
+      collect(first.structuredContent);
+      if (unsaved.length === 0) throw new Error(`Could not open the harness level /Game/MCPTest/MainLevel: ${first.actualMessage ?? first.actualError ?? 'no reason given'}`);
+      const foreign = [...new Set(unsaved)].filter((name) => !name.startsWith('/Game/MCPTest/') && !name.startsWith('/Temp/'));
+      if (foreign.length > 0) {
+        throw new Error(`The open level has unsaved changes (${foreign.join(', ')}). Save or discard them before running the suites, so the harness's setup actors stay out of that level.`);
+      }
+      const second = getResponseOutcome(await open(true));
+      if (!second.actualSuccess) throw new Error(`Could not open the harness level /Game/MCPTest/MainLevel: ${second.actualMessage ?? second.actualError ?? 'no reason given'}`);
+    }
+
+    console.log('🗺️  Opening the harness level /Game/MCPTest/MainLevel...');
+    await openHarnessLevel();
+
     // === CLEANUP: Delete existing test assets from previous runs ===
     console.log('🧹 Cleaning up existing test assets...');
     try {
-      // Delete test levels
-      await callToolOnce({ name: 'manage_level', arguments: { action: 'unload', levelName: 'MainLevel' } }, 10000).catch(() => {});
-
-      // Delete geometry actors
-      await callToolOnce({ name: 'control_actor', arguments: { action: 'delete', actorName: 'TestBox' } }, 5000).catch(() => {});
-      await callToolOnce({ name: 'control_actor', arguments: { action: 'delete', actorName: 'TestSphere' } }, 5000).catch(() => {});
-      await callToolOnce({ name: 'control_actor', arguments: { action: 'delete', actorName: 'TestActor' } }, 5000).catch(() => {});
-      await callToolOnce({ name: 'control_actor', arguments: { action: 'delete', actorName: 'ParentActor' } }, 5000).catch(() => {});
-      await callToolOnce({ name: 'control_actor', arguments: { action: 'delete', actorName: 'ChildActor' } }, 5000).catch(() => {});
-      await callToolOnce({ name: 'control_actor', arguments: { action: 'delete', actorName: 'NavTestActor' } }, 5000).catch(() => {});
-      await callToolOnce({ name: 'control_actor', arguments: { action: 'delete', actorName: 'TestSpline' } }, 5000).catch(() => {});
-      await callToolOnce({ name: 'control_actor', arguments: { action: 'delete', actorName: 'SplineControlPoints' } }, 5000).catch(() => {});
-      await callToolOnce({ name: 'control_actor', arguments: { action: 'delete', actorName: 'NavLinkProxy_Test' } }, 5000).catch(() => {});
-      await callToolOnce({ name: 'control_actor', arguments: { action: 'delete', actorName: 'SmartNavLink_Test' } }, 5000).catch(() => {});
+      await removeSetupActors();
 
       // Delete test assets (blueprints, materials)
       await callToolOnce({ name: 'manage_asset', arguments: { action: 'delete_asset', path: '/Game/MCPTest/BP_Test' } }, 10000).catch(() => {});
@@ -1275,9 +1306,6 @@ export async function runToolTests(toolName, suiteCases, { folder, absentOn = []
       // Delete foliage types
       await callToolOnce({ name: 'manage_asset', arguments: { action: 'delete_asset', path: '/Game/Foliage/Grass' } }, 10000).catch(() => {});
       await callToolOnce({ name: 'manage_asset', arguments: { action: 'delete_asset', path: '/Game/Foliage/Tree' } }, 10000).catch(() => {});
-
-      // Delete NavMeshBoundsVolume
-      await callToolOnce({ name: 'control_actor', arguments: { action: 'delete', actorName: 'NavMeshBoundsVolume' } }, 5000).catch(() => {});
 
       console.log('✅ Cleanup complete\n');
     } catch (cleanupErr) {
@@ -1474,21 +1502,6 @@ export async function runToolTests(toolName, suiteCases, { folder, absentOn = []
       }, 15000).catch(err => console.warn('⚠️  TestSpline may already exist:', err?.message || err));
 
       // === End Spline Setup ===
-
-      // === Level Structure Setup for manage_level_structure tests ===
-      // Create MainLevel for streaming/sublevel tests
-      await callWithRetry({
-        name: 'manage_level_structure',
-        arguments: {
-          action: 'create_level',
-          levelName: 'MainLevel',
-          levelPath: '/Game/MCPTest',
-          bCreateWorldPartition: false,
-          save: true
-        }
-      }, { maxRetries: 5, timeoutMs: 20000, operationName: 'create MainLevel' }).catch(err => console.warn('⚠️  MainLevel creation failed after retries:', err?.message || err));
-
-      // === End Level Structure Setup ===
 
       console.log('✅ Test assets setup complete\n');
     } catch (setupErr) {
@@ -1772,6 +1785,9 @@ export async function runToolTests(toolName, suiteCases, { folder, absentOn = []
         }
       }
     }
+
+    console.log('🧹 Removing the setup actors from the level...');
+    await removeSetupActors();
 
     const resultsPath = await persistResults(toolName, results);
     summarize(toolName, results, resultsPath);
