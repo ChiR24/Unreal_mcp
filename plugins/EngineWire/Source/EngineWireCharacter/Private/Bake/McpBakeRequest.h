@@ -64,6 +64,10 @@ TArray<FTileMaps> BakeTiles(const FLow& Low, const FHigh& High, const FOptions& 
 /** The curvature scale (98th percentile |H| over the baked texels) when the options leave it 0. */
 double CurvatureRange(const TArray<FTileMaps>& Maps);
 
+/** Whether every texture WriteTextures would write in Folder (the six maps, and BaseColor with slot colours) may be:
+ *  a texture there is refilled, any other asset there refused (ASSET_EXISTS), before anything is baked or written. */
+bool CheckTexturePaths(const FString& Folder, const FString& Base, bool bBaseColor, FString& Why, FString& Code);
+
 /** The six maps as UDIM textures (one block per tile, blocks along a row) in Folder, named T_<Base>_<Map>. Stored
  *  values come back in OutStored (per map, per tile, linear) as read from the saved sources. */
 bool WriteTextures(const TArray<FTileMaps>& Maps, const FString& Folder, const FString& Base, double HeightRange, double CurvatureScale, TArray<UTexture2D*>& OutTextures,

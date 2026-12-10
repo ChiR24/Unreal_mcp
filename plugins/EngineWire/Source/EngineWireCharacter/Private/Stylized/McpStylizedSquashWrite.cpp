@@ -8,8 +8,8 @@
 #include "AssetToolsModule.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
-#include "EditorAssetLibrary.h"
 #include "EngineWireSubsystem.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetOutputs.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetToolsCreate.h"
 #include "Safety/McpSafeOperationsAssetSave.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
@@ -33,8 +33,14 @@ bool FinishSquashStretch(UEngineWireSubsystem& Self, const FString& RequestId, c
 		Self.SendAutomationError(Socket, RequestId, TEXT("outputPath is not a /Game path"), TEXT("INVALID_PATH"));
 		return true;
 	}
-	if (UObject* Old = McpLoadAsset(OutputPath)) UEditorAssetLibrary::DeleteLoadedAsset(Old);
+	// A sequence there is replaced; anything else there, the clip itself included, is refused.
 	FString CopyError, CopyCode;
+	bool bReplaced = false;
+	if (!McpFreeOwnOutputPath(OutputPath, UAnimSequence::StaticClass(), Sequence, bReplaced, CopyError, CopyCode))
+	{
+		Self.SendAutomationError(Socket, RequestId, CopyError, CopyCode);
+		return true;
+	}
 	UAnimSequence* Baked = Cast<UAnimSequence>(McpDuplicateAssetChecked(FPaths::GetBaseFilename(OutputPath), FPaths::GetPath(OutputPath), Sequence, CopyError, CopyCode));
 	if (!Baked)
 	{

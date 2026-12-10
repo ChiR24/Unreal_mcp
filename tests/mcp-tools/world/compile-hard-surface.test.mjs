@@ -118,6 +118,11 @@ const testCases = [
     { path: 'structuredContent.result.verdict', equals: 'fail', label: 'the plain engine boolean fails' },
     { path: 'structuredContent.result.proof.rules.hard_edges.failed', gte: 1, label: 'its seams shade wrong' },
   ] },
+  { scenario: 'COMPILE AGAIN: the finer cube compiled again at its own path replaces it', toolName: 'manage_geometry', arguments: { action: 'compile_hard_surface', parts: [{ shape: 'mesh', meshPath: '/Engine/BasicShapes/Cube' }, { shape: 'sphere', op: 'subtract', radius: 40, location: { x: 50, y: 50, z: 50 } }], outputPath: `${DIR}/SM_CubeFine`, precision: 0.0001 }, expected: 'success', timeoutMs: 240000, assertions: [
+    { path: 'structuredContent.result.replaced', equals: true, label: 'the static mesh there replaced in place' },
+  ] },
+  { scenario: 'Setup: a material where a mesh could be written', toolName: 'manage_asset', arguments: { action: 'create_material', name: `M_Taken_${ts}`, path: DIR }, expected: 'success' },
+  { scenario: 'ERROR: an output path holding a material is refused, the material kept', toolName: 'manage_geometry', arguments: { action: 'compile_hard_surface', parts: [{ shape: 'box', size: { x: 50, y: 50, z: 50 } }], outputPath: `${DIR}/M_Taken_${ts}` }, expected: 'error|ASSET_EXISTS' },
   { scenario: 'ERROR: an open cage', toolName: 'manage_geometry', arguments: { action: 'compile_hard_surface', parts: [{ shape: 'cage', cageVertices: cube, cageFaces: faces.slice(0, 5) }], outputPath: `${DIR}/SM_Open` }, expected: 'error|INVALID_CAGE' },
   { scenario: 'ERROR: a program that leaves nothing', toolName: 'manage_geometry', arguments: { action: 'compile_hard_surface', parts: [{ shape: 'sphere', radius: 10 }, { shape: 'sphere', op: 'intersect', radius: 10, location: { x: 500, y: 0, z: 0 } }], outputPath: `${DIR}/SM_Empty` }, expected: 'error|EMPTY_RESULT' },
   { scenario: 'ERROR: a mesh part that is not there', toolName: 'manage_geometry', arguments: { action: 'compile_hard_surface', parts: [{ shape: 'mesh', meshPath: `${DIR}/Missing` }], outputPath: `${DIR}/SM_Missing` }, expected: 'error|ASSET_NOT_FOUND' },

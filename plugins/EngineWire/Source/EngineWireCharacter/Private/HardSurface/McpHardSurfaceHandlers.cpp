@@ -8,6 +8,7 @@
 #include "Dom/JsonObject.h"
 #include "Domains/Geometry/Spatial/McpSpatialMeshes.h"
 #include "EngineWireSubsystem.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetOutputs.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
@@ -70,6 +71,13 @@ bool HandleCompileHardSurface(UEngineWireSubsystem& Self, const FString& Request
 		Self.SendAutomationError(Socket, RequestId, Why, TEXT("INVALID_PATH"));
 		return true;
 	}
+	// A static mesh there is replaced in place; any other asset there is refused before anything is built.
+	UObject* Existing = nullptr;
+	if (!McpCheckOwnOutputPath(AssetPath, UStaticMesh::StaticClass(), nullptr, Existing, Why, Code))
+	{
+		Self.SendAutomationError(Socket, RequestId, Why, Code);
+		return true;
+	}
 	int32 Slots = 1;
 	for (const FPart& Part : Program.Parts) Slots = FMath::Max(Slots, Part.Material + 1);
 	TArray<UMaterialInterface*> Materials;
@@ -109,7 +117,7 @@ bool HandleCompileHardSurface(UEngineWireSubsystem& Self, const FString& Request
 			Stats, TEXT("EMPTY_RESULT"));
 		return true;
 	}
-	const bool bReplacing = McpAssetExists(AssetPath);
+	const bool bReplacing = Existing != nullptr;
 	UStaticMesh* Written = McpWriteStaticMesh(Built, Materials, AssetPath, FVector::ZeroVector, Collision, Code, Why);
 	if (!Written)
 	{

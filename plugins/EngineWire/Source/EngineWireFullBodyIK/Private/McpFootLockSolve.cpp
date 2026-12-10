@@ -11,9 +11,9 @@
 
 #if MCP_HAS_FBIK
 #include "AssetRegistry/AssetRegistryModule.h"
-#include "EditorAssetLibrary.h"
 #include "Engine/SkeletalMesh.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetOutputs.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
 #include "Rig/IKRigDefinition.h"
 #include "Rig/IKRigProcessor.h"
@@ -29,7 +29,9 @@ bool SolveFootLock(const McpRig::FFootLockRequest& In, McpRig::FFootLockResult& 
 	const FString& RigPath = In.RigPath;
 	const FReferenceSkeleton& Ref = Mesh->GetRefSkeleton();
 	const int32 NB = Ref.GetNum(), NP = In.Points.Num(), NK = In.Source.Num();
-	if (UObject* Old = McpLoadAsset(RigPath)) UEditorAssetLibrary::DeleteLoadedAsset(Old);
+	// The rig an earlier solve left there is replaced; any other asset there is refused.
+	bool bReplaced = false;
+	if (!McpFreeOwnOutputPath(RigPath, UIKRigDefinition::StaticClass(), nullptr, bReplaced, Out.Error, Out.Code)) return false;
 	UPackage* Package = McpCreatePackageForNewAsset(RigPath, Out.Error, Out.Code);
 	if (!Package) return false;
 	UIKRigDefinition* Rig = NewObject<UIKRigDefinition>(Package, FName(*FPaths::GetBaseFilename(RigPath)), RF_Public | RF_Standalone | RF_Transactional);

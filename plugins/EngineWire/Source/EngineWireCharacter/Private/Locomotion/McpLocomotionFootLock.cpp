@@ -16,9 +16,9 @@
 #include "AssetToolsModule.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
-#include "EditorAssetLibrary.h"
 #include "Engine/SkeletalMesh.h"
 #include "EngineWireSubsystem.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetOutputs.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetToolsCreate.h"
 #include "Safety/McpSafeOperationsAssetSave.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
@@ -76,6 +76,16 @@ bool HandleCompileFootLock(UEngineWireSubsystem& Self, const FString& RequestId,
 	{
 		Self.SendAutomationError(Socket, RequestId, TEXT("outputPath is not a /Game path"), TEXT("INVALID_PATH"));
 		return true;
+	}
+	// A sequence there is replaced; anything else there, or the clip itself, is refused before the solve runs.
+	{
+		UObject* Existing = nullptr;
+		FString PathError, PathCode;
+		if (!McpCheckOwnOutputPath(OutputPath, UAnimSequence::StaticClass(), Source, Existing, PathError, PathCode))
+		{
+			Self.SendAutomationError(Socket, RequestId, PathError, PathCode);
+			return true;
+		}
 	}
 
 	// The source at the oracle's 120 Hz, read on its own (flat) ground: its carry, its plants and each point's rest height.
@@ -160,7 +170,12 @@ bool HandleCompileFootLock(UEngineWireSubsystem& Self, const FString& RequestId,
 		FString CopyError, CopyCode;
 		if (!Fixed)
 		{
-			if (UObject* Old = McpLoadAsset(OutputPath)) UEditorAssetLibrary::DeleteLoadedAsset(Old);
+			bool bReplaced = false;
+			if (!McpFreeOwnOutputPath(OutputPath, UAnimSequence::StaticClass(), Source, bReplaced, CopyError, CopyCode))
+			{
+				Self.SendAutomationError(Socket, RequestId, CopyError, CopyCode);
+				return true;
+			}
 			Fixed = Cast<UAnimSequence>(McpDuplicateAssetChecked(FPaths::GetBaseFilename(OutputPath), FPaths::GetPath(OutputPath), Source, CopyError, CopyCode));
 		}
 		if (!Fixed)

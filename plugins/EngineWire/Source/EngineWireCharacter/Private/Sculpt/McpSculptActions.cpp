@@ -3,6 +3,7 @@
 #include "Sculpt/McpSculptRequest.h"
 
 #include "Dom/JsonObject.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetOutputs.h"
 #include "Domains/Geometry/Spatial/McpSpatialMeshes.h"
 #include "EngineWireSubsystem.h"
 #include "McpCharJson.h"
@@ -29,6 +30,12 @@ bool HandleCompileSculpt(UEngineWireSubsystem& Self, const FString& RequestId, c
 	TArray<FStrokeSpec> Strokes;
 	if (!ReadStrokes(Payload, Strokes, Why)) return Fail(Why, TEXT("INVALID_ARGUMENT"));
 	if (!McpCharJson::OutputPath(Payload, TEXT("/Game/GeneratedMeshes/"), TEXT("SM_Sculpt"), AssetPath, Why)) return Fail(Why, TEXT("INVALID_PATH"));
+	{
+		// A static mesh there is replaced in place; any other asset there is refused before the sculpt runs.
+		UObject* Existing = nullptr;
+		FString PathCode;
+		if (!McpCheckOwnOutputPath(AssetPath, UStaticMesh::StaticClass(), nullptr, Existing, Why, PathCode)) return Fail(Why, *PathCode);
+	}
 	McpSpatial::FMesh Source;
 	UStaticMesh* SourceAsset = nullptr;
 	const FString SourcePath = McpCharJson::String(Payload, TEXT("meshPath"), TEXT(""));

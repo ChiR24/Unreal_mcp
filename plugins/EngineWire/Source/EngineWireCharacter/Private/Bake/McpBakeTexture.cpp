@@ -4,6 +4,7 @@
 
 #include "Engine/Texture2D.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetOutputs.h"
 #include "Misc/PackageName.h"
 #include "Safety/McpSafeOperationsAssetSave.h"
 #include "UObject/Package.h"
@@ -81,6 +82,17 @@ FBakeImage Decode(const TArray64<uint8>& Bytes, int32 R, int32 C, EEncoding E, d
 	return Out;
 }
 } // namespace
+
+bool CheckTexturePaths(const FString& Folder, const FString& Base, bool bBaseColor, FString& Why, FString& Code)
+{
+	for (const FMap& Map : MapTable)
+	{
+		if (Map.Image == &FTileMaps::Color && !bBaseColor) continue;
+		UObject* Existing = nullptr;
+		if (!McpCheckOwnOutputPath(Folder / FString::Printf(TEXT("T_%s_%s"), *Base, Map.Name), UTexture2D::StaticClass(), nullptr, Existing, Why, Code)) return false;
+	}
+	return true;
+}
 
 bool WriteTextures(const TArray<FTileMaps>& Tiles, const FString& Folder, const FString& Base, double HeightRange, double CurvatureScale, TArray<UTexture2D*>& OutTextures,
 	TArray<TArray<FBakeImage>>& OutStored, FString& Why)

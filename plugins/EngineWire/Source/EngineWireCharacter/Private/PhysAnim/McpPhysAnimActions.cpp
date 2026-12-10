@@ -15,9 +15,9 @@
 #include "AssetToolsModule.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
-#include "EditorAssetLibrary.h"
 #include "Engine/SkeletalMesh.h"
 #include "EngineWireSubsystem.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetOutputs.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetToolsCreate.h"
 #include "Safety/McpSafeOperationsAssetSave.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
@@ -162,6 +162,16 @@ bool HandleCompilePhysicsAnimation(UEngineWireSubsystem& Self, const FString& Re
 		Self.SendAutomationError(Socket, RequestId, TEXT("outputPath is not a /Game path"), TEXT("INVALID_PATH"));
 		return true;
 	}
+	// A sequence there is replaced; anything else there, or the clip itself, is refused before the simulation runs.
+	{
+		UObject* Existing = nullptr;
+		FString PathError, PathCode;
+		if (!McpCheckOwnOutputPath(OutputPath, UAnimSequence::StaticClass(), In.Sequence, Existing, PathError, PathCode))
+		{
+			Self.SendAutomationError(Socket, RequestId, PathError, PathCode);
+			return true;
+		}
+	}
 
 	FBakeOutput Out, Calm;
 	if (!Simulate(In, Out))
@@ -206,8 +216,13 @@ bool HandleCompilePhysicsAnimation(UEngineWireSubsystem& Self, const FString& Re
 	}
 	else
 	{
-		if (UObject* Old = McpLoadAsset(OutputPath)) UEditorAssetLibrary::DeleteLoadedAsset(Old);
 		FString CopyError, CopyCode;
+		bool bReplaced = false;
+		if (!McpFreeOwnOutputPath(OutputPath, UAnimSequence::StaticClass(), In.Sequence, bReplaced, CopyError, CopyCode))
+		{
+			Self.SendAutomationError(Socket, RequestId, CopyError, CopyCode);
+			return true;
+		}
 		UAnimSequence* Baked = Cast<UAnimSequence>(McpDuplicateAssetChecked(FPaths::GetBaseFilename(OutputPath), FPaths::GetPath(OutputPath), In.Sequence, CopyError, CopyCode));
 		if (!Baked)
 		{

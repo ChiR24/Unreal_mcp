@@ -17,6 +17,7 @@
 #include "Serialization/MemoryWriter.h"
 #include "Engine/SkeletalMesh.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetOutputs.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectPathsResolve.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/FileHelper.h"
@@ -208,6 +209,13 @@ bool HandleCompileRigProfile(UEngineWireSubsystem& Self, const FString& RequestI
 	Payload->TryGetStringField(TEXT("skeletalMeshPath"), MeshPath);
 	if (!MeshPath.IsEmpty() && (!MeshPath.StartsWith(TEXT("/Game/")) || !FPackageName::IsValidLongPackageName(MeshPath)))
 		return Fail(FString::Printf(TEXT("skeletalMeshPath %s is no package path under /Game"), *MeshPath), TEXT("INVALID_PATH"));
+	// Both outputs checked before anything is written: a DNA asset or skeletal mesh there is replaced, any other asset
+	// there (on disk or only in memory) refused.
+	{
+		UObject* Existing = nullptr;
+		if (!McpCheckOwnOutputPath(AssetPath, UDNA::StaticClass(), nullptr, Existing, Why, Code)) return Fail(Why, Code);
+		if (!MeshPath.IsEmpty() && !McpCheckOwnOutputPath(MeshPath, USkeletalMesh::StaticClass(), nullptr, Existing, Why, Code)) return Fail(Why, Code);
+	}
 	FString FileAbs, FileError;
 	if (!FilePath.EndsWith(TEXT(".dna")) || !McpResolveProjectFilePath(FilePath, FileAbs, FileError)) return Fail(FileError.IsEmpty() ? FString::Printf(TEXT("dnaFile %s: a .dna path in the project"), *FilePath) : FileError, TEXT("INVALID_PATH"));
 	// Tolerances per LOD, cm: given, or tolerance x lodGrowth^l.

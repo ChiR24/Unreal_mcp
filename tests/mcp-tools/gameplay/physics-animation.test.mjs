@@ -46,6 +46,12 @@ const testCases = [
     { path: 'structuredContent.result.saved', equals: true, label: 'saved' },
     { path: 'structuredContent.result.rules.tracking.pass', equals: true, label: 'the idle followed' },
   ] },
+  { scenario: 'BAKE AGAIN: the idle baked again over its own output replaces it', toolName: 'animation_physics', arguments: { action: 'compile_physics_animation', animationPath: IDLE, physicsAssetPath: PA, seconds: 2, outputPath: `${DIR}/Idle_Physics` }, expected: 'success', awaitTask: true, timeoutMs: 600000, assertions: [
+    ...baked('the idle baked again'),
+    { path: 'structuredContent.result.animationPath', includes: `${DIR}/Idle_Physics`, label: 'written where the first bake was' },
+  ] },
+  { scenario: 'ERROR: an output path the physics asset holds is refused, and the physics asset kept', toolName: 'animation_physics', arguments: { action: 'compile_physics_animation', animationPath: IDLE, physicsAssetPath: PA, seconds: 2, outputPath: PA }, expected: 'error|ASSET_EXISTS', awaitTask: true, timeoutMs: 600000 },
+  { scenario: 'ERROR: the clip itself as the output path is refused', toolName: 'animation_physics', arguments: { action: 'compile_physics_animation', animationPath: `${DIR}/Idle_Physics`, physicsAssetPath: PA, seconds: 2, outputPath: `${DIR}/Idle_Physics` }, expected: 'error|INVALID_ARGUMENT', awaitTask: true, timeoutMs: 600000 },
   { scenario: 'BAKE: the idle at twice the profile\'s strength', toolName: 'animation_physics', arguments: { action: 'compile_physics_animation', animationPath: IDLE, physicsAssetPath: PA, seconds: 2, strength: 2, maxTracking: 10, trace: true, outputPath: `${DIR}/Idle_Strong`, save: false }, expected: 'success', awaitTask: true, timeoutMs: 600000, assertions: [
     ...baked('the idle baked on stronger drives'),
     { path: 'structuredContent.result.rules.tracking.pass', equals: true, label: 'within 10 degrees RMS of the clip' },

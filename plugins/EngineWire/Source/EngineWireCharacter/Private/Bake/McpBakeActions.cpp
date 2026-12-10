@@ -3,6 +3,7 @@
 #include "Bake/McpBakeProof.h"
 
 #include "Dom/JsonObject.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetOutputs.h"
 #include "Domains/Geometry/Spatial/McpSpatialMeshes.h"
 #include "EngineWireSubsystem.h"
 #include "McpCharJson.h"
@@ -73,13 +74,18 @@ bool HandleBakeMeshMaps(UEngineWireSubsystem& Self, const FString& RequestId, co
 	const TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
 	UStaticMesh* Baked = Low;
 	const bool bRepack = McpCharJson::Flag(Payload, TEXT("repack"), true);
+	// Every output checked before anything is written: a texture or static mesh there is refilled or replaced, any other
+	// asset there refused, and so is the low mesh itself as the repacked mesh's path.
+	FString MeshPath, PathCode;
+	if (!CheckTexturePaths(Folder, Base, O.SlotColors.Num() > 0, Why, PathCode)) return Fail(Why, *PathCode);
 	if (bRepack)
 	{
-		FString MeshPath;
 		const FString DefaultMesh = FString::Printf(TEXT("SM_%s_Low"), *Base);
 		const TSharedPtr<FJsonObject> MeshPayload = MakeShared<FJsonObject>();
 		MeshPayload->SetStringField(TEXT("outputPath"), McpCharJson::String(Payload, TEXT("outputMeshPath"), *(Folder / DefaultMesh)));
 		if (!McpCharJson::OutputPath(MeshPayload, TEXT("/Game/Baked/"), *DefaultMesh, MeshPath, Why)) return Fail(Why, TEXT("INVALID_PATH"));
+		UObject* Existing = nullptr;
+		if (!McpCheckOwnOutputPath(MeshPath, UStaticMesh::StaticClass(), Low, Existing, Why, PathCode)) return Fail(Why, *PathCode);
 		Baked = Repack(Low, Tiles, O.Resolution, O.Padding, MeshPath, Result, Code, Why);
 		if (!Baked) return Fail(Why, *Code);
 	}

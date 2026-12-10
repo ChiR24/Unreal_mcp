@@ -5,6 +5,8 @@
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "EngineWireSubsystem.h"
+#include "Engine/Texture2D.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetOutputs.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/PackageName.h"
 #include "TexGraph/McpTexGraphEngine.h"
@@ -71,6 +73,15 @@ bool HandleCompileTextureGraph(UEngineWireSubsystem& Self, const FString& Reques
 	if (!FPackageName::DoesPackageExist(TEXT("/TextureGraph/Materials/Scene/M_BasicMaterial")))
 		return Fail(TEXT("The TextureGraph plugin's content (/TextureGraph/Materials) is missing from this engine install, and the Texture Graph engine cannot make a graph without it. Reinstall the engine with plugin content."),
 			TEXT("TEXTURE_GRAPH_CONTENT_MISSING"));
+	// The engine's export writes T_<graph>_<output> textures in the export folder: a texture there is written again, any
+	// other asset there refused before the graph is built.
+	for (const FNodeSpec& Spec : Compiled.Order)
+	{
+		if (!bExport || !Spec.IsOutput()) continue;
+		UObject* Existing = nullptr;
+		const FString Texture = ExportFolder / FString::Printf(TEXT("T_%s_%s"), *FPackageName::GetShortName(AssetPath), *Spec.OutputName);
+		if (!McpCheckOwnOutputPath(Texture, UTexture2D::StaticClass(), nullptr, Existing, Why, Code)) return Fail(Why, Code);
+	}
 	FBuilt Built;
 	if (!Build(Compiled, AssetPath, ExportFolder, Built, Code, Why)) return Fail(Why, Code);
 	if (!McpSafeOperations::McpSafeAssetSave(Built.Asset)) return Fail(FString::Printf(TEXT("%s was built but could not be saved"), *AssetPath), TEXT("SAVE_FAILED"));
