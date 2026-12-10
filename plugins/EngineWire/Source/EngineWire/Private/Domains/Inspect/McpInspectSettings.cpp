@@ -25,7 +25,7 @@ bool HandleInspectSettingsAction(
             Resp->SetStringField(TEXT("projectName"), FApp::GetProjectName());
             Resp->SetStringField(TEXT("engineVersion"), FEngineVersion::Current().ToString());
             Resp->SetStringField(TEXT("buildConfig"), LexToString(FApp::GetBuildConfiguration()));
-            Resp->SetStringField(TEXT("projectDir"), FPaths::ProjectDir());
+            Resp->SetStringField(TEXT("projectDir"), FPaths::ConvertRelativePathToFull(FPaths::ProjectDir()));
             if (const UGeneralProjectSettings* ProjectSettings = GetDefault<UGeneralProjectSettings>())
             {
                 Resp->SetStringField(TEXT("description"), ProjectSettings->Description);

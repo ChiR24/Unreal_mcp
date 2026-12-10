@@ -9,8 +9,9 @@
 //
 // The rules, in order, the first that applies deciding:
 //   1. INTENT_BY_CAPABILITY, for the records the rules below would misplace.
-//   2. A read whose action proves something about the project (audit_, verify_, prove_, validate_, lint_, check_, a
-//      playtest) is verify.prove, whatever its parent.
+//   2. An action that proves something about the project (audit_, verify_, prove_, validate_, lint_, check_, test_,
+//      a playtest) and changes nothing the project keeps is verify.prove, whatever its parent: a read, or a call that
+//      runs only in Play, whose changes are to the running game and end with it.
 //   3. The record's parent, split by family or action where one parent spans two verbs (animation_physics holds both
 //      rigs and physics simulation; manage_asset holds both assets and materials).
 //   4. A read under a parent whose verb is world.compile is world.query: it reads the world those actions build.
@@ -18,8 +19,8 @@
 import type { CapabilityRecordSource } from '../model.js';
 import { INTENT_FAMILIES, type IntentFamily } from '../constants.js';
 
-/** Actions that verify: a read named so is verify.prove under any parent. */
-const VERIFIER_ACTION = /^(?:audit|verify|prove|validate|lint|check)_|^run_map_check$|_playtest$/u;
+/** Actions that verify: one named so that changes nothing the project keeps is verify.prove under any parent. */
+const VERIFIER_ACTION = /^(?:audit|verify|prove|validate|lint|check|test)_|^run_map_check$|_playtest$/u;
 
 /** Records the parent and verifier rules would misplace. */
 const INTENT_BY_CAPABILITY: Readonly<Record<string, IntentFamily>> = {
@@ -150,13 +151,18 @@ const INTENT_BY_PARENT: Readonly<Record<string, IntentFamily>> = {
 
 const actionOf = (source: CapabilityRecordSource): string => source.id.slice(source.id.lastIndexOf('.') + 1);
 
+/** A read, or a call that runs only in Play: what it changes is the running game, which ends with Play. */
+const keepsNothing = (source: CapabilityRecordSource): boolean =>
+  source.behavior.effect === 'read'
+  || (source.availability.editorStates.length > 0 && source.availability.editorStates.every((state) => state === 'pie'));
+
 /** The intent family the rules give a record (see the file header). */
 export function deriveIntent(source: CapabilityRecordSource): IntentFamily {
   const explicit = INTENT_BY_CAPABILITY[source.id];
   if (explicit) return explicit;
   const action = actionOf(source);
   const parent = source.routing.parentTool;
-  if (source.behavior.effect === 'read' && VERIFIER_ACTION.test(action)) return 'verify.prove';
+  if (keepsNothing(source) && VERIFIER_ACTION.test(action)) return 'verify.prove';
   if (parent === 'animation_physics' && SIMULATION_ACTIONS.has(action)) return 'sim.compile';
   if (parent === 'manage_asset' && source.discovery.family === 'authoring') return 'render.compile';
   const byParent = INTENT_BY_PARENT[parent];

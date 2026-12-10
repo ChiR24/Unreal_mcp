@@ -194,3 +194,26 @@ void FMcpNativeTransport::AnswerStillRunning(const FString& RequestId, bool bCre
 		*RequestId, bCreate ? TEXT("with a task") : TEXT("early"), bWaiting ? TEXT("queued") : TEXT("running"), Elapsed,
 		*Conn->ToolName, *Work);
 }
+
+void FMcpNativeTransport::KeepRunningAsTask(const FString& RequestId)
+{
+	TSharedPtr<FSSEConnection> Conn;
+	{
+		FScopeLock Lock(&SSEConnectionsMutex);
+		const TSharedPtr<FSSEConnection>* Found = SSEConnections.Find(RequestId);
+		if (!Found || !Found->IsValid() || (*Found)->bCancelled.load() || (*Found)->bAnsweredRunning.exchange(true))
+		{
+			return;
+		}
+		Conn = *Found;
+	}
+	const double Elapsed = FPlatformTime::Seconds() - Conn->StartTime;
+	TaskResults.NoteRunning(RequestId, Conn->Principal, Conn->CapabilityId.IsEmpty() ? Conn->ToolName : Conn->CapabilityId,
+		FDateTime::UtcNow() - FTimespan::FromSeconds(Elapsed));
+	{
+		FScopeLock WriteLock(&Conn->WriteMutex);
+		CloseSocket(Conn->Socket);
+	}
+	UE_LOG(LogMcpNativeTransport, Log, TEXT("tools/call %s kept as a task after %.0f s: its client stopped reading while Unreal runs it (tool=%s)"),
+		*RequestId, Elapsed, *Conn->ToolName);
+}

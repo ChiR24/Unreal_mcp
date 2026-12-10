@@ -146,8 +146,12 @@ bool Handle(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TSh
 		}
 		else if (FPlatformTime::Seconds() - Waiting.Run.StartSeconds > MaxAwaitSeconds)
 		{
-			McpPrequeueGate::ForgetRequestPrincipal(It.Key());
-			FMcpResponseCaptureRegistry::Get().End(It.Key());
+			// Given up: a reply it still sends ends the call then, unread, and its caller with it (kept till then for
+			// the work it does on the way).
+			if (FMcpResponseCaptureRegistry::Get().Abandon(It.Key()))
+			{
+				McpPrequeueGate::ForgetRequestPrincipal(It.Key());
+			}
 			Out = Row(Waiting.Run.Capability, TEXT("failed"), TEXT("it was deferred and never answered"));
 			Out->SetStringField(TEXT("errorCode"), TEXT("NO_REPLY"));
 			Out->SetStringField(TEXT("error"), FString::Printf(TEXT("no reply within %.0f minutes of the reprove that started it; the next reprove runs it again"), MaxAwaitSeconds / 60.0));

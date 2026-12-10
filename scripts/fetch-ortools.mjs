@@ -84,12 +84,35 @@ export function* zipEntries(zip) {
   }
 }
 
+/**
+ * The whole body at url, fetched up to `attempts` times. A connection that fails or is closed part way through the
+ * body (fetch's "terminated"), a 5xx or a 429 is tried again after a pause that grows with each attempt; any other
+ * HTTP status is final. The caller checks what arrives against its pinned SHA-256.
+ */
+export async function download(url, file, { attempts = 4, pauseMs = 3000 } = {}) {
+  for (let attempt = 1; ; attempt += 1) {
+    let retry = true;
+    try {
+      const response = await fetch(url);
+      if (!response.ok) {
+        retry = response.status >= 500 || response.status === 429;
+        throw new Error(`HTTP ${response.status}`);
+      }
+      return Buffer.from(await response.arrayBuffer());
+    } catch (error) {
+      if (!retry || attempt >= attempts) {
+        throw new Error(`${file}: ${error.message}${attempt > 1 ? ` (attempt ${attempt} of ${attempts})` : ''}`);
+      }
+      console.warn(`${file}: ${error.message}; trying again (attempt ${attempt + 1} of ${attempts})`);
+      await new Promise((resolveAfter) => setTimeout(resolveAfter, pauseMs * attempt));
+    }
+  }
+}
+
 async function fetchOne(target) {
   const [path, tag, sha256] = WHEELS[target];
   const file = `ortools-${VERSION}-${tag}.whl`;
-  const response = await fetch(`${BASE}/${path}/${file}`);
-  if (!response.ok) throw new Error(`${file}: HTTP ${response.status}`);
-  const zip = Buffer.from(await response.arrayBuffer());
+  const zip = await download(`${BASE}/${path}/${file}`, file);
   const digest = createHash('sha256').update(zip).digest('hex');
   if (digest !== sha256) throw new Error(`${file}: SHA-256 ${digest}, expected ${sha256}`);
   const out = join(ROOT, FOLDER[target]);

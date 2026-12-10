@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "GameFramework/Actor.h"
+#include "Foundation/BridgeHelpers/Properties/McpComponentNames.h"
 #include "Foundation/BridgeHelpers/Security/McpSafeReflectionTarget.h"
 #include "UObject/UnrealType.h"
 
@@ -129,6 +130,22 @@ static inline FProperty *ResolveNestedPropertyPath(UObject *RootObject,
         CurrentTypeScope = (*Named)->GetClass();
         continue;
       }
+    }
+    // A path from the actor ("PointLightComponent.Intensity") given to one of its components: a first segment naming
+    // that component itself is dropped; one naming another of the actor's components is refused by name.
+    UActorComponent *Component = !CurrentProperty && !bIsLastSegment && Index == 0 ? Cast<UActorComponent>(CurrentObject) : nullptr;
+    UActorComponent *Named = Component ? McpFindComponentExactly(Component->GetOwner(), Segment) : nullptr;
+    if (Named == Component && Named) {
+      continue;
+    }
+    if (Named) {
+      FString Rest;
+      PropertyPath.Split(TEXT("."), nullptr, &Rest);
+      OutError = FString::Printf(TEXT("'%s' is %s's component %s (%s), not a property of %s: set %s on that component "
+                                      "(componentName %s)"),
+                                 *Segment, *Component->GetOwner()->GetActorNameOrLabel(), *Named->GetName(),
+                                 *Named->GetClass()->GetName(), *Component->GetName(), *Rest, *Segment);
+      return nullptr;
     }
     if (!CurrentProperty) {
       const FString Similar = McpSimilarPropertyNames(CurrentTypeScope, Segment);

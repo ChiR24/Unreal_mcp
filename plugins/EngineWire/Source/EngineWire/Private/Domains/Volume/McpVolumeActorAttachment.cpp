@@ -7,6 +7,7 @@
 #include "GameFramework/KillZVolume.h"
 #include "GameFramework/PhysicsVolume.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
+#include "Foundation/BridgeHelpers/Actors/McpActorLevels.h"
 #include "EngineWireSubsystem.h"
 #include "Domains/Volume/McpVolumeAttachment.h"
 #include "Domains/Volume/McpVolumeCullDistances.h"
@@ -34,6 +35,14 @@ static bool AddVolumeToActor(
     FVolumeAttachmentArgs Args;
     if (!ResolveAttachmentTarget(Subsystem, RequestId, Payload, Socket, DefaultExtent, Args))
     {
+        return true;
+    }
+    // The volume is placed in the current level and hangs on the target, so they must be one level.
+    FString OtherLevel;
+    if (!McpCanHangInLevel(Args.World->GetCurrentLevel(), TEXT("The new ") + DisplayName + TEXT(" (placed in the current level)"), *Args.TargetActor,
+                           TEXT("Make the target's level current first (manage_level set_current_level)."), OtherLevel))
+    {
+        Subsystem->SendAutomationError(Socket, RequestId, OtherLevel, TEXT("DIFFERENT_LEVELS"));
         return true;
     }
     Configure(Args);

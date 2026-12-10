@@ -7,6 +7,7 @@ const ts = Date.now();
 
 const ACTOR = `MCP_InspectActor_${ts}`;
 const DELETE_ACTOR = `MCP_InspectDelete_${ts}`;
+const CAPTURE = `MCP_InspectCapture_${ts}`;
 const COMPONENT = `MCPInspectLight_${ts}`;
 const TAG = `MCPInspectTag_${ts}`;
 const SNAPSHOT = `MCPInspectSnapshot_${ts}`;
@@ -117,6 +118,14 @@ const testCases = [
     { path: 'structuredContent.result.targets', length: 2, label: 'one row per target' },
   ] },
   { scenario: 'ERROR: set_property refuses a watch that does not resolve, before writing', toolName: 'inspect', arguments: inspectActor('set_property', { propertyName: 'InitialLifeSpan', value: 0, markDirty: false, watch: { propertyName: 'NoSuchWatchedProperty' } }), expected: 'error|PROPERTY_NOT_FOUND' },
+  // An actor reference, or a list of them, is set by the name every other action gives an actor; an element naming no
+  // actor is refused instead of written as None.
+  { scenario: 'Setup: a scene capture to show only chosen actors', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Script/Engine.SceneCapture2D', actorName: CAPTURE, location: { x: -400, y: 0, z: 200 } }, expected: 'success|already exists' },
+  { scenario: 'CONFIG: set_property sets ShowOnlyActors by actor label', toolName: 'inspect', arguments: { action: 'set_property', actorName: CAPTURE, propertyName: 'CaptureComponent2D.ShowOnlyActors', value: [ACTOR] }, expected: 'success' },
+  { scenario: 'VERIFY: ShowOnlyActors holds the actor, not None', toolName: 'inspect', arguments: { action: 'get_property', actorName: CAPTURE, propertyName: 'CaptureComponent2D.ShowOnlyActors' }, expected: 'success', assertions: [{ path: 'structuredContent.result.value', length: 1, label: 'one actor' }, { path: 'structuredContent.result.value.0', notIncludes: 'None', label: 'the label resolved to the actor' }] },
+  { scenario: 'ERROR: set_property refuses a ShowOnlyActors name that is no actor', toolName: 'inspect', arguments: { action: 'set_property', actorName: CAPTURE, propertyName: 'CaptureComponent2D.ShowOnlyActors', value: [ACTOR, `MCP_NoSuchActor_${ts}`] }, expected: 'error|element 1' },
+  { scenario: 'VERIFY: the refused write left ShowOnlyActors as it was', toolName: 'inspect', arguments: { action: 'get_property', actorName: CAPTURE, propertyName: 'CaptureComponent2D.ShowOnlyActors' }, expected: 'success', assertions: [{ path: 'structuredContent.result.value', length: 1, label: 'still the one actor' }] },
+  { scenario: 'Cleanup: delete the scene capture', toolName: 'control_actor', arguments: { action: 'delete', actorName: CAPTURE }, expected: 'success|not found' },
   { scenario: 'INFO: get_property via name/propertyPath aliases', toolName: 'inspect', arguments: { action: 'get_property', name: ACTOR, propertyPath: 'InitialLifeSpan' }, expected: 'success', assertions: [{ path: 'structuredContent.result.value', equals: 0, label: 'propertyPath alias reads property set through propertyName' }] },
   { scenario: 'INFO: get_components', toolName: 'inspect', arguments: inspectActor('get_components'), expected: 'success' },
   { scenario: 'INFO: get_components narrowed by componentNames', toolName: 'inspect', arguments: inspectActor('get_components', { componentNames: ['NoSuchComponent'] }), expected: 'success', assertions: [{ path: 'structuredContent.result.missingComponents.0', equals: 'NoSuchComponent', label: 'a name no component has is reported' }] },
@@ -164,7 +173,11 @@ const testCases = [
     { path: 'structuredContent.result.targets', length: 3, label: 'one row per object asked' },
     { path: 'structuredContent.result.targets.1.objectPath', equals: BP_PATH, label: 'in the order given' },
     { path: 'structuredContent.result.targets.2.error', exists: true, label: 'an object that cannot be read says why, the others still answer' },
+    { path: 'structuredContent.result.targets.2.errorCode', equals: 'OBJECT_NOT_FOUND', label: 'and carries its code' },
   ] },
+  { scenario: 'ERROR: get_property objectPaths that are all missing is OBJECT_NOT_FOUND, not PROPERTY_NOT_FOUND', toolName: 'inspect', arguments: { action: 'get_property', objectPaths: [`MCP_NoSuchActor_${ts}`, `${TEST_FOLDER}/MCP_NoSuchAsset_${ts}`], propertyName: 'InitialLifeSpan' }, expected: 'error', assertions: [{ path: 'structuredContent.errorCode', equals: 'OBJECT_NOT_FOUND', label: 'the targets\' shared reason' }] },
+  { scenario: 'ERROR: set_property on an asset path that does not exist is OBJECT_NOT_FOUND, not a property missing on a Package', toolName: 'inspect', arguments: { action: 'set_property', objectPath: `${TEST_FOLDER}/MCP_NoSuchAsset_${ts}`, propertyName: 'InitialLifeSpan', value: 1, markDirty: false }, expected: 'error', assertions: [{ path: 'structuredContent.errorCode', equals: 'OBJECT_NOT_FOUND', label: 'the lookup made no empty package to answer with' }] },
+  { scenario: 'ERROR: get_property propertyNames on a missing actor is refused once as OBJECT_NOT_FOUND', toolName: 'inspect', arguments: { action: 'get_property', actorName: `MCP_NoSuchActor_${ts}`, propertyNames: ['InitialLifeSpan', 'ActorLabel'] }, expected: 'error', assertions: [{ path: 'structuredContent.errorCode', equals: 'OBJECT_NOT_FOUND', label: 'the target is checked before its names' }] },
   // A map default is a JSON object of key: value and reads back with each value; a set default is a JSON array.
   { scenario: 'Setup: add a map variable with a default', toolName: 'manage_blueprint', arguments: { action: 'add_variable', blueprintPath: BP_PATH, variableName: 'CdoStock', variableType: 'Map<Name,Integer>', defaultValue: { Apple: 3, Pear: 5 } }, expected: 'success' },
   { scenario: 'VERIFY: the map default reads back with its values', toolName: 'inspect', arguments: { action: 'get_property', blueprintPath: BP_PATH, propertyName: 'CdoStock' }, expected: 'success', assertions: [{ path: 'structuredContent.result.value.Pear', equals: 5, label: 'each value is read, not 0' }] },

@@ -29,7 +29,7 @@ export const P = {
   force: vec3('The push as [x, y, z], applied once as an impulse in kg cm/s: a 100 kg crate given [30000, 0, 0] starts at 300 cm/s along X. A body that does not simulate is made to, in the running game only.'),
   offset: vec3('Spawn/duplicate offset as [x, y, z].'),
   componentType: str('Component class to add.'),
-  componentName: str('Target component name on the actor.'),
+  componentName: str('Target component on the actor: its object name (LightComponent0), the actor\'s property that holds it (PointLightComponent), or its class when the actor has one of that class; a name that matches none is refused listing the actor\'s components.'),
   propertyName: str('Component property to read or write: a name (Intensity), or a dotted path through structs at any depth (BodyInstance.CollisionEnabled, LightmassSettings.bShadowIndirectOnly). A bare name that is not on the component itself resolves to the one struct member carrying it (CollisionEnabled reads and writes BodyInstance.CollisionEnabled); a name several structs carry is refused with the full paths to choose from.'),
   propertyPath: str('Same as propertyName (a name or a dotted path such as BodyInstance.CollisionEnabled); used when propertyName is absent.'),
   templateBlueprintPath: str('Canonical /Game Blueprint asset path. Reads the component template on the Blueprint CDO instead of a live actor, so a Blueprint with no instance in the level can still be inspected. Supply this or actorName.'),

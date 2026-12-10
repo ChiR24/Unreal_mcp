@@ -34,6 +34,7 @@ TSharedPtr<FJsonObject> BiomeSpeciesReport(const FSpec& Spec, const FResult& Sol
         Entry->SetStringField(TEXT("stop"), StopName(Row.Stop));
         if (Row.Stop == EStop::Room) Entry->SetStringField(TEXT("stoppedBy"), Row.StoppedBy());
         if (Row.Evicted > 0) Entry->SetNumberField(TEXT("evicted"), Row.Evicted);
+        if (Row.OffGround > 0) Entry->SetNumberField(TEXT("offGround"), Row.OffGround);
         Rows.Add(MakeShared<FJsonValueObject>(Entry));
     }
     Out->SetArrayField(TEXT("species"), Rows);
@@ -270,7 +271,8 @@ bool HandleCompileBiome(UEngineWireSubsystem* Bridge, const FString& RequestId, 
             // Built as the request: the caller's paths, save checks, undo and change journal hold for what it writes. That
             // may be on the editor's next tick, so the build holds what it uses.
             Self->RunLatentReply(RequestId, TEXT("manage_pcg compile_biome"), [Self, RequestId, Payload, Socket, Pending, Release]()
-                                 { BuildBiome(Self, RequestId, Payload, Socket, *Pending); Release(); });
+                                 { KeepOnGround(Pending->World.Get(), Pending->Spec, Pending->Name, Pending->Solved);
+                                   BuildBiome(Self, RequestId, Payload, Socket, *Pending); Release(); });
         });
     });
     return true;

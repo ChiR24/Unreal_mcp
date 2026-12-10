@@ -10,6 +10,17 @@ static bool EnableGpuSimulation(FActionContext& Context)
         return true;
     }
     UNiagaraSystem* System = Target.System;
+    // bounds sizes the system's fixed box, which fixedBoundsEnabled culls the GPU emitter by (else the engine's 2 m cube).
+    FBox Box(ForceInit);
+    bool bRefused = false;
+    const bool bBox = ReadFixedBox(Context, Box, bRefused);
+    FBox* SystemBox = SystemFixedBox(*System);
+    if (bRefused) return true;
+    if (bBox && !SystemBox)
+    {
+        Context.SendError(TEXT("This engine's Niagara systems hold no fixed box to set."), TEXT("UNSUPPORTED"));
+        return true;
+    }
     // Recorded before the writes: the simulation target is the emitter's, the flags below the system's.
     Target.Emitter->Modify();
     System->Modify();
@@ -28,7 +39,9 @@ static bool EnableGpuSimulation(FActionContext& Context)
     };
     ApplySystemFlag(TEXT("fixedBoundsEnabled"), TEXT("bFixedBounds"));
     ApplySystemFlag(TEXT("deterministicEnabled"), TEXT("bDeterminism"));
+    if (bBox) *SystemBox = Box;
     MarkDirtyAndVerify(Context, System);
+    if (SystemBox) Context.Result->SetObjectField(TEXT("bounds"), FixedBoxJson(*SystemBox));
     Context.Result->SetBoolField(TEXT("gpuEnabled"), Target.EmitterData->SimTarget == ENiagaraSimTarget::GPUComputeSim);
     Context.Result->SetStringField(TEXT("message"), FString::Printf(TEXT("Enabled GPU simulation for emitter '%s'."), *Context.EmitterName));
     Context.SendSuccess(true, TEXT("GPU simulation enabled."));
