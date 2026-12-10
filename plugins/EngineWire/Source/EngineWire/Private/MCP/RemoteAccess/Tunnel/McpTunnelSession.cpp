@@ -199,11 +199,16 @@ bool FMcpTunnel::PumpChannels(double Now, bool& bOutMoved)
 			}
 			bOutMoved = true;
 		}
-		if (!Channel.ResetCode.IsEmpty() || Channel.bEnded)
+		if (Channel.ResetCode.IsEmpty() && !Channel.bEnded)
 		{
-			SendControl(Channel.ResetCode.IsEmpty() ? TEXT("end") : TEXT("reset"), Channel.Conn, Channel.ResetCode);
-			It.RemoveCurrent();
+			continue;
 		}
+		// The channel goes once the relay was told; a failed send ends the bridge, as for data.
+		if (!SendControl(Channel.ResetCode.IsEmpty() ? TEXT("end") : TEXT("reset"), Channel.Conn, Channel.ResetCode))
+		{
+			return false;
+		}
+		It.RemoveCurrent();
 	}
 	if (Before != Channels.Num())
 	{
