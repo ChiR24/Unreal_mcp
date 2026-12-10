@@ -19,8 +19,9 @@ public:
     /** Let cloud AI apps reach this editor through a tunnel. EngineWire then also listens on the Remote Access Port, on
      *  this machine only; point the tunnel there, never at the Native MCP Port. Everything that arrives on that port is
      *  treated as coming from the internet: it signs in with OAuth (you approve each app) or sends a scoped token, and
-     *  the all-powerful capability token never works there. Off by default. The editor's ENGINEWIRE_REMOTE_URL
-     *  environment variable, set to a URL, turns it on with that Public URL. */
+     *  the all-powerful capability token never works there. Turning it off also ends every connect link not used yet.
+     *  Off by default. The editor's ENGINEWIRE_REMOTE_URL environment variable, set to a URL, turns it on with that
+     *  Public URL. */
     UPROPERTY(config, EditAnywhere, Category = "Remote Access", meta = (DisplayName = "Allow Remote Clients"))
     bool bAllowRemoteClients = false;
 
@@ -56,7 +57,8 @@ public:
 
     /** Apps may register themselves before signing in (OAuth Dynamic Client Registration, claude.ai's "automatic
      *  registration"). Such an app names itself, so the sign-in page says its name is not verified. Apps that publish a
-     *  client metadata document (ChatGPT, Claude) do not need this. */
+     *  client metadata document (ChatGPT, Claude) do not need this. Turned off, an app that registered itself can neither
+     *  sign in nor renew its sign-in, so it stops within Access Token Minutes; Tools > Connect AI Apps signs it out at once. */
     UPROPERTY(config, EditAnywhere, Category = "Remote Access",
         meta = (DisplayName = "Allow Self-Registered Apps", EditCondition = "bAllowRemoteClients && bAllowOAuth"))
     bool bAllowDynamicRegistration = true;

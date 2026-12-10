@@ -2,6 +2,7 @@
 
 #include "HAL/PlatformTime.h"
 #include "Internationalization/LocKeyFuncs.h"
+#include "MCP/RemoteAccess/McpRemoteConfig.h"
 #include "MCP/RemoteAccess/Net/McpRemoteHttp.h"
 #include "Misc/ScopeLock.h"
 
@@ -116,7 +117,13 @@ bool Resolve(const FString& ClientId, FMcpRemoteClient& Out, FString& OutError)
 	{
 		if (FindRegistered(ClientId, Out))
 		{
-			return true;
+			// Turning Allow Self-Registered Apps off ends such apps' sign-ins and renewals too, not only new registrations.
+			if (McpRemoteConfig::Get().bDynamicRegistration)
+			{
+				return true;
+			}
+			OutError = TEXT("this editor no longer takes self-registered apps (Allow Self-Registered Apps is off)");
+			return false;
 		}
 		OutError = TEXT("client_id is neither a metadata document URL nor a client registered with this editor");
 		return false;
