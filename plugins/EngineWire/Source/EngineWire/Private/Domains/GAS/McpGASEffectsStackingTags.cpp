@@ -63,6 +63,8 @@ bool HandleGASEffectsStackingTags(const FGASRequestContext& Context, const FStri
                 FString::Printf(TEXT("Unknown stacking values: %s. Nothing was changed."), *FString::Join(Invalid, TEXT(", "))), TEXT("INVALID_ARGUMENT"));
             return true;
         }
+        // Modify() before the CDO writes: the undo entry and change journal hang off it.
+        EffectCDO->Modify();
         PRAGMA_DISABLE_DEPRECATION_WARNINGS
         EffectCDO->StackingType = NewStackingType;
         PRAGMA_ENABLE_DEPRECATION_WARNINGS
@@ -143,7 +145,9 @@ bool HandleGASEffectsStackingTags(const FGASRequestContext& Context, const FStri
         }
 
         // Each tag array into where the effect reads it (grantedTags are echoed back as tagsAdded).
-        const auto AddTags = [&Payload](const TCHAR* Field, TFunctionRef<void(const FGameplayTagContainer&)> Add)
+        // The CDO is Modify()'d before each write (and, from 5.3, the tag component too): a bare write leaves no undo
+        // entry and no change-journal record.
+        const auto AddTags = [&Payload, EffectCDO](const TCHAR* Field, TFunctionRef<void(const FGameplayTagContainer&)> Add)
         {
             TArray<FString> Added;
             FGameplayTagContainer Tags;
@@ -158,6 +162,7 @@ bool HandleGASEffectsStackingTags(const FGASRequestContext& Context, const FStri
             }
             if (!Tags.IsEmpty())
             {
+                EffectCDO->Modify();
                 Add(Tags);
             }
             return Added;
@@ -168,21 +173,32 @@ bool HandleGASEffectsStackingTags(const FGASRequestContext& Context, const FStri
         const TArray<FString> TagsAdded = AddTags(TEXT("grantedTags"), [EffectCDO](const FGameplayTagContainer& Tags)
         {
             UTargetTagsGameplayEffectComponent& Granted = EffectCDO->FindOrAddComponent<UTargetTagsGameplayEffectComponent>();
+            Granted.Modify();
             FInheritedTagContainer Changes = Granted.GetConfiguredTargetTagChanges();
             for (const FGameplayTag& Tag : Tags) { Changes.AddTag(Tag); }
             Granted.SetAndApplyTargetTagChanges(Changes);
         });
         AddTags(TEXT("applicationRequiredTags"), [EffectCDO](const FGameplayTagContainer& Tags)
-            { EffectCDO->FindOrAddComponent<UTargetTagRequirementsGameplayEffectComponent>().ApplicationTagRequirements.RequireTags.AppendTags(Tags); });
+        {
+            UTargetTagRequirementsGameplayEffectComponent& Requirements = EffectCDO->FindOrAddComponent<UTargetTagRequirementsGameplayEffectComponent>();
+            Requirements.Modify();
+            Requirements.ApplicationTagRequirements.RequireTags.AppendTags(Tags);
+        });
         AddTags(TEXT("removalTags"), [EffectCDO](const FGameplayTagContainer& Tags)
-            { EffectCDO->FindOrAddComponent<UTargetTagRequirementsGameplayEffectComponent>().RemovalTagRequirements.RequireTags.AppendTags(Tags); });
+        {
+            UTargetTagRequirementsGameplayEffectComponent& Requirements = EffectCDO->FindOrAddComponent<UTargetTagRequirementsGameplayEffectComponent>();
+            Requirements.Modify();
+            Requirements.RemovalTagRequirements.RequireTags.AppendTags(Tags);
+        });
         // Immune to effects whose source has all of them, as the old GrantedApplicationImmunityTags.RequireTags meant.
         AddTags(TEXT("immunityTags"), [EffectCDO](const FGameplayTagContainer& Tags)
         {
             // A query for the same tags is not added twice: a repeat call states the same immunity.
             FGameplayEffectQuery Query;
             Query.SourceTagQuery = FGameplayTagQuery::MakeQuery_MatchAllTags(Tags);
-            TArray<FGameplayEffectQuery>& Queries = EffectCDO->FindOrAddComponent<UImmunityGameplayEffectComponent>().ImmunityQueries;
+            UImmunityGameplayEffectComponent& Immunity = EffectCDO->FindOrAddComponent<UImmunityGameplayEffectComponent>();
+            Immunity.Modify();
+            TArray<FGameplayEffectQuery>& Queries = Immunity.ImmunityQueries;
             if (!Queries.ContainsByPredicate([&Query](const FGameplayEffectQuery& Had) { return Had.SourceTagQuery == Query.SourceTagQuery; }))
             {
                 Queries.Add(MoveTemp(Query));

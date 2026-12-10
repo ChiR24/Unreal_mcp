@@ -27,11 +27,14 @@ bool HandleInventoryItemPresentationActions(UEngineWireSubsystem& Bridge, const 
 
     TArray<FString> ModifiedProps;
 
+    // Modify() before any write: it is what records the undo entry and tells the change journal the
+    // asset changed. Called per write path so an item with no stacking field is left untouched.
     FProperty* StackableProp = ItemAsset->GetClass()->FindPropertyByName(TEXT("bStackable"));
     if (!StackableProp) {
       StackableProp = ItemAsset->GetClass()->FindPropertyByName(TEXT("Stackable"));
     }
     if (StackableProp && bHasStackable) {
+      ItemAsset->Modify();
       TSharedPtr<FJsonValue> BoolVal = MakeShared<FJsonValueBoolean>(bStackable);
       FString ApplyError;
       if (ApplyJsonValueToProperty(ItemAsset, StackableProp, BoolVal, ApplyError)) {
@@ -44,6 +47,7 @@ bool HandleInventoryItemPresentationActions(UEngineWireSubsystem& Bridge, const 
       MaxStackProp = ItemAsset->GetClass()->FindPropertyByName(TEXT("StackLimit"));
     }
     if (MaxStackProp && bHasMax) {
+      ItemAsset->Modify();
       TSharedPtr<FJsonValue> IntVal = MakeShared<FJsonValueNumber>(static_cast<double>(MaxStackSize));
       FString ApplyError;
       if (ApplyJsonValueToProperty(ItemAsset, MaxStackProp, IntVal, ApplyError)) {
@@ -53,6 +57,7 @@ bool HandleInventoryItemPresentationActions(UEngineWireSubsystem& Bridge, const 
 
     FProperty* UniqueProp = ItemAsset->GetClass()->FindPropertyByName(TEXT("bUniqueItem"));
     if (UniqueProp && bHasUnique) {
+      ItemAsset->Modify();
       TSharedPtr<FJsonValue> BoolVal = MakeShared<FJsonValueBoolean>(bUniqueItems);
       FString ApplyError;
       if (ApplyJsonValueToProperty(ItemAsset, UniqueProp, BoolVal, ApplyError)) {
@@ -62,6 +67,7 @@ bool HandleInventoryItemPresentationActions(UEngineWireSubsystem& Bridge, const 
 
     if (ModifiedProps.Num() == 0) {
       if (UMcpGenericDataAsset* GenericItem = Cast<UMcpGenericDataAsset>(ItemAsset)) {
+        GenericItem->Modify();
         if (bHasStackable) {
           GenericItem->Properties.Add(TEXT("bStackable"), bStackable ? TEXT("true") : TEXT("false"));
           ModifiedProps.Add(TEXT("Properties.bStackable"));
@@ -143,6 +149,8 @@ bool HandleInventoryItemPresentationActions(UEngineWireSubsystem& Bridge, const 
     for (const FString& PropName : IconPropNames) {
       FProperty* IconProp = ItemAsset->GetClass()->FindPropertyByName(*PropName);
       if (IconProp) {
+        // Before the write, so the undo entry and change journal see it.
+        ItemAsset->Modify();
         TSharedPtr<FJsonValue> PathVal = MakeShared<FJsonValueString>(IconPath);
         FString ApplyError;
         if (ApplyJsonValueToProperty(ItemAsset, IconProp, PathVal, ApplyError)) {
@@ -159,6 +167,7 @@ bool HandleInventoryItemPresentationActions(UEngineWireSubsystem& Bridge, const 
 
     if (!bIconSet) {
       if (UMcpGenericDataAsset* GenericItem = Cast<UMcpGenericDataAsset>(ItemAsset)) {
+        GenericItem->Modify();
         GenericItem->Properties.Add(TEXT("IconPath"), IconPath);
         bIconSet = true;
         IconPropertyName = TEXT("Properties.IconPath");

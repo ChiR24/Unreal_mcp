@@ -197,6 +197,8 @@ bool HandleGASEffectModifiers(const FGASRequestContext& Context, const FString& 
         }
 
         Modifier.Attribute.SetUProperty(AttributeProperty);
+        // Modify() before the CDO write: the undo entry and change journal hang off it.
+        EffectCDO->Modify();
         EffectCDO->Modifiers.Add(Modifier);
 
         FBlueprintEditorUtils::MarkBlueprintAsModified(Blueprint);

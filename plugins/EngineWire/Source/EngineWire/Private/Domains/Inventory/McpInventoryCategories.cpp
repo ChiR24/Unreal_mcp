@@ -43,7 +43,9 @@ bool HandleInventoryCategoryActions(UEngineWireSubsystem& Bridge, const FString&
       CategoryProp = ItemObj->GetClass()->FindPropertyByName(TEXT("ItemCategory"));
     }
 
+    // Modify() precedes each write: without it there is no undo entry and the change journal sees nothing.
     if (CategoryProp) {
+      ItemObj->Modify();
       TSharedPtr<FJsonValue> CategoryValue = MakeShared<FJsonValueString>(CategoryPath);
       if (ApplyJsonValueToProperty(ItemObj, CategoryProp, CategoryValue, AssignError)) {
         bCategoryAssigned = true;
@@ -53,6 +55,7 @@ bool HandleInventoryCategoryActions(UEngineWireSubsystem& Bridge, const FString&
       for (TFieldIterator<FProperty> It(ItemObj->GetClass()); It; ++It) {
         FProperty* Prop = *It;
         if (Prop->GetName().Contains(TEXT("Category"), ESearchCase::IgnoreCase)) {
+          ItemObj->Modify();
           TSharedPtr<FJsonValue> CategoryValue = MakeShared<FJsonValueString>(CategoryPath);
           if (ApplyJsonValueToProperty(ItemObj, Prop, CategoryValue, AssignError)) {
             bCategoryAssigned = true;
@@ -66,6 +69,7 @@ bool HandleInventoryCategoryActions(UEngineWireSubsystem& Bridge, const FString&
       // Generic items carry their category in the Properties map (read back by
       // get_inventory_info); reporting success without storing it was a no-op.
       if (UMcpGenericDataAsset* GenericItem = Cast<UMcpGenericDataAsset>(ItemObj)) {
+        GenericItem->Modify();
         GenericItem->Properties.Add(TEXT("Category"), CategoryPath);
         bCategoryAssigned = true;
       }

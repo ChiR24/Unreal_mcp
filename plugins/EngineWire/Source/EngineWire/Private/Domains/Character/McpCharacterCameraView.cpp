@@ -33,6 +33,9 @@ bool HandleFirstPersonCamera(UEngineWireSubsystem* Self, const FString& RequestI
         }
         else if (Camera && Camera->bAutoActivate)
         {
+            // Each template and default object is Modify()'d before its write: that is what gives the edit an undo
+            // entry and a change-journal record.
+            Camera->Modify();
             Camera->bAutoActivate = false;
             TurnedOff.Add(MakeShared<FJsonValueString>(Node->GetVariableName().ToString()));
         }
@@ -47,11 +50,12 @@ bool HandleFirstPersonCamera(UEngineWireSubsystem* Self, const FString& RequestI
             return true;
         }
     }
+    Eyes->Modify();
     Eyes->SetRelativeLocation(FVector(0.0, 0.0, EyeHeight));
     Eyes->bUsePawnControlRotation = true;
     Eyes->bAutoActivate = true;
+    UCharacterMovementComponent* Movement = ModifyCharacterDefaults(Character);
     Character->bUseControllerRotationYaw = true;
-    UCharacterMovementComponent* Movement = Character->GetCharacterMovement();
     if (Movement)
     {
         Movement->bOrientRotationToMovement = false;
@@ -59,6 +63,7 @@ bool HandleFirstPersonCamera(UEngineWireSubsystem* Self, const FString& RequestI
     USkeletalMeshComponent* Body = Character->GetMesh();
     if (Body)
     {
+        Body->Modify();
         Body->SetOwnerNoSee(true);
     }
     // Read before the compile below, which replaces the class default object these values sit on.

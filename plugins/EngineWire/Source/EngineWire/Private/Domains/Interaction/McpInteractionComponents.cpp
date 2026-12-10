@@ -67,6 +67,8 @@ bool HandleInteractionComponentAuthoringAction(
                 ConfigureInteractionShape(Template, static_cast<float>(TraceDistance));
                 if (UBoxComponent* Box = Cast<UBoxComponent>(Template))
                 {
+                    // Its own Modify(): ConfigureInteractionShape skips a traceDistance of 0 or less, Modify() included.
+                    Box->Modify();
                     Box->SetBoxExtent(FVector(TraceDistance, TraceRadius, TraceRadius));
                 }
                 bConfigured = true;

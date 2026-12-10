@@ -41,6 +41,19 @@ inline ACharacter* CharacterDefaultsOf(const UBlueprint* Blueprint)
     return Blueprint->GeneratedClass ? Cast<ACharacter>(Blueprint->GeneratedClass->GetDefaultObject()) : nullptr;
 }
 
+// Call before a configure_* write to the Character defaults: Modify() on the CDO and its CharacterMovement is what gives
+// the edit an undo entry and a change-journal record (bare default writes left neither). Returns the movement component.
+inline UCharacterMovementComponent* ModifyCharacterDefaults(ACharacter* CharCDO)
+{
+    CharCDO->Modify();
+    UCharacterMovementComponent* Movement = CharCDO->GetCharacterMovement();
+    if (Movement)
+    {
+        Movement->Modify();
+    }
+    return Movement;
+}
+
 // Compiles (so added variables are usable) and saves one configure_* edit.
 // Every configure call used to compile only, answer "configured", and lose the change
 // when the editor closed. False once the COMPILE_FAILED or SAVE_FAILED error has been sent;

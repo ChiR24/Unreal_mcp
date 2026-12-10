@@ -101,6 +101,9 @@ bool HandleGASAbilitySets(const FGASRequestContext& Context, const FString& SubA
         }
 
         bool bAlreadyPresent = false;
+        // The array lives on the set asset or its CDO: Modify() it before the append so the edit has an undo entry
+        // and a change-journal record (the package is dirtied and saved below either way).
+        Container->Modify();
         const int32 AbilityCount = AppendAbilityClass(Container, Target, AbilityClass, bAlreadyPresent);
         if (SetBlueprint)
         {

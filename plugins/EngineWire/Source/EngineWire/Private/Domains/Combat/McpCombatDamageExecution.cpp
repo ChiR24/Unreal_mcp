@@ -41,6 +41,8 @@ FString AttachHitboxToBone(UBlueprint* Blueprint, UActorComponent* Hitbox, const
     {
         return FString();
     }
+    // The node's own parent and AttachToName change below; Modify() first records them for undo and the journal.
+    HitboxNode->Modify();
     SCS->RemoveNode(HitboxNode, false);
     if (MeshNode)
     {
@@ -104,12 +106,15 @@ bool FCombatActionContext::HandleDamageExecution() const
             CreatedHitbox = Hitbox;
             if (Hitbox)
             {
+                // Modify() before each size write: the template edit otherwise has no undo entry or journal record.
                 if (Size.IsValid() && Size->HasField(TEXT("radius")))
                 {
+                    Hitbox->Modify();
                     Hitbox->SetCapsuleRadius(static_cast<float>(Size->GetNumberField(TEXT("radius"))));
                 }
                 if (Size.IsValid() && Size->HasField(TEXT("halfHeight")))
                 {
+                    Hitbox->Modify();
                     Hitbox->SetCapsuleHalfHeight(static_cast<float>(Size->GetNumberField(TEXT("halfHeight"))));
                 }
                 AppliedHitboxSize->SetNumberField(TEXT("radius"), Hitbox->GetUnscaledCapsuleRadius());
@@ -124,6 +129,7 @@ bool FCombatActionContext::HandleDamageExecution() const
             {
                 if (Size.IsValid() && Size->HasField(TEXT("extent")))
                 {
+                    Hitbox->Modify();
                     Hitbox->SetBoxExtent(ExtractVectorField(Size, TEXT("extent"), Hitbox->GetUnscaledBoxExtent()));
                 }
                 AppliedHitboxSize->SetObjectField(TEXT("extent"), McpHandlerUtils::VectorToJson(Hitbox->GetUnscaledBoxExtent()));
@@ -137,6 +143,7 @@ bool FCombatActionContext::HandleDamageExecution() const
             {
                 if (Size.IsValid() && Size->HasField(TEXT("radius")))
                 {
+                    Hitbox->Modify();
                     Hitbox->SetSphereRadius(static_cast<float>(Size->GetNumberField(TEXT("radius"))));
                 }
                 AppliedHitboxSize->SetNumberField(TEXT("radius"), Hitbox->GetUnscaledSphereRadius());

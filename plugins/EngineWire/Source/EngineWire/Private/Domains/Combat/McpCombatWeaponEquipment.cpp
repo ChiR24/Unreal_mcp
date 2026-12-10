@@ -77,6 +77,10 @@ bool FCombatActionContext::HandleWeaponEquipment() const
             {
                 continue;
             }
+            // A rerun finds the slot's existing node and template: Modify() both before the writes, or the edit has no
+            // undo entry and the change journal records nothing.
+            PointNode->Modify();
+            AttachPoint->Modify();
             if (!Slot.Socket.IsEmpty())
             {
                 PointNode->AttachToName = FName(*Slot.Socket);

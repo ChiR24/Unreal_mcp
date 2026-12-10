@@ -69,6 +69,7 @@ bool HandleConfigureMovementSpeeds(UEngineWireSubsystem* Self, const FString& Re
         UCharacterMovementComponent* Movement = CharCDO->GetCharacterMovement();
         const FString Problem = JumpFieldsProblem(Payload, Movement);
         if (!Problem.IsEmpty()) { Self->SendAutomationError(Socket, RequestId, Problem + TEXT(" Nothing was changed."), TEXT("INVALID_ARGUMENT")); return true; }
+        ModifyCharacterDefaults(CharCDO);
         if (Payload->HasField(TEXT("walkSpeed")))
         {
             Movement->MaxWalkSpeed = static_cast<float>(GetJsonNumberField(Payload, TEXT("walkSpeed"), 600.0));
@@ -151,6 +152,7 @@ bool HandleConfigureJump(UEngineWireSubsystem* Self, const FString& RequestId, c
         UCharacterMovementComponent* Movement = CharCDO->GetCharacterMovement();
         const FString Problem = JumpFieldsProblem(Payload, Movement);
         if (!Problem.IsEmpty()) { Self->SendAutomationError(Socket, RequestId, Problem + TEXT(" Nothing was changed."), TEXT("INVALID_ARGUMENT")); return true; }
+        ModifyCharacterDefaults(CharCDO);
         ApplyJumpFields(Payload, CharCDO, Movement);
     }
 
@@ -183,7 +185,7 @@ bool HandleConfigureRotation(UEngineWireSubsystem* Self, const FString& RequestI
     ACharacter* CharCDO = CharacterDefaultsOf(Blueprint);
     if (CharCDO && CharCDO->GetCharacterMovement())
     {
-        UCharacterMovementComponent* Movement = CharCDO->GetCharacterMovement();
+        UCharacterMovementComponent* Movement = ModifyCharacterDefaults(CharCDO);
         if (Payload->HasField(TEXT("orientToMovement"))) Movement->bOrientRotationToMovement = GetJsonBoolField(Payload, TEXT("orientToMovement"), true);
         if (Payload->HasField(TEXT("useControllerRotationYaw"))) CharCDO->bUseControllerRotationYaw = GetJsonBoolField(Payload, TEXT("useControllerRotationYaw"), false);
         if (Payload->HasField(TEXT("useControllerRotationPitch"))) CharCDO->bUseControllerRotationPitch = GetJsonBoolField(Payload, TEXT("useControllerRotationPitch"), false);
@@ -225,7 +227,7 @@ bool HandleConfigureNavMovement(UEngineWireSubsystem* Self, const FString& Reque
     ACharacter* CharCDO = CharacterDefaultsOf(Blueprint);
     if (CharCDO && CharCDO->GetCharacterMovement())
     {
-        UCharacterMovementComponent* Movement = CharCDO->GetCharacterMovement();
+        UCharacterMovementComponent* Movement = ModifyCharacterDefaults(CharCDO);
         if (Payload->HasField(TEXT("navAgentRadius"))) Movement->NavAgentProps.AgentRadius = static_cast<float>(GetJsonNumberField(Payload, TEXT("navAgentRadius"), 42.0));
         if (Payload->HasField(TEXT("navAgentHeight"))) Movement->NavAgentProps.AgentHeight = static_cast<float>(GetJsonNumberField(Payload, TEXT("navAgentHeight"), 192.0));
         // By default the spawned character copies its capsule size over the nav agent size, so a size set here was
@@ -263,7 +265,7 @@ bool HandleSetupMovement(UEngineWireSubsystem* Self, const FString& RequestId, c
     }
 
     // LoadCharacterBlueprint already refused a Blueprint without CharacterMovement (NOT_A_CHARACTER).
-    UCharacterMovementComponent* Movement = Cast<ACharacter>(Blueprint->GeneratedClass->GetDefaultObject())->GetCharacterMovement();
+    UCharacterMovementComponent* Movement = ModifyCharacterDefaults(Cast<ACharacter>(Blueprint->GeneratedClass->GetDefaultObject()));
     if (Payload->HasField(TEXT("walkSpeed"))) Movement->MaxWalkSpeed = static_cast<float>(GetJsonNumberField(Payload, TEXT("walkSpeed"), 600.0));
     else if (Payload->HasField(TEXT("runSpeed"))) Movement->MaxWalkSpeed = static_cast<float>(GetJsonNumberField(Payload, TEXT("runSpeed"), 600.0));
     if (Payload->HasField(TEXT("acceleration"))) Movement->MaxAcceleration = static_cast<float>(GetJsonNumberField(Payload, TEXT("acceleration"), 2048.0));

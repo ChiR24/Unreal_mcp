@@ -40,7 +40,7 @@ static bool HandleMovementScalar(
             FString::Printf(TEXT("%s is not a Character Blueprint with a movement component"), *BlueprintPath), TEXT("NOT_A_CHARACTER"));
         return true;
     }
-    (CharCDO->GetCharacterMovement()->*Property) = static_cast<float>(Value);
+    (ModifyCharacterDefaults(CharCDO)->*Property) = static_cast<float>(Value);
 
     FBlueprintEditorUtils::MarkBlueprintAsModified(Blueprint);
     if (!CommitCharacterEdit(Self, RequestId, Blueprint, Socket)) return true;
@@ -104,6 +104,7 @@ bool HandleConfigureCrouch(UEngineWireSubsystem* Self, const FString& RequestId,
             FString::Printf(TEXT("%s is not a Character Blueprint with a movement component"), *BlueprintPath), TEXT("NOT_A_CHARACTER"));
         return true;
     }
+    ModifyCharacterDefaults(CharCDO);
     if (Payload->HasField(TEXT("crouchSpeed")))
     {
         Movement->MaxWalkSpeedCrouched = static_cast<float>(GetJsonNumberField(Payload, TEXT("crouchSpeed"), 300.0));

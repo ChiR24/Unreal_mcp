@@ -112,6 +112,9 @@ bool FCombatActionContext::HandleProjectileActions() const
                 TEXT("Projectile Movement")), TEXT("INVALID_BLUEPRINT"));
             return true;
         }
+        // Modify() before the writes, as the GAS ASC template edit does: without it the template change has no undo
+        // entry and the change journal records nothing.
+        MovementComp->Modify();
         // Only what was sent changes: the defaults of the fields left out (5000, 0, 5 s) overwrote the projectile's own.
         if (Payload->HasField(TEXT("projectileSpeed")))
         {
@@ -131,6 +134,7 @@ bool FCombatActionContext::HandleProjectileActions() const
         AActor* ProjectileCdo = Blueprint->GeneratedClass ? Cast<AActor>(Blueprint->GeneratedClass->GetDefaultObject()) : nullptr;
         if (ProjectileCdo && Payload->HasField(TEXT("projectileLifespan")))
         {
+            ProjectileCdo->Modify();
             ProjectileCdo->InitialLifeSpan = static_cast<float>(GetJsonNumberField(Payload, TEXT("projectileLifespan"), 5.0));
         }
         if (!SaveOrReply(Blueprint))
@@ -169,17 +173,21 @@ bool FCombatActionContext::HandleProjectileActions() const
                 TEXT("collision sphere")), TEXT("INVALID_BLUEPRINT"));
             return true;
         }
-        // Only what was sent changes: a radius alone used to switch bouncing off.
+        // Only what was sent changes: a radius alone used to switch bouncing off. Each template is Modify()'d before
+        // its write so the edit gets an undo entry and a change-journal record.
         if (Payload->HasField(TEXT("collisionRadius")))
         {
+            CollisionComp->Modify();
             CollisionComp->SetSphereRadius(static_cast<float>(GetJsonNumberField(Payload, TEXT("collisionRadius"), 5.0)));
         }
         if (Payload->HasField(TEXT("bounceEnabled")))
         {
+            MovementComp->Modify();
             MovementComp->bShouldBounce = GetJsonBoolField(Payload, TEXT("bounceEnabled"), false);
         }
         if (Payload->HasField(TEXT("bounceVelocityRatio")))
         {
+            MovementComp->Modify();
             MovementComp->Bounciness = static_cast<float>(GetJsonNumberField(Payload, TEXT("bounceVelocityRatio"), 0.6));
         }
 
@@ -214,6 +222,8 @@ bool FCombatActionContext::HandleProjectileActions() const
                 TEXT("Projectile Movement")), TEXT("INVALID_BLUEPRINT"));
             return true;
         }
+        // Before the writes: the undo entry and the change journal hang off Modify().
+        MovementComp->Modify();
         MovementComp->bIsHomingProjectile = GetJsonBoolField(Payload, TEXT("homingEnabled"), true);
         // The acceleration changes only when sent; its default overwrote a tuned one.
         if (Payload->HasField(TEXT("homingAcceleration")))

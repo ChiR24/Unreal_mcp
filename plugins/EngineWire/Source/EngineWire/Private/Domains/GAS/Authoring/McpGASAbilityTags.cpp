@@ -103,7 +103,12 @@ bool HandleGASAbilityTags(const FGASRequestContext& Context, const FString& SubA
 
     // ---- Write. ---------------------------------------------------------------------------------
     // AbilityTags is deprecated (5.5+) for direct use but is still the asset-tag field on every engine;
-    // SetAssetTags only works in constructors.
+    // SetAssetTags only works in constructors. Modify() comes first so the CDO edit gets an undo entry and a
+    // change-journal record, which the bare container writes never produced.
+    if (AssetTagWrites.Num() > 0 || ReflectionWrites.Num() > 0)
+    {
+        AbilityCDO->Modify();
+    }
     PRAGMA_DISABLE_DEPRECATION_WARNINGS
     for (const auto& Pair : AssetTagWrites)
     {

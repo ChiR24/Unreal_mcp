@@ -59,6 +59,8 @@ bool UEngineWireSubsystem::HandleSetMetadata(
 
   const TSharedPtr<FJsonObject> &MetadataObj = *MetadataObjPtr;
   int32 UpdatedCount = 0;
+  // Values are gathered first so Modify() can run once, before any write, and only when something is written.
+  TArray<TPair<FString, FString>> ToWrite;
 
   for (const auto &Kvp : MetadataObj->Values) {
     const FString Key(*Kvp.Key);
@@ -91,17 +93,28 @@ bool UEngineWireSubsystem::HandleSetMetadata(
     }
 
     if (!ValueString.IsEmpty()) {
-#if MCP_HAS_PACKAGE_METADATA_STRUCT
-      Meta.SetValue(Asset, *Key, *ValueString);
-#else
-      Meta->SetValue(Asset, *Key, *ValueString);
-#endif
-      ++UpdatedCount;
+      ToWrite.Emplace(Key, ValueString);
     }
   }
 
-  if (UpdatedCount > 0) {
-    Package->SetDirtyFlag(true);
+  if (ToWrite.Num() > 0) {
+    // SetDirtyFlag alone left no undo entry and no change-journal record (both hang off Modify()).
+    // The asset is Modify()'d so the edit is journaled against it; before 5.6 the metadata is its
+    // own UObject and is Modify()'d too so its values undo. From 5.6 it is a plain struct on the
+    // package, which the transaction buffer cannot snapshot.
+    Asset->Modify();
+#if !MCP_HAS_PACKAGE_METADATA_STRUCT
+    Meta->Modify();
+#endif
+    for (const TPair<FString, FString> &Entry : ToWrite) {
+#if MCP_HAS_PACKAGE_METADATA_STRUCT
+      Meta.SetValue(Asset, *Entry.Key, *Entry.Value);
+#else
+      Meta->SetValue(Asset, *Entry.Key, *Entry.Value);
+#endif
+      ++UpdatedCount;
+    }
+    Asset->MarkPackageDirty();
   }
 
   TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();

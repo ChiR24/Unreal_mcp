@@ -66,6 +66,8 @@ bool HandleGASModifierMagnitude(const FGASRequestContext& Context, const FString
         FSetByCallerFloat SetByCaller;
         SetByCaller.DataTag = GetOrRequestTag(SetByCallerKey);
         SetByCaller.DataName = SetByCaller.DataTag.IsValid() ? NAME_None : FName(*SetByCallerKey);
+        // Modify() before the CDO write: the undo entry and change journal hang off it.
+        EffectCDO->Modify();
         EffectCDO->Modifiers[ModifierIndex].ModifierMagnitude = bSetByCaller
             ? FGameplayEffectModifierMagnitude(SetByCaller)
             : FGameplayEffectModifierMagnitude(FScalableFloat(Value));

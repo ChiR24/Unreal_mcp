@@ -69,6 +69,8 @@ bool HandleGASAttributeValues(const FGASRequestContext& Context, const FString& 
             {
                 if (VarDesc.VarName == FName(*AttributeName))
                 {
+                    // NewVariables lives on the Blueprint: Modify() it first, as the CDO branch below does.
+                    Blueprint->Modify();
                     VarDesc.DefaultValue = FString::Printf(
                         TEXT("(BaseValue=%s,CurrentValue=%s)"),
                         *FString::SanitizeFloat(BaseValue),

@@ -59,6 +59,9 @@ bool HandleInventoryDataAssetActions(UEngineWireSubsystem& Bridge, const FString
 
       FProperty* Prop = ItemAsset->GetClass()->FindPropertyByName(*PropertyName);
       if (Prop) {
+        // Modify() before each write records the undo entry and the change journal's touch;
+        // it is per write so a request whose fields all fail leaves the asset clean.
+        ItemAsset->Modify();
         FString ApplyError;
         if (ApplyJsonValueToProperty(ItemAsset, Prop, PropertyValue, ApplyError)) {
           ModifiedProperties.Add(PropertyName);
@@ -82,6 +85,7 @@ bool HandleInventoryDataAssetActions(UEngineWireSubsystem& Bridge, const FString
             FJsonSerializer::Serialize(PropertyValue, TEXT(""), Writer, false);
           }
         }
+        GenericItem->Modify();
         GenericItem->Properties.Add(PropertyName, ValueText);
         ModifiedProperties.Add(PropertyName);
       } else {

@@ -108,6 +108,8 @@ bool HandleGASEffectsMagnitude(const FGASRequestContext& Context, const FString&
         }
         const FString ExpectedPolicy = McpEnumName(ExpectedPolicyValue);
 
+        // Modify() before the CDO writes: the undo entry and change journal hang off it.
+        EffectCDO->Modify();
         EffectCDO->DurationPolicy = ExpectedPolicyValue;
         if (ExpectedPolicyValue == EGameplayEffectDurationType::HasDuration)
         {

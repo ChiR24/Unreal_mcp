@@ -23,6 +23,9 @@ bool HandleConfigureCapsuleComponent(UEngineWireSubsystem* Self, const FString& 
             FString::Printf(TEXT("%s is not a Character Blueprint with a capsule"), *BlueprintPath), TEXT("NOT_A_CHARACTER"));
         return true;
     }
+    // Modify() before the writes: the capsule is a default subobject of the CDO, and a bare write gets no undo entry
+    // or change-journal record.
+    Capsule->Modify();
     if (Payload->HasField(TEXT("capsuleRadius")))
     {
         Capsule->SetCapsuleRadius(static_cast<float>(GetJsonNumberField(Payload, TEXT("capsuleRadius"), 42.0)));
@@ -98,6 +101,8 @@ bool HandleConfigureMeshComponent(UEngineWireSubsystem* Self, const FString& Req
     }
     if (CharCDO && CharCDO->GetMesh())
     {
+        // Before the writes, so the mesh edit has an undo entry and a change-journal record.
+        CharCDO->GetMesh()->Modify();
         if (RequestedMesh)
         {
             CharCDO->GetMesh()->SetSkeletalMesh(RequestedMesh);
@@ -162,6 +167,8 @@ bool HandleConfigureCameraComponent(UEngineWireSubsystem* Self, const FString& R
     // third-person defaults for whatever the call leaves out.
     const auto ApplyArm = [&Payload](USpringArmComponent* Arm, bool bFresh)
     {
+        // An existing boom template is Modify()'d first so the edit can be undone and is journaled.
+        Arm->Modify();
         if (bFresh || Payload->HasField(TEXT("springArmLength")))
             Arm->TargetArmLength = static_cast<float>(GetJsonNumberField(Payload, TEXT("springArmLength"), 300.0));
         if (bFresh || Payload->HasField(TEXT("cameraUsePawnControlRotation")))
@@ -197,6 +204,7 @@ bool HandleConfigureCameraComponent(UEngineWireSubsystem* Self, const FString& R
                 if (UCameraComponent* Camera = Cast<UCameraComponent>(
                         ChildNode ? ChildNode->ComponentTemplate : nullptr))
                 {
+                    Camera->Modify();
                     Camera->bUsePawnControlRotation = false;
                     Camera->bAutoActivate = Camera->bAutoActivate || bThirdPerson;
                 }
@@ -237,12 +245,14 @@ bool HandleConfigureCameraComponent(UEngineWireSubsystem* Self, const FString& R
             UCameraComponent* Camera = Cast<UCameraComponent>(Node ? Node->ComponentTemplate : nullptr);
             if (Camera && Node->GetVariableName() == FirstPersonCameraName())
             {
+                Camera->Modify();
                 Camera->bAutoActivate = false;
             }
         }
         ACharacter* Character = CharacterDefaultsOf(Blueprint);
         if (Character && Character->GetMesh())
         {
+            Character->GetMesh()->Modify();
             Character->GetMesh()->SetOwnerNoSee(false);
         }
     }

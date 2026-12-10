@@ -81,6 +81,8 @@ bool HandleGASEffectsExecutionCues(const FGASRequestContext& Context, const FStr
         {
             FGameplayEffectExecutionDefinition ExecDef;
             ExecDef.CalculationClass = CalcClass;
+            // Modify() before the CDO write, as set_attribute_base_value does: the undo entry and journal hang off it.
+            EffectCDO->Modify();
             EffectCDO->Executions.Add(ExecDef);
             // Compiled, read back and saved as every other effect edit: it was saved with no compile, and a failed save
             // answered success with saved false.
@@ -147,6 +149,8 @@ bool HandleGASEffectsExecutionCues(const FGASRequestContext& Context, const FStr
         }
         FGameplayEffectCue Cue;
         Cue.GameplayCueTags.AddTag(Tag);
+        // Modify() before the CDO write: the undo entry and change journal hang off it.
+        EffectCDO->Modify();
         EffectCDO->GameplayCues.Add(Cue);
         const int32 CueCount = EffectCDO->GameplayCues.Num();
 
