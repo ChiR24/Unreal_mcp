@@ -3,6 +3,7 @@
 #include "MCP/Extensions/McpExtensions.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "MCP/Primitives/McpPromptRender.h"
+#include "MCP/RemoteAccess/McpRemoteAccess.h"
 #include "MCP/Registry/McpToolRegistry.h"
 #include "Misc/ScopeLock.h"
 
@@ -97,6 +98,10 @@ TSharedPtr<FJsonObject> FMcpDynamicToolManager::HandleAction(
 	if (Action == TEXT("list_extensions"))
 	{
 		return McpExtensions::ListReply();
+	}
+	if (const TSharedPtr<FJsonObject> Remote = McpRemoteAccess::ToolReply(Action, Args))
+	{
+		return Remote;
 	}
 
 	if (Action != TEXT("reset") && !Args.IsValid())

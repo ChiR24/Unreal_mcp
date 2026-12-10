@@ -3,44 +3,30 @@
 #include "MCP/Execute/McpNativeGatewayAuthorization.h"
 #include "MCP/Protocol/McpModernRequest.h"
 #include "Foundation/BridgeHelpers/Security/McpCapToken.h"
+#include "MCP/RemoteAccess/McpRemoteAccess.h"
 
-void FMcpNativeTransport::HandleConnection(FSocket* ClientSocket)
+void FMcpNativeTransport::HandleConnection(FSocket* ClientSocket, bool bRemote)
 {
+	// Everything this thread does for the request knows which door it came through (McpRemoteDoor::IsRemoteRequest).
+	McpRemoteDoor::FScope DoorScope(bRemote);
 	FParsedHttpRequest HttpReq;
 	if (!ReadHttpRequest(ClientSocket, HttpReq))
 	{
+		// A request whose line was read (a body cut short, a bad header) is logged like any other; a connection that sent
+		// no request line stays the idle one it is. The path is the part before '?', its connect code redacted.
+		if (!HttpReq.Method.IsEmpty()) McpRemoteDoor::NoteRequest(HttpReq);
 		SendAndClose(ClientSocket, 400, TEXT("text/plain"), TEXT("Bad Request"));
 		return;
 	}
-
-	// Only accept /mcp path
-	if (HttpReq.Path != TEXT("/mcp"))
+	McpRemoteDoor::NoteRequest(HttpReq);
+	if (!AdmitRequest(ClientSocket, HttpReq))
 	{
-		SendAndClose(ClientSocket, 404, TEXT("text/plain"), TEXT("Not Found"));
 		return;
 	}
 
-	// Browser access to the native MCP endpoint is only allowed when capability
-	// tokens are enabled; non-browser local clients do not require CORS.
-	if (HttpReq.Method == TEXT("OPTIONS"))
-	{
-		if (IsAllowedCorsOrigin(HttpReq.Origin))
-		{
-			SendAndClose(ClientSocket, 204, TEXT("text/plain"), FString(), {}, HttpReq.Origin);
-		}
-		else
-		{
-			SendAndClose(ClientSocket, 403, TEXT("text/plain"),
-				TEXT("CORS preflight requires capability-token protection"), {}, HttpReq.Origin);
-		}
-		return;
-	}
-
-	if (!HttpReq.Origin.IsEmpty() && !IsAllowedCorsOrigin(HttpReq.Origin))
-	{
-		SendAndClose(ClientSocket, 403, TEXT("text/plain"), TEXT("Invalid Origin"), {}, HttpReq.Origin);
-		return;
-	}
+	// The principal this request acts as, resolved once: its session is checked against it, a session it opens is bound
+	// to it, and everything it does is authorized and dispatched as it (FMcpNativeRequestScope).
+	const FMcpCapabilityPrincipal Caller = McpResolveNativePrincipal(HttpReq.CapabilityToken);
 
 	// Capability token validation (mirrors McpConnectionManager logic)
 	{
@@ -53,7 +39,9 @@ void FMcpNativeTransport::HandleConnection(FSocket* ClientSocket)
 		{
 			// Route through the store so auto-generation and token-file persistence
 			// are handled consistently and the effective token is fail-closed.
-			const FString EffectiveToken = McpCapabilityTokenStore::ResolveEffectiveToken(Settings);
+			// The capability token belongs to the local door: the remote door never
+			// takes it, so a remote caller is held only to its own principal.
+			const FString EffectiveToken = bRemote ? FString() : McpCapabilityTokenStore::ResolveEffectiveToken(Settings);
 
 			// Empty client token is rejected outright; the remaining comparison
 			// is constant-time so a timing oracle cannot leak how much of the
@@ -62,11 +50,12 @@ void FMcpNativeTransport::HandleConnection(FSocket* ClientSocket)
 			// so a scoped token authenticates here with narrower authority.
 			// CRITICAL: EffectiveToken.IsEmpty() is checked FIRST so an empty
 			// store (e.g. write-failed) rejects before empty-vs-empty could pass.
-			const bool bLegacyTokenMatch =
+			const bool bLegacyTokenMatch = !bRemote &&
 				McpConstantTimeTokenEquals(HttpReq.CapabilityToken, EffectiveToken);
-			const FMcpCapabilityPrincipal Principal =
-				McpResolveNativePrincipal(HttpReq.CapabilityToken);
-			if (EffectiveToken.IsEmpty() || HttpReq.CapabilityToken.IsEmpty() || !Principal.bAuthenticated)
+			McpRemoteDoor::NoteCaller(Caller);
+			// The local door needs its capability token to exist (fail closed); the remote door needs an authenticated
+			// remote principal, so an editor without a capability token still serves signed-in apps.
+			if ((!bRemote && EffectiveToken.IsEmpty()) || HttpReq.CapabilityToken.IsEmpty() || !Caller.bAuthenticated)
 			{
 				UE_LOG(LogMcpNativeTransport, Warning, TEXT("Capability token mismatch - rejecting connection"));
 				SendAndClose(ClientSocket, 401, TEXT("application/json"), FMcpJsonRpc::BuildError(MakeShared<FJsonValueNull>(), FMcpJsonRpc::ErrorInvalidRequest, TEXT("Invalid capability token")), {}, HttpReq.Origin);
@@ -76,7 +65,7 @@ void FMcpNativeTransport::HandleConnection(FSocket* ClientSocket)
 			// (each SSE poll included), so a per-call warning buried the log under
 			// hundreds of identical lines. This is a standing configuration fact.
 			static FThreadSafeCounter DeprecatedTokenWarned;
-			if (bLegacyTokenMatch && Principal.bDeprecated && DeprecatedTokenWarned.Increment() == 1)
+			if (bLegacyTokenMatch && Caller.bDeprecated && DeprecatedTokenWarned.Increment() == 1)
 			{
 				UE_LOG(LogMcpNativeTransport, Warning,
 					TEXT("Native /mcp authenticated with the deprecated all-or-nothing "
@@ -87,20 +76,22 @@ void FMcpNativeTransport::HandleConnection(FSocket* ClientSocket)
 	}
 
 	// A token swap on an established session is refused before the session is
-	// used for anything, so one token can never initialize and another act.
+	// used for anything, so one token can never initialize and another act, and
+	// a session opened through one door is never used through the other.
 	if (!HttpReq.SessionId.IsEmpty()
-		&& !VerifySessionPrincipal(HttpReq.SessionId, HttpReq.CapabilityToken))
+		&& !VerifySessionPrincipal(HttpReq.SessionId, Caller))
 	{
 		UE_LOG(LogMcpNativeTransport, Warning, TEXT("Session principal mismatch - rejecting request"));
 		SendAndClose(ClientSocket, 401, TEXT("application/json"), FMcpJsonRpc::BuildError(MakeShared<FJsonValueNull>(), FMcpJsonRpc::ErrorInvalidRequest, TEXT("Capability token does not match this session")), {}, HttpReq.Origin);
 		return;
 	}
+	const FMcpNativeRequestScope RequestScope(Caller, HttpReq.SessionId);
 
 	// ── DELETE /mcp — session termination ──
 	if (HttpReq.Method == TEXT("DELETE"))
 	{
 		FString SessionError;
-		ESessionValidationResult SessionStatus = ValidateSession(HttpReq.SessionId, HttpReq.CapabilityToken, SessionError);
+		ESessionValidationResult SessionStatus = ValidateSession(HttpReq.SessionId, Caller, SessionError);
 		if (SessionStatus != ESessionValidationResult::Valid)
 		{
 			SendAndClose(ClientSocket, GetSessionValidationStatusCode(SessionStatus),
@@ -135,7 +126,7 @@ void FMcpNativeTransport::HandleConnection(FSocket* ClientSocket)
 			return;
 		}
 		FString SessionError;
-		ESessionValidationResult SessionStatus = ValidateSession(HttpReq.SessionId, HttpReq.CapabilityToken, SessionError);
+		ESessionValidationResult SessionStatus = ValidateSession(HttpReq.SessionId, Caller, SessionError);
 		if (SessionStatus != ESessionValidationResult::Valid)
 		{
 			SendAndClose(ClientSocket, GetSessionValidationStatusCode(SessionStatus),
@@ -170,11 +161,12 @@ void FMcpNativeTransport::HandleConnection(FSocket* ClientSocket)
 		SendAndClose(ClientSocket, 400, TEXT("application/json"), ErrorBody, {}, HttpReq.Origin);
 		return;
 	}
+	McpRemoteDoor::NoteCall(Rpc.Method, Rpc.Params);
 
 	// A 2026-07-28 request names its version in _meta and has no session: served apart, after the token check.
 	if (McpModern::IsModern(Rpc.Params))
 	{
-		HandleModernRequest(ClientSocket, HttpReq, Rpc);
+		HandleModernRequest(ClientSocket, HttpReq, Rpc, Caller);
 		return;
 	}
 
@@ -190,7 +182,7 @@ void FMcpNativeTransport::HandleConnection(FSocket* ClientSocket)
 	if (!bSessionless)
 	{
 		FString SessionError;
-		ESessionValidationResult SessionStatus = ValidateSession(HttpReq.SessionId, HttpReq.CapabilityToken, SessionError);
+		ESessionValidationResult SessionStatus = ValidateSession(HttpReq.SessionId, Caller, SessionError);
 		if (SessionStatus != ESessionValidationResult::Valid)
 		{
 			const FString ErrorBody = FMcpJsonRpc::BuildError(
@@ -250,17 +242,15 @@ void FMcpNativeTransport::HandleConnection(FSocket* ClientSocket)
 				ConnectionRemoteAddr = RemoteAddr->ToString(true);
 			}
 		}
+		// The session opens bound to this request's principal (an app signed in from outside is rate-limited by it alone).
 		FString ResponseBody = HandleInitialize(
-			Rpc.Params, Rpc.Id, NewSessionId, ConnectionRemoteAddr);
+			Rpc.Params, Rpc.Id, Caller, NewSessionId, ConnectionRemoteAddr);
 		if (NewSessionId.IsEmpty())
 		{
 			SendAndClose(ClientSocket, 429, TEXT("application/json"), ResponseBody, {},
 				HttpReq.Origin);
 			return;
 		}
-		// Bind the principal for the life of the session; every later request on
-		// this session is verified against it.
-		BindSessionPrincipal(NewSessionId, HttpReq.CapabilityToken);
 		TMap<FString, FString> Headers;
 		Headers.Add(TEXT("Mcp-Session-Id"), NewSessionId);
 		const bool bResponseSent = SendAndClose(
