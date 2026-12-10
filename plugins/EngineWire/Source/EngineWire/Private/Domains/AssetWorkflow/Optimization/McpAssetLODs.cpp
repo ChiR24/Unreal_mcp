@@ -222,7 +222,7 @@ bool UEngineWireSubsystem::HandleGenerateLODs(
     Message = TEXT("Engine content is not changed: duplicate the mesh into /Game and generate the LODs of the copy.");
     ErrorCode = TEXT("ENGINE_CONTENT");
   } else if (FailedPaths.Num() > 0) {
-    Message = FString::Printf(TEXT("No LODs generated: %s"), *FString::Join(FailedPaths, TEXT("; ")));
+    Message = FString::Printf(TEXT("No LODs saved: %s"), *FString::Join(FailedPaths, TEXT("; ")));
     if (EnginePaths.Num() > 0) Message += FString::Printf(TEXT("; %d engine mesh(es) not changed (engineContentPaths)"), EnginePaths.Num());
     ErrorCode = TEXT("LOD_GENERATION_FAILED");
   } else if (NotMeshPaths.Num() == 0 && EnginePaths.Num() == 0) {
