@@ -183,7 +183,10 @@ bool UEngineWireSubsystem::HandleGenerateLODs(
     }
     SendProgressUpdate(RequestId, -1.0f,
         FString::Printf(TEXT("Processing LOD generation for: %s"), *Path), true);
-    McpHandlerUtils::ApplyProgressiveLods(Mesh, NumLODs);
+    if (!McpHandlerUtils::ApplyProgressiveLods(Mesh, NumLODs)) {
+      FailedPaths.Add(Path + TEXT(": has its LODs generated, but the save failed, so they are only in memory"));
+      continue;
+    }
     MeshDetails.Add(MakeShared<FJsonValueObject>(LodsOf(Path, Mesh->GetClass()->GetName(), Mesh->GetNumLODs())));
     ++SuccessCount;
   }
