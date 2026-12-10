@@ -14,13 +14,34 @@ bool IsResumable(const FMcpTunnelIdentity& Identity)
 		&& (!Identity.CsrPem.IsEmpty() || Identity.HasCertificate());
 }
 
+// Waits Seconds in short steps; false as soon as ShouldStop says so.
+bool WaitUnlessStopped(double Seconds, TFunctionRef<bool()> ShouldStop)
+{
+	for (const double Until = FPlatformTime::Seconds() + Seconds; !ShouldStop();)
+	{
+		const double Left = Until - FPlatformTime::Seconds();
+		if (Left <= 0.0)
+		{
+			return true;
+		}
+		FPlatformProcess::Sleep(static_cast<float>(FMath::Min(Left, 0.1)));
+	}
+	return false;
+}
+
 // docs/protocol.md "Retries and errors": transient failures are retried with capped exponential backoff, as far as
-// the request may be repeated.
+// the request may be repeated. Nothing is sent once ShouldStop says so: the tunnel's owner may be waiting for this.
 bool CallApi(const FString& Api, const FString& Method, const FString& Path, const FString& Token, const FString& Body,
 	bool bRepeatable, TSharedPtr<FJsonObject>& OutJson, FString& OutError, TFunctionRef<bool()> ShouldStop)
 {
 	for (int32 Attempt = 0;; ++Attempt)
 	{
+		if (ShouldStop())
+		{
+			OutJson = nullptr;
+			OutError = TEXT("the tunnel was stopped");
+			return false;
+		}
 		McpRemoteHttp::FRequest Request;
 		Request.Method = Method;
 		Request.Url = Api + Path;
@@ -54,7 +75,7 @@ bool CallApi(const FString& Api, const FString& Method, const FString& Path, con
 		const FString RetryAfter = bAnswered ? Answer.Header(TEXT("Retry-After")) : FString();
 		const double Cap = FMath::Min(0.25 * FMath::Pow(2.0, static_cast<double>(FMath::Min(Attempt, 16))), 8.0);
 		const double Delay = RetryAfter.IsNumeric() ? FMath::Min(FCString::Atod(*RetryAfter), 8.0) : FMath::FRandRange(Cap / 2.0, Cap);
-		FPlatformProcess::Sleep(static_cast<float>(Delay));
+		WaitUnlessStopped(Delay, ShouldStop);
 	}
 }
 
@@ -185,12 +206,11 @@ bool LoadOrProvision(const FString& Api, FMcpTunnelIdentity& InOut, FString& Out
 	}
 	for (int32 Poll = 0; !ReadyCertificate(*Json, Out, State); ++Poll)
 	{
-		if (State.StartsWith(TEXT("failed")) || Poll >= 300 || ShouldStop())
+		if (State.StartsWith(TEXT("failed")) || Poll >= 300 || !WaitUnlessStopped(2.0, ShouldStop))
 		{
 			OutError = FString::Printf(TEXT("the tunnel's certificate is not ready (%s)"), *State);
 			return false;
 		}
-		FPlatformProcess::Sleep(2.0f);
 		if (!CallApi(Api, TEXT("GET"), CertificatePath, Out.Token, FString(), true, Json, OutError, ShouldStop))
 		{
 			return false;
