@@ -131,6 +131,7 @@ ssl_ctx_st* MakeServerContext(const FMcpTunnelIdentity& Identity, FString& OutEr
 	bool bLoaded = Context && Leaf && Key && SSL_CTX_set_min_proto_version(Context, TLS1_2_VERSION) == 1
 		&& SSL_CTX_use_certificate(Context, Leaf) == 1 && SSL_CTX_use_PrivateKey(Context, Key) == 1
 		&& SSL_CTX_check_private_key(Context) == 1;
+	ERR_clear_error();
 	for (X509* Issuer = bLoaded ? PEM_read_bio_X509(CertificateBio, nullptr, nullptr, nullptr) : nullptr; Issuer;
 		Issuer = PEM_read_bio_X509(CertificateBio, nullptr, nullptr, nullptr))
 	{
@@ -141,15 +142,19 @@ ssl_ctx_st* MakeServerContext(const FMcpTunnelIdentity& Identity, FString& OutEr
 			break;
 		}
 	}
+	// The chain ends where no further certificate starts ("no start line"); any other error is a certificate that
+	// starts and does not parse, and a chain without it would not verify (SSL_CTX_use_certificate_chain_file's rule).
+	const unsigned long LastError = ERR_peek_last_error();
+	bLoaded = bLoaded && ERR_GET_LIB(LastError) == ERR_LIB_PEM && ERR_GET_REASON(LastError) == PEM_R_NO_START_LINE;
 	X509_free(Leaf);
 	EVP_PKEY_free(Key);
 	BIO_free(CertificateBio);
 	BIO_free(KeyBio);
-	ERR_clear_error();  // reading past the last certificate leaves "no start line" on the error queue
+	ERR_clear_error();
 	if (!bLoaded)
 	{
 		SSL_CTX_free(Context);
-		OutError = TEXT("the tunnel's certificate or key does not load");
+		OutError = TEXT("the tunnel's certificate, its chain or its key does not load");
 		return nullptr;
 	}
 	SSL_CTX_set_alpn_select_cb(Context, &SelectHttp11, nullptr);
