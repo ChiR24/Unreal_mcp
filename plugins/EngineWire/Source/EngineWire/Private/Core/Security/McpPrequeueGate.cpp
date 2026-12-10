@@ -155,7 +155,14 @@ FMcpAuthorizationDecision AuthorizeWithDemand(
 		Quota.bRetryable = true;
 		return Quota;
 	}
-	RememberRequestPrincipal(Request.RequestId, Principal);
+	if (!RememberRequestPrincipal(Request.RequestId, Principal))
+	{
+		FMcpAuthorizationDecision Busy = FMcpAuthorizationDecision::Deny(TEXT("AUTOMATION_QUEUE_FULL"), FString::Printf(
+			TEXT("%d calls are still open in the editor; this one was not started. Send it again once some have answered."),
+			RememberedRequestPrincipals()));
+		Busy.bRetryable = true;
+		return Busy;
+	}
 	return FMcpAuthorizationDecision::Allow(Window.Id, Window.UsesLeft);
 }
 

@@ -38,6 +38,12 @@ struct FMcpGatewayExecutePlan
 
 	/** Parameters the call sent that only other variants of its folded family read. */
 	TArray<FString> Warnings;
+
+	/**
+	 * The refusal for what the editor is doing now (Play, a Live Coding compile), put off when the call carries an
+	 * idempotency key: McpClaimIdempotencyKey sends it unless the key's earlier call answers for this one.
+	 */
+	TSharedPtr<FJsonObject> EditorStateRefusal;
 };
 
 /**

@@ -33,38 +33,34 @@ TArray<uint8> BuildServerFrame(uint8 OpCode, const uint8 *Data, SIZE_T Length) {
 }
 
 bool FMcpBridgeWebSocket::SendFrame(const TArray<uint8> &Frame) {
-  if (!Socket && !(bUseTls && SslHandle)) {
+  // A connection whose send failed sends nothing more: each log line to a dead subscriber failed and logged again.
+  if (bSendFailed || (!Socket && !(bUseTls && SslHandle))) {
     return false;
   }
 
   int32 TotalBytesSent = 0;
   const int32 TotalBytesToSend = Frame.Num();
 
+  // A peer that is gone or stopped reading ends its own connection; the connection manager then drops it (log
+  // subscribers included) once its close lands. These lines are at Log level: the request running when a log line
+  // went to a dead subscriber counted them as its own engine errors (#688).
   while (TotalBytesSent < TotalBytesToSend) {
     // Sends run on the game thread (replies, log lines to subscribers). A peer that stops reading fills the send
     // buffer, and a blocking send then held the editor until it read again: past a short wait the connection ends.
     if (Socket && !Socket->Wait(ESocketWaitConditions::WaitForWrite, FTimespan::FromSeconds(2.0))) {
-      UE_LOG(LogEngineWireSubsystem, Warning, TEXT("A client stopped reading for 2 s; closing its connection."));
+      UE_LOG(LogEngineWireSubsystem, Log, TEXT("A client stopped reading for 2 s; closing its connection."));
+      bSendFailed = true;
       Stop();
       return false;
     }
     int32 BytesSent = 0;
-    if (!SendRaw(Frame.GetData() + TotalBytesSent,
-                 TotalBytesToSend - TotalBytesSent, BytesSent)) {
-      UE_LOG(LogEngineWireSubsystem, Error,
-             TEXT("Socket Send failed after sending %d / %d bytes"),
+    if (!SendRaw(Frame.GetData() + TotalBytesSent, TotalBytesToSend - TotalBytesSent, BytesSent) || BytesSent <= 0) {
+      UE_LOG(LogEngineWireSubsystem, Log, TEXT("A send to a client failed after %d of %d bytes; closing its connection."),
              TotalBytesSent, TotalBytesToSend);
+      bSendFailed = true;
+      Stop();
       return false;
     }
-
-    if (BytesSent <= 0) {
-      UE_LOG(LogEngineWireSubsystem, Error,
-             TEXT("Socket Send returned %d bytes (expected > 0). Closing "
-                  "connection."),
-             BytesSent);
-      return false;
-    }
-
     TotalBytesSent += BytesSent;
   }
 

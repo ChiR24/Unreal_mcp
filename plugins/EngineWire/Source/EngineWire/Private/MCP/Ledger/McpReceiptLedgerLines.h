@@ -5,6 +5,8 @@
 #include "Foundation/Ledger/McpMerkle.h"
 #include "GenericPlatform/GenericPlatformFile.h"
 #include "HAL/PlatformFileManager.h"
+#include "HAL/PlatformProcess.h"
+#include "HAL/PlatformTime.h"
 #include "Containers/StringConv.h"
 
 // How receipts.log lines are written and read (McpReceiptLedger.h), shared by the writer and the checker. Lines are
@@ -101,10 +103,9 @@ inline int64 WholeEntryAfterTorn(const uint8* Data, const FLine& Line, int64 Nex
     return 0;
 }
 
-/** The bytes of the file at Path from byte From to its end; false when it cannot be read there. */
-inline bool ReadFrom(const FString& Path, int64 From, TArray<uint8>& Out)
+/** The bytes of File from byte From to its end; false when it cannot be read there. */
+inline bool ReadFrom(IFileHandle* File, int64 From, TArray<uint8>& Out)
 {
-    TUniquePtr<IFileHandle> File(FPlatformFileManager::Get().GetPlatformFile().OpenRead(*Path));
     const int64 Size = File ? File->Size() : -1;
     if (Size < From || Size - From > MAX_int32 || !File->Seek(From))
     {
@@ -112,5 +113,31 @@ inline bool ReadFrom(const FString& Path, int64 From, TArray<uint8>& Out)
     }
     Out.SetNumUninitialized(static_cast<int32>(Size - From));
     return Out.Num() == 0 || File->Read(Out.GetData(), Out.Num());
+}
+
+/** The bytes of the file at Path from byte From to its end, read beside an editor that holds it open to append. */
+inline bool ReadFrom(const FString& Path, int64 From, TArray<uint8>& Out)
+{
+    TUniquePtr<IFileHandle> File(FPlatformFileManager::Get().GetPlatformFile().OpenRead(*Path, /*bAllowWrite=*/true));
+    return ReadFrom(File.Get(), From, Out);
+}
+
+/** The log opened to read and append, by this editor alone. Every editor of the project shares the log, and the engine
+ *  opens a file for one writer at a time (on Windows by its sharing mode, elsewhere by a lock the system lets go when
+ *  the process ends), so while another editor holds it the open fails: it is tried again for up to two seconds, since
+ *  an editor holds the log only while it reads, appends or checks it. Null when it stays held or cannot be written. */
+inline TUniquePtr<IFileHandle> OpenToAppend(const FString& Path)
+{
+    IPlatformFile& Platform = FPlatformFileManager::Get().GetPlatformFile();
+    const double Until = FPlatformTime::Seconds() + 2.0;
+    for (;;)
+    {
+        TUniquePtr<IFileHandle> File(Platform.OpenWrite(*Path, /*bAppend=*/true, /*bAllowRead=*/true));
+        if (File || !Platform.FileExists(*Path) || Platform.IsReadOnly(*Path) || FPlatformTime::Seconds() >= Until)
+        {
+            return File;
+        }
+        FPlatformProcess::SleepNoStats(0.002f);
+    }
 }
 }

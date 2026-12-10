@@ -1,6 +1,7 @@
 #include "Transport/Connection/McpConnectionManagerPrivate.h"
 
 #include "Core/Security/McpPrequeueGate.h"
+#include "Misc/ScopeExit.h"
 
 namespace {
 // An automation_response refusal to this socket only. SendAutomationResponse also drops the id's reply route, which
@@ -154,6 +155,9 @@ void FMcpConnectionManager::HandleMessage(
     if (!AuthorizeAutomationRequest(Socket, RootObj)) {
       return;
     }
+    // The gate keeps the caller until the call ends; a refusal answered here, before the subsystem has the call, ends it.
+    bool bHandedOver = false;
+    ON_SCOPE_EXIT { if (!bHandedOver) { McpPrequeueGate::ForgetRequestPrincipal(RequestId); } };
 
     FMcpExpectedRevisionsParseResult ParsedRevisions =
         FMcpLiveStateRevisions::ParseExpectedRevisions(
@@ -175,6 +179,7 @@ void FMcpConnectionManager::HandleMessage(
 
     // Dispatch to subsystem via callback
     if (OnMessageReceived.IsBound()) {
+      bHandedOver = true;
       OnMessageReceived.Execute(
           RequestId, Action, Payload, Socket, ExpectedRevisions);
     }
