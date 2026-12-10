@@ -102,4 +102,17 @@ bool FMcpCrowdTest::RunTest(const FString& Parameters)
 	}
 	return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpCrowdHomesShortTest, "EngineWire.GameplayAI.Crowd.HomesShort",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// Too few homes found round a point: the refusal states how far the bounded search looked (its last ring, 63 spacings
+// of 100 cm out), not that the navmesh holds no more, which a long corridor past that ring does.
+bool FMcpCrowdHomesShortTest::RunTest(const FString& Parameters)
+{
+	const FString Why = McpCrowd::HomesShortWhy(FVector::ZeroVector, 64, 80, 100.0);
+	TestTrue(TEXT("homes: the search's reach is stated"), Why.Contains(TEXT("out to 6300 cm each way, found 64")));
+	TestFalse(TEXT("homes: no capacity is claimed for the navmesh"), Why.Contains(TEXT("has room for")));
+	return true;
+}
 #endif
