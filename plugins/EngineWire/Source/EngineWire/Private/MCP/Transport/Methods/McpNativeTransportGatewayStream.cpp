@@ -51,6 +51,13 @@ void FMcpNativeTransport::StreamToolCall(
 	Conn->Aggregate = Context.Aggregate;
 	Conn->Shape = Context.Shape;
 	Conn->Params = Context.Params;
+	// A call that ends before it is queued never reaches a handler: what the gate kept for it (its caller, a consent grant
+	// it spent) is released as for a queue refusal.
+	const auto EndUnqueued = [&RequestId]()
+	{
+		McpPrequeueGate::RefundConsentForRequest(RequestId);
+		McpPrequeueGate::ForgetRequestPrincipal(RequestId);
+	};
 	bool bPendingLimitReached = false;
 	Conn->Principal = GetSessionPrincipal(SessionId).Identity; // before the call is visible: a task may outlive its session
 	{
@@ -103,6 +110,7 @@ void FMcpNativeTransport::StreamToolCall(
 		// answers IDEMPOTENCY_CONFLICT for the rest of the process lifetime.
 		McpSettleIdempotency(Conn->IdempotencySlot, false, nullptr);
 		Conn->IdempotencySlot.Reset();
+		EndUnqueued();
 		if (bOwned)
 		{
 			SendSessionExpired(Id, ClientSocket, CorsOrigin);
@@ -116,6 +124,7 @@ void FMcpNativeTransport::StreamToolCall(
 		// slot would wedge that key permanently for a call that never ran.
 		McpSettleIdempotency(Conn->IdempotencySlot, false, nullptr);
 		Conn->IdempotencySlot.Reset();
+		EndUnqueued();
 		TSharedPtr<FJsonObject> ToolResult =
 			FMcpJsonRpc::BuildToolResult(
 				false, TEXT("Native MCP pending tool-call limit reached"),
@@ -150,6 +159,7 @@ void FMcpNativeTransport::StreamToolCall(
 		// the slot must go back rather than pin the key forever.
 		McpSettleIdempotency(Conn->IdempotencySlot, false, nullptr);
 		Conn->IdempotencySlot.Reset();
+		EndUnqueued();
 		UE_LOG(LogMcpNativeTransport, Warning,
 			TEXT("Failed to send SSE headers for tool %s"), *ToolName);
 		return;
