@@ -53,7 +53,7 @@ const SCREENSHOT_PROPS = {
   returnBase64: P.returnBase64,
   keepFile: {
     type: 'boolean',
-    description: 'false: hand the image back without leaving a file in Saved/Screenshots (refused with returnBase64 false, which would leave no output at all). Default true. Files already written are listed by system_control list_output_files, shown again by read_output_file and removed by delete_output_file.'
+    description: 'false: hand the image back without leaving a file in Saved/Screenshots (refused with returnBase64 false, which would leave no output at all). Default true. Files already written to an output folder (Saved/Screenshots, the default, is one; a folder named with path outside those is not) are listed by system_control list_output_files, shown again by read_output_file and removed by delete_output_file.'
   },
   // Shaders recompile after a scalability or material change; until they finish the picture shows the engine's default
   // material (black foliage, grey ground) and nothing in it says so.

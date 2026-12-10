@@ -112,7 +112,8 @@ bool ResolveScreenshotResolutionForMcp(const TSharedPtr<FJsonObject> &Payload,
 }
 
 void ResampleBitmapForMcp(const TArray<FColor> &SrcBitmap, FIntPoint SrcSize,
-                          TArray<FColor> &OutBitmap, FIntPoint DstSize) {
+                          TArray<FColor> &OutBitmap, FIntPoint DstSize,
+                          bool bKeepAlpha) {
   OutBitmap.SetNumUninitialized(DstSize.X * DstSize.Y);
 
   // Area average rather than a nearest-neighbour pick: at the 3x-plus factors a
@@ -133,21 +134,40 @@ void ResampleBitmapForMcp(const TArray<FColor> &SrcBitmap, FIntPoint SrcSize,
       uint32 SumG = 0;
       uint32 SumB = 0;
       uint32 Count = 0;
+      // Alpha-weighted sums: 255 * 255 per pixel over up to 4096 x 4096 of them outgrows 32 bits.
+      uint64 SumA = 0;
+      uint64 WeightedR = 0;
+      uint64 WeightedG = 0;
+      uint64 WeightedB = 0;
       for (int32 SrcY = SrcY0; SrcY < SrcY1; ++SrcY) {
         for (int32 SrcX = SrcX0; SrcX < SrcX1; ++SrcX) {
           const FColor &Pixel = SrcBitmap[SrcY * SrcSize.X + SrcX];
           SumR += Pixel.R;
           SumG += Pixel.G;
           SumB += Pixel.B;
+          SumA += Pixel.A;
+          WeightedR += uint64(Pixel.R) * Pixel.A;
+          WeightedG += uint64(Pixel.G) * Pixel.A;
+          WeightedB += uint64(Pixel.B) * Pixel.A;
           ++Count;
         }
       }
 
-      OutBitmap[DstY * DstSize.X + DstX] =
-          Count > 0 ? FColor(static_cast<uint8>(SumR / Count),
-                             static_cast<uint8>(SumG / Count),
-                             static_cast<uint8>(SumB / Count), 255)
-                    : FColor(0, 0, 0, 255);
+      FColor &Out = OutBitmap[DstY * DstSize.X + DstX];
+      if (Count == 0) {
+        Out = FColor(0, 0, 0, bKeepAlpha ? 0 : 255);
+      } else if (!bKeepAlpha) {
+        Out = FColor(static_cast<uint8>(SumR / Count),
+                     static_cast<uint8>(SumG / Count),
+                     static_cast<uint8>(SumB / Count), 255);
+      } else if (SumA == 0) {
+        Out = FColor(0, 0, 0, 0);
+      } else {
+        Out = FColor(static_cast<uint8>(WeightedR / SumA),
+                     static_cast<uint8>(WeightedG / SumA),
+                     static_cast<uint8>(WeightedB / SumA),
+                     static_cast<uint8>((SumA + Count / 2) / Count));
+      }
     }
   }
 }

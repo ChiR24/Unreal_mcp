@@ -48,6 +48,14 @@ describe('output files', () => {
     expect(source.slice(refusal, refusal + 400)).toContain('TEXT("PATH_NOT_PERMITTED")');
   });
 
+  it('a text page is cut from the whole file with its credentials already masked', () => {
+    const source = code(join(DIR, 'McpSystemOutputFileRead.cpp'));
+    const masked = source.indexOf('Text = McpMaskSecrets(Text);');
+    expect(masked).toBeGreaterThan(source.indexOf('FFileHelper::BufferToString(Text,'));
+    expect(masked).toBeLessThan(source.indexOf('Text.Mid(Offset, Count)'));
+    expect(masked).toBeLessThan(source.indexOf('SetNumberField(TEXT("totalChars"), Text.Len())'));
+  });
+
   it('a delete takes the folders it leaves empty, never the root and never a folder still holding something', () => {
     const source = code();
     expect(source).toMatch(/for \(FString Dir = FPaths::GetPath\(Full\); !bExistsAfter && Dir\.Len\(\) > RootFull\.Len\(\) &&\s*IFileManager::Get\(\)\.DeleteDirectory\(\*Dir, false, false\);/u);

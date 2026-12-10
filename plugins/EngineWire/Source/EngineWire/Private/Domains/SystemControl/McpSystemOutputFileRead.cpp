@@ -2,6 +2,7 @@
 
 #include "Dom/JsonObject.h"
 #include "EngineWireSubsystem.h"
+#include "Foundation/BridgeHelpers/Security/McpSecretMask.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/Viewport/McpScreenshotResample.h"
@@ -17,8 +18,8 @@
 // read_output_file: a file the MCP wrote, handed back. An app on the far side of the bridge cannot open the project's
 // Saved folder, so a screenshot taken with returnBase64 false, a level layout map or a thumbnail sheet past the inline
 // cap could be listed and deleted but never seen again. A picture comes back as an image: the file itself when it is a
-// PNG that fits the box, else fitted into it and encoded as PNG. Any other file without NUL bytes comes back as text,
-// a page at a time.
+// PNG that fits the box, else fitted into it (its alpha kept) and encoded as PNG. Any other file without NUL bytes
+// comes back as text, credentials masked, a page at a time.
 namespace McpSystemControlHandlers {
 namespace {
 
@@ -89,8 +90,9 @@ bool SendPicture(const FReadReply& Reply, const TSharedPtr<FJsonObject>& Payload
       return Reply.Fail(FString::Printf(TEXT("The pixels of %s could not be decoded."), *Path), TEXT("IMAGE_DECODE_FAILED"));
     }
     if (Size != Source) {
+      // A saved picture's alpha is its own (an exported icon's clear background), unlike a capture's: kept.
       TArray<FColor> Fitted;
-      ResampleBitmapForMcp(Pixels, Source, Fitted, Size);
+      ResampleBitmapForMcp(Pixels, Source, Fitted, Size, /*bKeepAlpha=*/true);
       Pixels = MoveTemp(Fitted);
     }
     FImageUtils::PNGCompressImageArray(Size.X, Size.Y, TArrayView64<const FColor>(Pixels.GetData(), Pixels.Num()), Png);
@@ -126,6 +128,10 @@ bool SendText(const FReadReply& Reply, const TSharedPtr<FJsonObject>& Payload, c
   }
   FString Text;
   FFileHelper::BufferToString(Text, Bytes.GetData(), Bytes.Num());
+  // Credentials are masked in the whole text before a page is cut from it: a page that began inside `token=abc` would
+  // hand the value back with no marker left for the reply's own masking to find. Offsets and totalChars count the
+  // masked text, so no page shows any of the value.
+  Text = McpMaskSecrets(Text);
   double OffsetNumber = 0.0;
   double MaxNumber = DefaultTextChars;
   Payload->TryGetNumberField(TEXT("offset"), OffsetNumber);
