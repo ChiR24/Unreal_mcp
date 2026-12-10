@@ -149,7 +149,12 @@ Full negotiation and header-guard behavior: [`protocol.md`](protocol.md).
 A consent grant from `describe` carries a single-use `nonce`, minted for that
 capability and required: the same grant sent again is refused with
 `CONSENT_REUSED`, and a grant whose nonce this server did not mint for the
-capability (missing, made up, or too old) with `CONSENT_NOT_ISSUED`. A call
+capability (missing, made up, or too old) with `CONSENT_NOT_ISSUED`. Nonces
+live in the editor's memory, so an editor restart ends every grant; the refusal
+says which case it is (no nonce, minted for another capability, minted before
+the editor last started, no longer held, never minted here), and every consent
+refusal's `nextCall` is the small `describe { capability, param }` for the
+capability that was sent (`McpConsentLedger.cpp`). A call
 refused before its handler runs (an unmet `options.require`, a dialog in the
 way) gets its grant back; once the handler starts, the grant is spent whatever
 the call answers. A fresh grant needs no full contract: `describe { capability,

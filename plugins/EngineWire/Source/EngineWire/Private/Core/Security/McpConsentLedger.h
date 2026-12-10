@@ -19,7 +19,7 @@ class FMcpConsentLedger
 public:
 	static FMcpConsentLedger& Get();
 
-	/** A fresh nonce for a grant of CapabilityId, recorded as issued. */
+	/** A fresh nonce for a grant of CapabilityId, recorded as issued. It begins with this editor run's mark. */
 	FString Mint(const FString& CapabilityId);
 
 	/**
@@ -31,6 +31,13 @@ public:
 
 	/** The rule without issuance: true when Nonce is empty or burns now. */
 	bool TryConsume(const FString& Nonce) { return Consume(Nonce, FString(), false) == EMcpConsentNonce::Accepted; }
+
+	/**
+	 * Why Consume found Nonce NotIssued for CapabilityId, one sentence: no nonce, one minted for another capability, one
+	 * minted before the editor last started (the ledger lives in memory, so a restart forgets every grant), one this
+	 * run minted and no longer holds, or one this server never minted.
+	 */
+	FString WhyNotIssued(const FString& Nonce, const FString& CapabilityId);
 
 	// Hands a burned nonce back, issued again when it was minted here. The gate burns before the handler runs, so a
 	// handler that refuses without changing anything (a typo'd name, a bad path) would otherwise cost the caller its
