@@ -1,5 +1,6 @@
 #include "Domains/Inspect/McpInspectShared.h"
 #include "Domains/Inspect/View/McpInspectViewIds.h"
+#include "Domains/Render/McpRenderCaptureStreaming.h"
 #include "Foundation/Viewport/McpEditorScreenshotSupport.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectFileWrite.h"
 
@@ -56,6 +57,9 @@ TArray<FLinearColor> McpCapturePass(UWorld *World, const FVector &Location, cons
     Capture->TextureTarget = Target;
     Capture->SetWorldLocationAndRotation(Location, Rotation);
     Capture->RegisterComponentWithWorld(World);
+    // The streamer is told of this view and its mips are waited for, as capture_scene does: a subject no editor view
+    // is near (a perception sheet's turnaround, a budget view) drew at the few mips left resident.
+    McpRenderHandlers::StreamForCapture(Capture, nullptr, 10.0f);
     Capture->CaptureScene();
     TArray<FLinearColor> Pixels;
     Target->GameThread_GetRenderTargetResource()->ReadLinearColorPixels(Pixels);

@@ -1,5 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 #include "Domains/Lighting/McpLightingCapture.h"
+#include "Domains/Render/McpRenderCaptureStreaming.h"
 
 #include "Components/SceneCaptureComponent2D.h"
 #include "Engine/TextureRenderTarget2D.h"
@@ -21,6 +22,9 @@ TArray<FLinearColor> Steady(UWorld &World, const FVector &Location, const FRotat
   Camera->TextureTarget = Target;
   Camera->SetWorldLocationAndRotation(Location, Rotation);
   Camera->RegisterComponentWithWorld(&World);
+  // Textures streamed in for this view first, as capture_scene does: the frames settle on its lighting, not on mips
+  // still arriving.
+  McpRenderHandlers::StreamForCapture(Camera, nullptr, 10.0f);
   TArray<FLinearColor> Pixels;
   FTextureRenderTargetResource *Resource = Target->GameThread_GetRenderTargetResource();
   const auto Mean = [](const TArray<FLinearColor> &Frame) {
