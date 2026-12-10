@@ -25,7 +25,9 @@ struct FMcpRemoteReply
 namespace McpRemoteDoor
 {
 	/** Marks the request this thread handles as remote (or not) until destroyed; the transport opens one around each
-	 *  connection. Scopes nest: the previous one comes back. */
+	 *  connection. Scopes nest: the previous one comes back. A remote request ends with one Output Log line that says
+	 *  what came in (method, path, call), from which app, and what it was answered, so the owner can see whether an app
+	 *  reached the editor and where it stopped. No secret is in it: no query, token, session id or connect link code. */
 	struct FScope
 	{
 		explicit FScope(bool bInRemote);
@@ -36,6 +38,12 @@ namespace McpRemoteDoor
 		bool bRemote = false;
 		FString Resource;   // the MCP endpoint this request names (origin + path): what its token must be bound to
 		FScope* Previous = nullptr;
+		FString Request;    // method and path, as logged
+		FString Call;       // the JSON-RPC method, and for a tool call its tool, operation and capability
+		FString Caller;     // the principal the request acted as
+		FString Streamed;   // the request id of a tool call whose result follows on its stream
+		int32 Status = 0;   // the HTTP status the request was answered with; 0 while none was sent
+		double StartedAt = 0.0;
 	};
 
 	/** Whether the request this thread is handling came through the remote door. */
@@ -44,9 +52,13 @@ namespace McpRemoteDoor
 	void SetResource(const FString& Resource);
 	/** The endpoint the current remote request names; empty off the remote door. */
 	FString CurrentResource();
-	/** Logs a request from the internet the door answered itself (discovery, sign-in, a refusal ahead of /mcp), so the
-	 *  owner can see whether an app reached the editor and where it stopped. A link's code is never logged. */
-	void NoteAnswered(const FParsedHttpRequest& Request, int32 Status);
+	/** What the current remote request's log line says: what came in, its JSON-RPC call, who sent it, its first answer,
+	 *  and the request id its tool call streams its result under. Each does nothing off the remote door. */
+	void NoteRequest(const FParsedHttpRequest& Request);
+	void NoteCall(const FString& Method, const TSharedPtr<FJsonObject>& Params);
+	void NoteCaller(const FMcpCapabilityPrincipal& Principal);
+	void NoteStatus(int32 Status);
+	void NoteStreamed(const FString& RequestId);
 }
 
 namespace McpRemoteAccess

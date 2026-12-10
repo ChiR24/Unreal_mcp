@@ -26,10 +26,13 @@ It is off by default.
 
 The window lists every connected app with a **Sign out** button. A signed-out app is refused on its next request.
 
-The Output Log shows each request from the internet that the editor answers itself, such as
-`Remote access: GET /.well-known/oauth-protected-resource/connect/... from the internet, answered 200`, and each finished
-sign-in. Those lines show how far an app's sign-in got; none at all means the app never reached the editor. A link's code
-and query strings are never logged.
+The Output Log (category `LogMcpRemoteAccess`) has one line for each request from the internet, whether the editor
+answers it itself (sign-in, metadata, a refusal) or serves it at `/mcp`, and one for each finished sign-in. A line says
+what came in, for `/mcp` the call by name, the app it came as, and the status it was answered with, such as
+`Remote access: POST /mcp tools/call unreal execute manage_level.get_summary by ChatGPT (oauth:...) from the internet,
+answered 200 in 4 ms; its result follows as request ...`; the result's own line, `tools/call completed: <request>`, comes
+when the call is done. Those lines show how far an app got; none at all means the app never reached the editor. A link's
+code, query strings, tokens, session ids, a search's words and a call's parameters are never logged.
 
 An app that reaches the editor's plain address (`.../mcp`) without a link gets a sign-in page instead. You approve it
 there with the capability token from `Saved/MCP/capability-token`, or with **Approve** on the editor notification that

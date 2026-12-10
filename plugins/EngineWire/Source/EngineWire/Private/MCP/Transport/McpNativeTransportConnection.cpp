@@ -15,6 +15,7 @@ void FMcpNativeTransport::HandleConnection(FSocket* ClientSocket, bool bRemote)
 		SendAndClose(ClientSocket, 400, TEXT("text/plain"), TEXT("Bad Request"));
 		return;
 	}
+	McpRemoteDoor::NoteRequest(HttpReq);
 	if (!AdmitRequest(ClientSocket, HttpReq))
 	{
 		return;
@@ -44,6 +45,7 @@ void FMcpNativeTransport::HandleConnection(FSocket* ClientSocket, bool bRemote)
 				McpConstantTimeTokenEquals(HttpReq.CapabilityToken, EffectiveToken);
 			const FMcpCapabilityPrincipal Principal =
 				McpResolveNativePrincipal(HttpReq.CapabilityToken);
+			McpRemoteDoor::NoteCaller(Principal);
 			if (EffectiveToken.IsEmpty() || HttpReq.CapabilityToken.IsEmpty() || !Principal.bAuthenticated)
 			{
 				UE_LOG(LogMcpNativeTransport, Warning, TEXT("Capability token mismatch - rejecting connection"));
@@ -148,6 +150,7 @@ void FMcpNativeTransport::HandleConnection(FSocket* ClientSocket, bool bRemote)
 		SendAndClose(ClientSocket, 400, TEXT("application/json"), ErrorBody, {}, HttpReq.Origin);
 		return;
 	}
+	McpRemoteDoor::NoteCall(Rpc.Method, Rpc.Params);
 
 	// A 2026-07-28 request names its version in _meta and has no session: served apart, after the token check.
 	if (McpModern::IsModern(Rpc.Params))

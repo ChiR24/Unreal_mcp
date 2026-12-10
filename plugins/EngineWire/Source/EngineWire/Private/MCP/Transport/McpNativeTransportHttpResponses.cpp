@@ -13,6 +13,7 @@ bool FMcpNativeTransport::SendHttpResponse(FSocket* Socket, int32 StatusCode,
 		{ 400, TEXT("Bad Request") }, { 401, TEXT("Unauthorized") }, { 403, TEXT("Forbidden") }, { 404, TEXT("Not Found") },
 		{ 405, TEXT("Method Not Allowed") }, { 406, TEXT("Not Acceptable") }, { 421, TEXT("Misdirected Request") },
 		{ 429, TEXT("Too Many Requests") }, { 500, TEXT("Internal Server Error") }, { 503, TEXT("Service Unavailable") } };
+	McpRemoteDoor::NoteStatus(StatusCode);
 	const TCHAR* const* Known = StatusTexts.Find(StatusCode);
 	const FString StatusText = Known ? *Known : TEXT("Unknown");
 
@@ -69,6 +70,7 @@ bool FMcpNativeTransport::SendAndClose(FSocket* ClientSocket, int32 StatusCode,
 bool FMcpNativeTransport::SendSSEHeaders(FSocket* Socket, const FString& SessionId,
 	const FString& CorsOrigin)
 {
+	McpRemoteDoor::NoteStatus(200);
 	FString Headers = TEXT("HTTP/1.1 200 OK\r\n")
 		TEXT("Content-Type: text/event-stream\r\n")
 		TEXT("Cache-Control: no-cache\r\n")

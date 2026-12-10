@@ -69,10 +69,6 @@ bool FMcpNativeTransport::AdmitRequest(FSocket* ClientSocket, FParsedHttpRequest
 	if (bRemote ? McpRemoteAccess::Route(HttpReq, Answer)
 		: McpRemoteAccess::RefuseOnLocalDoor(HttpReq, !HttpReq.CapabilityToken.IsEmpty(), Answer))
 	{
-		if (bRemote)
-		{
-			McpRemoteDoor::NoteAnswered(HttpReq, Answer.Status);
-		}
 		SendAndClose(ClientSocket, Answer.Status, Answer.ContentType, Answer.Body, Answer.Headers);
 		return false;
 	}
@@ -116,6 +112,9 @@ void FMcpNativeTransport::ServeRemote(FSocket* ClientSocket)
 	const int32 Remote = ActiveRemoteCount.fetch_add(1);
 	if (bStopping.load() || Count >= MaxConcurrentConnections || Remote >= MaxRemoteConnections)
 	{
+		UE_LOG(LogMcpRemoteAccess, Warning, TEXT("Remote access: a connection from the internet was answered 503: %s"),
+			bStopping.load() ? TEXT("the editor is stopping") : Remote >= MaxRemoteConnections
+			? TEXT("the remote apps' connections are all in use") : TEXT("every connection is in use"));
 		SendAndClose(ClientSocket, 503, TEXT("text/plain"), TEXT("Service Unavailable"));
 		ActiveRemoteCount.fetch_sub(1);
 		ActiveConnectionCount.fetch_sub(1);

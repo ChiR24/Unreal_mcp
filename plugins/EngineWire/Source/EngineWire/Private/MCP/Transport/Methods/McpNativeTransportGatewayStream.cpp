@@ -5,6 +5,7 @@
 #include "MCP/Transport/McpNativeTransportTimeoutPolicy.h"
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
 #include "MCP/Protocol/McpModernRequest.h"
+#include "MCP/RemoteAccess/McpRemoteAccess.h"
 
 void FMcpNativeTransport::StreamToolCall(
 	const FString& ToolName, const FString& DispatchAction,
@@ -139,6 +140,7 @@ void FMcpNativeTransport::StreamToolCall(
 			TEXT("Failed to send SSE headers for tool %s"), *ToolName);
 		return;
 	}
+	McpRemoteDoor::NoteStreamed(RequestId);
 
 	// Log the capability being dispatched, not just the parent tool. A silent
 	// editor death leaves only this line behind, and "tool=control_editor" is
