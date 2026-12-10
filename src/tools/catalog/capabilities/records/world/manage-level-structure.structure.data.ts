@@ -16,7 +16,7 @@ const F = 'structure';
 // The loaded level whose level blueprint an edit targets; omit for the persistent level.
 const BP_LEVEL = { type: 'string', description: 'Loaded level (persistent or streaming sublevel) whose level blueprint to edit; defaults to the persistent level.' };
 // A saved level asset another level instances; never the open level itself.
-const LEVEL_ASSET = { type: 'string', description: 'Saved level asset to instance or pack, e.g. /Game/Maps/Room01 (not the open level).' };
+const LEVEL_ASSET = { type: 'string', description: 'Saved level asset to instance or pack, e.g. /Game/Maps/Room01: a path with no saved level (nothing there, or another kind of asset) is LEVEL_NOT_FOUND, the open level LEVEL_INSTANCE_LOOP.' };
 const SAVE_LEVEL = { type: 'boolean', description: 'Save the open level (default true unless it was never saved).' };
 // A connect end: an exact name, title or id wins over a node that only contains it (an actor's bound event holds its label).
 const LBP_NODE = (end: string) => ({ type: 'string', description: `${end} node: the nodeName or nodeId add_level_blueprint_node returned, or its title, matched exactly (a node that only contains it is not taken). A name or title several nodes share is refused with their names (AMBIGUOUS_NODE).` });
@@ -26,9 +26,9 @@ const LBP_NODE_ID = { type: 'string', description: 'The node: the nodeId or node
 export const LEVEL_STRUCTURE_RECORDS: readonly CapabilityRecordSource[] = [
   buildWorldRecord({
     parentTool: 'manage_level_structure', action: 'create_level', dispatchAction: 'create_level',
-    family: F, summary: 'Create an empty level asset, levelName in levelPath (default /Game/Maps), saved unless save is false. bCreateWorldPartition makes it a World Partition level (external actors then default on; bUseExternalActors false keeps them in the level). A level already at that path is reported (alreadyExisted), never replaced. loadAfterCreate opens it, refused with DIRTY_PACKAGES (naming them) when open levels have unsaved changes the load would drop.',
+    family: F, summary: 'Create an empty level asset, levelName in levelPath (default /Game/Maps), saved unless save is false. bCreateWorldPartition makes it a World Partition level (external actors then default on; bUseExternalActors false keeps them in the level). A level already at that path is reported (alreadyExisted), never replaced. loadAfterCreate opens it, refused with DIRTY_PACKAGES (naming them and who changed each) when open levels have unsaved changes the load would drop.',
     whenToUse: ['A brand-new level must be created and opened.'], whenNotToUse: ['An existing level should be loaded instead.'],
-    inputProps: { levelName: P.levelName, levelPath: P.levelPath, bCreateWorldPartition: P.bCreateWorldPartition, bUseExternalActors: P.bUseExternalActors, save: P.save, loadAfterCreate: { type: 'boolean', description: 'Open the new level in the editor after creating it (default false). When open levels have unsaved changes the load would drop, the call is refused with DIRTY_PACKAGES (listing them in unsavedPackages) before anything is created, unless discardUnsaved is true.' }, discardUnsaved: { type: 'boolean', description: 'With loadAfterCreate, open the new level even though open levels have unsaved changes, dropping them.' } },
+    inputProps: { levelName: P.levelName, levelPath: P.levelPath, bCreateWorldPartition: P.bCreateWorldPartition, bUseExternalActors: P.bUseExternalActors, save: P.save, loadAfterCreate: { type: 'boolean', description: 'Open the new level in the editor after creating it (default false). When open levels have unsaved changes the load would drop, the call is refused with DIRTY_PACKAGES (listing them in unsavedPackages, and who changed each in unsavedBy) before anything is created, unless discardUnsaved is true.' }, discardUnsaved: { type: 'boolean', description: 'With loadAfterCreate, open the new level even though open levels have unsaved changes, dropping them.' } },
     required: ['levelName'], effect: 'write', costLatency: 'interactive', costResources: 'medium',
     exampleInput: { action: 'create_level', levelName: 'NewMap', bCreateWorldPartition: false },
   }),
@@ -141,11 +141,11 @@ export const LEVEL_STRUCTURE_RECORDS: readonly CapabilityRecordSource[] = [
   buildWorldRecord({
     parentTool: 'manage_level_structure', action: 'create_packed_level_actor', dispatchAction: 'create_packed_level_actor',
     topics: ['packed level actor', 'packed level blueprint', 'bake level into instanced meshes'],
-    family: F, summary: 'Bake the static meshes of a level into a Packed Level Blueprint (instanced static mesh components) and optionally place it (UE 5.3 or later). The materials its instances draw get the instanced static mesh usage and are saved (materialUsageSet; materialUsageMissing names any left without it).',
+    family: F, summary: 'Bake the static meshes of a level into a Packed Level Blueprint (instanced static mesh components) and optionally place it (UE 5.3 or later; earlier engines answer ENGINE_VERSION_UNSUPPORTED). The materials its instances draw get the instanced static mesh usage and are saved (materialUsageSet; materialUsageMissing names any left without it). A level none of whose static meshes would reach the Blueprint is refused NOTHING_TO_PACK (an existing Blueprint is left as it was; a new one is deleted again, and the reply says when that delete failed), and a pack the engine\'s packer could not do is PACK_FAILED.',
     whenToUse: ['A level of repeated static meshes must become one cheap, reusable Blueprint actor.'], whenNotToUse: ['The level has gameplay actors that must stay live; use create_level_instance.'],
     inputProps: {
       levelAssetPath: LEVEL_ASSET,
-      blueprintPath: { type: 'string', description: 'Packed Level Blueprint to create or update (default <level folder>/BPP_<LevelName>).' },
+      blueprintPath: { type: 'string', description: 'Packed Level Blueprint to create or update (default <level folder>/BPP_<LevelName>). Another kind of asset there is refused (ASSET_EXISTS), and a path that is no asset path is INVALID_ASSET_PATH.' },
       spawn: { type: 'boolean', description: 'Place the Blueprint in the open level (default true).' },
       location: P.location,
       save: { type: 'boolean', description: 'Save the Blueprint (default true) and, when it is placed, the open level (default true unless the level was never saved).' },
