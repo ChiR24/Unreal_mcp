@@ -12,6 +12,7 @@
 #include "MCP/Execute/McpNativeGatewaySchemaValidation.h"
 #include "MCP/Execute/Request/McpFoldVariantRules.h"
 #include "MCP/Execute/Request/McpNativeGatewayStringLimits.h"
+#include "MCP/Protocol/McpModernRequest.h"
 #include "MCP/DynamicTools/McpDynamicToolManager.h"
 #include "MCP/Registry/McpToolDefinition.h"
 #include "MCP/Registry/McpToolRegistry.h"
@@ -59,6 +60,16 @@ TSharedPtr<FJsonObject> ValidateAndResolveGatewayExecute(
 	if (!bParsed)
 	{
 		return McpBuildErrorReceipt(Request.CapabilityId, Error, Context, Guidance);
+	}
+	// The read-only tool runs reads only; a change goes to 'unreal', which a chat app may ask its user to confirm.
+	if (McpModern::Current().bReadOnlyTool && !Request.Record->Effect.Equals(TEXT("read"), ESearchCase::IgnoreCase))
+	{
+		const TSharedPtr<FJsonObject> ToUnreal = MakeShared<FJsonObject>();
+		ToUnreal->SetStringField(TEXT("nextTool"), TEXT("unreal"));
+		ToUnreal->SetObjectField(TEXT("nextCall"), GatewayParams);
+		return McpBuildErrorReceipt(Request.CapabilityId, McpValidationError(TEXT("READ_ONLY_TOOL"),
+			FString::Printf(TEXT("'%s' changes the editor (effect: %s), and unreal_look only reads. Send this same call to "
+				"the unreal tool. Nothing was changed."), *Request.CapabilityId, *Request.Record->Effect)), Context, ToUnreal);
 	}
 
 	const FMcpCanonicalRecordIndex& Index = FMcpCanonicalRecordIndex::Get();

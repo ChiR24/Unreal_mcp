@@ -29,7 +29,30 @@ struct FParsedHttpRequest
 	FString ProtocolVersion;  // from MCP-Protocol-Version header (post-initialize)
 	FString McpMethod;   // from Mcp-Method header (2026-07-28)
 	FString McpName;     // from Mcp-Name header (2026-07-28), as sent
+	FString Query;       // the request-target after '?', undecoded (Path is the part before it)
+	FString Host;        // from Host header
+	FString Authorization;  // from Authorization header, as sent
+	FString ContentType; // from Content-Type header
+	bool bForwarded = false;  // a proxy's forwarding header came with it (X-Forwarded-*, Forwarded, CF-Connecting-IP...)
 	int32 ContentLength = 0;
+};
+
+/** The session bookkeeping the transport keeps per session and per client (rate windows). An app signed in from
+ *  outside has one rate window for all its sessions, keyed by its principal alone (McpRemoteClientRateKey). */
+struct FMcpNativeSessionRateState
+{
+	double InitializationCompletedAt = 0.0;
+	bool bHasClientActivity = false;
+	FString ClientRateKey;
+	// The admission number of its latest tools/call (FMcpNativeTransport::CallAdmissions), set under SessionMutex.
+	uint64 LastCallSeq = 0;
+};
+struct FMcpNativeClientRateState
+{
+	double WindowStart = 0.0;
+	double LastActivity = 0.0;
+	int32 RequestCount = 0;
+	int32 ToolCallCount = 0;
 };
 
 /** Active SSE streaming connection for a tools/call request. */
@@ -134,4 +157,6 @@ struct FNotificationStream
 	TSharedPtr<FJsonValue> ListenId;
 	bool bListenChanges = false;
 	uint64 ChangesSeq = 0;
+	// Opened through the remote door: remote apps hold at most half the streams (FMcpNativeTransport::RemoteStreamsFull).
+	bool bRemote = false;
 };

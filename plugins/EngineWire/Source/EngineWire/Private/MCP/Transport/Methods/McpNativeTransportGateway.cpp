@@ -3,6 +3,7 @@
 
 #include "MCP/Transport/McpNativeTransportPrivate.h"
 #include "MCP/Gateway/McpNativeGatewayDefinition.h"
+#include "MCP/Protocol/McpModernRequest.h"
 #include "MCP/Gateway/McpNativeGatewayCatalog.h"
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
 #include "MCP/Gateway/McpNativeGatewayDescribe.h"
@@ -263,10 +264,29 @@ void FMcpNativeTransport::HandleGatewayModePreDispatch(
 	const FString& SessionId, const FString& CorsOrigin,
 	const TSharedPtr<FJsonValue>& ProgressToken)
 {
-	// The public surface is permanently the single static 'unreal' gateway tool;
+	// The public surface is the static 'unreal' gateway tool;
 	// route it through the gateway's search/describe/execute/configure operations.
 	if (ToolName == TEXT("unreal"))
 	{
+		HandleGatewayCall(Arguments, Id, ClientSocket, SessionId, CorsOrigin, ProgressToken);
+		return;
+	}
+	// Its read-only twin, listed to remote apps: the same operations but configure, and execute only of reads (the
+	// validation refuses any other capability with READ_ONLY_TOOL before anything is queued).
+	if (ToolName == UnrealLookToolName)
+	{
+		FString Operation;
+		if (Arguments.IsValid() && Arguments->TryGetStringField(TEXT("operation"), Operation) && Operation == TEXT("configure"))
+		{
+			const FString Message = TEXT("unreal_look only reads, and configure changes which tool groups are enabled. Send "
+				"this call to the unreal tool. Nothing was changed.");
+			SendAndClose(ClientSocket, 200, TEXT("application/json"), FMcpJsonRpc::BuildResponse(Id,
+				FMcpJsonRpc::BuildToolResult(false, Message, nullptr, TEXT("READ_ONLY_TOOL"))), {}, CorsOrigin);
+			return;
+		}
+		McpModern::FCall Call = McpModern::Current();
+		Call.bReadOnlyTool = true;
+		const McpModern::FScope Scope(Call);
 		HandleGatewayCall(Arguments, Id, ClientSocket, SessionId, CorsOrigin, ProgressToken);
 		return;
 	}

@@ -1,5 +1,6 @@
 #include "Domains/BlueprintGraph/McpBPGraphPrivate.h"
 
+#include "Core/Security/McpCodeRunningCalls.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPDiag.h"
 
 namespace McpBlueprintGraphHandlers
@@ -115,6 +116,15 @@ void FActionContext::SendResponse(
 
 void FActionContext::FinishCreatedNode(UEdGraphNode* NewNode, float X, float Y, const TSharedPtr<FJsonObject>& ExtraFields) const
 {
+    // Every way create_node makes a node ends here, so a call that runs code is refused here for whoever may not run it.
+    FString Why, Code;
+    if (McpCodeRunningCalls::Refuse(NewNode, Why, Code))
+    {
+        NewNode->BreakAllNodeLinks();
+        TargetGraph->RemoveNode(NewNode);
+        SendError(Why, Code);
+        return;
+    }
     // Refuse stacked placements: the node is already in the graph, so pull it back out on overlap and fail with
     // coordinates instead of silently stacking.
     FString OverlapMessage;
