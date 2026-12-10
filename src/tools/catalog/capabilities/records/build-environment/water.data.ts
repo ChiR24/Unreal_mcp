@@ -53,7 +53,7 @@ export const WATER_RECORDS: readonly CapabilityRecordSource[] = [
   }),
   buildRecord({
     id: 'build_environment.create_water_body_custom', action: 'create_water_body_custom', family: F,
-    summary: 'Create a custom water body actor, drawn with the Water plugin\'s default custom mesh (WaterMeshOverride, S_WaterPlane_256) and material, as placing one in the editor does (listed under defaultsApplied).',
+    summary: 'Create a custom water body actor, drawn with the Water plugin\'s default custom mesh (WaterMeshOverride, S_WaterPlane_256) and material, as placing one in the editor does (listed under defaultsApplied; a default whose content is not installed is named in defaultsMissing).',
     whenToUse: WU, whenNotToUse: ['A standard ocean/lake/river body is sufficient.'],
     inputProps: BODY,
     required: [], effect: 'write', latency: 'interactive', resources: 'medium',
