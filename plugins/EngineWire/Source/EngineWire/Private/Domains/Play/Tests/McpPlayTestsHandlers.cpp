@@ -179,7 +179,7 @@ bool HandleRun(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSh
                                                 : Counts.FindRef(TEXT("error")) > 0 ? TEXT("error") : TEXT("inconclusive"));
         McpHandlerUtils::MarkNoAssetsChanged(Reply);
         Self->SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("%d of %d play test(s) passed."), Passed, Results.Num()), Reply);
-    }, Error);
+    }, Error, RequestId);
     if (!bStarted)
     {
         Bridge.SendAutomationError(Socket, RequestId, Error, GEditor->PlayWorld ? TEXT("PIE_ACTIVE") : TEXT("PLAYTEST_RUNNING"));
