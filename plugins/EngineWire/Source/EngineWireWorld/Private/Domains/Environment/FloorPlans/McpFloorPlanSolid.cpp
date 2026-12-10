@@ -12,6 +12,7 @@
 #include "Domains/Environment/FloorPlans/McpFloorPlan.h"
 
 #include "Dom/JsonObject.h"
+#include "Domains/Geometry/McpGeometryScriptGuard.h"
 #include "Domains/Geometry/Spatial/McpSpatialMeshes.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
@@ -84,6 +85,12 @@ FSolid LaySolid(UWorld* World, const FPlan& Plan, const TArray<FPiece>& Pieces, 
 {
     FSolid Out;
 #if MCP_HAS_FULL_GEOMETRY_SCRIPT
+    if (!McpGeometryScriptReady())
+    {
+        Out.bUnavailable = true;
+        Out.Why = McpGeometryScriptOffReason;
+        return Out;
+    }
     FPlan Whole = Plan;
     Whole.Openings.Reset();
     TArray<FPiece> Uncut, Cutters;

@@ -106,7 +106,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
           type: 'object',
           properties: {
             file: { type: 'string', enum: ['header', 'source'], description: 'header (<Name>.h) or source (<Name>.cpp).' },
-            find: { type: 'string', description: 'Non-empty text that stands exactly once in that file, as the edits before this one left it.' },
+            find: { type: 'string', description: 'Non-empty text that stands exactly once in that file, as the edits before this one left it (read_cpp_class shows it). A find over several lines that stands nowhere as written is matched with each \\n standing for the line break there, \\n or \\r\\n, and its replace takes the line ending most of the matched lines have.' },
             replace: { type: 'string', description: 'Its replacement; empty removes it.' },
           },
           required: ['file', 'find', 'replace'],

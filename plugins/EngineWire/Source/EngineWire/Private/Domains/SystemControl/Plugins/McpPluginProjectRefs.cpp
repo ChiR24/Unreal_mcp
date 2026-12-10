@@ -2,7 +2,7 @@
 //
 // The project file's plugin references that enable_plugin and disable_plugin write beyond the engine's own
 // SetPluginEnabled: a reference limited to some build targets, and EngineWire's bridge plugins switched together with
-// the engine plugin each one links.
+// the engine plugin each one links; and why a disable would not hold.
 
 #include "Domains/SystemControl/McpSystemPrivate.h"
 
@@ -14,6 +14,17 @@
 namespace McpSystemControlHandlers {
 namespace {
 bool IsEngineWire(const FPluginReferenceDescriptor& Each) { return Each.Name == TEXT("EngineWire"); }
+
+// A bridge: off by default, needing EngineWire, and led by the engine plugin it links (its first other reference).
+const FPluginReferenceDescriptor* BridgeLead(const IPlugin& Plugin)
+{
+	const TArray<FPluginReferenceDescriptor>& Refs = Plugin.GetDescriptor().Plugins;
+	if (Plugin.IsEnabledByDefault(true) || !Refs.ContainsByPredicate(&IsEngineWire))
+	{
+		return nullptr;
+	}
+	return Refs.FindByPredicate([](const FPluginReferenceDescriptor& Each) { return !IsEngineWire(Each); });
+}
 } // namespace
 
 bool McpSaveProjectDescriptor(FProjectDescriptor& Descriptor, FString& OutError)
@@ -70,10 +81,9 @@ TArray<FString> McpSwitchPluginBridges(const FString& PluginName, bool bEnable, 
 	const FProjectDescriptor* Project = IProjectManager::Get().GetCurrentProject();
 	for (const TSharedRef<IPlugin>& Bridge : IPluginManager::Get().GetDiscoveredPlugins())
 	{
-		// A bridge: off by default, needing EngineWire, and led by the engine plugin it links (its first other reference).
 		const TArray<FPluginReferenceDescriptor>& Refs = Bridge->GetDescriptor().Plugins;
-		const FPluginReferenceDescriptor* Lead = Refs.FindByPredicate([](const FPluginReferenceDescriptor& Each) { return !IsEngineWire(Each); });
-		if (Bridge->IsEnabledByDefault(true) || !Refs.ContainsByPredicate(&IsEngineWire) || !Lead)
+		const FPluginReferenceDescriptor* Lead = BridgeLead(*Bridge);
+		if (!Lead)
 		{
 			continue;
 		}
@@ -101,6 +111,51 @@ TArray<FString> McpSwitchPluginBridges(const FString& PluginName, bool bEnable, 
 		OutError = Fail.ToString();
 	}
 	return Switched;
+}
+
+// The plugins that list PluginName and load now, or at the next start: as the project file asks, else as they load now.
+// EngineWire's bridges are left out on request (they are switched with the plugin they list, McpSwitchPluginBridges).
+static TArray<FString> McpPluginListers(const FString& PluginName, bool bNextStart, bool bBridges)
+{
+	TArray<FString> Listers;
+	const FProjectDescriptor* Project = IProjectManager::Get().GetCurrentProject();
+	for (const TSharedRef<IPlugin>& Other : IPluginManager::Get().GetDiscoveredPlugins())
+	{
+		const bool bLists = Other->GetDescriptor().Plugins.ContainsByPredicate(
+			[&PluginName](const FPluginReferenceDescriptor& Each) { return Each.bEnabled && Each.Name == PluginName; });
+		if (!bLists || Other->GetName() == PluginName || (!bBridges && BridgeLead(*Other)))
+		{
+			continue;
+		}
+		const FPluginReferenceDescriptor* Ref = bNextStart && Project ? Project->Plugins.FindByPredicate(
+			[&Other](const FPluginReferenceDescriptor& Each) { return Each.Name == Other->GetName(); }) : nullptr;
+		if (Ref ? Ref->bEnabled : Other->IsEnabled())
+		{
+			Listers.Add(Other->GetName());
+		}
+	}
+	Listers.Sort();
+	return Listers;
+}
+
+bool McpPluginOnForAnother(const FString& PluginName)
+{
+	return McpPluginListers(PluginName, false, true).Num() > 0;
+}
+
+FString McpPluginKeptOnBy(const FString& PluginName)
+{
+	// The engine turns on every plugin that a plugin it loads lists (optional or not), whatever the project file says
+	// of it. EngineWire's bridges that list it are switched off with it (McpSwitchPluginBridges), so they keep nothing on.
+	const TArray<FString> Keepers = McpPluginListers(PluginName, true, false);
+	if (Keepers.Num() == 0)
+	{
+		return FString();
+	}
+	return FString::Printf(TEXT("Plugin '%s' would load again at the next start: %s list%s it, and the engine turns on every plugin a "
+	                            "loading plugin lists, whatever the project file says. %s Nothing was written."),
+		*PluginName, *FString::Join(Keepers, TEXT(", ")), Keepers.Num() == 1 ? TEXT("s") : TEXT(""),
+		Keepers.Contains(TEXT("EngineWire")) ? TEXT("It loads wherever EngineWire does.") : TEXT("Disable those first (get_plugin_info lists them)."));
 }
 
 bool McpRefreshPluginReference(const IPlugin& Plugin, bool& bOutRefreshed, FString& OutError)
