@@ -16,7 +16,7 @@ const F = 'structure';
 // The loaded level whose level blueprint an edit targets; omit for the persistent level.
 const BP_LEVEL = { type: 'string', description: 'Loaded level (persistent or streaming sublevel) whose level blueprint to edit; defaults to the persistent level.' };
 // A saved level asset another level instances; never the open level itself.
-const LEVEL_ASSET = { type: 'string', description: 'Saved level asset to instance or pack, e.g. /Game/Maps/Room01 (not the open level).' };
+const LEVEL_ASSET = { type: 'string', description: 'Saved level asset to instance or pack, e.g. /Game/Maps/Room01: a path with no saved level is LEVEL_NOT_FOUND, the open level LEVEL_INSTANCE_LOOP.' };
 const SAVE_LEVEL = { type: 'boolean', description: 'Save the open level (default true unless it was never saved).' };
 // A connect end: an exact name, title or id wins over a node that only contains it (an actor's bound event holds its label).
 const LBP_NODE = (end: string) => ({ type: 'string', description: `${end} node: the nodeName or nodeId add_level_blueprint_node returned, or its title, matched exactly (a node that only contains it is not taken). A name or title several nodes share is refused with their names (AMBIGUOUS_NODE).` });
@@ -141,11 +141,11 @@ export const LEVEL_STRUCTURE_RECORDS: readonly CapabilityRecordSource[] = [
   buildWorldRecord({
     parentTool: 'manage_level_structure', action: 'create_packed_level_actor', dispatchAction: 'create_packed_level_actor',
     topics: ['packed level actor', 'packed level blueprint', 'bake level into instanced meshes'],
-    family: F, summary: 'Bake the static meshes of a level into a Packed Level Blueprint (instanced static mesh components) and optionally place it (UE 5.3 or later). The materials its instances draw get the instanced static mesh usage and are saved (materialUsageSet; materialUsageMissing names any left without it).',
+    family: F, summary: 'Bake the static meshes of a level into a Packed Level Blueprint (instanced static mesh components) and optionally place it (UE 5.3 or later; earlier engines answer ENGINE_VERSION_UNSUPPORTED). The materials its instances draw get the instanced static mesh usage and are saved (materialUsageSet; materialUsageMissing names any left without it). A level none of whose static meshes would reach the Blueprint is refused NOTHING_TO_PACK (an existing Blueprint is left as it was, a new one removed), and a pack the engine\'s packer could not do is PACK_FAILED.',
     whenToUse: ['A level of repeated static meshes must become one cheap, reusable Blueprint actor.'], whenNotToUse: ['The level has gameplay actors that must stay live; use create_level_instance.'],
     inputProps: {
       levelAssetPath: LEVEL_ASSET,
-      blueprintPath: { type: 'string', description: 'Packed Level Blueprint to create or update (default <level folder>/BPP_<LevelName>).' },
+      blueprintPath: { type: 'string', description: 'Packed Level Blueprint to create or update (default <level folder>/BPP_<LevelName>). Another kind of asset there is refused (ASSET_EXISTS), and a path that is no asset path is INVALID_ASSET_PATH.' },
       spawn: { type: 'boolean', description: 'Place the Blueprint in the open level (default true).' },
       location: P.location,
       save: { type: 'boolean', description: 'Save the Blueprint (default true) and, when it is placed, the open level (default true unless the level was never saved).' },
