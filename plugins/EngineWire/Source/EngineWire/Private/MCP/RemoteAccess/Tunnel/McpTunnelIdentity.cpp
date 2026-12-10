@@ -1,93 +1,17 @@
 #include "MCP/RemoteAccess/Tunnel/McpTunnelIdentity.h"
 
-#include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
+#include "HAL/PlatformTime.h"
 #include "MCP/RemoteAccess/McpRemoteAccess.h"
 #include "MCP/RemoteAccess/Net/McpRemoteHttp.h"
-#include "Misc/FileHelper.h"
-#include "Misc/Paths.h"
-#include "MCP/RemoteAccess/Net/McpRemoteCrypto.h"
-
-#if PLATFORM_LINUX || PLATFORM_MAC
-#include <sys/stat.h>
-#endif
 
 namespace
 {
-FString TunnelDirectory(const FString& Api)
+// An allocated tunnel with its key, and the CSR to bind or the certificate it was bound to: provisioning goes on from it.
+bool IsResumable(const FMcpTunnelIdentity& Identity)
 {
-	FString Host = Api;
-	Host.RemoveFromStart(TEXT("https://"));
-	Host.Split(TEXT("/"), &Host, nullptr);
-	FString Safe;
-	for (const TCHAR Ch : Host.ToLower())
-	{
-		Safe.AppendChar((FChar::IsAlnum(Ch) && Ch < 128) || Ch == TEXT('.') || Ch == TEXT('-') ? Ch : TEXT('_'));
-	}
-	return FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("MCP"), TEXT("tunnel"), Safe);
-}
-
-FString ReadPart(const FString& Directory, const TCHAR* Name)
-{
-	FString Text;
-	FFileHelper::LoadFileToString(Text, *FPaths::Combine(Directory, Name));
-	return Text;
-}
-
-// Secrets (the token, the private key) are readable by this user only, as OpenTunnel's own clients keep them.
-bool WritePart(const FString& Directory, const TCHAR* Name, const FString& Text, bool bSecret = false)
-{
-	const FString Path = FPaths::Combine(Directory, Name);
-	const FString Temp = Path + TEXT(".tmp");
-	if (!FFileHelper::SaveStringToFile(Text, *Temp, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
-	{
-		return false;
-	}
-#if PLATFORM_LINUX || PLATFORM_MAC
-	if (bSecret && chmod(TCHAR_TO_UTF8(*FPaths::ConvertRelativePathToFull(Temp)), S_IRUSR | S_IWUSR) != 0)
-	{
-		IFileManager::Get().Delete(*Temp);
-		return false;
-	}
-#endif
-	return IFileManager::Get().Move(*Path, *Temp, true, true);
-}
-
-bool IsRouteLabel(const FString& Label)
-{
-	bool bValid = Label.Len() >= 16 && Label.Len() <= 63;
-	for (const TCHAR Ch : Label)
-	{
-		bValid &= (FChar::IsLower(Ch) || FChar::IsDigit(Ch)) && Ch < 128;
-	}
-	return bValid;
-}
-
-// 26 base32 characters (130 random bits): the route nobody can guess from the tunnel's hostname.
-bool EnsureRoute(const FString& Directory, FMcpTunnelIdentity& Identity)
-{
-	Identity.Route = ReadPart(Directory, TEXT("route")).TrimStartAndEnd();
-	TArray<uint8> Bytes;
-	if (IsRouteLabel(Identity.Route) || !McpRemoteCrypto::RandomBytes(Bytes, 26))
-	{
-		return IsRouteLabel(Identity.Route);
-	}
-	Identity.Route.Reset();
-	for (const uint8 Byte : Bytes)
-	{
-		Identity.Route.AppendChar(TEXT("abcdefghijklmnopqrstuvwxyz234567")[Byte & 31]);
-	}
-	return WritePart(Directory, TEXT("route"), Identity.Route, true);
-}
-
-bool IsHostname(const FString& Name)
-{
-	bool bValid = Name.Len() > 3 && Name.Len() < 254 && Name.Contains(TEXT("."));
-	for (const TCHAR Ch : Name)
-	{
-		bValid &= (FChar::IsLower(Ch) || FChar::IsDigit(Ch) || Ch == TEXT('.') || Ch == TEXT('-')) && Ch < 128;
-	}
-	return bValid;
+	return McpTunnelIdentity::IsAllocated(Identity) && !Identity.PrivateKeyPem.IsEmpty()
+		&& (!Identity.CsrPem.IsEmpty() || Identity.HasCertificate());
 }
 
 // docs/protocol.md "Retries and errors": transient failures are retried with capped exponential backoff, as far as
@@ -134,92 +58,119 @@ bool CallApi(const FString& Api, const FString& Method, const FString& Path, con
 	}
 }
 
-// A CertificateInfo in state "ready": the certificate, its chain and expiry; false for every other state.
+// A CertificateInfo in state "ready": its certificate and chain, the expiry read from the certificate. False for every
+// other state, and Identity is left as it was.
 bool ReadyCertificate(const FJsonObject& Info, FMcpTunnelIdentity& Identity, FString& OutState)
 {
 	const TSharedPtr<FJsonObject>* State = nullptr;
 	if (!Info.TryGetObjectField(TEXT("state"), State))
 	{
+		OutState = TEXT("no state");
 		return false;
 	}
 	OutState = McpRemoteHttp::Str(**State, TEXT("type"));
-	FDateTime Expiry;
 	if (OutState == TEXT("failed"))
 	{
 		OutState += TEXT(": ") + McpRemoteHttp::Str(**State, TEXT("reason")).Left(200);
 	}
-	if (OutState != TEXT("ready") || !FDateTime::ParseIso8601(*McpRemoteHttp::Str(**State, TEXT("expiry")), Expiry))
+	const FString Certificate = McpRemoteHttp::Str(**State, TEXT("certificate"));
+	FDateTime Expiry;
+	if (OutState != TEXT("ready") || !McpTunnelKeys::CertificateExpiry(Certificate, Expiry))
 	{
+		OutState += OutState == TEXT("ready") ? TEXT(", but its certificate does not parse") : TEXT("");
 		return false;
 	}
-	Identity.CertificatePem = McpRemoteHttp::Str(**State, TEXT("certificate"));
+	Identity.CertificatePem = Certificate;
 	Identity.ChainPem = McpRemoteHttp::Str(**State, TEXT("chain"));
 	Identity.CertificateExpiry = Expiry;
-	return !Identity.CertificatePem.IsEmpty();
+	return true;
 }
 
-bool SaveCertificate(const FString& Api, const FMcpTunnelIdentity& Identity)
+bool AllocateTunnel(const FString& Api, FMcpTunnelIdentity& Out, FString& OutError, TFunctionRef<bool()> ShouldStop)
 {
-	const FString Directory = TunnelDirectory(Api);
-	return WritePart(Directory, TEXT("certificate.pem"), Identity.CertificatePem) && WritePart(Directory, TEXT("chain.pem"), Identity.ChainPem)
-		&& WritePart(Directory, TEXT("tunnel.json"), FString::Printf(TEXT("{\"id\":\"%s\",\"hostname\":\"%s\",\"certificateExpiry\":\"%s\"}"),
-			*Identity.Id, *Identity.Hostname, *Identity.CertificateExpiry.ToIso8601()));
+	TSharedPtr<FJsonObject> Json;
+	const TSharedPtr<FJsonObject>* Tunnel = nullptr;
+	if (!CallApi(Api, TEXT("POST"), TEXT("/api/tunnel"), FString(), TEXT("{}"), false, Json, OutError, ShouldStop)
+		|| !Json->TryGetObjectField(TEXT("tunnel"), Tunnel))
+	{
+		OutError = TEXT("could not create a tunnel: ") + OutError;
+		return false;
+	}
+	FMcpTunnelIdentity Made;
+	Made.Id = McpRemoteHttp::Str(**Tunnel, TEXT("id"));
+	Made.Hostname = McpRemoteHttp::Str(**Tunnel, TEXT("hostname")).ToLower();
+	Made.Token = McpRemoteHttp::Str(*Json, TEXT("token"));
+	if (!McpTunnelIdentity::IsAllocated(Made))
+	{
+		OutError = TEXT("the tunnel server answered with a tunnel id, hostname or token this editor cannot use");
+		return false;
+	}
+	Out = Made;
+	UE_LOG(LogMcpRemoteAccess, Log, TEXT("Remote access: created tunnel %s; waiting for its certificate"), *Out.Hostname);
+	return true;
+}
+
+// A saved certificate serves while the server cannot be asked, until it expires.
+bool KeepSavedCertificate(const FString& Api, const FString& Directory, FMcpTunnelIdentity& Out, FString& OutError,
+	TFunctionRef<bool()> ShouldStop)
+{
+	FString State;
+	if (!McpTunnelIdentity::RefreshCertificate(Api, Out, State, ShouldStop) && Out.CertificateExpiry <= FDateTime::UtcNow())
+	{
+		OutError = TEXT("the tunnel's certificate expired and the tunnel server cannot be reached");
+		return false;
+	}
+	if (!McpTunnelStore::EnsureRoute(Directory, Out))
+	{
+		OutError = FString::Printf(TEXT("could not save the tunnel's route in %s"), *Directory);
+		return false;
+	}
+	return true;
 }
 }
 
 namespace McpTunnelIdentity
 {
-bool LoadOrProvision(const FString& Api, FMcpTunnelIdentity& Out, FString& OutError, TFunctionRef<bool()> ShouldStop)
+bool LoadOrProvision(const FString& Api, FMcpTunnelIdentity& InOut, FString& OutError, TFunctionRef<bool()> ShouldStop)
 {
-	const FString Directory = TunnelDirectory(Api);
-	const TSharedPtr<FJsonObject> Saved = McpRemoteHttp::ParseJsonObject(ReadPart(Directory, TEXT("tunnel.json")));
-	Out = FMcpTunnelIdentity();
-	if (Saved.IsValid())
+	const FString Directory = McpTunnelStore::Directory(Api);
+	FMcpTunnelIdentity Saved = McpTunnelStore::Load(Directory);
+	// A tunnel allocated earlier in this run whose files were not all saved goes on from memory: allocating another
+	// would leave it on the server, which limits tunnels per address.
+	bool bUnsaved = !IsResumable(Saved) && IsAllocated(InOut);
+	FMcpTunnelIdentity& Out = InOut;
+	if (!bUnsaved)
 	{
-		Out.Id = McpRemoteHttp::Str(*Saved, TEXT("id"));
-		Out.Hostname = McpRemoteHttp::Str(*Saved, TEXT("hostname"));
-		FDateTime::ParseIso8601(*McpRemoteHttp::Str(*Saved, TEXT("certificateExpiry")), Out.CertificateExpiry);
+		Out = MoveTemp(Saved);
 	}
-	Out.Token = ReadPart(Directory, TEXT("token")).TrimStartAndEnd();
-	Out.PrivateKeyPem = ReadPart(Directory, TEXT("private-key.pem"));
-	Out.CsrPem = ReadPart(Directory, TEXT("csr.pem"));
-	Out.CertificatePem = ReadPart(Directory, TEXT("certificate.pem"));
-	Out.ChainPem = ReadPart(Directory, TEXT("chain.pem"));
-	TSharedPtr<FJsonObject> Json;
-	if (Out.HasCertificate() && !Out.Token.IsEmpty() && IsHostname(Out.Hostname))
+	if (!bUnsaved && !IsResumable(Out))
 	{
-		// A saved certificate serves while the server cannot be asked, until it expires.
-		const bool bUsable = RefreshCertificate(Api, Out, ShouldStop) || Out.CertificateExpiry > FDateTime::UtcNow();
-		OutError = bUsable ? FString() : TEXT("the tunnel's certificate expired and the tunnel server cannot be reached");
-		if (bUsable && !EnsureRoute(Directory, Out))
+		if (!AllocateTunnel(Api, Out, OutError, ShouldStop))
 		{
-			OutError = FString::Printf(TEXT("could not save the tunnel's route in %s"), *Directory);
-		}
-		return OutError.IsEmpty();
-	}
-	if (Out.Id.IsEmpty() || Out.Token.IsEmpty() || Out.PrivateKeyPem.IsEmpty() || Out.CsrPem.IsEmpty() || !IsHostname(Out.Hostname))
-	{
-		const TSharedPtr<FJsonObject>* Tunnel = nullptr;
-		if (!CallApi(Api, TEXT("POST"), TEXT("/api/tunnel"), FString(), TEXT("{}"), false, Json, OutError, ShouldStop)
-			|| !Json->TryGetObjectField(TEXT("tunnel"), Tunnel))
-		{
-			OutError = TEXT("could not create a tunnel: ") + OutError;
+			Out = FMcpTunnelIdentity();
 			return false;
 		}
-		Out.Id = McpRemoteHttp::Str(**Tunnel, TEXT("id"));
-		Out.Hostname = McpRemoteHttp::Str(**Tunnel, TEXT("hostname")).ToLower();
-		Out.Token = McpRemoteHttp::Str(*Json, TEXT("token"));
+		bUnsaved = true;
+	}
+	if (bUnsaved)
+	{
 		// The pending identity is saved before the CSR is bound, so an interrupted provision resumes with this tunnel.
-		if (!IsHostname(Out.Hostname) || Out.Token.IsEmpty() || !McpTunnelKeys::MakeKeyAndCsr(Out.Hostname, Out.PrivateKeyPem, Out.CsrPem)
-			|| !IFileManager::Get().MakeDirectory(*Directory, true) || !WritePart(Directory, TEXT("token"), Out.Token, true)
-			|| !WritePart(Directory, TEXT("private-key.pem"), Out.PrivateKeyPem, true) || !WritePart(Directory, TEXT("csr.pem"), Out.CsrPem)
-			|| !WritePart(Directory, TEXT("tunnel.json"), FString::Printf(TEXT("{\"id\":\"%s\",\"hostname\":\"%s\"}"), *Out.Id, *Out.Hostname)))
+		if (!IsResumable(Out) && !McpTunnelKeys::MakeKeyAndCsr(Out.Hostname, Out.PrivateKeyPem, Out.CsrPem))
 		{
-			OutError = FString::Printf(TEXT("could not make or save the tunnel's key in %s"), *Directory);
+			OutError = TEXT("could not make the tunnel's key");
 			return false;
 		}
-		UE_LOG(LogMcpRemoteAccess, Log, TEXT("Remote access: created tunnel %s; waiting for its certificate"), *Out.Hostname);
+		if (!McpTunnelStore::SavePending(Directory, Out))
+		{
+			OutError = FString::Printf(TEXT("could not save the tunnel's key in %s; trying again with the same tunnel"), *Directory);
+			return false;
+		}
 	}
+	if (Out.HasCertificate())
+	{
+		return KeepSavedCertificate(Api, Directory, Out, OutError, ShouldStop);
+	}
+	TSharedPtr<FJsonObject> Json;
 	const TSharedRef<FJsonObject> Bind = MakeShared<FJsonObject>();
 	Bind->SetStringField(TEXT("csr"), Out.CsrPem);
 	const FString CertificatePath = FString::Printf(TEXT("/api/tunnel/%s/certificate"), *Out.Id);
@@ -242,7 +193,7 @@ bool LoadOrProvision(const FString& Api, FMcpTunnelIdentity& Out, FString& OutEr
 			return false;
 		}
 	}
-	if (!SaveCertificate(Api, Out) || !EnsureRoute(Directory, Out))
+	if (!McpTunnelStore::SaveCertificate(Directory, Out) || !McpTunnelStore::EnsureRoute(Directory, Out))
 	{
 		OutError = FString::Printf(TEXT("could not save the tunnel's certificate in %s"), *Directory);
 		return false;
@@ -250,26 +201,34 @@ bool LoadOrProvision(const FString& Api, FMcpTunnelIdentity& Out, FString& OutEr
 	return true;
 }
 
-bool RefreshCertificate(const FString& Api, FMcpTunnelIdentity& Identity, TFunctionRef<bool()> ShouldStop)
+bool RefreshCertificate(const FString& Api, FMcpTunnelIdentity& Identity, FString& OutState, TFunctionRef<bool()> ShouldStop)
 {
 	TSharedPtr<FJsonObject> Json;
-	FString Error, State;
-	FMcpTunnelIdentity Fresh = Identity;
-	const bool bAsked = CallApi(Api, TEXT("GET"), FString::Printf(TEXT("/api/tunnel/%s/certificate"), *Identity.Id), Identity.Token,
-		FString(), true, Json, Error, ShouldStop);
-	if (!bAsked || !ReadyCertificate(*Json, Fresh, State) || Fresh.CertificatePem == Identity.CertificatePem)
+	FString Error;
+	if (!IsTunnelId(Identity.Id) || !CallApi(Api, TEXT("GET"), FString::Printf(TEXT("/api/tunnel/%s/certificate"), *Identity.Id),
+		Identity.Token, FString(), true, Json, Error, ShouldStop))
 	{
-		return bAsked;
+		return false;
 	}
-	Identity = Fresh;
-	SaveCertificate(Api, Identity);
-	UE_LOG(LogMcpRemoteAccess, Log, TEXT("Remote access: the tunnel's certificate was renewed (expires %s)"),
-		*Identity.CertificateExpiry.ToIso8601());
+	FMcpTunnelIdentity Fresh = Identity;
+	const bool bReady = ReadyCertificate(*Json, Fresh, OutState);
+	// A refresh stopped while it ran changes nothing: the tunnel may have moved to another identity meanwhile.
+	if (ShouldStop())
+	{
+		return true;
+	}
+	if (bReady && McpTunnelKeys::ShouldTake(Fresh, Identity, FDateTime::UtcNow()))
+	{
+		Identity = Fresh;
+		UE_LOG(LogMcpRemoteAccess, Log, TEXT("Remote access: the tunnel's certificate was renewed (expires %s)"),
+			*Identity.CertificateExpiry.ToIso8601());
+	}
+	// The saved copy follows the certificate in use, so a save that failed before is made again here.
+	if (!McpTunnelStore::SaveCertificate(McpTunnelStore::Directory(Api), Identity))
+	{
+		UE_LOG(LogMcpRemoteAccess, Warning, TEXT("Remote access: could not save the tunnel's certificate in %s; the next check tries again"),
+			*McpTunnelStore::Directory(Api));
+	}
 	return true;
-}
-
-void Forget(const FString& Api)
-{
-	IFileManager::Get().DeleteDirectory(*TunnelDirectory(Api), false, true);
 }
 }

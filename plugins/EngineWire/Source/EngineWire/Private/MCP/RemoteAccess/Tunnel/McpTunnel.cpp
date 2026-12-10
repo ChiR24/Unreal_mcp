@@ -137,6 +137,7 @@ uint32 FMcpTunnel::Run()
 			}
 			LastReprovision = FPlatformTime::Seconds();
 			McpTunnelIdentity::Forget(Api);
+			Identity = FMcpTunnelIdentity();
 			McpTunnelKeys::FreeServerContext(Context);
 			Context = nullptr;
 			continue;
@@ -157,8 +158,9 @@ void FMcpTunnel::KeepCertificate(double Now)
 	{
 		FMcpTunnelIdentity Fresh = CertificateCheck.Get();
 		CertificateCheck = TFuture<FMcpTunnelIdentity>();
+		const bool bRenewed = Fresh.CertificatePem != Identity.CertificatePem || Fresh.ChainPem != Identity.ChainPem;
 		FString Error;
-		ssl_ctx_st* Renewed = Fresh.CertificatePem != Identity.CertificatePem ? McpTunnelKeys::MakeServerContext(Fresh, Error) : nullptr;
+		ssl_ctx_st* Renewed = bRenewed ? McpTunnelKeys::MakeServerContext(Fresh, Error) : nullptr;
 		if (Renewed)
 		{
 			// Connections already open keep the context they started with (OpenSSL counts its references).
@@ -176,7 +178,8 @@ void FMcpTunnel::KeepCertificate(double Now)
 	TSharedRef<std::atomic<bool>> StopFlag = CheckStop;
 	CertificateCheck = Async(EAsyncExecution::Thread, [ServerApi = Api, Copy = Identity, StopFlag]() mutable
 	{
-		McpTunnelIdentity::RefreshCertificate(ServerApi, Copy, [StopFlag] { return StopFlag->load(); });
+		FString State;
+		McpTunnelIdentity::RefreshCertificate(ServerApi, Copy, State, [StopFlag] { return StopFlag->load(); });
 		return Copy;
 	});
 }

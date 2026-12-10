@@ -103,6 +103,24 @@ bool MakeKeyAndCsr(const FString& Hostname, FString& OutKeyPem, FString& OutCsrP
 	return bMade;
 }
 
+bool CertificateExpiry(const FString& Pem, FDateTime& OutExpiry)
+{
+	BIO* Bio = TunnelTextBio(Pem);
+	X509* Certificate = Bio ? PEM_read_bio_X509(Bio, nullptr, nullptr, nullptr) : nullptr;
+	const ASN1_TIME* NotAfter = Certificate ? X509_get0_notAfter(Certificate) : nullptr;
+	struct tm Time = {};
+	const bool bRead = NotAfter && ASN1_TIME_to_tm(NotAfter, &Time) == 1
+		&& FDateTime::Validate(Time.tm_year + 1900, Time.tm_mon + 1, Time.tm_mday, Time.tm_hour, Time.tm_min, Time.tm_sec, 0);
+	if (bRead)
+	{
+		OutExpiry = FDateTime(Time.tm_year + 1900, Time.tm_mon + 1, Time.tm_mday, Time.tm_hour, Time.tm_min, Time.tm_sec);
+	}
+	X509_free(Certificate);
+	BIO_free(Bio);
+	ERR_clear_error();
+	return bRead;
+}
+
 ssl_ctx_st* MakeServerContext(const FMcpTunnelIdentity& Identity, FString& OutError)
 {
 	SSL_CTX* Context = SSL_CTX_new(TLS_server_method());
@@ -147,6 +165,7 @@ void FreeServerContext(ssl_ctx_st* Context)
 namespace McpTunnelKeys
 {
 bool MakeKeyAndCsr(const FString&, FString&, FString&) { return false; }
+bool CertificateExpiry(const FString&, FDateTime&) { return false; }
 ssl_ctx_st* MakeServerContext(const FMcpTunnelIdentity&, FString& OutError)
 {
 	OutError = TEXT("this editor was built without TLS");
@@ -155,3 +174,21 @@ ssl_ctx_st* MakeServerContext(const FMcpTunnelIdentity&, FString& OutError)
 void FreeServerContext(ssl_ctx_st*) {}
 }
 #endif
+
+namespace McpTunnelKeys
+{
+bool ShouldTake(const FMcpTunnelIdentity& Candidate, const FMcpTunnelIdentity& Current, const FDateTime& Now)
+{
+	FDateTime Expiry;
+	if ((Candidate.CertificatePem == Current.CertificatePem && Candidate.ChainPem == Current.ChainPem)
+		|| !CertificateExpiry(Candidate.CertificatePem, Expiry) || Expiry <= Now)
+	{
+		return false;
+	}
+	FString Error;
+	ssl_ctx_st* Context = MakeServerContext(Candidate, Error);
+	const bool bLoads = Context != nullptr;
+	FreeServerContext(Context);
+	return bLoads;
+}
+}
