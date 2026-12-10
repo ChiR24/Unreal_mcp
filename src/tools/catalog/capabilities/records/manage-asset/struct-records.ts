@@ -101,7 +101,7 @@ export const STRUCT_RECORDS: readonly RecordSpec[] = [
       whenNotToUse: ['A struct must be copied as a new asset (use struct.edit_struct with edit=duplicate_struct).'] }),
   r('import_struct', 'struct', 'Replace the members of an existing Blueprint Struct, or create a new one, from member definitions or a JSON file.', schema({ structPath: str('Existing struct whose members are replaced.'), name: str('Name of a new struct to create instead (with path).'), path: str('Package path for a new struct (default /Game/Structs).'), sourcePath: str('Project-relative JSON file holding the members: a bare array, or an object with a members array as export_struct returns. Used when members is omitted.'), members: MEMBERS, save: SAVE }, [], ['structPath', 'name']), OK, WRITE, WRITE_POLICY, MEDIUM,
     { examples: [ex('Import a struct definition from disk', { structPath: S, sourcePath: 'Saved/Structs/S_WeaponRow.json' }, DONE)],
-      whenToUse: ['A struct must be rebuilt from a member list or a JSON file; members are replaced and a failed apply is rolled back.'],
+      whenToUse: ['A struct must be rebuilt from a member list or a JSON file; members are replaced in order, and a failed import puts the old members back (a new struct is then not created).'],
       whenNotToUse: ['The definition must be exported as JSON, not imported (use struct.get_struct with info=export).'] }),
   r('get_instanced_struct_property', 'struct', 'Get a property from an FInstancedStruct on an asset.', schema({ assetPath: str('Asset /Game path.'), propertyName: str('Property name.') }, ['assetPath', 'propertyName']), OK, READ, READ_POLICY, LOW,
     { examples: [ex('Read an instanced-struct property', { assetPath: '/Game/Blueprints/BP_Weapon', propertyName: 'Stats' }, DONE)],

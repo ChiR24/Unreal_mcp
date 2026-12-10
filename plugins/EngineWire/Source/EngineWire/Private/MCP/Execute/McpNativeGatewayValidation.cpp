@@ -168,9 +168,19 @@ TSharedPtr<FJsonObject> ValidateAndResolveGatewayExecute(
 	{
 		FString GateCode;
 		FString GateMessage;
-		if (!McpCheckAvailabilityGate(*Request.Record, GateCode, GateMessage))
+		if (!McpCheckBuildGate(*Request.Record, GateCode, GateMessage))
 		{
 			return McpBuildErrorReceipt(Request.CapabilityId, McpValidationError(GateCode, GateMessage), Context, nullptr);
+		}
+		// A retry under an idempotency key is answered by the key's earlier call first: one still running holds Play
+		// (a settle simulates), and a finished one is replayed whatever the editor is doing now.
+		if (!McpCheckEditorStateGate(*Request.Record, GateCode, GateMessage))
+		{
+			OutPlan.EditorStateRefusal = McpBuildErrorReceipt(Request.CapabilityId, McpValidationError(GateCode, GateMessage), Context, nullptr);
+			if (Context.IdempotencyId.IsEmpty())
+			{
+				return OutPlan.EditorStateRefusal;
+			}
 		}
 	}
 	// Pre-dispatch policy seam: a client that pinned the catalog revision

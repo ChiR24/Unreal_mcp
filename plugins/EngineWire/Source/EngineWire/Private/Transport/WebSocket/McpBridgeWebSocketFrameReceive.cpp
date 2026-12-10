@@ -223,12 +223,17 @@ bool FMcpBridgeWebSocket::ReceiveExact(uint8 *Buffer, SIZE_T Length) {
       return false;
     }
 
+    // A peer that ends its connection sends no data, only its end: the socket turns readable with nothing pending,
+    // and the read below meets it (recv answers 0, or an error) and the connection tears down. Polling for pending
+    // data alone never read it, so a killed client stayed connected, and a log subscriber, for good (#688).
     uint32 PendingSize = 0;
     if (!Socket->HasPendingData(PendingSize)) {
-      if (StopEvent && StopEvent->Wait(FTimespan::FromMilliseconds(50))) {
-        return false;
+      if (!Socket->Wait(ESocketWaitConditions::WaitForRead, FTimespan::FromMilliseconds(50))) {
+        continue;
       }
-      continue;
+      if (!Socket->HasPendingData(PendingSize)) {
+        PendingSize = 1;
+      }
     }
 
     const uint32 ReadSize = FMath::Min<uint32>(PendingSize, 4096);

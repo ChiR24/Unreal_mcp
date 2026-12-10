@@ -14,6 +14,8 @@
 #include "Dom/JsonObject.h"
 #include "Foundation/McpLiveStateRevisions.h"
 
+struct FMcpGatewayExecutePlan;
+
 struct FMcpSemanticError
 {
 	FString Kind;
@@ -148,6 +150,13 @@ FString McpCanonicalFingerprint(const FString& CapabilityId, const TSharedPtr<FJ
  *  completion funnel — success is recorded for replay, anything else releases
  *  the slot so the key stays retryable. A blank slot is a no-op. */
 void McpSettleIdempotency(const FString& Slot, bool bSuccess, const TSharedPtr<FJsonObject>& Receipt);
+
+/** Claim the call's idempotency key (Context.IdempotencyId, set) before anything runs. Returns the receipt to send
+ *  instead of running: the earlier call's own, replayed, when it finished; IDEMPOTENCY_CONFLICT while it still runs or
+ *  when the key came with other params; else the editor-state refusal validation put off (Plan.EditorStateRefusal).
+ *  Null means run: a fresh claim's slot is then on Context.IdempotencySlot. */
+TSharedPtr<FJsonObject> McpClaimIdempotencyKey(const FString& PrincipalIdentity, const FString& Fingerprint,
+	const FMcpGatewayExecutePlan& Plan, FMcpReceiptContext& Context);
 
 /** Loop guard: the refusal message when this exact call (the owner's principal and
  *  params fingerprint) already failed the same way McpLoopLimit times in a row within a minute, else empty. */
