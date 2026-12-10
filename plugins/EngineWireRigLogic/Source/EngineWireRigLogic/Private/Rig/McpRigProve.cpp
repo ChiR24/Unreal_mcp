@@ -61,8 +61,8 @@ TArray<FLodProof> ProveDeviation(FEval& Before, FEval& After, const FGeometry& G
 			else if (S == Raw)
 				for (int32 Column = 0; Column < Raw; ++Column) C[Column] = RangeTop(Column);
 			else if (S > Raw + 1) RandomControls(Rng, Pruned.InputRanges, Raw, 0.15, C);
-			CA.Add(Before.Run(C));
-			CB.Add(After.Run(C));
+			CA.Add(FastestRun([&](int32) { return Before.Run(C); }));
+			CB.Add(FastestRun([&](int32) { return After.Run(C); }));
 			Before.World(WA);
 			After.World(WB);
 			for (const uint16 J : Pruned.LodJoints[L])

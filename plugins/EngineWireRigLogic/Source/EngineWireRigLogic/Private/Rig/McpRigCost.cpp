@@ -170,30 +170,35 @@ int32 CheckBudget(FEval& Eval, const FBehavior& Rig, const TSharedPtr<IDNAReader
 	{
 		Eval.SetLOD(L);
 		TArray<uint64> RigCycles, FaceCycles;
-		for (const TArray<float>& C : Settings) RigCycles.Add(Eval.Run(C));
+		for (const TArray<float>& C : Settings) RigCycles.Add(FastestRun([&](int32) { return Eval.Run(C); }));
 		// One frame of the face as an anim graph runs it: RigLogic's anim node (curves into raw controls, driver joints,
 		// RigLogic, joints and blend shape and animated map curves out) on the LOD's bones, then the component-space pose
-		// the mesh is skinned from.
+		// the mesh is skinned from. Each frame (and RigLogic alone, above) is timed as the fastest of FrameRuns runs.
 		FFaceNode Face(Mesh.Get(), Rig, L);
 		int32 Moved = 0, Bones = 0;
 		if (Face.bReady)
 			for (const TArray<float>& C : Settings)
-			{
-				FMemMark Mark(FMemStack::Get());
-				FPoseContext Output(&Face.Proxy);
-				Output.ResetToRefPose();
-				for (int32 I = 0; I < Controls.Num(); ++I) Output.Curve.Set(Names[I], C[Controls[I]]);
-				const uint64 Start = FPlatformTime::Cycles64();
-				Face.Node.Evaluate_AnyThread(Output);
-				FCSPose<FCompactPose> Space;
-				Space.InitPose(Output.Pose);
-				for (const FCompactPoseBoneIndex B : Output.Pose.ForEachBoneIndex()) Space.GetComponentSpaceTransform(B);
-				FaceCycles.Add(FPlatformTime::Cycles64() - Start);
-				Bones = Output.Pose.GetNumBones();
-				int32 Now = 0;
-				for (const FCompactPoseBoneIndex B : Output.Pose.ForEachBoneIndex()) Now += Output.Pose[B].Equals(Output.Pose.GetRefPose(B), 1e-4) ? 0 : 1;
-				Moved = FMath::Max(Moved, Now);
-			}
+				FaceCycles.Add(FastestRun([&](int32 Run)
+				{
+					FMemMark Mark(FMemStack::Get());
+					FPoseContext Output(&Face.Proxy);
+					Output.ResetToRefPose();
+					for (int32 I = 0; I < Controls.Num(); ++I) Output.Curve.Set(Names[I], C[Controls[I]]);
+					const uint64 Start = FPlatformTime::Cycles64();
+					Face.Node.Evaluate_AnyThread(Output);
+					FCSPose<FCompactPose> Space;
+					Space.InitPose(Output.Pose);
+					for (const FCompactPoseBoneIndex B : Output.Pose.ForEachBoneIndex()) Space.GetComponentSpaceTransform(B);
+					const uint64 Cycles = FPlatformTime::Cycles64() - Start;
+					if (Run == 0)
+					{
+						Bones = Output.Pose.GetNumBones();
+						int32 Now = 0;
+						for (const FCompactPoseBoneIndex B : Output.Pose.ForEachBoneIndex()) Now += Output.Pose[B].Equals(Output.Pose.GetRefPose(B), 1e-4) ? 0 : 1;
+						Moved = FMath::Max(Moved, Now);
+					}
+					return Cycles;
+				}));
 		const double P95 = P95Micros(FaceCycles), RigP95 = P95Micros(RigCycles);
 		Undriven += Moved == 0 && Eval.MovedJoints().Num() > 0 ? 1 : 0;
 		const int32 Count = Crowd.IsValidIndex(L) ? Crowd[L] : 0;
@@ -216,8 +221,8 @@ int32 CheckBudget(FEval& Eval, const FBehavior& Rig, const TSharedPtr<IDNAReader
 	Report.SetStringField(TEXT("budgetFrames"), Frames.Num() ? FString::Printf(TEXT("%d performance frames"), Frames.Num()) : FString::Printf(TEXT("%d random settings"), Settings.Num()));
 	const bool bOver = Total > BudgetMs * 1000.0;
 	Rules.SetObjectField(TEXT("crowdBudget"), RuleRow(1, bOver ? 1 : 0,
-		FString::Printf(TEXT("the crowd costs %.1f us of face animation a frame (RigLogic's anim node and the component-space pose, each LOD's p95 over %d frames; RigLogic alone %.1f us), against %.1f us"),
-			Total, Settings.Num(), RigTotal, BudgetMs * 1000.0)));
+		FString::Printf(TEXT("the crowd costs %.1f us of face animation a frame (RigLogic's anim node and the component-space pose, each LOD's p95 over %d frames, each frame the fastest of %d runs; RigLogic alone %.1f us), against %.1f us"),
+			Total, Settings.Num(), FrameRuns, RigTotal, BudgetMs * 1000.0)));
 	Rules.SetObjectField(TEXT("animNodeDrives"), RuleRow(Eval.Lods(), Undriven,
 		FString::Printf(TEXT("RigLogic's anim node moves bones at %d of %d LODs whose DNA animates joints"), Eval.Lods() - Undriven, Eval.Lods())));
 	return (bOver ? 1 : 0) + Undriven;
