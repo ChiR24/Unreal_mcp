@@ -1,9 +1,11 @@
 // What a request passes before any method runs: the door it came through (the remote door answers sign-ins and holds
 // /mcp to a Bearer token; the local door refuses what a tunnel or proxy forwarded without the token), its path, CORS.
-// And the remote apps' share of sessions and notification streams: half of each, so this machine's clients keep theirs.
+// And the sessions it opens under their caps, with the remote apps' share of sessions and notification streams: half of
+// each, so this machine's clients keep theirs.
 #include "MCP/Transport/McpNativeTransportPrivate.h"
 
 #include "MCP/RemoteAccess/McpRemoteAccess.h"
+#include "MCP/Transport/McpNativeSessionAdmission.h"
 
 namespace
 {
@@ -17,39 +19,97 @@ bool FMcpNativeTransport::ForgetSessionLocked(const FString& SessionId)
 	return ActiveSessions.Remove(SessionId) > 0;
 }
 
-bool FMcpNativeTransport::MakeRoomForRemoteSessionLocked(const TSet<FString>& SessionsWithCallsInFlight, FString& OutEnded)
+FString FMcpNativeTransport::OpenSession(const FMcpCapabilityPrincipal& Caller, const FString& ClientRateKey,
+	const FString& ImplicitId, FString& OutError)
 {
-	int32 RemoteSessions = 0;
-	FString Oldest;
-	double OldestActivity = TNumericLimits<double>::Max();
-	for (const TPair<FString, double>& Entry : ActiveSessions)
+	// An open implicit session takes no new slot: reusing it is a request on it, so it is active now.
+	const auto ReuseLocked = [this, &ImplicitId, &Caller]()
 	{
-		const FMcpCapabilityPrincipal* Principal = SessionPrincipals.Find(Entry.Key);
-		if (!Principal || !Principal->bRemote)
+		double* LastActivity = ImplicitId.IsEmpty() ? nullptr : ActiveSessions.Find(ImplicitId);
+		if (LastActivity)
 		{
-			continue;
+			*LastActivity = FPlatformTime::Seconds();
+			SessionPrincipals.Add(ImplicitId, Caller);
 		}
-		++RemoteSessions;
-		if (!SessionsWithCallsInFlight.Contains(Entry.Key) && Entry.Value < OldestActivity)
+		return LastActivity != nullptr;
+	};
+
+	// Lock order: SessionMutex, released; then NotificationStreamsMutex and SSEConnectionsMutex one after the other
+	// (CollectSessionsWithLiveConnections); then SessionMutex again, with neither of them held. No two are ever held
+	// at once. The call admission number is read first: StreamToolCall lists a call in SSEConnections before it stamps
+	// its session's LastCallSeq under SessionMutex, so a call the listing below missed carries a number above this one,
+	// and admission treats its session as busy (refused, never replaced).
+	uint64 CallsBefore = 0;
+	{
+		FScopeLock Lock(&SessionMutex);
+		if (ReuseLocked())
 		{
-			Oldest = Entry.Key;
-			OldestActivity = Entry.Value;
+			return ImplicitId;
 		}
+		CallsBefore = CallAdmissions;
 	}
-	if (RemoteSessions < MaxRemoteSessions)
+	TSet<FString> Live;
+	TSet<FString> Calls;
+	CollectSessionsWithLiveConnections(Live);
+	CollectSessionsWithLiveConnections(Calls, false);
+
+	FString SessionId;
+	FMcpSessionAdmissionDecision Decision;
 	{
-		return true;
+		FScopeLock Lock(&SessionMutex);
+		if (ReuseLocked())
+		{
+			return ImplicitId;  // opened by a concurrent request meanwhile
+		}
+		const double Now = FPlatformTime::Seconds();
+		TArray<FMcpSessionSlot> Slots;
+		Slots.Reserve(ActiveSessions.Num());
+		for (const TPair<FString, double>& Entry : ActiveSessions)
+		{
+			FMcpSessionSlot& Slot = Slots.AddDefaulted_GetRef();
+			Slot.Id = Entry.Key;
+			Slot.LastActivity = Entry.Value;
+			if (const FSessionRateState* State = SessionRateStates.Find(Entry.Key))
+			{
+				Slot.InitializedAt = State->InitializationCompletedAt;
+				Slot.LastCallSeq = State->LastCallSeq;
+				Slot.bUsed = State->bHasClientActivity;
+			}
+			const FMcpCapabilityPrincipal* Principal = SessionPrincipals.Find(Entry.Key);
+			Slot.bRemote = Principal && Principal->bRemote;
+			Slot.bCallInFlight = Calls.Contains(Entry.Key);
+			Slot.bLive = Live.Contains(Entry.Key);
+		}
+		Decision = McpSessionAdmission::Decide(Slots, Caller.bRemote, CallsBefore, Now);
+		if (Decision.Result != EMcpSessionAdmission::Open)
+		{
+			OutError = Decision.Result == EMcpSessionAdmission::RemoteFull
+				? TEXT("Remote session limit reached: every session of the apps signed in from outside has a call running. Retry shortly.")
+				: TEXT("Native MCP session limit reached: every session is active or streaming. Close a session with HTTP DELETE "
+					"and its Mcp-Session-Id, or retry shortly.");
+			return FString();
+		}
+		if (!Decision.Replaced.IsEmpty())
+		{
+			ForgetSessionLocked(Decision.Replaced);
+			UE_LOG(LogMcpNativeTransport, Log, TEXT("%s (remaining: %d)"), Decision.bRemoteShare
+				? TEXT("Remote session ended at the remote apps' share") : TEXT("Session evicted at cap (idle slot reclaimed)"),
+				ActiveSessions.Num());
+		}
+		SessionId = ImplicitId.IsEmpty() ? FGuid::NewGuid().ToString() : ImplicitId;
+		ActiveSessions.Add(SessionId, Now);
+		FSessionRateState State;
+		State.ClientRateKey = ClientRateKey;
+		// An implicit session has no initialize to answer: it is ready as it opens.
+		State.InitializationCompletedAt = ImplicitId.IsEmpty() ? 0.0 : Now;
+		SessionRateStates.Add(SessionId, State);
+		SessionPrincipals.Add(SessionId, Caller);
 	}
-	if (Oldest.IsEmpty())
+	if (!Decision.Replaced.IsEmpty())
 	{
-		return false;
+		CloseSessionConnections(Decision.Replaced);
 	}
-	// A chat app opens a session per conversation and seldom ends one (and keeps a notification stream open on each):
-	// its oldest makes room for its newest.
-	ForgetSessionLocked(Oldest);
-	OutEnded = Oldest;
-	UE_LOG(LogMcpNativeTransport, Log, TEXT("Remote session ended at the remote apps' share (remaining: %d)"), ActiveSessions.Num());
-	return true;
+	return SessionId;
 }
 
 bool FMcpNativeTransport::RemoteStreamsFullLocked(const FNotificationStream& Opening) const

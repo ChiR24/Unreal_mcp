@@ -52,17 +52,8 @@ void FMcpNativeTransport::StreamToolCall(
 	Conn->Shape = Context.Shape;
 	Conn->Params = Context.Params;
 	bool bPendingLimitReached = false;
-	bool bSessionInvalid = false;
+	Conn->Principal = GetSessionPrincipal(SessionId).Identity; // before the call is visible: a task may outlive its session
 	{
-		FScopeLock SessionLock(&SessionMutex);
-		if (!ActiveSessions.Contains(SessionId))
-		{
-			bSessionInvalid = true;
-		}
-	}
-	if (!bSessionInvalid)
-	{
-		Conn->Principal = GetSessionPrincipal(SessionId).Identity; // before the call is visible: a task may outlive its session
 		FScopeLock ConnectionLock(&SSEConnectionsMutex);
 		int32 SessionPendingCount = 0;
 		for (const TPair<FString, TSharedPtr<FSSEConnection>>& Entry :
@@ -84,15 +75,38 @@ void FMcpNativeTransport::StreamToolCall(
 			SSEConnections.Add(RequestId, Conn);
 		}
 	}
+	// Listed above first, then admitted on its session here: OpenSession reads CallAdmissions before it lists the open
+	// calls, so a session that admits this call is either seen busy there (never replaced) or already ended, and then
+	// the call is refused below before anything is queued.
+	bool bSessionInvalid = false;
+	if (!bPendingLimitReached)
+	{
+		FScopeLock SessionLock(&SessionMutex);
+		FSessionRateState* State = ActiveSessions.Contains(SessionId) ? SessionRateStates.Find(SessionId) : nullptr;
+		if (State)
+		{
+			State->LastCallSeq = ++CallAdmissions;
+		}
+		bSessionInvalid = State == nullptr;
+	}
 	if (bSessionInvalid)
 	{
+		// A close that took the call off the list first (its session's) owns the socket and has closed it.
+		bool bOwned = false;
+		{
+			FScopeLock ConnectionLock(&SSEConnectionsMutex);
+			bOwned = SSEConnections.Remove(RequestId) > 0;
+		}
 		// Every exit that abandons the request must also release the ledger slot
 		// claimed for it. The ledger evicts only COMPLETED entries, so a slot
 		// left in-flight here is never reclaimed and that idempotency key
 		// answers IDEMPOTENCY_CONFLICT for the rest of the process lifetime.
 		McpSettleIdempotency(Conn->IdempotencySlot, false, nullptr);
 		Conn->IdempotencySlot.Reset();
-		SendSessionExpired(Id, ClientSocket, CorsOrigin);
+		if (bOwned)
+		{
+			SendSessionExpired(Id, ClientSocket, CorsOrigin);
+		}
 		return;
 	}
 	if (bPendingLimitReached)

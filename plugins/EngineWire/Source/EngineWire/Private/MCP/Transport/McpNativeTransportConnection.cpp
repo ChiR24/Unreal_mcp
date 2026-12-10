@@ -244,17 +244,15 @@ void FMcpNativeTransport::HandleConnection(FSocket* ClientSocket, bool bRemote)
 		}
 		// Every remote client arrives from the tunnel on 127.0.0.1: its own identity keeps its rate window apart.
 		ConnectionRemoteAddr = bRemote ? TEXT("remote:") + Caller.Identity : ConnectionRemoteAddr;
+		// The session opens bound to this request's principal.
 		FString ResponseBody = HandleInitialize(
-			Rpc.Params, Rpc.Id, NewSessionId, ConnectionRemoteAddr);
+			Rpc.Params, Rpc.Id, Caller, NewSessionId, ConnectionRemoteAddr);
 		if (NewSessionId.IsEmpty())
 		{
 			SendAndClose(ClientSocket, 429, TEXT("application/json"), ResponseBody, {},
 				HttpReq.Origin);
 			return;
 		}
-		// Bind the principal for the life of the session; every later request on
-		// this session is verified against it.
-		BindSessionPrincipal(NewSessionId, Caller);
 		TMap<FString, FString> Headers;
 		Headers.Add(TEXT("Mcp-Session-Id"), NewSessionId);
 		const bool bResponseSent = SendAndClose(

@@ -142,7 +142,7 @@ private:
 
 	// JSON-RPC method handlers (return response body string)
 	FString HandleInitialize(const TSharedPtr<FJsonObject>& Params,
-		const TSharedPtr<FJsonValue>& Id, FString& OutSessionId,
+		const TSharedPtr<FJsonValue>& Id, const FMcpCapabilityPrincipal& Caller, FString& OutSessionId,
 		const FString& ConnectionRemoteAddr);
 	// server/discover (MCP 2026-07-28): versions, capabilities, identity and instructions with no session.
 	FString HandleServerDiscover(const TSharedPtr<FJsonValue>& Id) const;
@@ -150,7 +150,8 @@ private:
 	// session per principal and door that is never shown to the client (Methods/McpNativeTransportModern.cpp).
 	void HandleModernRequest(FSocket* ClientSocket, const FParsedHttpRequest& HttpReq, const FMcpJsonRpcRequest& Rpc,
 		const FMcpCapabilityPrincipal& Caller);
-	FString EnsureModernSession(const FMcpCapabilityPrincipal& Caller);
+	// The implicit session's id, admitted by OpenSession when it is not open; empty with OutError when admission refused.
+	FString EnsureModernSession(const FMcpCapabilityPrincipal& Caller, FString& OutError);
 	// subscriptions/listen (2026-07-28): an SSE answer that stays open, acknowledged first, then told when ue://changes
 	// moves; resources/subscribe and unsubscribe (earlier versions) do the same on the session's GET stream. The
 	// keepalive thread sends the updates (SweepChangeNotifications); ListenEndFrame closes a listen at shutdown
@@ -222,13 +223,10 @@ private:
 		const FMcpReceiptContext& Context);
 
 	// Session validation
-	// Session principal. Bound once at initialize to the principal the request
-	// resolved, then re-verified on every later request so a client can never
-	// present one token at initialize and a different one afterwards, nor use
-	// the session through the other door. GetSessionPrincipal answers the
-	// request this thread serves with its own principal (FMcpNativeRequestScope),
-	// never with what a concurrent request on the same session stored.
-	void BindSessionPrincipal(const FString& SessionId, const FMcpCapabilityPrincipal& Caller);
+	// Session principal. Bound when the session opens (OpenSession) to the principal the request resolved, then
+	// re-verified on every later request so a client can never present one token at initialize and a different one
+	// afterwards, nor use the session through the other door. GetSessionPrincipal answers the request this thread
+	// serves with its own principal (FMcpNativeRequestScope), never with what a concurrent request stored.
 	FMcpCapabilityPrincipal GetSessionPrincipal(const FString& SessionId);
 	bool VerifySessionPrincipal(const FString& SessionId, const FMcpCapabilityPrincipal& Presented);
 
@@ -328,10 +326,6 @@ private:
 	std::atomic<int32> PendingAsyncWrites{0};  // tracks in-flight SSE progress/complete writes
 	std::atomic<double> LastGameThreadHeartbeat{0.0};  // GameThread cleanup pass timestamp; stale => modal/blocking op
 	static constexpr int32 MaxConcurrentConnections = 32;
-	static constexpr int32 MaxActiveSessions = 16;
-	// Apps signed in from outside this machine hold at most half the sessions, so they never take the slots this
-	// machine's own clients need (MakeRoomForRemoteSessionLocked).
-	static constexpr int32 MaxRemoteSessions = MaxActiveSessions / 2;
 	static constexpr int32 MaxPendingToolCalls = 16;
 	static constexpr int32 MaxPendingToolCallsPerSession = 4;
 
@@ -339,10 +333,14 @@ private:
 	TMap<FString, double> ActiveSessions;  // SessionId → LastActivityTime
 	/** Drops every per-session map entry; true when the session was active. Caller holds SessionMutex. */
 	bool ForgetSessionLocked(const FString& SessionId);
-	/** For a remote app's initialize: at MaxRemoteSessions, forgets the least recently active remote session with no
-	 *  call in flight (OutEnded: the caller closes its streams once SessionMutex is released); false when every remote
-	 *  session has a call in flight. Caller holds SessionMutex. */
-	bool MakeRoomForRemoteSessionLocked(const TSet<FString>& SessionsWithCallsInFlight, FString& OutEnded);
+	// Admits a session for Caller under the caps (McpSessionAdmission::Decide) and binds Caller to it in the same
+	// SessionMutex hold, so it counts as what it is from the start. ImplicitId: an implicit session, reused while open
+	// (no new slot). Returns the session id, or empty with OutError. Called without SessionMutex held: it takes it, and
+	// the collection mutexes between (McpNativeTransportAdmission.cpp).
+	FString OpenSession(const FMcpCapabilityPrincipal& Caller, const FString& ClientRateKey, const FString& ImplicitId,
+		FString& OutError);
+	// tools/call admissions so far (StreamToolCall stamps each on its session's LastCallSeq). Guarded by SessionMutex.
+	uint64 CallAdmissions = 0;
 	// SessionId → bound principal. The presented token is never stored here.
 	TMap<FString, FMcpCapabilityPrincipal> SessionPrincipals;
 	using FSessionRateState = FMcpNativeSessionRateState;
@@ -352,15 +350,6 @@ private:
 	mutable FCriticalSection SessionMutex;
 
 	static constexpr double SessionTimeoutSeconds = 3600.0;  // 1 hour
-	static constexpr double AbandonedSessionGraceSeconds = 5.0;
-	// Second-tier reclaim threshold at the session cap. Eviction used to accept
-	// ONLY never-used sessions, so once MaxActiveSessions clients had each made
-	// a single request, initialize hard-failed for every new client until the
-	// 1-hour inactivity timer reclaimed a slot — a client that exits without
-	// DELETE (crash, Ctrl-C, container stop) held its slot for the full hour.
-	// A session idle this long with no live SSE or notification stream has no
-	// work to lose, so it is reclaimable well before the inactivity timeout.
-	static constexpr double IdleSessionReclaimSeconds = 120.0;
 	static constexpr double SessionRateWindowSeconds = 60.0;
 	static constexpr int32 MaxClientRequestsPerMinute = 600;
 	static constexpr int32 MaxClientToolCallsPerMinute = 120;

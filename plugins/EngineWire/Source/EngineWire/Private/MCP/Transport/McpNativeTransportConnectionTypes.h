@@ -43,6 +43,8 @@ struct FMcpNativeSessionRateState
 	double InitializationCompletedAt = 0.0;
 	bool bHasClientActivity = false;
 	FString ClientRateKey;
+	// The admission number of its latest tools/call (FMcpNativeTransport::CallAdmissions), set under SessionMutex.
+	uint64 LastCallSeq = 0;
 };
 struct FMcpNativeClientRateState
 {

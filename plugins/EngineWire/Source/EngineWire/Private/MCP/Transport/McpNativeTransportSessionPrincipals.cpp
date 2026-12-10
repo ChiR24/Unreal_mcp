@@ -1,5 +1,5 @@
-// The principal each native session acts as: bound at initialize to the principal that request resolved, checked on
-// every later request so a session never changes hands or doors, and refreshed so a narrowed profile takes
+// The principal each native session acts as: bound when the session opens to the principal its first request resolved,
+// checked on every later request so a session never changes hands or doors, and refreshed so a narrowed profile takes
 // effect at once. A request itself always acts as the principal it resolved (FMcpNativeRequestScope).
 #include "MCP/Transport/McpNativeTransportPrivate.h"
 #include "MCP/Execute/McpNativeGatewayAuthorization.h"
@@ -35,16 +35,6 @@ const FMcpCapabilityPrincipal* FMcpNativeRequestScope::Find(const FString& Sessi
 	return nullptr;
 }
 
-void FMcpNativeTransport::BindSessionPrincipal(const FString& SessionId, const FMcpCapabilityPrincipal& Caller)
-{
-	if (SessionId.IsEmpty())
-	{
-		return;
-	}
-	FScopeLock Lock(&SessionMutex);
-	SessionPrincipals.Add(SessionId, Caller);
-}
-
 FMcpCapabilityPrincipal FMcpNativeTransport::GetSessionPrincipal(const FString& SessionId)
 {
 	// The request this thread serves on that session: its own authority, door included. A concurrent request on the
@@ -66,8 +56,8 @@ bool FMcpNativeTransport::VerifySessionPrincipal(
 {
 	FScopeLock Lock(&SessionMutex);
 	FMcpCapabilityPrincipal* Bound = SessionPrincipals.Find(SessionId);
-	// A session with no bound principal predates binding or was already torn
-	// down; session validation owns that case, so this gate stays out of it.
+	// A session with no bound principal is not open (every open session is bound as it opens); session validation
+	// owns that case, so this gate stays out of it.
 	if (!Bound)
 	{
 		return true;
