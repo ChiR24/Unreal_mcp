@@ -32,3 +32,9 @@ inline constexpr const TCHAR* McpGeometryScriptMissingCode = TEXT("GEOMETRYSCRIP
 inline constexpr const TCHAR* McpGeometryScriptMissing =
     TEXT("This action needs the GeometryScripting plugin (Geometry Script), which is not enabled or not loaded in this editor. "
          "Enable it in Edit > Plugins and restart the editor. Nothing was changed.");
+
+// The same, as the reason a compiler's solid cannot be made (SOLID_UNAVAILABLE): the domain packs link none of Geometry
+// Script, so they load where the plugin is off, and each asks McpGeometryScriptReady before core's mesh reads and writes.
+inline constexpr const TCHAR* McpGeometryScriptOffReason =
+    TEXT("the GeometryScripting plugin (Geometry Script), which the spatial core's mesh reads and writes go through, is not enabled or "
+         "not loaded in this editor (enable it in Edit > Plugins and restart the editor)");

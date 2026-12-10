@@ -59,6 +59,11 @@ UTexture2D* CreateEmptyTexture(const FString& PackagePath, const FString& Textur
     // A texture loaded to be refilled may still be building from the call that made it: PreEditChange waits for that
     // build, as the engine asks before any change to a texture.
     NewTexture->PreEditChange(nullptr);
+    // A texture just loaded, or one whose build PreEditChange waited for, still has its resource made on the render
+    // thread from these mips. Emptying them under that read took the editor down ("index 3 into an array of size 1"
+    // when a 1024x512 capture texture was refilled at 2048x1024). Releasing the resource waits for it first, as the
+    // engine itself does before platform data changes.
+    NewTexture->ReleaseResource();
 
     if (!NewTexture->GetPlatformData())
     {
@@ -111,6 +116,7 @@ bool UpdateTextureBGRA8(UTexture2D* Texture, int32 Width, int32 Height, const TA
     // the texture shows them before that build. The build CreateEmptyTexture waited for can leave no mip (seen right after
     // an editor start, its texture builds short of memory), and refusing then failed a gradient and left the asset made.
     Texture->Source.Init(Width, Height, 1, 1, TSF_BGRA8, Pixels.GetData());
+    Texture->ReleaseResource(); // the build waited for above may have queued a resource made from mip 0 (see CreateEmptyTexture)
     if (FTexturePlatformData* PlatformData = Texture->GetPlatformData(); PlatformData && PlatformData->Mips.Num() > 0)
     {
         FTexture2DMipMap& Mip = PlatformData->Mips[0];
