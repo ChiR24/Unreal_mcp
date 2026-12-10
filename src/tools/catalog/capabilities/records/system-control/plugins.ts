@@ -231,7 +231,9 @@ export const PLUGIN_RECORDS: readonly CapabilityRecordSource[] = [
     effect: 'write',
     costLatency: 'interactive',
     dispatchAction: 'system_control',
-    exampleInput: { action: 'disable_plugin', pluginName: 'ChaosVehiclesPlugin' },
-    exampleOutput: { success: true, enabled: false, restartRequired: true },
+    // EngineWire.uplugin lists ChaosVehiclesPlugin, so disabling it is refused PLUGIN_STILL_NEEDED: the example is an
+    // engine plugin nothing loaded lists, off by default and safe to turn off again.
+    exampleInput: { action: 'disable_plugin', pluginName: 'OnlineSubsystemEOS' },
+    exampleOutput: { success: true, pluginName: 'OnlineSubsystemEOS', enabled: false, changed: true, restartRequired: true },
   }),
 ];
