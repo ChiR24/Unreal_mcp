@@ -10,6 +10,7 @@
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Core/Requests/McpUndoLedger.h"
 #include "Core/Security/McpPrequeueGate.h"
+#include "Core/Security/McpReplyScope.h"
 #include "Core/Security/McpWriteBarrier.h"
 #include "Core/Subsystem/EngineWireSubsystemResponseEnrichment.h"
 #include "Domains/ControlActor/Placement/Audit/McpChangeWatch.h"
@@ -43,10 +44,7 @@ void UEngineWireSubsystem::BroadcastAutomationEvent(const TSharedPtr<FJsonObject
 {
     if (!Event.IsValid())
     {
-        UE_LOG(
-            LogEngineWireSubsystem,
-            Warning,
-            TEXT("Automation event broadcast skipped because the event object was invalid"));
+        UE_LOG(LogEngineWireSubsystem, Warning, TEXT("Automation event broadcast skipped because the event object was invalid"));
         return;
     }
 
@@ -83,6 +81,9 @@ void UEngineWireSubsystem::SendAutomationResponse(
     ERequestOrigin Origin)
 {
     using namespace EngineWireSubsystemResponse;
+    // A path-restricted caller's reply is read on the game thread, where content can be looked up (McpReplyScope).
+    if (McpReplyScope::MovedToGameThread(RequestId, [Self = TWeakObjectPtr<UEngineWireSubsystem>(this), TargetSocket, RequestId, bSuccess, Message, Result, ErrorCode, Origin]()
+        { if (Self.IsValid()) { Self->SendAutomationResponse(TargetSocket, RequestId, bSuccess, Message, Result, ErrorCode, Origin); } })) { return; }
     // A batch running this handler in-process wants the reply as data, not on a wire. A script awaiting a step that
     // answers later also learns whether it came inside a request's brackets (what made it was attributed) and the errors
     // the engine logged in them, and the warnings when those brackets are its own: in its script's, the script's reply
@@ -115,6 +116,7 @@ void UEngineWireSubsystem::SendAutomationResponse(
     // that succeeded keeps the burn, so replay protection is unchanged.
     if (bSuccess) { McpPrequeueGate::ForgetConsentForRequest(RequestId); }
     else { McpPrequeueGate::RefundConsentForRequest(RequestId); }
+    const TOptional<FMcpCapabilityPrincipal> HeldCaller = McpReplyScope::HeldCaller(RequestId);
     McpPrequeueGate::ForgetRequestPrincipal(RequestId);
 
     FString EffectiveMessage = Message;
@@ -191,6 +193,8 @@ void UEngineWireSubsystem::SendAutomationResponse(
         FScopeLock Lock(&ErrorCaptureMutex);
         McpAppendPieRefusalHint(EffectiveMessage, bProcessingAutomationRequest && GEditor && GEditor->PlayWorld, CurrentErrorCapture.ErrorMessages);
     }
+    // What a path-restricted caller is told stays inside its paths, whatever the handler and the enrichment above put in.
+    if (HeldCaller) { McpReplyScope::Confine(*HeldCaller, RequestId, EffectiveMessage, EffectiveResult); }
 
     // The registry wins over CurrentRequestOrigin because it is the only source
     // still true for a DEFERRED reply: ProcessAutomationRequest's ON_SCOPE_EXIT

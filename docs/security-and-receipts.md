@@ -199,6 +199,22 @@ leaves the prefixes (`recompile_struct` with a user of the struct elsewhere),
 and `save_all` leaves another prefix's dirty packages unsaved, counted but not
 named.
 
+What a path-restricted caller is told is held to its prefixes as well, on both
+routes (`McpReplyScope`, in the one funnel every reply leaves through, after the
+funnel's own additions such as `worldName`). A reply can name content the
+request never pointed at: a listing or audit of the whole project, the world the
+call ran in, a reference held by the caller's own content. Each value is read
+for what it is: every `/`-rooted content path in it, whole, in export text, a
+type spec, prose or a JSON key, is judged by its package (a Play In Editor copy
+by its map, an actor's own file by its level's map). A list entry that names
+content outside the prefixes is left out whole, so nothing else it says goes
+either; a field keyed by such a path is left out; anywhere else the path, with
+any sub-object after it, becomes `[outside this caller's paths]`. Content inside
+the prefixes, the engine's own, the folders above a prefix (`/Game`) and what the
+request itself named stay, and a reply that lost anything says so in its
+`warnings`. A path whose canonical form cannot be trusted (`..`) counts as
+outside.
+
 A file a caller places on disk (a report, a screenshot, a thumbnail, a snapshot,
 a heightmap, an exported object, capture passes) is resolved by
 `McpResolveProjectFilePath`: inside the project, no device name, no link on the

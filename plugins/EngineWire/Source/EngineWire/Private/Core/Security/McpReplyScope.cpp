@@ -1,0 +1,144 @@
+#include "Core/Security/McpReplyScope.h"
+
+#include "Core/Security/McpPrequeueGate.h"
+#include "Core/Security/McpReplyJudge.h"
+#include "Foundation/BridgeHelpers/Security/McpAssetPathCanonical.h"
+#include "Foundation/BridgeHelpers/Security/McpContentReference.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsResponses.h"
+#include "Foundation/McpCapabilityPrincipal.h"
+
+#include "Async/Async.h"
+
+namespace McpReplyScope
+{
+const TCHAR* const Placeholder = TEXT("[outside this caller's paths]");
+
+namespace
+{
+constexpr int32 MaxKeptRequests = 256;
+constexpr int32 MaxNamedPerRequest = 512;
+constexpr int32 MaxNamedDepth = 32;
+
+// What each open request named, as its caller wrote it, oldest first (game thread only).
+TMap<FString, TSet<FString>> GNamed;
+TArray<FString> GOrder;
+
+// The packages Text names as the request's handlers read it: each rooted path in it, and each relative piece rooted the
+// way a handler roots one (Props/Crate under /Game, Engine/X at its mount).
+void AddNamed(const FString& Text, TSet<FString>& Named)
+{
+	const FString Value = McpContentReference::UnwrapExportText(Text);
+	for (const FString& Rooted : McpContentReference::EmbeddedRootedPaths(Value))
+	{
+		const FString Package = McpReplyJudge::PackageOf(Rooted);
+		if (!Package.IsEmpty() && Named.Num() < MaxNamedPerRequest)
+		{
+			Named.Add(Package);
+		}
+	}
+	for (const FString& Piece : McpContentReference::ListPieces(Value))
+	{
+		const FString Package = McpContentReference::IsPathShaped(Piece) && Piece.Contains(TEXT("/")) && !Piece.StartsWith(TEXT("/"))
+			? McpReplyJudge::PackageOf(McpRootedContentPath(Piece)) : FString();
+		if (!Package.IsEmpty() && Named.Num() < MaxNamedPerRequest)
+		{
+			Named.Add(Package);
+		}
+	}
+}
+
+void AddNamed(const TSharedPtr<FJsonValue>& Value, TSet<FString>& Named, int32 Depth)
+{
+	if (!Value.IsValid() || Depth > MaxNamedDepth)
+	{
+		return;
+	}
+	if (Value->Type == EJson::String)
+	{
+		AddNamed(Value->AsString(), Named);
+	}
+	else if (Value->Type == EJson::Array)
+	{
+		for (const TSharedPtr<FJsonValue>& Each : Value->AsArray())
+		{
+			AddNamed(Each, Named, Depth + 1);
+		}
+	}
+	else if (Value->Type == EJson::Object && Value->AsObject().IsValid())
+	{
+		for (const auto& Field : Value->AsObject()->Values)
+		{
+			AddNamed(FString(*Field.Key), Named);
+			AddNamed(Field.Value, Named, Depth + 1);
+		}
+	}
+}
+} // namespace
+
+void Remember(const FString& RequestId, const TSharedPtr<FJsonObject>& Payload)
+{
+	if (RequestId.IsEmpty() || !Payload.IsValid())
+	{
+		return;
+	}
+	TSet<FString> Named;
+	AddNamed(MakeShared<FJsonValueObject>(Payload), Named, 0);
+	if (GOrder.Num() >= MaxKeptRequests && !GNamed.Contains(RequestId))
+	{
+		GNamed.Remove(GOrder[0]);
+		GOrder.RemoveAt(0);
+	}
+	GOrder.Remove(RequestId);
+	GOrder.Add(RequestId);
+	GNamed.Add(RequestId, MoveTemp(Named));
+}
+
+TOptional<FMcpCapabilityPrincipal> HeldCaller(const FString& RequestId)
+{
+	FMcpCapabilityPrincipal Caller;
+	if (McpPrequeueGate::FindRequestPrincipal(RequestId, Caller) && Caller.IsPathRestricted())
+	{
+		return Caller;
+	}
+	return {};
+}
+
+bool MovedToGameThread(const FString& RequestId, TFunction<void()> Send)
+{
+	if (IsInGameThread() || !HeldCaller(RequestId))
+	{
+		return false;
+	}
+	AsyncTask(ENamedThreads::GameThread, MoveTemp(Send));
+	return true;
+}
+
+bool Confine(const FMcpCapabilityPrincipal& Principal, const FString& RequestId, FString& Message,
+             TSharedPtr<FJsonObject>& Result)
+{
+	TSet<FString> Named;
+	if (TSet<FString>* Kept = GNamed.Find(RequestId))
+	{
+		Named = MoveTemp(*Kept);
+		GNamed.Remove(RequestId);
+		GOrder.Remove(RequestId);
+	}
+	const McpCapabilityPrincipal::FActiveRequestScope Scope(&Principal);
+	McpReplyJudge::FJudge Judge(Principal, Named);
+	uint8 Reach = McpReplyJudge::ReachNone;
+	int32 InMessage = 0;
+	Message = Judge.Text(Message, Reach, InMessage);
+	const McpReplyJudge::FOut Out = Judge.Object(Result, 0);
+	if (Out.Replaced + Out.Omitted == 0)
+	{
+		return InMessage > 0;
+	}
+	// Rebuilt above wherever it lost anything, so the warning goes on the reply's own copy.
+	Result = Out.Object;
+	McpHandlerUtils::AppendWarning(Result, FString::Printf(
+		TEXT("This reply was held to the paths this caller may use: %d entr%s naming other content left out, %d path%s replaced with %s."),
+		Out.Omitted, Out.Omitted == 1 ? TEXT("y") : TEXT("ies"), Out.Replaced, Out.Replaced == 1 ? TEXT("") : TEXT("s"),
+		Placeholder));
+	return true;
+}
+} // namespace McpReplyScope

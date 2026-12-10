@@ -93,7 +93,8 @@ Every domain that touches properties funnels through it.
   plugins): path rooting (`McpClassifyProjectPath`), `McpLoadAsset`, `McpLoadCanonicalAsset`, `ResolveAssetPath`,
   `LoadBlueprintAsset` and the class, struct and enum lookups of `McpClassResolve.h` pass over the rest as absent.
 - `BridgeHelpers/Security/McpContentReference.h`: one string read as content (export text unwrapped, the paths a
-  type spec, list or command holds, list pieces), shared by the pre-queue scan and `Core/Security/McpResolvedPaths`.
+  type spec, list or command holds, where each is written, list pieces), shared by the pre-queue scan,
+  `Core/Security/McpResolvedPaths` and the reply confinement (`Core/Security/McpReplyJudge`).
 - `BridgeHelpers/Properties/McpPropRefGuard.h`: both property writers (`ApplyJsonValueToProperty`, the reflection
   one) put a property back and refuse when a write adds a reference outside a path-restricted caller's paths and the
   engine's own (a struct's export text or JSON, a container element, a soft path), following a redirector's chain.

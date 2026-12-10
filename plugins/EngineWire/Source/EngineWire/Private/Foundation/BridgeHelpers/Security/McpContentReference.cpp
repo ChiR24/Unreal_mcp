@@ -38,13 +38,16 @@ FString CutKindPrefix(const FString& Token)
 	return Token.Mid(Colon + 1);
 }
 
-void AddRooted(const FString& Raw, TArray<FString>& Out, TSet<FString>& Seen)
+// The content path a token of a longer value names, or "": a type spec's kind cut (OutSkip counts what was cut), a
+// sub-object and a trailing '.' or '/' dropped.
+FString RootedIn(const FString& Raw, int32& OutSkip)
 {
 	FString Token = CutKindPrefix(Raw);
+	OutSkip = Raw.Len() - Token.Len();
 	// A URL's or a network share's double separator is not a content path, whichever slash it is written with.
 	if (Token.Len() < 2 || (Token[0] != TEXT('/') && Token[0] != TEXT('\\')) || Token[1] == TEXT('/') || Token[1] == TEXT('\\'))
 	{
-		return;
+		return FString();
 	}
 	int32 SubObject = INDEX_NONE;
 	if (Token.FindChar(TEXT(':'), SubObject))
@@ -59,18 +62,27 @@ void AddRooted(const FString& Raw, TArray<FString>& Out, TSet<FString>& Seen)
 	McpNormalizeSlashes(Probe);
 	if (Probe.Equals(TEXT("/Script"), ESearchCase::IgnoreCase) || Probe.StartsWith(TEXT("/Script/"), ESearchCase::IgnoreCase))
 	{
-		return;
+		return FString();
 	}
-	if (!McpIsUnrealRootedCandidate(Token))
+	return McpIsUnrealRootedCandidate(Token) ? Token : FString();
+}
+
+// Each token of Value, as start and length: the runs between breaks.
+template <typename FnType>
+void ForEachToken(const FString& Value, FnType&& Visit)
+{
+	int32 Start = 0;
+	for (int32 Index = 0; Index <= Value.Len(); ++Index)
 	{
-		return;
-	}
-	// A set beside the ordered list: a search of the list per path was quadratic in a long script or comment.
-	bool bSeen = false;
-	Seen.Add(Token, &bSeen);
-	if (!bSeen)
-	{
-		Out.Add(Token);
+		if (Index < Value.Len() && !IsTokenBreak(Value[Index]))
+		{
+			continue;
+		}
+		if (Index > Start)
+		{
+			Visit(Start, Index - Start);
+		}
+		Start = Index + 1;
 	}
 }
 } // namespace
@@ -99,21 +111,43 @@ FString UnwrapExportText(const FString& Value)
 TArray<FString> EmbeddedRootedPaths(const FString& Value)
 {
 	TArray<FString> Paths;
+	// A set beside the ordered list: a search of the list per path was quadratic in a long script or comment.
 	TSet<FString> Seen;
-	int32 Start = 0;
-	for (int32 Index = 0; Index <= Value.Len(); ++Index)
+	ForEachToken(Value, [&](int32 Start, int32 Len)
 	{
-		if (Index < Value.Len() && !IsTokenBreak(Value[Index]))
+		int32 Skip = 0;
+		const FString Path = RootedIn(Value.Mid(Start, Len), Skip);
+		bool bSeen = false;
+		if (!Path.IsEmpty())
 		{
-			continue;
+			Seen.Add(Path, &bSeen);
 		}
-		if (Index > Start)
+		if (!Path.IsEmpty() && !bSeen)
 		{
-			AddRooted(Value.Mid(Start, Index - Start), Paths, Seen);
+			Paths.Add(Path);
 		}
-		Start = Index + 1;
-	}
+	});
 	return Paths;
+}
+
+TArray<FRootedSpan> RootedPathSpans(const FString& Value)
+{
+	TArray<FRootedSpan> Spans;
+	ForEachToken(Value, [&](int32 Start, int32 Len)
+	{
+		int32 Skip = 0;
+		FString Path = RootedIn(Value.Mid(Start, Len), Skip);
+		int32 End = Start + Len;
+		while (End > Start + Skip + 1 && (Value[End - 1] == TEXT('.') || Value[End - 1] == TEXT('/')))
+		{
+			--End;
+		}
+		if (!Path.IsEmpty())
+		{
+			Spans.Add({Start + Skip, End - Start - Skip, MoveTemp(Path)});
+		}
+	});
+	return Spans;
 }
 
 TArray<FString> ListPieces(const FString& Value)
