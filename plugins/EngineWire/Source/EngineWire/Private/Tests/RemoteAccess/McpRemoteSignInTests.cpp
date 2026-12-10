@@ -1,8 +1,8 @@
 // McpRemoteSignInTests.cpp — the remote-access authorization server's sign-in, as an app goes through it: a sign-in
 // approved with the owner's choice, its one-time code exchanged with PKCE S256 for tokens bound to the editor's
 // address, the access token standing for a remote principal with that choice, and refresh tokens rotating (a spent
-// one coming back ends the sign-in). Each case names its own client id and signs its grants out at the end, so apps
-// the owner signed in are untouched.
+// one coming back ends the sign-in). Each case runs on a store of its own (McpRemoteStore::FTestScope), so the apps
+// and links the owner has are never seen, evicted or signed out.
 
 #include "MCP/RemoteAccess/McpRemoteConfig.h"
 #include "MCP/RemoteAccess/OAuth/McpRemoteStore.h"
@@ -62,17 +62,6 @@ bool HasGrantFor(const FString& ClientId)
 {
 	return McpRemoteStore::ListGrants().ContainsByPredicate([&ClientId](const FMcpRemoteGrant& Grant) { return Grant.ClientId == ClientId; });
 }
-
-void SignOutClient(const FString& ClientId)
-{
-	for (const FMcpRemoteGrant& Grant : McpRemoteStore::ListGrants())
-	{
-		if (Grant.ClientId == ClientId)
-		{
-			McpRemoteStore::RevokeGrant(Grant.Id);
-		}
-	}
-}
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
@@ -84,6 +73,7 @@ bool FMcpRemoteSignInCodeTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
 	using namespace McpRemoteSignInTest;
+	const McpRemoteStore::FTestScope Isolated;
 	const FString Client = NewClientId();
 	const FString Resource = TEXT("https://editor.example.test/mcp");
 	FMcpRemoteTokens Tokens;
@@ -120,7 +110,6 @@ bool FMcpRemoteSignInCodeTest::RunTest(const FString& Parameters)
 		McpRemoteStore::RedeemCode(Code, Client, Redirect, RfcVerifier, Resource, Tokens, Error)))
 	{
 		AddError(Error);
-		SignOutClient(Client);
 		return false;
 	}
 	TestTrue(TEXT("an access token"), Tokens.AccessToken.StartsWith(TEXT("ewa_")));
@@ -144,7 +133,6 @@ bool FMcpRemoteSignInCodeTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("its second use is named"), Error.Contains(TEXT("already used")));
 	TestFalse(TEXT("and signs that app out"), McpRemoteStore::ResolveAccess(Tokens.AccessToken, Resource).bAuthenticated);
 	TestFalse(TEXT("its grant is gone"), HasGrantFor(Client));
-	SignOutClient(Client);
 	return true;
 }
 
@@ -157,6 +145,7 @@ bool FMcpRemoteSignInRefreshTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
 	using namespace McpRemoteSignInTest;
+	const McpRemoteStore::FTestScope Isolated;
 	const FString Client = NewClientId();
 	FMcpRemoteTokens First;
 	FMcpRemoteTokens Next;
@@ -204,7 +193,6 @@ bool FMcpRemoteSignInRefreshTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("and the sign-in ends for both holders"), HasGrantFor(Client));
 	TestFalse(TEXT("its newest refresh token with it"), McpRemoteStore::Refresh(Narrow.RefreshToken, Client, Resource, {}, Reused, Error));
 	TestFalse(TEXT("and its access token"), McpRemoteStore::ResolveAccess(Narrow.AccessToken, Resource).bAuthenticated);
-	SignOutClient(Client);
 	return true;
 }
 
@@ -217,6 +205,7 @@ bool FMcpRemoteSignInLinkTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
 	using namespace McpRemoteSignInTest;
+	const McpRemoteStore::FTestScope Isolated;
 	TestTrue(TEXT("a link that allows nothing is not made"), McpRemoteStore::CreateLink(FMcpRemoteChoice(), 600).IsEmpty());
 
 	const FString Code = McpRemoteStore::CreateLink(ReadWriteIn(TEXT("/Game/LinkTest")), 600);

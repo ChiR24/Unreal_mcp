@@ -107,3 +107,50 @@ namespace McpRemoteStore
 	/** Folder prefixes typed by the owner, cleaned: each /Root/... with letters, digits, _ and -; invalid ones dropped. */
 	TArray<FString> CleanPaths(const FString& Typed);
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+namespace McpRemoteStoreDetail
+{
+	struct FState;
+}
+
+namespace McpRemoteStore
+{
+	/** A store of a test's own: none of the owner's sign-ins, links or grants, and its grants file in a new folder under
+	 *  the automation transient directory, removed with it. FTestScope puts it in place of the owner's. */
+	class FTestStore
+	{
+	public:
+		FTestStore();
+		~FTestStore();
+		/** Forgets all it holds in memory, as an editor restart does: the next call reads its grants file again. */
+		void Restart();
+		/** While blocked, the grants file cannot be written (a folder holds its temporary file's name) but can be deleted. */
+		void BlockSaving(bool bBlocked);
+		FString GrantsFile() const;
+		McpRemoteStoreDetail::FState& Get() const;
+
+	private:
+		TUniquePtr<McpRemoteStoreDetail::FState> State;
+		FString Folder;
+	};
+
+	/** While it lives, the store calls this thread makes use Store instead of the owner's, which is back when it ends,
+	 *  however the test returns. Other threads (the remote door's) keep the owner's meanwhile. A test that spans frames
+	 *  keeps one FTestStore and opens a scope for each step. */
+	class FTestScope
+	{
+	public:
+		FTestScope();
+		explicit FTestScope(TSharedRef<FTestStore> InStore);
+		~FTestScope();
+		UE_NONCOPYABLE(FTestScope);
+
+		FTestStore& GetStore() const { return *Store; }
+
+	private:
+		TSharedRef<FTestStore> Store;
+		FTestStore* Previous = nullptr;
+	};
+}
+#endif

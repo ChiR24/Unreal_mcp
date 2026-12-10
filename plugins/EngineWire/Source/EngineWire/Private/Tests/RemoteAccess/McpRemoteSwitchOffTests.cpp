@@ -127,6 +127,10 @@ bool FMcpRemoteSwitchOffLinksTest::RunTest(const FString& Parameters)
 		AddInfo(TEXT("Remote access is not on here, so it cannot be switched off and on."));
 		return true;
 	}
+	// The links live in a store of the test's own, in place of the owner's on this thread for each step: switching off
+	// here ends the test's link, and the owner's links stay as they were.
+	const TSharedRef<McpRemoteStore::FTestStore> Store = MakeShared<McpRemoteStore::FTestStore>();
+	const McpRemoteStore::FTestScope Isolated(Store);
 	FMcpRemoteChoice Choice;
 	Choice.Scopes = { TEXT("read") };
 	const FString Code = McpRemoteStore::CreateLink(Choice, 300);
@@ -144,7 +148,8 @@ bool FMcpRemoteSwitchOffLinksTest::RunTest(const FString& Parameters)
 	GetMutableDefault<UEngineWireRemoteAccessSettings>()->bAllowRemoteClients = false;
 	McpRemoteConfig::NoteSettingsEdited();
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(3.0f));
-	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Code, Port, Authority, bDoorUp]() {
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Store, Code, Port, Authority, bDoorUp]() {
+		const McpRemoteStore::FTestScope Step(Store);
 		if (bDoorUp)
 		{
 			TestFalse(TEXT("switched off, the door answers no one"), McpDoorAnswers(Port, Authority));
@@ -155,7 +160,8 @@ bool FMcpRemoteSwitchOffLinksTest::RunTest(const FString& Parameters)
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(3.0f));
-	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Code, Port, Authority, bDoorUp]() {
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Store, Code, Port, Authority, bDoorUp]() {
+		const McpRemoteStore::FTestScope Step(Store);
 		TestTrue(TEXT("remote access is on again"), McpRemoteConfig::Get().bEnabled);
 		if (bDoorUp)
 		{
@@ -164,7 +170,6 @@ bool FMcpRemoteSwitchOffLinksTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("and the old link stays ended"), McpRemoteStore::PeekLink(Code));
 		const FString Fresh = McpRemoteStore::CreateLink(FMcpRemoteChoice{ { TEXT("read") }, {} }, 60);
 		TestTrue(TEXT("while a new link works"), McpRemoteStore::PeekLink(Fresh));
-		McpRemoteStore::ClearLinks();
 		return true;
 	}));
 	return true;

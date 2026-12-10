@@ -46,6 +46,7 @@ namespace McpRemoteStoreDetail
 	{
 		FCriticalSection Mutex;
 		bool bLoaded = false;
+		FString FilePath;                      // the grants file; empty: Saved/MCP/remote-access.json
 		TExactMap<FMcpRemotePending> Pending;  // by id
 		TExactMap<FCode> Codes;                // by SHA-256 of the code
 		TExactMap<FAccess> Access;             // by SHA-256 of the token
@@ -54,7 +55,12 @@ namespace McpRemoteStoreDetail
 		TArray<double> OwnerFailures;
 	};
 
+	/** The owner's state, or the test store an FTestScope put in its place on this thread. */
 	FState& State();
+#if WITH_DEV_AUTOMATION_TESTS
+	/** The test store in place of the owner's on this thread; null outside an FTestScope. */
+	McpRemoteStore::FTestStore*& TestStoreSlot();
+#endif
 
 	inline int64 UnixNow()
 	{

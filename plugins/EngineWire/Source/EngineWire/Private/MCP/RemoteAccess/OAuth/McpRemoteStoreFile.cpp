@@ -1,4 +1,5 @@
-// The grants file (Saved/MCP/remote-access.json) the store reads once and writes after each change to a grant.
+// The grants file (Saved/MCP/remote-access.json, or a test store's own) the store reads once and writes after each
+// change to a grant.
 #include "MCP/RemoteAccess/OAuth/McpRemoteStorePrivate.h"
 
 #include "Dom/JsonObject.h"
@@ -14,9 +15,9 @@ namespace
 {
 constexpr int32 MaxGrantsKept = 256;
 
-FString GrantsFilePath()
+FString GrantsFilePath(const FState& S)
 {
-	return FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("MCP"), TEXT("remote-access.json"));
+	return S.FilePath.IsEmpty() ? FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("MCP"), TEXT("remote-access.json")) : S.FilePath;
 }
 
 TArray<TSharedPtr<FJsonValue>> JsonStrings(const TArray<FString>& In)
@@ -87,8 +88,14 @@ bool GrantOf(const FJsonObject& Object, FMcpRemoteGrant& Out)
 
 FState& State()
 {
-	static FState Instance;
-	return Instance;
+	static FState Owner;
+#if WITH_DEV_AUTOMATION_TESTS
+	if (McpRemoteStore::FTestStore* Test = TestStoreSlot())
+	{
+		return Test->Get();
+	}
+#endif
+	return Owner;
 }
 
 void EnsureLoadedLocked(FState& S)
@@ -99,7 +106,7 @@ void EnsureLoadedLocked(FState& S)
 	}
 	S.bLoaded = true;
 	FString Text;
-	if (!FFileHelper::LoadFileToString(Text, *GrantsFilePath()))
+	if (!FFileHelper::LoadFileToString(Text, *GrantsFilePath(S)))
 	{
 		return;
 	}
@@ -108,7 +115,7 @@ void EnsureLoadedLocked(FState& S)
 	if (!Root.IsValid() || !Root->TryGetArrayField(TEXT("grants"), Grants))
 	{
 		UE_LOG(LogMcpRemoteAccess, Warning, TEXT("EngineWire remote access: %s is not a grants file; connected apps sign in again"),
-			*GrantsFilePath());
+			*GrantsFilePath(S));
 		return;
 	}
 	const int64 Oldest = UnixNow() - McpRemoteConfig::Get().SignInSeconds;
@@ -139,7 +146,7 @@ void SaveLocked(const FState& S)
 	const TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
 	Root->SetNumberField(TEXT("version"), 1);
 	Root->SetArrayField(TEXT("grants"), Grants);
-	const FString Path = GrantsFilePath();
+	const FString Path = GrantsFilePath(S);
 	const FString Temp = Path + TEXT(".tmp");
 	if (!FFileHelper::SaveStringToFile(McpRemoteHttp::JsonText(Root), *Temp, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)
 		|| !IFileManager::Get().Move(*Path, *Temp, true, true))
