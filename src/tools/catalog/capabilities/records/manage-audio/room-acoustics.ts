@@ -25,18 +25,19 @@ export const REGION_INPUTS = {
   humidity: { type: 'number', minimum: 1, maximum: 100, description: 'Relative humidity in % (default 50).' },
   surfaces: {
     type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true,
-    description: 'What surfaces are made of, by a word in a component\'s material, physical material, mesh, component or actor label: a built-in surface (concrete, brick, plaster, gypsum, wood, glass, carpet, curtain, tile, grass, water, metal, acoustic, earth, rock, snow, foliage, seating) or {absorption: [6 values, 125 Hz to 4 kHz], scattering, density (kg/m3)}. Left out, each component reads as the built-in surface its names carry, plaster when none does (landscape: earth).',
+    description: 'What surfaces are made of, by a word in a component\'s material, physical material, mesh, component or actor label: a built-in surface (concrete, brick, plaster, gypsum, wood, glass, carpet, curtain, tile, grass, water, metal, acoustic, earth, rock, snow, foliage, seating) or {absorption: [6 values from 0 to 0.99, 125 Hz to 4 kHz], scattering (0 to 1, default 0.1), density (kg/m3 over 0, default 1200)}. Left out, each component reads as the built-in surface its names carry, plaster when none does (landscape: earth).',
   },
 };
 
 const ROOM = {
   type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true,
   properties: {
-    t30: bands('Reverberation time T30 in s (Schroeder regression -5 to -35 dB).'),
+    t30: bands('Reverberation time T30 in s (Schroeder regression -5 to -35 dB); where a band did not fall 35 dB, its T20 estimate (t30Measured false).'),
+    t30Measured: { type: 'array', items: { type: 'boolean' }, description: 'Per band, true where t30 is a measured T30 and false where it is the T20 estimate.' },
     edt: bands('Early decay time in s (0 to -10 dB).'),
     c80: bands('Clarity C80 in dB.'),
   },
-  description: 'One room: room (its number), volumeM3, surfaceM2 (4V over the traced mean free path), meanFreePathM, openShare (sound energy that flies out), outdoors, source, receivers, imageSources, t30, edt, c50, c80, d50 (ISO 3382-1 per band), mixingTimeMs, reflectionsDelayMs, reverb (the fitted Reverb Effect values and volume), engineReverb (what the engine\'s reverb plays against the room: t30Mid, t30HighRatio, earlyLateDb with their targets), insulation (openAreaM2, wallAreaM2, levelDifferenceDb per band, exteriorVolume, exteriorLpfHz), boxes, covered, notes.',
+  description: 'One room: room (its number), volumeM3, surfaceM2 (4V over the traced mean free path), meanFreePathM, openShare (sound energy that flies out), outdoors, source, receivers, imageSources, t30, t30Measured, edt, c50, c80, d50 (ISO 3382-1 per band), mixingTimeMs, reflectionsDelayMs, reverb (the fitted Reverb Effect values and volume), engineReverb (what the engine\'s reverb plays against the room: t30Mid, t30HighRatio, earlyLateDb with their targets), insulation (openAreaM2, wallAreaM2, levelDifferenceDb per band, exteriorVolume, exteriorLpfHz), boxes, covered, notes.',
 };
 const RULES = {
   type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true,
@@ -56,7 +57,7 @@ export const ROOM_ACOUSTICS_RECORDS: readonly CapabilityRecordSource[] = [
       'Only reading one spot\'s decay: use analyze_acoustics.',
       'Checking volumes already placed: use audit_acoustics.',
     ],
-    inputProps: { ...REGION_INPUTS, prefix: { type: 'string', description: 'Names the volumes and reverbs this compile owns (default Acoustics); a rerun with the same prefix replaces them.' }, folder: { type: 'string', description: 'Where the Reverb Effects go (default /Game/Audio/Acoustics).' } },
+    inputProps: { ...REGION_INPUTS, prefix: { type: 'string', description: 'Names the volumes and reverbs this compile owns (default Acoustics; letters, digits and underscores); a rerun with the same prefix replaces them.' }, folder: { type: 'string', description: 'Where the Reverb Effects go (default /Game/Audio/Acoustics).' } },
     required: ['center', 'size'],
     effect: 'write',
     costLatency: 'interactive',

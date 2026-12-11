@@ -32,6 +32,9 @@ struct FOptions
     bool bFitPlate = true;                // fit the plate reverb (compile and audit acoustics); a convolution bake does not
 };
 
+/** How many of a room's cells its coverage is judged on: every one of a smaller room. */
+constexpr int32 RoomSamples = 400;
+
 struct FRoomResult
 {
     int32 Index = 0;
@@ -40,7 +43,8 @@ struct FRoomResult
     double VolumeM3 = 0.0, SurfaceM2 = 0.0, MeanFreePathM = 0.0, OpenShare = 0.0;
     McpAcousticTrace::FParameters Iso;    // averaged over the receivers
     int32 Images = 0;
-    bool bOutdoors = false, bDecayRead = false;
+    bool bOutdoors = false, bDecayRead = false; // bDecayRead: the mid bands' T30 measured, not estimated
+    bool bFitted = false;                 // the plate reverb was fitted to it (Reverb, Heard)
     McpAcousticReverb::FTarget Target;
     McpAcousticReverb::FParams Reverb;
     McpAcousticReverb::FHeard Heard;
@@ -50,7 +54,7 @@ struct FRoomResult
     double ExteriorVolume = 1.0, ExteriorLpfHz = 20000.0;
     TArray<FBox> Boxes;                   // grid frame
     double Covered = 0.0;
-    TArray<FVector> Samples;              // up to 400 of its cells' centres, for coverage
+    TArray<FVector> Samples;              // up to RoomSamples of its cells' centres, drawn evenly, for coverage
     TArray<McpAcousticTrace::FResponse> Responses; // the traced response at each receiver
 };
 
@@ -80,8 +84,17 @@ int32 SurfaceIndex(const FString& Words, const FOptions& Options, const TArray<M
 /** Builds the grid and its surfaces and the trace for the world (McpAcousticScan.cpp). */
 bool Scan(UWorld* World, const FOptions& Options, FResult& Out, McpAcousticTrace::FTrace& OutTrace, FString& OutError, FString& OutCode);
 
+/** Which of a room's Cells (in its own order) its coverage is judged on: all of them up to RoomSamples, else one drawn
+ *  at random from each of RoomSamples equal runs, the same for the same Seed. */
+TArray<int32> CoverageDraw(int32 Cells, int32 Seed);
+
 /** The room's sound insulation (McpAcousticInsulation.cpp). */
 void Insulate(const FResult& Result, const McpAcousticTrace::FTrace& Trace, FRoomResult& Room);
+
+/** The Audio Volume's exterior volume and one-pole low-pass for Room's LevelDifferenceDb: the cutoff fitted to the
+ *  slope over 125 Hz, the volume to what the low-pass leaves of the 125 Hz difference (a note when that needs more
+ *  than the engine's 1.0, which is then kept). */
+void FitExterior(FRoomResult& Room);
 
 /** A room as JSON. */
 TSharedPtr<FJsonObject> RoomJson(const FRoomResult& Room, const FResult& Result);

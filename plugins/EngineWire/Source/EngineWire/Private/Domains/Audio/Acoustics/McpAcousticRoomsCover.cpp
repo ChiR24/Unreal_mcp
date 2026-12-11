@@ -2,12 +2,18 @@
 
 #include "Domains/Audio/Acoustics/McpAcousticRooms.h"
 
+#include "Algo/BinarySearch.h"
+
 namespace McpAcousticRooms
 {
 TArray<FBox> CoverBoxes(const FGrid& Grid, const FSegmentation& Segmentation, int32 Room, double Share, int32 MaxBoxes, double& OutCovered)
 {
+    TArray<int32> Cells = Segmentation.Rooms[Room].Cells;
+    Cells.Sort();
+    // Marks over the room's own cells only (found by grid index in Cells): no grid-sized array for each room.
     TArray<uint8> Used;
-    Used.Init(0, Grid.Cells.Num());
+    Used.Init(0, Cells.Num());
+    const auto Mark = [&](int32 I) -> uint8& { return Used[Algo::BinarySearch(Cells, I)]; };
     const auto Free = [&](int32 X, int32 Y, int32 Z)
     {
         if (!Grid.Inside(X, Y, Z))
@@ -15,17 +21,16 @@ TArray<FBox> CoverBoxes(const FGrid& Grid, const FSegmentation& Segmentation, in
             return false;
         }
         const int32 I = Grid.Index(X, Y, Z);
-        return Segmentation.Label[I] == Room && !Used[I];
+        return Segmentation.Label[I] == Room && !Mark(I);
     };
     TArray<TPair<int32, FIntVector[2]>> Found;
-    TArray<int32> Cells = Segmentation.Rooms[Room].Cells;
-    Cells.Sort();
-    for (const int32 Start : Cells)
+    for (int32 At = 0; At < Cells.Num(); ++At)
     {
-        if (Used[Start])
+        if (Used[At])
         {
             continue;
         }
+        const int32 Start = Cells[At];
         const FIntVector Lo = Grid.Coord(Start);
         FIntVector Hi = Lo;
         while (Free(Hi.X + 1, Lo.Y, Lo.Z))
@@ -68,7 +73,7 @@ TArray<FBox> CoverBoxes(const FGrid& Grid, const FSegmentation& Segmentation, in
             {
                 for (int32 X = Lo.X; X <= Hi.X; ++X)
                 {
-                    Used[Grid.Index(X, Y, Z)] = 1;
+                    Mark(Grid.Index(X, Y, Z)) = 1;
                 }
             }
         }

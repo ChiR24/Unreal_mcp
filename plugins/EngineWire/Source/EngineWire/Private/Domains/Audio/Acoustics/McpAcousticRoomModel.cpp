@@ -89,6 +89,7 @@ void BuildTarget(const TArray<McpAcousticTrace::FResponse>& Responses, FRoomResu
     Target.ReflectionsDelay = Delays > 0 ? FirstDelay / Delays : Room.MeanFreePathM / 343.0;
     Target.T30Mid = 0.5 * (Room.Iso.T30[2] + Room.Iso.T30[3]);
     Target.T30HighRatio = Target.T30Mid > 0.0 ? 0.5 * (Room.Iso.T30[4] + Room.Iso.T30[5]) / Target.T30Mid : 1.0;
+    Target.bHighRead = Room.Iso.bT30[4] && Room.Iso.bT30[5];
     const double EarlyMid = Early[2] + Early[3], LateMid = Late[2] + Late[3];
     Target.EarlyLateDb = EarlyMid > 0.0 && LateMid > 0.0 ? 10.0 * FMath::LogX(10.0, EarlyMid / LateMid) : 0.0;
     Target.LateHighRatio = LateMid > 0.0 ? (Late[4] + Late[5]) / LateMid : 1.0;
@@ -125,6 +126,22 @@ McpAcousticTrace::FParameters Average(const TArray<McpAcousticTrace::FParameters
 }
 } // namespace
 
+TArray<int32> CoverageDraw(int32 Cells, int32 Seed)
+{
+    // Cut into at most RoomSamples equal runs, one cell drawn from each: every cell is as likely to be drawn as any
+    // other, and no run of the cells' order (by distance from the walls, ties by index) is drawn more than its share.
+    const int32 Drawn = FMath::Min(Cells, RoomSamples); // mcp-cap: sample samples (coverage is judged on at most 400 spots of a room)
+    FRandomStream Draw(Seed);
+    TArray<int32> Out;
+    Out.Reserve(Drawn);
+    for (int32 Run = 0; Run < Drawn; ++Run)
+    {
+        const int32 From = int32(int64(Run) * Cells / Drawn), To = int32(int64(Run + 1) * Cells / Drawn);
+        Out.Add(From + Draw.RandHelper(To - From));
+    }
+    return Out;
+}
+
 bool Analyze(UWorld* World, const FOptions& Options, FResult& Out, FString& OutError, FString& OutCode)
 {
     const double Start = FPlatformTime::Seconds();
@@ -147,10 +164,9 @@ bool Analyze(UWorld* World, const FOptions& Options, FResult& Out, FString& OutE
         {
             Room.Receivers.Add(Out.Grid.Centre(Cell));
         }
-        const int32 Step = FMath::Max(1, Cells.Cells.Num() / 400);
-        for (int32 I = 0; I < Cells.Cells.Num(); I += Step)
+        for (const int32 At : CoverageDraw(Cells.Cells.Num(), Index + 1))
         {
-            Room.Samples.Add(Out.Grid.Centre(Cells.Cells[I]));
+            Room.Samples.Add(Out.Grid.Centre(Cells.Cells[At]));
         }
         Room.Boxes = McpAcousticRooms::CoverBoxes(Out.Grid, Out.Segmentation, Index, 0.98, 12, Room.Covered);
         if (Room.Receivers.Num() == 0)
@@ -187,6 +203,7 @@ bool Analyze(UWorld* World, const FOptions& Options, FResult& Out, FString& OutE
         if (!Room.bOutdoors && Room.bDecayRead)
         {
             Room.Reverb = McpAcousticReverb::Solve(Room.Target, Room.Heard, Room.Notes);
+            Room.bFitted = true;
         }
     });
     Out.Seconds = FPlatformTime::Seconds() - Start;

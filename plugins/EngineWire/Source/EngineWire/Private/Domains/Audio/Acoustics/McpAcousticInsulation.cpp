@@ -121,7 +121,19 @@ void Insulate(const FResult& Result, const McpAcousticTrace::FTrace& Trace, FRoo
         const double Absorption = T30 > 0.0 ? 0.161 * Room.VolumeM3 / T30 : Room.SurfaceM2; // Sabine's equivalent area
         Room.LevelDifferenceDb[Band] = Transmitted[Band] > 0.0 ? FMath::Clamp(10.0 * FMath::LogX(10.0, Absorption / Transmitted[Band]), 0.0, 120.0) : 120.0;
     }
-    Room.ExteriorVolume = FMath::Pow(10.0, -Room.LevelDifferenceDb[0] / 20.0);
+    FitExterior(Room);
+}
+
+void FitExterior(FRoomResult& Room)
+{
+    // The low-pass already takes its own loss at 125 Hz: the volume makes up only the rest of that band's difference.
     Room.ExteriorLpfHz = FitCutoff(Room.LevelDifferenceDb);
+    const double FilterDb = OnePoleDb(McpAcoustic::BandHz[0], 0.0, Room.ExteriorLpfHz);
+    const double Gain = FMath::Pow(10.0, -(Room.LevelDifferenceDb[0] - FilterDb) / 20.0);
+    if (Gain > 1.0)
+    {
+        Room.Notes.Add(FString::Printf(TEXT("the exterior volume would need %.2f beside a %.0f Hz low-pass, past the engine's 1.0"), Gain, Room.ExteriorLpfHz));
+    }
+    Room.ExteriorVolume = FMath::Min(Gain, 1.0);
 }
 } // namespace McpAcousticAnalysis

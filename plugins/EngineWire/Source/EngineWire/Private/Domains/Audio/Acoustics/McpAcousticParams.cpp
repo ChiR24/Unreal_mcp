@@ -34,20 +34,27 @@ TArray<FBands> EnergyTime(const FResponse& Response)
 
 TArray<double> Schroeder(const TArray<double>& Energy)
 {
+    // Summed from the end, so the bins after the last energy hold exactly none (ExhaustedDb), not a rounding residue a
+    // forward subtraction leaves, which would read as a level far down the decay.
     TArray<double> Out;
     Out.SetNumZeroed(Energy.Num());
-    double Total = 0.0;
-    for (const double Value : Energy)
+    double Remaining = 0.0;
+    for (int32 Bin = Energy.Num() - 1; Bin >= 0; --Bin)
     {
-        Total += Value;
+        Remaining += Energy[Bin];
+        Out[Bin] = Remaining;
     }
-    double Remaining = Total;
-    for (int32 Bin = 0; Bin < Energy.Num(); ++Bin)
+    const double Total = Remaining;
+    for (double& Level : Out)
     {
-        Out[Bin] = Remaining > 0.0 && Total > 0.0 ? 10.0 * FMath::LogX(10.0, Remaining / Total) : -400.0;
-        Remaining -= Energy[Bin];
+        Level = Level > 0.0 && Total > 0.0 ? 10.0 * FMath::LogX(10.0, Level / Total) : ExhaustedDb;
     }
     return Out;
+}
+
+double Clarity(double Early, double Total)
+{
+    return Early <= 0.0 ? -ClarityBoundDb : Total <= Early ? ClarityBoundDb : 10.0 * FMath::LogX(10.0, Early / (Total - Early));
 }
 
 TOptional<double> DecayTime(const TArray<double>& SchroederDb, double BinSeconds, double FromDb, double ToDb)
@@ -65,7 +72,8 @@ TOptional<double> DecayTime(const TArray<double>& SchroederDb, double BinSeconds
         }
         if (Level < ToDb)
         {
-            bReached = true;
+            // Only a bin that still holds energy is a crossing: past the curve's end (no energy left) it was not measured.
+            bReached = Level > ExhaustedDb;
             break;
         }
         const double T = Bin * BinSeconds;
@@ -111,8 +119,8 @@ FParameters Parameters(const TArray<FBands>& Curve, double BinSeconds, double Di
         const TOptional<double> T30 = DecayTime(Db, BinSeconds, -5.0, -35.0);
         Out.T30[Band] = T30.Get(Out.T20[Band]);
         Out.bT30[Band] = T30.IsSet();
-        Out.C50[Band] = Total > Early50 ? 10.0 * FMath::LogX(10.0, Early50 / (Total - Early50)) : 99.0;
-        Out.C80[Band] = Total > Early80 ? 10.0 * FMath::LogX(10.0, Early80 / (Total - Early80)) : 99.0;
+        Out.C50[Band] = Clarity(Early50, Total);
+        Out.C80[Band] = Clarity(Early80, Total);
         Out.D50[Band] = Early50 / Total;
         Out.Ts[Band] = Moment / Total;
     }

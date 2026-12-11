@@ -106,11 +106,15 @@ bool Scan(UWorld* World, const FOptions& Options, FResult& Out, McpAcousticTrace
     const double Yaw = Options.YawDeg.IsSet() ? Options.YawDeg.GetValue() : WallYaw(World, Options.Centre, Complex);
     const FQuat Turn(FRotator(0.0, Yaw, 0.0));
     McpAcousticRooms::FGrid& Grid = Out.Grid;
-    const double Volume = Options.Size.X * Options.Size.Y * Options.Size.Z;
-    Grid.Cell = Options.CellCm > 0.0 ? Options.CellCm : FMath::Max(20.0, 5.0 * FMath::CeilToDouble(FMath::Pow(Volume / ScanMaxCells, 1.0 / 3.0) / 5.0));
+    // The cube root of the region's volume over the cell budget, taken axis by axis: the product of three vast sides is
+    // past what a double holds, their cube roots' product is not.
+    const double Third = 1.0 / 3.0;
+    const double Side = FMath::Pow(Options.Size.X / ScanMaxCells, Third) * FMath::Pow(Options.Size.Y, Third) * FMath::Pow(Options.Size.Z, Third);
+    Grid.Cell = Options.CellCm > 0.0 ? Options.CellCm : FMath::Max(20.0, 5.0 * FMath::CeilToDouble(Side / 5.0));
     // Counted in doubles before any is made an integer: a vast region at a small cell is past what an int holds.
     const FVector Count(FMath::CeilToDouble(Options.Size.X / Grid.Cell), FMath::CeilToDouble(Options.Size.Y / Grid.Cell), FMath::CeilToDouble(Options.Size.Z / Grid.Cell));
-    if (!(Count.X * Count.Y * Count.Z <= 4.0 * ScanMaxCells))
+    // mcp-cap: bound size (at most 6 million cells: refused past it, never cut)
+    if (!FMath::IsFinite(Grid.Cell) || !(Count.GetMin() >= 1.0) || !(Count.X * Count.Y * Count.Z <= 4.0 * ScanMaxCells))
     {
         OutError = FString::Printf(TEXT("A %.0f cm cell gives %.0f x %.0f x %.0f cells, too many: give a larger cellSize or a smaller region."), Grid.Cell, Count.X, Count.Y, Count.Z);
         OutCode = TEXT("INVALID_ARGUMENT");
@@ -160,9 +164,10 @@ bool Scan(UWorld* World, const FOptions& Options, FResult& Out, McpAcousticTrace
         }
     });
 
-    // Surfaces: the built-in ones, the caller's, and a surface per component in the region.
+    // Surfaces: the built-in ones, the caller's, and a surface per component a ray can hit. A ray leaves the region
+    // through doorways and windows and flies on from what it hits out there, so every component the trace can see is
+    // read, not only those in the region.
     Out.Surfaces = ScanSurfaces(Options);
-    const FBox Region = FBox(FVector(0.0), FVector(Grid.Size) * Grid.Cell).TransformBy(Grid.Frame);
     TSharedRef<TMap<const UPrimitiveComponent*, int32>> ByComponent = MakeShared<TMap<const UPrimitiveComponent*, int32>>();
     for (TActorIterator<AActor> It(World); It; ++It)
     {
@@ -174,7 +179,7 @@ bool Scan(UWorld* World, const FOptions& Options, FResult& Out, McpAcousticTrace
         It->GetComponents<UPrimitiveComponent>(Components);
         for (const UPrimitiveComponent* Component : Components)
         {
-            if (Component->IsRegistered() && Component->Bounds.GetBox().Intersect(Region))
+            if (Component->IsRegistered() && Component->IsQueryCollisionEnabled())
             {
                 ByComponent->Add(Component, SurfaceIndex(ComponentWords(Component), Options, Out.Surfaces));
             }

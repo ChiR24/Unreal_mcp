@@ -19,7 +19,9 @@
 // at low frequency) and the crossovers still move a band's measured energy off the traced one, so the response is then
 // measured as it will be judged (BandCurves) and each band's gains corrected toward the traced energy as the bands
 // can hear it (BandSmear), bin by bin over a window that widens with time (5% of it, at least 2 bins either side);
-// 5 passes, each by 0.7 of the ratio in log, and last each band's total pinned to the traced total. Energies are over
+// 5 passes, each by 0.7 of the ratio in log, and last each synthesis band's gains scaled by its measured band's
+// traced over heard total: an approximate correction, since a synthesis band also reaches its neighbours' measured
+// bands through the crossovers, and the bake measures the result as it is judged. Energies are over
 // the direct sound's 1 m from the source, so the IR played at unit gain is the room's reflected sound against the dry
 // sound at 1 m.
 namespace McpConvolutionSynth

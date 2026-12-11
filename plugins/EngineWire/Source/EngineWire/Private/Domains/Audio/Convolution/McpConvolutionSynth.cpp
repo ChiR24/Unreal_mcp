@@ -218,7 +218,9 @@ FImpulse Synthesize(const McpAcousticTrace::FResponse& Early, const TArray<McpAc
         }
     };
 
-    // Measured as judged, each band's gains corrected toward the traced energy; last the totals pinned.
+    // Measured as judged, each band's gains corrected toward the traced energy; last each synthesis band scaled by its
+    // measured band's traced over heard total, an approximate correction: a synthesis band also reaches the
+    // neighbouring measured bands through the crossovers, which scaling it cannot take back.
     TArray<FBands> Curve[2];
     for (int32 Pass = 0; Pass <= Settings.Passes; ++Pass)
     {

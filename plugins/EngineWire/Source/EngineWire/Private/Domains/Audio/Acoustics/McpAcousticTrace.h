@@ -76,12 +76,22 @@ struct FParameters
 };
 FParameters Parameters(const TArray<McpAcoustic::FBands>& Curve, double BinSeconds, double DirectSeconds);
 
+/** A Schroeder curve's level past its last energy: nothing is left there to measure. */
+constexpr double ExhaustedDb = -400.0;
+
+/** C50 and C80 when nothing arrives in the early window (the negative bound) or after it (the positive one), dB. */
+constexpr double ClarityBoundDb = 99.0;
+
 /** Decay time by linear regression of a Schroeder curve (dB) between From and To dB below its start, scaled to 60 dB;
- *  unset when the curve does not fall that far. */
+ *  unset when the curve does not fall that far while it still holds energy (its end, ExhaustedDb, is no crossing). */
 TOptional<double> DecayTime(const TArray<double>& SchroederDb, double BinSeconds, double FromDb, double ToDb);
 
-/** Schroeder's backward integral of one band, in dB re its total. */
+/** Schroeder's backward integral of one band, in dB re its total; ExhaustedDb past its last energy. */
 TArray<double> Schroeder(const TArray<double>& Energy);
+
+/** Clarity (C50, C80): the early energy over what comes after, dB; -ClarityBoundDb when none is early, ClarityBoundDb
+ *  when all of it is. */
+double Clarity(double Early, double Total);
 
 /** The responses at each receiver to an omnidirectional source; the listener's facing is +X for LateLeft. */
 TArray<FResponse> Run(const TArray<McpAcoustic::FSurface>& Surfaces, const FTrace& Trace, const FVector& Source,

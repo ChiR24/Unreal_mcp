@@ -5,13 +5,13 @@
 #include "Domains/Audio/Acoustics/McpAcousticReverb.h"
 #include "Domains/Audio/Acoustics/McpAcousticRooms.h"
 #include "Domains/Audio/Acoustics/McpAcousticTrace.h"
+#include "Domains/Audio/Acoustics/Tests/McpAcousticTestCases.h"
 #include "Dom/JsonValue.h"
 #include "Misc/AutomationTest.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 namespace McpAcousticTestCases
 {
-// A closed box room [0, Size] traced exactly: every wall surface 0.
 McpAcousticTrace::FTrace BoxRoom(const FVector& Size)
 {
     return [Size](const FVector& From, const FVector& Direction, double MaxDistance, McpAcousticTrace::FHit& Out)
@@ -43,8 +43,7 @@ McpAcousticTrace::FTrace BoxRoom(const FVector& Size)
     };
 }
 
-// A grid of air; with bShell, closed by a one-cell solid shell all round, as a real room is.
-McpAcousticRooms::FGrid Grid(int32 X, int32 Y, int32 Z, bool bShell = true)
+McpAcousticRooms::FGrid Grid(int32 X, int32 Y, int32 Z, bool bShell)
 {
     McpAcousticRooms::FGrid Out;
     Out.Cell = 25.0;
@@ -212,6 +211,10 @@ bool FMcpAcousticTraceTest::RunTest(const FString& Parameters)
     Settings.HumidityPct = 50.0;
     const FVector Source(200.0, 150.0, 120.0), Receiver(420.0, 330.0, 170.0);
     const TArray<McpAcousticTrace::FResponse> Out = McpAcousticTrace::Run({Wall}, McpAcousticTestCases::BoxRoom(Size), Source, {Receiver}, Settings);
+    if (!TestEqual(TEXT("one response for the one receiver"), Out.Num(), 1))
+    {
+        return false;
+    }
     int32 First = 0;
     for (const McpAcousticTrace::FReflection& Image : Out[0].Images)
     {
@@ -219,12 +222,17 @@ bool FMcpAcousticTraceTest::RunTest(const FString& Parameters)
     }
     TestEqual(TEXT("six first-order images"), First, 6);
     TestTrue(TEXT("second-order images found"), Out[0].Images.Num() > 6);
+    if (Out[0].Images.IsEmpty())
+    {
+        return false; // the counts above say what is missing; there is no first reflection to time
+    }
     const FVector Floor(Source.X, Source.Y, -Source.Z); // the floor's image, the nearest one here
     TestEqual(TEXT("floor reflection delay"), Out[0].Images[0].Seconds, (Floor - Receiver).Size() / McpAcoustic::SpeedOfSound, 1e-6);
     const McpAcousticTrace::FParameters Iso = McpAcousticTrace::Parameters(McpAcousticTrace::EnergyTime(Out[0]), Out[0].BinSeconds, Out[0].DirectSeconds);
     const double V = 90.0, S = 2.0 * (30.0 + 18.0 + 15.0), Air = 4.0 * 0.0010 * V; // 4 m V at 1 kHz, 20 C 50%: about 0.001 per m
     const double Eyring = 0.161 * V / (-S * FMath::Loge(0.8) + Air);
-    TestTrue(FString::Printf(TEXT("1 kHz T30 %.2f s near Eyring's %.2f s"), Iso.T30[3], Eyring), FMath::Abs(Iso.T30[3] - Eyring) / Eyring < 0.12);
+    TestTrue(TEXT("the 1 kHz T30 is measured, not a T20 estimate"), Iso.bT30[3]);
+    TestTrue(FString::Printf(TEXT("1 kHz T30 %.2f s near Eyring's %.2f s"), Iso.T30[3], Eyring), Iso.bT30[3] && FMath::Abs(Iso.T30[3] - Eyring) / Eyring < 0.12);
     TestEqual(TEXT("mean free path 4V/S"), Out[0].MeanFreePathCm / 100.0, 4.0 * V / S, 0.06 * 4.0 * V / S);
     return true;
 }
@@ -239,7 +247,7 @@ bool FMcpAcousticReverbTest::RunTest(const FString& Parameters)
     Short.DecayTime = 0.8f;
     Long.DecayTime = 3.0f;
     const McpAcousticReverb::FHeard A = McpAcousticReverb::Listen(Short, 0.05), B = McpAcousticReverb::Listen(Long, 0.05);
-    TestTrue(FString::Printf(TEXT("decay grows with DecayTime (%.2f s, %.2f s)"), A.T30Mid, B.T30Mid), B.T30Mid > A.T30Mid && A.bDecayRead);
+    TestTrue(FString::Printf(TEXT("decay grows with DecayTime (%.2f s, %.2f s)"), A.T30Mid, B.T30Mid), B.T30Mid > A.T30Mid && A.bT30Read && B.bT30Read);
     McpAcousticReverb::FTarget Target;
     Target.T30Mid = 1.2;
     Target.T30HighRatio = 0.8;
@@ -252,7 +260,7 @@ bool FMcpAcousticReverbTest::RunTest(const FString& Parameters)
     McpAcousticReverb::FHeard Heard;
     TArray<FString> Notes;
     McpAcousticReverb::Solve(Target, Heard, Notes);
-    TestTrue(FString::Printf(TEXT("fitted T30 %.3f s for 1.2 s"), Heard.T30Mid), FMath::Abs(Heard.T30Mid - 1.2) / 1.2 < 0.05);
+    TestTrue(FString::Printf(TEXT("fitted T30 %.3f s for 1.2 s"), Heard.T30Mid), Heard.bT30Read && FMath::Abs(Heard.T30Mid - 1.2) / 1.2 < 0.05);
     TestTrue(FString::Printf(TEXT("high over mid %.2f for 0.8"), Heard.T30HighRatio), FMath::Abs(Heard.T30HighRatio - 0.8) / 0.8 < 0.10);
     // A hard room whose highs die twice as fast: the plate's damping takes every band with it, so DecayTime keeps the
     // 4 s and the high-band ratio stops where the damping still lets it, which the notes say.
@@ -260,7 +268,7 @@ bool FMcpAcousticReverbTest::RunTest(const FString& Parameters)
     Target.T30HighRatio = 0.5;
     Notes.Reset();
     McpAcousticReverb::Solve(Target, Heard, Notes);
-    TestTrue(FString::Printf(TEXT("fitted T30 %.3f s for 4 s"), Heard.T30Mid), FMath::Abs(Heard.T30Mid - 4.0) / 4.0 < 0.05);
+    TestTrue(FString::Printf(TEXT("fitted T30 %.3f s for 4 s"), Heard.T30Mid), Heard.bT30Read && FMath::Abs(Heard.T30Mid - 4.0) / 4.0 < 0.05);
     TestTrue(FString::Printf(TEXT("high over mid %.2f, under 1 and over 0.5"), Heard.T30HighRatio), Heard.T30HighRatio < 0.95 && Heard.T30HighRatio > 0.5);
     TestTrue(TEXT("the plate's reach is noted"), Notes.ContainsByPredicate([](const FString& Note) { return Note.Contains(TEXT("damping reaches")); }));
     return true;

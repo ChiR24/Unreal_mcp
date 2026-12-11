@@ -106,4 +106,44 @@ bool FMcpConvolutionTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("played onset as made"), FMath::Abs(Played.OnsetMs - Made.OnsetMs) <= 1.0);
     return true;
 }
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpConvolutionBandEdgesTest, "EngineWire.Audio.Convolution.BandEdges", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A unit Dirac carries one in every band wherever it falls, at the response's first sample as in its middle: the
+// bands' zero-phase tails before the start and after the end are counted in the first and last bins, not dropped; a
+// whole number of bins gets no empty one after them; and the smear keeps a curve's energy at its edges too.
+bool FMcpConvolutionBandEdgesTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    for (const int32 At : {0, 1024, 2047})
+    {
+        TArray<float> Left, Right;
+        Left.SetNumZeroed(2048);
+        Right.SetNumZeroed(2048);
+        Left[At] = 1.0f;
+        TArray<McpAcoustic::FBands> CurveLeft, CurveRight;
+        McpConvolutionSynth::BandCurves(Left, Right, 48000.0, 48, CurveLeft, CurveRight);
+        TestEqual(TEXT("2048 samples in 48-sample bins: 43 bins"), CurveLeft.Num(), 43);
+        for (int32 Band = 0; Band < McpAcoustic::Bands; ++Band)
+        {
+            double Total = 0.0;
+            for (const McpAcoustic::FBands& Bin : CurveLeft)
+            {
+                Total += Bin.V[Band];
+            }
+            TestEqual(FString::Printf(TEXT("a Dirac at sample %d carries one in band %d"), At, Band), Total, 1.0, 0.01);
+        }
+    }
+    TArray<McpAcoustic::FBands> Curve;
+    Curve.SetNum(40);
+    Curve[0] = McpAcoustic::FBands::All(1.0);
+    Curve[39] = McpAcoustic::FBands::All(1.0);
+    McpConvolutionSynth::BandSmear(Curve, 48000.0, 48);
+    double Kept = 0.0;
+    for (const McpAcoustic::FBands& Bin : Curve)
+    {
+        Kept += Bin.V[0];
+    }
+    TestEqual(TEXT("the smear keeps the energy of the first and last bins"), Kept, 2.0, 1e-6);
+    return true;
+}
 #endif

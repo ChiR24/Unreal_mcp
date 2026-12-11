@@ -61,13 +61,25 @@ void Stereo(const TArray<float>& Left, const TArray<float>& Right, int32 Size, T
     }
 }
 
+namespace
+{
+int32 EdgeBin(int32 Sample, int32 Samples, int32 PadEnd, int32 PerBin)
+{
+    // Past the response: a tail after its end (up to half the padding) goes to the last bin, the wrapped part before
+    // its start to the first, so no energy is dropped and none is counted twice.
+    const int32 Last = FMath::Max(1, FMath::DivideAndRoundUp(Samples, PerBin)) - 1;
+    return Sample < Samples ? Sample / PerBin : Sample < Samples + (PadEnd - Samples) / 2 ? Last : 0;
+}
+} // namespace
+
 void BandCurves(const TArray<float>& Left, const TArray<float>& Right, double SampleRate, int32 PerBin, TArray<FBands>& OutLeft, TArray<FBands>& OutRight)
 {
     const int32 Samples = FMath::Max(Left.Num(), Right.Num());
     const int32 Size = McpAudioFft::SizeFor(Samples + int32(PadSeconds * SampleRate));
     const TArray<float> Power = Masks(Size, SampleRate, true);
-    OutLeft.Init(FBands(), Samples / PerBin + 1);
-    OutRight.Init(FBands(), Samples / PerBin + 1);
+    const int32 BinCount = FMath::Max(1, FMath::DivideAndRoundUp(Samples, PerBin)); // only bins that hold samples
+    OutLeft.Init(FBands(), BinCount);
+    OutRight.Init(FBands(), BinCount);
     TArray<double> Re, Im;
     Stereo(Left, Right, Size, Re, Im);
     McpAudioFft::Transform(Re, Im, false);
@@ -86,10 +98,13 @@ void BandCurves(const TArray<float>& Left, const TArray<float>& Right, double Sa
         }
         Unit /= Size;
         McpAudioFft::Transform(BandRe, BandIm, true);
-        for (int32 I = 0; I < Samples && Unit > 0.0; ++I)
+        // Every sample of the transform, the zero-phase tails either side of the response included (EdgeBin), over
+        // the same unit: a Dirac anywhere in the response carries exactly one.
+        for (int32 I = 0; I < Size && Unit > 0.0; ++I)
         {
-            OutLeft[I / PerBin][Band] += BandRe[I] * BandRe[I] / Unit;
-            OutRight[I / PerBin][Band] += BandIm[I] * BandIm[I] / Unit;
+            const int32 Bin = EdgeBin(I, Samples, Size, PerBin);
+            OutLeft[Bin][Band] += BandRe[I] * BandRe[I] / Unit;
+            OutRight[Bin][Band] += BandIm[I] * BandIm[I] / Unit;
         }
     }
 }
@@ -134,21 +149,25 @@ void BandSmear(TArray<FBands>& Curve, double SampleRate, int32 PerBin)
             Weight = Sum > 0.0 ? Weight / Sum : 0.0;
         }
     }
+    // Each bin's energy spread by the kernel; what would land before the first bin or after the last stays in it, as
+    // BandCurves counts the bands' tails either side of a response (EdgeBin).
     const TArray<FBands> Sharp = Curve;
-    for (int32 Bin = 0; Bin < Curve.Num(); ++Bin)
+    for (FBands& Bin : Curve)
+    {
+        Bin = FBands();
+    }
+    for (int32 From = 0; From < Sharp.Num(); ++From)
     {
         for (int32 Band = 0; Band < Bands; ++Band)
         {
-            double Value = 0.0;
-            for (int32 K = -Reach; K <= Reach; ++K)
+            for (int32 K = -Reach; K <= Reach && Sharp[From][Band] != 0.0; ++K)
             {
                 const double Weight = Kernel[Band][K + Reach];
-                if (Weight > 1e-12 && Bin - K >= 0 && Bin - K < Sharp.Num())
+                if (Weight > 1e-12)
                 {
-                    Value += Weight * Sharp[Bin - K][Band];
+                    Curve[FMath::Clamp(From + K, 0, Sharp.Num() - 1)][Band] += Weight * Sharp[From][Band];
                 }
             }
-            Curve[Bin][Band] = Value;
         }
     }
 }

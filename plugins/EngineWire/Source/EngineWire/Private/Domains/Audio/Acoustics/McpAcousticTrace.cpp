@@ -103,7 +103,7 @@ TArray<FResponse> Run(const TArray<McpAcoustic::FSurface>& Surfaces, const FTrac
                         if (Bin < BinCount)
                         {
                             const double Weight = 2.0 * FMath::Sqrt(Radius * Radius - Off) / MeanChord;
-                            const FBands Air = AirOver(AirPerCm, Path + Along);
+                            const FBands Air = AirOver(AirPerCm, Along); // Energy holds the air's loss up to this leg's start
                             AddScaled(Local[R].Late[Bin], Energy, Air, Weight);
                             if (Direction.Y > 0.0) // it arrives from the receiver's left (-Y) side
                             {

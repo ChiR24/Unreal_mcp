@@ -12,9 +12,14 @@ using McpAcousticTrace::FHit;
 using McpAcousticTrace::FReflection;
 using McpAcousticTrace::FTrace;
 
+constexpr double SameBounceCm = 5.0; // bounce points this close are one reflection seen through two plane keys
+
+using FBounces = TArray<FVector, TInlineAllocator<4>>;
+
 // One image source path back from the receiver through the planes, last plane first; false when blocked or missed.
+// OutBounces are where it meets each plane, in that order.
 bool ImagePath(const TArray<McpAcoustic::FSurface>& Surfaces, const FTrace& Trace, const FVector& Source, const FVector& Receiver,
-               const TArray<FPlane>& Planes, FReflection& Out, double& OutLength)
+               const TArray<FPlane>& Planes, FReflection& Out, double& OutLength, FBounces& OutBounces)
 {
     TArray<FVector, TInlineAllocator<4>> Images;
     Images.Add(Source);
@@ -50,6 +55,7 @@ bool ImagePath(const TArray<McpAcoustic::FSurface>& Surfaces, const FTrace& Trac
         {
             Kept[Band] *= (1.0 - Surface.Absorption[Band]) * (1.0 - Surface.Scattering);
         }
+        OutBounces.Add(From + Direction * T);
         From = From + Direction * T + Hit.Normal * StepOff;
     }
     const FVector ToSource = Source - From;
@@ -77,23 +83,36 @@ TArray<FReflection> Validate(const TArray<McpAcoustic::FSurface>& Surfaces, cons
                              const FCandidates& Candidates, const FBands& AirPerCm, double Radius)
 {
     TArray<FReflection> Out;
+    TArray<FBounces> Kept; // where each of Out meets its planes
     for (const TPair<FString, TArray<FPlane>>& Candidate : Candidates)
     {
         FReflection Reflection;
         double Length = 0.0;
-        if (!ImagePath(Surfaces, Trace, Source, Receiver, Candidate.Value, Reflection, Length))
+        FBounces Bounces;
+        // A path its surfaces leave silent (all of it scattered or absorbed) is no specular reflection: it neither sounds
+        // nor stands for the room's first reflection.
+        if (!ImagePath(Surfaces, Trace, Source, Receiver, Candidate.Value, Reflection, Length, Bounces) || Reflection.Energy.Max() <= 0.0)
         {
             continue;
         }
-        // Plane keys a little apart can name one wall: one reflection per path (length and arrival).
-        const bool bSeen = Out.ContainsByPredicate([&](const FReflection& Other)
+        // Plane keys a little apart can name one wall: one reflection per path, the same bounce points in the same order.
+        // Two reflectors met at other points are two reflections, whatever their lengths and arrivals.
+        const bool bSeen = Kept.ContainsByPredicate([&Bounces](const FBounces& Other)
         {
-            return FMath::Abs(Other.Seconds * McpAcoustic::SpeedOfSound - Length) < 1.0 && FVector::DotProduct(Other.Arrival, Reflection.Arrival) > 0.999;
+            for (int32 K = 0; K < Bounces.Num() && Other.Num() == Bounces.Num(); ++K)
+            {
+                if (FVector::Dist(Other[K], Bounces[K]) > SameBounceCm)
+                {
+                    return false;
+                }
+            }
+            return Other.Num() == Bounces.Num();
         });
         if (bSeen)
         {
             continue;
         }
+        Kept.Add(Bounces);
         for (int32 Band = 0; Band < Bands; ++Band)
         {
             Reflection.Energy[Band] *= Radius * Radius / (4.0 * Length * Length) * FMath::Pow(AirPerCm[Band], Length);

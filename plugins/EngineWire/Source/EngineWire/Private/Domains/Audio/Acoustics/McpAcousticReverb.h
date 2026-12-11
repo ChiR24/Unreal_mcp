@@ -30,6 +30,7 @@ struct FTarget
     double ReflectionsDelay = 0.01;// s after the direct sound
     double MixingTime = 0.05;      // s after the direct sound
     double WetOverDry = 1.0;       // reflected energy over the direct sound's 1 m from the source, mid bands
+    bool bHighRead = true;         // the room's 2-4 kHz T30 were measured, not estimated from T20
 };
 
 struct FParams
@@ -40,19 +41,31 @@ struct FParams
     bool bBypassEarlyReflections = false, bBypassLateReflections = false; // a fit plays both; an authored effect may not
 };
 
+/** How close each reading of the fit must come to the room's: mid-band T30 and high over mid T30 as a share of the
+ *  room's, early over late energy and the early and late high over mid energy in dB. */
+struct FTolerance
+{
+    double T30Mid = 0.02, T30HighRatio = 0.05, EarlyLateDb = 1.0, HighEnergyDb = 1.0;
+};
+inline constexpr FTolerance SolveTolerance{};
+
 /** What the engine's reverb plays for these parameters, read as the room's response is. */
 struct FHeard
 {
     McpAcoustic::FBands T30;
     double T30Mid = 0.0, T30HighRatio = 0.0, LateHighRatio = 0.0, EarlyLateDb = 0.0, EarlyHighRatio = 0.0;
     double WetEnergy = 0.0;        // mid-band energy of the wet output for a unit impulse at volume 1
-    bool bDecayRead = false;
+    bool bDecayRead = false;       // both mid bands read a decay: a T30, or a T20 estimate where one fell only 25 dB
+    bool bT30Read = false;         // both mid bands' T30 measured (-5 to -35 dB), never an estimate
+    bool bHighRead = false;        // both 2-4 kHz bands' T30 measured
 };
 
-/** Runs the engine's reverb on an impulse (stereo, SampleRate) for up to MaxSeconds and reads its response; MixingTime
- *  splits early and late. A decay that has not fallen far enough in that time is not read (bDecayRead false). */
+/** Runs the engine's reverb on an impulse (stereo, SampleRate) and reads its response from at most MaxSeconds of it
+ *  (the last block the engine runs is cut to that); MixingTime splits early and late. A band whose decay did not fall
+ *  35 dB in that time reads a T20 estimate (bT30Read or bHighRead false) or, under 25 dB, nothing (bDecayRead false). */
 FHeard Listen(const FParams& Params, double MixingTime, double SampleRate = 48000.0, double MaxSeconds = 25.0);
 
-/** The engine parameters whose response matches Target; OutHeard is what they play; OutNotes names any limit hit. */
+/** The engine parameters whose response matches Target; OutHeard is what they play; OutNotes names any limit hit and
+ *  every reading still outside its tolerance (SolveTolerance) after the last round. */
 FParams Solve(const FTarget& Target, FHeard& OutHeard, TArray<FString>& OutNotes);
 } // namespace McpAcousticReverb
