@@ -101,6 +101,8 @@ UBlueprint *SaveGameAsset(const FString &Path, bool bCreate, FString &OutWhy);
 // Before the recipe: variables whose type the new schema changes in place are retyped, dropped fields removed, and
 // the fields the new version adds made, so no step of the recipe compiles the class while MigrateSave is rebuilt.
 void PrepareVariables(UBlueprint &SaveGame, const TArray<FVersion> &History);
+// The fields the newest version adds, made on SaveGame before its recipe runs (a field the recipe would refuse is left to it).
+void AddNewFields(UBlueprint &SaveGame, const TArray<FVersion> &History);
 TSharedPtr<FJsonObject> SchemaRecipe(const TArray<FVersion> &History, const TArray<FSaveField> &Fields);
 TSharedPtr<FJsonObject> OwnerRecipe(const FSpec &Spec, const UClass &SaveClass, const UBlueprint &Owner, FString &OutWhy);
 // The owner's variable for each field: present, and of the field's type. Fills a field's empty type from it.
