@@ -43,7 +43,7 @@ const OUT_STR_ARRAY = (d: string) => ({ type: 'array', items: { type: 'string' }
 
 export const AI_SET_RECORDS: readonly CapabilityRecordSource[] = [
   aiRecord({
-    action: 'rebuild_navigation', summary: 'Rebuild navigation for the loaded editor world, waiting until it is built; hasNavMesh says whether a nav mesh exists after. A level with no NavMeshBoundsVolume is refused (NO_NAV_BOUNDS), and so is a build locked while levels load (NAV_BUILD_LOCKED).',
+    action: 'rebuild_navigation', summary: 'Rebuild navigation for the loaded editor world, waiting until it is built; hasNavMesh says whether a nav mesh exists after. A level with no NavMeshBoundsVolume is refused (NO_NAV_BOUNDS). Right after a level loads, the editor holds building until its assets finish compiling; the rebuild waits that out (up to 60 s, waitedForLoadLockSeconds) and then builds, and answers NAV_BUILD_LOCKED if it never lifts or while levels are still streaming in.',
     use: 'NavMesh geometry is stale after level or settings edits.',
     avoid: 'Use configure_nav_mesh_settings to change generation parameters.',
     props: {},

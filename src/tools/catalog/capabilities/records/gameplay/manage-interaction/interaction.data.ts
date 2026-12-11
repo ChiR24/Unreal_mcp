@@ -85,7 +85,7 @@ export const INTERACTION_RECORDS: readonly CapabilityRecordSource[] = [
   }),
   interactionRecord({
     action: 'configure_switch_properties',
-    summary: 'Change a switch Blueprint made by create_interactable: switchType (button or lever flip per press, pressure_plate holds while stood on; a new type rewrites the switch logic), canToggle and resetTime (Blueprint variables). Only the fields sent change, and the Blueprint is saved; one without the SwitchMesh component is refused.',
+    summary: 'Change a switch or lever Blueprint made by create_interactable: switchType (button or lever flip per press, pressure_plate holds while stood on; a new type rewrites the switch logic), canToggle and resetTime (Blueprint variables). Only the fields sent change, and the Blueprint is saved; one with neither a SwitchMesh (switch) nor a LeverHandle (lever) component is refused.',
     whenToUse: ['An existing switch needs a different type (a pressure_plate is on while stood on, a button or lever flips per press), a toggle-back rule or a reset delay; fields left out keep their value.'],
     whenNotToUse: [
       'The Blueprint does not exist yet or lacks the components its create step adds (use manage_interaction.create_interactable).',
