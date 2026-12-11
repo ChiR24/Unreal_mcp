@@ -3,6 +3,7 @@
 // (McpStoreShotsViews.h).
 #include "Domains/Inspect/Store/McpStoreShotsViews.h"
 
+#include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Policies/CondensedJsonPrintPolicy.h"
@@ -66,6 +67,23 @@ TSharedPtr<FJsonObject> SolverReport(const FSelection& Selection, const FProblem
     Solver->SetNumberField(TEXT("diversity"), Problem.Diversity);
     Solver->SetNumberField(TEXT("quality"), Problem.Quality);
     return Solver;
+}
+
+bool IsShotOf(const FString& File, const FString& Name)
+{
+    const FString Base = FPaths::GetBaseFilename(File);
+    if (!Base.StartsWith(Name + TEXT("_"), McpFileNameCase) || Base.Len() == Name.Len() + 1)
+    {
+        return false;
+    }
+    for (int32 I = Name.Len() + 1; I < Base.Len(); ++I)
+    {
+        if (!FChar::IsDigit(Base[I]))
+        {
+            return false;
+        }
+    }
+    return true;
 }
 
 // The manifest: every shot's pose, so the set can be drawn again after the level changes. Its path.

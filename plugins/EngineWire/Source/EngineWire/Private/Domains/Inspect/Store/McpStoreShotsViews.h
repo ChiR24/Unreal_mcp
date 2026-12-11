@@ -61,6 +61,9 @@ bool ReadSubjects(UWorld& World, const TSharedPtr<FJsonObject>& Payload, TArray<
 TArray<FCandidate> Candidates(UWorld& World, const TArray<FSubject>& Subjects, const FLensModel& Lens, double Clearance, int32& OutRejected);
 McpLook::FView ViewOf(const FCandidate& Candidate, double Fov, const FIntPoint& Size);
 TArray<FString> ImagesIn(const FString& Folder);
+// Whether File is one of set Name's shots, <Name>_<shot number> and nothing more: a set named Arena does not take the
+// shots of Arena_Store, drawn into the same folder, for its own (McpStoreShotsReport.cpp).
+bool IsShotOf(const FString& File, const FString& Name);
 // A project folder a payload names (outputDir/folder), else Default under Saved; false with OutError when unsafe.
 bool ResolveFolder(const FString& Asked, const FString& Default, FString& OutFolder, FString& OutError);
 // How alike every two views are, by direction and by place (McpStoreShotsReport.cpp).

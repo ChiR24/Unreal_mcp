@@ -106,7 +106,7 @@ bool HandleCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, const
     TArray<FString> Earlier;
     for (const FString& File : ImagesIn(Folder))
     {
-        if (FPaths::GetBaseFilename(File).StartsWith(Name + TEXT("_")))
+        if (IsShotOf(File, Name))
         {
             Earlier.Add(File);
         }

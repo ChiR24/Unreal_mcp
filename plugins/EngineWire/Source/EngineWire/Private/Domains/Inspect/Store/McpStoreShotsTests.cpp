@@ -1,6 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
 #include "Domains/Inspect/Store/McpStoreShots.h"
+#include "Domains/Inspect/Store/McpStoreShotsViews.h"
 #include "Domains/Inspect/Store/McpStoreSpec.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -109,6 +110,15 @@ bool FMcpStoreShotsTest::RunTest(const FString&)
     AtMostThree->SetNumberField(TEXT("minCount"), 4);
     FSpec Clash;
     TestFalse(TEXT("at least four and at most three is refused"), ReadSpec(AtMostThree, Clash, Why));
+
+    // a set's shots are <name>_<number> and nothing more: another set whose name starts the same is not this one's
+    using McpStoreShots::Views::IsShotOf;
+    TestTrue(TEXT("Arena_01 is a shot of Arena"), IsShotOf(TEXT("/Shots/Arena_01.png"), TEXT("Arena")));
+    TestTrue(TEXT("Arena_120 is a shot of Arena"), IsShotOf(TEXT("/Shots/Arena_120.png"), TEXT("Arena")));
+    TestFalse(TEXT("Arena_Store_01 is not a shot of Arena"), IsShotOf(TEXT("/Shots/Arena_Store_01.png"), TEXT("Arena")));
+    TestTrue(TEXT("Arena_Store_01 is a shot of Arena_Store"), IsShotOf(TEXT("/Shots/Arena_Store_01.png"), TEXT("Arena_Store")));
+    TestFalse(TEXT("Arena_ alone is no shot"), IsShotOf(TEXT("/Shots/Arena_.png"), TEXT("Arena")));
+    TestFalse(TEXT("Arena_01b is no shot"), IsShotOf(TEXT("/Shots/Arena_01b.png"), TEXT("Arena")));
     return true;
 }
 #endif
