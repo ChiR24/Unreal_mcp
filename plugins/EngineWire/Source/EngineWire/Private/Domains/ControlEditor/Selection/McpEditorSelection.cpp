@@ -13,6 +13,7 @@
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "GameFramework/Actor.h"
 
@@ -32,6 +33,12 @@ bool Handle(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedP
         return true;
     }
     UWorld* World = McpHandlerUtils::GetEditorWorld();
+    if (!World)
+    {
+        // Withheld from a caller held to paths when the open level lies outside them: its selection is not this call's.
+        Self->SendAutomationError(Socket, RequestId, TEXT("No editor level is open to select in. The selection is as it was."), TEXT("NO_WORLD"));
+        return true;
+    }
     TArray<AActor*> Actors;
     for (const FString& Name : Names)
     {
@@ -49,9 +56,13 @@ bool Handle(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedP
     Selection->GetSelectedObjects(Before);
     // What the selection becomes: a call that leaves it as it is opens no undo step.
     TSet<AActor*> Wanted;
+    // replace keeps selected what this caller may not reach (another team's actors in a sublevel of its open level).
+    bool bKeepsOthers = false;
     for (AActor* Actor : Before)
     {
-        if (!bReplace)
+        const bool bOthers = bReplace && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Actor);
+        bKeepsOthers |= bOthers;
+        if (!bReplace || bOthers)
         {
             Wanted.Add(Actor);
         }
@@ -74,10 +85,17 @@ bool Handle(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedP
     {
         FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Select Actors")), EMcpMutationDurability::EditorStateOnly,
             TArray<UObject*>{Selection});
-        if (bReplace)
+        if (bReplace && !bKeepsOthers)
         {
             // Actors only: deselecting BSP surfaces too would modify each level's model and mark the level unsaved.
             GEditor->SelectNone(false, false, false);
+        }
+        for (AActor* Actor : Before)
+        {
+            if (bKeepsOthers && !Wanted.Contains(Actor))
+            {
+                GEditor->SelectActor(Actor, false, false, true); // SelectNone would drop the ones kept too
+            }
         }
         for (AActor* Actor : Actors)
         {
