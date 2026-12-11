@@ -68,7 +68,8 @@ const MACHINE_PIECE = { actorName: MACHINE, location: [90200, 90400, 5050], scal
 const ROOMS = { center: { x: 90610, y: 90250, z: 5150 }, size: { x: 1600, y: 900, z: 700 }, yaw: 0, cellSize: 20, prefix: ACOUSTICS };
 const REGION = { center: { x: 90600, y: 90250, z: 5175 }, size: { x: 3400, y: 2300, z: 550 }, yaw: 0, cellSize: 25, prefix: PREFIX, voiceBudget: 6, candidateSpacing: 300, seconds: 30 };
 const WIND = { name: 'Wind', sound: `${FOLDER}/Wind`, zone: 'outside', heard: { minDb: -24, maxDb: -6 }, quietDb: -28, radius: 500, falloff: 4000 };
-const HUM = { name: 'Hum', sound: `${FOLDER}/Hum`, anchors: MACHINE, zone: 'near', near: 300, heard: { minDb: -12, maxDb: 0 }, quietDb: -24, radius: 150, falloff: 1500 };
+// The hum's layer is named for this run, so taking its emitters away below (by the layer's tag) takes no other's.
+const HUM = { name: `Hum_${ts}`, sound: `${FOLDER}/Hum`, anchors: MACHINE, zone: 'near', near: 300, heard: { minDb: -12, maxDb: 0 }, quietDb: -24, radius: 150, falloff: 1500 };
 const SCAPE = { ...REGION, layers: [WIND, HUM] };
 // Every optional layer parameter given: the volumes an emitter may take, the occlusion trace and what it takes away,
 // whether the Audio Volumes apply, and the share of the zone to hold. Breeze and drone keep the Audio Volumes, which the
@@ -117,7 +118,7 @@ const testCases = [
     { path: 'structuredContent.result.audit.layers', length: 3, label: 'three layers heard' },
   ] },
   { scenario: 'Cleanup: the second soundscape\'s emitters', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: `EngineWireSoundscape:${OPT}` }, expected: 'success' },
-  { scenario: 'Setup: the hum\'s emitters taken away', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: 'EngineWireSoundscapeLayer:Hum' }, expected: 'success' },
+  { scenario: 'Setup: the hum\'s emitters taken away', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: `EngineWireSoundscapeLayer:Hum_${ts}` }, expected: 'success' },
   { scenario: 'READ: the audit finds the hum missing', toolName: 'manage_audio', arguments: { action: 'audit_soundscape', ...SCAPE }, expected: 'success', timeoutMs: 120000, assertions: [
     { path: 'structuredContent.result.audit.verdict', equals: 'fail', label: 'a rule missed' },
     { path: 'structuredContent.result.audit.layers.1.covered', equals: 0, label: 'nobody hears the hum' },
@@ -125,6 +126,8 @@ const testCases = [
   { scenario: 'ERROR: no layers', toolName: 'manage_audio', arguments: { action: 'audit_soundscape', ...REGION }, expected: 'error|MISSING_REQUIRED_PARAMETER' },
   { scenario: 'ERROR: two layers whose names differ only in case (one tag)', toolName: 'manage_audio', arguments: { action: 'audit_soundscape', ...REGION, layers: [WIND, { ...WIND, name: 'wind' }] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: a sound that is not there', toolName: 'manage_audio', arguments: { action: 'audit_soundscape', ...REGION, layers: [{ ...WIND, sound: `${FOLDER}/Nothing` }] }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: a band past what the program holds', toolName: 'manage_audio', arguments: { action: 'audit_soundscape', ...REGION, layers: [{ ...WIND, heard: { minDb: -12, maxDb: 200 } }] }, expected: 'error|OUT_OF_RANGE' },
+  { scenario: 'ERROR: a volume past 4 among those given', toolName: 'manage_audio', arguments: { action: 'compile_soundscape', ...REGION, layers: [{ ...WIND, volumes: [0.5, 5] }] }, expected: 'error|OUT_OF_RANGE' },
   { scenario: 'ERROR: anchors that match nothing', toolName: 'manage_audio', arguments: { action: 'compile_soundscape', ...REGION, layers: [{ ...HUM, anchors: `NoSuchActor_${ts}` }] }, expected: 'error|NO_ANCHORS' },
   { scenario: 'Cleanup: the emitters', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: `EngineWireSoundscape:${PREFIX}` }, expected: 'success|not found' },
   { scenario: 'Cleanup: the Audio Volumes', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: `EngineWireAcoustics:${ACOUSTICS}` }, expected: 'success|not found' },

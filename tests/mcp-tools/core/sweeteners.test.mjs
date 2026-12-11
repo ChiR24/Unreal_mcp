@@ -54,18 +54,22 @@ function sounds() {
 const rel = (name) => path.relative(projectDir, path.join(SOURCE_DIR, name));
 const SOUNDS = ['Chirp_Up', 'Chirp_Down', 'Warble', 'Click'].map((n) => `${FOLDER}/${n}`);
 const SPEC = { sounds: SOUNDS, weights: [1, 2, 1, 1], noRepeats: 1, ratePerMinute: 40, tickSeconds: 0.25, assetPath: SOUND, prefix: PREFIX };
+// The same tick as the music's: eighth notes at 120 BPM are the quarter second.
+const { tickSeconds: _tick, ...ON_BEAT } = SPEC;
 const LOCATIONS = [{ x: 0, y: 0, z: 300 }, { x: 800, y: 0, z: 300 }, { x: 0, y: 800, z: 300 }];
 
 const testCases = [
   ...['Chirp_Up', 'Chirp_Down', 'Warble', 'Click'].map((n) => ({ scenario: `Setup: import ${n}`, toolName: 'manage_asset', arguments: { action: 'import', sourcePath: rel(`${n}.wav`), destinationPath: FOLDER }, expected: 'success' })),
-  { scenario: 'WRITE: the sweeteners as a MetaSound on three emitters, proven', toolName: 'manage_audio', arguments: { action: 'compile_sweeteners', ...SPEC, locations: LOCATIONS, seed: 7, radius: 350, falloff: 2500 }, expected: 'success', timeoutMs: 300000, assertions: [
+  { scenario: 'WRITE: the sweeteners as a MetaSound on three emitters, proven', toolName: 'manage_audio', arguments: { action: 'compile_sweeteners', ...SPEC, locations: LOCATIONS, seed: 7, radius: 350, falloff: 2500, volume: 0.5, statsHours: 0.5 }, expected: 'success', timeoutMs: 300000, captureResult: { key: 'sweetAsset', fromField: 'result.assetPath' }, assertions: [
+    { path: 'structuredContent.result.assetPath', equals: SOUND, label: 'the package path answered' },
     { path: 'structuredContent.result.emitters.2.actor', equals: `${PREFIX}_03`, label: 'three emitters placed' },
     { path: 'structuredContent.result.proof.graph.0.pass', equals: true, label: 'a looping stereo source' },
     { path: 'structuredContent.result.proof.heard.2.identified', gte: 1, label: 'rendered at each emitter\'s seed' },
     { path: 'structuredContent.result.proof.heard.0.events', gte: 5, label: 'events heard in 30 s' },
     { path: 'structuredContent.result.proof.heard.0.worstOffsetFrames', equals: 0, label: 'every event on its tick, to the frame' },
     { path: 'structuredContent.result.proof.heard.0.residualShare', lte: 0.01, label: 'the replay explains the output' },
-    { path: 'structuredContent.result.proof.statistics.0.pass', equals: true, label: 'an hour of each seed keeps the rate' },
+    { path: 'structuredContent.result.proof.statistics.0.pass', equals: true, label: 'half an hour of each seed keeps the rate' },
+    { path: 'structuredContent.result.proof.statistics.0.detail', includes: 'over 7200 ticks (0.500 hours)', label: 'the horizon read is the one asked' },
     { path: 'structuredContent.result.proof.statistics.1.pass', equals: true, label: 'the gaps are geometric' },
     { path: 'structuredContent.result.proof.statistics.2.pass', equals: true, label: 'the picks follow the weights' },
     { path: 'structuredContent.result.proof.statistics.3.pass', equals: true, label: 'no one-shot twice in a row' },
@@ -78,8 +82,15 @@ const testCases = [
   { scenario: 'READ: and the inner radius as the sphere\'s extent', toolName: 'control_actor', arguments: { action: 'get_component_property', actorName: `${PREFIX}_02`, componentName: 'AudioComponent0', propertyPath: 'AttenuationOverrides.AttenuationShapeExtents' }, expected: 'success', assertions: [
     { path: 'structuredContent.result.data.value.0', equals: 350, label: 'radius 350 cm (the extent vector\'s X)' },
   ] },
-  { scenario: 'READ: the audit passes for the graph\'s own spec', toolName: 'manage_audio', arguments: { action: 'audit_sweeteners', assetPath: SOUND, prefix: PREFIX }, expected: 'success', timeoutMs: 300000, assertions: [
+  { scenario: 'READ: each emitter at the asked volume', toolName: 'control_actor', arguments: { action: 'get_component_property', actorName: `${PREFIX}_01`, componentName: 'AudioComponent0', propertyPath: 'VolumeMultiplier' }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.data.value', equals: 0.5, label: 'volume 0.5' },
+  ] },
+  { scenario: 'READ: the audit passes for the graph\'s own spec, at the path the compile answered', toolName: 'manage_audio', arguments: { action: 'audit_sweeteners', assetPath: '${captured:sweetAsset}', prefix: PREFIX }, expected: 'success', timeoutMs: 300000, assertions: [
     { path: 'structuredContent.result.audit.pass', equals: true, label: 'every rule holds' },
+  ] },
+  { scenario: 'READ: the audit takes the object path too, and the tick as the music\'s beat', toolName: 'manage_audio', arguments: { action: 'audit_sweeteners', assetPath: `${SOUND}.MS_Sweeteners`, prefix: PREFIX, bpm: 120, subdivision: 2, auditSeconds: 5 }, expected: 'success', timeoutMs: 300000, assertions: [
+    { path: 'structuredContent.result.assetPath', equals: SOUND, label: 'the same asset' },
+    { path: 'structuredContent.result.audit.graph.2.pass', equals: true, label: 'eighth notes at 120 BPM are the graph\'s quarter-second tick' },
   ] },
   { scenario: 'READ: the audit passes with the spec spelled out', toolName: 'manage_audio', arguments: { action: 'audit_sweeteners', ...SPEC, auditSeconds: 20, statsHours: 2 }, expected: 'success', timeoutMs: 300000, assertions: [
     { path: 'structuredContent.result.audit.pass', equals: true, label: 'the same spec' },
@@ -92,7 +103,7 @@ const testCases = [
     { path: 'structuredContent.result.audit.pass', equals: false, label: 'its picker holds other weights' },
     { path: 'structuredContent.result.audit.graph.4.pass', equals: false, label: 'the picker rule names it' },
   ] },
-  { scenario: 'WRITE: play them on a Quartz clock\'s beat', toolName: 'manage_audio', arguments: { action: 'play_sweeteners', assetPath: SOUND, prefix: PREFIX, clockName: CLOCK, bpm: 120, subdivision: 2 }, expected: 'success', assertions: [
+  { scenario: 'WRITE: play them on a Quartz clock\'s beat', toolName: 'manage_audio', arguments: { action: 'play_sweeteners', assetPath: '${captured:sweetAsset}', prefix: PREFIX, clockName: CLOCK, bpm: 120, subdivision: 2 }, expected: 'success', assertions: [
     { path: 'structuredContent.result.emitters', equals: 3, label: 'three emitters started' },
     { path: 'structuredContent.result.bpm', equals: 120, label: 'the clock at 120 BPM' },
     { path: 'structuredContent.result.quartzDriftMsPerHour', lte: 1, label: 'eighth notes keep with the graph\'s tick' },
@@ -101,8 +112,12 @@ const testCases = [
   { scenario: 'ERROR: no sounds', toolName: 'manage_audio', arguments: { action: 'compile_sweeteners', locations: LOCATIONS }, expected: 'error|MISSING_REQUIRED_PARAMETER' },
   { scenario: 'ERROR: a rate the tick cannot carry', toolName: 'manage_audio', arguments: { action: 'compile_sweeteners', ...SPEC, ratePerMinute: 600, locations: LOCATIONS }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: nowhere to place them', toolName: 'manage_audio', arguments: { action: 'compile_sweeteners', ...SPEC, soundscape: { prefix: `None_${ts}`, layer: 'Wind' } }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: a no-repeat order past int32', toolName: 'manage_audio', arguments: { action: 'compile_sweeteners', ...SPEC, noRepeats: 2147483648, locations: LOCATIONS }, expected: 'error|OUT_OF_RANGE' },
+  { scenario: 'ERROR: weights past a float', toolName: 'manage_audio', arguments: { action: 'compile_sweeteners', ...SPEC, weights: [1e40, 1e40, 1, 1], locations: LOCATIONS }, expected: 'error|OUT_OF_RANGE' },
+  { scenario: 'ERROR: a horizon past the ticks the statistics read', toolName: 'manage_audio', arguments: { action: 'compile_sweeteners', ...SPEC, tickSeconds: 0.02, ratePerMinute: 6, statsHours: 24, locations: LOCATIONS }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: no such MetaSound to audit', toolName: 'manage_audio', arguments: { action: 'audit_sweeteners', assetPath: `${FOLDER}/MS_Missing` }, expected: 'error|ASSET_NOT_FOUND' },
-  { scenario: 'WRITE: a recompile on two spots replaces the three emitters, proven before it writes', toolName: 'manage_audio', arguments: { action: 'compile_sweeteners', ...SPEC, locations: LOCATIONS.slice(0, 2), seed: 7, auditSeconds: 10 }, expected: 'success', timeoutMs: 300000, assertions: [
+  { scenario: 'WRITE: a recompile on two spots, on the music\'s beat, replaces the three emitters, proven before it writes', toolName: 'manage_audio', arguments: { action: 'compile_sweeteners', ...ON_BEAT, bpm: 120, subdivision: 2, locations: LOCATIONS.slice(0, 2), seed: 7, auditSeconds: 10 }, expected: 'success', timeoutMs: 300000, assertions: [
+    { path: 'structuredContent.result.tickSeconds', equals: 0.25, label: 'eighth notes at 120 BPM, the quarter second' },
     { path: 'structuredContent.result.emitters', length: 2, label: 'two emitters placed' },
     { path: 'structuredContent.result.removed', equals: 3, label: 'the three before them removed' },
     { path: 'structuredContent.result.proof.emitters.0.detail', includes: '2 Ambient Sounds', label: 'and only the two new ones play the graph' },
