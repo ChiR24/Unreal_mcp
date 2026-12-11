@@ -38,6 +38,8 @@
 #include "MoviePipelineOutputSetting.h"
 #include "MoviePipelineQueue.h"
 #include MCP_MOVIE_PIPELINE_CONFIG_HEADER
+#include "Misc/PackageName.h"
+#include "Safety/McpSafeOperationsAssetDelete.h"
 #include "UObject/Package.h"
 #include "UObject/SoftObjectPath.h"
 #include "UObject/UnrealType.h"
@@ -255,9 +257,20 @@ bool CompileRenderGraph(UMoviePipelineExecutorJob *Job, FString &OutMessage, FSt
   }
   return true;
 }
+
+bool DeleteCompiledGraph(UMoviePipelineExecutorJob *Job, FString &OutLeft) {
+  const FString Package = GraphPackageOf(Job);
+  const FString Asset = Package + TEXT(".") + FPackageName::GetLongPackageAssetName(Package);
+  // Through the delete wrapper, as remove_render_job deletes a job's graph once the job is out of the queue.
+  if (!FPackageName::DoesPackageExist(Package) || McpSafeOperations::McpDeleteAssetAndFile(Asset))
+    return true;
+  OutLeft = Asset;
+  return false;
+}
 #else
 bool IsCompiledGraphJob(UMoviePipelineExecutorJob *) { return false; }
 FString CompiledGraphPath(UMoviePipelineExecutorJob *) { return FString(); }
+bool DeleteCompiledGraph(UMoviePipelineExecutorJob *, FString &) { return true; }
 bool CompileRenderGraph(UMoviePipelineExecutorJob *, FString &OutMessage, FString &OutCode) {
   OutMessage = TEXT("This engine's Movie Render Graph lacks what renderGraph compiles to (custom playback range bounds "
                     "on the global output settings); render without renderGraph.");

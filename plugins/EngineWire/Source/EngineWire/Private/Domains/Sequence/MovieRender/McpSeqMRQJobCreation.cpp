@@ -78,9 +78,13 @@ bool HandleCreateRenderJob(UEngineWireSubsystem *Subsystem,
                      TEXT("Failed to allocate Movie Render Queue job."),
                      TEXT("MRQ_JOB_CREATE_FAILED")),
            true;
-  const auto RollBackJob = [Queue, Job, bWasDirty]() {
+  // The job taken out again, and the render graph it compiled with it: a refusal leaves no asset behind.
+  const auto RollBackJob = [Queue, Job, bWasDirty, &Message]() {
     Queue->DeleteJob(Job);
     MCP_SET_MOVIE_PIPELINE_QUEUE_DIRTY(Queue, bWasDirty);
+    FString Left;
+    if (!DeleteCompiledGraph(Job, Left))
+      Message += FString::Printf(TEXT(" The render graph %s it compiled could not be deleted: delete it with manage_asset delete."), *Left);
   };
   UMoviePipelineEditorBlueprintLibrary::EnsureJobHasDefaultSettings(Job);
   if (!JobName.IsEmpty())
