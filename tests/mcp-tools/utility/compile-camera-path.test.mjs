@@ -5,7 +5,8 @@
 // between the camera and the walkers) that the audit must catch with the shortest failing play, and that passes once
 // any hiding is allowed. A steadier camera (15 deg/s, 2 degrees of roll, half-second keys, 10% hidden) is planned too,
 // as are the first three seconds alone (seconds), and the left of the line only with the screen points swapped (with the
-// hero framed left it is refused).
+// hero framed left it is refused). A flight flown again through another lens is undone in one step, lens and all, and a
+// camera that is one of the subjects is refused.
 // (tests/mcp-tools/utility/compile-camera-path.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -95,6 +96,22 @@ const testCases = [
     { path: `${R}.verdict`, equals: 'safe', label: 'safe' },
     { path: `${R}.firstFrame`, equals: 0, label: 'from the first frame' },
     { path: `${R}.endFrame`, equals: 144, label: 'to the last' },
+  ] },
+  // The lens is set in the flight's own undo step: undoing a flight flown again onto the camera gives back its lens.
+  { scenario: 'COMPILE: flown again onto the camera through a 50 mm lens', toolName: 'manage_sequence', arguments: { action: 'compile_camera_path', sequencePath: SEQ, subjects: WALKERS, side: 'right', camera: CAM, focalLength: 50, drift: 0 }, expected: 'success', timeoutMs: 300000, assertions: [
+    { path: `${R}.cameraCut`, equals: true, label: 'one cut to the camera' },
+  ] },
+  { scenario: 'READ: the camera has the 50 mm lens', toolName: 'control_actor', arguments: { action: 'get_component_property', actorName: CAM, componentName: 'CameraComponent', propertyName: 'CurrentFocalLength' }, expected: 'success', assertions: [
+    { path: `${R}.data.value`, equals: 50, label: '50 mm' },
+  ] },
+  { scenario: 'UNDO: undo takes the second flight back', toolName: 'control_editor', arguments: { action: 'undo' }, expected: 'success', assertions: [
+    { path: `${R}.transaction`, equals: 'Fly Through', label: 'the flight\'s one undo step' },
+  ] },
+  { scenario: 'READ: and with it the lens', toolName: 'control_actor', arguments: { action: 'get_component_property', actorName: CAM, componentName: 'CameraComponent', propertyName: 'CurrentFocalLength' }, expected: 'success', assertions: [
+    { path: `${R}.data.value`, equals: 35, label: 'back to 35 mm' },
+  ] },
+  { scenario: 'ERROR: a camera that is one of the subjects', toolName: 'manage_sequence', arguments: { action: 'compile_camera_path', sequencePath: SEQ, subjects: [HERO, CAM], camera: CAM, dryRun: true }, expected: 'error|INVALID_ARGUMENT', assertions: [
+    { path: 'structuredContent.message', includes: 'one of the subjects', label: 'its own motion would be replaced' },
   ] },
   { scenario: 'AUDIT: a clearance the floor breaks fails at once', toolName: 'manage_sequence', arguments: { action: 'audit_camera_path', sequencePath: SEQ, camera: CAM, subjects: WALKERS, clearanceCm: 500, drift: 0 }, expected: 'success', assertions: [
     { path: `${R}.verdict`, equals: 'unsafe', label: 'unsafe' },

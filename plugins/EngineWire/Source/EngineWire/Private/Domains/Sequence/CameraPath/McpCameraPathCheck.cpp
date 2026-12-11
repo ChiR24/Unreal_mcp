@@ -70,7 +70,7 @@ FCheck Check(const FCheckModel& Model)
     };
     Checked.IsTerminal = [&](const McpModelCheck::FState& State) { return State.Has(UnsafeBit) || State.Loc + 1 >= Model.Frames; };
     Checked.Goals.Add([](const McpModelCheck::FState& State) { return State.Has(UnsafeBit); });
-    Checked.MaxStates = 1 << 20;
+    Checked.MaxStates = Model.MaxStates;
     const McpModelCheck::FResult Result = McpModelCheck::Check(Checked);
     Out.Error = Result.Error;
     Out.bExhausted = Result.bExhausted;
@@ -82,8 +82,9 @@ FCheck Check(const FCheckModel& Model)
         Out.Error = Out.Error.IsEmpty() ? FString(TEXT("the model checker gave no verdict")) : Out.Error;
         return Out;
     }
+    // A search stopped at its limit with no witness has not reached the last frames: no proof of safety.
     const McpModelCheck::FGoalResult& Unsafe = Result.Goals[0];
-    Out.bSafe = !Unsafe.bReachable;
+    Out.bSafe = !Unsafe.bReachable && Result.bExhausted;
     if (Unsafe.bReachable)
     {
         for (const McpModelCheck::FState& State : Unsafe.Witness.States)

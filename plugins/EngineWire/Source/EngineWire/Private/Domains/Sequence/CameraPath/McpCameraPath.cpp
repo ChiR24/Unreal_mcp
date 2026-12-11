@@ -76,6 +76,12 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
     {
         Error = TEXT("stepSeconds is 0.05 to 2, focalLength 8 to 300 mm, maxTurnDegreesPerSecond 1 to 360, maxRollDegrees 0 to 45.");
     }
+    else if (GridStates(Problem) > MaxGridStates) // each state is judged on this thread (clearance, 18 sight lines): bounded before any is
+    {
+        Error = FString::Printf(TEXT("%.2f s sampled every %.2f s is %lld grid states to plan, over the %lld one call plans: raise stepSeconds to about %.2f, or "
+                                     "shorten seconds."), Problem.Seconds, Problem.Step, GridStates(Problem), MaxGridStates,
+                                FMath::CeilToDouble(Problem.Step * GridStates(Problem) / MaxGridStates * 100.0) / 100.0);
+    }
     else if (!Side.IsEmpty() && Side != TEXT("left") && Side != TEXT("right") && Side != TEXT("either"))
     {
         Error = TEXT("side is left, right (of the line from the first subject to the second, seen from above) or either.");
@@ -93,6 +99,11 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
     if (Error.IsEmpty() && Existing && !Existing->FindComponentByClass<UCineCameraComponent>())
     {
         Error = FString::Printf(TEXT("'%s' is no cine camera: name one, or a new name to spawn a CineCameraActor under."), *CameraName);
+    }
+    else if (Error.IsEmpty() && Existing && (Existing == Request.A || Existing == Request.B))
+    {
+        // Its track would be replaced by the camera's while the plan and the proof read the motion it had as a subject.
+        Error = FString::Printf(TEXT("'%s' is one of the subjects: name another camera, or a new name to spawn one under."), *CameraName);
     }
     if (!Error.IsEmpty())
     {
@@ -112,7 +123,7 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
     FBox Region(ForceInit);
     double Farthest = 0.0;
     const double AlphaAngle = McpToric::Alpha(Problem.ScreenA, Problem.ScreenB, Problem.Lens);
-    for (double T = 0.0; T <= Problem.Seconds + 1e-6; T += Problem.Step)
+    for (const double T : SampleTimes(Problem)) // the times the planner judges the camera at, the last included
     {
         Region += Scene.BoxAt(0, Scene.TimeAt(T));
         Region += Scene.BoxAt(1, Scene.TimeAt(T));
@@ -175,18 +186,13 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
     Camera.Label = CameraName;
     Camera.Actor = Existing;
     Camera.bOnlyCut = true;
+    Camera.FocalLength = FocalLength; // set within the flight's undo step, as is its focus
+    Camera.FocusOn = Request.A;
     FString Code;
     if (!McpFlyThrough::WriteFlight(Sequence, Camera, KeysOf(Path), Result, Code, Error))
     {
         Bridge.SendAutomationError(Socket, RequestId, Error, Code);
         return true;
-    }
-    if (UCineCameraComponent* Cine = Camera.Actor ? Camera.Actor->FindComponentByClass<UCineCameraComponent>() : nullptr)
-    {
-        Cine->Modify();
-        Cine->SetCurrentFocalLength(static_cast<float>(FocalLength));
-        Cine->FocusSettings.FocusMethod = ECameraFocusMethod::Tracking;
-        Cine->FocusSettings.TrackingFocusSettings.ActorToTrack = Request.A;
     }
     // The proof: the camera as the sequence now plays it, every display frame, the subjects drifting.
     const int64 First = FFrameRate::TransformTime(FFrameTime(Range.GetLowerBoundValue()), Ticks, Display).RoundToFrame().Value;
@@ -195,11 +201,11 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
     // How far the written framing strays from the asked one (keys are toric samples; Sequencer blends between them).
     double Stray = 0.0;
     int64 StrayFrame = First;
-    const McpFrameShot::FLens Lens = LensOf(*Camera.Actor);
     for (int64 Frame = First; Frame < End; ++Frame)
     {
         const FFrameTime Time = FFrameRate::TransformTime(FFrameTime(FFrameNumber(static_cast<int32>(Frame))), Display, Ticks);
         const FTransform View = ViewAt(Sequence, *Camera.Actor, Time);
+        const McpFrameShot::FLens Lens = LensAt(Sequence, *Camera.Actor, Time);
         FVector A, B;
         Scene.SubjectsAt(Time, A, B);
         FVector2D SA, SB;
@@ -215,13 +221,19 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
     }
     Result->SetNumberField(TEXT("framingStray"), Rounded(Stray));
     Result->SetNumberField(TEXT("framingStrayFrame"), static_cast<double>(StrayFrame));
-    Result->SetObjectField(TEXT("proof"), CheckJson(Proof, Request.Drift));
-    Result->SetStringField(TEXT("verdict"), Proof.bSafe && Proof.Error.IsEmpty() ? TEXT("pass") : TEXT("fail"));
+    // The flight is written either way; pass only when the proof is one (a failing play is fail, a search or clearance
+    // model that stopped short is inconclusive).
+    FString Why;
+    const FString Proved = VerdictOf(Proof, Scene, Why);
+    Result->SetObjectField(TEXT("proof"), CheckJson(Proof, Request.Drift, Scene));
+    Result->SetStringField(TEXT("verdict"), Proved == TEXT("safe") ? TEXT("pass") : Proved == TEXT("unsafe") ? TEXT("fail") : TEXT("inconclusive"));
     Result->SetNumberField(TEXT("ms"), FMath::RoundToDouble((FPlatformTime::Seconds() - Began) * 1000.0));
     Bridge.SendAutomationResponse(Socket, RequestId, true,
         FString::Printf(TEXT("Flew %s on the %s of the line over %.1f s with no cut, %d keys; checked over %d states (drift %d): %s."), *CameraName,
                         Path.Side > 0 ? TEXT("right") : TEXT("left"), Problem.Seconds, Path.Samples.Num(), Proof.States, Request.Drift,
-                        Proof.bSafe ? TEXT("safe throughout") : *FString::Printf(TEXT("unsafe at frame %d (%s)"), Proof.Trace.Num() ? Proof.Trace.Last().Frame : 0, *Proof.Failure.Kind)),
+                        Proved == TEXT("safe") ? TEXT("safe throughout")
+                        : Proved == TEXT("unsafe") ? *FString::Printf(TEXT("unsafe at frame %d (%s)"), Proof.Trace.Last().Frame, *Proof.Failure.Kind)
+                                                   : *FString::Printf(TEXT("not proved safe (%s)"), *Why)),
         Result);
     return true;
 }

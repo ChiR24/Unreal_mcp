@@ -86,11 +86,20 @@ struct FPath
 /** The cheapest safe route (deterministic). */
 FPath Plan(const FWorld& World, const FProblem& Problem);
 
+/** When Plan samples the route: Seconds in equal steps of at most Step, both ends included. */
+TArray<double> SampleTimes(const FProblem& Problem);
+
+/** How many grid states Plan scores for Problem (each judged by the world), known before any is; a call plans at most
+ *  MaxGridStates. */
+int64 GridStates(const FProblem& Problem);
+inline constexpr int64 MaxGridStates = 1 << 20;
+
 /** A camera's place and rotation at each display frame, as written, and the subjects' places a frame of drift away. */
 struct FCheckModel
 {
     int32 Frames = 0;
     int32 Drift = 0; // frames the subjects may run early or late
+    int32 MaxStates = 1 << 20; // the search stops here, unfinished (bExhausted false)
     /** The camera judged at Frame with the subjects at frame Frame + Drift (clamped into the range). */
     TFunction<FVerdict(int32 Frame, int32 Drift)> Judge;
 };
@@ -103,8 +112,8 @@ struct FTraceStep
 
 struct FCheck
 {
-    bool bSafe = true;
-    bool bExhausted = false;
+    bool bSafe = true;          // proved: the search was exhausted and no play reaches an unsafe state
+    bool bExhausted = false;    // false: the search stopped at MaxStates, and no witness is no proof (neither safe nor unsafe)
     int32 States = 0;
     int32 Judged = 0;          // distinct (frame, drift) judged
     TArray<FTraceStep> Trace;  // the shortest play into an unsafe state (its last step)

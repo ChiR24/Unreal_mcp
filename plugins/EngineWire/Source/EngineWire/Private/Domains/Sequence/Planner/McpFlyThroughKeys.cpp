@@ -20,6 +20,7 @@
 #include "Tracks/MovieScene3DTransformTrack.h"
 #include "Tracks/MovieSceneCameraCutTrack.h"
 #include "CineCameraActor.h"
+#include "CineCameraComponent.h"
 
 namespace McpFlyThrough
 {
@@ -55,17 +56,13 @@ UMovieSceneCameraCutSection* CutTo(UMovieScene& MovieScene, const FGuid& Binding
     {
         return nullptr;
     }
-    if (bOnly)
+    if (bOnly) // every cut goes, its own too (one may be switched off, or a second one play past the flight): one new cut
     {
         Cuts->Modify();
         const TArray<UMovieSceneSection*> Sections = Cuts->GetAllSections();
         for (UMovieSceneSection* Section : Sections)
         {
-            const UMovieSceneCameraCutSection* Other = Cast<UMovieSceneCameraCutSection>(Section);
-            if (!Other || Other->GetCameraBindingID().GetGuid() != Binding)
-            {
-                Cuts->RemoveSection(*Section);
-            }
+            Cuts->RemoveSection(*Section);
         }
     }
     UMovieSceneCameraCutSection* Cut = nullptr;
@@ -153,6 +150,16 @@ bool WriteFlight(ULevelSequence& Sequence, FFlyCamera& Camera, const FFlightKeys
         return false;
     }
     KeyFlight(*Section, Keys, Ticks, Start);
+    if (UCineCameraComponent* Cine = Camera.FocalLength > 0.0 ? Camera.Actor->FindComponentByClass<UCineCameraComponent>() : nullptr)
+    {
+        Cine->Modify(); // in this undo step: undoing the flight gives back a camera's own lens and focus
+        Cine->SetCurrentFocalLength(static_cast<float>(Camera.FocalLength));
+        if (Camera.FocusOn)
+        {
+            Cine->FocusSettings.FocusMethod = ECameraFocusMethod::Tracking;
+            Cine->FocusSettings.TrackingFocusSettings.ActorToTrack = Camera.FocusOn;
+        }
+    }
     const UMovieSceneCameraCutSection* Cut = CutTo(*MovieScene, Binding, Start, End, Camera.bOnlyCut);
     const bool bGrown = MovieScene->GetPlaybackRange().GetUpperBoundValue() < End;
     if (bGrown)

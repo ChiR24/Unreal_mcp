@@ -115,6 +115,30 @@ bool FMcpCameraPathTest::RunTest(const FString&)
             return V;
         };
         TestTrue(TEXT("two frames of drift cannot be reached by frame 1 (one a frame): safe"), Check(Model).bSafe);
+        // A search stopped at its limit before the frame that fails has no witness, and is no proof either.
+        Model.Judge = [](int32 Frame, int32) {
+            FVerdict V;
+            V.bSafe = Frame < 19;
+            return V;
+        };
+        Model.MaxStates = 10;
+        const FCheck Short = Check(Model);
+        TestTrue(TEXT("a search stopped short is neither safe nor a failing play"), !Short.bExhausted && !Short.bSafe && Short.Trace.Num() == 0 && Short.Error.IsEmpty());
+        Model.MaxStates = 1 << 20;
+        TestTrue(TEXT("searched through, the last frame's failure is found"), Check(Model).Trace.Num() == 20);
+    }
+    {
+        // The region the planner's clearance is built for is the times it judges: a second split in steps of at most 0.6 s
+        // is sampled at 0, 0.5 and 1 s (not 0 and 0.6).
+        FProblem Sampled;
+        Sampled.Seconds = 1.0;
+        Sampled.Step = 0.6;
+        const TArray<double> Times = SampleTimes(Sampled);
+        TestTrue(TEXT("sampled at 0, 0.5 and 1 s"), Times.Num() == 3 && FMath::IsNearlyEqual(Times[1], 0.5) && FMath::IsNearlyEqual(Times[2], 1.0));
+        TestEqual(TEXT("three layers of 13 by 15 grid states"), GridStates(Sampled), int64(3 * 13 * 15));
+        Sampled.Seconds = 600.0;
+        Sampled.Step = 0.05;
+        TestTrue(TEXT("ten minutes in twentieths of a second is over the planning bound"), GridStates(Sampled) > MaxGridStates);
     }
     return true;
 }

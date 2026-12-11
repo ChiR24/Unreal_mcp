@@ -31,8 +31,11 @@ public:
     FScene(UWorld& World, ULevelSequence& Sequence, AActor& A, AActor& B, const TArray<AActor*>& Ignored, const FLimits& Limits);
     ~FScene();
 
-    /** Builds the clearance meshes of the static meshes within Region; how many. */
+    /** Builds the clearance meshes of the static meshes drawn within Region; how many. */
     int32 BuildClearance(const FBox& Region);
+    /** Why the clearance model is not whole (meshes near the path past the most it measures, meshes it could not read, no
+     *  Geometry Script), empty when it is: a check over it that finds no failure is then no proof. */
+    const FString& Unmeasured() const { return NotMeasured; }
 
     /** The sequence time Seconds into the playback range, held at its last display frame. */
     FFrameTime TimeAt(double Seconds) const;
@@ -56,6 +59,7 @@ private:
     TSet<const AActor*> Skipped; // the subjects (and what hangs on them) and the actors the caller leaves out
     FFrameNumber Start;
     FFrameTime Last; // the last display frame of the playback range
+    FString NotMeasured;
 #if MCP_HAS_FULL_GEOMETRY_SCRIPT
     TArray<TUniquePtr<FMcpContainment>> Meshes;
 #endif

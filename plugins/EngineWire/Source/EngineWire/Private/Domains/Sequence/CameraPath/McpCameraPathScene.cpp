@@ -5,6 +5,7 @@
 
 #include "CineCameraComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Domains/ControlActor/Placement/McpPlacementMount.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -84,26 +85,42 @@ int32 FScene::BuildClearance(const FBox& Region)
         {
             continue;
         }
-        FVector Origin, Extent;
-        Actor->GetActorBounds(true, Origin, Extent);
-        const FBox Bounds = FBox::BuildAABB(Origin, Extent);
-        if (Bounds.Intersect(Region))
+        // What is drawn, not what collides: a mesh with no collision is just what the sphere of the clearance misses.
+        const FBox Bounds = McpPlacement::DrawnBounds(*Actor);
+        if (Bounds.IsValid && Bounds.Intersect(Region))
         {
-            Near.Add({FVector::DistSquared(Region.GetCenter(), Origin), Actor});
+            Near.Add({FVector::DistSquared(Region.GetCenter(), Bounds.GetCenter()), Actor});
         }
     }
     Near.Sort([](const TPair<double, AActor*>& L, const TPair<double, AActor*>& R) { return L.Key < R.Key; });
-    for (int32 I = 0; I < Near.Num() && Meshes.Num() < MaxClearanceMeshes; ++I)
+    TArray<FString> Unread;
+    int32 Tried = 0;
+    for (; Tried < Near.Num() && Meshes.Num() < MaxClearanceMeshes; ++Tried)
     {
         TUniquePtr<FMcpContainment> Mesh = MakeUnique<FMcpContainment>();
         FString Error;
-        if (Mesh->Build(Near[I].Value, Error))
+        if (Mesh->Build(Near[Tried].Value, Error))
         {
             Meshes.Add(MoveTemp(Mesh));
         }
+        else if (!Error.IsEmpty()) // no error: its meshes hold no triangle, so there is nothing drawn to keep clear of
+        {
+            Unread.Add(FString::Printf(TEXT("%s (%s)"), *Near[Tried].Value->GetActorLabel(), *Error));
+        }
     }
+    TArray<FString> Why;
+    if (Tried < Near.Num())
+    {
+        Why.Add(FString::Printf(TEXT("only the nearest %d of the %d meshes near the path were measured"), Tried, Near.Num()));
+    }
+    if (Unread.Num() > 0)
+    {
+        Why.Add(FString::Printf(TEXT("%d mesh(es) near the path could not be read: %s"), Unread.Num(), *FString::Join(Unread, TEXT(", "))));
+    }
+    NotMeasured = FString::Join(Why, TEXT("; "));
     return Meshes.Num();
 #else
+    NotMeasured = TEXT("this build has no Geometry Script plugin, so the rendered surfaces of meshes without collision are not measured");
     return 0;
 #endif
 }

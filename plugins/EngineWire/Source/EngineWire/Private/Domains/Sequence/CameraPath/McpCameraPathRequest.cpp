@@ -109,6 +109,26 @@ McpFrameShot::FLens LensOf(AActor& Camera)
     return McpFrameShot::FLens();
 }
 
+McpFrameShot::FLens LensAt(ULevelSequence& Sequence, AActor& Camera, FFrameTime Time)
+{
+    double Keyed = 0.0;
+    const bool bCine = Camera.FindComponentByClass<UCineCameraComponent>() != nullptr;
+    const FName Property = bCine ? GET_MEMBER_NAME_CHECKED(UCineCameraComponent, CurrentFocalLength) : GET_MEMBER_NAME_CHECKED(UCameraComponent, FieldOfView);
+    if (!McpAutoEdit::KeyedFloatAt(Sequence, Camera, Property, Time, Keyed) || Keyed <= 0.0)
+    {
+        return LensOf(Camera);
+    }
+    if (bCine)
+    {
+        return CineLens(Keyed, &Camera);
+    }
+    McpFrameShot::FLens Out = LensOf(Camera); // the keyed field of view across, the frame's shape kept
+    const double Aspect = Out.TanHalfH / FMath::Max(Out.TanHalfV, 1e-6);
+    Out.TanHalfH = FMath::Tan(FMath::DegreesToRadians(Keyed) / 2.0);
+    Out.TanHalfV = Out.TanHalfH / Aspect;
+    return Out;
+}
+
 TSharedPtr<FJsonObject> VerdictJson(const FVerdict& Verdict)
 {
     TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
@@ -125,35 +145,64 @@ TSharedPtr<FJsonObject> VerdictJson(const FVerdict& Verdict)
 // The check of a camera between First and End (display frames, the sequence's), the subjects drifting up to Drift.
 FCheck CheckCamera(const FScene& Scene, ULevelSequence& Sequence, AActor& Camera, int64 First, int64 End, int32 Drift)
 {
+    TArray<int64> Frames;
+    for (int64 Frame = First; Frame < End; ++Frame)
+    {
+        Frames.Add(Frame);
+    }
+    return CheckCamera(Scene, Sequence, Camera, Frames, Drift);
+}
+
+FCheck CheckCamera(const FScene& Scene, ULevelSequence& Sequence, AActor& Camera, const TArray<int64>& Frames, int32 Drift)
+{
     const UMovieScene* Movie = Sequence.GetMovieScene();
     const FFrameRate Ticks = Movie->GetTickResolution(), Display = Movie->GetDisplayRate();
-    const McpFrameShot::FLens Lens = LensOf(Camera);
     const auto TimeOf = [&](int64 Frame) { return FFrameRate::TransformTime(FFrameTime(FFrameNumber(static_cast<int32>(Frame))), Display, Ticks); };
     FCheckModel Model;
-    Model.Frames = static_cast<int32>(End - First);
+    Model.Frames = Frames.Num();
     Model.Drift = Drift;
-    Model.Judge = [&, First, End](int32 Frame, int32 DriftNow) {
-        const FTransform View = ViewAt(Sequence, Camera, TimeOf(First + Frame));
-        const int64 SubjectFrame = FMath::Clamp<int64>(First + Frame + DriftNow, First, End - 1);
-        return Scene.Judge(View.GetLocation(), View.GetRotation(), Lens, TimeOf(SubjectFrame));
+    const int64 First = Frames.Num() > 0 ? Frames[0] : 0, Last = Frames.Num() > 0 ? Frames.Last() : 0;
+    // The camera and its lens as the sequence plays them at the frame; the subjects Drift frames off, within the frames.
+    Model.Judge = [&, First, Last](int32 Index, int32 DriftNow) {
+        const FFrameTime Time = TimeOf(Frames[Index]);
+        const FTransform View = ViewAt(Sequence, Camera, Time);
+        const int64 SubjectFrame = FMath::Clamp<int64>(Frames[Index] + DriftNow, First, Last);
+        return Scene.Judge(View.GetLocation(), View.GetRotation(), LensAt(Sequence, Camera, Time), TimeOf(SubjectFrame));
     };
     FCheck Out = Check(Model);
     for (FTraceStep& Step : Out.Trace)
     {
-        Step.Frame += static_cast<int32>(First); // the sequence's own frame numbers
+        Step.Frame = static_cast<int32>(Frames[Step.Frame]); // the sequence's own frame numbers
     }
     return Out;
 }
 
-TSharedPtr<FJsonObject> CheckJson(const FCheck& Checked, int32 Drift)
+FString VerdictOf(const FCheck& Checked, const FScene& Scene, FString& OutWhy)
 {
+    if (Checked.Trace.Num() > 0)
+    {
+        return TEXT("unsafe"); // a failing play stands, whatever the search or the clearance model left out
+    }
+    OutWhy = !Checked.Error.IsEmpty() ? Checked.Error
+             : !Checked.bExhausted ? FString::Printf(TEXT("the search stopped at its limit of %d states before every frame and drift was reached"), Checked.States)
+                                   : Scene.Unmeasured();
+    return OutWhy.IsEmpty() ? TEXT("safe") : TEXT("inconclusive");
+}
+
+TSharedPtr<FJsonObject> CheckJson(const FCheck& Checked, int32 Drift, const FScene& Scene)
+{
+    FString Why;
     TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
-    Out->SetBoolField(TEXT("safe"), Checked.bSafe);
+    Out->SetBoolField(TEXT("safe"), VerdictOf(Checked, Scene, Why) == TEXT("safe"));
     Out->SetNumberField(TEXT("drift"), Drift);
     Out->SetNumberField(TEXT("states"), Checked.States);
     Out->SetNumberField(TEXT("judged"), Checked.Judged);
     Out->SetBoolField(TEXT("exhausted"), Checked.bExhausted);
-    if (!Checked.bSafe && Checked.Trace.Num() > 0)
+    if (!Why.IsEmpty())
+    {
+        Out->SetStringField(TEXT("why"), Why);
+    }
+    if (Checked.Trace.Num() > 0)
     {
         TArray<TSharedPtr<FJsonValue>> Steps;
         for (const FTraceStep& Step : Checked.Trace)

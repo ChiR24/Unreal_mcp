@@ -30,7 +30,8 @@ FPath PlanSide(const FWorld& World, const FProblem& Problem, int32 Side)
     Path.Side = Side;
     const double AlphaAngle = McpToric::Alpha(Problem.ScreenA, Problem.ScreenB, Problem.Lens);
     const double BetaRange = PI - AlphaAngle;
-    const int32 Layers = FMath::Max(2, FMath::CeilToInt(Problem.Seconds / Problem.Step) + 1);
+    const TArray<double> Times = SampleTimes(Problem);
+    const int32 Layers = Times.Num();
     const int32 NB = FMath::Max(3, Problem.BetaCells), NE = FMath::Max(3, Problem.PhiCells);
     const auto Share = [&](int32 I) { return ShareLow + (ShareHigh - ShareLow) * I / (NB - 1); };
     const auto Elevation = [&](int32 J) { return FMath::DegreesToRadians(ElevationLow + (ElevationHigh - ElevationLow) * J / (NE - 1)); };
@@ -57,7 +58,7 @@ FPath PlanSide(const FWorld& World, const FProblem& Problem, int32 Side)
     };
     for (int32 K = 0; K < Layers; ++K)
     {
-        const double T = K * StepSeconds;
+        const double T = Times[K];
         World.Subjects(T, As[K], Bs[K]);
         Grid[K].SetNum(NB * NE);
         bool bAny = false;
@@ -142,8 +143,8 @@ FPath PlanSide(const FWorld& World, const FProblem& Problem, int32 Side)
         }
         if (!bReached)
         {
-            Path.Error = FString::Printf(TEXT("the safe places at %.2f s are too far from those before to reach within the turn limit"), K * StepSeconds);
-            Path.BlockedAt = K * StepSeconds;
+            Path.Error = FString::Printf(TEXT("the safe places at %.2f s are too far from those before to reach within the turn limit"), Times[K]);
+            Path.BlockedAt = Times[K];
             return Path;
         }
     }
@@ -157,7 +158,7 @@ FPath PlanSide(const FWorld& World, const FProblem& Problem, int32 Side)
     for (int32 K = Layers - 1, C = Best; K >= 0; C = Grid[K][C].From, --K)
     {
         FPathSample& Sample = Path.Samples[K];
-        Sample.Seconds = K * StepSeconds;
+        Sample.Seconds = Times[K];
         Sample.Coords = Coords(C / NE, C % NE);
         Place(K, C / NE, C % NE, Sample.Location, Sample.Rotation);
         Sample.Verdict = World.Judge(Sample.Location, Sample.Rotation, Sample.Seconds);
@@ -165,6 +166,22 @@ FPath PlanSide(const FWorld& World, const FProblem& Problem, int32 Side)
     return Path;
 }
 } // namespace
+
+TArray<double> SampleTimes(const FProblem& Problem)
+{
+    const int32 Layers = FMath::Max(2, FMath::CeilToInt(Problem.Seconds / Problem.Step) + 1);
+    TArray<double> Times;
+    for (int32 K = 0; K < Layers; ++K)
+    {
+        Times.Add(Problem.Seconds * K / (Layers - 1));
+    }
+    return Times;
+}
+
+int64 GridStates(const FProblem& Problem)
+{
+    return FMath::Max<int64>(2, FMath::CeilToInt64(Problem.Seconds / Problem.Step) + 1) * FMath::Max(3, Problem.BetaCells) * FMath::Max(3, Problem.PhiCells);
+}
 
 FPath Plan(const FWorld& World, const FProblem& Problem)
 {
