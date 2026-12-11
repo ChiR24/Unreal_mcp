@@ -79,7 +79,7 @@ const EXPLICIT = { occlusion: true, occlusionVolume: 0.3, occlusionLpf: 1500, am
 const BREEZE = { ...WIND, ...EXPLICIT, name: 'Breeze', volumes: [1, 0.84, 0.71, 0.5, 0.35, 0.25] };
 const DRONE = { ...HUM, ...EXPLICIT, name: 'Drone', volumes: [1, 0.71, 0.5, 0.35] };
 const BED = { name: 'Bed', sound: `${FOLDER}/Wind`, zone: 'all', heard: { minDb: -36, maxDb: 2 }, quietDb: -40, radius: 1000, falloff: 20000, volumes: [1, 0.5], occlusion: false, ambientZones: false, share: 0.9 };
-const SCAPE_OPT = { ...REGION, prefix: OPT, voiceBudget: 7, layers: [BREEZE, DRONE, BED] };
+const SCAPE_OPT = { ...REGION, prefix: OPT, voiceBudget: 7, seconds: 120, layers: [BREEZE, DRONE, BED] };
 const ASSET = (name) => `${FOLDER}/${OPT}/${name}.${name}`;
 
 const testCases = [
@@ -104,6 +104,7 @@ const testCases = [
     { path: 'structuredContent.result.audit.verdict', equals: 'pass', label: 'every rule holds' },
   ] },
   { scenario: 'WRITE: every optional layer parameter given, the Audio Volumes kept by a sound class where the wave\'s own leaves them off', toolName: 'manage_audio', arguments: { action: 'compile_soundscape', ...SCAPE_OPT, folder: FOLDER }, expected: 'success', timeoutMs: 240000, assertions: [
+    { path: 'structuredContent.result.solver.status', equals: 'optimal', label: 'CP-SAT proves the three-layer placement optimal in the time given' },
     { path: 'structuredContent.result.proof.verdict', equals: 'pass', label: 'each layer in its band for its share of its zone, quiet elsewhere, within the voice budget, as predicted' },
     { path: 'structuredContent.result.assets', includes: ASSET('SC_Breeze'), label: 'the breeze keeps the Audio Volumes through a sound class made for it' },
     { path: 'structuredContent.result.assets', includes: ASSET('SC_Drone'), label: 'and the drone' },
