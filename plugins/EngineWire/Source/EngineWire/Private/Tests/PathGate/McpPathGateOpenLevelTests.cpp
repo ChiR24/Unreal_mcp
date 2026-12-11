@@ -75,6 +75,15 @@ bool FMcpPathGateOpenLevelTest::RunTest(const FString& Parameters)
 		FString(TEXT("No editor world available. ")) + McpHandlerUtils::WithheldEditorMessage);
 	TestFalse(TEXT("once"), McpWriteBarrier::ExplainWithheld(TEXT("open-level-failed"), false, Message, Code, nullptr));
 
+	// A failure the world may not explain (content the caller named) keeps its code, and is told what was withheld.
+	Message = TEXT("Asset not found: /Game/TeamA/Missing");
+	Code = TEXT("ASSET_NOT_FOUND");
+	Run(TEXT("open-level-unrelated"), &Fixture.A);
+	TestTrue(TEXT("an unrelated failure is explained"), McpWriteBarrier::ExplainWithheld(TEXT("open-level-unrelated"), false, Message, Code, nullptr));
+	TestEqual(TEXT("and keeps its own code"), Code, FString(TEXT("ASSET_NOT_FOUND")));
+	TestEqual(TEXT("with the reason after its own words"), Message,
+		FString(TEXT("Asset not found: /Game/TeamA/Missing. ")) + McpHandlerUtils::WithheldEditorMessage);
+
 	const TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
 	Run(TEXT("open-level-worked"), &Fixture.A);
 	TestTrue(TEXT("a success is explained"), McpWriteBarrier::ExplainWithheld(TEXT("open-level-worked"), true, Message, Code, Result));
