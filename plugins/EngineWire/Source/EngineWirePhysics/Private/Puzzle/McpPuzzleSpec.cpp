@@ -72,13 +72,21 @@ bool ReadBody(UWorld& World, const TSharedPtr<FJsonObject>& Given, FBody& Out, F
     Out.Radius = GetJsonNumberField(Given, TEXT("radiusCm"), Out.Radius), Out.HalfHeight = GetJsonNumberField(Given, TEXT("halfHeightCm"), Out.HalfHeight);
     Out.StepCm = GetJsonNumberField(Given, TEXT("stepCm"), Out.StepCm), Out.WalkableDeg = GetJsonNumberField(Given, TEXT("walkableDeg"), Out.WalkableDeg);
     Out.MarginCm = GetJsonNumberField(Given, TEXT("marginCm"), Out.MarginCm);
-    return ReadRange(Given, TEXT("jumpZVelocity"), 10.0, 1e5, Out.Jump, Why) && ReadRange(Given, TEXT("gravity"), 10.0, 1e5, Out.Gravity, Why) &&
-           ReadRange(Given, TEXT("runSpeed"), 1.0, 1e5, Out.Speed, Why) && ReadRange(Given, TEXT("acceleration"), 1.0, 1e6, Out.Accel, Why);
+    // the ranges the record gives each
+    return ReadRange(Given, TEXT("jumpZVelocity"), 1.0, 5000.0, Out.Jump, Why) && ReadRange(Given, TEXT("gravity"), 1.0, 20000.0, Out.Gravity, Why) &&
+           ReadRange(Given, TEXT("runSpeed"), 1.0, 10000.0, Out.Speed, Why) && ReadRange(Given, TEXT("acceleration"), 1.0, 100000.0, Out.Accel, Why);
 }
 
-/** The platform named Value (a label in the list), -1 with Why when it is not one. */
+/** The platform Value names: a label in the list, or its index in it; -1 with Why when it is neither. */
 int32 PlatformOf(const FSpec& Spec, const TSharedPtr<FJsonValue>& Value, const TCHAR* Where, FString& Why)
 {
+    double Given = 0.0;
+    if (Value.IsValid() && Value->Type == EJson::Number && Value->TryGetNumber(Given))
+    {
+        const bool bIndex = Given == FMath::FloorToDouble(Given) && Given >= 0.0 && Given < Spec.Platforms.Num();
+        Why = bIndex ? FString() : FString::Printf(TEXT("%s: %g is not a platform index (0 to %d)."), Where, Given, Spec.Platforms.Num() - 1);
+        return bIndex ? static_cast<int32>(Given) : -1;
+    }
     const FString Name = Value.IsValid() ? Value->AsString() : FString();
     const int32 Index = Spec.Platforms.IndexOfByPredicate([&Name](const FPlatform& P) { return P.Name.Equals(Name, ESearchCase::IgnoreCase); });
     Why = Index < 0 ? FString::Printf(TEXT("%s: '%s' is not one of the platforms."), Where, *Name) : FString();

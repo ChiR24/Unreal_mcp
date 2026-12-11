@@ -91,15 +91,16 @@ FVector CratePoint(const FSpec& Spec, int32 Crate, int32 Location, bool bPlate)
     return SlotPoint(Spec, Location, 0) + FVector(Side.X * Shift, Side.Y * Shift, 0.5 * Spec.CrateCm + 1.0);
 }
 
-UClass* ProbeClass(const FSpec& Spec, UWorld& World, const FString& Folder, FString& Why)
+UClass* ProbeClass(const FSpec& Spec, UWorld& World, const FString& Folder, FString& Why, FString& Code)
 {
     UClass* Parent = Spec.Body.ClassPath.IsEmpty() ? ACharacter::StaticClass() : LoadClass<ACharacter>(nullptr, *Spec.Body.ClassPath);
     const FString Name = TEXT("BP_PuzzleProbe"), PackagePath = Folder / Name;
     UBlueprint* Blueprint = PuzzleLoad<UBlueprint>(PackagePath);
+    Code = TEXT("PROBE_FAILED");
     if (!Blueprint && Parent)
     {
-        FString Code;
-        UPackage* Package = McpCreatePackageForNewAsset(PackagePath, Why, Code);
+        FString PathCode;
+        UPackage* Package = McpCreatePackageForNewAsset(PackagePath, Why, PathCode);
         Blueprint = Package ? McpNewBlueprint(Package, *Name, Parent) : nullptr;
         if (Blueprint)
         {
@@ -120,7 +121,11 @@ UClass* ProbeClass(const FSpec& Spec, UWorld& World, const FString& Folder, FStr
     Defaults->GetCapsuleComponent()->InitCapsuleSize(static_cast<float>(Spec.Body.Radius), static_cast<float>(Spec.Body.HalfHeight));
     Defaults->AutoPossessAI = EAutoPossessAI::Disabled;
     Blueprint->MarkPackageDirty();
-    McpSafeOperations::McpSafeAssetSave(Blueprint);
+    if (!McpSafeOperations::McpSafeAssetSave(Blueprint))
+    {
+        Why = FString::Printf(TEXT("%s could not be saved."), *PackagePath), Code = TEXT("SAVE_FAILED");
+        return nullptr;
+    }
     return Blueprint->GeneratedClass;
 }
 

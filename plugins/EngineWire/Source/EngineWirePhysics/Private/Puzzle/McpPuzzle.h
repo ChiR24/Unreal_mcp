@@ -162,6 +162,8 @@ struct FPlan
 
 FString Program(const FSpec& Spec, const FMoves& M);
 FPlan Solve(const FSpec& Spec, const FMoves& M);
+/** The platforms the body reaches from the start with every gate open (a plan's Reachable on Unsolvable). */
+TArray<int32> ReachableFromStart(const FSpec& Spec, const FMoves& M);
 bool Replay(const FSpec& Spec, const FMoves& M, const TArray<FAction>& Steps, FString& Why);
 
 /** Generation: counts of each element; the placements come from clingo under the rules (all on by default). */

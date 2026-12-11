@@ -49,8 +49,9 @@ void Drop(const FSpec& Spec, const FMoves& M, FState& S)
 }
 
 int32 Location(const FString& Text) { return Text.StartsWith(TEXT("pt(")) ? -1 - Number(Text.Mid(3)) : Number(Text.Mid(3)); }
+} // namespace
 
-TArray<int32> Reach(const FSpec& Spec, const FMoves& M)
+TArray<int32> ReachableFromStart(const FSpec& Spec, const FMoves& M)
 {
     const int32 N = M.N;
     TArray<int32> Seen{Spec.Start};
@@ -74,7 +75,6 @@ TArray<int32> Reach(const FSpec& Spec, const FMoves& M)
     Seen.Sort();
     return Seen;
 }
-} // namespace
 
 int32 Number(const FString& Text) { return FCString::Atoi(*Text); }
 
@@ -165,7 +165,7 @@ FPlan Solve(const FSpec& Spec, const FMoves& M)
             const int32 G = Atom.StartsWith(TEXT("active(")) ? Number(Atom.Mid(7)) : -1;
             Out.Conflict.Add(Spec.Gates.IsValidIndex(G) ? TEXT("gate:") + Spec.Gates[G].Name : TEXT("goal"));
         }
-        Out.Reachable = Reach(Spec, M);
+        Out.Reachable = ReachableFromStart(Spec, M);
         return Out;
     }
     Out.Verdict = FPlan::Solvable, Out.bOptimal = !R.bTimedOut;

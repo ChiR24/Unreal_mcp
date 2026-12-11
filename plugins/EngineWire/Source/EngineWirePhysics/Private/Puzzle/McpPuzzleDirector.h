@@ -76,6 +76,7 @@ void ReplayOf(const FSpec& Spec, const FMoves& M, const FPlan& Plan, const FBuil
 /** The Play test's facts at Hold, read from Director's probe variables and the placed elements. */
 TArray<FString> PlayFacts(const FSpec& Spec, const FPlan& Plan, const FBuilt& Built, const FString& Director, double Hold);
 FVector CratePoint(const FSpec& Spec, int32 Crate, int32 Location, bool bPlate);
-/** The probe character class (a child of the body's class, or of Character, falling as the heaviest body does). */
-UClass* ProbeClass(const FSpec& Spec, UWorld& World, const FString& Folder, FString& Why);
+/** The probe character class (a child of the body's class, or of Character, falling as the heaviest body does), saved;
+ *  null with Why and Code (PROBE_FAILED, SAVE_FAILED). */
+UClass* ProbeClass(const FSpec& Spec, UWorld& World, const FString& Folder, FString& Why, FString& Code);
 } // namespace McpPuzzle

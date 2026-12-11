@@ -6,6 +6,7 @@
 
 #include "Puzzle/McpPuzzleDirector.h"
 
+#include "Domains/Play/Tests/McpPlayTests.h"
 #include "GameFramework/Actor.h"
 
 namespace McpPuzzle
@@ -49,7 +50,7 @@ TArray<FString> PlayFacts(const FSpec& Spec, const FPlan& Plan, const FBuilt& Bu
             continue;
         }
         const FPlatform& B = Spec.Platforms[Plan.Steps[K].To];
-        const FString P = FString::Printf(TEXT("%s.%s%d"), *Director, Vars::ProbePrefix, S.Probe);
+        const FString P = FString::Printf(TEXT("%s.%s%d"), *McpPlayTests::AssertionName(Director), Vars::ProbePrefix, S.Probe);
         const double R = Spec.Body.Radius;
         Facts.Add(At + PuzzleWithin(P + TEXT("X"), B.Min.X + R, B.Max.X - R));
         Facts.Add(At + PuzzleWithin(P + TEXT("Y"), B.Min.Y + R, B.Max.Y - R));
@@ -62,13 +63,13 @@ TArray<FString> PlayFacts(const FSpec& Spec, const FPlan& Plan, const FBuilt& Bu
         bool bOpen = true;
         for (const int32 Q : Spec.Gates[G].Plates) bOpen &= Down.Contains(Q);
         const double Z = Built.Data.GateClosed[G].Z - (bOpen ? Built.Data.GateDrop[G] : 0.0);
-        Facts.Add(At + PuzzleWithin(Built.Gates[G]->GetActorLabel() + TEXT(".location.z"), Z - 2.0, Z + 2.0));
+        Facts.Add(At + PuzzleWithin(McpPlayTests::AssertionName(Built.Gates[G]->GetActorLabel()) + TEXT(".location.z"), Z - 2.0, Z + 2.0));
     }
     // every bridge the plan dropped (its plate pressed at any step: it stays down) rests at its proven pitch, one the plan
     // never dropped still stands
     for (int32 R = 0; R < Spec.Bridges.Num(); ++R)
     {
-        const FString Pitch = Built.Planks[R]->GetActorLabel() + TEXT(".rotation.pitch");
+        const FString Pitch = McpPlayTests::AssertionName(Built.Planks[R]->GetActorLabel()) + TEXT(".rotation.pitch");
         const FInterval& Rest = Built.Fits[R].PitchDeg;
         const bool bDropped = Plan.Steps.ContainsByPredicate([&](const FAction& A) { return A.Kind == FAction::Shove && A.bToPlate && A.To == Spec.Bridges[R].Plate; });
         Facts.Add(At + (bDropped ? PuzzleWithin(Pitch, Rest.Lo - 1.5, Rest.Hi + 1.5) : PuzzleWithin(Pitch, 80.0, 90.0)));

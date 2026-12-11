@@ -12,6 +12,8 @@
  *   pitch in the running game. A plank from D across the 5 m gap to F, dropped once the crate is shoved onto the plate
  *   on A (60 cm crates, 40 cm past F's edge, at most 12 actions and 30 s), is planned, written and replayed the same
  *   way; within 3 actions it has no plan. Play and a generate given with elements are refused.
+ *   Platforms are named by label or by their index in platforms (an index past the list is refused); a jump speed
+ *   as low as the record allows is taken; a generation that places nothing still names what the body reaches.
  */
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -69,6 +71,19 @@ const testCases = [
     { path: `${R}.verdict`, equals: 'unsolvable', label: 'shove, walk, walk, jump and cross take five' },
     { path: `${R}.horizon`, equals: 3, label: 'the horizon given' }] },
   { scenario: 'ERROR: generate with elements given', toolName: 'animation_physics', arguments: { action: 'audit_physics_puzzle', ...GATED, generate: { crates: 1 } }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'AUDIT: the gated puzzle with its platforms named by index', toolName: 'animation_physics', arguments: { action: 'audit_physics_puzzle', platforms: ROW, start: 0, goal: 3, crates: [{ platform: 0 }], plates: [{ platform: 0, name: 'P1' }], gates: [{ between: [1, 2], plates: ['P1'], name: 'G1' }] }, expected: 'success', timeoutMs: 300000, assertions: [
+    { path: `${R}.verdict`, equals: 'solvable', label: 'solvable, as by label' },
+    { path: `${R}.plan`, length: 4, label: 'shove, walk, walk, jump' },
+    { path: `${R}.plan.0`, includes: 'onto plate P1', label: 'the crate onto the plate first' }] },
+  { scenario: 'ERROR: a platform index past the list', toolName: 'animation_physics', arguments: { action: 'audit_physics_puzzle', platforms: ROW, start: 0, goal: 9 }, expected: 'error|INVALID_ARGUMENT', assertions: [
+    { path: 'structuredContent.message', includes: 'not a platform index', label: 'named' }] },
+  { scenario: 'AUDIT: a 5 cm/s jump, inside the record\'s range, makes no jump', toolName: 'animation_physics', arguments: { action: 'audit_physics_puzzle', platforms: [C, D], character: { jumpZVelocity: 5 } }, expected: 'success', timeoutMs: 300000, assertions: [
+    { path: `${R}.verdict`, equals: 'unsolvable', label: 'taken, and too weak to jump' },
+    { path: `${R}.character.jumpZVelocity.0`, equals: 5, label: 'the speed given' }] },
+  { scenario: 'AUDIT: a generation that places nothing still names what the body reaches', toolName: 'animation_physics', arguments: { action: 'audit_physics_puzzle', platforms: [A, B], start: A, goal: B, generate: { crates: 0, plates: 1, gates: 1, bridges: 0 } }, expected: 'success', timeoutMs: 300000, assertions: [
+    { path: `${R}.generated.placed`, equals: false, label: 'nothing placed (no crate presses the plate)' },
+    { path: `${R}.reachableAtMost`, includes: A, label: 'the start is reached' },
+    { path: `${R}.neverReached`, length: 0, label: 'no platform called unreachable' }] },
 
   { scenario: 'COMPILE: a generated puzzle, with a Play test', toolName: 'animation_physics', arguments: { action: 'compile_physics_puzzle', platforms: ROW, start: A, goal: F, generate: { crates: 1, plates: 2, gates: 1, bridges: 1, seed: 1 }, blueprintPath: `${DIR}/BP_PuzzleDirector`, actorName: PREFIX, puzzleFolder: `${DIR}/Puzzle`, keepPlayTest: true }, expected: 'success', timeoutMs: 900000, captureResult: { key: 'puzzleTest', fromField: 'result.playTest.id' }, assertions: [
     { path: `${R}.verdict`, equals: 'solvable', label: 'solvable' },

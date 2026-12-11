@@ -64,8 +64,10 @@ TSharedPtr<FJsonObject> ReadAndPlan(UEngineWireSubsystem& Bridge, const FString&
     }
     if (!bPlaced)
     {
-        // nothing placed: the report carries the moves and the generation rules that cannot all hold
+        // nothing placed: the report carries the moves, what the body reaches with nothing in its way, and the
+        // generation rules that cannot all hold
         Plan.Verdict = FPlan::Unsolvable;
+        Plan.Reachable = ReachableFromStart(Spec, M);
     }
     else
     {
@@ -162,10 +164,10 @@ bool HandleCompilePuzzle(UEngineWireSubsystem& Bridge, const FString& RequestId,
         Bridge.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("The puzzle was planned, but its elements were not placed: %s"), *Why), Report, Code);
         return true;
     }
-    UClass* Probe = ProbeClass(Spec, *World, Folder, Why);
+    UClass* Probe = ProbeClass(Spec, *World, Folder, Why, Code);
     if (!Probe)
     {
-        Bridge.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("The puzzle was placed, but its probe character was not made: %s"), *Why), Report, TEXT("PROBE_FAILED"));
+        Bridge.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("The puzzle was placed, but its probe character was not made: %s"), *Why), Report, Code);
         return true;
     }
     TArray<FVector> Parks;
@@ -220,12 +222,7 @@ bool HandleCompilePuzzle(UEngineWireSubsystem& Bridge, const FString& RequestId,
         Spawns.Add(S);
     }
     const FString Label = Director->GetActorLabel();
-    TArray<FString> Facts;
-    if (!Label.Contains(TEXT(" ")) && !Label.Contains(TEXT(".")))
-    {
-        Facts = PlayFacts(Spec, Plan, Built, Label, Hold);
-    }
-    McpPlayTests::KeepCompiledInto(*Report, Payload, TEXT("animation_physics.compile_physics_puzzle"), Facts, Hold, Spawns);
+    McpPlayTests::KeepCompiledInto(*Report, Payload, TEXT("animation_physics.compile_physics_puzzle"), PlayFacts(Spec, Plan, Built, Label, Hold), Hold, Spawns);
     Bridge.SendAutomationResponse(Socket, RequestId, true,
                                   FString::Printf(TEXT("Puzzle compiled: %d steps to %s over %d platforms, %d crates, %d plates, %d gates and %d bridges, driven by %s."), Plan.Steps.Num(),
                                                   *Spec.Platforms[Spec.Goal].Name, Spec.Platforms.Num(), Spec.Crates.Num(), Spec.Plates.Num(), Spec.Gates.Num(), Spec.Bridges.Num(), *Label),
