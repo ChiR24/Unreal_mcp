@@ -22,6 +22,7 @@ bool HandleFirstPersonCamera(UEngineWireSubsystem* Self, const FString& RequestI
         return true;
     }
     const float EyeHeight = static_cast<float>(GetJsonNumberField(Payload, TEXT("eyeHeight"), Character->BaseEyeHeight));
+    FMcpOwnTransaction Step(FText::FromString(TEXT("First-Person Camera")));
     UCameraComponent* Eyes = nullptr;
     TArray<TSharedPtr<FJsonValue>> TurnedOff;
     for (USCS_Node* Node : Scs->GetAllNodes())
@@ -46,6 +47,7 @@ bool HandleFirstPersonCamera(UEngineWireSubsystem* Self, const FString& RequestI
         Eyes = Node ? Cast<UCameraComponent>(Node->ComponentTemplate) : nullptr;
         if (!Eyes)
         {
+            Step.Undo(); // the cameras turned off above come back on
             Self->SendAutomationError(Socket, RequestId, TEXT("Could not create the first-person camera."), TEXT("COMPONENT_CREATION_FAILED"));
             return true;
         }
@@ -77,7 +79,7 @@ bool HandleFirstPersonCamera(UEngineWireSubsystem* Self, const FString& RequestI
     Result->SetBoolField(TEXT("orientToMovement"), Movement && Movement->bOrientRotationToMovement);
     Result->SetBoolField(TEXT("bodyHiddenFromOwner"), Body && Body->bOwnerNoSee);
     FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
-    if (!CommitCharacterEdit(Self, RequestId, Blueprint, Socket))
+    if (!CommitCharacterEdit(Self, RequestId, Blueprint, Socket, Step))
     {
         return true;
     }

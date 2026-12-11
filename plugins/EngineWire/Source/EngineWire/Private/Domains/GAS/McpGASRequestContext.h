@@ -7,6 +7,7 @@
 #include "Engine/Blueprint.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileError.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
+#include "Foundation/McpOwnTransaction.h"
 #include "Kismet2/BlueprintEditorUtils.h"
 #include "PackageTools.h"
 #include "EngineWireSubsystem.h"

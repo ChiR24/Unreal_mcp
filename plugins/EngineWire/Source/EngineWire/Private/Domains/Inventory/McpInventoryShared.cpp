@@ -118,3 +118,16 @@ bool CreateGenericInventoryAsset(UEngineWireSubsystem& Bridge, const FString& Re
   Bridge.SendAutomationResponse(RequestingSocket, RequestId, true, Created, Result);
   return true;
 }
+
+bool ApplyInventoryValueIfConverts(UObject* Target, FProperty* Property, const TSharedPtr<FJsonValue>& Value, FString& OutError)
+{
+  UObject* Scratch = NewObject<UObject>(GetTransientPackage(), Target->GetClass(), NAME_None, RF_Transient);
+  const bool bConverted = ApplyJsonValueToProperty(Scratch, Property, Value, OutError);
+  if (bConverted) {
+    Target->Modify();
+    // The one element the conversion wrote: a fixed array's other elements keep Target's values.
+    Property->CopySingleValue(Property->ContainerPtrToValuePtr<void>(Target), Property->ContainerPtrToValuePtr<void>(Scratch));
+  }
+  Scratch->MarkAsGarbage();
+  return bConverted;
+}

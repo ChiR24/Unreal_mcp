@@ -197,11 +197,14 @@ bool HandleGASEffectModifiers(const FGASRequestContext& Context, const FString& 
         }
 
         Modifier.Attribute.SetUProperty(AttributeProperty);
-        // Modify() before the CDO write: the undo entry and change journal hang off it.
+        // Modify() before the CDO write, in a step closed before the compile (a request opens none): the undo entry and
+        // change journal hang off it.
+        FMcpOwnTransaction Step(FText::FromString(TEXT("Add Effect Modifier")));
         EffectCDO->Modify();
         EffectCDO->Modifiers.Add(Modifier);
 
         FBlueprintEditorUtils::MarkBlueprintAsModified(Blueprint);
+        Step.Keep();
         const bool bCompiled = McpSafeCompileBlueprint(Blueprint);
 
         // Read back from the recompiled CDO. Compilation reinstances, so re-fetch rather than trusting

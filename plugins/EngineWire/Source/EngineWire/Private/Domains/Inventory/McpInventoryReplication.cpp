@@ -34,6 +34,9 @@ bool HandleInventoryReplicationActions(UEngineWireSubsystem& Bridge, const FStri
       TEXT("MaxWeight")
     };
 
+    // One step for the flags, closed before the structural compile: Modify() records only into an open transaction,
+    // and a request opens none. With none of the variables it stays empty and is dropped.
+    FMcpOwnTransaction Step(FText::FromString(TEXT("Configure Inventory Replication")));
     for (FBPVariableDescription& Var : Blueprint->NewVariables) {
       if (InventoryVarNames.Contains(Var.VarName)) {
         // NewVariables lives on the Blueprint: Modify() it before the first flag change so the edit has an undo
@@ -51,6 +54,7 @@ bool HandleInventoryReplicationActions(UEngineWireSubsystem& Bridge, const FStri
         ReplicatedVariables.Add(Var.VarName.ToString());
       }
     }
+    Step.Keep();
 
     // Nothing to change used to answer success with modifiedVariables:[].
     if (ReplicatedVariables.Num() == 0) {

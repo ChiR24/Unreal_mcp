@@ -153,12 +153,15 @@ bool HandleInventoryCraftingRecipeActions(UEngineWireSubsystem& Bridge, const FS
     }
     // One past the highest Ingredient_<n>: the map size also counts the recipe's other fields and repeats a live key after a removal.
     const int32 IngredientIndex = NextIndexedPropertyIndex(GenericRecipe->Properties, TEXT("Ingredient_"));
-    // Before the write, as configure_recipe_requirements does: the undo entry and change journal hang off Modify().
+    // Before the write, as configure_recipe_requirements does, in a step closed before the save (a request opens none):
+    // the undo entry and change journal hang off Modify().
+    FMcpOwnTransaction Step(FText::FromString(TEXT("Add Recipe Ingredient")));
     GenericRecipe->Modify();
     GenericRecipe->Properties.Add(FString::Printf(TEXT("Ingredient_%d"), IngredientIndex),
                                   FString::Printf(TEXT("ItemPath=%s;Quantity=%d"), *IngredientItemPath, Quantity));
 
     RecipeAsset->MarkPackageDirty();
+    Step.Keep();
 
     const bool bSaved = GetJsonBoolField(Payload, TEXT("save"), true) && McpSafeAssetSave(RecipeAsset);
 

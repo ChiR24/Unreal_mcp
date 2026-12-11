@@ -99,6 +99,9 @@ bool FCombatActionContext::HandleDamageExecution() const
         // defaults (34/88, 50) overwrote the component's size. Only what was passed changes.
         const TSharedPtr<FJsonObject>* SizePtr = nullptr;
         const TSharedPtr<FJsonObject> Size = Payload->TryGetObjectField(TEXT("hitboxSize"), SizePtr) && SizePtr ? *SizePtr : nullptr;
+        // Modify() records only into an open transaction and a request opens none: the component edits are one step,
+        // closed before the compile. A refusal below with nothing written leaves it empty, and an empty step is dropped.
+        FMcpOwnTransaction Step(FText::FromString(TEXT("Setup Hitbox")));
 
         if (HitboxType == TEXT("Capsule"))
         {
@@ -161,10 +164,14 @@ bool FCombatActionContext::HandleDamageExecution() const
         AddBlueprintVariableCombat(Blueprint, TEXT("HitboxDamageMultiplier"), MakeFloatPinType());
 
         FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
+        Step.Keep();
         McpSafeCompileBlueprint(Blueprint);
 
+        // The variables exist on the class only after the compile: their defaults are a step of their own.
+        FMcpOwnTransaction DefaultsStep(FText::FromString(TEXT("Setup Hitbox Defaults")));
         SetVariableDefaultCombat<FBoolProperty>(Blueprint, TEXT("bIsHeadshotZone"), bIsDamageZoneHead);
         SetVariableDefaultCombat<FDoubleProperty>(Blueprint, TEXT("HitboxDamageMultiplier"), DamageMultiplier);
+        DefaultsStep.Keep();
 
         if (!SaveOrReply(Blueprint))
         {
@@ -224,8 +231,10 @@ bool FCombatActionContext::HandleDamageExecution() const
 
         // damageMultiplier was read and then dropped -- the variable was created
         // but never given the requested value, unlike setup_hitbox_component
-        // above, which writes the same variable through the CDO.
+        // above, which writes the same variable through the CDO. One undo step, closed before the save.
+        FMcpOwnTransaction DefaultsStep(FText::FromString(TEXT("Configure Hit Detection")));
         SetVariableDefaultCombat<FDoubleProperty>(Blueprint, TEXT("HitboxDamageMultiplier"), DamageMultiplier);
+        DefaultsStep.Keep();
 
         if (!SaveOrReply(Blueprint))
         {

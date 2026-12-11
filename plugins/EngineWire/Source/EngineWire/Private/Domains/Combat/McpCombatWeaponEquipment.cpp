@@ -66,6 +66,8 @@ bool FCombatActionContext::HandleWeaponEquipment() const
         const UStaticMesh* WeaponMeshAsset = MeshTemplate ? MeshTemplate->GetStaticMesh() : nullptr;
         TArray<FString> CreatedComponents;
         TArray<TSharedPtr<FJsonValue>> SlotObjects;
+        // The slots are one undo step, closed before the compile: Modify() records only into an open transaction.
+        FMcpOwnTransaction Step(FText::FromString(TEXT("Configure Weapon Attachments")));
         for (const FSlot& Slot : Slots)
         {
             // An attach point under WeaponMesh, on socketName when one is given. allowedTypes are added to its component
@@ -104,6 +106,7 @@ bool FCombatActionContext::HandleWeaponEquipment() const
         }
 
         FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
+        Step.Keep();
         McpSafeCompileBlueprint(Blueprint);
         if (!SaveOrReply(Blueprint))
         {

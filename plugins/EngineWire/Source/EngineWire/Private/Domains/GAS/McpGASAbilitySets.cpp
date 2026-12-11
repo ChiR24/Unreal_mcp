@@ -100,16 +100,25 @@ bool HandleGASAbilitySets(const FGASRequestContext& Context, const FString& SubA
             return true;
         }
 
-        bool bAlreadyPresent = false;
-        // The array lives on the set asset or its CDO: Modify() it before the append so the edit has an undo entry
-        // and a change-journal record (the package is dirtied and saved below either way).
-        Container->Modify();
-        const int32 AbilityCount = AppendAbilityClass(Container, Target, AbilityClass, bAlreadyPresent);
-        if (SetBlueprint)
+        // The array lives on the set asset or its CDO: Modify() it before the append, inside a step of the call's own
+        // (a request opens none), so the edit has an undo entry and a change-journal record. A class already in the
+        // set changes nothing, so nothing is Modify()'d or dirtied for it.
+        bool bAlreadyPresent = HasAbilityClass(Container, Target, AbilityClass);
+        FMcpOwnTransaction Step(FText::FromString(TEXT("Add Ability To Set")));
+        if (!bAlreadyPresent)
         {
-            FBlueprintEditorUtils::MarkBlueprintAsModified(SetBlueprint);
+            Container->Modify();
         }
-        SetAsset->MarkPackageDirty();
+        const int32 AbilityCount = AppendAbilityClass(Container, Target, AbilityClass, bAlreadyPresent);
+        if (!bAlreadyPresent)
+        {
+            if (SetBlueprint)
+            {
+                FBlueprintEditorUtils::MarkBlueprintAsModified(SetBlueprint);
+            }
+            SetAsset->MarkPackageDirty();
+        }
+        Step.Keep(); // closed before the save
         // A set that could not be written answered "Ability added to set", with only saved false to tell.
         if (!McpSafeAssetSave(SetAsset))
         {

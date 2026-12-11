@@ -43,13 +43,16 @@ bool HandleInventoryLootTableActions(UEngineWireSubsystem& Bridge, const FString
     // Entries live in the generic asset's property map (LootEntry_<n> = "ItemPath=...;Weight=...").
     // n is one past the highest existing suffix: the map size repeats a live key after a removal.
     const int32 EntryIndex = NextIndexedPropertyIndex(LootTable->Properties, TEXT("LootEntry_"));
-    // Before the write, as remove_loot_entry does: the undo entry and change journal hang off Modify().
+    // Before the write, as remove_loot_entry does, in a step closed before the save (a request opens none): the undo
+    // entry and change journal hang off Modify().
+    FMcpOwnTransaction Step(FText::FromString(TEXT("Add Loot Entry")));
     LootTable->Modify();
     LootTable->Properties.Add(FString::Printf(TEXT("LootEntry_%d"), EntryIndex),
         FString::Printf(TEXT("ItemPath=%s;Weight=%s;MinQuantity=%d;MaxQuantity=%d"),
                         *ItemPath, *FString::SanitizeFloat(Weight), MinQuantity, MaxQuantity));
 
     LootTable->MarkPackageDirty();
+    Step.Keep();
 
     const bool bSaved = GetJsonBoolField(Payload, TEXT("save"), true) && McpSafeAssetSave(LootTable);
 

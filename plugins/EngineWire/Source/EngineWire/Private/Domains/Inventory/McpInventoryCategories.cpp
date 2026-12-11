@@ -43,11 +43,12 @@ bool HandleInventoryCategoryActions(UEngineWireSubsystem& Bridge, const FString&
       CategoryProp = ItemObj->GetClass()->FindPropertyByName(TEXT("ItemCategory"));
     }
 
-    // Modify() precedes each write: without it there is no undo entry and the change journal sees nothing.
+    // Modify() precedes each write, inside one step closed before the save (a request opens none): without it there is
+    // no undo entry and the change journal sees nothing. A property that refuses the path is not Modify()'d.
+    FMcpOwnTransaction Step(FText::FromString(TEXT("Assign Item Category")));
     if (CategoryProp) {
-      ItemObj->Modify();
       TSharedPtr<FJsonValue> CategoryValue = MakeShared<FJsonValueString>(CategoryPath);
-      if (ApplyJsonValueToProperty(ItemObj, CategoryProp, CategoryValue, AssignError)) {
+      if (ApplyInventoryValueIfConverts(ItemObj, CategoryProp, CategoryValue, AssignError)) {
         bCategoryAssigned = true;
       }
     } else {
@@ -55,9 +56,8 @@ bool HandleInventoryCategoryActions(UEngineWireSubsystem& Bridge, const FString&
       for (TFieldIterator<FProperty> It(ItemObj->GetClass()); It; ++It) {
         FProperty* Prop = *It;
         if (Prop->GetName().Contains(TEXT("Category"), ESearchCase::IgnoreCase)) {
-          ItemObj->Modify();
           TSharedPtr<FJsonValue> CategoryValue = MakeShared<FJsonValueString>(CategoryPath);
-          if (ApplyJsonValueToProperty(ItemObj, Prop, CategoryValue, AssignError)) {
+          if (ApplyInventoryValueIfConverts(ItemObj, Prop, CategoryValue, AssignError)) {
             bCategoryAssigned = true;
             break;
           }
@@ -81,6 +81,7 @@ bool HandleInventoryCategoryActions(UEngineWireSubsystem& Bridge, const FString&
       return true;
     }
     ItemObj->MarkPackageDirty();
+    Step.Keep();
 
     const bool bSaved = GetJsonBoolField(Payload, TEXT("save"), true) && McpSafeAssetSave(ItemObj);
 

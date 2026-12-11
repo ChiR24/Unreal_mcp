@@ -6,6 +6,7 @@
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileError.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/McpOwnTransaction.h"
 #include "Safety/McpSafeOperations.h"
 
 #include "Dom/JsonObject.h"
@@ -41,8 +42,9 @@ inline ACharacter* CharacterDefaultsOf(const UBlueprint* Blueprint)
     return Blueprint->GeneratedClass ? Cast<ACharacter>(Blueprint->GeneratedClass->GetDefaultObject()) : nullptr;
 }
 
-// Call before a configure_* write to the Character defaults: Modify() on the CDO and its CharacterMovement is what gives
-// the edit an undo entry and a change-journal record (bare default writes left neither). Returns the movement component.
+// Call before a configure_* write to the Character defaults, inside the request's open step (FMcpOwnTransaction): Modify()
+// on the CDO and its CharacterMovement records them into it and into the change journal (bare default writes left
+// neither; with no transaction open Modify() records no undo). Returns the movement component.
 inline UCharacterMovementComponent* ModifyCharacterDefaults(ACharacter* CharCDO)
 {
     CharCDO->Modify();
@@ -58,8 +60,12 @@ inline UCharacterMovementComponent* ModifyCharacterDefaults(ACharacter* CharCDO)
 // Every configure call used to compile only, answer "configured", and lose the change
 // when the editor closed. False once the COMPILE_FAILED or SAVE_FAILED error has been sent;
 // a Blueprint that does not compile is not saved (it was, and the reply said configured).
-inline bool CommitCharacterEdit(UEngineWireSubsystem* Self, const FString& RequestId, UBlueprint* Blueprint, FCharacterSocket Socket)
+// Step is the edit's undo step: it closes here, before the compile (which replaces the defaults object) and the save. A
+// refusal before any write leaves it empty, and the editor drops an empty step.
+inline bool CommitCharacterEdit(UEngineWireSubsystem* Self, const FString& RequestId, UBlueprint* Blueprint, FCharacterSocket Socket,
+                                FMcpOwnTransaction& Step)
 {
+    Step.Keep();
     FString CompileError;
     if (!McpCompileBlueprintWithError(Blueprint, CompileError))
     {

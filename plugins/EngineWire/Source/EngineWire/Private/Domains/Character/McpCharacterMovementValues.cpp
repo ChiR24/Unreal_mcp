@@ -40,10 +40,11 @@ static bool HandleMovementScalar(
             FString::Printf(TEXT("%s is not a Character Blueprint with a movement component"), *BlueprintPath), TEXT("NOT_A_CHARACTER"));
         return true;
     }
+    FMcpOwnTransaction Step(FText::FromString(Message));
     (ModifyCharacterDefaults(CharCDO)->*Property) = static_cast<float>(Value);
 
     FBlueprintEditorUtils::MarkBlueprintAsModified(Blueprint);
-    if (!CommitCharacterEdit(Self, RequestId, Blueprint, Socket)) return true;
+    if (!CommitCharacterEdit(Self, RequestId, Blueprint, Socket, Step)) return true;
     // The value the recompiled class holds (compiling reinstances the default object), not the one asked for.
     const ACharacter* Compiled = CharacterDefaultsOf(Blueprint);
     const UCharacterMovementComponent* Movement = Compiled ? Compiled->GetCharacterMovement() : nullptr;
@@ -104,6 +105,7 @@ bool HandleConfigureCrouch(UEngineWireSubsystem* Self, const FString& RequestId,
             FString::Printf(TEXT("%s is not a Character Blueprint with a movement component"), *BlueprintPath), TEXT("NOT_A_CHARACTER"));
         return true;
     }
+    FMcpOwnTransaction Step(FText::FromString(TEXT("Configure Crouch")));
     ModifyCharacterDefaults(CharCDO);
     if (Payload->HasField(TEXT("crouchSpeed")))
     {
@@ -119,7 +121,7 @@ bool HandleConfigureCrouch(UEngineWireSubsystem* Self, const FString& RequestId,
     }
 
     FBlueprintEditorUtils::MarkBlueprintAsModified(Blueprint);
-    if (!CommitCharacterEdit(Self, RequestId, Blueprint, Socket)) return true;
+    if (!CommitCharacterEdit(Self, RequestId, Blueprint, Socket, Step)) return true;
     // The compile replaced the defaults object written above: the reply reads the one the class holds now.
     if (const ACharacter* Compiled = CharacterDefaultsOf(Blueprint)) Movement = Compiled->GetCharacterMovement();
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();

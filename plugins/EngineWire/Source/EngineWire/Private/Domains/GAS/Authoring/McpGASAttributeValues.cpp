@@ -62,6 +62,9 @@ bool HandleGASAttributeValues(const FGASRequestContext& Context, const FString& 
         // Find the FGameplayAttributeData property using reflection
         UClass* AttrSetClass = Blueprint->GeneratedClass;
         FProperty* AttrProperty = AttrSetClass->FindPropertyByName(FName(*AttributeName));
+        // One step for the write, closed before the commit's compile: Modify() records only into an open transaction.
+        // A refusal below has written nothing, and an empty step is dropped.
+        FMcpOwnTransaction Step(FText::FromString(TEXT("Set Attribute Base Value")));
         if (!AttrProperty)
         {
             bool bUpdatedBlueprintVariable = false;
@@ -105,6 +108,7 @@ bool HandleGASAttributeValues(const FGASRequestContext& Context, const FString& 
             Data->SetCurrentValue(BaseValue);
         }
 
+        Step.Keep();
         if (!CommitGASBlueprintEdit(Context, Blueprint, TEXT("Attribute base value")))
         {
             return true;

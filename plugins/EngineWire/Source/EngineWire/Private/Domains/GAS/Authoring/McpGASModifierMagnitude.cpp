@@ -66,7 +66,9 @@ bool HandleGASModifierMagnitude(const FGASRequestContext& Context, const FString
         FSetByCallerFloat SetByCaller;
         SetByCaller.DataTag = GetOrRequestTag(SetByCallerKey);
         SetByCaller.DataName = SetByCaller.DataTag.IsValid() ? NAME_None : FName(*SetByCallerKey);
-        // Modify() before the CDO write: the undo entry and change journal hang off it.
+        // Modify() before the CDO write, in a step closed before the compile (a request opens none): the undo entry and
+        // change journal hang off it.
+        FMcpOwnTransaction Step(FText::FromString(TEXT("Set Modifier Magnitude")));
         EffectCDO->Modify();
         EffectCDO->Modifiers[ModifierIndex].ModifierMagnitude = bSetByCaller
             ? FGameplayEffectModifierMagnitude(SetByCaller)
@@ -78,6 +80,7 @@ bool HandleGASModifierMagnitude(const FGASRequestContext& Context, const FString
         // fixed handler without a read-back, which made the change set's own "every mutation verifies"
         // record false.
         FBlueprintEditorUtils::MarkBlueprintAsModified(Blueprint);
+        Step.Keep();
         const bool bCompiled = McpSafeCompileBlueprint(Blueprint);
 
         bool bMagnitudeVerified = false;

@@ -27,17 +27,18 @@ bool HandleInventoryItemPresentationActions(UEngineWireSubsystem& Bridge, const 
 
     TArray<FString> ModifiedProps;
 
-    // Modify() before any write: it is what records the undo entry and tells the change journal the
-    // asset changed. Called per write path so an item with no stacking field is left untouched.
+    // Modify() before any write, inside one step closed before the save (a request opens none): it is what records the
+    // undo entry and tells the change journal the asset changed. Only a value the property takes is written and
+    // Modify()'d, so an item with no stacking field, or one that refuses the value, is left untouched.
+    FMcpOwnTransaction Step(FText::FromString(TEXT("Configure Item Stacking")));
     FProperty* StackableProp = ItemAsset->GetClass()->FindPropertyByName(TEXT("bStackable"));
     if (!StackableProp) {
       StackableProp = ItemAsset->GetClass()->FindPropertyByName(TEXT("Stackable"));
     }
     if (StackableProp && bHasStackable) {
-      ItemAsset->Modify();
       TSharedPtr<FJsonValue> BoolVal = MakeShared<FJsonValueBoolean>(bStackable);
       FString ApplyError;
-      if (ApplyJsonValueToProperty(ItemAsset, StackableProp, BoolVal, ApplyError)) {
+      if (ApplyInventoryValueIfConverts(ItemAsset, StackableProp, BoolVal, ApplyError)) {
         ModifiedProps.Add(TEXT("Stackable"));
       }
     }
@@ -47,20 +48,18 @@ bool HandleInventoryItemPresentationActions(UEngineWireSubsystem& Bridge, const 
       MaxStackProp = ItemAsset->GetClass()->FindPropertyByName(TEXT("StackLimit"));
     }
     if (MaxStackProp && bHasMax) {
-      ItemAsset->Modify();
       TSharedPtr<FJsonValue> IntVal = MakeShared<FJsonValueNumber>(static_cast<double>(MaxStackSize));
       FString ApplyError;
-      if (ApplyJsonValueToProperty(ItemAsset, MaxStackProp, IntVal, ApplyError)) {
+      if (ApplyInventoryValueIfConverts(ItemAsset, MaxStackProp, IntVal, ApplyError)) {
         ModifiedProps.Add(TEXT("MaxStackSize"));
       }
     }
 
     FProperty* UniqueProp = ItemAsset->GetClass()->FindPropertyByName(TEXT("bUniqueItem"));
     if (UniqueProp && bHasUnique) {
-      ItemAsset->Modify();
       TSharedPtr<FJsonValue> BoolVal = MakeShared<FJsonValueBoolean>(bUniqueItems);
       FString ApplyError;
-      if (ApplyJsonValueToProperty(ItemAsset, UniqueProp, BoolVal, ApplyError)) {
+      if (ApplyInventoryValueIfConverts(ItemAsset, UniqueProp, BoolVal, ApplyError)) {
         ModifiedProps.Add(TEXT("UniqueItem"));
       }
     }
@@ -92,6 +91,7 @@ bool HandleInventoryItemPresentationActions(UEngineWireSubsystem& Bridge, const 
       return true;
     }
     ItemAsset->MarkPackageDirty();
+    Step.Keep();
 
     const bool bSaved = GetJsonBoolField(Payload, TEXT("save"), true) && McpSafeAssetSave(ItemAsset);
 
@@ -146,14 +146,15 @@ bool HandleInventoryItemPresentationActions(UEngineWireSubsystem& Bridge, const 
       TEXT("InventoryIcon")
     };
 
+    // One step for the write, closed before the save: Modify() records only into an open transaction.
+    FMcpOwnTransaction Step(FText::FromString(TEXT("Set Item Icon")));
     for (const FString& PropName : IconPropNames) {
       FProperty* IconProp = ItemAsset->GetClass()->FindPropertyByName(*PropName);
       if (IconProp) {
-        // Before the write, so the undo entry and change journal see it.
-        ItemAsset->Modify();
+        // Modify()'d only for a path the property takes, so the undo entry and change journal see only a real write.
         TSharedPtr<FJsonValue> PathVal = MakeShared<FJsonValueString>(IconPath);
         FString ApplyError;
-        if (ApplyJsonValueToProperty(ItemAsset, IconProp, PathVal, ApplyError)) {
+        if (ApplyInventoryValueIfConverts(ItemAsset, IconProp, PathVal, ApplyError)) {
           bIconSet = true;
           IconPropertyName = PropName;
           break;
@@ -190,6 +191,7 @@ bool HandleInventoryItemPresentationActions(UEngineWireSubsystem& Bridge, const 
     }
 
     ItemAsset->MarkPackageDirty();
+    Step.Keep();
 
     const bool bSaved = GetJsonBoolField(Payload, TEXT("save"), true) && McpSafeAssetSave(ItemAsset);
 

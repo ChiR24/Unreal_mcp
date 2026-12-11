@@ -98,9 +98,12 @@ bool FCombatActionContext::HandleWeaponCore() const
             SendAutomationError(RequestingSocket, RequestId, TEXT("The WeaponMesh component could not be created on this Blueprint."), TEXT("COMPONENT_CREATE_FAILED"));
             return true;
         }
-        // Modify() before the write: an existing template changed without it has no undo entry or journal record.
+        // Modify() before the write, inside a step of its own (a request opens none): an existing template changed
+        // without it has no undo entry or journal record. The step closes before the compile and the save.
+        FMcpOwnTransaction Step(FText::FromString(TEXT("Configure Weapon Mesh")));
         WeaponMesh->Modify();
         WeaponMesh->SetStaticMesh(Mesh);
+        Step.Keep();
 
         McpSafeCompileBlueprint(Blueprint);
         if (!SaveOrReply(Blueprint))

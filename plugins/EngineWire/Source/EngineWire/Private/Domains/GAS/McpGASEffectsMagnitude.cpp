@@ -108,7 +108,9 @@ bool HandleGASEffectsMagnitude(const FGASRequestContext& Context, const FString&
         }
         const FString ExpectedPolicy = McpEnumName(ExpectedPolicyValue);
 
-        // Modify() before the CDO writes: the undo entry and change journal hang off it.
+        // Modify() before the CDO writes, in a step closed before the compile (a request opens none): the undo entry and
+        // change journal hang off it.
+        FMcpOwnTransaction Step(FText::FromString(TEXT("Set Effect Duration")));
         EffectCDO->Modify();
         EffectCDO->DurationPolicy = ExpectedPolicyValue;
         if (ExpectedPolicyValue == EGameplayEffectDurationType::HasDuration)
@@ -129,6 +131,7 @@ bool HandleGASEffectsMagnitude(const FGASRequestContext& Context, const FString&
         }
 
         FBlueprintEditorUtils::MarkBlueprintAsModified(Blueprint);
+        Step.Keep();
         const bool bCompiled = McpSafeCompileBlueprint(Blueprint);
 
         // Read back policy AND period from the recompiled CDO rather than echoing the request --

@@ -25,6 +25,9 @@ bool HandleInteractionComponentAuthoringAction(
             return true;
         }
         const FString ComponentName = GetJsonStringField(Payload, TEXT("componentName"), TEXT("InteractionComponent"));
+        // The node and its shape are one undo step (the construction script Modify()s itself as the node is added),
+        // closed before the structural compile and the save.
+        FMcpOwnTransaction Step(FText::FromString(TEXT("Add Interaction Component")));
         USCS_Node* Node = McpAddScsNode(Blueprint->SimpleConstructionScript, USphereComponent::StaticClass(), *ComponentName);
         if (!Node)
         {
@@ -32,6 +35,7 @@ bool HandleInteractionComponentAuthoringAction(
             return true;
         }
         ConfigureInteractionShape(Node->ComponentTemplate, static_cast<float>(TraceDistance));
+        Step.Keep();
 
         TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
         Result->SetBoolField(TEXT("componentAdded"), true);
@@ -57,6 +61,9 @@ bool HandleInteractionComponentAuthoringAction(
     // Every sphere and box component becomes the trace volume: a sphere of radius traceDistance, a box
     // traceDistance long and traceRadius wide.
     bool bConfigured = false;
+    // One undo step for the templates, closed before the variable defaults' compile: Modify() records only into an
+    // open transaction, and a request opens none.
+    FMcpOwnTransaction Step(FText::FromString(TEXT("Configure Interaction Trace")));
     if (USimpleConstructionScript* SCS = Blueprint->SimpleConstructionScript)
     {
         for (USCS_Node* Node : SCS->GetAllNodes())
@@ -75,6 +82,7 @@ bool HandleInteractionComponentAuthoringAction(
             }
         }
     }
+    Step.Keep();
     // An SCS with no sphere/box used to report success with a ledger claiming the trace was configured.
     if (!bConfigured)
     {
