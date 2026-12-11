@@ -10,6 +10,7 @@
 #include "Core/Security/McpResolvedPaths.h"
 #include "Core/Security/McpWriteBarrier.h"
 #include "Domains/ControlActor/Placement/Audit/McpChangeWatch.h"
+#include "Domains/Log/McpLogWords.h"
 #include "Domains/Debug/Contracts/McpContracts.h"
 #include "Domains/Debug/WriteContracts/McpWriteContracts.h"
 #include "Domains/Play/McpPlayGuard.h"
@@ -188,12 +189,17 @@ void UEngineWireSubsystem::ProcessAutomationRequest(
   // The call by tool and action, as the journal names it (a payload may carry its action as action, not subAction).
   FString Called = Payload.IsValid() ? GetJsonStringField(Payload, TEXT("subAction")) : FString();
   Called = Called.IsEmpty() && Payload.IsValid() ? GetJsonStringField(Payload, TEXT("action")) : Called;
-  // On disk before the handler runs: if it takes the editor down, the proxy can say which call was running. Only the
-  // subsystem serving the editor's transport records: an in-editor test's own subsystem (NewObject, no transport) runs
-  // fixture requests that never reply, and they stayed in the editor's file as calls it was running.
+  const FString Capability = Called.IsEmpty() || Called == Action ? Action : Action + TEXT(".") + Called;
+  // The caller the gate allowed this for: the shared sinks (saves, deletes, the property walk) hold the handler to
+  // that caller's paths for whatever it reaches beyond the paths the request named.
+  FMcpCapabilityPrincipal Caller;
+  const bool bKnownCaller = McpPrequeueGate::FindRequestPrincipal(RequestId, Caller);
+  // On disk before the handler runs: if it takes the editor down, the proxy can say which call was running, and the next
+  // run whose caller's call it was. Only the subsystem serving the editor's transport records: an in-editor test's own
+  // subsystem (NewObject, no transport) runs fixture requests that never reply, and they stayed in the editor's file.
   if (NativeTransport)
   {
-    FMcpInflightLedger::Get().Dispatch(RequestId, Called.IsEmpty() || Called == Action ? Action : Action + TEXT(".") + Called);
+    FMcpInflightLedger::Get().Dispatch(RequestId, Capability, bKnownCaller ? McpCapabilityPrincipal::CallOwner(Caller) : FString());
   }
   bool bDispatchHandled = false;
   bool bErrorCaptureStarted = false;
@@ -282,7 +288,6 @@ void UEngineWireSubsystem::ProcessAutomationRequest(
     McpUndoLedger::Begin(RequestId);
     // What changes until the handler returns is this server's doing in the change journal, named by the call.
     McpChangeJournal::BeginRequest(RequestId, Called.IsEmpty() ? Action : Action + TEXT(" ") + Called);
-    FMcpInflightLedger::Get().WarnIfEndedIn(Called.IsEmpty() || Called == Action ? Action : Action + TEXT(".") + Called);
 
     // Map this requestId to the requesting socket so responses can be
     // delivered reliably
@@ -291,15 +296,13 @@ void UEngineWireSubsystem::ProcessAutomationRequest(
       ConnectionManager->RegisterRequestSocket(RequestId, RequestingSocket);
     }
 
-    // The caller the gate allowed this for: the shared sinks (saves, deletes, the property walk) hold the handler to
-    // that caller's paths for whatever it reaches beyond the paths the request named.
-    FMcpCapabilityPrincipal Caller;
-    const bool bKnownCaller = McpPrequeueGate::FindRequestPrincipal(RequestId, Caller);
     const McpCapabilityPrincipal::FActiveRequestScope CallerScope(bKnownCaller ? &Caller : nullptr);
     // What a path-restricted caller's call changes is judged whole before its reply goes (McpWriteBarrier).
     const McpWriteBarrier::FScope WriteBarrier(RequestId);
-    // What it named, which its reply may say back to it (McpReplyScope, in the reply funnel).
-    if (bKnownCaller && Caller.IsPathRestricted()) { McpReplyScope::Remember(RequestId, Payload); }
+    // What it named, which its reply may say back to it (McpReplyScope, in the reply funnel), and the words it supplied,
+    // by which no line it logs is judged (McpLogWords).
+    if (bKnownCaller && Caller.IsPathRestricted()) { McpReplyScope::Remember(RequestId, Payload); McpLogWords::Remember(RequestId, Payload); }
+    const McpLogWords::FScope SuppliedWords(RequestId);
     const FMcpSaveValidationScope SaveValidation; // the reply validates; no Message Log window per save
     // A client's call (a socket's, or the native endpoint's) passed the gate, which keeps its caller until the call
     // ends. None on record means it was lost: the call is refused, never run as nobody, whom no path limit holds.
@@ -307,6 +310,7 @@ void UEngineWireSubsystem::ProcessAutomationRequest(
       bDispatchHandled = true;
       return SendAutomationError(RequestingSocket, RequestId, TEXT("No caller is on record for this call, so it was not run."), TEXT("SCOPE_NOT_GRANTED"));
     }
+    FMcpInflightLedger::Get().WarnIfEndedIn(Capability, bKnownCaller ? &Caller : nullptr);
 
     // Every value as the handler will read it, under any key: a relative path, a content file, a redirector. The
     // socket-thread gate could not root them; nothing has run, so a refusal refunds a consent grant like the gate's.

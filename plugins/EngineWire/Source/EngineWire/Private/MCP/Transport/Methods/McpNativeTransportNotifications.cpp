@@ -43,6 +43,27 @@ bool FMcpNativeTransport::HasLogEventSubscribers() const
 	return LogEventSubscribedSessions.Num() > 0;
 }
 
+TSet<FString> FMcpNativeTransport::LogEventRecipients(TFunctionRef<bool(const FMcpCapabilityPrincipal&)> MayRead)
+{
+	TSet<FString> SubscribedSessions;
+	{
+		FScopeLock Lock(&LogEventSubscriptionsMutex);
+		SubscribedSessions = LogEventSubscribedSessions;
+	}
+	// Each session is sent only what its own principal may read, and one with none on record nothing (outside the lock:
+	// the principal is looked up under SessionMutex).
+	for (auto It = SubscribedSessions.CreateIterator(); It; ++It)
+	{
+		bool bOnRecord = false;
+		const FMcpCapabilityPrincipal Principal = GetSessionPrincipal(*It, &bOnRecord);
+		if (!bOnRecord || !MayRead(Principal))
+		{
+			It.RemoveCurrent();
+		}
+	}
+	return SubscribedSessions;
+}
+
 int32 FMcpNativeTransport::BroadcastLogEventNotification(
 	const TSharedPtr<FJsonObject>& Params, TFunctionRef<bool(const FMcpCapabilityPrincipal&)> MayRead)
 {
@@ -50,20 +71,7 @@ int32 FMcpNativeTransport::BroadcastLogEventNotification(
 	{
 		return 0;
 	}
-
-	TSet<FString> SubscribedSessions;
-	{
-		FScopeLock Lock(&LogEventSubscriptionsMutex);
-		SubscribedSessions = LogEventSubscribedSessions;
-	}
-	// Each session is sent only what its own principal may read (outside the lock: the principal is looked up).
-	for (auto It = SubscribedSessions.CreateIterator(); It; ++It)
-	{
-		if (!MayRead(GetSessionPrincipal(*It)))
-		{
-			It.RemoveCurrent();
-		}
-	}
+	const TSet<FString> SubscribedSessions = LogEventRecipients(MayRead);
 	if (SubscribedSessions.IsEmpty())
 	{
 		return 0;

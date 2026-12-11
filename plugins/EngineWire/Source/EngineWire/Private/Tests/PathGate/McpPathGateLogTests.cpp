@@ -1,9 +1,12 @@
 #include "Domains/Log/McpLogHistory.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Async/Async.h"
 #include "Domains/Log/McpLogReaders.h"
+#include "Domains/Log/McpLogWords.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/Guid.h"
+#include "Misc/OutputDeviceRedirector.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
 #include "Tests/PathGate/McpPathGateFixture.h"
 
@@ -20,10 +23,13 @@ int32 Holding(const TArray<FString>& Lines, const FString& Text)
 
 // The editor log as each caller reads it: a line belongs to the caller whose request logged it. Team A reads its own
 // lines (one logged through the engine's log, which hands the history the line on the thread that logged it, and one
-// naming its own asset by its bare name), not Team B's, not one no request logged, and not its own lines that name Team
-// B's asset, by path or by bare name as the engine names a world it closes; Team B reads its own; an unrestricted caller
-// reads all seven. The count a `logged` check reads and the warnings a reply carries follow the same rule, and so
-// does which live-log subscriber a line is sent to. The records of the whole editor are refused a caller held to paths.
+// naming its own asset by its bare name), not Team B's, not one no request logged (a worker thread's, flushed while Team
+// A's request runs), and not its own lines that name Team B's asset, by path or by bare name as the engine names a world
+// it closes; Team B reads its own; an unrestricted caller reads all eight. The count a `logged` check reads and the
+// warnings a reply carries follow the same rule, and so does which live-log subscriber a line is sent to. A bare name is
+// Team B's only when no object of that name is Team A's: a word Team A's request supplied, or one naming its own object
+// too, tells it nothing; a name holding '-', a sub-object's name are looked up whole. The records of the whole editor are
+// refused a caller held to paths.
 bool FMcpPathGateLogLinesTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
@@ -32,7 +38,8 @@ bool FMcpPathGateLogLinesTest::RunTest(const FString& Parameters)
 	const FString Id = FGuid::NewGuid().ToString(EGuidFormats::Digits);
 	const FString SecretName = TEXT("PM_LogSecret") + Id;
 	const FString MineName = TEXT("PM_LogMine") + Id;
-	const FString Secret = FMcpPathGateFixture::PathOf(Fixture.Make<UPhysicalMaterial>(Fixture.TeamB, SecretName));
+	UPhysicalMaterial* SecretMaterial = Fixture.Make<UPhysicalMaterial>(Fixture.TeamB, SecretName);
+	const FString Secret = FMcpPathGateFixture::PathOf(SecretMaterial);
 	Fixture.Make<UPhysicalMaterial>(Fixture.TeamA, MineName);
 	const FString Tag = TEXT("McpLogLines") + Id;
 	FMcpLogHistory& History = FMcpLogHistory::Get();
@@ -51,6 +58,8 @@ bool FMcpPathGateLogLinesTest::RunTest(const FString& Parameters)
 	{
 		const McpCapabilityPrincipal::FActiveRequestScope Scope(&Fixture.A);
 		UE_LOG(LogTemp, Warning, TEXT("%s A's through the log"), *Tag);
+		Async(EAsyncExecution::Thread, [&Tag]() { UE_LOG(LogTemp, Warning, TEXT("%s a worker thread's"), *Tag); }).Wait();
+		GLog->FlushThreadedLogs();
 	}
 
 	const auto ReadAs = [&History, &Tag](const FMcpCapabilityPrincipal* Reader, int32& OutMatched)
@@ -66,10 +75,10 @@ bool FMcpPathGateLogLinesTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("one that came through the engine's log"), Holding(ForA, TEXT("A's through the log")), 1);
 	TestEqual(TEXT("one naming its own asset by its bare name"), Holding(ForA, MineName), 1);
 	TestEqual(TEXT("not Team B's, nor no request's, nor its own naming Team B's asset by path or bare name"),
-		Holding(ForA, TEXT("PM_LogSecret")) + Holding(ForA, TEXT("no request's")), 0);
+		Holding(ForA, TEXT("PM_LogSecret")) + Holding(ForA, TEXT("no request's")) + Holding(ForA, TEXT("worker thread's")), 0);
 	const TArray<FString> ForB = ReadAs(&Fixture.B, Matched);
 	TestEqual(TEXT("Team B reads its own line, which names its own asset"), ForB.Num(), 1);
-	TestEqual(TEXT("an unrestricted caller reads all seven"), ReadAs(nullptr, Matched).Num(), 7);
+	TestEqual(TEXT("an unrestricted caller reads all eight"), ReadAs(nullptr, Matched).Num(), 8);
 
 	bool bEvicted = false;
 	{
@@ -77,10 +86,39 @@ bool FMcpPathGateLogLinesTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("a `logged` count for Team A counts its own lines"), History.CountSince(Since, Tag, bEvicted), 3);
 		TestEqual(TEXT("and the warnings its reply carries are its own"), Holding(History.WarningsSince(Since, 50), Tag), 3);
 	}
-	TestEqual(TEXT("an unrestricted count counts every line"), History.CountSince(Since, Tag, bEvicted), 7);
+	TestEqual(TEXT("an unrestricted count counts every line"), History.CountSince(Since, Tag, bEvicted), 8);
+
+	// What a line names by a bare name, for Team A: a name only Team B's content has, whole when it holds '-', and a
+	// sub-object's; not a word its request supplied, nor a name its own content has too.
+	const FString Hyphened = TEXT("L_PG-Arena") + Id;
+	const FString Door = TEXT("PM_PGDoor") + Id;
+	Fixture.Make<UPhysicalMaterial>(Fixture.TeamB, Hyphened);
+	Fixture.Make<UPhysicalMaterial>(Fixture.TeamA, Door);
+	Fixture.Make<UPhysicalMaterial>(Fixture.TeamB, Door);
+	const FString Sub = TEXT("PGSub") + Id;
+	NewObject<UPhysicalMaterial>(SecretMaterial, *Sub);
+	const FString Supplied = TEXT("pathgate-loglines-supplied-") + Id;
+	const TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
+	Payload->SetStringField(TEXT("soundPath"), SecretName);
+	McpLogWords::Remember(Supplied, Payload);
+	const auto NamedForA = [&Fixture](const FString& Line, const FString& RequestId)
+	{
+		const McpCapabilityPrincipal::FActiveRequestScope Scope(&Fixture.A);
+		const McpLogWords::FScope Words(RequestId);
+		return McpLogReaders::NamedNow(Line);
+	};
+	TestTrue(TEXT("a name only Team B's content has is Team B's"), NamedForA(TEXT("closing ") + SecretName, FString()).Contains(Fixture.TeamB));
+	TestTrue(TEXT("one holding '-' is looked up whole"), NamedForA(TEXT("loading ") + Hyphened + TEXT(" done"), FString()).Contains(Fixture.TeamB));
+	TestTrue(TEXT("a sub-object's name names its package"), NamedForA(TEXT("ticking ") + Sub, FString()).Contains(Fixture.TeamB));
+	TestTrue(TEXT("a word Team A's request supplied names nothing"),
+		NamedForA(TEXT("Sound asset '") + SecretName + TEXT("' not found."), Supplied).IsEmpty());
+	TestTrue(TEXT("nor a name Team A's own content has too"), NamedForA(TEXT("opening ") + Door, FString()).IsEmpty());
 
 	// The live log: a line goes to a subscriber that owns it and may be shown it, or to one not held to paths.
-	const FMcpCapabilityPrincipal Owner;
+	FMcpCapabilityPrincipal Owner;
+	Owner.Identity = TEXT("loopback");
+	Owner.Scopes = {EMcpCapabilityScope::Admin};
+	Owner.bAuthenticated = true;
 	const FString ByA = McpCapabilityPrincipal::CallOwner(Fixture.A);
 	const FString ByB = McpCapabilityPrincipal::CallOwner(Fixture.B);
 	TestTrue(TEXT("Team A is sent its own line"), McpLogReaders::Owns(Fixture.A, ByA) && McpLogReaders::MayShow(Fixture.A, Tag));
@@ -88,14 +126,12 @@ bool FMcpPathGateLogLinesTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("nor one no request logged"), McpLogReaders::Owns(Fixture.A, FString()));
 	TestFalse(TEXT("nor its own naming Team B's asset"), McpLogReaders::MayShow(Fixture.A, TEXT("loading ") + Secret));
 	const FString Bare = TEXT("closing ") + SecretName;
-	TestFalse(TEXT("nor its own naming it by its bare name"),
-		McpLogReaders::MayShow(Fixture.A, Bare, McpLogReaders::NamedPackages(Bare)));
-	TestTrue(TEXT("but its own asset by its bare name"),
-		McpLogReaders::MayShow(Fixture.A, MineName, McpLogReaders::NamedPackages(MineName)));
+	TestFalse(TEXT("nor its own naming it by its bare name"), McpLogReaders::MayShow(Fixture.A, Bare, NamedForA(Bare, FString())));
+	TestTrue(TEXT("but its own asset by its bare name"), McpLogReaders::MayShow(Fixture.A, MineName, NamedForA(MineName, FString())));
 	TestFalse(TEXT("nor a line whose bare names could not be looked up"),
 		McpLogReaders::MayShow(Fixture.A, Tag, McpLogReaders::NamesUnread));
 	TestTrue(TEXT("Team B is shown its own asset"), McpLogReaders::MayShow(Fixture.B, TEXT("loading ") + Secret));
-	TestTrue(TEXT("an unrestricted subscriber is sent every line"), McpLogReaders::Owns(Owner, ByB)
+	TestTrue(TEXT("the owner, held to no path, is sent every line"), McpLogReaders::Owns(Owner, ByB)
 		&& McpLogReaders::Owns(Owner, FString()) && McpLogReaders::MayShow(Owner, TEXT("loading ") + Secret));
 
 	FString Why;

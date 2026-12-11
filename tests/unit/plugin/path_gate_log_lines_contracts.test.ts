@@ -3,10 +3,12 @@
  * logged it, and a caller held to paths reads only its own lines that name nothing outside its paths, wherever the log
  * reaches it; the records of the whole editor no request owns are refused it.
  *
- * EngineWire.PathGate.LogLines proves the rule; these fail if a piece stops being wired: the caller kept on each line
- * where it is logged with the packages it names by a bare name, every reader of the history asking the rule, each live-log subscriber sent only what it may read
- * on both routes, the replies answered from a ticker reading the log as their caller, and the whole-editor records
- * refused.
+ * EngineWire.PathGate.LogLines and EngineWire.PathGate.LogReach prove the rule; these fail if a piece stops being wired:
+ * the caller kept on each line where it is logged with the packages it names by a bare name (never by a word its request
+ * supplied, nor by a name within its reach), every reader of the history asking the rule, each live-log subscriber sent
+ * only what it may read on both routes and one with no principal on record nothing, the lines a call quotes from its own
+ * run and the Blueprint errors a playtest quotes held the same way, the last editor's end told only to the caller whose
+ * call it was, the replies answered from a ticker reading the log as their caller, and the whole-editor records refused.
  */
 
 import { readFileSync } from 'node:fs';
@@ -34,15 +36,41 @@ describe('a path-restricted caller reads only its own lines of the editor log', 
     expect(serialize.indexOf('Line.Named = McpLogReaders::NamedNow(Line.Message);')).toBeLessThan(serialize.indexOf('FScopeLock Lock(&Mutex);'));
     expect(code('Domains/Log/McpLogHistory.h')).toMatch(/CanBeUsedOnMultipleThreads\(\) const override \{ return true; \}/u);
     expect(device).toMatch(/CanBeUsedOnMultipleThreads\(\) const override \{ return true; \}/u);
-    expect(device).toMatch(/Caller = McpLogReaders::CallerNow\(\),\s*Named = McpLogReaders::NamedNow\(FString\(V\)\)\]/u);
+    // The live device takes on the logging thread only a copy, the caller and the bare names; the text filters and the
+    // sanitizer run in its game-thread task, so a worker logging thousands of lines does not redact each one.
+    const inline = sliceBetween(device, 'virtual void Serialize(const TCHAR* V, ELogVerbosity::Type Verbosity, const FName& Category) override', 'AsyncTask(ENamedThreads::GameThread,');
+    expect(inline).toContain('FString NamedThere = McpLogReaders::NamedNow(Logged);');
+    expect(inline).not.toContain('SanitizeEngineErrorForResponse');
+    expect(inline).not.toContain('.Contains(');
+    expect(device).toContain('Caller = McpLogReaders::CallerNow(), Named = MoveTemp(NamedThere)]()');
+    const task = sliceBetween(device, 'AsyncTask(ENamedThreads::GameThread,', 'BroadcastAutomationEvent(');
+    expect(task).toContain('IsNoise(Raw, Verbosity, Category)');
+    expect(task).toContain('EngineWireSubsystemResponse::SanitizeEngineErrorForResponse(Raw, false).Left(2048)');
   });
 
   it('judges the bare names a line holds by the packages they name, and withholds a line it cannot judge', () => {
     const readers = code('Domains/Log/McpLogReaders.cpp');
-    const named = sliceBetween(readers, 'FString NamedPackages(const FString& Line)', '\n}\n');
-    expect(named).toMatch(/if \(!IsInGameThread\(\) \|\| UE::IsSavingPackage\(\) \|\| IsGarbageCollecting\(\)\)\s*\{\s*return NamesUnread;/u);
+    const named = sliceBetween(readers, 'FString NamedNow(const FString& Line)', '\n}\n');
+    expect(named).toMatch(/if \(!McpCapabilityPrincipal::ActiveRequestIsPathRestricted\(\)\)\s*\{\s*return FString\(\);/u);
+    expect(named).toMatch(/if \(UE::IsSavingPackage\(\) \|\| IsGarbageCollecting\(\)\)\s*\{\s*return NamesUnread;/u);
     expect(named).toContain('StaticFindAllObjectsFast(Found, UObject::StaticClass(), Word);');
+    // A word the request supplied is never judged (its echo told it what another team had loaded), and a name counts as
+    // outside only when no object of that name lies within the caller's reach, each judged by the package it counts as.
+    expect(named.indexOf('if (McpLogWords::Supplied(Word))')).toBeGreaterThan(-1);
+    expect(named.indexOf('if (McpLogWords::Supplied(Word))')).toBeLessThan(named.indexOf('StaticFindAllObjectsFast('));
+    expect(named).toContain('const FString Package = McpCapabilityPrincipal::PackageCountedFor(Object);');
+    expect(named).toMatch(/if \(McpCapabilityPrincipal::ActiveRequestPermitsReference\(Package\)\)\s*\{\s*return;/u);
     expect(named).toMatch(/#else\s*return Line\.IsEmpty\(\) \? FString\(\) : FString\(NamesUnread\);/u);
+    expect(code('Foundation/McpCapabilityPrincipal.cpp')).toContain('ActiveRequestPermitsPath(PackageCountedFor(Object))');
+    // Words are split where no object name continues, so a name holding '-' is looked up whole, and found, never added.
+    const words = code('Domains/Log/McpLogWords.cpp');
+    expect(words).toContain('FCString::Strchr(INVALID_OBJECTNAME_CHARACTERS, Char) != nullptr');
+    expect(words).toContain('FName(Length, Chars + Start, FNAME_Find)');
+    // What a held caller's request supplied is kept at its dispatch and read there and in its latent reply.
+    const process = code('Core/Requests/McpProcessRequest.cpp');
+    expect(process).toContain('if (bKnownCaller && Caller.IsPathRestricted()) { McpReplyScope::Remember(RequestId, Payload); McpLogWords::Remember(RequestId, Payload); }');
+    expect(process).toContain('const McpLogWords::FScope SuppliedWords(RequestId);');
+    expect(code('Core/Requests/McpRunOutsideTicker.cpp')).toContain('const McpLogWords::FScope SuppliedWords(RequestId);');
     const may = sliceBetween(readers, 'bool MayShow(const FMcpCapabilityPrincipal& Viewer, const FString& Shown, const FString& Named)', '\n}\n');
     expect(may).toMatch(/if \(Named == NamesUnread\)\s*\{\s*return false;/u);
     expect(may).toContain('Judge.Text(Shown, Reach, Replaced);');
@@ -62,23 +90,81 @@ describe('a path-restricted caller reads only its own lines of the editor log', 
     expect(count).toContain('McpLogReaders::ActiveMayShow(Shown, Each.Get<2>())');
     const warnings = sliceBetween(history, 'TArray<FString> FMcpLogHistory::WarningsSince(', '\n}\n');
     expect(warnings).toContain('McpLogReaders::ActiveOwns(Line.Caller)');
-    expect(warnings).toContain('McpLogReaders::ActiveMayShow(Line, McpLogReaders::NamedNow(Line))');
+    expect(warnings).toContain('FMcpScriptErrors::Get().LinesSince(SinceSeconds, ScriptMessages)');
+    expect(warnings).not.toContain('NamedNow(');
     expect(warnings).toContain('McpLogReaders::ActiveMayShow(Text, Raw.Get<2>())');
+    // The Blueprint errors a warning list, a playtest, explore_level and runtime_report quote are held at the store, by
+    // the Blueprint and the objects each error recorded, never by its text.
+    const errors = code('Domains/Log/McpScriptErrors.cpp');
+    for (const reader of ['TArray<FString> FMcpScriptErrors::LinesSince(', 'TArray<TSharedPtr<FJsonValue>> FMcpScriptErrors::ToJson(']) {
+      expect(sliceBetween(errors, reader, '\n}\n'), reader).toMatch(/if \(!ActiveMayRead\(Error\)\)\s*\{\s*continue;/u);
+    }
+    const mayRead = sliceBetween(errors, 'bool FMcpScriptErrors::ActiveMayRead(', '\n}\n');
+    expect(mayRead).toContain('McpCapabilityPrincipal::ActiveRequestPermitsReference(Error.BlueprintPath)');
+    expect(mayRead).toContain('Algo::AllOf(Error.ObjectPackages,');
+    expect(errors).toContain('Error.ObjectPackages.AddUnique(McpCapabilityPrincipal::PackageCountedFor(ActiveObject));');
     const show = sliceBetween(code('Domains/Log/McpLogReaders.cpp'), 'TArray<FString> ShowMatches(', '\n}\n');
     expect(show).toMatch(/if \(bHeld && !Owns\(\*Active,/u);
     expect(show).toContain('(!bHeld || MayShow(*Active, Shown, Named.IsValidIndex(Index) ? Named[Index] : FString()))');
   });
 
   it('sends each live-log subscriber only what its principal may read, on both routes', () => {
-    expect(device).toMatch(/BroadcastAutomationEvent\(Event, \[&Caller, &Message, &Named\]\(const FMcpCapabilityPrincipal& Viewer\)\s*\{\s*return McpLogReaders::Owns\(Viewer, Caller\) && McpLogReaders::MayShow\(Viewer, Message, Named\);/u);
+    expect(device).toMatch(/BroadcastAutomationEvent\(Event, \[&Caller, &Message, &Named\]\(const FMcpCapabilityPrincipal& Viewer\)\s*\{\s*return McpLogReaders::MayRead\(Viewer, Caller, Message, Named\);/u);
+    expect(sliceBetween(code('Domains/Log/McpLogReaders.cpp'), 'bool MayRead(', '\n}\n')).toContain('return Owns(Viewer, Caller) && MayShow(Viewer, Shown, Named);');
     const funnel = sliceBetween(code('Core/Subsystem/EngineWireSubsystemResponses.cpp'), 'void UEngineWireSubsystem::BroadcastAutomationEvent(', '\n}\n');
     expect(funnel).toContain('SendRawMessageToLogSubscribers(SerializedEvent, MayRead)');
     expect(funnel).toContain('BroadcastLogEventNotification(Event, MayRead)');
-    const bridge = sliceBetween(code('Transport/Connection/McpConnectionManagerResponses.cpp'), 'bool FMcpConnectionManager::SendRawMessageToLogSubscribers(', '\n}\n');
-    expect(bridge).toContain('if (MayRead(GetSocketPrincipal(Sock.Get())) && Sock->Send(Message))');
-    const native = sliceBetween(code('MCP/Transport/Methods/McpNativeTransportNotifications.cpp'), 'int32 FMcpNativeTransport::BroadcastLogEventNotification(', '\n}\n');
-    expect(native.indexOf('if (!MayRead(GetSessionPrincipal(*It)))')).toBeGreaterThan(-1);
-    expect(native.indexOf('if (!MayRead(GetSessionPrincipal(*It)))')).toBeLessThan(native.indexOf('NotificationStreams'));
+    // A subscriber with no principal on record is sent nothing: none read as one held to no path.
+    const responses = code('Transport/Connection/McpConnectionManagerResponses.cpp');
+    expect(sliceBetween(responses, 'FMcpConnectionManager::LogRecipients(', '\n}\n')).toContain('return !FindLiveSocketPrincipal(Sock.Get(), Principal) || !MayRead(Principal);');
+    expect(sliceBetween(responses, 'bool FMcpConnectionManager::SendRawMessageToLogSubscribers(', '\n}\n')).toContain('for (const TSharedPtr<FMcpBridgeWebSocket> &Sock : LogRecipients(MayRead))');
+    const authority = code('Transport/Connection/McpConnectionManagerAuthority.cpp');
+    expect(sliceBetween(authority, 'bool FMcpConnectionManager::FindLiveSocketPrincipal(', '\n}\n')).toMatch(/if \(!Found \|\| !AuthenticatedSockets\.Contains\(SocketPtr\)\)\s*\{\s*return false;/u);
+    // Forgetting a socket's principal (told to authenticate again, a bad hello, teardown) drops its log subscription too.
+    const forget = sliceBetween(authority, 'void FMcpConnectionManager::ForgetSocketPrincipal(', '\n}\n');
+    expect(forget).toContain('SocketPrincipals.Remove(SocketPtr);');
+    expect(forget).toContain('LogSubscriberSockets.Remove(SocketPtr);');
+    expect(sliceBetween(authority, 'bool FMcpConnectionManager::AuthorizeAutomationRequest(', 'REAUTHENTICATION_REQUIRED')).toContain('ForgetSocketPrincipal(Socket.Get());');
+    const notifications = code('MCP/Transport/Methods/McpNativeTransportNotifications.cpp');
+    const sessions = sliceBetween(notifications, 'TSet<FString> FMcpNativeTransport::LogEventRecipients(', '\n}\n');
+    expect(sessions).toContain('const FMcpCapabilityPrincipal Principal = GetSessionPrincipal(*It, &bOnRecord);');
+    expect(sessions).toContain('if (!bOnRecord || !MayRead(Principal))');
+    const native = sliceBetween(notifications, 'int32 FMcpNativeTransport::BroadcastLogEventNotification(', '\n}\n');
+    expect(native.indexOf('LogEventRecipients(MayRead)')).toBeGreaterThan(-1);
+    expect(native.indexOf('LogEventRecipients(MayRead)')).toBeLessThan(native.indexOf('NotificationStreams'));
+    expect(code('MCP/Transport/McpNativeTransportSessionPrincipals.cpp')).toContain('*bOutOnRecord = Found != nullptr;');
+  });
+
+  it('quotes a call its own log, an import or a level save its reason, only as its caller may read them', () => {
+    const capture = code('Core/Requests/McpLogCapture.cpp');
+    const serialize = sliceBetween(capture, 'void FMcpLogCapture::Serialize(', '\n}\n');
+    expect(serialize).toContain('(Held && !McpLogReaders::Owns(*Held, McpLogReaders::CallerNow()))');
+    expect(serialize).toContain('Each.Named = Held ? McpLogReaders::NamedNow(Each.Line.Text) : FString();');
+    expect(serialize.indexOf('NamedNow(')).toBeLessThan(serialize.indexOf('FScopeLock Lock(&Guard);'));
+    expect(code('Core/Requests/McpLogCapture.h')).toMatch(/CanBeUsedOnAnyThread\(\) const override \{ return true; \}/u);
+    const take = sliceBetween(capture, 'TArray<FMcpLogCapture::FLine> FMcpLogCapture::TakeShown()', '\n}\n');
+    expect(take).toContain('McpLogReaders::MayShow(*Held, EngineWireSubsystemResponse::SanitizeEngineErrorForResponse(Each.Line.Text), Named)');
+    const console = code('Domains/ConsoleCommand/McpConsoleHandlers.cpp');
+    expect(console).toContain('TUniquePtr<FMcpLogCapture> LogCapture = MakeUnique<FMcpLogCapture>();');
+    expect(console).toContain('LogCapture->TakeShown()');
+    expect(console).not.toContain('FMcpOutputCapture LogCapture');
+    expect(console).not.toContain('FlushThreadedLogs');
+    expect(code('Domains/AssetWorkflow/Operations/McpImportLogCapture.h')).toContain('class FMcpImportLogCapture : public FMcpLogCapture');
+    expect(code('Safety/McpSafeOperationsLevelSave.h')).toContain('class FMcpLevelSaveReasonCapture : public FMcpLogCapture');
+    for (const file of ['Domains/AssetWorkflow/Operations/McpImportLogCapture.h', 'Safety/McpSafeOperationsLevelSave.h']) {
+      expect(code(file), file).not.toContain('AddOutputDevice(this)');
+    }
+  });
+
+  it('tells a caller held to paths how the last editor ended only when its own call was running', () => {
+    const ledger = code('Core/Requests/McpInflightLedger.cpp');
+    expect(ledger).toContain('Row->SetStringField(TEXT("owner"), Entry.Owner);');
+    expect(ledger).toContain('EndedIn.FindOrAdd(Capability).Add(Owner);');
+    expect(sliceBetween(ledger, 'void FMcpInflightLedger::WarnIfEndedIn(', '\n}\n')).toContain('(bHeld && Owners->Remove(McpCapabilityPrincipal::CallOwner(*Caller)) == 0)');
+    const process = code('Core/Requests/McpProcessRequest.cpp');
+    expect(process).toContain('FMcpInflightLedger::Get().Dispatch(RequestId, Capability, bKnownCaller ? McpCapabilityPrincipal::CallOwner(Caller) : FString());');
+    const warn = process.indexOf('FMcpInflightLedger::Get().WarnIfEndedIn(Capability, bKnownCaller ? &Caller : nullptr);');
+    expect(warn).toBeGreaterThan(process.indexOf('const McpCapabilityPrincipal::FActiveRequestScope CallerScope('));
   });
 
   it('reads the log as the caller in the replies a ticker answers', () => {
@@ -92,6 +178,8 @@ describe('a path-restricted caller reads only its own lines of the editor log', 
     expect(code('Domains/ControlEditor/McpEditorPlay.cpp')).toMatch(/RunLatentReply\(RequestId, TEXT\("control_editor step_frame"\),[\s\S]{0,200}SendStepped\(Self,/u);
     expect(code('Domains/Play/McpPlaytest.cpp')).toMatch(/RunLatentReply\(RequestId, TEXT\("control_editor playtest"\), \[Self, Run, RequestId, Socket, Ended\]\(\) \{[\s\S]{0,200}= Judge\(\*Run,/u);
     expect(code('Core/Requests/McpRunOutsideTicker.cpp')).toContain('const McpCapabilityPrincipal::FActiveRequestScope CallerScope(bKnownCaller ? &Caller : nullptr);');
+    // explore_level reads the Blueprint errors of its round there too, so the store judges them as its caller.
+    expect(code('Domains/Play/McpExplore.cpp')).toMatch(/RunLatentReply\(RequestId, TEXT\("control_editor explore_level"\), \[[^\]]*\]\(\) \{[\s\S]{0,300}FMcpScriptErrors::Get\(\)\.LinesSince\(Since, Messages\)/u);
     expect(code('Domains/Debug/Contracts/McpContractsLogged.cpp')).toMatch(/if \(bGame && McpCapabilityPrincipal::ActiveRequestIsPathRestricted\(\)\)\s*\{\s*return Unknown\(/u);
   });
 

@@ -1,5 +1,6 @@
 #include "Domains/Log/McpScriptErrors.h"
 
+#include "Algo/AllOf.h"
 #include "Components/ActorComponent.h"
 #include "Domains/Log/McpLogHistory.h"
 #include "Domains/Log/McpScriptErrorCause.h"
@@ -10,6 +11,7 @@
 #include "Engine/BlueprintGeneratedClass.h"
 #include "Engine/World.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/Reflection/McpPropertyReflection.h"
 #include "GameFramework/Actor.h"
 #include "Kismet2/BlueprintEditorUtils.h"
@@ -172,6 +174,13 @@ void FMcpScriptErrors::Record(FError& Error, const UObject* ActiveObject)
     {
         Error.Objects.AddUnique(ObjectLabel(ActiveObject));
     }
+    Error.ObjectPackages.AddUnique(McpCapabilityPrincipal::PackageCountedFor(ActiveObject));
+}
+
+bool FMcpScriptErrors::ActiveMayRead(const FError& Error)
+{
+    return McpCapabilityPrincipal::ActiveRequestPermitsReference(Error.BlueprintPath) &&
+        Algo::AllOf(Error.ObjectPackages, [](const FString& Package) { return McpCapabilityPrincipal::ActiveRequestPermitsReference(Package); });
 }
 
 TArray<FString> FMcpScriptErrors::LinesSince(double SinceSeconds, TArray<FString>& OutMessages) const
@@ -179,6 +188,10 @@ TArray<FString> FMcpScriptErrors::LinesSince(double SinceSeconds, TArray<FString
     TArray<FString> Lines;
     for (const FError& Error : Errors)
     {
+        if (!ActiveMayRead(Error))
+        {
+            continue;
+        }
         int32 Hits = 0;
         for (int32 Index = Error.Times.Num() - 1; Index >= 0 && Error.Times[Index] >= SinceSeconds; --Index)
         {
@@ -206,6 +219,10 @@ TArray<TSharedPtr<FJsonValue>> FMcpScriptErrors::ToJson() const
     TArray<TSharedPtr<FJsonValue>> Out;
     for (const FError& Error : Errors)
     {
+        if (!ActiveMayRead(Error))
+        {
+            continue;
+        }
         TSharedPtr<FJsonObject> Entry = MakeShared<FJsonObject>();
         Entry->SetStringField(TEXT("message"), Error.Message);
         Entry->SetStringField(TEXT("blueprintPath"), Error.BlueprintPath);

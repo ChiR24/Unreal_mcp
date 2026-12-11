@@ -354,6 +354,21 @@ reads as unknown. Records of the whole editor, every caller's work at once, are
 refused to it with `PATH_NOT_PERMITTED`: the log of an earlier run,
 UnrealBuildTool's and Live Coding's logs, crash reports, Unreal Insights traces,
 and listing or deleting the MCP's output files.
+A bare name counts as outside content only when the caller's own request did not
+supply that word and no object of that name lies within its reach, and a name
+holding `-` or a sub-object's name is looked up whole.
+A live-log subscriber with no principal on record, such as a bridge socket told
+to authenticate again (`REAUTHENTICATION_REQUIRED`), is sent no line, and that
+socket's log subscription ends with its principal.
+console_command's `log`, an import's failure reason and a level save's refusal
+reason hold only the lines the caller's own call logged that it may read, so
+another thread's lines are left out of them.
+The Blueprint runtime errors a reply quotes (`playtest`'s message and verdict,
+`explore_level`'s findings, `runtime_report`, the warnings a reply carries) are
+the caller's only when the Blueprint and every object that raised them lie
+inside its prefixes or are the engine's own.
+The notice that the last editor ended while running a capability goes to a
+caller held to paths only when the call that was running was its own.
 
 The editor keeps one undo history for every caller, so its steps are held by
 whose they are (`McpUndoLedger` keeps the caller of the request that left each

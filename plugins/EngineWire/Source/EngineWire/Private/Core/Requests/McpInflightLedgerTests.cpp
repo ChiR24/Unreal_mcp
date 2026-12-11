@@ -6,6 +6,7 @@
 #include "Core/Subsystem/McpEndpointFile.h"
 #include "EngineWireSubsystem.h"
 #include "Dom/JsonObject.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
 #include "HAL/PlatformTime.h"
@@ -51,8 +52,8 @@ bool FMcpInflightLedgerTest::RunTest(const FString& Parameters)
     FMcpInflightLedger Ledger(Dir);
     const double Self = static_cast<double>(FPlatformProcess::GetCurrentProcessId());
 
-    Ledger.Dispatch(TEXT("req-a"), TEXT("manage_asset.create_material"));
-    Ledger.Dispatch(TEXT("req-b"), TEXT("control_actor.spawn"));
+    Ledger.Dispatch(TEXT("req-a"), TEXT("manage_asset.create_material"), TEXT("scoped:teama"));
+    Ledger.Dispatch(TEXT("req-b"), TEXT("control_actor.spawn"), FString());
     TArray<TSharedPtr<FJsonValue>> Listed = Rows(Dir);
     TestEqual(TEXT("both calls are on disk once dispatched"), Listed.Num(), 2);
     if (Listed.Num() == 2)
@@ -62,6 +63,7 @@ bool FMcpInflightLedgerTest::RunTest(const FString& Parameters)
         TestEqual(TEXT("named by tool and action"), First->GetStringField(TEXT("capability")), FString(TEXT("manage_asset.create_material")));
         TestEqual(TEXT("running"), First->GetStringField(TEXT("phase")), FString(TEXT("dispatch")));
         TestEqual(TEXT("with this editor's pid"), First->GetNumberField(TEXT("pid")), Self);
+        TestEqual(TEXT("and whose call it is"), First->GetStringField(TEXT("owner")), FString(TEXT("scoped:teama")));
         TestFalse(TEXT("and no parameters"), First->HasField(TEXT("params")));
     }
     Ledger.Wait(TEXT("req-a"));
@@ -76,32 +78,54 @@ bool FMcpInflightLedgerTest::RunTest(const FString& Parameters)
     Ledger.Stop();
     TestEqual(TEXT("a clean stop lists nothing"), Rows(Dir).Num(), 0);
 
-    // Another process's entries (pid 1 is never this editor) move into last-crash.json at the next start.
+    // Another process's entries (pid 1 is never this editor) move into last-crash.json at the next start: a row an
+    // older editor wrote, with no owner, and Team B's.
     const TSharedRef<FJsonObject> Old = MakeShared<FJsonObject>();
-    const TSharedRef<FJsonObject> Entry = MakeShared<FJsonObject>();
-    Entry->SetStringField(TEXT("requestId"), TEXT("req-old"));
-    Entry->SetStringField(TEXT("capability"), TEXT("manage_asset.import"));
-    Entry->SetStringField(TEXT("phase"), TEXT("dispatch"));
-    Entry->SetNumberField(TEXT("pid"), 1.0);
-    Old->SetArrayField(TEXT("entries"), {MakeShared<FJsonValueObject>(Entry)});
+    TArray<TSharedPtr<FJsonValue>> OldRows;
+    for (const TCHAR* Capability : {TEXT("manage_asset.import"), TEXT("manage_blueprint.compile")})
+    {
+        const TSharedRef<FJsonObject> Entry = MakeShared<FJsonObject>();
+        Entry->SetStringField(TEXT("requestId"), FString(TEXT("req-old-")) + Capability);
+        Entry->SetStringField(TEXT("capability"), Capability);
+        Entry->SetStringField(TEXT("phase"), TEXT("dispatch"));
+        Entry->SetNumberField(TEXT("pid"), 1.0);
+        if (OldRows.Num() == 1)
+        {
+            Entry->SetStringField(TEXT("owner"), TEXT("scoped:teamb"));
+        }
+        OldRows.Add(MakeShared<FJsonValueObject>(Entry));
+    }
+    Old->SetArrayField(TEXT("entries"), OldRows);
     McpEndpointFile::WriteWhole(FPaths::Combine(Dir, TEXT("inflight.json")), Old);
-    TestEqual(TEXT("start moves the earlier editor's call"), Ledger.Start(), 1);
+    TestEqual(TEXT("start moves the earlier editor's calls"), Ledger.Start(), 2);
     const TSharedPtr<FJsonObject> Crash = ReadJson(FPaths::Combine(Dir, TEXT("last-crash.json")));
     TestTrue(TEXT("into last-crash.json, under that process"), Crash.IsValid() &&
-        Crash->GetNumberField(TEXT("processId")) == 1.0 && Crash->GetArrayField(TEXT("inflight")).Num() == 1);
+        Crash->GetNumberField(TEXT("processId")) == 1.0 && Crash->GetArrayField(TEXT("inflight")).Num() == 2);
     TestEqual(TEXT("and inflight.json starts empty"), Rows(Dir).Num(), 0);
-    // That capability, called again in this editor run, is warned about once; another one is not.
+    // That capability, called again in this editor run, is warned about once; another one is not. A caller held to paths
+    // is told only of its own call: Team A of neither, Team B of its compile; an unrestricted caller of the import.
+    FMcpCapabilityPrincipal TeamA;
+    TeamA.Identity = TEXT("scoped:teama");
+    TeamA.AllowedPathPrefixes = {TEXT("/Game/TeamA")};
+    FMcpCapabilityPrincipal TeamB = TeamA;
+    TeamB.Identity = TEXT("scoped:teamb");
+    TeamB.AllowedPathPrefixes = {TEXT("/Game/TeamB")};
     AddExpectedError(TEXT("ended while running manage_asset.import"), EAutomationExpectedErrorFlags::Contains, 1);
-    Ledger.WarnIfEndedIn(TEXT("manage_asset.import"));
-    Ledger.WarnIfEndedIn(TEXT("manage_asset.import"));
-    Ledger.WarnIfEndedIn(TEXT("control_actor.spawn"));
+    AddExpectedError(TEXT("ended while running manage_blueprint.compile"), EAutomationExpectedErrorFlags::Contains, 1);
+    Ledger.WarnIfEndedIn(TEXT("manage_asset.import"), &TeamA);
+    Ledger.WarnIfEndedIn(TEXT("manage_blueprint.compile"), &TeamA);
+    Ledger.WarnIfEndedIn(TEXT("manage_blueprint.compile"), &TeamB);
+    Ledger.WarnIfEndedIn(TEXT("manage_blueprint.compile"), &TeamB);
+    Ledger.WarnIfEndedIn(TEXT("manage_asset.import"), nullptr);
+    Ledger.WarnIfEndedIn(TEXT("manage_asset.import"), nullptr);
+    Ledger.WarnIfEndedIn(TEXT("control_actor.spawn"), nullptr);
 
     // Two writes per call on the game thread: what they cost here.
     const double Begin = FPlatformTime::Seconds();
     for (int32 Index = 0; Index < 100; ++Index)
     {
         const FString Id = FString::Printf(TEXT("req-%d"), Index);
-        Ledger.Dispatch(Id, TEXT("inspect.get_property"));
+        Ledger.Dispatch(Id, TEXT("inspect.get_property"), FString());
         Ledger.Done(Id);
     }
     const double PerCallMs = (FPlatformTime::Seconds() - Begin) * 1000.0 / 100.0;

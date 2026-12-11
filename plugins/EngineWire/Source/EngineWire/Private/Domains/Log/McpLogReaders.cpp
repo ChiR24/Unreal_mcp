@@ -5,6 +5,7 @@
 #include "Core/Security/McpReplyJudge.h"
 #include "Core/Subsystem/EngineWireSubsystemResponseSanitization.h"
 #include "Domains/Log/McpLogHistory.h"
+#include "Domains/Log/McpLogWords.h"
 #include "UObject/GarbageCollection.h"
 #include "UObject/Package.h"
 #include "UObject/UObjectGlobals.h"
@@ -24,49 +25,45 @@ bool Owns(const FMcpCapabilityPrincipal& Viewer, const FString& Caller)
 	return !Viewer.IsPathRestricted() || (!Caller.IsEmpty() && Caller == McpCapabilityPrincipal::CallOwner(Viewer));
 }
 
-FString NamedPackages(const FString& Line)
+FString NamedNow(const FString& Line)
 {
-	if (!IsInGameThread() || UE::IsSavingPackage() || IsGarbageCollecting())
+	if (!McpCapabilityPrincipal::ActiveRequestIsPathRestricted())
+	{
+		return FString();
+	}
+	if (UE::IsSavingPackage() || IsGarbageCollecting())
 	{
 		return NamesUnread; // a find by name is not allowed now
 	}
 #if MCP_HAS_FIND_ALL_OBJECTS_FAST
 	TSet<FString> Packages;
 	TArray<UObject*> Found;
-	for (int32 Index = 0; Index < Line.Len();)
+	TArray<FString> Outside;
+	McpLogWords::ForEachName(Line, [&Packages, &Found, &Outside](FName Word)
 	{
-		const int32 Start = Index;
-		while (Index < Line.Len() && FChar::IsIdentifier(Line[Index]))
+		if (McpLogWords::Supplied(Word))
 		{
-			++Index;
-		}
-		const int32 Length = Index - Start;
-		Index += Length == 0 ? 1 : 0;
-		// A word no name was ever made of names nothing: FNAME_Find answers that without adding one.
-		const FName Word = Length >= 2 && Length < NAME_SIZE ? FName(Length, *Line + Start, FNAME_Find) : FName();
-		if (Word.IsNone())
-		{
-			continue;
+			return;
 		}
 		Found.Reset();
+		Outside.Reset();
 		StaticFindAllObjectsFast(Found, UObject::StaticClass(), Word);
 		for (const UObject* Object : Found)
 		{
-			if (Object && Object->GetOuter() && Object->GetOuter()->IsA<UPackage>())
+			// An actor and a component count as their level's map, anything else as its outermost package.
+			const FString Package = McpCapabilityPrincipal::PackageCountedFor(Object);
+			if (McpCapabilityPrincipal::ActiveRequestPermitsReference(Package))
 			{
-				Packages.Add(Object->GetOutermost()->GetName());
+				return;
 			}
+			Outside.Add(Package);
 		}
-	}
+		Packages.Append(Outside);
+	});
 	return FString::Join(Packages.Array(), TEXT(" "));
 #else
 	return Line.IsEmpty() ? FString() : FString(NamesUnread);
 #endif
-}
-
-FString NamedNow(const FString& Line)
-{
-	return McpCapabilityPrincipal::ActiveRequestIsPathRestricted() ? NamedPackages(Line) : FString();
 }
 
 bool MayShow(const FMcpCapabilityPrincipal& Viewer, const FString& Shown, const FString& Named)
@@ -89,6 +86,11 @@ bool MayShow(const FMcpCapabilityPrincipal& Viewer, const FString& Shown, const 
 	Judge.Text(Shown, Reach, Replaced);
 	Judge.Text(Named, Reach, Replaced);
 	return (Reach & McpReplyJudge::ReachOutside) == 0;
+}
+
+bool MayRead(const FMcpCapabilityPrincipal& Viewer, const FString& Caller, const FString& Shown, const FString& Named)
+{
+	return Owns(Viewer, Caller) && MayShow(Viewer, Shown, Named);
 }
 
 bool ActiveOwns(const FString& Caller)

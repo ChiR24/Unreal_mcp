@@ -89,7 +89,8 @@ Every domain that touches properties funnels through it.
   them, not `FFileHelper::Save*ToFile`, for a caller-chosen path.
 - `McpCapabilityPrincipal.h`: the principal of the request whose handler runs now (`ActiveRequestPrincipal`,
   set by `FActiveRequestScope` around each dispatch). A handler that reaches a package the request did not name
-  asks `ActiveRequestPermitsPath` / `ActiveRequestPermitsObject` (an actor counts as its level's map) or
+  asks `ActiveRequestPermitsPath` / `ActiveRequestPermitsObject` (an actor counts as its level's map: `PackageCountedFor`,
+  which a record naming an object after it is gone keeps) or
   `ActiveRequestHoldsScope`; the save, delete and reflection sinks already do. What a name or relative path resolves
   to asks `ActiveRequestPermitsReference` (inside the prefixes, or the engine's own: `/Script`, `/Engine`, engine
   plugins): path rooting (`McpClassifyProjectPath`, and `McpRootedContentPath`, which answers "" for a relative

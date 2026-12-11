@@ -8,6 +8,7 @@
 #include "Core/Security/McpPrequeueGate.h"
 #include "Core/Security/McpWriteBarrier.h"
 #include "Domains/ControlActor/Placement/Audit/McpChangeWatch.h"
+#include "Domains/Log/McpLogWords.h"
 
 #include "Editor.h"
 #include "TimerManager.h"
@@ -50,6 +51,7 @@ void UEngineWireSubsystem::RunLatentReply(const FString &RequestId, const FStrin
   FMcpCapabilityPrincipal Caller;
   const bool bKnownCaller = McpPrequeueGate::FindRequestPrincipal(RequestId, Caller);
   const McpCapabilityPrincipal::FActiveRequestScope CallerScope(bKnownCaller ? &Caller : nullptr);
+  const McpLogWords::FScope SuppliedWords(RequestId); // the words its request supplied, by which no line is judged
   const FMcpSaveValidationScope SaveValidation;
   // As for a dispatch: a dialog the edit raises answers its default instead of blocking the game thread.
   TGuardValue<bool> UnattendedScriptGuard(GIsRunningUnattendedScript, true);

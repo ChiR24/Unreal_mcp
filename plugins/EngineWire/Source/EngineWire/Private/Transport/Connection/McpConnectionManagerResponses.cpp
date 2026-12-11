@@ -20,28 +20,35 @@ bool FMcpConnectionManager::HasLogSubscribers() const {
   return LogSubscriberSockets.Num() > 0;
 }
 
+TArray<TSharedPtr<FMcpBridgeWebSocket>> FMcpConnectionManager::LogRecipients(
+    TFunctionRef<bool(const FMcpCapabilityPrincipal &)> MayRead) {
+  TArray<TSharedPtr<FMcpBridgeWebSocket>> Subscribers;
+  {
+    FScopeLock Lock(&LogSubscribersMutex);
+    for (const TSharedPtr<FMcpBridgeWebSocket> &Sock : ActiveSockets) {
+      if (Sock.IsValid() && LogSubscriberSockets.Contains(Sock.Get())) {
+        Subscribers.Add(Sock);
+      }
+    }
+  }
+  // Each socket is sent only what its own principal may read (every subscriber was sent every line, so a socket held
+  // to /Game/TeamA heard what Team B did), and one with no principal on record nothing (outside the subscribers' lock:
+  // AuthSocketsMutex is taken alone).
+  Subscribers.RemoveAll([this, MayRead](const TSharedPtr<FMcpBridgeWebSocket> &Sock) {
+    FMcpCapabilityPrincipal Principal;
+    return !FindLiveSocketPrincipal(Sock.Get(), Principal) || !MayRead(Principal);
+  });
+  return Subscribers;
+}
+
 bool FMcpConnectionManager::SendRawMessageToLogSubscribers(
     const FString &Message, TFunctionRef<bool(const FMcpCapabilityPrincipal &)> MayRead) {
   if (Message.IsEmpty()) {
     return false;
   }
-
-  TArray<TSharedPtr<FMcpBridgeWebSocket>> Subscribers;
-  {
-    FScopeLock Lock(&LogSubscribersMutex);
-    for (const TSharedPtr<FMcpBridgeWebSocket> &Sock : ActiveSockets) {
-      if (Sock.IsValid() && Sock->IsConnected() &&
-          LogSubscriberSockets.Contains(Sock.Get())) {
-        Subscribers.Add(Sock);
-      }
-    }
-  }
-
   bool bSent = false;
-  for (const TSharedPtr<FMcpBridgeWebSocket> &Sock : Subscribers) {
-    // Each socket is sent only what its own principal may read: every subscriber was sent every line, so a socket held
-    // to /Game/TeamA heard what Team B did.
-    if (MayRead(GetSocketPrincipal(Sock.Get())) && Sock->Send(Message)) {
+  for (const TSharedPtr<FMcpBridgeWebSocket> &Sock : LogRecipients(MayRead)) {
+    if (Sock->IsConnected() && Sock->Send(Message)) {
       bSent = true;
     }
   }

@@ -19,22 +19,25 @@ FString CallerNow();
 // Whether Viewer may read a line Caller logged, before the line is shown: cheap, so a reader asks it under its lock.
 bool Owns(const FMcpCapabilityPrincipal& Viewer, const FString& Caller);
 
-// The packages Line names by a bare name, for a reader held to paths to judge with the line: the judge reads rooted paths,
-// and the engine names a world, an asset or a class by its short name ("UWorld::CleanupWorld for L_TeamB", logged in Team
-// A's own request when its level replaced Team B's). Each word that names an object at the top of a package in memory
-// (an asset, a world) adds that package's path, space-separated. NamesUnread when they cannot be looked up (a package
-// save or garbage collection running, or an engine with no lookup by short name), so no caller held to paths is shown
-// the line. Game thread: the names must be in memory to be looked up, so it is asked while the line is logged.
-FString NamedPackages(const FString& Line);
-extern const TCHAR* const NamesUnread;
-
-// NamedPackages when the request being served is held to paths (a line it logs, a line it reads), "" otherwise: only
-// such a caller's reading needs them.
+// The packages Line names by a bare name, for the request being served when it is held to paths (a line it logs, a line
+// it reads), "" otherwise: the judge reads rooted paths, and the engine names a world, an asset, a class or an actor by
+// its short name ("UWorld::CleanupWorld for L_TeamB", logged in Team A's own request when its level replaced Team B's).
+// Each word that names an object in memory (McpLogWords::ForEachName) adds its outermost package (an actor's or a
+// sub-object's too), space-separated, unless the request supplied that word itself or an object of that name lies within
+// its reach (inside its paths, or the engine's own): whether its own echo or its own same-named content was shown told it
+// what another team had loaded. NamesUnread when the names cannot be looked up (a package save or garbage collection
+// running, or an engine with no lookup by short name), so no caller held to paths is shown the line. Game thread: the
+// names must be in memory to be looked up, so it is asked while the line is logged.
 FString NamedNow(const FString& Line);
+extern const TCHAR* const NamesUnread;
 
 // Whether Viewer may read Shown, a line it owns as a reply shows it (redacted), with Named, the packages it names by a
 // bare name (NamedNow when it was logged): no content outside its paths is named in either. Game thread.
 bool MayShow(const FMcpCapabilityPrincipal& Viewer, const FString& Shown, const FString& Named = FString());
+
+// Owns and MayShow both: whether Viewer is sent a line Caller logged, shown as Shown, naming Named (the live log, a
+// capture a reply quotes). Game thread.
+bool MayRead(const FMcpCapabilityPrincipal& Viewer, const FString& Caller, const FString& Shown, const FString& Named);
 
 // Both for the request being served; with none (a ticker's work), every line is read.
 bool ActiveOwns(const FString& Caller);

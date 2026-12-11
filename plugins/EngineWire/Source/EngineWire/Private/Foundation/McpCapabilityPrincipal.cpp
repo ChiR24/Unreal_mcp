@@ -201,12 +201,11 @@ bool ActiveRequestPermitsPath(const FString& PackageName)
 		});
 }
 
-bool ActiveRequestPermitsObject(const UObject* Object)
+FString PackageCountedFor(const UObject* Object)
 {
-	const FMcpCapabilityPrincipal* Principal = ActiveRequestPrincipal();
-	if (!Object || !Principal || !Principal->IsPathRestricted())
+	if (!Object)
 	{
-		return true;
+		return FString();
 	}
 	const UActorComponent* Component = Cast<UActorComponent>(Object);
 	const AActor* Actor = Component ? Component->GetOwner() : Cast<AActor>(Object);
@@ -214,7 +213,13 @@ bool ActiveRequestPermitsObject(const UObject* Object)
 	const UPackage* Package = Packaged->GetOutermost();
 	// Play In Editor copies a map as UEDPIE_<n>_<Map> beside it; the copy is held to the map it was made from.
 	const FString Name = Package->GetName();
-	return ActiveRequestPermitsPath(Package->HasAnyPackageFlags(PKG_PlayInEditor) ? UWorld::RemovePIEPrefix(Name) : Name);
+	return Package->HasAnyPackageFlags(PKG_PlayInEditor) ? UWorld::RemovePIEPrefix(Name) : Name;
+}
+
+bool ActiveRequestPermitsObject(const UObject* Object)
+{
+	const FMcpCapabilityPrincipal* Principal = ActiveRequestPrincipal();
+	return !Object || !Principal || !Principal->IsPathRestricted() || ActiveRequestPermitsPath(PackageCountedFor(Object));
 }
 
 bool ActiveRequestPermitsReference(const FString& PackageName)

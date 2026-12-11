@@ -19,6 +19,10 @@ public:
 
     void Watch(bool bOn);
 
+    // Both reads give the active caller only the errors it may read: for one held to paths, those whose Blueprint and
+    // every object that raised them lie inside its prefixes (or are the engine's own), judged by the recorded paths,
+    // never by the text. Another team's Blueprint failing in the same Play is not this caller's error.
+
     // One line per error raised since a reading of FMcpLogHistory::Now(), with how often it fired in that window.
     // OutMessages gets each error's engine text, so the LogScript lines repeating it can be left out.
     TArray<FString> LinesSince(double SinceSeconds, TArray<FString>& OutMessages) const;
@@ -28,6 +32,8 @@ public:
     TArray<TSharedPtr<FJsonValue>> ToJson() const;
 
 private:
+    friend class FMcpPathGateLogReachTest;
+
     struct FError
     {
         FString Message;
@@ -37,6 +43,7 @@ private:
         FString NodeId;
         FString Function;
         TArray<FString> Objects;
+        TArray<FString> ObjectPackages; // of every object that raised it (PackageCountedFor), named or not
         double GameSeconds = 0.0;
         int32 Count = 0;
         TArray<double> Times;
@@ -47,6 +54,7 @@ private:
 
     void OnScriptException(const UObject* ActiveObject, const FFrame& StackFrame, const FBlueprintExceptionInfo& Info);
     void Record(FError& Error, const UObject* ActiveObject);
+    static bool ActiveMayRead(const FError& Error);
 
     TArray<FError> Errors;
     TMap<TPair<FObjectKey, int32>, int32> ByCodeLocation;

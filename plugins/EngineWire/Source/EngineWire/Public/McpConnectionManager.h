@@ -39,7 +39,7 @@ public:
 	void Start();
 	void Stop();
 
-    /** Sends Message to each log subscriber whose principal MayRead allows: false when none took it. */
+    /** Sends Message to each log recipient (LogRecipients) still connected: false when none took it. */
     bool SendRawMessageToLogSubscribers(const FString& Message, TFunctionRef<bool(const FMcpCapabilityPrincipal&)> MayRead);
     /** Sends a reply on the socket it is for, or else the one its request came on: false when neither took it. */
     bool SendAutomationResponse(TSharedPtr<FMcpBridgeWebSocket> TargetSocket, const FString& RequestId, bool bSuccess, const FString& Message, const TSharedPtr<FJsonObject>& Result, const FString& ErrorCode);
@@ -102,6 +102,12 @@ private:
 	// Allowed access for the focused cancel-scoping automation test.
 	friend class FMcpCancelScopeTest;
 	friend class FMcpDrainSessionTeardownTest;
+	friend class FMcpPathGateLogReachTest;
+
+	// The log subscribers a line goes to: each authenticated socket with a principal on record that MayRead allows. A
+	// socket with none on record (its principal forgotten, never bound) is sent nothing: a missing principal read as
+	// one held to no path, so a socket told to authenticate again was sent every caller's lines.
+	TArray<TSharedPtr<FMcpBridgeWebSocket>> LogRecipients(TFunctionRef<bool(const FMcpCapabilityPrincipal&)> MayRead);
 
 	void AttemptConnection();
 
@@ -125,8 +131,9 @@ private:
 	// descriptor for the principal just bound to this socket.
 	void SendBridgeAck(TSharedPtr<FMcpBridgeWebSocket> Socket, FMcpBridgeWebSocket* SocketPtr);
 
-	// Drop the socket's principal. Takes AuthSocketsMutex itself so every teardown
-	// site keeps its AuthenticatedSockets scope to a single guarded statement.
+	// Drop the socket's principal and the log subscription it was granted under: a socket that authenticates again
+	// (another token, perhaps) subscribes again. Takes AuthSocketsMutex, then LogSubscribersMutex, each alone, so every
+	// teardown site keeps its AuthenticatedSockets scope to a single guarded statement.
 	void ForgetSocketPrincipal(FMcpBridgeWebSocket* SocketPtr);
 	// Drops one socket's auth, principal, log subscription, rate limit and pending routes, then the socket itself.
 	void ForgetSocket(const TSharedPtr<FMcpBridgeWebSocket>& Socket);
@@ -142,6 +149,9 @@ private:
 	// none is bound. Taken by value under AuthSocketsMutex so callers never hold
 	// a pointer into the map across a teardown.
 	FMcpCapabilityPrincipal GetSocketPrincipal(FMcpBridgeWebSocket* SocketPtr);
+	// True, with a copy of it, only for an authenticated socket with a principal on record: what a stream sent to
+	// sockets reads, so a socket with none is never taken for one held to no path.
+	bool FindLiveSocketPrincipal(FMcpBridgeWebSocket* SocketPtr, FMcpCapabilityPrincipal& OutPrincipal);
 
 private:
 	TArray<TSharedPtr<FMcpBridgeWebSocket>> ActiveSockets;

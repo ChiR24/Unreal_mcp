@@ -1,0 +1,235 @@
+// McpPathGateLogReachTests.cpp — the editor's log where it reaches a caller other than through read_log: the live log on
+// both doors, the lines a call quotes from its own run (console_command's `log`, an import's or a level save's reason),
+// and the Blueprint runtime errors a playtest quotes. Team A is held to its folder, Team B to its own, the owner to none.
+
+#include "Core/Requests/McpLogCapture.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Async/Async.h"
+#include "Core/Requests/McpResponseCaptureRegistry.h"
+#include "Domains/Log/McpLogHistory.h"
+#include "Domains/Log/McpLogReaders.h"
+#include "Domains/Log/McpScriptErrors.h"
+#include "Domains/Ui/McpUiPrivate.h"
+#include "Editor.h"
+#include "EngineWireSettings.h"
+#include "MCP/Transport/McpNativeTransport.h"
+#include "McpConnectionManager.h"
+#include "Misc/AutomationTest.h"
+#include "Misc/Guid.h"
+#include "PhysicalMaterials/PhysicalMaterial.h"
+#include "Tests/PathGate/McpPathGateFixture.h"
+#include "Transport/WebSocket/McpBridgeWebSocket.h"
+
+#include <atomic>
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPathGateLogReachTest, "EngineWire.PathGate.LogReach",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+namespace McpPathGateLogReach // named: a unity blob merges files, and anonymous helper names collide
+{
+// Signed in as a transport signs a caller in now, so its authority is current.
+FMcpCapabilityPrincipal SignedIn(const FMcpCapabilityPrincipal& Principal)
+{
+	FMcpCapabilityPrincipal Made = Principal;
+	Made.bAuthenticated = true;
+	Made.AuthorityRevision = McpCapabilityPrincipal::AuthorityRevision(*GetDefault<UEngineWireSettings>());
+	return Made;
+}
+
+FMcpCapabilityPrincipal Owner()
+{
+	FMcpCapabilityPrincipal Made;
+	Made.Identity = TEXT("loopback");
+	Made.Scopes = {EMcpCapabilityScope::Admin};
+	return SignedIn(Made);
+}
+
+// console_command as Caller (none: the owner's in-process call): whether it ran, and the `log` its reply carries.
+bool ConsoleLog(UEngineWireSubsystem& Subsystem, const FMcpCapabilityPrincipal* Caller, const FString& RequestId, FString& OutLog)
+{
+	const McpCapabilityPrincipal::FActiveRequestScope Scope(Caller);
+	const TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
+	Payload->SetStringField(TEXT("command"), TEXT("r.ScreenPercentage"));
+	const FMcpCapturedResponse Reply = McpCaptureResponse(RequestId,
+		[&]() { FMcpUiHandlerAccess::ConsoleCommand(Subsystem, RequestId, Payload, nullptr); }, false);
+	if (Reply.Result.IsValid())
+	{
+		Reply.Result->TryGetStringField(TEXT("log"), OutLog);
+	}
+	return Reply.bCaptured && Reply.bSuccess;
+}
+
+int32 LinesHolding(const TArray<FMcpLogCapture::FLine>& Lines, const FString& Text)
+{
+	return Lines.FilterByPredicate([&Text](const FMcpLogCapture::FLine& Line) { return Line.Text.Contains(Text); }).Num();
+}
+} // namespace McpPathGateLogReach
+
+// The live log goes, on each door, to a subscriber with a principal on record that may read the line: Team A its own
+// line, not Team B's nor one no request logged; the owner every line; a subscriber with no principal on record nothing
+// (it was taken for one held to no path), and a socket told to authenticate again is no longer subscribed. A call's own
+// log (console_command's `log`) gives Team A neither another thread's lines nor its own naming Team B's content, and the
+// owner all of them. A Blueprint runtime error is Team A's only when its Blueprint and every object that raised it are.
+bool FMcpPathGateLogReachTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	using namespace McpPathGateLogReach;
+	FMcpPathGateFixture Fixture;
+	const FString Id = FGuid::NewGuid().ToString(EGuidFormats::Digits);
+	const FMcpCapabilityPrincipal HeldA = SignedIn(Fixture.A);
+	const FMcpCapabilityPrincipal Unheld = Owner();
+	const FString ByA = McpCapabilityPrincipal::CallOwner(Fixture.A);
+	const FString ByB = McpCapabilityPrincipal::CallOwner(Fixture.B);
+	const auto LoggedBy = [](const FString& Caller)
+	{
+		return [Caller](const FMcpCapabilityPrincipal& Viewer) { return McpLogReaders::MayRead(Viewer, Caller, TEXT("a line"), FString()); };
+	};
+
+	// The bridge: Team A's socket, the owner's, and one subscribed with no principal on record.
+	{
+		FMcpConnectionManager Manager;
+		const TSharedPtr<FMcpBridgeWebSocket> SocketA = MakeShared<FMcpBridgeWebSocket>(0);
+		const TSharedPtr<FMcpBridgeWebSocket> SocketOwner = MakeShared<FMcpBridgeWebSocket>(0);
+		const TSharedPtr<FMcpBridgeWebSocket> SocketNone = MakeShared<FMcpBridgeWebSocket>(0);
+		for (const TSharedPtr<FMcpBridgeWebSocket>& Socket : {SocketA, SocketOwner, SocketNone})
+		{
+			Manager.ActiveSockets.Add(Socket);
+			Manager.AuthenticatedSockets.Add(Socket.Get());
+			Manager.LogSubscriberSockets.Add(Socket.Get());
+		}
+		Manager.SocketPrincipals.Add(SocketA.Get(), HeldA);
+		Manager.SocketPrincipals.Add(SocketOwner.Get(), Unheld);
+		const auto SentTo = [&Manager, &LoggedBy](const FString& Caller, const TSharedPtr<FMcpBridgeWebSocket>& Socket)
+		{
+			return Manager.LogRecipients(LoggedBy(Caller)).Contains(Socket);
+		};
+		TestTrue(TEXT("bridge: Team A's socket is sent its own line"), SentTo(ByA, SocketA));
+		TestFalse(TEXT("bridge: not Team B's"), SentTo(ByB, SocketA));
+		TestFalse(TEXT("bridge: nor one no request logged"), SentTo(FString(), SocketA));
+		TestTrue(TEXT("bridge: the owner's socket is sent Team B's line and one no request logged"),
+			SentTo(ByB, SocketOwner) && SentTo(FString(), SocketOwner));
+		TestFalse(TEXT("bridge: a socket with no principal on record is sent no line"),
+			SentTo(ByB, SocketNone) || SentTo(FString(), SocketNone) || SentTo(ByA, SocketNone));
+
+		// Its authority changed since it authenticated: the request is refused, its principal forgotten and with it the
+		// subscription it was granted under.
+		FMcpCapabilityPrincipal Stale = HeldA;
+		Stale.AuthorityRevision += 1;
+		Manager.SocketPrincipals.Add(SocketA.Get(), Stale);
+		const TSharedPtr<FJsonObject> Request = MakeShared<FJsonObject>();
+		Request->SetStringField(TEXT("requestId"), TEXT("pathgate-logreach-reauth-") + Id);
+		Request->SetStringField(TEXT("action"), TEXT("inspect"));
+		AddExpectedError(TEXT("Failed to deliver automation_response"), EAutomationExpectedErrorFlags::Contains, 1);
+		TestFalse(TEXT("bridge: a stale socket's request is refused"), Manager.AuthorizeAutomationRequest(SocketA, Request));
+		TestFalse(TEXT("bridge: and it is no longer subscribed"), Manager.LogSubscriberSockets.Contains(SocketA.Get()));
+		TestFalse(TEXT("bridge: so it is sent no line, its own included"),
+			SentTo(ByA, SocketA) || SentTo(FString(), SocketA) || SentTo(ByB, SocketA));
+	}
+
+	// The native door: Team A's session, the owner's, and one subscribed with no principal on record.
+	{
+		FMcpNativeTransport Transport(nullptr);
+		const FString SessionA = TEXT("pathgate-logreach-a-") + Id;
+		const FString SessionOwner = TEXT("pathgate-logreach-owner-") + Id;
+		const FString SessionNone = TEXT("pathgate-logreach-none-") + Id;
+		for (const FString& Session : {SessionA, SessionOwner, SessionNone})
+		{
+			Transport.LogEventSubscribedSessions.Add(Session);
+		}
+		Transport.SessionPrincipals.Add(SessionA, HeldA);
+		Transport.SessionPrincipals.Add(SessionOwner, Unheld);
+		const TSet<FString> ToA = Transport.LogEventRecipients(LoggedBy(ByA));
+		const TSet<FString> ToB = Transport.LogEventRecipients(LoggedBy(ByB));
+		const TSet<FString> ToNobody = Transport.LogEventRecipients(LoggedBy(FString()));
+		TestTrue(TEXT("/mcp: Team A's session is sent its own line"), ToA.Contains(SessionA));
+		TestFalse(TEXT("/mcp: not Team B's, nor one no request logged"), ToB.Contains(SessionA) || ToNobody.Contains(SessionA));
+		TestTrue(TEXT("/mcp: the owner's session is sent every line"),
+			ToA.Contains(SessionOwner) && ToB.Contains(SessionOwner) && ToNobody.Contains(SessionOwner));
+		TestFalse(TEXT("/mcp: a session with no principal on record is sent no line"),
+			ToA.Contains(SessionNone) || ToB.Contains(SessionNone) || ToNobody.Contains(SessionNone));
+	}
+
+	// A call's own log, as console_command, an import and a level save keep it: its caller's lines that name nothing
+	// outside its paths. Team B's material, named by its bare name only.
+	const FString SecretName = TEXT("PM_ReachSecret") + Id;
+	Fixture.Make<UPhysicalMaterial>(Fixture.TeamB, SecretName);
+	const FString Tag = TEXT("McpLogReach") + Id;
+	{
+		const McpCapabilityPrincipal::FActiveRequestScope Scope(&Fixture.A);
+		FMcpLogCapture Capture;
+		UE_LOG(LogTemp, Warning, TEXT("%s A's own"), *Tag);
+		UE_LOG(LogTemp, Warning, TEXT("%s A's, closing %s"), *Tag, *SecretName);
+		Async(EAsyncExecution::Thread, [&Tag]() { UE_LOG(LogTemp, Warning, TEXT("%s another thread's"), *Tag); }).Wait();
+		const TArray<FMcpLogCapture::FLine> Shown = Capture.TakeShown();
+		TestEqual(TEXT("Team A's capture keeps its own line"), LinesHolding(Shown, TEXT("A's own")), 1);
+		TestEqual(TEXT("not its own naming Team B's material, nor another thread's"),
+			LinesHolding(Shown, SecretName) + LinesHolding(Shown, TEXT("another thread's")), 0);
+	}
+	UEngineWireSubsystem* Subsystem = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
+	if (!Subsystem)
+	{
+		AddError(TEXT("No EngineWire subsystem."));
+		return false;
+	}
+	// Another team's work logging on a worker thread while each runs console_command.
+	std::atomic<bool> bStop{false};
+	TFuture<void> Worker = Async(EAsyncExecution::Thread, [&bStop, &Id]()
+	{
+		while (!bStop.load())
+		{
+			UE_LOG(LogTemp, Display, TEXT("Building BP_PGBoss_C_3%s"), *Id);
+			UE_LOG(LogTemp, Display, TEXT("TeamB-PG%s import done"), *Id);
+			FPlatformProcess::Sleep(0.01f);
+		}
+	});
+	FString ForA, ForOwner;
+	const bool bRanForA = ConsoleLog(*Subsystem, &Fixture.A, TEXT("pathgate-logreach-console-a-") + Id, ForA);
+	const bool bRanForOwner = ConsoleLog(*Subsystem, nullptr, TEXT("pathgate-logreach-console-owner-") + Id, ForOwner);
+	bStop = true;
+	Worker.Wait();
+	TestTrue(TEXT("console_command runs for Team A and the owner"), bRanForA && bRanForOwner);
+	TestFalse(TEXT("Team A's console log holds no line of another thread's"), ForA.Contains(Id));
+	TestTrue(TEXT("the owner's holds both"), ForOwner.Contains(TEXT("Building BP_PGBoss_C_3") + Id) && ForOwner.Contains(TEXT("TeamB-PG") + Id));
+
+	// Blueprint runtime errors of one Play: Team B's Blueprint in its level, Team A's in Team B's level, Team A's in its own.
+	FMcpScriptErrors Store;
+	const double Since = FMcpLogHistory::Now();
+	const TCHAR* const Nodes[] = {TEXT("Fire Laser"), TEXT("Open Door"), TEXT("Spawn Wave")};
+	const FString Blueprints[] = {Fixture.TeamB / TEXT("BP_PG") + Id, Fixture.TeamA / TEXT("BP_PGDoor") + Id, Fixture.TeamA / TEXT("BP_PGWave") + Id};
+	const FString Levels[] = {Fixture.TeamB / TEXT("L_PG"), Fixture.TeamB / TEXT("L_PG"), Fixture.TeamA / TEXT("L_PG")};
+	for (int32 Index = 0; Index < 3; ++Index)
+	{
+		FMcpScriptErrors::FError& Error = Store.Errors.AddDefaulted_GetRef();
+		Error.Message = TEXT("Accessed None trying to read property Target");
+		Error.BlueprintPath = Blueprints[Index];
+		Error.Graph = TEXT("EventGraph");
+		Error.Node = Nodes[Index];
+		Error.NodeId = FGuid::NewGuid().ToString();
+		Error.Objects = {TEXT("BP_PG_C_0")};
+		Error.ObjectPackages = {Levels[Index]};
+		Error.Count = 1;
+		Error.Times = {FMcpLogHistory::Now()};
+	}
+	const auto LinesFor = [&Store, Since](const FMcpCapabilityPrincipal* Reader, TArray<FString>& OutMessages)
+	{
+		const McpCapabilityPrincipal::FActiveRequestScope Scope(Reader);
+		return FString::Join(Store.LinesSince(Since, OutMessages), TEXT("\n"));
+	};
+	TArray<FString> MessagesA, MessagesB, MessagesOwner;
+	const FString LinesA = LinesFor(&Fixture.A, MessagesA);
+	TestTrue(TEXT("Team A is told of the error in its own Blueprint and level"), LinesA.Contains(TEXT("Spawn Wave")));
+	TestFalse(TEXT("not of Team B's, nor of its own Blueprint raised in Team B's level"),
+		LinesA.Contains(TEXT("Fire Laser")) || LinesA.Contains(TEXT("Open Door")));
+	TestEqual(TEXT("and only its own error's text is left out of its warnings"), MessagesA.Num(), 1);
+	const FString LinesB = LinesFor(&Fixture.B, MessagesB);
+	TestTrue(TEXT("Team B is told of its own"), LinesB.Contains(TEXT("Fire Laser")) && !LinesB.Contains(TEXT("Spawn Wave")));
+	LinesFor(nullptr, MessagesOwner);
+	TestEqual(TEXT("the owner is told of all three"), MessagesOwner.Num(), 3);
+	{
+		const McpCapabilityPrincipal::FActiveRequestScope Scope(&Fixture.A);
+		TestEqual(TEXT("runtime_report gives Team A its own error only"), Store.ToJson().Num(), 1);
+	}
+	return true;
+}
+#endif

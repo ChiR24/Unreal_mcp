@@ -3,11 +3,13 @@
 //
 // An entry is written before its handler runs (phase dispatch), turns latent when the handler returns without having
 // replied (the call answers later: a playtest, a sample run), and leaves the file when its reply is sent. Entries hold
-// the call's tool and action only, never its parameters.
+// the call's tool and action and whose call it was (McpCapabilityPrincipal::CallOwner), never its parameters.
 #pragma once
 
 #include "CoreMinimal.h"
 #include "HAL/CriticalSection.h"
+
+struct FMcpCapabilityPrincipal;
 
 class FMcpInflightLedger
 {
@@ -18,8 +20,8 @@ public:
     /** A ledger whose files go to Dir (tests use their own). */
     explicit FMcpInflightLedger(const FString& InDir) : Dir(InDir) {}
 
-    /** Before a request's handler runs; on disk before it returns. Capability is "tool.action". */
-    void Dispatch(const FString& RequestId, const FString& Capability);
+    /** Before a request's handler runs; on disk before it returns. Capability is "tool.action", Owner whose call it is. */
+    void Dispatch(const FString& RequestId, const FString& Capability, const FString& Owner);
 
     /** After the handler returned: a call still listed has not replied, so it waits for a later reply. */
     void Wait(const FString& RequestId);
@@ -41,10 +43,12 @@ public:
     void Stop();
 
     /**
-     * Inside a request's error capture: when the last editor of this project ended while running this capability, a
-     * warning says so on this call's reply (once per capability per editor run); the call still runs.
+     * Inside a request's error capture, as Caller (none: an in-process call): when the last editor of this project ended
+     * while running this capability, a warning says so, and how it ended, on this call's reply, once per editor run; the
+     * call still runs. A caller held to paths is told only of its own call that was running, which it alone is then told
+     * of: how another caller's call ended the editor is a record of the whole editor, as crash reports are.
      */
-    void WarnIfEndedIn(const FString& Capability);
+    void WarnIfEndedIn(const FString& Capability, const FMcpCapabilityPrincipal* Caller);
 
 private:
     struct FEntry
@@ -53,6 +57,7 @@ private:
         FString Capability;
         FString StartedAtUtc;
         bool bLatent = false;
+        FString Owner;
     };
 
     void WriteLocked() const;
@@ -60,6 +65,6 @@ private:
     const FString Dir;
     FCriticalSection Mutex;
     TArray<FEntry> Entries; // oldest first: the call dispatched last is the one the game thread was in
-    TSet<FString> EndedIn;  // what the last editor was running when it ended (Start), each warned about once
+    TMap<FString, TSet<FString>> EndedIn; // what the last editor was running when it ended (Start), and whose calls they were
     FString EndedHow;       // its crash report's type and message, or that it left none
 };

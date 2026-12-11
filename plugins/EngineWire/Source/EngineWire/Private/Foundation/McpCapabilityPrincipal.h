@@ -83,6 +83,10 @@ namespace McpCapabilityPrincipal
 	// actor's own package is under /Game/__ExternalActors__); anything else as its outermost package. True for null.
 	ENGINEWIRE_API bool ActiveRequestPermitsObject(const UObject* Object);
 
+	// The package ActiveRequestPermitsObject judges Object by (a Play copy's map as the map it was made from), for a
+	// record that names the object after it is gone. Empty for null.
+	ENGINEWIRE_API FString PackageCountedFor(const UObject* Object);
+
 	// What a request may resolve a name or relative path to: content inside the active principal's prefixes, or the
 	// engine's own (a native /Script type, /Engine content, an engine plugin's), which belongs to no prefix. The shared
 	// resolvers (path rooting, a class, Blueprint, struct or enum by name, an asset load) pass over the rest as absent.

@@ -154,20 +154,22 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
         {
             Park(*Live);
         }
-        // Blueprint errors raised while it explored, each once, on the cell the round started from.
-        TArray<FString> Messages;
-        for (const FString& Line : Live ? FMcpScriptErrors::Get().LinesSince(Since, Messages) : TArray<FString>())
-        {
-            if (Live->Findings.Num() < MaxFindings && !Live->Findings.ContainsByPredicate([&Line](const FFinding& F) { return F.Text == Line; }))
-            {
-                Live->Findings.Add({TEXT("script_error"), Line, FVector::ZeroVector, Live->From, Now ? Now->GetTimeSeconds() : 0.0});
-            }
-        }
         if (UEngineWireSubsystem* Self = WeakBridge.Get())
         {
+            const double At = Now ? Now->GetTimeSeconds() : 0.0;
             // Answered from the core ticker, after the dispatch ended: inside the request's brackets again (principal,
             // change watch, undo block, journal), which a reply sent straight from here would skip.
-            Self->RunLatentReply(RequestId, TEXT("control_editor explore_level"), [Self, Live, Stop, RequestId, Socket]() {
+            Self->RunLatentReply(RequestId, TEXT("control_editor explore_level"), [Self, Live, Stop, RequestId, Socket, Since, At]() {
+                // Blueprint errors raised while it explored, each once, on the cell the round started from: read here, as
+                // its caller, who is told only of errors its own Blueprints and levels raised (FMcpScriptErrors).
+                TArray<FString> Messages;
+                for (const FString& Line : Live ? FMcpScriptErrors::Get().LinesSince(Since, Messages) : TArray<FString>())
+                {
+                    if (Live->Findings.Num() < MaxFindings && !Live->Findings.ContainsByPredicate([&Line](const FFinding& F) { return F.Text == Line; }))
+                    {
+                        Live->Findings.Add({TEXT("script_error"), Line, FVector::ZeroVector, Live->From, At});
+                    }
+                }
                 TSharedPtr<FJsonObject> Result = Live ? Report(*Live, false) : McpHandlerUtils::CreateResultObject();
                 Result->SetStringField(TEXT("stopped"), Stop.IsEmpty() ? FString(TEXT("seconds")) : Stop);
                 const FString Why = Stop == TEXT("pawn_lost") ? TEXT(" Stopped early: the pawn is gone (destroyed, or out of the world).")
