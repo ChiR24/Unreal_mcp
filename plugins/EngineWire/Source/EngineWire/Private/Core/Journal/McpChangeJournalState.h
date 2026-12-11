@@ -94,8 +94,9 @@ struct FJournalState
     /** The user's changes a reply has not warned of: after WarnedThrough, up to WarnUntil (when the request began). */
     uint64 WarnedThrough = 0;
     uint64 WarnUntil = 0;
-    /** What the running request did to each row it touched (EJournalEvent bits), by the row's path; emptied when it begins. */
-    TMap<FString, uint8> RequestEvents;
+    /** What each request did to each row it touched (EJournalEvent bits), by request id, then the row's path. Kept across
+     *  the request's brackets (a reply sent later, inside RunLatentReply, opens new ones) until its reply (ForgetTouches). */
+    TMap<FString, TMap<FString, uint8>> RequestEvents;
 };
 
 FJournalState& JournalState();

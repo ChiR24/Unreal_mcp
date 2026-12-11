@@ -22,6 +22,7 @@ namespace
 {
 constexpr int32 MaxJournalEntries = 4096;
 constexpr int32 MaxJournalProperties = 8;
+constexpr int32 MaxRequestTouchRecords = 1024;
 
 FDelegateHandle GModifiedHandle;
 FDelegateHandle GPropertyHandle;
@@ -243,7 +244,11 @@ FJournalEntry& Touch(int32 Index, uint8 Event)
     }
     if (By == JournalByMcp && State.RequestDepth > 0)
     {
-        State.RequestEvents.FindOrAdd(Entry.Path) |= Event;
+        if (State.RequestEvents.Num() >= MaxRequestTouchRecords && !State.RequestEvents.Contains(State.RequestId))
+        {
+            State.RequestEvents.Reset(); // records of requests that never replied
+        }
+        State.RequestEvents.FindOrAdd(State.RequestId).FindOrAdd(Entry.Path) |= Event;
     }
     return Entry;
 }

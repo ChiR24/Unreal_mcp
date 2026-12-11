@@ -123,7 +123,6 @@ void BeginRequest(const FString& RequestId, const FString& Action)
         State.Action = Action;
         State.WarnUntil = State.Seq;
         NoteRequestClient(RequestId);
-        State.RequestEvents.Reset();
     }
 }
 

@@ -1,7 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// What the request being served itself touched (TouchedBy), for the reply funnel's write contracts. BeginRequest
-// (McpChangeJournalClients.cpp) starts its record.
+// What a request itself touched (TouchedBy), for the reply funnel's write contracts. Touch (McpChangeJournal.cpp)
+// records it under the request's id in every bracket the request opens; its reply forgets it (ForgetTouches).
 
 #include "Core/Journal/McpChangeJournal.h"
 
@@ -12,14 +12,15 @@ namespace McpChangeJournal
 void TouchedBy(const FString& RequestId, TArray<FRequestTouch>& OutTouches)
 {
     const FJournalState& State = JournalState();
-    if (RequestId.IsEmpty() || RequestId != State.RequestId || State.RequestEvents.Num() == 0)
+    const TMap<FString, uint8>* Events = RequestId.IsEmpty() ? nullptr : State.RequestEvents.Find(RequestId);
+    if (!Events)
     {
         return;
     }
     for (const FJournalEntry& Entry : State.Entries)
     {
-        const uint8* Events = State.RequestEvents.Find(Entry.Path);
-        if (!Events)
+        const uint8* Row = Events->Find(Entry.Path);
+        if (!Row)
         {
             continue;
         }
@@ -27,11 +28,16 @@ void TouchedBy(const FString& RequestId, TArray<FRequestTouch>& OutTouches)
         Touch.Path = Entry.Path;
         Touch.Actor = Entry.Actor;
         Touch.bActor = Entry.bActor;
-        Touch.bAdded = (*Events & JournalAdded) != 0;
-        Touch.bModified = (*Events & JournalModified) != 0;
-        Touch.bDeleted = (*Events & (JournalDeleted | JournalRemoved)) != 0;
-        Touch.bSaved = (*Events & JournalSaved) != 0;
-        Touch.bRenamed = (*Events & JournalRenamed) != 0;
+        Touch.bAdded = (*Row & JournalAdded) != 0;
+        Touch.bModified = (*Row & JournalModified) != 0;
+        Touch.bDeleted = (*Row & (JournalDeleted | JournalRemoved)) != 0;
+        Touch.bSaved = (*Row & JournalSaved) != 0;
+        Touch.bRenamed = (*Row & JournalRenamed) != 0;
     }
+}
+
+void ForgetTouches(const FString& RequestId)
+{
+    JournalState().RequestEvents.Remove(RequestId);
 }
 } // namespace McpChangeJournal

@@ -78,8 +78,10 @@ struct FRequestTouch
     bool bSaved = false;
     bool bRenamed = false;
 };
-/** The rows the running request RequestId touched so far (none for another request), each once. */
+/** The rows request RequestId touched so far, in every bracket it opened, each once. */
 void TouchedBy(const FString& RequestId, TArray<FRequestTouch>& OutTouches);
+/** Drops what RequestId touched: its reply went out. */
+void ForgetTouches(const FString& RequestId);
 /** Those packages as Result's changedPackages (none: no field), which the receipt adds to its changes and the reply
  *  leaves out: a reply names its asset under fields the receipt cannot all know (sequencePath, attributeSetPath). */
 void AddChangedPackages(const FString& RequestId, const TSharedPtr<FJsonObject>& Result);
