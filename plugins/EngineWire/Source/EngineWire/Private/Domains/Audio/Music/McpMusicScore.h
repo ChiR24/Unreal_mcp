@@ -12,9 +12,10 @@ class USoundWave;
 // loop length read to the sample from the stems themselves: a stem that is itself a whole number of bars loops whole
 // (the bar is its length over its bars), and otherwise the bar count's length is moved, within the tempo's own
 // uncertainty, to where the audio after the loop end best matches the audio at the loop start (normalized cross
-// correlation). The clock's quantum is then that bar, exactly: the clock's period and each loop are then whole frames
-// of the engine's own arithmetic, so the phase lock holds as far as those frames do (the model check's phase-lock rule
-// reports the drift that remains, from rounding the bar to frames).
+// correlation). The clock is set from the reference stem: its quantum is that bar, in whole frames of the engine's own
+// arithmetic. Every other stem loops its whole bars at that bar rounded to frames, or its own length when it ends up
+// to a frame short of them, so the phase lock holds only as far as those frames agree: the model check's phase-lock
+// rule reports the drift that remains, stem by stem.
 namespace McpMusicScore
 {
 struct FStem
