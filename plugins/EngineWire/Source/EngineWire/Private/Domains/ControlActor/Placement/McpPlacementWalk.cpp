@@ -1,6 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 // The walk check of a move of several actors (McpPlacementWalk.h).
 #include "Domains/ControlActor/Placement/McpPlacementWalk.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 #include "Domains/ControlActor/Placement/McpPlacementMount.h"
 #include "Domains/ControlActor/Placement/Room/McpWalkFix.h"
@@ -98,7 +99,8 @@ FString WalkCheck(const TArray<AActor *> &Moved, const TSharedPtr<FJsonObject> &
   for (const AActor *A : Pieces) Floor.Add(A);
   for (TActorIterator<AActor> It(World); It; ++It) {
     const FBox Own = It->GetComponentsBoundingBox(true);
-    if (!Floor.Contains(*It) && Solid(**It) && DeclaredAccess(**It) != EAccess::Wall && Among.IsInsideXY(Own.Min) && Among.IsInsideXY(Own.Max) && Side(Own) <= Widest + 1.0 && Own.GetSize().Z <= Tallest + 1.0) Floor.Add(*It);
+    // A piece in a level outside the caller's paths still stands in the probe, but is neither judged nor named.
+    if (!Floor.Contains(*It) && Solid(**It) && DeclaredAccess(**It) != EAccess::Wall && McpCapabilityPrincipal::ActiveRequestPermitsObject(*It) && Among.IsInsideXY(Own.Min) && Among.IsInsideXY(Own.Max) && Side(Own) <= Widest + 1.0 && Own.GetSize().Z <= Tallest + 1.0) Floor.Add(*It);
   }
   for (const AActor *A : Floor) {
     const FBox Own = A->GetComponentsBoundingBox(true);
@@ -125,7 +127,7 @@ FString WalkCheck(const TArray<AActor *> &Moved, const TSharedPtr<FJsonObject> &
       FHitResult Hit;
       const bool bHit = World->LineTraceSingleByChannel(Hit, Edge, At, ECC_Visibility, Query);
       if (bHit && Dir.X > 0.0) Ahead = Hit.GetActor(), AheadGap = Hit.Distance;
-      if (bHit && Dir.X > 0.0) Blocker.Add(Hit.GetActor() ? Hit.GetActor()->GetActorLabel() : TEXT("the level"));
+      if (bHit && Dir.X > 0.0) Blocker.Add(!Hit.GetActor() ? FString(TEXT("the level")) : McpCapabilityPrincipal::ActiveRequestPermitsObject(Hit.GetActor()) ? Hit.GetActor()->GetActorLabel() : FString(TEXT("an actor outside this caller's paths")));
       Mine.Add(At);
       Clear.Add(!bHit);
     }

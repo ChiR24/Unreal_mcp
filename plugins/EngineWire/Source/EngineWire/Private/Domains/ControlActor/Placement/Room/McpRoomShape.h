@@ -20,7 +20,8 @@ struct FRoomShape {
   FVector2D Min = FVector2D::ZeroVector; // the floor inside the walls
   FVector2D Max = FVector2D::ZeroVector;
   double FloorZ = 0.0;   // the floor actor's top
-  TArray<FString> Walls; // the walls the room was taken inside
+  TArray<FString> Walls; // the walls the room was taken inside, those in levels the caller may see named
+  int32 WallCount = 0;   // and how many there were in all
   TArray<FRoomGap> Gaps; // the doorways: none when no side is walled (a bare floor is no room)
 };
 

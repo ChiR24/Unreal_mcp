@@ -1,6 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 // compile_interior for a hand layout the walk check cut pieces off in (McpWalkFix.h).
 #include "Domains/ControlActor/Placement/Room/McpWalkFix.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 #include "Domains/ControlActor/Placement/McpPlacementMount.h"
 #include "Domains/ControlActor/Placement/Room/McpRoomShape.h"
@@ -59,7 +60,8 @@ TSharedPtr<FJsonObject> WalkFixCall(const TArray<const AActor *> &Pieces, const 
   const FVector Mid(Box.GetCenter().X, Box.GetCenter().Y, Box.Min.Z + 20.0);
   const AActor *Floor = World->LineTraceSingleByChannel(Under, Mid, Mid - FVector(0.0, 0.0, 120.0), ECC_Visibility, Down) ? Under.GetActor() : nullptr;
   FRoomShape Room;
-  if (!Floor || !ReadRoomShape(World, *Floor, Room) || !DrawnBounds(*Floor).ExpandBy(1.0).IsInsideXY(Box)) return nullptr;
+  // A floor in a level outside the caller's paths is not named in a call to make.
+  if (!Floor || !McpCapabilityPrincipal::ActiveRequestPermitsObject(Floor) || !ReadRoomShape(World, *Floor, Room) || !DrawnBounds(*Floor).ExpandBy(1.0).IsInsideXY(Box)) return nullptr;
   // On a piece: an actor moved with them whose bottom is a piece's top, over it.
   TArray<TPair<const AActor *, const AActor *>> Above;
   for (const AActor *A : Moved) {
@@ -106,7 +108,7 @@ TSharedPtr<FJsonObject> WalkFixCall(const TArray<const AActor *> &Pieces, const 
   TArray<TSharedPtr<FJsonValue>> Items, Texts;
   for (int32 I = 0; I < Ones.Num(); ++I) {
     const FBox &B = Ones[I].World;
-    const bool bWall = Room.Walls.Num() > 0 && (B.Min.X - Room.Min.X <= AtWall || Room.Max.X - B.Max.X <= AtWall || B.Min.Y - Room.Min.Y <= AtWall || Room.Max.Y - B.Max.Y <= AtWall);
+    const bool bWall = Room.WallCount > 0 && (B.Min.X - Room.Min.X <= AtWall || Room.Max.X - B.Max.X <= AtWall || B.Min.Y - Room.Min.Y <= AtWall || Room.Max.Y - B.Max.Y <= AtWall);
     const TSharedPtr<FJsonObject> Item = MakeShared<FJsonObject>();
     Item->SetStringField(TEXT("name"), Ones[I].Actor->GetActorLabel());
     Item->SetStringField(TEXT("actor"), Ones[I].Actor->GetActorLabel());

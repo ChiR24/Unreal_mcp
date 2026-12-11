@@ -1,6 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 // A floor's room, walls and doorways (McpRoomShape.h).
 #include "Domains/ControlActor/Placement/Room/McpRoomShape.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 #include "Domains/ControlActor/Placement/McpPlacementMount.h"
 #include "Domains/ControlActor/Placement/Room/McpWalkFix.h"
@@ -55,9 +56,11 @@ bool ReadRoomShape(UWorld *World, const AActor &Floor, FRoomShape &Out) {
     Edge = bLow ? FMath::Max(Edge, To) : FMath::Min(Edge, From);
     Sides[S].Outer = !Sides[S].bWalled ? (bLow ? From : To) : bLow ? FMath::Min(Sides[S].Outer, From) : FMath::Max(Sides[S].Outer, To);
     Sides[S].bWalled = true;
-    Out.Walls.Add(Wall->GetActorLabel());
+    ++Out.WallCount;
+    // A path-restricted caller is not told what stands in levels outside its prefixes: such a wall bounds the room unnamed.
+    if (McpCapabilityPrincipal::ActiveRequestPermitsObject(Wall)) Out.Walls.Add(Wall->GetActorLabel());
   }
-  if (Out.Walls.Num() == 0) return true;
+  if (Out.WallCount == 0) return true;
   for (int32 S = 0; S < 4; ++S) {
     const bool bAlongX = S >= 2; // a y side runs along x
     const double Lo = bAlongX ? Out.Min.X : Out.Min.Y, Hi = bAlongX ? Out.Max.X : Out.Max.Y, Inner = InnerOf(Out, S);
