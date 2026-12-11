@@ -102,10 +102,9 @@ bool RbRunning(UWorld* World, const Chaos::FPBDRigidsSolver* Solver)
 	{
 		return false;
 	}
-	for (const FWorldContext* ContextHeld : McpHandlerUtils::GetEngineWorldContexts())
+	for (const FWorldContext* Context : McpHandlerUtils::GetEngineWorldContexts())
 	{
-		const FWorldContext& Context = *ContextHeld;
-		if (Context.World() == World && (Context.WorldType == EWorldType::PIE || Context.WorldType == EWorldType::Game))
+		if (Context->World() == World && (Context->WorldType == EWorldType::PIE || Context->WorldType == EWorldType::Game))
 		{
 			FPhysScene* Scene = World->GetPhysicsScene();
 			return Scene && Scene->GetSolver() == Solver;
@@ -118,13 +117,12 @@ UWorld* RbGameWorld()
 {
 	if (GEngine)
 	{
-		for (const FWorldContext* ContextHeld : McpHandlerUtils::GetEngineWorldContexts())
+		for (const FWorldContext* Context : McpHandlerUtils::GetEngineWorldContexts())
 		{
-			const FWorldContext& Context = *ContextHeld;
 			// The server's world, or a standalone one: a client's physics is not where the server rolls back.
-			if ((Context.WorldType == EWorldType::PIE || Context.WorldType == EWorldType::Game) && Context.World() && Context.World()->GetNetMode() != NM_Client)
+			if ((Context->WorldType == EWorldType::PIE || Context->WorldType == EWorldType::Game) && Context->World() && Context->World()->GetNetMode() != NM_Client)
 			{
-				return Context.World();
+				return Context->World();
 			}
 		}
 	}

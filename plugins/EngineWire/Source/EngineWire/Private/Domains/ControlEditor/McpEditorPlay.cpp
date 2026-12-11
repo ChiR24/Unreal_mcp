@@ -73,7 +73,7 @@ bool UEngineWireSubsystem::HandleControlEditorPlay(
     WeakThis->RunLatentReply(RequestId, TEXT("control_editor play"), [Self = WeakThis.Get(), Socket, RequestId, WaitSeconds, ClientsWanted, NetMode, bSeparate, EngineContentNotSaved, WeakWorld = TWeakObjectPtr<UWorld>(World), Joined, bStarted]() {
       UWorld *Started = WeakWorld.Get();
       // A reply deferred a tick (RunLatentReply inside another dispatch) asks again: the session may have ended meanwhile.
-      const bool bRunning = bStarted && Started && GEditor && GEditor->PlayWorld.Get() == Started;
+      const bool bRunning = bStarted && Started && McpHandlerUtils::GetPlayWorld() == Started;
       // What drives the running game (playtest) drives only a session started here: one the user started may be played.
       if (bRunning) { McpPlaySession::NoteStarted(Started, RequestId, TEXT("control_editor play")); }
       TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
@@ -162,8 +162,7 @@ bool UEngineWireSubsystem::HandleControlEditorPause(
     TSharedPtr<FMcpBridgeWebSocket> Socket) {
   UWorld *Play = McpHandlerUtils::GetPlayWorld();
   if (!Play) {
-    SendStandardErrorResponse(this, Socket, RequestId, TEXT("NO_ACTIVE_SESSION"),
-                              TEXT("No active PIE session to pause"), nullptr);
+    SendStandardErrorResponse(this, Socket, RequestId, TEXT("NO_ACTIVE_SESSION"), TEXT("No active PIE session to pause"), nullptr);
     return true;
   }
 
@@ -185,8 +184,7 @@ bool UEngineWireSubsystem::HandleControlEditorResume(
     TSharedPtr<FMcpBridgeWebSocket> Socket) {
   UWorld *Play = McpHandlerUtils::GetPlayWorld();
   if (!Play) {
-    SendStandardErrorResponse(this, Socket, RequestId, TEXT("NO_ACTIVE_SESSION"),
-                              TEXT("No active PIE session to resume"), nullptr);
+    SendStandardErrorResponse(this, Socket, RequestId, TEXT("NO_ACTIVE_SESSION"), TEXT("No active PIE session to resume"), nullptr);
     return true;
   }
 
@@ -232,8 +230,7 @@ bool UEngineWireSubsystem::HandleControlEditorStepFrame(
     TSharedPtr<FMcpBridgeWebSocket> Socket) {
   UWorld *Play = McpHandlerUtils::GetPlayWorld();
   if (!Play) {
-    SendStandardErrorResponse(this, Socket, RequestId, TEXT("NO_ACTIVE_SESSION"),
-                              TEXT("No active PIE session to step"), nullptr);
+    SendStandardErrorResponse(this, Socket, RequestId, TEXT("NO_ACTIVE_SESSION"), TEXT("No active PIE session to step"), nullptr);
     return true;
   }
 

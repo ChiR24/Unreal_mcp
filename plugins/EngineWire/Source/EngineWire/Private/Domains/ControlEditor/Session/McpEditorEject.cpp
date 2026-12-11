@@ -47,7 +47,7 @@ bool UEngineWireSubsystem::HandleControlEditorEject(
         // work runs a tick later when another request's dispatch is open.
         UEngineWireSubsystem *Self = WeakThis.Get();
         Self->RunLatentReply(RequestId, TEXT("control_editor eject"), [Self, Socket, RequestId, bAlreadyEjected]() {
-          const bool bStillPlaying = GEditor && GEditor->PlayWorld;
+          const bool bStillPlaying = McpHandlerUtils::IsPlaySessionRunning();
           FEditorViewportClient *Ejected = GetEjectedPieViewportClientForMcp();
           TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
           if (!Ejected) {
@@ -136,7 +136,7 @@ bool UEngineWireSubsystem::HandleControlEditorPossess(
         // The game is read again there: the work runs a tick later when another request's dispatch is open.
         UEngineWireSubsystem *Self = WeakThis.Get();
         Self->RunLatentReply(RequestId, TEXT("control_editor possess"), [Self, Socket, RequestId, bWasEjected, WeakTarget, bHasTarget]() {
-          UWorld *Game = GEditor ? GEditor->PlayWorld.Get() : nullptr;
+          UWorld *Game = McpHandlerUtils::GetPlayWorld();
           APlayerController *Controller = Game ? Game->GetFirstPlayerController() : nullptr;
           APawn *Pawn = WeakTarget.Get();
           if (!Game || GEditor->bIsSimulatingInEditor || !Controller || (bHasTarget && !Pawn)) {
