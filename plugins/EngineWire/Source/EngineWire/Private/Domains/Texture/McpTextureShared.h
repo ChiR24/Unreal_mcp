@@ -50,9 +50,9 @@ bool ResolveOutputTarget(const TSharedPtr<FJsonObject>& Params, const FString& D
 // BGRA byte offsets a channel param names: R|Red, G|Green, B|Blue, A|Alpha; anything else is RGB.
 TArray<int32> ChannelOffsets(const FString& Channel);
 FAssetData GetTextureAssetDataByObjectPath(const FString& ObjectPath);
-UTexture2D* CreateEmptyTexture(const FString& PackagePath, const FString& TextureName, int32 Width, int32 Height, bool bHDR);
-bool UpdateTextureBGRA8(UTexture2D* Texture, int32 Width, int32 Height, const TArray<uint8>& Pixels);
-bool SaveTextureAsset(UTexture2D* Texture);
+ENGINEWIRE_API UTexture2D* CreateEmptyTexture(const FString& PackagePath, const FString& TextureName, int32 Width, int32 Height, bool bHDR);
+ENGINEWIRE_API bool UpdateTextureBGRA8(UTexture2D* Texture, int32 Width, int32 Height, const TArray<uint8>& Pixels);
+ENGINEWIRE_API bool SaveTextureAsset(UTexture2D* Texture);
 // What every generated texture reads first: its target (path and name, the folder /Game/Textures by default) and its
 // size (width and height, 1024 each by default). False with OutError, the refusal, when either is refused.
 bool ReadGeneratedTextureTarget(const TSharedPtr<FJsonObject>& Params, FString& OutPath, FString& OutName, int32& OutWidth,

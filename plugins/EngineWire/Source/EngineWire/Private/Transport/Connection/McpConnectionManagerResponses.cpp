@@ -54,7 +54,7 @@ void FMcpConnectionManager::RegisterRequestSocket(
   }
 }
 
-void FMcpConnectionManager::SendAutomationResponse(
+bool FMcpConnectionManager::SendAutomationResponse(
     TSharedPtr<FMcpBridgeWebSocket> TargetSocket, const FString &RequestId,
     bool bSuccess, const FString &Message,
     const TSharedPtr<FJsonObject> &Result, const FString &ErrorCode) {
@@ -128,6 +128,7 @@ void FMcpConnectionManager::SendAutomationResponse(
     FScopeLock Lock(&PendingRequestsMutex);
     PendingRequestsToSockets.Remove(RequestId);
   }
+  return bSent;
 }
 
 void FMcpConnectionManager::SendProgressUpdate(

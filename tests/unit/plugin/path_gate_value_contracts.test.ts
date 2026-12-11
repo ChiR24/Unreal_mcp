@@ -14,6 +14,8 @@ import { sliceBetween } from './plugin-contract-fixtures.js';
 const privateRoot = resolve(process.cwd(), 'plugins/EngineWire/Source/EngineWire/Private');
 const code = (file: string): string =>
   readFileSync(resolve(privateRoot, file), 'utf8')
+    // A CRLF checkout reads as LF, so each function ends at the same '\n}\n' either way.
+    .replace(/\r\n?/gu, '\n')
     .replace(/\/\*[\s\S]*?\*\//gu, '')
     .replace(/^[ \t]*\/\/.*$/gmu, '');
 const RULE = 'McpCapabilityPrincipal::ActiveRequestPermitsReference';
@@ -103,5 +105,14 @@ describe('path confinement reads values as handlers read them', () => {
     expect(read).toContain('CheckFilePath(Piece, Key)');
     // A file whose name makes no package is judged by the content folder it sits in.
     expect(sliceBetween(stage, 'FString CheckFile(', '\n}\n')).toMatch(/IsValidPath\(Path\)[\s\S]*ActiveRequestPermitsPath\(Path\)/u);
+  });
+
+  it('the value stage judges a relative content path as a reference, a full path or a file by the prefixes', () => {
+    const stage = code('Core/Security/McpResolvedPaths.cpp');
+    expect(sliceBetween(stage, 'FString CheckPackage(', '\n}\n')).toContain('ActiveRequestPermitsPath');
+    expect(sliceBetween(stage, 'FString CheckReference(', '\n}\n')).toContain('ActiveRequestPermitsReference');
+    expect(sliceBetween(stage, 'FString CheckRelative(', '\n}\n')).toContain('CheckReference(Piece, Key, Package)');
+    expect(sliceBetween(stage, 'FString CheckFile(', '\n}\n')).not.toContain('CheckReference(');
+    expect(sliceBetween(stage, 'FString CheckString(', '\n}\n')).not.toContain('CheckReference(');
   });
 });

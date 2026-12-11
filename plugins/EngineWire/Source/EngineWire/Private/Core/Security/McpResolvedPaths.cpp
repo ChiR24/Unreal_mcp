@@ -32,12 +32,13 @@ FString PackageOf(const FString& RootedPath)
 	return FPackageName::IsValidLongPackageName(Package, true) ? Package : FString();
 }
 
-// Why Value, naming content at Package, is refused, or "". A redirector there is followed, and each package on the way
-// must be inside the prefixes too; where it points is not said, since that is content the caller may not see.
-FString CheckPackage(const FString& Value, const FString& Key, const FString& Package)
+// Why Value, naming content at Package, is refused, or "". Permits judges Package itself. A redirector there is
+// followed, and each package on the way must be inside the prefixes; where it points is not said, since that is content
+// the caller may not see.
+FString CheckPackageWith(const FString& Value, const FString& Key, const FString& Package, bool (*Permits)(const FString&))
 {
 	const FString Under = Key.IsEmpty() ? FString() : FString::Printf(TEXT(" (under \"%s\")"), *Key);
-	if (!McpCapabilityPrincipal::ActiveRequestPermitsPath(Package))
+	if (!Permits(Package))
 	{
 		return FString::Printf(TEXT("'%s'%s names %s, outside the paths this caller may use."), *Value, *Under, *Package);
 	}
@@ -52,6 +53,19 @@ FString CheckPackage(const FString& Value, const FString& Key, const FString& Pa
 	default:
 		return FString();
 	}
+}
+
+// A full path or a file on disk, which a handler may write: inside the prefixes.
+FString CheckPackage(const FString& Value, const FString& Key, const FString& Package)
+{
+	return CheckPackageWith(Value, Key, Package, &McpCapabilityPrincipal::ActiveRequestPermitsPath);
+}
+
+// A relative content path, which a handler roots as a reference (McpRootedContentPath): inside the prefixes, or the
+// engine's own content and classes. Anything a handler then writes is held where it is saved.
+FString CheckReference(const FString& Value, const FString& Key, const FString& Package)
+{
+	return CheckPackageWith(Value, Key, Package, &McpCapabilityPrincipal::ActiveRequestPermitsReference);
 }
 
 // A file path inside a mounted content folder (an absolute one, or one relative to the project: Content/TeamB/X.uasset)
@@ -118,10 +132,11 @@ FString CheckRelative(const FString& Piece, const FString& Key)
 			return File;
 		}
 	}
-	// Rooted at a mount by its first segment (Game/TeamB/X, Engine/X): a content path, whatever exists there. Rooted
-	// under /Game it may as well be a label, a ratio or a MIME type ("image/png"): one inside the caller's paths is
-	// followed through any redirector there; one outside is held where a handler roots it as content
-	// (McpRootedContentPath, McpClassifyProjectPath), by the prefixes alone, so no reply turns on what exists outside.
+	// Rooted at a mount by its first segment (Game/TeamB/X, Engine/X): a content path, whatever exists there, held as
+	// handlers root it (inside the prefixes or the engine's own). Rooted under /Game it may as well be a label, a ratio
+	// or a MIME type ("image/png"): one inside the caller's paths is followed through any redirector there; one outside
+	// is held where a handler roots it as content (McpRootedContentPath, McpClassifyProjectPath), by the prefixes alone,
+	// so no reply turns on what exists outside.
 	const FString Rooted = McpRootedContentPathUnheld(Value);
 	const FString Package = PackageOf(Rooted);
 	if (Package.IsEmpty())
@@ -129,7 +144,7 @@ FString CheckRelative(const FString& Piece, const FString& Key)
 		return FString();
 	}
 	const bool bAtMount = Rooted.Equals(TEXT("/") + Value);
-	return bAtMount || McpCapabilityPrincipal::ActiveRequestPermitsPath(Package) ? CheckPackage(Piece, Key, Package) : FString();
+	return bAtMount || McpCapabilityPrincipal::ActiveRequestPermitsPath(Package) ? CheckReference(Piece, Key, Package) : FString();
 }
 
 FString CheckString(const FString& Text, const FString& Key)

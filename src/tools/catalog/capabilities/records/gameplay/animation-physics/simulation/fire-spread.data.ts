@@ -1,0 +1,99 @@
+/**
+ * animation_physics fire spread records
+ * (plugins/EngineWire/Source/EngineWirePhysics/Private/Fire/): compile_fire_spread, audit_fire_spread.
+ */
+import type { CapabilityRecordSource, JsonObject } from '../../../../model.js';
+import { PLAY_TEST_IN, PLAY_TEST_OUT } from '../../../shared/play-test-props.js';
+import { buildRecord } from '../../helpers.js';
+
+const T = 'animation_physics';
+const F = 'fire_spread';
+const ROWS = (description: string): JsonObject => ({ type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description });
+const OBJ = (description: string): JsonObject => ({ type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description });
+const XYZ = (description: string): JsonObject => ({ type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } }, additionalProperties: false, description });
+const RANGE = (description: string, minimum: number, maximum: number): JsonObject => ({
+  type: ['number', 'array'], items: { type: 'number', minimum, maximum }, minItems: 2, maxItems: 2, minimum, maximum,
+  description: `${description} A number, or [low, high]: the proof covers every value in the range, and each Play draws one from it.`,
+});
+
+const FIRE_IN: Record<string, JsonObject> = {
+  center: XYZ('The region\'s centre, cm (default the origin); z is ignored.'),
+  sizeCm: XYZ('The region\'s extent along X and Y, cm (default 4000 by 4000).'),
+  cellCm: { type: 'number', minimum: 25, maximum: 2000, description: 'A cell\'s side, cm (default 100); at most 6400 cells.' },
+  maxSlope: { type: 'number', minimum: 0.05, maximum: 10, description: 'A step climbing or dropping more than this over its run is not crossed, as a wall or a cliff (default 1: 45 degrees).' },
+  fuelModel: { type: 'integer', minimum: 0, maximum: 13, description: 'Anderson (1982) fuel model for ground on an actor not named in fuels (default 1, short grass; 0 not burnable). 1-3 grass, 4-7 shrub, 8-10 timber litter, 11-13 logging slash.' },
+  fuels: { type: 'array', maxItems: 256, items: { type: 'object', properties: { actorName: { type: 'string' }, fuelModel: { type: 'integer', minimum: 0, maximum: 13 } }, required: ['actorName'], additionalProperties: false }, description: 'Per actor the ground lies on: its fuel model (0 for roads, rock, water and buildings).' },
+  ignitions: { type: 'array', maxItems: 64, items: XYZ('A point, cm.'), description: 'Where the fire starts: the cell under each point (default the region\'s centre).' },
+  watch: { type: 'array', maxItems: 8, items: XYZ('A point, cm.'), description: 'Cells to report and to check in Play (default four, four fifths of the way to each side from the first ignition).' },
+  oneHourPct: RANGE('Dead 1 h fuel moisture, percent (default 6).', 1, 60),
+  tenHourPct: RANGE('Dead 10 h fuel moisture, percent (default 7).', 1, 60),
+  hundredHourPct: RANGE('Dead 100 h fuel moisture, percent (default 8).', 1, 60),
+  liveHerbPct: RANGE('Live herbaceous moisture, percent (default 60).', 30, 300),
+  liveWoodyPct: RANGE('Live woody moisture, percent (default 90).', 30, 300),
+  windMs: RANGE('The 20 ft (6.1 m) wind, m/s (default 0); reduced to midflame by each fuel bed\'s unsheltered adjustment factor.', 0, 40),
+  windTowardDeg: RANGE('The direction the wind blows toward, degrees of level yaw (0 along +X, 90 along +Y; default 0); a range at most a full turn.', -720, 720),
+  maxBoxes: { type: 'integer', minimum: 1, maximum: 256, description: 'The proof cuts the weather box into at most this many sub-boxes (default 32).' },
+  tolerance: { type: 'number', minimum: 0.0001, maximum: 1, description: 'Cutting stops once every sub-box bounds the watched arrivals within this relative width (default 0.02).' },
+  samples: { type: 'integer', minimum: 1, maximum: 512, description: 'Weathers run as points (the box\'s corners, its centre, seeded random points; default 64): the range they give is reported beside the proof, and each must lie inside it.' },
+};
+
+const FIRE_OUT: Record<string, JsonObject> = {
+  verdict: { type: 'string', enum: ['proven', 'unbounded', 'fault'], description: 'proven: every watched cell burns, under any weather in the box, between its bounds; unbounded: some weather in the box may never bring the fire to a watched cell (its moisture reaches extinction, or a firebreak holds); fault: a sampled weather fell outside the proof (an error of this action).' },
+  grid: OBJ('nx, ny, cellCm, cells, burnable, fuels (per model in use: fuelModel, name, cells, baseRateMMin and reactionIntensityKWM2 at the box\'s centre weather, no wind or slope).'),
+  defaultFuelOn: { type: 'array', items: { type: 'string' }, description: 'Actors the ground lay on that fuels did not name: they took fuelModel.' },
+  weather: OBJ('The weather box, each axis [low, high] in the units it was given.'),
+  ignitions: ROWS('The ignition cells\' centres, {x, y, z}.'),
+  watch: ROWS('Per watched cell: x, y, z, fuelModel, bounded, loMinutes and hiMinutes (the proven arrival bounds, rounded outward; -1 where none), seenLoMinutes and seenHiMinutes (the sampled weathers\' range), tightness (the sampled range over the proven one).'),
+  proof: OBJ('boxes, samples, samplesOutside (0 unless the action is at fault), worstRelativeWidth, reachedCells (proven to burn), mayBeReachedCells.'),
+};
+
+const SUMMARY_MODEL = 'The region\'s ground is cut into square cells by straight-down visibility traces, each cell given the fuel model of the actor it lies on. Each cell\'s spread rate along 16 directions is Rothermel\'s surface fire model (1972, with Albini\'s 1976 changes, as Andrews 2018 and BehavePlus run it: moisture and mineral damping, the live moisture of extinction, the wind factor with its wind limit and the slope factor added as vectors on the cell\'s slope plane, and the elliptical front of Anderson\'s 1983 length to width with the ignition at its rear focus). The fire\'s arrival at every cell is the least travel time over a 16-neighbour stencil, each step\'s time half its length over each end cell\'s rate (minimum travel time, Finney 2002). The weather is a box of ranges: the model is evaluated in outward-rounded interval arithmetic over sub-boxes of it (cut where the enclosure is widest), and the least travel time with each rate at its proven upper bound is a lower bound on every weather\'s arrival, and at its lower bound an upper bound, since least travel time only grows with a step\'s time; sampled weathers give the range actually seen beside it.';
+
+export const FIRE_SPREAD_RECORDS: readonly CapabilityRecordSource[] = [
+  buildRecord({
+    parentTool: T, id: `${T}.compile_fire_spread`, action: 'compile_fire_spread', family: F,
+    topics: ['wildfire', 'fire spread', 'grass fire', 'forest fire', 'burning ground', 'fire propagation', 'spreading flames', 'firebreak', 'bushfire'],
+    summary: `Make a fire that spreads over a level's ground as a real surface fire does, with proven bounds on when it reaches each place. ${SUMMARY_MODEL} Writes a fire director Actor Blueprint of plain engine nodes (blueprintPath, placed as actorName): when Play starts it draws each weather axis from its range, computes the same rates by the same formulas, and burns the grid as game time passes (timeScale fire minutes per game second), relaxing each due cell's steps until nothing changes, so every recorded arrival is the least travel time exactly. The fire shows on an instanced plane per cell made through the material tools (a fire clock Material Parameter Collection and a material: fuel colour, a glowing front, char behind it), saved in fireFolder; the editor shows it as it stands at previewMinutes under the box's centre weather. With keepPlayTest, a Play test is kept that each bounded watched cell burns inside its proven bounds, that those proven to burn later than a second of game time have not burnt at half a second, and that those no weather in the box reaches never burn. Refused: ACTOR_NOT_FOUND, INVALID_ARGUMENT, PROOF_FAULT, PIE_ACTIVE, EDITOR_NOT_READY.`,
+    whenToUse: ['A grass, brush, forest or slash fire should spread over the level\'s ground by wind, slope, fuel and moisture, stopped by roads, rock and firebreaks.', 'A fire\'s arrival at a place (a village, an objective) must stay within known times whatever the weather in a range.'],
+    whenNotToUse: ['Only the bounds, nothing written (audit_fire_spread).', 'A fire or smoke effect with no spread (manage_effect Niagara systems).', 'Damage over time to characters (manage_combat, manage_gas).'],
+    inputProps: {
+      ...FIRE_IN,
+      blueprintPath: { type: 'string', description: 'The fire director Actor Blueprint (default /Game/Fire/BP_FireDirector, made when absent).' },
+      actorName: { type: 'string', description: 'The placed director\'s label (default FireDirector); its cells are <label>_Cells.' },
+      fireFolder: { type: 'string', description: 'Content folder for the fire\'s material and clock collection (default /Game/Fire/<level name>).' },
+      timeScale: { type: 'number', minimum: 0.000001, description: 'Fire minutes per game second (default: the slowest bounded watched cell burns two seconds before playTestHoldSeconds ends).' },
+      previewMinutes: { type: 'number', minimum: 0, description: 'The fire time the editor shows, minutes (default half the slowest bounded watch).' },
+      ...PLAY_TEST_IN,
+    },
+    required: [],
+    outputProps: {
+      ...FIRE_OUT,
+      blueprintPath: { type: 'string', description: 'The director Blueprint written.' },
+      director: { type: 'string', description: 'The placed director\'s label.' },
+      cellsActor: { type: 'string', description: 'The actor holding the cells\' instanced mesh.' },
+      material: { type: 'string', description: 'The cells\' material.' },
+      clockCollection: { type: 'string', description: 'The fire clock\'s Material Parameter Collection (scalar FireClock, game seconds since the fire started).' },
+      timeScale: { type: 'number', description: 'Fire minutes per game second.' },
+      previewMinutes: { type: 'number', description: 'The fire time the editor shows.' },
+      previewBurntCells: { type: 'integer', description: 'Cells burnt by previewMinutes under the centre weather.' },
+      ...PLAY_TEST_OUT,
+    },
+    outputRequired: ['verdict'],
+    effect: 'write', latency: 'interactive', resources: 'medium', editorStates: ['edit'],
+    exampleInput: { action: 'compile_fire_spread', sizeCm: { x: 6000, y: 6000 }, fuelModel: 1, oneHourPct: [4, 8], windMs: [2, 5], windTowardDeg: [-15, 15], keepPlayTest: true },
+    exampleOutput: { success: true, message: 'Fire compiled: 3721 cells in FireDirector, proof proven over 32 weather boxes. Press Play to burn it.', verdict: 'proven' },
+  }),
+  buildRecord({
+    parentTool: T, id: `${T}.audit_fire_spread`, action: 'audit_fire_spread', family: F,
+    topics: ['fire spread time', 'how fast fire spreads', 'fire arrival time', 'rate of spread', 'firebreak check', 'will the fire reach'],
+    summary: `Work out, changing nothing, how a fire would spread over a level's ground and prove when it reaches each watched place. ${SUMMARY_MODEL} Refused: ACTOR_NOT_FOUND, INVALID_ARGUMENT, PIE_ACTIVE, EDITOR_NOT_READY.`,
+    whenToUse: ['Checking how soon a fire reaches a place, or whether a firebreak holds, under a range of weather, before making it.'],
+    whenNotToUse: ['Making the fire in the level (compile_fire_spread).'],
+    inputProps: FIRE_IN,
+    required: [],
+    outputProps: FIRE_OUT, outputRequired: ['verdict'],
+    effect: 'read', latency: 'interactive', resources: 'medium', editorStates: ['edit'],
+    exampleInput: { action: 'audit_fire_spread', fuelModel: 3, windMs: [1, 4], watch: [{ x: 1500, y: 0, z: 0 }] },
+    exampleOutput: { success: true, message: 'Fire spread proven over 1681 cells and 32 weather boxes (nothing written).', verdict: 'proven' },
+  }),
+];
