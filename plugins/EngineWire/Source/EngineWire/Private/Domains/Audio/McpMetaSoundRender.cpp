@@ -230,6 +230,12 @@ bool Start(TArray<FJob>&& Jobs, FDone Done, FString& OutError)
             End(Batch);
             return false;
         }
+        if (!Reachable(Voice.Job))
+        {
+            OutError = TEXT("The render plays a MetaSound or Sound Wave outside the paths this caller may use; nothing was rendered.");
+            End(Batch);
+            return false;
+        }
         Voice.Audio = WaveAudio(PlayedWaves(Voice.Job));
     }
     Batches().Add(Batch);

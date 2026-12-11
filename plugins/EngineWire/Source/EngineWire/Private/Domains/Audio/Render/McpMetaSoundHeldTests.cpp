@@ -7,6 +7,7 @@
 #include "Async/Async.h"
 #include "Misc/AutomationTest.h"
 #include "Sound/SoundWave.h"
+#include "Tests/PathGate/McpPathGateFixture.h"
 
 #if WITH_DEV_AUTOMATION_TESTS && MCP_HAS_GRAPH_IR_METASOUND
 // The output running renders hold is bounded: a batch runs beside others only while its output and theirs fit the
@@ -43,6 +44,42 @@ bool FMcpMetaSoundRenderOutputHeldTest::RunTest(const FString& Parameters)
     // The last holder lets it go on a worker, as a proof read off the game thread does.
     Async(EAsyncExecution::ThreadPool, [Held = MoveTemp(Deferred)]() mutable { Held.Reset(); }).Wait();
     TestEqual(TEXT("given back when the last holder lets it go"), McpMetaSoundRender::HeldNow(), Before);
+    return true;
+}
+
+// A render plays only what its caller may reach: the caller's own paths and the engine's content (a probe is transient,
+// under /Engine/Transient). A wave from another team's folder, played or passed in, is refused before anything runs,
+// and the refusal does not name it.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMetaSoundRenderReachableTest, "EngineWire.Audio.MetaSoundRender.Reachable", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpMetaSoundRenderReachableTest::RunTest(const FString& Parameters)
+{
+    FMcpPathGateFixture Fixture;
+    USoundWave* Noise = LoadObject<USoundWave>(nullptr, TEXT("/Engine/EngineSounds/WhiteNoise.WhiteNoise"));
+    USoundWave* Theirs = Fixture.Make<USoundWave>(Fixture.TeamB, TEXT("SW_RenderTheirs"));
+    McpMetaSoundRender::FJob Job;
+    Job.Sound.Reset(McpMetaSoundRender::MakeProbe(TEXT("ReachableProbe"), nullptr));
+    Job.Frames = 480;
+    Job.Waves = {Fixture.Make<USoundWave>(Fixture.TeamA, TEXT("SW_RenderOurs")), Noise};
+    McpMetaSoundRender::FJob Passed = Job;
+    Passed.Parameters.Add(FAudioParameter(TEXT("Other"), Theirs));
+    TestNotNull(TEXT("the engine's white noise"), Noise);
+    TestTrue(TEXT("with no caller active, any path is reached"), McpMetaSoundRender::Reachable(Passed));
+    {
+        const McpCapabilityPrincipal::FActiveRequestScope Caller(&Fixture.A);
+        TestTrue(TEXT("its own wave, the engine's and a transient probe are reached"), McpMetaSoundRender::Reachable(Job));
+        TestFalse(TEXT("not a wave its parameters pass in from another team's folder"), McpMetaSoundRender::Reachable(Passed));
+        TArray<McpMetaSoundRender::FJob> Jobs;
+        Jobs.Add(Job);
+        Jobs.Last().Waves.Add(Theirs);
+        TestFalse(TEXT("nor one it plays from there"), McpMetaSoundRender::Reachable(Jobs.Last()));
+        bool bDone = false;
+        FString Error;
+        TestFalse(TEXT("a render of it does not start"),
+                  McpMetaSoundRender::Start(MoveTemp(Jobs), [&bDone](const McpMetaSoundRender::FOutputRef&, const FString&) { bDone = true; }, Error));
+        TestTrue(TEXT("and says why without naming it: ") + Error, Error.Contains(TEXT("outside the paths")) && !Error.Contains(TEXT("SW_RenderTheirs")));
+        TestFalse(TEXT("nor ever calls back"), bDone);
+    }
+    Job.Sound->MarkAsGarbage();
     return true;
 }
 #endif

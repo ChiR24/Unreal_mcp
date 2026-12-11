@@ -95,8 +95,9 @@ bool FitsBudget(int64 Taken, int64 Bytes);
 
 /** The batch run now when its turn has come (else once it comes): every job's generator made and begun, or, for a job
  *  whose waves' audio is not in memory yet, on the tick that finds it in; then rendered side by side from the core
- *  ticker. False with OutError (and nothing running, Done never called) when a job has no source, or, for a batch run
- *  now, when a job's source makes no generator or a wave has no audio; a later failure is Done's. */
+ *  ticker. False with OutError (and nothing running, Done never called) when a job has no source or plays something
+ *  the active caller may not reach (Reachable, McpMetaSoundRenderAssets.h), or, for a batch run now, when a job's
+ *  source makes no generator or a wave has no audio; a later failure is Done's. */
 bool Start(TArray<FJob>&& Jobs, FDone Done, FString& OutError);
 
 /** A transient source to render instead of an asset: its document initialized (a mono one-shot source) and the operator

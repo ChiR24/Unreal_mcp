@@ -3,8 +3,10 @@
 #include "Domains/Audio/McpMetaSoundRenderAssets.h"
 
 #if MCP_HAS_GRAPH_IR_METASOUND
+#include "Algo/AllOf.h"
 #include "AudioCompressionSettingsUtils.h"
 #include "AudioStreamingCache.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "MetasoundDocumentInterface.h"
 #include "Sound/SoundWave.h"
 #include "UObject/Package.h"
@@ -136,15 +138,14 @@ EWavesIn AskWave(FWaveAudio& Each, FString& OutError)
     Each.bIn = bAll;
     return bAll ? EWavesIn::In : EWavesIn::Waiting;
 }
-} // namespace
 
-TArray<USoundWave*> PlayedWaves(const FJob& Job)
+// The waves Job plays (PlayedWaves), and in OutGraphs its graph and every MetaSound graph that graph references.
+TArray<USoundWave*> Played(const FJob& Job, TSet<UObject*>& OutGraphs)
 {
     TArray<USoundWave*> Out = Job.Waves;
-    TSet<UObject*> Seen;
     if (Job.Sound)
     {
-        GraphWaves(*Job.Sound, Seen, Out);
+        GraphWaves(*Job.Sound, OutGraphs, Out);
     }
     for (const FAudioParameter& Parameter : Job.Parameters)
     {
@@ -155,6 +156,29 @@ TArray<USoundWave*> PlayedWaves(const FJob& Job)
         }
     }
     return Out;
+}
+} // namespace
+
+TArray<USoundWave*> PlayedWaves(const FJob& Job)
+{
+    TSet<UObject*> Graphs;
+    return Played(Job, Graphs);
+}
+
+bool Reachable(const FJob& Job)
+{
+    TSet<UObject*> Graphs;
+    const TArray<USoundWave*> Waves = Played(Job, Graphs);
+    for (const FAudioParameter& Parameter : Job.Parameters)
+    {
+        Graphs.Add(Parameter.ObjectParam.Get());
+        for (UObject* Each : Parameter.ArrayObjectParam)
+        {
+            Graphs.Add(Each);
+        }
+    }
+    const auto Reached = [](const UObject* Each) { return McpCapabilityPrincipal::ActiveRequestPermitsReferenceTo(Each); };
+    return Algo::AllOf(Graphs, Reached) && Algo::AllOf(Waves, Reached);
 }
 
 TArray<FWaveAudio> WaveAudio(const TArray<USoundWave*>& Waves)
