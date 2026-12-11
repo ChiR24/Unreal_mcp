@@ -16,14 +16,16 @@ class USoundWave;
 // still loading plays silence in its place, so it would start late); until then the job asks for it each tick, never
 // waiting. Each tick a render still waiting for its graph generates one callback (never a wait) and a started one
 // renders until the tick's slice is spent; a wave not in memory, or a graph that is not set (or, from its first sound,
-// that sounds nothing), within 30 s of the batch's start fails it. The output the running batches hold is bounded: a
-// batch runs once every batch that came before it runs and its output fits beside theirs in HeldBudget (any size runs
-// when nothing else does), and until then it waits, holding no generator and none of its waves' audio. A handler that
-// starts a batch returns without replying and answers from Done, in its request's brackets
-// (UEngineWireSubsystem::RunLatentReply), as play_sound_measure answers from its ticker. Every generator is ended exactly
-// once, and the waves' audio and the batch's share of the budget let go: when its batch ends (rendered, failed or timed
+// that sounds nothing), within 30 s of the batch's start fails it. The output renders hold is bounded: a batch runs
+// once every batch that came before it runs and its output fits in HeldBudget beside what the running batches and the
+// outputs still held take (any size runs when nothing else holds any), and until then it waits, holding no generator
+// and none of its waves' audio. A batch's share of the budget goes with its renders to Done (FOutput) and is given back
+// only when the last reference to them goes, so a reply deferred behind another request (RunLatentReply) or read on a
+// worker still counts against the budget. A handler that starts a batch returns without replying and answers from
+// Done, in its request's brackets (UEngineWireSubsystem::RunLatentReply), as play_sound_measure answers from its ticker.
+// Every generator is ended exactly once, and the waves' audio let go: when its batch ends (rendered, failed or timed
 // out), or, for a batch still running or waiting, as the editor exits (FCoreDelegates::OnPreExit), and then Done never
-// runs.
+// runs (and the batch's share is given back then).
 namespace McpMetaSoundRender
 {
 #if MCP_HAS_GRAPH_IR_METASOUND
@@ -51,19 +53,45 @@ struct FRendered
     TArray<float> Left, Right;
 };
 
-/** Done gets every job's frames, in order, with Error empty when all rendered, or the first failure's (the batch ends
- *  then, and the other jobs hold what they had). */
-using FDone = TFunction<void(TArray<FRendered>&& Rendered, const FString& Error)>;
+/** A batch's renders, every job's frames in order, holding the batch's share of HeldBudget: the share is given back when
+ *  the last reference to the output goes (on any thread), never before, so the budget counts the samples for as long as
+ *  any consumer holds them. A consumer that moves samples out of Rendered keeps the output as long as it keeps them,
+ *  and lets it go once it has read them (a batch it starts meanwhile waits for the budget the output still takes). */
+class FOutput
+{
+public:
+    TArray<FRendered> Rendered;
+    ~FOutput();
+    FOutput(const FOutput&) = delete;
+    FOutput& operator=(const FOutput&) = delete;
 
-/** The output the running batches may hold between them before another waits for its turn: 1 GiB of samples. */
+private:
+    friend TSharedRef<FOutput, ESPMode::ThreadSafe> MakeOutput(int64 Bytes);
+    explicit FOutput(int64 InBytes) : Bytes(InBytes) {}
+    int64 Bytes = 0;
+};
+using FOutputRef = TSharedRef<FOutput, ESPMode::ThreadSafe>;
+
+/** An output holding Bytes of the budget, taken from it now (a running batch's share passes to its output this way). */
+FOutputRef MakeOutput(int64 Bytes);
+
+/** Done gets the output, with Error empty when every job rendered, or the first failure's (the batch ends then, and the
+ *  other jobs hold what they had). */
+using FDone = TFunction<void(const FOutputRef& Output, const FString& Error)>;
+
+/** The output the running batches and the outputs still held may take between them before another batch waits for its
+ *  turn: 1 GiB of samples. */
 constexpr int64 HeldBudget = int64(1) << 30;
+
+/** What the running batches and the outputs still held take of HeldBudget now. */
+int64 HeldNow();
 
 /** The output Job's render holds once it runs: a float a frame for each of its channels. */
 int64 HeldBytes(const FJob& Job);
 
-/** Whether a batch holding Bytes may run beside running batches holding HeldNow between them: it fits HeldBudget, or
- *  nothing runs (a batch larger than the budget then runs alone). */
-bool FitsBudget(int64 HeldNow, int64 Bytes);
+/** Whether a batch holding Bytes may run beside what the running batches and held outputs take (Taken): it fits
+ *  HeldBudget, or nothing is held (a batch larger than the budget then runs alone). */
+bool FitsBudget(int64 Taken, int64 Bytes);
 
 /** The batch run now when its turn has come (else once it comes): every job's generator made and begun, or, for a job
  *  whose waves' audio is not in memory yet, on the tick that finds it in; then rendered side by side from the core

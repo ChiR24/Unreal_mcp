@@ -22,21 +22,27 @@ struct FSeen
     float Peak = 0.f;
     FString Error;
     double Settled = 0.0; // when the test stops waiting for a second call
+    TSharedPtr<McpMetaSoundRender::FOutput, ESPMode::ThreadSafe> Kept; // the output, held as a deferred reply holds it
+    int64 TakenWhileKept = 0;
 };
 } // namespace McpMetaSoundRenderTestCases
 
 // A strike rendered from the core ticker: Start returns before any of it is rendered (the game thread is not held
 // while the graph builds), Done runs once, on a later tick, with the frames asked for and the strike in them, and the
-// probe made for it is let go as the render ends. A job with no source starts nothing and never calls Done.
+// probe made for it is let go as the render ends. The batch's share of the budget stays taken while its output is held
+// (as a reply deferred behind another request holds it) and is given back when the output goes. A job with no source
+// starts nothing and never calls Done.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMetaSoundRenderTest, "EngineWire.Audio.MetaSoundRender", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FMcpMetaSoundRenderTest::RunTest(const FString& Parameters)
 {
     using McpMetaSoundRenderTestCases::FSeen;
     const TSharedRef<FSeen> Seen = MakeShared<FSeen>();
-    const McpMetaSoundRender::FDone Count = [Seen](TArray<McpMetaSoundRender::FRendered>&& Rendered, const FString& Error)
+    const McpMetaSoundRender::FDone Count = [Seen](const McpMetaSoundRender::FOutputRef& Output, const FString& Error)
     {
         ++Seen->Calls;
         Seen->Error = Error;
+        Seen->Kept = Output;
+        const TArray<McpMetaSoundRender::FRendered>& Rendered = Output->Rendered;
         Seen->Frames = Rendered.Num() == 1 ? Rendered[0].Left.Num() : -1;
         for (const McpMetaSoundRender::FRendered& Each : Rendered)
         {
@@ -75,13 +81,14 @@ bool FMcpMetaSoundRenderTest::RunTest(const FString& Parameters)
     McpMetaSoundRender::FJob Job = McpModalGraph::Job(*Probe, Bank.SampleRate, 0.1);
     Job.bDiscard = true;
     const int32 Frames = Job.Frames;
+    const int64 Share = McpMetaSoundRender::HeldBytes(Job), Before = McpMetaSoundRender::HeldNow();
     TArray<McpMetaSoundRender::FJob> Jobs;
     Jobs.Add(MoveTemp(Job));
     const TWeakObjectPtr<UMetaSoundSource> Weak(Probe);
     TestTrue(TEXT("the render starts"), McpMetaSoundRender::Start(MoveTemp(Jobs), Count, Error));
     TestEqual(TEXT("and Start returns before it renders"), Seen->Calls, 0);
     const double Until = FPlatformTime::Seconds() + 40.0;
-    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Seen, Weak, Frames, Until]() {
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Seen, Weak, Frames, Until, Share, Before]() {
         if (Seen->Calls == 0 && FPlatformTime::Seconds() < Until)
         {
             return false; // the core ticker renders it, tick by tick
@@ -89,6 +96,7 @@ bool FMcpMetaSoundRenderTest::RunTest(const FString& Parameters)
         if (Seen->Settled == 0.0)
         {
             Seen->Settled = FPlatformTime::Seconds() + 0.25; // a few ticks more: Done must not run again
+            Seen->TakenWhileKept = McpMetaSoundRender::HeldNow();
         }
         if (FPlatformTime::Seconds() < Seen->Settled)
         {
@@ -99,6 +107,9 @@ bool FMcpMetaSoundRenderTest::RunTest(const FString& Parameters)
         TestEqual(TEXT("and the frames asked for"), Seen->Frames, Frames);
         TestTrue(TEXT("which hold the strike"), Seen->Peak > 1e-3f);
         TestFalse(TEXT("the probe is let go as the render ends"), Weak.IsValid());
+        TestEqual(TEXT("its share of the budget stays taken while its output is held"), Seen->TakenWhileKept, Before + Share);
+        Seen->Kept.Reset();
+        TestEqual(TEXT("and is given back when the output goes"), McpMetaSoundRender::HeldNow(), Before);
         return true;
     }));
     return true;
@@ -164,10 +175,10 @@ bool RenderTone(const TSharedRef<FTone>& Tone)
         return false;
     }
     Tone->bRendering = true;
-    return McpMetaSoundRender::Start(MoveTemp(Jobs), [Tone](TArray<McpMetaSoundRender::FRendered>&& Rendered, const FString& Error)
+    return McpMetaSoundRender::Start(MoveTemp(Jobs), [Tone](const McpMetaSoundRender::FOutputRef& Output, const FString& Error)
     {
         Tone->Error = Error;
-        Tone->Renders.Add(Rendered.Num() == 1 ? MoveTemp(Rendered[0].Left) : TArray<float>());
+        Tone->Renders.Add(Output->Rendered.Num() == 1 ? Output->Rendered[0].Left : TArray<float>()); // a copy: the output goes
         Tone->bRendering = false;
     }, Tone->Error);
 }

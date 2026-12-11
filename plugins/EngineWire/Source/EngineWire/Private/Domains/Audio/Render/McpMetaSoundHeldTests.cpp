@@ -4,6 +4,7 @@
 #include "Domains/Audio/Modal/McpModalGraph.h"
 #include "Domains/Audio/Music/McpMusicGraph.h"
 #include "Domains/Audio/Music/McpMusicScore.h"
+#include "Async/Async.h"
 #include "Misc/AutomationTest.h"
 #include "Sound/SoundWave.h"
 
@@ -24,6 +25,24 @@ bool FMcpMetaSoundRenderBudgetTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("but not beside another"), McpMetaSoundRender::FitsBudget(1, 2 * Budget));
     TestTrue(TEXT("two halves run side by side"), McpMetaSoundRender::FitsBudget(Budget / 2, Budget / 2));
     TestFalse(TEXT("a byte more waits"), McpMetaSoundRender::FitsBudget(Budget / 2, Budget / 2 + 1));
+    return true;
+}
+
+// A batch's output keeps its share of the budget for as long as anything holds it: every reference, on any thread, and
+// only the last one to go gives it back, so a batch waiting for its turn waits for the samples to be freed.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMetaSoundRenderOutputHeldTest, "EngineWire.Audio.MetaSoundRender.OutputHoldsItsShare", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpMetaSoundRenderOutputHeldTest::RunTest(const FString& Parameters)
+{
+    const int64 Before = McpMetaSoundRender::HeldNow(), Share = McpMetaSoundRender::HeldBudget / 2 + 1;
+    TSharedPtr<McpMetaSoundRender::FOutput, ESPMode::ThreadSafe> Output = McpMetaSoundRender::MakeOutput(Share);
+    TestEqual(TEXT("an output takes its share"), McpMetaSoundRender::HeldNow(), Before + Share);
+    TestFalse(TEXT("a batch of the same size waits beside it"), McpMetaSoundRender::FitsBudget(McpMetaSoundRender::HeldNow(), Share));
+    TSharedPtr<McpMetaSoundRender::FOutput, ESPMode::ThreadSafe> Deferred = Output; // a reply run on a later tick
+    Output.Reset();
+    TestEqual(TEXT("still taken while a deferred reply holds it"), McpMetaSoundRender::HeldNow(), Before + Share);
+    // The last holder lets it go on a worker, as a proof read off the game thread does.
+    Async(EAsyncExecution::ThreadPool, [Held = MoveTemp(Deferred)]() mutable { Held.Reset(); }).Wait();
+    TestEqual(TEXT("given back when the last holder lets it go"), McpMetaSoundRender::HeldNow(), Before);
     return true;
 }
 #endif

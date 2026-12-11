@@ -34,7 +34,7 @@ struct FRun
     FString Untouched; // what a refusal before the write says of the asset
     double Seconds = 0.0;
     int32 Pass = 0;
-    TArray<float> Samples;
+    TSharedPtr<McpMetaSoundRender::FOutput, ESPMode::ThreadSafe> Heard; // the judged render and its share of the budget
 };
 
 TSharedRef<FRun> MakeRun(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, const FString& Action, const FInputs& In, FDerived&& Derived)
@@ -107,7 +107,7 @@ void Write(UEngineWireSubsystem& Self, FRun& Run)
         Self.SendAutomationError(Run.Socket, Run.RequestId, Error, TEXT("SAVE_FAILED"));
         return;
     }
-    const FJudged Judged = Judge(Run.Derived, Run.Samples);
+    const FJudged Judged = Judge(Run.Derived, Run.Heard->Rendered[0].Left);
     TSharedPtr<FJsonObject> Resp = Report(Run.In, Run.Derived, &Judged);
     Transaction.DescribeInto(Resp);
     TSharedPtr<FJsonObject> Proof = MakeShared<FJsonObject>();
@@ -126,13 +126,13 @@ void Play(const TSharedRef<FRun>& Run);
 
 // Each mode's gain corrected by what the engine played (the pulse the envelope node makes is smoothed by its own
 // easing), then the whole bank scaled to a -3 dBFS peak, and played again; the third pass is the one judged.
-void Played(const TSharedRef<FRun>& Run, TArray<float>&& Samples)
+void Played(const TSharedRef<FRun>& Run, const McpMetaSoundRender::FOutputRef& Output)
 {
-    Run->Samples = MoveTemp(Samples);
+    const TArray<float>& Samples = Output->Rendered[0].Left;
     McpModalSynth::FBank& Bank = Run->Derived.Bank;
     if (Run->Pass == 0)
     {
-        const TArray<McpModalMeasure::FHeard> Heard = McpModalMeasure::Measure(MeasuredSpan(Bank, Run->Samples), RenderRate, Bank.Targets).Modes;
+        const TArray<McpModalMeasure::FHeard> Heard = McpModalMeasure::Measure(MeasuredSpan(Bank, Samples), RenderRate, Bank.Targets).Modes;
         for (int32 I = 0; I < Heard.Num(); ++I)
         {
             if (Heard[I].bFound && Heard[I].Amplitude > 0.0)
@@ -143,7 +143,7 @@ void Played(const TSharedRef<FRun>& Run, TArray<float>&& Samples)
     }
     else if (Run->Pass == 1)
     {
-        const float Scale = float(FMath::Pow(10.0, (-3.0 - McpModalMeasure::PeakDb(Run->Samples)) / 20.0));
+        const float Scale = float(FMath::Pow(10.0, (-3.0 - McpModalMeasure::PeakDb(Samples)) / 20.0));
         for (McpModalSynth::FResonator& Resonator : Bank.Resonators)
         {
             Resonator.Gain *= Scale;
@@ -151,9 +151,10 @@ void Played(const TSharedRef<FRun>& Run, TArray<float>&& Samples)
     }
     if (++Run->Pass < 3)
     {
-        Play(Run);
+        Play(Run); // this pass's output goes once Done returns: the next pass waits for its share of the budget until then
         return;
     }
+    Run->Heard = Output;
     Answer(Run, [Run](UEngineWireSubsystem& Self) { Write(Self, *Run); });
 }
 
@@ -168,11 +169,11 @@ void Play(const TSharedRef<FRun>& Run)
     }
     TArray<McpMetaSoundRender::FJob> Jobs;
     Jobs.Add(McpModalGraph::Job(*Run->Probe, RenderRate, Run->Seconds));
-    const McpMetaSoundRender::FDone Done = [Run](TArray<McpMetaSoundRender::FRendered>&& Rendered, const FString& Failed)
+    const McpMetaSoundRender::FDone Done = [Run](const McpMetaSoundRender::FOutputRef& Output, const FString& Failed)
     {
         if (Failed.IsEmpty())
         {
-            Played(Run, MoveTemp(Rendered[0].Left));
+            Played(Run, Output);
         }
         else
         {
@@ -210,9 +211,9 @@ void Audit(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr<FMcp
     const FString Path = Sound.GetPathName(), SoundName = Sound.GetName();
     TArray<McpMetaSoundRender::FJob> Jobs;
     Jobs.Add(McpModalGraph::Job(Sound, RenderRate, Run->Seconds));
-    const McpMetaSoundRender::FDone Done = [Run, Path, SoundName](TArray<McpMetaSoundRender::FRendered>&& Rendered, const FString& Failed)
+    const McpMetaSoundRender::FDone Done = [Run, Path, SoundName](const McpMetaSoundRender::FOutputRef& Output, const FString& Failed)
     {
-        Run->Samples = MoveTemp(Rendered[0].Left);
+        Run->Heard = Output;
         Answer(Run, [Run, Path, SoundName, Failed](UEngineWireSubsystem& Self)
         {
             if (!Failed.IsEmpty())
@@ -220,7 +221,7 @@ void Audit(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr<FMcp
                 Self.SendAutomationError(Run->Socket, Run->RequestId, Failed, TEXT("RENDER_FAILED"));
                 return;
             }
-            const FJudged Judged = Judge(Run->Derived, Run->Samples);
+            const FJudged Judged = Judge(Run->Derived, Run->Heard->Rendered[0].Left);
             TSharedPtr<FJsonObject> Resp = Report(Run->In, Run->Derived, &Judged);
             McpHandlerUtils::MarkNoAssetsChanged(Resp);
             TSharedPtr<FJsonObject> Verdict = MakeShared<FJsonObject>();

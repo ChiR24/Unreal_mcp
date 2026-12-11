@@ -31,7 +31,8 @@ struct FRun
     bool bCompile = false;
     FProving Proving;
     TStrongObjectPtr<UMetaSoundSource> Sound; // what renders: the probe (a compile) or the asset (an audit)
-    TArray<McpMetaSoundRender::FRendered> Out;
+    TSharedPtr<McpMetaSoundRender::FOutput, ESPMode::ThreadSafe> Out; // the renders and their share of the budget, kept as long as
+                                                                      // the run (its stems keep samples moved out of them)
     FString Untouched; // what a refusal before the write says of the asset
 };
 
@@ -71,7 +72,7 @@ void Write(UEngineWireSubsystem& Self, FRun& Run)
     }
     FPlayed Played;
     const bool bWritten = McpMusicGraph::Write(*Sound, Run.Proving.Score, Error);
-    if (!bWritten || !EndProve(*Sound, Run.Proving, MoveTemp(Run.Out), Played, Error))
+    if (!bWritten || !EndProve(*Sound, Run.Proving, MoveTemp(Run.Out->Rendered), Played, Error))
     {
         const FString Undone = McpAcousticPlace::TakeBack(Transaction, *Sound, !bExisted);
         Self.SendAutomationError(Run.Socket, Run.RequestId, Error + Undone, bWritten ? TEXT("RENDER_FAILED") : TEXT("WRITE_FAILED"));
@@ -88,9 +89,9 @@ void Write(UEngineWireSubsystem& Self, FRun& Run)
 }
 
 // The renders are in (or one failed): the probe let go, and the answer given in the request's brackets.
-void Proved(const TSharedRef<FRun>& Run, TArray<McpMetaSoundRender::FRendered>&& Rendered, const FString& Failed)
+void Proved(const TSharedRef<FRun>& Run, const McpMetaSoundRender::FOutputRef& Output, const FString& Failed)
 {
-    Run->Out = MoveTemp(Rendered);
+    Run->Out = Output;
     if (Run->bCompile && Run->Sound)
     {
         Run->Sound->MarkAsGarbage();
@@ -116,7 +117,7 @@ void Proved(const TSharedRef<FRun>& Run, TArray<McpMetaSoundRender::FRendered>&&
             Self.SendAutomationError(Run->Socket, Run->RequestId, FString::Printf(TEXT("%s was deleted while it played."), *Run->AssetPath), TEXT("ASSET_NOT_FOUND"));
             return;
         }
-        if (!EndProve(*Sound, Run->Proving, MoveTemp(Run->Out), Played, Error))
+        if (!EndProve(*Sound, Run->Proving, MoveTemp(Run->Out->Rendered), Played, Error))
         {
             Self.SendAutomationError(Run->Socket, Run->RequestId, Error, TEXT("RENDER_FAILED"));
             return;
@@ -169,7 +170,7 @@ void ProveLater(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr
         Run->Sound.Reset(Existing);
     }
     TArray<McpMetaSoundRender::FJob> Jobs;
-    const McpMetaSoundRender::FDone Done = [Run](TArray<McpMetaSoundRender::FRendered>&& Rendered, const FString& Failed) { Proved(Run, MoveTemp(Rendered), Failed); };
+    const McpMetaSoundRender::FDone Done = [Run](const McpMetaSoundRender::FOutputRef& Output, const FString& Failed) { Proved(Run, Output, Failed); };
     if (!BeginProve(*Run->Sound, Run->Proving, Jobs, Error) || !McpMetaSoundRender::Start(MoveTemp(Jobs), Done, Error))
     {
         for (const McpMetaSoundRender::FJob& Job : Jobs)

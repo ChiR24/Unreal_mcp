@@ -7,6 +7,7 @@
 #include "Domains/Audio/Render/McpMetaSoundVoice.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/CoreDelegates.h"
+#include <atomic>
 
 namespace McpMetaSoundRender
 {
@@ -34,15 +35,16 @@ TArray<TSharedRef<FBatch>>& Batches()
     return Started;
 }
 
-// The output the running batches hold between them.
-int64& Held()
+// What the running batches and the outputs still held take of the budget. An output can go on a worker (a consumer
+// that reads it there), so its share is given back atomically.
+std::atomic<int64>& Held()
 {
-    static int64 Bytes = 0;
+    static std::atomic<int64> Bytes{0};
     return Bytes;
 }
 
-// The one place a batch ends: every begun voice ended and released, once, its waves' audio let go, its share of the
-// budget given back, and the batch off the list.
+// The one place a batch ends: every begun voice ended and released, once, its waves' audio let go, and the batch off the
+// list. Its share of the budget goes to its output (Finish) or, with no output to hold it, back to the budget here.
 void End(const TSharedRef<FBatch>& Batch)
 {
     Batch->bEnded = true;
@@ -71,22 +73,24 @@ void EndAllAtExit()
     }
 }
 
+// The batch's renders handed to Done with its share of the budget, which they hold until the last reference goes.
 void Finish(const TSharedRef<FBatch>& Batch, const FString& Error)
 {
-    End(Batch);
-    TArray<FRendered> Rendered;
+    const FOutputRef Output = MakeOutput(Batch->bRunning ? Batch->Bytes : 0);
+    End(Batch); // gives back the running share: the output took its own above
     for (FVoice& Voice : Batch->Voices)
     {
-        Rendered.Add(MoveTemp(Voice.Out));
+        Output->Rendered.Add(MoveTemp(Voice.Out));
     }
     const FDone Done = MoveTemp(Batch->Done);
     if (Done)
     {
-        Done(MoveTemp(Rendered), Error);
+        Done(Output, Error);
     }
 }
 
-// Whether the batch's turn has come: every batch that came before it runs, and its output fits beside theirs.
+// Whether the batch's turn has come: every batch that came before it runs, and its output fits beside what the running
+// batches and the outputs still held take.
 bool TurnCame(const TSharedRef<FBatch>& Batch)
 {
     for (const TSharedRef<FBatch>& Earlier : Batches())
@@ -100,7 +104,7 @@ bool TurnCame(const TSharedRef<FBatch>& Batch)
             return false;
         }
     }
-    return FitsBudget(Held(), Batch->Bytes);
+    return FitsBudget(Held().load(), Batch->Bytes);
 }
 
 // The batch runs: its share of the budget taken, and each voice's generator made, or its waves first asked for; false
@@ -179,14 +183,30 @@ bool Tick(const TSharedRef<FBatch>& Batch)
 }
 } // namespace
 
+FOutput::~FOutput()
+{
+    Held() -= Bytes;
+}
+
+FOutputRef MakeOutput(int64 Bytes)
+{
+    Held() += Bytes;
+    return FOutputRef(new FOutput(Bytes));
+}
+
+int64 HeldNow()
+{
+    return Held().load();
+}
+
 int64 HeldBytes(const FJob& Job)
 {
     return int64(FMath::Max(Job.Frames, 0)) * (Job.Channels > 1 ? 2 : 1) * int64(sizeof(float));
 }
 
-bool FitsBudget(int64 HeldNow, int64 Bytes)
+bool FitsBudget(int64 Taken, int64 Bytes)
 {
-    return HeldNow == 0 || HeldNow + Bytes <= HeldBudget;
+    return Taken == 0 || Taken + Bytes <= HeldBudget;
 }
 
 bool Start(TArray<FJob>&& Jobs, FDone Done, FString& OutError)

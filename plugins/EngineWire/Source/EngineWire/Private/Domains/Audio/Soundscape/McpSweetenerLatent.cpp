@@ -34,7 +34,8 @@ struct FRun
     McpSweeteners::FSpec Spec;
     McpSweeteners::FWritten Written;
     FProving Proving;
-    TArray<McpMetaSoundRender::FRendered> Out;
+    TSharedPtr<McpMetaSoundRender::FOutput, ESPMode::ThreadSafe> Out; // the renders and their share of the budget, kept as long as
+                                                                      // the run (its one-shots keep samples moved out of them)
     double Hours = 1.0;
     int32 Emitters = 0;
     TStrongObjectPtr<UMetaSoundSource> Probe; // a compile's: what renders, let go once the renders end
@@ -108,7 +109,7 @@ void Prove(const TSharedRef<FRun>& Run, UMetaSoundSource& Sound, const TArray<in
 {
     TArray<McpMetaSoundRender::FJob> Jobs;
     FString Error, Code = TEXT("RENDER_FAILED");
-    const McpMetaSoundRender::FDone Done = [Run](TArray<McpMetaSoundRender::FRendered>&& Rendered, const FString& Failed)
+    const McpMetaSoundRender::FDone Done = [Run](const McpMetaSoundRender::FOutputRef& Output, const FString& Failed)
     {
         if (Run->Probe)
         {
@@ -120,10 +121,10 @@ void Prove(const TSharedRef<FRun>& Run, UMetaSoundSource& Sound, const TArray<in
             McpAudioHandlers::McpAudioLatentReply(Run->Self, Run->RequestId, Run->Action, [Run, Failed](UEngineWireSubsystem& Owner) { Fail(Owner, *Run, Failed, TEXT("RENDER_FAILED")); });
             return;
         }
-        Run->Out = MoveTemp(Rendered);
+        Run->Out = Output;
         Async(EAsyncExecution::ThreadPool, [Run]()
         {
-            EndProve(Run->Spec, Run->Written, Run->Hours, Run->Proving, MoveTemp(Run->Out));
+            EndProve(Run->Spec, Run->Written, Run->Hours, Run->Proving, MoveTemp(Run->Out->Rendered));
             AsyncTask(ENamedThreads::GameThread, [Run]()
             {
                 McpAudioHandlers::McpAudioLatentReply(Run->Self, Run->RequestId, Run->Action, [Run](UEngineWireSubsystem& Owner)
