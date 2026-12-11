@@ -112,15 +112,15 @@ McpFrameShot::FLens LensOf(AActor& Camera)
 McpFrameShot::FLens LensAt(ULevelSequence& Sequence, AActor& Camera, FFrameTime Time)
 {
     double Keyed = 0.0;
-    const bool bCine = Camera.FindComponentByClass<UCineCameraComponent>() != nullptr;
-    const FName Property = bCine ? GET_MEMBER_NAME_CHECKED(UCineCameraComponent, CurrentFocalLength) : GET_MEMBER_NAME_CHECKED(UCameraComponent, FieldOfView);
+    const UCineCameraComponent* Cine = Camera.FindComponentByClass<UCineCameraComponent>();
+    const FName Property = Cine ? GET_MEMBER_NAME_CHECKED(UCineCameraComponent, CurrentFocalLength) : GET_MEMBER_NAME_CHECKED(UCameraComponent, FieldOfView);
     if (!McpAutoEdit::KeyedFloatAt(Sequence, Camera, Property, Time, Keyed) || Keyed <= 0.0)
     {
         return LensOf(Camera);
     }
-    if (bCine)
+    if (Cine) // the keyed length held to the lens's range, as playback holds it
     {
-        return CineLens(Keyed, &Camera);
+        return CineLens(McpAutoEdit::PlayedFocalLength(Cine->LensSettings, Keyed), &Camera);
     }
     McpFrameShot::FLens Out = LensOf(Camera); // the keyed field of view across, the frame's shape kept
     const double Aspect = Out.TanHalfH / FMath::Max(Out.TanHalfV, 1e-6);
@@ -161,13 +161,18 @@ FCheck CheckCamera(const FScene& Scene, ULevelSequence& Sequence, AActor& Camera
     FCheckModel Model;
     Model.Frames = Frames.Num();
     Model.Drift = Drift;
+    for (int32 Index = 1; Index < Frames.Num(); ++Index) // a gap between cuts still plays: the drift moves on through it
+    {
+        Model.Steps.Add(static_cast<int32>(FMath::Min<int64>(Frames[Index] - Frames[Index - 1], 2 * MaxDrift + 1)));
+    }
     const int64 First = Frames.Num() > 0 ? Frames[0] : 0, Last = Frames.Num() > 0 ? Frames.Last() : 0;
-    // The camera and its lens as the sequence plays them at the frame; the subjects Drift frames off, within the frames.
+    // The camera, its lens and what else the sequence moves as it plays them at the frame; the subjects Drift frames off,
+    // within the frames.
     Model.Judge = [&, First, Last](int32 Index, int32 DriftNow) {
         const FFrameTime Time = TimeOf(Frames[Index]);
         const FTransform View = ViewAt(Sequence, Camera, Time);
         const int64 SubjectFrame = FMath::Clamp<int64>(Frames[Index] + DriftNow, First, Last);
-        return Scene.Judge(View.GetLocation(), View.GetRotation(), LensAt(Sequence, Camera, Time), TimeOf(SubjectFrame));
+        return Scene.Judge(View.GetLocation(), View.GetRotation(), LensAt(Sequence, Camera, Time), TimeOf(SubjectFrame), Time);
     };
     FCheck Out = Check(Model);
     for (FTraceStep& Step : Out.Trace)

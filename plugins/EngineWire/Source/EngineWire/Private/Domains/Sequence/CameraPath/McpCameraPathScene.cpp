@@ -4,6 +4,7 @@
 #include "Domains/Sequence/CameraPath/McpCameraPathScene.h"
 
 #include "CineCameraComponent.h"
+#include "Components/MeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Domains/ControlActor/Placement/McpPlacementMount.h"
 #include "Engine/StaticMeshActor.h"
@@ -12,6 +13,7 @@
 #include "LevelSequence.h"
 #include "MovieScene.h"
 #if MCP_HAS_FULL_GEOMETRY_SCRIPT
+#include "Components/DynamicMeshComponent.h"
 #include "Domains/Geometry/Spatial/McpSpatialMeshes.h"
 #endif
 
@@ -70,24 +72,39 @@ FScene::FScene(UWorld& InWorld, ULevelSequence& InSequence, AActor& A, AActor& B
         Params.AddIgnoredActor(Actor);
         Skipped.Add(Actor);
     }
+    FindMoved();
 }
 
 FScene::~FScene() = default;
 
 int32 FScene::BuildClearance(const FBox& Region)
 {
+    TArray<FString> Why;
+    MeasureMoved(Region, Why);
 #if MCP_HAS_FULL_GEOMETRY_SCRIPT
     TArray<TPair<double, AActor*>> Near;
+    TArray<FString> Undrawn; // drawn geometry neither read as a mesh nor solid to the sphere: nothing measures it
     for (TActorIterator<AActor> It(&World); It; ++It)
     {
         AActor* Actor = *It;
-        if (!Actor || Skipped.Contains(Actor) || !Actor->FindComponentByClass<UStaticMeshComponent>())
+        // What is drawn, not what collides: a mesh with no collision is just what the sphere of the clearance misses.
+        const FBox Bounds = Actor && !Skipped.Contains(Actor) ? McpPlacement::DrawnBounds(*Actor) : FBox(ForceInit);
+        if (!Bounds.IsValid || !Bounds.Intersect(Region))
         {
             continue;
         }
-        // What is drawn, not what collides: a mesh with no collision is just what the sphere of the clearance misses.
-        const FBox Bounds = McpPlacement::DrawnBounds(*Actor);
-        if (Bounds.IsValid && Bounds.Intersect(Region))
+        bool bRead = false;
+        TInlineComponentArray<UMeshComponent*> Parts(Actor);
+        for (const UMeshComponent* Part : Parts)
+        {
+            const bool bMesh = Part->IsA<UStaticMeshComponent>() || Part->IsA<UDynamicMeshComponent>();
+            bRead |= bMesh;
+            if (!bMesh && McpPlacement::IsDrawnPart(Part) && !(Part->IsQueryCollisionEnabled() && Part->GetCollisionResponseToChannel(ECC_Camera) != ECR_Ignore))
+            {
+                Undrawn.AddUnique(FString::Printf(TEXT("%s (%s)"), *Actor->GetActorLabel(), *Part->GetClass()->GetName()));
+            }
+        }
+        if (bRead)
         {
             Near.Add({FVector::DistSquared(Region.GetCenter(), Bounds.GetCenter()), Actor});
         }
@@ -108,7 +125,6 @@ int32 FScene::BuildClearance(const FBox& Region)
             Unread.Add(FString::Printf(TEXT("%s (%s)"), *Near[Tried].Value->GetActorLabel(), *Error));
         }
     }
-    TArray<FString> Why;
     if (Tried < Near.Num())
     {
         Why.Add(FString::Printf(TEXT("only the nearest %d of the %d meshes near the path were measured"), Tried, Near.Num()));
@@ -117,10 +133,15 @@ int32 FScene::BuildClearance(const FBox& Region)
     {
         Why.Add(FString::Printf(TEXT("%d mesh(es) near the path could not be read: %s"), Unread.Num(), *FString::Join(Unread, TEXT(", "))));
     }
+    if (Undrawn.Num() > 0)
+    {
+        Why.Add(FString::Printf(TEXT("drawn near the path without collision and not as a static or dynamic mesh, so not measured: %s"), *FString::Join(Undrawn, TEXT(", "))));
+    }
     NotMeasured = FString::Join(Why, TEXT("; "));
     return Meshes.Num();
 #else
-    NotMeasured = TEXT("this build has no Geometry Script plugin, so the rendered surfaces of meshes without collision are not measured");
+    Why.Insert(TEXT("this build has no Geometry Script plugin, so the rendered surfaces of meshes without collision are not measured"), 0);
+    NotMeasured = FString::Join(Why, TEXT("; "));
     return 0;
 #endif
 }
@@ -142,7 +163,7 @@ void FScene::SubjectsAt(FFrameTime Time, FVector& OutA, FVector& OutB) const
     OutB = Coverage.BoxAt(1, Time).GetCenter();
 }
 
-double FScene::Clearance(const FVector& Location, FFrameTime Time) const
+double FScene::Clearance(const FVector& Location, FFrameTime Time, const FPoses& Poses) const
 {
     double Nearest = TNumericLimits<double>::Max();
 #if MCP_HAS_FULL_GEOMETRY_SCRIPT
@@ -166,10 +187,10 @@ double FScene::Clearance(const FVector& Location, FFrameTime Time) const
     {
         Nearest = FMath::Min(Nearest, BoxDistance(Coverage.BoxAt(S, Time), Location));
     }
-    return Nearest;
+    return FMath::Min(Nearest, MovedClearance(Location, Poses));
 }
 
-double FScene::Hidden(const FVector& Camera, int32 Subject, FFrameTime Time) const
+double FScene::Hidden(const FVector& Camera, int32 Subject, FFrameTime Time, const FPoses& Poses) const
 {
     const FBox Box = Coverage.BoxAt(Subject, Time);
     const FBox Other = Coverage.BoxAt(1 - Subject, Time);
@@ -186,16 +207,17 @@ double FScene::Hidden(const FVector& Camera, int32 Subject, FFrameTime Time) con
             const FVector Point = Centre + Side * (Column * Reach(Side)) + Rise * (Row * Reach(Rise));
             FHitResult Hit;
             const bool bByOther = FMath::LineBoxIntersection(Other, Camera, Point, Point - Camera);
-            Blocked += bByOther || World.LineTraceSingleByChannel(Hit, Camera, Point, ECC_Visibility, Params) ? 1 : 0;
+            Blocked += bByOther || World.LineTraceSingleByChannel(Hit, Camera, Point, ECC_Visibility, Params) || MovedBlocks(Camera, Point, Poses) ? 1 : 0;
         }
     }
     return Blocked / 9.0;
 }
 
-FVerdict FScene::Judge(const FVector& Location, const FQuat& Rotation, const McpFrameShot::FLens& Lens, FFrameTime Time) const
+FVerdict FScene::Judge(const FVector& Location, const FQuat& Rotation, const McpFrameShot::FLens& Lens, FFrameTime Time, FFrameTime SceneTime) const
 {
     FVerdict Out;
-    Out.Clearance = Clearance(Location, Time);
+    const FPoses Poses = PosesAt(SceneTime);
+    Out.Clearance = Clearance(Location, Time, Poses);
     if (Out.Clearance < Limits.Clearance)
     {
         Out.bSafe = false;
@@ -219,7 +241,7 @@ FVerdict FScene::Judge(const FVector& Location, const FQuat& Rotation, const Mcp
     }
     for (int32 S = 0; S < 2; ++S)
     {
-        const double Share = Hidden(Location, S, Time);
+        const double Share = Hidden(Location, S, Time, Poses);
         Out.Occluded = FMath::Max(Out.Occluded, Share);
         if (Share > Limits.MaxOccluded)
         {

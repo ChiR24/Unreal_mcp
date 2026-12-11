@@ -99,6 +99,9 @@ struct FCheckModel
 {
     int32 Frames = 0;
     int32 Drift = 0; // frames the subjects may run early or late
+    /** The display frames from each judged frame to the next (one each when empty): across a gap between cuts the drift
+     *  goes on changing by a frame a frame, though only the frames either side are judged. */
+    TArray<int32> Steps;
     int32 MaxStates = 1 << 20; // the search stops here, unfinished (bExhausted false)
     /** The camera judged at Frame with the subjects at frame Frame + Drift (clamped into the range). */
     TFunction<FVerdict(int32 Frame, int32 Drift)> Judge;

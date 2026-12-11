@@ -115,6 +115,12 @@ bool FMcpCameraPathTest::RunTest(const FString&)
             return V;
         };
         TestTrue(TEXT("two frames of drift cannot be reached by frame 1 (one a frame): safe"), Check(Model).bSafe);
+        // Judged frames 100 apart (a gap between two cuts): the drift goes on moving through the frames played between.
+        Model.Steps.Init(1, 19);
+        Model.Steps[0] = 100;
+        const FCheck Gap = Check(Model);
+        TestTrue(TEXT("across a 100-frame gap two frames of drift are reached"), !Gap.bSafe && Gap.Trace.Num() == 2 && Gap.Trace.Last().Drift == 2);
+        Model.Steps.Reset();
         // A search stopped at its limit before the frame that fails has no witness, and is no proof either.
         Model.Judge = [](int32 Frame, int32) {
             FVerdict V;

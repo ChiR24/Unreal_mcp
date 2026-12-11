@@ -135,7 +135,7 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
     FWorld World;
     World.Subjects = [&Scene](double Seconds, FVector& OutA, FVector& OutB) { Scene.SubjectsAt(Scene.TimeAt(Seconds), OutA, OutB); };
     World.Judge = [&Scene, &Problem](const FVector& Location, const FQuat& Rotation, double Seconds) {
-        return Scene.Judge(Location, Rotation, Problem.Lens, Scene.TimeAt(Seconds));
+        return Scene.Judge(Location, Rotation, Problem.Lens, Scene.TimeAt(Seconds), Scene.TimeAt(Seconds));
     };
     const FPath Path = Plan(World, Problem);
     TSharedPtr<FJsonObject> Solver = MakeShared<FJsonObject>();
