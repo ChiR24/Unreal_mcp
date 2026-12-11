@@ -253,10 +253,7 @@ FRouteResult HiddenRoute(UWorld &World, const TArray<FGuard> &Guards, const FVec
         Out.Closest = Grid.Points[It.GetIndex()];
       }
     }
-    Out.Note = Out.bTimedOut     ? FString::Printf(TEXT("the search ran out of its %.1f s budget"), Player.BudgetSeconds)
-               : Out.bStartSeen  ? FString(TEXT("a guard sees the start"))
-               : Out.bHorizonCut ? FString::Printf(TEXT("no hidden route within the %.1f s searched, short of the %.1f s horizon (the area holds too many cells for more): give a larger cell"), Out.HorizonSeconds, Player.Horizon)
-                                 : FString(TEXT("no hidden route within the horizon"));
+    Out.Note = Out.bTimedOut ? FString::Printf(TEXT("the search ran out of its %.1f s budget"), Player.BudgetSeconds) : Out.bStartSeen ? TEXT("a guard sees the start") : !Out.bHorizonCut ? TEXT("no hidden route within the horizon") : FString::Printf(TEXT("no hidden route within the horizon searched, %.1f s, short of the %.1f s asked (the area holds too many cells for more): give a larger cell"), Out.HorizonSeconds, Player.Horizon);
     return Out;
   }
   TArray<FVector> Path; // one point per step
