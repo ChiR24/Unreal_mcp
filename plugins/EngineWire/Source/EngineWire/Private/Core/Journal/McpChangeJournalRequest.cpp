@@ -1,7 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// The journal's request window: the request being served (BeginRequest/EndRequest, nested calls counted), and what
-// that request itself touched (TouchedBy), for the reply funnel's write contracts.
+// What the request being served itself touched (TouchedBy), for the reply funnel's write contracts. BeginRequest
+// (McpChangeJournalClients.cpp) starts its record.
 
 #include "Core/Journal/McpChangeJournal.h"
 
@@ -9,28 +9,6 @@
 
 namespace McpChangeJournal
 {
-void BeginRequest(const FString& RequestId, const FString& Action)
-{
-    FJournalState& State = JournalState();
-    if (State.RequestDepth++ == 0)
-    {
-        State.RequestId = RequestId;
-        State.Action = Action;
-        State.WarnUntil = State.Seq;
-        State.RequestEvents.Reset();
-    }
-}
-
-void EndRequest()
-{
-    FJournalState& State = JournalState();
-    if (State.RequestDepth > 0 && --State.RequestDepth == 0)
-    {
-        State.RequestId.Reset();
-        State.Action.Reset();
-    }
-}
-
 void TouchedBy(const FString& RequestId, TArray<FRequestTouch>& OutTouches)
 {
     const FJournalState& State = JournalState();
