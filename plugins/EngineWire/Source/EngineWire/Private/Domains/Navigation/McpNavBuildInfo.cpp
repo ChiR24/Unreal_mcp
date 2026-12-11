@@ -25,9 +25,28 @@ constexpr uint8 NavOtherRefusingLocks = static_cast<uint8>(NavBuildRefusingLocks
 // still compiling holds it longer. Past this the lock is not lifting (assets keep compiling), and the caller is told so.
 constexpr double NavPostLoadWaitSeconds = 60.0;
 
+// Build() returns at once, with a log warning only, with nowhere to build: refused instead, true once sent.
+bool RefuseWithoutNavBounds(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FMcpBridgeWebSocket>& Socket,
+    UNavigationSystemV1& NavSys)
+{
+    if (NavSys.IsThereAnywhereToBuildNavigation())
+    {
+        return false;
+    }
+    Self->SendAutomationError(Socket, RequestId,
+        TEXT("There is nowhere to build navigation: the level has no NavMeshBoundsVolume. Add one (manage_level_structure create_nav_mesh_bounds_volume), then rebuild."),
+        TEXT("NO_NAV_BOUNDS"));
+    return true;
+}
+
 void NavBuildAndReply(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FMcpBridgeWebSocket>& Socket,
     UNavigationSystemV1& NavSys, double WaitedSeconds)
 {
+    // Checked again here: the last bounds volume may have been deleted while a rebuild waited for the load lock.
+    if (RefuseWithoutNavBounds(Self, RequestId, Socket, NavSys))
+    {
+        return;
+    }
     // Build() blocks until every nav data is built.
     NavSys.Build();
     const bool bHasNavMesh = Cast<ARecastNavMesh>(NavSys.GetDefaultNavDataInstance()) != nullptr;
@@ -125,11 +144,8 @@ bool HandleRebuildNavigation(
     }
 
     // Build() returns at once, with a log warning only, with nowhere to build or under a refusing lock.
-    if (!NavSys->IsThereAnywhereToBuildNavigation())
+    if (RefuseWithoutNavBounds(Self, RequestId, Socket, *NavSys))
     {
-        Self->SendAutomationError(Socket, RequestId,
-            TEXT("There is nowhere to build navigation: the level has no NavMeshBoundsVolume. Add one (manage_level_structure create_nav_mesh_bounds_volume), then rebuild."),
-            TEXT("NO_NAV_BOUNDS"));
         return true;
     }
     if (NavSys->IsNavigationBuildingLocked(NavOtherRefusingLocks))
