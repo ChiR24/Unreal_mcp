@@ -110,14 +110,17 @@ UWorld* McpAudioOwnLevelOrReply(UEngineWireSubsystem* Self, TSharedPtr<FMcpBridg
 	{
 		return nullptr;
 	}
-	// The request names a folder or a prefix, never the level: the level the editor shows is checked here.
-	const ULevel* const Levels[] = {World->PersistentLevel, World->GetCurrentLevel()};
+	// The request names a folder or a prefix, never a level, so every level of the world is checked here: these handlers
+	// read the whole world (its actors by tag, its collision by trace, as the editor's actor iterator walks it, level by
+	// level), a loaded sublevel's as much as the open level's, and place their own actors in the current level.
+	TArray<ULevel*> Levels = World->GetLevels();
+	Levels.AddUnique(World->GetCurrentLevel());
 	for (const ULevel* Level : Levels)
 	{
 		if (Level && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Level))
 		{
-			Self->SendAutomationError(RequestingSocket, RequestId, FString::Printf(TEXT("The open level %s is outside this caller's paths. Nothing was read or changed."), *Level->GetOutermost()->GetName()),
-				TEXT("PATH_NOT_PERMITTED"));
+			Self->SendAutomationError(RequestingSocket, RequestId, FString::Printf(TEXT("The %s %s is outside this caller's paths. Nothing was read or changed."),
+				Level == World->PersistentLevel ? TEXT("open level") : TEXT("loaded sublevel"), *Level->GetOutermost()->GetName()), TEXT("PATH_NOT_PERMITTED"));
 			return nullptr;
 		}
 	}

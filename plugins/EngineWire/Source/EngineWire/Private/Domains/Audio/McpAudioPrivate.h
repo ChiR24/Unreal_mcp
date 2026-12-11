@@ -65,8 +65,8 @@ USoundBase* LoadSoundOrReply(UEngineWireSubsystem* Self, TSharedPtr<FMcpBridgeWe
 UWorld* McpAudioEditorWorldOrReply(UEngineWireSubsystem* Self, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket,
                                    const FString& RequestId);
 // McpAudioEditorWorldOrReply for a handler that reads the open level or places its own actors in it: also null after
-// a PATH_NOT_PERMITTED reply when the open level, or the current level new actors go to, is outside a path-restricted
-// caller's paths.
+// a PATH_NOT_PERMITTED reply when any level of the world is outside a path-restricted caller's paths (the open level,
+// the current level new actors go to, or a loaded sublevel, whose actors and collision the handler's queries reach).
 UWorld* McpAudioOwnLevelOrReply(UEngineWireSubsystem* Self, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket, const FString& RequestId);
 // Work that answers RequestId after its handler returned (an offline render ended, McpMetaSoundRender): run in the
 // request's brackets (UEngineWireSubsystem::RunLatentReply), so the reply carries what a direct one does; nothing runs
