@@ -127,6 +127,7 @@ Each builder writes its result; most also answer the verdict of the matching aud
 - **Blueprints**: graph code round-trips more node kinds (a pure cast read twice stays inline, an array `Get` keeps its own node, typed object, Boolean and byte compares read as `==` and `!=`, a null check writes an object compare, a Create Event keeps the function it binds, and a Select of literals takes the type of the pin it feeds), an event also goes by its function name (`ReceiveHit`) and `get_blueprint` lists each event's `entry`, a read by `entry` takes only the event of that whole name, a node's id is the same in a read of one graph or entry as in a whole read, a For Loop with Break kept by its id stays one, a refused graph-code write takes off the pins it grew on the nodes it kept and puts a variable node's target back, menu ids no longer depend on the editor language (#717), node, event and function adds reuse or refuse instead of duplicating, `add_variable` refuses a name a widget or component already holds, an empty variable default clears the variable, duplicating a Blueprint whose Math Expression ends in `{` no longer hangs the editor, and `lint_blueprint` `tick_heavy` names only what Tick or Update Animation runs on every frame.
 - **Every domain**: geometry, landscape, foliage, materials, Niagara, animation, physics, audio, navigation, AI, widgets, sequences, lighting, levels, networking and source control each got fixes checked against the code, many refusing a bad input before anything changes, as one undo step; an editor started with `-nullrhi` builds LODs, opens asset editors and writes heightmaps instead of answering success with nothing done, says when a landscape's edit layers were left unmerged (`terrainMerged: false`), and refuses `create_thumbnail` (`NO_RENDERER`).
 - **Packed levels**: `create_packed_level_actor` repacks an existing Blueprint, which it always refused (`NOTHING_TO_PACK`) after a dialog, and no longer opens the Content Drawer, which kept the editor from ticking its level and Play until a frame was painted, for good in an editor that never paints; it and `create_level_instance` refuse a `levelAssetPath` that holds another kind of asset (`LEVEL_NOT_FOUND`).
+- **Imports**: `import` puts everything a file makes in the destination folder, where Interchange's glTF pipeline added a folder for the scene and one per asset type, so the mesh missed its destination and a second import replaced the first without `overwrite`; what the assets an import saves refer to is checked once all of them are saved, so the mesh no longer warns that the material it uses was never saved.
 - **Search**: folded families no longer match word by word, and `line trace hit` finds `raycast_world` first.
 
 </details>
@@ -166,10 +167,10 @@ Each builder writes its result; most also answer the verdict of the matching aud
 | Metric | Count |
 |--------|-------|
 | Diff range | `v0.6.1-beta-b..dev` |
-| Commits | 726 (566 without merge commits) |
-| Files changed | 4,565 (4,241 hand-written, not counting generated files, vendored third-party source or the search model files) |
-| Insertions / deletions | 495,256 / 239,247 (hand-written: 308,305 / 57,057; vendored clingo and Manifold: 152,503 / 0; search model files: 30,797 / 0; generated files: 3,651 / 182,190, nearly all of it the TypeScript registry that is no longer tracked) |
-| Hand-written C++ in the plugins | 238,153 / 37,620 in 3,201 files, plus 27,097 / 279 in 307 C++ test files |
+| Commits | 729 (567 without merge commits) |
+| Files changed | 4,567 (4,243 hand-written, not counting generated files, vendored third-party source or the search model files) |
+| Insertions / deletions | 495,448 / 239,247 (hand-written: 308,497 / 57,057; vendored clingo and Manifold: 152,503 / 0; search model files: 30,797 / 0; generated files: 3,651 / 182,190, nearly all of it the TypeScript registry that is no longer tracked) |
+| Hand-written C++ in the plugins | 238,282 / 37,620 in 3,203 files, plus 27,156 / 279 in 307 C++ test files |
 | Capability records | 749 (was 489; 261 new, 1 folded into another) |
 | Callable `{tool, action}` pairs | 1,932 (was 1,658) |
 | C++ domain directories | 55 in the core module, 11 in the domain packs |
