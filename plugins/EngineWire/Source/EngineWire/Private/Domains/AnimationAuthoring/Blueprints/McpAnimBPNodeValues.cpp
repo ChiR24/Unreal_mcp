@@ -1,5 +1,6 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Domains/AnimationAuthoring/McpAnimSupport.h"
+#include "UObject/TextProperty.h"
 
 namespace McpAnimationAuthoring {
 
@@ -83,6 +84,27 @@ TSharedPtr<FJsonObject> HandleBlueprintNodeValueActions(const FString& SubAction
                 ANIM_ERROR_RESPONSE(FString::Printf(TEXT("Failed to set property: %s"), *SetError), TEXT("PROPERTY_SET_FAILED"));
             }
             MCP_PROPERTY_EXPORT_TEXT(Property, Stored, Property->ContainerPtrToValuePtr<void>(Container), nullptr, nullptr, PPF_None);
+            // A setting shown as a pin (a Two Way Blend's Alpha) is compiled from the pin's default while nothing feeds the
+            // pin: the compiler pushes that default over the struct member, so a struct write alone read back here and
+            // was gone after the next compile. The value goes to the pin in the pin's own text form (the one the engine
+            // fills a new pin from), through the schema's setter, which hands it back to the node; a pin that refuses it
+            // would put its old value back at the next compile, so that is an error and not a success. Object and text
+            // pins keep their default outside DefaultValue and are left to the struct (asset players have their setter).
+            const FStructProperty* NodeStruct = AnimNodeStructProperty(FoundNode);
+            const bool bValuePin = !CastField<FObjectPropertyBase>(Property) && !CastField<FTextProperty>(Property);
+            UEdGraphPin* Pin = bValuePin && NodeStruct && Container == NodeStruct->ContainerPtrToValuePtr<void>(FoundNode)
+                ? FoundNode->FindPin(Property->GetFName(), EGPD_Input) : nullptr;
+            FString PinValue;
+            if (Pin && Pin->LinkedTo.Num() == 0 && Pin->GetSchema() &&
+                FBlueprintEditorUtils::PropertyValueToString_Direct(Property, Property->ContainerPtrToValuePtr<uint8>(Container), PinValue))
+            {
+                Pin->GetSchema()->TrySetDefaultValue(*Pin, PinValue);
+                if (Pin->DefaultValue != PinValue)
+                {
+                    ANIM_ERROR_RESPONSE(FString::Printf(TEXT("'%s' is shown as a pin on '%s' and the pin did not take %s (it holds %s), so the next compile would put that back."),
+                        *Property->GetName(), *FoundNode->GetName(), *PinValue, *Pin->DefaultValue), TEXT("PROPERTY_SET_FAILED"));
+                }
+            }
         }
 
         FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(AnimBP);
