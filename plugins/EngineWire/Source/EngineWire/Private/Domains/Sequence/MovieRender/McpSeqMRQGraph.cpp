@@ -55,6 +55,22 @@ template <typename T> T *NewNode(UMovieGraphConfig &Graph, UClass *Class = T::St
   return Cast<T>(Graph.CreateNodeByClass(Class));
 }
 
+#if MCP_HAS_MOVIE_GRAPH_CVAR_LIST
+// The entry's typed value, set through the node's setter so its pins and dynamic properties follow.
+bool SetCVar(UMovieGraphSetCVarValueNode &Node, const FMoviePipelineConsoleVariableEntry &Entry) {
+  switch (Entry.ValueType) {
+  case EMoviePipelineConsoleVariableType::Int:
+    return Node.SetConsoleVariableInt(Entry.Name, Entry.IntValue);
+  case EMoviePipelineConsoleVariableType::Bool:
+    return Node.SetConsoleVariableBool(Entry.Name, Entry.bBoolValue);
+  case EMoviePipelineConsoleVariableType::String:
+    return Node.SetConsoleVariableString(Entry.Name, Entry.StringValue);
+  default:
+    return Node.SetConsoleVariableFloat(Entry.Name, Entry.Value);
+  }
+}
+#endif
+
 } // namespace
 
 bool IsCompiledGraphJob(UMoviePipelineExecutorJob *Job) {
@@ -168,10 +184,21 @@ bool CompileRenderGraph(UMoviePipelineExecutorJob *Job, FString &OutMessage, FSt
     } else if (const UMoviePipelineConsoleVariableSetting *CVars = Cast<UMoviePipelineConsoleVariableSetting>(Setting)) {
       if (!CVars->StartConsoleCommands.IsEmpty() || !CVars->EndConsoleCommands.IsEmpty())
         Unsupported.Add(TEXT("start and end console commands"));
+#if MCP_HAS_MOVIE_GRAPH_CVAR_LIST
+      UMovieGraphSetCVarValueNode *Set = nullptr; // one node lists every console variable, each with its type
+#endif
       for (const FMoviePipelineConsoleVariableEntry &Entry : CVars->GetConsoleVariables()) {
         if (!Entry.bIsEnabled)
           continue;
-#if MCP_HAS_MOVIE_GRAPH_SET_CVAR_NODE
+#if MCP_HAS_MOVIE_GRAPH_CVAR_LIST
+        if (!Set) {
+          Set = NewNode<UMovieGraphSetCVarValueNode>(*Graph);
+          if (Set)
+            GlobalNodes.Add(Set);
+        }
+        if (!Set || !SetCVar(*Set, Entry))
+          Unsupported.Add(FString::Printf(TEXT("console variable %s (not a name the render graph accepts)"), *Entry.Name));
+#elif MCP_HAS_MOVIE_GRAPH_SET_CVAR_NODE
         UMovieGraphSetCVarValueNode *Set = NewNode<UMovieGraphSetCVarValueNode>(*Graph);
         Set->bOverride_Name = Set->bOverride_Value = true;
         Set->Name = Entry.Name;

@@ -186,7 +186,7 @@ bool Judge(UMaterialInstanceConstant &Mi, const FMerl &Merl, const FSlab &Slab, 
   }
   Out.Ratio = SumModel > 0 ? SumEngine / SumModel : 0;
   if (!FramesDir.IsEmpty()) {
-    const FString Stem = FPaths::Combine(FramesDir, FString::Printf(TEXT("%s_%02d_"), *Merl.Name(), FMath::RoundToInt(Angle)));
+    const FString Stem = FPaths::Combine(FramesDir, FString::Printf(TEXT("%s_%02lld_"), *Merl.Name(), static_cast<int64>(FMath::RoundToInt(Angle))));
     FString NotWritten;
     if (!WritePfm(Stem + TEXT("engine.pfm"), Drawn, Frame, NotWritten) || !WritePfm(Stem + TEXT("measured.pfm"), Measured, Frame, NotWritten) ||
         !WritePfm(Stem + TEXT("model.pfm"), Model, Frame, NotWritten)) {
