@@ -60,32 +60,40 @@ bool HandleSoundscapeActions(UEngineWireSubsystem* Self, const FString& RequestI
         Payload->TryGetStringField(TEXT("folder"), Folder);
         Folder = Folder / Options.Prefix;
         // The emitters a rerun replaces must be the caller's to remove, and the layers' assets are written and saved
-        // before the level changes; the new emitters are placed before the old ones go, so a failure keeps the old.
+        // before the level changes; the new emitters are placed before the old ones go, so a failure keeps the old,
+        // playing through the assets as they were (FLayerAssets::PutBack).
         TArray<AActor*> Old;
         if (!McpAcousticPlace::OwnTagged(World, AAmbientSound::StaticClass(), McpSoundscape::SceneTag(Options.Prefix), Old, Error))
         {
             Self->SendAutomationError(Socket, RequestId, Error, TEXT("PATH_NOT_PERMITTED"));
             return true;
         }
-        TArray<USoundAttenuation*> Attenuations;
-        TArray<USoundClass*> Classes;
+        McpSoundscape::FLayerAssets Layers;
         TArray<TSharedPtr<FJsonValue>> Assets, Placed;
-        if (!McpSoundscape::WriteLayers(Options, Folder, Attenuations, Classes, Assets, Error, Code))
+        if (!Layers.Write(Options, Folder, Assets, Error, Code))
         {
             Self->SendAutomationError(Socket, RequestId, Error, Code);
             return true;
         }
-        FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Soundscape")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
-        McpAcousticPlace::FReplacement Replacement(World, Old);
-        if (!McpSoundscape::Emit(World, Options, Placement, Attenuations, Classes, Replacement, Placed, Error))
+        bool bPlaced = false;
         {
-            Self->SendAutomationError(Socket, RequestId, Error, TEXT("SPAWN_FAILED"));
+            FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Soundscape")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
+            McpAcousticPlace::FReplacement Replacement(World, Old);
+            bPlaced = McpSoundscape::Emit(World, Options, Placement, Layers.Attenuations, Layers.Classes, Replacement, Placed, Error);
+            if (bPlaced)
+            {
+                Resp->SetNumberField(TEXT("removed"), Replacement.Commit());
+                Transaction.DescribeInto(Resp);
+            }
+        }
+        if (!bPlaced)
+        {
+            // The new emitters went with the replacement; the assets they would have played are put back after them.
+            Self->SendAutomationError(Socket, RequestId, Error + Layers.PutBack(), TEXT("SPAWN_FAILED"));
             return true;
         }
-        Resp->SetNumberField(TEXT("removed"), Replacement.Commit());
         Resp->SetArrayField(TEXT("emitters"), Placed);
         Resp->SetArrayField(TEXT("assets"), Assets);
-        Transaction.DescribeInto(Resp);
 
         TSharedPtr<FJsonObject> Solver = MakeShared<FJsonObject>();
         Solver->SetStringField(TEXT("status"), Placement.Status);

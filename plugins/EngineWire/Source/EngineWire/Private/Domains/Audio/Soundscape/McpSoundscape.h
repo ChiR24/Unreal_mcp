@@ -6,6 +6,7 @@
 #include "Sound/SoundAttenuation.h"
 
 class AActor;
+class UClass;
 class UWorld;
 class USoundBase;
 class USoundClass;
@@ -158,10 +159,33 @@ FName SceneTag(const FString& Prefix);
 TArray<FVoice> ReadVoices(UWorld* World, const FOptions& Options, TArray<FString>& OutNotes);
 
 /** Each layer's attenuation under Folder, and its sound class where the sound's own disagrees with whether the Audio
- *  Volumes apply: every output checked, then written and saved; false with OutError and OutCode (SAVE_FAILED when one
- *  could not be saved) before the level is touched. */
-bool WriteLayers(const FOptions& Options, const FString& Folder, TArray<USoundAttenuation*>& OutAttenuations, TArray<USoundClass*>& OutClasses,
-                 TArray<TSharedPtr<FJsonValue>>& OutAssets, FString& OutError, FString& OutCode);
+ *  Volumes apply. A recompile writes into the assets an earlier one left, which that compile's emitters play through
+ *  until the new ones stand, so what each held is kept until the call ends. */
+class FLayerAssets
+{
+public:
+    /** Every output checked, then written and saved; false with OutError and OutCode (SAVE_FAILED when one could not be
+     *  saved), everything put back (PutBack), before the level is touched. */
+    bool Write(const FOptions& Options, const FString& Folder, TArray<TSharedPtr<FJsonValue>>& OutAssets, FString& OutError, FString& OutCode);
+    /** After a refusal part way: each asset an earlier compile left holds what it held again (saved again where this
+     *  call saved it), and each this call made is deleted. What the reply says of it. */
+    FString PutBack();
+
+    TArray<USoundAttenuation*> Attenuations; // per layer
+    TArray<USoundClass*> Classes;            // per layer; null where the sound's own class decides
+
+private:
+    struct FKept
+    {
+        UObject* Asset = nullptr;
+        bool bExisted = false, bWasDirty = false, bSaved = false;
+        FSoundAttenuationSettings Attenuation;
+        bool bAmbientVolumes = false;
+        USoundClass* Parent = nullptr;
+    };
+    bool Check(UClass* Kind, const FString& Path, FString& OutError, FString& OutCode);
+    TArray<FKept> Kept; // in the order the outputs are written: each layer's attenuation, then its class
+};
 
 /** The placement's voices as Ambient Sounds tagged with the prefix and their layer, each added to Replacement as it is
  *  placed; false with OutError when one cannot be spawned. */
