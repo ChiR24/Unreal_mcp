@@ -4,6 +4,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Domains/Sequence/Coverage/McpCoverageScene.h"
+#include "Domains/Sequence/Planner/McpAutoEditPose.h"
 #include "Foundation/Solvers/CpSat/McpCpSat.h"
 #include "Misc/AutomationTest.h"
 
@@ -29,6 +30,15 @@ bool FMcpCoverageSolveTest::RunTest(const FString&)
     TestTrue(TEXT("a beat starts on its first tick"), BeatTimeAt(Beat, 0.0) == FFrameTime(FFrameNumber(0)));
     TestTrue(TEXT("a beat's middle is half way from its start to its end"), BeatTimeAt(Beat, 0.5) == FFrameTime(FFrameNumber(12)));
     TestTrue(TEXT("a beat ends on the tick before the next one starts"), BeatTimeAt(Beat, 1.0) == FFrameTime(FFrameNumber(23)));
+    // A display frame plays in a tick range when its own tick lies in it: at 24000 ticks a second and 24 fps a frame is
+    // 1000 ticks, so [0, 1000) plays frame 0 alone, [10, 30) none and [500, 2500) frames 1 and 2.
+    using McpAutoEdit::ShownFrom;
+    const FFrameRate Ticks(24000, 1), Display(24, 1);
+    TestEqual(TEXT("a range from a frame's own tick plays it"), ShownFrom(FFrameNumber(0), Ticks, Display), int64(0));
+    TestEqual(TEXT("and stops before the next frame's tick"), ShownFrom(FFrameNumber(1000), Ticks, Display), int64(1));
+    TestEqual(TEXT("a range between two frames' ticks plays none"), ShownFrom(FFrameNumber(30), Ticks, Display) - ShownFrom(FFrameNumber(10), Ticks, Display), int64(0));
+    TestEqual(TEXT("a range from half a frame plays from the next whole one"), ShownFrom(FFrameNumber(500), Ticks, Display), int64(1));
+    TestEqual(TEXT("up to the frame whose tick its end passes"), ShownFrom(FFrameNumber(2500), Ticks, Display), int64(3));
     const auto Solve = [&](const FCoverModel& Model, FCoverPlan& Plan, FString& Code) { return SolveCover(Model, Plan, Code, Why); };
     FString Code;
     {
