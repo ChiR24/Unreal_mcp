@@ -207,6 +207,21 @@ inline TArray<AActor *> McpActorsBelow(const AActor *Actor) {
   return Below;
 }
 
+// The actors attached below any of Actors that lie outside the paths the caller may change, by
+// reference, each once: set_visibility passes the visibility on to them, so a caller who may not
+// change them may not set it.
+inline TArray<FString> McpActorsBelowOutside(const TArray<AActor *> &Actors) {
+  TArray<FString> Outside;
+  for (const AActor *Actor : Actors) {
+    for (const AActor *Below : McpActorsBelow(Actor)) {
+      if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Below)) {
+        Outside.AddUnique(McpActorRef(Below));
+      }
+    }
+  }
+  return Outside;
+}
+
 // set_visibility, one actor: its own flags, then every scene component's. Not only the primitive
 // ones: a light is a scene component, and the editor's world (its viewports and scene captures)
 // draws what is hidden in game, so a light hidden by its actor's flag alone still lit the level.
