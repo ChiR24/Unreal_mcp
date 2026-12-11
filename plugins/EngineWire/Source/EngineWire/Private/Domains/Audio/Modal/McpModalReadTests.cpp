@@ -144,7 +144,7 @@ bool FMcpModalUnplayableTest::RunTest(const FString& Parameters)
     Target.Amplitude = 1.0;
     Bank.Targets.Add(Target);
     FString Error;
-    TestFalse(TEXT("a 0.1 ms ring is refused"), McpModalSynth::Calibrate(Bank, Error));
+    TestFalse(TEXT("a 0.1 ms ring is refused"), McpModalSynth::Calibrate(Bank, &Error));
     TestTrue(TEXT("naming the mode: ") + Error, Error.Contains(TEXT("1000.0 Hz")));
     return true;
 }

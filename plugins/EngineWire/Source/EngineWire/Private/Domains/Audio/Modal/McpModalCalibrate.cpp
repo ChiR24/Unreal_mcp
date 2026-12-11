@@ -61,7 +61,7 @@ double PulseSpectrum(double Hz, double ContactS, double SampleRate, double Decay
     return FMath::Sqrt(Re * Re + Im * Im);
 }
 
-bool Calibrate(FBank& Bank, FString& OutError)
+bool Calibrate(FBank& Bank, FString* OutError)
 {
     Bank.Resonators.Reset();
     for (const FTarget& Target : Bank.Targets)
@@ -87,8 +87,11 @@ bool Calibrate(FBank& Bank, FString& OutError)
         // at the nearest one it can.
         if (!FMath::IsFinite(Decay) || FMath::Abs(Decay / Target.DecayPerS - 1.0) > 0.05)
         {
-            OutError = FString::Printf(TEXT("The engine's band pass cannot ring the %.1f Hz mode for its T60 of %.3f s (the nearest it rings is %.3f s)."), Target.Hz, Target.T60,
-                                       Decay > 0.0 && FMath::IsFinite(Decay) ? 6.907755278982137 / Decay : 0.0);
+            if (OutError)
+            {
+                *OutError = FString::Printf(TEXT("The engine's band pass cannot ring the %.1f Hz mode for its T60 of %.3f s (the nearest it rings is %.3f s)."), Target.Hz,
+                                            Target.T60, Decay > 0.0 && FMath::IsFinite(Decay) ? 6.907755278982137 / Decay : 0.0);
+            }
             return false;
         }
         Resonator.ImpulseAmplitude = Amplitude;
@@ -96,8 +99,11 @@ bool Calibrate(FBank& Bank, FString& OutError)
         const double Gain = Drive > 0.0 ? Target.Amplitude / Drive : 0.0;
         if (!FMath::IsFinite(Drive) || !FMath::IsFinite(Gain) || Gain <= 0.0 || Gain > TNumericLimits<float>::Max())
         {
-            OutError = FString::Printf(TEXT("The %.1f Hz mode (T60 %.4f s) gets no playable gain from a %.2f ms contact: it decays too fast for the pulse to drive it."),
-                                       Target.Hz, Target.T60, 1000.0 * Bank.ContactS);
+            if (OutError)
+            {
+                *OutError = FString::Printf(TEXT("The %.1f Hz mode (T60 %.4f s) gets no playable gain from a %.2f ms contact: it decays too fast for the pulse to drive it."),
+                                            Target.Hz, Target.T60, 1000.0 * Bank.ContactS);
+            }
             return false;
         }
         Resonator.Gain = float(Gain);

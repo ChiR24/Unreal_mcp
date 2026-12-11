@@ -83,7 +83,7 @@ bool FMcpModalResonatorTest::RunTest(const FString& Parameters)
         }
     }
     FString Error;
-    if (!TestTrue(FString::Printf(TEXT("calibrates (%s)"), *Error), McpModalSynth::Calibrate(Bank, Error)))
+    if (!TestTrue(FString::Printf(TEXT("calibrates (%s)"), *Error), McpModalSynth::Calibrate(Bank, &Error)))
     {
         return false;
     }

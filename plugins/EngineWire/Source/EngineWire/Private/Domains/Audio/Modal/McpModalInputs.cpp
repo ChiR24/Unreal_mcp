@@ -254,6 +254,6 @@ bool Derive(const FInputs& In, FDerived& Out, FString& OutError)
     {
         return false;
     }
-    return McpModalSynth::Calibrate(Out.Bank, OutError);
+    return McpModalSynth::Calibrate(Out.Bank, &OutError);
 }
 } // namespace McpModalSteps

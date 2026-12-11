@@ -60,10 +60,10 @@ struct FBank
 bool Model(const McpModalVoxels::FShape& Shape, const McpModalFem::FResult& Fem, const McpModalFem::FMaterial& Material, const FStrike& Strike,
            double MaxSeconds, double SampleRate, FBank& Out, FString& OutError);
 
-/** Bandwidths and gains on the engine's biquad, for an excitation that is the contact pulse of the bank; false with
- *  OutError when a mode cannot be played: the band pass cannot ring at its decay (within 5%, half what the decay rule allows), or the pulse leaves it no
- *  finite, nonzero gain. */
-bool Calibrate(FBank& Bank, FString& OutError);
+/** Bandwidths and gains on the engine's biquad, for an excitation that is the contact pulse of the bank; false when a
+ *  mode cannot be played (OutError, when given, says which): the band pass cannot ring at its decay (within 5%, half
+ *  what the decay rule allows), or the pulse leaves it no finite, nonzero gain. */
+bool Calibrate(FBank& Bank, FString* OutError = nullptr);
 
 /** The ring a triangle pulse of the contact time leaves on a mode decaying at DecayPerS, per unit impulse ring. */
 double PulseSpectrum(double Hz, double ContactS, double SampleRate, double DecayPerS);
