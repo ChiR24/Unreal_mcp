@@ -101,11 +101,13 @@ bool HandleCreateRenderJob(UEngineWireSubsystem *Subsystem,
   }
   // A note when the start frame had to move off the sequence's first frame: said in the receipt, as configure does.
   const FString Note = Message;
-  if (GetJsonBoolField(Payload, TEXT("renderGraph"), false) && !CompileRenderGraph(Job, Message, Code)) {
+  // The limits read the job's own settings, not its graph: judged before the graph is compiled and saved, so a job
+  // over them leaves no graph to take back.
+  if (!ValidateQueueResourceLimits(Queue, Message, Code)) {
     RollBackJob();
     return SendError(Subsystem, RequestId, Socket, Message, Code), true;
   }
-  if (!ValidateQueueResourceLimits(Queue, Message, Code)) {
+  if (GetJsonBoolField(Payload, TEXT("renderGraph"), false) && !CompileRenderGraph(Job, Message, Code)) {
     RollBackJob();
     return SendError(Subsystem, RequestId, Socket, Message, Code), true;
   }
