@@ -60,10 +60,11 @@ TSharedPtr<FStaged> Write(const TSharedPtr<FJsonObject>& Payload, FString& OutSo
     {
         return Refuse(TEXT("sourceData is empty: send the file's bytes as base64."), TEXT("INVALID_ARGUMENT"));
     }
+    // The code the schema's maxLength refuses it with through /mcp, so every door answers it alike.
     if (static_cast<int64>(Data.Len()) / 4 * 3 > MaxBytes)
     {
         return Refuse(FString::Printf(TEXT("sourceData holds over %lld MB; put a file this large inside the project folder and pass sourcePath."), MaxBytes / (1024 * 1024)),
-                      TEXT("PAYLOAD_TOO_LARGE"));
+                      TEXT("OUT_OF_RANGE"));
     }
     TArray<uint8> Bytes;
     if (!FBase64::Decode(Data, Bytes) || Bytes.Num() == 0)

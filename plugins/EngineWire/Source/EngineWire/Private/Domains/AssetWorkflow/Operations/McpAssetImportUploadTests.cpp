@@ -61,6 +61,9 @@ bool FMcpImportUploadTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("data that is not base64 is refused"), McpImportUpload::Write(Sent(TEXT("%%% not base64 %%%"), TEXT("Tri.obj")), Path, Why, Code).IsValid());
     TestEqual(TEXT("as INVALID_ARGUMENT"), Code, FString(TEXT("INVALID_ARGUMENT")));
     TestFalse(TEXT("a file name with a folder is refused"), McpImportUpload::Write(Sent(Triangle, TEXT("../Tri.obj")), Path, Why, Code).IsValid());
+    // One base64 quad over the schema's maxLength (4,194,304 characters): what a door that checks no schema still refuses.
+    TestFalse(TEXT("more than MaxBytes is refused"), McpImportUpload::Write(Sent(FString::ChrN(4194308, TEXT('A')), TEXT("Big.obj")), Path, Why, Code).IsValid());
+    TestEqual(TEXT("as OUT_OF_RANGE, as the schema refuses it"), Code, FString(TEXT("OUT_OF_RANGE")));
     TestEqual(TEXT("and no refusal leaves a folder"), StagedFolders(), Before);
     return true;
 }

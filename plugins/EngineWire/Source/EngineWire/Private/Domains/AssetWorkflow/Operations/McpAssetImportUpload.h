@@ -36,6 +36,6 @@ private:
 
 /** Payload's sourceData written as fileName: OutSourcePath is the file, absolute under the project, and the result holds
     its folder. Null with why and code (INVALID_ARGUMENT: no fileName, a name with a folder or no extension, data that is
-    not base64, or none; PAYLOAD_TOO_LARGE; WRITE_FAILED), and then no folder is left. */
+    not base64, or none; OUT_OF_RANGE: over MaxBytes; WRITE_FAILED), and then no folder is left. */
 TSharedPtr<FStaged> Write(const TSharedPtr<FJsonObject>& Payload, FString& OutSourcePath, FString& OutWhy, FString& OutCode);
 } // namespace McpImportUpload
