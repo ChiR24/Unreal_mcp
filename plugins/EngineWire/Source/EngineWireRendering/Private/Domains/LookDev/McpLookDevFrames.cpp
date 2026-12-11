@@ -7,6 +7,7 @@
 // sphere's tangent frame there. Pixels the measurement has no sample for are left out of all three.
 #include "Domains/LookDev/McpLookDev.h"
 #include "Domains/Inspect/Look/McpLookCamera.h"
+#include "Foundation/BridgeHelpers/Security/McpProjectFileWrite.h"
 #include "Foundation/Image/McpFlip.h"
 
 #include "Components/DirectionalLightComponent.h"
@@ -14,7 +15,6 @@
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceConstant.h"
 #include "Misc/App.h"
-#include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "PreviewScene.h"
 #include "StaticMeshAttributes.h"
@@ -77,8 +77,9 @@ UStaticMesh *Sphere() {
   Params.bFastBuild = true;
   return Mesh->BuildFromMeshDescriptions({&Desc}, Params) ? Mesh : nullptr;
 }
-// Portable float map: a text header, then rows bottom to top of little-endian RGB floats.
-bool WritePfm(const FString &Path, const TArray<FLinearColor> &Pixels, const FIntPoint &Size) {
+// Portable float map: a text header, then rows bottom to top of little-endian RGB floats. Path is inside the project
+// (Request::ReadFramesDir): written as the project's files are, so a link put on the way since cannot carry it out.
+bool WritePfm(const FString &Path, const TArray<FLinearColor> &Pixels, const FIntPoint &Size, FString &OutWhy) {
   const FTCHARToUTF8 Header(*FString::Printf(TEXT("PF\n%d %d\n-1.0\n"), Size.X, Size.Y));
   TArray<uint8> Bytes;
   Bytes.Append(reinterpret_cast<const uint8 *>(Header.Get()), Header.Length());
@@ -88,7 +89,7 @@ bool WritePfm(const FString &Path, const TArray<FLinearColor> &Pixels, const FIn
       Bytes.Append(reinterpret_cast<const uint8 *>(&C.R), 3 * sizeof(float));
     }
   }
-  return FFileHelper::SaveArrayToFile(Bytes, *Path);
+  return McpWriteProjectFile(Path, Bytes, OutWhy);
 }
 } // namespace LookDevFrames
 
@@ -186,8 +187,10 @@ bool Judge(UMaterialInstanceConstant &Mi, const FMerl &Merl, const FSlab &Slab, 
   Out.Ratio = SumModel > 0 ? SumEngine / SumModel : 0;
   if (!FramesDir.IsEmpty()) {
     const FString Stem = FPaths::Combine(FramesDir, FString::Printf(TEXT("%s_%02d_"), *Merl.Name(), FMath::RoundToInt(Angle)));
-    if (!WritePfm(Stem + TEXT("engine.pfm"), Drawn, Frame) || !WritePfm(Stem + TEXT("measured.pfm"), Measured, Frame) || !WritePfm(Stem + TEXT("model.pfm"), Model, Frame)) {
-      OutWhy = FString::Printf(TEXT("framesDir: cannot write %s*.pfm"), *Stem);
+    FString NotWritten;
+    if (!WritePfm(Stem + TEXT("engine.pfm"), Drawn, Frame, NotWritten) || !WritePfm(Stem + TEXT("measured.pfm"), Measured, Frame, NotWritten) ||
+        !WritePfm(Stem + TEXT("model.pfm"), Model, Frame, NotWritten)) {
+      OutWhy = FString::Printf(TEXT("framesDir: %s"), *NotWritten);
       return false;
     }
   }

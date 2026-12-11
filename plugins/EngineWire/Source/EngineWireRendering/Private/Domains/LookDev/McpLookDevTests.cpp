@@ -3,10 +3,16 @@
 #include "Domains/LookDev/McpLookDev.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Dom/JsonObject.h"
+#include "Dom/JsonValue.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/Paths.h"
+
+#include <limits>
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpLookDevModelTest, "EngineWire.LookDev.Model", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpLookDevFitTest, "EngineWire.LookDev.Fit", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpLookDevRequestTest, "EngineWire.LookDev.Request", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 namespace McpLookDevTests {
 FVector3d Dir(double Theta, double Phi) { return FVector3d(FMath::Sin(Theta) * FMath::Cos(Phi), FMath::Sin(Theta) * FMath::Sin(Phi), FMath::Cos(Theta)); }
@@ -167,6 +173,19 @@ bool FMcpLookDevModelTest::RunTest(const FString &) {
     TestTrue(FString::Printf(TEXT("the bin at %.4f %.4f %.4f reads %.2f %.2f %.2f (got %.4f %.4f %.4f)"), Case.Key.X, Case.Key.Y, Case.Key.Z, Case.Value.X, Case.Value.Y,
                              Case.Value.Z, Got.X, Got.Y, Got.Z), bRead && (Got - Case.Value).GetAbsMax() < 1e-6);
   }
+  // A negative sample is the database's mark for one not measured and still reads; one that is not a finite number is
+  // refused, since the fit would turn it into an infinite cost and keep a slab from it.
+  Put(50, 50, 50, FVector3d(-1.0));
+  FMerl Marked;
+  TestTrue(TEXT("a sample marked not measured (negative) still reads"), Marked.Read(Bytes, TEXT("fixture.binary"), Why));
+  for (const double Bad : {std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()}) {
+    Put(60, 10, 90, FVector3d(0.5, Bad, 0.5));
+    FMerl Refused;
+    FString RefusedWhy;
+    const bool bRead = Refused.Read(Bytes, TEXT("fixture.binary"), RefusedWhy);
+    TestTrue(FString::Printf(TEXT("a sample of %f is refused (%s)"), Bad, *RefusedWhy), !bRead && RefusedWhy.Contains(TEXT("not a finite number")));
+    Put(60, 10, 90, FVector3d(0.5));
+  }
   return true;
 }
 
@@ -216,6 +235,38 @@ bool FMcpLookDevFitTest::RunTest(const FString &) {
   TestTrue(TEXT("blendable fit runs"), Fit(MetalTable, OnBlendable, MetalFit, Why));
   const FString MetalGot = FString::Printf(TEXT("F0 %.3f %.3f %.3f, roughness %.3f, starts %d"), MetalFit.Slab.F0.X, MetalFit.Slab.F0.Y, MetalFit.Slab.F0.Z, MetalFit.Slab.Roughness, MetalFit.Starts);
   TestTrue(TEXT("blendable metal recovered: ") + MetalGot, (MetalFit.Slab.F0 - Metal.F0).GetAbsMax() < 0.03 && FMath::Abs(MetalFit.Slab.Roughness - Metal.Roughness) < 0.02 && MetalFit.Starts == 4);
+  return true;
+}
+// The request's checks: whole numbers within their range (refused, not clamped), the proof frames' folder held to the
+// project, and the instance's default name as compile makes it (audit_measured_material's default follows it).
+bool FMcpLookDevRequestTest::RunTest(const FString &) {
+  using namespace McpLookDev;
+  using namespace McpLookDev::Request;
+  const auto With = [](const TCHAR *Field, const TSharedPtr<FJsonValue> &Value) {
+    const TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
+    Payload->SetField(Field, Value);
+    return Payload;
+  };
+  FString Why, Code;
+  int32 Size = 256;
+  TestTrue(TEXT("frameSize left out keeps its default"), ReadWhole(MakeShared<FJsonObject>(), TEXT("frameSize"), 64, 1024, Size, Why) && Size == 256);
+  TestTrue(TEXT("frameSize 512 reads"), ReadWhole(With(TEXT("frameSize"), MakeShared<FJsonValueNumber>(512)), TEXT("frameSize"), 64, 1024, Size, Why) && Size == 512);
+  for (const double Bad : {32.0, 2048.0, 100.5}) {
+    int32 Kept = 256;
+    TestFalse(FString::Printf(TEXT("frameSize %g is refused, not clamped"), Bad),
+              ReadWhole(With(TEXT("frameSize"), MakeShared<FJsonValueNumber>(Bad)), TEXT("frameSize"), 64, 1024, Kept, Why));
+  }
+  int32 Iterations = 60;
+  TestFalse(TEXT("maxIterations 0 is refused"), ReadWhole(With(TEXT("maxIterations"), MakeShared<FJsonValueNumber>(0)), TEXT("maxIterations"), 1, 500, Iterations, Why));
+  TestTrue(TEXT("the refusal names the range"), Why == TEXT("maxIterations: a whole number from 1 to 500"));
+  FString Dir;
+  TestTrue(TEXT("no framesDir writes no frames"), ReadFramesDir(MakeShared<FJsonObject>(), Dir, Why, Code) && Dir.IsEmpty());
+  const FString Project = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir());
+  TestTrue(TEXT("a project-relative framesDir resolves inside the project"),
+           ReadFramesDir(With(TEXT("framesDir"), MakeShared<FJsonValueString>(TEXT("Saved/MCPTest/LookDevFrames"))), Dir, Why, Code) && FPaths::IsUnderDirectory(Dir, Project));
+  const FString Outside = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("../Outside"));
+  TestTrue(TEXT("a framesDir outside the project is refused"), !ReadFramesDir(With(TEXT("framesDir"), MakeShared<FJsonValueString>(Outside)), Dir, Why, Code) && Code == TEXT("SECURITY_VIOLATION"));
+  TestEqual(TEXT("the default instance: - as _, as compile names it"), SlabInstancePackage(TEXT("gold-metallic-paint")), FString(TEXT("/Game/EngineWire/LookDev/MI_Measured_gold_metallic_paint")));
   return true;
 }
 #endif

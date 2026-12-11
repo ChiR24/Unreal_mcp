@@ -6,16 +6,15 @@
 #include "EngineWireSubsystem.h"
 #include "Core/Routing/McpConsolidatedActionRouting.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/McpScopedEditorTransaction.h"
-#include "Safety/McpSafeOperationsAssetSave.h"
 
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "Editor.h"
 #include "Materials/MaterialInstanceConstant.h"
+#include "Misc/PackageName.h"
 #include "Misc/Paths.h"
-
-using McpSafeOperations::McpSafeAssetSave;
 
 namespace McpLookDev {
 // The audit: the instance's slab against the measurement under each held-out light, and the fit's own error there.
@@ -32,10 +31,17 @@ TSharedPtr<FJsonObject> Audit(const TSharedPtr<FJsonObject> &Payload, FString &O
   FString Path;
   Payload->TryGetStringField(TEXT("material"), Path);
   if (Path.IsEmpty()) {
-    Path = FString(Folder) / (TEXT("MI_Measured_") + Merl.Name());
+    Path = SlabInstancePackage(Merl.Name()); // as compile names it
   }
   if (!Path.Contains(TEXT("."))) {
     Path += TEXT(".") + FPaths::GetBaseFilename(Path);
+  }
+  // The default instance is the handler's choice, after the gate checked what the request named: held to the caller's
+  // paths as well, and asked before it is loaded.
+  if (!McpCapabilityPrincipal::ActiveRequestPermitsPath(FPackageName::ObjectPathToPackageName(Path))) {
+    OutWhy = FString::Printf(TEXT("material: %s is outside the paths this caller may use"), *Path);
+    OutCode = TEXT("PATH_NOT_PERMITTED");
+    return nullptr;
   }
   UMaterialInstanceConstant *Mi = LoadObject<UMaterialInstanceConstant>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
   FSlab Slab;
@@ -46,12 +52,10 @@ TSharedPtr<FJsonObject> Audit(const TSharedPtr<FJsonObject> &Payload, FString &O
   }
   FFitOptions Options;
   Options.Shading = PlatformShading();
-  double Threshold = -1, Tolerance = 0.1, Size = 256;
+  double Threshold = -1, Tolerance = 0.1;
+  int32 Size = 256;
   FString FramesDir;
-  Payload->TryGetStringField(TEXT("framesDir"), FramesDir);
-  if (!FramesDir.IsEmpty() && !FPaths::DirectoryExists(FramesDir)) {
-    OutWhy = FString::Printf(TEXT("framesDir: no folder %s"), *FramesDir);
-    OutCode = TEXT("INVALID_ARGUMENT");
+  if (!ReadFramesDir(Payload, FramesDir, OutWhy, OutCode)) {
     return nullptr;
   }
   Payload->TryGetNumberField(TEXT("flipThreshold"), Threshold);
@@ -61,7 +65,10 @@ TSharedPtr<FJsonObject> Audit(const TSharedPtr<FJsonObject> &Payload, FString &O
     OutCode = TEXT("INVALID_ARGUMENT");
     return nullptr;
   }
-  Payload->TryGetNumberField(TEXT("frameSize"), Size);
+  if (!ReadWhole(Payload, TEXT("frameSize"), 64, 1024, Size, OutWhy)) {
+    OutCode = TEXT("INVALID_ARGUMENT");
+    return nullptr;
+  }
   Payload->TryGetNumberField(TEXT("tau"), Options.Tau);
   if (Options.Tau <= 0) {
     OutWhy = TEXT("tau: above 0");
@@ -86,7 +93,7 @@ TSharedPtr<FJsonObject> Audit(const TSharedPtr<FJsonObject> &Payload, FString &O
   FString FailedWhy;
   for (const double E : Options.HeldOutAngles) {
     FFrameJudge J;
-    if (!Judge(*Mi, Merl, Slab, Options.Shading, E, Tolerance, FMath::Clamp(int32(Size), 64, 1024), FramesDir, J, OutWhy)) {
+    if (!Judge(*Mi, Merl, Slab, Options.Shading, E, Tolerance, Size, FramesDir, J, OutWhy)) {
       OutCode = TEXT("RENDER_FAILED");
       return nullptr;
     }
@@ -160,12 +167,16 @@ bool McpLookDevHandlers::HandleLookDev(UEngineWireSubsystem &Bridge, const FStri
   }
   FFitOptions Options;
   Options.Shading = PlatformShading();
-  double Iterations = Options.MaxIterations;
   Payload->TryGetNumberField(TEXT("tau"), Options.Tau);
-  Payload->TryGetNumberField(TEXT("maxIterations"), Iterations);
-  Options.MaxIterations = FMath::Clamp(int32(Iterations), 1, 500);
-  if (!ReadAngles(Payload, TEXT("trainLightAngles"), Options.TrainAngles, Why) || !ReadAngles(Payload, TEXT("heldOutLightAngles"), Options.HeldOutAngles, Why)) {
+  // The proof's frame size and folder are checked here too, so a bad one refuses before anything is written.
+  int32 Size = 256;
+  FString FramesDir;
+  if (!ReadWhole(Payload, TEXT("maxIterations"), 1, 500, Options.MaxIterations, Why) || !ReadWhole(Payload, TEXT("frameSize"), 64, 1024, Size, Why) ||
+      !ReadAngles(Payload, TEXT("trainLightAngles"), Options.TrainAngles, Why) || !ReadAngles(Payload, TEXT("heldOutLightAngles"), Options.HeldOutAngles, Why)) {
     return Fail(Why, TEXT("INVALID_ARGUMENT"));
+  }
+  if (!ReadFramesDir(Payload, FramesDir, Why, Code)) {
+    return Fail(Why, Code);
   }
   // Held out means unseen: a held-out frame reading a theta_d bin a training frame reads (5 and 5.1 degrees share one)
   // would be scored on data the fit saw.
@@ -181,19 +192,28 @@ bool McpLookDevHandlers::HandleLookDev(UEngineWireSubsystem &Bridge, const FStri
       }
     }
   }
+  // The shared parent and the instance lie in a default folder the gate never saw: a path-restricted caller changes
+  // neither outside its paths, refused before either is made, rebuilt or written.
+  for (const FString &Package : {SlabParentPackage(), SlabInstancePackage(Name)}) {
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsPath(Package)) {
+      return Fail(FString::Printf(TEXT("%s is outside the paths this caller may use. Nothing was changed."), *Package), TEXT("PATH_NOT_PERMITTED"));
+    }
+  }
   FFitReport Fitted;
   if (!Fit(Merl, Options, Fitted, Why)) {
     return Fail(Why, TEXT("FIT_FAILED"));
   }
-  UMaterialInstanceConstant *Mi = SlabInstance(Name, Why);
+  UMaterial *Parent = SlabParent(Why);
+  bool bMade = false;
+  UMaterialInstanceConstant *Mi = Parent ? SlabInstance(Name, bMade, Why) : nullptr;
   if (!Mi) {
     return Fail(Why, TEXT("MATERIAL_FAILED"));
   }
   // The instance is saved to disk, which editor undo cannot take back: declared so, and said so in the answer.
   const FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Measured Material")), EMcpMutationDurability::DurablePackageWrite, {Mi});
-  WriteSlab(*Mi, Fitted.Slab);
-  if (!McpSafeAssetSave(Mi)) {
-    return Fail(FString::Printf(TEXT("%s could not be saved"), *Mi->GetPathName()), TEXT("SAVE_FAILED"));
+  const FString InstancePath = Mi->GetPathName();
+  if (!KeepSlab(*Mi, bMade, *Parent, Fitted.Slab)) {
+    return Fail(FString::Printf(TEXT("%s could not be saved; the instance was put back as it was"), *InstancePath), TEXT("SAVE_FAILED"));
   }
   const TSharedPtr<FJsonObject> Asked = MakeShared<FJsonObject>();
   Asked->Values = Payload->Values;

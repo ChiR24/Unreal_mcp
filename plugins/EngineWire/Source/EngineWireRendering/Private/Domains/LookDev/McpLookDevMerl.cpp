@@ -35,8 +35,18 @@ bool FMerl::Read(TConstArrayView<uint8> Bytes, const FString &Path, FString &Out
     OutWhy = FString::Printf(TEXT("%s is not a MERL BRDF (90 x 90 x 180 samples of three channels: %lld bytes)"), *Path, Expected);
     return false;
   }
-  Data.SetNumUninitialized(3 * Samples);
-  FMemory::Memcpy(Data.GetData(), Bytes.GetData() + 12, 3 * int64(Samples) * sizeof(double));
+  TArray<double> Loaded;
+  Loaded.SetNumUninitialized(3 * Samples);
+  FMemory::Memcpy(Loaded.GetData(), Bytes.GetData() + 12, 3 * int64(Samples) * sizeof(double));
+  // A negative sample is the database's mark for one not measured (Eval leaves it out); one that is not a finite number
+  // would reach the fit as an infinite cost and be kept as a fitted slab.
+  for (int32 I = 0; I < Loaded.Num(); ++I) {
+    if (!FMath::IsFinite(Loaded[I])) {
+      OutWhy = FString::Printf(TEXT("%s holds a sample that is not a finite number (channel %d, sample %d)"), *Path, I / Samples, I % Samples);
+      return false;
+    }
+  }
+  Data = MoveTemp(Loaded);
   MaterialName = FPaths::GetBaseFilename(Path);
   return true;
 }

@@ -107,11 +107,17 @@ bool Fit(const FMerl &Merl, const FFitOptions &Options, FFitReport &Out, FString
 // The compressed residual of a slab against the measurement, RMS over the pixels of frames at the given light angles.
 double Error(const FMerl &Merl, const FSlab &Slab, const TArray<double> &Angles, double Tau, const FShading &Sh, int32 *OutSamples = nullptr);
 
-// Materials: the shared slab parent (made or brought up to date) and the kept instance.
+// Materials: the shared slab parent (made or brought up to date) and the kept instance, MI_Measured_<Name, - as _>.
 // False, with why, where the engine has no Substrate slab with a haze lobe or the project has Substrate off.
 bool SlabAvailable(FString &OutWhy);
+FString SlabParentPackage();
+FString SlabInstancePackage(const FString &Name);
 UMaterial *SlabParent(FString &OutWhy);
-UMaterialInstanceConstant *SlabInstance(const FString &Name, FString &OutWhy);
+// The kept instance, made in memory when missing (bOutMade).
+UMaterialInstanceConstant *SlabInstance(const FString &Name, bool &bOutMade, FString &OutWhy);
+// The slab written to Mi as an instance of Parent and saved. When the save fails Mi is put back as it was (one bMade
+// is dropped again) and the answer is false.
+bool KeepSlab(UMaterialInstanceConstant &Mi, bool bMade, UMaterial &Parent, const FSlab &Slab);
 void WriteSlab(UMaterialInstanceConstant &Mi, const FSlab &Slab);
 bool ReadSlab(const UMaterialInstanceConstant &Mi, FSlab &Out);
 
@@ -139,8 +145,14 @@ void DescribeShading(FJsonObject &O, const FShading &Sh);
 bool ReadAngles(const TSharedPtr<FJsonObject> &Payload, const TCHAR *Field, TArray<double> &Out, FString &OutWhy);
 // 1 to 64 letters, digits, '_' and '-'.
 bool ValidName(const FString &Name);
-// The MERL file named by measurement; OutCode says what is wrong with it.
+// The MERL file named by measurement; OutCode says what is wrong with it. A path-restricted caller reads only a file
+// inside the project folder (PATH_NOT_PERMITTED).
 bool LoadMeasurement(const TSharedPtr<FJsonObject> &Payload, FMerl &Out, FString &OutWhy, FString &OutCode);
+// framesDir as a folder in the project (project-relative, or absolute inside the project folder), empty when not given;
+// outside the project, false with OutWhy and OutCode SECURITY_VIOLATION. The frames' writer makes it when missing.
+bool ReadFramesDir(const TSharedPtr<FJsonObject> &Payload, FString &OutDir, FString &OutWhy, FString &OutCode);
+// Field as a whole number from Min to Max, InOut kept when it is absent; false with OutWhy otherwise.
+bool ReadWhole(const TSharedPtr<FJsonObject> &Payload, const TCHAR *Field, int32 Min, int32 Max, int32 &InOut, FString &OutWhy);
 } // namespace Request
 } // namespace McpLookDev
 

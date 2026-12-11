@@ -11,6 +11,7 @@
 #include "Materials/MaterialExpressionScalarParameter.h"
 #include "Materials/MaterialExpressionVectorParameter.h"
 #include "Materials/MaterialInstanceConstant.h"
+#include "Misc/PackageName.h"
 #include "RenderUtils.h"
 #include "RHI.h"
 #include "ShaderCompiler.h"
@@ -130,10 +131,11 @@ UMaterial *SlabParent(FString &OutWhy) {
     Build(*M);
     M->PreEditChange(nullptr);
     M->PostEditChange();
-    if (!McpSafeAssetSave(M)) {
-      OutWhy = FString::Printf(TEXT("%s could not be saved"), *PackageName);
-      return nullptr;
-    }
+  }
+  // A rebuild whose save failed is current in memory alone: the next compile saves it, before an instance of it is.
+  if (M->GetOutermost()->IsDirty() && !McpSafeAssetSave(M)) {
+    OutWhy = FString::Printf(TEXT("%s could not be saved"), *PackageName);
+    return nullptr;
   }
   if (GShaderCompilingManager) {
     GShaderCompilingManager->FinishAllCompilation();
@@ -147,27 +149,54 @@ UMaterial *SlabParent(FString &OutWhy) {
 #endif
 }
 
-UMaterialInstanceConstant *SlabInstance(const FString &Name, FString &OutWhy) {
-  UMaterial *Parent = SlabParent(OutWhy);
-  if (!Parent) {
-    return nullptr;
-  }
-  const FString AssetName = TEXT("MI_Measured_") + Name, PackageName = FString(Folder) / AssetName;
+FString SlabParentPackage() { return FString(Folder) / LookDevMaterial::ParentName; }
+FString SlabInstancePackage(const FString &Name) { return FString(Folder) / (TEXT("MI_Measured_") + Name.Replace(TEXT("-"), TEXT("_"))); }
+
+UMaterialInstanceConstant *SlabInstance(const FString &Name, bool &bOutMade, FString &OutWhy) {
+  const FString PackageName = SlabInstancePackage(Name), AssetName = FPackageName::GetShortName(PackageName);
   UMaterialInstanceConstant *Mi = LoadObject<UMaterialInstanceConstant>(nullptr, *(PackageName + TEXT(".") + AssetName), nullptr, LOAD_NoWarn | LOAD_Quiet);
-  bool bMade = false;
+  bOutMade = false;
   if (!Mi) {
     FString Code;
     UPackage *Package = McpCreatePackageForNewAsset(PackageName, OutWhy, Code);
     Mi = Package ? NewObject<UMaterialInstanceConstant>(Package, FName(*AssetName), RF_Public | RF_Standalone | RF_Transactional) : nullptr;
-    bMade = Mi != nullptr;
+    bOutMade = Mi != nullptr;
   }
-  if (Mi && (bMade || Mi->Parent != Parent)) {
-    Mi->SetParentEditorOnly(Parent);
-  }
-  if (bMade) {
+  if (bOutMade) {
     FAssetRegistryModule::AssetCreated(Mi);
   }
   return Mi;
+}
+
+bool KeepSlab(UMaterialInstanceConstant &Mi, bool bMade, UMaterial &Parent, const FSlab &Slab) {
+  // The instance as it was, put back whole when the save fails: no undo step records it (the save is durable).
+  UMaterialInterface *const WasParent = Mi.Parent;
+  const TArray<FScalarParameterValue> WasScalars = Mi.ScalarParameterValues;
+  const TArray<FVectorParameterValue> WasVectors = Mi.VectorParameterValues;
+  const bool bWasDirty = Mi.GetOutermost()->IsDirty();
+  if (bMade || Mi.Parent != &Parent) {
+    Mi.SetParentEditorOnly(&Parent);
+  }
+  WriteSlab(Mi, Slab);
+  if (McpSafeAssetSave(&Mi)) {
+    return true;
+  }
+  if (bMade) {
+    // Never on disk: dropped again as no asset was made, its name freed for the next compile.
+    UPackage *Package = Mi.GetOutermost();
+    FAssetRegistryModule::AssetDeleted(&Mi);
+    Mi.ClearFlags(RF_Public | RF_Standalone);
+    Mi.Rename(nullptr, GetTransientPackage(), REN_DontCreateRedirectors | REN_NonTransactional);
+    Mi.MarkAsGarbage();
+    Package->SetDirtyFlag(false);
+    return false;
+  }
+  Mi.SetParentEditorOnly(WasParent);
+  Mi.ScalarParameterValues = WasScalars;
+  Mi.VectorParameterValues = WasVectors;
+  Mi.PostEditChange();
+  Mi.GetOutermost()->SetDirtyFlag(bWasDirty);
+  return false;
 }
 
 void WriteSlab(UMaterialInstanceConstant &Mi, const FSlab &Slab) {
