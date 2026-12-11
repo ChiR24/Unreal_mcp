@@ -11,28 +11,34 @@
 #include "StaticMeshAttributes.h"
 
 namespace McpGlass {
-const UPrimitiveComponent *SunBlocker(UWorld &World, const FVector3d &At, const FVector3d &ToSun, FCollisionQueryParams Query, bool bCausticChannel) {
+FSunRay SunBlocker(UWorld &World, const FVector3d &At, const FVector3d &ToSun, FCollisionQueryParams Query, bool bCausticChannel) {
   // Collision that casts no shadow (a hidden volume, a trigger drawn without shadow) does not stop the sun: it is passed
-  // and the way traced on; for the caustic lights, so is whatever is off their channel.
-  for (int32 Passed = 0; Passed < 32; ++Passed) {
+  // and the way traced on; for the caustic lights, so is whatever is off their channel. Traced from At itself: a caster
+  // standing a hair in front of it stops the sun there too (callers that need off a drawn surface step off it).
+  FSunRay Ray;
+  for (int32 Passed = 0; Passed < MaxPassed; ++Passed) {
     FHitResult Hit;
-    if (!World.LineTraceSingleByChannel(Hit, At + ToSun * 0.5, At + ToSun * 1e6, ECC_Visibility, Query)) {
-      return nullptr;
+    if (!World.LineTraceSingleByChannel(Hit, At, At + ToSun * 1e6, ECC_Visibility, Query)) {
+      return Ray;
     }
     const UPrimitiveComponent *P = Hit.GetComponent();
     if (!P) {
-      return nullptr;
+      break; // a blocking hit with no primitive to judge: neither seen nor stopped
     }
     if (P->CastShadow && P->IsVisible() && (!bCausticChannel || P->LightingChannels.bChannel1)) {
-      return P;
+      Ray.By = P;
+      return Ray;
     }
     Query.AddIgnoredComponent(P);
   }
-  return nullptr;
+  // mcp-cap: reported unresolved (the rays past MaxPassed surfaces are counted and reported by every caller)
+  Ray.bResolved = false;
+  return Ray;
 }
 
 bool GlassTriangles(AActor &Actor, McpGlassOptics::FTriangles &Out, double &OutVolume, double &OutArea, FString &OutWhy) {
   Out = McpGlassOptics::FTriangles();
+  OutVolume = OutArea = 0;
   TArray<UStaticMeshComponent *> Meshes;
   Actor.GetComponents(Meshes);
   for (UStaticMeshComponent *M : Meshes) {
@@ -43,37 +49,39 @@ bool GlassTriangles(AActor &Actor, McpGlassOptics::FTriangles &Out, double &OutV
     const FTransform X = M->GetComponentTransform();
     FStaticMeshConstAttributes Attributes(*Md);
     const auto Positions = Attributes.GetVertexPositions();
+    const int32 First = Out.A.Num();
     for (const FTriangleID T : Md->Triangles().GetElementIDs()) {
       const TArrayView<const FVertexID> V = Md->GetTriangleVertices(T);
       Out.A.Add(X.TransformPosition(FVector(Positions[V[0]])));
       Out.B.Add(X.TransformPosition(FVector(Positions[V[1]])));
       Out.C.Add(X.TransformPosition(FVector(Positions[V[2]])));
     }
+    // Each mesh a closed solid of its own, its shells wound out of it whatever its transform's handedness: the divergence
+    // theorem's volume (sum of A . (B x C) / 6) holds only then.
+    double Volume = 0;
+    FString Why;
+    if (!McpGlassOptics::CloseShells(Out, First, Out.A.Num() - First, Volume, Why)) {
+      OutWhy = FString::Printf(TEXT("%s's mesh %s %s: glass needs a closed mesh (a slab, not a plane)"), *Actor.GetActorNameOrLabel(), *M->GetName(), *Why);
+      return false;
+    }
+    OutVolume += Volume;
   }
   if (Out.A.Num() == 0) {
     OutWhy = FString::Printf(TEXT("%s has no static mesh with source geometry"), *Actor.GetActorNameOrLabel());
     return false;
   }
-  // The divergence theorem: V = sum over triangles of A . (B x C) / 6, positive when the triangles wind outward.
-  double Volume = 0, Area = 0;
   for (int32 I = 0; I < Out.A.Num(); ++I) {
-    Volume += FVector3d::DotProduct(Out.A[I], FVector3d::CrossProduct(Out.B[I], Out.C[I])) / 6;
-    Area += 0.5 * FVector3d::CrossProduct(Out.B[I] - Out.A[I], Out.C[I] - Out.A[I]).Size();
+    OutArea += 0.5 * FVector3d::CrossProduct(Out.B[I] - Out.A[I], Out.C[I] - Out.A[I]).Size();
   }
-  if (Volume < 0) {
-    Swap(Out.B, Out.C);
-    Volume = -Volume;
-  }
-  if (Volume < 1e-6) {
+  if (OutVolume < 1e-6) {
     OutWhy = FString::Printf(TEXT("%s encloses no volume: glass needs a closed mesh (a slab, not a plane)"), *Actor.GetActorNameOrLabel());
     return false;
   }
-  OutVolume = Volume;
-  OutArea = Area;
   return true;
 }
 
-TArray<TPair<AActor *, double>> ShadeOf(UWorld &World, AActor &Glass, const McpGlassOptics::FBvh &Bvh, const FSun &Sun, int32 Grid) {
+TArray<FShade> ShadeOf(UWorld &World, AActor &Glass, const McpGlassOptics::FBvh &Bvh, const FSun &Sun, int32 &OutUnresolved, int32 Grid) {
+  OutUnresolved = 0;
   const FVector3d L = Sun.Dir;
   const FVector3d U = FVector3d::CrossProduct(L, FMath::Abs(L.Z) < 0.9 ? FVector3d(0, 0, 1) : FVector3d(1, 0, 0)).GetSafeNormal(), V = FVector3d::CrossProduct(L, U);
   const FBox3d Box = Bvh.Bounds();
@@ -85,7 +93,7 @@ TArray<TPair<AActor *, double>> ShadeOf(UWorld &World, AActor &Glass, const McpG
     U0 = FMath::Min(U0, P | U), U1 = FMath::Max(U1, P | U), V0 = FMath::Min(V0, P | V), V1 = FMath::Max(V1, P | V);
   }
   const FCollisionQueryParams Query(TEXT("McpGlassShade"), true, &Glass);
-  TMap<AActor *, int32> By;
+  TMap<AActor *, FShade> By;
   int32 On = 0;
   for (int32 J = 0; J < Grid; ++J) {
     for (int32 I = 0; I < Grid; ++I) {
@@ -96,17 +104,24 @@ TArray<TPair<AActor *, double>> ShadeOf(UWorld &World, AActor &Glass, const McpG
         continue;
       }
       ++On;
-      const UPrimitiveComponent *B = SunBlocker(World, From + L * T, -L, Query);
-      if (B && B->GetOwner()) {
-        ++By.FindOrAdd(B->GetOwner());
+      // From the glass's own surface: the query leaves the glass out, so a caster touching it still counts.
+      const FSunRay Ray = SunBlocker(World, From + L * T, -L, Query);
+      OutUnresolved += Ray.bResolved ? 0 : 1;
+      if (Ray.By && Ray.By->GetOwner()) {
+        // The part that stops the sun is what the caustic lights would shadow with: its channel, not its actor's others.
+        FShade &S = By.FindOrAdd(Ray.By->GetOwner());
+        S.Actor = Ray.By->GetOwner();
+        S.Share += 1;
+        S.bOnCausticChannel |= Ray.By->LightingChannels.bChannel1;
       }
     }
   }
-  TArray<TPair<AActor *, double>> Out;
-  for (const TPair<AActor *, int32> &B : By) {
-    Out.Emplace(B.Key, double(B.Value) / FMath::Max(On, 1));
+  TArray<FShade> Out;
+  By.GenerateValueArray(Out);
+  for (FShade &S : Out) {
+    S.Share /= FMath::Max(On, 1);
   }
-  Out.Sort([](const TPair<AActor *, double> &A, const TPair<AActor *, double> &B) { return A.Value > B.Value; });
+  Out.Sort([](const FShade &A, const FShade &B) { return A.Share > B.Share; });
   return Out;
 }
 } // namespace McpGlass
