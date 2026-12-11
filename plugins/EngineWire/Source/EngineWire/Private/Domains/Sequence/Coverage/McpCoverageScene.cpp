@@ -26,7 +26,7 @@ constexpr double HiddenWeight = 3.0;
 constexpr double OtherOutCost = 0.5;         // another of the beat's subjects out of frame
 constexpr double SizeRange = 1.6;            // a beat's asked size: the shot's fill within this factor of it
 constexpr double SideDegrees = 5.0;
-const double Samples[] = {0.1, 0.5, 0.9};    // where in a beat its cover is judged
+const double Samples[] = {0.0, 0.5, 1.0};    // where in a beat its cover is judged: its start, middle and last tick
 
 double WrapAngle(double A)
 {
@@ -223,7 +223,8 @@ bool CoverOf(const FScene& Scene, const FSetup& Setup, int32 BeatIndex, const FB
     double Cost = 0.0;
     for (const double U : Samples)
     {
-        const FFrameTime Time = FFrameTime(Beat.Start) + (FFrameTime(Beat.End) - FFrameTime(Beat.Start)) * static_cast<float>(U);
+        // The end is the next beat's first tick: the last one played in this beat is the one before it.
+        const FFrameTime Time = FMath::Max(FFrameTime(Beat.Start), FFrameTime(Beat.Start) + (FFrameTime(Beat.End - 1) - FFrameTime(Beat.Start)) * static_cast<float>(U));
         const FBox Box = Scene.BoxAt(Main, Time);
         FVector2D Screen;
         if (!McpFrameShot::Project(Box.GetCenter(), Setup.Camera.GetLocation(), Setup.Camera.Rotator(), Setup.Lens, Screen) ||

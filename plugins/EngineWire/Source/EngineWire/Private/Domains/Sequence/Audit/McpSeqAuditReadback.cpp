@@ -7,8 +7,11 @@
 #include "Domains/Sequence/Audit/McpSeqAudit.h"
 
 #include "Camera/CameraComponent.h"
+#include "CineCameraComponent.h"
+#include "Components/SceneComponent.h"
 #include "Domains/Sequence/Cinematics/McpSeqCine.h"
 #include "Domains/Sequence/Planner/McpAutoEditPose.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "GameFramework/Actor.h"
 #include "HAL/FileManager.h"
 #include "LevelSequence.h"
@@ -24,6 +27,50 @@ AActor* BoundActor(ULevelSequence& Sequence, UWorld* World, const FGuid& Guid)
     return Found.Num() > 0 ? Cast<AActor>(Found[0]) : nullptr;
 }
 
+namespace
+{
+// The lens's horizontal field of view at Time: as the sequence keys it there (a cine camera's focal length, any other
+// camera's field of view), else Now. A cine camera's is its filmback (cropped, desqueezed) over its focal length, so a
+// keyed length scales the tangent of its half angle.
+double FovAt(ULevelSequence& Sequence, AActor& Camera, const UCameraComponent& Lens, FFrameTime Time, double Now)
+{
+    double Keyed = 0.0;
+    if (const UCineCameraComponent* Cine = Cast<UCineCameraComponent>(&Lens))
+    {
+        const bool bKeyed = McpAutoEdit::KeyedFloatAt(Sequence, Camera, GET_MEMBER_NAME_CHECKED(UCineCameraComponent, CurrentFocalLength), Time, Keyed) && Keyed > 0.0;
+        const double HalfNow = FMath::DegreesToRadians(static_cast<double>(Cine->GetHorizontalFieldOfView())) / 2.0;
+        return bKeyed ? FMath::RadiansToDegrees(2.0 * FMath::Atan(FMath::Tan(HalfNow) * Cine->CurrentFocalLength / Keyed)) : Now;
+    }
+    return McpAutoEdit::KeyedFloatAt(Sequence, Camera, GET_MEMBER_NAME_CHECKED(UCameraComponent, FieldOfView), Time, Keyed) && Keyed > 0.0 ? Keyed : Now;
+}
+
+// The bound actors the sequence's transform tracks move, each with its track, all read before any of them is moved.
+TArray<McpAutoEdit::FPoseTrack> PosedTracks(ULevelSequence& Sequence, UWorld* World)
+{
+    TArray<McpAutoEdit::FPoseTrack> Out;
+    for (const FMovieSceneBinding& Binding : AsConst(*Sequence.GetMovieScene()).GetBindings())
+    {
+        AActor* Actor = BoundActor(Sequence, World, Binding.GetObjectGuid());
+        McpAutoEdit::FPoseTrack Track = Actor && Actor->GetRootComponent() ? McpAutoEdit::TrackOf(Sequence, *Actor) : McpAutoEdit::FPoseTrack();
+        if (Track.Sections.Num() > 0 && !Out.ContainsByPredicate([Actor](const McpAutoEdit::FPoseTrack& Had) { return Had.Actor == Actor; }))
+        {
+            Out.Add(MoveTemp(Track));
+        }
+    }
+    return Out;
+}
+
+int32 AttachDepth(const AActor& Actor)
+{
+    int32 Depth = 0;
+    for (const AActor* Up = Actor.GetAttachParentActor(); Up; Up = Up->GetAttachParentActor())
+    {
+        ++Depth;
+    }
+    return Depth;
+}
+} // namespace
+
 // The camera's view at Time: its lens's place on the actor carried to where the sequence has the actor.
 FLensView LensViewAt(ULevelSequence& Sequence, AActor& Camera, FFrameTime Time)
 {
@@ -33,7 +80,7 @@ FLensView LensViewAt(ULevelSequence& Sequence, AActor& Camera, FFrameTime Time)
     {
         FMinimalViewInfo View;
         Lens->GetCameraView(0.f, View);
-        Out.Fov = View.FOV;
+        Out.Fov = FovAt(Sequence, Camera, *Lens, Time, View.FOV);
         Out.Aspect = View.bConstrainAspectRatio ? View.AspectRatio : 0.0;
         if (View.PostProcessBlendWeight > 0.f)
         {
@@ -120,17 +167,36 @@ TMap<int64, FString> FramesIn(const FString& Folder)
     return Out;
 }
 
+TArray<FString> PosedOutsideCaller(ULevelSequence& Sequence, UWorld* World)
+{
+    TArray<FString> Out;
+    for (const McpAutoEdit::FPoseTrack& Track : PosedTracks(Sequence, World))
+    {
+        if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Track.Actor))
+        {
+            Out.Add(Track.Actor->GetActorLabel());
+        }
+    }
+    return Out;
+}
+
+// Every pose is worked out and every place kept before any actor moves. A parent is posed before what hangs on it (it
+// carries them along), and each actor is put back on what it hangs on, so the order they go back in does not matter.
 FPosedAt::FPosedAt(ULevelSequence& Sequence, UWorld* World, FFrameTime Time)
 {
-    for (const FMovieSceneBinding& Binding : AsConst(*Sequence.GetMovieScene()).GetBindings())
+    TArray<TPair<AActor*, FTransform>> Poses;
+    for (const McpAutoEdit::FPoseTrack& Track : PosedTracks(Sequence, World))
     {
-        AActor* Actor = BoundActor(Sequence, World, Binding.GetObjectGuid());
-        const McpAutoEdit::FPoseTrack Track = Actor ? McpAutoEdit::TrackOf(Sequence, *Actor) : McpAutoEdit::FPoseTrack();
-        if (Actor && Track.Sections.Num() > 0 && !Saved.Contains(Actor))
+        if (McpCapabilityPrincipal::ActiveRequestPermitsObject(Track.Actor)) // the audit refused already when one is not
         {
-            Saved.Add(Actor, Actor->GetActorTransform());
-            Actor->SetActorTransform(McpAutoEdit::PoseAt(Track, Time), false, nullptr, ETeleportType::TeleportPhysics);
+            Saved.Add(Track.Actor, Track.Actor->GetRootComponent()->GetRelativeTransform());
+            Poses.Add({Track.Actor, McpAutoEdit::PoseAt(Track, Time)});
         }
+    }
+    Poses.StableSort([](const TPair<AActor*, FTransform>& L, const TPair<AActor*, FTransform>& R) { return AttachDepth(*L.Key) < AttachDepth(*R.Key); });
+    for (const TPair<AActor*, FTransform>& Pose : Poses)
+    {
+        Pose.Key->SetActorTransform(Pose.Value, false, nullptr, ETeleportType::TeleportPhysics);
     }
 }
 
@@ -140,7 +206,7 @@ FPosedAt::~FPosedAt()
     {
         if (AActor* Actor = Pair.Key.Get())
         {
-            Actor->SetActorTransform(Pair.Value, false, nullptr, ETeleportType::TeleportPhysics);
+            Actor->SetActorRelativeTransform(Pair.Value, false, nullptr, ETeleportType::TeleportPhysics);
         }
     }
 }

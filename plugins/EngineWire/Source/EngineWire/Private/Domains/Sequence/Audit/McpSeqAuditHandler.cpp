@@ -5,8 +5,10 @@
 // names for continuity, the main one first), framesDir and renderFlipThreshold (render).
 
 #include "Domains/Sequence/Audit/McpSeqAudit.h"
+#include "Domains/Sequence/Audit/McpSeqAuditReadback.h"
 
 #include "Domains/Sequence/McpSeqEditorSupport.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "HAL/PlatformTime.h"
 
 namespace McpSeqAudit
@@ -80,6 +82,16 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
         }
     }
     UWorld* World = McpHandlerUtils::GetEditorWorld();
+    // The render check moves every actor the sequence keys to its pose at each frame it draws again, then puts it back:
+    // the bindings name no level the gate saw, so each must be an actor the caller may change.
+    if (const TArray<FString> Outside = Checks.Contains(TEXT("render")) ? Readback::PosedOutsideCaller(*Sequence, World) : TArray<FString>(); !Outside.IsEmpty())
+    {
+        TSharedPtr<FJsonObject> Refused = McpHandlerUtils::CreateResultObject();
+        Refused->SetArrayField(TEXT("outside"), McpHandlerUtils::ToJsonStringArray(Outside));
+        Bridge.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("The render check would move %d actor(s) the sequence keys that are outside "
+                                      "your allowed paths (outside[] names them). Nothing was checked."), Outside.Num()), Refused, TEXT("PATH_NOT_PERMITTED"));
+        return true;
+    }
     FRead Read;
     if (Checks.Contains(TEXT("bindings")))
     {

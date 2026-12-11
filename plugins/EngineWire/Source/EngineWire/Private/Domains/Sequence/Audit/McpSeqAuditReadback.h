@@ -35,6 +35,10 @@ TArray<FLinearColor> MatchedTo(const TArray<FLinearColor>& Drawn, const TArray<F
 // The rendered frames in Folder by frame number: the last run of digits in each file's name.
 TMap<int64, FString> FramesIn(const FString& Folder);
 
+// The bound actors the sequence's transform tracks move that the request's principal may not change (their labels): the
+// render check, which poses them, is refused when there are any.
+TArray<FString> PosedOutsideCaller(ULevelSequence& Sequence, UWorld* World);
+
 // The sequence's transform tracks posed at Time on every bound actor, put back when it goes.
 class FPosedAt
 {
