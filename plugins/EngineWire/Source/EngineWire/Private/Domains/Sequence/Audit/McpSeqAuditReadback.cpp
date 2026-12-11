@@ -31,15 +31,16 @@ namespace
 {
 // The lens's horizontal field of view at Time: as the sequence keys it there (a cine camera's focal length, any other
 // camera's field of view), else Now. A cine camera's is its filmback (cropped, desqueezed) over its focal length, so a
-// keyed length scales the tangent of its half angle.
+// keyed length, held to the lens's range as playback holds it, scales the tangent of its half angle.
 double FovAt(ULevelSequence& Sequence, AActor& Camera, const UCameraComponent& Lens, FFrameTime Time, double Now)
 {
     double Keyed = 0.0;
     if (const UCineCameraComponent* Cine = Cast<UCineCameraComponent>(&Lens))
     {
         const bool bKeyed = McpAutoEdit::KeyedFloatAt(Sequence, Camera, GET_MEMBER_NAME_CHECKED(UCineCameraComponent, CurrentFocalLength), Time, Keyed) && Keyed > 0.0;
+        const double Played = bKeyed ? McpAutoEdit::PlayedFocalLength(Cine->LensSettings, Keyed) : 0.0;
         const double HalfNow = FMath::DegreesToRadians(static_cast<double>(Cine->GetHorizontalFieldOfView())) / 2.0;
-        return bKeyed ? FMath::RadiansToDegrees(2.0 * FMath::Atan(FMath::Tan(HalfNow) * Cine->CurrentFocalLength / Keyed)) : Now;
+        return Played > 0.0 ? FMath::RadiansToDegrees(2.0 * FMath::Atan(FMath::Tan(HalfNow) * Cine->CurrentFocalLength / Played)) : Now;
     }
     return McpAutoEdit::KeyedFloatAt(Sequence, Camera, GET_MEMBER_NAME_CHECKED(UCameraComponent, FieldOfView), Time, Keyed) && Keyed > 0.0 ? Keyed : Now;
 }

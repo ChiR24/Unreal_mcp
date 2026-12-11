@@ -7,6 +7,7 @@
 class AActor;
 class ULevelSequence;
 class UMovieScene3DTransformSection;
+struct FCameraLensSettings;
 
 // auto_edit's view of a sequence: where an actor stands at a time as the sequence plays it.
 namespace McpAutoEdit
@@ -22,15 +23,22 @@ struct FPoseTrack
     FTransform Local = FTransform::Identity;
     FTransform Mount = FTransform::Identity;
     TSharedPtr<FPoseTrack> Parent;
+    /** The axes its root holds in the world whatever it hangs on (absolute location, rotation, scale): Local's own. */
+    bool bAbsoluteLocation = false, bAbsoluteRotation = false, bAbsoluteScale = false;
 };
 
 FPoseTrack TrackOf(ULevelSequence& Sequence, AActor& Actor);
 
 /** Its pose in the world at Time (tick resolution): the channels (location, rotation, scale) an active section holding
- *  Time keys, the rest as it stands in the level, carried by its parent's pose then when it hangs on one. */
+ *  Time keys, the rest as it stands in the level, carried by its parent's pose then when it hangs on one (but for the
+ *  axes it holds absolute, as USceneComponent composes them). A track switched off in Sequencer plays nothing. */
 FTransform PoseAt(const FPoseTrack& Track, FFrameTime Time);
 
 /** The value Sequence plays at Time on the float property Property of Actor's binding, or of a component bound under it
- *  (a cine camera's CurrentFocalLength, a camera's FieldOfView); false when no active section of such a track holds Time. */
+ *  (a cine camera's CurrentFocalLength, a camera's FieldOfView); false when no active section of such a track holds Time
+ *  (a track switched off, muted included, plays nothing). */
 bool KeyedFloatAt(ULevelSequence& Sequence, AActor& Actor, FName Property, FFrameTime Time, double& OutValue);
+
+/** The focal length a cine lens plays a keyed Value at: held to the lens's own range, as its setter holds it. */
+double PlayedFocalLength(const FCameraLensSettings& Lens, double Value);
 } // namespace McpAutoEdit
