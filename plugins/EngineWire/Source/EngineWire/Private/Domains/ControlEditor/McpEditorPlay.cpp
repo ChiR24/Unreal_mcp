@@ -72,19 +72,21 @@ bool UEngineWireSubsystem::HandleControlEditorPlay(
     // watch, undo block, journal), which a reply sent straight from here would skip.
     WeakThis->RunLatentReply(RequestId, TEXT("control_editor play"), [Self = WeakThis.Get(), Socket, RequestId, WaitSeconds, ClientsWanted, NetMode, bSeparate, EngineContentNotSaved, WeakWorld = TWeakObjectPtr<UWorld>(World), Joined, bStarted]() {
       UWorld *Started = WeakWorld.Get();
+      // A reply deferred a tick (RunLatentReply inside another dispatch) asks again: the session may have ended meanwhile.
+      const bool bRunning = bStarted && Started && GEditor && GEditor->PlayWorld.Get() == Started;
       // What drives the running game (playtest) drives only a session started here: one the user started may be played.
-      if (bStarted && Started) { McpPlaySession::NoteStarted(Started, RequestId, TEXT("control_editor play")); }
+      if (bRunning) { McpPlaySession::NoteStarted(Started, RequestId, TEXT("control_editor play")); }
       TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
-      Resp->SetBoolField(TEXT("success"), bStarted);
+      Resp->SetBoolField(TEXT("success"), bRunning);
       if (Started) { Resp->SetStringField(TEXT("pieWorld"), Started->GetOutermost()->GetName()); }
       Resp->SetStringField(TEXT("netMode"), NetMode);
       Resp->SetNumberField(TEXT("clientsJoined"), Joined);
       Resp->SetBoolField(TEXT("separateProcesses"), bSeparate);
       McpPlaySession::NoteEngineContentNotSaved(Resp, EngineContentNotSaved);
-      if (bStarted) { McpPlaySession::NoteMinimizedEditor(Resp); }
-      Self->SendAutomationResponse(Socket, RequestId, bStarted,
-          bStarted ? TEXT("Play in Editor started") : FString::Printf(TEXT("Play in Editor was requested but within %.0f s %s"), WaitSeconds, Started && Started->HasBegunPlay() ? *FString::Printf(TEXT("only %d of %d clients joined"), Joined, ClientsWanted) : TEXT("no play world began")),
-          Resp, bStarted ? FString() : TEXT("PIE_START_TIMEOUT"));
+      if (bRunning) { McpPlaySession::NoteMinimizedEditor(Resp); }
+      const FString Failure = bStarted ? FString(TEXT("Play in Editor started but its session ended before the reply")) : FString::Printf(TEXT("Play in Editor was requested but within %.0f s %s"), WaitSeconds, Started && Started->HasBegunPlay() ? *FString::Printf(TEXT("only %d of %d clients joined"), Joined, ClientsWanted) : TEXT("no play world began"));
+      Self->SendAutomationResponse(Socket, RequestId, bRunning, bRunning ? FString(TEXT("Play in Editor started")) : Failure, Resp,
+          bRunning ? FString() : bStarted ? TEXT("PIE_NOT_RUNNING") : TEXT("PIE_START_TIMEOUT"));
     });
     return false;
   }), 0.0f);
@@ -97,8 +99,7 @@ bool UEngineWireSubsystem::HandleControlEditorStop(
   if (!GEditor->PlayWorld) {
     TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
     Resp->SetBoolField(TEXT("alreadyStopped"), true);
-    SendAutomationResponse(Socket, RequestId, true,
-                           TEXT("Play session not active"), Resp, FString());
+    SendAutomationResponse(Socket, RequestId, true, TEXT("Play session not active"), Resp, FString());
     return true;
   }
 
