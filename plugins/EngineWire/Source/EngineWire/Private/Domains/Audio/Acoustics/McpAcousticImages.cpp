@@ -68,8 +68,9 @@ bool ImagePath(const TArray<McpAcoustic::FSurface>& Surfaces, const FTrace& Trac
 
 FString PlaneKey(const FVector& Normal, const FVector& Point)
 {
-    return FString::Printf(TEXT("%d,%d,%d,%d"), FMath::RoundToInt(Normal.X * 500.0), FMath::RoundToInt(Normal.Y * 500.0),
-                           FMath::RoundToInt(Normal.Z * 500.0), FMath::RoundToInt(FVector::DotProduct(Normal, Point)));
+    return FString::Printf(TEXT("%lld,%lld,%lld,%lld"), static_cast<int64>(FMath::RoundToInt(Normal.X * 500.0)),
+                           static_cast<int64>(FMath::RoundToInt(Normal.Y * 500.0)), static_cast<int64>(FMath::RoundToInt(Normal.Z * 500.0)),
+                           static_cast<int64>(FMath::RoundToInt(FVector::DotProduct(Normal, Point))));
 }
 
 TArray<FReflection> Validate(const TArray<McpAcoustic::FSurface>& Surfaces, const FTrace& Trace, const FVector& Source, const FVector& Receiver,
