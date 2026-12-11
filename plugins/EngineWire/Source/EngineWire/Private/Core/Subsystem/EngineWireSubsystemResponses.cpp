@@ -168,6 +168,7 @@ void UEngineWireSubsystem::SendAutomationResponse(
         McpChangeWatch::AddWarnings(RequestId, EffectiveResult);
         McpUndoLedger::Describe(RequestId, EffectiveResult);
         McpChangeJournal::AddUserChangeWarning(RequestId, EffectiveResult);
+        McpChangeJournal::AddRestartNotice(RequestId, EffectiveResult);
         McpValidateDelta::AddWarnings(RequestId, EffectiveResult);
         McpChangeJournal::AddChangedPackages(RequestId, EffectiveResult);
         // A play world paused by the game (a title screen, a pause menu) or by control_editor pause moves nothing: a
@@ -177,6 +178,10 @@ void UEngineWireSubsystem::SendAutomationResponse(
             EffectiveResult->SetBoolField(TEXT("gamePaused"), true);
         }
     }
+    // A reply sent after its handler returned (explore_level's, from a ticker) can be the client's first successful one too.
+    else if (bSuccess) { EffectiveResult = McpChangeJournal::WithRestartNotice(RequestId, EffectiveResult); }
+    // A client this reply tells of an editor restart is told once it reaches it: a cancelled or expired call's never does.
+    const TFunction<void(bool)> NoticeReached = McpChangeJournal::RestartNoticeOutcome(RequestId);
     // What the call expects (options.expect) is judged once its own warnings are in; a failed call judges nothing.
     if (bSuccess) { McpContracts::AddExpectations(RequestId, EffectiveResult); }
     else { McpContracts::Forget(RequestId); }
@@ -248,7 +253,7 @@ void UEngineWireSubsystem::SendAutomationResponse(
                 bSuccess,
                 EffectiveMessage,
                 EffectiveResult,
-                EffectiveErrorCode))
+                EffectiveErrorCode, NoticeReached))
         {
             UE_LOG(
                 LogEngineWireSubsystem,
@@ -258,12 +263,13 @@ void UEngineWireSubsystem::SendAutomationResponse(
         }
         return;
     }
+    bool bSent = false; // whether a socket took the reply: a client gone before it came hears of the restart later
     if (ConnectionManager.IsValid())
     {
         // The masking native receipts get (McpNativeReceiptRedaction): a credential a handler echoed never leaves on
         // the bridge either.
         if (EffectiveResult.IsValid()) { McpMaskSecretsDeep(EffectiveResult); }
-        ConnectionManager->SendAutomationResponse(
+        bSent = ConnectionManager->SendAutomationResponse(
             TargetSocket,
             RequestId,
             bSuccess,
@@ -271,6 +277,7 @@ void UEngineWireSubsystem::SendAutomationResponse(
             EffectiveResult,
             EffectiveErrorCode);
     }
+    if (NoticeReached) { NoticeReached(bSent); }
 }
 
 void UEngineWireSubsystem::SendAutomationError(

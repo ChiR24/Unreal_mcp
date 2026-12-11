@@ -42,6 +42,28 @@ void EndRequest();
 /** One warning in Result when the user changed something in the editor since the previous request (once per change). */
 void AddUserChangeWarning(const FString& RequestId, const TSharedPtr<FJsonObject>& Result);
 
+/**
+ * On a client's first successful reply after the editor restarted (once per client and run): one warning saying so, when
+ * its previous call was, and which packages it had left unsaved then, each back at its last save or gone if never saved.
+ */
+void AddRestartNotice(const FString& RequestId, const TSharedPtr<FJsonObject>& Result);
+/** The same for a reply sent after its request's handler returned (a ticker's, a delegate's): Result itself when no notice
+ *  is due, else a copy of it (or a result of its own) that carries one. */
+TSharedPtr<FJsonObject> WithRestartNotice(const FString& RequestId, const TSharedPtr<FJsonObject>& Result);
+/** As RequestId's reply goes out (game thread): when it told its client of the restart, what to call with whether it
+ *  reached the client. A client whose reply never did (its call cancelled or expired, its stream gone) is told on a later
+ *  reply. Empty for a reply that told no one. */
+TFunction<void(bool)> RestartNoticeOutcome(const FString& RequestId);
+/** A reply as a later call replays it (the idempotency ledger's receipt, JSON): without the restart notice, which tells its
+ *  client once, on the reply it rode; a client the notice never reached hears it on its next reply. */
+FString WithoutRestartNotice(const FString& ReplyJson);
+/** The same, in place, for a reply kept as its task's result once its call was answered with the task's id: its client reads
+ *  it later or never, so the notice waits for that client's next live reply (the reply's RestartNoticeOutcome hears false). */
+void DropRestartNotice(const TSharedPtr<FJsonObject>& Reply);
+/** Whether a reply as it goes out (JSON) still carries the restart notice: one replaced on the way (a result too large for
+ *  the reply's budget answers an error) never told its client. */
+bool CarriesRestartNotice(const FString& ReplyJson);
+
 /** The asset packages the running request RequestId changed so far (made, edited, saved, renamed); none for another. */
 void AssetsChangedBy(const FString& RequestId, TArray<FString>& OutPackages);
 /** One row the running request touched and what that request alone did to it. */
