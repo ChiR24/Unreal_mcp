@@ -74,9 +74,9 @@ bool IsTunedName(const FString& Name)
 }
 
 /** The child of Parent with the tuned wheel W's slip force (its cornering stiffness, or its graph) and friction on its
- *  defaults, in Folder: the one already there, else a new one. A Parent that is itself a tuned wheel gives way to the
- *  class it was tuned from. */
-UClass* TunedWheel(UClass& InParent, const FString& Folder, const FWheel& W, bool& bOutMade, FString& Why)
+ *  defaults, in Folder, saved: the one already there, else a new one. A Parent that is itself a tuned wheel gives way
+ *  to the class it was tuned from. Null with Why and Code (CREATE_FAILED, SAVE_FAILED). */
+UClass* TunedWheel(UClass& InParent, const FString& Folder, const FWheel& W, bool& bOutMade, FString& Why, FString& Code)
 {
     FString Base = InParent.GetName();
     Base.RemoveFromEnd(TEXT("_C"));
@@ -93,10 +93,11 @@ UClass* TunedWheel(UClass& InParent, const FString& Folder, const FWheel& W, boo
     const FString PackagePath = Folder / Name;
     UBlueprint* Blueprint = LoadObject<UBlueprint>(nullptr, *(PackagePath + TEXT(".") + Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
     bOutMade = Blueprint == nullptr;
+    Code = TEXT("CREATE_FAILED");
     if (!Blueprint)
     {
-        FString Code;
-        UPackage* Package = McpCreatePackageForNewAsset(PackagePath, Why, Code);
+        FString PathCode;
+        UPackage* Package = McpCreatePackageForNewAsset(PackagePath, Why, PathCode);
         Blueprint = Package ? McpNewBlueprint(Package, *Name, &Parent) : nullptr;
         if (Blueprint)
         {
@@ -120,7 +121,11 @@ UClass* TunedWheel(UClass& InParent, const FString& Folder, const FWheel& W, boo
     }
     SetNumber(*Defaults, TEXT("FrictionForceMultiplier"), W.Friction);
     Blueprint->MarkPackageDirty();
-    McpSafeOperations::McpSafeAssetSave(Blueprint);
+    if (!McpSafeOperations::McpSafeAssetSave(Blueprint))
+    {
+        Why = FString::Printf(TEXT("The tuned wheel %s could not be saved."), *PackagePath), Code = TEXT("SAVE_FAILED");
+        return nullptr;
+    }
     return Blueprint->GeneratedClass;
 }
 
@@ -150,7 +155,13 @@ bool ReadPlaced(AActor& Actor, const TSharedPtr<FJsonObject>& Payload, FCar& Car
     Car.Model.Surface = Payload->HasTypedField<EJson::Number>(TEXT("surfaceFriction")) ? GetJsonNumberField(Payload, TEXT("surfaceFriction"), 1.0) : GroundFriction(Actor, Car);
     // the springs' forces at rest as audit_vehicle measured them in Play (car.staticLoadsN), in place of statics
     const TArray<TSharedPtr<FJsonValue>>* Loads = nullptr;
-    if (Payload->TryGetArrayField(TEXT("staticLoadsN"), Loads) && Loads->Num() == Car.Model.Wheels.Num())
+    if (Payload->TryGetArrayField(TEXT("staticLoadsN"), Loads) && Loads->Num() != Car.Model.Wheels.Num())
+    {
+        Why = FString::Printf(TEXT("staticLoadsN lists %d loads, and %s has %d wheels: one load per wheel, in wheel order."), Loads->Num(), *Actor.GetActorLabel(), Car.Model.Wheels.Num());
+        Code = TEXT("INVALID_ARGUMENT");
+        return false;
+    }
+    if (Loads)
     {
         for (int32 I = 0; I < Loads->Num(); ++I)
         {
@@ -199,8 +210,9 @@ bool HandleCompileVehicle(UEngineWireSubsystem& Bridge, const FString& RequestId
         return true;
     }
     const FCar Result = Tuned(Car, Tuning);
-    const FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Vehicle")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
-    Car.Movement->Modify();
+    // the tuned wheel classes are made and saved before the vehicle's undo step opens, so a refusal part way leaves
+    // the car as it was and the undo step holds only the car's own change
+    TArray<UClass*> Classes;
     TArray<TSharedPtr<FJsonValue>> Wheels;
     for (int32 I = 0; I < Car.Model.Wheels.Num(); ++I)
     {
@@ -210,13 +222,14 @@ bool HandleCompileVehicle(UEngineWireSubsystem& Bridge, const FString& RequestId
         const FString Folder = Payload->HasTypedField<EJson::String>(TEXT("wheelClassPath")) ? Payload->GetStringField(TEXT("wheelClassPath"))
                                                                                              : FPackageName::GetLongPackagePath(Parent ? Parent->GetOutermost()->GetName() : TEXT("/Game/Vehicles/Wheels"));
         bool bMade = false;
-        UClass* Class = Parent ? TunedWheel(*Parent, Folder, W, bMade, Why) : nullptr;
+        UClass* Class = Parent ? TunedWheel(*Parent, Folder, W, bMade, Why, Code) : nullptr;
         if (!Class)
         {
-            Bridge.SendAutomationError(Socket, RequestId, Parent ? Why : FString::Printf(TEXT("Wheel %d's class %s did not load."), I, *Car.WheelClasses[I]), TEXT("CREATE_FAILED"));
+            const FString Refusal = Parent ? Why : FString::Printf(TEXT("Wheel %d's class %s did not load."), I, *Car.WheelClasses[I]);
+            Bridge.SendAutomationError(Socket, RequestId, Refusal + TEXT(" The car was left as it was."), Parent ? Code : FString(TEXT("CREATE_FAILED")));
             return true;
         }
-        SetWheelClass(*Car.Movement, I, Class);
+        Classes.Add(Class);
         const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
         Row->SetStringField(TEXT("bone"), W.Bone.ToString());
         Row->SetStringField(TEXT("wheelClass"), Class->GetPathName());
@@ -225,6 +238,12 @@ bool HandleCompileVehicle(UEngineWireSubsystem& Bridge, const FString& RequestId
         Row->SetNumberField(TEXT("frictionForceMultiplier"), W.Friction);
         Row->SetBoolField(TEXT("lateralSlipGraph"), !W.Graph.IsEmpty());
         Wheels.Add(MakeShared<FJsonValueObject>(Row));
+    }
+    const FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Vehicle")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
+    Car.Movement->Modify();
+    for (int32 I = 0; I < Classes.Num(); ++I)
+    {
+        SetWheelClass(*Car.Movement, I, Classes[I]);
     }
     Car.Movement->PostEditChange();
     // judged on what was written: the car read back from its new wheel classes
@@ -240,6 +259,7 @@ bool HandleCompileVehicle(UEngineWireSubsystem& Bridge, const FString& RequestId
     Options.ProveKmh = FMath::Max(0.0, GetJsonNumberField(Payload, TEXT("proveKmh"), 0.0));
     Options.ProofSeconds = FMath::Clamp(GetJsonNumberField(Payload, TEXT("proofSeconds"), 300.0), 1.0, 3600.0);
     Options.SteerMax = FMath::Clamp(GetJsonNumberField(Payload, TEXT("steerMax"), 1.0), 0.01, 1.0);
+    Options.SideSlipMaxDeg = FMath::Clamp(GetJsonNumberField(Payload, TEXT("sideSlipMaxDeg"), Options.SideSlipMaxDeg), 0.5, 60.0);
     const TSharedPtr<FJsonObject> Report = MakeShared<FJsonObject>();
     const TSharedPtr<FJsonObject> Proof = AuditCar(Written, Options);
     const TSharedPtr<FJsonObject> TuningRow = MakeShared<FJsonObject>();

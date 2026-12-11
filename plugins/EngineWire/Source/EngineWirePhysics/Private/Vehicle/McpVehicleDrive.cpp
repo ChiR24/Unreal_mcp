@@ -161,10 +161,11 @@ bool KeepDriveTest(UEngineWireSubsystem& Bridge, const FString& RequestId, TShar
         Row->SetNumberField(TEXT("fromSeconds"), From);
         Row->SetNumberField(TEXT("toSeconds"), To);
         Rows.Add(MakeShared<FJsonValueObject>(Row));
-        if (P.bFound && !Label.Contains(TEXT(" ")) && !Label.Contains(TEXT(".")))
+        if (P.bFound)
         {
-            Facts.Add(FString::Printf(TEXT("during %g..%g: (abs(%s.%s - %.5f) <= %.5f and abs(%s.%s - %.4f) <= %.4f)"), From, To, *Label, DriverVars::LateralG, P.AyG,
-                                      FMath::Max(0.02, Tolerance * FMath::Abs(P.AyG)), *Label, DriverVars::YawRate, P.YawDeg, FMath::Max(0.5, Tolerance * FMath::Abs(P.YawDeg))));
+            const FString Named = McpPlayTests::AssertionName(Label);
+            Facts.Add(FString::Printf(TEXT("during %g..%g: (abs(%s.%s - %.5f) <= %.5f and abs(%s.%s - %.4f) <= %.4f)"), From, To, *Named, DriverVars::LateralG, P.AyG,
+                                      FMath::Max(0.02, Tolerance * FMath::Abs(P.AyG)), *Named, DriverVars::YawRate, P.YawDeg, FMath::Max(0.5, Tolerance * FMath::Abs(P.YawDeg))));
         }
     }
     const TSharedPtr<FJsonObject> Plan = MakeShared<FJsonObject>();

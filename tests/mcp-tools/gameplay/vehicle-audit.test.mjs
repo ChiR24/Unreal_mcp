@@ -5,7 +5,7 @@
  * material. In the editor: the car as Chaos would run it (mass, wheel positions, loads from statics summing to its
  * weight, the ground's friction 0.7), the linear handling and grip limit at each speed, and Chaos's per-step stopping
  * cap below about 50 km/h at 60 fps, gone at 240 fps. compile_vehicle tunes it to understeer 1.5 deg/g at 80 km/h with
- * the front reaching its grip first, on tuned child wheel Blueprints read back by the audit and reused by a second compile. With more grip at the rear (so the front reaches its grip first and
+ * the front reaching its grip first, on tuned child wheel Blueprints read back by the audit and reused by a second compile, and a third proves the spin rule to a sideslip bound it gives. With more grip at the rear (so the front reaches its grip first and
  * the rear stays below its own), the spin proof at 80 km/h (Chaos's speed curve cutting the lock): no held steering input spins it, for all time. In Play, once the car has settled, the
  * spring forces come from Chaos's own wheel states: less than the weight's share, since Chaos's spring force is its rate
  * times compression while its PBD suspension constraint carries the rest, so the grip limit drops. Staggered tyres (front
@@ -88,6 +88,9 @@ const testCases = [
   { scenario: 'COMPILE: again, to the same target, reuses the tuned wheels', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: CAR, understeerDegPerG: 1.5, speedKmh: 80, rearMarginPct: 0, wheelClassPath: `${DIR}/Tuned` }, expected: 'success', timeoutMs: 60000, assertions: [
     { path: `${R}.tuning.frontStiffnessScale`, approximately: 1, tolerance: 0.002, label: 'nothing left to change' },
     { path: `${R}.wheels.0.wheelClassCreated`, equals: false, label: 'the same wheel, not a tuning of a tuning' }] },
+  { scenario: 'COMPILE: the spin proof on the tuned car, to a sideslip bound of its own', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: CAR, understeerDegPerG: 1.5, speedKmh: 80, rearMarginPct: 0, wheelClassPath: `${DIR}/Tuned`, proveKmh: 80, steerMax: 0.02, sideSlipMaxDeg: 0.5, proofSeconds: 60 }, expected: 'success', timeoutMs: 180000, assertions: [
+    { path: `${R}.proof.spin.speedKmh`, equals: 80, label: 'proved at 80 km/h' },
+    { path: `${R}.proof.spin.sideSlipMaxDeg`, equals: 0.5, label: 'against the bound given, not the default 10' }] },
   { scenario: 'ERROR: oversteer past its critical speed cannot be tuned', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: CAR, understeerDegPerG: -5, speedKmh: 80 }, expected: 'error|NO_TUNING' },
   { scenario: 'Setup: more grip at the rear, so the car understeers at its limit', toolName: 'animation_physics', arguments: { action: 'configure_vehicle', actorName: CAR, wheelClassPath: `${DIR}/Wheels`, wheels: [{ boneName: 'WheelFL', steering: true }, { boneName: 'WheelFR', steering: true }, { boneName: 'WheelRL', friction: 3, drive: true }, { boneName: 'WheelRR', friction: 3, drive: true }] }, expected: 'success' },
   { scenario: 'PROVE: no held steering input up to a tenth of the full steering input spins it at 80 km/h', toolName: 'animation_physics', arguments: { action: 'audit_vehicle', actorName: CAR, speedsKmh: [80], proveKmh: 80, steerMax: 0.1, sideSlipMaxDeg: 10, proofSeconds: 900 }, expected: 'success', timeoutMs: 1200000, assertions: [

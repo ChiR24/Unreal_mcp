@@ -78,7 +78,8 @@ FTuning TuneCar(const FCar& Car, const FTuneTargets& Targets)
 {
     FTuning Out;
     const double U = Targets.Speed;
-    // the grip first: each axle's limit does not move with the stiffness (FrictionForceMultiplier, a graph's peak)
+    // the grip first: each axle's limit (FrictionForceMultiplier, a Magic Formula's peak D) does not move with the
+    // stiffness; a LateralSlipGraph read off the wheel scales with it, so the limits are read again once it is tuned
     double Front = 0.0, Rear = 0.0;
     AxleLimits(ModelAt(Car, U), Front, Rear);
     if (Front <= 0.0 || Rear <= 0.0)
@@ -92,7 +93,6 @@ FTuning TuneCar(const FCar& Car, const FTuneTargets& Targets)
     FTuning Grip;
     Grip.FrontFriction = Out.FrontFriction, Grip.RearFriction = Out.RearFriction;
     const FCar Gripped = Tuned(Car, Grip);
-    AxleLimits(ModelAt(Gripped, U), Out.FrontLimitG, Out.RearLimitG);
     const FVehicle V = ModelAt(Gripped, U);
     const double L = V.Wheelbase();
     const TArray<double> Per = SteerPerRadian(Gripped, U);
@@ -143,6 +143,7 @@ FTuning TuneCar(const FCar& Car, const FTuneTargets& Targets)
         return Out;
     }
     Out.FrontStiffness = Fit.Values[0], Out.RearStiffness = Fit.Values[1];
+    AxleLimits(ModelAt(Tuned(Car, Out), U), Out.FrontLimitG, Out.RearLimitG);
     Out.bOk = true;
     return Out;
 }

@@ -18,7 +18,8 @@ class UEngineWireSubsystem;
 //                 sets the handling, so it changes with the frame rate
 //   spin          every steering input held from straight running at proveKmh keeps the sideslip angle inside
 //                 sideSlipMaxDeg for all time (McpVehicleProof.h: proved, violated by a flown input, or unproved)
-//   unmodelled    what the car does that the model leaves out (a LateralSlipGraph, arcade controls)
+//   unmodelled    what the car does that the model leaves out: arcade torque controls it has on (longitudinal slip under
+//                 drive and braking is never modelled, and not listed per car)
 namespace McpVehicle
 {
 struct FAuditOptions
