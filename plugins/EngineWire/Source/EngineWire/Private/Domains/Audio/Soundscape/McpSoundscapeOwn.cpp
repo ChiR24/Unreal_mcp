@@ -11,6 +11,7 @@
 #include "Foundation/BridgeHelpers/Assets/McpAssetReferencers.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "GameFramework/Actor.h"
+#include "Misc/Paths.h"
 
 namespace McpSoundscape
 {
