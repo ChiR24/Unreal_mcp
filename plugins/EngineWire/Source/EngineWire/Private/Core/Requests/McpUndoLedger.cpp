@@ -1,6 +1,7 @@
 #include "Core/Requests/McpUndoLedger.h"
 
 #include "Core/Requests/McpInflightLedger.h"
+#include "Core/Security/McpPrequeueGate.h"
 #include "Editor.h"
 #include "Editor/TransBuffer.h"
 #include "Editor/Transactor.h"
@@ -19,16 +20,17 @@ struct FStep
 };
 
 FString GRequestId;
+FString GCaller; // the request's caller (McpCapabilityPrincipal::CallOwner), "" for none on record
 bool GRecording = false;
 TArray<FStep> GSteps;
 FGuid GTopAtBegin; // the live step on top when the request began; gone afterwards = the history was cleared
 TWeakObjectPtr<UTransBuffer> GBound;
 FDelegateHandle GStateHandle;
-// Every step a request through this server left, this editor session, and which request left it: what a restore point
-// may undo (a script's own point, only that script's).
+// Every step a request through this server left, this editor session, which request left it and whose call that was:
+// what a restore point may undo (a script's own point, only that script's; a caller held to paths, only its own).
 constexpr int32 MaxOwned = 4096; // the plugin-side cap of the execute idempotency ledger
 TArray<FGuid> GOwned;            // oldest first, so the cap drops the oldest
-TMap<FGuid, FString> GOwners;
+TMap<FGuid, TPair<FString, FString>> GOwners; // the request (Key), and its caller (Value)
 TFunction<void()> GHeld; // the request's reply, sent inside its handler's open transaction, waiting for it to close
 bool GFlushing = false;
 bool GHoldAll = false; // HoldUntilReturn: every reply of the request waits for Flush
@@ -41,6 +43,17 @@ struct FParked
 };
 TArray<FParked> GParked;
 constexpr int32 PruneParkedAt = 64; // past this many, those whose call answered without coming back (cancelled) go
+
+// The caller the gate keeps for the request (a script's step is kept under its own id, as its script's caller), else the
+// one being served: a request an editor test runs in-process is kept by no gate.
+FString CallerOf(const FString& RequestId)
+{
+    FMcpCapabilityPrincipal Found;
+    const FMcpCapabilityPrincipal* Active = McpCapabilityPrincipal::ActiveRequestPrincipal();
+    return McpPrequeueGate::FindRequestPrincipal(RequestId, Found) ? McpCapabilityPrincipal::CallOwner(Found)
+           : Active                                                ? McpCapabilityPrincipal::CallOwner(*Active)
+                                                                   : FString();
+}
 
 UTransBuffer* Buffer()
 {
@@ -120,6 +133,7 @@ void Begin(const FString& RequestId)
     End();
     UTransBuffer* Trans = Buffer();
     GRequestId = RequestId;
+    GCaller = CallerOf(RequestId);
     GSteps.Reset();
     GBound = Trans;
     // The top live step: an undone one above it is discarded by the next transaction, which is no clearing.
@@ -148,7 +162,7 @@ void End()
             if (!Step.bDropped && !GOwners.Contains(Step.Id))
             {
                 GOwned.Add(Step.Id);
-                GOwners.Add(Step.Id, GRequestId);
+                GOwners.Add(Step.Id, {GRequestId, GCaller});
                 if (GOwned.Num() > MaxOwned)
                 {
                     GOwners.Remove(GOwned[0]);
@@ -181,9 +195,16 @@ bool IsStepOf(const FGuid& TransactionId, const FString& RequestId)
     {
         return IsMcpStep(TransactionId);
     }
-    const FString* Owner = GOwners.Find(TransactionId);
-    const FString By = Owner ? *Owner : IsMcpStep(TransactionId) ? GRequestId : FString(); // recording now: this request's
+    const TPair<FString, FString>* Owner = GOwners.Find(TransactionId);
+    const FString By = Owner ? Owner->Key : IsMcpStep(TransactionId) ? GRequestId : FString(); // recording now: this request's
     return By.Equals(RequestId, ESearchCase::CaseSensitive) || By.StartsWith(RequestId + TEXT("#"), ESearchCase::CaseSensitive);
+}
+
+bool IsCallersStep(const FGuid& TransactionId, const FString& Caller)
+{
+    const TPair<FString, FString>* Owner = GOwners.Find(TransactionId);
+    const FString By = Owner ? Owner->Value : IsMcpStep(TransactionId) ? GCaller : FString(); // recording now: this request's
+    return !Caller.IsEmpty() && By.Equals(Caller, ESearchCase::CaseSensitive);
 }
 
 void Park(const FString& RequestId)
