@@ -6,6 +6,7 @@
 #include "Safety/McpSafeOperations.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/McpScopedEditorTransaction.h"
 
 #include "Abilities/GameplayAbility.h"
 #include "Dom/JsonValue.h"
@@ -100,25 +101,36 @@ bool HandleGASAbilitySets(const FGASRequestContext& Context, const FString& SubA
             return true;
         }
 
-        // The array lives on the set asset or its CDO: Modify() it before the append, inside a step of the call's own
-        // (a request opens none), so the edit has an undo entry and a change-journal record. A class already in the
-        // set changes nothing, so nothing is Modify()'d or dirtied for it.
+        // The array lives on the set asset or its CDO. The gate gives the asset RF_Transactional as an asset editor
+        // does; a Blueprint's CDO is created without it, so it is given it here. A set whose Modify() does not reach
+        // the undo buffer is refused unchanged. A class already in the set changes nothing and opens no step.
+        TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
         bool bAlreadyPresent = HasAbilityClass(Container, Target, AbilityClass);
-        FMcpOwnTransaction Step(FText::FromString(TEXT("Add Ability To Set")));
-        if (!bAlreadyPresent)
+        int32 AbilityCount = 0;
+        if (bAlreadyPresent)
         {
-            Container->Modify();
+            AbilityCount = AppendAbilityClass(Container, Target, AbilityClass, bAlreadyPresent);
         }
-        const int32 AbilityCount = AppendAbilityClass(Container, Target, AbilityClass, bAlreadyPresent);
-        if (!bAlreadyPresent)
+        else
         {
+            if (SetBlueprint)
+            {
+                Container->SetFlags(RF_Transactional);
+            }
+            FMcpScopedEditorTransaction Step(FText::FromString(TEXT("Add Ability To Set")), EMcpMutationDurability::EditorStateOnly, {Container});
+            if (!Step.IsRecordingUndo())
+            {
+                Bridge->SendAutomationError(RequestingSocket, RequestId, Step.GetRefusalDetail(), Step.GetRefusalCode());
+                return true;
+            }
+            AbilityCount = AppendAbilityClass(Container, Target, AbilityClass, bAlreadyPresent);
             if (SetBlueprint)
             {
                 FBlueprintEditorUtils::MarkBlueprintAsModified(SetBlueprint);
             }
             SetAsset->MarkPackageDirty();
-        }
-        Step.Keep(); // closed before the save
+            Step.DescribeInto(Result);
+        } // the step closes before the save
         // A set that could not be written answered "Ability added to set", with only saved false to tell.
         if (!McpSafeAssetSave(SetAsset))
         {
@@ -128,7 +140,6 @@ bool HandleGASAbilitySets(const FGASRequestContext& Context, const FString& SubA
             return true;
         }
 
-        TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
         Result->SetStringField(TEXT("setPath"), SetPath);
         Result->SetStringField(TEXT("abilityPath"), AbilityPath);
         Result->SetStringField(TEXT("abilityClass"), AbilityClass->GetName());
