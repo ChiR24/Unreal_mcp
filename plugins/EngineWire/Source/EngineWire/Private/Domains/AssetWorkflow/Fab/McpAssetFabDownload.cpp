@@ -86,22 +86,26 @@ bool UEngineWireSubsystem::HandleDownloadFabAsset(
           if (Self == nullptr) {
             return;
           }
-          TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
-          Result->SetBoolField(TEXT("downloadSucceeded"), Stats.bSuccess);
-          Result->SetBoolField(TEXT("servedFromCache"), Stats.bServedFromCache);
-          Result->SetNumberField(TEXT("completedBytes"), static_cast<double>(Stats.CompletedBytes));
-          Result->SetNumberField(TEXT("totalBytes"), static_cast<double>(Stats.TotalBytes));
-          Result->SetStringField(TEXT("destinationDirectory"), Destination);
-          Result->SetArrayField(TEXT("downloadedFiles"), McpHandlerUtils::ToJsonStringArray(Stats.DownloadedFiles));
-          Result->SetStringField(
-              TEXT("note"),
-              TEXT("Use asset.migrate_assets with sourceRoot 'fabLibrary' to place the pack into /Game."));
-          Self->SendAutomationResponse(
-              Socket, RequestId, Stats.bSuccess,
-              Stats.bSuccess
-                  ? FString::Printf(TEXT("Downloaded %llu byte(s)."), Stats.CompletedBytes)
-                  : TEXT("Fab download failed; the signed URL may have expired."),
-              Result, Stats.bSuccess ? TEXT("") : TEXT("DOWNLOAD_FAILED"));
+          // Back on the game thread after the dispatch ended: inside the request's brackets again (principal, change watch,
+          // undo block, journal), which a reply sent straight from here would skip.
+          Self->RunLatentReply(RequestId, TEXT("manage_asset download_fab_asset"), [Self, RequestId, Socket, Destination, Stats]() {
+            TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
+            Result->SetBoolField(TEXT("downloadSucceeded"), Stats.bSuccess);
+            Result->SetBoolField(TEXT("servedFromCache"), Stats.bServedFromCache);
+            Result->SetNumberField(TEXT("completedBytes"), static_cast<double>(Stats.CompletedBytes));
+            Result->SetNumberField(TEXT("totalBytes"), static_cast<double>(Stats.TotalBytes));
+            Result->SetStringField(TEXT("destinationDirectory"), Destination);
+            Result->SetArrayField(TEXT("downloadedFiles"), McpHandlerUtils::ToJsonStringArray(Stats.DownloadedFiles));
+            Result->SetStringField(
+                TEXT("note"),
+                TEXT("Use asset.migrate_assets with sourceRoot 'fabLibrary' to place the pack into /Game."));
+            Self->SendAutomationResponse(
+                Socket, RequestId, Stats.bSuccess,
+                Stats.bSuccess
+                    ? FString::Printf(TEXT("Downloaded %llu byte(s)."), Stats.CompletedBytes)
+                    : TEXT("Fab download failed; the signed URL may have expired."),
+                Result, Stats.bSuccess ? TEXT("") : TEXT("DOWNLOAD_FAILED"));
+          });
         });
       });
 
