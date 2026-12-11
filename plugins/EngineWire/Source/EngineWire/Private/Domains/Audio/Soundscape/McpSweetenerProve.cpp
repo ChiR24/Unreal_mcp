@@ -74,8 +74,8 @@ bool ReadSpec(const TSharedPtr<FJsonObject>& Payload, bool bSounds, McpSweetener
         {
             double W = 0.0;
             bValid = (*Weights)[I].IsValid() && (*Weights)[I]->Type == EJson::Number && (*Weights)[I]->TryGetNumber(W) && W >= 0.0 && W <= 1e6;
-            Read.Add(float(W));
-            Sum += float(W);
+            Read.Add(bValid ? float(W) : 0.f); // converted only once it is in range
+            Sum += Read.Last();
         }
         if (!bValid || !(Sum > 0.f))
         {
