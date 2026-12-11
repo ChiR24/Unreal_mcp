@@ -163,10 +163,14 @@ describe('a path-restricted caller sees the open level only when it lies inside 
     const barrier = code('Core/Security/McpWriteBarrier.cpp');
     expect(sliceBetween(barrier, 'FScope::FScope(', '\n}\n')).toMatch(/WithheldBefore = McpHandlerUtils::WorldsWithheld\(\)/u);
     expect(sliceBetween(barrier, 'FScope::~FScope()', '\n}\n')).toMatch(
-      /WorldsWithheld\(\) != WithheldBefore[\s\S]*GWithheld\.AddUnique\(GWatched\)[\s\S]*GWatched\.Reset\(\)/u,
+      /WorldsWithheld\(\) != WithheldBefore[\s\S]*McpPrequeueGate::MarkRequestWithheld\(GWatched\)[\s\S]*GWatched\.Reset\(\)/u,
     );
-    const explain = sliceBetween(barrier, 'bool ExplainWithheld(', '\n}\n');
-    expect(explain).toMatch(/GWithheld\.Remove\(RequestId\) == 0/u);
+    // Kept on the request's own record (reset when the id is reused, erased with the reply), never in a map by id.
+    expect(barrier).not.toMatch(/GWithheld/u);
+    const principals = code('Core/Security/McpRequestPrincipals.cpp');
+    expect(sliceBetween(principals, 'struct FRequestRecord', '\n};\n')).toMatch(/bool bWithheld = false;/u);
+    expect(sliceBetween(principals, 'bool Remember(', '\n}\n')).toMatch(/FRequestRecord Record;[\s\S]*RecordByRequest\(\)\.Add\(RequestId, MoveTemp\(Record\)\)/u);
+    const explain = sliceBetween(barrier, 'void ExplainWithheld(', '\n}\n');
     // Only a failure for want of a world, viewport or Play session becomes a path refusal; any other keeps its code.
     expect(explain).toMatch(/if \(IsNoWorldCode\(Code\)\)\s*\{\s*Code = McpAuthorizationCodes::PathNotPermitted;/u);
     // A latent reply is told too: its watch ends before the reply is sent.
@@ -175,7 +179,10 @@ describe('a path-restricted caller sees the open level only when it lies inside 
     expect(watch).toMatch(/Work\(\);\s*\}\s*$/u);
     const funnel = code('Core/Subsystem/EngineWireSubsystemResponses.cpp');
     const send = sliceBetween(funnel, 'void UEngineWireSubsystem::SendAutomationResponse(', '\n}\n');
-    const at = send.indexOf('McpWriteBarrier::ExplainWithheld(RequestId, bSuccess, EffectiveMessage, EffectiveErrorCode, EffectiveResult)');
+    const read = send.indexOf('const bool bWithheld = McpPrequeueGate::IsRequestWithheld(RequestId);');
+    expect(read).toBeGreaterThan(-1);
+    expect(read).toBeLessThan(send.lastIndexOf('McpPrequeueGate::ForgetRequestPrincipal(RequestId);'));
+    const at = send.indexOf('if (bWithheld) { McpWriteBarrier::ExplainWithheld(bSuccess, EffectiveMessage, EffectiveErrorCode, EffectiveResult); }');
     expect(at).toBeGreaterThan(send.indexOf('SanitizeEngineErrorForResponse(EffectiveMessage)'));
     expect(at).toBeGreaterThan(send.indexOf('McpWriteBarrier::Rollback('));
     expect(at).toBeLessThan(send.indexOf('McpReplyScope::Confine('));

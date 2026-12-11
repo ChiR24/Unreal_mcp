@@ -35,7 +35,9 @@ void UEngineWireSubsystem::RunOutsideTicker(const FString &RequestId, const FStr
 void UEngineWireSubsystem::RunLatentReply(const FString &RequestId, const FString &Action, TFunction<void()> Work) {
   if (bProcessingAutomationRequest) {
     const FString &Open = McpChangeJournal::JournalState().RequestId;
-    if (!GEditor || RequestId.Equals(Open, ESearchCase::CaseSensitive) || RequestId.StartsWith(Open + TEXT("#step"), ESearchCase::CaseSensitive)) {
+    // Its script's: a step the open request runs, as the server recorded it (McpPrequeueGate::RememberStepPrincipal),
+    // never as its id reads.
+    if (!GEditor || RequestId.Equals(Open, ESearchCase::CaseSensitive) || McpPrequeueGate::IsStepRequest(RequestId, Open)) {
       Work(); // inside its own dispatch (or its script's): those brackets are open, and opening them again would end them
       return;
     }
@@ -64,6 +66,8 @@ void UEngineWireSubsystem::RunLatentReply(const FString &RequestId, const FStrin
     Work();
   }
   McpUndoLedger::Flush();
+  // Not replied by now: what it changed outside its caller's paths is undone at once, its steps still on top (McpWriteBarrier).
+  McpWriteBarrier::SettleBracket(RequestId);
   if (FMcpInflightLedger::Get().IsOpen(RequestId)) {
     HoldCapturedWarnings(RequestId); // still waiting: for a later step
     McpUndoLedger::Park(RequestId);   // and its reply, in a later bracket, counts the steps this one left

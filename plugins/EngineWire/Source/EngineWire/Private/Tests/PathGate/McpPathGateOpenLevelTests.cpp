@@ -2,6 +2,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Core/Requests/McpUndoLedger.h"
+#include "Core/Security/McpPrequeueGate.h"
 #include "Core/Security/McpWriteBarrier.h"
 #include "Dom/JsonObject.h"
 #include "Editor.h"
@@ -53,10 +54,12 @@ bool FMcpPathGateOpenLevelTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("and its viewport"), GetActiveEditorViewportClientForMcp() != nullptr, bHasViewport);
 	}
 
-	// A request bracket as a dispatch opens one: a failure for want of the world becomes a refusal that says why, a
-	// success says it in its warnings, and an unrestricted caller's reply is left as it is.
+	// A request bracket as a dispatch opens one, and what the reply funnel reads of the request's record before it forgets
+	// it: a failure for want of the world becomes a refusal that says why, a success says it in its warnings, and an
+	// unrestricted caller's reply is left as it is.
 	const auto Run = [](const FString& Id, const FMcpCapabilityPrincipal* Caller)
 	{
+		McpPrequeueGate::RememberRequestPrincipal(Id, Caller ? *Caller : FMcpCapabilityPrincipal());
 		McpUndoLedger::Begin(Id);
 		{
 			const McpCapabilityPrincipal::FActiveRequestScope Scope(Caller);
@@ -65,32 +68,34 @@ bool FMcpPathGateOpenLevelTest::RunTest(const FString& Parameters)
 		}
 		McpUndoLedger::Flush();
 		McpUndoLedger::End();
+		const bool bWithheld = McpPrequeueGate::IsRequestWithheld(Id);
+		McpPrequeueGate::ForgetRequestPrincipal(Id);
+		return bWithheld;
 	};
 	FString Message = TEXT("No editor world available");
 	FString Code = TEXT("NO_WORLD");
-	Run(TEXT("open-level-failed"), &Fixture.A);
-	TestTrue(TEXT("a failure is explained"), McpWriteBarrier::ExplainWithheld(TEXT("open-level-failed"), false, Message, Code, nullptr));
+	TestTrue(TEXT("a failure is explained"), Run(TEXT("open-level-failed"), &Fixture.A));
+	McpWriteBarrier::ExplainWithheld(false, Message, Code, nullptr);
 	TestEqual(TEXT("as a path refusal"), Code, FString(TEXT("PATH_NOT_PERMITTED")));
 	TestEqual(TEXT("after the handler's own words, as a sentence"), Message,
 		FString(TEXT("No editor world available. ")) + McpHandlerUtils::WithheldEditorMessage);
-	TestFalse(TEXT("once"), McpWriteBarrier::ExplainWithheld(TEXT("open-level-failed"), false, Message, Code, nullptr));
+	TestFalse(TEXT("once: the mark ends with its request"), McpPrequeueGate::IsRequestWithheld(TEXT("open-level-failed")));
 
 	// A failure the world may not explain (content the caller named) keeps its code, and is told what was withheld.
 	Message = TEXT("Asset not found: /Game/TeamA/Missing");
 	Code = TEXT("ASSET_NOT_FOUND");
-	Run(TEXT("open-level-unrelated"), &Fixture.A);
-	TestTrue(TEXT("an unrelated failure is explained"), McpWriteBarrier::ExplainWithheld(TEXT("open-level-unrelated"), false, Message, Code, nullptr));
+	TestTrue(TEXT("an unrelated failure is explained"), Run(TEXT("open-level-unrelated"), &Fixture.A));
+	McpWriteBarrier::ExplainWithheld(false, Message, Code, nullptr);
 	TestEqual(TEXT("and keeps its own code"), Code, FString(TEXT("ASSET_NOT_FOUND")));
 	TestEqual(TEXT("with the reason after its own words"), Message,
 		FString(TEXT("Asset not found: /Game/TeamA/Missing. ")) + McpHandlerUtils::WithheldEditorMessage);
 
 	const TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
-	Run(TEXT("open-level-worked"), &Fixture.A);
-	TestTrue(TEXT("a success is explained"), McpWriteBarrier::ExplainWithheld(TEXT("open-level-worked"), true, Message, Code, Result));
+	TestTrue(TEXT("a success is explained"), Run(TEXT("open-level-worked"), &Fixture.A));
+	McpWriteBarrier::ExplainWithheld(true, Message, Code, Result);
 	TestTrue(TEXT("in its warnings"), Result->HasField(TEXT("warnings")));
 
-	Run(TEXT("open-level-owner"), nullptr);
-	TestFalse(TEXT("an unrestricted caller is given the world"), McpWriteBarrier::ExplainWithheld(TEXT("open-level-owner"), false, Message, Code, nullptr));
+	TestFalse(TEXT("an unrestricted caller is given the world"), Run(TEXT("open-level-owner"), nullptr));
 	return true;
 }
 #endif

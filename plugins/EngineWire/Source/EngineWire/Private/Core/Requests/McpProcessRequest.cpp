@@ -202,6 +202,8 @@ void UEngineWireSubsystem::ProcessAutomationRequest(
     ON_SCOPE_EXIT {
       // A reply held while the handler's transaction was open goes now, with every capture still running.
       McpUndoLedger::Flush();
+      // Not replied by now: what it changed outside its caller's paths is undone at once, its steps still on top (McpWriteBarrier).
+      McpWriteBarrier::SettleBracket(RequestId);
       // A call that has not replied by now answers later (a playtest, a sample run): it is listed as waiting.
       FMcpInflightLedger::Get().Wait(RequestId);
       // Its reply's later bracket (RunLatentReply) then counts the steps this dispatch left, as the handler's own Park does.

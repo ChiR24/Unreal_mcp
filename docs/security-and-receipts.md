@@ -27,7 +27,8 @@ is disconnected after a 2 s write stall instead of holding the game thread, and
 a heartbeat timeout closes only the socket that missed it. A connection whose
 token authority changed (a settings edit, a token file replaced) must say
 `bridge_hello` again (`REAUTHENTICATION_REQUIRED`); a `requestId` still in
-flight is refused (`REQUEST_ID_IN_USE`), and a cancel names only a request that
+flight is refused (`REQUEST_ID_IN_USE`), as is one holding `#`
+(`INVALID_REQUEST_ID`, see Path gating), and a cancel names only a request that
 socket sent. Payload keys starting with `_` belong to the server (a handler's
 own retry state) and are dropped at that door.
 
@@ -203,8 +204,19 @@ path-restricted caller's request runs, every package it marks dirty is held to
 the prefixes (an actor by its level's map, wherever its own file is), and its
 reply waits until the handler has returned. A request that changed content
 outside them has the undo steps it left undone, and its reply becomes
-`PATH_NOT_PERMITTED`, saying how many steps were undone and whether any change
-had no undo step to take it back. An action whose effect
+`PATH_NOT_PERMITTED`, giving only how many of its own undo steps were undone
+(`undoneSteps`) and whether all of the change went with them (`fullyUndone`):
+nothing says what or where it changed outside them. A request whose reply comes
+later (a latent reply, a watched `set_property`, a script waiting on a step) has
+that change undone as soon as the bracket that made it ends, before another call
+can stack a step on it, and its later reply is still the refusal. A `run_script`
+step that changes content outside the prefixes stops the script there, and a
+watched `set_property` that did answers at once. The undo stops before a step
+that holds an enum's saved state (from UE 5.7 applying one crashes the editor),
+and the refusal then says the change stays, unsaved; `split_enum` records its
+display names as one step undo can apply. On the WebSocket bridge a `requestId`
+may not contain `#`, which joins a request's id to the ids of the steps the
+server runs for it (`INVALID_REQUEST_ID`, nothing runs). An action whose effect
 spreads past what it names refuses before changing anything when the spread
 leaves the prefixes (`recompile_struct` with a user of the struct elsewhere),
 and `save_all` leaves another prefix's dirty packages unsaved, counted but not

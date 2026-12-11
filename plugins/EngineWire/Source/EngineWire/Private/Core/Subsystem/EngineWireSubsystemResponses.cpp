@@ -87,6 +87,13 @@ void UEngineWireSubsystem::SendAutomationResponse(
     // A path-restricted caller's reply is read on the game thread, where content can be looked up (McpReplyScope).
     if (McpReplyScope::MovedToGameThread(RequestId, [Self = TWeakObjectPtr<UEngineWireSubsystem>(this), TargetSocket, RequestId, bSuccess, Message, Result, ErrorCode, Origin]()
         { if (Self.IsValid()) { Self->SendAutomationResponse(TargetSocket, RequestId, bSuccess, Message, Result, ErrorCode, Origin); } })) { return; }
+    // A reply sent inside the handler's still-open transaction waits until the handler returns (McpUndoLedger::Hold).
+    if (McpUndoLedger::Hold(RequestId, [this, TargetSocket, RequestId, bSuccess, Message, Result, ErrorCode, Origin]()
+        { SendAutomationResponse(TargetSocket, RequestId, bSuccess, Message, Result, ErrorCode, Origin); })) { return; }
+    // A path-restricted caller's call that changed content outside its paths: its steps undone, its reply a refusal. A
+    // step's reply too, before a batch or script takes it: the refusal is what that caller reads.
+    if (McpWriteBarrier::Rollback(RequestId, [&](const FString& Why, const TSharedPtr<FJsonObject>& Undone, const FString& Code)
+        { SendAutomationResponse(TargetSocket, RequestId, false, Why, Undone, Code, Origin); })) { return; }
     // A batch running this handler in-process wants the reply as data, not on a wire. A script awaiting a step that
     // answers later also learns whether it came inside a request's brackets (what made it was attributed) and the errors
     // the engine logged in them, and the warnings when those brackets are its own: in its script's, the script's reply
@@ -113,12 +120,6 @@ void UEngineWireSubsystem::SendAutomationResponse(
             return;
         }
     }
-    // A reply sent inside the handler's still-open transaction waits until the handler returns (McpUndoLedger::Hold).
-    if (McpUndoLedger::Hold(RequestId, [this, TargetSocket, RequestId, bSuccess, Message, Result, ErrorCode, Origin]()
-        { SendAutomationResponse(TargetSocket, RequestId, bSuccess, Message, Result, ErrorCode, Origin); })) { return; }
-    // A path-restricted caller's call that changed content outside its paths: its steps undone, its reply a refusal.
-    if (McpWriteBarrier::Rollback(RequestId, [&](const FString& Why, const TSharedPtr<FJsonObject>& Undone, const FString& Code)
-        { SendAutomationResponse(TargetSocket, RequestId, false, Why, Undone, Code, Origin); })) { return; }
 
     ClearAutomationRequestCancellation(RequestId);
 
@@ -140,6 +141,7 @@ void UEngineWireSubsystem::SendAutomationResponse(
     if (bSuccess) { McpPrequeueGate::ForgetConsentForRequest(RequestId); }
     else { McpPrequeueGate::RefundConsentForRequest(RequestId); }
     const TOptional<FMcpCapabilityPrincipal> HeldCaller = McpReplyScope::HeldCaller(RequestId);
+    const bool bWithheld = McpPrequeueGate::IsRequestWithheld(RequestId); // kept on the request's record, which goes now
     McpPrequeueGate::ForgetRequestPrincipal(RequestId);
 
     FString EffectiveMessage = Message;
@@ -222,7 +224,7 @@ void UEngineWireSubsystem::SendAutomationResponse(
         McpAppendPieRefusalHint(EffectiveMessage, bProcessingAutomationRequest && McpHandlerUtils::IsPlaySessionRunning(), CurrentErrorCapture.ErrorMessages);
     }
     // A path-restricted caller not given the level open in the editor, or the editor's windows, is told why.
-    McpWriteBarrier::ExplainWithheld(RequestId, bSuccess, EffectiveMessage, EffectiveErrorCode, EffectiveResult);
+    if (bWithheld) { McpWriteBarrier::ExplainWithheld(bSuccess, EffectiveMessage, EffectiveErrorCode, EffectiveResult); }
     // What a path-restricted caller is told stays inside its paths, whatever the handler and the enrichment above put in.
     if (HeldCaller) { McpReplyScope::Confine(*HeldCaller, RequestId, EffectiveMessage, EffectiveResult); }
 
