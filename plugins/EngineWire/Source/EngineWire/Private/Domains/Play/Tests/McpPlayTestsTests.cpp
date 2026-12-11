@@ -116,7 +116,7 @@ bool FMcpPlayTestsStallTest::RunTest(const FString& Parameters)
     (void)Parameters;
     const double Limit = McpPlayTests::FStallWatch::StallTimeoutSeconds;
     McpPlayTests::FStallWatch Watch;
-    Watch.Start(100.0);
+    Watch.Start(100.0, 0.0);
     TestTrue(TEXT("game time moving on is not stuck"), Watch.Check(0.5, 100.5, 30, 2.0, 60.0).IsEmpty());
     TestTrue(TEXT("game time standing still for less than the limit is not stuck"), Watch.Check(0.5, 100.5 + Limit - 1.0, 31, 2.0, 60.0).IsEmpty());
     TestTrue(TEXT("game time standing still past the limit is stuck"), Watch.Check(0.5, 100.5 + Limit + 1.0, 32, 2.0, 60.0).Contains(TEXT("stopped advancing")));
@@ -124,10 +124,19 @@ bool FMcpPlayTestsStallTest::RunTest(const FString& Parameters)
 
     // (2 * End + 2) * Fps frames reach End twice over: 360 at 2 s and 60 fps.
     McpPlayTests::FStallWatch Slow;
-    Slow.Start(0.0);
+    Slow.Start(0.0, 0.0);
     TestTrue(TEXT("the frame budget itself is not stuck"), Slow.Check(1.0, 1.0, 360, 2.0, 60.0).IsEmpty());
     TestTrue(TEXT("a frame past the budget short of End is slowed time"), Slow.Check(1.1, 1.1, 361, 2.0, 60.0).Contains(TEXT("reached only")));
     TestTrue(TEXT("a frame past the budget at End is a sample never taken"), Slow.Check(2.0, 1.2, 361, 2.0, 60.0).Contains(TEXT("were not taken")));
+
+    // Only a frame the game's world stepped in is a Play frame: the editor skips Play's tick while Slate holds
+    // responsive mode, and the world's own real clock stands still then (it moves on in a paused game's ticks too).
+    McpPlayTests::FStallWatch Held;
+    Held.Start(0.0, 5.0);
+    TestFalse(TEXT("a frame the editor skipped Play's tick in is not a Play frame"), Held.Stepped(5.0));
+    TestTrue(TEXT("a frame the world stepped in is"), Held.Stepped(5.0 + 1.0 / 30.0));
+    TestFalse(TEXT("and the skipped frame after it is not"), Held.Stepped(5.0 + 1.0 / 30.0));
+    TestTrue(TEXT("a paused game's tick still is"), Held.Stepped(5.0 + 2.0 / 30.0));
     return true;
 }
 #endif // WITH_DEV_AUTOMATION_TESTS
