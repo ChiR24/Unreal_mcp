@@ -61,11 +61,7 @@ TSharedPtr<FJsonObject> AuditFlightDirector(const AActor& Director, const TShare
 TArray<FString> PlayFacts(const AActor& Aircraft, const FTrim& Trim, double ToleranceCm)
 {
     TArray<FString> Out;
-    const FString Name = Aircraft.GetActorLabel();
-    if (Name.Contains(TEXT(" ")) || Name.Contains(TEXT(".")))
-    {
-        return Out;
-    }
+    const FString Name = McpPlayTests::AssertionName(Aircraft.GetActorLabel());
     const FVector Start = Aircraft.GetActorLocation();
     const FVector Heading = FRotator(0.0, Aircraft.GetActorRotation().Yaw, 0.0).Vector();
     const double Within = ToleranceCm + 2.0 * Trim.Speed / 20.0;
@@ -122,16 +118,20 @@ bool HandleCompileFlight(UEngineWireSubsystem& Bridge, const FString& RequestId,
         Bridge.SendAutomationError(Socket, RequestId, World ? Why : TEXT("No editor world."), World ? Code : TEXT("EDITOR_NOT_READY"));
         return true;
     }
-    const FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Flight")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
-    if (!PrepareBody(Spec, Why))
+    // the trim needs the mass and inertia Chaos gives the prepared body: the body is prepared and trimmed in a trial
+    // that is taken back, so a refusal up to the director's Blueprint (written and saved, as orbits does) leaves the
+    // body as it was, and the level's one undo step prepares it again below
+    bool bPrepared = false;
+    FTrim Trimmed;
     {
-        Bridge.SendAutomationError(Socket, RequestId, Why, TEXT("NO_PHYSICS_BODY"));
-        return true;
+        FMcpScopedEditorTransaction Trial(FText::FromString(TEXT("Compile Flight Trim")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
+        bPrepared = PrepareBody(Spec, Why);
+        Trimmed = bPrepared ? Trim(Spec.Model, Spec.Speed) : FTrim();
+        Trial.TakeBack();
     }
-    FTrim Trimmed = Trim(Spec.Model, Spec.Speed);
-    if (!Trimmed.bTrimmed)
+    if (!bPrepared || !Trimmed.bTrimmed)
     {
-        Bridge.SendAutomationError(Socket, RequestId, Trimmed.Why, TEXT("NO_TRIM"));
+        Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s The body was left as it was."), bPrepared ? *Trimmed.Why : *Why), bPrepared ? TEXT("NO_TRIM") : TEXT("NO_PHYSICS_BODY"));
         return true;
     }
     TArray<TSharedPtr<FJsonValue>> Changed;
@@ -161,15 +161,21 @@ bool HandleCompileFlight(UEngineWireSubsystem& Bridge, const FString& RequestId,
     {
         Report->RemoveField(Field);
     }
+    FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Flight")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
     const FString Name = GetJsonStringField(Payload, TEXT("actorName"));
     AActor* Director = McpPhysicsDirector::Placed(*World, Blueprint->GeneratedClass, Name);
     if (!Director)
     {
         Director = SpawnActorInEditorWorld<AActor>(Blueprint->GeneratedClass, Spec.Aircraft->GetActorLocation(), FRotator::ZeroRotator, Name.IsEmpty() ? Blueprint->GetName() : Name);
     }
-    if (!Director)
+    const bool bPlaced = Director && PrepareBody(Spec, Why);
+    if (!bPlaced)
     {
-        Bridge.SendAutomationResponse(Socket, RequestId, false, TEXT("The director Blueprint was written, but it could not be placed in the level."), Report, TEXT("SPAWN_FAILED"));
+        Transaction.TakeBack();
+        Bridge.SendAutomationResponse(Socket, RequestId, false,
+                                      Director ? FString::Printf(TEXT("The director Blueprint was written, but the body could not be prepared again: %s The level was left as it was."), *Why)
+                                               : FString(TEXT("The director Blueprint was written, but it could not be placed in the level.")),
+                                      Report, Director ? TEXT("NO_PHYSICS_BODY") : TEXT("SPAWN_FAILED"));
         return true;
     }
     Director->Modify();

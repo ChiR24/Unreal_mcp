@@ -91,6 +91,11 @@ bool ReadFlightSpec(UWorld& World, const TSharedPtr<FJsonObject>& Payload, FSpec
     {
         return Refuse(Why, Code, TEXT("inertiaKgCm2 is three moments above 0, about the body's x, y and z."), TEXT("INVALID_ARGUMENT"));
     }
+    const FVector& I = Out.Inertia;
+    if (!I.IsZero() && FMath::Min3(I.Y + I.Z - I.X, I.X + I.Z - I.Y, I.X + I.Y - I.Z) <= 0.0)
+    {
+        return Refuse(Why, Code, TEXT("inertiaKgCm2 breaks the triangle inequality (each moment must be less than the sum of the other two), as no rigid body can."), TEXT("INVALID_ARGUMENT"));
+    }
     return true;
 }
 
@@ -117,13 +122,9 @@ bool PrepareBody(FSpec& Spec, FString& Why)
         // d_i = (Ix + Iy + Iz) / 2 - I_i (the m s_i^2 / 12 of the equivalent box) goes as the scale squared, with or
         // without the mass scaling some versions add. Each round reads the moments back and moves the scale by
         // sqrt(target share / held share); without the mass term one round is exact, with it the rounds contract.
+        // each share above 0: ReadFlightSpec refused moments breaking the triangle inequality
         const FVector Target = Spec.Inertia;
         const FVector Share = FVector(Target.Y + Target.Z - Target.X, Target.X + Target.Z - Target.Y, Target.X + Target.Y - Target.Z) * 0.5;
-        if (Share.GetMin() <= 0.0)
-        {
-            Why = TEXT("inertiaKgCm2 breaks the triangle inequality (each moment must be less than the sum of the other two), as no rigid body can.");
-            return false;
-        }
         Body.BodyInstance.InertiaTensorScale = FVector::OneVector;
         Body.RecreatePhysicsState();
         for (int32 Round = 0; Round < 8; ++Round)
