@@ -6,7 +6,8 @@
 // a finer caustic (512 texels, 800k photons, 32 neighbours) proves against bars of its own; a board over the ball puts it
 // in shade (refused, naming the board), moved half aside it shades half the ball, whose caustic is traced and drawn from
 // the sunlit half alone and still proves; the glass's material swapped
-// by hand fails material. An audit held to a product-shot bar reports against the bars given. Bad requests are refused. Needs an editor that renders.
+// by hand fails material. An audit held to a product-shot bar reports against the bars given. The first compile and audit
+// name no glass: the ball's label names it. Bad requests are refused. Needs an editor that renders.
 // (tests/mcp-tools/core/compile-glass.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -15,7 +16,7 @@ const ts = Date.now();
 const DIR = `/Game/MCPTest/Glass_${ts}`;
 const R = 'structuredContent.result';
 const BALL = `GlassBall_${ts}`;
-const NAME = `G${ts}`;
+const NAME = BALL; // the glass's name when none is given: its actor's label
 const BOARD = `GlassBoard_${ts}`;
 const VIEW = { viewLocation: [-450, 0, 380], viewRotation: [-40, 0, 0], fieldOfView: 70 };
 const rule = (prefix, name, failed) => ({ path: `${prefix}.rules.${name}.failed`, equals: failed, label: `${name} ${failed ? 'fails' : 'holds'}` });
@@ -33,7 +34,8 @@ const testCases = [
   { scenario: 'ERROR: no sun yet', toolName: 'build_environment', arguments: { action: 'compile_glass', actor: BALL, name: NAME, photons: 20000, ...VIEW }, expected: 'error|NO_SUN' },
   { scenario: 'Setup: lit as noon', toolName: 'build_environment', arguments: { action: 'compile_lighting_mood', mood: 'noon', latitude: 40, date: '2026-06-21', ...VIEW }, expected: 'success', timeoutMs: 600000 },
   { scenario: 'ERROR: no glass compiled yet', toolName: 'build_environment', arguments: { action: 'audit_glass', actor: BALL, name: NAME, ...VIEW }, expected: 'error|GLASS_NOT_FOUND' },
-  { scenario: 'COMPILE: a BK7 ball, kept as a look', toolName: 'build_environment', arguments: { action: 'compile_glass', actor: BALL, name: NAME, glass: 'bk7', photons: 200000, keepLook: true, ...VIEW }, expected: 'success', timeoutMs: 900000, assertions: [
+  { scenario: 'COMPILE: a BK7 ball, kept as a look', toolName: 'build_environment', arguments: { action: 'compile_glass', actor: BALL, glass: 'bk7', photons: 200000, keepLook: true, ...VIEW }, expected: 'success', timeoutMs: 900000, assertions: [
+    { path: `${R}.instance`, includes: `MI_Glass_${NAME}.`, label: 'named after the ball\'s label' },
     { path: `${R}.caustics.indexD`, gte: 1.5167, lte: 1.5169, label: 'N-BK7 n_d 1.5168' },
     { path: `${R}.caustics.abbe`, gte: 64.0, lte: 64.3, label: 'N-BK7 Abbe 64.17' },
     { path: `${R}.caustics.transmitted.1`, gte: 0.8, lte: 0.95, label: 'most light through, Fresnel losses at two surfaces' },
@@ -48,7 +50,7 @@ const testCases = [
     ...drawnAsTraced(`${R}.proof`),
     { path: `${R}.verdict`, equals: 'pass', label: 'proved' },
   ] },
-  { scenario: 'AUDIT: the glass holds and draws as kept', toolName: 'build_environment', arguments: { action: 'audit_glass', actor: BALL, name: NAME, ...VIEW }, expected: 'success', timeoutMs: 600000, assertions: [
+  { scenario: 'AUDIT: the glass holds and draws as kept', toolName: 'build_environment', arguments: { action: 'audit_glass', actor: BALL, ...VIEW }, expected: 'success', timeoutMs: 600000, assertions: [
     { path: `${R}.looks.judged`, equals: 1, label: 'its kept frame judged' },
     rule(R, 'looks', false), rule(R, 'aim', false), rule(R, 'caustics', false),
     ...drawnAsTraced(R),

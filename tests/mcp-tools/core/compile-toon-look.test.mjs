@@ -4,7 +4,8 @@
 // stencil ground truth), kept as a look and judged again with FLIP; a ball put in view is caught by it. The volume
 // blended out by hand fails the audit, and thresholds that draw no outline fail outlines. Stricter outline bars and a
 // band share no three bands can meet are judged against the bars given; silhouette-only and crease-only outlines are
-// compiled. Bad requests are refused. Needs
+// compiled; a look compiled under a new name takes the earlier one off the volume and is the one judged. A view of only
+// sky is refused and leaves nothing behind. Bad requests, thresholds out of range among them, are refused. Needs
 // an editor that renders. (tests/mcp-tools/core/compile-toon-look.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -21,7 +22,8 @@ const testCases = [
   { scenario: 'Setup: a block', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: `ToonBlock_${ts}`, location: { x: 0, y: -150, z: 100 }, rotation: { pitch: 0, yaw: 30, roll: 0 }, scale: [2, 2, 2] }, expected: 'success' },
   { scenario: 'Setup: a ball', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Sphere', actorName: `ToonBall_${ts}`, location: { x: 50, y: 200, z: 120 }, scale: [2.4, 2.4, 2.4] }, expected: 'success' },
   { scenario: 'Setup: lit as noon', toolName: 'build_environment', arguments: { action: 'compile_lighting_mood', mood: 'noon', latitude: 40, date: '2026-06-21', ...VIEW }, expected: 'success', timeoutMs: 600000 },
-  { scenario: 'ERROR: no toon look yet', toolName: 'build_environment', arguments: { action: 'audit_toon_look', ...VIEW }, expected: 'error|TOON_LOOK_NOT_FOUND' },
+  { scenario: 'ERROR: a view of only sky', toolName: 'build_environment', arguments: { action: 'compile_toon_look', name: `T${ts}`, ...VIEW, viewRotation: [70, 18, 0] }, expected: 'error|CAPTURE_FAILED', timeoutMs: 600000 },
+  { scenario: 'ERROR: no toon look yet (the refused compile took its volume back)', toolName: 'build_environment', arguments: { action: 'audit_toon_look', ...VIEW }, expected: 'error|TOON_LOOK_NOT_FOUND' },
   { scenario: 'COMPILE: three bands and 2 px outlines, kept as a look', toolName: 'build_environment', arguments: { action: 'compile_toon_look', name: `T${ts}`, bands: 3, outlineWidth: 2, keepLook: true, ...VIEW }, expected: 'success', timeoutMs: 900000, captureResult: { key: 'toonVolume', fromField: 'result.volume' }, assertions: [
     { path: `${R}.bands.levels`, length: 3, label: 'three levels' },
     { path: `${R}.bands.thresholds`, length: 2, label: 'two thresholds' },
@@ -82,16 +84,20 @@ const testCases = [
     rule(`${R}.proof`, 'outlines', true),
     { path: `${R}.proof.outline.recall`, lte: 0.1, label: 'no silhouette outlined' },
   ] },
-  { scenario: 'COMPILE: four bands, no outline', toolName: 'build_environment', arguments: { action: 'compile_toon_look', name: `T${ts}`, bands: 4, outlineWidth: 0, softness: 0.05, ...VIEW }, expected: 'success', timeoutMs: 900000, assertions: [
+  { scenario: 'COMPILE: four bands, no outline, under a new name', toolName: 'build_environment', arguments: { action: 'compile_toon_look', name: `T${ts}b`, bands: 4, outlineWidth: 0, softness: 0.05, ...VIEW }, expected: 'success', timeoutMs: 900000, assertions: [
+    { path: `${R}.proof.instance`, includes: `MI_Toon_T${ts}b.`, label: 'the new look judged: the earlier one taken off the volume' },
     { path: `${R}.bands.levels`, length: 4, label: 'four levels' },
     { path: `${R}.proof.rules.outlines.checked`, equals: false, label: 'no outline to judge' },
     rule(`${R}.proof`, 'flatness', false),
   ] },
   { scenario: 'ERROR: seven bands', toolName: 'build_environment', arguments: { action: 'compile_toon_look', bands: 7, ...VIEW }, expected: 'error' },
   { scenario: 'ERROR: a name with a space', toolName: 'build_environment', arguments: { action: 'compile_toon_look', name: 'bad name', ...VIEW }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: a depth threshold below 0', toolName: 'build_environment', arguments: { action: 'compile_toon_look', depthThreshold: -1, ...VIEW }, expected: 'error' },
+  { scenario: 'ERROR: a normal threshold above 2', toolName: 'build_environment', arguments: { action: 'compile_toon_look', normalThreshold: 2.5, ...VIEW }, expected: 'error' },
+  { scenario: 'ERROR: an audit recall bar above 1', toolName: 'build_environment', arguments: { action: 'audit_toon_look', minRecall: 1.5, ...VIEW }, expected: 'error' },
   { scenario: 'ERROR: half a view', toolName: 'build_environment', arguments: { action: 'compile_toon_look', viewLocation: [0, 0, 100] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: a two-channel outline colour', toolName: 'build_environment', arguments: { action: 'compile_toon_look', outlineColor: [0, 0], ...VIEW }, expected: 'error' },
-  { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR, `/Game/EngineWire/Toon/MI_Toon_T${ts}`] }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR, `/Game/EngineWire/Toon/MI_Toon_T${ts}`, `/Game/EngineWire/Toon/MI_Toon_T${ts}b`] }, expected: 'success|not found' },
 ];
 
 runToolTests('compile-toon-look', testCases);
