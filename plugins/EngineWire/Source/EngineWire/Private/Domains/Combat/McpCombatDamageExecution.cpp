@@ -41,7 +41,8 @@ FString AttachHitboxToBone(UBlueprint* Blueprint, UActorComponent* Hitbox, const
     {
         return FString();
     }
-    // The node's own parent and AttachToName change below; Modify() first records them for undo and the journal.
+    // The node's own parent and AttachToName change below; Modify() first records them for undo and the journal (an SCS
+    // node is an ordinary object of the Blueprint's package).
     HitboxNode->Modify();
     SCS->RemoveNode(HitboxNode, false);
     if (MeshNode)
@@ -109,7 +110,8 @@ bool FCombatActionContext::HandleDamageExecution() const
             CreatedHitbox = Hitbox;
             if (Hitbox)
             {
-                // Modify() before each size write: the template edit otherwise has no undo entry or journal record.
+                // Modify() before each size write: the template edit otherwise has no undo entry (the journal skips
+                // templates).
                 if (Size.IsValid() && Size->HasField(TEXT("radius")))
                 {
                     Hitbox->Modify();

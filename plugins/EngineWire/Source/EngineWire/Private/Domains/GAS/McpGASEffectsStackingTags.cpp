@@ -63,8 +63,8 @@ bool HandleGASEffectsStackingTags(const FGASRequestContext& Context, const FStri
                 FString::Printf(TEXT("Unknown stacking values: %s. Nothing was changed."), *FString::Join(Invalid, TEXT(", "))), TEXT("INVALID_ARGUMENT"));
             return true;
         }
-        // Modify() before the CDO writes, in a step closed before the compile (a request opens none, and Modify() records
-        // only into an open one): the undo entry and change journal hang off it.
+        // Modify() before the CDO writes marks the package dirty; the effect's class
+        // defaults are not transactional, so no undo entry is recorded, and the change journal skips default objects.
         FMcpOwnTransaction Step(FText::FromString(TEXT("Set Effect Stacking")));
         EffectCDO->Modify();
         PRAGMA_DISABLE_DEPRECATION_WARNINGS
@@ -148,8 +148,8 @@ bool HandleGASEffectsStackingTags(const FGASRequestContext& Context, const FStri
         }
 
         // Each tag array into where the effect reads it (grantedTags are echoed back as tagsAdded).
-        // The CDO is Modify()'d before each write (and, from 5.3, the tag component too), all in one step closed before
-        // the compile: a bare write leaves no undo entry and no change-journal record.
+        // The CDO is Modify()'d before each write (and, from 5.3, the tag component too), which marks the package dirty;
+        // the class defaults are not transactional (no undo entry) and the change journal skips default objects.
         FMcpOwnTransaction Step(FText::FromString(TEXT("Set Effect Tags")));
         const auto AddTags = [&Payload, EffectCDO](const TCHAR* Field, TFunctionRef<void(const FGameplayTagContainer&)> Add)
         {

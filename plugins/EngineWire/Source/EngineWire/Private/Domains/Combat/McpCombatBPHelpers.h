@@ -120,8 +120,8 @@ inline bool AddBlueprintVariableCombat(
 }
 
 // Value, on the class default object, for a variable the last compile put on Blueprint's generated class (a later
-// compile keeps it). Nothing when the class or the variable is not there. The CDO is Modify()'d first so the value
-// gets a change-journal record, and an undo entry in the caller's open step, which a bare property write never produces.
+// compile keeps it). Nothing when the class or the variable is not there. The CDO is Modify()'d first, which marks its
+// package dirty; it is not transactional (no undo entry) and the change journal skips default objects.
 template <typename TProperty, typename TValue>
 void SetVariableDefaultCombat(UBlueprint* Blueprint, const TCHAR* VarName, const TValue& Value)
 {
