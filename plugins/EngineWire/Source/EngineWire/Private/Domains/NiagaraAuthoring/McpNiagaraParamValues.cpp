@@ -5,9 +5,11 @@
 namespace McpNiagaraAuthoringHandlers
 {
 // One parameter-store value (user or rapid-iteration) in the variable's own type. Position types are skipped: the
-// store asserts unless it already tracks position data under that name. Payload holds parameterValue.
-static bool WriteRapidIterationValue(FNiagaraParameterStore& Store, const FNiagaraVariable& Var, const TSharedPtr<FJsonObject>& Payload)
+// store asserts unless it already tracks position data under that name. Payload holds parameterValue. Owner (the
+// store's script or system) is modified only once the value converts, so a refused value leaves it unmarked.
+static bool WriteRapidIterationValue(UObject* Owner, FNiagaraParameterStore& Store, const FNiagaraVariable& Var, const TSharedPtr<FJsonObject>& Payload)
 {
+    const auto Set = [Owner, &Store, &Var](const auto& Value) { Owner->Modify(); return Store.SetParameterValue(Value, Var); };
     const FNiagaraTypeDefinition& Type = Var.GetType();
     double Num = 0;
     bool Bool = false;
@@ -17,22 +19,22 @@ static bool WriteRapidIterationValue(FNiagaraParameterStore& Store, const FNiaga
     const bool bBool = Payload->TryGetBoolField(TEXT("parameterValue"), Bool);
     Payload->TryGetObjectField(TEXT("parameterValue"), Obj);
     Payload->TryGetArrayField(TEXT("parameterValue"), Arr);
-    if (Type == FNiagaraTypeDefinition::GetFloatDef() && bNum) return Store.SetParameterValue(static_cast<float>(Num), Var);
-    if ((Type == FNiagaraTypeDefinition::GetIntDef() || Type.IsEnum()) && bNum) return Store.SetParameterValue(static_cast<int32>(Num), Var);
-    if (Type == FNiagaraTypeDefinition::GetBoolDef() && (bBool || bNum)) return Store.SetParameterValue(FNiagaraBool(bBool ? Bool : Num != 0.0), Var);
+    if (Type == FNiagaraTypeDefinition::GetFloatDef() && bNum) return Set(static_cast<float>(Num));
+    if ((Type == FNiagaraTypeDefinition::GetIntDef() || Type.IsEnum()) && bNum) return Set(static_cast<int32>(Num));
+    if (Type == FNiagaraTypeDefinition::GetBoolDef() && (bBool || bNum)) return Set(FNiagaraBool(bBool ? Bool : Num != 0.0));
     // Vector-like values come as an object or as an array of exactly the type's numbers (3 or 4 for a color, alpha 1),
     // which the readers below then take whole. A short array was padded with 0, a long one cut, "a" read as 0 and "1"
     // as 1, and each was reported as set.
     const int32 Count = Type == FNiagaraTypeDefinition::GetVec2Def() ? 2 : Type == FNiagaraTypeDefinition::GetVec4Def() ? 4
         : Type == FNiagaraTypeDefinition::GetColorDef() && Arr && Arr->Num() == 4 ? 4 : 3;
     if (Arr ? !McpIsJsonFloatArray(*Arr, Count) : !Obj) return false;
-    if (Type == FNiagaraTypeDefinition::GetColorDef()) return Store.SetParameterValue(ExtractLinearColorField(Payload, TEXT("parameterValue"), FLinearColor::White), Var);
+    if (Type == FNiagaraTypeDefinition::GetColorDef()) return Set(ExtractLinearColorField(Payload, TEXT("parameterValue"), FLinearColor::White));
     FVector V = ExtractVectorField(Payload, TEXT("parameterValue"), FVector::ZeroVector);
     if (!Obj && Arr->Num() == 2) V = FVector((*Arr)[0]->AsNumber(), (*Arr)[1]->AsNumber(), 0.0);
     const double W = Obj ? GetJsonNumberField(*Obj, TEXT("w"), 0.0) : (Arr->Num() > 3 ? (*Arr)[3]->AsNumber() : 0.0);
-    if (Type == FNiagaraTypeDefinition::GetVec3Def()) return Store.SetParameterValue(FVector3f(V), Var);
-    if (Type == FNiagaraTypeDefinition::GetVec2Def()) return Store.SetParameterValue(FVector2f(V.X, V.Y), Var);
-    if (Type == FNiagaraTypeDefinition::GetVec4Def()) return Store.SetParameterValue(FVector4f(V.X, V.Y, V.Z, static_cast<float>(W)), Var);
+    if (Type == FNiagaraTypeDefinition::GetVec3Def()) return Set(FVector3f(V));
+    if (Type == FNiagaraTypeDefinition::GetVec2Def()) return Set(FVector2f(V.X, V.Y));
+    if (Type == FNiagaraTypeDefinition::GetVec4Def()) return Set(FVector4f(V.X, V.Y, V.Z, static_cast<float>(W)));
     return false;
 }
 
@@ -57,9 +59,8 @@ int32 SetModuleInputValue(UNiagaraSystem* System, const FString& EmitterName, co
                 Candidates.AddUnique(Name);
                 continue;
             }
-            Script->Modify();
             MatchedType = Entry.GetType().GetName();
-            Written += WriteRapidIterationValue(Script->RapidIterationParameters, FNiagaraVariable(Entry), Payload) ? 1 : 0;
+            Written += WriteRapidIterationValue(Script, Script->RapidIterationParameters, FNiagaraVariable(Entry), Payload) ? 1 : 0;
         }
     }
     return Written;
@@ -89,10 +90,9 @@ static FParameterWrite WriteParameter(UNiagaraSystem* System, const FString& Emi
     const FNiagaraVariableWithOffset* UserVar = FindUserParameter(System, ParamName);
     if (UserVar)
     {
-        // The user store is the system's own member: Modify, as SetModuleInputValue does for each script it writes,
-        // so the value is one undo step and the journal sees the system modified.
-        System->Modify();
-        Write.bApplied = WriteRapidIterationValue(System->GetExposedParameters(), FNiagaraVariable(*UserVar), Entry);
+        // The user store is the system's own member: modified, as each script SetModuleInputValue writes is, so the
+        // value is one undo step and the journal sees the system modified.
+        Write.bApplied = WriteRapidIterationValue(System, System->GetExposedParameters(), FNiagaraVariable(*UserVar), Entry);
         if (!Write.bApplied)
         {
             Write.ErrorCode = TEXT("PARAM_TYPE_MISMATCH");
