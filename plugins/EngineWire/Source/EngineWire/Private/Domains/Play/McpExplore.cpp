@@ -165,14 +165,18 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
         }
         if (UEngineWireSubsystem* Self = WeakBridge.Get())
         {
-            TSharedPtr<FJsonObject> Result = Live ? Report(*Live, false) : McpHandlerUtils::CreateResultObject();
-            Result->SetStringField(TEXT("stopped"), Stop.IsEmpty() ? FString(TEXT("seconds")) : Stop);
-            const FString Why = Stop == TEXT("pawn_lost") ? TEXT(" Stopped early: the pawn is gone (destroyed, or out of the world).")
-                              : Stop == TEXT("paused")    ? TEXT(" Stopped early: the game paused itself.")
-                              : Stop.IsEmpty()            ? TEXT("")
-                                                          : TEXT(" Stopped early: Play ended.");
-            Self->SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Explored: %d cell(s) in %d round(s), %d finding(s).%s"),
-                Live ? Live->Cells.Num() : 0, Live ? Live->Rounds : 0, Live ? Live->Findings.Num() : 0, *Why), Result);
+            // Answered from the core ticker, after the dispatch ended: inside the request's brackets again (principal,
+            // change watch, undo block, journal), which a reply sent straight from here would skip.
+            Self->RunLatentReply(RequestId, TEXT("control_editor explore_level"), [Self, Live, Stop, RequestId, Socket]() {
+                TSharedPtr<FJsonObject> Result = Live ? Report(*Live, false) : McpHandlerUtils::CreateResultObject();
+                Result->SetStringField(TEXT("stopped"), Stop.IsEmpty() ? FString(TEXT("seconds")) : Stop);
+                const FString Why = Stop == TEXT("pawn_lost") ? TEXT(" Stopped early: the pawn is gone (destroyed, or out of the world).")
+                                  : Stop == TEXT("paused")    ? TEXT(" Stopped early: the game paused itself.")
+                                  : Stop.IsEmpty()            ? TEXT("")
+                                                              : TEXT(" Stopped early: Play ended.");
+                Self->SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Explored: %d cell(s) in %d round(s), %d finding(s).%s"),
+                    Live ? Live->Cells.Num() : 0, Live ? Live->Rounds : 0, Live ? Live->Findings.Num() : 0, *Why), Result);
+            });
         }
         return false;
     }), 0.0f);

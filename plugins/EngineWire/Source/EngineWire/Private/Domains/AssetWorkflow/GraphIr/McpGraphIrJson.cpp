@@ -217,11 +217,14 @@ bool OpFromJson(const TSharedPtr<FJsonObject>& Json, FMcpIrOp& Out, FString& Out
 	Out.Position = ReadPosition(Json);
 	const bool bPinOp = Out.Op == EMcpIrOp::SetDefault || Out.Op == EMcpIrOp::SetProp;
 	const bool bEdgeOp = Out.Op == EMcpIrOp::Connect || Out.Op == EMcpIrOp::Disconnect;
-	if (Out.Node.IsEmpty() || (bPinOp && Out.Pin.IsEmpty()) || (bEdgeOp && (Out.Pin.IsEmpty() || Out.ToNode.IsEmpty() || Out.ToPin.IsEmpty())) ||
+	// An edge's pins may be empty: export names a material expression's unnamed output and single unnamed input "", the
+	// documented example connects from pin "", and a target's diff hands such edges back as ops. A material reads ""
+	// as the node's first output or input; a family whose pins all have names refuses the pin it cannot find.
+	if (Out.Node.IsEmpty() || (bPinOp && Out.Pin.IsEmpty()) || (bEdgeOp && Out.ToNode.IsEmpty()) ||
 		(Out.Op == EMcpIrOp::AddNode && Out.Kind.IsEmpty() && Out.Value.IsEmpty()))
 	{
 		OutError = FString::Printf(TEXT("%s needs node%s"), *Name,
-			bEdgeOp ? TEXT(", pin, toNode and toPin") : bPinOp ? TEXT(" and pin") : Out.Op == EMcpIrOp::AddNode ? TEXT(" and kind or value") : TEXT(""));
+			bEdgeOp ? TEXT(" and toNode") : bPinOp ? TEXT(" and pin") : Out.Op == EMcpIrOp::AddNode ? TEXT(" and kind or value") : TEXT(""));
 		return false;
 	}
 	return true;

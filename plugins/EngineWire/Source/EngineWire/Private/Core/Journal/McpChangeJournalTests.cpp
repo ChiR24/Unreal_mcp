@@ -200,4 +200,43 @@ bool FMcpChangeJournalClientsTest::RunTest(const FString& Parameters)
     State.Action = Action;
     return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpChangeJournalRequestRowsTest, "EngineWire.Core.ChangeJournal.RequestRows",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A request's touched rows outlive the entry they were recorded from (a full journal drops its oldest half) until the
+// request's reply forgets them.
+bool FMcpChangeJournalRequestRowsTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    using namespace McpChangeJournal;
+    FJournalState& State = JournalState();
+    const int32 Depth = State.RequestDepth;
+    const FString RequestId = State.RequestId;
+    const FString Action = State.Action;
+    const FString Id = TEXT("journal-rows-test");
+    const FString Path = TEXT("/Game/McpJournalRowsTest/Asset");
+    State.RequestDepth = 1;
+    State.RequestId = Id;
+    State.Action = TEXT("inspect journal_rows_test");
+
+    const int32 Index = State.Entries.AddDefaulted();
+    State.Entries[Index].Path = Path;
+    Touch(Index, JournalModified);
+    State.Entries.RemoveAll([&Path](const FJournalEntry& Kept) { return Kept.Path == Path; });
+    Reindex(State);
+    TArray<FRequestTouch> Touches;
+    TouchedBy(Id, Touches);
+    TestEqual(TEXT("the row stays after its entry is dropped"), Touches.Num(), 1);
+    TestTrue(TEXT("with what the request did to it"), Touches.Num() == 1 && Touches[0].Path == Path && Touches[0].bModified);
+    ForgetTouches(Id);
+    Touches.Reset();
+    TouchedBy(Id, Touches);
+    TestEqual(TEXT("and goes with the reply"), Touches.Num(), 0);
+
+    State.RequestDepth = Depth;
+    State.RequestId = RequestId;
+    State.Action = Action;
+    return true;
+}
 #endif

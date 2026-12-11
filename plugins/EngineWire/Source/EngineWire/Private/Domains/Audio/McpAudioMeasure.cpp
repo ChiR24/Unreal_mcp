@@ -239,7 +239,11 @@ bool HandleMeasureActions(UEngineWireSubsystem *Self, const FString &RequestId, 
         {
           Warnings.Add(McpSilentSoundWarning(*Run, bDeviceMuted));
         }
-        SendStandardSuccessResponse(Owner, RequestingSocket, RequestId, Message, Data, Warnings);
+        // Answered from the core ticker, after the dispatch ended: inside the request's brackets again (principal,
+        // change watch, undo block, journal), which a reply sent straight from here would skip.
+        Owner->RunLatentReply(RequestId, TEXT("manage_audio play_sound_measure"), [Owner, RequestingSocket, RequestId, Message, Data, Warnings]() {
+          SendStandardSuccessResponse(Owner, RequestingSocket, RequestId, Message, Data, Warnings);
+        });
         return false;
       }),
       0.0f);
