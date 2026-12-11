@@ -41,8 +41,8 @@ FString AttachHitboxToBone(UBlueprint* Blueprint, UActorComponent* Hitbox, const
     {
         return FString();
     }
-    // The node's own parent and AttachToName change below; Modify() first records them for undo and the journal (an SCS
-    // node is an ordinary object of the Blueprint's package).
+    // The node's own parent and AttachToName change below; Modify() first saves the node for undo, and the change journal
+    // records the Blueprint's package as modified (an SCS node is an ordinary object of that package).
     HitboxNode->Modify();
     SCS->RemoveNode(HitboxNode, false);
     if (MeshNode)
