@@ -193,10 +193,25 @@ inline void McpSendNoActorNamesFound(UEngineWireSubsystem *Bridge,
                             Details);
 }
 
+// The actors attached below Actor, at any depth.
+inline TArray<AActor *> McpActorsBelow(const AActor *Actor) {
+  TArray<AActor *> Below;
+  Actor->GetAttachedActors(Below);
+  for (int32 Index = 0; Index < Below.Num(); ++Index) {
+    TArray<AActor *> Next;
+    Below[Index]->GetAttachedActors(Next);
+    for (AActor *Child : Next) {
+      Below.AddUnique(Child);
+    }
+  }
+  return Below;
+}
+
 // set_visibility, one actor: its own flags, then every scene component's. Not only the primitive
 // ones: a light is a scene component, and the editor's world (its viewports and scene captures)
 // draws what is hidden in game, so a light hidden by its actor's flag alone still lit the level.
-// True when the actor reads back as asked.
+// The root then passes the visibility on to what hangs below it, other actors attached to it
+// included, as the primitives passed it on before. True when the actor reads back as asked.
 inline bool McpApplyActorVisibility(AActor *Actor, bool bVisible) {
   Actor->SetActorHiddenInGame(!bVisible);
   Actor->SetActorEnableCollision(bVisible);
@@ -205,6 +220,12 @@ inline bool McpApplyActorVisibility(AActor *Actor, bool bVisible) {
       Scene->SetVisibility(bVisible, false);
       Scene->SetHiddenInGame(!bVisible);
     }
+  }
+  if (USceneComponent *Root = Actor->GetRootComponent()) {
+    Root->SetVisibility(bVisible, true);
+  }
+  for (AActor *Below : McpActorsBelow(Actor)) {
+    Below->MarkPackageDirty();
   }
   Actor->MarkComponentsRenderStateDirty();
   Actor->MarkPackageDirty();

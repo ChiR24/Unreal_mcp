@@ -225,10 +225,14 @@ bool UEngineWireSubsystem::HandleControlActorSetVisibility(
     Actors.Add(Found);
   }
 
-  // Every primitive component is mutated too, so each one has to be in the one transaction.
+  // Every scene component is mutated too, and those of the actors attached below (the root passes
+  // the visibility on), so each one has to be in the one transaction.
   TArray<UObject *> Undoable;
   for (AActor *Actor : Actors) {
     McpAddActorUndoSet(Actor, Undoable);
+    for (AActor *Below : McpActorsBelow(Actor)) {
+      McpAddActorUndoSet(Below, Undoable);
+    }
   }
 
   FMcpScopedEditorTransaction Transaction(
