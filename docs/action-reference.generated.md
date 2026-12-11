@@ -4,7 +4,7 @@
 
 # Action reference
 
-Catalog revision: `33f9b1fa9818b710`
+Catalog revision: `d2b97c6a3efddf06`
 
 Both transports expose exactly ONE public MCP tool, `unreal`, with the four
 operations `search` / `describe` / `execute` / `configure`; an app signed in
@@ -15,7 +15,7 @@ never listed by `tools/list` and a direct `tools/call` on one returns a
 `DIRECT_TOOL_CALL_REMOVED` receipt rather than executing
 (`McpNativeGatewayDirectCallMigration.cpp`).
 
-The catalog declares 749 capabilities across
+The catalog declares 764 capabilities across
 23 internal parent tools.
 Every row is derived from the capability record that the gateway actually
 validates against, so `execute` cannot accept an action this table omits.
@@ -41,13 +41,13 @@ validates against, so `execute` cannot accept an action this table omits.
 
 | Parent tool | Capabilities | read | write | destructive | Domains |
 | --- | --- | --- | --- | --- | --- |
-| `animation_physics` | 73 | 21 | 49 | 3 | animation physics |
+| `animation_physics` | 87 | 28 | 56 | 3 | animation physics |
 | `build_environment` | 78 | 22 | 53 | 3 | environment |
 | `control_actor` | 38 | 10 | 25 | 3 | actor |
 | `control_editor` | 36 | 13 | 20 | 3 | editor |
 | `inspect` | 36 | 29 | 6 | 1 | inspect |
 | `manage_ai` | 41 | 17 | 24 | 0 | manage ai |
-| `manage_asset` | 76 | 23 | 48 | 5 | asset, datatable, enum, material, struct, texture |
+| `manage_asset` | 77 | 24 | 48 | 5 | asset, datatable, enum, material, struct, texture |
 | `manage_audio` | 20 | 5 | 15 | 0 | audio |
 | `manage_blueprint` | 59 | 21 | 30 | 8 | blueprint, widget |
 | `manage_character` | 15 | 4 | 11 | 0 | manage character |
@@ -67,7 +67,7 @@ validates against, so `execute` cannot accept an action this table omits.
 
 ## Capabilities requiring consent
 
-95 of 749 capabilities require consent.
+95 of 764 capabilities require consent.
 
 | Capability | Tool | Action | Effect | Consent |
 | --- | --- | --- | --- | --- |
@@ -174,8 +174,15 @@ validates against, so `execute` cannot accept an action this table omits.
 | `animation_physics.add_pose_search_entry` | `animation_physics` | `add_pose_search_entry` | write | write | none | `animation_physics.add_pose_search_entry` |
 | `animation_physics.analyze_animation` | `animation_physics` | `analyze_animation` | read | read | none | `animation_physics.analyze_animation` |
 | `animation_physics.assemble_modular_rig` | `animation_physics` | `assemble_modular_rig` | write | write | none | `animation_physics.assemble_modular_rig` |
+| `animation_physics.audit_fire_spread` | `animation_physics` | `audit_fire_spread` | read | read | none | `animation_physics.audit_fire_spread` |
+| `animation_physics.audit_flight` | `animation_physics` | `audit_flight` | read | read | none | `animation_physics.audit_flight` |
 | `animation_physics.audit_locomotion` | `animation_physics` | `audit_locomotion` | read | read | none | `animation_physics.audit_locomotion` |
+| `animation_physics.audit_orbits` | `animation_physics` | `audit_orbits` | read | read | none | `animation_physics.audit_orbits` |
+| `animation_physics.audit_physics_puzzle` | `animation_physics` | `audit_physics_puzzle` | read | read | none | `animation_physics.audit_physics_puzzle` |
 | `animation_physics.audit_skin_weights` | `animation_physics` | `audit_skin_weights` | read | read | none | `animation_physics.audit_skin_weights` |
+| `animation_physics.audit_soil_sinkage` | `animation_physics` | `audit_soil_sinkage` | read | read | none | `animation_physics.audit_soil_sinkage` |
+| `animation_physics.audit_vehicle` | `animation_physics` | `audit_vehicle` | read | read | none | `animation_physics.audit_vehicle` |
+| `animation_physics.audit_weather_surfaces` | `animation_physics` | `audit_weather_surfaces` | read | read | none | `animation_physics.audit_weather_surfaces` |
 | `animation_physics.auto_blend_space` | `animation_physics` | `auto_blend_space` | write | write | none | `animation_physics.auto_blend_space` |
 | `animation_physics.bake_facial_layers` | `animation_physics` | `bake_facial_layers` | write | write | none | `animation_physics.bake_facial_layers` |
 | `animation_physics.bind_cloth_to_skeletal_mesh` | `animation_physics` | `bind_cloth_to_skeletal_mesh` | write | write | none | `animation_physics.bind_cloth_to_skeletal_mesh` `animation_physics.assign_cloth_asset_to_mesh` |
@@ -183,12 +190,19 @@ validates against, so `execute` cannot accept an action this table omits.
 | `animation_physics.clean_facial_animation` | `animation_physics` | `clean_facial_animation` | write | write | none | `animation_physics.clean_facial_animation` |
 | `animation_physics.cleanup` | `animation_physics` | `cleanup` | destructive | destructive | explicit | `animation_physics.cleanup` |
 | `animation_physics.compare_sim_cache` | `animation_physics` | `compare_sim_cache` | read | read | none | `animation_physics.compare_sim_cache` |
+| `animation_physics.compile_fire_spread` | `animation_physics` | `compile_fire_spread` | write | write | none | `animation_physics.compile_fire_spread` |
+| `animation_physics.compile_flight` | `animation_physics` | `compile_flight` | write | write | none | `animation_physics.compile_flight` |
 | `animation_physics.compile_foot_lock` | `animation_physics` | `compile_foot_lock` | write | write | none | `animation_physics.compile_foot_lock` |
+| `animation_physics.compile_orbits` | `animation_physics` | `compile_orbits` | write | write | none | `animation_physics.compile_orbits` |
 | `animation_physics.compile_physics_animation` | `animation_physics` | `compile_physics_animation` | write | write | none | `animation_physics.compile_physics_animation` |
+| `animation_physics.compile_physics_puzzle` | `animation_physics` | `compile_physics_puzzle` | write | write | none | `animation_physics.compile_physics_puzzle` |
 | `animation_physics.compile_ragdoll` | `animation_physics` | `compile_ragdoll` | write | write | none | `animation_physics.compile_ragdoll` |
 | `animation_physics.compile_rig_profile` | `animation_physics` | `compile_rig_profile` | write | write | none | `animation_physics.compile_rig_profile` |
+| `animation_physics.compile_soil_sinkage` | `animation_physics` | `compile_soil_sinkage` | write | write | none | `animation_physics.compile_soil_sinkage` |
 | `animation_physics.compile_squash_stretch` | `animation_physics` | `compile_squash_stretch` | write | write | none | `animation_physics.compile_squash_stretch` |
 | `animation_physics.compile_stylized_rig` | `animation_physics` | `compile_stylized_rig` | write | write | none | `animation_physics.compile_stylized_rig` |
+| `animation_physics.compile_vehicle` | `animation_physics` | `compile_vehicle` | write | write | none | `animation_physics.compile_vehicle` |
+| `animation_physics.compile_weather_surfaces` | `animation_physics` | `compile_weather_surfaces` | write | write | none | `animation_physics.compile_weather_surfaces` |
 | `animation_physics.configure_anim_graph_node` | `animation_physics` | `add_layered_blend_per_bone` | write | write | none | `animation_physics.configure_anim_graph_node` `animation_physics.add_layered_blend_per_bone` `animation_physics.set_anim_graph_node_value` |
 | `animation_physics.configure_socket` | `animation_physics` | `configure_socket` | write | write | none | `animation_physics.configure_socket` `animation_physics.add_socket` `animation_physics.create_socket` `animation_physics.modify_socket` |
 | `animation_physics.configure_vehicle` | `animation_physics` | `configure_vehicle` | write | write | none | `animation_physics.configure_vehicle` |
@@ -273,6 +287,7 @@ validates against, so `execute` cannot accept an action this table omits.
 | `asset.move` | `manage_asset` | `move` | write | write | explicit | `manage_asset.move` `manage_asset.move_asset` |
 | `asset.nanite_rebuild_mesh` | `manage_asset` | `manage_render` | write | write | explicit | `manage_asset.nanite_rebuild_mesh` |
 | `asset.open_usd_stage` | `manage_asset` | `open_usd_stage` | write | write | explicit | `manage_asset.open_usd_stage` |
+| `asset.preflight_submit` | `manage_asset` | `preflight_submit` | read | read | none | `manage_asset.preflight_submit` |
 | `asset.process_asset` | `manage_asset` | `generate_thumbnail` | write | write | explicit | `manage_asset.process_asset` `manage_asset.create_thumbnail` `manage_asset.generate_lods` `manage_asset.set_mesh_materials` `manage_asset.set_mesh_collision` `manage_asset.set_mesh_build_settings` |
 | `asset.query_asset` | `manage_asset` | `exists` | read | read | none | `manage_asset.query_asset` `manage_asset.exists` `manage_asset.search_assets` `manage_asset.find_by_tag` `manage_asset.find_text` `manage_asset.analyze_graph` `manage_asset.get_material_stats` `manage_asset.get_source_control_state` |
 | `asset.query_marketplace` | `manage_asset` | `get_fab_listing_details` | read | read | none | `manage_asset.query_marketplace` `manage_asset.get_fab_listing_details` `manage_asset.list_fab_downloads` `manage_asset.list_fab_library` `manage_asset.search_fab_listings` `manage_asset.list_megascans_library` `manage_asset.get_fab_import_status` |
@@ -810,7 +825,7 @@ validates against, so `execute` cannot accept an action this table omits.
 | `material.disconnect_nodes` | `manage_asset` | `disconnect_nodes` | write | write | explicit | `manage_asset.disconnect_nodes` `manage_asset.break_material_connections` |
 | `material.get_material_info` | `manage_asset` | `get_material_info` | read | read | none | `manage_asset.get_material_info` `manage_asset.get_material_function_info` `manage_asset.find_node` `manage_asset.get_node_properties` `manage_asset.get_node_connections` `manage_asset.get_node_chain` `manage_asset.get_connected_subgraph` `manage_asset.get_material_node_details` |
 | `material.set_material_parameter` | `manage_asset` | `set_material_parameter` | write | write | explicit | `manage_asset.set_material_parameter` `manage_asset.set_scalar_parameter_value` `manage_asset.set_vector_parameter_value` `manage_asset.set_texture_parameter_value` `manage_asset.set_static_switch_parameter_value` |
-| `material.set_material_property` | `manage_asset` | `set_blend_mode` | write | write | explicit | `manage_asset.set_material_property` `manage_asset.set_blend_mode` `manage_asset.set_material_domain` `manage_asset.set_shading_model` `manage_asset.set_two_sided` `manage_asset.set_material_usage` |
+| `material.set_material_property` | `manage_asset` | `set_blend_mode` | write | write | explicit | `manage_asset.set_material_property` `manage_asset.set_blend_mode` `manage_asset.set_material_domain` `manage_asset.set_shading_model` `manage_asset.set_translucency_lighting_mode` `manage_asset.set_two_sided` `manage_asset.set_material_usage` |
 | `material.set_node_position` | `manage_asset` | `set_node_position` | write | write | explicit | `manage_asset.set_node_position` |
 | `material.update_custom_expression` | `manage_asset` | `update_custom_expression` | write | write | explicit | `manage_asset.update_custom_expression` |
 | `sequence.cinematic.add_cinematic_track` | `manage_sequence` | `add_camera_cut_track` | write | write | none | `manage_sequence.add_cinematic_track` `manage_sequence.add_camera_cut_track` `manage_sequence.add_camera_shake_track` `manage_sequence.add_transform_track` `manage_sequence.add_property_track` `manage_sequence.add_skeletal_animation_track` `manage_sequence.add_material_parameter_track` `manage_sequence.add_particle_track` `manage_sequence.add_event_track` `manage_sequence.add_fade_track` `manage_sequence.add_level_visibility_track` `manage_sequence.add_shot_track` `manage_sequence.add_subsequence` |

@@ -96,6 +96,48 @@ void AddPlace(const TSharedPtr<FJsonObject>& Row, UPackage* Package, const UWorl
 }
 } // namespace
 
+TMap<FString, TArray<FUnsavedPlace>> UnsavedByClient()
+{
+    const FJournalState& State = JournalState();
+    TMap<FString, TArray<FUnsavedPlace>> Out;
+    TSet<FString> Listed; // client, place and file: a level's thousand actors in one file are one row
+    const auto Add = [&Out, &Listed](const FJournalEntry& Entry, FName Package, uint64 CleanSeq, const FString& Place)
+    {
+        const FString File = Package.ToString();
+        const UPackage* Loaded = FindObject<UPackage>(nullptr, *File);
+        if (!Loaded || !Loaded->IsDirty())
+        {
+            return;
+        }
+        for (const FJournalClient& Client : Entry.Clients)
+        {
+            bool bListed = true;
+            if (Client.LastSeq > CleanSeq)
+            {
+                Listed.Add(Client.Identity + TEXT("\n") + Place + TEXT("\n") + File, &bListed);
+            }
+            if (!bListed)
+            {
+                Out.FindOrAdd(Client.Identity).Add({Place, File});
+            }
+        }
+    };
+    for (const TPair<FName, int32>& Kept : State.ByPackage)
+    {
+        Add(State.Entries[Kept.Value], Kept.Key, CleanSeqOf(Kept.Key), Kept.Key.ToString());
+    }
+    // An actor's change is lost with the file it is in (its level's, or a World Partition actor's own), and named by its level.
+    for (const FJournalEntry& Entry : State.Entries)
+    {
+        if (Entry.bActor)
+        {
+            const FName Own = ActorPackage(Entry);
+            Add(Entry, Own, CleanSeqOf(Own), LevelPackageOf(Entry).ToString());
+        }
+    }
+    return Out;
+}
+
 TArray<TSharedPtr<FJsonValue>> UnsavedBy(const TArray<UPackage*>& Packages, int32 Max)
 {
     const FJournalState& State = JournalState();

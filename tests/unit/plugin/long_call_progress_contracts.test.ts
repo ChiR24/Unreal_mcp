@@ -126,7 +126,8 @@ describe('every call says what the editor is busy with', () => {
   const responses = code('Private/Core/Subsystem/EngineWireSubsystemResponses.cpp');
 
   it('names the work and its progress when a call is refused for a held game thread', () => {
-    const stalled = responses.slice(responses.indexOf('case EAutomationQueueRejection::GameThreadStalled:'));
+    const rejections = code('Private/Core/Subsystem/EngineWireSubsystemRejections.cpp');
+    const stalled = rejections.slice(rejections.indexOf('case EAutomationQueueRejection::GameThreadStalled:'));
     expect(stalled.slice(0, stalled.indexOf('break;'))).toContain('EngineWire::DescribeEditorWork()');
   });
 

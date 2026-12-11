@@ -171,18 +171,32 @@ bool FMcpPathGateRedirectorOnDiskTest::RunTest(const FString& Parameters)
 		IFileManager::Get().DeleteDirectory(*FPaths::GetPath(FPackageName::LongPackageNameToFilename(Fixture.Root + TEXT("/X"))), false, true);
 		Registry.ScanModifiedAssetFiles({File}); // the file is gone: so is what the registry read from it
 	};
-	TestTrue(TEXT("the redirector is saved"), McpSafeOperations::McpSafeAssetSave(OnDisk) && IFileManager::Get().FileExists(*File));
+	// Each step of the setup must hold, or what follows tests something else; the cleanup above runs either way.
+	if (!TestTrue(TEXT("the redirector is saved"), McpSafeOperations::McpSafeAssetSave(OnDisk) && IFileManager::Get().FileExists(*File)))
+	{
+		return false;
+	}
 	// Out of memory and out of the registry under its name: only its file is left, as before discovery reads it. The
 	// registry is told of a rename, not a delete (a deleted asset's package is kept as an empty one, which hides its file),
 	// and forgets what it read from the file while the file is moved aside.
 	const FString OldObjectPath = OnDisk->GetPathName();
 	const FString Gone = FString::Printf(TEXT("/Temp/McpPathGateGone_%s"), *FGuid::NewGuid().ToString(EGuidFormats::Digits));
-	Package->Rename(*Gone, nullptr, REN_DontCreateRedirectors | REN_NonTransactional | REN_DoNotDirty);
+	if (!TestTrue(TEXT("its package is moved out of memory under its name"),
+			Package->Rename(*Gone, nullptr, REN_DontCreateRedirectors | REN_NonTransactional | REN_DoNotDirty)))
+	{
+		return false;
+	}
 	FAssetRegistryModule::AssetRenamed(OnDisk, OldObjectPath);
 	const FString Aside = File + TEXT(".aside");
-	TestTrue(TEXT("its file is moved aside"), IFileManager::Get().Move(*Aside, *File));
+	if (!TestTrue(TEXT("its file is moved aside"), IFileManager::Get().Move(*Aside, *File)))
+	{
+		return false;
+	}
 	Registry.ScanModifiedAssetFiles({File});
-	TestTrue(TEXT("and back"), IFileManager::Get().Move(*File, *Aside));
+	if (!TestTrue(TEXT("and back"), IFileManager::Get().Move(*File, *Aside)))
+	{
+		return false;
+	}
 	TArray<FAssetData> Listed;
 	Registry.GetAssetsByPackageName(FName(*PackageName), Listed, false);
 	TestTrue(TEXT("nothing in memory or the registry names it"), !FindPackage(nullptr, *PackageName) && Listed.Num() == 0);
