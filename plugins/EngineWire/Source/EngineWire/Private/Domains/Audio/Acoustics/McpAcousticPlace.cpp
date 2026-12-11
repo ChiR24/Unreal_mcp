@@ -4,11 +4,17 @@
 
 #include "Domains/Volume/McpVolumeGeometry.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "Safety/McpSafeOperations.h"
+#include "CoreGlobals.h"
+#include "Dom/JsonObject.h"
+#include "Editor.h"
+#include "Editor/Transactor.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Misc/ITransaction.h"
 #include "Sound/AudioVolume.h"
 
 namespace McpAcousticPlace
@@ -33,13 +39,38 @@ bool SaveAll(const TArray<UObject*>& Assets, FString& OutError)
 FString TakeBack(FMcpScopedEditorTransaction& Transaction, UObject& Asset, bool bCreated)
 {
     const FString Path = Asset.GetPathName();
+    // Undoing the step puts the asset back only when the step holds its state from before the write (FindOrCreate's
+    // Modify reached it) and the step is in fact undone (not when it only closes inside a caller's open one).
+    const bool bRecorded = Transaction.IsRecordingUndo() && GUndo && GUndo->ContainsObject(&Asset);
+    UTransactor* Trans = GEditor ? GEditor->Trans.Get() : nullptr;
+    const int32 UndoneBefore = Trans ? Trans->GetUndoCount() : 0;
     Transaction.TakeBack();
     if (!bCreated)
     {
-        return FString::Printf(TEXT(" %s was left as it was."), *Path);
+        const bool bBack = bRecorded && Trans && Trans->GetUndoCount() > UndoneBefore;
+        return bBack ? FString::Printf(TEXT(" %s was left as it was."), *Path)
+                     : FString::Printf(TEXT(" %s may keep part of this write in this editor session, unsaved; its file on disk is unchanged."), *Path);
     }
     return McpSafeOperations::McpDeleteAssetAndFile(Path) ? FString(TEXT(" Nothing was created."))
                                                           : FString::Printf(TEXT(" %s, created by this call, stays in this editor session, unsaved."), *Path);
+}
+
+void DescribeUndo(const FMcpScopedEditorTransaction& Transaction, const TArray<UObject*>& Saved, const TSharedPtr<FJsonObject>& Response)
+{
+    Transaction.DescribeInto(Response);
+    const TSharedPtr<FJsonObject>* Undo = nullptr;
+    if (Saved.Num() == 0 || !Transaction.IsRecordingUndo() || !Response->TryGetObjectField(TEXT("undo"), Undo) || !Undo)
+    {
+        return;
+    }
+    TArray<FString> Paths;
+    for (const UObject* Asset : Saved)
+    {
+        Paths.Add(Asset->GetPathName());
+    }
+    (*Undo)->SetArrayField(TEXT("assetsKept"), McpHandlerUtils::ToJsonStringArray(Paths));
+    (*Undo)->SetStringField(TEXT("note"), TEXT("Undo takes back what this call changed in the level only: the assets in assetsKept were written and saved "
+                                               "before its step opened, and stay as this call left them (no undo reverts a save)."));
 }
 
 bool OwnTagged(UWorld* World, UClass* Class, const FName& Tag, TArray<AActor*>& Out, FString& OutError)

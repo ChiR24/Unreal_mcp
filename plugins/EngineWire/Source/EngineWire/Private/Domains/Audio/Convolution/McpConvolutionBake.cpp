@@ -201,7 +201,7 @@ bool HandleConvolutionActions(UEngineWireSubsystem* Self, const FString& Request
             }
         }
         Resp->SetNumberField(TEXT("removed"), Replacement.Commit());
-        Transaction.DescribeInto(Resp);
+        McpAcousticPlace::DescribeUndo(Transaction, Outputs, Resp); // the step holds the volumes; the assets saved before it stay
         Resp->SetArrayField(TEXT("volumes"), Placed);
         Resp->SetArrayField(TEXT("impulseResponses"), Impulses);
         Resp->SetArrayField(TEXT("submixes"), Submixes);

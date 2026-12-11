@@ -7,6 +7,7 @@
 
 class AActor;
 class AAudioVolume;
+class FJsonObject;
 class FMcpScopedEditorTransaction;
 class UWorld;
 
@@ -23,8 +24,9 @@ bool CheckOutput(const FString& Folder, const FString& Name, FString& OutError, 
     return McpCheckOwnOutputPath(Folder / Name, T::StaticClass(), nullptr, Existing, OutError, OutCode);
 }
 
-/** The asset Folder/Name of class T once CheckOutput allows it: the one an earlier compile left there (Modify'd, for its
- *  values to be replaced) or a new one; null with OutError and OutCode when it may not be written. */
+/** The asset Folder/Name of class T once CheckOutput allows it: the one an earlier compile left there (made
+ *  transactional, as the transaction gate makes an asset it records, and Modify'd, so an open step records it before its
+ *  values are replaced) or a new one; null with OutError and OutCode when it may not be written. */
 template <typename T>
 T* FindOrCreate(const FString& Folder, const FString& Name, FString& OutError, FString& OutCode)
 {
@@ -36,6 +38,7 @@ T* FindOrCreate(const FString& Folder, const FString& Name, FString& OutError, F
     }
     if (T* Own = Cast<T>(Existing))
     {
+        Own->SetFlags(RF_Transactional);
         Own->Modify();
         return Own;
     }
@@ -47,9 +50,14 @@ T* FindOrCreate(const FString& Folder, const FString& Name, FString& OutError, F
  *  OutError naming it and those saved before it (it and the rest stay changed in this editor session, unsaved). */
 bool SaveAll(const TArray<UObject*>& Assets, FString& OutError);
 
-/** After a write into Asset stopped part way: the step is taken back (FMcpScopedEditorTransaction::TakeBack), so an asset
- *  that was there is as it was before the call, and one the call created (bCreated) is deleted. What the reply says of it. */
+/** After a write into Asset stopped part way: the step is taken back (FMcpScopedEditorTransaction::TakeBack), and one the
+ *  call created (bCreated) is deleted. What the reply says of it: an asset that was there is said to be as it was only
+ *  when the step recorded it and was undone; otherwise it may keep part of the write in this editor session, unsaved. */
 FString TakeBack(FMcpScopedEditorTransaction& Transaction, UObject& Asset, bool bCreated);
+
+/** The undo block of a compile that saved Saved before its step opened: the step's own (DescribeInto) and, while it
+ *  records undo, the saved assets it leaves out (assetsKept, with a note): no undo reverts a save. */
+void DescribeUndo(const FMcpScopedEditorTransaction& Transaction, const TArray<UObject*>& Saved, const TSharedPtr<FJsonObject>& Response);
 
 /** The actors of Class carrying Tag (what an earlier compile placed); false with OutError when one is in a level outside
  *  a path-restricted caller's paths. */

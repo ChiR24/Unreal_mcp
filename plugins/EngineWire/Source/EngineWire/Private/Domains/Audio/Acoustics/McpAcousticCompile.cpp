@@ -135,7 +135,7 @@ bool HandleAcousticCompileActions(UEngineWireSubsystem* Self, const FString& Req
             }
         }
         Resp->SetNumberField(TEXT("removed"), Replacement.Commit());
-        Transaction.DescribeInto(Resp);
+        McpAcousticPlace::DescribeUndo(Transaction, Outputs, Resp); // the step holds the volumes; the effects saved before it stay
         Resp->SetArrayField(TEXT("volumes"), Placed);
         Resp->SetArrayField(TEXT("reverbEffects"), Assets);
     }
