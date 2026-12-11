@@ -112,16 +112,21 @@ bool Measure(UWorld &World, const FVector &Location, const FRotator &Rotation, f
     if (Glass.Trace(FVector3d(Location), Ray.GetSafeNormal(), 0, Seen, SeenTri) && Seen < Ray.Size() - 1) {
       continue;
     }
-    const FVector3d U = Rgb(Base[I]) * Cos * E;
-    ++Out.Pixels;
-    Index.Add(I);
-    Unit.Add(U);
     // The caustic lights are shadowed by what is on their channel: their share, projected along the sun, falls on the
     // first surface on channel 1 it meets. A point with such a surface between it and the sun (the floor under a table
     // the caustic lies on) gets none of it; what shades the glass is off the channel, its shade in the trace already.
     // Traced from 2 cm off the surface along its normal: the point read back from the depth frame may lie a little under
-    // the surface it was drawn on.
-    const bool bHidden = SunBlocker(World, P + Nrm * 2.0, ToSun, PastGlass, true) != nullptr;
+    // the surface it was drawn on. A point whose way to the sun the search cannot follow to an end is left out, counted.
+    const FSunRay ToLight = SunBlocker(World, P + Nrm * 2.0, ToSun, PastGlass, true);
+    if (!ToLight.bResolved) {
+      ++Out.Unresolved;
+      continue;
+    }
+    const bool bHidden = ToLight.By != nullptr;
+    const FVector3d U = Rgb(Base[I]) * Cos * E;
+    ++Out.Pixels;
+    Index.Add(I);
+    Unit.Add(U);
     Out.Hidden += bHidden;
     // Nor do they light a surface off their channel (what shades the glass): the surface the pixel shows, found along its
     // view ray through the collision, within 10 cm of the depth frame's point (else the collision does not show it).
@@ -147,7 +152,10 @@ bool Measure(UWorld &World, const FVector &Location, const FRotator &Rotation, f
     }
   }
   // k: the sunlit surfaces' ratio, shadowed ones (near 0) left out: the median of those above half the 90th percentile.
+  // Only the channels the sun emits are calibrated: one it lacks has no ratio, and nothing of it is predicted (k 0).
+  bool bCalibrated = true;
   for (int32 C = 0; C < 3; ++C) {
+    Out.Active[C] = E[C] > 0 ? 1 : 0;
     TArray<double> &R = Ratios[C];
     R.Sort();
     const double Top = R.Num() ? R[R.Num() * 9 / 10] : 0;
@@ -159,8 +167,9 @@ bool Measure(UWorld &World, const FVector &Location, const FRotator &Rotation, f
     }
     Out.K[C] = Bright.Num() ? Bright[Bright.Num() / 2] : 0;
     Out.SunPixels = FMath::Max(Out.SunPixels, Bright.Num());
+    bCalibrated &= !(E[C] > 0) || Out.K[C] > 0;
   }
-  if (Out.SunPixels < 16 || Out.K.GetMin() <= 0) {
+  if (Out.SunPixels < 16 || !bCalibrated || Out.Active.GetMax() <= 0) {
     OutWhy = TEXT("too little sunlit surface in view to calibrate the frame: aim the view at the glass and the ground it lights");
     return false;
   }
@@ -189,7 +198,8 @@ bool Measure(UWorld &World, const FVector &Location, const FRotator &Rotation, f
     }
   }
   Left.Sort();
-  Out.ShadowLeft = Left.Num() ? Left[Left.Num() / 2] : -1;
+  Out.ShadowSamples = Left.Num();
+  Out.ShadowLeft = Left.Num() ? Left[Left.Num() / 2] : 0;
   const double Mp = Pred.Num() ? Algo::Accumulate(Pred, 0.0) / Pred.Num() : 0, Mr = Rend.Num() ? Algo::Accumulate(Rend, 0.0) / Rend.Num() : 0;
   double Spr = 0, Spp = 0, Srr = 0;
   for (int32 J = 0; J < Pred.Num(); ++J) {
