@@ -130,8 +130,11 @@ struct FMeasure {
 bool Measure(UWorld &World, const FVector &Location, const FRotator &Rotation, float Fov, const FIntPoint &Size, const FSun &Sun, const FCaustic &Caustic,
              const TArray<ADirectionalLight *> &Lights, const AActor &GlassActor, const McpGlassOptics::FBvh &Glass, FMeasure &Out, FString &OutWhy);
 
-// The glass actor a spec or payload names (label first, then object name).
+// The glass actor a spec or payload names (label first, then object name), in a level the caller may reach.
 AActor *FindGlass(UWorld &World, const FString &Name);
+// What of Objects a path-restricted caller may not change (an actor or its component counts as its level's map), by
+// actor label or package name; empty when it may change them all.
+TArray<FString> OutsideCaller(const TArray<UObject *> &Objects);
 FString LookNameFor(const FString &Name);
 TSharedPtr<FJsonObject> Audit(UWorld &World, const TSharedPtr<FJsonObject> &Payload, FString &OutWhy, FString &OutCode);
 } // namespace McpGlass

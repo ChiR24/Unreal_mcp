@@ -3,7 +3,9 @@
 #include "Domains/Glass/McpGlass.h"
 #include "Domains/Inspect/Look/McpLook.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
+#include "Components/ActorComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
@@ -55,12 +57,27 @@ bool ReadSpec(const TSharedPtr<FJsonObject> &Payload, FSpec &Out, FString &OutWh
 AActor *FindGlass(UWorld &World, const FString &Name) {
   AActor *ByName = nullptr;
   for (TActorIterator<AActor> It(&World); It; ++It) {
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(*It)) {
+      continue; // as a named lookup: a path-restricted caller finds only actors in a level inside its prefixes
+    }
     if (It->GetActorNameOrLabel() == Name) {
       return *It;
     }
     ByName = ByName ? ByName : (It->GetName() == Name ? *It : nullptr);
   }
   return ByName;
+}
+
+TArray<FString> OutsideCaller(const TArray<UObject *> &Objects) {
+  TArray<FString> Out;
+  for (const UObject *Object : Objects) {
+    if (Object && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Object)) {
+      const UActorComponent *Component = Cast<UActorComponent>(Object);
+      const AActor *Actor = Component ? Component->GetOwner() : Cast<AActor>(Object);
+      Out.AddUnique(Actor ? Actor->GetActorNameOrLabel() : Object->GetOutermost()->GetName());
+    }
+  }
+  return Out;
 }
 
 FString LookNameFor(const FString &Name) { return TEXT("Glass_") + Name; }

@@ -16,7 +16,7 @@ FTruth Contours(const FProbe &Probe, const TArray<FLinearColor> &Depth, const TA
 TArray<bool> Drawn(const TArray<FLinearColor> &Dark, const TArray<FLinearColor> &Light);
 
 struct FOutlineScore {
-  int32 Silhouettes = 0, Drawn = 0;
+  int32 Silhouettes = 0, Drawn = 0, Covered = 0; // Covered: true contour pixels the outline reaches, what its width is over
   double Recall = 0, Precision = 0, Width = 0;
 };
 FOutlineScore ScoreOutline(const FTruth &Truth, const TArray<bool> &DrawnMask, const FIntPoint &Size, double Width);

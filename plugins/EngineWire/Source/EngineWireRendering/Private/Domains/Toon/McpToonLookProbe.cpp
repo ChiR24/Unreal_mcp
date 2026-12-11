@@ -87,7 +87,7 @@ TUniquePtr<McpLook::FFrameCamera> Camera(UWorld &World, const FView &View, bool 
 
 bool Probe(UWorld &World, APostProcessVolume &Volume, const FView &View, const FParams &Params, bool bStencil, FProbe &Out, FString &OutWhy,
            McpLook::FFrameCamera *Eye) {
-  UMaterial *Material = ProbeMaterial(OutWhy);
+  UMaterial *Material = InstalledMaterial(true, OutWhy); // compile_toon_look brought it up to date before probing
   if (!Material) {
     return false;
   }

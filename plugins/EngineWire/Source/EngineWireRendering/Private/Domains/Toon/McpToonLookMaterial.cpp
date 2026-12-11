@@ -92,9 +92,16 @@ void Build(UMaterial &Material, bool bProbe) {
 
 // The material at Folder/Name, made when missing; its Custom code brought up to this build's when it differs. The
 // shaders are compiled before it is returned, so the first frame drawn with it is the look, not the default material.
-UMaterial *Shared(const TCHAR *Name, bool bProbe, FString &OutWhy) {
+// Without bBuild (the audit, which writes nothing) a missing or out-of-date material is not made or rebuilt: null, why.
+UMaterial *Shared(const TCHAR *Name, bool bProbe, bool bBuild, FString &OutWhy) {
   const FString PackageName = FString(Folder) / Name;
   UMaterial *Material = LoadObject<UMaterial>(nullptr, *(PackageName + TEXT(".") + Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
+  const UMaterialExpressionCustom *Installed = Material ? FindCustom(*Material) : nullptr;
+  if (!bBuild && (!Installed || Installed->Code != ShaderCode(bProbe))) {
+    OutWhy = Material ? FString::Printf(TEXT("%s is from another EngineWire build: compile_toon_look again rebuilds it"), *PackageName)
+                      : FString::Printf(TEXT("%s is missing: compile_toon_look makes it"), *PackageName);
+    return nullptr;
+  }
   bool bChanged = false;
   if (!Material) {
     FString Code;
@@ -137,8 +144,11 @@ UMaterial *Shared(const TCHAR *Name, bool bProbe, FString &OutWhy) {
 }
 } // namespace
 
-UMaterial *LookMaterial(FString &OutWhy) { return Shared(TEXT("M_ToonLook"), false, OutWhy); }
-UMaterial *ProbeMaterial(FString &OutWhy) { return Shared(TEXT("M_ToonProbe"), true, OutWhy); }
+UMaterial *LookMaterial(FString &OutWhy) { return Shared(TEXT("M_ToonLook"), false, true, OutWhy); }
+UMaterial *ProbeMaterial(FString &OutWhy) { return Shared(TEXT("M_ToonProbe"), true, true, OutWhy); }
+UMaterial *InstalledMaterial(bool bProbe, FString &OutWhy) {
+  return Shared(bProbe ? TEXT("M_ToonProbe") : TEXT("M_ToonLook"), bProbe, false, OutWhy);
+}
 
 void WriteParams(UMaterialInstanceConstant &Instance, const FParams &P) {
   const auto Set = [&](const TCHAR *Name, double V) { Instance.SetScalarParameterValueEditorOnly(FMaterialParameterInfo(Name), float(V)); };

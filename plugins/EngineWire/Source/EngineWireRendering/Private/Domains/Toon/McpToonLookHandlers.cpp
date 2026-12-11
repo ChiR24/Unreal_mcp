@@ -82,7 +82,7 @@ bool McpToonHandlers::HandleToonLook(UEngineWireSubsystem &Bridge, const FString
   if (Found) {
     Touched.Add(Found);
   }
-  const FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Toon Look")), EMcpMutationDurability::EditorStateOnly, Touched);
+  FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Toon Look")), EMcpMutationDurability::EditorStateOnly, Touched);
   if (!Transaction.IsRecordingUndo()) {
     return Fail(Transaction.GetRefusalDetail(), Transaction.GetRefusalCode());
   }
@@ -135,6 +135,8 @@ bool McpToonHandlers::HandleToonLook(UEngineWireSubsystem &Bridge, const FString
   Post.LocalExposureDetailStrength = 1.f;
 #endif
   if (!McpSafeAssetSave(Mi)) {
+    // Undone: the instance's numbers (one already drawn keeps its look), the volume's blendables and settings, a volume made.
+    Transaction.TakeBack();
     return Fail(FString::Printf(TEXT("%s could not be saved"), *Mi->GetPathName()), TEXT("SAVE_FAILED"));
   }
   World->SendAllEndOfFrameUpdates();

@@ -43,6 +43,9 @@ public:
   // measurement holds no sample there (either below the surface, or a sample the database marks missing).
   bool Eval(const FVector3d &L, const FVector3d &V, FVector3d &Out) const;
   const FString &Name() const { return MaterialName; }
+  // The theta_d bins Eval reads for a sphere frame lit LightAngle degrees from the view (the theta_d = LightAngle / 2
+  // slice): X to Y, one bin at a bin's centre, else the two either side. Frames whose bins overlap share measured data.
+  static FIntPoint ThetaDBins(double LightAngle);
   // A measurement tabulated from a BRDF at the centre of each of the database's bins (a synthetic material, for tests).
   void Tabulate(TFunctionRef<FVector3d(const FVector3d &L, const FVector3d &V)> Brdf, const FString &Name);
 

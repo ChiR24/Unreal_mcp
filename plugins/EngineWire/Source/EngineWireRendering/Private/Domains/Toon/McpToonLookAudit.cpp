@@ -99,16 +99,18 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, const TSharedPtr<FJsonObject> &Payl
   for (const FWeightedBlendable &B : Volume->Settings.WeightedBlendables.Array) {
     Weight = B.Object == Instance ? B.Weight : Weight;
   }
-  const bool bCompiled = LookMaterial(MatWhy) != nullptr;
+  // Read as installed: the look and the probe it is measured with, each this build's, never rebuilt here.
+  const bool bCompiled = InstalledMaterial(false, MatWhy) && InstalledMaterial(true, MatWhy);
   const bool bDrawn = Volume->bUnbound && Volume->bEnabled && Volume->BlendWeight > 0 && Weight > 0;
   R.Check(TEXT("material"), true, bCompiled && bDrawn,
           !bCompiled ? MatWhy
                      : FString::Printf(TEXT("%s on %s: volume %s, %s, blend weight %.2f, look weight %.2f"), *Instance->GetName(), *Volume->GetActorNameOrLabel(),
                                        Volume->bUnbound ? TEXT("unbound") : TEXT("bounded (the look draws only inside it)"), Volume->bEnabled ? TEXT("enabled") : TEXT("disabled"),
                                        Volume->BlendWeight, Weight));
-  if (!FApp::CanEverRender()) {
-    Out->SetStringField(TEXT("verdict"), TEXT("inconclusive"));
-    Out->SetStringField(TEXT("why"), TEXT("this editor does not render (-nullrhi): the look was not drawn"));
+  // A look drawn by a material another build made would prove nothing of this one: it fails on its material undrawn.
+  if (!FApp::CanEverRender() || !bCompiled) {
+    Out->SetStringField(TEXT("verdict"), bCompiled ? TEXT("inconclusive") : TEXT("fail"));
+    Out->SetStringField(TEXT("why"), bCompiled ? FString(TEXT("this editor does not render (-nullrhi): the look was not drawn")) : MatWhy + TEXT("; the look was not drawn"));
     Out->SetObjectField(TEXT("rules"), R.Rules);
     Out->SetNumberField(TEXT("failed"), R.Failed);
     Out->SetArrayField(TEXT("violations"), R.Violations);
@@ -188,10 +190,16 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, const TSharedPtr<FJsonObject> &Payl
   R.Check(TEXT("flatness"), true, Fails.IsEmpty(), Fails.IsEmpty() ? FString::Printf(TEXT("inside every band the frame passes at most %.0f%% of the light's variation"), 100 * MaxFollow) : Fails);
   // Exposure is the light's: the ink of the outline (a few per cent of the frame near black, which a log-average weighs
   // heavily) is left out of both frames.
+  // A log-average over no pixel (the outline covering the frame) is 0: no measurement, so the rule is not judged.
   const double With = LogAverage(Final, DrawnMask), Without = LogAverage(Plain, DrawnMask);
-  const double Stops = With > 0 && Without > 0 ? FMath::Log2(With / Without) : 0;
-  Out->SetNumberField(TEXT("exposureStops"), Stops);
-  R.Check(TEXT("exposure"), true, FMath::Abs(Stops) <= 0.25, FString::Printf(TEXT("the look moves the frame's log-average %+.2f stops (a quarter allowed)"), Stops));
+  const bool bExposed = With > 0 && Without > 0;
+  const double Stops = bExposed ? FMath::Log2(With / Without) : 0;
+  if (bExposed) {
+    Out->SetNumberField(TEXT("exposureStops"), Stops);
+  }
+  R.Check(TEXT("exposure"), bExposed, FMath::Abs(Stops) <= 0.25,
+          bExposed ? FString::Printf(TEXT("the look moves the frame's log-average %+.2f stops (a quarter allowed)"), Stops)
+                   : FString(TEXT("no pixel of the frame is left to measure once the outline is left out")));
   if (P.bOutline && P.Width > 0) {
     const FOutlineScore O = ScoreOutline(Contours(Probe, Depth, Normal, Crease), DrawnMask, View.Size, P.Width);
     const TSharedPtr<FJsonObject> Ob = MakeShared<FJsonObject>();
@@ -201,10 +209,17 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, const TSharedPtr<FJsonObject> &Payl
     Ob->SetNumberField(TEXT("precision"), O.Precision);
     Ob->SetNumberField(TEXT("width"), O.Width);
     Out->SetObjectField(TEXT("outline"), Ob);
+    // Each part judged on its own samples: recall on the true silhouettes, precision on the outline drawn, width on the
+    // contours it covers (a close view of one folded mesh has folds and an outline but no silhouette).
+    const bool bRecall = O.Silhouettes > 0, bPrecision = O.Drawn > 0, bWide = O.Covered > 0;
     const bool bWidth = FMath::Abs(O.Width - P.Width) <= FMath::Max(1.0, 0.5 * P.Width);
-    R.Check(TEXT("outlines"), O.Silhouettes > 0, O.Recall >= MinRecall && O.Precision >= MinPrecision && bWidth,
-            FString::Printf(TEXT("%.0f%% of the true silhouettes outlined (%.0f%% needed), %.0f%% of the outline on a true contour (%.0f%% needed), %.1f px wide (%.1f asked)"),
-                            100 * O.Recall, 100 * MinRecall, 100 * O.Precision, 100 * MinPrecision, O.Width, P.Width));
+    R.Check(TEXT("outlines"), bRecall || bPrecision || bWide, (!bRecall || O.Recall >= MinRecall) && (!bPrecision || O.Precision >= MinPrecision) && (!bWide || bWidth),
+            FString::Printf(TEXT("%s, %s, %s"),
+                            bRecall ? *FString::Printf(TEXT("%.0f%% of the true silhouettes outlined (%.0f%% needed)"), 100 * O.Recall, 100 * MinRecall)
+                                    : TEXT("no true silhouette in view (recall not judged)"),
+                            bPrecision ? *FString::Printf(TEXT("%.0f%% of the outline on a true contour (%.0f%% needed)"), 100 * O.Precision, 100 * MinPrecision)
+                                       : TEXT("no outline drawn (precision not judged)"),
+                            bWide ? *FString::Printf(TEXT("%.1f px wide (%.1f asked)"), O.Width, P.Width) : TEXT("no contour outlined (width not judged)")));
   } else {
     R.Check(TEXT("outlines"), false, true, TEXT("the look draws no outline"));
   }

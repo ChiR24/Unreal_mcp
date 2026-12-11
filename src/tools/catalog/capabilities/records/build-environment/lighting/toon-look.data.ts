@@ -33,7 +33,7 @@ const AUDIT_OUT = {
   rules: { ...BOUNDARY, description: 'material, bands, flatness, exposure, outlines and looks, each {checked, failed, detail}.' },
   looks: { ...BOUNDARY, description: 'The kept looks judged: {judged, changed, unknown, threshold, looks[{name, verdict, mean, actual}]}.' },
   violations: { type: 'array', items: { ...BOUNDARY, description: '{rule, detail}.' }, description: 'The rules broken.' },
-  why: str('Why nothing was drawn (an editor without rendering).'),
+  why: str('Why nothing was drawn (an editor without rendering, or the look\'s material missing or from another build: compile_toon_look brings it up to date).'),
 };
 
 export const TOON_LOOK_RECORDS: readonly CapabilityRecordSource[] = [

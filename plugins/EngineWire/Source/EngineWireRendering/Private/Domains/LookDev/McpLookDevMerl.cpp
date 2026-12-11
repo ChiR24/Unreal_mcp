@@ -79,6 +79,18 @@ bool FMerl::Eval(const FVector3d &L, const FVector3d &V, FVector3d &Out) const {
   Out /= Weight;
   return true;
 }
+FIntPoint FMerl::ThetaDBins(double LightAngle) {
+  using namespace LookDevMerl;
+  // Eval's theta_d coordinate for the slice; a weight under a millionth (a bin centre up to rounding) is no read.
+  const double Ud = FMath::Clamp(FMath::DegreesToRadians(LightAngle) / 2 / HALF_PI * ThetaD - 0.5, 0.0, ThetaD - 1.0);
+  const int32 Nearest = FMath::RoundToInt32(Ud);
+  if (FMath::Abs(Ud - Nearest) < 1e-6) {
+    return FIntPoint(Nearest, Nearest);
+  }
+  const int32 D0 = FMath::Min(int32(Ud), ThetaD - 2);
+  return FIntPoint(D0, D0 + 1);
+}
+
 void FMerl::Tabulate(TFunctionRef<FVector3d(const FVector3d &L, const FVector3d &V)> Brdf, const FString &Name) {
   using namespace LookDevMerl;
   Data.SetNumUninitialized(3 * Samples);

@@ -1,6 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
 #include "Domains/Toon/McpToonLook.h"
+#include "Domains/Toon/McpToonLookTruth.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
@@ -9,7 +10,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpToonLookTest, "EngineWire.Toon.Quantize", E
 
 // Lloyd-Max against known answers: a uniform density's optimal quantiser is uniform (levels at the cell midpoints, error
 // width^2 / 12 per cell); three separated clusters are found exactly; the mean is kept. Otsu splits a bimodal set
-// in the middle of the gap between its modes.
+// in the middle of the gap between its modes. The audit's outline and exposure measures report no samples as such.
 bool FMcpToonLookTest::RunTest(const FString &) {
   using namespace McpToonLook;
   TArray<float> Uniform;
@@ -45,6 +46,26 @@ bool FMcpToonLookTest::RunTest(const FString &) {
   // The modes end at -4.82 and begin at -1: the split is the middle of the gap, about -2.91.
   TestTrue(TEXT("Otsu splits in the middle of the gap"), FMath::Abs(T + 2.91) < 0.05);
   TestEqual(TEXT("Otsu of one value is that value"), Otsu(TArray<float>{2.f, 2.f}), 2.0);
+
+  // The audit's measures, each on its own samples: a close view of one folded mesh has folds outlined and no silhouette,
+  // which still measures the outline's precision and width; a log-average over no pixel is 0, no measurement.
+  FTruth Folds;
+  Folds.Silhouette.Init(false, 64);
+  Folds.Any.Init(false, 64);
+  TArray<bool> Ink;
+  Ink.Init(false, 64);
+  for (int32 Y = 0; Y < 8; ++Y) {
+    Folds.Any[Y * 8 + 4] = Ink[Y * 8 + 4] = true;
+  }
+  const FOutlineScore O = ScoreOutline(Folds, Ink, FIntPoint(8, 8), 1.0);
+  TestEqual(TEXT("no silhouette: recall has no sample"), O.Silhouettes, 0);
+  TestTrue(TEXT("the fold outlined: precision and width measured"), O.Drawn == 8 && O.Covered == 8 && O.Precision == 1.0 && O.Width == 1.0);
+  TArray<FLinearColor> Grey;
+  Grey.Init(FLinearColor(0.5f, 0.5f, 0.5f), 64);
+  TArray<bool> Everywhere;
+  Everywhere.Init(true, 64);
+  TestEqual(TEXT("a log-average over no pixel is no measurement"), LogAverage(Grey, Everywhere), 0.0);
+  TestTrue(TEXT("a log-average over pixels is one"), LogAverage(Grey, Ink) > 0.0);
   return true;
 }
 #endif

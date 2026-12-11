@@ -167,9 +167,18 @@ bool McpLookDevHandlers::HandleLookDev(UEngineWireSubsystem &Bridge, const FStri
   if (!ReadAngles(Payload, TEXT("trainLightAngles"), Options.TrainAngles, Why) || !ReadAngles(Payload, TEXT("heldOutLightAngles"), Options.HeldOutAngles, Why)) {
     return Fail(Why, TEXT("INVALID_ARGUMENT"));
   }
+  // Held out means unseen: a held-out frame reading a theta_d bin a training frame reads (5 and 5.1 degrees share one)
+  // would be scored on data the fit saw.
   for (const double E : Options.HeldOutAngles) {
-    if (Options.TrainAngles.Contains(E)) {
-      return Fail(FString::Printf(TEXT("heldOutLightAngles: %g is also a training light angle"), E), TEXT("INVALID_ARGUMENT"));
+    const FIntPoint Held = FMerl::ThetaDBins(E);
+    for (const double T : Options.TrainAngles) {
+      const FIntPoint Seen = FMerl::ThetaDBins(T);
+      if (Held.X <= Seen.Y && Seen.X <= Held.Y) {
+        return Fail(FString::Printf(TEXT("heldOutLightAngles: %g reads the measurement's theta_d bins %d-%d, as the training light angle %g does (%d-%d); "
+                                         "a frame at an angle is the theta_d = angle / 2 slice, in 1-degree bins, so hold out angles whose slices share no bin with a training one"),
+                                    E, Held.X, Held.Y, T, Seen.X, Seen.Y),
+                    TEXT("INVALID_ARGUMENT"));
+      }
     }
   }
   FFitReport Fitted;

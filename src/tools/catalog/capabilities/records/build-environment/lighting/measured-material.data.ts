@@ -14,7 +14,7 @@ const MEASUREMENT = {
   measurement: str('The MERL BRDF to match: the path of its .binary file (90 x 90 x 180 samples of three channels, as the MERL database ships them) on the editor\'s machine.'),
 };
 const JUDGE_IN = {
-  heldOutLightAngles: { ...ANGLES, description: 'The lights the proof draws under, degrees between the light and the view; none may be a training angle (default [15, 35, 55, 75]).' },
+  heldOutLightAngles: { ...ANGLES, description: 'The lights the proof draws under, degrees between the light and the view; none may read a theta_d bin of the measurement a training angle reads (a frame at an angle reads the theta_d = angle / 2 slice, in 1-degree bins; default [15, 35, 55, 75]).' },
   exposureTolerance: { type: 'number', minimum: 0.001, maximum: 4, description: 'Each held-out frame\'s threshold is the measurement\'s own frame against itself this much brighter (HDR-FLIP; default 0.1, 10%).' },
   flipThreshold: { type: 'number', minimum: 0, maximum: 1, description: 'A fixed mean HDR-FLIP threshold instead of the exposure tolerance\'s.' },
   frameSize: { type: 'integer', minimum: 64, maximum: 1024, description: 'The proof frames\' side, pixels (default 256).' },

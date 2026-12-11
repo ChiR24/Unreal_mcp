@@ -116,11 +116,6 @@ bool McpGlassHandlers::HandleGlass(UEngineWireSubsystem &Bridge, const FString &
   if (!Trace(*World, *Glass, Sun, Spec, Caustic, Why)) {
     return Fail(Why, Caustic.OnGlass == 0 && Caustic.Shaded > 0 ? TEXT("GLASS_IN_SHADE") : TEXT("TRACE_FAILED"));
   }
-  UMaterial *GlassMaterial = GlassParent(Why);
-  UMaterial *Function = GlassMaterial ? CausticParent(Why) : nullptr;
-  if (!Function) {
-    return Fail(Why, TEXT("MATERIAL_FAILED"));
-  }
   TArray<UStaticMeshComponent *> Meshes;
   Glass->GetComponents(Meshes);
   TArray<UObject *> Touched = {World->PersistentLevel, Glass};
@@ -147,7 +142,25 @@ bool McpGlassHandlers::HandleGlass(UEngineWireSubsystem &Bridge, const FString &
       }
     }
   }
-  const FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Glass")), EMcpMutationDurability::EditorStateOnly, Touched);
+  // The receivers and shades come from the trace, not the request, so the gate never saw their levels: a path-restricted
+  // caller changes none of them, the glass, its level (where the lights go) or the lights it has, outside its paths.
+  TArray<ADirectionalLight *> Had;
+  CausticLights(*World, Spec.Name, false, Had);
+  TArray<UObject *> Checked = Touched;
+  Checked.Append(Had);
+  if (const TArray<FString> Outside = OutsideCaller(Checked); !Outside.IsEmpty()) {
+    TSharedPtr<FJsonObject> Refused = McpHandlerUtils::CreateResultObject();
+    Refused->SetArrayField(TEXT("outside"), McpHandlerUtils::ToJsonStringArray(Outside));
+    Bridge.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("Compiling glass %s would change %d actor(s) or level(s) outside your allowed "
+                                  "paths (outside[] names them). Nothing was changed."), *Spec.Name, Outside.Num()), Refused, TEXT("PATH_NOT_PERMITTED"));
+    return true;
+  }
+  UMaterial *GlassMaterial = GlassParent(Why);
+  UMaterial *Function = GlassMaterial ? CausticParent(Why) : nullptr;
+  if (!Function) {
+    return Fail(Why, TEXT("MATERIAL_FAILED"));
+  }
+  FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Glass")), EMcpMutationDurability::EditorStateOnly, Touched);
   if (!Transaction.IsRecordingUndo()) {
     return Fail(Transaction.GetRefusalDetail(), Transaction.GetRefusalCode());
   }
@@ -178,6 +191,7 @@ bool McpGlassHandlers::HandleGlass(UEngineWireSubsystem &Bridge, const FString &
   }
   for (UMaterialInstanceConstant *Asset : {Mi, Functions[0], Functions[1], Functions[2]}) {
     if (!McpSafeAssetSave(Asset)) {
+      Transaction.TakeBack(); // the instances' new numbers and any light made: an earlier glass keeps the look it had
       return Fail(FString::Printf(TEXT("%s could not be saved"), *Asset->GetPathName()), TEXT("SAVE_FAILED"));
     }
   }

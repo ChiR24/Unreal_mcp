@@ -120,6 +120,11 @@ bool FMcpLookDevModelTest::RunTest(const FString &) {
     }
   }
   TestTrue(FString::Printf(TEXT("measurement lookup within a bin's change of a rough slab (worst %.3f)"), Worst), Worst < 0.08);
+  // The theta_d bins a frame reads: 5 degrees is the 2.5 degree slice, bin 2's centre; 5.1 reads bins 2 and 3; 15 reads 7.
+  TestTrue(TEXT("5 degrees reads bin 2 alone"), FMerl::ThetaDBins(5) == FIntPoint(2, 2));
+  TestTrue(TEXT("5.1 degrees reads bins 2 and 3"), FMerl::ThetaDBins(5.1) == FIntPoint(2, 3));
+  TestTrue(TEXT("15 degrees reads bin 7 alone"), FMerl::ThetaDBins(15) == FIntPoint(7, 7));
+  TestTrue(TEXT("160 degrees reads bins 79 and 80"), FMerl::ThetaDBins(160) == FIntPoint(79, 80));
   return true;
 }
 

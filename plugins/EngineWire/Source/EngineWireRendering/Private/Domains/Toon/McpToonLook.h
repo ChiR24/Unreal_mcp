@@ -78,6 +78,9 @@ bool ResolveView(const FSpec &Spec, FView &Out, FString &OutWhy);
 // instance of the first with its numbers as parameters.
 UMaterial *LookMaterial(FString &OutWhy);
 UMaterial *ProbeMaterial(FString &OutWhy);
+// The look's (bProbe: the probe's) material as installed, never made or rebuilt: null, with why, when it is missing or
+// from another build, which compile_toon_look brings up to date. For the audit and the probe, which write nothing.
+UMaterial *InstalledMaterial(bool bProbe, FString &OutWhy);
 FString ShaderCode(bool bProbe);
 
 struct FParams {

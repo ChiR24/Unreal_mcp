@@ -121,6 +121,7 @@ FOutlineScore ScoreOutline(const FTruth &Truth, const TArray<bool> &DrawnMask, c
   }
   O.Silhouettes = Sil;
   O.Drawn = Drawn;
+  O.Covered = Covered;
   O.Recall = Sil ? double(Found) / Sil : 1;
   O.Precision = Drawn ? double(Near) / Drawn : 0;
   O.Width = Covered ? double(Drawn) / Covered : 0;
