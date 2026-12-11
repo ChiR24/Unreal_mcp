@@ -59,8 +59,7 @@ bool HandleHostLanServer(
         FullMapPath = McpRootedContentPath(MapName);
         if (FullMapPath.IsEmpty())
         {
-            Subsystem->SendAutomationResponse(Socket, RequestId, false, McpPathRefusalMessage(TEXT("mapName"), MapName), nullptr,
-                McpAuthorizationCodes::PathNotPermitted);
+            Subsystem->SendAutomationError(Socket, RequestId, McpPathRefusalMessage(TEXT("mapName"), MapName), McpAuthorizationCodes::PathNotPermitted);
             return true;
         }
     }
