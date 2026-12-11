@@ -42,6 +42,9 @@ struct FContract
     /** The request's categorical fields (a choice of a few values, sent over and over) and the values the observed runs
      *  sent them with, null for not sent: a call that sends one outside them is outside what was observed, not judged. */
     TArray<TPair<FString, TArray<TSharedPtr<FJsonValue>>>> Domain;
+    /** Mining only, never saved: the categorical field whose values set the claim's known exceptions apart
+     *  (Mining::OutsideDomain), kept in Domain whatever else ranks above it. */
+    FString Apart;
     /** A claim that is no relation (const, nonNull, allNonNull) holds of the request fields its runs sent: bSent says
      *  Sent was mined, Sent names each top-level field (in.x, root.in.x) some supporting run sent. A call that sends
      *  another field is a request of a shape never observed, and a constant says nothing of it. */

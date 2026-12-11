@@ -156,9 +156,17 @@ void AssignDomain(const TArray<FString>& Fields, const TArray<const FStoredSampl
         if (HoldsWith(Contract, [Sample](const FString& Name) { return Sample->Get(Name); }) == EHolds::Yes) Support.Add(Sample);
     }
     const FString Key = ObjectKeyOf(Contract.Var);
-    for (const FString& Field : Fields)
+    // The field that set the known exceptions apart is in the domain whatever ranks above it and whatever guards the
+    // claim: the support's values of it leave those exceptions out.
+    TArray<FString> All = Fields;
+    if (!Contract.Apart.IsEmpty())
     {
-        if (Field == Contract.Other || GuardNames(Contract.Guard).Contains(Field) || GuardNames(Contract.AndGuard).Contains(Field) || Contract.Alternatives.Contains(Field) || (!Key.IsEmpty() && Key.Mid(1) == Field)) continue;
+        All.Remove(Contract.Apart);
+        All.Insert(Contract.Apart, 0);
+    }
+    for (const FString& Field : All)
+    {
+        if (Field != Contract.Apart && (Field == Contract.Other || GuardNames(Contract.Guard).Contains(Field) || GuardNames(Contract.AndGuard).Contains(Field) || Contract.Alternatives.Contains(Field) || (!Key.IsEmpty() && Key.Mid(1) == Field))) continue;
         TArray<TSharedPtr<FJsonValue>> Seen;
         for (const FStoredSample* Sample : Support)
         {
@@ -220,7 +228,7 @@ bool StateAndRequest(FContract& Contract, const TArray<const FStoredSample*>& He
 // no holding call sent it at (a light's mobility asked for as static or stationary, where the rest asked for none or for
 // movable), the claim stands and they lie outside its domain (AssignDomain keeps the holding calls' values). They must
 // be a few that agree (MinSamples), as the other branches take.
-bool OutsideDomain(const FContract& Contract, const TArray<const FStoredSample*>& Held, const TArray<const FStoredSample*>& Broken,
+bool OutsideDomain(FContract& Contract, const TArray<const FStoredSample*>& Held, const TArray<const FStoredSample*>& Broken,
                    const TArray<const FStoredSample*>& Samples, TArray<const FStoredSample*>& Applicable)
 {
     if (Broken.Num() < MinSamples) return false;
@@ -241,6 +249,7 @@ bool OutsideDomain(const FContract& Contract, const TArray<const FStoredSample*>
             return Value.IsValid() && Algo::AnyOf(Broken, [&](const FStoredSample* S) { return SameValue(ValueOf(S, Field), Value); });
         });
         if (!bApart) continue;
+        Contract.Apart = Field;
         Applicable.Reset();
         for (const FStoredSample* Sample : Samples)
         {

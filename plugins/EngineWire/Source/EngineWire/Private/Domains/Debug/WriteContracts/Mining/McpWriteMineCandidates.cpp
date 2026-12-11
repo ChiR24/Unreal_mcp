@@ -127,12 +127,16 @@ EMoved Moved(const FStoredSample& Sample, const FString& Key, const FString& Sub
 }
 
 // Established when at least MinSamples calls are seen to move it, the support any claim takes: a value no call was seen
-// to move (every call found it there, or the traces cannot tell) is no postcondition of the write.
-bool Established(const TArray<const FStoredSample*>& Applicable, const FString& Key, const FString& Sub, const TSharedPtr<FJsonValue>& Value)
+// to move (every call found it there, or the traces cannot tell) is no postcondition of the write. Each call's value
+// before is held to its own value after: a reference each object kept is not moved because the objects' differ.
+bool Established(const TArray<const FStoredSample*>& Applicable, const FString& Var, const FString& Key, const FString& Sub)
 {
-    if (!Value.IsValid()) return true;
     int32 Changed = 0;
-    for (const FStoredSample* Sample : Applicable) Changed += Moved(*Sample, Key, Sub, Value) == EMoved::Yes ? 1 : 0;
+    for (const FStoredSample* Sample : Applicable)
+    {
+        const TSharedPtr<FJsonValue>* Now = Sample->Get(Var);
+        Changed += Now && Moved(*Sample, Key, Sub, *Now) == EMoved::Yes ? 1 : 0;
+    }
     return Changed >= MinSamples;
 }
 
@@ -212,7 +216,7 @@ void Constants(const FString& Scope, const TArray<const FStoredSample*>& Samples
     if (Contract.Kind == TEXT("const")) Contract.Value = First;
     TArray<const FStoredSample*> Applicable;
     if (!HeldEverywhere(Contract, Samples, Applicable) && (Contract.Kind != TEXT("const") || Key.IsEmpty() || !Explain(Contract, Samples, Applicable))) return;
-    if (!Key.IsEmpty() && (!Established(Applicable, Key, Sub, First) || !FixedPositions(Applicable, Key, Sub))) return;
+    if (!Key.IsEmpty() && (!Established(Applicable, Var, Key, Sub) || !FixedPositions(Applicable, Key, Sub))) return;
     // What a fixture lends the object (a reference to an asset it already had, how many of something it holds) is the
     // fixture's, however many calls repeat it: names the caller made up for new objects do not make those calls
     // different, and only a second run (another fixture) can tell. A value the call itself writes into the object it
