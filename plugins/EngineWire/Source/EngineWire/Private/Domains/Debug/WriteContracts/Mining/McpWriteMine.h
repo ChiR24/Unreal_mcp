@@ -23,8 +23,9 @@ struct FStoredObject
     const FFlat* Defaults = nullptr;
     FString ClassKey; // as classes.jsonl keys it: the archetype's path and a hash (Mining::BoundByClassLabel)
     FFlat Set;
-    TSet<FString> Missing;
+    TSet<FString> Missing; // not read after the call, or masked in the trace: unknown, not the default
     FFlat Pre;
+    TSet<FString> PreMasked; // masked in the trace's pre: unknown, not the default
     bool bHasPre = false;
     bool bPreAll = false; // Pre holds every value (older traces kept the numbers only); no Pre then: the object was new
     TMap<FString, FString> Ids; // each inlined object's path by its prefix ("Slot." -> the slot), not a variable

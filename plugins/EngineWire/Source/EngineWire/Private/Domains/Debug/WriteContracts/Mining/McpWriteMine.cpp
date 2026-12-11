@@ -281,7 +281,7 @@ const TSharedPtr<FJsonValue>* FStoredSample::Get(const FString& Var) const
         {
             const FString Before = Sub.Mid(4);
             const TSharedPtr<FJsonValue>* Value = Object.bHasPre ? Object.Pre.Find(Before) : nullptr;
-            const TSharedPtr<FJsonValue>* Default = Object.bHasPre && !Value && Object.Defaults ? Object.Defaults->Find(Before) : nullptr;
+            const TSharedPtr<FJsonValue>* Default = Object.bHasPre && !Value && !Object.PreMasked.Contains(Before) && Object.Defaults ? Object.Defaults->Find(Before) : nullptr;
             return Value ? Value : Default && Default->IsValid() && (Object.bPreAll || (*Default)->Type == EJson::Number) ? Default : nullptr;
         }
         if (const TSharedPtr<FJsonValue>* Value = Object.Set.Find(Sub)) return Value;

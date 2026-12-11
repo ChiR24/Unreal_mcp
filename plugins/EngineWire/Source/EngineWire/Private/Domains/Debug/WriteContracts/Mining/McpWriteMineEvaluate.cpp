@@ -13,10 +13,12 @@ namespace McpWriteContracts
 namespace Mining
 {
 // Judges every held-out sample with its capability's contracts of its scope; a call is flagged when any of its scopes
-// breaks one, as the reply funnel turns that call into CONTRACT_VIOLATED.
+// breaks one, as the reply funnel turns that call into CONTRACT_VIOLATED. A contract counts each call it fails once, however
+// many of the call's scopes fail it and whatever other contracts the call fails.
 void Evaluate(const TMap<FString, FScopes>& HeldOut, const TMap<FString, TArray<FContract>>& Mined, FEvaluation& Out)
 {
     TMap<FString, int32> FiredAt; // capability + contract text -> index in Out.Fired
+    TSet<TPair<int32, int32>> FiredCalls; // index in Out.Fired, call
     for (const auto& Capability : HeldOut)
     {
         const TArray<FContract>* Contracts = Mined.Find(Capability.Key);
@@ -37,7 +39,6 @@ void Evaluate(const TMap<FString, FScopes>& HeldOut, const TMap<FString, TArray<
                     {
                         continue;
                     }
-                    const bool bNewCall = !Flagged.Contains(Sample.Call);
                     Flagged.Add(Sample.Call);
                     const FString States = DescribeContract(Contract);
                     const FString Id = Capability.Key + TEXT("\n") + States;
@@ -50,7 +51,9 @@ void Evaluate(const TMap<FString, FScopes>& HeldOut, const TMap<FString, TArray<
                         Fired.States = States;
                     }
                     FEvaluation::FFired& Fired = Out.Fired[*At];
-                    Fired.Calls += bNewCall ? 1 : 0;
+                    bool bCounted = false;
+                    FiredCalls.Add(TPair<int32, int32>(*At, Sample.Call), &bCounted);
+                    Fired.Calls += bCounted ? 0 : 1;
                     FString Shown;
                     if (Actual.IsValid()) FJsonSerializer::Serialize(Actual, FString(), TJsonWriterFactory<>::Create(&Shown));
                     if (Fired.Examples.Num() < 3)

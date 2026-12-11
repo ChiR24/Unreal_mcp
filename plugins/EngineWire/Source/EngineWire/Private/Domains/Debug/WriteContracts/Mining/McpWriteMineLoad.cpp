@@ -15,8 +15,9 @@ namespace McpWriteContracts
 namespace Mining
 {
 // A value the trace masked as a credential (FlatToObject) is not what the call left: read as unknown, it is no constant
-// a live call's real value would then break.
-void ReadFlat(const TSharedPtr<FJsonObject>& Object, FFlat& Out)
+// a live call's real value would then break. Its name goes to Masked, where an object's value left out would otherwise
+// read its class default.
+void ReadFlat(const TSharedPtr<FJsonObject>& Object, FFlat& Out, TSet<FString>* Masked)
 {
     if (Object.IsValid())
     {
@@ -24,6 +25,7 @@ void ReadFlat(const TSharedPtr<FJsonObject>& Object, FFlat& Out)
         for (const auto& Pair : Object->Values)
         {
             if (!(Pair.Value.IsValid() && Pair.Value->TryGetString(Text) && Text.Contains(TEXT("[REDACTED]")))) Out.Add(FString(*Pair.Key), Pair.Value);
+            else if (Masked) Masked->Add(FString(*Pair.Key));
         }
     }
 }
@@ -198,7 +200,7 @@ bool LoadRun(const FString& Run, const FString& Dir, const TMap<FString, FFlat>&
                         const FString Class = Stored->GetStringField(TEXT("class"));
                         Object.Defaults = Classes.Find(Class);
                         Object.ClassKey = Class;
-                        ReadFlat(Stored->GetObjectField(TEXT("set")), Object.Set);
+                        ReadFlat(Stored->GetObjectField(TEXT("set")), Object.Set, &Object.Missing);
                         for (auto It = Object.Set.CreateIterator(); It; ++It)
                         {
                             if (!It.Key().EndsWith(TEXT(".@id"))) continue;
@@ -214,7 +216,7 @@ bool LoadRun(const FString& Run, const FString& Dir, const TMap<FString, FFlat>&
                         }
                         const TSharedPtr<FJsonObject>* Pre = nullptr;
                         Object.bHasPre = Stored->TryGetObjectField(TEXT("pre"), Pre) && Pre;
-                        if (Object.bHasPre) ReadFlat(*Pre, Object.Pre);
+                        if (Object.bHasPre) ReadFlat(*Pre, Object.Pre, &Object.PreMasked);
                         for (auto It = Object.Pre.CreateIterator(); It; ++It) if (It.Key().EndsWith(TEXT(".@id"))) It.RemoveCurrent();
                         if (Object.bHasPre) DropTransient(Class, Object.Pre, Object.Defaults);
                         Object.bPreAll = Stored->HasTypedField<EJson::Boolean>(TEXT("preAll")) && Stored->GetBoolField(TEXT("preAll"));

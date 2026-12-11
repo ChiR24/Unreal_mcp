@@ -98,6 +98,8 @@ enum class EMoved : uint8
 };
 EMoved Moved(const FStoredSample& Sample, const FString& Key, const FString& Sub, const TSharedPtr<FJsonValue>& Value);
 
+/** A trace's stored values into Out, each one masked as a credential left out and named in Masked (when given). */
+void ReadFlat(const TSharedPtr<FJsonObject>& Object, FFlat& Out, TSet<FString>* Masked = nullptr);
 /** The class defaults of classes.jsonl, keyed as the traces name them. */
 void LoadClasses(const FString& File, TMap<FString, FFlat>& Out);
 /** Whether every run Options names (runs, excludeRuns, evaluateRuns) is one of Runs: a misspelt one would mine another
