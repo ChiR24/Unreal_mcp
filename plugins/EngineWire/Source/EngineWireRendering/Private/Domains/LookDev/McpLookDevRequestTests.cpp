@@ -102,11 +102,11 @@ bool FMcpLookDevCoverageTest::RunTest(const FString &) {
   FSlab Off = Matte;
   Off.Diffuse = FVector3d(0.3);
   int32 Alone = 0, Both = 0;
-  const double ErrorAlone = Error(Narrow, Off, {15}, 0.001, FShading(), &Alone), ErrorBoth = Error(Narrow, Off, {15, 120}, 0.001, FShading(), &Both);
+  const double ErrorAlone = McpLookDev::Error(Narrow, Off, {15}, 0.001, FShading(), &Alone), ErrorBoth = McpLookDev::Error(Narrow, Off, {15, 120}, 0.001, FShading(), &Both);
   TestTrue(FString::Printf(TEXT("an unmeasured frame neither adds samples nor lowers the RMS (%.5f vs %.5f)"), ErrorAlone, ErrorBoth),
            Alone > 0 && Alone == Both && FMath::Abs(ErrorAlone - ErrorBoth) < 1e-12 && ErrorAlone > 0);
   int32 None = -1;
-  TestTrue(TEXT("no measured frame: no samples"), Error(Narrow, Off, {120}, 0.001, FShading(), &None) == 0 && None == 0);
+  TestTrue(TEXT("no measured frame: no samples"), McpLookDev::Error(Narrow, Off, {120}, 0.001, FShading(), &None) == 0 && None == 0);
   // Samples near the largest double: finite in the file, not once compressed at the least tau.
   FMerl Huge;
   Huge.Tabulate([](const FVector3d &, const FVector3d &) { return FVector3d(1e305); }, TEXT("huge"));
