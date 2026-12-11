@@ -8,6 +8,7 @@
 #include "Domains/Debug/Contracts/McpContractsVerdict.h"
 
 #include "Domains/Log/McpLogHistory.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Domains/Play/McpPlaySession.h"
 #include "Engine/World.h"
 
@@ -34,6 +35,13 @@ FVerdict JudgeLogged(const McpPratt::FNode& Node, UWorld* World)
     const McpPratt::FNode& Logged = Node.Op == TEXT("logged") ? Node : *Node.Args[0];
     const bool bGame = World && World->IsGameWorld();
     const double Since = bGame ? McpPlaySession::PlayLogSince() : GWindow;
+    // The running game's lines are logged by no request, and a caller held to paths reads only its own (McpLogReaders):
+    // a count of none would be no answer.
+    if (bGame && McpCapabilityPrincipal::ActiveRequestIsPathRestricted())
+    {
+        return Unknown(TEXT("the running game's log is the whole editor's, and a caller held to paths reads only the lines "
+                            "its own requests logged"));
+    }
     if (Since < 0.0)
     {
         return Unknown(bGame ? TEXT("the running game began before this editor watched for Play sessions")

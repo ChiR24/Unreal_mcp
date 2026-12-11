@@ -1,6 +1,7 @@
 #include "Domains/ControlEditor/McpEditorSupport.h"
 
 #include "Domains/Log/McpLogHistory.h"
+#include "Domains/Log/McpLogReaders.h"
 #include "Domains/Play/McpPlaySession.h"
 #include "GameFramework/PlayerState.h"
 #include "GameFramework/WorldSettings.h"
@@ -265,6 +266,7 @@ bool UEngineWireSubsystem::HandleControlEditorStepFrame(
     }
     // What the game logged during the steps (a light that cannot move because it is not Movable, an Accessed
     // None): a step read only the state afterwards, and why it had not changed stayed in the log.
+    const McpLogReaders::FReadAs Reader(ReplyRequestId); // a ticker answers it: the log is read as its caller
     const TArray<FString> Logged = FMcpLogHistory::Get().WarningsSince(Since, 5);
     if (Logged.Num() > 0) {
       Resp->SetArrayField(TEXT("warnings"), McpHandlerUtils::ToJsonStringArray(Logged));

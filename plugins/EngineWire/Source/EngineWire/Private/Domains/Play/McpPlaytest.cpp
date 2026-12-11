@@ -5,6 +5,7 @@
 #include "Domains/Debug/Contracts/McpContracts.h"
 #include "Domains/Inspect/Look/McpLook.h"
 #include "Domains/Log/McpLogHistory.h"
+#include "Domains/Log/McpLogReaders.h"
 #include "Domains/Navigation/McpNavPath.h"
 #include "Editor.h"
 #include "EngineWireSubsystem.h"
@@ -137,6 +138,7 @@ bool TryBegin(UEngineWireSubsystem& Bridge, const TSharedPtr<FRun>& Run, const F
         GRunning = false;
         FString Verdict;
         FString Message;
+        const McpLogReaders::FReadAs Reader(RequestId); // its `logged` checks read the log as its caller
         const TSharedPtr<FJsonObject> Result = Judge(*Run, Ended.IsEmpty() ? FString(TEXT("world_ended")) : Ended, Verdict, Message);
         if (UEngineWireSubsystem* Self = WeakBridge.Get())
         {

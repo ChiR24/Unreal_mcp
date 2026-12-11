@@ -39,7 +39,8 @@ public:
 	void Start();
 	void Stop();
 
-    bool SendRawMessageToLogSubscribers(const FString& Message);
+    /** Sends Message to each log subscriber whose principal MayRead allows: false when none took it. */
+    bool SendRawMessageToLogSubscribers(const FString& Message, TFunctionRef<bool(const FMcpCapabilityPrincipal&)> MayRead);
     /** Sends a reply on the socket it is for, or else the one its request came on: false when neither took it. */
     bool SendAutomationResponse(TSharedPtr<FMcpBridgeWebSocket> TargetSocket, const FString& RequestId, bool bSuccess, const FString& Message, const TSharedPtr<FJsonObject>& Result, const FString& ErrorCode);
 
