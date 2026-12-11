@@ -62,9 +62,10 @@ void Answer(const TSharedRef<FRun>& Run, TFunction<void(UEngineWireSubsystem&)> 
     McpAudioHandlers::McpAudioLatentReply(Run->Self, Run->RequestId, Run->Action, MoveTemp(Work));
 }
 
-void Refuse(const TSharedRef<FRun>& Run, const FString& Error)
+// A refusal before the write: RENDER_FAILED, or WRITE_FAILED when the bank could not be written into the probe.
+void Refuse(const TSharedRef<FRun>& Run, const FString& Error, const FString& Code = TEXT("RENDER_FAILED"))
 {
-    Answer(Run, [Run, Error](UEngineWireSubsystem& Self) { Self.SendAutomationError(Run->Socket, Run->RequestId, Error + Run->Untouched, TEXT("RENDER_FAILED")); });
+    Answer(Run, [Run, Error, Code](UEngineWireSubsystem& Self) { Self.SendAutomationError(Run->Socket, Run->RequestId, Error + Run->Untouched, Code); });
 }
 
 // The last step, in the request's brackets: the bank that played written into the asset, saved, and judged.
@@ -98,7 +99,7 @@ void Write(UEngineWireSubsystem& Self, FRun& Run)
     if (!bSameRates || !McpModalGraph::Write(*Sound, Run.Derived.Bank, Error))
     {
         const FString Undone = McpAcousticPlace::TakeBack(Transaction, *Sound, !bExisted);
-        Self.SendAutomationError(Run.Socket, Run.RequestId, Error + Undone, TEXT("RENDER_FAILED"));
+        Self.SendAutomationError(Run.Socket, Run.RequestId, Error + Undone, bSameRates ? TEXT("WRITE_FAILED") : TEXT("RENDER_FAILED"));
         return;
     }
     if (!McpAcousticPlace::SaveAll({Sound}, Error))
@@ -160,11 +161,13 @@ void Played(const TSharedRef<FRun>& Run, TArray<float>&& Samples)
 void Play(const TSharedRef<FRun>& Run)
 {
     FString Error;
-    TArray<McpMetaSoundRender::FJob> Jobs;
-    if (McpModalGraph::Write(*Run->Probe, Run->Derived.Bank, Error))
+    if (!McpModalGraph::Write(*Run->Probe, Run->Derived.Bank, Error))
     {
-        Jobs.Add(McpModalGraph::Job(*Run->Probe, RenderRate, Run->Seconds));
+        Refuse(Run, Error, TEXT("WRITE_FAILED"));
+        return;
     }
+    TArray<McpMetaSoundRender::FJob> Jobs;
+    Jobs.Add(McpModalGraph::Job(*Run->Probe, RenderRate, Run->Seconds));
     const McpMetaSoundRender::FDone Done = [Run](TArray<McpMetaSoundRender::FRendered>&& Rendered, const FString& Failed)
     {
         if (Failed.IsEmpty())
@@ -176,7 +179,7 @@ void Play(const TSharedRef<FRun>& Run)
             Refuse(Run, Failed);
         }
     };
-    if (Jobs.Num() == 0 || !McpMetaSoundRender::Start(MoveTemp(Jobs), Done, Error))
+    if (!McpMetaSoundRender::Start(MoveTemp(Jobs), Done, Error))
     {
         Refuse(Run, Error);
     }
