@@ -3,6 +3,8 @@
 #include "Domains/Audio/McpMetaSoundRenderAssets.h"
 
 #if MCP_HAS_GRAPH_IR_METASOUND
+#include "AudioCompressionSettingsUtils.h"
+#include "AudioStreamingCache.h"
 #include "MetasoundDocumentInterface.h"
 #include "Sound/SoundWave.h"
 #include "UObject/Package.h"
@@ -55,6 +57,44 @@ void GraphWaves(UObject& Graph, TSet<UObject*>& Seen, TArray<USoundWave*>& Out)
             GraphWaves(*Each, Seen, Out);
         }
     }
+}
+
+// Whether the streamed chunks of every wave whose audio is built fit the audio stream cache at once, in bytes and in
+// chunks: a Wave Player never waits for a chunk (it plays silence in its place), so a render holds every chunk of the
+// waves it plays before it starts, and one whose waves the cache cannot hold together could never start. Refused at
+// once, naming the sizes, rather than after the 30 s a render waits for its waves. A wave still being built is counted
+// on the round that finds it built.
+bool FitsStreamCache(const TArray<FWaveAudio>& Waves, FString& OutError)
+{
+    uint64 Bytes = 0;
+    int64 Chunks = 0;
+    for (const FWaveAudio& Each : Waves)
+    {
+        USoundWave& Wave = *Each.Wave;
+        if (Wave.IsCompiling() || !Wave.IsStreaming())
+        {
+            continue;
+        }
+        const uint32 Count = Wave.GetNumChunks();
+        for (uint32 Index = 1; Index < Count; ++Index)
+        {
+            Bytes += Wave.GetSizeOfChunk(Index);
+            ++Chunks;
+        }
+    }
+    const FCachedAudioStreamingManagerParams Cache = FPlatformCompressionUtilities::BuildCachedStreamingManagerParams();
+    const uint64 CacheBytes = Cache.Caches.Num() > 0 ? Cache.Caches[0].MaxMemoryInBytes : 0;
+    const int64 CacheChunks = Cache.Caches.Num() > 0 ? Cache.Caches[0].NumElements : 0;
+    // mcp-cap: reported streamedAudio (a render holds every streamed chunk of the waves it plays; the cache bounds them)
+    if (Bytes <= CacheBytes && Chunks <= CacheChunks)
+    {
+        return true;
+    }
+    OutError = FString::Printf(TEXT("The Sound Waves this render plays hold %.1f MiB of streamed audio in %lld chunks, more than the audio stream cache holds at once (%.1f MiB, %lld chunks): ")
+                               TEXT("a Wave Player plays silence for a chunk not in memory, so every chunk must be held before the render starts. Raise the stream cache's size ")
+                               TEXT("(Project Settings > Platforms > Audio > Cache Size), or play shorter or fewer waves."),
+                               double(Bytes) / (1024.0 * 1024.0), static_cast<int64>(Chunks), double(CacheBytes) / (1024.0 * 1024.0), static_cast<int64>(CacheChunks));
+    return false;
 }
 
 EWavesIn AskWave(FWaveAudio& Each, FString& OutError)
@@ -132,6 +172,10 @@ TArray<FWaveAudio> WaveAudio(const TArray<USoundWave*>& Waves)
 
 EWavesIn AskWaves(TArray<FWaveAudio>& Waves, FString& OutError)
 {
+    if (!FitsStreamCache(Waves, OutError))
+    {
+        return EWavesIn::Failed;
+    }
     // Every wave asked each round, so their loads run side by side.
     EWavesIn All = EWavesIn::In;
     for (FWaveAudio& Each : Waves)

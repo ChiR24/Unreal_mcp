@@ -15,7 +15,8 @@ class USoundWave;
 // A streamed wave's zeroth chunk holds little more than its header, is the wave's own, and is read (waited on) by the
 // decoder once the wave's platform data is built; its audio is in the later chunks, which come through the stream
 // cache. Each of those is asked for the way the decoder asks (IAudioStreamingManager::GetLoadedChunk, not waiting, for
-// playback) until every one is in, and its handle then holds it in memory until the render lets it go. A wave that is
+// playback) until every one is in, and its handle then holds it in memory until the render lets it go; waves whose
+// streamed chunks the cache cannot hold at once are refused on the first round that knows their size. A wave that is
 // not streamed holds all of its compressed audio once its resource is initialized, as its proxy initializes it on load
 // (FSoundWaveProxy::InitializeFromWave).
 namespace McpMetaSoundRender
@@ -43,7 +44,8 @@ TArray<USoundWave*> PlayedWaves(const FJob& Job);
 TArray<FWaveAudio> WaveAudio(const TArray<USoundWave*>& Waves);
 
 /** One round of asking, never waiting: In once every wave's audio is in memory (held there by Waves until they are let
- *  go), Failed with OutError naming a wave that has no audio, Waiting otherwise. */
+ *  go), Failed with OutError naming a wave that has no audio, or the sizes when the streamed chunks of the waves built
+ *  so far are more than the audio stream cache holds at once, Waiting otherwise. */
 EWavesIn AskWaves(TArray<FWaveAudio>& Waves, FString& OutError);
 
 /** For a render that stopped waiting: the first wave whose audio is not in memory, and what it still lacks. */
