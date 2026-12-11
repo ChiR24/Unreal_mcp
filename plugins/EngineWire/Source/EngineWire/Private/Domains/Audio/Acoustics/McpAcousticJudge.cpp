@@ -31,6 +31,19 @@ void AddRule(FVerdict& Verdict, const TCHAR* Rule, int32 Room, bool bPass, const
     Verdict.Limited += bLimit ? 1 : 0;
 }
 
+// A rule with no measurement to judge it by: it does not pass, and says why.
+void AddUnchecked(FVerdict& Verdict, const TCHAR* Rule, int32 Room, const FString& Detail)
+{
+    TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
+    Out->SetStringField(TEXT("rule"), Rule);
+    Out->SetNumberField(TEXT("room"), Room);
+    Out->SetBoolField(TEXT("pass"), false);
+    Out->SetBoolField(TEXT("unchecked"), true);
+    Out->SetStringField(TEXT("detail"), Detail);
+    Verdict.Rules.Add(MakeShared<FJsonValueObject>(Out));
+    ++Verdict.Failed;
+}
+
 McpAcousticReverb::FParams ParamsOf(const UReverbEffect& Effect, float Volume)
 {
     McpAcousticReverb::FParams Out;
@@ -55,6 +68,13 @@ double Db(double Ratio) { return Ratio > 0.0 ? 10.0 * FMath::LogX(10.0, Ratio) :
 
 double Off(double Value, double Target) { return Target > 0.0 ? FMath::Abs(Value - Target) / Target : 1.0; }
 
+// What a listener in the volume hears of its reverb: none when it applies none, else its effect at its level.
+bool SameWet(const FReverbSettings& A, const FReverbSettings& B)
+{
+    const bool bA = A.bApplyReverb && A.ReverbEffect, bB = B.bApplyReverb && B.ReverbEffect;
+    return bA == bB && (!bA || (A.ReverbEffect == B.ReverbEffect && FMath::IsNearlyEqual(A.Volume, B.Volume)));
+}
+
 // Two volumes play the same where their reverb, its level and their insulation are the same.
 bool SameReverb(const AAudioVolume& A, const AAudioVolume& B)
 {
@@ -69,12 +89,12 @@ bool SameReverb(const AAudioVolume& A, const AAudioVolume& B)
 // not be.
 void JudgeVolume(FVerdict& Verdict, const McpAcousticAnalysis::FRoomResult& Room, const AAudioVolume& Volume, const FString& Over)
 {
-    Verdict.Volumes.AddUnique(Volume.GetActorLabel());
+    const FString Label = Volume.GetActorLabel();
+    Verdict.Volumes.AddUnique(Label);
     const FReverbSettings& Settings = Volume.GetReverbSettings();
     if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Settings.ReverbEffect))
     {
-        AddRule(Verdict, TEXT("decay"), Room.Index, false, FString::Printf(TEXT("%s's Reverb Effect was not read: %s is outside this caller's paths"), *Volume.GetActorLabel(),
-                *Settings.ReverbEffect->GetPathName()) + Over);
+        AddUnchecked(Verdict, TEXT("decay"), Room.Index, FString::Printf(TEXT("%s's Reverb Effect is outside this caller's paths: it was not played"), *Label) + Over);
         return;
     }
     const McpAcousticReverb::FParams Params = ParamsOf(*Settings.ReverbEffect, Settings.Volume);
@@ -82,14 +102,30 @@ void JudgeVolume(FVerdict& Verdict, const McpAcousticAnalysis::FRoomResult& Room
     const McpAcousticReverb::FTarget& Target = Room.Target;
     // Best is what the plate reverb plays at its best fit to this room: a miss no larger than its own is its reach.
     const McpAcousticReverb::FHeard& Best = Room.Heard;
-    const bool bBest = Best.bDecayRead;
+    const bool bBest = Room.bFitted && Best.bT30Read;
     const double DecayError = Off(Heard.T30Mid, Target.T30Mid);
-    AddRule(Verdict, TEXT("decay"), Room.Index, Heard.bDecayRead && DecayError <= 0.05,
-            FString::Printf(TEXT("%s plays T30 %.2f s; the room's is %.2f s (%.1f%% off)"), *Volume.GetActorLabel(), Heard.T30Mid, Target.T30Mid, 100.0 * DecayError) + Over,
-            bBest && Off(Best.T30Mid, Target.T30Mid) > 0.05 && Off(Heard.T30Mid, Best.T30Mid) <= 0.03);
-    AddRule(Verdict, TEXT("high"), Room.Index, Off(Heard.T30HighRatio, Target.T30HighRatio) <= 0.10,
-            FString::Printf(TEXT("high over mid T30 %.2f; the room's %.2f"), Heard.T30HighRatio, Target.T30HighRatio) + Over,
-            bBest && Off(Best.T30HighRatio, Target.T30HighRatio) > 0.10 && Off(Heard.T30HighRatio, Best.T30HighRatio) <= 0.05);
+    if (!Heard.bT30Read)
+    {
+        AddUnchecked(Verdict, TEXT("decay"), Room.Index, FString::Printf(TEXT("%s plays a mid-band decay that did not fall 35 dB in 25 s: its T30 is not measured; the room's is %.2f s"),
+                     *Label, Target.T30Mid) + Over);
+    }
+    else
+    {
+        AddRule(Verdict, TEXT("decay"), Room.Index, DecayError <= 0.05,
+                FString::Printf(TEXT("%s plays T30 %.2f s; the room's is %.2f s (%.1f%% off)"), *Label, Heard.T30Mid, Target.T30Mid, 100.0 * DecayError) + Over,
+                bBest && Off(Best.T30Mid, Target.T30Mid) > 0.05 && Off(Heard.T30Mid, Best.T30Mid) <= 0.03);
+    }
+    if (!Target.bHighRead || !Heard.bT30Read || !Heard.bHighRead)
+    {
+        AddUnchecked(Verdict, TEXT("high"), Room.Index, FString::Printf(TEXT("high over mid T30 is not measured in %s (a decay that did not fall 35 dB): only estimated"),
+                     !Target.bHighRead ? TEXT("the room") : *FString::Printf(TEXT("what %s plays"), *Label)) + Over);
+    }
+    else
+    {
+        AddRule(Verdict, TEXT("high"), Room.Index, Off(Heard.T30HighRatio, Target.T30HighRatio) <= 0.10,
+                FString::Printf(TEXT("high over mid T30 %.2f; the room's %.2f"), Heard.T30HighRatio, Target.T30HighRatio) + Over,
+                bBest && Best.bHighRead && Off(Best.T30HighRatio, Target.T30HighRatio) > 0.10 && Off(Heard.T30HighRatio, Best.T30HighRatio) <= 0.05);
+    }
     AddRule(Verdict, TEXT("balance"), Room.Index, FMath::Abs(Heard.EarlyLateDb - Target.EarlyLateDb) <= 2.0,
             FString::Printf(TEXT("early over late %.1f dB; the room's %.1f dB"), Heard.EarlyLateDb, Target.EarlyLateDb) + Over,
             bBest && FMath::Abs(Best.EarlyLateDb - Target.EarlyLateDb) > 2.0 && FMath::Abs(Heard.EarlyLateDb - Best.EarlyLateDb) <= 1.0);
@@ -99,8 +135,10 @@ void JudgeVolume(FVerdict& Verdict, const McpAcousticAnalysis::FRoomResult& Room
             FString::Printf(TEXT("wet %.1f dB over the direct sound at 1 m; the room's reflected sound %.1f dB"), Level, Wanted) + Over,
             bBest && FMath::Abs(BestLevel - Wanted) > 2.0 && FMath::Abs(Level - BestLevel) <= 1.0);
     const double DelayMs = 1000.0 * (Params.ReflectionsDelay - Target.ReflectionsDelay);
-    AddRule(Verdict, TEXT("delay"), Room.Index, FMath::Abs(DelayMs) <= 2.0,
-            FString::Printf(TEXT("first reflection at %.1f ms; the room's %.1f ms"), 1000.0 * Params.ReflectionsDelay, 1000.0 * Target.ReflectionsDelay) + Over);
+    // A bypassed early section plays no first reflection, whatever delay it stores.
+    AddRule(Verdict, TEXT("delay"), Room.Index, !Params.bBypassEarlyReflections && FMath::Abs(DelayMs) <= 2.0,
+            (Params.bBypassEarlyReflections ? FString::Printf(TEXT("%s bypasses its early reflections: no first reflection plays; the room's at %.1f ms"), *Label, 1000.0 * Target.ReflectionsDelay)
+                                            : FString::Printf(TEXT("first reflection at %.1f ms; the room's %.1f ms"), 1000.0 * Params.ReflectionsDelay, 1000.0 * Target.ReflectionsDelay)) + Over);
     const FInteriorSettings& Interior = Volume.GetInteriorSettings();
     const double VolumeDb = 20.0 * FMath::LogX(10.0, FMath::Max(Interior.ExteriorVolume, 1e-6f)) - 20.0 * FMath::LogX(10.0, FMath::Max(Room.ExteriorVolume, 1e-6));
     const double Octaves = FMath::Abs(FMath::Log2(FMath::Max(Interior.ExteriorLPF, 1.0f) / FMath::Max(Room.ExteriorLpfHz, 1.0)));
@@ -144,7 +182,7 @@ FVerdict Judge(UWorld* World, const McpAcousticAnalysis::FResult& Result)
         }
         if (!Room.bDecayRead)
         {
-            AddRule(Verdict, TEXT("decay"), Room.Index, false, UncheckedText(Room));
+            AddUnchecked(Verdict, TEXT("decay"), Room.Index, UncheckedText(Room));
             continue;
         }
         TMap<AAudioVolume*, int32> Count;
@@ -164,7 +202,7 @@ FVerdict Judge(UWorld* World, const McpAcousticAnalysis::FResult& Result)
                     Top = Volume;
                     bTie = false;
                 }
-                else if (Volume->GetPriority() == Top->GetPriority() && Volume->GetReverbSettings().ReverbEffect != Top->GetReverbSettings().ReverbEffect)
+                else if (Volume->GetPriority() == Top->GetPriority() && !SameWet(Volume->GetReverbSettings(), Top->GetReverbSettings()))
                 {
                     bTie = true;
                 }
@@ -177,9 +215,10 @@ FVerdict Judge(UWorld* World, const McpAcousticAnalysis::FResult& Result)
             }
         }
         const double Share = Room.Samples.Num() > 0 ? double(Covered) / Room.Samples.Num() : 0.0;
-        AddRule(Verdict, TEXT("coverage"), Room.Index, Share >= 0.95, FString::Printf(TEXT("%.0f%% of the room's air is under a volume with a reverb"), 100.0 * Share));
+        AddRule(Verdict, TEXT("coverage"), Room.Index, Share >= 0.95,
+                FString::Printf(TEXT("%.0f%% of %d spots drawn evenly from the room's air are under a volume with a reverb"), 100.0 * Share, Room.Samples.Num()));
         AddRule(Verdict, TEXT("conflict"), Room.Index, Conflicts == 0,
-                FString::Printf(TEXT("%d spots under two top-priority volumes with different reverbs"), Conflicts));
+                FString::Printf(TEXT("%d spots under two top-priority volumes with different reverbs or wet levels"), Conflicts));
         const TArray<TPair<AAudioVolume*, double>> Groups = Winners(Count, Room.Samples.Num(), SameReverb);
         for (const TPair<AAudioVolume*, double>& Group : Groups)
         {

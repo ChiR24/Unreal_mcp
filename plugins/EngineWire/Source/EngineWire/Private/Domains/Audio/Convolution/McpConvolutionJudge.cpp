@@ -4,11 +4,11 @@
 
 #include "Dom/JsonValue.h"
 #include "Domains/Audio/Acoustics/McpAcousticJudge.h"
+#include "Domains/Audio/Convolution/McpConvolutionRoute.h"
 #include "EffectConvolutionReverb.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
-#include "Foundation/McpCapabilityPrincipal.h"
 #include "Sound/AudioVolume.h"
 #include "Sound/SoundSubmix.h"
 #include "SubmixEffects/SubmixEffectConvolutionReverb.h"
@@ -19,137 +19,119 @@ namespace
 {
 using McpAcoustic::Bands;
 
-void AddRule(FVerdict& Verdict, const TCHAR* Rule, int32 Room, bool bPass, const FString& Detail)
+void AddRule(FVerdict& Verdict, const TCHAR* Rule, int32 Room, bool bPass, const FString& Detail, bool bUnchecked = false)
 {
     TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
     Out->SetStringField(TEXT("rule"), Rule);
     Out->SetNumberField(TEXT("room"), Room);
-    Out->SetBoolField(TEXT("pass"), bPass);
+    Out->SetBoolField(TEXT("pass"), bPass && !bUnchecked);
+    if (bUnchecked)
+    {
+        Out->SetBoolField(TEXT("unchecked"), true); // no measurement to judge it by: it does not pass
+    }
     Out->SetStringField(TEXT("detail"), Detail);
     Verdict.Rules.Add(MakeShared<FJsonValueObject>(Out));
-    Verdict.Failed += bPass ? 0 : 1;
+    Verdict.Failed += bPass && !bUnchecked ? 0 : 1;
 }
 
-// The send's level as the mixer sets it (FMixerSource::SetSubmixSendInfo) for a sound Distance away.
-float SendGain(const FSoundSubmixSendInfo& Send, float Distance)
-{
-    if (Send.SendLevelControlMethod == ESendLevelControlMethod::Manual)
-    {
-        return Send.DisableManualSendClamp ? Send.SendLevel : FMath::Clamp(Send.SendLevel, 0.0f, 1.0f);
-    }
-    const float Alpha = FMath::Clamp((Distance - Send.MinSendDistance) / FMath::Max(Send.MaxSendDistance - Send.MinSendDistance, 1.0f), 0.0f, 1.0f);
-    const float Level = Send.SendLevelControlMethod == ESendLevelControlMethod::Linear ? FMath::Lerp(Send.MinSendLevel, Send.MaxSendLevel, Alpha)
-                                                                                        : Send.CustomSendLevelCurve.GetRichCurveConst()->Eval(Alpha);
-    return FMath::Clamp(Level, 0.0f, 1.0f);
-}
+void AddUnchecked(FVerdict& Verdict, const TCHAR* Rule, int32 Room, const FString& Detail) { AddRule(Verdict, Rule, Room, false, Detail, true); }
 
-struct FConvolutionSend
-{
-    const USubmixEffectConvolutionReverbPreset* Preset = nullptr;
-    float Gain = 0.0f; // the send's level for a sound 1 m off, where the level rule reads it
-    const USoundSubmix* Submix = nullptr; // the submix whose effect chain holds Preset
-};
-
-bool SameSend(const FConvolutionSend& A, const FConvolutionSend& B) { return A.Preset == B.Preset && FMath::IsNearlyEqual(A.Gain, B.Gain); }
-
-// The convolution preset a volume's listener-inside sends reach first, through the submix's effect chain; a muted send reaches none.
-FConvolutionSend ConvolutionOf(const AAudioVolume& Volume)
-{
-    for (const FAudioVolumeSubmixSendSettings& Sends : Volume.GetSubmixSendSettings())
-    {
-        if (Sends.ListenerLocationState != EAudioVolumeLocationState::InsideTheVolume)
-        {
-            continue;
-        }
-        for (const FSoundSubmixSendInfo& Send : Sends.SubmixSends)
-        {
-            const float Gain = SendGain(Send, 100.0f);
-            const USoundSubmix* Submix = Gain > 0.0f ? Cast<USoundSubmix>(Send.SoundSubmix) : nullptr;
-            for (int32 I = 0; Submix && I < Submix->SubmixEffectChain.Num(); ++I)
-            {
-                if (const USubmixEffectConvolutionReverbPreset* Preset = Cast<USubmixEffectConvolutionReverbPreset>(Submix->SubmixEffectChain[I]))
-                {
-                    return {Preset, Gain, Submix};
-                }
-            }
-        }
-    }
-    return {};
-}
-
-// Two volumes play the same where they send to the same convolution at the same level and insulate alike.
-bool SameConvolution(const AAudioVolume& A, const AAudioVolume& B)
-{
-    const FInteriorSettings &InteriorA = A.GetInteriorSettings(), &InteriorB = B.GetInteriorSettings();
-    return SameSend(ConvolutionOf(A), ConvolutionOf(B)) && FMath::IsNearlyEqual(InteriorA.ExteriorVolume, InteriorB.ExteriorVolume) &&
-           FMath::IsNearlyEqual(InteriorA.ExteriorLPF, InteriorB.ExteriorLPF);
-}
-
-// The band furthest off (relative for times, in dB for C80), for every band the room's T30 is read in.
-void Worst(const McpAcoustic::FBands& Played, const McpAcoustic::FBands& Room, const bool (&bRead)[Bands], bool bRelative, double& OutOff, int32& OutBand)
+// The band furthest off (relative for times, in dB for C80) over every band the room's T30 is measured in; how many
+// bands were compared (none: the rule has nothing to judge).
+int32 Worst(const McpAcoustic::FBands& Played, const McpAcoustic::FBands& Room, const bool (&bRead)[Bands], bool bRelative, double& OutOff, int32& OutBand)
 {
     OutOff = 0.0;
     OutBand = 0;
+    int32 Compared = 0;
     for (int32 Band = 0; Band < Bands; ++Band)
     {
+        if (!bRead[Band])
+        {
+            continue;
+        }
+        ++Compared;
         const double Off = bRelative ? (Room[Band] > 0.0 ? FMath::Abs(Played[Band] - Room[Band]) / Room[Band] : 0.0) : FMath::Abs(Played[Band] - Room[Band]);
-        if (bRead[Band] && Off > OutOff)
+        if (Off > OutOff || Compared == 1)
         {
             OutOff = Off;
             OutBand = Band;
         }
     }
+    return Compared;
 }
 
-// The first asset a volume's convolution reaches (its submix, preset and impulse response) that is outside a
-// path-restricted caller's paths: the level is the caller's, what it sends to need not be.
-const UObject* Outside(const FConvolutionSend& Send)
+// One band rule over the bands the room's T30 is measured in: unchecked when there is none.
+void BandRule(FVerdict& Verdict, const TCHAR* Rule, int32 Room, const McpAcoustic::FBands& Played, const McpAcoustic::FBands& Traced, const bool (&bRead)[Bands],
+              bool bRelative, double Tolerance, const TCHAR* What, const FString& Over)
 {
-    const UObject* Reached[] = {Send.Submix, Send.Preset, Send.Preset ? Send.Preset->ImpulseResponse.Get() : nullptr};
-    for (const UObject* Asset : Reached)
+    double Off = 0.0;
+    int32 Band = 0;
+    if (Worst(Played, Traced, bRead, bRelative, Off, Band) == 0)
     {
-        if (Asset && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Asset))
-        {
-            return Asset;
-        }
+        AddUnchecked(Verdict, Rule, Room, FString::Printf(TEXT("no band of the room's traced decay fell far enough to measure its T30: no %s to compare"), What) + Over);
+        return;
     }
-    return nullptr;
+    const FString Detail = bRelative
+        ? FString::Printf(TEXT("%s within %.1f%% in every measured band (furthest at %.0f Hz: %.2f s, the room's %.2f s)"), What, 100.0 * Off, McpAcoustic::BandHz[Band],
+                          Played[Band], Traced[Band])
+        : FString::Printf(TEXT("%s within %.1f dB in every measured band (furthest at %.0f Hz: %.1f dB, the room's %.1f dB)"), What, Off, McpAcoustic::BandHz[Band],
+                          Played[Band], Traced[Band]);
+    AddRule(Verdict, Rule, Room, Off <= Tolerance, Detail + Over);
 }
 
-// The rules for one volume that wins over part of a room (Over: which and how much of it, when the room has more than
-// one). A convolution that reaches an asset outside the caller's paths is neither played nor measured.
-void JudgeVolume(FVerdict& Verdict, const McpAcousticAnalysis::FRoomResult& Room, const AAudioVolume& Volume, const FString& Over)
+// The rules for one route that wins over part of a room (Over: which and how much of it, when the room has more than
+// one); bDominant: the one over most of the room, whose measure the reply gives as the room's played.
+void JudgeVolume(FVerdict& Verdict, const McpAcousticAnalysis::FRoomResult& Room, const AAudioVolume& Volume, const FString& Over, bool bDominant)
 {
     const FString Label = Volume.GetActorLabel();
-    const FConvolutionSend Send = ConvolutionOf(Volume);
-    if (const UObject* Asset = Outside(Send))
+    const McpConvolutionRoute::FRoute Route = McpConvolutionRoute::RouteOf(Volume);
+    if (McpConvolutionRoute::Restricted(Route))
     {
-        AddRule(Verdict, TEXT("decay"), Room.Index, false, FString::Printf(TEXT("%s's convolution reverb was not played: %s is outside this caller's paths"), *Label, *Asset->GetPathName()) + Over);
+        AddUnchecked(Verdict, TEXT("decay"), Room.Index, FString::Printf(TEXT("%s sends to a convolution reverb outside this caller's paths: it was not played"), *Label) + Over);
+        return;
+    }
+    const FString Budget = McpConvolutionRoute::PastBudget(Route);
+    if (!Route.Unsupported.IsEmpty() || !Budget.IsEmpty())
+    {
+        AddUnchecked(Verdict, TEXT("decay"), Room.Index, FString::Printf(TEXT("%s's convolution reverb was not measured: %s"), *Label,
+                     Route.Unsupported.IsEmpty() ? *Budget : *Route.Unsupported) + Over);
         return;
     }
     TArray<float> Left, Right;
     double SampleRate = 48000.0;
     FString Error;
-    if (!McpConvolutionPlay::Play(*Send.Preset, Left, Right, SampleRate, Error))
+    if (!McpConvolutionPlay::Play(*Route.Preset, Left, Right, SampleRate, Error))
     {
         AddRule(Verdict, TEXT("decay"), Room.Index, false, FString::Printf(TEXT("%s's convolution reverb could not be played: %s"), *Label, *Error) + Over);
         return;
     }
     McpConvolutionPlay::FMeasure Played = McpConvolutionPlay::Measure(Left, Right, SampleRate);
-    Played.LevelDb += 20.0 * FMath::LogX(10.0, Send.Gain); // the send's level scales what reaches the reverb
+    Played.LevelDb += 20.0 * FMath::LogX(10.0, Route.Gain); // the send's level scales what reaches the reverb
     const McpConvolutionPlay::FMeasure Traced = McpConvolutionPlay::MeasureTraced(Room.Responses);
-    Verdict.Played.FindOrAdd(Room.Index, Played);
-    double Off = 0.0;
-    int32 Band = 0;
-    Worst(Played.T30, Traced.T30, Traced.bT30, true, Off, Band);
-    AddRule(Verdict, TEXT("decay"), Room.Index, Off <= 0.05, FString::Printf(TEXT("%s plays T30 within %.1f%% of the room's in every band (furthest at %.0f Hz: %.2f s, the room's %.2f s)"),
-            *Label, 100.0 * Off, McpAcoustic::BandHz[Band], Played.T30[Band], Traced.T30[Band]) + Over);
-    Worst(Played.Edt, Traced.Edt, Traced.bT30, true, Off, Band);
-    AddRule(Verdict, TEXT("early"), Room.Index, Off <= 0.05, FString::Printf(TEXT("EDT within %.1f%% in every band (furthest at %.0f Hz: %.2f s, the room's %.2f s)"),
-            100.0 * Off, McpAcoustic::BandHz[Band], Played.Edt[Band], Traced.Edt[Band]) + Over);
-    Worst(Played.C80, Traced.C80, Traced.bT30, false, Off, Band);
-    AddRule(Verdict, TEXT("clarity"), Room.Index, Off <= 1.0, FString::Printf(TEXT("C80 within %.1f dB in every band (furthest at %.0f Hz: %.1f dB, the room's %.1f dB)"),
-            Off, McpAcoustic::BandHz[Band], Played.C80[Band], Traced.C80[Band]) + Over);
+    if (bDominant)
+    {
+        Verdict.Played.Add(Room.Index, Played);
+    }
+    // A T30 the played response only estimates is no match for one the room measured.
+    TArray<FString> Unmeasured;
+    for (int32 Band = 0; Band < Bands; ++Band)
+    {
+        if (Traced.bT30[Band] && !Played.bT30[Band])
+        {
+            Unmeasured.Add(FString::Printf(TEXT("%.0f Hz"), McpAcoustic::BandHz[Band]));
+        }
+    }
+    if (Unmeasured.Num() > 0)
+    {
+        AddUnchecked(Verdict, TEXT("decay"), Room.Index, FString::Printf(TEXT("%s plays a decay whose T30 is not measured at %s (it did not fall 35 dB)"), *Label,
+                     *FString::Join(Unmeasured, TEXT(", "))) + Over);
+    }
+    else
+    {
+        BandRule(Verdict, TEXT("decay"), Room.Index, Played.T30, Traced.T30, Traced.bT30, true, 0.05, *FString::Printf(TEXT("%s plays T30"), *Label), Over);
+    }
+    BandRule(Verdict, TEXT("early"), Room.Index, Played.Edt, Traced.Edt, Traced.bT30, true, 0.05, TEXT("EDT"), Over);
+    BandRule(Verdict, TEXT("clarity"), Room.Index, Played.C80, Traced.C80, Traced.bT30, false, 1.0, TEXT("C80"), Over);
     AddRule(Verdict, TEXT("level"), Room.Index, FMath::Abs(Played.LevelDb - Traced.LevelDb) <= 1.0,
             FString::Printf(TEXT("reflected sound %.1f dB over the direct sound at 1 m; the room's %.1f dB"), Played.LevelDb, Traced.LevelDb) + Over);
     AddRule(Verdict, TEXT("onset"), Room.Index, FMath::Abs(Played.OnsetMs - Traced.OnsetMs) <= 2.0,
@@ -176,6 +158,12 @@ TSharedPtr<FJsonObject> MeasureJson(const McpConvolutionPlay::FMeasure& Measure)
         return Items;
     };
     Out->SetArrayField(TEXT("t30"), Array(Measure.T30, 100.0));
+    TArray<TSharedPtr<FJsonValue>> Measured;
+    for (int32 Band = 0; Band < Bands; ++Band)
+    {
+        Measured.Add(MakeShared<FJsonValueBoolean>(Measure.bT30[Band]));
+    }
+    Out->SetArrayField(TEXT("t30Measured"), Measured);
     Out->SetArrayField(TEXT("edt"), Array(Measure.Edt, 100.0));
     Out->SetArrayField(TEXT("c80"), Array(Measure.C80, 10.0));
     Out->SetNumberField(TEXT("levelDb"), McpRoundTo(Measure.LevelDb, 10.0));
@@ -203,7 +191,7 @@ FVerdict Judge(UWorld* World, const McpAcousticAnalysis::FResult& Result)
         }
         if (Room.Responses.Num() == 0)
         {
-            AddRule(Verdict, TEXT("decay"), Room.Index, false, McpAcousticJudge::UncheckedText(Room));
+            AddUnchecked(Verdict, TEXT("decay"), Room.Index, McpAcousticJudge::UncheckedText(Room));
             continue;
         }
         TMap<AAudioVolume*, int32> Count;
@@ -223,25 +211,27 @@ FVerdict Judge(UWorld* World, const McpAcousticAnalysis::FResult& Result)
                     Top = Volume;
                     bTie = false;
                 }
-                else if (Volume->GetPriority() == Top->GetPriority() && !SameSend(ConvolutionOf(*Volume), ConvolutionOf(*Top)))
+                else if (Volume->GetPriority() == Top->GetPriority() && !McpConvolutionRoute::SameRoute(*Volume, *Top))
                 {
                     bTie = true;
                 }
             }
             Conflicts += bTie ? 1 : 0;
-            if (Top && ConvolutionOf(*Top).Preset)
+            if (Top && McpConvolutionRoute::RouteOf(*Top).Preset)
             {
                 ++Covered;
                 ++Count.FindOrAdd(Top);
             }
         }
         const double Share = Room.Samples.Num() > 0 ? double(Covered) / Room.Samples.Num() : 0.0;
-        AddRule(Verdict, TEXT("coverage"), Room.Index, Share >= 0.95, FString::Printf(TEXT("%.0f%% of the room's air is under a volume sending to a convolution reverb"), 100.0 * Share));
-        AddRule(Verdict, TEXT("conflict"), Room.Index, Conflicts == 0, FString::Printf(TEXT("%d spots under two top-priority volumes with different convolution reverbs"), Conflicts));
-        const TArray<TPair<AAudioVolume*, double>> Groups = McpAcousticJudge::Winners(Count, Room.Samples.Num(), SameConvolution);
-        for (const TPair<AAudioVolume*, double>& Group : Groups)
+        AddRule(Verdict, TEXT("coverage"), Room.Index, Share >= 0.95,
+                FString::Printf(TEXT("%.0f%% of %d spots drawn evenly from the room's air are under a volume sending to a convolution reverb"), 100.0 * Share, Room.Samples.Num()));
+        AddRule(Verdict, TEXT("conflict"), Room.Index, Conflicts == 0, FString::Printf(TEXT("%d spots under two top-priority volumes with different convolution routes"), Conflicts));
+        // Grouped by the whole route (submix, preset, level), so a group is all within the caller's paths or all outside.
+        const TArray<TPair<AAudioVolume*, double>> Groups = McpAcousticJudge::Winners(Count, Room.Samples.Num(), McpConvolutionRoute::SameRoute);
+        for (int32 G = 0; G < Groups.Num(); ++G)
         {
-            JudgeVolume(Verdict, Room, *Group.Key, McpAcousticJudge::ShareText(*Group.Key, Groups.Num(), Group.Value));
+            JudgeVolume(Verdict, Room, *Groups[G].Key, McpAcousticJudge::ShareText(*Groups[G].Key, Groups.Num(), Groups[G].Value), G == 0);
         }
     }
     return Verdict;

@@ -1,6 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
 #include "Domains/Audio/Convolution/McpConvolutionPlay.h"
+#include "Domains/Audio/Convolution/McpConvolutionRoute.h"
 #include "Domains/Audio/Convolution/McpConvolutionSynth.h"
 #include "EffectConvolutionReverb.h"
 #include "Misc/AutomationTest.h"
@@ -144,6 +145,25 @@ bool FMcpConvolutionBandEdgesTest::RunTest(const FString& Parameters)
         Kept += Bin.V[0];
     }
     TestEqual(TEXT("the smear keeps the energy of the first and last bins"), Kept, 2.0, 1e-6);
+    return true;
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpConvolutionBudgetTest, "EngineWire.Audio.Convolution.Budget", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// An audit plays an impulse response of up to 8 s at 48 kHz; a longer one is named past the budget, never cut short.
+bool FMcpConvolutionBudgetTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    UAudioImpulseResponse* Ir = NewObject<UAudioImpulseResponse>(GetTransientPackage());
+    USubmixEffectConvolutionReverbPreset* Preset = NewObject<USubmixEffectConvolutionReverbPreset>(GetTransientPackage());
+    Ir->NumChannels = 2;
+    Ir->SampleRate = 48000;
+    Ir->ImpulseResponse.SetNumZeroed(2 * McpConvolutionRoute::MaxPlayFrames);
+    Preset->SetImpulseResponse(Ir);
+    McpConvolutionRoute::FRoute Route;
+    Route.Preset = Preset;
+    TestTrue(TEXT("8 s at 48 kHz is played"), McpConvolutionRoute::PastBudget(Route).IsEmpty());
+    Ir->ImpulseResponse.SetNumZeroed(2 * (McpConvolutionRoute::MaxPlayFrames + 48000));
+    TestTrue(TEXT("9 s is past the budget"), McpConvolutionRoute::PastBudget(Route).Contains(TEXT("past the")));
     return true;
 }
 #endif

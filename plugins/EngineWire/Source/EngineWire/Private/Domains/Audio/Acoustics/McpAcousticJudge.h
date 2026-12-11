@@ -16,13 +16,16 @@ class UWorld;
 // within 1.5 dB, low-pass cutoff within a third of an octave). A rule the volume misses only as far as the best fit
 // of the engine's plate reverb misses it too is marked limit: the plate cannot play that room, and the verdict is
 // limited rather than fail (a convolution reverb from bake_impulse_response can). Every volume that wins over part of a
-// room is judged, one of each that plays the same; an indoor room whose decay could not be read fails decay.
+// room is judged, one of each that plays the same. A rule with no measurement behind it (the room's or the volume's T30
+// estimated rather than measured, a Reverb Effect outside the caller's paths, an indoor room whose decay could not be
+// read) is marked unchecked and does not pass. Two top-priority volumes over one spot conflict when they apply
+// different reverbs or the same at different wet levels; coverage is read on the room's coverage sample.
 namespace McpAcousticJudge
 {
 struct FVerdict
 {
     TArray<TSharedPtr<FJsonValue>> Rules;
-    int32 Failed = 0;  // rules missed that the plate reverb could have met
+    int32 Failed = 0;  // rules missed that the plate reverb could have met, and rules unchecked
     int32 Limited = 0; // rules missed at the plate reverb's reach
     TArray<FString> Volumes; // the Audio Volumes judged, by label
 };

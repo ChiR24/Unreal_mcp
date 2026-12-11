@@ -11,7 +11,8 @@ const bands = (description: string) => ({ type: 'array', items: { type: 'number'
 const MEASURE = {
   type: 'object', additionalProperties: false,
   properties: {
-    t30: bands('T30 in s.'), edt: bands('EDT in s.'), c80: bands('C80 in dB (reflections before 80 ms over after).'),
+    t30: bands('T30 in s; where a band did not fall 35 dB, its T20 estimate (t30Measured false).'), edt: bands('EDT in s.'), c80: bands('C80 in dB (reflections before 80 ms over after).'),
+    t30Measured: { type: 'array', items: { type: 'boolean' }, description: 'Per band, true where t30 is a measured T30 and false where it is the T20 estimate.' },
     levelDb: { type: 'number', description: 'Mid-band reflected sound over the direct sound 1 m from the source, dB.' },
     onsetMs: { type: 'number', description: 'The first reflection after the direct sound, ms.' },
     iacc: { type: 'number', description: 'Early interaural cross-correlation IACC_E (0-80 ms).' },
@@ -19,12 +20,12 @@ const MEASURE = {
 };
 const ROOM = {
   type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true,
-  description: 'One room: room, volumeM3, outdoors, source, traced (its reflections as traced: t30, edt, c80, levelDb, onsetMs) and played (what its volume\'s convolution reverb plays, measured the same way).',
+  description: 'One room: room, volumeM3, outdoors, source, traced (its reflections as traced: t30, edt, c80, levelDb, onsetMs) and played (what the convolution reverb of the volume over most of its air plays, measured the same way; absent when that one was not played).',
   properties: { traced: MEASURE, played: MEASURE },
 };
 const RULES = {
   type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true,
-  description: 'verdict (pass or fail) and rules: each {rule, room, pass, detail}: coverage, conflict, decay, early, clarity, level, onset, insulation.',
+  description: 'verdict (pass or fail) and rules: each {rule, room, pass, unchecked, detail}: coverage, conflict, decay, early, clarity, level, onset, insulation. unchecked marks a rule with no measurement behind it (a route other than one send to one convolution with no plate reverb, one outside the caller\'s paths, an impulse response over 8 s at 48 kHz, a T30 only estimated): it does not pass.',
 };
 
 export const CONVOLUTION_REVERB_RECORDS: readonly CapabilityRecordSource[] = [
