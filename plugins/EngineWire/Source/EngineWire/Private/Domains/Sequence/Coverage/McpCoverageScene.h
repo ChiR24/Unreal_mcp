@@ -8,6 +8,7 @@
 #include "Domains/Sequence/Coverage/McpCoverage.h"
 
 class ULevelSequence;
+class UPrimitiveComponent;
 class UWorld;
 
 // compile_coverage's scene (McpCoverage.h): the subjects as the sequence plays them, the setups placed per beat, what
@@ -41,11 +42,20 @@ struct FSetup
     McpFrameShot::FLens Lens;
     double FocalLength = 35.0;
     double FocusDistance = 0.0;
-    int32 Beat = 0;              // the beat it was placed for
     int32 Size = INDEX_NONE;
     FString Grammar;             // two_shot, over_shoulder, single
     TArray<int32> Framed;        // the subjects it was placed on
     double HorizontalFov() const { return FMath::RadiansToDegrees(2.0 * FMath::Atan(Lens.TanHalfH)); }
+};
+
+/** An actor the sequence moves (a subject, what hangs on one, or anything else it keys a transform for, and what hangs
+ *  below that): every sight line's trace of the level leaves it out, and its parts that stop a sight line are traced
+ *  where the sequence has it, each end carried into where it stands in the level. */
+struct FMovedSight
+{
+    int32 Subject = INDEX_NONE;  // the subject it is or hangs on, whose own sight lines it never blocks
+    McpAutoEdit::FPoseTrack Track;
+    TArray<UPrimitiveComponent*> Parts;
 };
 
 struct FScene
@@ -55,8 +65,12 @@ struct FScene
     TArray<McpAutoEdit::FPoseTrack> Tracks;
     TArray<FBox> Boxes;          // as each stands in the level
     TArray<FCollisionQueryParams> Sight;
+    TArray<FMovedSight> Moved;
     FFrameRate Ticks;
     FBox BoxAt(int32 Subject, FFrameTime Time) const;
+    /** The share of the nine sight lines from Camera to Subject's box at Time that something blocks: the level as it
+     *  stands, and what the sequence moves where it has it at Time (McpCoverageSight.cpp). */
+    double HiddenAt(int32 Subject, const FVector& Camera, FFrameTime Time) const;
     FVector ForwardAt(int32 Subject, FFrameTime Time) const;
     FVector VelocityAt(int32 Subject, FFrameTime Time) const; // cm/s
     /** +1 or -1: the side of the line from the first subject to the second Location stands on at Time; 0 within 5
@@ -64,8 +78,14 @@ struct FScene
     int32 SideAt(const FVector& Location, FFrameTime Time) const;
 };
 
-void BuildScene(const UWorld& World, ULevelSequence& Sequence, const TArray<AActor*>& Subjects, FScene& Out);
-/** Every setup the grammar places for every beat, at the beat's middle. */
+void BuildScene(UWorld& World, ULevelSequence& Sequence, const TArray<AActor*>& Subjects, FScene& Out);
+/** What the sequence moves, for the sight lines (McpCoverageSight.cpp): BuildScene's last step. */
+void FindMovedSight(UWorld& World, ULevelSequence& Sequence, FScene& Out);
+/** The nine points a sight line from Camera runs to across Box (its middle and a 3 x 3 grid as seen from there):
+ *  frame_shot's HiddenShare's, for the sight lines judged in time. */
+TArray<FVector, TInlineAllocator<9>> SightPoints(const FVector& Camera, const FBox& Box);
+/** Every setup the grammar places for every beat, at the beat's middle: each distinct shot once (a beat that poses its
+ *  subjects as an earlier one did shares that beat's setups), and none whose camera would stand inside something solid. */
 TArray<FSetup> MakeSetups(const FScene& Scene, const TArray<FBeat>& Beats);
 /** Whether Setup covers Beat as the sequence plays it (its main subject framed and in sight at its start, middle and
  *  end, its size the beat's when asked), with the cost and the camera's side of the line; OutWhy when not. */

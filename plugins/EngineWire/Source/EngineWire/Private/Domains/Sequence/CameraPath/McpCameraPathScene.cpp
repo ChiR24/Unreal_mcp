@@ -192,23 +192,13 @@ double FScene::Clearance(const FVector& Location, FFrameTime Time, const FPoses&
 
 double FScene::Hidden(const FVector& Camera, int32 Subject, FFrameTime Time, const FPoses& Poses) const
 {
-    const FBox Box = Coverage.BoxAt(Subject, Time);
     const FBox Other = Coverage.BoxAt(1 - Subject, Time);
-    const FVector Centre = Box.GetCenter(), Extent = Box.GetExtent();
-    const FVector Facing = (Centre - Camera).GetSafeNormal();
-    const FVector Side = FVector::CrossProduct(FMath::Abs(Facing.Z) > 0.99 ? FVector::ForwardVector : FVector::UpVector, Facing).GetSafeNormal();
-    const FVector Rise = FVector::CrossProduct(Facing, Side);
-    const auto Reach = [&Extent](const FVector& Axis) { return 0.6 * (FMath::Abs(Axis.X) * Extent.X + FMath::Abs(Axis.Y) * Extent.Y + FMath::Abs(Axis.Z) * Extent.Z); };
     int32 Blocked = 0;
-    for (int32 Row = -1; Row <= 1; ++Row)
+    for (const FVector& Point : McpCoverage::SightPoints(Camera, Coverage.BoxAt(Subject, Time)))
     {
-        for (int32 Column = -1; Column <= 1; ++Column)
-        {
-            const FVector Point = Centre + Side * (Column * Reach(Side)) + Rise * (Row * Reach(Rise));
-            FHitResult Hit;
-            const bool bByOther = FMath::LineBoxIntersection(Other, Camera, Point, Point - Camera);
-            Blocked += bByOther || World.LineTraceSingleByChannel(Hit, Camera, Point, ECC_Visibility, Params) || MovedBlocks(Camera, Point, Poses) ? 1 : 0;
-        }
+        FHitResult Hit;
+        const bool bByOther = FMath::LineBoxIntersection(Other, Camera, Point, Point - Camera);
+        Blocked += bByOther || World.LineTraceSingleByChannel(Hit, Camera, Point, ECC_Visibility, Params) || MovedBlocks(Camera, Point, Poses) ? 1 : 0;
     }
     return Blocked / 9.0;
 }

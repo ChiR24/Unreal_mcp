@@ -64,7 +64,10 @@ const testCases = [
   { scenario: 'READ: dryRun plans and proves without writing', toolName: 'manage_sequence', arguments: { action: 'compile_coverage', sequencePath: SEQ, subjects: [HERO, RIVAL], beats: BEATS, cameraPrefix: PREFIX, dryRun: true }, expected: 'success', timeoutMs: 600000, assertions: [
     { path: `${R}.dryRun`, equals: true, label: 'nothing written' },
     { path: `${R}.solver.status`, equals: 'optimal', label: 'CP-SAT proved the edit optimal' },
-    { path: `${R}.setupsConsidered`, gte: 40, label: 'setups spread round the scene' },
+    // The posts hold still, so a shot two beats ask alike is one setup: 30 for the opening two-subject beat, the rival's
+    // six wide singles and the fourth beat's two two-shots with the rival first; the rest are shots asked before.
+    { path: `${R}.setupsConsidered`, gte: 30, label: 'setups spread round the scene' },
+    { path: `${R}.setupsConsidered`, lte: 38, label: 'each distinct shot placed once: the closing beat, posed as the opening one, adds none' },
     { path: `${R}.solver.forbiddenCuts`, gte: 1, label: 'cuts the rules forbid were excluded' },
     { path: `${R}.proof.asWritten`, equals: false, label: 'the plan judged' },
     ...proved(R),

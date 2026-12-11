@@ -91,20 +91,38 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
             }
         }
     }
-    // Every cut the edit could make, judged in one run of the continuity rules.
+    // Every cut the edit could make, judged in one run of the continuity rules. A cut between the same two setups with
+    // the subjects where an earlier one had them is that cut again, judged once: a scene that holds still between beats
+    // has no more cuts to judge than its setups make pairs.
+    // mcp-cap: bound views (at most MaxBeats - 1 boundaries, each the pairs of the setups covering the beats either side; MaxBeats and MaxSubjects bound the setups before any view is built)
     TArray<McpSeqAudit::FCutView> Views;
-    TArray<FIntVector> Keys; // (beat, from, to)
+    TMap<FString, int32> Seen;
+    TArray<TPair<FIntVector, int32>> Keys; // (beat, from, to) and its view
     for (int32 B = 0; B + 1 < Beats.Num(); ++B)
     {
         for (const int32 K : ByBeat[B])
         {
             for (const int32 L : ByBeat[B + 1])
             {
-                if (K != L)
+                if (K == L)
                 {
-                    Views.Add(CutView(Scene, Setups[K].Camera, Setups[K].HorizontalFov(), Setups[L].Camera, Setups[L].HorizontalFov(), Beats[B + 1].Start));
-                    Keys.Add(FIntVector(B, K, L));
+                    continue;
                 }
+                const McpSeqAudit::FCutView View = CutView(Scene, Setups[K].Camera, Setups[K].HorizontalFov(), Setups[L].Camera, Setups[L].HorizontalFov(), Beats[B + 1].Start);
+                const FVector Second = View.Second.Get(FVector::ZeroVector); // set alike in every view: the scene's second subject
+                const FString Id = FString::Printf(TEXT("%d>%d|%.17g,%.17g,%.17g|%.17g,%.17g,%.17g|%.17g,%.17g,%.17g"), K, L, View.Main.X, View.Main.Y, View.Main.Z,
+                                                   Second.X, Second.Y, Second.Z, View.MainVelocity.X, View.MainVelocity.Y, View.MainVelocity.Z);
+                int32 Index = Views.Num();
+                if (const int32* Known = Seen.Find(Id))
+                {
+                    Index = *Known;
+                }
+                else
+                {
+                    Seen.Add(Id, Index);
+                    Views.Add(View);
+                }
+                Keys.Add({FIntVector(B, K, L), Index});
             }
         }
     }
@@ -116,11 +134,12 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
         return true;
     }
     TSet<FIntVector> Forbidden;
-    for (int32 I = 0; I < Judged.Num(); ++I)
+    for (const TPair<FIntVector, int32>& Key : Keys)
     {
-        if (Judged[I].bJump || Judged[I].bCrossed || Judged[I].bDirectionFlipped)
+        const McpSeqAudit::FCutJudgement& J = Judged[Key.Value];
+        if (J.bJump || J.bCrossed || J.bDirectionFlipped)
         {
-            Forbidden.Add(Keys[I]);
+            Forbidden.Add(Key.Key);
         }
     }
     Model.CutAllowed = [&Forbidden](int32 B, int32 From, int32 To) { return !Forbidden.Contains(FIntVector(B, From, To)); };
