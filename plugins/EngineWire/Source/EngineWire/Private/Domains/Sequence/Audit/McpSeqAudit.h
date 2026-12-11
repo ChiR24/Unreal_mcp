@@ -55,6 +55,7 @@ struct FCutJudgement
 // render: the mean LDR-FLIP a cut's rendered frame may be from a capture through its own camera (antialiasing, motion
 // blur and the render's own warm-up differ from a capture's).
 constexpr double DefaultRenderFlipThreshold = 0.2;
+constexpr double MinRenderFlipThreshold = 0.001; // the least renderFlipThreshold taken, as the record says
 
 // Speeds under this (cm/s) have no screen direction.
 constexpr double MinDirectionSpeed = 10.0;
