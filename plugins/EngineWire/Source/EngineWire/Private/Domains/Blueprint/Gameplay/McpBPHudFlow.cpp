@@ -1,5 +1,7 @@
 #include "Domains/Blueprint/Gameplay/McpBPHudFlow.h"
 #include "Foundation/BridgeHelpers/Security/McpAssetPathCanonical.h"
+#include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
+#include "Foundation/McpCapabilityAuthorization.h"
 
 #include "Domains/Blueprint/McpBPActionContext.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPAssetLoad.h"
@@ -76,7 +78,12 @@ void AuthorHud(const FBlueprintActionContext &Context, UBlueprint *Blueprint, co
   if (bOwnWidget) {
     WidgetPath = FPackageName::GetLongPackagePath(Blueprint->GetPackage()->GetName()) + TEXT("/UI/") + Hud.WidgetName;
   } else {
-    WidgetPath = McpRootedContentPath(WidgetPath);
+    const FString Given = WidgetPath;
+    WidgetPath = McpRootedContentPath(Given);
+    if (WidgetPath.IsEmpty()) {
+      Bridge.SendAutomationError(RequestingSocket, RequestId, McpPathRefusalMessage(TEXT("widgetPath"), Given), McpAuthorizationCodes::PathNotPermitted);
+      return;
+    }
   }
   // Asked of the asset registry first: loading a path that holds no asset logs "Failed to find object" warnings.
   UWidgetBlueprint *Widget = McpAssetExists(WidgetPath) ? WidgetAuthoringHelpers::LoadWidgetBlueprint(WidgetPath) : nullptr;
