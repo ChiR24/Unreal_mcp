@@ -2,6 +2,8 @@
 
 #include "Containers/Ticker.h"
 #include "HAL/PlatformTime.h"
+#include "UObject/GarbageCollection.h"
+#include "UObject/UObjectGlobals.h"
 #include "UObject/WeakObjectPtrTemplates.h"
 
 namespace McpNavigationHandlers
@@ -62,6 +64,11 @@ void NavBuildAndReply(UEngineWireSubsystem* Self, const FString& RequestId, cons
         bHasNavMesh ? TEXT("Navigation built") : TEXT("Navigation built, but no nav mesh came of it"), Result);
 }
 
+bool EditorBusyForNavBuild()
+{
+    return IsAsyncLoading() || IsGarbageCollecting() || UE::IsSavingPackage();
+}
+
 void SendNavBuildLocked(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FMcpBridgeWebSocket>& Socket)
 {
     Self->SendAutomationError(Socket, RequestId,
@@ -89,7 +96,8 @@ void AwaitNavPostLoadUnlock(UEngineWireSubsystem* Self, const FString& RequestId
         const double Waited = FPlatformTime::Seconds() - Start;
         const bool bPostLoadOnly = Nav && Nav->IsNavigationBuildingLocked(NavBuildRefusingLocks)
             && !Nav->IsNavigationBuildingLocked(NavOtherRefusingLocks);
-        if (bPostLoadOnly && Waited < NavPostLoadWaitSeconds)
+        // Building while assets load, save or are collected is unsafe: that waits within the same bound.
+        if ((bPostLoadOnly || EditorBusyForNavBuild()) && Waited < NavPostLoadWaitSeconds)
         {
             return true;
         }
@@ -112,6 +120,12 @@ void AwaitNavPostLoadUnlock(UEngineWireSubsystem* Self, const FString& RequestId
             else if (Current->IsNavigationBuildingLocked(NavBuildRefusingLocks))
             {
                 SendNavBuildLocked(Bridge, RequestId, Socket);
+            }
+            else if (EditorBusyForNavBuild())
+            {
+                Bridge->SendAutomationError(Socket, RequestId, FString::Printf(
+                    TEXT("The editor was still loading, saving or collecting garbage after %.0f s; nothing was built. Rebuild once it is idle."),
+                    Waited), TEXT("EDITOR_BUSY"));
             }
             else
             {
