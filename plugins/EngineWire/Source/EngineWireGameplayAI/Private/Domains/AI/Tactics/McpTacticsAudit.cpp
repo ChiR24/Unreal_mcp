@@ -53,7 +53,24 @@ void JudgeWiring(const UBlueprint &Soldier, const FAssets &A, const UClass *Thre
 }
 } // namespace
 
+bool ReadProofCounts(const TSharedPtr<FJsonObject> &Payload, int32 &OutPlanStates, int32 &OutFireFrames, FString &OutWhy) {
+  const double PlanStates = GetJsonNumberField(Payload, TEXT("planStates"), 200.0), FireFrames = GetJsonNumberField(Payload, TEXT("fireFrames"), 600.0);
+  const auto Whole = [](double Value, double High) { return FMath::IsFinite(Value) && Value == FMath::RoundToDouble(Value) && Value >= 0.0 && Value <= High; };
+  if (!Whole(PlanStates, 2000.0) || !Whole(FireFrames, 20000.0)) {
+    OutWhy = TEXT("planStates is a whole number from 0 to 2000, and fireFrames from 0 to 20000.");
+    return false;
+  }
+  OutPlanStates = static_cast<int32>(PlanStates);
+  OutFireFrames = static_cast<int32>(FireFrames);
+  return true;
+}
+
 TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Soldier, const TSharedPtr<FJsonObject> &Payload, FString &OutWhy, FString &OutCode) {
+  int32 PlanStates = 0, FireFrames = 0;
+  if (!ReadProofCounts(Payload, PlanStates, FireFrames, OutWhy)) {
+    OutCode = TEXT("INVALID_ARGUMENT");
+    return nullptr;
+  }
   FAssets A;
   UClass *Class = Soldier.GeneratedClass;
   if (!Class || !Assets(Soldier, false, A, OutWhy, OutCode)) {
@@ -224,8 +241,8 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Soldier, const TSharedP
     Judge(TEXT("gap"), Gap <= MaxGap + 1e-9, FString::Printf(TEXT("the squad moves %.0f cm to cover where %.0f would do (%.2fx, more than %.2fx)"), Taken, Optimum.Total, Gap, MaxGap));
   }
   if (bQuery && bPlanner && Scene.Members.Num() > 0) {
-    JudgePlan(Scene, Planner, FMath::Clamp(int32(GetJsonNumberField(Payload, TEXT("planStates"), 200.0)), 0, 2000), Judge, *Out);
-    JudgeFire(Scene, Planner, FMath::Clamp(int32(GetJsonNumberField(Payload, TEXT("fireFrames"), 600.0)), 0, 20000), Judge, *Out);
+    JudgePlan(Scene, Planner, PlanStates, Judge, *Out);
+    JudgeFire(Scene, Planner, FireFrames, Judge, *Out);
   }
   Judge(TEXT("restored"), Unstage(Scene), TEXT("a probe or the threat was left in the level"));
   if (Package) {

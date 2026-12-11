@@ -44,6 +44,10 @@ bool HandleSquadTactics(UEngineWireSubsystem *Bridge, const FString &RequestId, 
     return Fail(FString::Printf(TEXT("%s has never compiled, so it has no class to drive: compile it first"), *Soldier->GetName()), TEXT("NOT_COMPILED"));
   }
   const bool bScenario = Payload->HasField(TEXT("squad")) || Payload->HasField(TEXT("threat"));
+  int32 PlanStates = 0, FireFrames = 0;
+  if (!ReadProofCounts(Payload, PlanStates, FireFrames, Why)) {
+    return Fail(Why, TEXT("INVALID_ARGUMENT")); // before anything is written
+  }
   if (!bCompile) {
     const TSharedPtr<FJsonObject> Audit = McpTactics::Audit(*World, *Soldier, Payload, Why, Code);
     Bridge->SendAutomationResponse(Socket, RequestId, Audit.IsValid(),
@@ -88,7 +92,9 @@ bool HandleSquadTactics(UEngineWireSubsystem *Bridge, const FString &RequestId, 
 #endif
   WriteTree(*A.Tree, *A.Blackboard, *A.Advance, Spec);
   for (UObject *Asset : TArray<UObject *>{A.Blackboard, A.Query, A.Advance, A.Tree}) {
-    McpSafeOperations::McpSafeAssetSave(Asset);
+    if (!McpSafeOperations::McpSafeAssetSave(Asset)) {
+      return Fail(FString::Printf(TEXT("%s was written but could not be saved: the soldier's tactics are changed in the editor, not on disk"), *Asset->GetPathName()), TEXT("SAVE_FAILED"));
+    }
   }
   // Placed or spawned, an AI controller possesses the soldier and its BeginPlay runs the tree.
   if (APawn *Defaults = Cast<APawn>(Soldier->GeneratedClass->GetDefaultObject())) {
@@ -96,7 +102,9 @@ bool HandleSquadTactics(UEngineWireSubsystem *Bridge, const FString &RequestId, 
     Defaults->AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
     Defaults->AIControllerClass = Defaults->AIControllerClass ? Defaults->AIControllerClass : TSubclassOf<AController>(AAIController::StaticClass());
     Soldier->MarkPackageDirty();
-    McpSafeOperations::McpSafeAssetSave(Soldier);
+    if (!McpSafeOperations::McpSafeAssetSave(Soldier)) {
+      return Fail(FString::Printf(TEXT("%s was written but could not be saved: the soldier's tactics are changed in the editor, not on disk"), *Soldier->GetPathName()), TEXT("SAVE_FAILED"));
+    }
   }
   Report = R.Report;
   for (const TCHAR *Field : {TEXT("results"), TEXT("nodeIds"), TEXT("stepCount"), TEXT("succeeded")}) {

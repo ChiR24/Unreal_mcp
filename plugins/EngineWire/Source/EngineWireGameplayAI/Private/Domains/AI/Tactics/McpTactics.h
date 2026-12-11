@@ -166,6 +166,9 @@ inline const TCHAR *const Tag = TEXT("SquadTactics");
 
 // The audit: the compiled squad judged in the editor world on the scenario Payload gives (squad points, threat).
 TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Soldier, const TSharedPtr<FJsonObject> &Payload, FString &OutWhy, FString &OutCode);
+/** The proof's planStates (whole, 0-2000, default 200) and fireFrames (whole, 0-20000, default 600) from Payload; false
+    with why for any other, read before anything is written or staged. */
+bool ReadProofCounts(const TSharedPtr<FJsonObject> &Payload, int32 &OutPlanStates, int32 &OutFireFrames, FString &OutWhy);
 // The Play test facts (keepPlayTest) for every soldier of the class in the open level.
 TArray<FString> PlayFacts(UWorld &World, const UClass &Class, const FSpec &Spec);
 } // namespace McpTactics

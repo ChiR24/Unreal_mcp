@@ -4,6 +4,7 @@
 #include "Domains/AI/Tactics/McpTacticsPlan.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Dom/JsonObject.h"
 #include "Math/RandomStream.h"
 #include "Misc/AutomationTest.h"
 
@@ -133,6 +134,28 @@ bool FMcpTacticsTest::RunTest(const FString &Parameters) {
   FSpec Upright = Fire;
   Upright.bCrouchInCover = false;
   TestFalse(TEXT("crouching off: standing"), CrouchStep(Upright, int32(EOrder::Cover), 0.0, false));
+  return true;
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpTacticsProofCountsTest, "EngineWire.AI.SquadTactics.ProofCounts",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// Known answers: unsent, planStates is 200 and fireFrames 600; whole numbers in range read as sent; a fraction, a number
+// past the range or past 32 bits is refused, never cast.
+bool FMcpTacticsProofCountsTest::RunTest(const FString &Parameters) {
+  const auto Read = [](double PlanStates, double FireFrames, int32 &OutPlan, int32 &OutFire) {
+    const TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
+    if (PlanStates >= -1.0e300) Payload->SetNumberField(TEXT("planStates"), PlanStates);
+    if (FireFrames >= -1.0e300) Payload->SetNumberField(TEXT("fireFrames"), FireFrames);
+    FString Why;
+    return McpTactics::ReadProofCounts(Payload, OutPlan, OutFire, Why);
+  };
+  int32 Plan = -1, Fire = -1;
+  TestTrue(TEXT("unsent reads the defaults"), Read(-2.0e300, -2.0e300, Plan, Fire) && Plan == 200 && Fire == 600);
+  TestTrue(TEXT("whole numbers in range read as sent"), Read(2000.0, 0.0, Plan, Fire) && Plan == 2000 && Fire == 0);
+  TestFalse(TEXT("a fraction is refused"), Read(2.5, 600.0, Plan, Fire));
+  TestFalse(TEXT("past the range is refused"), Read(200.0, 20001.0, Plan, Fire));
+  TestFalse(TEXT("past 32 bits is refused"), Read(1.0e12, 600.0, Plan, Fire));
+  TestFalse(TEXT("below 0 is refused"), Read(-1.0, 600.0, Plan, Fire));
   return true;
 }
 #endif
