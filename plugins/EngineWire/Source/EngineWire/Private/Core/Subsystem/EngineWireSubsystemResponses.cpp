@@ -24,6 +24,7 @@
 #include "McpConnectionManager.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace
 {
@@ -171,7 +172,7 @@ void UEngineWireSubsystem::SendAutomationResponse(
             }
             if (!ContextWorld)
             {
-                ContextWorld = GEditor->GetEditorWorldContext().World();
+                ContextWorld = McpHandlerUtils::GetEditorWorld();
             }
         }
         if (ContextWorld)
@@ -217,8 +218,10 @@ void UEngineWireSubsystem::SendAutomationResponse(
     {
         EffectiveMessage = SanitizeEngineErrorForResponse(EffectiveMessage);
         FScopeLock Lock(&ErrorCaptureMutex);
-        McpAppendPieRefusalHint(EffectiveMessage, bProcessingAutomationRequest && GEditor && GEditor->PlayWorld, CurrentErrorCapture.ErrorMessages);
+        McpAppendPieRefusalHint(EffectiveMessage, bProcessingAutomationRequest && McpHandlerUtils::IsPlaySessionRunning(), CurrentErrorCapture.ErrorMessages);
     }
+    // A path-restricted caller not given the level open in the editor, or the editor's windows, is told why.
+    McpWriteBarrier::ExplainWithheld(RequestId, bSuccess, EffectiveMessage, EffectiveErrorCode, EffectiveResult);
     // What a path-restricted caller is told stays inside its paths, whatever the handler and the enrichment above put in.
     if (HeldCaller) { McpReplyScope::Confine(*HeldCaller, RequestId, EffectiveMessage, EffectiveResult); }
 

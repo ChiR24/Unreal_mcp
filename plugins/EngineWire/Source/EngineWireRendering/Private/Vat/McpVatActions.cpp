@@ -143,7 +143,7 @@ bool HandleVerifyVertexAnimation(UEngineWireSubsystem& Bridge, const FString& Re
 bool HandleMakeVertexAnimation(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
 	const auto Refuse = [&](const FString& Text, const TCHAR* Code) { Bridge.SendAutomationError(Socket, RequestId, Text, Code); return true; };
-	if (!GEditor || GEditor->PlayWorld)
+	if (!GEditor || McpHandlerUtils::IsPlaySessionRunning())
 	{
 		return Refuse(TEXT("Vertex animation is baked in the editor, not during Play: stop Play first."), TEXT("PIE_ACTIVE"));
 	}

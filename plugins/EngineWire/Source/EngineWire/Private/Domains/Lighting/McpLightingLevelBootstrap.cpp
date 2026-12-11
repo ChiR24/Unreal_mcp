@@ -81,7 +81,7 @@ bool HandleCreateLightingEnabledLevel(
         return true;
     }
 
-    if (GEditor->PlayWorld)
+    if (McpHandlerUtils::IsPlaySessionRunning())
     {
         Subsystem.SendAutomationError(RequestingSocket, RequestId, TEXT("Play In Editor is running; stop it first. Nothing was created."), TEXT("PIE_ACTIVE"));
         return true;
@@ -137,7 +137,7 @@ bool HandleCreateLightingEnabledLevel(
         Sky->GetLightComponent()->MarkRenderStateDirty();
     }
 
-    UWorld* EditorWorld = GEditor->GetEditorWorldContext().World();
+    UWorld* EditorWorld = McpHandlerUtils::GetEditorWorld();
     const bool bSaved = EditorWorld && EditorWorld->PersistentLevel &&
         McpSafeLevelSave(EditorWorld->PersistentLevel, Path, 5);
     if (!bSaved)

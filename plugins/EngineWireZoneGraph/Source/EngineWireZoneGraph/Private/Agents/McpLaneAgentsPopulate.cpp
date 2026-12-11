@@ -26,6 +26,7 @@
 #include "Safety/McpSafeOperations.h"
 #include "Safety/McpSafeOperationsAssetClassification.h"
 #include "Safety/McpSafeOperationsAssetDelete.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpLaneAgents
 {
@@ -154,11 +155,11 @@ bool HandlePopulateLanes(UEngineWireSubsystem& Bridge, const FString& RequestId,
 		Bridge.SendAutomationError(Socket, RequestId, Message, Code);
 		return true;
 	};
-	if (GEditor && GEditor->PlayWorld)
+	if (McpHandlerUtils::IsPlaySessionRunning())
 	{
 		return Refuse(TEXT("PIE_ACTIVE"), TEXT("Stop Play first: the spawner is placed in the editor's level."));
 	}
-	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
 	FProfile Profile;
 	FString Error;
 	const FString Folder = GetJsonStringField(Payload, TEXT("path"), TEXT("/Game/EngineWire/LaneAgents"));

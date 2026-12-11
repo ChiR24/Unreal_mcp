@@ -219,14 +219,14 @@ bool UEngineWireSubsystem::HandleControlActorDeleteByTag(
       GEditor->GetEditorSubsystem<UEditorActorSubsystem>();
   // While a game runs, its world is the one tagged actors leave, as a named delete does; the editor actor subsystem
   // lists only the editor world and refuses during play.
-  UWorld *PlayWorld = GEditor->PlayWorld.Get();
+  UWorld *PlayWorld = McpHandlerUtils::GetPlayWorld();
   TArray<AActor *> Candidates;
   if (PlayWorld) {
     for (TActorIterator<AActor> It(PlayWorld); It; ++It)
       Candidates.Add(*It);
   }
   TArray<UObject *> Tagged;
-  for (AActor *Actor : PlayWorld ? Candidates : ActorSS->GetAllLevelActors()) {
+  for (AActor *Actor : PlayWorld ? Candidates : McpHandlerUtils::GetAllLevelActors()) {
     if (Actor && McpCapabilityPrincipal::ActiveRequestPermitsObject(Actor) && TagNames.ContainsByPredicate([Actor](const FName &Tag) { return Actor->ActorHasTag(Tag); }))
       Tagged.Add(Actor);
   }

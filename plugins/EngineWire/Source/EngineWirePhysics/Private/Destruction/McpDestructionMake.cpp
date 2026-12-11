@@ -45,8 +45,8 @@ namespace McpDestruction
 {
 bool HandleMakeDestructible(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
-	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
-	if (!World || GEditor->PlayWorld)
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
+	if (!World || McpHandlerUtils::IsPlaySessionRunning())
 	{
 		Bridge.SendAutomationError(Socket, RequestId, TEXT("Stop Play first: the structure is made in the editor level."), TEXT("PIE_ACTIVE"));
 		return true;

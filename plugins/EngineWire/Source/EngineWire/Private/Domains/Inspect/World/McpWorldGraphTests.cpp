@@ -9,6 +9,7 @@
 #include "Editor.h"
 #include "Engine/World.h"
 #include "Misc/AutomationTest.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace
 {
@@ -33,7 +34,7 @@ bool FMcpWorldGraphObjectsTest::RunTest(const FString&)
 {
     using namespace McpWorldGraph;
     UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
-    UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
     if (!TestNotNull(TEXT("engine cube"), Cube) || !TestNotNull(TEXT("a test world"), World))
     {
         return false;

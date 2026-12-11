@@ -27,6 +27,7 @@
 #include "GameFramework/Character.h"
 #include "Interfaces/IPluginManager.h"
 #include "UObject/UnrealType.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpRacingActions
 {
@@ -120,13 +121,13 @@ void Tune(UBlueprint* Driver, UWorld* World, const TArray<double>& Gains, double
 bool HandlePlanRacingLine(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
 	TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
-	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
 	const auto Refuse = [&](const FString& Code, const FString& Message)
 	{
 		Bridge.SendAutomationError(Socket, RequestId, Message, Code);
 		return true;
 	};
-	if (!World || GEditor->PlayWorld)
+	if (!World || McpHandlerUtils::IsPlaySessionRunning())
 	{
 		return Refuse(World ? TEXT("PIE_ACTIVE") : TEXT("NO_WORLD"), World ? TEXT("Stop Play In Editor first: the level cannot change while it plays.") : TEXT("No editor level is open."));
 	}

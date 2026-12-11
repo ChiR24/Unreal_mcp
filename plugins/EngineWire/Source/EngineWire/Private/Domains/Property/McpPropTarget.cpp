@@ -28,7 +28,7 @@ bool IsSupersededTarget(const UObject* Object)
   // A running game keeps its objects in the transient package (GameInstance, a widget); outside it, a Blueprint object
   // there is what a compile moved aside.
   return UBlueprint::GetBlueprintFromClass(Class) && Object->GetOutermost() == GetTransientPackage() &&
-         !(GEditor && GEditor->PlayWorld);
+         !(McpHandlerUtils::IsPlaySessionRunning());
 }
 
 void KeepDeclaredDefault(UBlueprint* Blueprint, UObject* DefaultObject, const FString& PropertyPath)

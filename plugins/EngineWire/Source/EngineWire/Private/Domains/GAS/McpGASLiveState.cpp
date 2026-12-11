@@ -103,7 +103,7 @@ bool HandleGASLiveState(const FGASRequestContext& Context, const FString& SubAct
         return false;
     }
     UEngineWireSubsystem* Bridge = Context.Subsystem;
-    if (!GEditor || !GEditor->PlayWorld)
+    if (!McpHandlerUtils::IsPlaySessionRunning())
     {
         Bridge->SendAutomationError(Context.RequestingSocket, Context.RequestId, TEXT("No Play session is running: an ability system's live state exists only in Play (control_editor play)."), TEXT("PIE_NOT_RUNNING"));
         return true;

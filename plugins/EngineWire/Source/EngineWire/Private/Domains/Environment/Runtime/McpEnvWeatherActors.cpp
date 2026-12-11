@@ -131,6 +131,12 @@ bool McpConfigureWaterBody(const TSharedPtr<FJsonObject> &Payload, const FString
         return false;
     }
     UWorld *World = McpHandlerUtils::GetEditorWorld();
+    if (!World)
+    {
+        OutMessage = TEXT("World not available");
+        OutErrorCode = TEXT("WORLD_NOT_AVAILABLE");
+        return false;
+    }
     const TArray<FString> Missing = McpMissingWaterBrushContent(World);
     const TArray<AActor *> BrushesBefore = McpWaterBrushManagers(World);
     // Material and collision go on the body this call made or found; a fresh lookup by name

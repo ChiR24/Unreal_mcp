@@ -9,6 +9,7 @@
 #include "GameFramework/Actor.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpScriptTest, "EngineWire.Scripts.CheckAndRun",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -126,7 +127,7 @@ bool FMcpScriptTest::RunTest(const FString& Parameters)
 
     // An expectation an earlier pass judged is not judged again: a later pass takes the verdict it had, as the steps run
     // since may have changed what it read. Shown with an actor of this test's own that appears between two passes.
-    UWorld* World = GEditor->GetEditorWorldContext().World();
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
     const FString Probe = TEXT("McpScriptMemoProbe_") + FGuid::NewGuid().ToString();
     TArray<FSExpr> Judged;
     if (TestNotNull(TEXT("editor world"), World) &&

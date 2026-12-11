@@ -31,7 +31,7 @@ bool HandleSetCurrentLevelAction(UEngineWireSubsystem& Subsystem, const FString&
     return Refuse(TEXT("No level is open in the editor."), nullptr, TEXT("NO_WORLD"));
   }
   // The Levels panel is read only while a game plays or simulates.
-  if (GEditor->PlayWorld) {
+  if (McpHandlerUtils::IsPlaySessionRunning()) {
     return Refuse(TEXT("Play In Editor is running: stop it first."), nullptr, TEXT("PIE_ACTIVE"));
   }
   const FString Given = GetJsonStringField(Payload, TEXT("levelPath")).TrimStartAndEnd();

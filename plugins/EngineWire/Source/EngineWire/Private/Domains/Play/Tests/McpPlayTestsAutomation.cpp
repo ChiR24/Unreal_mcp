@@ -13,6 +13,7 @@
 #include "Misc/AutomationTest.h"
 #include "Misc/PackageName.h"
 #include "Tests/AutomationEditorCommon.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace
 {
@@ -147,7 +148,7 @@ bool FMcpGeneratedPlayTests::RunTest(const FString& Parameters)
         AddError(Error);
         return false;
     }
-    if (GEditor->PlayWorld)
+    if (McpHandlerUtils::IsPlaySessionRunning())
     {
         AddError(TEXT("Play is running: a generated play test starts Play itself."));
         return false;

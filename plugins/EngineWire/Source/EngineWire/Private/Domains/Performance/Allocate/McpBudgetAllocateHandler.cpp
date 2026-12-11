@@ -83,7 +83,7 @@ bool Prepare(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TS
 		return false;
 	}
 	UWorld* World = McpHandlerUtils::GetEditorWorld();
-	if (!World || (GEditor && GEditor->PlayWorld))
+	if (!World || (McpHandlerUtils::IsPlaySessionRunning()))
 	{
 		Subsystem.SendAutomationError(Socket, RequestId, TEXT("allocate_budgets edits the editor's level: load one, and stop Play first."), TEXT("NO_WORLD"));
 		return false;

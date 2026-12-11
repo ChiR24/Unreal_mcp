@@ -19,6 +19,7 @@
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpSwarm
 {
@@ -156,7 +157,7 @@ bool Read(const FString& Dir, FShelf& Out)
 
 FString LevelKey()
 {
-	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	UWorld* World = McpHandlerUtils::GetEditorWorldUnheld();
 	return World ? World->GetOutermost()->GetName() : FString(TEXT("none"));
 }
 

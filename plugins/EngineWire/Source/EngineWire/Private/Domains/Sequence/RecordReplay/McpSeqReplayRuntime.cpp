@@ -32,8 +32,9 @@ UWorld* GetRuntimeWorld()
 {
     if (!GEngine) return nullptr;
     UWorld* GameWorld = nullptr;
-    for (const FWorldContext& Context : GEngine->GetWorldContexts())
+    for (const FWorldContext* ContextHeld : McpHandlerUtils::GetEngineWorldContexts())
     {
+        const FWorldContext& Context = *ContextHeld;
         UWorld* World = Context.World();
         if (!World) continue;
         if (Context.WorldType == EWorldType::PIE) return World;

@@ -54,7 +54,7 @@ bool HandleVerifyNDisplayConfig(UEngineWireSubsystem& Bridge, const FString& Req
 {
 	const FString Path = GetJsonStringField(Payload, TEXT("assetPath"));
 	const FString ActorName = GetJsonStringField(Payload, TEXT("actorName"));
-	UWorld* World = GEditor ? (GEditor->PlayWorld ? GEditor->PlayWorld.Get() : GEditor->GetEditorWorldContext().World()) : nullptr;
+	UWorld* World = GEditor ? (McpHandlerUtils::IsPlaySessionRunning() ? McpHandlerUtils::GetPlayWorld() : McpHandlerUtils::GetEditorWorld()) : nullptr;
 	const ADisplayClusterRootActor* Actor = ActorName.IsEmpty() ? nullptr : Cast<ADisplayClusterRootActor>(FindActorByNameInWorldForMcp(World, ActorName, false));
 	UDisplayClusterBlueprint* Blueprint = Path.IsEmpty() ? nullptr : Cast<UDisplayClusterBlueprint>(McpHandlerUtils::ResolveObjectFromPath(Path));
 	const UDisplayClusterConfigurationData* Config = Actor ? Actor->GetConfigData() : Blueprint ? Blueprint->GetOrLoadConfig() : nullptr;

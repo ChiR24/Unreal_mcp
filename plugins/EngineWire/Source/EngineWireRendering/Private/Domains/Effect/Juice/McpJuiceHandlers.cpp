@@ -58,7 +58,7 @@ bool HandleJuice(const FEffectActionContext &Context) {
     Context.SendError(TEXT("No editor world"), TEXT("EDITOR_NOT_READY"));
     return true;
   }
-  if (GEditor && GEditor->PlayWorld) {
+  if (McpHandlerUtils::IsPlaySessionRunning()) {
     Context.SendError(TEXT("Play is running: stop it first (the probe runs in the editor's level)"), TEXT("PIE_ACTIVE"));
     return true;
   }

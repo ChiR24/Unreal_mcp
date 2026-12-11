@@ -80,7 +80,7 @@ void Fail(FRun& Run, const FString& Message, const TCHAR* Code)
 	{
 		GEditor->CancelRequestPlaySession();
 	}
-	else if (GEditor->PlayWorld)
+	else if (McpHandlerUtils::IsPlaySessionRunning())
 	{
 		GEditor->RequestEndPlayMap();
 	}
@@ -190,7 +190,7 @@ void Answer(FRun& Run)
 // One editor frame of the run; false once it has answered.
 bool Step(FRun& Run, bool bCancelled)
 {
-	UWorld* World = GEditor->PlayWorld.Get();
+	UWorld* World = McpHandlerUtils::GetPlayWorld();
 	const double Real = FPlatformTime::Seconds() - Run.StartReal;
 	if (bCancelled && Run.Phase != EPhase::Ending)
 	{
@@ -259,8 +259,8 @@ UChaosCacheCollection* CollectionAt(const FString& Path, FString& Error)
 
 bool HandleRecordSimCache(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
-	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
-	if (!World || GEditor->PlayWorld || GEditor->IsPlaySessionRequestQueued() || GRecording)
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
+	if (!World || McpHandlerUtils::IsPlaySessionRunning() || GEditor->IsPlaySessionRequestQueued() || GRecording)
 	{
 		Bridge.SendAutomationError(Socket, RequestId, TEXT("Stop Play first: the recording starts its own Play so that it begins on the first frame."), TEXT("PIE_ACTIVE"));
 		return true;
