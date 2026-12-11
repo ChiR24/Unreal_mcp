@@ -99,7 +99,7 @@ bool FCombatActionContext::HandleWeaponCore() const
             return true;
         }
         // Modify() before the write, inside a step of its own (a request opens none): an existing template changed
-        // without it has no undo entry or journal record. The step closes before the compile and the save.
+        // without it has no undo entry (the journal skips templates). The step closes before the compile and the save.
         FMcpOwnTransaction Step(FText::FromString(TEXT("Configure Weapon Mesh")));
         WeaponMesh->Modify();
         WeaponMesh->SetStaticMesh(Mesh);
