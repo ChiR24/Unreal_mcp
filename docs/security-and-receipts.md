@@ -270,6 +270,13 @@ the history (the engine names the level another caller loaded). Each caller has 
 other caller reads, ends or is kept by from opening its own. A path-restricted
 caller's restore point lists only its own steps (`stepsByOthers` says another's
 lies since) and its own content, and its rollback undoes only its own steps.
+Whether a caller is held is judged on each call, not when its point opened, so
+a settings change that holds it applies to the point it has open. A step's
+caller stays known for as long as the undo buffer holds the step. A point begun
+on an empty history still finds a reset that took its steps
+(`UNDO_HISTORY_CLEARED`). Scripts (`run_script`) run one at a time across
+callers, so one script's steps never stand in the way of another's rollback,
+and a failed script is offered for deletion only the assets its own run made.
 
 A file a caller places on disk (a report, a screenshot, a thumbnail, a snapshot,
 a heightmap, an exported object, capture passes) is resolved by

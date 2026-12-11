@@ -3,6 +3,8 @@
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "AssetRegistry/IAssetRegistry.h"
 #include "Core/Journal/McpChangeJournal.h"
+#include "Editor.h"
+#include "Editor/TransBuffer.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Modules/ModuleManager.h"
 #include "UObject/ObjectSaveContext.h"
@@ -15,7 +17,24 @@ namespace // inside the module namespace: a unity blob merges files, and these h
 constexpr int32 MaxListed = 200;
 
 TMap<FString, FCheckpoint> GPoints;
-FDelegateHandle GAddedHandle, GRemovedHandle, GSavedHandle;
+FDelegateHandle GAddedHandle, GRemovedHandle, GSavedHandle, GBufferHandle, GStateHandle;
+TWeakObjectPtr<UTransBuffer> GBuffer;
+
+int32 LiveSteps(const UTransBuffer* Trans)
+{
+    return Trans ? Trans->GetQueueLength() - Trans->GetUndoCount() : 0;
+}
+
+// Each change to the buffer: a reset empties it, so a point that saw live steps and finds none in the buffer was cleared.
+void Watch()
+{
+    const UTransBuffer* Trans = GBuffer.Get();
+    for (TPair<FString, FCheckpoint>& Each : GPoints)
+    {
+        Each.Value.bCleared |= Trans && Trans->GetQueueLength() == 0 && Each.Value.LastLive > 0;
+        Each.Value.LastLive = LiveSteps(Trans);
+    }
+}
 
 void Note(TArray<FString>& List, const FString& Path)
 {
@@ -34,9 +53,17 @@ void Unbind()
         Registry.OnAssetRemoved().Remove(GRemovedHandle);
     }
     UPackage::PackageSavedWithContextEvent.Remove(GSavedHandle);
+    if (UTransBuffer* Trans = GBuffer.Get())
+    {
+        Trans->OnUndoBufferChanged().Remove(GBufferHandle);
+        Trans->OnTransactionStateChanged().Remove(GStateHandle);
+    }
     GAddedHandle.Reset();
     GRemovedHandle.Reset();
     GSavedHandle.Reset();
+    GBufferHandle.Reset();
+    GStateHandle.Reset();
+    GBuffer.Reset();
 }
 
 // Bound while any point is open; each change is noted in every open point.
@@ -52,15 +79,17 @@ void Bind()
         // An asset the user made by hand, or the registry found on disk, arrives outside any request.
         const bool bByMcp = McpChangeJournal::InRequest();
         const FString By = bByMcp ? CallerNow() : FString();
+        const FString Request = bByMcp ? McpChangeJournal::CurrentRequest() : FString();
         for (TPair<FString, FCheckpoint>& Each : GPoints)
         {
             FCheckpoint& Point = Each.Value;
             Note(Point.Added, Path);
-            if (bByMcp && (!Point.bHeld || By == Point.Caller))
+            if (bByMcp && Path.StartsWith(TEXT("/Game/")) && Point.AddedByMcp.Num() < MaxListed && !Point.AddedByMcp.Contains(Path))
             {
-                Note(Point.AddedByMcp, Path);
+                Point.AddedByMcp.Add(Path, By);
             }
-            if (bByMcp && !Point.Run.IsEmpty() && McpChangeJournal::CurrentRequest() == Point.Run)
+            // A step of the script that answered later runs under its own id, <Run>#step<n>.
+            if (bByMcp && !Point.Run.IsEmpty() && (Request == Point.Run || Request.StartsWith(Point.Run + TEXT("#"))))
             {
                 Note(Point.AddedByRun, Path);
             }
@@ -82,6 +111,12 @@ void Bind()
                 }
             }
         });
+    if (UTransBuffer* Trans = GEditor ? Cast<UTransBuffer>(GEditor->Trans) : nullptr)
+    {
+        GBuffer = Trans;
+        GBufferHandle = Trans->OnUndoBufferChanged().AddStatic(&Watch);
+        GStateHandle = Trans->OnTransactionStateChanged().AddLambda([](const FTransactionContext&, ETransactionStateEventType) { Watch(); });
+    }
 }
 } // namespace
 
@@ -96,13 +131,30 @@ FCheckpoint* FindPoint(const FString& Caller)
     return GPoints.Find(Caller);
 }
 
-FCheckpoint& OpenPoint(const FString& Caller)
+bool HeldNow()
 {
     const FMcpCapabilityPrincipal* Active = McpCapabilityPrincipal::ActiveRequestPrincipal();
+    return Active && Active->IsPathRestricted();
+}
+
+bool OtherScriptRunning(const FString& Run)
+{
+    for (const TPair<FString, FCheckpoint>& Each : GPoints)
+    {
+        if (!Each.Value.Run.IsEmpty() && Each.Value.Run != Run)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+FCheckpoint& OpenPoint(const FString& Caller)
+{
     FCheckpoint& Point = GPoints.Add(Caller);
     Point.Caller = Caller;
-    Point.bHeld = Active && Active->IsPathRestricted();
     Bind();
+    Point.LastLive = LiveSteps(GBuffer.Get());
     return Point;
 }
 
@@ -121,9 +173,9 @@ void CloseAllPoints()
     Unbind();
 }
 
-TArray<FString> Shown(const FCheckpoint& Point, const TArray<FString>& Paths)
+TArray<FString> Shown(const TArray<FString>& Paths)
 {
-    return Point.bHeld ? Paths.FilterByPredicate([](const FString& Path) { return McpCapabilityPrincipal::ActiveRequestPermitsPath(Path); })
-                       : Paths;
+    return HeldNow() ? Paths.FilterByPredicate([](const FString& Path) { return McpCapabilityPrincipal::ActiveRequestPermitsPath(Path); })
+                     : Paths;
 }
 } // namespace McpEditorCheckpoint

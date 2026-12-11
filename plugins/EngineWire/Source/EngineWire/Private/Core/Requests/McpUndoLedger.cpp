@@ -26,10 +26,11 @@ TArray<FStep> GSteps;
 FGuid GTopAtBegin; // the live step on top when the request began; gone afterwards = the history was cleared
 TWeakObjectPtr<UTransBuffer> GBound;
 FDelegateHandle GStateHandle;
-// Every step a request through this server left, this editor session, which request left it and whose call that was:
-// what a restore point may undo (a script's own point, only that script's; a caller held to paths, only its own).
-constexpr int32 MaxOwned = 4096; // the plugin-side cap of the execute idempotency ledger
-TArray<FGuid> GOwned;            // oldest first, so the cap drops the oldest
+// Every step a request through this server left that the buffer still holds (to undo or to redo), which request left it
+// and whose call that was: what a restore point may undo (a script's own point, only that script's; a caller held to
+// paths, only its own). A step leaves with its entry once the buffer drops it (a reset, its memory cap, a discarded redo).
+constexpr int32 PruneOwnersAt = 4096;
+int32 GPruneAt = PruneOwnersAt;
 TMap<FGuid, TPair<FString, FString>> GOwners; // the request (Key), and its caller (Value)
 TFunction<void()> GHeld; // the request's reply, sent inside its handler's open transaction, waiting for it to close
 bool GFlushing = false;
@@ -84,13 +85,7 @@ void OnTransactionState(const FTransactionContext& Context, const ETransactionSt
 
 bool InBuffer(const UTransBuffer& Trans, const FGuid& Id)
 {
-    for (int32 Index = Trans.GetQueueLength() - 1; Index >= 0; --Index)
-    {
-        if (IdAt(Trans, Index) == Id)
-        {
-            return true;
-        }
-    }
+    for (int32 Index = Trans.GetQueueLength() - 1; Index >= 0; --Index) if (IdAt(Trans, Index) == Id) return true;
     return false;
 }
 
@@ -159,16 +154,14 @@ void End()
         Trans->OnTransactionStateChanged().Remove(GStateHandle);
         for (const FStep& Step : GSteps)
         {
-            if (!Step.bDropped && !GOwners.Contains(Step.Id))
-            {
-                GOwned.Add(Step.Id);
-                GOwners.Add(Step.Id, {GRequestId, GCaller});
-                if (GOwned.Num() > MaxOwned)
-                {
-                    GOwners.Remove(GOwned[0]);
-                    GOwned.RemoveAt(0);
-                }
-            }
+            if (!Step.bDropped) GOwners.FindOrAdd(Step.Id, {GRequestId, GCaller}); // the first request to leave it keeps it
+        }
+        if (GOwners.Num() > GPruneAt)
+        {
+            TSet<FGuid> Held;
+            for (int32 Index = 0; Index < Trans->GetQueueLength(); ++Index) Held.Add(IdAt(*Trans, Index));
+            for (auto It = GOwners.CreateIterator(); It; ++It) if (!Held.Contains(It->Key)) It.RemoveCurrent();
+            GPruneAt = FMath::Max(PruneOwnersAt, GOwners.Num() * 2); // a buffer holding more of them is read only as it doubles
         }
     }
     GStateHandle.Reset();

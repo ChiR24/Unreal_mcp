@@ -11,7 +11,8 @@ namespace McpEditorCheckpoint
 {
 namespace // inside the module namespace: a unity blob merges files, and these helper names are common
 {
-// The live steps above the marker, newest first. False when the marker is gone: the history was cleared since.
+// The live steps above the marker, newest first. False when the history was cleared since: the marker is gone, or (a
+// point begun on an empty stack) the buffer was reset with live steps in it.
 bool StepsSince(const FCheckpoint& Point, const UTransBuffer& Trans, TArray<const FTransaction*>& Out)
 {
     for (int32 Index = Trans.GetQueueLength() - Trans.GetUndoCount() - 1; Index >= 0; --Index)
@@ -19,11 +20,11 @@ bool StepsSince(const FCheckpoint& Point, const UTransBuffer& Trans, TArray<cons
         const FTransaction* Step = Trans.GetTransaction(Index);
         if (!Step || (Point.Marker.IsValid() && Step->GetContext().TransactionId == Point.Marker))
         {
-            return true;
+            return !Point.bCleared;
         }
         Out.Add(Step);
     }
-    return !Point.Marker.IsValid();
+    return !Point.Marker.IsValid() && !Point.bCleared;
 }
 
 void Refuse(UEngineWireSubsystem* Self, TSharedPtr<FMcpBridgeWebSocket> Socket, const FString& RequestId,
@@ -56,7 +57,7 @@ void OpenCheckpoint(UEngineWireSubsystem* Self, TSharedPtr<FMcpBridgeWebSocket> 
 
 void Rollback(UEngineWireSubsystem* Self, TSharedPtr<FMcpBridgeWebSocket> Socket, const FString& RequestId,
               const FCheckpoint& Point, const TArray<const FTransaction*>& Steps, const FTransaction* Foreign,
-              const bool bIntact, const TSharedPtr<FJsonObject>& Result)
+              const bool bIntact, const bool bHeld, const TSharedPtr<FJsonObject>& Result)
 {
     if (McpHandlerUtils::IsPlaySessionRunning())
     {
@@ -70,7 +71,7 @@ void Rollback(UEngineWireSubsystem* Self, TSharedPtr<FMcpBridgeWebSocket> Socket
                     "undo cannot reach it. Nothing was undone."), Result);
         return;
     }
-    if (Foreign && Point.bHeld && StepAccess(Foreign) == EStepAccess::NotCallers)
+    if (Foreign && bHeld && StepAccess(Foreign) == EStepAccess::NotCallers)
     {
         // Another caller's step, or the user's: a caller held to paths is told it is there, and nothing of it.
         Refuse(Self, Socket, RequestId, TEXT("USER_STEP_SINCE_RESTORE_POINT"),
@@ -89,11 +90,15 @@ void Rollback(UEngineWireSubsystem* Self, TSharedPtr<FMcpBridgeWebSocket> Socket
     }
     for (const FTransaction* Step : Steps)
     {
-        if (int32 Outside = 0; StepAccess(Step, &Outside) == EStepAccess::Outside)
+        // Judged for the caller as it is now: none of its steps is another's, and none changes what lies outside its paths.
+        int32 Outside = 0;
+        const EStepAccess Access = StepAccess(Step, &Outside);
+        if (Access != EStepAccess::Allowed)
         {
-            Refuse(Self, Socket, RequestId, TEXT("PATH_NOT_PERMITTED"),
-                   FString::Printf(TEXT("'%s' changes %d object(s) outside your allowed paths. Nothing was undone."),
-                                   *Step->GetContext().Title.ToString(), Outside), Result);
+            Refuse(Self, Socket, RequestId, Access == EStepAccess::NotCallers ? TEXT("USER_STEP_SINCE_RESTORE_POINT") : TEXT("PATH_NOT_PERMITTED"),
+                   Access == EStepAccess::NotCallers ? FString(TEXT("A step this caller did not make lies since the restore point. Nothing was undone."))
+                   : FString::Printf(TEXT("'%s' changes %d object(s) outside your allowed paths. Nothing was undone."), *Step->GetContext().Title.ToString(), Outside),
+                   Result);
             return;
         }
     }
@@ -136,9 +141,12 @@ bool Handle(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedP
         return true;
     }
     const FString Caller = CallerNow();
+    const bool bHeld = HeldNow();
     FCheckpoint* Point = FindPoint(Caller);
-    // A script waiting on a step that answers later keeps its own point open until it answers: no other call takes it.
-    if (Point && !Point->Run.IsEmpty() && Point->Run != Run && Op != TEXT("status"))
+    // A script waiting on a step that answers later keeps its own point open until it answers: no other call takes it,
+    // and no other script (any caller's) begins, since its steps in the one history would stand in the way of that rollback.
+    if ((Point && !Point->Run.IsEmpty() && Point->Run != Run && Op != TEXT("status")) ||
+        (Op == TEXT("begin") && !Run.IsEmpty() && OtherScriptRunning(Run)))
     {
         Refuse(Self, Socket, RequestId, TEXT("RESTORE_POINT_OPEN"), TEXT("A script is running under a restore point of its own "
                "(it waits on a step that answers later): send this again once that script has answered."));
@@ -177,7 +185,7 @@ bool Handle(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedP
     {
         const FGuid Id = Step->GetContext().TransactionId;
         // A held caller's list holds its own steps only: of another's it learns that one is there (stepsByOthers).
-        const bool bNotMine = Point->bHeld && StepAccess(Step) == EStepAccess::NotCallers;
+        const bool bNotMine = bHeld && StepAccess(Step) == EStepAccess::NotCallers;
         bOthers |= bNotMine;
         if (!bNotMine)
         {
@@ -190,18 +198,27 @@ bool Handle(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedP
         Foreign = (Foreign || (!bNotMine && McpUndoLedger::IsStepOf(Id, Point->Run))) ? Foreign : Step;
     }
     Result->SetArrayField(TEXT("steps"), Rows);
-    if (Point->bHeld)
+    if (bHeld)
     {
         Result->SetBoolField(TEXT("stepsByOthers"), bOthers);
     }
     Result->SetBoolField(TEXT("historyIntact"), bIntact);
-    Result->SetArrayField(TEXT("assetsCreated"), McpHandlerUtils::ToJsonStringArray(Shown(*Point, Point->Added)));
-    Result->SetArrayField(TEXT("assetsRemoved"), McpHandlerUtils::ToJsonStringArray(Shown(*Point, Point->Removed)));
-    Result->SetArrayField(TEXT("packagesSaved"), McpHandlerUtils::ToJsonStringArray(Shown(*Point, Point->Saved)));
+    Result->SetArrayField(TEXT("assetsCreated"), McpHandlerUtils::ToJsonStringArray(Shown(Point->Added)));
+    Result->SetArrayField(TEXT("assetsRemoved"), McpHandlerUtils::ToJsonStringArray(Shown(Point->Removed)));
+    Result->SetArrayField(TEXT("packagesSaved"), McpHandlerUtils::ToJsonStringArray(Shown(Point->Saved)));
     // Undo deletes no asset: the call that removes what calls through this server created since, ready to send (it asks
-    // for consent). Only theirs: an asset the user made is listed in assetsCreated and never offered for deletion.
+    // for consent). Only theirs: an asset the user made is listed in assetsCreated and never offered for deletion. A held
+    // caller is offered only what its own calls made; a script, only what its own run made (never another script's).
+    TArray<FString> Made;
+    for (const TPair<FString, FString>& Each : Point->AddedByMcp)
+    {
+        if (!bHeld || Each.Value == Caller)
+        {
+            Made.Add(Each.Key);
+        }
+    }
     const TArray<FString>& Removed = Point->Removed;
-    const TArray<FString> Created = Shown(*Point, Point->AddedByMcp).FilterByPredicate([&Removed](const FString& Path) { return !Removed.Contains(Path); });
+    const TArray<FString> Created = Shown(Point->Run.IsEmpty() ? Made : Point->AddedByRun).FilterByPredicate([&Removed](const FString& Path) { return !Removed.Contains(Path); });
     if (Created.Num() > 0)
     {
         TSharedPtr<FJsonObject> Params = MakeShared<FJsonObject>();
@@ -218,7 +235,7 @@ bool Handle(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedP
     }
     if (Op == TEXT("rollback"))
     {
-        Rollback(Self, Socket, RequestId, *Point, Steps, Foreign, bIntact, Result);
+        Rollback(Self, Socket, RequestId, *Point, Steps, Foreign, bIntact, bHeld, Result);
         return true;
     }
     Self->SendAutomationResponse(Socket, RequestId, true,
