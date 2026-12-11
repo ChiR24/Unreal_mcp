@@ -39,6 +39,14 @@ int32 ApplyInteractionVars(UBlueprint* Blueprint, std::initializer_list<FInterac
     }
     McpSafeCompileBlueprint(Blueprint);
     UObject* CDO = Blueprint->GeneratedClass ? Blueprint->GeneratedClass->GetDefaultObject() : nullptr;
+    // The configure_* actions write an existing Blueprint's defaults here: Modify() before the writes, in a step of
+    // their own after the compile (a request opens none), gives them an undo entry and a change-journal record, which
+    // bare reflected writes never produced.
+    FMcpOwnTransaction Step(FText::FromString(TEXT("Set Interaction Defaults")));
+    if (CDO)
+    {
+        CDO->Modify();
+    }
     int32 NotApplied = 0;
     for (const FInteractionVar& Var : Vars)
     {
@@ -63,6 +71,9 @@ void ConfigureInteractionShape(UObject* Template, float Size)
     {
         return;
     }
+    // configure_interaction_trace reshapes an existing template: Modify() first, inside the caller's open step, so the
+    // edit can be undone and is journaled.
+    Shape->Modify();
     if (USphereComponent* Sphere = Cast<USphereComponent>(Shape))
     {
         Sphere->SetSphereRadius(Size);

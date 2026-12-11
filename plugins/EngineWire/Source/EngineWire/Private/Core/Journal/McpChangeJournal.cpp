@@ -22,6 +22,7 @@ namespace
 {
 constexpr int32 MaxJournalEntries = 4096;
 constexpr int32 MaxJournalProperties = 8;
+constexpr int32 MaxRequestTouchRecords = 1024;
 
 FDelegateHandle GModifiedHandle;
 FDelegateHandle GPropertyHandle;
@@ -241,6 +242,17 @@ FJournalEntry& Touch(int32 Index, uint8 Event)
     {
         NoteCaller(Entry, State.Action);
     }
+    if (By == JournalByMcp && State.RequestDepth > 0)
+    {
+        if (State.RequestEvents.Num() >= MaxRequestTouchRecords && !State.RequestEvents.Contains(State.RequestId))
+        {
+            State.RequestEvents.Reset(); // records of requests that never replied
+        }
+        FRequestRow& Row = State.RequestEvents.FindOrAdd(State.RequestId).FindOrAdd(Entry.Path);
+        Row.Actor = Entry.Actor;
+        Row.bActor = Entry.bActor;
+        Row.Events |= Event;
+    }
     return Entry;
 }
 
@@ -284,27 +296,6 @@ void UnbindObjectEvents()
     {
         GEngine->OnLevelActorAdded().Remove(GActorAddedHandle);
         GEngine->OnLevelActorDeleted().Remove(GActorDeletedHandle);
-    }
-}
-
-void BeginRequest(const FString& RequestId, const FString& Action)
-{
-    FJournalState& State = JournalState();
-    if (State.RequestDepth++ == 0)
-    {
-        State.RequestId = RequestId;
-        State.Action = Action;
-        State.WarnUntil = State.Seq;
-    }
-}
-
-void EndRequest()
-{
-    FJournalState& State = JournalState();
-    if (State.RequestDepth > 0 && --State.RequestDepth == 0)
-    {
-        State.RequestId.Reset();
-        State.Action.Reset();
     }
 }
 } // namespace McpChangeJournal

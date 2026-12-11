@@ -1,4 +1,5 @@
 #include "MCP/Transport/McpNativeTransportPrivate.h"
+#include "Core/Journal/McpChangeJournal.h"
 #include "Domains/Scripts/McpRecipeInduce.h"
 #include "MCP/Execute/Guidance/McpAssetNotFoundGuidance.h"
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
@@ -6,6 +7,7 @@
 #include "MCP/Ledger/McpReceiptLedger.h"
 #include "MCP/Protocol/McpJsonRpcReplyCompaction.h"
 #include "MCP/Protocol/McpModernRequest.h"
+#include "Misc/ScopeExit.h"
 
 namespace
 {
@@ -77,7 +79,7 @@ void AddHandlerNextCall(const TSharedPtr<FJsonObject>& Receipt, const TSharedPtr
 
 bool FMcpNativeTransport::CompletePendingRequest(
 	const FString& RequestId, bool bSuccess, const FString& Message,
-	const TSharedPtr<FJsonObject>& Result, const FString& ErrorCode)
+	const TSharedPtr<FJsonObject>& Result, const FString& ErrorCode, TFunction<void(bool)> OnReached)
 {
 	// A request answered on the GameThread shows it alive: a handler that held it longer than the stall budget (a
 	// Play session run, a long build) must not leave the heartbeat stale, or the client's next call, sent before the
@@ -86,6 +88,9 @@ bool FMcpNativeTransport::CompletePendingRequest(
 	{
 		LastGameThreadHeartbeat.store(FPlatformTime::Seconds());
 	}
+	// Whether the reply reached the client, for OnReached: not when it ends here, else as the stream's write below tells.
+	bool bWriteTells = false;
+	ON_SCOPE_EXIT { if (OnReached && !bWriteTells) { OnReached(false); } };
 	TSharedPtr<FSSEConnection> Conn;
 	{
 		FScopeLock Lock(&SSEConnectionsMutex);
@@ -190,6 +195,9 @@ bool FMcpNativeTransport::CompletePendingRequest(
 		McpSettleIdempotency(Conn->IdempotencySlot, false, nullptr);
 	}
 	Conn->IdempotencySlot.Reset();
+	// A reply kept as its task's result (the client holds the task's id) is read later or never: its restart notice waits
+	// for the client's next live reply, and this one reports it not reached, even should it win the stream's write.
+	if (OnReached && Conn->bAnsweredRunning.load()) { McpChangeJournal::DropRestartNotice(ReportedResult); }
 	TSharedPtr<FJsonObject> ToolResult = FMcpJsonRpc::BuildToolResult(
 		bReportedSuccess, ReportedMessage, ReportedResult, ReportedErrorCode);
 	if (Conn->bModern) McpModern::StampResult(TEXT("tools/call"), ToolResult);
@@ -202,7 +210,7 @@ bool FMcpNativeTransport::CompletePendingRequest(
 			*RequestId, *Conn->ToolName, bReportedSuccess ? TEXT("true") : TEXT("false"), *ReportedMessage.Left(400));
 		// A tasks/result held open for it is answered off the game thread, like every other write here.
 		PendingAsyncWrites.fetch_add(1);
-		Async(EAsyncExecution::ThreadPool, [this, RequestId]() { SettleTaskWaiters(RequestId); PendingAsyncWrites.fetch_sub(1); });
+		IOPool.Run([this, RequestId]() { SettleTaskWaiters(RequestId); PendingAsyncWrites.fetch_sub(1); });
 	}
 	FString ResponseBody = FMcpJsonRpc::BuildResponse(Conn->JsonRpcId, ToolResult);
 
@@ -211,19 +219,21 @@ bool FMcpNativeTransport::CompletePendingRequest(
 	FString CapturedToolName = Conn->ToolName;
 	FString CapturedSessionId = Conn->SessionId;
 	bool bCapturedSuccess = bReportedSuccess;
+	bWriteTells = OnReached && !Conn->bAnsweredRunning.load() && McpChangeJournal::CarriesRestartNotice(ResponseBody); // else not reached
 	PendingAsyncWrites.fetch_add(1);
 
-	Async(EAsyncExecution::ThreadPool,
+	IOPool.Run(
 		[this, Conn, ResponseBody = MoveTemp(ResponseBody),
-		 CapturedRequestId, CapturedToolName, CapturedSessionId, bCapturedSuccess]()
+		 CapturedRequestId, CapturedToolName, CapturedSessionId, bCapturedSuccess, OnReached, bWriteTells]()
 	{
 		bool bWroteResponse = false;
+		ON_SCOPE_EXIT { if (OnReached && bWriteTells) { AsyncTask(ENamedThreads::GameThread, [OnReached, bWroteResponse]() { OnReached(bWroteResponse); }); } };
 		{
 			FScopeLock WriteLock(&Conn->WriteMutex);
 			if (!Conn->Socket)
 			{
 				PendingAsyncWrites.fetch_sub(1);
-				return;  // Already cleaned up by Shutdown
+				return;  // Already cleaned up by Shutdown, or by the answer that the call goes on as a task
 			}
 
 			// Inline SSE write — we already hold WriteMutex
@@ -295,7 +305,7 @@ void FMcpNativeTransport::SendSSEProgressUpdate(
 	FString CapturedRequestId = RequestId;
 	PendingAsyncWrites.fetch_add(1);
 
-	Async(EAsyncExecution::ThreadPool,
+	IOPool.Run(
 		[this, Conn, ProgressJson = MoveTemp(ProgressJson), CapturedRequestId,
 		 CapturedSessionId]()
 	{

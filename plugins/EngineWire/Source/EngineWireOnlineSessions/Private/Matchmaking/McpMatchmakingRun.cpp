@@ -35,15 +35,21 @@ const FName MmSession(TEXT("EngineWireMatchmakingTest"));
 int32 GMmRounds = 0; // rounds running: their instances are shut down only when none is
 
 // The round's own instances shut down once its session is gone (or after 10 s), unless another round has started.
-void ShutDownInstances(IOnlineSessionPtr Host, const TArray<FName>& Names)
+// The wait holds the host weakly: a subsystem's Shutdown ensures it is the last owner of each interface, and rounds run
+// back to back left one wait holding the host while an earlier one destroyed it.
+void ShutDownInstances(const IOnlineSessionPtr& Host, const TArray<FName>& Names)
 {
 	const double Until = FPlatformTime::Seconds() + 10.0;
-	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Host, Names, Until](float) mutable {
-		if (Host.IsValid() && Host->GetNamedSession(MmSession) && FPlatformTime::Seconds() < Until)
+	const TWeakPtr<IOnlineSession, ESPMode::ThreadSafe> WeakHost = Host;
+	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([WeakHost, Names, Until](float) {
+		if (FPlatformTime::Seconds() < Until)
 		{
-			return true;
+			const IOnlineSessionPtr Pinned = WeakHost.Pin();
+			if (Pinned.IsValid() && Pinned->GetNamedSession(MmSession))
+			{
+				return true;
+			}
 		}
-		Host.Reset();
 		FOnlineSubsystemModule* Module = FModuleManager::GetModulePtr<FOnlineSubsystemModule>(TEXT("OnlineSubsystem"));
 		for (const FName& Name : Names)
 		{
@@ -233,11 +239,15 @@ bool HandleTestMatchmaking(UEngineWireSubsystem& Bridge, const FString& RequestI
 	AskRound(Payload, Run->RoundId, Round, Settings, Run->Query);
 	TWeakObjectPtr<UEngineWireSubsystem> Owner(&Bridge);
 	Run->Finish = [Owner, Socket, RequestId](const FRound& Done) {
-		if (Owner.IsValid())
+		if (UEngineWireSubsystem* Self = Owner.Get())
 		{
-			const TSharedPtr<FJsonObject> Result = Verify(Done);
-			Owner->SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Matchmaking round on %s (%s, %d results): %s."), *Done.Subsystem,
-				Done.bFound ? TEXT("found") : TEXT("not found"), Done.Results, *Result->GetStringField(TEXT("verdict"))), Result);
+			// The round ends in an online delegate or the ticker, after the dispatch: answered inside the request's brackets
+			// again (principal, change watch, undo block, journal), which a reply sent straight from there would skip.
+			Self->RunLatentReply(RequestId, TEXT("manage_networking test_matchmaking"), [Self, Socket, RequestId, Done]() {
+				const TSharedPtr<FJsonObject> Result = Verify(Done);
+				Self->SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Matchmaking round on %s (%s, %d results): %s."), *Done.Subsystem,
+					Done.bFound ? TEXT("found") : TEXT("not found"), Done.Results, *Result->GetStringField(TEXT("verdict"))), Result);
+			});
 		}
 	};
 	Run->Deadline = FPlatformTime::Seconds() + FMath::Clamp(GetJsonNumberField(Payload, TEXT("timeoutSeconds"), 15.0), 1.0, 120.0);

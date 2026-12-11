@@ -4,6 +4,7 @@
 
 #include "Domains/BlueprintCreation/McpBPCreatePrivate.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
+#include "Foundation/McpCapabilityAuthorization.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "EngineWireSubsystem.h"
 
@@ -23,8 +24,13 @@ bool FBlueprintCreationHandlers::HandleBlueprintCreate(
   FString BlueprintPath;
   if (LocalPayload->TryGetStringField(TEXT("blueprintPath"), BlueprintPath) && !BlueprintPath.TrimStartAndEnd().IsEmpty()) {
     FString Folder, Leaf;
-    McpBlueprintCheckPath(BlueprintPath.TrimStartAndEnd())
-        .Split(TEXT("/"), &Folder, &Leaf, ESearchCase::CaseSensitive, ESearchDir::FromEnd);
+    const FString Checked = McpBlueprintCheckPath(BlueprintPath.TrimStartAndEnd());
+    if (Checked.IsEmpty()) {
+      Self->SendAutomationError(RequestingSocket, RequestId, McpPathRefusalMessage(TEXT("blueprintPath"), BlueprintPath.TrimStartAndEnd()),
+                                McpAuthorizationCodes::PathNotPermitted);
+      return true;
+    }
+    Checked.Split(TEXT("/"), &Folder, &Leaf, ESearchCase::CaseSensitive, ESearchDir::FromEnd);
     // A savePath or name that only repeats blueprintPath's own folder or name is no conflict: small models send all three.
     FString GivenFolder = SavePath.TrimStartAndEnd();
     GivenFolder.RemoveFromEnd(TEXT("/"));

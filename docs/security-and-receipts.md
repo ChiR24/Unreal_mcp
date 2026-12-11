@@ -167,7 +167,34 @@ the shared sinks ask it before they act: the asset save, level save and delete
 wrappers, the reflection target check (`McpSafeReflectionTarget::IsAddressable`,
 every object-reference hop of a property walk too), new-asset package creation,
 and the actor finders, searches and listings, which leave out what lies outside
-the prefixes. An actor counts as its level's map package. An action whose effect
+the prefixes. An actor counts as its level's map package.
+
+The socket-thread scan cannot read the editor's mounted roots, so values it
+cannot root are read again on the game thread just before the handler, or a
+script step, runs (`McpResolvedPaths`): every value under any key and every JSON
+object key, rooted as handlers root it. A path under a mount (`Game/TeamB/SM_Rock`;
+the engine's own, such as `Engine/BasicShapes/Cube`, passes as the shared rooting
+lets it), a file inside a content folder (the whole value read as one path first, spaces
+and all; a file whose name makes no package name, such as a source file with a
+space in it, judged by the content folder it sits in), export text
+(`StaticMesh'/Game/...'`), a path inside a type spec or list
+(`Object:/Game/...`), and a redirector's destination are held to the prefixes,
+refused with `PATH_NOT_PERMITTED` before anything runs. A redirector on disk
+that the asset registry has not read yet (asset discovery after the editor
+starts) is read from its file before it is judged, or refused while it cannot
+be. A relative path under `/Game` (`TeamB/SM_Rock`) may as well be a label, a
+ratio or a MIME type, so it is held where a handler reads it as content: the
+shared rooting (`McpRootedContentPath`) roots it only inside the prefixes or
+the engine's own, whether or not anything is there, and no reply turns on what
+exists outside. A bare name is judged
+where a handler resolves it: path rooting, the asset loaders, and the class,
+Blueprint, struct and enum lookups by name resolve only to content inside the
+prefixes or the engine's own, and their not-found listings and the receipt's
+`similarAssets` name nothing else. A property write that adds a reference
+outside the prefixes and the engine's own anywhere in its value (a struct's
+fields, a container element, a soft path, a redirector whose chain leads out) is put back and refused, whether the
+write succeeded or not. References are counted per slot, so a second slot taking
+an object the value already held is judged too. An action whose effect
 spreads past what it names refuses before changing anything when the spread
 leaves the prefixes (`recompile_struct` with a user of the struct elsewhere),
 and `save_all` leaves another prefix's dirty packages unsaved, counted but not

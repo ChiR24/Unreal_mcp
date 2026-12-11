@@ -14,6 +14,9 @@ bool HandleGetNodeChain(UEngineWireSubsystem* Bridge, const FString& RequestId, 
     const FString StartNodeId = McpGetFirstStringField(Payload, {TEXT("startNodeId"), TEXT("nodeId")});
     FString EndPin;
     Payload->TryGetStringField(TEXT("endPin"), EndPin);
+    if (McpRefuseNameHoldingNul(Bridge, RequestId, Socket, {{TEXT("nodeId"), StartNodeId}, {TEXT("endPin"), EndPin}})) {
+      return true;
+    }
 
     if (StartNodeId.IsEmpty()) {
       Bridge->SendAutomationError(Socket, RequestId, TEXT("Missing 'nodeId' (or 'startNodeId')."), TEXT("INVALID_ARGUMENT"));
