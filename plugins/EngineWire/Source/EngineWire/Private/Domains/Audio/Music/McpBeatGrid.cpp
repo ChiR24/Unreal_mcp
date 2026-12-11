@@ -118,7 +118,14 @@ FGrid FitGrid(const TArray<int32>& Frames, double Period, double FrameRate)
     FGrid G;
     for (const int32 F : Frames)
     {
-        G.K.Add(FMath::RoundToDouble((F - Frames[0]) / Period));
+        // Two detections that round to one beat index (closer than half a period) are one beat: the first is kept, so
+        // each index is fitted to one detection.
+        const double K = FMath::RoundToDouble((F - Frames[0]) / Period);
+        if (G.K.Num() > 0 && K <= G.K.Last())
+        {
+            continue;
+        }
+        G.K.Add(K);
         G.Y.Add(F / FrameRate);
     }
     G.P = Period / FrameRate;
@@ -204,6 +211,10 @@ FBeats Track(const TArray<float>& Mono, double SampleRate, const FOptions& Optio
     if (Onset.Num() < FMath::RoundToInt(4.0 * FrameRate))
     {
         return Out; // under four seconds: too short for a tempo
+    }
+    if (!Onset.ContainsByPredicate([](double Value) { return Value != 0.0; }))
+    {
+        return Out; // silence: no onset to find a beat in, whatever period the prior would pick
     }
     const double Period = Options.KnownBpm > 0.0 ? FrameRate * 60.0 / Options.KnownBpm : GlobalPeriod(Onset, FrameRate, Options, Out.bTriple);
     if (Period <= 0.0)

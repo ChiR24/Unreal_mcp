@@ -78,7 +78,7 @@ bool FMcpBeatTrackTest::RunTest(const FString& Parameters)
 
 // The model check on a written graph that is right, and on three that are not, each refuted with its counterexample:
 // a stem whose gain table is short (a state it never reaches), a stem latched on no clock (a request never lands), and
-// a clock period off the quantum (the loops drift).
+// a clock period off the quantum (the loops drift), and one stem whose fade is cut short.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMusicModelCheckTest, "EngineWire.Audio.Music.ModelCheck", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FMcpMusicModelCheckTest::RunTest(const FString& Parameters)
 {
@@ -156,7 +156,8 @@ bool FMcpMusicModelCheckTest::RunTest(const FString& Parameters)
 
     McpMusicCheck::FWritten Unclocked = Good;
     Unclocked.Stems[1].bLatchOnClock = false;
-    const McpMusicCheck::FRule* Never = Rule(McpMusicCheck::ModelCheck(Unclocked, Score, 480), TEXT("response"));
+    const McpMusicCheck::FChecked UnclockedChecked = McpMusicCheck::ModelCheck(Unclocked, Score, 480);
+    const McpMusicCheck::FRule* Never = Rule(UnclockedChecked, TEXT("response"));
     TestTrue(TEXT("a stem on no clock refutes response"), Never && !Never->bPass);
 
     McpMusicCheck::FWritten Drifting = Good;
@@ -164,6 +165,12 @@ bool FMcpMusicModelCheckTest::RunTest(const FString& Parameters)
     const McpMusicCheck::FChecked DriftChecked = McpMusicCheck::ModelCheck(Drifting, Score, 480);
     const McpMusicCheck::FRule* Lock = Rule(DriftChecked, TEXT("phase-lock"));
     TestTrue(TEXT("a clock 1 ms a bar slow drifts off the loops"), Lock && !Lock->bPass);
+
+    McpMusicCheck::FWritten Clipped = Good;
+    Clipped.Stems[0].FadeS = 0.1; // the other stems still fade as the score asks
+    const McpMusicCheck::FChecked ClippedChecked = McpMusicCheck::ModelCheck(Clipped, Score, 480);
+    const McpMusicCheck::FRule* Fade = Rule(ClippedChecked, TEXT("fade"));
+    TestTrue(TEXT("one stem's short fade fails the fade rule"), Fade && !Fade->bPass && Fade->Detail.Contains(TEXT("0.100")));
     return true;
 }
 #if MCP_HAS_MUSIC_GRAPH
@@ -189,6 +196,7 @@ bool FMcpMusicKeptTimingTest::RunTest(const FString& Parameters)
     McpMusicScore::FScore Score;
     Score.BeatsPerBar = 3;
     Score.QuantumBeats = 6;
+    Score.PhraseBars = 2; // as ReadQuantum reads the compile's phraseBars
     Score.SampleRate = 48000.0;
     Score.BarFrames = 72000.0; // 120 BPM in 3: a 1.5 s bar, a 3 s quantum
     McpMusicSteps::KeepTiming(*Sound, Ask(TEXT("{\"beatsPerBar\": 3, \"quantum\": \"Phrase\", \"phraseBars\": 2}")), Score);

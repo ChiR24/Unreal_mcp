@@ -1,0 +1,197 @@
+// Copyright (c) 2025 EngineWire Contributors
+
+#include "Domains/Audio/Music/Check/McpMusicCheckParts.h"
+#include "Domains/Audio/Music/McpBeatTrack.h"
+#include "Domains/Audio/Music/McpMusicCheck.h"
+#include "Domains/Audio/Music/McpMusicSteps.h"
+#include "Dom/JsonObject.h"
+#include "Misc/AutomationTest.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include <limits>
+
+#if WITH_DEV_AUTOMATION_TESTS
+namespace McpMusicReadCases
+{
+TSharedPtr<FJsonObject> Ask(const TCHAR* Json)
+{
+    TSharedPtr<FJsonObject> Out;
+    FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Out);
+    return Out;
+}
+
+// A score at 120 BPM in 4 on bar quanta (a 2 s bar, a 0.5 s crossfade), its stems four seconds of noise each (Signals
+// names each stem's noise: two stems on one seed play one signal), and the graph the compiler writes for it.
+struct FCase
+{
+    McpMusicScore::FScore Score;
+    McpMusicCheck::FWritten Written;
+};
+
+FCase Make(const TArray<int32>& Signals, const TArray<TArray<double>>& Rows)
+{
+    FCase Out;
+    Out.Score.SampleRate = 48000.0;
+    Out.Score.BarFrames = 96000.0;
+    Out.Written.bStereo = Out.Written.bHasState = Out.Written.bClockOnPlay = true;
+    Out.Written.bOneShot = false;
+    Out.Written.Clocks = 1;
+    Out.Written.PeriodS = 2.0;
+    for (int32 I = 0; I < Signals.Num(); ++I)
+    {
+        McpMusicScore::FStem Stem;
+        Stem.Path = FString::Printf(TEXT("/Game/T/Noise%d.Noise%d"), I, I);
+        Stem.Frames = Stem.LoopFrames = 192000;
+        Stem.LoopBars = 2;
+        Stem.PeakLinear = 0.5;
+        FRandomStream Noise(Signals[I]);
+        for (int32 N = 0; N < Stem.Frames; ++N)
+        {
+            Stem.Left.Add(Noise.FRandRange(-0.5f, 0.5f));
+        }
+        Stem.Right = Stem.Left;
+        Out.Score.Stems.Add(MoveTemp(Stem));
+        McpMusicCheck::FWrittenStem Written;
+        Written.WavePath = Out.Score.Stems[I].Path;
+        Written.bPlayOnPlay = Written.bLoop = Written.bMaintainSync = Written.bIndexFromState = Written.bLatchOnClock = Written.bLeft = Written.bRight = true;
+        Written.StartTimeS = Written.LoopStartS = 0.5 / 48000.0;
+        Written.LoopDurationS = 4.0;
+        Written.FadeS = 0.5;
+        for (const TArray<double>& Row : Rows)
+        {
+            Written.Gains.Add(Row[I]);
+        }
+        Out.Written.Stems.Add(Written);
+    }
+    for (int32 S = 0; S < Rows.Num(); ++S)
+    {
+        Out.Score.States.Add({FString::Printf(TEXT("S%d"), S), Rows[S]});
+    }
+    return Out;
+}
+
+// The render of Case's schedule exactly as the model plays it (no latency), audited.
+McpMusicCheck::FAudit Played(const FCase& Case)
+{
+    int32 Frames = 0;
+    const TArray<McpMusicCheck::FRequest> Requests = McpMusicCheck::Schedule(Case.Score, 480, Frames);
+    TArray<float> Left, Right;
+    Left.SetNumZeroed(Frames);
+    Right.SetNumZeroed(Frames);
+    const McpMusicCheck::FPlayback Model(Case.Written, Case.Score, 480, Requests, Left, Right);
+    TArray<float> Out;
+    Out.SetNumZeroed(Frames);
+    for (int32 N = 0; N < Frames; ++N)
+    {
+        for (int32 I = 0; I < Model.K; ++I)
+        {
+            const int32 P = Model.Position(I, N);
+            Out[N] += P == INDEX_NONE ? 0.f : float(Model.GainAt(I, N) * Case.Score.Stems[I].Left[P]);
+        }
+    }
+    return McpMusicCheck::Audit(Case.Written, Case.Score, 480, Requests, Out, Out);
+}
+
+const McpMusicCheck::FRule* Rule(const McpMusicCheck::FChecked& Checked, const TCHAR* Name)
+{
+    return Checked.Rules.FindByPredicate([&](const McpMusicCheck::FRule& Each) { return Each.Name == Name; });
+}
+} // namespace McpMusicReadCases
+
+// The timing a request names, read whole and in range or refused (never clamped): a fractional meter, a phrase of ten
+// billion bars, a crossfade as long as the quantum, a negative one, a count sent as text. The crossfade defaults to a
+// beat, or half of one on a beat quantum, so it fits before the next change.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMusicQuantumTest, "EngineWire.Audio.Music.Quantum", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpMusicQuantumTest::RunTest(const FString& Parameters)
+{
+    using McpMusicReadCases::Ask;
+    FString Error;
+    McpMusicScore::FScore Score;
+    TestTrue(TEXT("none named: 4 beats on bar quanta"), McpMusicSteps::ReadQuantum(Ask(TEXT("{}")), Score, Error) && Score.QuantumBeats == 4 && Score.FadeBeats == 1.0);
+    Score = McpMusicScore::FScore();
+    TestTrue(TEXT("a beat quantum fades over half a beat"), McpMusicSteps::ReadQuantum(Ask(TEXT("{\"quantum\": \"beat\"}")), Score, Error) && Score.FadeBeats == 0.5);
+    Score = McpMusicScore::FScore();
+    TestTrue(TEXT("phrases of 2 bars in 3"), McpMusicSteps::ReadQuantum(Ask(TEXT("{\"beatsPerBar\": 3, \"quantum\": \"phrase\", \"phraseBars\": 2}")), Score, Error) &&
+                                                 Score.QuantumBeats == 6 && Score.PhraseBars == 2);
+    const TCHAR* Refused[] = {TEXT("{\"beatsPerBar\": 3.5}"), TEXT("{\"beatsPerBar\": 17}"), TEXT("{\"beatsPerBar\": \"4\"}"),
+                              TEXT("{\"quantum\": \"phrase\", \"phraseBars\": 1e10}"), TEXT("{\"crossfadeBeats\": 4}"), TEXT("{\"crossfadeBeats\": -1}"),
+                              TEXT("{\"quantum\": \"beat\", \"crossfadeBeats\": 1}")};
+    for (const TCHAR* Json : Refused)
+    {
+        Score = McpMusicScore::FScore();
+        TestFalse(FString::Printf(TEXT("%s is refused"), Json), McpMusicSteps::ReadQuantum(Ask(Json), Score, Error));
+    }
+    return true;
+}
+
+// A proof is refused before it plays when its schedule's last change and fade end past the one render it plays, or
+// (compiling) when the crossfade does not end a block before the next change can land.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMusicProvableTest, "EngineWire.Audio.Music.Provable", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpMusicProvableTest::RunTest(const FString& Parameters)
+{
+    FString Error;
+    McpMusicReadCases::FCase Ten = McpMusicReadCases::Make({1}, {});
+    for (int32 S = 0; S < 10; ++S)
+    {
+        Ten.Score.States.Add({FString::Printf(TEXT("S%d"), S), {0.1 * S}});
+    }
+    TestTrue(TEXT("ten states on 2 s quanta fit"), McpMusicCheck::Provable(Ten.Score, 480, true, Error));
+    McpMusicReadCases::FCase Many = Ten;
+    while (Many.Score.States.Num() < 64)
+    {
+        Many.Score.States.Add({FString::Printf(TEXT("S%d"), Many.Score.States.Num()), {0.5}});
+    }
+    TestFalse(TEXT("64 states on 2 s quanta do not"), McpMusicCheck::Provable(Many.Score, 480, true, Error));
+    TestTrue(TEXT("and the refusal says what to change"), Error.Contains(TEXT("fewer states or a shorter quantum")));
+    Ten.Score.FadeBeats = 3.99; // 1.995 s, past the 1.99 s a 480-frame block leaves
+    TestFalse(TEXT("a crossfade into the last block is refused"), McpMusicCheck::Provable(Ten.Score, 480, true, Error));
+    TestTrue(TEXT("but an audit of a kept graph still plays"), McpMusicCheck::Provable(Ten.Score, 480, false, Error));
+    return true;
+}
+
+// A graph keeps time only with one clock, started by On Play, on a finite positive period, and every gain table State
+// indexes latched on it.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMusicClockDrivesTest, "EngineWire.Audio.Music.ClockDrives", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpMusicClockDrivesTest::RunTest(const FString& Parameters)
+{
+    FString Error;
+    const McpMusicReadCases::FCase Good = McpMusicReadCases::Make({1, 2}, {{1.0, 0.0}, {1.0, 1.0}});
+    TestTrue(TEXT("the compiler's graph keeps time"), McpMusicCheck::ClockDrives(Good.Written, Error));
+    McpMusicCheck::FWritten Bad = Good.Written;
+    Bad.Clocks = 0;
+    TestFalse(TEXT("no clock"), McpMusicCheck::ClockDrives(Bad, Error));
+    Bad = Good.Written;
+    Bad.bClockOnPlay = false;
+    TestFalse(TEXT("a clock nothing starts"), McpMusicCheck::ClockDrives(Bad, Error));
+    Bad = Good.Written;
+    Bad.PeriodS = std::numeric_limits<double>::quiet_NaN();
+    TestFalse(TEXT("a period that is not a number"), McpMusicCheck::ClockDrives(Bad, Error));
+    Bad = Good.Written;
+    Bad.Stems[1].bLatchOnClock = false;
+    TestFalse(TEXT("a gain table off the clock"), McpMusicCheck::ClockDrives(Bad, Error));
+    return true;
+}
+
+// The render audit on renders that play exactly as the model: a change to a state with other gains lands on its tick;
+// a change to a state with the same gains has no landing to hear and says so instead of failing; two stems that play
+// one signal leave nothing unexplained, and their gains are said not to be read. Silence has no beat.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMusicSameMixTest, "EngineWire.Audio.Music.SameMix", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpMusicSameMixTest::RunTest(const FString& Parameters)
+{
+    using McpMusicReadCases::Rule;
+    const McpMusicCheck::FAudit Moved = McpMusicReadCases::Played(McpMusicReadCases::Make({1}, {{0.2}, {0.9}}));
+    const McpMusicCheck::FRule* Landed = Rule(Moved.Checked, TEXT("transitions"));
+    TestTrue(TEXT("a change of gain lands on its tick"), Landed && Landed->bPass && Landed->Detail.Contains(TEXT("landed at the tick")));
+    const McpMusicCheck::FAudit Same = McpMusicReadCases::Played(McpMusicReadCases::Make({1}, {{0.5}, {0.5}}));
+    const McpMusicCheck::FRule* Unheard = Rule(Same.Checked, TEXT("transitions"));
+    TestTrue(TEXT("a change of state with the same gains is not scored"), Unheard && Unheard->bPass && Unheard->Detail.Contains(TEXT("no audible change to measure")));
+    const McpMusicCheck::FAudit Twin = McpMusicReadCases::Played(McpMusicReadCases::Make({1, 1}, {{0.5, 0.5}, {0.2, 0.2}}));
+    TestTrue(FString::Printf(TEXT("one signal twice is explained (%.4f left)"), Twin.ResidualShare), Twin.ResidualShare <= 0.01);
+    const McpMusicCheck::FRule* Gains = Rule(Twin.Checked, TEXT("gains"));
+    TestTrue(TEXT("and its gains are said not to be read"), Gains && Gains->Detail.Contains(TEXT("stems play one signal")));
+    TArray<float> Silence;
+    Silence.SetNumZeroed(10 * 48000);
+    TestFalse(TEXT("silence has no beat"), McpBeatTrack::Track(Silence, 48000.0).bValid);
+    return true;
+}
+#endif

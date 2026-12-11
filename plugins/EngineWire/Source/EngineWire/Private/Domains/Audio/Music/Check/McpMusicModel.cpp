@@ -81,6 +81,8 @@ FChecked ModelCheck(const FWritten& Written, const McpMusicScore::FScore& Score,
         }
         All.Add(Start);
         Seen.Add(KeyOf(Start), 0);
+        // mcp-cap: bound configurations (a score has at most 64 states, so the compiler's graph, every stem latching the
+        // requested row, has at most 64 x 65; an edited graph past this is reported not proven by both rules)
         constexpr int32 Limit = 200000;
         for (int32 Head = 0; Head < All.Num() && All.Num() < Limit; ++Head)
         {
@@ -139,7 +141,12 @@ FChecked ModelCheck(const FWritten& Written, const McpMusicScore::FScore& Score,
             ReachDetail = FString::Printf(TEXT("it starts as no state: %s at %.3f where %s has %.3f"), *StemName(Score, InitialStem), Value(InitialStem, All[0].Rows[InitialStem]),
                                           *StateName(Score, Score.Initial), Wanted(Score.Initial, InitialStem));
         }
-        if (Missing.Num())
+        if (!bComplete)
+        {
+            // A state not yet met may lie past the search, so an unfinished search proves neither way.
+            ReachDetail += (ReachDetail.IsEmpty() ? TEXT("") : TEXT("; ")) + FString::Printf(TEXT("the configurations outgrew the search (%d explored); not proven"), All.Num());
+        }
+        else if (Missing.Num())
         {
             ReachDetail += (ReachDetail.IsEmpty() ? TEXT("") : TEXT("; ")) + FString::Printf(TEXT("no sequence of requests and ticks reaches %s"), *FString::Join(Missing, TEXT(", ")));
         }
@@ -166,7 +173,7 @@ FChecked ModelCheck(const FWritten& Written, const McpMusicScore::FScore& Score,
         if (BadConfig == INDEX_NONE)
         {
             Out.Add(TEXT("response"), bComplete, bComplete ? FString::Printf(TEXT("from every one of the %d reachable configurations, every request is the whole mix of its state at the next tick"), All.Num())
-                                                           : TEXT("the configurations outgrew the search; not proven"));
+                                                           : FString::Printf(TEXT("the configurations outgrew the search (%d explored); not proven"), All.Num()));
         }
         else
         {

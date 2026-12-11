@@ -116,14 +116,21 @@ void CheckTiming(const FWritten& Written, const McpMusicScore::FScore& Score, in
                                : FString::Join(Off, TEXT("; ")));
     }
     {
-        double Longest = 0.0;
-        for (const FWrittenStem& Stem : Written.Stems)
-        {
-            Longest = FMath::Max(Longest, Stem.FadeS);
-        }
+        // Every stem's own fade: one stem cut short or drawn out against the score is a wrong crossfade even when another
+        // stem fades as written.
         const double Room = (Quantum - BlockFrames) / SR;
-        Out.Add(TEXT("fade"), Longest >= 0.0 && Longest <= Room + 1e-6 && FMath::Abs(Longest - Score.FadeSeconds()) <= 1e-4,
-                FString::Printf(TEXT("crossfade %.3f s (the score's %.3f s); it ends before the next possible change %.3f s later"), Longest, Score.FadeSeconds(), Room));
+        TArray<FString> Off;
+        for (int32 I = 0; I < K; ++I)
+        {
+            const double Fade = Written.Stems[I].FadeS;
+            if (!(Fade >= 0.0 && Fade <= Room + 1e-6 && FMath::Abs(Fade - Score.FadeSeconds()) <= 1e-4))
+            {
+                Off.Add(FString::Printf(TEXT("%s fades over %.3f s"), *StemName(Score, I), Fade));
+            }
+        }
+        const FString Each = Off.Num() ? FString::Join(Off, TEXT(", ")) : TEXT("every stem crossfades over it");
+        Out.Add(TEXT("fade"), Off.Num() == 0 && Score.FadeSeconds() <= Room + 1e-6,
+                FString::Printf(TEXT("the score's crossfade %.3f s, to end before the next possible change %.3f s later: %s"), Score.FadeSeconds(), Room, *Each));
     }
     {
         double Worst = 0.0;

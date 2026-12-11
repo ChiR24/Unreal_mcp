@@ -5,52 +5,6 @@
 
 namespace McpMusicCheck
 {
-FPlayback::FPlayback(const FWritten& InWritten, const McpMusicScore::FScore& InScore, int32 InBlockFrames, const TArray<FRequest>& Requests, const TArray<float>& InLeft,
-                     const TArray<float>& InRight)
-    : Written(InWritten), Score(InScore), Left(InLeft), Right(InRight), BlockFrames(InBlockFrames)
-{
-    K = FMath::Min(Written.Stems.Num(), Score.Stems.Num());
-    Frames = FMath::Min(Left.Num(), Right.Num());
-    SR = Score.SampleRate;
-    Blocks = Frames / FMath::Max(1, BlockFrames);
-    for (int32 I = 0; I < K; ++I)
-    {
-        Loops.Add(EngineLoop(Written.Stems[I], Score.Stems[I].Frames, SR));
-    }
-    if (K > 0 && Blocks > 0)
-    {
-        Predicted = PredictBlocks(Written, BlockFrames, SR, Requests, Frames);
-    }
-}
-
-int32 FPlayback::Position(int32 I, int32 N) const
-{
-    if (N < 0)
-    {
-        return INDEX_NONE;
-    }
-    if (Score.Stems[I].bAsPlayed)
-    {
-        return N < Score.Stems[I].Left.Num() ? N : INDEX_NONE;
-    }
-    const FLoopFrames& L = Loops[I];
-    int64 P = int64(L.Start) + N;
-    if (P >= L.LoopEnd)
-    {
-        const int64 Length = FMath::Max(1, L.LoopEnd - L.LoopStart);
-        P = L.LoopStart + (P - L.LoopStart) % Length;
-    }
-    return int32(P);
-}
-
-double FPlayback::GainAt(int32 I, int32 N) const
-{
-    N = FMath::Clamp(N, 0, Blocks * BlockFrames - 1);
-    const int32 B = N / BlockFrames, M = N % BlockFrames;
-    const double Prev = B > 0 ? Predicted[I][B - 1] : Predicted[I][0];
-    return Prev + (Predicted[I][FMath::Min(B, Blocks - 1)] - Prev) * double(M) / BlockFrames;
-}
-
 namespace
 {
 // The latency: the lag (within a few blocks) at which the predicted mix best matches a second of the output where the
@@ -96,6 +50,24 @@ struct FLandings
     bool bAll = false;
 };
 
+// Whether the model moves any stem's gain at the tick's block: a fade that starts there moves the gain in that block, so
+// gains equal from the block before to the block after mean the request changed nothing audible.
+bool MovesMix(const FPlayback& Play, int32 TickBlock)
+{
+    const int32 From = FMath::Clamp(TickBlock - 1, 0, Play.Blocks - 1), To = FMath::Clamp(TickBlock + 1, From, Play.Blocks - 1);
+    for (int32 I = 0; I < Play.K; ++I)
+    {
+        for (int32 B = From + 1; B <= To; ++B)
+        {
+            if (!FMath::IsNearlyEqual(Play.Predicted[I][B], Play.Predicted[I][From], 1e-9))
+            {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 // Where each change landed: the model's gains moved by whole blocks, the shift that best explains the output from just
 // before the tick to the fade's end.
 FLandings Land(const FPlayback& Play, const TArray<FRequest>& Requests, int32 PerWindow)
@@ -122,6 +94,12 @@ FLandings Land(const FPlayback& Play, const TArray<FRequest>& Requests, int32 Pe
             // A change the render ends before is not heard, so it is not proven to land.
             Out.bAll = false;
             Out.Details.Add(FString::Printf(TEXT("%s asked at %.3f s lands after the %.1f s render: not heard"), *StateName(Score, Request.State), Request.Frame / SR, Frames / SR));
+            continue;
+        }
+        if (!MovesMix(Play, Tick / BlockFrames))
+        {
+            // Every landing predicts the same output, so there is no timing to read: say so rather than score a shift.
+            Out.Details.Add(FString::Printf(TEXT("%s asked at %.3f s changes no stem's gain: no audible change to measure"), *StateName(Score, Request.State), Request.Frame / SR));
             continue;
         }
         const int32 TickWindow = Tick / BlockFrames / PerWindow;
@@ -250,8 +228,10 @@ FAudit Audit(const FWritten& Written, const McpMusicScore::FScore& Score, int32 
     C.Add(TEXT("latency"), FMath::Abs(Lag) <= BlockFrames, FMath::Abs(Lag) <= BlockFrames ? FString::Printf(TEXT("the stems play from the first block (lag %d frames)"), Lag)
                                                                                        : FString::Printf(TEXT("the stems lag the graph by %d frames (%.1f ms)"), Lag, 1000.0 * Lag / SR));
     C.Add(TEXT("transitions"), Landings.bAll, Landings.Details.Num() ? FString::Join(Landings.Details, TEXT("; ")) : TEXT("no state change in the score to play"));
-    C.Add(TEXT("gains"), Gains.Rms <= 0.02, FString::Printf(TEXT("the stems' gains, window by window (%d blocks), %.4f RMS from the model (precision weighted); worst read to 0.01: %.3f, %s at %.2f s"),
-                                                         Gains.PerWindow, Gains.Rms, Gains.Worst, *StemName(Score, Gains.WorstStem), Gains.WorstAtS));
+    const FString Aliased = Gains.Aliased ? FString::Printf(TEXT("; in %d of %d windows stems play one signal, so their gains there are not read"), Gains.Aliased, Gains.Windows)
+                                          : FString();
+    C.Add(TEXT("gains"), Gains.Rms <= 0.02, FString::Printf(TEXT("the stems' gains, window by window (%d blocks), %.4f RMS from the model (precision weighted); worst read to 0.01: %.3f, %s at %.2f s%s"),
+                                                         Gains.PerWindow, Gains.Rms, Gains.Worst, *StemName(Score, Gains.WorstStem), Gains.WorstAtS, *Aliased));
     C.Add(TEXT("residual"), Out.ResidualShare <= 0.01, FString::Printf(TEXT("the stems at their loop positions explain all but %.4f%% of the output's energy over %.1f s, across %d loop seams"),
                                                                        100.0 * Out.ResidualShare, Frames / SR, Seams));
     C.Add(TEXT("tempo"), Tempo.Error <= 0.001 && Tempo.PhaseMs <= 5.0,

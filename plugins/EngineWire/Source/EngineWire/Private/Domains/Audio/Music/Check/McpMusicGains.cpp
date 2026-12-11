@@ -4,6 +4,104 @@
 
 namespace McpMusicCheck
 {
+FPlayback::FPlayback(const FWritten& InWritten, const McpMusicScore::FScore& InScore, int32 InBlockFrames, const TArray<FRequest>& Requests, const TArray<float>& InLeft,
+                     const TArray<float>& InRight)
+    : Written(InWritten), Score(InScore), Left(InLeft), Right(InRight), BlockFrames(InBlockFrames)
+{
+    K = FMath::Min(Written.Stems.Num(), Score.Stems.Num());
+    Frames = FMath::Min(Left.Num(), Right.Num());
+    SR = Score.SampleRate;
+    Blocks = Frames / FMath::Max(1, BlockFrames);
+    for (int32 I = 0; I < K; ++I)
+    {
+        Loops.Add(EngineLoop(Written.Stems[I], Score.Stems[I].Frames, SR));
+    }
+    if (K > 0 && Blocks > 0)
+    {
+        Predicted = PredictBlocks(Written, BlockFrames, SR, Requests, Frames);
+    }
+}
+
+int32 FPlayback::Position(int32 I, int32 N) const
+{
+    if (N < 0)
+    {
+        return INDEX_NONE;
+    }
+    if (Score.Stems[I].bAsPlayed)
+    {
+        return N < Score.Stems[I].Left.Num() ? N : INDEX_NONE;
+    }
+    const FLoopFrames& L = Loops[I];
+    int64 P = int64(L.Start) + N;
+    if (P >= L.LoopEnd)
+    {
+        const int64 Length = FMath::Max(1, L.LoopEnd - L.LoopStart);
+        P = L.LoopStart + (P - L.LoopStart) % Length;
+    }
+    return int32(P);
+}
+
+double FPlayback::GainAt(int32 I, int32 N) const
+{
+    N = FMath::Clamp(N, 0, Blocks * BlockFrames - 1);
+    const int32 B = N / BlockFrames, M = N % BlockFrames;
+    const double Prev = B > 0 ? Predicted[I][B - 1] : Predicted[I][0];
+    return Prev + (Predicted[I][FMath::Min(B, Blocks - 1)] - Prev) * double(M) / BlockFrames;
+}
+
+namespace
+{
+// The energy of a target the stems in Use explain by least squares: g.b at the normal equations' solution (Rhs is the
+// target against every active stem, Aa their Gram matrix).
+double Explained(const TArray<double>& Aa, int32 Na, const TArray<int32>& Use, const TArray<double>& Rhs)
+{
+    const int32 M = Use.Num();
+    TArray<double> Sub, B, G;
+    Sub.SetNumUninitialized(M * M);
+    B.SetNumUninitialized(M);
+    for (int32 I = 0; I < M; ++I)
+    {
+        B[I] = Rhs[Use[I]];
+        for (int32 J = 0; J < M; ++J)
+        {
+            Sub[I * M + J] = Aa[Use[I] * Na + Use[J]];
+        }
+    }
+    double Sum = 0.0;
+    if (M > 0 && Solve(Sub, B, M, G))
+    {
+        for (int32 I = 0; I < M; ++I)
+        {
+            Sum += G[I] * B[I];
+        }
+    }
+    return Sum;
+}
+
+// The stems that span a window's mix, in order: one whose signal the earlier ones already make there (two stems that
+// play the same audio) adds nothing to the fit and is left out, so the residual stays the mix's own.
+TArray<int32> Spanning(const TArray<double>& Aa, int32 Na)
+{
+    TArray<int32> Kept;
+    TArray<double> Column;
+    Column.SetNumUninitialized(Na);
+    for (int32 I = 0; I < Na; ++I)
+    {
+        for (int32 J = 0; J < Na; ++J)
+        {
+            Column[J] = Aa[J * Na + I];
+        }
+        const double Own = Aa[I * Na + I], Left = Own - Explained(Aa, Na, Kept, Column);
+        if (Left > 1e-9 * Own && Left > 1e-12)
+        {
+            Kept.Add(I);
+        }
+    }
+    return Kept;
+}
+} // namespace
+
 FGainRead ReadGains(const FPlayback& Play)
 {
     FGainRead Out;
@@ -12,6 +110,7 @@ FGainRead ReadGains(const FPlayback& Play)
     // squares reads from the model's own mix (a gain ramping inside a window reads as its stem-energy weighted mean,
     // not its plain mean); each read is weighed by its precision.
     const int32 Windows = Blocks / PerWindow;
+    Out.Windows = FMath::Max(0, Windows - 1); // the first window, before the latency is known, is not read
     TArray<TArray<double>> Measured, Weight, Expected;
     Measured.SetNum(K);
     Weight.SetNum(K);
@@ -85,6 +184,15 @@ FGainRead ReadGains(const FPlayback& Play)
             {
                 Aa[I * Na + J] = A[Active[I] * K + Active[J]];
             }
+        }
+        const TArray<int32> Kept = Spanning(Aa, Na);
+        if (Na > 0 && Kept.Num() < Na)
+        {
+            // Stems that play one signal here: the mix is fitted on the stems that span it, and no gain is read in
+            // this window, since any split of the shared signal between them fits as well.
+            ++Out.Aliased;
+            ResidualEnergy += FMath::Max(0.0, WindowEnergy - Explained(Aa, Na, Kept, Ba));
+            continue;
         }
         if (Na == 0 || !Solve(Aa, Ba, Na, X) || !Solve(Aa, Bma, Na, Xm))
         {

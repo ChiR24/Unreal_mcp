@@ -14,9 +14,11 @@
 //  - beats: C*(t) = O(t) + max over the previous beat t - tau in [t - 2p, t - p/2] of C*(t - tau) - alpha log(tau/p)^2
 //    with the paper's alpha = 680, the best final beat taken within the last period and traced back.
 // The tempo is then read to a fraction of a sample from the beats themselves, by least squares on beat index (the
-// beats sit on 4 ms frames; the line through them does not), and the bar's first beat is the beat phase whose beats
-// carry the most low-frequency onset (the bass and kick accent: a named simplification of downbeat tracking, which
-// learned trackers such as Boeck, Krebs and Widmer 2016 do from more cues).
+// beats sit on 4 ms frames; the line through them does not; each beat index is one detection), and the bar's first beat
+// is the beat phase that scores highest on two cues, each taken relative to its mean over the phases and summed: the
+// beat-synchronous spectral difference (Davies and Plumbley: chords and bass change at the bar line) and the
+// low-frequency onset (the bass and kick accent); a named simplification of downbeat tracking, which learned trackers
+// such as Boeck, Krebs and Widmer 2016 do from more cues. Music with no onset at all (silence) has no beats.
 namespace McpBeatTrack
 {
 struct FOptions
@@ -36,10 +38,11 @@ struct FBeats
     double FirstBeatS = 0.0;   // the fitted line at beat 0
     double FirstDownbeatS = 0.0;
     int32 DownbeatPhase = 0;   // of the beat index
-    double TempoBpm = 0.0;     // the autocorrelation's period, before the beats refine it
+    double TempoBpm = 0.0;     // the autocorrelation's period, before the beats refine it; the caller's KnownBpm when given
     bool bTriple = false;      // TPS3 won over TPS2
     double JitterS = 0.0;      // RMS of the beats about the fitted line
-    double DownbeatContrast = 0.0; // the best phase's low-frequency accent over the next best, 0..1
+    double DownbeatContrast = 0.0; // how far the best phase's two cues stand above the next best's, 0..1 (0 with no
+                                   // evidence on any phase, 1 with one beat a bar)
     TArray<double> Beats;      // seconds
     TArray<double> Downbeats;  // seconds
     double FrameRate = 250.0;

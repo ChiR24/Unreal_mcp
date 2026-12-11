@@ -64,6 +64,7 @@ struct FGainRead
     int32 PerWindow = 4;
     double Rms = 1.0, Worst = 0.0, WorstAtS = 0.0, ResidualShare = 1.0;
     int32 WorstStem = 0;
+    int32 Windows = 0, Aliased = 0; // the windows read, and those where stems play one signal (no gain read there)
 };
 FGainRead ReadGains(const FPlayback& Play);
 } // namespace McpMusicCheck

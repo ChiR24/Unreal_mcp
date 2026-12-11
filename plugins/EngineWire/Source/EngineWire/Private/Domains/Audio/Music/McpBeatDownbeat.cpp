@@ -85,7 +85,8 @@ void Downbeats(const TArray<double>& Mel, const TArray<double>& Low, double Fram
         }
     }
     Out.DownbeatPhase = Phase;
-    Out.DownbeatContrast = PerBar > 1 && Best > 0.0 ? FMath::Clamp((Best - FMath::Max(Second, 0.0)) / Best, 0.0, 1.0) : 1.0;
+    // One beat a bar has one phase to pick; with more, a phase stands out only on evidence (no cue on any: none).
+    Out.DownbeatContrast = PerBar <= 1 ? 1.0 : Best > 0.0 ? FMath::Clamp((Best - FMath::Max(Second, 0.0)) / Best, 0.0, 1.0) : 0.0;
     double First = Grid.A + Grid.P * Phase;
     while (First - PerBar * Grid.P >= -0.5 / FrameRate)
     {
