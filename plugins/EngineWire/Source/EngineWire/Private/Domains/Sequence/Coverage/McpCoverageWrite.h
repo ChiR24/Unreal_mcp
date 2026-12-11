@@ -34,6 +34,20 @@ FString NameTaken(UWorld& World, const FString& Prefix, int32 Needed, const TArr
 void Retire(ULevelSequence& Sequence, UMovieScene& MovieScene, AActor& Camera);
 } // namespace CoverageReplace
 
+/** compile_coverage's request and reply (McpCoverageRequest.cpp). */
+namespace CoverageHandler
+{
+constexpr int32 MaxSubjects = 4;
+constexpr int32 MaxBeats = 64;
+/** The beats, in order, within the playback range; their subjects among the scene's (all of them when not named). Empty,
+ *  or what is wrong with them. */
+FString ReadBeats(const TSharedPtr<FJsonObject>& Payload, const ULevelSequence& Sequence, const TArray<AActor*>& Subjects,
+                  TFunctionRef<AActor*(const FString&)> Find, TArray<FBeat>& Out);
+/** The reply's plan: each run's shot (camera, grammar, size, framed, beats, frames, place, lens) and the solver's figures. */
+TSharedPtr<FJsonObject> DescribePlan(const FScene& Scene, const TArray<FBeat>& Beats, const TArray<FSetup>& Setups, const TArray<FRun>& Runs,
+                                     const FCoverPlan& Plan, const TMap<int32, AActor*>& Cameras, const FFrameRate& Display);
+} // namespace CoverageHandler
+
 /** The cameras spawned (labelled Prefix_1, Prefix_2, ... in order of first use) and the cut track's sections replaced, as
  *  one undo step: an earlier run's cameras on the sequence go in it, and a write that fails part way is taken back
  *  whole (SPAWN_FAILED, CUT_TRACK_FAILED). OutCameras per setup used. */
