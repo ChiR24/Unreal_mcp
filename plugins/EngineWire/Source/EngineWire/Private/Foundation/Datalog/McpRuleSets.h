@@ -12,10 +12,10 @@ namespace McpRuleSets
 /** A fresh engine holding rule set Name, with the functors every rule set may call (@lower and @upper: a symbol in
  *  lower or upper case, the case-blind comparison Unreal's names use). False with OutError when the file is missing or
  *  does not load. */
-bool Load(const FString& Name, McpDatalog::FEngine& Out, FString& OutError);
+ENGINEWIRE_API bool Load(const FString& Name, McpDatalog::FEngine& Out, FString& OutError);
 
 /** Loads Name and derives what Facts give; false with OutError when the rule set or a fact is refused. */
-bool Run(const FString& Name, const McpDatalog::FFactSet& Facts, McpDatalog::FEngine& Out, FString& OutError);
+ENGINEWIRE_API bool Run(const FString& Name, const McpDatalog::FFactSet& Facts, McpDatalog::FEngine& Out, FString& OutError);
 
 /** Profiling (Soufflé's -p) of every run from now on: the time to copy the loaded rule set, to load the facts and to
  *  evaluate each rule, summed by rule set. Off clears what was gathered. */
@@ -24,8 +24,8 @@ void SetProfiling(bool bOn);
 FString ProfileReport();
 
 /** The rows of Relation in Out, sorted by their columns in order (numbers by value, symbols by text). */
-TArray<TArray<McpDatalog::FValue>> Sorted(const McpDatalog::FEngine& Engine, const FString& Relation);
+ENGINEWIRE_API TArray<TArray<McpDatalog::FValue>> Sorted(const McpDatalog::FEngine& Engine, const FString& Relation);
 
 /** The number in the first column of Relation's first sorted row, or Default when it has none. */
-int64 FirstNumber(const McpDatalog::FEngine& Engine, const FString& Relation, int64 Default = INDEX_NONE);
+ENGINEWIRE_API int64 FirstNumber(const McpDatalog::FEngine& Engine, const FString& Relation, int64 Default = INDEX_NONE);
 } // namespace McpRuleSets

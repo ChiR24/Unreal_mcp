@@ -32,7 +32,7 @@ struct FFact
 };
 
 /** Facts grouped by relation, the fast way to hand a program its input. */
-struct FFactSet
+struct ENGINEWIRE_API FFactSet
 {
 	/** One relation's rows, end to end. */
 	struct FRows
@@ -77,7 +77,7 @@ struct FChanges
  *  fire for these arguments). */
 using FFunctor = TFunction<bool(TArrayView<const FValue> Args, FValue& Out)>;
 
-class FEngine
+class ENGINEWIRE_API FEngine
 {
 public:
 	/** Reads Program in clingo's syntax (rules and #show lines; facts too, which hold beside every set of facts given and
