@@ -194,14 +194,14 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
         Bridge.SendAutomationError(Socket, RequestId, Error, Code);
         return true;
     }
-    // The proof: the camera as the sequence now plays it, every display frame, the subjects drifting.
-    const int64 First = FFrameRate::TransformTime(FFrameTime(Range.GetLowerBoundValue()), Ticks, Display).RoundToFrame().Value;
-    const int64 End = First + FMath::Max<int64>(1, FMath::RoundToInt64(Problem.Seconds * Display.AsDecimal()));
-    const FCheck Proof = CheckCamera(Scene, Sequence, *Camera.Actor, First, End, Request.Drift);
+    // The proof: the camera as the sequence now plays it, over each display frame its cut plays (those audit_camera_path
+    // judges), the subjects drifting.
+    const TArray<int64> Frames = PlayedFrames(Sequence, *Camera.Actor, Request.World);
+    const FCheck Proof = CheckCamera(Scene, Sequence, *Camera.Actor, Frames, Request.Drift);
     // How far the written framing strays from the asked one (keys are toric samples; Sequencer blends between them).
     double Stray = 0.0;
-    int64 StrayFrame = First;
-    for (int64 Frame = First; Frame < End; ++Frame)
+    int64 StrayFrame = Frames.Num() > 0 ? Frames[0] : 0;
+    for (const int64 Frame : Frames)
     {
         const FFrameTime Time = FFrameRate::TransformTime(FFrameTime(FFrameNumber(static_cast<int32>(Frame))), Display, Ticks);
         const FTransform View = ViewAt(Sequence, *Camera.Actor, Time);

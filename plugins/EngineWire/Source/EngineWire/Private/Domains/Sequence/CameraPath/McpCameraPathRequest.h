@@ -48,9 +48,13 @@ McpFrameShot::FLens LensAt(ULevelSequence& Sequence, AActor& Camera, FFrameTime 
 
 TSharedPtr<FJsonObject> VerdictJson(const FVerdict& Verdict);
 
-// The check of a camera between First and End (display frames, the sequence's), the subjects drifting up to Drift.
-FCheck CheckCamera(const FScene& Scene, ULevelSequence& Sequence, AActor& Camera, int64 First, int64 End, int32 Drift);
-// The same over Frames (display frames, ascending, gaps allowed), the subjects held within the first and the last.
+// The display frames the sequence plays Camera over, ascending: those of each active cut to it within the playback
+// range (not what plays between its cuts), else the whole playback range when no cut names it. A frame plays in a cut
+// when its own tick lies in it (McpAutoEdit::ShownFrom), so the frames compile proves are those audit judges.
+TArray<int64> PlayedFrames(ULevelSequence& Sequence, AActor& Camera, UWorld* World);
+
+// The check of a camera over Frames (display frames, ascending, gaps allowed), the subjects drifting up to Drift and held
+// within the first and the last.
 FCheck CheckCamera(const FScene& Scene, ULevelSequence& Sequence, AActor& Camera, const TArray<int64>& Frames, int32 Drift);
 
 // safe (proved: the search exhausted over a whole clearance model), unsafe (a failing play) or inconclusive, OutWhy then
@@ -62,6 +66,10 @@ TSharedPtr<FJsonObject> CheckJson(const FCheck& Checked, int32 Drift, const FSce
 
 // A screen position field: true when absent (Out kept) or two numbers within 0.9 of the centre.
 bool ReadScreen(const TSharedPtr<FJsonObject>& Payload, const TCHAR* Field, FVector2D& Out);
+
+// A whole-number field from Min to Max into InOut, kept when absent; false with OutError naming the field for a fraction,
+// a number out of range or no number at all (each of which the int32 reader turned into a rounded value or the default).
+bool ReadWhole(const TSharedPtr<FJsonObject>& Payload, const TCHAR* Field, int32 Min, int32 Max, int32& InOut, FString& OutError);
 
 // The keys: each sample's place, its rotation carried on from the one before so no key spins round.
 McpFlyThrough::FFlightKeys KeysOf(const FPath& Path);

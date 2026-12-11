@@ -2,6 +2,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Misc/FrameRate.h"
 #include "Misc/FrameTime.h"
 
 class AActor;
@@ -41,4 +42,12 @@ bool KeyedFloatAt(ULevelSequence& Sequence, AActor& Actor, FName Property, FFram
 
 /** The focal length a cine lens plays a keyed Value at: held to the lens's own range, as its setter holds it. */
 double PlayedFocalLength(const FCameraLensSettings& Lens, double Value);
+
+/** The first display frame that plays at or after Tick. A display frame plays in a range of ticks [L, U) when its own tick
+ *  lies in it, so the range plays the display frames ShownFrom(L) up to ShownFrom(U), the end left out: rounding instead
+ *  would take in the frame before a range that starts between two frames, or drop the last frame of one that ends so. */
+inline int64 ShownFrom(FFrameNumber Tick, const FFrameRate& Ticks, const FFrameRate& Display)
+{
+    return FFrameRate::TransformTime(FFrameTime(Tick), Ticks, Display).CeilToFrame().Value;
+}
 } // namespace McpAutoEdit

@@ -6,16 +6,12 @@
 #include "Domains/Sequence/CameraPath/McpCameraPathRequest.h"
 
 #include "Camera/CameraComponent.h"
-#include "Domains/Sequence/Cinematics/McpSeqCine.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Responses/McpResponses.h"
 #include "GameFramework/Actor.h"
 #include "HAL/PlatformTime.h"
 #include "LevelSequence.h"
 #include "MovieScene.h"
-#include "MovieSceneTimeHelpers.h"
-#include "Sections/MovieSceneCameraCutSection.h"
-#include "Tracks/MovieSceneCameraCutTrack.h"
 
 namespace McpCameraPath
 {
@@ -42,36 +38,7 @@ bool HandleAudit(UEngineWireSubsystem& Bridge, const FString& RequestId, const T
     UMovieScene* Movie = Sequence.GetMovieScene();
     const FFrameRate Ticks = Movie->GetTickResolution(), Display = Movie->GetDisplayRate();
     // The frames the camera is cut to (each of its cuts, not what plays between them), else the whole playback range.
-    TArray<TRange<FFrameNumber>> Ranges;
-    const FGuid Binding = McpSequenceCinematics::FindExistingBinding(&Sequence, Camera, Request.World);
-    if (const UMovieSceneCameraCutTrack* Cuts = Cast<UMovieSceneCameraCutTrack>(Movie->GetCameraCutTrack()))
-    {
-        for (const UMovieSceneSection* Section : Cuts->GetAllSections())
-        {
-            const UMovieSceneCameraCutSection* Cut = Cast<UMovieSceneCameraCutSection>(Section);
-            if (Cut && Cut->IsActive() && Binding.IsValid() && Cut->GetCameraBindingID().GetGuid() == Binding)
-            {
-                Ranges.Add(TRange<FFrameNumber>::Intersection(Cut->GetRange(), Movie->GetPlaybackRange()));
-            }
-        }
-    }
-    if (Ranges.IsEmpty())
-    {
-        Ranges.Add(Movie->GetPlaybackRange());
-    }
-    TSet<int64> Played;
-    for (const TRange<FFrameNumber>& Range : Ranges)
-    {
-        const bool bBounded = !Range.IsEmpty() && Range.HasLowerBound() && Range.HasUpperBound();
-        const int64 From = bBounded ? FFrameRate::TransformTime(FFrameTime(UE::MovieScene::DiscreteInclusiveLower(Range)), Ticks, Display).RoundToFrame().Value : 0;
-        const int64 To = bBounded ? FFrameRate::TransformTime(FFrameTime(UE::MovieScene::DiscreteExclusiveUpper(Range)), Ticks, Display).RoundToFrame().Value : 0;
-        for (int64 Frame = From; Frame < To; ++Frame)
-        {
-            Played.Add(Frame);
-        }
-    }
-    TArray<int64> Frames = Played.Array();
-    Frames.Sort();
+    const TArray<int64> Frames = PlayedFrames(Sequence, *Camera, Request.World);
     if (Frames.IsEmpty())
     {
         Bridge.SendAutomationError(Socket, RequestId, TEXT("The sequence plays no frames for the camera."), TEXT("INVALID_ARGUMENT"));
