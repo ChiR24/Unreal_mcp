@@ -33,7 +33,7 @@ bool IsBatchableMaterialEdit(const FString& Edit)
   static const TSet<FString> Others = {
       TEXT("connect_nodes"), TEXT("connect_material_pins"), TEXT("use_material_function"),
       TEXT("set_node_position"), TEXT("update_custom_expression"), TEXT("set_blend_mode"),
-      TEXT("set_shading_model"), TEXT("set_material_domain"), TEXT("set_two_sided"),
+      TEXT("set_shading_model"), TEXT("set_material_domain"), TEXT("set_two_sided"), TEXT("set_translucency_lighting_mode"),
       // Makes a landscape layer info asset beside the material, not a node: no layout slot, no "$id".
       TEXT("add_landscape_layer")};
   return MaterialNodeAdders().Contains(Edit) || Others.Contains(Edit);
@@ -133,7 +133,8 @@ FString DescribeUnbatchableMaterialEdit(const FString& Edit)
                          : TEXT("no material edit has that name; a step's edit is");
   return FString::Printf(TEXT("%s: a node adder (add_material_node, add_scalar_parameter, add_math_node, "
                               "add_custom_expression, ...), use_material_function, connect_nodes, set_node_position, "
-                              "update_custom_expression, set_blend_mode, set_shading_model, set_material_domain or set_two_sided"),
+                              "update_custom_expression, set_blend_mode, set_shading_model, set_material_domain, set_two_sided or "
+                              "set_translucency_lighting_mode"),
                          Why);
 }
 

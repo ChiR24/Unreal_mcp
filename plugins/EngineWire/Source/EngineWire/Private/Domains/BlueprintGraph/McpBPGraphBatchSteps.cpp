@@ -1,6 +1,7 @@
 #include "Domains/BlueprintGraph/McpBPGraphBatchSteps.h"
 
 #include "Domains/BlueprintGraph/Expression/McpBPGraphMathExpr.h"
+#include "EdGraphSchema_K2.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 
 namespace McpBlueprintGraphHandlers::GraphBatch
@@ -58,9 +59,30 @@ FString ApplyExpression(const FActionContext& Parent, const TSharedPtr<FJsonObje
     return FString();
 }
 
-// pinDefaults on a create step: {"InString": "Hi"} sets each pin on the new node
-// and reports, per pin, the literal the pin actually stored.
-FString ApplyPinDefaults(const FActionContext& Parent, const TSharedPtr<FJsonObject>& StepPayload,
+// One pin's literal; the literal it actually stored into Applied when that differs.
+FString SetOnePinDefault(const FActionContext& Parent, const TSharedPtr<FJsonObject>& Payload, const FString& Pin,
+                         const TSharedPtr<FJsonValue>& Value, const FString& StepId, const TSharedPtr<FJsonObject>& Applied)
+{
+    Payload->SetStringField(TEXT("pinName"), Pin);
+    Payload->SetField(TEXT("propertyValue"), Value);
+    FString Unused;
+    const FMcpCapturedResponse Reply = RunStep(Parent, Payload, TEXT("set_pin_default_value"), StepId + TEXT(".") + Pin, Unused);
+    if (!Reply.bSuccess)
+    {
+        return FString::Printf(TEXT("pinDefaults.%s: %s"), *Pin, *Reply.Message);
+    }
+    FString AppliedValue;
+    if (Reply.Result.IsValid() && Reply.Result->TryGetStringField(TEXT("appliedValue"), AppliedValue) && McpAppliedValueDiffers(Value, AppliedValue))
+    {
+        Applied->SetStringField(Pin, AppliedValue);
+    }
+    return FString();
+}
+
+// pinDefaults on a create step: {"InString": "Hi"} sets each pin on the new node and reports, per pin, the literal
+// the pin actually stored. A pin that is still a wildcard (Array_Set's Item before its array is wired) takes no
+// literal yet: it is set after the batch's last step, once its links have typed it.
+FString ApplyPinDefaults(const FActionContext& Parent, FBatchState& State, int32 Index, const TSharedPtr<FJsonObject>& StepPayload,
                          const TSharedPtr<FJsonObject>& Step, const FString& Guid, const FString& StepId,
                          const TSharedPtr<FJsonObject>& Entry)
 {
@@ -68,35 +90,44 @@ FString ApplyPinDefaults(const FActionContext& Parent, const TSharedPtr<FJsonObj
     if (!Step->TryGetObjectField(TEXT("pinDefaults"), Defaults)) return FString();
     // Only a pin that stored something other than its literal is named.
     TSharedPtr<FJsonObject> Applied = MakeShared<FJsonObject>();
+    const UEdGraphNode* Node = FindBatchNode(Parent.Blueprint, Guid);
     for (const auto& Pair : (*Defaults)->Values)
     {
         const FString PairKey(*Pair.Key);
-        const TSharedPtr<FJsonObject> Payload = NodeStepPayload(StepPayload, Guid);
-        Payload->SetStringField(TEXT("pinName"), PairKey);
-        Payload->SetField(TEXT("propertyValue"), Pair.Value);
-        FString Unused;
-        const FMcpCapturedResponse Reply = RunStep(Parent, Payload, TEXT("set_pin_default_value"),
-                                                   StepId + TEXT(".") + PairKey, Unused);
-        if (!Reply.bSuccess)
+        const UEdGraphPin* Pin = Node ? Node->FindPin(PairKey) : nullptr;
+        if (Pin && Pin->PinType.PinCategory == UEdGraphSchema_K2::PC_Wildcard && Index < State.LastIndex)
         {
-            return FString::Printf(TEXT("pinDefaults.%s: %s"), *PairKey, *Reply.Message);
+            State.Deferred.Add({Index, Guid, PairKey, StepId, NodeStepPayload(StepPayload, Guid), Pair.Value});
+            continue;
         }
-        FString AppliedValue;
-        if (Reply.Result.IsValid() && Reply.Result->TryGetStringField(TEXT("appliedValue"), AppliedValue) &&
-            McpAppliedValueDiffers(Pair.Value, AppliedValue))
-        {
-            Applied->SetStringField(PairKey, AppliedValue);
-        }
+        const FString Error = SetOnePinDefault(Parent, NodeStepPayload(StepPayload, Guid), PairKey, Pair.Value, StepId, Applied);
+        if (!Error.IsEmpty()) return Error;
     }
     if (Applied->Values.Num() > 0) Entry->SetObjectField(TEXT("pinDefaults"), Applied);
     return FString();
 }
+
+// After the last step: the wildcard pins' literals, each named by the step that made its node.
+FString ApplyDeferredDefaults(const FActionContext& Parent, FBatchState& State, const TSharedPtr<FJsonObject>& Entry)
+{
+    const TSharedPtr<FJsonObject> Applied = MakeShared<FJsonObject>();
+    for (const FBatchState::FDeferredDefault& D : State.Deferred)
+    {
+        const FString Error = SetOnePinDefault(Parent, D.Payload, D.Pin, D.Value, D.StepId, Applied);
+        if (!Error.IsEmpty()) return FString::Printf(TEXT("operations[%d].%s (set once the batch's links typed it)"), D.Index, *Error);
+    }
+    if (Applied->Values.Num() > 0) Entry->SetObjectField(TEXT("deferredPinDefaults"), Applied);
+    State.Deferred.Reset();
+    return FString();
+}
 } // namespace
 
-FString RunBatchStep(const FActionContext& Context, FBatchState& State,
-                     const TSharedPtr<FJsonValue>& StepValue, int32 Index,
-                     const TSharedPtr<FJsonObject>& Entry, const TSharedPtr<FJsonObject>& NodeIds,
-                     FString& OutErrorCode)
+namespace
+{
+FString RunOneBatchStep(const FActionContext& Context, FBatchState& State,
+                        const TSharedPtr<FJsonValue>& StepValue, int32 Index,
+                        const TSharedPtr<FJsonObject>& Entry, const TSharedPtr<FJsonObject>& NodeIds,
+                        FString& OutErrorCode)
 {
     OutErrorCode = TEXT("INVALID_OPERATION");
     const TSharedPtr<FJsonObject>* StepPtr = nullptr;
@@ -141,7 +172,7 @@ FString RunBatchStep(const FActionContext& Context, FBatchState& State,
     Entry->SetStringField(TEXT("pins"), Pins);
     OutErrorCode = TEXT("PIN_DEFAULT_FAILED");
     FString DefaultsError = ApplyExpression(Context, Payload, Guid, StepId, Entry, OutErrorCode);
-    DefaultsError = DefaultsError.IsEmpty() ? ApplyPinDefaults(Context, Payload, Step, Guid, StepId, Entry) : DefaultsError;
+    DefaultsError = DefaultsError.IsEmpty() ? ApplyPinDefaults(Context, State, Index, Payload, Step, Guid, StepId, Entry) : DefaultsError;
     if (!DefaultsError.IsEmpty())
     {
         // A failed step leaves nothing behind. Its node used to stay, so "the
@@ -179,6 +210,21 @@ FString RunBatchStep(const FActionContext& Context, FBatchState& State,
         }
     }
     return FString();
+}
+} // namespace
+
+FString RunBatchStep(const FActionContext& Context, FBatchState& State,
+                     const TSharedPtr<FJsonValue>& StepValue, int32 Index,
+                     const TSharedPtr<FJsonObject>& Entry, const TSharedPtr<FJsonObject>& NodeIds,
+                     FString& OutErrorCode)
+{
+    FString Error = RunOneBatchStep(Context, State, StepValue, Index, Entry, NodeIds, OutErrorCode);
+    if (Error.IsEmpty() && Index == State.LastIndex && State.Deferred.Num() > 0)
+    {
+        OutErrorCode = TEXT("PIN_DEFAULT_FAILED");
+        Error = ApplyDeferredDefaults(Context, State, Entry);
+    }
+    return Error;
 }
 
 FString DescribeUnbatchableEdit(const FString& Edit)

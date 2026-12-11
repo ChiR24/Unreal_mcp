@@ -86,7 +86,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPathGateResolvedValuesTest, "EngineWire.Pat
 // path under /Game outside the caller's paths is left to the rooting a handler reads it with (Rooting), so the stage
 // lets it pass as text whether anything is there or not: the reply is no test of what exists outside. A file on disk in
 // their content folder is refused however its path is spelled. A bare name (the resolvers' to judge) and free text
-// pass; an unrestricted caller and the folder's own team pass.
+// pass, as does the engine's own content named by a relative path; an unrestricted caller and the folder's own team pass.
 bool FMcpPathGateResolvedValuesTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
@@ -138,6 +138,11 @@ bool FMcpPathGateResolvedValuesTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("a redirector to the caller's own content"), Refusal(TEXT("objectPath"), FMcpPathGateFixture::PathOf(ToOwn)).IsEmpty());
 		TestTrue(TEXT("a relative path naming nothing"), Refusal(TEXT("name"), RelativeB + TEXT("/M_New")).IsEmpty());
 		TestTrue(TEXT("a bare name"), Refusal(TEXT("name"), TEXT("M_PathGateProbe")).IsEmpty());
+		// The engine's own content is a reference any caller may name, as handlers root it; its files on disk are not
+		// the caller's to write.
+		TestTrue(TEXT("the engine's own content by a relative path"), Refusal(TEXT("searchText"), TEXT("Engine/BasicShapes/Cube")).IsEmpty());
+		TestFalse(TEXT("a file in the engine's content folder"), Refusal(TEXT("sourcePath"),
+			FPaths::ConvertRelativePathToFull(FPaths::EngineContentDir()) + TEXT("BasicShapes/Cube.uasset")).IsEmpty());
 		TestTrue(TEXT("free text and a MIME type"), Refusal(TEXT("note"), TEXT("a rock, image/png")).IsEmpty());
 	}
 	{

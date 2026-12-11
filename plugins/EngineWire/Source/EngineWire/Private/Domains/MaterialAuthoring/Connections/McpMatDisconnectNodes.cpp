@@ -10,6 +10,9 @@ bool HandleDisconnectNodes(UEngineWireSubsystem* Bridge, const FString& RequestI
     FString NodeId, PinName;
     Payload->TryGetStringField(TEXT("nodeId"), NodeId);
     Payload->TryGetStringField(TEXT("pinName"), PinName);
+    if (McpRefuseNameHoldingNul(Bridge, RequestId, Socket, {{TEXT("nodeId"), NodeId}, {TEXT("pinName"), PinName}})) {
+      return true;
+    }
 
     // Every miss below used to answer "Disconnect operation completed." with nothing unplugged.
     // Disconnect from main / output node
