@@ -70,10 +70,20 @@ TSharedPtr<FJsonObject> ProofJson(const FPlayed& Played);
 
 /** compile_adaptive_music (bCompile) or audit_adaptive_music once the score is planned (Resp holds the plan): the proof's
  *  renders run from the core ticker and the call answers once they are in, in its brackets. A compile proves the score
- *  written into a probe with the asset's rates, then writes the asset, checks the model on the asset read back and
- *  saves it, in its last step: a proof that cannot run leaves the asset as it was. */
+ *  written into a probe with the asset's rates, then writes the asset, checks the model on the asset read back, keeps
+ *  its timing (KeepTiming) and saves it, in its last step: a proof that cannot run leaves the asset as it was. */
 void ProveLater(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, const FString& Action, bool bCompile, const FString& AssetPath,
                 const TSharedPtr<FJsonObject>& Payload, const TSharedPtr<FJsonObject>& Resp, McpMusicScore::FScore&& Score);
+
+/** The timing Score was compiled with (its meter, tempo and quantum, and the request's quantum and phrase), kept in the
+ *  asset's package metadata for play_adaptive_music. */
+void KeepTiming(UMetaSoundSource& Sound, const TSharedPtr<FJsonObject>& Payload, const McpMusicScore::FScore& Score);
+
+/** The meter and quantum to play Sound on: the timing it was compiled with (KeepTiming); a request's beatsPerBar,
+ *  quantum or phraseBars that would change it, or a clock (PeriodS, read back) that no longer ticks its quantum, is
+ *  refused with OutError. A score with no kept timing (made by hand, or before it was kept) plays on the request's
+ *  (4 beats a bar, bar quanta, by default). */
+bool PlayTiming(const UMetaSoundSource& Sound, const TSharedPtr<FJsonObject>& Payload, double PeriodS, McpMusicScore::FScore& Score, FString& OutError);
 
 /** The audio component of the actor that plays the score. */
 UAudioComponent* FindMusic(UWorld* World, const FString& ActorName);

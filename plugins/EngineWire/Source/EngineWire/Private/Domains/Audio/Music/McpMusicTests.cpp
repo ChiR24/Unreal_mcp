@@ -2,7 +2,9 @@
 
 #include "Domains/Audio/Music/McpBeatTrack.h"
 #include "Domains/Audio/Music/McpMusicCheck.h"
+#include "Domains/Audio/Music/McpMusicSteps.h"
 #include "Misc/AutomationTest.h"
+#include "UObject/Package.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 namespace McpMusicTestCases
@@ -147,4 +149,44 @@ bool FMcpMusicModelCheckTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("a clock 1 ms a bar slow drifts off the loops"), Lock && !Lock->bPass);
     return true;
 }
+#if MCP_HAS_MUSIC_GRAPH
+// The timing a score was compiled with, kept with its asset, is what it plays on: a score compiled in 3 with phrases of
+// two bars plays in 3 on 6-beat quanta when the call names none, and the call that names that timing again is let
+// through; one that names another meter or quantum, or a clock that no longer ticks the quantum, is refused. A score
+// with none kept plays on the request's (4 beats on bar quanta by default).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMusicKeptTimingTest, "EngineWire.Audio.Music.KeptTiming", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpMusicKeptTimingTest::RunTest(const FString& Parameters)
+{
+    UPackage* Package = CreatePackage(*MakeUniqueObjectName(nullptr, UPackage::StaticClass(), TEXT("/Temp/EngineWireMusicTimingTest")).ToString());
+    UMetaSoundSource* Sound = NewObject<UMetaSoundSource>(Package, TEXT("MS_Timing"), RF_Transient);
+    const auto Ask = [](const TCHAR* Json)
+    {
+        TSharedPtr<FJsonObject> Out;
+        FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Out);
+        return Out;
+    };
+    McpMusicScore::FScore Played;
+    FString Error;
+    TestTrue(TEXT("none kept: the request's timing"), McpMusicSteps::PlayTiming(*Sound, Ask(TEXT("{}")), 2.0, Played, Error));
+    TestTrue(TEXT("none kept: 4 beats on bar quanta"), Played.BeatsPerBar == 4 && Played.QuantumBeats == 4);
+    McpMusicScore::FScore Score;
+    Score.BeatsPerBar = 3;
+    Score.QuantumBeats = 6;
+    Score.SampleRate = 48000.0;
+    Score.BarFrames = 72000.0; // 120 BPM in 3: a 1.5 s bar, a 3 s quantum
+    McpMusicSteps::KeepTiming(*Sound, Ask(TEXT("{\"beatsPerBar\": 3, \"quantum\": \"Phrase\", \"phraseBars\": 2}")), Score);
+    Played = McpMusicScore::FScore();
+    TestTrue(TEXT("kept: plays as compiled"), McpMusicSteps::PlayTiming(*Sound, Ask(TEXT("{}")), 3.0, Played, Error));
+    TestTrue(TEXT("kept: in 3 on 6-beat quanta"), Played.BeatsPerBar == 3 && Played.QuantumBeats == 6);
+    TestTrue(TEXT("the compiled quantum named again"), McpMusicSteps::PlayTiming(*Sound, Ask(TEXT("{\"quantum\": \"phrase\", \"phraseBars\": 2}")), 3.0, Played, Error));
+    TestFalse(TEXT("another meter is refused"), McpMusicSteps::PlayTiming(*Sound, Ask(TEXT("{\"beatsPerBar\": 4}")), 3.0, Played, Error));
+    TestTrue(TEXT("and the refusal names the compiled timing"), Error.Contains(TEXT("compiled in 3 with 6-beat quanta")));
+    TestFalse(TEXT("another quantum is refused"), McpMusicSteps::PlayTiming(*Sound, Ask(TEXT("{\"quantum\": \"bar\"}")), 3.0, Played, Error));
+    TestFalse(TEXT("a clock off the kept quantum is refused"), McpMusicSteps::PlayTiming(*Sound, Ask(TEXT("{}")), 2.0, Played, Error));
+    TestTrue(TEXT("and the refusal says the graph changed"), Error.Contains(TEXT("its graph changed since")));
+    Sound->MarkAsGarbage();
+    Package->MarkAsGarbage();
+    return true;
+}
+#endif
 #endif

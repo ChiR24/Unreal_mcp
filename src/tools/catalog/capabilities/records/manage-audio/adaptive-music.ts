@@ -13,6 +13,11 @@ const QUANTUM = {
   quantum: { type: 'string', enum: ['beat', 'bar', 'phrase'], description: 'What a state change waits for at most: the next beat, bar (default) or phrase.' },
   phraseBars: { type: 'number', description: 'Bars in a phrase, with quantum phrase (default 4).' },
 };
+const PLAY_QUANTUM = {
+  beatsPerBar: { type: 'number', description: 'Beats in a bar: the score\'s own as compiled (default); another is refused.' },
+  quantum: { type: 'string', enum: ['beat', 'bar', 'phrase'], description: 'The quantum the score was compiled with (default); another is refused.' },
+  phraseBars: { type: 'number', description: 'Bars in a phrase, with quantum phrase: the score\'s own as compiled (default); another is refused.' },
+};
 const SCORE = {
   stems: STEMS,
   states: {
@@ -101,7 +106,7 @@ export const ADAPTIVE_MUSIC_RECORDS: readonly CapabilityRecordSource[] = [
       clockName: { type: 'string', description: 'The Quartz clock (default MCP_Music).' },
       actorName: { type: 'string', description: 'The actor whose audio component plays it (default MCP_AdaptiveMusic; made when missing).' },
       state: { type: 'number', description: 'The state to start in, by index (default the score\'s initial state).' },
-      ...QUANTUM,
+      ...PLAY_QUANTUM,
     },
     required: ['assetPath'],
     effect: 'write',

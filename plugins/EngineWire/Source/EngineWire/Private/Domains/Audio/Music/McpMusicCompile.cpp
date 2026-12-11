@@ -43,7 +43,8 @@ void Reply(UEngineWireSubsystem& Self, FRun& Run, const UMetaSoundSource& Sound,
     Self.SendAutomationResponse(Run.Socket, Run.RequestId, true, Message, Run.Resp);
 }
 
-// The compile's last step: the score written into the asset, the model checked on the asset read back, and saved. A write or a proof that fails here takes the step back.
+// The compile's last step: the score written into the asset, the model checked on the asset read back, its timing kept,
+// and saved. A write or a proof that fails here takes the step back.
 void Write(UEngineWireSubsystem& Self, FRun& Run)
 {
     const FString Name = FPackageName::GetShortName(Run.AssetPath);
@@ -71,6 +72,7 @@ void Write(UEngineWireSubsystem& Self, FRun& Run)
         Self.SendAutomationError(Run.Socket, Run.RequestId, Error + Undone, bWritten ? TEXT("RENDER_FAILED") : TEXT("WRITE_FAILED"));
         return;
     }
+    KeepTiming(*Sound, Run.Payload, Run.Proving.Score);
     if (!McpAcousticPlace::SaveAll({Sound}, Error))
     {
         Self.SendAutomationError(Run.Socket, Run.RequestId, Error, TEXT("SAVE_FAILED"));

@@ -4,7 +4,7 @@
 // score from stems and states (McpMusicScore, on Ellis's beat tracker), written as a looping stereo MetaSound whose
 // state changes wait for the bar (McpMusicGraph), proven by a model check of the graph read back and by a render with
 // scripted state changes (McpMusicCheck) played from the core ticker (McpMusicCompile), and played on a Quartz clock
-// at the score's tempo, started on its bar.
+// at the score's tempo, meter and quantum as compiled (KeepTiming), started on its bar.
 
 #include "Domains/Audio/McpAudioPrivate.h"
 #include "Domains/Audio/Music/McpBeatTrack.h"
@@ -85,13 +85,14 @@ bool HandleMusicActions(UEngineWireSubsystem* Self, const FString& RequestId, co
             Self->SendAutomationError(Socket, RequestId, Sound ? Error : FString::Printf(TEXT("No MetaSound source at '%s' (assetPath)."), *AssetPath), Sound ? TEXT("INVALID_ARGUMENT") : TEXT("ASSET_NOT_FOUND"));
             return true;
         }
+        // The meter and quantum the score was compiled with; the clock's tempo from the score's own clock, whose period
+        // is that quantum.
         McpMusicScore::FScore Score;
-        if (!ReadQuantum(Payload, Score, Error))
+        if (!PlayTiming(*Sound, Payload, Written.PeriodS, Score, Error))
         {
             Self->SendAutomationError(Socket, RequestId, Error, TEXT("INVALID_ARGUMENT"));
             return true;
         }
-        // The clock's tempo from the score's own clock: its period is the quantum.
         const double QuantumS = double(float(Written.PeriodS));
         const double Bpm = 60.0 * Score.QuantumBeats / FMath::Max(QuantumS, 1e-6);
         FString ClockName = TEXT("MCP_Music");
