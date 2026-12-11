@@ -41,6 +41,8 @@ FString AttachHitboxToBone(UBlueprint* Blueprint, UActorComponent* Hitbox, const
     {
         return FString();
     }
+    // The node's own parent and AttachToName change below; Modify() first records them for undo and the journal.
+    HitboxNode->Modify();
     SCS->RemoveNode(HitboxNode, false);
     if (MeshNode)
     {
@@ -97,6 +99,9 @@ bool FCombatActionContext::HandleDamageExecution() const
         // defaults (34/88, 50) overwrote the component's size. Only what was passed changes.
         const TSharedPtr<FJsonObject>* SizePtr = nullptr;
         const TSharedPtr<FJsonObject> Size = Payload->TryGetObjectField(TEXT("hitboxSize"), SizePtr) && SizePtr ? *SizePtr : nullptr;
+        // Modify() records only into an open transaction and a request opens none: the component edits are one step,
+        // closed before the compile. A refusal below with nothing written leaves it empty, and an empty step is dropped.
+        FMcpOwnTransaction Step(FText::FromString(TEXT("Setup Hitbox")));
 
         if (HitboxType == TEXT("Capsule"))
         {
@@ -104,12 +109,15 @@ bool FCombatActionContext::HandleDamageExecution() const
             CreatedHitbox = Hitbox;
             if (Hitbox)
             {
+                // Modify() before each size write: the template edit otherwise has no undo entry or journal record.
                 if (Size.IsValid() && Size->HasField(TEXT("radius")))
                 {
+                    Hitbox->Modify();
                     Hitbox->SetCapsuleRadius(static_cast<float>(Size->GetNumberField(TEXT("radius"))));
                 }
                 if (Size.IsValid() && Size->HasField(TEXT("halfHeight")))
                 {
+                    Hitbox->Modify();
                     Hitbox->SetCapsuleHalfHeight(static_cast<float>(Size->GetNumberField(TEXT("halfHeight"))));
                 }
                 AppliedHitboxSize->SetNumberField(TEXT("radius"), Hitbox->GetUnscaledCapsuleRadius());
@@ -124,6 +132,7 @@ bool FCombatActionContext::HandleDamageExecution() const
             {
                 if (Size.IsValid() && Size->HasField(TEXT("extent")))
                 {
+                    Hitbox->Modify();
                     Hitbox->SetBoxExtent(ExtractVectorField(Size, TEXT("extent"), Hitbox->GetUnscaledBoxExtent()));
                 }
                 AppliedHitboxSize->SetObjectField(TEXT("extent"), McpHandlerUtils::VectorToJson(Hitbox->GetUnscaledBoxExtent()));
@@ -137,6 +146,7 @@ bool FCombatActionContext::HandleDamageExecution() const
             {
                 if (Size.IsValid() && Size->HasField(TEXT("radius")))
                 {
+                    Hitbox->Modify();
                     Hitbox->SetSphereRadius(static_cast<float>(Size->GetNumberField(TEXT("radius"))));
                 }
                 AppliedHitboxSize->SetNumberField(TEXT("radius"), Hitbox->GetUnscaledSphereRadius());
@@ -154,10 +164,14 @@ bool FCombatActionContext::HandleDamageExecution() const
         AddBlueprintVariableCombat(Blueprint, TEXT("HitboxDamageMultiplier"), MakeFloatPinType());
 
         FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
+        Step.Keep();
         McpSafeCompileBlueprint(Blueprint);
 
+        // The variables exist on the class only after the compile: their defaults are a step of their own.
+        FMcpOwnTransaction DefaultsStep(FText::FromString(TEXT("Setup Hitbox Defaults")));
         SetVariableDefaultCombat<FBoolProperty>(Blueprint, TEXT("bIsHeadshotZone"), bIsDamageZoneHead);
         SetVariableDefaultCombat<FDoubleProperty>(Blueprint, TEXT("HitboxDamageMultiplier"), DamageMultiplier);
+        DefaultsStep.Keep();
 
         if (!SaveOrReply(Blueprint))
         {
@@ -217,8 +231,10 @@ bool FCombatActionContext::HandleDamageExecution() const
 
         // damageMultiplier was read and then dropped -- the variable was created
         // but never given the requested value, unlike setup_hitbox_component
-        // above, which writes the same variable through the CDO.
+        // above, which writes the same variable through the CDO. One undo step, closed before the save.
+        FMcpOwnTransaction DefaultsStep(FText::FromString(TEXT("Configure Hit Detection")));
         SetVariableDefaultCombat<FDoubleProperty>(Blueprint, TEXT("HitboxDamageMultiplier"), DamageMultiplier);
+        DefaultsStep.Keep();
 
         if (!SaveOrReply(Blueprint))
         {

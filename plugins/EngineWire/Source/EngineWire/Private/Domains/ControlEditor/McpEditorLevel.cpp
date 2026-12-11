@@ -33,7 +33,12 @@ void McpReplyWhenLevelSettles(TWeakObjectPtr<UEngineWireSubsystem> WeakThis, TSh
     if (Streaming > 0) {
       Resp->SetNumberField(TEXT("texturesStillStreaming"), Streaming);
     }
-    WeakThis->SendAutomationResponse(Socket, RequestId, true, Message, Resp, FString());
+    // Answered from the core ticker, after the dispatch ended: inside the request's brackets again (principal, change
+    // watch, undo block, journal), so the level load is traced as a write as a direct reply would be.
+    UEngineWireSubsystem *Self = WeakThis.Get();
+    Self->RunLatentReply(RequestId, TEXT("manage_level load"), [Self, Socket, RequestId, Message, Resp]() {
+      Self->SendAutomationResponse(Socket, RequestId, true, Message, Resp, FString());
+    });
     return false;
   }));
 }

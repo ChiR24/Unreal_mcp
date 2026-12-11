@@ -239,11 +239,15 @@ bool HandleTestMatchmaking(UEngineWireSubsystem& Bridge, const FString& RequestI
 	AskRound(Payload, Run->RoundId, Round, Settings, Run->Query);
 	TWeakObjectPtr<UEngineWireSubsystem> Owner(&Bridge);
 	Run->Finish = [Owner, Socket, RequestId](const FRound& Done) {
-		if (Owner.IsValid())
+		if (UEngineWireSubsystem* Self = Owner.Get())
 		{
-			const TSharedPtr<FJsonObject> Result = Verify(Done);
-			Owner->SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Matchmaking round on %s (%s, %d results): %s."), *Done.Subsystem,
-				Done.bFound ? TEXT("found") : TEXT("not found"), Done.Results, *Result->GetStringField(TEXT("verdict"))), Result);
+			// The round ends in an online delegate or the ticker, after the dispatch: answered inside the request's brackets
+			// again (principal, change watch, undo block, journal), which a reply sent straight from there would skip.
+			Self->RunLatentReply(RequestId, TEXT("manage_networking test_matchmaking"), [Self, Socket, RequestId, Done]() {
+				const TSharedPtr<FJsonObject> Result = Verify(Done);
+				Self->SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Matchmaking round on %s (%s, %d results): %s."), *Done.Subsystem,
+					Done.bFound ? TEXT("found") : TEXT("not found"), Done.Results, *Result->GetStringField(TEXT("verdict"))), Result);
+			});
 		}
 	};
 	Run->Deadline = FPlatformTime::Seconds() + FMath::Clamp(GetJsonNumberField(Payload, TEXT("timeoutSeconds"), 15.0), 1.0, 120.0);
