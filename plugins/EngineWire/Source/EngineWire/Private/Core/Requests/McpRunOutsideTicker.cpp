@@ -6,6 +6,7 @@
 #include "Core/Requests/McpSaveValidationScope.h"
 #include "Core/Requests/McpUndoLedger.h"
 #include "Core/Security/McpPrequeueGate.h"
+#include "Core/Security/McpWriteBarrier.h"
 #include "Domains/ControlActor/Placement/Audit/McpChangeWatch.h"
 
 #include "Editor.h"
@@ -56,6 +57,7 @@ void UEngineWireSubsystem::RunLatentReply(const FString &RequestId, const FStrin
   McpChangeWatch::Begin(RequestId);
   McpUndoLedger::Begin(RequestId);
   McpChangeJournal::BeginRequest(RequestId, Action);
+  const McpWriteBarrier::FScope WriteBarrier(RequestId); // as for a dispatch: judged whole before its reply goes
   Work();
   McpUndoLedger::Flush();
   if (FMcpInflightLedger::Get().IsOpen(RequestId)) {

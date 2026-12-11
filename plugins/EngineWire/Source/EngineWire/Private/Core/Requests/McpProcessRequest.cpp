@@ -6,7 +6,9 @@
 #include "Core/Requests/McpSaveValidationScope.h"
 #include "Core/Requests/McpUndoLedger.h"
 #include "Core/Security/McpPrequeueGate.h"
+#include "Core/Security/McpReplyScope.h"
 #include "Core/Security/McpResolvedPaths.h"
+#include "Core/Security/McpWriteBarrier.h"
 #include "Domains/ControlActor/Placement/Audit/McpChangeWatch.h"
 #include "Domains/Debug/Contracts/McpContracts.h"
 #include "Domains/Debug/WriteContracts/McpWriteContracts.h"
@@ -291,6 +293,10 @@ void UEngineWireSubsystem::ProcessAutomationRequest(
     FMcpCapabilityPrincipal Caller;
     const bool bKnownCaller = McpPrequeueGate::FindRequestPrincipal(RequestId, Caller);
     const McpCapabilityPrincipal::FActiveRequestScope CallerScope(bKnownCaller ? &Caller : nullptr);
+    // What a path-restricted caller's call changes is judged whole before its reply goes (McpWriteBarrier).
+    const McpWriteBarrier::FScope WriteBarrier(RequestId);
+    // What it named, which its reply may say back to it (McpReplyScope, in the reply funnel).
+    if (bKnownCaller && Caller.IsPathRestricted()) { McpReplyScope::Remember(RequestId, Payload); }
     const FMcpSaveValidationScope SaveValidation; // the reply validates; no Message Log window per save
     // A client's call (a socket's, or the native endpoint's) passed the gate, which keeps its caller until the call
     // ends. None on record means it was lost: the call is refused, never run as nobody, whom no path limit holds.
