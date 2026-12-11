@@ -42,7 +42,8 @@ bool LooksLikeErrorCode(const FString& Candidate)
 
 }
 
-void UEngineWireSubsystem::BroadcastAutomationEvent(const TSharedPtr<FJsonObject>& Event)
+void UEngineWireSubsystem::BroadcastAutomationEvent(const TSharedPtr<FJsonObject>& Event,
+                                                    TFunctionRef<bool(const FMcpCapabilityPrincipal&)> MayRead)
 {
     if (!Event.IsValid())
     {
@@ -64,12 +65,12 @@ void UEngineWireSubsystem::BroadcastAutomationEvent(const TSharedPtr<FJsonObject
 
     if (ConnectionManager.IsValid())
     {
-        ConnectionManager->SendRawMessageToLogSubscribers(SerializedEvent);
+        ConnectionManager->SendRawMessageToLogSubscribers(SerializedEvent, MayRead);
     }
 
     if (NativeTransport)
     {
-        NativeTransport->BroadcastLogEventNotification(Event);
+        NativeTransport->BroadcastLogEventNotification(Event, MayRead);
     }
 }
 

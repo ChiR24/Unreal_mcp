@@ -245,6 +245,21 @@ answered as having no world, viewport or Play session (`NO_WORLD`,
 `PIE_NOT_RUNNING` and the like) becomes `PATH_NOT_PERMITTED`, while any other
 failure keeps its own code; a success says it in its `warnings`.
 
+The editor's log is held the same way (`McpLogReaders`). Each line keeps whose
+request logged it, and a line no request logged belongs to no caller. A
+path-restricted caller reads only the lines its own requests logged that name
+nothing outside its prefixes, by path or by a bare name (the engine names a
+world it closes, an asset or a class by its short name, so each word that is the
+name of an asset or world in memory when the line is logged is judged by its
+package; a line whose names cannot be looked up then is withheld): in
+`read_log`, in the live log it subscribed to (on a bridge socket and on an
+`/mcp` session alike), in the log warnings a reply carries, and in a debug
+contract's `logged` count, where the running game's log, which no request owns,
+reads as unknown. Records of the whole editor, every caller's work at once, are
+refused to it with `PATH_NOT_PERMITTED`: the log of an earlier run,
+UnrealBuildTool's and Live Coding's logs, crash reports, Unreal Insights traces,
+and listing or deleting the MCP's output files.
+
 A file a caller places on disk (a report, a screenshot, a thumbnail, a snapshot,
 a heightmap, an exported object, capture passes) is resolved by
 `McpResolveProjectFilePath`: inside the project, no device name, no link on the
