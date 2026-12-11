@@ -44,13 +44,6 @@ bool IsSnapshotName(const FString& Name)
     return !Name.IsEmpty() && Name.Len() <= 64 && Algo::AllOf(Name, [](TCHAR C) { return FChar::IsAlnum(C) || C == TEXT('-') || C == TEXT('_'); });
 }
 
-TSharedRef<FJsonObject> ToObject(const FFlat& Flat)
-{
-    TSharedRef<FJsonObject> Out = MakeShared<FJsonObject>();
-    for (const auto& Pair : Flat) Out->SetField(Pair.Key, Pair.Value);
-    return Out;
-}
-
 // A reference into the session's transient package names a different object after every start: no difference.
 bool SessionOnly(const TSharedPtr<FJsonValue>& Value)
 {
@@ -233,7 +226,7 @@ bool HandleSnapshot(UEngineWireSubsystem& Subsystem, const FString& RequestId, c
         Values += Flat.Num();
         TSharedRef<FJsonObject> Row = MakeShared<FJsonObject>();
         Row->SetStringField(TEXT("path"), Object->GetPathName());
-        Row->SetObjectField(TEXT("vars"), ToObject(Flat));
+        Row->SetObjectField(TEXT("vars"), FlatToObject(Flat));
         Objects->SetObjectField(ObjectName, Row);
     }
     const FString Dir = ContractsDir() / TEXT("Snapshots");

@@ -37,16 +37,6 @@ FString Condensed(const TSharedRef<FJsonObject>& Object)
     return Out;
 }
 
-TSharedRef<FJsonObject> ToObject(const FFlat& Flat)
-{
-    TSharedRef<FJsonObject> Out = MakeShared<FJsonObject>();
-    for (const auto& Pair : Flat)
-    {
-        Out->SetField(Pair.Key, Pair.Value);
-    }
-    return Out;
-}
-
 void Append(const FString& File, const FString& Line)
 {
     if (IFileManager::Get().FileSize(*File) < MaxTraceBytes)
@@ -75,7 +65,7 @@ const FClassDefaults& DefaultsOf(UObject* Archetype)
     }
     FClassDefaults Defaults;
     FlattenObject(Archetype, Defaults.Values);
-    const FString Body = Condensed(ToObject(Defaults.Values));
+    const FString Body = Condensed(FlatToObject(Defaults.Values));
     Defaults.Key = FString::Printf(TEXT("%s#%08x"), *Path, FCrc::StrCrc32(*Body));
     if (!Written.Contains(Defaults.Key))
     {
@@ -124,7 +114,7 @@ TSharedRef<FJsonObject> Compressed(const FObjectRead& Read)
             Set.Add(Pair.Key, Pair.Value);
         }
     }
-    Out->SetObjectField(TEXT("set"), ToObject(Set));
+    Out->SetObjectField(TEXT("set"), FlatToObject(Set));
     TArray<TSharedPtr<FJsonValue>> Missing;
     for (const auto& Pair : Defaults.Values)
     {
@@ -145,13 +135,23 @@ TSharedRef<FJsonObject> Compressed(const FObjectRead& Read)
                 Pre.Add(Pair.Key, Pair.Value);
             }
         }
-        Out->SetObjectField(TEXT("pre"), ToObject(Pre)); // a value it leaves out read the archetype's
+        Out->SetObjectField(TEXT("pre"), FlatToObject(Pre)); // a value it leaves out read the archetype's
     }
     // Every value before is kept (traces before this kept the numbers only); with no "pre", the object was not there.
     Out->SetBoolField(TEXT("preAll"), true);
     return Out;
 }
 } // namespace
+
+TSharedRef<FJsonObject> FlatToObject(const FFlat& Flat)
+{
+    TSharedRef<FJsonObject> Out = MakeShared<FJsonObject>();
+    for (const auto& Pair : Flat)
+    {
+        Out->SetField(Pair.Key, Pair.Value);
+    }
+    return Out;
+}
 
 void SampleOf(const FScopeRead& Scope, FFlat& OutVars)
 {
@@ -187,7 +187,7 @@ void WriteTrace(const FString& Capability, const TArray<FScopeRead>& Scopes)
     {
         TSharedRef<FJsonObject> Row = MakeShared<FJsonObject>();
         Row->SetStringField(TEXT("path"), Scope.Path);
-        Row->SetObjectField(TEXT("vars"), ToObject(Scope.Vars));
+        Row->SetObjectField(TEXT("vars"), FlatToObject(Scope.Vars));
         TSharedRef<FJsonObject> Objects = MakeShared<FJsonObject>();
         for (const FObjectRead& Read : Scope.Objects)
         {

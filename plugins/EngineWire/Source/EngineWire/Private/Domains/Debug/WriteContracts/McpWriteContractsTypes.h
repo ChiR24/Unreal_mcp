@@ -34,6 +34,9 @@ int32 UnreachedNodes(const class UBlueprint& Blueprint);
  *  objects gives only its size: each element is a scope of its own. */
 void FlattenJson(const TSharedPtr<FJsonObject>& Object, const FString& Prefix, FFlat& Out, int32 MaxValues = 400);
 
+// The flat values as one JSON object, a field per name.
+TSharedRef<FJsonObject> FlatToObject(const FFlat& Flat);
+
 /** One object a request or reply names: Key is the variable that names it (in.assetPath, out.actorName, or an
  *  element's name inside the objects the call named). */
 struct FBound
