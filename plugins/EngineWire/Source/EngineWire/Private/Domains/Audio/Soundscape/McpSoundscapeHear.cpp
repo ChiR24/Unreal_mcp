@@ -42,12 +42,19 @@ double LowPassShare(const TArray<double>* Spectrum, double SpectrumRate, double 
     {
         return 1.0;
     }
-    // Yn = Xn + B1 (Yn-1 - Xn), B1 = exp(-pi min(1, 2 fc / fs)): |H|^2 = (1 - B1)^2 / (1 - 2 B1 cos w + B1^2).
-    const double B1 = FMath::Exp(-PI * FMath::Clamp(2.0 * CutoffHz / MixerRate, 0.0, 1.0));
+    if (CutoffHz <= 0.0)
+    {
+        // B1 = 1: Yn = Yn-1, the filter holds its first (silent) output and lets nothing through.
+        return 0.0;
+    }
+    // Yn = Xn + B1 (Yn-1 - Xn), B1 = exp(-pi min(1, 2 fc / fs)): |H|^2 = (1 - B1)^2 / (1 - 2 B1 cos w + B1^2), with the
+    // denominator as (1 - B1)^2 + 4 B1 sin^2(w / 2), which stays above zero for B1 < 1 however near DC w is.
+    const double B1 = FMath::Exp(-PI * FMath::Min(2.0 * CutoffHz / MixerRate, 1.0));
     auto Response = [&](double Hz)
     {
-        const double W = 2.0 * PI * FMath::Min(Hz, 0.5 * MixerRate) / MixerRate;
-        return FMath::Square(1.0 - B1) / (1.0 - 2.0 * B1 * FMath::Cos(W) + B1 * B1);
+        const double W = 2.0 * PI * FMath::Clamp(Hz, 0.0, 0.5 * MixerRate) / MixerRate;
+        const double Numerator = FMath::Square(1.0 - B1);
+        return Numerator / (Numerator + 4.0 * B1 * FMath::Square(FMath::Sin(0.5 * W)));
     };
     if (!Spectrum || Spectrum->Num() < 2)
     {
@@ -212,13 +219,15 @@ TSharedPtr<FJsonObject> Judge(const FOptions& Options, const FHeard& Heard, int3
         const FLayerHeard& H = Heard.Layers[L];
         const double Share = H.ZoneListeners > 0 ? double(H.Covered) / H.ZoneListeners : 0.0;
         const int32 Outside = TotalListeners - H.ZoneListeners;
-        Rule(FString::Printf(TEXT("coverage:%s"), *Layer.Name), H.ZoneListeners > 0 && Share >= Layer.Share,
+        // Judged in listeners, not shares: the rule's share of a zone is a whole number of them (RequiredCount, the
+        // count the program aims for), so a result exactly at the rule passes whatever the float rounding of the share.
+        Rule(FString::Printf(TEXT("coverage:%s"), *Layer.Name), H.ZoneListeners > 0 && H.Covered >= RequiredCount(Layer.Share, H.ZoneListeners),
              H.ZoneListeners == 0 ? FString::Printf(TEXT("no listener stands in %s's zone"), *Layer.Name)
                                   : FString::Printf(TEXT("%d of %d listeners in its zone (%.1f%%, wanted %.0f%%) hear %s within %.1f to %.1f dB (median %.1f dB) from %d emitters%s"),
                                                     H.Covered, H.ZoneListeners, 100.0 * Share, 100.0 * Layer.Share, *Layer.Name, Layer.MinDb, Layer.MaxDb, H.MedianDb, H.Emitters,
                                                     H.WorstDb > 0.0 ? *FString::Printf(TEXT("; worst %.1f dB out of the band at (%.0f, %.0f, %.0f)"), H.WorstDb, H.WorstAt.X, H.WorstAt.Y, H.WorstAt.Z) : TEXT("")));
         const double LeakShare = Outside > 0 ? double(H.Leaking) / Outside : 0.0;
-        Rule(FString::Printf(TEXT("leakage:%s"), *Layer.Name), LeakShare <= 1.0 - Layer.Share,
+        Rule(FString::Printf(TEXT("leakage:%s"), *Layer.Name), Outside - H.Leaking >= RequiredCount(Layer.Share, Outside),
              Outside == 0 ? FString::Printf(TEXT("%s's zone is every listener"), *Layer.Name)
                           : FString::Printf(TEXT("%d of %d listeners outside its zone hear %s above %.1f dB (%.1f%%, loudest %.1f dB)"), H.Leaking, Outside, *Layer.Name, Layer.QuietDb,
                                             100.0 * LeakShare, H.LoudestLeakDb));

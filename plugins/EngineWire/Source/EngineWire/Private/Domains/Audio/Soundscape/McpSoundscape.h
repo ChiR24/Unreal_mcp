@@ -87,7 +87,8 @@ struct FVoice
     double SpectrumRate = 48000.0;
 };
 
-/** The share of a sound's power the mixer's one-pole low-pass at CutoffHz lets through (Audio::FInterpolatedLPF). */
+/** The share of a sound's power the mixer's one-pole low-pass at CutoffHz lets through (Audio::FInterpolatedLPF): none at a
+ *  cutoff of zero or below, all at MAX_FILTER_FREQUENCY and above (the mixer bypasses the filter). MixerRate > 0. */
 double LowPassShare(const TArray<double>* Spectrum, double SpectrumRate, double CutoffHz, double MixerRate = 48000.0);
 
 struct FSite
@@ -98,6 +99,7 @@ struct FSite
     TArray<TArray<FBox>> AnchorBoxes; // per layer
     TArray<TArray<float>> Near;       // per layer with zone near: per air cell, cm through the air from its anchors
     McpAcousticAnalysis::FResult Air;
+    TArray<bool> OpenRooms;           // per room: its air touches the outside air on the region's edge (OpenRooms)
     bool bNavmesh = false;
 };
 
@@ -129,8 +131,21 @@ struct FHeard
     FVector MaxVoicesAt = FVector::ZeroVector;
 };
 
-/** Reads the layers and options; Sound is loaded by path (PATH_NOT_PERMITTED in OutCode when it is outside a
- *  path-restricted caller's paths; OutCode is left as it was for any other refusal). */
+/** Field of Object when it is sent: a finite number from Min to Max (a whole one when bWhole), into InOut; false with
+ *  OutError (Where before the field's name) when it is anything else. InOut keeps its default when the field is absent. */
+bool ReadNumber(const TSharedPtr<FJsonObject>& Object, const TCHAR* Field, double Min, double Max, bool bWhole, double& InOut, FString& OutError,
+                const FString& Where = FString());
+
+/** The open map as one folder name (its package path), so the default outputs of two maps do not meet. */
+FString MapFolder(const UWorld& World);
+
+/** What uses any of Assets besides the actors of World carrying Tag (the compile's own emitters): the packages that
+ *  reference one (another asset, another map) and the other actors of World that do; empty when nothing else does. */
+TArray<FString> OtherUsers(UWorld& World, const TArray<UObject*>& Assets, const FName& Tag);
+
+/** Reads the layers and options, each number refused (INVALID_ARGUMENT) outside its range; Sound is loaded by path
+ *  (PATH_NOT_PERMITTED in OutCode when it is outside a path-restricted caller's paths; OutCode is left as it was for any
+ *  other refusal). */
 bool ReadOptions(const TSharedPtr<FJsonObject>& Payload, FOptions& Out, FString& OutError, FString& OutCode);
 
 /** The attenuation the layer's emitters use. */
@@ -154,8 +169,8 @@ TSharedPtr<FJsonObject> Judge(const FOptions& Options, const FHeard& Heard, int3
 /** The tag every emitter of the soundscape with this prefix carries. */
 FName SceneTag(const FString& Prefix);
 
-/** The level's emitters of this soundscape as the engine will play them; one that plays no layer's sound, or a sound
- *  other than its layer's, is a note instead of a voice. */
+/** The level's emitters of this soundscape as the engine will play them; one that plays no layer's sound, a sound other
+ *  than its layer's, or does not start on its own (Auto Activate off), is a note instead of a voice. */
 TArray<FVoice> ReadVoices(UWorld* World, const FOptions& Options, TArray<FString>& OutNotes);
 
 /** Each layer's attenuation under Folder, and its sound class where the sound's own disagrees with whether the Audio
@@ -164,9 +179,10 @@ TArray<FVoice> ReadVoices(UWorld* World, const FOptions& Options, TArray<FString
 class FLayerAssets
 {
 public:
-    /** Every output checked, then written and saved; false with OutError and OutCode (SAVE_FAILED when one could not be
-     *  saved), everything put back (PutBack), before the level is touched. */
-    bool Write(const FOptions& Options, const FString& Folder, TArray<TSharedPtr<FJsonValue>>& OutAssets, FString& OutError, FString& OutCode);
+    /** Every output checked (one with unsaved changes is UNSAVED_CHANGES, one that anything but this soundscape's emitters
+     *  uses is ASSET_EXISTS, naming the users), then written and saved; false with OutError and OutCode (SAVE_FAILED when one
+     *  could not be saved), everything put back (PutBack), before the level is touched. */
+    bool Write(UWorld& World, const FOptions& Options, const FString& Folder, TArray<TSharedPtr<FJsonValue>>& OutAssets, FString& OutError, FString& OutCode);
     /** After a refusal part way: each asset an earlier compile left holds what it held again (saved again where this
      *  call saved it), and each this call made is deleted. What the reply says of it. */
     FString PutBack();
@@ -180,12 +196,12 @@ private:
     struct FKept
     {
         UObject* Asset = nullptr;
-        bool bExisted = false, bWasDirty = false, bSaved = false;
+        bool bExisted = false, bSaved = false;
         FSoundAttenuationSettings Attenuation;
         bool bAmbientVolumes = false;
         USoundClass* Parent = nullptr;
     };
-    bool Check(UClass* Kind, const FString& Path, FString& OutError, FString& OutCode);
+    bool Check(UWorld& World, const FName& Tag, UClass* Kind, const FString& Path, FString& OutError, FString& OutCode);
     TArray<FKept> Kept; // in the order the outputs are written: each layer's attenuation, then its class
 };
 

@@ -3,7 +3,10 @@
 // The layers' assets: each layer's attenuation, and its sound class where the sound's own disagrees with whether the
 // Audio Volumes apply. A recompile writes into the assets an earlier one left, and that compile's emitters play through
 // them until the new emitters stand: a compile refused part way (an asset not made or not saved, an emitter not
-// spawned) gives each of them back what it held, so the earlier soundscape still plays as it did.
+// spawned) gives each of them back what it held, so the earlier soundscape still plays as it did. An output with unsaved
+// changes, or one that anything but this soundscape's emitters uses (another sound whose class it is, another level's
+// actors), is refused before anything is written: putting it back could not restore what was unsaved, and rewriting it
+// would change how the other users sound.
 
 #include "Domains/Audio/Acoustics/McpAcousticPlace.h"
 #include "Domains/Audio/Soundscape/McpSoundscape.h"
@@ -22,16 +25,28 @@ FString AttenuationName(const FLayer& Layer) { return FString::Printf(TEXT("ATT_
 FString ClassName(const FLayer& Layer) { return FString::Printf(TEXT("SC_%s"), *Layer.Name); }
 } // namespace
 
-bool FLayerAssets::Check(UClass* Kind, const FString& Path, FString& OutError, FString& OutCode)
+bool FLayerAssets::Check(UWorld& World, const FName& Tag, UClass* Kind, const FString& Path, FString& OutError, FString& OutCode)
 {
     UObject* Existing = nullptr;
     if (!McpCheckOwnOutputPath(Path, Kind, nullptr, Existing, OutError, OutCode))
     {
         return false;
     }
+    if (Existing && Existing->GetOutermost()->IsDirty())
+    {
+        OutError = FString::Printf(TEXT("%s has unsaved changes: save or revert it first (a refused compile could not give them back)."), *Path);
+        OutCode = TEXT("UNSAVED_CHANGES");
+        return false;
+    }
+    const TArray<FString> Users = Existing ? OtherUsers(World, {Existing}, Tag) : TArray<FString>();
+    if (Users.Num() > 0)
+    {
+        OutError = FString::Printf(TEXT("%s is used by %s, not only by this soundscape's emitters: give another prefix or folder."), *Path, *FString::Join(Users, TEXT(", ")));
+        OutCode = TEXT("ASSET_EXISTS");
+        return false;
+    }
     FKept& Each = Kept.AddDefaulted_GetRef();
     Each.bExisted = Existing != nullptr;
-    Each.bWasDirty = Existing && Existing->GetOutermost()->IsDirty();
     if (const USoundAttenuation* Attenuation = Cast<USoundAttenuation>(Existing))
     {
         Each.Attenuation = Attenuation->Attenuation;
@@ -44,7 +59,7 @@ bool FLayerAssets::Check(UClass* Kind, const FString& Path, FString& OutError, F
     return true;
 }
 
-bool FLayerAssets::Write(const FOptions& Options, const FString& Folder, TArray<TSharedPtr<FJsonValue>>& OutAssets, FString& OutError, FString& OutCode)
+bool FLayerAssets::Write(UWorld& World, const FOptions& Options, const FString& Folder, TArray<TSharedPtr<FJsonValue>>& OutAssets, FString& OutError, FString& OutCode)
 {
     // A sound class only where the sound's own disagrees with whether the Audio Volumes should apply (the class decides
     // it, FActiveSound); decided once, before a class this call writes could be a layer sound's own.
@@ -54,10 +69,11 @@ bool FLayerAssets::Write(const FOptions& Options, const FString& Folder, TArray<
         NeedsClass.Add(Layer.Sound->ShouldApplyInteriorVolumes() != Layer.bAmbientZones);
     }
     // Every output is checked, and what it holds kept, before any is written.
+    const FName Tag = SceneTag(Options.Prefix);
     for (int32 L = 0; L < Options.Layers.Num(); ++L)
     {
-        if (!Check(USoundAttenuation::StaticClass(), Folder / AttenuationName(Options.Layers[L]), OutError, OutCode) ||
-            (NeedsClass[L] && !Check(USoundClass::StaticClass(), Folder / ClassName(Options.Layers[L]), OutError, OutCode)))
+        if (!Check(World, Tag, USoundAttenuation::StaticClass(), Folder / AttenuationName(Options.Layers[L]), OutError, OutCode) ||
+            (NeedsClass[L] && !Check(World, Tag, USoundClass::StaticClass(), Folder / ClassName(Options.Layers[L]), OutError, OutCode)))
         {
             Kept.Reset();
             return false;
@@ -152,7 +168,7 @@ FString FLayerAssets::PutBack()
         {
             Left.Add(FString::Printf(TEXT("%s holds what it held again, but its file keeps this call's values: it could not be saved back"), *Path));
         }
-        else if (!Each.bSaved && !Each.bWasDirty)
+        else if (!Each.bSaved) // it was saved when this call began (Check)
         {
             Each.Asset->GetOutermost()->SetDirtyFlag(false);
         }

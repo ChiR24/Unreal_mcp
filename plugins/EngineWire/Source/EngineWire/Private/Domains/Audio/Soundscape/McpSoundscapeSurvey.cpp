@@ -38,6 +38,7 @@ bool Survey(UWorld* World, const FOptions& Options, FSite& Out, FString& OutErro
     }
     const McpAcousticRooms::FGrid& Grid = Out.Air.Grid;
     Out.Air.Segmentation = McpAcousticRooms::Segment(Grid, Options.Region.MergeRatio, Options.Region.MinRoomM3);
+    Out.OpenRooms = OpenRooms(Grid, Out.Air.Segmentation);
     const int32 Step = FMath::Max(1, FMath::RoundToInt(Options.ListenerSpacingCm / Grid.Cell));
     TArray<int32> Cells;
     const TArray<FVector> Points = Standing(Grid, Options.ListenerHeightCm, Step, &Cells);
@@ -49,11 +50,14 @@ bool Survey(UWorld* World, const FOptions& Options, FSite& Out, FString& OutErro
     int32 Reached = 0;
     if (Nav && Nav->GetDefaultNavDataInstance(FNavigationSystem::DontCreate))
     {
+        // The navmesh over this floor: within a cell of the voxel floor's top (the floor itself lies in the solid cell
+        // under the feet), never one under or over it.
+        const double Within = FMath::Max(Grid.Cell, 30.0);
         for (int32 I = 0; I < Points.Num(); ++I)
         {
             FNavLocation Projected;
             const FVector Feet = Points[I] - FVector(0.0, 0.0, Options.ListenerHeightCm);
-            OnNav[I] = Nav->ProjectPointToNavigation(Feet, Projected, FVector(Grid.Cell, Grid.Cell, 100.0));
+            OnNav[I] = Nav->ProjectPointToNavigation(Feet, Projected, FVector(Grid.Cell, Grid.Cell, Within)) && FMath::Abs(Projected.Location.Z - Feet.Z) <= Within;
             Reached += OnNav[I] ? 1 : 0;
         }
     }
@@ -66,7 +70,7 @@ bool Survey(UWorld* World, const FOptions& Options, FSite& Out, FString& OutErro
         }
         FListener Listener;
         Listener.At = Points[I];
-        Classify(Grid, Out.Air.Segmentation, Cells[I], Listener);
+        Classify(Out, Cells[I], Listener);
         Out.Listeners.Add(Listener);
     }
     if (Out.Listeners.Num() == 0)
@@ -75,7 +79,7 @@ bool Survey(UWorld* World, const FOptions& Options, FSite& Out, FString& OutErro
         OutCode = TEXT("NO_LISTENERS");
         return false;
     }
-    if (Out.Listeners.Num() > 20000)
+    if (Out.Listeners.Num() > 20000) // mcp-cap: input the call is refused; nothing is cut
     {
         OutError = FString::Printf(TEXT("%d listeners: give a larger listenerSpacing."), Out.Listeners.Num());
         OutCode = TEXT("INVALID_ARGUMENT");
@@ -111,9 +115,11 @@ bool Survey(UWorld* World, const FOptions& Options, FSite& Out, FString& OutErro
                 return false;
             }
         }
-        if (Layer.Zone == EZone::Near)
+        if (Layer.Zone == EZone::Near && !NearField(Grid, Out.AnchorBoxes[L], Layer.NearCm, Out.Near[L], OutError))
         {
-            Out.Near[L] = NearField(Grid, Out.AnchorBoxes[L], Layer.NearCm);
+            OutError = FString::Printf(TEXT("Layer %s: %s"), *Layer.Name, *OutError);
+            OutCode = TEXT("INVALID_ARGUMENT");
+            return false;
         }
         Out.InZone[L].SetNum(Out.Listeners.Num());
         for (int32 S = 0; S < Out.Listeners.Num(); ++S)

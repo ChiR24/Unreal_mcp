@@ -7,7 +7,7 @@
 
 #include "Domains/Audio/McpAudioPrivate.h"
 #include "Domains/Audio/Acoustics/McpAcousticPlace.h"
-#include "Domains/Audio/Soundscape/McpSoundscape.h"
+#include "Domains/Audio/Soundscape/McpSoundscapeShared.h"
 
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "Sound/AmbientSound.h"
@@ -56,7 +56,17 @@ bool HandleSoundscapeActions(UEngineWireSubsystem* Self, const FString& RequestI
             Self->SendAutomationError(Socket, RequestId, Error, Code);
             return true;
         }
-        FString Folder = TEXT("/Game/Audio/Soundscape");
+        // A placement of no emitter would only take the earlier soundscape away: refused before anything is written.
+        if (Placement.Voices.Num() == 0)
+        {
+            Self->SendAutomationError(Socket, RequestId,
+                                      FString::Printf(TEXT("CP-SAT placed no emitter (%s): no candidate spot at any of the layers' volumes brings a listener into its band. Give louder volumes or a lower band. Nothing was changed."),
+                                                      *Placement.Phases),
+                                      TEXT("NO_PLACEMENT"));
+            return true;
+        }
+        // By default under the open map's own folder, so two maps' soundscapes of one prefix keep their own assets.
+        FString Folder = TEXT("/Game/Audio/Soundscape/") + McpSoundscape::MapFolder(*World);
         Payload->TryGetStringField(TEXT("folder"), Folder);
         Folder = Folder / Options.Prefix;
         // The emitters a rerun replaces must be the caller's to remove, and the layers' assets are written and saved
@@ -70,7 +80,7 @@ bool HandleSoundscapeActions(UEngineWireSubsystem* Self, const FString& RequestI
         }
         McpSoundscape::FLayerAssets Layers;
         TArray<TSharedPtr<FJsonValue>> Assets, Placed;
-        if (!Layers.Write(Options, Folder, Assets, Error, Code))
+        if (!Layers.Write(*World, Options, Folder, Assets, Error, Code))
         {
             Self->SendAutomationError(Socket, RequestId, Error, Code);
             return true;
@@ -113,6 +123,16 @@ bool HandleSoundscapeActions(UEngineWireSubsystem* Self, const FString& RequestI
 
     TArray<FString> Notes;
     const TArray<McpSoundscape::FVoice> Voices = McpSoundscape::ReadVoices(World, Options, Notes);
+    // An audit hears every tagged emitter at every listener (a trace and the Audio Volumes' lookup each); a compile's are
+    // its own placement, within the candidates' bound.
+    if (!bCompile && int64(Voices.Num()) * Site.Listeners.Num() > McpSoundscape::MaxPairs) // mcp-cap: input the call is refused before any is heard
+    {
+        Self->SendAutomationError(Socket, RequestId,
+                                  FString::Printf(TEXT("%d emitters at %d listeners are more pairs than %lld: give a larger listenerSpacing or a smaller region."), Voices.Num(),
+                                                  Site.Listeners.Num(), static_cast<int64>(McpSoundscape::MaxPairs)),
+                                  TEXT("INVALID_ARGUMENT"));
+        return true;
+    }
     const McpSoundscape::FHeard Heard = McpSoundscape::Hear(World, Options, Site, Voices);
     int32 Failed = 0;
     TSharedPtr<FJsonObject> Verdict = McpSoundscape::Judge(Options, Heard, Failed);

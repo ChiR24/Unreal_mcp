@@ -11,9 +11,12 @@ bool Candidates(UWorld* World, const FOptions& Options, const FSite& Site, TArra
 {
     const McpAcousticRooms::FGrid& Grid = Site.Air.Grid;
     // Candidate spots per layer: in the air at the emitter height over the floors (a lattice), or on and above the
-    // layer's anchors (their tops and a lattice over them), snapped up out of solid cells.
+    // layer's anchors (their tops and a lattice over them, over the part of each anchor inside the region), snapped up
+    // out of solid cells; a spot that ends outside the region or still in a solid cell is not a candidate.
+    const FBox Region = FBox(FVector(0.0), FVector(Grid.Size) * Grid.Cell).TransformBy(Grid.Frame);
     const int32 CandidateStep = FMath::Max(1, FMath::RoundToInt(Options.CandidateSpacingCm / Grid.Cell));
     const TArray<FVector> Lattice = Standing(Grid, Options.EmitterHeightCm, CandidateStep, nullptr);
+    int32 OnAnchors = 0;
     for (int32 L = 0; L < Options.Layers.Num(); ++L)
     {
         const FLayer& Layer = Options.Layers[L];
@@ -24,7 +27,7 @@ bool Candidates(UWorld* World, const FOptions& Options, const FSite& Site, TArra
             {
                 FListener Probe;
                 Probe.At = At;
-                Classify(Grid, Site.Air.Segmentation, CellAt(Grid, At), Probe);
+                Classify(Site, CellAt(Grid, At), Probe);
                 if (InZone(Layer, Probe, Site.Near[L]))
                 {
                     Out.Add({L, At, {}});
@@ -33,24 +36,30 @@ bool Candidates(UWorld* World, const FOptions& Options, const FSite& Site, TArra
         }
         else
         {
-            for (const FBox& Box : Site.AnchorBoxes[L])
+            for (const FBox& Anchor : Site.AnchorBoxes[L])
             {
+                const FBox Box = Anchor.Overlap(Region);
+                if (!Box.IsValid)
+                {
+                    continue;
+                }
                 const int32 NX = FMath::Clamp(FMath::FloorToInt(Box.GetSize().X / Options.CandidateSpacingCm) + 1, 1, 3);
                 const int32 NY = FMath::Clamp(FMath::FloorToInt(Box.GetSize().Y / Options.CandidateSpacingCm) + 1, 1, 3);
                 for (int32 IY = 0; IY < NY; ++IY)
                 {
                     for (int32 IX = 0; IX < NX; ++IX)
                     {
-                        FVector At(FMath::Lerp(Box.Min.X, Box.Max.X, (IX + 0.5) / NX), FMath::Lerp(Box.Min.Y, Box.Max.Y, (IY + 0.5) / NY), Box.Max.Z + 50.0);
+                        FVector At(FMath::Lerp(Box.Min.X, Box.Max.X, (IX + 0.5) / NX), FMath::Lerp(Box.Min.Y, Box.Max.Y, (IY + 0.5) / NY), Anchor.Max.Z + 50.0);
                         int32 Cell = CellAt(Grid, At);
                         for (int32 Lift = 0; Cell != INDEX_NONE && Grid.Cells[Cell] == McpAcousticRooms::ECell::Solid && Lift < 8; ++Lift)
                         {
                             At.Z += Grid.Cell;
                             Cell = CellAt(Grid, At);
                         }
-                        if (Cell == INDEX_NONE || Grid.Cells[Cell] != McpAcousticRooms::ECell::Solid)
+                        if (Cell != INDEX_NONE && Grid.Cells[Cell] != McpAcousticRooms::ECell::Solid)
                         {
                             Out.Add({L, At, {}});
+                            ++OnAnchors;
                         }
                     }
                 }
@@ -63,9 +72,20 @@ bool Candidates(UWorld* World, const FOptions& Options, const FSite& Site, TArra
             return false;
         }
     }
-    if (Out.Num() > 4000)
+    if (Out.Num() > 4000) // mcp-cap: input the call is refused; nothing is cut
     {
-        OutError = FString::Printf(TEXT("%d candidate spots: give a larger candidateSpacing."), Out.Num());
+        // Every anchor gives at least one spot whatever the spacing: past the limit on anchors alone, only fewer
+        // anchors (a narrower match or region) help.
+        OutError = OnAnchors > 4000
+            ? FString::Printf(TEXT("%d candidate spots, %d of them on anchors: narrow the layers' anchors or the region."), Out.Num(), OnAnchors)
+            : FString::Printf(TEXT("%d candidate spots (%d of them on anchors): give a larger candidateSpacing."), Out.Num(), OnAnchors);
+        OutCode = TEXT("INVALID_ARGUMENT");
+        return false;
+    }
+    if (int64(Out.Num()) * Site.Listeners.Num() > MaxPairs) // mcp-cap: input the call is refused before any gain is worked out
+    {
+        OutError = FString::Printf(TEXT("%d candidate spots at %d listeners are more pairs than %lld: give a larger candidateSpacing or listenerSpacing, or a smaller region."),
+            Out.Num(), Site.Listeners.Num(), static_cast<int64>(MaxPairs));
         OutCode = TEXT("INVALID_ARGUMENT");
         return false;
     }
@@ -94,6 +114,19 @@ bool Candidates(UWorld* World, const FOptions& Options, const FSite& Site, TArra
             }
         }
     });
+    // The program holds a term for each spot in reach of a listener at each of its layer's volumes.
+    int64 Terms = 0;
+    for (const FCandidate& Spot : Out)
+    {
+        Terms += int64(Spot.Reach.Num()) * Options.Layers[Spot.Layer].Volumes.Num();
+    }
+    if (Terms > MaxTerms) // mcp-cap: input the call is refused before the program is built
+    {
+        OutError = FString::Printf(TEXT("The program would hold %lld emitter-listener terms (each spot in reach of a listener, at each volume), more than %lld: give fewer volumes, a larger candidateSpacing or listenerSpacing, or a smaller region."),
+                                   static_cast<int64>(Terms), static_cast<int64>(MaxTerms));
+        OutCode = TEXT("INVALID_ARGUMENT");
+        return false;
+    }
     return true;
 }
 

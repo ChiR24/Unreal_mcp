@@ -21,8 +21,10 @@ void Build(const FOptions& Options, const FSite& Site, const TArray<FCandidate>&
 {
     // x[c][k] plays candidate c at volume k (at most one per candidate); covered[l][s] holds layer l's level at s within
     // its band; leak[l][s] lets it rise over its quiet level outside its zone; at every listener at most VoiceBudget
-    // emitters are within reach. Levels are intensities scaled to integers: 1000 is the band's floor (the quiet level
-    // for a leak).
+    // emitters are within reach. Levels are intensities in units of a bound / Scale, rounded towards the safe side: a
+    // listener's level counts from below in units of its band's floor rounded down (Scale reaches the floor), from above
+    // in the same units rounded up (Top keeps under the ceiling), and a leak in units of the quiet level rounded up, so
+    // what the program holds holds for the exact intensities PredictCovered and the judge sum.
     const int32 NL = Options.Layers.Num(), NS = Site.Listeners.Num();
     McpCpSat::FModel& M = P.M;
     P.X.SetNum(Candidates.Num());
@@ -38,13 +40,17 @@ void Build(const FOptions& Options, const FSite& Site, const TArray<FCandidate>&
             M.AtMostOne(P.X[C]);
         }
     }
-    TArray<TArray<McpCpSat::FExpr>> Level, Leak;
-    Level.SetNum(NL);
+    TArray<TArray<McpCpSat::FExpr>> Low, High, Leak;
+    TArray<int64> Top;
+    Low.SetNum(NL);
+    High.SetNum(NL);
     Leak.SetNum(NL);
     for (int32 L = 0; L < NL; ++L)
     {
-        Level[L].SetNum(NS);
+        Low[L].SetNum(NS);
+        High[L].SetNum(NS);
         Leak[L].SetNum(NS);
+        Top.Add(int64(FMath::FloorToDouble(Scale * ToIntensity(Options.Layers[L].MaxDb) / ToIntensity(Options.Layers[L].MinDb))));
     }
     TArray<McpCpSat::FExpr> Voices;
     Voices.SetNum(NS);
@@ -58,15 +64,16 @@ void Build(const FOptions& Options, const FSite& Site, const TArray<FCandidate>&
             for (int32 K = 0; K < P.X[C].Num(); ++K)
             {
                 const double I = FMath::Square(Layer.Volumes[K] * R.Value);
-                const int64 A = int64(FMath::Min(1e7, FMath::RoundToDouble(1000.0 * I / Floor)));
-                const int64 Q = int64(FMath::Min(1e7, FMath::RoundToDouble(1000.0 * I / Quiet)));
-                if (A > 0)
+                if (Site.InZone[L][R.Key])
                 {
-                    Level[L][R.Key].Add(P.X[C][K], A);
+                    const int64 Below = Units(I, Floor, false, int64(Scale)), Above = Units(I, Floor, true, Top[L] + 1);
+                    if (Below > 0) { Low[L][R.Key].Add(P.X[C][K], Below); }
+                    if (Above > 0) { High[L][R.Key].Add(P.X[C][K], Above); }
                 }
-                if (Q > 0)
+                else
                 {
-                    Leak[L][R.Key].Add(P.X[C][K], Q);
+                    const int64 Q = Units(I, Quiet, true, int64(Scale) + 1);
+                    if (Q > 0) { Leak[L][R.Key].Add(P.X[C][K], Q); }
                 }
                 Voices[R.Key].Add(P.X[C][K], 1);
             }
@@ -88,15 +95,14 @@ void Build(const FOptions& Options, const FSite& Site, const TArray<FCandidate>&
     int32 Largest = 1, LargestElsewhere = 1;
     for (int32 L = 0; L < NL; ++L)
     {
-        const FLayer& Layer = Options.Layers[L];
-        const int64 Top = int64(FMath::RoundToDouble(1000.0 * ToIntensity(Layer.MaxDb) / ToIntensity(Layer.MinDb)));
         P.Covered[L].Init(INDEX_NONE, NS);
         for (int32 S = 0; S < NS; ++S)
         {
             if (Site.InZone[L][S])
             {
                 P.Covered[L][S] = M.NewBool();
-                M.Linear(Level[L][S], 1000, Top, {P.Covered[L][S]});
+                M.Linear(Low[L][S], int64(Scale), MAX_int64 / 4, {P.Covered[L][S]});
+                M.Linear(High[L][S], 0, Top[L], {P.Covered[L][S]});
                 ++ZoneSize[L];
             }
             else
@@ -105,7 +111,7 @@ void Build(const FOptions& Options, const FSite& Site, const TArray<FCandidate>&
                 if (Leak[L][S].Vars.Num() > 0)
                 {
                     const int32 Q = M.NewBool();
-                    M.Linear(Leak[L][S], 0, 1000, {McpCpSat::Not(Q)});
+                    M.Linear(Leak[L][S], 0, int64(Scale), {McpCpSat::Not(Q)});
                     LeakLiterals[L].Add(Q);
                 }
             }
@@ -133,7 +139,7 @@ void Build(const FOptions& Options, const FSite& Site, const TArray<FCandidate>&
             continue;
         }
         const int64 Weight = FMath::Max<int64>(1, FMath::RoundToInt64(double(Largest) / ZoneSize[L]));
-        const int32 Wanted = FMath::Min(ZoneSize[L], FMath::CeilToInt(Options.Layers[L].Share * ZoneSize[L] - 1e-9));
+        const int32 Wanted = RequiredCount(Options.Layers[L].Share, ZoneSize[L]);
         const int32 T = M.NewInt(0, Wanted);
         McpCpSat::FExpr Enough = McpCpSat::FExpr::Var(T, -1);
         for (int32 S = 0; S < NS; ++S)
@@ -183,11 +189,19 @@ bool Place(UWorld* World, const FOptions& Options, const FSite& Site, FPlacement
         {
             continue;
         }
+        // The time left, shared out: a phase takes what it needs of its part, and what it leaves goes to the next. Once
+        // the time limit is spent no phase runs: the placement is the last phase's.
+        const double Remaining = Options.Seconds - Out.WallSeconds;
+        if (Remaining <= 0.0)
+        {
+            bAllOptimal = false;
+            Report.Add(FString::Printf(TEXT("%s not run: time limit spent"), PhaseNames[Phase]));
+            continue;
+        }
         P.M.Minimize(*Phases[Phase]);
-        // The time left, shared out: a phase takes what it needs of its part, and what it leaves goes to the next.
         // Linearization level 2 puts the band constraints' big-M relaxations in the LP, which is what bounds coverage.
         McpCpSat::FParams Params;
-        Params.Seconds = FMath::Max(1.0, (Options.Seconds - Out.WallSeconds) * (Phase == 3 ? 1.0 : 0.5));
+        Params.Seconds = Remaining * (Phase == 3 ? 1.0 : 0.5);
         Params.LinearizationLevel = 2;
         const McpCpSat::FResult Next = McpCpSat::Solve(P.M, Params);
         Out.WallSeconds += Next.WallSeconds;
@@ -214,6 +228,12 @@ bool Place(UWorld* World, const FOptions& Options, const FSite& Site, FPlacement
         {
             P.M.Hint(V, R.Values[V]);
         }
+    }
+    if (!R.HasSolution())
+    {
+        OutError = FString::Printf(TEXT("CP-SAT found no placement in %.1f s: give more seconds."), Options.Seconds);
+        OutCode = TEXT("TIMEOUT");
+        return false;
     }
     Out.Variables = P.M.NumVars();
     Out.Constraints = P.M.NumConstraints();

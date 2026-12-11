@@ -5,6 +5,7 @@
 
 #include "Domains/Audio/Acoustics/McpAcousticPlace.h"
 #include "Domains/Audio/Soundscape/McpSoundscape.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 #include "Components/AudioComponent.h"
 #include "EngineUtils.h"
@@ -58,7 +59,16 @@ TArray<FVoice> ReadVoices(UWorld* World, const FOptions& Options, TArray<FString
         const FLayer& Layer = Options.Layers[Voice.Layer];
         if (Component->Sound != Layer.Sound)
         {
-            OutNotes.Add(FString::Printf(TEXT("%s plays %s, not layer %s's %s"), *It->GetActorLabel(), *Component->Sound->GetPathName(), *Layer.Name, *Layer.Sound->GetPathName()));
+            // A sound outside the caller's paths is not named.
+            const FString Playing = McpCapabilityPrincipal::ActiveRequestPermitsReferenceTo(Component->Sound) ? Component->Sound->GetPathName() : FString(TEXT("another sound"));
+            OutNotes.Add(FString::Printf(TEXT("%s plays %s, not layer %s's %s"), *It->GetActorLabel(), *Playing, *Layer.Name, *Layer.Sound->GetPathName()));
+            continue;
+        }
+        // The audit hears what starts with the level: an emitter that does not start by itself plays only when
+        // something else starts it, which the audit does not model.
+        if (!Component->bAutoActivate)
+        {
+            OutNotes.Add(FString::Printf(TEXT("%s does not start by itself (Auto Activate is off): not counted"), *It->GetActorLabel()));
             continue;
         }
         Voice.At = Component->GetComponentLocation();
