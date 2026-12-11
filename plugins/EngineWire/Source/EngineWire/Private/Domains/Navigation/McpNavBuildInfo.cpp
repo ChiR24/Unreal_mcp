@@ -85,7 +85,9 @@ void AwaitNavPostLoadUnlock(UEngineWireSubsystem* Self, const FString& RequestId
     const TWeakObjectPtr<UNavigationSystemV1> WeakNav(NavSys);
     const double Start = FPlatformTime::Seconds();
     Self->SendProgressUpdate(RequestId, 0.0f, TEXT("Waiting for the map load's navigation lock to lift before building."), true);
-    FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([WeakSelf, WeakNav, RequestId, Socket, Start](float)
+    // When the post-load lock was first seen lifted: the editor may stay busy after it, and that wait is not the lock's.
+    double LockLifted = -1.0;
+    FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([WeakSelf, WeakNav, RequestId, Socket, Start, LockLifted](float) mutable
     {
         UEngineWireSubsystem* Bridge = WeakSelf.Get();
         if (!Bridge)
@@ -96,12 +98,17 @@ void AwaitNavPostLoadUnlock(UEngineWireSubsystem* Self, const FString& RequestId
         const double Waited = FPlatformTime::Seconds() - Start;
         const bool bPostLoadOnly = Nav && Nav->IsNavigationBuildingLocked(NavBuildRefusingLocks)
             && !Nav->IsNavigationBuildingLocked(NavOtherRefusingLocks);
+        if (!bPostLoadOnly && LockLifted < 0.0)
+        {
+            LockLifted = Waited;
+        }
         // Building while assets load, save or are collected is unsafe: that waits within the same bound.
         if ((bPostLoadOnly || EditorBusyForNavBuild()) && Waited < NavPostLoadWaitSeconds)
         {
             return true;
         }
-        Bridge->RunLatentReply(RequestId, TEXT("manage_ai rebuild_navigation"), [Bridge, WeakNav, RequestId, Socket, Waited, bPostLoadOnly]()
+        const double LockWaited = LockLifted < 0.0 ? Waited : LockLifted;
+        Bridge->RunLatentReply(RequestId, TEXT("manage_ai rebuild_navigation"), [Bridge, WeakNav, RequestId, Socket, Waited, LockWaited, bPostLoadOnly]()
         {
             UNavigationSystemV1* Current = WeakNav.Get();
             if (!Current)
@@ -130,7 +137,7 @@ void AwaitNavPostLoadUnlock(UEngineWireSubsystem* Self, const FString& RequestId
             }
             else
             {
-                NavBuildAndReply(Bridge, RequestId, Socket, *Current, Waited);
+                NavBuildAndReply(Bridge, RequestId, Socket, *Current, LockWaited);
             }
         });
         return false;
