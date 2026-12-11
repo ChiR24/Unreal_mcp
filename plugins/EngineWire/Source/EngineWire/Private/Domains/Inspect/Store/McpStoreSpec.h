@@ -40,7 +40,19 @@ FExposure ExposureOf(const TArray<FLinearColor>& Pixels);
 /** Pixels box-filtered from Size down to Target (Target no larger than Size). */
 TArray<FLinearColor> Shrink(const TArray<FLinearColor>& Pixels, const FIntPoint& Size, const FIntPoint& Target);
 
-/** The spec as the payload sets it over the defaults; false with OutError for a value out of range. */
+/** The spec's ranges (the record's): a side and a count a store could ask for, and a file size a JSON number holds whole. */
+inline constexpr int64 MaxSpecSide = 16384;
+inline constexpr int64 MaxSpecCount = 100;
+inline constexpr int64 MaxSpecBytes = int64(1) << 53;
+
+/** A number field from Min to Max into InOut, kept when absent; false with OutError naming the field and its range for a
+ *  number outside it or a value that is no number (McpStoreSpecRead.cpp). */
+bool ReadNumber(const TSharedPtr<FJsonObject>& Payload, const TCHAR* Field, double Min, double Max, double& InOut, FString& OutError);
+/** The same for a whole number: a fraction is refused, not rounded. */
+bool ReadWhole(const TSharedPtr<FJsonObject>& Payload, const TCHAR* Field, int64 Min, int64 Max, int64& InOut, FString& OutError);
+
+/** The spec as the payload sets it over the defaults; false with OutError naming a field out of its range or kind, or a
+ *  pair of bounds that clash. */
 bool ReadSpec(const TSharedPtr<FJsonObject>& Payload, FSpec& Out, FString& OutError);
 
 /** The audit of Files (absolute paths) against Spec: {verdict pass|fail, count, images[], findings[], duplicates[], spec}. */

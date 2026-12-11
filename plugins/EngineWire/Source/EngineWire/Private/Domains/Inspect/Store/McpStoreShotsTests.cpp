@@ -115,6 +115,21 @@ bool FMcpStoreShotsTest::RunTest(const FString&)
     AtMostThree->SetNumberField(TEXT("minCount"), 4);
     FSpec Clash;
     TestFalse(TEXT("at least four and at most three is refused"), ReadSpec(AtMostThree, Clash, Why));
+    // each field is read whole and within its range: a fraction, a number past the range or a value that is no number is
+    // refused by name, not cut to a whole number, clamped or dropped for the default
+    const auto Refuses = [&Why](const TCHAR* Field, const TSharedPtr<FJsonValue>& Value) {
+        const TSharedPtr<FJsonObject> Asked = MakeShared<FJsonObject>();
+        Asked->SetField(Field, Value);
+        FSpec Read;
+        Why.Reset();
+        return !ReadSpec(Asked, Read, Why) && Why.Contains(Field);
+    };
+    TestTrue(TEXT("a fractional maxCount is refused"), Refuses(TEXT("maxCount"), MakeShared<FJsonValueNumber>(3.5)));
+    TestTrue(TEXT("a minWidth past any store's is refused"), Refuses(TEXT("minWidth"), MakeShared<FJsonValueNumber>(1e12)));
+    TestTrue(TEXT("a maxClipped over 1 is refused"), Refuses(TEXT("maxClipped"), MakeShared<FJsonValueNumber>(1.5)));
+    TestTrue(TEXT("a minContrast below 0 is refused"), Refuses(TEXT("minContrast"), MakeShared<FJsonValueNumber>(-0.1)));
+    TestTrue(TEXT("a duplicateFlip that is no number is refused"), Refuses(TEXT("duplicateFlip"), MakeShared<FJsonValueString>(TEXT("low"))));
+    TestTrue(TEXT("a fractional maxBytes is refused"), Refuses(TEXT("maxBytes"), MakeShared<FJsonValueNumber>(1024.5)));
 
     // a set's shots are <name>_<number> and nothing more: another set whose name starts the same is not this one's
     using McpStoreShots::Views::IsShotOf;
