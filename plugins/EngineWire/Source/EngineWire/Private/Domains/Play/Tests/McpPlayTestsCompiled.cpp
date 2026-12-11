@@ -8,6 +8,7 @@
 
 #include "Domains/Play/Tests/McpPlayTests.h"
 
+#include "Algo/AllOf.h"
 #include "Dom/JsonValue.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -16,6 +17,7 @@
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/Solvers/Pratt/McpPratt.h"
+#include "Foundation/Solvers/Pratt/McpPrattLex.h"
 #include "Misc/DateTime.h"
 #include "Misc/EngineVersion.h"
 
@@ -37,6 +39,15 @@ TArray<FString> Subjects(UWorld& World, const UClass& Class)
         Out.Add(TEXT("player"));
     }
     return Out;
+}
+
+FString AssertionName(const FString& Label)
+{
+    const bool bPlain = !Label.IsEmpty() && McpPratt::Detail::IsNameChar(Label[0], true) &&
+        Algo::AllOf(Label, [](TCHAR Ch) { return McpPratt::Detail::IsNameChar(Ch, false); }) &&
+        !Label.Equals(TEXT("not"), ESearchCase::IgnoreCase) && !Label.Equals(TEXT("inPlay"), ESearchCase::IgnoreCase);
+    // the lexer reads a backslash as taking the next character as it is
+    return bPlain ? Label : FString::Printf(TEXT("\"%s\""), *Label.Replace(TEXT("\\"), TEXT("\\\\")).Replace(TEXT("\""), TEXT("\\\"")));
 }
 
 TSharedPtr<FJsonObject> KeepCompiled(const TSharedPtr<FJsonObject>& Payload, const FString& Capability, const TArray<FString>& Expect,

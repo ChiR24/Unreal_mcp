@@ -3,6 +3,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Foundation/BridgeHelpers/Security/McpProjectFileWrite.h"
+#include "Foundation/Solvers/Pratt/McpPratt.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/Guid.h"
 #include "Misc/Paths.h"
@@ -70,6 +71,10 @@ bool FMcpPlayTestsFromCallTest::RunTest(const FString& Parameters)
     const TArray<TSharedPtr<FJsonValue>>* DroppedRows = nullptr;
     TestTrue(TEXT("a result lists what was left out"), McpPlayTests::ResultToJson(Result)->TryGetArrayField(TEXT("dropped"), DroppedRows) &&
                                                         DroppedRows->Num() == Spec.Dropped.Num());
+    // and the step it ran at: the test's own fps, raised to the physics clock's rate where that is finer
+    Result.Fps = McpPlayTests::SteppedFps(Spec);
+    TestTrue(TEXT("a result says the step it ran at"), McpPlayTests::ResultToJson(Result)->GetNumberField(TEXT("fps")) == Result.Fps);
+    TestTrue(TEXT("never coarser than the test's own"), Result.Fps >= Spec.Fps);
 
     TestFalse(TEXT("a level never saved keeps no test"), McpPlayTests::WhyNotKeepable(TEXT("/Temp/Untitled_1")).IsEmpty());
     TestTrue(TEXT("a saved level keeps one"), McpPlayTests::WhyNotKeepable(Level).IsEmpty());
@@ -137,6 +142,30 @@ bool FMcpPlayTestsStallTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("a frame the world stepped in is"), Held.Stepped(5.0 + 1.0 / 30.0));
     TestFalse(TEXT("and the skipped frame after it is not"), Held.Stepped(5.0 + 1.0 / 30.0));
     TestTrue(TEXT("a paused game's tick still is"), Held.Stepped(5.0 + 2.0 / 30.0));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPlayTestsAssertionNameTest, "EngineWire.Play.GeneratedTests.AssertionName",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A compiler's fact names an actor by its label: a plain label as it is, any other quoted, so a label with a space, a
+// '.', a quote or a backslash, or a keyword's spelling, still reads back as that one actor's label.
+bool FMcpPlayTestsAssertionNameTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    TestEqual(TEXT("a plain label stays as it is"), McpPlayTests::AssertionName(TEXT("OrbitDirector_2")), FString(TEXT("OrbitDirector_2")));
+    TestEqual(TEXT("a label with a space is quoted"), McpPlayTests::AssertionName(TEXT("Fire Director")), FString(TEXT("\"Fire Director\"")));
+    for (const TCHAR* Label : {TEXT("Fire Director"), TEXT("Moon.1"), TEXT("Crate \"A\""), TEXT("Back\\slash"), TEXT("not"), TEXT("2nd Body"), TEXT("Soil_Director")})
+    {
+        TSharedPtr<McpPratt::FNode> Root;
+        FString Error;
+        const FString Fact = FString::Printf(TEXT("at 1: %s.location.z > 0"), *McpPlayTests::AssertionName(Label));
+        const bool bParsed = McpPratt::Parse(Fact, Root, Error);
+        TestTrue(FString::Printf(TEXT("'%s' parses (%s)"), *Fact, *Error), bParsed);
+        const TSharedPtr<McpPratt::FNode> Read = bParsed && Root->Args.Num() > 0 ? Root->Args.Last() : nullptr;
+        const TSharedPtr<McpPratt::FNode> Subject = Read.IsValid() && Read->Args.Num() > 0 ? Read->Args[0] : nullptr;
+        TestTrue(FString::Printf(TEXT("'%s' names the label %s"), *Fact, Label), Subject.IsValid() && Subject->Path.Num() == 3 && Subject->Path[0] == Label);
+    }
     return true;
 }
 #endif // WITH_DEV_AUTOMATION_TESTS
