@@ -22,6 +22,13 @@ import { LOCOMOTION_RECORDS } from './locomotion.data.js';
 import { PHYSICS_ANIMATION_RECORDS } from './physics-animation.data.js';
 import { STYLIZED_RIG_RECORDS } from './stylized-rig.data.js';
 import { METAHUMAN_RIG_RECORDS } from './metahuman-rig.data.js';
+import { FLIGHT_RECORDS } from './simulation/flight.data.js';
+import { ORBIT_RECORDS } from './simulation/orbits.data.js';
+import { VEHICLE_RECORDS } from './simulation/vehicle.data.js';
+import { WEATHER_SURFACE_RECORDS } from './simulation/weather-surfaces.data.js';
+import { FIRE_SPREAD_RECORDS } from './simulation/fire-spread.data.js';
+import { PHYSICS_PUZZLE_RECORDS } from './simulation/physics-puzzle.data.js';
+import { SOIL_SINKAGE_RECORDS } from './simulation/soil-sinkage.data.js';
 import { applyFolds } from '../../shared/fold.js';
 import { ANIMATION_PHYSICS_FOLDS } from '../../folds/animation-physics.folds.js';
 
@@ -44,6 +51,13 @@ export const ANIMATION_PHYSICS_UNFOLDED_SOURCES: readonly CapabilityRecordSource
   ...PHYSICS_ANIMATION_RECORDS,
   ...STYLIZED_RIG_RECORDS,
   ...METAHUMAN_RIG_RECORDS,
+  ...ORBIT_RECORDS,
+  ...FLIGHT_RECORDS,
+  ...VEHICLE_RECORDS,
+  ...WEATHER_SURFACE_RECORDS,
+  ...FIRE_SPREAD_RECORDS,
+  ...PHYSICS_PUZZLE_RECORDS,
+  ...SOIL_SINKAGE_RECORDS,
 ];
 
 export const ANIMATION_PHYSICS_SOURCES: readonly CapabilityRecordSource[] = applyFolds(ANIMATION_PHYSICS_UNFOLDED_SOURCES, ANIMATION_PHYSICS_FOLDS, 'animation_physics');

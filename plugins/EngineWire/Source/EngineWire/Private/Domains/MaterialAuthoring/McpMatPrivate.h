@@ -129,11 +129,13 @@ void ApplyCustomInputs(UMaterialExpressionCustom* Custom, const TSharedPtr<FJson
 bool ParseMaterialDomain(const FString& Value, EMaterialDomain& Out);
 bool ParseBlendMode(const FString& Value, EBlendMode& Out);
 bool ParseShadingModel(const FString& Value, EMaterialShadingModel& Out);
+bool ParseTranslucencyLightingMode(const FString& Value, ETranslucencyLightingMode& Out);
 // "Surface" for MD_Surface: an enumerator's name after its prefix ("Unknown" when unnamed).
 FString MaterialEnumShortName(const UEnum* Enum, int64 Value);
 FString ValidMaterialDomains();
 FString ValidBlendModes();
 FString ValidShadingModels();
+FString ValidTranslucencyLightingModes();
 UMaterialExpression* FindExpressionByIdOrName(UMaterial* Material, const FString& NodeIdOrName);
 UMaterialExpression* FindExpressionByIdOrNameInFunction(UMaterialFunction* Function, const FString& NodeIdOrName);
 UObject* LoadMaterialOrFunction(const FString& AssetPath, UMaterial*& OutMaterial, UMaterialFunction*& OutFunction);
@@ -158,7 +160,7 @@ bool PrepareNewMaterialAsset(UEngineWireSubsystem* Bridge, const FString& Reques
 // the payload's save is false, and the reply begun carries its verification, saved, and parentFolderCreated when
 // the folder had to be made.
 TSharedPtr<FJsonObject> FinishNewMaterialAsset(UObject* Asset, const TSharedPtr<FJsonObject>& Payload, bool bParentFolderCreated);
-// set_blend_mode / set_material_domain / set_shading_model.
+// set_blend_mode / set_material_domain / set_shading_model / set_translucency_lighting_mode.
 bool HandleSetMaterialEnumProperty(UEngineWireSubsystem* Bridge, const FString& RequestId, const FString& SubAction, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
 bool HandleAddTextureSample(UEngineWireSubsystem* Bridge, const FString& RequestId, const FString& SubAction, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
 bool HandleAddTextureCoordinate(UEngineWireSubsystem* Bridge, const FString& RequestId, const FString& SubAction, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
@@ -239,6 +241,26 @@ inline bool McpRefuseEngineMaterialEdit(UEngineWireSubsystem* Bridge, const FStr
   Bridge->SendAutomationError(Socket, RequestId,
       TEXT("Engine content is not changed: duplicate the material into /Game and edit the copy."), TEXT("ENGINE_CONTENT"));
   return true;
+}
+
+// A node or pin name from the payload, by the field it came in.
+struct FMcpMaterialNameField { const TCHAR* Field; const FString& Value; };
+
+// Refuses the request when one of Names holds a NUL (INVALID_ARGUMENT, naming the field). The graph lookups read a name
+// only up to a NUL (IsNumeric and Atoi, FName, a compare with a literal), so the part before it matched: a source pin of
+// "1" and a NUL wired output 1, an input of "Metallic" and a NUL wired Metallic, a node of "Main" and a NUL meant the
+// material output. No node or pin name holds a NUL. True after replying.
+inline bool McpRefuseNameHoldingNul(UEngineWireSubsystem* Bridge, const FString& RequestId,
+                                    const TSharedPtr<FMcpBridgeWebSocket>& Socket, std::initializer_list<FMcpMaterialNameField> Names)
+{
+  for (const FMcpMaterialNameField& Name : Names) {
+    if (Name.Value.Len() != FCString::Strlen(*Name.Value)) {
+      Bridge->SendAutomationError(Socket, RequestId,
+          FString::Printf(TEXT("%s holds a NUL character: no node or pin name has one."), Name.Field), TEXT("INVALID_ARGUMENT"));
+      return true;
+    }
+  }
+  return false;
 }
 
 // The payload's material or material function (assetPath, else materialPath) loaded after the path check.

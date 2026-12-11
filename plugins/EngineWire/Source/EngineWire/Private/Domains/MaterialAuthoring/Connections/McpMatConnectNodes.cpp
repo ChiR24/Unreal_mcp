@@ -17,8 +17,9 @@ bool ParseChannelMask(const FString& Pin, bool (&OutChannels)[4])
       OutChannels[Channel] = false;
     }
     for (int32 Index = 0; bValid && Index < Pin.Len(); ++Index) {
+      // Strchr finds a NUL in the pin at the set's own terminator, one past the last channel: it is no channel.
       const TCHAR* Found = FCString::Strchr(Set, FChar::ToUpper(Pin[Index]));
-      const int32 Channel = Found ? static_cast<int32>(Found - Set) : INDEX_NONE;
+      const int32 Channel = Found && *Found ? static_cast<int32>(Found - Set) : INDEX_NONE;
       bValid = Channel > Last;
       if (bValid) {
         OutChannels[Channel] = true;
@@ -44,6 +45,10 @@ bool HandleConnectNodes(UEngineWireSubsystem* Bridge, const FString& RequestId, 
     // The record publishes the target pin as targetPin; inputName is the name it had before.
     InputName = McpGetFirstStringField(Payload, {TEXT("inputName"), TEXT("targetPin")});
     Payload->TryGetStringField(TEXT("sourcePin"), SourcePin);
+    if (McpRefuseNameHoldingNul(Bridge, RequestId, Socket, {{TEXT("sourceNodeId"), SourceNodeId}, {TEXT("targetNodeId"), TargetNodeId},
+                                                            {TEXT("targetPin (inputName)"), InputName}, {TEXT("sourcePin"), SourcePin}})) {
+      return true;
+    }
 
     UMaterialExpression *SourceExpr = FIND_EXPR_IN_HOST(SourceNodeId);
     if (!SourceExpr) {
