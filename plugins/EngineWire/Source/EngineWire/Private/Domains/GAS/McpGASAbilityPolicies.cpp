@@ -40,12 +40,15 @@ bool SetAbilityPolicy(const FGASRequestContext& Context, const TCHAR* Field, con
         return true;
     }
     const TEnumAsByte<TEnum> Wanted(Value);
+    // The write's undo step, closed before the commit's compile: Modify() records only into an open transaction.
+    FMcpOwnTransaction Step(FText::FromString(What));
     if (!SetAbilityPropertyValue(AbilityCDO, FName(Property), Wanted))
     {
         Context.Subsystem->SendAutomationError(Context.RequestingSocket, Context.RequestId,
             FString::Printf(TEXT("This ability class has no %s property. Nothing was changed."), Property), TEXT("PROPERTY_NOT_FOUND"));
         return true;
     }
+    Step.Keep();
     if (!CommitGASBlueprintEdit(Context, Blueprint, What, [&]
         {
             TEnumAsByte<TEnum> Held;
