@@ -274,9 +274,12 @@ bool UEngineWireSubsystem::HandleListFabLibrary(
           return false;
         }
         if (Live == nullptr) {
-          Self->SendAutomationError(Socket, RequestId,
-                                    TEXT("Editor data storage (TEDS) went away while the library synced."),
-                                    TEXT("NOT_SUPPORTED"));
+          // From the core ticker, after the dispatch ended: inside the request's brackets again, as the reply below.
+          Self->RunLatentReply(RequestId, TEXT("manage_asset list_fab_library"), [Self, Socket, RequestId]() {
+            Self->SendAutomationError(Socket, RequestId,
+                                      TEXT("Editor data storage (TEDS) went away while the library synced."),
+                                      TEXT("NOT_SUPPORTED"));
+          });
           return false;
         }
         const double Now = FPlatformTime::Seconds();
@@ -291,7 +294,12 @@ bool UEngineWireSubsystem::HandleListFabLibrary(
           return true;
         }
         Live->UnregisterQuery(Read->Handle);
-        Reply(Self, Socket, RequestId, *Read, Rows, Now - Wait->Start, FString());
+        // Answered from the core ticker, after the dispatch ended: inside the request's brackets again (principal,
+        // change watch, undo block, journal), which a reply sent straight from here would skip.
+        const double Waited = Now - Wait->Start;
+        Self->RunLatentReply(RequestId, TEXT("manage_asset list_fab_library"), [Self, Socket, RequestId, Read, Rows, Waited, Reply]() {
+          Reply(Self, Socket, RequestId, *Read, Rows, Waited, FString());
+        });
         return false;
       }), FabSyncPollSeconds);
   return true;

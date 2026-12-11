@@ -103,9 +103,13 @@ bool HandleSetStreamingDistance(
     TUniquePtr<FMcpScopedEditorTransaction> SpawnStep = McpBeginSpawnTransaction(RequestId);
     // A spawned volume has no brush: scaling it left bounds of zero, a volume no viewer is ever inside, so the level
     // never streamed by distance. Spawned with a box reaching streamingDistance from location on each axis.
+    // In the persistent level, as the Levels panel places it: it spawned into the current level, which can be a
+    // sublevel (set_current_level, or a streaming class switch that re-adds the level), so the open level's streaming
+    // object pointed into another map's package. Map Check flagged it ("not in the persistent level") and every save
+    // and export_level of the open level then failed on an illegal reference to a private object.
     ALevelStreamingVolume* NewVolume = VolumeHelpers::SpawnVolumeActor<ALevelStreamingVolume>(
         World, FString::Printf(TEXT("StreamingVolume_%s"), *LevelName), VolumeLocation, FRotator::ZeroRotator,
-        FVector(StreamingDistance));
+        FVector(StreamingDistance), World->PersistentLevel);
 
     if (!NewVolume)
     {

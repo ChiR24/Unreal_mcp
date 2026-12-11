@@ -58,11 +58,17 @@ AddComponentVerification(TSharedPtr<FJsonObject> Response,
   Response->SetStringField(TEXT("componentName"), Component->GetName());
   Response->SetStringField(TEXT("componentClass"),
                            Component->GetClass()->GetName());
+  // ownerActorPath is the owner's object path, as actorPath above: it used to be the owner's
+  // package, which in a World Partition world is an /__ExternalActors__/ file that resolves to
+  // no object, and elsewhere the level's package, which is not the actor. The actor's own
+  // package rides as ownerPackagePath only when it is a file of its own, as packagePath does.
   if (AActor *Owner = Component->GetOwner()) {
-    Response->SetStringField(
-        TEXT("ownerActorPath"),
-        Owner->GetPackage() ? Owner->GetPackage()->GetPathName()
-                            : Owner->GetPathName());
+    Response->SetStringField(TEXT("ownerActorPath"), Owner->GetPathName());
+    const UPackage *Package = Owner->GetPackage();
+    const UWorld *World = Owner->GetWorld();
+    if (Package && (!World || Package != World->GetPackage())) {
+      Response->SetStringField(TEXT("ownerPackagePath"), Package->GetPathName());
+    }
   }
 }
 

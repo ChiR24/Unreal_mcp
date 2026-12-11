@@ -201,6 +201,8 @@ void UEngineWireSubsystem::ProcessAutomationRequest(
       McpUndoLedger::Flush();
       // A call that has not replied by now answers later (a playtest, a sample run): it is listed as waiting.
       FMcpInflightLedger::Get().Wait(RequestId);
+      // Its reply's later bracket (RunLatentReply) then counts the steps this dispatch left, as the handler's own Park does.
+      if (FMcpInflightLedger::Get().IsOpen(RequestId)) McpUndoLedger::Park(RequestId);
       // =====================================================================
       // End Error Capture and check for captured errors
       // =====================================================================

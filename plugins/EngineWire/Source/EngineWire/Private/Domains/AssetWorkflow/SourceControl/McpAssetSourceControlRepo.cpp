@@ -142,9 +142,10 @@ bool UEngineWireSubsystem::HandleSourceControlRepo(
   // stop pumping and the bridge socket would look dead. Do the work on a worker
   // and hop back to answer.
   TWeakObjectPtr<UEngineWireSubsystem> WeakThis(this);
+  const FString LatentAction = TEXT("manage_asset ") + Lower;
   Async(EAsyncExecution::Thread,
         [WeakThis, RequestId, RequestingSocket, ProjectDir, Description, UserName,
-         UserEmail, bHasIdentity, bInit, bRepoExists]() {
+         UserEmail, bHasIdentity, bInit, bRepoExists, LatentAction]() {
     TArray<FMcpGitStep> Steps;
     auto Run = [&Steps, &ProjectDir](const FString &Args) -> bool {
       FMcpGitStep Step;
@@ -220,47 +221,52 @@ bool UEngineWireSubsystem::HandleSourceControlRepo(
 
     AsyncTask(ENamedThreads::GameThread,
               [WeakThis, RequestId, RequestingSocket, Steps, bOk, FailureCode,
-               HeadHash, bNothingToCommit, bHasIdentity, bInit, ProjectDir]() {
+               HeadHash, bNothingToCommit, bHasIdentity, bInit, ProjectDir, LatentAction]() {
       UEngineWireSubsystem *Self = WeakThis.Get();
       if (!Self) {
         return;
       }
-      TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
-      Result->SetStringField(TEXT("repositoryRoot"), ProjectDir);
-      Result->SetBoolField(TEXT("committed"), bOk && !bNothingToCommit);
-      Result->SetBoolField(TEXT("alreadyClean"), bNothingToCommit);
-      Result->SetBoolField(TEXT("identityWritten"), bHasIdentity);
-      if (!HeadHash.IsEmpty()) {
-        Result->SetStringField(TEXT("commit"), HeadHash);
-      }
-      McpAppendStep(Steps, Result);
-
-      if (!bOk) {
-        Self->SendAutomationResponse(RequestingSocket, RequestId, false,
-            TEXT("Repository operation failed; see steps[] for the failing git command."),
-            Result, FailureCode);
-        return;
-      }
-
-      if (bInit) {
-        // Point the editor at the repository now that one exists, so the
-        // caller does not have to follow up with source_control_enable. SetProvider ends in a Fatal log for a
-        // provider that is not registered (the Git plugin off), so the provider is left as it is then.
-        TArray<FName> Registered;
-        ISourceControlModule::Get().GetProviderNames(Registered);
-        if (Registered.Contains(FName(TEXT("Git")))) {
-          ISourceControlModule::Get().SetProvider(FName(TEXT("Git")));
+      // Back on the game thread after the dispatch ended: the provider switch and the reply run inside the request's
+      // brackets again (principal, change watch, undo block, journal), which a reply sent straight from here would skip.
+      Self->RunLatentReply(RequestId, LatentAction, [Self, RequestId, RequestingSocket, Steps, bOk, FailureCode,
+                                                     HeadHash, bNothingToCommit, bHasIdentity, bInit, ProjectDir]() {
+        TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
+        Result->SetStringField(TEXT("repositoryRoot"), ProjectDir);
+        Result->SetBoolField(TEXT("committed"), bOk && !bNothingToCommit);
+        Result->SetBoolField(TEXT("alreadyClean"), bNothingToCommit);
+        Result->SetBoolField(TEXT("identityWritten"), bHasIdentity);
+        if (!HeadHash.IsEmpty()) {
+          Result->SetStringField(TEXT("commit"), HeadHash);
         }
-        Result->SetStringField(TEXT("provider"),
-            ISourceControlModule::Get().GetProvider().GetName().ToString());
-        Result->SetBoolField(TEXT("sourceControlEnabled"),
-            ISourceControlModule::Get().IsEnabled());
-      }
+        McpAppendStep(Steps, Result);
 
-      Self->SendAutomationResponse(RequestingSocket, RequestId, true,
-          bNothingToCommit ? TEXT("Repository already up to date")
-                           : TEXT("Repository snapshot committed"),
-          Result, FString());
+        if (!bOk) {
+          Self->SendAutomationResponse(RequestingSocket, RequestId, false,
+              TEXT("Repository operation failed; see steps[] for the failing git command."),
+              Result, FailureCode);
+          return;
+        }
+
+        if (bInit) {
+          // Point the editor at the repository now that one exists, so the
+          // caller does not have to follow up with source_control_enable. SetProvider ends in a Fatal log for a
+          // provider that is not registered (the Git plugin off), so the provider is left as it is then.
+          TArray<FName> Registered;
+          ISourceControlModule::Get().GetProviderNames(Registered);
+          if (Registered.Contains(FName(TEXT("Git")))) {
+            ISourceControlModule::Get().SetProvider(FName(TEXT("Git")));
+          }
+          Result->SetStringField(TEXT("provider"),
+              ISourceControlModule::Get().GetProvider().GetName().ToString());
+          Result->SetBoolField(TEXT("sourceControlEnabled"),
+              ISourceControlModule::Get().IsEnabled());
+        }
+
+        Self->SendAutomationResponse(RequestingSocket, RequestId, true,
+            bNothingToCommit ? TEXT("Repository already up to date")
+                             : TEXT("Repository snapshot committed"),
+            Result, FString());
+      });
     });
   });
 
