@@ -42,6 +42,7 @@ struct FRunRecord
     TMap<FString, FString> Pending;      // the calls of clients told of nothing yet, by request id: the client of each
     TSet<FString> Told;
     TMap<FString, FString> Telling;      // the replies that told their client, by request id, until they are on their way
+    TSet<FString> Unconfirmed;           // clients told by a reply not known yet to have reached them: their row stays written
     FString Written;
     double BuiltAt = 0.0;
     bool bDirty = false;
@@ -60,5 +61,7 @@ FString OwnProgram();
 /** Reads the records in the folder: this process's own (the run goes on), those gone processes left (taken by a rename
  *  that one editor alone wins; their clients are to be told), and live editors' (left alone). */
 void LoadFolder(FRunRecord& Run, const FString& Dir);
+/** Writes the run's record now when it changed, or when forced (McpChangeJournalRestart.cpp). */
+void Flush(bool bForce);
 } // namespace RestartParts
 } // namespace McpChangeJournal

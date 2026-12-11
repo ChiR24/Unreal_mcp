@@ -47,8 +47,9 @@ bool StillUnsaved(const FUnsavedPlace& Kept)
 }
 
 // This run's clients with what they leave unsaved now, each place with its file; and each earlier run's client not told
-// yet (not heard from since, or its replies failed) as that run left it, in a row of its own: this process starting the
-// journal again reads that row as one to tell still, and this run's as its own.
+// yet (not heard from since, its replies failed, or the reply that told it not known yet to have reached it) as that run
+// left it, in a row of its own: this process starting the journal again reads that row as one to tell still, and this
+// run's as its own.
 TSharedRef<FJsonObject> Build()
 {
     FRunRecord& Run = Record();
@@ -78,7 +79,7 @@ TSharedRef<FJsonObject> Build()
     }
     for (const TPair<FString, FClientWork>& Client : Run.Previous)
     {
-        if (!Run.Told.Contains(Client.Key))
+        if (!Run.Told.Contains(Client.Key) || Run.Unconfirmed.Contains(Client.Key))
         {
             Rows.Add(MakeShared<FJsonValueObject>(WriteWork(Client.Key, Client.Value)));
         }
@@ -134,10 +135,13 @@ const FString* NoticeDue(const FString& RequestId)
     return Identity && !Record().Told.Contains(*Identity) && !FMcpResponseCaptureRegistry::Get().IsCapturing(RequestId) ? Identity : nullptr;
 }
 
-// The reply that told Client reached it: its other calls tell nothing. One that did not leaves it to tell.
+// The reply that told Client reached it: its other calls tell nothing, and the record no longer holds what it lost. One
+// that did not leaves it to tell.
 void NoteReached(const FString& Client, bool bReached)
 {
     FRunRecord& Run = Record();
+    Run.Unconfirmed.Remove(Client);
+    Run.bDirty = true;
     if (bReached)
     {
         for (TMap<FString, FString>::TIterator Call = Run.Pending.CreateIterator(); Call; ++Call)
@@ -148,9 +152,9 @@ void NoteReached(const FString& Client, bool bReached)
             }
         }
     }
-    else if (Run.Told.Remove(Client) > 0)
+    else
     {
-        Run.bDirty = true;
+        Run.Told.Remove(Client);
     }
 }
 
@@ -243,6 +247,7 @@ void AddRestartNotice(const FString& RequestId, const TSharedPtr<FJsonObject>& R
                                 : TEXT("You had left nothing unsaved then."),
         Level.StartsWith(TEXT("/Temp/")) ? TEXT("an untitled level") : *Level));
     Run.Told.Add(Client);
+    Run.Unconfirmed.Add(Client);
     Run.Telling.Add(RequestId, Client);
     Run.bDirty = true;
 }

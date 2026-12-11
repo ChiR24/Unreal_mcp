@@ -44,6 +44,10 @@ TArray<FString> Call(const FString& Identity, const FString& RequestId)
     const TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
     AddRestartNotice(RequestId, Result);
     EndRequest();
+    if (const TFunction<void(bool)> Sent = RestartNoticeOutcome(RequestId)) // the reply reached the client
+    {
+        Sent(true);
+    }
     TArray<FString> Warnings;
     Result->TryGetStringArrayField(TEXT("warnings"), Warnings);
     return Warnings;
@@ -183,6 +187,10 @@ bool FMcpChangeJournalRestartNoticeTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("a reply sent later tells of the restart"), Late.IsValid() && Late->TryGetStringArrayField(TEXT("warnings"), LateWarnings) &&
         LateWarnings.Num() == 1 && LateWarnings[0].Contains(TEXT("McpRestartLate (never saved: gone)")) && Late->HasField(TEXT("stopped")));
     TestFalse(TEXT("on a copy: the handler's result is left as it was"), Sent->HasField(TEXT("warnings")));
+    if (const TFunction<void(bool)> Reached = RestartNoticeOutcome(TEXT("restart-notice-m1")))
+    {
+        Reached(true);
+    }
     McpRestartNoticeTest::Fail(TEXT("scoped:restart-m"), TEXT("restart-notice-m2"));
     TestTrue(TEXT("a later reply sent late carries none"), WithRestartNotice(TEXT("restart-notice-m2"), nullptr) == nullptr);
 

@@ -5,15 +5,18 @@
 // client (its call cancelled or expired) leaves it to tell on a later reply, and one that did leaves none to tell. A record
 // that an editor took and that its own record holds is told from that record alone, even where that editor stopped before
 // it could remove it and its own record lies taken too: a client that editor told hears nothing again, and what the record
-// could not list is counted once.
+// could not list is counted once. The record keeps what a client lost until the reply that told it is known to have
+// reached it, so a run that stops before then tells it again.
 
 #include "Core/Journal/McpChangeJournal.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Core/Journal/McpChangeJournalRestartRecord.h"
 #include "Core/Journal/McpChangeJournalState.h"
 #include "Dom/JsonObject.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "HAL/FileManager.h"
+#include "HAL/PlatformProcess.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Guid.h"
@@ -132,10 +135,21 @@ bool FMcpChangeJournalRestartDeliveryTest::RunTest(const FString& Parameters)
     Start(TEXT("scoped:delivery-w"), TEXT("delivery-w2"));
     TestTrue(TEXT("the client's next reply tells it"), Notice(TEXT("delivery-w2")).Contains(TEXT("McpDeliveryCancelled (never saved: gone)")));
     const TFunction<void(bool)> Reached = RestartNoticeOutcome(TEXT("delivery-w2"));
+    // The record written while that reply is on its way still holds what the client lost; once it arrived, no longer.
+    const FString Own = FPaths::Combine(Dir, FString::Printf(TEXT("%u.json"), FPlatformProcess::GetCurrentProcessId()));
+    FString Written;
+    RestartParts::Flush(true);
+    FFileHelper::LoadFileToString(Written, *Own);
+    TestTrue(TEXT("while the reply that told the client is on its way, the record still holds what it lost"),
+        Written.Contains(TEXT("McpDeliveryCancelled")));
     if (Reached)
     {
         Reached(true);
     }
+    Written.Reset();
+    RestartParts::Flush(true);
+    FFileHelper::LoadFileToString(Written, *Own);
+    TestFalse(TEXT("and once that reply reached it, the record no longer does"), Written.Contains(TEXT("McpDeliveryCancelled")));
     Start(TEXT("scoped:delivery-w"), TEXT("delivery-w3"));
     TestTrue(TEXT("and once that reply reached it, no later one does"), Notice(TEXT("delivery-w3")).IsEmpty());
     TestFalse(TEXT("a reply that told no one asks nothing"), static_cast<bool>(RestartNoticeOutcome(TEXT("delivery-w3"))));
