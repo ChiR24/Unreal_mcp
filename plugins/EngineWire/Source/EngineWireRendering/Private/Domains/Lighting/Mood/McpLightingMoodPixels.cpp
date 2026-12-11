@@ -112,6 +112,7 @@ TArray<FString> DrawnAt(UWorld &World, const FView &View, const TArray<int32> &P
   Counts.ValueSort(TGreater<int32>());
   TArray<FString> Out;
   for (const TPair<FString, int32> &Each : Counts) {
+    // mcp-cap: sample (the reply says "most on" and gives each its share of the pixels)
     if (Out.Num() == Max || Each.Value * 10 < Pixels.Num()) {
       break;
     }
