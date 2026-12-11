@@ -70,9 +70,7 @@ bool UEngineWireSubsystem::HandleControlEditorPlay(
     }
     // Answered from the core ticker, after the dispatch ended: inside the request's brackets again (principal, change
     // watch, undo block, journal), which a reply sent straight from here would skip.
-    UEngineWireSubsystem *Self = WeakThis.Get();
-    const TWeakObjectPtr<UWorld> WeakWorld(World);
-    Self->RunLatentReply(RequestId, TEXT("control_editor play"), [Self, Socket, RequestId, WaitSeconds, ClientsWanted, NetMode, bSeparate, EngineContentNotSaved, WeakWorld, Joined, bStarted]() {
+    WeakThis->RunLatentReply(RequestId, TEXT("control_editor play"), [Self = WeakThis.Get(), Socket, RequestId, WaitSeconds, ClientsWanted, NetMode, bSeparate, EngineContentNotSaved, WeakWorld = TWeakObjectPtr<UWorld>(World), Joined, bStarted]() {
       UWorld *Started = WeakWorld.Get();
       // What drives the running game (playtest) drives only a session started here: one the user started may be played.
       if (bStarted && Started) { McpPlaySession::NoteStarted(Started, RequestId, TEXT("control_editor play")); }
@@ -116,8 +114,7 @@ bool UEngineWireSubsystem::HandleControlEditorStop(
     }
     // Answered from the core ticker, after the dispatch ended: inside the request's brackets again (principal, change
     // watch, undo block, journal), which a reply sent straight from here would skip.
-    UEngineWireSubsystem *Self = WeakThis.Get();
-    Self->RunLatentReply(RequestId, TEXT("control_editor stop"), [Self, Socket, RequestId, bStopped]() {
+    WeakThis->RunLatentReply(RequestId, TEXT("control_editor stop"), [Self = WeakThis.Get(), Socket, RequestId, bStopped]() {
       TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
       Resp->SetBoolField(TEXT("success"), bStopped);
       Self->SendAutomationResponse(Socket, RequestId, bStopped,
@@ -312,11 +309,8 @@ bool UEngineWireSubsystem::HandleControlEditorStepFrame(
         // actually advanced rather than the count that was asked for.
         // From the core ticker, after the dispatch ended: inside the request's brackets again (principal, change watch,
         // undo block, journal), which a reply sent straight from here would skip.
-        UEngineWireSubsystem *Self = WeakThis.Get();
-        const int32 Done = *Stepped;
-        Self->RunLatentReply(RequestId, TEXT("control_editor step_frame"), [Self, Socket, RequestId, Done, SendStepped, Since]() {
-          SendStepped(Self, Socket, RequestId, Done, Since);
-        });
+        WeakThis->RunLatentReply(RequestId, TEXT("control_editor step_frame"),
+          [Self = WeakThis.Get(), Socket, RequestId, Done = *Stepped, SendStepped, Since]() { SendStepped(Self, Socket, RequestId, Done, Since); });
         return false;
       }),
       0.0f);

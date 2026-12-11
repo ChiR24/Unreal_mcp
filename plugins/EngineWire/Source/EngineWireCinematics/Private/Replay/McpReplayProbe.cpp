@@ -98,14 +98,8 @@ void FProbe::Finish(bool bOk, const FString& Message, const TCHAR* Code, const T
 		Live->RunLatentReply(RequestId, TEXT("manage_sequence verify_replay"),
 			[Live, Socket = Socket, RequestId = RequestId, bOk, Message, Result, ErrorCode = FString(Code ? Code : TEXT(""))]()
 			{
-				if (bOk)
-				{
-					Live->SendAutomationResponse(Socket, RequestId, true, Message, Result);
-				}
-				else
-				{
-					Live->SendAutomationError(Socket, RequestId, Message, ErrorCode);
-				}
+				if (bOk) { Live->SendAutomationResponse(Socket, RequestId, true, Message, Result); }
+				else { Live->SendAutomationError(Socket, RequestId, Message, ErrorCode); }
 			});
 	}
 }
