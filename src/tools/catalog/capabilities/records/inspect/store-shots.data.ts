@@ -21,7 +21,7 @@ const SPEC = {
   maxLuma: { type: 'number', minimum: 0, maximum: 1, description: 'Most mean display luma (default 0.9, or minLuma when that is given and higher).' },
   maxClipped: { type: 'number', minimum: 0, maximum: 1, description: 'Largest share of pixels crushed to black or blown to white (default 0.25).' },
   minContrast: { type: 'number', minimum: 0, maximum: 1, description: 'Least spread (standard deviation) of display luma (default 0.05: below is a flat frame).' },
-  duplicateFlip: { type: 'number', minimum: 0, maximum: 1, description: 'Mean LDR-FLIP, compared at 480x270, at or below which two images are the same shot (default 0.08).' },
+  duplicateFlip: { type: 'number', minimum: 0, maximum: 1, description: 'Mean LDR-FLIP, compared at 480x270 (a pair with an image smaller than that at the size the two share), at or below which two images are the same shot (default 0.08).' },
 } as const;
 
 const AUDIT_OUTPUT = {
@@ -79,7 +79,7 @@ export const STORE_SHOT_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
     parentTool: 'inspect', action: 'audit_store_shots', domain: D, family: F,
     editorStates: ['edit', 'simulate', 'pie'],
-    summary: 'Hold a set of storefront images to a store\'s spec: each file\'s format and size on disk, its resolution and aspect ratio, and its exposure (mean display luma within range, enough spread, little crushed or blown), and the set\'s count and near duplicates (every pair compared with LDR-FLIP at 480x270; at or below duplicateFlip they are the same shot). The defaults are a common storefront floor (1920x1080 or more, 16:9, five to twenty PNG or JPEG files of at most 10 MB); set the fields for a store\'s own rules. The images are a folder\'s (PNG, JPEG, BMP and EXR, by name) or the files listed. verdict pass when nothing is found. Refused: INVALID_ARGUMENT, SECURITY_VIOLATION (outside the project), FILES_NOT_FOUND.',
+    summary: 'Hold a set of storefront images to a store\'s spec: each file\'s format and size on disk, its resolution and aspect ratio, and its exposure (mean display luma within range, enough spread, little crushed or blown), and the set\'s count and near duplicates (every pair of the images read compared with LDR-FLIP at 480x270, or at the size the two share when one is smaller; at or below duplicateFlip they are the same shot). The defaults are a common storefront floor (1920x1080 or more, 16:9, five to twenty PNG or JPEG files of at most 10 MB); set the fields for a store\'s own rules. The images are a folder\'s (PNG, JPEG, BMP and EXR, by name) or the files listed. verdict pass when nothing is found. Refused: INVALID_ARGUMENT, SECURITY_VIOLATION (outside the project), FILES_NOT_FOUND.',
     topics: ['store screenshot requirements', 'screenshot spec check', 'duplicate screenshots', 'store page images', 'press kit check'],
     whenToUse: ['Before uploading screenshots to a store page, or after compile_store_shots against another store\'s rules.'],
     whenNotToUse: ['Comparing two images for change (use compare_images).'],

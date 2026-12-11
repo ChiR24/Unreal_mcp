@@ -1,5 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 
+#include "Domains/Inspect/Look/McpLook.h"
 #include "Domains/Inspect/Store/McpStoreShots.h"
 #include "Domains/Inspect/Store/McpStoreShotsViews.h"
 #include "Domains/Inspect/Store/McpStoreSpec.h"
@@ -130,6 +131,39 @@ bool FMcpStoreShotsTest::RunTest(const FString&)
     TestTrue(TEXT("a minContrast below 0 is refused"), Refuses(TEXT("minContrast"), MakeShared<FJsonValueNumber>(-0.1)));
     TestTrue(TEXT("a duplicateFlip that is no number is refused"), Refuses(TEXT("duplicateFlip"), MakeShared<FJsonValueString>(TEXT("low"))));
     TestTrue(TEXT("a fractional maxBytes is refused"), Refuses(TEXT("maxBytes"), MakeShared<FJsonValueNumber>(1024.5)));
+
+    // images smaller than the compare size are compared too, a pair at the size the two share: the same ramp drawn twice
+    // at 64x36 and once at half that is one shot three times over; a black frame is none of them
+    {
+        const FString Small = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("EngineWire/Tests") / FGuid::NewGuid().ToString());
+        TArray<FString> Files;
+        const auto Draw = [&](const TCHAR* Name, const TArray<FLinearColor>& Pixels, const FIntPoint& Size) {
+            FString Path;
+            const bool bOk = McpLook::WriteCapture(Small / Name, Pixels, Size, McpLook::ESource::Ldr, Path, Why);
+            Files.Add(Path);
+            return bOk;
+        };
+        const bool bDrawn = Draw(TEXT("A"), Ramp, FIntPoint(64, 36)) && Draw(TEXT("B"), Ramp, FIntPoint(64, 36)) &&
+                            Draw(TEXT("C"), Half, FIntPoint(32, 18)) && Draw(TEXT("D"), Black, FIntPoint(64, 36));
+        FSpec Any;
+        Any.MinWidth = Any.MinHeight = 1;
+        Any.Aspect = 64.0 / 36.0;
+        Any.MinCount = 0;
+        int32 Found = 0;
+        const TSharedPtr<FJsonObject> Audit = bDrawn ? AuditFiles(Files, Any, Found) : nullptr;
+        const TArray<TSharedPtr<FJsonValue>>* Pairs = nullptr;
+        bool bBlackAlone = true;
+        if (TestTrue(TEXT("the small images are audited"), Audit.IsValid() && Audit->TryGetArrayField(TEXT("duplicates"), Pairs)))
+        {
+            for (const TSharedPtr<FJsonValue>& Pair : *Pairs)
+            {
+                bBlackAlone &= Pair->AsObject()->GetStringField(TEXT("a")) != TEXT("D.png") && Pair->AsObject()->GetStringField(TEXT("b")) != TEXT("D.png");
+            }
+            TestEqual(TEXT("the ramp three times over is three pairs of the same shot"), Pairs->Num(), 3);
+            TestTrue(TEXT("the black frame is the same shot as none"), bBlackAlone);
+        }
+        IFileManager::Get().DeleteDirectory(*Small, false, true);
+    }
 
     // a set's shots are <name>_<number> and nothing more: another set whose name starts the same is not this one's
     using McpStoreShots::Views::IsShotOf;

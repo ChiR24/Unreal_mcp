@@ -11,7 +11,7 @@ namespace McpStoreShots
 {
 namespace
 {
-// The size near-duplicates are compared at: a frame's composition, not its fine detail.
+// The size near-duplicates are compared at: a frame's composition, not its fine detail (a smaller image at its own).
 const FIntPoint CompareSize(480, 270);
 
 double LumaOf(const FLinearColor& C)
@@ -92,7 +92,8 @@ TArray<FLinearColor> Shrink(const TArray<FLinearColor>& Pixels, const FIntPoint&
 TSharedPtr<FJsonObject> AuditFiles(const TArray<FString>& Files, const FSpec& Spec, int32& OutFindings)
 {
     TArray<TSharedPtr<FJsonValue>> Images, Findings, Duplicates;
-    TArray<TArray<FLinearColor>> Small;
+    TArray<TArray<FLinearColor>> Small; // each image at CompareSize, or its own size where smaller
+    TArray<FIntPoint> SmallSizes;
     TArray<FString> SmallNames;
     for (const FString& File : Files)
     {
@@ -157,29 +158,36 @@ TSharedPtr<FJsonObject> AuditFiles(const TArray<FString>& Files, const FSpec& Sp
                 FString::Printf(TEXT("luma spread %.3f, under %.3f"), Exposure.Contrast, Spec.MinContrast))));
         }
         Images.Add(MakeShared<FJsonValueObject>(Row));
-        if (Size.X >= CompareSize.X && Size.Y >= CompareSize.Y)
-        {
-            Small.Add(Shrink(Pixels, Size, CompareSize));
-            SmallNames.Add(Name);
-        }
+        const FIntPoint Kept(FMath::Min(Size.X, CompareSize.X), FMath::Min(Size.Y, CompareSize.Y));
+        Small.Add(Shrink(Pixels, Size, Kept));
+        SmallSizes.Add(Kept);
+        SmallNames.Add(Name);
     }
     if (Files.Num() < Spec.MinCount || Files.Num() > Spec.MaxCount)
     {
         Findings.Add(MakeShared<FJsonValueObject>(Finding(FString(), TEXT("count"),
             FString::Printf(TEXT("%d images, not %d-%d"), Files.Num(), Spec.MinCount, Spec.MaxCount))));
     }
-    // Near duplicates: every pair, at the common size, by LDR-FLIP seen at the reference display.
-    double Ppd = 0.0;
-    FString PpdError;
-    McpLook::ReadPixelsPerDegree(MakeShared<FJsonObject>(), CompareSize, 60.f, Ppd, PpdError);
+    // Near duplicates: every pair of the images read, at the size they share (CompareSize, or the smaller of the two where
+    // one is smaller: no image is left out for being small), by LDR-FLIP seen at the reference display.
     double Closest = TNumericLimits<double>::Max();
     for (int32 I = 0; I < Small.Num(); ++I)
     {
         for (int32 J = I + 1; J < Small.Num(); ++J)
         {
-            McpFlip::FResult Flip;
+            const FIntPoint Common(FMath::Min(SmallSizes[I].X, SmallSizes[J].X), FMath::Min(SmallSizes[I].Y, SmallSizes[J].Y));
+            const bool bSame = SmallSizes[I] == Common && SmallSizes[J] == Common;
+            double Ppd = 0.0;
             FString Error;
-            if (!McpLook::Compare(Small[I], Small[J], CompareSize, McpLook::ESource::Ldr, Ppd, McpFlip::ETone::Aces, Flip, Error))
+            McpLook::ReadPixelsPerDegree(MakeShared<FJsonObject>(), Common, 60.f, Ppd, Error);
+            TArray<FLinearColor> ShrunkI, ShrunkJ; // only a pair of two sizes is brought to the one they share
+            if (!bSame)
+            {
+                ShrunkI = Shrink(Small[I], SmallSizes[I], Common);
+                ShrunkJ = Shrink(Small[J], SmallSizes[J], Common);
+            }
+            McpFlip::FResult Flip;
+            if (!McpLook::Compare(bSame ? Small[I] : ShrunkI, bSame ? Small[J] : ShrunkJ, Common, McpLook::ESource::Ldr, Ppd, McpFlip::ETone::Aces, Flip, Error))
             {
                 continue;
             }
