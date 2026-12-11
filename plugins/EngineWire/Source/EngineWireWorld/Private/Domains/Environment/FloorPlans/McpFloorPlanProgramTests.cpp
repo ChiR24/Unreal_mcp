@@ -135,11 +135,11 @@ bool FMcpFloorPlanProgramReadTest::RunTest(const FString& Parameters)
         const TSharedPtr<FJsonObject> Payload = Parse(FString(TEXT(R"({"program": {"footprint": {"x": 600, "y": 500}, )")) + Text + TEXT("}}"));
         return Payload.IsValid() && Program::ReadAsk(Payload->GetObjectField(TEXT("program")), 20.0, Ask, Why);
     };
-    Program::FAsk Ask;
+    Program::FAsk Ask, Wide;
     FString Why;
     TestTrue(TEXT("one room filling the footprint reads"), Reads(TEXT(R"("rooms": [{"name": "Hall", "areaM2": 30}])"), Ask, Why));
-    TestTrue(TEXT("its most area past the floor reads as the floor"), Reads(TEXT(R"("rooms": [{"name": "Hall", "areaM2": 30, "maxAreaM2": 1e300}])"), Ask, Why) &&
-                                                                         Ask.Rooms.Num() == 1 && FMath::IsNearlyEqual(Ask.Rooms[0].MaxArea, 300000.0));
+    TestTrue(TEXT("its most area past the floor reads as the floor"), Reads(TEXT(R"("rooms": [{"name": "Hall", "areaM2": 30, "maxAreaM2": 1e300}])"), Wide, Why) &&
+                                                                         Wide.Rooms.Num() == 1 && FMath::IsNearlyEqual(Wide.Rooms[0].MaxArea, 300000.0));
     const TCHAR* const Refused[] = {
         TEXT(R"("seed": 1099511627776, "rooms": [{"name": "Hall", "areaM2": 30}])"),
         TEXT(R"("rooms": [{"name": "Hall", "areaM2": 30, "storey": 0.5}])"),
