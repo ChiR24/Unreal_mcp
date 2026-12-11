@@ -54,6 +54,17 @@ FMeasure FromCurve(const TArray<FBands>& Curve, const TArray<double>& Broadband,
 }
 } // namespace
 
+bool HasDevice(FString& OutError)
+{
+    // The convolution maps its channels with the audio mixer's channel maps, which a running audio device sets up.
+    if (GEngine && GEngine->GetMainAudioDeviceRaw())
+    {
+        return true;
+    }
+    OutError = TEXT("No audio device is running: the engine's convolution reverb needs one (start the editor with sound, or -DeterministicAudio).");
+    return false;
+}
+
 bool Play(const USubmixEffectConvolutionReverbPreset& Preset, TArray<float>& OutLeft, TArray<float>& OutRight, double& OutSampleRate, FString& OutError)
 {
     const UAudioImpulseResponse* Ir = Preset.ImpulseResponse;
@@ -62,10 +73,8 @@ bool Play(const USubmixEffectConvolutionReverbPreset& Preset, TArray<float>& Out
         OutError = FString::Printf(TEXT("%s has no impulse response."), *Preset.GetName());
         return false;
     }
-    // The convolution maps its channels with the audio mixer's channel maps, which a running audio device sets up.
-    if (!GEngine || !GEngine->GetMainAudioDeviceRaw())
+    if (!HasDevice(OutError))
     {
-        OutError = TEXT("No audio device is running: the engine's convolution reverb needs one (start the editor with sound, or -DeterministicAudio).");
         return false;
     }
     // The submix effect itself, made from the preset and set up as the audio mixer sets up a submix's effect chain

@@ -8,7 +8,6 @@
 
 #include "AudioDeviceManager.h"
 #include "EffectConvolutionReverb.h"
-#include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "Sound/SoundSubmix.h"
 #include "SubmixEffects/SubmixEffectConvolutionReverb.h"
@@ -89,7 +88,7 @@ bool HandleConvolutionActions(UEngineWireSubsystem* Self, const FString& Request
     {
         return false;
     }
-    UWorld* World = McpAudioEditorWorldOrReply(Self, Socket, RequestId);
+    UWorld* World = McpAudioOwnLevelOrReply(Self, Socket, RequestId);
     if (!World)
     {
         return true;
@@ -115,26 +114,57 @@ bool HandleConvolutionActions(UEngineWireSubsystem* Self, const FString& Request
     {
         FString Folder = TEXT("/Game/Audio/Acoustics");
         Payload->TryGetStringField(TEXT("folder"), Folder);
-        FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Bake Impulse Responses")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
-        Resp->SetNumberField(TEXT("removed"), McpAcousticPlace::RemoveTagged(World, FName(*BakeTag(Options.Prefix))));
+        // Everything is checked before anything changes: the volumes a rerun replaces, each room's three outputs, and the
+        // audio device the engine's convolution is played on.
+        TArray<AActor*> Old;
+        if (!McpAcousticPlace::OwnTagged(World, AAudioVolume::StaticClass(), FName(*BakeTag(Options.Prefix)), Old, Error))
+        {
+            Self->SendAutomationError(Socket, RequestId, Error, TEXT("PATH_NOT_PERMITTED"));
+            return true;
+        }
+        TArray<const McpAcousticAnalysis::FRoomResult*> Baked;
         for (const McpAcousticAnalysis::FRoomResult& Room : Result.Rooms)
         {
-            if (Room.bOutdoors || Room.Responses.Num() == 0)
+            if (!Room.bOutdoors && Room.Responses.Num() > 0)
             {
-                continue;
+                Baked.Add(&Room);
             }
+        }
+        for (const McpAcousticAnalysis::FRoomResult* Room : Baked)
+        {
+            const FString Name = FString::Printf(TEXT("%s_Room%d"), *Options.Prefix, Room->Index);
+            if (!McpAcousticPlace::CheckOutput<UAudioImpulseResponse>(Folder, TEXT("IR_") + Name, Error, Code) ||
+                !McpAcousticPlace::CheckOutput<USubmixEffectConvolutionReverbPreset>(Folder, TEXT("CR_") + Name, Error, Code) ||
+                !McpAcousticPlace::CheckOutput<USoundSubmix>(Folder, TEXT("SM_") + Name, Error, Code))
+            {
+                Self->SendAutomationError(Socket, RequestId, Error, Code);
+                return true;
+            }
+        }
+        if (Baked.Num() > 0 && !McpConvolutionPlay::HasDevice(Error))
+        {
+            Self->SendAutomationError(Socket, RequestId, Error + TEXT(" Nothing was changed."), TEXT("BAKE_FAILED"));
+            return true;
+        }
+        // Each room's impulse response, preset and submix are written, then saved in that order, before the level
+        // changes, so a failure leaves its volumes as they were.
+        TArray<USoundSubmix*> Sends;
+        TArray<UObject*> Outputs;
+        for (const McpAcousticAnalysis::FRoomResult* Room : Baked)
+        {
             McpConvolutionSynth::FSettings Synth;
-            Synth.VolumeM3 = Room.VolumeM3;
-            Synth.MaxSeconds = FMath::Clamp(1.2 * Room.Iso.T30.Max() + 0.2, 0.5, Options.Trace.MaxSeconds);
-            const McpConvolutionSynth::FImpulse Impulse = McpConvolutionSynth::Synthesize(Room.Responses[0], Room.Responses, Synth);
-            const FString Name = FString::Printf(TEXT("%s_Room%d"), *Options.Prefix, Room.Index);
+            Synth.VolumeM3 = Room->VolumeM3;
+            Synth.MaxSeconds = FMath::Clamp(1.2 * Room->Iso.T30.Max() + 0.2, 0.5, Options.Trace.MaxSeconds);
+            const McpConvolutionSynth::FImpulse Impulse = McpConvolutionSynth::Synthesize(Room->Responses[0], Room->Responses, Synth);
+            const FString Name = FString::Printf(TEXT("%s_Room%d"), *Options.Prefix, Room->Index);
             UAudioImpulseResponse* Ir = McpAcousticPlace::FindOrCreate<UAudioImpulseResponse>(Folder, TEXT("IR_") + Name, Error, Code);
             USubmixEffectConvolutionReverbPreset* Preset = Ir ? McpAcousticPlace::FindOrCreate<USubmixEffectConvolutionReverbPreset>(Folder, TEXT("CR_") + Name, Error, Code) : nullptr;
             USoundSubmix* Submix = Preset ? McpAcousticPlace::FindOrCreate<USoundSubmix>(Folder, TEXT("SM_") + Name, Error, Code) : nullptr;
             double PlayedDb = 0.0;
-            if (!Submix || !WriteImpulse(*Ir, *Preset, Impulse, McpConvolutionPlay::MeasureTraced(Room.Responses).LevelDb, PlayedDb, Error))
+            if (!Submix || !WriteImpulse(*Ir, *Preset, Impulse, McpConvolutionPlay::MeasureTraced(Room->Responses).LevelDb, PlayedDb, Error))
             {
-                Self->SendAutomationError(Socket, RequestId, Error, Code == TEXT("INVALID_ARGUMENT") ? FString(TEXT("BAKE_FAILED")) : Code);
+                Self->SendAutomationError(Socket, RequestId, Error + TEXT(" Nothing was saved, and the level's volumes were not changed."),
+                                          Code == TEXT("INVALID_ARGUMENT") ? FString(TEXT("BAKE_FAILED")) : Code);
                 return true;
             }
             Submix->SubmixEffectChain.Reset();
@@ -144,22 +174,33 @@ bool HandleConvolutionActions(UEngineWireSubsystem* Self, const FString& Request
             {
                 Devices->RegisterSoundSubmix(Submix);
             }
-            for (UObject* Asset : TArray<UObject*>{Ir, Preset, Submix})
-            {
-                SaveLoadedAssetThrottled(Asset, true);
-            }
+            Outputs.Append({Ir, Preset, Submix});
+            Sends.Add(Submix);
             Impulses.Add(MakeShared<FJsonValueString>(Ir->GetPathName()));
             Submixes.Add(MakeShared<FJsonValueString>(Submix->GetPathName()));
+        }
+        if (!McpAcousticPlace::SaveAll(Outputs, Error))
+        {
+            Self->SendAutomationError(Socket, RequestId, Error + TEXT(" The level's volumes were not changed."), TEXT("SAVE_FAILED"));
+            return true;
+        }
+        FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Bake Impulse Responses")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
+        McpAcousticPlace::FReplacement Replacement(World, Old);
+        for (int32 R = 0; R < Baked.Num(); ++R)
+        {
+            const McpAcousticAnalysis::FRoomResult& Room = *Baked[R];
             for (int32 B = 0; B < Room.Boxes.Num(); ++B)
             {
                 if (AAudioVolume* Volume = McpAcousticPlace::PlaceVolume(World, Result, Room, Room.Boxes[B], McpAcousticPlace::BoxLabel(Options.Prefix, Room, B),
                                                                          {ConvolutionTag, FName(*BakeTag(Options.Prefix))}))
                 {
-                    SendTo(*Volume, Submix);
+                    Replacement.Add(Volume);
+                    SendTo(*Volume, Sends[R]);
                     Placed.Add(MakeShared<FJsonValueString>(Volume->GetActorLabel()));
                 }
             }
         }
+        Resp->SetNumberField(TEXT("removed"), Replacement.Commit());
         Transaction.DescribeInto(Resp);
         Resp->SetArrayField(TEXT("volumes"), Placed);
         Resp->SetArrayField(TEXT("impulseResponses"), Impulses);

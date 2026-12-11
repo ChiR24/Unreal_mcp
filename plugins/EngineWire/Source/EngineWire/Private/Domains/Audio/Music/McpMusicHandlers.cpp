@@ -14,7 +14,6 @@
 #include "Domains/Audio/Music/McpMusicSteps.h"
 
 #include "Components/AudioComponent.h"
-#include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "Quartz/AudioMixerClockHandle.h"
 #include "Quartz/QuartzSubsystem.h"
@@ -31,7 +30,8 @@ bool HandleMusicActions(UEngineWireSubsystem* Self, const FString& RequestId, co
     {
         return false;
     }
-    UWorld* World = McpAudioEditorWorldOrReply(Self, Socket, RequestId);
+    // play_adaptive_music places its actor in the open level, which must be the caller's to change.
+    UWorld* World = bPlay ? McpAudioOwnLevelOrReply(Self, Socket, RequestId) : McpAudioEditorWorldOrReply(Self, Socket, RequestId);
     if (!World)
     {
         return true;
@@ -210,7 +210,11 @@ bool HandleMusicActions(UEngineWireSubsystem* Self, const FString& RequestId, co
             Self->SendAutomationError(Socket, RequestId, Error, TEXT("WRITE_FAILED"));
             return true;
         }
-        SaveLoadedAssetThrottled(Sound, true);
+        if (!McpAcousticPlace::SaveAll({Sound}, Error))
+        {
+            Self->SendAutomationError(Socket, RequestId, Error, TEXT("SAVE_FAILED"));
+            return true;
+        }
         Transaction.DescribeInto(Resp);
     }
     else

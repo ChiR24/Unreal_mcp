@@ -64,6 +64,10 @@ USoundBase* LoadSoundOrReply(UEngineWireSubsystem* Self, TSharedPtr<FMcpBridgeWe
 // The editor world a handler spawns into; null after the reply (NO_EDITOR without an editor, NO_WORLD without a world).
 UWorld* McpAudioEditorWorldOrReply(UEngineWireSubsystem* Self, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket,
                                    const FString& RequestId);
+// McpAudioEditorWorldOrReply for a handler that reads the open level or places its own actors in it: also null after
+// a PATH_NOT_PERMITTED reply when the open level, or the current level new actors go to, is outside a path-restricted
+// caller's paths.
+UWorld* McpAudioOwnLevelOrReply(UEngineWireSubsystem* Self, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket, const FString& RequestId);
 // The world whose sound is heard: a running game's while one plays (its audio device is the active one and the
 // editor world's is muted), else the editor's.
 inline UWorld* McpAudibleWorld()

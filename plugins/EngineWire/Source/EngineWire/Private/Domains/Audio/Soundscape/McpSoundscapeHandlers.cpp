@@ -9,78 +9,13 @@
 #include "Domains/Audio/Acoustics/McpAcousticPlace.h"
 #include "Domains/Audio/Soundscape/McpSoundscape.h"
 
-#include "Components/AudioComponent.h"
-#include "EngineUtils.h"
-#include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "Sound/AmbientSound.h"
 #include "Sound/SoundAttenuation.h"
-#include "Sound/SoundBase.h"
 #include "Sound/SoundClass.h"
 
 namespace McpAudioHandlers
 {
-namespace
-{
-FName SceneTag(const FString& Prefix) { return FName(*FString::Printf(TEXT("EngineWireSoundscape:%s"), *Prefix)); }
-
-FName LayerTag(const FString& Layer) { return FName(*FString::Printf(TEXT("EngineWireSoundscapeLayer:%s"), *Layer)); }
-
-// The voices the level plays: its Ambient Sounds tagged for this soundscape, read as the engine will play them.
-TArray<McpSoundscape::FVoice> ReadVoices(UWorld* World, const McpSoundscape::FOptions& Options, TArray<FString>& OutNotes)
-{
-    TArray<McpSoundscape::FVoice> Out;
-    const FName Scene = SceneTag(Options.Prefix);
-    for (TActorIterator<AAmbientSound> It(World); It; ++It)
-    {
-        if (!It->Tags.Contains(Scene))
-        {
-            continue;
-        }
-        const UAudioComponent* Component = It->GetAudioComponent();
-        McpSoundscape::FVoice Voice;
-        for (int32 L = 0; L < Options.Layers.Num(); ++L)
-        {
-            if (It->Tags.Contains(LayerTag(Options.Layers[L].Name)))
-            {
-                Voice.Layer = L;
-            }
-        }
-        if (!Component || !Component->Sound || Voice.Layer == INDEX_NONE)
-        {
-            OutNotes.Add(FString::Printf(TEXT("%s plays no sound of a given layer"), *It->GetActorLabel()));
-            continue;
-        }
-        Voice.At = Component->GetComponentLocation();
-        if (const FSoundAttenuationSettings* Settings = Component->GetAttenuationSettingsToApply())
-        {
-            Voice.Settings = *Settings;
-        }
-        else
-        {
-            Voice.Settings.bAttenuate = false;
-            Voice.Settings.bEnableOcclusion = false;
-        }
-        Voice.Volume = Component->VolumeMultiplier;
-        Voice.bInterior = Component->SoundClassOverride ? bool(Component->SoundClassOverride->Properties.bApplyAmbientVolumes) : Component->Sound->ShouldApplyInteriorVolumes();
-        Voice.Owner = *It;
-        Voice.Spectrum = Options.Layers[Voice.Layer].Spectrum;
-        Voice.SpectrumRate = Options.Layers[Voice.Layer].SpectrumRate;
-        Out.Add(Voice);
-    }
-    return Out;
-}
-
-TSharedPtr<FJsonObject> VectorJson(const FVector& V)
-{
-    TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
-    Out->SetNumberField(TEXT("x"), FMath::RoundToDouble(V.X));
-    Out->SetNumberField(TEXT("y"), FMath::RoundToDouble(V.Y));
-    Out->SetNumberField(TEXT("z"), FMath::RoundToDouble(V.Z));
-    return Out;
-}
-} // namespace
-
 bool HandleSoundscapeActions(UEngineWireSubsystem* Self, const FString& RequestId, const FString& Lower, const TSharedPtr<FJsonObject>& Payload,
                              TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
@@ -89,7 +24,7 @@ bool HandleSoundscapeActions(UEngineWireSubsystem* Self, const FString& RequestI
     {
         return false;
     }
-    UWorld* World = McpAudioEditorWorldOrReply(Self, Socket, RequestId);
+    UWorld* World = McpAudioOwnLevelOrReply(Self, Socket, RequestId);
     if (!World)
     {
         return true;
@@ -124,89 +59,30 @@ bool HandleSoundscapeActions(UEngineWireSubsystem* Self, const FString& RequestI
         FString Folder = TEXT("/Game/Audio/Soundscape");
         Payload->TryGetStringField(TEXT("folder"), Folder);
         Folder = Folder / Options.Prefix;
-        FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Soundscape")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
+        // The emitters a rerun replaces must be the caller's to remove, and the layers' assets are written and saved
+        // before the level changes; the new emitters are placed before the old ones go, so a failure keeps the old.
         TArray<AActor*> Old;
-        for (TActorIterator<AAmbientSound> It(World); It; ++It)
+        if (!McpAcousticPlace::OwnTagged(World, AAmbientSound::StaticClass(), McpSoundscape::SceneTag(Options.Prefix), Old, Error))
         {
-            if (It->Tags.Contains(SceneTag(Options.Prefix)))
-            {
-                Old.Add(*It);
-            }
+            Self->SendAutomationError(Socket, RequestId, Error, TEXT("PATH_NOT_PERMITTED"));
+            return true;
         }
-        for (AActor* Actor : Old)
-        {
-            World->EditorDestroyActor(Actor, true);
-        }
-        Resp->SetNumberField(TEXT("removed"), Old.Num());
-        // Per layer: its attenuation, and a sound class when the sound's own disagrees with whether the Audio
-        // Volumes should apply (the class decides it, FActiveSound).
         TArray<USoundAttenuation*> Attenuations;
         TArray<USoundClass*> Classes;
-        TArray<TSharedPtr<FJsonValue>> Assets;
-        for (const McpSoundscape::FLayer& Layer : Options.Layers)
+        TArray<TSharedPtr<FJsonValue>> Assets, Placed;
+        if (!McpSoundscape::WriteLayers(Options, Folder, Attenuations, Classes, Assets, Error, Code))
         {
-            USoundAttenuation* Attenuation = McpAcousticPlace::FindOrCreate<USoundAttenuation>(Folder, FString::Printf(TEXT("ATT_%s"), *Layer.Name), Error, Code);
-            if (!Attenuation)
-            {
-                Self->SendAutomationError(Socket, RequestId, Error, Code.IsEmpty() ? FString(TEXT("CREATE_FAILED")) : Code);
-                return true;
-            }
-            Attenuation->Modify();
-            Attenuation->Attenuation = McpSoundscape::Attenuation(Layer);
-            Attenuation->MarkPackageDirty();
-            SaveLoadedAssetThrottled(Attenuation, true);
-            Attenuations.Add(Attenuation);
-            Assets.Add(MakeShared<FJsonValueString>(Attenuation->GetPathName()));
-            USoundClass* Class = nullptr;
-            if (Layer.Sound->ShouldApplyInteriorVolumes() != Layer.bAmbientZones)
-            {
-                Class = McpAcousticPlace::FindOrCreate<USoundClass>(Folder, FString::Printf(TEXT("SC_%s"), *Layer.Name), Error, Code);
-                if (!Class)
-                {
-                    Self->SendAutomationError(Socket, RequestId, Error, Code.IsEmpty() ? FString(TEXT("CREATE_FAILED")) : Code);
-                    return true;
-                }
-                Class->Modify();
-                Class->Properties.bApplyAmbientVolumes = Layer.bAmbientZones;
-                USoundClass* Parent = Layer.Sound->GetSoundClass();
-                Class->ParentClass = Parent != Class ? Parent : nullptr;
-                Class->MarkPackageDirty();
-                SaveLoadedAssetThrottled(Class, true);
-                Assets.Add(MakeShared<FJsonValueString>(Class->GetPathName()));
-            }
-            Classes.Add(Class);
+            Self->SendAutomationError(Socket, RequestId, Error, Code);
+            return true;
         }
-        TArray<TSharedPtr<FJsonValue>> Placed;
-        TArray<int32> Counts;
-        Counts.Init(0, Options.Layers.Num());
-        for (const McpSoundscape::FVoice& Voice : Placement.Voices)
+        FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Soundscape")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
+        McpAcousticPlace::FReplacement Replacement(World, Old);
+        if (!McpSoundscape::Emit(World, Options, Placement, Attenuations, Classes, Replacement, Placed, Error))
         {
-            const McpSoundscape::FLayer& Layer = Options.Layers[Voice.Layer];
-            FActorSpawnParameters Spawn;
-            Spawn.ObjectFlags = RF_Transactional;
-            AAmbientSound* Actor = World->SpawnActor<AAmbientSound>(AAmbientSound::StaticClass(), Voice.At, FRotator::ZeroRotator, Spawn);
-            UAudioComponent* Component = Actor ? Actor->GetAudioComponent() : nullptr;
-            if (!Component)
-            {
-                Self->SendAutomationError(Socket, RequestId, TEXT("An Ambient Sound could not be spawned."), TEXT("SPAWN_FAILED"));
-                return true;
-            }
-            Actor->SetActorLabel(FString::Printf(TEXT("%s_%s_%02d"), *Options.Prefix, *Layer.Name, ++Counts[Voice.Layer]));
-            Actor->Tags.Add(SceneTag(Options.Prefix));
-            Actor->Tags.Add(LayerTag(Layer.Name));
-            Component->SetSound(Layer.Sound);
-            Component->bOverrideAttenuation = false;
-            Component->AttenuationSettings = Attenuations[Voice.Layer];
-            Component->VolumeMultiplier = float(Voice.Volume);
-            Component->SoundClassOverride = Classes[Voice.Layer];
-            Component->bAutoActivate = true;
-            TSharedPtr<FJsonObject> J = MakeShared<FJsonObject>();
-            J->SetStringField(TEXT("actor"), Actor->GetActorLabel());
-            J->SetStringField(TEXT("layer"), Layer.Name);
-            J->SetObjectField(TEXT("location"), VectorJson(Voice.At));
-            J->SetNumberField(TEXT("volume"), Voice.Volume);
-            Placed.Add(MakeShared<FJsonValueObject>(J));
+            Self->SendAutomationError(Socket, RequestId, Error, TEXT("SPAWN_FAILED"));
+            return true;
         }
+        Resp->SetNumberField(TEXT("removed"), Replacement.Commit());
         Resp->SetArrayField(TEXT("emitters"), Placed);
         Resp->SetArrayField(TEXT("assets"), Assets);
         Transaction.DescribeInto(Resp);
@@ -228,7 +104,7 @@ bool HandleSoundscapeActions(UEngineWireSubsystem* Self, const FString& RequestI
     }
 
     TArray<FString> Notes;
-    const TArray<McpSoundscape::FVoice> Voices = ReadVoices(World, Options, Notes);
+    const TArray<McpSoundscape::FVoice> Voices = McpSoundscape::ReadVoices(World, Options, Notes);
     const McpSoundscape::FHeard Heard = McpSoundscape::Hear(World, Options, Site, Voices);
     int32 Failed = 0;
     TSharedPtr<FJsonObject> Verdict = McpSoundscape::Judge(Options, Heard, Failed);

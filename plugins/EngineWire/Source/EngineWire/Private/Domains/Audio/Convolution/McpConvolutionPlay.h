@@ -25,6 +25,9 @@ struct FMeasure
     double Iacc = 0.0;
 };
 
+/** Whether an audio device runs, which the engine's convolution needs; false with OutError when none does. */
+bool HasDevice(FString& OutError);
+
 /** The engine's convolution of a middle-panned unit impulse through Preset (with its impulse response). */
 bool Play(const USubmixEffectConvolutionReverbPreset& Preset, TArray<float>& OutLeft, TArray<float>& OutRight, double& OutSampleRate, FString& OutError);
 

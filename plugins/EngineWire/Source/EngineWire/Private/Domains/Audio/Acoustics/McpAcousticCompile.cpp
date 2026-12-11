@@ -5,7 +5,6 @@
 #include "Domains/Audio/Acoustics/McpAcousticPlace.h"
 #include "Domains/Audio/McpAudioPrivate.h"
 
-#include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 
 namespace McpAudioHandlers
@@ -15,6 +14,8 @@ namespace
 const FName AcousticsTag(TEXT("EngineWireAcoustics"));
 
 FString CompileTag(const FString& Prefix) { return FString::Printf(TEXT("EngineWireAcoustics:%s"), *Prefix); }
+
+FString EffectName(const FString& Prefix, const McpAcousticAnalysis::FRoomResult& Room) { return FString::Printf(TEXT("RE_%s_Room%d"), *Prefix, Room.Index); }
 
 void WriteEffect(UReverbEffect& Effect, const McpAcousticReverb::FParams& Params)
 {
@@ -43,7 +44,7 @@ bool HandleAcousticCompileActions(UEngineWireSubsystem* Self, const FString& Req
     {
         return false;
     }
-    UWorld* World = McpAudioEditorWorldOrReply(Self, Socket, RequestId);
+    UWorld* World = McpAudioOwnLevelOrReply(Self, Socket, RequestId);
     if (!World)
     {
         return true;
@@ -68,32 +69,64 @@ bool HandleAcousticCompileActions(UEngineWireSubsystem* Self, const FString& Req
     {
         FString Folder = TEXT("/Game/Audio/Acoustics");
         Payload->TryGetStringField(TEXT("folder"), Folder);
-        FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Acoustics")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
-        Resp->SetNumberField(TEXT("removed"), McpAcousticPlace::RemoveTagged(World, FName(*CompileTag(Options.Prefix))));
+        // Everything is checked before anything changes: the volumes a rerun replaces, and each room's reverb effect.
+        TArray<AActor*> Old;
+        if (!McpAcousticPlace::OwnTagged(World, AAudioVolume::StaticClass(), FName(*CompileTag(Options.Prefix)), Old, Error))
+        {
+            Self->SendAutomationError(Socket, RequestId, Error, TEXT("PATH_NOT_PERMITTED"));
+            return true;
+        }
+        TArray<const McpAcousticAnalysis::FRoomResult*> Compiled;
         for (const McpAcousticAnalysis::FRoomResult& Room : Result.Rooms)
         {
-            if (Room.bOutdoors || !Room.bDecayRead)
+            if (!Room.bOutdoors && Room.bDecayRead)
             {
-                continue;
+                Compiled.Add(&Room);
             }
-            const FString Name = FString::Printf(TEXT("RE_%s_Room%d"), *Options.Prefix, Room.Index);
-            UReverbEffect* Effect = McpAcousticPlace::FindOrCreate<UReverbEffect>(Folder, Name, Error, Code);
-            if (!Effect)
+        }
+        for (const McpAcousticAnalysis::FRoomResult* Room : Compiled)
+        {
+            if (!McpAcousticPlace::CheckOutput<UReverbEffect>(Folder, EffectName(Options.Prefix, *Room), Error, Code))
             {
                 Self->SendAutomationError(Socket, RequestId, Error, Code);
                 return true;
             }
-            WriteEffect(*Effect, Room.Reverb);
-            SaveLoadedAssetThrottled(Effect, true);
+        }
+        // The effects are written and saved before the level changes, so a failure leaves its volumes as they were.
+        TArray<UReverbEffect*> Effects;
+        TArray<UObject*> Outputs;
+        for (const McpAcousticAnalysis::FRoomResult* Room : Compiled)
+        {
+            UReverbEffect* Effect = McpAcousticPlace::FindOrCreate<UReverbEffect>(Folder, EffectName(Options.Prefix, *Room), Error, Code);
+            if (!Effect)
+            {
+                Self->SendAutomationError(Socket, RequestId, Error + TEXT(" Nothing was saved, and the level's volumes were not changed."), Code);
+                return true;
+            }
+            WriteEffect(*Effect, Room->Reverb);
+            Effects.Add(Effect);
+            Outputs.Add(Effect);
             Assets.Add(MakeShared<FJsonValueString>(Effect->GetPathName()));
+        }
+        if (!McpAcousticPlace::SaveAll(Outputs, Error))
+        {
+            Self->SendAutomationError(Socket, RequestId, Error + TEXT(" The level's volumes were not changed."), TEXT("SAVE_FAILED"));
+            return true;
+        }
+        FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Acoustics")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
+        McpAcousticPlace::FReplacement Replacement(World, Old);
+        for (int32 R = 0; R < Compiled.Num(); ++R)
+        {
+            const McpAcousticAnalysis::FRoomResult& Room = *Compiled[R];
             for (int32 B = 0; B < Room.Boxes.Num(); ++B)
             {
                 if (AAudioVolume* Volume = McpAcousticPlace::PlaceVolume(World, Result, Room, Room.Boxes[B], McpAcousticPlace::BoxLabel(Options.Prefix, Room, B),
                                                                          {AcousticsTag, FName(*CompileTag(Options.Prefix))}))
                 {
+                    Replacement.Add(Volume);
                     FReverbSettings Reverb;
                     Reverb.bApplyReverb = true;
-                    Reverb.ReverbEffect = Effect;
+                    Reverb.ReverbEffect = Effects[R];
                     Reverb.Volume = Room.Reverb.Volume;
                     Reverb.FadeTime = 0.5f;
                     Volume->SetReverbSettings(Reverb);
@@ -101,6 +134,7 @@ bool HandleAcousticCompileActions(UEngineWireSubsystem* Self, const FString& Req
                 }
             }
         }
+        Resp->SetNumberField(TEXT("removed"), Replacement.Commit());
         Transaction.DescribeInto(Resp);
         Resp->SetArrayField(TEXT("volumes"), Placed);
         Resp->SetArrayField(TEXT("reverbEffects"), Assets);

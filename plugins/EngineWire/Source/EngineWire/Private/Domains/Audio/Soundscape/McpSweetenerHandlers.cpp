@@ -13,7 +13,6 @@
 
 #include "Components/AudioComponent.h"
 #include "EngineUtils.h"
-#include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "Sound/AmbientSound.h"
 
@@ -58,12 +57,10 @@ bool Spots(UWorld* World, const TSharedPtr<FJsonObject>& Payload, TArray<FVector
     return true;
 }
 
-void Place(UWorld* World, UMetaSoundSource* Sound, const TSharedPtr<FJsonObject>& Payload, const FString& Prefix, const TArray<FVector>& At, TArray<TSharedPtr<FJsonValue>>& OutPlaced)
+// The emitters at At, each added to Replacement as it is placed; false with OutError when one cannot be spawned.
+bool Place(UWorld* World, UMetaSoundSource* Sound, const TSharedPtr<FJsonObject>& Payload, const FString& Prefix, const TArray<FVector>& At,
+           McpAcousticPlace::FReplacement& Replacement, TArray<TSharedPtr<FJsonValue>>& OutPlaced, FString& OutError)
 {
-    for (const McpSweetenerSteps::FEmitter& Old : McpSweetenerSteps::Emitters(World, Prefix))
-    {
-        World->EditorDestroyActor(Old.Actor, true);
-    }
     double Base = 1.0, Radius = 400.0, Falloff = 3000.0, Volume = 1.0;
     Payload->TryGetNumberField(TEXT("seed"), Base);
     Payload->TryGetNumberField(TEXT("radius"), Radius);
@@ -78,8 +75,10 @@ void Place(UWorld* World, UMetaSoundSource* Sound, const TSharedPtr<FJsonObject>
         UAudioComponent* Component = Actor ? Actor->GetAudioComponent() : nullptr;
         if (!Component)
         {
-            continue;
+            OutError = TEXT("A sweetener emitter could not be spawned; the earlier emitters were kept.");
+            return false;
         }
+        Replacement.Add(Actor);
         Actor->SetActorLabel(FString::Printf(TEXT("%s_%02d"), *Prefix, I + 1));
         Actor->Tags.Add(McpSweetenerSteps::SceneTag(Prefix));
         Component->SetSound(Sound);
@@ -100,6 +99,7 @@ void Place(UWorld* World, UMetaSoundSource* Sound, const TSharedPtr<FJsonObject>
         J->SetNumberField(TEXT("z"), FMath::RoundToDouble(At[I].Z));
         OutPlaced.Add(MakeShared<FJsonValueObject>(J));
     }
+    return true;
 }
 
 #endif
@@ -112,7 +112,7 @@ bool HandleSweetenerActions(UEngineWireSubsystem* Self, const FString& RequestId
     {
         return false;
     }
-    UWorld* World = McpAudioEditorWorldOrReply(Self, Socket, RequestId);
+    UWorld* World = McpAudioOwnLevelOrReply(Self, Socket, RequestId);
     if (!World)
     {
         return true;
@@ -139,6 +139,13 @@ bool HandleSweetenerActions(UEngineWireSubsystem* Self, const FString& RequestId
             Self->SendAutomationError(Socket, RequestId, Error, TEXT("INVALID_ARGUMENT"));
             return true;
         }
+        // The emitters a rerun replaces must be the caller's to remove; they go once the new ones stand.
+        TArray<AActor*> Old;
+        if (!McpAcousticPlace::OwnTagged(World, AAmbientSound::StaticClass(), McpSweetenerSteps::SceneTag(Prefix), Old, Error))
+        {
+            Self->SendAutomationError(Socket, RequestId, Error, TEXT("PATH_NOT_PERMITTED"));
+            return true;
+        }
         FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Sweeteners")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
         const bool bExisted = Sound != nullptr;
         Sound = McpAcousticPlace::FindOrCreate<UMetaSoundSource>(FPackageName::GetLongPackagePath(AssetPath), Name, Error, Code);
@@ -161,9 +168,19 @@ bool HandleSweetenerActions(UEngineWireSubsystem* Self, const FString& RequestId
             Self->SendAutomationError(Socket, RequestId, Error, TEXT("WRITE_FAILED"));
             return true;
         }
-        SaveLoadedAssetThrottled(Sound, true);
+        if (!McpAcousticPlace::SaveAll({Sound}, Error))
+        {
+            Self->SendAutomationError(Socket, RequestId, Error + TEXT(" The level's emitters were not changed."), TEXT("SAVE_FAILED"));
+            return true;
+        }
+        McpAcousticPlace::FReplacement Replacement(World, Old);
         TArray<TSharedPtr<FJsonValue>> Placed;
-        Place(World, Sound, Payload, Prefix, At, Placed);
+        if (!Place(World, Sound, Payload, Prefix, At, Replacement, Placed, Error))
+        {
+            Self->SendAutomationError(Socket, RequestId, Error, TEXT("SPAWN_FAILED"));
+            return true;
+        }
+        Resp->SetNumberField(TEXT("removed"), Replacement.Commit());
         Resp->SetArrayField(TEXT("emitters"), Placed);
         Transaction.DescribeInto(Resp);
     }

@@ -3,8 +3,9 @@
 
 #include "CoreMinimal.h"
 #include "Domains/Audio/Acoustics/McpAcousticAnalysis.h"
-#include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetOutputs.h"
 
+class AActor;
 class AAudioVolume;
 class UWorld;
 
@@ -12,22 +13,62 @@ class UWorld;
 // of the room's boxes, its interior settings from the room's walls and openings, tagged so a rerun replaces it.
 namespace McpAcousticPlace
 {
-/** The asset Folder/Name of class T: the one already there (Modify'd, for its values to be replaced) or a new one. */
+/** Whether a compile may write the asset Folder/Name of class T: McpCheckOwnOutputPath (engine content, the caller's
+ *  paths, a name the engine stops on, another kind of asset there), asked of every output before anything changes. */
+template <typename T>
+bool CheckOutput(const FString& Folder, const FString& Name, FString& OutError, FString& OutCode)
+{
+    UObject* Existing = nullptr;
+    return McpCheckOwnOutputPath(Folder / Name, T::StaticClass(), nullptr, Existing, OutError, OutCode);
+}
+
+/** The asset Folder/Name of class T once CheckOutput allows it: the one an earlier compile left there (Modify'd, for its
+ *  values to be replaced) or a new one; null with OutError and OutCode when it may not be written. */
 template <typename T>
 T* FindOrCreate(const FString& Folder, const FString& Name, FString& OutError, FString& OutCode)
 {
     const FString PackagePath = Folder / Name;
-    if (T* Existing = LoadObject<T>(nullptr, *(PackagePath + TEXT(".") + Name), nullptr, LOAD_NoWarn | LOAD_Quiet))
+    UObject* Existing = nullptr;
+    if (!McpCheckOwnOutputPath(PackagePath, T::StaticClass(), nullptr, Existing, OutError, OutCode))
     {
-        Existing->Modify();
-        return Existing;
+        return nullptr;
+    }
+    if (T* Own = Cast<T>(Existing))
+    {
+        Own->Modify();
+        return Own;
     }
     UPackage* Package = McpCreatePackageForNewAsset(PackagePath, OutError, OutCode);
     return Package ? NewObject<T>(Package, FName(*Name), RF_Public | RF_Standalone | RF_Transactional) : nullptr;
 }
 
-/** Destroys the Audio Volumes carrying Tag; how many. */
-int32 RemoveTagged(UWorld* World, const FName& Tag);
+/** Each of Assets saved in turn (SaveLoadedAssetThrottled, forced); false at the first that could not be written, with
+ *  OutError naming it and those saved before it (it and the rest stay changed in this editor session, unsaved). */
+bool SaveAll(const TArray<UObject*>& Assets, FString& OutError);
+
+/** The actors of Class carrying Tag (what an earlier compile placed); false with OutError when one is in a level outside
+ *  a path-restricted caller's paths. */
+bool OwnTagged(UWorld* World, UClass* Class, const FName& Tag, TArray<AActor*>& Out, FString& OutError);
+
+/** A rerun's replacement of the actors an earlier compile placed: each new one is Added as it is placed, and the old ones
+ *  are destroyed only by Commit, once every new one stands. Left without Commit (a refusal part way), it destroys the new
+ *  ones instead, so the level keeps what it had. */
+class FReplacement
+{
+public:
+    FReplacement(UWorld* InWorld, const TArray<AActor*>& InOld);
+    ~FReplacement();
+    FReplacement(const FReplacement&) = delete;
+    FReplacement& operator=(const FReplacement&) = delete;
+    void Add(AActor* Actor);
+    /** Destroys the old actors; how many there were. */
+    int32 Commit();
+
+private:
+    UWorld* World;
+    TArray<TWeakObjectPtr<AActor>> Old, New;
+    bool bCommitted = false;
+};
 
 /** An Audio Volume over Box (in the room grid's frame) with the room's interior settings and Tags, its priority 1 or
  *  one over the highest volume it overlaps that does not carry all of Tags (another compile's), so it is what plays. */

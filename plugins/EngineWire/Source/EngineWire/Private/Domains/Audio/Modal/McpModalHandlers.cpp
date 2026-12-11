@@ -15,7 +15,6 @@
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
-#include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 
@@ -100,7 +99,11 @@ bool HandleModalActions(UEngineWireSubsystem* Self, const FString& RequestId, co
                 }
             }
         }
-        SaveLoadedAssetThrottled(Sound, true);
+        if (!McpAcousticPlace::SaveAll({Sound}, Error))
+        {
+            Self->SendAutomationError(Socket, RequestId, Error, TEXT("SAVE_FAILED"));
+            return true;
+        }
         const FJudged Judged = Judge(Derived, Samples);
         Resp = Report(In, Derived, &Judged);
         Transaction.DescribeInto(Resp);

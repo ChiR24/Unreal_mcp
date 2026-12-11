@@ -8,6 +8,11 @@
 class AActor;
 class UWorld;
 class USoundBase;
+class USoundClass;
+namespace McpAcousticPlace
+{
+class FReplacement;
+}
 
 // A level's ambience as a placement problem. Listeners stand at ear height over every floor of a region (the air
 // read as in compile_acoustics, so rooms and the outside are known), on the navmesh when there is one. Each layer
@@ -143,4 +148,22 @@ FHeard Hear(UWorld* World, const FOptions& Options, const FSite& Site, const TAr
 
 /** The rules on what is heard: coverage and leakage per layer, the voice budget. */
 TSharedPtr<FJsonObject> Judge(const FOptions& Options, const FHeard& Heard, int32& OutFailed);
+
+/** The tag every emitter of the soundscape with this prefix carries. */
+FName SceneTag(const FString& Prefix);
+
+/** The level's emitters of this soundscape as the engine will play them; one that plays no layer's sound, or a sound
+ *  other than its layer's, is a note instead of a voice. */
+TArray<FVoice> ReadVoices(UWorld* World, const FOptions& Options, TArray<FString>& OutNotes);
+
+/** Each layer's attenuation under Folder, and its sound class where the sound's own disagrees with whether the Audio
+ *  Volumes apply: every output checked, then written and saved; false with OutError and OutCode (SAVE_FAILED when one
+ *  could not be saved) before the level is touched. */
+bool WriteLayers(const FOptions& Options, const FString& Folder, TArray<USoundAttenuation*>& OutAttenuations, TArray<USoundClass*>& OutClasses,
+                 TArray<TSharedPtr<FJsonValue>>& OutAssets, FString& OutError, FString& OutCode);
+
+/** The placement's voices as Ambient Sounds tagged with the prefix and their layer, each added to Replacement as it is
+ *  placed; false with OutError when one cannot be spawned. */
+bool Emit(UWorld* World, const FOptions& Options, const FPlacement& Placement, const TArray<USoundAttenuation*>& Attenuations, const TArray<USoundClass*>& Classes,
+          McpAcousticPlace::FReplacement& Replacement, TArray<TSharedPtr<FJsonValue>>& OutPlaced, FString& OutError);
 } // namespace McpSoundscape

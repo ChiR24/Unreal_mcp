@@ -2,6 +2,7 @@
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Domains/Audio/McpAudioPrivate.h"
+#include "Engine/Level.h"
 
 namespace McpAudioHandlers
 {
@@ -98,6 +99,27 @@ UWorld* McpAudioEditorWorldOrReply(UEngineWireSubsystem* Self, TSharedPtr<FMcpBr
 	if (!World)
 	{
 		Self->SendAutomationError(RequestingSocket, RequestId, GEditor ? TEXT("No World Context") : TEXT("No editor is running."), GEditor ? TEXT("NO_WORLD") : TEXT("NO_EDITOR"));
+	}
+	return World;
+}
+
+UWorld* McpAudioOwnLevelOrReply(UEngineWireSubsystem* Self, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket, const FString& RequestId)
+{
+	UWorld* World = McpAudioEditorWorldOrReply(Self, RequestingSocket, RequestId);
+	if (!World)
+	{
+		return nullptr;
+	}
+	// The request names a folder or a prefix, never the level: the level the editor shows is checked here.
+	const ULevel* const Levels[] = {World->PersistentLevel, World->GetCurrentLevel()};
+	for (const ULevel* Level : Levels)
+	{
+		if (Level && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Level))
+		{
+			Self->SendAutomationError(RequestingSocket, RequestId, FString::Printf(TEXT("The open level %s is outside this caller's paths. Nothing was read or changed."), *Level->GetOutermost()->GetName()),
+				TEXT("PATH_NOT_PERMITTED"));
+			return nullptr;
+		}
 	}
 	return World;
 }

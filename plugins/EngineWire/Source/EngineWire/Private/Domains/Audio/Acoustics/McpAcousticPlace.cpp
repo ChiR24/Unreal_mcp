@@ -3,27 +3,90 @@
 #include "Domains/Audio/Acoustics/McpAcousticPlace.h"
 
 #include "Domains/Volume/McpVolumeGeometry.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Sound/AudioVolume.h"
 
 namespace McpAcousticPlace
 {
-int32 RemoveTagged(UWorld* World, const FName& Tag)
+bool SaveAll(const TArray<UObject*>& Assets, FString& OutError)
 {
-    TArray<AActor*> Old;
-    for (TActorIterator<AAudioVolume> It(World); It; ++It)
+    TArray<FString> Saved;
+    for (int32 I = 0; I < Assets.Num(); ++I)
     {
-        if (It->Tags.Contains(Tag))
+        if (!SaveLoadedAssetThrottled(Assets[I], true))
         {
-            Old.Add(*It);
+            OutError = FString::Printf(TEXT("%s could not be saved to disk: it%s stays changed in this editor session, unsaved%s."), *Assets[I]->GetPathName(),
+                                       I + 1 < Assets.Num() ? TEXT(", and every output after it,") : TEXT(""),
+                                       Saved.Num() ? *FString::Printf(TEXT(" (saved before it: %s)"), *FString::Join(Saved, TEXT(", "))) : TEXT(""));
+            return false;
+        }
+        Saved.Add(Assets[I]->GetPathName());
+    }
+    return true;
+}
+
+bool OwnTagged(UWorld* World, UClass* Class, const FName& Tag, TArray<AActor*>& Out, FString& OutError)
+{
+    for (TActorIterator<AActor> It(World, Class); It; ++It)
+    {
+        if (!It->Tags.Contains(Tag))
+        {
+            continue;
+        }
+        if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(*It))
+        {
+            OutError = FString::Printf(TEXT("%s, placed by an earlier compile, is in a level outside this caller's paths. Nothing was changed."), *It->GetActorLabel());
+            return false;
+        }
+        Out.Add(*It);
+    }
+    return true;
+}
+
+FReplacement::FReplacement(UWorld* InWorld, const TArray<AActor*>& InOld) : World(InWorld)
+{
+    for (AActor* Actor : InOld)
+    {
+        Old.Add(Actor);
+    }
+}
+
+FReplacement::~FReplacement()
+{
+    if (bCommitted)
+    {
+        return;
+    }
+    for (const TWeakObjectPtr<AActor>& Actor : New)
+    {
+        if (AActor* Placed = Actor.Get())
+        {
+            World->EditorDestroyActor(Placed, true);
         }
     }
-    for (AActor* Actor : Old)
+}
+
+void FReplacement::Add(AActor* Actor)
+{
+    New.Add(Actor);
+}
+
+int32 FReplacement::Commit()
+{
+    bCommitted = true;
+    int32 Count = 0;
+    for (const TWeakObjectPtr<AActor>& Actor : Old)
     {
-        World->EditorDestroyActor(Actor, true);
+        if (AActor* Earlier = Actor.Get())
+        {
+            World->EditorDestroyActor(Earlier, true);
+            ++Count;
+        }
     }
-    return Old.Num();
+    return Count;
 }
 
 AAudioVolume* PlaceVolume(UWorld* World, const McpAcousticAnalysis::FResult& Result, const McpAcousticAnalysis::FRoomResult& Room, const FBox& Box,
