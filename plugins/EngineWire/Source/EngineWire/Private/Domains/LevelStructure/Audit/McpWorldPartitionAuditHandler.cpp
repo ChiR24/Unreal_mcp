@@ -114,7 +114,8 @@ bool Handle(UEngineWireSubsystem* Bridge, const FString& RequestId, const TShare
     UWorldPartition* Partition = World ? World->GetWorldPartition() : nullptr;
     if (!Partition || !Partition->RuntimeHash)
     {
-        Bridge->SendAutomationError(Socket, RequestId, World ? TEXT("This level does not use World Partition.") : TEXT("No editor world."), TEXT("WORLD_PARTITION_NOT_ENABLED"));
+        Bridge->SendAutomationError(Socket, RequestId, World ? TEXT("This level does not use World Partition.") : TEXT("No editor world."),
+            World ? TEXT("WORLD_PARTITION_NOT_ENABLED") : TEXT("NO_WORLD"));
         return true;
     }
     // Every World Partition actor belongs to the open level: a path-restricted caller outside it is not shown its actors.
