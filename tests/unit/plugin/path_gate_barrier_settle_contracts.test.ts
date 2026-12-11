@@ -139,6 +139,16 @@ describe('a write to a default its copies follow is refused before anything chan
     expect(check).toBeLessThan(literal.indexOf('ApplyJsonValueToProperty(TargetContainer, Property, ValueField, ConversionError)'));
   });
 
+  it('a variable\'s new default changes only the copies not already holding it, and refuses before its text is kept', () => {
+    const variable = code('Domains/Blueprint/Variables/McpBPVariableObjectDefault.cpp');
+    expect(sliceBetween(variable, 'TArray<UObject *> Changing(', '\n}\n')).toMatch(/!Property->Identical_InContainer\(Follower, CDO\)/u);
+    expect(sliceBetween(variable, 'bool Refuses(', '\n  }\n')).toMatch(/ReachesOutsideCaller\(Changed\)[\s\S]*CopyCompleteValue\(Property->ContainerPtrToValuePtr<void>\(CDO\), Value\)/u);
+    const apply = sliceBetween(variable, 'bool McpApplyVariableDefault(', '\n}\n');
+    expect(apply.match(/if \(Kept\.Refuses\(Changed, OutError, OutCode\)\) \{\s*return false;\s*\}\s*(?:bool bExact = true;[\s\S]*?)?Blueprint->NewVariables\[Index\]\.DefaultValue =/gu)).toHaveLength(2);
+    expect(apply).not.toMatch(/FollowDefault\(CDO, Property, Followers\)/u);
+    expect(code('Domains/Blueprint/Variables/McpBPAddVariable.cpp')).toMatch(/McpApplyVariableDefault\(Blueprint, NewVar\.VarName, DefaultVal, DefaultError, &DefaultCode\)/u);
+  });
+
   it('edit_scs set_property and set_transform check the placed components before the template is written', () => {
     const prop = code('Domains/SCS/McpSCSSetProp.cpp');
     const collision = prop.indexOf('Defaults.CaptureCollision();');
