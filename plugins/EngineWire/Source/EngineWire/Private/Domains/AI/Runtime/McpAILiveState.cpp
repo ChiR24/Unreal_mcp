@@ -68,7 +68,7 @@ namespace McpAIHandlers
 bool HandleGetLiveAIState(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
                           TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
-    if (!GEditor || !GEditor->PlayWorld)
+    if (!McpHandlerUtils::IsPlaySessionRunning())
     {
         Self->SendAutomationError(Socket, RequestId, TEXT("No Play session is running: an AI's live state exists only in Play (control_editor play)."), TEXT("PIE_NOT_RUNNING"));
         return true;

@@ -120,7 +120,7 @@ bool ClickLiveWidgetForMcp(const TSharedPtr<FJsonObject> &Payload,
 // widget graph and its animations stand still: a stage card meant to clear itself after two seconds stayed up
 // for as long as the editor was minimized, and widget_list kept listing it with nothing to say why.
 void WarnWhenPieWindowMinimizedForMcp(const TSharedPtr<FJsonObject> &Resp) {
-  UWorld *PlayWorld = GEditor ? GEditor->PlayWorld.Get() : nullptr;
+  UWorld *PlayWorld = McpHandlerUtils::GetPlayWorld();
   UGameViewportClient *Viewport = PlayWorld ? PlayWorld->GetGameViewport() : nullptr;
   TSharedPtr<SWindow> Window;
   if (Viewport) {
@@ -144,7 +144,7 @@ void WarnWhenPieWindowMinimizedForMcp(const TSharedPtr<FJsonObject> &Resp) {
 // viewport holds focus: otherwise Slate would hand the key to whatever editor panel has focus.
 bool RouteKeyToFocusedPieWidgetForMcp(const FKey &Key, const EInputEvent InputEvent, bool &bOutHandled,
                                       FString &OutNote) {
-  UWorld *PlayWorld = GEditor ? GEditor->PlayWorld.Get() : nullptr;
+  UWorld *PlayWorld = McpHandlerUtils::GetPlayWorld();
   UGameViewportClient *Viewport = PlayWorld ? PlayWorld->GetGameViewport() : nullptr;
   const TSharedPtr<SViewport> ViewportWidget = Viewport ? Viewport->GetGameViewportWidget() : nullptr;
   FSlateApplication &SlateApp = FSlateApplication::Get();
@@ -166,7 +166,7 @@ bool RouteKeyToFocusedPieWidgetForMcp(const FKey &Key, const EInputEvent InputEv
 
 // The play viewport itself, or a widget inside it, holds keyboard focus, so a key sent through Slate reaches the game.
 bool PieViewportHasFocusForMcp() {
-  UWorld *PlayWorld = GEditor ? GEditor->PlayWorld.Get() : nullptr;
+  UWorld *PlayWorld = McpHandlerUtils::GetPlayWorld();
   UGameViewportClient *Viewport = PlayWorld ? PlayWorld->GetGameViewport() : nullptr;
   const TSharedPtr<SViewport> ViewportWidget = Viewport ? Viewport->GetGameViewportWidget() : nullptr;
   return ViewportWidget.IsValid() && ViewportWidget->HasAnyUserFocusOrFocusedDescendants();

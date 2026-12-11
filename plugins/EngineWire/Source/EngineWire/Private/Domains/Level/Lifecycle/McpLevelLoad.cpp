@@ -86,7 +86,7 @@ bool HandleLoadLevelAction(UEngineWireSubsystem& Subsystem, const FString& Reque
 
       // The level that is already open is not loaded again (McpSafeLoadMap skips it as "already loaded"). The reply used to
       // say "Level loaded" for a call that did nothing, with the unsaved changes of that very level still pending.
-      UWorld* OpenWorld = GEditor->GetEditorWorldContext().World();
+      UWorld* OpenWorld = McpHandlerUtils::GetEditorWorld();
       const bool bAlreadyOpen = OpenWorld && OpenWorld->GetOutermost()->GetName().Equals(ExpectedLoadedPath, ESearchCase::IgnoreCase);
 
       bool bSavedDirtyPackagesBeforeLoad = false;

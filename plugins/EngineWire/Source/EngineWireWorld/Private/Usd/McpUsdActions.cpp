@@ -15,6 +15,7 @@
 #include "McpUsdBridge.h"
 #include "Misc/Paths.h"
 #include "Foundation/McpCapabilityPrincipal.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpUsdActions
 {
@@ -197,12 +198,12 @@ bool HandleOpenUsdStage(UEngineWireSubsystem& Bridge, const FString& RequestId, 
 	IMcpUsdBridge* Found = Usd(Bridge, RequestId, Socket, true);
 	const FString File = GetJsonStringField(Payload, TEXT("file"));
 	const FString Path = ResolveFile(File);
-	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
 	if (!Found)
 	{
 		return true;
 	}
-	if (!World || GEditor->PlayWorld)
+	if (!World || McpHandlerUtils::IsPlaySessionRunning())
 	{
 		Bridge.SendAutomationError(Socket, RequestId, TEXT("Stop Play first: a stage opened in Play is gone when it ends."), TEXT("PIE_ACTIVE"));
 		return true;

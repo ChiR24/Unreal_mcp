@@ -10,7 +10,7 @@ domain-local copy of reflection, path, JSON, or response helpers.
 |--------|-------|-----------|
 | `Reflection/` | 12 files | UE property <-> JSON serialization boundary (`McpPropertyReflection*`), calls by reflection (`McpReflectedInvoke`), `McpInstancedStructView.h` |
 | `Reflect/` | 6 files | the engine adapter (`McpEngineRoles`): what plays each role of `Resources/EngineRoles/*.json` on the running engine (exact name, engine rename, the same native name in another module, the one member whose type fits, closest name by a margin); `.compat/check-roles.mjs` runs the same stages over the 5.0-5.9 header trees into `resolved.generated.json` |
-| `HandlerUtils/` | 7 .h, 5 .cpp | action normalization, JSON/path/response/transform helpers, actor lookup by name, project config reads |
+| `HandlerUtils/` | 8 .h, 6 .cpp | action normalization, JSON/path/response/transform helpers, actor lookup by name, project config reads |
 | `Blueprint/` | 5 .cpp, 1 .h | BP pin/type introspection and struct nodes, declared in `McpBlueprintUtils.h`; `McpBlueprintUndoHistory.cpp`, whether the editor's undo history holds an object a compile replaced (declared in `BridgeHelpers/Blueprints/McpBPDiag.h`) |
 | `Diagnostics/` | 8 files | diagnostics snapshot capture/load/rotation + file-name/schema helpers, `McpWorldTickTimer` |
 | `GraphLayout/` | 6 files | graph node extent geometry, overlap tests, the layered layout (`McpLayered`) with its known-answer test |
@@ -50,6 +50,7 @@ domain-local copy of reflection, path, JSON, or response helpers.
 | An actor's component by its object name or the property that holds it; the event a Blueprint can override under a name | `BridgeHelpers/Blueprints/McpBPActorBinding.h` (`McpFindActorComponent`, `McpFindComponentProperty`, `McpFindOverridableEvent`) |
 | The component a caller named (object name or path, the actor's property that holds it, or a class it has one of), and the refusal listing the actor's components | `BridgeHelpers/Properties/McpComponentNames.h` (`McpFindComponentExactly`, `McpNoComponentMessage`); `FindComponentByName` (`McpComponentLookup.h`) adds the prefix and path fallbacks |
 | Find an actor by name or label | `HandlerUtils/McpHandlerUtilsActionsPaths.h` `McpHandlerUtils::FindActorByName` |
+| The editor world, the play world, the level's actors, the selection, a level viewport, the engine's world contexts | `HandlerUtils/McpHandlerUtilsWorlds.h` (`GetEditorWorld`, `GetPlayWorld`, `GetAllLevelActors`, `GetSelectedActors`, `GetLevelEditingViewportClient`, `GetActiveViewport`, `GetEngineWorldContexts`); the only way to them (contract test): a path-restricted caller gets one only when its world's map lies inside its prefixes. Whether Play runs: `IsPlaySessionRunning` |
 | The editor and engine headers the Environment and Inspect domains build on, as one include set | `BridgeHelpers/McpEditorIncludeSet.h` |
 | Load / compile BP, SCS lookup, BP paths | `BridgeHelpers/Blueprints/{McpBPAssetLoad,McpBPCompileHelpers,McpScsLookup,McpBPPaths}.h` |
 | A Blueprint's component template by name (its SCS, inherited or native), a node's effective template | `BridgeHelpers/Blueprints/McpPropCdoComponents.h` (`McpPropertyCdoComponents::FindCdoComponent`) |
@@ -101,6 +102,11 @@ Every domain that touches properties funnels through it.
   one) put a property back and refuse when a write adds a reference outside a path-restricted caller's paths and the
   engine's own (a struct's export text or JSON, a container element, a soft path), following a redirector's chain;
   references are counted per slot, so a second slot taking one the value already held is judged.
+- `HandlerUtils/McpHandlerUtilsWorlds.h`: the editor's worlds as the active caller may see them (`HeldWorld` judges a
+  world by its map through `ActiveRequestPermitsObject` and counts what it withholds; `GetEditorWorldUnheld` is for
+  bookkeeping and safety checks only, its users listed in a contract test); `EditorWindowsWithheld` keeps the
+  editor's own windows from a path-restricted caller. `Core/Security/McpWriteBarrier` notes a request that was not
+  given one and its reply says why (`ExplainWithheld`).
 - `BridgeHelpers/Security/McpRedirectChain.h`: where a reference to a package leads through redirectors (`Read`, which
   reads a file the registry has not yet, `Follow` up to `MaxHops`), shared by `Core/Security/McpResolvedPaths` and the
   reference guard; a package it cannot read is `Unread`, refused like a chain that leaves the prefixes.

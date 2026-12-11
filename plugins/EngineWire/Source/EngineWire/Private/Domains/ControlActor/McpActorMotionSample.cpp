@@ -21,7 +21,7 @@ constexpr int32 McpMaxMotionSamples = 400;
 FString McpAdvanceMotionRun(FMcpMotionRun &Run) {
   UWorld *World = Run.World.Get();
   if (!World) {
-    return GEditor && GEditor->PlayWorld ? TEXT("levelChanged") : TEXT("worldEnded");
+    return McpHandlerUtils::IsPlaySessionRunning() ? TEXT("levelChanged") : TEXT("worldEnded");
   }
   AActor *Actor = Run.Actor.Get();
   if (!IsValid(Actor) || Actor->IsActorBeingDestroyed()) {
@@ -78,7 +78,7 @@ bool UEngineWireSubsystem::HandleControlActorSampleMotion(
     const FString &RequestId, const TSharedPtr<FJsonObject> &Payload,
     TSharedPtr<FMcpBridgeWebSocket> Socket) {
   // startPlay with no Play running: start one, enter here again once it has begun, end it after the run.
-  if (GetJsonBoolField(Payload, TEXT("startPlay")) && GEditor && !GEditor->PlayWorld) {
+  if (GetJsonBoolField(Payload, TEXT("startPlay")) && GEditor && !McpHandlerUtils::IsPlaySessionRunning()) {
     // spawnOf waits past this call's entry for a spawn, so the Play it started would end before the run began.
     if (Payload->HasField(TEXT("spawnOf"))) {
       SendStandardErrorResponse(this, Socket, RequestId, TEXT("INVALID_ARGUMENT"),

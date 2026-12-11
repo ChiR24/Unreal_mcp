@@ -93,7 +93,7 @@ bool Handle(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedP
     {
         return Refuse(TEXT("INVALID_ARGUMENT"), TEXT("knobs takes shadows and draw_distance."));
     }
-    if (GEditor->PlayWorld)
+    if (McpHandlerUtils::IsPlaySessionRunning())
     {
         return Refuse(TEXT("PIE_ACTIVE"), TEXT("fit_frame_budget measures the level viewport, which Play covers: stop Play first."));
     }

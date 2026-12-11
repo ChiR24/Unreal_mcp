@@ -8,6 +8,7 @@
 #include "Engine/TriggerBox.h"
 #include "Engine/World.h"
 #include "Misc/AutomationTest.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPlaytestTest, "EngineWire.GameplayAI.Playtest",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -49,7 +50,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPlaytestStandHeightTest, "EngineWire.Gamepl
 // bounding box's 0; an actor that collides (a Trigger Box, 40 cm half height) is stood on its top.
 bool FMcpPlaytestStandHeightTest::RunTest(const FString& Parameters)
 {
-	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
 	if (!TestNotNull(TEXT("an editor world"), World))
 	{
 		return false;

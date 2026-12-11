@@ -9,6 +9,7 @@
 #include "GameFramework/Actor.h"
 #include "Misc/AutomationTest.h"
 #include "UObject/Package.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FMcpLiveStateRevisionTrackerTest,
@@ -23,7 +24,7 @@ bool FMcpLiveStateRevisionTrackerTest::RunTest(const FString& Parameters)
 	Revisions.Reset();
 	McpStartLiveStateTracking();
 
-	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
 	if (!World)
 	{
 		AddError(TEXT("Editor world is unavailable"));

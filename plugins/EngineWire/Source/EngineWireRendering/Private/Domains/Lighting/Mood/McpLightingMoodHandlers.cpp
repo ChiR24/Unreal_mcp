@@ -91,7 +91,7 @@ bool McpLightingHandlers::HandleLightingMood(UEngineWireSubsystem &Bridge, const
   if (!World) {
     return Fail(TEXT("No level is open."), TEXT("NO_WORLD"));
   }
-  if (GEditor && GEditor->PlayWorld && !GEditor->bIsSimulatingInEditor) {
+  if (McpHandlerUtils::IsPlaySessionRunning() && !GEditor->bIsSimulatingInEditor) {
     return Fail(TEXT("A lighting mood is measured in the edited level: stop Play In Editor first."), TEXT("PIE_ACTIVE"));
   }
   FString Why, Code;

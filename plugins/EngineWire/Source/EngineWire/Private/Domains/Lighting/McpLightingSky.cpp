@@ -45,7 +45,7 @@ bool HandleSpawnSkyLight(
     // One undo step for the spawn and its settings. During Play the sky light goes into the running game, whose
     // objects never reach the undo buffer, so no step is opened there.
     TOptional<FMcpScopedEditorTransaction> Transaction;
-    if (!GEditor->PlayWorld)
+    if (!McpHandlerUtils::IsPlaySessionRunning())
     {
         Transaction.Emplace(FText::FromString(TEXT("Spawn Sky Light")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
     }
@@ -102,7 +102,7 @@ bool HandleEnsureSingleSkyLight(
     TSharedPtr<FMcpBridgeWebSocket> RequestingSocket)
 {
     // The level's actors are not listed during Play, so a second sky light was spawned into the running game.
-    if (GEditor->PlayWorld)
+    if (McpHandlerUtils::IsPlaySessionRunning())
     {
         Subsystem.SendAutomationError(RequestingSocket, RequestId,
             TEXT("ensure_single_sky_light works on the edited level; stop Play first"), TEXT("PIE_ACTIVE"));
@@ -118,7 +118,7 @@ bool HandleEnsureSingleSkyLight(
 
     TArray<AActor*> SkyLights;
     UEditorActorSubsystem* ActorSS = GEditor->GetEditorSubsystem<UEditorActorSubsystem>();
-    for (AActor* Actor : ActorSS->GetAllLevelActors())
+    for (AActor* Actor : McpHandlerUtils::GetAllLevelActors())
     {
         if (Actor && Actor->IsA<ASkyLight>())
         {

@@ -38,7 +38,7 @@ FString DescribeObjectNotFound(const FString& ObjectPath)
 // (/Engine/Transient.UnrealEdEngine_0:BP_MyGI_C_3), so no caller could guess one.
 UObject* ResolveRuntimeRole(const FString& Role)
 {
-    UWorld* World = GEditor ? GEditor->PlayWorld.Get() : nullptr;
+    UWorld* World = McpHandlerUtils::GetPlayWorld();
     // Every role belongs to the map being played: a path-restricted caller reaches them only when that map is its own.
     if (!World || !McpCapabilityPrincipal::ActiveRequestPermitsObject(World->PersistentLevel))
     {

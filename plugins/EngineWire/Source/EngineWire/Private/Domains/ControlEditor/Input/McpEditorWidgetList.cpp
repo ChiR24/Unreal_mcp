@@ -16,6 +16,7 @@
 #include "Components/WidgetComponent.h"
 #include "Editor.h"
 #include "UObject/UObjectIterator.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 // The widget component showing Widget in the play world, if any: a health bar or a menu drawn on the screen or on a
 // surface. Its widget is never added to the viewport itself, so widget_list and widget_click left every one out.
@@ -32,7 +33,7 @@ static const UWidgetComponent *ShownByComponentForMcp(const UUserWidget *Widget)
 // one that is, or shown by a widget component.
 TArray<UUserWidget *> LiveUserWidgetsForMcp() {
   TArray<UUserWidget *> Widgets;
-  UWorld *PlayWorld = GEditor ? GEditor->PlayWorld.Get() : nullptr;
+  UWorld *PlayWorld = McpHandlerUtils::GetPlayWorld();
   if (!PlayWorld) {
     return Widgets;
   }
@@ -119,7 +120,7 @@ bool ListLiveWidgetsForMcp(const TSharedPtr<FJsonObject> &Resp,
     Owners.Add(MakeShared<FJsonValueObject>(Entry));
   }
   Resp->SetArrayField(TEXT("widgets"), Owners);
-  if (!GEditor || !GEditor->PlayWorld) {
+  if (!McpHandlerUtils::IsPlaySessionRunning()) {
     Message = TEXT("No PIE session is running, so there is no live UI to list.");
     return false;
   }

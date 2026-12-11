@@ -19,6 +19,7 @@
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/McpOwnTransaction.h"
 #include "GameFramework/Pawn.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpFlowFieldActions
 {
@@ -31,8 +32,8 @@ bool HandleGenerateFlowField(UEngineWireSubsystem& Bridge, const FString& Reques
 	TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
 	using namespace McpFlowFieldNav;
-	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
-	if (!World || GEditor->PlayWorld)
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
+	if (!World || McpHandlerUtils::IsPlaySessionRunning())
 	{
 		Bridge.SendAutomationError(Socket, RequestId, World ? TEXT("Stop Play In Editor first: the level cannot change while it plays.") : TEXT("No editor level is open."), World ? TEXT("PIE_ACTIVE") : TEXT("NO_WORLD"));
 		return true;

@@ -102,7 +102,7 @@ bool HandleAuditProject(UEngineWireSubsystem* Bridge, const FString& RequestId, 
                            "finished loading assets."), TEXT("ASSET_REGISTRY_SCANNING"));
     }
     const int32 Max = FMath::Clamp(GetJsonIntField(Payload, TEXT("maxFindings"), 100), 1, 2000);
-    UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
 
     // The incremental Datalog engine unless asked not to; rules it cannot read (choice, constraints, aggregates) go to clingo.
     FString Skipped;

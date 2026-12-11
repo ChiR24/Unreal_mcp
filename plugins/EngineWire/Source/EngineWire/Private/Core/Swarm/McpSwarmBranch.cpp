@@ -18,6 +18,7 @@
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "GameFramework/Actor.h"
 #include "ScopedTransaction.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpSwarm
 {
@@ -71,7 +72,7 @@ TArray<FString> OutsideCaller(const FShelf& Shelf)
 			Out.AddUnique(Actor ? Actor->GetActorLabel() : Object->GetPathName());
 		}
 	}
-	const UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	const UWorld* World = McpHandlerUtils::GetEditorWorldUnheld();
 	const ULevel* Into = World ? World->GetCurrentLevel() : nullptr;
 	if (!Shelf.Copies.IsEmpty() && Into && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Into))
 	{
@@ -84,7 +85,7 @@ TArray<FString> OutsideCaller(const FShelf& Shelf)
 // to their parents before, spawned actors copied and removed, deleted ones pasted back.
 TSharedPtr<FShelf> Shelve(const FString& Agent, FAgentLog& Branch)
 {
-	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
 	const FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "ShelveBranch", "Shelve an agent's branch"));
 	const FReplaying Replaying(Agent);
 	TSharedPtr<FShelf> Shelf = MakeShared<FShelf>();

@@ -16,7 +16,7 @@ USkeletalMeshComponent *FindSkeletalMeshOrReply(
     UEngineWireSubsystem &Bridge, const FString &RequestId,
     TSharedPtr<FMcpBridgeWebSocket> RequestingSocket, const FString &ActorName,
     bool &bOutPlaying, TFunctionRef<void(FJsonObject &)> AddNotFoundFields) {
-  if (!GEditor || !GEditor->GetEditorWorldContext().World()) {
+  if (!GEditor || !McpHandlerUtils::GetEditorWorld()) {
     Bridge.SendAutomationError(RequestingSocket, RequestId,
                                TEXT("Editor world not available"),
                                TEXT("EDITOR_NOT_AVAILABLE"));
@@ -24,10 +24,10 @@ USkeletalMeshComponent *FindSkeletalMeshOrReply(
   }
 
   // During PIE the play world holds the live actors; the editor world otherwise.
-  UWorld *PieWorld = GEditor->PlayWorld;
-  bOutPlaying = PieWorld != nullptr;
+  UWorld *PieWorld = McpHandlerUtils::GetPlayWorld();
+  bOutPlaying = McpHandlerUtils::IsPlaySessionRunning();
   AActor *TargetActor = FindActorByNameInWorldForMcp(
-      PieWorld ? PieWorld : GEditor->GetEditorWorldContext().World(), ActorName, true);
+      PieWorld ? PieWorld : McpHandlerUtils::GetEditorWorld(), ActorName, true);
   if (!TargetActor) {
     TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
     Resp->SetStringField(TEXT("error"), FString::Printf(TEXT("Actor not found: %s"), *ActorName));

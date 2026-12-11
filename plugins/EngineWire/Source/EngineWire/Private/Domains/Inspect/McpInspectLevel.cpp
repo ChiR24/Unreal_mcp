@@ -115,7 +115,7 @@ bool HandleInspectLevelDetailsAction(
     }
     Named.TrimStartAndEndInline();
     // Rooted as the reader roots it, so Game/Maps/L_City names the open /Game/Maps/L_City too.
-    const UWorld *Open = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+    const UWorld *Open = McpHandlerUtils::GetEditorWorld();
     const FString Rooted = Named.IsEmpty() ? FString() : SanitizeProjectRelativePath(Named);
     const bool bNamesOpen = Open && !Rooted.IsEmpty() && Open->GetOutermost()->GetName().Equals(
         FPackageName::ObjectPathToPackageName(Rooted), ESearchCase::IgnoreCase);

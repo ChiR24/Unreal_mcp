@@ -48,6 +48,8 @@
 
 // The viewport, editor-window and capture primitives the screenshot, inspect, perception, play, audio and timed-run
 // handlers share. ControlEditor's handlers drive them; none of them is a handler.
+// The level viewport a capture or camera move addresses; null when the active request's caller may not see the world it
+// draws (McpHandlerUtils::HeldWorld).
 ENGINEWIRE_API FEditorViewportClient *GetActiveEditorViewportClientForMcp();
 // The editor viewport that draws the play world while the player is ejected from its pawn (Simulate in Editor);
 // null when Play In Editor is not running or the player still possesses a pawn.
