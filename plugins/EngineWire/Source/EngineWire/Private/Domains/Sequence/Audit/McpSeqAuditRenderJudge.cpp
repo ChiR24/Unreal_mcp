@@ -20,6 +20,7 @@
 #include "MovieSceneTimeHelpers.h"
 #include "Sections/MovieSceneCameraCutSection.h"
 #include "Tracks/MovieSceneCameraCutTrack.h"
+#include "UObject/Package.h"
 
 namespace McpSeqAudit::Readback
 {
@@ -253,10 +254,11 @@ FJudged JudgeFrame(ULevelSequence& Sequence, UWorld& World, const FCutRange& Cut
         if (Camera == Cut.Camera)
         {
             J.Own = Mean;
-            // What the cut's camera draws in the editor now, as compared, for a person to set beside the render.
+            // What the cut's camera draws in the editor now, as compared, for a person to set beside the render: under the
+            // sequence's package path, so two sequences of one name in different folders never write over each other's.
             FString WriteError;
             const FString Stem = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("EngineWire/RenderReadback") /
-                FString::Printf(TEXT("%s_%04lld_expected"), *Sequence.GetName(), static_cast<long long>(Frame)));
+                FString::Printf(TEXT("%s_%04lld_expected"), *Sequence.GetOutermost()->GetName().Mid(1), static_cast<int64>(Frame)));
             McpLook::WriteCapture(Stem, Drawn, Size, McpLook::ESource::Ldr, J.Expected, WriteError);
         }
         else if (Mean < J.BestOther)

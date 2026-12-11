@@ -11,6 +11,7 @@
 #include "Components/SceneComponent.h"
 #include "Domains/Sequence/Cinematics/McpSeqCine.h"
 #include "Domains/Sequence/Planner/McpAutoEditPose.h"
+#include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "GameFramework/Actor.h"
 #include "HAL/FileManager.h"
@@ -130,7 +131,8 @@ TArray<FLinearColor> MatchedTo(const TArray<FLinearColor>& Drawn, const TArray<F
     return Out;
 }
 
-// The rendered frames in Folder by frame number: the last run of digits in each file's name.
+// The rendered frames in Folder by frame number: the last run of digits in each file's name. A file reached through a
+// link is left out: the link would carry the read out of the project.
 TMap<int64, FString> FramesIn(const FString& Folder)
 {
     TArray<FString> Files;
@@ -140,7 +142,8 @@ TMap<int64, FString> FramesIn(const FString& Folder)
     for (const FString& File : Files)
     {
         const FString Ext = FPaths::GetExtension(File).ToLower();
-        if (Ext != TEXT("png") && Ext != TEXT("bmp") && Ext != TEXT("jpg") && Ext != TEXT("jpeg"))
+        FString Why;
+        if ((Ext != TEXT("png") && Ext != TEXT("bmp") && Ext != TEXT("jpg") && Ext != TEXT("jpeg")) || !McpValidateProjectSnapshotFilePath(File, Why))
         {
             continue;
         }
@@ -224,7 +227,8 @@ bool ResolveFramesDir(const FString& Given, FString& OutDir, FString& OutError)
     Dir = FPaths::ConvertRelativePathToFull(Dir);
     FPaths::NormalizeDirectoryName(Dir);
     FPaths::CollapseRelativeDirectories(Dir);
-    if (!FPaths::IsUnderDirectory(Dir, ProjectDir))
+    FString Why; // inside the project as written and as the disk resolves it: no link on the way out of it
+    if (!FPaths::IsUnderDirectory(Dir, ProjectDir) || !McpValidateProjectSnapshotFilePath(Dir, Why))
     {
         OutError = FString::Printf(TEXT("framesDir '%s' is outside the project."), *Given);
         return false;
