@@ -68,7 +68,9 @@ struct FMcpMetaSoundWriter
         return true;
     }
 
-    /** Every node of the default graph but the interface's and graph inputs and outputs. */
+    /** Every node of the default graph but the interface's and graph inputs and outputs, then every edge left (one
+     *  input wired straight to an output survives its nodes), so the graph is rebuilt onto free inputs; the kept nodes
+     *  keep their defaults. */
     void RemoveAuthoredNodes(const FMetasoundFrontendDocument& Doc)
     {
         TArray<FGuid> Old;
@@ -84,6 +86,11 @@ struct FMcpMetaSoundWriter
         for (const FGuid& Id : Old)
         {
             Builder.RemoveNode(Id);
+        }
+        const TArray<FMetasoundFrontendEdge> Kept = Doc.RootGraph.GetConstDefaultGraph().Edges;
+        for (const FMetasoundFrontendEdge& Edge : Kept)
+        {
+            Builder.RemoveEdge(Edge);
         }
     }
 };
