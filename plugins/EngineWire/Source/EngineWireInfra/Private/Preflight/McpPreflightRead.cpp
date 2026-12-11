@@ -1,8 +1,9 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // The change and its surroundings (McpPreflight.h): every package file under the content roots (on disk, and those the
-// provider knows that are gone from disk), their states in one batched status update, the asset registry's references
-// of each, the map of each one-file-per-actor package, and the packages the editor holds unsaved.
+// provider knows that are gone from disk), their states (a status update of the roots, then one of the files), the
+// asset registry's references of each, the map of each one-file-per-actor package, and the packages the editor holds
+// unsaved. A provider that gives a state for none of the files is refused: nothing was judged.
 
 #include "Preflight/McpPreflight.h"
 
@@ -117,7 +118,14 @@ bool ReadChange(const TArray<FString>& Roots, const TArray<FString>& Named, FRea
 			Rows.Add(Row);
 		}
 	}
-	McpLocks::ReadStates(Rows, Out.Provider);
+	// a provider that answered for none of the files judged nothing: no state is not "not controlled"
+	if (!McpLocks::ReadStates(Rows, Out.Provider) || (Rows.Num() > 0 && !Rows.ContainsByPredicate([](const McpLocks::FFile& Row) { return Row.State.bKnown; })))
+	{
+		OutWhy = FString::Printf(TEXT("%s reported no state for any of the %d package files under %s, so nothing could be judged: check its connection and run this again."),
+			*Out.Provider, Rows.Num(), *FString::Join(Roots, TEXT(", ")));
+		OutCode = TEXT("SOURCE_CONTROL_UNAVAILABLE");
+		return false;
+	}
 	// a file gone from disk that the provider no longer reported is a stale cache entry (committed or reverted since)
 	Rows.RemoveAll([&Provider, &Asked](const McpLocks::FFile& Row) {
 		const FSourceControlStatePtr State = Provider.GetState(Row.File, EStateCacheUsage::Use);
@@ -184,12 +192,12 @@ bool ReadChange(const TArray<FString>& Roots, const TArray<FString>& Named, FRea
 	{
 		P.Map = MapOfExternal(P.Package, [&](const FString& Map) { return KnownNames.Contains(Map) || FPackageName::DoesPackageExist(Map); });
 	}
-	// a named package with no file here or on the server
+	// a named package with no file under the roots, here or on the server
 	for (const FString& Each : NamedSet)
 	{
 		if (!KnownNames.Contains(Each))
 		{
-			OutWhy = FString::Printf(TEXT("%s has no file here and none the provider knows."), *Each), OutCode = TEXT("ASSET_NOT_FOUND");
+			OutWhy = FString::Printf(TEXT("%s has no file under %s here and none the provider knows there."), *Each, *FString::Join(Roots, TEXT(", "))), OutCode = TEXT("ASSET_NOT_FOUND");
 			return false;
 		}
 	}

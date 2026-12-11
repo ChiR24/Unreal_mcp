@@ -3,7 +3,7 @@
  * preflight_submit integration tests. With the Subversion provider on (the project inside a working copy), new assets
  * made with the tools are marked for add and make the change: a material and its instance added together are clean,
  * the instance's parent in its blast radius; the instance alone, named as the change, is blocked by its parent left
- * out; the parent alone, named as one package, is clean. Roots that are not content paths and named packages that do not exist are refused. Conflicts that need a second
+ * out; the parent alone, named as one package, is clean. Roots that are not content paths, and named packages that do not exist or lie outside paths, are refused. Conflicts that need a second
  * user (a lock, a newer revision, a newer referencer of a deleted asset) run outside this suite against a second
  * working copy.
  */
@@ -35,6 +35,8 @@ const testCases = [
     { path: `${R}.change`, includesObject: { package: `${DIR}/M_Pf`, op: 'add' }, label: 'the parent added' }] },
   { scenario: 'ERROR: a root that is not a content path', toolName: 'manage_asset', arguments: { action: 'preflight_submit', paths: ['Game Stuff'] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: a named package that does not exist', dependsOn: SVN, toolName: 'manage_asset', arguments: { action: 'preflight_submit', paths: [DIR], packages: [`${DIR}/M_None`] }, expected: 'error|ASSET_NOT_FOUND' },
+  { scenario: 'ERROR: a named package outside paths', dependsOn: SVN, toolName: 'manage_asset', arguments: { action: 'preflight_submit', paths: [`${DIR}/Empty`], packages: [`${DIR}/M_Pf`] }, expected: 'error|ASSET_NOT_FOUND', assertions: [
+    { path: 'structuredContent.message', includes: `has no file under ${DIR}/Empty`, label: 'names the roots it looked under' }] },
 
   { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', path: DIR, force: true }, expected: 'success|not found' },
 ];

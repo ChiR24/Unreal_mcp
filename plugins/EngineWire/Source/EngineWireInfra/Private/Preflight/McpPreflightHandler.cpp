@@ -76,6 +76,7 @@ const TCHAR* PfDetail(const FString& Kind)
 		: Kind == TEXT("edited_unlocked") ? TEXT("changed here without holding its lock: another user could take it meanwhile")
 		: Kind == TEXT("orphaned_actor") ? TEXT("the change deletes the map, and this actor's own file stays on the server")
 		: Kind == TEXT("head_unread") ? TEXT("its head revision could not be read from the server: references from it are not judged")
+		: Kind == TEXT("unreported") ? TEXT("the provider gave no state for it: whether it is held, changed or behind the server is not judged")
 		: Kind == TEXT("affects_held") ? TEXT("in the blast radius, and held by another user")
 																	 : TEXT("");
 }

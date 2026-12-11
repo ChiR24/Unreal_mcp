@@ -37,7 +37,9 @@ struct FRead
 };
 
 /** The change and everything around it under Roots (content paths), from the provider and the registry. Named: the
- *  packages to judge as the change (empty: every pending file). False with OutCode when the provider is off. */
+ *  packages to judge as the change (empty: every pending file). False with OutCode when the provider is off
+ *  (SOURCE_CONTROL_DISABLED) or gives a state for none of the files (SOURCE_CONTROL_UNAVAILABLE), or a named package
+ *  has no file under Roots (ASSET_NOT_FOUND). */
 bool ReadChange(const TArray<FString>& Roots, const TArray<FString>& Named, FRead& Out, FString& OutWhy, FString& OutCode);
 
 /** For each package that differs, its head revision's package references from the server. */

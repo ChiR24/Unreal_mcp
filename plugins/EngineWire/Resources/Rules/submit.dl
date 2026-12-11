@@ -78,6 +78,8 @@ warning("fix_left_out", a, b, "") :- conflict("deleted_while_referenced", a, b, 
 warning("edited_unlocked", p, "", "") :- change(p, "edit"), state(p, "lockable", _).
 warning("orphaned_actor", a, m, "") :- actor_of(a, m), change(m, "delete"), after(a).
 warning("head_unread", a, "", "") :- head_unread(a), blast(a).
+// A file the provider gave no state for: whether it is held, changed or behind the server is not known.
+warning("unreported", p, "", "") :- state(p, "unknown", _).
 
 // The blast radius: every package whose head refers, at any depth, to a file of the change; and the files in it that
 // others hold.
@@ -86,7 +88,13 @@ blast(a) :- blast(b), after_dep(a, b).
 blast(a) :- blast(b), before_dep(a, b).
 warning("affects_held", a, "", w) :- blast(a), !in(a), state(a, "locked_by_other", w).
 
+// Nothing blocks, but part of the change was not judged (a state the provider did not give, a head revision the server
+// did not): not clean, unchecked.
 .decl blocked()
+.decl unchecked()
 blocked() :- conflict(_, _, _, _).
+unchecked() :- warning("unreported", _, _, _).
+unchecked() :- warning("head_unread", _, _, _).
 verdict("blocked") :- blocked().
-verdict("clean") :- !blocked().
+verdict("unchecked") :- !blocked(), unchecked().
+verdict("clean") :- !blocked(), !unchecked().
