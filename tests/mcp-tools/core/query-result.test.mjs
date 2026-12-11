@@ -41,6 +41,7 @@ const testCases = [
   { scenario: 'READ: query_result takes a Datalog rule', toolName: 'system_control', arguments: { action: 'query_result', handle: '${captured:before}', rule: 'pick(r) :- t(r, "name", n), contains("_3_", n).' }, expected: 'success',
     assertions: [{ path: 'structuredContent.data.matched', equals: 1, label: 'the rule picks one row' }] },
   { scenario: 'ERROR: query_result refuses an op the column cannot take', toolName: 'system_control', arguments: { action: 'query_result', handle: '${captured:before}', where: [{ field: 'name', op: 'gt', value: 3 }] }, expected: 'error|INVALID_QUERY' },
+  { scenario: 'ERROR: query_result refuses a rule that derives a relation the rows fill', toolName: 'system_control', arguments: { action: 'query_result', handle: '${captured:before}', rule: 't(r, "name", "x") :- row(r). pick(r) :- row(r).' }, expected: 'error|INVALID_QUERY' },
   { scenario: 'ERROR: query_result refuses an unknown handle', toolName: 'system_control', arguments: { action: 'query_result', handle: '00000000-0000-0000-0000-000000000000' }, expected: 'error|RESULT_HANDLE_EXPIRED' },
   material(9),
   { scenario: 'READ: the folder listed again', toolName: 'manage_asset', arguments: { action: 'list', path: FOLDER, recursive: false }, options: SMALL, expected: 'success',
