@@ -89,5 +89,19 @@ describe('path confinement reads values as handlers read them', () => {
     const chain = code('Foundation/BridgeHelpers/Security/McpRedirectChain.cpp');
     expect(chain).toMatch(/DoesPackageExist\(Package, &Filename\)[\s\S]*ScanFilesSynchronous\(\{Filename\}/u);
     expect(chain).toContain('EVerdict::Unread');
+    // A reference is counted per slot: a second slot taking one the value already held is judged as new.
+    const guard = code('Foundation/BridgeHelpers/Properties/McpPropRefGuard.h');
+    expect(guard).toContain('++Ref.Slots;');
+    expect(guard).toMatch(/Had && Had->Slots >= Each\.Value\.Slots/u);
+  });
+
+  it('the value stage reads a whole value as a file on disk before cutting it into pieces', () => {
+    const stage = code('Core/Security/McpResolvedPaths.cpp');
+    const read = sliceBetween(stage, 'FString CheckString(', '\n}\n');
+    expect(read.indexOf('CheckFilePath(Value, Key)')).toBeGreaterThan(-1);
+    expect(read.indexOf('CheckFilePath(Value, Key)')).toBeLessThan(read.indexOf('EmbeddedRootedPaths('));
+    expect(read).toContain('CheckFilePath(Piece, Key)');
+    // A file whose name makes no package is judged by the content folder it sits in.
+    expect(sliceBetween(stage, 'FString CheckFile(', '\n}\n')).toMatch(/IsValidPath\(Path\)[\s\S]*ActiveRequestPermitsPath\(Path\)/u);
   });
 });
