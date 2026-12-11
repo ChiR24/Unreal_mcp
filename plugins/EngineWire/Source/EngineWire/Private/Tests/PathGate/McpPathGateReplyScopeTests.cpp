@@ -45,7 +45,8 @@ struct FReplyText
 
 // A reply to Team A as the funnel confines it: what names Team B's content goes (a list entry whole, a field keyed by
 // it, a path inside a value replaced), and its own content, the engine's, the folders above its own and what it named
-// itself stay. A play-in-editor copy and an actor's own file count as their map.
+// itself stay. A list entry that says which content it is (its path) is decided by that: Team A's own actor stays with
+// its class of other content replaced. A play-in-editor copy and an actor's own file count as their map.
 bool FMcpPathGateReplyScopeTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
@@ -61,7 +62,9 @@ bool FMcpPathGateReplyScopeTest::RunTest(const FString& Parameters)
 			{"name": "A2", "path": "{A}/Maps/L_A.L_A:PersistentLevel.A2", "class": "{B}/BP_B.BP_B_C"},
 			{"name": "A3", "path": "{A}/BP_A", "references": ["{B}/M_B", "{A}/M_A"]},
 			{"name": "B2", "package": "/Game/__ExternalActors__/{r}/TeamB/Maps/L_B/1/AB/XYZ"},
-			{"name": "A4", "package": "/Game/__ExternalActors__/{r}/TeamA/Maps/L_A/1/AB/XYZ"}
+			{"name": "A4", "package": "/Game/__ExternalActors__/{r}/TeamA/Maps/L_A/1/AB/XYZ"},
+			{"name": "A5", "path": "{A}/Maps/L_A.L_A:PersistentLevel.A5", "class": "{R}/Shared/BP_Door.BP_Door_C"},
+			{"name": "N1", "label": "{B}/BP_B.BP_B_C"}
 		],
 		"byPath": {"{B}/SM_B": 1, "{A}/SM_A": 2},
 		"worldName": "{B}/Maps/L_B",
@@ -87,17 +90,20 @@ bool FMcpPathGateReplyScopeTest::RunTest(const FString& Parameters)
 	{
 		Names.Add(Actor->AsObject()->GetStringField(TEXT("name")));
 	}
-	TestEqual(TEXT("entries naming Team B's content go whole, its own stay (an actor's own file by its map)"),
-		FString::Join(Names, TEXT(",")), FString(TEXT("A1,A3,A4")));
-	TestEqual(TEXT("an entry of its own keeps only its own references"),
-		Actors[1]->AsObject()->GetArrayField(TEXT("references")).Num(), 1);
+	TestEqual(TEXT("entries that are Team B's go whole, its own stay whatever they refer to (an actor's own file by its map), "
+		"and one that says not what it is goes on any path of Team B's"), FString::Join(Names, TEXT(",")), FString(TEXT("A1,A2,A3,A4,A5")));
+	TestEqual(TEXT("an entry of its own keeps only its own references in a list"),
+		Actors[2]->AsObject()->GetArrayField(TEXT("references")).Num(), 1);
+	TestEqual(TEXT("and has a reference of Team B's replaced"), Actors[1]->AsObject()->GetStringField(TEXT("class")), Shown);
+	TestEqual(TEXT("as one outside both teams' paths"), Actors[4]->AsObject()->GetStringField(TEXT("class")), Shown);
+	TestFalse(TEXT("which is named nowhere"), After.Contains(Fixture.Root + TEXT("/Shared")));
 	TestFalse(TEXT("a field keyed by Team B's content goes"), Result->GetObjectField(TEXT("byPath"))->HasField(Fixture.TeamB + TEXT("/SM_B")));
 	TestTrue(TEXT("one keyed by its own stays"), Result->GetObjectField(TEXT("byPath"))->HasField(Fixture.TeamA + TEXT("/SM_A")));
 	TestEqual(TEXT("a lone path of Team B's is replaced"), Result->GetStringField(TEXT("worldName")), Shown);
 	TestEqual(TEXT("and inside export text"), Result->GetStringField(TEXT("parent")), TEXT("Material'") + Shown + TEXT("'"));
 	TestEqual(TEXT("a path that climbs out of its folder is not trusted"), Result->GetStringField(TEXT("climb")), Shown);
 	TestTrue(TEXT("the engine's content is left"), Result->GetStringField(TEXT("engine")).StartsWith(TEXT("/Engine/")));
-	TestTrue(TEXT("the reply says what it lost"), After.Contains(TEXT("held to the paths this caller may use: 6 entries")));
+	TestTrue(TEXT("the reply says it lost something"), After.Contains(TEXT("held to the paths this caller may use")));
 	TestEqual(TEXT("the handler's own object is not changed"), FReplyText::Write(Listing), Before);
 
 	// A reply of its own content only goes as it was, the same object.

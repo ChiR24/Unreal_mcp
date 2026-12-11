@@ -12,9 +12,14 @@
 // by the package it names (a play-in-editor copy by its map, an actor's own file by its level's map).
 //   - Content inside the caller's paths, the engine's own (/Script, /Engine, an engine plugin's), a folder above one of
 //     its prefixes (/Game), what is not under a mounted root, and what the request itself named are left as they are.
-//   - A list entry that names any other content is left out whole, so nothing else said of it goes either.
+//   - A list entry that names any other content is left out whole, so nothing else said of it goes either, and so is
+//     one left empty by what it lost. An entry that says which content it is (its path, objectPath, package, ...) is
+//     decided by that alone: the caller's own stays, with what it says of other content replaced.
 //   - Anywhere else such a path is replaced with Placeholder, a sub-object after it included.
-// A reply that lost anything says so in its warnings, so a short list is not taken for the whole.
+//   - A count beside a list that lost entries is set to what is left, or withheld when it counted past the list.
+// A reply that lost anything says so in its warnings, with no number, so a short list is not taken for the whole and
+// the warning does not count what went. A number names no content, so a count or total a handler makes of the project
+// is held where it is made (McpHandlerUtils::GetHeldAssets).
 namespace McpReplyScope
 {
 extern const TCHAR* const Placeholder;

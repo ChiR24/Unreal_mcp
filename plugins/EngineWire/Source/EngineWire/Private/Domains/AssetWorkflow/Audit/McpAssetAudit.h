@@ -42,16 +42,18 @@ struct FFacts
 /** The registry (and with bLevel, World's actors) as facts. */
 FFacts Export(const FScope& Scope, UWorld* World);
 
-/** The packages the registry knows under /Game and the scope's roots: those whose facts PackageFacts gives. */
+/** The packages the registry knows under /Game and the scope's roots, those the caller may see (McpHandlerUtils::
+ *  GetHeldAssets): those whose facts PackageFacts gives. */
 TSet<FName> ExportedPackages(IAssetRegistry& Registry, const FScope& Scope);
-/** Whether Package lies under /Game or one of the scope's roots (its facts are its own, not a referred target's). */
+/** Whether Package lies under /Game or one of the scope's roots and the caller may see it (its facts are its own, not a
+ *  referred target's). */
 bool UnderExportedRoots(const FScope& Scope, const FString& Package);
 /** One package's facts: exists, asset (in scope), cls, map, redirector, parent, dep and soft; none when the registry
  *  no longer has it. Targets gets the packages it refers to. */
 void PackageFacts(IAssetRegistry& Registry, FName Package, const FScope& Scope, TArray<McpDatalog::FAtomText>& Out, TArray<FName>& Targets);
 /** A referred package outside the exported roots: script(T) when native, exists(T) when the registry knows it. */
 void TargetFacts(IAssetRegistry& Registry, FName Target, TArray<McpDatalog::FAtomText>& Out);
-/** config(P) for each package a project config file names. */
+/** config(P) for each package a project config file names that the caller may see. */
 void ConfigFacts(TArray<McpDatalog::FAtomText>& Out);
 /** changed(P) for the scope's changed packages. */
 void ChangedFacts(const FScope& Scope, TArray<McpDatalog::FAtomText>& Out);
@@ -61,7 +63,8 @@ void ChunkFacts(const FScope& Scope, TArray<McpDatalog::FAtomText>& Out);
 void LevelFacts(UWorld* World, TArray<McpDatalog::FAtomText>& Out);
 
 /** The audits evaluated by the incremental Datalog engine (Foundation/Datalog), its facts kept between calls and
- *  updated from the asset registry's changes: Model gets the shown atoms. Error is set when the rules need the full
+ *  updated from the asset registry's changes (an engine of its own for each caller held to path prefixes, so what came
+ *  and went is that caller's own): Model gets the shown atoms. Error is set when the rules need the full
  *  solver (choice, constraints, aggregates) or do not parse; Stats says what the update did. */
 struct FLiveResult
 {

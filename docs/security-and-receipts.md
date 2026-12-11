@@ -235,8 +235,35 @@ either; a field keyed by such a path is left out; anywhere else the path, with
 any sub-object after it, becomes `[outside this caller's paths]`. Content inside
 the prefixes, the engine's own, the folders above a prefix (`/Game`) and what the
 request itself named stay, and a reply that lost anything says so in its
-`warnings`. A path whose canonical form cannot be trusted (`..`) counts as
-outside.
+`warnings`, without saying how many entries or paths went. A path whose
+canonical form cannot be trusted (`..`) counts as outside.
+
+A list entry that says which content it is (its `path`, `objectPath`,
+`package`, `packagePath`, `assetPath`, `levelPath` or `actorPath`) is decided by
+that path alone: the caller's own entry stays, with what it says of other
+content replaced (an actor of its own level whose class is a Blueprint in
+`/Game/Shared` is listed, its `class` replaced), and an entry with none of these
+keys still goes on any outside path in it. An entry left empty by what it lost
+(an audit cycle of other teams' packages) goes too. A count beside a list that
+lost entries (`allMapsCount`, `brokenCount`, `folderCount`, and `count` or
+`totalCount` beside one such list) is set to what is left when it counted the
+whole list, and is left out when it counted past it (a total of other pages, a
+list cut at a limit).
+
+A number names no content the reply can be judged by, so a count or total a
+handler makes of the project is held where it is made: the asset registry is
+enumerated as the caller may see it (`McpHandlerUtils::GetHeldAssets`). For a
+path-restricted caller, `list_levels`' `allMaps` and `allMapsCount`, an asset
+listing's `totalCount`, `hasMore`, `nextOffset` and `folderCount` (a listing
+with no path reads all of `/Game`, its name `filter` included), and
+`audit_project`'s facts, findings and
+message count only content inside its prefixes and the engine's own; its audit
+reads references from its own packages only (an asset of its own that only
+another team uses reads as unused), runs on an incremental engine of its own,
+so what came and went since its last call is its own work's, and is told no
+config-named package of another team. A pagination `cursor` carries the folder
+it continues, which the gate cannot read: one into a folder outside the prefixes
+is refused with `PATH_NOT_PERMITTED`.
 
 Such a reply is built as its caller from the moment its handler returns until it
 is sent, however late it comes (held until the handler returned, from a ticker

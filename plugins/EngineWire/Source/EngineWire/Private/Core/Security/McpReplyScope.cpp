@@ -161,12 +161,12 @@ bool Confine(const FMcpCapabilityPrincipal& Principal, const FString& RequestId,
 	{
 		return InMessage > 0;
 	}
-	// Rebuilt above wherever it lost anything, so the warning goes on the reply's own copy.
+	// Rebuilt above wherever it lost anything, so the warning goes on the reply's own copy. It gives no number: how many
+	// entries went would say how much other content there is.
 	Result = Out.Object;
 	McpHandlerUtils::AppendWarning(Result, FString::Printf(
-		TEXT("This reply was held to the paths this caller may use: %d entr%s naming other content left out, %d path%s replaced with %s."),
-		Out.Omitted, Out.Omitted == 1 ? TEXT("y") : TEXT("ies"), Out.Replaced, Out.Replaced == 1 ? TEXT("") : TEXT("s"),
-		Placeholder));
+		TEXT("This reply was held to the paths this caller may use: entries naming other content were left out (a count "
+			 "beside them set to what is left, or withheld), and paths naming it replaced with %s."), Placeholder));
 	return true;
 }
 } // namespace McpReplyScope

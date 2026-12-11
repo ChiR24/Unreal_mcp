@@ -16,6 +16,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Foundation/Datalog/McpDatalog.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInterface.h"
 #include "McpAsp.h"
@@ -71,6 +72,10 @@ void Use(TSet<FString>& Uses, const UObject* Object)
 
 bool UnderExportedRoots(const FScope& Scope, const FString& Package)
 {
+    if (!McpHandlerUtils::HeldPackage(Package))
+    {
+        return false; // another team's package is at most a referred target of the caller's own
+    }
     if (Under(Package, TEXT("/Game")))
     {
         return true;
@@ -85,13 +90,15 @@ bool UnderExportedRoots(const FScope& Scope, const FString& Package)
 TSet<FName> ExportedPackages(IAssetRegistry& Registry, const FScope& Scope)
 {
     // References come from every package of /Game and the roots in scope, so a use from outside the scope still counts;
-    // only the packages in scope are asset(P), the ones the audits report.
+    // only the packages in scope are asset(P), the ones the audits report. A caller held to path prefixes is given the
+    // packages it may see only: its facts, counts and findings say nothing of another team's packages, so its own asset
+    // that only they use reads as unused (anything else would tell it of a referrer outside its paths).
     FARFilter Filter;
     Filter.bRecursivePaths = true;
     Filter.PackagePaths.Add(FName(TEXT("/Game")));
     for (const FString& Path : Scope.Paths) Filter.PackagePaths.AddUnique(FName(*Path));
     TArray<FAssetData> Assets;
-    Registry.GetAssets(Filter, Assets);
+    McpHandlerUtils::GetHeldAssets(Registry, Filter, Assets);
     TSet<FName> Packages;
     for (const FAssetData& Asset : Assets) Packages.Add(Asset.PackageName);
     return Packages;
@@ -148,7 +155,10 @@ void TargetFacts(IAssetRegistry& Registry, FName Target, TArray<McpDatalog::FAto
 
 void ConfigFacts(TArray<McpDatalog::FAtomText>& Out)
 {
-    for (const TPair<FString, TArray<FString>>& Named : McpConfigNamedPackages()) Add(Out, TEXT("config"), Named.Key);
+    for (const TPair<FString, TArray<FString>>& Named : McpConfigNamedPackages())
+    {
+        if (McpHandlerUtils::HeldPackage(Named.Key)) Add(Out, TEXT("config"), Named.Key);
+    }
 }
 
 void ChangedFacts(const FScope& Scope, TArray<McpDatalog::FAtomText>& Out)

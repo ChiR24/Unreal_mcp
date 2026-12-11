@@ -120,7 +120,7 @@ describe('a path-restricted caller is told only what lies inside its paths', () 
     expect(judge).toContain('McpContentReference::RootedPathSpans(In)');
     expect(judge).toContain('UWorld::RemovePIEPrefix(Package)');
     expect(judge).toContain('McpCapabilityPrincipal::ActiveRequestPermitsPath(Owner)');
-    expect(judge).toMatch(/if \(Entry\.Reach & ReachOutside\)\s*\{\s*\+\+Out\.Omitted;/u);
+    expect(judge).toMatch(/const bool bOutside = Identity == EIdentity::Outside \|\| \(Identity == EIdentity::None && \(Entry\.Reach & ReachOutside\)\);\s*if \(bOutside[^{]*\{\s*\+\+Out\.Omitted;/u);
     const scope = code('Core/Security/McpReplyScope.cpp');
     expect(scope).toContain('const McpCapabilityPrincipal::FActiveRequestScope Scope(&Principal)');
   });

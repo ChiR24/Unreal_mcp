@@ -4,12 +4,16 @@
 // package's own facts taken again only when the asset registry says it was added, removed, renamed, updated or saved,
 // and handed to the engine as the facts that came and went, which brings the audits' findings up to date by Delete and
 // Rederive instead of solving the whole project again. The config files, the changed list and the level's actors are
-// small and taken again on each call, their difference handed over the same way.
+// small and taken again on each call, their difference handed over the same way. A caller held to path prefixes has an
+// engine of its own, holding the facts it may see (McpHandlerUtils::GetHeldAssets), so what came and went since its
+// last call is its own content's and never another caller's work.
 
 #include "Domains/AssetWorkflow/Audit/McpAssetAudit.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Foundation/Datalog/McpDatalog.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/CoreDelegates.h"
 #include "McpAsp.h"
@@ -36,19 +40,47 @@ struct FLive
     TMap<FString, TPair<int32, McpDatalog::FAtomText>> Held; // each fact and how many owners hold it
     TSet<FName> Dirty;
     TSet<FName> Targets;
+};
+
+// The engines by caller: one for each caller held to path prefixes (by its identity and prefixes), and "", shared by
+// every other caller as the one engine always was.
+TMap<FString, TUniquePtr<FLive>>& Lives()
+{
+    static TMap<FString, TUniquePtr<FLive>> All;
+    return All;
+}
+
+FLive& LiveOfCaller()
+{
+    const FMcpCapabilityPrincipal* Caller = McpCapabilityPrincipal::ActiveRequestPrincipal();
+    const FString Key = Caller && Caller->IsPathRestricted()
+        ? Caller->Identity + TEXT("\n") + FString::Join(Caller->AllowedPathPrefixes, TEXT("\n")) : FString();
+    TUniquePtr<FLive>& Slot = Lives().FindOrAdd(Key);
+    if (!Slot.IsValid()) Slot = MakeUnique<FLive>();
+    return *Slot;
+}
+
+// A package the registry says changed is read again by every engine at its next call.
+void MarkDirty(FName Package)
+{
+    for (TPair<FString, TUniquePtr<FLive>>& Each : Lives()) Each.Value->Dirty.Add(Package);
+}
+
+struct FHooks
+{
     bool bHooked = false;
     FDelegateHandle Added, Removed, Updated, Renamed, Saved;
 };
 
-FLive& Live()
+FHooks& Hooks()
 {
-    static FLive Instance;
+    static FHooks Instance;
     return Instance;
 }
 
 void Unhook()
 {
-    FLive& L = Live();
+    FHooks& L = Hooks();
     if (!L.bHooked)
     {
         return;
@@ -67,24 +99,24 @@ void Unhook()
 
 void Hook()
 {
-    FLive& L = Live();
+    FHooks& L = Hooks();
     if (L.bHooked)
     {
         return;
     }
     L.bHooked = true;
     IAssetRegistry& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
-    L.Added = Registry.OnAssetAdded().AddLambda([](const FAssetData& Asset) { Live().Dirty.Add(Asset.PackageName); });
-    L.Removed = Registry.OnAssetRemoved().AddLambda([](const FAssetData& Asset) { Live().Dirty.Add(Asset.PackageName); });
-    L.Updated = Registry.OnAssetUpdated().AddLambda([](const FAssetData& Asset) { Live().Dirty.Add(Asset.PackageName); });
+    L.Added = Registry.OnAssetAdded().AddLambda([](const FAssetData& Asset) { MarkDirty(Asset.PackageName); });
+    L.Removed = Registry.OnAssetRemoved().AddLambda([](const FAssetData& Asset) { MarkDirty(Asset.PackageName); });
+    L.Updated = Registry.OnAssetUpdated().AddLambda([](const FAssetData& Asset) { MarkDirty(Asset.PackageName); });
     L.Renamed = Registry.OnAssetRenamed().AddLambda([](const FAssetData& Asset, const FString& OldObjectPath)
     {
-        Live().Dirty.Add(Asset.PackageName);
-        Live().Dirty.Add(FName(*FPackageName::ObjectPathToPackageName(OldObjectPath)));
+        MarkDirty(Asset.PackageName);
+        MarkDirty(FName(*FPackageName::ObjectPathToPackageName(OldObjectPath)));
     });
     L.Saved = UPackage::PackageSavedWithContextEvent.AddLambda([](const FString&, UPackage* Package, FObjectPostSaveContext)
     {
-        if (Package) Live().Dirty.Add(Package->GetFName());
+        if (Package) MarkDirty(Package->GetFName());
     });
     // The registry outlives this module's code only until exit: unbind before then, so no event reaches unloaded code.
     static bool bExitHooked = false;
@@ -96,9 +128,8 @@ void Hook()
 }
 
 // Sets an owner's facts to Now, noting each fact that no owner held before (Came) or no owner holds now (Went).
-void Own(const FString& Owner, TArray<McpDatalog::FAtomText> Now, TArray<McpDatalog::FAtomText>& Came, TArray<McpDatalog::FAtomText>& Went)
+void Own(FLive& L, const FString& Owner, TArray<McpDatalog::FAtomText> Now, TArray<McpDatalog::FAtomText>& Came, TArray<McpDatalog::FAtomText>& Went)
 {
-    FLive& L = Live();
     TMap<FString, McpDatalog::FAtomText> Next;
     for (McpDatalog::FAtomText& Fact : Now) Next.Add(KeyOf(Fact), MoveTemp(Fact));
     TSet<FString> Before;
@@ -129,27 +160,27 @@ void Own(const FString& Owner, TArray<McpDatalog::FAtomText> Now, TArray<McpData
 }
 
 // A package's facts taken again, with those of any referred target outside the roots not seen before.
-void Retake(IAssetRegistry& Registry, const FScope& Scope, FName Package, TArray<McpDatalog::FAtomText>& Came, TArray<McpDatalog::FAtomText>& Went)
+void Retake(FLive& L, IAssetRegistry& Registry, const FScope& Scope, FName Package, TArray<McpDatalog::FAtomText>& Came, TArray<McpDatalog::FAtomText>& Went)
 {
     TArray<McpDatalog::FAtomText> Facts;
     TArray<FName> To;
     if (UnderExportedRoots(Scope, Package.ToString())) PackageFacts(Registry, Package, Scope, Facts, To);
-    Own(Package.ToString(), MoveTemp(Facts), Came, Went);
+    Own(L, Package.ToString(), MoveTemp(Facts), Came, Went);
     // A referred package outside the roots that changed (a plugin asset deleted, say) has its own facts taken again.
-    if (Live().Targets.Contains(Package) && !UnderExportedRoots(Scope, Package.ToString()))
+    if (L.Targets.Contains(Package) && !UnderExportedRoots(Scope, Package.ToString()))
     {
         TArray<McpDatalog::FAtomText> TargetOwn;
         TargetFacts(Registry, Package, TargetOwn);
-        Own(TEXT("target:") + Package.ToString(), MoveTemp(TargetOwn), Came, Went);
+        Own(L, TEXT("target:") + Package.ToString(), MoveTemp(TargetOwn), Came, Went);
     }
     for (const FName& Target : To)
     {
         bool bHad = false;
-        Live().Targets.Add(Target, &bHad);
+        L.Targets.Add(Target, &bHad);
         if (bHad || UnderExportedRoots(Scope, Target.ToString())) continue;
         TArray<McpDatalog::FAtomText> TargetOwn;
         TargetFacts(Registry, Target, TargetOwn);
-        Own(TEXT("target:") + Target.ToString(), MoveTemp(TargetOwn), Came, Went);
+        Own(L, TEXT("target:") + Target.ToString(), MoveTemp(TargetOwn), Came, Went);
     }
 }
 
@@ -170,7 +201,7 @@ FLiveResult RunLive(const FScope& Scope, UWorld* World, const FString& Rules, bo
 {
     FLiveResult Out;
     Hook();
-    FLive& L = Live();
+    FLive& L = LiveOfCaller();
     IAssetRegistry& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
     const FString ScopeKey = FString::Join(Scope.Paths, TEXT("|")) + (Scope.bLevel ? TEXT("|level") : TEXT(""));
     const double Began = FPlatformTime::Seconds();
@@ -197,7 +228,7 @@ FLiveResult RunLive(const FScope& Scope, UWorld* World, const FString& Rules, bo
         TArray<McpDatalog::FAtomText> Ignored;
         for (const FName& Package : ExportedPackages(Registry, Scope))
         {
-            Retake(Registry, Scope, Package, Ignored, Ignored);
+            Retake(L, Registry, Scope, Package, Ignored, Ignored);
             ++Retaken;
         }
     }
@@ -207,22 +238,24 @@ FLiveResult RunLive(const FScope& Scope, UWorld* World, const FString& Rules, bo
         L.Dirty.Reset();
         for (const FName& Package : Dirty)
         {
-            Retake(Registry, Scope, Package, Came, Went);
-            ++Retaken;
+            // Another team's package is read again only as a target the caller's own refer to, and is not counted.
+            const bool bSeen = McpHandlerUtils::HeldPackage(Package.ToString()) || L.ByOwner.Contains(Package.ToString());
+            if (bSeen || L.Targets.Contains(Package)) Retake(L, Registry, Scope, Package, Came, Went);
+            Retaken += bSeen ? 1 : 0;
         }
     }
     TArray<McpDatalog::FAtomText> Small;
     ConfigFacts(Small);
-    Own(TEXT("config"), MoveTemp(Small), Came, Went);
+    Own(L, TEXT("config"), MoveTemp(Small), Came, Went);
     Small.Reset();
     ChangedFacts(Scope, Small);
-    Own(TEXT("changed"), MoveTemp(Small), Came, Went);
+    Own(L, TEXT("changed"), MoveTemp(Small), Came, Went);
     Small.Reset();
     ChunkFacts(Scope, Small); // chunks move with labels anywhere in the project: taken whole each call, the difference applied
-    Own(TEXT("chunks"), MoveTemp(Small), Came, Went);
+    Own(L, TEXT("chunks"), MoveTemp(Small), Came, Went);
     Small.Reset();
     if (Scope.bLevel && World) LevelFacts(World, Small);
-    Own(TEXT("level"), MoveTemp(Small), Came, Went);
+    Own(L, TEXT("level"), MoveTemp(Small), Came, Went);
     const double Taken = FPlatformTime::Seconds();
     McpDatalog::FChanges Changes;
     if (bFull)
