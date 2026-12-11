@@ -166,6 +166,36 @@ bool TryBegin(UEngineWireSubsystem& Bridge, const TSharedPtr<FRun>& Run, const F
     }), 0.0f);
     return true;
 }
+
+// Begins the leg once the game's nav mesh holds still, or at GiveUp, whatever it does then.
+void WaitForNav(UEngineWireSubsystem& Bridge, const TSharedPtr<FRun>& Run, const FString& RequestId,
+                const TSharedPtr<FMcpBridgeWebSocket>& Socket, double GiveUp)
+{
+    TWeakObjectPtr<UEngineWireSubsystem> WeakBridge(&Bridge);
+    FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([WeakBridge, Run, RequestId, Socket, GiveUp](float) -> bool {
+        UEngineWireSubsystem* Self = WeakBridge.Get();
+        if (!Self)
+        {
+            EndEditorRunForMcp(Run->Hold);
+            GRunning = false;
+            return false;
+        }
+        if (FPlatformTime::Seconds() < GiveUp && NavStillBuilding(*Run))
+        {
+            return true;
+        }
+        // Begun (or refused) from the core ticker, after the dispatch ended: inside the request's brackets again
+        // (principal, change watch, undo block, journal), which a reply sent straight from here would skip. That can be a
+        // tick later, when the nav mesh may be building again: before GiveUp the leg then waits on.
+        Self->RunLatentReply(RequestId, TEXT("control_editor playtest"), [Self, Run, RequestId, Socket, GiveUp]() {
+            if (!TryBegin(*Self, Run, RequestId, Socket, FPlatformTime::Seconds() >= GiveUp))
+            {
+                WaitForNav(*Self, Run, RequestId, Socket, GiveUp);
+            }
+        });
+        return false;
+    }), 0.1f);
+}
 } // namespace PlaytestParts
 
 bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
@@ -228,27 +258,7 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
         return true;
     }
     // A leg asked for while the game's nav mesh builds waited for it, rather than refusing a caller who then has to poll.
-    TWeakObjectPtr<UEngineWireSubsystem> WeakBridge(&Bridge);
-    const double GiveUp = FPlatformTime::Seconds() + NavWaitSeconds;
-    FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([WeakBridge, Run, RequestId, Socket, GiveUp](float) -> bool {
-        UEngineWireSubsystem* Self = WeakBridge.Get();
-        if (!Self)
-        {
-            EndEditorRunForMcp(Run->Hold);
-            GRunning = false;
-            return false;
-        }
-        if (FPlatformTime::Seconds() < GiveUp && NavStillBuilding(*Run))
-        {
-            return true;
-        }
-        // Begun (or refused) from the core ticker, after the dispatch ended: inside the request's brackets again
-        // (principal, change watch, undo block, journal), which a reply sent straight from here would skip.
-        Self->RunLatentReply(RequestId, TEXT("control_editor playtest"), [Self, Run, RequestId, Socket]() {
-            TryBegin(*Self, Run, RequestId, Socket, true);
-        });
-        return false;
-    }), 0.1f);
+    WaitForNav(Bridge, Run, RequestId, Socket, FPlatformTime::Seconds() + NavWaitSeconds);
     return true;
 }
 } // namespace McpPlaytest
