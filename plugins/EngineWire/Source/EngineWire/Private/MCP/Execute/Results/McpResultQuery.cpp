@@ -52,6 +52,30 @@ TArray<TSharedPtr<FJsonValue>> StringArray(const TArray<FString>& Values)
     return Out;
 }
 
+// The caller's rule loaded alone, over the relations the rows fill (row, t, n, e; with a diff, row2, t2, n2, e2 as well)
+// and pick, its own lines numbered as in the whole program: false with why when it uses a relation it does not declare.
+// keep and the program's other relations are among those, so a rule cannot add a keep(r) for a row the table does not
+// hold, which Run then reads by index; declaring one of them itself, the whole program refuses it as declared twice.
+bool LoadsAlone(const FQuery& Query, bool bDiff, FString& OutError)
+{
+    if (Query.Rule.IsEmpty()) return true;
+    FString Text = TEXT(".decl row(r: number)\n.decl t(r: number, f: symbol, v: symbol)\n.decl n(r: number, f: symbol, v: float)\n")
+                   TEXT(".decl e(r: number, f: symbol, v: symbol)\n.decl pick(r: number)\n") + Query.Rule + TEXT("\n");
+    if (bDiff)
+    {
+        Text += TEXT(".decl row2(r: number)\n.decl t2(r: number, f: symbol, v: symbol)\n.decl n2(r: number, f: symbol, v: float)\n")
+                TEXT(".decl e2(r: number, f: symbol, v: symbol)\n");
+    }
+    McpDatalog::FEngine Alone;
+    const FString Error = Alone.LoadSouffle(Text);
+    if (!Error.IsEmpty())
+    {
+        OutError = TEXT("a rule may use row, t, n, e, pick and the relations it declares: ") + Error;
+        return false;
+    }
+    return true;
+}
+
 FString AggregateName(const FAggregate& Agg)
 {
     return Agg.Op == TEXT("count") ? FString(TEXT("count")) : FString::Printf(TEXT("%s(%s)"), *Agg.Op, *Agg.Field);
@@ -121,6 +145,7 @@ TSharedPtr<FJsonValue> FieldOf(const TSharedPtr<FJsonValue>& Row, const FString&
 bool Run(const FQuery& Query, const McpResultTables::FTable& Table, const McpResultTables::FTable* Against,
          const TSharedPtr<FJsonObject>& Out, FString& OutError)
 {
+    if (!LoadsAlone(Query, Against != nullptr, OutError)) return false;
     const FString Text = Program(Query, Table, Against, OutError);
     if (Text.IsEmpty()) return false;
     McpDatalog::FEngine Engine;

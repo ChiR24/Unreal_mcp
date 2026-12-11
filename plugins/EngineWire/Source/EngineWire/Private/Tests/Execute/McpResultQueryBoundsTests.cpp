@@ -1,6 +1,6 @@
 // McpResultQueryBoundsTests.cpp — what query_result refuses before it reads a kept result (MCP/Execute/Results,
 // Domains/SystemControl/Results): a query past the record's bounds, a caller no longer allowed the call that made the
-// result, and a result too large to keep at all.
+// result, a rule that reaches the program's own relations, and a result too large to keep at all.
 
 #include "MCP/Execute/Results/McpResultQuery.h"
 
@@ -40,8 +40,9 @@ TArray<TSharedPtr<FJsonValue>> BoundsTestRows()
     return {MakeShared<FJsonValueObject>(Row)};
 }
 
-// Keeps a table made by Capability with params {path: Path} for Caller, and asks it of Caller.
-FMcpCapturedResponse BoundsTestAsk(UEngineWireSubsystem& Subsystem, const FMcpCapabilityPrincipal& Caller, const TCHAR* Capability, const TCHAR* Path)
+// Keeps a table made by Capability with params {path: Path} for Caller, and asks it of Caller (with Rule, when given).
+FMcpCapturedResponse BoundsTestAsk(UEngineWireSubsystem& Subsystem, const FMcpCapabilityPrincipal& Caller, const TCHAR* Capability, const TCHAR* Path,
+                                   const TCHAR* Rule = nullptr)
 {
     const TSharedPtr<FJsonObject> Params = MakeShared<FJsonObject>();
     Params->SetStringField(TEXT("path"), Path);
@@ -50,6 +51,7 @@ FMcpCapturedResponse BoundsTestAsk(UEngineWireSubsystem& Subsystem, const FMcpCa
     McpResultTables::Keep(TEXT("bounds-test"), McpCapabilityPrincipal::CallOwner(Caller), Capability, TEXT("assets"), Call, BoundsTestRows(), 100);
     const TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
     Payload->SetStringField(TEXT("handle"), TEXT("bounds-test"));
+    if (Rule) Payload->SetStringField(TEXT("rule"), Rule);
     const McpCapabilityPrincipal::FActiveRequestScope Scope(&Caller);
     const FString Id = TEXT("result-query-bounds-test");
     return McpCaptureResponse(Id, [&]() { McpQueryResult::Handle(Subsystem, Id, Payload, nullptr); }, false);
@@ -108,6 +110,35 @@ bool FMcpResultQueryNarrowedTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("but still reads one inside them"), Inside.bCaptured && Inside.bSuccess);
     TestEqual(TEXT("a result of a call whose scope it no longer holds is refused"),
               BoundsTestAsk(*Subsystem, Caller, TEXT("control_actor.spawn"), TEXT("/Game/Team/Props")).ErrorCode, FString(TEXT("RESULT_HANDLE_FORBIDDEN")));
+    McpResultTables::Reset();
+    return true;
+}
+
+// A rule derives pick and the relations it declares: one that adds to keep (the rows Run reads by index), or declares
+// keep itself, is an invalid query, never a read past the table.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpResultQueryRuleScopeTest, "EngineWire.Gateway.ResultQuery.RuleScope",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpResultQueryRuleScopeTest::RunTest(const FString& Parameters)
+{
+    UEngineWireSubsystem* Subsystem = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
+    if (!Subsystem)
+    {
+        AddError(TEXT("No EngineWire subsystem."));
+        return false;
+    }
+    McpResultTables::Reset();
+    FMcpCapabilityPrincipal Caller;
+    Caller.Identity = TEXT("scoped:results-rule");
+    Caller.Scopes = {EMcpCapabilityScope::Read};
+    Caller.bAuthenticated = true;
+    const FMcpCapturedResponse Picked = BoundsTestAsk(*Subsystem, Caller, TEXT("asset.list"), TEXT("/Game"), TEXT("pick(r) :- row(r)."));
+    TestTrue(TEXT("a rule over the rows reads"), Picked.bCaptured && Picked.bSuccess);
+    TestEqual(TEXT("a rule that adds a row to keep"),
+              BoundsTestAsk(*Subsystem, Caller, TEXT("asset.list"), TEXT("/Game"), TEXT("pick(r) :- row(r). keep(1000000). keep(-1).")).ErrorCode,
+              FString(TEXT("INVALID_QUERY")));
+    TestEqual(TEXT("a rule that declares keep itself"),
+              BoundsTestAsk(*Subsystem, Caller, TEXT("asset.list"), TEXT("/Game"), TEXT(".decl keep(r: number)\nkeep(7).\npick(r) :- row(r).")).ErrorCode,
+              FString(TEXT("INVALID_QUERY")));
     McpResultTables::Reset();
     return true;
 }
