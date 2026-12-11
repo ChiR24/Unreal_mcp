@@ -170,6 +170,8 @@ void UEngineWireSubsystem::SendAutomationResponse(
     }
     // A reply sent after its handler returned (explore_level's, from a ticker) can be the client's first successful one too.
     else if (bSuccess) { EffectiveResult = McpChangeJournal::WithRestartNotice(RequestId, EffectiveResult); }
+    // A client this reply tells of an editor restart is told once it reaches it: a cancelled or expired call's never does.
+    const TFunction<void(bool)> NoticeReached = McpChangeJournal::RestartNoticeOutcome(RequestId);
     // What the call expects (options.expect) is judged once its own warnings are in; a failed call judges nothing.
     if (bSuccess) { McpContracts::AddExpectations(RequestId, EffectiveResult); }
     else { McpContracts::Forget(RequestId); }
@@ -241,7 +243,7 @@ void UEngineWireSubsystem::SendAutomationResponse(
                 bSuccess,
                 EffectiveMessage,
                 EffectiveResult,
-                EffectiveErrorCode))
+                EffectiveErrorCode, NoticeReached))
         {
             UE_LOG(
                 LogEngineWireSubsystem,
@@ -264,6 +266,7 @@ void UEngineWireSubsystem::SendAutomationResponse(
             EffectiveResult,
             EffectiveErrorCode);
     }
+    if (NoticeReached) { NoticeReached(ConnectionManager.IsValid()); }
 }
 
 void UEngineWireSubsystem::SendAutomationError(

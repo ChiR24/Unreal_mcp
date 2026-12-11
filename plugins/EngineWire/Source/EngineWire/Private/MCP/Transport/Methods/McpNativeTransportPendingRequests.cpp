@@ -6,6 +6,7 @@
 #include "MCP/Ledger/McpReceiptLedger.h"
 #include "MCP/Protocol/McpJsonRpcReplyCompaction.h"
 #include "MCP/Protocol/McpModernRequest.h"
+#include "Misc/ScopeExit.h"
 
 namespace
 {
@@ -77,7 +78,7 @@ void AddHandlerNextCall(const TSharedPtr<FJsonObject>& Receipt, const TSharedPtr
 
 bool FMcpNativeTransport::CompletePendingRequest(
 	const FString& RequestId, bool bSuccess, const FString& Message,
-	const TSharedPtr<FJsonObject>& Result, const FString& ErrorCode)
+	const TSharedPtr<FJsonObject>& Result, const FString& ErrorCode, TFunction<void(bool)> OnReached)
 {
 	// A request answered on the GameThread shows it alive: a handler that held it longer than the stall budget (a
 	// Play session run, a long build) must not leave the heartbeat stale, or the client's next call, sent before the
@@ -86,6 +87,9 @@ bool FMcpNativeTransport::CompletePendingRequest(
 	{
 		LastGameThreadHeartbeat.store(FPlatformTime::Seconds());
 	}
+	// Whether the reply reached the client, for OnReached: here unless the stream's write below tells, once it is done.
+	bool bReached = false, bWriteTells = false;
+	ON_SCOPE_EXIT { if (OnReached && !bWriteTells) { OnReached(bReached); } };
 	TSharedPtr<FSSEConnection> Conn;
 	{
 		FScopeLock Lock(&SSEConnectionsMutex);
@@ -198,6 +202,7 @@ bool FMcpNativeTransport::CompletePendingRequest(
 		// The client was already told it was still running (AnswerStillRunning): the outcome is kept for
 		// manage_tools get_task_result and the tasks extension's tasks/get, and logged.
 		TaskResults.NoteDone(RequestId, Conn->Principal, McpTaskOutcome(bReportedSuccess, ReportedMessage, ReportedErrorCode, ReportedResult), ToolResult);
+		bReached = true; // the client reads it as its task's result
 		UE_LOG(LogMcpNativeTransport, Log, TEXT("tools/call %s finished after its task answer (tool=%s, success=%s): %s"),
 			*RequestId, *Conn->ToolName, bReportedSuccess ? TEXT("true") : TEXT("false"), *ReportedMessage.Left(400));
 		// A tasks/result held open for it is answered off the game thread, like every other write here.
@@ -211,13 +216,15 @@ bool FMcpNativeTransport::CompletePendingRequest(
 	FString CapturedToolName = Conn->ToolName;
 	FString CapturedSessionId = Conn->SessionId;
 	bool bCapturedSuccess = bReportedSuccess;
+	bWriteTells = !bReached;
 	PendingAsyncWrites.fetch_add(1);
 
 	Async(EAsyncExecution::ThreadPool,
 		[this, Conn, ResponseBody = MoveTemp(ResponseBody),
-		 CapturedRequestId, CapturedToolName, CapturedSessionId, bCapturedSuccess]()
+		 CapturedRequestId, CapturedToolName, CapturedSessionId, bCapturedSuccess, OnReached, bWriteTells]()
 	{
 		bool bWroteResponse = false;
+		ON_SCOPE_EXIT { if (OnReached && bWriteTells) { AsyncTask(ENamedThreads::GameThread, [OnReached, bWroteResponse]() { OnReached(bWroteResponse); }); } };
 		{
 			FScopeLock WriteLock(&Conn->WriteMutex);
 			if (!Conn->Socket)

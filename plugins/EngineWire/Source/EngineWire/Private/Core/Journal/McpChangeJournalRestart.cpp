@@ -5,8 +5,8 @@
 // their last save (or gone, if never saved), and nothing told it. Each editor process keeps its clients' latest calls and
 // the packages each left unsaved in Saved/MCP/unsaved-by-client/<pid>.json while it runs. The next run takes the records
 // of processes that are gone (never one of another editor of the project still running, and one editor alone takes each),
-// tells each of their clients once, on its first successful reply, what the restart took, and carries the clients it has
-// not told yet in its own record, as the earlier run left them.
+// tells each of their clients once, on its first successful reply that reaches it, what the restart took, and carries
+// the clients it has not told yet in its own record, as the earlier run left them.
 
 #include "Core/Journal/McpChangeJournal.h"
 
@@ -126,11 +126,32 @@ void Flush(bool bForce)
     }
 }
 
-// The client RequestId's reply tells of the restart (game thread: the record is its state), unless a script awaits it.
+// The client RequestId's reply tells of the restart (game thread: the record is its state), unless a script awaits it or
+// another reply of the client told it already.
 const FString* NoticeDue(const FString& RequestId)
 {
-    const FString* Identity = IsInGameThread() && !RequestId.IsEmpty() ? Record().Pending.FindKey(RequestId) : nullptr;
-    return Identity && !FMcpResponseCaptureRegistry::Get().IsCapturing(RequestId) ? Identity : nullptr;
+    const FString* Identity = IsInGameThread() && !RequestId.IsEmpty() ? Record().Pending.Find(RequestId) : nullptr;
+    return Identity && !Record().Told.Contains(*Identity) && !FMcpResponseCaptureRegistry::Get().IsCapturing(RequestId) ? Identity : nullptr;
+}
+
+// The reply that told Client reached it: its other calls tell nothing. One that did not leaves it to tell.
+void NoteReached(const FString& Client, bool bReached)
+{
+    FRunRecord& Run = Record();
+    if (bReached)
+    {
+        for (TMap<FString, FString>::TIterator Call = Run.Pending.CreateIterator(); Call; ++Call)
+        {
+            if (Call.Value() == Client)
+            {
+                Call.RemoveCurrent();
+            }
+        }
+    }
+    else if (Run.Told.Remove(Client) > 0)
+    {
+        Run.bDirty = true;
+    }
 }
 
 FString Places(const FClientWork& Work)
@@ -198,7 +219,7 @@ void NoteRequestClient(const FString& RequestId)
     Run.bDirty = true;
     if (Run.Previous.Contains(Caller->Identity) && !Run.Told.Contains(Caller->Identity))
     {
-        Run.Pending.Add(Caller->Identity, RequestId);
+        Run.Pending.Add(RequestId, Caller->Identity); // each call of the client may be the one whose reply tells it
     }
 }
 
@@ -222,7 +243,7 @@ void AddRestartNotice(const FString& RequestId, const TSharedPtr<FJsonObject>& R
                                 : TEXT("You had left nothing unsaved then."),
         Level.StartsWith(TEXT("/Temp/")) ? TEXT("an untitled level") : *Level));
     Run.Told.Add(Client);
-    Run.Pending.Remove(Client);
+    Run.Telling.Add(RequestId, Client);
     Run.bDirty = true;
 }
 
@@ -239,5 +260,21 @@ TSharedPtr<FJsonObject> WithRestartNotice(const FString& RequestId, const TShare
     }
     AddRestartNotice(RequestId, Told);
     return Told;
+}
+
+TFunction<void(bool)> RestartNoticeOutcome(const FString& RequestId)
+{
+    if (!IsInGameThread())
+    {
+        return nullptr;
+    }
+    RestartParts::FRunRecord& Run = RestartParts::Record();
+    Run.Pending.Remove(RequestId); // answered
+    FString Client;
+    if (!Run.Telling.RemoveAndCopyValue(RequestId, Client))
+    {
+        return nullptr;
+    }
+    return [Client](bool bReached) { RestartParts::NoteReached(Client, bReached); };
 }
 } // namespace McpChangeJournal

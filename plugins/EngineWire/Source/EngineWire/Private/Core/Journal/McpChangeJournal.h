@@ -47,6 +47,10 @@ void AddRestartNotice(const FString& RequestId, const TSharedPtr<FJsonObject>& R
 /** The same for a reply sent after its request's handler returned (a ticker's, a delegate's): Result itself when no notice
  *  is due, else a copy of it (or a result of its own) that carries one. */
 TSharedPtr<FJsonObject> WithRestartNotice(const FString& RequestId, const TSharedPtr<FJsonObject>& Result);
+/** As RequestId's reply goes out (game thread): when it told its client of the restart, what to call with whether it
+ *  reached the client. A client whose reply never did (its call cancelled or expired, its stream gone) is told on a later
+ *  reply. Empty for a reply that told no one. */
+TFunction<void(bool)> RestartNoticeOutcome(const FString& RequestId);
 
 /** The asset packages the running request RequestId changed so far (made, edited, saved, renamed); none for another. */
 void AssetsChangedBy(const FString& RequestId, TArray<FString>& OutPackages);

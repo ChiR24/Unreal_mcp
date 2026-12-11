@@ -3,7 +3,7 @@
 // Reading the restart records: one file per editor process in Saved/MCP/unsaved-by-client/. A record of a process that is
 // gone holds clients to tell, and one editor alone takes it; one of another editor of the project still running is that
 // editor's own. A record taken is renamed <pid>.json.taken-<taker pid>-<taker instance>-<taker program> until the
-// taker's own record holds its clients and names it.
+// taker's own record holds its clients and names it: from then on that record alone tells them, whoever takes it.
 
 #include "Core/Journal/McpChangeJournalRestartRecord.h"
 
@@ -47,6 +47,14 @@ FClientWork ReadWork(const TSharedPtr<FJsonObject>& Row)
         }
     }
     return Work;
+}
+
+// A record as written (whole or not at all): its clients, its writer and the records it took.
+TSharedPtr<FJsonObject> ReadRecord(const FString& File)
+{
+    FString Text;
+    TSharedPtr<FJsonObject> Json;
+    return FFileHelper::LoadFileToString(Text, *File) && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Json) ? Json : nullptr;
 }
 
 TSharedRef<FJsonObject> WriteWork(const FString& Identity, const FClientWork& Work)
@@ -150,12 +158,11 @@ void AddRows(FRunRecord& Run, const TArray<TSharedPtr<FJsonValue>>& Rows, const 
 void Load(FRunRecord& Run, const FString& File, const FString& Taken, uint32 Taker, const FString& TakerInstance, const FString& TakerProgram)
 {
     const FString& From = Taken.IsEmpty() ? File : Taken;
-    FString Text;
-    TSharedPtr<FJsonObject> Old;
+    const TSharedPtr<FJsonObject> Old = ReadRecord(From);
     const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
     double Pid = 0.0;
     FString Instance, Program, RunStart;
-    if (!FFileHelper::LoadFileToString(Text, *From) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Old) || !Old.IsValid())
+    if (!Old.IsValid())
     {
         IFileManager::Get().Delete(*From, false, false, true); // written whole or not at all: this one can never be read
         return;
@@ -179,9 +186,6 @@ void Load(FRunRecord& Run, const FString& File, const FString& Taken, uint32 Tak
         if (static_cast<uint32>(Pid) == Own && Instance == OwnInstance() && Old->TryGetStringField(TEXT("runStartUtc"), RunStart))
         {
             Run.StartUtc = RunStart;
-            TArray<FString> Held;
-            Old->TryGetStringArrayField(TEXT("taken"), Held);
-            Run.Held.Append(Held);
             AddRows(Run, *Rows, RunStart);
             return;
         }
@@ -195,15 +199,17 @@ void Load(FRunRecord& Run, const FString& File, const FString& Taken, uint32 Tak
     {
         return; // taken by an editor that still runs (a pid the system has given to another program since is none)
     }
+    else if (Run.Held.Contains(FPaths::GetCleanFilename(Taken)))
+    {
+        // Its taker's record holds those clients (as it left them: one it told is no longer there), and that record
+        // tells them: this run's own, or a stopped taker's that this run or another editor takes.
+        IFileManager::Get().Delete(*Taken, false, false, true);
+        return;
+    }
     else if (Taker == Own && TakerInstance == OwnInstance())
     {
-        // Taken by this run already: gone once its own record holds those clients and names it, else they are told
-        // from here and it stays until that record is written.
-        if (Run.Held.Contains(FPaths::GetCleanFilename(Taken)))
-        {
-            IFileManager::Get().Delete(*Taken, false, false, true);
-            return;
-        }
+        // Taken by this run already, and not held in its own record yet: its clients are told from here, and it stays
+        // until that record is written.
         Run.Taken.Add(Taken);
         AddRows(Run, *Rows, FString());
         return;
@@ -221,14 +227,26 @@ void Load(FRunRecord& Run, const FString& File, const FString& Taken, uint32 Tak
 
 void LoadFolder(FRunRecord& Run, const FString& Dir)
 {
-    // The records first (this run's own names the records it has taken and holds), then the records already taken, as
-    // they were before this run took any: one an editor took that stopped before its own record held those clients.
+    // The records first, then the records already taken, as they were before this run took any: one an editor took that
+    // stopped before its own record held those clients. Each record, taken or not, names the records its writer took
+    // and holds: read before any is taken, as a record that names one can come after it.
     TArray<FString> Taken;
     IFileManager::Get().FindFiles(Taken, *FPaths::Combine(Dir, TEXT("*.json.taken-*")), true, false);
     Taken.Sort();
     TArray<FString> Files;
     IFileManager::Get().FindFiles(Files, *FPaths::Combine(Dir, TEXT("*.json")), true, false);
     Files.Sort();
+    TArray<FString> All = Files;
+    All.Append(Taken);
+    for (const FString& Name : All)
+    {
+        TArray<FString> Held;
+        const TSharedPtr<FJsonObject> Holder = ReadRecord(FPaths::Combine(Dir, Name));
+        if (Holder.IsValid() && Holder->TryGetStringArrayField(TEXT("taken"), Held))
+        {
+            Run.Held.Append(Held);
+        }
+    }
     for (const FString& File : Files)
     {
         Load(Run, FPaths::Combine(Dir, File), FString(), 0, FString(), FString());

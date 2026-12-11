@@ -34,13 +34,14 @@ struct FRunRecord
 {
     FString Path;
     TArray<FString> Taken;               // gone processes' records this run took: removed once its own record holds their clients
-    TSet<FString> Held;                  // as the run is read: the taken records its own record names, by file name
+    TSet<FString> Held;                  // as the folder is read: the taken records its records name (each holds their clients)
     FString StartUtc;
     TMap<FString, FClientWork> Previous; // what earlier runs left, by client identity, until the client is told
     TMap<FString, FString> Seen;         // this run's clients, by identity: their latest call
     TMap<FString, TArray<FUnsavedPlace>> Kept; // what this run's clients left unsaved before the journal started again
-    TMap<FString, FString> Pending;      // a client told of nothing yet: the request whose reply tells it
+    TMap<FString, FString> Pending;      // the calls of clients told of nothing yet, by request id: the client of each
     TSet<FString> Told;
+    TMap<FString, FString> Telling;      // the replies that told their client, by request id, until they are on their way
     FString Written;
     double BuiltAt = 0.0;
     bool bDirty = false;
