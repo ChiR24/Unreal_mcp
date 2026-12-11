@@ -4,9 +4,11 @@
 
 #include "Dom/JsonValue.h"
 #include "Domains/Audio/Acoustics/McpAcousticJudge.h"
+#include "EffectConvolutionReverb.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Sound/AudioVolume.h"
 #include "Sound/SoundSubmix.h"
 #include "SubmixEffects/SubmixEffectConvolutionReverb.h"
@@ -45,6 +47,7 @@ struct FConvolutionSend
 {
     const USubmixEffectConvolutionReverbPreset* Preset = nullptr;
     float Gain = 0.0f; // the send's level for a sound 1 m off, where the level rule reads it
+    const USoundSubmix* Submix = nullptr; // the submix whose effect chain holds Preset
 };
 
 bool SameSend(const FConvolutionSend& A, const FConvolutionSend& B) { return A.Preset == B.Preset && FMath::IsNearlyEqual(A.Gain, B.Gain); }
@@ -66,7 +69,7 @@ FConvolutionSend ConvolutionOf(const AAudioVolume& Volume)
             {
                 if (const USubmixEffectConvolutionReverbPreset* Preset = Cast<USubmixEffectConvolutionReverbPreset>(Submix->SubmixEffectChain[I]))
                 {
-                    return {Preset, Gain};
+                    return {Preset, Gain, Submix};
                 }
             }
         }
@@ -98,11 +101,32 @@ void Worst(const McpAcoustic::FBands& Played, const McpAcoustic::FBands& Room, c
     }
 }
 
-// The rules for one volume that wins over part of a room (Over: which and how much of it, when the room has more than one).
+// The first asset a volume's convolution reaches (its submix, preset and impulse response) that is outside a
+// path-restricted caller's paths: the level is the caller's, what it sends to need not be.
+const UObject* Outside(const FConvolutionSend& Send)
+{
+    const UObject* Reached[] = {Send.Submix, Send.Preset, Send.Preset ? Send.Preset->ImpulseResponse.Get() : nullptr};
+    for (const UObject* Asset : Reached)
+    {
+        if (Asset && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Asset))
+        {
+            return Asset;
+        }
+    }
+    return nullptr;
+}
+
+// The rules for one volume that wins over part of a room (Over: which and how much of it, when the room has more than
+// one). A convolution that reaches an asset outside the caller's paths is neither played nor measured.
 void JudgeVolume(FVerdict& Verdict, const McpAcousticAnalysis::FRoomResult& Room, const AAudioVolume& Volume, const FString& Over)
 {
     const FString Label = Volume.GetActorLabel();
     const FConvolutionSend Send = ConvolutionOf(Volume);
+    if (const UObject* Asset = Outside(Send))
+    {
+        AddRule(Verdict, TEXT("decay"), Room.Index, false, FString::Printf(TEXT("%s's convolution reverb was not played: %s is outside this caller's paths"), *Label, *Asset->GetPathName()) + Over);
+        return;
+    }
     TArray<float> Left, Right;
     double SampleRate = 48000.0;
     FString Error;

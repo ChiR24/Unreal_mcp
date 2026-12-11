@@ -6,6 +6,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Sound/AudioVolume.h"
 #include "Sound/ReverbEffect.h"
 
@@ -63,11 +64,19 @@ bool SameReverb(const AAudioVolume& A, const AAudioVolume& B)
            FMath::IsNearlyEqual(InteriorA.ExteriorVolume, InteriorB.ExteriorVolume) && FMath::IsNearlyEqual(InteriorA.ExteriorLPF, InteriorB.ExteriorLPF);
 }
 
-// The rules for one volume that wins over part of a room (Over: which and how much of it, when the room has more than one).
+// The rules for one volume that wins over part of a room (Over: which and how much of it, when the room has more than
+// one). A Reverb Effect outside a path-restricted caller's paths is not read: the level is the caller's, the effect need
+// not be.
 void JudgeVolume(FVerdict& Verdict, const McpAcousticAnalysis::FRoomResult& Room, const AAudioVolume& Volume, const FString& Over)
 {
     Verdict.Volumes.AddUnique(Volume.GetActorLabel());
     const FReverbSettings& Settings = Volume.GetReverbSettings();
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Settings.ReverbEffect))
+    {
+        AddRule(Verdict, TEXT("decay"), Room.Index, false, FString::Printf(TEXT("%s's Reverb Effect was not read: %s is outside this caller's paths"), *Volume.GetActorLabel(),
+                *Settings.ReverbEffect->GetPathName()) + Over);
+        return;
+    }
     const McpAcousticReverb::FParams Params = ParamsOf(*Settings.ReverbEffect, Settings.Volume);
     const McpAcousticReverb::FHeard Heard = McpAcousticReverb::Listen(Params, Room.Target.MixingTime);
     const McpAcousticReverb::FTarget& Target = Room.Target;
