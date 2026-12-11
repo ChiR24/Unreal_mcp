@@ -184,7 +184,11 @@ bool Voxelize(UStaticMesh* Mesh, const FVector& Scale, int32 Budget, FShape& Out
     {
         if (!Fill(Source, Snap(Source, Edge), Out, OutError))
         {
-            OutError = Round > 0 && Out.Voxels.Count() + Out.Dropped == 0 ? FString(TEXT("No voxel is inside the mesh: it is open (no inside to fill).")) : OutError;
+            // Out still holds the pass before (Fill leaves it as it was): one that found nothing inside is told, not
+            // taken for proof that the mesh is open (its samples can miss the thin walls of a closed hollow mesh).
+            OutError += Round > 0 && Out.Voxels.Count() + Out.Dropped == 0
+                            ? TEXT(" At the coarser voxel edge tried before it no voxel was inside the mesh: it is open, or its walls are thinner than that edge.")
+                            : TEXT("");
             return false;
         }
         const int32 Count = Out.Voxels.Count() + Out.Dropped;
@@ -200,8 +204,10 @@ bool Voxelize(UStaticMesh* Mesh, const FVector& Scale, int32 Budget, FShape& Out
         }
         Edge *= FMath::Pow(Miss, 1.0 / 3.0) * (Miss > 1.05 ? 1.01 : 0.99);
     }
+    // Six rounds that did not land leave too many voxels: corrected once more from the edge that counted them (Edge has
+    // already moved on from it).
     if (Out.Voxels.Count() + Out.Dropped > Budget * 1.3 &&
-        !Fill(Source, Snap(Source, Edge * FMath::Pow(double(Out.Voxels.Count() + Out.Dropped) / Budget, 1.0 / 3.0) * 1.02), Out, OutError))
+        !Fill(Source, Snap(Source, Out.Voxels.SizeM * 100.0 * FMath::Pow(double(Out.Voxels.Count() + Out.Dropped) / Budget, 1.0 / 3.0) * 1.02), Out, OutError))
     {
         return false;
     }

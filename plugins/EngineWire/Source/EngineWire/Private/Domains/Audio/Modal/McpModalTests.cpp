@@ -179,6 +179,24 @@ bool FMcpModalThinPlateTest::RunTest(const FString& Parameters)
     return true;
 }
 
+// A 1 x 1 x 2 cm box asked for 238 voxels never lands within the rounds (250 at 2 mm, 128 at 2.5 mm, 432 at 1.67 mm):
+// corrected from the edge that counted the last 432, it ends near the budget, not at half of it.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpModalVoxelBudgetTest, "EngineWire.Audio.Modal.VoxelBudget",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpModalVoxelBudgetTest::RunTest(const FString& Parameters)
+{
+    UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+    McpModalVoxels::FShape Shape;
+    FString Error;
+    if (!TestNotNull(TEXT("the engine's cube"), Cube) || !TestTrue(TEXT("the box voxelizes: ") + Error, McpModalVoxels::Voxelize(Cube, FVector(0.01, 0.01, 0.02), 238, Shape, Error)))
+    {
+        return false;
+    }
+    const int32 Count = Shape.Voxels.Count() + Shape.Dropped;
+    TestTrue(FString::Printf(TEXT("%d voxels, within 0.8 to 1.3 of the 238 asked"), Count), Count >= 0.8 * 238 && Count <= 1.3 * 238);
+    return true;
+}
+
 // A strike point so far off that every squared distance to the body overflows still strikes a surface node.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpModalFarStrikeTest, "EngineWire.Audio.Modal.FarStrike",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
