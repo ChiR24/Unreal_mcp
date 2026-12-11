@@ -49,6 +49,7 @@ void FlattenJson(const TSharedPtr<FJsonObject>& Object, const FString& Prefix, F
     }
     for (const auto& Pair : Object->Values)
     {
+        // mcp-cap: bound (a trace keeps at most MaxValues variables of a request or reply; no reply lists them)
         if (Out.Num() >= MaxValues || !Pair.Value.IsValid())
         {
             break;
