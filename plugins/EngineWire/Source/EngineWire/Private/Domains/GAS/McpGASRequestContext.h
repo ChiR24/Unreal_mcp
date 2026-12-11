@@ -112,8 +112,8 @@ inline bool CommitGASBlueprintEdit(const FGASRequestContext& Context, UBlueprint
         if (Revert())
         {
             // Compiled again so the class matches its Blueprint; a Blueprint that failed for another reason still does.
-            FString RecompileError;
-            McpCompileBlueprintWithError(Blueprint, RecompileError);
+            // Never saved: the reply says the asset was not saved, and the Blueprint may hold other unsaved edits.
+            McpCompileBlueprint(Blueprint, nullptr, EBlueprintCompileOptions::SkipSave | EBlueprintCompileOptions::SkipGarbageCollection);
             return TEXT(" The edit was taken back out of the open Blueprint: it holds what it held before.");
         }
         return TEXT(" The edit is still in the open Blueprint, unsaved.");

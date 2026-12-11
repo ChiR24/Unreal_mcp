@@ -111,7 +111,8 @@ void AwaitNavPostLoadUnlock(UEngineWireSubsystem* Self, const FString& RequestId
                     TEXT("The level's navigation system went away while waiting for its load lock to lift (another level was loaded); nothing was built."),
                     TEXT("NO_NAV_SYS"));
             }
-            else if (bPostLoadOnly)
+            else if (bPostLoadOnly && Current->IsNavigationBuildingLocked(NavBuildRefusingLocks)
+                && !Current->IsNavigationBuildingLocked(NavOtherRefusingLocks))
             {
                 Bridge->SendAutomationError(Socket, RequestId, FString::Printf(
                     TEXT("Navigation building stayed locked after the map load for %.0f s (assets are still compiling); nothing was built. Rebuild once compiling has finished."),
