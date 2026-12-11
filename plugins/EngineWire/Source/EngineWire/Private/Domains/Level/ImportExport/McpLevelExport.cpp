@@ -118,9 +118,13 @@ bool HandleExportLevelAction(UEngineWireSubsystem& Subsystem, const FString& Req
     // FEditorFileUtils::SaveLevel duplicates a level saved before into the copy and leaves it open, but renames one never
     // saved to the copy, so the editor is left on it, as after save_as (SaveWorld, 5.0 to 5.8).
     const bool bWasSaved = !McpSafeOperations::McpIsUnsavedLevelPath(WorldToExport->GetOutermost()->GetName());
-    if (!McpSafeOperations::McpSafeLevelSave(WorldToExport->PersistentLevel, SafeExportPath)) {
+    // The engine's refusal is named in the reply (an illegal reference to an object in another map, say), not left
+    // in the Output Log where the caller cannot read it.
+    FString SaveFailure;
+    if (!McpSafeOperations::McpSafeLevelSave(WorldToExport->PersistentLevel, SafeExportPath, 5, &SaveFailure)) {
       Subsystem.SendAutomationError(RequestingSocket, RequestId,
-                             FString::Printf(TEXT("Failed to export the level to %s; the Output Log says why"), *SafeExportPath),
+                             FString::Printf(TEXT("Failed to export the level to %s: %s"), *SafeExportPath,
+                                             SaveFailure.IsEmpty() ? TEXT("the engine logged no reason") : *SaveFailure),
                              TEXT("EXPORT_FAILED"));
       return true;
     }

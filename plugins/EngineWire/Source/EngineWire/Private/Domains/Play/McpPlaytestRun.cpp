@@ -108,9 +108,11 @@ TSharedPtr<FJsonObject> Judge(FRun& Run, const FString& Ended, FString& OutVerdi
     bool bCheckFailed = false;
     bool bCheckUnknown = false;
     UWorld* World = Run.World.Get();
-    for (int32 Index = 0; Index < Run.Checks.Num() && World; ++Index)
+    // A check the game ended before (the leg is judged a tick after its end) is unknown: a reached goal is no pass then.
+    const McpContracts::FVerdict Unjudged{FString(TEXT("unknown")), FString(TEXT("Play ended before the check was judged.")), nullptr};
+    for (int32 Index = 0; Index < Run.Checks.Num(); ++Index)
     {
-        const McpContracts::FVerdict Verdict = McpContracts::Judge(Run.Checks[Index], World, nullptr);
+        const McpContracts::FVerdict Verdict = World ? McpContracts::Judge(Run.Checks[Index], World, nullptr) : Unjudged;
         TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
         Row->SetStringField(TEXT("text"), Run.CheckTexts[Index]);
         Row->SetStringField(TEXT("verdict"), Verdict.Verdict);

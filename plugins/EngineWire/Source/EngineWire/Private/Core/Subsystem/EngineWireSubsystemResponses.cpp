@@ -13,6 +13,7 @@
 #include "Core/Subsystem/EngineWireSubsystemResponseEnrichment.h"
 #include "Domains/ControlActor/Placement/Audit/McpChangeWatch.h"
 #include "Domains/Debug/Contracts/McpContracts.h"
+#include "Domains/Debug/WriteContracts/McpWriteContracts.h"
 #include "Core/Journal/McpValidateDelta.h"
 #include "Foundation/Diagnostics/McpDiagnosticsSnapshot.h"
 #include "Foundation/McpTelemetryRegistry.h"
@@ -89,19 +90,39 @@ void UEngineWireSubsystem::SendAutomationResponse(
     FMcpResponseCaptureRegistry& Capture = FMcpResponseCaptureRegistry::Get();
     // A step its script stopped waiting for at the deadline answers now: the call ends here, unread, and the caller kept
     // for it until now (its late work stayed held to that caller's paths) goes with it.
-    if (Capture.DropAbandoned(RequestId)) { McpPrequeueGate::ForgetRequestPrincipal(RequestId); return; }
+    // Either way the step's own touch records (a latent step's brackets keep them under its id) go with its reply; the
+    // parent's stay, under the parent's id.
+    if (Capture.DropAbandoned(RequestId))
+    {
+        McpPrequeueGate::ForgetRequestPrincipal(RequestId);
+        McpChangeJournal::ForgetTouches(RequestId);
+        return;
+    }
     if (Capture.IsCapturing(RequestId))
     {
         const bool bOwnBrackets = bProcessingAutomationRequest && McpChangeJournal::JournalState().RequestId == RequestId;
         if (Capture.TryCapture(RequestId, bSuccess, Message, Result, ErrorCode, bProcessingAutomationRequest,
                                bProcessingAutomationRequest ? GetCapturedErrorMessages() : TArray<FString>(),
-                               bOwnBrackets ? GetCapturedWarningMessages() : TArray<FString>())) { return; }
+                               bOwnBrackets ? GetCapturedWarningMessages() : TArray<FString>()))
+        {
+            McpChangeJournal::ForgetTouches(RequestId);
+            return;
+        }
     }
     // A reply sent inside the handler's still-open transaction waits until the handler returns (McpUndoLedger::Hold).
     if (McpUndoLedger::Hold(RequestId, [this, TargetSocket, RequestId, bSuccess, Message, Result, ErrorCode, Origin]()
         { SendAutomationResponse(TargetSocket, RequestId, bSuccess, Message, Result, ErrorCode, Origin); })) { return; }
 
     ClearAutomationRequestCancellation(RequestId);
+
+    // A write whose state breaks a contract mined for its capability answers CONTRACT_VIOLATED (McpWriteContracts.h).
+    TSharedPtr<FJsonObject> Judged;
+    FString Broken;
+    if (McpWriteContracts::SettleReply(RequestId, bSuccess && bProcessingAutomationRequest, Result, Judged, Broken))
+    {
+        SendAutomationResponse(TargetSocket, RequestId, false, Broken, Judged, TEXT("CONTRACT_VIOLATED"), Origin);
+        return;
+    }
 
     // The gate burns the caller's single-use consent grant BEFORE the handler
     // runs, so a handler that refuses -- a misspelled component name, a path
@@ -158,6 +179,7 @@ void UEngineWireSubsystem::SendAutomationResponse(
         McpChangeWatch::AddWarnings(RequestId, EffectiveResult);
         McpUndoLedger::Describe(RequestId, EffectiveResult);
         McpChangeJournal::AddUserChangeWarning(RequestId, EffectiveResult);
+        McpChangeJournal::AddRestartNotice(RequestId, EffectiveResult);
         McpValidateDelta::AddWarnings(RequestId, EffectiveResult);
         McpChangeJournal::AddChangedPackages(RequestId, EffectiveResult);
         // A play world paused by the game (a title screen, a pause menu) or by control_editor pause moves nothing: a
@@ -167,6 +189,10 @@ void UEngineWireSubsystem::SendAutomationResponse(
             EffectiveResult->SetBoolField(TEXT("gamePaused"), true);
         }
     }
+    // A reply sent after its handler returned (explore_level's, from a ticker) can be the client's first successful one too.
+    else if (bSuccess) { EffectiveResult = McpChangeJournal::WithRestartNotice(RequestId, EffectiveResult); }
+    // A client this reply tells of an editor restart is told once it reaches it: a cancelled or expired call's never does.
+    const TFunction<void(bool)> NoticeReached = McpChangeJournal::RestartNoticeOutcome(RequestId);
     // What the call expects (options.expect) is judged once its own warnings are in; a failed call judges nothing.
     if (bSuccess) { McpContracts::AddExpectations(RequestId, EffectiveResult); }
     else { McpContracts::Forget(RequestId); }
@@ -238,7 +264,7 @@ void UEngineWireSubsystem::SendAutomationResponse(
                 bSuccess,
                 EffectiveMessage,
                 EffectiveResult,
-                EffectiveErrorCode))
+                EffectiveErrorCode, NoticeReached))
         {
             UE_LOG(
                 LogEngineWireSubsystem,
@@ -248,12 +274,13 @@ void UEngineWireSubsystem::SendAutomationResponse(
         }
         return;
     }
+    bool bSent = false; // whether a socket took the reply: a client gone before it came hears of the restart later
     if (ConnectionManager.IsValid())
     {
         // The masking native receipts get (McpNativeReceiptRedaction): a credential a handler echoed never leaves on
         // the bridge either.
         if (EffectiveResult.IsValid()) { McpMaskSecretsDeep(EffectiveResult); }
-        ConnectionManager->SendAutomationResponse(
+        bSent = ConnectionManager->SendAutomationResponse(
             TargetSocket,
             RequestId,
             bSuccess,
@@ -261,6 +288,7 @@ void UEngineWireSubsystem::SendAutomationResponse(
             EffectiveResult,
             EffectiveErrorCode);
     }
+    if (NoticeReached) { NoticeReached(bSent); }
 }
 
 void UEngineWireSubsystem::SendAutomationError(
@@ -278,55 +306,6 @@ void UEngineWireSubsystem::SendAutomationError(
                *ResolvedError, *EngineWireSubsystemResponse::SanitizeForLog(Message));
     }
     SendAutomationResponse(TargetSocket, RequestId, false, Message, nullptr, ResolvedError);
-}
-
-void UEngineWireSubsystem::SendAutomationRejection(
-    TSharedPtr<FMcpBridgeWebSocket> TargetSocket,
-    const FString& RequestId,
-    EAutomationQueueRejection Reason)
-{
-    FString Code;
-    FString Message;
-    DescribeQueueRejection(Reason, Code, Message);
-    SendAutomationError(TargetSocket, RequestId, Message, Code);
-}
-
-void UEngineWireSubsystem::DescribeQueueRejection(
-    EAutomationQueueRejection Reason, FString& Code, FString& Message)
-{
-    Code = TEXT("AUTOMATION_REQUEST_REJECTED");
-    Message = TEXT("Automation request rejected");
-    switch (Reason)
-    {
-        case EAutomationQueueRejection::NotAccepting:
-            Code = TEXT("AUTOMATION_NOT_ACCEPTING");
-            Message = TEXT("Automation request rejected: subsystem is not accepting requests");
-            break;
-        case EAutomationQueueRejection::AlreadyCanceled:
-            Code = TEXT("AUTOMATION_ALREADY_CANCELED");
-            Message = TEXT("Automation request rejected: request was already canceled");
-            break;
-        case EAutomationQueueRejection::QueueFull:
-            Code = TEXT("AUTOMATION_QUEUE_FULL");
-            Message = TEXT("Automation request rejected: queue is full");
-            break;
-        case EAutomationQueueRejection::GameThreadStalled:
-        {
-            // Say what holds the editor and how far it has got (read off the game thread), not only that it is held.
-            Code = TEXT("EDITOR_BLOCKED");
-            const FString Work = EngineWire::DescribeEditorWork();
-            Message = Work.IsEmpty()
-                ? FString::Printf(TEXT("Automation request rejected: the editor game thread has not ticked for over %d s (a modal dialog or a blocking operation is holding it); dismiss it and retry"), GameThreadStallSeconds)
-                : FString::Printf(TEXT("Not run: Unreal is %s. Send this call again once that is done; until then every call answers with its progress."), *Work);
-            break;
-        }
-        case EAutomationQueueRejection::SessionQueueFull:
-            Code = TEXT("AUTOMATION_SESSION_QUEUE_FULL");
-            Message = TEXT("Automation request rejected: this session already has the maximum number of queued requests; retry after your queued work drains");
-            break;
-        default:
-            break;
-    }
 }
 
 void UEngineWireSubsystem::SendProgressUpdate(

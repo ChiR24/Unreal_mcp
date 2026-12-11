@@ -183,9 +183,13 @@ bool HandleWidgetAuthoringAudit(UEngineWireSubsystem& Subsystem, const FString& 
     if (McpDeferForShaderCompile(Payload, [Weak = TWeakObjectPtr<UEngineWireSubsystem>(&Subsystem), RequestId, Socket,
                                            ResultJson](const TSharedPtr<FJsonObject>& Resumed)
         {
+            // Run again from the core ticker, after the dispatch ended: inside the request's brackets again.
             if (UEngineWireSubsystem* Self = Weak.Get())
             {
-                HandleWidgetAuthoringAudit(*Self, RequestId, TEXT("audit_widget"), Resumed, Socket, ResultJson);
+                Self->RunLatentReply(RequestId, TEXT("manage_widget_authoring audit_widget"), [Self, RequestId, Resumed, Socket, ResultJson]()
+                {
+                    HandleWidgetAuthoringAudit(*Self, RequestId, TEXT("audit_widget"), Resumed, Socket, ResultJson);
+                });
             }
         }))
     {

@@ -7,6 +7,7 @@
 #include "MCP/Tasks/McpTaskStore.h"
 #include "Async/Future.h"
 #include <atomic>
+#include "MCP/Transport/McpNativeTransportIOPool.h"
 #include "MCP/Transport/McpNativeTransportConnectionTypes.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/McpLiveStateRevisions.h"
@@ -60,9 +61,11 @@ public:
 	 * Writes final JSON-RPC result as SSE event, then closes the connection.
 	 * Called from Subsystem::SendAutomationResponse when Socket==nullptr.
 	 * Returns true if a pending request was found and completed.
+	 * OnReached (a reply that told its client of an editor restart) learns, on the game thread, whether the reply reached
+	 * the client: written to its stream or kept as its task's result, or not (the call cancelled, expired or its stream gone).
 	 */
 	bool CompletePendingRequest(const FString& RequestId, bool bSuccess, const FString& Message,
-		const TSharedPtr<FJsonObject>& Result, const FString& ErrorCode);
+		const TSharedPtr<FJsonObject>& Result, const FString& ErrorCode, TFunction<void(bool)> OnReached = nullptr);
 
 	/** Stream progress notification via SSE to the client. */
 	void SendSSEProgressUpdate(const FString& RequestId, float Percent, const FString& Message);
@@ -316,6 +319,7 @@ private:
 	FSocket* ListenSocket = nullptr;
 	FRunnableThread* Thread = nullptr;
 	TFuture<void> KeepaliveLoopFuture;  // background keepalive thread (joined in Shutdown)
+	FMcpNativeTransportIOPool IOPool; // connection handlers and socket writes (McpNativeTransportIOPool.h)
 	FEvent* StopEvent = nullptr;
 	FEvent* BindCompleteEvent = nullptr;
 	std::atomic<bool> bStopping{false};

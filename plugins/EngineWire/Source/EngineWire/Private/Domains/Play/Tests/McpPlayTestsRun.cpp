@@ -142,6 +142,7 @@ bool Tick(const TSharedPtr<FRun>& RunPtr)
             return false;
         }
         const FSpec& Spec = Run.Specs[Run.Index];
+        const double Fps = SteppedFps(Spec);
         FResult& Result = Run.Results[Run.Index];
         Result.Id = Spec.Id;
         Result.Dropped = Spec.Dropped;
@@ -151,7 +152,7 @@ bool Tick(const TSharedPtr<FRun>& RunPtr)
         // frame, so a trajectory is seen at the step it is stated at.
         double FirstWindow = 0.0, LastWindow = 0.0;
         const bool bTimed = WindowSpan(Run.Roots, FirstWindow, LastWindow);
-        Run.Period = bTimed || Spec.Inputs.Num() > 0 ? 1.0 / Spec.Fps : Spec.SampleSeconds;
+        Run.Period = bTimed || Spec.Inputs.Num() > 0 ? 1.0 / Fps : Spec.SampleSeconds;
         Run.FirstSample = bTimed ? FMath::Min(Spec.WarmupSeconds, FirstWindow) : Spec.WarmupSeconds;
         Run.End = FMath::Max(Spec.HoldSeconds, LastWindow);
         for (const FPress& Press : Spec.Inputs)
@@ -169,10 +170,10 @@ bool Tick(const TSharedPtr<FRun>& RunPtr)
             // Held on screen without focus so the game runs at speed, and stepped at a fixed rate so the samples land on
             // the same game times on any machine (the step the editor had is put back when the run ends).
             Run.Hold = BeginEditorRunForMcp();
-            HoldFixedStepForMcp(Run.Hold, Spec.Fps);
+            HoldFixedStepForMcp(Run.Hold, Fps);
             Run.bHeld = true;
         }
-        FApp::SetFixedDeltaTime(1.0 / Spec.Fps);
+        FApp::SetFixedDeltaTime(1.0 / Fps);
         McpPlaySession::RequestPlay();
         Run.Phase = FRun::EPhase::Starting;
         Run.PhaseStartReal = Real;
@@ -189,7 +190,7 @@ bool Tick(const TSharedPtr<FRun>& RunPtr)
             Run.NextSample = Run.FirstSample;
             Run.LogSince = FMcpLogHistory::Now();
             Run.Phase = FRun::EPhase::Sampling;
-            Run.Stall.Start(Real);
+            Run.Stall.Start(Real, Play->GetRealTimeSeconds());
             // After LogSince: what a spawned actor prints from its BeginPlay is the run's.
             const FString Failed = SpawnInPlay(Play, Run.Specs[Run.Index].Spawns);
             if (!Failed.IsEmpty()) Finish(Run, TEXT("error"), Failed);
@@ -209,11 +210,15 @@ bool Tick(const TSharedPtr<FRun>& RunPtr)
             Finish(Run, TEXT("error"), TEXT("Error: the game left the level during the test (Play stopped or the level changed)."));
             return true;
         }
-        ++Result.Frames;
+        if (Run.Stall.Stepped(Play->GetRealTimeSeconds()))
+        {
+            ++Result.Frames;
+        }
         const double Now = Play->GetTimeSeconds() - Run.StartGame;
         Result.GameSeconds = McpRoundTo(Now, 100.0);
         const FSpec& Spec = Run.Specs[Run.Index];
-        const FString Stuck = Run.Stall.Check(Now, Real, Result.Frames, Run.End, Spec.Fps);
+        const double Fps = SteppedFps(Spec);
+        const FString Stuck = Run.Stall.Check(Now, Real, Result.Frames, Run.End, Fps);
         if (!Stuck.IsEmpty())
         {
             Finish(Run, TEXT("error"), Stuck + DescribeStillTime(Play));
@@ -227,7 +232,7 @@ bool Tick(const TSharedPtr<FRun>& RunPtr)
             SampleRows(Result, Run.Roots, Play, Now, Spec.WarmupSeconds);
             Run.NextSample += Run.Period;
         }
-        McpLook::RequestFrameSky(bLooks && Now + 1.0 / Spec.Fps + 1e-6 >= Run.NextSample);
+        McpLook::RequestFrameSky(bLooks && Now + 1.0 / Fps + 1e-6 >= Run.NextSample);
         // The presses due by now, after this frame's sample: a press at a sample's time is seen from the next frame.
         const FString Unpressed = DriveInputs(Spec.Inputs, Run.Pressed, Now);
         if (!Unpressed.IsEmpty())

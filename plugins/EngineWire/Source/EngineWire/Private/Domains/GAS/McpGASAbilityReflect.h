@@ -34,6 +34,9 @@ static bool SetAbilityPropertyValue(UGameplayAbility* Ability, const FName& Prop
         return false;
     }
 
+    // Every ability-CDO write goes through here: Modify() first gives it a change-journal record, and an undo entry in
+    // the caller's open step, which a bare reflected write never produces.
+    Ability->Modify();
     *static_cast<T*>(ValuePtr) = Value;
     return true;
 }

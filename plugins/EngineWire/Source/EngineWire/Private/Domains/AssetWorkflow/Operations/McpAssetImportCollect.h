@@ -4,7 +4,9 @@
 
 #include "AssetImportTask.h"
 #include "Domains/AssetWorkflow/Operations/McpAssetFbxImportOptions.h"
+#include "Domains/AssetWorkflow/Operations/McpImportIntoFolder.h"
 #include "HAL/IConsoleManager.h"
+#include "Safety/McpMissingReferences.h"
 
 // While one of these lives, an import does not sync the Content Browser to what it made. An automated import task asks
 // for no sync (AssetTools sets bSyncToBrowser false for it), but where the Interchange editor module declares
@@ -48,6 +50,8 @@ inline TArray<UObject *> McpImportAndCollect(IAssetTools &AssetTools, UAutomated
   Task->bAutomated = true;
   Task->bSave = false;
   Task->Factory = ImportData->Factory;
+  // Everything the file makes lands in DestPath itself, not in folders an Interchange pipeline adds below it.
+  const FMcpImportIntoFolder IntoFolder(*Task);
   AssetTools.ImportAssetTasks({Task});
   TArray<UObject *> Imported;
   for (const FString &Path : Task->ImportedObjectPaths) {
@@ -62,8 +66,9 @@ inline TArray<UObject *> McpImportAndCollect(IAssetTools &AssetTools, UAutomated
 }
 
 // Saves the primary asset (reloaded under its final name) and everything imported beside it: true when all were
-// written.
+// written. What they refer to is judged once all are saved: the mesh saved first refers to a material still unsaved.
 inline bool McpSaveImports(UObject *Reloaded, const UObject *Primary, const TArray<UObject *> &Imported) {
+  const FMcpCheckReferencesAfterSaves CheckOnceAllSaved;
   bool bSaved = Reloaded && McpSafeAssetSave(Reloaded);
   for (UObject *Other : Imported) {
     if (Other && Other != Primary && !McpSafeAssetSave(Other)) {

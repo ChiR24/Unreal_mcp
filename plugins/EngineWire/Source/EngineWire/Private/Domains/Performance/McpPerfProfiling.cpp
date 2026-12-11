@@ -240,9 +240,13 @@ bool HandleProfilingAction(const FPerformanceActionContext& Context)
                             "(system_control enable_gpu_timing) and call again."))}));
                     }
                 }
-                Subsystem->SendAutomationResponse(RequestingSocket, RequestId, true,
-                    FString::Printf(TEXT("Benchmark completed: %d frames over %.1fs"), Samples->Frames, Samples->Elapsed),
-                    Resp, FString(), ResponseOrigin);
+                // Answered from the core ticker, after the dispatch ended: inside the request's brackets again (principal,
+                // change watch, undo block, journal), which a reply sent straight from here would skip.
+                Subsystem->RunLatentReply(RequestId, TEXT("system_control run_benchmark"), [Subsystem, RequestingSocket, RequestId, ResponseOrigin, Samples, Resp]() {
+                    Subsystem->SendAutomationResponse(RequestingSocket, RequestId, true,
+                        FString::Printf(TEXT("Benchmark completed: %d frames over %.1fs"), Samples->Frames, Samples->Elapsed),
+                        Resp, FString(), ResponseOrigin);
+                });
                 return false;
             }));
         return true;
