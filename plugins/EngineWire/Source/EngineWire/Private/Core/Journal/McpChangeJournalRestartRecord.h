@@ -17,6 +17,8 @@ namespace RestartParts
 constexpr int32 MaxPlacesKept = 20;
 constexpr int32 MaxPlacesNamed = 8;
 constexpr double RefreshSeconds = 10.0;
+/** How many times a taker's record is looked for while other editors keep taking it (TakerRecord). */
+constexpr int32 MaxTakerListings = 8;
 /** How every restart notice opens (AddRestartNotice), by which a replayed reply leaves it out. */
 constexpr const TCHAR* NoticeOpening = TEXT("The editor restarted since your previous call through this server");
 
@@ -71,6 +73,8 @@ uint64 StartOf(const TSharedPtr<FJsonObject>& Record);
 bool OwnerLives(uint32 Pid, const FString& Program, uint64 Start);
 /** One record of the folder (LoadFolder): File, its own name; Taken, where a record already taken lies, with its taker. */
 void Load(FRunRecord& Run, const FString& File, const FString& Taken, uint32 Taker, const FString& TakerInstance, const FString& TakerProgram);
+/** The record of the editor Taker (pid, instance) in Dir, under its own name or taken by another editor; null when none. */
+TSharedPtr<FJsonObject> TakerRecord(const FString& Dir, uint32 Taker, const FString& Instance);
 /** Reads the records in the folder: this process's own (the run goes on), those gone processes left (taken by a rename
  *  that one editor alone wins; their clients are to be told), and live editors' (left alone). */
 void LoadFolder(FRunRecord& Run, const FString& Dir);

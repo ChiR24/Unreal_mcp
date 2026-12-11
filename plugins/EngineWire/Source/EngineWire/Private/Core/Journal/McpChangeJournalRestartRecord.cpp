@@ -63,19 +63,28 @@ TSharedPtr<FJsonObject> ReadRecord(const FString& File, bool* bRead = nullptr)
 }
 
 // The record of the editor that took a record (its pid and instance, from the taken record's name): under its own name, or
-// under that name taken in turn by another editor.
+// under that name taken in turn by another editor. A name listed that is gone by the time it is read was taken meanwhile (a
+// rename), so the folder is listed again; a record changes names only as an editor takes it, a few times at most.
 TSharedPtr<FJsonObject> TakerRecord(const FString& Dir, uint32 Taker, const FString& Instance)
 {
     const FString Own = FString::Printf(TEXT("%u.json"), Taker);
-    TArray<FString> Names;
-    IFileManager::Get().FindFiles(Names, *FPaths::Combine(Dir, Own + TEXT("*")), true, false);
-    for (const FString& Name : Names)
+    bool bRenamed = true;
+    for (int32 Listing = 0; bRenamed && Listing < MaxTakerListings; ++Listing)
     {
-        FString Written;
-        const TSharedPtr<FJsonObject> Found = Name == Own || Name.StartsWith(Own + TEXT(".taken-")) ? ReadRecord(FPaths::Combine(Dir, Name)) : nullptr;
-        if (Found.IsValid() && Found->TryGetStringField(TEXT("instanceId"), Written) && Written == Instance)
+        bRenamed = false;
+        TArray<FString> Names;
+        IFileManager::Get().FindFiles(Names, *FPaths::Combine(Dir, Own + TEXT("*")), true, false);
+        for (const FString& Name : Names)
         {
-            return Found;
+            FString Written;
+            bool bRead = true;
+            const FString File = FPaths::Combine(Dir, Name);
+            const TSharedPtr<FJsonObject> Found = Name == Own || Name.StartsWith(Own + TEXT(".taken-")) ? ReadRecord(File, &bRead) : nullptr;
+            if (Found.IsValid() && Found->TryGetStringField(TEXT("instanceId"), Written) && Written == Instance)
+            {
+                return Found;
+            }
+            bRenamed |= !bRead && !FPaths::FileExists(File);
         }
     }
     return nullptr;

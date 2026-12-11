@@ -7,13 +7,15 @@
 // it could remove it and its own record lies taken too: a client that editor told hears nothing again, and what the record
 // could not list is counted once. The record keeps what a client lost until the reply that told it is known to have
 // reached it, so a run that stops before then tells it again. A record that cannot be read for now stays for a later run,
-// and a taker's record that came to name a record only after the folder was first read still holds it. A pid the system
+// and a taker's record that came to name a record only after the folder was first read still holds it, also while another
+// editor takes that taker's record as it is looked up. A pid the system
 // gave to another process of the same program after the editor that wrote a record stopped is no editor. A reply that a
 // later call replays leaves the notice out. The editor's own record, its calls in flight with it, is as it was after.
 
 #include "Core/Journal/McpChangeJournal.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Async/Async.h"
 #include "Core/Journal/McpChangeJournalRestartRecord.h"
 #include "Core/Journal/McpChangeJournalState.h"
 #include "Dom/JsonObject.h"
@@ -24,6 +26,8 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Guid.h"
 #include "Misc/Paths.h"
+
+#include <atomic>
 #if PLATFORM_LINUX || PLATFORM_MAC
 #include <sys/stat.h>
 #endif
@@ -187,6 +191,27 @@ bool FMcpChangeJournalRestartDeliveryTest::RunTest(const FString& Parameters)
     RestartParts::Load(AsFirstRead, FPaths::Combine(LateDir, TEXT("2147483628.json")), Late, 2147483635u, TEXT("0"), TEXT("UnrealEditor"));
     TestTrue(TEXT("a taken record its gone taker's record names now is not read again, and goes"),
         !AsFirstRead.Previous.Contains(TEXT("scoped:delivery-v")) && AsFirstRead.Taken.Num() == 0 && !FPaths::FileExists(Late));
+    // And while other editors take that taker's record (renames, one every half millisecond) as it is looked up.
+    const FString Moving = Record(LateDir, TEXT("2147483636.json"), 2147483636u, FString(), TEXT("2147483629.json.taken-2147483636-7-UnrealEditor"),
+        TEXT("\"instanceId\":\"7\",\"program\":\"UnrealEditor\""));
+    const FString MovedTo = Moving + TEXT(".taken-2147483637-8-UnrealEditor");
+    std::atomic<bool> bStop{false};
+    std::atomic<int32> Renames{0};
+    TFuture<void> Taking = Async(EAsyncExecution::Thread, [&bStop, &Renames, &Moving, &MovedTo]() {
+        for (bool bThere = true; !bStop.load(); bThere = !bThere, Renames.fetch_add(1))
+        {
+            IFileManager::Get().Move(bThere ? *MovedTo : *Moving, bThere ? *Moving : *MovedTo, true, true, false, true);
+            FPlatformProcess::SleepNoStats(0.0005f);
+        }
+    });
+    int32 Lost = 0;
+    while (Renames.load() < 400)
+    {
+        Lost += RestartParts::TakerRecord(LateDir, 2147483636u, TEXT("7")).IsValid() ? 0 : 1;
+    }
+    bStop = true;
+    Taking.Wait();
+    TestEqual(TEXT("a taker's record another editor takes as it is looked up is found every time"), Lost, 0);
 
     // A record that cannot be read for now stays, for a later run; a file read whole that is no record goes.
     TestFalse(TEXT("a file read whole that is no record goes"), FPaths::FileExists(Broken));
