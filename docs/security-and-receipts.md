@@ -238,6 +238,20 @@ request itself named stay, and a reply that lost anything says so in its
 `warnings`. A path whose canonical form cannot be trusted (`..`) counts as
 outside.
 
+Such a reply is built as its caller from the moment its handler returns until it
+is sent, however late it comes (held until the handler returned, from a ticker
+or a task, or turned into a refusal), so what the funnel adds to it is what that
+caller may see: the world it names and whether its game is paused (a world the
+caller is not given adds no `worldName` or `gamePaused`), the warning that the
+user changed something, the verdicts of `options.expect`, and the assets a miss
+is told are near. On `/mcp` the receipt built from the reply (its
+`suggestions`, `similarAssets` and `nextCall`) is confined again, last, before
+an idempotent replay, the ledger or a task keeps it. A script step's reply
+(`run_script`, `run_recipe`, a reprove audit) is confined the same way before the
+script reads it, so nothing the script builds from it (a value, a count, a
+branch) can say what was left out; a step's refusal still names what the step
+itself named.
+
 The level open in the editor is content too. A path-restricted caller is given
 the editor world, the game Play In Editor runs (judged by the map it was copied
 from), the level's actors, the selection and the level viewports only when that
@@ -251,7 +265,8 @@ unsaved levels) still see the open level whoever's it is
 (`GetEditorWorldUnheld`, for no reply). The editor's own windows show every prefix's
 content (the Content Browser, the Outliner, the level's tab), so such a caller
 is given none: `read_editor_ui` and `full_editor_window` screenshots are
-refused. A request that was not given one of these says so, its latent reply
+refused, and a call made while a dialog holds the editor is answered
+`EDITOR_MODAL_ACTIVE` without the dialog's title, words or buttons. A request that was not given one of these says so, its latent reply
 too: the reason is added to a failure's message, and a failure the handler
 answered as having no world, viewport or Play session (`NO_WORLD`,
 `PIE_NOT_RUNNING` and the like) becomes `PATH_NOT_PERMITTED`, while any other

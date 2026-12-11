@@ -120,6 +120,7 @@ bool FMcpPathGateReplyScopeTest::RunTest(const FString& Parameters)
 	McpReplyScope::Confine(Fixture.A, TEXT("reply-scope-named"), Refusal, None);
 	TestEqual(TEXT("a refusal names what the caller named, and nothing else of Team B's"), Refusal,
 		Reply.Fill(TEXT("{B}/SM_Asked and ")) + Shown + TEXT(" are not found; ") + Shown + TEXT(" is."));
+	McpReplyScope::Forget(TEXT("reply-scope-named")); // its reply has gone
 	FString Again = Reply.Fill(TEXT("{B}/SM_Asked"));
 	McpReplyScope::Confine(Fixture.A, TEXT("reply-scope-named"), Again, None);
 	TestEqual(TEXT("and only in that request's own reply"), Again, Shown);

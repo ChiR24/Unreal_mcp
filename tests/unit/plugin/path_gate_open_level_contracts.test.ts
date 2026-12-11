@@ -55,8 +55,6 @@ const ALLOWED: Record<string, string> = {
     'finds the instance this call placed',
   'EngineWire/Source/EngineWire/Private/Domains/Play/McpSettle.cpp': 'the viewport a simulation runs in',
   'EngineWire/Source/EngineWire/Private/Domains/Play/McpPlaySession.cpp': 'the viewport a play session draws into',
-  'EngineWire/Source/EngineWire/Private/Core/Subsystem/EngineWireSubsystemResponses.cpp':
-    "the receipt's world, confined by McpReplyScope",
   'EngineWire/Source/EngineWire/Private/Core/Swarm/McpSwarmTrack.cpp':
     'copies the actor a call named through the clipboard, the selection put back',
   'EngineWire/Source/EngineWire/Private/Core/Swarm/McpSwarmBranch.cpp': 'the actor this call pasted',
@@ -185,6 +183,6 @@ describe('a path-restricted caller sees the open level only when it lies inside 
     const at = send.indexOf('if (bWithheld) { McpWriteBarrier::ExplainWithheld(bSuccess, EffectiveMessage, EffectiveErrorCode, EffectiveResult); }');
     expect(at).toBeGreaterThan(send.indexOf('SanitizeEngineErrorForResponse(EffectiveMessage)'));
     expect(at).toBeGreaterThan(send.indexOf('McpWriteBarrier::Rollback('));
-    expect(at).toBeLessThan(send.indexOf('McpReplyScope::Confine('));
+    expect(at).toBeLessThan(send.indexOf('McpReplyScope::Confine(*HeldCaller,'));
   });
 });

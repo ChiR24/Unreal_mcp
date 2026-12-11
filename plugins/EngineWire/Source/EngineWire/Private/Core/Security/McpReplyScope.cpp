@@ -1,5 +1,6 @@
 #include "Core/Security/McpReplyScope.h"
 
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Core/Security/McpPrequeueGate.h"
 #include "Core/Security/McpReplyJudge.h"
 #include "Foundation/BridgeHelpers/Security/McpAssetPathCanonical.h"
@@ -94,6 +95,14 @@ void Remember(const FString& RequestId, const TSharedPtr<FJsonObject>& Payload)
 	GNamed.Add(RequestId, MoveTemp(Named));
 }
 
+void Forget(const FString& RequestId)
+{
+	if (GNamed.Remove(RequestId) > 0)
+	{
+		GOrder.Remove(RequestId);
+	}
+}
+
 TOptional<FMcpCapabilityPrincipal> HeldCaller(const FString& RequestId)
 {
 	FMcpCapabilityPrincipal Caller;
@@ -114,16 +123,34 @@ bool MovedToGameThread(const FString& RequestId, TFunction<void()> Send)
 	return true;
 }
 
+FHeldReply::FHeldReply(const FString& InRequestId)
+	: RequestId(InRequestId)
+	, Held(HeldCaller(InRequestId))
+{
+	if (Held)
+	{
+		AsCaller.Emplace(&Held.GetValue());
+	}
+}
+
+FHeldReply::~FHeldReply()
+{
+	if (Held)
+	{
+		Forget(RequestId);
+	}
+}
+
+const FMcpCapabilityPrincipal* FHeldReply::Caller() const
+{
+	return MCP_OPTIONAL_PTR(Held);
+}
+
 bool Confine(const FMcpCapabilityPrincipal& Principal, const FString& RequestId, FString& Message,
              TSharedPtr<FJsonObject>& Result)
 {
-	TSet<FString> Named;
-	if (TSet<FString>* Kept = GNamed.Find(RequestId))
-	{
-		Named = MoveTemp(*Kept);
-		GNamed.Remove(RequestId);
-		GOrder.Remove(RequestId);
-	}
+	const TSet<FString>* Kept = GNamed.Find(RequestId);
+	const TSet<FString> Named = Kept ? *Kept : TSet<FString>();
 	const McpCapabilityPrincipal::FActiveRequestScope Scope(&Principal);
 	McpReplyJudge::FJudge Judge(Principal, Named);
 	uint8 Reach = McpReplyJudge::ReachNone;

@@ -351,7 +351,9 @@ bool UEngineWireSubsystem::RunHandlerInProcess(const FString &RequestId, const F
   if (!Handler) {
     return false;
   }
-  // A script step's values are held as a direct call's are, under the script caller's principal.
+  // A script step's values are held as a direct call's are, under the script caller's principal, and what it named
+  // may be said back to it as to a direct call (its reply is confined when it is taken, McpReplyScope).
+  if (McpReplyScope::HeldCaller(RequestId)) { McpReplyScope::Remember(RequestId, Payload); }
   const FString OutsidePaths = McpResolvedPaths::Refusal(Payload);
   if (!OutsidePaths.IsEmpty()) {
     SendAutomationError(Socket, RequestId, OutsidePaths, McpResolvedPaths::RefusalCode());

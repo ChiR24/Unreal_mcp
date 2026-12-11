@@ -1,6 +1,7 @@
 #include "EngineWireSubsystem.h"
 
-#include "Editor.h"
+#include "Engine/World.h"
+#include "UObject/Package.h"
 #include "MCP/Transport/McpNativeTransport.h"
 #include "Foundation/BridgeHelpers/Security/McpSecretMask.h"
 #include "Core/Journal/McpChangeJournal.h"
@@ -90,6 +91,10 @@ void UEngineWireSubsystem::SendAutomationResponse(
     // A reply sent inside the handler's still-open transaction waits until the handler returns (McpUndoLedger::Hold).
     if (McpUndoLedger::Hold(RequestId, [this, TargetSocket, RequestId, bSuccess, Message, Result, ErrorCode, Origin]()
         { SendAutomationResponse(TargetSocket, RequestId, bSuccess, Message, Result, ErrorCode, Origin); })) { return; }
+    // From here until it is sent, a path-restricted caller's reply is built as that caller, however late it comes (held
+    // until its handler returned, from a ticker or a task, or as the refusal below): what it is told is judged for it.
+    const McpReplyScope::FHeldReply HeldReply(RequestId);
+    const FMcpCapabilityPrincipal* const HeldCaller = HeldReply.Caller();
     // A path-restricted caller's call that changed content outside its paths: its steps undone, its reply a refusal. A
     // step's reply too, before a batch or script takes it: the refusal is what that caller reads.
     if (McpWriteBarrier::Rollback(RequestId, [&](const FString& Why, const TSharedPtr<FJsonObject>& Undone, const FString& Code)
@@ -106,13 +111,20 @@ void UEngineWireSubsystem::SendAutomationResponse(
     if (Capture.DropAbandoned(RequestId))
     {
         McpPrequeueGate::ForgetRequestPrincipal(RequestId);
+        McpReplyScope::Forget(RequestId);
         McpChangeJournal::ForgetTouches(RequestId);
         return;
     }
     if (Capture.IsCapturing(RequestId))
     {
+        // A step run for a path-restricted caller (a script's, a recipe's, a reprove audit's) is handed what the same
+        // call made directly would be told: confined to that caller's paths, so nothing the run builds from it (a value,
+        // a count, a branch) can say what was left out. A batch's step has no caller of its own and is taken as it is.
+        FString StepMessage = Message;
+        TSharedPtr<FJsonObject> StepResult = Result;
+        if (HeldCaller) { McpReplyScope::Confine(*HeldCaller, RequestId, StepMessage, StepResult); }
         const bool bOwnBrackets = bProcessingAutomationRequest && McpChangeJournal::JournalState().RequestId == RequestId;
-        if (Capture.TryCapture(RequestId, bSuccess, Message, Result, ErrorCode, bProcessingAutomationRequest,
+        if (Capture.TryCapture(RequestId, bSuccess, StepMessage, StepResult, ErrorCode, bProcessingAutomationRequest,
                                bProcessingAutomationRequest ? GetCapturedErrorMessages() : TArray<FString>(),
                                bOwnBrackets ? GetCapturedWarningMessages() : TArray<FString>()))
         {
@@ -140,7 +152,6 @@ void UEngineWireSubsystem::SendAutomationResponse(
     // that succeeded keeps the burn, so replay protection is unchanged.
     if (bSuccess) { McpPrequeueGate::ForgetConsentForRequest(RequestId); }
     else { McpPrequeueGate::RefundConsentForRequest(RequestId); }
-    const TOptional<FMcpCapabilityPrincipal> HeldCaller = McpReplyScope::HeldCaller(RequestId);
     const bool bWithheld = McpPrequeueGate::IsRequestWithheld(RequestId); // kept on the request's record, which goes now
     McpPrequeueGate::ForgetRequestPrincipal(RequestId);
 
@@ -162,22 +173,12 @@ void UEngineWireSubsystem::SendAutomationResponse(
         // Name the world this request ran against. An actor mutation reports success for
         // whichever world was current at that instant; if a level load then replaces it, the actor is
         // unreachable and the receipt gives no hint. Reporting the world (and flagging a transient
-        // /Temp one) makes that detectable. PIE context wins when present, since that is the world an
-        // actor-facing request actually touched.
+        // /Temp one) makes that detectable. The play world wins while Play runs, since that is the world an
+        // actor-facing request actually touched. A world a path-restricted caller is not given adds nothing,
+        // not even whether its game is paused.
         FString WorldName;
         bool bTransientWorld = false;
-        UWorld* ContextWorld = nullptr;
-        if (GEditor)
-        {
-            if (const FWorldContext* PieContext = GEditor->GetPIEWorldContext())
-            {
-                ContextWorld = PieContext->World();
-            }
-            if (!ContextWorld)
-            {
-                ContextWorld = McpHandlerUtils::GetEditorWorld();
-            }
-        }
+        UWorld* const ContextWorld = McpHandlerUtils::GetPlayOrEditorWorld();
         if (ContextWorld)
         {
             const UPackage* WorldPackage = ContextWorld->GetOutermost();

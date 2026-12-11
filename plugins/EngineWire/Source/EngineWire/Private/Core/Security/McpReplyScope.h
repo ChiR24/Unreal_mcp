@@ -32,8 +32,32 @@ TOptional<FMcpCapabilityPrincipal> HeldCaller(const FString& RequestId);
 bool MovedToGameThread(const FString& RequestId, TFunction<void()> Send);
 
 // Confines Message and Result to Principal's paths. Result is rebuilt where anything goes, never changed in place (a
-// handler may keep the object and send it again). True when anything was replaced or left out. Game thread only;
-// forgets what Remember kept for RequestId.
+// handler may keep the object and send it again). True when anything was replaced or left out. Game thread only; what
+// Remember kept for RequestId is said back until Forget, so a route may confine what it adds after the funnel did.
 bool Confine(const FMcpCapabilityPrincipal& Principal, const FString& RequestId, FString& Message,
              TSharedPtr<FJsonObject>& Result);
+
+// Drops what Remember kept for RequestId: its reply has gone. Game thread only.
+void Forget(const FString& RequestId);
+
+// While a reply to RequestId is built and sent (the reply funnel, a captured step's reply): when its caller is held to
+// path prefixes, that caller is the active principal, so every getter, filter and judgment on the way (the world the
+// reply names, a near name, a user's change, an expectation, the route's own receipt) answers as it did in the call,
+// and what the request named is said back until this ends. Game thread only, as a held caller's reply is.
+class FHeldReply
+{
+public:
+	explicit FHeldReply(const FString& InRequestId);
+	~FHeldReply();
+	FHeldReply(const FHeldReply&) = delete;
+	FHeldReply& operator=(const FHeldReply&) = delete;
+
+	// The caller, when it is held to path prefixes; else null (the reply is not confined).
+	const FMcpCapabilityPrincipal* Caller() const;
+
+private:
+	FString RequestId;
+	TOptional<FMcpCapabilityPrincipal> Held;
+	TOptional<McpCapabilityPrincipal::FActiveRequestScope> AsCaller;
+};
 } // namespace McpReplyScope
