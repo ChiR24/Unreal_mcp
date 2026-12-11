@@ -13,10 +13,11 @@ const QUANTUM = {
   quantum: { type: 'string', enum: ['beat', 'bar', 'phrase'], description: 'What a state change waits for at most: the next beat, bar (default) or phrase.' },
   phraseBars: { type: 'number', description: 'Bars in a phrase, with quantum phrase (default 4).' },
 };
+const NO_KEPT = 'A score with no timing kept (made by hand, or compiled before its timing was kept) plays on the one given instead';
 const PLAY_QUANTUM = {
-  beatsPerBar: { type: 'number', description: 'Beats in a bar: the score\'s own as compiled (default); another is refused.' },
-  quantum: { type: 'string', enum: ['beat', 'bar', 'phrase'], description: 'The quantum the score was compiled with (default); another is refused.' },
-  phraseBars: { type: 'number', description: 'Bars in a phrase, with quantum phrase: the score\'s own as compiled (default); another is refused.' },
+  beatsPerBar: { type: 'number', description: `Beats in a bar: the score's own as compiled (default); another is refused. ${NO_KEPT} (default 4): give its own.` },
+  quantum: { type: 'string', enum: ['beat', 'bar', 'phrase'], description: `The quantum the score was compiled with (default); another is refused. ${NO_KEPT} (default bar): give its own, as the tempo is read from its clock, which ticks once a quantum.` },
+  phraseBars: { type: 'number', description: `Bars in a phrase, with quantum phrase: the score's own as compiled (default); another is refused. ${NO_KEPT} (default 4).` },
 };
 const SCORE = {
   stems: STEMS,
