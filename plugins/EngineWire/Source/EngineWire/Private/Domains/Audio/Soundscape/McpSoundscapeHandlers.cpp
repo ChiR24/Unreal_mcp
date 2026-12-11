@@ -83,7 +83,7 @@ bool HandleSoundscapeActions(UEngineWireSubsystem* Self, const FString& RequestI
             if (bPlaced)
             {
                 Resp->SetNumberField(TEXT("removed"), Replacement.Commit());
-                Transaction.DescribeInto(Resp);
+                McpAcousticPlace::DescribeUndo(Transaction, Layers.Saved(), Resp); // the step holds the emitters; the layers saved before it stay
             }
         }
         if (!bPlaced)

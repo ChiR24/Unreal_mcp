@@ -170,6 +170,8 @@ public:
     /** After a refusal part way: each asset an earlier compile left holds what it held again (saved again where this
      *  call saved it), and each this call made is deleted. What the reply says of it. */
     FString PutBack();
+    /** The assets Write wrote and saved, in the order it wrote them. */
+    TArray<UObject*> Saved() const;
 
     TArray<USoundAttenuation*> Attenuations; // per layer
     TArray<USoundClass*> Classes;            // per layer; null where the sound's own class decides

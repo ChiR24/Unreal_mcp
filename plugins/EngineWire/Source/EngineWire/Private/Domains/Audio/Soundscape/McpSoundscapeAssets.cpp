@@ -107,6 +107,19 @@ bool FLayerAssets::Write(const FOptions& Options, const FString& Folder, TArray<
     return true;
 }
 
+TArray<UObject*> FLayerAssets::Saved() const
+{
+    TArray<UObject*> Out;
+    for (const FKept& Each : Kept)
+    {
+        if (Each.bSaved)
+        {
+            Out.Add(Each.Asset);
+        }
+    }
+    return Out;
+}
+
 FString FLayerAssets::PutBack()
 {
     TArray<FString> Left;

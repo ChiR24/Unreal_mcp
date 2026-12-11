@@ -94,6 +94,7 @@ const testCases = [
     { path: 'structuredContent.result.proof.verdict', equals: 'pass', label: 'every layer in its band in its zone, quiet elsewhere, within the voice budget, as predicted' },
     { path: 'structuredContent.result.proof.maxVoices', lte: 6, label: 'no listener within reach of more than six emitters' },
     { path: 'structuredContent.result.emitters', minLength: 2, label: 'emitters of both layers' },
+    { path: 'structuredContent.result.undo.assetsKept', minLength: 2, label: 'the layer assets saved before the undo step are named as kept by undo' },
   ] },
   { scenario: 'WRITE: a recompile replaces them', toolName: 'manage_audio', arguments: { action: 'compile_soundscape', ...SCAPE, folder: FOLDER }, expected: 'success', timeoutMs: 240000, assertions: [
     { path: 'structuredContent.result.removed', gte: 2, label: 'the first compile\'s emitters removed' },
