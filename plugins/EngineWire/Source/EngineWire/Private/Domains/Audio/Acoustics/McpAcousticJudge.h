@@ -56,7 +56,8 @@ TArray<TPair<AAudioVolume*, double>> Winners(const TMap<AAudioVolume*, int32>& C
 /** " (Volume, over N% of the room)" when a room has more than one group of Winners, else empty. */
 FString ShareText(const AAudioVolume& Volume, int32 Groups, double Share);
 
-/** Why an indoor room traced without a decay to read is not judged: its notes, for a decay rule it fails. */
+/** Why an indoor room traced without a decay to read is not judged (too small for a receiver, or a decay that did not
+ *  fall 35 dB in the mid bands), for a decay rule it fails. */
 FString UncheckedText(const McpAcousticAnalysis::FRoomResult& Room);
 
 /** pass, limited or fail. */

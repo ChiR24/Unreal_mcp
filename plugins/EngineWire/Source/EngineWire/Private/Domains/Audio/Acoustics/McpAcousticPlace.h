@@ -76,6 +76,8 @@ public:
     void Add(AActor* Actor);
     /** Destroys the old actors; how many there were. */
     int32 Commit();
+    /** Destroys the new actors now (a refusal part way, before what they use is put back); the old ones stay. */
+    void Discard();
 
 private:
     UWorld* World;
@@ -83,10 +85,20 @@ private:
     bool bCommitted = false;
 };
 
-/** An Audio Volume over Box (in the room grid's frame) with the room's interior settings and Tags, its priority 1 or
- *  one over the highest volume it overlaps that does not carry all of Tags (another compile's), so it is what plays. */
+/** The lowest priority over Highest: one more, or the next float where one more rounds back to it (from 2^24 on);
+ *  unset when Highest is the last finite float (or not finite), past which no volume outranks it. */
+TOptional<float> NextPriority(float Highest);
+
+/** The priority an Audio Volume over Box (in the room grid's frame) needs to be what plays there: 1, or NextPriority of
+ *  the highest enabled volume it overlaps that does not carry all of Tags (another compile's); false with OutError when
+ *  none is high enough. Asked of every box before anything changes. */
+bool PriorityFor(UWorld* World, const McpAcousticAnalysis::FResult& Result, const FBox& Box, const TArray<FName>& Tags, float& OutPriority, FString& OutError);
+
+/** An Audio Volume over Box (in the room grid's frame) with the room's interior settings and Tags, at PriorityFor's
+ *  priority, so it is what plays; null with OutError (nothing spawned) when no priority is high enough or the spawn
+ *  failed. */
 AAudioVolume* PlaceVolume(UWorld* World, const McpAcousticAnalysis::FResult& Result, const McpAcousticAnalysis::FRoomResult& Room, const FBox& Box,
-                          const FString& Label, const TArray<FName>& Tags);
+                          const FString& Label, const TArray<FName>& Tags, FString& OutError);
 
 /** Label for box B of a room, Prefix_Room<i> when it has one box, Prefix_Room<i>_<b> when more. */
 FString BoxLabel(const FString& Prefix, const McpAcousticAnalysis::FRoomResult& Room, int32 Box);

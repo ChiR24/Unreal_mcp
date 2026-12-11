@@ -117,8 +117,10 @@ FString ShareText(const AAudioVolume& Volume, int32 Groups, double Share)
 
 FString UncheckedText(const McpAcousticAnalysis::FRoomResult& Room)
 {
-    const FString Why = Room.Notes.Num() > 0 ? FString::Join(Room.Notes, TEXT("; ")) : FString(TEXT("its traced decay did not fall far enough to read"));
-    return FString::Printf(TEXT("the room's decay could not be read (%s): no reverb can be judged against it"), *Why);
+    // Its own reason, not its notes (which also say what its insulation could not reach).
+    const TCHAR* Why = Room.Receivers.Num() == 0 ? TEXT("too small for a receiver a metre from its source")
+                                                 : TEXT("its traced decay did not fall 35 dB at 500 Hz and 1 kHz");
+    return FString::Printf(TEXT("the room's decay could not be read (%s): no reverb can be judged against it"), Why);
 }
 
 const TCHAR* VerdictWord(const FVerdict& Verdict) { return Verdict.Failed > 0 ? TEXT("fail") : Verdict.Limited > 0 ? TEXT("limited") : TEXT("pass"); }

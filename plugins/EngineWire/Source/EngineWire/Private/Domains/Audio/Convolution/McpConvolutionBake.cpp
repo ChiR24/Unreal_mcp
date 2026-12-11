@@ -2,8 +2,10 @@
 
 #include "Domains/Audio/Acoustics/McpAcousticAnalysis.h"
 #include "Domains/Audio/Acoustics/McpAcousticPlace.h"
+#include "Domains/Audio/Acoustics/Outputs/McpAcousticOutputs.h"
 #include "Domains/Audio/Convolution/McpConvolutionJudge.h"
 #include "Domains/Audio/Convolution/McpConvolutionSynth.h"
+#include "Domains/Audio/Convolution/McpConvolutionWrite.h"
 #include "Domains/Audio/McpAudioPrivate.h"
 
 #include "AudioDeviceManager.h"
@@ -19,65 +21,6 @@ namespace
 const FName ConvolutionTag(TEXT("EngineWireConvolution"));
 
 FString BakeTag(const FString& Prefix) { return FString::Printf(TEXT("EngineWireConvolution:%s"), *Prefix); }
-
-// The room's impulse response written into its asset: stereo, one ear a channel, played mono-in true-stereo out (an
-// omnidirectional source heard by two ears), its level set so the engine's convolution plays the room's level.
-bool WriteImpulse(UAudioImpulseResponse& Ir, USubmixEffectConvolutionReverbPreset& Preset, const McpConvolutionSynth::FImpulse& Impulse, double WantedDb,
-                  double& OutPlayedDb, FString& OutError)
-{
-    Ir.NumChannels = 2;
-    Ir.SampleRate = int32(Impulse.SampleRate);
-    Ir.bTrueStereo = true;
-    Ir.NormalizationVolumeDb = 0.0f;
-    double Gain = 1.0;
-    for (int32 Pass = 0; Pass < 2; ++Pass)
-    {
-        Ir.ImpulseResponse.SetNumUninitialized(2 * Impulse.Left.Num());
-        for (int32 I = 0; I < Impulse.Left.Num(); ++I)
-        {
-            Ir.ImpulseResponse[2 * I] = float(Gain * Impulse.Left[I]);
-            Ir.ImpulseResponse[2 * I + 1] = float(Gain * Impulse.Right[I]);
-        }
-        FSubmixEffectConvolutionReverbSettings Settings = Preset.Settings;
-        Settings.NormalizationVolumeDb = 0.0f;
-        Settings.WetVolumeDb = 0.0f;
-        Settings.DryVolumeDb = -96.0f; // the submix hears only its sends: no second copy of the dry sound
-        Settings.bMixInputChannelFormatToImpulseResponseFormat = true;
-        Settings.bMixReverbOutputToOutputChannelFormat = true;
-        Preset.SetSettings(Settings);
-        Preset.SetImpulseResponse(&Ir);
-        TArray<float> Left, Right;
-        double SampleRate = 0.0;
-        if (!McpConvolutionPlay::Play(Preset, Left, Right, SampleRate, OutError))
-        {
-            return false;
-        }
-        // The engine's convolution measured, its gain corrected to the room's (it scales exactly as the samples do).
-        OutPlayedDb = McpConvolutionPlay::Measure(Left, Right, SampleRate).LevelDb;
-        Gain *= FMath::Pow(10.0, (WantedDb - OutPlayedDb) / 20.0);
-    }
-    Ir.MarkPackageDirty();
-    Preset.MarkPackageDirty();
-    return true;
-}
-
-void SendTo(AAudioVolume& Volume, USoundSubmix* Submix)
-{
-    FReverbSettings Reverb = Volume.GetReverbSettings();
-    Reverb.bApplyReverb = false; // the convolution is the room's reverb: no plate over it
-    Volume.SetReverbSettings(Reverb);
-    FSoundSubmixSendInfo Send;
-    Send.SoundSubmix = Submix;
-    Send.SendLevelControlMethod = ESendLevelControlMethod::Manual;
-    Send.SendLevel = 1.0f;
-#if MCP_HAS_SUBMIX_SEND_STAGE
-    Send.SendStage = ESubmixSendStage::PreDistanceAttenuation; // a room's reverberant level stays as the source moves off
-#endif
-    FAudioVolumeSubmixSendSettings Settings;
-    Settings.ListenerLocationState = EAudioVolumeLocationState::InsideTheVolume;
-    Settings.SubmixSends.Add(Send);
-    Volume.SetSubmixSendSettings({Settings});
-}
 } // namespace
 
 bool HandleConvolutionActions(UEngineWireSubsystem* Self, const FString& RequestId, const FString& Lower, const TSharedPtr<FJsonObject>& Payload,
@@ -109,36 +52,59 @@ bool HandleConvolutionActions(UEngineWireSubsystem* Self, const FString& Request
         return true;
     }
     TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
-    TArray<TSharedPtr<FJsonValue>> Placed, Impulses, Submixes;
+    TArray<TSharedPtr<FJsonValue>> Placed, ImpulsePaths, Submixes;
     if (bBake)
     {
-        FString Folder = TEXT("/Game/Audio/Acoustics");
-        Payload->TryGetStringField(TEXT("folder"), Folder);
-        // Everything is checked before anything changes: the volumes a rerun replaces, each room's three outputs, and the
-        // audio device the engine's convolution is played on.
+        const FString Folder = McpAcousticOutputs::FolderFor(Payload, TEXT("/Game/Audio/Acoustics"), *World);
+        const TArray<FName> Tags = {ConvolutionTag, FName(*BakeTag(Options.Prefix))};
+        McpAcousticOutputs::FOutputs Outputs(McpAcousticOutputs::OwnerOf(BakeTag(Options.Prefix), *World));
+        // Everything is checked before anything changes: the volumes a rerun replaces, each room's three outputs, a
+        // priority for each volume, and the audio device the engine's convolution is played on.
         TArray<AActor*> Old;
-        if (!McpAcousticPlace::OwnTagged(World, AAudioVolume::StaticClass(), FName(*BakeTag(Options.Prefix)), Old, Error))
+        if (!McpAcousticPlace::OwnTagged(World, AAudioVolume::StaticClass(), Tags[1], Old, Error))
         {
             Self->SendAutomationError(Socket, RequestId, Error, TEXT("PATH_NOT_PERMITTED"));
             return true;
         }
         TArray<const McpAcousticAnalysis::FRoomResult*> Baked;
+        TArray<FString> Untraced;
         for (const McpAcousticAnalysis::FRoomResult& Room : Result.Rooms)
         {
             if (!Room.bOutdoors && Room.Responses.Num() > 0)
             {
                 Baked.Add(&Room);
             }
+            else if (!Room.bOutdoors)
+            {
+                Untraced.Add(FString::Printf(TEXT("room %d is too small for a receiver a metre from its source"), Room.Index));
+            }
+        }
+        // A rerun replaces every volume of the prefix: one that would leave an indoor room without its reverb keeps them.
+        if (Old.Num() > 0 && Untraced.Num() > 0)
+        {
+            Self->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s. The %d Audio Volumes an earlier bake with prefix %s placed were kept: give a region "
+                                      "and cellSize that read these rooms, or a minRoomVolume above theirs to leave them out. Nothing was changed."),
+                                      *FString::Join(Untraced, TEXT("; ")), Old.Num(), *Options.Prefix), TEXT("INVALID_ARGUMENT"));
+            return true;
         }
         for (const McpAcousticAnalysis::FRoomResult* Room : Baked)
         {
             const FString Name = FString::Printf(TEXT("%s_Room%d"), *Options.Prefix, Room->Index);
-            if (!McpAcousticPlace::CheckOutput<UAudioImpulseResponse>(Folder, TEXT("IR_") + Name, Error, Code) ||
-                !McpAcousticPlace::CheckOutput<USubmixEffectConvolutionReverbPreset>(Folder, TEXT("CR_") + Name, Error, Code) ||
-                !McpAcousticPlace::CheckOutput<USoundSubmix>(Folder, TEXT("SM_") + Name, Error, Code))
+            float Priority = 0.0f;
+            if (!Outputs.Check(Folder, TEXT("IR_") + Name, UAudioImpulseResponse::StaticClass(), Error, Code) ||
+                !Outputs.Check(Folder, TEXT("CR_") + Name, USubmixEffectConvolutionReverbPreset::StaticClass(), Error, Code) ||
+                !Outputs.Check(Folder, TEXT("SM_") + Name, USoundSubmix::StaticClass(), Error, Code))
             {
                 Self->SendAutomationError(Socket, RequestId, Error, Code);
                 return true;
+            }
+            for (const FBox& Box : Room->Boxes)
+            {
+                if (!McpAcousticPlace::PriorityFor(World, Result, Box, Tags, Priority, Error))
+                {
+                    Self->SendAutomationError(Socket, RequestId, Error, TEXT("SPAWN_FAILED"));
+                    return true;
+                }
             }
         }
         if (Baked.Num() > 0 && !McpConvolutionPlay::HasDevice(Error))
@@ -146,42 +112,46 @@ bool HandleConvolutionActions(UEngineWireSubsystem* Self, const FString& Request
             Self->SendAutomationError(Socket, RequestId, Error + TEXT(" Nothing was changed."), TEXT("BAKE_FAILED"));
             return true;
         }
-        // Each room's impulse response, preset and submix are written, then saved in that order, before the level
-        // changes, so a failure leaves its volumes as they were.
-        TArray<USoundSubmix*> Sends;
-        TArray<UObject*> Outputs;
+        // Every room's impulse response synthesized and levelled through the engine's convolution first, on transient
+        // assets: nothing that exists changes until each room has played.
+        TArray<McpConvolutionSynth::FImpulse> Impulses;
+        TArray<double> Gains;
         for (const McpAcousticAnalysis::FRoomResult* Room : Baked)
         {
             McpConvolutionSynth::FSettings Synth;
             Synth.VolumeM3 = Room->VolumeM3;
             Synth.MaxSeconds = FMath::Clamp(1.2 * Room->Iso.T30.Max() + 0.2, 0.5, Options.Trace.MaxSeconds);
-            const McpConvolutionSynth::FImpulse Impulse = McpConvolutionSynth::Synthesize(Room->Responses[0], Room->Responses, Synth);
-            const FString Name = FString::Printf(TEXT("%s_Room%d"), *Options.Prefix, Room->Index);
-            UAudioImpulseResponse* Ir = McpAcousticPlace::FindOrCreate<UAudioImpulseResponse>(Folder, TEXT("IR_") + Name, Error, Code);
-            USubmixEffectConvolutionReverbPreset* Preset = Ir ? McpAcousticPlace::FindOrCreate<USubmixEffectConvolutionReverbPreset>(Folder, TEXT("CR_") + Name, Error, Code) : nullptr;
-            USoundSubmix* Submix = Preset ? McpAcousticPlace::FindOrCreate<USoundSubmix>(Folder, TEXT("SM_") + Name, Error, Code) : nullptr;
-            double PlayedDb = 0.0;
-            if (!Submix || !WriteImpulse(*Ir, *Preset, Impulse, McpConvolutionPlay::MeasureTraced(Room->Responses).LevelDb, PlayedDb, Error))
+            Impulses.Add(McpConvolutionSynth::Synthesize(Room->Responses[0], Room->Responses, Synth));
+            double Gain = 1.0;
+            if (!McpConvolutionWrite::Level(Impulses.Last(), McpConvolutionPlay::MeasureTraced(Room->Responses).LevelDb, Gain, Error))
             {
-                Self->SendAutomationError(Socket, RequestId, Error + TEXT(" Nothing was saved, and the level's volumes were not changed."),
-                                          Code == TEXT("INVALID_ARGUMENT") ? FString(TEXT("BAKE_FAILED")) : Code);
+                Self->SendAutomationError(Socket, RequestId, Error + TEXT(" Nothing was changed."), TEXT("BAKE_FAILED"));
                 return true;
             }
-            Submix->SubmixEffectChain.Reset();
-            Submix->SubmixEffectChain.Add(Preset);
-            Submix->MarkPackageDirty();
-            if (FAudioDeviceManager* Devices = GEngine ? GEngine->GetAudioDeviceManager() : nullptr)
+            Gains.Add(Gain);
+        }
+        // Then each room's impulse response, preset and submix written and saved in that order before the level
+        // changes; a later failure puts each back as it was.
+        TArray<USoundSubmix*> Sends;
+        for (int32 R = 0; R < Baked.Num(); ++R)
+        {
+            const FString Name = FString::Printf(TEXT("%s_Room%d"), *Options.Prefix, Baked[R]->Index);
+            UAudioImpulseResponse* Ir = Outputs.Take<UAudioImpulseResponse>(Folder, TEXT("IR_") + Name, Error, Code);
+            USubmixEffectConvolutionReverbPreset* Preset = Ir ? Outputs.Take<USubmixEffectConvolutionReverbPreset>(Folder, TEXT("CR_") + Name, Error, Code) : nullptr;
+            USoundSubmix* Submix = Preset ? Outputs.Take<USoundSubmix>(Folder, TEXT("SM_") + Name, Error, Code) : nullptr;
+            if (!Submix)
             {
-                Devices->RegisterSoundSubmix(Submix);
+                Self->SendAutomationError(Socket, RequestId, Error + Outputs.Restore() + TEXT(" The level's volumes were not changed."), Code);
+                return true;
             }
-            Outputs.Append({Ir, Preset, Submix});
+            McpConvolutionWrite::Write(Impulses[R], Gains[R], *Ir, *Preset, *Submix);
             Sends.Add(Submix);
-            Impulses.Add(MakeShared<FJsonValueString>(Ir->GetPathName()));
+            ImpulsePaths.Add(MakeShared<FJsonValueString>(Ir->GetPathName()));
             Submixes.Add(MakeShared<FJsonValueString>(Submix->GetPathName()));
         }
-        if (!McpAcousticPlace::SaveAll(Outputs, Error))
+        if (!Outputs.Save(Error))
         {
-            Self->SendAutomationError(Socket, RequestId, Error + TEXT(" The level's volumes were not changed."), TEXT("SAVE_FAILED"));
+            Self->SendAutomationError(Socket, RequestId, Error + Outputs.Restore() + TEXT(" The level's volumes were not changed."), TEXT("SAVE_FAILED"));
             return true;
         }
         FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Bake Impulse Responses")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
@@ -191,19 +161,31 @@ bool HandleConvolutionActions(UEngineWireSubsystem* Self, const FString& Request
             const McpAcousticAnalysis::FRoomResult& Room = *Baked[R];
             for (int32 B = 0; B < Room.Boxes.Num(); ++B)
             {
-                if (AAudioVolume* Volume = McpAcousticPlace::PlaceVolume(World, Result, Room, Room.Boxes[B], McpAcousticPlace::BoxLabel(Options.Prefix, Room, B),
-                                                                         {ConvolutionTag, FName(*BakeTag(Options.Prefix))}))
+                AAudioVolume* Volume = McpAcousticPlace::PlaceVolume(World, Result, Room, Room.Boxes[B], McpAcousticPlace::BoxLabel(Options.Prefix, Room, B), Tags, Error);
+                if (!Volume)
                 {
-                    Replacement.Add(Volume);
-                    SendTo(*Volume, Sends[R]);
-                    Placed.Add(MakeShared<FJsonValueString>(Volume->GetActorLabel()));
+                    Replacement.Discard(); // the new volumes go before the submixes they send to are put back
+                    Self->SendAutomationError(Socket, RequestId, Error + Outputs.Restore() + TEXT(" The level's volumes were not changed."), TEXT("SPAWN_FAILED"));
+                    return true;
                 }
+                Replacement.Add(Volume);
+                McpConvolutionWrite::SendTo(*Volume, Sends[R]);
+                Placed.Add(MakeShared<FJsonValueString>(Volume->GetActorLabel()));
             }
         }
         Resp->SetNumberField(TEXT("removed"), Replacement.Commit());
-        McpAcousticPlace::DescribeUndo(Transaction, Outputs, Resp); // the step holds the volumes; the assets saved before it stay
+        Outputs.Keep();
+        // The running audio device takes the submixes only once the bake stands.
+        if (FAudioDeviceManager* Devices = GEngine ? GEngine->GetAudioDeviceManager() : nullptr)
+        {
+            for (USoundSubmix* Submix : Sends)
+            {
+                Devices->RegisterSoundSubmix(Submix);
+            }
+        }
+        McpAcousticPlace::DescribeUndo(Transaction, Outputs.Assets(), Resp); // the step holds the volumes; the assets saved before it stay
         Resp->SetArrayField(TEXT("volumes"), Placed);
-        Resp->SetArrayField(TEXT("impulseResponses"), Impulses);
+        Resp->SetArrayField(TEXT("impulseResponses"), ImpulsePaths);
         Resp->SetArrayField(TEXT("submixes"), Submixes);
     }
     else
@@ -239,7 +221,7 @@ bool HandleConvolutionActions(UEngineWireSubsystem* Self, const FString& Request
     Resp->SetObjectField(bBake ? TEXT("proof") : TEXT("audit"), Proof);
     const FString Message = bBake
         ? FString::Printf(TEXT("%d rooms read (%d indoors); %d impulse responses baked and played through the engine's convolution reverb from %d Audio Volumes; proof %s (%d rules missed)."),
-                          Result.Rooms.Num(), Indoor, Impulses.Num(), Placed.Num(), Verdict.Failed == 0 ? TEXT("pass") : TEXT("fail"), Verdict.Failed)
+                          Result.Rooms.Num(), Indoor, ImpulsePaths.Num(), Placed.Num(), Verdict.Failed == 0 ? TEXT("pass") : TEXT("fail"), Verdict.Failed)
         : FString::Printf(TEXT("%d rooms read (%d indoors); audit %s: %d rules missed."), Result.Rooms.Num(), Indoor, Verdict.Failed == 0 ? TEXT("pass") : TEXT("fail"), Verdict.Failed);
     Resp->SetStringField(TEXT("message"), Message);
     Self->SendAutomationResponse(Socket, RequestId, true, Message, Resp);

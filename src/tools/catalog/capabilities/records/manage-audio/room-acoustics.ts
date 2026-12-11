@@ -57,7 +57,7 @@ export const ROOM_ACOUSTICS_RECORDS: readonly CapabilityRecordSource[] = [
       'Only reading one spot\'s decay: use analyze_acoustics.',
       'Checking volumes already placed: use audit_acoustics.',
     ],
-    inputProps: { ...REGION_INPUTS, prefix: { type: 'string', description: 'Names the volumes and reverbs this compile owns (default Acoustics; letters, digits and underscores); a rerun with the same prefix replaces them.' }, folder: { type: 'string', description: 'Where the Reverb Effects go (default /Game/Audio/Acoustics).' } },
+    inputProps: { ...REGION_INPUTS, prefix: { type: 'string', description: 'Names the volumes and reverbs this compile owns (default Acoustics; letters, digits and underscores); a rerun with the same prefix replaces them.' }, folder: { type: 'string', description: 'Where the Reverb Effects go (default /Game/Audio/Acoustics/<the map\'s name>). A Reverb Effect already at an output\'s path that this compile did not make in this map is refused.' } },
     required: ['center', 'size'],
     effect: 'write',
     costLatency: 'interactive',

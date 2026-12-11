@@ -17,6 +17,8 @@
 #include "Misc/ITransaction.h"
 #include "Sound/AudioVolume.h"
 
+#include <cmath>
+
 namespace McpAcousticPlace
 {
 bool SaveAll(const TArray<UObject*>& Assets, FString& OutError)
@@ -101,10 +103,14 @@ FReplacement::FReplacement(UWorld* InWorld, const TArray<AActor*>& InOld) : Worl
 
 FReplacement::~FReplacement()
 {
-    if (bCommitted)
+    if (!bCommitted)
     {
-        return;
+        Discard();
     }
+}
+
+void FReplacement::Discard()
+{
     for (const TWeakObjectPtr<AActor>& Actor : New)
     {
         if (AActor* Placed = Actor.Get())
@@ -112,6 +118,7 @@ FReplacement::~FReplacement()
             World->EditorDestroyActor(Placed, true);
         }
     }
+    New.Reset();
 }
 
 void FReplacement::Add(AActor* Actor)
@@ -134,9 +141,56 @@ int32 FReplacement::Commit()
     return Count;
 }
 
-AAudioVolume* PlaceVolume(UWorld* World, const McpAcousticAnalysis::FResult& Result, const McpAcousticAnalysis::FRoomResult& Room, const FBox& Box,
-                          const FString& Label, const TArray<FName>& Tags)
+TOptional<float> NextPriority(float Highest)
 {
+    if (!FMath::IsFinite(Highest) || Highest >= TNumericLimits<float>::Max())
+    {
+        return {};
+    }
+    const float Next = Highest + 1.0f;
+    return Next > Highest ? Next : std::nextafter(Highest, TNumericLimits<float>::Max());
+}
+
+bool PriorityFor(UWorld* World, const McpAcousticAnalysis::FResult& Result, const FBox& Box, const TArray<FName>& Tags, float& OutPriority, FString& OutError)
+{
+    FVector Centre, Size;
+    double Yaw = 0.0;
+    McpAcousticAnalysis::BoxInWorld(Result, Box, Centre, Size, Yaw);
+    const FBox Bounds = FBox(-Size * 0.5, Size * 0.5).TransformBy(FTransform(FRotator(0.0, Yaw, 0.0), Centre));
+    // The engine applies only the highest priority volume a listener stands in, and leaves a tie to chance: the room is
+    // placed over every volume it overlaps that another compile placed (one without all of Tags), so it is what plays.
+    OutPriority = 1.0f;
+    for (TActorIterator<AAudioVolume> It(World); It; ++It)
+    {
+        bool bOwn = true;
+        for (const FName& Tag : Tags)
+        {
+            bOwn = bOwn && It->Tags.Contains(Tag);
+        }
+        if (bOwn || !It->GetEnabled() || !It->GetComponentsBoundingBox(true).Intersect(Bounds) || It->GetPriority() < OutPriority)
+        {
+            continue;
+        }
+        const TOptional<float> Over = NextPriority(It->GetPriority());
+        if (!Over.IsSet())
+        {
+            OutError = FString::Printf(TEXT("%s overlaps this room at priority %g, past which no volume outranks it. Nothing was changed."),
+                                       *It->GetActorLabel(), It->GetPriority());
+            return false;
+        }
+        OutPriority = Over.GetValue();
+    }
+    return true;
+}
+
+AAudioVolume* PlaceVolume(UWorld* World, const McpAcousticAnalysis::FResult& Result, const McpAcousticAnalysis::FRoomResult& Room, const FBox& Box,
+                          const FString& Label, const TArray<FName>& Tags, FString& OutError)
+{
+    float Priority = 1.0f;
+    if (!PriorityFor(World, Result, Box, Tags, Priority, OutError))
+    {
+        return nullptr;
+    }
     FVector Centre, Size;
     double Yaw = 0.0;
     McpAcousticAnalysis::BoxInWorld(Result, Box, Centre, Size, Yaw);
@@ -145,6 +199,7 @@ AAudioVolume* PlaceVolume(UWorld* World, const McpAcousticAnalysis::FResult& Res
     AAudioVolume* Volume = World->SpawnActor<AAudioVolume>(Centre, FRotator(0.0, Yaw, 0.0), Spawn);
     if (!Volume)
     {
+        OutError = FString::Printf(TEXT("The Audio Volume %s could not be spawned."), *Label);
         return nullptr;
     }
     Volume->SetActorLabel(Label);
@@ -156,22 +211,6 @@ AAudioVolume* PlaceVolume(UWorld* World, const McpAcousticAnalysis::FResult& Res
     Interior.InteriorLPF = float(Room.ExteriorLpfHz);
     Interior.ExteriorTime = Interior.ExteriorLPFTime = Interior.InteriorTime = Interior.InteriorLPFTime = 0.5f;
     Volume->SetInteriorSettings(Interior);
-    // The engine applies only the highest priority volume a listener stands in, and leaves a tie to chance: the room is
-    // placed over every volume it overlaps that another compile placed (one without all of Tags), so it is what plays.
-    float Priority = 1.0f;
-    const FBox Bounds = FBox(-Size * 0.5, Size * 0.5).TransformBy(FTransform(FRotator(0.0, Yaw, 0.0), Centre));
-    for (TActorIterator<AAudioVolume> It(World); It; ++It)
-    {
-        bool bOwn = true;
-        for (const FName& Tag : Tags)
-        {
-            bOwn = bOwn && It->Tags.Contains(Tag);
-        }
-        if (*It != Volume && !bOwn && It->GetEnabled() && It->GetComponentsBoundingBox(true).Intersect(Bounds))
-        {
-            Priority = FMath::Max(Priority, It->GetPriority() + 1.0f);
-        }
-    }
     Volume->SetPriority(Priority);
     Volume->Tags.Append(Tags);
     Volume->Tags.Add(FName(*FString::Printf(TEXT("EngineWireAcousticsRoom:%d"), Room.Index)));
