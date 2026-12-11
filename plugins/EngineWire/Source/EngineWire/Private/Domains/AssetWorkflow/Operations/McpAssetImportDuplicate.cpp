@@ -12,7 +12,7 @@
 #include "AutomatedAssetImportData.h"
 #include "Domains/AssetWorkflow/Operations/McpAssetFbxImportOptions.h"
 #include "Domains/AssetWorkflow/Operations/McpAssetImportCollect.h"
-#include "Domains/AssetWorkflow/Operations/McpAssetImportUpload.h"
+#include "Domains/AssetWorkflow/Upload/McpAssetImportUpload.h"
 #include "Domains/AssetWorkflow/Operations/McpImportLogCapture.h"
 #include "Domains/AssetWorkflow/Operations/McpAssetCopyPrepare.h"
 #include "Domains/Inspect/MeshCheck/McpMeshCheck.h"

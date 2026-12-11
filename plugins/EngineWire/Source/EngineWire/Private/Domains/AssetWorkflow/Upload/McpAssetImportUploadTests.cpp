@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 
-#include "Domains/AssetWorkflow/Operations/McpAssetImportUpload.h"
+#include "Domains/AssetWorkflow/Upload/McpAssetImportUpload.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Dom/JsonObject.h"

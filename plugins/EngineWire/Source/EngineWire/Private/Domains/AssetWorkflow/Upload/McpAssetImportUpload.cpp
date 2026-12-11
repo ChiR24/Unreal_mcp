@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 
-#include "Domains/AssetWorkflow/Operations/McpAssetImportUpload.h"
+#include "Domains/AssetWorkflow/Upload/McpAssetImportUpload.h"
 
 #include "Dom/JsonObject.h"
 #include "HAL/FileManager.h"

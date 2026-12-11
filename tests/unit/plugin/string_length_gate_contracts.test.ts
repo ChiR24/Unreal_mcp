@@ -78,7 +78,7 @@ describe('execute holds every input string to the FName limit unless its schema 
     // sourceData is the base64 of at most McpImportUpload::MaxBytes, and the call around it must fit the native
     // transport's body: a larger maxLength would only move the refusal from the schema to the transport.
     const upload = readFileSync(join('plugins', 'EngineWire', 'Source', 'EngineWire', 'Private', 'Domains', 'AssetWorkflow',
-      'Operations', 'McpAssetImportUpload.h'), 'utf8');
+      'Upload', 'McpAssetImportUpload.h'), 'utf8');
     const body = readFileSync(join('plugins', 'EngineWire', 'Source', 'EngineWire', 'Private', 'MCP', 'Transport',
       'McpNativeTransportHttpBody.h'), 'utf8');
     const maxBytes = Number(/MaxBytes = (\d+)ll \* 1024 \* 1024;/u.exec(upload)?.[1]) * 1024 * 1024;
