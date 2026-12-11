@@ -68,7 +68,7 @@ export const MRQ_RECORDS: readonly CapabilityRecordSource[] = [
     // output settings configure_output_settings takes.
     inputProps: {
       sequencePath: P.sequencePath, mapPath: P.mapPath, renderJobName: P.renderJobName, jobName: A.jobName, ...OUTPUT_SETTINGS, settings: OUTPUT_ONLY_SETTINGS,
-      renderGraph: { type: 'boolean', description: 'true renders the job through the Movie Render Graph: its settings (set here and by the configure actions as for any job) are compiled into a graph asset of its own, /Game/EngineWire/RenderGraphs/MRG_<jobId>, each time it is queued or started, and the render runs from that graph. The graph has Globals (output directory, resolution, frame rate, range, padding, warm-up, temporal samples, console variables, game mode) and one Beauty branch (render layer, deferred renderer with its spatial samples and anti-aliasing method, the png, jpg, bmp or exr frames). Burn-ins, audio, video, extra render passes and camera settings have no node here and are refused by name (MRQ_GRAPH_UNSUPPORTED_SETTING); an engine whose graph lacks custom range bounds refuses with MRQ_GRAPH_UNAVAILABLE. remove_render_job deletes the graph.' },
+      renderGraph: { type: 'boolean', description: 'true renders the job through the Movie Render Graph: its settings (set here and by the configure actions as for any job) are compiled into a graph asset of its own, /Game/EngineWire/RenderGraphs/MRG_<jobId>, each time it is queued or started, and the render runs from that graph. The graph has Globals (output directory, resolution, frame rate, range, padding, warm-up, temporal samples, console variables, game mode) and one Beauty branch (render layer, deferred renderer with its spatial samples and anti-aliasing method, the png, jpg, bmp or exr frames). Burn-ins, audio, video, extra render passes and camera settings have no node here and are refused by name (MRQ_GRAPH_UNSUPPORTED_SETTING); an engine whose graph lacks custom range bounds refuses with MRQ_GRAPH_UNAVAILABLE; a graph that cannot be made, wired, saved or taken by the job is MRQ_GRAPH_FAILED, and a job with no output setting MRQ_OUTPUT_UNAVAILABLE. A job refused after its graph was saved is taken out again with its graph deleted (a graph that could not be deleted is named in the message). remove_render_job deletes the graph.' },
     },
     required: ['sequencePath'],
     outputProps: { jobId: P.jobId, renderGraph: { type: 'string', description: 'The compiled Movie Render Graph the job renders from (renderGraph true).' } },
@@ -174,7 +174,7 @@ export const MRQ_RECORDS: readonly CapabilityRecordSource[] = [
   }),
   buildRecord({
     id: 'sequence.mrq.start_render', action: 'start_render', family: F, domain: D,
-    summary: 'Start MRQ render execution. Blocks until completion, fatal error, or timeout. Supports advisory cancellation. renderTimeoutMs (how long the render may run before it is cancelled) defaults to 300000 (5 minutes) and may be as long as the plugin\'s MaxMovieRenderTimeoutMs (one hour by default); the native transport waits that long plus the cancellation wait for the reply. Refused NO_RENDERER in an editor run without a renderer (-nullrhi), and MRQ_EXECUTOR_NEEDS_GAME for the in-process executor in the editor, before anything starts.',
+    summary: 'Start MRQ render execution. Blocks until completion, fatal error, or timeout. Supports advisory cancellation. renderTimeoutMs (how long the render may run before it is cancelled) defaults to 300000 (5 minutes) and may be as long as the plugin\'s MaxMovieRenderTimeoutMs (one hour by default); the native transport waits that long plus the cancellation wait for the reply. Refused NO_RENDERER in an editor run without a renderer (-nullrhi), MRQ_EXECUTOR_NEEDS_GAME for the in-process executor in the editor, MRQ_MAP_UNSAVED when a job\'s map has never been saved (Play In Editor renders only a saved map, unless useCurrentLevel where the engine allows it), MRQ_OUTPUT_UNAVAILABLE for a job with no output setting, and MRQ_GRAPH_FAILED when a renderGraph job\'s graph cannot be compiled again, before anything starts.',
     whenToUse: ['The MRQ queue must be executed to produce rendered output files.'],
     whenNotToUse: ['A render is already in progress (MRQ_ALREADY_RENDERING).'],
     // ExecuteStartRender (Execution.cpp) selects the job by jobId or
@@ -211,7 +211,7 @@ export const MRQ_RECORDS: readonly CapabilityRecordSource[] = [
   }),
   buildRecord({
     id: 'sequence.mrq.remove_render_job', action: 'remove_render_job', family: F, domain: D,
-    summary: 'Remove a render job from the Movie Render Queue, or every job (allJobs). Rendered files stay on disk. The queue holds a limited number of jobs, and a finished job stays queued (an unrestricted start renders it again), so remove finished ones before creating more.',
+    summary: 'Remove a render job from the Movie Render Queue, or every job (allJobs). Rendered files stay on disk. The queue holds a limited number of jobs, and a finished job stays queued (an unrestricted start renders it again), so remove finished ones before creating more. A renderGraph job\'s compiled graph is deleted with it; when one cannot be deleted the answer is success false with DELETE_FAILED even though the jobs are already out of the queue (removedCount says how many): notDeletedRenderGraphs names the graphs left, to delete with manage_asset delete.',
     whenToUse: ['create_render_job answered MRQ_RESOURCE_LIMIT_EXCEEDED: the queue is full.', 'Finished jobs would render again with the next start.'],
     whenNotToUse: ['A render is running (MRQ_ALREADY_RENDERING).'],
     // HandleRemoveRenderJob (JobCreation.cpp) selects the job as the other job actions do.
@@ -221,6 +221,7 @@ export const MRQ_RECORDS: readonly CapabilityRecordSource[] = [
       removedCount: { type: 'integer', description: 'Jobs removed.' },
       queueJobCount: { type: 'integer', description: 'Jobs left in the queue.' },
       deletedRenderGraphs: { type: 'array', items: { type: 'string' }, description: 'The compiled render graphs of the renderGraph jobs removed, deleted with them.' },
+      notDeletedRenderGraphs: { type: 'array', items: { type: 'string' }, description: 'DELETE_FAILED: the compiled render graphs of removed jobs that could not be deleted.' },
     },
     outputRequired: [],
     effect: 'write', latency: 'instant', resources: 'low', plugins: MRQ_PLUGINS,
