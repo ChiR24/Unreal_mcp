@@ -27,7 +27,6 @@
 #include "MoviePipelineWaveOutput.h"
 
 namespace McpSequenceMovieRender {
-namespace {
 FString GetJobId(UMoviePipelineExecutorJob *Job) {
   if (!Job)
     return FString();
@@ -36,7 +35,6 @@ FString GetJobId(UMoviePipelineExecutorJob *Job) {
              : FString();
 }
 
-}
 
 bool LoadRequiredModule(const TCHAR *ModuleName, FString &OutMessage,
                         FString &OutCode) {
@@ -167,6 +165,9 @@ bool ValidateJobForExecution(UMoviePipelineExecutorJob *Job,
     OutCode = TEXT("MRQ_FILENAME_FORMAT_NOT_ALLOWED");
     return false;
   }
+  // A renderGraph job renders what its settings say now: configure_* calls since the last compile are compiled in.
+  if (IsCompiledGraphJob(Job) && !CompileRenderGraph(Job, OutMessage, OutCode))
+    return false;
   return ValidateJobResourceLimits(Job, OutMessage, OutCode);
 }
 
@@ -194,6 +195,9 @@ TSharedPtr<FJsonObject> BuildJobResult(UMoviePipelineExecutorJob *Job,
   Result->SetStringField(TEXT("mapPath"), Job->Map.ToString());
   Result->SetBoolField(TEXT("enabled"), Job->IsEnabled());
   Result->SetBoolField(TEXT("consumed"), Job->IsConsumed());
+  const FString Graph = CompiledGraphPath(Job);
+  if (!Graph.IsEmpty())
+    Result->SetStringField(TEXT("renderGraph"), Graph);
   // Report the range the job will ACTUALLY render. configure_render_job insets
   // a range that starts on the sequence's first frame so MRQ has warm-up
   // runway, and a silent adjustment is worse than none: the caller has to be

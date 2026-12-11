@@ -4,7 +4,7 @@
 
 # Action reference
 
-Catalog revision: `0fc3de5bed61708f`
+Catalog revision: `2fe978b1bc86f6c1`
 
 Both transports expose exactly ONE public MCP tool, `unreal`, with the four
 operations `search` / `describe` / `execute` / `configure`; an app signed in
@@ -15,7 +15,7 @@ never listed by `tools/list` and a direct `tools/call` on one returns a
 `DIRECT_TOOL_CALL_REMOVED` receipt rather than executing
 (`McpNativeGatewayDirectCallMigration.cpp`).
 
-The catalog declares 767 capabilities across
+The catalog declares 778 capabilities across
 23 internal parent tools.
 Every row is derived from the capability record that the gateway actually
 validates against, so `execute` cannot accept an action this table omits.
@@ -42,10 +42,10 @@ validates against, so `execute` cannot accept an action this table omits.
 | Parent tool | Capabilities | read | write | destructive | Domains |
 | --- | --- | --- | --- | --- | --- |
 | `animation_physics` | 87 | 28 | 56 | 3 | animation physics |
-| `build_environment` | 78 | 22 | 53 | 3 | environment |
+| `build_environment` | 84 | 25 | 56 | 3 | environment |
 | `control_actor` | 38 | 10 | 25 | 3 | actor |
 | `control_editor` | 36 | 13 | 20 | 3 | editor |
-| `inspect` | 36 | 29 | 6 | 1 | inspect |
+| `inspect` | 38 | 30 | 7 | 1 | inspect |
 | `manage_ai` | 41 | 17 | 24 | 0 | manage ai |
 | `manage_asset` | 77 | 24 | 48 | 5 | asset, datatable, enum, material, struct, texture |
 | `manage_audio` | 20 | 5 | 15 | 0 | audio |
@@ -61,13 +61,13 @@ validates against, so `execute` cannot accept an action this table omits.
 | `manage_level_structure` | 13 | 4 | 8 | 1 | world |
 | `manage_networking` | 34 | 11 | 20 | 3 | networking |
 | `manage_pcg` | 6 | 1 | 5 | 0 | world |
-| `manage_sequence` | 33 | 6 | 26 | 1 | cinematics, manage sequence, media, movie_render, replay, sequence, take_recorder |
+| `manage_sequence` | 36 | 7 | 28 | 1 | cinematics, manage sequence, media, movie_render, replay, sequence, take_recorder |
 | `manage_tools` | 18 | 9 | 9 | 0 | tools |
 | `system_control` | 78 | 35 | 35 | 8 | audio, build, console, insights, logs, performance, project, python, render, security, system, viewport, widget |
 
 ## Capabilities requiring consent
 
-95 of 767 capabilities require consent.
+95 of 778 capabilities require consent.
 
 | Capability | Tool | Action | Effect | Consent |
 | --- | --- | --- | --- | --- |
@@ -368,9 +368,12 @@ validates against, so `execute` cannot accept an action this table omits.
 | `build_environment.audit_archviz_views` | `build_environment` | `audit_archviz_views` | read | read | none | `build_environment.audit_archviz_views` |
 | `build_environment.audit_building` | `build_environment` | `audit_building` | read | read | none | `build_environment.audit_building` |
 | `build_environment.audit_decals` | `build_environment` | `audit_decals` | read | read | none | `build_environment.audit_decals` |
+| `build_environment.audit_glass` | `build_environment` | `audit_glass` | read | read | none | `build_environment.audit_glass` |
 | `build_environment.audit_interior` | `build_environment` | `audit_interior` | read | read | none | `build_environment.audit_interior` |
 | `build_environment.audit_lighting_mood` | `build_environment` | `audit_lighting_mood` | read | read | none | `build_environment.audit_lighting_mood` |
+| `build_environment.audit_measured_material` | `build_environment` | `audit_measured_material` | read | read | none | `build_environment.audit_measured_material` |
 | `build_environment.audit_terrain` | `build_environment` | `audit_terrain` | read | read | none | `build_environment.audit_terrain` |
+| `build_environment.audit_toon_look` | `build_environment` | `audit_toon_look` | read | read | none | `build_environment.audit_toon_look` |
 | `build_environment.audit_vegetation` | `build_environment` | `audit_vegetation` | read | read | none | `build_environment.audit_vegetation` |
 | `build_environment.audit_volumetric_lighting` | `build_environment` | `audit_volumetric_lighting` | read | read | none | `build_environment.audit_volumetric_lighting` |
 | `build_environment.audit_weather_cycle` | `build_environment` | `audit_weather_cycle` | read | read | none | `build_environment.audit_weather_cycle` |
@@ -381,9 +384,12 @@ validates against, so `execute` cannot accept an action this table omits.
 | `build_environment.compile_building` | `build_environment` | `compile_building` | write | write | none | `build_environment.compile_building` |
 | `build_environment.compile_city_block` | `build_environment` | `compile_city_block` | write | write | none | `build_environment.compile_city_block` |
 | `build_environment.compile_floor_plan` | `build_environment` | `compile_floor_plan` | write | write | none | `build_environment.compile_floor_plan` |
+| `build_environment.compile_glass` | `build_environment` | `compile_glass` | write | write | none | `build_environment.compile_glass` |
 | `build_environment.compile_interior` | `build_environment` | `compile_interior` | write | write | none | `build_environment.compile_interior` |
 | `build_environment.compile_lighting_mood` | `build_environment` | `compile_lighting_mood` | write | write | none | `build_environment.compile_lighting_mood` |
+| `build_environment.compile_measured_material` | `build_environment` | `compile_measured_material` | write | write | none | `build_environment.compile_measured_material` |
 | `build_environment.compile_terrain` | `build_environment` | `compile_terrain` | write | write | none | `build_environment.compile_terrain` |
+| `build_environment.compile_toon_look` | `build_environment` | `compile_toon_look` | write | write | none | `build_environment.compile_toon_look` |
 | `build_environment.compile_vegetation` | `build_environment` | `compile_vegetation` | write | write | none | `build_environment.compile_vegetation` |
 | `build_environment.compile_volumetric_lighting` | `build_environment` | `compile_volumetric_lighting` | write | write | none | `build_environment.compile_volumetric_lighting` |
 | `build_environment.compile_weather_cycle` | `build_environment` | `compile_weather_cycle` | write | write | none | `build_environment.compile_weather_cycle` |
@@ -528,12 +534,14 @@ validates against, so `execute` cannot accept an action this table omits.
 | `inspect.analyze_view` | `inspect` | `analyze_view` | read | read | none | `inspect.analyze_view` |
 | `inspect.audit_materials` | `inspect` | `audit_materials` | read | read | none | `inspect.audit_materials` |
 | `inspect.audit_rendering` | `inspect` | `audit_rendering` | read | read | none | `inspect.audit_rendering` |
+| `inspect.audit_store_shots` | `inspect` | `audit_store_shots` | read | read | none | `inspect.audit_store_shots` |
 | `inspect.audit_style` | `inspect` | `audit_style` | read | read | none | `inspect.audit_style` |
 | `inspect.capture_look` | `inspect` | `capture_look` | write | write | none | `inspect.capture_look` |
 | `inspect.capture_passes` | `inspect` | `capture_passes` | read | read | none | `inspect.capture_passes` |
 | `inspect.changes_since` | `inspect` | `changes_since` | read | read | none | `inspect.changes_since` |
 | `inspect.check_mesh` | `inspect` | `check_mesh` | read | read | none | `inspect.check_mesh` |
 | `inspect.compare_images` | `inspect` | `compare_images` | read | read | none | `inspect.compare_images` |
+| `inspect.compile_store_shots` | `inspect` | `compile_store_shots` | write | write | none | `inspect.compile_store_shots` |
 | `inspect.contact_sheet` | `inspect` | `contact_sheet` | read | read | none | `inspect.contact_sheet` |
 | `inspect.create_snapshot` | `inspect` | `control_actor` | write | write | none | `inspect.create_snapshot` `inspect.restore_snapshot` |
 | `inspect.delete_look` | `inspect` | `delete_look` | write | write | none | `inspect.delete_look` |
@@ -842,8 +850,11 @@ validates against, so `execute` cannot accept an action this table omits.
 | `sequence.mrq.cancel_render` | `manage_sequence` | `cancel_render` | write | write | none | `manage_sequence.cancel_render` |
 | `sequence.mrq.configure_render_job` | `manage_sequence` | `configure_output_settings` | write | write | none | `manage_sequence.configure_render_job` `manage_sequence.configure_output_settings` `manage_sequence.configure_anti_aliasing` `manage_sequence.add_render_pass` `manage_sequence.configure_burn_ins` `manage_sequence.configure_console_variables` `manage_sequence.configure_render_camera` |
 | `sequence.mrq.create_render_job` | `manage_sequence` | `create_render_job` | write | write | none | `manage_sequence.create_render_job` `manage_sequence.queue_render` `manage_sequence.start_render` `manage_sequence.remove_render_job` |
+| `sequence.planner.audit_camera_path` | `manage_sequence` | `audit_camera_path` | read | read | none | `manage_sequence.audit_camera_path` |
 | `sequence.planner.audit_sequence` | `manage_sequence` | `audit_sequence` | read | read | none | `manage_sequence.audit_sequence` |
 | `sequence.planner.auto_edit` | `manage_sequence` | `auto_edit` | write | write | none | `manage_sequence.auto_edit` |
+| `sequence.planner.compile_camera_path` | `manage_sequence` | `compile_camera_path` | write | write | none | `manage_sequence.compile_camera_path` |
+| `sequence.planner.compile_coverage` | `manage_sequence` | `compile_coverage` | write | write | none | `manage_sequence.compile_coverage` |
 | `sequence.planner.fly_through` | `manage_sequence` | `fly_through` | write | write | none | `manage_sequence.fly_through` |
 | `sequence.planner.frame_shot` | `manage_sequence` | `frame_shot` | write | write | none | `manage_sequence.frame_shot` |
 | `sequence.play` | `manage_sequence` | `play` | write | write | none | `manage_sequence.play` `manage_sequence.pause` `manage_sequence.stop` |

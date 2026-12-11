@@ -66,9 +66,12 @@ export const MRQ_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['A render job already exists for the sequence.'],
     // HandleCreateRenderJob (JobCreation.cpp) validates and applies the same
     // output settings configure_output_settings takes.
-    inputProps: { sequencePath: P.sequencePath, mapPath: P.mapPath, renderJobName: P.renderJobName, jobName: A.jobName, ...OUTPUT_SETTINGS, settings: OUTPUT_ONLY_SETTINGS },
+    inputProps: {
+      sequencePath: P.sequencePath, mapPath: P.mapPath, renderJobName: P.renderJobName, jobName: A.jobName, ...OUTPUT_SETTINGS, settings: OUTPUT_ONLY_SETTINGS,
+      renderGraph: { type: 'boolean', description: 'true renders the job through the Movie Render Graph: its settings (set here and by the configure actions as for any job) are compiled into a graph asset of its own, /Game/EngineWire/RenderGraphs/MRG_<jobId>, each time it is queued or started, and the render runs from that graph. The graph has Globals (output directory, resolution, frame rate, range, padding, warm-up, temporal samples, console variables, game mode) and one Beauty branch (render layer, deferred renderer with its spatial samples and anti-aliasing method, the png, jpg, bmp or exr frames). Burn-ins, audio, video, extra render passes and camera settings have no node here and are refused by name (MRQ_GRAPH_UNSUPPORTED_SETTING); an engine whose graph lacks custom range bounds refuses with MRQ_GRAPH_UNAVAILABLE. remove_render_job deletes the graph.' },
+    },
     required: ['sequencePath'],
-    outputProps: { jobId: P.jobId },
+    outputProps: { jobId: P.jobId, renderGraph: { type: 'string', description: 'The compiled Movie Render Graph the job renders from (renderGraph true).' } },
     outputRequired: ['jobId'],
     effect: 'write', latency: 'interactive', resources: 'medium', plugins: MRQ_PLUGINS,
     exampleInput: { action: 'create_render_job', sequencePath: '/Game/Cinematics/SEQ_Master', mapPath: '/Game/Maps/M_Cinematics' },
@@ -217,6 +220,7 @@ export const MRQ_RECORDS: readonly CapabilityRecordSource[] = [
     outputProps: {
       removedCount: { type: 'integer', description: 'Jobs removed.' },
       queueJobCount: { type: 'integer', description: 'Jobs left in the queue.' },
+      deletedRenderGraphs: { type: 'array', items: { type: 'string' }, description: 'The compiled render graphs of the renderGraph jobs removed, deleted with them.' },
     },
     outputRequired: [],
     effect: 'write', latency: 'instant', resources: 'low', plugins: MRQ_PLUGINS,

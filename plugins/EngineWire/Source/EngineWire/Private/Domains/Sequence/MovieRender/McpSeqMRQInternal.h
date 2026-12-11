@@ -10,6 +10,9 @@ class UMoviePipelinePrimaryConfig;
 class UMoviePipelineQueue;
 class UMoviePipelineQueueSubsystem;
 class UMoviePipelineOutputSetting;
+class UMoviePipelineSetting;
+class UMovieGraphConfig;
+class UMovieGraphNode;
 
 #include "String/LexFromString.h"
 
@@ -32,6 +35,15 @@ inline bool TryParseResolution(const FString &Text, FIntPoint &Out) {
   return LexTryParseString(Out.X, *Left) && LexTryParseString(Out.Y, *Right) && Out.X > 0 && Out.Y > 0;
 }
 
+// The id after RenderJobIdPrefix in a job's UserData; empty for a job this plugin did not make.
+FString GetJobId(UMoviePipelineExecutorJob *Job);
+// renderGraph (McpSeqMRQGraph.cpp): the job's settings compiled into a Movie Render Graph asset of its own
+// (/Game/EngineWire/RenderGraphs/MRG_<job id>) that the job then renders from; refused by name for a setting the graph
+// has no node for (MRQ_GRAPH_UNSUPPORTED_SETTING), or on an engine whose graph lacks what it compiles to
+// (MRQ_GRAPH_UNAVAILABLE). IsCompiledGraphJob: the job renders from such a graph, so each queue or start recompiles it.
+bool CompileRenderGraph(UMoviePipelineExecutorJob *Job, FString &OutMessage, FString &OutCode);
+bool IsCompiledGraphJob(UMoviePipelineExecutorJob *Job);
+FString CompiledGraphPath(UMoviePipelineExecutorJob *Job);
 bool LoadRequiredModule(const TCHAR *ModuleName, FString &OutMessage,
                         FString &OutCode);
 UMoviePipelineQueueSubsystem *GetQueueSubsystem(FString &OutMessage,
@@ -119,4 +131,25 @@ bool HandleStartRender(UEngineWireSubsystem *Subsystem,
                        const FString &RequestId,
                        const TSharedPtr<FJsonObject> &Payload,
                        TSharedPtr<FMcpBridgeWebSocket> Socket);
+
+#if MCP_HAS_MOVIE_RENDER_GRAPH
+// McpSeqMRQGraphParts.cpp: the parts CompileRenderGraph (McpSeqMRQGraph.cpp) builds a job's graph from.
+namespace GraphParts {
+// /Game/EngineWire/RenderGraphs/MRG_<job id>.
+FString GraphPackageOf(UMoviePipelineExecutorJob *Job);
+// The graph's frame output node class for a job frame output, or null when the graph has none for it.
+UClass *GraphFrameOutputClass(const UMoviePipelineSetting *Setting);
+// The job's file name format in the graph's tokens.
+FString GraphFileNameFormat(FString Format);
+// Chains Nodes into the output node's pin Pin, upstream first, by their unnamed pins; OutFailed names an edge refused.
+bool Chain(UMovieGraphConfig &Graph, const TArray<UMovieGraphNode *> &Nodes, const FName &Pin, FString &OutFailed);
+// Clears the node's property Name and turns its override Override on, where the node has them.
+void ClearUnused(UMovieGraphNode &Node, const TCHAR *Name, const TCHAR *Override);
+// A graph for PackagePath built in the transient package, with its one branch BranchName.
+UMovieGraphConfig *NewGraph(const FString &PackagePath, const TCHAR *BranchName);
+// Graph put in its package and saved there, the earlier compile's graph moved out of the way and dropped only once the
+// save succeeded; false (Graph dropped, the earlier graph back in its package, the job still on it) otherwise.
+bool InstallGraph(UMovieGraphConfig &Graph, const FString &PackagePath);
+} // namespace GraphParts
+#endif
 }

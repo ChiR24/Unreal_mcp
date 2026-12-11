@@ -1,11 +1,14 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // manage_sequence audit_sequence (McpSeqAudit.h): the reply. Parameters: path (the Level Sequence), checks (bindings,
-// continuity; both by default), subjects (actor names for continuity, the main one first).
+// continuity, render; bindings and continuity by default, and render too when framesDir is given), subjects (actor
+// names for continuity, the main one first), framesDir and renderFlipThreshold (render).
 
 #include "Domains/Sequence/Audit/McpSeqAudit.h"
+#include "Domains/Sequence/Audit/McpSeqAuditReadback.h"
 
 #include "Domains/Sequence/McpSeqEditorSupport.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "HAL/PlatformTime.h"
 
 namespace McpSeqAudit
@@ -27,15 +30,41 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
         for (const TSharedPtr<FJsonValue>& Value : *Given)
         {
             const FString Check = Value.IsValid() ? Value->AsString() : FString();
-            if (Check != TEXT("bindings") && Check != TEXT("continuity"))
+            if (Check != TEXT("bindings") && Check != TEXT("continuity") && Check != TEXT("render"))
             {
-                Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("Unknown check '%s': bindings or continuity."), *Check), TEXT("INVALID_ARGUMENT"));
+                Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("Unknown check '%s': bindings, continuity or render."), *Check), TEXT("INVALID_ARGUMENT"));
                 return true;
             }
             Checks.AddUnique(Check);
         }
     }
-    Checks = Checks.Num() > 0 ? Checks : TArray<FString>{TEXT("bindings"), TEXT("continuity")};
+    FString FramesDir;
+    Payload->TryGetStringField(TEXT("framesDir"), FramesDir);
+    if (Checks.Num() == 0)
+    {
+        Checks = {TEXT("bindings"), TEXT("continuity")};
+        if (!FramesDir.IsEmpty())
+        {
+            Checks.Add(TEXT("render"));
+        }
+    }
+    double Threshold = DefaultRenderFlipThreshold;
+    Payload->TryGetNumberField(TEXT("renderFlipThreshold"), Threshold);
+    if (Checks.Contains(TEXT("render")))
+    {
+        FString Error;
+        if (FramesDir.IsEmpty() || !ResolveFramesDir(FramesDir, FramesDir, Error))
+        {
+            Bridge.SendAutomationError(Socket, RequestId, FramesDir.IsEmpty() ? FString(TEXT("The render check reads a render back: give framesDir, the folder it wrote its frames to.")) : Error,
+                                       FramesDir.IsEmpty() ? TEXT("INVALID_ARGUMENT") : TEXT("FRAMES_NOT_FOUND"));
+            return true;
+        }
+        if (!(Threshold > 0.0 && Threshold <= 1.0))
+        {
+            Bridge.SendAutomationError(Socket, RequestId, TEXT("renderFlipThreshold is a mean FLIP error in (0, 1]."), TEXT("INVALID_ARGUMENT"));
+            return true;
+        }
+    }
     TArray<AActor*> Subjects;
     const TArray<TSharedPtr<FJsonValue>>* Names = nullptr;
     if (Payload->TryGetArrayField(TEXT("subjects"), Names) && Names)
@@ -53,6 +82,16 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
         }
     }
     UWorld* World = McpHandlerUtils::GetEditorWorld();
+    // The render check moves every actor the sequence keys to its pose at each frame it draws again, then puts it back:
+    // the bindings name no level the gate saw, so each must be an actor the caller may change.
+    if (const TArray<FString> Outside = Checks.Contains(TEXT("render")) ? Readback::PosedOutsideCaller(*Sequence, World) : TArray<FString>(); !Outside.IsEmpty())
+    {
+        TSharedPtr<FJsonObject> Refused = McpHandlerUtils::CreateResultObject();
+        Refused->SetArrayField(TEXT("outside"), McpHandlerUtils::ToJsonStringArray(Outside));
+        Bridge.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("The render check would move %d actor(s) the sequence keys that are outside "
+                                      "your allowed paths (outside[] names them). Nothing was checked."), Outside.Num()), Refused, TEXT("PATH_NOT_PERMITTED"));
+        return true;
+    }
     FRead Read;
     if (Checks.Contains(TEXT("bindings")))
     {
@@ -64,11 +103,16 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
     }
     TArray<TSharedPtr<FJsonValue>> Cuts;
     FString Error;
-    const TArray<FFinding> Findings = Judge(Read, Cuts, &Error);
+    TArray<FFinding> Findings = Judge(Read, Cuts, &Error);
     if (!Error.IsEmpty())
     {
         Bridge.SendAutomationError(Socket, RequestId, Error, TEXT("INTERNAL_ERROR"));
         return true;
+    }
+    TArray<TSharedPtr<FJsonValue>> Renders;
+    if (Checks.Contains(TEXT("render")))
+    {
+        ReadRender(*Sequence, World, FramesDir, Threshold, Findings, Renders);
     }
     TArray<TSharedPtr<FJsonValue>> Rows;
     int32 Defects = 0;
@@ -90,10 +134,19 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
     Out->SetNumberField(TEXT("defects"), Defects);
     Out->SetArrayField(TEXT("cuts"), Cuts);
     Out->SetNumberField(TEXT("cutsNotJudged"), Read.CutsInSubSequences);
+    if (Checks.Contains(TEXT("render")))
+    {
+        Out->SetArrayField(TEXT("renders"), Renders);
+        Out->SetNumberField(TEXT("renderFlipThreshold"), Threshold);
+    }
     Out->SetNumberField(TEXT("bindings"), AsConst(*Scene).GetBindings().Num());
     Out->SetNumberField(TEXT("ms"), FMath::RoundToDouble((FPlatformTime::Seconds() - Began) * 1000.0));
-    Bridge.SendAutomationResponse(Socket, RequestId, true,
-        FString::Printf(TEXT("%d defect(s) and %d note(s) in %s, %d cut(s) judged."), Defects, Findings.Num() - Defects, *Sequence->GetName(), Cuts.Num()), Out);
+    FString Summary = FString::Printf(TEXT("%d defect(s) and %d note(s) in %s, %d cut(s) judged"), Defects, Findings.Num() - Defects, *Sequence->GetName(), Cuts.Num());
+    if (Checks.Contains(TEXT("render")))
+    {
+        Summary += FString::Printf(TEXT(", %d cut(s) read back from the render"), Renders.Num());
+    }
+    Bridge.SendAutomationResponse(Socket, RequestId, true, Summary + TEXT("."), Out);
     return true;
 }
 } // namespace McpSeqAudit

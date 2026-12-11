@@ -1,4 +1,5 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
+#include "Dom/JsonValue.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
 
@@ -7,12 +8,12 @@
 #include "Domains/Sequence/MovieRender/McpSeqMRQInternal.h"
 #include "Domains/Sequence/MovieRender/McpSeqMRQResourceLimits.h"
 
-#include "EditorAssetLibrary.h"
 #include "Engine/World.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "LevelSequence.h"
 #include "EngineWireSubsystem.h"
 #include "Misc/Guid.h"
+#include "Safety/McpSafeOperationsAssetDelete.h"
 #include "MoviePipelineEditorBlueprintLibrary.h"
 #include "MoviePipelineQueue.h"
 #include "MoviePipelineQueueSubsystem.h"
@@ -96,6 +97,10 @@ bool HandleCreateRenderJob(UEngineWireSubsystem *Subsystem,
   }
   // A note when the start frame had to move off the sequence's first frame: said in the receipt, as configure does.
   const FString Note = Message;
+  if (GetJsonBoolField(Payload, TEXT("renderGraph"), false) && !CompileRenderGraph(Job, Message, Code)) {
+    RollBackJob();
+    return SendError(Subsystem, RequestId, Socket, Message, Code), true;
+  }
   if (!ValidateQueueResourceLimits(Queue, Message, Code)) {
     RollBackJob();
     return SendError(Subsystem, RequestId, Socket, Message, Code), true;
@@ -124,20 +129,44 @@ bool HandleRemoveRenderJob(UEngineWireSubsystem *Subsystem,
            true;
   UMoviePipelineQueue *Queue = QueueSubsystem->GetQueue();
   int32 Removed = 0;
+  TArray<FString> Graphs; // a renderGraph job's compiled graph goes with it
+  const auto NoteGraph = [&Graphs](UMoviePipelineExecutorJob *Job) {
+    if (IsCompiledGraphJob(Job))
+      Graphs.Add(CompiledGraphPath(Job));
+  };
   if (Queue && GetJsonBoolField(Payload, TEXT("allJobs"), false)) {
     Removed = Queue->GetJobs().Num();
+    for (UMoviePipelineExecutorJob *Job : Queue->GetJobs())
+      NoteGraph(Job);
     Queue->DeleteAllJobs();
   } else {
     UMoviePipelineExecutorJob *Job = ResolveRequestJob(Subsystem, RequestId, Socket, Payload, Queue);
     if (!Job)
       return true;
+    NoteGraph(Job);
     Queue->DeleteJob(Job);
     Removed = 1;
   }
+  TArray<FString> Deleted, Kept;
+  for (const FString &Graph : Graphs)
+    (McpSafeOperations::McpDeleteAssetAndFile(Graph) ? Deleted : Kept).Add(Graph);
   MCP_SET_MOVIE_PIPELINE_QUEUE_DIRTY(Queue, true);
   TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
   Result->SetNumberField(TEXT("removedCount"), Removed);
+  if (!Deleted.IsEmpty())
+    Result->SetArrayField(TEXT("deletedRenderGraphs"), McpHandlerUtils::ToJsonStringArray(Deleted));
   Result->SetNumberField(TEXT("queueJobCount"), Queue->GetJobs().Num());
+  // The jobs are out of the queue either way; a graph still there is named, as no job is left to remove it through.
+  if (!Kept.IsEmpty()) {
+    Result->SetArrayField(TEXT("notDeletedRenderGraphs"), McpHandlerUtils::ToJsonStringArray(Kept));
+    Subsystem->SendAutomationResponse(
+        Socket, RequestId, false,
+        FString::Printf(TEXT("Removed %d job(s) from the Movie Render Queue, but their render graph(s) %s could not be deleted "
+                             "(notDeletedRenderGraphs): delete them with manage_asset delete."),
+                        Removed, *FString::Join(Kept, TEXT(", "))),
+        Result, TEXT("DELETE_FAILED"));
+    return true;
+  }
   Subsystem->SendAutomationResponse(
       Socket, RequestId, true,
       FString::Printf(TEXT("Removed %d job(s) from the Movie Render Queue."), Removed), Result);

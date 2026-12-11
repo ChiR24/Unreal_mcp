@@ -67,4 +67,37 @@ FCutJudgement JudgeCut(const FCutView& Cut, FString* OutError)
     }
     return Out;
 }
+
+TArray<FCutJudgement> JudgeCuts(const TArray<FCutView>& Cuts, FString* OutError)
+{
+    McpDatalog::FFactSet Facts;
+    TArray<FCutJudgement> Out;
+    Out.Reserve(Cuts.Num());
+    for (int32 I = 0; I < Cuts.Num(); ++I)
+    {
+        Out.Add(MeasureCut(Cuts[I], I, Facts));
+    }
+    McpDatalog::FEngine Rules;
+    FString Error;
+    if (!McpRuleSets::Run(TEXT("sequence"), Facts, Rules, Error))
+    {
+        if (OutError)
+        {
+            *OutError = Error;
+        }
+        return Out;
+    }
+    for (const TArray<McpDatalog::FValue>& Row : Rules.Rows(TEXT("continuity")))
+    {
+        if (!Out.IsValidIndex(static_cast<int32>(Row[0].Int)))
+        {
+            continue;
+        }
+        FCutJudgement& Cut = Out[static_cast<int32>(Row[0].Int)];
+        Cut.bJump |= Row[2].Text == TEXT("jump_cut");
+        Cut.bCrossed |= Row[2].Text == TEXT("line_crossed");
+        Cut.bDirectionFlipped |= Row[2].Text == TEXT("screen_direction_flip");
+    }
+    return Out;
+}
 } // namespace McpSeqAudit
