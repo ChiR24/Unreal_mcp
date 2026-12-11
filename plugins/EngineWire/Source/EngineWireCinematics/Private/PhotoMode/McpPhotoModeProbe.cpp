@@ -23,12 +23,13 @@
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformTime.h"
 #include "Kismet/GameplayStatics.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpPhotoMode
 {
 namespace
 {
-UWorld* PlayWorld() { return GEditor ? GEditor->PlayWorld.Get() : nullptr; }
+UWorld* PlayWorld() { return McpHandlerUtils::GetPlayWorld(); }
 
 bool Watchable(const AActor& Actor)
 {

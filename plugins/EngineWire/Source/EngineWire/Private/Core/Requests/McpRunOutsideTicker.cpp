@@ -6,6 +6,7 @@
 #include "Core/Requests/McpSaveValidationScope.h"
 #include "Core/Requests/McpUndoLedger.h"
 #include "Core/Security/McpPrequeueGate.h"
+#include "Core/Security/McpWriteBarrier.h"
 #include "Domains/ControlActor/Placement/Audit/McpChangeWatch.h"
 
 #include "Editor.h"
@@ -56,7 +57,12 @@ void UEngineWireSubsystem::RunLatentReply(const FString &RequestId, const FStrin
   McpChangeWatch::Begin(RequestId);
   McpUndoLedger::Begin(RequestId);
   McpChangeJournal::BeginRequest(RequestId, Action);
-  Work();
+  {
+    // As for a dispatch: judged whole before its reply goes, and the watch ends before the reply is sent (Flush), so the
+    // reply knows whether this work was given the level open in the editor (McpWriteBarrier::ExplainWithheld).
+    const McpWriteBarrier::FScope WriteBarrier(RequestId);
+    Work();
+  }
   McpUndoLedger::Flush();
   if (FMcpInflightLedger::Get().IsOpen(RequestId)) {
     HoldCapturedWarnings(RequestId); // still waiting: for a later step

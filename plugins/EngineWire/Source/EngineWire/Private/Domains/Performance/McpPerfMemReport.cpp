@@ -51,7 +51,7 @@ bool HandleMemoryReportAction(const FPerformanceActionContext& Context)
     const FString Command = bDetailed ? TEXT("memreport -full") : TEXT("memreport");
     const FString ReportDirectory = FPaths::ConvertRelativePathToFull(FPaths::ProfilingDir() / TEXT("MemReports"));
     const FString BeforeReport = FindNewestMemReport(ReportDirectory);
-    GEngine->Exec(GEditor->GetEditorWorldContext().World(), *Command);
+    GEngine->Exec(McpHandlerUtils::GetEditorWorld(), *Command);
 
     TWeakObjectPtr<UEngineWireSubsystem> WeakBridge = &Context.Bridge;
     const FString RequestId = Context.RequestId;

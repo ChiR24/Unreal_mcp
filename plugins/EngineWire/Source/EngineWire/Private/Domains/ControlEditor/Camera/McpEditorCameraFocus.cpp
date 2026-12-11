@@ -16,7 +16,7 @@ bool UEngineWireSubsystem::HandleControlEditorFocusActor(
   }
 
   AActor *Target = FindActorByNameInWorldForMcp(
-      GEditor->GetEditorWorldContext().World(), ActorName, true);
+      McpHandlerUtils::GetEditorWorld(), ActorName, true);
 
   if (!Target) {
     SendStandardErrorResponse(

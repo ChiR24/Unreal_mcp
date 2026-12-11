@@ -39,7 +39,7 @@ TSharedPtr<FJsonObject> Report(const FSession& S, bool bDetail)
     }
     TSet<FIntPoint> Sampled;
     TArray<TSharedPtr<FJsonValue>> Islands;
-    UWorld* World = GEditor ? GEditor->PlayWorld.Get() : nullptr;
+    UWorld* World = McpHandlerUtils::GetPlayWorld();
     for (const FVector& Point : S.NavSamples)
     {
         const FIntPoint Key = FloorCell(S, Point);

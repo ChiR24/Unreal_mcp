@@ -96,13 +96,13 @@ namespace
 void FinishFleshAsset(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket,
 	TUniquePtr<FFleshCollection> Collection, double CellSize, const FString& MeshName, const FString& MeshPath)
 {
-	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
 	if (!Collection)
 	{
 		Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("'%s' has no inside at %.1f cm cells: close the mesh, or use smaller cells."), *MeshPath, CellSize), TEXT("NO_VOLUME"));
 		return;
 	}
-	if (!World || GEditor->PlayWorld)
+	if (!World || McpHandlerUtils::IsPlaySessionRunning())
 	{
 		Bridge.SendAutomationError(Socket, RequestId, TEXT("Play started while the tet mesh was made: stop Play and make it again."), TEXT("PIE_ACTIVE"));
 		return;
@@ -173,8 +173,8 @@ void FinishFleshAsset(UEngineWireSubsystem& Bridge, const FString& RequestId, co
 
 bool HandleMakeFleshAsset(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
-	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
-	if (!World || GEditor->PlayWorld)
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
+	if (!World || McpHandlerUtils::IsPlaySessionRunning())
 	{
 		Bridge.SendAutomationError(Socket, RequestId, TEXT("Stop Play first: the flesh asset is made in the editor."), TEXT("PIE_ACTIVE"));
 		return true;

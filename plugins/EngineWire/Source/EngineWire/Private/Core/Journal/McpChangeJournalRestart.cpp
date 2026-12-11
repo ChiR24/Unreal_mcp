@@ -267,7 +267,7 @@ void AddRestartNotice(const FString& RequestId, const TSharedPtr<FJsonObject>& R
     }
     const FString Client = *Identity;
     const RestartParts::FClientWork& Work = Run.Previous.FindChecked(Client);
-    const UWorld* Open = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+    const UWorld* Open = McpHandlerUtils::GetEditorWorld();
     const FString Level = Open ? Open->GetOutermost()->GetName() : FString(TEXT("none"));
     McpHandlerUtils::AppendWarning(Result, RestartParts::NoticeOpening + FString::Printf(
         TEXT(" (at %s; this run started at %s). %s The open level is now %s: read again what you rely on from before."),

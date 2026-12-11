@@ -25,10 +25,11 @@
 #include "NetworkReplayStreaming.h"
 #include "ReplaySubsystem.h"
 #include "Foundation/McpCapabilityPrincipal.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpReplay
 {
-UWorld* PlayWorld() { return GEditor ? GEditor->PlayWorld.Get() : nullptr; }
+UWorld* PlayWorld() { return McpHandlerUtils::GetPlayWorld(); }
 
 UReplaySubsystem* ReplayOf(UWorld* World)
 {

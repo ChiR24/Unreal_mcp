@@ -162,10 +162,13 @@ int32 ModeValue(const FString& Name)
 
 void ForEachInScope(const TArray<FString>& Paths, const TArray<FString>& ClassPaths, TFunctionRef<void(AActor&, const FString&, UBlueprint*)> Visit)
 {
-	UWorld* World = McpHandlerUtils::GetEditorWorld();
-	for (TActorIterator<AActor> It(World); World && It; ++It)
+	// A level withheld from the caller has no actors in scope; its Blueprints under Paths still are.
+	if (UWorld* World = McpHandlerUtils::GetEditorWorld())
 	{
-		Visit(**It, It->GetActorLabel(), nullptr);
+		for (TActorIterator<AActor> It(World); It; ++It)
+		{
+			Visit(**It, It->GetActorLabel(), nullptr);
+		}
 	}
 	TArray<FAssetData> Assets;
 	if (!Paths.IsEmpty())
@@ -241,8 +244,9 @@ FFacts ReadFacts(const TArray<FString>& Paths, const TArray<FString>& ClassPaths
 
 #if MCP_HAS_CHAOS_REWIND_CAPACITY
 	Out.bRewindCheck = true;
-	for (const FWorldContext& Context : GEngine ? GEngine->GetWorldContexts() : TIndirectArray<FWorldContext>())
+	for (const FWorldContext* ContextHeld : McpHandlerUtils::GetEngineWorldContexts())
 	{
+		const FWorldContext& Context = *ContextHeld;
 		const UWorld* Game = Context.WorldType == EWorldType::PIE || Context.WorldType == EWorldType::Game ? Context.World() : nullptr;
 		FPhysScene* Scene = Game ? Game->GetPhysicsScene() : nullptr;
 		Chaos::FPhysicsSolver* Solver = Scene ? Scene->GetSolver() : nullptr;
@@ -261,8 +265,9 @@ FFacts ReadFacts(const TArray<FString>& Paths, const TArray<FString>& ClassPaths
 
 UWorld* ServerWorld()
 {
-	for (const FWorldContext& Context : GEngine ? GEngine->GetWorldContexts() : TIndirectArray<FWorldContext>())
+	for (const FWorldContext* ContextHeld : McpHandlerUtils::GetEngineWorldContexts())
 	{
+		const FWorldContext& Context = *ContextHeld;
 		UWorld* World = Context.World();
 		if (Context.WorldType == EWorldType::PIE && World && (World->GetNetMode() == NM_ListenServer || World->GetNetMode() == NM_DedicatedServer))
 		{

@@ -186,7 +186,7 @@ bool HandleRun(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSh
     }, Error, RequestId);
     if (!bStarted)
     {
-        Bridge.SendAutomationError(Socket, RequestId, Error, GEditor->PlayWorld ? TEXT("PIE_ACTIVE") : TEXT("PLAYTEST_RUNNING"));
+        Bridge.SendAutomationError(Socket, RequestId, Error, McpHandlerUtils::IsPlaySessionRunning() ? TEXT("PIE_ACTIVE") : TEXT("PLAYTEST_RUNNING"));
     }
     return true;
 }

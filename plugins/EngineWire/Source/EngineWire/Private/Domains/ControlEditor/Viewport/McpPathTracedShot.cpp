@@ -180,7 +180,7 @@ bool Tick(const TSharedRef<FShot>& Shot)
         Restore(*Shot);
         return false;
     }
-    if (!ClientAlive(*Shot) || GEditor->PlayWorld)
+    if (!ClientAlive(*Shot) || McpHandlerUtils::IsPlaySessionRunning())
     {
         Fail(*Shot, TEXT("VIEWPORT_CHANGED"), TEXT("The level viewport closed or Play started while the path tracer was drawing; nothing was captured."));
         return false;
@@ -226,7 +226,7 @@ bool Handle(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedP
     {
         return Refuse(TEXT("INVALID_ARGUMENT"), TEXT("pathTraced reads the level viewport while the path tracer accumulates in it: place the view with location, rotation and fov, not camera, and leave renderSize out."));
     }
-    if (GEditor->PlayWorld)
+    if (McpHandlerUtils::IsPlaySessionRunning())
     {
         return Refuse(TEXT("PIE_ACTIVE"), TEXT("pathTraced draws the level viewport, which Play covers: stop Play first."));
     }

@@ -36,7 +36,7 @@ bool HandleSetupVolumetricFog(
                                             TArray<UObject*>());
     AExponentialHeightFog* FogActor = nullptr;
     UEditorActorSubsystem* ActorSS = GEditor->GetEditorSubsystem<UEditorActorSubsystem>();
-    for (AActor* Actor : ActorSS->GetAllLevelActors())
+    for (AActor* Actor : McpHandlerUtils::GetAllLevelActors())
     {
         // A fog in a level the request may not touch is passed over (F268).
         if (Actor && Actor->IsA<AExponentialHeightFog>() && McpCapabilityPrincipal::ActiveRequestPermitsObject(Actor))

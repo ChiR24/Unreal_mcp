@@ -5,10 +5,11 @@
 #include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Slate/SceneViewport.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 bool McpSimulateGameMouseMove(double X, double Y, bool &bSuccess, bool &bRoutedToPIE, bool &bHandledByPIE,
                               FString &Message) {
-  UWorld *World = GEditor ? GEditor->PlayWorld.Get() : nullptr;
+  UWorld *World = McpHandlerUtils::GetPlayWorld();
   if (!World) {
     return false;
   }

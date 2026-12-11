@@ -14,14 +14,14 @@ bool UEngineWireSubsystem::HandleControlEditorSetViewTarget(
     return true;
   }
 
-  if (!GEditor || !GEditor->PlayWorld) {
+  if (!McpHandlerUtils::IsPlaySessionRunning()) {
     TSharedPtr<FJsonObject> Details = McpHandlerUtils::CreateResultObject();
     Details->SetBoolField(TEXT("notInPIE"), true);
     SendStandardErrorResponse(this, Socket, RequestId, TEXT("PIE_NOT_RUNNING"),
                               TEXT("Cannot set game view target while PIE is not active"), Details);
     return true;
   }
-  UWorld *PlayWorld = GEditor->PlayWorld.Get();
+  UWorld *PlayWorld = McpHandlerUtils::GetPlayWorld();
 
   double BlendTime = GetJsonNumberField(Payload, TEXT("blendTime"), 0.0);
   if (BlendTime < 0.0) {
@@ -38,7 +38,7 @@ bool UEngineWireSubsystem::HandleControlEditorSetViewTarget(
   }
 
   AActor *EditorSourceActor = nullptr;
-  if (UWorld *EditorWorld = GEditor->GetEditorWorldContext().World()) {
+  if (UWorld *EditorWorld = McpHandlerUtils::GetEditorWorld()) {
     EditorSourceActor = FindActorByNameInWorldForMcp(EditorWorld, ActorName, true);
   }
 
@@ -217,7 +217,7 @@ bool UEngineWireSubsystem::HandleControlEditorSetCamera(
   const bool bRotationApplied = AppliedRotation.Equals(RequestedRotation, 1.0);
 
   // Past the refusal above, Play In Editor running means the ejected view; say which view moved.
-  const bool bPieView = GEditor->PlayWorld != nullptr;
+  const bool bPieView = McpHandlerUtils::IsPlaySessionRunning();
   TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
   Resp->SetBoolField(TEXT("success"), bLocationApplied && bRotationApplied);
   Resp->SetStringField(TEXT("view"), bPieView ? TEXT("pie_ejected") : TEXT("editor_viewport"));

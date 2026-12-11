@@ -3,6 +3,7 @@
 #include "Domains/ControlActor/Motion/McpMotionPlay.h"
 #include "Domains/ControlActor/Motion/McpMotionSpawnWatch.h"
 #include "Containers/Ticker.h"
+#include "Domains/Log/McpLogReaders.h"
 
 // sample_motion: one call that watches an actor over GAME time in Play-In-Editor
 // and returns where it was, how fast it moved and the properties asked for at
@@ -21,7 +22,7 @@ constexpr int32 McpMaxMotionSamples = 400;
 FString McpAdvanceMotionRun(FMcpMotionRun &Run) {
   UWorld *World = Run.World.Get();
   if (!World) {
-    return GEditor && GEditor->PlayWorld ? TEXT("levelChanged") : TEXT("worldEnded");
+    return McpHandlerUtils::IsPlaySessionRunning() ? TEXT("levelChanged") : TEXT("worldEnded");
   }
   AActor *Actor = Run.Actor.Get();
   if (!IsValid(Actor) || Actor->IsActorBeingDestroyed()) {
@@ -78,7 +79,7 @@ bool UEngineWireSubsystem::HandleControlActorSampleMotion(
     const FString &RequestId, const TSharedPtr<FJsonObject> &Payload,
     TSharedPtr<FMcpBridgeWebSocket> Socket) {
   // startPlay with no Play running: start one, enter here again once it has begun, end it after the run.
-  if (GetJsonBoolField(Payload, TEXT("startPlay")) && GEditor && !GEditor->PlayWorld) {
+  if (GetJsonBoolField(Payload, TEXT("startPlay")) && GEditor && !McpHandlerUtils::IsPlaySessionRunning()) {
     // spawnOf waits past this call's entry for a spawn, so the Play it started would end before the run began.
     if (Payload->HasField(TEXT("spawnOf"))) {
       SendStandardErrorResponse(this, Socket, RequestId, TEXT("INVALID_ARGUMENT"),
@@ -210,6 +211,7 @@ bool UEngineWireSubsystem::HandleControlActorSampleMotion(
         }
         // What the game logged while it ran (an Accessed None, a light that cannot move): the samples showed only
         // that nothing changed.
+        const McpLogReaders::FReadAs Reader(RequestId); // a ticker answers it: the log is read as its caller
         Warnings.Append(FMcpLogHistory::Get().WarningsSince(Run->LogSince, 5));
         const TSharedPtr<FJsonObject> Data = McpMotionResult(*Run, ActorName, Ended);
         if (Run->Hold.bFixedStep) {

@@ -80,7 +80,7 @@ bool HasPontoons(UClass* Class)
 bool HandleFitBuoyancy(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
 	TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
-	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
 	const FString Name = GetJsonStringField(Payload, TEXT("actor"));
 	AActor* Actor = World && !Name.IsEmpty() ? FindActorByNameInWorldForMcp(World, Name, false) : nullptr;
 	UClass* Class = McpReflect::FindClass(TEXT("/Script/Water.BuoyancyComponent"));

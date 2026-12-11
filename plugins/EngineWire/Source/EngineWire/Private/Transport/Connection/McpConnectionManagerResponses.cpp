@@ -21,7 +21,7 @@ bool FMcpConnectionManager::HasLogSubscribers() const {
 }
 
 bool FMcpConnectionManager::SendRawMessageToLogSubscribers(
-    const FString &Message) {
+    const FString &Message, TFunctionRef<bool(const FMcpCapabilityPrincipal &)> MayRead) {
   if (Message.IsEmpty()) {
     return false;
   }
@@ -39,7 +39,9 @@ bool FMcpConnectionManager::SendRawMessageToLogSubscribers(
 
   bool bSent = false;
   for (const TSharedPtr<FMcpBridgeWebSocket> &Sock : Subscribers) {
-    if (Sock->Send(Message)) {
+    // Each socket is sent only what its own principal may read: every subscriber was sent every line, so a socket held
+    // to /Game/TeamA heard what Team B did.
+    if (MayRead(GetSocketPrincipal(Sock.Get())) && Sock->Send(Message)) {
       bSent = true;
     }
   }

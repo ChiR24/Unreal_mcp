@@ -26,6 +26,7 @@
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/McpOwnTransaction.h"
 #include "GameFramework/Character.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpTraversal
 {
@@ -46,7 +47,7 @@ bool OwnPillar(const AActor& Actor, const FString& Prefix)
 bool HandleBuildParkourCourse(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
 	TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
-	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
 	// Once the old course goes, every change is one undo step, taken back when the build is refused after it.
 	TUniquePtr<FMcpOwnTransaction> Transaction;
 	const auto Undone = [&]() { return Transaction && Transaction->Undo(); };
@@ -59,7 +60,7 @@ bool HandleBuildParkourCourse(UEngineWireSubsystem& Bridge, const FString& Reque
 		Report ? Bridge.SendAutomationResponse(Socket, RequestId, false, Text, Report, Code) : Bridge.SendAutomationError(Socket, RequestId, Text, Code);
 		return true;
 	};
-	if (!World || GEditor->PlayWorld)
+	if (!World || McpHandlerUtils::IsPlaySessionRunning())
 	{
 		return Refuse(World ? TEXT("PIE_ACTIVE") : TEXT("NO_WORLD"), World ? TEXT("Stop Play In Editor first: the level cannot change while it plays.") : TEXT("No editor level is open."));
 	}

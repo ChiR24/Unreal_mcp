@@ -115,7 +115,7 @@ bool HandleBuildHlods(UEngineWireSubsystem* Subsystem, const FString& RequestId,
             "Nothing was run."), *Mode), TEXT("INVALID_ARGUMENT"));
         return true;
     }
-    UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
     const auto Refuse = [&](const TCHAR* Message, const TCHAR* Code)
     {
         Subsystem->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s Nothing was run."), Message), Code);
@@ -125,7 +125,7 @@ bool HandleBuildHlods(UEngineWireSubsystem* Subsystem, const FString& RequestId,
     {
         return Refuse(TEXT("No level is open in the editor."), TEXT("EDITOR_WORLD_NOT_AVAILABLE"));
     }
-    if (GEditor->PlayWorld)
+    if (McpHandlerUtils::IsPlaySessionRunning())
     {
         return Refuse(TEXT("Play is running: stop it first (control_editor stop)."), TEXT("PIE_ACTIVE"));
     }

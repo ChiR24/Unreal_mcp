@@ -54,12 +54,16 @@ int32 UsageFlags(const UMaterial* Material)
 
 void ReadNanite(UWorld* World, int64 CandidateTriangles, FRead& Read, const TSharedPtr<FJsonObject>& Facts)
 {
+    if (!World)
+    {
+        return;
+    }
     using McpDatalog::FValue;
     const auto N = [](int64 V) { return FValue::Number(V); };
     Read.Facts.Add(TEXT("setting"), {FValue::Symbol(TEXT("candidate_triangles")), N(CandidateTriangles)});
     TSet<const UStaticMesh*> Seen;
     int32 Nanite = 0, Plain = 0;
-    for (TActorIterator<AActor> It(World); World && It; ++It)
+    for (TActorIterator<AActor> It(World); It; ++It)
     {
         TInlineComponentArray<UStaticMeshComponent*> Components(*It);
         for (UStaticMeshComponent* Component : Components)

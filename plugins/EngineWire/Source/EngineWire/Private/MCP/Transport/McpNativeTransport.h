@@ -74,7 +74,9 @@ public:
 
 	bool HasLogEventSubscribers() const;
 
-	int32 BroadcastLogEventNotification(const TSharedPtr<FJsonObject>& Params);
+	// A log event to each subscribed session whose principal MayRead allows; the number of streams written.
+	int32 BroadcastLogEventNotification(const TSharedPtr<FJsonObject>& Params,
+		TFunctionRef<bool(const FMcpCapabilityPrincipal&)> MayRead);
 
 	/** Clean up requests that have exceeded the timeout. Called from Tick. */
 	void CleanupStaleRequests();

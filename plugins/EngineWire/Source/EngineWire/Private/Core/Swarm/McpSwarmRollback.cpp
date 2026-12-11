@@ -12,6 +12,7 @@
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "GameFramework/Actor.h"
 #include "ScopedTransaction.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpSwarm
 {
@@ -77,7 +78,7 @@ TArray<FString> OutsideCaller(const FAgentLog& Log)
 			Out.AddUnique(Each.Path);
 		}
 	}
-	const UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	const UWorld* World = McpHandlerUtils::GetEditorWorldUnheld();
 	const ULevel* Into = World ? World->GetCurrentLevel() : nullptr; // where Paste puts a deleted actor back
 	for (const FAgentLog::FDeleted& Gone : Log.Deleted)
 	{
@@ -120,7 +121,7 @@ TSharedPtr<FJsonObject> Rollback(const FString& Agent, bool bForce, int32& OutUn
 	TArray<FAgentLog> Segments = LogsOf(Agent); // a copy: what the rollback itself modifies is stamped as it goes
 	TArray<TSharedPtr<FJsonValue>> Conflicts;
 	TArray<FAgentLog> Kept;
-	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
 	{
 		const FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "RollbackAgent", "Roll back an agent's changes"));
 		for (int32 L = Segments.Num() - 1; L >= 0; --L)

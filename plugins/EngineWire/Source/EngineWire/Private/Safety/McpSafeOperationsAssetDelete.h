@@ -11,6 +11,7 @@
 #include "ObjectTools.h"
 #include "UObject/Linker.h"
 #include "UObject/UObjectIterator.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpSafeOperations
 {
@@ -73,7 +74,7 @@ inline bool McpDeleteAssetAndFile(const FString& AssetPath)
         UE_LOG(LogMcpSafeOperations, Warning, TEXT("McpDeleteAssetAndFile: %s is outside the caller's allowed paths and was not deleted."), *AssetPath);
         return false;
     }
-    if (!GEditor || GEditor->PlayWorld)
+    if (!GEditor || McpHandlerUtils::IsPlaySessionRunning())
     {
         UE_LOG(LogMcpSafeOperations, Warning, TEXT("McpDeleteAssetAndFile: %s was not deleted while Play in Editor runs."), *AssetPath);
         return false;
@@ -81,7 +82,7 @@ inline bool McpDeleteAssetAndFile(const FString& AssetPath)
     // The level open in the editor stays loaded under it, so its file could never go: the editor is first moved to a
     // new blank map, as a folder delete holding the open level does (SwitchAwayFromFolderWorldsIfNeeded).
     const FString PackageName = FPackageName::ObjectPathToPackageName(AssetPath);
-    if (const UWorld* Open = GEditor->GetEditorWorldContext().World(); Open && Open->GetOutermost()->GetName().Equals(PackageName, ESearchCase::IgnoreCase))
+    if (const UWorld* Open = McpHandlerUtils::GetEditorWorldUnheld(); Open && Open->GetOutermost()->GetName().Equals(PackageName, ESearchCase::IgnoreCase))
     {
         // NewMap drops every unsaved change in the open world without a prompt. The deleted level's own go with it; a
         // sublevel's (its package, or its World Partition actors' packages) would be lost: then the delete is refused.

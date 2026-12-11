@@ -95,13 +95,13 @@ void GeneratePlayTest(const FHeld& Held, const TArray<TSharedPtr<FJsonValue>>& E
             return;
         }
     }
-    if (GEditor->PlayWorld)
+    if (McpHandlerUtils::IsPlaySessionRunning())
     {
         Block->SetStringField(TEXT("skipped"), TEXT("Play is running: the call changed the running game, not the level a test plays"));
         Result->SetObjectField(TEXT("playTest"), Block);
         return;
     }
-    UWorld* Level = GEditor->GetEditorWorldContext().World();
+    UWorld* Level = McpHandlerUtils::GetEditorWorld();
     TArray<FString> Unmet;
     TArray<FString> RequireVerdicts;
     for (const TSharedPtr<FJsonValue>& Row : JudgeAll(Held.Require, nullptr, true, Unmet))

@@ -22,7 +22,7 @@ public:
 
     // The newest MaxLines lines that pass every filter, oldest first, as a reply shows them (redacted); the text
     // filter matches that form, not the raw line. OutMatched counts every buffered match, so a caller can tell the
-    // cap cut some off.
+    // cap cut some off. Every reader below reads only the lines the request being served may read (McpLogReaders).
     TArray<FString> Read(int32 MaxLines, const FString& Contains, const FString& Category,
                          ELogVerbosity::Type MinVerbosity, int32& OutMatched) const;
 
@@ -67,6 +67,8 @@ private:
         FName Category;
         ELogVerbosity::Type Verbosity = ELogVerbosity::Log;
         FString Message;
+        FString Caller; // whose request logged it (McpLogReaders::CallerNow), "" when none did
+        FString Named;  // the packages it names by a bare name, for a caller held to paths (McpLogReaders::NamedNow)
     };
     // How many of Line's copies came at or after SinceSeconds, the same for every count: all of them when its first
     // did, one (its last) when only that one did. Copies are folded only within seconds of the first, so a window

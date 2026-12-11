@@ -40,7 +40,7 @@ void CollectSlateWindowsRecursiveForMcp(const TSharedRef<SWindow> &Window,
 
 void EnumerateEditorSlateWindowsForMcp(TArray<TSharedRef<SWindow>> &OutWindows) {
   OutWindows.Reset();
-  if (!FSlateApplication::IsInitialized() ||
+  if (McpHandlerUtils::EditorWindowsWithheld() || !FSlateApplication::IsInitialized() ||
       !FSlateApplication::Get().CanDisplayWindows()) {
     return;
   }

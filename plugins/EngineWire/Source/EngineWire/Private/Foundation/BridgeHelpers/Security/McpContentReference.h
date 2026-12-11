@@ -18,6 +18,18 @@ FString UnwrapExportText(const FString& Value);
 // /Script (a native type, not content) are left out.
 TArray<FString> EmbeddedRootedPaths(const FString& Value);
 
+// Where each of those paths is written in Value, repeats included, in order: the span a reader cuts out to leave the
+// content unsaid. It runs from the path's first separator to the token's end, a sub-object after ':' included
+// (/Game/X/L.L:PersistentLevel.A), a type spec's "Kind:" and a trailing '.' or '/' not. Path is the path as
+// EmbeddedRootedPaths gives it.
+struct FRootedSpan
+{
+	int32 Start = 0;
+	int32 Len = 0;
+	FString Path;
+};
+TArray<FRootedSpan> RootedPathSpans(const FString& Value);
+
 // The pieces of a list value ("TeamA/A, TeamA/B"; ';', '|' and line breaks separate too), trimmed and non-empty;
 // the whole value, trimmed, when it holds no separator.
 TArray<FString> ListPieces(const FString& Value);

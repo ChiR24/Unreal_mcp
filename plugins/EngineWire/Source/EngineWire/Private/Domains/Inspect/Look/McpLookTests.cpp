@@ -15,6 +15,7 @@
 #include "Misc/AutomationTest.h"
 #include "Misc/Guid.h"
 #include "Misc/Paths.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpLookViewingTest, "EngineWire.Inspect.Look.Viewing",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -81,7 +82,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpLookKeptTest, "EngineWire.Inspect.Look.Kept
 bool FMcpLookKeptTest::RunTest(const FString& Parameters)
 {
     (void)Parameters;
-    UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
     if (!TestNotNull(TEXT("an editor level is open"), World))
     {
         return false;

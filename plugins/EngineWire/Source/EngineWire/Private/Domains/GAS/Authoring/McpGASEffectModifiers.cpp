@@ -197,8 +197,8 @@ bool HandleGASEffectModifiers(const FGASRequestContext& Context, const FString& 
         }
 
         Modifier.Attribute.SetUProperty(AttributeProperty);
-        // Modify() before the CDO write, in a step closed before the compile (a request opens none): the undo entry and
-        // change journal hang off it.
+        // Modify() before the CDO write marks the package dirty; the effect's class
+        // defaults are not transactional, so no undo entry is recorded, and the change journal skips default objects.
         FMcpOwnTransaction Step(FText::FromString(TEXT("Add Effect Modifier")));
         EffectCDO->Modify();
         EffectCDO->Modifiers.Add(Modifier);

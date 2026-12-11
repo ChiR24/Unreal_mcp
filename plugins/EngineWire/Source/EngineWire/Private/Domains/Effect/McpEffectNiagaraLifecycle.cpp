@@ -64,7 +64,7 @@ static FString LifecycleMiss(const AActor* Actor, const FString& ActorName, cons
     }
     if (!Actor && !ActorName.IsEmpty())
     {
-        return FString::Printf(TEXT("No actor '%s' in the %s."), *ActorName, GEditor && GEditor->PlayWorld ? TEXT("running game") : TEXT("level"));
+        return FString::Printf(TEXT("No actor '%s' in the %s."), *ActorName, McpHandlerUtils::IsPlaySessionRunning() ? TEXT("running game") : TEXT("level"));
     }
     if (!AssetPath.IsEmpty())
     {

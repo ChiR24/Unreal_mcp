@@ -5,6 +5,7 @@
 #include "Safety/McpSafeOperationsAssetDelete.h"
 #include "Safety/McpSafeOperationsMapLoad.h"
 #include "Safety/McpSafeOperationsWorldDelete.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpSafeOperations
 {
@@ -49,7 +50,7 @@ inline bool SwitchAwayFromFolderWorldsIfNeeded(const FString& FolderPath, const 
     FString CurrentWorldPath;
     if (GEditor)
     {
-        if (UWorld* CurrentEditorWorld = GEditor->GetEditorWorldContext().World())
+        if (UWorld* CurrentEditorWorld = McpHandlerUtils::GetEditorWorldUnheld())
         {
             CurrentWorldPath = CurrentEditorWorld->GetOutermost()->GetName();
             bCurrentWorldInFolder = CurrentWorldPath.StartsWith(FolderPath, ESearchCase::IgnoreCase);
@@ -84,7 +85,7 @@ inline bool SwitchAwayFromFolderWorldsIfNeeded(const FString& FolderPath, const 
 
     McpSafePostDeleteGC();
 
-    UWorld* CurrentEditorWorld = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+    UWorld* CurrentEditorWorld = McpHandlerUtils::GetEditorWorldUnheld();
     const FString SafeWorldPackage = CurrentEditorWorld
         ? CurrentEditorWorld->GetOutermost()->GetName()
         : FString();

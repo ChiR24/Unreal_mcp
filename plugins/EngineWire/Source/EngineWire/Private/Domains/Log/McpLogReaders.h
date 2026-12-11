@@ -1,0 +1,73 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Foundation/McpCapabilityPrincipal.h"
+
+// Who may read a line of the editor's log. A line belongs to the caller whose request logged it: the request the game
+// thread served when it was logged (CallerNow), none for a line logged outside every request (the engine's own ticks, a
+// Play session, another thread). A caller held to paths reads only its own lines, and of those only one that names no
+// content outside its paths: the log records every caller's work, so read whole it told Team A what Team B opened,
+// compiled and saved, by path and by bare name. A caller that is not held to paths reads every line. read_log, the live
+// log a subscriber is sent, the warnings a reply carries and the count a `logged` expectation reads all ask here; the
+// records of the whole editor no request owns (RefuseWholeEditorRecord) are refused a caller held to paths.
+namespace McpLogReaders
+{
+// The caller a line logged now belongs to (McpCapabilityPrincipal::CallOwner), "" outside every request. Any thread: off
+// the game thread no request is served.
+FString CallerNow();
+
+// Whether Viewer may read a line Caller logged, before the line is shown: cheap, so a reader asks it under its lock.
+bool Owns(const FMcpCapabilityPrincipal& Viewer, const FString& Caller);
+
+// The packages Line names by a bare name, for a reader held to paths to judge with the line: the judge reads rooted paths,
+// and the engine names a world, an asset or a class by its short name ("UWorld::CleanupWorld for L_TeamB", logged in Team
+// A's own request when its level replaced Team B's). Each word that names an object at the top of a package in memory
+// (an asset, a world) adds that package's path, space-separated. NamesUnread when they cannot be looked up (a package
+// save or garbage collection running, or an engine with no lookup by short name), so no caller held to paths is shown
+// the line. Game thread: the names must be in memory to be looked up, so it is asked while the line is logged.
+FString NamedPackages(const FString& Line);
+extern const TCHAR* const NamesUnread;
+
+// NamedPackages when the request being served is held to paths (a line it logs, a line it reads), "" otherwise: only
+// such a caller's reading needs them.
+FString NamedNow(const FString& Line);
+
+// Whether Viewer may read Shown, a line it owns as a reply shows it (redacted), with Named, the packages it names by a
+// bare name (NamedNow when it was logged): no content outside its paths is named in either. Game thread.
+bool MayShow(const FMcpCapabilityPrincipal& Viewer, const FString& Shown, const FString& Named = FString());
+
+// Both for the request being served; with none (a ticker's work), every line is read.
+bool ActiveOwns(const FString& Caller);
+bool ActiveMayShow(const FString& Shown, const FString& Named = FString());
+
+// The log read as RequestId's caller by work that answers it outside its brackets (a ticker stepping the game): its
+// warnings and counts are held to that caller as the request's own reply is. Keeps the request being served when
+// RequestId has no caller on record.
+struct FReadAs
+{
+	explicit FReadAs(const FString& RequestId);
+	FMcpCapabilityPrincipal Caller;
+	bool bKnown;
+	McpCapabilityPrincipal::FActiveRequestScope Scope;
+};
+
+// The text filter read_log takes: "LoadMap|Bringing World" holds alternatives, and a line matches when any one does
+// (case ignored).
+TArray<FString> SplitAlternatives(const FString& Contains);
+bool ContainsAny(const FString& Text, const TArray<FString>& Alternatives);
+
+// The candidates (newest first, matched raw) as a reply shows them to the request being served: redacted, a diagnostic's
+// file name kept; oldest first, at most MaxLines. Callers holds the caller that logged each candidate (empty for a file's
+// lines, which only a caller not held to paths reads), and Named what each names by a bare name (its NamedNow). A line
+// the request may not read is neither shown nor counted, and
+// a filtered one counts only when the filter is in what is shown: a guess that hit only text the reply hides (a host
+// path) still counted, so the count told it apart. Called outside the history's lock: the redactor asks the engine for
+// its content mounts.
+TArray<FString> ShowMatches(const TArray<FString>& Candidates, const TArray<FString>& Callers, const TArray<FString>& Named,
+                            const TArray<FString>& Alternatives, int32 MaxLines, int32& OutMatched);
+
+// True, with OutWhy, when the request being served is held to paths: What, a subject and its verb ("UnrealBuildTool's log
+// records", "Crash reports record"), is a record of the whole editor, every caller's work and every path's, so none of
+// it lies under the caller's paths.
+bool RefuseWholeEditorRecord(const FString& What, FString& OutWhy);
+} // namespace McpLogReaders

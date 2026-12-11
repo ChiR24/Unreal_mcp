@@ -7,6 +7,7 @@
 #include "Core/Subsystem/EngineWireSubsystemResponseSanitization.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Domains/Log/McpLogHistory.h"
+#include "Domains/Log/McpLogReaders.h"
 
 #include "Dom/JsonObject.h"
 #include "HAL/PlatformProcess.h"
@@ -26,6 +27,11 @@ public:
         : Subsystem(InSubsystem)
     {
     }
+
+    // Called on the thread that logged, as the history is: a device the engine buffers is given a worker thread's line
+    // later, on the game thread, inside whatever request runs then, and the line would be read as that request's.
+    bool CanBeUsedOnAnyThread() const override { return true; }
+    bool CanBeUsedOnMultipleThreads() const override { return true; }
 
     virtual void Serialize(const TCHAR* V, ELogVerbosity::Type Verbosity, const FName& Category) override
     {
@@ -80,8 +86,11 @@ public:
         // dismount logs under it), so it never asks the engine which content mounts are registered.
         const FString Message =
             EngineWireSubsystemResponse::SanitizeEngineErrorForResponse(FString(V), /*bNameMounts=*/false).Left(2048);
+        // Whose request logged it, and what it names by a bare name, are known only now, on the thread that logged it:
+        // the subscribers it goes to are chosen on the game thread by what each may read (McpLogReaders).
         AsyncTask(ENamedThreads::GameThread,
-            [WeakSubsystem = Subsystem, CategoryStr, VerbosityString, Message]()
+            [WeakSubsystem = Subsystem, CategoryStr, VerbosityString, Message, Caller = McpLogReaders::CallerNow(),
+             Named = McpLogReaders::NamedNow(FString(V))]()
         {
             if (UEngineWireSubsystem* StrongSubsystem = WeakSubsystem.Get())
             {
@@ -95,7 +104,10 @@ public:
                 Event->SetStringField(TEXT("event"), TEXT("log"));
                 Event->SetObjectField(TEXT("payload"), Payload);
 
-                StrongSubsystem->BroadcastAutomationEvent(Event);
+                StrongSubsystem->BroadcastAutomationEvent(Event, [&Caller, &Message, &Named](const FMcpCapabilityPrincipal& Viewer)
+                {
+                    return McpLogReaders::Owns(Viewer, Caller) && McpLogReaders::MayShow(Viewer, Message, Named);
+                });
             }
         });
     }
@@ -174,7 +186,9 @@ bool UEngineWireSubsystem::HandleLogAction(
             ConnectionManager->SetLogSubscription(RequestingSocket, true);
         }
         SendLogSubscriptionResponse(TEXT("subscribe"), true, bWasAlreadySubscribed,
-            TEXT("Subscribed to editor logs."));
+            McpCapabilityPrincipal::ActiveRequestIsPathRestricted()
+                ? TEXT("Subscribed to editor logs: a caller held to paths is sent the lines its own requests log.")
+                : TEXT("Subscribed to editor logs."));
 
         if (!LogCaptureDevice.IsValid())
         {
@@ -244,6 +258,16 @@ bool UEngineWireSubsystem::HandleLogAction(
             SendAutomationError(RequestingSocket, RequestId,
                 FString::Printf(TEXT("category and minVerbosity only filter the editor log; with source %s use filter (text, | for alternatives) instead."), *Source),
                 TEXT("INVALID_ARGUMENT"));
+            return true;
+        }
+        // A log file was written by no request of this editor run: it is the whole editor's (McpLogReaders).
+        const TCHAR* Record = Source == TEXT("previous") ? TEXT("The log of an earlier editor run records")
+            : Source == TEXT("build") ? TEXT("UnrealBuildTool's log records")
+            : Source == TEXT("livecoding") ? TEXT("Live Coding's log records") : nullptr;
+        FString Refusal;
+        if (Record && McpLogReaders::RefuseWholeEditorRecord(Record, Refusal))
+        {
+            SendAutomationError(RequestingSocket, RequestId, Refusal, TEXT("PATH_NOT_PERMITTED"));
             return true;
         }
         if (Source == TEXT("previous") && FilePath.IsEmpty())

@@ -34,8 +34,8 @@ AActor* FindTakeRecorderActor(const FString& Name)
 {
     if (!GEditor || Name.IsEmpty()) return nullptr;
     TArray<UWorld*> Worlds;
-    Worlds.Add(GEditor->GetEditorWorldContext().World());
-    if (GEditor->PlayWorld) Worlds.AddUnique(GEditor->PlayWorld);
+    Worlds.Add(McpHandlerUtils::GetEditorWorld());
+    if (UWorld* Play = McpHandlerUtils::GetPlayWorld()) Worlds.AddUnique(Play);
 
     for (UWorld* World : Worlds)
     {

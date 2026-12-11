@@ -185,7 +185,7 @@ TArray<FBinding> GatherBindings(ILiveLinkClient& Client, UWorld& World, const AA
 bool HandleVerifyLiveLink(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
 	ILiveLinkClient* LiveLink = Client();
-	UWorld* World = GEditor ? (GEditor->PlayWorld ? GEditor->PlayWorld.Get() : GEditor->GetEditorWorldContext().World()) : nullptr;
+	UWorld* World = GEditor ? (McpHandlerUtils::IsPlaySessionRunning() ? McpHandlerUtils::GetPlayWorld() : McpHandlerUtils::GetEditorWorld()) : nullptr;
 	if (!LiveLink || !World)
 	{
 		Bridge.SendAutomationError(Socket, RequestId, TEXT("The Live Link client is not running."), TEXT("LIVELINK_NOT_BUILT"));

@@ -64,7 +64,7 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
         Bridge.SendAutomationError(Socket, RequestId, Message, Code);
         return true;
     };
-    UWorld* World = GEditor ? GEditor->PlayWorld.Get() : nullptr;
+    UWorld* World = McpHandlerUtils::GetPlayWorld();
     const FString Op = GetJsonStringField(Payload, TEXT("op"));
     if (!World || !McpPlaySession::StartedByMcp(World))
     {
@@ -142,7 +142,7 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
     TWeakPtr<FSession> WeakSession = GSession;
     FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([WeakBridge, WeakSession, Until, Since, Hold, RequestId, Socket](float) {
         TSharedPtr<FSession> Live = WeakSession.Pin();
-        UWorld* Now = GEditor ? GEditor->PlayWorld.Get() : nullptr;
+        UWorld* Now = McpHandlerUtils::GetPlayWorld();
         FString Stop;
         if (Live && WeakBridge.IsValid() && Step(*Live, Now, Until, Stop))
         {

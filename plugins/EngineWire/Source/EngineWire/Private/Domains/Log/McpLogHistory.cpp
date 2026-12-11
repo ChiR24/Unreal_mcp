@@ -1,7 +1,7 @@
 #include "Domains/Log/McpLogHistory.h"
 
-#include "Algo/Reverse.h"
 #include "Core/Subsystem/EngineWireSubsystemResponseSanitization.h"
+#include "Domains/Log/McpLogReaders.h"
 #include "Domains/Log/McpScriptErrors.h"
 #include "CoreGlobals.h"
 #include "HAL/FileManager.h"
@@ -48,14 +48,28 @@ int32 FMcpLogHistory::RepeatsSince(const FLine& Line, double SinceSeconds)
 
 int32 FMcpLogHistory::CountSince(double SinceSeconds, const FString& Contains, bool& bOutEvicted) const
 {
-    FScopeLock Lock(&Mutex);
-    int32 Total = 0;
-    const int32 Count = Lines.Num();
-    // Full and its oldest line after the moment: lines of the window were pushed out.
-    bOutEvicted = Count == Capacity && Lines[Head % Count].Seconds > SinceSeconds;
-    for (const FLine& Line : Lines)
+    // Only the lines the request being served may read are counted (McpLogReaders): a count of another team's lines
+    // holding a name told whether it was logged.
+    TArray<TTuple<FString, int32, FString>> Counted;
     {
-        Total += Line.Message.Contains(Contains, ESearchCase::CaseSensitive) ? RepeatsSince(Line, SinceSeconds) : 0;
+        FScopeLock Lock(&Mutex);
+        const int32 Count = Lines.Num();
+        // Full and its oldest line after the moment: lines of the window were pushed out.
+        bOutEvicted = Count == Capacity && Lines[Head % Count].Seconds > SinceSeconds;
+        for (const FLine& Line : Lines)
+        {
+            const int32 Repeats = Line.Message.Contains(Contains, ESearchCase::CaseSensitive) ? RepeatsSince(Line, SinceSeconds) : 0;
+            if (Repeats > 0 && McpLogReaders::ActiveOwns(Line.Caller))
+            {
+                Counted.Emplace(Line.Message, Repeats, Line.Named);
+            }
+        }
+    }
+    int32 Total = 0;
+    for (const TTuple<FString, int32, FString>& Each : Counted) // judged outside the lock: the redactor asks for content mounts
+    {
+        const FString Shown = EngineWireSubsystemResponse::SanitizeEngineErrorForResponse(Each.Get<0>());
+        Total += McpLogReaders::ActiveMayShow(Shown, Each.Get<2>()) ? Each.Get<1>() : 0;
     }
     return Total;
 }
@@ -69,7 +83,9 @@ TArray<FString> FMcpLogHistory::WarningsSince(double SinceSeconds, int32 MaxDist
     TArray<FString> Result = FMcpScriptErrors::Get().LinesSince(SinceSeconds, ScriptMessages);
     // A Raise Script Error with an empty message is in every line, so it left out every warning of the window.
     ScriptMessages.RemoveAll([](const FString& Text) { return Text.TrimStartAndEnd().IsEmpty(); });
-    TArray<TPair<FString, int32>> Logged; // a line and how many times it came
+    // Each names the Blueprint that raised it: a caller held to paths is told only of its own.
+    Result.RemoveAll([](const FString& Line) { return !McpLogReaders::ActiveMayShow(Line, McpLogReaders::NamedNow(Line)); });
+    TArray<TTuple<FString, int32, FString>> Logged; // a line, how many times it came, what it names by a bare name
     {
         FScopeLock Lock(&Mutex);
         const int32 Count = Lines.Num();
@@ -77,11 +93,12 @@ TArray<FString> FMcpLogHistory::WarningsSince(double SinceSeconds, int32 MaxDist
         for (int32 Offset = 0; Offset < Count; ++Offset)
         {
             const FLine& Line = Lines[(Head + Offset) % Count];
-            if (Line.LastSeconds >= SinceSeconds && Line.Verbosity != ELogVerbosity::NoLogging &&
+            if (Line.LastSeconds >= SinceSeconds && Line.Verbosity != ELogVerbosity::NoLogging && McpLogReaders::ActiveOwns(Line.Caller) &&
                 Line.Verbosity <= ELogVerbosity::Warning && Line.Category != OwnCategory &&
                 !ScriptMessages.ContainsByPredicate([&Line](const FString& Text) { return Line.Message.Contains(Text); }))
             {
-                Logged.Emplace(FString::Printf(TEXT("%s: %s"), *Line.Category.ToString(), *Line.Message.TrimStartAndEnd()), RepeatsSince(Line, SinceSeconds));
+                Logged.Emplace(FString::Printf(TEXT("%s: %s"), *Line.Category.ToString(), *Line.Message.TrimStartAndEnd()),
+                               RepeatsSince(Line, SinceSeconds), Line.Named);
             }
         }
     }
@@ -89,18 +106,22 @@ TArray<FString> FMcpLogHistory::WarningsSince(double SinceSeconds, int32 MaxDist
     TArray<FString> Messages;
     TArray<int32> Counts;
     int32 Unlisted = 0;
-    for (const TPair<FString, int32>& Raw : Logged)
+    for (const TTuple<FString, int32, FString>& Raw : Logged)
     {
-        const FString Text = EngineWireSubsystemResponse::SanitizeEngineErrorForResponse(Raw.Key);
+        const FString Text = EngineWireSubsystemResponse::SanitizeEngineErrorForResponse(Raw.Get<0>());
+        if (!McpLogReaders::ActiveMayShow(Text, Raw.Get<2>()))
+        {
+            continue;
+        }
         const int32 Index = Messages.Find(Text);
         if (Index != INDEX_NONE)
         {
-            Counts[Index] += Raw.Value;
+            Counts[Index] += Raw.Get<1>();
         }
         else if (Messages.Num() < MaxDistinct)
         {
             Messages.Add(Text);
-            Counts.Add(Raw.Value);
+            Counts.Add(Raw.Get<1>());
         }
         else
         {
@@ -137,6 +158,8 @@ void FMcpLogHistory::Serialize(const TCHAR* V, ELogVerbosity::Type Verbosity, co
     Line.Category = Category;
     Line.Verbosity = static_cast<ELogVerbosity::Type>(Verbosity & ELogVerbosity::VerbosityMask);
     Line.Message = FString(V).Left(1024);
+    Line.Caller = McpLogReaders::CallerNow();
+    Line.Named = McpLogReaders::NamedNow(Line.Message); // before the lock: it asks the engine for objects by name
 
     FScopeLock Lock(&Mutex);
     // A line logged every frame (an Accessed None in Tick) is counted on its recent copy: 660 of them in seconds pushed
@@ -145,7 +168,7 @@ void FMcpLogHistory::Serialize(const TCHAR* V, ELogVerbosity::Type Verbosity, co
     for (int32 Offset = 1; Offset <= FMath::Min(Count, RepeatScan); ++Offset)
     {
         FLine& Recent = Lines[(Head - Offset + Count) % Count];
-        if (Recent.Category == Line.Category && Recent.Verbosity == Line.Verbosity &&
+        if (Recent.Category == Line.Category && Recent.Verbosity == Line.Verbosity && Recent.Caller == Line.Caller && Recent.Named == Line.Named &&
             Line.Seconds - Recent.Seconds <= RepeatWindowSeconds && Recent.Message.Equals(Line.Message, ESearchCase::CaseSensitive))
         {
             ++Recent.Repeats;
@@ -162,66 +185,13 @@ void FMcpLogHistory::Serialize(const TCHAR* V, ELogVerbosity::Type Verbosity, co
     Head = (Head + 1) % Capacity;
 }
 
-namespace
-{
-// "LoadMap|Bringing World" is how a grep user spells "either". Read as one
-// literal it matched nothing and answered "Read 0 of 0" with no hint why, so
-// '|' separates alternatives and a line matches when any one of them does.
-TArray<FString> SplitAlternatives(const FString& Contains)
-{
-    TArray<FString> Parts;
-    Contains.ParseIntoArray(Parts, TEXT("|"), /*InCullEmpty=*/true);
-    TArray<FString> Out; // each once: a filter repeating one word searched every line for it each time
-    for (FString& Each : Parts)
-    {
-        Out.AddUnique(Parts.Num() > 1 ? Each.TrimStartAndEnd() : Each);
-    }
-    return Out;
-}
-
-bool ContainsAny(const FString& Text, const TArray<FString>& Alternatives)
-{
-    for (const FString& Each : Alternatives)
-    {
-        if (Text.Contains(Each, ESearchCase::IgnoreCase))
-        {
-            return true;
-        }
-    }
-    return false;
-}
-
-// The candidates (newest first, matched raw) as a reply shows them: redacted, a diagnostic's file name kept; oldest
-// first, at most MaxLines. A filtered one counts only when the filter is in what is shown: a guess that hit only text
-// the reply hides (a host path) still counted, so the count told it apart. Called outside the history's lock: the
-// redactor asks the engine for its content mounts.
-TArray<FString> ShowMatches(const TArray<FString>& Candidates, const TArray<FString>& Alternatives, int32 MaxLines,
-                            int32& OutMatched)
-{
-    TArray<FString> Out;
-    OutMatched = 0;
-    for (const FString& Raw : Candidates)
-    {
-        const FString Shown = Alternatives.Num() > 0 || Out.Num() < MaxLines
-            ? EngineWireSubsystemResponse::SanitizeEngineErrorForResponse(FMcpLogHistory::KeepDiagnosticFileName(Raw))
-            : FString();
-        const bool bMatch = Alternatives.Num() == 0 || ContainsAny(Shown, Alternatives);
-        OutMatched += bMatch ? 1 : 0;
-        if (bMatch && Out.Num() < MaxLines)
-        {
-            Out.Add(Shown);
-        }
-    }
-    Algo::Reverse(Out);
-    return Out;
-}
-}
-
 TArray<FString> FMcpLogHistory::Read(int32 MaxLines, const FString& Contains, const FString& Category,
                                      ELogVerbosity::Type MinVerbosity, int32& OutMatched) const
 {
-    const TArray<FString> Alternatives = SplitAlternatives(Contains);
+    const TArray<FString> Alternatives = McpLogReaders::SplitAlternatives(Contains);
     TArray<FString> Candidates;
+    TArray<FString> Callers;
+    TArray<FString> Named;
     {
         FScopeLock Lock(&Mutex);
         const int32 Count = Lines.Num();
@@ -234,17 +204,19 @@ TArray<FString> FMcpLogHistory::Read(int32 MaxLines, const FString& Contains, co
                 (!Category.IsEmpty() && !Line.Category.ToString().Equals(Category, ESearchCase::IgnoreCase)) ||
                 // The text filter also matches the category, so "LiveCoding" finds
                 // LogLiveCoding lines whose message spells it "Live Coding".
-                (Alternatives.Num() > 0 && !ContainsAny(Line.Message, Alternatives) &&
-                 !ContainsAny(Line.Category.ToString(), Alternatives)))
+                (Alternatives.Num() > 0 && !McpLogReaders::ContainsAny(Line.Message, Alternatives) &&
+                 !McpLogReaders::ContainsAny(Line.Category.ToString(), Alternatives)))
             {
                 continue;
             }
             Candidates.Add(FString::Printf(TEXT("[%.3f] %s: %s: %s"), Line.Seconds, *Line.Category.ToString(),
                                            ToString(Line.Verbosity), *Line.Message) +
                            (Line.Repeats > 1 ? FString::Printf(TEXT(" (%dx, last at %.3f)"), Line.Repeats, Line.LastSeconds) : FString()));
+            Callers.Add(Line.Caller);
+            Named.Add(Line.Named);
         }
     }
-    return ShowMatches(Candidates, Alternatives, MaxLines, OutMatched);
+    return McpLogReaders::ShowMatches(Candidates, Callers, Named, Alternatives, MaxLines, OutMatched);
 }
 
 TArray<FString> FMcpLogHistory::ReadFileTail(const FString& Path, int32 MaxLines, const FString& Contains,
@@ -254,16 +226,17 @@ TArray<FString> FMcpLogHistory::ReadFileTail(const FString& Path, int32 MaxLines
     FFileHelper::LoadFileToString(Text, *Path, FFileHelper::EHashOptions::None, FILEREAD_AllowWrite);
     TArray<FString> All;
     Text.ParseIntoArrayLines(All);
-    const TArray<FString> Alternatives = SplitAlternatives(Contains);
+    const TArray<FString> Alternatives = McpLogReaders::SplitAlternatives(Contains);
     TArray<FString> Candidates;
     for (int32 Index = All.Num() - 1; Index >= 0; --Index)
     {
-        if (Alternatives.Num() == 0 || ContainsAny(All[Index], Alternatives))
+        if (Alternatives.Num() == 0 || McpLogReaders::ContainsAny(All[Index], Alternatives))
         {
             Candidates.Add(MoveTemp(All[Index]));
         }
     }
-    return ShowMatches(Candidates, Alternatives, MaxLines, OutMatched);
+    // A file's lines were logged by no request here: only a caller not held to paths reads them.
+    return McpLogReaders::ShowMatches(Candidates, TArray<FString>(), TArray<FString>(), Alternatives, MaxLines, OutMatched);
 }
 
 FString FMcpLogHistory::KeepDiagnosticFileName(const FString& Line)

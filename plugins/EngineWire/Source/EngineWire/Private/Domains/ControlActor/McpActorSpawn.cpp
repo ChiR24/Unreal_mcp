@@ -175,7 +175,7 @@ bool UEngineWireSubsystem::HandleControlActorSpawn(
   SpawnParams.SpawnCollisionHandlingOverride =
       ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
   SpawnParams.ObjectFlags |= RF_Transactional;
-  if (!GEditor->PlayWorld) {
+  if (!McpHandlerUtils::IsPlaySessionRunning()) {
     SpawnParams.OverrideLevel = TargetWorld->GetCurrentLevel();
     TargetWorld->Modify();
   }
@@ -184,7 +184,7 @@ bool UEngineWireSubsystem::HandleControlActorSpawn(
   // BeginPlay before the batch set them, so BeginPlay saw the class defaults (a projectile spawned with its launch
   // velocity never moved); construction waits for them there. The batch sets them again after, reporting each one.
   const TSharedPtr<FJsonObject> *Variables = nullptr;
-  SpawnParams.bDeferConstruction = GEditor->PlayWorld && Payload->TryGetObjectField(TEXT("variables"), Variables) &&
+  SpawnParams.bDeferConstruction = McpHandlerUtils::IsPlaySessionRunning() && Payload->TryGetObjectField(TEXT("variables"), Variables) &&
                                    Variables && Variables->IsValid() && (*Variables)->Values.Num() > 0;
   bool bSpawnStarted = false;
   Spawned = McpSpawnActorNoting(TargetWorld, ResolvedClass, Location, Rotation, SpawnParams, bSpawnStarted);

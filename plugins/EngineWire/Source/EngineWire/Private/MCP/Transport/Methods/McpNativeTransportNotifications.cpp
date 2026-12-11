@@ -44,7 +44,7 @@ bool FMcpNativeTransport::HasLogEventSubscribers() const
 }
 
 int32 FMcpNativeTransport::BroadcastLogEventNotification(
-	const TSharedPtr<FJsonObject>& Params)
+	const TSharedPtr<FJsonObject>& Params, TFunctionRef<bool(const FMcpCapabilityPrincipal&)> MayRead)
 {
 	if (!IsLogAutomationEvent(Params))
 	{
@@ -55,6 +55,14 @@ int32 FMcpNativeTransport::BroadcastLogEventNotification(
 	{
 		FScopeLock Lock(&LogEventSubscriptionsMutex);
 		SubscribedSessions = LogEventSubscribedSessions;
+	}
+	// Each session is sent only what its own principal may read (outside the lock: the principal is looked up).
+	for (auto It = SubscribedSessions.CreateIterator(); It; ++It)
+	{
+		if (!MayRead(GetSessionPrincipal(*It)))
+		{
+			It.RemoveCurrent();
+		}
 	}
 	if (SubscribedSessions.IsEmpty())
 	{

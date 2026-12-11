@@ -163,7 +163,7 @@ TSharedPtr<FJsonObject> ArmJson(const FArm& Arm)
 
 bool HandleTuneGameplayCamera(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
-	UWorld* World = GEditor ? GEditor->PlayWorld.Get() : nullptr;
+	UWorld* World = McpHandlerUtils::GetPlayWorld();
 	APlayerController* Player = World ? World->GetFirstPlayerController() : nullptr;
 	APawn* Pawn = Player ? Player->GetPawn() : nullptr;
 	if (!Pawn)

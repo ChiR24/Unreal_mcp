@@ -112,10 +112,8 @@ bool HandleInspectEditorFocusAction(UEngineWireSubsystem &Bridge, const FString 
     }
 
     TArray<TSharedPtr<FJsonValue>> Actors;
-    if (GEditor->GetSelectedActors())
     {
-        TArray<AActor *> Selected;
-        GEditor->GetSelectedActors()->GetSelectedObjects(Selected);
+        const TArray<AActor *> Selected = McpHandlerUtils::GetSelectedActors();
         for (const AActor *Actor : Selected)
         {
             if (Actor && Actors.Num() < 50 && McpCapabilityPrincipal::ActiveRequestPermitsObject(Actor))

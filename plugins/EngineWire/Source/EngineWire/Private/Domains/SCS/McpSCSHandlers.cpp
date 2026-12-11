@@ -101,7 +101,8 @@ TSharedPtr<FJsonObject> SCSFail(TSharedPtr<FJsonObject> Result, const FString &E
 UBlueprint *LoadScsBlueprint(const FString &BlueprintPath, const TSharedPtr<FJsonObject> &Result, bool bRequireScs) {
   // Every SCS edit compiles the Blueprint, which during Play can take the editor down: only add refused it.
   bool bPlaying = GEditor->IsPlaySessionInProgress();
-  for (const FWorldContext &Context : GEngine->GetWorldContexts()) {
+  for (const FWorldContext* ContextHeld : McpHandlerUtils::GetEngineWorldContexts()) {
+    const FWorldContext& Context = *ContextHeld;
     bPlaying = bPlaying || Context.WorldType == EWorldType::PIE || Context.WorldType == EWorldType::Game;
   }
   if (bPlaying) {
