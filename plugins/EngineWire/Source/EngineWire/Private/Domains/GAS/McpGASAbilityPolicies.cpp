@@ -17,10 +17,11 @@ namespace
 // on the default object's protected Property through reflection, committed with a read-back. What names the policy in
 // the replies; Allowed lists the values an unknown one is refused with. A class without the property, or a value the
 // recompiled class lost, answered "<What> set" all the same; an unknown value became the default while the caller's
-// was echoed back as applied.
+// was echoed back as applied. A value that parses to the enumerator named Refused is refused with RefusedWhy before
+// anything is written, however the caller spelled it.
 template <typename TEnum>
 bool SetAbilityPolicy(const FGASRequestContext& Context, const TCHAR* Field, const TCHAR* Default, const TCHAR* Property,
-                      const TCHAR* What, const TCHAR* Allowed)
+                      const TCHAR* What, const TCHAR* Allowed, const TCHAR* Refused = nullptr, const TCHAR* RefusedWhy = nullptr)
 {
     if (!RequireGASBlueprintPath(Context))
     {
@@ -32,6 +33,11 @@ bool SetAbilityPolicy(const FGASRequestContext& Context, const TCHAR* Field, con
     {
         Context.Subsystem->SendAutomationError(Context.RequestingSocket, Context.RequestId,
             FString::Printf(TEXT("Unknown %s '%s'; use %s."), Field, *Policy, Allowed), TEXT("INVALID_ARGUMENT"));
+        return true;
+    }
+    if (Refused && McpEnumName(Value) == Refused)
+    {
+        Context.Subsystem->SendAutomationError(Context.RequestingSocket, Context.RequestId, RefusedWhy, TEXT("INVALID_ARGUMENT"));
         return true;
     }
     UBlueprint* Blueprint = nullptr;
@@ -92,23 +98,17 @@ bool HandleGASAbilityPolicies(const FGASRequestContext& Context, const FString& 
     }
     if (SubAction == TEXT("set_instancing_policy"))
     {
-        // NonInstanced is deprecated on newer engines: matched by name, so the deprecated enumerator is never named in code.
-        // Where the engine refuses it, it is refused here before anything is written: it used to be set, fail the
-        // compile and stay in the open Blueprint.
+        // NonInstanced is deprecated on newer engines: matched by its parsed name, so the deprecated enumerator is never
+        // named in code. Where the engine refuses it, it is refused before anything is written: it used to be set, fail
+        // the compile and stay in the open Blueprint.
         const bool bNonInstanced = EngineTakesNonInstanced();
-        if (!bNonInstanced &&
-            GetJsonStringField(Context.Payload, TEXT("instancingPolicy"), TEXT("")).Equals(TEXT("NonInstanced"), ESearchCase::IgnoreCase))
-        {
-            Context.Subsystem->SendAutomationError(Context.RequestingSocket, Context.RequestId,
-                TEXT("NonInstanced is deprecated on this engine (UE 5.5 and later): an ability that uses it does not compile unless "
-                     "AbilitySystem.Fix.AllowNonInstancedAbilities is on. Use InstancedPerActor (one instance per actor, the "
-                     "closest) or InstancedPerExecution. Nothing was changed."),
-                TEXT("INVALID_ARGUMENT"));
-            return true;
-        }
         return SetAbilityPolicy<EGameplayAbilityInstancingPolicy::Type>(Context, TEXT("instancingPolicy"), TEXT("InstancedPerActor"),
             TEXT("InstancingPolicy"), TEXT("Instancing policy"),
-            bNonInstanced ? TEXT("NonInstanced, InstancedPerActor or InstancedPerExecution") : TEXT("InstancedPerActor or InstancedPerExecution"));
+            bNonInstanced ? TEXT("NonInstanced, InstancedPerActor or InstancedPerExecution") : TEXT("InstancedPerActor or InstancedPerExecution"),
+            bNonInstanced ? nullptr : TEXT("NonInstanced"),
+            TEXT("NonInstanced is deprecated on this engine (UE 5.5 and later): an ability that uses it does not compile unless "
+                 "AbilitySystem.Fix.AllowNonInstancedAbilities is on. Use InstancedPerActor (one instance per actor, the "
+                 "closest) or InstancedPerExecution. Nothing was changed."));
     }
     return false;
 }
