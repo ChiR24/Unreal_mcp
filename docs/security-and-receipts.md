@@ -299,6 +299,27 @@ answered as having no world, viewport or Play session (`NO_WORLD`,
 `PIE_NOT_RUNNING` and the like) becomes `PATH_NOT_PERMITTED`, while any other
 failure keeps its own code; a success says it in its `warnings`.
 
+Within a level the caller is given, each actor is judged by its own level's
+map: another team's streamed sublevel or Level Instance keeps its actors out of
+the actor list, the selection, `get_scene_stats` and `get_performance_stats`.
+A preview world (an asset editor's, the Blueprint editor's, a thumbnail's) is
+never given to such a caller and is never given as the reason a call failed,
+so an SCS edit or a call made while an asset editor is open is answered as for
+any other caller. A `game_viewport` screenshot captures only a running game the
+caller is given, never the engine's game viewport in its place. An edit made in
+the editor (making a cloth, flesh, groom binding, Geometry Collection, sim
+cache or replay, opening a USD stage) answers `PIE_ACTIVE` only while Play
+runs; one that only makes assets runs while another team's level is open, and
+one that places actors in the level answers `NO_WORLD` for want of one.
+Clearing or replacing the selection (`focus_actor`, `set_selected_actors` with
+replace, a swarm rollback's paste) leaves another team's selected actors
+selected. `get_editor_focus` lists, counts and names only the open asset and
+Blueprint editors whose asset lies inside the prefixes.
+`ensure_single_sky_light` counts every sky light in the level, since their
+light adds up, but names and keeps only the caller's, and refuses
+(`PATH_NOT_PERMITTED`) to change the level's one sky light when it lies
+outside.
+
 The editor's log is held the same way (`McpLogReaders`). Each line keeps whose
 request logged it, and a line no request logged belongs to no caller. A
 path-restricted caller reads only the lines its own requests logged that name

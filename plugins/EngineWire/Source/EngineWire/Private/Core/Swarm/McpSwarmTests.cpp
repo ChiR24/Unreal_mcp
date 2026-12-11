@@ -6,7 +6,6 @@
 #include "Components/StaticMeshComponent.h"
 #include "Core/Swarm/McpLeases.h"
 #include "Editor.h"
-#include "Engine/Selection.h"
 #include "Engine/StaticMeshActor.h"
 #include "Misc/AutomationTest.h"
 #include "Serialization/JsonReader.h"
@@ -75,10 +74,11 @@ bool FMcpSwarmValuesTest::RunTest(const FString&)
 	const FString Copy = McpSwarm::CopyText(*Actor);
 	TestTrue(TEXT("copy text holds the actor"), Copy.Contains(TEXT("Begin Actor")));
 	World->EditorDestroyActor(Actor, true);
-	TestEqual(TEXT("paste brings one actor back"), McpSwarm::Paste(Copy), 1);
-	for (FSelectionIterator It(GEditor->GetSelectedActorIterator()); It; ++It)
+	const TArray<AActor*> Pasted = McpSwarm::Paste(Copy);
+	TestEqual(TEXT("paste brings one actor back"), Pasted.Num(), 1);
+	for (AActor* Each : Pasted)
 	{
-		World->EditorDestroyActor(CastChecked<AActor>(*It), true);
+		World->EditorDestroyActor(Each, true);
 	}
 	return true;
 }

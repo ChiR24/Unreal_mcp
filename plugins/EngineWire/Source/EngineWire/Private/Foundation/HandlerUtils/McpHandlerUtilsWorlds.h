@@ -9,16 +9,19 @@ class UWorld;
 struct FWorldContext;
 
 // The worlds a handler works in, as the caller of the request running now may see them. A caller held to path prefixes
-// sees the level open in the editor, the game Play In Editor runs (judged by the map it was copied from), an actor
-// selection or a level viewport only when that world's map lies inside its prefixes: the level is content too, and
-// another team's open level is theirs. A world withheld reads as absent, as content outside the prefixes does for the
-// shared resolvers, and is counted, so the reply funnel can say why (McpWriteBarrier). Any other caller, a call outside
+// sees the level open in the editor, the game Play In Editor runs (judged by the map it was copied from) or a level
+// viewport only when that world's map lies inside its prefixes, and an actor only when its own level's map does too: the
+// level is content, and another team's open level, streamed sublevel or Level Instance is theirs. A world withheld reads
+// as absent, as content outside the prefixes does for the shared resolvers; the level open in the editor and a game
+// copied from one are also counted, so the reply funnel can say why (McpWriteBarrier). Any other caller, a call outside
 // a request, and work the editor does by itself get every world as it is. Handlers reach the editor's worlds through
 // these only (the plugin contract test holds the sources to that).
 namespace McpHandlerUtils
 {
 // World as the active request's caller may use it: null when that caller is path-restricted and World's map lies
-// outside its prefixes (an unsaved level, a preview or a transient world included), else World.
+// outside its prefixes (an unsaved level, a preview or a transient world included), else World. Only a level withheld
+// (an editor, Play In Editor or game world) is counted: a preview (an asset editor's, the Blueprint editor's, a
+// thumbnail's) lives in /Engine/Transient whoever's asset it shows, and is withheld without a word, as other content is.
 ENGINEWIRE_API UWorld* HeldWorld(UWorld* World);
 
 // Whether the editor's own windows (their widgets, their text, a picture of them) are kept from the active request's
@@ -54,12 +57,24 @@ ENGINEWIRE_API UWorld* GetPlayOrEditorWorld();
 // The engine's world contexts (editor, Play In Editor, game, preview), those whose world is withheld left out.
 ENGINEWIRE_API TArray<const FWorldContext*> GetEngineWorldContexts();
 
-// The editor world's actors as UEditorActorSubsystem::GetAllLevelActors lists them (no templates, no transient actors,
-// none while Play In Editor runs); none when the editor world is withheld.
+// The editor world's actors this caller may see, as UEditorActorSubsystem::GetAllLevelActors lists them (no templates,
+// no transient actors, none while Play In Editor runs): none when the editor world is withheld, and each judged by its
+// own level, so another team's sublevel or Level Instance in the caller's level is left out.
 ENGINEWIRE_API TArray<AActor*> GetAllLevelActors();
 
-// The actors selected in the editor, those in a withheld world left out.
+// Every actor GetAllLevelActors would list whoever's level it lies in, the editor world withheld or not, for a safety
+// check that must count them all (sky lights, whose light adds up): never for what a reply names. Its users are listed
+// in path_gate_open_level_contracts.test.ts.
+ENGINEWIRE_API TArray<AActor*> GetAllLevelActorsUnheld();
+
+// The actors selected in the editor that this caller may see: those in a withheld world left out (counted), and each
+// judged by its own level.
 ENGINEWIRE_API TArray<AActor*> GetSelectedActors();
+
+// Clears the editor's selection as far as this caller may reach, and returns the actors it kept selected: another
+// team's actors (by their own level) stay selected, since its selection is not this call's to clear. Components are
+// deselected, and BSP surfaces left alone: deselecting a surface modifies its level's model, whoever's level that is.
+ENGINEWIRE_API TArray<AActor*> DeselectReachableActors();
 
 // The level viewport the user edits in (GCurrentLevelEditingViewportClient), or the last one a key went to first when
 // bLastKeyFirst; null when there is none or the world it draws is withheld.
@@ -73,4 +88,20 @@ ENGINEWIRE_API FViewport* GetActiveViewport();
 
 // The viewport Play In Editor draws the game into; null without a session or when its world is withheld.
 ENGINEWIRE_API FViewport* GetPlayViewport();
+
+// An edit made in the editor as it may run now (EditorEdit): Code null when it may, World then the editor world for an
+// edit in the level, null for one that only makes assets; else Code and Message say why not.
+struct FEditorEdit
+{
+	UWorld* World = nullptr;
+	const TCHAR* Code = nullptr;
+	FString Message;
+};
+
+// Whether an edit made in the editor may run now. Not while Play runs: PIE_ACTIVE with PlayMessage, for every caller
+// alike, since the engine cannot take the edit mid-play. And, for an edit in the level (bInLevel: it places or changes
+// actors), not without an editor world for this caller: NO_WORLD, none being open or the one open withheld, which the
+// reply funnel then says as a path refusal. Only an edit in the level asks for the world, so an edit that only makes
+// assets is neither refused nor told about another team's level.
+ENGINEWIRE_API FEditorEdit EditorEdit(bool bInLevel, const TCHAR* PlayMessage);
 } // namespace McpHandlerUtils

@@ -54,7 +54,7 @@ struct FAgentLog
 
 /** An actor's copy text, as a pasted selection is, and pasting it back (the actors made). */
 FString CopyText(AActor& Actor);
-int32 Paste(const FString& Text);
+TArray<AActor*> Paste(const FString& Text);
 
 /** Starts and stops following modifications (the module's startup and shutdown). */
 void Start();

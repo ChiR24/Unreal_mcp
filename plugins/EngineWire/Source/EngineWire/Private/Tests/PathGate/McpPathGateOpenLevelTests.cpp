@@ -11,17 +11,54 @@
 #include "Foundation/Viewport/McpEditorScreenshotSupport.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/PackageName.h"
+#include "PreviewScene.h"
 #include "Tests/PathGate/McpPathGateFixture.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPathGateOpenLevelTest, "EngineWire.PathGate.OpenLevel",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
+namespace McpPathGateOpenLevel
+{
+// Whether Read withheld something the reply would be told of.
+template <typename FRead>
+bool Counted(FRead&& Read)
+{
+	const uint32 Before = McpHandlerUtils::WorldsWithheld();
+	Read();
+	return McpHandlerUtils::WorldsWithheld() != Before;
+}
+
+bool HasContextOf(const UWorld* World)
+{
+	return McpHandlerUtils::GetEngineWorldContexts().ContainsByPredicate([World](const FWorldContext* Context) { return Context->World() == World; });
+}
+
+// Every getter of McpHandlerUtilsWorlds, as handlers call them.
+void ReadEveryWorld()
+{
+	McpHandlerUtils::GetEditorWorld();
+	McpHandlerUtils::GetPlayWorld();
+	McpHandlerUtils::GetPlayOrEditorWorld();
+	McpHandlerUtils::GetEngineWorldContexts();
+	McpHandlerUtils::GetAllLevelActors();
+	McpHandlerUtils::GetSelectedActors();
+	McpHandlerUtils::GetLevelEditingViewportClient(true);
+	McpHandlerUtils::GetLevelViewportClients();
+	McpHandlerUtils::GetActiveViewport();
+	McpHandlerUtils::GetPlayViewport();
+	GetActiveEditorViewportClientForMcp();
+}
+} // namespace McpPathGateOpenLevel
+
 // The level open in the editor as each caller gets it: Team A, held to a folder the open map does not lie in, gets no
 // world, none of its actors, no viewport that draws it and no editor window, and its reply says why; a caller held to
-// the open map's folder gets the world; an unrestricted caller gets everything.
+// the open map's folder gets the world, its viewports and its context as an unrestricted caller does, and is told of
+// nothing withheld while a preview world (an asset editor's, a thumbnail's) lives beside it; an unrestricted caller
+// gets everything.
 bool FMcpPathGateOpenLevelTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
+	using namespace McpPathGateOpenLevel;
 	UWorld* Open = McpHandlerUtils::GetEditorWorld();
 	if (!GEditor || !Open)
 	{
@@ -32,26 +69,33 @@ bool FMcpPathGateOpenLevelTest::RunTest(const FString& Parameters)
 	FMcpCapabilityPrincipal Own = Fixture.A;
 	Own.AllowedPathPrefixes = {FPackageName::GetLongPackagePath(Open->GetOutermost()->GetName())};
 	const bool bHasViewport = GetActiveEditorViewportClientForMcp() != nullptr;
+	const int32 LevelViewports = GEditor->GetLevelViewportClients().Num();
 	TestFalse(TEXT("an unrestricted caller sees the editor's windows"), McpHandlerUtils::EditorWindowsWithheld());
 
 	{
 		const McpCapabilityPrincipal::FActiveRequestScope Scope(&Fixture.A);
-		const uint32 Before = McpHandlerUtils::WorldsWithheld();
-		TestNull(TEXT("Team A is not given another folder's open level"), McpHandlerUtils::GetEditorWorld());
-		TestNull(TEXT("nor in place of a play session"), McpHandlerUtils::GetPlayOrEditorWorld());
-		TestTrue(TEXT("and the withheld world is counted"), McpHandlerUtils::WorldsWithheld() > Before);
-		TestEqual(TEXT("none of its actors"), McpHandlerUtils::GetAllLevelActors().Num(), 0);
-		TestFalse(TEXT("nor its world context"), McpHandlerUtils::GetEngineWorldContexts().ContainsByPredicate(
-			[Open](const FWorldContext* Context) { return Context->World() == Open; }));
-		TestNull(TEXT("nor a viewport that draws it"), GetActiveEditorViewportClientForMcp());
+		TestTrue(TEXT("Team A is not given another folder's open level, and it is counted"),
+			Counted([&] { TestNull(TEXT("the editor world"), McpHandlerUtils::GetEditorWorld()); }));
+		TestTrue(TEXT("nor in place of a play session"), Counted([&] { TestNull(TEXT("play or editor"), McpHandlerUtils::GetPlayOrEditorWorld()); }));
+		TestTrue(TEXT("nor its actors"), Counted([&] { TestEqual(TEXT("actors"), McpHandlerUtils::GetAllLevelActors().Num(), 0); }));
+		TestTrue(TEXT("nor its world context"), Counted([&] { TestFalse(TEXT("context"), HasContextOf(Open)); }));
+		// Each level viewport draws the open level: none is given, and one withheld is counted.
+		TestEqual(TEXT("nor a viewport that draws it, counted when there is one"),
+			Counted([&] { TestEqual(TEXT("viewports"), McpHandlerUtils::GetLevelViewportClients().Num(), 0); }), LevelViewports > 0);
+		TestEqual(TEXT("nor the active one"), Counted([&] { TestNull(TEXT("active"), GetActiveEditorViewportClientForMcp()); }), bHasViewport);
 		TestTrue(TEXT("nor the editor's own windows"), McpHandlerUtils::EditorWindowsWithheld());
 	}
 	{
+		// A preview world lives in /Engine/Transient whoever's asset it shows: withheld, never counted as the level.
+		FPreviewScene Preview;
 		const McpCapabilityPrincipal::FActiveRequestScope Scope(&Own);
-		const uint32 Before = McpHandlerUtils::WorldsWithheld();
-		TestEqual(TEXT("a caller held to the open map's folder gets the world"), McpHandlerUtils::GetEditorWorld(), Open);
-		TestEqual(TEXT("and nothing is counted"), McpHandlerUtils::WorldsWithheld(), Before);
-		TestEqual(TEXT("and its viewport"), GetActiveEditorViewportClientForMcp() != nullptr, bHasViewport);
+		TestFalse(TEXT("a caller held to the open map's folder is told of nothing withheld, a preview alive beside it"),
+			Counted([] { ReadEveryWorld(); }));
+		TestEqual(TEXT("it gets the world"), McpHandlerUtils::GetEditorWorld(), Open);
+		TestTrue(TEXT("and its context"), HasContextOf(Open));
+		TestFalse(TEXT("but not the preview's"), HasContextOf(Preview.GetWorld()));
+		TestEqual(TEXT("every level viewport"), McpHandlerUtils::GetLevelViewportClients().Num(), LevelViewports);
+		TestEqual(TEXT("and the active one"), GetActiveEditorViewportClientForMcp() != nullptr, bHasViewport);
 	}
 
 	// A request bracket as a dispatch opens one, and what the reply funnel reads of the request's record before it forgets
@@ -64,7 +108,7 @@ bool FMcpPathGateOpenLevelTest::RunTest(const FString& Parameters)
 		{
 			const McpCapabilityPrincipal::FActiveRequestScope Scope(Caller);
 			const McpWriteBarrier::FScope Barrier(Id);
-			McpHandlerUtils::GetEditorWorld();
+			ReadEveryWorld();
 		}
 		McpUndoLedger::Flush();
 		McpUndoLedger::End();
@@ -94,6 +138,12 @@ bool FMcpPathGateOpenLevelTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("a success is explained"), Run(TEXT("open-level-worked"), &Fixture.A));
 	McpWriteBarrier::ExplainWithheld(true, Message, Code, Result);
 	TestTrue(TEXT("in its warnings"), Result->HasField(TEXT("warnings")));
+
+	// The caller whose level is open, an asset editor's preview alive: nothing is withheld from it.
+	{
+		FPreviewScene Preview;
+		TestFalse(TEXT("the open level's own caller is told nothing"), Run(TEXT("open-level-own"), &Own));
+	}
 
 	TestFalse(TEXT("an unrestricted caller is given the world"), Run(TEXT("open-level-owner"), nullptr));
 	return true;
