@@ -9,6 +9,7 @@
 #include "EngineDefines.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 
 namespace McpModalSteps
@@ -52,6 +53,13 @@ bool ReadInputs(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FInputs& 
     else
     {
         OutError = TEXT("actorName (a level actor with a static mesh) or meshPath (a static mesh asset) is required.");
+        return false;
+    }
+    // The actor's level is the caller's; its mesh need not be (nor the mesh a redirector at meshPath leads to).
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Out.Mesh))
+    {
+        OutError = FString::Printf(TEXT("%s is outside this caller's paths. Nothing was read or changed."), *Out.Mesh->GetPathName());
+        OutCode = TEXT("PATH_NOT_PERMITTED");
         return false;
     }
     // The material: a name from the table, or its constants.
