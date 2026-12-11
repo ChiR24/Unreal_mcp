@@ -20,8 +20,8 @@ const R = 'structuredContent.result';
 const spawn = (name, classPath, location, scale, extra = {}) => ({ scenario: `Setup: ${name}`, toolName: 'control_actor', arguments: { action: 'spawn', classPath, actorName: name, location, scale, ...extra }, options: { generateTest: false }, expected: 'success' });
 const BODIES = [{ actorName: CRATE, massKg: 400 }, { actorName: WHEEL, shape: 'wheel', massKg: 250 }];
 const SOIL = { ground: GROUND, bodies: BODIES, soil: 'snow_us' };
-// Wong's Michigan snow, a snow given by its own moduli: the plate sinks (W / ((kc / b + kphi) A))^(1/n) = 24.27 cm.
-const MICHIGAN = { soil: 'snow_us', kc: 10.55, kphi: 66.08, n: 1.44 };
+// Wong's Swedish snow (snow_sweden), a snow given by its own moduli: the plate sinks (W / ((kc / b + kphi) A))^(1/n) = 24.27 cm.
+const SWEDISH = { soil: 'snow_us', kc: 10.55, kphi: 66.08, n: 1.44 };
 
 const testCases = [
   { scenario: 'Setup: a level of its own', toolName: 'manage_level', arguments: { action: 'create_level', discardUnsaved: true, levelName: `SoilSinkage_${ts}`, levelPath: DIR, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
@@ -52,7 +52,7 @@ const testCases = [
   { scenario: 'AUDIT: 5 cm of snow cannot carry them', toolName: 'animation_physics', arguments: { action: 'audit_soil_sinkage', ...SOIL, depthCm: 5 }, expected: 'success', assertions: [
     { path: `${R}.verdict`, equals: 'unbounded', label: 'unbounded' },
     { path: `${R}.bodies.0.bounded`, equals: false, label: 'the plate sinks through' }] },
-  { scenario: 'AUDIT: a measured soil given by its Bekker moduli (Wong\'s Michigan snow)', toolName: 'animation_physics', arguments: { action: 'audit_soil_sinkage', ground: GROUND, bodies: BODIES, ...MICHIGAN }, expected: 'success', assertions: [
+  { scenario: 'AUDIT: a measured soil given by its Bekker moduli (Wong\'s Swedish snow)', toolName: 'animation_physics', arguments: { action: 'audit_soil_sinkage', ground: GROUND, bodies: BODIES, ...SWEDISH }, expected: 'success', assertions: [
     { path: `${R}.verdict`, equals: 'proven', label: 'proven' },
     { path: `${R}.soil.name`, equals: 'snow_us with kc, kphi, n given', label: 'the name says the moduli are given' },
     { path: `${R}.soil.kc.0`, equals: 10.55, label: 'kc as given' },
@@ -83,7 +83,7 @@ const testCases = [
     { path: `${R}.bodies.0.sinkageCm.1`, lte: 16.04, label: 'the plate proven to 0.04 cm' }] },
   { scenario: 'RUN: the crate rests at the closed form', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:soilTight}'] }, expected: 'success', timeoutMs: 900000, assertions: [
     { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
-  { scenario: 'COMPILE: rebuilt on Michigan snow given by its moduli', toolName: 'animation_physics', arguments: { action: 'compile_soil_sinkage', ground: GROUND, bodies: BODIES, ...MICHIGAN, blueprintPath: `${DIR}/BP_SoilDirector`, actorName: PREFIX, soilFolder: `${DIR}/Soil`, keepPlayTest: true }, expected: 'success', timeoutMs: 900000, captureResult: { key: 'soilModuli', fromField: 'result.playTest.id' }, assertions: [
+  { scenario: 'COMPILE: rebuilt on Swedish snow given by its moduli', toolName: 'animation_physics', arguments: { action: 'compile_soil_sinkage', ground: GROUND, bodies: BODIES, ...SWEDISH, blueprintPath: `${DIR}/BP_SoilDirector`, actorName: PREFIX, soilFolder: `${DIR}/Soil`, keepPlayTest: true }, expected: 'success', timeoutMs: 900000, captureResult: { key: 'soilModuli', fromField: 'result.playTest.id' }, assertions: [
     { path: `${R}.verdict`, equals: 'proven', label: 'proven' },
     { path: `${R}.bodies.0.sinkageCm.1`, lte: 24.32, label: 'the plate proven at its closed form' }] },
   { scenario: 'RUN: the crate rests deeper in the softer snow, at the closed form', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:soilModuli}'] }, expected: 'success', timeoutMs: 900000, assertions: [

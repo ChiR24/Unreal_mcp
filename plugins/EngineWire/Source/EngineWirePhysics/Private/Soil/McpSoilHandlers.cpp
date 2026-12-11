@@ -155,13 +155,14 @@ bool HandleCompileSoil(UEngineWireSubsystem& Bridge, const FString& RequestId, c
     const double Hold = FMath::Clamp(GetJsonNumberField(Payload, TEXT("playTestHoldSeconds"), 6.0), 2.0, 60.0);
     const FString Label = Director->GetActorLabel();
     TArray<FString> Facts;
-    for (int32 K = 0; K < Spec.Bodies.Num() && !Label.Contains(TEXT(" ")) && !Label.Contains(TEXT(".")); ++K)
+    const FString Named = McpPlayTests::AssertionName(Label);
+    for (int32 K = 0; K < Spec.Bodies.Num(); ++K)
     {
         const FBody& B = Spec.Bodies[K];
         const double Off = 0.5 * UE_SQRT_2 * Spec.CellCm;
         const double Sag = B.Shape == EShape::Wheel ? B.RadiusCm - FMath::Sqrt(FMath::Max(0.0, B.RadiusCm * B.RadiusCm - Off * Off)) : 0.0;
-        Facts.Add(FString::Printf(TEXT("at %g: "), Hold) + SoilWithin(FString::Printf(TEXT("%s.%s%d"), *Label, Vars::SinkPrefix, K), Sink[K].Z.Lo - 0.05, Sink[K].Z.Hi + 0.05));
-        Facts.Add(FString::Printf(TEXT("at %g: "), Hold) + SoilWithin(FString::Printf(TEXT("%s.%s%d"), *Label, Vars::RutPrefix, K), Sink[K].Z.Lo - Sag - 0.05, Sink[K].DeepestCm + 0.05));
+        Facts.Add(FString::Printf(TEXT("at %g: "), Hold) + SoilWithin(FString::Printf(TEXT("%s.%s%d"), *Named, Vars::SinkPrefix, K), Sink[K].Z.Lo - 0.05, Sink[K].Z.Hi + 0.05));
+        Facts.Add(FString::Printf(TEXT("at %g: "), Hold) + SoilWithin(FString::Printf(TEXT("%s.%s%d"), *Named, Vars::RutPrefix, K), Sink[K].Z.Lo - Sag - 0.05, Sink[K].DeepestCm + 0.05));
     }
     McpPlayTests::KeepCompiledInto(*Report, Payload, TEXT("animation_physics.compile_soil_sinkage"), Facts, Hold);
     Bridge.SendAutomationResponse(Socket, RequestId, true,
