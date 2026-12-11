@@ -3,8 +3,10 @@
 #include "Domains/Audio/McpMetaSoundRenderAssets.h"
 
 #if MCP_HAS_GRAPH_IR_METASOUND
+#include "MetasoundDocumentInterface.h"
 #include "Sound/SoundWave.h"
 #include "UObject/Package.h"
+#include "UObject/UObjectGlobals.h"
 #include "UObject/UnrealType.h"
 
 namespace McpMetaSoundRender
@@ -28,6 +30,32 @@ struct FStreamedChunks
         return IStreamingManager::Get().GetAudioStreamingManager().GetLoadedChunk(Key, uint32(Index), false, true);
     }
 };
+
+// The Sound Waves Graph's reflected properties reach (its document's literals among them), and those of each MetaSound
+// graph it references, every graph walked once.
+void GraphWaves(UObject& Graph, TSet<UObject*>& Seen, TArray<USoundWave*>& Out)
+{
+    bool bSeen = false;
+    Seen.Add(&Graph, &bSeen);
+    if (bSeen)
+    {
+        return;
+    }
+    TArray<UObject*> Referenced;
+    FReferenceFinder Finder(Referenced, nullptr, false, true, false, true);
+    Finder.FindReferences(&Graph);
+    for (UObject* Each : Referenced)
+    {
+        if (USoundWave* Wave = Cast<USoundWave>(Each))
+        {
+            Out.Add(Wave);
+        }
+        else if (Each && Each->GetClass()->ImplementsInterface(UMetaSoundDocumentInterface::StaticClass()))
+        {
+            GraphWaves(*Each, Seen, Out);
+        }
+    }
+}
 
 EWavesIn AskWave(FWaveAudio& Each, FString& OutError)
 {
@@ -69,6 +97,25 @@ EWavesIn AskWave(FWaveAudio& Each, FString& OutError)
     return bAll ? EWavesIn::In : EWavesIn::Waiting;
 }
 } // namespace
+
+TArray<USoundWave*> PlayedWaves(const FJob& Job)
+{
+    TArray<USoundWave*> Out = Job.Waves;
+    TSet<UObject*> Seen;
+    if (Job.Sound)
+    {
+        GraphWaves(*Job.Sound, Seen, Out);
+    }
+    for (const FAudioParameter& Parameter : Job.Parameters)
+    {
+        Out.Add(Cast<USoundWave>(Parameter.ObjectParam));
+        for (UObject* Each : Parameter.ArrayObjectParam)
+        {
+            Out.Add(Cast<USoundWave>(Each));
+        }
+    }
+    return Out;
+}
 
 TArray<FWaveAudio> WaveAudio(const TArray<USoundWave*>& Waves)
 {
@@ -140,6 +187,15 @@ UMetaSoundSource* MakeProbe(const TCHAR* BaseName, const UMetaSoundSource* Like)
     FMetaSoundFrontendDocumentBuilder Initial(Document);
     Initial.InitDocument();
     return Probe;
+}
+
+FRates RatesOf(const UMetaSoundSource& Sound, double SampleRate)
+{
+    const Metasound::FOperatorSettings Settings = Sound.GetOperatorSettings(Metasound::FSampleRate(SampleRate));
+    FRates Out;
+    Out.SampleRate = int32(Settings.GetSampleRate());
+    Out.BlockFrames = Settings.GetNumFramesPerBlock();
+    return Out;
 }
 } // namespace McpMetaSoundRender
 #endif

@@ -35,7 +35,11 @@ enum class EWavesIn : uint8
     Failed   // a wave has no audio to play
 };
 
-/** The audio of each wave (nulls left out), none of it asked for yet. */
+/** The Sound Waves Job plays: those its graph names (in its document's literals, and in those of the MetaSound graphs it
+ *  references), those its parameters pass in, and Job.Waves. */
+TArray<USoundWave*> PlayedWaves(const FJob& Job);
+
+/** The audio of each wave (nulls and repeats left out), none of it asked for yet. */
 TArray<FWaveAudio> WaveAudio(const TArray<USoundWave*>& Waves);
 
 /** One round of asking, never waiting: In once every wave's audio is in memory (held there by Waves until they are let
