@@ -68,10 +68,11 @@ void AddFacts(const McpResultTables::FTable& Table, const FString& Suffix, McpDa
 FString Program(const FQuery& Query, const McpResultTables::FTable& Table, const McpResultTables::FTable* Against, FString& OutError);
 
 /** Runs Query on Table (and Against) and writes the answer into Out: matched (rows kept), rows (sorted, paged, the
- *  fields selected), groups with their aggregates, or added, removed and changed for a diff. False with OutError and
- *  OutCode (INVALID_QUERY, QUERY_FAILED) when it cannot run. */
+ *  fields selected), groups with their aggregates, or added, removed and changed for a diff. False with OutError when
+ *  the query cannot run (an op its column's type cannot take, a rule that does not load or derives a relation the rows
+ *  fill): an invalid query. */
 bool Run(const FQuery& Query, const McpResultTables::FTable& Table, const McpResultTables::FTable* Against,
-         const TSharedPtr<FJsonObject>& Out, FString& OutError, FString& OutCode);
+         const TSharedPtr<FJsonObject>& Out, FString& OutError);
 
 /** The value of Field (dotted: one object down) in Row; null when the row has none. */
 TSharedPtr<FJsonValue> FieldOf(const TSharedPtr<FJsonValue>& Row, const FString& Field);

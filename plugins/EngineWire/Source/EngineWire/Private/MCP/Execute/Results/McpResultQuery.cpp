@@ -119,9 +119,8 @@ TSharedPtr<FJsonValue> FieldOf(const TSharedPtr<FJsonValue>& Row, const FString&
 }
 
 bool Run(const FQuery& Query, const McpResultTables::FTable& Table, const McpResultTables::FTable* Against,
-         const TSharedPtr<FJsonObject>& Out, FString& OutError, FString& OutCode)
+         const TSharedPtr<FJsonObject>& Out, FString& OutError)
 {
-    OutCode = TEXT("INVALID_QUERY");
     const FString Text = Program(Query, Table, Against, OutError);
     if (Text.IsEmpty()) return false;
     McpDatalog::FEngine Engine;
@@ -137,8 +136,9 @@ bool Run(const FQuery& Query, const McpResultTables::FTable& Table, const McpRes
     FString FactError;
     if (!Engine.Reset(Facts, FactError))
     {
-        OutCode = TEXT("QUERY_FAILED");
-        OutError = FactError;
+        // The rows' facts fit the relations the program declares for them, so only a rule of the caller's that derives
+        // one of those relations is refused here.
+        OutError = TEXT("a rule may derive pick and relations it declares, not row, t, n or e, which the rows fill: ") + FactError;
         return false;
     }
     TArray<int32> Kept;

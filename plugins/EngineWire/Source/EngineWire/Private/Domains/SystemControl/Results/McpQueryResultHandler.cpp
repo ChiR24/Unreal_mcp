@@ -18,8 +18,10 @@ bool Handle(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TSh
         Subsystem.SendAutomationError(Socket, RequestId, TEXT("handle required: the page.handle of a reply whose list was too large to send whole."), TEXT("INVALID_ARGUMENT"));
         return true;
     }
+    // Results are kept under the call's owner, as the gateway keeps them (FMcpPageOwner): an app signed in from outside
+    // finds its own, and the same token sent through this machine's door is another caller.
     const FMcpCapabilityPrincipal* Principal = McpCapabilityPrincipal::ActiveRequestPrincipal();
-    const FString Who = Principal ? Principal->Identity : FString();
+    const FString Who = Principal ? McpCapabilityPrincipal::CallOwner(*Principal) : FString();
     FString Code;
     const TSharedPtr<const McpResultTables::FTable> Table = McpResultTables::Find(Handle, Who, Code);
     TSharedPtr<const McpResultTables::FTable> Against;
@@ -55,9 +57,9 @@ bool Handle(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TSh
     Out->SetStringField(TEXT("field"), Table->Field);
     Out->SetNumberField(TEXT("total"), Table->Rows.Num());
     Out->SetArrayField(TEXT("schema"), McpResultTables::SchemaJson(Table->Columns));
-    if (!McpResultQuery::Run(Query, *Table, Against.Get(), Out, Error, Code))
+    if (!McpResultQuery::Run(Query, *Table, Against.Get(), Out, Error))
     {
-        Subsystem.SendAutomationError(Socket, RequestId, Error, Code);
+        Subsystem.SendAutomationError(Socket, RequestId, Error, TEXT("INVALID_QUERY"));
         return true;
     }
     // What the result reflects: the editor state it was made in, and what has changed since.

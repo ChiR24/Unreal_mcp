@@ -3,6 +3,12 @@
 #include "MCP/Execute/Results/McpResultQuery.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Core/Requests/McpResponseCaptureRegistry.h"
+#include "Domains/SystemControl/Results/McpQueryResultHandler.h"
+#include "Editor.h"
+#include "EngineWireSubsystem.h"
+#include "Foundation/McpCapabilityPrincipal.h"
+#include "MCP/Transport/McpNativeTransportPrivate.h"
 #include "Misc/AutomationTest.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -42,16 +48,16 @@ McpResultTables::FTable QueryTestTable(bool bAfter)
 }
 
 TSharedPtr<FJsonObject> QueryTestRun(FAutomationTestBase& Test, const TCHAR* QueryJson, const McpResultTables::FTable& Table,
-                                     const McpResultTables::FTable* Against = nullptr, FString* OutCode = nullptr)
+                                     const McpResultTables::FTable* Against = nullptr, FString* OutError = nullptr)
 {
     TSharedPtr<FJsonObject> Payload;
     FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(QueryJson), Payload);
     McpResultQuery::FQuery Query;
-    FString Error, Code;
+    FString Error;
     TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
-    if (!McpResultQuery::Parse(Payload, Query, Error) || !McpResultQuery::Run(Query, Table, Against, Out, Error, Code))
+    if (!McpResultQuery::Parse(Payload, Query, Error) || !McpResultQuery::Run(Query, Table, Against, Out, Error))
     {
-        if (OutCode) *OutCode = Code.IsEmpty() ? FString(TEXT("INVALID_QUERY")) : Code;
+        if (OutError) *OutError = Error;
         else Test.AddError(FString::Printf(TEXT("%s: %s"), QueryJson, *Error));
         return nullptr;
     }
@@ -61,6 +67,27 @@ TSharedPtr<FJsonObject> QueryTestRun(FAutomationTestBase& Test, const TCHAR* Que
 int32 QueryTestMatched(const TSharedPtr<FJsonObject>& Out)
 {
     return Out.IsValid() ? int32(Out->GetNumberField(TEXT("matched"))) : -1;
+}
+
+FMcpCapabilityPrincipal QueryTestCaller(const TCHAR* Identity, bool bRemote)
+{
+    FMcpCapabilityPrincipal Principal;
+    Principal.Identity = Identity;
+    Principal.Scopes = {EMcpCapabilityScope::Read};
+    Principal.bAuthenticated = true;
+    Principal.bRemote = bRemote;
+    return Principal;
+}
+
+// system_control query_result on the handle owner-test, sent by Caller: the reply it gets.
+FMcpCapturedResponse QueryTestAsk(UEngineWireSubsystem& Subsystem, const FMcpCapabilityPrincipal& Caller, const TCHAR* Rule = nullptr)
+{
+    const TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
+    Payload->SetStringField(TEXT("handle"), TEXT("owner-test"));
+    if (Rule) Payload->SetStringField(TEXT("rule"), Rule);
+    const McpCapabilityPrincipal::FActiveRequestScope Scope(&Caller);
+    const FString Id = TEXT("result-query-owner-test");
+    return McpCaptureResponse(Id, [&]() { McpQueryResult::Handle(Subsystem, Id, Payload, nullptr); }, false);
 }
 } // namespace
 
@@ -94,10 +121,13 @@ bool FMcpResultQueryFilterTest::RunTest(const FString& Parameters)
         TestEqual(TEXT("only the field selected"), Rows.Num() > 0 ? Rows[0]->AsObject()->Values.Num() : 0, 1);
         TestTrue(TEXT("more match than were returned"), Sorted->GetBoolField(TEXT("truncated")));
     }
-    FString Code;
-    TestFalse(TEXT("lt on text is refused"), QueryTestRun(*this, TEXT(R"({"where":[{"field":"class","op":"lt","value":"B"}]})"), Table, nullptr, &Code).IsValid());
-    TestEqual(TEXT("as an invalid query"), Code, FString(TEXT("INVALID_QUERY")));
-    TestFalse(TEXT("a rule that does not load is refused"), QueryTestRun(*this, TEXT(R"({"rule":"pick(r) :- nosuch(r)."})"), Table, nullptr, &Code).IsValid());
+    FString Error;
+    TestFalse(TEXT("lt on text is refused"), QueryTestRun(*this, TEXT(R"({"where":[{"field":"class","op":"lt","value":"B"}]})"), Table, nullptr, &Error).IsValid());
+    TestTrue(TEXT("as an op the column cannot take"), Error.Contains(TEXT("orders only numbers")));
+    TestFalse(TEXT("a rule that does not load is refused"), QueryTestRun(*this, TEXT(R"({"rule":"pick(r) :- nosuch(r)."})"), Table, nullptr, &Error).IsValid());
+    TestFalse(TEXT("a rule that derives a relation the rows fill is refused"),
+        QueryTestRun(*this, TEXT(R"({"rule":"t(r, \"class\", \"Lamp\") :- row(r). pick(r) :- row(r)."})"), Table, nullptr, &Error).IsValid());
+    TestTrue(TEXT("naming the relation"), Error.Contains(TEXT("row, t, n or e")));
     return true;
 }
 
@@ -154,6 +184,35 @@ bool FMcpResultTablesKeepTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("as forbidden"), Code, FString(TEXT("RESULT_HANDLE_FORBIDDEN")));
     TestFalse(TEXT("an unknown handle"), McpResultTables::Find(TEXT("h2"), TEXT("alice"), Code).IsValid());
     TestEqual(TEXT("as expired"), Code, FString(TEXT("RESULT_HANDLE_EXPIRED")));
+    McpResultTables::Reset();
+    return true;
+}
+
+// A result is kept under its call's owner, as the gateway keeps a reply too large to send whole: an app signed in from
+// outside queries its own, and another app, or the same token sent through this machine's door, is refused it.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpResultQueryOwnerTest, "EngineWire.Gateway.ResultQuery.Owner",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpResultQueryOwnerTest::RunTest(const FString& Parameters)
+{
+    UEngineWireSubsystem* Subsystem = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
+    if (!Subsystem)
+    {
+        AddError(TEXT("No EngineWire subsystem."));
+        return false;
+    }
+    McpResultTables::Reset();
+    const FMcpCapabilityPrincipal Remote = QueryTestCaller(TEXT("scoped:results-owner"), true);
+    McpResultTables::Keep(TEXT("owner-test"), McpNativeCallOwner(Remote), TEXT("control_actor.list"), TEXT("actors"), nullptr,
+                          QueryTestTable(false).Rows, 400);
+    const FMcpCapturedResponse Own = QueryTestAsk(*Subsystem, Remote);
+    TestTrue(TEXT("an app from outside queries its own result"), Own.bCaptured && Own.bSuccess);
+    TestEqual(TEXT("every row of it"), Own.Result.IsValid() ? int32(Own.Result->GetNumberField(TEXT("total"))) : -1, 4);
+    TestEqual(TEXT("a rule that derives a relation the rows fill is an invalid query"),
+              QueryTestAsk(*Subsystem, Remote, TEXT("t(r, \"class\", \"Lamp\") :- row(r). pick(r) :- row(r).")).ErrorCode, FString(TEXT("INVALID_QUERY")));
+    TestEqual(TEXT("the same token through this machine's door is another caller"),
+              QueryTestAsk(*Subsystem, QueryTestCaller(TEXT("scoped:results-owner"), false)).ErrorCode, FString(TEXT("RESULT_HANDLE_FORBIDDEN")));
+    TestEqual(TEXT("and so is another app from outside"),
+              QueryTestAsk(*Subsystem, QueryTestCaller(TEXT("oauth:results-other"), true)).ErrorCode, FString(TEXT("RESULT_HANDLE_FORBIDDEN")));
     McpResultTables::Reset();
     return true;
 }
