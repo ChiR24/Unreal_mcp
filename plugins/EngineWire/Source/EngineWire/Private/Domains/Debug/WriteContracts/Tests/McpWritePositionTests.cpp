@@ -245,6 +245,8 @@ bool FMcpWritePositionTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("a Blueprint's Status is transient"), Mining::IsTransientState(TEXT("/Script/Engine.Blueprint#1"), TEXT("Status")));
     TestTrue(TEXT("an actor's GUID is an identity, not a write"), Mining::IsTransientState(TEXT("/Script/Engine.StaticMeshActor#1"), TEXT("ActorGuid.A")));
     TestFalse(TEXT("its parent class is not"), Mining::IsTransientState(TEXT("/Script/Engine.Blueprint#1"), TEXT("ParentClass")));
+    TestTrue(TEXT("by the archetype a trace keys an object by"), Mining::IsTransientState(TEXT("/Script/Engine.Default__Blueprint#1"), TEXT("Status")));
+    TestFalse(TEXT("whose other values are not"), Mining::IsTransientState(TEXT("/Script/Engine.Default__Blueprint#1"), TEXT("ParentClass")));
     TestFalse(TEXT("collision under an instanced body setup is not"), Mining::IsTransientState(
         TEXT("/Script/GeometryFramework.DynamicMeshActor#1"), TEXT("DynamicMeshComponent.MeshBodySetup.CollisionTraceFlag")));
     {

@@ -58,8 +58,12 @@ bool IsTransientState(const FString& ClassKey, const FString& Sub)
     {
         FString Path = ClassKey;
         int32 Hash = INDEX_NONE;
-        if (Path.FindChar(TEXT('#'), Hash)) Path.LeftInline(Hash); // the traces key a layout as Class#hash
-        Class = &Classes.Add(ClassKey, Cast<UStruct>(StaticFindObject(UStruct::StaticClass(), nullptr, *Path)));
+        if (Path.FindChar(TEXT('#'), Hash)) Path.LeftInline(Hash); // the traces key a layout as Archetype#hash
+        // An object's key names its archetype (a class default object, a component template), whose class is the layout;
+        // an inner object's names its class itself.
+        const UObject* Found = StaticFindObject(UObject::StaticClass(), nullptr, *Path);
+        const UStruct* Layout = Cast<UStruct>(Found);
+        Class = &Classes.Add(ClassKey, Layout ? Layout : Found ? Found->GetClass() : nullptr);
     }
     return Known.Add(Id, Walk(Class->Get(), Sub));
 }
