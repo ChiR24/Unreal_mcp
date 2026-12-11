@@ -80,7 +80,7 @@ bool FCombatActionContext::HandleWeaponEquipment() const
                 continue;
             }
             // A rerun finds the slot's existing node and template: Modify() both before the writes, or the edit has no
-            // undo entry and the change journal records nothing.
+            // undo entry and the change journal does not record the node (it skips templates).
             PointNode->Modify();
             AttachPoint->Modify();
             if (!Slot.Socket.IsEmpty())

@@ -103,9 +103,9 @@ bool HandleGASAbilityTags(const FGASRequestContext& Context, const FString& SubA
 
     // ---- Write. ---------------------------------------------------------------------------------
     // AbilityTags is deprecated (5.5+) for direct use but is still the asset-tag field on every engine;
-    // SetAssetTags only works in constructors. Modify() comes first, inside a step of the call's own (a request opens
-    // none, and Modify() records only into an open one), so the CDO edit gets an undo entry and a change-journal
-    // record, which the bare container writes never produced. The step closes before the compile.
+    // SetAssetTags only works in constructors. Modify() comes first and marks the package dirty; the ability's class
+    // defaults are not transactional (no undo entry) and the change journal skips default objects. The step closes
+    // before the compile.
     FMcpOwnTransaction Step(FText::FromString(TEXT("Set Ability Tags")));
     if (AssetTagWrites.Num() > 0 || ReflectionWrites.Num() > 0)
     {
