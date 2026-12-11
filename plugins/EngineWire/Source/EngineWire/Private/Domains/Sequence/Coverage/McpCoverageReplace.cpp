@@ -1,7 +1,8 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // compile_coverage run again (McpCoverageWrite.h): the cameras an earlier run left on the sequence are found, and go in
-// the new run's step, and a camera name another actor already answers to refuses the run before anything changes.
+// the new run's step, and a camera name another actor already answers to, or a current level the caller may not change,
+// refuses the run before anything changes.
 #include "Domains/Sequence/Coverage/McpCoverageWrite.h"
 
 #include "CineCameraActor.h"
@@ -56,6 +57,12 @@ FString NameTaken(UWorld& World, const FString& Prefix, int32 Needed, const TArr
         }
     }
     return FString();
+}
+
+bool MaySpawnCamera(const UWorld& World)
+{
+    // SpawnActorInActiveWorld places an actor in the editor world's current level when Play is not running.
+    return McpCapabilityPrincipal::ActiveRequestPermitsObject(World.GetCurrentLevel());
 }
 
 void Retire(ULevelSequence& Sequence, UMovieScene& MovieScene, AActor& Camera)

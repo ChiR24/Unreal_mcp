@@ -63,6 +63,14 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
         Bridge.SendAutomationError(Socket, RequestId, Error, TEXT("INVALID_ARGUMENT"));
         return true;
     }
+    bool bDryRun = false;
+    Payload->TryGetBoolField(TEXT("dryRun"), bDryRun);
+    if (!bDryRun && !CoverageReplace::MaySpawnCamera(*World))
+    {
+        Bridge.SendAutomationError(Socket, RequestId, TEXT("The cameras would be spawned into the editor's current level, which is outside the paths this "
+                                                           "caller may change: make a level inside them current. Nothing changed."), TEXT("PATH_NOT_PERMITTED"));
+        return true;
+    }
     FScene Scene;
     BuildScene(*World, *Sequence, Subjects, Scene);
     const TArray<FSetup> Setups = MakeSetups(Scene, Beats);
@@ -132,8 +140,6 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
         return true;
     }
     const TArray<FRun> Runs = RunsOf(Beats, Plan);
-    bool bDryRun = false;
-    Payload->TryGetBoolField(TEXT("dryRun"), bDryRun);
     TMap<int32, AActor*> Cameras;
     const FFrameRate Display = Sequence->GetMovieScene()->GetDisplayRate();
     TSharedPtr<FJsonObject> Written = McpHandlerUtils::CreateResultObject();

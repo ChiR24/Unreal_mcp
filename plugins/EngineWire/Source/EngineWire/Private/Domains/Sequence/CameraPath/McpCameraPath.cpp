@@ -11,6 +11,7 @@
 #include "Domains/Sequence/Cinematics/McpSeqCine.h"
 #include "Domains/Sequence/Planner/McpAutoEditPose.h"
 #include "Domains/Sequence/CameraPath/McpCameraPathScene.h"
+#include "Domains/Sequence/Coverage/McpCoverageWrite.h"
 #include "Domains/Sequence/Planner/McpFlyThroughKeys.h"
 #include "Editor.h"
 #include "EngineWireSubsystem.h"
@@ -108,6 +109,13 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
     if (!Error.IsEmpty())
     {
         Bridge.SendAutomationError(Socket, RequestId, Error, TEXT("INVALID_ARGUMENT"));
+        return true;
+    }
+    if (!bDryRun && !Existing && !McpCoverage::CoverageReplace::MaySpawnCamera(*Request.World))
+    {
+        Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("No camera '%s' this caller may change: a new one would be spawned into the editor's "
+                                                                           "current level, which is outside its paths. Name a camera in a level inside them, or make "
+                                                                           "one current. Nothing changed."), *CameraName), TEXT("PATH_NOT_PERMITTED"));
         return true;
     }
     Problem.Side = Problem.ScreenA.X < Problem.ScreenB.X ? 1 : -1; // the one side the screens are seen upright from

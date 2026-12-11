@@ -30,6 +30,9 @@ TArray<AActor*> Earlier(ULevelSequence& Sequence, UWorld& World, const FString& 
 /** The ACTOR_NAME_TAKEN refusal when an actor other than Replaced already answers to one of the Needed names
  *  (<Prefix>_1 on), as spawn refuses a name; empty when none does. */
 FString NameTaken(UWorld& World, const FString& Prefix, int32 Needed, const TArray<AActor*>& Replaced);
+/** Whether a camera spawned now may go where the editor spawns it, World's current level: false when that level's map
+ *  is outside the paths a path-restricted caller may change (compile_coverage, and compile_camera_path's new camera). */
+bool MaySpawnCamera(const UWorld& World);
 /** An earlier run's camera gone, with its binding and those bound under it, in the caller's open undo step. */
 void Retire(ULevelSequence& Sequence, UMovieScene& MovieScene, AActor& Camera);
 } // namespace CoverageReplace
