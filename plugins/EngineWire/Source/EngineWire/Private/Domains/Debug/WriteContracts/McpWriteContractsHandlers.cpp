@@ -5,7 +5,6 @@
 #include "Domains/Debug/WriteContracts/McpWriteContractsHandlers.h"
 
 #include "Algo/AllOf.h"
-#include "Async/Async.h"
 #include "Domains/Debug/WriteContracts/McpWriteContracts.h"
 #include "Domains/Debug/WriteContracts/Mining/McpWriteMine.h"
 #include "EngineWireWriteContractsSettings.h"
@@ -99,23 +98,22 @@ bool HandleMine(UEngineWireSubsystem& Subsystem, const FString& RequestId, const
     // A mine over every trace can outlast a request's lifetime; a registered stop keeps it answering past it, and a
     // cancel ends it between runs and capabilities with nothing written.
     Options.Stop = MakeShared<std::atomic<bool>>(false);
-    Subsystem.RegisterAutomationRequestCancellation(RequestId, [Stop = Options.Stop]() { Stop->store(true); });
-    // A thread of its own: the mine can take an hour, and a task-graph worker held that long is one the editor lacks.
-    Async(EAsyncExecution::Thread, [Weak, RequestId, Socket, Options, bDryRun]() {
+    const bool bLaunched = LaunchMine(Options.Stop, [Weak, RequestId, Socket, Options, bDryRun]() -> TFunction<void()> {
         TMap<FString, TArray<FContract>> Mined;
         FMineReport Report;
         MineTraces(Options, Mined, Report);
         const bool bStopped = Options.Stop->load();
-        FString Error;
+        FString Error = Report.Error;
+        const FString Code = Report.ErrorCode.IsEmpty() ? FString(TEXT("WRITE_FAILED")) : Report.ErrorCode;
         const FString Path = ProjectContractsFile();
-        const bool bWritten = bStopped || bDryRun || WriteContractsFile(Path, Mined, Report, Error);
-        AsyncTask(ENamedThreads::GameThread, [Weak, RequestId, Socket, Report, Path, bWritten, bDryRun, bStopped, Error]() {
+        const bool bWritten = bStopped || (Error.IsEmpty() && (bDryRun || WriteContractsFile(Path, Mined, Report, Error)));
+        return [Weak, RequestId, Socket, Report, Path, bWritten, bDryRun, bStopped, Error, Code]() {
             UEngineWireSubsystem* Bridge = Weak.Get();
             if (!Bridge) return;
             Bridge->ClearAutomationRequestCancellation(RequestId);
             // Back on the game thread after the dispatch ended: the reload and the reply run inside the request's brackets
             // again (principal, change watch, undo block, journal), which a reply sent straight from here would skip.
-            Bridge->RunLatentReply(RequestId, TEXT("system_control mine_write_contracts"), [Bridge, RequestId, Socket, Report, Path, bWritten, bDryRun, bStopped, Error]() {
+            Bridge->RunLatentReply(RequestId, TEXT("system_control mine_write_contracts"), [Bridge, RequestId, Socket, Report, Path, bWritten, bDryRun, bStopped, Error, Code]() {
                 if (bStopped)
                 {
                     Bridge->SendAutomationError(Socket, RequestId, TEXT("The mine was cancelled; nothing was written."), TEXT("CANCELLED"));
@@ -123,37 +121,29 @@ bool HandleMine(UEngineWireSubsystem& Subsystem, const FString& RequestId, const
                 }
                 if (!bWritten)
                 {
-                    Bridge->SendAutomationError(Socket, RequestId, Error, TEXT("WRITE_FAILED"));
+                    Bridge->SendAutomationError(Socket, RequestId, Error, Code);
                     return;
                 }
                 if (!bDryRun) ReloadContracts();
                 TSharedPtr<FJsonObject> Data = McpHandlerUtils::CreateResultObject();
-                Data->SetNumberField(TEXT("observations"), Report.Lines);
-                Data->SetNumberField(TEXT("samples"), Report.Samples);
-                Data->SetNumberField(TEXT("capabilities"), Report.Capabilities);
-                Data->SetNumberField(TEXT("contracts"), Report.Contracts);
-                TSharedRef<FJsonObject> Kinds = MakeShared<FJsonObject>();
-                for (const auto& Pair : Report.ByKind) Kinds->SetNumberField(Pair.Key, Pair.Value);
-                Data->SetObjectField(TEXT("byKind"), Kinds);
-                TArray<TSharedPtr<FJsonValue>> Runs;
-                for (const FString& Run : Report.Runs) Runs.Add(MakeShared<FJsonValueString>(Run));
-                Data->SetArrayField(TEXT("runs"), Runs);
+                MineReportToJson(Report, Data);
                 if (!bDryRun) Data->SetStringField(TEXT("path"), Path);
-                FString Judged;
                 const FEvaluation& Eval = Report.Evaluation;
-                if (Eval.Runs.Num() > 0)
-                {
-                    Data->SetObjectField(TEXT("evaluation"), EvaluationToJson(Eval));
-                    Judged = FString::Printf(TEXT(" Held out %s: %d of %d call(s) break a contract."), *FString::Join(Eval.Runs, TEXT(", ")),
-                                             Eval.FlaggedCalls, Eval.Calls);
-                }
+                const FString Judged = Eval.Runs.Num() == 0 ? FString() : FString::Printf(TEXT(" Held out %s: %d of %d call(s) break a contract."),
+                                                                                       *FString::Join(Eval.Runs, TEXT(", ")), Eval.FlaggedCalls, Eval.Calls);
                 Bridge->SendAutomationResponse(Socket, RequestId, true,
                     FString::Printf(TEXT("%d contract(s) mined for %d capabilities from %d observed call(s)%s.%s"), Report.Contracts,
                         Report.Capabilities, Report.Lines, bDryRun ? TEXT(" (dry run: nothing written)") : TEXT(""), *Judged),
                     Data);
             });
-        });
+        };
     });
+    if (!bLaunched)
+    {
+        Subsystem.SendAutomationError(Socket, RequestId, TEXT("Another mine is running; try again when it has answered."), TEXT("MINE_RUNNING"));
+        return true;
+    }
+    Subsystem.RegisterAutomationRequestCancellation(RequestId, [Stop = Options.Stop]() { Stop->store(true); });
     return true;
 }
 

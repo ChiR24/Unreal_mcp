@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Write contracts: list what is mined (all capabilities, then one), mine as a dry run over a run name with no traces
-// (nothing learned, nothing written, the contracts in use kept) with every option, and snapshot a placed crate's saved
+// Write contracts: list what is mined (all capabilities, then one), mine over run names with no trace folder (refused,
+// nothing written, the contracts in use kept) with every option, and snapshot a placed crate's saved
 // values before and after it is moved, so the comparison names what changed and an unmoved one reads unchanged.
 // (tests/mcp-tools/core/write-contracts.test.mjs)
 
@@ -29,11 +29,9 @@ const testCases = [
     { path: `${R}.contracts`, exists: true, label: 'the contracts, possibly none' },
   ] },
 
-  // === MINE === a dry run over a run with no traces learns nothing and leaves the contracts in use as they were.
-  { scenario: 'MINE: dry run over a run that holds no traces', toolName: 'system_control', arguments: { action: 'mine_write_contracts', runs: [RUN], excludeRuns: [`${RUN}-held`], evaluateRuns: [`${RUN}-judged`], capabilities: ['control_actor.spawn'], alpha: 0.01, maxPerCapability: 64, dryRun: true }, expected: 'success', timeoutMs: 120000, assertions: [
-    { path: `${R}.observations`, equals: 0, label: 'no traced call read' },
-    { path: `${R}.contracts`, equals: 0, label: 'nothing mined' },
-  ] },
+  // === MINE === run names with no trace folder are refused: mining another set than the one named would replace the
+  // contracts in use with it.
+  { scenario: 'MINE: runs that hold no traces are refused', toolName: 'system_control', arguments: { action: 'mine_write_contracts', runs: [RUN], excludeRuns: [`${RUN}-held`], evaluateRuns: [`${RUN}-judged`], capabilities: ['control_actor.spawn'], alpha: 0.01, maxPerCapability: 64, dryRun: true }, expected: 'error|NOT_FOUND', timeoutMs: 120000 },
 
   // === SNAPSHOT === saved values before and after a move: the comparison names what changed.
   { scenario: 'SNAPSHOT: the crate before it moves', toolName: 'system_control', arguments: { action: 'snapshot_objects', objects: [CRATE], name: BEFORE }, expected: 'success', assertions: [

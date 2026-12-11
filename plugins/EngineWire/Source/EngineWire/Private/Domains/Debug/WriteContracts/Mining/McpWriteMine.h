@@ -102,6 +102,9 @@ struct FMineReport
     TMap<FString, int32> ByKind;
     TArray<FString> Runs;
     FEvaluation Evaluation;
+    /** Set when nothing may be written: a run named that is not there, or a trace file that could not be read. */
+    FString Error;
+    FString ErrorCode;
 };
 
 /** Reads the traces and mines every capability's contracts. */
@@ -109,6 +112,16 @@ void MineTraces(const FMineOptions& Options, TMap<FString, TArray<FContract>>& O
 
 /** The evaluation as the reply's evaluation field. */
 TSharedRef<FJsonObject> EvaluationToJson(const FEvaluation& Evaluation);
+
+/** The report as the mine reply's fields: counts, byKind, runs and, with held-out runs, evaluation. */
+void MineReportToJson(const FMineReport& Report, const TSharedPtr<FJsonObject>& Out);
+
+/** Runs Work on a thread of its own, then the reply it returns on the game thread (McpWriteMineJob.cpp): false while
+ *  another mine runs or once StopMining ran. Stop is set by StopMining. */
+bool LaunchMine(const TSharedPtr<std::atomic<bool>>& Stop, TFunction<TFunction<void()>()> Work);
+
+/** Stops a running mine and waits for its thread and its queued reply: no mine code runs after the module goes. */
+void StopMining();
 
 /** Writes Contracts (and the report as its provenance) to Path. */
 bool WriteContractsFile(const FString& Path, const TMap<FString, TArray<FContract>>& Contracts, const FMineReport& Report, FString& OutError);

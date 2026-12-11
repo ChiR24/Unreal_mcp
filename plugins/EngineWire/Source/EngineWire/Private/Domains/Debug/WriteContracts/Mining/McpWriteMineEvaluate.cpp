@@ -119,4 +119,17 @@ TSharedRef<FJsonObject> EvaluationToJson(const FEvaluation& Eval)
     Json->SetArrayField(TEXT("fired"), Fired);
     return Json;
 }
+
+void MineReportToJson(const FMineReport& Report, const TSharedPtr<FJsonObject>& Out)
+{
+    Out->SetNumberField(TEXT("observations"), Report.Lines);
+    Out->SetNumberField(TEXT("samples"), Report.Samples);
+    Out->SetNumberField(TEXT("capabilities"), Report.Capabilities);
+    Out->SetNumberField(TEXT("contracts"), Report.Contracts);
+    TSharedRef<FJsonObject> Kinds = MakeShared<FJsonObject>();
+    for (const auto& Pair : Report.ByKind) Kinds->SetNumberField(Pair.Key, Pair.Value);
+    Out->SetObjectField(TEXT("byKind"), Kinds);
+    Out->SetArrayField(TEXT("runs"), McpHandlerUtils::ToJsonStringArray(Report.Runs));
+    if (Report.Evaluation.Runs.Num() > 0) Out->SetObjectField(TEXT("evaluation"), EvaluationToJson(Report.Evaluation));
+}
 } // namespace McpWriteContracts

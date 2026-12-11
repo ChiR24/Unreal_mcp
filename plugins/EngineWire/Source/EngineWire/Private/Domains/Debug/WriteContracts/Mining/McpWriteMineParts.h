@@ -100,9 +100,13 @@ EMoved Moved(const FStoredSample& Sample, const FString& Key, const FString& Sub
 
 /** The class defaults of classes.jsonl, keyed as the traces name them. */
 void LoadClasses(const FString& File, TMap<FString, FFlat>& Out);
-/** Reads one run's traces into Out by capability and scope (McpWriteMineLoad.cpp). */
-void LoadRun(const FString& Run, const FString& Dir, const TMap<FString, FFlat>& Classes, const FMineOptions& Options,
-             TMap<FString, FScopes>& Out, FMineReport& Report);
+/** Whether every run Options names (runs, excludeRuns, evaluateRuns) is one of Runs: a misspelt one would mine another
+ *  set than the one asked for and replace the project's contracts with it. */
+bool RunsNamedExist(const TArray<FString>& Runs, const FMineOptions& Options, FString& OutError);
+/** Reads one run's traces into Out by capability and scope (McpWriteMineLoad.cpp): false, with OutError, when a trace
+ *  file of the run could not be read. */
+bool LoadRun(const FString& Run, const FString& Dir, const TMap<FString, FFlat>& Classes, const FMineOptions& Options,
+             TMap<FString, FScopes>& Out, FMineReport& Report, FString& OutError);
 /** Whether a not-sent guard (Guard with a null GuardValue, fields joined by GuardSeparator) names the request value Other
  *  or a field of its request object. */
 bool NotSentCovers(const FString& Guard, const TSharedPtr<FJsonValue>& Value, const FString& Other);

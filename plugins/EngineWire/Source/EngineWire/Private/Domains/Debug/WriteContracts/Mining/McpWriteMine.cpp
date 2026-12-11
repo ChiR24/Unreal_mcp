@@ -169,6 +169,11 @@ void MineTraces(const FMineOptions& Options, TMap<FString, TArray<FContract>>& O
     TArray<FString> Runs;
     IFileManager::Get().FindFiles(Runs, *(Root / TEXT("*")), false, true);
     Runs.Sort();
+    if (!Mining::RunsNamedExist(Runs, Options, Report.Error))
+    {
+        Report.ErrorCode = TEXT("NOT_FOUND");
+        return;
+    }
     TMap<FString, Mining::FScopes> ByCapability;
     TMap<FString, Mining::FScopes> HeldOut;
     FMineReport HeldOutRead;
@@ -179,12 +184,17 @@ void MineTraces(const FMineOptions& Options, TMap<FString, TArray<FContract>>& O
         if (Options.EvaluateRuns.Contains(Run))
         {
             Report.Evaluation.Runs.Add(Run);
-            Mining::LoadRun(Run, Root / Run, Classes, Options, HeldOut, HeldOutRead);
+            if (!Mining::LoadRun(Run, Root / Run, Classes, Options, HeldOut, HeldOutRead, Report.Error)) break;
             continue;
         }
         if ((Options.Runs.Num() > 0 && !Options.Runs.Contains(Run)) || Options.ExcludeRuns.Contains(Run)) continue;
         Report.Runs.Add(Run);
-        Mining::LoadRun(Run, Root / Run, Classes, Options, ByCapability, Report);
+        if (!Mining::LoadRun(Run, Root / Run, Classes, Options, ByCapability, Report, Report.Error)) break;
+    }
+    if (!Report.Error.IsEmpty())
+    {
+        Report.ErrorCode = TEXT("READ_FAILED"); // a part of a run unread could have disproved what the rest supports
+        return;
     }
     Mining::DropCensored(ByCapability);
     // Capabilities are mined apart from each other (Daikon's program points are independent), one per worker.

@@ -115,15 +115,33 @@ void SetAsideMisbound(FStoredSample& Sample)
 }
 } // namespace
 
-void LoadRun(const FString& Run, const FString& Dir, const TMap<FString, FFlat>& Classes, const FMineOptions& Options,
-             TMap<FString, FScopes>& Out, FMineReport& Report)
+bool RunsNamedExist(const TArray<FString>& Runs, const FMineOptions& Options, FString& OutError)
+{
+    for (const TArray<FString>* Named : {&Options.Runs, &Options.ExcludeRuns, &Options.EvaluateRuns})
+    {
+        for (const FString& Run : *Named)
+        {
+            if (Runs.Contains(Run)) continue;
+            OutError = FString::Printf(TEXT("No trace run named %s; nothing was mined."), *Run);
+            return false;
+        }
+    }
+    return true;
+}
+
+bool LoadRun(const FString& Run, const FString& Dir, const TMap<FString, FFlat>& Classes, const FMineOptions& Options,
+             TMap<FString, FScopes>& Out, FMineReport& Report, FString& OutError)
 {
     TArray<FString> Files;
     IFileManager::Get().FindFiles(Files, *(Dir / TEXT("*.jsonl")), true, false);
     for (const FString& File : Files)
     {
         TArray<FString> Lines;
-        FFileHelper::LoadFileToStringArray(Lines, *(Dir / File));
+        if (!FFileHelper::LoadFileToStringArray(Lines, *(Dir / File)))
+        {
+            OutError = FString::Printf(TEXT("Could not read %s."), *(Dir / File));
+            return false;
+        }
         for (const FString& Line : Lines)
         {
             TSharedPtr<FJsonObject> Row;
@@ -221,6 +239,7 @@ void LoadRun(const FString& Run, const FString& Dir, const TMap<FString, FFlat>&
             }
         }
     }
+    return true;
 }
 
 void DropCensored(TMap<FString, FScopes>& ByCapability)
