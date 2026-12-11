@@ -40,17 +40,26 @@ void McpSampleMotionInOwnPlay(UEngineWireSubsystem* Self, const FString& Request
             {
                 GEditor->RequestEndPlayMap();
             }
-            SendStandardErrorResponse(Weak.Get(), Socket, RequestId, TEXT("PIE_START_TIMEOUT"),
-                                      TEXT("startPlay asked for Play In Editor, but no play world began within 20 s."));
+            UEngineWireSubsystem* Bridge = Weak.Get();
+            Bridge->RunLatentReply(RequestId, TEXT("control_actor sample_motion"), [Bridge, Socket, RequestId]()
+            {
+                SendStandardErrorResponse(Bridge, Socket, RequestId, TEXT("PIE_START_TIMEOUT"),
+                                          TEXT("startPlay asked for Play In Editor, but no play world began within 20 s."));
+            });
             return false;
         }
         McpPlaySession::NoteStarted(World, RequestId, TEXT("a control_actor call with startPlay"));
-        Run();
-        // Still marked: the handler refused before its run took the Play over, so nothing else will end it.
-        if (GOwnPlay.Remove(RequestId) > 0 && GEditor)
+        // The handler runs again from the core ticker, after its dispatch ended: inside the request's brackets again
+        // (principal, change watch, undo block, journal), so its replies are traced as a direct dispatch's are.
+        Weak->RunLatentReply(RequestId, TEXT("control_actor sample_motion"), [RequestId, Run]()
         {
-            GEditor->RequestEndPlayMap();
-        }
+            Run();
+            // Still marked: the handler refused before its run took the Play over, so nothing else will end it.
+            if (GOwnPlay.Remove(RequestId) > 0 && GEditor)
+            {
+                GEditor->RequestEndPlayMap();
+            }
+        });
         return false;
     }), 0.0f);
 }

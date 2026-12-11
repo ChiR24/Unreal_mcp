@@ -8,6 +8,9 @@ bool AddDataInterfaceUserParameter(UNiagaraSystem* System, const FString& ParamN
     {
         return false;
     }
+    // The store is a member of the system: without Modify the add and the data interface below were in no undo step
+    // and the change journal saw no modified asset (save false read modified 0).
+    System->Modify();
     FNiagaraUserRedirectionParameterStore& UserStore = System->GetExposedParameters();
     FNiagaraVariable Param{FNiagaraTypeDefinition(DataInterfaceClass), FName(*ParamName)};
     // Initialized: adding the parameter tells every component that runs the system, and a component copies each

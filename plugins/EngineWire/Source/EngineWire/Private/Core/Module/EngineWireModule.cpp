@@ -2,6 +2,7 @@
 #include "EngineWireSettings.h"
 #include "Core/Swarm/McpSwarm.h"
 #include "Domains/Inspect/World/McpWorldGraph.h"
+#include "Domains/Debug/WriteContracts/Mining/McpWriteMine.h"
 #include "Domains/SystemControl/Reload/McpReloadOracle.h"
 #include "MCP/Gateway/Search/Dense/McpDenseSearch.h"
 #include "Domains/AssetWorkflow/GraphIr/McpGraphIrCore.h"
@@ -115,6 +116,7 @@ public:
         McpGraphIr::UnregisterCoreAdapters();
         McpSwarm::Stop();
         McpDenseSearch::Shutdown();
+        McpWriteContracts::StopMining();
         McpReloadOracle::Stop();
         McpWorldGraph::FGraph::StopFollowing();
 

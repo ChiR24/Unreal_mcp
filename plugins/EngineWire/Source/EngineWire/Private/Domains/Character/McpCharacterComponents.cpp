@@ -23,6 +23,10 @@ bool HandleConfigureCapsuleComponent(UEngineWireSubsystem* Self, const FString& 
             FString::Printf(TEXT("%s is not a Character Blueprint with a capsule"), *BlueprintPath), TEXT("NOT_A_CHARACTER"));
         return true;
     }
+    // One undo step for the edit: Modify() records only into an open transaction, and a request opens none. The capsule
+    // is a default subobject of the CDO; a bare write got no undo entry or change-journal record.
+    FMcpOwnTransaction Step(FText::FromString(TEXT("Configure Capsule")));
+    Capsule->Modify();
     if (Payload->HasField(TEXT("capsuleRadius")))
     {
         Capsule->SetCapsuleRadius(static_cast<float>(GetJsonNumberField(Payload, TEXT("capsuleRadius"), 42.0)));
@@ -35,7 +39,7 @@ bool HandleConfigureCapsuleComponent(UEngineWireSubsystem* Self, const FString& 
     const float CapsuleHalfHeight = Capsule->GetUnscaledCapsuleHalfHeight();
 
     FBlueprintEditorUtils::MarkBlueprintAsModified(Blueprint);
-    if (!CommitCharacterEdit(Self, RequestId, Blueprint, Socket)) return true;
+    if (!CommitCharacterEdit(Self, RequestId, Blueprint, Socket, Step)) return true;
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     Result->SetStringField(TEXT("blueprintPath"), BlueprintPath);
     Result->SetNumberField(TEXT("capsuleRadius"), CapsuleRadius);
@@ -96,8 +100,11 @@ bool HandleConfigureMeshComponent(UEngineWireSubsystem* Self, const FString& Req
             *GetPathNameSafe(AnimSkeleton), *GetPathNameSafe(MeshSkeleton)), TEXT("SKELETON_MISMATCH"));
         return true;
     }
+    FMcpOwnTransaction Step(FText::FromString(TEXT("Configure Character Mesh")));
     if (CharCDO && CharCDO->GetMesh())
     {
+        // Before the writes, so the mesh edit has an undo entry and a change-journal record.
+        CharCDO->GetMesh()->Modify();
         if (RequestedMesh)
         {
             CharCDO->GetMesh()->SetSkeletalMesh(RequestedMesh);
@@ -120,7 +127,7 @@ bool HandleConfigureMeshComponent(UEngineWireSubsystem* Self, const FString& Req
     }
 
     FBlueprintEditorUtils::MarkBlueprintAsModified(Blueprint);
-    if (!CommitCharacterEdit(Self, RequestId, Blueprint, Socket)) return true;
+    if (!CommitCharacterEdit(Self, RequestId, Blueprint, Socket, Step)) return true;
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     Result->SetStringField(TEXT("blueprintPath"), BlueprintPath);
     if (!SkeletalMeshPath.IsEmpty())
@@ -155,6 +162,7 @@ bool HandleConfigureCameraComponent(UEngineWireSubsystem* Self, const FString& R
         return HandleFirstPersonCamera(Self, RequestId, Payload, Socket, Blueprint);
     }
     const bool bThirdPerson = View == TEXT("third_person");
+    FMcpOwnTransaction Step(FText::FromString(TEXT("Configure Character Camera")));
 
     // An existing boom changes only in the fields sent: every call used to
     // write all four with their defaults, so setting the arm length alone
@@ -162,6 +170,8 @@ bool HandleConfigureCameraComponent(UEngineWireSubsystem* Self, const FString& R
     // third-person defaults for whatever the call leaves out.
     const auto ApplyArm = [&Payload](USpringArmComponent* Arm, bool bFresh)
     {
+        // An existing boom template is Modify()'d first so the edit can be undone and is journaled.
+        Arm->Modify();
         if (bFresh || Payload->HasField(TEXT("springArmLength")))
             Arm->TargetArmLength = static_cast<float>(GetJsonNumberField(Payload, TEXT("springArmLength"), 300.0));
         if (bFresh || Payload->HasField(TEXT("cameraUsePawnControlRotation")))
@@ -197,6 +207,7 @@ bool HandleConfigureCameraComponent(UEngineWireSubsystem* Self, const FString& R
                 if (UCameraComponent* Camera = Cast<UCameraComponent>(
                         ChildNode ? ChildNode->ComponentTemplate : nullptr))
                 {
+                    Camera->Modify();
                     Camera->bUsePawnControlRotation = false;
                     Camera->bAutoActivate = Camera->bAutoActivate || bThirdPerson;
                 }
@@ -237,17 +248,19 @@ bool HandleConfigureCameraComponent(UEngineWireSubsystem* Self, const FString& R
             UCameraComponent* Camera = Cast<UCameraComponent>(Node ? Node->ComponentTemplate : nullptr);
             if (Camera && Node->GetVariableName() == FirstPersonCameraName())
             {
+                Camera->Modify();
                 Camera->bAutoActivate = false;
             }
         }
         ACharacter* Character = CharacterDefaultsOf(Blueprint);
         if (Character && Character->GetMesh())
         {
+            Character->GetMesh()->Modify();
             Character->GetMesh()->SetOwnerNoSee(false);
         }
     }
     FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
-    if (!CommitCharacterEdit(Self, RequestId, Blueprint, Socket)) return true;
+    if (!CommitCharacterEdit(Self, RequestId, Blueprint, Socket, Step)) return true;
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     Result->SetStringField(TEXT("blueprintPath"), BlueprintPath);
     // Named as the parameters are, each once: the arm's flag went out three times, once as a constant false for the
