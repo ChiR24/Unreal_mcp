@@ -7,6 +7,7 @@
 
 #include "Domains/Debug/WriteContracts/McpWriteContractsTypes.h"
 
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Components/ActorComponent.h"
 #include "Engine/Blueprint.h"
 #include "GameFramework/Actor.h"
@@ -52,6 +53,15 @@ TSharedPtr<FJsonValue> Number(double Value)
 TSharedPtr<FJsonValue> Text(const FString& Value)
 {
     return MakeShared<FJsonValueString>(Value);
+}
+
+// A saved view reads a list past MaxItems, a set and a map by their whole content too: an edit inside one that keeps its
+// count (a map entry's value) must not read unchanged.
+void PutContent(FWalk& Walk, const FProperty* Property, const void* Value, const FString& Name)
+{
+    FString Exported;
+    MCP_PROPERTY_EXPORT_TEXT(Property, Exported, Value, nullptr, nullptr, PPF_None);
+    Walk.Put(Name + TEXT("@content"), Text(FString::Printf(TEXT("%08x"), FCrc::StrCrc32(*Exported))));
 }
 
 void WalkValue(FWalk& Walk, FProperty* Property, const void* Value, const FString& Name, int32 StructDepth, int32 ObjectDepth)
@@ -154,18 +164,17 @@ void WalkValue(FWalk& Walk, FProperty* Property, const void* Value, const FStrin
     {
         FScriptArrayHelper Items(ArrayProp, Value);
         Walk.Put(Name + TEXT("#"), Number(Items.Num()));
+        if (Walk.bPersistentOnly && Items.Num() > MaxItems) PutContent(Walk, Property, Value, Name);
         for (int32 Index = 0; Index < Items.Num() && Index < MaxItems; ++Index)
         {
             WalkValue(Walk, ArrayProp->Inner, Items.GetRawPtr(Index), FString::Printf(TEXT("%s[%d]"), *Name, Index), StructDepth, ObjectDepth);
         }
     }
-    else if (const FSetProperty* SetProp = CastField<FSetProperty>(Property))
+    else if (Property->IsA<FSetProperty>() || Property->IsA<FMapProperty>())
     {
-        Walk.Put(Name + TEXT("#"), Number(FScriptSetHelper(SetProp, Value).Num()));
-    }
-    else if (const FMapProperty* MapProp = CastField<FMapProperty>(Property))
-    {
-        Walk.Put(Name + TEXT("#"), Number(FScriptMapHelper(MapProp, Value).Num()));
+        const FSetProperty* SetProp = CastField<FSetProperty>(Property);
+        Walk.Put(Name + TEXT("#"), Number(SetProp ? FScriptSetHelper(SetProp, Value).Num() : FScriptMapHelper(CastField<FMapProperty>(Property), Value).Num()));
+        if (Walk.bPersistentOnly) PutContent(Walk, Property, Value, Name);
     }
 }
 
