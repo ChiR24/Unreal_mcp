@@ -14,6 +14,7 @@
 #include "Core/Subsystem/EngineWireSubsystemResponseEnrichment.h"
 #include "Domains/ControlActor/Placement/Audit/McpChangeWatch.h"
 #include "Domains/Debug/Contracts/McpContracts.h"
+#include "Domains/Debug/WriteContracts/McpWriteContracts.h"
 #include "Core/Journal/McpValidateDelta.h"
 #include "Foundation/Diagnostics/McpDiagnosticsSnapshot.h"
 #include "Foundation/McpTelemetryRegistry.h"
@@ -90,13 +91,24 @@ void UEngineWireSubsystem::SendAutomationResponse(
     FMcpResponseCaptureRegistry& Capture = FMcpResponseCaptureRegistry::Get();
     // A step its script stopped waiting for at the deadline answers now: the call ends here, unread, and the caller kept
     // for it until now (its late work stayed held to that caller's paths) goes with it.
-    if (Capture.DropAbandoned(RequestId)) { McpPrequeueGate::ForgetRequestPrincipal(RequestId); return; }
+    // Either way the step's own touch records (a latent step's brackets keep them under its id) go with its reply; the
+    // parent's stay, under the parent's id.
+    if (Capture.DropAbandoned(RequestId))
+    {
+        McpPrequeueGate::ForgetRequestPrincipal(RequestId);
+        McpChangeJournal::ForgetTouches(RequestId);
+        return;
+    }
     if (Capture.IsCapturing(RequestId))
     {
         const bool bOwnBrackets = bProcessingAutomationRequest && McpChangeJournal::JournalState().RequestId == RequestId;
         if (Capture.TryCapture(RequestId, bSuccess, Message, Result, ErrorCode, bProcessingAutomationRequest,
                                bProcessingAutomationRequest ? GetCapturedErrorMessages() : TArray<FString>(),
-                               bOwnBrackets ? GetCapturedWarningMessages() : TArray<FString>())) { return; }
+                               bOwnBrackets ? GetCapturedWarningMessages() : TArray<FString>()))
+        {
+            McpChangeJournal::ForgetTouches(RequestId);
+            return;
+        }
     }
     // A reply sent inside the handler's still-open transaction waits until the handler returns (McpUndoLedger::Hold).
     if (McpUndoLedger::Hold(RequestId, [this, TargetSocket, RequestId, bSuccess, Message, Result, ErrorCode, Origin]()
@@ -106,6 +118,15 @@ void UEngineWireSubsystem::SendAutomationResponse(
         { SendAutomationResponse(TargetSocket, RequestId, false, Why, Undone, Code, Origin); })) { return; }
 
     ClearAutomationRequestCancellation(RequestId);
+
+    // A write whose state breaks a contract mined for its capability answers CONTRACT_VIOLATED (McpWriteContracts.h).
+    TSharedPtr<FJsonObject> Judged;
+    FString Broken;
+    if (McpWriteContracts::SettleReply(RequestId, bSuccess && bProcessingAutomationRequest, Result, Judged, Broken))
+    {
+        SendAutomationResponse(TargetSocket, RequestId, false, Broken, Judged, TEXT("CONTRACT_VIOLATED"), Origin);
+        return;
+    }
 
     // The gate burns the caller's single-use consent grant BEFORE the handler
     // runs, so a handler that refuses -- a misspelled component name, a path

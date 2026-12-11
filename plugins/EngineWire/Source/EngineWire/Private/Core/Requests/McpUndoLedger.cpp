@@ -187,7 +187,9 @@ bool IsStepOf(const FGuid& TransactionId, const FString& RequestId)
 
 void Park(const FString& RequestId)
 {
-    if (GRecording && GRequestId.Equals(RequestId, ESearchCase::CaseSensitive))
+    // Once per bracket: the dispatch parks a request still waiting, and a handler may have parked it already.
+    const auto Mine = [&RequestId](const FParked& Each) { return Each.RequestId.Equals(RequestId, ESearchCase::CaseSensitive); };
+    if (GRecording && GRequestId.Equals(RequestId, ESearchCase::CaseSensitive) && !GParked.ContainsByPredicate(Mine))
     {
         if (GParked.Num() >= PruneParkedAt)
         {

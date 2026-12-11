@@ -210,7 +210,7 @@ bool FMcpNativeTransport::CompletePendingRequest(
 			*RequestId, *Conn->ToolName, bReportedSuccess ? TEXT("true") : TEXT("false"), *ReportedMessage.Left(400));
 		// A tasks/result held open for it is answered off the game thread, like every other write here.
 		PendingAsyncWrites.fetch_add(1);
-		Async(EAsyncExecution::ThreadPool, [this, RequestId]() { SettleTaskWaiters(RequestId); PendingAsyncWrites.fetch_sub(1); });
+		IOPool.Run([this, RequestId]() { SettleTaskWaiters(RequestId); PendingAsyncWrites.fetch_sub(1); });
 	}
 	FString ResponseBody = FMcpJsonRpc::BuildResponse(Conn->JsonRpcId, ToolResult);
 
@@ -222,7 +222,7 @@ bool FMcpNativeTransport::CompletePendingRequest(
 	bWriteTells = OnReached && !Conn->bAnsweredRunning.load() && McpChangeJournal::CarriesRestartNotice(ResponseBody); // else not reached
 	PendingAsyncWrites.fetch_add(1);
 
-	Async(EAsyncExecution::ThreadPool,
+	IOPool.Run(
 		[this, Conn, ResponseBody = MoveTemp(ResponseBody),
 		 CapturedRequestId, CapturedToolName, CapturedSessionId, bCapturedSuccess, OnReached, bWriteTells]()
 	{
@@ -305,7 +305,7 @@ void FMcpNativeTransport::SendSSEProgressUpdate(
 	FString CapturedRequestId = RequestId;
 	PendingAsyncWrites.fetch_add(1);
 
-	Async(EAsyncExecution::ThreadPool,
+	IOPool.Run(
 		[this, Conn, ProgressJson = MoveTemp(ProgressJson), CapturedRequestId,
 		 CapturedSessionId]()
 	{

@@ -118,6 +118,8 @@ bool FMcpNativeTransport::Start(int32 Port, const FString& PluginDir, bool bLoad
 	bStopping.store(false);
 	bBindSuccess.store(false);
 
+	IOPool.Start(MaxConcurrentConnections + 4);
+
 	Thread = FRunnableThread::Create(this, TEXT("McpNativeHTTPServer"), 0, TPri_Normal);
 	if (!Thread)
 	{
@@ -319,5 +321,8 @@ void FMcpNativeTransport::Shutdown()
 
 	ListenSocket = nullptr;
 
+	IOPool.Stop(); // last: every handler and write has drained above
+
 	UE_LOG(LogMcpNativeTransport, Log, TEXT("Native MCP server stopped"));
 }
+

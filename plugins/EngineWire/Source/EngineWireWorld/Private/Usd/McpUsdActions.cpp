@@ -75,20 +75,26 @@ void Send(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FMc
 		: *FString::Printf(TEXT("has problems (%s)"), *FString::Join(Names, TEXT(", "))), Out->GetArrayField(TEXT("notes")).Num()), Out);
 }
 
-// Verifies the actor's stage (file and live checks) and replies, a quarter second of editor time later.
-void ReplyLiveLater(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, AActor& Actor, const FString& Lead, const TSharedPtr<FJsonObject>& Extra)
+// Verifies the actor's stage (file and live checks) and replies, a quarter second of editor time later: inside the
+// request's brackets again (principal, change watch, undo block, journal), which a reply sent from the ticker would skip.
+void ReplyLiveLater(UEngineWireSubsystem& Bridge, const FString& RequestId, const TCHAR* Action, TSharedPtr<FMcpBridgeWebSocket> Socket, AActor& Actor, const FString& Lead, const TSharedPtr<FJsonObject>& Extra)
 {
-	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([WeakBridge = TWeakObjectPtr<UEngineWireSubsystem>(&Bridge), RequestId, Socket, WeakActor = TWeakObjectPtr<AActor>(&Actor), Lead, Extra](float)
+	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([WeakBridge = TWeakObjectPtr<UEngineWireSubsystem>(&Bridge), RequestId, Label = FString(Action), Socket, WeakActor = TWeakObjectPtr<AActor>(&Actor), Lead, Extra](float)
 	{
 		UEngineWireSubsystem* Bridge = WeakBridge.Get();
-		AActor* Actor = WeakActor.Get();
-		IMcpUsdBridge* Found = IMcpUsdBridge::Get();
-		if (Bridge && (!Actor || !Found))
+		if (!Bridge)
 		{
-			Bridge->SendAutomationError(Socket, RequestId, TEXT("The USD Stage actor was deleted before it could be checked."), TEXT("NOT_FOUND"));
+			return false;
 		}
-		else if (Bridge)
+		Bridge->RunLatentReply(RequestId, Label, [Bridge, RequestId, Socket, WeakActor, Lead, Extra]()
 		{
+			AActor* Actor = WeakActor.Get();
+			IMcpUsdBridge* Found = IMcpUsdBridge::Get();
+			if (!Actor || !Found)
+			{
+				Bridge->SendAutomationError(Socket, RequestId, TEXT("The USD Stage actor was deleted before it could be checked."), TEXT("NOT_FOUND"));
+				return;
+			}
 			FMcpUsdReport Report;
 			Found->VerifyLive(*Actor, Report);
 			const TSharedPtr<FJsonObject> Out = ToJson(Report);
@@ -98,7 +104,7 @@ void ReplyLiveLater(UEngineWireSubsystem& Bridge, const FString& RequestId, TSha
 				Out->SetField(Each.Key, Each.Value);
 			}
 			Send(*Bridge, RequestId, Socket, Lead, Out);
-		}
+		});
 		return false;
 	}), 0.25f);
 }
@@ -159,7 +165,7 @@ bool HandleVerifyUsd(UEngineWireSubsystem& Bridge, const FString& RequestId, con
 			Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("No USD Stage actor named '%s' in the level."), *ActorName), TEXT("NOT_FOUND"));
 			return true;
 		}
-		ReplyLiveLater(Bridge, RequestId, Socket, *Actor, FString::Printf(TEXT("The stage on %s"), *ActorName), MakeShared<FJsonObject>());
+		ReplyLiveLater(Bridge, RequestId, TEXT("manage_asset verify_usd"), Socket, *Actor, FString::Printf(TEXT("The stage on %s"), *ActorName), MakeShared<FJsonObject>());
 		return true;
 	}
 	const FString File = GetJsonStringField(Payload, TEXT("file"));
@@ -222,7 +228,7 @@ bool HandleOpenUsdStage(UEngineWireSubsystem& Bridge, const FString& RequestId, 
 	const TSharedPtr<FJsonObject> Extra = MakeShared<FJsonObject>();
 	Extra->SetBoolField(TEXT("spawned"), bSpawned);
 	Extra->SetStringField(TEXT("file"), Path);
-	ReplyLiveLater(Bridge, RequestId, Socket, *Actor, FString::Printf(TEXT("Opened %s on %s; the stage"), *FPaths::GetCleanFilename(Path), *Label), Extra);
+	ReplyLiveLater(Bridge, RequestId, TEXT("manage_asset open_usd_stage"), Socket, *Actor, FString::Printf(TEXT("Opened %s on %s; the stage"), *FPaths::GetCleanFilename(Path), *Label), Extra);
 	return true;
 }
 
@@ -257,7 +263,7 @@ bool HandleSyncUsdStage(UEngineWireSubsystem& Bridge, const FString& RequestId, 
 	Extra->SetNumberField(TEXT("pushedCount"), Pushed.Num());
 	Extra->SetNumberField(TEXT("pulledCount"), Pulled.Num());
 	Extra->SetNumberField(TEXT("leftCount"), Left.Num());
-	ReplyLiveLater(Bridge, RequestId, Socket, *Actor, FString::Printf(TEXT("Pushed %d and pulled %d layer(s) of %s; the stage"), Pushed.Num(), Pulled.Num(), *ActorName), Extra);
+	ReplyLiveLater(Bridge, RequestId, TEXT("manage_asset sync_usd_stage"), Socket, *Actor, FString::Printf(TEXT("Pushed %d and pulled %d layer(s) of %s; the stage"), Pushed.Num(), Pulled.Num(), *ActorName), Extra);
 	return true;
 }
 } // namespace McpUsdActions

@@ -147,14 +147,17 @@ bool UEngineWireSubsystem::HandleModifyHeightmap(
   }
 
   // Not uploading (false) left the GPU copy, and so the drawn landscape and every layer merge, on the old heights.
-  FLandscapeEditDataInterface LandscapeEditWrite(LandscapeInfo);
-  LandscapeEditWrite.SetHeightData(
-      MinX, MinY, MaxX, MaxY, OutputHeights.GetData(), SizeX,
-      bUpdateNormals);
-  if (!bSkipFlush) {
-    LandscapeEditWrite.Flush();
+  // An edit that moves no vertex writes nothing and leaves the level clean, as the brush sculpt does.
+  if (ModifiedCount > 0) {
+    FLandscapeEditDataInterface LandscapeEditWrite(LandscapeInfo);
+    LandscapeEditWrite.SetHeightData(
+        MinX, MinY, MaxX, MaxY, OutputHeights.GetData(), SizeX,
+        bUpdateNormals);
+    if (!bSkipFlush) {
+      LandscapeEditWrite.Flush();
+    }
+    Landscape->MarkPackageDirty();
   }
-  Landscape->MarkPackageDirty();
 
   TSharedPtr<FJsonObject> Resp =
       McpHandlerUtils::CreateResultObject();
@@ -173,9 +176,14 @@ bool UEngineWireSubsystem::HandleModifyHeightmap(
   Resp->SetBoolField(TEXT("flushSkipped"), bSkipFlush);
   Resp->SetBoolField(TEXT("updateNormals"), bUpdateNormals);
   Edit.DescribeInto(Resp);
-  McpHandlerUtils::AddVerification(Resp, Landscape);
+  // The receipt's changes are read from the actor the verification names, so an edit that moved nothing names none.
+  if (ModifiedCount > 0) {
+    McpHandlerUtils::AddVerification(Resp, Landscape);
+  }
   SendAutomationResponse(
       RequestingSocket, RequestId, true,
-      TEXT("Heightmap modified successfully"), Resp, FString());
+      ModifiedCount > 0 ? FString(TEXT("Heightmap modified successfully"))
+                        : FString(TEXT("Heightmap unchanged: every vertex of the region already held the height asked for; nothing was written")),
+      Resp, FString());
   return true;
 }

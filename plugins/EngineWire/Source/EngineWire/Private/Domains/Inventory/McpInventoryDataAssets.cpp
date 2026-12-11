@@ -52,15 +52,19 @@ bool HandleInventoryDataAssetActions(UEngineWireSubsystem& Bridge, const FString
       return true;
     }
 
-    // Iterate through all properties in the JSON and apply them via reflection
+    // Iterate through all properties in the JSON and apply them via reflection, in one step closed before the save (a
+    // request opens none, and Modify() records only into an open one).
+    FMcpOwnTransaction Step(FText::FromString(TEXT("Set Item Properties")));
     for (const auto& Pair : (*PropertiesObj)->Values) {
       const FString PropertyName(*Pair.Key);
       const TSharedPtr<FJsonValue>& PropertyValue = Pair.Value;
 
       FProperty* Prop = ItemAsset->GetClass()->FindPropertyByName(*PropertyName);
       if (Prop) {
+        // Modify() before each write records the undo entry and the change journal's touch; only a value the
+        // property takes is written, so a request whose fields all fail leaves the asset clean.
         FString ApplyError;
-        if (ApplyJsonValueToProperty(ItemAsset, Prop, PropertyValue, ApplyError)) {
+        if (ApplyInventoryValueIfConverts(ItemAsset, Prop, PropertyValue, ApplyError)) {
           ModifiedProperties.Add(PropertyName);
         } else {
           FailedProperties.Add(FString::Printf(TEXT("%s: %s"), *PropertyName, *ApplyError));
@@ -82,6 +86,7 @@ bool HandleInventoryDataAssetActions(UEngineWireSubsystem& Bridge, const FString
             FJsonSerializer::Serialize(PropertyValue, TEXT(""), Writer, false);
           }
         }
+        GenericItem->Modify();
         GenericItem->Properties.Add(PropertyName, ValueText);
         ModifiedProperties.Add(PropertyName);
       } else {
@@ -92,6 +97,7 @@ bool HandleInventoryDataAssetActions(UEngineWireSubsystem& Bridge, const FString
     bool bSaved = false;
     if (ModifiedProperties.Num() > 0) {
       ItemAsset->MarkPackageDirty();
+      Step.Keep();
       bSaved = GetJsonBoolField(Payload, TEXT("save"), true) && McpSafeAssetSave(ItemAsset);
     }
 
