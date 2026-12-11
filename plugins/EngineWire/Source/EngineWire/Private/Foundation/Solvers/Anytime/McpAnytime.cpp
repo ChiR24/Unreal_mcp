@@ -141,8 +141,8 @@ void Launch(FMeter& Meter, TUniqueFunction<void()> Work, TUniqueFunction<void()>
 {
     FMeter* Metered = &Meter;
     const FMcpCapabilityPrincipal* Active = McpCapabilityPrincipal::ActiveRequestPrincipal();
-    const TSharedPtr<const FMcpCapabilityPrincipal, ESPMode::ThreadSafe> Principal =
-        Active ? MakeShared<const FMcpCapabilityPrincipal, ESPMode::ThreadSafe>(*Active) : nullptr;
+    TSharedPtr<const FMcpCapabilityPrincipal, ESPMode::ThreadSafe> Principal;
+    if (Active) Principal = MakeShared<FMcpCapabilityPrincipal, ESPMode::ThreadSafe>(*Active);
     Async(EAsyncExecution::Thread, [Metered, Principal, Work = MoveTemp(Work), Commit = MoveTemp(Commit)]() mutable {
         {
             const FMeterScope Scope(*Metered);
