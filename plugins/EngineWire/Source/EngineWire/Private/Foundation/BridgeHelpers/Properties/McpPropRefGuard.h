@@ -11,14 +11,25 @@
 // The object branch of the property walk checks the one object it loads; a struct or container imports its nested
 // references inside the engine's importer, which looks a short name up in memory wherever it lies. So the property's
 // references are read before the write and after it, and a write that added one outside the caller's paths is put
-// back and refused. An unrestricted caller pays nothing.
+// back and refused. A reference is counted per slot that holds it, so a second slot taking an object the property
+// already held is judged too; one that only moves between slots is not. An unrestricted caller pays nothing.
 namespace McpPropRefGuard
 {
 struct FRef
 {
 	TWeakObjectPtr<const UObject> Object; // a hard, weak or lazy reference's object
 	FString Path;                         // its path, or a soft reference's
+	int32 Slots = 0;                      // how many slots hold it
 };
+
+// One more slot holding Path.
+inline void Note(TMap<FString, FRef>& Out, const FString& Path, const UObject* Object)
+{
+	FRef& Ref = Out.FindOrAdd(Path);
+	Ref.Object = Object;
+	Ref.Path = Path;
+	++Ref.Slots;
+}
 
 inline void CollectValue(const FProperty* Property, const void* Value, TMap<FString, FRef>& Out);
 
@@ -38,14 +49,14 @@ inline void CollectValue(const FProperty* Property, const void* Value, TMap<FStr
 		const FString Path = static_cast<const FSoftObjectPtr*>(Value)->ToSoftObjectPath().ToString();
 		if (!Path.IsEmpty())
 		{
-			Out.Add(Path, FRef{nullptr, Path});
+			Note(Out, Path, nullptr);
 		}
 	}
 	else if (const FObjectPropertyBase* Hard = CastField<FObjectPropertyBase>(Property))
 	{
 		if (const UObject* Object = Hard->GetObjectPropertyValue(Value))
 		{
-			Out.Add(Object->GetPathName(), FRef{Object, Object->GetPathName()});
+			Note(Out, Object->GetPathName(), Object);
 		}
 	}
 	else if (const FStructProperty* Struct = CastField<FStructProperty>(Property))
@@ -56,7 +67,7 @@ inline void CollectValue(const FProperty* Property, const void* Value, TMap<FStr
 			const FString Path = static_cast<const FSoftObjectPath*>(Value)->ToString();
 			if (!Path.IsEmpty())
 			{
-				Out.Add(Path, FRef{nullptr, Path});
+				Note(Out, Path, nullptr);
 			}
 			return;
 		}
@@ -136,7 +147,8 @@ struct FGuard
 		Collect(Property, Container, After);
 		for (const TPair<FString, FRef>& Each : After)
 		{
-			if (Before.Contains(Each.Key))
+			const FRef* Had = Before.Find(Each.Key);
+			if (Had && Had->Slots >= Each.Value.Slots)
 			{
 				continue;
 			}

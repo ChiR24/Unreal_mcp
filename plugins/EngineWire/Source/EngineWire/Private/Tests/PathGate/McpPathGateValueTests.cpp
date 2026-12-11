@@ -6,6 +6,7 @@
 #include "Foundation/McpCapabilityAuthorization.h"
 #include "Materials/Material.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/Paths.h"
 #include "Tests/PathGate/McpPathGateFixture.h"
 #include "UObject/ObjectRedirector.h"
 
@@ -83,8 +84,9 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPathGateResolvedValuesTest, "EngineWire.Pat
 // The game-thread stage reads every value as a handler roots it, under any key: another team's content named under its
 // mount, or through a redirector inside the caller's folder (by a full or a relative path), is refused. A relative
 // path under /Game outside the caller's paths is left to the rooting a handler reads it with (Rooting), so the stage
-// answers the same whether anything is there or not: the reply is no test of what exists outside. A bare name (the
-// resolvers' to judge) and free text pass; an unrestricted caller and the folder's own team pass.
+// lets it pass as text whether anything is there or not: the reply is no test of what exists outside. A file on disk in
+// their content folder is refused however its path is spelled. A bare name (the resolvers' to judge) and free text
+// pass; an unrestricted caller and the folder's own team pass.
 bool FMcpPathGateResolvedValuesTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
@@ -114,8 +116,18 @@ bool FMcpPathGateResolvedValuesTest::RunTest(const FString& Parameters)
 	};
 	{
 		const McpCapabilityPrincipal::FActiveRequestScope Caller(&Fixture.A);
-		TestEqual(TEXT("a relative path to their asset is answered as one to nothing there"),
-			Refusal(TEXT("searchText"), RelativeB + TEXT("/M_PathGateProbe")), Refusal(TEXT("searchText"), RelativeB + TEXT("/M_New")));
+		TestTrue(TEXT("a relative path to their asset passes as text"), Refusal(TEXT("searchText"), RelativeB + TEXT("/M_PathGateProbe")).IsEmpty());
+		TestTrue(TEXT("as one to nothing there does"), Refusal(TEXT("searchText"), RelativeB + TEXT("/M_New")).IsEmpty());
+		// A file on disk in their content folder, read whole before the value is cut at its spaces: a source file's name
+		// with a space or a second dot makes no package, so the folder it sits in is judged.
+		const FString ContentDir = FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir()) + RelativeB;
+		TestFalse(TEXT("a file in their content folder with a space in its name"), Refusal(TEXT("sourcePath"), ContentDir + TEXT("/SM Secret.fbx")).IsEmpty());
+		TestFalse(TEXT("or a second dot"), Refusal(TEXT("sourcePath"), ContentDir + TEXT("/SM.Secret.fbx")).IsEmpty());
+		TestFalse(TEXT("one of a list of such files"), Refusal(TEXT("files"), TEXT("/tmp/a.fbx, ") + ContentDir + TEXT("/SM Secret.fbx")).IsEmpty());
+		TestFalse(TEXT("relative to the project"), Refusal(TEXT("sourcePath"), TEXT("Content/") + RelativeB + TEXT("/SM Secret.fbx")).IsEmpty());
+		TestTrue(TEXT("the same file in its own folder"), Refusal(TEXT("sourcePath"),
+			FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir()) + FMcpPathGateFixture::Relative(Fixture.TeamA) + TEXT("/SM Mine.fbx")).IsEmpty());
+		TestTrue(TEXT("a file outside every content folder"), Refusal(TEXT("sourcePath"), TEXT("/tmp/My Art/SM Rock.fbx")).IsEmpty());
 		TestFalse(TEXT("a relative path to the caller's redirector to theirs"),
 			Refusal(TEXT("assets"), FMcpPathGateFixture::Relative(Fixture.TeamA) + TEXT("/R_PathGateProbe")).IsEmpty());
 		TestFalse(TEXT("one rooted at its mount, existing or not"), Refusal(TEXT("parentClass"), TEXT("Game/") + RelativeB + TEXT("/Nothing")).IsEmpty());

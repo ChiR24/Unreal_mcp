@@ -55,17 +55,46 @@ FString CheckPackage(const FString& Value, const FString& Key, const FString& Pa
 }
 
 // A file path inside a mounted content folder (an absolute one, or one relative to the project: Content/TeamB/X.uasset)
-// is that folder's package, whether the file exists yet or not.
+// is that folder's package, whether the file exists yet or not. A file whose name makes no package name (a source file
+// with a space or a second dot in its name) is judged by the nearest content folder it sits in.
 FString CheckFile(const FString& Value, const FString& Key)
 {
-	const FString Full = FPaths::IsRelative(Value) ? FPaths::ConvertRelativePathToFull(FPaths::ProjectDir(), Value) : Value;
+	FString Full = FPaths::IsRelative(Value) ? FPaths::ConvertRelativePathToFull(FPaths::ProjectDir(), Value) : Value;
+	FPaths::NormalizeFilename(Full);
+	FPaths::CollapseRelativeDirectories(Full);
 	FString Package;
-	if (!FPackageName::TryConvertFilenameToLongPackageName(FPaths::ChangeExtension(Full, FString()), Package))
+	const FString Valid = FPackageName::TryConvertFilenameToLongPackageName(FPaths::ChangeExtension(Full, FString()), Package)
+		? PackageOf(Package) : FString();
+	if (!Valid.IsEmpty())
+	{
+		return CheckPackage(Value, Key, Valid);
+	}
+	for (FString Folder = FPaths::GetPath(Full); !Folder.IsEmpty() && Folder != TEXT("/"); Folder = FPaths::GetPath(Folder))
+	{
+		FString Path;
+		if (FPackageName::TryConvertFilenameToLongPackageName(Folder + TEXT("/"), Path) && FPackageName::IsValidPath(Path))
+		{
+			Path.RemoveFromEnd(TEXT("/"));
+			const FString Under = Key.IsEmpty() ? FString() : FString::Printf(TEXT(" (under \"%s\")"), *Key);
+			return McpCapabilityPrincipal::ActiveRequestPermitsPath(Path)
+				? FString() : FString::Printf(TEXT("'%s'%s lies in %s, outside the paths this caller may use."), *Value, *Under, *Path);
+		}
+	}
+	return FString();
+}
+
+// The whole of a value (or of one list entry) as a file path on disk: an absolute one, or one relative to the project's
+// Content or Plugins folder. Spaces are kept, since a project folder or a source file's name may hold one.
+FString CheckFilePath(const FString& Text, const FString& Key)
+{
+	FString Path = Text.TrimStartAndEnd();
+	McpNormalizeSlashes(Path);
+	if (Path.IsEmpty() || Path.Contains(TEXT("\n")) || McpIsUnrealRootedCandidate(Path))
 	{
 		return FString();
 	}
-	const FString Valid = PackageOf(Package);
-	return Valid.IsEmpty() ? FString() : CheckPackage(Value, Key, Valid);
+	const bool bInProject = Path.StartsWith(TEXT("Content/"), ESearchCase::IgnoreCase) || Path.StartsWith(TEXT("Plugins/"), ESearchCase::IgnoreCase);
+	return !FPaths::IsRelative(Path) || bInProject ? CheckFile(Path, Key) : FString();
 }
 
 // One piece of a value with no whitespace, written without a leading separator and holding one. A bare name is left
@@ -106,6 +135,12 @@ FString CheckRelative(const FString& Piece, const FString& Key)
 FString CheckString(const FString& Text, const FString& Key)
 {
 	const FString Value = McpContentReference::UnwrapExportText(Text);
+	// The whole value as a file on disk first, before it is cut into pieces at its spaces and separators.
+	const FString WholeFile = CheckFilePath(Value, Key);
+	if (!WholeFile.IsEmpty())
+	{
+		return WholeFile;
+	}
 	// Every absolute path in it: the value itself, a type spec's, a list's, a command's.
 	for (const FString& Embedded : McpContentReference::EmbeddedRootedPaths(Value))
 	{
@@ -122,7 +157,13 @@ FString CheckString(const FString& Text, const FString& Key)
 	{
 		if (!McpContentReference::IsPathShaped(Piece) || McpIsUnrealRootedCandidate(Piece))
 		{
-			continue; // free text, or a content path read above
+			// free text, a content path read above, or one entry of a list of files on disk, spaces and all
+			const FString PieceFile = Piece == Value ? FString() : CheckFilePath(Piece, Key);
+			if (!PieceFile.IsEmpty())
+			{
+				return PieceFile;
+			}
+			continue;
 		}
 		// A file path on disk (absolute, or relative to the project: Content/TeamB/X.uasset) is its folder's package;
 		// a relative content path is rooted as handlers root it.

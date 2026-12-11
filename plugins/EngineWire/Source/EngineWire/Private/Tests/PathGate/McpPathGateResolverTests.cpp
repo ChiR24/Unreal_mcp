@@ -3,7 +3,6 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonValue.h"
-#include "Engine/Engine.h"
 #include "Engine/BlueprintGeneratedClass.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetResolve.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPAssetLoad.h"
@@ -63,12 +62,16 @@ bool FMcpPathGateNameResolversTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
 	FMcpPathGateFixture Fixture;
-	UPackage* Package = CreatePackage(*(Fixture.TeamB + TEXT("/BP_PathGateProbe")));
+	// Names of this run's own, so nothing else loaded in the editor answers a lookup by name in their place.
+	const FString Id = Fixture.Root.Right(8);
+	const FString BlueprintName = TEXT("BP_PathGateProbe") + Id, ClassName = BlueprintName + TEXT("_C");
+	const FString EnumName = TEXT("E_PathGateProbe") + Id, MaterialName = TEXT("M_PathGateProbe") + Id;
+	UPackage* Package = CreatePackage(*(Fixture.TeamB + TEXT("/") + BlueprintName));
 	Fixture.Packages.Add(Package);
-	UBlueprint* Blueprint = FKismetEditorUtilities::CreateBlueprint(AActor::StaticClass(), Package, TEXT("BP_PathGateProbe"), BPTYPE_Normal,
+	UBlueprint* Blueprint = FKismetEditorUtilities::CreateBlueprint(AActor::StaticClass(), Package, *BlueprintName, BPTYPE_Normal,
 		UBlueprint::StaticClass(), UBlueprintGeneratedClass::StaticClass());
-	UEnum* Enum = Fixture.Make<UEnum>(Fixture.TeamB, TEXT("E_PathGateProbe"));
-	UMaterial* Material = Fixture.Make<UMaterial>(Fixture.TeamB, TEXT("M_PathGateProbe"));
+	UEnum* Enum = Fixture.Make<UEnum>(Fixture.TeamB, EnumName);
+	UMaterial* Material = Fixture.Make<UMaterial>(Fixture.TeamB, MaterialName);
 	if (!TestTrue(TEXT("a Blueprint with its class"), Blueprint && Blueprint->GeneratedClass))
 	{
 		return false;
@@ -76,37 +79,37 @@ bool FMcpPathGateNameResolversTest::RunTest(const FString& Parameters)
 	Fixture.Keep(Blueprint);
 	const FString MaterialPath = FMcpPathGateFixture::PathOf(Material);
 	TestTrue(TEXT("the registry lists what was made in memory"), McpAssetExists(MaterialPath));
-	const FString RelativeBlueprint = FMcpPathGateFixture::Relative(Fixture.TeamB) + TEXT("/BP_PathGateProbe");
-	const FString Missing = Fixture.TeamA + TEXT("/BP_PathGateProbe");
+	const FString RelativeBlueprint = FMcpPathGateFixture::Relative(Fixture.TeamB) + TEXT("/") + BlueprintName;
+	const FString Missing = Fixture.TeamA + TEXT("/") + BlueprintName;
 	FString Normalized, Error;
 	{
 		const McpCapabilityPrincipal::FActiveRequestScope Caller(&Fixture.A);
-		TestNull(TEXT("their class by name"), ResolveClassByName(TEXT("BP_PathGateProbe_C")));
-		TestNull(TEXT("their class by asset name"), ResolveClassByName(TEXT("BP_PathGateProbe")));
-		TestNull(TEXT("their class by the quiet lookup"), McpFindTypeQuiet(TEXT("BP_PathGateProbe_C")));
+		TestNull(TEXT("their class by name"), ResolveClassByName(ClassName));
+		TestNull(TEXT("their class by asset name"), ResolveClassByName(BlueprintName));
+		TestNull(TEXT("their class by the quiet lookup"), McpFindTypeQuiet(ClassName));
 		TestNull(TEXT("their Blueprint by a relative path"), LoadBlueprintAsset(RelativeBlueprint, Normalized, Error));
 		TestFalse(TEXT("a miss in the caller's folder names none of theirs"),
 			LoadBlueprintAsset(Missing, Normalized, Error) != nullptr || Error.Contains(TEXT("TeamB")));
-		TestFalse(TEXT("nor does a class miss"), McpClassNotFoundMessage(TEXT("BP_PathGateProbe")).Contains(TEXT("TeamB")));
-		TestNull(TEXT("their enum by name"), McpResolveEnumByName(TEXT("E_PathGateProbe")));
+		TestFalse(TEXT("nor does a class miss"), McpClassNotFoundMessage(BlueprintName).Contains(TEXT("TeamB")));
+		TestNull(TEXT("their enum by name"), McpResolveEnumByName(EnumName));
 		TestNull(TEXT("their asset by path"), McpLoadAsset(MaterialPath));
-		TestTrue(TEXT("their asset by name"), ResolveAssetPath(TEXT("M_PathGateProbe")).IsEmpty());
+		TestTrue(TEXT("their asset by name"), ResolveAssetPath(MaterialName).IsEmpty());
 		TestNotNull(TEXT("a native class still"), ResolveClassByName(TEXT("StaticMeshActor")));
 		TestNotNull(TEXT("a native enum still"), McpResolveEnumByName(TEXT("EMovementMode")));
-		for (const FString& Near : McpAssetNotFoundGuidance::Nearest(Fixture.TeamA + TEXT("/M_PathGateProb")))
+		for (const FString& Near : McpAssetNotFoundGuidance::Nearest(Fixture.TeamA + TEXT("/") + MaterialName.LeftChop(1)))
 		{
 			TestFalse(TEXT("no near name from their folder"), Near.Contains(TEXT("TeamB")));
 		}
 	}
 	{
 		const McpCapabilityPrincipal::FActiveRequestScope Caller(&Fixture.B);
-		TestTrue(TEXT("their own class"), ResolveClassByName(TEXT("BP_PathGateProbe_C")) == Blueprint->GeneratedClass);
+		TestTrue(TEXT("their own class"), ResolveClassByName(ClassName) == Blueprint->GeneratedClass);
 		TestTrue(TEXT("their own Blueprint"), LoadBlueprintAsset(RelativeBlueprint, Normalized, Error) == Blueprint);
-		TestTrue(TEXT("their own enum"), McpResolveEnumByName(TEXT("E_PathGateProbe")) == Enum);
+		TestTrue(TEXT("their own enum"), McpResolveEnumByName(EnumName) == Enum);
 		TestTrue(TEXT("their own asset"), McpLoadAsset(MaterialPath) == Material);
 	}
-	TestTrue(TEXT("an unrestricted caller finds the class"), McpFindTypeQuiet(TEXT("BP_PathGateProbe_C")) == Blueprint->GeneratedClass);
-	TestTrue(TEXT("and near names anywhere"), McpAssetNotFoundGuidance::Nearest(Fixture.TeamA + TEXT("/M_PathGateProb")).ContainsByPredicate(
+	TestTrue(TEXT("an unrestricted caller finds the class"), McpFindTypeQuiet(ClassName) == Blueprint->GeneratedClass);
+	TestTrue(TEXT("and near names anywhere"), McpAssetNotFoundGuidance::Nearest(Fixture.TeamA + TEXT("/") + MaterialName.LeftChop(1)).ContainsByPredicate(
 		[](const FString& Near) { return Near.Contains(TEXT("TeamB")); }));
 	return true;
 }
@@ -126,7 +129,10 @@ bool FMcpPathGatePropertyReferencesTest::RunTest(const FString& Parameters)
 	FProperty* Body = UStaticMeshComponent::StaticClass()->FindPropertyByName(TEXT("BodyInstance"));
 	const FObjectPropertyBase* Override =
 		CastField<FObjectPropertyBase>(FBodyInstance::StaticStruct()->FindPropertyByName(TEXT("PhysMaterialOverride")));
-	if (!TestNotNull(TEXT("the component's body instance"), Body) || !TestNotNull(TEXT("its material override"), Override))
+	UPhysicalMaterial* EngineMaterial =
+		LoadObject<UPhysicalMaterial>(nullptr, TEXT("/Engine/EngineMaterials/DefaultPhysicalMaterial.DefaultPhysicalMaterial"));
+	if (!TestNotNull(TEXT("the component's body instance"), Body) || !TestNotNull(TEXT("its material override"), Override) ||
+		!TestNotNull(TEXT("the engine's physical material"), EngineMaterial))
 	{
 		return false;
 	}
@@ -142,12 +148,13 @@ bool FMcpPathGatePropertyReferencesTest::RunTest(const FString& Parameters)
 		TestNull(TEXT("and left as it was"), Current());
 		TestFalse(TEXT("through the reflection writer too"), McpPropertyReflection::ApplyJsonValueToProperty(Component, Body, Value, Error));
 		TestNull(TEXT("left as it was there too"), Current());
-		// The engine's own content is every team's to name, as the name resolvers allow it.
+		// The engine's own content is every team's to name, as the name resolvers allow it. Named by its fixed path, not
+		// by the engine's default, which a project's config may point at its own content.
 		TSharedPtr<FJsonObject> EngineFields = MakeShared<FJsonObject>();
-		EngineFields->SetStringField(TEXT("PhysMaterialOverride"), GEngine->DefaultPhysMaterial->GetPathName());
+		EngineFields->SetStringField(TEXT("PhysMaterialOverride"), EngineMaterial->GetPathName());
 		TestTrue(TEXT("the engine's material is set"),
 			ApplyJsonValueToProperty(Component, Body, MakeShared<FJsonValueObject>(EngineFields), Error));
-		TestTrue(TEXT("to the engine's material"), Current() == GEngine->DefaultPhysMaterial);
+		TestTrue(TEXT("to the engine's material"), Current() == EngineMaterial);
 	}
 	{
 		const McpCapabilityPrincipal::FActiveRequestScope Caller(&Fixture.B);

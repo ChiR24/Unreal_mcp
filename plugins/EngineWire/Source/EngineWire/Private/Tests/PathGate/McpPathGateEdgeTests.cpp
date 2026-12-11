@@ -4,6 +4,8 @@
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Core/Security/McpResolvedPaths.h"
 #include "Dom/JsonValue.h"
+#include "Engine/ObjectLibrary.h"
+#include "Foundation/BridgeHelpers/Properties/McpPropRefGuard.h"
 #include "Foundation/BridgeHelpers/Security/McpRedirectChain.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "GameMapsSettings.h"
@@ -23,6 +25,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPathGatePropertyWriteEdgesTest, "EngineWire
 // object reference: a struct whose later field fails keeps the fields set before it, and a soft path written as a
 // struct (FSoftObjectPath) is stored as names, and a soft path to a redirector in the caller's own folder stands for where
 // it points. Another team's content is put back and refused each way; a redirector to the caller's own content is set.
+// A list that already held their asset may move it between slots, not copy it into a second.
 bool FMcpPathGatePropertyWriteEdgesTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
@@ -74,6 +77,41 @@ bool FMcpPathGatePropertyWriteEdgesTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("their own team sets the soft path"), ApplyJsonValueToProperty(Maps, StartupMap, SoftPath, Error));
 		TestEqual(TEXT("to their asset"), Maps->EditorStartupMap.ToString(), Theirs->GetPathName());
 	}
+	// A list already holding their asset (set by someone who may): a second slot taking it is judged as a new reference
+	// (the importer finds a short name in memory wherever it lies); one that only moves between slots is not.
+	UObjectLibrary* Library = NewObject<UObjectLibrary>(GetTransientPackage());
+	FArrayProperty* Objects = CastField<FArrayProperty>(UObjectLibrary::StaticClass()->FindPropertyByName(TEXT("Objects")));
+	if (!TestNotNull(TEXT("the object library's list"), Objects))
+	{
+		return false;
+	}
+	const auto SetList = [Library, Objects](const TArray<UObject*>& Items)
+	{
+		FScriptArrayHelper List(Objects, Objects->ContainerPtrToValuePtr<void>(Library));
+		List.EmptyValues();
+		for (UObject* Item : Items)
+		{
+			CastField<FObjectPropertyBase>(Objects->Inner)->SetObjectPropertyValue(List.GetRawPtr(List.AddValue()), Item);
+		}
+		return List.Num();
+	};
+	UObject* Own = ToOwn->DestinationObject;
+	SetList({Theirs, Own});
+	{
+		const McpCapabilityPrincipal::FActiveRequestScope Caller(&Fixture.A);
+		{
+			const McpPropRefGuard::FGuard Guard(Library, Objects);
+			SetList({Own, Theirs});
+			TestTrue(TEXT("their asset moving to another slot"), Guard.Held(Error));
+		}
+		{
+			const McpPropRefGuard::FGuard Guard(Library, Objects);
+			SetList({Theirs, Own, Theirs});
+			TestFalse(TEXT("a second slot taking their asset"), Guard.Held(Error));
+			TestEqual(TEXT("is put back"), FScriptArrayHelper(Objects, Objects->ContainerPtrToValuePtr<void>(Library)).Num(), 2);
+		}
+	}
+	Library->MarkAsGarbage();
 	BrushAsset->MarkAsGarbage();
 	Maps->MarkAsGarbage();
 	return true;

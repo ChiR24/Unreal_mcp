@@ -98,7 +98,8 @@ Every domain that touches properties funnels through it.
   type spec, list or command holds, list pieces), shared by the pre-queue scan and `Core/Security/McpResolvedPaths`.
 - `BridgeHelpers/Properties/McpPropRefGuard.h`: both property writers (`ApplyJsonValueToProperty`, the reflection
   one) put a property back and refuse when a write adds a reference outside a path-restricted caller's paths and the
-  engine's own (a struct's export text or JSON, a container element, a soft path), following a redirector's chain.
+  engine's own (a struct's export text or JSON, a container element, a soft path), following a redirector's chain;
+  references are counted per slot, so a second slot taking one the value already held is judged.
 - `BridgeHelpers/Security/McpRedirectChain.h`: where a reference to a package leads through redirectors (`Read`, which
   reads a file the registry has not yet, `Follow` up to `MaxHops`), shared by `Core/Security/McpResolvedPaths` and the
   reference guard; a package it cannot read is `Unread`, refused like a chain that leaves the prefixes.
