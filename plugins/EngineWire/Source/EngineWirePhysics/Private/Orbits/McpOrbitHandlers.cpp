@@ -74,20 +74,15 @@ TSharedPtr<FJsonObject> AuditDirector(const AActor& Director, const TSharedPtr<F
 }
 
 /** Play facts (at windows, judged in the running game only): where each body must be at game times 1, 2 and 3 s,
- *  within ToleranceCm plus two frames of its motion (the Play test steps at 20 fps, and a sample can land a frame
- *  either side of the director's tick). */
-TArray<FString> PlayFacts(const FSystem& System, double ToleranceCm, TArray<FString>& Skipped)
+ *  within ToleranceCm plus two frames of its motion (the Play test steps at 20 fps or faster, and a sample can land a
+ *  frame either side of the director's tick). Every body, by its label quoted where it is no plain name. */
+TArray<FString> PlayFacts(const FSystem& System, double ToleranceCm)
 {
     TArray<FString> Out;
     const double Frame = 2.0 * System.TimeScale / 20.0;
-    for (int32 Index = 0; Index < System.Bodies.Num() && Index < 8; ++Index)
+    for (int32 Index = 0; Index < System.Bodies.Num(); ++Index)
     {
-        const FString& Name = System.Bodies[Index].Actor;
-        if (Name.Contains(TEXT(" ")) || Name.Contains(TEXT(".")))
-        {
-            Skipped.Add(Name);
-            continue;
-        }
+        const FString Name = McpPlayTests::AssertionName(System.Bodies[Index].Actor);
         for (const double Seconds : {1.0, 2.0, 3.0})
         {
             const double T = Seconds * System.TimeScale;
@@ -212,8 +207,7 @@ bool HandleCompileOrbits(UEngineWireSubsystem& Bridge, const FString& RequestId,
     const FString Verdict = GetJsonStringField(Proof, TEXT("verdict"));
     Report->SetStringField(TEXT("verdict"), Verdict);
     Report->SetObjectField(TEXT("proof"), Proof);
-    TArray<FString> Skipped;
-    McpPlayTests::KeepCompiledInto(*Report, Payload, TEXT("animation_physics.compile_orbits"), PlayFacts(Held, FMath::Max(1.0, GetJsonNumberField(Payload, TEXT("toleranceCm"), 1.0)), Skipped), 3.5);
+    McpPlayTests::KeepCompiledInto(*Report, Payload, TEXT("animation_physics.compile_orbits"), PlayFacts(Held, FMath::Max(1.0, GetJsonNumberField(Payload, TEXT("toleranceCm"), 1.0))), 3.5);
     Bridge.SendAutomationResponse(Socket, RequestId, true,
                                   FString::Printf(TEXT("Orbits compiled: %d bodies about %s in %s, %d transfer(s); proof %s. Press Play to run them."), Spec.Actors.Num(),
                                                   Spec.System.Centre.IsEmpty() ? TEXT("a fixed centre") : *Spec.System.Centre, *Director->GetActorLabel(), Spec.Transfers.Num(), *Verdict),
