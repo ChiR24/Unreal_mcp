@@ -30,7 +30,7 @@ struct FReading
     double FitFromS = 0.0, FitSeconds = 0.0;
 };
 
-FReading Measure(const TArray<float>& Samples, double SampleRate, const TArray<McpModalSynth::FTarget>& Targets);
+FReading Measure(TConstArrayView<float> Samples, double SampleRate, const TArray<McpModalSynth::FTarget>& Targets);
 
 double PeakDb(const TArray<float>& Samples);
 } // namespace McpModalMeasure

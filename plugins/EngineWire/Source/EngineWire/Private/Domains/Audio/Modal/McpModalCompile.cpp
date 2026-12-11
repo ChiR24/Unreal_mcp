@@ -25,6 +25,7 @@ struct FRun
     FInputs In;
     FDerived Derived;
     TStrongObjectPtr<UMetaSoundSource> Probe;
+    McpMetaSoundRender::FRates Rates; // what the probe plays at (the asset's when the compile began)
     FString Untouched; // what a refusal before the write says of the asset
     double Seconds = 0.0;
     int32 Pass = 0;
@@ -41,7 +42,7 @@ TSharedRef<FRun> MakeRun(UEngineWireSubsystem* Self, const FString& RequestId, T
     Run->In = In;
     Run->In.Mesh = nullptr; // read by Derive only; nothing after this tick reads it
     Run->Derived = MoveTemp(Derived);
-    Run->Seconds = FMath::Min(Run->Derived.Bank.Seconds, 4.0) + 0.05;
+    Run->Seconds = PlayedSeconds(Run->Derived.Bank); // all it rings: the headroom rule hears the whole sound
     return Run;
 }
 
@@ -81,7 +82,15 @@ void Write(UEngineWireSubsystem& Self, FRun& Run)
         Builder.InitDocument();
         FAssetRegistryModule::AssetCreated(Sound);
     }
-    if (!McpModalGraph::Write(*Sound, Run.Derived.Bank, Error))
+    // What played describes the asset only at the rates it played at: settings changed while it played refuse the write.
+    const McpMetaSoundRender::FRates Now = McpMetaSoundRender::RatesOf(*Sound, RenderRate);
+    const bool bSameRates = Now == Run.Rates;
+    if (!bSameRates)
+    {
+        Error = FString::Printf(TEXT("%s now renders at %d Hz in %d-frame blocks, not at the %d Hz in %d-frame blocks the bank was played and judged at: its settings changed while it played. Compile it again."),
+                                *Sound->GetPathName(), Now.SampleRate, Now.BlockFrames, Run.Rates.SampleRate, Run.Rates.BlockFrames);
+    }
+    if (!bSameRates || !McpModalGraph::Write(*Sound, Run.Derived.Bank, Error))
     {
         const FString Undone = McpAcousticPlace::TakeBack(Transaction, *Sound, !bExisted);
         Self.SendAutomationError(Run.Socket, Run.RequestId, Error + Undone, TEXT("RENDER_FAILED"));
@@ -117,7 +126,7 @@ void Played(const TSharedRef<FRun>& Run, TArray<float>&& Samples)
     McpModalSynth::FBank& Bank = Run->Derived.Bank;
     if (Run->Pass == 0)
     {
-        const TArray<McpModalMeasure::FHeard> Heard = McpModalMeasure::Measure(Run->Samples, RenderRate, Bank.Targets).Modes;
+        const TArray<McpModalMeasure::FHeard> Heard = McpModalMeasure::Measure(MeasuredSpan(Bank, Run->Samples), RenderRate, Bank.Targets).Modes;
         for (int32 I = 0; I < Heard.Num(); ++I)
         {
             if (Heard[I].bFound && Heard[I].Amplitude > 0.0)
@@ -183,6 +192,7 @@ void Compile(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr<FM
     const TSharedRef<FRun> Run = MakeRun(Self, RequestId, Socket, Action, In, MoveTemp(Derived));
     Run->Untouched = Existing ? FString::Printf(TEXT(" %s was left as it was."), *Existing->GetPathName()) : FString(TEXT(" Nothing was created."));
     Run->Probe.Reset(McpMetaSoundRender::MakeProbe(TEXT("ImpactSoundProbe"), Existing));
+    Run->Rates = McpMetaSoundRender::RatesOf(*Run->Probe, RenderRate);
     Play(Run);
 }
 

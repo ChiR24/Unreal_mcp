@@ -2,6 +2,7 @@
 
 #include "Domains/Audio/Modal/McpModalFem.h"
 #include "Domains/Audio/Modal/McpModalMeasure.h"
+#include "Domains/Audio/Modal/McpModalSteps.h"
 #include "Domains/Audio/Modal/McpModalSynth.h"
 #include "Domains/Audio/Modal/McpModalVoxels.h"
 #include "Engine/StaticMesh.h"
@@ -196,6 +197,35 @@ bool FMcpModalVoxelBudgetTest::RunTest(const FString& Parameters)
     TestTrue(FString::Printf(TEXT("%d voxels, within 0.8 to 1.3 of the 238 asked"), Count), Count >= 0.8 * 238 && Count <= 1.3 * 238);
     return true;
 }
+
+#if MCP_HAS_MODAL_GRAPH
+// A bank that rings 10 s is played for all of it: its modes are read from the first 4.05 s and its headroom from the
+// whole sound, so a burst at 9 s fails the headroom rule.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpModalWholeSoundTest, "EngineWire.Audio.Modal.WholeSound",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpModalWholeSoundTest::RunTest(const FString& Parameters)
+{
+    using namespace McpModalSteps;
+    FDerived Derived;
+    Derived.Bank.Seconds = 10.0;
+    TestTrue(TEXT("played for all it rings and 50 ms"), FMath::IsNearlyEqual(PlayedSeconds(Derived.Bank), 10.05));
+    TArray<float> Samples;
+    Samples.SetNumZeroed(FMath::CeilToInt32(PlayedSeconds(Derived.Bank) * RenderRate));
+    Samples[0] = 0.5f;                             // the strike, at -6 dBFS
+    Samples[int32(9.0 * RenderRate)] = 1.0f;       // a burst at 9 s, at full scale
+    TestEqual(TEXT("its modes read from the first 4.05 s"), MeasuredSpan(Derived.Bank, Samples).Num(), FMath::CeilToInt32((4.0 + 0.05) * RenderRate));
+    const FJudged Judged = Judge(Derived, Samples);
+    bool bHeadroom = true;
+    for (const TSharedPtr<FJsonValue>& Rule : Judged.Rules)
+    {
+        const TSharedPtr<FJsonObject> Each = Rule->AsObject();
+        bHeadroom = Each->GetStringField(TEXT("rule")) == TEXT("headroom") ? Each->GetBoolField(TEXT("pass")) : bHeadroom;
+    }
+    TestTrue(FString::Printf(TEXT("the burst is heard: peak %.1f dBFS"), Judged.PeakDb), Judged.PeakDb > -0.1);
+    TestFalse(TEXT("and fails the headroom rule"), bHeadroom);
+    return true;
+}
+#endif
 
 // A strike point so far off that every squared distance to the body overflows still strikes a surface node.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpModalFarStrikeTest, "EngineWire.Audio.Modal.FarStrike",

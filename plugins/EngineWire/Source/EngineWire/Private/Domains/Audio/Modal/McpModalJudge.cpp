@@ -26,16 +26,28 @@ void AddRule(FJudged& Judged, const TCHAR* Rule, bool bPass, const FString& Deta
 }
 } // namespace
 
+double PlayedSeconds(const McpModalSynth::FBank& Bank)
+{
+    return Bank.Seconds + 0.05;
+}
+
+TConstArrayView<float> MeasuredSpan(const McpModalSynth::FBank& Bank, const TArray<float>& Samples)
+{
+    const int32 Frames = FMath::CeilToInt32((FMath::Min(Bank.Seconds, 4.0) + 0.05) * RenderRate);
+    return TConstArrayView<float>(Samples.GetData(), FMath::Min(Samples.Num(), Frames));
+}
+
 // The rules: solve (the modes satisfy K phi = lambda M phi to 1e-4), discretization (the first mode's estimated
 // error under 2%, Richardson's estimate from two voxel sizes), modes (every resonator within 40 dB of the loudest is
 // heard), pitch (each within 0.5% of its mode, about a twelfth of a semitone), decay (T60 within 10%), balance (levels
 // re the loudest within 1.5 dB, for the modes within 40 dB of it), fit (the modes explain 99% of the sound's
-// energy after the strike: nothing else rings), headroom (peak between -12 and -1 dBFS).
+// energy after the strike: nothing else rings), all read from MeasuredSpan; headroom (peak between -12 and -1 dBFS)
+// over the whole render.
 FJudged Judge(const FDerived& Derived, const TArray<float>& Samples)
 {
     FJudged Judged;
     const TArray<McpModalSynth::FTarget>& Targets = Derived.Bank.Targets;
-    const McpModalMeasure::FReading Reading = McpModalMeasure::Measure(Samples, RenderRate, Targets);
+    const McpModalMeasure::FReading Reading = McpModalMeasure::Measure(MeasuredSpan(Derived.Bank, Samples), RenderRate, Targets);
     Judged.Heard = Reading.Modes;
     Judged.PeakDb = McpModalMeasure::PeakDb(Samples);
     AddRule(Judged, TEXT("solve"), Derived.Fem.LargestResidual <= 1e-4, FString::Printf(TEXT("largest relative residual of K phi = lambda M phi over %d modes: %.1e (%d degrees of freedom, %d rigid modes left out)"),
@@ -79,7 +91,7 @@ FJudged Judge(const FDerived& Derived, const TArray<float>& Samples)
             *Worst(BalanceWorst, TEXT("dB"), BalanceWorst >= 0 ? Judged.Heard[BalanceWorst].Db : 0.0, BalanceWorst >= 0 ? Targets[BalanceWorst].Db : 0.0)));
     AddRule(Judged, TEXT("fit"), Reading.ResidualShare <= 0.01, FString::Printf(TEXT("the fitted modes leave %.3f%% of the sound's energy from %.0f ms over %.0f ms unexplained"),
             100.0 * Reading.ResidualShare, 1000.0 * Reading.FitFromS, 1000.0 * Reading.FitSeconds));
-    AddRule(Judged, TEXT("headroom"), Judged.PeakDb <= -1.0 && Judged.PeakDb >= -12.0, FString::Printf(TEXT("peak %.1f dBFS"), Judged.PeakDb));
+    AddRule(Judged, TEXT("headroom"), Judged.PeakDb <= -1.0 && Judged.PeakDb >= -12.0, FString::Printf(TEXT("peak %.1f dBFS over all %.2f s played"), Judged.PeakDb, Samples.Num() / RenderRate));
     return Judged;
 }
 #endif

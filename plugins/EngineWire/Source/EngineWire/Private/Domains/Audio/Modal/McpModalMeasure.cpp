@@ -50,7 +50,7 @@ double PeakDb(const TArray<float>& Samples)
     return 20.0 * FMath::LogX(10.0, FMath::Max(double(Peak), 1e-12));
 }
 
-FReading Measure(const TArray<float>& Samples, double SampleRate, const TArray<McpModalSynth::FTarget>& Targets)
+FReading Measure(TConstArrayView<float> Samples, double SampleRate, const TArray<McpModalSynth::FTarget>& Targets)
 {
     FReading Reading;
     Reading.Modes.SetNum(Targets.Num());

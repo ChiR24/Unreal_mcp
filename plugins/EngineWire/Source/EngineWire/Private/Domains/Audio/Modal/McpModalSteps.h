@@ -63,11 +63,18 @@ bool ReadInputs(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FInputs& 
 bool Derive(const FInputs& In, FDerived& Out, FString& OutError);
 
 #if MCP_HAS_MODAL_GRAPH
+/** How long a bank is played: all it rings (its Seconds, the slowest mode 60 dB down) and 50 ms. */
+double PlayedSeconds(const McpModalSynth::FBank& Bank);
+
+/** The start of a render the modes are read from: at most 4 s of its ringing and 50 ms. */
+TConstArrayView<float> MeasuredSpan(const McpModalSynth::FBank& Bank, const TArray<float>& Samples);
+
 // The rules: solve (the modes satisfy K phi = lambda M phi to 1e-4), discretization (the first mode's estimated
 // error under 2%, Richardson's estimate from two voxel sizes), modes (every resonator within 40 dB of the loudest is
 // heard), pitch (each within 0.5% of its mode, about a twelfth of a semitone), decay (T60 within 10%), balance (levels
 // re the loudest within 1.5 dB, for the modes within 40 dB of it), fit (the modes explain 99% of the sound's
-// energy after the strike: nothing else rings), headroom (peak between -12 and -1 dBFS).
+// energy after the strike: nothing else rings), all read from MeasuredSpan; headroom (peak between -12 and -1 dBFS)
+// over the whole render.
 FJudged Judge(const FDerived& Derived, const TArray<float>& Samples);
 
 // compile_impact_sound once the bank is derived and the asset may be written: the bank played on a probe with the
