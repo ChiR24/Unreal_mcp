@@ -49,14 +49,17 @@ bool FMcpCameraPathTest::RunTest(const FString&)
     Problem.Side = 1;
     {
         const FPath Path = Plan(Open, Problem);
-        TestTrue(TEXT("an open level has a route"), Path.Error.IsEmpty() && Path.Samples.Num() == 13);
-        bool bStill = true;
-        for (const FPathSample& S : Path.Samples)
+        // The samples are read only once there is a route of them: a failed plan has none to index.
+        if (TestTrue(TEXT("an open level has a route"), Path.Error.IsEmpty() && Path.Samples.Num() == 13))
         {
-            bStill &= FMath::IsNearlyEqual(S.Coords.Beta, Path.Samples[0].Coords.Beta) && FMath::IsNearlyEqual(S.Coords.Phi, Path.Samples[0].Coords.Phi);
+            bool bStill = true;
+            for (const FPathSample& S : Path.Samples)
+            {
+                bStill &= FMath::IsNearlyEqual(S.Coords.Beta, Path.Samples[0].Coords.Beta) && FMath::IsNearlyEqual(S.Coords.Phi, Path.Samples[0].Coords.Phi);
+            }
+            TestTrue(TEXT("with nothing in the way the camera holds still"), bStill);
+            TestTrue(TEXT("on the side asked"), Path.Side == 1 && FMath::Cos(Path.Samples[0].Coords.Phi) > 0.0);
         }
-        TestTrue(TEXT("with nothing in the way the camera holds still"), bStill);
-        TestTrue(TEXT("on the side asked"), Path.Side == 1 && FMath::Cos(Path.Samples[0].Coords.Phi) > 0.0);
     }
     {
         // High cameras are blocked until 0.5 s and low ones from 1 s to 2 s: the route must rise through 40 degrees in
