@@ -63,7 +63,7 @@ bool StartReach(UEngineWireSubsystem* Bridge, const FString& RequestId, const TS
 {
     using namespace McpReachDetail;
     const double Began = FPlatformTime::Seconds();
-    UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
     FString PawnName;
     const ACharacter* Pawn = World ? PawnDefaults(World, Payload, PawnName) : nullptr;
     if (!Pawn)

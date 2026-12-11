@@ -60,7 +60,7 @@ TSharedPtr<FJsonObject> RowOf(const FHeld& Held)
 
 bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
-	UWorld* World = GEditor && GEditor->PlayWorld ? GEditor->PlayWorld.Get() : McpHandlerUtils::GetEditorWorld();
+	UWorld* World = McpHandlerUtils::GetPlayOrEditorWorld();
 	if (!World)
 	{
 		Bridge.SendAutomationError(Socket, RequestId, TEXT("texture_residency reads the loaded level: load one."), TEXT("NO_WORLD"));

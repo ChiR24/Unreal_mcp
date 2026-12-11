@@ -14,6 +14,7 @@
 #include "UObject/Package.h"
 #include "UObject/Script.h"
 #include "UObject/UnrealType.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpWanted {
 namespace {
@@ -158,7 +159,7 @@ struct FInstance {
   bool bWasDirty = false;
 
   explicit FInstance(UClass *Class) {
-    UWorld *World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+    UWorld *World = McpHandlerUtils::GetEditorWorld();
     if (!Class->IsChildOf(AActor::StaticClass())) {
       Object = NewObject<UObject>(GetTransientPackage(), Class, NAME_None, RF_Transient);
       return;

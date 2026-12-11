@@ -7,6 +7,7 @@
 #include "Editor.h"
 #include "Engine/World.h"
 #include "Misc/AutomationTest.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FMcpWorldAssetTest,
@@ -25,7 +26,7 @@ bool FMcpWorldAssetTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("no class is not a level"), McpSafeOperations::IsWorldClassName(FString()));
 
 	// The open level's asset data, with the class named as the engine this runs on names it.
-	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
 	if (TestNotNull(TEXT("the editor's level"), World))
 	{
 		TestTrue(TEXT("the open level's asset data"), McpSafeOperations::IsWorldAsset(FAssetData(World)));

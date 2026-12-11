@@ -108,6 +108,10 @@ bool HandleGASEffectsMagnitude(const FGASRequestContext& Context, const FString&
         }
         const FString ExpectedPolicy = McpEnumName(ExpectedPolicyValue);
 
+        // Modify() before the CDO writes marks the package dirty; the effect's class
+        // defaults are not transactional, so no undo entry is recorded, and the change journal skips default objects.
+        FMcpOwnTransaction Step(FText::FromString(TEXT("Set Effect Duration")));
+        EffectCDO->Modify();
         EffectCDO->DurationPolicy = ExpectedPolicyValue;
         if (ExpectedPolicyValue == EGameplayEffectDurationType::HasDuration)
         {
@@ -127,6 +131,7 @@ bool HandleGASEffectsMagnitude(const FGASRequestContext& Context, const FString&
         }
 
         FBlueprintEditorUtils::MarkBlueprintAsModified(Blueprint);
+        Step.Keep();
         const bool bCompiled = McpSafeCompileBlueprint(Blueprint);
 
         // Read back policy AND period from the recompiled CDO rather than echoing the request --

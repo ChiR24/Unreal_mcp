@@ -100,7 +100,7 @@ uint32 SceneOf(const FArrangeJob& Job, TArray<FItem>* OutItems, int32* OutInScop
     UWorld* World = McpHandlerUtils::GetEditorWorld();
     for (const AActor* Actor : Job.Involved)
     {
-        if (!World || GEditor->PlayWorld || !IsValid(Actor)) return 0;
+        if (!World || McpHandlerUtils::IsPlaySessionRunning() || !IsValid(Actor)) return 0;
     }
     FBox Around(ForceInit);
     for (AActor* Actor : Job.Involved) Around += McpPlacement::DrawnBounds(*Actor);
@@ -176,7 +176,7 @@ bool HandleArrangeByRelations(UEngineWireSubsystem* Bridge, const FString& Reque
                               TSharedPtr<FMcpBridgeWebSocket> Socket, TFunctionRef<AActor*(const FString&)> Find)
 {
     UWorld* World = McpHandlerUtils::GetEditorWorld();
-    if (!World || GEditor->PlayWorld)
+    if (!World || McpHandlerUtils::IsPlaySessionRunning())
     {
         Bridge->SendAutomationError(Socket, RequestId, TEXT("Needs the editor world with Play In Editor stopped."), TEXT("NO_WORLD"));
         return true;

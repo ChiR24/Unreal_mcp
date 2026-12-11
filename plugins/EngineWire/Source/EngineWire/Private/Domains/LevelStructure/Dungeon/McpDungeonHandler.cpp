@@ -154,7 +154,7 @@ void Reply(UEngineWireSubsystem* Bridge, const FString& RequestId, const TShared
         Where.DoorClass = Kept.DoorClass.Get();
         Where.Material = Kept.Material.Get();
         const FName GroupTag(*(TEXT("mcp.dungeon:") + Where.Name));
-        if (!World || World != (GEditor ? GEditor->GetEditorWorldContext().World() : nullptr))
+        if (!World || World != (McpHandlerUtils::GetEditorWorld()))
         {
             return Refuse(TEXT("The editor level changed while the dungeon was solved."), TEXT("NO_WORLD"));
         }
@@ -216,7 +216,7 @@ bool HandleGenerateDungeon(UEngineWireSubsystem* Bridge, const FString& RequestI
     }
     Spec.BudgetSeconds = FMath::Clamp(GetJsonIntField(Payload, TEXT("budgetMs"), 10000), 200, 60000) / 1000.0;
     const bool bBuild = GetJsonBoolField(Payload, TEXT("build"), true);
-    UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
     if (bBuild && !World)
     {
         return Refuse(TEXT("No editor level is open."), TEXT("NO_WORLD"));

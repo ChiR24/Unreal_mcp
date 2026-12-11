@@ -218,7 +218,7 @@ bool TryCreateVariableNode(
         ? Cast<UWidget>(FindObject<UObject>(WidgetTree, *VariableName)) : nullptr;
     bool bCompiledHere = false;
     if (!FoundProperty && !bFoundAsBlueprintVariable && TreeWidget && TreeWidget->bIsVariable &&
-        !(GEditor && GEditor->PlayWorld))
+        !(McpHandlerUtils::IsPlaySessionRunning()))
     {
         McpSafeCompileBlueprint(Context.Blueprint);
         bCompiledHere = true;

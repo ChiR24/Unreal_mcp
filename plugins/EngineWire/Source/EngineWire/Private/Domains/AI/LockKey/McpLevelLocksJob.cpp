@@ -9,6 +9,7 @@
 
 #include "Editor.h"
 #include "EngineWireSubsystem.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Foundation/Solvers/Anytime/McpAnytime.h"
 #include "Foundation/Solvers/Anytime/McpWorldWatch.h"
 #include "HAL/PlatformTime.h"
@@ -71,7 +72,7 @@ void VerifyLater(const TSharedPtr<FJsonObject>& Payload, TFunction<void(FVerifie
     Job->Began = FPlatformTime::Seconds();
     Job->Out.Redone = Redone;
     Job->Done = MoveTemp(Done);
-    UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
     if (!World || !ReadVerify(World, Payload, Job->Read, Job->Out.Message, Job->Out.Code))
     {
         if (!World)

@@ -20,6 +20,7 @@
 #include "UObject/Package.h"
 #include "UObject/UObjectGlobals.h"
 #include "UObject/UnrealType.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpSwarm
 {
@@ -170,7 +171,7 @@ FString CopyText(AActor& Actor)
 
 int32 Paste(const FString& Text)
 {
-	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
 	if (!World)
 	{
 		return 0;

@@ -63,6 +63,12 @@ bool HandleMeshBoolean(UEngineWireSubsystem* Self, const FString& RequestId, con
         return true;
     }
     UWorld* World = McpHandlerUtils::GetEditorWorld();
+    // Only placing the result needs the level: mesh operands and the asset do not.
+    if (!World && GetJsonBoolField(Payload, TEXT("placeActor"), false))
+    {
+        Self->SendAutomationError(Socket, RequestId, TEXT("No editor world available"), TEXT("NO_WORLD"));
+        return true;
+    }
     TArray<FMcpCsgOperand> Operands;
     int64 Budget = 0;
     for (int32 I = 0; I < OperandValues->Num(); ++I)

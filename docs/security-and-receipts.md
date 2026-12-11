@@ -167,11 +167,116 @@ the shared sinks ask it before they act: the asset save, level save and delete
 wrappers, the reflection target check (`McpSafeReflectionTarget::IsAddressable`,
 every object-reference hop of a property walk too), new-asset package creation,
 and the actor finders, searches and listings, which leave out what lies outside
-the prefixes. An actor counts as its level's map package. An action whose effect
+the prefixes. An actor counts as its level's map package.
+
+The socket-thread scan cannot read the editor's mounted roots, so values it
+cannot root are read again on the game thread just before the handler, or a
+script step, runs (`McpResolvedPaths`): every value under any key and every JSON
+object key, rooted as handlers root it. A path under a mount (`Game/TeamB/SM_Rock`;
+the engine's own, such as `Engine/BasicShapes/Cube`, passes as the shared rooting
+lets it), a file inside a content folder (the whole value read as one path first, spaces
+and all; a file whose name makes no package name, such as a source file with a
+space in it, judged by the content folder it sits in), export text
+(`StaticMesh'/Game/...'`), a path inside a type spec or list
+(`Object:/Game/...`), and a redirector's destination are held to the prefixes,
+refused with `PATH_NOT_PERMITTED` before anything runs. A redirector on disk
+that the asset registry has not read yet (asset discovery after the editor
+starts) is read from its file before it is judged, or refused while it cannot
+be. A relative path under `/Game` (`TeamB/SM_Rock`) may as well be a label, a
+ratio or a MIME type, so it is held where a handler reads it as content: the
+shared rooting (`McpRootedContentPath`) roots it only inside the prefixes or
+the engine's own, whether or not anything is there, and no reply turns on what
+exists outside. A bare name is judged
+where a handler resolves it: path rooting, the asset loaders, and the class,
+Blueprint, struct and enum lookups by name resolve only to content inside the
+prefixes or the engine's own, and their not-found listings and the receipt's
+`similarAssets` name nothing else. A property write that adds a reference
+outside the prefixes and the engine's own anywhere in its value (a struct's
+fields, a container element, a soft path, a redirector whose chain leads out) is put back and refused, whether the
+write succeeded or not. References are counted per slot, so a second slot taking
+an object the value already held is judged too.
+
+What a request changes is judged too, whatever named it (`McpWriteBarrier`).
+A handler also writes where no value points: the level open in the editor (a
+spawn, a placed brush, a world setting) or what an edit spreads to. While a
+path-restricted caller's request runs, every package it marks dirty is held to
+the prefixes (an actor by its level's map, wherever its own file is), and its
+reply waits until the handler has returned. A request that changed content
+outside them has the undo steps it left undone, and its reply becomes
+`PATH_NOT_PERMITTED`, saying how many steps were undone and whether any change
+had no undo step to take it back. An action whose effect
 spreads past what it names refuses before changing anything when the spread
 leaves the prefixes (`recompile_struct` with a user of the struct elsewhere),
 and `save_all` leaves another prefix's dirty packages unsaved, counted but not
 named.
+
+What a path-restricted caller is told is held to its prefixes as well, on both
+routes (`McpReplyScope`, in the one funnel every reply leaves through, after the
+funnel's own additions such as `worldName`). A reply can name content the
+request never pointed at: a listing or audit of the whole project, the world the
+call ran in, a reference held by the caller's own content. Each value is read
+for what it is: every `/`-rooted content path in it, whole, in export text, a
+type spec, prose or a JSON key, is judged by its package (a Play In Editor copy
+by its map, an actor's own file by its level's map). A list entry that names
+content outside the prefixes is left out whole, so nothing else it says goes
+either; a field keyed by such a path is left out; anywhere else the path, with
+any sub-object after it, becomes `[outside this caller's paths]`. Content inside
+the prefixes, the engine's own, the folders above a prefix (`/Game`) and what the
+request itself named stay, and a reply that lost anything says so in its
+`warnings`. A path whose canonical form cannot be trusted (`..`) counts as
+outside.
+
+The level open in the editor is content too. A path-restricted caller is given
+the editor world, the game Play In Editor runs (judged by the map it was copied
+from), the level's actors, the selection and the level viewports only when that
+world's map lies inside its prefixes (an unsaved level, under `/Temp`, does
+not). Every handler reaches them through one place
+(`McpHandlerUtilsWorlds`), where a withheld world reads as absent; whether a
+play session runs is still known to every caller, so an edit the engine cannot
+take mid-play is refused alike, and the editor's own bookkeeping and safety
+checks (the write barrier, the change journal, the refusal to load a map over
+unsaved levels) still see the open level whoever's it is
+(`GetEditorWorldUnheld`, for no reply). The editor's own windows show every prefix's
+content (the Content Browser, the Outliner, the level's tab), so such a caller
+is given none: `read_editor_ui` and `full_editor_window` screenshots are
+refused. A request that was not given one of these says so, its latent reply
+too: the reason is added to a failure's message, and a failure the handler
+answered as having no world, viewport or Play session (`NO_WORLD`,
+`PIE_NOT_RUNNING` and the like) becomes `PATH_NOT_PERMITTED`, while any other
+failure keeps its own code; a success says it in its `warnings`.
+
+The editor's log is held the same way (`McpLogReaders`). Each line keeps whose
+request logged it, and a line no request logged belongs to no caller. A
+path-restricted caller reads only the lines its own requests logged that name
+nothing outside its prefixes, by path or by a bare name (the engine names a
+world it closes, an asset or a class by its short name, so each word that is the
+name of an asset or world in memory when the line is logged is judged by its
+package; a line whose names cannot be looked up then is withheld): in
+`read_log`, in the live log it subscribed to (on a bridge socket and on an
+`/mcp` session alike), in the log warnings a reply carries, and in a debug
+contract's `logged` count, where the running game's log, which no request owns,
+reads as unknown. Records of the whole editor, every caller's work at once, are
+refused to it with `PATH_NOT_PERMITTED`: the log of an earlier run,
+UnrealBuildTool's and Live Coding's logs, crash reports, Unreal Insights traces,
+and listing or deleting the MCP's output files.
+
+The editor keeps one undo history for every caller, so its steps are held by
+whose they are (`McpUndoLedger` keeps the caller of the request that left each
+step). A path-restricted caller undoes and redoes only a step its own calls made
+that changes nothing outside its prefixes; another caller's step, or the user's,
+is refused with `PATH_NOT_PERMITTED` and nothing of it is named, neither its
+title nor what it changed, and with nothing to undo it is not told what cleared
+the history (the engine names the level another caller loaded). Each caller has a restore point of its own, which no
+other caller reads, ends or is kept by from opening its own. A path-restricted
+caller's restore point lists only its own steps (`stepsByOthers` says another's
+lies since) and its own content, and its rollback undoes only its own steps.
+Whether a caller is held is judged on each call, not when its point opened, so
+a settings change that holds it applies to the point it has open. A step's
+caller stays known for as long as the undo buffer holds the step. A point begun
+on an empty history still finds a reset that took its steps
+(`UNDO_HISTORY_CLEARED`). Scripts (`run_script`) run one at a time across
+callers, so one script's steps never stand in the way of another's rollback,
+and a failed script is offered for deletion only the assets its own run made.
 
 A file a caller places on disk (a report, a screenshot, a thumbnail, a snapshot,
 a heightmap, an exported object, capture passes) is resolved by

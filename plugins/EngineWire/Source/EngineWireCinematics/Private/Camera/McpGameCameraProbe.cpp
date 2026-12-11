@@ -178,7 +178,7 @@ FLimits ReadLimits(const TSharedPtr<FJsonObject>& Payload)
 
 bool HandleVerifyGameplayCamera(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
-	UWorld* World = GEditor ? GEditor->PlayWorld.Get() : nullptr;
+	UWorld* World = McpHandlerUtils::GetPlayWorld();
 	APlayerController* Player = World ? World->GetFirstPlayerController() : nullptr;
 	if (!Player)
 	{

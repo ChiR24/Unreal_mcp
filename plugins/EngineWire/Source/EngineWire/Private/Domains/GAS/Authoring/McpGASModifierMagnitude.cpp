@@ -66,6 +66,10 @@ bool HandleGASModifierMagnitude(const FGASRequestContext& Context, const FString
         FSetByCallerFloat SetByCaller;
         SetByCaller.DataTag = GetOrRequestTag(SetByCallerKey);
         SetByCaller.DataName = SetByCaller.DataTag.IsValid() ? NAME_None : FName(*SetByCallerKey);
+        // Modify() before the CDO write marks the package dirty; the effect's class
+        // defaults are not transactional, so no undo entry is recorded, and the change journal skips default objects.
+        FMcpOwnTransaction Step(FText::FromString(TEXT("Set Modifier Magnitude")));
+        EffectCDO->Modify();
         EffectCDO->Modifiers[ModifierIndex].ModifierMagnitude = bSetByCaller
             ? FGameplayEffectModifierMagnitude(SetByCaller)
             : FGameplayEffectModifierMagnitude(FScalableFloat(Value));
@@ -76,6 +80,7 @@ bool HandleGASModifierMagnitude(const FGASRequestContext& Context, const FString
         // fixed handler without a read-back, which made the change set's own "every mutation verifies"
         // record false.
         FBlueprintEditorUtils::MarkBlueprintAsModified(Blueprint);
+        Step.Keep();
         const bool bCompiled = McpSafeCompileBlueprint(Blueprint);
 
         bool bMagnitudeVerified = false;

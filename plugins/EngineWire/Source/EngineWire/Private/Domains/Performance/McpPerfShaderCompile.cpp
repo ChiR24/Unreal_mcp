@@ -64,7 +64,7 @@ bool HandleOptimizeShaders(const FPerformanceActionContext& Context)
     Wait->Command = Command;
     Wait->StartSeconds = FPlatformTime::Seconds();
     Wait->LastProgressSeconds = Wait->StartSeconds;
-    if (!GEngine->Exec(GEditor->GetEditorWorldContext().World(), *Command))
+    if (!GEngine->Exec(McpHandlerUtils::GetEditorWorld(), *Command))
     {
         Context.Bridge.SendAutomationError(Context.RequestingSocket, Context.RequestId,
             FString::Printf(TEXT("The engine did not run '%s'"), *Command), TEXT("EXEC_FAILED"));

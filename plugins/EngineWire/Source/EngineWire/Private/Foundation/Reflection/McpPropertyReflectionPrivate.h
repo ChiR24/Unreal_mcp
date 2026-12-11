@@ -22,4 +22,6 @@ TSharedPtr<FJsonValue> ExportMapToJsonValue(void* TargetContainer, FMapProperty*
 TSharedPtr<FJsonValue> ExportSetToJsonValue(void* TargetContainer, FSetProperty* SetProp);
 bool TryImportNormalizedColor(const TSharedPtr<FJsonObject>& Object, FColor& OutColor);
 }
+// ApplyJsonValueToProperty's write itself (McpPropertyReflectionImport.cpp); that function holds what it references.
+bool ApplyJsonValueUnheld(void* TargetContainer, FProperty* Property, const TSharedPtr<FJsonValue>& ValueField, FString& OutError);
 }

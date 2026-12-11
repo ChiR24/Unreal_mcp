@@ -35,8 +35,8 @@ namespace McpUnderwater
 bool HandleSetupSwimming(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
 	TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
-	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
-	if (!World || GEditor->PlayWorld)
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
+	if (!World || McpHandlerUtils::IsPlaySessionRunning())
 	{
 		Bridge.SendAutomationError(Socket, RequestId, World ? TEXT("Stop Play In Editor first: the level cannot change while it plays.") : TEXT("No editor level is open."), World ? TEXT("PIE_ACTIVE") : TEXT("NO_WORLD"));
 		return true;

@@ -130,11 +130,11 @@ bool HandleBuildLaneGraph(UEngineWireSubsystem& Bridge, const FString& RequestId
 		Bridge.SendAutomationError(Socket, RequestId, Message, Code);
 		return true;
 	};
-	if (GEditor && GEditor->PlayWorld)
+	if (McpHandlerUtils::IsPlaySessionRunning())
 	{
 		return Refuse(TEXT("PIE_ACTIVE"), TEXT("Stop Play first: lanes are built in the editor's level."));
 	}
-	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
 	const TArray<TSharedPtr<FJsonValue>>* Names = nullptr;
 	if (!World || !Payload->TryGetArrayField(TEXT("roads"), Names) || Names->IsEmpty())
 	{

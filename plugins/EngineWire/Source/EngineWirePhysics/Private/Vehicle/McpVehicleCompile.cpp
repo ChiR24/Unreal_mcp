@@ -166,10 +166,10 @@ bool HandleCompileVehicle(UEngineWireSubsystem& Bridge, const FString& RequestId
 {
     UWorld* World = McpHandlerUtils::GetEditorWorld();
     const FString Name = GetJsonStringField(Payload, TEXT("actorName"));
-    if (!World || (GEditor && GEditor->PlayWorld) || Name.IsEmpty() || !Payload->HasTypedField<EJson::Number>(TEXT("understeerDegPerG")))
+    if (!World || McpHandlerUtils::IsPlaySessionRunning() || Name.IsEmpty() || !Payload->HasTypedField<EJson::Number>(TEXT("understeerDegPerG")))
     {
-        Bridge.SendAutomationError(Socket, RequestId, !World ? TEXT("No editor world.") : GEditor && GEditor->PlayWorld ? TEXT("compile_vehicle writes wheel Blueprints: stop Play first.") : TEXT("actorName and understeerDegPerG are needed."),
-                                   !World ? TEXT("EDITOR_NOT_READY") : GEditor && GEditor->PlayWorld ? TEXT("PIE_ACTIVE") : TEXT("INVALID_ARGUMENT"));
+        Bridge.SendAutomationError(Socket, RequestId, !World ? TEXT("No editor world.") : McpHandlerUtils::IsPlaySessionRunning() ? TEXT("compile_vehicle writes wheel Blueprints: stop Play first.") : TEXT("actorName and understeerDegPerG are needed."),
+                                   !World ? TEXT("EDITOR_NOT_READY") : McpHandlerUtils::IsPlaySessionRunning() ? TEXT("PIE_ACTIVE") : TEXT("INVALID_ARGUMENT"));
         return true;
     }
     AActor* Actor = FindActorByNameInWorldForMcp(World, Name, true);

@@ -11,6 +11,7 @@
 #include "MoviePipelineInProcessExecutor.h"
 #include "MoviePipelinePIEExecutor.h"
 #include "MoviePipelineQueue.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpSequenceMovieRender {
 namespace {
@@ -54,7 +55,7 @@ bool RequestRenderCancellation(UMoviePipelineExecutorBase *Executor) {
   if (!Executor || !Executor->IsRendering())
     return false;
   if (Cast<UMoviePipelinePIEExecutor>(Executor)) {
-    if (!GEditor || !GEditor->PlayWorld)
+    if (!McpHandlerUtils::IsPlaySessionRunning())
       return false;
     GEditor->RequestEndPlayMap();
     return true;
@@ -177,7 +178,7 @@ void BeginTimedOutRenderCancellation(
             // A render that ignores the cancel (one whose game loaded another level lost its world and
             // hangs) kept the queue busy until the editor closed: its Play In Editor session is ended.
             if (State->bCancellationDeadlineExpired && Cast<UMoviePipelinePIEExecutor>(Executor) &&
-                GEditor && GEditor->PlayWorld)
+                McpHandlerUtils::IsPlaySessionRunning())
               GEditor->RequestEndPlayMap();
             if (!Executor || !Executor->IsRendering() ||
                 State->bCancellationDeadlineExpired) {

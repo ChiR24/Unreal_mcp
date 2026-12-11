@@ -180,7 +180,7 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
         Bridge.SendAutomationError(Socket, RequestId, Message, Code);
         return true;
     };
-    UWorld* World = GEditor ? GEditor->PlayWorld.Get() : nullptr;
+    UWorld* World = McpHandlerUtils::GetPlayWorld();
     if (!World || !McpPlaySession::StartedByMcp(World))
     {
         return Refuse(TEXT("PLAY_NOT_STARTED_BY_MCP"), TEXT("fuzz_blueprint calls into a Play session started through this server "

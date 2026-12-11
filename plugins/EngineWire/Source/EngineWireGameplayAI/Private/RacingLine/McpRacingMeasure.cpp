@@ -135,25 +135,30 @@ void FRun::Finish()
 	{
 		return;
 	}
-	const TSharedPtr<FJsonObject> Car_ = Report();
-	if (!Error.IsEmpty() || Car_->GetArrayField(TEXT("accel")).Num() == 0 || Grip <= 0.0)
+	// The measurement ends on a later tick, after the dispatch: answered inside the request's brackets again (principal,
+	// change watch, undo block, journal), which a reply sent straight from the ticker would skip. The run is held until then.
+	Owner->RunLatentReply(RequestId, TEXT("manage_ai measure_racing_car"), [this, Keep = AsShared(), Owner]()
 	{
-		Owner->SendAutomationError(Socket, RequestId, Error.IsEmpty() ? FString(TEXT("The car did not move under full throttle, or never turned: its inputs reach no engine (a Chaos vehicle needs a torque curve and driven wheels).")) : Error, TEXT("MEASURE_FAILED"));
-		return;
-	}
-	const TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
-	Result->SetObjectField(TEXT("car"), Car_);
-	const TSharedPtr<FJsonObject> Runs = MakeShared<FJsonObject>();
-	Runs->SetStringField(TEXT("accelEnded"), AccelEnd);
-	Runs->SetStringField(TEXT("coastEnded"), CoastEnd);
-	Runs->SetStringField(TEXT("gripEnded"), GripEnd);
-	Runs->SetStringField(TEXT("steerMapEnded"), MapEnd);
-	Runs->SetStringField(TEXT("surface"), Surface);
-	Runs->SetNumberField(TEXT("samples"), AccelRun.Num() + CoastRun.Num() + BrakeRun.Num() + Lateral.Num() + Gains.Num());
-	Result->SetObjectField(TEXT("runs"), Runs);
-	Owner->SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("%s measured: grip %.2f g, up to %.2f g of acceleration, %.2f g of braking, top speed %.0f km/h%s."),
-		*Car->GetActorLabel(), Car_->GetNumberField(TEXT("gripG")), Car_->GetNumberField(TEXT("accelG")), Car_->GetNumberField(TEXT("brakeG")),
-		Car_->GetNumberField(TEXT("topSpeedKmh")), bTopReached ? TEXT("") : TEXT(" (not reached on the pad)")), Result);
+		const TSharedPtr<FJsonObject> Car_ = Report();
+		if (!Error.IsEmpty() || Car_->GetArrayField(TEXT("accel")).Num() == 0 || Grip <= 0.0)
+		{
+			Owner->SendAutomationError(Socket, RequestId, Error.IsEmpty() ? FString(TEXT("The car did not move under full throttle, or never turned: its inputs reach no engine (a Chaos vehicle needs a torque curve and driven wheels).")) : Error, TEXT("MEASURE_FAILED"));
+			return;
+		}
+		const TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
+		Result->SetObjectField(TEXT("car"), Car_);
+		const TSharedPtr<FJsonObject> Runs = MakeShared<FJsonObject>();
+		Runs->SetStringField(TEXT("accelEnded"), AccelEnd);
+		Runs->SetStringField(TEXT("coastEnded"), CoastEnd);
+		Runs->SetStringField(TEXT("gripEnded"), GripEnd);
+		Runs->SetStringField(TEXT("steerMapEnded"), MapEnd);
+		Runs->SetStringField(TEXT("surface"), Surface);
+		Runs->SetNumberField(TEXT("samples"), AccelRun.Num() + CoastRun.Num() + BrakeRun.Num() + Lateral.Num() + Gains.Num());
+		Result->SetObjectField(TEXT("runs"), Runs);
+		Owner->SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("%s measured: grip %.2f g, up to %.2f g of acceleration, %.2f g of braking, top speed %.0f km/h%s."),
+			*Car->GetActorLabel(), Car_->GetNumberField(TEXT("gripG")), Car_->GetNumberField(TEXT("accelG")), Car_->GetNumberField(TEXT("brakeG")),
+			Car_->GetNumberField(TEXT("topSpeedKmh")), bTopReached ? TEXT("") : TEXT(" (not reached on the pad)")), Result);
+	});
 }
 } // namespace McpRacingMeasure
 
@@ -178,7 +183,7 @@ bool HandleMeasureRacingCar(UEngineWireSubsystem& Bridge, const FString& Request
 		Bridge.SendAutomationError(Socket, RequestId, Message, Code);
 		return true;
 	};
-	UWorld* World = GEditor ? GEditor->PlayWorld.Get() : nullptr;
+	UWorld* World = McpHandlerUtils::GetPlayWorld();
 	if (!World)
 	{
 		return Refuse(TEXT("NOT_PLAYING"), TEXT("The car is measured by driving it: start Play In Editor (control_editor play) first."));

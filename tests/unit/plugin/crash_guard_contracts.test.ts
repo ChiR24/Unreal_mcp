@@ -313,8 +313,9 @@ describe('a value the engine answers with a fatal error is refused first', () =>
 
   it('the package and world of a new level are made in one place', () => {
     const made = filesNaming('UWorld::CreateWorld(').filter((entry) => code(entry).includes('UWorld::CreateWorld(')).map((entry) => entry.split('\\').join('/'));
-    // The nav probes' worlds are the one other: no level, made in the transient package and never saved.
-    expect(made.filter((file) => file !== 'Domains/Navigation/McpNavProbeWorld.cpp')).toEqual(['Domains/LevelStructure/McpLevelStructureLevelCreationCleanup.cpp']);
+    // The nav probes' worlds are the one other: no level, made in the transient package and never saved. An automation
+    // test's scratch world is made the same way and is not a level either.
+    expect(made.filter((file) => file !== 'Domains/Navigation/McpNavProbeWorld.cpp' && !/Tests?\.cpp$/u.test(file))).toEqual(['Domains/LevelStructure/McpLevelStructureLevelCreationCleanup.cpp']);
     const probe = code('Domains', 'Navigation', 'McpNavProbeWorld.cpp');
     expect(probe).toContain('MakeUniqueObjectName(GetTransientPackage()');
     expect(probe).not.toMatch(/Save(Level|Package|Asset)/u);

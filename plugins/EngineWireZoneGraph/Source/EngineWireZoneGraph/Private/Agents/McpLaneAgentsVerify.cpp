@@ -21,6 +21,7 @@
 #include "MassExecutionContext.h"
 #include "MassZoneGraphNavigationFragments.h"
 #include "ZoneGraphSubsystem.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpLaneAgents
 {
@@ -138,10 +139,16 @@ void Finish(FWatch& Watch, bool bTimedOut)
 	Result->SetArrayField(TEXT("paths"), Paths);
 	Result->SetNumberField(TEXT("wallSeconds"), FMath::RoundToDouble(FPlatformTime::Seconds() - Watch.StartedWall));
 	Result->SetBoolField(TEXT("timedOut"), bTimedOut);
-	Bridge->SendAutomationResponse(Watch.Socket, Watch.RequestId, true, FString::Printf(TEXT("%d agents watched %.0f s: %d moved, mean %.0f cm/s on %d of %d lanes; %s."),
+	// Answered from the core ticker, after the dispatch ended: inside the request's brackets again (principal, change
+	// watch, undo block, journal), which a reply sent straight from here would skip.
+	const FString Message = FString::Printf(TEXT("%d agents watched %.0f s: %d moved, mean %.0f cm/s on %d of %d lanes; %s."),
 		static_cast<int32>(Result->GetNumberField(TEXT("agents"))), Result->GetNumberField(TEXT("watchedSeconds")), static_cast<int32>(Result->GetNumberField(TEXT("moving"))),
 		Result->GetNumberField(TEXT("meanSpeedCmS")), static_cast<int32>(Result->GetNumberField(TEXT("lanesDriven"))), Watch.LanesTotal,
-		*Result->GetStringField(TEXT("verdict"))), Result);
+		*Result->GetStringField(TEXT("verdict")));
+	Bridge->RunLatentReply(Watch.RequestId, TEXT("build_environment verify_lane_agents"), [Bridge, Socket = Watch.Socket, RequestId = Watch.RequestId, Message, Result]()
+	{
+		Bridge->SendAutomationResponse(Socket, RequestId, true, Message, Result);
+	});
 }
 
 // One editor frame: sample when half a second of game time passed; done when the watch is over, or nothing spawned
@@ -150,12 +157,16 @@ bool Tick(const TSharedRef<FWatch>& Watch)
 {
 	UWorld* World = Watch->World.Get();
 	UEngineWireSubsystem* Bridge = Watch->Bridge.Get();
-	if (!Bridge || Watch->bCancelled || !World || !GEditor || GEditor->PlayWorld != World)
+	if (!Bridge || Watch->bCancelled || !World || !GEditor || McpHandlerUtils::GetPlayWorld() != World)
 	{
 		if (Bridge)
 		{
 			Bridge->ClearAutomationRequestCancellation(Watch->RequestId);
-			Bridge->SendAutomationError(Watch->Socket, Watch->RequestId, Watch->bCancelled ? TEXT("Cancelled.") : TEXT("Play stopped before the watch ended."), Watch->bCancelled ? TEXT("CANCELLED") : TEXT("NOT_PLAYING"));
+			// From the core ticker, after the dispatch ended: inside the request's brackets again, as every answer here.
+			Bridge->RunLatentReply(Watch->RequestId, TEXT("build_environment verify_lane_agents"), [Bridge, Watch]()
+			{
+				Bridge->SendAutomationError(Watch->Socket, Watch->RequestId, Watch->bCancelled ? TEXT("Cancelled.") : TEXT("Play stopped before the watch ended."), Watch->bCancelled ? TEXT("CANCELLED") : TEXT("NOT_PLAYING"));
+			});
 		}
 		return false;
 	}
@@ -182,7 +193,7 @@ bool Tick(const TSharedRef<FWatch>& Watch)
 
 bool HandleVerifyLaneAgents(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
-	UWorld* World = GEditor ? GEditor->PlayWorld.Get() : nullptr;
+	UWorld* World = McpHandlerUtils::GetPlayWorld();
 	if (!World)
 	{
 		Bridge.SendAutomationError(Socket, RequestId, TEXT("Start Play first: the agents spawn and move only in the game."), TEXT("NOT_PLAYING"));

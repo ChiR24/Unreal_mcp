@@ -78,6 +78,14 @@ struct FJournalEntry
     FName Package;
 };
 
+/** One row a request touched, kept apart from Entries: a full journal drops its oldest entries, a request's rows stay. */
+struct FRequestRow
+{
+    TWeakObjectPtr<AActor> Actor;
+    bool bActor = false;
+    uint8 Events = 0;
+};
+
 struct FJournalState
 {
     FString Session;
@@ -96,6 +104,9 @@ struct FJournalState
     /** The user's changes a reply has not warned of: after WarnedThrough, up to WarnUntil (when the request began). */
     uint64 WarnedThrough = 0;
     uint64 WarnUntil = 0;
+    /** What each request did to each row it touched, by request id, then the row's path. Kept across the request's
+     *  brackets (a reply sent later, inside RunLatentReply, opens new ones) until its reply (ForgetTouches). */
+    TMap<FString, TMap<FString, FRequestRow>> RequestEvents;
 };
 
 FJournalState& JournalState();

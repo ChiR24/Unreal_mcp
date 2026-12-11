@@ -17,7 +17,7 @@ void McpAppendViewportInfo(TSharedPtr<FJsonObject> Resp)
     {
         return;
     }
-    FViewport *ActiveViewport = GEditor->GetActiveViewport();
+    FViewport *ActiveViewport = McpHandlerUtils::GetActiveViewport();
     Resp->SetBoolField(TEXT("hasActiveViewport"), ActiveViewport != nullptr);
     if (ActiveViewport)
     {
@@ -29,8 +29,8 @@ void McpAppendViewportInfo(TSharedPtr<FJsonObject> Resp)
     // GCurrentLevelEditingViewportClient is the level viewport the user last
     // interacted with; fall back to the first registered level viewport so a
     // freshly opened editor still reports its camera.
-    FLevelEditorViewportClient *Client = GCurrentLevelEditingViewportClient;
-    const TArray<FLevelEditorViewportClient *> &Clients = GEditor->GetLevelViewportClients();
+    FLevelEditorViewportClient *Client = McpHandlerUtils::GetLevelEditingViewportClient();
+    const TArray<FLevelEditorViewportClient *> Clients = McpHandlerUtils::GetLevelViewportClients();
     for (FLevelEditorViewportClient *Candidate : Clients)
     {
         if (Client)
@@ -54,7 +54,7 @@ void McpAppendViewportInfo(TSharedPtr<FJsonObject> Resp)
         Resp->SetStringField(TEXT("viewMode"), ViewMode);
         Resp->SetBoolField(TEXT("isRealtime"), Client->IsRealtime());
         Resp->SetBoolField(TEXT("isLevelEditorClient"), Client->IsLevelEditorClient());
-        Resp->SetBoolField(TEXT("isCurrentLevelEditingViewport"), Client == GCurrentLevelEditingViewportClient);
+        Resp->SetBoolField(TEXT("isCurrentLevelEditingViewport"), Client == McpHandlerUtils::GetLevelEditingViewportClient());
         UWorld *ClientWorld = Client->GetWorld();
         Resp->SetStringField(TEXT("viewportWorld"), ClientWorld ? ClientWorld->GetName() : TEXT(""));
     }
@@ -62,9 +62,10 @@ void McpAppendViewportInfo(TSharedPtr<FJsonObject> Resp)
     UWorld *World = McpHandlerUtils::GetPlayOrEditorWorld();
     Resp->SetStringField(TEXT("worldType"), McpGetWorldTypeName(World));
     Resp->SetStringField(TEXT("worldName"), World ? World->GetName() : TEXT(""));
-    const bool bPie = GEditor->PlayWorld != nullptr;
+    const bool bPie = McpHandlerUtils::IsPlaySessionRunning();
     Resp->SetBoolField(TEXT("isPIE"), bPie);
-    APlayerController *PlayerController = bPie ? GEditor->PlayWorld->GetFirstPlayerController() : nullptr;
+    UWorld *Play = bPie ? McpHandlerUtils::GetPlayWorld() : nullptr;
+    APlayerController *PlayerController = Play ? Play->GetFirstPlayerController() : nullptr;
     if (!PlayerController)
     {
         return;

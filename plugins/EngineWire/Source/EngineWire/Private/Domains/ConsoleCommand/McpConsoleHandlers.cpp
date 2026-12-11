@@ -251,12 +251,13 @@ bool UEngineWireSubsystem::HandleConsoleCommandAction(
         UWorld* World = nullptr;
         if (GEditor)
         {
-            World = GEditor->GetEditorWorldContext().World();
+            World = McpHandlerUtils::GetEditorWorld();
         }
 
         if (!World && GEngine)
         {
-            World = GEngine->GetWorldContexts().Num() > 0 ? GEngine->GetWorldContexts()[0].World() : nullptr;
+            const TArray<const FWorldContext*> Contexts = McpHandlerUtils::GetEngineWorldContexts();
+            World = Contexts.Num() > 0 ? Contexts[0]->World() : nullptr;
         }
 
         if (!World)
@@ -281,7 +282,7 @@ bool UEngineWireSubsystem::HandleConsoleCommandAction(
         // While a game runs, its own commands (slomo, a cheat, an exec on its pawn, HUD or game mode) reach it only
         // through its player, as the in-game console sends them: run against the editor world, slomo came back
         // "not executed". What the game does not take still runs below as before. Blocked commands never get here.
-        UWorld* PlayWorld = GEditor ? GEditor->PlayWorld.Get() : nullptr;
+        UWorld* PlayWorld = McpHandlerUtils::GetPlayWorld();
         APlayerController* GamePlayer = PlayWorld ? PlayWorld->GetFirstPlayerController() : nullptr;
         if (GamePlayer && GamePlayer->Player)
         {

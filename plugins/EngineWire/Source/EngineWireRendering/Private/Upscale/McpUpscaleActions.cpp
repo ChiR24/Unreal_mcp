@@ -27,7 +27,7 @@ FIntPoint OutputOf(const TSharedPtr<FJsonObject>& Payload)
 	{
 		return FIntPoint(FMath::Max(1, static_cast<int32>((*Asked)[0]->AsNumber())), FMath::Max(1, static_cast<int32>((*Asked)[1]->AsNumber())));
 	}
-	const FViewport* Viewport = GEditor ? GEditor->GetActiveViewport() : nullptr;
+	const FViewport* Viewport = McpHandlerUtils::GetActiveViewport();
 	const FIntPoint Size = Viewport ? Viewport->GetSizeXY() : FIntPoint::ZeroValue;
 	return Size.X > 0 && Size.Y > 0 ? Size : FIntPoint(1920, 1080);
 }

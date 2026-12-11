@@ -51,7 +51,7 @@ bool HandleMemoryReportAction(const FPerformanceActionContext& Context)
     const FString Command = bDetailed ? TEXT("memreport -full") : TEXT("memreport");
     const FString ReportDirectory = FPaths::ConvertRelativePathToFull(FPaths::ProfilingDir() / TEXT("MemReports"));
     const FString BeforeReport = FindNewestMemReport(ReportDirectory);
-    GEngine->Exec(GEditor->GetEditorWorldContext().World(), *Command);
+    GEngine->Exec(McpHandlerUtils::GetEditorWorld(), *Command);
 
     TWeakObjectPtr<UEngineWireSubsystem> WeakBridge = &Context.Bridge;
     const FString RequestId = Context.RequestId;
@@ -76,9 +76,13 @@ bool HandleMemoryReportAction(const FPerformanceActionContext& Context)
                 {
                     Resp->SetStringField(TEXT("reportPath"), FPaths::ConvertRelativePathToFull(NewestReport));
                 }
-                Bridge->SendAutomationResponse(Socket, RequestId, true,
-                    bIsNew ? TEXT("Memory report generated") : TEXT("memreport ran but no new report file appeared within 10 s; reportPath is the newest existing report"),
-                    Resp);
+                // Answered from the core ticker, after the dispatch ended: inside the request's brackets again (principal,
+                // change watch, undo block, journal), which a reply sent straight from here would skip.
+                Bridge->RunLatentReply(RequestId, TEXT("system_control generate_memory_report"), [Bridge, Socket, RequestId, Resp, bIsNew]() {
+                    Bridge->SendAutomationResponse(Socket, RequestId, true,
+                        bIsNew ? TEXT("Memory report generated") : TEXT("memreport ran but no new report file appeared within 10 s; reportPath is the newest existing report"),
+                        Resp);
+                });
             }
             return false;
         }), 0.1f);

@@ -42,7 +42,7 @@ void UnwatchSessions()
 
 double PlayLogSince()
 {
-    return GEditor && GEditor->PlayWorld ? GPlayLogSince : -1.0;
+    return McpHandlerUtils::IsPlaySessionRunning() ? GPlayLogSince : -1.0;
 }
 
 static void RequestPlayWith(ULevelEditorPlaySettings* Settings)
@@ -161,9 +161,10 @@ TSharedPtr<FJsonObject> UnsavedForSeparateProcesses()
     // every dirty map and content package but engine content (RequestNetworkedPlay leaves that out). Left to it, it
     // asks in a dialog, and a dialog nobody answers cancels Play.
     TArray<FString> Names;
-    if (GWorld && FEditorFileUtils::GetFilename(GWorld).IsEmpty())
+    UWorld* Open = McpHandlerUtils::GetEditorWorld();
+    if (Open && FEditorFileUtils::GetFilename(Open).IsEmpty())
     {
-        Names.Add(GWorld->GetOutermost()->GetName() + TEXT(" (never saved)"));
+        Names.Add(Open->GetOutermost()->GetName() + TEXT(" (never saved)"));
     }
     TArray<UPackage*> Dirty;
     FEditorFileUtils::GetDirtyWorldPackages(Dirty);
@@ -204,8 +205,9 @@ int32 RemotePlayers(const UWorld& Server)
 TArray<UWorld*> ClientWorlds()
 {
     TArray<UWorld*> Worlds;
-    for (const FWorldContext& Context : GEngine ? GEngine->GetWorldContexts() : TIndirectArray<FWorldContext>())
+    for (const FWorldContext* ContextHeld : McpHandlerUtils::GetEngineWorldContexts())
     {
+        const FWorldContext& Context = *ContextHeld;
         UWorld* World = Context.World();
         if (Context.WorldType == EWorldType::PIE && World && World->GetNetMode() == NM_Client)
         {

@@ -103,7 +103,14 @@ bool HandleGASAbilityTags(const FGASRequestContext& Context, const FString& SubA
 
     // ---- Write. ---------------------------------------------------------------------------------
     // AbilityTags is deprecated (5.5+) for direct use but is still the asset-tag field on every engine;
-    // SetAssetTags only works in constructors.
+    // SetAssetTags only works in constructors. Modify() comes first and marks the package dirty; the ability's class
+    // defaults are not transactional (no undo entry) and the change journal skips default objects. The step closes
+    // before the compile.
+    FMcpOwnTransaction Step(FText::FromString(TEXT("Set Ability Tags")));
+    if (AssetTagWrites.Num() > 0 || ReflectionWrites.Num() > 0)
+    {
+        AbilityCDO->Modify();
+    }
     PRAGMA_DISABLE_DEPRECATION_WARNINGS
     for (const auto& Pair : AssetTagWrites)
     {
@@ -121,6 +128,7 @@ bool HandleGASAbilityTags(const FGASRequestContext& Context, const FString& SubA
     // results are consulted rather than discarded -- a Blueprint whose graph has unrelated compile
     // errors, or a file source control holds read-only, must not produce success:true.
     FBlueprintEditorUtils::MarkBlueprintAsModified(Blueprint);
+    Step.Keep();
     const bool bCompiled = McpSafeCompileBlueprint(Blueprint);
 
     TArray<FString> TagsVerified;

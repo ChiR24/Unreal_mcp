@@ -179,7 +179,7 @@ FString Taken(UWorld* World, const FSpec& Spec)
 void Finish(UEngineWireSubsystem* Bridge, const FString& RequestId, const TSharedPtr<FMcpBridgeWebSocket>& Socket, const FJob& Job, const TArray<FSolved>& Solved)
 {
     const FSpec& Spec = Job.Problem.Spec;
-    UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
     const int32 Error = Solved.IndexOfByPredicate([](const FSolved& One) { return One.Outcome == EOutcome::Error; });
     if (Error != INDEX_NONE)
     {

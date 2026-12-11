@@ -37,11 +37,11 @@ FString DescribeWidgetsUnderPointForMcp(const FVector2D &ScreenPosition) {
 bool RouteKeyToPIEForMcp(const FKey &InputKey, const EInputEvent InputEvent,
                          bool &bOutHandledByPIE) {
   bOutHandledByPIE = false;
-  if (!GEditor || !GEditor->PlayWorld || !GEngine) {
+  if (!McpHandlerUtils::IsPlaySessionRunning() || !GEngine) {
     return false;
   }
 
-  UWorld *PlayWorld = GEditor->PlayWorld.Get();
+  UWorld *PlayWorld = McpHandlerUtils::GetPlayWorld();
   if (!PlayWorld) {
     return false;
   }
@@ -147,7 +147,7 @@ void SimulateKeyInputForMcp(const FString &Key, const EInputEvent InputEvent, co
   // A release with no recorded press (a module reload lost it) is still routed as asked, so no key stays stuck.
   struct FPress { EMcpKeyTarget Target = EMcpKeyTarget::Any; TWeakObjectPtr<UWorld> World; };
   static TMap<FString, FPress> PressedTo;
-  UWorld *const PlayWorld = GEditor ? GEditor->PlayWorld.Get() : nullptr;
+  UWorld *const PlayWorld = McpHandlerUtils::GetPlayWorld();
   const bool bRecall = InputEvent == IE_Released && Target == EMcpKeyTarget::Any;
   const FPress Press = bRecall ? PressedTo.FindRef(Key) : FPress{Target, PlayWorld};
   const bool bWorldGone = Press.Target == EMcpKeyTarget::Game && Press.World.Get() != PlayWorld;

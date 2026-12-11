@@ -12,6 +12,7 @@
 #include "EngineWireSubsystem.h"
 #include "Domains/SystemControl/SaveGames/McpSaveGameAudit.h"
 #include "Domains/SystemControl/Python/McpPythonCoverage.h"
+#include "Domains/Debug/WriteContracts/McpWriteContractsHandlers.h"
 
 bool UEngineWireSubsystem::HandleSystemControlAction(
     const FString &RequestId, const FString &Action,
@@ -162,6 +163,15 @@ bool UEngineWireSubsystem::HandleSystemControlAction(
   if (Lower == TEXT("execute_python")) {
     return McpSystemControlHandlers::HandleExecutePython(
         this, RequestId, Payload, RequestingSocket);
+  }
+  if (Lower == TEXT("mine_write_contracts")) {
+    return McpWriteContracts::HandleMine(*this, RequestId, Payload, RequestingSocket);
+  }
+  if (Lower == TEXT("list_write_contracts")) {
+    return McpWriteContracts::HandleList(*this, RequestId, Payload, RequestingSocket);
+  }
+  if (Lower == TEXT("snapshot_objects")) {
+    return McpWriteContracts::HandleSnapshot(*this, RequestId, Payload, RequestingSocket);
   }
   if (Lower == TEXT("list_capability_gaps")) {
     return McpPythonCoverage::HandleListGaps(*this, RequestId, Payload, RequestingSocket);

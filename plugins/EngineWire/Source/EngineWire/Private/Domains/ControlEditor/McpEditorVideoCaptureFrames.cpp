@@ -262,7 +262,7 @@ void PollEncodeForMcp(FMcpVideoCapture &C) {
 /** Seconds on the capture's clock: wall time, or the play world's real-time clock, which a fixed step advances. */
 double ClockForMcp(const FMcpVideoCapture &C) {
   if (C.bGameClock) {
-    if (UWorld *World = GEditor ? GEditor->PlayWorld.Get() : nullptr) return World->GetRealTimeSeconds();
+    if (UWorld *World = McpHandlerUtils::GetPlayWorld()) return World->GetRealTimeSeconds();
   }
   return FPlatformTime::Seconds();
 }

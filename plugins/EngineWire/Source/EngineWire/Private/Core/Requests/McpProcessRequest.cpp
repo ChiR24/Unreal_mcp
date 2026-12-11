@@ -6,8 +6,12 @@
 #include "Core/Requests/McpSaveValidationScope.h"
 #include "Core/Requests/McpUndoLedger.h"
 #include "Core/Security/McpPrequeueGate.h"
+#include "Core/Security/McpReplyScope.h"
+#include "Core/Security/McpResolvedPaths.h"
+#include "Core/Security/McpWriteBarrier.h"
 #include "Domains/ControlActor/Placement/Audit/McpChangeWatch.h"
 #include "Domains/Debug/Contracts/McpContracts.h"
+#include "Domains/Debug/WriteContracts/McpWriteContracts.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/McpTelemetryRegistry.h"
 #include "EngineWireSubsystem.h"
@@ -200,6 +204,8 @@ void UEngineWireSubsystem::ProcessAutomationRequest(
       McpUndoLedger::Flush();
       // A call that has not replied by now answers later (a playtest, a sample run): it is listed as waiting.
       FMcpInflightLedger::Get().Wait(RequestId);
+      // Its reply's later bracket (RunLatentReply) then counts the steps this dispatch left, as the handler's own Park does.
+      if (FMcpInflightLedger::Get().IsOpen(RequestId)) McpUndoLedger::Park(RequestId);
       // =====================================================================
       // End Error Capture and check for captured errors
       // =====================================================================
@@ -287,12 +293,24 @@ void UEngineWireSubsystem::ProcessAutomationRequest(
     FMcpCapabilityPrincipal Caller;
     const bool bKnownCaller = McpPrequeueGate::FindRequestPrincipal(RequestId, Caller);
     const McpCapabilityPrincipal::FActiveRequestScope CallerScope(bKnownCaller ? &Caller : nullptr);
+    // What a path-restricted caller's call changes is judged whole before its reply goes (McpWriteBarrier).
+    const McpWriteBarrier::FScope WriteBarrier(RequestId);
+    // What it named, which its reply may say back to it (McpReplyScope, in the reply funnel).
+    if (bKnownCaller && Caller.IsPathRestricted()) { McpReplyScope::Remember(RequestId, Payload); }
     const FMcpSaveValidationScope SaveValidation; // the reply validates; no Message Log window per save
     // A client's call (a socket's, or the native endpoint's) passed the gate, which keeps its caller until the call
     // ends. None on record means it was lost: the call is refused, never run as nobody, whom no path limit holds.
     if (!bKnownCaller && (Origin == ERequestOrigin::NativeHTTP || RequestingSocket.IsValid())) {
       bDispatchHandled = true;
       return SendAutomationError(RequestingSocket, RequestId, TEXT("No caller is on record for this call, so it was not run."), TEXT("SCOPE_NOT_GRANTED"));
+    }
+
+    // Every value as the handler will read it, under any key: a relative path, a content file, a redirector. The
+    // socket-thread gate could not root them; nothing has run, so a refusal refunds a consent grant like the gate's.
+    const FString OutsidePaths = McpResolvedPaths::Refusal(Payload);
+    if (!OutsidePaths.IsEmpty()) {
+      bDispatchHandled = true;
+      return SendAutomationError(RequestingSocket, RequestId, OutsidePaths, McpResolvedPaths::RefusalCode());
     }
 
     // What the call requires (options.require) is judged here, inside the request's brackets, so a refusal is
@@ -306,6 +324,8 @@ void UEngineWireSubsystem::ProcessAutomationRequest(
     // Check Handler Registry (O(1) dispatch)
     // ---------------------------------------------------------
     McpPrequeueGate::NoteDispatchStarted(RequestId); // from here a failed reply keeps its consent grant spent
+    // A write's named objects are read now, to be read again and judged when it answers (McpWriteContracts.h).
+    McpWriteContracts::Begin(RequestId, Payload);
     if (const FAutomationHandler *Handler = AutomationHandlers.Find(Action)) {
       if ((*Handler)(RequestId, Action, Payload, RequestingSocket)) {
         bDispatchHandled = true;
@@ -326,5 +346,14 @@ bool UEngineWireSubsystem::RunHandlerInProcess(const FString &RequestId, const F
                                                const TSharedPtr<FJsonObject> &Payload,
                                                TSharedPtr<FMcpBridgeWebSocket> Socket) {
   const FAutomationHandler *Handler = AutomationHandlers.Find(Action);
-  return Handler && (*Handler)(RequestId, Action, Payload, Socket);
+  if (!Handler) {
+    return false;
+  }
+  // A script step's values are held as a direct call's are, under the script caller's principal.
+  const FString OutsidePaths = McpResolvedPaths::Refusal(Payload);
+  if (!OutsidePaths.IsEmpty()) {
+    SendAutomationError(Socket, RequestId, OutsidePaths, McpResolvedPaths::RefusalCode());
+    return true;
+  }
+  return (*Handler)(RequestId, Action, Payload, Socket);
 }

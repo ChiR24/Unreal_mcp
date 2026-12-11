@@ -256,9 +256,9 @@ const testCases = [
   // held one such asset. The held one is kept and named with its holder, and the rest go.
   { scenario: 'Setup: a cube of the open level that uses the held material', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: `MCP_BulkHolder_${ts}`, location: { x: 0, y: 0, z: 100 } }, expected: 'success' },
   { scenario: 'Setup: the cube wears it', toolName: 'control_actor', arguments: { action: 'set_material', actorName: `MCP_BulkHolder_${ts}`, materialPath: asset(`M_BulkHeld_${ts}`), materialSlot: 0 }, expected: 'success' },
-  { scenario: 'ACTION: bulk_delete keeps an asset something loaded holds and deletes the rest', toolName: 'manage_asset', arguments: { action: 'bulk_delete', assetPaths: [asset(`M_BulkHeld_${ts}`), asset(`M_BulkFree_${ts}`)], fixupRedirectors: false }, expected: 'success', assertions: [
-    { path: 'structuredContent.result.held', length: 1, label: 'the worn material is kept' },
-    { path: 'structuredContent.result.held.0.heldBy', minLength: 1, label: 'with what holds it' },
+  { scenario: 'ACTION: bulk_delete keeps an asset an actor in the open level uses and deletes the rest', toolName: 'manage_asset', arguments: { action: 'bulk_delete', assetPaths: [asset(`M_BulkHeld_${ts}`), asset(`M_BulkFree_${ts}`)], fixupRedirectors: false }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.referenced', length: 1, label: 'the worn material is kept' },
+    { path: 'structuredContent.result.referenced.0.referencedBy', minLength: 1, label: 'with the level that uses it' },
   ] },
   { scenario: 'READ: the material beside it is gone', toolName: 'manage_asset', arguments: { action: 'exists', assetPath: asset(`M_BulkFree_${ts}`) }, expected: 'success', assertions: [{ path: 'structuredContent.result.exists', equals: false, label: 'the free one was deleted' }] },
   { scenario: 'READ: the held material is still there', toolName: 'manage_asset', arguments: { action: 'exists', assetPath: asset(`M_BulkHeld_${ts}`) }, expected: 'success', assertions: [{ path: 'structuredContent.result.exists', equals: true, label: 'the held one was kept' }] },

@@ -45,8 +45,8 @@ namespace McpDestruction
 {
 bool HandleMakeDestructible(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
-	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
-	if (!World || GEditor->PlayWorld)
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
+	if (!World || McpHandlerUtils::IsPlaySessionRunning())
 	{
 		Bridge.SendAutomationError(Socket, RequestId, TEXT("Stop Play first: the structure is made in the editor level."), TEXT("PIE_ACTIVE"));
 		return true;
@@ -94,6 +94,17 @@ bool HandleMakeDestructible(UEngineWireSubsystem& Bridge, const FString& Request
 	if ((Anchor != TEXT("ground") && Anchor != TEXT("none")) || (DamageModel != TEXT("material_strength") && DamageModel != TEXT("thresholds")))
 	{
 		Bridge.SendAutomationError(Socket, RequestId, TEXT("anchor is ground or none; damageModel is material_strength or thresholds."), TEXT("INVALID_ARGUMENT"));
+		return true;
+	}
+	// Cells asked for (the default 8 included) with no cutter answered ok with the pieces whole and cellsMade 0, a
+	// fracture claimed that was not made: refused before anything changes, naming the way to a cutter or to whole pieces.
+	const int32 Cells = FMath::Clamp(static_cast<int32>(GetJsonNumberField(Payload, TEXT("cells"), 8)), 0, 64);
+	const double MinPieceCm = FMath::Max(GetJsonNumberField(Payload, TEXT("minPieceCm"), 40.0), 1.0);
+	if (Cells >= 2 && !IMcpPlanarCut::Get())
+	{
+		Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("Nothing was made: cutting into %d cells needs EngineWire's PlanarCut bridge plugin "
+			"(EngineWirePlanarCut), which is off; enable_plugin PlanarCut turns it on. Pass cells 0 to keep each mesh one whole piece."), Cells),
+			TEXT("PLANARCUT_NOT_BUILT"));
 		return true;
 	}
 
@@ -161,8 +172,12 @@ bool HandleMakeDestructible(UEngineWireSubsystem& Bridge, const FString& Request
 	{
 		ClusterUnderNewRoot(*Collection, FName(*AssetName));
 	}
-	const int32 CellsMade = Cut(*Collection, FMath::Clamp(static_cast<int32>(GetJsonNumberField(Payload, TEXT("cells"), 8)), 0, 64),
-		FMath::Max(GetJsonNumberField(Payload, TEXT("minPieceCm"), 40.0), 1.0), static_cast<int32>(GetJsonNumberField(Payload, TEXT("seed"), 1)));
+	const int32 CellsMade = Cut(*Collection, Cells, MinPieceCm, static_cast<int32>(GetJsonNumberField(Payload, TEXT("seed"), 1)));
+	if (Cells >= 2 && CellsMade == 0)
+	{
+		return Abandon(FString::Printf(TEXT("cells %d was asked for, but no piece was cut: each is under minPieceCm (%g cm) across, or the cutter "
+			"made no cells of it. Pass a smaller minPieceCm, or cells 0 to keep the pieces whole."), Cells, MinPieceCm), TEXT("NOTHING_CUT"));
+	}
 	FGeometryCollectionClusteringUtility::UpdateHierarchyLevelOfChildren(Collection.Get(), Asset->GetRootIndex() == INDEX_NONE ? 0 : Asset->GetRootIndex());
 	Asset->UpdateConvexGeometry();
 	Glue(*Collection);

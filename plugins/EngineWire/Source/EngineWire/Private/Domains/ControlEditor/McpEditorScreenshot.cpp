@@ -1,5 +1,6 @@
 #include "Foundation/Viewport/McpEditorScreenshotSupport.h"
 #include "Domains/ControlEditor/Viewport/McpPathTracedShot.h"
+#include "Foundation/McpCapabilityAuthorization.h"
 #include "Misc/App.h"
 
 bool UEngineWireSubsystem::HandleControlEditorScreenshot(
@@ -17,8 +18,12 @@ bool UEngineWireSubsystem::HandleControlEditorScreenshot(
   if (McpDeferForShaderCompile(
           Payload, [Weak = TWeakObjectPtr<UEngineWireSubsystem>(this), RequestId,
                     Socket](const TSharedPtr<FJsonObject> &Waited) {
+            // Taken again from the core ticker, after the dispatch ended: inside the request's brackets again (principal,
+            // change watch, undo block, journal), which a reply sent straight from the ticker would skip.
             if (UEngineWireSubsystem *Self = Weak.Get()) {
-              Self->HandleControlEditorScreenshot(RequestId, Waited, Socket);
+              Self->RunLatentReply(RequestId, TEXT("control_editor screenshot"), [Self, RequestId, Waited, Socket]() {
+                Self->HandleControlEditorScreenshot(RequestId, Waited, Socket);
+              });
             }
           })) {
     return true;
@@ -29,8 +34,10 @@ bool UEngineWireSubsystem::HandleControlEditorScreenshot(
     TWeakObjectPtr<UEngineWireSubsystem> WeakThis(this);
     FTSTicker::GetCoreTicker().AddTicker(
         FTickerDelegate::CreateLambda([WeakThis, RequestId, Payload, Socket](float) {
-          if (WeakThis.IsValid()) {
-            WeakThis->HandleControlEditorScreenshot(RequestId, Payload, Socket);
+          if (UEngineWireSubsystem *Self = WeakThis.Get()) {
+            Self->RunLatentReply(RequestId, TEXT("control_editor screenshot"), [Self, RequestId, Payload, Socket]() {
+              Self->HandleControlEditorScreenshot(RequestId, Payload, Socket);
+            });
           }
           return false;
         }),
@@ -91,6 +98,10 @@ bool UEngineWireSubsystem::HandleControlEditorScreenshot(
   const FString FullPath = ScreenshotDir / Filename;
 
   if (Mode == TEXT("full_editor_window")) {
+    if (McpHandlerUtils::EditorWindowsWithheld()) {
+      SendAutomationError(Socket, RequestId, McpHandlerUtils::WithheldEditorMessage, McpAuthorizationCodes::PathNotPermitted);
+      return true;
+    }
     // `window` selects any open editor window - the main frame is only the
     // default. An asset editor (Widget Blueprint designer, material graph) lives
     // in its own window, so without this it could never be photographed.
@@ -206,8 +217,8 @@ bool UEngineWireSubsystem::HandleControlEditorScreenshot(
 
   FViewport* Viewport = nullptr;
   FEditorViewportClient* CaptureClient = nullptr;
-  if (GEditor->PlayWorld != nullptr && !bEjectedView && GEditor->GetPIEViewport() != nullptr) {
-    Viewport = GEditor->GetPIEViewport();
+  if (!bEjectedView) {
+    Viewport = McpHandlerUtils::GetPlayViewport();
   }
   if (!Viewport) {
     // A level viewport under another major tab is never painted and reads back
@@ -232,7 +243,7 @@ bool UEngineWireSubsystem::HandleControlEditorScreenshot(
     }
   }
   if (!Viewport) {
-    Viewport = GEditor->GetActiveViewport();
+    Viewport = McpHandlerUtils::GetActiveViewport();
   }
   if (!Viewport) {
     SendStandardErrorResponse(this, Socket, RequestId, TEXT("VIEWPORT_NOT_AVAILABLE"),
@@ -284,7 +295,7 @@ bool UEngineWireSubsystem::HandleControlEditorScreenshot(
   Resp->SetStringField(TEXT("filename"), Filename);
   // Which view the picture is of: the level viewport, the game as its pawn sees it, or the free camera of an
   // ejected player. mode, the one asked for, is named only when the picture is of another.
-  const TCHAR *View = GEditor->PlayWorld == nullptr ? TEXT("editor_viewport")
+  const TCHAR *View = !McpHandlerUtils::IsPlaySessionRunning() ? TEXT("editor_viewport")
                       : bEjectedView                ? TEXT("pie_ejected")
                                                     : TEXT("pie_game");
   Resp->SetStringField(TEXT("view"), View);

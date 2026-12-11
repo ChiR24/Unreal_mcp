@@ -168,7 +168,8 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
     {
         ReadPso(Read, Facts);
     }
-    if (Asked.Contains(TEXT("nanite")))
+    // A level withheld from the caller leaves its meshes unread, as ReadLumen leaves its lights.
+    if (Asked.Contains(TEXT("nanite")) && World)
     {
         ReadNanite(World, int64(GetJsonNumberField(Payload, TEXT("naniteCandidateTriangles"), 50000.0)), Read, Facts);
     }

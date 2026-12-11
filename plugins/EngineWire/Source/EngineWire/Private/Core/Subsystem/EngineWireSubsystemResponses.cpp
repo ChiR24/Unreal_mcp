@@ -10,9 +10,12 @@
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Core/Requests/McpUndoLedger.h"
 #include "Core/Security/McpPrequeueGate.h"
+#include "Core/Security/McpReplyScope.h"
+#include "Core/Security/McpWriteBarrier.h"
 #include "Core/Subsystem/EngineWireSubsystemResponseEnrichment.h"
 #include "Domains/ControlActor/Placement/Audit/McpChangeWatch.h"
 #include "Domains/Debug/Contracts/McpContracts.h"
+#include "Domains/Debug/WriteContracts/McpWriteContracts.h"
 #include "Core/Journal/McpValidateDelta.h"
 #include "Foundation/Diagnostics/McpDiagnosticsSnapshot.h"
 #include "Foundation/McpTelemetryRegistry.h"
@@ -21,6 +24,7 @@
 #include "McpConnectionManager.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace
 {
@@ -38,14 +42,12 @@ bool LooksLikeErrorCode(const FString& Candidate)
 
 }
 
-void UEngineWireSubsystem::BroadcastAutomationEvent(const TSharedPtr<FJsonObject>& Event)
+void UEngineWireSubsystem::BroadcastAutomationEvent(const TSharedPtr<FJsonObject>& Event,
+                                                    TFunctionRef<bool(const FMcpCapabilityPrincipal&)> MayRead)
 {
     if (!Event.IsValid())
     {
-        UE_LOG(
-            LogEngineWireSubsystem,
-            Warning,
-            TEXT("Automation event broadcast skipped because the event object was invalid"));
+        UE_LOG(LogEngineWireSubsystem, Warning, TEXT("Automation event broadcast skipped because the event object was invalid"));
         return;
     }
 
@@ -63,12 +65,12 @@ void UEngineWireSubsystem::BroadcastAutomationEvent(const TSharedPtr<FJsonObject
 
     if (ConnectionManager.IsValid())
     {
-        ConnectionManager->SendRawMessageToLogSubscribers(SerializedEvent);
+        ConnectionManager->SendRawMessageToLogSubscribers(SerializedEvent, MayRead);
     }
 
     if (NativeTransport)
     {
-        NativeTransport->BroadcastLogEventNotification(Event);
+        NativeTransport->BroadcastLogEventNotification(Event, MayRead);
     }
 }
 
@@ -82,6 +84,9 @@ void UEngineWireSubsystem::SendAutomationResponse(
     ERequestOrigin Origin)
 {
     using namespace EngineWireSubsystemResponse;
+    // A path-restricted caller's reply is read on the game thread, where content can be looked up (McpReplyScope).
+    if (McpReplyScope::MovedToGameThread(RequestId, [Self = TWeakObjectPtr<UEngineWireSubsystem>(this), TargetSocket, RequestId, bSuccess, Message, Result, ErrorCode, Origin]()
+        { if (Self.IsValid()) { Self->SendAutomationResponse(TargetSocket, RequestId, bSuccess, Message, Result, ErrorCode, Origin); } })) { return; }
     // A batch running this handler in-process wants the reply as data, not on a wire. A script awaiting a step that
     // answers later also learns whether it came inside a request's brackets (what made it was attributed) and the errors
     // the engine logged in them, and the warnings when those brackets are its own: in its script's, the script's reply
@@ -89,19 +94,42 @@ void UEngineWireSubsystem::SendAutomationResponse(
     FMcpResponseCaptureRegistry& Capture = FMcpResponseCaptureRegistry::Get();
     // A step its script stopped waiting for at the deadline answers now: the call ends here, unread, and the caller kept
     // for it until now (its late work stayed held to that caller's paths) goes with it.
-    if (Capture.DropAbandoned(RequestId)) { McpPrequeueGate::ForgetRequestPrincipal(RequestId); return; }
+    // Either way the step's own touch records (a latent step's brackets keep them under its id) go with its reply; the
+    // parent's stay, under the parent's id.
+    if (Capture.DropAbandoned(RequestId))
+    {
+        McpPrequeueGate::ForgetRequestPrincipal(RequestId);
+        McpChangeJournal::ForgetTouches(RequestId);
+        return;
+    }
     if (Capture.IsCapturing(RequestId))
     {
         const bool bOwnBrackets = bProcessingAutomationRequest && McpChangeJournal::JournalState().RequestId == RequestId;
         if (Capture.TryCapture(RequestId, bSuccess, Message, Result, ErrorCode, bProcessingAutomationRequest,
                                bProcessingAutomationRequest ? GetCapturedErrorMessages() : TArray<FString>(),
-                               bOwnBrackets ? GetCapturedWarningMessages() : TArray<FString>())) { return; }
+                               bOwnBrackets ? GetCapturedWarningMessages() : TArray<FString>()))
+        {
+            McpChangeJournal::ForgetTouches(RequestId);
+            return;
+        }
     }
     // A reply sent inside the handler's still-open transaction waits until the handler returns (McpUndoLedger::Hold).
     if (McpUndoLedger::Hold(RequestId, [this, TargetSocket, RequestId, bSuccess, Message, Result, ErrorCode, Origin]()
         { SendAutomationResponse(TargetSocket, RequestId, bSuccess, Message, Result, ErrorCode, Origin); })) { return; }
+    // A path-restricted caller's call that changed content outside its paths: its steps undone, its reply a refusal.
+    if (McpWriteBarrier::Rollback(RequestId, [&](const FString& Why, const TSharedPtr<FJsonObject>& Undone, const FString& Code)
+        { SendAutomationResponse(TargetSocket, RequestId, false, Why, Undone, Code, Origin); })) { return; }
 
     ClearAutomationRequestCancellation(RequestId);
+
+    // A write whose state breaks a contract mined for its capability answers CONTRACT_VIOLATED (McpWriteContracts.h).
+    TSharedPtr<FJsonObject> Judged;
+    FString Broken;
+    if (McpWriteContracts::SettleReply(RequestId, bSuccess && bProcessingAutomationRequest, Result, Judged, Broken))
+    {
+        SendAutomationResponse(TargetSocket, RequestId, false, Broken, Judged, TEXT("CONTRACT_VIOLATED"), Origin);
+        return;
+    }
 
     // The gate burns the caller's single-use consent grant BEFORE the handler
     // runs, so a handler that refuses -- a misspelled component name, a path
@@ -111,6 +139,7 @@ void UEngineWireSubsystem::SendAutomationResponse(
     // that succeeded keeps the burn, so replay protection is unchanged.
     if (bSuccess) { McpPrequeueGate::ForgetConsentForRequest(RequestId); }
     else { McpPrequeueGate::RefundConsentForRequest(RequestId); }
+    const TOptional<FMcpCapabilityPrincipal> HeldCaller = McpReplyScope::HeldCaller(RequestId);
     McpPrequeueGate::ForgetRequestPrincipal(RequestId);
 
     FString EffectiveMessage = Message;
@@ -144,7 +173,7 @@ void UEngineWireSubsystem::SendAutomationResponse(
             }
             if (!ContextWorld)
             {
-                ContextWorld = GEditor->GetEditorWorldContext().World();
+                ContextWorld = McpHandlerUtils::GetEditorWorld();
             }
         }
         if (ContextWorld)
@@ -190,8 +219,12 @@ void UEngineWireSubsystem::SendAutomationResponse(
     {
         EffectiveMessage = SanitizeEngineErrorForResponse(EffectiveMessage);
         FScopeLock Lock(&ErrorCaptureMutex);
-        McpAppendPieRefusalHint(EffectiveMessage, bProcessingAutomationRequest && GEditor && GEditor->PlayWorld, CurrentErrorCapture.ErrorMessages);
+        McpAppendPieRefusalHint(EffectiveMessage, bProcessingAutomationRequest && McpHandlerUtils::IsPlaySessionRunning(), CurrentErrorCapture.ErrorMessages);
     }
+    // A path-restricted caller not given the level open in the editor, or the editor's windows, is told why.
+    McpWriteBarrier::ExplainWithheld(RequestId, bSuccess, EffectiveMessage, EffectiveErrorCode, EffectiveResult);
+    // What a path-restricted caller is told stays inside its paths, whatever the handler and the enrichment above put in.
+    if (HeldCaller) { McpReplyScope::Confine(*HeldCaller, RequestId, EffectiveMessage, EffectiveResult); }
 
     // The registry wins over CurrentRequestOrigin because it is the only source
     // still true for a DEFERRED reply: ProcessAutomationRequest's ON_SCOPE_EXIT
@@ -285,55 +318,6 @@ void UEngineWireSubsystem::SendAutomationError(
                *ResolvedError, *EngineWireSubsystemResponse::SanitizeForLog(Message));
     }
     SendAutomationResponse(TargetSocket, RequestId, false, Message, nullptr, ResolvedError);
-}
-
-void UEngineWireSubsystem::SendAutomationRejection(
-    TSharedPtr<FMcpBridgeWebSocket> TargetSocket,
-    const FString& RequestId,
-    EAutomationQueueRejection Reason)
-{
-    FString Code;
-    FString Message;
-    DescribeQueueRejection(Reason, Code, Message);
-    SendAutomationError(TargetSocket, RequestId, Message, Code);
-}
-
-void UEngineWireSubsystem::DescribeQueueRejection(
-    EAutomationQueueRejection Reason, FString& Code, FString& Message)
-{
-    Code = TEXT("AUTOMATION_REQUEST_REJECTED");
-    Message = TEXT("Automation request rejected");
-    switch (Reason)
-    {
-        case EAutomationQueueRejection::NotAccepting:
-            Code = TEXT("AUTOMATION_NOT_ACCEPTING");
-            Message = TEXT("Automation request rejected: subsystem is not accepting requests");
-            break;
-        case EAutomationQueueRejection::AlreadyCanceled:
-            Code = TEXT("AUTOMATION_ALREADY_CANCELED");
-            Message = TEXT("Automation request rejected: request was already canceled");
-            break;
-        case EAutomationQueueRejection::QueueFull:
-            Code = TEXT("AUTOMATION_QUEUE_FULL");
-            Message = TEXT("Automation request rejected: queue is full");
-            break;
-        case EAutomationQueueRejection::GameThreadStalled:
-        {
-            // Say what holds the editor and how far it has got (read off the game thread), not only that it is held.
-            Code = TEXT("EDITOR_BLOCKED");
-            const FString Work = EngineWire::DescribeEditorWork();
-            Message = Work.IsEmpty()
-                ? FString::Printf(TEXT("Automation request rejected: the editor game thread has not ticked for over %d s (a modal dialog or a blocking operation is holding it); dismiss it and retry"), GameThreadStallSeconds)
-                : FString::Printf(TEXT("Not run: Unreal is %s. Send this call again once that is done; until then every call answers with its progress."), *Work);
-            break;
-        }
-        case EAutomationQueueRejection::SessionQueueFull:
-            Code = TEXT("AUTOMATION_SESSION_QUEUE_FULL");
-            Message = TEXT("Automation request rejected: this session already has the maximum number of queued requests; retry after your queued work drains");
-            break;
-        default:
-            break;
-    }
 }
 
 void UEngineWireSubsystem::SendProgressUpdate(

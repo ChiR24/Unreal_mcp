@@ -142,7 +142,8 @@ bool HandlePlaybackActions(
     });
     int32 Devices = 0;
     if (bAll && GEngine) {
-      for (const FWorldContext &Context : GEngine->GetWorldContexts()) {
+      for (const FWorldContext* ContextHeld : McpHandlerUtils::GetEngineWorldContexts()) {
+        const FWorldContext& Context = *ContextHeld;
         FAudioDeviceHandle Device = Context.World() ? Context.World()->GetAudioDevice() : FAudioDeviceHandle();
         if (Device.IsValid()) {
           Device->StopAllSounds(true);
