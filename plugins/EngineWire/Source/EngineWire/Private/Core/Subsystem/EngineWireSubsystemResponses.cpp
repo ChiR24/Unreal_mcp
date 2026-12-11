@@ -90,13 +90,24 @@ void UEngineWireSubsystem::SendAutomationResponse(
     FMcpResponseCaptureRegistry& Capture = FMcpResponseCaptureRegistry::Get();
     // A step its script stopped waiting for at the deadline answers now: the call ends here, unread, and the caller kept
     // for it until now (its late work stayed held to that caller's paths) goes with it.
-    if (Capture.DropAbandoned(RequestId)) { McpPrequeueGate::ForgetRequestPrincipal(RequestId); return; }
+    // Either way the step's own touch records (a latent step's brackets keep them under its id) go with its reply; the
+    // parent's stay, under the parent's id.
+    if (Capture.DropAbandoned(RequestId))
+    {
+        McpPrequeueGate::ForgetRequestPrincipal(RequestId);
+        McpChangeJournal::ForgetTouches(RequestId);
+        return;
+    }
     if (Capture.IsCapturing(RequestId))
     {
         const bool bOwnBrackets = bProcessingAutomationRequest && McpChangeJournal::JournalState().RequestId == RequestId;
         if (Capture.TryCapture(RequestId, bSuccess, Message, Result, ErrorCode, bProcessingAutomationRequest,
                                bProcessingAutomationRequest ? GetCapturedErrorMessages() : TArray<FString>(),
-                               bOwnBrackets ? GetCapturedWarningMessages() : TArray<FString>())) { return; }
+                               bOwnBrackets ? GetCapturedWarningMessages() : TArray<FString>()))
+        {
+            McpChangeJournal::ForgetTouches(RequestId);
+            return;
+        }
     }
     // A reply sent inside the handler's still-open transaction waits until the handler returns (McpUndoLedger::Hold).
     if (McpUndoLedger::Hold(RequestId, [this, TargetSocket, RequestId, bSuccess, Message, Result, ErrorCode, Origin]()
