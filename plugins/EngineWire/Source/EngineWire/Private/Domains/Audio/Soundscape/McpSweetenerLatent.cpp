@@ -3,14 +3,15 @@
 // compile_sweeteners and audit_sweeteners once the graph is read back: the proof's renders run from the core ticker
 // (McpMetaSoundRender), so the game thread is free while the graphs build, and what they are heard to hold, with the
 // hours of replayed ticks the statistics read, is worked out on a worker (EndProve reads only what the run owns); the
-// call answers once that is in, in its request's brackets (McpAudioLatentReply). A compile's asset is saved and its emitters placed before the proof, in the
-// handler's bracket: what that bracket changed is checked into the reply then, and the reply counts its undo step, as
-// set_property's watch answers after its own bracket (McpPropObjectWatch).
+// call answers once that is in, in its request's brackets (McpAudioLatentReply). A compile's asset is saved and its
+// emitters placed before the proof, in the handler's bracket: what that bracket changed is checked into the reply then,
+// and the reply counts its undo step, as set_property's watch answers after its own bracket (McpPropObjectWatch).
 
 #include "Domains/Audio/Soundscape/McpSweetenerSteps.h"
 
 #if MCP_HAS_SWEETENERS
 #include "Async/Async.h"
+#include "Core/Journal/McpChangeJournal.h"
 #include "Core/Journal/McpValidateDelta.h"
 #include "Core/Requests/McpUndoLedger.h"
 #include "Domains/Audio/McpAudioPrivate.h"
@@ -50,6 +51,24 @@ void Reply(UEngineWireSubsystem& Self, FRun& Run)
     Run.Resp->SetStringField(TEXT("message"), Message);
     Self.SendAutomationResponse(Run.Socket, Run.RequestId, true, Message, Run.Resp);
 }
+
+// A proof that could not be rendered. An audit changed nothing; a compile's asset is saved and its emitters placed before
+// its proof renders, so its refusal carries them (assetPath, emitters, removed, the undo steps the request left and the
+// packages it changed), which the reply funnel adds only to a success, and says the compile stands unproven.
+void Fail(UEngineWireSubsystem& Self, FRun& Run, const FString& Why, const FString& Code)
+{
+    if (!Run.bCompile)
+    {
+        Self.SendAutomationError(Run.Socket, Run.RequestId, Why, Code);
+        return;
+    }
+    const FString Message = FString::Printf(TEXT("%s The compile stands, unproven: %s is saved and its %d emitters are placed."), *Why, *Run.AssetPath, Run.Emitters);
+    Run.Resp->SetStringField(TEXT("assetPath"), Run.AssetPath);
+    Run.Resp->SetStringField(TEXT("message"), Message);
+    McpUndoLedger::Describe(Run.RequestId, Run.Resp);
+    McpChangeJournal::AddChangedPackages(Run.RequestId, Run.Resp);
+    Self.SendAutomationResponse(Run.Socket, Run.RequestId, false, Message, Run.Resp, Code);
+}
 } // namespace
 
 void ProveLater(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, const FString& Action, bool bCompile, UMetaSoundSource& Sound,
@@ -73,8 +92,7 @@ void ProveLater(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr
     {
         if (!Failed.IsEmpty())
         {
-            McpAudioHandlers::McpAudioLatentReply(Run->Self, Run->RequestId, Run->Action, [Run, Failed](UEngineWireSubsystem& Owner)
-                                                  { Owner.SendAutomationError(Run->Socket, Run->RequestId, Failed, TEXT("RENDER_FAILED")); });
+            McpAudioHandlers::McpAudioLatentReply(Run->Self, Run->RequestId, Run->Action, [Run, Failed](UEngineWireSubsystem& Owner) { Fail(Owner, *Run, Failed, TEXT("RENDER_FAILED")); });
             return;
         }
         Run->Out = MoveTemp(Rendered);
@@ -96,7 +114,12 @@ void ProveLater(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr
                 Job.Sound->MarkAsGarbage(); // a one-shot's probe made before the proof stopped
             }
         }
-        Self->SendAutomationError(Socket, RequestId, Error, Code);
+        if (bCompile)
+        {
+            McpChangeWatch::AddWarnings(RequestId, Resp);
+            McpValidateDelta::AddWarnings(RequestId, Resp);
+        }
+        Fail(*Self, *Run, Error, Code);
         return;
     }
     if (bCompile)
